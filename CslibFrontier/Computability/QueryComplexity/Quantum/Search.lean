@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.Measurement
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -70,7 +72,7 @@ of this proof. The decision form, for computing `OR_N`, is
   Computing*][BBBV1997]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Quantum
 
@@ -84,38 +86,35 @@ abbrev State (N : ℕ) (W : Type*) := EuclideanSpace ℂ (Fin N × Bool × W)
 
 /-- The **controlled phase oracle** of `x : Fin N → Bool`:
 `|i, b, w⟩ ↦ (-1)^{b · x_i} |i, b, w⟩`. -/
-noncomputable def phaseOracle (x : Fin N → Bool) : State N W →ₗ[ℂ] State N W where
-  toFun ψ := WithLp.toLp 2 fun p => (if p.2.1 && x p.1 then -1 else 1) * ψ.ofLp p
+@[expose] noncomputable def phaseOracle (x : Fin N → Bool) : State N W →ₗ[ℂ] State N W where
+  toFun ψ := WithLp.toLp 2 fun (i, b, w) => (if b && x i then -1 else 1) * ψ.ofLp (i, b, w)
   map_add' ψ φ := by
-    ext p
+    ext ⟨i, b, w⟩
     simp [mul_add]
   map_smul' c ψ := by
-    ext p
+    ext ⟨i, b, w⟩
     simp only [PiLp.smul_apply, smul_eq_mul, RingHom.id_apply]
     ring
 
 omit [Fintype W] in
 @[simp] theorem phaseOracle_apply (x : Fin N → Bool) (ψ : State N W) (p : Fin N × Bool × W) :
-    (phaseOracle x ψ).ofLp p = (if p.2.1 && x p.1 then -1 else 1) * ψ.ofLp p := rfl
+    (phaseOracle x ψ).ofLp p = let (i, b, _) := p; (if b && x i then -1 else 1) * ψ.ofLp p := rfl
 
 /-- The phase oracle preserves norms. -/
 theorem norm_phaseOracle (x : Fin N → Bool) (ψ : State N W) : ‖phaseOracle x ψ‖ = ‖ψ‖ := by
-  have h : ‖phaseOracle x ψ‖ ^ 2 = ‖ψ‖ ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-    refine sum_congr rfl fun p _ => ?_
-    rw [phaseOracle_apply, norm_mul]
-    split_ifs <;> simp
-  exact (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp h
+  refine (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
+  simp only [EuclideanSpace.norm_sq_eq, phaseOracle_apply, norm_mul]
+  exact sum_congr rfl fun ⟨i, b, w⟩ _ => by split_ifs <;> simp
 
 omit [Fintype W] in
 /-- The oracle of the all-zero input is the identity. -/
 @[simp] theorem phaseOracle_zero (ψ : State N W) : phaseOracle (fun _ => false) ψ = ψ := by
-  ext p
+  ext ⟨i, b, w⟩
   simp
 
 /-- **The state after `t` queries** of the algorithm with isometries `U` and initial state `ψ₀` on
 input `x`: `U_t O_x U_{t-1} ⋯ O_x U_0 ψ₀`. -/
-noncomputable def run (U : ℕ → State N W →ₗᵢ[ℂ] State N W) (ψ₀ : State N W)
+@[expose] noncomputable def run (U : ℕ → State N W →ₗᵢ[ℂ] State N W) (ψ₀ : State N W)
     (x : Fin N → Bool) : ℕ → State N W
   | 0 => U 0 ψ₀
   | t + 1 => U (t + 1) (phaseOracle x (run U ψ₀ x t))
@@ -129,7 +128,7 @@ theorem norm_run (U : ℕ → State N W →ₗᵢ[ℂ] State N W) (ψ₀ : State
 
 /-- The probability of measuring query index `i` in the state `ψ`: the probability
 (`Cslib.Quantum.measureProb`) that measuring `ψ` gives an outcome `(i, b, w)`. -/
-noncomputable def regProb (ψ : State N W) (i : Fin N) : ℝ :=
+@[expose] noncomputable def regProb (ψ : State N W) (i : Fin N) : ℝ :=
   measureProb ψ (univ.filter fun p => p.1 = i)
 
 /-- The probability of measuring query index `i` is `∑_{b, w} |ψ(i, b, w)|²`. -/
@@ -139,13 +138,8 @@ theorem regProb_eq_sum (ψ : State N W) (i : Fin N) :
       univ.map ⟨fun w => (i, w), fun _ _ h => (Prod.mk.inj h).2⟩ := by
     ext ⟨j, w⟩
     simp only [mem_filter, mem_univ, true_and, mem_map]
-    constructor
-    · rintro rfl
-      exact ⟨w, rfl⟩
-    · rintro ⟨w', h⟩
-      exact (Prod.mk.inj h).1.symm
-  rw [regProb, measureProb, h, sum_map]
-  rfl
+    exact ⟨fun h => ⟨w, h ▸ rfl⟩, fun ⟨_, h⟩ => (Prod.mk.inj h).1.symm⟩
+  rw [regProb, measureProb, h, sum_map]; rfl
 
 /-- The projection `Π_z` onto query index `z`. -/
 noncomputable def proj (z : Fin N) (ψ : State N W) : State N W :=
@@ -164,46 +158,38 @@ theorem proj_sub (z : Fin N) (ψ φ : State N W) : proj z (ψ - φ) = proj z ψ 
   split_ifs <;> simp
 
 theorem norm_proj_le (z : Fin N) (ψ : State N W) : ‖proj z ψ‖ ≤ ‖ψ‖ := by
-  have h : ‖proj z ψ‖ ^ 2 ≤ ‖ψ‖ ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-    refine sum_le_sum fun p _ => ?_
-    simp only [proj, PiLp.toLp_apply]
-    split_ifs <;> simp
-  exact (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp h
+  refine (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
+  simp only [EuclideanSpace.norm_sq_eq, proj]
+  exact sum_le_sum fun p _ => by split_ifs <;> simp
 
 /-- The measurement probabilities of all query indices sum to `‖ψ‖²`. -/
 theorem sum_regProb (ψ : State N W) : ∑ i, regProb ψ i = ‖ψ‖ ^ 2 := by
-  simp only [regProb_eq_sum]
-  rw [EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type]
+  simp only [regProb_eq_sum, EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type]
 
 /-- The projection onto query index `z` with control bit `1`: the part of the state the oracle
 of `e_z` acts on. -/
-noncomputable def ctrlProj (z : Fin N) (ψ : State N W) : State N W :=
-  WithLp.toLp 2 fun p => if p.1 = z ∧ p.2.1 = true then ψ.ofLp p else 0
+@[expose] noncomputable def ctrlProj (z : Fin N) (ψ : State N W) : State N W :=
+  WithLp.toLp 2 fun (i, b, w) => if i = z ∧ b = true then ψ.ofLp (i, b, w) else 0
 
 theorem norm_sq_ctrlProj_le (z : Fin N) (ψ : State N W) : ‖ctrlProj z ψ‖ ^ 2 ≤ regProb ψ z := by
   rw [← norm_sq_proj, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-  refine sum_le_sum fun p _ => ?_
+  refine sum_le_sum fun ⟨i, b, w⟩ _ => ?_
   simp only [ctrlProj, proj, PiLp.toLp_apply]
   split_ifs <;> simp_all
 
-variable [DecidableEq (Fin N)]
-
 /-- The input `e_z` marking only `z`. -/
-def marked (z : Fin N) : Fin N → Bool := fun i => decide (i = z)
+@[expose] def marked (z : Fin N) : Fin N → Bool := fun i => decide (i = z)
 
 omit [Fintype W] in
 /-- Marking `z` changes a state by `-2 Π_z`. -/
 theorem phaseOracle_marked_sub (z : Fin N) (ψ : State N W) :
     phaseOracle (marked z) ψ - ψ = (-2 : ℂ) • ctrlProj z ψ := by
-  ext p
+  ext ⟨i, b, w⟩
   simp only [PiLp.sub_apply, phaseOracle_apply, marked, PiLp.smul_apply, ctrlProj, smul_eq_mul]
-  by_cases h : p.1 = z <;> cases p.2.1
-  · simp [h]
-  · simp only [h, decide_true, Bool.and_self, ite_true, and_self]
+  cases b
+  · simp
+  · by_cases h : i = z <;> simp [h]
     ring
-  · simp [h]
-  · simp [h]
 
 /-- **The hybrid argument** for one marked item: on the inputs `e_z` and `0`, the states after `t`
 queries differ by at most `2 ∑_{s < t} ‖Π_z φ_s‖`, where `φ_s` is the state on the all-zero input
@@ -244,8 +230,7 @@ theorem sum_sq_norm_run_sub_le (U : ℕ → State N W →ₗᵢ[ℂ] State N W) 
       refine sum_le_sum fun z _ => ?_
       rw [mul_pow]
       norm_num
-      have := sq_sum_le_card_mul_sum_sq (s := range T) (f := fun s => ‖ctrlProj z (φ s)‖)
-      simpa using this
+      simpa using sq_sum_le_card_mul_sum_sq (s := range T) (f := fun s => ‖ctrlProj z (φ s)‖)
     _ = 4 * (T * ∑ s ∈ range T, ∑ z, ‖ctrlProj z (φ s)‖ ^ 2) := by
       rw [← mul_sum, ← mul_sum, sum_comm]
     _ ≤ 4 * (T * ∑ s ∈ range T, ∑ z, regProb (φ s) z) := by
@@ -256,7 +241,6 @@ theorem sum_sq_norm_run_sub_le (U : ℕ → State N W →ₗᵢ[ℂ] State N W) 
         nsmul_eq_mul, mul_one]
       ring
 
-omit [DecidableEq (Fin N)] in
 /-- Two unit states assign probabilities to a query index that differ by at most twice their
 distance. -/
 theorem regProb_sub_le {ψ φ : State N W} (hψ : ‖ψ‖ = 1) (hφ : ‖φ‖ = 1) (z : Fin N) :
@@ -267,10 +251,8 @@ theorem regProb_sub_le {ψ φ : State N W} (hψ : ‖ψ‖ = 1) (hφ : ‖φ‖ 
       ‖proj z ψ‖ - ‖proj z φ‖ ≤ ‖proj z ψ - proj z φ‖ := norm_sub_norm_le _ _
       _ = ‖proj z (ψ - φ)‖ := by rw [proj_sub]
       _ ≤ ‖ψ - φ‖ := norm_proj_le _ _
-  have h2 : ‖proj z ψ‖ + ‖proj z φ‖ ≤ 2 := by
-    linarith [norm_proj_le z ψ, norm_proj_le z φ]
-  have h3 : 0 ≤ ‖proj z ψ‖ + ‖proj z φ‖ := by positivity
-  nlinarith [norm_nonneg (ψ - φ), norm_nonneg (proj z ψ), norm_nonneg (proj z φ)]
+  nlinarith [norm_proj_le z ψ, norm_proj_le z φ, norm_nonneg (proj z ψ),
+    norm_nonneg (proj z φ), norm_nonneg (ψ - φ)]
 
 /-- **The quantum search lower bound** by the hybrid argument of [Bennett, Bernstein, Brassard,
 Vazirani][BBBV1997]: if a `T`-query algorithm with a unit initial state outputs `z` with probability
@@ -291,36 +273,23 @@ theorem card_sub_two_le (U : ℕ → State N W →ₗᵢ[ℂ] State N W) {ψ₀ 
           sum_le_sum_of_subset_of_nonneg (subset_univ _) fun z _ _ =>
             sum_nonneg fun _ _ => by positivity
         _ = 1 := by rw [sum_regProb, hφ, one_pow]
-    have hlt : (B.card : ℝ) * (1 / 3) < ∑ z ∈ B, regProb φ z := by
-      have hne : B.Nonempty := card_pos.mp (by omega)
-      calc
-        (B.card : ℝ) * (1 / 3) = ∑ _z ∈ B, (1 / 3 : ℝ) := by rw [sum_const, nsmul_eq_mul]
-        _ < ∑ z ∈ B, regProb φ z :=
-          sum_lt_sum_of_nonempty hne fun z hz => (mem_filter.mp hz).2
-    have : (3 : ℝ) ≤ B.card := by exact_mod_cast (by omega : 3 ≤ B.card)
-    linarith
+    have hlt : (B.card : ℝ) * (1 / 3) < ∑ z ∈ B, regProb φ z :=
+      card_mul_lt_sum (card_pos.mp (by omega)) fun z hz => (mem_filter.mp hz).2
+    cast_linarith [Nat.lt_of_not_le h]
   -- Every other index forces a distance of at least `1 / 6`.
   have hfar : ∀ z ∉ B, (1 / 36 : ℝ) ≤ ‖run U ψ₀ (marked z) T - φ‖ ^ 2 := by
     intro z hz
     have hz' : regProb φ z ≤ 1 / 3 := by simpa [B] using hz
     have hd := regProb_sub_le (by rw [norm_run, hψ₀]) hφ z (ψ := run U ψ₀ (marked z) T)
-    have h6 : (1 / 6 : ℝ) ≤ ‖run U ψ₀ (marked z) T - φ‖ := by linarith [hsucc z]
-    nlinarith
+    nlinarith [hsucc z, norm_nonneg (run U ψ₀ (marked z) T - φ)]
   have hsum := sum_sq_norm_run_sub_le U hψ₀ T
   have hcompl : ((univ \ B).card : ℝ) * (1 / 36) ≤
       ∑ z, ‖run U ψ₀ (marked z) T - φ‖ ^ 2 := by
-    calc
-      ((univ \ B).card : ℝ) * (1 / 36) = ∑ _z ∈ univ \ B, (1 / 36 : ℝ) := by
-        rw [sum_const, nsmul_eq_mul]
-      _ ≤ ∑ z ∈ univ \ B, ‖run U ψ₀ (marked z) T - φ‖ ^ 2 :=
-        sum_le_sum fun z hz => hfar z (mem_sdiff.mp hz).2
-      _ ≤ ∑ z, ‖run U ψ₀ (marked z) T - φ‖ ^ 2 :=
-        sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => by positivity
-  have hcard : (N : ℝ) - 2 ≤ (univ \ B).card := by
-    rw [card_sdiff_of_subset (subset_univ _), card_univ, Fintype.card_fin]
-    have : (B.card : ℝ) ≤ 2 := by exact_mod_cast hB
-    rw [Nat.cast_sub (card_le_univ B |>.trans_eq (Fintype.card_fin N))]
-    linarith
-  nlinarith
+    rw [← nsmul_eq_mul, ← sum_const]
+    exact (sum_le_sum fun z hz => hfar z (mem_sdiff.mp hz).2).trans
+      (sum_le_sum_of_subset_of_nonneg (subset_univ _) fun _ _ _ => by positivity)
+  rw [card_sdiff_of_subset (subset_univ _), card_univ, Fintype.card_fin,
+    Nat.cast_sub ((card_le_univ B).trans_eq (Fintype.card_fin N))] at hcompl
+  cast_linarith
 
 end Cslib.Quantum

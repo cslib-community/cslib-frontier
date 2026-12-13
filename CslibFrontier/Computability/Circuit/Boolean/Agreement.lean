@@ -8,9 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.PartialKarchmerWigderson
-public import CslibFrontier.Computability.Communication.OneOutEveryArity
+public import CslibFrontier.Computability.Communication.OneOut
 public import CslibFrontier.Foundations.Data.BitString.Block
-import Mathlib.Tactic
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.Communication.OneOutEveryArity
+import CslibFrontier.Computability.Communication.OneOutLowerBound
+import Mathlib.Tactic.FinCases
+import CslibFrontier.Foundations.Data.Nat.Clog
 
 /-!
 # Agreement on many inputs and formula depth
@@ -31,9 +35,10 @@ With the Karchmer–Wigderson theorem for partial functions and the source's The
 (`partialFormulaDepth_le_mul`).
 
 The source states both corollaries with `O(·)` and `|f⁻¹(0)|, |f⁻¹(1)| ≥ k ≥ 1`; here the
-constants are explicit and Corollary 1.3 needs only `k ≥ 1` and `n ≥ 1`. The source's `KW_f` gives
-Alice the input in `f⁻¹(0)`; `kwRelation` gives her the one in `f⁻¹(1)`, which exchanges the
-players and changes no complexity.
+constants are explicit and Corollary 1.3 needs only `k ≥ 1` and `n ≥ 1`. The statements and
+proofs are in §1.1 and §5 (printed pp. 1–2 and 9–12; PDF pp. 2–3 and 10–13). The source gives
+Alice the input in `f⁻¹(0)` in `KW_f`. Here `kwRelation` gives her the one in `f⁻¹(1)`, which
+exchanges the players and preserves complexity.
 
 ## Main definitions
 
@@ -64,7 +69,7 @@ variable {n k : ℕ} {f : BitString n → Option Bool}
 open scoped Classical in
 /-- **The agreement function** `Agr_k(f)` ([ChukhinKulikovMihajlinSmal2026], Definition 3.3): on
 `k` blocks of `n` bits that are pairwise distinct and on which `f` takes one value, that value;
-undefined otherwise. -/
+undefined otherwise. At `k = 0`, outside Definition 3.3, the vacuous tests return `some true`. -/
 noncomputable def agreement (k : ℕ) (f : BitString n → Option Bool) (z : BitString (k * n)) :
     Option Bool :=
   if Function.Injective (block z) then
@@ -84,22 +89,22 @@ theorem agreement_eq_some_iff [NeZero k] {z : BitString (k * n)} {b : Bool} :
 /-- The input of `Agr_k(f)` concatenating `k` distinct inputs where `f` is `b`. -/
 private noncomputable def encode [NeZero k] {b : Bool} (x : Fin k ↪ {x // f x = some b}) :
     {z // agreement k f z = some b} :=
-  ⟨blocksEquiv.symm fun i => (x i).1, agreement_eq_some_iff.2
+  ⟨blocksEquiv.symm fun i => (x i).val, agreement_eq_some_iff.mpr
     ⟨by rw [block_blocksEquiv_symm]; exact fun _ _ h => x.injective (Subtype.ext h),
-      fun i => by simpa using (x i).2⟩⟩
+      fun i => by simpa using (x i).property⟩⟩
 
 /-- The `k` distinct inputs where `f` is `b` that an input of `Agr_k(f)` concatenates. -/
 private def decode [NeZero k] {b : Bool} (z : {z // agreement k f z = some b}) :
     Fin k ↪ {x // f x = some b} :=
-  ⟨fun i => ⟨block z.1 i, (agreement_eq_some_iff.1 z.2).2 i⟩, fun _ _ h =>
-    (agreement_eq_some_iff.1 z.2).1 (congrArg Subtype.val h)⟩
+  ⟨fun i => ⟨block z.val i, (agreement_eq_some_iff.mp z.property).right i⟩, fun _ _ h =>
+    (agreement_eq_some_iff.mp z.property).left (congrArg Subtype.val h)⟩
 
 private theorem val_encode [NeZero k] {b : Bool} (x : Fin k ↪ {x // f x = some b}) :
-    (encode x).1 = blocksEquiv.symm fun i => (x i).1 :=
+    (encode x).val = blocksEquiv.symm fun i => (x i).val :=
   rfl
 
 private theorem val_decode [NeZero k] {b : Bool} (z : {z // agreement k f z = some b}) (i : Fin k) :
-    (decode z i).1 = block z.1 i :=
+    (decode z i).val = block z.val i :=
   rfl
 
 /-- **[ChukhinKulikovMihajlinSmal2026], Remark 3.5.** For `k ≥ 1`, the Karchmer–Wigderson game
@@ -116,7 +121,8 @@ theorem ecomplexity_kwRelation_agreement [NeZero k] (f : BitString n → Option 
       fun a => finProdFinEquiv (a.index, a.value)) fun z _ w _ => ?_).trans (by simp)
     simpa [kwRelation, OneOut.Relation, val_decode] using hp (decode z) trivial (decode w) trivial
   · refine (Protocol.ecomplexity_le_depth (p := (q.comap encode encode).map
-      fun m => ⟨(finProdFinEquiv.symm m).1, (finProdFinEquiv.symm m).2⟩) fun x _ y _ => ?_).trans
+      fun m => ⟨(finProdFinEquiv.symm m).fst, (finProdFinEquiv.symm m).snd⟩)
+      fun x _ y _ => ?_).trans
       (by simp)
     simpa [kwRelation, OneOut.Relation, val_encode] using hq (encode x) trivial (encode y) trivial
 
@@ -137,14 +143,6 @@ theorem partialFormulaDepth_agreement_le [NeZero n] [NeZero k] (f : BitString n 
   have h := OneOut.ecomplexity_le (kwRelation f) (0 : Fin k)
   rw [← natCast_partialFormulaDepth_eq_ecomplexity, ← natCast_partialFormulaDepth_agreement] at h
   exact_mod_cast h
-
-/-- The Karchmer–Wigderson game of a partial function is total. -/
-theorem kwRelation_total (x : {x // f x = some true}) (y : {y // f y = some false}) :
-    ∃ i, kwRelation f x y i := by
-  by_contra h
-  push Not at h
-  have hxy : x.1 = y.1 := funext fun i => by simpa [kwRelation] using h i
-  simpa [hxy, y.2] using x.2
 
 /-- `f⁻¹(b)` has at most `2ⁿ` elements. -/
 private theorem card_preimage_le (b : Bool) :
@@ -173,24 +171,47 @@ theorem partialFormulaDepth_le_max_agreement [NeZero n] [NeZero k]
   rw [← hmax] at h
   exact_mod_cast h
 
-/-- **[ChukhinKulikovMihajlinSmal2026], Corollary 1.3, lower bound**, in additive form: for
-`k ≥ 1` and `n ≥ 1`, `D(f) ≤ D(Agr_k(f)) + 18 ⌈log₂ k⌉ + 4 ⌈log₂ (n + 1)⌉ + 3`, the source's
-`D(f) - O(log k + log n) ≤ D(Agr_k(f))`. -/
-theorem partialFormulaDepth_le_agreement [NeZero n] [NeZero k] (f : BitString n → Option Bool) :
-    partialFormulaDepth f ≤
-      partialFormulaDepth (agreement k f) + 18 * Nat.clog 2 k + 4 * Nat.clog 2 (n + 1) + 3 := by
-  have h := partialFormulaDepth_le_max_agreement (k := k) f
-  have hn : Nat.clog 2 n ≤ Nat.clog 2 (n + 1) := Nat.clog_mono_right 2 (Nat.le_succ n)
+/-- The Karchmer–Wigderson game on one bit is solved by naming its only coordinate. -/
+private theorem partialFormulaDepth_one (f : BitString 1 → Option Bool) :
+    partialFormulaDepth f = 0 := by
+  have h : (partialFormulaDepth f : ℕ∞) ≤ (0 : ℕ) := by
+    rw [natCast_partialFormulaDepth_eq_ecomplexity]
+    exact Protocol.ecomplexity_le_iff.mpr ⟨.output 0, fun x _ y _ => by
+      obtain ⟨i, hi⟩ := kwRelation_total x y
+      simpa only [Protocol.run_output, Fin.eq_zero i] using hi, le_rfl⟩
+  exact Nat.eq_zero_of_le_zero (by exact_mod_cast h)
+
+/-- The logarithmic term used for both formula-depth lower bounds, at widths `n ≥ 2`. -/
+private theorem formulaDepth_log_loss_le (hn : 2 ≤ n) :
+    Nat.clog 2 n + 3 * Nat.clog 2 (n + 1) + 3 ≤ 11 * Nat.log 2 n := by
+  have hlog := Nat.clog_two_succ_le_log_succ n
+  have hpos := Nat.log_pos one_lt_two hn
+  have hclog : Nat.clog 2 n ≤ Nat.clog 2 (n + 1) := Nat.clog_mono_right 2 (Nat.le_succ n)
   omega
 
+/-- **[ChukhinKulikovMihajlinSmal2026], Corollary 1.3, lower bound**, in additive form: for
+`k, n ≥ 1`, `D(f) ≤ D(Agr_k(f)) + 18 ⌈log₂ k⌉ + 11 ⌊log₂ n⌋`. -/
+theorem partialFormulaDepth_le_agreement [NeZero n] [NeZero k] (f : BitString n → Option Bool) :
+    partialFormulaDepth f ≤
+      partialFormulaDepth (agreement k f) + 18 * Nat.clog 2 k + 11 * Nat.log 2 n := by
+  by_cases hn : n = 1
+  · subst n
+    simp [partialFormulaDepth_one]
+  · have h := partialFormulaDepth_le_max_agreement (k := k) f
+    have hloss := formulaDepth_log_loss_le (n := n) (by have := NeZero.pos n; omega)
+    omega
+
 /-- **[ChukhinKulikovMihajlinSmal2026], Corollary 1.4, formula depth.** For `n ≥ 1` and
-`1 ≤ k ≤ min {|f⁻¹(0)|, |f⁻¹(1)|}`, `D(f) ≤ 19 · D(Agr_k(f)) + 4 ⌈log₂ (n + 1)⌉ + 3`: a lower
-bound `D(Agr_k(f)) ≥ D(f)/19 - O(log n)` at every arity. -/
+`1 ≤ k ≤ min {|f⁻¹(0)|, |f⁻¹(1)|}`, `D(f) ≤ 19 · D(Agr_k(f)) + 11 ⌊log₂ n⌋`.
+The additive loss is zero at one bit. -/
 theorem partialFormulaDepth_le_mul [NeZero n] [NeZero k] (f : BitString n → Option Bool)
     (hA : k ≤ Fintype.card {x // f x = some true})
     (hB : k ≤ Fintype.card {y // f y = some false}) :
     partialFormulaDepth f ≤
-      19 * partialFormulaDepth (agreement k f) + 4 * Nat.clog 2 (n + 1) + 3 := by
+      19 * partialFormulaDepth (agreement k f) + 11 * Nat.log 2 n := by
+  by_cases hn : n = 1
+  · subst n
+    simp [partialFormulaDepth_one]
   have hk : 0 < k := Nat.pos_of_ne_zero (NeZero.ne k)
   have : Nonempty {x // f x = some true} := Fintype.card_pos_iff.mp (hk.trans_le hA)
   have : Nonempty {y // f y = some false} := Fintype.card_pos_iff.mp (hk.trans_le hB)
@@ -200,7 +221,23 @@ theorem partialFormulaDepth_le_mul [NeZero n] [NeZero k] (f : BitString n → Op
     Fintype.card_fin] at h
   have h' : partialFormulaDepth f ≤ 19 * partialFormulaDepth (agreement k f) +
       (Nat.clog 2 n + 3 * Nat.clog 2 (n + 1) + 3) := by exact_mod_cast h
-  have hn : Nat.clog 2 n ≤ Nat.clog 2 (n + 1) := Nat.clog_mono_right 2 (Nat.le_succ n)
+  have hloss := formulaDepth_log_loss_le (n := n) (by have := NeZero.pos n; omega)
   omega
+
+/-- Two distinct strings with first bit `1` form a valid input of the agreement function. -/
+private example : agreement 2 (fun x : BitString 2 => some (x 0))
+    (BitString.blocksEquiv.symm ![![true, false], ![true, true]]) = some true := by
+  rw [agreement_eq_some_iff, BitString.block_blocksEquiv_symm]
+  refine ⟨fun i j h => ?_, fun i => by fin_cases i <;> rfl⟩
+  fin_cases i <;> fin_cases j <;> simp_all [funext_iff, Fin.forall_fin_two]
+
+/-- Two equal strings are outside the domain of the agreement function. -/
+private example : agreement 2 (fun x : BitString 2 => some (x 0))
+    (BitString.blocksEquiv.symm ![![true, false], ![true, false]]) = none := by
+  cases h : agreement 2 (fun x : BitString 2 => some (x 0))
+    (BitString.blocksEquiv.symm ![![true, false], ![true, false]])
+  · rfl
+  · rw [agreement_eq_some_iff, BitString.block_blocksEquiv_symm] at h
+    exact absurd (h.left (a₁ := 0) (a₂ := 1) rfl) (by decide)
 
 end Cslib.Circuits.Boolean

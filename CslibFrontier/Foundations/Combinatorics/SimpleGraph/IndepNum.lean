@@ -16,15 +16,20 @@ public import Mathlib.Combinatorics.SimpleGraph.Maps
 
 General facts about Mathlib's `SimpleGraph.indepNum` that are not yet in Mathlib: monotonicity
 under embeddings, invariance under isomorphisms, and its range on finite vertex types. The
-cardinality bounds come from the corresponding `cliqueNum` facts via `cliqueNum_compl`.
+cardinality bounds come from the corresponding `cliqueNum` facts via `cliqueNum_compl`. A clique
+and an independent set share at most one vertex.
 
 ## Main results
 
-* `SimpleGraph.Embedding.indepNum_le`: `α(G) ≤ α(H)` when `G` embeds into `H`.
-* `SimpleGraph.Iso.indepNum_eq`: `α` is invariant under isomorphism.
+* `SimpleGraph.Embedding.indepNum_le`, `SimpleGraph.Embedding.cliqueNum_le`: `α(G) ≤ α(H)` and
+  `ω(G) ≤ ω(H)` when `G` embeds into `H`.
+* `SimpleGraph.Iso.indepNum_eq`, `SimpleGraph.Iso.cliqueNum_eq`: `α` and `ω` are invariant under
+  isomorphism.
 * `SimpleGraph.indepNum_le_natCard`, `SimpleGraph.one_le_indepNum`,
   `SimpleGraph.indepNum_eq_zero_of_isEmpty`: `1 ≤ α(G) ≤ |V|` for nonempty finite `V`, and
   `α(G) = 0` for empty `V`.
+* `SimpleGraph.card_inter_le_one_of_isClique_of_isIndepSet`: a clique and an independent set
+  share at most one vertex.
 -/
 
 public section
@@ -35,23 +40,33 @@ namespace SimpleGraph
 
 variable {V W : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
 
+private theorem isNClique_map {f : G ↪g H} {n : ℕ} {s : Finset V} (hs : G.IsNClique n s) :
+    H.IsNClique n (s.map f.toEmbedding) := by
+  refine ⟨?_, (card_map _).trans hs.card_eq⟩
+  rw [coe_map]
+  rintro _ ⟨a, ha, rfl⟩ _ ⟨b, hb, rfl⟩ hne
+  exact f.map_adj_iff.mpr (hs.isClique ha hb fun h => hne (by rw [h]))
+
+/-- The clique number is monotone under graph embeddings. -/
+theorem Embedding.cliqueNum_le [Finite W] (f : G ↪g H) : G.cliqueNum ≤ H.cliqueNum := by
+  obtain ⟨s, hs⟩ := G.exists_isNClique_cliqueNum
+  simpa [hs.card_eq] using (isNClique_map (f := f) hs).isClique.card_le_cliqueNum
+
+/-- The clique number is invariant under graph isomorphisms. -/
+theorem Iso.cliqueNum_eq (e : G ≃g H) : G.cliqueNum = H.cliqueNum :=
+  congrArg sSup <| Set.ext fun _ =>
+    ⟨fun ⟨_, hs⟩ => ⟨_, isNClique_map (f := e.toEmbedding) hs⟩,
+     fun ⟨_, ht⟩ => ⟨_, isNClique_map (f := e.symm.toEmbedding) ht⟩⟩
+
 /-- The independence number is monotone under graph embeddings. -/
 theorem Embedding.indepNum_le [Finite W] (f : G ↪g H) : G.indepNum ≤ H.indepNum := by
-  classical
-  obtain ⟨s, hs⟩ := G.exists_isNIndepSet_indepNum
-  have hind : H.IsIndepSet (s.map f.toEmbedding) := by
-    intro x hx y hy hxy
-    simp only [coe_map, Set.mem_image, mem_coe] at hx hy
-    obtain ⟨a, ha, rfl⟩ := hx
-    obtain ⟨b, hb, rfl⟩ := hy
-    rw [RelEmbedding.coe_toEmbedding, f.map_adj_iff]
-    exact hs.isIndepSet ha hb fun h => hxy (by rw [h])
-  have h := hind.card_le_indepNum
-  rwa [card_map, hs.card_eq] at h
+  rw [← cliqueNum_compl, ← cliqueNum_compl]
+  exact (Embedding.complEquiv f).cliqueNum_le
 
 /-- The independence number is invariant under graph isomorphisms. -/
-theorem Iso.indepNum_eq [Finite V] [Finite W] (e : G ≃g H) : G.indepNum = H.indepNum :=
-  le_antisymm e.toEmbedding.indepNum_le e.symm.toEmbedding.indepNum_le
+theorem Iso.indepNum_eq (e : G ≃g H) : G.indepNum = H.indepNum := by
+  rw [← cliqueNum_compl, ← cliqueNum_compl]
+  exact Iso.cliqueNum_eq ⟨e.toEquiv, by simp [compl_adj, e.map_adj_iff]⟩
 
 theorem indepNum_le_natCard [Finite V] : G.indepNum ≤ Nat.card V := by
   rw [← cliqueNum_compl]
@@ -64,5 +79,13 @@ theorem one_le_indepNum [Finite V] [Nonempty V] : 1 ≤ G.indepNum := by
 theorem indepNum_eq_zero_of_isEmpty [IsEmpty V] : G.indepNum = 0 := by
   rw [← cliqueNum_compl]
   exact Gᶜ.cliqueNum_of_isEmpty
+
+/-- A clique and an independent set share at most one vertex: two common vertices would be both
+adjacent and non-adjacent. -/
+theorem card_inter_le_one_of_isClique_of_isIndepSet [DecidableEq V] {C I : Finset V}
+    (hC : G.IsClique (C : Set V)) (hI : G.IsIndepSet (I : Set V)) : #(C ∩ I) ≤ 1 := by
+  refine card_le_one.mpr fun v hv w hw => by_contra fun hne => ?_
+  rw [mem_inter] at hv hw
+  exact hI hv.2 hw.2 hne (hC hv.1 hw.1 hne)
 
 end SimpleGraph

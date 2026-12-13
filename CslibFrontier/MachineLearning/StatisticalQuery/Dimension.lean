@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.StatisticalQuery.Basic
-public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+public import Cslib.Foundations.Data.Nat.PolynomialBound
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.MachineLearning.StatisticalQuery.LowerBound
-import CslibFrontier.Probability.PMF
-import Mathlib.Data.List.MinMax
-import Mathlib.Tactic.TFAE
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The statistical query dimension characterizes weak learning
@@ -112,6 +112,47 @@ variable {X : Type} [Fintype X]
 
 /-! ### The statistical query dimension -/
 
+omit [Fintype X] in
+private noncomputable def pairwiseDim (R : (X → Bool) → (X → Bool) → ℕ → Prop)
+    (C : PACLearning.ConceptClass X Bool) : ℕ :=
+  sSup {d | ∃ F : Finset (X → Bool), (F : Set (X → Bool)) ⊆ C ∧ F.card = d ∧
+    (F : Set (X → Bool)).Pairwise fun f g => R f g d}
+
+omit [Fintype X] in
+private theorem bddAbove_pairwiseDim_set [Finite X] (R : (X → Bool) → (X → Bool) → ℕ → Prop)
+    (C : PACLearning.ConceptClass X Bool) :
+    BddAbove {d | ∃ F : Finset (X → Bool), (F : Set (X → Bool)) ⊆ C ∧ F.card = d ∧
+      (F : Set (X → Bool)).Pairwise fun f g => R f g d} := by
+  classical
+  have := Fintype.ofFinite X
+  refine ⟨Fintype.card (X → Bool), ?_⟩
+  rintro d ⟨F, -, rfl, -⟩
+  exact Finset.card_le_univ F
+
+omit [Fintype X] in
+private theorem le_pairwiseDim [Finite X] {R : (X → Bool) → (X → Bool) → ℕ → Prop}
+    {C : PACLearning.ConceptClass X Bool} {F : Finset (X → Bool)} (hFC : (F : Set (X → Bool)) ⊆ C)
+    (hF : (F : Set (X → Bool)).Pairwise fun f g => R f g F.card) :
+    F.card ≤ pairwiseDim R C :=
+  le_csSup (bddAbove_pairwiseDim_set R C) ⟨F, hFC, rfl, hF⟩
+
+omit [Fintype X] in
+private theorem exists_finset_card_eq_pairwiseDim [Finite X]
+    (R : (X → Bool) → (X → Bool) → ℕ → Prop) (C : PACLearning.ConceptClass X Bool) :
+    ∃ F : Finset (X → Bool), (F : Set (X → Bool)) ⊆ C ∧ F.card = pairwiseDim R C ∧
+      (F : Set (X → Bool)).Pairwise fun f g => R f g (pairwiseDim R C) :=
+  Nat.sSup_mem (s := {d | ∃ F : Finset (X → Bool), (F : Set (X → Bool)) ⊆ C ∧ F.card = d ∧
+    (F : Set (X → Bool)).Pairwise fun f g => R f g d}) ⟨0, ∅, by simp⟩
+    (bddAbove_pairwiseDim_set R C)
+
+omit [Fintype X] in
+private theorem pairwiseDim_le_ncard [Finite X] (R : (X → Bool) → (X → Bool) → ℕ → Prop)
+    (C : PACLearning.ConceptClass X Bool) :
+    pairwiseDim R C ≤ C.ncard := by
+  obtain ⟨F, hFC, hF, -⟩ := exists_finset_card_eq_pairwiseDim R C
+  rw [← hF, ← Set.ncard_coe_finset]
+  exact Set.ncard_le_ncard hFC (Set.toFinite C)
+
 /-- The **statistical query dimension** of `C` under `D`: the largest `d` such that `C` contains
 `d` distinct concepts whose pairwise correlations under `D` have absolute value at most `1 / d`
 [Reyzin, Definition 11][Reyzin2020], for a fixed distribution.
@@ -124,21 +165,7 @@ depend on the normalization; this elementary relation is not formalized. The one
 `sqDimOneSided` is at least this dimension and at most `18 (sqDim D C + 1) ^ 3`
 (`sqDim_le_sqDimOneSided`, `sqDimOneSided_le`). -/
 noncomputable def sqDim (D : PMF X) (C : PACLearning.ConceptClass X Bool) : ℕ :=
-  sSup {d | ∃ F : Finset (X → Bool), (F : Set (X → Bool)) ⊆ C ∧ F.card = d ∧
-    (F : Set (X → Bool)).Pairwise fun f g => |corr D f g| ≤ 1 / d}
-
-private theorem bddAbove_sqDim_set (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
-    BddAbove {d | ∃ F : Finset (X → Bool), (F : Set (X → Bool)) ⊆ C ∧ F.card = d ∧
-      (F : Set (X → Bool)).Pairwise fun f g => |corr D f g| ≤ 1 / d} := by
-  classical
-  refine ⟨Fintype.card (X → Bool), ?_⟩
-  rintro d ⟨F, -, rfl, -⟩
-  exact Finset.card_le_univ F
-
-private theorem nonempty_sqDim_set (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
-    {d | ∃ F : Finset (X → Bool), (F : Set (X → Bool)) ⊆ C ∧ F.card = d ∧
-      (F : Set (X → Bool)).Pairwise fun f g => |corr D f g| ≤ 1 / d}.Nonempty :=
-  ⟨0, ∅, by simp⟩
+  pairwiseDim (fun f g d => |corr D f g| ≤ 1 / d) C
 
 /-- A family of `d` concepts of `C` with pairwise correlations of absolute value at most `1 / d`
 shows `d ≤ sqDim D C`. -/
@@ -146,21 +173,19 @@ theorem le_sqDim {D : PMF X} {C : PACLearning.ConceptClass X Bool} {F : Finset (
     (hFC : (F : Set (X → Bool)) ⊆ C)
     (hF : (F : Set (X → Bool)).Pairwise fun f g => |corr D f g| ≤ 1 / F.card) :
     F.card ≤ sqDim D C :=
-  le_csSup (bddAbove_sqDim_set D C) ⟨F, hFC, rfl, hF⟩
+  le_pairwiseDim hFC hF
 
 /-- The statistical query dimension is attained: `C` contains `sqDim D C` concepts with pairwise
 correlations of absolute value at most `1 / sqDim D C`. -/
 theorem exists_finset_card_eq_sqDim (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
     ∃ F : Finset (X → Bool), (F : Set (X → Bool)) ⊆ C ∧ F.card = sqDim D C ∧
       (F : Set (X → Bool)).Pairwise fun f g => |corr D f g| ≤ 1 / sqDim D C :=
-  Nat.sSup_mem (nonempty_sqDim_set D C) (bddAbove_sqDim_set D C)
+  exists_finset_card_eq_pairwiseDim _ C
 
 /-- The statistical query dimension is at most the number of concepts. -/
 theorem sqDim_le_ncard (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
-    sqDim D C ≤ C.ncard := by
-  obtain ⟨F, hFC, hF, -⟩ := exists_finset_card_eq_sqDim D C
-  rw [← hF, ← Set.ncard_coe_finset]
-  exact Set.ncard_le_ncard hFC (Set.toFinite C)
+    sqDim D C ≤ C.ncard :=
+  pairwiseDim_le_ncard _ C
 
 /-- The empty class has statistical query dimension `0`. -/
 @[simp] theorem sqDim_empty (D : PMF X) : sqDim D (∅ : PACLearning.ConceptClass X Bool) = 0 :=
@@ -190,21 +215,7 @@ the lower bound holds for it (`LearnsStateless.sqDimOneSided_mul_sq_le`). It is 
 `sqDim D C` (`sqDim_le_sqDimOneSided`) and at most `18 (sqDim D C + 1) ^ 3`
 (`sqDimOneSided_le`). -/
 noncomputable def sqDimOneSided (D : PMF X) (C : PACLearning.ConceptClass X Bool) : ℕ :=
-  sSup {d | ∃ F : Finset (X → Bool), (F : Set (X → Bool)) ⊆ C ∧ F.card = d ∧
-    (F : Set (X → Bool)).Pairwise fun f g => corr D f g ≤ 1 / d}
-
-private theorem bddAbove_sqDimOneSided_set (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
-    BddAbove {d | ∃ F : Finset (X → Bool), (F : Set (X → Bool)) ⊆ C ∧ F.card = d ∧
-      (F : Set (X → Bool)).Pairwise fun f g => corr D f g ≤ 1 / d} := by
-  classical
-  refine ⟨Fintype.card (X → Bool), ?_⟩
-  rintro d ⟨F, -, rfl, -⟩
-  exact Finset.card_le_univ F
-
-private theorem nonempty_sqDimOneSided_set (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
-    {d | ∃ F : Finset (X → Bool), (F : Set (X → Bool)) ⊆ C ∧ F.card = d ∧
-      (F : Set (X → Bool)).Pairwise fun f g => corr D f g ≤ 1 / d}.Nonempty :=
-  ⟨0, ∅, by simp⟩
+  pairwiseDim (fun f g d => corr D f g ≤ 1 / d) C
 
 /-- A family of `d` concepts of `C` with pairwise correlations at most `1 / d` shows
 `d ≤ sqDimOneSided D C`. -/
@@ -212,20 +223,18 @@ theorem le_sqDimOneSided {D : PMF X} {C : PACLearning.ConceptClass X Bool}
     {F : Finset (X → Bool)} (hFC : (F : Set (X → Bool)) ⊆ C)
     (hF : (F : Set (X → Bool)).Pairwise fun f g => corr D f g ≤ 1 / F.card) :
     F.card ≤ sqDimOneSided D C :=
-  le_csSup (bddAbove_sqDimOneSided_set D C) ⟨F, hFC, rfl, hF⟩
+  le_pairwiseDim hFC hF
 
 /-- The one-sided statistical query dimension is attained. -/
 theorem exists_finset_card_eq_sqDimOneSided (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
     ∃ F : Finset (X → Bool), (F : Set (X → Bool)) ⊆ C ∧ F.card = sqDimOneSided D C ∧
       (F : Set (X → Bool)).Pairwise fun f g => corr D f g ≤ 1 / sqDimOneSided D C :=
-  Nat.sSup_mem (nonempty_sqDimOneSided_set D C) (bddAbove_sqDimOneSided_set D C)
+  exists_finset_card_eq_pairwiseDim _ C
 
 /-- The one-sided statistical query dimension is at most the number of concepts. -/
 theorem sqDimOneSided_le_ncard (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
-    sqDimOneSided D C ≤ C.ncard := by
-  obtain ⟨F, hFC, hF, -⟩ := exists_finset_card_eq_sqDimOneSided D C
-  rw [← hF, ← Set.ncard_coe_finset]
-  exact Set.ncard_le_ncard hFC (Set.toFinite C)
+    sqDimOneSided D C ≤ C.ncard :=
+  pairwiseDim_le_ncard _ C
 
 /-- The statistical query dimension is at most the one-sided one. -/
 theorem sqDim_le_sqDimOneSided (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
@@ -253,8 +262,7 @@ theorem exists_cover_sqDim (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
   obtain ⟨hGC, hGpair⟩ := (mem_filter.1 hGS).2
   -- A good family has at most `d` members.
   have hcard : G.card ≤ d := by
-    by_contra hlt
-    push Not at hlt
+    by_contra! hlt
     obtain ⟨F, hFG, hF⟩ := Finset.exists_subset_card_eq (show d + 1 ≤ G.card by omega)
     have hle := le_sqDim (D := D) (C := C) (F := F) ((coe_subset.2 hFG).trans hGC) (by
       rw [hF, Nat.cast_add, Nat.cast_one]
@@ -263,20 +271,15 @@ theorem exists_cover_sqDim (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
   refine ⟨G, hGC, hcard, fun c hc => ?_⟩
   by_cases hcG : c ∈ G
   · refine ⟨c, hcG, ?_⟩
-    have hd1 : (1 : ℝ) ≤ d := by exact_mod_cast one_le_sqDim (D := D) ⟨c, hc⟩
     rw [corr_self, abs_one, hγ, div_lt_one (by positivity)]
-    linarith
+    cast_linarith [one_le_sqDim (D := D) ⟨c, hc⟩]
   -- Otherwise adding `c` gives a larger family, which is not good.
-  by_contra hnot
-  push Not at hnot
+  by_contra! hnot
   have hins : insert c G ∈ S := by
-    refine mem_filter.2 ⟨mem_univ _, ?_, ?_⟩
-    · rw [coe_insert]
-      exact Set.insert_subset hc hGC
-    · rw [coe_insert]
-      refine hGpair.insert fun g hg _ => ⟨hnot g hg, ?_⟩
-      rw [corr_comm]
-      exact hnot g hg
+    refine mem_filter.2 ⟨mem_univ _, ?_⟩
+    rw [coe_insert]
+    exact ⟨Set.insert_subset hc hGC,
+      hGpair.insert fun g hg _ => ⟨hnot g hg, corr_comm D g c ▸ hnot g hg⟩⟩
   have := hGmax _ hins
   rw [card_insert_of_notMem hcG] at this
   omega
@@ -290,6 +293,12 @@ noncomputable def corrQuery (g : X → Bool) : Query X where
   toFun x y := BitString.signVal (g x) * BitString.signVal y
   abs_le_one' x y := by
     rw [abs_mul, BitString.abs_signVal, BitString.abs_signVal, one_mul]
+
+omit [Fintype X] in
+/-- Pointwise evaluation of `corrQuery`. -/
+@[simp] theorem corrQuery_apply (g : X → Bool) (x : X) (y : Bool) :
+    corrQuery g x y = BitString.signVal (g x) * BitString.signVal y := by
+  rfl
 
 /-- The expectation of the correlational query of `g` is the correlation of the target with
 `g`. -/
@@ -321,8 +330,7 @@ theorem isQueryBounded_corrLearner (gs : List (X → Bool)) :
   have h := (OracleComp.IsCostBounded.mapM (cost := fun _ => 1) (n := 1) (inputs := gs)
     (program := askCorr) fun g _ => (OracleComp.isCostBounded_map_iff _ _ _).2 (.query _)).bind
     fun answers => .pure (corrHypothesis answers) 0
-  rw [mul_one, add_zero] at h
-  exact h
+  rwa [mul_one, add_zero] at h
 
 omit [Fintype X] in
 /-- Every query of the correlational learner is the correlational query of a concept of the
@@ -343,16 +351,9 @@ private theorem forall₂_askCorr {possible : Query X → Set ℝ} {gs : List (X
   induction h with
   | nil => exact ⟨fun _ hp => absurd hp List.not_mem_nil, fun _ hg => absurd hg List.not_mem_nil⟩
   | @cons g p gs answers hp _ ih =>
-    rw [askCorr, OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_query] at hp
-    obtain ⟨a, ha, rfl⟩ := hp
-    refine ⟨fun p' hp' => ?_, fun g' hg' => ?_⟩
-    · rcases List.mem_cons.1 hp' with rfl | hp'
-      · exact ha
-      · exact ih.1 p' hp'
-    · rcases List.mem_cons.1 hg' with rfl | hg'
-      · exact ⟨a, List.mem_cons_self⟩
-      · obtain ⟨a', ha'⟩ := ih.2 g' hg'
-        exact ⟨a', List.mem_cons_of_mem _ ha'⟩
+    supp_cases hp [askCorr] with ⟨a, ha, rfl⟩
+    exact ⟨List.forall_mem_cons.2 ⟨ha, ih.1⟩, List.forall_mem_cons.2
+      ⟨⟨a, List.mem_cons_self⟩, fun g' hg' => (ih.2 g' hg').imp fun _ => List.mem_cons_of_mem _⟩⟩
 
 /-- **The correlational learner learns a covered class.** If every concept `c ∈ C` has
 correlation of absolute value more than `γ` with some concept of `gs`, then `corrLearner gs` learns
@@ -362,9 +363,7 @@ theorem learns_corrLearner {D : PMF X} {C : PACLearning.ConceptClass X Bool}
     Learns (corrLearner gs) D C τ ((1 - γ) / 2 + τ) := by
   intro c hc h hh
   obtain ⟨g₀, hg₀, hγ⟩ := hcover c hc
-  rw [corrLearner, OracleComp.mem_supportWith_bind_iff] at hh
-  obtain ⟨answers, hanswers, hh⟩ := hh
-  rw [OracleComp.eq_of_mem_supportWith_pure hh]
+  supp_cases hh [corrLearner] with ⟨answers, hanswers, rfl⟩
   rw [OracleComp.mem_supportWith_mapM_iff] at hanswers
   -- Each answer is `(g, a)` with `a` within `τ` of the correlation with `g`, and every concept of
   -- the list is answered.
@@ -372,10 +371,7 @@ theorem learns_corrLearner {D : PMF X} {C : PACLearning.ConceptClass X Bool}
   obtain ⟨a₀, ha₀⟩ := hcovered g₀ hg₀
   rw [corrHypothesis]
   cases hm : answers.argmax fun p => |p.2| with
-  | none =>
-    rw [List.argmax_eq_none] at hm
-    rw [hm] at ha₀
-    exact absurd ha₀ List.not_mem_nil
+  | none => simp [List.argmax_eq_none.1 hm] at ha₀
   | some m =>
     -- The chosen answer has the largest absolute value, so it exceeds `γ - τ` in absolute value.
     have hle : |a₀| ≤ |m.2| :=
@@ -383,10 +379,8 @@ theorem learns_corrLearner {D : PMF X} {C : PACLearning.ConceptClass X Bool}
     have hm_valid : |m.2 - expect D c (corrQuery m.1)| ≤ τ := hvalid m (List.argmax_mem hm)
     have h₀_valid : |a₀ - expect D c (corrQuery g₀)| ≤ τ := hvalid _ ha₀
     rw [expect_corrQuery] at hm_valid h₀_valid
-    have h₀ : |corr D c g₀| - |a₀| ≤ τ := by
-      have := abs_sub_abs_le_abs_sub (corr D c g₀) a₀
-      rw [abs_sub_comm] at this
-      linarith
+    have h₀ : |corr D c g₀| - |a₀| ≤ τ :=
+      (abs_sub_abs_le_abs_sub _ _).trans ((abs_sub_comm _ _).trans_le h₀_valid)
     dsimp only
     split_ifs with hsign
     · -- A nonnegative answer: the concept itself has correlation more than `γ - 2 τ`.
@@ -438,9 +432,9 @@ theorem LearnsStateless.sqDimOneSided_mul_sq_le {D : PMF X}
     sqDimOneSided D C * τ ^ 2 ≤ 2 * q + 2 := by
   obtain ⟨F, hFC, hF, hpair⟩ := exists_finset_card_eq_sqDimOneSided D C
   have h := hA.card_mul_sq_sub_one_le_two_mul_add_one (κ := F) hq (f := Subtype.val)
-    (fun f => hFC f.2) (fun f g hfg => by
+    (fun f => hFC f.property) (fun f g hfg => by
       rw [Fintype.card_coe, hF]
-      exact hpair f.2 g.2 (Subtype.coe_ne_coe.2 hfg)) hτ hε hετ
+      exact hpair f.property g.property (Subtype.coe_ne_coe.2 hfg)) hτ hε hετ
   rw [Fintype.card_coe, hF] at h
   linarith
 
@@ -454,8 +448,7 @@ theorem LearnsStateless.sqDim_mul_sq_le {D : PMF X} {C : PACLearning.ConceptClas
     (hq : A.IsQueryBounded q) (hτ : 0 ≤ τ) (hε : 0 ≤ ε) (hετ : τ ≤ 1 - 2 * ε) :
     sqDim D C * τ ^ 2 ≤ 2 * q + 2 := by
   have h := hA.sqDimOneSided_mul_sq_le hq hτ hε hετ
-  have hle : (sqDim D C : ℝ) ≤ sqDimOneSided D C := by exact_mod_cast sqDim_le_sqDimOneSided D C
-  nlinarith [sq_nonneg τ]
+  cast_nlinarith [sqDim_le_sqDimOneSided D C, sq_nonneg τ]
 
 /-- **The one-sided statistical query dimension is polynomial in the statistical query
 dimension**: `sqDimOneSided D C ≤ 18 (sqDim D C + 1) ^ 3`. The weak learner of
@@ -470,24 +463,15 @@ theorem sqDimOneSided_le (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
   have hd1 : 0 < d + 1 := by linarith
   have h := (hA (1 / (3 * (d + 1)))).learnsStateless.sqDimOneSided_mul_sq_le hq (by positivity)
     (by
-      have : 1 / (2 * (d + 1)) ≤ 1 / 2 := by
-        rw [div_le_div_iff₀ (by positivity) (by norm_num)]
-        linarith
+      have : 1 / (2 * (d + 1)) ≤ 1 / 2 := by gcongr; linarith
       have : 0 ≤ 1 / (3 * (d + 1)) := by positivity
       linarith)
     (by
       field_simp
       ring_nf
       nlinarith)
-  rw [← hd] at h
-  have e : (sqDimOneSided D C : ℝ) =
-      sqDimOneSided D C * (1 / (3 * (d + 1))) ^ 2 * (9 * (d + 1) ^ 2) := by
-    field_simp
-    ring
-  rw [e]
-  calc (sqDimOneSided D C : ℝ) * (1 / (3 * (d + 1))) ^ 2 * (9 * (d + 1) ^ 2)
-      ≤ (2 * d + 2) * (9 * (d + 1) ^ 2) := mul_le_mul_of_nonneg_right h (by positivity)
-    _ = 18 * (d + 1) ^ 3 := by ring
+  rw [← hd, one_div_pow, mul_one_div, div_le_iff₀ (by positivity)] at h
+  linarith
 
 /-! ### The characterization of weak learning -/
 
@@ -543,32 +527,17 @@ theorem tfae_polynomiallyBounded_sqDim {X : ℕ → Type} [∀ n, Fintype (X n)]
       ((hp.add (PolynomiallyBounded.const 1)).pow 2)).mono_of_le fun n => ?_
     obtain ⟨A, hAq, hA⟩ := h n
     set P : ℝ := (p n : ℝ) + 1 with hP
-    have hP1 : 1 ≤ P := by
-      rw [hP]
-      linarith [(Nat.cast_nonneg (p n) : (0 : ℝ) ≤ p n)]
+    have hP1 : 1 ≤ P := le_add_of_nonneg_left (Nat.cast_nonneg _)
     -- Raise a negative error bound to `0`, which only weakens the guarantee.
     have hA' : LearnsStateless A (D n) (C n) (1 / P) (max (1 / 2 - 1 / P) 0) :=
       fun c hc answer hanswer => (hA c hc answer hanswer).trans (le_max_left _ _)
     have hτ : (0 : ℝ) ≤ 1 / P := by positivity
     have hετ : 1 / P ≤ 1 - 2 * max (1 / 2 - 1 / P) 0 := by
-      have h1P : 1 / P ≤ 1 := by
-        rw [div_le_one (by linarith)]
-        exact hP1
-      rcases le_total (1 / 2 - 1 / P) 0 with hle | hle
-      · rw [max_eq_right hle]
-        linarith
-      · rw [max_eq_left hle]
-        linarith
+      have : 1 / P ≤ 1 := div_le_one_of_le₀ hP1 (by linarith)
+      rcases max_cases (1 / 2 - 1 / P) 0 with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] <;> linarith
     have hbound := hA'.sqDimOneSided_mul_sq_le hAq hτ (le_max_right _ _) hετ
-    have hPpos : 0 < P := by linarith
-    have hreal : (sqDimOneSided (D n) (C n) : ℝ) ≤ (2 * q n + 2) * P ^ 2 := by
-      have e : (sqDimOneSided (D n) (C n) : ℝ) =
-          sqDimOneSided (D n) (C n) * (1 / P) ^ 2 * P ^ 2 := by
-        field_simp
-      rw [e]
-      exact mul_le_mul_of_nonneg_right hbound (by positivity)
-    rw [hP] at hreal
-    exact_mod_cast hreal
+    rw [one_div_pow, mul_one_div, div_le_iff₀ (by positivity), hP] at hbound
+    exact_mod_cast hbound
   tfae_have 2 → 1 := fun h => h.mono_of_le fun n => sqDim_le_sqDimOneSided (D n) (C n)
   tfae_finish
 

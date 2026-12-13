@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Input
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 
@@ -43,10 +42,12 @@ namespace Cslib.Complexity.Graph.RotationRecognition
 open Turing.MultiTapeTM Cslib.Logic.PL
 
 /-- A segment retains its two endpoints and whether edge/vertex moves of this edge are frozen. -/
-abbrev Segment := (ℕ × ℕ) × Bool
-
-/-- The ordered endpoint pair of a subdivision segment. -/
-abbrev Segment.endpoints (segment : Segment) : ℕ × ℕ := segment.1
+structure Segment where
+  /-- The ordered endpoint pair of a subdivision segment. -/
+  endpoints : ℕ × ℕ
+  /-- Whether edge/vertex moves of this subdivision segment are frozen. -/
+  frozen : Bool
+  deriving @[expose] DecidableEq, Repr
 
 /-- The source vertex of a subdivision segment. -/
 abbrev Segment.source (segment : Segment) : ℕ := segment.endpoints.1
@@ -54,39 +55,37 @@ abbrev Segment.source (segment : Segment) : ℕ := segment.endpoints.1
 /-- The target vertex of a subdivision segment. -/
 abbrev Segment.target (segment : Segment) : ℕ := segment.endpoints.2
 
-/-- Whether edge/vertex moves of this subdivision segment are frozen. -/
-abbrev Segment.frozen (segment : Segment) : Bool := segment.2
-
 /-- Two binary endpoints, framed together, then the frozen bit. -/
-abbrev encSegment := encPair (encPair encNat encNat) encBool
+enc_structure encSegment : Segment where
+  endpoints : (encProd encNat encNat), frozen : encBool
 
 /-- The total subdivided vertex count; only actual list lengths fund this unary count. -/
 @[expose] def subdivisionSize (I : FixedRotationInput) : ℕ :=
-  I.graph.1.length + 2 * I.graph.2.length
+  I.graph.vertices.length + 2 * I.graph.edges.length
 
 /-- Replace edge `e=(u,v)` by `u--a_e--b_e--v`, retaining all occurrence indices. A fixed endpoint
 freezes its entire first/last segment. Even loops and parallel edges get distinct fresh points. -/
 @[expose] def subdivide (I : FixedRotationInput) : List Segment :=
-  I.graph.2.zipIdx.flatMap fun ((source, target), index) =>
-    let a := I.graph.1.length + 2 * index
+  I.graph.edges.zipIdx.flatMap fun ((source, target), index) =>
+    let a := I.graph.vertices.length + 2 * index
     let b := a + 1
-    [((source, a), (I.orders.getD source none).isSome),
-      ((a, b), false), ((b, target), (I.orders.getD target none).isSome)]
+    [⟨(source, a), (I.orders.getD source none).isSome⟩,
+      ⟨(a, b), false⟩, ⟨(b, target), (I.orders.getD target none).isSome⟩]
 
 /-- Existing listed graph underlying the twice subdivision. -/
 @[expose] def subdivisionGraph (I : FixedRotationInput) : Graph :=
-  (List.range (subdivisionSize I), (subdivide I).map fun e => e.1)
+  ⟨List.range (subdivisionSize I), (subdivide I).map Segment.endpoints⟩
 
 /-- Center blocks with leaves in reverse prescribed clockwise order. A binary dart index `d`
 names precisely subdivision point `n+d`, including the two separate ends of an original loop. -/
 @[expose] def centerBlocks (I : FixedRotationInput) : List ℕ :=
-  (List.range I.graph.1.length).flatMap fun v =>
-    v :: (((I.orders.getD v none).getD []).reverse.map fun d => I.graph.1.length + d)
+  (List.range I.graph.vertices.length).flatMap fun v =>
+    v :: (((I.orders.getD v none).getD []).reverse.map fun d => I.graph.vertices.length + d)
 
 /-- Append subdivision points not already selected into a center block. -/
 @[expose] def referenceOrder (I : FixedRotationInput) : List ℕ :=
-  centerBlocks I ++ ((List.range (2 * I.graph.2.length)).map
-    (fun d => I.graph.1.length + d)).filter fun v =>
+  centerBlocks I ++ ((List.range (2 * I.graph.edges.length)).map
+    (fun d => I.graph.vertices.length + d)).filter fun v =>
       !(centerBlocks I).any fun w => decide (w = v)
 
 /-- Finite algebraic frame. The count is unary; endpoint labels and reference ranks are binary. -/
@@ -112,6 +111,22 @@ enc_structure encFrame : Frame where
   decide (e.1 ≠ f.1) && decide (e.1 ≠ f.2) &&
     decide (e.2 ≠ f.1) && decide (e.2 ≠ f.2)
 
+/-- Independence of two listed edges means no pair of their darts has a common vertex. -/
+theorem independent_iff_dart_vertex_ne {G : Graph} (e f : Fin G.edges.length) :
+    independent (G.edges[e]) (G.edges[f]) = true ↔
+      ∀ b c, Dart.vertex (e, b) ≠ Dart.vertex (f, c) := by
+  rw [Dart.edge_eq_vertices e, Dart.edge_eq_vertices f]
+  simp only [independent, Bool.and_eq_true, decide_eq_true_eq]
+  constructor
+  · rintro ⟨⟨⟨h00, h01⟩, h10⟩, h11⟩ b c
+    cases b <;> cases c
+    · exact h00
+    · exact h01
+    · exact h10
+    · exact h11
+  · intro h
+    exact ⟨⟨⟨h false false, h false true⟩, h true false⟩, h true true⟩
+
 /-- Strict interval membership of the reference rank of a vertex. -/
 @[expose] def between (order : List ℕ) (e : ℕ × ℕ) (v : ℕ) : Bool :=
   decide (min (order.idxOf e.1) (order.idxOf e.2) < order.idxOf v) &&
@@ -126,12 +141,12 @@ enc_structure encFrame : Frame where
 
 /-- The two endpoint move labels of an unfrozen segment, or no labels for a frozen segment. -/
 @[expose] def moveLabels (n i : ℕ) (e : Segment) (f : ℕ × ℕ) : List ℕ :=
-  if e.2 then [] else [moveLabel n i f.1, moveLabel n i f.2]
+  if e.frozen then [] else [moveLabel n i f.1, moveLabel n i f.2]
 
 /-- Literal sparse row for two indexed segment records. No label deduplication is performed. -/
 @[expose] def row (F : Frame) (e f : Segment × ℕ) : AffineEquation ℕ :=
-  (moveLabels F.vertexCount e.2 e.1 f.1.endpoints ++
-    moveLabels F.vertexCount f.2 f.1 e.1.endpoints, crossing F.order e.1.endpoints f.1.endpoints)
+  ⟨moveLabels F.vertexCount e.2 e.1 f.1.endpoints ++
+    moveLabels F.vertexCount f.2 f.1 e.1.endpoints, crossing F.order e.1.endpoints f.1.endpoints⟩
 
 /-- Every unordered independent pair appears once, in increasing first segment index and then
 increasing second index. All scans traverse actual segment lists, never move-label intervals. -/
@@ -172,11 +187,8 @@ theorem holds_compileFrame_iff (F : Frame) (assignment : ℕ → Bool) :
           (row F e f).Holds assignment := by
   simp only [AffineSystem.Holds, compileFrame, List.mem_flatMap, List.mem_map,
     List.mem_filter, Bool.and_eq_true, decide_eq_true_eq]
-  constructor
-  · intro h e he f hf hlt hind
-    exact h _ ⟨e, he, f, ⟨hf, hlt, hind⟩, rfl⟩
-  · rintro h _ ⟨e, he, f, ⟨hf, hlt, hind⟩, rfl⟩
-    exact h e he f hf hlt hind
+  exact ⟨fun h e he f hf hlt hind => h _ ⟨e, he, f, ⟨hf, hlt, hind⟩, rfl⟩,
+    fun h _ ⟨e, he, f, ⟨hf, hlt, hind⟩, hr⟩ => hr ▸ h e he f hf hlt hind⟩
 
 /-- The actual native query accepts exactly valid inputs whose concrete frozen parity rows
 have a Boolean assignment. This uses the implemented XOR solver without a hypothesis. -/
@@ -187,16 +199,16 @@ theorem query_eq_true_iff (I : FixedRotationInput) :
 
 /-- There are exactly three listed segments per original edge occurrence. -/
 @[simp] theorem length_subdivide (I : FixedRotationInput) :
-    (subdivide I).length = 3 * I.graph.2.length := by
+    (subdivide I).length = 3 * I.graph.edges.length := by
   simp [subdivide, List.length_flatMap, Nat.mul_comm]
 
 /-- Twice subdivision has the advertised dense vertex count, including isolates. -/
 @[simp] theorem length_subdivisionGraph_vertices (I : FixedRotationInput) :
-    (subdivisionGraph I).1.length = I.graph.1.length + 2 * I.graph.2.length := by
+    (subdivisionGraph I).vertices.length = I.graph.vertices.length + 2 * I.graph.edges.length := by
   simp [subdivisionGraph, subdivisionSize]
 
 /-- Each independent-edge row contains at most four binary move labels. -/
-theorem length_row_le (F : Frame) (e f : Segment × ℕ) : (row F e f).1.length ≤ 4 := by
+theorem length_row_le (F : Frame) (e f : Segment × ℕ) : (row F e f).vars.length ≤ 4 := by
   simp only [row, List.length_append, moveLabels]
   split_ifs <;> simp
 
@@ -205,16 +217,10 @@ theorem length_compileFrame_le (F : Frame) :
     (compileFrame F).length ≤ F.segments.length ^ 2 := by
   unfold compileFrame
   rw [List.length_flatMap]
-  have h : ∀ e ∈ F.segments.zipIdx,
-      ((F.segments.zipIdx.filter fun f => decide (f.2 < e.2) &&
-        independent e.1.endpoints f.1.endpoints).map fun f => row F e f).length ≤
-      F.segments.length := by
-    intro e _
-    simpa only [List.length_map, List.length_zipIdx] using List.length_filter_le
-      (fun f : Segment × ℕ =>
-        decide (f.2 < e.2) && independent e.1.endpoints f.1.endpoints) F.segments.zipIdx
   calc
-    _ ≤ (F.segments.zipIdx.map fun _ => F.segments.length).sum := List.sum_le_sum h
+    _ ≤ (F.segments.zipIdx.map fun _ => F.segments.length).sum := List.sum_le_sum fun e _ => by
+      simpa only [List.length_map, List.length_zipIdx] using
+        List.length_filter_le _ F.segments.zipIdx
     _ = F.segments.length ^ 2 := by simp [pow_two]
 
 /-- A bounded endpoint produces a move label below the full rectangular move budget. -/

@@ -1,60 +1,46 @@
 /-
-Copyright (c) 2026 Bolton Bailey, Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Bolton Bailey, Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Bolton Bailey, Samuel Schlesinger
+Authors: Bolton Bailey, Samuel Schlesinger, Christian Reitwiessner
 -/
 
 import CslibFrontier.Algorithms.Reachability.Savitch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Reachability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.SavitchWalk
+import CslibFrontier.Foundations.Data.BitString.Counter
 
 /-!
-# Tests: Savitch's midpoint reachability
+# Tests: Savitch midpoint reachability and walk stacks
 
-The binary counter, in the order of `Cslib.BitString.enumList`; the midpoint recursion and the
-stack machine on a directed path through the words of width two, on a graph whose target is
-unreachable, and on the trivial walk at depth zero; walks of the path through
-`Cslib.Reachability.savitch_iff`; and instances of the quantitative certificate and of its
-polynomial-space form for a family of depths, so that their hypotheses are satisfiable.
+Concrete kernel-checked runs of `reach`, `midpoint`, `Walk.step`, and stack unwinding on a
+4-vertex directed path, disconnected halves, unreachable fallback, and trivial depth-0 walks.
 -/
 
 namespace CslibFrontierTests.Savitch
 
-open Cslib Cslib.Reachability Turing.MultiTapeTM
-
-/-! ### The binary counter -/
-
-example :
-    BitString.enumList 2 = [[false, false], [true, false], [false, true], [true, true]] ∧
-    Savitch.next [true, true] = none ∧
-    Savitch.next [true, false, true] = some [false, true, true] ∧
-    (BitString.enumList 3).map Savitch.next =
-      ((BitString.enumList 3).drop 1).map some ++ [none] :=
-  ⟨by decide, rfl, rfl, by decide⟩
-
-/-! ### A directed path -/
+open Cslib Cslib.Reachability Cslib.Reachability.Walk
 
 /-- The path `00 → 10 → 01 → 11` through the words of width two, in counter order. -/
-private def path (u v : List Bool) : Bool := decide (Savitch.next u = some v)
+private def path (u v : List Bool) : Bool :=
+  !u.all id && decide (BitString.increment u = v)
 
--- At level `i`, the walks of at most `2 ^ i` steps along the directed path.
+/-- Edges between words with the same last bit: `{00, 10}` and `{01, 11}` are disconnected. -/
+private def halves (u v : List Bool) : Bool := decide (u.getLast? = v.getLast?)
+
+-- Midpoint reachability across depths 0, 1, 2, 3, disconnected halves, and empty/trivial walks.
 example :
     reach path 2 0 [false, false] [true, false] = true ∧
     reach path 2 0 [false, false] [false, true] = false ∧
     reach path 2 1 [false, false] [false, true] = true ∧
     reach path 2 1 [false, false] [true, true] = false ∧
     reach path 2 2 [false, false] [true, true] = true ∧
-    reach path 2 3 [true, true] [false, false] = false :=
-  ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
-
--- The machine itself, run for `2 ^ 8 - 1` steps by the kernel at depth 1 and via `savitch_eq` at
--- depth 2.
-example :
-    savitch path 2 1 [false, false] [false, true] = true ∧
-    savitch path 2 1 [false, false] [true, true] = false ∧
-    savitch path 2 2 [false, false] [true, true] = true :=
-  ⟨by decide +kernel, by decide +kernel, by rw [savitch_eq]; decide⟩
+    reach path 2 3 [true, true] [false, false] = false ∧
+    reach halves 2 1 [false, false] [true, false] = true ∧
+    reach halves 2 3 [false, false] [true, true] = false ∧
+    reach (fun _ _ => false) 2 0 [true, false] [true, false] = true ∧
+    reach (fun _ _ => false) 2 0 [true, false] [false, true] = false ∧
+    reach (fun _ _ => false) 0 3 [] [] = true := by
+  decide
 
 example :
     Relation.RelatesWithinSteps
@@ -62,71 +48,31 @@ example :
       (2 ^ 2) ∧
     ¬Relation.RelatesWithinSteps
       (fun a b => a.length = 2 ∧ b.length = 2 ∧ path a b = true) [false, false] [true, true]
-      (2 ^ 1) :=
-  ⟨(savitch_iff (w := 2) (u := [false, false]) (v := [true, true]) rfl rfl).mp
-    (by rw [savitch_eq]; decide),
-    by
-      rw [← savitch_iff (w := 2) (u := [false, false]) (v := [true, true]) rfl rfl]
-      decide +kernel⟩
-
-/-! ### An unreachable target -/
-
-/-- Edges between the words with the same last bit: `{00, 10}` and `{01, 11}` are disconnected. -/
-private def halves (u v : List Bool) : Bool := decide (u.getLast? = v.getLast?)
-
-example :
-    reach halves 2 1 [false, false] [true, false] = true ∧
-    reach halves 2 3 [false, false] [true, true] = false ∧
-    savitch halves 2 1 [false, false] [true, true] = false ∧
+      (2 ^ 1) ∧
     ¬Relation.RelatesWithinSteps
       (fun a b => a.length = 2 ∧ b.length = 2 ∧ halves a b = true) [false, false] [true, true]
       (2 ^ 3) :=
-  ⟨by decide, by decide, by decide +kernel,
+  ⟨(reach_iff (w := 2) (u := [false, false]) (v := [true, true]) rfl rfl).mp (by decide),
+    by rw [← reach_iff (w := 2) (u := [false, false]) (v := [true, true]) rfl rfl]; decide,
     by rw [← reach_iff (w := 2) (u := [false, false]) (v := [true, true]) rfl rfl]; decide⟩
 
-/-! ### The trivial walk -/
-
+-- Savitch walk midpoints, vertex trace, deepest stack, unreachable fallback, and stack unwinding.
 example :
-    savitch (fun _ _ => false) 2 0 [true, false] [true, false] = true ∧
-    savitch (fun _ _ => false) 2 0 [true, false] [false, true] = false ∧
-    savitch (fun _ _ => false) 0 3 [] [] = true :=
-  ⟨by decide, by decide, by decide +kernel⟩
-
-/-! ### The certificates, for a family of depths -/
-
-/-- The equality of words, as an edge test with a trivial parameter, in the calculus. -/
-private theorem exists_inO_eq : ∃ T S, ComputableTidilyInO
-    (fun q : Unit × List Bool × List Bool => decide (q.2.1 = q.2.2))
-    (encPair encUnit (encPair encBits encBits)) encBool T S :=
-  ⟨_, _, ComputableInO.eqWords.tidy.comp (ComputableTidilyInO.snd encUnit _)⟩
-
--- Savitch's algorithm at depth `n`, with the width, the endpoints and the edge test fixed.
-example : ∃ T S, ComputableInO
-    (fun n : ℕ => savitch (fun u v => decide (u = v)) 1 n [false] [true]) encUnary encBool T S := by
-  obtain ⟨Te, Se, hedge⟩ := exists_inO_eq
-  have hin : ComputableInO (fun n : ℕ => ((), 1, n, [false], [true])) encUnary
-      (encArgs encUnit) _ _ :=
-    ((ComputableTidilyInO.const ()).prod ((ComputableTidilyInO.const 1).prod
-      ((ComputableTidilyInO.of_linear (.of_eq fun _ => rfl)).prod
-        ((ComputableTidilyInO.const [false]).prod
-          (ComputableTidilyInO.const [true]))))).computableInO
-  exact ⟨_, _, computableInO_savitch (edge := fun _ u v => decide (u = v)) hedge.computableInO
-    hin (fun _ => rfl) fun _ => rfl⟩
-
--- The same family, in polynomial space.
-example : ∃ t s, PolyBounded (fun n : ℕ => (encUnary n).length) s ∧
-    ComputableInTimeAndSpace
-      (fun n : ℕ => savitch (fun u v => decide (u = v)) 1 n [false] [true]) encUnary encBool
-      t s := by
-  have hedge : ComputableInPolyTime
-      (fun q : Unit × List Bool × List Bool => decide (q.2.1 = q.2.2))
-      (encPair encUnit (encPair encBits encBits)) encBool :=
-    (ComputableTidilyInDegree.eqWords.comp
-      (ComputableTidilyInDegree.snd encUnit _)).computableTidilyInPolyTime.computableInPolyTime
-  have hin : ComputableInPolyTime (fun n : ℕ => ((), 1, n, [false], [true])) encUnary
-      (encArgs encUnit) := by
-    fun_prop
-  exact exists_polyBounded_space_savitch (edge := fun _ u v => decide (u = v)) hedge hin
-    (fun _ => rfl) fun _ => rfl
+    midpoint path 2 1 [false, false] [true, true] = [true, false] ∧
+    midpoint path 2 0 [true, false] [true, true] = [false, true] ∧
+    (List.range 8).map (fun n => ((step path 2)^[n] ([false, false], [([true, true], 2)])).1) =
+      [[false, false], [false, false], [false, false], [false, false], [true, false],
+        [true, false], [false, true], [true, true]] ∧
+    (step path 2)^[2] ([false, false], [([true, true], 2)]) =
+      ([false, false], [([false, false], 0), ([true, false], 0), ([true, true], 1)]) ∧
+    midpoint halves 2 0 [false, false] [true, true] = [false, false] ∧
+    (step halves 2)^[2] ([false, false], [([true, true], 1)]) =
+      ([false, false], [([true, true], 0)]) ∧
+    (step halves 2)^[3] ([false, false], [([true, true], 1)]) = ([true, true], []) ∧
+    halves [false, false] [true, true] = false ∧
+    stackSteps [([true, false], 1), ([false, false], 0)] = 4 ∧
+    (step path 2)^[4] ([false, false], [([true, false], 1), ([false, false], 0)]) =
+      ([false, false], []) := by
+  decide
 
 end CslibFrontierTests.Savitch

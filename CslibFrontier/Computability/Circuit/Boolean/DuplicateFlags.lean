@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.Fin.Order
 import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Tactic.Tauto
 import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.Circuit.Boolean.Simps
 
 /-!
 # Duplicate flags with shared comparisons and saved swaps
@@ -76,8 +77,7 @@ theorem eval_adjacentDuplicateCircuit_iff {input count k : ℕ}
   rw [show (∃ j, j ≠ i ∧ x ∘ key j = x ∘ key i) ↔
     ∃ j, j ≠ i ∧ toLex (x ∘ key j) = toLex (x ∘ key i) by simp only [toLex_inj],
     Fin.exists_ne_apply_eq_iff_adjacent _ ordered]
-  simp only [toLex_inj, adjacentDuplicateCircuit, Circuit.eval_comp, Circuit.eval_pi,
-    Formula.eval_toCircuit, Formula.eval_or, Formula.eval_input, Bool.or_eq_true]
+  simp only [circuit_simps, toLex_inj, adjacentDuplicateCircuit, Bool.or_eq_true]
   by_cases h : i.val + 1 < count
   · simp only [h, ↓reduceDIte, eval_adjacentEqualityCircuit_iff,
       Nat.zero_lt_succ, Nat.add_sub_cancel, exists_true_left]
@@ -98,15 +98,9 @@ private theorem cost_program_adjacentDuplicateCircuit {input count k : ℕ}
 
 private theorem duplicate_iff_not_unique {α β : Type*} (f : α → β) (i : α) :
     (∃ j, j ≠ i ∧ f j = f i) ↔ ¬ ∃! j, f j = f i := by
-  classical
-  constructor
-  · rintro ⟨j, hn, hj⟩ ⟨w, hw, hu⟩
-    exact hn ((hu j hj).trans (hu i rfl).symm)
-  · intro hn
-    by_contra h
-    exact hn ⟨i, rfl, fun j hj => by
-      by_contra hji
-      exact h ⟨j, hji, hj⟩⟩
+  refine ⟨fun ⟨j, hn, hj⟩ ⟨_, _, hu⟩ => hn ((hu j hj).trans (hu i rfl).symm), fun hn => ?_⟩
+  by_contra! h
+  exact hn ⟨i, rfl, fun j hj => not_ne_iff.mp fun hji => h j hji hj⟩
 
 namespace duplicateFlagsCircuit
 
@@ -119,9 +113,8 @@ def outputs (count : ℕ) : Circuit signature (count * 1) count :=
   Circuit.wiring signature fun i => finProdFinEquiv (i, 0)
 
 private theorem eval_outputs (count : ℕ) (x : BitString (count * 1)) (i : Fin count) :
-    (outputs count).eval interpretation x i = BitString.block x i 0 := by
-  rw [outputs, Circuit.eval_wiring]
-  rfl
+    (outputs count).eval interpretation x i = BitString.block x i 0 :=
+  congrFun (Circuit.eval_wiring _ _ _) i
 
 private theorem eval_rows (count : ℕ) (x : BitString count) :
     BitString.block ((rows count).eval interpretation x) = fun i _ => x i := by
@@ -151,10 +144,8 @@ private theorem eval_duplicateFlagsCircuit {r k : ℕ} (key : Fin k → Fin r) (
           finProdFinEquiv (row, key bit)).eval interpretation (flatten sorted) j) i 0 := by
   dsimp only
   unfold duplicateFlagsCircuit
-  rw [Circuit.eval_comp, duplicateFlagsCircuit.eval_outputs,
-    Circuit.eval_comp, Circuit.eval_comp, eval_bitonicSortTraceCircuit,
-    eval_parallel_pack, eval_bitonicUnsortCircuit, Circuit.eval_comp,
-    duplicateFlagsCircuit.eval_rows]
+  simp only [circuit_simps, duplicateFlagsCircuit.eval_outputs, eval_bitonicSortTraceCircuit,
+    eval_parallel_pack, eval_bitonicUnsortCircuit, duplicateFlagsCircuit.eval_rows]
 
 /-- A flag is true exactly when another original record has the same selected key. -/
 theorem eval_duplicateFlagsCircuit_iff {r k : ℕ} (key : Fin k → Fin r) (d : ℕ)
@@ -192,9 +183,8 @@ theorem cost_program_duplicateFlagsCircuit {r k : ℕ} (key : Fin k → Fin r) (
         finProdFinEquiv (row, key bit)).program.cost cost +
       BitonicSort.arity d * cost .or +
       BitonicSort.sortTraceSize d * (2 * (2 * cost .and + cost .or)) := by
-  simp only [duplicateFlagsCircuit, Circuit.cost_program_comp, Circuit.cost_program_parallel,
-    Circuit.id, duplicateFlagsCircuit.outputs, duplicateFlagsCircuit.rows,
-    Circuit.cost_program_wiring, Nat.zero_add, Nat.add_zero,
+  simp only [circuit_simps, duplicateFlagsCircuit, Circuit.cost_program_parallel,
+    duplicateFlagsCircuit.outputs, duplicateFlagsCircuit.rows, Nat.zero_add, Nat.add_zero,
     cost_program_adjacentDuplicateCircuit, cost_program_bitonicUnsortCircuit, Nat.mul_one,
     Nat.add_assoc]
 
@@ -205,10 +195,9 @@ theorem size_duplicateFlagsCircuit {r k : ℕ} (key : Fin k → Fin r) (d : ℕ)
       (1 + (BitonicSort.arity d - 1) * (6 * k + 1)) + BitonicSort.arity d := by
   have hc := cost_program_duplicateFlagsCircuit key d (fun _ => 1)
   rw [cost_program_adjacentEqualityCircuit] at hc
-  simp only [Program.cost_const, one_mul,
-    size_bitonicSortTraceCircuit] at hc
-  rw [hc]
-  rw [ite_eq_right (by simp [BitonicSort.arity_eq_two_pow])]
+  simp only [Program.cost_const, one_mul, size_bitonicSortTraceCircuit,
+    BitonicSort.arity_eq_two_pow, (Nat.two_pow_pos d).ne', ↓reduceIte] at hc
+  rw [hc, BitonicSort.arity_eq_two_pow]
   ring
 
 end Cslib.Circuits.Boolean

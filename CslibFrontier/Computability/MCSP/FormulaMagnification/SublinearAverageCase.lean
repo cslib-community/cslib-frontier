@@ -69,7 +69,7 @@ the one-sided formula rejects and "?" elsewhere (`ZeroErrorFormula.ofMask`).
   form, with devices of at most `2 ^ (n / 2)` leaves.
 * `Cslib.Circuits.Boolean.exists_NP_not_mem_FormulaPoly_of_zero_error_average_case_sublinear_hard`:
   the magnification theorem for any subexponential threshold and any unknown fraction `1 / k n`
-  with `k n ≤ 2 ^ n`.
+  with `2 ≤ k n ≤ 2 ^ n`.
 * `Cslib.Circuits.Boolean.exists_NP_not_mem_FormulaPoly_of_sqrtThreshold_average_case_hard`:
   Theorem 5 with Definition 43.
 * `Cslib.Circuits.Boolean.exists_NP_not_mem_FormulaPoly_of_sqrtThreshold_half_average_case_hard`:
@@ -106,10 +106,8 @@ theorem ofFn_mem_yesSet_sqrtThreshold_iff {n : ℕ} {T : BitString (2 ^ n)} :
 
 /-- At perfect squares the threshold is exact: `⌊2 ^ √(m ^ 2)⌋₊ = 2 ^ m`. -/
 theorem sqrtThreshold_sq (m : ℕ) : sqrtThreshold (m ^ 2) = 2 ^ m := by
-  have h : (2 : ℝ) ^ Real.sqrt ((m ^ 2 : ℕ) : ℝ) = ((2 ^ m : ℕ) : ℝ) := by
-    rw [Nat.cast_pow, Real.sqrt_sq (Nat.cast_nonneg m), Real.rpow_natCast, Nat.cast_pow,
-      Nat.cast_ofNat]
-  rw [sqrtThreshold, h, Nat.floor_natCast]
+  rw [sqrtThreshold, Nat.cast_pow, Real.sqrt_sq (Nat.cast_nonneg m), Real.rpow_natCast,
+    ← Nat.cast_ofNat, ← Nat.cast_pow, Nat.floor_natCast]
 
 /-- The threshold is at least `2 ^ ⌊√n⌋`. -/
 theorem two_pow_sqrt_le_sqrtThreshold (n : ℕ) : 2 ^ Nat.sqrt n ≤ sqrtThreshold n := by
@@ -134,8 +132,7 @@ theorem subexponentiallyBounded_sqrtThreshold : SubexponentiallyBounded sqrtThre
     rw [pow_succ 2 (Nat.sqrt n + 1)]
     have := Nat.one_le_two_pow (n := Nat.sqrt n + 1)
     omega
-  calc c * Nat.clog 2 (2 ^ (Nat.sqrt n + 1) + 1) ≤ c * (Nat.sqrt n + 2) :=
-        Nat.mul_le_mul_left c hclog
+  calc c * Nat.clog 2 (2 ^ (Nat.sqrt n + 1) + 1) ≤ c * (Nat.sqrt n + 2) := by gcongr
     _ ≤ Nat.sqrt n * Nat.sqrt n := by nlinarith
     _ ≤ n := Nat.sqrt_le n
 
@@ -198,14 +195,15 @@ open ZeroErrorFormula
 /-- Translation from the one-sided unknown-mask formulation to a zero-error decider. If `F`
 accepts every truth table in the yes-set and accepts at most `2 ^ (2 ^ n - r)` truth tables, then
 `ZeroErrorFormula.ofMask F` is a zero-error decider answering "?" on at most a `1 / k` fraction
-of truth tables whenever `k ≤ 2 ^ r` and `r ≤ 2 ^ n`. -/
+of truth tables whenever `2 ≤ k`, `k ≤ 2 ^ r` and `r ≤ 2 ^ n`. -/
 theorem isZeroErrorDecider_ofMask {s : ℕ → ℕ} {n k r : ℕ} {F : Formula signature (2 ^ n)}
     (hyes : ∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.yesSet s →
       F.eval interpretation T = true)
     (hcard : (Finset.univ.filter fun T : BitString (2 ^ n) =>
       F.eval interpretation T = true).card ≤ 2 ^ (2 ^ n - r))
-    (hk : k ≤ 2 ^ r) (hr : r ≤ 2 ^ n) :
+    (hk₂ : 2 ≤ k) (hk : k ≤ 2 ^ r) (hr : r ≤ 2 ^ n) :
     MCSP.IsZeroErrorDecider s n k (ofMask F).eval where
+  two_le := hk₂
   correct T b h := by
     simp only [eval_eq_some_iff, unknown_ofMask, answer_ofMask, Formula.eval_const] at h
     obtain ⟨hF, rfl⟩ := h
@@ -221,10 +219,11 @@ theorem isZeroErrorDecider_ofMask {s : ℕ → ℕ} {n k r : ℕ} {F : Formula s
 /-- Forward form of [OliveiraSanthanam2018, Section 3.3, Theorem 27, p. 21] for ternary devices.
 If a binary language agreeing with succinct MCSP has polynomial-size formulas, then for every
 subexponential threshold `s` there are devices of at most `2 ^ (n / 2)` leaves, eventually, that
-solve `MCSP[s]` on average with zero error and unknown fraction `1 / k n`, for any `k n ≤ 2 ^ n`.
--/
+solve `MCSP[s]` on average with zero error and unknown fraction `1 / k n`, for any
+`2 ≤ k n ≤ 2 ^ n`. -/
 theorem exists_zeroErrorFormula_solvesOnAverage_of_mem_FormulaPoly {s k : ℕ → ℕ}
-    (hs : SubexponentiallyBounded s) (hk : ∀ᶠ n in atTop, k n ≤ 2 ^ n) {L : Language Bool}
+    (hs : SubexponentiallyBounded s) (hk₂ : ∀ᶠ n in atTop, 2 ≤ k n)
+    (hk : ∀ᶠ n in atTop, k n ≤ 2 ^ n) {L : Language Bool}
     (hag : ∀ x, x ∈ SuccinctMCSP ↔ SuccinctMCSP.enc x ∈ L) (hL : L ∈ FormulaPoly) :
     ∃ D : ∀ n, ZeroErrorFormula (2 ^ n), (∀ᶠ n in atTop, (D n).leafSize ≤ 2 ^ (n / 2)) ∧
       MCSP.SolvesOnAverage s k fun n => (D n).eval := by
@@ -232,23 +231,16 @@ theorem exists_zeroErrorFormula_solvesOnAverage_of_mem_FormulaPoly {s k : ℕ �
   obtain ⟨N, hN⟩ := eventually_atTop.mp
     (eventually_exists_formula_zero_error_average_case_of_mem_FormulaPoly
       hs SubexponentiallyBounded.id hag hL 2 two_pos)
-  let F : ∀ n, Formula signature (2 ^ n) := fun n =>
-    if h : N ≤ n then Classical.choose (hN n h) else Formula.const true
-  have hF : ∀ n, N ≤ n → (F n).leafSize ≤ 2 ^ (n / 2) ∧
-      (∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.yesSet s →
-        (F n).eval interpretation T = true) ∧
-      (Finset.univ.filter fun T : BitString (2 ^ n) =>
-        (F n).eval interpretation T = true).card ≤ 2 ^ (2 ^ n - n) := by
-    intro n h
-    simp only [F, h, ↓reduceDIte]
-    exact Classical.choose_spec (hN n h)
-  refine ⟨fun n => ofMask (F n), ?_, ?_⟩
+  let F (n : ℕ) : Formula signature (2 ^ n) :=
+    if h : N ≤ n then (hN n h).choose else Formula.const true
+  have hF (n) (h : N ≤ n) : F n = (hN n h).choose := dite_eq_left h
+  refine ⟨fun n => ofMask (F n), ?_, MCSP.solvesOnAverage_iff.mpr ?_⟩
   · filter_upwards [eventually_ge_atTop N] with n hn
-    simpa only [leafSize_ofMask] using (hF n hn).1
-  · rw [MCSP.solvesOnAverage_iff]
-    filter_upwards [eventually_ge_atTop N, hk] with n hn hkn
-    obtain ⟨-, hyes, hcard⟩ := hF n hn
-    exact isZeroErrorDecider_ofMask hyes hcard hkn Nat.lt_two_pow_self.le
+    simpa only [leafSize_ofMask, hF n hn] using (hN n hn).choose_spec.1
+  · filter_upwards [eventually_ge_atTop N, hk₂, hk] with n hn hkn₂ hkn
+    rw [hF n hn]
+    exact isZeroErrorDecider_ofMask (hN n hn).choose_spec.2.1 (hN n hn).choose_spec.2.2
+      hkn₂ hkn Nat.lt_two_pow_self.le
 
 /-- An eventual bound by `2 ^ (n / 2)` is little-o of `2 ^ n`. -/
 private theorem isLittleO_two_pow_of_eventually_le_two_pow_half {f : ℕ → ℕ}
@@ -266,13 +258,14 @@ private theorem isLittleO_two_pow_of_eventually_le_two_pow_half {f : ℕ → ℕ
   exact_mod_cast hnat
 
 /-- Hardness magnification from sublinear zero-error average-case formulas, for any
-subexponential threshold `s` and unknown fraction `1 / k n` with `k n ≤ 2 ^ n`: if no family of
-ternary De Morgan formula devices of size `o(2 ^ n)` solves `MCSP[s]` on average with zero error,
-then some binary NP language has no polynomial-size formulas. This is a library generalization of
-[OliveiraSanthanam2018, Section 1.2, Theorem 5, p. 8], proved as in
+subexponential threshold `s` and nontrivial unknown fraction `1 / k n` with `2 ≤ k n ≤ 2 ^ n`: if
+no family of ternary De Morgan formula devices of size `o(2 ^ n)` solves `MCSP[s]` on average with
+zero error, then some binary NP language has no polynomial-size formulas. This is a library
+generalization of [OliveiraSanthanam2018, Section 1.2, Theorem 5, p. 8], proved as in
 [OliveiraSanthanam2018, Section 3.3, Theorem 27, p. 21]. -/
 theorem exists_NP_not_mem_FormulaPoly_of_zero_error_average_case_sublinear_hard {s k : ℕ → ℕ}
-    (hs : SubexponentiallyBounded s) (hk : ∀ᶠ n in atTop, k n ≤ 2 ^ n)
+    (hs : SubexponentiallyBounded s) (hk₂ : ∀ᶠ n in atTop, 2 ≤ k n)
+    (hk : ∀ᶠ n in atTop, k n ≤ 2 ^ n)
     (hhard : ¬ ∃ D : ∀ n, ZeroErrorFormula (2 ^ n),
       (fun n => ((D n).leafSize : ℝ)) =o[atTop] (fun n => (2 : ℝ) ^ n) ∧
         MCSP.SolvesOnAverage s k fun n => (D n).eval) :
@@ -281,7 +274,7 @@ theorem exists_NP_not_mem_FormulaPoly_of_zero_error_average_case_sublinear_hard 
   obtain ⟨L, hLNP, hag⟩ := SuccinctMCSP.exists_language_mem_NP
   refine ⟨L, hLNP, fun hL => hhard ?_⟩
   obtain ⟨D, hsize, hsolve⟩ :=
-    exists_zeroErrorFormula_solvesOnAverage_of_mem_FormulaPoly hs hk hag hL
+    exists_zeroErrorFormula_solvesOnAverage_of_mem_FormulaPoly hs hk₂ hk hag hL
   exact ⟨D, isLittleO_two_pow_of_eventually_le_two_pow_half hsize, hsolve⟩
 
 /-- [OliveiraSanthanam2018, Section 1.2, Theorem 5, p. 8] with the average-case notion of
@@ -296,7 +289,7 @@ theorem exists_NP_not_mem_FormulaPoly_of_sqrtThreshold_average_case_hard
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ Complexity.NP Turing.MultiTapeTM.encBits ∧
       L ∉ FormulaPoly :=
   exists_NP_not_mem_FormulaPoly_of_zero_error_average_case_sublinear_hard
-    MCSP.subexponentiallyBounded_sqrtThreshold
+    MCSP.subexponentiallyBounded_sqrtThreshold (eventually_ge_atTop 2)
     (Eventually.of_forall fun _ => Nat.lt_two_pow_self.le) hhard
 
 /-- [OliveiraSanthanam2018, Section 1.2, Theorem 5, p. 8] with the devices of Section 1.2, which
@@ -309,6 +302,6 @@ theorem exists_NP_not_mem_FormulaPoly_of_sqrtThreshold_half_average_case_hard
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ Complexity.NP Turing.MultiTapeTM.encBits ∧
       L ∉ FormulaPoly :=
   exists_NP_not_mem_FormulaPoly_of_sqrtThreshold_average_case_hard fun ⟨D, hsize, hsolve⟩ =>
-    hhard ⟨D, hsize, hsolve.mono (eventually_ge_atTop 2)⟩
+    hhard ⟨D, hsize, hsolve.mono (Eventually.of_forall fun _ => le_rfl) (eventually_ge_atTop 2)⟩
 
 end Cslib.Circuits.Boolean

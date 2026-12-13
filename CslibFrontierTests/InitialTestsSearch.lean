@@ -30,8 +30,8 @@ example :
     fun _ hz0 hz => div_greedyRowListLength_le_weight_of_initialTestsRows (n := 4) (by decide)
       (by decide) (by decide) hz0 hz⟩
 
-set_option maxRecDepth 4096 in
 -- Kernel reduction of 2 ^ (3 * 2) = 64 sequential IndexFold.run steps + IsSmallBias soundness.
+attribute [local irreducible] findSmallBiasShifts in
 example :
     let shifts := findSmallBiasShifts 2 3 1 3
     checkSmallBiasShifts 2 3 1 3 shifts = true ∧
@@ -43,10 +43,10 @@ example :
     (by decide : 0 < 3) [[false, false], [true, false], [false, true]]).1 (by decide)).2.2
   have hs := isSmallBias_findSmallBiasShifts (ell := 2) (d := 3) (maxBiasNum := 1)
     (maxBiasDen := 3) (by decide) ⟨_, by simpa only [Nat.cast_one, Nat.cast_ofNat] using hw⟩
-  exact ⟨by decide, by decide, by simpa only [Nat.cast_one, Nat.cast_ofNat] using hs.2⟩
+  exact ⟨by decide +kernel, by decide, by simpa only [Nat.cast_one, Nat.cast_ofNat] using hs.2⟩
 
-set_option maxRecDepth 4096 in
 -- Kernel reduction of 2 ^ (2 * 3) = 64 sequential IndexFold.run steps + distance soundness.
+attribute [local irreducible] findLocalCheckMatrix in
 example :
     let H0 := findLocalCheckMatrix 2 3 3
     checkLocalCodeDistance 2 3 3 H0 = true ∧
@@ -56,10 +56,11 @@ example :
         (∀ i : Fin 2, ofList 3 (H0.getD i.val []) ⬝ᵥ w = false) → 3 ≤ weight w := by
   have hw := ((checkLocalCodeDistance_eq_true_iff 2 3 3
     [[true, true, false], [false, true, true]]).1 (by decide)).2.2
-  exact ⟨by decide, by decide, by decide, (weight_le_of_findLocalCheckMatrix ⟨_, hw⟩).2⟩
+  have hH0 := weight_le_of_findLocalCheckMatrix ⟨_, hw⟩
+  exact ⟨hH0.1, by decide, by decide +kernel, hH0.2⟩
 
-set_option maxRecDepth 4096 in
 -- Kernel reduction of 64-step findLocalCheckMatrix inside shortened Tanner assembly.
+attribute [local irreducible] buildShortenedTannerRows findSmallBiasShifts findLocalCheckMatrix in
 example :
     let rows := buildShortenedTannerRows 5 1 3 2
       (findSmallBiasShifts 1 3 1 3) (findLocalCheckMatrix 2 3 3)
@@ -67,28 +68,29 @@ example :
       (rows.any fun r => ofList 5 r ⬝ᵥ ofList 5 [true, false, false, false, false]) = true ∧
       ∀ z : Fin 5 → Bool, z ≠ 0 → (∀ r ∈ rows, ofList 5 r ⬝ᵥ z = false) →
         (12 : ℝ) ≤ 3 * (weight z : ℝ) := by
-  refine ⟨by decide, by decide, by decide, fun z hz0 hz => ?_⟩
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, fun z hz0 hz => ?_⟩
   have h := le_weight_of_buildShortenedTannerRows (m := 5) (ell := 1) (d := 3) (c := 2)
-    (maxBiasNum := 1) (maxBiasDen := 3) (h := 2) (by decide) (by decide) (by decide) (by decide)
+    (maxBiasNum := 1) (maxBiasDen := 3) (h := 2) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel)
     hz0 hz
   norm_num at h; exact h
 private abbrev TestIn := (ℕ × ℕ) × (List (List Bool) × List (List Bool))
 -- Compositional fun_prop across schedule defs, checkSmallBiasShifts, Tanner rows, and enc guard.
 example :
     let encIn : TestIn ↪ List Bool :=
-      encPair (encPair encUnary encUnary) (encPair (encList encBits) (encList encBits))
+      encProd (encProd encUnary encUnary) (encProd (encList encBits) (encList encBits))
     ComputableInPolyTime (fun (((m, B), (shifts, H0)) : TestIn) =>
       (greedyRowListLength B m + initialRowWeightBound B m + qG m B,
         (checkSmallBiasShifts (ellG m B) (dG m B) 1 (biasDen m B) shifts,
           buildShortenedTannerRows m (ellG m B) (dG m B) (cG m B) shifts H0)))
-      encIn (encPair encUnary (encPair encBool (encList encBits))) := by
+      encIn (encProd encUnary (encProd encBool (encList encBits))) := by
   intro encIn; dsimp only [encIn]
   fail_if_success exact (by fun_prop :
-    ComputableInPolyTime (fun p : ℕ × ℕ => qG p.1 p.2) (encPair encNat encUnary) encUnary)
+    ComputableInPolyTime (fun p : ℕ × ℕ => qG p.1 p.2) (encProd encNat encUnary) encUnary)
   refine ComputableInPolyTime.prod (by fun_prop) (ComputableInPolyTime.prod
     (checkSmallBiasShifts_polyTime_of_two_pow_le (m := fun x => x.1.1) (by fun_prop) (by fun_prop)
-      (by fun_prop) (.const 1) (.of_tidy (ComputableTidilyInPolyTime.unary_to_binary.comp
-        (biasDen_polyTime (by fun_prop) (by fun_prop)).tidy)) (by fun_prop)
+      (by fun_prop) (.const 1) ((ComputableInPolyTime.unary_to_binary.comp
+        (biasDen_polyTime (by fun_prop) (by fun_prop)))) (by fun_prop)
       fun x => qG_le_two_mul_add_one x.1.1 x.1.2)
     (buildShortenedTannerRows_polyTime (bound := fun x => 2 * x.1.1 + 1) (by fun_prop)
       (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)

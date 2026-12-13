@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Lagrange interpolation over a commutative ring
@@ -36,6 +37,9 @@ are Mathlib's `Lagrange.basis` and `Lagrange.interpolate`
 
 * `Lagrange.eval_ringInterpolate_at_node`: the interpolant takes the prescribed values.
 * `Lagrange.degree_ringInterpolate_lt`: it has degree less than the number of nodes.
+* `Lagrange.eval_nodal_eq_zero_iff`: over an integral domain, the nodal polynomial vanishes
+  precisely at the indexed nodes.
+* `Lagrange.nodal_dvd_iff_eval_eq_zero`: divisibility by the nodal polynomial.
 * `Lagrange.eq_zero_of_degree_lt_of_eval_eq_zero`: uniqueness at nodes with unit differences.
 * `Lagrange.eq_ringInterpolate`: a polynomial of degree less than `#s` is the interpolant of its
   values.
@@ -89,17 +93,14 @@ theorem eval_ringBasis_of_ne (hij : i ≠ j) (hj : j ∈ s) : (ringBasis s v i).
 
 theorem natDegree_ringBasis_le (s : Finset ι) (v : ι → R) (i : ι) :
     (ringBasis s v i).natDegree ≤ #(s.erase i) := by
-  refine (natDegree_prod_le _ _).trans
-    ((sum_le_sum fun j _ => ?_).trans_eq (card_eq_sum_ones _).symm)
-  exact (natDegree_C_mul_le _ _).trans (natDegree_X_sub_C_le _)
+  unfold ringBasis
+  nat_degree
 
 /-- The basis polynomial at a node has degree less than the number of nodes. -/
 theorem degree_ringBasis_lt (hi : i ∈ s) : (ringBasis s v i).degree < #s := by
-  refine (degree_le_natDegree).trans_lt ?_
-  have h := natDegree_ringBasis_le s v i
-  rw [card_erase_of_mem hi] at h
-  have hs : 0 < #s := card_pos.mpr ⟨i, hi⟩
-  exact_mod_cast (show (ringBasis s v i).natDegree < #s by omega)
+  have := natDegree_ringBasis_le s v i
+  nat_degree
+  exact card_erase_lt_of_mem hi
 
 /-- The interpolant has degree less than the number of nodes. -/
 theorem degree_ringInterpolate_lt (r : ι → R) : (ringInterpolate s v r).degree < #s := by
@@ -117,6 +118,27 @@ theorem eval_ringInterpolate_at_node (hvs : (s : Set ι).Pairwise fun i j => IsU
   rw [eval_mul, eval_ringBasis_of_ne hji hi, mul_zero]
 
 omit [DecidableEq ι] in
+/-- Over an integral domain the nodal polynomial vanishes exactly at the indexed nodes. -/
+theorem eval_nodal_eq_zero_iff [IsDomain R] (s : Finset ι) (v : ι → R) (x : R) :
+    (nodal s v).eval x = 0 ↔ ∃ i ∈ s, v i = x := by
+  simp only [eval_nodal, prod_eq_zero_iff, sub_eq_zero]
+  exact exists_congr fun i => and_congr_right fun _ => eq_comm
+
+omit [DecidableEq ι] in
+/-- At nodes with unit differences, vanishing is equivalent to divisibility by the nodal
+polynomial. -/
+theorem nodal_dvd_iff_eval_eq_zero
+    (hvs : (s : Set ι).Pairwise fun i j => IsUnit (v i - v j)) {f : R[X]} :
+    nodal s v ∣ f ↔ ∀ i ∈ s, f.eval (v i) = 0 := by
+  constructor
+  · rintro ⟨q, rfl⟩ i hi
+    rw [eval_mul, eval_nodal_at_node hi, zero_mul]
+  · intro h
+    rw [nodal]
+    exact prod_dvd_of_coprime (fun i hi j hj hij => isCoprime_X_sub_C_of_isUnit_sub
+      (hvs hi hj hij)) fun i hi => dvd_iff_isRoot.mpr (h i hi)
+
+omit [DecidableEq ι] in
 /-- **Uniqueness of interpolation over a commutative ring.** A polynomial of degree less than
 `#s` that vanishes at nodes with unit differences is zero: the factors `X - v i` are pairwise
 coprime, so their product, of degree `#s`, divides it. -/
@@ -125,12 +147,8 @@ theorem eq_zero_of_degree_lt_of_eval_eq_zero
     (h0 : ∀ i ∈ s, f.eval (v i) = 0) : f = 0 := by
   nontriviality R
   by_contra hne
-  have hdvd : nodal s v ∣ f := by
-    rw [nodal]
-    refine prod_dvd_of_coprime (fun i hi j hj hij => ?_) fun i hi => ?_
-    · exact isCoprime_X_sub_C_of_isUnit_sub (hvs hi hj hij)
-    · exact dvd_iff_isRoot.mpr (h0 i hi)
-  exact nodal_monic.not_dvd_of_degree_lt hne (by rwa [degree_nodal]) hdvd
+  exact nodal_monic.not_dvd_of_degree_lt hne (by rwa [degree_nodal])
+    ((nodal_dvd_iff_eval_eq_zero hvs).mpr h0)
 
 /-- **Every polynomial of degree less than `#s` is the interpolant of its values** at nodes with
 unit differences. -/

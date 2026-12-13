@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 public import CslibFrontier.Logics.FirstOrder.Ordered.Tuple
-public import CslibFrontier.Logics.FirstOrder.Ordered.Constants
+public import CslibFrontier.Logics.FirstOrder.Interpretation.Constants
 public import CslibFrontier.Logics.FirstOrder.QuantifierFree
 import CslibFrontier.Tactic.FirstOrder
 
@@ -48,7 +49,7 @@ infer numeric predicates for arbitrary restricted domains.
   `Ordered.TupleBit` supplies the full-domain BIT lifting in Exercise 1.33(3).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 
@@ -80,12 +81,12 @@ noncomputable def tupleLe (L : Language) (k : ℕ) : (language L).Formula (Fin 2
 /-- The lexicographic order formula on tuples is quantifier-free. -/
 @[aesop safe apply (rule_sets := [FirstOrder])]
 theorem isQF_tupleLt (L : Language) (k : ℕ) : (tupleLt L k).IsQF := by
-  unfold tupleLt; fo_qf
+  fo_qf [tupleLt]
 
 /-- The lexicographic weak order formula on tuples is quantifier-free. -/
 @[aesop safe apply (rule_sets := [FirstOrder])]
 theorem isQF_tupleLe (L : Language) (k : ℕ) : (tupleLe L k).IsQF := by
-  unfold tupleLe; fo_qf
+  fo_qf [tupleLe]
 
 variable {L : Language} {n k : ℕ} [Fact (2 ≤ n)] [L.Structure (Fin n)]
 
@@ -105,12 +106,13 @@ theorem realize_tupleLe (v : Fin 2 × Fin k → Fin n) :
   exact not_lt
 
 /-- The whole tuple universe, with no additional target relation symbols. -/
-def fullTuple (L : Language) (k : ℕ) : Interpretation (language L) Language.empty (Fin k) where
+@[expose] def fullTuple (L : Language) (k : ℕ) :
+    Interpretation (language L) Language.empty (Fin k) where
   domain := ⊤
   rel r := r.elim
 
 /-- The canonical full-domain tuple corresponding to a numeric constant symbol. -/
-def constantTuple (c : NumericFunction 0) : Fin (k + 1) → Fin n :=
+@[expose] def constantTuple (c : NumericFunction 0) : Fin (k + 1) → Fin n :=
   match c with | .zero => tupleZero | .one => tupleOne | .max => tupleMax
 
 /-- Define each target constant by coordinate equalities to canonical source constants. -/

@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.SchroederBernstein
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Paddable languages
@@ -99,7 +97,7 @@ typed form of the two-argument padding and read-back condition of
 injective; nothing is required of `unpad` off the range of `pad`. -/
 @[expose] def Paddable (encA : α ↪ List Bool) (A : Set α) : Prop :=
   ∃ pad : α → List Bool → α, ∃ unpad : α → List Bool,
-    ComputableInPolyTime (fun p : α × List Bool => pad p.1 p.2) (encPair encA encBits) encA ∧
+    ComputableInPolyTime (fun p : α × List Bool => pad p.1 p.2) (encProd encA encBits) encA ∧
     ComputableInPolyTime unpad encA encBits ∧
     (∀ a y, unpad (pad a y) = y) ∧
     ∀ a y, pad a y ∈ A ↔ a ∈ A
@@ -134,37 +132,22 @@ theorem polyTimeInvertibleLengthIncreasingOneOneReducible (hA : Paddable encA A)
   obtain ⟨r, hr, hrBA⟩ := h
   obtain ⟨c, d, hcd⟩ := hunpad.polyBounded_length.exists_le
   let k : β → ℕ := fun b => c * ((encB b).length + 1) ^ d
-  let w : β → List Bool := fun b => frame (encB b) ++ List.replicate (k b) true
-  have hk : ComputableInPolyTime k encB encUnary := by
-    have hlen : ComputableInPolyTime (fun b => (encB b).length + 1) encB encUnary :=
-      ComputableInPolyTime.unary_add' (ComputableInPolyTime.encoding_length encB)
-        (ComputableInPolyTime.const 1)
-    exact ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const c)
-      ((ComputableInPolyTime.unary_pow d).comp hlen)
-  have hw : ComputableInPolyTime w encB encBits := by
-    have hframe : ComputableInPolyTime (fun b => frame (encB b)) encB encBits :=
-      ComputableInPolyTime.frame.comp
-        (ComputableInPolyTime.id'.of_enc_eq (g := fun b => encB b) fun _ => rfl)
-    have hrep : ComputableInPolyTime (fun b => List.replicate (k b) true) encB encBits :=
-      hk.of_enc_eq fun _ => rfl
-    exact ComputableInPolyTime.bitsAppend hframe hrep
-  refine ⟨fun b => pad (r b) (w b), ⟨fun a => D.decode (unframe (unpad a)), ?_, ?_, ?_, ?_⟩,
+  let w : β → List Bool := fun b => delimit (encB b) ++ List.replicate (k b) true
+  have hw : ComputableInPolyTime w encB encBits := by polytime [w, k]
+  refine ⟨fun b => pad (r b) (w b),
+    ⟨fun a => D.decode (undelimit (unpad a)), by polytime,
+      D.computableInPolyTime.comp (by polytime),
+      fun b => by simp only [hdec, w, undelimit_delimit_append, D.decode_enc], fun b => ?_⟩,
     fun b => (hrBA b).trans (hmem (r b) (w b)).symm⟩
-  · exact hpad.comp (hr.prod hw)
-  · exact D.computableInPolyTime.comp (ComputableInPolyTime.unframe.comp hunpad)
-  · intro b
-    simp only [hdec, w, unframe_frame_append, D.decode_enc]
-  · intro b
-    refine Nat.lt_of_not_le fun hle => ?_
-    change (encA (pad (r b) (w b))).length ≤ (encB b).length at hle
-    have h1 : (w b).length ≤ c * ((encA (pad (r b) (w b))).length + 1) ^ d := by
-      have := hcd (pad (r b) (w b))
-      rwa [hdec] at this
-    have h2 : (w b).length = 2 * (encB b).length + 1 + k b := by
-      simp only [w, List.length_append, length_frame, List.length_replicate]
-    have h3 : c * ((encA (pad (r b) (w b))).length + 1) ^ d ≤ k b :=
-      Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
-    omega
+  dsimp only
+  refine Nat.lt_of_not_le fun hle => ?_
+  have h1 : (w b).length ≤ c * ((encA (pad (r b) (w b))).length + 1) ^ d := by
+    simpa only [encBits_apply, hdec] using hcd (pad (r b) (w b))
+  have h2 : (w b).length = 2 * (encB b).length + 1 + k b := by
+    simp only [w, List.length_append, length_delimit, List.length_replicate]
+  have h3 : c * ((encA (pad (r b) (w b))).length + 1) ^ d ≤ k b :=
+    Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
+  omega
 
 /-- **Berman–Hartmanis, paddable form.** Two paddable languages that are polynomial-time many-one
 interreducible are polynomial-time isomorphic, given total polynomial-time decoders for both
@@ -183,13 +166,9 @@ theorem PolyTimeIsomorphic.paddable (h : PolyTimeIsomorphic encA encB A B)
     (hB : Paddable encB B) : Paddable encA A := by
   obtain ⟨e, ⟨he, hsymm⟩, hAB⟩ := h
   obtain ⟨pad, unpad, hpad, hunpad, hdec, hmem⟩ := hB
-  refine ⟨fun a y => e.symm (pad (e a) y), fun a => unpad (e a), ?_, hunpad.comp he, ?_, ?_⟩
-  · exact hsymm.comp (hpad.comp ((he.comp (ComputableInPolyTime.fst encA encBits)).prod
-      (ComputableInPolyTime.snd encA encBits)))
-  · intro a y
-    simp only [Equiv.apply_symm_apply, hdec]
-  · intro a y
-    rw [hAB, Equiv.apply_symm_apply, hmem, hAB]
+  refine ⟨fun a y => e.symm (pad (e a) y), fun a => unpad (e a), by polytime, by polytime, ?_, ?_⟩
+  · exact fun a y => by simp only [Equiv.apply_symm_apply, hdec]
+  · exact fun a y => by rw [hAB, Equiv.apply_symm_apply, hmem, hAB]
 
 /-- Paddability is invariant under polynomial-time isomorphism. -/
 theorem PolyTimeIsomorphic.paddable_iff (h : PolyTimeIsomorphic encA encB A B) :
@@ -233,16 +212,11 @@ and re-encode it. -/
 theorem Paddable.preimage_decode (hA : Paddable encA A) (D : Decoder encA) :
     Paddable encBits (D.decode ⁻¹' A) := by
   obtain ⟨pad, unpad, hpad, hunpad, hdec, hmem⟩ := hA
-  have henc : ComputableInPolyTime (fun a => encA a) encA encBits :=
-    ComputableInPolyTime.id'.of_enc_eq fun _ => rfl
-  refine ⟨fun w y => encA (pad (D.decode w) y), fun w => unpad (D.decode w), ?_,
-    hunpad.comp D.computableInPolyTime, ?_, ?_⟩
-  · exact henc.comp (hpad.comp ((D.computableInPolyTime.comp
-      (ComputableInPolyTime.fst encBits encBits)).prod (ComputableInPolyTime.snd encBits encBits)))
-  · intro w y
-    simp only [D.decode_enc, hdec]
-  · intro w y
-    simp only [Set.mem_preimage, D.decode_enc, hmem]
+  have _ := D.computableInPolyTime
+  refine ⟨fun w y => encA (pad (D.decode w) y), fun w => unpad (D.decode w), by polytime,
+    by polytime, ?_, ?_⟩
+  · exact fun w y => by simp only [D.decode_enc, hdec]
+  · exact fun w y => by simp only [Set.mem_preimage, D.decode_enc, hmem]
 
 /-- A paddable language of typed instances is polynomial-time isomorphic to the language of the
 words that decode into it. So, for paddable languages, the typed instance model and the string

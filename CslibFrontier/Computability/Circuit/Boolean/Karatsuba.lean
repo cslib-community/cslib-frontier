@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Word.Rewire
 public import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
-import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
+import CslibFrontier.Foundations.Data.Nat.MasterTheoremAsymptotics
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Synthesis
 import Mathlib.Data.BitVec
 import Mathlib.Tactic.LinearCombination
@@ -39,7 +41,7 @@ The gate count is `Karatsuba.gates`:
 
 `gates w = 3 gates ⌈w/2⌉ + 26 ⌈w/2⌉ + 172 w + 34` for `w ≥ 2`.
 
-The halving recurrence `Nat.add_mul_two_pow_clog_le_of_halving` solves it to
+The master theorem (`Nat.DivideConquerBound`, case 1) solves it to
 `gates w ≤ 419 · 3 ^ ⌈log₂ w⌉ ≤ 1257 w ^ log₂ 3`.
 
 The existing schoolbook multiplier `Cslib.Circuits.Boolean.Modular.multiply` has at most
@@ -117,26 +119,23 @@ private theorem setWidth_mul_setWidth {m W : ℕ} (h : m + m ≤ W) (x y : BitVe
   apply BitVec.eq_of_toNat_eq
   have hx := x.isLt
   have hy := y.isLt
-  have hxy : x.toNat * y.toNat < 2 ^ (m + m) := by
-    rw [pow_add]; exact Nat.mul_lt_mul'' hx hy
-  have hW : 2 ^ (m + m) ≤ 2 ^ W := Nat.pow_le_pow_right (by norm_num) h
-  have hm : 2 ^ m ≤ 2 ^ (m + m) := Nat.pow_le_pow_right (by norm_num) (by omega)
   simp only [toNat_setWidth, toNat_mul]
-  rw [Nat.mod_eq_of_lt (by omega : x.toNat < 2 ^ (m + m)),
-    Nat.mod_eq_of_lt (by omega : y.toNat < 2 ^ (m + m)), Nat.mod_eq_of_lt hxy,
-    Nat.mod_eq_of_lt (by omega : x.toNat < 2 ^ W), Nat.mod_eq_of_lt (by omega : y.toNat < 2 ^ W)]
+  rw [Nat.mod_eq_of_lt (by nat_log : x.toNat < 2 ^ (m + m)),
+    Nat.mod_eq_of_lt (by nat_log : y.toNat < 2 ^ (m + m)),
+    Nat.mod_eq_of_lt (by nat_log : x.toNat * y.toNat < 2 ^ (m + m)),
+    Nat.mod_eq_of_lt (by nat_log : x.toNat < 2 ^ W),
+    Nat.mod_eq_of_lt (by nat_log : y.toNat < 2 ^ W)]
 
 /-- Widening to `m + 1` bits before adding `m`-bit words loses nothing. -/
 private theorem setWidth_add_setWidth {m v W : ℕ} (h : m + 1 ≤ v) (x y : BitVec m) :
     (x.setWidth v + y.setWidth v).setWidth W = x.setWidth W + y.setWidth W := by
   have hx := x.isLt
   have hy := y.isLt
-  have hv : 2 ^ (m + 1) ≤ 2 ^ v := Nat.pow_le_pow_right (by norm_num) h
-  have hxy : x.toNat + y.toNat < 2 ^ v := by rw [pow_succ] at hv; omega
   have hsum : (x.setWidth v + y.setWidth v).toNat = x.toNat + y.toNat := by
     simp only [toNat_add, toNat_setWidth]
-    rw [Nat.mod_eq_of_lt (by omega : x.toNat < 2 ^ v),
-      Nat.mod_eq_of_lt (by omega : y.toNat < 2 ^ v), Nat.mod_eq_of_lt hxy]
+    rw [Nat.mod_eq_of_lt (by nat_log : x.toNat < 2 ^ v),
+      Nat.mod_eq_of_lt (by nat_log : y.toNat < 2 ^ v),
+      Nat.mod_eq_of_lt (by nat_log : x.toNat + y.toNat < 2 ^ v)]
   rw [setWidth_eq_natCast, hsum, setWidth_eq_natCast x, setWidth_eq_natCast y, Nat.cast_add]
 
 /-- The low `m` bits. -/
@@ -149,9 +148,8 @@ private def high (m : ℕ) {w : ℕ} (u : BitVec w) : BitVec m := (u >>> m).setW
 private theorem split {w m W : ℕ} (hw : w ≤ m + m) (u : BitVec w) :
     u.setWidth W = (low m u).setWidth W + (high m u).setWidth W * ((2 ^ m : ℕ) : BitVec W) := by
   have hu := u.isLt
-  have hdiv : u.toNat / 2 ^ m < 2 ^ m := by
-    rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos m), ← pow_add]
-    exact lt_of_lt_of_le hu (Nat.pow_le_pow_right (by norm_num) hw)
+  have hdiv : u.toNat / 2 ^ m < 2 ^ m :=
+    (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos m)).2 (by nat_log)
   have hlo : (low m u).toNat = u.toNat % 2 ^ m := by simp [low]
   have hhi : (high m u).toNat = u.toNat / 2 ^ m := by
     simp only [high, toNat_setWidth, toNat_ushiftRight, Nat.shiftRight_eq_div_pow,
@@ -166,8 +164,7 @@ private theorem carry_split {m W : ℕ} (u : BitVec (m + 1)) :
   have hu := u.isLt
   have hdiv : u.toNat / 2 ^ m = (u.getLsbD m).toNat := by
     rw [BitVec.getLsbD, Nat.testBit_eq_decide_div_mod_eq]
-    have : u.toNat / 2 ^ m < 2 := by
-      rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos m), ← pow_succ']; exact hu
+    have : u.toNat / 2 ^ m < 2 := (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos m)).2 (by nat_log)
     rcases Nat.le_one_iff_eq_zero_or_eq_one.mp (Nat.lt_succ_iff.mp this) with h | h <;> simp [h]
   have hlo : (u.setWidth m).toNat = u.toNat % 2 ^ m := by simp
   rw [setWidth_eq_natCast u, setWidth_eq_natCast (u.setWidth m),
@@ -189,11 +186,10 @@ private theorem toNat_wideMul {w : ℕ} (u v : BitVec w) :
     (wideMul u v).toNat = u.toNat * v.toNat := by
   have hu := u.isLt
   have hv := v.isLt
-  have huv : u.toNat * v.toNat < 2 ^ (w + w) := by rw [pow_add]; exact Nat.mul_lt_mul'' hu hv
-  have h1 : 2 ^ w ≤ 2 ^ (w + w) := Nat.pow_le_pow_right (by norm_num) (by omega)
   simp only [wideMul, toNat_mul, toNat_setWidth]
-  rw [Nat.mod_eq_of_lt (by omega : u.toNat < 2 ^ (w + w)),
-    Nat.mod_eq_of_lt (by omega : v.toNat < 2 ^ (w + w)), Nat.mod_eq_of_lt huv]
+  rw [Nat.mod_eq_of_lt (by nat_log : u.toNat < 2 ^ (w + w)),
+    Nat.mod_eq_of_lt (by nat_log : v.toNat < 2 ^ (w + w)),
+    Nat.mod_eq_of_lt (by nat_log : u.toNat * v.toNat < 2 ^ (w + w))]
 
 section Step
 
@@ -267,7 +263,6 @@ subtractions of width `2w`. -/
   | 0 => 0
   | 1 => 1
   | w + 2 => 3 * gates ((w + 3) / 2) + 26 * ((w + 3) / 2) + 172 * (w + 2) + 34
-decreasing_by omega
 
 @[simp] theorem gates_zero : gates 0 = 0 := by rw [gates]
 
@@ -281,11 +276,23 @@ theorem gates_of_two_le {w : ℕ} (hw : 2 ≤ w) :
 
 /-! ### The synthesis bound -/
 
--- The availability premises below are closed by `synthesis_union`, which matches syntactic
--- members of the accumulated union `s ∪ T₁ ∪ ⋯ ∪ T₁₅` at reducible transparency. They call it
--- rather than `synthesis_available`, which costs the same here, so that a premise that leaves
--- this shape fails at once instead of falling back to the general search, which exhausts the
--- heartbeat budget on this chain.
+-- Each stage stores its output family under its name and finds its inputs by composing free
+-- rewiring rules through the builder's union. The availability premises here all use the rule-list
+-- form of `synthesis_available`, which never unfolds a word operation and never runs the general
+-- search, so a premise that leaves this shape fails at once instead of exhausting the heartbeat
+-- budget on this chain.
+local syntax "karatsuba_step " ("[" term,* "] ")? ident " to " term:max " using " term : tactic
+local macro_rules
+  | `(tactic| karatsuba_step $[[$extra,*]]? $b:ident to $targets:term using $rule:term) =>
+    match extra with
+    | some extra =>
+      `(tactic| let $b := ($b).add (t := $targets) (by apply $rule <;> synthesis_available
+          [wordWires_subset_iff.mp, wordWires_setWidth_subset, wordWires_shiftLeft_subset,
+            wordWires_ofBool, $extra,*]))
+    | none =>
+      `(tactic| let $b := ($b).add (t := $targets) (by apply $rule <;> synthesis_available
+          [wordWires_subset_iff.mp, wordWires_setWidth_subset, wordWires_shiftLeft_subset,
+            wordWires_ofBool]))
 
 private theorem synthesis_wideMul {n : ℕ} (w : ℕ) : ∀ (s : Set (BooleanFunction n))
     (a b : BitString n → BitVec w), wordWires a ⊆ s → wordWires b ⊆ s →
@@ -338,93 +345,53 @@ private theorem synthesis_wideMul {n : ℕ} (w : ℕ) : ∀ (s : Set (BooleanFun
       ⟨⟨m, by omega⟩, rfl⟩
     have hcb : (fun x => midCarry m (b x)) ∈ wordWires fun x => midSum m (b x) :=
       ⟨⟨m, by omega⟩, rfl⟩
-    -- Each step adds its targets to the available family; `synthesis_union` locates earlier ones.
-    have S0 : Synthesis interpretation s s 0 := Synthesis.of_subset Set.Subset.rfl
-    have S1 := S0.extend (wordWires fun x => z0 m (a x) (b x))
-      (ih m hmw s (fun x => low m (a x)) (fun x => low m (b x)) hloa hlob hz)
-    have S2 := S1.extend (wordWires fun x => z2 m (a x) (b x))
-      (ih m hmw _ (fun x => high m (a x)) (fun x => high m (b x))
-        (hhia.trans (by synthesis_union)) (hhib.trans (by synthesis_union)) (by synthesis_union))
-    have S3 := S2.extend (wordWires fun x => midSum m (a x))
-      (Synthesis.word_add (fun x => (low m (a x)).setWidth (m + 1))
+    let build := Synthesis.Builder.start interpretation s
+    karatsuba_step build to (wordWires fun x => z0 m (a x) (b x)) using
+      ih m hmw _ (fun x => low m (a x)) (fun x => low m (b x))
+    karatsuba_step build to (wordWires fun x => z2 m (a x) (b x)) using
+      ih m hmw _ (fun x => high m (a x)) (fun x => high m (b x))
+    karatsuba_step build to (wordWires fun x => midSum m (a x)) using
+      Synthesis.word_add (fun x => (low m (a x)).setWidth (m + 1))
         (fun x => (high m (a x)).setWidth (m + 1))
-        (wordWires_subset_iff.mp ((wordWires_setWidth_subset hloa hz).trans (by synthesis_union)))
-        (wordWires_subset_iff.mp ((wordWires_setWidth_subset hhia hz).trans (by synthesis_union))))
-    have S4 := S3.extend (wordWires fun x => midSum m (b x))
-      (Synthesis.word_add (fun x => (low m (b x)).setWidth (m + 1))
+    karatsuba_step build to (wordWires fun x => midSum m (b x)) using
+      Synthesis.word_add (fun x => (low m (b x)).setWidth (m + 1))
         (fun x => (high m (b x)).setWidth (m + 1))
-        (wordWires_subset_iff.mp ((wordWires_setWidth_subset hlob hz).trans (by synthesis_union)))
-        (wordWires_subset_iff.mp ((wordWires_setWidth_subset hhib hz).trans (by synthesis_union))))
-    have S5 := S4.extend (wordWires fun x => z1 m (a x) (b x))
-      (ih m hmw _ (fun x => midRem m (a x)) (fun x => midRem m (b x))
-        (hra (by synthesis_union) (by synthesis_union))
-        (hrb (by synthesis_union) (by synthesis_union)) (by synthesis_union))
-    have S6 := S5.extend (wordWires fun x => mask m (a x) (b x))
-      (Synthesis.word_mask (f := fun x => midCarry m (a x)) (b := fun x => midRem m (b x))
-        (by synthesis_union) (hrb (by synthesis_union) (by synthesis_union)))
-    have S7 := S6.extend (wordWires fun x => mask m (b x) (a x))
-      (Synthesis.word_mask (f := fun x => midCarry m (b x)) (b := fun x => midRem m (a x))
-        (by synthesis_union) (hra (by synthesis_union) (by synthesis_union)))
-    have S8 := S7.extend {fun x => midCarry m (a x) && midCarry m (b x)}
-      ((Synthesis.of_mem (I := interpretation) (f := fun x => midCarry m (a x))
-        (by synthesis_union)).and
-          (Synthesis.of_mem (f := fun x => midCarry m (b x)) (by synthesis_union)))
-    have hcc : (fun x => (midCarry m (a x) && midCarry m (b x))) ∈
-        ({fun x => midCarry m (a x) && midCarry m (b x)} : Set (BooleanFunction n)) := rfl
-    have S9 := S8.extend (wordWires fun x => p1 m (a x) (b x))
-      (Synthesis.word_add (fun x => (z1 m (a x) (b x)).setWidth (w + w))
+    karatsuba_step [hra, hrb] build to (wordWires fun x => z1 m (a x) (b x)) using
+      ih m hmw _ (fun x => midRem m (a x)) (fun x => midRem m (b x))
+    karatsuba_step [hrb] build to (wordWires fun x => mask m (a x) (b x)) using
+      Synthesis.word_mask (f := fun x => midCarry m (a x)) (b := fun x => midRem m (b x))
+    karatsuba_step [hra] build to (wordWires fun x => mask m (b x) (a x)) using
+      Synthesis.word_mask (f := fun x => midCarry m (b x)) (b := fun x => midRem m (a x))
+    let build := build.add ((Synthesis.of_mem (I := interpretation)
+      (f := fun x => midCarry m (a x)) (by synthesis_available [])).and
+      (Synthesis.of_mem (f := fun x => midCarry m (b x)) (by synthesis_available [])))
+    karatsuba_step build to (wordWires fun x => p1 m (a x) (b x)) using
+      Synthesis.word_add (fun x => (z1 m (a x) (b x)).setWidth (w + w))
         (fun x => (mask m (a x) (b x)).setWidth (w + w) <<< m)
-        (wordWires_subset_iff.mp (wordWires_setWidth_subset
-          (value := fun x => z1 m (a x) (b x)) (by synthesis_union) (by synthesis_union)))
-        (wordWires_subset_iff.mp (wordWires_shiftLeft_subset (wordWires_setWidth_subset
-          (value := fun x => mask m (a x) (b x)) (by synthesis_union) (by synthesis_union))
-          (by synthesis_union))))
-    have S10 := S9.extend (wordWires fun x => p2 m (a x) (b x))
-      (Synthesis.word_add (fun x => p1 m (a x) (b x))
+    karatsuba_step build to (wordWires fun x => p2 m (a x) (b x)) using
+      Synthesis.word_add (fun x => p1 m (a x) (b x))
         (fun x => (mask m (b x) (a x)).setWidth (w + w) <<< m)
-        (wordWires_subset_iff.mp (by synthesis_union))
-        (wordWires_subset_iff.mp (wordWires_shiftLeft_subset (wordWires_setWidth_subset
-          (value := fun x => mask m (b x) (a x)) (by synthesis_union) (by synthesis_union))
-          (by synthesis_union))))
-    have S11 := S10.extend (wordWires fun x => p m (a x) (b x))
-      (Synthesis.word_add (fun x => p2 m (a x) (b x))
+    karatsuba_step build to (wordWires fun x => p m (a x) (b x)) using
+      Synthesis.word_add (fun x => p2 m (a x) (b x))
         (fun x =>
           (BitVec.ofBool (midCarry m (a x) && midCarry m (b x))).setWidth (w + w) <<< (m + m))
-        (wordWires_subset_iff.mp (by synthesis_union))
-        (wordWires_subset_iff.mp (wordWires_shiftLeft_subset (wordWires_setWidth_subset
-          (wordWires_ofBool (f := fun x => midCarry m (a x) && midCarry m (b x))
-            (by synthesis_union))
-          (by synthesis_union)) (by synthesis_union))))
-    have S12 := S11.extend (wordWires fun x => q1 m (a x) (b x))
-      (Synthesis.word_sub (fun x => p m (a x) (b x))
+    karatsuba_step build to (wordWires fun x => q1 m (a x) (b x)) using
+      Synthesis.word_sub (fun x => p m (a x) (b x))
         (fun x => (z0 m (a x) (b x)).setWidth (w + w))
-        (wordWires_subset_iff.mp (by synthesis_union))
-        (wordWires_subset_iff.mp (wordWires_setWidth_subset
-          (value := fun x => z0 m (a x) (b x)) (by synthesis_union) (by synthesis_union))))
-    have S13 := S12.extend (wordWires fun x => q m (a x) (b x))
-      (Synthesis.word_sub (fun x => q1 m (a x) (b x))
+    karatsuba_step build to (wordWires fun x => q m (a x) (b x)) using
+      Synthesis.word_sub (fun x => q1 m (a x) (b x))
         (fun x => (z2 m (a x) (b x)).setWidth (w + w))
-        (wordWires_subset_iff.mp (by synthesis_union))
-        (wordWires_subset_iff.mp (wordWires_setWidth_subset
-          (value := fun x => z2 m (a x) (b x)) (by synthesis_union) (by synthesis_union))))
-    have S14 := S13.extend (wordWires fun x => r1 m (a x) (b x))
-      (Synthesis.word_add (fun x => (z0 m (a x) (b x)).setWidth (w + w))
+    karatsuba_step build to (wordWires fun x => r1 m (a x) (b x)) using
+      Synthesis.word_add (fun x => (z0 m (a x) (b x)).setWidth (w + w))
         (fun x => q m (a x) (b x) <<< m)
-        (wordWires_subset_iff.mp (wordWires_setWidth_subset
-          (value := fun x => z0 m (a x) (b x)) (by synthesis_union) (by synthesis_union)))
-        (wordWires_subset_iff.mp (wordWires_shiftLeft_subset (g := fun x => q m (a x) (b x))
-          (by synthesis_union) (by synthesis_union))))
-    have S15 := S14.extend (wordWires fun x => r m (a x) (b x))
-      (Synthesis.word_add (fun x => r1 m (a x) (b x))
+    karatsuba_step build to (wordWires fun x => r m (a x) (b x)) using
+      Synthesis.word_add (fun x => r1 m (a x) (b x))
         (fun x => (z2 m (a x) (b x)).setWidth (w + w) <<< (m + m))
-        (wordWires_subset_iff.mp (by synthesis_union))
-        (wordWires_subset_iff.mp (wordWires_shiftLeft_subset (wordWires_setWidth_subset
-          (value := fun x => z2 m (a x) (b x)) (by synthesis_union) (by synthesis_union))
-          (by synthesis_union))))
     have hr : (fun x => wideMul (a x) (b x)) = fun x => r m (a x) (b x) :=
       funext fun x => (r_eq m (a x) (b x) hw2 hmW).symm
     rw [hr]
-    refine S15.mono Set.Subset.rfl Set.subset_union_right ?_
+    refine build.finish (by synthesis_available []) ?_
+    dsimp +zetaDelta [Synthesis.Builder.add, Synthesis.Builder.start]
     rw [gates_of_two_le hw, ← hm]
     omega
 
@@ -462,19 +429,19 @@ namespace Karatsuba
 
 /-! ### Solving the recurrence -/
 
-/-- The halving recurrence, with linear term `209 n` and subtracted term `418 · 2 ^ k`. -/
-theorem gates_add_le (n : ℕ) :
-    gates n + 418 * 2 ^ Nat.clog 2 n ≤ 419 * 3 ^ Nat.clog 2 n := by
-  refine Nat.add_mul_two_pow_clog_le_of_halving (a := 3) (c := 209) (by norm_num) (by norm_num)
-    (fun n hn => ?_) (fun n hn S hS => ?_) n
+private theorem gates_dcBound :
+    Nat.DivideConquerBound gates 3 2 1 1 fun n => 209 * n ^ 1 := by
+  refine ⟨fun n hn => ?_, fun n hn S hS => ?_⟩
   · rcases (by omega : n = 0 ∨ n = 1) with rfl | rfl <;> simp
-  · rw [gates_of_two_le hn]
+  · rw [gates_of_two_le (by omega)]
     have := hS ((n + 1) / 2) le_rfl
+    simp only [pow_one]
     omega
 
 /-- `gates w ≤ 419 · 3 ^ ⌈log₂ w⌉`. -/
 theorem gates_le_pow_clog (n : ℕ) : gates n ≤ 419 * 3 ^ Nat.clog 2 n := by
-  have := gates_add_le n
+  have h := gates_dcBound.sub_mul_le_pow_clog (by norm_num) (by norm_num) le_rfl n
+  simp only [pow_one, mul_one] at h
   omega
 
 /-- `gates w ≤ 1257 w ^ log₂ 3`. -/
@@ -482,11 +449,9 @@ theorem gates_le_rpow (n : ℕ) : (gates n : ℝ) ≤ 1257 * (n : ℝ) ^ Real.lo
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp only [gates_zero, Nat.cast_zero]
     positivity
-  · have h := Nat.pow_clog_two_le_mul_rpow_logb (a := 3) (by norm_num) hn.ne'
-    have h' : (gates n : ℝ) ≤ 419 * ((3 ^ Nat.clog 2 n : ℕ) : ℝ) := by
-      exact_mod_cast gates_le_pow_clog n
-    push_cast at h h' ⊢
-    linarith
+  · have h := gates_dcBound.le_mul_rpow (by norm_num) le_rfl (by norm_num) hn.ne'
+    norm_num at h
+    exact h
 
 /-- `gates w + 1 < 63 (2w + 1)²` for every `w`. The right side is the bound
 `Modular.size_multiply_le` for the schoolbook multiplier at width `2w`, which on zero-extended
@@ -527,23 +492,24 @@ theorem val_equivFin_mulBits (w : ℕ) (x : BitString (w + w)) :
   have hbits : mulBits w x = fun i : Fin (w + w) => (BitVec.ofNat (w + w) N).getLsbD i.val := by
     funext i
     simp only [mulBits, BitVec.getLsbD_ofNat, i.isLt, decide_true, Bool.true_and, N]
-  rw [hbits, ← toNat_word_eq_equivFin, word_getLsbD, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hN]
+  rw [hbits, ← BitString.toNat_equivBitVec_eq_equivFin, BitString.equivBitVec_getLsbD,
+    BitVec.toNat_ofNat, Nat.mod_eq_of_lt hN]
 
 /-- **Karatsuba multiplication circuits.** The `2w`-bit product of two `w`-bit numbers has
 circuit complexity at most `Karatsuba.gates w + 1` over the De Morgan basis; the extra gate is
 the `false` constant. -/
 theorem complexity_mulBits_le (w : ℕ) :
     complexity interpretation (mulBits w) ≤ Karatsuba.gates w + 1 := by
-  let A : BitString (w + w) → BitVec w := fun x => word (BitString.fstBits x)
-  let B : BitString (w + w) → BitVec w := fun x => word (BitString.sndBits x)
+  let A : BitString (w + w) → BitVec w := fun x => BitString.equivBitVec (BitString.fstBits x)
+  let B : BitString (w + w) → BitVec w := fun x => BitString.equivBitVec (BitString.sndBits x)
   have hA : wordWires A ⊆ inputs (w + w) ∪ {fun _ => false} := by
     rintro _ ⟨i, rfl⟩
     refine Or.inl ⟨Fin.castAdd w i, funext fun x => ?_⟩
-    simp only [A, getLsbD_word, BitString.fstBits_apply]
+    simp only [A, BitString.getLsbD_equivBitVec, BitString.fstBits_apply]
   have hB : wordWires B ⊆ inputs (w + w) ∪ {fun _ => false} := by
     rintro _ ⟨i, rfl⟩
     refine Or.inl ⟨Fin.natAdd w i, funext fun x => ?_⟩
-    simp only [B, getLsbD_word, BitString.sndBits_apply]
+    simp only [B, BitString.getLsbD_equivBitVec, BitString.sndBits_apply]
   have h := (Synthesis.const (n := w + w) (s := inputs (w + w)) false).trans
     (Karatsuba.synthesis_wideMul w _ A B hA hB (Or.inr rfl))
   obtain ⟨c, hc, hsize⟩ := Synthesis.exists_circuit_outputs (m := w + w) h
@@ -554,17 +520,16 @@ theorem complexity_mulBits_le (w : ℕ) :
     simp only [mulBits, Karatsuba.wideMul.eq_def, A, B]
     rw [← BitVec.testBit_toNat]
     congr 1
-    have := Karatsuba.toNat_wideMul (word (BitString.fstBits x)) (word (BitString.sndBits x))
+    have := Karatsuba.toNat_wideMul (BitString.equivBitVec (BitString.fstBits x))
+      (BitString.equivBitVec (BitString.sndBits x))
     simp only [Karatsuba.wideMul] at this
-    rw [this, toNat_word_eq_equivFin, toNat_word_eq_equivFin]
+    rw [this, BitString.toNat_equivBitVec_eq_equivFin, BitString.toNat_equivBitVec_eq_equivFin]
   exact (complexity_le_of_computes c hcomp).trans (by omega)
 
 /-- The `2w`-bit product has circuit complexity at most `1257 w ^ log₂ 3 + 1`. -/
 theorem complexity_mulBits_le_rpow (w : ℕ) :
     (complexity interpretation (mulBits w) : ℝ) ≤ 1257 * (w : ℝ) ^ Real.logb 2 3 + 1 := by
-  have h : (complexity interpretation (mulBits w) : ℝ) ≤ Karatsuba.gates w + 1 := by
-    exact_mod_cast complexity_mulBits_le w
-  linarith [Karatsuba.gates_le_rpow w]
+  cast_linarith [complexity_mulBits_le w, Karatsuba.gates_le_rpow w]
 
 end Boolean
 

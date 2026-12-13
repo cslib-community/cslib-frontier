@@ -152,7 +152,7 @@ theorem fastAnalysis_nativeMk_holds : FastAnalysis nativeMk :=
 recursion behind a guard, with direct summation for the networks the guard rejects, in time
 `poly(n) 2 ^ O(s / √⌊log₂ s⌋)` and polynomial space. -/
 noncomputable def fastContractionAlgorithm :
-    ContractionAlgorithm (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encNat
+    ContractionAlgorithm (Cslib.Encoding.encProd Turing.MultiTapeTM.encNat
       ExplicitTensorNetwork.encExplicitNetwork)
       (fun G => G.2.contraction) ExplicitAdmissible :=
   contractionAlgorithmOfNative fastAnalysis_nativeMk_holds

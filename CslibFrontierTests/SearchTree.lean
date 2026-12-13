@@ -1,14 +1,15 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.DataStructure.SearchTree.Impl
-public import CslibFrontierTests.OrderedSet
+import CslibFrontier.DataStructure.SearchTree.Erase
+import CslibFrontier.DataStructure.SearchTree.Impl
+import CslibFrontierTests.OrderedSet
 
 /-!
 # Worked search-tree examples
@@ -17,18 +18,18 @@ Insert the same seven keys in two orders. The median-first order happens to prod
 sorted insertion produces a right spine of height seven. This implementation does not rebalance.
 The exact node-visit counts expose that difference without claiming machine instruction costs.
 
-The final examples execute `firstTwo`: its successor argument comes from the minimum it observed,
-so the query history differs between an empty and a nonempty set. All computation is checked by
-the kernel, with no `native_decide`.
+The later examples execute `firstTwo` (whose query history differs between an empty and a
+nonempty set), check malformed-tree boundaries, and test `SearchTree.Erase` deletion cases.
+All computation is checked by the kernel, with no `native_decide`.
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.SearchTree
 
 open Cslib.DataStructure.SearchTree Cslib.DataStructure.OrderedSet Cslib.DataStructure
 
-def build (xs : List Nat) : BinaryTree Nat := (run .nil (insertAll xs)).2.1
+def build (xs : List Nat) : BinaryTree Nat := (run .nil (insertAll xs)).state
 
 private def medianFirst : BinaryTree Nat := build [4, 2, 6, 1, 3, 5, 7]
 private def sortedFirst : BinaryTree Nat := build [1, 2, 3, 4, 5, 6, 7]
@@ -83,7 +84,7 @@ example :
       successor 0 (.nil : BinaryTree Nat) = none ∧
       searchVisits 0 (.nil : BinaryTree Nat) = 0 ∧
       run (.nil : BinaryTree Nat) (.liftBind (.insert 5) .pure) =
-        ((), BinaryTree.node 5 .nil .nil, [0]) ∧
+        ⟨(), BinaryTree.node 5 .nil .nil, [0]⟩ ∧
       successor 5 (build [5]) = none ∧
       successor 4 (build [5]) = some 5 :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -91,10 +92,10 @@ example :
 -- The shared deletion operation uses successor splicing at a root with two children and retains
 -- the exact charge, including for missing keys and an empty initial tree.
 example :
-    run medianFirst (.liftBind (.delete 4) .pure) = ((), erase 4 medianFirst, [3]) ∧
-      run sortedFirst (.liftBind (.delete 4) .pure) = ((), erase 4 sortedFirst, [5]) ∧
-      run medianFirst (.liftBind (.delete 8) .pure) = ((), medianFirst, [3]) ∧
-      run (.nil : BinaryTree Nat) (.liftBind (.delete 0) .pure) = ((), .nil, [0]) :=
+    run medianFirst (.liftBind (.delete 4) .pure) = ⟨(), erase 4 medianFirst, [3]⟩ ∧
+      run sortedFirst (.liftBind (.delete 4) .pure) = ⟨(), erase 4 sortedFirst, [5]⟩ ∧
+      run medianFirst (.liftBind (.delete 8) .pure) = ⟨(), medianFirst, [3]⟩ ∧
+      run (.nil : BinaryTree Nat) (.liftBind (.delete 0) .pure) = ⟨(), .nil, [0]⟩ :=
   ⟨rfl, rfl, rfl, rfl⟩
 
 private def deleteTwiceAndCheck (x : Nat) : (spec Nat).Client Bool := do
@@ -105,48 +106,48 @@ private def deleteTwiceAndCheck (x : Nat) : (spec Nat).Client Bool := do
 -- A repeated deletion is still charged for its unsuccessful search, and later queries see the
 -- updated state through the same interpreter and representation-independent correctness theorem.
 example :
-    (run medianFirst (deleteTwiceAndCheck 4)).1 = false ∧
-      (run medianFirst (deleteTwiceAndCheck 4)).2.1 = erase 4 medianFirst ∧
-      (run medianFirst (deleteTwiceAndCheck 4)).2.2 = [3, 3, 3] ∧
-      (run medianFirst (deleteTwiceAndCheck 4)).1 =
-        ((spec Nat).runClient (elements medianFirst) (deleteTwiceAndCheck 4)).1 :=
+    (run medianFirst (deleteTwiceAndCheck 4)).value = false ∧
+      (run medianFirst (deleteTwiceAndCheck 4)).state = erase 4 medianFirst ∧
+      (run medianFirst (deleteTwiceAndCheck 4)).traces = [3, 3, 3] ∧
+      (run medianFirst (deleteTwiceAndCheck 4)).value =
+        (spec Nat).clientResult (elements medianFirst) (deleteTwiceAndCheck 4) :=
   ⟨rfl, rfl, rfl, (run_correct _ ⟨ordered_build _, rfl⟩).1⟩
 
 -- Minimum extraction charges the query and the answer-dependent deletion separately. Their
 -- costs differ on the two shapes even though both implement the same finite-set client.
 example :
-    run medianFirst extractMin = (some 1, erase 1 medianFirst, [3, 3]) ∧
-      run sortedFirst extractMin = (some 1, erase 1 sortedFirst, [1, 2]) ∧
-      run (build [5]) extractMin = (some 5, .nil, [1, 1]) ∧
-      run (.nil : BinaryTree Nat) extractMin = (none, .nil, [0]) :=
+    run medianFirst extractMin = ⟨some 1, erase 1 medianFirst, [3, 3]⟩ ∧
+      run sortedFirst extractMin = ⟨some 1, erase 1 sortedFirst, [1, 2]⟩ ∧
+      run (build [5]) extractMin = ⟨some 5, .nil, [1, 1]⟩ ∧
+      run (.nil : BinaryTree Nat) extractMin = ⟨none, .nil, [0]⟩ :=
   ⟨rfl, rfl, rfl, rfl⟩
 
 -- The generic resource certificate applies to the new adaptive deleting client unchanged.
 example :
-    total id (run medianFirst extractMin).2.2 ≤
+    total id (run medianFirst extractMin).traces ≤
       (spec Nat).totalCost (fun s _ => s.card) (elements medianFirst)
-        ((spec Nat).runClient (elements medianFirst) extractMin).2.2 :=
+        ((spec Nat).clientHistory (elements medianFirst) extractMin) :=
   (run_correct extractMin ⟨ordered_build _, rfl⟩).2.2
 
 -- The exact native trace counts minimum and the answer-dependent successor separately, and agrees
 -- with finite-set semantics through the shared realization theorem.
 example :
-    (run medianFirst firstTwo).1 = (some 1, some 2) ∧
-      (run medianFirst firstTwo).2.2 = [3, 3] ∧
-      (run sortedFirst firstTwo).1 = (some 1, some 2) ∧
-      (run sortedFirst firstTwo).2.2 = [1, 2] ∧
-      (run (.nil : BinaryTree Nat) firstTwo).1 = (none, none) ∧
-      (run (.nil : BinaryTree Nat) firstTwo).2.2 = [0] ∧
-      (run (build [5]) firstTwo).1 = (some 5, none) ∧
-      (run medianFirst firstTwo).1 = ((spec Nat).runClient (elements medianFirst) firstTwo).1 :=
+    (run medianFirst firstTwo).value = (some 1, some 2) ∧
+      (run medianFirst firstTwo).traces = [3, 3] ∧
+      (run sortedFirst firstTwo).value = (some 1, some 2) ∧
+      (run sortedFirst firstTwo).traces = [1, 2] ∧
+      (run (.nil : BinaryTree Nat) firstTwo).value = (none, none) ∧
+      (run (.nil : BinaryTree Nat) firstTwo).traces = [0] ∧
+      (run (build [5]) firstTwo).value = (some 5, none) ∧
+      (run medianFirst firstTwo).value = (spec Nat).clientResult (elements medianFirst) firstTwo :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, (run_correct firstTwo ⟨ordered_build _, rfl⟩).1⟩
 
 example :
     ∃ t ns, Executes Exec ((insertAll [4, 2, 6]).bind fun _ => firstTwo) .nil
-        ((spec Nat).runClient ∅ ((insertAll [4, 2, 6]).bind fun _ => firstTwo)).1 t ns ∧
-      Rep ((spec Nat).runClient ∅ ((insertAll [4, 2, 6]).bind fun _ => firstTwo)).2.1 t ∧
+        ((spec Nat).clientResult ∅ ((insertAll [4, 2, 6]).bind fun _ => firstTwo)) t ns ∧
+      Rep ((spec Nat).clientState ∅ ((insertAll [4, 2, 6]).bind fun _ => firstTwo)) t ∧
       total id ns ≤ (spec Nat).totalCost (fun s _ => s.card) ∅
-        ((spec Nat).runClient ∅ ((insertAll [4, 2, 6]).bind fun _ => firstTwo)).2.2 :=
+        ((spec Nat).clientHistory ∅ ((insertAll [4, 2, 6]).bind fun _ => firstTwo)) :=
   realized_client _ rep_empty
 
 -- A malformed tree demonstrates why query correctness requires Ordered, and a finite-set
@@ -159,5 +160,34 @@ example :
       ¬ Ordered malformed ∧
       ¬ sortedFirst.height ≤ 3 :=
   ⟨by decide, rfl, by simp [malformed, Ordered, elements], by decide⟩
+
+/-! ### Deletion examples -/
+
+example :
+    erase 4 medianFirst =
+        .node 5 (.node 2 (.node 1 .nil .nil) (.node 3 .nil .nil))
+          (.node 6 .nil (.node 7 .nil .nil)) ∧
+      elements (erase 4 medianFirst) = {1, 2, 3, 5, 6, 7} ∧
+      elements (erase 4 medianFirst) = (elements medianFirst).erase 4 ∧
+      Ordered (erase 4 medianFirst) ∧
+      eraseVisits 4 medianFirst = 3 :=
+  ⟨rfl, by decide, elements_erase (ordered_build _) 4, ordered_erase (ordered_build _) 4, rfl⟩
+
+example :
+    eraseVisits 4 sortedFirst = 5 ∧ eraseVisits 7 sortedFirst = 7 ∧
+      (erase 4 sortedFirst).height = 6 ∧ (erase 7 sortedFirst).height = 6 ∧
+      contains 4 (erase 4 sortedFirst) = false ∧ contains 5 (erase 4 sortedFirst) = true ∧
+      erase 1 medianFirst =
+        .node 4 (.node 2 .nil (.node 3 .nil .nil))
+          (.node 6 (.node 5 .nil .nil) (.node 7 .nil .nil)) ∧
+      erase 5 (build [5]) = .nil ∧ erase 5 (build [5, 3]) = .node 3 .nil .nil :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+example :
+    erase 8 medianFirst = medianFirst ∧ erase 0 (.nil : BinaryTree Nat) = .nil ∧
+      eraseVisits 8 sortedFirst = 7 ∧
+      elements (insert 4 (erase 4 medianFirst)) = elements medianFirst ∧
+      insert 4 (erase 4 medianFirst) ≠ medianFirst :=
+  ⟨erase_eq_of_notMem (by decide), rfl, rfl, by decide, by decide⟩
 
 end CslibFrontierTests.SearchTree

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.FirstOrder.Ordered.TupleInterpretation
-public import CslibFrontier.Logics.FirstOrder.Ordered.TupleBit
+import CslibFrontier.Logics.FirstOrder.Ordered.TupleBit
 
 /-!
 # Canonical ordered interpretations on full tuple universes
@@ -26,8 +26,6 @@ numeric definitions and their correctness proofs. No ordered machine or capture 
 
 ## Main definitions
 
-* `Cslib.Logic.FO.Ordered.relationalLanguage`, `Cslib.Logic.FO.Ordered.constantsLanguageMap`:
-  the relational part of an ordered language and its embedding with numeric constants.
 * `Cslib.Logic.FO.Ordered.FullTupleInterpretation`: output input-relation formulas.
 * `Cslib.Logic.FO.Ordered.FullTupleInterpretation.toInterpretation`,
   `Cslib.Logic.FO.Ordered.FullTupleInterpretation.constants`,
@@ -48,29 +46,11 @@ numeric definitions and their correctness proofs. No ordered machine or capture 
   and Exercise 1.33. Formula pullback uses the existing formalization of Proposition 3.5.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 
 open FirstOrder Language Structure
-
-/-- The relation symbols of an ordered language, separated from its numeric constants. -/
-abbrev relationalLanguage (L : Language) : Language where
-  Functions _ := Empty
-  Relations := (language L).Relations
-
-/-- `relationalLanguage L` has no function symbols and is therefore relational. -/
-instance (L : Language) : (relationalLanguage L).IsRelational := fun _ => inferInstance
-
-/-- View an ordered relational vocabulary as a relational core with genuine numeric constants. -/
-def constantsLanguageMap (L : Language) [L.IsRelational] :
-    language L →ᴸ (relationalLanguage L)[[NumericFunction 0]] where
-  onFunction {_} f := match f with
-    | .inl f => isEmptyElim f
-    | .inr .zero => .inr .zero
-    | .inr .one => .inr .one
-    | .inr .max => .inr .max
-  onRelation {_} R := .inl R
 
 /-- A full-tuple ordered interpretation supplies only the definitions of output input relations.
 Canonical numeric symbols are supplied by the library's native tuple formulas. -/
@@ -93,7 +73,7 @@ noncomputable def toInterpretation :
 
 /-- Reuse the coordinate definitions of zero, one and maximum. Dimension zero has no
 canonical ordered target and its constant formulas are false. -/
-noncomputable def constants : I.toInterpretation.WithConstants (NumericFunction 0) where
+@[expose] noncomputable def constants : I.toInterpretation.WithConstants (NumericFunction 0) where
   constant := match k with
     | 0 => fun _ => ⊥
     | k + 1 => (tupleConstants L k).constant
@@ -120,12 +100,12 @@ variable [L'.IsRelational]
 
 /-- The target input relations on the canonical rank universe. Numeric symbols are supplied
 separately by `numericStructure`, with no target numeric tables as parameters. -/
-@[instance_reducible]
+@[expose, instance_reducible]
 def inputStructure : L'.Structure (Fin (n ^ k)) where
   RelMap R x := (I.rel R).Realize fun p => lexEquiv.symm (x p.1) p.2
 
 /-- The actual ordered target structure on interpreted tuples, including numeric constants. -/
-@[instance_reducible]
+@[expose, instance_reducible]
 noncomputable def modelStructure (hk : 0 < k) :
     (language L').Structure (I.toInterpretation.Model (Fin n)) :=
   letI := I.constants.modelStructure (I.constants_valid hk (n := n))
@@ -141,35 +121,38 @@ def modelEquiv (hk : 0 < k) :
     letI := I.modelStructure hk (n := n)
     letI := I.inputStructure (n := n)
     letI : Fact (2 ≤ n ^ k) := ⟨two_le_pow (n := n) hk⟩
-    I.toInterpretation.Model (Fin n) ≃[language L'] Fin (n ^ k) := by
+    I.toInterpretation.Model (Fin n) ≃[language L'] Fin (n ^ k) :=
   letI := I.modelStructure hk (n := n)
   letI := I.inputStructure (n := n)
   letI : Fact (2 ≤ n ^ k) := ⟨two_le_pow (n := n) hk⟩
-  refine
-    { toFun := fun x => lexEquiv x.val
-      invFun := fun r => ⟨lexEquiv.symm r, Formula.realize_top.mpr trivial⟩
-      left_inv := fun x => Interpretation.Model.ext (lexEquiv.symm_apply_apply x.val)
-      right_inv := lexEquiv.apply_symm_apply
-      map_fun' := ?_
-      map_rel' := ?_ }
-  · intro r f x
-    cases f with
-    | inl f => exact isEmptyElim f
-    | inr f =>
-      cases f <;> apply Fin.ext
-      · exact I.lexRank_constants_value hk .zero
-      · exact I.lexRank_constants_value hk .one
-      · exact I.lexRank_constants_value hk .max
-  · intro r R x
-    cases R with
-    | inl R =>
-      change (I.rel R).Realize (fun p => lexEquiv.symm (lexEquiv (x p.1).val) p.2) ↔
-        (I.rel R).Realize (fun p => (x p.1).val p.2)
-      simp only [Equiv.symm_apply_apply]
-    | inr R =>
-      cases R
-      · exact (realize_tupleLe (L := L) (fun p => (x p.1).val p.2)).symm
-      · exact (realize_tupleBit (L := L) (fun p => (x p.1).val p.2)).symm
+  { toFun := fun x => lexEquiv x.val
+    invFun := fun r => ⟨lexEquiv.symm r, Formula.realize_top.mpr trivial⟩
+    left_inv := fun x => Interpretation.Model.ext (lexEquiv.symm_apply_apply x.val)
+    right_inv := lexEquiv.apply_symm_apply
+    map_fun' := fun {r} f x => by
+      cases f with
+      | inl f => exact isEmptyElim f
+      | inr f =>
+        cases f <;> apply Fin.ext
+        · exact I.lexRank_constants_value hk .zero
+        · exact I.lexRank_constants_value hk .one
+        · exact I.lexRank_constants_value hk .max
+    map_rel' := fun {r} R x => by
+      cases R with
+      | inl R =>
+        change (I.rel R).Realize (fun p => lexEquiv.symm (lexEquiv (x p.1).val) p.2) ↔
+          (I.rel R).Realize (fun p => (x p.1).val p.2)
+        simp only [Equiv.symm_apply_apply]
+      | inr R =>
+        cases R
+        · exact (realize_tupleLe (L := L) (fun p => (x p.1).val p.2)).symm
+        · exact (realize_tupleBit (L := L) (fun p => (x p.1).val p.2)).symm }
+
+/-- `I.modelEquiv hk` maps each interpreted tuple to its lexicographic rank. -/
+@[simp] theorem modelEquiv_apply (hk : 0 < k) (x : I.toInterpretation.Model (Fin n)) :
+    I.modelEquiv hk x = lexEquiv x.val := by
+  dsimp only [modelEquiv]
+  rfl
 
 variable {α : Type*}
 
@@ -209,10 +192,8 @@ theorem realize_onSentence (hk : 0 < k) (φ : (language L').Sentence) :
   let := I.inputStructure (n := n)
   let : Fact (2 ≤ n ^ k) := ⟨two_le_pow (n := n) hk⟩
   rw [onSentence, Sentence.Realize, Formula.realize_relabel, Sentence.Realize]
-  convert I.realize_onFormula hk φ (fun a => a.elim) using 1
-  · exact iff_of_eq (congrArg (I.onFormula φ).Realize (Subsingleton.elim _ _))
-  · exact iff_of_eq (congrArg (Formula.Realize (M := Fin (n ^ k)) φ)
-      (Subsingleton.elim _ _))
+  convert I.realize_onFormula hk φ Empty.elim using 2
+  exact Subsingleton.elim _ _
 
 end FullTupleInterpretation
 end Cslib.Logic.FO.Ordered

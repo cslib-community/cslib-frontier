@@ -56,11 +56,11 @@ theorem fullyHomomorphic {E : Scheme} {secretWidth ciphertextWidth : ℕ → ℕ
     (hboot : Scheme.Bootstrappable D)
     (hsecure : Encryption.INDCPA E.keyGen E.encrypt)
     (hcircular : Encryption.CircularSecure E.keyGen E.encrypt)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
-    (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+    (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
       (fun (n, pk, bit) => E.encrypt n pk bit))
     (hevaluate : IsPPTOn
-      (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+      (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
       encBits (fun (n, pk, C, cts) => E.evaluate n pk C cts))
     (hD : ComputableInPolyTime
       (fun n => (⟨_, D.circuit n⟩ : Σ m, Circuit Boolean.signature m 1))
@@ -71,14 +71,14 @@ theorem fullyHomomorphic {E : Scheme} {secretWidth ciphertextWidth : ℕ → ℕ
       F.FixedWidth secretWidth ciphertextWidth ∧
       PolynomiallyBounded secretWidth ∧ PolynomiallyBounded ciphertextWidth ∧
       PolynomiallyBounded (fun n => ((decryptionCircuits D).circuit n).size) ∧
-      IsPPTOn encUnary (encPair encBits encBits) F.keyGen ∧
-      IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+      IsPPTOn encUnary (encProd encBits encBits) F.keyGen ∧
+      IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
         (fun (n, pk, bit) => F.encrypt n pk bit) ∧
       ComputableInPolyTime
         (fun ((n, sk, c) : ℕ × List Bool × List Bool) => F.decrypt n sk c)
-        (encPair encUnary (encPair encBits encBits)) encBool ∧
+        (encProd encUnary (encProd encBits encBits)) encBool ∧
       IsPPTOn
-        (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits))))
+        (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
         encBits (fun (n, pk, C, cts) => F.evaluate n pk C cts) ∧
       Encryption.INDCPA F.keyGen F.encrypt :=
   ⟨correct D hE hwidth hboot, fun _ _ => trivial, fixedWidth D hE hwidth hboot,

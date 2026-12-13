@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.FoolingSet
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import Mathlib.Tactic.Linarith
@@ -28,7 +29,9 @@ functions of two `n`-bit strings need all `n + 1` bits for `0 < n`
 * the *inner product* `x ⬝ᵥ y` modulo two, the Hadamard code `BitString.hadamardCode`
   (`ecomplexity_dotProduct`);
 * *disjointness* of the sets of positions where `x` and `y` are `true` (`disjointness`,
-  `ecomplexity_disjointness`).
+  `ecomplexity_disjointness`), together with its negation *intersection*
+  (`ecomplexityFun_not_disjointness`) and pointwise *inclusion* `x ≤ y`
+  (`ecomplexityFun_decide_le`, via the diagonal fooling set `isFoolingSet_le`).
 
 Equality, greater-than and disjointness have fooling sets of `2 ^ n` pairs: the diagonal pairs
 `(x, x)` for equality and greater-than (`isFoolingSet_equality`, `isFoolingSet_greaterThan`) and
@@ -46,15 +49,17 @@ forces more than `2 ^ n` leaves (`two_pow_lt_leafCount_of_run_eq_dotProduct`).
 ## Main results
 
 * `Cslib.Communication.ecomplexity_equality`, `Cslib.Communication.ecomplexity_greaterThan`,
-  `Cslib.Communication.ecomplexity_dotProduct`, `Cslib.Communication.ecomplexity_disjointness`:
-  equality, greater-than, inner product and disjointness of `n` bits need `n + 1` bits.
+  `Cslib.Communication.ecomplexity_dotProduct`, `Cslib.Communication.ecomplexity_disjointness`,
+  `Cslib.Communication.ecomplexityFun_not_disjointness`,
+  `Cslib.Communication.ecomplexityFun_decide_le`: equality, greater-than, inner product,
+  disjointness, intersection and inclusion of `n` bits need `n + 1` bits.
 
 ## References
 
 * [E. Kushilevitz and N. Nisan, *Communication Complexity*][KushilevitzNisan1997]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -65,11 +70,11 @@ variable {X Y Z : Type*} {n : ℕ}
 /-! ### Equality and greater-than -/
 
 /-- Equality: `equality x y` is `true` exactly when `x = y`. -/
-def equality [DecidableEq X] (x y : X) : Bool :=
+@[expose] def equality [DecidableEq X] (x y : X) : Bool :=
   decide (x = y)
 
 /-- Greater-than: `greaterThan x y` is `true` exactly when `y < x`. -/
-def greaterThan [LinearOrder X] (x y : X) : Bool :=
+@[expose] def greaterThan [LinearOrder X] (x y : X) : Bool :=
   decide (y < x)
 
 /-- The diagonal pairs form a fooling set for equality with value `true`. -/
@@ -77,9 +82,9 @@ theorem isFoolingSet_equality [DecidableEq X] (s : Finset X) :
     IsFoolingSet equality true (s.image fun x => (x, x)) := by
   simp only [IsFoolingSet, mem_image]
   refine ⟨?_, ?_⟩
-  · rintro _ ⟨x, -, rfl⟩
+  · rintro _ ⟨_, -, rfl⟩
     simp [equality]
-  · rintro _ ⟨x, -, rfl⟩ _ ⟨x', -, rfl⟩ h -
+  · rintro _ ⟨_, -, rfl⟩ _ ⟨_, -, rfl⟩ h -
     simpa [equality] using h
 
 /-- For an injective map `e` into a linear order, the diagonal pairs form a fooling set for
@@ -89,9 +94,9 @@ theorem isFoolingSet_greaterThan {L : Type*} [LinearOrder L] [DecidableEq X] {e 
     IsFoolingSet (fun x y => greaterThan (e x) (e y)) false (s.image fun x => (x, x)) := by
   simp only [IsFoolingSet, mem_image]
   refine ⟨?_, ?_⟩
-  · rintro _ ⟨x, -, rfl⟩
+  · rintro _ ⟨_, -, rfl⟩
     simp [greaterThan]
-  · rintro _ ⟨x, -, rfl⟩ _ ⟨x', -, rfl⟩ h h'
+  · rintro _ ⟨_, -, rfl⟩ _ ⟨_, -, rfl⟩ h h'
     simp only [greaterThan, decide_eq_false_iff_not, not_lt] at h h'
     rw [he (le_antisymm h' h)]
 
@@ -101,11 +106,10 @@ theorem isFoolingSet_le [PartialOrder X] [DecidableLE X] [DecidableEq X] (s : Fi
     IsFoolingSet (fun x y => decide (x ≤ y)) true (s.image fun x => (x, x)) := by
   simp only [IsFoolingSet, mem_image]
   refine ⟨?_, ?_⟩
-  · rintro _ ⟨x, -, rfl⟩
+  · rintro _ ⟨_, -, rfl⟩
     simp
   · rintro _ ⟨x, -, rfl⟩ _ ⟨x', -, rfl⟩ h h'
-    simp only [decide_eq_true_eq] at h h'
-    rw [le_antisymm h h']
+    rw [le_antisymm (by simpa using h : x ≤ x') (by simpa using h' : x' ≤ x)]
 
 /-- **Equality on a finite set needs more than `log₂` of its size bits**: a protocol computing
 equality on a set of at least two elements sends `d` bits with `|X| < 2 ^ d`. The exact cost,
@@ -119,15 +123,13 @@ theorem card_lt_two_pow_of_run_eq_equality [Fintype X] [DecidableEq X] (hX : 1 <
 /-- **Greater-than on a finite linear order needs more than `log₂` of its size bits**: a protocol
 computing greater-than on a linear order of at least two elements sends `d` bits with
 `|X| < 2 ^ d`. -/
-private theorem card_lt_two_pow_of_run_eq_greaterThan [Fintype X] [LinearOrder X]
+theorem card_lt_two_pow_of_run_eq_greaterThan [Fintype X] [LinearOrder X]
     (hX : 1 < Fintype.card X) {p : Protocol X X Bool} (hp : p.run = greaterThan) :
     Fintype.card X < 2 ^ p.depth := by
   obtain ⟨x, y, hxy⟩ := Fintype.one_lt_card_iff.mp hX
-  have hz : ∃ x y : X, greaterThan x y ≠ false := by
-    rcases hxy.lt_or_gt with h | h
-    · exact ⟨y, x, by simpa [greaterThan] using h⟩
-    · exact ⟨x, y, by simpa [greaterThan] using h⟩
-  have h := (isFoolingSet_greaterThan Function.injective_id univ).card_lt_two_pow hp hz
+  have h := (isFoolingSet_greaterThan Function.injective_id univ).card_lt_two_pow hp <|
+    hxy.lt_or_gt.elim (fun h => ⟨y, x, by simpa [greaterThan] using h⟩)
+      fun h => ⟨x, y, by simpa [greaterThan] using h⟩
   rwa [card_image_of_injective _ fun x y h => congrArg Prod.fst h, card_univ] at h
 
 /-- **Equality of `n` bits needs `n + 1` bits**, for `0 < n`. This is the case of bit strings of
@@ -149,11 +151,9 @@ theorem ecomplexity_greaterThan (hn : 0 < n) :
       n + 1 := by
   refine le_antisymm (Protocol.ecomplexityFun_le_succ _)
     ((isFoolingSet_greaterThan (BitString.equivFin n).injective univ).succ_le_ecomplexity
-      ⟨(BitString.equivFin n).symm ⟨1, ?_⟩, (BitString.equivFin n).symm ⟨0, ?_⟩, ?_⟩ ?_)
-  · exact Nat.one_lt_two_pow hn.ne'
-  · exact Nat.two_pow_pos n
-  · simp [greaterThan, Fin.lt_def]
-  · rw [card_image_of_injective _ fun x y h => congrArg Prod.fst h, card_univ, BitString.card]
+      ⟨(BitString.equivFin n).symm ⟨1, Nat.one_lt_two_pow hn.ne'⟩,
+        (BitString.equivFin n).symm ⟨0, Nat.two_pow_pos n⟩, by simp [greaterThan, Fin.lt_def]⟩ ?_)
+  rw [card_image_of_injective _ fun x y h => congrArg Prod.fst h, card_univ, BitString.card]
 
 /-! ### Disjointness -/
 
@@ -161,7 +161,7 @@ variable {ι : Type*} [Fintype ι]
 
 /-- Disjointness: `disjointness x y` is `true` exactly when no position is `true` in both `x` and
 `y`, that is, when the sets of positions where `x` and `y` are `true` are disjoint. -/
-def disjointness (x y : ι → Bool) : Bool :=
+@[expose] def disjointness (x y : ι → Bool) : Bool :=
   decide (∀ i, (x i && y i) = false)
 
 /-- The pairs `(x, !x)` form a fooling set for disjointness with value `true`. -/
@@ -169,26 +169,42 @@ theorem isFoolingSet_disjointness (s : Finset (ι → Bool)) :
     IsFoolingSet disjointness true (s.image fun x => (x, fun i => !x i)) := by
   simp only [IsFoolingSet, mem_image]
   refine ⟨?_, ?_⟩
-  · rintro _ ⟨x, -, rfl⟩
+  · rintro _ ⟨_, -, rfl⟩
     simp [disjointness]
   · rintro _ ⟨x, -, rfl⟩ _ ⟨x', -, rfl⟩ h h'
     simp only [disjointness, decide_eq_true_eq] at h h'
-    have hxx : x = x' := funext fun i => by
-      have h₁ := h i
-      have h₂ := h' i
-      revert h₁ h₂
-      cases x i <;> cases x' i <;> simp
-    rw [hxx]
+    suffices x = x' by rw [this]
+    refine funext fun i => ?_
+    have h₁ := h i
+    have h₂ := h' i
+    cases hx : x i <;> cases hx' : x' i <;> simp_all
 
 /-- **Disjointness of `n` bits needs `n + 1` bits**, for `0 < n`. -/
 theorem ecomplexity_disjointness (hn : 0 < n) :
     Protocol.ecomplexity (fun (x y : BitString n) b => disjointness x y = b) Set.univ Set.univ =
       n + 1 := by
   refine le_antisymm (Protocol.ecomplexityFun_le_succ _)
-    ((isFoolingSet_disjointness univ).succ_le_ecomplexity ⟨fun _ => true, fun _ => true, ?_⟩ ?_)
+    ((isFoolingSet_disjointness univ).succ_le_ecomplexity ⟨fun _ => true, fun _ => true, fun h => by
+      simp only [disjointness, decide_eq_true_eq] at h
+      exact absurd (h ⟨0, hn⟩) (by decide)⟩ ?_)
+  rw [card_image_of_injective _ fun x y h => congrArg Prod.fst h, card_univ, BitString.card]
+
+/-- **Intersection of `n` bits needs `n + 1` bits**, for `0 < n`: deciding whether two subsets of
+`n` positions meet costs as much as disjointness. -/
+theorem ecomplexityFun_not_disjointness (hn : 0 < n) :
+    Protocol.ecomplexityFun (fun x y : BitString n => !disjointness x y) = n + 1 := by
+  rw [Protocol.ecomplexityFun_not]
+  exact ecomplexity_disjointness hn
+
+/-- **Inclusion of `n` bits needs `n + 1` bits**, for `0 < n`: deciding whether `x ≤ y`
+pointwise, that is, whether the set of positions where `x` is `true` lies in that of `y`. -/
+theorem ecomplexityFun_decide_le (hn : 0 < n) :
+    Protocol.ecomplexityFun (fun x y : BitString n => decide (x ≤ y)) = n + 1 := by
+  refine le_antisymm (Protocol.ecomplexityFun_le_succ _)
+    ((isFoolingSet_le univ).succ_le_ecomplexity ⟨fun _ => true, fun _ => false, ?_⟩ ?_)
   · intro h
-    simp only [disjointness, decide_eq_true_eq] at h
-    exact absurd (h ⟨0, hn⟩) (by decide)
+    have h' : true ≤ false := of_decide_eq_true h ⟨0, hn⟩
+    exact absurd h' (by decide)
   · rw [card_image_of_injective _ fun x y h => congrArg Prod.fst h, card_univ, BitString.card]
 
 /-! ### Inner product -/
@@ -202,26 +218,24 @@ theorem two_pow_lt_leafCount_of_run_eq_dotProduct [Nonempty ι]
   set N := 2 ^ Fintype.card ι with hN
   obtain ⟨M, hM⟩ : ∃ M, N = 2 * M :=
     ⟨2 ^ (Fintype.card ι - 1), by rw [hN, ← pow_succ', Nat.sub_add_cancel Fintype.card_pos]⟩
-  have hK (b : Bool) (A B : Finset (ι → Bool)) (h : ∀ x ∈ A, ∀ y ∈ B, x ⬝ᵥ y = b) :
-      #A * #B ≤ N :=
-    BitString.card_mul_le_two_pow_of_dotProduct_eq A B b h
-  have hT := Protocol.card_filter_le_mul hp true (hK true)
-  have hF := Protocol.card_filter_le_mul hp false (hK false)
+  have hT := Protocol.card_filter_le_mul hp true
+    (fun A B h => BitString.card_mul_le_two_pow_of_dotProduct_eq A B true h)
+  have hF := Protocol.card_filter_le_mul hp false
+    (fun A B h => BitString.card_mul_le_two_pow_of_dotProduct_eq A B false h)
   set T := #{i | p.leafOutput i = true}
   set F := #{i | p.leafOutput i = false}
   have hleaves : T + F = p.leafCount := by
-    have := card_filter_add_card_filter_not (s := univ) fun i => p.leafOutput i = true
-    simpa [T, F] using this
+    simpa [T, F] using card_filter_add_card_filter_not (s := univ) fun i => p.leafOutput i = true
   have hpairs : #{q : (ι → Bool) × (ι → Bool) | q.1 ⬝ᵥ q.2 = true} +
       #{q : (ι → Bool) × (ι → Bool) | q.1 ⬝ᵥ q.2 = false} = N * N := by
-    have := card_filter_add_card_filter_not (s := univ)
+    simpa [Fintype.card_fun, hN] using card_filter_add_card_filter_not (s := univ)
       fun q : (ι → Bool) × (ι → Bool) => q.1 ⬝ᵥ q.2 = true
-    simpa [Fintype.card_fun, hN] using this
   have hcount := BitString.two_mul_card_dotProduct_eq_true_add_two_pow (ι := ι)
   rw [← hN] at hcount
-  have hNpos : 0 < N := Nat.two_pow_pos _
-  have hT' : N ≤ 2 * T + 1 := Nat.le_of_mul_le_mul_right (by nlinarith) hNpos
-  have hF' : N + 1 ≤ 2 * F := Nat.le_of_mul_le_mul_right (by nlinarith) hNpos
+  have hT' := Nat.le_of_mul_le_mul_right
+    (by nlinarith : N * N ≤ (2 * T + 1) * N) (Nat.two_pow_pos _)
+  have hF' := Nat.le_of_mul_le_mul_right
+    (by nlinarith : (N + 1) * N ≤ 2 * F * N) (Nat.two_pow_pos _)
   omega
 
 /-- **The inner product of `n` bits needs `n + 1` bits**, for `0 < n`. -/

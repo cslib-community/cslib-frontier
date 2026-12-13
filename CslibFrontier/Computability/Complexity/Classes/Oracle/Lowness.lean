@@ -47,7 +47,7 @@ The proof combines deterministic instruction-indexed oracle replay
    (`Cslib.Complexity.replayWeightedSum`) therefore certifies any
    polynomial-time predicate of `(a, output (f a))` in `NP` (or `UP`). Applying this to the output
    bits of a `P^A` decider yields `P^A ⊆ NP ∩ coNP` (and `P^A ⊆ UP ∩ coUP`), and applying it to an
-   `NP^A` verifier on `encPair enc encBits` yields `NP^A = NP`.
+   `NP^A` verifier on `encProd enc encBits` yields `NP^A = NP`.
 
 ## Main results
 
@@ -85,7 +85,7 @@ The proof combines deterministic instruction-indexed oracle replay
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
@@ -100,29 +100,23 @@ variable {α β : Type} {enc : α ↪ List Bool} {output : β ↪ List Bool} {A 
 theorem compl_mem_PWithOracle {L : Set α} (hL : L ∈ PWithOracle A enc) :
     Lᶜ ∈ PWithOracle A enc := by
   obtain ⟨f, hf, hL⟩ := hL
-  refine ⟨fun a => !f a, hf.map (by fun_prop), fun a => ?_⟩
-  rw [Set.mem_compl_iff, hL a]
-  cases h : f a <;> simp [h]
+  exact ⟨fun a => !f a, hf.map (by fun_prop), fun a => by simp [hL a]⟩
 
 /-- **`P` relative to an oracle is closed under intersection.** -/
 theorem inter_mem_PWithOracle {L₁ L₂ : Set α} (h₁ : L₁ ∈ PWithOracle A enc)
     (h₂ : L₂ ∈ PWithOracle A enc) : L₁ ∩ L₂ ∈ PWithOracle A enc := by
   obtain ⟨f₁, hf₁, hL₁⟩ := h₁
   obtain ⟨f₂, hf₂, hL₂⟩ := h₂
-  refine ⟨fun a => f₁ a && f₂ a, (hf₁.prod hf₂).map (g := fun p => p.1 && p.2)
-    (by fun_prop),
-    fun a => ?_⟩
-  rw [Set.mem_inter_iff, hL₁ a, hL₂ a, Bool.and_eq_true]
+  exact ⟨fun a => f₁ a && f₂ a, (hf₁.prod hf₂).map (g := fun p => p.1 && p.2) (by fun_prop),
+    fun a => by simp [hL₁ a, hL₂ a]⟩
 
 /-- **`P` relative to an oracle is closed under union.** -/
 theorem union_mem_PWithOracle {L₁ L₂ : Set α} (h₁ : L₁ ∈ PWithOracle A enc)
     (h₂ : L₂ ∈ PWithOracle A enc) : L₁ ∪ L₂ ∈ PWithOracle A enc := by
   obtain ⟨f₁, hf₁, hL₁⟩ := h₁
   obtain ⟨f₂, hf₂, hL₂⟩ := h₂
-  refine ⟨fun a => f₁ a || f₂ a, (hf₁.prod hf₂).map (g := fun p => p.1 || p.2)
-    (by fun_prop),
-    fun a => ?_⟩
-  rw [Set.mem_union, hL₁ a, hL₂ a, Bool.or_eq_true]
+  exact ⟨fun a => f₁ a || f₂ a, (hf₁.prod hf₂).map (g := fun p => p.1 || p.2) (by fun_prop),
+    fun a => by simp [hL₁ a, hL₂ a]⟩
 
 /-- **`P` relative to `A` contains `Aᶜ`.** -/
 theorem mem_PWithOracle_compl_self (A : Set (List Bool)) : Aᶜ ∈ PWithOracle A encBits :=
@@ -138,7 +132,7 @@ open Classical in
 theorem ComputableInPolyTimeWithOracle.encoded_mem_NP {f : α → β} {P : α × List Bool → Bool}
     (hA_np : A ∈ NP encBits) (hA_conp : A ∈ coNP encBits)
     (hf : ComputableInPolyTimeWithOracle A f enc output)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBool) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBool) :
     {a | P (a, output (f a)) = true} ∈ NP enc := by
   obtain ⟨fYes, hYes_mem, hYes⟩ := mem_NP_iff_exists_SharpP.mp hA_np
   obtain ⟨fNo, hNo_mem, hNo⟩ := mem_NP_iff_exists_SharpP.mp hA_conp
@@ -148,17 +142,14 @@ theorem ComputableInPolyTimeWithOracle.encoded_mem_NP {f : α → β} {P : α ×
   have hNo' (q : List Bool) : decide (q ∈ A) = false ↔ 0 < fNo q := by
     simp only [decide_eq_false_iff_not, ← Set.mem_compl_iff, hNo q]
   let T : α → ℕ := fun a => p.eval (enc a).length
-  have hT : ComputableInPolyTime T enc encUnary := by
-    dsimp only [T]
-    fun_prop
-  have hinput : ComputableInPolyTime (fun a : α => enc a) enc encBits :=
-    ComputableInPolyTime.id'
+  have hT : ComputableInPolyTime T enc encUnary := by fun_prop
   -- weight each transcript by the indicator of `P` on its replayed output
   let F : α × List Bool → ℕ := fun x => if P x then 1 else 0
-  have hF : F ∈ SharpP (encPair enc encBits) := SharpP.ite_mem hP SharpP.one_mem SharpP.zero_mem
+  have hF : F ∈ SharpP (encProd enc encBits) := SharpP.ite_mem hP SharpP.one_mem SharpP.zero_mem
   refine mem_NP_iff_exists_SharpP.mpr
     ⟨replayWeightedSum machine (fun a => enc a) T fYes fNo F,
-      replayWeightedSum_mem_SharpP machine hinput hT hYes_mem hNo_mem hF, fun a => ?_⟩
+      replayWeightedSum_mem_SharpP machine (.of_eq fun _ => rfl) hT hYes_mem hNo_mem hF,
+      fun a => ?_⟩
   rw [replayWeightedSum_pos_iff machine (fun a => enc a) T hYes' hNo' F a, hout a]
   by_cases h : P (a, output (f a)) = true <;> simp [F, h]
 
@@ -166,7 +157,7 @@ theorem ComputableInPolyTimeWithOracle.encoded_mem_NP {f : α → β} {P : α ×
 theorem ComputableInPolyTimeWithOracle.mem_NP {f : α → List Bool} {P : α × List Bool → Bool}
     (hA_np : A ∈ NP encBits) (hA_conp : A ∈ coNP encBits)
     (hf : ComputableInPolyTimeWithOracle A f enc encBits)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBool) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBool) :
     {a | P (a, f a) = true} ∈ NP enc :=
   hf.encoded_mem_NP hA_np hA_conp hP
 
@@ -175,10 +166,8 @@ theorem ComputableInPolyTimeWithOracle.mem_NP {f : α → List Bool} {P : α × 
 theorem PWithOracle_subset_NP (hA_np : A ∈ NP encBits) (hA_conp : A ∈ coNP encBits) :
     PWithOracle A enc ⊆ NP enc := by
   rintro L ⟨f, hf, hL⟩
-  have hP : ComputableInPolyTime (fun x : α × List Bool => decide (x.2 = [true]))
-      (encPair enc encBits) encBool := by fun_prop
-  have hmem := hf.encoded_mem_NP hA_np hA_conp hP
-  convert hmem using 1
+  convert hf.encoded_mem_NP hA_np hA_conp (P := fun x => decide (x.2 = [true])) (by fun_prop)
+    using 1
   ext a
   simp [hL a, encBool_apply]
 
@@ -220,14 +209,15 @@ theorem P_eq_NP_inter_coNP_iff_forall_PWithOracle_eq_P :
     exact mem_PWithOracle_self A
 
 /-- **General reduction from `NPWithOracle` collapse to `PWithOracle` on paired encodings.**
-If `P^A ⊆ NP` on `encPair enc encBits`, then `NP^A ⊆ NP` on `enc`: an `NP^A` verifier is a `P^A`
+If `P^A ⊆ NP` on `encProd enc encBits`, then `NP^A ⊆ NP` on `enc`: an `NP^A` verifier is a `P^A`
 language on `(instance, certificate)` pairs, and summing its `#P` witness count over certificates
 of polynomial length gives an ordinary `#P` support for the original language. -/
 theorem NPWithOracle_subset_NP_of_PWithOracle_subset_NP
-    (h : PWithOracle A (encPair enc encBits) ⊆ NP (encPair enc encBits)) :
+    (h : PWithOracle A (encProd enc encBits) ⊆ NP (encProd enc encBits)) :
     NPWithOracle A enc ⊆ NP enc := by
-  rintro L ⟨p, V, hV, hL⟩
-  have hV_mem : {x : α × List Bool | V x = true} ∈ PWithOracle A (encPair enc encBits) :=
+  intro L hL
+  obtain ⟨p, V, hV, hL⟩ := mem_NPWithOracle.1 hL
+  have hV_mem : {x : α × List Bool | V x = true} ∈ PWithOracle A (encProd enc encBits) :=
     ⟨V, hV, fun _ => Iff.rfl⟩
   obtain ⟨F, hF, hFV⟩ := mem_NP_iff_exists_SharpP.mp (h hV_mem)
   have hFV' (x : α × List Bool) : 0 < F x ↔ V x = true := (hFV x).symm
@@ -318,34 +308,30 @@ valid step-by-step witness tuple, and its witness tuple is unique. -/
 theorem ComputableInPolyTimeWithOracle.encoded_mem_UP {f : α → β} {P : α × List Bool → Bool}
     (hA_up : A ∈ UP encBits) (hA_coup : A ∈ coUP encBits)
     (hf : ComputableInPolyTimeWithOracle A f enc output)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBool) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBool) :
     {a | P (a, output (f a)) = true} ∈ UP enc := by
   obtain ⟨fYes, hYes_mem, hYes_le, hYes_iff⟩ := hA_up
   obtain ⟨fNo, hNo_mem, hNo_le, hNo_iff⟩ := hA_coup
   obtain ⟨k, m, machine, p, hout⟩ := hf.exists_replayOutput
   have hYes' (q : List Bool) : decide (q ∈ A) = true ↔ 0 < fYes q := by
-    have hle := hYes_le q
-    rw [show (0 < fYes q) ↔ fYes q = 1 by omega]
+    have := hYes_le q
     simp only [decide_eq_true_eq, hYes_iff q]
+    omega
   have hNo' (q : List Bool) : decide (q ∈ A) = false ↔ 0 < fNo q := by
-    have hle := hNo_le q
-    rw [show (0 < fNo q) ↔ fNo q = 1 by omega]
+    have := hNo_le q
     simp only [decide_eq_false_iff_not, ← Set.mem_compl_iff, hNo_iff q]
+    omega
   let T : α → ℕ := fun a => p.eval (enc a).length
-  have hT : ComputableInPolyTime T enc encUnary := by
-    dsimp only [T]
-    fun_prop
-  have hinput : ComputableInPolyTime (fun a : α => enc a) enc encBits :=
-    ComputableInPolyTime.id'
+  have hT : ComputableInPolyTime T enc encUnary := by fun_prop
   -- weight each transcript by the indicator of `P` on its replayed output
   let F : α × List Bool → ℕ := fun x => if P x then 1 else 0
-  have hF : F ∈ SharpP (encPair enc encBits) := SharpP.ite_mem hP SharpP.one_mem SharpP.zero_mem
+  have hF : F ∈ SharpP (encProd enc encBits) := SharpP.ite_mem hP SharpP.one_mem SharpP.zero_mem
   have heval (a : α) : replayWeightedSum machine (fun a => enc a) T fYes fNo F a =
       if P (a, output (f a)) then 1 else 0 := by
     rw [replayWeightedSum_eq_of_le_one machine (fun a => enc a) T hYes_le hNo_le hYes' hNo' F a,
       hout a]
   refine ⟨replayWeightedSum machine (fun a => enc a) T fYes fNo F,
-    replayWeightedSum_mem_SharpP machine hinput hT hYes_mem hNo_mem hF,
+    replayWeightedSum_mem_SharpP machine (.of_eq fun _ => rfl) hT hYes_mem hNo_mem hF,
     fun a => ?_, fun a => ?_⟩
   · rw [heval a]
     split_ifs <;> omega
@@ -356,7 +342,7 @@ theorem ComputableInPolyTimeWithOracle.encoded_mem_UP {f : α → β} {P : α ×
 theorem ComputableInPolyTimeWithOracle.mem_UP {f : α → List Bool} {P : α × List Bool → Bool}
     (hA_up : A ∈ UP encBits) (hA_coup : A ∈ coUP encBits)
     (hf : ComputableInPolyTimeWithOracle A f enc encBits)
-    (hP : ComputableInPolyTime P (encPair enc encBits) encBool) :
+    (hP : ComputableInPolyTime P (encProd enc encBits) encBool) :
     {a | P (a, f a) = true} ∈ UP enc :=
   hf.encoded_mem_UP hA_up hA_coup hP
 
@@ -364,10 +350,8 @@ theorem ComputableInPolyTimeWithOracle.mem_UP {f : α → List Bool} {P : α × 
 theorem PWithOracle_subset_UP (hA_up : A ∈ UP encBits) (hA_coup : A ∈ coUP encBits) :
     PWithOracle A enc ⊆ UP enc := by
   rintro L ⟨f, hf, hL⟩
-  have hP : ComputableInPolyTime (fun x : α × List Bool => decide (x.2 = [true]))
-      (encPair enc encBits) encBool := by fun_prop
-  have hmem := hf.encoded_mem_UP hA_up hA_coup hP
-  convert hmem using 1
+  convert hf.encoded_mem_UP hA_up hA_coup (P := fun x => decide (x.2 = [true])) (by fun_prop)
+    using 1
   ext a
   simp [hL a, encBool_apply]
 

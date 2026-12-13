@@ -1,0 +1,504 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Computational.TreeSignature.Reduction
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
+import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
+import Mathlib.Data.List.GetD
+
+/-!
+# Efficiency of the planted-node tree-signature reduction
+
+Proves that `TreeSignature.indexedForger` is uniformly strict oracle PPT whenever `depth`,
+`slotBound`, and `sigCap` are computable in polynomial time (in unary) and the underlying tree
+forger `adversary` is strict oracle PPT. Isolating the polynomial-time machine and growth
+certificates here allows them to elaborate in parallel with the probabilistic coupling hops in
+`TreeSignature.IdealToLazy` and `TreeSignature.LazyToIndexed`.
+
+## Main results
+
+* `Cslib.Crypto.TreeSignature.isOraclePPT_indexedForger`: uniform strict oracle-PPT certificate
+  for `indexedForger`.
+
+## References
+
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
+  Section 14.6.3, Theorem 14.6, p. 600.
+-/
+
+public section
+
+namespace Cslib.Crypto
+
+open Probability Turing.MultiTapeTM
+
+namespace TreeSignature
+
+@[local fun_prop]
+private theorem getLastD_fp {α : Type} {encA : α ↪ List Bool} {l : α → List Bool} (d : Bool)
+    (hl : ComputableInPolyTime l encA encBits) :
+    ComputableInPolyTime (fun a => (l a).getLastD d) encA encBool := by
+  simp only [List.getLastD_eq_getLast?, List.getLast?_eq_getElem?, ← List.getD_eq_getElem?_getD]
+  fun_prop
+
+@[local fun_prop]
+private theorem encodeSignature_funProp {α : Type} {encA : α ↪ List Bool}
+    {leaf : α → List Bool} {certs : α → List (List Bool × List Bool)} {last : α → List Bool}
+    (hl : ComputableInPolyTime leaf encA encBits)
+    (hc : ComputableInPolyTime certs encA (encList (encProd encBits encBits)))
+    (hs : ComputableInPolyTime last encA encBits) :
+    ComputableInPolyTime (fun a => encodeSignature (leaf a) (certs a) (last a)) encA encBits := by
+  unfold encodeSignature; fun_prop
+
+@[local fun_prop]
+private theorem signatureDecoder_funProp {α : Type} {encA : α ↪ List Bool} {s : α → List Bool}
+    (hs : ComputableInPolyTime s encA encBits) :
+    ComputableInPolyTime (fun a => signatureDecoder.decode (s a)) encA
+      (encProd encBits (encProd (encList (encProd encBits encBits)) encBits)) :=
+  signatureDecoder.computableInPolyTime.comp hs
+
+/-- The visited node-to-slot cache, encoded as a list of entries; each entry is a node path in
+binary followed by its slot in unary, the path framed. -/
+private abbrev encNodeCache : NodeSlotCache ↪ List Bool :=
+  encList (encProd encBits encUnary)
+
+/-- The edge-signature cache, encoded as a list of entries; each entry is an edge (a node path in
+binary followed by the edge bit in unary, the path framed), framed, followed by its signature in
+binary. -/
+private abbrev encEdgeCache : EdgeSigCache ↪ List Bool :=
+  encList (encProd (encProd encBits encUnary) encBits)
+
+/-- A list of pairs of words, such as the pre-sampled node key pairs or a certificate chain;
+each pair is its first word in binary, framed, followed by its second word in binary. -/
+private abbrev encKeys : List (List Bool × List Bool) ↪ List Bool :=
+  encList (encProd encBits encBits)
+
+/-- Multi-tape encoding of `TreeLog`: queried messages (framed), sampled leaves (framed), and the
+leaf-collision abort flag, each list holding its words in binary. Matches
+`encProd (encList encBits) (encProd (encList encBits) encBool)`. -/
+private enc_structure encTreeLog : TreeLog where
+  queried : (encList encBits),
+  seenLeaves : (encList encBits),
+  bad : encBool
+
+private example (l : TreeLog) :
+    encTreeLog l =
+      encProd (encList encBits) (encProd (encList encBits) encBool)
+        (l.queried, l.seenLeaves, l.bad) := rfl
+
+/-- Multi-tape encoding of `PlantedCaches`: visited node-to-slot cache (framed) followed by the
+edge-signature cache. -/
+private enc_structure encPlantedCaches : PlantedCaches where
+  visited : encNodeCache,
+  edges : encEdgeCache
+
+/-- The state of `plantedTreeHandler`, encoded as a nested pair: the visited node cache (framed)
+and the edge-signature cache, framed together, followed by `encTreeLog` (the queried messages,
+sampled leaves, and abort flag). -/
+private enc_structure encPlantedState : TreeState PlantedCaches where
+  inner : encPlantedCaches,
+  log : encTreeLog
+
+private example (s : PlantedState) :
+    encPlantedState s =
+      encProd (encProd encNodeCache encEdgeCache) encTreeLog
+        ((s.inner.visited, s.inner.edges), s.log) := rfl
+
+/-- Multi-tape encoding of `SlotCertState`: node path in binary (framed), slot index in unary
+(framed), and certificate list (`encKeys`). -/
+private enc_structure encSlotCert : SlotCertState where
+  node : encBits,
+  slot : encUnary,
+  certificates : encKeys
+
+/-- The chain state of `certifyPlanted`, encoded as a nested pair: the node path in binary
+(framed), the slot in unary (framed) and the certificates (key/signature word pairs, `encKeys`),
+framed together, followed by the visited node cache (framed) and the edge-signature cache. -/
+private enc_structure encPlantedCert : PlantedCertState where
+  chain : encSlotCert,
+  caches : encPlantedCaches
+
+private example (s : PlantedCertState) :
+    encPlantedCert s =
+      encProd (encProd encBits (encProd encUnary encKeys)) (encProd encNodeCache encEdgeCache)
+        ((s.chain.node, s.chain.slot, s.chain.certificates),
+          (s.caches.visited, s.caches.edges)) := rfl
+
+private theorem length_fst_getD_keys_le (keys : List (List Bool × List Bool)) (idx : ℕ) :
+    (keys.getD idx ([], [])).1.length ≤ (encKeys keys).length := by
+  by_cases h : idx < keys.length
+  · exact (length_le_encProd_left encBits encBits _).trans
+      (length_le_encList_of_mem (encProd encBits encBits) (List.getD_mem _ h))
+  · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt h)]
+    exact Nat.zero_le _
+
+/-- Flattened caller context for `plantedTreeHandler`: security parameter, sampled target slot
+index, and pre-sampled node key pairs. -/
+private structure ForgerCaller where
+  /-- Security parameter `n` (unary `encUnary`). -/
+  parameter : ℕ
+  /-- Planted target slot index (unary `encUnary`). -/
+  target : ℕ
+  /-- Pre-sampled tree-node key pairs (`encKeys`). -/
+  keys : List (List Bool × List Bool)
+
+/-- Private flat encoding of `ForgerCaller`: framed unary `parameter`, framed unary `target`, then
+`encKeys` `keys`. -/
+private enc_structure encForgerCaller : ForgerCaller where
+  parameter : encUnary,
+  target : encUnary,
+  keys : encKeys
+
+@[local fun_prop]
+private theorem isPPTOn_plantNodeKeys (S : IndexedSignatureScheme) {slotBound : ℕ → ℕ}
+    {γ : Type} {enc : γ ↪ List Bool} {n target : γ → ℕ} {vk : γ → List Bool}
+    (hslot : ComputableInPolyTime slotBound encUnary encUnary)
+    (hn : ComputableInPolyTime n enc encUnary)
+    (htarget : ComputableInPolyTime target enc encUnary)
+    (hvk : ComputableInPolyTime vk enc encBits) :
+    IsPPTOn enc encKeys
+      (fun a => plantNodeKeys S slotBound (n a) (target a) (vk a)) := by
+  have _ := S.keyGen_ppt
+  realize_ppt [plantNodeKeys]
+
+@[local fun_prop]
+private theorem isOraclePPTOn_visitNodeM {γ : Type} {enc : γ ↪ List Bool}
+    {cap : γ → ℕ} {path : γ → List Bool} {visited : γ → NodeSlotCache}
+    (hcap : ComputableInPolyTime cap enc encUnary)
+    (hpath : ComputableInPolyTime path enc encBits)
+    (hvisited : ComputableInPolyTime visited enc encNodeCache) :
+    IsOraclePPTOn enc (encProd encUnary encNodeCache)
+      (fun a => visitNodeM (cap a) (path a) (visited a)) := by
+  realize_ppt [visitNodeM]
+
+@[local fun_prop]
+private theorem isOraclePPTOn_signEdgeM (S : IndexedSignatureScheme) {γ : Type}
+    {enc : γ ↪ List Bool} {keys : γ → List (List Bool × List Bool)}
+    {target sigCap idx u : γ → ℕ} {path msg : γ → List Bool} {edges : γ → EdgeSigCache}
+    (hkeys : ComputableInPolyTime keys enc encKeys)
+    (htarget : ComputableInPolyTime target enc encUnary)
+    (hsigCap : ComputableInPolyTime sigCap enc encUnary)
+    (hpath : ComputableInPolyTime path enc encBits)
+    (hidx : ComputableInPolyTime idx enc encUnary)
+    (hu : ComputableInPolyTime u enc encUnary)
+    (hmsg : ComputableInPolyTime msg enc encBits)
+    (hedges : ComputableInPolyTime edges enc encEdgeCache) :
+    IsOraclePPTOn enc (encProd encBits encEdgeCache)
+      (fun a => signEdgeM S (keys a) (target a) (sigCap a) (path a) (idx a) (u a) (msg a)
+        (edges a)) := by
+  have _ := S.sign_ppt
+  realize_ppt [signEdgeM, signEdgeRaw]
+
+private theorem length_le_of_mem_support_signEdgeRaw (S : IndexedSignatureScheme)
+    (keys : List (List Bool × List Bool)) (target sigCap idx u : ℕ) (msg : List Bool)
+    {σ : List Bool} (hσ : σ ∈ OracleComp.support (signEdgeRaw S keys target sigCap idx u msg)) :
+    σ.length ≤ sigCap := by
+  unfold signEdgeRaw at hσ
+  split_ifs at hσ <;>
+    (obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hσ; exact List.length_take_le _ _)
+
+/-- Input to `certifyPlanted`. -/
+private structure CertLoopIn where
+  keys : List (List Bool × List Bool)
+  target : ℕ
+  sigCap : ℕ
+  parameter : ℕ
+  leaf : List Bool
+  caches : PlantedCaches
+
+private enc_structure encCertLoopIn : CertLoopIn where
+  keys : encKeys,
+  target : encUnary,
+  sigCap : encUnary,
+  parameter : encUnary,
+  leaf : encBits,
+  caches : encPlantedCaches
+
+/-- Size invariant tracked across the `depth n - 1` iterations of `certifyPlanted`. -/
+private structure PlantedLoopInv (Mv Me : ℕ) (a : CertLoopIn) (i : ℕ)
+    (state : PlantedCertState) : Prop where
+  node_len : state.chain.node.length = i
+  idx_le : state.chain.slot ≤ Mv
+  certs_len : state.chain.certificates.length = i
+  certs_bound : ∀ c ∈ state.chain.certificates,
+    c.1.length ≤ (encKeys a.keys).length ∧ c.2.length ≤ Me
+  visited_le : ∀ e ∈ state.caches.visited, e.2 ≤ Mv
+  edges_le : ∀ e ∈ state.caches.edges, e.2.length ≤ Me
+  visited_enc_le : (encNodeCache state.caches.visited).length ≤
+    (encNodeCache a.caches.visited).length + i * (4 * (i + 1) + 2 * Mv + 3)
+  edges_enc_le : (encEdgeCache state.caches.edges).length ≤
+    (encEdgeCache a.caches.edges).length + i * (8 * i + 2 * Me + 11)
+
+private theorem plantedLoopInv_step (S : IndexedSignatureScheme) {Mv Me : ℕ} (a : CertLoopIn)
+    (hMv : a.keys.length ≤ Mv) (hMe : a.sigCap ≤ Me) (i : ℕ) (state : PlantedCertState)
+    (hinv : PlantedLoopInv Mv Me a i state) (next : PlantedCertState)
+    (hnext : next ∈ OracleComp.support
+      (certifyStepPlanted S a.keys a.target a.sigCap a.leaf state)) :
+    PlantedLoopInv Mv Me a (i + 1) next := by
+  rcases a with ⟨keys, target, sigCap, n, leaf, ⟨visited₀, edges₀⟩⟩
+  rcases state with ⟨⟨node, idx, certs⟩, ⟨visited, edges⟩⟩
+  supp_cases hnext [certifyStepPlanted, OracleComp.support] with
+    ⟨⟨childIdx, visited'⟩, hvisStep, ⟨σ, edges'⟩, hedgStep, rfl⟩
+  have hvBound := ProbOracleComp.memoize_call_size_le encBits encUnary
+    (fun _ => pure (min visited.length keys.length))
+    (node ++ [leaf.getD node.length false]) visited Mv
+    (fun e he => by simpa only [encUnary_apply, List.length_replicate] using hinv.visited_le e he)
+    (fun val hval => by
+      simpa only [OracleComp.eq_of_mem_supportWith_pure hval, encUnary_apply,
+        List.length_replicate] using (Nat.min_le_right _ _).trans hMv)
+    hvisStep
+  have heBound := ProbOracleComp.memoize_call_size_le (encProd encBits encUnary) encBits
+    (fun _ => signEdgeRaw S keys target sigCap idx
+      (leaf.getD node.length false).toNat (keys.getD childIdx ([], [])).1)
+    (node, (leaf.getD node.length false).toNat) edges Me hinv.edges_le
+    (fun _ hval =>
+      (length_le_of_mem_support_signEdgeRaw S keys target sigCap idx _ _ hval).trans hMe)
+    hedgStep
+  obtain ⟨hvVal, hvCache, hvEnc⟩ := hvBound
+  obtain ⟨heVal, heCache, heEnc⟩ := heBound
+  simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate,
+    List.length_append, List.length_singleton, hinv.node_len]
+    at hvVal hvCache hvEnc heVal heCache heEnc
+  refine ⟨by simp [hinv.node_len], hvVal, by simp [hinv.certs_len],
+    fun c hc => (List.mem_append.mp hc).elim (hinv.certs_bound c) fun h =>
+      List.mem_singleton.mp h ▸ ⟨length_fst_getD_keys_le keys childIdx, heVal⟩,
+    hvCache, heCache, ?_, ?_⟩
+  · linarith only [hinv.visited_enc_le, hvEnc]
+  · linarith only [hinv.edges_enc_le, heEnc, Bool.toNat_le (leaf.getD i false)]
+
+private theorem plantedLoopInv_enc_bounds {Mv Me d i : ℕ} {a : CertLoopIn}
+    {state : PlantedCertState} (hi : i ≤ d)
+    (hinv : PlantedLoopInv Mv Me a i state) :
+    (encKeys state.chain.certificates).length ≤
+      d * (2 * (2 * (encKeys a.keys).length + 1 + Me) + 1) ∧
+    (encNodeCache state.caches.visited).length ≤
+      (encNodeCache a.caches.visited).length + d * (4 * (d + 1) + 2 * Mv + 3) ∧
+    (encEdgeCache state.caches.edges).length ≤
+      (encEdgeCache a.caches.edges).length + d * (8 * d + 2 * Me + 11) := by
+  refine ⟨le_trans (length_encList_le (encProd encBits encBits) _ fun c hc => by
+      obtain ⟨h1, h2⟩ := hinv.certs_bound c hc
+      enc_len) (Nat.mul_le_mul_right _ (hinv.certs_len ▸ hi)),
+    hinv.visited_enc_le.trans (by gcongr),
+    hinv.edges_enc_le.trans (by gcongr)⟩
+
+/-- Component size bounds read off `encCertLoopIn`. -/
+private structure CertLoopBounds (a : CertLoopIn) : Prop where
+  keys_len : a.keys.length ≤ (encCertLoopIn a).length
+  encKeys_len : (encKeys a.keys).length ≤ (encCertLoopIn a).length
+  sigCap_le : a.sigCap ≤ (encCertLoopIn a).length
+  param_le : a.parameter ≤ (encCertLoopIn a).length
+  visited_len : (encNodeCache a.caches.visited).length ≤ (encCertLoopIn a).length
+  edges_len : (encEdgeCache a.caches.edges).length ≤ (encCertLoopIn a).length
+
+private theorem certLoopBounds (a : CertLoopIn) : CertLoopBounds a := by
+  rcases a with ⟨keys, target, sigCap, n, leaf, ⟨visited, edges⟩⟩
+  have hk := length_le_length_encList (encProd encBits encBits) keys
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    enc_len [encCertLoopIn_apply, encPlantedCaches_apply, encKeys]
+
+private theorem isOraclePPTOn_certifyPlanted (S : IndexedSignatureScheme) {depth : ℕ → ℕ}
+    (hdepth : ComputableInPolyTime depth encUnary encUnary) :
+    IsOraclePPTOn encCertLoopIn encPlantedCert
+      (fun a : CertLoopIn =>
+        certifyPlanted S depth a.keys a.target a.sigCap a.parameter a.leaf a.caches) := by
+  obtain ⟨cd, dd, hdd⟩ := hdepth.polyBounded_length.exists_le
+  simp only [encUnary_apply, List.length_replicate] at hdd
+  let bound (L : ℕ) : ℕ :=
+    let d := cd * (L + 1) ^ dd
+    let certB := d * (2 * (3 * L + 1) + 1)
+    2 * (2 * d + 1 + (2 * L + 1 + certB)) + 1 +
+      (2 * (L + d * (4 * (d + 1) + 2 * L + 3)) + 1 + (L + d * (8 * d + 2 * L + 11)))
+  refine (IsOraclePPTOn.iterateWith_spec (input := encCertLoopIn) (stateEncoding := encPlantedCert)
+    (count := fun a : CertLoopIn => depth a.parameter - 1)
+    (initial := fun a => (⟨⟨[], 0, []⟩, a.caches⟩ : PlantedCertState))
+    (step := fun (a : CertLoopIn) state =>
+      certifyStepPlanted S a.keys a.target a.sigCap a.leaf state)
+    (by realize_ppt) (by realize_ppt)
+    (by realize_ppt [certifyStepPlanted])
+    (fun a i state => PlantedLoopInv (encCertLoopIn a).length (encCertLoopIn a).length a i state)
+    (fun a => ⟨rfl, Nat.zero_le _, rfl, List.forall_mem_nil _,
+      fun e he => by
+        simpa only [encUnary_apply, List.length_replicate] using
+          ((length_le_encProd_right encBits encUnary e).trans
+            (length_le_encList_of_mem (encProd encBits encUnary) he)).trans
+            (certLoopBounds a).visited_len,
+      fun e he =>
+        ((length_le_encProd_right (encProd encBits encUnary) encBits e).trans
+          (length_le_encList_of_mem (encProd (encProd encBits encUnary) encBits) he)).trans
+          (certLoopBounds a).edges_len,
+      by simp, by simp⟩)
+    (fun a i state _ hinv next hnext =>
+      plantedLoopInv_step S a (certLoopBounds a).keys_len (certLoopBounds a).sigCap_le i state hinv
+        next hnext)
+    (size := fun a => bound (encCertLoopIn a).length)
+    (PolyBounded.of_polynomiallyBounded _ (by dsimp only [bound]; fun_prop))
+    (fun (a : CertLoopIn) i ⟨⟨node, idx, certs⟩, ⟨visited, edges⟩⟩ hi hinv => by
+      have hb := certLoopBounds a
+      have hKE := hb.encKeys_len
+      have hpar := hb.param_le
+      have hVE := hb.visited_len
+      have hEE := hb.edges_len
+      have hi' : i ≤ cd * ((encCertLoopIn a).length + 1) ^ dd :=
+        (hi.trans (Nat.sub_le _ _)).trans ((hdd a.parameter).trans (by gcongr))
+      obtain ⟨hcB, hvB, heB⟩ := plantedLoopInv_enc_bounds hi' hinv
+      have hnode := hinv.node_len ▸ hi'
+      have hidx : idx ≤ (encCertLoopIn a).length := hinv.idx_le
+      have hcB' := hcB.trans
+        (Nat.mul_le_mul_left _ (by omega : _ ≤ 2 * (3 * (encCertLoopIn a).length + 1) + 1))
+      dsimp only [bound] at hcB' hvB heB hnode ⊢
+      enc_len [encPlantedCert_apply, encSlotCert_apply, encPlantedCaches_apply])).1
+
+private theorem isOraclePPTOn_plantedTreeHandler (S : IndexedSignatureScheme)
+    {depth sigCap : ℕ → ℕ}
+    (hdepth : ComputableInPolyTime depth encUnary encUnary)
+    (hsigCap : ComputableInPolyTime sigCap encUnary encUnary) :
+    IsOraclePPTOn
+      (encProd encForgerCaller (encProd (encProd (encFinEnum Unit) encBits) encPlantedState))
+      (encProd encBits encPlantedState)
+      (fun pair : ForgerCaller × ((Unit × List Bool) × PlantedState) =>
+        plantedTreeHandler S depth pair.1.keys pair.1.target
+          (sigCap pair.1.parameter) pair.1.parameter
+          pair.2.1 pair.2.2) := by
+  have _ : IsOraclePPTOn
+      (encProd
+        (encProd encForgerCaller (encProd (encProd (encFinEnum Unit) encBits) encPlantedState))
+        encBits)
+      encPlantedCert
+      (fun p =>
+        certifyPlanted S depth p.1.1.keys p.1.1.target
+          (sigCap p.1.1.parameter) p.1.1.parameter p.2
+          ⟨p.1.2.2.inner.visited, p.1.2.2.inner.edges⟩) :=
+    (isOraclePPTOn_certifyPlanted S hdepth).preprocess
+      (prepare := fun p : (ForgerCaller × ((Unit × List Bool) × PlantedState)) × List Bool =>
+        ⟨p.1.1.keys, p.1.1.target, sigCap p.1.1.parameter,
+          p.1.1.parameter, p.2, ⟨p.1.2.2.inner.visited, p.1.2.2.inner.edges⟩⟩)
+      (by realize_ppt)
+  realize_ppt [plantedTreeHandler]
+
+private def plantedStateGrowth (depth sigCap : ℕ → ℕ) (c : ForgerCaller)
+    (w : List Bool) : ℕ :=
+  let d := depth c.parameter
+  4 * (d * (4 * (d + 1) + 2 * c.keys.length + 3)) +
+    2 * ((d + 1) * (8 * d + 2 * sigCap c.parameter + 11)) +
+    2 * (2 * w.length + 2) + 2 * (2 * d + 2)
+
+private theorem plantedState_length_eq (state : PlantedState) :
+    (encPlantedState state).length =
+      4 * (encNodeCache state.inner.visited).length +
+      2 * (encEdgeCache state.inner.edges).length +
+      2 * (encList encBits state.log.queried).length +
+      2 * (encList encBits state.log.seenLeaves).length + 6 := by
+  rcases state with ⟨⟨v, e⟩, ⟨q, sl, b⟩⟩
+  enc_len [encPlantedState_apply, encPlantedCaches_apply, encTreeLog_apply, List.length_singleton]
+
+private theorem plantedTreeHandler_preserve (S : IndexedSignatureScheme) (depth sigCap : ℕ → ℕ)
+    (c : ForgerCaller) (request : Unit × List Bool) (state : PlantedState)
+    (hinv : (∀ e ∈ state.inner.visited, e.2 ≤ c.keys.length) ∧
+      (∀ e ∈ state.inner.edges, e.2.length ≤ sigCap c.parameter))
+    (result : List Bool × PlantedState)
+    (hresult : result ∈ OracleComp.support
+      (plantedTreeHandler S depth c.keys c.target (sigCap c.parameter)
+        c.parameter request state)) :
+    ((∀ e ∈ result.2.inner.visited, e.2 ≤ c.keys.length) ∧
+      (∀ e ∈ result.2.inner.edges, e.2.length ≤ sigCap c.parameter)) ∧
+    (encPlantedState result.2).length ≤
+      (encPlantedState state).length + plantedStateGrowth depth sigCap c request.2 := by
+  rcases state with ⟨⟨visited, edges⟩, ⟨queried, seenLeaves, bad⟩⟩
+  obtain ⟨hvis, hedg⟩ := hinv
+  have hqCons : (encList encBits (request.2 :: queried)).length ≤
+      (encList encBits queried).length + (2 * request.2.length + 2) := by enc_len
+  have hpure (b' : Bool) :
+      ((∀ e ∈ visited, e.2 ≤ c.keys.length) ∧
+        (∀ e ∈ edges, e.2.length ≤ sigCap c.parameter)) ∧
+      (encPlantedState ⟨⟨visited, edges⟩, ⟨request.2 :: queried, seenLeaves, b'⟩⟩).length ≤
+        (encPlantedState ⟨⟨visited, edges⟩, ⟨queried, seenLeaves, bad⟩⟩).length +
+          plantedStateGrowth depth sigCap c request.2 :=
+    ⟨⟨hvis, hedg⟩, by simp only [plantedState_length_eq, plantedStateGrowth]; omega⟩
+  unfold plantedTreeHandler at hresult
+  dsimp only at hresult
+  split_ifs at hresult with hmsg hbad
+  · rw [OracleComp.eq_of_mem_supportWith_pure hresult]; exact hpure true
+  · obtain ⟨leaf, hleaf, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
+    have hleafLen := BitString.length_of_mem_support_uniformList <| by
+      rwa [← BitString.eval_sampleList, ← ProbOracleComp.support_sample]
+    split_ifs at hrest with hcoll
+    · rw [OracleComp.eq_of_mem_supportWith_pure hrest]; exact hpure true
+    · supp_cases hrest with
+        ⟨⟨⟨node, idx, certs⟩, ⟨visited', edges'⟩⟩, hcert, ⟨σ, edges''⟩, hsig, rfl⟩
+      let loopIn : CertLoopIn :=
+        ⟨c.keys, c.target, sigCap c.parameter, c.parameter, leaf, ⟨visited, edges⟩⟩
+      have hloop := OracleComp.iterate_invariant
+        (PlantedLoopInv c.keys.length (sigCap c.parameter) loopIn)
+        ⟨rfl, Nat.zero_le _, rfl, by simp, hvis, hedg, by simp [loopIn], by simp [loopIn]⟩
+        (fun i st _ hi => plantedLoopInv_step S loopIn le_rfl le_rfl i st hi) _ hcert
+      obtain ⟨-, hvB, heB⟩ :=
+        plantedLoopInv_enc_bounds (Nat.sub_le (depth c.parameter) 1) hloop
+      have heLast := ProbOracleComp.memoize_call_size_le (encProd encBits encUnary) encBits
+        (fun _ => signEdgeRaw S c.keys c.target (sigCap c.parameter) idx
+          (leaf.getLastD false).toNat request.2)
+        (node, (leaf.getLastD false).toNat) edges' (sigCap c.parameter) hloop.edges_le
+        (fun _ hval =>
+          length_le_of_mem_support_signEdgeRaw S c.keys c.target
+            (sigCap c.parameter) idx _ _ hval)
+        hsig
+      obtain ⟨_, heLastCache, heLastEnc⟩ := heLast
+      simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate,
+        hloop.node_len] at heLastEnc
+      have hslCons : (encList encBits (leaf :: seenLeaves)).length ≤
+          (encList encBits seenLeaves).length + (2 * depth c.parameter + 2) := by
+        enc_len [hleafLen]
+      refine ⟨⟨hloop.visited_le, heLastCache⟩, ?_⟩
+      rw [plantedState_length_eq, plantedState_length_eq]
+      dsimp only [plantedStateGrowth, loopIn, encNodeCache, encEdgeCache] at hvB heB heLastEnc ⊢
+      linarith only [hvB, heB, heLastEnc, Bool.toNat_le (leaf.getLastD false), hslCons, hqCons,
+        Nat.sub_le (depth c.parameter) 1]
+  · rw [OracleComp.eq_of_mem_supportWith_pure hresult]; exact hpure bad
+
+/-- The planted-node reduction `indexedForger` is uniformly strict oracle PPT whenever `depth`,
+`slotBound`, and `sigCap` are polynomial-time in unary and `adversary` is strict oracle PPT. -/
+theorem isOraclePPT_indexedForger (S : IndexedSignatureScheme) {depth slotBound sigCap : ℕ → ℕ}
+    (hdepth : ComputableInPolyTime depth encUnary encUnary)
+    (hslot : ComputableInPolyTime slotBound encUnary encUnary)
+    (hsigCap : ComputableInPolyTime sigCap encUnary encUnary)
+    {adversary : Forger} (hA : IsOraclePPT (encProd encBits encBits) adversary) :
+    IsOraclePPT (encProd encUnary (encProd encBits encBits))
+      (indexedForger S depth slotBound sigCap adversary) := by
+  have hrun := hA.run_interpret_preprocess_open_of_bounded_growth (External := Unit)
+    (operationEncoding := encFinEnum Unit)
+    (handler := fun c : ForgerCaller =>
+      plantedTreeHandler S depth c.keys c.target (sigCap c.parameter) c.parameter)
+    (prepare := fun c : ForgerCaller =>
+      (c.parameter,
+        encProd encUnary encBits (c.parameter, (c.keys.getD 0 ([], [])).1)))
+    (initial := fun _ => initPlantedState)
+    (growth := plantedStateGrowth depth sigCap)
+    (by realize_ppt) (isOraclePPTOn_plantedTreeHandler S hdepth hsigCap)
+    (by realize_ppt)
+    (fun c state => (∀ e ∈ state.inner.visited, e.2 ≤ c.keys.length) ∧
+      (∀ e ∈ state.inner.edges, e.2.length ≤ sigCap c.parameter))
+    (fun _ => ⟨fun _ h => List.mem_singleton.mp h ▸ Nat.zero_le _, List.forall_mem_nil _⟩)
+    (show ComputableInPolyTime (fun p : ForgerCaller × List Bool =>
+        plantedStateGrowth depth sigCap p.1 p.2) (encProd encForgerCaller encBits) encUnary by
+      realize_ppt [plantedStateGrowth]).polyBounded
+    (plantedTreeHandler_preserve S depth sigCap)
+  have _ := hrun.preprocess
+    (input := encProd (encProd (encProd encUnary encBits) encUnary) encKeys)
+    (prepare := fun (((n, _), target), keys) => (⟨n, target, keys⟩ : ForgerCaller))
+    (by realize_ppt)
+  realize_ppt [indexedForger, indexedForgerAt, extractForgery]
+
+end TreeSignature
+
+end Cslib.Crypto

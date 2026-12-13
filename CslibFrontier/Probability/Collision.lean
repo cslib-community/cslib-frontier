@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Conditioning
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.StatisticalDistance.L2Uniformity
 
 /-!
 # Collision probability
@@ -31,6 +32,8 @@ The distance-to-uniform estimate is the Cauchy–Schwarz step in the leftover ha
 
 * `Cslib.Probability.PMF.collisionProbability_eq_probability`: independent-sample experiment.
 * `Cslib.Probability.PMF.collisionProbability_le_of_mass_le`: pointwise mass upper bounds.
+* `Cslib.Probability.PMF.exists_le_toReal_of_le_collisionProbability`: a heavy point from a lower
+  bound on the collision probability.
 * `Cslib.Probability.PMF.collisionProbability_pos`, `collisionProbability_le_one`,
   `toReal_le_sqrt_of_collisionProbability_le`: elementary bounds.
 * `Cslib.Probability.PMF.collisionProbability_sq_le_sum_pow_three`: Jensen, `‖p‖₂⁴ ≤ ‖p‖₃³`.
@@ -113,6 +116,22 @@ theorem collisionProbability_le_of_mass_le (p : PMF α) {bound : ℝ}
 theorem collisionProbability_le_one (p : PMF α) : collisionProbability p ≤ 1 :=
   collisionProbability_le_of_mass_le p fun a => toReal_apply_le_one p a
 
+/-- Some point has mass at least any lower bound on the collision probability. -/
+theorem exists_le_toReal_of_le_collisionProbability (p : PMF α) {c : ℝ}
+    (h : c ≤ collisionProbability p) : ∃ a, c ≤ (p a).toReal := by
+  by_contra hlt
+  simp only [not_exists, not_le] at hlt
+  obtain ⟨a₀, ha₀⟩ := p.support_nonempty
+  have hpos : 0 < (p a₀).toReal :=
+    ENNReal.toReal_pos ((PMF.mem_support_iff p a₀).mp ha₀) (p.apply_ne_top a₀)
+  have hle (a : α) : (p a).toReal ^ 2 ≤ c * (p a).toReal := by
+    nlinarith [hlt a, ENNReal.toReal_nonneg (a := p a)]
+  have hlt₀ : (p a₀).toReal ^ 2 < c * (p a₀).toReal := by nlinarith [hlt a₀]
+  have hsum : collisionProbability p < ∑' a, c * (p a).toReal :=
+    (summable_collision p).tsum_lt_tsum hle hlt₀ ((summable_toReal p).mul_left c)
+  rw [tsum_mul_left, tsum_toReal, mul_one] at hsum
+  exact (h.trans_lt hsum).false
+
 /-- The squared mass of each point is at most the collision probability. -/
 theorem toReal_sq_le_collisionProbability (p : PMF α) (a : α) :
     (p a).toReal ^ 2 ≤ collisionProbability p :=
@@ -183,18 +202,16 @@ theorem four_mul_dist_sq_le_card_mul_sum_sq [Fintype α] (p q : PMF α) :
 theorem dist_uniform_sq_le [Fintype α] [Nonempty α] (p : PMF α) :
     4 * dist p (PMF.uniformOfFintype α) ^ 2 ≤
       Fintype.card α * collisionProbability p - 1 := by
-  have hcard : (Fintype.card α : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-  have hsum : ∑ a, ((p a).toReal - (Fintype.card α : ℝ)⁻¹) ^ 2 =
-      collisionProbability p - (Fintype.card α : ℝ)⁻¹ := by
-    simp only [sub_sq, Finset.sum_add_distrib, Finset.sum_sub_distrib,
-      ← Finset.sum_mul, collisionProbability_eq_sum]
-    rw [← Finset.mul_sum, sum_toReal]
-    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    field_simp
+  have h := Cslib.Probability.sq_l1_sub_uniform_le (fun a => (p a).toReal) (sum_toReal p)
+  have hdist : 2 * dist p (PMF.uniformOfFintype α) =
+      ∑ a, |(p a).toReal - 1 / (Fintype.card α : ℝ)| := by
+    rw [dist_eq]
+    simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
     ring
-  have h := four_mul_dist_sq_le_card_mul_sum_sq p (PMF.uniformOfFintype α)
-  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, hsum] at h
-  rw [mul_sub, mul_inv_cancel₀ hcard] at h
+  rw [collisionProbability_eq_sum]
+  have hsq : 4 * dist p (PMF.uniformOfFintype α) ^ 2 =
+      (2 * dist p (PMF.uniformOfFintype α)) ^ 2 := by ring
+  rw [hsq, hdist]
   exact h
 
 /-- Cauchy–Schwarz bounds distance to uniform by the square root of excess collisions. -/
