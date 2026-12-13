@@ -143,7 +143,7 @@ def branch {condition : α → Bool} {f g : α → β}
 
 /-- Retain the original input across option elimination; charge duplication and selected branch. -/
 def option {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
-    (c : NativeCertificate value ei (encOption em))
+    (c : NativeCertificate value ei (encSilentOption em))
     (no : NativeCertificate fallback ei eo)
     (yes : NativeCertificate body (encProd ei em) eo) :
     NativeCertificate (fun a => (value a).elim (fallback a) (fun b => body (a, b))) ei eo :=
@@ -155,14 +155,14 @@ def option {value : α → Option β} {fallback : α → γ} {body : α × β �
       yes.computes⟩
 
 @[simp] theorem option_time {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
-    (c : NativeCertificate value ei (encOption em))
+    (c : NativeCertificate value ei (encSilentOption em))
     (no : NativeCertificate fallback ei eo)
     (yes : NativeCertificate body (encProd ei em) eo) (a : α) :
     (option c no yes).time a = 2 * c.time a + (ei a).length +
       (value a).elim (no.time a) (fun b => yes.time (a, b)) := rfl
 
 @[simp] theorem option_space {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
-    (c : NativeCertificate value ei (encOption em))
+    (c : NativeCertificate value ei (encSilentOption em))
     (no : NativeCertificate fallback ei eo)
     (yes : NativeCertificate body (encProd ei em) eo) (a : α) :
     (option c no yes).space a = 2 * c.space a + (ei a).length +
@@ -192,7 +192,7 @@ def snd {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
 
 /-- Add an option tag, absorbing linear work in the producer bounds. -/
 def some (c : NativeCertificate f ei em) :
-    NativeCertificate (fun a => Option.some (f a)) ei (encOption em) :=
+    NativeCertificate (fun a => Option.some (f a)) ei (encSilentOption em) :=
   post c ComputableInDegree.optionSome.inO_one
 
 @[simp] theorem some_time (c : NativeCertificate f ei em) :
@@ -359,19 +359,20 @@ theorem polyBounded_pow_of_polyBounded {size u : α → ℕ} (hu : PolyBounded s
 /-- Eliminating an option whose encoded length is polynomially bounded preserves polynomial bounds
 across the `none` branch and the input-retaining `some` branch. -/
 theorem polyBounded_optionElim {value : α → Option β} {u : α → ℕ} {v : α × β → ℕ}
-    (hval : PolyBounded (fun a => (ei a).length) (fun a => (encOption eb (value a)).length))
+    (hval : PolyBounded (fun a => (ei a).length) (fun a => (encSilentOption eb (value a)).length))
     (hu : PolyBounded (fun a => (ei a).length) u)
     (hv : PolyBounded (fun p => (encProd ei eb p).length) v) :
     PolyBounded (fun a => (ei a).length)
       (fun a => (value a).elim (u a) (fun b => v (a, b))) := by
   obtain ⟨c, d, hcd⟩ := hv.exists_le
   refine (hu.add (by growth_poly : PolyBounded _
-    fun a => c * (2 * (ei a).length + (encOption eb (value a)).length + 1) ^ d)).mono fun a => ?_
+    fun a => c * (2 * (ei a).length + (encSilentOption eb (value a)).length + 1) ^ d)).mono fun a =>
+      ?_
   cases value a with
   | none => exact Nat.le_add_right _ _
   | some b =>
     have hb := hcd (a, b)
-    simp only [length_encProd, encOption_some, List.length_cons, Option.elim_some] at hb ⊢
+    simp only [length_encProd, encSilentOption_some, List.length_cons, Option.elim_some] at hb ⊢
     rw [show 2 * (ei a).length + 1 + (eb b).length =
       2 * (ei a).length + ((eb b).length + 1) by omega] at hb
     omega
@@ -437,7 +438,7 @@ theorem branch_isPolynomial {condition : α → Bool} {f g : α → β}
   ⟨by growth_poly, by growth_poly⟩
 
 theorem option_isPolynomial {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
-    (c : NativeCertificate value ei (encOption eb))
+    (c : NativeCertificate value ei (encSilentOption eb))
     (no : NativeCertificate fallback ei eo)
     (yes : NativeCertificate body (encProd ei eb) eo)
     (hc : c.IsPolynomial) (hno : no.IsPolynomial) (hyes : yes.IsPolynomial) :

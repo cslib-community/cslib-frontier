@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.WordSum.LayerWeight
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.WordSum.Runs
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 
 /-!
 # The sum over type words
@@ -255,14 +256,10 @@ theorem sum_wordWeight_le (hp : p.Good) :
   have hn : (0 : ℝ) < p.n := by exact_mod_cast hp.n_pos
   have hyy : (p.n : ℝ) = y * y := (Real.mul_self_sqrt hn.le).symm
   have h₁ : 1 + y ≤ Real.exp y := by linarith [Real.add_one_le_exp y]
-  have h₂ : (1 + y⁻¹) ^ p.n ≤ Real.exp y := by
-    calc (1 + y⁻¹) ^ p.n ≤ Real.exp y⁻¹ ^ p.n :=
-          pow_le_pow_left₀ (by positivity) (by linarith [Real.add_one_le_exp y⁻¹]) _
-      _ = Real.exp y := by rw [← Real.exp_natCast_mul, hyy]; congr 1; field_simp
-  have h₃ : (1 + 2 * y / p.n) ^ p.n ≤ Real.exp (2 * y) := by
-    calc (1 + 2 * y / p.n) ^ p.n ≤ Real.exp (2 * y / p.n) ^ p.n :=
-          pow_le_pow_left₀ (by positivity) (by linarith [Real.add_one_le_exp (2 * y / p.n)]) _
-      _ = Real.exp (2 * y) := by rw [← Real.exp_natCast_mul]; congr 1; field_simp
+  have h₂ : (1 + y⁻¹) ^ p.n ≤ Real.exp y :=
+    (Real.one_add_pow_le_exp (by positivity) p.n).trans_eq (by rw [hyy]; congr 1; field_simp)
+  have h₃ : (1 + 2 * y / p.n) ^ p.n ≤ Real.exp (2 * y) :=
+    Real.one_add_div_pow_le_exp (by linarith)
   have h₄ : (2 * y) ^ 2 * 2 ≤ Real.exp (4 * y) := by
     nlinarith [Real.quadratic_le_exp_of_nonneg (x := 4 * y) (by positivity)]
   calc ∑ τ : Fin p.n → Bool, p.wordWeight τ

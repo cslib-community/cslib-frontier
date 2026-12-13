@@ -7,7 +7,7 @@ Authors: Evelyn Mitchell, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Option.Rel
+public import CslibFrontier.Foundations.Data.Option
 public import CslibFrontier.Languages.SQL.Equiv
 public import CslibFrontier.Languages.SQL.Query
 

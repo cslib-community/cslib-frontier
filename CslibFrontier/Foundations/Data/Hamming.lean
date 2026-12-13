@@ -11,6 +11,7 @@ public import Cslib.Init
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Data.Finset.Density
 public import Mathlib.InformationTheory.Hamming
+public import Mathlib.SetTheory.Cardinal.Finite
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
@@ -60,6 +61,11 @@ open scoped BigOperators
 variable {ι : Type*} [Fintype ι] {β : ι → Type*} [∀ i, DecidableEq (β i)]
 
 /-! ### Relative Hamming distance -/
+
+/-- The Hamming distance counts the subtype of coordinates where the two functions differ. -/
+theorem natCard_ne_eq_hammingDist (x y : ∀ i, β i) :
+    Nat.card ({i | x i ≠ y i} : Set ι) = hammingDist x y := by
+  simp only [Nat.card_eq_fintype_card, Fintype.card_subtype, Set.mem_ofPred_eq, hammingDist]
 
 /-- The coordinates where two functions agree and those where they differ make up all the
 coordinates. -/

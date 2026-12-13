@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Products
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Uniform indexed products of modular powers
@@ -53,15 +53,12 @@ theorem indexedPowerProduct_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (hv : value ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => indexedPowerProduct (p w) (n w) (j w) (fun i => value (w, i))) ∈
       CountingFunction (a + 3) enc encNat := by
-  have hfst := ComputableInPolyTime.fst enc encNat
-  have hsnd := ComputableInPolyTime.snd enc encNat
-  have he : ComputableInPolyTime
-      (fun q : α × ℕ => (j q.1)[q.2]?.getD 0) (encProd enc encNat) encNat := by
-    simpa only [List.getD_eq_getElem?_getD, Function.comp_apply] using
-      ComputableInPolyTime.listGetD_binary 0 (hj.comp hfst) hsnd
   exact CountingFunction.primeFieldRangeProduct_mem E hp hn
-    (CountingFunction.powMod (CountingFunction.of_polyTime (hp.comp hfst)) hv
-      (CountingFunction.of_polyTime he))
+    (CountingFunction.powMod
+      (CountingFunction.of_polyTime (f := fun q : α × ℕ => p q.1) (by polytime)) hv
+      (CountingFunction.of_polyTime (f := fun q : α × ℕ => (j q.1)[q.2]?.getD 0) (by
+        simpa only [List.getD_eq_getElem?_getD] using
+          ComputableInPolyTime.listGetD_binary 0 (by polytime) (by polytime))))
 
 /-- Padded binary addresses enumerate precisely the genuine factors, including an empty product.
 Missing list entries have exponent zero; correctness imposes no list-length assumption. -/

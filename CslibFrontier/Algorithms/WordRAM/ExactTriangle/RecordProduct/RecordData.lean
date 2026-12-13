@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.ProducerQueries
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
 
 /-!
 # Pure record data from the actual native producer

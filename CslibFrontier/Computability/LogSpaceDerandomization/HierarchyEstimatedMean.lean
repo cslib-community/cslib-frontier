@@ -6,6 +6,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 public import CslibFrontier.Computability.LogSpaceDerandomization.StageContext
+import CslibFrontier.Computability.LogSpaceDerandomization.RoutedBinAgreement
 
 /-!
 # Estimated-child mean error against the genuine finite residual

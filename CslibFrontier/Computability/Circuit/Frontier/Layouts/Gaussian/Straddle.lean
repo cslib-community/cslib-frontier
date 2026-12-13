@@ -232,7 +232,8 @@ theorem measureReal_straddleEvent_le_of_average [Finite E] (hloop : G.Loopless)
       (∑ p ∈ s.offDiag, arccos ⟪edgeVector G q R p.1, edgeVector G q R p.2⟫) / π :=
     (four_mul_measureReal_straddleEvent_le (q := q) (R := R) hs hcard t).trans
       ((Finset.sum_le_sum fun p _ => by
-        rw [← InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one (hunit p.1) (hunit p.2)]
+        rw [← Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one
+          (hunit p.1) (hunit p.2)]
         exact measureReal_mem_uIoc_le ((hunit p.1).trans (hunit p.2).symm) t).trans_eq
         (Finset.sum_div _ _ _).symm)
   have hjensen := sum_arccos_edgeVector_offDiag_le_of_average hloop hdeg hq hρ₀ hρ hs hcard haverage

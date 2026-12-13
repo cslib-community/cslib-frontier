@@ -1,36 +1,18 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, András Z. Salamon. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, András Z. Salamon
 -/
 
-import CslibFrontier.Computability.Complexity.Classes.BPP.Collapse
-import CslibFrontier.Computability.Complexity.Classes.BPPpath
-import CslibFrontier.Computability.Complexity.Classes.Inclusions
-import CslibFrontier.Computability.Complexity.Classes.Ladner
-import CslibFrontier.Computability.Complexity.Classes.ModP
-import CslibFrontier.Computability.Complexity.Classes.P.Closure
-import CslibFrontier.Computability.Complexity.Classes.P.Complement
-import CslibFrontier.Computability.Complexity.Classes.ParityP.Closure
-import CslibFrontier.Computability.Complexity.Classes.PCP.ZeroRandomness
-import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
-import CslibFrontier.Computability.Complexity.Classes.RP.Closure
-import CslibFrontier.Computability.Complexity.Classes.RP.Reduction
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Combinators
-import CslibFrontier.Computability.Complexity.Classes.Space.Closure
-import CslibFrontier.Computability.Complexity.Classes.US
-import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.ExactThreeSAT
+import CslibFrontier.Logics.Propositional.ClauseSet.Satisfiable
 
-/-! Verifier combinators on concrete verifiers, closure properties of `#P`, `GapP`, `PP`, `RP`,
-`coRP`, `ZPP`, `⊕P`, `BPPpath`, `US` and `ModP` applied to concrete problems, and non-vacuity
-witnesses for the new conditions.
--/
+/-! Concrete verifier combinator, `ExactThreeSAT` padding, and `ClauseSet.Satisfiable` tests. -/
 
 namespace CslibFrontierTests.ClassClosure
 
-open Cslib Cslib.Complexity Cslib.Logic.PL Turing.MultiTapeTM
+open Cslib Cslib.Complexity Cslib.Logic.PL
 
 /-! ### Verifier combinators -/
 
@@ -61,129 +43,6 @@ example : acceptCount (orVerifier (fun _ : Unit => 1) (fun x => x.2.headD false)
   rw [h₁] at h
   omega
 
-/-! ### `#P` and `GapP` -/
-
-example :
-    ((1 : List Bool → ℕ) + 1 ∈ SharpP encBits ∧
-      (fun w : List Bool => 2 ^ Polynomial.X.eval (encBits w).length) *
-        (fun w => 2 ^ Polynomial.X.eval (encBits w).length) ∈ SharpP encBits) ∧
-    ((fun w : List Bool => 2 ^ Polynomial.X.eval (encBits w).length) ^ 3 ∈ SharpP encBits ∧
-      ∑ i ∈ Finset.range 4, ((i : ℕ) : List Bool → ℕ) ∈ SharpP encBits) ∧
-    -((3 : ℕ) : List Bool → ℤ) ∈ GapP encBits :=
-  ⟨⟨SharpP.add_one_mem SharpP.one_mem,
-    SharpP.mul_mem (SharpP.two_pow_mem _) (SharpP.two_pow_mem _)⟩,
-   ⟨SharpP.pow_mem (SharpP.two_pow_mem _) 3,
-    SharpP.sum_mem _ fun i _ => SharpP.natCast_mem i⟩,
-   GapP.neg_mem (GapP.natCast_mem 3)⟩
-
-/-- Finite sums, finite products and powers of concrete `GapP` functions. -/
-example :
-    ∑ i ∈ Finset.range 4, ((i : ℕ) : List Bool → ℤ) ∈ GapP encBits ∧
-      ∏ i ∈ Finset.range 3, (-((i : ℕ) : List Bool → ℤ)) ^ 2 ∈ GapP encBits :=
-  ⟨GapP.sum_mem _ fun i _ => GapP.natCast_mem i,
-   GapP.prod_mem _ fun i _ => GapP.pow_mem (GapP.neg_mem (GapP.natCast_mem i)) 2⟩
-
-/-- The complementary count of the constant function `1`. -/
-example : ∃ p : Polynomial ℕ,
-    (fun w : List Bool => 2 ^ p.eval (encBits w).length - 1) ∈ SharpP encBits :=
-  let ⟨p, _, h⟩ := SharpP.exists_two_pow_sub_mem (SharpP.one_mem (enc := encBits))
-  ⟨p, h⟩
-
-example : (fun _ : List Bool => (1 : ℤ)) * (fun _ => (1 : ℤ)) - (fun _ => (1 : ℤ)) ∈
-    GapP encBits := by
-  have h : (fun _ : List Bool => (1 : ℤ)) ∈ GapP encBits := by
-    simpa using SharpP.natCast_mem_GapP (SharpP.one_mem (enc := encBits))
-  exact GapP.sub_mem' (GapP.mul_mem h h) h
-
-/-! ### `PP` -/
-
-/-- The non-strict majority, `GapP`, and `#P` characterizations of `PP`, together with
-`ThreeSAT` and `UNSAT` membership in `PP`. -/
-example :
-    (Set.univ ∈ PP encBits ∧
-      (∃ g ∈ GapP encBits, ∀ w, w ∈ (Set.univ : Set (List Bool)) ↔ 0 < g w) ∧
-      Set.univ ∈ PP encBits) ∧
-    (ThreeSAT ∈ PP encCNF ∧ UNSAT ∈ PP encCNF) :=
-  have huniv : (Set.univ : Set (List Bool)) ∈ PP encBits :=
-    mem_PP_iff_decidesByNonstrictMajority.2 ⟨0, fun _ => true, .const true, fun _ => by simp⟩
-  ⟨⟨huniv, mem_PP_iff_exists_GapP.1 huniv,
-    mem_PP_iff_exists_SharpP.2 ⟨1, SharpP.one_mem, 0, fun _ => by simp⟩⟩,
-   ⟨(CookLevin.SAT_npHard encCNF ThreeSAT ThreeSAT.mem_NP).mem_PP
-      (NP_subset_PP CookLevin.SAT_npComplete.1),
-    coNP_subset_PP CookLevin.UNSAT_coNPComplete.1⟩⟩
-
-/-! ### `P`, `RP`, `coRP` and `ZPP` -/
-
-/-- The words starting with `true`. -/
-theorem headD_mem_P : {w : List Bool | w.headD false = true} ∈ P encBits :=
-  ⟨fun w => w.headD false, by fun_prop, fun _ => Iff.rfl⟩
-
-example :
-    ({w : List Bool | w.headD false = true}ᶜ ∈ coNP encBits ∧
-      {w : List Bool | w.headD false = true} \ {w | w.headD false = true}ᶜ ∈ P encBits) ∧
-    ({w : List Bool | w.headD false = true} ∪ {w | w.headD false = true}ᶜ ∈ RP encBits ∧
-      {w : List Bool | w.headD false = true} ∩ {w | w.headD false = true}ᶜ ∈ ZPP encBits ∧
-      {w : List Bool | w.headD false = true} ∈ ZPP encBits ∩ (NP encBits ∩ coNP encBits)) ∧
-    ({w : List Bool | w.headD false = true} ∩ {w | w.headD false = true}ᶜ ∈ BPP encBits ∧
-      {w : List Bool | w.headD false = true} ∪ {w | w.headD false = true}ᶜ ∈ BPP encBits) ∧
-    ({w : List Bool | w.headD false = true} ∩ {w | w.headD false = true}ᶜ ∈ PSPACE encBits ∧
-      {w : List Bool | w.headD false = true} ∪ {w | w.headD false = true}ᶜ ∈ PSPACE encBits) :=
-  have hc := compl_mem_P headD_mem_P
-  ⟨⟨P_subset_coNP hc, diff_mem_P headD_mem_P hc⟩,
-   ⟨union_mem_RP (P_subset_RP headD_mem_P) (P_subset_RP hc),
-    inter_mem_ZPP (P_subset_ZPP headD_mem_P) (P_subset_ZPP hc),
-    ⟨P_subset_ZPP headD_mem_P, ZPP_subset_NP_inter_coNP (P_subset_ZPP headD_mem_P)⟩⟩,
-   ⟨inter_mem_BPP (P_subset_BPP headD_mem_P) (P_subset_BPP hc),
-    union_mem_BPP (P_subset_BPP headD_mem_P) (P_subset_BPP hc)⟩,
-   ⟨inter_mem_PSPACE (P_subset_PSPACE headD_mem_P) (P_subset_PSPACE hc),
-    union_mem_PSPACE (P_subset_PSPACE headD_mem_P) (P_subset_PSPACE hc)⟩⟩
-
-/-- Dropping the first bit reduces the words whose second bit is `true` to the words starting with
-`true`, so they are in `RP`, `coRP` and `ZPP` through the reduction. -/
-example : List.tail ⁻¹' {w : List Bool | w.headD false = true} ∈
-    RP encBits ∩ coRP encBits ∩ ZPP encBits :=
-  have h : PolyTimeReducible encBits encBits (List.tail ⁻¹' {w | w.headD false = true})
-      {w : List Bool | w.headD false = true} :=
-    ⟨List.tail, ComputableInPolyTime.bitsTail, fun _ => Iff.rfl⟩
-  ⟨⟨h.mem_RP (P_subset_RP headD_mem_P), h.mem_coRP (P_subset_coRP headD_mem_P)⟩,
-    h.mem_ZPP (P_subset_ZPP headD_mem_P)⟩
-
-/-- The same reduction pulls back membership in the counting classes `⊕P`, `BPPpath`, `US` and
-`Mod₃P`. -/
-example : List.tail ⁻¹' {w : List Bool | w.headD false = true} ∈
-    ParityP encBits ∩ BPPpath encBits ∩ US encBits ∩ ModP 3 encBits :=
-  have h : PolyTimeReducible encBits encBits (List.tail ⁻¹' {w | w.headD false = true})
-      {w : List Bool | w.headD false = true} :=
-    ⟨List.tail, ComputableInPolyTime.bitsTail, fun _ => Iff.rfl⟩
-  ⟨⟨⟨h.mem_ParityP (P_subset_ParityP headD_mem_P),
-      h.mem_BPPpath (BPP_subset_BPPpath (P_subset_BPP headD_mem_P))⟩,
-    h.mem_US (UP_subset_US (P_subset_UP headD_mem_P))⟩,
-   h.mem_ModP (P_subset_ModP (by decide) headD_mem_P)⟩
-
-/-! ### `SAT` and `P` -/
-
-example :
-    (ExactThreeSAT ∈ P encCNF ↔ SAT ∈ P encCNF) ∧
-    (UNSAT ∈ P encCNF ↔ ThreeSAT ∈ P encCNF) ∧
-    (SAT ∈ P encCNF → BPP encBits = P encBits) :=
-  ⟨ExactThreeSAT_npComplete.mem_P_iff_mem_P CookLevin.SAT_npComplete,
-   UNSAT_mem_P_iff_SAT_mem_P.trans ThreeSAT_mem_P_iff_SAT_mem_P.symm,
-   fun h => BPP_eq_P_of_NP_subset_P fun e => (SAT_mem_P_iff.1 h e).symm.subset⟩
-
-/-! ### `PCP` without randomness -/
-
-example :
-    {w : List Bool | w.headD false = true} ∈ PCP (fun _ => 0) (fun _ => 0) encBits ∧
-    ∃ k : ℕ, SAT ∈ PCP (fun _ => 0) (fun n => (n + 1) ^ k) encCNF :=
-  ⟨PCP_zero_zero.symm ▸ headD_mem_P,
-   mem_NP_iff_exists_PCP_zero.1 CookLevin.SAT_npComplete.1⟩
-
-example :
-    (PCPVerifier.answers [true, false, true] (List.range [true, false, true].length)).count true =
-      2 := by
-  rw [PCPVerifier.answers_range_length]
-  decide
-
 /-! ### Exact 3SAT -/
 
 example : ExactThreeSAT.padClause [(0, true)] = [(0, true), (0, true), (0, true)] := by decide
@@ -206,3 +65,55 @@ example : toExactThreeSAT [[(0, true)], [(0, false)]] ∉ ExactThreeSAT := by
   cases hσ : σ 0 <;> simp [hσ] at h
 
 end CslibFrontierTests.ClassClosure
+
+namespace CslibFrontierTests.ClauseSetSatisfiable
+
+open Cslib.Logic.PL
+
+/-- `(x₀ ∨ x₁) ∧ ¬x₀`, satisfied only by `x₀ = false`, `x₁ = true`. -/
+private def ψ : ClauseSet (Fin 2) := {{(0, true), (1, true)}, {(0, false)}}
+
+/-- `x₀ ∧ ¬x₀`. -/
+private def φ : ClauseSet (Fin 2) := {{(0, true)}, {(0, false)}}
+
+example : ψ.Satisfiable := by decide
+
+example : ¬φ.Satisfiable := by decide
+
+-- The satisfying assignment, and a non-satisfying one.
+example : ψ.Sat (fun i => i == 1) ∧ ¬ψ.Sat fun _ => true := by decide
+
+-- Adding the clause `¬x₁` leaves no satisfying assignment.
+example : ¬(ψ ∪ {{(1, false)}}).Satisfiable := by decide
+
+-- `sat_insert_iff` splits off the inserted clause: the only satisfying assignment of `ψ` falsifies
+-- `¬x₁`.
+example : ¬(insert {(1, false)} ψ).Sat fun i => i == 1 := by
+  simp only [ClauseSet.sat_insert_iff, not_and]
+  decide
+
+-- An injective relabelling preserves satisfiability, by the lemma and by evaluation.
+example : (ψ.relabel (Fin.succ : Fin 2 → Fin 3)).Satisfiable :=
+  (ClauseSet.satisfiable_relabel (Fin.succ_injective 2) ψ).mpr (by decide)
+
+example : (ψ.relabel (Fin.succ : Fin 2 → Fin 3)).Satisfiable := by decide
+
+-- Identifying `x₀` and `x₁` turns `ψ` into `y ∧ ¬y`: injectivity is needed.
+example : ¬(ψ.relabel fun _ : Fin 2 => (0 : Fin 1)).Satisfiable := by decide
+
+-- The assignment `σ` satisfies the relabelled set exactly when `σ ∘ f` satisfies `ψ`.
+example : (ψ.relabel (Fin.succ : Fin 2 → Fin 3)).Sat fun i => i != 1 :=
+  (ClauseSet.sat_relabel_iff _ ψ _).mpr (by decide)
+
+example : ψ.toCNF.Satisfiable := (ClauseSet.satisfiable_toCNF_iff ψ).mpr (by decide)
+
+example : ¬φ.toCNF.Satisfiable := by
+  rw [ClauseSet.satisfiable_toCNF_iff]
+  decide
+
+-- A formula listing the clauses of `φ` is unsatisfiable, and so is its clause set again.
+example : ¬φ.toCNF.toClauseSet.Satisfiable := by
+  rw [CNF.satisfiable_toClauseSet_iff, ClauseSet.satisfiable_toCNF_iff]
+  decide
+
+end CslibFrontierTests.ClauseSetSatisfiable

@@ -5,34 +5,25 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (tests for candidate weighted CSP variable elimination)
+-- upstream: local-only (tests)
 
-import CslibFrontier.Logics.Propositional.CSP
-import CslibFrontier.Logics.Propositional.CSP.PartitionFunction.Properties
-import CslibFrontier.Logics.Propositional.CSP.FactorTable
 import CslibFrontier.Algorithms.Lean.CSP.VariableElimination
 import CslibFrontier.Algorithms.Lean.CSP.WeightCost
 import CslibFrontier.Algorithms.WordRAM.VariableElimination
+import CslibFrontier.Logics.Propositional.CSP
+import CslibFrontier.Logics.Propositional.CSP.BinaryDigits
+import CslibFrontier.Logics.Propositional.CSP.FactorTable
+import CslibFrontier.Logics.Propositional.CSP.PartitionFunction.Properties
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Logic.Equiv.Fin.Basic
 
-/-!
-# Weighted CSP Partition Function and Variable Elimination Tests
-
-Kernel-checked examples exercising:
-1. Partition function vs. `modelCountOn`, relabeling, isolated variables, and separator
-   conditioning (`Cslib.Logic.PL.CSP`).
-2. `FactorTable` evaluation, repeated scopes, empty scopes, and bridges to
-   `ExplicitTensorNetwork` and `DescribedNetwork`.
-3. Elimination-order sensitivity on a 6-variable Boolean star (`[0, 1, 2, 3, 4, 5]` vs.
-   `[1, 2, 3, 4, 5, 0]`), comparing exact values, `peakLiveEntries` / `maxOutScopeLen` /
-   `maxJointScopeLen` / `totalArithOps`, and Word-RAM `ElimInstance.stepBound` + concrete
-   `Executes` witnesses at width `w = 32`.
-4. Exact signed `ℤ`, modular `ZMod 5`, and cleared-denominator `ℚ` elimination with `enc_structure`
-   codec injectivity and bit-length bounds.
--/
+/-! # Tests for weighted CSP partition functions and binary-digit recovery -/
 
 set_option linter.privateModule false
 
+/-! ## Logics/Propositional/CSP/WeightedElimination.lean -/
+
+section
 namespace CslibFrontierTests.WeightedElimination
 
 open Cslib.Logic.PL
@@ -269,7 +260,7 @@ theorem star_leavesFirst_wordram_exec_at_32 :
   have hfit : Fits 32 starLeavesInst.wordBound := by decide
   have hin : InputFits 32 starLeavesInst.encode := by decide
   refine ⟨hfit, hin, ?_⟩
-  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination
+  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination_singleWord
   obtain ⟨n, hexec, hn⟩ := hcomp starLeavesInst 32 hfit hin
   have hres : starLeavesInst.result = 1800 := by decide
   rw [hres] at hexec
@@ -288,11 +279,14 @@ theorem satCSP_wordram_partitionFunction_exec_at_32 :
   have hfit : Fits 32 inst.wordBound := by decide
   have hin : InputFits 32 inst.encode := by decide
   refine ⟨hfit, hin, ?_⟩
-  obtain ⟨r, C, prog, hcomp⟩ := exists_program_csp_partitionFunctionOn
-  obtain ⟨n, hexec, hn⟩ := hcomp 2 finTwoEquiv.symm orWt satCSP [0, 1] [0, 1]
-    (by simp [satCSP_vars]) Finset.Subset.rfl 32 hfit hin
+  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination_singleWord
+  obtain ⟨n, hexec, hn⟩ := hcomp inst 32 hfit hin
   have hset : ([0, 1] : List ℕ).toFinset = ({0, 1} : Finset ℕ) := by decide
-  rw [hset] at hexec
+  have hres : inst.result = satCSP.partitionFunctionOn orWt ({0, 1} : Finset ℕ) := by
+    rw [← hset]
+    exact ElimInstance.result_ofCSP 2 finTwoEquiv.symm orWt (by simp [satCSP_vars])
+      Finset.Subset.rfl
+  rw [hres] at hexec
   exact ⟨r, C, prog, n, hexec, hn⟩
 
 private def emptyElimInst : ElimInstance :=
@@ -309,8 +303,46 @@ theorem emptyElimInst_wordram_exec_at_8 :
   have hfit : Fits 8 emptyElimInst.wordBound := by decide
   have hin : InputFits 8 emptyElimInst.encode := by decide
   refine ⟨hres, hfit, hin, ?_⟩
-  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination
+  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination_singleWord
   obtain ⟨n, hexec, hn⟩ := hcomp emptyElimInst 8 hfit hin
+  rw [hres] at hexec
+  exact ⟨r, C, prog, n, hexec, hn⟩
+
+private def wideWordBoundaryInst : ElimInstance :=
+  ElimInstance.ofCSP 2 finTwoEquiv.symm orWt ([] : CSP Bool ℕ) (List.range 32) (List.range 32)
+
+/-- Wide-word model boundary witness: an empty-constraint CSP on 32 binary variables has
+intermediate joint scope width `maxJointScopeLen = 0`, small serialized length `68`, and input
+words fitting in `8` bits (`InputFits 8`), yet `¬ Fits 32 inst.wordBound` because `wordBound`
+includes `2 ^ 32` for single-word exact storage of the partition function `2 ^ 32`; `w = 33`
+suffices for `exists_program_variableElimination_singleWord` (with `ElimInstance.result_ofCSP`
+identifying `wideWordBoundaryInst.result` with `CSP.partitionFunctionOn`). -/
+theorem wideWordBoundaryInst_requires_width_33 :
+    maxJointScopeLen 2 wideWordBoundaryInst.order wideWordBoundaryInst.initState = 0 ∧
+    wideWordBoundaryInst.encode.length = 68 ∧
+    InputFits 8 wideWordBoundaryInst.encode ∧
+    ¬ Fits 32 wideWordBoundaryInst.wordBound ∧
+    Fits 33 wideWordBoundaryInst.wordBound ∧
+    CSP.partitionFunctionOn orWt ([] : CSP Bool ℕ) (List.range 32).toFinset = 2 ^ 32 ∧
+    wideWordBoundaryInst.result = 2 ^ 32 ∧
+    ∃ r C : ℕ, ∃ prog : Program .exact r,
+      ∃ n, Executes 33 prog (.init wideWordBoundaryInst.encode) (2 ^ 32) n ∧
+        n ≤ C * (wideWordBoundaryInst.stepBound + 1) + 1 := by
+  have hW : maxJointScopeLen 2 wideWordBoundaryInst.order wideWordBoundaryInst.initState = 0 := by
+    decide
+  have hlen : wideWordBoundaryInst.encode.length = 68 := by decide
+  have hin8 : InputFits 8 wideWordBoundaryInst.encode := by decide
+  have hnofit : ¬ Fits 32 wideWordBoundaryInst.wordBound := by decide
+  have hfit33 : Fits 33 wideWordBoundaryInst.wordBound := by decide
+  have hres : wideWordBoundaryInst.result = 2 ^ 32 := by decide
+  have hpart :
+      CSP.partitionFunctionOn orWt ([] : CSP Bool ℕ) (List.range 32).toFinset = 2 ^ 32 := by
+    rw [← ElimInstance.result_ofCSP 2 finTwoEquiv.symm orWt (by decide) Finset.Subset.rfl]
+    exact hres
+  have hin33 : InputFits 33 wideWordBoundaryInst.encode := by decide
+  refine ⟨hW, hlen, hin8, hnofit, hfit33, hpart, hres, ?_⟩
+  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination_singleWord
+  obtain ⟨n, hexec, hn⟩ := hcomp wideWordBoundaryInst 33 hfit33 hin33
   rw [hres] at hexec
   exact ⟨r, C, prog, n, hexec, hn⟩
 
@@ -436,3 +468,52 @@ example : sampleIntRec.toFactorTable ∈ intFactors := by
 end WeightCostsAndEncodings
 
 end CslibFrontierTests.WeightedElimination
+end
+
+/-! ## Logics/Propositional/CSP/BinaryDigits.lean -/
+
+section
+namespace Cslib.Logic.PL.CSP.BinaryDigitsTests
+
+open Polynomial
+
+/-- One unary constraint, so the two local weights are simply added. -/
+def oneVariable : CSP Unit ℕ := [⟨(), [0]⟩]
+
+/-- Unequal four-bit and three-bit weights on the two assignments. -/
+def localWeight (_ : Unit) (w : List Bool) : ℕ := if w.headD false then 13 else 5
+
+private theorem weight_bits :
+    ∀ c ∈ oneVariable, ∀ w : List Bool, w.length = c.scope.length →
+      (localWeight c.rel w).size ≤ 4 := by
+  intro c hc w hw
+  unfold localWeight
+  split <;> decide
+
+example : oneVariable.partitionFunction localWeight = 18 := by decide
+
+example : oneVariable.binaryDegreeBound (fun _ => 4) = 3 ∧
+    oneVariable.binaryPrecision (fun _ => 4) = 5 := by decide
+
+example : (oneVariable.binaryPartitionPolynomial localWeight).eval 2 = 18 := by
+  rw [eval_two_binaryPartitionPolynomial]
+  decide
+
+-- Only four coefficients modulo 32 are needed although one weight already has four bits.
+example : evalCoeffList 2 ((List.range 4).map fun i =>
+    (oneVariable.binaryPartitionPolynomial localWeight).coeff i % 32) = 18 := by
+  calc _ = oneVariable.partitionFunction localWeight :=
+      evalCoeffList_binaryPartitionPolynomial_residues (b := fun _ => 4) weight_bits
+    _ = 18 := by decide
+
+-- Empty CSPs retain their multiplicative empty-product value over arbitrary semirings.
+example : partitionFunction (fun (_ : Unit) (_ : List Bool) => (1 : ℕ[X]))
+    ([] : CSP Unit ℕ) = 1 := by
+  rw [partitionFunction]
+  change (∑ _ : ((vars ([] : CSP Unit ℕ)).toFinset → Bool), (1 : ℕ[X])) = 1
+  rw [Finset.sum_const, Finset.card_univ]
+  have h : Fintype.card ((vars ([] : CSP Unit ℕ)).toFinset → Bool) = 1 := by decide
+  rw [h, one_nsmul]
+
+end Cslib.Logic.PL.CSP.BinaryDigitsTests
+end

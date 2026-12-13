@@ -21,6 +21,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Markov
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PMF.Union
@@ -542,11 +543,9 @@ private theorem seed_markov_coll_lt (A : Algorithm X Ω α m) (D : PMF X) {c : �
       (fun r => mul_nonneg ENNReal.toReal_nonneg (seedColl_nonneg A D r))
       (fun r => mul_le_of_le_one_right ENNReal.toReal_nonneg (seedColl_le_one A D r))
   have hdisagree : ∑' r : Ω, (A.seed r).toReal * (1 - seedColl A D r) = A.disagreeProb D := by
-    rw [Algorithm.disagreeProb_eq_one_sub_agreeProb, agreeProb_eq_tsum_seedColl,
-      tsum_congr fun r => show (A.seed r).toReal * (1 - seedColl A D r) =
-        (A.seed r).toReal - (A.seed r).toReal * seedColl A D r by ring,
-      (Probability.PMF.summable_toReal A.seed).tsum_sub hsum_agree,
-      Probability.PMF.tsum_toReal A.seed]
+    rw [Algorithm.disagreeProb_eq_one_sub_agreeProb, agreeProb_eq_tsum_seedColl]
+    simpa only [sub_eq_add_neg, neg_one_mul] using
+      Probability.PMF.tsum_toReal_mul_affine A.seed 1 (-1) hsum_agree
   refine (Probability.PMF.toOuterMeasure_toReal_mono _
     (t := {r : Ω | 1 - c ≤ 1 - seedColl A D r}) fun r hr => by
       simp only [Set.mem_ofPred_eq] at hr ⊢; linarith).trans ?_

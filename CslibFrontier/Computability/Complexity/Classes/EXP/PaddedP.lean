@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.P
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Padding exponential time into polynomial time
@@ -68,10 +66,7 @@ theorem exists_mem_P_delimit_append_mem_iff_of_mem_EXP {A : Set α} (hA : A ∈ 
   let Ψ : List Bool → Bool := fun z =>
     decide ((MultiTapePTM.ofDeterministic tm).runClosedCoins (List.replicate z.length true)
       (undelimit z) = [true])
-  have hrun : ComputableInPolyTime Ψ encBits encBool :=
-    (MultiTapePTM.computableInPolyTime_decide_runClosedCoins (enc := encBits)
-      (MultiTapePTM.ofDeterministic tm)).comp
-        (ComputableInPolyTime.undelimit.prod ((bitsReplicate true).comp length_bits))
+  have hrun : ComputableInPolyTime Ψ encBits encBool := by polytime [Ψ]
   refine ⟨{z | Ψ z = true}, ⟨Ψ, hrun, fun _ => Iff.rfl⟩, fun n => n ^ k + c₁ + c₂,
     by fun_prop, fun a u hu => ?_⟩
   have hle : c₁ * 2 ^ (enc a).length ^ k + c₂ ≤ (delimit (enc a) ++ u).length :=

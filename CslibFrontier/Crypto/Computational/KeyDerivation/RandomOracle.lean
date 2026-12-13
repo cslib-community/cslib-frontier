@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Probability.Entropy.Guessing
 public import Mathlib.Data.Fin.Tuple.Take
 public import Mathlib.Data.List.GetD
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
@@ -20,9 +21,11 @@ import CslibFrontier.Probability.Guessing.Leakage
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.UniformIndex
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -222,23 +225,19 @@ theorem guessAdvantage_le_one_sub_errorProb_maxPosteriorGuess [Fintype S] [Decid
           z.2}).toReal := by
   refine (NNReal.coe_le_coe.mpr (guessAdvantage_le_pure_maxPosteriorGuess sample info A)).trans ?_
   set joint : PMF (X × S) := sample.map fun s => (info s, s)
-  rw [guessAdvantage, Game.coe_succProbability, guessOutput_pure_apply_true]
-  have hadd := Probability.PMF.toOuterMeasure_toReal_add_compl joint
-    {z : X × S | Probability.PMF.maxPosteriorGuess joint z.1 = z.2}
-  rw [show {z : X × S | Probability.PMF.maxPosteriorGuess joint z.1 = z.2}ᶜ =
-    {z : X × S | Probability.PMF.maxPosteriorGuess joint z.1 ≠ z.2} from Set.ext fun _ => by simp]
-    at hadd
-  linarith
+  rw [guessAdvantage, Game.coe_succProbability, guessOutput_pure_apply_true,
+    show {z : X × S | Probability.PMF.maxPosteriorGuess joint z.1 = z.2} =
+      {z : X × S | Probability.PMF.maxPosteriorGuess joint z.1 ≠ z.2}ᶜ from
+        Set.ext fun _ => by simp,
+    Probability.PMF.toOuterMeasure_toReal_compl]
 
 /-- If every secret has probability at most `mass` and `info` takes values in a finite type `X`,
 every guessing adversary has advantage at most `|X| * mass`. -/
 theorem guessAdvantage_le_card_mul_of_mass_le [DecidableEq S] [Fintype X] (sample : PMF S)
     (info : S → X) {mass : ℝ≥0} (hmass : ∀ s, sample s ≤ mass) (A : GuessAdversary X S) :
     guessAdvantage sample info A ≤ Fintype.card X * mass := by
-  unfold guessAdvantage Game.succProbability
-  refine (ENNReal.toNNReal_mono (b := (Fintype.card X : ℝ≥0∞) * mass)
-    (by finiteness) ?_).trans_eq (by simp)
-  rw [guessOutput_apply_true]
+  rw [guessAdvantage, Game.succProbability_le_iff_apply_true_le, ENNReal.coe_mul,
+    ENNReal.coe_natCast, guessOutput_apply_true]
   simpa using Probability.PMF.tsum_mul_apply_le_card_mul sample hmass info Finset.univ
     (fun _ => Finset.mem_univ _) (fun x => ProbComp.eval (A x))
 
@@ -260,9 +259,8 @@ theorem guessAdvantage_bind_uniformOfFintype_fst_le [DecidableEq X] [Fintype Y] 
     [Nonempty Y] (p : PMF X) (A : GuessAdversary X (X × Y)) :
     guessAdvantage (p.bind fun x => (uniformOfFintype Y).map (x, ·)) Prod.fst A ≤
       (Fintype.card Y : ℝ≥0)⁻¹ := by
-  unfold guessAdvantage Game.succProbability
-  rw [← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_inv]
-  refine ENNReal.toNNReal_mono (by finiteness) ?_
+  rw [guessAdvantage, Game.succProbability_le_iff_apply_true_le,
+    ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
   simp only [pmf_norm, guessOutput]
   refine Probability.PMF.bind_apply_le_on_support p fun x _ => ?_
   pmf_hoist (ProbComp.eval (A x))
@@ -334,10 +332,9 @@ theorem listGuessAdvantage_le_mul_guessAdvantage [DecidableEq S] [Nonempty S] (s
     (hB : ∀ x, ∀ l ∈ (ProbComp.eval (B x)).support, l.length ≤ Q) :
     listGuessAdvantage sample info B ≤
       Q * guessAdvantage sample info (listGuessToGuess Q B) := by
-  unfold listGuessAdvantage guessAdvantage Game.succProbability
-  rw [← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_mul]
-  refine ENNReal.toNNReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-    (PMF.apply_ne_top _ _)) ?_
+  rw [listGuessAdvantage, Game.succProbability_le_iff_apply_true_le, ENNReal.coe_mul,
+    ENNReal.coe_natCast, guessAdvantage, Game.succProbability,
+    ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
   simp only [pmf_norm, ProbComp.eval_unifFin, listGuessOutput, guessOutput, listGuessToGuess]
   refine Probability.PMF.bind_apply_le_mul_bind_apply _ fun s => ?_
   refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun l hl => ?_
@@ -580,8 +577,7 @@ theorem negligible_roAdvantage_of_statisticalGuessHard {S X T : ℕ → Type}
     (hguess : ∀ A : ∀ n, GuessAdversary (X n) (S n),
       Negligible fun n => guessAdvantage (sample n) (info n) (A n)) :
     Negligible fun n => roAdvantage (sample n) (info n) (D n) := by
-  refine negligible_of_le ((hguess fun n => roToGuess (Q n) (D n)).polynomiallyBounded_mul hQ)
-    fun n => ?_
-  simpa [mul_comm] using roAdvantage_le_mul_guessAdvantage (sample n) (info n) (hD n)
+  have _ := hguess fun n => roToGuess (Q n) (D n)
+  negligible using fun n => roAdvantage_le_mul_guessAdvantage (sample n) (info n) (hD n)
 
 end Cslib.Crypto.KeyDerivation

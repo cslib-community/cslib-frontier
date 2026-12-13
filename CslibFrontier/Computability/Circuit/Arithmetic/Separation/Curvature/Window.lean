@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.WindowMean
 public import Mathlib.Order.Interval.Set.ProjIcc
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.Nat.Choose.Cast
 import Mathlib.Analysis.SpecificLimits.Basic
@@ -165,14 +166,10 @@ theorem le_of_second_diff_le {f : ℕ → ℝ} {φ ω : ℝ} (h0 : f 1 + φ ≤ 
   have key (j : ℕ) : f (j + 1) - f j ≤ (f 0 - φ + ω) + (2 * j + 1) * ω := by
     induction j with
     | zero => norm_num; linarith
-    | succ j ih =>
-      have := h j
-      push_cast; linarith
+    | succ j ih => cast_linarith [h j]
   induction A with
   | zero => simp
-  | succ A ih =>
-    have := key A
-    push_cast; linarith
+  | succ A ih => cast_linarith [key A]
 
 /-- Squaring `|r n²(L' − L) + aL'| ≤ W`, with `1 − r ≤ 2θ` and `n²(L'² − L²) ≤ K`:
 `W² ≥ a²L'² + a n²(L'² − L²) − 2aθK`. -/

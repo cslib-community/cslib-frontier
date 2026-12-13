@@ -27,7 +27,10 @@ The proof reads the De Morgan circuit for `f` as a circuit over the unbounded fa
 `MOD₂` gates, builds the generator circuit there, and converts back with the polynomial-size
 simulation of `MOD₂` gates by De Morgan circuits
 (`Cslib.Circuits.Boolean.Unbounded.exists_deMorgan_simulation_modGate`). The constants are this
-library's and are not tight. Depth is not certified.
+library's and are not tight. Certifying circuit depth is intentionally outside the scope of this
+fan-in-two `P/poly` size-only variant (see
+`CslibFrontier/Crypto/Primitives/PRG/NisanWigderson/AmpGeneratorCircuit.lean` for the
+depth-certified `AC⁰[2]`/`ACC⁰` form).
 
 ## Main results
 

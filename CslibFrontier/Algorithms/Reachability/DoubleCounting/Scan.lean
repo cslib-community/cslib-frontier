@@ -334,9 +334,9 @@ private theorem candidate_spec (edge : Fin N → Fin N → Bool) (source target 
     · obtain ⟨hc, hl⟩ := walkM_replay_eq_some.mp hw
       simp [Result.ofWalk, hc, show tail.length ≤ k by omega, show k - left = tail.length by omega]
 
-private noncomputable def aggregate (f : Fin N → Result) : Result := by
-  classical
-  exact ⟨⟨∑ v, (f v).tally.count, ∑ v, (f v).tally.lengthSum⟩,
+private noncomputable def aggregate (f : Fin N → Result) : Result :=
+  open Classical in
+  ⟨⟨∑ v, (f v).tally.count, ∑ v, (f v).tally.lengthSum⟩,
     decide (∃ v, (f v).hit = true)⟩
 
 open scoped Classical in

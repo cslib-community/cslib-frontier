@@ -71,10 +71,12 @@ the effective condition adds exactly the uniform enumerability of the telltales.
 The results here are not presented as verified formalizations of [Angluin1980]: its theorem and
 condition numbers, its learner and convergence conventions and its definition of finite thickness
 have not been checked at the source. The forward direction uses pauses, so its hypothesis is a
-learner that succeeds on texts with pauses. For families of nonempty languages, a learner for
-pause-free texts could be made pause-tolerant by repeating the last string; this conversion is not
-formalized. That check, the conversion and Angluin's example separating the effective from the
-ineffective condition are tracked in #8452.
+learner that succeeds on texts with pauses. A learner for texts without pauses is made
+pause-tolerant by repeating the last string, in the module
+`CslibFrontier.MachineLearning.InductiveInference.Pauses`. The source check is tracked in #8452.
+An original family separating the effective from the ineffective condition is in
+`CslibFrontier.MachineLearning.InductiveInference.Diagonal`; Angluin's own example was not
+checked.
 
 ## References
 
@@ -169,12 +171,12 @@ private theorem computablePred_angluinCheck {L : ℕ → Set α} (hL : Uniformly
       ∀ x : α, encode x < p.1.length → (∃ k < p.1.length, R (p.2, x) k) → some x ∈ p.1 :=
     ComputablePred.forall_encode_lt (p := fun p x => (∃ k < p.1.length, R (p.2, x) k) →
         some x ∈ p.1)
-      ((ComputablePred.exists_lt (p := fun q k => R (q.1.2, q.2) k)
+      ((ForMathlib.ComputablePred.exists_lt (p := fun q k => R (q.1.2, q.2) k)
         (hR.comp (Computable.pair (Computable.pair (Computable.snd.comp (Computable.fst.comp
           Computable.fst)) (Computable.snd.comp Computable.fst)) Computable.snd))
         (Computable.list_length.comp (Computable.fst.comp Computable.fst))).imp hmem)
       (Computable.list_length.comp Computable.fst)
-  exact (h₁.and (computablePred_content_subset hL)).of_eq fun _ => Iff.rfl
+  exact (ForMathlib.ComputablePred.and h₁ (computablePred_content_subset hL)).of_eq fun _ => Iff.rfl
 
 /-- A step towards Angluin's characterization, not presented as a verified formalization of
 [Angluin1980] (primary source not checked, tracked in #8452): a uniformly decidable family whose
@@ -195,10 +197,10 @@ theorem exists_computable_identifiesIndex_of_isTelltale {L : ℕ → Set α}
   have hex : ∀ σ : List (Option α), ∃ i, AngluinCheck L R σ i ∨ i = σ.length :=
     fun σ ↦ ⟨_, Or.inr rfl⟩
   have hcomp : Computable fun σ ↦ Nat.find (hex σ) := Computable.find
-    ((computablePred_angluinCheck hL hR).or ((ComputablePred.nat_le
-      (Computable.list_length.comp Computable.fst) Computable.snd).and (ComputablePred.nat_le
-      Computable.snd (Computable.list_length.comp Computable.fst))) |>.of_eq fun _ ↦ by
-        rw [le_antisymm_iff, and_comm]) hex
+    ((computablePred_angluinCheck hL hR).or (ForMathlib.ComputablePred.and
+      (ComputablePred.nat_le (Computable.list_length.comp Computable.fst) Computable.snd)
+      (ComputablePred.nat_le Computable.snd (Computable.list_length.comp Computable.fst))) |>.of_eq
+        fun _ ↦ by rw [le_antisymm_iff, and_comm]) hex
   refine ⟨fun σ ↦ Nat.find (hex σ), hcomp, ?_⟩
   intro z' t ht
   refine ⟨fun _ ↦ trivial, ?_⟩
@@ -256,9 +258,10 @@ private theorem IsLeastCode.eq {S : Set α} {x y : α} (hx : IsLeastCode S x)
 private theorem computablePred_isLeastCode {β : Type*} [Primcodable β] {S : β → Set α}
     (hS : ComputablePred fun p : β × α => p.2 ∈ S p.1) :
     ComputablePred fun p : β × α => IsLeastCode (S p.1) p.2 :=
-  hS.and (ComputablePred.forall_encode_lt (p := fun p y => y ∉ S p.1)
-    (hS.not.comp (Computable.pair (Computable.fst.comp Computable.fst) Computable.snd))
-    (Computable.encode.comp Computable.snd))
+  ForMathlib.ComputablePred.and hS
+    (ComputablePred.forall_encode_lt (p := fun p y => y ∉ S p.1)
+      (hS.not.comp (Computable.pair (Computable.fst.comp Computable.fst) Computable.snd))
+      (Computable.encode.comp Computable.snd))
 
 /-- Finite thickness gives Angluin's condition (after [Angluin1980]): if each string lies in
 finitely many languages of a uniformly decidable family, each `L i` has a uniformly r.e.
@@ -273,7 +276,7 @@ private theorem exists_rePred_isTelltale_of_finiteThickness {L : ℕ → Set α}
   classical
   let T : ℕ → Set α := fun i ↦ {x | ∃ q : α × ℕ, IsLeastCode (L i) q.1 ∧
     (x = q.1 ∨ q.1 ∈ L q.2 ∧ IsLeastCode (L i \ L q.2) x)}
-  refine ⟨T, ComputablePred.rePred_exists ?_, fun i ↦ ⟨?_, ?_, ?_⟩⟩
+  refine ⟨T, ForMathlib.ComputablePred.rePred_exists ?_, fun i ↦ ⟨?_, ?_, ?_⟩⟩
   · -- decidability of the condition on `((i, x), (w, j))`
     have hw : ComputablePred fun p : (ℕ × α) × α × ℕ => IsLeastCode (L p.1.1) p.2.1 :=
       (computablePred_isLeastCode (S := L) hL).comp
@@ -285,14 +288,16 @@ private theorem exists_rePred_isTelltale_of_finiteThickness {L : ℕ → Set α}
       hL.comp (Computable.pair (Computable.snd.comp Computable.snd)
         (Computable.fst.comp Computable.snd))
     have hdiff : ComputablePred fun p : (ℕ × ℕ) × α => p.2 ∈ L p.1.1 \ L p.1.2 :=
-      (hL.comp (Computable.pair (Computable.fst.comp Computable.fst) Computable.snd)).and
+      ForMathlib.ComputablePred.and
+        (hL.comp (Computable.pair (Computable.fst.comp Computable.fst) Computable.snd))
         (hL.comp (Computable.pair (Computable.snd.comp Computable.fst) Computable.snd)).not
     have hx : ComputablePred fun p : (ℕ × α) × α × ℕ =>
         IsLeastCode (L p.1.1 \ L p.2.2) p.1.2 :=
       (computablePred_isLeastCode (S := fun q : ℕ × ℕ => L q.1 \ L q.2) hdiff).comp
         (Computable.pair (Computable.pair (Computable.fst.comp Computable.fst)
           (Computable.snd.comp Computable.snd)) (Computable.snd.comp Computable.fst))
-    exact (hw.and (heq.or (hwj.and hx))).of_eq fun _ ↦ Iff.rfl
+    exact (ForMathlib.ComputablePred.and hw
+      (heq.or (ForMathlib.ComputablePred.and hwj hx))).of_eq fun _ ↦ Iff.rfl
   · -- finiteness
     rcases (L i).eq_empty_or_nonempty with h | h
     · refine (finite_empty).subset fun x ⟨q, hq, _⟩ ↦ ?_
@@ -562,7 +567,8 @@ private theorem partrec_stage (hL : UniformlyDecidable L)
     have c₃ := hGc.comp (Computable.pair (Computable.pair (Computable.list_append.comp hσ hτ) hb)
       (hstageAfter.comp Computable.snd))
     have c₄ := (Primrec.eq.decide.to_comp.comp ha hb).computablePred.not
-    exact (c₁.and (c₂.and (c₃.and c₄))).of_eq fun _ ↦ Iff.rfl
+    exact (ForMathlib.ComputablePred.and c₁ (ForMathlib.ComputablePred.and c₂
+      (ForMathlib.ComputablePred.and c₃ c₄))).of_eq fun _ ↦ Iff.rfl
   have hnext : Partrec fun q : ℕ × List (Option α) => next L G q.1 q.2 :=
     (Partrec.rfindOpt (Computable.option_bind
       ((Computable.decode (α := SearchWitness α)).comp Computable.snd)
@@ -644,9 +650,9 @@ total learner.
 
 Model differences that may separate this from the source: texts may contain pauses and the
 empty language is allowed. The forward direction uses pauses (a string outside `L i` is replaced
-by one), so it assumes a learner that succeeds on texts with pauses. For families of nonempty
-languages, a learner for pause-free texts could be made pause-tolerant by repeating the last
-string; this conversion is not formalized (#8452). -/
+by one), so it assumes a learner that succeeds on texts with pauses. A learner for texts without
+pauses is made pause-tolerant by repeating the last string (module
+`CslibFrontier.MachineLearning.InductiveInference.Pauses`). -/
 theorem effectivelyIdentifiable_iff {L : ℕ → Set α} (hL : UniformlyDecidable L) :
     EffectivelyIdentifiable L ↔ ∃ T : ℕ → Set α, (REPred fun p : ℕ × α => p.2 ∈ T p.1) ∧
       ∀ i, IsTelltale (range L) (L i) (T i) :=

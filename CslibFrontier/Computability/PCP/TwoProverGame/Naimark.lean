@@ -62,7 +62,7 @@ noncomputable def dilate (S : QuantumStrategy X Y A B ι κ) (a₀ : A) (b₀ : 
     QuantumStrategy X Y A B (ι × A) (κ × B) where
   state := WithLp.toLp 2 (dilateEmbed a₀ b₀ *ᵥ S.state.ofLp)
   norm_state := by
-    rw [Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self
+    rw [Cslib.ForMathlib.Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self
       (conjTranspose_dilateEmbed_mul a₀ b₀),
       S.norm_state]
   alice x := (S.alice x).dilate a₀

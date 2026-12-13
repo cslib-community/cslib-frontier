@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Crypto.Computational.RSAAttacks
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Sqrt
 
 /-!
@@ -159,13 +160,11 @@ theorem ceilSqrt_mul_eq_add_div_two {p q : ℕ} (hpq : Even (p + q))
   obtain ⟨A, hA⟩ : ∃ A, p + q = 2 * A := ⟨(p + q) / 2, (Nat.two_mul_div_two_of_even hpq).symm⟩
   rw [hA, Nat.mul_div_cancel_left A two_pos]
   have hA1 : 1 ≤ A := by omega
-  have hAR : ((p : ℝ) + q) / 2 = A := by
-    linarith [(show (p : ℝ) + q = 2 * A by exact_mod_cast hA)]
   have hlemma := abs_add_div_two_sub_sqrt_mul_lt_half (Nat.cast_pos.2 hp) (Nat.cast_pos.2 hq) hclose
-  rw [hAR] at hlemma
+  rw [show ((p : ℝ) + q) / 2 = A by cast_linarith] at hlemma
   have h1 : ((A - 1 : ℕ) : ℝ) < Real.sqrt ((p : ℝ) * q) := by
-    push_cast [Nat.cast_sub hA1]
-    linarith [(abs_lt.1 hlemma).2]
+    rw [Nat.cast_sub hA1]
+    cast_linarith [(abs_lt.1 hlemma).2]
   have hlow : (A - 1) ^ 2 < p * q := by exact_mod_cast (Real.lt_sqrt (Nat.cast_nonneg _)).1 h1
   have hhigh : p * q ≤ A ^ 2 := by nlinarith [four_mul_le_sq_add p q]
   suffices (p * q - 1).sqrt = A - 1 by omega

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkBounds
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.EntryContraction
 public import CslibFrontier.Foundations.Data.Nat.CeilQuarter
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 
 /-!
@@ -195,11 +196,7 @@ theorem exists_size (c : ℕ) : ∃ C n₀ : ℕ, ∀ n, n₀ ≤ n → ∀ (K :
     unfold mainWires
     split_ifs with hl
     · have hinc : numInc sys ≤ c * n * lam ^ c :=
-        (List.sum_le_length_nsmul _ _ fun x hx => by
-          obtain ⟨eq, heq, rfl⟩ := List.mem_map.mp hx
-          exact hS eq heq).trans (by
-            simp only [List.length_map, smul_eq_mul]
-            exact Nat.mul_le_mul_right _ hsys)
+        (List.sum_map_le_length_mul hS).trans (Nat.mul_le_mul_right _ hsys)
       have hR : numInc sys + K ≤ (c * lam ^ c + 1) * K := by
         linarith [Nat.mul_le_mul_left (c * lam ^ c) hnK]
       have hW := numWires_le hJ hl hR

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson
 public import Mathlib.Algebra.Order.Ring.Rat
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.Positivity
 
@@ -39,11 +40,9 @@ theorem johnsonCurveBound_mul_cast_le
     {n m d D r M : ℕ} (hn : 1 ≤ n) (hM : 0 < M) {U : ℝ}
     (hU : (ProximityGap.johnsonCurveBound n m d D r n : ℝ) ≤ U) :
     (ProximityGap.johnsonCurveBound n m d D r (M * n) : ℝ) ≤ (M : ℝ) * U := by
-  have hmul : (ProximityGap.johnsonCurveBound n m d D r (M * n) : ℝ) * n ≤
-      (ProximityGap.johnsonCurveBound n m d D r n : ℝ) * (M * n) := by
-    exact_mod_cast ProximityGap.johnsonCurveBound_mul_le (m := m) (d := d) (D := D) (r := r)
-      (Nat.le_mul_of_pos_left n hM)
-  exact (le_of_mul_le_mul_right (by linarith) (Nat.cast_pos.2 hn)).trans
+  have hmul := ProximityGap.johnsonCurveBound_mul_le (m := m) (d := d) (D := D) (r := r)
+    (Nat.le_mul_of_pos_left n hM)
+  exact (le_of_mul_le_mul_right (by cast_linarith [hmul]) (Nat.cast_pos.2 hn)).trans
     (mul_le_mul_of_nonneg_left hU (Nat.cast_nonneg M))
 
 /-- Internal helper: integer weights bounded by `M` sum to at most `M * |ι|` over any subset. -/
@@ -84,8 +83,7 @@ theorem rat_weights_to_nat
       have hmod : M * t + (B_W + M - 1) % M = B_W + M - 1 := Nat.div_add_mod _ _
       have := Nat.mod_lt (B_W + M - 1) hM
       omega
-    have hBW : (B_W : ℚ) ≤ (M : ℚ) * t := by exact_mod_cast hBW_le_Mt
-    exact le_of_mul_le_mul_right (by linarith [Nat.le_ceil (θ * M)]) hM_posQ
+    exact le_of_mul_le_mul_right (by cast_linarith [hBW_le_Mt, Nat.le_ceil (θ * M)]) hM_posQ
 
 /-- Internal helper: substitutes `(m + 1) ^ 6 ≤ 64 / η ^ 6` into the explicit Siegel error bound
 `1800 * c * (m + 1) ^ 6 * n ^ 2 / (ρ * q)` (`1800 * 64 = 115200`). -/

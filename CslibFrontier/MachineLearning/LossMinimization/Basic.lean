@@ -12,6 +12,7 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.MeasureTheory.Integral.Pi
 
@@ -111,14 +112,8 @@ theorem empiricalRisk_update (ℓ : W → Z → ℝ) {m : ℕ} (S : Fin m → Z)
     (i : Fin m) (z : Z) (w : W) :
     empiricalRisk ℓ (Function.update S i z) w =
       empiricalRisk ℓ S w + (ℓ w z - ℓ w (S i)) / m := by
-  rw [empiricalRisk_eq_sum_div, empiricalRisk_eq_sum_div, ← add_div]
-  congr 1
-  have h : (fun j => ℓ w (Function.update S i z j)) =
-      Function.update (fun j => ℓ w (S j)) i (ℓ w z) :=
-    funext fun j => Function.apply_update (fun _ => ℓ w) S i z j
-  rw [h, Finset.sum_update_of_mem (mem_univ i), ← Finset.add_sum_erase _ _ (mem_univ i),
-    Finset.sdiff_singleton_eq_erase]
-  ring
+  rw [empiricalRisk_eq_sum_div, empiricalRisk_eq_sum_div, ← add_div,
+    Finset.sum_apply_update_eq_add_sub_of_mem (mem_univ i) (fun _ => ℓ w)]
 
 /-- If every loss `fun w => ℓ w (S i)` is convex on `K`, the empirical risk on `S` is convex on
 `K`. -/

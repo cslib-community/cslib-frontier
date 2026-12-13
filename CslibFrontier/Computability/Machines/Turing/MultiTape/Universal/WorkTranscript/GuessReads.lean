@@ -148,23 +148,12 @@ public theorem haltsWithin_runList_guessReadWords (p : Fin (input.length + 2)) (
       (guessReadWords.runList (2 * n + 3) start).Perm
         ((BitString.enumList n).map fun bits => (guessReadReady p n bits).withState none) := by
   let cfg := Config.emptyOracleEquiv.symm (guessReadCfg p n (some ()) 0 [])
-  let finish (a : Cfg 3 Bool Unit input) := { a with workTapePos := fun _ => 0 }
   have hnon : guessReadBits.Nonblocking := GuessMachine.nonblocking.inputFromTape.outputToTape
-  have h := haltsWithin_runList_seq_ofDeterministic rewindReadRegisters cfg hnon
-    (haltsWithin_guessReadBits p n) (u := n + 2) finish (fun result hm => ?_)
-  · have t : n + 1 + (n + 2) = 2 * n + 3 := by omega
-    change guessReadWords.HaltsWithin (2 * n + 3) _ ∧ _
-    rw [← t]
-    refine ⟨h.1, ?_⟩
-    change (runList (guessReadBits.seq (ofDeterministic rewindReadRegisters)) _
-      (Sequential.left (ofDeterministic rewindReadRegisters) cfg).tapes).Perm _
-    rw [h.2]
-    have hmap := (runList_guessReadBits p n).map
-      (fun a => (finish a).withState (none : Option (Unit ⊕ Bool)))
-    rw [List.map_map] at hmap
-    exact hmap
-  · have hm' := (runList_guessReadBits p n).mem_iff.mp hm
-    obtain ⟨bits, hb, rfl⟩ := List.mem_map.mp hm'
-    exact rewindReadRegisters_run p n bits (BitString.length_of_mem_enumList hb)
+  have t : n + 1 + (n + 2) = 2 * n + 3 := by omega
+  change guessReadWords.HaltsWithin (2 * n + 3) _ ∧ _
+  rw [← t]
+  exact haltsWithin_runList_perm_seq_ofDeterministic rewindReadRegisters cfg hnon
+    (haltsWithin_guessReadBits p n) (runList_guessReadBits p n) (guessReadReady p n)
+    (fun bits hb => rewindReadRegisters_run p n bits (BitString.length_of_mem_enumList hb))
 
 end Turing.MultiTapeTM.Universal.WorkTranscriptRow

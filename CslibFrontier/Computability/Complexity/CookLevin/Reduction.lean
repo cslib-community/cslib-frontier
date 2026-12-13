@@ -124,15 +124,17 @@ inputs of length `n`, with certificates of length `p` of the instance length: th
 on inputs `delimit (enc a) ++ w`, unrolled for exactly the allowed number of steps. -/
 noncomputable def reduce (tm : MultiTapeTM k Bool State) (p : Polynomial ℕ) (c d : ℕ)
     (enc : α ↪ List Bool) (a : α) : CNF ℕ :=
-  let q := parameters p c d enc a
-  (tableau tm q.1 q.2.1 q.2.2).relabel Var.index
+  let (u, L, T) := parameters p c d enc a
+  (tableau tm u L T).relabel Var.index
 
 /-- **Correctness of the Cook–Levin reduction.** If `V` verifies `A` with certificates of length
 `p`, and on every input `delimit (enc a) ++ w` with `|w| = p (enc a).length` the machine `tm` has
 halted with output `[V (a, w)]` after `c * (|delimit (enc a) ++ w| + 1) ^ d` steps, then
 `reduce tm p c d enc a` is satisfiable exactly when `a ∈ A`. -/
 theorem reduce_mem_SAT_iff {enc : α ↪ List Bool} {A : Set α} {p : Polynomial ℕ}
-    {V : α × List Bool → Bool} (hV : IsVerifier enc p V A) {tm : MultiTapeTM k Bool State}
+    {V : α × List Bool → Bool} (hV : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = p.eval (enc a).length ∧
+      V (a, w) = true) {tm : MultiTapeTM k Bool State}
     {c d : ℕ} (a : α)
     (hrun : ∀ w : List Bool, w.length = p.eval (enc a).length →
       (tm.runFrom (tm.initCfg (encProd enc encBits (a, w)))
@@ -140,7 +142,7 @@ theorem reduce_mem_SAT_iff {enc : α ↪ List Bool} {A : Set α} {p : Polynomial
         (tm.runFrom (tm.initCfg (encProd enc encBits (a, w)))
           (c * ((encProd enc encBits (a, w)).length + 1) ^ d)).output = [V (a, w)]) :
     reduce tm p c d enc a ∈ SAT ↔ a ∈ A := by
-  rw [mem_SAT, reduce, parameters, CNF.satisfiable_relabel Var.index_injective,
+  rw [mem_SAT, reduce, CNF.satisfiable_relabel Var.index_injective,
     tableau_satisfiable_iff, hV a]
   refine exists_congr fun w => and_congr_right fun hw => ?_
   have hlen : (encProd enc encBits (a, w)).length =
@@ -154,7 +156,9 @@ theorem reduce_mem_SAT_iff {enc : α ↪ List Bool} {A : Set α} {p : Polynomial
 /-- `reduce_mem_SAT_iff` for a machine computing the verifier tidily within
 `c * (n + 1) ^ d` steps. -/
 theorem reduce_mem_SAT_iff_of_computesTidily {enc : α ↪ List Bool} {A : Set α} {p : Polynomial ℕ}
-    {V : α × List Bool → Bool} (hV : IsVerifier enc p V A) {tm : MultiTapeTM k Bool State}
+    {V : α × List Bool → Bool} (hV : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = p.eval (enc a).length ∧
+      V (a, w) = true) {tm : MultiTapeTM k Bool State}
     {c d : ℕ} {s : α × List Bool → ℕ}
     (htm : tm.ComputesFunTidilyInTimeAndSpace (encProd enc encBits) encBool V
       (fun x => c * ((encProd enc encBits x).length + 1) ^ d) s) (a : α) :

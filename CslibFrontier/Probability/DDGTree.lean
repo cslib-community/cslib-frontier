@@ -13,6 +13,7 @@ public import Mathlib.Order.Filter.AtTopBot.Basic
 public import Mathlib.Topology.Algebra.InfiniteSum.ENNReal
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 import Mathlib.Algebra.Order.Antidiag.Prod
 import Mathlib.Topology.Instances.ENNReal.Lemmas
 
@@ -141,10 +142,9 @@ theorem run_le_run_succ (T : DDGTree α) (n : ℕ) (a : α) :
   rw [run, run, BitString.uniformList_snoc, PMF.map_bind, PMF.map_apply, PMF.bind_apply]
   refine tsum_le_tsum fun w => ?_
   split_ifs with hw
-  · rw [PMF.map_comp, PMF.map_apply]
-    simp only [Function.comp_apply, tsum_fintype, PMF.uniformOfFintype_apply,
-      Fintype.card_bool, Fintype.sum_bool, T.output_append_singleton w a _ hw.symm, ↓reduceIte,
-      Nat.cast_ofNat, ENNReal.inv_two_add_inv_two, mul_one, le_rfl]
+  · rw [PMF.map_comp, PMF.map_apply, tsum_bool]
+    simp [T.output_append_singleton w a _ hw.symm, PMF.uniformOfFintype_apply,
+      ENNReal.inv_two_add_inv_two]
   · exact bot_le
 
 theorem monotone_run (T : DDGTree α) (a : α) : Monotone fun n => T.run n (some a) :=
@@ -438,13 +438,12 @@ private theorem run_node [DecidableEq α] (hmono : ∀ k a, 2 * t k a ≤ t (k +
     · simp [h]
     · simp [h, Ne.symm h]
   | succ n ih =>
-    rw [run_succ, PMF.bind_apply, tsum_fintype (L := SummationFilter.unconditional _),
-      Fintype.sum_bool, child_node hmono, child_node hmono, ih, ih]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Bool.toNat_true,
-      Bool.toNat_false, add_zero, show 2 ^ (n + 1) = 2 ^ n + 2 ^ n by ring,
-      Finset.sum_range_add, Nat.cast_add, show k + 1 + n = k + (n + 1) by ring,
+    rw [run_succ, PMF.uniformOfFintype_bool_bind_apply, child_node hmono, child_node hmono, ih, ih]
+    simp only [Bool.toNat_true, Bool.toNat_false, add_zero,
+      show 2 ^ (n + 1) = 2 ^ n + 2 ^ n by ring, Finset.sum_range_add, Nat.cast_add,
+      show k + 1 + n = k + (n + 1) by ring,
       show ∀ i, (2 * x + 1) * 2 ^ n + i = x * (2 ^ n + 2 ^ n) + (2 ^ n + i) from fun _ => by ring,
-      show ∀ i, 2 * x * 2 ^ n + i = x * (2 ^ n + 2 ^ n) + i from fun _ => by ring, Nat.cast_ofNat]
+      show ∀ i, 2 * x * 2 ^ n + i = x * (2 ^ n + 2 ^ n) + i from fun _ => by ring]
     ring
 
 /-- A tree in which `t k a` of the `2 ^ k` depth-`k` positions lie at or below a leaf labelled `a`,

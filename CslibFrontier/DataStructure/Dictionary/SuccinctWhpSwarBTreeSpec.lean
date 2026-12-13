@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpSwarBTree
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Positivity
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Subtree Correctness and Node-Splitting Lemmas for the SWAR B+-Tree
@@ -67,8 +67,9 @@ theorem swarRank_sorted_spec {fpBits capLanes cnt q keysWord : ℕ}
     r ≤ cnt ∧
       (∀ j < r, laneGet (fpBits + 2) keysWord j < q) ∧
       (∀ j, r ≤ j → j < cnt → q ≤ laneGet (fpBits + 2) keysWord j) := by
+  refine ⟨swarRank_le_cnt fpBits capLanes cnt q keysWord, ?_⟩
   rw [swarRank_eq_count_lt hcnt hcap hq hkw hlanes]
-  refine ⟨(card_filter_le _ _).trans_eq (card_range cnt), fun j hj => ?_, fun j hrj hjc => ?_⟩
+  refine ⟨fun j hj => ?_, fun j hrj hjc => ?_⟩
   · by_contra hnq
     refine hj.not_ge ((card_le_card fun k hk => ?_).trans_eq (card_range j))
     simp only [mem_filter, mem_range] at hk ⊢
@@ -616,8 +617,8 @@ theorem splitRootIfFull_spec {fpBits W_val tMin : ℕ} {sl : BTreeSlice}
       have hval0 : laneGet W_val (sl.alloc + (sl.alloc + 1) <<< W_val) 0 = sl.alloc := by
         simp [laneGet_eq_div_mod, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hl]
       have hval1 : laneGet W_val (sl.alloc + (sl.alloc + 1) <<< W_val) 1 = sl.alloc + 1 := by
-        simp [laneGet_eq_div_mod, Nat.shiftLeft_eq, Nat.add_mul_div_right, Nat.div_eq_of_lt hl,
-          Nat.mod_eq_of_lt halloc_val]
+        simp [laneGet_eq_div_mod, Nat.shiftLeft_eq, Nat.add_mul_div_right _ _ (Nat.two_pow_pos _),
+          Nat.div_eq_of_lt hl, Nat.mod_eq_of_lt halloc_val]
       have hvals_lt : sl.alloc + (sl.alloc + 1) <<< W_val < 2 ^ ((1 + 1) * W_val) := by
         have := (Nat.succ_mul (sl.alloc + 1) (2 ^ W_val)).symm.trans_le
           (Nat.mul_le_mul_right _ halloc_val)

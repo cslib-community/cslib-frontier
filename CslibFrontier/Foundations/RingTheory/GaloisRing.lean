@@ -135,7 +135,7 @@ noncomputable def residue : GaloisRing p n f →+* AdjoinRoot (f.map (Int.castRi
 theorem residue_mk (P : (ZMod (p ^ n))[X]) :
     residue p n f (AdjoinRoot.mk _ P) =
       AdjoinRoot.mk _ (P.map (ZMod.castHom (dvd_pow_self p (NeZero.ne n)) (ZMod p))) :=
-  AdjoinRoot.map_mk _ _ _ P
+  Cslib.ForMathlib.AdjoinRoot.map_mk _ _ _ P
 
 @[simp]
 theorem residue_root : residue p n f (AdjoinRoot.root _) = AdjoinRoot.root _ :=
@@ -253,9 +253,8 @@ omit hirr in
 /-- `𝔽_p[X] / (f)` has `p ^ deg f` elements. -/
 theorem natCard_adjoinRoot :
     Nat.card (AdjoinRoot (f.map (Int.castRingHom (ZMod p)))) = p ^ f.natDegree := by
-  let b := (AdjoinRoot.powerBasis' (hf.map (Int.castRingHom (ZMod p)))).basis
-  rw [Nat.card_congr b.equivFun.toEquiv, Nat.card_fun, Nat.card_zmod, Nat.card_eq_fintype_card,
-    Fintype.card_fin, AdjoinRoot.powerBasis'_dim, hf.natDegree_map]
+  rw [AdjoinRoot.natCard_of_monic (hf.map (Int.castRingHom (ZMod p))), Nat.card_zmod,
+    hf.natDegree_map]
 
 end GaloisRing
 

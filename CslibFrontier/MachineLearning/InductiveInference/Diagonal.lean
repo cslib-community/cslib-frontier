@@ -7,7 +7,7 @@ Authors: Matthew Doty, Alexandre Rademaker
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.InductiveInference.Effective
+public import CslibFrontier.MachineLearning.InductiveInference.Pauses
 import CslibFrontier.Foundations.Computability.ComputablePred
 
 /-!
@@ -16,7 +16,9 @@ import CslibFrontier.Foundations.Computability.ComputablePred
 A uniformly decidable family on `ℕ × ℕ`. Each of its languages has a finite telltale, but no
 uniformly r.e. family of telltales exists. The telltale condition of `identifiable_iff` thus
 holds without the effectivity Angluin's condition adds [Angluin1980]. The family is identifiable
-in the limit, but its telltales cannot be enumerated uniformly in the index.
+in the limit, but its telltales cannot be enumerated uniformly in the index. By
+`effectivelyIdentifiable_iff`, no partial computable learner identifies it by indices, whether
+on the texts with pauses of this library's model or only on texts without pauses.
 
 The family is an original diagonal construction, not the example of [Angluin1980], which was not
 consulted. Column `e`, the strings `(e, x)`, defeats the `e`-th r.e. relation `W` on
@@ -51,6 +53,8 @@ every language has a telltale of at most one point.
   identifiable in the limit, by a possibly noncomputable learner.
 * `Cslib.MachineLearning.InductiveInference.not_exists_rePred_isTelltale_diagonalFamily`: it has
   no uniformly r.e. family of telltales.
+* `Cslib.MachineLearning.InductiveInference.not_effectivelyIdentifiable_diagonalFamily`: no
+  partial computable learner identifies it by indices.
 
 ## References
 
@@ -300,9 +304,11 @@ private theorem computablePred_resp {f g : β → ℕ} (hf : Computable f) (hg :
 private theorem computablePred_removed {f g h : β → ℕ} (hf : Computable f) (hg : Computable g)
     (hh : Computable h) : ComputablePred fun q ↦ Removed (f q) (g q) (h q) :=
   have hdiv : Computable fun q ↦ h q / 2 := Primrec.nat_div.to_comp.comp hh (Computable.const 2)
-  ((ComputablePred.eq (Primrec.nat_mod.to_comp.comp hh (Computable.const 2))
-    (Computable.const 1)).and <| (ComputablePred.nat_lt (Computable.const 0) hdiv).and <|
-      (ComputablePred.nat_le hdiv hg).and (computablePred_resp hf hdiv)).of_eq fun _ ↦ Iff.rfl
+  (ForMathlib.ComputablePred.and
+    (ComputablePred.eq (Primrec.nat_mod.to_comp.comp hh (Computable.const 2)) (Computable.const 1))
+    (ForMathlib.ComputablePred.and (ComputablePred.nat_lt (Computable.const 0) hdiv)
+      (ForMathlib.ComputablePred.and (ComputablePred.nat_le hdiv hg)
+        (computablePred_resp hf hdiv)))).of_eq fun _ ↦ Iff.rfl
 
 /-- `diagonalFamily` is uniformly decidable. -/
 theorem uniformlyDecidable_diagonalFamily : UniformlyDecidable diagonalFamily := by
@@ -314,14 +320,18 @@ theorem uniformlyDecidable_diagonalFamily : UniformlyDecidable diagonalFamily :=
   have hx : Computable fun p : ℕ × (ℕ × ℕ) ↦ p.2.2 := Computable.snd.comp Computable.snd
   have hc : ComputablePred fun p : ℕ × (ℕ × ℕ) ↦
       0 < p.1.unpair.2 ∧ Resp p.1.unpair.1 (p.1.unpair.2 - 1) :=
-    (ComputablePred.nat_lt (Computable.const 0)
-      (Computable.snd.comp (Computable.unpair.comp Computable.fst))).and
+    ForMathlib.ComputablePred.and
+      (ComputablePred.nat_lt (Computable.const 0)
+        (Computable.snd.comp (Computable.unpair.comp Computable.fst)))
       (computablePred_resp he hk)
-  refine ((ComputablePred.eq (Computable.fst.comp Computable.snd) he).and <|
-    (hc.imp <| (ComputablePred.eq hx (Primrec.nat_add.to_comp.comp
-      (Primrec.nat_mul.to_comp.comp (Computable.const 2) hk) (Computable.const 2))).not.and
-      (computablePred_removed he hk hx).not).and
-    (hc.not.imp (computablePred_removed he hx hx).not)).of_eq fun p ↦ ?_
+  refine (ForMathlib.ComputablePred.and
+    (ComputablePred.eq (Computable.fst.comp Computable.snd) he) <|
+    ForMathlib.ComputablePred.and
+      (hc.imp <| ForMathlib.ComputablePred.and
+        (ComputablePred.eq hx (Primrec.nat_add.to_comp.comp
+          (Primrec.nat_mul.to_comp.comp (Computable.const 2) hk) (Computable.const 2))).not
+        (computablePred_removed he hk hx).not)
+      (hc.not.imp (computablePred_removed he hx hx).not)).of_eq fun p ↦ ?_
   unfold diagonalFamily
   split_ifs with h <;> simp [h, top, lower]
 
@@ -385,5 +395,21 @@ theorem not_exists_rePred_isTelltale_diagonalFamily :
     have := resp_succ_iff.1 (hm ▸ hv.2)
     rw [hcurr] at this
     exact henum _ _ this
+
+/-- No partial computable learner identifies `diagonalFamily` by indices: by
+`effectivelyIdentifiable_iff`, it would have uniformly r.e. telltales. Its range is still
+identifiable by a noncomputable learner (`identifiable_range_diagonalFamily`). Texts here may
+contain pauses. -/
+theorem not_effectivelyIdentifiable_diagonalFamily : ¬EffectivelyIdentifiable diagonalFamily :=
+  fun h ↦ not_exists_rePred_isTelltale_diagonalFamily <|
+    (effectivelyIdentifiable_iff uniformlyDecidable_diagonalFamily).mp h
+
+/-- No partial computable learner identifies `diagonalFamily` by indices even on texts without
+pauses, since such a learner would give one for all texts. This strengthens
+`not_effectivelyIdentifiable_diagonalFamily`. -/
+theorem not_effectivelyIdentifiableWithoutPauses_diagonalFamily :
+    ¬EffectivelyIdentifiableWithoutPauses diagonalFamily :=
+  fun h ↦ not_effectivelyIdentifiable_diagonalFamily <|
+    h.effectivelyIdentifiable
 
 end Cslib.MachineLearning.InductiveInference
