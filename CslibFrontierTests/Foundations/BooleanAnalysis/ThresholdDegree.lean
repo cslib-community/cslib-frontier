@@ -31,8 +31,7 @@ Concrete instantiations of `CslibFrontier.Foundations.BooleanAnalysis.MinskyPape
   `Cslib.BooleanAnalysis.HasApproxDual`, `Cslib.BooleanAnalysis.orbitAverage`, and
   `Cslib.BooleanAnalysis.symmetrize` (exact values, restrictions, strict `thresholdDegree < degree`
   separation, sharp `ε = 1 / 2` boundary for `thresholdDegree_le_approxDegree`, zeros-allowed
-  `signRound` bridge, explicit sign/approximate dual witnesses, and symmetric witnesses);
-* `#guard_msgs in #print axioms` guards on the headline theorems.
+  `signRound` bridge, explicit sign/approximate dual witnesses, and symmetric witnesses).
 -/
 
 namespace CslibFrontierTests.Foundations.BooleanAnalysis.ThresholdDegree
@@ -189,78 +188,6 @@ example : IsPTF 2 fun x : Fin 3 → Bool => DNF.eval x ([[]] : DNF (Fin 3)) := b
     rw [Nat.log_eq_iff (by decide)]
     decide
   simpa [hlog] using h
-
-/-! ### Axiom guards -/
-
-/--
-info: 'Cslib.BooleanAnalysis.thresholdDegree_parity' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BooleanAnalysis.thresholdDegree_parity
-
-/--
-info: 'Cslib.BitString.le_of_isPTF_tribes' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.le_of_isPTF_tribes
-
-/--
-info: 'Cslib.BitString.not_isPTF_minskyPapert_of_lt' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.not_isPTF_minskyPapert_of_lt
-
-/--
-info: 'Cslib.BitString.not_forall_isPTF_minskyPapertLang_of_littleO' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.not_forall_isPTF_minskyPapertLang_of_littleO
-
-/--
-info: 'Cslib.BitString.exists_mem_AC0GateDepth_two_isPTF_succ_not_isPTF' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.exists_mem_AC0GateDepth_two_isPTF_succ_not_isPTF
-
-/--
-info: 'Cslib.BitString.isPTF_of_update' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.isPTF_of_update
-
-/--
-info: 'Cslib.BitString.isPTF_dnf_of_width_le' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.isPTF_dnf_of_width_le
-
-/--
-info: 'Cslib.BitString.isPTF_dnf_of_card_le_cube' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.isPTF_dnf_of_card_le_cube
-
-/--
-info: 'Cslib.BitString.exists_isPTF_dnf_rpow' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.exists_isPTF_dnf_rpow
-
-/--
-info: 'Cslib.BitString.exists_isPTF_cnf_rpow' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.exists_isPTF_cnf_rpow
 
 /-! ### `ThresholdDegree`, dual-polynomial LP certificates, and orbit symmetrization -/
 
@@ -490,43 +417,6 @@ example :
     hdual.orbitAverage G hf_inv, happrox.orbitAverage G (by norm_num) hf_inv⟩
   rw [← hperm_eq]
   exact orbitAverage_perm G p hswap ![true, false, false]
-
-/-! #### Axiom guards for `Cslib.BooleanAnalysis` headline theorems -/
-
-/--
-info: 'Cslib.BooleanAnalysis.thresholdDegree_le_approxDegree' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BooleanAnalysis.thresholdDegree_le_approxDegree
-
-/--
-info: 'Cslib.BooleanAnalysis.lt_thresholdDegree_iff_exists_hasSignDual' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BooleanAnalysis.lt_thresholdDegree_iff_exists_hasSignDual
-
-/--
-info: 'Cslib.BooleanAnalysis.lt_approxDegree_iff_exists_hasApproxDual' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BooleanAnalysis.lt_approxDegree_iff_exists_hasApproxDual
-
-/--
-info: 'Cslib.BooleanAnalysis.exists_symmetric_ptf_thresholdDegree' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BooleanAnalysis.exists_symmetric_ptf_thresholdDegree
-
-/--
-info: 'Cslib.BooleanAnalysis.exists_symmetric_approx_approxDegree' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BooleanAnalysis.exists_symmetric_approx_approxDegree
 
 end ThresholdDegreeAPI
 

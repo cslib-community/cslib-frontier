@@ -1,17 +1,22 @@
 /-
-Copyright (c) 2026 Mayank Rathee. All rights reserved.
+Copyright (c) 2026 Mayank Rathee, Erik Demaine. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Mayank Rathee
+Authors: Mayank Rathee, Erik Demaine
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Algebra.Polynomial.Bivariate
 import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
+import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Rat.Defs
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Tactic.ComputeDegree
+
+set_option linter.privateModule false
 
 /-!
 # Tests: Bivariate polynomial algebra and Guruswami–Sudan list decoding
@@ -45,12 +50,10 @@ Exercises `CslibFrontier.Foundations.Algebra.Polynomial.Bivariate`,
 7. **Factor refinement, weighted degree, and shared-API edge cases.** Checks `weightedDegree_mul`,
    `exists_eq_pow_mul_eval_ne_zero`, `eval_radical_primPart_eq_zero_iff`,
    `exists_eq_C_mul_prod_irreducible`, `sum_weightedDegree_le_of_eq_C_mul_prod`,
-   `Sudan.add_mul_add_one_le_of_mul` (including `S = 0`),
+   `Sudan.add_mul_add_one_le_of_mul` (both `S = 0` and nonzero `S = C X + Y`),
    `IsInterpolant.rootMultiplicity_le_of_min`, zero handling of `weightedInterpolant`, and
    `card_guruswamiSudan_le` at `k = 1`.
 -/
-
-set_option linter.privateModule false
 
 namespace CslibFrontierTests.Foundations.Data.Code.GuruswamiSudan
 
@@ -506,12 +509,11 @@ example :
     Polynomial.Bivariate.weightedDegree_le_iff.1 ((hwd_fs R hR).trans hwQ.le)⟩
 
 /-- Least-`Y`-degree root multiplicity bound (`≤ m`) on an elimination interpolant, non-vacuous
-`k = 1` list-size bound `≤ D`, `Sudan.add_mul_add_one_le_of_mul` (retaining `S = 0`), and zero
-handling of `interpolant` when no nonzero solution exists (`D = 0`). -/
+`k = 1` list-size bound `≤ D`, and zero handling of `interpolant` when no nonzero solution exists
+(`D = 0`). -/
 example :
     (interpolant points7 word7 5 2 19).rootMultiplicity 0 ≤ 5 ∧
     #(guruswamiSudan points7 word7 2 1 5) ≤ 5 ∧
-    (∀ a b, ((0 : (ZMod 5)[X][Y]).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 0) ∧
     VanishesToOrder 1 (points7 0) (word7 0) (interpolant points7 word7 1 1 0) ∧
     interpolant points7 word7 1 1 0 = 0 := by
   have hcard5 : Fintype.card (Fin 7) * (5 * (5 + 1) / 2) < #(Sudan.monomials 2 19) := by decide
@@ -519,9 +521,6 @@ example :
   have hmin : ∀ Q', IsInterpolant points7 word7 5 2 19 Q' →
       (interpolant points7 word7 5 2 19).natDegree ≤ Q'.natDegree :=
     fun _ hQ' => natDegree_weightedInterpolant_le points7 word7 (by omega) hQ'
-  have hS0 : ∀ a b, ((0 : (ZMod 5)[X][Y]).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 0 :=
-    Sudan.add_mul_add_one_le_of_mul (P := (X : (ZMod 5)[X])) (by simp)
-      (by simp)
   have hvan0 : VanishesToOrder 1 (points7 0) (word7 0) (interpolant points7 word7 1 1 0) :=
     vanishesToOrder_weightedInterpolant points7 word7 (fun _ => 1) 1 0 0
   have hzero0 : interpolant points7 word7 1 1 0 = 0 := by
@@ -548,6 +547,79 @@ example :
     · by_contra hne
       have := hwd0 a b hne
       omega
-  exact ⟨hQ.rootMultiplicity_le_of_min hmin 0, card_guruswamiSudan_le, hS0, hvan0, hzero0⟩
+  exact ⟨hQ.rootMultiplicity_le_of_min hmin 0, card_guruswamiSudan_le, hvan0, hzero0⟩
+
+/-- `Sudan.add_mul_add_one_le_of_mul` checks at both the `S = 0` boundary and the nonzero quotient
+`S = C X + Y`, verifying exact degree saturation `= 2` on tight monomials `(1, 0)` and
+`(0, 1)`. -/
+example :
+    (∀ a b, ((0 : (ZMod 5)[X][Y]).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 0) ∧
+    (∀ a b, ((C (X : (ZMod 5)[X]) + Y).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 2) ∧
+    (((C (X : (ZMod 5)[X]) + Y).coeff 0).coeff 1 ≠ 0 ∧ 1 + 1 * (0 + 1) = 2) ∧
+    (((C (X : (ZMod 5)[X]) + Y).coeff 1).coeff 0 ≠ 0 ∧ 0 + 1 * (1 + 1) = 2) := by
+  have hS0 : ∀ a b, ((0 : (ZMod 5)[X][Y]).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 0 :=
+    Sudan.add_mul_add_one_le_of_mul (P := (X : (ZMod 5)[X])) (by simp) (by simp)
+  have hSnz :
+      ∀ a b, ((C (X : (ZMod 5)[X]) + Y).coeff b).coeff a ≠ 0 → a + 1 * (b + 1) ≤ 2 := by
+    have hwd : weightedDegree 1 ((Y - C (X : (ZMod 5)[X])) * (C X + Y)) = 2 := by
+      have heq : C (X : (ZMod 5)[X]) + Y = Y - C (-X) := by
+        rw [map_neg, sub_neg_eq_add, add_comm]
+      have h1 : (Y - C (X : (ZMod 5)[X])) ≠ 0 := X_sub_C_ne_zero X
+      have h2 : (Y - C (-X : (ZMod 5)[X])) ≠ 0 := X_sub_C_ne_zero (-X)
+      rw [heq, weightedDegree_mul h1 h2,
+        weightedDegree_X_sub_C (by simp), weightedDegree_X_sub_C (by simp)]
+    exact Sudan.add_mul_add_one_le_of_mul (P := (X : (ZMod 5)[X])) (by simp)
+      (weightedDegree_le_iff.1 hwd.le)
+  have hnz0 : ((C (X : (ZMod 5)[X]) + Y).coeff 0).coeff 1 ≠ 0 := by simp
+  have hnz1 : ((C (X : (ZMod 5)[X]) + Y).coeff 1).coeff 0 ≠ 0 := by simp
+  exact ⟨hS0, hSnz, ⟨hnz0, le_antisymm (hSnz 1 0 hnz0) (by decide)⟩,
+    ⟨hnz1, le_antisymm (hSnz 0 1 hnz1) (by decide)⟩⟩
 
 end CslibFrontierTests.Foundations.Data.Code.GuruswamiSudan
+
+/-! ## Consolidated tests from `Data/Code/ReedSolomon.lean` -/
+
+/-! A checked degree-cutoff transfer over a five-point Reed–Solomon code. -/
+
+-- This module only supplies regression tests.
+
+namespace CslibFrontierTests.Code
+
+open Cslib Cslib.Code Polynomial
+
+local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
+
+private def points5 : Fin 5 → ZMod 5 := fun i => (i : ℕ)
+
+private theorem points5_injective : Function.Injective points5 := by decide
+
+private theorem points5_mem_reedSolomon : points5 ∈ reedSolomon points5 2 := by
+  simpa only [eval_X] using eval_mem_reedSolomon points5
+    (p := X) (k := 2) (by rw [degree_X]; decide)
+
+-- One corrupted coordinate contributes one error in each word. With cutoff two and
+-- multiplier X, this uses the full agreement budget to recover cutoff one.
+example : (fun _ : Fin 5 => (1 : ZMod 5)) ∈ reedSolomon points5 1 := by
+  let received (i : Fin 5) : ZMod 5 := if i = 1 then 2 else 1
+  have hu : (fun _ : Fin 5 => (1 : ZMod 5)) ∈ reedSolomon points5 2 := by
+    simpa only [eval_one] using eval_mem_reedSolomon points5
+      (p := 1) (k := 2) (by rw [degree_one]; decide)
+  have herror : hammingDist received (fun _ => 1) = 1 ∧
+      hammingDist (fun i => points5 i * received i) points5 = 1 := by decide
+  have hsize : hammingDist received (fun _ => 1) +
+      hammingDist (fun i => (X : (ZMod 5)[X]).eval (points5 i) * received i) points5 +
+        (2 + (X : (ZMod 5)[X]).natDegree) ≤ Fintype.card (Fin 5) := by
+    rw [natDegree_X, herror.1, Fintype.card_fin]
+    simp only [eval_X, herror.2, le_refl]
+  simpa only [natDegree_X] using
+    mem_reedSolomon_of_close_mul_eval points5_injective (g := X) hu points5_mem_reedSolomon hsize
+
+-- Multiplying by zero leaves the cutoff unchanged, including for a nonconstant codeword.
+example : points5 ∈ reedSolomon points5 (2 - (0 : (ZMod 5)[X]).natDegree) := by
+  apply mem_reedSolomon_of_close_mul_eval points5_injective (g := 0) (w := points5)
+    points5_mem_reedSolomon (zero_mem (reedSolomon points5 2))
+  simp only [eval_zero, zero_mul, hammingDist_self, natDegree_zero, Nat.add_zero,
+    Nat.zero_add, Fintype.card_fin]
+  decide
+
+end CslibFrontierTests.Code

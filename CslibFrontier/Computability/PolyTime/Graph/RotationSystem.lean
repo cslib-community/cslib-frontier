@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.PolyTime.PermutationTable
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
 # Native polynomial-time rotation-certificate verification
@@ -37,20 +34,9 @@ public section
 
 namespace Cslib.Complexity.Graph.RotationCertificate
 
-open Turing.MultiTapeTM
+open Turing.MultiTapeTM Cslib.PermutationTable
 
 attribute [fun_prop] encRotationCertificate_successor_polyTime encRotationCertificate_mk_polyTime
-
-/-- Saturating binary-indexed lookup in a computed framed list with a fixed fallback, scoped to
-`Cslib.Complexity.Graph.RotationCertificate` so modules using unary `List.getD` incur no extra
-`fun_prop` search branch. -/
-@[scoped fun_prop] theorem listGetD_binary_encList {α β : Type}
-    {input : α ↪ List Bool} {enc : β ↪ List Bool} (fallback : β)
-    {table : α → List β} {index : α → ℕ}
-    (ht : ComputableInPolyTime table input (encList enc))
-    (hi : ComputableInPolyTime index input encNat) :
-    ComputableInPolyTime (fun x => (table x).getD (index x) fallback) input enc :=
-  ComputableInPolyTime.listGetD_binary fallback ht hi
 
 /-- Reading the supplied binary successor table is a projection of its structure encoding. -/
 @[fun_prop] theorem computableInPolyTime_successor :
@@ -69,83 +55,8 @@ theorem incidenceVertices_polyTime :
     ComputableInPolyTime (fun x => (G x).incidenceVertices) enc (encList encNat) := by
   simpa only [Function.comp_def] using incidenceVertices_polyTime.comp hG
 
-/-- The table and unary iteration count are paired and framed before the binary start index. -/
-abbrev encRotationWalk := encProd (encProd (encList encNat) encUnary) encNat
-
-/-- Iterating a binary-indexed successor table has a native polynomial-time implementation
-for a unary number of steps, including invalid and oversized table indices. -/
-theorem computableInPolyTime_walk :
-    ComputableInPolyTime (fun x : (List ℕ × ℕ) × ℕ => walk x.1.1 x.1.2 x.2)
-      encRotationWalk encNat := by
-  have hpar : ComputableInPolyTime
-      (fun x : (List ℕ × ℕ) × ℕ => x.1.1) encRotationWalk (encList encNat) := by
-    polytime [encRotationWalk]
-  unfold walk
-  refine ComputableInPolyTime.iterateWith_of_bounded_growth
-    (count := fun x => x.1.2) (init := fun x => x.2)
-    (step := fun table i => table.getD i 0) (encState := encNat) hpar
-    (by polytime [encRotationWalk]) (by polytime [encRotationWalk])
-    (by polytime) hpar.polyBounded_length fun x state => ?_
-  by_cases hi : state < x.1.1.length
-  · rw [List.getD_eq_getElem _ _ hi]
-    exact (SizedListEncoding.length_elem_le (encA := encNat) (encL := encList encNat)
-      x.1.1 _ (List.getElem_mem hi)).trans (Nat.le_add_left _ _)
-  · rw [List.getD_eq_default _ _ (by omega)]
-    simp [encNat_apply]
-
-/-- Iterating a computed binary-indexed successor table for a computed unary step count from a
-computed binary start index is native polynomial-time. -/
-@[fun_prop] theorem computableInPolyTime_walk_comp {α : Type} {enc : α ↪ List Bool}
-    {table : α → List ℕ} {steps start : α → ℕ}
-    (ht : ComputableInPolyTime table enc (encList encNat))
-    (hs : ComputableInPolyTime steps enc encUnary)
-    (hi : ComputableInPolyTime start enc encNat) :
-    ComputableInPolyTime (fun x => walk (table x) (steps x) (start x)) enc encNat := by
-  simpa only [Function.comp_def] using computableInPolyTime_walk.comp ((ht.prod hs).prod hi)
-
-/-- Orbit input: unary dart count, binary successor list, then two binary dart indices.
-Each left part is framed by its enclosing pair. -/
-abbrev encRotationOrbit :=
-  encProd (encProd encUnary (encList encNat)) (encProd encNat encNat)
-
-/-- Bounded orbit membership is native polynomial-time on all tables. -/
-theorem computableInPolyTime_orbitBool :
-    ComputableInPolyTime (fun x : (ℕ × List ℕ) × (ℕ × ℕ) =>
-      orbitBool x.1.1 x.1.2 x.2.1 x.2.2)
-      encRotationOrbit encBool := by
-  unfold orbitBool encRotationOrbit
-  fun_prop
-
-/-- Bounded orbit scanning composes native table, binary endpoint and unary clock computations.
-The clock is explicit; the runtime certificate applies to every raw table and index, without
-a graph, permutation or certificate-validity premise. -/
-theorem orbitBool_polyTime {α : Type} {enc : α ↪ List Bool}
-    {n i j : α → ℕ} {table : α → List ℕ}
-    (hn : ComputableInPolyTime n enc encUnary)
-    (ht : ComputableInPolyTime table enc (encList encNat))
-    (hi : ComputableInPolyTime i enc encNat) (hj : ComputableInPolyTime j enc encNat) :
-    ComputableInPolyTime (fun x => orbitBool (n x) (table x) (i x) (j x)) enc encBool := by
-  simpa only [Function.comp_def] using
-    computableInPolyTime_orbitBool.comp ((hn.prod ht).prod (hi.prod hj))
-
 attribute [local fun_prop] orbitBool_polyTime
-
-/-- Enumerating `List.range (n x)` with binary-encoded entries from a computed unary count,
-scoped to `Cslib.Complexity.Graph.RotationCertificate` so unary `List.range` callers incur no
-extra `fun_prop` search branch. -/
-@[scoped fun_prop] theorem range_binary' {α : Type} {enc : α ↪ List Bool} {n : α → ℕ}
-    (hn : ComputableInPolyTime n enc encUnary) :
-    ComputableInPolyTime (fun x => List.range (n x)) enc (encList encNat) := by
-  simpa only [Function.comp_def] using ComputableInPolyTime.range_binary.comp hn
-
-/-- Testing whether a computed list enumerates every vertex of another computed list once is
-native polynomial-time. -/
-@[fun_prop] theorem _root_.Cslib.Complexity.Graph.computableInPolyTime_enumeratesBool_comp
-    {α : Type} {enc : α ↪ List Bool} {V p : α → List ℕ}
-    (hV : ComputableInPolyTime V enc (encList encNat))
-    (hp : ComputableInPolyTime p enc (encList encNat)) :
-    ComputableInPolyTime (fun x => enumeratesBool (V x) (p x)) enc encBool := by
-  simpa only [Function.comp_def] using computableInPolyTime_enumeratesBool.comp (hV.prod hp)
+attribute [local fun_prop] ComputableInPolyTime.range_binary'
 
 /-- Every part of rotation validation runs natively in polynomial time in the graph and table
 encodings, without an assumed checker, recognizer, or well-formedness hypothesis. -/

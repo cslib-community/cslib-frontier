@@ -587,7 +587,7 @@ def srGoodStep (_ : Bool) (tr : List (OracleTable 1 Bool × Fin 16))
   tr = [] → c ≠ 0
 
 theorem srIOP_rbrKS :
-    IOPRoundByRoundKnowledgeSoundness srIOP srRel srExtract srDoomed srGoodStep where
+    IOPDeterministicRoundByRoundKnowledgeSoundness srIOP srRel srExtract srDoomed srGoodStep where
   init_doomed _ := trivial
   step_doomed _ pref _ _ hd hgood := by
     cases pref with
@@ -626,7 +626,7 @@ theorem srIOP_stateRestorationSoundness :
 theorem srIOP_stateRestorationKnowledgeSoundness :
     IOPStateRestorationKnowledgeSoundness srIOP srRel srExtract
       (fun b => (b : ℝ≥0∞) * (1 / 16)) :=
-  stateRestorationKnowledgeSoundness_of_roundByRound srIOP_rbrKS srIOP_escape
+  stateRestorationKnowledgeSoundness_of_deterministicRoundByRound srIOP_rbrKS srIOP_escape
 
 /-! ### Explicit 1-Query Negative Witness for `IOPStateRestorationKnowledgeSoundness` -/
 
@@ -768,6 +768,77 @@ example :
       isCostBounded_MT_verifier_bcsSRCheater)
     bcsSR_bound_lt_half
 
+/-! ### External-`module` Transparency and Concrete `bcsToSRProver` / Coupled-Handler Evaluations -/
+
+example (rt : List Bool) :
+    bcsToSRProver srIOP encSym decSym false 16
+        (pure (true, { roots := fun _ => rt, openings := [] })) = (do
+      let c ← ProbOracleComp.query
+        ⟨true, [], bcsExtractTable decSym false [] 1 rt⟩
+      pure (true, {
+        oracles := bcsExtractOracles decSym false [] 1 (fun _ => rt),
+        chals := fun _ => c })) := by
+  have hwf : WellFormedFSQuery (Stmt := Bool) (Chal := Fin 16) 1 [] true [rt] [] :=
+    ⟨le_rfl, le_rfl, rfl, ⟨rfl, fun _ hi => (Nat.not_lt_zero _ hi).elim⟩⟩
+  have hrts : List.ofFn (fun _ : Fin 1 => rt) = [rt] := rfl
+  have hprev : List.ofFn (Fin.elim0 : Fin 0 → Fin 16) = [] := rfl
+  unfold bcsToSRProver
+  simp only [OracleComp.run_interpret_pure, pure_bind, bcsChallengesProg_succ,
+    bcsChallengesProg_zero, OracleComp.liftRight_bind, OracleComp.liftRight_pure,
+    OracleComp.liftRight_query, OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
+    bcsVerifyOpeningsProg, srIOP, List.zip_nil_right, List.mapM_nil, OracleComp.liftLeft_pure,
+    Fin.isValue]
+  dsimp only [bcsToSRHandler, StateT.run, List.lookup]
+  rw [hrts, hprev, dite_eq_left hwf]
+  simp only [bind_assoc, pure_bind, List.length_singleton]
+  refine congrArg (ProbOracleComp.query _ >>= ·) (funext fun c => ?_)
+  congr 2
+
+example (rt : List Bool) :
+    (bcsToSRHandler (Stmt := Bool) (Chal := Fin 16) 1 1 decSym false 16
+        (.inr (true, [rt], []))).run ([], []) = (do
+      let c ← ProbOracleComp.query
+        ⟨true, [], bcsExtractTable decSym false [] 1 rt⟩
+      pure (c, ([], [((true, [rt], []), c)]))) := by
+  have hwf : WellFormedFSQuery (Stmt := Bool) (Chal := Fin 16) 1 [] true [rt] [] :=
+    ⟨le_rfl, le_rfl, rfl, ⟨rfl, fun _ hi => (Nat.not_lt_zero _ hi).elim⟩⟩
+  dsimp only [bcsToSRHandler, StateT.run, List.lookup]
+  rw [dite_eq_left hwf]
+  rfl
+
+example :
+    (bcsToSRHandler (Stmt := Bool) (Chal := Fin 16) 1 1 decSym false 16
+        (.inr (true, [], []))).run ([], []) = (do
+      let c ← ProbOracleComp.sample (ProbComp.uniform (Fin 16))
+      pure (c, ([], [((true, [], []), c)]))) := by
+  have hnot : ¬ WellFormedFSQuery (Stmt := Bool) (Chal := Fin 16) 1 [] true [] [] :=
+    fun h => Nat.not_succ_le_zero 0 h.roots_pos
+  simp [bcsToSRHandler, StateT.run, hnot]
+
+example (rt : List Bool) :
+    bcsSRMemHandler 1 1 decSym false 16 (.inr (true, [rt], [])) (BCSSRState.empty, false) =
+      (PMF.uniformOfFintype (Fin 16)).map fun c =>
+        (c, (⟨[], [((true, [rt], []), c)],
+          [(true, [(bcsExtractTable decSym false [] 1 rt, c)])]⟩, false)) := by
+  have hinv : BCSCoupledInv 1 1 decSym false (⟨[], [], []⟩ : BCSSRState Bool Bool (Fin 16) 1) :=
+    bcsCoupledInv_empty 1 1 Bool Bool (Fin 16) decSym false
+  have hwf : WellFormedFSQuery (Stmt := Bool) (Chal := Fin 16) 1 [] true [rt] [] :=
+    ⟨le_rfl, le_rfl, rfl, ⟨rfl, fun _ hi => (Nat.not_lt_zero _ hi).elim⟩⟩
+  simp [bcsSRMemHandler, withBadFlag, bcsSRStepWith, BCSSRState.empty, hinv, hwf,
+    fsOutOfOrderTargets, PMF.map_comp, Function.comp_def]
+
+example (rt : List Bool) :
+    bcsSRCoupledHandler 1 1 decSym false 16 (.inr (true, [rt], [])) (BCSSRState.empty, false) =
+      (PMF.uniformOfFintype (Fin 16)).map fun c =>
+        (c, (⟨[], [((true, [rt], []), c)],
+          [(true, [(bcsExtractTable decSym false [] 1 rt, c)])]⟩, false)) := by
+  have hinv : BCSCoupledInv 1 1 decSym false (⟨[], [], []⟩ : BCSSRState Bool Bool (Fin 16) 1) :=
+    bcsCoupledInv_empty 1 1 Bool Bool (Fin 16) decSym false
+  have hwf : WellFormedFSQuery (Stmt := Bool) (Chal := Fin 16) 1 [] true [rt] [] :=
+    ⟨le_rfl, le_rfl, rfl, ⟨rfl, fun _ hi => (Nat.not_lt_zero _ hi).elim⟩⟩
+  simp [bcsSRCoupledHandler, withBadFlag, bcsSRStepWith, sriopHandler, BCSSRState.empty, hinv,
+    hwf, fsOutOfOrderTargets, PMF.map_comp, Function.comp_def]
+
 /-! ### Subtle Boundary Witness: Zero-Round `PublicCoinIOP` (`r = 0`) -/
 
 /-- Zero-round IOP checking whether the statement `x` equals `true`. -/
@@ -784,7 +855,7 @@ theorem zeroRound_unlocked (x : Bool) (tr : SRIOPTranscript 0 0 Bool (Fin 4)) :
   simp [SRIOPTranscript.toList]
 
 theorem zeroRound_rbrKS :
-    IOPRoundByRoundKnowledgeSoundness zeroRoundIOP srRel zeroRoundExtract
+    IOPDeterministicRoundByRoundKnowledgeSoundness zeroRoundIOP srRel zeroRoundExtract
       (fun _ _ => True) (fun _ _ _ _ => True) where
   init_doomed _ := trivial
   step_doomed _ _ _ _ hd _ := hd
@@ -809,7 +880,7 @@ example :
 example :
     bcsKnowledgeSoundnessGame zeroRoundIOP srRel zeroRoundExtract encSym decSym false
       (pure (false, { roots := Fin.elim0, openings := [] })) 8 true ≤ 0 := by
-  have hks := stateRestorationKnowledgeSoundness_of_roundByRound zeroRound_rbrKS
+  have hks := stateRestorationKnowledgeSoundness_of_deterministicRoundByRound zeroRound_rbrKS
     (ε_rbr := 0) (fun _ _ _ _ => by simp)
   have hbound := bcsROMKnowledgeSoundness_of_stateRestoration_of_prover_verifier hks
     decSym_encSym false 8 (P := pure (false, { roots := Fin.elim0, openings := [] }))
@@ -819,6 +890,29 @@ example :
       exact isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le zeroRoundIOP encSym false _
         (q_iop := 0) (L_path := 0) (fun _ => by simp [zeroRoundIOP]) (fun _ ho => by simp at ho)
   simpa using hbound
+
+example :
+    ProbOracleComp.runWith (sriopHandler 0 0 Bool Bool (Fin 4))
+      (bcsToSRProver zeroRoundIOP encSym decSym false 8
+        (pure (false, { roots := Fin.elim0, openings := [] }))) [] =
+      PMF.pure ((false, ⟨Fin.elim0, Fin.elim0⟩), []) := by
+  rw [← map_bcsJointExec_coupled]
+  have htr :
+      bcsExtractOracles decSym false [] 0 (Fin.elim0 : Fin 0 → List Bool) = Fin.elim0 :=
+    funext fun j => Fin.elim0 j
+  simp [bcsJointExec, BCSJointOutcome.extractedTranscript, bcsChallengesProg_zero,
+    bcsVerifyOpeningsProg, zeroRoundIOP, BCSSRState.empty, htr,
+    Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure]
+
+example :
+    (OracleComp.interpret (bcsSRMemHandler 0 0 decSym false 8)
+      (bcsExecROM zeroRoundIOP encSym
+        (pure (false, { roots := Fin.elim0, openings := [] })))).run (BCSSRState.empty, false) =
+      PMF.pure (((false, { roots := Fin.elim0, openings := [] }), false),
+        (BCSSRState.empty, false)) := by
+  rw [← bcsJointExec_map_execROM]
+  simp [bcsJointExec, bcsChallengesProg_zero, bcsVerifyOpeningsProg, zeroRoundIOP,
+    Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure]
 
 end CslibFrontierTests.Crypto.BCSStateRestoration
 
@@ -1047,7 +1141,8 @@ def romGoodStep (s : Bool × Bool) (tr : List (OracleTable 1 Bool × Bool))
       π (if c then ⟨1, by decide⟩ else ⟨0, by decide⟩) ≠ s.2
 
 theorem romIOP_rbrKS :
-    IOPRoundByRoundKnowledgeSoundness romIOP romRel romExtract romDoomed romGoodStep where
+    IOPDeterministicRoundByRoundKnowledgeSoundness romIOP romRel romExtract romDoomed
+      romGoodStep where
   init_doomed _ := trivial
   step_doomed _ pref _ _ hd hgood := by
     cases pref with
@@ -1091,7 +1186,7 @@ theorem romIOP_escape (s : Bool × Bool) (pref : List (OracleTable 1 Bool × Boo
           PMF.toOuterMeasure_uniformOfFintype_mem_list_le [badChal]
       _ = 1 / 2 := by norm_num
 
--- Concrete check of `IOPRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps`.
+-- Concrete check of `IOPDeterministicRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps`.
 example :
     let oracles := bcsExtractOracles decSym false trProver 1 honestProof.roots
     romRel (true, true) (romExtract (true, true) oracles) := by
@@ -1231,7 +1326,7 @@ def largeChalIOP : PublicCoinIOP 2 1 Bool Bool Bool (Fin 64) where
   queries _ _ := [(⟨0, by decide⟩, ⟨0, by decide⟩), (⟨1, by decide⟩, ⟨0, by decide⟩)]
   decide x chals ans :=
     match ans with
-    | [a₀, a₁] => x && (a₀ || decide (chals ⟨0, by decide⟩ = 0)) && a₁
+    | [a₀, a₁] => (x && a₀ && a₁) || decide (chals ⟨0, by decide⟩ = 0)
     | _ => false
 
 theorem largeChalIOP_complete : IOPCompleteness largeChalIOP largeRel := by
@@ -1249,7 +1344,7 @@ def largeGoodStep (_ : Bool) (tr : List (OracleTable 1 Bool × Fin 64))
   tr = [] → c ≠ 0
 
 theorem largeChalIOP_rbrKS :
-    IOPRoundByRoundKnowledgeSoundness largeChalIOP largeRel largeExtract
+    IOPDeterministicRoundByRoundKnowledgeSoundness largeChalIOP largeRel largeExtract
       largeDoomed largeGoodStep where
   init_doomed _ := trivial
   step_doomed _ pref _ _ hd hgood := by
@@ -1280,6 +1375,30 @@ theorem largeChalIOP_escape (x : Bool) (pref : List (OracleTable 1 Bool × Fin 6
             ((1 : ℝ≥0∞) / Fintype.card (Fin 64)) :=
           PMF.toOuterMeasure_uniformOfFintype_mem_list_le [0]
       _ = 1 / 64 := by simp [Fintype.card_fin]
+
+/-- Concrete soundness-escape witness at the false statement `x = false`
+(`¬ ∃ w, largeRel false w`): every interactive prover `P` succeeds in `iopInteractiveGame` with
+exact probability `1 / 64`, matching `largeChalIOP_escape`. -/
+theorem largeChalIOP_interactive_false_eq (P : InteractiveIOPProver 1 Bool (Fin 64)) :
+    iopInteractiveGame largeChalIOP false P true = 1 / 64 := by
+  have hgame :
+      iopInteractiveGame largeChalIOP false P =
+        (PMF.uniformOfFintype (Fin 64)).bind fun c : Fin 64 => PMF.pure (decide (c = 0)) := by
+    simp [iopInteractiveGame, iopRunRounds, PMF.map, Function.comp_def, iopVerify, iopAnswers,
+      largeChalIOP]
+  rw [hgame, PMF.bind_apply, tsum_eq_single (0 : Fin 64)]
+  · simp [PMF.uniformOfFintype_apply, Fintype.card_fin]
+  · intro c hc
+    simp [hc]
+
+-- Concrete cheating witness at the false statement `x = false`: `false` has no `largeRel`-witness,
+-- yet the causal prover `largeChalIOP.proveRound · false false` accepts with probability `1 / 64`.
+example :
+    ¬ (∃ w, largeRel false w) ∧
+      iopInteractiveGame largeChalIOP false
+        (InteractiveIOPProver.ofCausal fun j prev => largeChalIOP.proveRound j false false prev)
+        true = 1 / 64 :=
+  ⟨fun ⟨_, h, _⟩ => Bool.false_ne_true h, largeChalIOP_interactive_false_eq _⟩
 
 /-- Adaptive out-of-order cheating prover over `Chal = Fin 64` (`t_FS = 2`, `t_MT = 2`). -/
 def largeChalCheater :

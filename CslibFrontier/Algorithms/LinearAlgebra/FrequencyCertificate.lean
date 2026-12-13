@@ -15,7 +15,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.TraceExponential
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.List.GetD
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
@@ -79,8 +78,8 @@ angular frequencies with rational edges, by `3.141592 < π < 3.141593` (`FreqBan
 ## Decibels
 
 A rational level `L = p / q` dB bounds the gain by `10 ^ (L / 20)`, which is irrational in general.
-The bound goes through a rational `γ²`: `Cslib.LinearAlgebra.dbLe γ² L` checks
-`(γ²) ^ (10 q) ≤ 10 ^ p` exactly, so `γ² ≤ 10 ^ (L / 10)`, and `RatLTI.norm_le_db_of_gainLe`
+The bound goes through a rational `γ²`: `Cslib.LinearAlgebra.dbLe γ² L` checks `0 ≤ γ²` and
+`(γ²) ^ (10 q) ≤ 10 ^ p` exactly, so `0 ≤ γ² ≤ 10 ^ (L / 10)`, and `RatLTI.norm_le_db_of_gainLe`
 gives `‖H (ω * I) i j‖ ≤ 10 ^ (L / 20)`, the statement `20 log₁₀ ‖H‖ ≤ L` without the junk value
 `log 0 = 0`. Lower bounds are stated as `L ≤ 20 * Real.logb 10 ‖H (ω * I) i j‖`
 (`RatLTI.db_le_of_gainGe`).
@@ -134,9 +133,9 @@ singleton `[[v]]`, this gives `H 0 = v`, sign included
 
 * `Cslib.LinearAlgebra.resolventCheck_charpoly`, `RatLTI.ofCoeffList_charCoeffs`: an accepted
   resolvent computes the characteristic polynomial.
-* `RatLTI.gainDen_eq_normSq_det`, `RatLTI.gainDen_ne_zero_iff`,
-  `RatLTI.sq_norm_transferFunction`: `Q (ω²) = |det (iωI - A)|²`, and
-  `‖H (ω * I) i j‖² = N (ω²) / Q (ω²)` wherever `iωI - A` is invertible.
+* `RatLTI.gainDen_eq_normSq_det`, `RatLTI.gainDen_ne_zero_iff`, `RatLTI.gainDen_pos`,
+  `RatLTI.sq_norm_transferFunction`: `Q (ω²) = |det (iωI - A)|²`, `0 < Q (ω²)` wherever
+  `Q (ω²) ≠ 0`, and `‖H (ω * I) i j‖² = N (ω²) / Q (ω²)` wherever `iωI - A` is invertible.
 * `Cslib.LinearAlgebra.exists_mem_coverBands`: the bands of a list cover the frequency axis;
   `Cslib.LinearAlgebra.exists_mem_of_piecesCover`: accepted pieces cover an interval.
 * `FreqBand.mem_two_pi_mul`, `FreqBand.mem_ofHertz`: from hertz to angular frequency.
@@ -147,7 +146,7 @@ singleton `[[v]]`, this gives `H 0 = v`, sign included
 * `RatLTI.norm_le_db_of_gainLe`, `RatLTI.rpow_le_norm_of_gainGe`, `RatLTI.db_le_of_gainGe`:
   decibel forms.
 * `Cslib.LinearAlgebra.dbLe_eq_true_iff`, `Cslib.LinearAlgebra.dbGe_eq_true_iff`: the decibel
-  checks decide `x ≤ 10 ^ (L / 10)` and `10 ^ (L / 10) ≤ x`.
+  checks decide `0 ≤ x ∧ x ≤ 10 ^ (L / 10)` and `0 < x ∧ 10 ^ (L / 10) ≤ x`.
 * `RatLTI.sq_norm_eq_sqGainAt`: the exact squared gain at an accepted rational frequency.
 * `RatLTI.gainLeVerdict_holds`, `RatLTI.gainGeVerdict_holds`, `RatLTI.dbLeVerdict_holds`,
   `RatLTI.dbGeVerdict_holds`: each verdict is correct; `RatLTI.gainLeVerdict_violated`: an
@@ -614,8 +613,14 @@ theorem gainDen_ne_zero_iff (hc : G.resolventOk = true) (ω : ℝ) :
   rw [G.gainDen_eq_normSq_det hc, Matrix.isUnit_iff_isUnit_det, isUnit_iff_ne_zero, ne_eq,
     ne_eq, normSq_eq_zero]
 
+/-- `Q (ω²) > 0` wherever `Q (ω²) ≠ 0`, since `Q (ω²) = |χ (i ω)|² ≥ 0`. -/
+theorem gainDen_pos {ω : ℝ} (hQ : aeval (ω ^ 2) (ofCoeffList G.gainDen) ≠ 0) :
+    0 < aeval (ω ^ 2) (ofCoeffList G.gainDen) :=
+  lt_of_le_of_ne (by rw [gainDen, ← normSq_aeval]; exact normSq_nonneg _) hQ.symm
+
 /-- **Squared gain as a ratio of polynomials.** If the resolvent check accepts, then at every real
-`ω` where `i ω I - A` is invertible, `‖H (ω * I) i j‖² = N (ω²) / Q (ω²)`, and `Q (ω²) > 0`. -/
+`ω` where `i ω I - A` is invertible, `‖H (ω * I) i j‖² = N (ω²) / Q (ω²)`. See
+`RatLTI.gainDen_ne_zero_iff` and `RatLTI.gainDen_pos` for positivity of the denominator. -/
 theorem sq_norm_transferFunction (hc : G.resolventOk = true) (i : Fin p) (j : Fin m) {ω : ℝ}
     (hω : IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
       G.toSystem.A.map (algebraMap ℝ ℂ))) :
@@ -803,9 +808,7 @@ theorem gainDen_pos_of_rootFreeOn (hc : G.resolventOk = true) {B : FreqBand} (hl
         G.toSystem.A.map (algebraMap ℝ ℂ)) := by
   have hne := eval_ne_zero_of_rootFreeOn hQ (FreqBand.sq_mem_bandSet hlo hω)
   rw [eval_real] at hne
-  refine ⟨lt_of_le_of_ne ?_ hne.symm, (G.gainDen_ne_zero_iff hc ω).1 hne⟩
-  rw [gainDen, ← normSq_aeval]
-  exact normSq_nonneg _
+  exact ⟨G.gainDen_pos hne, (G.gainDen_ne_zero_iff hc ω).1 hne⟩
 
 /-- The root-free part shared by `gainLe` and `gainGe`: the resolvent is accepted, the band
 starts at `ω = 0` or above, and `Q` has no root on the squared band. -/
@@ -883,13 +886,14 @@ theorem norm_le_of_gainLe {i : Fin p} {j : Fin m} {B : FreqBand} {γ : ℚ} (hγ
   push_cast at this
   exact (pow_le_pow_iff_left₀ (norm_nonneg _) (by exact_mod_cast hγ) two_ne_zero).1 this
 
-/-- **Lower gain bound** `γ ≤ ‖H (ω * I) i j‖` on the band, from `gainGe` with `γ²`. -/
-theorem le_norm_of_gainGe {i : Fin p} {j : Fin m} {B : FreqBand} {γ : ℚ} (hγ : 0 ≤ γ)
+/-- **Lower gain bound** `γ ≤ ‖H (ω * I) i j‖` on the band, from `gainGe` with `γ²`. No sign
+condition on `γ` is needed: a negative `γ` is below every norm. -/
+theorem le_norm_of_gainGe {i : Fin p} {j : Fin m} {B : FreqBand} {γ : ℚ}
     (h : G.gainGe i j B (γ ^ 2) = true) {ω : ℝ} (hω : B.Mem ω) :
     (γ : ℝ) ≤ ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ := by
   have := G.le_sq_norm_of_gainGe h hω
   push_cast at this
-  exact (pow_le_pow_iff_left₀ (by exact_mod_cast hγ) (norm_nonneg _) two_ne_zero).1 this
+  exact (le_abs_self _).trans (abs_le_of_sq_le_sq this (norm_nonneg _))
 
 end RatLTI
 

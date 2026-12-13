@@ -112,6 +112,7 @@ recovery is polynomial-time with the precision, the shift, the parameters and `2
 namespace Cslib.Circuits.Frontier.NativeRecovery
 
 open Cslib.GaloisRingArith Polynomial Finset
+open Cslib.ForMathlib.Polynomial (hermiteBasis)
 open scoped TensorNetwork
 
 /-! ### Nodes -/

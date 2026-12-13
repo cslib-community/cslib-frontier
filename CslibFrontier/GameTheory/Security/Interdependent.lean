@@ -144,7 +144,7 @@ agent `i`. -/
   ∏ j ∈ (univ.erase i).filter (fun j => !s j), (1 - G.contagion j i)
 
 /-- Probability `1 - noContagionProb i s` that at least one unprotected peer contaminates `i`. -/
-def contagionProb (i : ι) (s : ι → Bool) : ℝ :=
+@[expose] def contagionProb (i : ι) (s : ι → Bool) : ℝ :=
   1 - G.noContagionProb i s
 
 /-- Critical protection cost `c_i(s_{-i}) = p_i L_i · noContagionProb i s` ([HealKunreuther2007],
@@ -236,7 +236,9 @@ theorem noContagionProb_le_one (h0 : ∀ j i, 0 ≤ G.contagion j i)
     G.noContagionProb i s ≤ 1 :=
   prod_le_one₀ (fun j _ => sub_nonneg.mpr (h1 j i)) fun j _ => sub_le_self 1 (h0 j i)
 
-private theorem contagionProb_nonneg (h0 : ∀ j i, 0 ≤ G.contagion j i)
+/-- The contagion probability `G.contagionProb i s` is nonnegative whenever all pairwise
+contagion probabilities lie in `[0, 1]`. -/
+theorem contagionProb_nonneg (h0 : ∀ j i, 0 ≤ G.contagion j i)
     (h1 : ∀ j i, G.contagion j i ≤ 1) (i : ι) (s : ι → Bool) :
     0 ≤ G.contagionProb i s :=
   sub_nonneg.mpr (G.noContagionProb_le_one h0 h1 i s)
@@ -260,7 +262,7 @@ theorem criticalCost_mono (hp : ∀ i, 0 ≤ G.directProb i) (hL : ∀ i, 0 ≤ 
 
 /-- Synchronous deterministic best-response map: player `i` invests iff
 `investCost i ≤ criticalCost i s`. -/
-noncomputable def bestResponse (s : ι → Bool) : ι → Bool :=
+@[expose] noncomputable def bestResponse (s : ι → Bool) : ι → Bool :=
   fun i => decide (G.investCost i ≤ G.criticalCost i s)
 
 theorem bestResponse_mono (hp : ∀ i, 0 ≤ G.directProb i) (hL : ∀ i, 0 ≤ G.loss i)
@@ -317,7 +319,7 @@ private theorem iterate_fixed_of_monotone_extensive {f : (ι → Bool) → (ι �
   rw [card_univ] at hle
   omega
 
-/-- **Heal–Kunreuther Theorem 1, constructive least pure Nash equilibrium**
+/-- **Heal–Kunreuther Theorem 1, constructive pure Nash equilibrium**
 ([HealKunreuther2007], §3, Theorem 1, p. 9): iterating synchronous best response `|ι|` times from
 `fun _ => false` produces a pure Nash equilibrium of `G.toCostGame`. -/
 theorem isPureNash_iterate_bestResponse_bot (hp : ∀ i, 0 ≤ G.directProb i)

@@ -191,7 +191,7 @@ theorem mem_NP_of_tableCheck {A : Set α} {check : α × List Bool → Bool}
     (hsound : ∀ a table, check (a, table) = true → a ∈ A) :
     A ∈ NP enc := by
   obtain ⟨p, hlength⟩ := (isPolyTime_queryTable hV hcoins).polyBounded_length.exists_polynomial
-  refine ⟨p, check, hcheck, fun a => ⟨fun ha => ?_,
+  refine mem_NP.2 ⟨p, check, hcheck, fun a => ⟨fun ha => ?_,
     fun ⟨table, _, htable⟩ => hsound a table htable⟩⟩
   obtain ⟨proof, hproof⟩ := hcomplete a ha
   let table := answers proof (V.queryTable a)

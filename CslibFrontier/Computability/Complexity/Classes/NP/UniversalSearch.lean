@@ -16,9 +16,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Cl
 import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.NP.SelfReduction
 import CslibFrontier.Computability.Complexity.Classes.P.Complement
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.UnboundedSearch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -295,13 +294,11 @@ theorem exists_native_levinSearch {enc : α ↪ List Bool} {V : α × List Bool 
           (C * (K + (enc a).length + 1) ^ D)
           (C * (K + (enc a).length + 1) ^ D) := by
     intro a K hK
-    have hex : ∃ m, (levinStage enc V a m).isSome := ⟨K, hK⟩
-    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (Nat.find_spec hex)
-    have hrun := hfirst a _ w
-      (fun m hm => Option.not_isSome_iff_eq_none.mp (Nat.find_min hex hm)) hw
-    have hle : C * (Nat.find hex + (enc a).length + 1) ^ D ≤ C * (K + (enc a).length + 1) ^ D := by
-      have := Nat.find_min' hex hK
-      gcongr
+    obtain ⟨m₀, hm₀K, hm₀, hmin⟩ :=
+      Nat.exists_least_le (P := fun m => (levinStage enc V a m).isSome) hK
+    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hm₀
+    have hrun := hfirst a m₀ w (fun m hm => Option.not_isSome_iff_eq_none.mp (hmin m hm)) hw
+    have hle : C * (m₀ + (enc a).length + 1) ^ D ≤ C * (K + (enc a).length + 1) ^ D := by gcongr
     exact ⟨w, verifier_of_levinStage_eq_some hw, hrun.1, hrun.2.1.mono hle, hrun.2.2.mono hle⟩
   have hhalts (a) : tm.Halts (enc a) ↔ ∃ w, V (a, w) = true := by
     simp only [hhalts₀, ← exists_levinStage_eq_some_iff (enc := enc), Option.isSome_iff_exists]

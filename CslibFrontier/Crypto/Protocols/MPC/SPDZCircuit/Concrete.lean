@@ -76,6 +76,15 @@ Resource-indexed concrete privacy (`Game.IndistinguishableWithin`), `MACCheck` s
   `Cslib.Crypto.Protocols.MPC.SPDZ.not_indistinguishableWithin_spdzOnline_fullCoalition`,
   `Cslib.Crypto.Protocols.MPC.SPDZ.not_indistinguishableWithin_detZeroTriple`: exact sharpness
   refutations over arbitrary `{Within}`.
+
+## Implementation notes
+
+* All positive concrete bounds (`Game.IndistinguishableWithin`, `Game.SuccWithin`) lift the exact
+  `PMF` simulation and `ENNReal` cheating bounds from `SPDZCircuit` uniformly over an arbitrary
+  resource predicate `Within`, converting `ENNReal` bounds to `ℝ≥0` via `ennreal_to_nnreal`.
+* Sharpness refutations instantiate explicit distinguishers (`zeroShiftMacAdversary`,
+  `fullCoalitionMaskDistinguisher`, `detZeroTripleDistinguisher`) and apply
+  `Game.SuccWithin.not_of_lt` / `Game.IndistinguishableWithin.not_of_lt`.
 -/
 
 public section
@@ -85,11 +94,13 @@ namespace Cslib.Crypto.Protocols.MPC.SPDZ
 open Cslib.Circuits Cslib.Probability Cslib.ProbComp Cslib.Crypto
 open scoped ENNReal NNReal
 
+variable {q m inCount outCount : ℕ}
+
 section OnlinePrivacy
 
 /-- Concrete real online-phase transcript distinguishing game for circuit `C`, coalition `I`, key
 `alpha`, and secret-shared inputs `inputs`. -/
-@[expose] noncomputable def spdzOnlineRealGame {q m inCount outCount : ℕ} [NeZero q]
+@[expose] noncomputable def spdzOnlineRealGame [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m)) (alpha : ZMod q) (inputs : Fin inCount → AuthShare q m)
     (D : AuthCircuitOnlineView C I → ProbComp Bool) (_n : ℕ) : Game :=
@@ -97,7 +108,7 @@ section OnlinePrivacy
 
 /-- Concrete simulated online-phase transcript distinguishing game receiving only corrupt input
 shares and true circuit output. -/
-@[expose] noncomputable def spdzOnlineSimGame {q m inCount outCount : ℕ} [NeZero q]
+@[expose] noncomputable def spdzOnlineSimGame [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m)) (inputs : Fin inCount → AuthShare q m)
     (D : AuthCircuitOnlineView C I → ProbComp Bool) (_n : ℕ) : Game :=
@@ -111,7 +122,7 @@ with error `0` over arbitrary `{Within}` (passive / honest-opening `mulShifts = 
 ideal `sampleCircuitTriples`, `AuthCircuitOnlineView` omitting honest output-opening shares /
 `MACCheck` / corrupt key shares, and uncertified `noncomputable` `ProbComp` simulator
 `spdzOnlineSim`, `#5829`, `#5293`). -/
-theorem indistinguishableWithin_spdzOnlineGame {q m inCount outCount : ℕ} [NeZero q]
+theorem indistinguishableWithin_spdzOnlineGame [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     {I : Finset (Fin m)} (hI : I ≠ Finset.univ) (alpha : ZMod q)
     (inputs : Fin inCount → AuthShare q m)
@@ -126,7 +137,7 @@ theorem indistinguishableWithin_spdzOnlineGame {q m inCount outCount : ℕ} [NeZ
 
 /-- Concrete real game exposing the full vector of opened Beaver masks
 `evalAuthCircuit.openedMasks`. -/
-@[expose] noncomputable def openedMasksRealGame {q m inCount outCount : ℕ} [NeZero q]
+@[expose] noncomputable def openedMasksRealGame [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (alpha : ZMod q) (inputs : Fin inCount → AuthShare q m)
     (D : (ProgramMulGate C.program → ZMod q × ZMod q) → ProbComp Bool) (_n : ℕ) : Game :=
@@ -136,7 +147,7 @@ theorem indistinguishableWithin_spdzOnlineGame {q m inCount outCount : ℕ} [NeZ
 
 /-- Concrete ideal uniform opened-masks game over `(ProgramMulGate C.program → ZMod q × ZMod q)`.
 -/
-@[expose] noncomputable def openedMasksIdealGame {q inCount outCount : ℕ} [NeZero q]
+@[expose] noncomputable def openedMasksIdealGame [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (D : (ProgramMulGate C.program → ZMod q × ZMod q) → ProbComp Bool) (_n : ℕ) : Game :=
   (PMF.uniformOfFintype (ProgramMulGate C.program → ZMod q × ZMod q)).bind fun ms =>
@@ -145,7 +156,7 @@ theorem indistinguishableWithin_spdzOnlineGame {q m inCount outCount : ℕ} [NeZ
 /-- **Concrete `0`-error opened-mask uniformity**: opened multiplication masks under ideal
 `sampleCircuitTriples` (`#5829`) are concretely indistinguishable from uniform with error `0` over
 arbitrary `{Within}` (for `m ≠ 0`). -/
-theorem indistinguishableWithin_openedMasks {q m inCount outCount : ℕ} [NeZero q] [NeZero m]
+theorem indistinguishableWithin_openedMasks [NeZero q] [NeZero m]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (alpha : ZMod q) (inputs : Fin inCount → AuthShare q m)
     {Resource : Type*}
@@ -160,7 +171,7 @@ theorem indistinguishableWithin_openedMasks {q m inCount outCount : ℕ} [NeZero
 /-- **Concrete `0`-error input independence of opened masks**: any two input tuples produce
 `0`-indistinguishable opened mask distributions over arbitrary `{Within}` (including `m = 0`, where
 opened masks are identically `(0, 0)`). -/
-theorem indistinguishableWithin_openedMasks_inputs {q m inCount outCount : ℕ} [NeZero q]
+theorem indistinguishableWithin_openedMasks_inputs [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (alpha₁ alpha₂ : ZMod q) (inputs₁ inputs₂ : Fin inCount → AuthShare q m)
     {Resource : Type*}
@@ -193,7 +204,7 @@ section MacCheckSoundness
 
 /-- Standalone `MACCheck` cheating-equation game under static additive shifts for tampered circuit
 evaluation (`#5829`). -/
-@[expose] noncomputable def spdzMacCheckSoundGame {q m inCount outCount : ℕ} [NeZero q]
+@[expose] noncomputable def spdzMacCheckSoundGame [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (inputs : Fin inCount → AuthShare q m)
     (triples : ProgramMulGate C.program → AuthTriple q m)
@@ -207,7 +218,7 @@ evaluation (`#5829`). -/
 additive shift (fixed before `alpha` and `e`) producing a false output opening satisfies the
 standalone `MACCheck` cheating equation with probability at most `2 / q` over arbitrary `{Within}`
 (does not model `macCheckProtocol`, coin-flipping, commitments, or adaptive tampering, `#5829`). -/
-theorem succWithin_spdzMacCheckSoundGame {q m inCount outCount : ℕ}
+theorem succWithin_spdzMacCheckSoundGame
     [Fact (Nat.Prime q)] [NeZero m]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (inputs : Fin inCount → AuthShare q m)
@@ -237,7 +248,7 @@ section Attacks
 /-- **Sharp `(2 * q - 1) / (q * q)` MAC-forgery probability (`zeroShiftMacAdversary`)**: even
 against nonzero circuit cheating errors, choosing zero shift wins `spdzMacCheckSoundGame` with exact
 probability `((2 * q - 1 : ℕ) : ℝ≥0) / (q * q)` (strictly above `1 / q` for prime `q`). -/
-theorem succProbability_spdzMacCheckSoundGame_zeroShift {q m inCount outCount : ℕ}
+theorem succProbability_spdzMacCheckSoundGame_zeroShift
     [Fact (Nat.Prime q)] [NeZero m]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (inputs : Fin inCount → AuthShare q m)
@@ -260,7 +271,7 @@ theorem succProbability_spdzMacCheckSoundGame_zeroShift {q m inCount outCount : 
 `zeroShiftMacAdversary`, `spdzMacCheckSoundGame` fails every concrete bound strictly below
 `((2 * q - 1 : ℕ) : ℝ≥0) / (q * q)` (note `(q : ℝ≥0)⁻¹ < ((2 * q - 1 : ℕ) : ℝ≥0) / (q * q)`
 for prime `q`). -/
-theorem not_succWithin_spdzMacCheckSoundGame_zeroShift {q m inCount outCount : ℕ}
+theorem not_succWithin_spdzMacCheckSoundGame_zeroShift
     [Fact (Nat.Prime q)] [NeZero m]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (inputs : Fin inCount → AuthShare q m)
@@ -284,7 +295,7 @@ theorem not_succWithin_spdzMacCheckSoundGame_zeroShift {q m inCount outCount : �
 /-- Full-coalition (`I = Finset.univ`) left-wire secret recovery distinguisher for gate `g`:
 recovers the secret on `mulLeftWire g` from `corruptTriples` and `mulMsgs` and tests equality
 with `target`. -/
-@[expose] def fullCoalitionMaskDistinguisher {q m inCount outCount : ℕ}
+@[expose] def fullCoalitionMaskDistinguisher
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (g : ProgramMulGate C.program) (target : ZMod q)
     (v : AuthCircuitOnlineView C (Finset.univ : Finset (Fin m))) : ProbComp Bool :=
@@ -292,7 +303,7 @@ with `target`. -/
     ((∑ i : Fin m, (v.corruptTriples g).aVal ⟨i, Finset.mem_univ i⟩) +
       (∑ j : Fin m, (v.mulMsgs g j).1) = target))
 
-private theorem eval_fullCoalitionMaskDistinguisher {q m inCount outCount : ℕ}
+private theorem eval_fullCoalitionMaskDistinguisher
     [NeZero q] [NeZero m]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (g : ProgramMulGate C.program) (target alpha : ZMod q)
@@ -321,16 +332,16 @@ private theorem eval_fullCoalitionMaskDistinguisher {q m inCount outCount : ℕ}
   have hvalid : ∀ g', (triples g').Valid alpha :=
     mem_support_sampleCircuitTriples_valid C alpha htriples
   have htrace := (evalAuthCircuit_secret C inputs triples
-    (fun g' => (hvalid g').right.right.right)).1 (mulLeftWire g)
-  simp only [Function.comp_def, fullCoalitionMaskDistinguisher, AuthTriple.restrict,
-    Finset.restrict_def, ProbComp.eval_pure]
+    (fun g' => (hvalid g').secret_mul)).wireShares_secret (mulLeftWire g)
+  simp only [Function.comp_def, fullCoalitionMaskDistinguisher, AuthCircuitOnlineView.ofResult,
+    AuthTriple.restrict, Finset.restrict_def, ProbComp.eval_pure]
   rw [hsum_left triples, htrace]
 
 /-- **Exact `= 1` full-coalition mask-leakage break**: when all parties are corrupted
 (`I = Finset.univ`), `fullCoalitionMaskDistinguisher` recovers the secret input to multiplication
 gate `g` directly from `spdzOnlineRealGame C Finset.univ` (even on distinct inputs yielding
 identical circuit outputs), refuting concrete input privacy below `1` over arbitrary `{Within}`. -/
-theorem not_indistinguishableWithin_spdzOnline_fullCoalition {q m inCount outCount : ℕ}
+theorem not_indistinguishableWithin_spdzOnline_fullCoalition
     [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (g : ProgramMulGate C.program) (alpha : ZMod q)
@@ -368,20 +379,16 @@ theorem not_indistinguishableWithin_spdzOnline_fullCoalition {q m inCount outCou
 
 /-- Deterministic zero-triple online execution (`triples _ = default`): models failing to randomize
 Beaver masks across an arithmetic circuit. -/
-@[expose] noncomputable def detZeroTripleOnlineGame {q m inCount outCount : ℕ}
+@[expose] noncomputable def detZeroTripleOnlineGame
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m)) (inputs : Fin inCount → AuthShare q m)
     (D : AuthCircuitOnlineView C I → ProbComp Bool) (_n : ℕ) : Game :=
-  let res := evalAuthCircuit C inputs (fun _ => default)
-  ProbComp.eval (D {
-    corruptTriples := fun _ => (default : AuthTriple q m).restrict I
-    mulMsgs := fun g j => ((res.dShares g).valShares j, (res.eShares g).valShares j)
-    corruptOutputs := fun j => CorruptAuthShare.ofAuthShare I (res.outputShares j)
-    publicOutputs := res.openedOutputs })
+  ProbComp.eval (D (AuthCircuitOnlineView.ofResult I (fun _ => default)
+    (evalAuthCircuit C inputs (fun _ => default))))
 
 /-- Distinguisher reading opened left multiplication mask `ε_g = ∑ j, mulMsgs g j .1` under
 deterministic zero triples (`detZeroTripleOnlineGame`), effective even for `I = ∅`. -/
-@[expose] def detZeroTripleDistinguisher {q m inCount outCount : ℕ}
+@[expose] def detZeroTripleDistinguisher
     (C : Circuit (arithSignature (ZMod q)) inCount outCount) (I : Finset (Fin m))
     (g : ProgramMulGate C.program) (target : ZMod q)
     (v : AuthCircuitOnlineView C I) : ProbComp Bool :=
@@ -390,7 +397,7 @@ deterministic zero triples (`detZeroTripleOnlineGame`), effective even for `I = 
 /-- **Exact `= 1` mask-leakage break with zero triples (`I = ∅` inclusive)**: without randomizing
 triples, opened masks reveal secret multiplication inputs directly with advantage `1` over
 arbitrary `{Within}`. -/
-theorem not_indistinguishableWithin_detZeroTriple {q m inCount outCount : ℕ}
+theorem not_indistinguishableWithin_detZeroTriple
     (C : Circuit (arithSignature (ZMod q)) inCount outCount) (I : Finset (Fin m))
     (g : ProgramMulGate C.program) (inputs₁ inputs₂ : Fin inCount → AuthShare q m)
     (hne :
@@ -415,8 +422,9 @@ theorem not_indistinguishableWithin_detZeroTriple {q m inCount outCount : ℕ}
       Finset.sum_eq_zero fun _ _ => rfl
     rw [AuthShare.secret_sub, ha0, sub_zero]
   refine Game.IndistinguishableWithin.not_of_lt n res _ hD ?_
-  simpa [detZeroTripleOnlineGame, detZeroTripleDistinguisher, hmask inputs₁, hmask inputs₂,
-    res₁, hne.symm, Game.advantage_pure_of_ne Bool.false_ne_true.symm] using hε
+  simpa [detZeroTripleOnlineGame, detZeroTripleDistinguisher, AuthCircuitOnlineView.ofResult,
+    hmask inputs₁, hmask inputs₂, res₁, hne.symm,
+    Game.advantage_pure_of_ne Bool.false_ne_true.symm] using hε
 
 end Attacks
 

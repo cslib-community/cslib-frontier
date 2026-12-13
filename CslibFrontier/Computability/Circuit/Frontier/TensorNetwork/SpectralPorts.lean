@@ -25,7 +25,10 @@ local restrictions is a restriction of their direct sum. Thus graphs passing the
 also pass the paper's test. For the local class, the finite tests are equivalent to tests in
 complete CAT(0) price spaces. Squared-distance inequalities are closed under limits and
 positive rescaling, and every finite price is the pullback of the metric of such a space by
-[AnthropicVPVNP2026, Proposition C.3].
+[AnthropicVPVNP2026, Proposition C.3]. Pulling back spectral points along a field embedding
+preserves binary wire exponents, so both `RotationMap.HasWirePoincareBound.of_ringHom` and
+`PartyTensor.HasPorts.of_ringHom` ascend along arbitrary field embeddings without changing the
+graphs or constant.
 -/
 
 public section
@@ -65,6 +68,14 @@ identify parties. -/
   ∀ (I : Type) [Fintype I] [DecidableEq I] (F : PartyTensor.SpectralPoint K I) (f : V → I),
     (𝔼 i, 𝔼 j, F.wireExponent (f i) (f j) ^ 2) ≤
       b * 𝔼 p : V × D, F.wireExponent (f p.1) (f (G.rot p).1) ^ 2
+
+/-- A graph passing the wire test over the smaller field passes it over every
+extension, with the same constant and the same number of parties. -/
+theorem HasWirePoincareBound.of_ringHom {G : RotationMap V D} {K L : Type} [Field K] [Field L]
+    {b : ℝ} (h : G.HasWirePoincareBound K b) (φ : K →+* L) : G.HasWirePoincareBound L b := by
+  intro I _ _ F f
+  simpa only [PartyTensor.SpectralPoint.wireExponent_comapScalars] using
+    h I (F.comapScalars φ) f
 
 /-- Passing from wire exponents to finite price tables preserves a squared Poincaré bound.
 This applies to placements in price metrics of any cardinality and universe. -/
@@ -125,6 +136,14 @@ on all finite binary-wire exponents over `K`. This implies the port condition of
   ∃ (D : Type) (_ : Fintype D) (_ : Nonempty D) (b : ℝ), 0 ≤ b ∧
     ∀ n : ℕ, ∃ (V : Type) (_ : Fintype V) (_ : Nonempty V) (G : RotationMap V D),
       n ≤ Fintype.card V ∧ G.HasWirePoincareBound K b
+
+/-- Library ports ascend along arbitrary field embeddings without changing the graphs. -/
+theorem HasPorts.of_ringHom {K L : Type} [Field K] [Field L]
+    (h : HasPorts K) (φ : K →+* L) : HasPorts L := by
+  obtain ⟨D, dD, nD, b, hb, h⟩ := h
+  refine ⟨D, dD, nD, b, hb, fun n => ?_⟩
+  obtain ⟨V, fV, nV, G, hv, hG⟩ := h n
+  exact ⟨V, fV, nV, G, hv, hG.of_ringHom φ⟩
 
 /-- The same port graphs and constants work for finite spectral points and the family of
 complete CAT(0) price spaces over the field. -/

@@ -11,12 +11,9 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 
 import CslibFrontier.Logics.FirstOrder.DefinitionalExpansion
 import CslibFrontier.Logics.FirstOrder.Ordered.Addition
+import CslibFrontier.Logics.FirstOrder.Ordered.BitFromArithmetic.PowTwoWitness
 import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication
 import CslibFrontier.Tactic.FirstOrder.Simp
-import Mathlib.Algebra.Ring.GeomSum
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Nat.Factorization.Basic
-import Mathlib.Data.Nat.GCD.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -127,347 +124,19 @@ instance arithStructure (n : ℕ) : arithLanguage.Structure (Fin n) where
     | .add, v => (v 0).val + (v 1).val = (v 2).val
     | .mul, v => (v 0).val * (v 1).val = (v 2).val
 
-/-! ### Elementary number-theoretic characterization of `y = 2 ^ k` on `{0, …, n - 1}` -/
-
-private lemma dvd_two_pow_even {k d : ℕ} (hd : 1 < d) (hdx : d ∣ 2 ^ k) : 2 ∣ d := by
-  obtain ⟨i, -, rfl⟩ := (Nat.dvd_prime_pow Nat.prime_two).mp hdx
-  cases i with
-  | zero => omega
-  | succ i => exact ⟨2 ^ i, by ring⟩
-
-private lemma isPowTwo_iff_forall_dvd_even (x : ℕ) :
-    (∃ k : ℕ, x = 2 ^ k) ↔ 1 ≤ x ∧ ∀ d : ℕ, 1 < d → d ∣ x → 2 ∣ d := by
-  refine ⟨?_, ?_⟩
-  · rintro ⟨k, rfl⟩
-    exact ⟨Nat.one_le_two_pow, fun _ hd hdx ↦ dvd_two_pow_even hd hdx⟩
-  · induction x using Nat.strong_induction_on with
-    | ind x ih =>
-      rintro ⟨hx1, hdiv⟩
-      by_cases hx_eq : x = 1
-      · exact ⟨0, by simp [hx_eq]⟩
-      · obtain ⟨y, rfl⟩ := hdiv x (by omega) (dvd_refl x)
-        obtain ⟨k, rfl⟩ := ih y (by omega)
-          ⟨by omega, fun d hd hdy ↦ hdiv d hd (dvd_mul_of_dvd_right hdy 2)⟩
-        exact ⟨k + 1, by ring⟩
-
-private lemma geom_two_pow_mod (B s : ℕ) (hB : 2 ≤ B) :
-    ((B ^ s - 1) / (B - 1)) % (B - 1) = s % (B - 1) := by
-  rw [← Nat.geomSum_eq hB s]
-  have hBmod : B % (B - 1) = 1 % (B - 1) := by
-    set m := B - 1
-    rw [show B = 1 + m * 1 by omega, Nat.add_mul_mod_self_left]
-  have hpow_mod (i : ℕ) : B ^ i % (B - 1) = 1 % (B - 1) := by
-    rw [Nat.pow_mod, hBmod, ← Nat.pow_mod, one_pow]
-  induction s with
-  | zero => simp
-  | succ k ih => rw [Finset.sum_range_succ, Nat.add_mod, ih, hpow_mod k, ← Nat.add_mod]
-
-private lemma geom_quot_mod_eq {B T s : ℕ} (hB : 2 ≤ B)
-    (hT : (B - 1) * T + 1 = B ^ s) (hs : s < B - 1) :
-    T % (B - 1) = s := by
-  have hTeq : T = (B ^ s - 1) / (B - 1) := by
-    rw [← hT, Nat.add_sub_cancel, Nat.mul_div_cancel_left _ (by omega)]
-  rw [hTeq, geom_two_pow_mod B s hB, Nat.mod_eq_of_lt hs]
-
-private lemma self_lt_two_pow_sub_one {m : ℕ} (hm : 2 ≤ m) : m < 2 ^ m - 1 := by
-  have hlt : m + 1 < 2 ^ m := by
-    induction m, hm using Nat.le_induction with
-    | base => decide
-    | succ k hk ih => rw [pow_succ]; omega
-  omega
-
-private def IsMinBaseWitness (n B P T : ℕ) : Prop :=
-  1 < P ∧ P < n ∧ P * B < n ∧ (∃ a, P = 2 ^ a) ∧
-    (B - 1) * T + 1 = P ∧ (2 * B - 1) ∣ (P * B - 1) ∧
-    ∀ Q : ℕ, 1 < Q → Q < P → (∃ a, Q = 2 ^ a) →
-      ¬((B - 1) ∣ (Q - 1) ∧ (2 * B - 1) ∣ (Q * B - 1))
-
-private lemma isMinBaseWitness_eq {n m P T : ℕ} (hm : 2 ≤ m)
-    (hw : IsMinBaseWitness n (2 ^ m) P T) :
-    P = 2 ^ (m * m) ∧ T % (2 ^ m - 1) = m ∧ 2 ^ (m * (m + 1)) < n := by
-  obtain ⟨hP1, _, hPBn, ⟨a, rfl⟩, hPT, hPB_dvd, hmin⟩ := hw
-  obtain ⟨s, rfl⟩ := (Nat.pow_sub_one_dvd_pow_sub_one_iff (b := m) one_lt_two).mp
-    ⟨T, by rw [← hPT, Nat.add_sub_cancel]⟩
-  have hs1 : 1 ≤ s := by
-    rcases s with _ | s
-    · simp at hP1
-    · omega
-  have hPB_eq : 2 ^ (m * s) * 2 ^ m = 2 ^ (m * (s + 1)) := by rw [← pow_add]; ring_nf
-  have h2B_eq : 2 * 2 ^ m = 2 ^ (m + 1) := by ring
-  rw [hPB_eq, h2B_eq, Nat.pow_sub_one_dvd_pow_sub_one_iff one_lt_two] at hPB_dvd
-  have hcop : Nat.Coprime (m + 1) m := by simp
-  have hge : m + 1 ≤ s + 1 := Nat.le_of_dvd (by omega) (hcop.dvd_of_dvd_mul_left hPB_dvd)
-  have hsm : s = m := by
-    by_contra hne
-    have hQ1 : 1 < 2 ^ (m * m) := Nat.one_lt_pow (by positivity) (by decide)
-    have hQlt : 2 ^ (m * m) < 2 ^ (m * s) :=
-      Nat.pow_lt_pow_right (by decide) (Nat.mul_lt_mul_of_pos_left (by omega) (by omega))
-    refine hmin (2 ^ (m * m)) hQ1 hQlt ⟨m * m, rfl⟩
-      ⟨(Nat.pow_sub_one_dvd_pow_sub_one_iff one_lt_two).mpr ⟨m, rfl⟩, ?_⟩
-    rw [show 2 ^ (m * m) * 2 ^ m = 2 ^ ((m + 1) * m) by rw [← pow_add]; ring_nf, h2B_eq]
-    exact (Nat.pow_sub_one_dvd_pow_sub_one_iff one_lt_two).mpr ⟨m, rfl⟩
-  subst hsm
-  have hB4 : 4 ≤ 2 ^ s := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hm
-  exact ⟨rfl, geom_quot_mod_eq (by omega) (by rwa [← pow_mul]) (self_lt_two_pow_sub_one hm),
-    by rwa [← hPB_eq]⟩
-
-private lemma exists_isMinBaseWitness {n d : ℕ} (hd : 2 ≤ d) (hbound : 2 ^ (d * (d + 1)) < n) :
-    ∃ T : ℕ, T < n ∧ IsMinBaseWitness n (2 ^ d) (2 ^ (d * d)) T ∧
-      d = T % (2 ^ d - 1) := by
-  obtain ⟨T, hT⟩ := (Nat.pow_sub_one_dvd_pow_sub_one_iff one_lt_two).mpr ⟨d, rfl⟩
-  have hB4 : 4 ≤ 2 ^ d := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hd
-  have hPB_eq : 2 ^ (d * d) * 2 ^ d = 2 ^ (d * (d + 1)) := by rw [← pow_add]; ring_nf
-  have hPn : 2 ^ (d * d) < n :=
-    (Nat.pow_lt_pow_right (by decide : 1 < 2) (by nlinarith : d * d < d * (d + 1))).trans hbound
-  have hP1 : 1 < 2 ^ (d * d) := Nat.one_lt_pow (by nlinarith) (by decide)
-  have hPT : (2 ^ d - 1) * T + 1 = 2 ^ (d * d) := by omega
-  have hTn : T < n := by
-    have : T ≤ (2 ^ d - 1) * T := Nat.le_mul_of_pos_left T (by omega)
-    omega
-  refine ⟨T, hTn, ⟨hP1, hPn, hPB_eq.trans_lt hbound, ⟨d * d, rfl⟩, hPT, ?_, ?_⟩,
-    (geom_quot_mod_eq (by omega) (by rwa [← pow_mul]) (self_lt_two_pow_sub_one hd)).symm⟩
-  · rw [hPB_eq, show 2 * 2 ^ d = 2 ^ (d + 1) by ring,
-      Nat.pow_sub_one_dvd_pow_sub_one_iff one_lt_two]
-    exact ⟨d, by ring⟩
-  · rintro Q hQ1 hQP ⟨a, rfl⟩ ⟨hd1, hd2⟩
-    obtain ⟨s, rfl⟩ := (Nat.pow_sub_one_dvd_pow_sub_one_iff one_lt_two).mp hd1
-    have hs1 : 1 ≤ s := Nat.pos_of_ne_zero fun h0 ↦ by subst h0; simp at hQ1
-    rw [show 2 ^ (d * s) * 2 ^ d = 2 ^ (d * (s + 1)) by rw [← pow_add]; ring_nf,
-      show 2 * 2 ^ d = 2 ^ (d + 1) by ring, Nat.pow_sub_one_dvd_pow_sub_one_iff one_lt_two] at hd2
-    have hcop : Nat.Coprime (d + 1) d := by simp
-    have hle : d + 1 ≤ s + 1 := Nat.le_of_dvd (by omega) (hcop.dvd_of_dvd_mul_left hd2)
-    have hge : 2 ^ (d * d) ≤ 2 ^ (d * s) :=
-      Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left d (by omega))
-    omega
-
-private def IsSmallBasePair (n d B : ℕ) : Prop :=
-  4 ≤ B ∧ B < n ∧ (∃ m, B = 2 ^ m) ∧
-    ∃ P T : ℕ, T < n ∧ IsMinBaseWitness n B P T ∧ d = T % (B - 1)
-
-private lemma isSmallBasePair_iff {n d B : ℕ} :
-    IsSmallBasePair n d B ↔ 2 ≤ d ∧ B = 2 ^ d ∧ 2 ^ (d * (d + 1)) < n := by
-  constructor
-  · rintro ⟨hB4, _, ⟨m, rfl⟩, P, T, _, hw, hd⟩
-    have hm2 : 2 ≤ m := by rcases m with _ | _ | m <;> simp at hB4 ⊢
-    obtain ⟨_, hT_mod, hbound⟩ := isMinBaseWitness_eq hm2 hw
-    have hdm : d = m := hd.trans hT_mod
-    exact ⟨hdm ▸ hm2, by rw [hdm], hdm ▸ hbound⟩
-  · rintro ⟨hd, rfl, hbound⟩
-    obtain ⟨T, hTn, hw, hmod⟩ := exists_isMinBaseWitness hd hbound
-    exact ⟨Nat.pow_le_pow_right (by decide : 1 ≤ 2) hd,
-      (Nat.pow_lt_pow_right (by decide : 1 < 2) (by nlinarith : d < d * (d + 1))).trans hbound,
-      ⟨d, rfl⟩, 2 ^ (d * d), T, hTn, hw, hmod⟩
-
-private lemma digitPowTwo_iff {n d r yr : ℕ} (hd : 2 ≤ d) (hbound : 2 ^ (d * (d + 1)) < n)
-    (hr : r < d) :
-    (yr < 2 ^ d ∧ (∃ t, yr = 2 ^ t) ∧
-      ∃ P2 T2 : ℕ, P2 < n ∧ T2 < 2 ^ (d * d) ∧ P2 * yr < n ∧ (∃ a, P2 = 2 ^ a) ∧
-        (2 ^ d - 1) * T2 + 1 = P2 ∧ (2 * 2 ^ d - 1) ∣ (P2 * yr - 1) ∧
-        r = T2 % (2 ^ d - 1)) ↔
-    yr = 2 ^ r := by
-  have hB4 : 4 ≤ 2 ^ d := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hd
-  have hd_lt : d < 2 ^ d - 1 := self_lt_two_pow_sub_one hd
-  constructor
-  · rintro ⟨hyr_lt, ⟨t, rfl⟩, P2, T2, _, hT2_lt, _, ⟨a, rfl⟩, hP2T, hP1_dvd, hr_mod⟩
-    have ht_lt : t < d := by
-      by_contra hge
-      exact not_le_of_gt hyr_lt (Nat.pow_le_pow_right (by decide) (le_of_not_gt hge))
-    obtain ⟨s, rfl⟩ := (Nat.pow_sub_one_dvd_pow_sub_one_iff (b := d) one_lt_two).mp
-      ⟨T2, by rw [← hP2T, Nat.add_sub_cancel]⟩
-    have hs_le : s ≤ d := by
-      by_contra hgt
-      have hge : 2 ^ d * 2 ^ (d * d) ≤ 2 ^ (d * s) := by
-        rw [← pow_add, show d + d * d = d * (d + 1) by ring]
-        exact Nat.pow_le_pow_right (by decide : 1 ≤ 2) (Nat.mul_le_mul_left d (by omega))
-      have h1 : 1 ≤ 2 ^ (d * d) := Nat.one_le_two_pow
-      have hB1 : 1 ≤ 2 ^ d := by omega
-      have hmul : (2 ^ d - 1) * T2 + 1 < 2 ^ d * 2 ^ (d * d) := by
-        have hle1 : (2 ^ d - 1) * T2 ≤ (2 ^ d - 1) * (2 ^ (d * d) - 1) :=
-          Nat.mul_le_mul_left _ (by omega)
-        have hlt2 : (2 ^ d - 1) * (2 ^ (d * d) - 1) + 1 < 2 ^ d * 2 ^ (d * d) := by
-          zify [hB1, h1]; nlinarith
-        omega
-      omega
-    have hsr : s = r :=
-      (geom_quot_mod_eq (by omega) (by rwa [← pow_mul]) (by omega)).symm.trans hr_mod.symm
-    subst hsr
-    rw [← pow_add, show 2 * 2 ^ d = 2 ^ (d + 1) by ring,
-      Nat.pow_sub_one_dvd_pow_sub_one_iff one_lt_two] at hP1_dvd
-    obtain ⟨s', hs'⟩ := hP1_dvd
-    have hs'_eq : s' = s := by
-      by_contra hne
-      rcases lt_or_gt_of_ne hne with hlt | hgt
-      · have hs1 : 1 ≤ s := by omega
-        have hle1 : (d + 1) * s' ≤ (d + 1) * (s - 1) := Nat.mul_le_mul_left _ (by omega)
-        zify [hs1] at hle1 hs' hr ht_lt
-        nlinarith
-      · have hle1 : (d + 1) * (s + 1) ≤ (d + 1) * s' := Nat.mul_le_mul_left _ hgt
-        nlinarith
-    subst hs'_eq
-    congr 1
-    linarith
-  · rintro rfl
-    obtain ⟨T2, hT2⟩ := (Nat.pow_sub_one_dvd_pow_sub_one_iff one_lt_two).mpr ⟨r, rfl⟩
-    have hP1_eq : 2 ^ (d * r) * 2 ^ r = 2 ^ ((d + 1) * r) := by rw [← pow_add]; ring_nf
-    have hP1_lt : 2 ^ ((d + 1) * r) < n :=
-      (Nat.pow_lt_pow_right (by decide) (by nlinarith : (d + 1) * r < d * (d + 1))).trans hbound
-    have hP2_lt : 2 ^ (d * r) < n :=
-      (Nat.pow_le_pow_right (by decide) (by nlinarith : d * r ≤ (d + 1) * r)).trans_lt hP1_lt
-    have hP2T : (2 ^ d - 1) * T2 + 1 = 2 ^ (d * r) := by
-      have : 1 ≤ 2 ^ (d * r) := Nat.one_le_two_pow; omega
-    have hT2_lt : T2 < 2 ^ (d * d) := by
-      have h1 : T2 ≤ (2 ^ d - 1) * T2 := Nat.le_mul_of_pos_left T2 (by omega)
-      have h2 : 2 ^ (d * r) ≤ 2 ^ (d * d) :=
-        Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left d hr.le)
-      omega
-    refine ⟨Nat.pow_lt_pow_right (by decide) hr, ⟨r, rfl⟩, 2 ^ (d * r), T2, hP2_lt, hT2_lt,
-      hP1_eq.trans_lt hP1_lt, ⟨d * r, rfl⟩, hP2T, ?_,
-      (geom_quot_mod_eq (by omega) (by rwa [← pow_mul]) (by omega)).symm⟩
-    rw [hP1_eq, show 2 * 2 ^ d = 2 ^ (d + 1) by ring,
-      Nat.pow_sub_one_dvd_pow_sub_one_iff one_lt_two]
-    exact ⟨r, rfl⟩
-
-private lemma quad_lt_base_mul (d : ℕ) (hd : 3 ≤ d) :
-    (d + 1) * (d + 2) < d * (2 ^ d - 1) := by
-  have hpow : d + 5 ≤ 2 ^ d := by
-    induction d, hd using Nat.le_induction with
-    | base => decide
-    | succ k hk ih => rw [pow_succ]; omega
-  have h1 : 1 ≤ 2 ^ d := Nat.one_le_two_pow
-  zify [h1] at hpow ⊢
-  nlinarith
+/-! ### Uniform first-order formula builders over `arithLanguage` -/
 
 private lemma powTwo_fin_iff {n : ℕ} (k y : Fin n) :
     y.val = 2 ^ k.val ↔
       (k.val < 12 ∧ y.val = 2 ^ k.val) ∨
-      (12 ≤ k.val ∧ ∃ w : Fin 11 → Fin n,
-        -- w: 0=d, 1=B, 2=Pd, 3=Td, 4=q, 5=r, 6=Pq, 7=Tq, 8=yr, 9=P2, 10=T2
-        3 ≤ (w 0).val ∧ 4 ≤ (w 1).val ∧ (∃ m, (w 1).val = 2 ^ m) ∧
-        IsMinBaseWitness n (w 1).val (w 2).val (w 3).val ∧
-        (w 0).val = (w 3).val % ((w 1).val - 1) ∧
-        (∀ d' B' : Fin n, d'.val = (w 0).val + 1 → ¬IsSmallBasePair n d'.val B'.val) ∧
-        k.val = (w 4).val * (w 0).val + (w 5).val ∧
-        (w 5).val < (w 0).val ∧
-        (∃ a, (w 6).val = 2 ^ a) ∧ ((w 1).val - 1) * (w 7).val + 1 = (w 6).val ∧
-        (w 4).val = (w 7).val % ((w 1).val - 1) ∧
-        (w 8).val < (w 1).val ∧ (∃ t, (w 8).val = 2 ^ t) ∧
-        (w 10).val < (w 2).val ∧ (w 9).val * (w 8).val < n ∧ (∃ a, (w 9).val = 2 ^ a) ∧
-        ((w 1).val - 1) * (w 10).val + 1 = (w 9).val ∧
-        (2 * (w 1).val - 1) ∣ ((w 9).val * (w 8).val - 1) ∧
-        (w 5).val = (w 10).val % ((w 1).val - 1) ∧
-        y.val = (w 6).val * (w 8).val) := by
-  symm
-  constructor
-  · rintro (⟨_, h⟩ | ⟨_, w, hd3, hB4, ⟨m, hm⟩, hmin, hd_mod, hmax, hk_eq, hrd,
-        ⟨aq, hPq⟩, hPqT, hq_mod, hyrB, hyrP, hT2Pd, hP2yr, hP2P, hP2T, hP2dvd, hr_mod, hy_eq⟩)
-    · exact h
-    · have hm2 : 2 ≤ m := by rw [hm] at hB4; rcases m with _ | _ | m <;> simp at hB4 ⊢
-      obtain ⟨hPd_eq, hTd_mod, hbound⟩ := isMinBaseWitness_eq hm2 (hm ▸ hmin)
-      have hd_eq : (w 0).val = m := by rw [hd_mod, hm, hTd_mod]
-      have hn_le : n ≤ 2 ^ ((m + 1) * (m + 2)) := by
-        by_contra hgt
-        push Not at hgt
-        have hd'n : m + 1 < n :=
-          lt_trans (lt_of_lt_of_le (by nlinarith : m + 1 < (m + 1) * (m + 2))
-            Nat.lt_two_pow_self.le) hgt
-        have hB'n : 2 ^ (m + 1) < n :=
-          (Nat.pow_lt_pow_right (by decide : 1 < 2)
-            (by nlinarith : m + 1 < (m + 1) * (m + 2))).trans hgt
-        exact hmax ⟨m + 1, hd'n⟩ ⟨2 ^ (m + 1), hB'n⟩ (by change m + 1 = (w 0).val + 1; rw [hd_eq])
-          ((isSmallBasePair_iff (n := n) (d := m + 1) (B := 2 ^ (m + 1))).mpr ⟨by omega, rfl, hgt⟩)
-      rw [hm] at hPqT hq_mod hyrB hP2T hP2dvd hr_mod
-      rw [hd_eq] at hd3 hk_eq hrd
-      rw [hPd_eq] at hT2Pd
-      obtain ⟨sq, rfl⟩ := (Nat.pow_sub_one_dvd_pow_sub_one_iff (b := m) one_lt_two).mp
-        ⟨(w 7).val, by rw [← hPq]; omega⟩
-      have hmsq : m * sq < (m + 1) * (m + 2) := by
-        by_contra hge
-        have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (le_of_not_gt hge)
-        have := (w 6).isLt
-        omega
-      have hsq_lt : sq < 2 ^ m - 1 :=
-        Nat.lt_of_mul_lt_mul_left (hmsq.trans (quad_lt_base_mul m hd3))
-      have hq_eq : (w 4).val = sq := by
-        rw [hq_mod, geom_quot_mod_eq (by omega) (by rwa [← pow_mul, ← hPq]) hsq_lt]
-      have hyr_eq : (w 8).val = 2 ^ (w 5).val :=
-        (digitPowTwo_iff hm2 hbound hrd).mp
-          ⟨hyrB, hyrP, (w 9).val, (w 10).val, (w 9).isLt, hT2Pd, hP2yr, hP2P, hP2T, hP2dvd, hr_mod⟩
-      rw [hy_eq, hPq, hyr_eq, ← hq_eq, ← pow_add, hk_eq, mul_comm]
-  · intro hy_eq
-    by_cases hk12 : k.val < 12
-    · exact .inl ⟨hk12, hy_eq⟩
-    · right
-      push Not at hk12
-      have h2k_lt : 2 ^ k.val < n := hy_eq ▸ y.isLt
-      have h3_ok : 2 ^ (3 * (3 + 1)) < n :=
-        (Nat.pow_le_pow_right (by decide) hk12).trans_lt h2k_lt
-      have hex_fail : ∃ m : ℕ, 3 ≤ m ∧ n ≤ 2 ^ (m * (m + 1)) :=
-        ⟨n + 3, by omega, (lt_of_le_of_lt (by nlinarith : n ≤ (n + 3) * (n + 4))
-          Nat.lt_two_pow_self).le⟩
-      classical
-      let m0 := Nat.find hex_fail
-      have hm0_spec : 3 ≤ m0 ∧ n ≤ 2 ^ (m0 * (m0 + 1)) := Nat.find_spec hex_fail
-      obtain ⟨hm0_ge, hm0_fail⟩ := hm0_spec
-      have hm0_gt : 3 < m0 := by
-        by_contra hle
-        have hm3 : m0 = 3 := by omega
-        rw [hm3] at hm0_fail
-        omega
-      set d := m0 - 1
-      have hd3 : 3 ≤ d := by omega
-      have hd_ok : 2 ^ (d * (d + 1)) < n := by
-        by_contra hge
-        exact Nat.find_min hex_fail (by omega : d < m0) ⟨hd3, le_of_not_gt hge⟩
-      have hd_max : n ≤ 2 ^ ((d + 1) * (d + 2)) := by
-        have hdm : d + 1 = m0 := by omega
-        have hdm2 : d + 2 = m0 + 1 := by omega
-        rwa [hdm, hdm2]
-      obtain ⟨Td, hTdn, hmin, hd_mod⟩ := exists_isMinBaseWitness (by omega : 2 ≤ d) hd_ok
-      set B := 2 ^ d
-      have hB4 : 4 ≤ B := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (by omega : 2 ≤ d)
-      have hBn : B < n :=
-        (Nat.pow_lt_pow_right (by decide : 1 < 2) (by nlinarith : d < d * (d + 1))).trans hd_ok
-      have hdn : d < n := Nat.lt_two_pow_self.trans hBn
-      set q := k.val / d
-      set r := k.val % d
-      have hk_eq : k.val = q * d + r := by rw [mul_comm]; exact (Nat.div_add_mod k.val d).symm
-      have hrd : r < d := Nat.mod_lt _ (by omega)
-      have hq_lt : q < B - 1 := by
-        have hk_lt : k.val < (d + 1) * (d + 2) := by
-          by_contra hge
-          have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (le_of_not_gt hge)
-          omega
-        exact Nat.lt_of_mul_lt_mul_left
-          ((by linarith : d * q ≤ k.val).trans_lt (hk_lt.trans (quad_lt_base_mul d hd3)))
-      set Pq := 2 ^ (d * q)
-      obtain ⟨Tq, hTq⟩ := (Nat.pow_sub_one_dvd_pow_sub_one_iff one_lt_two).mpr ⟨q, rfl⟩
-      have hPqn : Pq < n :=
-        (Nat.pow_le_pow_right (by decide) (by linarith : d * q ≤ k.val)).trans_lt h2k_lt
-      have hPqT : (B - 1) * Tq + 1 = Pq := by
-        have h1 : 1 ≤ Pq := Nat.one_le_two_pow
-        have hTq' : Pq - 1 = (B - 1) * Tq := hTq
-        omega
-      have hTqn : Tq < n :=
-        (lt_of_le_of_lt (Nat.le_mul_of_pos_left Tq (by omega : 0 < B - 1))
-          (by omega : (B - 1) * Tq < Pq)).trans hPqn
-      have hq_mod : q = Tq % (B - 1) :=
-        (geom_quot_mod_eq (by omega) (by dsimp only [B, Pq] at hPqT ⊢; rwa [← pow_mul]) hq_lt).symm
-      obtain ⟨hyrB, hyrP, P2, T2, hP2n, hT2Pd, hP2yr, hP2P, hP2T, hP2dvd, hr_mod⟩ :=
-        (digitPowTwo_iff (by omega : 2 ≤ d) hd_ok hrd).mpr rfl
-      refine ⟨hk12, ![⟨d, hdn⟩, ⟨B, hBn⟩, ⟨2 ^ (d * d), hmin.2.1⟩, ⟨Td, hTdn⟩,
-        ⟨q, (Nat.div_le_self _ _).trans_lt k.isLt⟩, ⟨r, hrd.trans hdn⟩,
-        ⟨Pq, hPqn⟩, ⟨Tq, hTqn⟩, ⟨2 ^ r, hyrB.trans hBn⟩, ⟨P2, hP2n⟩,
-        ⟨T2, hT2Pd.trans hmin.2.1⟩],
-        hd3, hB4, ⟨d, rfl⟩, hmin, hd_mod, ?_, hk_eq, hrd, ⟨d * q, rfl⟩,
-        hPqT, hq_mod, hyrB, hyrP, hT2Pd, hP2yr, hP2P, hP2T, hP2dvd, hr_mod,
-        by dsimp; rw [hy_eq, hk_eq, mul_comm q d, pow_add]⟩
-      intro d' B' hd' hpair
-      obtain ⟨_, _, hok'⟩ := isSmallBasePair_iff.mp hpair
-      have hd'eq : d'.val = d + 1 := hd'
-      rw [hd'eq, show d + 1 + 1 = d + 2 from rfl] at hok'
-      omega
-
-/-! ### Uniform first-order formula builders over `arithLanguage` -/
+      (12 ≤ k.val ∧ ∃ w : Fin 11 → Fin n, PowTwoWitness n k y w) := by
+  refine ⟨fun hy => ?_, ?_⟩
+  · by_cases hk12 : k.val < 12
+    · exact .inl ⟨hk12, hy⟩
+    · exact .inr ⟨by omega, exists_powTwoWitness_of_eq_two_pow (by omega) hy⟩
+  · rintro (⟨_, hy⟩ | ⟨_, _, hw⟩)
+    · exact hy
+    · exact eq_two_pow_of_powTwoWitness hw
 
 private def leF {α : Type} (x y : α) : arithLanguage.Formula α :=
   rel₂ ArithRel.le x y
@@ -488,17 +157,20 @@ private lemma realize_leF {α : Type} {n : ℕ} (x y : α) (v : α → Fin n) :
 @[local fo_realize]
 private lemma realize_ltF {α : Type} {n : ℕ} (x y : α) (v : α → Fin n) :
     (ltF x y).Realize v ↔ (v x).val < (v y).val := by
-  fo_simp [ltF, Fin.ext_iff]; omega
+  fo_simp [ltF, Fin.ext_iff]
+  omega
 
 @[local fo_realize]
 private lemma realize_addF {α : Type} {n : ℕ} (x y z : α) (v : α → Fin n) :
     (addF x y z).Realize v ↔ (v x).val + (v y).val = (v z).val := by
-  fo_simp [addF]; rfl
+  fo_simp [addF]
+  rfl
 
 @[local fo_realize]
 private lemma realize_mulF {α : Type} {n : ℕ} (x y z : α) (v : α → Fin n) :
     (mulF x y z).Realize v ↔ (v x).val * (v y).val = (v z).val := by
-  fo_simp [mulF]; rfl
+  fo_simp [mulF]
+  rfl
 
 private noncomputable def constF : ℕ → {α : Type} → α → arithLanguage.Formula α
   | 0, _, x => addF x x x
@@ -510,17 +182,22 @@ private noncomputable def constF : ℕ → {α : Type} → α → arithLanguage.
 @[local fo_realize]
 private lemma realize_constF : ∀ (c : ℕ) {α : Type} {n : ℕ} (x : α) (v : α → Fin n),
     (constF c x).Realize v ↔ (v x).val = c
-  | 0, _, _, x, v => by fo_simp [constF]; omega
+  | 0, _, _, x, v => by
+    fo_simp [constF]
+    omega
   | 1, _, _, x, v => by
     fo_simp [constF]
-    exact ⟨fun ⟨hm, ha⟩ ↦ by nlinarith [show 0 < (v x).val by omega],
-      fun h ↦ by rw [h]; decide⟩
+    refine ⟨fun ⟨hm, ha⟩ ↦ by nlinarith [show 0 < (v x).val by omega], fun h ↦ ?_⟩
+    rw [h]
+    decide
   | c + 2, _, n, x, v => by
     rw [constF]
     fo_simp [realize_constF (c + 1), realize_constF 1, and_assoc]
     refine ⟨fun ⟨w, h0, h1, ha⟩ ↦ by omega, fun hx ↦ ?_⟩
     have hn : c + 2 < n := hx ▸ (v x).isLt
-    exact ⟨![⟨c + 1, by omega⟩, ⟨1, by omega⟩], rfl, rfl, by dsimp; omega⟩
+    exact ⟨![⟨c + 1, by omega⟩, ⟨1, by omega⟩], rfl, rfl, by
+      dsimp
+      omega⟩
 
 private noncomputable def geF (c : ℕ) {α : Type} (x : α) : arithLanguage.Formula α :=
   Formula.iExs Unit (constF c (.inr ()) ⊓ leF (.inr ()) (.inl x))
@@ -540,10 +217,12 @@ private lemma realize_dvdF {α : Type} {n : ℕ} (d x : α) (v : α → Fin n) :
     (dvdF d x).Realize v ↔ (v d).val ∣ (v x).val := by
   fo_simp [dvdF]
   constructor
-  · rintro ⟨q, hq⟩; exact ⟨(q ()).val, hq.symm⟩
+  · rintro ⟨q, hq⟩
+    exact ⟨(q ()).val, hq.symm⟩
   · rintro ⟨q, hq⟩
     by_cases hd0 : (v d).val = 0
-    · exact ⟨fun _ ↦ ⟨0, Nat.zero_lt_of_lt (v x).isLt⟩, by dsimp; rw [hq, hd0, zero_mul]⟩
+    · refine ⟨fun _ ↦ ⟨0, Nat.zero_lt_of_lt (v x).isLt⟩, ?_⟩
+      simp [hq, hd0]
     · have hqn : q < n := (Nat.le_mul_of_pos_left q (by omega)).trans_lt (hq ▸ (v x).isLt)
       exact ⟨fun _ ↦ ⟨q, hqn⟩, hq.symm⟩
 
@@ -574,12 +253,17 @@ private lemma realize_geomF {α : Type} {n : ℕ} (b t p : α) (v : α → Fin n
   constructor
   · rintro ⟨w, h1, hb, hm, ha⟩
     refine ⟨by omega, ?_⟩
-    rw [show (v b).val - 1 = (w 0).val by omega, hm]; omega
+    rw [show (v b).val - 1 = (w 0).val by omega, hm]
+    omega
   · rintro ⟨hb1, heq⟩
     have hpn := (v p).isLt
     have hbn := (v b).isLt
     exact ⟨![⟨(v b).val - 1, by omega⟩, ⟨((v b).val - 1) * (v t).val, by omega⟩, ⟨1, by omega⟩],
-      rfl, by dsimp; omega, rfl, by dsimp; omega⟩
+      rfl, by
+        dsimp
+        omega, rfl, by
+        dsimp
+        omega⟩
 
 private noncomputable def subOneDvdF {α : Type} (b q : α) : arithLanguage.Formula α :=
   Formula.iExs Unit (geomF (.inl b) (.inr ()) (.inl q))
@@ -599,9 +283,12 @@ private lemma realize_subOneDvdF {α : Type} {n : ℕ} (b q : α) (v : α → Fi
       rw [hb2] at ht ⊢
       omega
     · have htn : t < n :=
-        (Nat.le_mul_of_pos_left t (by omega : 0 < (v b).val - 1)).trans_lt
-          (by have := (v q).isLt; omega)
-      exact ⟨fun _ ↦ ⟨t, htn⟩, hb1, by dsimp; omega⟩
+        (Nat.le_mul_of_pos_left t (by omega : 0 < (v b).val - 1)).trans_lt (by
+          have := (v q).isLt
+          omega)
+      exact ⟨fun _ ↦ ⟨t, htn⟩, hb1, by
+        dsimp
+        omega⟩
 
 private noncomputable def twoBaseDvdMulF {α : Type} (b x y : α) : arithLanguage.Formula α :=
   Formula.iExs (Fin 2) (addF (.inl b) (.inl b) (.inr 0) ⊓ mulF (.inl x) (.inl y) (.inr 1) ⊓
@@ -619,7 +306,11 @@ private lemma realize_twoBaseDvdMulF {α : Type} {n : ℕ} (b x y : α) (v : α 
     exact ⟨h2b' ▸ (w 0).isLt, hxy ▸ (w 1).isLt, by omega, by omega, by rwa [h2b', hxy]⟩
   · rintro ⟨h2bn, hxyn, hb1, hxy1, hd⟩
     exact ⟨![⟨2 * (v b).val, h2bn⟩, ⟨(v x).val * (v y).val, hxyn⟩],
-      by dsimp; omega, rfl, by dsimp; omega, hxy1, hd⟩
+      by
+        dsimp
+        omega, rfl, by
+        dsimp
+        omega, hxy1, hd⟩
 
 private noncomputable def modSubOneF {α : Type} (r t b : α) : arithLanguage.Formula α :=
   Formula.iExs (Fin 4)
@@ -634,17 +325,24 @@ private lemma realize_modSubOneF {α : Type} {n : ℕ} (r t b : α) (v : α → 
   · rintro ⟨w, h1, hb, hlt, hm, ha⟩
     have hbm : (w 0).val = (v b).val - 1 := by omega
     have ht_eq : (v t).val = (v r).val + ((v b).val - 1) * (w 1).val := by
-      rw [← ha, ← hm, hbm]; ring
+      rw [← ha, ← hm, hbm]
+      ring
     exact ⟨by omega, by rw [ht_eq, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]⟩
   · rintro ⟨hb2, hr⟩
     set m := (v b).val - 1
     set q := (v t).val / m
-    have hdiv : m * q + (v r).val = (v t).val := by rw [hr]; exact Nat.div_add_mod _ _
+    have hdiv : m * q + (v r).val = (v t).val := by
+      rw [hr]
+      exact Nat.div_add_mod _ _
     have hbn := (v b).isLt
     have htn := (v t).isLt
-    exact ⟨![⟨m, by omega⟩, ⟨q, (Nat.div_le_self _ _).trans_lt htn⟩,
-      ⟨m * q, by omega⟩, ⟨1, by omega⟩],
-      rfl, by dsimp; omega, by dsimp; rw [hr]; exact Nat.mod_lt _ (by omega), rfl, hdiv⟩
+    refine ⟨![⟨m, by omega⟩, ⟨q, (Nat.div_le_self _ _).trans_lt htn⟩,
+      ⟨m * q, by omega⟩, ⟨1, by omega⟩], rfl, by
+        dsimp
+        omega, ?_, rfl, hdiv⟩
+    dsimp only [Matrix.cons_val]
+    rw [hr]
+    exact Nat.mod_lt _ (by omega)
 
 private noncomputable def divModF {α : Type} (k q d r : α) : arithLanguage.Formula α :=
   Formula.iExs Unit (mulF (.inl q) (.inl d) (.inr ()) ⊓ addF (.inr ()) (.inl r) (.inl k))
@@ -653,8 +351,9 @@ private noncomputable def divModF {α : Type} (k q d r : α) : arithLanguage.For
 private lemma realize_divModF {α : Type} {n : ℕ} (k q d r : α) (v : α → Fin n) :
     (divModF k q d r).Realize v ↔ (v k).val = (v q).val * (v d).val + (v r).val := by
   fo_simp [divModF]
-  exact ⟨fun ⟨a, hm, ha⟩ ↦ by omega,
-    fun h ↦ ⟨fun _ ↦ ⟨(v q).val * (v d).val, by have := (v k).isLt; omega⟩, rfl, h.symm⟩⟩
+  refine ⟨fun ⟨a, hm, ha⟩ ↦ by omega, fun h ↦ ?_⟩
+  have hkn := (v k).isLt
+  exact ⟨fun _ ↦ ⟨(v q).val * (v d).val, by omega⟩, rfl, h.symm⟩
 
 private noncomputable def minWitnessF {α : Type} (b p t : α) : arithLanguage.Formula α :=
   geF 2 p ⊓ pow2VarF p ⊓ geomF b t p ⊓ twoBaseDvdMulF b p b ⊓
@@ -672,7 +371,11 @@ private lemma realize_minWitnessF {α : Type} {n : ℕ} (b p t : α) (v : α →
       fun Q hQ1 hQlt hQpow ⟨hd1, hd2⟩ ↦ ?_⟩
     have hQbn : Q * (v b).val < n := (Nat.mul_lt_mul_of_pos_right hQlt hb1).trans hpbn
     exact hall (fun _ ↦ ⟨Q, hQlt.trans (v p).isLt⟩) hQ1 hQlt hQpow
-      ⟨hb1, by dsimp; omega, hd1, h2bn, hQbn, hb1, by dsimp; nlinarith, hd2⟩
+      ⟨hb1, by
+          dsimp
+          omega, hd1, h2bn, hQbn, hb1, by
+          dsimp
+          nlinarith, hd2⟩
   · rintro ⟨hb1, hp1, _, hpbn, hpow, hg, hd, hmin⟩
     have h2bn : 2 * (v b).val < n := (Nat.mul_le_mul_right _ hp1).trans_lt hpbn
     refine ⟨hp1, hpow, hb1, hg, h2bn, hpbn, hb1, by nlinarith, hd, ?_⟩
@@ -703,8 +406,11 @@ private lemma realize_maxSmallBaseF {α : Type} {n : ℕ} (d : α) (v : α → F
     (maxSmallBaseF d).Realize v ↔
       ∀ d' B' : Fin n, d'.val = (v d).val + 1 → ¬IsSmallBasePair n d'.val B'.val := by
   fo_simp [maxSmallBaseF, and_imp]
-  exact ⟨fun h d' B' hd' ↦ h ![d', B', ⟨1, by have := d'.isLt; omega⟩] rfl (by dsimp; omega),
-    fun h w h1 ha ↦ h (w 0) (w 1) (by omega)⟩
+  refine ⟨fun h d' B' hd' ↦ ?_, fun h w h1 ha ↦ h (w 0) (w 1) (by omega)⟩
+  have hd'n := d'.isLt
+  exact h ![d', B', ⟨1, by omega⟩] rfl (by
+    dsimp
+    omega)
 
 private noncomputable def smallPowF : ℕ → {α : Type} → α → α → arithLanguage.Formula α
   | 0, _, _, _ => ⊥
@@ -754,7 +460,7 @@ private noncomputable def powTwoFormula : arithLanguage.Formula (Fin 2) :=
 private theorem realize_powTwoFormula {n : ℕ} (k y : Fin n) :
     powTwoFormula.Realize ![k, y] ↔ y.val = 2 ^ k.val := by
   rw [powTwo_fin_iff k y]
-  fo_simp [powTwoFormula, and_assoc]
+  fo_simp [powTwoFormula, PowTwoWitness, and_assoc]
   refine or_congr Iff.rfl (and_congr Iff.rfl (exists_congr fun w ↦ ?_))
   constructor
   · rintro ⟨hd3, hb4, hbP, _, hmw, _, hdM, hmax, hkD, hrd, hpqP, _, hpqG, _, hqM,
@@ -764,8 +470,14 @@ private theorem realize_powTwoFormula {n : ℕ} (k y : Fin n) :
   · rintro ⟨hd3, hb4, hbP, hmw, hdM, hmax, hkD, hrd, hpqP, hpqG, hqM, hyrB, hyrP,
       ht2pd, hp2yr, hp2P, hp2G, hp2D, hrM, hyM⟩
     have h2bn : 2 * (w 1).val < n := (Nat.mul_le_mul_right _ hmw.1).trans_lt hmw.2.2.1
-    have hp2_1 : 1 ≤ (w 9).val := by obtain ⟨a, ha⟩ := hp2P; rw [ha]; exact Nat.one_le_two_pow
-    have hyr_1 : 1 ≤ (w 8).val := by obtain ⟨a, ha⟩ := hyrP; rw [ha]; exact Nat.one_le_two_pow
+    have hp2_1 : 1 ≤ (w 9).val := by
+      obtain ⟨a, ha⟩ := hp2P
+      rw [ha]
+      exact Nat.one_le_two_pow
+    have hyr_1 : 1 ≤ (w 8).val := by
+      obtain ⟨a, ha⟩ := hyrP
+      rw [ha]
+      exact Nat.one_le_two_pow
     exact ⟨hd3, hb4, hbP, by omega, hmw, by omega, hdM, hmax, hkD, hrd, hpqP, by omega, hpqG,
       by omega, hqM, hyrB, hyrP, ht2pd, hp2P, by omega, hp2G, h2bn, hp2yr, by omega,
       by nlinarith, hp2D, by omega, hrM, hyM.symm⟩
@@ -777,7 +489,9 @@ private noncomputable def pow2AtF {α : Type} (k y : α) : arithLanguage.Formula
 private lemma realize_pow2AtF {α : Type} {n : ℕ} (k y : α) (v : α → Fin n) :
     (pow2AtF k y).Realize v ↔ (v y).val = 2 ^ (v k).val := by
   fo_simp [pow2AtF]
-  have hv : (fun i => v (![k, y] i)) = ![v k, v y] := by funext i; fin_cases i <;> rfl
+  have hv : (fun i => v (![k, y] i)) = ![v k, v y] := by
+    funext i
+    fin_cases i <;> rfl
   rw [hv]
   exact realize_powTwoFormula (v k) (v y)
 
@@ -803,9 +517,10 @@ theorem realize_bitFormula {n : ℕ} (x k : Fin n) :
   constructor
   · rintro ⟨w, hy, hdiv, hrlt, h1, hhh, hq⟩
     have hxq : x.val / 2 ^ k.val = (w 1).val := by
-      rw [← hy, hdiv, mul_comm, Nat.mul_add_div (by rw [hy]; exact Nat.two_pow_pos _),
+      rw [← hy, hdiv, mul_comm, Nat.mul_add_div (hy ▸ Nat.two_pow_pos _),
         Nat.div_eq_zero_iff.mpr (.inr hrlt), add_zero]
-    rw [hxq]; omega
+    rw [hxq]
+    omega
   · intro hodd
     have hy_le : 2 ^ k.val ≤ x.val := by
       by_contra hgt
@@ -821,8 +536,12 @@ theorem realize_bitFormula {n : ℕ} (x k : Fin n) :
       ⟨q / 2, (Nat.div_le_self _ _).trans_lt hqn⟩,
       ⟨2 * (q / 2), (by omega : 2 * (q / 2) ≤ q).trans_lt hqn⟩,
       ⟨1, (by omega : 1 ≤ q).trans_lt hqn⟩],
-      rfl, by dsimp; rw [mul_comm]; exact (Nat.div_add_mod _ _).symm, hrlt, rfl,
-      by dsimp; exact (two_mul (q / 2)).symm, by dsimp; exact hq_split⟩
+      rfl, ?_, hrlt, rfl, ?_, ?_⟩
+    · dsimp only [Matrix.cons_val]
+      rw [mul_comm]
+      exact (Nat.div_add_mod _ _).symm
+    · exact (two_mul (q / 2)).symm
+    · exact hq_split
 
 /-! ### Bidirectional formula equivalence `FO(≤, +, ×) = FO(≤, BIT)` -/
 
@@ -902,12 +621,13 @@ private noncomputable def maxF {α : Type} (x : α) : arithLanguage.Formula α :
 private lemma realize_maxF {α : Type} {n : ℕ} (x : α) (v : α → Fin n) :
     (maxF x).Realize v ↔ (v x).val = n - 1 := by
   fo_simp [maxF]
-  exact ⟨fun h ↦ by
-      have := (v x).isLt
-      have hle := h (fun _ ↦ ⟨n - 1, by omega⟩)
-      dsimp at hle
-      omega,
-    fun hx a ↦ by have := (a ()).isLt; omega⟩
+  refine ⟨fun h ↦ ?_, fun hx a ↦ ?_⟩
+  · have := (v x).isLt
+    have hle := h (fun _ ↦ ⟨n - 1, by omega⟩)
+    dsimp only at hle
+    omega
+  · have := (a ()).isLt
+    omega
 
 private noncomputable def numericConstFormula : NumericFunction 0 → arithLanguage.Formula (Fin 1)
   | .zero => constF 0 0
@@ -979,7 +699,9 @@ theorem realize_orderedToArith {L : Language} {α : Type*} {n : ℕ} [Fact (2 �
           exact Iff.rfl
         | bit =>
           rw [numericRelToArithRelations, LHom.realize_onFormula]
-          have hx : x = ![x 0, x 1] := by funext i; fin_cases i <;> rfl
+          have hx : x = ![x 0, x 1] := by
+            funext i
+            fin_cases i <;> rfl
           rw [hx]
           exact realize_bitFormula (x 0) (x 1)
   have hsem :
@@ -993,12 +715,18 @@ theorem realize_orderedToArith {L : Language} {α : Type*} {n : ℕ} [Fact (2 �
   have hconst (cs : NumericFunction 0 → Fin n) :
       (∀ c : NumericFunction 0, (cs c).val = c.index n) ↔ cs = cVal :=
     ⟨fun h => funext fun c => Fin.ext (h c), fun h c => by rw [h]⟩
+  have hswap : Sum.elim v cVal ∘ Sum.swap = Sum.elim cVal v := by
+    funext s
+    cases s <;> rfl
   fo_simp [orderedToArith, realize_numericConstFormula]
   constructor
   · rintro ⟨cs, hcs, hψ⟩
     obtain rfl : cs = cVal := (hconst cs).mp hcs
-    exact hsem.mp (by convert hψ using 1; funext s; cases s <;> rfl)
+    exact hsem.mp (hswap ▸ hψ)
   · intro hφ
-    exact ⟨cVal, (hconst cVal).mpr rfl, by convert hsem.mpr hφ using 1; funext s; cases s <;> rfl⟩
+    refine ⟨cVal, (hconst cVal).mpr rfl, ?_⟩
+    change Formula.Realize _ (Sum.elim v cVal ∘ Sum.swap)
+    rw [hswap]
+    exact hsem.mpr hφ
 
 end Cslib.Logic.FO.Ordered

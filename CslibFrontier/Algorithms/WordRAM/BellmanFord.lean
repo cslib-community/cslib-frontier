@@ -22,8 +22,6 @@ import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.MinMax
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -237,10 +235,12 @@ theorem init_offset {r : ℕ} {u : ℕ} (hu : u ≤ G.n) :
 
 private theorem le_wordBound_linear {x : ℕ} (hx : x ≤ 2 * G.n + 2 * G.m + 32) :
     x ≤ G.wordBound := by
-  have h1 : 2 * G.n + 2 * G.m + 32 ≤ 16 * (G.n + 1) * (G.m + 2) := by nlinarith
-  have h2 : 16 * (G.n + 1) * (G.m + 2) = 8 * (G.n + 1) * (G.m + 2) * 2 := by ring
-  have h3 : 8 * (G.n + 1) * (G.m + 2) * 2 ≤ G.wordBound := by
+  have h1 : 2 * G.n + 2 * G.m + 32 ≤ 16 * (G.n + 1) * (G.m + 2) := by
+    rw [show 16 * (G.n + 1) * (G.m + 2) = 16 * (G.n * G.m) + 32 * G.n + 16 * G.m + 32 by ring]
+    omega
+  have h3 : 16 * (G.n + 1) * (G.m + 2) ≤ G.wordBound := by
     unfold wordBound
+    rw [show 16 * (G.n + 1) * (G.m + 2) = 8 * (G.n + 1) * (G.m + 2) * 2 by ring]
     exact Nat.mul_le_mul_left _ (by omega)
   omega
 
@@ -267,7 +267,10 @@ theorem inputFits_encode {w : ℕ} (hfit : Fits w G.wordBound) : InputFits w G.e
   have henc := Signed.encode_le_two_mul_add_one (G.natAbs_le_maxAbsWeight he)
   have h2 : 8 * (G.maxAbsWeight + 2) ≤ G.wordBound := by
     unfold wordBound
-    have : 8 ≤ 8 * (G.n + 1) * (G.m + 2) := by nlinarith
+    have : 8 ≤ 8 * (G.n + 1) * (G.m + 2) := by
+      have h1 : 1 ≤ (G.n + 1) * (G.m + 2) := Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
+      rw [Nat.mul_assoc]
+      exact Nat.le_mul_of_pos_right 8 h1
     exact Nat.mul_le_mul_right _ this
   omega
 
@@ -438,17 +441,21 @@ private theorem signed_fits_of_wordBound {G : Instance} {w : ℕ} (hfit : Fits w
     by_contra hle
     have hpow : 2 ^ w ≤ 2 ^ 5 := Nat.pow_le_pow_right (by decide) (by omega)
     omega
-  have h0 : (0 : ℤ) ≤ 2 ^ (w - 2 - 1) := by positivity
+  have h0 : (0 : ℤ) ≤ 2 ^ (w - 2 - 1) := pow_nonneg (by decide) _
   refine ⟨by omega, by omega, ?_⟩
   set B : ℕ := (G.n * G.m + 1) * G.maxAbsWeight
-  have hnm : G.n * G.m + 1 ≤ (G.n + 1) * (G.m + 2) := by nlinarith
+  have hnm : G.n * G.m + 1 ≤ (G.n + 1) * (G.m + 2) := by
+    rw [show (G.n + 1) * (G.m + 2) = G.n * G.m + 2 * G.n + G.m + 2 by ring]
+    omega
   have hB1 : B + 1 ≤ (G.n + 1) * (G.m + 2) * (G.maxAbsWeight + 2) := by
-    have := Nat.mul_le_mul_right G.maxAbsWeight hnm
+    have h1 := Nat.mul_le_mul_right G.maxAbsWeight hnm
+    have h2 : 1 ≤ (G.n + 1) * (G.m + 2) := Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
     dsimp only [B]
-    nlinarith
+    rw [Nat.mul_add]
+    omega
   have hlt8 : 8 * (B + 1) < 2 ^ w := hfit.of_le (by
     unfold Instance.wordBound
-    nlinarith)
+    simpa only [Nat.mul_assoc] using Nat.mul_le_mul_left 8 hB1)
   have hpow : 2 ^ w = 8 * 2 ^ (w - 2 - 1) := by
     have hw_eq : w = (w - 2 - 1) + 3 := by omega
     conv_lhs => rw [hw_eq, pow_add]
@@ -1029,7 +1036,12 @@ theorem solver_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound) :
       rw [← Nat.add_one_mul, show G.n - 1 + 1 = G.n by omega]
     have hquad : 11 + (5 * G.n + 5 + ((G.n - 1) * (9 * G.n + 50 * G.m + 6) + 4 +
         (9 * G.n + 50 * G.m + 4 + 3))) + 1 ≤ 64 * G.n * (G.n + G.m) := by
-      nlinarith
+      have hnn : G.n ≤ G.n * G.n := Nat.le_mul_self G.n
+      have hnm : G.m ≤ G.n * G.m := Nat.le_mul_of_pos_left G.m hn1
+      have hr : G.n * (9 * G.n + 50 * G.m + 6) = 9 * (G.n * G.n) + 50 * (G.n * G.m) + 6 * G.n := by
+        ring
+      have hr2 : 64 * G.n * (G.n + G.m) = 64 * (G.n * G.n) + 64 * (G.n * G.m) := by ring
+      omega
     omega
   cases hchk : check G.adj (List.finRange G.n) dStar
   · have hok0 : v₄ ok = 0 := by simpa [hchk] using hy₄_ok
@@ -1064,9 +1076,8 @@ theorem program_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound) :
       ExecutesList w program (State.init G.encode) (answerWords G) steps := by
   obtain ⟨y, ⟨steps, hsteps, hexec⟩, hyout, hylist⟩ := solver_spec G hfit
   have hlen := length_answerWords_le G
-  have hpos : 1 ≤ 64 * G.n * (G.n + G.m) := by
-    have := G.n_pos
-    nlinarith
+  have hpos : 1 ≤ 64 * G.n * (G.n + G.m) :=
+    Nat.mul_pos (Nat.mul_pos (by decide) G.n_pos) (Nat.add_pos_left G.n_pos G.m)
   have hfit_out : Fits w (y.regs outBase + (outputList y.mem (y.regs outBase)).length) := by
     rw [hylist, hyout]
     exact G.fits_of_linear hfit (by unfold Instance.outAddrBase; omega)

@@ -1,19 +1,26 @@
 /-
-Copyright (c) 2026 Mayank Rathee. All rights reserved.
+Copyright (c) 2026 Mayank Rathee, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Mayank Rathee
+Authors: Mayank Rathee, Samuel Schlesinger
 -/
 
 module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.SIS.MR07Core
+import all CslibFrontier.Crypto.Computational.SIS.SelfTargetFork
 import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
 import CslibFrontier.Foundations.Probability.Gaussian.Smoothing
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
-# Tests for `CslibFrontier/Crypto/Computational/SIS/MR07Core.lean`
+# SIS MR07 core and self-target fork tests
+-/
+
+set_option linter.privateModule false
+
+/-!
+## Tests for `CslibFrontier/Crypto/Computational/SIS/MR07Core.lean`
 
 Ordinary `module` client verifying the public interfaces and non-vacuity of the finite
 Micciancio–Regev `IncGDD` to `ℓ₂`-SIS core reduction on the concrete 2-D lattice pair
@@ -37,9 +44,6 @@ Micciancio–Regev `IncGDD` to `ℓ₂`-SIS core reduction on the concrete 2-D l
    `t : EuclideanSpace ℝ (Fin 2)`, yielding an explicit strictly positive lower bound
    `1 / 4000 > 0`.
 -/
-
-set_option linter.privateModule false
-
 namespace CslibFrontierTests.Crypto.SISMR07Core
 
 open Cslib Cslib.Crypto Cslib.Crypto.SIS Cslib.Crypto.SIS.MR07 Cslib.Probability
@@ -359,3 +363,41 @@ theorem test_part4_incGDD_nonvacuous (t : EuclideanSpace ℝ (Fin 2)) :
     linarith
 
 end CslibFrontierTests.Crypto.SISMR07Core
+
+namespace Merged_SelfTargetFork
+
+/-! ## Tests for the classical self-target Module-SIS experiment -/
+
+open Cslib Cslib.Crypto Cslib.Probability
+
+/-- With no oracle queries, a solver that always outputs zero guesses the one-bit challenge
+on its output point with probability one half. -/
+example : (ModuleSIS.SelfTarget.game some 0
+    (PMF.pure ()) (fun _ _ => pure ([], 0))
+    (0 : Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 2))) true = 1 / 2 := by
+  classical
+  have fresh (p : ModuleSIS.SelfTarget.Point 1 1 2) :
+      Protocols.ROMSignature.oracle (Fin 1 → ZMod 2) p [] =
+        (PMF.uniformOfFintype (Fin 1 → ZMod 2)).bind fun c => PMF.pure (c, [(p, c)]) :=
+    Protocols.ROMSignature.run_oracle_of_lookup_eq_none rfl
+  simp [ModuleSIS.SelfTarget.game, ModuleSIS.SelfTarget.accepts, fresh,
+    Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
+    OracleComp.interpret_pure, PMF.uniformOfFintype_apply]
+
+/-- Distinct one-bit digests that decode to the same successful polynomial lose exactly one
+half of the fresh replies in the worst case. -/
+example : ModuleSIS.SelfTarget.collisionMass (fun _ : Bool => some (0 : Fin 1 → ZMod 2)) =
+    1 / 2 := by
+  classical
+  rw [ModuleSIS.SelfTarget.collisionMass_eq_card]
+  have hu : (Finset.univ : Finset Bool) = {false, true} := by decide
+  simp [hu]
+
+/-- Failure at every digest never contributes a collision between accepted replies. -/
+example : ModuleSIS.SelfTarget.collisionMass (fun _ : Bool => (none : Option (Fin 1 → ZMod 2))) =
+    0 := by
+  rw [ModuleSIS.SelfTarget.collisionMass_eq_card]
+  have hu : (Finset.univ : Finset Bool) = {false, true} := by decide
+  simp [hu]
+
+end Merged_SelfTargetFork

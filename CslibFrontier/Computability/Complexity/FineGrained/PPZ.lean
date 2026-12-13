@@ -15,6 +15,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.UniformOrder
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.MeanInequalities
 
 /-!
@@ -488,8 +489,7 @@ theorem roundWith_apply_ge {O : (Fin n → Option Bool) → Fin n → Option Boo
   have hprod : ∏ π : Equiv.Perm (Fin n), ((1 / 2 : ℝ) ^ u π) ^ (N : ℝ)⁻¹ =
       (1 / 2 : ℝ) ^ ∑ π : Equiv.Perm (Fin n), (N : ℝ)⁻¹ * u π := by
     rw [Real.rpow_sum_of_pos (by norm_num)]
-    refine prod_congr rfl fun π _ => ?_
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num), mul_comm]
+    exact prod_congr rfl fun π _ => by real_log
   rw [roundWith_apply_eq hO]
   calc
     (2 : ℝ) ^ (-(n : ℝ) + ∑ x : Fin n, c x / N) =
@@ -679,14 +679,11 @@ theorem round_success_of_satisfiable {k : ℕ} (hk : 1 ≤ k) {φ : CNF (Fin n)}
     refine le_trans ?_ (round_apply_ge hk (mem_filter.mp hσ).2 hI hlen)
     have hiso : (Cslib.BitString.isolation S σ : ℝ) = I.card := rfl
     have hIn : (I.card : ℝ) ≤ n := by exact_mod_cast (card_le_univ I).trans_eq (Fintype.card_fin n)
-    rw [← Real.rpow_natCast 2 (Cslib.BitString.isolation S σ), ← Real.rpow_natCast 2 n,
-      ← Real.rpow_sub two_pos, ← Real.rpow_add two_pos, hiso]
-    apply Real.rpow_le_rpow_of_exponent_le one_le_two
-    have : ((I.card : ℝ) - n) ≤ ((I.card : ℝ) - n) / k :=
+    have hdiv : ((I.card : ℝ) - n) ≤ ((I.card : ℝ) - n) / k :=
       (le_div_iff₀ (by linarith)).2 (by nlinarith)
     have hring : -((n : ℝ) - I.card / k) = -((1 - 1 / (k : ℝ)) * n) + ((I.card : ℝ) - n) / k := by
       ring
-    linarith
+    real_log [hiso]
   -- The isolation inequality.
   have hisoR : (1 : ℝ) ≤ ∑ σ ∈ S, (2 : ℝ) ^ (Cslib.BitString.isolation S σ) / 2 ^ n := by
     rw [← sum_div, le_div_iff₀ (by positivity), one_mul]

@@ -119,7 +119,7 @@ theorem computableInPolyTime_reedSolomonLeafCheck {γ : Type} {input : γ ↪ Li
 
 /-- Read the supplied plan's oracle replies and check the assembled Reed–Solomon leaf word. -/
 def reedSolomonLeafOracleCheck (tab : List (List (List Bool)))
-    (plan : ReedSolomonLeafRequestPlan) : WordOracleComp Bool Bool :=
+    (plan : ReedSolomonLeafRequestPlan) : FunctionOracleComp Bool Bool :=
   reedSolomonLeafCheck tab plan.width <$> plan.read
 
 /-- A fixed reply function determines the leaf decision without any random choices. -/
@@ -252,7 +252,7 @@ theorem run_reedSolomonLeafOracleCheck_ofPathFrames_nil {w k : ℕ} (hw : 2 ≤ 
   rw [plan.evalPure_oracleCheck, decide_eq_true_eq]
   rfl
 
-/-- Compile a typed path from its encoded frames and terminal basis. For every fixed word
+/-- Compile a typed path from its encoded frames and terminal basis. For every fixed function
 oracle, the resulting leaf check returns the typed plan's decision on its decoded replies. -/
 theorem run_reedSolomonLeafOracleCheck_ofPathFrames {w : ℕ} (hw : 2 ≤ w)
     {tab : List (List (List Bool))} (htab : IsMulTable (basis (by omega : w ≠ 0)) tab)

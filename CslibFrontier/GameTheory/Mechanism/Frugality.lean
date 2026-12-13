@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSubgraph
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
-public import CslibFrontier.GameTheory.Mechanism.VCG
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Combinatorics.Matroid.Basic
@@ -46,8 +45,7 @@ This module formalizes the competitive frugality framework and main bounds of
   incentive predicates `IsDSIC`, `IsIR`, `LosersPaidZero`, antitonicity, winner-payment
   bid-independence, and threshold sufficiency (`ProcurementMechanism.IsDSIC.antitone_alloc`,
   `pay_eq_of_mem_alloc`, `isDSIC_of_threshold`), and the Clarke-pivot VCG procurement mechanism
-  `vcgMechanism` (bridged to `Cslib.GameTheory.Mechanism.groves` on negative cost valuations with
-  the outside-option pivot `max_{T ∈ F, e ∉ T} (-c(T))`).
+  `vcgMechanism`.
 * **Pay-your-bid Nash benchmark `N(c)` and frugality ratio (§13.5.1, Definition 13.52 and
   Footnote 3, p. 352):** `IsPayYourBidNash` characterizes pure Nash equilibria of the pay-your-bid
   mechanism `N` in which non-winners bid truthfully and ties are broken in favor of efficiency
@@ -99,8 +97,8 @@ No running-time claim is made in this module.
 * `ProcurementMechanism.IsDSIC.antitone_alloc`, `ProcurementMechanism.IsDSIC.pay_eq_of_mem_alloc`,
   `ProcurementMechanism.IsDSIC.le_pay_of_mem_alloc_update`: monotonicity and payment-threshold
   properties of DSIC procurement mechanisms.
-* `vcgMechanism_isDSIC`, `vcgMechanism_isIR`, `vcgMechanism_losersPaidZero`: VCG properties and
-  bridge to `Cslib.GameTheory.Mechanism.groves`.
+* `vcgMechanism_isDSIC`, `vcgMechanism_isIR`, `vcgMechanism_losersPaidZero`: DSIC, IR, and
+  losers-paid-zero properties of VCG procurement.
 * `isPayYourBidNash_iff_pureNash`, `exists_isPayYourBidNash`, `cheapestNash_le_vcgTotalPay`:
   game-theoretic equivalence, existence, and upper bound for the Nash benchmark `N(c)`.
 * `cheapestNash_of_pairwiseDisjoint`, `cheapestNash_twoDisjointPaths`: `N(c)` equals the
@@ -405,77 +403,6 @@ theorem le_vcgPayOfSet [DecidableEq E] {F : Finset (Finset E)} (hmono : IsMonopo
   alloc := vcgAlloc F hF
   alloc_mem c := (vcgAlloc_isMinCostSet F hF c).1
   pay c e := vcgPayOfSet F hmono c (vcgAlloc F hF c) e
-
-/-- Negative-cost valuation induced by cost profile `c` on feasible outcomes `{S // S ∈ F}`:
-agent `e` values outcome `S` at `-c e` if `e ∈ S` and `0` otherwise ([HartlineKarlin2007],
-p. 351). -/
-@[expose] def negCostValuation [DecidableEq E] (F : Finset (Finset E)) (c : E → ℝ) (e : E)
-    (S : {S // S ∈ F}) : ℝ :=
-  if e ∈ S.val then -c e else 0
-
-/-- The outside-option Groves pivot for procurement: `max_{T ∈ F, e ∉ T} ∑_{j ≠ e} v_j(T)`,
-which restricts the economy to feasible sets not requiring agent `e`. -/
-@[expose] noncomputable def procurementGrovesPivot [Fintype E] [DecidableEq E]
-    (F : Finset (Finset E)) (hmono : IsMonopolyFree F) (e : E)
-    (v : E → {S // S ∈ F} → ℝ) : ℝ :=
-  (F.filter fun T => e ∉ T).attach.sup'
-    ((hmono.filter_notMem_nonempty e).attach)
-    fun T => ∑ j ∈ Finset.univ.erase e, v j ⟨T.val, (Finset.mem_filter.1 T.property).1⟩
-
-/-- Bridge to `Cslib.GameTheory.Mechanism.groves` (`VCG.lean`): on negative-cost valuations,
-`vcgMechanism` pays each agent the negation of the Groves payment with the outside-option pivot
-`procurementGrovesPivot`. -/
-theorem vcgMechanism_pay_eq_neg_groves [Fintype E] [DecidableEq E] (F : Finset (Finset E))
-    (hF : F.Nonempty) (hmono : IsMonopolyFree F)
-    (f : (E → {S // S ∈ F} → ℝ) → {S // S ∈ F})
-    (c : E → ℝ) (hf : (f (negCostValuation F c)).val = vcgAlloc F hF c) (e : E) :
-    (vcgMechanism F hF hmono).pay c e =
-      -(Cslib.GameTheory.Mechanism.groves f (procurementGrovesPivot F hmono)).payment
-        (negCostValuation F c) e := by
-  have hsum : ∀ (T : Finset E) (hTF : T ∈ F),
-      ∑ j ∈ Finset.univ.erase e, negCostValuation F c j ⟨T, hTF⟩ = -(∑ x ∈ T.erase e, c x) := by
-    intro T hTF
-    rw [← Finset.sum_neg_distrib]
-    have hsub : T.erase e ⊆ Finset.univ.erase e := fun x hx =>
-      Finset.mem_erase.2 ⟨(Finset.mem_erase.1 hx).1, Finset.mem_univ x⟩
-    rw [← Finset.sum_subset hsub]
-    · exact Finset.sum_congr rfl fun x hx => by
-        simp only [negCostValuation, Finset.mem_of_mem_erase hx, ↓reduceIte]
-    · intro x hx hxe
-      have hxT : x ∉ T := fun h => hxe (Finset.mem_erase.2 ⟨(Finset.mem_erase.1 hx).1, h⟩)
-      simp only [negCostValuation, hxT, ↓reduceIte]
-  simp only [Cslib.GameTheory.Mechanism.groves, vcgMechanism, vcgPayOfSet,
-    procurementGrovesPivot, neg_sub]
-  have h1 : ∑ j ∈ Finset.univ.erase e, negCostValuation F c j (f (negCostValuation F c)) =
-      -(∑ x ∈ (vcgAlloc F hF c).erase e, c x) := by
-    have hf_eq : f (negCostValuation F c) =
-        ⟨vcgAlloc F hF c, (vcgAlloc_isMinCostSet F hF c).1⟩ := Subtype.ext hf
-    rw [hf_eq]
-    exact hsum (vcgAlloc F hF c) (vcgAlloc_isMinCostSet F hF c).1
-  rw [h1]
-  have hsup :
-      (F.filter fun T => e ∉ T).attach.sup' ((hmono.filter_notMem_nonempty e).attach)
-        (fun T => ∑ j ∈ Finset.univ.erase e, negCostValuation F c j
-          ⟨T.val, (Finset.mem_filter.1 T.property).1⟩) =
-      -((F.filter fun T => e ∉ T).inf' (hmono.filter_notMem_nonempty e)
-        (fun T => ∑ x ∈ T, c x)) := by
-    refine le_antisymm ?_ ?_
-    · refine Finset.sup'_le _ _ fun T _ => ?_
-      rw [hsum T.val (Finset.mem_filter.1 T.property).1,
-        Finset.erase_eq_of_notMem (Finset.mem_filter.1 T.property).2, neg_le_neg_iff]
-      exact Finset.inf'_le (fun R => ∑ x ∈ R, c x) T.property
-    · rw [neg_le]
-      refine Finset.le_inf' _ _ fun T hT => ?_
-      rw [neg_le]
-      have hle := Finset.le_sup'
-        (f := fun T : {T // T ∈ F.filter fun T => e ∉ T} =>
-          ∑ j ∈ Finset.univ.erase e,
-            negCostValuation F c j ⟨T.val, (Finset.mem_filter.1 T.property).1⟩)
-        (Finset.mem_attach _ ⟨T, hT⟩)
-      rwa [hsum T (Finset.mem_filter.1 hT).1,
-        Finset.erase_eq_of_notMem (Finset.mem_filter.1 hT).2] at hle
-  rw [hsup]
-  ring
 
 /-- The VCG procurement mechanism is DSIC (even without restricting to nonnegative costs). -/
 theorem vcgMechanism_isDSIC [DecidableEq E] (F : Finset (Finset E)) (hF : F.Nonempty)

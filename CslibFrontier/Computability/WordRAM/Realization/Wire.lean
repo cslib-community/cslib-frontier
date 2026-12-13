@@ -32,7 +32,9 @@ with `Wire.id`, `Wire.comp`, `Wire.fst`, `Wire.snd`, `Wire.prod`, and `Wire.word
 ## Main results
 
 * `Wire.realizes`, `Wire.pureWire`, `Wire.pureUnit`, `Wire.pureConst`, `Wire.bindConst`,
-  `Wire.appConst`, `Wire.addConst`, `Wire.branchEq`, `Wire.branchLt`, `Wire.branchEqConst`:
+  `Wire.appConst`, `Wire.addConst`, `Wire.pureAdd`, `Wire.pureSub`, `Wire.pureMulAdd`,
+  `Wire.pureConstMulAdd`, `Wire.pureConstMulAddConst`, `Wire.branchEq`, `Wire.branchLt`,
+  `Wire.branchLe`, `Wire.branchEqConst`:
   `Realizes .exact` wiring combinators.
 * `Wire.realizesBounded`, `Wire.pureBounded`, `Wire.pureUnitBounded`, `Wire.pureNoneBounded`,
   `Wire.pureSomeBounded`, `Wire.bindGlueBounded`, `Wire.bindConstBounded`, `Wire.branchEqBounded`,
@@ -190,6 +192,79 @@ theorem addConst {a : ε → ℕ} (wa : Wire a) (c : ℕ) :
       (GlueComputable.const c fun _ _ => Nat.le_add_left _ _) fun _ _ => le_rfl)
     (fun _ _ _ => trivial) (fun _ e _ h => by rw [← wa.encode_eq e 0]; exact h)
 
+/-- Zero-local-work certificate for adding two wired `ℕ` registers. -/
+theorem pureAdd {a b : ε → ℕ} (wa : Wire a) (wb : Wire b) :
+    Realizes .exact (fun e => (pure (a e + b e) : Memory.Prog ℕ))
+      WordEncoding.encode WordEncoding.encode (fun w e _ => Fits w (a e + b e)) (fun _ _ => 0) :=
+  pureGlue (fun v => v (wa.ix 0) + v (wb.ix 0)) (fun v => v (wa.ix 0) + v (wb.ix 0))
+    (fun _ => True) (fun e => by rw [← wa.encode_eq e 0, ← wb.encode_eq e 0]; rfl)
+    ((GlueComputable.proj (wa.ix 0) fun _ _ => Nat.le_add_right _ _).add
+      (GlueComputable.proj (wb.ix 0) fun _ _ => Nat.le_add_left _ _) fun _ _ => le_rfl)
+    (fun _ _ _ => trivial)
+    (fun _ e _ h => by rw [← wa.encode_eq e 0, ← wb.encode_eq e 0]; exact h)
+
+/-- Zero-local-work certificate for exact subtraction `a e - b e` of two wired `ℕ` registers. -/
+theorem pureSub {a b : ε → ℕ} (wa : Wire a) (wb : Wire b) :
+    Realizes .exact (fun e => (pure (a e - b e) : Memory.Prog ℕ))
+      WordEncoding.encode WordEncoding.encode
+      (fun w e _ => b e ≤ a e ∧ Fits w (a e)) (fun _ _ => 0) :=
+  pureGlue (fun v => v (wa.ix 0) - v (wb.ix 0)) (fun v => v (wa.ix 0))
+    (fun v => v (wb.ix 0) ≤ v (wa.ix 0))
+    (fun e => by rw [← wa.encode_eq e 0, ← wb.encode_eq e 0]; rfl)
+    (GlueComputable.sub (GlueComputable.proj (wa.ix 0) fun _ _ => le_rfl)
+      (GlueComputable.proj (wb.ix 0) fun _ h => h) (fun _ h => h)
+      (fun _ _ => Nat.sub_le _ _))
+    (fun _ e h => by rw [← wa.encode_eq e 0, ← wb.encode_eq e 0]; exact h.1)
+    (fun _ e _ h => by rw [← wa.encode_eq e 0]; exact h.2)
+
+/-- Zero-local-work certificate for fused multiply-add `a e * b e + c e` on wired `ℕ` registers. -/
+theorem pureMulAdd {a b c : ε → ℕ} (wa : Wire a) (wb : Wire b) (wc : Wire c) :
+    Realizes .exact (fun e => (pure (a e * b e + c e) : Memory.Prog ℕ))
+      WordEncoding.encode WordEncoding.encode
+      (fun w e _ => Fits w (a e) ∧ Fits w (b e) ∧ Fits w (a e * b e + c e)) (fun _ _ => 0) :=
+  pureGlue (fun v => v (wa.ix 0) * v (wb.ix 0) + v (wc.ix 0))
+    (fun v => max (max (v (wa.ix 0)) (v (wb.ix 0))) (v (wa.ix 0) * v (wb.ix 0) + v (wc.ix 0)))
+    (fun _ => True)
+    (fun e => by rw [← wa.encode_eq e 0, ← wb.encode_eq e 0, ← wc.encode_eq e 0]; rfl)
+    ((GlueComputable.mul
+      (GlueComputable.proj (wa.ix 0) fun _ _ => (le_max_left _ _).trans (le_max_left _ _))
+      (GlueComputable.proj (wb.ix 0) fun _ _ => (le_max_right _ _).trans (le_max_left _ _))
+      (fun _ _ => (Nat.le_add_right _ _).trans (le_max_right _ _))).add
+      (GlueComputable.proj (wc.ix 0) fun _ _ => (Nat.le_add_left _ _).trans (le_max_right _ _))
+      (fun _ _ => le_max_right _ _))
+    (fun _ _ _ => trivial)
+    (fun _ e _ h => by
+      rw [← wa.encode_eq e 0, ← wb.encode_eq e 0, ← wc.encode_eq e 0]
+      exact max_lt (max_lt h.1 h.2.1) h.2.2)
+
+/-- Zero-local-work certificate for `c * a e + b e` with positive compile-time constant `c`. -/
+theorem pureConstMulAdd (c : ℕ) (hc : 0 < c) {a b : ε → ℕ} (wa : Wire a) (wb : Wire b) :
+    Realizes .exact (fun e => (pure (c * a e + b e) : Memory.Prog ℕ))
+      WordEncoding.encode WordEncoding.encode (fun w e _ => Fits w (c * a e + b e))
+      (fun _ _ => 0) :=
+  pureGlue (fun v => c * v (wa.ix 0) + v (wb.ix 0)) (fun v => c * v (wa.ix 0) + v (wb.ix 0))
+    (fun _ => True) (fun e => by rw [← wa.encode_eq e 0, ← wb.encode_eq e 0]; rfl)
+    (((GlueComputable.proj (wa.ix 0) fun _ _ =>
+        (Nat.le_mul_of_pos_left _ hc).trans (Nat.le_add_right _ _)).comp
+      (GlueComputable.const_mul c) (fun _ _ => trivial) (fun _ _ => Nat.le_add_right _ _)).add
+      (GlueComputable.proj (wb.ix 0) fun _ _ => Nat.le_add_left _ _) (fun _ _ => le_rfl))
+    (fun _ _ _ => trivial)
+    (fun _ e _ h => by rw [← wa.encode_eq e 0, ← wb.encode_eq e 0]; exact h)
+
+/-- Zero-local-work certificate for `c * a e + d` with compile-time constants `0 < c` and `d`. -/
+theorem pureConstMulAddConst (c d : ℕ) (hc : 0 < c) {a : ε → ℕ} (wa : Wire a) :
+    Realizes .exact (fun e => (pure (c * a e + d) : Memory.Prog ℕ))
+      WordEncoding.encode WordEncoding.encode (fun w e _ => Fits w (c * a e + d))
+      (fun _ _ => 0) :=
+  pureGlue (fun v => c * v (wa.ix 0) + d) (fun v => c * v (wa.ix 0) + d)
+    (fun _ => True) (fun e => by rw [← wa.encode_eq e 0]; rfl)
+    (((GlueComputable.proj (wa.ix 0) fun _ _ =>
+        (Nat.le_mul_of_pos_left _ hc).trans (Nat.le_add_right _ _)).comp
+      (GlueComputable.const_mul c) (fun _ _ => trivial) (fun _ _ => Nat.le_add_right _ _)).add
+      (GlueComputable.const d fun _ _ => Nat.le_add_left _ _) (fun _ _ => le_rfl))
+    (fun _ _ _ => trivial)
+    (fun _ e _ h => by rw [← wa.encode_eq e 0]; exact h)
+
 private theorem branch {a b : ε → ℕ} (wa : Wire a) (wb : Wire b)
     (c : Cond (WordEncoding.width ε)) (rel : ℕ → ℕ → Prop) [∀ x y, Decidable (rel x y)]
     (hc : ∀ v, test c v ↔ rel (v (wa.ix 0)) (v (wb.ix 0)))
@@ -223,6 +298,17 @@ theorem branchLt {a b : ε → ℕ} (wa : Wire a) (wb : Wire b)
       WordEncoding.encode WordEncoding.encode
       (fun w e s => if a e < b e then safePos w e s else safeNeg w e s) (fun _ _ => 0) :=
   branch wa wb (.lt (wa.ix 0) (wb.ix 0)) LT.lt (fun _ => Iff.rfl) hp hn
+
+/-- Branch on non-strict inequality `a e ≤ b e` between two wired `ℕ` registers. -/
+theorem branchLe {a b : ε → ℕ} (wa : Wire a) (wb : Wire b)
+    {pos neg : ε → Memory.Prog α} {safePos safeNeg : ℕ → ε → Memory.State → Prop}
+    (hp : Realizes .exact pos WordEncoding.encode WordEncoding.encode safePos (fun _ _ => 0))
+    (hn : Realizes .exact neg WordEncoding.encode WordEncoding.encode safeNeg (fun _ _ => 0)) :
+    Realizes .exact (fun e => if a e ≤ b e then pos e else neg e)
+      WordEncoding.encode WordEncoding.encode
+      (fun w e s => if a e ≤ b e then safePos w e s else safeNeg w e s) (fun _ _ => 0) :=
+  ((branchLt wb wa hn hp).congr fun e => by simp only [← Nat.not_le, ite_not]).consequence
+    (fun _ e _ _ _ h => by simpa only [← Nat.not_le, ite_not] using h) (fun _ _ => le_rfl)
 
 /-- Branch on equality `a e = c` between a wired `ℕ` register and a compile-time constant `c`. -/
 theorem branchEqConst {a : ε → ℕ} (wa : Wire a) (c : ℕ)

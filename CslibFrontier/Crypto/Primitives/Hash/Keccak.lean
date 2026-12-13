@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Data.BitString.Binary
 public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.ToChunks
-import CslibFrontier.Foundations.Data.BitString.List
 
 /-!
 # Keccak-p[1600, 24], SHA3-512 and byte-aligned SHAKE
@@ -62,6 +61,17 @@ August 2015 standard and does not claim agreement with a future revision or with
 * `Cslib.Crypto.Keccak.length_sha3512`: SHA3-512 returns exactly 64 bytes.
 * `Cslib.Crypto.Keccak.length_shake256`, `take_shake256`: SHAKE256 returns exactly the requested
   byte count, and longer requests preserve the preceding XOF bytes.
+
+## Implementation notes
+
+* **Materialized lane vector**: `State` is `Vector Lane 25` in FIPS 202 flat order `5 * y + x`,
+  materializing all 25 lanes once per round so 24-round evaluation avoids exponential thunk
+  duplication.
+* **Parameterized lane-aligned adapter**: `SpongeLayout` and `SpongeView` expose any rate/capacity
+  split along 64-bit lane boundaries (`ofSpongeView`, `toSpongeView`), allowing SHA3-512, SHAKE256,
+  and SHAKE128 to share a single byte-sponge core (`bitSponge`, `byteSponge`, `byteXof`).
+* **Explicit LSB-first byte boundary**: `byteBitsLE`, `bitsToByteLE`, and `fixedBytesEquivBitsLE`
+  convert bytes least-significant bit first, matching FIPS 202 and NIST reference state dumps.
 
 ## References
 
@@ -212,24 +222,6 @@ theorem getLsbD_laneOfBits (bits : BitString 64) (i : ℕ) (hi : i < 64) :
         have hlayout := layout.lane_count
         omega⟩
 
-/-- A rate lane reads the corresponding 64 rate coordinates. -/
-theorem get_ofSpongeView_rate (layout : SpongeLayout) (state : SpongeView layout)
-    (lane : Fin 25) (h : lane.val < layout.rateLanes) :
-    (ofSpongeView layout state).get lane =
-      laneOfBits fun z => state.1 ⟨64 * lane.val + z.val, by omega⟩ := by
-  change (ofSpongeView layout state)[lane.val] = _
-  simp [ofSpongeView, h]
-
-/-- A capacity lane reads the corresponding 64 capacity coordinates. -/
-theorem get_ofSpongeView_capacity (layout : SpongeLayout) (state : SpongeView layout)
-    (lane : Fin 25) (h : ¬lane.val < layout.rateLanes) :
-    (ofSpongeView layout state).get lane =
-      laneOfBits fun z => state.2 ⟨64 * (lane.val - layout.rateLanes) + z.val, by
-        have hlayout := layout.lane_count
-        omega⟩ := by
-  change (ofSpongeView layout state)[lane.val] = _
-  simp [ofSpongeView, h]
-
 /-- Convert the FIPS 202 lane array into a selected rate/capacity split. -/
 @[expose] def toSpongeView (layout : SpongeLayout) (A : State) : SpongeView layout :=
   (fun i =>
@@ -243,35 +235,55 @@ theorem get_ofSpongeView_capacity (layout : SpongeLayout) (state : SpongeView la
         have hlayout := layout.lane_count
         omega⟩).getLsbD (i.val % 64))
 
+section SpongeViewTheorems
+
+variable (layout : SpongeLayout) (state : SpongeView layout)
+
+/-- A rate lane reads the corresponding 64 rate coordinates. -/
+theorem get_ofSpongeView_rate (lane : Fin 25) (h : lane.val < layout.rateLanes) :
+    (ofSpongeView layout state).get lane =
+      laneOfBits fun z => state.1 ⟨64 * lane.val + z.val, by omega⟩ := by
+  change (ofSpongeView layout state)[lane.val] = _
+  simp [ofSpongeView, h]
+
+/-- A capacity lane reads the corresponding 64 capacity coordinates. -/
+theorem get_ofSpongeView_capacity (lane : Fin 25) (h : ¬lane.val < layout.rateLanes) :
+    (ofSpongeView layout state).get lane =
+      laneOfBits fun z => state.2 ⟨64 * (lane.val - layout.rateLanes) + z.val, by
+        have hlayout := layout.lane_count
+        omega⟩ := by
+  change (ofSpongeView layout state)[lane.val] = _
+  simp [ofSpongeView, h]
+
 /-- Converting a selected sponge view to lanes and back preserves every state bit. -/
-theorem toSpongeView_ofSpongeView (layout : SpongeLayout) (state : SpongeView layout) :
+theorem toSpongeView_ofSpongeView :
     toSpongeView layout (ofSpongeView layout state) = state := by
-  have hlayout := layout.lane_count
-  apply Prod.ext <;> funext i <;> have hi := i.isLt
+  ext i
   · simp only [toSpongeView]
-    rw [get_ofSpongeView_rate _ _ _ (by dsimp; omega),
+    rw [get_ofSpongeView_rate layout state _ (Nat.div_lt_of_lt_mul i.isLt),
       getLsbD_laneOfBits _ _ (Nat.mod_lt _ (by decide))]
-    exact congrArg state.1 (Fin.ext (by dsimp; omega))
+    exact congrArg state.1 (Fin.ext (Nat.div_add_mod i.val 64))
   · simp only [toSpongeView]
-    rw [get_ofSpongeView_capacity _ _ _ (by dsimp; omega),
+    rw [get_ofSpongeView_capacity layout state _ (Nat.not_lt.mpr (Nat.le_add_right _ _)),
       getLsbD_laneOfBits _ _ (Nat.mod_lt _ (by decide))]
-    exact congrArg state.2 (Fin.ext (by dsimp; omega))
+    exact congrArg state.2 (Fin.ext (by
+      simpa [Nat.add_sub_cancel_left] using Nat.div_add_mod i.val 64))
 
 /-- Converting a lane state to a selected sponge view and back preserves every lane. -/
-theorem ofSpongeView_toSpongeView (layout : SpongeLayout) (A : State) :
+theorem ofSpongeView_toSpongeView (A : State) :
     ofSpongeView layout (toSpongeView layout A) = A := by
-  have hlayout := layout.lane_count
   refine Vector.ext fun lane hlane => BitVec.eq_of_getLsbD_eq fun z hz => ?_
   change ((ofSpongeView layout (toSpongeView layout A)).get ⟨lane, hlane⟩).getLsbD z =
     (A.get ⟨lane, hlane⟩).getLsbD z
   have hmod (m : ℕ) : (64 * m + z) % 64 = z := by omega
+  have hdiv (m : ℕ) : (64 * m + z) / 64 = m := by omega
   by_cases hrate : lane < layout.rateLanes
-  · rw [get_ofSpongeView_rate _ _ _ hrate, getLsbD_laneOfBits _ z hz]
-    simp only [toSpongeView, hmod]
-    congr 2; exact Fin.ext (by dsimp; omega)
-  · rw [get_ofSpongeView_capacity _ _ _ hrate, getLsbD_laneOfBits _ z hz]
-    simp only [toSpongeView, hmod]
-    congr 2; exact Fin.ext (by dsimp; omega)
+  · rw [get_ofSpongeView_rate layout _ _ hrate, getLsbD_laneOfBits _ z hz]
+    simp [toSpongeView, hmod, hdiv]
+  · rw [get_ofSpongeView_capacity layout _ _ hrate, getLsbD_laneOfBits _ z hz]
+    simp [toSpongeView, hmod, hdiv, Nat.add_sub_of_le (Nat.le_of_not_lt hrate)]
+
+end SpongeViewTheorems
 
 /-- Keccak-p[1600, 24] on a lane-aligned sponge view. -/
 @[expose] def keccakP1600Rounds24View (layout : SpongeLayout) (state : SpongeView layout) :
@@ -380,9 +392,9 @@ def fixedBytesEquivBitsLE (d : ℕ) : FixedBytes d ≃ BitString (8 * d) where
     have hb := congrArg (fun l => l.getD (idx.val % 8) false)
       (listRow_bytesToBitsLE bytes ⟨idx.val / 8, by omega⟩)
     rw [BitString.getD_listRow hr] at hb
+    -- Split `idx` into its byte index `idx / 8` and intra-byte bit offset `idx % 8`.
     change (bytesToBitsLE bytes.toList).getD idx.val false = bits idx
-    rw [show idx.val = idx.val / 8 * 8 + idx.val % 8 by omega, hb,
-      byteBitsLE_bitsToByteLE _ (by simp)]
+    rw [← Nat.div_add_mod' idx.val 8, hb, byteBitsLE_bitsToByteLE _ (by simp)]
     simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, hr, ↓reduceDIte, Option.getD_some]
     exact congrArg bits (Fin.ext (Nat.div_add_mod idx.val 8))
 
@@ -393,17 +405,8 @@ theorem ofFn_fixedBytesEquivBitsLE {d : ℕ} (D : FixedBytes d) :
 
 /-- The first `n` bytes expand to the first `8 * n` bits, including truncated inputs. -/
 theorem bytesToBitsLE_take (xs : List (Fin 256)) (n : ℕ) :
-    bytesToBitsLE (xs.take n) = (bytesToBitsLE xs).take (8 * n) := by
-  induction n generalizing xs with
-  | zero => simp [bytesToBitsLE]
-  | succ n ih =>
-    cases xs with
-    | nil => simp [bytesToBitsLE]
-    | cons a xs =>
-      change byteBitsLE a ++ bytesToBitsLE (xs.take n) = (byteBitsLE a ++ bytesToBitsLE xs).take _
-      have enough : (byteBitsLE a).length ≤ 8 * (n + 1) := by simp [byteBitsLE]
-      rw [ih, List.take_append, List.take_of_length_le enough]
-      simp [byteBitsLE, Nat.mul_succ]
+    bytesToBitsLE (xs.take n) = (bytesToBitsLE xs).take (8 * n) :=
+  (List.take_flatMap_of_forall_length_eq n (fun _ _ => BitString.length_lowBits 8 _)).symm
 
 /-- Read the rate selected by `layout` as consecutive little-endian bytes. -/
 @[expose] def rateBytesFor (layout : SpongeLayout) (rate : BitString (64 * layout.rateLanes)) :
@@ -430,26 +433,13 @@ theorem bytesToBitsLE_take (xs : List (Fin 256)) (n : ℕ) :
   rw [squeezeBytesFor, List.length_flatMap_of_forall_length_eq (fun b _ =>
     length_rateBytesFor layout b), Sponge.hashBlocks, Sponge.length_squeeze, Nat.mul_comm]
 
-private theorem take_flatMap_rateBytesFor (layout : SpongeLayout)
-    (states : List (BitString (64 * layout.rateLanes))) (count : ℕ) :
-    (states.flatMap (rateBytesFor layout)).take ((8 * layout.rateLanes) * count) =
-      (states.take count).flatMap (rateBytesFor layout) := by
-  induction states generalizing count with
-  | nil => simp
-  | cons state states ih =>
-    cases count with
-    | zero => rfl
-    | succ count =>
-      simp only [List.flatMap_cons, List.take_succ_cons]
-      rw [Nat.mul_succ, Nat.add_comm, ← length_rateBytesFor layout state,
-        List.take_length_add_append, length_rateBytesFor, ih]
-
 /-- Requesting more squeezing blocks preserves every byte of the earlier blocks. -/
 theorem take_squeezeBytesFor (layout : SpongeLayout)
     (blocks : List (BitString (64 * layout.rateLanes))) {m n : ℕ} (h : m ≤ n) :
     (squeezeBytesFor layout blocks n).take ((8 * layout.rateLanes) * m) =
       squeezeBytesFor layout blocks m := by
-  rw [squeezeBytesFor, take_flatMap_rateBytesFor,
+  rw [squeezeBytesFor,
+    List.take_flatMap_of_forall_length_eq m (fun state _ => length_rateBytesFor layout state),
     Sponge.take_hashBlocks _ _ h, squeezeBytesFor]
 
 /-- Absorb an arbitrary bit string with a distinguished suffix and FIPS 202 padding, then
@@ -474,30 +464,30 @@ bit boundary, and FIPS 202's `pad10*1` follows the suffix. -/
     List (Fin 256) :=
   bitSponge layout suffix (bytesToBitsLE input) outputBytes
 
+section ByteSpongeTheorems
+
+variable (layout : SpongeLayout) (suffix : List Bool)
+
 /-- An arbitrary bit-string input produces exactly the requested number of output bytes. -/
-@[simp] theorem length_bitSponge (layout : SpongeLayout) (suffix : List Bool)
-    (input : List Bool) (outputBytes : ℕ) :
+@[simp] theorem length_bitSponge (input : List Bool) (outputBytes : ℕ) :
     (bitSponge layout suffix input outputBytes).length = outputBytes := by
   rw [bitSponge, List.length_take, length_squeezeBytesFor, Nat.min_eq_left]
   exact le_smul_ceilDiv (Nat.mul_pos (by decide) layout.rate_pos)
 
 /-- A byte-aligned sponge returns exactly the requested byte count. -/
-@[simp] theorem length_byteSponge (layout : SpongeLayout) (suffix : List Bool)
-    (input : List (Fin 256)) (outputBytes : ℕ) :
+@[simp] theorem length_byteSponge (input : List (Fin 256)) (outputBytes : ℕ) :
     (byteSponge layout suffix input outputBytes).length = outputBytes :=
   length_bitSponge layout suffix (bytesToBitsLE input) outputBytes
 
 /-- On arbitrary bit-string inputs, shorter sponge outputs are prefixes of longer ones. -/
-theorem take_bitSponge (layout : SpongeLayout) (suffix : List Bool)
-    (input : List Bool) {m n : ℕ} (h : m ≤ n) :
+theorem take_bitSponge (input : List Bool) {m n : ℕ} (h : m ≤ n) :
     (bitSponge layout suffix input n).take m = bitSponge layout suffix input m := by
-  have hr := layout.rate_pos
   rw [bitSponge, List.take_take, Nat.min_eq_left h, bitSponge]
-  have hk : m ⌈/⌉ (8 * layout.rateLanes) ≤ n ⌈/⌉ (8 * layout.rateLanes) := by
-    rw [Nat.ceilDiv_eq_add_pred_div, Nat.ceilDiv_eq_add_pred_div]
-    exact Nat.div_le_div_right (by omega)
+  -- Truncating `n`'s squeezed blocks to `m`'s block count preserves the first `m` bytes.
+  have hrate : 0 < 8 * layout.rateLanes := Nat.mul_pos (by decide) layout.rate_pos
+  have hk := (gc_smul_ceilDiv hrate).monotone_l h
   have hm : m ≤ (8 * layout.rateLanes) * (m ⌈/⌉ (8 * layout.rateLanes)) :=
-    le_smul_ceilDiv (Nat.mul_pos (by decide) hr)
+    le_smul_ceilDiv hrate
   calc
     (squeezeBytesFor layout _ (n ⌈/⌉ (8 * layout.rateLanes))).take m =
         ((squeezeBytesFor layout _ (n ⌈/⌉ (8 * layout.rateLanes))).take
@@ -507,10 +497,11 @@ theorem take_bitSponge (layout : SpongeLayout) (suffix : List Bool)
       rw [take_squeezeBytesFor _ _ hk]
 
 /-- For a fixed suffix, byte-aligned sponge output is prefix-consistent across requested lengths. -/
-theorem take_byteSponge (layout : SpongeLayout) (suffix : List Bool)
-    (input : List (Fin 256)) {m n : ℕ} (h : m ≤ n) :
+theorem take_byteSponge (input : List (Fin 256)) {m n : ℕ} (h : m ≤ n) :
     (byteSponge layout suffix input n).take m = byteSponge layout suffix input m :=
   take_bitSponge layout suffix (bytesToBitsLE input) h
+
+end ByteSpongeTheorems
 
 /-- Byte-aligned SHAKE with the rate and capacity selected by `layout`.
 

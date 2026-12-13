@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Complex.Exponential
@@ -105,11 +106,8 @@ theorem two_pow_le_exp (n : ℕ) : (2 : ℝ) ^ n ≤ exp n :=
     (by rw [← exp_natCast_mul, mul_one])
 
 /-- `exp x ≤ (1 / 2) ^ n` whenever `x ≤ -n`, since `2 ^ n ≤ exp n`. -/
-theorem exp_le_half_pow (n : ℕ) {x : ℝ} (hx : x ≤ -(n : ℝ)) : exp x ≤ (1 / 2 : ℝ) ^ n :=
-  calc exp x ≤ exp (-(n : ℝ)) := exp_le_exp.mpr hx
-    _ = (exp (n : ℝ))⁻¹ := exp_neg (n : ℝ)
-    _ ≤ ((2 : ℝ) ^ n)⁻¹ := inv_anti₀ (by positivity) (two_pow_le_exp n)
-    _ = (1 / 2 : ℝ) ^ n := by rw [one_div, inv_pow]
+theorem exp_le_half_pow (n : ℕ) {x : ℝ} (hx : x ≤ -(n : ℝ)) : exp x ≤ (1 / 2 : ℝ) ^ n := by
+  real_log [two_pow_le_exp n]
 
 /-- `(1 - p) ^ R ≤ exp (-c)` once `c ≤ R p`. -/
 theorem one_sub_pow_le_exp {p c : ℝ} {R : ℕ} (hp1 : p ≤ 1) (hc : c ≤ R * p) :
@@ -140,22 +138,14 @@ theorem exp_neg_natCast_mul_log (n : ℕ) {x : ℝ} (hx : 0 < x) :
 
 /-- If `0 < a`, `0 < b`, and `log (a / b) ≤ x`, then `exp (-x) ≤ b / a`. -/
 theorem exp_neg_le_div_of_log {a b x : ℝ} (ha : 0 < a) (hb : 0 < b)
-    (hx : log (a / b) ≤ x) : exp (-x) ≤ b / a := by
-  calc exp (-x) ≤ exp (-log (a / b)) := exp_le_exp.mpr (neg_le_neg hx)
-    _ = (a / b)⁻¹ := by rw [exp_neg, exp_log (div_pos ha hb)]
-    _ = b / a := inv_div a b
+    (hx : log (a / b) ≤ x) : exp (-x) ≤ b / a := by real_log [hx]
 
 /-- **Sample size from a logarithm**: if `c ≤ K`, `0 < K`, `0 < a`, `0 < δ` and
 `log (K / δ) / a ≤ n`, then `c * exp (-(a * n)) ≤ δ`. -/
 theorem mul_exp_neg_le_of_log {c K n a δ : ℝ}
     (hcK : c ≤ K) (hK : 0 < K) (ha : 0 < a) (hδ : 0 < δ)
     (hn : log (K / δ) / a ≤ n) :
-    c * exp (-(a * n)) ≤ δ := by
-  have hlog : log (K / δ) ≤ a * n := ((div_le_iff₀ ha).mp hn).trans_eq (mul_comm n a)
-  have hexp : exp (-(a * n)) ≤ δ / K := exp_neg_le_div_of_log hK hδ hlog
-  calc c * exp (-(a * n))
-      ≤ K * exp (-(a * n)) := mul_le_mul_of_nonneg_right hcK (exp_pos _).le
-    _ ≤ K * (δ / K) := mul_le_mul_of_nonneg_left hexp hK.le
-    _ = δ := mul_div_cancel₀ δ hK.ne'
+    c * exp (-(a * n)) ≤ δ :=
+  (mul_le_mul_of_nonneg_right hcK (exp_pos _).le).trans (by real_log [hn])
 
 end Real

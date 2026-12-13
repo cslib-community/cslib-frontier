@@ -15,6 +15,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
@@ -36,14 +37,17 @@ factor `4 * (1 - θ)` [Dembo1997] and the sharp factor `2` on the uniform Boolea
 
 ## Main definitions
 
-* `Cslib.Probability.PMF.talagrandConvexDist`: Talagrand's convex distance `d_T(x, A)` from a point
-  `x : ∀ i, α i` to a set `A : Set (∀ i, α i)`.
+* `Cslib.Probability.PMF.talagrandConvexDist`: Talagrand's convex distance `d_T(x, A) : ℝ≥0∞` from
+  a point `x : ∀ i, α i` to a set `A : Set (∀ i, α i)`, returning `⊤` on `A = ∅` and a finite
+  distance whenever `A.Nonempty`.
 
 ## Main results
 
-* `Cslib.Probability.PMF.talagrandConvexDist_nonneg`,
+* `Cslib.Probability.PMF.talagrandConvexDist_empty`,
+  `Cslib.Probability.PMF.talagrandConvexDist_eq_top_iff`,
   `Cslib.Probability.PMF.talagrandConvexDist_eq_zero_of_mem`,
-  `Cslib.Probability.PMF.le_talagrandConvexDist_of_forall`: basic bounds and monotonicity.
+  `Cslib.Probability.PMF.le_talagrandConvexDist_of_forall`: boundary values (`⊤` iff `A = ∅`,
+  `0` on `A`) and lower bounds.
 * `Cslib.Probability.PMF.talagrandConvexDist_sq_le_sum_disagree_sq`: weak duality against any
   probability distribution `ν` supported in `A`.
 * `Cslib.Probability.PMF.exists_pmf_sum_disagree_sq_eq_talagrandConvexDist_sq`: exact finite
@@ -84,33 +88,28 @@ section ConvexDistance
 variable {ι : Type*} [Fintype ι] {α : ι → Type*}
 
 /-- **Talagrand's convex distance** `d_T(x, A)` from a point `x : ∀ i, α i` to a set
-`A : Set (∀ i, α i)`: the supremum over nonnegative `ℓ²`-unit coordinate weights `w : ι → ℝ` of
-the minimum weighted Hamming distance from `x` to `A`. -/
-noncomputable def talagrandConvexDist (x : ∀ i, α i) (A : Set (∀ i, α i)) : ℝ :=
+`A : Set (∀ i, α i)`: the supremum in `ℝ≥0∞` over nonnegative `ℓ²`-unit coordinate weights
+`w : ι → ℝ` of the infimum weighted Hamming distance from `x` to `A`. Taking the infimum in
+`ℝ≥0∞` yields `talagrandConvexDist x ∅ = ⊤` on the empty set and a finite value whenever
+`A.Nonempty`. -/
+noncomputable def talagrandConvexDist (x : ∀ i, α i) (A : Set (∀ i, α i)) : ℝ≥0∞ :=
   ⨆ w : {w : ι → ℝ // (∀ i, 0 ≤ w i) ∧ ∑ i, w i ^ 2 ≤ 1},
-    ⨅ y : {y // y ∈ A}, weightedHammingDist w.val x y.val
+    ⨅ y ∈ A, ENNReal.ofReal (weightedHammingDist w.val x y)
 
-private theorem unitWeight_nonempty :
-    Nonempty {w : ι → ℝ // (∀ i, 0 ≤ w i) ∧ ∑ i, w i ^ 2 ≤ 1} :=
-  ⟨⟨fun _ => 0, fun _ => le_rfl, by simp⟩⟩
+@[simp] theorem talagrandConvexDist_empty (x : ∀ i, α i) :
+    talagrandConvexDist x ∅ = ⊤ := by
+  have : Nonempty {w : ι → ℝ // (∀ i, 0 ≤ w i) ∧ ∑ i, w i ^ 2 ≤ 1} :=
+    ⟨⟨fun _ => 0, fun _ => le_rfl, by simp⟩⟩
+  simp [talagrandConvexDist]
 
-private theorem weightedHammingDist_bddBelow {w : ι → ℝ} (hw : ∀ i, 0 ≤ w i)
-    (x : ∀ i, α i) (A : Set (∀ i, α i)) :
-    BddBelow (Set.range fun y : {y // y ∈ A} => weightedHammingDist w x y.val) :=
-  ⟨0, by rintro _ ⟨y, rfl⟩; exact weightedHammingDist_nonneg hw x y.val⟩
-
-private theorem infWeightedHammingDist_bddAbove (x : ∀ i, α i) {A : Set (∀ i, α i)}
-    (hA : A.Nonempty) :
-    BddAbove (Set.range fun w : {w : ι → ℝ // (∀ i, 0 ≤ w i) ∧ ∑ i, w i ^ 2 ≤ 1} =>
-      ⨅ y : {y // y ∈ A}, weightedHammingDist w.val x y.val) := by
-  classical
-  obtain ⟨y₀, hy₀⟩ := hA
-  refine ⟨Fintype.card ι, ?_⟩
-  rintro _ ⟨⟨w, hw0, hw1⟩, rfl⟩
-  have hle : (⨅ y : {y // y ∈ A}, weightedHammingDist w x y.val) ≤
-      weightedHammingDist w x y₀ :=
-    ciInf_le (weightedHammingDist_bddBelow hw0 x A) ⟨y₀, hy₀⟩
-  have hbound : weightedHammingDist w x y₀ ≤ Fintype.card ι := by
+theorem talagrandConvexDist_eq_top_iff (x : ∀ i, α i) (A : Set (∀ i, α i)) :
+    talagrandConvexDist x A = ⊤ ↔ A = ∅ := by
+  refine ⟨fun htop => ?_, fun hA => hA ▸ talagrandConvexDist_empty x⟩
+  by_contra hne
+  obtain ⟨y₀, hy₀⟩ := Set.ne_empty_iff_nonempty.mp hne
+  have hle : talagrandConvexDist x A ≤ ENNReal.ofReal (Fintype.card ι) := by
+    classical
+    refine iSup_le fun ⟨w, hw0, hw1⟩ => (iInf₂_le y₀ hy₀).trans (ENNReal.ofReal_le_ofReal ?_)
     unfold weightedHammingDist
     calc ∑ i : ι, (if x i ≠ y₀ i then w i else 0)
         ≤ ∑ _i : ι, (1 : ℝ) := Finset.sum_le_sum fun i _ => by
@@ -121,52 +120,46 @@ private theorem infWeightedHammingDist_bddAbove (x : ∀ i, α i) {A : Set (∀ 
             nlinarith [hw0 i]
           · exact zero_le_one
       _ = Fintype.card ι := by simp
-  exact hle.trans hbound
-
-theorem talagrandConvexDist_nonneg (x : ∀ i, α i) {A : Set (∀ i, α i)} (hA : A.Nonempty) :
-    0 ≤ talagrandConvexDist x A := by
-  have : Nonempty {y // y ∈ A} := ⟨⟨hA.choose, hA.choose_spec⟩⟩
-  have h0 : (0 : ℝ) ≤ ⨅ y : {y // y ∈ A}, weightedHammingDist (fun _ => (0 : ℝ)) x y.val :=
-    le_ciInf fun y => weightedHammingDist_nonneg (fun _ => le_rfl) x y.val
-  exact h0.trans (le_ciSup (infWeightedHammingDist_bddAbove x hA)
-    ⟨fun _ => 0, fun _ => le_rfl, by simp⟩)
+  exact ENNReal.ofReal_ne_top (top_unique (htop ▸ hle))
 
 theorem talagrandConvexDist_eq_zero_of_mem {x : ∀ i, α i} {A : Set (∀ i, α i)} (hx : x ∈ A) :
-    talagrandConvexDist x A = 0 := by
-  have hA : A.Nonempty := ⟨x, hx⟩
-  refine le_antisymm ?_ (talagrandConvexDist_nonneg x hA)
-  have : Nonempty {w : ι → ℝ // (∀ i, 0 ≤ w i) ∧ ∑ i, w i ^ 2 ≤ 1} := unitWeight_nonempty
-  refine ciSup_le fun w => ?_
-  exact (ciInf_le (weightedHammingDist_bddBelow w.property.1 x A) ⟨x, hx⟩).trans_eq
-    (weightedHammingDist_self w.val x)
+    talagrandConvexDist x A = 0 :=
+  le_antisymm (iSup_le fun _ => (iInf₂_le x hx).trans_eq (by simp)) bot_le
 
-theorem le_talagrandConvexDist_of_forall {x : ∀ i, α i} {A : Set (∀ i, α i)} (hA : A.Nonempty)
-    {w : ι → ℝ} (hw : ∀ i, 0 ≤ w i) (hw1 : ∑ i, w i ^ 2 ≤ 1) {t : ℝ}
-    (ht : ∀ y ∈ A, t ≤ weightedHammingDist w x y) :
-    t ≤ talagrandConvexDist x A := by
-  have : Nonempty {y // y ∈ A} := ⟨⟨hA.choose, hA.choose_spec⟩⟩
-  have hinf : t ≤ ⨅ y : {y // y ∈ A}, weightedHammingDist w x y.val :=
-    le_ciInf fun y => ht y.val y.property
-  exact hinf.trans (le_ciSup (infWeightedHammingDist_bddAbove x hA) ⟨w, hw, hw1⟩)
+theorem le_talagrandConvexDist_of_forall {x : ∀ i, α i} {A : Set (∀ i, α i)}
+    {w : ι → ℝ} (hw : ∀ i, 0 ≤ w i) (hw1 : ∑ i, w i ^ 2 ≤ 1) {t : ℝ≥0∞}
+    (ht : ∀ y ∈ A, t ≤ ENNReal.ofReal (weightedHammingDist w x y)) :
+    t ≤ talagrandConvexDist x A :=
+  (le_iInf₂ ht).trans
+    (le_iSup (fun w : {w : ι → ℝ // (∀ i, 0 ≤ w i) ∧ ∑ i, w i ^ 2 ≤ 1} =>
+      ⨅ y ∈ A, ENNReal.ofReal (weightedHammingDist w.val x y)) ⟨w, hw, hw1⟩)
 
 /-- **Weak duality for Talagrand's convex distance**: for any probability distribution `ν` on a
 finite product space with `ν.support ⊆ A`,
-`talagrandConvexDist x A ^ 2 ≤ ∑ i, Pr_{Y ~ ν}[x i ≠ Y i] ^ 2`. -/
+`talagrandConvexDist x A ^ 2 ≤ ∑ i, ν.toOuterMeasure {y | x i ≠ y i} ^ 2`. -/
 theorem talagrandConvexDist_sq_le_sum_disagree_sq [∀ i, Finite (α i)]
     (x : ∀ i, α i) {A : Set (∀ i, α i)} (ν : PMF (∀ i, α i)) (hν : ν.support ⊆ A) :
-    talagrandConvexDist x A ^ 2 ≤ ∑ i : ι, (ν.toOuterMeasure {y | x i ≠ y i}).toReal ^ 2 := by
+    talagrandConvexDist x A ^ 2 ≤ ∑ i : ι, ν.toOuterMeasure {y | x i ≠ y i} ^ 2 := by
   classical
   let (i : ι) := Fintype.ofFinite (α i)
   obtain ⟨y₀, hy₀⟩ := ν.support_nonempty
-  have hA : A.Nonempty := ⟨y₀, hν hy₀⟩
-  have : Nonempty {w : ι → ℝ // (∀ i, 0 ≤ w i) ∧ ∑ i, w i ^ 2 ≤ 1} := unitWeight_nonempty
-  have hsqrt : talagrandConvexDist x A ≤
-      Real.sqrt (∑ i : ι, (ν.toOuterMeasure {y | x i ≠ y i}).toReal ^ 2) := by
-    refine ciSup_le fun ⟨w, hw0, hw1⟩ => ?_
-    set m := ⨅ y : {y // y ∈ A}, weightedHammingDist w x y.val
-    have hm_le : m ≤ ∑ y, (ν y).toReal * weightedHammingDist w x y :=
-      le_sum_toReal_mul_of_support ν fun y hy =>
-        ciInf_le (weightedHammingDist_bddBelow hw0 x A) ⟨y, hν hy⟩
+  set S : ℝ := ∑ i : ι, (ν.toOuterMeasure {y | x i ≠ y i}).toReal ^ 2
+  have hS_nn : 0 ≤ S := Finset.sum_nonneg fun _ _ => sq_nonneg _
+  have hS_eq : ENNReal.ofReal S = ∑ i : ι, ν.toOuterMeasure {y | x i ≠ y i} ^ 2 := by
+    rw [ENNReal.ofReal_sum_of_nonneg fun _ _ => sq_nonneg _]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [ENNReal.ofReal_pow ENNReal.toReal_nonneg,
+      ENNReal.ofReal_toReal (toOuterMeasure_ne_top ν _)]
+  have hsqrt : talagrandConvexDist x A ≤ ENNReal.ofReal (Real.sqrt S) := by
+    refine iSup_le fun ⟨w, hw0, hw1⟩ => ?_
+    set m := ⨅ y ∈ A, ENNReal.ofReal (weightedHammingDist w x y)
+    have hm_ne_top : m ≠ ⊤ := ne_top_of_le_ne_top ENNReal.ofReal_ne_top (iInf₂_le y₀ (hν hy₀))
+    have hm_le : m.toReal ≤ ∑ y, (ν y).toReal * weightedHammingDist w x y :=
+      le_sum_toReal_mul_of_support ν fun y hy => by
+        have hle : m ≤ ENNReal.ofReal (weightedHammingDist w x y) := iInf₂_le y (hν hy)
+        have _ := weightedHammingDist_nonneg hw0 x y
+        ennreal_to_real at hle
+        exact hle
     have hexp : ∑ y, (ν y).toReal * weightedHammingDist w x y =
         ∑ i : ι, w i * (ν.toOuterMeasure {y | x i ≠ y i}).toReal := by
       rw [← sum_map_mul ν (x, ·) (fun uv => weightedHammingDist w uv.1 uv.2)]
@@ -174,18 +167,16 @@ theorem talagrandConvexDist_sq_le_sum_disagree_sq [∀ i, Finite (α i)]
         (Finset.sum_congr rfl fun i _ => by rw [PMF.toOuterMeasure_map_apply]; rfl)
     have hcs := Finset.sum_mul_sq_le_sq_mul_sq Finset.univ w
       (fun i => (ν.toOuterMeasure {y | x i ≠ y i}).toReal)
-    have hsum_nn : 0 ≤ ∑ i : ι, (ν.toOuterMeasure {y | x i ≠ y i}).toReal ^ 2 :=
-      Finset.sum_nonneg fun _ _ => sq_nonneg _
-    have hm_nn : 0 ≤ m := by
-      have : Nonempty {y // y ∈ A} := ⟨⟨y₀, hν hy₀⟩⟩
-      exact le_ciInf fun y => weightedHammingDist_nonneg hw0 x y.val
     rw [hexp] at hm_le
-    refine Real.le_sqrt_of_sq_le ((pow_le_pow_left₀ hm_nn hm_le 2).trans (hcs.trans ?_))
-    nlinarith
-  have hnn : 0 ≤ talagrandConvexDist x A := talagrandConvexDist_nonneg x hA
-  have hsum_nn : 0 ≤ ∑ i : ι, (ν.toOuterMeasure {y | x i ≠ y i}).toReal ^ 2 :=
-    Finset.sum_nonneg fun _ _ => sq_nonneg _
-  exact (pow_le_pow_left₀ hnn hsqrt 2).trans_eq (Real.sq_sqrt hsum_nn)
+    have hreal : m.toReal ≤ Real.sqrt S :=
+      Real.le_sqrt_of_sq_le ((pow_le_pow_left₀ ENNReal.toReal_nonneg hm_le 2).trans
+        (hcs.trans (by nlinarith)))
+    exact (ENNReal.ofReal_toReal hm_ne_top).symm.trans_le (ENNReal.ofReal_le_ofReal hreal)
+  calc talagrandConvexDist x A ^ 2
+      ≤ ENNReal.ofReal (Real.sqrt S) ^ 2 := pow_le_pow_left' hsqrt 2
+    _ = ENNReal.ofReal (Real.sqrt S ^ 2) := (ENNReal.ofReal_pow (Real.sqrt_nonneg S) 2).symm
+    _ = ENNReal.ofReal S := by rw [Real.sq_sqrt hS_nn]
+    _ = ∑ i : ι, ν.toOuterMeasure {y | x i ≠ y i} ^ 2 := hS_eq
 
 private theorem simplex_first_order_optimality {ι κ : Type*} [Fintype ι] [Fintype κ]
     {u : κ → ι → ℝ} {c : κ → ℝ} (hc0 : ∀ y, 0 ≤ c y) (hc1 : ∑ y, c y = 1)
@@ -271,11 +262,11 @@ private theorem exists_pmf_from_simplex [DecidableEq ι] [∀ i, Fintype (α i)]
 
 /-- **Exact finite primal-dual attainment for Talagrand's convex distance**: for any nonempty set
 `A` in a finite product space `∀ i : ι, α i`, there exists a probability distribution `ν` supported
-in `A` satisfying `∑ i, Pr_{Y ~ ν}[x i ≠ Y i] ^ 2 = talagrandConvexDist x A ^ 2`. -/
+in `A` satisfying `∑ i, ν.toOuterMeasure {y | x i ≠ y i} ^ 2 = talagrandConvexDist x A ^ 2`. -/
 theorem exists_pmf_sum_disagree_sq_eq_talagrandConvexDist_sq [∀ i, Finite (α i)]
     (x : ∀ i, α i) {A : Set (∀ i, α i)} (hA : A.Nonempty) :
     ∃ ν : PMF (∀ i, α i), ν.support ⊆ A ∧
-      ∑ i : ι, (ν.toOuterMeasure {y | x i ≠ y i}).toReal ^ 2 = talagrandConvexDist x A ^ 2 := by
+      ∑ i : ι, ν.toOuterMeasure {y | x i ≠ y i} ^ 2 = talagrandConvexDist x A ^ 2 := by
   classical
   let (i : ι) := Fintype.ofFinite (α i)
   let S : Set ({y // y ∈ A} → ℝ) := {c | (∀ y, 0 ≤ c y) ∧ ∑ y, c y = 1}
@@ -287,13 +278,20 @@ theorem exists_pmf_sum_disagree_sq_eq_talagrandConvexDist_sq [∀ i, Finite (α 
   obtain ⟨c, hcS, hcmin⟩ := isCompact_nonneg_sum_eq_one.exists_isMinOn hS_ne hφ_cont.continuousOn
   obtain ⟨ν, hν_supp, hν_dis⟩ := exists_pmf_from_simplex x c hcS.1 hcS.2
   refine ⟨ν, hν_supp, le_antisymm ?_ (talagrandConvexDist_sq_le_sum_disagree_sq x ν hν_supp)⟩
-  simp_rw [hν_dis]
   set v : ι → ℝ := fun i => ∑ y, c y * u y i
   have hv_nn : ∀ i, 0 ≤ v i := fun i =>
     Finset.sum_nonneg fun y _ => mul_nonneg (hcS.1 y) (by dsimp only [u]; split_ifs <;> norm_num)
+  have hsum_eq : ∑ i : ι, ν.toOuterMeasure {y | x i ≠ y i} ^ 2 =
+      ENNReal.ofReal (∑ i, v i ^ 2) := by
+    rw [ENNReal.ofReal_sum_of_nonneg fun _ _ => sq_nonneg _]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    dsimp only [v, u]
+    rw [← hν_dis i, ENNReal.ofReal_pow ENNReal.toReal_nonneg,
+      ENNReal.ofReal_toReal (toOuterMeasure_ne_top ν _)]
+  rw [hsum_eq]
   have hsum_nn : 0 ≤ ∑ i, v i ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
   rcases hsum_nn.eq_or_lt with h0 | hpos
-  · rw [← h0]; exact sq_nonneg _
+  · rw [← h0, ENNReal.ofReal_zero]; exact bot_le
   set r := Real.sqrt (∑ i, v i ^ 2)
   have hrpos : 0 < r := Real.sqrt_pos.mpr hpos
   let w : ι → ℝ := fun i => v i / r
@@ -313,8 +311,12 @@ theorem exists_pmf_sum_disagree_sq_eq_talagrandConvexDist_sq [∀ i, Finite (α 
       · simp [w, u, not_ne_iff.mp hxy]
     rw [hdist, le_div_iff₀ hrpos, Real.mul_self_sqrt hsum_nn]
     exact hfo
-  have hr_le : r ≤ talagrandConvexDist x A := le_talagrandConvexDist_of_forall hA hw0 hw1 hopt
-  exact (Real.sq_sqrt hsum_nn).symm.trans_le (pow_le_pow_left₀ hrpos.le hr_le 2)
+  have hr_le : ENNReal.ofReal r ≤ talagrandConvexDist x A :=
+    le_talagrandConvexDist_of_forall hw0 hw1 fun y hy => ENNReal.ofReal_le_ofReal (hopt y hy)
+  calc ENNReal.ofReal (∑ i, v i ^ 2)
+      = ENNReal.ofReal (r ^ 2) := by rw [Real.sq_sqrt hsum_nn]
+    _ = ENNReal.ofReal r ^ 2 := ENNReal.ofReal_pow hrpos.le 2
+    _ ≤ talagrandConvexDist x A ^ 2 := pow_le_pow_left' hr_le 2
 
 end ConvexDistance
 
@@ -329,7 +331,7 @@ private theorem glued_conditional_disagree_le [DecidableEq ι] [∀ i, Fintype (
     {ωP ωA : PMF ((∀ i, α i) × (∀ i, α i))}
     (hωP : IsCoupling ωP P Q) (hωA : IsCoupling ωA (Q.filter A hA) Q)
     {x : ∀ i, α i} (hx : x ∈ P.support) :
-    talagrandConvexDist x A ^ 2 ≤
+    (talagrandConvexDist x A).toReal ^ 2 ≤
       2 * ∑ i : ι, ((conditionalSnd ωP x).toOuterMeasure {z | x i ≠ z i}).toReal ^ 2 +
       2 * ∑ z, ((conditionalSnd ωP x) z).toReal *
         ∑ i : ι, ((conditionalSnd (ωA.map Prod.swap) z).toOuterMeasure
@@ -381,9 +383,13 @@ private theorem glued_conditional_disagree_le [DecidableEq ι] [∀ i, Fintype (
     have h2 := sq_sum_toReal_mul_le μP (fun z => ((μA z).toOuterMeasure {y | z i ≠ y i}).toReal)
     nlinarith [sq_nonneg ((μP.toOuterMeasure {z | x i ≠ z i}).toReal -
       ∑ z, (μP z).toReal * ((μA z).toOuterMeasure {y | z i ≠ y i}).toReal)]
-  calc talagrandConvexDist x A ^ 2
-      ≤ ∑ i : ι, (ν.toOuterMeasure {y | x i ≠ y i}).toReal ^ 2 :=
-        talagrandConvexDist_sq_le_sum_disagree_sq x ν hν_supp
+  have hdist_sq : (talagrandConvexDist x A).toReal ^ 2 ≤
+      ∑ i : ι, (ν.toOuterMeasure {y | x i ≠ y i}).toReal ^ 2 := by
+    have hle := talagrandConvexDist_sq_le_sum_disagree_sq x ν hν_supp
+    ennreal_to_real at hle
+    exact hle
+  calc (talagrandConvexDist x A).toReal ^ 2
+      ≤ ∑ i : ι, (ν.toOuterMeasure {y | x i ≠ y i}).toReal ^ 2 := hdist_sq
     _ ≤ ∑ i : ι, (2 * (μP.toOuterMeasure {z | x i ≠ z i}).toReal ^ 2 +
           2 * ∑ z, (μP z).toReal * ((μA z).toOuterMeasure {y | z i ≠ y i}).toReal ^ 2) :=
         Finset.sum_le_sum fun i _ => hsq i
@@ -397,10 +403,10 @@ theorem sum_toReal_mul_talagrandConvexDist_sq_le_of_couplings [DecidableEq ι] [
     {P Q : PMF (∀ i, α i)} {A : Set (∀ i, α i)} (hA : ∃ x ∈ A, x ∈ Q.support)
     {ωP ωA : PMF ((∀ i, α i) × (∀ i, α i))}
     (hωP : IsCoupling ωP P Q) (hωA : IsCoupling ωA (Q.filter A hA) Q) :
-    ∑ x, (P x).toReal * talagrandConvexDist x A ^ 2 ≤
+    ∑ x, (P x).toReal * (talagrandConvexDist x A).toReal ^ 2 ≤
       2 * condDisagreeSqLeft ωP + 2 * condDisagreeSqRight ωA := by
   classical
-  calc ∑ x, (P x).toReal * talagrandConvexDist x A ^ 2
+  calc ∑ x, (P x).toReal * (talagrandConvexDist x A).toReal ^ 2
       ≤ ∑ x, (P x).toReal *
           (2 * ∑ i : ι, ((conditionalSnd ωP x).toOuterMeasure {z | x i ≠ z i}).toReal ^ 2 +
             2 * ∑ z, ((conditionalSnd ωP x) z).toReal *
@@ -433,7 +439,7 @@ theorem sum_toReal_mul_talagrandConvexDist_sq_le [DecidableEq ι] [∀ i, Fintyp
     (P : PMF (∀ i, α i)) (p : ∀ i, PMF (α i)) (h : P.support ⊆ (pi p).support)
     {A : Set (∀ i, α i)} (hA : ∃ x ∈ A, x ∈ (pi p).support)
     {θ : ℝ} (hθ : ∀ i, ∀ a ∈ (p i).support, θ ≤ (p i a).toReal) :
-    ∑ x, (P x).toReal * talagrandConvexDist x A ^ 2 ≤
+    ∑ x, (P x).toReal * (talagrandConvexDist x A).toReal ^ 2 ≤
       4 * (1 - θ) * (klSum P (pi p) + Real.log (1 / ((pi p).toOuterMeasure A).toReal)) := by
   have hPA : ((pi p).filter A hA).support ⊆ (pi p).support := by
     rw [PMF.support_filter]; exact Set.inter_subset_right
@@ -489,16 +495,16 @@ theorem sum_toReal_mul_exp_talagrandConvexDist_sq_div_le [DecidableEq ι] [∀ i
     (p : ∀ i, PMF (α i)) {A : Set (∀ i, α i)} (hA : ∃ x ∈ A, x ∈ (pi p).support)
     {θ : ℝ} (hθ1 : θ < 1)
     (hθ : ∀ i, ∀ a ∈ (p i).support, θ ≤ (p i a).toReal) :
-    ∑ x, (pi p x).toReal * Real.exp (talagrandConvexDist x A ^ 2 / (4 * (1 - θ))) ≤
+    ∑ x, (pi p x).toReal * Real.exp ((talagrandConvexDist x A).toReal ^ 2 / (4 * (1 - θ))) ≤
       1 / ((pi p).toOuterMeasure A).toReal := by
   have hcpos : 0 < 4 * (1 - θ) := by linarith
-  let f : (∀ i, α i) → ℝ := fun x => talagrandConvexDist x A ^ 2 / (4 * (1 - θ))
+  let f : (∀ i, α i) → ℝ := fun x => (talagrandConvexDist x A).toReal ^ 2 / (4 * (1 - θ))
   obtain ⟨P, hP_supp, hP_kl⟩ := exists_gibbs_tilted_pmf (pi p) f
   have hbound := sum_toReal_mul_talagrandConvexDist_sq_le P p hP_supp hA hθ
   have hdiv : ∑ x, (P x).toReal * f x ≤
       klSum P (pi p) + Real.log (1 / ((pi p).toOuterMeasure A).toReal) := by
     have hrew : ∑ x, (P x).toReal * f x =
-        (∑ x, (P x).toReal * talagrandConvexDist x A ^ 2) / (4 * (1 - θ)) := by
+        (∑ x, (P x).toReal * (talagrandConvexDist x A).toReal ^ 2) / (4 * (1 - θ)) := by
       rw [Finset.sum_div]; refine Finset.sum_congr rfl fun x _ => by simp only [f, mul_div_assoc]
     rw [hrew, div_le_iff₀ hcpos]
     linarith
@@ -515,13 +521,13 @@ theorem sum_toReal_mul_exp_talagrandConvexDist_sq_div_le [DecidableEq ι] [∀ i
   rwa [Real.exp_log hZpos, Real.exp_log (one_div_pos.mpr hApos)] at hexp
 
 /-- **Talagrand–Dembo two-event convex distance concentration**: if `θ < 1` lower-bounds
-`(p i a).toReal` on `(p i).support` and `t ≤ talagrandConvexDist x A` (`0 ≤ t`) for all `x ∈ B`,
-then `Pr[A] · Pr[B] ≤ exp (-t² / (4 * (1 - θ)))`. -/
+`(p i a).toReal` on `(p i).support` and `ENNReal.ofReal t ≤ talagrandConvexDist x A` (`0 ≤ t`)
+for all `x ∈ B`, then `Pr[A] · Pr[B] ≤ exp (-t² / (4 * (1 - θ)))`. -/
 theorem mul_toOuterMeasure_le_exp_neg_sq_div_dembo [∀ i, Finite (α i)]
     (p : ∀ i, PMF (α i)) (A B : Set (∀ i, α i)) {t θ : ℝ}
     (ht : 0 ≤ t) (hθ1 : θ < 1)
     (hθ : ∀ i, ∀ a ∈ (p i).support, θ ≤ (p i a).toReal)
-    (hsep : ∀ x ∈ B, t ≤ talagrandConvexDist x A) :
+    (hsep : ∀ x ∈ B, ENNReal.ofReal t ≤ talagrandConvexDist x A) :
     ((pi p).toOuterMeasure A).toReal * ((pi p).toOuterMeasure B).toReal ≤
       Real.exp (-t ^ 2 / (4 * (1 - θ))) := by
   classical
@@ -531,17 +537,23 @@ theorem mul_toOuterMeasure_le_exp_neg_sq_div_dembo [∀ i, Finite (α i)]
   rcases (ENNReal.toReal_nonneg : 0 ≤ pA).eq_or_lt with hA0 | hApos
   · linarith [mul_eq_zero_of_left hA0.symm pB, Real.exp_pos (-t ^ 2 / (4 * (1 - θ)))]
   have hA := (toOuterMeasure_toReal_pos_iff (pi p) A).mp hApos
+  have hAne : A ≠ ∅ := Set.Nonempty.ne_empty ⟨hA.choose, hA.choose_spec.1⟩
   have hcpos : 0 < 4 * (1 - θ) := by linarith
   have hmgf := sum_toReal_mul_exp_talagrandConvexDist_sq_div_le p hA hθ1 hθ
   have hmarkov : pB * Real.exp (t ^ 2 / (4 * (1 - θ))) ≤
-      ∑ x, (pi p x).toReal * Real.exp (talagrandConvexDist x A ^ 2 / (4 * (1 - θ))) := by
+      ∑ x, (pi p x).toReal * Real.exp ((talagrandConvexDist x A).toReal ^ 2 / (4 * (1 - θ))) := by
     rw [show pB = ∑ x, if x ∈ B then (pi p x).toReal else 0 from toOuterMeasure_apply_toReal _ B,
       Finset.sum_mul]
     refine Finset.sum_le_sum fun x _ => ?_
     by_cases hx : x ∈ B
     · rw [ite_eq_left hx]
+      have htx : t ≤ (talagrandConvexDist x A).toReal := by
+        have _ : talagrandConvexDist x A ≠ ⊤ := (talagrandConvexDist_eq_top_iff x A).not.mpr hAne
+        have hle := hsep x hx
+        ennreal_to_real at hle
+        exact hle
       refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) ENNReal.toReal_nonneg
-      exact div_le_div_of_nonneg_right (pow_le_pow_left₀ ht (hsep x hx) 2) hcpos.le
+      exact div_le_div_of_nonneg_right (pow_le_pow_left₀ ht htx 2) hcpos.le
     · rw [ite_eq_right hx, zero_mul]
       exact mul_nonneg ENNReal.toReal_nonneg (Real.exp_pos _).le
   have hprod : pA * pB * Real.exp (t ^ 2 / (4 * (1 - θ))) ≤ 1 := by
@@ -553,11 +565,11 @@ theorem mul_toOuterMeasure_le_exp_neg_sq_div_dembo [∀ i, Finite (α i)]
 
 /-- **Talagrand's classical two-event convex distance concentration** [Talagrand1995]:
 unconditionally for any product law `pi p` on a finite product space, if
-`t ≤ talagrandConvexDist x A` (`0 ≤ t`) for all `x ∈ B`, then
+`ENNReal.ofReal t ≤ talagrandConvexDist x A` (`0 ≤ t`) for all `x ∈ B`, then
 `Pr[A] · Pr[B] ≤ exp (-t² / 4)`. -/
 theorem mul_toOuterMeasure_le_exp_neg_sq_div_four [∀ i, Finite (α i)]
     (p : ∀ i, PMF (α i)) (A B : Set (∀ i, α i)) {t : ℝ} (ht : 0 ≤ t)
-    (hsep : ∀ x ∈ B, t ≤ talagrandConvexDist x A) :
+    (hsep : ∀ x ∈ B, ENNReal.ofReal t ≤ talagrandConvexDist x A) :
     ((pi p).toOuterMeasure A).toReal * ((pi p).toOuterMeasure B).toReal ≤
       Real.exp (-t ^ 2 / 4) := by
   have h := mul_toOuterMeasure_le_exp_neg_sq_div_dembo p A B ht zero_lt_one
@@ -570,7 +582,7 @@ theorem mul_toOuterMeasure_le_exp_neg_sq_div_four [∀ i, Finite (α i)]
 theorem sum_toReal_mul_exp_talagrandConvexDist_sq_div_two_le [DecidableEq ι]
     {A : Set (ι → Bool)} (hA : A.Nonempty) :
     let U : ι → PMF Bool := fun _ => PMF.uniformOfFintype Bool
-    ∑ x, (pi U x).toReal * Real.exp (talagrandConvexDist x A ^ 2 / 2) ≤
+    ∑ x, (pi U x).toReal * Real.exp ((talagrandConvexDist x A).toReal ^ 2 / 2) ≤
       1 / ((pi U).toOuterMeasure A).toReal := by
   intro U
   have hAsupp : ∃ x ∈ A, x ∈ (pi U).support := ⟨hA.choose, hA.choose_spec, by
@@ -582,11 +594,12 @@ theorem sum_toReal_mul_exp_talagrandConvexDist_sq_div_two_le [DecidableEq ι]
   simpa only [h4] using h
 
 /-- **Sharp uniform Boolean hypercube two-event convex distance concentration**: on `ι → Bool`
-under `Q = pi (fun _ => PMF.uniformOfFintype Bool)`, if `t ≤ talagrandConvexDist x A` (`0 ≤ t`)
-for all `x ∈ B`, then `Pr_Q[A] · Pr_Q[B] ≤ exp (-t² / 2)`. -/
+under `Q = pi (fun _ => PMF.uniformOfFintype Bool)`, if
+`ENNReal.ofReal t ≤ talagrandConvexDist x A` (`0 ≤ t`) for all `x ∈ B`, then
+`Pr_Q[A] · Pr_Q[B] ≤ exp (-t² / 2)`. -/
 theorem mul_toOuterMeasure_uniformBool_le_exp_neg_sq_div_two
     (A B : Set (ι → Bool)) {t : ℝ} (ht : 0 ≤ t)
-    (hsep : ∀ x ∈ B, t ≤ talagrandConvexDist x A) :
+    (hsep : ∀ x ∈ B, ENNReal.ofReal t ≤ talagrandConvexDist x A) :
     let U : ι → PMF Bool := fun _ => PMF.uniformOfFintype Bool
     ((pi U).toOuterMeasure A).toReal * ((pi U).toOuterMeasure B).toReal ≤
       Real.exp (-t ^ 2 / 2) := by

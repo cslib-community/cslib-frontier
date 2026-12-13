@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomShrinkage
 import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -168,7 +167,7 @@ private theorem expect_formulaSize_comp_independent_hastad_le {n k : ℕ} (hk : 
 /-- For `d`-wise independent restrictions with free rate `p = 2 ^ (-k)` and `2 ^ (2 * k) ≤ d`,
 the expected De Morgan formula leaf size is at most `(24010 * k² / 2 ^ (2 * k)) * L + 2`. -/
 theorem expect_formulaSize_comp_hashFill_hastad_le {n : ℕ} {ι Y : Type*} [Fintype ι] [Fintype Y]
-    [DecidableEq Y] [Nonempty Y] {h : ι → Fin n → Y} {d k : ℕ} (hk : 1 ≤ k)
+    [DecidableEq Y] {h : ι → Fin n → Y} {d k : ℕ} (hk : 1 ≤ k)
     (hh : Probability.IsKWiseIndependentHash d h) (decode : Y → Option Bool)
     (hd : 2 ^ (2 * k) ≤ d) {q : ℚ≥0}
     (hp : (𝔼 y, if decode y = none then (1 : ℚ≥0) else 0) = ((2 : ℚ≥0) ^ k)⁻¹)
@@ -176,9 +175,14 @@ theorem expect_formulaSize_comp_hashFill_hastad_le {n : ℕ} {ι Y : Type*} [Fin
     (f : BooleanFunction n) :
     (𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0)) ≤
       ((24010 * k ^ 2 : ℚ≥0) / (2 : ℚ≥0) ^ (2 * k)) * formulaSize f + 2 := by
+  have : Nonempty Y := by
+    rcases (Finset.univ : Finset Y).eq_empty_or_nonempty with hemp | ⟨y, _⟩
+    · rw [hemp, Finset.expect_empty] at hp
+      exact absurd hp.symm (inv_ne_zero (pow_ne_zero k (by norm_num)))
+    · exact ⟨y⟩
   have h1d : 1 ≤ d := (Nat.one_le_pow _ 2 (by decide)).trans hd
   have hind := expect_formulaSize_comp_hashFill_le_of_independent (n := n) h1d hh decode
-    (by positivity) (expect_formulaSize_comp_independent_hastad_le hk decode hp hq) f
+    (expect_formulaSize_comp_independent_hastad_le hk decode hp hq) f
   have hdiv : 8 / (d : ℝ) ≤ 8 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k) := by
     have h8k : (8 : ℝ) ≤ 8 * (k : ℝ) ^ 2 := by cast_nlinarith [hk]
     have h2pow_le : (2 : ℝ) ^ (2 * k) ≤ (d : ℝ) := by exact_mod_cast hd

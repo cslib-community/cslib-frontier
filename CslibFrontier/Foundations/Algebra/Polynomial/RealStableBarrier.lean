@@ -31,7 +31,7 @@ for every `j ≠ k`.
 ## Main definitions
 
 * `Cslib.RealStable.shiftPoly`: affine coordinate shift `p(x + u)` preserving
-  `MvPolynomial.IsRealStable`.
+  `Cslib.ForMathlib.MvPolynomial.IsRealStable`.
 
 ## Main results
 
@@ -43,6 +43,7 @@ public section
 namespace Cslib.RealStable
 
 open Finset Filter Topology Polynomial MvPolynomial
+open Cslib.ForMathlib.MvPolynomial (IsRealStable)
 open scoped BigOperators
 
 section ShiftAndLogDeriv
@@ -91,7 +92,7 @@ theorem eval_shiftPoly {N : ℕ} (u v : Fin N → ℝ) (p : MvPolynomial (Fin N)
       MvPolynomial.eval_add, MvPolynomial.eval_X, MvPolynomial.eval_X, MvPolynomial.eval_C, h]
 
 theorem isRealStable_shiftPoly {N : ℕ} (u : Fin N → ℝ) {p : MvPolynomial (Fin N) ℝ}
-    (hp : p.IsRealStable) : (shiftPoly u p).IsRealStable := by
+    (hp : IsRealStable p) : IsRealStable (shiftPoly u p) := by
   rcases hp with rfl | hp_uh
   · left; exact shiftPoly_zero u
   have hevC (f : MvPolynomial (Fin N) ℝ) (z : Fin N → ℂ) :
@@ -124,7 +125,7 @@ theorem pderiv_shiftPoly {N : ℕ} (u : Fin N → ℝ) (k : Fin N) (p : MvPolyno
     · rw [Pi.single_eq_of_ne hjk, mul_zero, add_zero, shiftPoly_zero, mul_zero, add_zero,
         ← shiftPoly_X]
 
-private theorem mvLine_pos_roots_neg {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : p.IsRealStable)
+private theorem mvLine_pos_roots_neg {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : IsRealStable p)
     (i : Fin N) (v : Fin N → ℝ)
     (hv : ∀ t : ℝ, 0 ≤ t → 0 < MvPolynomial.eval (Function.update v i t) p) :
     let q := mvLine p i v
@@ -164,13 +165,13 @@ private theorem mvLine_pos_roots_neg {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (h
     exact mul_pos hlc (hprod_pos t ht)
   exact ⟨hqt, by simpa only [one_div] using hsp.eval_derivative_div_eval_of_ne_zero hqt.ne'⟩
 
-private theorem ray_logDeriv_le {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : p.IsRealStable)
+private theorem ray_logDeriv_le {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : IsRealStable p)
     {k : Fin N} {u v : Fin N → ℝ} (hle : ∀ i, u i ≤ v i) (hvk : v k = u k)
     (hpos : ∀ w, (∀ i, u i ≤ w i) → 0 < MvPolynomial.eval w p) :
     MvPolynomial.eval v (MvPolynomial.pderiv k p) / MvPolynomial.eval v p ≤
       MvPolynomial.eval u (MvPolynomial.pderiv k p) / MvPolynomial.eval u p := by
   let p₀ := shiftPoly u p
-  have hp₀ : p₀.IsRealStable := isRealStable_shiftPoly u hp
+  have hp₀ : IsRealStable p₀ := isRealStable_shiftPoly u hp
   have hpos₀ (w : Fin N → ℝ) (hw : ∀ i, 0 ≤ w i) : 0 < MvPolynomial.eval w p₀ := by
     rw [eval_shiftPoly]; exact hpos _ fun i => by linarith [hw i]
   have hstep : ∀ m ≤ N,
@@ -222,12 +223,12 @@ end ShiftAndLogDeriv
 
 section BarrierProof
 
-private theorem lower_shift_barrier_pos {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : p.IsRealStable)
+private theorem lower_shift_barrier_pos {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : IsRealStable p)
     (k : Fin N) {Δ : ℝ} (hΔ0 : 0 < Δ)
     (hpos : ∀ v : Fin N → ℝ, (∀ i, 0 ≤ v i) → 0 < MvPolynomial.eval v p)
     (hs : MvPolynomial.eval 0 (MvPolynomial.pderiv k p) / MvPolynomial.eval 0 p ≤
       (1 - Δ) / (Δ * (2 - Δ))) (hΔ1 : Δ < 1) :
-    (p + MvPolynomial.pderiv k p).IsRealStable ∧
+    IsRealStable (p + MvPolynomial.pderiv k p) ∧
       ∀ v : Fin N → ℝ, (∀ i, Function.update (0 : Fin N → ℝ) k (-Δ) i ≤ v i) →
         0 < MvPolynomial.eval v (p + MvPolynomial.pderiv k p) := by
   have hs_lt : MvPolynomial.eval 0 (MvPolynomial.pderiv k p) / MvPolynomial.eval 0 p < 1 / Δ := by
@@ -380,7 +381,7 @@ private theorem phi_negDelta_le {q₀ : Polynomial ℝ} {Δ B_lo s₀ : ℝ} (h�
       _ = 1 - Δ := by field_simp [hΔ0.ne', h2m]
   nlinarith
 
-private theorem herglotz_of_mvLine_biv {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : p.IsRealStable)
+private theorem herglotz_of_mvLine_biv {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : IsRealStable p)
     (k j : Fin N) (hjk : j ≠ k) {Δ B_lo : ℝ} (hΔ0 : 0 < Δ) (hB_lo : Δ < B_lo)
     (hpos : ∀ v : Fin N → ℝ, (∀ i, 0 ≤ v i) → 0 < MvPolynomial.eval v p)
     (hq0 : mvLine p k 0 ≠ 0) (hsplit : (mvLine p k 0).roots.card = (mvLine p k 0).natDegree)
@@ -436,7 +437,7 @@ private theorem herglotz_of_mvLine_biv {N : ℕ} {p : MvPolynomial (Fin N) ℝ} 
   exact ⟨c₀, nc, α, b, hαb, fun w hw => by simpa only [hdiv] using hpf w hw⟩
 
 private theorem lower_shift_barrier_logDeriv_zero {N : ℕ} {p : MvPolynomial (Fin N) ℝ}
-    (hp : p.IsRealStable) (k : Fin N) {Δ : ℝ} (hΔ0 : 0 < Δ) (hΔ1 : Δ < 1)
+    (hp : IsRealStable p) (k : Fin N) {Δ : ℝ} (hΔ0 : 0 < Δ) (hΔ1 : Δ < 1)
     (hpos : ∀ v : Fin N → ℝ, (∀ i, 0 ≤ v i) → 0 < MvPolynomial.eval v p)
     (hs : MvPolynomial.eval 0 (MvPolynomial.pderiv k p) / MvPolynomial.eval 0 p ≤
       (1 - Δ) / (Δ * (2 - Δ))) (j : Fin N) (hjk : j ≠ k) :
@@ -493,21 +494,21 @@ private theorem lower_shift_barrier_logDeriv_zero {N : ℕ} {p : MvPolynomial (F
 `p : MvPolynomial (Fin N) ℝ` positive on `[u, ∞)` with `∂_k p(u) / p(u) ≤ (1 - Δ) / (Δ (2 - Δ))`,
 `g := p + ∂_k p` is real-stable, strictly positive on `[u[k ↦ u_k - Δ], ∞)`, and satisfies
 `∂_j g(u') / g(u') ≤ ∂_j p(u) / p(u)` for every `j ≠ k`. -/
-theorem lower_shift_barrier {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : p.IsRealStable)
+theorem lower_shift_barrier {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : IsRealStable p)
     (k : Fin N) (u : Fin N → ℝ) {Δ : ℝ} (hΔ0 : 0 < Δ) (hΔ1 : Δ < 1)
     (hpos : ∀ v : Fin N → ℝ, (∀ i, u i ≤ v i) → 0 < MvPolynomial.eval v p)
     (hs : MvPolynomial.eval u (MvPolynomial.pderiv k p) / MvPolynomial.eval u p ≤
       (1 - Δ) / (Δ * (2 - Δ))) :
     let g := p + MvPolynomial.pderiv k p
     let u' := Function.update u k (u k - Δ)
-    g.IsRealStable ∧
+    IsRealStable g ∧
       (∀ v : Fin N → ℝ, (∀ i, u' i ≤ v i) → 0 < MvPolynomial.eval v g) ∧
       ∀ j : Fin N, j ≠ k →
         MvPolynomial.eval u' (MvPolynomial.pderiv j g) / MvPolynomial.eval u' g ≤
           MvPolynomial.eval u (MvPolynomial.pderiv j p) / MvPolynomial.eval u p := by
   intro g u'
   let p₀ := shiftPoly u p
-  have hp₀ : p₀.IsRealStable := isRealStable_shiftPoly u hp
+  have hp₀ : IsRealStable p₀ := isRealStable_shiftPoly u hp
   have hpos₀ : ∀ v : Fin N → ℝ, (∀ i, 0 ≤ v i) → 0 < MvPolynomial.eval v p₀ := fun v hv => by
     rw [eval_shiftPoly]; exact hpos _ fun i => by linarith [hv i]
   have hs₀ : MvPolynomial.eval 0 (MvPolynomial.pderiv k p₀) / MvPolynomial.eval 0 p₀ ≤
@@ -516,7 +517,7 @@ theorem lower_shift_barrier {N : ℕ} {p : MvPolynomial (Fin N) ℝ} (hp : p.IsR
   obtain ⟨hg₀_rs, hg₀_pos⟩ := lower_shift_barrier_pos hp₀ k hΔ0 hpos₀ hs₀ hΔ1
   have hg₀_eq : shiftPoly u g = p₀ + MvPolynomial.pderiv k p₀ := by
     dsimp only [g]; rw [shiftPoly_add, pderiv_shiftPoly]
-  have hg_rs : g.IsRealStable := by
+  have hg_rs : IsRealStable g := by
     rw [← shiftPoly_shiftPoly_neg u g]
     exact isRealStable_shiftPoly (-u) (hg₀_eq ▸ hg₀_rs)
   refine ⟨hg_rs, fun v hv => ?_, fun j hjk => ?_⟩

@@ -228,6 +228,8 @@ theorem PWithOracle_subset_of_mem_PWithOracle {O₁ O₂ : Set (List Bool)}
 theorem NPWithOracle_subset_of_mem_PWithOracle {O₁ O₂ : Set (List Bool)}
     (hO₁ : O₁ ∈ PWithOracle O₂ encBits) (enc : α ↪ List Bool) :
     NPWithOracle O₁ enc ⊆ NPWithOracle O₂ enc :=
-  fun _ ⟨p, V, hV, hL⟩ => ⟨p, V, hV.of_mem_PWithOracle hO₁, hL⟩
+  fun _ hL =>
+    let ⟨p, V, hV, hL⟩ := mem_NPWithOracle.1 hL
+    mem_NPWithOracle.2 ⟨p, V, hV.of_mem_PWithOracle hO₁, hL⟩
 
 end Cslib.Complexity

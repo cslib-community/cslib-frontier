@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Polynomial.Div
 public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Foundations.Algebra.Polynomial.Div
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Polynomial.Eval.Defs
 import Mathlib.Tactic.Ring
 
@@ -562,9 +563,7 @@ private lemma clog_two_half_lt {n : ℕ} (hn : 2 ≤ n) :
     Nat.clog 2 (n / 2) + 1 ≤ Nat.clog 2 n ∧ Nat.clog 2 (n - n / 2) + 1 ≤ Nat.clog 2 n := by
   have hrec : Nat.clog 2 n = Nat.clog 2 ((n + 1) / 2) + 1 := by
     simpa using Nat.clog_of_two_le (b := 2) (by decide) hn
-  rw [hrec]
-  exact ⟨Nat.add_le_add_right (Nat.clog_mono_right 2 (by omega)) 1,
-    Nat.add_le_add_right (Nat.clog_mono_right 2 (by omega)) 1⟩
+  exact ⟨by nat_log, by nat_log⟩
 
 private lemma length_split_of_length_eq_pow_succ {α : Type*} {pts : List α} {k : ℕ}
     (h : pts.length = 2 ^ (k + 1)) :
@@ -648,10 +647,9 @@ theorem degSum_buildSubproductTree_le_mul_clog {R : Type*} [CommRing R] (pts : L
       simp [all, m]; omega
     have htr_len : (all.drop m).length = all.length - all.length / 2 := by
       simp [all, m]
-    have hcl_l : Nat.clog 2 (all.length / 2) ≤ Nat.clog 2 ((all.length + 1) / 2) :=
-      Nat.clog_mono_right 2 (by omega)
-    have hcl_r : Nat.clog 2 (all.length - all.length / 2) ≤ Nat.clog 2 ((all.length + 1) / 2) :=
-      Nat.clog_mono_right 2 (by omega)
+    have hcl_l : Nat.clog 2 (all.length / 2) ≤ Nat.clog 2 ((all.length + 1) / 2) := by nat_log
+    have hcl_r : Nat.clog 2 (all.length - all.length / 2) ≤ Nat.clog 2 ((all.length + 1) / 2) := by
+      nat_log
     have hsum_len : all.length / 2 + (all.length - all.length / 2) = all.length := by omega
     rw [show a :: b :: rest = all from rfl, buildSubproductTree_of_two_le_length all hn]
     simp only [SubproductTree.degSum_node, points_buildSubproductTree]

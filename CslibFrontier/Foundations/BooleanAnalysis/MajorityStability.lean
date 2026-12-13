@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ArcsinSeries
 import CslibFrontier.Foundations.BooleanAnalysis.Majority
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Normed.Group.Tannery
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.Real.Pi.Wallis
@@ -729,19 +730,14 @@ theorem noiseStability_signVal_majority_le {ρ : ℝ} (h₀ : 0 ≤ ρ) (h₁ : 
           rw [hsumW, mul_one]
           gcongr
   -- the error terms
-  have hsqrt : √(t * n) = √t * √n := Real.sqrt_mul htpos.le n
-  have hsn : 0 < √n := Real.sqrt_pos.2 hnpos
-  have hst : 0 < √t := Real.sqrt_pos.2 htpos
-  have hn1 : √n ≤ n := by
-    rw [Real.sqrt_le_left (by positivity)]
-    cast_nlinarith
   have herr1 : 2 / n * (2 / π * ρ / √t) ≤ (4 / π) / √(t * n) := by
-    rw [hsqrt]
-    have : 2 / n * (2 / π * ρ / √t) = (4 / π) * ρ / (n * √t) := by field_simp; ring
-    rw [this, div_le_div_iff₀ (by positivity) (by positivity)]
-    have h4 : 0 ≤ 4 / π := by positivity
-    nlinarith [mul_le_mul_of_nonneg_left hn1 (mul_nonneg h4 hst.le),
-      mul_le_mul_of_nonneg_left h₁.le (mul_nonneg h4 (mul_nonneg hst.le hsn.le))]
+    rcases h₀.eq_or_lt with rfl | hρ0
+    · simp only [mul_zero, zero_div]
+      positivity
+    · have hn1 : (1 : ℝ) ≤ n := by
+        rw [hn]
+        cast_linarith
+      real_log [hn1, h₁]
   have herr2 : ρ ^ (m + 1) ≤ √2 / √(t * n) := by
     -- `(ρ²)^(m+1) (1 + (m+1) t) ≤ (1 - t)^(m+1) (1 + t)^(m+1) ≤ 1`
     have hb := one_add_mul_le_pow (a := t) (by linarith) (m + 1)

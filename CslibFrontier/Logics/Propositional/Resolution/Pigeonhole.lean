@@ -539,15 +539,16 @@ private theorem exists_restrict_countP_satPairs {P : Finset (Fin m)} {H : Finset
   rw [card_product, hFlen] at hmany
   obtain ⟨ls', h', hsub, ks, hks, hfree, hF⟩ := h.restrictBy (matchPair i₀ j₀)
   obtain ⟨c₀, hc₀, hsub₀⟩ := hsub [] hnil (by simp)
-  have hc₀' : c₀ = [] := List.eq_nil_iff_forall_not_mem.2 fun l hl => List.not_mem_nil (hsub₀ l hl)
+  have hc₀' : c₀ = [] := List.sublist_nil.1 hsub₀
   refine ⟨i₀, hi₀, j₀, hj₀, ls', h'.mono (restrictBy_pigeonholeOn_subset hj₀), hc₀' ▸ hc₀, ?_⟩
-  -- lines of `ls'` are subclauses of lines of `ks`, which are not satisfied by `matchPair i₀ j₀`
+  -- lines of `ls'` are sublists of lines of `ks`, which are not satisfied by `matchPair i₀ j₀`
   have hle₁ : ls'.countP (fun c => d ≤ #(satPairs (P.erase i₀) (H.erase j₀) c)) ≤
       ks.countP (fun c => (i₀, j₀) ∉ satPairs P H c ∧ d ≤ #(satPairs P H c)) := by
     refine (countP_le_of_forall₂ (q := fun c => decide (d ≤ #(satPairs P H c))) hF
       fun c' c hcc' hw => ?_).trans ?_
     · simp only [decide_eq_true_eq] at hw ⊢
-      exact hw.trans (card_le_card (satPairs_subset (erase_subset _ _) (erase_subset _ _) hcc'))
+      exact hw.trans (card_le_card (satPairs_subset (erase_subset _ _) (erase_subset _ _)
+        fun _ h => hcc'.subset h))
     · refine le_of_eq (List.countP_congr fun c hc => ?_)
       simp only [decide_eq_true_eq, iff_and_self]
       intro _ hmem

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayMotion
 public import
   CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeEncode
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -43,7 +43,11 @@ structure Context (k : ℕ) where
   expected : Option (Fin k) → SignType
 
 /-- The retained scheduling context and the actual runtime replay configuration. -/
-abbrev State (k : ℕ) (Q : Type) := Context k × Config k Q
+structure State (k : ℕ) (Q : Type) where
+  /-- Retained signed input-block origin and expected head directions. -/
+  context : Context k
+  /-- Active runtime local replay configuration. -/
+  config : Config k Q
 
 noncomputable section
 
@@ -63,20 +67,27 @@ variable {k s : ℕ} {Q : Type}
 initial state is a template; callers separately compute actual `runFrom` starting states. -/
 @[expose] noncomputable def machine (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     QueryMachine (State k Q) where
-  init := (⟨0, 0, fun _ => .zero⟩, (QueryReplay.machine M).init)
-  query := fun (_, q) => (QueryReplay.machine M).query q
-  next := fun ((context, q), symbol) => (context, (QueryReplay.machine M).next (q, symbol))
+  init := ⟨⟨0, 0, fun _ => .zero⟩, (QueryReplay.machine M).init⟩
+  query := fun s => (QueryReplay.machine M).query s.config
+  next := fun (s, symbol) => ⟨s.context, (QueryReplay.machine M).next (s.config, symbol)⟩
   emit _ := []
-  halted := fun (_, q) => (QueryReplay.machine M).halted q
-  finish := fun ({ positive, negative, expected }, q) =>
+  halted := fun s => (QueryReplay.machine M).halted s.config
+  finish := fun s =>
     Encoding.NativeEncode.serialize e
-      (q.width, Motion.valid ⟨positive, negative, expected, q⟩, rawResult q)
+      ⟨s.config.width,
+        Motion.valid ⟨s.context.positive, s.context.negative, s.context.expected, s.config⟩,
+        rawResult s.config⟩
 
 variable [Finite Q]
 
-/-- Explicit binary replay storage, with the retained scheduling fields charged once. -/
-@[expose] noncomputable def encState : State k Q ↪ List Bool :=
-  encProd encContext encConfig
+noncomputable section
+
+/-- Binary encoding of `(context, config)`: framed scheduling context (`encContext`) followed by
+the active runtime replay configuration (`encConfig`). -/
+enc_structure encState : State k Q where
+  context : (encContext (k := k)), config : (encConfig (k := k) (Q := Q))
+
+end
 
 /-- The original-input query is delegated to the active replay configuration. -/
 theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
@@ -103,14 +114,13 @@ theorem machine_halted_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
   have := QueryReplay.machine_halted_inSpace M
   space [machine]
 
-open scoped Motion in
+open scoped Motion Encoding.NativeEncode in
 /-- Final output charges motion verification, result extraction and both serialization tags.
 The retained windows pay for FAIL as well as success; no callee output stream is stored. -/
 theorem machine_finish_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (machine M e).finish encState encBits (fun a => (encState a).length) := by
   have := Motion.valid_inSpace (k := k) (Q := Q)
   have := rawResult_inSpace (k := k) (Q := Q)
-  have := width_inSpace (k := k) (Q := Q)
   have := Encoding.NativeEncode.serialize_bits_inSpace (k := k) e
   space [machine]
 

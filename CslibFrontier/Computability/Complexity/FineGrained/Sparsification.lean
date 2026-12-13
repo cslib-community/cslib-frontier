@@ -12,19 +12,14 @@ public import CslibFrontier.Computability.Complexity.FineGrained.SparsificationR
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Tree
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.PolyTime
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
+import CslibFrontier.Computability.Complexity.FineGrained.SearchStep
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Foundations.Data.List.Fold
-import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -371,50 +366,6 @@ private theorem computableInPolyTime_root (k : ℕ) :
   unfold root encState encCNF
   fun_prop
 
-/-- **The time of a step**: a polynomial in the length of the encoded state, plus the time of the
-decider when it runs on the formula on top of the stack. -/
-private theorem exists_computableInO_step (K α : ℕ) {g : CNF ℕ → Bool} {t : CNF ℕ → ℕ}
-    (hg : ComputableInO g encCNF encBool t t) :
-    ∃ d, ComputableInO (step K α g) encState encState
-      (fun s => ((encState s).length + 1) ^ d +
-        if s.1.isEmpty = false ∧ isSparse (threshold K α) K (s.1.headD []) = true then
-          t (s.1.headD []) else 0)
-      (fun s => ((encState s).length + 1) ^ d +
-        if s.1.isEmpty = false ∧ isSparse (threshold K α) K (s.1.headD []) = true then
-          t (s.1.headD []) else 0) := by
-  obtain ⟨dE, eE, hE⟩ := (show ComputableInPolyTime (fun s : State => s.1.isEmpty) encState
-    encBool by unfold encState; fun_prop).exists_degree
-  obtain ⟨dI, eI, hI⟩ := (id' (encIn := encState)).exists_degree
-  obtain ⟨dS, eS, hS⟩ := (computableInPolyTime_isSparse_head K α).exists_degree
-  obtain ⟨dH, eH, hH⟩ := (show ComputableInPolyTime (fun s : State => s.1.headD []) encState
-    encCNF by unfold encState; fun_prop).exists_degree
-  obtain ⟨dB, eB, hB⟩ := (show ComputableInPolyTime (fun s : State => s.2) encState
-    encBool by unfold encState; fun_prop).exists_degree
-  obtain ⟨dT, eT, hT⟩ := (show ComputableInPolyTime (fun s : State => s.1.tail) encState
-    (encList encCNF) by unfold encState; fun_prop).exists_degree
-  obtain ⟨dN, eN, hN⟩ := (computableInPolyTime_inner K α).exists_degree
-  obtain ⟨dO, eO, hO⟩ := bool_or.exists_degree
-  set D := dE + dI + dS + dH + dB + dT + dN
-  have hE' := (hE.mono (d' := D) (e' := eE) (by omega) le_rfl).inO
-  have hI' := (hI.mono (d' := D) (e' := eI) (by omega) le_rfl).inO
-  have hS' := (hS.mono (d' := D) (e' := eS) (by omega) le_rfl).inO
-  have hH' := (hH.mono (d' := D) (e' := eH) (by omega) le_rfl).inO
-  have hB' := (hB.mono (d' := D) (e' := eB) (by omega) le_rfl).inO
-  have hT' := (hT.mono (d' := D) (e' := eT) (by omega) le_rfl).inO
-  have hN' := (hN.mono (d' := D) (e' := eN) (by omega) le_rfl).inO
-  have hleaf := hT'.prod (hO.inO.comp (hB'.prod (hg.comp hH')))
-  have h := hE'.ite hI' (hS'.ite hleaf hN')
-  have h4 (p : Bool × Bool) : (encProd encBool encBool p).length = 4 := by simp
-  refine ⟨D, (h.mono (5 ^ dO + 7) (fun s => ?_) (fun s => ?_))⟩ <;>
-  · simp only [Function.comp_apply, h4]
-    generalize ((encState s).length + 1) ^ D = P
-    generalize t (s.1.headD []) = T
-    have hF : 1 ≤ (4 + 1) ^ dO := Nat.one_le_pow _ _ (by norm_num)
-    generalize (4 + 1) ^ dO = F at hF ⊢
-    cases s.1.isEmpty <;> cases isSparse (threshold K α) K (s.1.headD []) <;>
-      simp only [Bool.false_eq_true, ite_false, ite_true, and_true, and_false,
-        Bool.true_eq_false] <;> nlinarith
-
 end PolyTime
 
 /-! ### Sizes -/
@@ -466,69 +417,6 @@ end Sizes
 
 /-! ### The time of the search -/
 
-/-- The time bound of the decider on the leaves of the tree. -/
-private noncomputable def leafTime (K α : ℕ) (δ : ℝ) (c e : ℕ) (φ : CNF ℕ) : ℕ :=
-  ⌈(c : ℝ) * (2 ^ (δ * ((occBound K α * φ.numVars + 1 : ℕ) : ℝ)) *
-    ((nodeBound K α φ : ℝ) + 1) ^ e) + c⌉₊
-
-include hK hα in
-/-- **The time of the rounds.** The search is computed within `rounds M φ + 1` times the bound on
-a round: a polynomial in the length of the encoded states (`stateBound`), plus the time bound of
-the decider on the leaves (`leafTime`), plus the cost of the counter; and within polynomial time
-for the start. -/
-private theorem exists_computableInO_search {k M : ℕ} (hkK : k ≤ K) (hM : LeafBound K α M)
-    {g : CNF ℕ → Bool} {t : CNF ℕ → ℕ} (hg : ComputableInO g encCNF encBool t t)
-    {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
-    (ht : ∀ ψ : CNF ℕ, (t ψ : ℝ) ≤ c * (2 ^ (δ * ψ.length) * ((encCNF ψ).length + 1) ^ e) + c) :
-    ∃ d dn di, ComputableInO (search K α k M g) encCNF encBool
-      (fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-        (rounds M φ + 1) * ((stateBound K α φ + 1) ^ d + leafTime K α δ c e φ +
-          stateBound K α φ + ((encNat (rounds M φ)).length + 1) ^ 2))
-      (fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-        ((stateBound K α φ + 1) ^ d + leafTime K α δ c e φ) + stateBound K α φ +
-          (encNat (rounds M φ)).length) := by
-  obtain ⟨d, hstep⟩ := exists_computableInO_step K α hg
-  obtain ⟨dn, en, hn⟩ := (computableInPolyTime_rounds M).exists_degree
-  obtain ⟨di, ei, hi⟩ := (computableInPolyTime_root k).exists_degree
-  have hround : ∀ φ, ∀ i ≤ rounds M φ,
-      (fun s : State => ((encState s).length + 1) ^ d +
-        if s.1.isEmpty = false ∧ isSparse (threshold K α) K (s.1.headD []) = true then
-          t (s.1.headD []) else 0) ((step K α g)^[i] ([root k φ], false)) ≤
-        (stateBound K α φ + 1) ^ d + leafTime K α δ c e φ := by
-    intro φ i _
-    obtain ⟨stk, acc, heq, hstk, hmem⟩ := (iterate_step hK hα hkK hM g φ).2 i
-    rw [heq]
-    have hS := length_encState_le hK hα hkK hstk hmem (acc := acc)
-    refine Nat.add_le_add (Nat.pow_le_pow_left (by omega) d) ?_
-    split_ifs with hc
-    · cases stk with
-      | nil => simp at hc
-      | cons s rest =>
-        obtain ⟨w, hw, rfl⟩ := hmem s List.mem_cons_self
-        simp only [List.map_cons, List.headD_cons] at hc ⊢
-        have hlen := length_walk_le_of_isSparse hK hα hkK hw hc.2
-        have henc := length_encCNF_walk_le hK hα hkK hw
-        set ψ := ((rule hK hα).tree.walk (rootState hkK φ) w).val
-        have h₁ : (2 : ℝ) ^ (δ * ψ.length) ≤
-            2 ^ (δ * ((occBound K α * φ.numVars + 1 : ℕ) : ℝ)) :=
-          Real.rpow_le_rpow_of_exponent_le (by norm_num)
-            (mul_le_mul_of_nonneg_left (by exact_mod_cast hlen) hδ)
-        have h₂ : (((encCNF ψ).length : ℝ) + 1) ^ e ≤ ((nodeBound K α φ : ℝ) + 1) ^ e :=
-          pow_le_pow_left₀ (by positivity) (by exact_mod_cast Nat.add_le_add_right henc 1) e
-        have h₃ := mul_le_mul h₁ h₂ (by positivity) (by positivity)
-        have h₄ := mul_le_mul_of_nonneg_left h₃ (Nat.cast_nonneg c : (0 : ℝ) ≤ c)
-        have h₅ := (ht ψ).trans (add_le_add h₄ le_rfl)
-        exact Nat.cast_le.mp (h₅.trans (Nat.le_ceil _))
-    · exact Nat.zero_le _
-  have hstate : ∀ φ, ∀ i ≤ rounds M φ,
-      (encState ((step K α g)^[i] ([root k φ], false))).length ≤ stateBound K α φ := by
-    intro φ i _
-    obtain ⟨stk, acc, heq, hstk, hmem⟩ := (iterate_step hK hα hkK hM g φ).2 i
-    rw [heq]
-    exact length_encState_le hK hα hkK hstk hmem
-  exact ⟨d, dn, di, (ComputableInO.iterate hn.inO hi.inO
-    hstep hround hround hstate).snd'⟩
-
 include hK hα in
 /-- **The time of the search.** With a decider within time `2 ^ (δ * m)` times a polynomial, on
 formulas with `m` clauses, the formulas accepted by the search are decidable within time
@@ -540,136 +428,60 @@ theorem decidableInExpTime_search {k M : ℕ} (hkK : k ≤ K) (hM : LeafBound K 
     (ht : ∀ ψ : CNF ℕ, (t ψ : ℝ) ≤ c * (2 ^ (δ * ψ.length) * ((encCNF ψ).length + 1) ^ e) + c) :
     DecidableInExpTime {φ | search K α k M g φ = true} encCNF CNF.numVars
       (1 / M + occBound K α * δ) := by
-  obtain ⟨d, dn, di, h⟩ := exists_computableInO_search hK hα hkK hM hg hδ ht
-  set Kx := K * base K α ^ (2 * K)
-  set c₁ := (1 + Kx) * (6 * K + 1)
-  set c₂ := 2 * (Kx + 1) * (2 * c₁ + 1) + 2
-  set C₁ := (c₂ + 1) ^ d + c₂ + 16
-  set E := dn + di + 3 * d + 2 * e + 3
-  set C₂ : ℝ := c * 2 ^ δ * ((c₁ : ℝ) + 1) ^ e + c + 1
-  set C₀ : ℝ := 2 + 5 * (C₁ + C₂)
-  refine DecidableInExpTime.of_computableInO h (fun φ => Iff.rfl) ⌈C₀⌉₊ E fun φ => ?_
-  set L := (encCNF φ).length
-  set N := φ.numVars
-  set P := (L + 1) ^ E
-  have hNL : N ≤ L := φ.numVars_le_length_vars.trans (SAT.length_vars_le φ)
-  have hmL : φ.length ≤ L := length_le_length_encList _ φ
-  have hP (a : ℕ) (ha : a ≤ E) : (L + 1) ^ a ≤ P := Nat.pow_le_pow_right (Nat.succ_pos L) ha
-  -- the sizes of the states
-  have hnb : nodeBound K α φ ≤ c₁ * (L + 1) ^ 2 := by
-    have h₁ : φ.length + N * Kx ≤ (1 + Kx) * (L + 1) := by nlinarith
-    have h₂ : 2 * (K * (2 * L + 1)) + 1 ≤ (6 * K + 1) * (L + 1) := by nlinarith
-    calc nodeBound K α φ ≤ ((1 + Kx) * (L + 1)) * ((6 * K + 1) * (L + 1)) :=
-          Nat.mul_le_mul h₁ h₂
-      _ = c₁ * (L + 1) ^ 2 := by ring
-  have hsb : stateBound K α φ ≤ c₂ * (L + 1) ^ 3 := by
-    have h₁ : N * Kx + 1 ≤ (Kx + 1) * (L + 1) := by nlinarith
-    have h₂ : 2 * nodeBound K α φ + 1 ≤ (2 * c₁ + 1) * (L + 1) ^ 2 := by
-      have : 1 ≤ (L + 1) ^ 2 := Nat.one_le_pow _ _ (Nat.succ_pos L)
-      nlinarith
-    have h₃ : 1 ≤ (L + 1) ^ 3 := Nat.one_le_pow _ _ (Nat.succ_pos L)
-    have h₄ := Nat.mul_le_mul h₁ h₂
-    have hdef : stateBound K α φ = 2 * ((N * Kx + 1) * (2 * nodeBound K α φ + 1)) + 2 := rfl
-    have e₁ : 2 * (((Kx + 1) * (L + 1)) * ((2 * c₁ + 1) * (L + 1) ^ 2)) + 2 * (L + 1) ^ 3 =
-        c₂ * (L + 1) ^ 3 := by simp only [c₂]; ring
-    omega
-  have henc : (encNat (rounds M φ)).length = N / M + 3 := length_encNat_rounds M φ
-  have hr : rounds M φ + 1 ≤ 5 * 2 ^ (N / M) := rounds_add_one_le M φ
-  -- the polynomial parts
-  have hpoly : (L + 1) ^ dn + (L + 1) ^ di ≤ 2 * P := by grind
-  have hrnd : (stateBound K α φ + 1) ^ d + stateBound K α φ +
-      ((encNat (rounds M φ)).length + 1) ^ 2 ≤ C₁ * P := by
-    have h₁ : (stateBound K α φ + 1) ^ d ≤ (c₂ + 1) ^ d * (L + 1) ^ (3 * d) :=
-      Nat.add_one_pow_le_of_le_mul_pow (Nat.succ_pos L) hsb d
-    have h₂ : ((encNat (rounds M φ)).length + 1) ^ 2 ≤ 16 * (L + 1) ^ 2 := by
-      rw [henc]
-      have : N / M + 3 + 1 ≤ 4 * (L + 1) := by
-        have := (Nat.div_le_self N M).trans hNL
-        omega
-      calc (N / M + 3 + 1) ^ 2 ≤ (4 * (L + 1)) ^ 2 := Nat.pow_le_pow_left this 2
-        _ = 16 * (L + 1) ^ 2 := by ring
-    have h₃ := hP (3 * d) (by omega)
-    have h₄ := hP 3 (by omega)
-    have h₅ := hP 2 (by omega)
-    have h₆ := Nat.mul_le_mul_left ((c₂ + 1) ^ d) h₃
-    calc (stateBound K α φ + 1) ^ d + stateBound K α φ + ((encNat (rounds M φ)).length + 1) ^ 2
-        ≤ (c₂ + 1) ^ d * P + c₂ * P + 16 * P := by
-          have := hsb.trans (Nat.mul_le_mul_left c₂ h₄)
-          have := h₂.trans (Nat.mul_le_mul_left 16 h₅)
-          omega
-      _ = C₁ * P := by ring
-  -- the leaves
-  set Y : ℝ := 2 ^ ((occBound K α * δ) * N)
-  have hY : 1 ≤ Y := Real.one_le_rpow (by norm_num) (by positivity)
-  have hP1 : (1 : ℝ) ≤ P := by exact_mod_cast Nat.one_le_pow _ _ (Nat.succ_pos L)
-  have hleaf : (leafTime K α δ c e φ : ℝ) ≤ C₂ * Y * P := by
-    have h₁ : (2 : ℝ) ^ (δ * ((occBound K α * N + 1 : ℕ) : ℝ)) = 2 ^ δ * Y := by
-      rw [← Real.rpow_add (by norm_num)]
-      congr 1
-      push_cast
-      ring
-    have h₂ : ((nodeBound K α φ : ℝ) + 1) ^ e ≤ ((c₁ : ℝ) + 1) ^ e * P := by
-      have : ((nodeBound K α φ : ℝ) + 1) ≤ ((c₁ : ℝ) + 1) * ((L : ℝ) + 1) ^ 2 := by
-        have h₂ : (1 : ℝ) ≤ ((L : ℝ) + 1) ^ 2 := one_le_pow₀ (by cast_linarith)
-        cast_nlinarith only [hnb, h₂]
-      calc ((nodeBound K α φ : ℝ) + 1) ^ e ≤ (((c₁ : ℝ) + 1) * ((L : ℝ) + 1) ^ 2) ^ e :=
-            pow_le_pow_left₀ (by positivity) this e
-        _ = ((c₁ : ℝ) + 1) ^ e * ((L : ℝ) + 1) ^ (2 * e) := by rw [mul_pow, ← pow_mul]
-        _ ≤ ((c₁ : ℝ) + 1) ^ e * P := by
-            refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-            exact_mod_cast hP (2 * e) (by omega)
-    have h₃ := Nat.ceil_lt_add_one (show (0 : ℝ) ≤ (c : ℝ) * (2 ^ (δ * ((occBound K α * N + 1 : ℕ) :
-      ℝ)) * ((nodeBound K α φ : ℝ) + 1) ^ e) + c by positivity)
-    unfold leafTime
-    rw [h₁] at h₃ ⊢
-    have h₄ : (c : ℝ) * (2 ^ δ * Y * ((nodeBound K α φ : ℝ) + 1) ^ e) ≤
-        c * 2 ^ δ * ((c₁ : ℝ) + 1) ^ e * Y * P := by
-      have := mul_le_mul_of_nonneg_left h₂ (by positivity : (0 : ℝ) ≤ c * 2 ^ δ * Y)
-      linarith only [this]
-    have h₅ : (c : ℝ) + 1 ≤ ((c : ℝ) + 1) * Y * P := by
-      rw [mul_assoc]
-      exact le_mul_of_one_le_right (by positivity)
-        (one_le_mul_of_one_le_of_one_le hY hP1)
-    calc (⌈(c : ℝ) * (2 ^ δ * Y * ((nodeBound K α φ : ℝ) + 1) ^ e) + c⌉₊ : ℝ)
-        ≤ (c : ℝ) * (2 ^ δ * Y * ((nodeBound K α φ : ℝ) + 1) ^ e) + c + 1 := h₃.le
-      _ ≤ C₂ * Y * P := by simp only [C₂]; linarith only [h₄, h₅]
-  -- together
-  set X : ℝ := 2 ^ ((1 / M : ℝ) * N)
-  have hX : ((2 ^ (N / M) : ℕ) : ℝ) ≤ X := by
-    rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast]
-    refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-    rw [one_div_mul_eq_div]
-    exact Nat.cast_div_le
-  have hX1 : 1 ≤ X := Real.one_le_rpow (by norm_num) (by positivity)
-  have hXY : X * Y = 2 ^ ((1 / M + occBound K α * δ) * N) := by
-    rw [← Real.rpow_add (by norm_num)]
-    ring_nf
-  have hT : ((L + 1) ^ dn + (L + 1) ^ di +
-      (rounds M φ + 1) * ((stateBound K α φ + 1) ^ d + leafTime K α δ c e φ +
-        stateBound K α φ + ((encNat (rounds M φ)).length + 1) ^ 2) : ℝ) ≤
-      2 * P + 5 * X * (C₁ * P + C₂ * Y * P) := by
-    have h₂ : ((rounds M φ + 1 : ℕ) : ℝ) ≤ 5 * X := by cast_linarith only [hr, hX]
-    have h₄ : (((stateBound K α φ + 1) ^ d + leafTime K α δ c e φ + stateBound K α φ +
-        ((encNat (rounds M φ)).length + 1) ^ 2 : ℕ) : ℝ) ≤ C₁ * P + C₂ * Y * P := by
-      cast_linarith only [hrnd, hleaf]
-    have h₅ := mul_le_mul h₂ h₄ (by positivity) (by positivity)
-    cast_linarith only [hpoly, h₅]
-  calc _ ≤ 2 * P + 5 * X * (C₁ * P + C₂ * Y * P) := by exact_mod_cast hT
-    _ ≤ C₀ * (X * Y * P) := by
-        have hXY1 : 1 ≤ X * Y := one_le_mul_of_one_le_of_one_le hX1 hY
-        have hC₁ : (0 : ℝ) ≤ C₁ := by positivity
-        have hP0 : (0 : ℝ) ≤ P := by positivity
-        have a₁ : (P : ℝ) ≤ X * Y * P := le_mul_of_one_le_left hP0 hXY1
-        have a₂ : X * P ≤ X * Y * P := by
-          have := mul_le_mul_of_nonneg_left hY (by positivity : (0 : ℝ) ≤ X * P)
-          linarith only [this, show X * P * Y = X * Y * P by ring]
-        have a₃ := mul_le_mul_of_nonneg_left a₂ hC₁
-        simp only [C₀]
-        linarith only [a₁, a₃]
-    _ ≤ ⌈C₀⌉₊ * (2 ^ ((1 / M + occBound K α * δ) * N) * ((L : ℝ) + 1) ^ E) := by
-        rw [← hXY]
-        push_cast [P]
-        exact mul_le_mul_of_nonneg_right (Nat.le_ceil C₀) (by positivity)
+  obtain ⟨d, hstep⟩ := exists_computableInO_searchStep
+    (by unfold encState; fun_prop : ComputableInPolyTime (fun s : State => s.1.isEmpty) encState
+      encBool)
+    (computableInPolyTime_isSparse_head K α)
+    (by unfold encState; fun_prop : ComputableInPolyTime (fun s : State => s.1.headD []) encState
+      encCNF)
+    (computableInPolyTime_inner K α)
+    (by unfold encState; fun_prop : ComputableInPolyTime
+      (fun p : State × Bool => (p.1.1.tail, p.1.2 || p.2)) (encProd encState encBool) encState)
+    hg
+  have hleaf (φ : CNF ℕ) (i : ℕ) :
+      let st := (step K α g)^[i] ([root k φ], false)
+      (encState st).length ≤ stateBound K α φ ∧
+      (st.1.isEmpty = false ∧ isSparse (threshold K α) K (st.1.headD []) = true →
+        t (st.1.headD []) ≤
+          expLeafTime δ c e (occBound K α * φ.numVars + 1) (nodeBound K α φ)) := by
+    obtain ⟨stk, acc, heq, hstk, hmem⟩ := (iterate_step hK hα hkK hM g φ).2 i
+    dsimp only
+    rw [heq]
+    refine ⟨length_encState_le hK hα hkK hstk hmem, fun hc => ?_⟩
+    cases stk with
+    | nil => simp at hc
+    | cons s rest =>
+      obtain ⟨w, hw, rfl⟩ := hmem s List.mem_cons_self
+      simp only [List.map_cons, List.headD_cons] at hc ⊢
+      exact le_expLeafTime hδ (ht _) (length_walk_le_of_isSparse hK hα hkK hw hc.2)
+        (length_encCNF_walk_le hK hα hkK hw)
+  obtain ⟨dn, di, T, _, hloop, hT, -⟩ := exists_computableInO_searchIterate
+    (Valid := fun _ => True)
+    (B := stateBound K α)
+    (R := fun φ => expLeafTime δ c e (occBound K α * φ.numVars + 1) (nodeBound K α φ))
+    (Q := fun φ => expLeafTime δ c e (occBound K α * φ.numVars + 1) (nodeBound K α φ))
+    (computableInPolyTime_rounds M) (computableInPolyTime_root k) (step := step K α g) hstep
+    (fun φ _ i _ => (hleaf φ i).1)
+    (fun φ _ _ _ _ => by simp only [encBool_apply, List.length_singleton, stateBound]; omega)
+    (fun φ _ i _ hc => (hleaf φ i).2 hc)
+    (fun φ _ i _ hc => (hleaf φ i).2 hc)
+  have hnum (φ : CNF ℕ) : φ.numVars ≤ (encCNF φ).length :=
+    φ.numVars_le_length_vars.trans (SAT.length_vars_le φ)
+  have hnode : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) (nodeBound K α) := by
+    have hm (φ : CNF ℕ) : φ.length ≤ (encCNF φ).length := length_le_length_encList _ φ
+    unfold nodeBound
+    growth_poly [hnum, hm]
+  obtain ⟨C₀, E, hbound⟩ := search_exp_time_bound hδ
+    (A := fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di)
+    (B := fun φ => 2 * (2 * stateBound K α φ + 1) ^ d + stateBound K α φ +
+      ((encNat (rounds M φ)).length + 1) ^ 2)
+    (by growth_poly)
+    (by
+      unfold stateBound
+      growth_poly [hnum, hnode, length_encNat_rounds])
+    hnode (rounds_add_one_le M)
+  exact DecidableInExpTime.of_computableInO hloop.snd' (fun _ => Iff.rfl) C₀ E fun φ =>
+    (Nat.cast_le.mpr (hT φ trivial)).trans (hbound φ)
 
 end Sparsify
 

@@ -42,9 +42,8 @@ abbrev encMatchingBuffer := encProd encGraph (encList encBool)
 
 /-- Read whether every actual occurrence of a named edge is true. -/
 @[expose] def selectedBit (F : CSP CSP.Table ℕ) (bits : List Bool) (x : ℕ) : Bool :=
-  F.occurrences.all fun (constraint, argument, variableName) =>
-    decide (variableName ≠ x) ||
-      CSP.EdgeAugmenting.readRecord F bits (constraint, argument, variableName)
+  F.occurrences.all fun r =>
+    decide (r.var ≠ x) || CSP.EdgeAugmenting.readRecord F bits r
 
 /-- Original edge positions mutually selected by the optimizer's occurrence buffer. -/
 @[expose] def matchingPositions (G : Graph) (bits : List Bool) : List ℕ :=

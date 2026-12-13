@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Ancestry
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -47,7 +47,7 @@ private def timed (es : List ExpansionCode) : List TimedExpansion :=
   es.zip (List.range es.length).reverse
 
 private def atom (F : CSP Table ℕ) (e : TimedExpansion) (o : ℕ) : TraceCode :=
-  ⟨(EdgeAugmenting.recordAt F e.1.input).2.2, [(e.1.input, o)], [e.2]⟩
+  ⟨(EdgeAugmenting.recordAt F e.1.input).var, [(e.1.input, o)], [e.2]⟩
 
 private def atoms (F : CSP Table ℕ) (es : List ExpansionCode) : List TraceCode :=
   (timed es).flatMap fun e => e.1.outputs.map (atom F e)
@@ -78,11 +78,11 @@ private theorem traceStep_growth (F : CSP Table ℕ) (es : List ExpansionCode)
       (encList encTraceCode (atoms F es)).length := by
   -- Normalize the named-component body before splitting its scan result.
   change (encTraceCode
-    ((e.1.outputs.find? fun o => (EdgeAugmenting.recordAt F o).2.2 == s.start).elim s fun o =>
-      ⟨(EdgeAugmenting.recordAt F e.1.input).2.2, (e.1.input, o) :: s.steps,
+    ((e.1.outputs.find? fun o => (EdgeAugmenting.recordAt F o).var == s.start).elim s fun o =>
+      ⟨(EdgeAugmenting.recordAt F e.1.input).var, (e.1.input, o) :: s.steps,
         e.2 :: s.times⟩)).length ≤
       (encTraceCode s).length + (encList encTraceCode (atoms F es)).length
-  cases ho : e.1.outputs.find? (fun o => (EdgeAugmenting.recordAt F o).2.2 == s.start) with
+  cases ho : e.1.outputs.find? (fun o => (EdgeAugmenting.recordAt F o).var == s.start) with
   | none => simp
   | some o =>
     have hm : atom F e o ∈ atoms F es :=
@@ -171,9 +171,9 @@ theorem computableInPolyTime_blossom : ComputableInPolyTime
     (fun p : CSP Table ℕ × MeetingCode => blossom p.1 p.2)
     encMeetingArgs (encSilentOption encBlossomCode) := by
   let left (p : CSP Table ℕ × MeetingCode) :=
-    ancestry p.1 p.2.older (EdgeAugmenting.recordAt p.1 p.2.current.input).2.2
+    ancestry p.1 p.2.older (EdgeAugmenting.recordAt p.1 p.2.current.input).var
   let right (p : CSP Table ℕ × MeetingCode) :=
-    ancestry p.1 p.2.older (EdgeAugmenting.recordAt p.1 p.2.output).2.2
+    ancestry p.1 p.2.older (EdgeAugmenting.recordAt p.1 p.2.output).var
   let shared (p : CSP Table ℕ × MeetingCode) := common p.1 (left p) (right p)
   let k (p : CSP Table ℕ × MeetingCode) := ((shared p).length - 1) / 2
   let lb (p : CSP Table ℕ × MeetingCode) (base : ℕ) : Option BlossomCode :=
@@ -185,9 +185,9 @@ theorem computableInPolyTime_blossom : ComputableInPolyTime
     ((left p).steps[k p]?).elim none fun pair =>
       ((right p).steps[k p]?).map fun other =>
         let a : WalkCode :=
-          ⟨(EdgeAugmenting.recordAt p.1 pair.2).2.2, (left p).steps.drop (k p + 1)⟩
+          ⟨(EdgeAugmenting.recordAt p.1 pair.2).var, (left p).steps.drop (k p + 1)⟩
         let b : WalkCode :=
-          ⟨(EdgeAugmenting.recordAt p.1 other.2).2.2, (right p).steps.drop (k p + 1)⟩
+          ⟨(EdgeAugmenting.recordAt p.1 other.2).var, (right p).steps.drop (k p + 1)⟩
         ⟨NativeWalk.take (walk (left p)) (k p + 1),
           NativeWalk.snoc
             (append (NativeWalk.snoc a p.2.current.input p.2.output)
@@ -211,8 +211,8 @@ theorem computableInPolyTime_blossom : ComputableInPolyTime
   intro p
   dsimp only [blossom, left, right, shared, k]
   cases he : (common p.1
-      (ancestry p.1 p.2.older (EdgeAugmenting.recordAt p.1 p.2.current.input).2.2)
-      (ancestry p.1 p.2.older (EdgeAugmenting.recordAt p.1 p.2.output).2.2)).reverse.head? with
+      (ancestry p.1 p.2.older (EdgeAugmenting.recordAt p.1 p.2.current.input).var)
+      (ancestry p.1 p.2.older (EdgeAugmenting.recordAt p.1 p.2.output).var)).reverse.head? with
   | none => rfl
   | some a => cases a <;> rfl
 

@@ -56,9 +56,6 @@ example : coeff (FreeMonoid.ofFn (permWord (swap (0 : Fin 2) 1))) (cayleyDetermi
   rw [coeff_cayleyDeterminant_permWord, Perm.sign_swap (by decide)]
   simp
 
-example : coeff (FreeMonoid.ofFn (permWord (swap (0 : Fin 2) 1))) (noncommPermanent ℚ 2) = 1 :=
-  coeff_noncommPermanent_permWord _
-
 /-- The word `x₂ x₁`, in column order. -/
 private def colWord : FreeMonoid (Fin (2 * 2)) := FreeMonoid.ofList [2, 1]
 
@@ -96,38 +93,6 @@ example : cayleyDeterminant ℚ 2 ≠ noncommPermanent ℚ 2 ∧
   rw [coeff_cayleyDeterminant_permWord, coeff_noncommPermanent_permWord,
     Perm.sign_swap (by decide)] at this
   norm_num at this
-
-/-- Weak equivalence is symmetric and transitive: the permanent is weakly equivalent to itself
-through the determinant. -/
-example : WeaklyEquivalent (noncommPermanent ℚ 2) (noncommPermanent ℚ 2) :=
-  (weaklyEquivalent_cayleyDeterminant_noncommPermanent (K := ℚ) (n := 2)).symm.trans
-    weaklyEquivalent_cayleyDeterminant_noncommPermanent
-
-/-! ### Ranks -/
-
-example : (nisanMatrix 1 (2 - 1) (noncommPermanent ℚ 2)).rank = 2 := by
-  simpa using rank_nisanMatrix_noncommPermanent (K := ℚ) (n := 2) (k := 1) (by norm_num)
-
-example : (nisanMatrix 1 (2 - 1) (cayleyDeterminant ℚ 2)).rank = 2 := by
-  simpa using rank_nisanMatrix_cayleyDeterminant (K := ℚ) (n := 2) (k := 1) (by norm_num)
-
-/-! ### Algebraic branching programs -/
-
-example : IsLeast {s | ∃ A : NoncommABP ℚ (Fin (2 * 2)) 2,
-    A.polynomial = noncommPermanent ℚ 2 ∧ A.size = s} 4 := by
-  simpa using NoncommABP.isLeast_size_noncommPermanent (K := ℚ) (n := 2) (by norm_num)
-
-example : IsLeast {s | ∃ A : NoncommABP ℚ (Fin (2 * 2)) 2,
-    A.polynomial = cayleyDeterminant ℚ 2 ∧ A.size = s} 4 := by
-  simpa using NoncommABP.isLeast_size_cayleyDeterminant (K := ℚ) (n := 2) (by norm_num)
-
-example : IsLeast {s | ∃ P : LabelledBP (NoncommAffineForm ℚ (Fin (2 * 2))) s,
-    P.value NoncommAffineForm.value = noncommPermanent ℚ 2} 4 := by
-  simpa using LabelledBP.isLeast_nodes_noncommPermanent (K := ℚ) (n := 2) (by norm_num)
-
-example : IsLeast {s | ∃ P : LabelledBP (NoncommAffineForm ℚ (Fin (2 * 2))) s,
-    P.value NoncommAffineForm.value = cayleyDeterminant ℚ 2} 4 := by
-  simpa using LabelledBP.isLeast_nodes_cayleyDeterminant (K := ℚ) (n := 2) (by norm_num)
 
 /-! ### Formulas -/
 

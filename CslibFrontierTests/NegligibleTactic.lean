@@ -5,17 +5,17 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (tests of the negligible tactic)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 
-/-!
-# Tests for `negligible`
--/
+/-! # Tests for `negligible` tactic and square-root closure -/
 
 set_option linter.privateModule false
+
+section NegligibleTacticTests
 
 open Cslib Cslib.Crypto Turing.MultiTapeTM
 open scoped NNReal ENNReal
@@ -76,10 +76,12 @@ example {g : Bool → ℕ → ℝ≥0} {f : ℕ → ℝ≥0} (h : ∀ b, Negligi
     Negligible f := by
   negligible using hle
 
-/-- A polynomial bound on `f + g` does not rewrite inside the negligible leaf `(f n + g n)⁻¹`. -/
-example {f g : ℕ → ℕ} (_hp : PolynomiallyBounded (fun n => f n + g n))
-    (hinv : Negligible fun n => ((f n + g n : ℕ) : ℝ≥0)⁻¹) :
-    Negligible fun n => 3 * ((f n + g n : ℕ) : ℝ≥0)⁻¹ := by
+/-- A polynomial bound on `f + g` rewrites outside, but not inside, the negligible leaf
+`((f n + g n + 2 ^ n : ℕ) : ℝ≥0)⁻¹`. -/
+example {f g : ℕ → ℕ} (hp : PolynomiallyBounded (fun n => f n + g n))
+    (hinv : Negligible fun n => ((f n + g n + 2 ^ n : ℕ) : ℝ≥0)⁻¹) :
+    Negligible fun n =>
+      ((f n + g n : ℕ) : ℝ≥0) * ((f n + g n + 2 ^ n : ℕ) : ℝ≥0)⁻¹ := by
   negligible
 
 /-- Pointwise maxima of negligible bounds (including composite game leaves) close directly and
@@ -278,3 +280,99 @@ Issues:
 #guard_msgs in
 example : Negligible (fun n => testHidingError n n) := by
   negligible [testHidingError]
+
+/-! ### Normalization fast-path and local-context completeness regressions -/
+
+private abbrev testPow3 (n : ℕ) : ℝ≥0 := (3 : ℝ≥0) ^ n
+private noncomputable abbrev testDiv (a b : ℝ≥0) : ℝ≥0 := a / b
+private abbrev testPiSq (f : ℕ → ℝ≥0) : ℕ → ℝ≥0 := f ^ 2
+private abbrev testOneNN : ℝ≥0 := 1
+
+example (hε : Negligible ε) : Negligible (ε ^ 2) := by
+  negligible
+
+example (hε : Negligible ε) :
+    let f : ℕ → ℝ≥0 := fun n => ε n
+    Negligible (f ^ 2) := by
+  intro f
+  negligible
+
+example {g : ℕ → ℝ≥0} (h1 : Negligible (fun n => ((g ^ 2) n)⁻¹)) :
+    Negligible (fun n => 2 * (g n)⁻¹ ^ 2) := by
+  negligible
+
+example : Negligible (fun n => (testPow3 n)⁻¹) := by
+  negligible
+
+example : Negligible (fun n => testDiv 1 ((3 : ℝ≥0) ^ n)) := by
+  negligible
+
+example (hε : Negligible ε) : Negligible (testPiSq ε) := by
+  negligible
+
+example {g : ℕ → ℝ≥0} (h1 : Negligible (fun n => testOneNN * g n)) :
+    Negligible (fun n => 2 * g n) := by
+  negligible
+
+example {g : ℕ → ℝ≥0} (h1 : Negligible (fun n => ((fun x : ℝ≥0 => x) 1) * g n)) :
+    Negligible (fun n => 2 * g n) := by
+  negligible
+
+example {P : ℕ → ℕ} (hPR : UnaryCert P ∧ UnaryCert R) (hε : Negligible ε) :
+    Negligible (fun n => (P n + R n : ℝ≥0) * ε n) := by
+  negligible
+
+example {P : ℕ → ℕ} (hP : UnaryCert P ∧ True) (hε : Negligible ε) :
+    Negligible (fun n => (P n : ℝ≥0) * ε n) := by
+  negligible
+
+example {g h : ℕ → ℝ≥0} (hf0 : ∀ f : ℕ → ℝ≥0, (f = fun n => g n + h n) → Negligible f) :
+    let f : ℕ → ℝ≥0 := fun n => g n + h n
+    let _hf : Negligible f := hf0 f rfl
+    Negligible (fun n => 2 * f n) := by
+  intro f _hf
+  negligible
+
+example {P : ℕ → ℕ} (hp0 : ∀ p : ℕ → ℕ, (p = fun n => P n) → PolynomiallyBounded p)
+    (hε : Negligible ε) :
+    let p : ℕ → ℕ := fun n => P n
+    let _hp : PolynomiallyBounded p := hp0 p rfl
+    Negligible (fun n => (p n : ℝ≥0) * ε n) := by
+  intro p _hp
+  negligible
+
+example (F : (∀ (α : Type) [Add α], α → α) → ℕ → ℝ≥0)
+    (hF : Negligible (F (fun _ _ x => x + x))) :
+    Negligible (F (fun _ _ x => x + x)) := by
+  negligible
+
+end NegligibleTacticTests
+
+namespace CslibFrontierTests.NegligibleSqrt
+
+open Cslib.Crypto
+open scoped NNReal
+
+example {ε : ℕ → ℝ≥0} (hε : Negligible ε) :
+    Negligible (fun n => NNReal.sqrt (ε n)) := by
+  fail_if_success (clear hε; fun_prop)
+  fun_prop
+
+example {ε δ : ℕ → ℝ≥0} (hε : Negligible ε) (hδ : Negligible δ) :
+    Negligible (fun n => NNReal.sqrt (ε n + δ n)) := by fun_prop
+
+example : Negligible (fun n => NNReal.sqrt ((1 / 4 : ℝ≥0) ^ n)) :=
+  (negligible_geometric (by norm_num : (1 / 4 : ℝ≥0) < 1)).sqrt
+
+example {ε : ℕ → ℝ≥0} (hle : ∀ n, ε n ≤ (1 / 4 : ℝ≥0) ^ n) :
+    Negligible (fun n => NNReal.sqrt (ε n)) :=
+  negligible_of_le (negligible_geometric (by norm_num : (1 / 4 : ℝ≥0) < 1)).sqrt
+    (fun n => NNReal.sqrt_le_sqrt.mpr (hle n))
+
+example : ∀ᶠ n : ℕ in Filter.atTop,
+    (NNReal.sqrt ((1 / 4 : ℝ≥0) ^ n) : ℝ) ≤ 1 / (n + 1 : ℝ) := by
+  simpa only [Nat.cast_add, Nat.cast_one] using
+    (negligible_geometric (by norm_num : (1 / 4 : ℝ≥0) < 1)).sqrt.eventually_le_inv_polynomial
+      (p := fun n => n + 1) (by fun_prop) (by intro n; lia)
+
+end CslibFrontierTests.NegligibleSqrt

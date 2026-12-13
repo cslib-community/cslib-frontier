@@ -12,6 +12,23 @@ import CslibFrontier.Algorithms.WordRAM.KargerStein
 import CslibFrontier.Init
 
 set_option linter.privateModule false
+
+private theorem halted_eq_of_eq {r : ℕ} {m : ℕ∞} {k : ℕ} (hm : m = k) :
+    {cfg : Cslib.WordRAM.RandCfg r | ∃ v y, cfg = .halted v y ∧ (v : ℕ∞) = m} =
+      {cfg : Cslib.WordRAM.RandCfg r | ∃ y, cfg = .halted k y} := by
+  subst hm
+  ext cfg
+  exact ⟨fun ⟨_, y, hcfg, hv⟩ => ⟨y, hcfg.trans (congrArg (Cslib.WordRAM.RandCfg.halted · y)
+    (ENat.natCast_inj.mp hv))⟩, fun ⟨y, hcfg⟩ => ⟨k, y, hcfg, rfl⟩⟩
+
+private theorem halted_ne_of_eq {r : ℕ} {m : ℕ∞} {k : ℕ} (hm : m = k) :
+    {cfg : Cslib.WordRAM.RandCfg r | ∀ v y, cfg = .halted v y → (v : ℕ∞) ≠ m} =
+      {cfg : Cslib.WordRAM.RandCfg r | ∀ y, cfg ≠ .halted k y} := by
+  subst hm
+  ext cfg
+  exact ⟨fun h y hcfg => h k y hcfg rfl, fun h v y hcfg hv =>
+    h y (hcfg.trans (congrArg (Cslib.WordRAM.RandCfg.halted · y) (ENat.natCast_inj.mp hv)))⟩
+
 /-! ## WordRAMKargerMinCut -/
 
 section WordRAMKargerMinCutSection
@@ -28,10 +45,10 @@ Concrete non-vacuity and behavioral tests for `Cslib.Algorithms.WordRAM.Karger`:
    `minCut = 2` achieved strictly by the 2-vertex cut `{0, 1}` rather than any singleton degree
    `11`): exercises relocatable `contractDownTo_spec` at non-trivial workspace offset and row stride
    (`wb = 20, db = 50, str = 5, k = 4, t = 3`), `amplifiedProgram_spec` (`R = 6`), and
-   `highProbProgram_spec` / `highProbProgram_failure_le_inv_n`.
-3. Disconnected and zero-weight multigraphs (`minCut = 0`, `totalDoubledWeight = 0`, and `n = 1`):
+   `highProbProgram_spec`.
+3. Disconnected and zero-weight multigraphs (`minCut = 0`, `totalDoubledWeight = 0`):
    verifies fault-free halting along the deterministic `totS = 0` contraction branch and the
-   unconditional `highProbProgram_failure_le_inv_n` bound without `2 ≤ n` or `0 < minCut W`.
+   `1 / (2 * n)` failure bound of `highProbProgram_spec` on `minCut W = 0` (`n ≥ 2`).
 -/
 
 
@@ -60,8 +77,8 @@ theorem minCut_triangleW : minCut triangleW = 5 := by
   · have hnt : IsNonTrivialCut ({(0 : Fin 3)} : Finset (Fin 3)) :=
       isNonTrivialCut_singleton (by decide) 0
     have hcw : cutWeight triangleW ({(0 : Fin 3)} : Finset (Fin 3)) = 5 := by decide
-    exact hcw ▸ minCut_le_cutWeight triangleW hnt
-  · refine (le_minCut_iff (by decide) triangleW 5).mpr fun C hC => ?_
+    exact (minCut_le_cutWeight triangleW hnt).trans_eq (congrArg Nat.cast hcw)
+  · refine (le_minCut_iff triangleW 5).mpr fun C hC => ENat.natCast_le_natCast.mpr ?_
     rw [isNonTrivialCut_iff_card] at hC
     revert C hC
     decide
@@ -84,11 +101,12 @@ theorem singleProgram_triangle :
   have htot : Fits 16 (totalDoubledWeight triangleW) := by decide
   obtain ⟨hHalts, hCalls, hPost, hProb⟩ :=
     singleProgram_spec (by decide : 2 ≤ 3) isMultigraph_triangleW hw htot
-  rw [minCut_triangleW] at hPost hProb
+  rw [minCut_triangleW] at hPost
   refine ⟨hHalts, hCalls, fun cfg hcfg => ?_, ?_⟩
   · obtain ⟨y, C, hcfg_eq, hbnd, hC, hge, -⟩ := hPost cfg hcfg
-    exact ⟨y, C, hcfg_eq, hbnd, hC, hge⟩
-  · simpa using hProb (by decide)
+    exact ⟨y, C, hcfg_eq, hbnd, hC, ENat.natCast_le_natCast.mp hge⟩
+  · rw [halted_eq_of_eq (k := 5) minCut_triangleW] at hProb
+    simpa using hProb (by rw [minCut_triangleW]; simp)
 
 /-! ## 2. Weighted 4-vertex barbell (`minCut = 2 < 11 = rowDeg`) and relocatable `contractDownTo` -/
 
@@ -113,8 +131,8 @@ theorem minCut_barbellW : minCut barbellW = 2 := by
       rw [isNonTrivialCut_iff_card]
       decide
     have hcw : cutWeight barbellW ({(0 : Fin 4), 1} : Finset (Fin 4)) = 2 := by decide
-    exact hcw ▸ minCut_le_cutWeight barbellW hnt
-  · refine (le_minCut_iff (by decide) barbellW 2).mpr fun C hC => ?_
+    exact (minCut_le_cutWeight barbellW hnt).trans_eq (congrArg Nat.cast hcw)
+  · refine (le_minCut_iff barbellW 2).mpr fun C hC => ENat.natCast_le_natCast.mpr ?_
     rw [isNonTrivialCut_iff_card] at hC
     revert C hC
     decide
@@ -168,13 +186,13 @@ theorem contractDownTo_barbell_partial :
   have hpb : pullbackCut (id : Fin 4 → Fin 4) C_star = C_star := by
     ext u
     simp [pullbackCut]
-  have hpos : 0 < minCut barbellW := by rw [minCut_barbellW]; decide
+  have hpos : 0 < minCut barbellW := by rw [minCut_barbellW]; simp
   have hnt : IsNonTrivialCut C_star := by
     rw [isNonTrivialCut_iff_card]
     decide
-  have hcw : cutWeight barbellW C_star = minCut barbellW := by
+  have hcw : ↑(cutWeight barbellW C_star) = minCut barbellW := by
     rw [minCut_barbellW]
-    decide
+    exact congrArg Nat.cast (by decide : cutWeight barbellW C_star = 2)
   have hbound := hsurv C_star hpos hnt (by rw [hpb, hcw])
   rw [hpb] at hbound
   simpa using hbound
@@ -193,26 +211,22 @@ theorem amplifiedProgram_barbell :
   obtain ⟨hHalts, hCalls, -, hFail⟩ :=
     amplifiedProgram_spec (by decide : 1 ≤ 6) (by decide : 2 ≤ 4)
       isMultigraph_barbellW hw hR_fit htot
-  rw [minCut_barbellW] at hFail
-  exact ⟨hHalts, hCalls, by simpa using hFail (by decide)⟩
+  rw [halted_ne_of_eq (k := 2) minCut_barbellW] at hFail
+  exact ⟨hHalts, hCalls, by simpa using hFail (by rw [minCut_barbellW]; simp)⟩
 
 theorem highProbProgram_barbell :
     let input := 4 :: flattenMatrix barbellW
     RandHaltsWithin 16 highProbProgram (.init input) (highProbTime 4) ∧
     (evalRand 16 highProbProgram (highProbTime 4) (.init input)).toOuterMeasure
         {cfg | ∀ y, cfg ≠ .halted 2 y} ≤
-      (1 : ℝ≥0∞) / 8 ∧
-    (evalRand 16 highProbProgram (highProbTime 4) (.init input)).toOuterMeasure
-        {cfg | ∀ y, cfg ≠ .halted 2 y} ≤
-      (1 : ℝ≥0∞) / 4 := by
+      (1 : ℝ≥0∞) / 8 := by
   intro input
   have hw : logWidth 3 4 ≤ 16 := by decide
   have htot : Fits 16 (totalDoubledWeight barbellW) := by decide
   obtain ⟨hHalts, -, -, hFail⟩ :=
     highProbProgram_spec (by decide : 2 ≤ 4) isMultigraph_barbellW hw htot
-  have hInv := highProbProgram_failure_le_inv_n isMultigraph_barbellW hw htot
-  rw [minCut_barbellW] at hFail hInv
-  exact ⟨hHalts, by simpa using hFail (by decide), by simpa using hInv⟩
+  rw [halted_ne_of_eq (k := 2) minCut_barbellW] at hFail
+  exact ⟨hHalts, by simpa using hFail⟩
 
 /-! ## 3. Disconnected and zero-weight multigraphs (`minCut = 0`, deterministic `totS = 0` path) -/
 
@@ -234,11 +248,11 @@ theorem isMultigraph_zero3W : IsMultigraph zero3W :=
   ⟨fun _ _ => rfl, fun _ => rfl⟩
 
 theorem minCut_disconnectedW : minCut disconnectedW = 0 := by
-  apply Nat.eq_zero_of_le_zero
+  refine le_antisymm ?_ zero_le
   have hnt : IsNonTrivialCut ({(2 : Fin 3)} : Finset (Fin 3)) :=
     isNonTrivialCut_singleton (by decide) 2
   have hcw : cutWeight disconnectedW ({(2 : Fin 3)} : Finset (Fin 3)) = 0 := by decide
-  exact hcw ▸ minCut_le_cutWeight disconnectedW hnt
+  exact (minCut_le_cutWeight disconnectedW hnt).trans_eq (congrArg Nat.cast hcw)
 
 theorem singleProgram_disconnected_and_zero :
     RandHaltsWithin 16 singleProgram (.init (3 :: flattenMatrix disconnectedW)) (singleTime 3) ∧
@@ -256,20 +270,15 @@ theorem singleProgram_disconnected_and_zero :
   have hcw0 : cutWeight zero3W C = 0 := by simp [cutWeight, zero3W]
   exact ⟨y, hcw0 ▸ hcfg_eq⟩
 
-theorem highProbProgram_disconnected_and_singleton :
+theorem highProbProgram_disconnected :
     (evalRand 16 highProbProgram (highProbTime 3)
         (.init (3 :: flattenMatrix disconnectedW))).toOuterMeasure
         {cfg | ∀ y, cfg ≠ .halted 0 y} ≤
-      (1 : ℝ≥0∞) / 3 ∧
-    (evalRand 16 highProbProgram (highProbTime 1)
-        (.init (1 :: flattenMatrix (fun _ _ : Fin 1 => 0)))).toOuterMeasure
-        {cfg | ∀ y, cfg ≠ .halted (minCut (fun _ _ : Fin 1 => 0)) y} ≤
-      (1 : ℝ≥0∞) / 1 := by
-  have hdisc := highProbProgram_failure_le_inv_n (w := 16) isMultigraph_disconnectedW
-    (by decide) (by decide)
-  have h1 := highProbProgram_failure_le_inv_n (w := 16) (W := fun _ _ : Fin 1 => 0)
-    ⟨fun _ _ => rfl, fun _ => rfl⟩ (by decide) (by decide)
-  exact ⟨by simpa [minCut_disconnectedW] using hdisc, by simpa using h1⟩
+      (1 : ℝ≥0∞) / 6 := by
+  obtain ⟨-, -, -, hdisc⟩ := highProbProgram_spec (w := 16) (by decide : 2 ≤ 3)
+    isMultigraph_disconnectedW (by decide) (by decide)
+  rw [halted_ne_of_eq (k := 0) minCut_disconnectedW] at hdisc
+  simpa using hdisc
 
 end CslibFrontierTests.WordRAMKargerMinCut
 
@@ -289,11 +298,11 @@ and `Cslib.Algorithms.WordRAM.Karger` (`KargerStein.lean`):
    `fastCutDepth` on `6, 8, 16`).
 2. Weighted 8-vertex imbalanced barbell (`barbell8W`, two `K_4` cliques of edge weight `10` joined
    by two unit-weight bridge edges `(0, 7)` and `(3, 4)`, `minCut = 2` strictly below every
-   singleton degree `≥ 30`): exercises recursive branching (`8 → 6 → 2`) in `fastCutProgram_spec`,
-   `fastCutHighProbProgram_spec`, and `fastCutHighProbProgram_failure_le_inv_n` at `w = 16`.
+   singleton degree `≥ 30`): exercises recursive branching (`8 → 6 → 2`) in `fastCutProgram_spec`
+   and `fastCutHighProbProgram_spec` at `w = 16`.
 3. Disconnected and zero-weight 8-vertex multigraphs (`minCut = 0`): verifies fault-free halting
    across the recursive frame stack along the deterministic `totS = 0` contraction branch and the
-   unconditional `fastCutHighProbProgram_failure_le_inv_n` bound on `disconnected8W`.
+   `1 / (2 * n)` failure bound of `fastCutHighProbProgram_spec` on `disconnected8W`.
 -/
 
 
@@ -450,8 +459,9 @@ theorem minCut_barbell8W : minCut barbell8W = 2 := by
         have hu0 : u ≠ 0 := (Finset.mem_erase.mp hu').1
         exact hrow_other u (Finset.mem_erase.mp hu').2 hu0 hu3
       omega
-    exact hcw ▸ minCut_le_cutWeight barbell8W hnt
-  · refine (le_minCut_iff (by decide) barbell8W 2).mpr fun C hC => ?_
+    exact (minCut_le_cutWeight barbell8W hnt).trans_eq (congrArg Nat.cast hcw)
+  · refine (le_minCut_iff barbell8W 2).mpr fun C hC =>
+      ENat.natCast_le_natCast (n := 2).mpr ?_
     by_cases hsplitL : ∃ u : Fin 8, ∃ v : Fin 8, u.val < 4 ∧ v.val < 4 ∧ u ∈ C ∧ v ∉ C
     · obtain ⟨u, v, hu4, hv4, huC, hvC⟩ := hsplitL
       have huv : u ≠ v := fun h => hvC (h ▸ huC)
@@ -538,13 +548,10 @@ theorem fastCutProgram_barbell8 :
         List.getD_eq_getElem?_getD,
         List.getElem?_eq_none (by rw [List.length_cons, length_flattenMatrix]; decide)]
       rfl
-    exact ⟨y, C, hcfg_eq, hbnd, hC, hge, hm1, hm1730⟩
-  · have hProb := hspec.2.2.2 (by rw [minCut_barbell8W]; decide)
-    have hset : {cfg : RandCfg 24 | ∃ y, cfg = .halted (minCut barbell8W) y} =
-        {cfg : RandCfg 24 | ∃ y, cfg = .halted 2 y} := by
-      rw [minCut_barbell8W]
+    exact ⟨y, C, hcfg_eq, hbnd, hC, ENat.natCast_le_natCast.mp hge, hm1, hm1730⟩
+  · have hProb := hspec.2.2.2 (by rw [minCut_barbell8W]; simp)
     have hlog : (Nat.log 2 8 + 15 : ℕ) = 18 := by decide
-    rwa [hset, hlog, Nat.cast_ofNat] at hProb
+    rwa [halted_eq_of_eq (k := 2) minCut_barbell8W, hlog, Nat.cast_ofNat] at hProb
 
 theorem fastCutHighProbProgram_barbell8 :
     RandHaltsWithin 16 fastCutHighProbProgram
@@ -552,23 +559,14 @@ theorem fastCutHighProbProgram_barbell8 :
     (evalRand 16 fastCutHighProbProgram (fastCutHighProbTime 8)
         (.init (8 :: flattenMatrix barbell8W))).toOuterMeasure
         {cfg | ∀ y, cfg ≠ .halted 2 y} ≤
-      (1 : ℝ≥0∞) / 16 ∧
-    (evalRand 16 fastCutHighProbProgram (fastCutHighProbTime 8)
-        (.init (8 :: flattenMatrix barbell8W))).toOuterMeasure
-        {cfg | ∀ y, cfg ≠ .halted 2 y} ≤
-      (1 : ℝ≥0∞) / 8 := by
+      (1 : ℝ≥0∞) / 16 := by
   have hw : logWidth 4 8 ≤ 16 := by decide
   have htot : Fits 16 (totalDoubledWeight barbell8W) := totalDoubledWeight_barbell8W_lt
   have hspec := fastCutHighProbProgram_spec (by decide : 2 ≤ 8) isMultigraph_barbell8W hw htot
-  have hpos : 0 < minCut barbell8W := by rw [minCut_barbell8W]; decide
-  have hFail := hspec.2.2.2 hpos
-  have hInv := fastCutHighProbProgram_failure_le_inv_n isMultigraph_barbell8W hw htot
-  have hset : {cfg : RandCfg 24 | ∀ y, cfg ≠ .halted (minCut barbell8W) y} =
-      {cfg : RandCfg 24 | ∀ y, cfg ≠ .halted 2 y} := by
-    rw [minCut_barbell8W]
-  rw [hset, show (2 * 8 : ℕ) = 16 by decide, Nat.cast_ofNat] at hFail
-  rw [hset, Nat.cast_ofNat] at hInv
-  exact ⟨hspec.1, hFail, hInv⟩
+  have hFail := hspec.2.2.2
+  rw [halted_ne_of_eq (k := 2) minCut_barbell8W, show (2 * 8 : ℕ) = 16 by decide,
+    Nat.cast_ofNat] at hFail
+  exact ⟨hspec.1, hFail⟩
 
 /-! ## 3. Disconnected and zero-weight 8-vertex multigraphs (`minCut = 0`) -/
 
@@ -584,7 +582,7 @@ theorem isMultigraph_disconnected8W : IsMultigraph disconnected8W := by
     split_ifs <;> omega
 
 theorem minCut_disconnected8W : minCut disconnected8W = 0 := by
-  apply Nat.eq_zero_of_le_zero
+  refine le_antisymm ?_ zero_le
   have hnt : IsNonTrivialCut ({(2 : Fin 8)} : Finset (Fin 8)) :=
     isNonTrivialCut_singleton (by decide) 2
   have hcw : cutWeight disconnected8W ({(2 : Fin 8)} : Finset (Fin 8)) = 0 := by
@@ -595,7 +593,7 @@ theorem minCut_disconnected8W : minCut disconnected8W = 0 := by
     have h2 : ((2 : Fin 8).val) = 2 := rfl
     unfold disconnected8W
     split_ifs <;> omega
-  exact hcw ▸ minCut_le_cutWeight disconnected8W hnt
+  exact (minCut_le_cutWeight disconnected8W hnt).trans_eq (congrArg Nat.cast hcw)
 
 private theorem fits_totalDoubledWeight_disconnected8W :
     Fits 16 (totalDoubledWeight disconnected8W) := by
@@ -632,13 +630,11 @@ theorem fastCutHighProbProgram_disconnected8 :
     (evalRand 16 fastCutHighProbProgram (fastCutHighProbTime 8)
         (.init (8 :: flattenMatrix disconnected8W))).toOuterMeasure
         {cfg | ∀ y, cfg ≠ .halted 0 y} ≤
-      (1 : ℝ≥0∞) / 8 := by
-  have h := fastCutHighProbProgram_failure_le_inv_n isMultigraph_disconnected8W
-    (by decide : logWidth 4 8 ≤ 16) fits_totalDoubledWeight_disconnected8W
-  have hset : {cfg : RandCfg 24 | ∀ y, cfg ≠ .halted (minCut disconnected8W) y} =
-      {cfg : RandCfg 24 | ∀ y, cfg ≠ .halted 0 y} := by
-    rw [minCut_disconnected8W]
-  rwa [hset, Nat.cast_ofNat] at h
+      (1 : ℝ≥0∞) / 16 := by
+  have h := (fastCutHighProbProgram_spec (by decide : 2 ≤ 8) isMultigraph_disconnected8W
+    (by decide : logWidth 4 8 ≤ 16) fits_totalDoubledWeight_disconnected8W).2.2.2
+  rwa [halted_ne_of_eq (k := 0) minCut_disconnected8W, show (2 * 8 : ℕ) = 16 by decide,
+    Nat.cast_ofNat] at h
 
 /-- Empty 8-vertex multigraph (`totalDoubledWeight = 0`), exercising the `totS = 0` deterministic
 contraction branch across the recursive `FastCut` frame stack. -/

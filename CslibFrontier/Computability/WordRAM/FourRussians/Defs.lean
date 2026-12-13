@@ -24,9 +24,10 @@ predicates or implicit `w = O(log n)` assumptions.
   `BitOp` basis extension and runtime input-width cap morphism.
 * `Cslib.WordRAM.FourRussians.CompatibleAt`, `Cslib.WordRAM.FourRussians.LookupTableCompatible`:
   `n`-free single-exponent compatibility predicate.
-* `Cslib.WordRAM.FourRussians.LookupTableFriendly`,
-  `Cslib.WordRAM.FourRussians.NonAdaptiveFriendly`: adaptive and 1-round parallel fixed-family
-  sub-table reducibility predicates.
+* `Cslib.WordRAM.FourRussians.FriendlyAt`, `Cslib.WordRAM.FourRussians.LookupTableFriendly`,
+  `Cslib.WordRAM.FourRussians.FullWordFriendly`,
+  `Cslib.WordRAM.FourRussians.NonAdaptiveFriendly`: adaptive, width-1, and 1-round parallel
+  fixed-family sub-table reducibility predicates.
 
 ## Main results
 
@@ -58,10 +59,11 @@ abbrev BitOp : Type := (k : ℕ) → Fin (2 ^ k) → ℕ
 
 /-! ## Extending bases with a fixed finite family of bit operations -/
 
-/-- Extend a basis `B` with `q` pure `BitOp` operations invoked with arguments `![k, x]`, optionally
-capped to `k ≤ kMax` when `cap? = some kMax`. None of the added operations reads the word size. -/
+/-- Extend a basis `B` with `q` pure `BitOp` operations invoked with arguments `![k, x]`,
+optionally capped per operation to `k ≤ kMax` when `caps? i = some kMax`. None of the added
+operations reads the word size. -/
 @[expose] def extendBitOps (B : Basis) {q : ℕ} (ops : Fin q → BitOp)
-    (cap? : Option ℕ := none) : Basis where
+    (caps? : Fin q → Option ℕ := fun _ => none) : Basis where
   Op := B.Op ⊕ Fin q
   Arity
     | .inl f => B.Arity f
@@ -76,7 +78,7 @@ capped to `k ≤ kMax` when `cap? = some kMax`. None of the added operations rea
   interp w
     | .inl f, a => B.interp w f a
     | .inr i, a =>
-        if h : (cap?.all fun x => decide (a 0 ≤ x)) = true ∧ a 1 < 2 ^ a 0 then
+        if h : ((caps? i).all fun x => decide (a 0 ≤ x)) = true ∧ a 1 < 2 ^ a 0 then
           some (ops i (a 0) ⟨a 1, h.2⟩)
         else none
   interp_mono_of_not_readsWidth f hf {_ _} hw {_ _} h hv := by
@@ -85,7 +87,7 @@ capped to `k ≤ kMax` when `cap? = some kMax`. None of the added operations rea
     | inr _ => exact h
 
 private def baseHomExtendBitOps (B : Basis) {q : ℕ} (ops : Fin q → BitOp)
-    (cap? : Option ℕ := none) : B.Hom (extendBitOps B ops cap?) where
+    (caps? : Fin q → Option ℕ := fun _ => none) : B.Hom (extendBitOps B ops caps?) where
   toFun := Sum.inl
   arity_eq _ := rfl
   preserves _ _ _ := rfl
@@ -108,7 +110,8 @@ private theorem code_map_comp_eq {I₁ I₂ I₃ C : Type} {f : I₁ → I₂} {
 /-- Enforce runtime cap `k ≤ kMax` on all `BitOp` calls of an uncapped structured program without
 changing its instruction structure or size. -/
 @[expose] def capBitOps {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMax : ℕ) :
-    Code (extendBitOps B ops none) r → Code (extendBitOps B ops (some kMax)) r :=
+    Code (extendBitOps B ops (fun _ => none)) r →
+      Code (extendBitOps B ops (fun _ => some kMax)) r :=
   Cslib.Program.Code.map
     (Sum.map (fun
       | .const d v => .const d v
@@ -119,7 +122,7 @@ changing its instruction structure or size. -/
 
 /-- `capBitOps` preserves register-only code. -/
 theorem capBitOps_isRegOnly {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMax : ℕ)
-    (c : Code (extendBitOps B ops none) r) :
+    (c : Code (extendBitOps B ops (fun _ => none)) r) :
     IsRegOnlyCode (capBitOps kMax c) ↔ IsRegOnlyCode c := by
   induction c with
   | op o =>
@@ -132,7 +135,7 @@ theorem capBitOps_isRegOnly {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMa
 
 /-- `capBitOps` preserves word-width reads. -/
 theorem capBitOps_readsWidth {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMax : ℕ)
-    (c : Code (extendBitOps B ops none) r) :
+    (c : Code (extendBitOps B ops (fun _ => none)) r) :
     (capBitOps kMax c).ReadsWidth ↔ c.ReadsWidth := by
   induction c with
   | op o =>
@@ -215,18 +218,32 @@ theorem LookupTableCompatible.of_exact {f : BitOp} {c r : ℕ} (p : Code .exact 
 
 /-! ## Adaptive and non-adaptive lookup-table friendliness -/
 
-/-- Adaptive `O_r(1)` reduction of `g` to one fixed finite family `ops : Fin q → BitOp` of
-compatible operations, independent of the split parameter `r` (`1 ≤ a` existential multiplier
-with word-width guard `max (a * L) w₀ ≤ w`). -/
-@[expose] def LookupTableFriendly (g : BitOp) : Prop :=
-  ∃ (a q : ℕ) (ops : Fin q → BitOp), 1 ≤ a ∧ (∀ i, LookupTableCompatible (ops i)) ∧
+/-- `g` is adaptively `O_r(1)`-reducible at width multiplier `a` (`max (a * L) w₀ ≤ w`) to one
+fixed finite family `ops : Fin q → BitOp` of compatible operations, independent of `r`. -/
+@[expose] def FriendlyAt (a : ℕ) (g : BitOp) : Prop :=
+  ∃ (q : ℕ) (ops : Fin q → BitOp), (∀ i, LookupTableCompatible (ops i)) ∧
     ∀ r, 1 ≤ r →
       ∃ (s T w₀ nReg : ℕ) (srcL srcX dst : Fin nReg)
-        (code : Code (extendBitOps .standard ops none) nReg),
+        (code : Code (extendBitOps .standard ops (fun _ => none)) nReg),
         srcL ≠ srcX ∧ IsRegOnlyCode code ∧ ¬code.ReadsWidth ∧
         ∀ L w (x : Fin (2 ^ L)) (d : Data nReg),
           max (a * L) w₀ ≤ w → d.Bounded w → d.regs srcL = L → d.regs srcX = x.val →
           ∃ y, ExecWithin w (capBitOps (L / r + s) code) d y T ∧ y.regs dst = g L x
+
+/-- Adaptive `O_r(1)` reduction of `g` to one fixed finite family `ops : Fin q → BitOp` of
+compatible operations, independent of the split parameter `r` (`1 ≤ a` existential multiplier
+with word-width guard `max (a * L) w₀ ≤ w`). -/
+@[expose] def LookupTableFriendly (g : BitOp) : Prop :=
+  ∃ a, 1 ≤ a ∧ FriendlyAt a g
+
+/-- Width-1 specialization of `FriendlyAt` (`a = 1`), permitting exact full-word width `L = w`. -/
+abbrev FullWordFriendly (g : BitOp) : Prop :=
+  FriendlyAt 1 g
+
+/-- Every width-1 `FullWordFriendly` operation is `LookupTableFriendly`. -/
+theorem FullWordFriendly.toLookupTableFriendly {g : BitOp} (h : FullWordFriendly g) :
+    LookupTableFriendly g :=
+  ⟨1, le_rfl, h⟩
 
 /-- 1-round parallel subclass of `LookupTableFriendly` (`qAns` injective and disjoint from `qK`
 and `qX`). -/
@@ -254,7 +271,7 @@ and `qX`). -/
 
 private def querySeq {q m nReg : ℕ} (ops : Fin q → BitOp) (which : Fin m → Fin q)
     (qK qX qAns : Fin m → Fin nReg) (kMax : ℕ) :
-    (t : ℕ) → t ≤ m → Code (extendBitOps .standard ops (some kMax)) nReg
+    (t : ℕ) → t ≤ m → Code (extendBitOps .standard ops (fun _ => some kMax)) nReg
   | 0, _ => .skip
   | t + 1, ht =>
     let j : Fin m := ⟨t, ht⟩
@@ -263,7 +280,7 @@ private def querySeq {q m nReg : ℕ} (ops : Fin q → BitOp) (which : Fin m →
 
 private def querySeqUncapped {q m nReg : ℕ} (ops : Fin q → BitOp) (which : Fin m → Fin q)
     (qK qX qAns : Fin m → Fin nReg) :
-    (t : ℕ) → t ≤ m → Code (extendBitOps .standard ops none) nReg
+    (t : ℕ) → t ≤ m → Code (extendBitOps .standard ops (fun _ => none)) nReg
   | 0, _ => .skip
   | t + 1, ht =>
     let j : Fin m := ⟨t, ht⟩
@@ -323,8 +340,8 @@ private theorem querySeq_exec {q m nReg L s r w : ℕ} (ops : Fin q → BitOp)
       fin_cases t
       · exact hk_eq
       · exact hx_eq
-    have hinterp : (extendBitOps .standard ops (some (L / r + s))).interp w (.inr (which j))
-        (dprev.regs ∘ ![qK j, qX j]) = some v := by
+    have hinterp : (extendBitOps .standard ops (fun _ => some (L / r + s))).interp w
+        (.inr (which j)) (dprev.regs ∘ ![qK j, qX j]) = some v := by
       dsimp only [extendBitOps]
       rw [hfn]
       have hcond : ((some (L / r + s)).all fun x =>
@@ -353,8 +370,8 @@ private theorem querySeq_exec {q m nReg L s r w : ℕ} (ops : Fin q → BitOp)
 
 private theorem cap_mapOp_eq {q nReg : ℕ} (ops : Fin q → BitOp) (kMax : ℕ)
     (c : Code .standard nReg) :
-    capBitOps kMax (c.mapOp (baseHomExtendBitOps .standard ops none)) =
-      c.mapOp (baseHomExtendBitOps .standard ops (some kMax)) := by
+    capBitOps kMax (c.mapOp (baseHomExtendBitOps .standard ops (fun _ => none))) =
+      c.mapOp (baseHomExtendBitOps .standard ops (fun _ => some kMax)) := by
   dsimp only [capBitOps, Code.mapOp]
   refine code_map_comp_eq (fun o => ?_) c
   rcases o with o | _
@@ -373,10 +390,10 @@ private theorem isRegOnly_mapOp {B₁ B₂ : Basis} {r : ℕ} (h : B₁.Hom B₂
 theorem NonAdaptiveFriendly.toLookupTableFriendly {g : BitOp} :
     NonAdaptiveFriendly g → LookupTableFriendly g := by
   rintro ⟨a, q, ops, ha, hops, hr⟩
-  refine ⟨a, q, ops, ha, hops, fun r hr1 => ?_⟩
+  refine ⟨a, ha, q, ops, hops, fun r hr1 => ?_⟩
   obtain ⟨m, s, T₁, T₂, w₀, nReg, which, srcL, srcX, dst, qK, qX, qAns, splitCode, combineCode,
     hsrc, hinj, hdisjQ, hsReg, hsNW, hcReg, hcNW, hrun⟩ := hr r hr1
-  let h0 := baseHomExtendBitOps .standard ops none
+  let h0 := baseHomExtendBitOps .standard ops (fun _ => none)
   let code := Code.seq (splitCode.mapOp h0)
     (Code.seq (querySeqUncapped ops which qK qX qAns m le_rfl) (combineCode.mapOp h0))
   have hreg : IsRegOnlyCode code :=
@@ -397,9 +414,10 @@ theorem NonAdaptiveFriendly.toLookupTableFriendly {g : BitOp} :
     (fun j hx => hvals j j.isLt hx)
   refine ⟨y₂, ?_, hdst⟩
   have heq : capBitOps (L / r + s) code =
-      Code.seq (splitCode.mapOp (baseHomExtendBitOps .standard ops (some (L / r + s))))
+      Code.seq (splitCode.mapOp (baseHomExtendBitOps .standard ops (fun _ => some (L / r + s))))
         (Code.seq (querySeq ops which qK qX qAns (L / r + s) m le_rfl)
-          (combineCode.mapOp (baseHomExtendBitOps .standard ops (some (L / r + s))))) := by
+          (combineCode.mapOp
+            (baseHomExtendBitOps .standard ops (fun _ => some (L / r + s))))) := by
     simp only [code, capBitOps, Cslib.Program.Code.map]
     rw [← cap_mapOp_eq ops (L / r + s) splitCode, ← cap_mapOp_eq ops (L / r + s) combineCode,
       ← cap_querySeq ops which qK qX qAns (L / r + s) m le_rfl]

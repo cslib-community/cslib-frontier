@@ -20,21 +20,21 @@ import Mathlib.Analysis.SpecificLimits.Normed
 # Successive-minimum smoothing parameter bound
 
 This module proves [MicciancioRegev2007], Lemma 3.3 (pp. 11–12 of the December 27, 2005 author's
-copy): for every full-rank discrete lattice `L` in a finite-dimensional real inner product space
-`E` of dimension `n = finrank ℝ E` and every `ε > 0`,
+copy): for every full-rank discrete lattice `L` in a nontrivial finite-dimensional real inner
+product space `E` of dimension `n = finrank ℝ E ≥ 1` and every `ε > 0`,
 `η_ε(L) ≤ √(ln (2 n (1 + 1 / ε)) / π) * λ_n(L)`
 (`ZLattice.smoothingParameter_le_sqrt_log_mul_successiveMinimum`), together with its underlying
 dual-mass inequality `ρ_{1/s}(L* \ {0}) ≤ ε` for every width `s > 0` above that threshold
-(`ZLattice.gaussianMass_dual_sub_one_le_of_successiveMinimum`). Both results hold in every
-dimension including zero and require no `MeasurableSpace E` instance. The asymptotic `ω(log n)` /
-negligible-`ε` remark of Lemma 3.3 is not formalized here.
+(`ZLattice.gaussianMass_dual_sub_one_le_of_successiveMinimum`). Both results require no
+`MeasurableSpace E` instance. The asymptotic `ω(log n)` / negligible-`ε` remark of Lemma 3.3 is not
+formalized here.
 
 ## Main results
 
 * `ZLattice.gaussianMass_dual_sub_one_le_of_successiveMinimum`: dual-mass core of the
-  Micciancio–Regev `λ_n` smoothing bound, including dimension zero.
+  Micciancio–Regev `λ_n` smoothing bound in positive dimension.
 * `ZLattice.smoothingParameter_le_sqrt_log_mul_successiveMinimum`: Micciancio–Regev Lemma 3.3,
-  `η_ε(L) ≤ √(ln (2 n (1 + 1 / ε)) / π) * λ_n(L)`, including dimension zero.
+  `η_ε(L) ≤ √(ln (2 n (1 + 1 / ε)) / π) * λ_n(L)` in positive dimension.
 
 ## References
 
@@ -329,13 +329,13 @@ private theorem dual_hyperplane_compl_le
 serving as a step toward the smoothing-parameter inequality
 `η_ε(L) ≤ √(ln (2 n (1 + 1 / ε)) / π) · λ_n(L)`.
 
-For every full-rank discrete lattice `L` in a finite-dimensional real inner product space `E` of
-dimension `n = finrank ℝ E` (including `n = 0`), every `ε > 0`, and every positive width `s` with
+For every full-rank discrete lattice `L` in a nontrivial finite-dimensional real inner product
+space `E` of dimension `n = finrank ℝ E ≥ 1`, every `ε > 0`, and every positive width `s` with
 `√(ln (2 n (1 + 1 / ε)) / π) * λ_n(L) ≤ s`, the nonzero dual Gaussian mass at width `1 / s` is at
 most `ε`. The asymptotic `ω(log n)` / negligible-`ε` remark of Lemma 3.3 is not formalized here. -/
 theorem gaussianMass_dual_sub_one_le_of_successiveMinimum
     {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
-    (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
+    [Nontrivial E] (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
     (ε : ℝ) (hε : 0 < ε) (s : ℝ) (hs : 0 < s)
     (hbound : Real.sqrt (Real.log (2 * (finrank ℝ E : ℝ) * (1 + 1 / ε)) / Real.pi) *
       successiveMinimum L (finrank ℝ E) ≤ s) :
@@ -344,115 +344,104 @@ theorem gaussianMass_dual_sub_one_le_of_successiveMinimum
   let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
   have hD_disc : DiscreteTopology D := discreteTopology_dualSubmodule L
   have hs' : 0 < 1 / s := one_div_pos.mpr hs
-  by_cases hn : finrank ℝ E = 0
-  · have : Subsingleton E := finrank_zero_iff.mp hn
-    rw [gaussianMass_zero_sub_one_eq_tsum D (1 / s) hs']
-    have : IsEmpty {w : D | w ≠ 0} := ⟨fun ⟨w, hw⟩ ↦ hw (Subsingleton.elim w 0)⟩
-    rw [tsum_empty]
-    exact hε.le
-  · have hn_pos : 0 < finrank ℝ E := Nat.pos_of_ne_zero hn
-    have hNontriv : Nontrivial E := finrank_pos_iff.mp hn_pos
-    have hL_ne : L ≠ ⊥ := fun hbot ↦
-      top_ne_bot (by rw [← IsZLattice.span_top (K := ℝ) (L := L), hbot]; simp)
-    have : ProperSpace E := FiniteDimensional.proper ℝ E
-    have hlam_pos : 0 < successiveMinimum L (finrank ℝ E) :=
-      (minimum_pos hL_ne).trans_le (minimum_le_successiveMinimum L hL_ne hn_pos le_rfl)
-    obtain ⟨v, hv_li, hv_mem, hv_norm⟩ :=
-      exists_linearIndependent_norm_le_successiveMinimum L (le_refl (finrank ℝ E))
-    have harg_gt : 1 < 2 * (finrank ℝ E : ℝ) * (1 + 1 / ε) := by
-      have := one_div_pos.mpr hε
-      cast_nlinarith [hn_pos]
-    -- By the choice of `s`, `x = exp (π (s / λ_n)²)` is at least `2 n (1 + 1 / ε)`.
-    set x : ℝ := Real.exp (Real.pi * (s / successiveMinimum L (finrank ℝ E)) ^ 2) with hx
-    have hx_ge : 2 * (finrank ℝ E : ℝ) * (1 + 1 / ε) ≤ x := by
-      refine (Real.log_le_iff_le_exp (by linarith)).1 ?_
-      rw [← div_le_iff₀' Real.pi_pos, ← Real.sqrt_le_left (by positivity), le_div_iff₀ hlam_pos]
-      exact hbound
-    -- Each hyperplane complement `{w | ⟪w, v i⟫ ≠ 0}` has mass at most `2 / (x + 1)` of the total.
-    have hper_i (i : Fin (finrank ℝ E)) :
-        (∑' w : {w : D // ⟪(w : E), v i⟫ ≠ 0}, gaussianWeight (1 / s) (w.val : E)) ≤
-          2 / (x + 1) * gaussianMass D (1 / s) 0 := by
-      refine (dual_hyperplane_compl_le L (hv_mem i) (hv_li.ne_zero i) hs).trans
-        (mul_le_mul_of_nonneg_right ?_ (gaussianMass_pos D (1 / s) hs' 0).le)
-      have hv_pos : 0 < ‖v i‖ := norm_pos_iff.mpr (hv_li.ne_zero i)
-      gcongr
-      rw [hx]
-      gcongr
-      exact hv_norm i
-    -- Union bound: the `v i` span `E`, so every nonzero `w` lies in some hyperplane complement.
-    have hsumD : Summable (fun w : D ↦ gaussianWeight (1 / s) (w : E)) := by
-      simpa only [sub_zero] using summable_gaussianWeight D (1 / s) hs' 0
-    have : Nonempty (Fin (finrank ℝ E)) := ⟨⟨0, hn_pos⟩⟩
-    let b := basisOfLinearIndependentOfCardEqFinrank hv_li (Fintype.card_fin _)
-    let ind (i : Fin (finrank ℝ E)) : D → ℝ :=
-      {w : D | ⟪(w : E), v i⟫ ≠ 0}.indicator fun w ↦ gaussianWeight (1 / s) (w : E)
-    have hind_nonneg (i : Fin (finrank ℝ E)) (w : D) : 0 ≤ ind i w :=
-      Set.indicator_nonneg (fun _ _ ↦ (gaussianWeight_pos _ _).le) w
-    have hpt (w : {w : D | w ≠ 0}) : gaussianWeight (1 / s) (w.val : E) ≤ ∑ i, ind i w := by
-      obtain ⟨i, hi⟩ : ∃ i, ⟪(w.val : E), v i⟫ ≠ 0 := by
-        by_contra! hall
-        refine w.property (Subtype.ext ((inner_self_eq_zero (𝕜 := ℝ)).1 ?_))
-        nth_rw 2 [← b.sum_repr (w.val : E)]
-        simp [inner_sum, inner_smul_right, b, hall]
-      exact (Set.indicator_of_mem hi fun w : D ↦ gaussianWeight (1 / s) (w : E)).symm.le.trans
-        (Finset.single_le_sum (fun j _ ↦ hind_nonneg j w) (Finset.mem_univ i))
-    have htotal : gaussianMass D (1 / s) 0 - 1 ≤
-        2 * (finrank ℝ E : ℝ) / (x + 1) * gaussianMass D (1 / s) 0 :=
-      calc
-        gaussianMass D (1 / s) 0 - 1 ≤ ∑' w : {w : D | w ≠ 0}, ∑ i, ind i w := by
-          rw [gaussianMass_zero_sub_one_eq_tsum D (1 / s) hs']
-          exact Summable.tsum_le_tsum hpt (hsumD.subtype _)
-            (summable_sum fun i _ ↦ (hsumD.indicator _).subtype _)
-        _ = ∑ i, ∑' w : {w : D | w ≠ 0}, ind i w :=
-          Summable.tsum_finsetSum fun i _ ↦ (hsumD.indicator _).subtype _
-        _ ≤ ∑ i, ∑' w, ind i w := Finset.sum_le_sum fun i _ ↦
-          Summable.tsum_subtype_le _ _ (hind_nonneg i) (hsumD.indicator _)
-        _ ≤ ∑ _i : Fin (finrank ℝ E), 2 / (x + 1) * gaussianMass D (1 / s) 0 :=
-          Finset.sum_le_sum fun i _ ↦ (tsum_subtype _ _).symm.trans_le (hper_i i)
-        _ = _ := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-          ring
-    -- Solve `M ≤ 2 n (1 + M) / (x + 1)` for `M = ρ_{1/s}(D \ {0})`.
-    have hM := gaussianMass_zero_sub_one_nonneg D (1 / s) hs'
-    rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)] at htotal
-    have hx' : 2 * (finrank ℝ E : ℝ) * (ε + 1) ≤ x * ε :=
-      calc
-        _ = 2 * (finrank ℝ E : ℝ) * (1 + 1 / ε) * ε := by field_simp
-        _ ≤ x * ε := by gcongr
-    have h2n : (0 : ℝ) < 2 * finrank ℝ E := by positivity
-    nlinarith [mul_le_mul_of_nonneg_left hx' hM, mul_le_mul_of_nonneg_left htotal hε.le]
+  have hn_pos : 0 < finrank ℝ E := Module.finrank_pos
+  have hL_ne : L ≠ ⊥ := fun hbot ↦
+    top_ne_bot (by rw [← IsZLattice.span_top (K := ℝ) (L := L), hbot]; simp)
+  have : ProperSpace E := FiniteDimensional.proper ℝ E
+  have hlam_pos : 0 < successiveMinimum L (finrank ℝ E) :=
+    (minimum_pos hL_ne).trans_le (minimum_le_successiveMinimum L hL_ne hn_pos le_rfl)
+  obtain ⟨v, hv_li, hv_mem, hv_norm⟩ :=
+    exists_linearIndependent_norm_le_successiveMinimum L (le_refl (finrank ℝ E))
+  have harg_gt : 1 < 2 * (finrank ℝ E : ℝ) * (1 + 1 / ε) := by
+    have := one_div_pos.mpr hε
+    cast_nlinarith [hn_pos]
+  -- By the choice of `s`, `x = exp (π (s / λ_n)²)` is at least `2 n (1 + 1 / ε)`.
+  set x : ℝ := Real.exp (Real.pi * (s / successiveMinimum L (finrank ℝ E)) ^ 2) with hx
+  have hx_ge : 2 * (finrank ℝ E : ℝ) * (1 + 1 / ε) ≤ x := by
+    refine (Real.log_le_iff_le_exp (by linarith)).1 ?_
+    rw [← div_le_iff₀' Real.pi_pos, ← Real.sqrt_le_left (by positivity), le_div_iff₀ hlam_pos]
+    exact hbound
+  -- Each hyperplane complement `{w | ⟪w, v i⟫ ≠ 0}` has mass at most `2 / (x + 1)` of the total.
+  have hper_i (i : Fin (finrank ℝ E)) :
+      (∑' w : {w : D // ⟪(w : E), v i⟫ ≠ 0}, gaussianWeight (1 / s) (w.val : E)) ≤
+        2 / (x + 1) * gaussianMass D (1 / s) 0 := by
+    refine (dual_hyperplane_compl_le L (hv_mem i) (hv_li.ne_zero i) hs).trans
+      (mul_le_mul_of_nonneg_right ?_ (gaussianMass_pos D (1 / s) hs' 0).le)
+    have hv_pos : 0 < ‖v i‖ := norm_pos_iff.mpr (hv_li.ne_zero i)
+    gcongr
+    rw [hx]
+    gcongr
+    exact hv_norm i
+  -- Union bound: the `v i` span `E`, so every nonzero `w` lies in some hyperplane complement.
+  have hsumD : Summable (fun w : D ↦ gaussianWeight (1 / s) (w : E)) := by
+    simpa only [sub_zero] using summable_gaussianWeight D (1 / s) hs' 0
+  have : Nonempty (Fin (finrank ℝ E)) := ⟨⟨0, hn_pos⟩⟩
+  let b := basisOfLinearIndependentOfCardEqFinrank hv_li (Fintype.card_fin _)
+  let ind (i : Fin (finrank ℝ E)) : D → ℝ :=
+    {w : D | ⟪(w : E), v i⟫ ≠ 0}.indicator fun w ↦ gaussianWeight (1 / s) (w : E)
+  have hind_nonneg (i : Fin (finrank ℝ E)) (w : D) : 0 ≤ ind i w :=
+    Set.indicator_nonneg (fun _ _ ↦ (gaussianWeight_pos _ _).le) w
+  have hpt (w : {w : D | w ≠ 0}) : gaussianWeight (1 / s) (w.val : E) ≤ ∑ i, ind i w := by
+    obtain ⟨i, hi⟩ : ∃ i, ⟪(w.val : E), v i⟫ ≠ 0 := by
+      by_contra! hall
+      refine w.property (Subtype.ext ((inner_self_eq_zero (𝕜 := ℝ)).1 ?_))
+      nth_rw 2 [← b.sum_repr (w.val : E)]
+      simp [inner_sum, inner_smul_right, b, hall]
+    exact (Set.indicator_of_mem hi fun w : D ↦ gaussianWeight (1 / s) (w : E)).symm.le.trans
+      (Finset.single_le_sum (fun j _ ↦ hind_nonneg j w) (Finset.mem_univ i))
+  have htotal : gaussianMass D (1 / s) 0 - 1 ≤
+      2 * (finrank ℝ E : ℝ) / (x + 1) * gaussianMass D (1 / s) 0 :=
+    calc
+      gaussianMass D (1 / s) 0 - 1 ≤ ∑' w : {w : D | w ≠ 0}, ∑ i, ind i w := by
+        rw [gaussianMass_zero_sub_one_eq_tsum D (1 / s) hs']
+        exact Summable.tsum_le_tsum hpt (hsumD.subtype _)
+          (summable_sum fun i _ ↦ (hsumD.indicator _).subtype _)
+      _ = ∑ i, ∑' w : {w : D | w ≠ 0}, ind i w :=
+        Summable.tsum_finsetSum fun i _ ↦ (hsumD.indicator _).subtype _
+      _ ≤ ∑ i, ∑' w, ind i w := Finset.sum_le_sum fun i _ ↦
+        Summable.tsum_subtype_le _ _ (hind_nonneg i) (hsumD.indicator _)
+      _ ≤ ∑ _i : Fin (finrank ℝ E), 2 / (x + 1) * gaussianMass D (1 / s) 0 :=
+        Finset.sum_le_sum fun i _ ↦ (tsum_subtype _ _).symm.trans_le (hper_i i)
+      _ = _ := by
+        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+        ring
+  -- Solve `M ≤ 2 n (1 + M) / (x + 1)` for `M = ρ_{1/s}(D \ {0})`.
+  have hM := gaussianMass_zero_sub_one_nonneg D (1 / s) hs'
+  rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)] at htotal
+  have hx' : 2 * (finrank ℝ E : ℝ) * (ε + 1) ≤ x * ε :=
+    calc
+      _ = 2 * (finrank ℝ E : ℝ) * (1 + 1 / ε) * ε := by field_simp
+      _ ≤ x * ε := by gcongr
+  have h2n : (0 : ℝ) < 2 * finrank ℝ E := by positivity
+  nlinarith [mul_le_mul_of_nonneg_left hx' hM, mul_le_mul_of_nonneg_left htotal hε.le]
 
 /-- Micciancio–Regev Lemma 3.3 ([MicciancioRegev2007], pp. 11–12 of the December 27, 2005 author's
-copy): for every full-rank discrete lattice `L` in a finite-dimensional real inner product space of
-dimension `n = finrank ℝ E` and every `ε > 0`,
-`η_ε(L) ≤ √(ln (2 n (1 + 1 / ε)) / π) * λ_n(L)`. Holds in every dimension including zero (where
-both sides vanish); the asymptotic `ω(log n)` / negligible-`ε` remark is not formalized here. -/
+copy): for every full-rank discrete lattice `L` in a nontrivial finite-dimensional real inner
+product space of dimension `n = finrank ℝ E ≥ 1` and every `ε > 0`,
+`η_ε(L) ≤ √(ln (2 n (1 + 1 / ε)) / π) * λ_n(L)`. The asymptotic `ω(log n)` / negligible-`ε` remark
+of Lemma 3.3 is not formalized here. -/
 theorem smoothingParameter_le_sqrt_log_mul_successiveMinimum
     {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
-    (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
+    [Nontrivial E] (L : Submodule ℤ E) [DiscreteTopology L] [IsZLattice ℝ L]
     (ε : ℝ) (hε : 0 < ε) :
     smoothingParameter L ε ≤
       Real.sqrt (Real.log (2 * (finrank ℝ E : ℝ) * (1 + 1 / ε)) / Real.pi) *
         successiveMinimum L (finrank ℝ E) := by
-  by_cases hn : finrank ℝ E = 0
-  · have : Subsingleton E := finrank_zero_iff.mp hn
-    simp [smoothingParameter_eq_zero_of_subsingleton, hn]
-  · have hnpos : 0 < finrank ℝ E := Nat.pos_of_ne_zero hn
-    have : Nontrivial E := finrank_pos_iff.mp hnpos
-    have hLne : L ≠ ⊥ := fun hbot ↦
-      top_ne_bot (by rw [← IsZLattice.span_top (K := ℝ) (L := L), hbot]; simp)
-    have hlam : 0 < successiveMinimum L (finrank ℝ E) :=
-      (minimum_pos hLne).trans_le (minimum_le_successiveMinimum L hLne hnpos le_rfl)
-    have harg : 1 < 2 * (finrank ℝ E : ℝ) * (1 + 1 / ε) := by
-      have hinv : 0 < 1 / ε := one_div_pos.mpr hε
-      cast_nlinarith [hnpos]
-    have hsqrt : 0 < Real.sqrt (Real.log (2 * (finrank ℝ E : ℝ) * (1 + 1 / ε)) / Real.pi) :=
-      Real.sqrt_pos.mpr (div_pos (Real.log_pos harg) Real.pi_pos)
-    let s := Real.sqrt (Real.log (2 * (finrank ℝ E : ℝ) * (1 + 1 / ε)) / Real.pi) *
-      successiveMinimum L (finrank ℝ E)
-    have hs : 0 < s := mul_pos hsqrt hlam
-    exact smoothingParameter_le_of_dual_mass_le L hs
-      (gaussianMass_dual_sub_one_le_of_successiveMinimum L ε hε s hs le_rfl)
+  have hnpos : 0 < finrank ℝ E := Module.finrank_pos
+  have hLne : L ≠ ⊥ := fun hbot ↦
+    top_ne_bot (by rw [← IsZLattice.span_top (K := ℝ) (L := L), hbot]; simp)
+  have hlam : 0 < successiveMinimum L (finrank ℝ E) :=
+    (minimum_pos hLne).trans_le (minimum_le_successiveMinimum L hLne hnpos le_rfl)
+  have harg : 1 < 2 * (finrank ℝ E : ℝ) * (1 + 1 / ε) := by
+    have hinv : 0 < 1 / ε := one_div_pos.mpr hε
+    cast_nlinarith [hnpos]
+  have hsqrt : 0 < Real.sqrt (Real.log (2 * (finrank ℝ E : ℝ) * (1 + 1 / ε)) / Real.pi) :=
+    Real.sqrt_pos.mpr (div_pos (Real.log_pos harg) Real.pi_pos)
+  let s := Real.sqrt (Real.log (2 * (finrank ℝ E : ℝ) * (1 + 1 / ε)) / Real.pi) *
+    successiveMinimum L (finrank ℝ E)
+  have hs : 0 < s := mul_pos hsqrt hlam
+  exact smoothingParameter_le_of_dual_mass_le L hs
+    (gaussianMass_dual_sub_one_le_of_successiveMinimum L ε hε s hs le_rfl)
 
 end SuccessiveMinimumBound
 
