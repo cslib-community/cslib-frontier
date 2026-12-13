@@ -10,11 +10,15 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ReplayMachine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
--- The uniform scan needs the private status encoding, fold invariant and linear status bound.
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.EncLen
+-- To keep PolyTime tactics out of the fixed-degree replay module, reuse the body of replaySign,
+-- Status, eStatus, scanIndex, checkPadding, pad_degree, scanAll, finishScan, Within, within_start,
+-- within_fold, statusLinearFactor and linear_status_bound here.
 import all CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ReplayMachine
--- Runtime dispatch unfolds the private arity and replay tables used to implement indexedTick.
+-- To avoid exporting table helpers, reuse the body of indexedTick, arityTag, tagEntry,
+-- arityTable, replayTable, appliedTick, allowedIndex, allowedIndex_degree and verdict_degree.
 import all CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.IndexedReplay
 
 /-!
@@ -41,8 +45,7 @@ open ComputableInPolyTime
 private theorem actions_poly :
     ComputableInPolyTime (fun p : Desc × Key => actions p.1 p.2)
       (encProd eDesc eKey) (encList eAct) := by
-  unfold actions
-  fun_prop
+  polytime [actions]
 
 private theorem arityTag_poly :
     ComputableInPolyTime (fun p : Desc × Key => arityTag p.1 p.2)
@@ -50,8 +53,7 @@ private theorem arityTag_poly :
   let tag (as : List Act) := if as.length = 1 then some 1 else
     if as.length = 2 then some 2 else (none : Option ℕ)
   have ht : ComputableInPolyTime tag (encList eAct) eSym := by
-    dsimp [tag]
-    fun_prop
+    polytime [tag]
   apply (ht.comp actions_poly).of_enc_eq
   intro p
   simp only [Function.comp_apply, arityTag, tag]
@@ -60,31 +62,18 @@ private theorem arityTag_poly :
 private theorem tagEntry_poly :
     ComputableInPolyTime (fun p : Desc × (Key × Act) => tagEntry p.1 p.2)
       (encProd eDesc (encProd eKey eAct)) (encProd eKey eAct) := by
-  unfold tagEntry
-  have h : ComputableInPolyTime (fun p : Desc × (Key × Act) => arityTag p.1 p.2.1)
-      (encProd eDesc (encProd eKey eAct)) eSym := arityTag_poly.comp
-    (g := fun p : Desc × (Key × Act) => (p.1, p.2.1))
-    (encIn := encProd eDesc (encProd eKey eAct)) (by fun_prop)
-  let replace (p : Act × Option ℕ) : Act :=
-    ⟨p.1.inputTape, p.1.workTapes, p.2, p.1.state⟩
-  have hreplace : ComputableInPolyTime replace (encProd eAct eSym) eAct := by
-    unfold replace
-    fun_prop
-  exact (fst' (snd eDesc _)).prod (hreplace.comp ((snd' (snd eDesc _)).prod h))
+  have ht := arityTag_poly
+  polytime [tagEntry]
 
 private theorem arityTable_poly :
     ComputableInPolyTime arityTable eDesc eDesc := by
-  unfold arityTable
-  have ht : ComputableInPolyTime (fun d : Desc => d.table.map (tagEntry d)) eDesc
-      (encList (encProd eKey eAct)) :=
-    mapWith tagEntry_poly id' (by fun_prop)
-  fun_prop
+  have ht := tagEntry_poly
+  polytime [arityTable]
 
 private theorem replayTable_poly :
     ComputableInPolyTime (fun p : Desc × Bool => replayTable p.1 p.2)
       (encProd eDesc encBool) eDesc := by
-  unfold replayTable
-  fun_prop
+  polytime [replayTable]
 
 /-- One machine executes an indexed signed transition with both the description and
 the current configuration supplied at run time. -/
@@ -92,40 +81,20 @@ private theorem computableInPolyTime_indexedTick :
     ComputableInPolyTime (fun p : Desc × TickInput =>
       indexedTick p.1 p.2.input p.2.current p.2.bit)
       (encProd eDesc eTickInput) (encSum encSign eState) := by
-  let enc := encProd eDesc eTickInput
-  have hstep (d : Desc × TickInput → Desc) (hd : ComputableInPolyTime d enc eDesc) :
+  have ht := arityTable_poly
+  have hr := replayTable_poly
+  have ha := allowedIndex_degree.computableInPolyTime
+  have hv := verdict_degree.computableInPolyTime
+  have ho := (ComputableInDegree.optionToList encUnary).computableInPolyTime
+  have hstep (d : Desc × TickInput → Desc)
+      (hd : ComputableInPolyTime d (encProd eDesc eTickInput) eDesc) :
       ComputableInPolyTime (fun p => Universal.step (d p) p.2.input p.2.current.cfg)
-        enc (encProd eCfg eSym) := by
+        (encProd eDesc eTickInput) (encProd eCfg eSym) := by
     apply computableInPolyTime_step.comp (g := fun p => ((d p, p.2.input), p.2.current.cfg))
-    dsimp only [enc] at *
-    fun_prop
-  have ht := hstep (fun p => arityTable p.1) (arityTable_poly.comp (fst _ _))
-  have hr := hstep (fun p => replayTable p.1 p.2.bit)
-    (replayTable_poly.comp (g := fun p : Desc × TickInput => (p.1, p.2.bit)) (by
-      dsimp only [enc]; fun_prop))
-  have ha := allowedIndex_degree.computableInPolyTime.comp
-    (g := fun p : Desc × TickInput =>
-      ((Universal.step (arityTable p.1) p.2.input p.2.current.cfg).2, p.2.bit))
-    (encIn := enc) (by dsimp only [enc] at *; fun_prop)
-  have hv := verdict_degree.computableInPolyTime.comp
-    (g := fun p : Desc × TickInput => p.2.current.output) (encIn := enc) (by
-      dsimp only [enc]; fun_prop)
-  have hout : ComputableInPolyTime (fun p : Desc × TickInput => p.2.current.output)
-      enc (encList encUnary) := by dsimp only [enc]; fun_prop
-  have hnew := (ComputableInDegree.optionToList encUnary).computableInPolyTime.comp
-    ((snd eCfg eSym).comp hr)
-  have happ : ComputableInPolyTime (fun p : Desc × TickInput =>
-      appliedTick (replayTable p.1 p.2.bit) p.2.input p.2.current) enc eState :=
-    (((fst eCfg eSym).comp hr).prod (listAppend' hout hnew)).of_enc_eq (fun _ => rfl)
-  have hhalt := (ComputableInDegree.inl encSign eState).computableInPolyTime.comp hv
-  have hmove := (ComputableInDegree.inr encSign eState).computableInPolyTime.comp happ
-  have htest : ComputableInPolyTime (fun p : Desc × TickInput => p.2.current.cfg.state.isSome)
-      enc encBool := by dsimp only [enc]; fun_prop
-  exact ite htest (ite ha hmove (const (Sum.inl SignType.zero : Sum SignType State))) hhalt
-
-private theorem initial_poly : ComputableInPolyTime initial eDesc eState := by
-  have hi := computableInPolyTime_init
-  exact (hi.prod (const (encOut := encList encUnary) [])).of_enc_eq (fun _ => rfl)
+    polytime
+  have htag := hstep (fun p => arityTable p.1) (by polytime)
+  have hnext := hstep (fun p => replayTable p.1 p.2.bit) (by polytime)
+  polytime [indexedTick, appliedTick]
 
 private abbrev Param := Desc × List ℕ
 private abbrev eParam := encProd eDesc (encList encUnary)
@@ -134,18 +103,11 @@ private abbrev eRound := encProd (encProd eParam eStatus) encBool
 private theorem uniform_scanIndex :
     ComputableInPolyTime (fun p : (Param × Status) × Bool =>
       scanIndex p.1.1.1 p.1.1.2 p.1.2 p.2) eRound eStatus := by
-  let tick (p : ((Param × Status) × Bool) × State) : Desc × TickInput :=
-    (p.1.1.1.1, ⟨p.1.1.1.2, p.2, p.1.2⟩)
-  have ht : ComputableInPolyTime tick (encProd eRound eState) (encProd eDesc eTickInput) := by
-    unfold tick
-    fun_prop
-  apply pad_degree.computableInPolyTime.comp (g := fun p : (Param × Status) × Bool =>
-    (p.1.2.elim Sum.inl (fun s => indexedTick p.1.1.1 p.1.1.2 s p.2), p.2))
-  apply prod _ (snd _ _)
-  apply sumElimWithInput (eg := eRound)
-  · fun_prop
-  · exact (sumInl encSign eState).comp (snd _ _)
-  · exact computableInPolyTime_indexedTick.comp ht
+  have hp := pad_degree.computableInPolyTime
+  have ht := computableInPolyTime_indexedTick.comp
+    (g := fun p : ((Param × Status) × Bool) × State => (p.1.1.1.1, ⟨p.1.1.1.2, p.2, p.1.2⟩))
+    (encIn := encProd eRound eState) (by polytime)
+  polytime [scanIndex]
 
 private abbrev eInput := encProd eParam (encList encBool)
 
@@ -153,12 +115,12 @@ private theorem uniform_scanAll :
     ComputableInPolyTime (fun p : Param × List Bool => scanAll p.1.1 (p.1.2, p.2))
       eInput eStatus := by
   let N (p : Param × List Bool) := (eInput p).length
-  have hinit := (sumInr encSign eState).comp
-    (initial_poly.comp ((fst eDesc (encList encUnary)).comp (fst eParam (encList encBool))))
-  apply foldlWith (step := fun (q : Param) s b => scanIndex q.1 q.2 s b)
-    (fst _ _) (snd _ _) hinit
-    uniform_scanIndex (B := fun p => 200 * (N p + 1) ^ 3)
-    (PolyBounded.of_forall_le 200 3 fun _ => le_rfl)
+  refine foldlWith (step := fun (q : Param) s b => scanIndex q.1 q.2 s b)
+    (par := Prod.fst) (list := Prod.snd) (encL := encList encBool)
+    (init := fun p => Sum.inr (initial p.1.1))
+    (by polytime) (by polytime) (by polytime [initial]) uniform_scanIndex
+    (B := fun p => 200 * (N p + 1) ^ 3)
+    (PolyBounded.of_forall_le 200 3 fun _ => le_rfl) ?_
   intro p i _
   let d := p.1.1
   let x := p.1.2
@@ -167,8 +129,7 @@ private theorem uniform_scanAll :
   have hbound := linear_status_bound d x _ _ hz
   have hlen : descLen d ≤ N p ∧ (encList encUnary x).length + bs.length ≤ N p := by
     have hb := length_le_length_encList encBool p.2
-    simp only [N, eInput, eParam, length_encProd, descLen, d, x, bs, List.length_take] at *
-    omega
+    enc_len [N, eInput, eParam, descLen, d, x, bs, List.length_take]
   have hC : statusLinearFactor (descLen d) ≤ 200 * (descLen d + 1) ^ 2 := by
     dsimp only [statusLinearFactor, cfgBound, tapeBound]
     nlinarith [Nat.zero_le ((descLen d) ^ 2)]
@@ -180,68 +141,46 @@ private theorem uniform_scanAll :
 /-- Uniform polynomial-time signed replay, including all ticks of the supplied guess word.
 The table and job are both runtime inputs. -/
 private theorem computableInPolyTime_replaySign :
-    ComputableInPolyTime (fun p : (Desc × List ℕ) × List Bool => replaySign p.1.1 (p.1.2, p.2))
-      (encProd (encProd eDesc (encList encUnary)) (encList encBool)) encSign := by
-  unfold replaySign finishScan
-  apply sumElimWithInput (eg := eInput) uniform_scanAll
-  · exact snd _ _
-  · let tick (p : (Param × List Bool) × State) : Desc × TickInput :=
-      (p.1.1.1, ⟨p.1.1.2, p.2, false⟩)
-    have ht : ComputableInPolyTime tick (encProd eInput eState) (encProd eDesc eTickInput) := by
-      unfold tick
-      fun_prop
-    have h := (sumGetLeft? (computableInPolyTime_indexedTick.comp ht))
-    exact (ComputableInDegree.optionGetD encSign SignType.zero).computableInPolyTime.comp h
+    ComputableInPolyTime (fun p : Param × List Bool => replaySign p.1.1 (p.1.2, p.2))
+      eInput encSign := by
+  have hs := uniform_scanAll
+  have ht := computableInPolyTime_indexedTick.comp
+    (g := fun p : (Param × List Bool) × State => (p.1.1.1, ⟨p.1.1.2, p.2, false⟩))
+    (encIn := encProd eInput eState) (by polytime)
+  polytime [replaySign, finishScan]
 
 private theorem binarySymbol_poly :
     ComputableInPolyTime binarySymbol eSym encBool := by
   have h : ComputableInPolyTime (fun a : Option ℕ =>
       decide (a = none) || decide (a = some 0) || decide (a = some 1)) eSym encBool := by
-    fun_prop
+    polytime
   apply h.of_enc_eq
   intro a
   rcases a with _ | ⟨_ | _ | v⟩ <;> simp [binarySymbol]
 
 private theorem valid_poly : ComputableInPolyTime valid eDesc encBool := by
-  let test (p : Desc × (Key × Act)) :=
-    let d := p.1
-    let k := p.2.1
-    let a := p.2.2
-    k.work.length == d.tapes && a.workTapes.length == d.tapes && binarySymbol k.input &&
-      k.work.all binarySymbol && binarySymbol a.output &&
-      a.workTapes.all (fun w => w.1.all binarySymbol) && (actions d k).length ≤ 2
-  have ha : ComputableInPolyTime (fun p : Desc × (Key × Act) => actions p.1 p.2.1)
-      (encProd eDesc (encProd eKey eAct)) (encList eAct) :=
-    actions_poly.comp (g := fun p : Desc × (Key × Act) => (p.1, p.2.1))
-      (encIn := encProd eDesc (encProd eKey eAct)) (by fun_prop)
+  have ha := actions_poly
   have hb := binarySymbol_poly
   have ho : ComputableInPolyTime (fun v : Option (Option ℕ) => v.all binarySymbol)
       (encOption eSym) encBool := by
     apply (hb.comp (ComputableInDegree.optionGetD eSym none).computableInPolyTime).of_enc_eq
     intro v
     cases v <;> rfl
-  have htest : ComputableInPolyTime test (encProd eDesc (encProd eKey eAct)) encBool := by
-    dsimp only [test]
-    fun_prop
-  apply (allWith htest (id' (encIn := eDesc)) (list := Desc.table) (by fun_prop)).of_enc_eq
-  intro d
-  rfl
+  polytime [valid]
 
 private def framedDescription (w : List Bool) := decodeDesc (undelimit w)
 
 private theorem framedDescription_poly :
-    ComputableInPolyTime framedDescription encBits eDesc :=
-  computableInPolyTime_decodeDesc.comp ComputableInPolyTime.undelimit
+    ComputableInPolyTime framedDescription encBits eDesc := by
+  polytime [framedDescription]
 
 private theorem canonicalDescription_poly :
     ComputableInPolyTime (fun w => decide (delimit (eDesc (framedDescription w)) <+: w) &&
       valid (framedDescription w)) encBits encBool := by
   have hd := framedDescription_poly
-  have hf : ComputableInPolyTime (fun w => delimit (eDesc (framedDescription w))) encBits encBits :=
-    (bitsFrame eDesc).comp hd
-  have hv := valid_poly.comp hd
+  have hv := valid_poly
   simp only [List.prefix_iff_eq_take]
-  fun_prop
+  polytime
 
 /-- The verdict on one indexed guess word, with invalid program descriptions rejected. -/
 @[expose] def signedWordVerdict (x bits : List Bool) : SignType :=
@@ -254,16 +193,18 @@ validates the framed table before replaying it on the supplied index bits. -/
 theorem computableInPolyTime_signedWordVerdict :
     ComputableInPolyTime (fun p : List Bool × List Bool => signedWordVerdict p.1 p.2)
       (encProd encBits encBits) encSign := by
-  have harg : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      ((framedDescription p.1, p.1.map eBit), p.2))
-      (encProd encBits encBits) eInput :=
-    ((framedDescription_poly.comp (fst _ _)).prod
-      (computableInPolyTime_map_eBit.comp (fst _ _))).prod (bitsToList.comp (snd _ _))
-  have h := ite (canonicalDescription_poly.comp (fst encBits encBits))
-    (computableInPolyTime_replaySign.comp harg) (const SignType.zero)
+  have hd := framedDescription_poly
+  have hc := canonicalDescription_poly
+  have hr := computableInPolyTime_replaySign
+  have h : ComputableInPolyTime (fun p : List Bool × List Bool =>
+      let d := framedDescription p.1
+      if decide (delimit (eDesc d) <+: p.1) && valid d then
+        replaySign d (p.1.map eBit, p.2)
+      else SignType.zero) (encProd encBits encBits) encSign := by
+    polytime
   apply h.of_enc_eq
   intro p
-  dsimp only [Function.comp_apply, signedWordVerdict, decode, framedDescription]
+  dsimp only [signedWordVerdict, decode, framedDescription]
   split_ifs <;> simp_all
 
 end Turing.MultiTapeTM.Universal.Signed
