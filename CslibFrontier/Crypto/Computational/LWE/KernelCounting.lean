@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Probability.Gaussian.Transference
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls
@@ -25,10 +26,14 @@ import Mathlib.NumberTheory.Harmonic.Bounds
 /-!
 # Counting and last-minimum bounds for random `q`-ary kernel lattices
 
-This module formalizes the composite-modulus counting bound for random `q`-ary lattices (Paper 3,
-Lemma 19.1, from `anthropics/formal-math`, `QL.P03.Invert.Relations`), restated natively on
+This module formalizes the composite-modulus counting bound for random `q`-ary lattices
+([AnthropicLattices2026P03], §19.1, Lemma 19.1, pp. 77–78; commit `6bb031d7`,
+`03-converse-of-the-dual-attack.pdf`, `QL.P03.Invert.Relations`), restated natively on
 `Cslib.Crypto.InKernelLattice`, `ZLattice.successiveMinimum`, `ZLattice.minimum`,
-`ZLattice.minimum_mul_successiveMinimum_dual_le`, and `PMF.uniformOfFintype`.
+`ZLattice.minimum_mul_successiveMinimum_dual_le`, and `PMF.uniformOfFintype`. Lemma 19.1 is an
+unregistered intermediate lemma toward Theorem C under #16720; in `prob_isGenericMatrix_ge`, the
+source conditions `q ≥ 2` and `1 ≤ k` are derived automatically from `[NeZero q]`, `16 ≤ N`, and
+`2^8 * √N ≤ q^(k / N)`.
 
 For a uniform matrix `A ∈ (ZMod q)^{k × N}` over an arbitrary positive modulus `q`:
 
@@ -68,8 +73,14 @@ For a uniform matrix `A ∈ (ZMod q)^{k × N}` over an arbitrary positive modulu
 * `Cslib.Crypto.LWE.card_intBall_le`: Euclidean integer-ball counting bound.
 * `Cslib.Crypto.LWE.dvd_gcdWith_iff`, `Cslib.Crypto.LWE.card_gcdWith_le`,
   `Cslib.Crypto.LWE.prob_mulVec_transpose_eq_le`: composite-modulus divisor stratification.
-* `Cslib.Crypto.LWE.prob_isGenericMatrix_ge`: Paper 3, Lemma 19.1, giving the
-  `1 - 2^(2 - N / 4)` lower bound on `Pr[IsGenericMatrix A]`.
+* `Cslib.Crypto.LWE.prob_isGenericMatrix_ge`: [AnthropicLattices2026P03], §19.1, Lemma 19.1,
+  giving the `1 - 2^(2 - N / 4)` lower bound on `Pr[IsGenericMatrix A]`.
+
+## References
+
+* [Anthropic, *A converse of the dual attack, and a quantum equivalence of SIVP and LWE at small
+  noise rates*][AnthropicLattices2026P03], §19.1, Lemma 19.1, pp. 77–78 (commit `6bb031d7`,
+  `03-converse-of-the-dual-attack.pdf`).
 -/
 
 public section
@@ -109,16 +120,12 @@ theorem intVec_injective {N : ℕ} : Function.Injective (@intVec N) := by
   have hi : (z i : ℝ) = (w i : ℝ) := congrFun (congrArg WithLp.ofLp h) i
   exact Int.cast_injective hi
 
-theorem abs_le_norm_intVec {N : ℕ} (z : Fin N → ℤ) (i : Fin N) :
-    |(z i : ℝ)| ≤ ‖intVec z‖ :=
-  PiLp.norm_apply_le (intVec z) i
-
 theorem one_le_norm_intVec {N : ℕ} {z : Fin N → ℤ} (hz : z ≠ 0) : 1 ≤ ‖intVec z‖ := by
   obtain ⟨i, hi⟩ := Function.ne_iff.mp hz
   have h1 : (1 : ℝ) ≤ |(z i : ℝ)| := by
     rw [← Int.cast_abs]
     exact_mod_cast Int.one_le_abs hi
-  exact h1.trans (abs_le_norm_intVec z i)
+  exact h1.trans (PiLp.norm_apply_le (intVec z) i)
 
 /-- The `q`-ary kernel lattice `Λ^⊥(A) = { z ∈ ℤ^N : A z ≡ 0 (mod q) }` in
 `EuclideanSpace ℝ (Fin N)`. -/
@@ -335,7 +342,7 @@ theorem mem_intBall {N : ℕ} {r : ℝ} {x : Fin N → ℤ} :
   refine mem_filter.trans
     (and_iff_right_of_imp fun ⟨_, hshort⟩ => Fintype.mem_piFinset.mpr fun i => ?_)
   have hcoord : |(x i : ℝ)| ≤ ⌈r⌉ :=
-    ((abs_le_norm_intVec x i).trans hshort.le).trans (Int.le_ceil r)
+    ((PiLp.norm_apply_le (intVec x) i).trans hshort.le).trans (Int.le_ceil r)
   exact mem_Icc.mpr (abs_le.mp (by exact_mod_cast hcoord))
 
 theorem intBall_eq_empty {N : ℕ} {r : ℝ} (hr : r ≤ 1) : intBall N r = ∅ :=
@@ -432,14 +439,7 @@ theorem volume_real_closedBall_le {N : ℕ} (hN : 1 ≤ N) {R : ℝ} (hR : 0 ≤
           _ ≤ Real.Gamma ((N : ℝ) / 2 + 1) := hst
       have hrhs : (√(2 * π * exp 1) / √N) ^ N =
           √π ^ N / ((N : ℝ) / (2 * exp 1)) ^ ((N : ℝ) / 2) := by
-        have hpow_eq (a : ℝ) (ha : 0 ≤ a) : √a ^ N = a ^ ((N : ℝ) / 2) := by
-          rw [Real.sqrt_eq_rpow, ← Real.rpow_natCast, ← Real.rpow_mul ha]
-          ring_nf
-        rw [div_pow, hpow_eq _ (by positivity), hpow_eq _ (by positivity),
-          hpow_eq _ (by positivity), ← Real.div_rpow (by positivity) (by positivity),
-          ← Real.div_rpow (by positivity) (by positivity)]
-        congr 1
-        field_simp [hN_pos.ne', (Real.exp_pos 1).ne']
+        real_log
       rw [hrhs]
       exact div_le_div_of_nonneg_left (by positivity) (by positivity) hG_le
   rw [hvol_eq, mul_pow, mul_comm]
@@ -654,8 +654,7 @@ private theorem sum_div_pow_le {q y : ℕ} (hy : 1 ≤ y) {E : ℝ} (hE : 0 < E)
     {D : Finset ℕ} (hD : ∀ d ∈ D, d ∣ q ∧ E ≤ (q / d : ℕ)) :
     ∑ d ∈ D, 1 / ((q / d : ℕ) : ℝ) ^ (y + 1) ≤ 1 / E ^ (y + 1) + 1 / E ^ y / y := by
   have hy_pos : (0 : ℝ) < y := Nat.cast_pos.mpr hy
-  have hceil : E ≤ ⌈E⌉₊ := Nat.le_ceil E
-  have hceil_pos : (0 : ℝ) < ⌈E⌉₊ := hE.trans_le hceil
+  have hceil_pos : (0 : ℝ) < ⌈E⌉₊ := hE.trans_le (Nat.le_ceil E)
   have hinj : Set.InjOn (q / ·) D := fun a ha b hb h => by
     dsimp only at h
     rw [← Nat.div_div_self (hD a ha).1 hq, h, Nat.div_div_self (hD b hb).1 hq]
@@ -664,35 +663,34 @@ private theorem sum_div_pow_le {q y : ℕ} (hy : 1 ≤ y) {E : ℝ} (hE : 0 < E)
       have hlo : ⌈E⌉₊ ≤ q / d := Nat.ceil_le.mpr (hD d hd).2
       have hhi : q / d ≤ q := Nat.div_le_self q d
       exact mem_image.mpr ⟨q / d - ⌈E⌉₊, mem_range.mpr (by omega), by omega⟩
+  have hstep (i : ℕ) : (y : ℝ) * (1 / ((⌈E⌉₊ : ℝ) + i + 1) ^ (y + 1)) ≤
+      1 / ((⌈E⌉₊ : ℝ) + i) ^ y - 1 / ((⌈E⌉₊ : ℝ) + (i + 1 : ℕ)) ^ y := by
+    set x : ℝ := (⌈E⌉₊ : ℝ) + i
+    have hx : 0 < x := by positivity
+    have h1 : (1 + (y : ℝ) * (1 / (x + 1))) / (x + 1) ^ y ≤ 1 / x ^ y :=
+      calc _ ≤ (1 + (y : ℝ) * (1 / x)) / (x + 1) ^ y := by
+            gcongr
+            linarith
+        _ ≤ (1 + 1 / x) ^ y / (x + 1) ^ y := by
+            gcongr
+            exact one_add_mul_le_pow (by linarith [one_div_pos.mpr hx]) y
+        _ = 1 / x ^ y := by
+            rw [← div_pow, ← _root_.one_div_pow]
+            congr 1
+            field_simp [hx.ne']
+    have hcast : (⌈E⌉₊ : ℝ) + (i + 1 : ℕ) = x + 1 := by
+      push_cast [x]
+      ring
+    have hlin : (y : ℝ) * (1 / (x + 1) ^ (y + 1)) + 1 / (x + 1) ^ y =
+        (1 + (y : ℝ) * (1 / (x + 1))) / (x + 1) ^ y := by
+      field_simp [hx.ne']
+      ring
+    rw [hcast]
+    linarith
   have htele : (y : ℝ) * ∑ i ∈ range q, 1 / ((⌈E⌉₊ : ℝ) + i + 1) ^ (y + 1) ≤
       1 / (⌈E⌉₊ : ℝ) ^ y := by
-    have hstep (i : ℕ) : (y : ℝ) * (1 / ((⌈E⌉₊ : ℝ) + i + 1) ^ (y + 1)) ≤
-        1 / ((⌈E⌉₊ : ℝ) + i) ^ y - 1 / ((⌈E⌉₊ : ℝ) + (i + 1 : ℕ)) ^ y := by
-      set x : ℝ := (⌈E⌉₊ : ℝ) + i
-      have hx : 0 < x := by positivity
-      have h1 : (y : ℝ) * (1 / (x + 1) ^ (y + 1)) + 1 / (x + 1) ^ y ≤ 1 / x ^ y :=
-        calc (y : ℝ) * (1 / (x + 1) ^ (y + 1)) + 1 / (x + 1) ^ y
-            = (1 + y * (1 / (x + 1))) / (x + 1) ^ y := by
-              field_simp [hx.ne']
-              ring
-          _ ≤ (1 + y * (1 / x)) / (x + 1) ^ y := by
-              gcongr
-              linarith
-          _ ≤ (1 + 1 / x) ^ y / (x + 1) ^ y := by
-              gcongr
-              exact one_add_mul_le_pow (by linarith [one_div_pos.mpr hx]) y
-          _ = 1 / x ^ y := by
-              rw [← div_pow, ← _root_.one_div_pow]
-              congr 1
-              field_simp [hx.ne']
-      have hcast : x + 1 = (⌈E⌉₊ : ℝ) + ((i + 1 : ℕ) : ℝ) := by
-        push_cast [x]
-        ring
-      rw [← hcast]
-      linarith [h1]
-    calc (y : ℝ) * ∑ i ∈ range q, 1 / ((⌈E⌉₊ : ℝ) + i + 1) ^ (y + 1)
-        = ∑ i ∈ range q, (y : ℝ) * (1 / ((⌈E⌉₊ : ℝ) + i + 1) ^ (y + 1)) := mul_sum ..
-      _ ≤ ∑ i ∈ range q, (1 / ((⌈E⌉₊ : ℝ) + i) ^ y - 1 / ((⌈E⌉₊ : ℝ) + (i + 1 : ℕ)) ^ y) :=
+    rw [mul_sum]
+    calc _ ≤ ∑ i ∈ range q, (1 / ((⌈E⌉₊ : ℝ) + i) ^ y - 1 / ((⌈E⌉₊ : ℝ) + (i + 1 : ℕ)) ^ y) :=
           sum_le_sum fun i _ => hstep i
       _ = 1 / ((⌈E⌉₊ : ℝ) + (0 : ℕ)) ^ y - 1 / ((⌈E⌉₊ : ℝ) + (q : ℕ)) ^ y :=
           sum_range_sub' (fun i : ℕ => 1 / ((⌈E⌉₊ : ℝ) + i) ^ y) q
@@ -708,9 +706,8 @@ private theorem sum_div_pow_le {q y : ℕ} (hy : 1 ≤ y) {E : ℝ} (hE : 0 < E)
         rw [sum_image (by simp), sum_range_succ', add_comm]
         simp only [Nat.cast_add, add_zero, Nat.cast_one, add_assoc]
     _ ≤ 1 / E ^ (y + 1) + 1 / E ^ y / y := by
-        have htail : ∑ i ∈ range q, 1 / ((⌈E⌉₊ : ℝ) + i + 1) ^ (y + 1) ≤ 1 / (⌈E⌉₊ : ℝ) ^ y / y :=
-          (le_div_iff₀' hy_pos).mpr htele
-        exact add_le_add (by gcongr) (htail.trans (by gcongr))
+        have hceil : E ≤ ⌈E⌉₊ := Nat.le_ceil E
+        exact add_le_add (by gcongr) (((le_div_iff₀' hy_pos).mpr htele).trans (by gcongr))
 
 /-! ### Generic `q`-ary matrices (Paper 3, Lemma 19.1) -/
 
@@ -730,16 +727,15 @@ private theorem cast_div_of_mem_properDivisors {q d : ℕ} (hd : d ∈ q.properD
   Nat.cast_div (Nat.mem_properDivisors.mp hd).1
     (Nat.cast_ne_zero.mpr (Nat.pos_of_mem_properDivisors hd).ne')
 
-private theorem add_pow_le_half_two_mul_pow {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (N : ℕ) :
-    (a + b) ^ N ≤ 1 / 2 * (2 * a) ^ N + 1 / 2 * (2 * b) ^ N := by
-  have hconv := (convexOn_pow N).2 (Set.mem_Ici.mpr (by linarith : 0 ≤ 2 * a))
-    (Set.mem_Ici.mpr (by linarith : 0 ≤ 2 * b))
-    (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num)
-  simpa only [smul_eq_mul, show (1 / 2 : ℝ) * (2 * a) + 1 / 2 * (2 * b) = a + b by ring] using
-    hconv
+private theorem genericRadius_mul_le {N q : ℕ} {t : ℝ} (hN : 1 ≤ N) (hroot : 2 ^ 8 * √N ≤ t) :
+    5120 * genericRadius N q t ≤ q := by
+  have ht_pos : 0 < t :=
+    lt_of_lt_of_le (mul_pos (by norm_num) (Real.sqrt_pos.mpr (Nat.cast_pos.mpr hN))) hroot
+  rw [genericRadius, show 5120 * (√N * ((q : ℝ) / t) / 20) = 2 ^ 8 * √N / t * q by ring]
+  exact mul_le_of_le_one_left (Nat.cast_nonneg q) ((div_le_one ht_pos).mpr hroot)
 
-/-- Injectivity step of Paper 3, Lemma 19.1: a uniform `A ∈ (ZMod q)^{k × N}` fails to have
-injective transpose `s ↦ Aᵀ s` with probability at most `2^(1 - N / 4)`. -/
+/-- Injectivity step of [AnthropicLattices2026P03], Lemma 19.1: a uniform `A ∈ (ZMod q)^{k × N}`
+fails to have injective transpose `s ↦ Aᵀ s` with probability at most `2^(1 - N / 4)`. -/
 private theorem prob_not_injective_transpose_le {N k q y : ℕ} [NeZero q]
     (hN : 16 ≤ N) (hgap : N = k + (y + 1)) (hqtr : N ≤ 4 * (y + 1)) :
     ((PMF.uniformOfFintype (Matrix (Fin k) (Fin N) (ZMod q))).toOuterMeasure
@@ -761,14 +757,11 @@ private theorem prob_not_injective_transpose_le {N k q y : ℕ} [NeZero q]
           exact ⟨hdvd, by exact_mod_cast (by nlinarith : 2 ≤ q / d)⟩
     _ ≤ 2 * (1 / (2 : ℝ) ^ (y + 1)) := by
         have hdiv : 1 / (2 : ℝ) ^ y / y ≤ 1 / (2 : ℝ) ^ (y + 1) := by
-          rw [pow_succ, div_div, one_div_le_one_div (by positivity) (by positivity)]
-          nlinarith [pow_pos (two_pos : (0 : ℝ) < 2) y]
+          rw [pow_succ, div_div]
+          gcongr
+          linarith
         linarith
-    _ = (2 : ℝ) ^ (1 - ((y : ℝ) + 1)) := by
-        rw [Real.rpow_sub two_pos, Real.rpow_one, ← Nat.cast_add_one, Real.rpow_natCast]
-        ring
-    _ ≤ (2 : ℝ) ^ (1 - (N : ℝ) / 4) :=
-        Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith)
+    _ ≤ (2 : ℝ) ^ (1 - (N : ℝ) / 4) := by real_log [hqtr']
 
 /-- Convexity decomposition of each divisor contribution `#(intBall N (b / d)) / (q / d)^(y + 1)`
 when `t ^ N = q ^ k` and `N = k + (y + 1)`. -/
@@ -778,15 +771,23 @@ private theorem intBall_div_pow_le {N k q y d : ℕ} [NeZero q] {t : ℝ}
     (#(intBall N (genericRadius N q t / d)) : ℝ) * (1 / ((q / d : ℕ) : ℝ) ^ (y + 1)) ≤
       1 / 2 * (0.414 ^ N * (1 / (d : ℝ) ^ k)) +
       1 / 2 * (4.14 ^ N * (1 / ((q / d : ℕ) : ℝ) ^ (y + 1))) := by
-  have hN_pos : (0 : ℝ) < √N := Real.sqrt_pos.mpr (Nat.cast_pos.mpr hN)
+  have hN_pos : (0 : ℝ) < N := Nat.cast_pos.mpr hN
   have hd_pos : (0 : ℝ) < d := Nat.cast_pos.mpr (Nat.pos_of_mem_properDivisors hd)
   have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr (NeZero.pos q)
+  have hpow : (2 : ℝ) ^ (N - 1) * 2 = 2 ^ N := by rw [← pow_succ, Nat.sub_add_cancel hN]
+  have hqd : ((q : ℝ) / d) ^ N = (q : ℝ) ^ k / (d : ℝ) ^ k * ((q : ℝ) / d) ^ (y + 1) := by
+    rw [hgap, pow_add, div_pow]
   have hrad_nn : 0 ≤ genericRadius N q t / d := by
     unfold genericRadius
     positivity
-  have hfirst : ((q : ℝ) / t / d) ^ N * (1 / ((q : ℝ) / d) ^ (y + 1)) = 1 / (d : ℝ) ^ k := by
-    rw [div_pow, div_pow, ht_pow, div_pow, hgap, pow_add (q : ℝ), pow_add (d : ℝ)]
-    field_simp [hq_pos.ne', hd_pos.ne']
+  have ht1 : (2 : ℝ) ^ (N - 1) * (0.207 * ((q : ℝ) / t / d)) ^ N *
+      (1 / ((q : ℝ) / d) ^ (y + 1)) = 1 / 2 * (0.414 ^ N * (1 / (d : ℝ) ^ k)) := by
+    have h04 : (2 : ℝ) * 0.207 = 0.414 := by norm_num
+    real_log [ht_pow, hqd, hpow, h04]
+  have ht2 : (2 : ℝ) ^ (N - 1) * (2.07 : ℝ) ^ N * (1 / ((q : ℝ) / d) ^ (y + 1)) =
+      1 / 2 * (4.14 ^ N * (1 / ((q : ℝ) / d) ^ (y + 1))) := by
+    have h41 : (2 : ℝ) * 2.07 = 4.14 := by norm_num
+    real_log [hpow, h41]
   rw [cast_div_of_mem_properDivisors hd]
   calc (#(intBall N (genericRadius N q t / d)) : ℝ) * (1 / ((q : ℝ) / d) ^ (y + 1))
       ≤ (4.14 * (genericRadius N q t / d) / √N + 2.07) ^ N * (1 / ((q : ℝ) / d) ^ (y + 1)) := by
@@ -795,17 +796,15 @@ private theorem intBall_div_pow_le {N k q y d : ℕ} [NeZero q] {t : ℝ}
     _ = (0.207 * ((q : ℝ) / t / d) + 2.07) ^ N * (1 / ((q : ℝ) / d) ^ (y + 1)) := by
         congr 3
         rw [genericRadius]
-        field_simp [hN_pos.ne', ht_pos.ne', hd_pos.ne']
+        field_simp [(Real.sqrt_pos.mpr hN_pos).ne', ht_pos.ne', hd_pos.ne']
         ring
-    _ ≤ (1 / 2 * (2 * (0.207 * ((q : ℝ) / t / d))) ^ N + 1 / 2 * (2 * 2.07) ^ N) *
+    _ ≤ (2 ^ (N - 1) * ((0.207 * ((q : ℝ) / t / d)) ^ N + 2.07 ^ N)) *
           (1 / ((q : ℝ) / d) ^ (y + 1)) := by
         gcongr
-        exact add_pow_le_half_two_mul_pow (by positivity) (by positivity) N
+        exact add_pow_le (by positivity) (by positivity) N
     _ = 1 / 2 * (0.414 ^ N * (1 / (d : ℝ) ^ k)) +
           1 / 2 * (4.14 ^ N * (1 / ((q : ℝ) / d) ^ (y + 1))) := by
-        rw [show (2 : ℝ) * (0.207 * ((q : ℝ) / t / d)) = 0.414 * ((q : ℝ) / t / d) by ring,
-          show (2 : ℝ) * 2.07 = 4.14 by norm_num, mul_pow, add_mul, mul_assoc, mul_assoc, hfirst,
-          mul_assoc]
+        rw [mul_add, add_mul, ht1, ht2]
 
 /-- Harmonic sum of the first convexity terms is at most `2^(-N / 4)`. -/
 private theorem first_terms_le {N k q : ℕ} (hk : 1 ≤ k) (hlog : Real.log q ≤ 2 ^ N)
@@ -823,21 +822,11 @@ private theorem first_terms_le {N k q : ℕ} (hk : 1 ≤ k) (hlog : Real.log q �
       simp only [harmonic_eq_sum_Icc, Rat.cast_sum, Rat.cast_inv, Rat.cast_natCast, one_div]
       exact sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by positivity
     linarith [one_le_pow₀ (n := N) (one_le_two : (1 : ℝ) ≤ 2)]
-  have hbase : (0.828 : ℝ) ≤ (2 : ℝ) ^ (-(1 / 4 : ℝ)) := by
-    refine le_of_pow_le_pow_left₀ (by decide : 4 ≠ 0) (by positivity) ?_
-    rw [← Real.rpow_natCast ((2 : ℝ) ^ (-(1 / 4 : ℝ))), ← Real.rpow_mul zero_le_two]
-    norm_num
+  have hbase : (0.414 * 2 : ℝ) ^ 4 ≤ 1 / 2 := by norm_num
   rw [← mul_sum, ← mul_sum]
   calc 1 / 2 * (0.414 ^ N * ∑ d ∈ D, 1 / (d : ℝ) ^ k)
       ≤ 1 / 2 * (0.414 ^ N * (2 * (2 : ℝ) ^ N)) := by gcongr
-    _ = (0.828 : ℝ) ^ N := by
-        rw [show (0.828 : ℝ) = 0.414 * 2 by norm_num, mul_pow]
-        ring
-    _ ≤ ((2 : ℝ) ^ (-(1 / 4 : ℝ))) ^ N := pow_le_pow_left₀ (by norm_num) hbase N
-    _ = (2 : ℝ) ^ (-(N : ℝ) / 4) := by
-        rw [← Real.rpow_natCast, ← Real.rpow_mul zero_le_two]
-        congr 1
-        ring
+    _ ≤ (2 : ℝ) ^ (-(N : ℝ) / 4) := by real_log [hbase]
 
 /-- Tail sum of the second convexity terms is at most `2^(-N / 4)`. -/
 private theorem second_terms_le {N q y : ℕ} [NeZero q] {t : ℝ}
@@ -847,11 +836,7 @@ private theorem second_terms_le {N q y : ℕ} [NeZero q] {t : ℝ}
       (2 : ℝ) ^ (-(N : ℝ) / 4) := by
   have hy3 : (3 : ℝ) ≤ y := by cast_linarith
   have hqtr' : (N : ℝ) / 4 ≤ (y : ℝ) + 1 := by cast_linarith
-  have ht_pos : 0 < t :=
-    lt_of_lt_of_le (mul_pos (by norm_num) (Real.sqrt_pos.mpr (Nat.cast_pos.mpr (by omega)))) hroot
-  have hrad : 5120 * genericRadius N q t ≤ q := by
-    rw [genericRadius, show 5120 * (√N * ((q : ℝ) / t) / 20) = 2 ^ 8 * √N / t * q by ring]
-    exact mul_le_of_le_one_left (Nat.cast_nonneg q) ((div_le_one ht_pos).mpr hroot)
+  have hrad : 5120 * genericRadius N q t ≤ q := genericRadius_mul_le (by omega) hroot
   have htail : ∑ d ∈ D, 1 / ((q / d : ℕ) : ℝ) ^ (y + 1) ≤ 0.34 * 5120 ^ (1 - (N : ℝ) / 4) :=
     calc ∑ d ∈ D, 1 / ((q / d : ℕ) : ℝ) ^ (y + 1)
         ≤ 1 / (5120 : ℝ) ^ (y + 1) + 1 / (5120 : ℝ) ^ y / y :=
@@ -862,40 +847,23 @@ private theorem second_terms_le {N q y : ℕ} [NeZero q] {t : ℝ}
               le_div_iff₀ (Nat.cast_pos.mpr (Nat.pos_of_mem_properDivisors hdiv))]
             linarith
       _ = (1 / 5120 + 1 / (y : ℝ)) * (5120 : ℝ) ^ (-(y : ℝ)) := by
-          rw [Real.rpow_neg (by norm_num), Real.rpow_natCast, pow_succ, one_div, one_div,
-            mul_inv, div_eq_mul_inv]
-          ring
+          rw [Real.rpow_neg (by norm_num), Real.rpow_natCast, pow_succ]
+          field_simp
       _ ≤ 0.34 * (5120 : ℝ) ^ (-(y : ℝ)) := by
           gcongr
           linarith [one_div_le_one_div_of_le (by norm_num : (0 : ℝ) < 3) hy3]
-      _ ≤ 0.34 * 5120 ^ (1 - (N : ℝ) / 4) :=
-          mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith))
-            (by norm_num)
-  have hbase : 4.14 / (2560 : ℝ) ^ (1 / 4 : ℝ) ≤ 0.6 := by
-    refine le_of_pow_le_pow_left₀ (by decide : 4 ≠ 0) (by norm_num) ?_
-    rw [div_pow, ← Real.rpow_natCast ((2560 : ℝ) ^ (1 / 4 : ℝ)), ← Real.rpow_mul (by norm_num)]
-    norm_num
-  have h5120 : (5120 : ℝ) ^ ((N : ℝ) / 4) =
-      (2 : ℝ) ^ ((N : ℝ) / 4) * ((2560 : ℝ) ^ (1 / 4 : ℝ)) ^ N := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num),
-      show (1 / 4 : ℝ) * N = (N : ℝ) / 4 by ring, ← Real.mul_rpow zero_le_two (by norm_num)]
-    norm_num
-  rw [← mul_sum, ← mul_sum, show (2 : ℝ) ^ (-(N : ℝ) / 4) = 1 / (2 : ℝ) ^ ((N : ℝ) / 4) by
-    rw [neg_div, Real.rpow_neg zero_le_two, one_div], le_div_iff₀ (by positivity)]
-  calc 1 / 2 * (4.14 ^ N * ∑ d ∈ D, 1 / ((q / d : ℕ) : ℝ) ^ (y + 1)) * (2 : ℝ) ^ ((N : ℝ) / 4)
-      ≤ 1 / 2 * (4.14 ^ N * (0.34 * 5120 ^ (1 - (N : ℝ) / 4))) * (2 : ℝ) ^ ((N : ℝ) / 4) := by
-        gcongr
-    _ = 870.4 * (4.14 / (2560 : ℝ) ^ (1 / 4 : ℝ)) ^ N := by
-        rw [Real.rpow_sub (by norm_num), Real.rpow_one, h5120, div_pow]
-        have : (2 : ℝ) ^ ((N : ℝ) / 4) ≠ 0 := by positivity
-        have : ((2560 : ℝ) ^ (1 / 4 : ℝ)) ^ N ≠ 0 := by positivity
-        field_simp
-        ring
-    _ ≤ 870.4 * (0.6 : ℝ) ^ N := by gcongr
-    _ ≤ 870.4 * (0.6 : ℝ) ^ 16 :=
-        mul_le_mul_of_nonneg_left (pow_le_pow_of_le_one (by norm_num) (by norm_num) hN)
-          (by norm_num)
-    _ ≤ 1 := by norm_num
+      _ ≤ 0.34 * 5120 ^ (1 - (N : ℝ) / 4) := by real_log [hqtr']
+  have hbase : (4.14 : ℝ) ^ 4 / 2560 ≤ (0.6 : ℝ) ^ 4 := by norm_num
+  have hconst : (1 / 2 * (0.34 * 5120) : ℝ) * (0.6 : ℝ) ^ 16 ≤ 1 := by norm_num
+  have hsplit : (5120 : ℝ) = 2 * 2560 := by norm_num
+  have hdecay : (4.14 : ℝ) ^ N / (2560 : ℝ) ^ ((N : ℝ) / 4) ≤ (0.6 : ℝ) ^ 16 :=
+    le_trans (by real_log [hbase]) (pow_le_pow_of_le_one (by norm_num) (by norm_num) hN)
+  rw [← mul_sum, ← mul_sum]
+  calc 1 / 2 * (4.14 ^ N * ∑ d ∈ D, 1 / ((q / d : ℕ) : ℝ) ^ (y + 1))
+      ≤ 1 / 2 * (4.14 ^ N * (0.34 * 5120 ^ (1 - (N : ℝ) / 4))) := by gcongr
+    _ = (1 / 2 * (0.34 * 5120)) * ((4.14 : ℝ) ^ N / (2560 : ℝ) ^ ((N : ℝ) / 4)) *
+          (2 : ℝ) ^ (-(N : ℝ) / 4) := by real_log [hsplit]
+    _ ≤ (2 : ℝ) ^ (-(N : ℝ) / 4) := mul_le_of_le_one_left (by positivity) (by nlinarith)
 
 /-- Short-vector step of Paper 3, Lemma 19.1: a uniform `A ∈ (ZMod q)^{k × N}` has a nonzero
 vector in `Λ_q(A)` of norm below `genericRadius N q t` with probability at most
@@ -978,29 +946,35 @@ private theorem isGenericMatrix_of_no_short {N k q : ℕ} [NeZero q] (hN : 1 ≤
     rw [mul_comm] at htr
     exact (mul_le_mul_of_nonneg_left hmin (successiveMinimum_nonneg (kernelLattice A) N)).trans htr
   refine hbound.trans_eq ?_
-  dsimp only [r, genericRadius]
-  have hsq : √N * √N = (N : ℝ) := Real.mul_self_sqrt hN_pos.le
-  field_simp [hq_pos.ne', ht_pos.ne', (Real.sqrt_pos.mpr hN_pos).ne']
-  nlinarith [hsq]
+  dsimp only [r, genericRadius, t]
+  real_log
 
-/-- Paper 3, Lemma 19.1: a uniform matrix `A ∈ (ZMod q)^{k × N}` over any positive modulus `q`
-satisfies `IsGenericMatrix A` (injective transpose and `λ_N(Λ^⊥(A)) ≤ 20 √N q^{k / N}`) with
-probability at least `1 - 2^(2 - N / 4)`. -/
-theorem prob_isGenericMatrix_ge {N k q : ℕ} [NeZero q] (hN : 16 ≤ N) (hk : 1 ≤ k)
+/-- [AnthropicLattices2026P03], §19.1, Lemma 19.1 (pp. 77–78): a uniform matrix
+`A ∈ (ZMod q)^{k × N}` over any positive modulus `q` satisfies `IsGenericMatrix A` (injective
+transpose and `λ_N(Λ^⊥(A)) ≤ 20 √N q^{k / N}`) with probability at least `1 - 2^(2 - N / 4)`.
+The source conditions `q ≥ 2` and `1 ≤ k` follow automatically from `[NeZero q]`, `hN`, and
+`hroot`. -/
+theorem prob_isGenericMatrix_ge {N k q : ℕ} [NeZero q] (hN : 16 ≤ N)
     (hk' : (k : ℝ) ≤ (3 / 4 : ℝ) * N) (hroot : 2 ^ 8 * √N ≤ (q : ℝ) ^ ((k : ℝ) / N))
     (hlg : Real.logb 2 q ≤ 2 ^ N) :
     1 - (2 : ℝ) ^ (2 - (N : ℝ) / 4) ≤
       ((PMF.uniformOfFintype (Matrix (Fin k) (Fin N) (ZMod q))).toOuterMeasure
         {A | IsGenericMatrix A}).toReal := by
+  have hk : 1 ≤ k := by
+    by_contra hk0
+    have hk_eq : k = 0 := by omega
+    subst hk_eq
+    have hsqrt : (4 : ℝ) ≤ √N := Real.le_sqrt_of_sq_le (by cast_linarith)
+    simp only [Nat.cast_zero, zero_div, Real.rpow_zero] at hroot
+    linarith
   set t : ℝ := (q : ℝ) ^ ((k : ℝ) / N)
   have hdim_le : 4 * k ≤ 3 * N := by exact_mod_cast (by linarith : (4 * k : ℝ) ≤ 3 * N)
   have hN_pos : (0 : ℝ) < N := Nat.cast_pos.mpr (by omega)
   have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr (NeZero.pos q)
   have hq1 : (1 : ℝ) ≤ q := by exact_mod_cast NeZero.one_le (n := q)
-  have ht_pos : 0 < t := by positivity
   have ht_pow : t ^ N = (q : ℝ) ^ k := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul hq_pos.le, div_mul_cancel₀ _ hN_pos.ne',
-      Real.rpow_natCast]
+    dsimp only [t]
+    real_log
   have hlog : Real.log q ≤ 2 ^ N := by
     have hlog2 : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
     have hle : Real.log q ≤ Real.logb 2 q := by
@@ -1008,10 +982,7 @@ theorem prob_isGenericMatrix_ge {N k q : ℕ} [NeZero q] (hN : 16 ≤ N) (hk : 1
       nlinarith [Real.log_nonneg hq1]
     exact hle.trans hlg
   have hrad_lt : genericRadius N q t < q := by
-    have h5120 : 5120 * genericRadius N q t ≤ q := by
-      rw [genericRadius, show 5120 * (√N * ((q : ℝ) / t) / 20) = 2 ^ 8 * √N / t * q by ring]
-      exact mul_le_of_le_one_left hq_pos.le ((div_le_one ht_pos).mpr hroot)
-    linarith
+    linarith [genericRadius_mul_le (q := q) (by omega) hroot]
   let μ := PMF.uniformOfFintype (Matrix (Fin k) (Fin N) (ZMod q))
   have hsub : ∀ A ∈ ({A | IsGenericMatrix A}ᶜ : Set _),
       A ∈ {A | ∃ s ≠ 0, Aᵀ *ᵥ s = 0} ∨
@@ -1023,11 +994,9 @@ theorem prob_isGenericMatrix_ge {N k q : ℕ} [NeZero q] (hN : 16 ≤ N) (hk : 1
     exact hA (isGenericMatrix_of_no_short (by omega) hneither.1 hneither.2 hrad_lt)
   have htotal : (2 : ℝ) ^ (2 - (N : ℝ) / 4) =
       2 ^ (1 - (N : ℝ) / 4) + (2 ^ (-(N : ℝ) / 4) + 2 ^ (-(N : ℝ) / 4)) := by
-    rw [show (2 - (N : ℝ) / 4) = 2 + (-(N : ℝ) / 4) by ring,
-      show (1 - (N : ℝ) / 4) = 1 + (-(N : ℝ) / 4) by ring,
-      Real.rpow_add two_pos, Real.rpow_add two_pos]
-    norm_num
-    ring
+    have h1 : (2 : ℝ) ^ (2 - (N : ℝ) / 4) = 4 * (2 : ℝ) ^ (-(N : ℝ) / 4) := by real_log
+    have h2 : (2 : ℝ) ^ (1 - (N : ℝ) / 4) = 2 * (2 : ℝ) ^ (-(N : ℝ) / 4) := by real_log
+    linarith
   have hcompl : (μ.toOuterMeasure {A | IsGenericMatrix A}ᶜ).toReal ≤ 2 ^ (2 - (N : ℝ) / 4) := by
     rw [htotal]
     exact (Cslib.Probability.PMF.toOuterMeasure_toReal_le_add μ hsub).trans
@@ -1051,7 +1020,7 @@ private example : (3 / 4 : ℝ) ≤
     ((PMF.uniformOfFintype (Matrix (Fin 12) (Fin 16) (ZMod (2 ^ 16)))).toOuterMeasure
       {A | IsGenericMatrix A}).toReal := by
   have h := prob_isGenericMatrix_ge (N := 16) (k := 12) (q := 2 ^ 16)
-    (by decide) (by decide) (by norm_num)
+    (by decide) (by norm_num)
     (by
       have hsq : √((16 : ℕ) : ℝ) = 4 := by
         rw [show ((16 : ℕ) : ℝ) = 4 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
