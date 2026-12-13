@@ -24,10 +24,12 @@ table.
 
 ## Main definitions
 
+* `Cslib.Circuits.Boolean.parallelCode` combines two codes on disjoint inputs.
 * `Cslib.Circuits.Boolean.parallelFamilyCode`: raw code for a list of disjoint-input circuits.
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.parallelCode_code` identifies the code of a binary parallel circuit.
 * `Cslib.Circuits.Boolean.parallelFamilyCode_code`: exact agreement with
   `Circuit.parallelFamily` for every finite family.
 * `Cslib.Circuits.Boolean.computableInPolyTime_parallelFamilyCodeStep`: polynomial-time
@@ -50,6 +52,16 @@ local notation "Code" => List (Op × List ℕ) × List ℕ
     (compCode (leftInputs + rightInputs) left ([], List.range leftInputs))
     (compCode (leftInputs + rightInputs) right
       ([], (List.range rightInputs).map (leftInputs + ·)))
+
+/-- The parallel code has the gates of both codes. -/
+@[simp] theorem length_parallelCode (n p : ℕ) (a b : List (Op × List ℕ) × List ℕ) :
+    (parallelCode n p a b).1.length = a.1.length + b.1.length := by
+  simp [parallelCode]
+
+/-- The parallel code has the outputs of both codes. -/
+@[simp] theorem length_parallelCode_outputs (n p : ℕ) (a b : List (Op × List ℕ) × List ℕ) :
+    (parallelCode n p a b).2.length = a.2.length + b.2.length := by
+  simp [parallelCode]
 
 /-- Binary composition agrees with the encoding of the typed parallel circuit. -/
 theorem parallelCode_code {n m p q : ℕ}

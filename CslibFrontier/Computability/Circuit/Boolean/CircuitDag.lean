@@ -7,9 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Encoding.Combinators
 public import CslibFrontier.Computability.Circuit.Boolean.ParallelCode
-import CslibFrontier.Foundations.Data.List.BalancedFold
 
 /-!
 # Gate and output counts for shared Boolean circuit descriptions
@@ -32,16 +30,15 @@ hypotheses on the nodes and their wire maps.
 * `DagNode`: one construction step; `DagNode.children` lists the nodes it refers to.
 * `Dag`, `Dag.ChildrenEarlier` give a rooted list and the child ordering predicate.
 * `Dag.fold`: well-founded recursion over a `Dag`; `Dag.code`, `Dag.size` and `Dag.outputs` are
-  folds, and `Dag.inputs` is read from the node.
+  folds.
 
 ## Main results
 
 * `Dag.code_of_getElem?`: the code of a node is its construction applied to its children's codes.
-* Node-wise equations `Dag.code_comp`, `Dag.code_append`, `Dag.code_replicate`, … .
 * `Dag.size_eq_length`, `Dag.outputs_eq_length`: the arithmetic bookkeeping agrees with the code.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean
 
@@ -50,18 +47,18 @@ open Circuit
 /-! ### Abstract maps -/
 
 /-- Wire maps: output `j` of a wiring node described by `f` is wire `wire f j` of its input. -/
-class DagWireMap (W : Type) where
+class DagWireMap (W : Type*) where
   /-- The input wire read by output `j`. -/
   wire : W → ℕ → ℕ
 
 /-- Substitutions: output `j` of a substitution node described by `ρ` reads input `i` when
 `subst ρ j = .inl i`, and the constant `b` when `subst ρ j = .inr b`. -/
-class DagSubstMap (S : Type) where
+class DagSubstMap (S : Type*) where
   /-- The input or constant read by output `j`. -/
   subst : S → ℕ → ℕ ⊕ Bool
 
 /-- Families of raw codes: `member fam t` is the code of member `t`. -/
-class DagCodeFamily (F : Type) where
+class DagCodeFamily (F : Type*) where
   /-- The raw code of member `t`. -/
   member : F → ℕ → List (Op × List ℕ) × List ℕ
 
@@ -77,17 +74,18 @@ instance : DagCodeFamily (List (List (Op × List ℕ) × List ℕ)) := ⟨fun l 
 /-! ### Raw codes of the remaining combinators -/
 
 /-- The wire of a substitution output on `n` inputs: an input keeps its number, and the constants
-`false` and `true` are the two gates `n` and `n + 1` of `substituteCircuit`. -/
+`false` and `true` are the two gates `n` and `n + 1` in this raw convention. Agreement with
+`substituteCircuit` requires a separate proof. -/
 def dagSubstWire (n : ℕ) (x : ℕ ⊕ Bool) : ℕ :=
   x.elim id fun b => n + if b then 1 else 0
 
-/-- Gates of `propagateCircuit count` after `processed` records. -/
+/-- Raw propagation gates after `processed` records, without a typed circuit comparison. -/
 def dagPropagateGates (count : ℕ) : ℕ → List (Op × List ℕ)
   | 0 => [(.const false, [])]
   | j + 1 => dagPropagateGates count j ++
       [(.and, [count + j, 2 * count + 2 * j]), (.or, [j, 2 * count + 2 * j + 1])]
 
-/-- Raw code of `propagateCircuit count`. -/
+/-- Raw propagation code. Agreement with `propagateCircuit` is a separate question. -/
 def dagPropagateCode (count : ℕ) : List (Op × List ℕ) × List ℕ :=
   (dagPropagateGates count count, (List.range count).map fun j => 2 * count + 2 * (j + 1))
 
@@ -105,52 +103,11 @@ def dagPropagateCode (count : ℕ) : List (Op × List ℕ) × List ℕ :=
     (dagPropagateCode count).2.length = count := by
   simp [dagPropagateCode]
 
-theorem getElem?_dagPropagateGates (count processed g : ℕ) :
-    (dagPropagateGates count processed)[g]? =
-      if g = 0 then some (.const false, [])
-      else if g < 1 + 2 * processed then
-        let j := (g - 1) / 2
-        if (g - 1) % 2 = 0 then some (.and, [count + j, 2 * count + 2 * j])
-        else some (.or, [j, 2 * count + 2 * j + 1])
-      else none := by
-  induction processed with
-  | zero =>
-    cases g <;> simp [dagPropagateGates]
-  | succ m ih =>
-    rw [dagPropagateGates, List.getElem?_append, length_dagPropagateGates]
-    by_cases hlt : g < 1 + 2 * m
-    · rw [ite_eq_left hlt, ih]
-      by_cases h0 : g = 0
-      · simp [h0]
-      · simp [h0, hlt, show g < 1 + 2 * (m + 1) by omega]
-    · rw [ite_eq_right hlt]
-      by_cases hlt' : g < 1 + 2 * (m + 1)
-      · have hg : g = 1 + 2 * m ∨ g = 1 + 2 * m + 1 := by omega
-        rcases hg with rfl | rfl
-        · simp [hlt']
-        · simp only [hlt', ↓reduceIte, show 1 + 2 * m + 1 ≠ 0 by omega,
-            show 1 + 2 * m + 1 - (1 + 2 * m) = 1 by omega,
-            show (1 + 2 * m + 1 - 1) % 2 = 1 by omega,
-            show (1 + 2 * m + 1 - 1) / 2 = m by omega, List.getElem?_cons_succ,
-            List.getElem?_cons_zero, Nat.one_ne_zero]
-      · rw [List.getElem?_eq_none (by simp; omega)]
-        simp [show g ≠ 0 by omega, hlt']
-
-/-- The parallel code has the gates of both codes. -/
-@[simp] theorem length_parallelCode (n p : ℕ) (a b : List (Op × List ℕ) × List ℕ) :
-    (parallelCode n p a b).1.length = a.1.length + b.1.length := by
-  simp [parallelCode]
-
-/-- The parallel code has the outputs of both codes. -/
-@[simp] theorem length_parallelCode_outputs (n p : ℕ) (a b : List (Op × List ℕ) × List ℕ) :
-    (parallelCode n p a b).2.length = a.2.length + b.2.length := by
-  simp [parallelCode]
-
 /-! ### Nodes -/
 
 /-- One construction step of a `Dag`. Natural-number fields `d`, `c`, `a`, `b`, `op`, `unit`
 are node indices; `n` (and `p`) are input counts. -/
-inductive DagNode (W S F : Type) where
+inductive DagNode (W S F : Type*) where
   /-- An explicit code on `n` inputs. -/
   | leaf (n : ℕ) (code : List (Op × List ℕ) × List ℕ)
   /-- Member `t` of a code family, on `n` inputs. -/
@@ -178,10 +135,10 @@ inductive DagNode (W S F : Type) where
 
 namespace DagNode
 
-variable {W S F : Type}
+variable {W S F : Type*}
 
 /-- The nodes referred to by a node. -/
-def children : DagNode W S F → List ℕ
+@[expose] def children : DagNode W S F → List ℕ
   | .leaf .. | .gen .. | .wire .. | .subst .. | .pi .. | .propagate .. => []
   | .comp _ d c => [d, c]
   | .append _ c d => [c, d]
@@ -189,18 +146,10 @@ def children : DagNode W S F → List ℕ
   | .parallel _ _ a b => [a, b]
   | .balanced _ op unit _ _ => [op, unit]
 
-/-- The number of inputs of a node's circuit. -/
-def inputs : DagNode W S F → ℕ
-  | .leaf n _ | .gen n _ _ | .comp n _ _ | .append n _ _ | .wire n _ _ | .subst n _ _
-  | .pi n _ _ | .balanced n _ _ _ _ => n
-  | .replicate n k _ => k * n
-  | .parallel n p _ _ => n + p
-  | .propagate count => count + count
-
 variable [DagWireMap W] [DagSubstMap S] [DagCodeFamily F]
 
 /-- The code of a node, given the codes `get j` of the nodes it refers to. -/
-def eval (get : ℕ → List (Op × List ℕ) × List ℕ) :
+@[expose] def eval (get : ℕ → List (Op × List ℕ) × List ℕ) :
     DagNode W S F → List (Op × List ℕ) × List ℕ
   | .leaf _ cd => cd
   | .gen _ fam t => DagCodeFamily.member fam t
@@ -217,7 +166,7 @@ def eval (get : ℕ → List (Op × List ℕ) × List ℕ) :
   | .propagate count => dagPropagateCode count
 
 /-- The gate count of a node, given the gate counts `get j` of the nodes it refers to. -/
-def sizeStep (x : DagNode W S F) (get : ℕ → ℕ) : ℕ :=
+@[expose] def sizeStep (x : DagNode W S F) (get : ℕ → ℕ) : ℕ :=
   match x with
   | .leaf _ cd => cd.1.length
   | .gen _ fam t => (DagCodeFamily.member fam t).1.length
@@ -235,7 +184,7 @@ def sizeStep (x : DagNode W S F) (get : ℕ → ℕ) : ℕ :=
   | .propagate count => 1 + 2 * count
 
 /-- The output count of a node, given the output counts `get j` of the nodes it refers to. -/
-def outputsStep (x : DagNode W S F) (get : ℕ → ℕ) : ℕ :=
+@[expose] def outputsStep (x : DagNode W S F) (get : ℕ → ℕ) : ℕ :=
   match x with
   | .leaf _ cd => cd.2.length
   | .gen _ fam t => (DagCodeFamily.member fam t).2.length
@@ -300,7 +249,7 @@ end DagNode
 
 /-- Raw circuit constructions with sharing. `Dag.ChildrenEarlier` checks the order of children.
 The circuit described is that of node `root`. -/
-structure Dag (W S F : Type) where
+structure Dag (W S F : Type*) where
   /-- The construction steps, in an order in which children precede parents. -/
   nodes : List (DagNode W S F)
   /-- The node whose circuit is described. -/
@@ -308,10 +257,10 @@ structure Dag (W S F : Type) where
 
 namespace Dag
 
-variable {W S F : Type}
+variable {W S F : Type*}
 
 /-- Children precede parents: every node refers only to nodes with smaller indices. -/
-def ChildrenEarlier (D : Dag W S F) : Prop :=
+@[expose] def ChildrenEarlier (D : Dag W S F) : Prop :=
   ∀ i (hi : i < D.nodes.length), ∀ j ∈ D.nodes[i].children, j < i
 
 /-- Recursion over a `Dag`: the value at node `i` is `step` of node `i`, given the values at
@@ -322,12 +271,6 @@ def fold {α : Sort*} (D : Dag W S F) (step : DagNode W S F → (ℕ → α) →
   | none => junk
   | some x => step x fun j => if _h : j < i then D.fold step junk j else junk
 termination_by i
-
-/-- The number of inputs of node `i` (zero for a missing node). -/
-def inputs (D : Dag W S F) (i : ℕ) : ℕ :=
-  match D.nodes[i]? with
-  | none => 0
-  | some x => x.inputs
 
 variable [DagWireMap W] [DagSubstMap S] [DagCodeFamily F]
 
@@ -342,10 +285,6 @@ def size (D : Dag W S F) : ℕ → ℕ :=
 /-- The output count of node `i`, computed without the code. -/
 def outputs (D : Dag W S F) : ℕ → ℕ :=
   D.fold DagNode.outputsStep 0
-
-/-- The raw code of the root. -/
-def rootCode (D : Dag W S F) : List (Op × List ℕ) × List ℕ :=
-  D.code D.root
 
 /-! #### Unfolding -/
 
@@ -394,72 +333,6 @@ theorem code_of_getElem?_eq_none (D : Dag W S F) {i : ℕ} (h : D.nodes[i]? = no
     D.code i = ([], []) :=
   D.fold_of_getElem?_eq_none _ _ h
 
-/-! #### Node-wise code equations -/
-
-section NodeCode
-
-variable (D : Dag W S F) {i : ℕ}
-
-/-- The code of an explicit leaf. -/
-theorem code_leaf {n : ℕ} {c : List (Op × List ℕ) × List ℕ}
-    (h : D.nodes[i]? = some (.leaf n c)) : D.code i = c :=
-  D.code_of_getElem? h (by simp [DagNode.children])
-
-/-- The code of a family member. -/
-theorem code_gen {n t : ℕ} {fam : F} (h : D.nodes[i]? = some (.gen n fam t)) :
-    D.code i = DagCodeFamily.member fam t :=
-  D.code_of_getElem? h (by simp [DagNode.children])
-
-/-- The code of a composition node is `compCode` of its children's codes. -/
-theorem code_comp {n d c : ℕ} (h : D.nodes[i]? = some (.comp n d c)) (hd : d < i) (hc : c < i) :
-    D.code i = compCode n (D.code d) (D.code c) :=
-  D.code_of_getElem? h (by simp [DagNode.children, hd, hc])
-
-/-- The code of an append node is `appendCode` of its children's codes. -/
-theorem code_append {n c d : ℕ} (h : D.nodes[i]? = some (.append n c d)) (hc : c < i)
-    (hd : d < i) : D.code i = appendCode n (D.code c) (D.code d) :=
-  D.code_of_getElem? h (by simp [DagNode.children, hd, hc])
-
-/-- The code of a replication node is `replicateCode` of its child's code. -/
-theorem code_replicate {n k c : ℕ} (h : D.nodes[i]? = some (.replicate n k c)) (hc : c < i) :
-    D.code i = replicateCode n k (D.code c) :=
-  D.code_of_getElem? h (by simp [DagNode.children, hc])
-
-/-- The code of a parallel node is `parallelCode` of its children's codes. -/
-theorem code_parallel {n p a b : ℕ} (h : D.nodes[i]? = some (.parallel n p a b)) (ha : a < i)
-    (hb : b < i) : D.code i = parallelCode n p (D.code a) (D.code b) :=
-  D.code_of_getElem? h (by simp [DagNode.children, ha, hb])
-
-/-- The code of a wiring node lists the selected wires. -/
-theorem code_wire {n m : ℕ} {f : W} (h : D.nodes[i]? = some (.wire n m f)) :
-    D.code i = ([], (List.range m).map (DagWireMap.wire f)) :=
-  D.code_of_getElem? h (by simp [DagNode.children])
-
-/-- The code of a substitution node has the two constant gates and lists the selected wires. -/
-theorem code_subst {n m : ℕ} {ρ : S} (h : D.nodes[i]? = some (.subst n m ρ)) :
-    D.code i = ([(.const false, []), (.const true, [])],
-      (List.range m).map fun j => dagSubstWire n (DagSubstMap.subst ρ j)) :=
-  D.code_of_getElem? h (by simp [DagNode.children])
-
-/-- The code of a family node is `appendCodes` of the members' codes. -/
-theorem code_pi {n k : ℕ} {fam : F} (h : D.nodes[i]? = some (.pi n k fam)) :
-    D.code i = appendCodes n ((List.range k).map (DagCodeFamily.member fam)) :=
-  D.code_of_getElem? h (by simp [DagNode.children])
-
-/-- The code of a balanced node combines the members' codes with its children's codes. -/
-theorem code_balanced {n op unit k : ℕ} {fam : F}
-    (h : D.nodes[i]? = some (.balanced n op unit k fam)) (hop : op < i) (hunit : unit < i) :
-    D.code i = balancedCode n (D.code op) (D.code unit)
-      ((List.range k).map (DagCodeFamily.member fam)) :=
-  D.code_of_getElem? h (by simp [DagNode.children, hop, hunit])
-
-/-- The code of a propagation node is `dagPropagateCode count`. -/
-theorem code_propagate {count : ℕ} (h : D.nodes[i]? = some (.propagate count)) :
-    D.code i = dagPropagateCode count :=
-  D.code_of_getElem? h (by simp [DagNode.children])
-
-end NodeCode
-
 /-! #### Arithmetic bookkeeping -/
 
 private theorem fold_count (D : Dag W S F)
@@ -492,21 +365,17 @@ theorem outputs_eq_length (D : Dag W S F) (i : ℕ) : D.outputs i = (D.code i).2
 
 omit [DagWireMap W] [DagSubstMap S] in
 /-- The arithmetic gate count of a node in terms of its children's. -/
-theorem size_of_getElem? {D : Dag W S F} (hD : D.ChildrenEarlier) {i : ℕ} {x : DagNode W S F}
-    (h : D.nodes[i]? = some x) : D.size i = x.sizeStep D.size :=
-  D.fold_of_getElem? _ _ h (fun _ => hD.lt h) fun _ _ => x.sizeStep_congr
+theorem size_of_getElem? (D : Dag W S F) {i : ℕ} {x : DagNode W S F}
+    (h : D.nodes[i]? = some x) (hc : ∀ j ∈ x.children, j < i) :
+    D.size i = x.sizeStep D.size :=
+  D.fold_of_getElem? _ _ h hc fun _ _ => x.sizeStep_congr
 
 omit [DagWireMap W] [DagSubstMap S] in
 /-- The arithmetic output count of a node in terms of its children's. -/
-theorem outputs_of_getElem? {D : Dag W S F} (hD : D.ChildrenEarlier) {i : ℕ} {x : DagNode W S F}
-    (h : D.nodes[i]? = some x) : D.outputs i = x.outputsStep D.outputs :=
-  D.fold_of_getElem? _ _ h (fun _ => hD.lt h) fun _ _ => x.outputsStep_congr
-
-omit [DagWireMap W] [DagSubstMap S] [DagCodeFamily F] in
-/-- The input count of a present node. -/
-theorem inputs_of_getElem? (D : Dag W S F) {i : ℕ} {x : DagNode W S F}
-    (h : D.nodes[i]? = some x) : D.inputs i = x.inputs := by
-  rw [inputs, h]
+theorem outputs_of_getElem? (D : Dag W S F) {i : ℕ} {x : DagNode W S F}
+    (h : D.nodes[i]? = some x) (hc : ∀ j ∈ x.children, j < i) :
+    D.outputs i = x.outputsStep D.outputs :=
+  D.fold_of_getElem? _ _ h hc fun _ _ => x.outputsStep_congr
 
 end Dag
 
