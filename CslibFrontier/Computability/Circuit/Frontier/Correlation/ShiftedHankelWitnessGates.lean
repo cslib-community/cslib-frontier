@@ -36,8 +36,9 @@ fixed linear cap on binary gates then bounds the graph order uniformly in the hi
 
 ## Main results
 
-* `Cslib.Circuits.Frontier.eventually_abs_correlation_shiftedHankelWitnessFamily_le`
-  gives a gate bound at every sufficiently large input length for the explicit family.
+* `Cslib.Circuits.Frontier.eventually_abs_correlation_shiftedHankelWitnessFamily_le_best`
+  gives the pointwise best residual bound at every sufficiently large input length for the
+  explicit family, under the exact gate coefficient `1 + 9 / (5d)`.
 -/
 
 public section
@@ -747,13 +748,14 @@ theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le_linearDegreeRat
 
 /-- The pointwise best of the quadratic- and linear-in-`d` residual estimates for the explicit
 witness family. Thus the established small-`d` rate is retained while the asymptotic exponent
-improves from order `N / (d^3 log d)` to order `N / (d^2 log d)`. -/
+improves from order `N / (d^3 log d)` to order `N / (d^2 log d)`. The headline endpoint uses
+the exact gate coefficient `1 + 9 / (5d)`; the internal estimates retain a harmless fixed slack. -/
 theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le_best
     {d : ℕ} (hd : 1 ≤ d) (K : ℕ) :
     ∀ᶠ N : ℕ in atTop, ∀ (w : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
       (Acc : Set Bool) (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
       c.multiarySize ≤ K * N →
-      (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
+      (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 9 / 5 * N →
       ∀ δ : ℝ, 0 ≤ δ →
       (∑ x : Fin N → Bool,
         (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
@@ -770,7 +772,9 @@ theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le_best
     eventually_abs_correlation_shiftedHankelWitnessFamily_le_linearDegreeRate hd K]
       with N hquadratic hlinear
   intro w σ I Acc c hf hK hs δ hδ ht
-  exact le_min (hquadratic w σ I Acc c hf hK hs δ hδ ht)
-    (hlinear w σ I Acc c hf hK hs δ hδ ht)
+  have hs' : (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N := by
+    linarith [Nat.cast_nonneg (α := ℝ) N]
+  exact le_min (hquadratic w σ I Acc c hf hK hs' δ hδ ht)
+    (hlinear w σ I Acc c hf hK hs' δ hδ ht)
 
 end Cslib.Circuits.Frontier
