@@ -1030,7 +1030,7 @@ theorem BSSMachine.toOrdBSSMachine_run_of_halted {R : Type u} [Field R] [LinearO
     M.toOrdBSSMachine.run (5 * fuel) x = .halted y :=
   toOrdBSSMachine_sim M fuel (M.initState x) (fun _ => 0) y (fun _ => rfl) h
 
-/-! ### Section 5: Ordered BSS classes and unconditional separations (`FP_R^≤ ⊊ ∑·FP_R^≤`) -/
+/-! ### Section 5: Ordered BSS classes and inclusions -/
 
 /-- Uniform ordered polynomial-time BSS function class `FP_R^≤` ([BlumShubSmale1989;
 Burgisser2000], specialization of `FP_BSS R PosBranch`). -/
@@ -1058,12 +1058,12 @@ variable (R : Type u) [Field R] [LinearOrder R] [IsStrictOrderedRing R]
 
 theorem FP_BSS_subset_FP_OrdBSS : FP_BSS R ⊆ FP_OrdBSS R := by
   rintro f ⟨hdim, M, T, hT, hrun⟩
-  exact ⟨hdim, M.toOrdBSSMachine, fun n => 5 * T n, (PolynomiallyBounded.const 5).mul hT,
+  exact ⟨hdim, M.toOrdBSSMachine, fun m => 5 * T m, (PolynomiallyBounded.const 5).mul hT,
     fun n x => M.toOrdBSSMachine_run_of_halted (hrun n x)⟩
 
 theorem SumFP_BSS_subset_SumFP_OrdBSS : SumFP_BSS R ⊆ SumFP_OrdBSS R := by
-  rintro f ⟨hdim, w, M, T, hw, hT, hsum⟩
-  refine ⟨hdim, w, M.toOrdBSSMachine, fun n => 5 * T n, hw, (PolynomiallyBounded.const 5).mul hT,
+  rintro f ⟨hdim, w, M, T, hT, hsum⟩
+  refine ⟨hdim, w, M.toOrdBSSMachine, fun m => 5 * T m, (PolynomiallyBounded.const 5).mul hT,
     fun n x => ?_⟩
   obtain ⟨v, hv, hfeq⟩ := hsum n x
   exact ⟨v, fun e => M.toOrdBSSMachine_run_of_halted (hv e), hfeq⟩
