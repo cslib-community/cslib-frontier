@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeContraction
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntervalOrder
-public import CslibFrontier.Foundations.GroupTheory.Perm.RemoveTwo
+public import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 
 /-!
 # The two retained blocks at a contracted edge

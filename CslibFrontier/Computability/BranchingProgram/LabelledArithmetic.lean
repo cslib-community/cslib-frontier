@@ -222,7 +222,7 @@ private theorem trace_build (A : Type*) [CommRing A] [Algebra R A] (val : L → 
   | _, target, _, _ => by
     change (((Program.empty : Program (arithSignature R) N 0).gate _).gate _).trace _ _
       (Circuits.Wire.gate (Fin.last 0)).castSucc = 1
-    rw [Program.trace_gate_castSucc]
+    rw [Program.trace_gate_castSucc, Program.trace_gate_last]
     exact map_one _
   | _, node P edges, v, hv => by
     induction v using Fin.lastCases with

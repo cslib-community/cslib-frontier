@@ -20,9 +20,9 @@ power series term by term.
 
 * `Real.sinh_le_mul_exp_half_sq`: `sinh x ≤ x · exp (x² / 2)` for `x ≥ 0`.
 * `Real.cosh_add_mul_sinh_le_exp`: `cosh s + m · sinh s ≤ exp (m s + s² / 2)` for `m, s ≥ 0`.
-* `Real.tanh_nonneg_iff`: `0 ≤ tanh x ↔ 0 ≤ x`.
-* `Real.sinh_le_mul_cosh`, `Real.tanh_le_self`: `sinh x ≤ x · cosh x` and `tanh x ≤ x` for
-  `x ≥ 0`.
+* `Cslib.ForMathlib.Real.tanh_nonneg_iff`: `0 ≤ tanh x ↔ 0 ≤ x`.
+* `Real.sinh_le_mul_cosh`, `Cslib.ForMathlib.Real.tanh_le_self`: `sinh x ≤ x · cosh x` and
+  `tanh x ≤ x` for `x ≥ 0`.
 * `Real.tanh_half_eq_exp_sub_one_div`: `tanh (x / 2) = (exp x - 1) / (exp x + 1)`.
 * `Real.tanh_half_le_exp_sub_one`: `tanh (x / 2) ≤ exp x - 1` for `x ≥ 0`.
 -/
@@ -69,6 +69,12 @@ theorem sinh_le_mul_cosh {x : ℝ} (hx : 0 ≤ x) : sinh x ≤ x * cosh x := by
   rw [pow_succ, mul_div_assoc', mul_comm x]
   gcongr
 
+end Real
+
+open Real
+
+namespace Cslib.ForMathlib.Real
+
 /-- `tanh x` is nonnegative exactly when `x` is. -/
 theorem tanh_nonneg_iff {x : ℝ} : 0 ≤ tanh x ↔ 0 ≤ x := by
   rw [tanh_eq_sinh_div_cosh, le_div_iff₀ (cosh_pos x), zero_mul, sinh_eq, le_div_iff₀ two_pos,
@@ -79,6 +85,10 @@ theorem tanh_nonneg_iff {x : ℝ} : 0 ≤ tanh x ↔ 0 ≤ x := by
 theorem tanh_le_self {x : ℝ} (hx : 0 ≤ x) : tanh x ≤ x := by
   rw [tanh_eq_sinh_div_cosh, div_le_iff₀ (cosh_pos x)]
   exact sinh_le_mul_cosh hx
+
+end Cslib.ForMathlib.Real
+
+namespace Real
 
 /-- `tanh (x / 2) = (exp x - 1) / (exp x + 1)`. -/
 theorem tanh_half_eq_exp_sub_one_div (x : ℝ) : tanh (x / 2) = (exp x - 1) / (exp x + 1) := by

@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Probability.Option
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -44,7 +45,7 @@ def SelfReducible.atWitnessPrecision (R : SelfReducible enc W)
 precision. There are at most `2 ^ R.len x` witnesses, and the common reference mass is the
 reciprocal of their number. -/
 theorem SelfReducible.isFPAUS_atWitnessPrecision (R : SelfReducible enc W)
-    (hppt : IsPPTOn (encProd enc encUnary) (encOption encBits) (Function.uncurry S))
+    (hppt : IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry S))
     (hvalid : ∀ x q w, w ∉ W x → ProbComp.eval (S x q) (some w) = 0)
     (hclose : ∀ x q, CloseTo (ProbComp.eval (S x q)) (uniformWitness (W x))
       (ENNReal.ofReal ((1 / 2 : ℝ) ^ q))) :
@@ -126,16 +127,13 @@ private theorem retrySampler_masses (S : α → ℕ → ProbComp (Option (List B
   rw [ProbComp.eval_map]
   change (r.map Option.join) none = _ ∧ ∀ w, (r.map Option.join) (some w) = _
   constructor
-  · rw [PMF.map_apply, tsum_eq_single none]
-    · simpa using hnone
-    · rintro (_ | _ | w) h <;> simp [hsome] at *
+  · rw [PMF.map_apply_eq_of_unique r (f := Option.join) (a₀ := none) (b := none) rfl
+      fun o ho h => by rcases o with _ | _ | w <;> simp_all [PMF.mem_support_iff]]
+    exact hnone
   · intro w
-    rw [PMF.map_apply, tsum_eq_single (some (some w))]
-    · simpa using hsome (some w)
-    · rintro (_ | _ | v) hv
-      · simp
-      · simp
-      · simp [show w ≠ v from fun e => hv (by simp [e])]
+    rw [PMF.map_apply_eq_of_unique r (f := Option.join) (a₀ := some (some w)) (b := some w) rfl
+      fun o _ h => by rcases o with _ | _ | v <;> simp_all]
+    exact hsome (some w)
 
 /-- Retrying turns JVV's per-witness relative accuracy and bounded failure into an additive
 total-variation guarantee. -/
@@ -191,13 +189,15 @@ theorem IsFPAUS.closeTo_retrySampler (hS : IsFPAUS enc W S) (x : α) (q : ℕ) :
 
 /-- The bounded retry and its extra precision preserve strict polynomial running time. -/
 theorem IsFPAUS.isPPTOn_retrySampler (hS : IsFPAUS enc W S) :
-    IsPPTOn (encProd enc encUnary) (encOption encBits) (Function.uncurry (retrySampler S)) := by
+    IsPPTOn (encProd enc encUnary) (encSilentOption encBits)
+      (Function.uncurry (retrySampler S)) := by
   have hprec : ComputableInPolyTime (fun a : α × ℕ => a.2 + 2) (encProd enc encUnary) encUnary := by
     fun_prop
   have hp := hS.isPPTOn.preprocess ((ComputableInPolyTime.fst enc encUnary).prod hprec)
-  have hj : ComputableInPolyTime (Option.join (α := List Bool)) (encOption (encOption encBits))
-      (encOption encBits) :=
-    ((ComputableInPolyTime.optionGetD (encOption encBits)).comp
+  have hj : ComputableInPolyTime (Option.join (α := List Bool))
+    (encSilentOption (encSilentOption encBits))
+      (encSilentOption encBits) :=
+    ((ComputableInPolyTime.optionGetD (encSilentOption encBits)).comp
       (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const none))).of_enc_eq fun o => by
         cases o <;> rfl
   exact (hp.retry (good := fun o : Option (List Bool) => o.isSome) (by fun_prop) hprec).map hj

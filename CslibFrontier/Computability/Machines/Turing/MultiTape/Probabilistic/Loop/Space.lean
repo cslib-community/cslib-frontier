@@ -19,9 +19,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 Every round of a `RunsWords` phase starts from a `wordsCfg` (where every work-tape head sits at
 position `0`), runs for at most `t` steps (moving each head by at most `1` cell per step, so all
 heads stay in `window t`), and halts in a `wordsCfg` (returning all work-tape heads back to `0`).
-Repeating such a phase any number of `rounds` via `Turing.MultiTapePTM.repeatUntilBlank` therefore
-keeps every work-tape head inside `window t` along every prefix of every branch, regardless of how
-large `rounds` is.
+Repeating such a phase via `Turing.MultiTapeMachine.repeatUntilBlank` keeps every work-tape head
+inside `window t` along every prefix of every branch, for any number of `rounds`.
 
 ## Main results
 
@@ -40,6 +39,7 @@ public section
 namespace Turing.MultiTapePTM
 
 open Cslib Cslib.Probability MultiTapeMachine MultiTapeTM
+open MultiTapeMachine.RepeatUntilBlank (checkAction runConfig)
 
 section Helpers
 
@@ -78,28 +78,6 @@ private theorem natAbs_workTapePos_replay_le (M : MultiTapePTM k Bool State)
 
 private noncomputable def emptyOracle : Empty × List Bool → StateT Unit PMF (List Bool) :=
   fun q => q.1.elim
-
-/-- Running an oracle configuration with an `Empty` operation signature samples its closed run. -/
-theorem runOracleConfigFrom_empty (M : MultiTapePTM k Bool State) (fuel : ℕ)
-    (cfg : Config k Bool State Empty x) :
-    M.runOracleConfigFrom fuel cfg = ProbOracleComp.sample (M.runClosedConfigFrom fuel cfg) := by
-  simp only [runOracleConfigFrom, runClosedConfigFrom, runConfigFrom, ProbOracleComp.sample,
-    OracleComp.substitute_eq_interpret, MultiTapeMachine.interpret_runConfigFrom]
-  congr 2 with op : 1
-  exact op.elim
-
-/-- Every supported outcome of a closed word phase has halted when its clock expires. -/
-theorem runsWords_closed_halted {ws₀ : Fin k → List Bool} {out₀ : List Bool} {t : ℕ}
-    {α : Type} {prog : ProbOracleComp (fun _ : Empty × List Bool => List Bool) α}
-    {ws₁ : α → Fin k → List Bool} {emit : α → List Bool}
-    (M : MultiTapePTM k Bool State)
-    (h : M.RunsWords x ws₀ out₀ t prog ws₁ emit)
-    (cfg : Config k Bool State Empty x)
-    (htapes : cfg.tapes = wordsCfg x (some M.initial) ws₀ out₀) :
-    ∀ final ∈ (ProbComp.eval (M.runClosedConfigFrom t cfg)).support,
-      final.tapes.state = none := by
-  simpa only [runOracleConfigFrom_empty, ProbOracleComp.runWith_sample, PMF.support_map,
-    Set.forall_mem_image] using h.halted emptyOracle () cfg htapes (fun op => op.elim)
 
 private theorem runsWords_closed_completed {ws₀ : Fin k → List Bool} {out₀ : List Bool} {t : ℕ}
     {α : Type} {prog : ProbOracleComp (fun _ : Empty × List Bool => List Bool) α}
@@ -157,29 +135,31 @@ private def splitUntilHalted (M : MultiTapePTM k Bool State)
 /-- With a fixed coin, a running round of `repeatUntilBlank` steps as its body. -/
 theorem step_withCoin_repeatUntilBlank_live (i : Fin k) (body : MultiTapePTM k Bool State)
     (bit : Bool) (c : Config k Bool State Empty x) (hlive : c.tapes.state ≠ none) :
-    ((repeatUntilBlank i body).withCoin bit).step (RepeatUntilBlank.runConfig c) =
-      RepeatUntilBlank.runConfig ((body.withCoin bit).step c) := by
+    (withCoin (repeatUntilBlank i body) bit).step (runConfig c) =
+      runConfig ((body.withCoin bit).step c) := by
   obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp hlive
   rw [Config.eq_iff_tapes_eq]
-  have hstate : (RepeatUntilBlank.runConfig c).tapes.state = some (.inl q) := by
-    simp only [RepeatUntilBlank.runConfig, Cfg.mapState, hq, handOver, Option.elim_some]
-  have hinp : (RepeatUntilBlank.runConfig c).tapes.inputSymbol = c.tapes.inputSymbol := rfl
-  have hwork : (RepeatUntilBlank.runConfig c).tapes.workTapeSymbols =
+  have hstate : (runConfig c).tapes.state = some (.inl q) := by
+    simp only [runConfig, Cfg.mapState, hq, handOver, Option.elim_some]
+  have hinp : (runConfig c).tapes.inputSymbol = c.tapes.inputSymbol := rfl
+  have hwork : (runConfig c).tapes.workTapeSymbols =
       c.tapes.workTapeSymbols := rfl
-  simp only [MultiTapeMachine.step, withCoin, repeatUntilBlank, hstate, hq, hinp, hwork,
-    Subsingleton.elim (RepeatUntilBlank.runConfig c).answerSymbols c.answerSymbols]
+  have hmap {A B : Type} (f : A → B) (v : ReaderT Bool Id A) :
+      (f <$> v) bit = f (v bit) := rfl
+  simp only [MultiTapeMachine.step, withCoin, MultiTapeMachine.repeatUntilBlank,
+    hstate, hq, hinp, hwork, Subsingleton.elim (runConfig c).answerSymbols c.answerSymbols,
+    hmap]
   cases body.tr q c.tapes.inputSymbol c.tapes.workTapeSymbols c.answerSymbols bit with
   | step action symbol move =>
-    simp only [RepeatUntilBlank.runAction, RepeatUntilBlank.runConfig, Config.step,
-      Turing.Action.apply, Cfg.mapState]
+    exact rfl
   | query op _ => exact op.elim
 
 private theorem splitUntilHalted_spec (i : Fin k) (body : MultiTapePTM k Bool State)
     (c : Config k Bool State Empty x) (coins : List Bool) :
     let pair := splitUntilHalted body c coins
     coins = pair.1 ++ pair.2 ∧
-      (repeatUntilBlank i body).runClosedConfigFromCoins pair.1 (RepeatUntilBlank.runConfig c) =
-        RepeatUntilBlank.runConfig (body.runClosedConfigFromCoins pair.1 c) ∧
+      runClosedConfigFromCoins (repeatUntilBlank i body) pair.1 (runConfig c) =
+        runConfig (body.runClosedConfigFromCoins pair.1 c) ∧
       (pair.2 = [] ∨ (body.runClosedConfigFromCoins pair.1 c).tapes.state = none) := by
   fun_induction splitUntilHalted body c coins with
   | case1 => -- no coins
@@ -197,32 +177,34 @@ theorem step_withCoin_repeatUntilBlank_check_nil (i : Fin k)
     (body : MultiTapePTM k Bool State) (bit : Bool) (ws : Fin k → List Bool) (out₀ : List Bool)
     (hi : ws i = []) (c : Config k Bool (State ⊕ Unit) Empty x)
     (hc : c.tapes = wordsCfg x (some (.inr ())) ws out₀) :
-    ((repeatUntilBlank i body).withCoin bit).step c =
+    (withCoin (repeatUntilBlank i body) bit).step c =
       { tapes := wordsCfg x none ws out₀, channels := Empty.elim } := by
   rw [Config.eq_iff_tapes_eq]
   have hsym : c.tapes.workTapeSymbols i = none := by
     simp only [hc, Cfg.workTapeSymbols, wordsCfg, tapeOfList_zero, hi, List.head?_nil]
-  simp only [MultiTapeMachine.step, withCoin, repeatUntilBlank,
-    (hc ▸ rfl : c.tapes.state = some (.inr ())),
-    RepeatUntilBlank.checkAction, hsym, Option.map_none, Config.step]
-  rw [hc, RepeatUntilBlank.apply_idle_wordsCfg]
+  have hpure {A : Type} (a : A) : (pure a : ReaderT Bool Id A) bit = a := rfl
+  simp only [MultiTapeMachine.step, withCoin, MultiTapeMachine.repeatUntilBlank,
+    hpure, (hc ▸ rfl : c.tapes.state = some (.inr ())),
+    checkAction, hsym, Option.map_none, Config.step_idle]
+  rw [hc, withState_wordsCfg]
 
 /-- With a fixed coin, the blank test on a non-empty word restarts the body. -/
 theorem step_withCoin_repeatUntilBlank_check_ne_nil (i : Fin k)
     (body : MultiTapePTM k Bool State) (bit : Bool) (ws : Fin k → List Bool) (out₀ : List Bool)
     (hi : ws i ≠ []) (c : Config k Bool (State ⊕ Unit) Empty x)
     (hc : c.tapes = wordsCfg x (some (.inr ())) ws out₀) :
-    ((repeatUntilBlank i body).withCoin bit).step c =
-      RepeatUntilBlank.runConfig
+    (withCoin (repeatUntilBlank i body) bit).step c =
+      runConfig
         { tapes := wordsCfg x (some body.initial) ws out₀, channels := Empty.elim } := by
   obtain ⟨b, _, hb⟩ := List.exists_cons_of_ne_nil hi
   rw [Config.eq_iff_tapes_eq]
   have hsym : c.tapes.workTapeSymbols i = some b := by
     simp only [hc, Cfg.workTapeSymbols, wordsCfg, tapeOfList_zero, hb, List.head?_cons]
-  simp only [MultiTapeMachine.step, withCoin, repeatUntilBlank,
-    (hc ▸ rfl : c.tapes.state = some (.inr ())),
-    RepeatUntilBlank.checkAction, hsym, Option.map_some, Config.step, RepeatUntilBlank.runConfig]
-  rw [hc, RepeatUntilBlank.apply_idle_wordsCfg]
+  have hpure {A : Type} (a : A) : (pure a : ReaderT Bool Id A) bit = a := rfl
+  simp only [MultiTapeMachine.step, withCoin, MultiTapeMachine.repeatUntilBlank,
+    hpure, (hc ▸ rfl : c.tapes.state = some (.inr ())),
+    checkAction, hsym, Option.map_some, Config.step_idle, runConfig]
+  rw [hc, withState_wordsCfg]
   simp only [mapState_wordsCfg, handOver, Option.elim_some]
 
 private theorem repeatUntilBlank_round_mem_window (i : Fin k) {body : MultiTapePTM k Bool State}
@@ -235,16 +217,16 @@ private theorem repeatUntilBlank_round_mem_window (i : Fin k) {body : MultiTapeP
     (hnext : ∀ s' bit rest (c : Config k Bool (State ⊕ Unit) Empty x),
       (s', ()) ∈ (ProbOracleComp.runWith emptyOracle prog ()).support →
       c.tapes = wordsCfg x (some (.inr ())) (ws s') out₀ →
-      ((repeatUntilBlank i body).runClosedConfigFromCoins rest
-        (((repeatUntilBlank i body).withCoin bit).step c)).tapes.workTapePos j ∈ window t) :
-    ((repeatUntilBlank i body).runClosedConfigFromCoins cs
-      (RepeatUntilBlank.runConfig cfg)).tapes.workTapePos j ∈ window t := by
+      (runClosedConfigFromCoins (repeatUntilBlank i body) rest
+        ((withCoin (repeatUntilBlank i body) bit).step c)).tapes.workTapePos j ∈ window t) :
+    (runClosedConfigFromCoins (repeatUntilBlank i body) cs
+      (runConfig cfg)).tapes.workTapePos j ∈ window t := by
   obtain ⟨happ, hrep, hpost⟩ := splitUntilHalted_spec i body cfg cs
   set before := (splitUntilHalted body cfg cs).1
   set after := (splitUntilHalted body cfg cs).2
   rw [happ, replay_append, hrep]
   rcases after with _ | ⟨bit, rest⟩
-  · simp only [runClosedConfigFromCoins, List.foldl_nil, RepeatUntilBlank.runConfig,
+  · simp only [runClosedConfigFromCoins, List.foldl_nil, runConfig,
       Cfg.mapState]
     exact workTapePos_runsWords_mem_window body hbody cfg hcfg before j
   · obtain ⟨s', hs', htapes'⟩ := runsWords_closed_completed body hbody cfg hcfg before
@@ -252,7 +234,7 @@ private theorem repeatUntilBlank_round_mem_window (i : Fin k) {body : MultiTapeP
     rw [List.append_nil] at htapes'
     rw [runClosedConfigFromCoins, List.foldl_cons]
     refine hnext s' bit rest _ hs' ?_
-    simp only [RepeatUntilBlank.runConfig, htapes', mapState_wordsCfg, handOver_none]
+    simp only [runConfig, htapes', mapState_wordsCfg, handOver_none]
 
 /-- **Round-independent head window for `repeatUntilBlank`.** Under the closed `RunsWords`
 invariants of `RunsWords.repeatUntilBlank` with per-round step bound `t`, every fixed-coin replay of
@@ -278,13 +260,13 @@ theorem workTapePos_repeatUntilBlank_mem_window (i : Fin k)
     (cfg₀ : Config k Bool State Empty x)
     (hcfg₀ : cfg₀.tapes = wordsCfg x (some body.initial) (ws s₀) out₀)
     (coins : List Bool) (j : Fin k) :
-    ((repeatUntilBlank i body).runClosedConfigFromCoins coins
-      (RepeatUntilBlank.runConfig cfg₀)).tapes.workTapePos j ∈ window t := by
+    (runClosedConfigFromCoins (repeatUntilBlank i body) coins
+      (runConfig cfg₀)).tapes.workTapePos j ∈ window t := by
   suffices ∀ m n s (cfg : Config k Bool State Empty x) (cs : List Bool),
       n + m = rounds → invariant n s →
       cfg.tapes = wordsCfg x (some body.initial) (ws s) out₀ →
-      ((repeatUntilBlank i body).runClosedConfigFromCoins cs
-        (RepeatUntilBlank.runConfig cfg)).tapes.workTapePos j ∈ window t from
+      (runClosedConfigFromCoins (repeatUntilBlank i body) cs
+        (runConfig cfg)).tapes.workTapePos j ∈ window t from
     this rounds 0 s₀ cfg₀ coins (Nat.zero_add _) hbase hcfg₀
   intro m
   induction m with
@@ -346,7 +328,7 @@ theorem runsInSpace_toNTM_seq_repeatUntilBlank {S₀ S₁ S₂ : Type} (i : Fin 
   have hB₁ : t₁ ≤ B := le_max_left _ _
   have hBt : t ≤ B := (le_max_left _ _).trans (le_max_right _ _)
   have hB₂ : t₂ ≤ B := (le_max_right _ _).trans (le_max_right _ _)
-  let M_loop := repeatUntilBlank i body
+  let M_loop : MultiTapePTM k Bool (S₁ ⊕ Unit) := repeatUntilBlank i body
   let M_tail := M_loop.seq lastM
   let M_all := first.seq M_tail
   have hloop_rw : M_loop.RunsWords x (ws s₀) [] ((rounds + 1) * (t + 1))
@@ -371,13 +353,13 @@ theorem runsInSpace_toNTM_seq_repeatUntilBlank {S₀ S₁ S₂ : Type} (i : Fin 
         { tapes := wordsCfg x (some body.initial) (ws s₀) [], channels := Empty.elim }
       have hstart₁ :
           Sequential.start M_tail (first.runClosedConfigFromCoins b₁ (first.initialConfig x)) =
-            Sequential.left lastM (RepeatUntilBlank.runConfig cfgBody) := by
+            Sequential.left lastM (runConfig cfgBody) := by
         simp only [Config.eq_iff_tapes_eq, Sequential.start, ht₁, Cfg.withState, M_tail, M_loop,
-          Sequential.left, RepeatUntilBlank.runConfig, cfgBody, mapState_wordsCfg, handOver,
+          Sequential.left, runConfig, cfgBody, mapState_wordsCfg, handOver,
           Option.elim_some]
         rfl
       rw [hstart₁]
-      rcases replay_seq_cases M_loop lastM (RepeatUntilBlank.runConfig cfgBody) a₁ with
+      rcases replay_seq_cases M_loop lastM (runConfig cfgBody) a₁ with
         ⟨b₂, hb₂⟩ | ⟨b₂, a₂, hh₂, hs₂⟩
       · rw [hb₂]
         simp only [Sequential.left, Cfg.mapState]

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Kolmogorov.PrefixFree
 public import Mathlib.InformationTheory.Coding.Kraft
 public import Mathlib.Topology.Algebra.InfiniteSum.Real
 import CslibFrontier.Foundations.Data.List.Primrec
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.Ring.GeomSum
 import Mathlib.Computability.Primrec.List
@@ -794,9 +795,7 @@ private theorem kcAllocListAux_eq_some_of_inv {avail acc : List (List Bool)} {re
   | cons ℓ rest ih =>
     have hstep_sum : listWeight acc + (2 : ℚ)⁻¹ ^ ℓ ≤ 1 := by
       have hrest_nonneg : 0 ≤ (rest.map fun k => (2 : ℚ)⁻¹ ^ k).sum :=
-        List.sum_nonneg fun x hx => by
-          obtain ⟨k, _, rfl⟩ := List.mem_map.mp hx
-          positivity
+        List.sum_map_nonneg fun _ _ => by positivity
       simp only [List.map_cons, List.sum_cons] at hsum
       linarith
     obtain ⟨avail', code, hkc, hlen, hinv'⟩ := kcStep_some_spec hinv hstep_sum

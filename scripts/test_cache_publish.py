@@ -429,6 +429,19 @@ name = "CslibFrontierTests"
             self.assertEqual(reports[0]["archives_before"]["count"], 0)
             self.assertEqual(reports[1]["archives_before"]["count"], 2)
 
+            # Recover the original publication into an empty cache, with no local build.
+            handoff = module("cache_handoff", REPO / "scripts/cache_handoff.py")
+            shutil.rmtree(root / ".lake/build")
+            output = Path(temporary) / "job-env"
+            handoff.unstage_publication(root, destination, data["revision"],
+                                        {**env, "GITHUB_ENV": str(output)})
+            cache = Path(output.read_text().strip().removeprefix("LAKE_CACHE_DIR="))
+            self.assertEqual(len(list(cache.rglob("*.ltar"))), 2)
+            build = subprocess.run(["lake", "build", "CslibFrontier", "CslibFrontierTests"],
+                                   cwd=root, env={**env, "LAKE_CACHE_DIR": str(cache)}, check=True,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            self.assertIn("Unpacked CslibFrontierTests", build.stdout)
+
 
 class StagePhaseTests(unittest.TestCase):
     def test_failed_command_keeps_its_exception_and_reports_the_phase(self):

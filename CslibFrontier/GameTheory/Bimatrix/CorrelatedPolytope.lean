@@ -15,6 +15,7 @@ public import Mathlib.Analysis.Convex.Extreme
 public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.LinearAlgebra.Matrix.Notation
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -321,15 +322,12 @@ theorem isCorrelated_iff_toCostGame (G : BimatrixGame M N) (P : Matrix M N ℝ) 
 omit [Fintype M] in
 private theorem sum_vecMulVec_mul_A (x : M → ℝ) (y : N → ℝ) (A : Matrix M N ℝ) (i k : M) :
     ∑ j : N, Matrix.vecMulVec x y i j * A k j = x i * (A *ᵥ y) k := by
-  simp only [vecMulVec_apply, mul_assoc, ← mul_sum, mulVec, dotProduct]
-  exact congrArg (x i * ·) (sum_congr rfl fun _ _ => mul_comm _ _)
+  sum_ring [vecMulVec_apply, mulVec, dotProduct]
 
 omit [Fintype N] in
 private theorem sum_vecMulVec_mul_B (x : M → ℝ) (y : N → ℝ) (B : Matrix M N ℝ) (j k : N) :
     ∑ i : M, Matrix.vecMulVec x y i j * B i k = y j * (x ᵥ* B) k := by
-  calc ∑ i : M, Matrix.vecMulVec x y i j * B i k = ∑ i : M, y j * (x i * B i k) :=
-        sum_congr rfl fun _ _ => by rw [vecMulVec_apply]; ring
-    _ = y j * (x ᵥ* B) k := by rw [← mul_sum]; rfl
+  sum_ring [vecMulVec_apply, vecMul, dotProduct]
 
 /-! ### Product distributions and Nash equilibria -/
 
@@ -594,10 +592,8 @@ private theorem row_eq_sum_mul_of_tight {G : BimatrixGame M N} (hG : G.IsNondege
         (hx.nonneg i').lt_of_ne' ((Set.ext_iff.1 (hG.support_left_eq_of_isNash h) i').2 hi')
       have heq : ∑ j : N, P i j * G.A i j = ∑ j : N, P i j * G.A i' j := by
         simpa only [mul_sub, sum_sub_distrib, sub_eq_zero] using htight i i' hxi_pos hxi'_pos
-      have hmulVec : ∀ k : M, (G.A *ᵥ yi) k = s⁻¹ * ∑ j : N, P i j * G.A k j := fun k =>
-        calc (G.A *ᵥ yi) k = ∑ j : N, G.A k j * (s⁻¹ * P i j) := rfl
-          _ = ∑ j : N, s⁻¹ * (P i j * G.A k j) := sum_congr rfl fun _ _ => by ring
-          _ = s⁻¹ * ∑ j : N, P i j * G.A k j := by rw [← mul_sum]
+      have hmulVec : ∀ k : M, (G.A *ᵥ yi) k = s⁻¹ * ∑ j : N, P i j * G.A k j := fun k => by
+        sum_ring [Matrix.mulVec, dotProduct, yi, Pi.smul_apply]
       exact isPureBestResponse₁_iff.2 fun i'' => by
         rw [hmulVec i'', hmulVec i']
         exact mul_le_mul_of_nonneg_left ((hP.row_le i i'').trans_eq heq) (inv_nonneg.2 hs_pos.le)
@@ -746,15 +742,9 @@ theorem IsNondegenerate.vecMulVec_mem_extremePoints_correlatedPolytope {G : Bima
   refine mem_extremePoints_iff_left.2 ⟨mem_correlatedPolytope_iff.2 h.isCorrelated_vecMulVec,
     fun P₁ hP₁ P₂ hP₂ ⟨a, b, ha, hb, hab, hcomb⟩ => ?_⟩
   set f : Matrix M N ℝ → ℝ := fun P => ∑ i : M, ∑ j : N, W i j * P i j
-  have hf_comb : a * f P₁ + b * f P₂ = f (Matrix.vecMulVec x y) :=
-    calc a * f P₁ + b * f P₂
-        = (∑ i : M, ∑ j : N, W i j * (a * P₁ i j)) +
-            ∑ i : M, ∑ j : N, W i j * (b * P₂ i j) := by
-          simp only [f, mul_sum]
-          congr 1 <;> exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by ring
-      _ = f (Matrix.vecMulVec x y) := by
-          rw [← hcomb]
-          simp only [f, Matrix.add_apply, Matrix.smul_apply, smul_eq_mul, mul_add, sum_add_distrib]
+  have hf_comb : a * f P₁ + b * f P₂ = f (Matrix.vecMulVec x y) := by
+    rw [← hcomb]
+    sum_ring [f, Matrix.add_apply, Matrix.smul_apply]
   have hsum_ab : a * f (Matrix.vecMulVec x y) + b * f (Matrix.vecMulVec x y) =
       f (Matrix.vecMulVec x y) := by rw [← add_mul, hab, one_mul]
   refine (hW P₁ hP₁).2.1 (by_contra fun hne₁ => ?_)

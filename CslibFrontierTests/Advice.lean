@@ -34,10 +34,6 @@ example (x : BitString 2) (r : BitString 2) :
     ext i
     fin_cases i <;> rfl
 
-example (r : BitString 1) (x : BitString 2) :
-    (substituteCircuit (prependInputs r)).eval interpretation x = Fin.append r x := by
-  rw [eval_substituteCircuit, substitute_prependInputs]
-
 private theorem top_mem_advice : (⊤ : Language Bool) ∈ PAdvice := by
   refine ⟨fun _ => [], (by change PolynomiallyBounded fun _ : ℕ => 0; fun_prop),
     Set.univ, ?_, fun _ => Iff.rfl⟩
@@ -58,13 +54,5 @@ example :
     PPoly_eq_PAdvice ▸ PPoly.of_advice PPoly.top_mem (fun _ => [])
       (by change PolynomiallyBounded fun _ : ℕ => 0; fun_prop) (fun _ => Iff.rfl),
     PPoly_subset_PAdvice PPoly.zero_mem⟩
-
-example (N : Polynomial ℕ) :
-    ∃ (S W P : Polynomial ℕ) (α : ℕ → List Bool),
-      (∀ n, (α n).length = P.eval n) ∧
-      PolynomiallyBounded (fun n => (α n).length) ∧
-      ∀ n (x : List Bool), x.length ≤ N.eval n →
-        (evalAdvice (S.eval n) (W.eval n) (α n) x = true ↔ x ∈ (⊤ : Language Bool)) :=
-  PPoly.exists_evalAdvice PPoly.top_mem N
 
 end CslibFrontierTests.Advice

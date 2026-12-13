@@ -262,7 +262,7 @@ example :
       DataStructure.total DynamicProgram.OperationTrace.instructions traces + potential y ≤
         (indexedMinPQSpec 4 50).totalCost (fun s o => charge 4 s o + 9)
           (IndexedMinPQ.empty 4)
-          ((indexedMinPQSpec 4 50).runClient (IndexedMinPQ.empty 4) sampleClient).2.2 := by
+          ((indexedMinPQSpec 4 50).clientHistory (IndexedMinPQ.empty 4) sampleClient) := by
   intro hS hK
   let x₀ : Data rFib := ⟨code.initRegs 4 8, fun _ => 0⟩
   have hx₀ : x₀.Bounded 10 :=
@@ -273,13 +273,13 @@ example :
   obtain ⟨y₀, _, _, hr₀, hpot₀, _⟩ :=
     (impl (K_max := 50) hS hK).initFresh_exec hx₀ hfr hpar hz
   have hp₀ : potential y₀ = 0 := Nat.eq_zero_of_le_zero hpot₀
-  have hhist : ((indexedMinPQSpec 4 50).runClient (IndexedMinPQ.empty 4) sampleClient).2.2 =
+  have hhist : (indexedMinPQSpec 4 50).clientHistory (IndexedMinPQ.empty 4) sampleClient =
       [.insert 2 8, .insert 1 8, .decreaseKey 2 0, .extractMin] := rfl
   have hv : (indexedMinPQSpec 4 50).ValidHistory (IndexedMinPQ.empty 4)
-      ((indexedMinPQSpec 4 50).runClient (IndexedMinPQ.empty 4) sampleClient).2.2 := by
+      ((indexedMinPQSpec 4 50).clientHistory (IndexedMinPQ.empty 4) sampleClient) := by
     rw [hhist]
     simp [IndexedMinPQ.valid, IndexedMinPQ.step, IndexedMinPQ.empty]
-  have hres : ((indexedMinPQSpec 4 50).runClient (IndexedMinPQ.empty 4) sampleClient).1 =
+  have hres : (indexedMinPQSpec 4 50).clientResult (IndexedMinPQ.empty 4) sampleClient =
       some (2, 0) := by
     decide
   obtain ⟨y, traces, hex, _, hcost⟩ := run_client_amortized hS hK sampleClient hr₀ hv

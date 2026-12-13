@@ -59,7 +59,7 @@ public section
 
 namespace Cslib.Complexity.PPSZ
 
-open Cslib.Logic.PL Finset
+open Cslib.Logic.PL Finset Cslib.Combinatorics.BernoulliSubset
 
 variable {n : ℕ}
 
@@ -72,7 +72,7 @@ probability at least `Q k h r`. -/
 theorem IsCriticalTreeAt.Q_le_bernoulliProb_cut {k h : ℕ} {φ : CNF (Fin n)} {σ : Fin n → Bool}
     {x : Fin n} {C : List (Fin n) → Clause (Fin n)} (hC : IsCriticalTreeAt φ σ x h C)
     (hσ : φ.eval σ = true) (hlen : ∀ c ∈ φ, c.length ≤ k) {r : ℝ} (hr : r ∈ Set.Icc (0 : ℝ) 1) :
-    Q k h r ≤ bernoulliProb (univ.erase x) r fun A => Cut C A h [x] := by
+    Q k h r ≤ bernProb (univ.erase x) r fun A => Cut C A h [x] := by
   refine Q_le_bernoulliProb hr (fun d p A => Cut C A d p)
     (fun d p => x ∈ p ∧ p.length + d ≤ h + 1) (children C) (fun p y => y :: p)
     (fun _ _ _ _ _ hAB => Cut.mono hAB) ?_ ?_ ?_ ?_ h [x]
@@ -96,7 +96,7 @@ least `Q k h r`. -/
 theorem Q_le_bernoulliProb_cut {k h : ℕ} {φ : CNF (Fin n)} {σ : Fin n → Bool}
     {C : List (Fin n) → Clause (Fin n)} (hσ : φ.eval σ = true) (hC : IsCriticalTree φ σ h C)
     (hlen : ∀ c ∈ φ, c.length ≤ k) (x : Fin n) {r : ℝ} (hr : r ∈ Set.Icc (0 : ℝ) 1) :
-    Q k h r ≤ bernoulliProb (univ.erase x) r fun A => Cut C A h [x] :=
+    Q k h r ≤ bernProb (univ.erase x) r fun A => Cut C A h [x] :=
   (hC.isCriticalTreeAt x).Q_le_bernoulliProb_cut hσ hlen hr
 
 /-- The variables placed before `x` are the variables PPZ and PPSZ have processed when they reach

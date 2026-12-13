@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.CorrDigraph
 import Mathlib.Combinatorics.SimpleGraph.Maps
 import Mathlib.Data.Nat.Sqrt
-import Mathlib.Tactic.FinCases
 
 /-!
 # Exponential extension-complexity lower bound for TSP polytopes
@@ -271,12 +270,12 @@ private noncomputable def tspSplitEquiv (V : Type*) [Fintype V]
     let hp : 1 ≤ p := Nat.sqrt_pos.2 (by omega)
     let v₀ : CorrDigraphV p := .gate (.diag ⟨0, hp⟩)
     let pad := n - 3 * Fintype.card (CorrDigraphV p)
-    SplitV (CorrDigraphV p) v₀ pad ≃ V := by
-  intro p hp v₀ pad
-  have hsq : p ^ 2 ≤ n / 69 := Nat.sqrt_le' (n / 69)
-  have hcardV : Fintype.card (CorrDigraphV p) ≤ 23 * p ^ 2 := card_corrDigraphV_le hp
-  have hle : 3 * Fintype.card (CorrDigraphV p) ≤ n := by omega
-  exact Fintype.equivOfCardEq (by rw [card_splitV]; omega)
+    SplitV (CorrDigraphV p) v₀ pad ≃ V :=
+  Fintype.equivOfCardEq <| by
+    have hsq := Nat.sqrt_le' (n / 69)
+    have hcardV := card_corrDigraphV_le (Nat.sqrt_pos.2 (by omega) : 1 ≤ Nat.sqrt (n / 69))
+    rw [card_splitV]
+    omega
 
 /-- An explicit `m`-vertex graph (`m ≥ 69`) obtained by transporting the 3-split correlation graph
 with padding onto `Fin m` [FioriniMassarPokuttaTiwaryDeWolf2015, Lemma 11 and Theorem 12]. -/

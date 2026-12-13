@@ -9,7 +9,10 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Finding the original input length by queries
@@ -27,23 +30,31 @@ namespace Turing.QueryMachine.InputLength
 open MultiTapeTM ComputableInSpace
 
 /-- Current input index and whether the first missing bit has been encountered. -/
-abbrev State := ℕ × Bool
+structure State where
+  /-- Binary input index scanned so far. -/
+  index : ℕ
+  /-- Whether the first missing bit has been encountered. -/
+  halted : Bool
+  deriving @[expose] DecidableEq
 
-/-- Binary index followed by the stopping flag. -/
-abbrev encState : State ↪ List Bool := encProd encNat encBool
+/-- Binary encoding of `State`, encoding `(index, halted)` in field order as
+`encProd encNat encBool`: binary index followed by the stopping flag. -/
+enc_structure encState : State where
+  index : encNat,
+  halted : encBool
 
 /-- Scan the original input, retaining only a binary counter. No word is emitted. -/
 @[expose] def machine : QueryMachine State where
-  init := (0, false)
-  query := Prod.fst
-  next := fun ((n, _), bit) => if bit.isSome then (n + 1, false) else (n, true)
+  init := ⟨0, false⟩
+  query := State.index
+  next := fun (s, bit) => if bit.isSome then ⟨s.index + 1, false⟩ else ⟨s.index, true⟩
   emit _ := []
-  halted := Prod.snd
+  halted := State.halted
   finish _ := []
 
 /-- Every present input bit increments the counter once. -/
 theorem run_before_end (w : List Bool) (t : ℕ) (ht : t ≤ w.length) :
-    machine.run w t = (t, false) := by
+    machine.run w t = ⟨t, false⟩ := by
   induction t with
   | zero => rfl
   | succ t ih =>
@@ -54,7 +65,7 @@ theorem run_before_end (w : List Bool) (t : ℕ) (ht : t ≤ w.length) :
     simp [QueryMachine.step, QueryMachine.read, machine, hsome]
 
 /-- The first absent bit returns the actual length, without copying the input. -/
-theorem run_at_end (w : List Bool) : machine.run w (w.length + 1) = (w.length, true) := by
+theorem run_at_end (w : List Bool) : machine.run w (w.length + 1) = ⟨w.length, true⟩ := by
   rw [QueryMachine.run_succ, run_before_end w _ le_rfl]
   simp [QueryMachine.step, QueryMachine.read, machine]
 
@@ -70,7 +81,7 @@ theorem halted (w : List Bool) : machine.halted (machine.run w (w.length + 1)) =
   rfl
 
 /-- The scan counter is bounded by the input length even after it stops. -/
-theorem counter_le (w : List Bool) (t : ℕ) : (machine.run w t).1 ≤ w.length := by
+theorem counter_le (w : List Bool) (t : ℕ) : (machine.run w t).index ≤ w.length := by
   by_cases ht : t ≤ w.length
   · rw [run_before_end w t ht]
     exact ht
@@ -80,16 +91,17 @@ theorem counter_le (w : List Bool) (t : ℕ) : (machine.run w t).1 ≤ w.length 
 theorem length_run_le (w : List Bool) (t : ℕ) :
     (encState (machine.run w t)).length ≤ 2 * (Nat.log2 w.length + 1) + 2 := by
   have hn := length_encNat_le_log2 (counter_le w t)
-  simp only [encState, length_encProd, encBool_apply, List.length_singleton]
-  omega
+  enc_len [encState_apply]
 
 /-- The original-input query is the stored binary counter. -/
 theorem query_inSpace : ComputableInSpace machine.query encState encNat
-    (fun s => (encState s).length) := fst encNat encBool
+    (fun s => (encState s).length) := by
+  space [machine]
 
 /-- The halt test is the stored flag. -/
 theorem halted_inSpace : ComputableInSpace machine.halted encState encBool
-    (fun s => (encState s).length) := snd encNat encBool
+    (fun s => (encState s).length) := by
+  space [machine]
 
 /-- Silent emission has constant native space. -/
 theorem emit_inSpace : ComputableInSpace machine.emit (encProd encState (encSilentOption encBool))
@@ -103,13 +115,6 @@ theorem finish_inSpace : ComputableInSpace machine.finish encState encBits
 /-- The native update only increments the binary index or sets the stopping flag. -/
 theorem next_inSpace : ComputableInSpace machine.next (encProd encState (encSilentOption encBool))
     encState (fun p => (encProd encState (encSilentOption encBool) p).length) := by
-  have hn := (fst encState (encSilentOption encBool)).fst'
-  have hbit := snd encState (encSilentOption encBool)
-  have hs : ComputableInSpace (Option.isSome : Option Bool → Bool)
-      (encSilentOption encBool) encBool (fun b => (encSilentOption encBool b).length) := of_finite _
-  have hsome := budget_comp_linear hs hbit
-  exact budget_ite hsome
-    (budget_prod (budget_natSucc hn) (budget_const false))
-    (budget_prod hn (budget_const true))
+  space [machine]
 
 end Turing.QueryMachine.InputLength

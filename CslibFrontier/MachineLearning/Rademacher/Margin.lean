@@ -11,7 +11,6 @@ public import CslibFrontier.MachineLearning.Rademacher.Contraction
 public import CslibFrontier.MachineLearning.Rademacher.Generalization
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.Product
 
 /-!
 # Margin generalization bounds via Rademacher complexity
@@ -353,7 +352,9 @@ theorem empiricalRademacherComplexity_margin_bound [Finite α] (D : PMF (α × B
 Theorems 3.7 and 5.8]: for a finite class `H : Finset (α → ℝ)` with values in `[-B, B]` (`B ≥ 0`),
 margin `ρ > 0`, and `m > 0` independent draws from `D`, with probability at least `1 - δ` every
 `h ∈ H` satisfies
-`Pr_D[signVal y * h x ≤ 0] ≤ R̂_{S, ρ}(h) + (2 B / ρ) √(2 log |H| / m) + √(log (1 / δ) / (2 m))`. -/
+`Pr_D[signVal y * h x ≤ 0] ≤ R̂_{S, ρ}(h) + (2 B / ρ) √(2 log |H| / m) + √(log (1 / δ) / (2 m))`.
+When `H = ∅`, the existential bad event is empty (probability `0 ≤ δ`) independently of the
+numerical threshold. -/
 theorem margin_bound_of_finset [Finite α] (D : PMF (α × Bool)) {m : ℕ} (hm : 0 < m)
     {H : Finset (α → ℝ)} {B : ℝ} (hB : 0 ≤ B) (hH : ∀ h ∈ H, ∀ x, |h x| ≤ B)
     {ρ : ℝ} (hρ : 0 < ρ) {δ : ℝ} (hδ : 0 < δ) :
@@ -362,9 +363,11 @@ theorem margin_bound_of_finset [Finite α] (D : PMF (α × Bool)) {m : ℕ} (hm 
         2 * B / ρ * √(2 * Real.log H.card / m) + √(Real.log (1 / δ) / (2 * m)) <
           (D.toOuterMeasure {p | signVal p.2 * h p.1 ≤ 0}).toReal}).toReal ≤ δ := by
   have := Fintype.ofFinite α
+  rcases H.eq_empty_or_nonempty with rfl | hHne
+  · simp [hδ.le]
   have hR : rademacherComplexity (D.map Prod.fst) (H : Set (α → ℝ)) m ≤
       B * √(2 * Real.log H.card / m) :=
-    rademacherComplexity_le_of_finset (D.map Prod.fst) hB hH m
+    rademacherComplexity_le_of_finset (D.map Prod.fst) hHne hB hH hm
   refine le_trans (Probability.PMF.toOuterMeasure_toReal_mono _ ?_)
     (rademacherComplexity_margin_bound D hm (H := (H : Set (α → ℝ))) hH hρ hδ)
   rintro S ⟨h, hh, hlt⟩

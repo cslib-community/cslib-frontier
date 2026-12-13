@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.GeneralLowerBound
 public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuit
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Normed
 
 /-!
@@ -166,10 +167,8 @@ private theorem SPFormula.pow_lt_nodeCount_of_imm {K : Type*} [Field K] {n d N :
     rw [hqR, one_div, ← Real.pow_rpow_inv_natCast (by positivity : (0 : ℝ) ≤ 20 * A + 11) hq]
     exact Real.rpow_le_rpow (by positivity) (by exact_mod_cast hdq) (by positivity)
   have hexp : ((L * A : ℕ) : ℝ) < (L : ℝ) * ((d : ℝ) ^ (1 / (4 ^ Δ - 1 : ℝ)) / 20 - 1 / 2) := by
-    push_cast
-    exact mul_lt_mul_of_pos_left (by linarith) (by exact_mod_cast hL1)
-  have hR' : (SPFormula.smCost d ^ Δ : ℝ) * F.nodeCount ≤ 2 ^ (L * A) := by exact_mod_cast hR
-  linarith [Real.rpow_natCast 2 (L * A), Real.rpow_lt_rpow_of_exponent_lt one_lt_two hexp]
+    cast_nlinarith
+  cast_linarith [Real.rpow_natCast 2 (L * A), Real.rpow_lt_rpow_of_exponent_lt one_lt_two hexp]
 
 /-- **Superpolynomial lower bound for constant-depth formulas computing IMM over any field**
 (LST Corollary 4, p. 4, at constant product-depth and `d = ⌊log₂ ⌊log₂ n⌋⌋`, over any field by

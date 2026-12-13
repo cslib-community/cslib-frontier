@@ -148,8 +148,8 @@ example :
       4 ≤ (∑ j ∈ Finset.range (twoBitTree.energy + 1), twoBitTree.depth.choose j) ^ 2 ∧
       (1 : ℝ) ≤ 2 * Real.logb 2 (Real.exp 1) ∧
       2 / Real.exp 1 * (2 : ℝ) ^ (1 / 2 : ℝ) ≤ 2 := by
-  have hlog_r := twoBitTree.le_rank_mul_logb_depth_of_dotProduct twoBitTree_computes
-  have hrpow_e := twoBitTree.energy_mul_rpow_le_depth_of_dotProduct twoBitTree_computes
+  have hlog_r := twoBitTree.le_rank_mul_logb_depth_of_dotProduct (by decide) twoBitTree_computes
+  have hrpow_e := twoBitTree.energy_mul_rpow_le_depth_of_dotProduct (by decide) twoBitTree_computes
   rw [twoBitTree_stats.1, twoBitTree_stats.2.1] at hlog_r
   rw [twoBitTree_stats.1, twoBitTree_stats.2.2] at hrpow_e
   refine ⟨by simpa using twoBitTree.two_pow_le_sum_choose_rank_sq_of_dotProduct twoBitTree_computes,
@@ -162,8 +162,16 @@ example :
         twoBitTree.depth ∧
       (1 : ℝ) ≤
         twoBitTree.energy * Real.logb 2 (Real.exp 1 * twoBitTree.depth / twoBitTree.energy) :=
-  ⟨by simpa using twoBitTree.rank_mul_rpow_le_depth_of_dotProduct twoBitTree_computes,
-    by simpa using twoBitTree.le_energy_mul_logb_depth_of_dotProduct twoBitTree_computes⟩
+  ⟨by simpa using twoBitTree.rank_mul_rpow_le_depth_of_dotProduct (by decide) twoBitTree_computes,
+    by simpa using
+      twoBitTree.le_energy_mul_logb_depth_of_dotProduct (by decide) twoBitTree_computes⟩
+
+-- Minimal positive-dimension witness (`Fin 1`, `rank = energy = depth = 1`).
+example :
+    (1 : ℝ) / 2 ≤ andTree.rank * Real.logb 2 (Real.exp 1 * andTree.depth / andTree.rank) ∧
+      andTree.energy / Real.exp 1 * (2 : ℝ) ^ ((1 : ℝ) / (2 * andTree.energy)) ≤ andTree.depth :=
+  ⟨by simpa using andTree.le_rank_mul_logb_depth_of_dotProduct (by decide) andTree_computes,
+    by simpa using andTree.energy_mul_rpow_le_depth_of_dotProduct (by decide) andTree_computes⟩
 
 -- Bi-monotone comparison tree computing 1-bit inner product via `BiMonotoneComparison.ofMin`.
 private noncomputable def andBiQuery :

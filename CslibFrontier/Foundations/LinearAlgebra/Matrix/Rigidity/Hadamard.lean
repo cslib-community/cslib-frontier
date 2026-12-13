@@ -537,7 +537,8 @@ theorem two_pow_le_four_mul_rigidity_sylvesterHadamard_two_pow {K : Type*} [Fiel
       rw [hblock u v]
       rcases sylvesterHadamard_apply_eq_one_or_neg_one K k₁ u v with h1 | h1
       · rw [h1, one_smul, rank_sylvesterHadamard_of_two_ne_zero hchar]
-      · rw [h1, neg_one_smul, rank_neg, rank_sylvesterHadamard_of_two_ne_zero hchar]
+      · rw [h1, neg_one_smul, Cslib.ForMathlib.Matrix.rank_neg,
+          rank_sylvesterHadamard_of_two_ne_zero hchar]
     have hBrank : Btile.rank ≤ 2 ^ t := (rank_submatrix_le B _ _).trans hB
     have hrd := rank_sub_diffCount_le_rank Stile Btile
     rw [hSrank] at hrd

@@ -7,9 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.Derivative
 public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.Tensorization
-public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.TwoPoint
+import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.TwoPoint
 import CslibFrontier.Foundations.Data.Finset.Expect
 
 /-!

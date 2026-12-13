@@ -68,7 +68,7 @@ variable {α : Type u}
 namespace Formula
 
 /-- Existential closure over all set variables: `∃ X₀ ... ∃ X_{n-1}, φ`. -/
-def exSets {m : ℕ} : {n : ℕ} → Formula α m n → Formula α m 0
+@[expose] def exSets {m : ℕ} : {n : ℕ} → Formula α m n → Formula α m 0
   | 0, φ => φ
   | _ + 1, φ => exSets (exSet φ)
 

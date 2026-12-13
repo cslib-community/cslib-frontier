@@ -94,14 +94,20 @@ theorem le_tsum_mul_of_support (p : PMF α) {f : α → ℝ≥0∞} {c : ℝ≥0
     (h : ∀ a ∈ p.support, c ≤ f a) : c ≤ ∑' a, p a * f a :=
   (tsum_mul_const p c).symm.trans_le (tsum_mul_mono_support p h)
 
+/-- Real weighted sums over a finite set are monotone on the distribution's support. -/
+theorem sum_toReal_mul_mono_support_on (p : PMF α) (s : Finset α) {f g : α → ℝ}
+    (h : ∀ a ∈ s, a ∈ p.support → f a ≤ g a) :
+    ∑ a ∈ s, (p a).toReal * f a ≤ ∑ a ∈ s, (p a).toReal * g a := by
+  refine Finset.sum_le_sum fun a hs => ?_
+  by_cases ha : a ∈ p.support
+  · exact mul_le_mul_of_nonneg_left (h a hs ha) ENNReal.toReal_nonneg
+  · rw [(p.apply_eq_zero_iff a).mpr ha, ENNReal.toReal_zero, zero_mul, zero_mul]
+
 /-- Finite real expectations are monotone under pointwise inequalities on the support. -/
 theorem sum_toReal_mul_mono_support {α : Type*} [Fintype α] (p : PMF α) {f g : α → ℝ}
     (h : ∀ a ∈ p.support, f a ≤ g a) :
-    ∑ a, (p a).toReal * f a ≤ ∑ a, (p a).toReal * g a := by
-  refine Finset.sum_le_sum fun a _ => ?_
-  by_cases ha : a ∈ p.support
-  · exact mul_le_mul_of_nonneg_left (h a ha) ENNReal.toReal_nonneg
-  · rw [(p.apply_eq_zero_iff a).mpr ha, ENNReal.toReal_zero, zero_mul, zero_mul]
+    ∑ a, (p a).toReal * f a ≤ ∑ a, (p a).toReal * g a :=
+  sum_toReal_mul_mono_support_on p Finset.univ fun a _ ha => h a ha
 
 /-- Finite real expectations depend only on the values of the scores on the support. -/
 theorem sum_toReal_mul_congr_support {α : Type*} [Fintype α] (p : PMF α)

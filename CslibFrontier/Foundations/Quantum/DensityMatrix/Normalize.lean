@@ -46,6 +46,12 @@ noncomputable def normalizeDensity (ρ : Matrix ι ι ℂ) : Matrix ι ι ℂ :=
 theorem normalizeDensity_apply (ρ : Matrix ι ι ℂ) :
     normalizeDensity ρ = ρ.trace.re⁻¹ • ρ := by rfl
 
+/-- Nonzero real rescaling preserves normalization, including for a matrix of zero real trace. -/
+theorem normalizeDensity_smul {c : ℝ} (hc : c ≠ 0) (ρ : Matrix ι ι ℂ) :
+    normalizeDensity (c • ρ) = normalizeDensity ρ := by
+  simp only [normalizeDensity, trace_smul, Complex.smul_re, smul_eq_mul, smul_smul]
+  rw [_root_.mul_inv_rev, mul_assoc, inv_mul_cancel₀ hc, mul_one]
+
 /-- A positive matrix with positive mass normalizes to a density matrix. -/
 theorem isDensityMatrix_normalizeDensity {ρ : Matrix ι ι ℂ} (hρ : ρ.PosSemidef)
     (h : 0 < ρ.trace.re) : IsDensityMatrix (normalizeDensity ρ) := by

@@ -9,14 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.PackedLane
+public import CslibFrontier.Foundations.Data.Nat.Bitwise.SwarOnes
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Fintype.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Ring.GeomSum
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Nat.Bitwise
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -48,9 +47,10 @@ standard arithmetic and bitwise word operations (`+`, `-`, `*`, `/`, `%`, `&&&`,
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.wordTakeLow`, `wordDropLow`, `wordInsertAt`,
-  `wordDeleteAt`, `wordUpdateAt`, `swarOnes`, `ltMask`, `swarRank`: pure SWAR lane update and
-  parallel-rank operations (built on `Cslib.DataStructure.laneGet` in
-  `CslibFrontier/DataStructure/PackedLane.lean`).
+  `wordDeleteAt`, `wordUpdateAt`, `ltMask`, `swarRank`: pure SWAR lane update and parallel-rank
+  operations (built on `Cslib.DataStructure.laneGet` in
+  `CslibFrontier/DataStructure/PackedLane.lean` and `Cslib.BitString.swarOnes` in
+  `CslibFrontier/Foundations/Data/Nat/Bitwise/SwarOnes.lean`).
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.BTreeNode`, `NodeSplit`, `BTreeSlice`,
   `splitFullNode`, `finishLeafInsert`, `btreeLookup`, `btreeInsert`, `btreeDelete`, `btreeUpdate`,
   `hMaxBTree`: pure bounded-depth top-down split-only SWAR B+-tree operations.
@@ -60,6 +60,12 @@ standard arithmetic and bitwise word operations (`+`, `-`, `*`, `/`, `%`, `&&&`,
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.swarRank_eq_count_lt`:
   exact equality between `swarRank` and
   `#((Finset.range m).filter fun j => laneGet W keysWord j < q)`.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.ltMask_eq_sum`,
+  `Cslib.DataStructure.Dictionary.SuccinctWhp.laneGet_mul_swarOnes_eq_sum`:
+  bitwise `ltMask` sum characterization and prefix-sum lane extraction for
+  `w * swarOnes W capLanes`.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.swarRank_le_cnt`:
+  unconditional upper bound `swarRank fpBits capLanes cnt q keysWord ≤ cnt`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidSubtree.frame`:
   frame invariance of `ValidSubtree` under updates outside `T.nodeSet`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidSubtree.two_mul_pow_height_sub_one_le_leafCount`:
@@ -78,6 +84,7 @@ namespace Cslib.DataStructure.Dictionary.SuccinctWhp
 
 open Finset
 open scoped BigOperators
+open Cslib.BitString (swarOnes swarOnes_eq_sum swarOnes_lt)
 
 /-! ## Section 1: Pure SWAR word-lane operations and parallel rank -/
 
@@ -100,10 +107,6 @@ open scoped BigOperators
 /-- Overwrite lane `j` with `W`-bit value `v`. -/
 @[expose] def wordUpdateAt (W j v word : ℕ) : ℕ :=
   wordTakeLow W j word + ((v + ((word >>> ((j + 1) * W)) <<< W)) <<< (j * W))
-
-/-- Closed-form mask `∑_{j < n} 2 ^ (j * W) = (2 ^ (n * W) - 1) / (2 ^ W - 1)`. -/
-@[expose] def swarOnes (W n : ℕ) : ℕ :=
-  (2 ^ (n * W) - 1) / (2 ^ W - 1)
 
 /-- Borrow-free parallel `< q` lane indicator mask across `m` lanes of width `fpBits + 2`. -/
 @[expose] def ltMask (fpBits m q keysWord : ℕ) : ℕ :=
@@ -267,16 +270,46 @@ theorem wordUpdateAt_lt {W j m v word : ℕ} (hj : j < m) (hv : v < 2 ^ W)
   obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
   rw [wordUpdateAt_eq_wordInsertAt_wordDeleteAt]
   exact wordInsertAt_lt (by omega) hv (wordDeleteAt_lt (by omega) hw)
-/-! ### `swarOnes`, `ltMask`, and `swarRank_eq_count_lt` -/
+/-! ### `ltMask` and `swarRank_eq_count_lt` -/
 
-theorem swarOnes_eq_sum {W : ℕ} (hW : 1 ≤ W) (n : ℕ) :
-    swarOnes W n = ∑ j ∈ range n, 2 ^ (j * W) := by
-  unfold swarOnes
-  simp_rw [pow_mul']
-  exact (Nat.geomSum_eq (Nat.one_lt_two_pow (by omega : W ≠ 0)) n).symm
+/-- `ltMask fpBits m q keysWord` fits in `m * (fpBits + 2)` bits. -/
+theorem ltMask_lt (fpBits m q keysWord : ℕ) :
+    ltMask fpBits m q keysWord < 2 ^ (m * (fpBits + 2)) :=
+  Nat.and_le_right.trans_lt (swarOnes_lt (fpBits + 2) m)
 
-private theorem ltMask_eq_sum (fpBits m q keysWord : ℕ)
-    (hq : q < 2 ^ fpBits) (hkw : keysWord < 2 ^ (m * (fpBits + 2)))
+private theorem testBit_swarOnes {W : ℕ} (m k b : ℕ) (hb : b < W) :
+    (swarOnes W m).testBit (k * W + b) = decide (k < m ∧ b = 0) := by
+  have hW : 1 ≤ W := by omega
+  have h2W : 1 < 2 ^ W := Nat.one_lt_two_pow (by omega)
+  have hl := testBit_laneGet W (swarOnes W m) k b
+  have hf1 : ∑ j ∈ range m, 2 ^ (j * W) = ∑ j ∈ range m, 1 * 2 ^ (j * W) :=
+    sum_congr rfl fun _ _ => (one_mul _).symm
+  rw [swarOnes_eq_sum hW m, hf1, laneGet_sum_mul_pow (fun _ _ => h2W)] at hl
+  simp only [hb, decide_true, Bool.true_and] at hl
+  rw [swarOnes_eq_sum hW m, hf1, ← hl]
+  split_ifs with hkm <;> rcases b with _ | b' <;> simp [hkm, Nat.testBit_succ]
+
+private theorem laneGet_ltMask_le_one (fpBits m q keysWord j : ℕ) :
+    laneGet (fpBits + 2) (ltMask fpBits m q keysWord) j ≤ 1 := by
+  set W := fpBits + 2
+  have hdiv0 : laneGet W (ltMask fpBits m q keysWord) j >>> 1 = 0 := by
+    apply Nat.eq_of_testBit_eq
+    intro b
+    rw [Nat.testBit_shiftRight, Nat.zero_testBit, testBit_laneGet]
+    by_cases hb : 1 + b < W
+    · simp only [hb, decide_true, Bool.true_and]
+      rw [ltMask]
+      dsimp only
+      rw [Nat.testBit_and, testBit_swarOnes m j (1 + b) hb]
+      simp
+    · simp [hb]
+  rw [Nat.shiftRight_eq_div_pow, pow_one] at hdiv0
+  omega
+
+/-- Borrow-free bitwise characterization of `ltMask`: sums `2 ^ (j * (fpBits + 2))` over lanes
+satisfying `laneGet (fpBits + 2) keysWord j < q`. -/
+theorem ltMask_eq_sum (fpBits m q keysWord : ℕ)
+    (hq : q ≤ 2 ^ fpBits) (hkw : keysWord < 2 ^ (m * (fpBits + 2)))
     (hlanes : ∀ j < m, laneGet (fpBits + 2) keysWord j < 2 ^ fpBits) :
     ltMask fpBits m q keysWord =
       ∑ j ∈ range m,
@@ -321,16 +354,7 @@ private theorem ltMask_eq_sum (fpBits m q keysWord : ℕ)
   rw [testBit_laneGet]
   by_cases hb : b < W
   · simp only [hb, decide_true, Bool.true_and, Nat.testBit_and, Nat.testBit_shiftRight]
-    have h1_tb_succ (n : ℕ) : (1 : ℕ).testBit (n + 1) = false := by simp [Nat.testBit_succ]
-    have hones_tb : (swarOnes W m).testBit (k * W + b) = decide (k < m ∧ b = 0) := by
-      have hl := testBit_laneGet W (swarOnes W m) k b
-      have hf1 : ∑ j ∈ range m, 2 ^ (j * W) = ∑ j ∈ range m, 1 * 2 ^ (j * W) :=
-        sum_congr rfl fun _ _ => (one_mul _).symm
-      rw [swarOnes_eq_sum hW m, hf1, laneGet_sum_mul_pow (fun _ _ => h2W)] at hl
-      simp only [hb, decide_true, Bool.true_and] at hl
-      rw [swarOnes_eq_sum hW m, hf1, ← hl]
-      split_ifs with hkm <;> rcases b with _ | b' <;> simp [hkm, h1_tb_succ]
-    rw [hones_tb]
+    rw [testBit_swarOnes m k b hb]
     by_cases hkm : k < m
     · rcases b with _ | b'
       · simp only [hkm, and_self, decide_true, Bool.and_true, Nat.add_zero]
@@ -349,13 +373,93 @@ private theorem ltMask_eq_sum (fpBits m q keysWord : ℕ)
         · simp only [hlt_q, ↓reduceIte, Nat.zero_testBit]
           exact Nat.testBit_lt_two_pow (by dsimp only [d]; omega)
       · simp only [hkm, ↓reduceIte, Nat.succ_ne_zero, and_false, decide_false, Bool.and_false]
-        split_ifs <;> simp [h1_tb_succ]
+        split_ifs <;> simp [Nat.testBit_succ]
     · simp [hkm]
   · simp only [hb, decide_false, Bool.false_and]
     split_ifs
     · exact (Nat.testBit_lt_two_pow
         (h2W.trans_le (Nat.pow_le_pow_right (by decide) (by omega)))).symm
     all_goals simp
+
+private theorem sum_filter_add_eq_le {m capLanes s : ℕ} {f : ℕ → ℕ}
+    (hf : ∀ j < m, f j ≤ 1) :
+    ∑ p ∈ (range m ×ˢ range capLanes).filter (fun p => p.1 + p.2 = s), f p.1 ≤ m := by
+  calc ∑ p ∈ (range m ×ˢ range capLanes).filter (fun p => p.1 + p.2 = s), f p.1
+      ≤ #((range m ×ˢ range capLanes).filter fun p => p.1 + p.2 = s) := by
+        rw [card_eq_sum_ones]
+        refine sum_le_sum fun p hp => ?_
+        exact hf p.1 (mem_range.mp (mem_product.mp (mem_filter.mp hp).1).1)
+    _ ≤ #(range m) := by
+        refine card_le_card_of_injOn Prod.fst (fun p hp => ?_) ?_
+        · exact (mem_product.mp (mem_filter.mp hp).1).1
+        · rintro ⟨j₁, i₁⟩ h₁ ⟨j₂, i₂⟩ h₂ (rfl : j₁ = j₂)
+          exact Prod.ext rfl
+            (Nat.add_left_cancel ((mem_filter.mp h₁).2.trans (mem_filter.mp h₂).2.symm))
+    _ = m := card_range m
+
+/-- Extract the accumulation lane `capLanes - 1` of `w * swarOnes W capLanes` for a `{0, 1}`-lane
+word `w` with `m < 2 ^ W`. -/
+private theorem laneGet_mul_swarOnes {W m capLanes w : ℕ} (hW : 1 ≤ W) (hcap : 1 ≤ capLanes)
+    (hw : w < 2 ^ (m * W)) (hmW : m < 2 ^ W) (hlanes : ∀ j < m, laneGet W w j ≤ 1) :
+    laneGet W (w * swarOnes W capLanes) (capLanes - 1) =
+      ∑ p ∈ (range m ×ˢ range capLanes).filter (fun p => p.1 + p.2 = capLanes - 1),
+        laneGet W w p.1 := by
+  have hW_pos : 0 < W := by omega
+  let P := range m ×ˢ range capLanes
+  let c (s : ℕ) : ℕ := ∑ p ∈ P.filter (fun p => p.1 + p.2 = s), laneGet W w p.1
+  have hc_lt : ∀ s < m + capLanes, c s < 2 ^ W := fun s _ =>
+    (sum_filter_add_eq_le hlanes).trans_lt hmW
+  have hprod_eq : w * swarOnes W capLanes = ∑ s ∈ range (m + capLanes), c s * 2 ^ (s * W) := by
+    rw [word_eq_sum_laneGet hW_pos hw, swarOnes_eq_sum hW capLanes, sum_mul_sum, ← sum_product']
+    have hmaps : ∀ p ∈ P, p.1 + p.2 ∈ range (m + capLanes) := fun p hp => by
+      simp only [P, mem_product, mem_range] at hp ⊢
+      omega
+    rw [← sum_fiberwise_of_maps_to hmaps]
+    refine sum_congr rfl fun s _ => ?_
+    simp only [c, sum_mul]
+    refine sum_congr rfl fun p hp => ?_
+    rw [mul_assoc, ← Nat.pow_add, ← Nat.add_mul, (mem_filter.mp hp).2]
+  rw [hprod_eq, laneGet_sum_mul_pow hc_lt]
+  have hlt_cap : capLanes - 1 < m + capLanes := by omega
+  simp only [hlt_cap, ↓reduceIte, c, P]
+
+/-- Extract the accumulation lane `capLanes - 1` of `w * swarOnes W capLanes` as the direct prefix
+sum `∑ j ∈ range m, laneGet W w j` whenever `m ≤ capLanes`, `m < 2 ^ W`, and `w < 2 ^ (m * W)`
+has `{0, 1}`-valued lanes. -/
+theorem laneGet_mul_swarOnes_eq_sum {W m capLanes w : ℕ} (hW : 1 ≤ W) (hcap : 1 ≤ capLanes)
+    (hm_cap : m ≤ capLanes) (hw : w < 2 ^ (m * W)) (hmW : m < 2 ^ W)
+    (hlanes : ∀ j < m, laneGet W w j ≤ 1) :
+    laneGet W (w * swarOnes W capLanes) (capLanes - 1) = ∑ j ∈ range m, laneGet W w j := by
+  rw [laneGet_mul_swarOnes hW hcap hw hmW hlanes]
+  refine sum_nbij' (fun p => p.1) (fun j => (j, capLanes - 1 - j))
+    (fun p hp => (mem_product.mp (mem_filter.mp hp).1).1)
+    (fun j hj => by
+      have hjm : j < m := mem_range.mp hj
+      exact mem_filter.mpr ⟨mem_product.mpr ⟨hj, mem_range.mpr (by omega)⟩, by omega⟩)
+    (fun p hp => Prod.ext rfl
+      ((congrArg (· - p.1) (mem_filter.mp hp).2).symm.trans (Nat.add_sub_cancel_left p.1 p.2)))
+    (fun _ _ => rfl) (fun _ _ => rfl)
+
+/-- Unconditional rank upper bound: `swarRank fpBits capLanes cnt q keysWord ≤ cnt` for all
+inputs. -/
+theorem swarRank_le_cnt (fpBits capLanes cnt q keysWord : ℕ) :
+    swarRank fpBits capLanes cnt q keysWord ≤ cnt := by
+  set W := fpBits + 2
+  have hW : 1 ≤ W := by omega
+  by_cases hcap : capLanes = 0
+  · subst hcap
+    simp [swarRank, swarOnes]
+  by_cases hcntW : cnt < 2 ^ W
+  · have hcap_pos : 1 ≤ capLanes := Nat.pos_of_ne_zero hcap
+    change laneGet W (ltMask fpBits cnt q keysWord * swarOnes W capLanes) (capLanes - 1) ≤ cnt
+    rw [laneGet_mul_swarOnes hW hcap_pos (ltMask_lt fpBits cnt q keysWord) hcntW
+      (fun j _ => laneGet_ltMask_le_one fpBits cnt q keysWord j)]
+    exact sum_filter_add_eq_le fun j _ => laneGet_ltMask_le_one fpBits cnt q keysWord j
+  · have hmod : swarRank fpBits capLanes cnt q keysWord < 2 ^ W := by
+      unfold swarRank
+      rw [Nat.and_two_pow_sub_one_eq_mod]
+      exact Nat.mod_lt _ (Nat.two_pow_pos W)
+    omega
 
 /-- **Exact SWAR parallel rank theorem**:
 whenever `m < capLanes`, `capLanes < 2 ^ (fpBits + 2)`, `q < 2 ^ fpBits`,
@@ -372,45 +476,22 @@ theorem swarRank_eq_count_lt {fpBits capLanes m q keysWord : ℕ}
   have hW : 1 ≤ W := by omega
   have hcap_pos : 1 ≤ capLanes := by omega
   let b (j : ℕ) : ℕ := if laneGet W keysWord j < q then 1 else 0
-  have hlt_eq := ltMask_eq_sum fpBits m q keysWord hq hkw hlanes
-  let P := range m ×ˢ range capLanes
-  let c (s : ℕ) : ℕ := ∑ p ∈ P.filter (fun p => p.1 + p.2 = s), b p.1
-  have hc_lt : ∀ s < 2 * capLanes, c s < 2 ^ W := fun s _ => by
-    calc c s ≤ #(P.filter fun p => p.1 + p.2 = s) := by
-          rw [card_eq_sum_ones]
-          exact sum_le_sum fun p _ => by dsimp only [b]; split_ifs <;> omega
-      _ ≤ #(range m) := by
-          refine card_le_card_of_injOn Prod.fst (fun p hp => ?_) ?_
-          · exact (mem_product.mp (mem_filter.mp hp).1).1
-          · rintro ⟨j₁, i₁⟩ h₁ ⟨j₂, i₂⟩ h₂ (rfl : j₁ = j₂)
-            exact Prod.ext rfl
-              (Nat.add_left_cancel ((mem_filter.mp h₁).2.trans (mem_filter.mp h₂).2.symm))
-      _ < 2 ^ W := by rw [card_range]; exact hm.trans hcap
-  have hprod_eq : ltMask fpBits m q keysWord * swarOnes W capLanes =
-      ∑ s ∈ range (2 * capLanes), c s * 2 ^ (s * W) := by
-    rw [hlt_eq, swarOnes_eq_sum hW capLanes, sum_mul_sum, ← sum_product']
-    have hmaps : ∀ p ∈ P, p.1 + p.2 ∈ range (2 * capLanes) := fun p hp => by
-      simp only [P, mem_product, mem_range] at hp ⊢; omega
-    rw [← sum_fiberwise_of_maps_to hmaps]
-    refine sum_congr rfl fun s _ => ?_
-    simp only [c, sum_mul]
-    refine sum_congr rfl fun p hp => ?_
-    rw [mul_assoc, ← Nat.pow_add, ← Nat.add_mul, (mem_filter.mp hp).2]
+  have hlt_eq := ltMask_eq_sum fpBits m q keysWord hq.le hkw hlanes
+  have hb_lt : ∀ j < m, b j < 2 ^ W := fun _ _ => by
+    have : 1 < 2 ^ W := Nat.one_lt_two_pow (by omega)
+    dsimp only [b]
+    split_ifs <;> omega
   change laneGet W (ltMask fpBits m q keysWord * swarOnes W capLanes) (capLanes - 1) = _
-  rw [hprod_eq, laneGet_sum_mul_pow hc_lt]
-  have hlt_2cap : capLanes - 1 < 2 * capLanes := by omega
-  simp only [hlt_2cap, ↓reduceIte, c]
-  have hbij : ∑ p ∈ P.filter (fun p => p.1 + p.2 = capLanes - 1), b p.1 =
-      ∑ j ∈ range m, b j := by
-    refine sum_nbij' (fun p => p.1) (fun j => (j, capLanes - 1 - j))
-      (fun p hp => (mem_product.mp (mem_filter.mp hp).1).1)
-      (fun j hj => by
-        have hjm : j < m := mem_range.mp hj
-        exact mem_filter.mpr ⟨mem_product.mpr ⟨hj, mem_range.mpr (by omega)⟩, by omega⟩)
-      (fun p hp => Prod.ext rfl
-        ((congrArg (· - p.1) (mem_filter.mp hp).2).symm.trans (Nat.add_sub_cancel_left p.1 p.2)))
-      (fun _ _ => rfl) (fun _ _ => rfl)
-  simp only [hbij, b, ← sum_filter, sum_const, nsmul_eq_mul, Nat.cast_id, mul_one]
+  rw [laneGet_mul_swarOnes_eq_sum hW hcap_pos hm.le (ltMask_lt fpBits m q keysWord)
+    (hm.trans hcap) (fun j _ => laneGet_ltMask_le_one fpBits m q keysWord j)]
+  have hcongr :
+      ∑ j ∈ range m, laneGet W (ltMask fpBits m q keysWord) j = ∑ j ∈ range m, b j := by
+    refine sum_congr rfl fun j hj => ?_
+    have hj1 : j < m := mem_range.mp hj
+    rw [hlt_eq, laneGet_sum_mul_pow hb_lt]
+    simp only [hj1, ↓reduceIte]
+  rw [hcongr]
+  simp only [b, ← sum_filter, sum_const, nsmul_eq_mul, Nat.cast_id, mul_one]
 
 /-! ## Section 2: Iterative Top-Down Split-Only SWAR B+-Tree -/
 

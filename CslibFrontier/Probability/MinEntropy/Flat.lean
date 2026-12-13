@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
@@ -42,7 +43,7 @@ remains, the point is the indicator of a set of `K` outcomes.
 * [S. Vadhan, *Pseudorandomness*][Vadhan2012], Chapter 6
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability.PMF
 
@@ -200,12 +201,9 @@ theorem exists_eq_bind_uniformOfFinset [Finite α] (p : PMF α) {K : ℕ} (hK : 
   refine ⟨mix, PMF.ext fun a => ?_⟩
   rw [← ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
     bind_apply_toReal]
-  have hterm (S : {S : Finset α // S.card = K}) :
-      (mix S).toReal * (uniformOfFinset S.val (card_ne_zero.mp (S.property.trans_ne hK)) a).toReal =
-        if a ∈ S.val then w S * (K : ℝ)⁻¹ else 0 := by
-    rw [PMF.ofFintype_apply, ENNReal.toReal_ofReal (hw S), uniformOfFinset_apply]
-    split_ifs <;> simp [S.property]
-  simp only [hterm]
+  rw [Finset.sum_congr rfl (g := fun S => if a ∈ S.val then w S * (K : ℝ)⁻¹ else 0) fun S _ => by
+    simp only [mix, PMF.ofFintype_apply, ENNReal.toReal_ofReal (hw S), uniformOfFinset_apply_toReal,
+      S.property, mul_ite, mul_zero]]
   rw [← sum_filter, ← sum_mul, hmass a, mul_comm, ← mul_assoc, inv_mul_cancel₀ hKpos.ne',
     one_mul]
 

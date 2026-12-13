@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CodeReplication
 public import CslibFrontier.Computability.Circuit.Boolean.Comparison.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Polarization
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native generation of the polarization circuits
@@ -157,36 +156,26 @@ theorem polarizeCode_code {n m : ℕ} (C₀ C₁ : Circuit signature n m) (lam e
 
 open Turing.MultiTapeTM ComputableInPolyTime
 
+attribute [local fun_prop] computableInPolyTime_compCode computableInPolyTime_appendCode
+  computableInPolyTime_muxCircuit computableInPolyTime_replicateCode
+
 /-- The exclusive-or chain is polynomial-time, with a binary input count and a unary length. -/
 theorem computableInPolyTime_xorChainCode {α : Type} {enc : α ↪ List Bool} (c : Bool)
     {N j : α → ℕ} (hN : ComputableInPolyTime N enc encNat)
     (hj : ComputableInPolyTime j enc encUnary) :
     ComputableInPolyTime (fun a => xorChainCode (N a) c (j a)) enc (encList encGate) := by
-  refine (const _).cons' (flatMapWithInput (range.comp hj) ?_)
-  have := hN.comp (fst enc encUnary)
-  have := unary_to_binary.comp (snd enc encUnary)
-  unfold xorStepCode
-  fun_prop
+  polytime [xorChainCode, xorStepCode]
+
+attribute [local fun_prop] computableInPolyTime_xorChainCode
 
 /-- The selection stage is polynomial-time in unary parameters. -/
 theorem computableInPolyTime_xorMixStageCode {α : Type} {enc : α ↪ List Bool} (c : Bool)
     {j n : α → ℕ} (hj : ComputableInPolyTime j enc encUnary)
     (hn : ComputableInPolyTime n enc encUnary) :
     ComputableInPolyTime (fun a => xorMixStageCode c (j a) (n a)) enc encCode := by
-  have hjb := unary_to_binary.comp hj
-  have hnb := unary_to_binary.comp hn
-  refine (computableInPolyTime_xorChainCode c (by fun_prop) hj).prod
-    (flatMapWithInput (range.comp (by fun_prop : ComputableInPolyTime (fun a => j a + 1) _ _)) ?_)
-  refine mapWithInput (range.comp (by
-      have := hn.comp (fst enc encUnary)
-      fun_prop :
-      ComputableInPolyTime (fun p : α × ℕ => n p.1 + 1) _ _)) ?_
-  have := hjb.comp ((fst enc encUnary).comp (fst (encProd enc encUnary) encUnary))
-  have := hnb.comp ((fst enc encUnary).comp (fst (encProd enc encUnary) encUnary))
-  have := unary_to_binary.comp ((snd enc encUnary).comp (fst _ encUnary))
-  have := unary_to_binary.comp (snd (encProd enc encUnary) encUnary)
-  unfold xorMixStageWireCode
-  fun_prop
+  polytime [xorMixStageCode, xorMixStageWireCode]
+
+attribute [local fun_prop] computableInPolyTime_xorMixStageCode
 
 /-- One coordinate of the XOR construction is polynomial-time in unary sizes and the codes. -/
 theorem computableInPolyTime_xorMixBlockCode {α : Type} {enc : α ↪ List Bool}
@@ -194,18 +183,9 @@ theorem computableInPolyTime_xorMixBlockCode {α : Type} {enc : α ↪ List Bool
     (hn : ComputableInPolyTime n enc encUnary) (hm : ComputableInPolyTime m enc encUnary)
     (hc₀ : ComputableInPolyTime c₀ enc encCode) (hc₁ : ComputableInPolyTime c₁ enc encCode) :
     ComputableInPolyTime (fun a => xorMixBlockCode (n a) (m a) (c₀ a) (c₁ a)) enc encCode := by
-  have hnb := unary_to_binary.comp hn
-  have hn1 : ComputableInPolyTime (fun a => n a + 1) enc encNat := by fun_prop
-  have hsucc : ComputableInPolyTime
-      (fun a => (([] : List (Op × List ℕ)), (List.range (n a)).map (· + 1))) enc encCode := by
-    have hi : ComputableInPolyTime (fun p : α × ℕ => p.2 + 1) (encProd enc encUnary) encNat := by
-      have := unary_to_binary.comp (snd enc encUnary)
-      fun_prop
-    exact (const []).prod (mapWithInput (range.comp hn) hi)
-  exact computableInPolyTime_compCode hn1 (computableInPolyTime_muxCircuit.comp hm)
-    (computableInPolyTime_appendCode hn1 (const _)
-      (computableInPolyTime_appendCode hn1 (computableInPolyTime_compCode hn1 hc₁ hsucc)
-        (computableInPolyTime_compCode hn1 hc₀ hsucc)))
+  polytime [xorMixBlockCode]
+
+attribute [local fun_prop] computableInPolyTime_xorMixBlockCode
 
 /-- The XOR construction is polynomial-time in unary sizes and the codes. -/
 theorem computableInPolyTime_xorMixCode {α : Type} {enc : α ↪ List Bool} (c : Bool)
@@ -214,12 +194,9 @@ theorem computableInPolyTime_xorMixCode {α : Type} {enc : α ↪ List Bool} (c 
     (hj : ComputableInPolyTime j enc encUnary)
     (hc₀ : ComputableInPolyTime c₀ enc encCode) (hc₁ : ComputableInPolyTime c₁ enc encCode) :
     ComputableInPolyTime (fun a => xorMixCode (n a) (m a) (j a) c (c₀ a) (c₁ a)) enc encCode := by
-  have hnb := unary_to_binary.comp hn
-  have hjb := unary_to_binary.comp hj
-  exact computableInPolyTime_compCode (by fun_prop)
-    (computableInPolyTime_replicateCode (by fun_prop) (by fun_prop)
-      (computableInPolyTime_xorMixBlockCode hn hm hc₀ hc₁))
-    (computableInPolyTime_xorMixStageCode c hj hn)
+  polytime [xorMixCode]
+
+attribute [local fun_prop] computableInPolyTime_xorMixCode
 
 /-- The polarization construction is polynomial-time in unary sizes and parameters and the codes.
 -/
@@ -231,13 +208,6 @@ theorem computableInPolyTime_polarizeCode {α : Type} {enc : α ↪ List Bool} (
     (hc₀ : ComputableInPolyTime c₀ enc encCode) (hc₁ : ComputableInPolyTime c₁ enc encCode) :
     ComputableInPolyTime
       (fun a => polarizeCode (n a) (m a) (lam a) (ell a) (k a) c (c₀ a) (c₁ a)) enc encCode := by
-  have hin : ComputableInPolyTime (fun a => lam a + (lam a + 1) * n a) enc encUnary := by
-    fun_prop
-  have hinb := unary_to_binary.comp hin
-  exact computableInPolyTime_xorMixCode c (by fun_prop) (by fun_prop) hk
-    (computableInPolyTime_replicateCode hinb hell
-      (computableInPolyTime_xorMixCode false hn hm hlam hc₀ hc₁))
-    (computableInPolyTime_replicateCode hinb hell
-      (computableInPolyTime_xorMixCode true hn hm hlam hc₀ hc₁))
+  polytime [polarizeCode]
 
 end Cslib.Circuits.Boolean

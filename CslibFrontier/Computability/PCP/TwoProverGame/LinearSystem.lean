@@ -231,7 +231,7 @@ theorem apply_effect_mul_effect_eq_zero (Y : V → 𝒜) (φ : AlgState 𝒜)
     rw [hz, zero_mul, map_zero]
 
 variable [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ 𝒜] [Finite E]
+  [Finite E]
 
 /-- **Verification of a perfect strategy**: if Alice measures the equations jointly in an operator
 solution `X`, and Bob measures each variable by a supplied observable `Y_v` commuting with Alice's

@@ -141,15 +141,39 @@ def titles(fig, ax, title: str, subtitle: str, theme: Theme | None = None) -> No
     fig.text(0.012, 0.935, subtitle, ha="left", va="top", fontsize=10.5, color=theme.ink2)
 
 
+CHART_PNG_DPI = 150
+MAX_SVG_BYTES = 250_000
+
+
+def save_png(img, path) -> None:
+    """Write an opaque PIL image as an indexed 256-colour optimized PNG."""
+    from PIL import Image
+    pal = img.convert("RGB").quantize(colors=256, method=Image.Quantize.FASTOCTREE)
+    pal.save(path, format="PNG", optimize=True)
+
+
+def optimize_png(path) -> None:
+    """Compact an opaque chart PNG in place using an indexed 256-colour palette."""
+    from PIL import Image
+    with Image.open(path) as im:
+        loaded = im.convert("RGB")
+    save_png(loaded, path)
+
+
 def save(fig, out, name: str) -> list:
-    """Save the light PNG and SVG, or in the dark theme a `-dark` PNG alone."""
+    """Save the light PNG (and compact SVG), or in the dark theme a `-dark` PNG alone."""
     out.mkdir(parents=True, exist_ok=True)
     paths = []
     exts = ("png",) if _current is DARK else ("png", "svg")
     suffix = "-dark" if _current is DARK else ""
     for ext in exts:
         p = out / f"{name}{suffix}.{ext}"
-        fig.savefig(p, dpi=200 if ext == "png" else None)
+        fig.savefig(p, dpi=CHART_PNG_DPI if ext == "png" else None)
+        if ext == "png":
+            optimize_png(p)
+        elif p.stat().st_size > MAX_SVG_BYTES:
+            p.unlink()
+            continue
         paths.append(p)
     plt.close(fig)
     return paths

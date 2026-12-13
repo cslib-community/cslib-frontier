@@ -11,6 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Geometry.Polyhedra.PiecewiseLinear
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.LinearAlgebra.QuadraticForm.Basic
+import CslibFrontier.Foundations.Data.Finsupp.SumLeTwo
+import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Piecewise-quadratic functions on compact polyhedra
@@ -155,11 +158,8 @@ private lemma isQuadraticOn_of_quadraticMap [FiniteDimensional ℝ E]
       (IsAffineOn.affineMap (b.coord j).toAffineMap S)).congr fun x _ => ?_
   rw [hQB x]
   conv_lhs => rw [← b.sum_repr x]
-  simp only [map_sum, map_smul, LinearMap.sum_apply, LinearMap.smul_apply, smul_eq_mul,
-    FunLike.coe_smul, LinearMap.coe_toAffineMap, Module.Basis.coord_apply,
-    Pi.smul_apply, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-  ring
+  sum_ring [map_sum, map_smul, LinearMap.sum_apply, LinearMap.smul_apply, smul_eq_mul,
+    FunLike.coe_smul, LinearMap.coe_toAffineMap, Module.Basis.coord_apply, Pi.smul_apply]
 
 /-- On a finite-dimensional real normed space, `IsQuadraticOn f S` holds if and only if `f` agrees
 on `S` with the sum of a `QuadraticMap` and an `AffineMap`. -/
@@ -174,42 +174,19 @@ theorem isQuadraticOn_iff_quadraticMap_add_affineMap [FiniteDimensional ℝ E]
         (fun _ _ _ => by simp only [map_add, add_mul, Finset.sum_add_distrib])
         (fun _ _ _ => by simp only [map_smul, smul_eq_mul, Finset.mul_sum, mul_assoc])
         (fun _ _ _ => by simp only [map_add, mul_add, Finset.sum_add_distrib])
-        (fun _ _ _ => by
-          simp only [map_smul, smul_eq_mul, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _)
+        (fun _ _ _ => by sum_ring [map_smul, smul_eq_mul])
     let Llin : E →ₗ[ℝ] ℝ :=
       ∑ i : Fin n, (b i 0 • (a i).linear + a i 0 • (b i).linear)
     let L : E →ᵃ[ℝ] ℝ := Llin.toAffineMap + AffineMap.const ℝ E (∑ i : Fin n, a i 0 * b i 0)
     refine ⟨B.toQuadraticMap, L, fun x hx => ?_⟩
     rw [hf hx]
-    simp only [LinearMap.BilinMap.toQuadraticMap_apply, LinearMap.mk₂_apply,
-      FunLike.coe_add, Pi.add_apply, LinearMap.coe_toAffineMap, LinearMap.sum_apply,
-      LinearMap.add_apply, LinearMap.smul_apply, smul_eq_mul, AffineMap.const_apply, B, L, Llin]
-    rw [← add_assoc, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [congrFun (AffineMap.decomp (a i)) x, congrFun (AffineMap.decomp (b i)) x]
-    simp only [Pi.add_apply]
-    ring
+    have ha (i : Fin n) := congrFun (AffineMap.decomp (a i)) x
+    have hb (i : Fin n) := congrFun (AffineMap.decomp (b i)) x
+    sum_ring [LinearMap.BilinMap.toQuadraticMap_apply, LinearMap.mk₂_apply, FunLike.coe_add,
+      Pi.add_apply, LinearMap.coe_toAffineMap, LinearMap.sum_apply, LinearMap.add_apply,
+      LinearMap.smul_apply, smul_eq_mul, AffineMap.const_apply, B, L, Llin, ha, hb]
   · rintro ⟨Q, L, hQL⟩
     exact ((isQuadraticOn_of_quadraticMap Q S).add (IsQuadraticOn.affineMap L S)).congr hQL
-
-private lemma finsupp_sum_le_two {ι : Type*} {m : ι →₀ ℕ}
-    (hm : m.sum (fun _ k => k) ≤ 2) :
-    m = 0 ∨ (∃ i, m = Finsupp.single i 1) ∨
-      (∃ i j, m = Finsupp.single i 1 + Finsupp.single j 1) := by
-  classical
-  rw [← Finsupp.toMultiset_toFinsupp m]
-  have hc : Multiset.card (Finsupp.toMultiset m) ≤ 2 := (Finsupp.card_toMultiset m).trans_le hm
-  obtain h | h | h : Multiset.card (Finsupp.toMultiset m) = 0 ∨
-      Multiset.card (Finsupp.toMultiset m) = 1 ∨ Multiset.card (Finsupp.toMultiset m) = 2 := by
-    omega
-  · simp [Multiset.card_eq_zero.1 h]
-  · obtain ⟨a, ha⟩ := Multiset.card_eq_one.1 h
-    exact Or.inr (Or.inl ⟨a, by rw [ha, Multiset.toFinsupp_singleton]⟩)
-  · obtain ⟨a, b, ha⟩ := Multiset.card_eq_two.1 h
-    refine Or.inr (Or.inr ⟨a, b, ?_⟩)
-    rw [ha, Multiset.insert_eq_cons, ← Multiset.singleton_add, Multiset.toFinsupp_add,
-      Multiset.toFinsupp_singleton, Multiset.toFinsupp_singleton]
 
 private lemma affineMap_eq_mvPolynomial_basis {ι : Type*} [Finite ι]
     (e : Module.Basis ι ℝ E) (a : E →ᵃ[ℝ] ℝ) :
@@ -220,9 +197,7 @@ private lemma affineMap_eq_mvPolynomial_basis {ι : Type*} [Finite ι]
   let p : MvPolynomial ι ℝ :=
     (∑ i : ι, MvPolynomial.C (a.linear (e i)) * MvPolynomial.X i) + MvPolynomial.C (a 0)
   refine ⟨p, ?_, fun x => ?_⟩
-  · refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ (by simp))
-    exact MvPolynomial.totalDegree_finsetSum_le fun i _ =>
-      (MvPolynomial.totalDegree_mul _ _).trans (by simp)
+  · total_degree
   · simp only [p, map_add, map_sum, map_mul, MvPolynomial.eval_C, MvPolynomial.eval_X,
       Module.Basis.equivFun_apply]
     conv_rhs => rw [congrFun (AffineMap.decomp a) x, ← e.sum_repr x]
@@ -242,8 +217,7 @@ theorem isQuadraticOn_iff_mvPolynomial_basis {ι : Type*} [Finite ι]
     choose pa hpa hpa_eq using fun i => affineMap_eq_mvPolynomial_basis e (a i)
     choose pb hpb hpb_eq using fun i => affineMap_eq_mvPolynomial_basis e (b i)
     refine ⟨∑ i : Fin n, pa i * pb i, ?_, fun x hx => ?_⟩
-    · exact MvPolynomial.totalDegree_finsetSum_le fun i _ =>
-        (MvPolynomial.totalDegree_mul _ _).trans (Nat.add_le_add (hpa i) (hpb i))
+    · total_degree
     · simp only [hf hx, map_sum, map_mul, hpa_eq, hpb_eq]
   · rintro ⟨p, hp, hpf⟩
     refine IsQuadraticOn.congr (IsQuadraticOn.sum p.support
@@ -251,7 +225,8 @@ theorem isQuadraticOn_iff_mvPolynomial_basis {ι : Type*} [Finite ι]
       fun m hm => ?_) ?_
     · have hmdeg : m.sum (fun _ k => k) ≤ 2 :=
         (Finset.le_sup (f := fun s : ι →₀ ℕ => s.sum fun _ k => k) hm).trans hp
-      rcases finsupp_sum_le_two hmdeg with rfl | ⟨i, rfl⟩ | ⟨i, j, rfl⟩
+      rcases Finsupp.eq_zero_or_single_or_add_single_of_sum_le_two hmdeg with
+        rfl | ⟨i, rfl⟩ | ⟨i, j, rfl⟩
       · exact (IsQuadraticOn.const S (p.coeff 0)).congr fun x _ => by simp
       · exact (IsQuadraticOn.affineMap
           (p.coeff (Finsupp.single i 1) • (e.coord i).toAffineMap) S).congr fun x _ => by

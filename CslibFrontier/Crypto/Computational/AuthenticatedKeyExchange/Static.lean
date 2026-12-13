@@ -43,12 +43,20 @@ secure here. `Protocol.staticAdvantage` and `Protocol.StaticallySecure` leave
 
 ## Main definitions
 
-* `Cslib.Crypto.AKE.Adversary`: active AKE adversary with word-oracle queries `Op`.
+* `Cslib.Crypto.AKE.Adversary`: active AKE adversary with function-oracle queries `Op`.
 * `Cslib.Crypto.AKE.Protocol.run`: execution in Experiment 0 (`ideal = none`) or Experiment 1
   (`ideal = some idl`).
 * `Cslib.Crypto.AKE.Protocol.staticAdvantage`: distinguishing advantage `|Pr[W₀] − Pr[W₁]|`.
 * `Cslib.Crypto.AKE.Protocol.StaticallySecureWith`, `Protocol.StaticallySecure`: static security in
   the guarded, bounded-message model, a milestone toward Definition 21.1.
+
+## Implementation notes
+
+`Protocol.run` wraps the stateful `challenger` handler with `OracleComp.sumHandler` over uniform
+randomness draws and drops the final `Challenger` state. `Protocol.staticAdvantage` and
+`Protocol.StaticallySecureWith` instantiate `Idealization` with default
+`exposed := fun _ _ => false` and compare Experiment 0 and Experiment 1 via `Game.advantage` and
+`Game.Indistinguishable` against `IsOraclePPT encBool`.
 
 ## References
 
@@ -65,13 +73,17 @@ open scoped NNReal
 
 /-- Active AKE adversary taking unary security parameter `n` and empty auxiliary input `[]`, with
 oracle access to `Op` ([BonehShoup2023], §21.9, pp. 886–888). -/
-abbrev Adversary : Type := ℕ → List Bool → WordOracleComp Op Bool
+abbrev Adversary : Type := ℕ → List Bool → FunctionOracleComp Op Bool
+
+namespace Protocol
+
+variable (P : Protocol)
 
 /-- Execute `adversary` at security parameter `n` against `challenger P n ideal`, returning the
 adversary's output bit (`ideal = none` is Experiment 0; `ideal = some idl` is Experiment 1). -/
 @[expose]
-noncomputable def Protocol.run (P : Protocol) (ideal : Option Idealization)
-    (adversary : Adversary) (n : ℕ) : ProbComp Bool := do
+noncomputable def run (ideal : Option Idealization) (adversary : Adversary) (n : ℕ) :
+    ProbComp Bool := do
   let ttp ← P.ttpInit n
   let out ← (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) (challenger P n ideal))
@@ -81,8 +93,7 @@ noncomputable def Protocol.run (P : Protocol) (ideal : Option Idealization)
 /-- Distinguishing advantage `sKEadv[A, Π, pf] = |Pr[W₀] − Pr[W₁]|` between Experiment 0 and
 Experiment 1 with partner function `pf` (leaving `Idealization.exposed` at its default). -/
 @[expose]
-noncomputable def Protocol.staticAdvantage (P : Protocol) (pf : PartnerFunction)
-    (adversary : Adversary) (n : ℕ) : ℝ≥0 :=
+noncomputable def staticAdvantage (pf : PartnerFunction) (adversary : Adversary) (n : ℕ) : ℝ≥0 :=
   Game.advantage (ProbComp.eval (P.run none adversary n))
     (ProbComp.eval (P.run (some { partner := pf n }) adversary n))
 
@@ -91,7 +102,7 @@ strict oracle-PPT adversaries, in the guarded, bounded-message model of this mod
 experiments of [BonehShoup2023], §21.9, p. 888, with over-long words refused before any protocol
 algorithm runs. -/
 @[expose]
-def Protocol.StaticallySecureWith (P : Protocol) (pf : PartnerFunction) : Prop :=
+def StaticallySecureWith (pf : PartnerFunction) : Prop :=
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (P.run none adversary n))
     (fun adversary n => ProbComp.eval (P.run (some { partner := pf n }) adversary n))
@@ -114,10 +125,12 @@ The textbook definition remains open (#5670). As in the book, there is no
 correctness clause; the protocol `abortProtocol` that immediately aborts every session satisfies
 `Protocol.StaticallySecure` (`abortProtocol_staticallySecure`). -/
 @[expose]
-def Protocol.StaticallySecure (P : Protocol) : Prop :=
+def StaticallySecure : Prop :=
   ∃ pf : PartnerFunction,
     ComputableInPolyTime (fun input : ℕ × List LogEntry => pf input.1 input.2)
       (encProd encUnary encLog) encClassification ∧
     P.StaticallySecureWith pf
+
+end Protocol
 
 end Cslib.Crypto.AKE

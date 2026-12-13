@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.OptimalStopping.Prophet
 public import Mathlib.GroupTheory.Perm.Basic
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Data.Fintype.Perm
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Order.Prod.Lex.Basic
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # The single-sample prophet inequality
@@ -149,10 +149,8 @@ theorem piFin_map_ofFn {α : Type*} :
   | n + 1, μ => by
       rw [piFin, List.ofFn_succ, jointLaw_cons, PMF.map_bind]
       congr 1 with a : 1
-      rw [← piFin_map_ofFn (fun j => μ j.succ), _root_.PMF.map_comp, _root_.PMF.map_comp]
-      congr 1
-      funext v
-      simp
+      rw [← piFin_map_ofFn (fun j => μ j.succ), map_map_eq_map _ fun v => List.ofFn_cons a v]
+      exact (map_map_eq_map _ fun _ => rfl).symm
 
 /-- Expectations under `jointLaw (List.ofFn μ)` rewrite as expectations under `piFin μ`. -/
 theorem tsum_jointLaw_ofFn_mul {α : Type*} {n : ℕ} (μ : Fin n → PMF α) (f : List α → ℝ≥0∞) :

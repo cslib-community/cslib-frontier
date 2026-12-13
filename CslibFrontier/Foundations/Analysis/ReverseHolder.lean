@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Analysis.LpNorm
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Analysis.MeanInequalities
 
@@ -75,24 +76,23 @@ theorem lpNorm_mul_lpNorm_le_expect_mul_of_pos {p : ℝ} (hp : 0 < p) (hp1 : p <
     (fun x => (Real.rpow_pos_of_pos (hg x) _).le)
     (fun x => mul_nonneg (Real.rpow_nonneg (hf x) _) (Real.rpow_nonneg (hg x).le _))
   simp only [e1, e2, inv_inv] at key
+  rw [lpNorm_of_nonneg p hf, lpNorm_of_nonneg p' fun x => (hg x).le]
   set A := 𝔼 x, f x ^ p
   set B := 𝔼 x, g x ^ p'
   set C := 𝔼 x, f x * g x
   have hB : 0 < B := expect_pos (fun x _ => Real.rpow_pos_of_pos (hg x) _) univ_nonempty
   have hC : 0 ≤ C := expect_nonneg fun x _ => mul_nonneg (hf x) (hg x).le
   have hA : 0 ≤ A := expect_nonneg fun x _ => Real.rpow_nonneg (hf x) _
-  rw [lpNorm_of_nonneg p hf, lpNorm_of_nonneg p' fun x => (hg x).le]
-  calc A ^ p⁻¹ * B ^ p'⁻¹ ≤ (B ^ (1 - p) * C ^ p) ^ p⁻¹ * B ^ p'⁻¹ :=
-        mul_le_mul_of_nonneg_right (Real.rpow_le_rpow hA key (inv_nonneg.2 hp.le))
-          (Real.rpow_nonneg hB.le _)
-    _ = C * B ^ ((1 - p) * p⁻¹ + p'⁻¹) := by
-        rw [Real.mul_rpow (Real.rpow_nonneg hB.le _) (Real.rpow_nonneg hC _),
-          ← Real.rpow_mul hB.le, ← Real.rpow_mul hC, mul_inv_cancel₀ hp.ne', Real.rpow_one,
-          Real.rpow_add hB]
-        ring
-    _ = C := by
-        rw [show (1 - p) * p⁻¹ + p'⁻¹ = 0 by rw [hp']; field_simp; ring, Real.rpow_zero,
-          mul_one]
+  rcases hA.eq_or_lt with hA0 | hA'
+  · rw [← hA0, Real.zero_rpow (inv_ne_zero hp.ne'), zero_mul]
+    exact hC
+  have hC' : 0 < C := by
+    by_contra hC0
+    have hCz : C = 0 := le_antisymm (not_lt.mp hC0) hC
+    rw [hCz, Real.zero_rpow hp.ne', mul_zero] at key
+    linarith
+  rw [hp']
+  real_log [key]
 
 /-- **The reverse Hölder inequality for `p < 0`**: for positive `f` and nonnegative `g` on a
 finite type, `‖f‖_p ‖g‖_{p / (p - 1)} ≤ 𝔼_x f x g x`; here `p / (p - 1)` lies in `(0, 1)`, so `g`
@@ -124,17 +124,14 @@ theorem lpNorm_mul_lpNorm_le_expect_mul {p : ℝ} (hp : p ≠ 0) (hp1 : p < 1) {
 theorem expect_mul_rpow_sub_one {p : ℝ} (hp : p ≠ 0) (hp1 : p ≠ 1) {f : α → ℝ}
     (hf : ∀ x, 0 < f x) :
     𝔼 x, f x * f x ^ (p - 1) = lpNorm p f * lpNorm (p / (p - 1)) fun x => f x ^ (p - 1) := by
-  have hp1' : p - 1 ≠ 0 := sub_ne_zero.2 hp1
-  have e1 (x : α) : f x * f x ^ (p - 1) = f x ^ p := by
-    rw [mul_comm, ← Real.rpow_add_one (hf x).ne', sub_add_cancel]
-  have e2 (x : α) : (f x ^ (p - 1)) ^ (p / (p - 1)) = f x ^ p := by
-    rw [← Real.rpow_mul (hf x).le, mul_div_cancel₀ _ hp1']
+  have e1 (x : α) : f x * f x ^ (p - 1) = f x ^ p := by real_log [hf x]
+  have e2 (x : α) : (f x ^ (p - 1)) ^ (p / (p - 1)) = f x ^ p := by real_log [hf x]
   have hA : 0 < 𝔼 x, f x ^ p :=
     expect_pos (fun x _ => Real.rpow_pos_of_pos (hf x) _) univ_nonempty
   rw [lpNorm_of_nonneg p fun x => (hf x).le,
     lpNorm_of_nonneg _ fun x => (Real.rpow_pos_of_pos (hf x) _).le]
   simp only [e1, e2]
-  rw [← Real.rpow_add hA, show p⁻¹ + (p / (p - 1))⁻¹ = 1 by field_simp; ring, Real.rpow_one]
+  real_log
 
 /-- **`‖f‖_p` as a minimum**: for `p < 1` with `p ≠ 0` and positive `f`, `‖f‖_p` is the least
 value of `𝔼_x f x g x` over positive `g` with `‖g‖_{p / (p - 1)} = 1`

@@ -17,7 +17,8 @@ import Mathlib.Data.Nat.Prime.Basic
 # The integer factoring experiment and assumption
 
 The modulus-only integer factoring experiment `modulusFactoringGame` and hardness assumption
-`ModulusFactoringHard` ([KatzLindell2020], Section 9.2.3, Definition 9.45), parameterized by an
+`ModulusFactoringHard` ([GoldwasserBellare2008], Section 2.3.4, p. 29; generator-parameterized
+form in [HofheinzKiltzShoup2013], Section 3.1, Definition 3, p. 4), parameterized by an
 arbitrary modulus distribution `modGen : ℕ → PMF ℕ`.
 
 Also provides the shared challenge-input encoding `encModulusChallengeInput` (`(1^n, (N, y))`) used
@@ -41,9 +42,15 @@ reductions to integer factoring, together with the semiprime unique-factorizatio
 
 ## References
 
-* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020],
-  Section 9.2.3, Definition 9.45 (The Factoring Assumption).
-  This is the source of the definitions.
+* [S. Goldwasser, M. Bellare, *Lecture Notes on Cryptography*][GoldwasserBellare2008],
+  Section 2.3.4, p. 29 (Factoring Assumption) and Appendix B.2, p. 252 (uniform strict PTM
+  adversaries).
+* [D. Hofheinz, E. Kiltz, V. Shoup, *Practical Chosen Ciphertext Secure Encryption from
+  Factoring*][HofheinzKiltzShoup2013], Section 2.1, p. 3 (uniform strict PPT) and Section 3.1,
+  Definition 3, p. 4 (generator-parameterized Factoring assumption, author full version).
+* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], context only:
+  Section 9.2.3 title ("The Factoring Assumption", p. 331) confirmed from the 3rd-edition TOC;
+  numbered Definition 9.45 locator not verified against the closed-access body text.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], context
   only: the book states no factoring experiment or assumption. Section 16.4, p. 696 (Analyzing the
   factoring and RSA assumptions), and the remark in Section 10.3, p. 404, that RSA can be one-way
@@ -61,9 +68,9 @@ open Probability Turing.MultiTapeTM
 abbrev encModulusChallengeInput : (ℕ × ℕ × ℕ) ↪ List Bool :=
   encProd encUnary (encProd encNat encNat)
 
-/-- The modulus-only integer factoring experiment ([KatzLindell2020], Section 9.2.3,
-Definition 9.45): sample `N ← modGen n`, run `A n N`, and accept when `A` returns a nontrivial
-factorization `1 < a`, `1 < b`, `a * b = N`. -/
+/-- The modulus-only integer factoring experiment ([GoldwasserBellare2008], Section 2.3.4, p. 29;
+[HofheinzKiltzShoup2013], Section 3.1, Definition 3, p. 4): sample `N ← modGen n`, run `A n N`,
+and accept when `A` returns a nontrivial factorization `1 < a`, `1 < b`, `a * b = N`. -/
 noncomputable def modulusFactoringGame (modGen : ℕ → PMF ℕ) (A : ℕ → ℕ → ProbComp (ℕ × ℕ))
     (n : ℕ) : Game := do
   let N ← modGen n
@@ -71,9 +78,11 @@ noncomputable def modulusFactoringGame (modGen : ℕ → PMF ℕ) (A : ℕ → �
   return decide (1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = N)
 
 /-- The integer factoring assumption for a modulus distribution family `modGen : ℕ → PMF ℕ`
-([KatzLindell2020], Section 9.2.3, Definition 9.45): every uniform PPT factoring algorithm succeeds
-with negligible probability. In place of the source's `GenModulus`, `modGen` is any law on `ℕ`,
-which need not be efficiently samplable or supported on products of two primes. -/
+([GoldwasserBellare2008], Section 2.3.4, p. 29; generator-parameterized form in
+[HofheinzKiltzShoup2013], Section 3.1, Definition 3, p. 4): every uniform strict PPT factoring
+algorithm (given `(1^n, N)`) succeeds with negligible probability. In place of uniform equal-length
+semiprimes `H_k` or a PPT generator `IGen`, `modGen` is any law on `ℕ`, which need not be
+efficiently samplable or supported on products of two primes. -/
 def ModulusFactoringHard (modGen : ℕ → PMF ℕ) : Prop :=
   ∀ A : ℕ → ℕ → ProbComp (ℕ × ℕ),
     IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)

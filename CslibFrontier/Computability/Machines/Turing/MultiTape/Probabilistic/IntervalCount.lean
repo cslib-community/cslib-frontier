@@ -52,30 +52,39 @@ public section
 
 namespace Turing.MultiTapePTM
 
-open MultiTapeNTM.ChoiceTable Cslib.Turing
+open Cslib.Turing
 
 variable {k : ℕ} {State : Type}
 
 /-! ### Plain data -/
 
-/-- A control record on plain data: the state, the offset of every head as a natural number, and
-the output track. -/
-abbrev ControlData (k : ℕ) (State : Type) := Option State × (Option (Fin k) → ℕ) × OutputTrack
+/-- A control record on plain data: the control state, the offset of every head as a natural
+number, and the output track. -/
+@[ext]
+structure ControlData (k : ℕ) (State : Type) : Type where
+  /-- The control state of a plain-data control record. -/
+  state : Option State
+  /-- The head offsets of a plain-data control record. -/
+  offsets : Option (Fin k) → ℕ
+  /-- The output track of a plain-data control record. -/
+  track : OutputSummary
 
 /-- A control record as plain data: its offsets by their values. -/
-@[expose] def controlData {b : ℕ} (c : BlockControl k State b) : ControlData k State :=
-  (c.1, fun head => (c.2.1 head).val, c.2.2)
+@[expose] def controlData {b : ℕ} (c : BlockControl k State b) : ControlData k State where
+  state := c.state
+  offsets head := (c.offsets head).val
+  track := c.track
 
 /-- The finite storage of the configuration embedded at block indices `J` with the control
 record `cIn` and the window cells `wIn` (the `3 b` cells of each window, left to right): each
 work tape holds the cells of its window with its head on cell `b + offset`. -/
 @[expose] def localStartData (b : ℕ) (input : List Bool) (J : Option (Fin k) → ℤ)
     (cIn : ControlData k State) (wIn : Fin k → List (Option Bool)) : LocalCfg k State where
-  state := cIn.1
-  inputPos := (inputPosOfCoord input (b * J none + cIn.2.1 none)).val
-  workTapes h := BiTape.ofCells (wIn h) (b + cIn.2.1 (some h))
-  workTapePos h := b * J (some h) + cIn.2.1 (some h)
-  track := cIn.2.2
+  state := cIn.state
+  inputPos := (inputPosOfCoord input (b * J none + cIn.offsets none)).val
+  workTapes h := BiTape.ofCells (wIn h) (b + cIn.offsets (some h))
+  workTapePos h := b * J (some h) + cIn.offsets (some h)
+  track := cIn.track
 
 /-- On the data of a control record and window contents, `localStartData` is `localStart`. -/
 theorem localStartData_controlData (b : ℕ) (input : List Bool)
@@ -120,15 +129,14 @@ prescribed block indices, are its head coordinates. -/
 theorem blockControl_eq_and_blockIndex_iff (l : LocalCfg k State) (c : BlockControl k State b)
     (J : Option (Fin k) → ℤ) :
     (l.blockControl b = c ∧ ∀ head, l.blockIndex b head = J head) ↔
-      l.state = c.1 ∧ l.track = c.2.2 ∧
-        ∀ head, l.headCoord head = b * J head + (c.2.1 head).val := by
-  obtain ⟨s, off, tr⟩ := c
+      l.state = c.state ∧ l.track = c.track ∧
+        ∀ head, l.headCoord head = b * J head + (c.offsets head).val := by
   have hcoord (head : Option (Fin k)) :
-      ((l.blockControl b).2.1 head = off head ∧ l.blockIndex b head = J head) ↔
-        l.headCoord head = b * J head + (off head).val := by
+      ((l.blockControl b).offsets head = c.offsets head ∧ l.blockIndex b head = J head) ↔
+        l.headCoord head = b * J head + (c.offsets head).val := by
     rw [← intCast_eq_and_ediv_eq_iff]
     cases head <;> rfl
-  simp only [LocalCfg.blockControl, Prod.mk.injEq] at hcoord ⊢
+  rw [BlockControl.ext_iff]
   exact ⟨fun ⟨⟨hs, hoff, htr⟩, hJ⟩ =>
       ⟨hs, htr, fun head => (hcoord head).mp ⟨congrFun hoff head, hJ head⟩⟩,
     fun ⟨hs, htr, hJ⟩ => ⟨⟨hs, funext fun head => ((hcoord head).mpr (hJ head)).1, htr⟩,
@@ -185,11 +193,11 @@ window cells `wOut`. -/
     (δ : Option (Fin k) → SignType) (cIn : ControlData k State)
     (wIn : Fin k → List (Option Bool)) (cOut : ControlData k State)
     (wOut : Fin k → List (Option Bool)) (coins : List Bool) : Prop :=
-  (machine.localRun input coins (localStartData b input J cIn wIn)).state = cOut.1 ∧
-    (machine.localRun input coins (localStartData b input J cIn wIn)).track = cOut.2.2 ∧
-    (∀ head, cOut.2.1 head < b ∧
+  (machine.localRun input coins (localStartData b input J cIn wIn)).state = cOut.state ∧
+    (machine.localRun input coins (localStartData b input J cIn wIn)).track = cOut.track ∧
+    (∀ head, cOut.offsets head < b ∧
       (machine.localRun input coins (localStartData b input J cIn wIn)).headCoord head =
-        b * (J head + δ head) + cOut.2.1 head) ∧
+        b * (J head + δ head) + cOut.offsets head) ∧
     ∀ h, (machine.localRun input coins (localStartData b input J cIn wIn)).windowCellsAt b
       (J (some h)) h = wOut h
 

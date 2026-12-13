@@ -1,14 +1,18 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Renfei Zhou
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Foundations.Analysis.ENNRealTsum
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Probability.ProbabilityMassFunction.Basic
 
@@ -40,6 +44,10 @@ generalizes the disjoint case to events that overlap at most `Q` times.
   finitely many predicates, their probabilities add up to at most `Q`.
 * `Cslib.Probability.PMF.toOuterMeasure_lookup_isSome_le`: the union bound for finding a random
   key in an association list.
+* `Cslib.Probability.PMF.sum_exists_eq_true_bind_le`: finite union bound for Boolean predicates
+  implied pointwise by a family of finite existential witnesses.
+* `Cslib.Probability.PMF.iSup_disjoint_fiber_eq`: tightness of pairwise-disjoint fibers under a
+  monotone family of discrete distributions.
 -/
 
 public section
@@ -74,9 +82,7 @@ events is at most the sum of their probabilities. -/
 theorem toOuterMeasure_toReal_biUnion_finset_le {ι : Type*} (p : PMF α) (J : Finset ι)
     (B : ι → Set α) :
     (p.toOuterMeasure (⋃ j ∈ J, B j)).toReal ≤ ∑ j ∈ J, (p.toOuterMeasure (B j)).toReal := by
-  rw [← ENNReal.toReal_sum fun j _ => toOuterMeasure_ne_top p (B j)]
-  exact ENNReal.toReal_mono (ENNReal.sum_ne_top.2 fun j _ => toOuterMeasure_ne_top p (B j))
-    (MeasureTheory.measure_biUnion_finset_le J B)
+  ennreal_to_real using MeasureTheory.measure_biUnion_finset_le (μ := p.toOuterMeasure) J B
 
 /-- **Uniform finite union bound** for real-valued probabilities: if every outcome in `E` belongs
 to some event `B i` (`i ∈ J`) and each `B i` has probability at most `c`, then
@@ -95,11 +101,9 @@ theorem toOuterMeasure_toReal_le_card_mul {ι : Type*} (p : PMF α) (J : Finset 
 `(p.toOuterMeasure E).toReal ≤ (p.toOuterMeasure s).toReal + (p.toOuterMeasure t).toReal`. -/
 theorem toOuterMeasure_toReal_le_add (p : PMF α) {E s t : Set α}
     (hsub : ∀ x ∈ E, x ∈ s ∨ x ∈ t) :
-    (p.toOuterMeasure E).toReal ≤ (p.toOuterMeasure s).toReal + (p.toOuterMeasure t).toReal :=
-  (ENNReal.toReal_mono (toOuterMeasure_ne_top p _)
-    (p.toOuterMeasure.mono (s₁ := E) (s₂ := s ∪ t) hsub)).trans <|
-    ENNReal.toReal_le_add (MeasureTheory.measure_union_le s t)
-      (toOuterMeasure_ne_top p s) (toOuterMeasure_ne_top p t)
+    (p.toOuterMeasure E).toReal ≤ (p.toOuterMeasure s).toReal + (p.toOuterMeasure t).toReal := by
+  ennreal_to_real using (p.toOuterMeasure.mono (s₁ := E) (s₂ := s ∪ t) hsub).trans
+    (MeasureTheory.measure_union_le (μ := p.toOuterMeasure) s t)
 
 /-- If a symmetric event has probability at most `ε` for each pair of distinct elements of
 `s`, it holds for some such pair with probability at most `(s.card.choose 2) * ε`. -/
@@ -157,17 +161,12 @@ theorem sum_toReal_indicator_le {M : Type*} [Fintype M] (p : PMF α)
     Summable.of_nonneg_of_le (fun x => by split_ifs <;> positivity)
       (fun x => by split_ifs <;> simp [ENNReal.toReal_nonneg]) (summable_toReal p)
   rw [← Summable.tsum_finsetSum (fun m _ => hsumm m)]
-  calc ∑' x : α, ∑ m : M, ((p x).toReal * if pred x m = true then (1 : ℝ) else 0)
-      ≤ ∑' x : α, (p x).toReal * (Q : ℝ) := by
-        refine Summable.tsum_le_tsum (fun x => ?_)
-          (summable_sum fun m _ => hsumm m) ((summable_toReal p).mul_right (Q : ℝ))
-        rw [← Finset.mul_sum]
-        by_cases hx : x ∈ p.support
-        · simpa only [Finset.sum_boole] using
-            mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (hcard x hx)) ENNReal.toReal_nonneg
-        · rw [(_root_.PMF.apply_eq_zero_iff _ _).mpr hx, ENNReal.toReal_zero, zero_mul, zero_mul]
-    _ = (Q : ℝ) := by
-        rw [tsum_mul_right, tsum_toReal, one_mul]
+  have hsum_eq : (fun x : α => ∑ m : M, (p x).toReal * if pred x m = true then (1 : ℝ) else 0) =
+      fun x : α => (p x).toReal * ∑ m : M, if pred x m = true then (1 : ℝ) else 0 :=
+    funext fun _ => (Finset.mul_sum ..).symm
+  rw [hsum_eq]
+  refine tsum_toReal_mul_le_of_support p (hsum_eq ▸ summable_sum fun m _ => hsumm m) fun x hx => ?_
+  simpa only [Finset.sum_boole] using Nat.cast_le.mpr (hcard x hx)
 
 /-- A sample hits a list of keys with probability at most its length times the largest
 allowed point mass. Repeated keys are allowed. -/
@@ -194,5 +193,63 @@ theorem toOuterMeasure_lookup_isSome_le {κ V : Type*} [BEq κ] [LawfulBEq κ] (
       (by rw [List.length_map]))
   obtain ⟨e, he, hit⟩ := List.lookup_isSome_iff.mp ha
   exact List.mem_map.mpr ⟨e, he, (eq_of_beq hit).symm⟩
+
+/-- Finite union bound for Boolean predicates: if `f a = true` implies `P a b = true` for some
+witness `b : β`, then `Pr[f a = true] ≤ ∑ b, Pr[P a b = true]`. -/
+theorem sum_exists_eq_true_bind_le {β : Type*} [Fintype β]
+    (μ : PMF α) (P : α → β → Bool) (f : α → Bool)
+    (hf : ∀ a, f a = true → ∃ b, P a b = true) :
+    (μ.bind fun a => _root_.PMF.pure (f a)) true ≤
+      ∑ b : β, (μ.bind fun a => _root_.PMF.pure (P a b)) true := by
+  have hcov : {a | f a = true} ⊆ ⋃ b ∈ (Finset.univ : Finset β), {a | P a b = true} :=
+    fun a ha => let ⟨b, hb⟩ := hf a ha; Set.mem_iUnion₂.mpr ⟨b, Finset.mem_univ b, hb⟩
+  have hle : μ.toOuterMeasure {a | f a = true} ≤
+      ∑ b : β, μ.toOuterMeasure {a | P a b = true} :=
+    (MeasureTheory.measure_mono hcov).trans
+      (MeasureTheory.measure_biUnion_finset_le Finset.univ fun b => {a | P a b = true})
+  simpa only [← bind_pure_decide_apply_true, Bool.decide_eq_true] using hle
+
+/-- Tightness of pairwise-disjoint fibers under a monotone probability family: if each fiber
+`fib a ⊆ all` has monotone outer measure bounded below in the limit by `μ a`, then the union
+event `all` has limit probability `1` and every fiber achieves equality with `μ a`. -/
+theorem iSup_disjoint_fiber_eq {β : Type*} (μ : PMF α) (ν : ℕ → PMF β)
+    (fib : α → Set β) (all : Set β)
+    (hmono : ∀ a, Monotone fun t => (ν t).toOuterMeasure (fib a))
+    (hsub : ∀ a, fib a ⊆ all) (hdisj : Pairwise fun a₁ a₂ => Disjoint (fib a₁) (fib a₂))
+    (hle : ∀ a, μ a ≤ ⨆ t, (ν t).toOuterMeasure (fib a)) :
+    (⨆ t, (ν t).toOuterMeasure all) = 1 ∧
+      ∀ a, (⨆ t, (ν t).toOuterMeasure (fib a)) = μ a := by
+  have hsum_t (t : ℕ) :
+      (∑' a, (ν t).toOuterMeasure (fib a)) ≤ (ν t).toOuterMeasure all := by
+    have hunion : (⋃ a, fib a) ⊆ all := Set.iUnion_subset hsub
+    refine le_trans ?_ ((ν t).toOuterMeasure.mono hunion)
+    have hmem_ind : ∀ s : Set β, (ν t).toOuterMeasure s = ∑' b, s.indicator (ν t) b := fun s =>
+      PMF.toOuterMeasure_apply (ν t) s
+    change (∑' a, (ν t).toOuterMeasure (fib a)) ≤ (ν t).toOuterMeasure (⋃ a, fib a)
+    simp_rw [hmem_ind]
+    rw [tsum_comm]
+    refine tsum_le_tsum fun b => ?_
+    by_cases hb : b ∈ ⋃ a, fib a
+    · obtain ⟨a₀, ha₀⟩ := Set.mem_iUnion.mp hb
+      rw [Set.indicator_of_mem hb, tsum_eq_single a₀]
+      · rw [Set.indicator_of_mem ha₀]
+      · intro a hne
+        exact Set.indicator_of_notMem (Set.disjoint_left.mp (hdisj hne.symm) ha₀) _
+    · rw [Set.indicator_of_notMem hb]
+      exact le_of_eq (tsum_eq_zero_iff.mpr fun a =>
+        Set.indicator_of_notMem (fun ha => hb (Set.mem_iUnion.mpr ⟨a, ha⟩)) _)
+  have hsum_le : (∑' a, ⨆ t, (ν t).toOuterMeasure (fib a)) ≤ ⨆ t, (ν t).toOuterMeasure all := by
+    rw [ENNReal.tsum_iSup_of_monotone hmono]
+    exact iSup_le fun t => (hsum_t t).trans (le_iSup (fun k => (ν k).toOuterMeasure all) t)
+  have hall_eq : (⨆ t, (ν t).toOuterMeasure all) = 1 :=
+    le_antisymm (iSup_le fun t => toOuterMeasure_le_one (ν t) all)
+      ((μ.tsum_coe ▸ tsum_le_tsum hle).trans hsum_le)
+  have hzero : (∑' a, ((⨆ t, (ν t).toOuterMeasure (fib a)) - μ a)) = 0 := by
+    refine nonpos_iff_eq_zero.mp ((ENNReal.add_le_add_iff_left ENNReal.one_ne_top).mp ?_)
+    rw [← μ.tsum_coe, ← tsum_add, μ.tsum_coe, add_zero,
+      tsum_congr fun a => add_tsub_cancel_of_le (hle a)]
+    exact hsum_le.trans_eq hall_eq
+  exact ⟨hall_eq, fun a => le_antisymm (tsub_eq_zero_iff_le.mp (tsum_eq_zero_iff.mp hzero a))
+      (hle a)⟩
 
 end Cslib.Probability.PMF

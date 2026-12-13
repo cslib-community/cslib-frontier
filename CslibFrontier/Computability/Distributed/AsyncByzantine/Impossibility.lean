@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Distributed.AsyncByzantine.Basic
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fintype.EquivFin
 
 /-!
