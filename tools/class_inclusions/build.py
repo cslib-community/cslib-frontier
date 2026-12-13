@@ -432,7 +432,7 @@ FRONTIER_HIGHLIGHTS: list[tuple[str, str, str, str, str]] = [
      "[OpenAI2026ETH] §§3–6 & Appendices A–B (not peer reviewed)"),
     ("Fine-grained counting", "¬#ETH, ¬#SETH, ¬SingleETH, ¬Single#ETH",
      "Cslib.Complexity.not_SharpETH",
-     "Derived from `CountingNativeEndpoint.exists_declaredCounter` on `encPair encUnary encCNF` and "
+     "Derived from `CountingNativeEndpoint.exists_declaredCounter` on `encProd encUnary encCNF` and "
      "`SharpDeclaredKSAT` on `encDeclaredCNF`: one single multi-tape machine counts `k`-CNF models in "
      "`2^{o(n)} · poly(L)` time (`sharpSatExponent k = 0`).",
      "[OpenAI2026ETH] §§3–6 & Appendices A–B (not peer reviewed)"),
@@ -490,12 +490,15 @@ def load_exact_links(index: dict) -> dict[str, str]:
 def library_facts(grid: dict[str, str], theorems: dict[str, tuple[str, str]]):
     """`(A, relation, B, declaration)` for every library theorem between classes of `grid`."""
     label = {token: name for name, token in grid.items()}
-    pattern = re.compile(r"(.+?)_(%s)_(.+)$" % "|".join(RELATIONS))
+    sep_re = re.compile(r"_(%s)_" % "|".join(re.escape(rel) for rel in RELATIONS))
     facts = []
     for name in sorted(theorems):
-        match = pattern.fullmatch(name)
-        if match and match[1] in label and match[3] in label:
-            facts.append((label[match[1]], match[2], label[match[3]], name))
+        match = sep_re.search(name, 1)
+        if not match:
+            continue
+        lhs, rel, rhs = name[:match.start()], match.group(1), name[match.end():]
+        if rhs and lhs in label and rhs in label:
+            facts.append((label[lhs], rel, label[rhs], name))
     for entry in EXTRA:
         a, relation, b, applied = entry[:4]
         optional = len(entry) > 4 and bool(entry[4])
@@ -1095,7 +1098,9 @@ def _safe_json(obj) -> str:
 
 
 STYLE = """.class-inclusions{max-width:1320px}
+@media screen and (min-width:1001px){:root{--zoo-nav-w:clamp(12em,17vw,18em)}body>nav.nav{left:1ex;width:var(--zoo-nav-w);max-width:none}main.class-inclusions{margin-left:calc(var(--zoo-nav-w) + 2em);margin-right:1.5em;max-width:1320px;width:auto}}
 .zoo-crossnav{display:flex;flex-wrap:wrap;gap:.5em .9em;font-size:.9em;margin:0 0 .8em;padding:.45em .75em;border-radius:8px;background:color-mix(in srgb,var(--code-bg) 55%,var(--body-bg))}
+html[data-csf-surface="docgen"] .zoo-crossnav{display:none}
 .zoo-crossnav a{text-decoration:none;font-weight:500}
 .zoo-crossnav a:hover{text-decoration:underline}
 .zoo-toolbar{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;margin:1em 0;padding:.65em .8em;border:1px solid var(--code-bg);border-radius:10px;background:color-mix(in srgb,var(--code-bg) 30%,var(--body-bg))}
@@ -1119,7 +1124,7 @@ STYLE = """.class-inclusions{max-width:1320px}
 .sw-dashed{border-top:2.2px dashed #c27d0e}
 .sw-sep{border-top:2.5px solid #c93838}
 .zoo-hasse-svg{overflow-x:auto}
-.zoo-hasse-svg svg{display:block;width:100%;height:auto;min-width:560px}
+.zoo-hasse-svg svg{display:block;width:100%;height:auto;margin:0 auto;min-width:560px}
 .zoo-hasse-svg .h-node{cursor:pointer;transition:opacity .12s}
 .zoo-hasse-svg .h-edge{cursor:pointer;transition:opacity .12s}
 .zoo-hasse-svg.dimmed .h-node:not(.hi){opacity:.22}
@@ -1132,7 +1137,7 @@ STYLE = """.class-inclusions{max-width:1320px}
 .zoo-legend-item{display:inline-flex;align-items:center;gap:.4em;font-size:.85em;padding:.15em .45em;border-radius:6px;border:1px solid var(--code-bg)}
 .zoo-legend-mark{display:inline-block;min-width:2em;text-align:center;padding:.05em .3em;border-radius:4px;font-weight:600}
 .table-scroll{overflow-x:auto;margin:.6em 0 1em}
-.grid-scroll{overflow:auto;max-height:calc(100vh - var(--header-height,3em) - 5em)}
+.grid-scroll{position:relative;z-index:0;isolation:isolate;overflow:auto;max-height:calc(100vh - var(--header-height,3em) - 5em)}
 .class-inclusions table{border-collapse:collapse}
 .class-inclusions th,.class-inclusions td{padding:.24em .46em;border:1px solid var(--code-bg);font-size:.88em}
 .class-inclusions p,.class-inclusions summary{overflow-wrap:break-word}
@@ -1144,9 +1149,9 @@ STYLE = """.class-inclusions{max-width:1320px}
 .grid td{text-align:center;min-width:2.3em;white-space:nowrap;cursor:pointer}
 .grid td.same{cursor:default}
 .grid th{white-space:nowrap;background:var(--body-bg);cursor:pointer}
-.grid thead th{position:sticky;top:0;z-index:1}
-.grid tbody th{position:sticky;left:0;text-align:left}
-.grid thead th:first-child{left:0;z-index:2;cursor:default}
+.grid thead th{position:sticky;top:0;z-index:2}
+.grid tbody th{position:sticky;left:0;z-index:1;text-align:left}
+.grid thead th:first-child{left:0;z-index:3;cursor:default}
 .grid a{display:block;color:inherit;text-decoration:none}
 .grid td.cell-dim{opacity:.16}
 .grid tr.row-hide{display:none}
@@ -1177,6 +1182,7 @@ STYLE = """.class-inclusions{max-width:1320px}
 .zoo-steps li{margin:.3em 0}
 .zoo-steps code{overflow-wrap:anywhere}
 .zoo-badge{display:inline-block;padding:.12em .55em;border-radius:999px;font-size:.8em;font-weight:600;margin-bottom:.35em}
+.zoo-badge-fam{border:1px solid var(--fam-col,var(--code-bg));background:color-mix(in srgb,var(--fam-col,var(--code-bg)) 18%,var(--body-bg))}
 .zoo-sub{font-size:.85em;opacity:.88;margin:.3em 0}
 """
 
@@ -1246,11 +1252,11 @@ def render(index: dict) -> str:
 <h2 class="header_filename break_within"><span class="name">Complexity Zoo</span></h2>
 <form id="search_form"><input type="text" name="q" autocomplete="off"/>&#32;<button id="search_button" onclick="javascript: form.action='{root}search.html';">Search</button></form></header>
 <main class="class-inclusions"><a id="top"></a>
-<nav class="zoo-crossnav" aria-label="Site sections">
-  <a href="{root}">API docs</a>
+<div class="zoo-crossnav" role="navigation" aria-label="Site sections">
+  <a href="{root}api.html">API docs</a>
   <a href="{root}guide/">Guide</a>
   <a href="{root}viz/results.html">Registered results</a>
-</nav>
+</div>
 <h1>Complexity Zoo: inclusions &amp; separations</h1>
 <p>Interactive atlas of complexity-class inclusions, equalities and strict separations: what
 <code>CslibFrontier</code> proves with direct API links and explicit derivation chains, alongside

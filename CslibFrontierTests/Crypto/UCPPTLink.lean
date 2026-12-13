@@ -84,7 +84,7 @@ public noncomputable def windowProtocolCert :
       unfold EIn encHandlerCall; fun_prop
     have hreqState : ComputableInPolyTime
         (fun x : PPTParam 2 × (iP.Channel × List Bool) × List Bool => (x.2.1.2, x.2.2))
-        EIn (encPair encBits encBits) := by
+        EIn (encProd encBits encBits) := by
       unfold EIn encHandlerCall; fun_prop
     have hstate : ComputableInPolyTime
         (fun x : PPTParam 2 × (iP.Channel × List Bool) × List Bool => x.2.2) EIn encBits := by
@@ -97,14 +97,14 @@ public noncomputable def windowProtocolCert :
         ((WordPort.computable_partyIndex coinInputPort).comp
           (by unfold EIn encHandlerCall; fun_prop))
     have hyes : IsOraclePPTOn (Operation := WordInterface.empty.Channel) EIn
-        (encPair encBits encBits)
+        (encProd encBits encBits)
         (fun x => ProbOracleComp.sample
           ((fun c => (coinPartyPort.reply none,
             ((coinPartyPort.queryDecoder.decode x.2.1.2).2 ^^ c) :: x.2.2)) <$>
               ProbComp.uniform Bool)) :=
       (isPPTOn_coinWriteStep.preprocess hreqState).isOraclePPTOn
     have hno : IsOraclePPTOn (Operation := WordInterface.empty.Channel) EIn
-        (encPair encBits encBits)
+        (encProd encBits encBits)
         (fun x => pure (coinPartyPort.reply (some (List.take x.1.secParam x.2.2)), x.2.2)) := by
       have htake : ComputableInPolyTime
           (fun x : PPTParam 2 × (iP.Channel × List Bool) × List Bool =>
@@ -113,18 +113,18 @@ public noncomputable def windowProtocolCert :
       have hrep : ComputableInPolyTime
           (fun x : PPTParam 2 × (iP.Channel × List Bool) × List Bool =>
             coinPartyPort.reply (some (List.take x.1.secParam x.2.2))) EIn encBits :=
-        (ComputableInPolyTime.of_eq (encIn := encOption encBits) (encOut := encBits)
+        (ComputableInPolyTime.of_eq (encIn := encSilentOption encBits) (encOut := encBits)
           (f := coinPartyPort.reply) (fun _ => rfl)).comp
           (by fun_prop : ComputableInPolyTime
             (fun x : PPTParam 2 × (iP.Channel × List Bool) × List Bool =>
-              some (List.take x.1.secParam x.2.2)) EIn (encOption encBits))
+              some (List.take x.1.secParam x.2.2)) EIn (encSilentOption encBits))
       exact (hrep.prod hstate).isPPTOn.isOraclePPTOn
     have hnet : IsOraclePPTOn (Operation := WordInterface.empty.Channel) EIn
-        (encPair encBits encBits)
+        (encProd encBits encBits)
         (fun x => pure (unitPort.reply (), x.2.2)) :=
       ((ComputableInPolyTime.const (unitPort.reply ())).prod hstate).isPPTOn.isOraclePPTOn
     let branch : iP.Channel → PPTParam 2 × (iP.Channel × List Bool) × List Bool →
-        WordOracleComp WordInterface.empty.Channel (List Bool × List Bool) := fun c x =>
+        FunctionOracleComp WordInterface.empty.Channel (List Bool × List Bool) := fun c x =>
       match c with
       | .inl () =>
         if (coinPartyPort.queryDecoder.decode x.2.1.2).1 = 0 then
@@ -187,7 +187,7 @@ public theorem windowProtocol_isPPT : windowProtocol.IsPPT coinPartyPort unitPor
 /-- Polling `windowProtocol` on a length-`2 * κ` state returns length `κ < 2 * κ`. -/
 theorem windowProtocol_poll_shorter_than_state (κ : ℕ) (hκ : 1 ≤ κ) :
     let s : (windowProtocol κ ∅).State := List.replicate (2 * κ) true
-    ProbOracleComp.runWith emptyWordOracle
+    ProbOracleComp.runWith emptyFunctionOracle
         (ProbOracleComp.lowerWith WordInterface.empty 0
           (((windowProtocol κ ∅).handle (Sum.inl ((1 : Fin 2), false))).run s)) () =
       PMF.pure (((some (List.replicate κ true) : Option (List Bool)), s), ()) ∧
@@ -216,12 +216,12 @@ public theorem windowProtocol_isReplyBounded :
       rcases OracleComp.mem_supportWith_bind_iff.mp hx with ⟨c, _, hc⟩
       have h1 : x.1 = none := congrArg Prod.fst (OracleComp.eq_of_mem_supportWith_pure hc)
       change (coinPartyPort.reply x.1).length ≤ p.secParam + 1
-      rw [h1]; simp [coinPartyPort, WordPort.party, encOption_none]
+      rw [h1]; simp [coinPartyPort, WordPort.party, encSilentOption_none]
     · simp only [windowProtocol, StateT.run, hi, ↓reduceIte, ProbOracleComp.lowerWith,
         ProbOracleComp.simulate_pure, OracleComp.support] at hx
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
       change (coinPartyPort.reply (some (List.take p.secParam s'))).length ≤ p.secParam + 1
-      simp only [coinPartyPort, WordPort.party, coinInputPort, encOption_some, encBits_apply,
+      simp only [coinPartyPort, WordPort.party, coinInputPort, encSilentOption_some, encBits_apply,
         List.length_cons]
       have := List.length_take_le p.secParam s'; omega
   · simp only [windowProtocol, StateT.run, ProbOracleComp.lowerWith,
@@ -254,7 +254,7 @@ theorem coinStore_not_isReplyBounded :
     exact (PMF.mem_support_pure_iff _ _).mpr rfl
   have hlen := hle p (Sum.inl ((1 : Fin 2), false)) s ((some s : Option (List Bool)), s) hmem
   change (coinPartyPort.reply (some s)).length ≤ bound p at hlen
-  simp only [coinPartyPort, WordPort.party, coinInputPort, encOption_some, encBits_apply,
+  simp only [coinPartyPort, WordPort.party, coinInputPort, encSilentOption_some, encBits_apply,
     List.length_cons, s, List.length_replicate] at hlen; omega
 
 end ReplyBoundWitnesses
@@ -288,7 +288,7 @@ private def tagAdvCert :
         (word := fun x => x.2.1.2) (limit := fun x => x.1.replyBound) ?_ ?_ ?_ <;>
         (unfold EIn encHandlerCall; fun_prop)
     have hstep : ComputableInPolyTime (fun w : List Bool => (true :: w, ([] : List Bool)))
-        encBits (encPair encBits encBits) :=
+        encBits (encProd encBits encBits) :=
       (ComputableInPolyTime.bitsCons (ComputableInPolyTime.const true)
         (by fun_prop : ComputableInPolyTime id encBits encBits)).prod
         (ComputableInPolyTime.const (encIn := encBits) (encOut := encBits) [])
@@ -297,7 +297,7 @@ private def tagAdvCert :
     simp only [wordHandle, tagAdv, punitWordCodec, StateT.run, ProbOracleComp.lowerWith,
       Functor.map_map]
     rfl
-  normalize := ComputableInPolyTime.const (encIn := encPair (encPPTParam 2) encBits)
+  normalize := ComputableInPolyTime.const (encIn := encProd (encPPTParam 2) encBits)
     (encOut := encBits) []
   growth _ _ := 0
   growth_poly := PolyBounded.const 0
@@ -426,14 +426,14 @@ theorem doubleForwardAdv_isPPT : doubleForwardAdv.IsPPT msgPort msgPort := by
       (unfold EIn encHandlerCall; fun_prop)
   have hword : ComputableInPolyTime
       (fun p : (PPTParam 2 × (iN.Channel × List Bool) × List Bool) × List Bool => p.1.2.1.2)
-      (encPair EIn encBits) encBits := by
+      (encProd EIn encBits) encBits := by
     unfold EIn encHandlerCall; fun_prop
   have hstep : ComputableInPolyTime
       (fun p : (PPTParam 2 × (iN.Channel × List Bool) × List Bool) × List Bool =>
         (p.1.2.1.2 ++ p.1.2.1.2, ([] : List Bool)))
-      (encPair EIn encBits) (encPair encBits encBits) :=
+      (encProd EIn encBits) (encProd encBits encBits) :=
     (ComputableInPolyTime.bitsAppend hword hword).prod
-      (ComputableInPolyTime.const (encIn := encPair EIn encBits) (encOut := encBits) [])
+      (ComputableInPolyTime.const (encIn := encProd EIn encBits) (encOut := encBits) [])
   refine ⟨{
     codec := fun _ _ => punitWordCodec
     init := (ComputableInPolyTime.const (encIn := encPPTParam 2) (encOut := encBits) []).isPPTOn
@@ -444,7 +444,7 @@ theorem doubleForwardAdv_isPPT : doubleForwardAdv.IsPPT msgPort msgPort := by
         ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure, ProbOracleComp.runWith_bind,
         map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_apply]
       rfl
-    normalize := ComputableInPolyTime.const (encIn := encPair (encPPTParam 2) encBits)
+    normalize := ComputableInPolyTime.const (encIn := encProd (encPPTParam 2) encBits)
       (encOut := encBits) []
     growth _ _ := 0
     growth_poly := PolyBounded.const 0
@@ -668,11 +668,11 @@ private theorem honestWordEcho_isPPT : honestWordEcho.IsPPT echoPartyPort unitPo
   have hrep : ComputableInPolyTime
       (fun x : PPTParam 2 × (iP.Channel × List Bool) × List Bool =>
         echoPartyPort.reply (some (echoPartyPort.queryDecoder.decode x.2.1.2).2)) EIn encBits :=
-    (ComputableInPolyTime.of_eq (encIn := encOption encBits) (encOut := encBits)
+    (ComputableInPolyTime.of_eq (encIn := encSilentOption encBits) (encOut := encBits)
       (f := echoPartyPort.reply) (fun _ => rfl)).comp
       ((ComputableInPolyTime.optionSome encBits).comp hreq)
   let branch : iP.Channel → PPTParam 2 × (iP.Channel × List Bool) × List Bool →
-      WordOracleComp WordInterface.empty.Channel (List Bool × List Bool) := fun c x =>
+      FunctionOracleComp WordInterface.empty.Channel (List Bool × List Bool) := fun c x =>
     match c with
     | .inl () => pure (echoPartyPort.reply (some (echoPartyPort.queryDecoder.decode x.2.1.2).2), [])
     | .inr () => pure (unitPort.reply (), [])
@@ -688,13 +688,13 @@ private theorem honestWordEcho_isPPT : honestWordEcho.IsPPT echoPartyPort unitPo
       · rintro (⟨⟨⟩⟩ | ⟨⟨⟩⟩)
         · exact (hrep.prod (ComputableInPolyTime.const
             (encIn := EIn) (encOut := encBits) [])).isPPTOn.isOraclePPTOn
-        · exact (ComputableInPolyTime.const (encIn := EIn) (encOut := encPair encBits encBits)
+        · exact (ComputableInPolyTime.const (encIn := EIn) (encOut := encProd encBits encBits)
             (unitPort.reply (), [])).isPPTOn.isOraclePPTOn
       · rcases x with ⟨p, ⟨⟨⟨⟩⟩ | ⟨⟨⟩⟩, req⟩, sw⟩ <;>
           simp only [branch, wordHandle, honestWordEcho, punitWordCodec, WordInterface.protocol,
             WordInterface.sum, WordInterface.net, StateT.run, ProbOracleComp.lowerWith,
             ProbOracleComp.simulate_pure, map_pure] <;> rfl
-    normalize := ComputableInPolyTime.const (encIn := encPair (encPPTParam 2) encBits)
+    normalize := ComputableInPolyTime.const (encIn := encProd (encPPTParam 2) encBits)
       (encOut := encBits) []
     growth _ _ := 0
     growth_poly := PolyBounded.const 0
@@ -716,7 +716,7 @@ private theorem honestWordEcho_not_isReplyBounded :
     rfl
   have hlen := h p (Sum.inl ((0 : Fin 2), w)) PUnit.unit (some w, PUnit.unit) hmem
   change (echoPartyPort.reply (some w)).length ≤ bound p at hlen
-  simp only [echoPartyPort, WordPort.party, msgPort, encOption_some, encBits_apply,
+  simp only [echoPartyPort, WordPort.party, msgPort, encSilentOption_some, encBits_apply,
     List.length_cons, w, List.length_replicate] at hlen
   omega
 
@@ -731,7 +731,7 @@ private def readAuxEcho : Environment 2 (List Bool) (List Bool) Unit Unit :=
 private theorem readAuxEcho_link_answer (κ : ℕ) (z : List Bool) :
     (honestWordEcho κ ∅).link (readAuxEcho κ z) = pure (z.reverse.headD false) := by
   simp [Machine.link, readAuxEcho, honestWordEcho, StateT.run, lastEchoBit,
-    echoPartyPort, WordPort.party, msgPort, encOption_some, encBits_apply]
+    echoPartyPort, WordPort.party, msgPort, encSilentOption_some, encBits_apply]
 
 private theorem readAuxEcho_isPPT : readAuxEcho.IsPPT echoPartyPort unitPort := by
   let iE := WordInterface.exec echoPartyPort unitPort
@@ -776,7 +776,7 @@ private theorem readAuxEcho_link_isOraclePPT :
       ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure] at hx
     obtain rfl := (PMF.mem_support_pure_iff _ _).mp hx
     change (echoPartyPort.reply (some e.aux)).length ≤ e.aux.length + 1
-    simp [echoPartyPort, WordPort.party, msgPort, encOption_some, encBits_apply]
+    simp [echoPartyPort, WordPort.party, msgPort, encSilentOption_some, encBits_apply]
   · intro x _
     exact .pure _ _ _
 

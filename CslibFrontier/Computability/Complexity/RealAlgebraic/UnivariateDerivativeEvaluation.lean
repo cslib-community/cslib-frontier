@@ -41,7 +41,7 @@ theorem univariateDerivativeResidue_mem {α : Type} {enc : α ↪ List Bool} {a 
     (hD : ComputableInPolyTime D enc encNat)
     (hk : ComputableInPolyTime k enc encNat)
     (hz : ComputableInPolyTime z enc encNat)
-    (hc : c ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hc : c ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => univariateDerivativeResidue (p w) (D w) (k w) (z w) (fun i => c (w, i))) ∈
       CountingFunction (max a 3 + 1) enc encNat := by
   have hf := ComputableInPolyTime.fst enc encNat
@@ -54,7 +54,7 @@ theorem univariateDerivativeResidue_mem {α : Type} {enc : α ↪ List Bool} {a 
     (CountingFunction.nat_mul (CountingFunction.mono (Nat.le_max_left _ _) hcoeff)
       (CountingFunction.mono (Nat.le_max_right _ _) hfall)) (CountingFunction.of_polyTime hpower)
   have htest : ComputableInPolyTime
-      (fun q : α × ℕ => decide (q.2 + k q.1 ≤ D q.1)) (encPair enc encNat) encBool := by
+      (fun q : α × ℕ => decide (q.2 + k q.1 ≤ D q.1)) (encProd enc encNat) encBool := by
     fun_prop
   have hterm := CountingFunction.ite (CountingFunction.of_polyTime htest) hvalue
     (CountingFunction.of_polyTime (ComputableInPolyTime.const 0))

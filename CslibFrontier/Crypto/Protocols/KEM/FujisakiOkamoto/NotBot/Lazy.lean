@@ -13,6 +13,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Represented
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -51,6 +52,9 @@ whose decapsulation filter depends on the cache.
   `Cslib.Crypto.Protocols.FujisakiOkamoto.Scheme.interpret_coupledProgram`: every filtered coupled
   handler is `coupledProgram` against a lazy random oracle on the joined cache, and on a complete
   table it reads `G`, `coupledH` and `Hq`.
+* `Cslib.Crypto.Protocols.FujisakiOkamoto.Scheme.eval_coupledFilterGame_eq_bind_query`,
+  `Cslib.Crypto.Protocols.FujisakiOkamoto.Scheme.eagerCoupled_eq_bind_complete_query`: common
+  outer-draw normal forms for lazy and eager coupled games, shared by `FO-notbot` and `FO^⊥`.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.Scheme.eval_coupledGame_eq_eagerCoupledGame`: the lazy
   coupled game and the eager coupled game have the same output distribution.
 
@@ -229,54 +233,95 @@ private theorem eval_run_coupledHandler_eq_eager [Fintype M] [Finite R] [Fintype
   exact congrArg (OracleComp.interpret · prog)
     (funext (S.interpret_coupledProgram pk sk cStar (fun _ => true) T))
 
+/-- Outer-draw normal form of `coupledFilterGame`: folding the initial `coupledHashH` call into a
+leading `H(false, m*, c*)` query of the interpreted program from `{ gCache := [(m*, r*)] }`. -/
+theorem eval_coupledFilterGame_eq_bind_query (S : Scheme PK SK M R CT K)
+    (d : PK → SK → List (M × R) → CT → Bool) (A : ROAdversary PK M R CT K) (b : Bool) :
+    ProbComp.eval (S.coupledFilterGame d A b) =
+      (ProbComp.eval S.pke.keyGen).bind fun keys =>
+      (ProbComp.eval S.sampleMsg).bind fun mStar =>
+      (ProbComp.eval S.pke.sampleCoins).bind fun rStar =>
+      (ProbComp.eval S.sampleKey).bind fun kRand =>
+        let cStar := S.pke.encDet keys.1 mStar rStar
+        (ProbComp.eval ((OracleComp.interpret
+          (S.coupledFilterHandler (d keys.1 keys.2) keys.1 keys.2 cStar)
+          (OracleComp.query (spec := ROResp (M := M) (CT := CT) R K)
+            (ROQuery.H (false, mStar, cStar)) >>= fun k =>
+              A ⟨keys.1, cStar, if b then kRand else k⟩)).run
+          { gCache := [(mStar, rStar)] })).map Prod.fst := by
+  dsimp only [coupledFilterGame]
+  simp only [pmf_norm]
+  peel_binds keys mStar rStar
+  rw [PMF.bind_comm]
+  peel_binds kRand
+  symm
+  rw [OracleComp.run_interpret_bind, OracleComp.run_interpret_query]
+  simp only [pmf_norm]
+  rfl
+
+/-- Outer-draw normal form of an eager coupled game (`eagerCoupledGame` or `eagerCoupledBotGame`):
+splitting out `r* = G(m*)` via `bind_pi_update` aligns its outer draws with
+`eval_coupledFilterGame_eq_bind_query` and exposes the completed caches
+`[(m*, r*)]`, `[]`, `[]` before a leading `H(false, m*, c*)` query. -/
+theorem eagerCoupled_eq_bind_complete_query [Fintype M] [Finite R] [Fintype CT] [Finite K]
+    (S : Scheme PK SK M R CT K)
+    (handler : (M → R) → (CT → K) → (Bool × M × CT → K) → PK → SK → CT →
+      (q : ROQuery M CT) → PMF (ROResp R K q))
+    (hH : ∀ G Hq Hraw pk sk cStar x,
+      handler G Hq Hraw pk sk cStar (.H x) = PMF.pure (S.coupledH G Hq Hraw pk sk x))
+    (A : ROAdversary PK M R CT K) (b : Bool) :
+    ((ProbComp.eval S.pke.keyGen).bind fun keys =>
+      S.coinTable.bind fun G => (S.keyTable CT).bind fun Hq =>
+      (S.keyTable (Bool × M × CT)).bind fun Hraw => (ProbComp.eval S.sampleMsg).bind fun mStar =>
+      (ProbComp.eval S.sampleKey).bind fun kRand =>
+        OracleComp.interpret (handler G Hq Hraw keys.1 keys.2 (encT S.pke G keys.1 mStar))
+          (A ⟨keys.1, encT S.pke G keys.1 mStar,
+            if b then kRand else
+              S.coupledH G Hq Hraw keys.1 keys.2 (false, mStar, encT S.pke G keys.1 mStar)⟩)) =
+    (ProbComp.eval S.pke.keyGen).bind fun keys =>
+    (ProbComp.eval S.sampleMsg).bind fun mStar =>
+    (ProbComp.eval S.pke.sampleCoins).bind fun rStar =>
+    (ProbComp.eval S.sampleKey).bind fun kRand =>
+      let cStar := S.pke.encDet keys.1 mStar rStar
+      (RandomOracle.complete (fun _ => ProbComp.eval S.pke.sampleCoins)
+          (RandomOracle.ofList [(mStar, rStar)])).bind fun G =>
+        (RandomOracle.complete (fun _ => ProbComp.eval S.sampleKey)
+            (RandomOracle.ofList ([] : List ((Bool × M × CT) × K)))).bind fun Hraw =>
+          (RandomOracle.complete (fun _ => ProbComp.eval S.sampleKey)
+              (RandomOracle.ofList ([] : List (CT × K)))).bind fun Hq =>
+            OracleComp.interpret (handler G Hq Hraw keys.1 keys.2 cStar)
+              (OracleComp.query (spec := ROResp (M := M) (CT := CT) R K)
+                (ROQuery.H (false, mStar, cStar)) >>= fun k =>
+                  A ⟨keys.1, cStar, if b then kRand else k⟩) := by
+  simp only [RandomOracle.complete_ofList_singleton, RandomOracle.ofList_nil,
+    RandomOracle.complete_empty, interp_norm, hH, pmf_norm, encT]
+  peel_binds keys
+  pmf_hoist (ProbComp.eval S.sampleMsg)
+  peel_binds mStar
+  refine Eq.symm (Eq.trans ?_
+    (bind_pi_update (fun _ : M => ProbComp.eval S.pke.sampleCoins) mStar
+      (fun rStar G =>
+        (S.keyTable CT).bind fun Hq =>
+        (S.keyTable (Bool × M × CT)).bind fun Hraw =>
+        (ProbComp.eval S.sampleKey).bind fun kRand =>
+          OracleComp.interpret (handler G Hq Hraw keys.1 keys.2 (S.pke.encDet keys.1 mStar rStar))
+            (A ⟨keys.1, S.pke.encDet keys.1 mStar rStar, if b then kRand else
+              S.coupledH G Hq Hraw keys.1 keys.2
+                (false, mStar, S.pke.encDet keys.1 mStar rStar)⟩))))
+  peel_binds rStar
+  unfold keyTable
+  pmf_swap
+
 /-- **Lazy/eager equivalence of the coupled game**: the lazy coupled game `S.coupledGame A b`
 has the output distribution of the eager coupled game `S.eagerCoupledGame A b`. -/
 theorem eval_coupledGame_eq_eagerCoupledGame [Fintype M] [Finite R] [Fintype CT] [Finite K]
     (S : Scheme PK SK M R CT K) (A : ROAdversary PK M R CT K) (b : Bool) :
     ProbComp.eval (S.coupledGame A b) = S.eagerCoupledGame A b := by
-  dsimp only [coupledGame, coupledFilterGame, eagerCoupledGame]
-  simp only [show S.coupledFilterHandler (fun _ _ => true) = S.coupledHandler from rfl,
-    pmf_norm, encT]
-  congr 1 with ⟨pk, sk⟩ : 1
-  have hstep (mStar : M) (rStar : R) :
-      (ProbComp.eval ((S.coupledHashH pk sk (false, mStar, S.pke.encDet pk mStar rStar)).run
-          { gCache := [(mStar, rStar)] })).bind (fun z =>
-        (ProbComp.eval S.sampleKey).bind fun kRand =>
-          (ProbComp.eval ((OracleComp.interpret
-            (S.coupledHandler pk sk (S.pke.encDet pk mStar rStar))
-            (A ⟨pk, S.pke.encDet pk mStar rStar, if b then kRand else z.1⟩)).run z.2)).bind
-            fun a => PMF.pure a.1) =
-      (pi (Function.update (fun _ : M => ProbComp.eval S.pke.sampleCoins) mStar
-          (PMF.pure rStar))).bind fun G =>
-        (ProbComp.eval S.sampleKey).bind fun kRand =>
-        (S.keyTable (Bool × M × CT)).bind fun H =>
-        (S.keyTable CT).bind fun Q =>
-          OracleComp.interpret (S.eagerCoupledHandler G Q H pk sk (S.pke.encDet pk mStar rStar))
-            (A ⟨pk, S.pke.encDet pk mStar rStar, if b then kRand else
-              S.coupledH G Q H pk sk (false, mStar, S.pke.encDet pk mStar rStar)⟩) := by
-    set cStar := S.pke.encDet pk mStar rStar
-    have hP (kRand : K) :
-        (ProbComp.eval ((S.coupledHashH pk sk (false, mStar, cStar)).run
-          { gCache := [(mStar, rStar)] })).bind (fun z =>
-          (ProbComp.eval ((OracleComp.interpret (S.coupledHandler pk sk cStar)
-            (A ⟨pk, cStar, if b then kRand else z.1⟩)).run z.2)).bind fun a => PMF.pure a.1) =
-        (ProbComp.eval ((OracleComp.interpret (S.coupledHandler pk sk cStar)
-          (OracleComp.query (spec := ROResp (M := M) (CT := CT) R K)
-            (ROQuery.H (false, mStar, cStar)) >>= fun k =>
-              A ⟨pk, cStar, if b then kRand else k⟩)).run
-          { gCache := [(mStar, rStar)] })).map Prod.fst := by
-      rw [OracleComp.run_interpret_bind, OracleComp.run_interpret_query]
-      simp only [pmf_norm]; rfl
-    rw [PMF.bind_comm]
-    simp only [hP, eval_run_coupledHandler_eq_eager]
-    simp only [RandomOracle.complete_ofList_singleton, RandomOracle.ofList_nil,
-      RandomOracle.complete_empty, eagerCoupledHandler, interp_norm, pmf_norm, ROQuery.dispatch]
-    pmf_swap
-  simp only [hstep]
-  pmf_hoist (ProbComp.eval S.sampleMsg)
-  congr 1 with mStar : 1
-  refine (bind_pi_update (fun _ : M => ProbComp.eval S.pke.sampleCoins) mStar _).trans ?_
-  pmf_swap
+  rw [coupledGame, eval_coupledFilterGame_eq_bind_query]
+  simp only [eagerCoupledGame, pmf_norm]
+  rw [S.eagerCoupled_eq_bind_complete_query S.eagerCoupledHandler (fun _ _ _ _ _ _ _ => rfl) A b]
+  peel_binds keys mStar rStar kRand
+  exact S.eval_run_coupledHandler_eq_eager keys.1 keys.2 _ _ _
 
 end Scheme
 

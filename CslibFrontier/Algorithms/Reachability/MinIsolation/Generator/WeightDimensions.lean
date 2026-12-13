@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.SeedWeight
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.Offset
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FramePrefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Native Justesen weights from binary dimensions
@@ -58,12 +58,12 @@ enc_structure encInput : Input where
 
 /-- Prepare the Justesen context and locate the first seed bit on the original input. -/
 @[expose] def load (x : Input) : QueryMachine.Located Context :=
-  ⟨(frame (encHeader x.header)).length,
+  ⟨(delimit (encHeader x.header)).length,
     ⟨fieldContext x.header.width x.header.horizon, x.header.layer, x.header.column⟩⟩
 
 /-- The offset returned by initialization selects exactly the original raw seed. -/
 theorem drop_seed (x : Input) : (encInput x).drop (load x).offset = x.seed := by
-  simp [load, encInput_apply, encInputFields, encPair_apply, encBits_apply]
+  simp [load, encInput_apply, encInputFields, encProd_apply, encBits_apply]
 
 /-- Native initialization uses workspace linear in the encoded binary header length,
 independently of the seed suffix. -/
@@ -78,17 +78,13 @@ theorem load_inSpace :
     (encHeader_layer_budget hheader) (encHeader_column_budget hheader)
   exact QueryMachine.encLocated_mk_budget Context encContext hheader.frameLength hcontext
 
-private theorem length_encInput (x : Input) :
-    (encInput x).length = 2 * (encHeader x.header).length + 1 + x.seed.length := by
-  simp only [encInput_apply, encInputFields, length_encPair, encBits_apply]
-
 /-- One native machine initializes the field and evaluates the weight from the original seed
 suffix. The workspace and binary output length are linear in the complete encoded request. -/
 theorem weight_inSpace :
     ComputableInSpace (fun x : Input => SeedWeight.weight (load x).inner x.seed)
       encInput encNat (fun x => (encInput x).length + 1) :=
   Runtime.weight_inSpace_of_locate
-    (load_inSpace.mono_le fun x => by rw [length_encInput]; omega) drop_seed
+    (load_inSpace.mono_le fun x => by enc_len [encInput_apply, encInputFields]) drop_seed
 
 /-- Supply the graph dimensions, a valid vertex, and a seed in increasing index order. -/
 @[expose] def canonicalInput {w n : ℕ} (seed : Fin (codeLength w n) → Bool)
@@ -98,23 +94,20 @@ theorem weight_inSpace :
 private theorem length_canonicalInput_le_encodedDimensions :
     ∃ C : ℕ, ∀ {w n : ℕ} (seed : Fin (codeLength w n) → Bool) (z : Fin (n + 1) × Fin w),
       (encInput (canonicalInput seed z)).length + 2 ≤
-        C * ((encPair encNat encNat (w, n)).length + 1) := by
+        C * ((encProd encNat encNat (w, n)).length + 1) := by
   obtain ⟨S, hS⟩ : (fun p : ℕ × ℕ => codeLength p.1 p.2) ≼
-      fun p => (encPair encNat encNat p).length := ⟨_, codeLength_le_encodedDimensions⟩
+      fun p => (encProd encNat encNat p).length := ⟨_, codeLength_le_encodedDimensions⟩
   refine ⟨S + 11, fun {w n} seed z => ?_⟩
   let x := canonicalInput seed z
-  let dim := (encPair encNat encNat (w, n)).length + 1
+  let dim := (encProd encNat encNat (w, n)).length + 1
   have hcolumn := length_encNat_mono z.2.isLt.le
   have hlayer := length_encNat_mono (Nat.le_of_lt_succ z.1.isLt)
   have hheader : (encHeader x.header).length ≤ 4 * dim := by
-    dsimp only [x, canonicalInput, Input.header, dim]
-    simp only [encHeader_apply, encHeaderFields, length_encPair]
-    omega
+    enc_len [x, canonicalInput, Input.header, dim, encHeader_apply, encHeaderFields]
   have hseed : x.seed.length ≤ S * dim := by
     simpa only [x, canonicalInput, Input.seed, List.length_ofFn, dim] using hS (w, n)
   change (encInput x).length + 2 ≤ (S + 11) * dim
-  rw [length_encInput, Nat.add_mul]
-  omega
+  enc_len [encInput_apply, encInputFields, Nat.add_mul]
 
 /-- The native weight computation on binary graph dimensions, a valid vertex and a canonical
 read-only seed. A single machine computes the existing generated weight for all dimensions.
@@ -125,7 +118,7 @@ theorem generatedWeight_computesInTimeAndSpace :
         (tm : MultiTapeTM k Bool State),
       ∀ {w n : ℕ} (seed : Fin (codeLength w n) → Bool) (z : Fin (n + 1) × Fin w),
         let x := canonicalInput seed z
-        let budget := C * ((encPair encNat encNat (w, n)).length + 1)
+        let budget := C * ((encProd encNat encNat (w, n)).length + 1)
         tm.ComputesInTimeAndSpace (encInput x) (encNat (generatedWeight seed z)) (time x) budget ∧
           (encNat (generatedWeight seed z)).length ≤ budget := by
   obtain ⟨time, A, ⟨k, State, hfinite, tm, hrun⟩, hout⟩ := weight_inSpace

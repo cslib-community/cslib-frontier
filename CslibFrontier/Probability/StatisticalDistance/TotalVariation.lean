@@ -49,23 +49,27 @@ namespace PMF
 
 variable {α : Type*}
 
+/-- For finite extended nonnegative reals `a` and `b`, `ENNReal.ofReal |a.toReal - b.toReal|`
+equals the symmetric truncated difference `(a - b) + (b - a)`. -/
+theorem ofReal_abs_toReal_sub {a b : ℝ≥0∞} (ha : a ≠ ⊤) (hb : b ≠ ⊤) :
+    ENNReal.ofReal |a.toReal - b.toReal| = a - b + (b - a) := by
+  rcases le_total a b with h | h
+  · rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.2 (ENNReal.toReal_mono hb h)),
+      ENNReal.ofReal_sub _ ENNReal.toReal_nonneg, ENNReal.ofReal_toReal hb,
+      ENNReal.ofReal_toReal ha, tsub_eq_zero_of_le h, zero_add]
+  · rw [abs_of_nonneg (sub_nonneg.2 (ENNReal.toReal_mono ha h)),
+      ENNReal.ofReal_sub _ ENNReal.toReal_nonneg, ENNReal.ofReal_toReal hb,
+      ENNReal.ofReal_toReal ha, tsub_eq_zero_of_le h, add_zero]
+
 /-- The finite statistical distance is the positive-part sum `∑' a, (μ a - ν a)`. -/
 theorem ofReal_dist [Fintype α] (μ ν : PMF α) :
     ENNReal.ofReal (dist μ ν) = ∑' a, (μ a - ν a) := by
-  have hpt (a : α) :
-      ENNReal.ofReal |(μ a).toReal - (ν a).toReal| = μ a - ν a + (ν a - μ a) := by
-    rcases le_total (μ a) (ν a) with h | h
-    · rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.2 (ENNReal.toReal_mono (ν.apply_ne_top a) h)),
-        ENNReal.ofReal_sub _ ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (ν.apply_ne_top a),
-        ENNReal.ofReal_toReal (μ.apply_ne_top a), tsub_eq_zero_of_le h, zero_add]
-    · rw [abs_of_nonneg (sub_nonneg.2 (ENNReal.toReal_mono (μ.apply_ne_top a) h)),
-        ENNReal.ofReal_sub _ ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (ν.apply_ne_top a),
-        ENNReal.ofReal_toReal (μ.apply_ne_top a), tsub_eq_zero_of_le h, add_zero]
   have hcomm := tsum_tsub_comm μ ν
   rw [tsum_fintype, tsum_fintype] at hcomm
   rw [dist_eq, ENNReal.ofReal_div_of_pos two_pos,
     ENNReal.ofReal_sum_of_nonneg fun _ _ => abs_nonneg _, tsum_fintype]
-  simp only [hpt, Finset.sum_add_distrib, ← hcomm, ENNReal.ofReal_ofNat]
+  simp only [ofReal_abs_toReal_sub (μ.apply_ne_top _) (ν.apply_ne_top _),
+    Finset.sum_add_distrib, ← hcomm, ENNReal.ofReal_ofNat]
   rw [← two_mul, mul_comm, ENNReal.mul_div_cancel_right two_ne_zero ENNReal.ofNat_ne_top]
 
 variable [MeasurableSpace α] [MeasurableSingletonClass α]

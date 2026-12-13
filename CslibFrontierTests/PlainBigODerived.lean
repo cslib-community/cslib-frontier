@@ -22,14 +22,14 @@ open Turing.MultiTapeTM
 example {π α β ε : Type} {encP : π ↪ List Bool} {encA : α ↪ List Bool}
     {encB : β ↪ List Bool} {encE : ε ↪ List Bool}
     {f : π × α → ε} {g : π × β → ε} {Tf Sf : π × α → ℕ} {Tg Sg : π × β → ℕ}
-    (hf : ComputableInO f (encPair encP encA) encE Tf Sf)
-    (hg : ComputableInO g (encPair encP encB) encE Tg Sg) :
+    (hf : ComputableInO f (encProd encP encA) encE Tf Sf)
+    (hg : ComputableInO g (encProd encP encB) encE Tg Sg) :
     ComputableInO
       (fun p : π × (α ⊕ β) => p.2.elim (fun a => f (p.1, a)) (fun b => g (p.1, b)))
-      (encPair encP (encSum encA encB)) encE
-      (fun p => (encPair encP (encSum encA encB) p).length +
+      (encProd encP (encSum encA encB)) encE
+      (fun p => (encProd encP (encSum encA encB) p).length +
         p.2.elim (fun a => Tf (p.1, a)) (fun b => Tg (p.1, b)))
-      (fun p => (encPair encP (encSum encA encB) p).length +
+      (fun p => (encProd encP (encSum encA encB) p).length +
         p.2.elim (fun a => Sf (p.1, a)) (fun b => Sg (p.1, b))) :=
   ComputableInO.sumElimSnd hf hg
 

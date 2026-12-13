@@ -64,11 +64,11 @@ of the tuple into block `m`, changing no other register. -/
 theorem reaches_coordinatesCode {d m b n u : ℕ} (hP : P.CodeAt b (coordinatesCode d m b))
     (hu : u < n ^ d) (hnB : n ≤ B) (regs : List ℕ) (h0 : regs.getD 0 0 = n)
     (h4 : regs.getD 4 0 = u) (hlen : tupleReg d m d ≤ regs.length) (hB : ∀ r ∈ regs, r ≤ B) :
-    ∃ regs', P.Reaches w (P.Running B) (b, regs) (b + d, regs') ∧
+    ∃ regs', P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨b + d, regs'⟩ ∧
       regs'.length = regs.length ∧ (∀ i < d, regs'.getD (tupleReg d m i) 0 = u / n ^ i % n) ∧
       (∀ r, (∀ i < d, r ≠ tupleReg d m i) → regs'.getD r 0 = regs.getD r 0) ∧
       ∀ r ∈ regs', r ≤ B := by
-  have key : ∀ k ≤ d, ∃ regs', P.Reaches w (P.Running B) (b, regs) (b + k, regs') ∧
+  have key : ∀ k ≤ d, ∃ regs', P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨b + k, regs'⟩ ∧
       regs'.length = regs.length ∧ (∀ i < k, regs'.getD (tupleReg d m i) 0 = u / n ^ i % n) ∧
       (∀ r, (∀ i < k, r ≠ tupleReg d m i) → regs'.getD r 0 = regs.getD r 0) ∧
       ∀ r ∈ regs', r ≤ B := by
@@ -112,8 +112,8 @@ theorem tupleReg_ne {d m m' i i' : ℕ} (h : m ≠ m') (hi : i < d) (hi' : i' < 
 /-- Emitting `true` and a bit for every number below `N`, then `false`, frames the bits. -/
 theorem flatMap_range_pair_append_false (N : ℕ) (f : Fin N → Bool) :
     ((List.range N).flatMap fun t => [true, if h : t < N then f ⟨t, h⟩ else false]) ++ [false] =
-      MultiTapeTM.frame (List.ofFn f) := by
-  rw [MultiTapeTM.frame_eq, ← List.map_coe_finRange_eq_range, List.flatMap_map, List.ofFn_eq_map,
+      Cslib.Encoding.delimit (List.ofFn f) := by
+  rw [MultiTapeTM.delimit_eq, ← List.map_coe_finRange_eq_range, List.flatMap_map, List.ofFn_eq_map,
     List.flatMap_map]
   congr 1
   refine List.flatMap_congr fun i _ => ?_
@@ -121,7 +121,7 @@ theorem flatMap_range_pair_append_false (N : ℕ) (f : Fin N → Bool) :
 
 variable {L' : Language} (v' : Vocabulary L')
 
-/-- The code emitting `encStructure (0, [[], …, []])`, a malformed input with one table too many,
+/-- The code emitting `encStructure ⟨0, [[], …, []]⟩`, a malformed input with one table too many,
 then halting; placed at `b`. -/
 def rejectCode (b : ℕ) : List Instr :=
   List.ofFn (fun i : Fin (v'.count + 2) => .emit false (b + i + 1)) ++ [.halt List.nil]
@@ -130,12 +130,12 @@ variable {v'} in
 /-- The rejection routine emits exactly the fixed malformed target and halts. -/
 theorem reachesOut_rejectCode {b : ℕ} (hP : P.CodeAt b (rejectCode v' b)) (regs : List ℕ)
     (hB : ∀ r ∈ regs, r ≤ B) :
-    P.ReachesOut w (P.Active B) (b, regs) (b + (v'.count + 2), regs)
+    P.ReachesOut w (P.Active B) ⟨b, regs⟩ ⟨b + (v'.count + 2), regs⟩
       (List.replicate (v'.count + 2) false) ∧ P.instr (b + (v'.count + 2)) = .halt [] := by
   rw [rejectCode, codeAt_append, List.length_ofFn] at hP
   refine ⟨?_, (codeAt_cons.mp hP.2).1⟩
   have key : ∀ k ≤ v'.count + 2, P.ReachesOut w (P.Active B)
-      (b + (v'.count + 2 - k), regs) (b + (v'.count + 2), regs) (List.replicate k false) := by
+      ⟨b + (v'.count + 2 - k), regs⟩ ⟨b + (v'.count + 2), regs⟩ (List.replicate k false) := by
     intro k
     induction k with
     | zero => exact fun _ => by simpa using ReachesOut.refl _
@@ -153,9 +153,9 @@ theorem reachesOut_rejectCode {b : ℕ} (hP : P.CodeAt b (rejectCode v' b)) (reg
 variable {v'} in
 /-- The fixed malformed target has one empty table too many. -/
 theorem encStructure_reject :
-    encStructure ((0, List.replicate (v'.count + 1) []) : EncodedStructure) =
+    encStructure (⟨0, List.replicate (v'.count + 1) []⟩ : EncodedStructure) =
       List.replicate (v'.count + 2) false := by
   rw [encStructure_eq, List.flatMap_replicate]
-  simp [MultiTapeTM.frame, List.replicate_succ]
+  simp [Cslib.Encoding.delimit, List.replicate_succ]
 
 end Cslib.Logic.Vocabulary.ModelChecker.Writer

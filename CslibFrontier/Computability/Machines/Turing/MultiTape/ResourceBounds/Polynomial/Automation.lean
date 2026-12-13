@@ -21,7 +21,7 @@ constant-multiple, minimum or locally bounded exponents, conditionals
 (`if`, non-dependent `dite`, `cond`), one-sided `min`, and extensible `@[growth_poly]` closure and
 pointwise `ℕ` bound/equation rules (covering floor and ceiling logarithms, `Nat.log2`,
 `b ^ Nat.log b _`, square root, maximum, truncated subtraction, division and remainder, structural
-`List.length` bounds, and encoded-length expansions for `encPair`, `encUnary`, `encBool`,
+`List.length` bounds, and encoded-length expansions for `encProd`, `encUnary`, `encBool`,
 `encBits`, `encNat` and `enc_structure` encodings). It also accepts `Cslib.PolynomiallyBounded`
 goals through the existing `fun_prop` rules.
 
@@ -34,7 +34,7 @@ The leaves come from the local context and optional `[h₁, h₂]` hints:
 * `PolyBounded` hypotheses, also inside conjunctions and
   inside definitions that unfold to them, such as a native certificate's `IsPolynomial`; any
   `PolyBounded` bound on an encoded length `(enc x).length` — including `PolyBounded.self` on the
-  input size itself — is automatically decomposed into its sub-components (`encPair` projections,
+  input size itself — is automatically decomposed into its sub-components (`encProd` projections,
   `encList` element counts, `encUnary` values, `encBits` lengths, and `enc_structure` fields via
   `_apply`);
 * pointwise `ℕ` upper-bound or equality facts (`∀ …, u ≤ v` or `∀ …, u = v`) in context or passed
@@ -182,12 +182,12 @@ constants, the input size, `+`, `*`, fixed powers, powers with additive, constan
 minimum or locally bounded exponents, conditionals (`if`, non-dependent
 `dite`, `cond`), one-sided `min`, and extensible `@[growth_poly]` closure and `ℕ` bound/equation
 rules (including `Nat.log`, `Nat.clog`, `Nat.log2`, `b ^ Nat.log b _`, `Nat.sqrt`, `max`,
-truncated `-`, `/`, `%`, structural `List.length` bounds, and encoding-length rules for `encPair`,
+truncated `-`, `/`, `%`, structural `List.length` bounds, and encoding-length rules for `encProd`,
 `encUnary`, `encBool`, `encBits`, `encNat`, and `enc_structure` encodings).
 
 The leaves come from local `PolyBounded` facts (also inside conjunctions
 and definitions that unfold to them, with encoded-length bounds — including the input size itself
-— decomposed into `encPair`, `encList`, `encUnary`, `encBits`, and `enc_structure` components);
+— decomposed into `encProd`, `encList`, `encUnary`, `encBits`, and `enc_structure` components);
 from local or passed pointwise `ℕ` inequalities/equations (`∀ …, u ≤ v` or `u = v`); from local
 certificates, through their output-length bound; and from local `Cslib.PolynomiallyBounded`
 functions or `PolyBounded` facts at another size, applied to the input size or a bounded
@@ -337,7 +337,7 @@ private def isPrimitiveEnc (c : Name) : Bool :=
   c == `Turing.MultiTapeTM.encUnary || c == `Turing.MultiTapeTM.encBits ||
   c == `Cslib.Encoding.encDelimited || c == `Cslib.Encoding.encNat ||
   c == `Cslib.Encoding.encBool || c == `Cslib.Encoding.encSubsingleton ||
-  c == `Turing.MultiTapeTM.encOption || c == `Cslib.Encoding.encSum
+  c == `Turing.MultiTapeTM.encSilentOption || c == `Cslib.Encoding.encSum
 
 /-- If `enc` is an `enc_structure`-style encoding whose `<name>_apply` theorem rewrites
 `enc val` to `eFields fieldsTuple` (another `DFunLike.coe` application), return
@@ -380,7 +380,7 @@ private def isIdFn (u : Expr) : Bool :=
   | _ => false
 
 /-- Recursively derive sub-component `PolyBounded` leaves from `pf : PolyBounded size u` when `u`
-has the form `fun x => (enc (val x)).length`, decomposing `encPair`, `encList`, `encUnary`,
+has the form `fun x => (enc (val x)).length`, decomposing `encProd`, `encList`, `encUnary`,
 `encBits`, and `enc_structure` encodings up to `depth` layers. -/
 private partial def decomposeEncBound (facts : Facts) (origPf pf size u : Expr) (depth : Nat := 6)
     (allowComp : Bool := true) : MetaM Facts := do
@@ -419,8 +419,8 @@ private partial def decomposeEncBound (facts : Facts) (origPf pf size u : Expr) 
           (← mkAppOptM `Cslib.Encoding.length_le_length_encList
             #[some elemTy, some innerEnc, some val]) false
       if encWhnf.isAppOfArity `Cslib.Encoding.encProd 4 then
-        unless env.contains `Turing.MultiTapeTM.length_le_encPair_left &&
-            env.contains `Turing.MultiTapeTM.length_le_encPair_right do
+        unless env.contains `Turing.MultiTapeTM.length_le_encProd_left &&
+            env.contains `Turing.MultiTapeTM.length_le_encProd_right do
           return facts
         let (α₁, α₂, e₁, e₂) :=
           (encWhnf.getArg! 0, encWhnf.getArg! 1, encWhnf.getArg! 2, encWhnf.getArg! 3)
@@ -428,8 +428,8 @@ private partial def decomposeEncBound (facts : Facts) (origPf pf size u : Expr) 
         let v₂ := reduceProdProj (mkApp3 (mkConst ``Prod.snd [Level.zero, Level.zero]) α₁ α₂ val)
         let mut facts := facts
         for (lem, eSub, vSub) in
-            #[(`Turing.MultiTapeTM.length_le_encPair_left, e₁, v₁),
-              (`Turing.MultiTapeTM.length_le_encPair_right, e₂, v₂)] do
+            #[(`Turing.MultiTapeTM.length_le_encProd_left, e₁, v₁),
+              (`Turing.MultiTapeTM.length_le_encProd_right, e₂, v₂)] do
           let encVal ← mkAppM ``DFunLike.coe #[eSub, vSub]
           let hleBody ← mkAppOptM lem #[some α₁, some α₂, some e₁, some e₂, some val]
           facts ← pushSub facts (← mkAppM ``List.length #[encVal]) hleBody true
@@ -619,7 +619,7 @@ private def applyPointwiseBound? (pf body : Expr) : MetaM (Option (Expr × Expr)
     return none
 
 /-- Reduce `List.length (DFunLike.coe enc arg)` for encodings whose length lemma is in scope
-(`encPair`, `encUnary`, `encBool`, `encBits`, `encNat`, and `enc_structure` encodings), returning
+(`encProd`, `encUnary`, `encBool`, `encBits`, `encNat`, and `enc_structure` encodings), returning
 `(rhs, hle)` where `hle : body ≤ rhs`. -/
 private def encLengthBound? (body : Expr) : MetaM (Option (Expr × Expr)) := do
   unless body.isAppOfArity ``List.length 2 do return none
@@ -968,7 +968,7 @@ private def chooseStep (facts : Facts) (goalTy size u : Expr) : MetaM Step := do
     if let some rule ← findClosureRule? goalTy body then
       trace[growth_poly] "closure rule {.ofConstName rule}: {body}"
       return .apply rule
-    -- Built-in encoding length bounds (`encPair`, `encUnary`, `encBool`, `encBits`, `encNat`, and
+    -- Built-in encoding length bounds (`encProd`, `encUnary`, `encBool`, `encBits`, `encNat`, and
     -- `enc_structure` encodings).
     if let some (rhs, hleBody) ← encLengthBound? body then
       return ← mkMono rhs hleBody

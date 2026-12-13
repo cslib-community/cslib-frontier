@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Relation
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Metric
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Combinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # An easy search problem with a hard counting problem
@@ -51,9 +49,7 @@ private theorem exists_mem_FPSearch_searchCount_add_one_of_mem_SharpP {f : α �
   let g (a : α) := List.replicate (p.eval (enc a).length + 1) false
   have hg (a : α) : S.IsWitness a (g a) :=
     ⟨by simp [S, g], by simp [S, g, selectVerifier, allFalseVerifier, List.replicate_succ]⟩
-  refine ⟨S.IsWitness, mem_FPSearch_of_total S.isWitness_mem_FNP
-    ((bitsReplicate false).comp
-      (unary_add' ((unary_eval p).comp (encoding_length enc)) (const 1))) hg,
+  refine ⟨S.IsWitness, mem_FPSearch_of_total S.isWitness_mem_FNP (by polytime [g]) hg,
     fun a => ⟨g a, hg a⟩, fun a => ?_⟩
   simpa only [NPRelation.searchCount_eq, S, Polynomial.eval_add, Polynomial.eval_one,
     acceptCount_selectVerifier, acceptCount_allFalseVerifier, ← hf a] using Nat.add_comm 1 (f a)
@@ -78,7 +74,6 @@ theorem SharpPMetricComplete.exists_mem_FPSearch {f : α → ℕ}
       IsTotalSearch R ∧ SharpPMetricComplete enc (searchCount R) := by
   obtain ⟨R, hR, htotal, hcount⟩ := exists_mem_FPSearch_searchCount_add_one_of_mem_SharpP hf.1
   refine ⟨R, hR, htotal, searchCount_mem_SharpP hR.1, hf.2.trans ?_⟩
-  exact ⟨id, fun q : α × ℕ => q.2 - 1, id', binary_sub' (snd _ _) (const 1),
-    fun a => by simp [hcount a]⟩
+  exact ⟨id, fun q : α × ℕ => q.2 - 1, id', by polytime, fun a => by simp [hcount a]⟩
 
 end Cslib.Complexity

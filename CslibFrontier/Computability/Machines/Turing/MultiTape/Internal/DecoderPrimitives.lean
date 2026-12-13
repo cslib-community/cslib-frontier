@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.D
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 
 /-! # Direct certificates for total decoder leaves
 
@@ -72,11 +72,11 @@ private theorem readFrameT_degree (keep : Bool) {f : List Bool → List Bool}
         (by omega : 2 * w.length + 3 ≤ 3 * (w.length + 1))
 
 /-- Read the initial frame on every word, including incomplete frames. -/
-theorem unframe_degree : ComputableInDegree unframe encBits encBits 1 1 :=
+theorem undelimit_degree : ComputableInDegree undelimit encBits encBits 1 1 :=
   readFrameT_degree true Internal.FrameMachines.readFrameT_run_true
 
 /-- Read what follows the initial frame on every word, including incomplete frames. -/
-theorem dropFrame_degree : ComputableInDegree dropFrame encBits encBits 1 1 :=
+theorem dropDelimited_degree : ComputableInDegree dropDelimited encBits encBits 1 1 :=
   readFrameT_degree false Internal.FrameMachines.readFrameT_run_false
 
 end Turing.MultiTapeTM.Internal.DecoderWords

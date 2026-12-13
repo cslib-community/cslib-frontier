@@ -139,7 +139,7 @@ theorem size_moves (xs : List (Fin registers × Fin registers)) :
     (moves xs).size = xs.length + 1 := by
   induction xs with
   | nil => rfl
-  | cons p ps ih => simp only [moves, Code.size, List.length_cons, ih]; omega
+  | cons p ps ih => simp only [moves, Program.Code.size, List.length_cons, ih]; omega
 
 /-- Executing `moves xs` reaches `moved xs x` in `xs.length + 1` steps. -/
 theorem exec_moves (w : ℕ) (xs : List (Fin registers × Fin registers)) (x : Data registers) :

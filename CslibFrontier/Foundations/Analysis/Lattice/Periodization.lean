@@ -128,7 +128,7 @@ theorem continuous_tsum_translate (f : C(E, F)) {b : ℝ}
     Continuous (fun x : E ↦ ∑' z : L, f (x + z)) := by
   have heq : (fun x : E ↦ ∑' z : L, f (x + z)) =
       ⇑(∑' z : L, f.comp (ContinuousMap.addRight (z : E))) :=
-    funext (ContinuousMap.tsum_apply (summable_translate L f hb hf))
+    funext fun x ↦ (tsum_apply (summable_translate L f hb hf) x).symm
   rw [heq]
   exact ContinuousMap.continuous _
 

@@ -24,20 +24,21 @@ public section
 
 namespace Cslib.Logic.PL.CSP
 
-variable {Rel V J : Type*} {arity : Rel → ℕ} {sem : Rel → List Bool → Bool}
-  {f : (J → Bool) → Bool}
+variable {D Rel V J : Type*} {arity : Rel → ℕ} {sem : Rel → List D → Bool}
+  {f : (J → D) → D}
 
-/-- A common polymorphism preserves satisfying assignments of an actual wellformed body.
-Every scope is read at its declared arity; duplicate occurrences and nullaries remain literal. -/
+/-- A common polymorphism preserves satisfying assignments of an actual wellformed body over any
+domain `D`. Every scope is read at its declared arity; duplicate occurrences and nullaries remain
+literal. -/
 theorem HasPolymorphism.eval (h : HasPolymorphism arity sem f) (F : CSP Rel V)
-    (hw : WellFormed arity F) (a : J → V → Bool) (ha : ∀ j, F.eval sem (a j) = true) :
+    (hw : WellFormed arity F) (a : J → V → D) (ha : ∀ j, F.eval sem (a j) = true) :
     F.eval sem (fun v => f (fun j => a j v)) = true := by
   simp only [CSP.eval, List.all_eq_true] at ha ⊢
   intro c hc
   let scope : Fin (arity c.rel) → V := fun i => c.scope[i.val]'(by have := hw c hc; omega)
   have hs : List.ofFn scope = c.scope :=
     List.ext_getElem (List.length_ofFn.trans (hw c hc).symm) fun _ _ _ => List.getElem_ofFn ..
-  have hin (j : J) : (fun i => a j (scope i)) ∈ booleanRelation arity sem c.rel := by
+  have hin (j : J) : (fun i => a j (scope i)) ∈ relation arity sem c.rel := by
     change sem c.rel (List.ofFn (a j ∘ scope)) = true
     rw [← List.map_ofFn, hs]
     exact ha j c hc
@@ -48,7 +49,7 @@ theorem HasPolymorphism.eval (h : HasPolymorphism arity sem f) (F : CSP Rel V)
 /-- Every actual primitive-positive gadget preserves the language's common polymorphisms.
 This forward semantic fact includes nullary operations and makes no boundary assertion. -/
 theorem PPGadget.isPolymorphism {Rel : Type} {arity : Rel → ℕ}
-    {sem : Rel → List Bool → Bool} {n : ℕ} {R : Set (Fin n → Bool)}
+    {sem : Rel → List Bool → Bool} {f : (J → Bool) → Bool} {n : ℕ} {R : Set (Fin n → Bool)}
     (g : PPGadget arity sem R) (h : HasPolymorphism arity sem f) : IsPolymorphism f R := by
   classical
   intro a ha

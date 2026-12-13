@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Params
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.RankMeasure
-import CslibFrontier.Foundations.Data.Nat.Choose.Multichoose
+import CslibFrontier.Foundations.Data.Nat.Choose
 
 /-!
 # The rank measure of a product of homogeneous polynomials

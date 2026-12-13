@@ -12,6 +12,7 @@ public import CslibFrontier.GameTheory.Mechanism.OptimalAuction
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.GSP
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.VCG
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -45,12 +46,13 @@ Myerson's revenue-maximizing slot auction, following [LahaiePennockSaberiVohra20
    `w = β`, this recovers the VCG payments of Exercise 28.2
    (`weightedRankingPayment_eq_minEnvyFreePrice_of_rank`).
 4. **Quality-weighted GSP (`wⱼ = βⱼ`) & Exercise 28.4(a,b,c) (p. 715):** exact inequality
-   characterization of tie-robust full-information Nash equilibria (`isGSPEquilibrium_iff`,
-   `isWeightedGSPEquilibrium_iff`), strengthening to locally envy-free equilibria
-   (`isWeightedGSPEquilibrium_of_isLocallyEnvyFree`), `βⱼ vⱼ` ordering and welfare optimality
-   (`isSepOptimal_of_isLocallyEnvyFree`), and the minimum-revenue locally envy-free equilibrium
-   `weightedMinEnvyFreeBid` (`weightedGspRevenue_minEnvyFreeBid_le`), whose slot payments match
-   VCG.
+   characterization of tie-robust full-information Nash equilibria
+   (`isWeightedGSPEquilibrium_iff`, reducing to the unit-weight `isGSPEquilibrium_iff` of
+   `CslibFrontier.GameTheory.Mechanism.SponsoredSearch.GSP`), strengthening to locally envy-free
+   equilibria (`isWeightedGSPEquilibrium_of_isLocallyEnvyFree`), `βⱼ vⱼ` ordering and welfare
+   optimality (`isSepOptimal_of_isLocallyEnvyFree`), and the minimum-revenue locally envy-free
+   equilibrium `weightedMinEnvyFreeBid` (`weightedGspRevenue_minEnvyFreeBid_le`), whose slot
+   payments match VCG.
 5. **Myerson's revenue-maximizing slot auction (§28.3.1, p. 703):** instantiates
    `SingleParameter.integral_sum_payment_le_myerson` to the feasible slot CTR set
    `slotFeasible μ β` (`integral_sum_payment_le_myersonSlot`), proves DSIC and IR for independent
@@ -82,9 +84,9 @@ No running-time claims are made.
 * `Cslib.GameTheory.SponsoredSearch.weightedRankingPayment_eq_myersonPayment`,
   `weightedRankingMechanism_isDSIC`, `weightedRankingPayment_eq_minEnvyFreePrice_of_rank`:
   Eq. (28.8) and Exercise 28.3.
-* `Cslib.GameTheory.SponsoredSearch.isGSPEquilibrium_iff`,
-  `isWeightedGSPEquilibrium_iff`, `isWeightedGSPEquilibrium_of_isLocallyEnvyFree`,
-  `isSepOptimal_of_isLocallyEnvyFree`, `weightedGspRevenue_minEnvyFreeBid_le`:
+* `Cslib.GameTheory.SponsoredSearch.isWeightedGSPEquilibrium_iff`,
+  `isWeightedGSPEquilibrium_of_isLocallyEnvyFree`, `isSepOptimal_of_isLocallyEnvyFree`,
+  `weightedGspRevenue_minEnvyFreeBid_le`:
   Exercise 28.4(a,b,c).
 * `Cslib.GameTheory.SponsoredSearch.integral_sum_payment_le_myersonSlot`,
   `myersonPayment_myersonSlotAlloc_iid`: §28.3.1 Myerson optimal slot auction and reserve-price
@@ -108,15 +110,6 @@ open Cslib.GameTheory.SingleParameter
 variable {k : ℕ} {ι : Type*}
 
 /-! ### Exercise 28.1: A non-locally-envy-free GSP Nash equilibrium -/
-
-private theorem maxUnassignedValue_fin2 (f : Fin 2 → ℝ) (τ : Fin 2 ↪ Fin 2) :
-    maxUnassignedValue f τ = 0 := by
-  have hnot : ¬(Finset.univ \ Finset.univ.map τ).Nonempty := by
-    have hcard : (Finset.univ.map τ).card = Fintype.card (Fin 2) := by simp
-    rw [Finset.eq_univ_of_card (Finset.univ.map τ) hcard, Finset.sdiff_self]
-    exact Finset.not_nonempty_empty
-  unfold maxUnassignedValue
-  simp only [hnot, ↓reduceDIte]
 
 /-- **Exercise 28.1** ([LahaiePennockSaberiVohra2007], p. 715): under *any* strictly decreasing
 positive CTRs `μ : Fin 2 → ℝ`, not every full-information equilibrium of the unit-weight GSP
@@ -143,77 +136,29 @@ theorem exists_isGSPEquilibrium_not_isLocallyEnvyFree {μ : Fin 2 → ℝ}
   let σ : Fin 2 ↪ Fin 2 := (Equiv.swap (0 : Fin 2) 1).toEmbedding
   have hσ0 : σ 0 = 1 := rfl
   have hσ1 : σ 1 = 0 := rfl
+  have hall (j : Fin 2) : j ∈ Set.range σ := (Equiv.swap (0 : Fin 2) 1).surjective j
+  -- Both slots pay `0` per click: `b (σ 1) = 0`, and no bidder is left unassigned.
+  have hmax : maxUnassignedValue b σ = 0 := dite_eq_right fun ⟨j, hj⟩ => (Finset.mem_sdiff.mp hj).2
+    (Finset.mem_map.mpr <| (hall j).imp fun _ h => ⟨Finset.mem_univ _, h⟩)
+  have hp (i : Fin 2) : gspPerClickPrice b σ i = 0 := by
+    fin_cases i <;> simp [gspPerClickPrice, nextSlotValue, hmax, hσ1, b]
   have heq : IsGSPEquilibrium μ v b σ := by
-    refine ⟨fun j => by match j with | 0 => exact le_rfl | 1 => change 0 ≤ 1 - r / 2; linarith,
-      ?_, fun j z _ σ' _ => ?_⟩
-    · refine ⟨fun a c hac => ?_, fun _ x hx => ?_⟩
-      · fin_cases a <;> fin_cases c
-        · exact le_rfl
-        · change (0 : ℝ) ≤ 1 - r / 2; linarith
-        · exact absurd hac (by decide)
-        · exact le_rfl
-      · exfalso
-        fin_cases x
-        · exact hx ⟨1, hσ1⟩
-        · exact hx ⟨0, hσ0⟩
-    · have hold0 : gspUtility μ v b σ 0 = μ 1 := by
-        rw [← hσ1, gspUtility_apply_slot]
-        simp only [gspPerClickPrice, nextSlotValue, show ¬((1 : Fin 2).val + 1 < 2) by decide,
-          ↓reduceDIte, maxUnassignedValue_fin2, hσ1, v, Matrix.cons_val_zero, sub_zero, mul_one]
-      have hold1 : gspUtility μ v b σ 1 = μ 0 * (1 - r / 2) := by
-        rw [← hσ0, gspUtility_apply_slot]
-        simp only [gspPerClickPrice, nextSlotValue, show (0 : Fin 2).val + 1 < 2 by decide,
-          ↓reduceDIte]
-        change μ 0 * (v 1 - b (σ 1)) = μ 0 * (1 - r / 2)
-        rw [hσ1]
-        simp only [v, b, Matrix.cons_val_zero, Matrix.cons_val_one, sub_zero]
-      obtain ⟨s, hs⟩ : j ∈ Set.range σ' :=
-        (Finite.injective_iff_surjective.mp σ'.injective) j
-      match j, s with
-      | 0, 0 =>
-        have hstep := gspUtility_apply_slot μ v (Function.update b 0 z) σ' 0
-        rw [hs] at hstep
-        rw [hstep, hold0]
-        have hs1 : σ' 1 = 1 := by
-          have hne : σ' 1 ≠ σ' 0 := σ'.injective.ne (by decide)
-          rw [hs] at hne
-          match h : σ' 1 with | 0 => exact (hne h).elim | 1 => rfl
-        simp only [gspPerClickPrice, nextSlotValue, show (0 : Fin 2).val + 1 < 2 by decide,
-          ↓reduceDIte]
-        change μ 0 * (v 0 - Function.update b 0 z (σ' 1)) ≤ μ 1
-        rw [hs1, Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0)]
-        simp only [v, b, Matrix.cons_val_zero, Matrix.cons_val_one, r]
-        have hmul : μ 0 * (1 - (1 - μ 1 / μ 0 / 2)) = μ 1 / 2 := by
-          field_simp [hμ0.ne']; ring
+    refine (isGSPEquilibrium_iff fun i => (hμ_pos i).le).mpr ⟨fun j => ?_,
+      ⟨fun a c hac => ?_, fun _ x hx => (hx (hall x)).elim⟩, fun i s hsi => ?_, fun i s his => ?_,
+      fun _ ⟨j, hj⟩ => (hj (hall j)).elim, fun j hj => (hj (hall j)).elim⟩
+    · fin_cases j <;> simp [b]; linarith
+    · rcases (by decide : ∀ a c : Fin 2, a ≤ c → a = c ∨ a = 0 ∧ c = 1) a c hac with
+        rfl | ⟨rfl, rfl⟩
+      · exact le_rfl
+      · change b (σ 1) ≤ b (σ 0)
+        simp only [hσ0, hσ1, b, Matrix.cons_val_zero, Matrix.cons_val_one]
         linarith
-      | 0, 1 =>
-        have hstep := gspUtility_apply_slot μ v (Function.update b 0 z) σ' 1
-        rw [hs] at hstep
-        rw [hstep, hold0]
-        simp only [gspPerClickPrice, nextSlotValue, show ¬((1 : Fin 2).val + 1 < 2) by decide,
-          ↓reduceDIte, maxUnassignedValue_fin2, v, Matrix.cons_val_zero, sub_zero, mul_one,
-          le_refl]
-      | 1, 0 =>
-        have hstep := gspUtility_apply_slot μ v (Function.update b 1 z) σ' 0
-        rw [hs] at hstep
-        rw [hstep, hold1]
-        have hs1 : σ' 1 = 0 := by
-          have hne : σ' 1 ≠ σ' 0 := σ'.injective.ne (by decide)
-          rw [hs] at hne
-          match h : σ' 1 with | 0 => rfl | 1 => exact (hne h).elim
-        simp only [gspPerClickPrice, nextSlotValue, show (0 : Fin 2).val + 1 < 2 by decide,
-          ↓reduceDIte]
-        change μ 0 * (v 1 - Function.update b 1 z (σ' 1)) ≤ μ 0 * (1 - r / 2)
-        rw [hs1, Function.update_of_ne (by decide : (0 : Fin 2) ≠ 1)]
-        simp only [v, b, Matrix.cons_val_zero, Matrix.cons_val_one, sub_zero, le_refl]
-      | 1, 1 =>
-        have hstep := gspUtility_apply_slot μ v (Function.update b 1 z) σ' 1
-        rw [hs] at hstep
-        rw [hstep, hold1]
-        simp only [gspPerClickPrice, nextSlotValue, show ¬((1 : Fin 2).val + 1 < 2) by decide,
-          ↓reduceDIte, maxUnassignedValue_fin2, v, Matrix.cons_val_one, sub_zero]
-        change μ 1 * (1 - r / 2) ≤ μ 0 * (1 - r / 2)
-        exact mul_le_mul_of_nonneg_right hμlt.le (by linarith)
+    · obtain ⟨rfl, rfl⟩ : i = 1 ∧ s = 0 := by revert i s; decide
+      simp only [hp, hσ0, hσ1, v, b, Matrix.cons_val_zero, Matrix.cons_val_one]
+      linarith [mul_div_cancel₀ (μ 1) hμ0.ne']
+    · obtain ⟨rfl, rfl⟩ : i = 0 ∧ s = 1 := by revert i s; decide
+      simp only [hp, hσ0, v, Matrix.cons_val_one, Matrix.cons_val_zero]
+      exact mul_le_mul_of_nonneg_right hμlt.le (by linarith)
   have hnotopt : ¬IsOptimal μ v σ := by
     intro hopt
     have h := hopt (Function.Embedding.refl (Fin 2))
@@ -394,10 +339,10 @@ variable [Fintype ι] [LinearOrder ι]
 /-- Expected click-through rate allocated to bidder `j` in the score-weighted ranking auction
 ([LahaiePennockSaberiVohra2007], §28.2, p. 702 & Exercise 28.3, p. 715): bidders are ordered by
 decreasing score `s l = w l * b l` (ties broken in favor of smaller indices via
-`MultiUnit.rank`), and slot `i` awards expected CTR `μ i * β j`. -/
+`PriorityOrder.rank`), and slot `i` awards expected CTR `μ i * β j`. -/
 noncomputable def weightedRankingAlloc (μ : Fin k → ℝ) (β w : ι → ℝ) (b : ι → ℝ) (j : ι) : ℝ :=
-  if h : MultiUnit.rank (fun l => w l * b l) j < k then
-    μ ⟨MultiUnit.rank (fun l => w l * b l) j, h⟩ * β j
+  if h : PriorityOrder.rank (fun l => w l * b l) j < k then
+    μ ⟨PriorityOrder.rank (fun l => w l * b l) j, h⟩ * β j
   else 0
 
 /-- Telescoping decomposition of `weightedRankingAlloc` into a linear combination of scaled
@@ -406,11 +351,11 @@ theorem weightedRankingAlloc_eq_sum_multiUnit (μ : Fin k → ℝ) (β w : ι �
     weightedRankingAlloc μ β w b j =
       ∑ r : Fin k, (slotStep μ r * β j) *
         MultiUnit.allocation (r.val + 1) (fun l => w l * b l) j := by
-  have h := slotStep_sum_ind μ (β j) (MultiUnit.rank (fun l => w l * b l) j) True
+  have h := slotStep_sum_ind μ (β j) (PriorityOrder.rank (fun l => w l * b l) j) True
   unfold weightedRankingAlloc
   simpa only [and_true] using h.trans (Finset.sum_congr rfl fun r _ => by
     congr 1
-    by_cases hlt : MultiUnit.rank (fun l => w l * b l) j < r.val + 1
+    by_cases hlt : PriorityOrder.rank (fun l => w l * b l) j < r.val + 1
     · rw [ite_eq_left ⟨hlt, trivial⟩, (MultiUnit.allocation_eq_one_iff.mpr hlt).symm]
     · rw [ite_eq_right (fun h' => hlt h'.1), (MultiUnit.allocation_eq_zero_iff.mpr hlt).symm])
 
@@ -517,22 +462,22 @@ ranked in slot `i < k` pays `∑ r ≥ i, (μ r - μ (r + 1)) * β j * (s_{(r + 
 `s_{(r + 1)} = MultiUnit.bidAtRank (r + 1) (fun l => w l * b l)` is the `(r + 2)`-nd highest score
 (or `0` when `Fintype.card ι ≤ r + 1`), and an unassigned bidder pays `0`. -/
 noncomputable def weightedRankingPayment (μ : Fin k → ℝ) (β w : ι → ℝ) (b : ι → ℝ) (j : ι) : ℝ :=
-  if h : MultiUnit.rank (fun l => w l * b l) j < k then
-    ∑ r ∈ Finset.Ici (⟨MultiUnit.rank (fun l => w l * b l) j, h⟩ : Fin k),
+  if h : PriorityOrder.rank (fun l => w l * b l) j < k then
+    ∑ r ∈ Finset.Ici (⟨PriorityOrder.rank (fun l => w l * b l) j, h⟩ : Fin k),
       slotStep μ r * β j * (MultiUnit.bidAtRank (r.val + 1) (fun l => w l * b l) / w j)
   else 0
 
 /-- Specification of `weightedRankingPayment` for a bidder ranked in slot `i < k`. -/
 theorem weightedRankingPayment_of_rank_lt (μ : Fin k → ℝ) (β w b : ι → ℝ) {j : ι}
-    (h : MultiUnit.rank (fun l => w l * b l) j < k) :
+    (h : PriorityOrder.rank (fun l => w l * b l) j < k) :
     weightedRankingPayment μ β w b j =
-      ∑ r ∈ Finset.Ici (⟨MultiUnit.rank (fun l => w l * b l) j, h⟩ : Fin k),
+      ∑ r ∈ Finset.Ici (⟨PriorityOrder.rank (fun l => w l * b l) j, h⟩ : Fin k),
         slotStep μ r * β j * (MultiUnit.bidAtRank (r.val + 1) (fun l => w l * b l) / w j) := by
   simp only [weightedRankingPayment, h, ↓reduceDIte]
 
 /-- Specification of `weightedRankingPayment` for an unassigned bidder (`k ≤ rank`). -/
 theorem weightedRankingPayment_of_rank_ge (μ : Fin k → ℝ) (β w b : ι → ℝ) {j : ι}
-    (h : k ≤ MultiUnit.rank (fun l => w l * b l) j) :
+    (h : k ≤ PriorityOrder.rank (fun l => w l * b l) j) :
     weightedRankingPayment μ β w b j = 0 := by
   simp only [weightedRankingPayment, Nat.not_lt.mpr h, ↓reduceDIte]
 
@@ -557,7 +502,7 @@ theorem weightedRankingPayment_eq_myersonPayment (μ : Fin k → ℝ) (β : ι �
     (fun r _ => isMonotone_scaledMultiUnitAlloc (r.val + 1) hw)]
   simp_rw [myersonPayment_scaledMultiUnitAlloc hw hb j]
   unfold weightedRankingPayment
-  set m := MultiUnit.rank (fun l => w l * b l) j
+  set m := PriorityOrder.rank (fun l => w l * b l) j
   split_ifs with hm
   · let i : Fin k := ⟨m, hm⟩
     rw [← Finset.sum_subset (Finset.subset_univ (Finset.Ici i))]
@@ -616,29 +561,30 @@ theorem isDSIC_weightedRanking_payment_unique {μ : Fin k → ℝ} {β w : ι �
 
 /-- **Google rank-by-revenue (`w = β`) matches VCG** (Exercises 28.2 & 28.3): when `w = β`
 (`∀ j, 0 < β j`) and `σ : Fin k ↪ ι` is the rank-ordered assignment
-(`MultiUnit.rank (β * b) (σ i) = i`), the DSIC weighted-ranking payment for bidder `σ i` equals
+(`PriorityOrder.rank (β * b) (σ i) = i`), the DSIC weighted-ranking payment for bidder `σ i` equals
 `minEnvyFreePrice μ (fun l => β l * b l) σ i` (the Clarke-pivot VCG payment of
 `vcg_sepSlot_payment_eq`). -/
 theorem weightedRankingPayment_eq_minEnvyFreePrice_of_rank {μ : Fin k → ℝ} {β b : ι → ℝ}
     (hβ : ∀ j, 0 < β j) (hb : 0 ≤ b) {σ : Fin k ↪ ι}
-    (hσ : ∀ r : Fin k, MultiUnit.rank (fun l => β l * b l) (σ r) = r.val) (i : Fin k) :
+    (hσ : ∀ r : Fin k, PriorityOrder.rank (fun l => β l * b l) (σ r) = r.val) (i : Fin k) :
     weightedRankingPayment μ β β b (σ i) = minEnvyFreePrice μ (fun l => β l * b l) σ i := by
   set s : ι → ℝ := fun l => β l * b l
   have hs : 0 ≤ s := fun l => mul_nonneg (hβ l).le (hb l)
-  have hmem_range_iff : ∀ l : ι, l ∈ Set.range σ ↔ MultiUnit.rank s l < k := fun l => by
+  have hmem_range_iff : ∀ l : ι, l ∈ Set.range σ ↔ PriorityOrder.rank s l < k := fun l => by
     constructor
     · rintro ⟨r, rfl⟩; rw [hσ r]; exact r.isLt
     · intro hlt
-      exact ⟨⟨MultiUnit.rank s l, hlt⟩, MultiUnit.rank_injective s (hσ ⟨MultiUnit.rank s l, hlt⟩)⟩
+      exact ⟨⟨PriorityOrder.rank s l, hlt⟩,
+        PriorityOrder.rank_injective s (hσ ⟨PriorityOrder.rank s l, hlt⟩)⟩
   have hbid_k : MultiUnit.bidAtRank k s = maxUnassignedValue s σ := by
     rcases le_or_gt (Fintype.card ι) k with hnk | hkn
     · rw [MultiUnit.bidAtRank_of_card_le s hnk]
       have hnot : ¬(Finset.univ \ Finset.univ.map σ).Nonempty := by
         rintro ⟨l, hl⟩
         have hlnot : l ∉ Set.range σ := by simpa [Set.mem_range] using (Finset.mem_sdiff.mp hl).2
-        exact hlnot ((hmem_range_iff l).mpr ((MultiUnit.rank_lt_card s l).trans_le hnk))
+        exact hlnot ((hmem_range_iff l).mpr ((PriorityOrder.rank_lt_card s l).trans_le hnk))
       unfold maxUnassignedValue; simp only [hnot, ↓reduceDIte]
-    · obtain ⟨jk, hjk⟩ := MultiUnit.exists_rank_eq (b := s) hkn
+    · obtain ⟨jk, hjk⟩ := PriorityOrder.exists_rank_eq (s := s) hkn
       rw [MultiUnit.bidAtRank_eq_of_rank_nonneg hs hjk]
       have hjk_not : jk ∉ Set.range σ := fun h => by
         have := (hmem_range_iff jk).mp h; omega
@@ -647,15 +593,15 @@ theorem weightedRankingPayment_eq_minEnvyFreePrice_of_rank {μ : Fin k → ℝ} 
         exfalso; apply h
         exact ⟨jk, Finset.mem_sdiff.mpr
           ⟨Finset.mem_univ jk, by simpa [Set.mem_range] using hjk_not⟩⟩)
-      have hge : k ≤ MultiUnit.rank s l := not_lt.mp fun hlt => hl ((hmem_range_iff l).mpr hlt)
+      have hge : k ≤ PriorityOrder.rank s l := not_lt.mp fun hlt => hl ((hmem_range_iff l).mpr hlt)
       rcases eq_or_lt_of_le hge with heq | hgt
-      · rw [MultiUnit.rank_injective s (hjk.trans heq)]
-      · exact MultiUnit.le_of_beats (MultiUnit.beats_iff_rank_lt.mpr (hjk ▸ hgt))
+      · rw [PriorityOrder.rank_injective s (hjk.trans heq)]
+      · exact PriorityOrder.le_of_beats (PriorityOrder.beats_iff_rank_lt.mpr (hjk ▸ hgt))
   unfold weightedRankingPayment
   rw [minEnvyFreePrice_eq_sum]
-  have hi : MultiUnit.rank s (σ i) < k := (hσ i).symm ▸ i.isLt
+  have hi : PriorityOrder.rank s (σ i) < k := (hσ i).symm ▸ i.isLt
   rw [dite_eq_left hi]
-  have hfin : (⟨MultiUnit.rank s (σ i), hi⟩ : Fin k) = i := Fin.ext (hσ i)
+  have hfin : (⟨PriorityOrder.rank s (σ i), hi⟩ : Fin k) = i := Fin.ext (hσ i)
   rw [hfin]
   refine Finset.sum_congr rfl fun r _ => ?_
   have hcancel : slotStep μ r * β (σ i) * (MultiUnit.bidAtRank (r.val + 1) s / β (σ i)) =
@@ -762,694 +708,6 @@ theorem isWeightedGSPEquilibrium_iff_isGSPEquilibrium {μ : Fin k → ℝ} {β v
     rw [weightedGspUtility_eq μ hβne, weightedGspUtility_eq μ hβne, hupd]
     exact h.noDeviation j (β j * z) (mul_nonneg (hβ j).le hz) σ' (hupd ▸ hσ')
 
-/-! #### Exact inequality characterization of GSP Nash equilibria (Exercise 28.4(a)) -/
-
-/-- Move assigned bidder `σ i` up to slot `r < i`, shifting `r, …, i - 1` down by one. -/
-private def moveUpEmb (σ : Fin k ↪ ι) {r i : Fin k} (hri : r < i) : Fin k ↪ ι where
-  toFun s :=
-    if s.val < r.val then σ s
-    else if s.val = r.val then σ i
-    else if s.val ≤ i.val then σ ⟨s.val - 1, by omega⟩
-    else σ s
-  inj' a b hab := by
-    have hval : ∀ s : Fin k,
-        (s.val < r.val ∧ (if s.val < r.val then σ s else if s.val = r.val then σ i
-          else if s.val ≤ i.val then σ ⟨s.val - 1, by omega⟩ else σ s) = σ s) ∨
-        (s.val = r.val ∧ (if s.val < r.val then σ s else if s.val = r.val then σ i
-          else if s.val ≤ i.val then σ ⟨s.val - 1, by omega⟩ else σ s) = σ i) ∨
-        (r.val < s.val ∧ s.val ≤ i.val ∧ (if s.val < r.val then σ s else if s.val = r.val then σ i
-          else if s.val ≤ i.val then σ ⟨s.val - 1, by omega⟩ else σ s) =
-            σ ⟨s.val - 1, by omega⟩) ∨
-        (i.val < s.val ∧ (if s.val < r.val then σ s else if s.val = r.val then σ i
-          else if s.val ≤ i.val then σ ⟨s.val - 1, by omega⟩ else σ s) = σ s) := by
-      intro s
-      by_cases h1 : s.val < r.val
-      · exact Or.inl ⟨h1, by simp [h1]⟩
-      · by_cases h2 : s.val = r.val
-        · exact Or.inr (Or.inl ⟨h2, by simp [h2]⟩)
-        · by_cases h3 : s.val ≤ i.val
-          · exact Or.inr (Or.inr (Or.inl ⟨by omega, h3, by simp [h1, h2, h3]⟩))
-          · exact Or.inr (Or.inr (Or.inr ⟨by omega, by simp [h1, h2, h3]⟩))
-    have hri' : r.val < i.val := hri
-    dsimp only at hab
-    rcases hval a with ⟨ha1, ha⟩ | ⟨ha1, ha⟩ | ⟨ha1, ha2, ha⟩ | ⟨ha1, ha⟩ <;>
-      rcases hval b with ⟨hb1, hb⟩ | ⟨hb1, hb⟩ | ⟨hb1, hb2, hb⟩ | ⟨hb1, hb⟩ <;>
-      have hinj := congrArg Fin.val (σ.injective (ha.symm.trans (hab.trans hb))) <;>
-      (try dsimp only at hinj) <;> apply Fin.ext <;> omega
-
-omit [Fintype ι] [DecidableEq ι] in
-private theorem moveUpEmb_apply (σ : Fin k ↪ ι) {r i : Fin k} (hri : r < i) (s : Fin k) :
-    moveUpEmb σ hri s =
-      if s.val < r.val then σ s
-      else if s.val = r.val then σ i
-      else if s.val ≤ i.val then σ ⟨s.val - 1, by omega⟩
-      else σ s := rfl
-
-/-- Move assigned bidder `σ i` down to slot `r > i`, shifting `i + 1, …, r` up by one. -/
-private def moveDownEmb (σ : Fin k ↪ ι) {i r : Fin k} (hir : i < r) : Fin k ↪ ι where
-  toFun s :=
-    if s.val < i.val then σ s
-    else if h : s.val < r.val then σ ⟨s.val + 1, lt_of_le_of_lt h r.isLt⟩
-    else if s.val = r.val then σ i
-    else σ s
-  inj' a b hab := by
-    have hval : ∀ s : Fin k,
-        (s.val < i.val ∧ (if s.val < i.val then σ s else if h : s.val < r.val then
-          σ ⟨s.val + 1, lt_of_le_of_lt h r.isLt⟩ else if s.val = r.val then σ i else σ s) =
-            σ s) ∨
-        (∃ h : s.val < r.val, i.val ≤ s.val ∧ (if s.val < i.val then σ s
-          else if h' : s.val < r.val then σ ⟨s.val + 1, lt_of_le_of_lt h' r.isLt⟩
-          else if s.val = r.val then σ i else σ s) =
-            σ ⟨s.val + 1, lt_of_le_of_lt h r.isLt⟩) ∨
-        (s.val = r.val ∧ (if s.val < i.val then σ s else if h : s.val < r.val then
-          σ ⟨s.val + 1, lt_of_le_of_lt h r.isLt⟩ else if s.val = r.val then σ i else σ s) =
-            σ i) ∨
-        (r.val < s.val ∧ (if s.val < i.val then σ s else if h : s.val < r.val then
-          σ ⟨s.val + 1, lt_of_le_of_lt h r.isLt⟩ else if s.val = r.val then σ i else σ s) =
-            σ s) := by
-      intro s
-      have hir' : i.val < r.val := hir
-      by_cases h1 : s.val < i.val
-      · exact Or.inl ⟨h1, by simp [h1]⟩
-      · by_cases h2 : s.val < r.val
-        · exact Or.inr (Or.inl ⟨h2, by omega, by simp [h1, h2]⟩)
-        · by_cases h3 : s.val = r.val
-          · exact Or.inr (Or.inr (Or.inl ⟨h3, by simp [h3, Nat.not_lt.mpr hir'.le]⟩))
-          · exact Or.inr (Or.inr (Or.inr ⟨by omega, by simp [h1, h2, h3]⟩))
-    have hir' : i.val < r.val := hir
-    dsimp only at hab
-    rcases hval a with ⟨ha1, ha⟩ | ⟨ha2, ha1, ha⟩ | ⟨ha1, ha⟩ | ⟨ha1, ha⟩ <;>
-      rcases hval b with ⟨hb1, hb⟩ | ⟨hb2, hb1, hb⟩ | ⟨hb1, hb⟩ | ⟨hb1, hb⟩ <;>
-      have hinj := congrArg Fin.val (σ.injective (ha.symm.trans (hab.trans hb))) <;>
-      (try dsimp only at hinj) <;> apply Fin.ext <;> omega
-
-omit [Fintype ι] [DecidableEq ι] in
-private theorem moveDownEmb_apply (σ : Fin k ↪ ι) {i r : Fin k} (hir : i < r) (s : Fin k) :
-    moveDownEmb σ hir s =
-      if s.val < i.val then σ s
-      else if h : s.val < r.val then σ ⟨s.val + 1, lt_of_le_of_lt h r.isLt⟩
-      else if s.val = r.val then σ i
-      else σ s := rfl
-
-/-- Insert an unassigned bidder `x ∉ Set.range σ` into slot `r`, shifting `r, …, k - 2` down by
-one and dropping `σ (k - 1)`. -/
-private def insertSlotEmb (σ : Fin k ↪ ι) (r : Fin k) (x : ι) (hx : x ∉ Set.range σ) :
-    Fin k ↪ ι where
-  toFun s :=
-    if s.val < r.val then σ s
-    else if s.val = r.val then x
-    else σ ⟨s.val - 1, by omega⟩
-  inj' a b hab := by
-    have hval : ∀ s : Fin k,
-        (s.val < r.val ∧ (if s.val < r.val then σ s else if s.val = r.val then x
-          else σ ⟨s.val - 1, by omega⟩) = σ s) ∨
-        (s.val = r.val ∧ (if s.val < r.val then σ s else if s.val = r.val then x
-          else σ ⟨s.val - 1, by omega⟩) = x) ∨
-        (r.val < s.val ∧ (if s.val < r.val then σ s else if s.val = r.val then x
-          else σ ⟨s.val - 1, by omega⟩) = σ ⟨s.val - 1, by omega⟩) := by
-      intro s
-      by_cases h1 : s.val < r.val
-      · exact Or.inl ⟨h1, by simp [h1]⟩
-      · by_cases h2 : s.val = r.val
-        · exact Or.inr (Or.inl ⟨h2, by simp [h2]⟩)
-        · exact Or.inr (Or.inr ⟨by omega, by simp [h1, h2]⟩)
-    dsimp only at hab
-    rcases hval a with ⟨ha1, ha⟩ | ⟨ha1, ha⟩ | ⟨ha1, ha⟩ <;>
-      rcases hval b with ⟨hb1, hb⟩ | ⟨hb1, hb⟩ | ⟨hb1, hb⟩
-    · exact σ.injective (ha.symm.trans (hab.trans hb))
-    · exact (hx ⟨a, (ha.symm.trans (hab.trans hb))⟩).elim
-    · have hinj := congrArg Fin.val (σ.injective (ha.symm.trans (hab.trans hb)))
-      dsimp only at hinj; apply Fin.ext; omega
-    · exact (hx ⟨b, (ha.symm.trans (hab.trans hb)).symm⟩).elim
-    · apply Fin.ext; omega
-    · exact (hx ⟨⟨b.val - 1, by omega⟩, (ha.symm.trans (hab.trans hb)).symm⟩).elim
-    · have hinj := congrArg Fin.val (σ.injective (ha.symm.trans (hab.trans hb)))
-      dsimp only at hinj; apply Fin.ext; omega
-    · exact (hx ⟨⟨a.val - 1, by omega⟩, (ha.symm.trans (hab.trans hb))⟩).elim
-    · have hinj := congrArg Fin.val (σ.injective (ha.symm.trans (hab.trans hb)))
-      dsimp only at hinj; apply Fin.ext; omega
-
-omit [Fintype ι] [DecidableEq ι] in
-private theorem insertSlotEmb_apply (σ : Fin k ↪ ι) (r : Fin k) (x : ι) (hx : x ∉ Set.range σ)
-    (s : Fin k) :
-    insertSlotEmb σ r x hx s =
-      if s.val < r.val then σ s
-      else if s.val = r.val then x
-      else σ ⟨s.val - 1, by omega⟩ := rfl
-
-omit [Fintype ι] [DecidableEq ι] in
-private theorem eq_last_of_not_mem_range_insertSlotEmb (σ : Fin k ↪ ι) (r : Fin k) (x : ι)
-    (hx : x ∉ Set.range σ) {t : Fin k} (ht : σ t ∉ Set.range (insertSlotEmb σ r x hx)) :
-    t.val = k - 1 := by
-  by_contra hne
-  have htlt : t.val + 1 < k := by omega
-  by_cases htr : t.val < r.val
-  · exact ht ⟨t, by rw [insertSlotEmb_apply]; simp [htr]⟩
-  · exact ht ⟨⟨t.val + 1, htlt⟩, by
-      rw [insertSlotEmb_apply]
-      have h1 : ¬(t.val + 1 < r.val) := by omega
-      have h2 : ¬(t.val + 1 = r.val) := by omega
-      simp only [h1, h2, ↓reduceIte, Nat.add_sub_cancel]⟩
-
-/-- Drop assigned bidder `σ i` out of the slots, shifting `i + 1, …, k - 1` up by one and placing
-an unassigned bidder `jstar ∉ Set.range σ` into the last slot `k - 1`. -/
-private def dropSlotEmb (σ : Fin k ↪ ι) (i : Fin k) (jstar : ι) (hj : jstar ∉ Set.range σ) :
-    Fin k ↪ ι where
-  toFun s :=
-    if s.val < i.val then σ s
-    else if h : s.val + 1 < k then σ ⟨s.val + 1, h⟩
-    else jstar
-  inj' a b hab := by
-    have hval : ∀ s : Fin k,
-        (s.val < i.val ∧ (if s.val < i.val then σ s else if h : s.val + 1 < k then
-          σ ⟨s.val + 1, h⟩ else jstar) = σ s) ∨
-        (i.val ≤ s.val ∧ ∃ h : s.val + 1 < k, (if s.val < i.val then σ s else if h : s.val + 1 < k
-          then σ ⟨s.val + 1, h⟩ else jstar) = σ ⟨s.val + 1, h⟩) ∨
-        (i.val ≤ s.val ∧ s.val + 1 = k ∧ (if s.val < i.val then σ s else if h : s.val + 1 < k
-          then σ ⟨s.val + 1, h⟩ else jstar) = jstar) := by
-      intro s
-      by_cases h1 : s.val < i.val
-      · exact Or.inl ⟨h1, by simp [h1]⟩
-      · by_cases h2 : s.val + 1 < k
-        · exact Or.inr (Or.inl ⟨by omega, h2, by simp [h1, h2]⟩)
-        · exact Or.inr (Or.inr ⟨by omega, by omega, by simp [h1, h2]⟩)
-    dsimp only at hab
-    rcases hval a with ⟨ha1, ha⟩ | ⟨ha1, ha2, ha⟩ | ⟨ha1, ha2, ha⟩ <;>
-      rcases hval b with ⟨hb1, hb⟩ | ⟨hb1, hb2, hb⟩ | ⟨hb1, hb2, hb⟩
-    · exact σ.injective (ha.symm.trans (hab.trans hb))
-    · have hinj := congrArg Fin.val (σ.injective (ha.symm.trans (hab.trans hb)))
-      dsimp only at hinj; apply Fin.ext; omega
-    · exact (hj ⟨a, ha.symm.trans (hab.trans hb)⟩).elim
-    · have hinj := congrArg Fin.val (σ.injective (ha.symm.trans (hab.trans hb)))
-      dsimp only at hinj; apply Fin.ext; omega
-    · have hinj := congrArg Fin.val (σ.injective (ha.symm.trans (hab.trans hb)))
-      dsimp only at hinj; apply Fin.ext; omega
-    · exact (hj ⟨⟨a.val + 1, ha2⟩, ha.symm.trans (hab.trans hb)⟩).elim
-    · exact (hj ⟨b, (ha.symm.trans (hab.trans hb)).symm⟩).elim
-    · exact (hj ⟨⟨b.val + 1, hb2⟩, (ha.symm.trans (hab.trans hb)).symm⟩).elim
-    · apply Fin.ext; omega
-
-omit [Fintype ι] [DecidableEq ι] in
-private theorem dropSlotEmb_apply (σ : Fin k ↪ ι) (i : Fin k) (jstar : ι)
-    (hj : jstar ∉ Set.range σ) (s : Fin k) :
-    dropSlotEmb σ i jstar hj s =
-      if s.val < i.val then σ s
-      else if h : s.val + 1 < k then σ ⟨s.val + 1, h⟩
-      else jstar := rfl
-
-/-- **Exact Nash equilibrium inequalities for unit-weight GSP** ([LahaiePennockSaberiVohra2007],
-base case of Exercise 28.4(a), p. 715): under nonnegative CTRs `μ`, `(b, σ)` is a tie-robust
-full-information GSP Nash equilibrium if and only if `b ≥ 0`, `IsAssortative b σ`, and:
-1. no assigned bidder `σ i` wants to move up to `r < i` (paying incumbent bid `b (σ r)`),
-2. no assigned bidder `σ i` wants to move down to `r > i` (paying `gspPerClickPrice b σ r`),
-3. if an unassigned bidder exists, every assigned bidder gets nonnegative utility, and
-4. no unassigned bidder wants to enter any slot `r` (paying `b (σ r)`). -/
-theorem isGSPEquilibrium_iff {μ : Fin k → ℝ} (hμ_nonneg : ∀ i, 0 ≤ μ i)
-    {v b : ι → ℝ} {σ : Fin k ↪ ι} :
-    IsGSPEquilibrium μ v b σ ↔
-      (∀ j, 0 ≤ b j) ∧
-      IsAssortative b σ ∧
-      (∀ (i r : Fin k), r < i →
-        μ r * (v (σ i) - b (σ r)) ≤ μ i * (v (σ i) - gspPerClickPrice b σ i)) ∧
-      (∀ (i r : Fin k), i < r →
-        μ r * (v (σ i) - gspPerClickPrice b σ r) ≤ μ i * (v (σ i) - gspPerClickPrice b σ i)) ∧
-      (∀ (i : Fin k), (∃ j, j ∉ Set.range σ) →
-        0 ≤ μ i * (v (σ i) - gspPerClickPrice b σ i)) ∧
-      (∀ (j : ι), j ∉ Set.range σ → ∀ (r : Fin k), μ r * (v j - b (σ r)) ≤ 0) := by
-  constructor
-  · intro heq
-    refine ⟨heq.nonneg, heq.outcome, fun i r hri => ?_, fun i r hir => ?_,
-      fun i ⟨j0, hj0⟩ => ?_, fun j hj r => ?_⟩
-    · -- Move up: `σ i` bids `b (σ r)` and enters slot `r` via `moveUpEmb σ hri`.
-      let σ' := moveUpEmb σ hri
-      let b' := Function.update b (σ i) (b (σ r))
-      have hrange : Set.range σ' = Set.range σ := by
-        ext x; constructor
-        · rintro ⟨s, rfl⟩
-          change (moveUpEmb σ hri s) ∈ Set.range σ
-          rw [moveUpEmb_apply]; split_ifs <;> exact ⟨_, rfl⟩
-        · rintro ⟨s, rfl⟩
-          by_cases h1 : s.val < r.val
-          · exact ⟨s, by rw [show σ' s = moveUpEmb σ hri s from rfl, moveUpEmb_apply]; simp [h1]⟩
-          · by_cases h2 : s.val < i.val
-            · exact ⟨⟨s.val + 1, by omega⟩, by
-                rw [show σ' ⟨s.val + 1, by omega⟩ = moveUpEmb σ hri ⟨s.val + 1, by omega⟩ from rfl,
-                  moveUpEmb_apply]
-                have ha : ¬(s.val + 1 < r.val) := by omega
-                have hb : ¬(s.val + 1 = r.val) := by omega
-                have hc : s.val + 1 ≤ i.val := by omega
-                simp [ha, hb, hc]⟩
-            · by_cases h3 : s.val = i.val
-              · exact ⟨r, by
-                  have hsi : s = i := Fin.ext h3
-                  subst hsi
-                  rw [show σ' r = moveUpEmb σ hri r from rfl, moveUpEmb_apply]; simp⟩
-              · exact ⟨s, by
-                  rw [show σ' s = moveUpEmb σ hri s from rfl, moveUpEmb_apply]
-                  have ha : ¬(s.val < r.val) := by omega
-                  have hb : ¬(s.val = r.val) := by omega
-                  have hc : ¬(s.val ≤ i.val) := by omega
-                  simp [ha, hb, hc]⟩
-      have hb'val : ∀ s : Fin k, b' (σ' s) =
-          if s.val < r.val then b (σ s)
-          else if s.val = r.val then b (σ r)
-          else if s.val ≤ i.val then b (σ ⟨s.val - 1, by omega⟩)
-          else b (σ s) := by
-        intro s
-        have hri' : r.val < i.val := hri
-        change Function.update b (σ i) (b (σ r)) (moveUpEmb σ hri s) = _
-        rw [moveUpEmb_apply]
-        by_cases h1 : s.val < r.val
-        · simp only [h1, ↓reduceIte]
-          exact Function.update_of_ne (σ.injective.ne (Fin.ne_of_val_ne (by omega))) _ _
-        · by_cases h2 : s.val = r.val
-          · rw [ite_eq_right h1, ite_eq_left h2, ite_eq_right h1, ite_eq_left h2,
-              Function.update_self]
-          · by_cases h3 : s.val ≤ i.val
-            · simp only [h1, h2, h3, ↓reduceIte]
-              exact Function.update_of_ne (σ.injective.ne (Fin.ne_of_val_ne (by dsimp; omega))) _ _
-            · simp only [h1, h2, h3, ↓reduceIte]
-              exact Function.update_of_ne (σ.injective.ne (Fin.ne_of_val_ne (by omega))) _ _
-      have hσ' : IsAssortative b' σ' := by
-        refine ⟨fun a c hac => ?_, fun s x hx => ?_⟩
-        · change b' (σ' c) ≤ b' (σ' a)
-          rw [hb'val a, hb'val c]
-          have hri' : r.val < i.val := hri
-          have hac' : a.val ≤ c.val := hac
-          split_ifs <;> first
-            | exact le_rfl
-            | omega
-            | exact heq.outcome.antitone (Fin.le_def.mpr (by (try dsimp); omega))
-        · have hxσ : x ∉ Set.range σ := hrange ▸ hx
-          have hne : x ≠ σ i := fun h => hxσ ⟨i, h.symm⟩
-          rw [show b' x = b x from Function.update_of_ne hne _ _, hb'val s]
-          split_ifs <;> exact heq.outcome.unassigned_le _ x hxσ
-      have hdev := heq.noDeviation (σ i) (b (σ r)) (heq.nonneg _) σ' hσ'
-      have hσ'r : σ' r = σ i := by
-        rw [show σ' r = moveUpEmb σ hri r from rfl, moveUpEmb_apply]; simp
-      have hsucc : r.val + 1 < k := lt_of_le_of_lt hri i.isLt
-      have hσ'r1 : σ' ⟨r.val + 1, hsucc⟩ = σ r := by
-        rw [show σ' ⟨r.val + 1, hsucc⟩ = moveUpEmb σ hri ⟨r.val + 1, hsucc⟩ from rfl,
-          moveUpEmb_apply]
-        have hri' : r.val < i.val := hri
-        have h1 : ¬(r.val + 1 < r.val) := by omega
-        have h3 : r.val + 1 ≤ i.val := by omega
-        simp [h1, h3]
-      have hne_ri : σ r ≠ σ i := σ.injective.ne (ne_of_lt hri)
-      have hppc : gspPerClickPrice b' σ' r = b (σ r) := by
-        simp only [gspPerClickPrice, nextSlotValue, hsucc, ↓reduceDIte, hσ'r1, b']
-        exact Function.update_of_ne hne_ri _ _
-      have hutil_new : gspUtility μ v b' σ' (σ i) = μ r * (v (σ i) - b (σ r)) := by
-        rw [← hσ'r, gspUtility_apply_slot, hσ'r, hppc]
-      rw [hutil_new, gspUtility_apply_slot] at hdev
-      exact hdev
-    · -- Move down: `σ i` bids `z = gspPerClickPrice b σ r` and enters slot `r` via `moveDownEmb`.
-      let z : ℝ := gspPerClickPrice b σ r
-      have hz0 : 0 ≤ z := by
-        unfold z gspPerClickPrice nextSlotValue
-        split_ifs
-        exacts [heq.nonneg _, maxUnassignedValue_nonneg heq.nonneg σ]
-      let σ' := moveDownEmb σ hir
-      let b' := Function.update b (σ i) z
-      have hrange : Set.range σ' = Set.range σ := by
-        ext x; constructor
-        · rintro ⟨s, rfl⟩
-          change (moveDownEmb σ hir s) ∈ Set.range σ
-          rw [moveDownEmb_apply]; split_ifs <;> exact ⟨_, rfl⟩
-        · rintro ⟨s, rfl⟩
-          have hir' : i.val < r.val := hir
-          by_cases h1 : s.val < i.val
-          · exact ⟨s, by
-              rw [show σ' s = moveDownEmb σ hir s from rfl, moveDownEmb_apply]; simp [h1]⟩
-          · by_cases h2 : s.val = i.val
-            · exact ⟨r, by
-                have := Fin.ext h2; subst this
-                rw [show σ' r = moveDownEmb σ hir r from rfl, moveDownEmb_apply]
-                simp [Nat.not_lt.mpr hir'.le]⟩
-            · by_cases h3 : s.val ≤ r.val
-              · exact ⟨⟨s.val - 1, by omega⟩, by
-                  rw [show σ' ⟨s.val - 1, by omega⟩ =
-                    moveDownEmb σ hir ⟨s.val - 1, by omega⟩ from rfl, moveDownEmb_apply]
-                  have ha : ¬(s.val - 1 < i.val) := by omega
-                  have hb : s.val - 1 < r.val := by omega
-                  simp [ha, hb, Nat.sub_add_cancel (show 1 ≤ s.val by omega)]⟩
-              · exact ⟨s, by
-                  rw [show σ' s = moveDownEmb σ hir s from rfl, moveDownEmb_apply]
-                  have ha : ¬(s.val < i.val) := by omega
-                  have hb : ¬(s.val < r.val) := by omega
-                  have hc : ¬(s.val = r.val) := by omega
-                  simp [ha, hb, hc]⟩
-      have hb'val : ∀ s : Fin k, b' (σ' s) =
-          if s.val < i.val then b (σ s)
-          else if h : s.val < r.val then b (σ ⟨s.val + 1, lt_of_le_of_lt h r.isLt⟩)
-          else if s.val = r.val then z
-          else b (σ s) := by
-        intro s
-        have hir' : i.val < r.val := hir
-        change Function.update b (σ i) z (moveDownEmb σ hir s) = _
-        rw [moveDownEmb_apply]
-        by_cases h1 : s.val < i.val
-        · simp only [h1, ↓reduceIte]
-          exact Function.update_of_ne (σ.injective.ne (Fin.ne_of_val_ne (by omega))) _ _
-        · by_cases h2 : s.val < r.val
-          · simp only [h1, h2, ↓reduceIte, ↓reduceDIte]
-            exact Function.update_of_ne (σ.injective.ne (Fin.ne_of_val_ne (by dsimp; omega))) _ _
-          · by_cases h3 : s.val = r.val
-            · rw [ite_eq_right h1, dite_eq_right h2, ite_eq_left h3, ite_eq_right h1,
-                dite_eq_right h2, ite_eq_left h3, Function.update_self]
-            · simp only [h1, h2, h3, ↓reduceIte, ↓reduceDIte]
-              exact Function.update_of_ne (σ.injective.ne (Fin.ne_of_val_ne (by omega))) _ _
-      have hz_le : ∀ s : Fin k, s ≤ r → z ≤ b (σ s) := by
-        intro s hsr
-        unfold z gspPerClickPrice nextSlotValue
-        split_ifs with hlt
-        · exact heq.outcome.antitone (Fin.le_def.mpr (Nat.le_succ_of_le hsr))
-        · exact maxUnassignedValue_le (fun _ l hl => heq.outcome.unassigned_le s l hl)
-            (fun _ => heq.nonneg _)
-      have hge_z : ∀ s : Fin k, r < s → b (σ s) ≤ z := by
-        intro s hrs
-        have hlt : r.val + 1 < k := lt_of_le_of_lt hrs s.isLt
-        simp only [z, gspPerClickPrice, nextSlotValue, hlt, ↓reduceDIte]
-        exact heq.outcome.antitone hrs
-      have hunass_le_z : ∀ x, x ∉ Set.range σ → b x ≤ z := by
-        intro x hx
-        unfold z gspPerClickPrice nextSlotValue
-        split_ifs with hlt
-        · exact heq.outcome.unassigned_le ⟨r.val + 1, hlt⟩ x hx
-        · exact le_maxUnassignedValue b σ hx
-      have hσ' : IsAssortative b' σ' := by
-        refine ⟨fun a c hac => ?_, fun s x hx => ?_⟩
-        · change b' (σ' c) ≤ b' (σ' a)
-          rw [hb'val a, hb'val c]
-          have hir' : i.val < r.val := hir
-          have hac' : a.val ≤ c.val := hac
-          split_ifs <;> first
-            | exact le_rfl
-            | omega
-            | exact heq.outcome.antitone (Fin.le_def.mpr (by (try dsimp); omega))
-            | exact hz_le _ (Fin.le_def.mpr (by (try dsimp); omega))
-            | exact hge_z _ (Fin.lt_def.mpr (by omega))
-        · have hxσ : x ∉ Set.range σ := hrange ▸ hx
-          have hne : x ≠ σ i := fun h => hxσ ⟨i, h.symm⟩
-          rw [show b' x = b x from Function.update_of_ne hne _ _, hb'val s]
-          split_ifs
-          · exact heq.outcome.unassigned_le _ x hxσ
-          · exact heq.outcome.unassigned_le _ x hxσ
-          · exact hunass_le_z x hxσ
-          · exact heq.outcome.unassigned_le _ x hxσ
-      have hdev := heq.noDeviation (σ i) z hz0 σ' hσ'
-      have hσ'r : σ' r = σ i := by
-        rw [show σ' r = moveDownEmb σ hir r from rfl, moveDownEmb_apply]
-        have hir' : i.val < r.val := hir
-        simp [Nat.not_lt.mpr hir'.le]
-      have hppc : gspPerClickPrice b' σ' r = z := by
-        unfold gspPerClickPrice nextSlotValue
-        split_ifs with hlt
-        · have hσ'r1 : σ' ⟨r.val + 1, hlt⟩ = σ ⟨r.val + 1, hlt⟩ := by
-            rw [show σ' ⟨r.val + 1, hlt⟩ = moveDownEmb σ hir ⟨r.val + 1, hlt⟩ from rfl,
-              moveDownEmb_apply]
-            have hir' : i.val < r.val := hir
-            have h1 : ¬(r.val + 1 < i.val) := by omega
-            have h2 : ¬(r.val + 1 < r.val) := by omega
-            simp [h1, h2]
-          have hne_ri1 : σ ⟨r.val + 1, hlt⟩ ≠ σ i :=
-            σ.injective.ne (Fin.ne_of_val_ne (by dsimp; have : i.val < r.val := hir; omega))
-          rw [hσ'r1, show b' (σ ⟨r.val + 1, hlt⟩) = b (σ ⟨r.val + 1, hlt⟩) from
-            Function.update_of_ne hne_ri1 _ _]
-          simp only [z, gspPerClickPrice, nextSlotValue, hlt, ↓reduceDIte]
-        · have hmax : maxUnassignedValue b' σ' = maxUnassignedValue b σ := by
-            have hset : Finset.univ \ Finset.univ.map σ' = Finset.univ \ Finset.univ.map σ := by
-              ext x
-              simp only [Finset.mem_sdiff, Finset.mem_univ, true_and, Finset.mem_map]
-              exact not_congr (by simpa [Set.mem_range] using Set.ext_iff.mp hrange x)
-            unfold maxUnassignedValue
-            rw [hset]
-            split_ifs with hne
-            · exact Finset.sup'_congr hne rfl fun x hx =>
-                Function.update_of_ne (fun h => ((Finset.mem_sdiff.mp hx).2) (by
-                  simp only [Finset.mem_map, Finset.mem_univ, true_and]; exact ⟨i, h.symm⟩)) _ _
-            · rfl
-          rw [hmax]
-          simp only [z, gspPerClickPrice, nextSlotValue, hlt, ↓reduceDIte]
-      have hutil_new : gspUtility μ v b' σ' (σ i) = μ r * (v (σ i) - z) := by
-        rw [← hσ'r, gspUtility_apply_slot, hσ'r, hppc]
-      rw [hutil_new, gspUtility_apply_slot] at hdev
-      exact hdev
-    · -- Drop out: `∃ j0, j0 ∉ Set.range σ`, so `σ i` bids `0` and gets replaced by `jstar`.
-      have hne : (Finset.univ \ Finset.univ.map σ).Nonempty :=
-        ⟨j0, Finset.mem_sdiff.mpr ⟨Finset.mem_univ j0, by simpa [Set.mem_range] using hj0⟩⟩
-      obtain ⟨jstar, hjmem, hjval⟩ := Finset.exists_mem_eq_sup' hne b
-      have hjrange : jstar ∉ Set.range σ := by
-        simpa [Set.mem_range] using (Finset.mem_sdiff.mp hjmem).2
-      let σ' := dropSlotEmb σ i jstar hjrange
-      let b' := Function.update b (σ i) 0
-      have hb'val : ∀ s : Fin k, b' (σ' s) =
-          if s.val < i.val then b (σ s)
-          else if h : s.val + 1 < k then b (σ ⟨s.val + 1, h⟩)
-          else b jstar := by
-        intro s
-        change Function.update b (σ i) 0 (dropSlotEmb σ i jstar hjrange s) = _
-        rw [dropSlotEmb_apply]
-        by_cases h1 : s.val < i.val
-        · simp only [h1, ↓reduceIte]
-          exact Function.update_of_ne (σ.injective.ne (Fin.ne_of_val_ne (by omega))) _ _
-        · by_cases h2 : s.val + 1 < k
-          · simp only [h1, h2, ↓reduceIte, ↓reduceDIte]
-            exact Function.update_of_ne (σ.injective.ne (Fin.ne_of_val_ne (by dsimp; omega))) _ _
-          · simp only [h1, h2, ↓reduceIte, ↓reduceDIte]
-            exact Function.update_of_ne (fun h => hjrange ⟨i, h.symm⟩) _ _
-      have hσi_not : σ i ∉ Set.range σ' := by
-        rintro ⟨s, hs⟩
-        change dropSlotEmb σ i jstar hjrange s = σ i at hs
-        rw [dropSlotEmb_apply] at hs
-        split_ifs at hs with h1 h2
-        · have := congrArg Fin.val (σ.injective hs); omega
-        · have := congrArg Fin.val (σ.injective hs); dsimp at this; omega
-        · exact hjrange ⟨i, hs.symm⟩
-      have hσ' : IsAssortative b' σ' := by
-        refine ⟨fun a c hac => ?_, fun s x hx => ?_⟩
-        · change b' (σ' c) ≤ b' (σ' a)
-          rw [hb'val a, hb'val c]
-          have hac' : a.val ≤ c.val := hac
-          split_ifs <;> first
-            | exact le_rfl
-            | omega
-            | exact heq.outcome.antitone (Fin.le_def.mpr (by (try dsimp); omega))
-            | exact heq.outcome.unassigned_le _ jstar hjrange
-        · rw [hb'val s]
-          rcases eq_or_ne x (σ i) with rfl | hxi
-          · rw [show b' (σ i) = 0 from Function.update_self _ _ _]
-            split_ifs <;> exact heq.nonneg _
-          · have hxσ : x ∉ Set.range σ := by
-              rintro ⟨t, rfl⟩
-              have hti : t ≠ i := fun h => hxi (congrArg σ h)
-              rcases lt_or_gt_of_ne hti with hlt | hgt
-              · exact hx ⟨t, by
-                  rw [show σ' t = dropSlotEmb σ i jstar hjrange t from rfl, dropSlotEmb_apply]
-                  have hlt' : t.val < i.val := hlt
-                  simp [hlt']⟩
-              · have hgt' : i.val < t.val := hgt
-                exact hx ⟨⟨t.val - 1, by omega⟩, by
-                  rw [show σ' ⟨t.val - 1, by omega⟩ =
-                    dropSlotEmb σ i jstar hjrange ⟨t.val - 1, by omega⟩ from rfl, dropSlotEmb_apply]
-                  have ha : ¬(t.val - 1 < i.val) := by omega
-                  have hb : t.val - 1 + 1 < k := by omega
-                  simp only [ha, hb, ↓reduceIte, ↓reduceDIte]
-                  exact congrArg σ (Fin.ext (by dsimp; omega))⟩
-            rw [show b' x = b x from Function.update_of_ne hxi _ _]
-            split_ifs
-            · exact heq.outcome.unassigned_le _ x hxσ
-            · exact heq.outcome.unassigned_le _ x hxσ
-            · rw [← hjval]
-              exact Finset.le_sup' b (Finset.mem_sdiff.mpr
-                ⟨Finset.mem_univ x, by simpa [Set.mem_range] using hxσ⟩)
-      have hdev := heq.noDeviation (σ i) 0 le_rfl σ' hσ'
-      rw [gspUtility_of_not_mem_range μ v b' σ' hσi_not, gspUtility_apply_slot] at hdev
-      exact hdev
-    · -- Unassigned bidder `j ∉ Set.range σ` enters slot `r` with bid `b (σ r)`.
-      let σ' := insertSlotEmb σ r j hj
-      let b' := Function.update b j (b (σ r))
-      have hb'val : ∀ s : Fin k, b' (σ' s) =
-          if s.val < r.val then b (σ s)
-          else if s.val = r.val then b (σ r)
-          else b (σ ⟨s.val - 1, by omega⟩) := by
-        intro s
-        change Function.update b j (b (σ r)) (insertSlotEmb σ r j hj s) = _
-        rw [insertSlotEmb_apply]
-        by_cases h1 : s.val < r.val
-        · simp only [h1, ↓reduceIte]
-          exact Function.update_of_ne (fun h => hj ⟨s, h⟩) _ _
-        · by_cases h2 : s.val = r.val
-          · rw [ite_eq_right h1, ite_eq_left h2, ite_eq_right h1, ite_eq_left h2,
-              Function.update_self]
-          · simp only [h1, h2, ↓reduceIte]
-            exact Function.update_of_ne (fun h => hj ⟨⟨s.val - 1, by omega⟩, h⟩) _ _
-      have hσ' : IsAssortative b' σ' := by
-        refine ⟨fun a c hac => ?_, fun s x hx => ?_⟩
-        · change b' (σ' c) ≤ b' (σ' a)
-          rw [hb'val a, hb'val c]
-          have hac' : a.val ≤ c.val := hac
-          split_ifs <;> first
-            | exact le_rfl
-            | omega
-            | exact heq.outcome.antitone (Fin.le_def.mpr (by (try dsimp); omega))
-        · have hxj : x ≠ j := fun h => hx ⟨r, by
-            rw [show σ' r = insertSlotEmb σ r j hj r from rfl, insertSlotEmb_apply]
-            simp [h]⟩
-          rw [show b' x = b x from Function.update_of_ne hxj _ _, hb'val s]
-          by_cases hxσ : x ∈ Set.range σ
-          · obtain ⟨t, rfl⟩ := hxσ
-            have htlast : t.val = k - 1 := eq_last_of_not_mem_range_insertSlotEmb σ r j hj hx
-            split_ifs <;> exact heq.outcome.antitone (Fin.le_def.mpr (by (try dsimp); omega))
-          · split_ifs <;> exact heq.outcome.unassigned_le _ x hxσ
-      have hdev := heq.noDeviation j (b (σ r)) (heq.nonneg _) σ' hσ'
-      have hσ'r : σ' r = j := by
-        rw [show σ' r = insertSlotEmb σ r j hj r from rfl, insertSlotEmb_apply]; simp
-      have hppc : gspPerClickPrice b' σ' r = b (σ r) := by
-        unfold gspPerClickPrice nextSlotValue
-        split_ifs with hlt
-        · have hσ'r1 : σ' ⟨r.val + 1, hlt⟩ = σ r := by
-            rw [show σ' ⟨r.val + 1, hlt⟩ =
-              insertSlotEmb σ r j hj ⟨r.val + 1, hlt⟩ from rfl, insertSlotEmb_apply]
-            have h1 : ¬(r.val + 1 < r.val) := by omega
-            have h2 : ¬(r.val + 1 = r.val) := by omega
-            simp only [h1, h2, ↓reduceIte, Nat.add_sub_cancel]
-          rw [hσ'r1, show b' (σ r) = b (σ r) from Function.update_of_ne (fun h => hj ⟨r, h⟩) _ _]
-        · have hrk : r = ⟨k - 1, by omega⟩ := Fin.ext (by dsimp; omega)
-          have hσr_not : σ r ∉ Set.range σ' := by
-            rintro ⟨s, hs⟩
-            change insertSlotEmb σ r j hj s = σ r at hs
-            rw [insertSlotEmb_apply] at hs
-            split_ifs at hs with h1 h2
-            · have := congrArg Fin.val (σ.injective hs); omega
-            · exact hj ⟨r, hs.symm⟩
-            · have := congrArg Fin.val (σ.injective hs); dsimp at this; omega
-          refine le_antisymm ?_ ?_
-          · refine maxUnassignedValue_le (fun _ x hx => ?_) (fun _ => heq.nonneg _)
-            have hxj : x ≠ j := fun h => hx ⟨r, by
-              rw [show σ' r = insertSlotEmb σ r j hj r from rfl, insertSlotEmb_apply]; simp [h]⟩
-            rw [show b' x = b x from Function.update_of_ne hxj _ _]
-            by_cases hxσ : x ∈ Set.range σ
-            · obtain ⟨t, rfl⟩ := hxσ
-              have htlast : t.val = k - 1 := eq_last_of_not_mem_range_insertSlotEmb σ r j hj hx
-              have htr : t = r := Fin.ext (by rw [htlast]; exact (congrArg Fin.val hrk).symm)
-              rw [htr]
-            · exact heq.outcome.unassigned_le r x hxσ
-          · have hle := le_maxUnassignedValue b' σ' hσr_not
-            rwa [show b' (σ r) = b (σ r) from Function.update_of_ne (fun h => hj ⟨r, h⟩) _ _] at hle
-      have hutil_new : gspUtility μ v b' σ' j = μ r * (v j - b (σ r)) := by
-        rw [← hσ'r, gspUtility_apply_slot, hσ'r, hppc]
-      rw [hutil_new, gspUtility_of_not_mem_range μ v b σ hj] at hdev
-      exact hdev
-  · -- Sufficiency (`←`): pigeonhole lower bound on `gspPerClickPrice b' σ' s`.
-    rintro ⟨hb0, hσ, hup, hdown, hdrop, hunass⟩
-    refine ⟨hb0, hσ, fun x z hz σ' hσ' => ?_⟩
-    let b' := Function.update b x z
-    have hb'0 : ∀ l, 0 ≤ b' l :=
-      (Function.forall_update_iff b fun _ y => 0 ≤ y).mpr ⟨hz, fun l _ => hb0 l⟩
-    by_cases hx' : x ∈ Set.range σ'
-    · obtain ⟨s, hsx⟩ := hx'
-      change gspUtility μ v b' σ' x ≤ gspUtility μ v b σ x
-      rw [← hsx, gspUtility_apply_slot, hsx]
-      by_cases hx : x ∈ Set.range σ
-      · obtain ⟨t, htx⟩ := hx
-        rw [← htx, gspUtility_apply_slot, htx]
-        rcases lt_or_ge s t with hst | hts
-        · let T : Finset ι := (Finset.Iic s).map σ
-          have hxT : x ∉ T := by
-            intro hmem
-            obtain ⟨r, hr, hrx⟩ := Finset.mem_map.mp hmem
-            exact not_le_of_gt hst (σ.injective (hrx.trans htx.symm) ▸ Finset.mem_Iic.mp hr)
-          have hTcard : s.val + 1 ≤ T.card := by rw [Finset.card_map, Fin.card_Iic]
-          have hppc : b (σ s) ≤ gspPerClickPrice b' σ' s :=
-            le_gspPerClickPrice_of_card_le hσ' hsx hxT hTcard fun y hy => by
-              obtain ⟨r, hr, rfl⟩ := Finset.mem_map.mp hy
-              have hne : σ r ≠ x := fun h => hxT (h ▸ hy)
-              rw [Function.update_of_ne hne]
-              exact hσ.antitone (Finset.mem_Iic.mp hr)
-          have h1 : μ s * (v x - gspPerClickPrice b' σ' s) ≤ μ s * (v x - b (σ s)) :=
-            mul_le_mul_of_nonneg_left (by linarith) (hμ_nonneg s)
-          exact h1.trans (htx ▸ hup t s hst)
-        · -- `t ≤ s`: show `gspPerClickPrice b σ s ≤ gspPerClickPrice b' σ' s`.
-          have hppc : gspPerClickPrice b σ s ≤ gspPerClickPrice b' σ' s := by
-            by_cases hlt : s.val + 1 < k
-            · let s1 : Fin k := ⟨s.val + 1, hlt⟩
-              let T : Finset ι := ((Finset.Iic s1).map σ).erase x
-              have hxmem : x ∈ (Finset.Iic s1).map σ :=
-                Finset.mem_map.mpr ⟨t, Finset.mem_Iic.mpr (Nat.le_succ_of_le hts), htx⟩
-              have hTcard : s.val + 1 ≤ T.card := by
-                rw [Finset.card_erase_of_mem hxmem, Finset.card_map, Fin.card_Iic]
-                dsimp [s1]; omega
-              have hTbid : ∀ y ∈ T, b (σ s1) ≤ b' y := fun y hy => by
-                obtain ⟨r, hr, rfl⟩ := Finset.mem_map.mp (Finset.mem_of_mem_erase hy)
-                dsimp only [b']
-                rw [Function.update_of_ne (Finset.ne_of_mem_erase hy)]
-                exact hσ.antitone (Finset.mem_Iic.mp hr)
-              simpa only [gspPerClickPrice, nextSlotValue, hlt, ↓reduceDIte] using
-                le_gspPerClickPrice_of_card_le hσ' hsx (Finset.notMem_erase x _) hTcard hTbid
-            · by_cases hne : (Finset.univ \ Finset.univ.map σ).Nonempty
-              · obtain ⟨jstar, hjmem, hjval⟩ := Finset.exists_mem_eq_sup' hne b
-                have hjnot : jstar ∉ Finset.univ.map σ := (Finset.mem_sdiff.mp hjmem).2
-                have hjrange : jstar ∉ Set.range σ := by simpa [Set.mem_range] using hjnot
-                have hmax_eq : maxUnassignedValue b σ = b jstar :=
-                  (dite_eq_left hne).trans hjval
-                let T : Finset ι := insert jstar ((Finset.univ.map σ).erase x)
-                have hjx : jstar ≠ x := fun h => hjrange ⟨t, htx.trans h.symm⟩
-                have hjnot' : jstar ∉ (Finset.univ.map σ).erase x :=
-                  mt Finset.mem_of_mem_erase hjnot
-                have hTcard : s.val + 1 ≤ T.card := by
-                  rw [Finset.card_insert_of_notMem hjnot',
-                    Finset.card_erase_of_mem (Finset.mem_map.mpr ⟨t, Finset.mem_univ t, htx⟩),
-                    Finset.card_map, Finset.card_fin]
-                  omega
-                have hxT : x ∉ T :=
-                  mt Finset.mem_insert.mp (not_or.mpr ⟨hjx.symm, Finset.notMem_erase _ _⟩)
-                have hTbid : ∀ y ∈ T, maxUnassignedValue b σ ≤ b' y := fun y hy => by
-                  rw [hmax_eq]
-                  rcases Finset.mem_insert.mp hy with hjy | hy'
-                  · rw [hjy]; dsimp only [b']; rw [Function.update_of_ne hjx]
-                  · obtain ⟨r, -, rfl⟩ := Finset.mem_map.mp (Finset.mem_of_mem_erase hy')
-                    dsimp only [b']
-                    rw [Function.update_of_ne (Finset.ne_of_mem_erase hy')]
-                    exact hσ.unassigned_le r jstar hjrange
-                simpa only [gspPerClickPrice, nextSlotValue, hlt, ↓reduceDIte] using
-                  le_gspPerClickPrice_of_card_le hσ' hsx hxT hTcard hTbid
-              · simp only [gspPerClickPrice, nextSlotValue, hlt, ↓reduceDIte, maxUnassignedValue,
-                  hne, ↓reduceDIte]
-                exact maxUnassignedValue_nonneg hb'0 σ'
-          have h1 : μ s * (v x - gspPerClickPrice b' σ' s) ≤
-              μ s * (v x - gspPerClickPrice b σ s) :=
-            mul_le_mul_of_nonneg_left (by linarith) (hμ_nonneg s)
-          rcases eq_or_lt_of_le hts with rfl | hlt
-          · exact h1
-          · exact h1.trans (htx ▸ hdown t s hlt)
-      · rw [gspUtility_of_not_mem_range μ v b σ hx]
-        let T : Finset ι := (Finset.Iic s).map σ
-        have hxT : x ∉ T := fun hmem => by
-          obtain ⟨r, -, hrx⟩ := Finset.mem_map.mp hmem; exact hx ⟨r, hrx⟩
-        have hTcard : s.val + 1 ≤ T.card := by rw [Finset.card_map, Fin.card_Iic]
-        have hppc : b (σ s) ≤ gspPerClickPrice b' σ' s :=
-          le_gspPerClickPrice_of_card_le hσ' hsx hxT hTcard fun y hy => by
-            obtain ⟨r, hr, rfl⟩ := Finset.mem_map.mp hy
-            rw [Function.update_of_ne (fun h => hx ⟨r, h⟩)]
-            exact hσ.antitone (Finset.mem_Iic.mp hr)
-        exact (mul_le_mul_of_nonneg_left (by linarith) (hμ_nonneg s)).trans (hunass x hx s)
-    · rw [gspUtility_of_not_mem_range μ v b' σ' hx']
-      by_cases hx : x ∈ Set.range σ
-      · obtain ⟨t, rfl⟩ := hx
-        rw [gspUtility_apply_slot]
-        have hex : ∃ j, j ∉ Set.range σ := by
-          have hlt' : (Finset.univ.map σ').card < (Finset.univ : Finset ι).card :=
-            Finset.card_lt_card (Finset.ssubset_univ_iff.mpr fun heq => hx' (by
-              have hmem : σ t ∈ Finset.univ.map σ' := heq ▸ Finset.mem_univ _
-              simpa [Set.mem_range] using hmem))
-          have hlt2 : (Finset.univ.map σ).card < (Finset.univ : Finset ι).card := by
-            simpa only [Finset.card_map, Finset.card_fin] using hlt'
-          obtain ⟨j, -, hj⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt2
-          exact ⟨j, by simpa [Set.mem_range] using hj⟩
-        exact hdrop t hex
-      · rw [gspUtility_of_not_mem_range μ v b σ hx]
-
 /-- **Exercise 28.4(a) — Nash equilibrium inequalities for quality-weighted GSP**
 ([LahaiePennockSaberiVohra2007], p. 715): under separable CTRs `αᵢⱼ = μᵢ βⱼ` with `μ i ≥ 0` and
 `β j > 0` and weights `wⱼ = βⱼ`, `(b, σ)` is a tie-robust full-information Nash equilibrium if and
@@ -1476,44 +734,6 @@ theorem isWeightedGSPEquilibrium_iff {μ : Fin k → ℝ} (hμ_nonneg : ∀ i, 0
   refine and_congr ?_ Iff.rfl
   exact forall_congr' fun j => ⟨fun h => nonneg_of_mul_nonneg_right h (hβ j),
     fun h => mul_nonneg (hβ j).le h⟩
-
-/-- **Locally envy-free strengthens Nash (unit-weight)** ([LahaiePennockSaberiVohra2007], §28.3.2
-& Exercise 28.4(a), p. 715): any nonnegative assortative bid profile whose GSP slot payments are
-locally envy-free is a tie-robust full-information GSP Nash equilibrium. -/
-theorem isGSPEquilibrium_of_isLocallyEnvyFree {μ : Fin k → ℝ} (hμ : StrictAnti μ)
-    (hμ_pos : ∀ i, 0 < μ i) {v b : ι → ℝ} (hb : ∀ j, 0 ≤ b j) {σ : Fin k ↪ ι}
-    (hσ : IsAssortative b σ) (hlef : IsLocallyEnvyFree μ v σ (gspSlotPrice μ b σ)) :
-    IsGSPEquilibrium μ v b σ := by
-  rw [isGSPEquilibrium_iff fun i => (hμ_pos i).le]
-  refine ⟨hb, hσ, fun i r hri => ?_, fun i r _ => ?_, fun i _ => ?_, fun j hj r => ?_⟩
-  · have hppc_le : gspPerClickPrice b σ r ≤ b (σ r) := by
-      unfold gspPerClickPrice nextSlotValue
-      split_ifs with hlt
-      · exact hσ.antitone (Fin.le_def.mpr (Nat.le_succ r.val))
-      · exact maxUnassignedValue_le (fun _ l hl => hσ.unassigned_le r l hl) (fun _ => hb _)
-    have h1 : μ r * (v (σ i) - b (σ r)) ≤ μ r * v (σ i) - gspSlotPrice μ b σ r := by
-      simp only [gspSlotPrice]; nlinarith [hμ_pos r]
-    have h2 := hlef.noEnvy hμ hμ_pos i r
-    simp only [gspSlotPrice] at h1 h2
-    rw [mul_sub] at h1
-    rw [mul_sub, mul_sub]
-    linarith
-  · have h2 := hlef.noEnvy hμ hμ_pos i r
-    simp only [gspSlotPrice] at h2
-    rw [mul_sub, mul_sub]
-    linarith
-  · have h2 := hlef.utility_nonneg hμ hμ_pos i
-    simp only [gspSlotPrice] at h2
-    rw [mul_sub]
-    linarith
-  · have hppc_le : gspPerClickPrice b σ r ≤ b (σ r) := by
-      unfold gspPerClickPrice nextSlotValue
-      split_ifs with hlt
-      · exact hσ.antitone (Fin.le_def.mpr (Nat.le_succ r.val))
-      · exact maxUnassignedValue_le (fun _ l hl => hσ.unassigned_le r l hl) (fun _ => hb _)
-    have h2 := hlef.unassigned_noEnvy_slot hμ hμ_pos hj r
-    simp only [gspSlotPrice] at h2
-    nlinarith [hμ_pos r]
 
 /-- **Exercise 28.4(a) (strengthening to locally envy-free)** ([LahaiePennockSaberiVohra2007],
 p. 715): any nonnegative quality-weighted GSP bid profile whose actual slot prices
@@ -1676,7 +896,7 @@ variable [Fintype ι] [LinearOrder ι]
 
 /-- Active virtual score for bidder `l`: `β l * φ l (b l)` when `b l > 0` and `φ l (b l) ≥ 0`,
 and `-1` otherwise (so every active bidder strictly beats every inactive bidder under
-`MultiUnit.Beats`). -/
+`PriorityOrder.Beats`). -/
 private noncomputable def activeScore (β : ι → ℝ) (φ : ι → ℝ → ℝ) (b : ι → ℝ) (l : ι) : ℝ :=
   if 0 < b l ∧ 0 ≤ φ l (b l) then β l * φ l (b l) else -1
 
@@ -1688,38 +908,38 @@ unassigned. Requiring `0 < b j` avoids the `f(0) = 0 ⇒ φ(0) = 0` division-by-
 matching `SingleParameter.Vickrey.reserveAllocation`. -/
 noncomputable def myersonSlotAlloc (μ : Fin k → ℝ) (β : ι → ℝ) (φ : ι → ℝ → ℝ)
     (b : ι → ℝ) (j : ι) : ℝ :=
-  if h : MultiUnit.rank (activeScore β φ b) j < k ∧ 0 < b j ∧ 0 ≤ φ j (b j) then
-    μ ⟨MultiUnit.rank (activeScore β φ b) j, h.1⟩ * β j
+  if h : PriorityOrder.rank (activeScore β φ b) j < k ∧ 0 < b j ∧ 0 ≤ φ j (b j) then
+    μ ⟨PriorityOrder.rank (activeScore β φ b) j, h.1⟩ * β j
   else 0
 
 /-- `myersonSlotAlloc` always returns a feasible slot CTR vector in `slotFeasible μ β`. -/
 theorem myersonSlotAlloc_mem_slotFeasible (μ : Fin k → ℝ) (β : ι → ℝ) (φ : ι → ℝ → ℝ)
     (b : ι → ℝ) : myersonSlotAlloc μ β φ b ∈ slotFeasible μ β := by
   refine ⟨fun j =>
-    if h : MultiUnit.rank (activeScore β φ b) j < k ∧ 0 < b j ∧ 0 ≤ φ j (b j) then
-      some ⟨MultiUnit.rank (activeScore β φ b) j, h.1⟩
+    if h : PriorityOrder.rank (activeScore β φ b) j < k ∧ 0 < b j ∧ 0 ≤ φ j (b j) then
+      some ⟨PriorityOrder.rank (activeScore β φ b) j, h.1⟩
     else none, ?_, fun j => ?_⟩
   · intro j₁ j₂ i h1 h2
     dsimp only at h1 h2
     split_ifs at h1 with hj1
     split_ifs at h2 with hj2
-    have hval : MultiUnit.rank (activeScore β φ b) j₁ =
-        MultiUnit.rank (activeScore β φ b) j₂ :=
+    have hval : PriorityOrder.rank (activeScore β φ b) j₁ =
+        PriorityOrder.rank (activeScore β φ b) j₂ :=
       congrArg Fin.val ((Option.some.inj h1).trans (Option.some.inj h2).symm)
-    exact MultiUnit.rank_injective _ hval
+    exact PriorityOrder.rank_injective _ hval
   · unfold myersonSlotAlloc
     dsimp only
     split_ifs <;> rfl
 
 private noncomputable def myersonStepInd (r : Fin k) (β : ι → ℝ) (φ : ι → ℝ → ℝ)
     (b : ι → ℝ) (j : ι) : ℝ :=
-  if MultiUnit.rank (activeScore β φ b) j < r.val + 1 ∧ 0 < b j ∧ 0 ≤ φ j (b j) then 1 else 0
+  if PriorityOrder.rank (activeScore β φ b) j < r.val + 1 ∧ 0 < b j ∧ 0 ≤ φ j (b j) then 1 else 0
 
 private theorem myersonSlotAlloc_eq_sum_stepInd (μ : Fin k → ℝ) (β : ι → ℝ) (φ : ι → ℝ → ℝ)
     (b : ι → ℝ) (j : ι) :
     myersonSlotAlloc μ β φ b j =
       ∑ r : Fin k, (slotStep μ r * β j) * myersonStepInd r β φ b j :=
-  slotStep_sum_ind μ (β j) (MultiUnit.rank (activeScore β φ b) j) (0 < b j ∧ 0 ≤ φ j (b j))
+  slotStep_sum_ind μ (β j) (PriorityOrder.rank (activeScore β φ b) j) (0 < b j ∧ 0 ≤ φ j (b j))
 
 private theorem isMonotone_myersonStepInd (r : Fin k) {β : ι → ℝ} (hβ : ∀ j, 0 ≤ β j)
     {φ : ι → ℝ → ℝ} (hφ : ∀ j, MonotoneOn (φ j) (Ioi 0)) :
@@ -1728,21 +948,21 @@ private theorem isMonotone_myersonStepInd (r : Fin k) {β : ι → ℝ} (hβ : �
   change myersonStepInd r β φ (Function.update b j z) j ≤
     myersonStepInd r β φ (Function.update b j z') j
   unfold myersonStepInd
-  by_cases h1 : MultiUnit.rank (activeScore β φ (Function.update b j z)) j < r.val + 1 ∧
+  by_cases h1 : PriorityOrder.rank (activeScore β φ (Function.update b j z)) j < r.val + 1 ∧
       0 < Function.update b j z j ∧ 0 ≤ φ j (Function.update b j z j)
   · rw [ite_eq_left h1]
     obtain ⟨h1rank, h1pos, h1φ⟩ := h1
     rw [Function.update_self] at h1pos h1φ
     have hz'pos : 0 < z' := h1pos.trans_le hzz'
     have hφz' : 0 ≤ φ j z' := h1φ.trans (hφ j h1pos hz'pos hzz')
-    have hrank_le : MultiUnit.rank (activeScore β φ (Function.update b j z')) j ≤
-        MultiUnit.rank (activeScore β φ (Function.update b j z)) j := by
+    have hrank_le : PriorityOrder.rank (activeScore β φ (Function.update b j z')) j ≤
+        PriorityOrder.rank (activeScore β φ (Function.update b j z)) j := by
       classical
-      simp only [MultiUnit.rank_def]
+      simp only [PriorityOrder.rank, PriorityOrder.rankIn]
       refine Finset.card_le_card fun l hl => ?_
-      have hbeat : MultiUnit.Beats (activeScore β φ (Function.update b j z')) l j :=
+      have hbeat : PriorityOrder.Beats (activeScore β φ (Function.update b j z')) l j :=
         (Finset.mem_filter.mp hl).2
-      have hlj : l ≠ j := fun h => MultiUnit.beats_irrefl _ j (h ▸ hbeat)
+      have hlj : l ≠ j := fun h => PriorityOrder.beats_irrefl _ j (h ▸ hbeat)
       have hsc_l : activeScore β φ (Function.update b j z') l =
           activeScore β φ (Function.update b j z) l := by
         simp only [activeScore, Function.update_of_ne hlj]
@@ -1802,24 +1022,11 @@ theorem isVirtualWelfareMaximizing_myersonSlotAlloc {μ : Fin k → ℝ} {β : �
   have hy_decomp : ∀ j, y j = ∑ r : Fin k, (slotStep μ r * β j) * z r j := fun j => by
     rw [hy_eq j]
     cases ha : assign j with
-    | none =>
-      symm; refine Finset.sum_eq_zero fun r _ => ?_
-      simp [z, ha]
+    | none => simp [z, ha]
     | some i =>
-      calc μ i * β j
-          = (∑ r ∈ Finset.Ici i, slotStep μ r) * β j := by rw [sum_Ici_slotStep]
-        _ = ∑ r ∈ Finset.Ici i, slotStep μ r * β j := Finset.sum_mul ..
-        _ = ∑ r : Fin k, (slotStep μ r * β j) * z r j := by
-            rw [← Finset.sum_subset (Finset.subset_univ (Finset.Ici i))]
-            · refine Finset.sum_congr rfl fun r hr => ?_
-              have hcond : ∃ i' ≤ r, assign j = some i' := ⟨i, Finset.mem_Ici.mp hr, ha⟩
-              simp only [z, hcond, ↓reduceIte, mul_one]
-            · intro r _ hr
-              have hnot : ¬∃ i' ≤ r, assign j = some i' := by
-                rintro ⟨i', hi'r, hi'a⟩
-                rw [ha] at hi'a
-                exact hr (Finset.mem_Ici.mpr (Option.some.inj hi'a ▸ hi'r))
-              simp only [z, hnot, ↓reduceIte, mul_zero]
+      simpa only [z, ha, Option.some.injEq, exists_eq_right', and_true, i.isLt, ↓reduceDIte,
+        Nat.lt_succ_iff, Fin.le_def] using
+        (slotStep_sum_ind μ (β j) i.val True)
   have hz_sum_le : ∀ r : Fin k, ∑ j : ι, z r j ≤ (r.val + 1 : ℝ) := fun r => by
     simp only [z, Finset.sum_boole]
     have hcard : (Finset.univ.filter fun j => ∃ i ≤ r, assign j = some i).card ≤
@@ -1835,133 +1042,53 @@ theorem isVirtualWelfareMaximizing_myersonSlotAlloc {μ : Fin k → ℝ} {β : �
         exact hinj j₁ j₂ i₂ (heq ▸ h1) h2
     rw [Fin.card_Iic] at hcard
     exact_mod_cast hcard
-  -- Every active bidder strictly beats every inactive bidder under `activeScore`.
-  let Act : Finset ι := Finset.univ.filter fun j => 0 < b j ∧ 0 ≤ φ j (b j)
-  have hbeat_act : ∀ {a c : ι}, a ∈ Act → c ∉ Act →
-      MultiUnit.Beats (activeScore β φ b) a c := fun {a c} ha hc => by
-    have ha' : 0 < b a ∧ 0 ≤ φ a (b a) := (Finset.mem_filter.mp ha).2
-    have hc' : ¬(0 < b c ∧ 0 ≤ φ c (b c)) :=
-      fun h => hc (Finset.mem_filter.mpr ⟨Finset.mem_univ c, h⟩)
-    refine Or.inl ?_
-    rw [activeScore, activeScore, ite_eq_left ha', ite_eq_right hc']
-    linarith [mul_nonneg (hβ a) ha'.2]
-  -- Step-by-step maximization for each `r : Fin k`.
-  have hstep : ∀ r : Fin k,
-      ∑ j : ι, posScore j * z r j ≤ ∑ j : ι, posScore j * myersonStepInd r β φ b j := fun r => by
-    rcases le_or_gt Act.card (r.val + 1) with hle | hgt
-    · refine Finset.sum_le_sum fun j _ => ?_
-      by_cases hj : j ∈ Act
-      · have hj' : 0 < b j ∧ 0 ≤ φ j (b j) := (Finset.mem_filter.mp hj).2
-        have hsub : (Finset.univ.filter fun l => MultiUnit.Beats (activeScore β φ b) l j) ⊆
-            Act.erase j := fun l hl => by
-          have hb' := (Finset.mem_filter.mp hl).2
-          have hne : l ≠ j := fun h => MultiUnit.beats_irrefl _ j (h ▸ hb')
-          have hlact : l ∈ Act := by
-            by_contra hnot
-            exact (MultiUnit.rank_lt_of_beats (hbeat_act hj hnot)).asymm
-              (MultiUnit.rank_lt_of_beats hb')
-          exact Finset.mem_erase.mpr ⟨hne, hlact⟩
-        have hrank : MultiUnit.rank (activeScore β φ b) j < r.val + 1 := by
-          rw [MultiUnit.rank_def]
-          have hc := (Finset.card_le_card hsub).trans_lt (Finset.card_erase_lt_of_mem hj)
-          exact hc.trans_le hle
-        have hind : myersonStepInd r β φ b j = 1 := ite_eq_left ⟨hrank, hj'⟩
-        rw [hind, mul_one]
-        have hz1 : z r j ≤ 1 := by dsimp only [z]; split_ifs <;> norm_num
-        exact (mul_le_mul_of_nonneg_left hz1 (hpos_nn j)).trans_eq (mul_one _)
-      · have hpos0 : posScore j = 0 := by
-          dsimp only [posScore]
-          rw [ite_eq_right fun h => hj (Finset.mem_filter.mpr ⟨Finset.mem_univ j, h⟩)]
-        rw [hpos0, zero_mul, zero_mul]
-    · have hr_lt_card : r.val + 1 < Fintype.card ι :=
-        hgt.trans_le (Finset.card_le_univ Act)
-      obtain ⟨jstar, hjstar⟩ := MultiUnit.exists_rank_eq (b := activeScore β φ b) hr_lt_card
-      have hmem_act_of_le : ∀ l, MultiUnit.rank (activeScore β φ b) l ≤ r.val + 1 → l ∈ Act := by
-        intro l hl
-        by_contra hnot
-        have hsub : Act ⊆ Finset.univ.filter fun a => MultiUnit.Beats (activeScore β φ b) a l :=
-          fun a ha => Finset.mem_filter.mpr ⟨Finset.mem_univ a, hbeat_act ha hnot⟩
-        have hc : Act.card ≤ MultiUnit.rank (activeScore β φ b) l := by
-          rw [MultiUnit.rank_def]; exact Finset.card_le_card hsub
-        omega
-      have hjstar_act : jstar ∈ Act := hmem_act_of_le jstar hjstar.le
-      have hjstar' : 0 < b jstar ∧ 0 ≤ φ jstar (b jstar) := (Finset.mem_filter.mp hjstar_act).2
-      set p : ℝ := posScore jstar
-      have hp_eq : p = activeScore β φ b jstar := by
-        dsimp only [p, posScore]
-        rw [activeScore, ite_eq_left hjstar', ite_eq_left hjstar']
-      have hp_nn : 0 ≤ p := hpos_nn jstar
-      have hind_eq : ∀ j, myersonStepInd r β φ b j =
-          MultiUnit.allocation (r.val + 1) (activeScore β φ b) j := fun j => by
-        unfold myersonStepInd
-        by_cases hlt : MultiUnit.rank (activeScore β φ b) j < r.val + 1
-        · have hj' := (Finset.mem_filter.mp (hmem_act_of_le j hlt.le)).2
-          rw [ite_eq_left ⟨hlt, hj'⟩, (MultiUnit.allocation_eq_one_iff.mpr hlt).symm]
-        · rw [ite_eq_right (fun h => hlt h.1), (MultiUnit.allocation_eq_zero_iff.mpr hlt).symm]
-      have hpt : ∀ j, (posScore j - p) * z r j ≤ (posScore j - p) * myersonStepInd r β φ b j := by
-        intro j
-        rw [hind_eq j]
-        by_cases hw : MultiUnit.Wins (r.val + 1) (activeScore β φ b) j
-        · have hj' := (Finset.mem_filter.mp (hmem_act_of_le j hw.le)).2
-          have hbeat : MultiUnit.Beats (activeScore β φ b) j jstar :=
-            MultiUnit.beats_iff_rank_lt.mpr (hjstar ▸ hw)
-          have hge : p ≤ posScore j := by
-            have hact_j : posScore j = activeScore β φ b j := by
-              dsimp only [posScore]; rw [activeScore, ite_eq_left hj', ite_eq_left hj']
-            rw [hp_eq, hact_j]
-            exact MultiUnit.le_of_beats hbeat
-          rw [MultiUnit.allocation_eq_one_iff.mpr hw]
-          have hz1 : z r j ≤ 1 := by dsimp only [z]; split_ifs <;> norm_num
-          exact mul_le_mul_of_nonneg_left hz1 (sub_nonneg.mpr hge)
-        · have hle_p : posScore j ≤ p := by
-            by_cases hj : j ∈ Act
-            · have hj' := (Finset.mem_filter.mp hj).2
-              have hnot : ¬MultiUnit.Beats (activeScore β φ b) j jstar := fun hb' =>
-                hw (hjstar ▸ MultiUnit.beats_iff_rank_lt.mp hb')
-              have hact_j : posScore j = activeScore β φ b j := by
-                dsimp only [posScore]; rw [activeScore, ite_eq_left hj', ite_eq_left hj']
-              rw [hp_eq, hact_j]
-              exact MultiUnit.le_of_not_beats hnot
-            · have hpos0 : posScore j = 0 := by
-                dsimp only [posScore]
-                rw [ite_eq_right fun h => hj (Finset.mem_filter.mpr ⟨Finset.mem_univ j, h⟩)]
-              exact hpos0 ▸ hp_nn
-          rw [MultiUnit.allocation_eq_zero_iff.mpr hw, mul_zero]
-          have hz0 : 0 ≤ z r j := by dsimp only [z]; split_ifs <;> norm_num
-          exact mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr hle_p) hz0
-      have hsum_shift : ∑ j : ι, (posScore j - p) * z r j ≤
-          ∑ j : ι, (posScore j - p) * myersonStepInd r β φ b j :=
-        Finset.sum_le_sum fun j _ => hpt j
-      have hexp : ∀ f : ι → ℝ,
-          ∑ j, (posScore j - p) * f j = (∑ j, posScore j * f j) - p * ∑ j, f j :=
-        fun f => by simp only [sub_mul, Finset.sum_sub_distrib, ← Finset.mul_sum]
-      have hsum_ind : ∑ j, myersonStepInd r β φ b j = (r.val + 1 : ℝ) := by
-        simp_rw [hind_eq]
-        rw [MultiUnit.sum_allocation, min_eq_left hr_lt_card.le]
-        push_cast; rfl
-      rw [hexp, hexp, hsum_ind] at hsum_shift
-      linarith [mul_le_mul_of_nonneg_left (hz_sum_le r) hp_nn]
+  -- Each slot prefix is a feasible multi-unit allocation. Only strictly positive scores
+  -- contribute to welfare; ranking those bidders is unaffected by ties at zero.
+  have hstep (r : Fin k) :
+      ∑ j : ι, posScore j * z r j ≤ ∑ j : ι, posScore j * myersonStepInd r β φ b j := by
+    have hz : z r ∈ MultiUnit.multiUnitFeasible (r.val + 1) := by
+      refine MultiUnit.mem_multiUnitFeasible.mpr ⟨fun j => ?_, by exact_mod_cast hz_sum_le r⟩
+      dsimp only [z]
+      split_ifs <;> simp
+    have htop := (MultiUnit.isWelfareMaximizing_allocation (r.val + 1) posScore hpos_nn).2 _ hz
+    refine htop.trans_eq ?_
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rcases (hpos_nn j).eq_or_lt with hj | hj
+    · rw [← hj, zero_mul, zero_mul]
+    have hact : 0 < b j ∧ 0 ≤ φ j (b j) := by
+      by_contra h
+      simp [posScore, h] at hj
+    have hscore : 0 < β j * φ j (b j) := by simpa [posScore, hact] using hj
+    have hrank : PriorityOrder.rank posScore j = PriorityOrder.rank (activeScore β φ b) j := by
+      simp only [PriorityOrder.rank, PriorityOrder.rankIn]
+      apply congrArg Finset.card
+      refine Finset.filter_congr fun a _ => ?_
+      by_cases ha : 0 < b a ∧ 0 ≤ φ a (b a)
+      · simp [PriorityOrder.Beats, posScore, activeScore, hact, ha]
+      · have hneg : (-1 : ℝ) < β j * φ j (b j) := (neg_lt_zero.mpr zero_lt_one).trans hscore
+        simp [PriorityOrder.Beats, posScore, activeScore, hact, ha, hscore.not_gt, hscore.ne',
+          hneg.not_gt, hneg.ne']
+    congr 1
+    simp only [myersonStepInd, ← hrank, hact, and_true]
+    split_ifs with h
+    exacts [MultiUnit.allocation_eq_one_iff.mpr h, MultiUnit.allocation_eq_zero_iff.mpr h]
   -- Combine across slots `r : Fin k`.
   have hlhs : ∑ j, φ j (b j) * y j ≤ ∑ r : Fin k, slotStep μ r * ∑ j, posScore j * z r j := by
     calc ∑ j, φ j (b j) * y j
         = ∑ j, ∑ r : Fin k, slotStep μ r * ((β j * φ j (b j)) * z r j) := by
-          refine Finset.sum_congr rfl fun j _ => ?_
-          rw [hy_decomp j, Finset.mul_sum]
-          exact Finset.sum_congr rfl fun r _ => by ring
+          sum_ring [hy_decomp]
       _ ≤ ∑ j, ∑ r : Fin k, slotStep μ r * (posScore j * z r j) :=
           Finset.sum_le_sum fun j _ => Finset.sum_le_sum fun r _ =>
             mul_le_mul_of_nonneg_left
               (mul_le_mul_of_nonneg_right (hφ_le_pos j) (by dsimp [z]; split_ifs <;> norm_num))
               (slotStep_nonneg hμ hμ_nonneg r)
       _ = ∑ r : Fin k, slotStep μ r * ∑ j, posScore j * z r j := by
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun r _ => (Finset.mul_sum ..).symm
+          sum_ring
   have hrhs : ∑ r : Fin k, slotStep μ r * ∑ j, posScore j * myersonStepInd r β φ b j =
       ∑ j, φ j (b j) * myersonSlotAlloc μ β φ b j := by
     calc ∑ r : Fin k, slotStep μ r * ∑ j, posScore j * myersonStepInd r β φ b j
         = ∑ j, ∑ r : Fin k, slotStep μ r * (posScore j * myersonStepInd r β φ b j) := by
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun j _ => by simp only [Finset.mul_sum]
+          sum_ring
       _ = ∑ j, φ j (b j) * myersonSlotAlloc μ β φ b j := by
           refine Finset.sum_congr rfl fun j _ => ?_
           rw [myersonSlotAlloc_eq_sum_stepInd, Finset.mul_sum]
@@ -1987,15 +1114,15 @@ private theorem measurable_activeScore {β : ι → ℝ} {φ : ι → ℝ → �
 
 private theorem measurable_rank_activeScore {β : ι → ℝ} {φ : ι → ℝ → ℝ}
     (hφ : ∀ j, Measurable (φ j)) (j : ι) :
-    Measurable fun b : ι → ℝ => MultiUnit.rank (activeScore β φ b) j := by
+    Measurable fun b : ι → ℝ => PriorityOrder.rank (activeScore β φ b) j := by
   classical
-  have heq : (fun b : ι → ℝ => MultiUnit.rank (activeScore β φ b) j) =
-      fun b => ∑ l : ι, if MultiUnit.Beats (activeScore β φ b) l j then (1 : ℕ) else 0 := by
-    funext b; simp [MultiUnit.rank_def]
+  have heq : (fun b : ι → ℝ => PriorityOrder.rank (activeScore β φ b) j) =
+      fun b => ∑ l : ι, if PriorityOrder.Beats (activeScore β φ b) l j then (1 : ℕ) else 0 := by
+    funext b; simp [PriorityOrder.rank, PriorityOrder.rankIn]
   rw [heq]
   refine Finset.measurable_sum Finset.univ fun l _ => ?_
-  have hm : MeasurableSet {b : ι → ℝ | MultiUnit.Beats (activeScore β φ b) l j} := by
-    simp only [MultiUnit.Beats]
+  have hm : MeasurableSet {b : ι → ℝ | PriorityOrder.Beats (activeScore β φ b) l j} := by
+    simp only [PriorityOrder.Beats]
     exact (measurableSet_lt (measurable_activeScore hφ j) (measurable_activeScore hφ l)).union
       ((measurableSet_eq_fun (measurable_activeScore hφ j) (measurable_activeScore hφ l)).inter
         (MeasurableSet.const (l < j)))
@@ -2069,7 +1196,7 @@ theorem integral_sum_payment_le_myersonSlot {μ : Fin k → ℝ} {β : ι → �
 §28.3.1, p. 703): for bidder-independent CTRs (`β = fun _ => 1`) and a common virtual valuation
 `φ` strictly increasing on `(0, ∞)` with reserve threshold `r` (`IsReserveThreshold φ r`), the
 Myerson payment of `myersonSlotAlloc` charges every assigned active bidder `j` (ranked in slot
-`i = MultiUnit.rank b j < k` with `0 < b j ∧ 0 ≤ φ (b j)`) the exact generalized Vickrey slot
+`i = PriorityOrder.rank b j < k` with `0 < b j ∧ 0 ≤ φ (b j)`) the exact generalized Vickrey slot
 payment with reserve price `r`:
 `∑ s ≥ i, (μ s - μ (s + 1)) * max r (MultiUnit.bidAtRank (s + 1) b)`,
 and charges every other bidder `0`. -/
@@ -2077,15 +1204,16 @@ theorem myersonPayment_myersonSlotAlloc_iid {μ : Fin k → ℝ} {φ : ℝ → �
     (hφ : StrictMonoOn φ (Ioi 0)) (hr : IsReserveThreshold φ r)
     {b : ι → ℝ} (hb : 0 ≤ b) (j : ι) :
     myersonPayment (myersonSlotAlloc μ (fun _ => 1) (fun _ => φ)) b j =
-      if h : MultiUnit.rank b j < k ∧ 0 < b j ∧ 0 ≤ φ (b j) then
-        ∑ s ∈ Finset.Ici (⟨MultiUnit.rank b j, h.1⟩ : Fin k),
+      if h : PriorityOrder.rank b j < k ∧ 0 < b j ∧ 0 ≤ φ (b j) then
+        ∑ s ∈ Finset.Ici (⟨PriorityOrder.rank b j, h.1⟩ : Fin k),
           slotStep μ s * max r (MultiUnit.bidAtRank (s.val + 1) b)
       else 0 := by
   have hrank_active : ∀ {b' : ι → ℝ}, 0 ≤ b' → ∀ {x : ι}, 0 < b' x → 0 ≤ φ (b' x) →
-      MultiUnit.rank (activeScore (fun _ => 1) (fun _ => φ) b') x = MultiUnit.rank b' x := by
+      PriorityOrder.rank (activeScore (fun _ => 1) (fun _ => φ) b') x =
+        PriorityOrder.rank b' x := by
     intro b' hb' x hxp hφx
     classical
-    simp only [MultiUnit.rank_def]
+    simp only [PriorityOrder.rank, PriorityOrder.rankIn]
     congr 1; ext l
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
     have hxsc : activeScore (fun _ => 1) (fun _ => φ) b' x = φ (b' x) := by
@@ -2095,7 +1223,7 @@ theorem myersonPayment_myersonSlotAlloc_iid {μ : Fin k → ℝ} {φ : ℝ → �
         simp [activeScore, hl]
       have heq_iff : φ (b' x) = φ (b' l) ↔ b' x = b' l :=
         ⟨fun h => hφ.injOn hxp hl.1 h, congrArg φ⟩
-      simp only [MultiUnit.Beats, hxsc, hlsc, hφ.lt_iff_lt hxp hl.1, heq_iff]
+      simp only [PriorityOrder.Beats, hxsc, hlsc, hφ.lt_iff_lt hxp hl.1, heq_iff]
     · have hlsc : activeScore (fun _ => 1) (fun _ => φ) b' l = -1 := by
         simp [activeScore, hl]
       have hbl_lt : b' l < b' x := by
@@ -2105,10 +1233,10 @@ theorem myersonPayment_myersonSlotAlloc_iid {μ : Fin k → ℝ} {φ : ℝ → �
           exact (hφ.lt_iff_lt hpos hxp).mp (hφl.trans_le hφx)
       constructor
       · intro hbeat
-        have := MultiUnit.le_of_beats hbeat
+        have := PriorityOrder.le_of_beats hbeat
         rw [hxsc, hlsc] at this; linarith
       · intro hbeat
-        exact absurd (MultiUnit.le_of_beats hbeat) (not_le_of_gt hbl_lt)
+        exact absurd (PriorityOrder.le_of_beats hbeat) (not_le_of_gt hbl_lt)
   have hstep_pay : ∀ s : Fin k,
       myersonPayment (myersonStepInd s (fun _ => 1) (fun _ => φ)) b j =
         max r (MultiUnit.bidAtRank (s.val + 1) b) *
@@ -2119,7 +1247,7 @@ theorem myersonPayment_myersonSlotAlloc_iid {μ : Fin k → ℝ} {φ : ℝ → �
     have hmono : IsMonotone (myersonStepInd (ι := ι) s (fun _ => 1) (fun _ => φ)) :=
       isMonotone_myersonStepInd s (fun _ => zero_le_one) (fun _ => hφ.monotoneOn)
     rw [← criticalBid_mul_eq_myersonPayment hmono hbin hb j]
-    by_cases hwin : MultiUnit.rank (activeScore (fun _ : ι => (1 : ℝ)) (fun _ => φ) b) j <
+    by_cases hwin : PriorityOrder.rank (activeScore (fun _ : ι => (1 : ℝ)) (fun _ => φ) b) j <
         s.val + 1 ∧ 0 < b j ∧ 0 ≤ φ (b j)
     · obtain ⟨hwin_r, hwin_pos, hwin_φ⟩ := hwin
       obtain ⟨hr0, hr_hi, hr_lo⟩ := hr
@@ -2141,7 +1269,7 @@ theorem myersonPayment_myersonSlotAlloc_iid {μ : Fin k → ℝ} {φ : ℝ → �
             exact MultiUnit.allocation_eq_one_iff.mpr hwin_b
           have halloc1 := eq_one_of_criticalBid_lt (MultiUnit.isMonotone_allocation (s.val + 1))
             (MultiUnit.isBinary_allocation (s.val + 1)) hb (hb j) hwin_self hzpos.le hzb
-          have hrank_lt : MultiUnit.rank (Function.update b j z) j < s.val + 1 :=
+          have hrank_lt : PriorityOrder.rank (Function.update b j z) j < s.val + 1 :=
             MultiUnit.allocation_eq_one_iff.mp halloc1
           have hact_upd : 0 < Function.update b j z j ∧ 0 ≤ φ (Function.update b j z j) := by
             simpa only [Function.update_self] using And.intro hzpos hφz
@@ -2149,7 +1277,7 @@ theorem myersonPayment_myersonSlotAlloc_iid {μ : Fin k → ℝ} {φ : ℝ → �
           unfold myersonStepInd
           rw [ite_eq_left ⟨hrank_eq ▸ hrank_lt, hact_upd⟩]
         · unfold myersonStepInd at h1
-          have hcond : MultiUnit.rank (activeScore (fun _ => 1) (fun _ => φ)
+          have hcond : PriorityOrder.rank (activeScore (fun _ => 1) (fun _ => φ)
               (Function.update b j z)) j < s.val + 1 ∧
               0 < Function.update b j z j ∧ 0 ≤ φ (Function.update b j z j) := by
             by_contra hnot; rw [ite_eq_right hnot] at h1; norm_num at h1
@@ -2171,31 +1299,31 @@ theorem myersonPayment_myersonSlotAlloc_iid {μ : Fin k → ℝ} {φ : ℝ → �
   simp_rw [mul_one, hstep_pay]
   by_cases hact : 0 < b j ∧ 0 ≤ φ (b j)
   · have hreq := hrank_active hb hact.1 hact.2
-    by_cases hlt : MultiUnit.rank b j < k
-    · have hcond : MultiUnit.rank b j < k ∧ 0 < b j ∧ 0 ≤ φ (b j) := ⟨hlt, hact⟩
+    by_cases hlt : PriorityOrder.rank b j < k
+    · have hcond : PriorityOrder.rank b j < k ∧ 0 < b j ∧ 0 ≤ φ (b j) := ⟨hlt, hact⟩
       rw [dite_eq_left hcond]
-      let i : Fin k := ⟨MultiUnit.rank b j, hlt⟩
+      let i : Fin k := ⟨PriorityOrder.rank b j, hlt⟩
       rw [← Finset.sum_subset (Finset.subset_univ (Finset.Ici i))]
       · refine Finset.sum_congr rfl fun s hs => ?_
         have hle : i ≤ s := Finset.mem_Ici.mp hs
-        have hle' : MultiUnit.rank b j ≤ s.val := hle
-        rw [myersonStepInd, hreq, ite_eq_left ⟨show MultiUnit.rank b j < s.val + 1 by omega, hact⟩,
-          mul_one]
+        have hle' : PriorityOrder.rank b j ≤ s.val := hle
+        rw [myersonStepInd, hreq,
+          ite_eq_left ⟨show PriorityOrder.rank b j < s.val + 1 by omega, hact⟩, mul_one]
       · intro s _ hs
         have hgt : s < i := not_le.mp (Finset.mem_Ici.not.mp hs)
-        have hgt' : s.val < MultiUnit.rank b j := hgt
+        have hgt' : s.val < PriorityOrder.rank b j := hgt
         rw [myersonStepInd, hreq,
-          ite_eq_right (fun h : MultiUnit.rank b j < s.val + 1 ∧ _ => by omega),
+          ite_eq_right (fun h : PriorityOrder.rank b j < s.val + 1 ∧ _ => by omega),
           mul_zero, mul_zero]
     · rw [dite_eq_right (fun h => hlt h.1)]
       refine Finset.sum_eq_zero fun s _ => ?_
       rw [myersonStepInd, hreq,
-        ite_eq_right (fun h : MultiUnit.rank b j < s.val + 1 ∧ _ => by omega),
+        ite_eq_right (fun h : PriorityOrder.rank b j < s.val + 1 ∧ _ => by omega),
         mul_zero, mul_zero]
   · rw [dite_eq_right (fun h => hact h.2)]
     refine Finset.sum_eq_zero fun s _ => ?_
     rw [myersonStepInd,
-      ite_eq_right (fun h : MultiUnit.rank (activeScore (fun _ => 1) (fun _ => φ) b) j <
+      ite_eq_right (fun h : PriorityOrder.rank (activeScore (fun _ => 1) (fun _ => φ) b) j <
         s.val + 1 ∧ _ => hact h.2),
       mul_zero, mul_zero]
 

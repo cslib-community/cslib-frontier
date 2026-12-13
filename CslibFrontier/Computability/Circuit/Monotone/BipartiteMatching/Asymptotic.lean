@@ -42,7 +42,7 @@ constants are not optimized; Jukna takes `s = ⌊(log n) / 8⌋` and `r = ⌊n ^
 
 * `Cslib.Circuits.BipartiteMatching.Razborov.card_matchings_le`: there are at most
   `(n * n + 1) ^ s` matchings of at most `s` edges.
-* `Cslib.Circuits.Monotone.two_pow_sq_lt_size_of_separates_ofPerm_ofColoring`,
+* `Cslib.Circuits.Monotone.two_pow_sq_lt_size_of_separates_matrixBits_ofColoring`,
   `Cslib.Circuits.Monotone.two_pow_sq_lt_size_of_computes_bipartitePerfectMatching`,
   `Cslib.Circuits.Monotone.two_pow_sq_lt_ecomplexity_bipartitePerfectMatching`: the
   `2 ^ (⌊⌊log₂ n⌋ / 16⌋ ^ 2)` lower bound for separating circuits, for circuits computing perfect
@@ -91,9 +91,9 @@ private theorem sixtyFour_mul_pow_three_le_two_pow {s : ℕ} (hs : 20 ≤ s) : 6
 /-- **An `n ^ Ω(log n)` lower bound for separating circuits.** For `⌊log₂ n⌋ ≥ 320`, every monotone
 circuit accepting the perfect matchings of permutations and rejecting the graphs of two-colourings
 without a perfect matching has more than `2 ^ (⌊⌊log₂ n⌋ / 16⌋ ^ 2)` gates. -/
-theorem two_pow_sq_lt_size_of_separates_ofPerm_ofColoring {n : ℕ} (hn : 320 ≤ Nat.log 2 n)
+theorem two_pow_sq_lt_size_of_separates_matrixBits_ofColoring {n : ℕ} (hn : 320 ≤ Nat.log 2 n)
     {C : Circuit signature (n * n) 1}
-    (hC₁ : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation (ofPerm σ) 0 = true)
+    (hC₁ : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation σ.matrixBits 0 = true)
     (hC₂ : ∀ c : Coloring n, bipartitePerfectMatching n (ofColoring c) = false →
       C.eval Monotone.interpretation (ofColoring c) 0 = false) :
     2 ^ ((Nat.log 2 n / 16) ^ 2) < C.size := by
@@ -122,7 +122,7 @@ theorem two_pow_sq_lt_size_of_separates_ofPerm_ofColoring {n : ℕ} (hn : 320 �
     rw [← hqdef]
     exact Nat.mul_pos (Nat.mul_pos (by positivity) (by rw [← hKdef]; positivity)) (by omega)
   have hr2 : 2 ≤ r := by linarith [Nat.one_le_pow 2 (q * s) hqs]
-  refine lt_size_of_separates_ofPerm_ofColoring (r := r) (s := s) (q := q) hr2
+  refine lt_size_of_separates_matrixBits_ofColoring (r := r) (s := s) (q := q) hr2
     (by omega) (by omega) ?_ ?_ (two_pow_mul_errorCap_mul_lt ?_) hC₁ hC₂
   · -- `4 ^ (s + 1) ≤ 2 n + 1`
     calc 4 ^ (s + 1) = 2 ^ (2 * (s + 1)) := by norm_num [pow_mul]
@@ -193,8 +193,8 @@ theorem two_pow_sq_lt_size_of_computes_bipartitePerfectMatching {n : ℕ}
   have heval (x : BitString (n * n)) :
       C.eval Monotone.interpretation x 0 = bipartitePerfectMatching n x := by
     rw [hC, single_apply]
-  refine two_pow_sq_lt_size_of_separates_ofPerm_ofColoring hn (fun σ => ?_) fun c hc => ?_
-  · rw [heval, bipartitePerfectMatching_ofPerm]
+  refine two_pow_sq_lt_size_of_separates_matrixBits_ofColoring hn (fun σ => ?_) fun c hc => ?_
+  · rw [heval, bipartitePerfectMatching_matrixBits]
   · rw [heval, hc]
 
 /-- **The monotone circuit complexity of perfect matching.** For `⌊log₂ n⌋ ≥ 320`, the monotone

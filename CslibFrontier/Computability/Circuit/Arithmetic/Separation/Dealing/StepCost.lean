@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.Cut
+import CslibFrontier.Tactic.CircuitBound
 
 /-!
 # The cost of the steps of the dealing program
@@ -181,23 +182,14 @@ private theorem keeps_pick {α : Type*} {opts : List α} {o : α → List (PlanN
   classical
   rintro _ ⟨st, hst, rfl⟩
   refine ⟨?_, fun σ' hσ' => ?_⟩
-  · have hsum : ((opts.map fun a => optionTree C.name (o a)).map fun t =>
-        (t.toList.map fun y => 60 * y.hd.len + 80).sum).sum ≤ X * (w * (60 * Lc + 80)) := by
-      rw [List.map_map]
-      refine (List.sum_le_length_nsmul _ _ fun n hn => ?_).trans (by
-        rw [smul_eq_mul, List.length_map]; exact Nat.mul_le_mul_right _ hX)
-      obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hn
-      simp only [Function.comp_apply, optionTree, toList_listT, List.map_map]
-      refine (List.sum_le_length_nsmul _ (60 * Lc + 80) fun n hn => ?_).trans (by
-        rw [smul_eq_mul, List.length_map]; exact Nat.mul_le_mul_right _ (hw a ha))
-      obtain ⟨b, -, rfl⟩ := List.mem_map.1 hn
-      have := hnm b.1
-      simp only [Function.comp_apply, hd_cons, len_ofBits]
-      omega
-    have := hnm .empty
-    simp only [Codes.pickStep, DStep.cost, C.name_injective.extend_apply, hst.empty, path, tget,
-      hd_cons, toList_listT, List.length_map, len]
-    omega
+  · have : ∀ a ∈ opts, ((optionTree C.name (o a)).toList.map fun y => 60 * y.hd.len + 80).sum ≤
+        w * (60 * Lc + 80) := fun a ha => by
+      have := hw a ha
+      circuit_bound [optionTree, toList_listT, List.map_map, Function.comp_apply, hd_cons,
+        len_ofBits]
+    have := Nat.mul_le_mul_right (w * (60 * Lc + 80)) hX
+    circuit_bound [Codes.pickStep, DStep.cost, C.name_injective.extend_apply, hst.empty, path,
+      tget, hd_cons, toList_listT, List.map_map, Function.comp_apply, List.length_map, len]
   · rw [C.exec_pickStep hst.empty] at hσ'
     obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hσ'
     exact ⟨_, hst.assignAll (ho a ha), rfl⟩
@@ -241,8 +233,8 @@ theorem exists_inv_dealSteps (hnm : ∀ y, (C.name y).length ≤ Lc)
   have hop : 180 * Lc + 200 ≤ stepBound Lc X := by unfold stepBound; omega
   have hpk (w : ℕ) (hw : w ≤ 4) : 60 * Lc + 20 * X + X * (w * (60 * Lc + 80)) + 200 ≤
       stepBound Lc X := by
-    have := Nat.mul_le_mul_left X (Nat.mul_le_mul_right (60 * Lc + 80) hw)
-    unfold stepBound; omega
+    have := Nat.mul_le_mul_right (60 * Lc + 80) hw
+    circuit_bound [stepBound]
   refine exists_inv (J := ShortState C Lc) (c := fun _ => stepBound Lc X) (fun s hs => ?_)
     ⟨_, ⟨rfl, fun y hy => ?_⟩, rfl⟩
   swap

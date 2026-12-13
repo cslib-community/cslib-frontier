@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreePrim
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeComposition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySubtraction
 import Mathlib.Tactic.Linarith
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTransducer
@@ -32,7 +33,7 @@ The comparisons run in linear time and in work space linear in the first operand
 
 * `Turing.MultiTapeTM.ComputableInDegree.natSub`: truncated subtraction in linear time.
 * `Turing.MultiTapeTM.computableInTimeAndSpace_natLt`: strict comparison within
-  `3 * (encPair encNat encNat p).length + 1` steps and `(encNat p.1).length + 2` work-tape cells.
+  `3 * (encProd encNat encNat p).length + 1` steps and `(encNat p.1).length + 2` work-tape cells.
 * `Turing.MultiTapeTM.computableInTimeAndSpace_natLe`,
   `Turing.MultiTapeTM.computableInTimeAndSpace_natEq`: non-strict comparison and equality
   within the same bounds.
@@ -80,8 +81,6 @@ theorem BinaryCompare.run_zipTransducer (q₀ c : Bool) (u v : List Bool) :
         List.cons.injEq, and_true, decide_eq_decide]
       cases a <;> cases b <;> cases c <;> simp <;> omega
 
-private lemma ofBits_bits (n : ℕ) : ofBits n.bits = n := Nat.foldr_bit_bits n
-
 private lemma encBool_natLt (p : ℕ × ℕ) :
     encBool (decide (p.1 < p.2)) =
       (BinaryCompare.zipTransducer false).run false (encNat p.1) (encNat p.2) := by
@@ -97,32 +96,32 @@ private lemma encBool_natLe (p : ℕ × ℕ) :
   simp [Nat.le_iff_lt_or_eq]
 
 /-- **Binary comparison in linear time.** One zip transducer decides `a < b` from
-`encPair encNat encNat (a, b)` within `3 * (encPair encNat encNat p).length + 1` steps and
+`encProd encNat encNat (a, b)` within `3 * (encProd encNat encNat p).length + 1` steps and
 `(encNat p.1).length + 2` work-tape cells. -/
 public theorem computableInTimeAndSpace_natLt :
-    ComputableInTimeAndSpace (fun p : ℕ × ℕ => decide (p.1 < p.2)) (encPair encNat encNat) encBool
-      (fun p => 3 * (encPair encNat encNat p).length + 1) (fun p => (encNat p.1).length + 2) :=
+    ComputableInTimeAndSpace (fun p : ℕ × ℕ => decide (p.1 < p.2)) (encProd encNat encNat) encBool
+      (fun p => 3 * (encProd encNat encNat p).length + 1) (fun p => (encNat p.1).length + 2) :=
   (BinaryCompare.zipTransducer false).computableInTimeAndSpace encBool_natLt
 
 /-- Binary comparison in linear time and work space, from `computableInTimeAndSpace_natLt`. -/
 public theorem ComputableInDegree.natLt :
     ComputableInDegree (fun p : ℕ × ℕ => decide (p.1 < p.2))
-      (encPair encNat encNat) encBool 1 1 :=
+      (encProd encNat encNat) encBool 1 1 :=
   (BinaryCompare.zipTransducer false).computableInDegree encBool_natLt
 
 /-- **Non-strict binary comparison in linear time.** One zip transducer decides `a ≤ b` from
-`encPair encNat encNat (a, b)` within `3 * (encPair encNat encNat p).length + 1` steps and
+`encProd encNat encNat (a, b)` within `3 * (encProd encNat encNat p).length + 1` steps and
 `(encNat p.1).length + 2` work-tape cells. -/
 public theorem computableInTimeAndSpace_natLe :
-    ComputableInTimeAndSpace (fun p : ℕ × ℕ => decide (p.1 ≤ p.2)) (encPair encNat encNat) encBool
-      (fun p => 3 * (encPair encNat encNat p).length + 1) (fun p => (encNat p.1).length + 2) :=
+    ComputableInTimeAndSpace (fun p : ℕ × ℕ => decide (p.1 ≤ p.2)) (encProd encNat encNat) encBool
+      (fun p => 3 * (encProd encNat encNat p).length + 1) (fun p => (encNat p.1).length + 2) :=
   (BinaryCompare.zipTransducer true).computableInTimeAndSpace encBool_natLe
 
 /-- Non-strict binary comparison in linear time and work space, from
 `computableInTimeAndSpace_natLe`. -/
 public theorem ComputableInDegree.natLe :
     ComputableInDegree (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
-      (encPair encNat encNat) encBool 1 1 :=
+      (encProd encNat encNat) encBool 1 1 :=
   (BinaryCompare.zipTransducer true).computableInDegree encBool_natLe
 
 /-- Equality as a zip transducer; the state records whether all digits read so far agree. -/
@@ -157,24 +156,24 @@ private lemma encBool_natEq (p : ℕ × ℕ) :
   simp [eqZip]
 
 /-- **Binary equality in linear time.** One zip transducer decides `a = b` from
-`encPair encNat encNat (a, b)` within `3 * (encPair encNat encNat p).length + 1` steps and
+`encProd encNat encNat (a, b)` within `3 * (encProd encNat encNat p).length + 1` steps and
 `(encNat p.1).length + 2` work-tape cells. -/
 public theorem computableInTimeAndSpace_natEq :
-    ComputableInTimeAndSpace (fun p : ℕ × ℕ => decide (p.1 = p.2)) (encPair encNat encNat) encBool
-      (fun p => 3 * (encPair encNat encNat p).length + 1) (fun p => (encNat p.1).length + 2) :=
+    ComputableInTimeAndSpace (fun p : ℕ × ℕ => decide (p.1 = p.2)) (encProd encNat encNat) encBool
+      (fun p => 3 * (encProd encNat encNat p).length + 1) (fun p => (encNat p.1).length + 2) :=
   eqZip.computableInTimeAndSpace encBool_natEq
 
 /-- Binary equality in linear time and work space, from `computableInTimeAndSpace_natEq`. -/
 public theorem ComputableInDegree.natEq :
     ComputableInDegree (fun p : ℕ × ℕ => decide (p.1 = p.2))
-      (encPair encNat encNat) encBool 1 1 :=
+      (encProd encNat encNat) encBool 1 1 :=
   eqZip.computableInDegree encBool_natEq
 
 namespace ComputableInDegree
 
 /-- **Truncated binary subtraction in linear time.** One zip transducer subtracts digit by digit,
 `bitsToNat` drops the leading zeros, and `natLt` guards against underflow. -/
-public theorem natSub : ComputableInDegree (fun p : ℕ × ℕ => p.1 - p.2) (encPair encNat encNat)
+public theorem natSub : ComputableInDegree (fun p : ℕ × ℕ => p.1 - p.2) (encProd encNat encNat)
     encNat 1 1 := by
   have hdiff := (ComputableInO.bitsToNat.computableInDegree (d := 1) (e := 1) ⟨1, fun _ => by simp⟩
     ⟨1, fun _ => by simp⟩ le_rfl).comp
@@ -193,11 +192,11 @@ namespace Turing.MultiTapeTM.ComputableInO
 /-- **The strict order in binary**, from the linear zip-transducer certificate
 `Turing.MultiTapeTM.computableInTimeAndSpace_natLt`. -/
 public theorem natLt :
-    ComputableInO (fun p : ℕ × ℕ => decide (p.1 < p.2)) (encPair encNat encNat) encBool
-      (fun p => ((encPair encNat encNat p).length + 1) ^ 2)
-      fun p => (encPair encNat encNat p).length + 1 :=
+    ComputableInO (fun p : ℕ × ℕ => decide (p.1 < p.2)) (encProd encNat encNat) encBool
+      (fun p => ((encProd encNat encNat p).length + 1) ^ 2)
+      fun p => (encProd encNat encNat p).length + 1 :=
   (of_linear ComputableInDegree.natLt).mono 1
-    (fun p => by have := Nat.le_self_pow two_ne_zero ((encPair encNat encNat p).length + 1); omega)
+    (fun p => by have := Nat.le_self_pow two_ne_zero ((encProd encNat encNat p).length + 1); omega)
     (fun _ => by omega)
 
 end Turing.MultiTapeTM.ComputableInO

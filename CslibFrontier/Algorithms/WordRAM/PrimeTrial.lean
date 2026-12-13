@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 public import Mathlib.Data.Nat.Prime.Defs
 
 /-!
@@ -78,28 +77,24 @@ theorem exec {w : ℕ} (x : Data 6) (hp : 2 ≤ x.regs arg)
   classical
   let p := x.regs arg
   wram_exec [program]
-  let P (j : ℕ) (y : Data 6) : Prop := y.regs arg = p ∧ y.regs one = 1 ∧
-    y.regs zero = 0 ∧ 2 ≤ j ∧ y.regs flag = (if Good p j then 1 else 0) ∧ y.mem = x.mem
-  refine WP.of_spec
-    (ExecWithin.loop_count (N := p) (T := 5) P (fun _ hy => hy.1) ?_ ?_ ?_) ?_
-  · rintro y ⟨ha, ho, hz, hd, hf, hm⟩ hlt
-    have hg := good_succ p (y.regs divisor) hd
-    wram_exec [body, ha, ho, hz]
-    · have hng : ¬Good p (y.regs divisor + 1) := fun h => (hg.mp h).2 hc
-      dsimp only [P]
-      wram_simp [ha, ho, hz, hm, hng]
+  let P (j : ℕ) (y : Data 6) : Prop :=
+    2 ≤ j ∧ y.regs flag = (if Good p j then 1 else 0) ∧ y.mem = x.mem
+  wram_loop_count P limit p cost 5
+  · simp [show Good p 2 by intro _ _ _; omega]
+  · intro j hlt v m hj ⟨hd, hf, hm⟩
+    have hg := good_succ p j hd
+    wram_exec [body, hj]
+    · have hng : ¬Good p (j + 1) := fun h => (hg.mp h).2 hc
+      wram_simp [hj, hm, hng]
       omega
-    · have hg' : Good p (y.regs divisor + 1) ↔ Good p (y.regs divisor) := by tauto
-      dsimp only [P]
-      wram_simp [ha, ho, hz, hm, hf, hg']
+    · have hg' : Good p (j + 1) ↔ Good p j := by tauto
+      wram_simp [hj, hm, hf, hg']
       omega
-  · wram_simp; omega
-  · dsimp only [P, p]; wram_simp [show Good (x.regs arg) 2 by intro _ _ _; omega]
-  · rintro y ⟨⟨ha, _, _, _, hf, hm⟩, _⟩
+  · rintro v m - ⟨-, hf, hm⟩
     have hprime : Good p p ↔ p.Prime := by
       rw [Nat.prime_def_lt']
       exact ⟨fun h => ⟨hp, fun d hd hdp hdiv => h d hd hdp (Nat.mod_eq_zero_of_dvd hdiv)⟩,
         fun ⟨_, h⟩ d hd hdp hzero => h d hd hdp (Nat.dvd_of_mod_eq_zero hzero)⟩
-    exact ⟨by wram_simp; dsimp only [p]; omega, by simpa only [hprime] using hf, ha, hm⟩
+    exact ⟨by omega, by simpa only [hprime] using hf, hm⟩
 
 end Cslib.Algorithms.WordRAM.PrimeTrial

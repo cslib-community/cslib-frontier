@@ -18,7 +18,7 @@ finite-source statistical bounds apply to every randomized Boolean test of an en
 
 ## Main results
 
-* `Cslib.Crypto.Game.advantage_eq_nndist`: Boolean advantage is statistical distance.
+* `Cslib.Crypto.Game.advantage_eq_nnDist`: Boolean advantage is statistical distance.
 
 ## References
 
@@ -35,12 +35,12 @@ open scoped NNReal
 
 /-- The absolute difference of success probabilities is precisely statistical distance
 for Boolean experiments. -/
-theorem Game.advantage_eq_nndist (game1 game2 : Game) :
-    advantage game1 game2 = nndist game1 game2 := by
+theorem Game.advantage_eq_nnDist (game1 game2 : Game) :
+    advantage game1 game2 = nnDist game1 game2 := by
   have hfalse (p : PMF Bool) : (p false).toReal = 1 - (p true).toReal := by
     rw [← sum_toReal p, Fintype.sum_bool, add_sub_cancel_left]
   apply NNReal.eq
-  rw [coe_advantage, coe_nndist, dist_eq, Fintype.sum_bool]
+  rw [coe_advantage, coe_nnDist, dist_eq, Fintype.sum_bool]
   simp only [succProbability, ENNReal.coe_toNNReal_eq_toReal]
   rw [hfalse, hfalse, sub_sub_sub_cancel_left, abs_sub_comm (game2 true).toReal,
     add_self_div_two]

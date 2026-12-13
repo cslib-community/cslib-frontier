@@ -62,7 +62,7 @@ open Cslib.Probability Turing.MultiTapeTM
 /-- One private-coin guessing round: draw a fair secret bit `b` and a message from `message b`,
 send the message, and accept when the first bit of the reply is `b`. -/
 noncomputable def guessingRound (message : Bool → ProbComp (List Bool)) :
-    WordOracleComp Unit Bool := do
+    FunctionOracleComp Unit Bool := do
   let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
   let m ← ProbOracleComp.sample (message b)
   let reply ← List.take 1 <$> ProbOracleComp.query ((), m)
@@ -167,7 +167,7 @@ theorem acceptProb_guessingProver {message : Bool → ProbComp (List Bool)}
 /-- A guessing round whose messages are sampled by a strict PPT program is strict oracle PPT. -/
 theorem isOraclePPTOn_guessingRound {α : Type} {input : α ↪ List Bool}
     {message : α → Bool → ProbComp (List Bool)}
-    (h : IsPPTOn (encPair input encBool) encBits (fun p => message p.1 p.2)) :
+    (h : IsPPTOn (encProd input encBool) encBits (fun p => message p.1 p.2)) :
     IsOraclePPTOn input encBool (fun a => guessingRound (message a)) := by
   have hbit := (isPPTOn_uniform_bool input).isOraclePPTOn (Operation := Unit)
   have hmessage := h.isOraclePPTOn (Operation := Unit)

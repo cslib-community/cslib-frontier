@@ -11,7 +11,7 @@ the documentation site:
    for unsound SQL rewrites.
 2. **Karp Reduction & Witness Mapper (`#lab=reductions`)** — mirrors
    `CslibFrontier/Computability/Complexity/Problems/{ThreeSAT,IndependentSet,Clique,VertexCover,Graph}.lean`
-   and `Turing.MultiTapeTM.{encBool,encNat,frame,encPair,encList}`: bidirectional witness mapping
+   and `Turing.MultiTapeTM.{encBool,encNat,frame,encProd,encList}`: bidirectional witness mapping
    between 3-CNF assignments, `k`-cliques, `k`-independent sets, and `(|V| - k)`-vertex covers,
    plus an exact framed bit-length inspector.
 3. **CDCL SAT Solver & Verified LRAT Certificate Stepper (`#lab=sat`)** — mirrors

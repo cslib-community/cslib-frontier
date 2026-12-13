@@ -113,9 +113,9 @@ noncomputable def game (a : α) :
 
 /-- The sampler and the decider run in polynomial time, on the instance encoded by `enc`. -/
 structure IsPolyTime : Prop where
-  sample : ComputableInPolyTime V.sample (encPair enc encBits) (encPair encBits encBits)
+  sample : ComputableInPolyTime V.sample (encProd enc encBits) (encProd encBits encBits)
   decide : ComputableInPolyTime V.decide
-    (encPair enc (encPair (encPair encBits encBits) (encPair encBits encBits))) encBool
+    (encProd enc (encProd (encProd encBits encBits) (encProd encBits encBits))) encBool
 
 /-- If some deterministic strategy is accepted on every seed, the verifier's game has entangled
 value `1`. -/
@@ -173,7 +173,8 @@ verifier that asks empty questions and runs the certificate verifier on the firs
 On members, a deterministic prover supplying a valid certificate wins with probability `1`; on
 non-members, every answer of the prescribed length is rejected, so the entangled value is `0`. -/
 theorem NP_subset_MIPStar {enc : α ↪ List Bool} : NP enc ⊆ MIPStar enc := by
-  rintro A ⟨p, V, hV, hA⟩
+  intro A hA
+  obtain ⟨p, V, hV, hA⟩ := mem_NP.1 hA
   let Vg : GameVerifier α :=
     { length := p
       sample := fun _ => ([], [])

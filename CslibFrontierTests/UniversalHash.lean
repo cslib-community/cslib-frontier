@@ -4,22 +4,41 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Probability.HashFamily.Collisions
 import CslibFrontier.Probability.HashFamily.Polynomial
 import CslibFrontier.Probability.HashIsolation
-import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Probability.UniversalHash.MultiSample
 import Mathlib.Algebra.Field.ZMod
 
-/-! Public-seed extraction, nonuniform seeds, empty digests and preimage isolation. -/
+/-!
+# Universal hashing and multi-sample leftover hash tests
+
+Checked instances, tight bounds, and hypothesis counterexamples for single-sample and
+multi-sample universal hashing ([BonehShoup2023], §8.10.4, Theorem 8.11).
+-/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.UniversalHash
 
 open Cslib.Probability Cslib.Probability.PMF
-open scoped ENNReal
+open scoped BigOperators ENNReal
 
 private def xorHash (seed value : Bool) : Bool := value ^^ seed
 
--- The seed distribution need not be uniform: every individual hash here is injective.
+private theorem isUniversalHash_xorHash_zero (seed : PMF Bool) :
+    IsUniversalHash seed xorHash 0 := by
+  intro x y hxy
+  have hempty : {s | xorHash s x = xorHash s y} = ∅ := by
+    ext s
+    cases x <;> cases y <;> cases s <;> simp_all [xorHash]
+  simp [hempty]
+
 private theorem xor_twoUniversal (seed : PMF Bool) : IsTwoUniversal seed xorHash := by
   intro x y hxy
   have hempty : {s | xorHash s x = xorHash s y} = ∅ := by
@@ -27,131 +46,260 @@ private theorem xor_twoUniversal (seed : PMF Bool) : IsTwoUniversal seed xorHash
     cases x <;> cases y <;> cases s <;> simp_all [xorHash]
   simp [hempty]
 
-example : IsTwoUniversal (PMF.pure false) xorHash := xor_twoUniversal _
+private def coordHash (key : Bool) (input : Bool × Bool) : Bool :=
+  if key then input.1 else input.2
 
--- Choosing one of two coordinates is not injective; its collision bound can be tight.
 private theorem coord_twoUniversal :
-    IsTwoUniversal (PMF.uniformOfFintype Bool)
-      (fun key (input : Bool × Bool) => if key then input.1 else input.2) :=
+    IsTwoUniversal (PMF.uniformOfFintype Bool) coordHash :=
   isTwoUniversal_iff_sum_ite_le.mpr <| by
     rintro ⟨a, b⟩ ⟨c, d⟩ hne
     cases a <;> cases b <;> cases c <;> cases d <;>
-      norm_num [Fintype.sum_bool, PMF.uniformOfFintype_apply] at *
+      norm_num [coordHash, Fintype.sum_bool, PMF.uniformOfFintype_apply] at *
 
-example : IsTwoUniversal (PMF.uniformOfFintype Bool)
-    (fun key (input : Bool × Bool) => if key then input.1 else input.2) :=
-  coord_twoUniversal
+private theorem pi_pure_unit {α : Type*} [Finite α] (a : α) :
+    PMF.pi (fun _ : Unit => PMF.pure a) = PMF.pure (fun _ : Unit => a) := by
+  ext f
+  rw [PMF.pi_apply, Fintype.prod_unique, PMF.pure_apply, PMF.pure_apply]
+  congr 1
+  exact propext ⟨fun h => funext fun _ => h, fun h => congrFun h ()⟩
 
-open scoped BigOperators in
-example : (𝔼 key : Bool,
-    if (if key then (false, false).1 else (false, false).2) =
-        (if key then (true, false).1 else (true, false).2)
-      then (1 : ℝ) else 0) ≤ (Fintype.card Bool : ℝ)⁻¹ :=
-  coord_twoUniversal.expect_boole_le (by decide)
+private theorem dist_pure_uniformOfFintype_unit_bool (b : Bool) :
+    dist (PMF.pure (fun _ : Unit => b)) (PMF.uniformOfFintype (Unit → Bool)) = 1 / 2 := by
+  let e := Equiv.funUnique Unit Bool
+  rw [← dist_map_of_injective _ _ e.injective, uniformOfFintype_map_equiv e,
+    PMF.pure_map, dist_uniformOfFintype_bool]
+  cases b <;> norm_num [e]
+
+private theorem dist_bind_pure_uniformOfFintype_unit_bool (f : Bool → Bool) :
+    dist ((PMF.uniformOfFintype Bool).bind fun k => PMF.pure (k, fun _ : Unit => f k))
+      (PMF.uniformOfFintype (Bool × (Unit → Bool))) = 1 / 2 := by
+  have h1 :
+      ((PMF.uniformOfFintype Bool).bind fun k => PMF.pure (k, fun _ : Unit => f k)) =
+        (PMF.uniformOfFintype Bool).bind fun k =>
+          (PMF.pure (fun _ : Unit => f k)).map (k, ·) := by
+    simp
+  rw [h1, ← PMF.uniformOfFintype_prod, dist_bind_pair]
+  simp [dist_pure_uniformOfFintype_unit_bool, PMF.uniformOfFintype_apply]
+
+/-! ### Single-sample bounds, public seed, and isolation -/
 
 example : (∑ key : Bool,
-    if (if key then (false, false).1 else (false, false).2) =
-        (if key then (true, false).1 else (true, false).2)
+    if coordHash key (false, false) = coordHash key (true, false)
       then (PMF.uniformOfFintype Bool key).toReal else 0) = (1 / 2 : ℝ) := by
-  norm_num [Fintype.sum_bool, PMF.uniformOfFintype_apply]
+  norm_num [coordHash, Fintype.sum_bool, PMF.uniformOfFintype_apply]
 
--- A uniform source remains exactly uniform even with this maximally biased public seed.
-example : seededHash (PMF.pure false) (PMF.uniformOfFintype Bool) xorHash =
-    (PMF.pure false).bind (fun s => (PMF.uniformOfFintype Bool).map (s, ·)) := by
-  simp [seededHash, xorHash]
-
--- The digest alone is uniform for a fixed source, but it equals the public seed.
-example : (seededHash (PMF.uniformOfFintype Bool) (PMF.pure false) xorHash).map Prod.snd =
-    PMF.uniformOfFintype Bool := by
-  simp [seededHash, xorHash, PMF.map_bind, PMF.bind_pure]
-
--- Keeping that seed distinguishes the actual joint law from an independent uniform digest.
+/-- Keeping the public seed distinguishes a fixed source from an independent uniform digest. -/
 example : dist (seededHash (PMF.uniformOfFintype Bool) (PMF.pure false) xorHash)
     ((PMF.uniformOfFintype Bool).bind
       (fun s => (PMF.uniformOfFintype Bool).map (s, ·))) = 1 / 2 := by
   norm_num [dist_eq, seededHash, PMF.bind_apply, PMF.map_apply, PMF.pure_apply,
     PMF.uniformOfFintype_apply, tsum_fintype, Fintype.sum_prod_type, Fintype.sum_bool, xorHash]
 
--- A zero-bit digest is exactly uniform, even for a source on an infinite ambient type.
-example (source : PMF (List Bool)) :
-    seededHash (PMF.pure true) source (fun _ _ => fun i : Fin 0 => i.elim0) =
-      (PMF.pure true).bind (fun s =>
-        (PMF.uniformOfFintype (Fin 0 → Bool)).map (s, ·)) :=
-  seededHash_eq_uniform_of_subsingleton _ _ _
-
--- Revealing an injective function image leaves no entropy in any seed-dependent predicate.
+/-- Revealing an injective function image leaves zero conditional entropy. -/
 example (seed source : PMF Bool) :
     conditionalEntropy (seed.bind (fun s => source.map
       (fun x => ((s, x, xorHash s x), xorHash s x)))) = 0 := by
   apply le_antisymm _ (conditionalEntropy_nonneg _)
   simpa using (xor_twoUniversal seed).conditionalEntropy_hash_le source id xorHash
 
--- Conditional extraction retains both the correlated side information and the public seed.
-example (side : PMF Bool) (source : Bool → PMF Bool) :
-    4 * dist
-      (side.bind (fun info => (seededHash (PMF.pure false) (source info) xorHash).map (info, ·)))
-      (side.bind (fun info => ((PMF.pure false).bind
-        (fun s => (PMF.uniformOfFintype Bool).map (s, ·))).map (info, ·))) ^ 2 ≤
-      2 * ∑ info, (side info).toReal * collisionProbability (source info) := by
-  simpa using (xor_twoUniversal (PMF.pure false)).leftover_hash_conditional_sq side source
-
-instance : Fact (Nat.Prime 5) := ⟨by decide⟩
-
--- Leftover hash lemma for an ε-universal family with ε = 2 / 5 ≠ 1 / |ZMod 5|:
--- two-block polynomial hashing over ZMod 5.
-example (source : PMF (ZMod 5 × ZMod 5)) :
-    dist (seededHash (PMF.uniformOfFintype (ZMod 5)) source (fun k p => polyHash k [p.1, p.2]))
-      ((PMF.uniformOfFintype (ZMod 5)).bind
-        (fun k => (PMF.uniformOfFintype (ZMod 5)).map (k, ·))) ≤
-      Real.sqrt (5 * (collisionProbability source + 2 / 5) - 1) / 2 := by
-  have hpoly : IsUniversalHash (PMF.uniformOfFintype (ZMod 5))
-      (fun k (p : ZMod 5 × ZMod 5) => polyHash k [p.1, p.2]) (2 / 5) := by
-    have h2 : IsUniversalHash (PMF.uniformOfFintype (ZMod 5))
-        (fun k (m : {m : List (ZMod 5) // m.length ≤ 2}) => polyHash k m) (2 / 5) := by
-      simpa using isUniversalHash_polyHash (F := ZMod 5) 2
-    exact h2.precompose (encode := fun p : ZMod 5 × ZMod 5 => ⟨[p.1, p.2], by simp⟩)
-      (fun p q h => by
-        have h' := congrArg Subtype.val h
-        simp only [List.cons.injEq, and_true] at h'
-        exact Prod.ext h'.1 h'.2)
-  have hne : (2 / 5 : ℝ≥0∞) ≠ ⊤ := ENNReal.div_ne_top (by norm_num) (by norm_num)
-  simpa [ENNReal.toReal_div] using hpoly.leftover_hash hne source
-
--- Union bound over pairs on two points equals the pairwise collision bound `ε`.
-example {ι X Y : Type} [DecidableEq X] {seed : PMF ι} {hash : ι → X → Y} {ε : ℝ≥0∞}
-    (hh : IsUniversalHash seed hash ε) {x x' : X} (hx : x ≠ x') :
-    seed.toOuterMeasure {i | ¬ Set.InjOn (hash i) ({x, x'} : Finset X)} ≤ ε := by
-  have h := hh.toOuterMeasure_not_injOn_le {x, x'}
-  rwa [Finset.card_pair hx, Nat.choose_self, Nat.cast_one, one_mul] at h
-
--- Union bound over pairs on at most one point vanishes.
-example {ι X Y : Type} {seed : PMF ι} {hash : ι → X → Y} {ε : ℝ≥0∞}
-    (hh : IsUniversalHash seed hash ε) (S : Finset X) (hS : S.card ≤ 1) :
-    seed.toOuterMeasure {i | ¬ Set.InjOn (hash i) S} = 0 := by
-  have h := hh.toOuterMeasure_not_injOn_le S
-  rw [Nat.choose_eq_zero_of_lt (by omega), Nat.cast_zero, zero_mul] at h
-  exact le_antisymm h zero_le
-
--- Concrete `2`-universal union bound attained on two points of `coord_twoUniversal`
--- (here `n² > |Y|`, so `IsTwoUniversal.toOuterMeasure_not_injOn_le` does not apply,
--- while `C(2, 2) / 2 = 1 / 2`).
+/-- Concrete `2`-universal union bound attained on two points of `coord_twoUniversal`. -/
 example : (PMF.uniformOfFintype Bool).toOuterMeasure
-    {key | ¬ Set.InjOn (fun (input : Bool × Bool) => if key then input.1 else input.2)
+    {key | ¬ Set.InjOn (coordHash key)
       ({(false, false), (true, false)} : Finset (Bool × Bool))} = (2 : ℝ≥0∞)⁻¹ := by
   refine le_antisymm ((IsUniversalHash.toOuterMeasure_not_injOn_le coord_twoUniversal
     ({(false, false), (true, false)} : Finset (Bool × Bool))).trans
       (by simp [Fintype.card_bool])) ?_
-  have h : ({false} : Set Bool) ⊆ {key : Bool | ¬ Set.InjOn
-      (fun (input : Bool × Bool) => if key then input.1 else input.2)
+  have h : ({false} : Set Bool) ⊆ {key : Bool | ¬ Set.InjOn (coordHash key)
       ({(false, false), (true, false)} : Finset (Bool × Bool))} := by
     rintro key rfl
-    simp [Set.InjOn]
+    simp [Set.InjOn, coordHash]
   refine le_trans ?_ ((PMF.uniformOfFintype Bool).toOuterMeasure.mono h)
   simp [PMF.uniformOfFintype_apply]
 
--- Predicate acceptance probability for `PMF.map`, which unfolds to `bind_pure_decide_apply_true`.
-example {α : Type} (p : PMF α) (E : Set α) [DecidablePred (· ∈ E)] :
-    (p.map fun a => decide (a ∈ E)) true = p.toOuterMeasure E :=
-  bind_pure_decide_apply_true p (· ∈ E)
+/-! ### Multi-sample hypothesis probes (Theorem 8.11) -/
+
+private theorem dist_seededHash_pi_xorHash_pure_unit :
+    dist (seededHash (PMF.uniformOfFintype Bool) (PMF.pi (fun _ : Unit => PMF.pure false))
+        (fun s x i => xorHash s (x i)))
+      (PMF.uniformOfFintype (Bool × (Unit → Bool))) = 1 / 2 := by
+  rw [pi_pure_unit]
+  simpa [seededHash] using dist_bind_pure_uniformOfFintype_unit_bool (fun s => xorHash s false)
+
+/-- Probe 1 (`0 ≤ 1 + α`): tight at `α = -1`, fails at `α = -2` where clamping gives `0 < 1/2`. -/
+example :
+    dist (seededHash (PMF.uniformOfFintype Bool) (PMF.pi (fun _ : Unit => PMF.pure false))
+        (fun s x i => xorHash s (x i)))
+      (PMF.uniformOfFintype (Bool × (Unit → Bool))) ≤
+      Fintype.card Unit * Real.sqrt (Fintype.card Bool * 1 + (-1)) / 2 := by
+  have hhash : IsUniversalHash (PMF.uniformOfFintype Bool) xorHash
+      (ENNReal.ofReal ((1 + (-1 : ℝ)) / Fintype.card Bool)) := by
+    simpa using isUniversalHash_xorHash_zero (PMF.uniformOfFintype Bool)
+  exact hhash.dist_seededHash_pi_uniformOfFintype_le (by norm_num)
+    (fun _ : Unit => PMF.pure false) (fun _ x => toReal_apply_le_one (PMF.pure false) x)
+
+example :
+    IsUniversalHash (PMF.uniformOfFintype Bool) xorHash
+        (ENNReal.ofReal ((1 + (-2 : ℝ)) / Fintype.card Bool)) ∧
+      ¬ (dist (seededHash (PMF.uniformOfFintype Bool) (PMF.pi (fun _ : Unit => PMF.pure false))
+            (fun s x i => xorHash s (x i)))
+          (PMF.uniformOfFintype (Bool × (Unit → Bool))) ≤
+          Fintype.card Unit * Real.sqrt (Fintype.card Bool * 1 + (-2)) / 2) := by
+  refine ⟨?_, ?_⟩
+  · rw [ENNReal.ofReal_eq_zero.mpr (by norm_num)]
+    exact isUniversalHash_xorHash_zero (PMF.uniformOfFintype Bool)
+  · rw [dist_seededHash_pi_xorHash_pure_unit]
+    norm_num
+
+/-- Probe 2 (mutual independence): independent uniform bits give `dist = 0`, whereas correlated
+`(b, b)` with uniform marginals gives `dist = 1 / 2`. -/
+private noncomputable def diagSource : PMF (Bool → Bool) :=
+  (PMF.uniformOfFintype Bool).map (fun b _ => b)
+
+example :
+    dist (seededHash (PMF.uniformOfFintype Bool)
+        (PMF.pi (fun _ : Bool => PMF.uniformOfFintype Bool))
+        (fun s x i => xorHash s (x i)))
+      (PMF.uniformOfFintype (Bool × (Bool → Bool))) = 0 := by
+  apply le_antisymm _ dist_nonneg
+  have hhash : IsUniversalHash (PMF.uniformOfFintype Bool) xorHash
+      (ENNReal.ofReal ((1 + (-1 : ℝ)) / Fintype.card Bool)) := by
+    simpa using isUniversalHash_xorHash_zero (PMF.uniformOfFintype Bool)
+  have h := hhash.dist_seededHash_pi_uniformOfFintype_le (γ := 1 / 2) (by norm_num)
+    (fun _ : Bool => PMF.uniformOfFintype Bool) (fun _ x => by
+      norm_num [PMF.uniformOfFintype_apply])
+  simpa using h
+
+example :
+    (∀ i : Bool, diagSource.map (fun x => x i) = PMF.uniformOfFintype Bool) ∧
+      dist (seededHash (PMF.uniformOfFintype Bool) diagSource (fun s x i => xorHash s (x i)))
+        (PMF.uniformOfFintype (Bool × (Bool → Bool))) = 1 / 2 := by
+  refine ⟨fun i => by rw [diagSource, PMF.map_comp]; exact PMF.map_id _, ?_⟩
+  have h1 :
+      seededHash (PMF.uniformOfFintype Bool) diagSource (fun s x i => xorHash s (x i)) =
+        (PMF.uniformOfFintype Bool).bind fun s =>
+          (diagSource.map (fun x i => xorHash s (x i))).map (s, ·) := by
+    simp [seededHash, PMF.map_comp, Function.comp_def]
+  have hstep (s : Bool) :
+      dist (diagSource.map (fun x i => xorHash s (x i)))
+        (PMF.uniformOfFintype (Bool → Bool)) = 1 / 2 := by
+    let e := Equiv.boolArrowEquivProd Bool
+    rw [← dist_map_of_injective _ _ e.injective, uniformOfFintype_map_equiv e,
+      diagSource, PMF.map_comp, PMF.map_comp]
+    cases s <;>
+      norm_num [e, Equiv.boolArrowEquivProd, dist_eq, PMF.map_apply,
+        PMF.uniformOfFintype_apply, tsum_fintype, Fintype.sum_prod_type, Fintype.sum_bool,
+        xorHash, Function.comp_def]
+  rw [h1, ← PMF.uniformOfFintype_prod, dist_bind_pair]
+  simp [hstep, PMF.uniformOfFintype_apply]
+
+/-- Probe 3 (seed-sample independence): `xorHash k k = false` has distance `1 / 2`. -/
+example :
+    dist ((PMF.uniformOfFintype Bool).map (fun k => (k, fun _ : Unit => xorHash k k)))
+      (PMF.uniformOfFintype (Bool × (Unit → Bool))) = 1 / 2 := by
+  simpa [PMF.map, Function.comp_def, xorHash] using
+    dist_bind_pure_uniformOfFintype_unit_bool (fun _ => false)
+
+/-- Probe 4 (universality): a constant hash fails `IsTwoUniversal` and exceeds the bound. -/
+private def constHash (_ : Bool) (_ : Bool × Bool) : Bool := false
+
+example :
+    ¬ IsTwoUniversal (PMF.uniformOfFintype Bool) constHash ∧
+      ¬ (dist (seededHash (PMF.uniformOfFintype Bool)
+            (PMF.pi (fun _ : Unit => PMF.uniformOfFintype (Bool × Bool)))
+            (fun s x i => constHash s (x i)))
+          (PMF.uniformOfFintype (Bool × (Unit → Bool))) ≤
+          Fintype.card Unit * Real.sqrt (Fintype.card Bool * (1 / 4 : ℝ) + 0) / 2) := by
+  refine ⟨?_, ?_⟩
+  · rw [isTwoUniversal_iff_sum_ite_le]
+    push Not
+    refine ⟨(false, false), (true, false), by decide, ?_⟩
+    norm_num [constHash, Fintype.sum_bool, PMF.uniformOfFintype_apply]
+  · have hlaw :
+        seededHash (PMF.uniformOfFintype Bool)
+          (PMF.pi (fun _ : Unit => PMF.uniformOfFintype (Bool × Bool)))
+          (fun s x i => constHash s (x i)) =
+        (PMF.uniformOfFintype Bool).bind fun k => PMF.pure (k, fun _ : Unit => false) := by
+      simp [seededHash, constHash, PMF.map, Function.comp_def, PMF.bind_const]
+    rw [hlaw, dist_bind_pure_uniformOfFintype_unit_bool]
+    intro h
+    have h1 : (1 : ℝ) ≤ Real.sqrt (1 / 2) := by
+      simp only [Fintype.card_unique, Fintype.card_bool, Nat.cast_one, Nat.cast_ofNat, one_mul,
+        add_zero] at h
+      linarith
+    have hsq := mul_self_le_mul_self (by norm_num) h1
+    rw [Real.mul_self_sqrt (by norm_num)] at hsq
+    linarith
+
+/-- Probe 5 (guessing-probability bound `hmass`): a point mass exceeds the bound at `γ = 1 / 8`. -/
+example :
+    ¬ (dist (seededHash (PMF.uniformOfFintype Bool)
+        (PMF.pi (fun _ : Unit => PMF.pure (false, false)))
+        (fun s x i => coordHash s (x i)))
+      ((PMF.uniformOfFintype Bool).bind
+        (fun s => (PMF.uniformOfFintype (Unit → Bool)).map (s, ·))) ≤
+      Fintype.card Unit * Real.sqrt (Fintype.card Bool * (1 / 8 : ℝ)) / 2) := by
+  have hdist :
+      dist (seededHash (PMF.uniformOfFintype Bool)
+          (PMF.pi (fun _ : Unit => PMF.pure (false, false)))
+          (fun s x i => coordHash s (x i)))
+        (PMF.uniformOfFintype (Bool × (Unit → Bool))) = 1 / 2 := by
+    rw [pi_pure_unit]
+    simpa [seededHash, coordHash] using
+      dist_bind_pure_uniformOfFintype_unit_bool (fun _ => false)
+  rw [PMF.uniformOfFintype_prod, hdist]
+  have hsqrt : Real.sqrt (2 * (1 / 8 : ℝ)) = 1 / 2 := by
+    have h : (2 : ℝ) * (1 / 8 : ℝ) = (1 / 2 : ℝ) ^ 2 := by norm_num
+    rw [h, Real.sqrt_sq (by norm_num)]
+  simp only [Fintype.card_unit, Fintype.card_bool, Nat.cast_one, Nat.cast_ofNat, one_mul, hsqrt]
+  norm_num
+
+/-! ### Concrete positive instances over `ZMod 5` and non-i.i.d. sources -/
+
+private instance : Fact (Nat.Prime 5) := ⟨by decide⟩
+
+/-- `(1 + 1) / 5`-universal two-block polynomial hash over `ZMod 5` on `m = 3` samples. -/
+example (source : Fin 3 → PMF (ZMod 5 × ZMod 5))
+    (hmass : ∀ i x, (source i x).toReal ≤ 1 / 25) :
+    dist (seededHash (PMF.uniformOfFintype (ZMod 5)) (PMF.pi source)
+        (fun k x i => polyHash k [(x i).1, (x i).2]))
+      (PMF.uniformOfFintype (ZMod 5 × (Fin 3 → ZMod 5))) ≤
+      3 * Real.sqrt (5 * (1 / 25 : ℝ) + 1) / 2 := by
+  have hpoly : IsUniversalHash (PMF.uniformOfFintype (ZMod 5))
+      (fun k (p : ZMod 5 × ZMod 5) => polyHash k [p.1, p.2])
+      (ENNReal.ofReal ((1 + (1 : ℝ)) / Fintype.card (ZMod 5))) := by
+    have h2 : IsUniversalHash (PMF.uniformOfFintype (ZMod 5))
+        (fun k (m : {m : List (ZMod 5) // m.length ≤ 2}) => polyHash k m) (2 / 5) := by
+      simpa using isUniversalHash_polyHash (F := ZMod 5) 2
+    have hpre := h2.precompose (encode := fun p : ZMod 5 × ZMod 5 => ⟨[p.1, p.2], by simp⟩)
+      (fun p q h => by
+        have h' := congrArg Subtype.val h
+        simp only [List.cons.injEq, and_true] at h'
+        exact Prod.ext h'.1 h'.2)
+    have heq : ENNReal.ofReal ((1 + (1 : ℝ)) / Fintype.card (ZMod 5)) = (2 / 5 : ℝ≥0∞) := by
+      rw [ZMod.card 5]
+      norm_num [ENNReal.ofReal_div_of_pos]
+    rwa [heq]
+  simpa [ZMod.card 5] using
+    hpoly.dist_seededHash_pi_uniformOfFintype_le (by norm_num) source hmass
+
+/-- Two-universal family with non-identically distributed independent samples. -/
+example :
+    dist (seededHash (PMF.uniformOfFintype Bool)
+        (PMF.pi (fun b : Bool =>
+          if b then PMF.uniformOfFintype (Bool × Bool)
+          else (PMF.uniformOfFintype Bool).map (false, ·)))
+        (fun s x i => coordHash s (x i)))
+      ((PMF.uniformOfFintype Bool).bind
+        (fun s => (PMF.uniformOfFintype (Bool → Bool)).map (s, ·))) ≤
+      Real.sqrt (2 * (1 / 4 : ℝ)) / 2 + Real.sqrt (2 * (1 / 2 : ℝ)) / 2 := by
+  have h := coord_twoUniversal.leftover_hash_pi (fun b : Bool =>
+    if b then PMF.uniformOfFintype (Bool × Bool)
+    else (PMF.uniformOfFintype Bool).map (false, ·))
+  have hcp_false : collisionProbability
+      ((PMF.uniformOfFintype Bool).map (fun b => (false, b))) = 1 / 2 := by
+    rw [collisionProbability_map_of_injective _ _ (fun _ _ h => (Prod.mk.injEq _ _ _ _).mp h |>.2),
+      collisionProbability_uniform]
+    norm_num
+  simpa [Fintype.sum_bool, collisionProbability_uniform, hcp_false] using h
 
 end CslibFrontierTests.UniversalHash

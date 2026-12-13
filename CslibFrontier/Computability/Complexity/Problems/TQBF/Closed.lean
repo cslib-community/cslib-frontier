@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
@@ -118,14 +119,14 @@ open _root_.Turing _root_.Turing.MultiTapeTM Cslib.Logic.PL ComputableInPolyTime
 /-- A step of the scan for a fixed kind of token is polynomial-time. -/
 private theorem freeVarStepAt_pt (k : QBF.Kind) :
     ComputableInPolyTime (fun p : List (List ℕ) × (QBF.Kind × ℕ) =>
-      QBF.freeVarStepAt k p.2.2 p.1) (encPair (encList (encList encNat)) encToken)
+      QBF.freeVarStepAt k p.2.2 p.1) (encProd (encList (encList encNat)) encToken)
       (encList (encList encNat)) := by
   cases k <;> simp only [QBF.freeVarStepAt] <;> fun_prop
 
 /-- A step of the scan is polynomial-time. -/
 private theorem freeVarStep_pt :
     ComputableInPolyTime (fun p : List (List ℕ) × (QBF.Kind × ℕ) =>
-      QBF.freeVarStep p.1 p.2) (encPair (encList (encList encNat)) encToken)
+      QBF.freeVarStep p.1 p.2) (encProd (encList (encList encNat)) encToken)
       (encList (encList encNat)) :=
   finite_cases (tagEncoding := encKind) (tag := fun p : List (List ℕ) × (QBF.Kind × ℕ) => p.2.1)
     (branch := fun k p => QBF.freeVarStepAt k p.2.2 p.1) (by fun_prop) freeVarStepAt_pt
@@ -161,7 +162,7 @@ private theorem computableInPolyTime_foldl_freeVarStep :
   refine foldlWith_of_bounded_growth (encA := encToken) (encL := encList encToken)
     (encP := encBool) (step := fun (_ : Bool) => QBF.freeVarStep)
     (par := fun _ => false) (const false) (by fun_prop) (const [])
-    (freeVarStep_pt.comp ((fst (encPair encBool _) encToken).snd'.prod (snd _ _)))
+    (freeVarStep_pt.comp ((fst (encProd encBool _) encToken).snd'.prod (snd _ _)))
     (growth := fun φ => 4 * (encQBF φ).length + 3) (by growth_poly) fun φ stack t ht => ?_
   have := length_freeVarStep_le stack t
   have := length_le_encList_of_mem encToken (List.mem_reverse.mp ht)

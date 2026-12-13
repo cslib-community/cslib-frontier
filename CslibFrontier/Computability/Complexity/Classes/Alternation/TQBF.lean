@@ -252,11 +252,11 @@ section Reduction
 variable {α : Type} (enc : α ↪ List Bool) (p : Polynomial ℕ)
 
 /-- **The reduction of a game to `TQBF`**: the formula of the game of `2 * p (enc a).length` moves
-on the Cook–Levin tableau of a machine `tmV`, on the input `frame (enc a)` and the moves, unrolled
+on the Cook–Levin tableau of a machine `tmV`, on the input `delimit (enc a)` and the moves, unrolled
 for `cV * (2 * (enc a).length + 2 * p (enc a).length + 2) ^ dV` steps. -/
 noncomputable def gameReduce {kV : ℕ} {StateV : Type} [Fintype StateV] [DecidableEq StateV]
     (tmV : MultiTapeTM kV Bool StateV) (cV dV : ℕ) (a : α) : QBF ℕ :=
-  gameFormula (CookLevin.tableau tmV (frame (enc a)) (2 * p.eval (enc a).length)
+  gameFormula (CookLevin.tableau tmV (delimit (enc a)) (2 * p.eval (enc a).length)
     (cV * (2 * (enc a).length + 2 * p.eval (enc a).length + 2) ^ dV)) (p.eval (enc a).length)
 
 variable {enc p}
@@ -268,8 +268,8 @@ condition `V (a, ·)`. -/
 theorem gameReduce_mem_TQBF_iff {V : α × List Bool → Bool} {kV : ℕ} {StateV : Type}
     [Fintype StateV] [DecidableEq StateV] {tmV : MultiTapeTM kV Bool StateV} {cV dV : ℕ}
     {sV : α × List Bool → ℕ}
-    (htm : tmV.ComputesFunTidilyInTimeAndSpace (encPair enc encBits) encBool V
-      (fun x => cV * ((encPair enc encBits x).length + 1) ^ dV) sV) (a : α) :
+    (htm : tmV.ComputesFunTidilyInTimeAndSpace (encProd enc encBits) encBool V
+      (fun x => cV * ((encProd enc encBits x).length + 1) ^ dV) sV) (a : α) :
     gameReduce enc p tmV cV dV a ∈ TQBF ↔
       Alternation true (List.replicate (2 * p.eval (enc a).length) 1) fun z => V (a, z) = true := by
   set w := p.eval (enc a).length
@@ -278,12 +278,12 @@ theorem gameReduce_mem_TQBF_iff {V : α × List Bool → Bool} {kV : ℕ} {State
   refine alternation_congr_of_length fun z hz => ?_
   rw [sum_replicate_one] at hz
   have hrun := (htm (a, z)).runFrom_initCfg
-  have hlen : (encPair enc encBits (a, z)).length = 2 * (enc a).length + 2 * w + 1 := by
-    rw [length_encPair, encBits_apply, hz]
+  have hlen : (encProd enc encBits (a, z)).length = 2 * (enc a).length + 2 * w + 1 := by
+    rw [length_encProd, encBits_apply, hz]
     dsimp only; omega
   dsimp only at hrun
-  rw [hlen, encPair_apply, encBits_apply] at hrun
-  have htab := CookLevin.exists_eval_tableau_iff (tm := tmV) (u := frame (enc a))
+  rw [hlen, encProd_apply, encBits_apply] at hrun
+  have htab := CookLevin.exists_eval_tableau_iff (tm := tmV) (u := delimit (enc a))
     (T := cV * (2 * (enc a).length + 2 * w + 2) ^ dV) (z := z)
   rw [hz] at htab
   rw [htab, show 2 * (enc a).length + 2 * w + 2 = 2 * (enc a).length + 2 * w + 1 + 1 by ring,
@@ -321,7 +321,7 @@ unary. -/
 theorem computableInPolyTime_gameFormula {k : ℕ} {State : Type} [Fintype State]
     {tab : γ → CNF (CookLevin.Var k State)} {w : γ → ℕ}
     (htab : Turing.MultiTapeTM.ComputableInPolyTime tab encIn
-      (encList (encList (encPair CookLevin.encVar encBool))))
+      (encList (encList (encProd CookLevin.encVar encBool))))
     (hw : Turing.MultiTapeTM.ComputableInPolyTime w encIn encUnary) :
     Turing.MultiTapeTM.ComputableInPolyTime (fun x => gameFormula (tab x) (w x)) encIn encQBF :=
   computableInPolyTime_of_tokens
@@ -355,7 +355,7 @@ variable {α : Type} {enc : α ↪ List Bool} {p : Polynomial ℕ} {V : α × Li
 
 /-- **Games with a polynomial-time winning condition reduce to `TQBF`.** -/
 private theorem IsGameVerifier.polyTimeReducible
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     (h : IsGameVerifier enc p V A) : PolyTimeReducible enc encQBF A TQBF := by
   obtain ⟨cV, dV, kV, StateV, hfiniteV, tmV, htmV⟩ :=
     Turing.MultiTapeTM.Internal.NormalForm.polyTime hV
@@ -368,7 +368,7 @@ private theorem IsGameVerifier.polyTimeReducible
 /-- **Games of polynomially many moves are decided in polynomial space**: a problem with a
 polynomial-time game verifier is in `PSPACE`. -/
 theorem IsGameVerifier.mem_PSPACE
-    (hV : Turing.MultiTapeTM.ComputableInPolyTime V (encPair enc encBits) encBool)
+    (hV : Turing.MultiTapeTM.ComputableInPolyTime V (encProd enc encBits) encBool)
     (h : IsGameVerifier enc p V A) : A ∈ PSPACE enc := by
   exact (h.polyTimeReducible hV).mem_PSPACE TQBF_mem_PSPACE
 

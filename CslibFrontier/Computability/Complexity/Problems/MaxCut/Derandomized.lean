@@ -88,7 +88,7 @@ private theorem computableInPolyTime_assignVertex :
 /-- Evaluating `scaledUncut` on `(edges, s)` is polynomial-time. -/
 theorem computableInPolyTime_scaledUncut :
     ComputableInPolyTime (fun p : List WeightedEdge × PartialCut => scaledUncut p.1 p.2)
-      (encPair (encList encWeightedEdge) encPartialCut) encNat := by
+      (encProd (encList encWeightedEdge) encPartialCut) encNat := by
   unfold scaledUncut edgeScaledUncut
   fun_prop
 

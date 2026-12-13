@@ -200,28 +200,16 @@ private theorem iterLog_work_le (x k a : ℕ) (ha : a ≤ x) (s : Memory.State) 
 theorem realizes_iterLogProg :
     Realizes .exact (fun (k, x) => iterLogProg k x) WordEncoding.encode WordEncoding.encode
       (fun w _ _ => Fits w 1) (fun (k, x) _ => k * (Nat.log 2 x + 3)) := by
-  have hraw : Realizes .exact (fun d : ℕ × ℕ => iterLogProg d.1 d.2)
-      WordEncoding.encode WordEncoding.encode
-      (fun w d s =>
-        iterationSafe (fun q : (ℕ × ℕ) × ℕ => natLog2Prog q.2)
-          (fun w _ _ => Fits w 1) w d d.1 d.2 s)
-      (fun d s =>
-        iterationWork (fun (q : Unit × ℕ) => natLog2Prog q.2)
-          (fun q _ => Nat.log 2 q.2 + 2) () d.1 d.2 s) := by
-    unfold iterLogProg
-    realize [realizes_natLog2Prog]
-    exact iterationSafe_imp h (fun _ => rfl) (fun _ _ hs => hs)
-  refine (hraw.congr (fun ⟨_, _⟩ => rfl)).consequence_work
-    (fun w d s _ _ _ h1 => ?_) (fun _ d s _ _ _ _ => ?_)
+  realize [realizes_natLog2Prog]
   · rcases d with ⟨k, x⟩
     have hsafe : ∀ n a t,
-        iterationSafe (fun q : (ℕ × ℕ) × ℕ => natLog2Prog q.2)
-          (fun w _ _ => Fits w 1) w (k, x) n a t := by
+        iterationSafe (fun q : Unit × ℕ => natLog2Prog q.2)
+          (fun w _ _ => Fits w 1) w () n a t := by
       intro n
       induction n with
       | zero => intro _ _; trivial
-      | succ n ih => intro _ _; exact ⟨h1, ih _ _⟩
-    exact hsafe k x s
+      | succ n ih => intro _ _; exact ⟨h, ih _ _⟩
+    exact iterationSafe_imp (hsafe k x s) (fun _ => rfl) (fun _ _ hs => hs)
   · rcases d with ⟨k, x⟩
     exact iterLog_work_le x k x le_rfl s
 

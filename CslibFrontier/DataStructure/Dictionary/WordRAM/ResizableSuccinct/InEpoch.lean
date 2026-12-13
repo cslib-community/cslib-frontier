@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.MetaSync
 public import CslibFrontier.Computability.WordRAM.Resizable.Basic
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -65,6 +66,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 open scoped BigOperators ENNReal
+attribute [local wram_arith] epochHashSpace epochQBits epochHashB hashSpace qBits hashB
 
 /-! ## Section 1: Compacted Epoch `1 · OPT` Word-Space and Bit-Space Bounds -/
 
@@ -91,10 +93,7 @@ private theorem compactedEpochWords_pos_le_div_add {U V w N n : ℕ}
     (n * (quotientBits U N + valBits V) + localMetaLen N * effBucketPosBits N +
       globalMetaLen N * globalPtrBits N + (2 * maxTailItems N) * globalPtrBits N) 38
     (2 * N) 1 w
-  unfold offCompItems offDenseToTail offTailToDense offCompGM offCompLM epochHdrWords
-    epochHashSpace epochQBits epochHashB lmSubWords compactedItemWords
-  unfold hashSpace qBits hashB at hh
-  omega
+  wram_omega
 
 /-- **Static `1 · OPT` word-space bound (`compactedEpochWords_le_succinctWords`):**
 whenever `EpochValid U n N` (`n = 0 ∧ N = 0` or `1 ≤ n ≤ N ≤ 4 * n ∧ N ≤ U`), the live compacted

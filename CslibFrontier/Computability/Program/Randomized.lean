@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Program.Assemble
+public import CslibFrontier.Computability.Program.Map
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Randomized structured programs
@@ -28,6 +30,8 @@ when the flat machine implements the sampling operation as a primitive instructi
 
 ## Main results
 
+* `ExecRand.unique`: two successful executions have the same computation.
+* `ExecRand.map`: translate operations, tests and states while preserving every path and its cost.
 * `ExecRand.runRand_assemble`: equality of the clocked flat and structured computations.
 
 The structured semantics and assembly proof generalize those in
@@ -96,6 +100,185 @@ inductive ExecRand : Code I.Op I.Test → I.Data → ProbComp (I.Data × ℕ) �
         let z₁ ← mb
         let z₂ ← ml z₁.1
         pure (z₂.1, z₁.2 + z₂.2 + 2))
+
+/-- A supported path costs zero instructions exactly when the program assembles to an empty list. -/
+theorem ExecRand.steps_eq_zero_iff {evalRand} {c : Code I.Op I.Test} {x : I.Data}
+    {m : ProbComp (I.Data × ℕ)} (h : ExecRand (I := I) evalRand c x m)
+    {z : I.Data × ℕ} (hz : z ∈ m.support) : z.2 = 0 ↔ c.size = 0 := by
+  induction h generalizing z with
+  | skip | op _ | branch_pos _ _ _ | branch_neg _ _ _
+  | loop_exit _ | loop_iter _ _ _ _ _ | loopUntil_exit _ | loopUntil_iter _ _ _ _ _ =>
+    supp_cases hz
+    simp
+  | seq _ _ ih₁ ih₂ =>
+    supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
+    simp [ih₁ hz₁, ih₂ z₁ hz₁ hz₂]
+
+/-- A successful randomized execution uniquely determines its computation, including all
+instruction counts and random queries. -/
+theorem ExecRand.unique {evalRand} {c : Code I.Op I.Test} {x : I.Data}
+    {m m' : ProbComp (I.Data × ℕ)} (h : ExecRand (I := I) evalRand c x m)
+    (h' : ExecRand (I := I) evalRand c x m') : m = m' := by
+  induction h generalizing m' with
+  | skip => cases h'; rfl
+  | op ho =>
+    cases h' with
+    | op ho' => rw [ho] at ho'; cases ho'; rfl
+  | seq _ _ ih₁ ih₂ =>
+    cases h' with
+    | seq h₁' h₂' =>
+      obtain rfl := ih₁ h₁'
+      exact OracleComp.bind_congr_on_support fun z hz => by rw [ih₂ z hz (h₂' z hz)]
+  | branch_pos _ _ ih | branch_neg _ _ ih => cases h' <;> first | contradiction | rw [ih ‹_›]
+  | loop_exit _ | loopUntil_exit _ => cases h' <;> first | rfl | contradiction
+  | loop_iter _ _ _ ihb ihl | loopUntil_iter _ _ _ ihb ihl =>
+    cases h' <;> try contradiction
+    rename_i hl' _ hb'
+    obtain rfl := ihb hb'
+    exact OracleComp.bind_congr_on_support fun z hz => by rw [ihl z hz (hl' z hz)]
+
+/-- The unique successful randomized computation, or the unchanged state at zero cost when
+there is no successful execution. -/
+noncomputable def codeComp (c : Code I.Op I.Test) (x : I.Data) : ProbComp (I.Data × ℕ) :=
+  open Classical in
+  if h : ∃ m, ExecRand evalRand c x m then h.choose else pure (x, 0)
+
+/-- A successful execution determines the canonical computation. -/
+theorem ExecRand.codeComp_eq {evalRand} {c : Code I.Op I.Test} {x : I.Data}
+    {m : ProbComp (I.Data × ℕ)} (h : ExecRand evalRand c x m) : codeComp evalRand c x = m := by
+  classical
+  have hex : ∃ m', ExecRand evalRand c x m' := ⟨m, h⟩
+  unfold codeComp
+  simpa only [hex, ↓reduceDIte] using hex.choose_spec.unique h
+
+/-- Without a successful execution, the canonical computation returns the input at zero cost. -/
+theorem codeComp_eq_of_not_exists {evalRand} {c : Code I.Op I.Test} {x : I.Data}
+    (h : ¬ ∃ m, ExecRand evalRand c x m) : codeComp evalRand c x = pure (x, 0) := by
+  unfold codeComp
+  simp only [h, ↓reduceDIte]
+
+private theorem ExecRand.map_bind {I J : InstructionSet} {evalJ} {state : I.Data → J.Data}
+    {c : Code J.Op J.Test} {m₁ : ProbComp (I.Data × ℕ)} {m₂ : I.Data → ProbComp (I.Data × ℕ)}
+    (extra : ℕ) (ih : ∀ z ∈ m₁.support,
+      ExecRand (I := J) evalJ c (state z.1) ((fun z : I.Data × ℕ => (state z.1, z.2)) <$> m₂ z.1)) :
+    (∀ z ∈ ((fun z : I.Data × ℕ => (state z.1, z.2)) <$> m₁).support,
+      ExecRand evalJ c z.1 (codeComp evalJ c z.1)) ∧
+    (fun z : I.Data × ℕ => (state z.1, z.2)) <$> (do
+      let z₁ ← m₁
+      let z₂ ← m₂ z₁.1
+      pure (z₂.1, z₁.2 + z₂.2 + extra)) = (do
+      let z₁ ← (fun z : I.Data × ℕ => (state z.1, z.2)) <$> m₁
+      let z₂ ← codeComp evalJ c z₁.1
+      pure (z₂.1, z₁.2 + z₂.2 + extra)) := by
+  constructor
+  · intro z hz
+    supp_cases hz with ⟨a, ha, rfl⟩
+    exact (ih a ha).codeComp_eq ▸ ih a ha
+  · simp only [← bind_pure_comp, bind_assoc, pure_bind]
+    refine OracleComp.bind_congr_on_support fun z hz => ?_
+    rw [(ih z hz).codeComp_eq]
+    simp only [← bind_pure_comp, bind_assoc, pure_bind]
+
+/-- Mapping operations, tests and states transports the entire randomized computation, preserving
+its random queries and the exact instruction count of every path. -/
+theorem ExecRand.map {I J : InstructionSet} {op : I.Op → J.Op} {test : I.Test → J.Test}
+    {state : I.Data → J.Data} {evalI evalJ}
+    (hop : ∀ o x m, evalI o x = some m → evalJ (op o) (state x) = some (state <$> m))
+    (htest : ∀ t x, J.Holds (test t) (state x) ↔ I.Holds t x)
+    {c : Code I.Op I.Test} {x : I.Data} {m : ProbComp (I.Data × ℕ)}
+    (h : ExecRand (I := I) evalI c x m) :
+    ExecRand (I := J) evalJ (c.map op test) (state x) ((fun z => (state z.1, z.2)) <$> m) := by
+  induction h with
+  | skip =>
+    simpa only [Code.map, map_pure] using ExecRand.skip (I := J) (evalRand := evalJ) (x := _)
+  | op ho =>
+    simpa only [Code.map, Functor.map_map] using ExecRand.op (hop _ _ _ ho)
+  | @seq _ c₂ _ _ _ _ _ ih₁ ih₂ =>
+    obtain ⟨hc, he⟩ := map_bind (c := c₂.map op test) 0 ih₂
+    simp only [Nat.add_zero] at he
+    simpa only [Code.map, he] using ExecRand.seq ih₁ hc
+  | branch_pos hc _ ih =>
+    simpa only [Code.map, Functor.map_map] using
+      ExecRand.branch_pos (neg := Code.map op test _) ((htest _ _).mpr hc) ih
+  | branch_neg hc _ ih =>
+    simpa only [Code.map, Functor.map_map] using
+      ExecRand.branch_neg (pos := Code.map op test _) (fun ht => hc ((htest _ _).mp ht)) ih
+  | loop_exit hc =>
+    simpa only [Code.map, map_pure] using
+      ExecRand.loop_exit (body := Code.map op test _) (fun ht => hc ((htest _ _).mp ht))
+  | loopUntil_exit hc =>
+    simpa only [Code.map, map_pure] using
+      ExecRand.loopUntil_exit (body := Code.map op test _) ((htest _ _).mpr hc)
+  | loop_iter hc _ _ ihb ihl =>
+    obtain ⟨hcont, he⟩ := map_bind 2 ihl
+    simpa only [Code.map, he] using ExecRand.loop_iter ((htest _ _).mpr hc) ihb hcont
+  | loopUntil_iter hc _ _ ihb ihl =>
+    obtain ⟨hcont, he⟩ := map_bind 2 ihl
+    simpa only [Code.map, he] using
+      ExecRand.loopUntil_iter (fun ht => hc ((htest _ _).mp ht)) ihb hcont
+
+namespace ExecRand
+
+variable {evalRand : I.Op → I.Data → Option (ProbComp I.Data)} {x : I.Data}
+  {m first : ProbComp (I.Data × ℕ)} {c₁ c₂ body : Code I.Op I.Test} {t : I.Test}
+
+/-- Decompose the computation of a successful sequence into the prefix and its continuations. -/
+theorem seq_inv (h : ExecRand evalRand (.seq c₁ c₂) x m) :
+    ∃ (m₁ : ProbComp (I.Data × ℕ)) (m₂ : I.Data → ProbComp (I.Data × ℕ)),
+      ExecRand evalRand c₁ x m₁ ∧ (∀ z ∈ m₁.support, ExecRand evalRand c₂ z.1 (m₂ z.1)) ∧
+      m = (do let z₁ ← m₁; let z₂ ← m₂ z₁.1; pure (z₂.1, z₁.2 + z₂.2)) := by
+  cases h with
+  | seq h₁ h₂ => exact ⟨_, _, h₁, h₂, rfl⟩
+
+/-- A successful branch executes its positive arm when the test holds. -/
+theorem exists_branch_pos (h : ExecRand evalRand (.branch t c₁ c₂) x m) (ht : I.Holds t x) :
+    ∃ arm, ExecRand evalRand c₁ x arm := by
+  cases h with
+  | branch_pos _ h => exact ⟨_, h⟩
+  | branch_neg hn _ => contradiction
+
+/-- A successful branch executes its negative arm when the test fails. -/
+theorem exists_branch_neg (h : ExecRand evalRand (.branch t c₁ c₂) x m) (ht : ¬I.Holds t x) :
+    ∃ arm, ExecRand evalRand c₂ x arm := by
+  cases h with
+  | branch_pos hp _ => contradiction
+  | branch_neg _ h => exact ⟨_, h⟩
+
+/-- When the loop test holds, the loop continues from every supported outcome of its body. -/
+theorem loop_continuation (h : ExecRand evalRand (.loop t body) x m) (ht : I.Holds t x)
+    (hb : ExecRand evalRand body x first) {z} (hz : z ∈ first.support) :
+    ∃ next, ExecRand evalRand (.loop t body) z.1 next := by
+  cases h with
+  | loop_exit hn => contradiction
+  | loop_iter _ hb' hl => obtain rfl := hb.unique hb'; exact ⟨_, hl z hz⟩
+
+end ExecRand
+
+/-- A deterministic execution gives a pure randomized computation when every successful
+deterministic operation has that pure interpretation. -/
+theorem Exec.execRand {evalRand} {c : Code I.Op I.Test} {x y : I.Data} {n : ℕ}
+    (h : Exec I c x y n)
+    (det : ∀ o a b, I.eval o a = some b → evalRand o a = some (pure b)) :
+    ExecRand (I := I) evalRand c x (pure (y, n)) := by
+  induction h with
+  | skip => exact ExecRand.skip
+  | @op o a b ho =>
+    simpa only [map_pure] using ExecRand.op (I := I) (evalRand := evalRand) (det o a b ho)
+  | @seq c₁ c₂ x y z m n _ _ ih₁ ih₂ =>
+    simpa only [pure_bind] using ExecRand.seq ih₁ (m₂ := fun _ => pure (z, n)) fun _ hz' =>
+      (OracleComp.eq_of_mem_supportWith_pure hz').symm ▸ ih₂
+  | branch_pos hc _ ih =>
+    simpa only [map_pure] using ExecRand.branch_pos hc ih
+  | branch_neg hc _ ih =>
+    simpa only [map_pure] using ExecRand.branch_neg hc ih
+  | loop_exit hc => exact ExecRand.loop_exit hc
+  | loopUntil_exit hc => exact ExecRand.loopUntil_exit hc
+  | @loop_iter c body x y z m n hc _ _ ihb ihl =>
+    simpa only [pure_bind] using ExecRand.loop_iter hc ihb (ml := fun _ => pure (z, n))
+      fun _ hz' => (OracleComp.eq_of_mem_supportWith_pure hz').symm ▸ ihl
+  | @loopUntil_iter c body x y z m n hc _ _ ihb ihl =>
+    simpa only [pure_bind] using ExecRand.loopUntil_iter hc ihb (ml := fun _ => pure (z, n))
+      fun _ hz' => (OracleComp.eq_of_mem_supportWith_pure hz').symm ▸ ihl
 
 /-- A randomized interpretation of a flat machine. The running configurations use the
 flat program counter and data. A machine may also have halted or faulted configurations. -/

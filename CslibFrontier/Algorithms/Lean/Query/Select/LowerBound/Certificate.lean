@@ -11,8 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Query.Select.SecondMin.Certificate
 public import Mathlib.Logic.Relation
 import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.List.Nodup
+import CslibFrontier.Foundations.Data.List.Finset
 
 /-!
 # Comparison certificates and order duality for general-rank selection
@@ -97,7 +96,9 @@ private theorem filter_eq_insert_filter_ne [DecidableEq α] {xs : List α} {m : 
     · exact ⟨hxm ▸ hm, hxm ▸ hPm⟩
     · exact ⟨hx, hPx⟩
 
-private theorem card_lt_and_gt_of_isOrderStatistic {r : α → α → Prop} [DecidableRel r]
+/-- The rank-`k` order statistic `m` of a duplicate-free list `xs` has exactly `k` keys of `xs`
+strictly below it and `xs.length - 1 - k` strictly above it. -/
+theorem card_lt_and_gt_of_isOrderStatistic {r : α → α → Prop} [DecidableRel r]
     [IsLinearOrder α r] [DecidableEq α] {xs : List α} (hxs : xs.Nodup) {k : ℕ} {m : α}
     (hstat : xs.IsOrderStatistic r k m) :
     (xs.toFinset.filter fun x => x ≠ m ∧ r x m).card = k ∧
@@ -476,16 +477,12 @@ theorem SelectsRankOn.length_sub_one_add_crossing_le_countQueries [DecidableEq �
         refine List.mem_toFinset.mpr (List.mem_map.mpr ⟨(y, b), List.mem_filter.mpr ⟨hT, ?_⟩, ?_⟩)
         · simp [isHi, hne.symm, hnry, hrmb]
         · simp [hiKey, hnry]
-  have hk_le : k ≤ (T.filter isLo).length := by
-    calc k = (xs.toFinset.filter fun x => x ≠ m ∧ r x m).card := hcard_lo.symm
-      _ ≤ ((T.filter isLo).map loKey).toFinset.card := Finset.card_le_card hsub_lo
-      _ ≤ ((T.filter isLo).map loKey).length := List.toFinset_card_le _
-      _ = (T.filter isLo).length := List.length_map _
-  have hhi_le : xs.length - 1 - k ≤ (T.filter isHi).length := by
-    calc xs.length - 1 - k = (xs.toFinset.filter fun y => y ≠ m ∧ r m y).card := hcard_hi.symm
-      _ ≤ ((T.filter isHi).map hiKey).toFinset.card := Finset.card_le_card hsub_hi
-      _ ≤ ((T.filter isHi).map hiKey).length := List.toFinset_card_le _
-      _ = (T.filter isHi).length := List.length_map _
+  have hk_le : k ≤ (T.filter isLo).length :=
+    hcard_lo.symm.trans_le <| (Finset.card_le_length_of_subset fun x hx =>
+      List.mem_toFinset.mp (hsub_lo hx)).trans_eq (List.length_map _)
+  have hhi_le : xs.length - 1 - k ≤ (T.filter isHi).length :=
+    hcard_hi.symm.trans_le <| (Finset.card_le_length_of_subset fun y hy =>
+      List.mem_toFinset.mp (hsub_hi hy)).trans_eq (List.length_map _)
   have hk_lt := hstat.lt_length
   have hlenT : T.length = p.countQueries oracle := LEQuery.length_queriedPairs oracle p
   refine ⟨m, hm, hstat, ?_⟩

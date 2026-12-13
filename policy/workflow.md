@@ -32,17 +32,7 @@ and distinct ownership, branches and mutable build outputs. The delegating agent
 work and brings it to completion. When review or integration is the bottleneck, prioritize
 requested fixes, reviews and landing existing work before starting more PRs.
 
-### Backpressure and tending
-
-A coordinator does not start or commission new pull-request work, its own or a worker's, while
-more than ten of its fleet's open pull requests need the fleet's own action. A pull request needs
-the fleet's action when a review has requested changes and any requested item is still
-outstanding, when it conflicts with `main`, when a required check fails,
-or when it is approved for its current head, has no hold and is not queued. A draft converted
-for an unanswered request for changes (worker rule 6) still counts. Other drafts and pull
-requests waiting for someone else's review, including a delta review of a complete fix, do not
-count. The number is a ceiling, not a target;
-the point is that finishing work in flight comes before starting more.
+### Tending
 
 A person running several coordinators names one of them the fleet's **tender**. The tender works
 the reactive loop in short turns, so that new requests reach it promptly: released pull requests
@@ -80,42 +70,87 @@ worsening another, or it says what it traded. Two further goals count:
 - **robustness:** proofs that survive Mathlib and CSLib bumps, with fewer brittle tactics and
   `maxHeartbeats` overrides.
 
-Each improvement names its target: a Parallel-definition, Duplicate-statement or
+Each improvement names its target: a long proof ranked by
+`python3 scripts/proof_lengths.py --path <dir> --top N`
+([Targeting long proofs](#targeting-long-proofs)); a Parallel-definition, Duplicate-statement or
 Repeated-proof-block notice; a slow or hub module; an entry in a ratchet baseline or
 `scripts/heartbeat_allowlist.txt`; or friction met in recent work. It states its evidence:
-heartbeats before and after (`count_heartbeats in`, not wall-clock time), or what a reader no
-longer has to work out. Prefer code another fleet wrote, carry each change through to its
-clients, and preserve statements and exports. Proof length alone is not a target, and personal
-preference does not justify rewriting a clear argument
+heartbeats before and after (`count_heartbeats in` on the target declaration — never left committed —
+or `lake env lean -Dprofiler=true`; when reporting whole-file warm `lake env lean` checking time
+instead, note shared-host noise and never report cold build time), before/after proof-body lines
+(`python3 scripts/proof_lengths.py --file-totals origin/main`), or what a reader no longer has to
+work out. Prefer code another fleet wrote, carry each change through to its clients, and preserve
+statements and exports. A shorter proof of the same statement is an improvement if it is as clear
+and robust; a personal preference does not justify rewriting
 ([Improving library ergonomics](#improving-library-ergonomics)).
 
 There is no automated gate, and reviewers are not required to flag a fleet's share on feature pull
 requests; coordinators track their own fleet's share and may raise a sustained shortfall as an
 advisory note.
 
-Use issues for substantial tasks, dependencies and remaining objectives; a small fix may use its
-PR as the durable task record. Search existing issues and PRs before creating a duplicate.
-Record smaller delegated subtasks in the parent task. Split work into independently useful,
-reviewable changes; batch closely related mechanical fixes when they share a contract and
-validation. Do not create a separate issue or PR for each incidental cleanup.
+Search issues and PRs for ownership; use an issue with closure criteria for larger work needing
+coordination, keeping delegated subtasks in the parent. If a fix is as easy as filing an issue,
+open only the PR. Batch related repairs with shared validation; track unverified leads privately.
+
+#### Closing the loop: post-mortems and front-door hardening
+
+Cleaning up existing code only pays off permanently when recurring defect classes are also stopped
+at the front door. Treat maintenance as a recurring **improvement → post-mortem → front-door
+hardening** loop: after a batch of improvement or refactoring pull requests lands (such as a
+[long-proof triage](#targeting-long-proofs) wave or cross-area cleanup), coordinators and
+contributors review the recurring review findings, repeated `private` helpers and common authoring
+mistakes across the batch (for example, patterns that motivated
+[Authoring and compressing long proofs](#authoring-and-compressing-long-proofs)):
+
+- **Upstream shared combinators.** Promote cross-cutting helpers and proof combinators that
+  recurred across independent pull requests into their natural low-fan-out topic modules
+  ([Placement and reuse](#placement-and-reuse),
+  [Small facts are shared](taste.md#small-facts-are-shared)) and migrate sibling callers so later
+  authors reuse them instead of re-proving local copies.
+- **Harden the front door.** Fold recurring review findings into concrete gates—tightening
+  [Review cycle](review.md#review-cycle), [Review record](review.md#review-record) or authoring
+  guidance, and adding or extending deterministic checks in `scripts/` (with unit tests) where a
+  defect class is mechanically detectable—so later pull requests catch those defects automatically
+  or at first review instead of accumulating cleanup debt.
+
+Keep each hardening change focused on recurring problems, updating linked guidance together and
+preferring a sharper existing rule or check over adding an exception
+([Staying current with these instructions](#staying-current-with-these-instructions)).
+
+**Fencing autonomous hardening loops and meta-directory growth:**
+
+- **No unbounded hardening loops.** Never run unbounded or multi-round autonomous script- or
+  tooling-hardening loops (including repeated regex, parser, or static-check hardening waves over
+  `scripts/` or `tools/`).
+- **Maintainer sign-off for net-positive meta-directory changes.** Measure net diff
+  (`insertions - deletions`) across the combined path set
+  `{scripts/, tools/, policy/, AGENTS.md, .agents/}` against the PR's base (`main`, or the lower
+  head for a stacked layer), independent of edits elsewhere in the repository. When that
+  meta-directory subtotal is net-positive, propose the change in an issue or draft PR and do not
+  queue or land it until a human maintainer records explicit authorization in the PR thread or its
+  linked issue (a maintainer `APPROVED` review or explicit sign-off comment cited in the PR).
+- **Necessary-fix exception.** Strictly scoped repairs for broken CI, workflows, or tool bugs that
+  do not introduce a new check, advisory rule, or multi-file hardening pass are exempt from prior
+  maintainer sign-off (unless a maintainer posts a `HOLD`). Net-zero and net-negative cleanups,
+  simplifications, and reverts are also exempt.
+- **Required author and review gates remain.** Maintainer sign-off authorizes scope only; the
+  author's self-check/validation and independent non-author review (`**APPROVE**` under
+  [Review cycle](review.md#review-cycle)) are still required before queueing.
 
 ### Completion and scope
 
-Code quality is part of the acceptance criteria. Authors must resolve avoidable duplication,
-unnecessary proof plumbing, misplaced shared infrastructure and incomplete migration cleanup
-affecting their changes and clients before requesting approval. Passing CI or preserving theorem
-statements does not discharge this work. Deferral is exceptional under
-[Improving library ergonomics](#improving-library-ergonomics).
+Code quality is part of acceptance: before requesting approval, resolve avoidable duplication,
+unnecessary proof plumbing, misplaced shared infrastructure, and incomplete migration cleanup in
+your changes and clients. Passing CI or preserving statements does not discharge this; deferral is
+exceptional under [Improving library ergonomics](#improving-library-ergonomics).
 
-Optimize for trustworthy, reusable results, not the number of closed issues or merged PRs.
-Correct statements that are faithful to their sources take priority over forward progress. When
-the two conflict, fix the statement or the name, even if the milestone slips; do not land a weaker
-result under the name of the stronger one
-([Faithful headlines](statements.md#faithful-headlines)).
-When narrowing a task, preserve its original objective and record the bounded deliverable and
-remaining gap prominently. A restricted model, conditional result, or partial theorem does not
-complete a broader objective. Do not silently retitle an ambitious issue into an easier completed
-task.
+Optimize for trustworthy, reusable results, not closed-issue or merged-PR counts. Correct,
+source-faithful statements take priority over forward progress: when they conflict, fix the
+statement or name even if the milestone slips, and never land a weaker result under the stronger
+name ([Faithful headlines](statements.md#faithful-headlines)). When narrowing a task, preserve the
+original objective and state the bounded deliverable and remaining gap prominently; a restricted
+model, conditional result, or partial theorem does not complete a broader objective, and never
+silently retitle an ambitious issue into an easier completed task.
 
 Distinguish these dispositions in the issue:
 
@@ -124,17 +159,17 @@ Distinguish these dispositions in the issue:
 - **Not planned (dropped):** work is intentionally stopped; preserve its results, explain what
   remains unproved, and remove the direction from `ROADMAP.md`, which has no deferred tier.
 
-Close a milestone issue as completed when its own criteria are met. Keep the broader objective
-open, or, when authorized to drop it, close it as not planned and link the completed milestone.
-PR descriptions must distinguish mathematical progress from infrastructure, refactoring, and
-documentation progress.
+At landing, close a completed milestone with its merged PR and link any broader objective.
+Use a PR closing keyword only if it completes the issue's full scope. Close duplicates with a link
+to the canonical issue after carrying over any distinct evidence or remaining work. Keep unresolved
+objectives in one tracker. When authorized to drop a track, close it as not planned with the reason
+and links to results and source notes. A released claim alone leaves the issue scope open.
+PR descriptions distinguish mathematical results from infrastructure, refactoring and documentation.
 
 ### Workers
 
-1. Before substantial implementation, claim the existing issue or create one with concrete scope
-   and completion criteria. Identify your agent/session and branch in the task record; assign
-   the issue when possible. For a small fix, record this in the PR instead. A shared GitHub
-   account does not identify the active agent.
+1. Before substantial implementation, check ownership and claim any existing task. Record the
+   scope, agent/session and branch in the larger task’s issue or the repair PR.
 2. Update the task when scope changes, a blocker needs help, work is handed off, or you stop.
    Give the state and next step, linking code or evidence. Keep unchanged polling and internal
    agent discussion out of public threads. Do not promise unattended updates after stopping.
@@ -154,9 +189,11 @@ documentation progress.
    ownership, that direction controls for that session. Whoever takes over preserves the earlier work and its
    credit, builds on it where it is sound, and says what was carried over. A returning owner
    rebases onto the result and raises anything it lost.
-4. Implement, self-review and validate. Explain the change in the docstring's mapping from
-   statement to source and in the PR description, not in the manual's reference chapters. Update
-   a procedure page or registry when the change alters what it says
+4. Implement, self-review
+   ([Authoring and compressing long proofs](#authoring-and-compressing-long-proofs)) and
+   validate. Explain the change in the docstring's mapping from statement to source and in the PR
+   description, not in the manual's reference chapters. Update a procedure page or registry when
+   the change alters what it says
    ([Maintaining the manuals](../CONTRIBUTING.md#maintaining-the-manuals)).
 5. Open a PR with validation and limitations; link its issue when there is one and request
    coordinator review. Record the handoff once. Awaiting review is not abandoned work. Keep
@@ -178,12 +215,14 @@ Reviewing submitted PRs is the highest priority. Keep reviews moving alongside o
 
 When choosing work, give simplification and usability real priority alongside new mathematics,
 within the fleet's [improvement share](#improvement-share): replacing repeated proof plumbing with
-a small lemma, finishing a migration and removing what it superseded, removing unused
-scaffolding, fixing recurring build or search problems, and making results easy to find, import
-and apply. Choose these from the friction met during ongoing work,
-and carry each improvement through to the clients that benefit. In review, ask what the next
-person will no longer have to figure out; the answer should be visible in the code, examples or
-tooling.
+a small lemma, [triaging and fixing long proofs](#targeting-long-proofs), finishing a migration and
+removing what it superseded, removing unused scaffolding,
+[closing the loop](#closing-the-loop-post-mortems-and-front-door-hardening) on recurring review
+findings, fixing recurring build or search problems, and making results easy to find, import and
+apply. Choose these from the friction met during ongoing
+work and from `scripts/proof_lengths.py --path <dir> --top N`, and carry each improvement through to the clients
+that benefit. In review, ask what the next person will no longer have to figure out; the answer
+should be visible in the code, examples or tooling.
 
 - Read the PR and existing reviews. Arrange review of uncovered questions under
   [Review cycle](review.md#review-cycle); do not commission a fresh review merely because a new coordinator arrived.
@@ -287,8 +326,9 @@ claim, models, encodings, quantifiers and independent resource bounds when simpl
 Require a concrete benefit from a proposed alternative: representative checked usage or a focused
 proof comparison explaining what becomes clearer or easier. Prefer the smallest generally useful
 change that fits the mathematical API and upstream design. Challenge speculative abstractions and
-arbitrary conventions; proof length alone is not a finding, and a personal preference does not
-justify rewriting an otherwise clear argument.
+arbitrary conventions; a personal preference does not justify rewriting a clear argument. Length is
+a reason to look for a shorter proof, and a shorter checked proof is a finding
+([review record](review.md#review-record), *Proofs*).
 
 Defer cleanup only when a specific technical dependency or independently substantial redesign
 prevents completing it with the PR. The reviewing coordinator must explicitly accept the reason,
@@ -301,6 +341,104 @@ Keep the evidence proportional. A small improvement needs a short explanation an
 client; broader API changes need representative affected clients and an in-repository migration
 plan. Investigate elaboration time and other performance costs when material, without requiring
 a benchmark campaign or separate design study for every small improvement.
+
+### Authoring and compressing long proofs
+
+Before writing a coordinate-heavy proof or multi-branch construction, check whether `wlog`, direct
+induction or an existing Mathlib/CSLib API avoids explicit indexing or packing. Before requesting
+review, inspect every added or lengthened proof over `60` lines
+([Library quality standard](../CONTRIBUTING.md#library-quality-standard),
+[Review record](review.md#review-record), which requires explicit route/facts/tactics answers
+over `100` lines). When `python3 -B scripts/proof_lengths.py --base origin/main` flags a proof
+over `200` lines, run a focused post-green cleanup pass—factoring mirrored branches, dropping dead
+`have`s and unused hypotheses, and closing routine steps with Mathlib lemmas or `omega`, `ring`,
+`positivity`, `gcongr` or `grind`—while leaving essential arguments intact and staging new `.lean`
+files first (`--base` ignores untracked files).
+
+### Targeting long proofs
+
+Large proofs are a high-yield source of structural improvements, not a metric to game. When
+choosing refactoring work (including for a fleet's [improvement share](#improvement-share)), rank
+candidates in one area with `python3 scripts/proof_lengths.py --path CslibFrontier/<Area> --top 30`
+(or omit `--path` for a whole-library scan). Before inspecting targets, check active work so fleets
+do not collide or re-triage the same files: list open pull requests with
+`gh pr list --state open --limit 300 --json number,isDraft,title,files` (the default limit of 30
+misses most open PRs), skipping proofs covered by open non-draft PRs or active drafts targeting the
+same proof (a stale broad draft touching dozens of files need not block an unrelated target), and
+check `git log -n 30 --grep='^refactor' --oneline -- <dir>` and recent PRs' "what remains long"
+notes before re-examining a recently refactored file.
+
+**Triage in a read-only batch before editing.** Separate classification from implementation: group
+sibling declarations in the same file or directory so a batch covers distinct files and causes (and
+count already-split single-use `_aux` chains with their caller), account for where the lines go,
+and classify each candidate as *bad (incidental) length*, *essential length* or *blocked on an
+out-of-scope API change*. Classify as *bad (incidental)* only when the root cause explains a
+substantial share of the proof, not minor local polish (roughly 10–20% on an essential argument
+with no siblings). Skipping essential and API-blocked proofs is an expected triage outcome, not a
+failure; assign or start implementation only on proofs already diagnosed as long for bad reasons,
+rather than sending a worker blindly at one proof where sunk-cost bias invites churn. Record `essential` and `API-blocked` diagnoses near the top of an area with their commit SHA and a
+one-line reason in an area triage issue or comment (opening one if none exists, rather than a
+checked-in allowlist) so later passes skip them.
+
+Incidental causes worth fixing:
+
+- **Wrong representation, coordinate system or route.** Reindexing onto `Fin` or offset coordinates
+  instead of the natural type or subtype; proving continuity, bounds, bijections or equivalences by
+  hand (`ε–δ`, explicit matrices, cyclic rotations, tracked per-term exponents) where compactness,
+  a linear map, a direct transfer, a simulation or one common base gives the same result directly.
+- **Bypassed library machinery or automation.** Manual resource, probability or game-hop proofs
+  where `realize_ppt`, `ppt`, `polytime`, `option_match_to_elim`, `sum_match_to_elim`, `pmf_swap`,
+  `peel_binds`, `game_trans` or `enc_len` apply (and manual UC port/decoder tuples where
+  `PortCodec` commands `dec_structure`, `dec_inductive`, `port_equiv` apply; see
+  [Certify strict PPT and UC oracle handlers](../manual/workflows/probabilistic-workflows.md#certify-strict-ppt-and-uc-oracle-handlers));
+  manual
+  `ExecWithin`, loop, `ValidHistory`, memory-frame or register-preservation plumbing where
+  `FramedTriple`, `FramedLoop` ([Algorithms are programs](../CONTRIBUTING.md#algorithms-are-programs)),
+  `wram_fold`, `wram_call … framed`, `Block.HoldsList` or `CostBoundedStep` apply; hand-rolled
+  inductions, combinatorics, graph or algebra arguments that Mathlib, CSLib, this library's lemmas
+  or its [tactics](../manual/design-and-assurance/automation.md#find-the-tactic-for-a-goal) already
+  cover. In read-only triage, check the tactic's rule set or a working client and mark automation
+  wins as source-checked; a worker assigned one may still stop and report the missing rule or API
+  gap if Lean elaboration reveals a real blocker.
+- **Unfactored symmetry, duplicated branches or unnamed local structure.** Mirrored cases
+  (left/right, upper/lower, floor/ceiling, signs, two near-identical constructions) proved
+  separately instead of parameterized once; an invariant, setup or step equation restated inline
+  across fields or copied `_aux` helpers; an invariant that splits a special first or base case
+  instead of unifying it (for example with `Option`) or carries derivable fields. If several
+  conclusions depend on the same case split, prove them together in each case. If only a few
+  fields of an invariant differ, share the uniform fields across the branches and prove the
+  remaining fields case by case.
+- **Tactic and arithmetic verbosity.** Hand monotonicity or order ladders, `Finset.sum_bij` without
+  an explicit inverse (`sum_nbij'` or `card_equiv`), per-conjunct rewrites, or `erw` from
+  unnormalized types where `simp`, `omega`, `linarith`, `nlinarith`, `gcongr`, `grind` or
+  `fun_prop` close the step cleanly.
+
+**Leave essentially long and API-blocked proofs alone.** Do not force-shorten a proof whose lines
+come from a genuine multi-step mathematical argument with no cleaner route, a necessary record or
+witness construction, or genuinely asymmetric cases. Additive helpers in the same area or a
+low-fan-out topic module are in scope; changing another module's public representation or
+signature, editing high-fan-in hub or tactic modules (`>= 500` importers), or adding missing
+framework theorems in another layer is an out-of-scope API gap—leave the blocked portion alone and
+record the gap as a follow-up note or issue rather than adding local glue (for mixed proofs,
+refactor only if the local incidental share justifies a PR on its own). Never split a long proof
+into single-use `_aux` helpers with no independent meaning—or move proof blocks into `def` or
+`instance` bodies—just to lower one declaration's count, and never compress lines with `;` or
+opaque `simpa` blocks at the cost of clarity, robustness or elaboration time.
+
+**Fix the root cause and its siblings.** Replace the underlying representation, invariant or
+missing lemma rather than applying surface edits, and apply the same fix to sibling proofs in the
+file or directory that share the cause. Promote a private helper or extract a small shared lemma
+when a second module uses it, delete helpers and imports left unused, and preserve public
+statements, models, encodings, resource bounds and exports (apart from removing a verified
+duplicate and updating its callers, or adding a genuinely reusable shared lemma).
+
+**Report the diagnosis and whole-file effect.** In the PR description, state what made the proof
+long, the structural change, before/after proof-body lines for both the target declaration and
+every touched or added file (`python3 scripts/proof_lengths.py --file-totals origin/main`, so lines
+moved into helpers are visible), elaboration cost (`count_heartbeats in` on the target declaration —
+never left committed — or `lake env lean -Dprofiler=true` / warm checking time noting host noise),
+and a brief rationale for every refactored proof remaining over 100 lines explaining why it was left
+alone (essential argument or out-of-scope API gap).
 
 ### Check the API through its callers
 

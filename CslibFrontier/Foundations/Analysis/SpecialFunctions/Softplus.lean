@@ -10,10 +10,13 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sigmoid
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Calculus.Taylor
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
 # Softplus and the logistic transport cost
@@ -23,6 +26,10 @@ Its perspective `transportCost r t = r softplus (t / r)` is the cost of supplyin
 `t` from distance `r` in the weighted spectral prices of [OpenAI2026HamiltonianPermanent, §11].
 At `r = 1` its derivative in `r` is `softplusEntropy t = softplus t - t σ(t)`, the binary entropy
 in nats of `σ(t)`.
+
+For a single column at a unit site with bias `θ`, the threshold rank at `s` is
+`Real.sigmoid (θ - s)` [OpenAI2026HamiltonianPermanent, §8]. Integrating it over
+`[0, ∞)` recovers the unit-site budget `A(1, θ) = Real.softplus θ`.
 
 The main estimate is a second-order expansion in the distance:
 for `1/2 ≤ r ≤ 2`,
@@ -36,17 +43,24 @@ with the envelope `ψ(t) = (1 + t²) e^{-|t|/2}` (`Real.transportCost_le`). The 
 
 ## Main results
 
+* `Real.transportCost_neg_le_exp`, `Real.softplusEntropy_div_le_exp` and
+  `Real.transportCost_second_le_exp` give explicit decay estimates for one transport
+  slot in the proof of [OpenAI2026HamiltonianPermanent, Theorem 11.2].
 * `Real.transportCost_le`: the second-order expansion in the distance.
 * `Real.softplusEntropy_le_envelope`, `Real.softplusEntropy_le_one`,
   `Real.quarter_le_softplusEntropy`: bounds on the entropy.
+* `Real.intervalIntegral_sigmoid_sub`, `Real.tendsto_intervalIntegral_sigmoid_sub`:
+  the finite-interval integral of the threshold rank and its limit.
 
 ## References
 
-* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, §11
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, §§8 and 11
   ][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
+
+open Filter Topology
 
 namespace Real
 
@@ -61,6 +75,10 @@ namespace Real
 
 /-- The envelope `(1 + t²) e^{-|t|/2}`. -/
 @[expose] noncomputable def logisticEnvelope (t : ℝ) : ℝ := (1 + t ^ 2) * exp (-|t| / 2)
+
+/-- The envelope is positive. -/
+theorem logisticEnvelope_pos (t : ℝ) : 0 < logisticEnvelope t := by
+  unfold logisticEnvelope; positivity
 
 theorem hasDerivAt_softplus (s : ℝ) : HasDerivAt softplus (sigmoid s) s := by
   have h1 : (0 : ℝ) < 1 + exp s := by positivity
@@ -89,26 +107,51 @@ theorem softplus_le_exp (s : ℝ) : softplus s ≤ exp s := by
   have := log_le_sub_one_of_pos (by positivity : (0 : ℝ) < 1 + exp s)
   unfold softplus; linarith
 
+/-- The integral of the logistic threshold rank up to a finite cutoff. -/
+theorem intervalIntegral_sigmoid_sub (θ T : ℝ) :
+    ∫ s in (0 : ℝ)..T, sigmoid (θ - s) = softplus θ - softplus (θ - T) := by
+  have hderiv (s : ℝ) :
+      HasDerivAt (-(fun s => softplus (θ - s))) (sigmoid (θ - s)) s := by
+    simpa only [Function.comp_def, mul_neg_one, neg_neg] using
+      ((hasDerivAt_softplus (θ - s)).comp s ((hasDerivAt_id s).const_sub θ)).neg
+  have hcont : Continuous (fun s => sigmoid (θ - s)) :=
+    continuous_sigmoid.comp (continuous_const.sub continuous_id)
+  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (fun s _ => hderiv s)
+    (hcont.intervalIntegrable 0 T)]
+  simp only [Pi.neg_apply, sub_zero, neg_sub_neg]
+
+/-- Integrating the single-column threshold rank over `[0, ∞)` gives the unit-site budget. -/
+theorem tendsto_intervalIntegral_sigmoid_sub (θ : ℝ) :
+    Tendsto (fun T => ∫ s in (0 : ℝ)..T, sigmoid (θ - s)) atTop (𝓝 (softplus θ)) := by
+  simp only [intervalIntegral_sigmoid_sub]
+  have hexp : Tendsto (fun T : ℝ => exp (θ - T)) atTop (𝓝 0) :=
+    tendsto_exp_atBot.comp ((tendsto_atBot_add_const_left _ θ tendsto_neg_atTop_atBot).congr
+      fun T => (sub_eq_add_neg θ T).symm)
+  have h := squeeze_zero (fun T => (softplus_pos (θ - T)).le)
+    (fun T => softplus_le_exp (θ - T)) hexp
+  simpa only [sub_zero] using tendsto_const_nhds.sub h
+
+/-- The logistic function is bounded by the exponential. -/
+theorem sigmoid_le_exp (s : ℝ) : sigmoid s ≤ exp s := by
+  calc
+    sigmoid s = sigmoid (-s) * exp s := by
+      simpa only [neg_neg] using (sigmoid_mul_rexp_neg (-s)).symm
+    _ ≤ exp s := mul_le_of_le_one_left (exp_pos s).le (sigmoid_le_one _)
+
+/-- The complement of the logistic function is bounded by the exponential at the negated input. -/
+theorem one_sub_sigmoid_le_exp_neg (s : ℝ) : 1 - sigmoid s ≤ exp (-s) := by
+  rw [← sigmoid_neg]
+  exact sigmoid_le_exp (-s)
+
 /-- `σ(s) (1 - σ(s)) ≤ e^{-|s|}`. -/
 theorem sigmoid_mul_one_sub_le (s : ℝ) : sigmoid s * (1 - sigmoid s) ≤ exp (-|s|) := by
-  have key (u : ℝ) (hu : 0 ≤ u) : sigmoid u * (1 - sigmoid u) ≤ exp (-u) := by
-    rw [sigmoid_def]
-    have he : 0 < exp (-u) := exp_pos _
-    have h1 : (1 : ℝ) - (1 + exp (-u))⁻¹ = exp (-u) * (1 + exp (-u))⁻¹ := by
-      field_simp; ring
-    rw [h1]
-    have hinv : (1 + exp (-u))⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (by linarith)
-    have hinv0 : 0 ≤ (1 + exp (-u))⁻¹ := by positivity
-    calc (1 + exp (-u))⁻¹ * (exp (-u) * (1 + exp (-u))⁻¹)
-        = exp (-u) * ((1 + exp (-u))⁻¹ * (1 + exp (-u))⁻¹) := by ring
-      _ ≤ exp (-u) * (1 * 1) := by gcongr
-      _ = exp (-u) := by ring
   rcases le_total 0 s with hs | hs
-  · rw [abs_of_nonneg hs]; exact key s hs
+  · rw [abs_of_nonneg hs]
+    exact (mul_le_of_le_one_left (sub_nonneg.mpr (sigmoid_le_one _)) (sigmoid_le_one _)).trans
+      (one_sub_sigmoid_le_exp_neg _)
   · rw [abs_of_nonpos hs, neg_neg]
-    have := key (-s) (by linarith)
-    rw [sigmoid_neg, neg_neg] at this
-    linarith
+    exact (mul_le_of_le_one_right (sigmoid_nonneg _) (sub_le_self _ (sigmoid_nonneg _))).trans
+      (sigmoid_le_exp _)
 
 /-! ### The entropy -/
 
@@ -120,12 +163,6 @@ private theorem softplusEntropy_eq_of_nonneg (t : ℝ) :
 /-- The entropy is even. -/
 theorem softplusEntropy_neg (t : ℝ) : softplusEntropy (-t) = softplusEntropy t := by
   rw [softplusEntropy_eq_of_nonneg t, softplusEntropy]; ring
-
-theorem sigmoid_le_exp (s : ℝ) : sigmoid s ≤ exp s := by
-  rw [sigmoid_def, inv_le_iff_one_le_mul₀' (by positivity)]
-  have : (1 + exp (-s)) * exp s = exp s + 1 := by
-    rw [add_mul, one_mul, ← exp_add, neg_add_cancel, exp_zero]
-  rw [this]; linarith [exp_pos s]
 
 /-- For `t ≥ 0`, the entropy is at most `(1 + t) e^{-t}`. -/
 private theorem softplusEntropy_le_of_nonneg {t : ℝ} (ht : 0 ≤ t) :
@@ -208,7 +245,7 @@ theorem quarter_le_softplusEntropy {t : ℝ} (ht : |t| ≤ 1) : 1 / 4 ≤ softpl
 /-! ### The second-order expansion -/
 
 /-- The derivative of the transport cost in the distance: `softplus (t / r) - (t / r) σ(t / r)`. -/
-private theorem hasDerivAt_transportCost (t : ℝ) {r : ℝ} (hr : r ≠ 0) :
+theorem hasDerivAt_transportCost (t : ℝ) {r : ℝ} (hr : r ≠ 0) :
     HasDerivAt (fun r => transportCost r t) (softplusEntropy (t / r)) r := by
   have hdiv : HasDerivAt (fun r => t / r) (-t / r ^ 2) r := by
     have := (hasDerivAt_inv hr).const_mul t
@@ -221,7 +258,7 @@ private theorem hasDerivAt_transportCost (t : ℝ) {r : ℝ} (hr : r ≠ 0) :
   ring
 
 /-- The second derivative of the transport cost in the distance. -/
-private theorem hasDerivAt_softplusEntropy_div (t : ℝ) {r : ℝ} (hr : r ≠ 0) :
+theorem hasDerivAt_softplusEntropy_div (t : ℝ) {r : ℝ} (hr : r ≠ 0) :
     HasDerivAt (fun r => softplusEntropy (t / r))
       (t ^ 2 / r ^ 3 * (sigmoid (t / r) * (1 - sigmoid (t / r)))) r := by
   have hdiv : HasDerivAt (fun r => t / r) (-t / r ^ 2) r := by
@@ -260,6 +297,58 @@ private theorem second_deriv_le {t r : ℝ} (hr : 1 / 2 ≤ r) (hr2 : r ≤ 2) :
         rw [logisticEnvelope]
         have := exp_pos (-|t| / 2)
         nlinarith
+
+/-! ### Uniform decay for a single transport slot
+
+In the proof of [OpenAI2026HamiltonianPermanent, Theorem 11.2], a slot with bias of
+magnitude `z` contributes `transportCost r (-z)`. The two derivative estimates below
+also hold for positive bias by symmetry. -/
+
+/-- Bound the cost on the negative half-line uniformly over positive distances at most two. -/
+theorem transportCost_neg_le_exp {z r : ℝ} (hz : 0 ≤ z) (hr : 0 < r) (hr2 : r ≤ 2) :
+    transportCost r (-z) ≤ 2 * exp (-z / 4) := by
+  have h : z / 4 ≤ z / r := div_le_div_of_nonneg_left hz hr (by linarith)
+  unfold transportCost
+  refine mul_le_mul hr2 ((softplus_le_exp _).trans (exp_le_exp.mpr ?_))
+    (softplus_pos _).le (by norm_num)
+  simpa only [neg_div] using neg_le_neg h
+
+/-- Uniform decay of the first derivative in the distance. -/
+theorem softplusEntropy_div_le_exp {t r : ℝ} (hr : 0 < r) (hr2 : r ≤ 2) :
+    softplusEntropy (t / r) ≤ 2 * exp (-|t| / 4) := by
+  have ht : softplusEntropy (t / r) = softplusEntropy |t / r| := by
+    rcases le_total 0 (t / r) with h | h
+    · rw [abs_of_nonneg h]
+    · rw [abs_of_nonpos h, softplusEntropy_neg]
+  rw [ht, abs_div, abs_of_pos hr]
+  have hu : |t| / 2 ≤ |t| / r := div_le_div_of_nonneg_left (abs_nonneg t) hr hr2
+  set u := |t| / r
+  calc
+    _ ≤ (1 + u) * exp (-u) := softplusEntropy_le_of_nonneg (by positivity)
+    _ ≤ (2 * exp (u / 2)) * exp (-u) := by
+      gcongr
+      linarith [add_one_le_exp (u / 2)]
+    _ ≤ 2 * exp (-|t| / 4) := by
+      rw [mul_assoc, ← exp_add]
+      gcongr
+      linarith
+
+/-- The quadratic factor in the logistic envelope costs a factor of 32 at half the decay rate. -/
+theorem logisticEnvelope_le_exp (t : ℝ) : logisticEnvelope t ≤ 32 * exp (-|t| / 4) := by
+  set u := |t|
+  have hu : 0 ≤ u := abs_nonneg t
+  have hq := quadratic_le_exp_of_nonneg (by positivity : 0 ≤ u / 4)
+  have h1 : 1 + u ^ 2 ≤ 32 * exp (u / 4) := by nlinarith
+  rw [logisticEnvelope, ← sq_abs t]
+  real_log [h1]
+
+/-- Uniform decay of the second derivative in the distance. -/
+theorem transportCost_second_le_exp {t r : ℝ} (hr : 1 / 2 ≤ r) (hr2 : r ≤ 2) :
+    t ^ 2 / r ^ 3 * (sigmoid (t / r) * (1 - sigmoid (t / r))) ≤ 256 * exp (-|t| / 4) := by
+  refine (second_deriv_le hr hr2).trans ?_
+  calc
+    _ ≤ 8 * (32 * exp (-|t| / 4)) := by gcongr; exact logisticEnvelope_le_exp t
+    _ = _ := by ring
 
 /-- The transport cost is smooth in the distance away from zero. -/
 private theorem contDiffAt_transportCost (t : ℝ) {r : ℝ} (hr : r ≠ 0) :

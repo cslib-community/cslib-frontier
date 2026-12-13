@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Option
+public import CslibFrontier.Tactic.CertificatePreparation
 public import CslibFrontier.Tactic.FailureNote
 public import CslibFrontier.Tactic.OptionMatch
 public meta import Lean.Elab.Tactic
@@ -16,10 +17,15 @@ public meta import Lean.Elab.Tactic
 # Degree certificates by composition
 
 `degree` proves a goal `ComputableInDegree f encIn encOut d e` from the `fun_prop` rules of the
-operations in `f`. `degree [f, g]` unfolds the named program definitions or local `let` bindings
-first. It rewrites each `match` on an option to `Option.elim`, then runs `fun_prop` without
-unfolding primitive encodings (`⟨fun a => …, _⟩ : α ↪ List Bool`), discharging degree inequalities
-by reflexivity, assumption, `lia`, or decision on ground numerals.
+operations in `f`. `degree [f, g]` first unfolds `f` and then `g` in the goal, as `unfold f g` and
+`polytime [f, g]` do: every occurrence in the goal is unfolded in order before search, so outer
+definitions must precede inner definitions they expose, and a name that does not occur in the goal
+at its turn is an error. Every form then runs the preparation shared with `polytime`, `ppt`,
+`logspace` and `space` (`Cslib.Tactic.prepareCertificateGoal`), inlining literal `let`s in the goal
+and local encoding `let`s and exposing certificates stored in local structures. It rewrites each
+`match` on an option to `Option.elim`, then runs `fun_prop` without unfolding primitive encodings
+(`⟨fun a => …, _⟩ : α ↪ List Bool`), discharging degree inequalities by reflexivity, assumption,
+`lia`, or decision on ground numerals.
 
 Without `[f, g]`, it does not unfold definitions: unfold a definition with `degree [f]`, or
 register a named certificate for it with `fun_prop`. On another goal it fails at once, and when the
@@ -113,40 +119,25 @@ theorem unaryIsZero_le {α : Type*} {encIn : α ↪ List Bool} {f : α → ℕ} 
 
 end ComputableInDegree
 
-open Lean Meta Elab Tactic in
-/-- Whether `e`, under binders, `let`s and metadata, is an embedding `⟨_, _⟩ : α ↪ List Bool`. -/
-private meta partial def isEncodingBody (e : Expr) : Bool :=
-  match e.consumeMData with
-  | .lam _ _ b _ | .letE _ _ _ b _ => isEncodingBody b
-  | e => e.isAppOfArity ``Function.Embedding.mk 4 &&
-      (e.getArg! 1).isAppOfArity ``List 1 && (e.getArg! 1).appArg!.isConstOf ``Bool
-
-open Lean Meta in
-/-- The unfolding predicate of `degree`: the usual one, except that primitive encodings stay folded
-during search. -/
-private meta def degreeCanUnfold (cfg : Meta.Config) (info : ConstantInfo) : CoreM Bool := do
-  if let .defnInfo d := info then
-    if isEncodingBody d.value then return false
-  match cfg.canUnfoldPredicateConfig with
-  | .default => Meta.canUnfoldDefault cfg info
-  | .atMatcher => Meta.canUnfoldAtMatcher cfg info
-
-/-- The side-condition discharger of `degree`, proved with the usual unfolding. Internal to
-`degree`. -/
+/-- The side-condition discharger of `degree` for degree inequalities (`le_refl`, `assumption`,
+`lia`, `decide`). Internal to `degree`. -/
 syntax (name := degreeDischarge) "degree_discharge" : tactic
 
 open Lean Meta Elab Tactic in
 elab_rules : tactic
-  | `(tactic| degree_discharge) =>
-    withTheReader Meta.Context (fun ctx => { ctx with customCanUnfoldPredicate? := none }) do
-      evalTactic (← `(tactic| first | apply le_refl | assumption | lia | decide))
+  | `(tactic| degree_discharge) => do
+    evalTactic (← `(tactic| first | apply le_refl | assumption | lia | decide))
 
 /-- Fallback rules with head `Decidable.decide`, tried only when the primary search fails. -/
 private meta def degreeFallbacks : Array Lean.Name := #[
   ``ComputableInDegree.unaryIsZero_le]
 
 /-- Prove `ComputableInDegree f encIn encOut d e` by composing the `fun_prop` rules of the
-operations in `f`, optionally unfolding `[f, g]` and rewriting option matches to `Option.elim`. -/
+operations in `f`. `degree [f, g]` first unfolds `f` and then `g` in the goal via
+`Cslib.Tactic.prepareCertificateGoal`, as `unfold f g` does: outer definitions must precede inner
+definitions they expose, and a name that does not occur in the goal at its turn is an error. Every
+form also inlines literal `let`s in the goal and local encoding `let`s, exposes structure-field
+certificates, and rewrites option matches to `Option.elim`. -/
 syntax (name := degreeTac) "degree" (" [" ident,* "]")? : tactic
 
 open Lean Meta Elab Tactic in
@@ -156,24 +147,14 @@ elab_rules : tactic
     unless target.isAppOf ``ComputableInDegree do
       throwError "degree expects a goal `ComputableInDegree f encIn encOut d e`, \
         got{indentExpr target}"
-    let defs : Array (TSyntax `ident) := (defs.map (·.getElems)).getD #[]
-    let mut globalDefs : Array (TSyntax `ident) := #[]
-    for id in defs do
-      if (← getLCtx).findFromUserName? id.getId |>.isNone then
-        discard <| realizeGlobalConstNoOverloadWithInfo id
-        globalDefs := globalDefs.push id
+    Cslib.Tactic.prepareCertificateGoal ((defs.map (·.getElems)).getD #[])
     Cslib.Tactic.withFailureNote m!"degree composes `@[fun_prop]` rules for `ComputableInDegree` \
         and does not unfold definitions. Unfold a local definition first, or prove a certificate \
         for the operation named above and tag it `@[fun_prop]`." do
-      for id in defs do
-        evalTactic (← `(tactic| try unfold $id:ident))
-      if !defs.isEmpty then
-        let simpArgs ← defs.mapM fun id => `(Parser.Tactic.simpLemma| $id:ident)
-        evalTactic (← `(tactic| try dsimp only [$simpArgs,*]))
       evalTactic (← `(tactic| try option_match_to_elim))
-      withCanUnfoldPred degreeCanUnfold do
+      Cslib.Tactic.withEncodingGuard do
         let funProp ← `(tactic| fun_prop (config := { maxSteps := 256 })
-          (disch := degree_discharge) [$globalDefs,*])
+          (disch := degree_discharge))
         let s ← saveState
         try
           evalTactic funProp

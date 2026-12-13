@@ -160,7 +160,7 @@ side of the cut among the endpoints and check the weight of the cut. -/
 
 /-- The check of a side of a cut is polynomial-time. -/
 theorem computableInPolyTime_check :
-    ComputableInPolyTime (Function.uncurry check) (encPair encMaxCut (encList encNat))
+    ComputableInPolyTime (Function.uncurry check) (encProd encMaxCut (encList encNat))
       encBool := by
   unfold Function.uncurry check cutWeight crosses
   fun_prop
@@ -168,7 +168,7 @@ theorem computableInPolyTime_check :
 /-- The `MaxCut` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encMaxCut encBits) encBool :=
+    ComputableInPolyTime verifier (encProd encMaxCut encBits) encBool :=
   computableInPolyTime_subsetVerifier (encγ := encNat)
     (by unfold endpoints; fun_prop) computableInPolyTime_check
 
@@ -184,7 +184,9 @@ theorem mem_MaxCut_iff_endpoints {x : MaxCutInstance} :
 
 /-- `MaxCut.verifier` verifies `MaxCut` with certificates of twice the length of the encoded
 instance. -/
-theorem isVerifier : IsVerifier encMaxCut (2 * Polynomial.X) verifier MaxCut := by
+theorem isVerifier : ∀ a, a ∈ MaxCut ↔
+    ∃ w : List Bool, w.length = (2 * Polynomial.X).eval (encMaxCut a).length ∧
+    verifier (a, w) = true := by
   have hset : MaxCut = {x | ∃ S : Finset ℕ, (∀ v ∈ S, v ∈ endpoints x.edges) ∧
       x.bound ≤ cutWeight x.edges (fun v => decide (v ∈ S))} :=
     Set.ext fun _ => mem_MaxCut_iff_endpoints
@@ -193,14 +195,14 @@ theorem isVerifier : IsVerifier encMaxCut (2 * Polynomial.X) verifier MaxCut := 
     simp only [Function.uncurry_apply_pair, check, decide_eq_true_eq, List.mem_toFinset]
   rw [encMaxCut_apply]
   have := (length_le_length_encList encWeightedEdge x.edges).trans
-    (length_le_encPair_left (encList encWeightedEdge) encNat (x.edges, x.bound))
+    (length_le_encProd_left (encList encWeightedEdge) encNat (x.edges, x.bound))
   simp only [encMaxCutFields, length_endpoints, Polynomial.eval_mul, Polynomial.eval_ofNat,
     Polynomial.eval_X]
   omega
 
 /-- `MaxCut` belongs to `NP`. -/
 theorem mem_NP : MaxCut ∈ NP encMaxCut :=
-  ⟨2 * Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨2 * Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end MaxCut
 

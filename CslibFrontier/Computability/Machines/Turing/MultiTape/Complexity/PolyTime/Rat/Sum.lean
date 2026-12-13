@@ -13,19 +13,16 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.In
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Init
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.Rat.Basic
 import Mathlib.Algebra.BigOperators.Group.List.Basic
 import Mathlib.Data.Rat.Lemmas
 import Mathlib.Tactic.Positivity
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
 
 /-!
@@ -90,7 +87,7 @@ or zero-denominator words still decode totally (with denominator `0` mapping to 
 the framed sign bit (`encBool`) and unary numerator magnitude (`encUnary`), framed before the unary
 denominator (`encUnary`). -/
 abbrev encRatUnaryData : (Bool × ℕ) × ℕ ↪ List Bool :=
-  encPair (encPair encBool encUnary) encUnary
+  encProd (encProd encBool encUnary) encUnary
 
 /-- Unary sign-magnitude encoding of `ℚ`: framed sign bit `q.num < 0` and unary numerator
 magnitude `q.num.natAbs`, paired with unary denominator `q.den` via `encRatUnaryData`. -/
@@ -113,9 +110,7 @@ theorem encRatUnary_apply (q : ℚ) :
 /-- Exact bit length of `encRatUnary q`. -/
 theorem length_encRatUnary (q : ℚ) :
     (encRatUnary q).length = 2 * q.num.natAbs + q.den + 7 := by
-  have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
-  simp only [encRatUnary_apply, length_encPair, hb, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encRatUnary_apply]
 
 /-- Every rational's denominator is bounded above by `(encRatUnary q).length`. -/
 theorem den_le_length_encRatUnary (q : ℚ) : q.den ≤ (encRatUnary q).length := by
@@ -159,21 +154,16 @@ numbers `(a, b)` is computable in polynomial time with output in `encRatUnary`. 
 @[fun_prop]
 theorem ratUnary_divNat :
     ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 : ℚ) / (p.2 : ℚ))
-      (encPair encUnary encUnary) encRatUnary := by
-  have ha_u := fst encUnary encUnary
-  have hb_u := snd encUnary encUnary
-  have ha_b := unary_to_binary.comp ha_u
-  have hb_b := unary_to_binary.comp hb_u
-  have hg := binary_gcd' ha_b hb_b
-  have hnum_u :=
-    ite (unary_beq hb_u (const 0)) (const 0) (binary_min_unary' ha_u (binary_div' ha_b hg))
-  have hden_u :=
-    ite (unary_beq hb_u (const 0)) (const 1) (binary_min_unary' hb_u (binary_div' hb_b hg))
+      (encProd encUnary encUnary) encRatUnary := by
   have hraw : ComputableInPolyTime
       (fun p : ℕ × ℕ => ((false, if p.2 == 0 then 0 else min p.1 (p.1 / p.1.gcd p.2)),
         if p.2 == 0 then 1 else min p.2 (p.2 / p.1.gcd p.2)))
-      (encPair encUnary encUnary) encRatUnaryData :=
-    (((const (encOut := encBool) false).prod hnum_u).prod hden_u).of_enc_eq fun _ => rfl
+      (encProd encUnary encUnary) encRatUnaryData := by
+    have _ := binary_min_unary' (fst encUnary encUnary) (by polytime : ComputableInPolyTime
+      (fun p : ℕ × ℕ => p.1 / p.1.gcd p.2) (encProd encUnary encUnary) encNat)
+    have _ := binary_min_unary' (snd encUnary encUnary) (by polytime : ComputableInPolyTime
+      (fun p : ℕ × ℕ => p.2 / p.1.gcd p.2) (encProd encUnary encUnary) encNat)
+    polytime
   refine hraw.of_enc_eq (encD := encRatUnary) (g := fun p : ℕ × ℕ => (p.1 : ℚ) / (p.2 : ℚ))
     fun ⟨a, b⟩ => ?_
   rw [encRatUnary_apply]
@@ -201,16 +191,12 @@ theorem ratUnary_divNat' {α : Type} {enc : α ↪ List Bool} {a b : α → ℕ}
 polynomial time on a multi-tape Turing machine. -/
 @[fun_prop]
 theorem rat_sum : ComputableInPolyTime List.sum (encList encRat) encRat := by
-  have hD : ComputableInPolyTime (fun xs : List ℚ => (xs.map Rat.den).prod)
-      (encList encRat) encNat :=
-    binary_prod.comp (.map rat_den)
-  have hscale : ComputableInPolyTime
-      (fun p : ℕ × ℚ => p.2.num * ((p.1 / p.2.den : ℕ) : ℤ))
-      (encPair encNat encRat) encIntBin := by
-    fun_prop
-  have hscaled := mapWith hscale hD (id' (encIn := encList encRat))
-  have hnum := intBin_sum.comp hscaled
-  refine (rat_divInt' hnum (intBin_natCast.comp hD)).of_enc_eq fun xs => congrArg encRat ?_
+  have h : ComputableInPolyTime
+      (fun xs : List ℚ =>
+        Rat.divInt ((xs.map fun q => q.num * (((xs.map Rat.den).prod / q.den : ℕ) : ℤ)).sum)
+          ((xs.map Rat.den).prod : ℤ))
+      (encList encRat) encRat := by polytime
+  refine h.of_enc_eq fun xs => congrArg encRat ?_
   set D := (xs.map Rat.den).prod
   have hDpos : 0 < D := by
     change 0 < (xs.map Rat.den).prod
@@ -246,14 +232,14 @@ theorem rat_sum : ComputableInPolyTime List.sum (encList encRat) encRat := by
 /-- Binary maximum on `ℚ` is computable in polynomial time under `encRat`. -/
 @[fun_prop]
 theorem rat_max :
-    ComputableInPolyTime (fun p : ℚ × ℚ => max p.1 p.2) (encPair encRat encRat) encRat :=
+    ComputableInPolyTime (fun p : ℚ × ℚ => max p.1 p.2) (encProd encRat encRat) encRat :=
   (ite (rat_le' (fst _ _) (snd _ _)) (snd _ _) (fst _ _)).of_enc_eq fun p =>
     congrArg encRat (by simp only [max_def, decide_eq_true_eq])
 
 /-- Binary minimum on `ℚ` is computable in polynomial time under `encRat`. -/
 @[fun_prop]
 theorem rat_min :
-    ComputableInPolyTime (fun p : ℚ × ℚ => min p.1 p.2) (encPair encRat encRat) encRat :=
+    ComputableInPolyTime (fun p : ℚ × ℚ => min p.1 p.2) (encProd encRat encRat) encRat :=
   (ite (rat_le' (fst _ _) (snd _ _)) (fst _ _) (snd _ _)).of_enc_eq fun p =>
     congrArg encRat (by simp only [min_def, decide_eq_true_eq])
 
@@ -262,34 +248,34 @@ polynomial time, since every intermediate accumulator is the seed or an input li
 private theorem foldl_selector {α : Type} {encA : α ↪ List Bool} {encL : List α ↪ List Bool}
     [ListEncoding encA encL] [SizedListEncoding encA encL]
     {sel : α → α → α}
-    (hsel : ComputableInPolyTime (fun p : α × α => sel p.1 p.2) (encPair encA encA) encA)
+    (hsel : ComputableInPolyTime (fun p : α × α => sel p.1 p.2) (encProd encA encA) encA)
     (hchoice : ∀ a b, sel a b = a ∨ sel a b = b) :
     ComputableInPolyTime (fun p : α × List α => p.2.foldl sel p.1)
-      (encPair encA encL) encA := by
+      (encProd encA encL) encA := by
   refine (foldl_spec (snd encA encL) (fst encA encL) hsel
     (invariant := fun p _ acc => acc = p.1 ∨ acc ∈ p.2)
     (fun _ => Or.inl rfl)
     (fun p consumed acc a hpre hacc => ?_)
-    (size := fun p => (encPair encA encL p).length) .self
+    (size := fun p => (encProd encA encL p).length) .self
     (fun p _ acc _ hacc => ?_)).1
   · rcases hchoice acc a with h | h
     · rwa [h]
     · rw [h]; exact Or.inr (hpre.subset (by simp))
   · rcases hacc with rfl | hmem
-    · exact length_le_encPair_left encA encL p
+    · exact length_le_encProd_left encA encL p
     · exact (SizedListEncoding.length_elem_le (encA := encA) (encL := encL) p.2 _ hmem).trans
-        (length_le_encPair_right encA encL p)
+        (length_le_encProd_right encA encL p)
 
 /-- Computing `xs.foldl max d` on a binary-encoded rational list runs in polynomial time. -/
 theorem rat_listMaxD :
     ComputableInPolyTime (fun p : ℚ × List ℚ => p.2.foldl max p.1)
-      (encPair encRat (encList encRat)) encRat :=
+      (encProd encRat (encList encRat)) encRat :=
   foldl_selector rat_max max_choice
 
 /-- Computing `xs.foldl min d` on a binary-encoded rational list runs in polynomial time. -/
 theorem rat_listMinD :
     ComputableInPolyTime (fun p : ℚ × List ℚ => p.2.foldl min p.1)
-      (encPair encRat (encList encRat)) encRat :=
+      (encProd encRat (encList encRat)) encRat :=
   foldl_selector rat_min min_choice
 
 end ComputableInPolyTime

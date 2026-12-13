@@ -98,7 +98,7 @@ for the unary parameter `k`: on the support it never answers wrongly, and on eve
 (outputs `none`) with probability at most `1/(k+1)`. -/
 structure IsErrorlessScheme (L : DistProblem) (A : List Bool × ℕ → Option Bool) : Prop where
   /-- The scheme runs in time polynomial in `|x|` and `k`. -/
-  polyTime : ComputableInPolyTime A (encPair encBits encUnary) (encOption encBool)
+  polyTime : ComputableInPolyTime A (encProd encBits encUnary) (encSilentOption encBool)
   /-- Every answer given on the support is correct. -/
   correct : ∀ n x k b, x ∈ (L.ens.dist n).support → A (x, k) = some b → (b = true ↔ x ∈ L.lang)
   /-- The failure probability on length `n` is at most `1/(k+1)`. -/
@@ -110,7 +110,7 @@ structure IsErrorlessScheme (L : DistProblem) (A : List Bool × ℕ → Option B
 with probability at most `1/(k+1)` for the unary parameter `k`. -/
 structure IsHeuristicScheme (L : DistProblem) (A : List Bool × ℕ → Bool) : Prop where
   /-- The scheme runs in time polynomial in `|x|` and `k`. -/
-  polyTime : ComputableInPolyTime A (encPair encBits encUnary) encBool
+  polyTime : ComputableInPolyTime A (encProd encBits encUnary) encBool
   /-- The error probability on length `n` is at most `1/(k+1)`. -/
   error_le : ∀ n k,
     (L.ens.dist n).toOuterMeasure {x | ¬(A (x, k) = true ↔ x ∈ L.lang)} ≤
@@ -121,7 +121,7 @@ structure IsHeuristicScheme (L : DistProblem) (A : List Bool × ℕ → Bool) : 
 structure IsErrorlessAlgorithm (L : DistProblem) (δ : ℕ → ℝ≥0∞)
     (A : List Bool → Option Bool) : Prop where
   /-- The algorithm runs in polynomial time. -/
-  polyTime : ComputableInPolyTime A encBits (encOption encBool)
+  polyTime : ComputableInPolyTime A encBits (encSilentOption encBool)
   /-- Every answer given on the support is correct. -/
   correct : ∀ n x b, x ∈ (L.ens.dist n).support → A x = some b → (b = true ↔ x ∈ L.lang)
   /-- The failure probability on length `n` is at most `δ n`. -/

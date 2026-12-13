@@ -67,14 +67,14 @@ example {w : List Bool} (hw : w ∈ (ProbComp.eval (sampleSubsetProgram 3 3 4)).
 
 -- Ordinary-import client check of `isPPTOn_sampleSubsetProgram` with runtime unary `(m, n, width)`.
 example :
-    IsPPTOn (encPair (encPair encUnary encUnary) encUnary) encBits
+    IsPPTOn (encProd (encProd encUnary encUnary) encUnary) encBits
       (fun p : (ℕ × ℕ) × ℕ => sampleSubsetProgram p.1.1 p.1.2 p.2) :=
   isPPTOn_sampleSubsetProgram
     ((ComputableInPolyTime.fst encUnary encUnary).comp
-      (ComputableInPolyTime.fst (encPair encUnary encUnary) encUnary))
+      (ComputableInPolyTime.fst (encProd encUnary encUnary) encUnary))
     ((ComputableInPolyTime.snd encUnary encUnary).comp
-      (ComputableInPolyTime.fst (encPair encUnary encUnary) encUnary))
-    (ComputableInPolyTime.snd (encPair encUnary encUnary) encUnary)
+      (ComputableInPolyTime.fst (encProd encUnary encUnary) encUnary))
+    (ComputableInPolyTime.snd (encProd encUnary encUnary) encUnary)
 
 -- Ordinary-import client checks of `dist_eval_sampleSubsetProgram_le` at boundary and interior
 -- parameters, including direct composition with `PMF.dist_map_le`.
@@ -163,7 +163,7 @@ example (n i : ℕ) (perm : List ℕ) :
   fyBatch_retry_le_half n i perm
 
 example :
-    IsPPTOn (encPair encUnary (encPair encUnary encPermList)) (encPair encUnary encPermList)
+    IsPPTOn (encProd encUnary (encProd encUnary encPermList)) (encProd encUnary encPermList)
       (fun q : ℕ × ℕ × List ℕ => fyBatch q.1 q.2.1 q.2.2) :=
   isPPTOn_fyBatch
 

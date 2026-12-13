@@ -4,15 +4,52 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.GameTheory.Bayesian.Mediated
 import CslibFrontier.GameTheory.RationalCrypto.NonCooperativeComputation
 
 /-!
-# Collected results: correlated equilibrium min-max bound and non-cooperatively computable functions
+# Correlated equilibria and non-cooperatively computable functions in Dodis and Rabin
 -/
 
 namespace CslibFrontierResults.Entries.NonCooperativeComputation
+
+open Cslib.GameTheory.Bayesian in
+register_result "resilient-correlated-equilibrium-separations" where
+  title := "Separations between strong uniform (∀ i ∈ C) 2-resilient ex-ante and interim \
+    correlated equilibria"
+  topic := "game theory"
+  sources := [
+    { paper := DodisRabin2007,
+      theorem := "Unnumbered existence observation on 2-resilient CEs (strong uniform ∀ i ∈ C \
+        variant)",
+      locator := "Section 8.4.1, printed p. 192, paragraph on k-resiliency" }
+  ]
+  theorems := [
+    evenParityUniform_isExAnte2ResilientCE,
+    not_exists_isInterim2ResilientCE_parityAntiCoordGame,
+    none_isInterim2ResilientCE_safeParityAntiCoordGame,
+    expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityAntiCoordGame,
+    evenParityUniformSome_isExAnte2ResilientCE_safeParityAntiCoordGame
+  ]
+  review := .recorded
+  reviewNote := "Rescoped to the strong uniform (∀ i ∈ C) variant of [DodisRabin2007], Section \
+    8.4.1, p. 192 (superseding the pre-rescoping agent review on PR #10651); evenParityUniform \
+    has no strict-all-gain profitable pair deviation, so the two interim impossibility statements \
+    fail under standard strict-all-gain k-resilience."
+  scope := "Formalizes strong uniform (∀ i ∈ C) k-resilience (forbidding self-sacrificing \
+    coalition deviations in which one member gains at another's expense), rather than standard \
+    strict-all-gain or Pareto-strong k-resilience. Supplies three-player complete-information \
+    witnesses on coalitions of size at most two, where ex-ante switches see individual \
+    recommendations and interim deviations share all recommendations in the coalition. The \
+    Boolean parity game admits the strong uniform 2-resilient ex-ante CE evenParityUniform \
+    (payoff 3/2) and no strong uniform 2-resilient interim CE, using self-sacrificing pair \
+    deviations; in the opt-out game, all-none is a strong uniform 2-resilient interim CE, every \
+    strong uniform 2-resilient interim CE pays 0, and lifting evenParityUniform yields a strong \
+    uniform 2-resilient ex-ante CE paying 3/2. Under standard strict-all-gain k-resilience, \
+    evenParityUniform has no profitable pair deviation and both impossibility claims fail."
 
 register_result "ce-minmax-payoff-lower-bound" where
   title := "Correlated equilibrium conditional payoff min-max lower bound"

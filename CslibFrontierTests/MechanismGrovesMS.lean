@@ -22,10 +22,9 @@ Non-vacuous client tests exercising:
 * **Green–Laffont / Holmström**: finite-outcome VCG witness (`hᵢ` = Clarke pivot) and uniqueness
   on unrestricted and convex domains, paired with the concrete disconnected two-point counterexample
   (`disconnectedNonGroves`) showing connectedness is necessary.
-* **Myerson–Satterthwaite**: explicit `Uniform[0, 1]` bilateral trade deficit `−1/6`, general
-  positive-density impossibility on overlapping intervals, and the boundary witness showing that
-  non-overlapping supports `v_s ≤ c ≤ v_b` admit a BIC, interim IR, ex-post efficient, strictly
-  budget-balanced posted-price mechanism (`fixedPrice c`).
+* **Myerson–Satterthwaite**: the bilateral trade deficit `−1/6` for independent `Uniform[0, 1]`
+  types and a price-separated example `v_s ≤ c ≤ v_b`. In the latter example `fixedPrice c` is
+  BIC, interim IR, ex-post efficient, and exactly budget-balanced.
 * **Bulow–Klemperer**: explicit verification for `Uniform[0, 1]` bidders (for `n = 1`, Myerson
   with reserve `1/2` earns `1/4 ≤ 1/3`, the `2`-bidder Vickrey revenue; general `n` application of
   both the DSIC and Bayes–Nash forms).
@@ -232,7 +231,7 @@ example :
   exact ⟨heq, BilateralTrade.Mechanism.not_isExAnteBudgetBalanced_uniform hBIC hIR
     vcgTrade_isExPostEfficient hpb hps⟩
 
-/-- **Boundary witness (non-overlapping supports)**: when the seller's cost lies in `[0, 1]` and
+/-- **Boundary witness (price-separated supports)**: when the seller's cost lies in `[0, 1]` and
 the buyer's value lies in `[2, 3]` (`v_s ≤ 3/2 ≤ v_b`), the posted-price mechanism
 `fixedPrice (3/2)` IS simultaneously BIC, interim IR, ex-post efficient, and ex-ante
 budget-balanced! -/

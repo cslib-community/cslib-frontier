@@ -51,6 +51,10 @@ open Turing.MultiTapeTM Cslib.PCP.HadamardTester
 
 attribute [local instance] HadamardTester.Rand.finEnum SelectedComposeSlot.finEnum
 
+instance {D : Type} {T q : ℕ} [FinEnum D] : FinEnum (KilledLabel D T q) :=
+  FinEnum.ofEquiv ((Fin T → D) × (Fin T → Fin q))
+    ⟨fun x => (x.labels, x.signals), fun p => ⟨p.1, p.2⟩, fun _ => rfl, fun _ => rfl⟩
+
 variable {C α D : Type} [FinEnum α] [FinEnum D]
 
 /-- A normalized amplification round: power the preprocessed graph along every killed walk, then
@@ -66,9 +70,9 @@ theorem isPolyTime_amplify {Input : Type} {input : Input ↪ List Bool}
     {graph : Input → Graph C} {eval : C → α → α → Bool} {rotate : ℕ × (ℕ × D) → ℕ × D}
     (hgraph : ComputableInPolyTime graph input (encoding enc))
     (hrotate : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary labelEncoding)) (encPair encUnary labelEncoding))
+      (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding))
     (heval : ComputableInPolyTime (fun p : C × (α × α) => eval p.1 p.2.1 p.2.2)
-      (encPair enc (encPair alphabet alphabet)) encBool)
+      (encProd enc (encProd alphabet alphabet)) encBool)
     (fallback : C) (T q : ℕ) [NeZero q] :
     ComputableInPolyTime (fun x => (graph x).amplify eval fallback rotate T q)
       input (encoding encConstraintTable) :=

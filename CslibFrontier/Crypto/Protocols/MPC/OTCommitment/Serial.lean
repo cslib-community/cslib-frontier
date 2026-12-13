@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Session
 public import CslibFrontier.Computability.Interactive.StrategyEffect
-public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation -- shake: keep
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 
 /-!
 # A serial role-local OT commitment world
@@ -160,15 +161,8 @@ theorem senderOnly_output {Output : Type} (k : ℕ)
     (program : ProbOracleComp senderSpec Output) (s : Store) :
     (ProbOracleComp.runWith (fun q => (world k).impl (.inl q)) program s).map Prod.fst =
       OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle (fun _ => pure ()))
-        program := by
-  have h := congrArg (PMF.map Prod.fst) <| ProbOracleComp.runWith_map_state
-    (fun q state => (world k).impl (.inl q) state)
-    (fun _ => StateT.lift (σ := Unit) (PMF.pure ())) (fun _ => ())
-    (fun _ _ => by simp [world, handler, OracleComp.sumHandler, StateT.lift]) program s
-  rw [ProbOracleComp.runWith_lift] at h
-  simp only [PMF.map_comp, Function.comp_def] at h
-  change (ProbOracleComp.runWith (fun q => (world k).impl (.inl q)) program s).map Prod.fst =
-    PMF.map id _ at h
-  rwa [PMF.map_id] at h
+        program :=
+  ProbOracleComp.runWith_map_fst_of_reply _ (fun _ => PMF.pure ())
+    (fun _ _ => by simp [handler]) program s
 
 end Cslib.Crypto.Protocols.MPC.OTCommitment.Serial

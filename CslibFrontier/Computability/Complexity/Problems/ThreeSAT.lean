@@ -95,7 +95,7 @@ by one bit, and unary fresh-variable pairs are paired and converted to odd binar
 @[fun_prop]
 theorem computableInPolyTime_splitVarToNat :
     ComputableInPolyTime splitVarToNat
-      (encSum encNat (encPair encUnary encUnary)) encNat := by
+      (encSum encNat (encProd encUnary encUnary)) encNat := by
   change ComputableInPolyTime (fun x => splitVarCodec x) _ _
   unfold splitVarCodec
   fun_prop
@@ -116,23 +116,24 @@ def verifier (x : CNF ℕ × List Bool) : Bool :=
 
 /-- `ThreeSAT.verifier` verifies `ThreeSAT` with certificates as long as the encoded formula: it
 is `SAT.verifier` guarded by the clause-width test. -/
-theorem isVerifier : IsVerifier encCNF Polynomial.X verifier ThreeSAT := by
+theorem isVerifier : ∀ a, a ∈ ThreeSAT ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true := by
   have h : ThreeSAT = {φ | (φ.all fun c => decide (c.length ≤ 3)) = true ∧ φ ∈ SAT} := by
     ext φ
     simp only [ThreeSAT, Set.mem_ofPred_eq, List.all_eq_true, decide_eq_true_eq, mem_SAT]
   rw [h]
-  exact SAT.isVerifier.guard
+  exact mem_iff_exists_certificate_guard _ SAT.isVerifier
 
 /-- Checking the clause-width bound and evaluating the formula is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encCNF encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encCNF encBits) encBool := by
   unfold verifier
   fun_prop
 
 /-- `ThreeSAT` belongs to `NP`. -/
 theorem mem_NP : ThreeSAT ∈ NP encCNF :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end ThreeSAT
 

@@ -21,7 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.QueryBounds
+import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Foundations.Data.BitString.List
@@ -32,7 +32,6 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.QueryHit
 import CslibFrontier.Languages.Probabilistic.UniformNat.LowerBound
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
@@ -51,7 +50,7 @@ Whereas `CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle` states e
 asymptotic transfer for arbitrary finite nonempty `S` and `T`, as steps toward Theorem 8.10,
 this module constructs the elementary lazy-simulation wrappers `lazyROToListGuess` and
 `lazyROToGuess` over associative-list caches (`Cslib.Probability.cachedSamplerOracle`), proves
-their uniform strict PPT certificates from a word-oracle distinguisher's `IsOraclePPTOn`
+their uniform strict PPT certificates from a function-oracle distinguisher's `IsOraclePPTOn`
 certificate, and derives the asymptotic random-oracle KDF security transfer under the standard
 computational unpredictability assumption `SecretGuessHard`.
 
@@ -66,8 +65,8 @@ computational unpredictability assumption `SecretGuessHard`.
    `encX n : X n ↪ List Bool`. Neither `sample n` nor `info n` is required to be efficiently
    computable; `SecretGuessHard.negligible_roAdvantage` requires only that `encX n (info n s)` has
    polynomial length in `n` on `(sample n).support`.
-2. **Word-oracle distinguishers adapted to typed random-oracle games.** Distinguishers operate on
-   words (`WordRODistinguisher X`) and are adapted to `RODistinguisher` by `toRODistinguisher`,
+2. **Function-oracle distinguishers adapted to typed random-oracle games.** Distinguishers operate
+   on words (`WordRODistinguisher X`) and are adapted to `RODistinguisher` by `toRODistinguisher`,
    answering canonical queries `encS n q` from the typed random oracle `S n → T n` via `encT n` and
    returning `[]` on malformed queries outside `Set.range (encS n)`.
 3. **Fair-coin sampling of digests and query indices.** Because strict-PPT Turing machines flip fair
@@ -89,8 +88,8 @@ computational unpredictability assumption `SecretGuessHard`.
 * `Cslib.Crypto.KeyDerivation.SecretGuessHard`: computational unpredictability of an encoded secret
   source given side information ([BonehShoup2023], Attack Game 8.3 and §8.10.1, p. 326).
 * `Cslib.Crypto.KeyDerivation.WordROInput`, `encWordROInput`, `WordRODistinguisher`,
-  `WordRODistinguisher.IsPPT`, `toRODistinguisher`, `toBitStringRODistinguisher`: word-oracle KDF
-  distinguishers and their typed random-oracle adapters.
+  `WordRODistinguisher.IsPPT`, `toRODistinguisher`, `toBitStringRODistinguisher`: function-oracle
+  KDF distinguishers and their typed random-oracle adapters.
 * `Cslib.Crypto.KeyDerivation.lazyROToListGuess`, `lazyROToGuess`: the elementary lazy-simulation
   list-guessing and singleton-guessing wrappers of Theorem 8.10.
 
@@ -164,7 +163,7 @@ guessers are uniform strict PPT machines reading `(1ⁿ, encX n x)` and writing 
   ∀ A : GuessFamilyAdversary X S, A.IsPPT encX encS →
     Negligible fun n => guessAdvantage (sample n) (info n) (A n)
 
-/-! ### 2. Word-oracle KDF distinguishers and typed random-oracle adapter -/
+/-! ### 2. Function-oracle KDF distinguishers and typed random-oracle adapter -/
 
 /-- Input `(1ⁿ, x, z)` of a `WordRODistinguisher`: the security parameter `n`, the public side
 information `x : X n`, and the candidate key word `z : List Bool`. -/
@@ -189,21 +188,21 @@ enc_structure encWordROInput (encX : ∀ n, X n ↪ List Bool) : WordROInput X w
 
 end WordROInputEncoding
 
-/-- A family of word-oracle KDF distinguishers in the random-oracle model: given the security
+/-- A family of function-oracle KDF distinguishers in the random-oracle model: given the security
 parameter `n`, public side information `x : X n`, and candidate key word `z : List Bool`, it queries
-a single word oracle and outputs a bit. -/
+a single function oracle and outputs a bit. -/
 abbrev WordRODistinguisher (X : ℕ → Type) : Type :=
   (n : ℕ) → X n → List Bool → ProbOracleComp (fun _ : Unit × List Bool => List Bool) Bool
 
 /-- One uniform strict oracle-PPT machine reads `(1ⁿ, x, z)` (`encWordROInput encX`) and interacts
-with the word oracle. -/
+with the function oracle. -/
 @[expose] def WordRODistinguisher.IsPPT {X : ℕ → Type} (encX : ∀ n, X n ↪ List Bool)
     (D : WordRODistinguisher X) : Prop :=
   IsOraclePPTOn (encWordROInput encX) encBool fun y => D y.secParam y.sideInfo y.key
 
-/-- Adapt a word-oracle distinguisher to the typed random-oracle KDF game on `S n` and `T n`: pass
-`encT n t` as the candidate key, answer canonical queries (`decS n q = some s`) by querying `s` and
-encoding the reply with `encT n`, and answer malformed queries (`decS n q = none`) with `[]`. -/
+/-- Adapt a function-oracle distinguisher to the typed random-oracle KDF game on `S n` and `T n`:
+pass `encT n t` as the candidate key, answer canonical queries (`decS n q = some s`) by querying `s`
+and encoding the reply with `encT n`, and answer malformed queries (`decS n q = none`) with `[]`. -/
 @[expose] def toRODistinguisher {X S T : ℕ → Type}
     (decS : ∀ n, List Bool → Option (S n)) (encT : ∀ n, T n ↪ List Bool)
     (D : WordRODistinguisher X) (n : ℕ) : RODistinguisher (X n) (S n) (T n) :=
@@ -252,10 +251,8 @@ theorem length_le_of_mem_support_lazyROToListGuess {X S T : ℕ → Type}
   simp only [lazyROToListGuess, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hl
   obtain ⟨t, ht, ⟨b, cache⟩, hrun, rfl⟩ := hl
-  exact (List.length_filterMap_le _ cache).trans (by simpa using
-    (ProbOracleComp.measure_runState_le (cost := fun _ => 1) (hQ t ht)
-      (fun req => cachedSamplerOracle (fun w => (decS n w).isSome) (encT n <$> sampleT n) req.2)
-      List.length (fun _ _ _ hres => (cachedSamplerOracle_support hres).1) [] (b, cache) hrun))
+  exact (List.length_filterMap_le _ cache).trans
+    (length_le_of_mem_runState_cachedSamplerOracle (hQ t ht) hrun)
 
 section LazyEquivalence
 
@@ -426,17 +423,17 @@ theorem isPPT_lazyROToListGuess {X S T : ℕ → Type}
     {sampleT : ∀ n, ProbComp (T n)}
     (hdecS : ∀ n w s, decS n w = some s ↔ encS n s = w)
     (hisSome : ComputableInPolyTime (fun p : ℕ × List Bool => (decS p.1 p.2).isSome)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hsampleT : IsPPTOn encUnary encBits fun n => encT n <$> sampleT n)
     {D : WordRODistinguisher X} (hD : D.IsPPT encX) :
     (lazyROToListGuess decS encT sampleT D).IsPPT encX encS := by
   let E₀ := encSigma encUnary encX
-  let E₁ := encPair E₀ encBits
+  let E₁ := encProd E₀ encBits
   have hn₀ : ComputableInPolyTime (fun p : Σ n, X n => p.1) E₀ encUnary := by fun_prop
   have hz : IsPPTOn E₀ encBits (fun p : Σ n, X n => encT p.1 <$> sampleT p.1) :=
     hsampleT.preprocess hn₀
   have hview : ComputableInPolyTime (fun c : (Σ n, X n) × List Bool =>
-      ((c.1.1, encX c.1.1 c.1.2), c.2)) E₁ (encPair (encPair encUnary encBits) encBits) :=
+      ((c.1.1, encX c.1.1 c.1.2), c.2)) E₁ (encProd (encProd encUnary encBits) encBits) :=
     ((ComputableInPolyTime.sigmaView encUnary encBits (fun n x => encX n x)
       (fun _ _ => rfl)).comp (ComputableInPolyTime.fst E₀ encBits)).prod
       (ComputableInPolyTime.snd E₀ encBits)
@@ -444,13 +441,13 @@ theorem isPPT_lazyROToListGuess {X S T : ℕ → Type}
       (fun c : (Σ n, X n) × List Bool => (⟨c.1.1, c.1.2, c.2⟩ : WordROInput X))
       E₁ (encWordROInput encX) :=
     ((show ComputableInPolyTime (fun q : (ℕ × List Bool) × List Bool => (q.1.1, q.1.2, q.2))
-      _ (encPair encUnary (encPair encBits encBits)) by fun_prop).comp hview).of_enc_eq
+      _ (encProd encUnary (encProd encBits encBits)) by fun_prop).comp hview).of_enc_eq
         fun c => by simp [encWordROInput_apply]
   have hvalid : ComputableInPolyTime
       (fun p : ((Σ n, X n) × List Bool) × List Bool => (decS p.1.1.1 p.2).isSome)
-      (encPair E₁ encBits) encBool :=
+      (encProd E₁ encBits) encBool :=
     hisSome.comp (show ComputableInPolyTime (fun p : ((Σ n, X n) × List Bool) × List Bool =>
-      (p.1.1.1, p.2)) (encPair E₁ encBits) (encPair encUnary encBits) by fun_prop)
+      (p.1.1.1, p.2)) (encProd E₁ encBits) (encProd encUnary encBits) by fun_prop)
   have hsample₁ : IsPPTOn E₁ encBits
       (fun c : (Σ n, X n) × List Bool => encT c.1.1 <$> sampleT c.1.1) :=
     hsampleT.preprocess (by fun_prop)
@@ -461,7 +458,7 @@ theorem isPPT_lazyROToListGuess {X S T : ℕ → Type}
     hD hprep hvalid hsample₁
   have hpost : ComputableInPolyTime
       (fun r : Bool × List (List Bool × List Bool) => r.2.map Prod.fst)
-      (encPair encBool (encMemoCache encBits encBits)) (encList encBits) := by fun_prop
+      (encProd encBool (encMemoCache encBits encBits)) (encList encBits) := by fun_prop
   have hprog : IsPPTOn E₀ (encList encBits) (fun p : Σ n, X n => do
       let z ← encT p.1 <$> sampleT p.1
       (fun r : Bool × List (List Bool × List Bool) => r.2.map Prod.fst) <$>
@@ -521,16 +518,16 @@ theorem isPPT_lazyROToGuess {X S T : ℕ → Type}
     (hdefault : ComputableInPolyTime (fun n => encS n (defaultS n)) encUnary encBits)
     (hdecS : ∀ n w s, decS n w = some s ↔ encS n s = w)
     (hisSome : ComputableInPolyTime (fun p : ℕ × List Bool => (decS p.1 p.2).isSome)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hsampleT : IsPPTOn encUnary encBits fun n => encT n <$> sampleT n)
     {D : WordRODistinguisher X} (hD : D.IsPPT encX) :
     (lazyROToGuess width Q defaultS decS encT sampleT D).IsPPT encX encS := by
   let E₀ := encSigma encUnary encX
-  let E₁ := encPair E₀ (encList encBits)
+  let E₁ := encProd E₀ (encList encBits)
   have hsample : IsPPTOn E₁ encUnary (fun p : (Σ n, X n) × List (List Bool) =>
       ProbComp.sampleModIndex (width p.1.1) (Q p.1.1)) :=
     isPPTOn_sampleModIndex (hwidth.comp (by fun_prop)) (hQ.comp (by fun_prop))
-  let E₂ := encPair E₁ encUnary
+  let E₂ := encProd E₁ encUnary
   have hpick : ComputableInPolyTime
       (fun p : ((Σ n, X n) × List (List Bool)) × ℕ =>
         (p.1.2[p.2]?).getD (encS p.1.1.1 (defaultS p.1.1.1))) E₂ encBits :=
@@ -623,7 +620,7 @@ theorem SecretGuessHard.negligible_roAdvantage {X S T : ℕ → Type}
     (hguess : SecretGuessHard encX encS sample info)
     (hdecS : ∀ n w s, decS n w = some s ↔ encS n s = w)
     (hisSome : ComputableInPolyTime (fun p : ℕ × List Bool => (decS p.1 p.2).isSome)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hdefault : ComputableInPolyTime (fun n => encS n (defaultS n)) encUnary encBits)
     (hsampleT : IsPPTOn encUnary encBits fun n => encT n <$> sampleT n)
     (hcloseT : StatisticallyIndistinguishable (fun n => uniformOfFintype (T n))
@@ -635,25 +632,19 @@ theorem SecretGuessHard.negligible_roAdvantage {X S T : ℕ → Type}
   obtain ⟨εT, hεT, hcloseT⟩ := hcloseT
   obtain ⟨ci, di, hinfo⟩ := hinfo
   obtain ⟨cT, dT, hlenT⟩ := hsampleT.length_le
-  obtain ⟨cD, dD, hbounds⟩ := hD.query_bounds
-  let maxT : ℕ → ℕ := fun n => cT * (n + 1) ^ dT
-  let M : ℕ → ℕ := fun n => 2 * n + 2 * (ci * (n + 1) ^ di) + maxT n + 2
-  let Q : ℕ → ℕ := fun n => cD * (M n + 1) ^ dD
-  have hQ : ComputableInPolyTime Q encUnary encUnary := by
-    dsimp only [Q, M, maxT]; fun_prop
+  let maxLen : ℕ → ℕ := fun n => 2 * n + 2 * (ci * (n + 1) ^ di) + cT * (n + 1) ^ dT + 2
+  obtain ⟨Q, hQ, _, hboundQ⟩ := hD.exists_computable_queryBound (fun y => y.secParam)
+    (maxLen := maxLen) (by dsimp only [maxLen]; fun_prop)
   have hDt : ∀ n, ∀ s ∈ (sample n).support, ∀ t ∈ (ProbComp.eval (sampleT n)).support,
-      (D n (info n s) (encT n t)).IsQueryBounded (Q n) := by
-    intro n s hs t ht
-    refine (hbounds ⟨n, info n s, encT n t⟩).1.mono ?_
-    have his := hinfo n s hs
-    have hlt : (encT n t).length ≤ maxT n := by
-      simpa only [encBits_apply, encUnary_apply, List.length_replicate, maxT] using
+      (D n (info n s) (encT n t)).IsQueryBounded (Q n) := fun n s hs t ht => by
+    refine (hboundQ ⟨n, info n s, encT n t⟩ ?_).1
+    have hx := hinfo n s hs
+    have hz : (encT n t).length ≤ cT * (n + 1) ^ dT := by
+      simpa only [encBits_apply, encUnary_apply, List.length_replicate] using
         hlenT n (encT n t) ((ProbComp.eval_map (encT n) (sampleT n)).symm ▸
           (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩)
-    have hlen : (encWordROInput encX ⟨n, info n s, encT n t⟩).length ≤ M n := by
-      simp only [encWordROInput_apply, M]
-      enc_len
-    exact Nat.mul_le_mul_left cD (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) dD)
+    simp only [encWordROInput_apply, maxLen]
+    enc_len
   have hguess_red := hguess _
     (isPPT_lazyROToGuess (width := fun n => n) .id' hQ hdefault hdecS hisSome hsampleT hD)
   negligible using fun n =>
@@ -687,9 +678,9 @@ theorem SecretGuessHard.negligible_roAdvantage_bitString {X : ℕ → Type}
   have hisSome : ComputableInPolyTime
       (fun p : ℕ × List Bool =>
         ((OracleCodec.bitString (secLen p.1)).decodeQuery ((), p.2)).isSome)
-      (encPair encUnary encBits) encBool :=
+      (encProd encUnary encBits) encBool :=
     (show ComputableInPolyTime (fun p : ℕ × List Bool => p.2.length == secLen p.1)
-      (encPair encUnary encBits) encBool by fun_prop).of_enc_eq
+      (encProd encUnary encBits) encBool by fun_prop).of_enc_eq
         fun p => congrArg encBool <| by
           by_cases h : p.2.length = secLen p.1 <;> simp [OracleCodec.bitString, h]
   have hdefault : ComputableInPolyTime

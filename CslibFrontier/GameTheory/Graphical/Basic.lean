@@ -232,17 +232,26 @@ end Basic
 by a graphical game with interaction graph `G` if and only if it satisfies
 `CostGame.IsGraphicalOn G`. -/
 theorem _root_.Cslib.GameTheory.CostGame.isGraphicalOn_iff_exists_graphicalGame
-    {ι : Type*} {S : ι → Type*} [∀ k, Nonempty (S k)] {G : SimpleGraph ι} {C : CostGame ι S} :
+    {ι : Type*} {S : ι → Type*} {G : SimpleGraph ι} {C : CostGame ι S} :
     C.IsGraphicalOn G ↔ ∃ M : GraphicalGame ι S, M.graph = G ∧ M.toCostGame = C := by
   classical
-  refine ⟨fun hC => ⟨⟨G, fun i u =>
-    -C.cost i fun k => if hk : k = i ∨ G.Adj i k then u ⟨k, hk⟩ else Classical.arbitrary (S k)⟩,
-    rfl, ?_⟩, ?_⟩
-  · cases C
-    refine congrArg CostGame.mk (funext fun i => funext fun s => ?_)
-    simpa only [payoff_eq_localPayoff, neg_neg] using hC i _ s fun j hj => dite_eq_left hj
-  · rintro ⟨M, rfl, rfl⟩
-    exact M.toCostGame_isGraphicalOn
+  by_cases hne : Nonempty (∀ k, S k)
+  · have : ∀ k, Nonempty (S k) := fun k => ⟨(Classical.choice hne k)⟩
+    refine ⟨fun hC => ⟨⟨G, fun i u =>
+      -C.cost i fun k => if hk : k = i ∨ G.Adj i k then u ⟨k, hk⟩ else Classical.arbitrary (S k)⟩,
+      rfl, ?_⟩, ?_⟩
+    · cases C
+      refine congrArg CostGame.mk (funext fun i => funext fun s => ?_)
+      simpa only [payoff_eq_localPayoff, neg_neg] using hC i _ s fun j hj => dite_eq_left hj
+    · rintro ⟨M, rfl, rfl⟩
+      exact M.toCostGame_isGraphicalOn
+  · have h_empty : IsEmpty (∀ k, S k) := ⟨fun s => hne ⟨s⟩⟩
+    refine ⟨fun _ => ?_, fun ⟨M, _, hC⟩ => ?_⟩
+    · refine ⟨⟨G, fun i u => 0⟩, rfl, ?_⟩
+      cases C
+      refine congrArg CostGame.mk (funext fun i => funext fun s => h_empty.elim s)
+    · intro i s₁ s₂ _
+      exact h_empty.elim s₁
 
 section RepresentationSize
 
@@ -443,9 +452,9 @@ theorem payoff_update_eq_localNeighborPayoff (i : ι) (a : S i) (s : ∀ k, S k)
 /-- Purely local expected payoff of player `i` playing pure action `a` when its neighbors in
 `M.graph` use mixed strategies `nbr`. -/
 noncomputable def localDeviationPayoff (i : ι) (a : S i)
-    (nbr : ∀ j : M.graph.neighborSet i, S j.val → ℝ) : ℝ := by
-  classical
-  exact ∑ u : (∀ j : M.graph.neighborSet i, S j.val),
+    (nbr : ∀ j : M.graph.neighborSet i, S j.val → ℝ) : ℝ :=
+  open Classical in
+  ∑ u : (∀ j : M.graph.neighborSet i, S j.val),
     (∏ j : M.graph.neighborSet i, nbr j (u j)) * M.localNeighborPayoff i a u
 
 theorem localDeviationPayoff_def [DecidableRel M.graph.Adj] (i : ι) (a : S i)
@@ -491,14 +500,16 @@ theorem deviationPayoff_congr_neighbors {p q : ∀ k, S k → ℝ} {i : ι}
 /-- Two mixed strategy profiles agreeing on `ClosedNeighborhood M.graph i` give player `i` the same
 expected payoff ([Kearns2007], §7.2 & Definition 7.8 / Lemma 7.9 product case). -/
 theorem expectedPayoff_congr_closedNeighborhood {p q : ∀ k, S k → ℝ} {i : ι}
-    (hp : ∀ k, ∑ a, p k a = 1) (hq : ∀ k, ∑ a, q k a = 1)
+    (hp : ∀ k, ¬ (k = i ∨ M.graph.Adj i k) → ∑ a, p k a = 1)
+    (hq : ∀ k, ¬ (k = i ∨ M.graph.Adj i k) → ∑ a, q k a = 1)
     (h_eq : ∀ j, (j = i ∨ M.graph.Adj i j) → p j = q j) :
     M.expectedPayoff p i = M.expectedPayoff q i := by
-  rw [← M.sum_mul_deviationPayoff_eq_expectedPayoff p (hp i),
-    ← M.sum_mul_deviationPayoff_eq_expectedPayoff q (hq i), h_eq i (Or.inl rfl)]
-  refine sum_congr rfl fun a _ => ?_
-  rw [M.deviationPayoff_congr_neighbors (fun k _ => hp k) (fun k _ => hq k)
-    (fun j hj => h_eq j (Or.inr hj)) a]
+  classical
+  rw [M.expectedPayoff_eq_localSum hp, M.expectedPayoff_eq_localSum hq]
+  refine sum_congr rfl fun u _ => ?_
+  congr 1
+  refine prod_congr rfl fun j _ => ?_
+  exact congrArg (· (u j)) (h_eq j.val j.property)
 
 /-! ### Exact and `ε`-approximate Nash equilibria -/
 
@@ -599,9 +610,9 @@ variable {ι : Type*} {S : ι → Type*}
 closed-neighborhood setting `u` of player `i` in `G` ([Kearns2007], Definition 7.8, p. 171). -/
 noncomputable def neighborhoodMarginal (G : SimpleGraph ι)
     (σ : Convexity.StdSimplex ℝ (∀ i, S i)) (i : ι)
-    (u : ∀ j : ClosedNeighborhood G i, S j.val) : ℝ := by
-  classical
-  exact σ.weights.sum fun s w => if (fun j : ClosedNeighborhood G i => s j.val) = u then w else 0
+    (u : ∀ j : ClosedNeighborhood G i, S j.val) : ℝ :=
+  open Classical in
+  σ.weights.sum fun s w => if (fun j : ClosedNeighborhood G i => s j.val) = u then w else 0
 
 theorem neighborhoodMarginal_def (G : SimpleGraph ι)
     (σ : Convexity.StdSimplex ℝ (∀ i, S i)) (i : ι)
@@ -655,19 +666,27 @@ p. 171): if `¬ LocalNeighborhoodEquiv G σ τ`, there exists a graphical game o
 payoffs under which `σ` and `τ` are not expected-payoff equivalent. -/
 theorem exists_graphicalGame_not_expectedPayoffEquiv {G : SimpleGraph ι}
     {σ τ : Convexity.StdSimplex ℝ (∀ i, S i)} (h : ¬ LocalNeighborhoodEquiv G σ τ) :
-    ∃ M : GraphicalGame ι S, M.graph = G ∧ ¬ M.ExpectedPayoffEquiv σ τ := by
+    ∃ M : GraphicalGame ι S, M.graph = G ∧
+      (∀ i u, M.localPayoff i u = 0 ∨ M.localPayoff i u = 1) ∧
+      ¬ M.ExpectedPayoffEquiv σ τ := by
   classical
   obtain ⟨i₀, u₀, hne⟩ : ∃ i u, _ ≠ _ := by simpa only [LocalNeighborhoodEquiv, not_forall] using h
   refine ⟨⟨G, fun i u =>
     if hi : i = i₀ then if (hi ▸ u : ∀ j : ClosedNeighborhood G i₀, S j.val) = u₀ then 1 else 0
-    else 0⟩, rfl, fun hep => hne ?_⟩
-  have hval (ρ : Convexity.StdSimplex ℝ (∀ i, S i)) :
-      ρ.weights.sum (fun s w =>
-        w * (if (fun j : ClosedNeighborhood G i₀ => s j.val) = u₀ then (1 : ℝ) else 0)) =
-        neighborhoodMarginal G ρ i₀ u₀ := by
-    rw [neighborhoodMarginal_def]
-    exact Finsupp.sum_congr fun _ _ => by split_ifs <;> ring
-  simpa only [GraphicalGame.payoff_eq_localPayoff, ↓reduceDIte, hval] using hep i₀
+    else 0⟩, rfl, fun i u => ?_, fun hep => hne ?_⟩
+  · dsimp only
+    split
+    · split
+      · exact Or.inr rfl
+      · exact Or.inl rfl
+    · exact Or.inl rfl
+  · have hval (ρ : Convexity.StdSimplex ℝ (∀ i, S i)) :
+        ρ.weights.sum (fun s w =>
+          w * (if (fun j : ClosedNeighborhood G i₀ => s j.val) = u₀ then (1 : ℝ) else 0)) =
+          neighborhoodMarginal G ρ i₀ u₀ := by
+      rw [neighborhoodMarginal_def]
+      exact Finsupp.sum_congr fun _ _ => by split_ifs <;> ring
+    simpa only [GraphicalGame.payoff_eq_localPayoff, ↓reduceDIte, hval] using hep i₀
 
 /-- **Local neighborhood equivalence preserves approximate correlated equilibria** ([Kearns2007],
 Lemma 7.10, p. 171, generalized to additive slack `ε`). -/

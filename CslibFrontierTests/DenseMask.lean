@@ -5,10 +5,9 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Pseudoentropy.DenseMask
-import CslibFrontier.Crypto.Computational.Pseudoentropy.MaskedExtraction
+import CslibFrontier.Crypto.Computational.Pseudoentropy.LabelExtraction
 import CslibFrontier.Crypto.Computational.Pseudoentropy.Selection
 import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource
-import CslibFrontier.Crypto.Computational.Pseudoentropy.WordExtraction
 import CslibFrontier.Tactic.PPT
 
 /-! Uniform candidate selection, latent laws, label-dependent masks and complete public output. -/
@@ -31,7 +30,7 @@ example : IsPPTOn (encList encBool) encBool (fun word => do
 
 -- An uncertified callback is still an obligation.
 example (predict : ℕ → List Bool → ProbComp Bool)
-    (hpredict : IsPPTOn (encPair encUnary encBits) encBool (fun pair => predict pair.1 pair.2)) :
+    (hpredict : IsPPTOn (encProd encUnary encBits) encBool (fun pair => predict pair.1 pair.2)) :
     IsPPTOn encBits encBool (fun word =>
       selectPredictor 2 3 (pure (word, false)) predict word) := by
   fail_if_success (clear hpredict; ppt)
@@ -113,9 +112,8 @@ example :
 -- A positive extraction budget on a real pair. Arbitrary bounded choices need no algorithm;
 -- the test itself must be one uniform efficient family, with the full output available.
 example (choose : ℕ → ℕ) (hchoose : ∀ n, choose n < n + 1)
-    (test : ℕ → ℕ → List (List Bool) × List Bool × List Bool → ProbComp Bool)
-    (htest : IsPPTOn (encPair (encPair encUnary encUnary)
-      (encPair (encList encBits) (encPair encBits encBits))) encBool
+    (test : ℕ → ℕ → ExtractionOutput (List (List Bool)) (List Bool) (List Bool) → ProbComp Bool)
+    (htest : IsPPTOn (encProd (encProd encUnary encUnary) encWordExtractionOutput) encBool
         (fun input => test input.1.1 input.1.2 input.2)) :
     let count := saved.sampleCount (fun _ => 0)
     let bits := saved.sampleSlack (fun _ => 0)
@@ -139,7 +137,7 @@ example (choose : ℕ → ℕ) (hchoose : ∀ n, choose n < n + 1)
     (Eventually.of_forall (by intro n; rw [fairPair_entropy]; norm_num [dyadicSize]))
     ?_ (fun a i result => test a.1 i result)
     (htest.preprocess (prepare := fun input :
-      ((ℕ × List Bool) × ℕ) × (List (List Bool) × List Bool × List Bool) =>
+      ((ℕ × List Bool) × ℕ) × ExtractionOutput (List (List Bool)) (List Bool) (List Bool) =>
         ((input.1.1.1, input.1.2), input.2)) (by fun_prop))
   apply Eventually.of_forall
   intro n
@@ -199,7 +197,7 @@ private theorem oneBitHash : IsTwoUniversal (uniformOfFintype Bool)
     exact h
   simp [List.ofFn_succ, hxy]
 
-example (test : List ℕ × Bool × Bool → PMF (Fin 3)) :
+example (test : ExtractionOutput (List ℕ) Bool Bool → PMF (Fin 3)) :
     dist ((ProbComp.eval (extractLabelsReal
         (maskedSample (ProbComp.uniform Bool) (fun bit => if bit then 7 else 11) id
           (fun _ => pure true)) 1 (ProbComp.uniform Bool)
@@ -213,32 +211,33 @@ example (test : List ℕ × Bool × Bool → PMF (Fin 3)) :
     (by intro bit _; norm_num [ProbComp.eval_uniform, PMF.uniformOfFintype_apply])
     (by intro _ _ _; norm_num [dyadicSize])
   have h := maskedSample_extract_dist_bind_le (ProbComp.uniform Bool)
-    (fun bit => if bit then 7 else 11) id (fun _ => pure true) 1 3
+    (fun bit => if bit then 7 else 11) id (fun _ => pure true) 1 3 (by omega) (by omega)
     (by simpa using hmass) (ProbComp.uniform Bool) (fun key bits => key ^^ bits.headD false)
     (by simpa using oneBitHash) (δ := 1) (slack := 0) (by simp) (by norm_num) test
   norm_num at h ⊢
   exact h
 
--- Zero samples and zero source-information bits are valid, including a test that reads the
--- public seed together with the output. The totalized concentration bound is then three.
+-- A deterministic zero-density source with positive `count = 1` and `informationBits = 1` is valid,
+-- including a test that reads the public seed together with the output.
 example :
     let source := maskedSample (pure ()) (fun _ => 7) (fun _ => false) (fun _ => pure false)
-    let test := fun result : List ℕ × Bool × Bool => PMF.pure (result.2.1 == result.2.2)
-    dist ((ProbComp.eval (extractLabelsReal source 0 (ProbComp.uniform Bool)
-        (fun key _ => key))).bind test)
-      ((extractLabelsIdeal (Output := Bool) (pure 7) 0 (ProbComp.uniform Bool)).bind test) ≤ 3 := by
+    let test := fun result : ExtractionOutput (List ℕ) Bool Bool =>
+      PMF.pure (result.seed == result.digest)
+    dist ((ProbComp.eval (extractLabelsReal source 1 (ProbComp.uniform Bool)
+        (fun key bits => key ^^ bits.headD false))).bind test)
+      ((extractLabelsIdeal (Output := Bool) (pure 7) 1 (ProbComp.uniform Bool)).bind test) ≤ 3 := by
   dsimp only
   have h := maskedSample_extract_dist_bind_le (pure ()) (fun _ => 7) (fun _ => false)
-    (fun _ => pure false) 0 0
+    (fun _ => pure false) 1 1 (by omega) (by omega)
     (by
       intro pair hpair
       have hp : pair = ((), false) := by simpa [maskedSample, maskBit] using hpair
       subst pair
-      simp [maskedSample, maskBit])
-    (ProbComp.uniform Bool) (fun key _ => key)
-    (by intro x y hne; exact (hne (Subsingleton.elim _ _)).elim)
+      norm_num [maskedSample, maskBit])
+    (ProbComp.uniform Bool) (fun key bits => key ^^ bits.headD false)
+    (by simpa using oneBitHash)
     (δ := 0) (slack := 0) (by simp) (by norm_num)
-    (fun result : List ℕ × Bool × Bool => PMF.pure (result.2.1 == result.2.2))
+    (fun result : ExtractionOutput (List ℕ) Bool Bool => PMF.pure (result.seed == result.digest))
   norm_num at h ⊢
   have hsqrt : Real.sqrt 4 = 2 := by
     rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]

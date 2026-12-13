@@ -226,33 +226,21 @@ theorem isStrategyProof_and_surjective_iff_exists_moulinScheme [Nonempty ι] (ha
   classical
   constructor
   · rintro ⟨hf_sp, hf_onto⟩
-    have hf_po : f.IsPeaksOnly := hf_sp.isPeaksOnly_of_surjective hf_onto
+    have hf_po : f.IsPeaksOnly := Rule.IsStrategyProof.isPeaksOnly_of_surjective hf_sp hf_onto
     let g : (ι → Set.Icc a b) → Set.Icc a b := fun x => f (fun i => Preference.symmetric (x i))
-    have hg_eq : ∀ P : Profile ι a b, f P = g (fun i => (P i).peak) := fun P =>
-      hf_po P (fun i => Preference.symmetric (P i).peak) fun i =>
-        (Preference.symmetric_peak (P i).peak).symm
+    have hg_eq := hf_po.eq_comp_embed Preference.symmetric Preference.symmetric_peak
     let _ : MeasurableSpace (Set.Icc a b) := borel (Set.Icc a b)
     have _ : OpensMeasurableSpace (Set.Icc a b) := ⟨le_rfl⟩
-    have hg_sp : (Mechanism.deterministic g).IsStrategyProof := by
-      rw [Mechanism.isStrategyProof_deterministic_iff]
-      intro x i z
-      have hsp := hf_sp.atLeast_update (fun j => Preference.symmetric (x j)) i
-        (Preference.symmetric z)
-      have hupd : Function.update (fun j => Preference.symmetric (x j)) i (Preference.symmetric z) =
-          fun j => Preference.symmetric (Function.update x i z j) :=
-        funext fun j => (Function.apply_update (fun _ => Preference.symmetric) x i z j).symm
-      rw [hupd] at hsp
-      simpa only [g, Preference.symmetric_atLeast_iff, Subtype.dist_eq, Real.dist_eq,
-        abs_sub_comm] using hsp
-    have hg_onto : Function.Surjective g := fun y => by
-      obtain ⟨P, hP⟩ := hf_onto y
-      exact ⟨fun i => (P i).peak, (hg_eq P).symm.trans hP⟩
+    have hg_sp : (Mechanism.deterministic g).IsStrategyProof :=
+      (Mechanism.isStrategyProof_deterministic_iff _).mpr fun x i z => by
+        simpa only [g, Preference.symmetric_atLeast_iff, Subtype.dist_eq, Real.dist_eq,
+          abs_sub_comm] using hf_sp.atLeast_comp_embed Preference.symmetric x i z
+    have hg_onto : Function.Surjective g :=
+      hf_po.surjective_comp_embed hf_onto Preference.symmetric Preference.symmetric_peak
     obtain ⟨E, hE⟩ :=
       (FacilityLocation.isStrategyProof_and_surjective_iff_exists_moulinScheme hab g).mp
         ⟨hg_sp, hg_onto⟩
-    refine ⟨E, funext fun P => ?_⟩
-    rw [hg_eq P, hE]
-    rfl
+    exact ⟨E, funext fun P => (hg_eq P).trans (congrFun hE (fun i => (P i).peak))⟩
   · rintro ⟨E, rfl⟩
     exact ⟨ofMoulinScheme_isStrategyProof E, ofMoulinScheme_surjective E⟩
 

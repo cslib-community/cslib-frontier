@@ -11,7 +11,8 @@ public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Identity-based encryption and its semantic, private and selective security
@@ -26,8 +27,10 @@ requirement of that definition. The record is for one fixed scheme, as `PKE` and
 The three security notions of [BonehShoup2023], Sections 15.6.1–15.6.2, are asymptotic and
 word-level: they take a family `WordIBE Msg` of schemes whose identities, keys and ciphertexts are
 bit words, and adversaries whose stages query the key oracle `ibeKeyOracle` through
-`WordOracleComp Unit` with the efficiency predicate `IsOraclePPT`. Adversaries with a typed key
-oracle need a typed oracle-PPT predicate, which is not yet in the library (#4894).
+`FunctionOracleComp Unit` with the efficiency predicate `IsOraclePPT` (while
+`SelectiveIBEAdversaryOf` and its `IsPPT` predicate also generalize to an arbitrary oracle
+index `Operation`, defaulting to `Unit`). Adversaries with a typed key oracle need a typed
+oracle-PPT predicate, which is not yet in the library (#4894).
 
 There is one experiment, `privateIBEGameOn`: experiment `bit` of Attack Game 15.6 (p. 646), in
 which the adversary names two (identity, message) pairs and receives an encryption of the message
@@ -93,6 +96,9 @@ encryption (Example 15.2), and the constructions of Section 15.6.3.
 * `Cslib.Crypto.Encryption.IBEPrivateOn.ibeSemanticOn`: a private scheme is semantically secure.
 * `Cslib.Crypto.Encryption.IBESemanticOn.ibeSelectiveOn`: a semantically secure scheme is
   selectively secure.
+* `Cslib.Crypto.Encryption.SelectiveIBEAdversaryOf.IsPPT.exists_poly_query_bounds`: uniform
+  polynomial query-count bounds on `choose` and `guess` given polynomial bounds on master public
+  keys and ciphertexts.
 
 ## References
 
@@ -151,14 +157,14 @@ identity word, the two messages under `encMsg`, then the saved state word. The t
 identity and `m₀` are framed. -/
 abbrev encIBEChoice {Msg : Type} (encMsg : Msg ↪ List Bool) :
     (List Bool × Msg × Msg) × List Bool ↪ List Bool :=
-  encPair (encPair encBits (encPair encMsg encMsg)) encBits
+  encProd (encProd encBits (encProd encMsg encMsg)) encBits
 
 /-- Output `(((id₀, m₀), (id₁, m₁)), state)` of the first stage of a private-IBE adversary: the two
 (identity word, message) pairs, then the saved state word. The two pairs together, the first pair
 and both identities are framed; the second pair is not. -/
 abbrev encIBEPairChoice {Msg : Type} (encMsg : Msg ↪ List Bool) :
     ((List Bool × Msg) × (List Bool × Msg)) × List Bool ↪ List Bool :=
-  encPair (encPair (encPair encBits encMsg) (encPair encBits encMsg)) encBits
+  encProd (encProd (encProd encBits encMsg) (encProd encBits encMsg)) encBits
 
 /-- An adversary in Attack Game 15.6 (private IBE, [BonehShoup2023], Section 15.6.2, p. 646). Both
 stages query the key oracle: a query is an identity word and its reply is a secret-key word. -/
@@ -166,10 +172,10 @@ structure PrivateIBEAdversaryOf (Msg : Type) where
   /-- Given the security parameter and the master public key, make key queries and choose the
   two pairs `((id₀, m₀), (id₁, m₁))` and a saved state. -/
   choose : ℕ → List Bool →
-    WordOracleComp Unit (((List Bool × Msg) × (List Bool × Msg)) × List Bool)
+    FunctionOracleComp Unit (((List Bool × Msg) × (List Bool × Msg)) × List Bool)
   /-- Given the security parameter, the saved state and the challenge ciphertext, make key
   queries and output a guess. -/
-  guess : ℕ → List Bool → List Bool → WordOracleComp Unit Bool
+  guess : ℕ → List Bool → List Bool → FunctionOracleComp Unit Bool
 
 /-- Uniform strict oracle PPT admissibility of both stages of a private-IBE adversary. -/
 structure PrivateIBEAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
@@ -185,10 +191,10 @@ pp. 645–646): it chooses the challenge identity adaptively, after its key quer
 structure IBEAdversaryOf (Msg : Type) where
   /-- Given the security parameter and the master public key, make key queries and choose the
   challenge `(id, m₀, m₁)` and a saved state. -/
-  choose : ℕ → List Bool → WordOracleComp Unit ((List Bool × Msg × Msg) × List Bool)
+  choose : ℕ → List Bool → FunctionOracleComp Unit ((List Bool × Msg × Msg) × List Bool)
   /-- Given the security parameter, the saved state and the challenge ciphertext, make key
   queries and output a guess. -/
-  guess : ℕ → List Bool → List Bool → WordOracleComp Unit Bool
+  guess : ℕ → List Bool → List Bool → FunctionOracleComp Unit Bool
 
 /-- Uniform strict oracle PPT admissibility of both stages of a semantic-security adversary. -/
 structure IBEAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
@@ -201,27 +207,28 @@ structure IBEAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
 
 /-- An adversary in Attack Game 15.7 (selective security, [BonehShoup2023], Section 15.6.2,
 p. 647): it names its target identity from the security parameter alone, before it receives the
-master public key. -/
-structure SelectiveIBEAdversaryOf (Msg : Type) where
+master public key. Parameterized by the message type `Msg` and oracle operation index `Operation`
+(defaulting to `Unit` for the standard-model key oracle). -/
+structure SelectiveIBEAdversaryOf (Msg : Type) (Operation : Type := Unit) where
   /-- Given the security parameter only, choose the target identity and a saved state. -/
   target : ℕ → ProbComp (List Bool × List Bool)
-  /-- Given the security parameter, the saved state and the master public key, make key queries
+  /-- Given the security parameter, the saved state and the master public key, make oracle queries
   and choose the two messages and a new saved state. -/
-  choose : ℕ → List Bool → List Bool → WordOracleComp Unit ((Msg × Msg) × List Bool)
-  /-- Given the security parameter, the saved state and the challenge ciphertext, make key
+  choose : ℕ → List Bool → List Bool → FunctionOracleComp Operation ((Msg × Msg) × List Bool)
+  /-- Given the security parameter, the saved state and the challenge ciphertext, make oracle
   queries and output a guess. -/
-  guess : ℕ → List Bool → List Bool → WordOracleComp Unit Bool
+  guess : ℕ → List Bool → List Bool → FunctionOracleComp Operation Bool
 
 /-- Uniform strict (oracle) PPT admissibility of the three stages of a selective adversary. -/
-structure SelectiveIBEAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
-    (adversary : SelectiveIBEAdversaryOf Msg) : Prop where
+structure SelectiveIBEAdversaryOf.IsPPT {Msg Operation : Type} [DecidableEq Operation]
+    (encMsg : Msg ↪ List Bool) (adversary : SelectiveIBEAdversaryOf Msg Operation) : Prop where
   /-- The target stage is uniform strict PPT on `n`. -/
-  target : IsPPTOn encUnary (encPair encBits encBits) adversary.target
+  target : IsPPTOn encUnary (encProd encBits encBits) adversary.target
   /-- The message stage is uniform strict oracle PPT on `(n, state, mpk)`. -/
-  choose : IsOraclePPTOn (Operation := Unit) (encPair encUnary (encPair encBits encBits))
+  choose : IsOraclePPTOn (Operation := Operation) (encProd encUnary (encProd encBits encBits))
     (encChoiceOut encMsg) (fun ⟨n, state, mpk⟩ => adversary.choose n state mpk)
   /-- The guessing stage is uniform strict oracle PPT on `(n, state, ct)`. -/
-  guess : IsOraclePPTOn (Operation := Unit) encGuessInput encBool
+  guess : IsOraclePPTOn (Operation := Operation) encGuessInput encBool
     (fun ⟨n, state, ct⟩ => adversary.guess n state ct)
 
 /-- The key oracle of [BonehShoup2023], Attack Game 15.5: answer the identity word `request.2`
@@ -356,11 +363,8 @@ theorem IBEAdversaryOf.IsPPT.toPrivate {Msg : Type} {encMsg : Msg ↪ List Bool}
     {adversary : IBEAdversaryOf Msg} (hA : adversary.IsPPT encMsg) :
     adversary.toPrivate.IsPPT encMsg where
   choose := by
-    have hpost : ComputableInPolyTime
-        (fun c : (List Bool × Msg × Msg) × List Bool =>
-          (((c.1.1, c.1.2.1), (c.1.1, c.1.2.2)), c.2))
-        (encIBEChoice encMsg) (encIBEPairChoice encMsg) := by fun_prop
-    exact (hA.choose.on.map hpost).isOraclePPT
+    have _ := hA.choose.on
+    realize_ppt [IBEAdversaryOf.toPrivate]
   guess := hA.guess
 
 /-- `toAdaptive` preserves the efficiency predicate: its first stage samples the target stage and
@@ -369,20 +373,9 @@ theorem SelectiveIBEAdversaryOf.IsPPT.toAdaptive {Msg : Type} {encMsg : Msg ↪ 
     {adversary : SelectiveIBEAdversaryOf Msg} (hA : adversary.IsPPT encMsg) :
     adversary.toAdaptive.IsPPT encMsg where
   choose := by
-    have htarget :=
-      (hA.target.preprocess (ComputableInPolyTime.fst encUnary encBits)).isOraclePPTOn
-        (Operation := Unit)
-    have hchoose := hA.choose.preprocess
-      (prepare := fun p : (ℕ × List Bool) × (List Bool × List Bool) => (p.1.1, p.2.2, p.1.2))
-      (by fun_prop : ComputableInPolyTime _
-        (encPair (encPair encUnary encBits) (encPair encBits encBits)) _)
-    have hpost : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × (List Bool × List Bool)) × ((Msg × Msg) × List Bool) =>
-          ((q.1.2.1, q.2.1), q.2.2))
-        (encPair (encPair (encPair encUnary encBits) (encPair encBits encBits))
-          (encChoiceOut encMsg)) (encIBEChoice encMsg) := by
-      fun_prop
-    exact (htarget.bind_with (hchoose.bind_with hpost.isOraclePPTOn)).isOraclePPT
+    have _ := hA.target
+    have _ := hA.choose
+    realize_ppt [SelectiveIBEAdversaryOf.toAdaptive]
   guess := hA.guess
 
 /-- Semantically secure and private identity-based encryption ([BonehShoup2023], Section 15.6.2,
@@ -444,6 +437,68 @@ theorem IBESemanticOn.ibeSelectiveOn {Msg : Type}
     {encMsg : Msg ↪ List Bool} {E : WordIBE Msg} (h : IBESemanticOn valid encMsg E) :
     IBESelectiveOn valid encMsg E :=
   fun adversary hA => h adversary.toAdaptive hA.toAdaptive
+
+/-- Uniform polynomial query-count bounds on `choose` and `guess` of a strict PPT
+`SelectiveIBEAdversaryOf` across all security parameters `n ≤ m` and all master public keys and
+ciphertexts whose word lengths are bounded by polynomials `pkLen m` and `ctLen m`. -/
+theorem SelectiveIBEAdversaryOf.IsPPT.exists_poly_query_bounds
+    {Msg Operation : Type} [DecidableEq Operation] {encMsg : Msg ↪ List Bool}
+    {adversary : SelectiveIBEAdversaryOf Msg Operation} (hA : adversary.IsPPT encMsg)
+    {pkLen ctLen : ℕ → ℕ} (hpk : PolynomiallyBounded pkLen) (hct : PolynomiallyBounded ctLen) :
+    ∃ Q₁ Q₂ : ℕ → ℕ, PolynomiallyBounded Q₁ ∧ PolynomiallyBounded Q₂ ∧
+      ∀ n m, n ≤ m → ∀ t ∈ (ProbComp.eval (adversary.target n)).support,
+        ∀ mpk : List Bool, mpk.length ≤ pkLen m →
+          (adversary.choose n t.2 mpk).IsQueryBounded (Q₁ m) ∧
+          ∀ {σ : Type} (s₀ : σ) (oracle : Operation × List Bool → StateT σ PMF (List Bool))
+            (out₁ : ChoiceOut Msg) (st₁ : σ),
+            (out₁, st₁) ∈ (ProbOracleComp.runWith oracle
+              (adversary.choose n t.2 mpk) s₀).support →
+            ∀ ct : List Bool, ct.length ≤ ctLen m →
+              (adversary.guess n out₁.2 ct).IsQueryBounded (Q₂ m) := by
+  obtain ⟨cpk, kpk, hpkLe⟩ := Cslib.polynomiallyBounded_iff_le.mp hpk
+  obtain ⟨cct, kct, hctLe⟩ := Cslib.polynomiallyBounded_iff_le.mp hct
+  obtain ⟨ctgt, ktgt, htgt⟩ := hA.target.length_le
+  obtain ⟨cC, kC, hqC⟩ := hA.choose.query_bounds
+  obtain ⟨cCL, kCL, hlC⟩ := hA.choose.length_le
+  obtain ⟨cG, kG, hqG⟩ := hA.guess.query_bounds
+  let Btgt : ℕ → ℕ := fun n => ctgt * (n + 1) ^ ktgt
+  let Bpk : ℕ → ℕ := fun n => cpk * (n + 1) ^ kpk
+  let Bct : ℕ → ℕ := fun n => cct * (n + 1) ^ kct
+  let Bst₁ : ℕ → ℕ := fun n => cCL * (2 * n + 2 * Btgt n + Bpk n + 3) ^ kCL
+  let Q₁ : ℕ → ℕ := fun n => cC * (2 * n + 2 * Btgt n + Bpk n + 3) ^ kC
+  let Q₂ : ℕ → ℕ := fun n => cG * (2 * n + 2 * Bst₁ n + Bct n + 3) ^ kG
+  refine ⟨Q₁, Q₂, by dsimp only [Q₁, Btgt, Bpk]; fun_prop,
+    by dsimp only [Q₂, Bst₁, Btgt, Bpk, Bct]; fun_prop, fun n m hnm t ht mpk hmpk => ?_⟩
+  have hst0Len : t.2.length ≤ Btgt m := by
+    have h1 := htgt n t ht
+    have h2 : (encUnary n).length = n := by simp [encUnary_apply]
+    rw [h2] at h1
+    have h3 : t.2.length ≤ (encProd encBits encBits t).length := by enc_len
+    have hpow : (n + 1) ^ ktgt ≤ (m + 1) ^ ktgt :=
+      Nat.pow_le_pow_left (Nat.add_le_add_right hnm 1) ktgt
+    exact (h3.trans h1).trans (Nat.mul_le_mul_left ctgt hpow)
+  have hmpk' : mpk.length ≤ Bpk m := hmpk.trans (hpkLe m)
+  have hchInLen : (encProd encUnary (encProd encBits encBits) (n, t.2, mpk)).length + 1 ≤
+      2 * m + 2 * Btgt m + Bpk m + 3 := by
+    have : (encProd encUnary (encProd encBits encBits) (n, t.2, mpk)).length =
+        2 * n + 1 + (2 * t.2.length + 1 + mpk.length) := by enc_len
+    omega
+  refine ⟨(hqC (n, t.2, mpk)).1.mono
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hchInLen _)),
+    fun {σ} s₀ oracle out₁ st₁ hout₁ ct hctLen => ?_⟩
+  have hst1Len : out₁.2.length ≤ Bst₁ m := by
+    have h1 := (hlC (n, t.2, mpk) σ oracle s₀ st₁ out₁ hout₁).trans
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hchInLen _))
+    have h2 : out₁.2.length ≤ (encChoiceOut encMsg out₁).length := by enc_len
+    exact h2.trans h1
+  have hct' : ct.length ≤ Bct m := hctLen.trans (hctLe m)
+  have hguInLen : (encGuessInput (n, out₁.2, ct)).length + 1 ≤
+      2 * m + 2 * Bst₁ m + Bct m + 3 := by
+    have : (encGuessInput (n, out₁.2, ct)).length =
+        2 * n + 1 + (2 * out₁.2.length + 1 + ct.length) := by enc_len
+    omega
+  exact (hqG (n, out₁.2, ct)).1.mono
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hguInLen _))
 
 end Encryption
 

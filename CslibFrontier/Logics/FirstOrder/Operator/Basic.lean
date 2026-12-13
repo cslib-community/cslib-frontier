@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.FirstOrder.Basic
+public import CslibFrontier.Logics.ScopedVar
 import CslibFrontier.Tactic.FirstOrder.Simp
 
 /-!
@@ -46,69 +47,10 @@ open FirstOrder Language
 namespace Cslib.Logic.FO.Operator
 
 /-- A relation variable whose arity is recorded in its context. The head is the nearest binder. -/
-inductive RelVar : List ℕ → ℕ → Type
-  | here {Γ : List ℕ} {k : ℕ} : RelVar (k :: Γ) k
-  | there {Γ : List ℕ} {k l : ℕ} : RelVar Γ k → RelVar (l :: Γ) k
-
-namespace RelVar
-
-/-- Distinguish a locally bound relation variable from a variable in the outer context. -/
-@[expose] def split {Γ : List ℕ} {k : ℕ} (Δ : List ℕ) :
-    RelVar (Δ ++ Γ) k → RelVar Δ k ⊕ RelVar Γ k :=
-  match Δ with
-  | [] => fun r => .inr r
-  | _ :: Δ => fun r => match r with
-    | .here => .inl .here
-    | .there r => match split Δ r with
-      | .inl r => .inl (.there r)
-      | .inr r => .inr r
-
-/-- Lift an outer relation variable through a list of new binders. -/
-@[expose] def lift {Γ : List ℕ} {k : ℕ} (Δ : List ℕ) (r : RelVar Γ k) :
-    RelVar (Δ ++ Γ) k :=
-  match Δ with
-  | [] => r
-  | _ :: Δ => .there (lift Δ r)
-
-/-- Splitting a lifted variable recovers the outer variable. -/
-@[simp] theorem split_lift {Γ : List ℕ} {k : ℕ} (Δ : List ℕ) (r : RelVar Γ k) :
-    split Δ (lift Δ r) = .inr r := by
-  induction Δ with
-  | nil => rfl
-  | cons _ _ ih => simp [split, lift, ih]
-
-end RelVar
+abbrev RelVar (Γ : List ℕ) (k : ℕ) := ScopedVar Γ k
 
 /-- An interpretation of all relation variables in a context. -/
-abbrev RelEnv (Γ : List ℕ) (M : Type z) := ∀ {k}, RelVar Γ k → Set (Fin k → M)
-
-namespace RelEnv
-
-/-- The unique valuation of an empty relation context. -/
-@[expose] def empty {M : Type z} : RelEnv [] M := fun r => nomatch r
-
-/-- Extend a relation valuation by local relations, without changing the outer relations. -/
-@[expose] def append {Γ Δ : List ℕ} {M : Type z} (δ : RelEnv Δ M)
-    (outer : RelEnv Γ M) : RelEnv (Δ ++ Γ) M :=
-  fun r => Sum.elim (fun r => δ r) (fun r => outer r) (r.split Δ)
-
-/-- Add one relation as the nearest binder. -/
-@[expose] def cons {Γ : List ℕ} {M : Type z} {k : ℕ} (R : Set (Fin k → M))
-    (outer : RelEnv Γ M) : RelEnv (k :: Γ) M
-  | _, .here => R
-  | _, .there r => outer r
-
-/-- Extending by an empty context leaves a valuation unchanged. -/
-@[simp] theorem append_empty {Γ : List ℕ} {M : Type z} (outer : RelEnv Γ M) :
-    @append Γ [] M (@empty M) outer = @outer := rfl
-
-/-- Outer relation variables retain their meanings under a binder. -/
-@[simp] theorem append_lift {Γ Δ : List ℕ} {M : Type z} (δ : RelEnv Δ M)
-    (outer : RelEnv Γ M) {k : ℕ} (r : RelVar Γ k) :
-    append δ outer (r.lift Δ) = outer r := by
-  simp [append]
-
-end RelEnv
+abbrev RelEnv (Γ : List ℕ) (M : Type z) := ScopedEnv (fun k => Set (Fin k → M)) Γ
 
 /-- The local variables available in one body of a logical operator. -/
 structure Binder where

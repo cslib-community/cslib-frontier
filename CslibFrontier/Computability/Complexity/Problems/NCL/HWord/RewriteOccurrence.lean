@@ -101,7 +101,7 @@ theorem word_reachable_of_rewrites (rules : Fin r → Rule q) {s t : Fin n → F
 private def extend_application (rule : Rule q) {s t : Fin n → Fin q}
     (i j : Fin n) (hij : i.val + 1 = j.val)
     (he : ∀ k, k ≠ i → k ≠ j → s k = t k)
-    (app : Application rule ![s i, s j] ![t i, t j]) : Application rule s t := by
+    (app : Application rule ![s i, s j] ![t i, t j]) : Application rule s t :=
   have hfirst : app.first = 0 := by
     apply Fin.ext
     have h := app.adjacent
@@ -114,7 +114,7 @@ private def extend_application (rule : Rule q) {s t : Fin n → Fin q}
     simp only [hfirst, Fin.val_zero] at h
     change app.second.val = 1
     omega
-  exact ⟨i, j, hij, by simpa [hfirst] using app.source_first,
+  ⟨i, j, hij, by simpa [hfirst] using app.source_first,
     by simpa [hsecond] using app.source_second,
     by simpa [hfirst] using app.target_first,
     by simpa [hsecond] using app.target_second, he⟩

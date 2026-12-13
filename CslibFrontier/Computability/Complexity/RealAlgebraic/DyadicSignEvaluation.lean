@@ -55,7 +55,7 @@ theorem dyadicSignProductResidue_mem {α : Type} {enc : α ↪ List Bool} {a : �
   have hcount := ComputableInPolyTime.binary_add'
     (ComputableInPolyTime.binary_mul' (.const 2) hB) (.const 1)
   have hj : ComputableInPolyTime (fun q : α × List Bool => BitString.binaryValue q.2)
-      (encPair enc encBits) encNat := by fun_prop
+      (encProd enc encBits) encNat := by fun_prop
   have hsum := CountingFunction.map
     (CountingFunction.prod
       (CountingFunction.of_polyTime (computableInPolyTime_powMod (hp.comp hf) (.const 2) hj))

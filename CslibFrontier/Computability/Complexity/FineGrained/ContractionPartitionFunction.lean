@@ -114,7 +114,7 @@ theorem computableInPolyTime_contractionInput (k W : ℕ) (wt : Rel → List Boo
     (hwt : ∀ w : List Bool, w.length ≤ k →
       ComputableInPolyTime (fun R : Rel => wt R w) encRel encNat) :
     ComputableInPolyTime (contractionInput k W wt) (encCSP encRel encNat)
-      (encPair encNat (encPair encNat ExplicitTensorNetwork.encExplicitNetwork)) :=
+      (encProd encNat (encProd encNat ExplicitTensorNetwork.encExplicitNetwork)) :=
   (unary_to_binary.comp (unary_mul' (const (W + 1)) (unary_mul' (const 3)
     (CSP.computableInPolyTime_length_vars encRel encNat)))).prod
     (computableInPolyTime_cspNetwork encRel k wt hwt)

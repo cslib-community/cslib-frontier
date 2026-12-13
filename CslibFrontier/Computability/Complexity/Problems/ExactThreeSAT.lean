@@ -98,8 +98,8 @@ theorem eval_padClause (σ : ℕ → Bool) (c : Clause ℕ) :
 /-- Padding a clause is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_padClause :
-    ComputableInPolyTime padClause (encList (encPair encNat encBool))
-      (encList (encPair encNat encBool)) := by
+    ComputableInPolyTime padClause (encList (encProd encNat encBool))
+      (encList (encProd encNat encBool)) := by
   unfold padClause
   fun_prop
 
@@ -110,22 +110,23 @@ def verifier (x : CNF ℕ × List Bool) : Bool :=
 
 /-- `ExactThreeSAT.verifier` verifies `ExactThreeSAT` with certificates as long as the encoded
 formula: it is `SAT.verifier` guarded by the clause-width test. -/
-theorem isVerifier : IsVerifier encCNF Polynomial.X verifier ExactThreeSAT := by
+theorem isVerifier : ∀ a, a ∈ ExactThreeSAT ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true := by
   suffices ExactThreeSAT = {φ | (φ.all fun c => c.length == 3) = true ∧ φ ∈ SAT} from
-    this ▸ SAT.isVerifier.guard
+    this ▸ mem_iff_exists_certificate_guard _ SAT.isVerifier
   ext φ
   simp only [ExactThreeSAT, Set.mem_ofPred_eq, List.all_eq_true, beq_iff_eq, mem_SAT]
 
 /-- Checking the clause widths and evaluating the formula is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encCNF encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encCNF encBits) encBool := by
   unfold verifier
   fun_prop
 
 /-- `ExactThreeSAT` belongs to `NP`. -/
 theorem mem_NP : ExactThreeSAT ∈ NP encCNF :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end ExactThreeSAT
 

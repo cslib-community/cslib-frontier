@@ -14,12 +14,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Fi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 
 /-!
@@ -41,7 +37,7 @@ crossing cells, and occurrence lookup, with no geometric validity assumption.
 These are the shared canonical incidence-path constructions and certificates.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.SAT.PlanarCompile
 
@@ -56,33 +52,22 @@ attribute [local fun_prop] computable_finVal
 
 private theorem computable_incidencePort :
     ComputableInPolyTime (fun p : Graph × ℕ => p.1.incidencePort p.2)
-      (encPair encGraph encUnary) (encFinEnum (Fin 3)) := by
+      (encProd encGraph encUnary) (encFinEnum (Fin 3)) := by
   let unary3 : Fin 3 ↪ List Bool :=
     ⟨fun index => encUnary index.val, fun _ _ h => Fin.val_injective (encUnary.injective h)⟩
   have hmod : ComputableInPolyTime (fun index : ℕ =>
       (⟨index % 3, Nat.mod_lt _ (by decide)⟩ : Fin 3)) encUnary (encFinEnum (Fin 3)) :=
     (ComputableInPolyTime.of_finite (encIn := unary3) (encOut := encFinEnum (Fin 3)) id).comp
-      ((ComputableInPolyTime.unary_mod.comp
-        (ComputableInPolyTime.id'.prod (.const 3))).of_enc_eq fun _ => rfl)
-  have hiv : ComputableInPolyTime Graph.incidenceVertices encGraph (encList encNat) := by
-    unfold Graph.incidenceVertices
-    fun_prop
-  have htake : ComputableInPolyTime (fun q : List ℕ × ℕ => q.1.take q.2)
-      (encPair (encList encNat) encUnary) (encList encNat) := by fun_prop
-  have hc : ComputableInPolyTime (fun p : Graph × ℕ =>
-      (p.1.incidenceVertices.take p.2).count (p.1.incidenceVertices.getD p.2 0))
-      (encPair encGraph encUnary) encUnary := by fun_prop
-  exact hmod.comp hc
+      ((show ComputableInPolyTime (fun n => n % 3) encUnary encUnary by polytime).of_enc_eq
+        fun _ => rfl)
+  exact hmod.comp (by polytime [Graph.incidenceVertices])
 
 attribute [local fun_prop] computable_incidencePort
 
 private theorem computable_canonicalPorts :
     ComputableInPolyTime Graph.canonicalPorts encGraph
-      (encList (encPair (encFinEnum (Fin 3)) (encFinEnum (Fin 3)))) := by
-  have hlen : ComputableInPolyTime (fun G : Graph => G.edges.length) encGraph encUnary := by
-    fun_prop
-  unfold Graph.canonicalPorts
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hlen) (by fun_prop)
+      (encList (encProd (encFinEnum (Fin 3)) (encFinEnum (Fin 3)))) := by
+  polytime [Graph.canonicalPorts]
 
 attribute [local fun_prop] computable_canonicalPorts
 
@@ -94,13 +79,13 @@ theorem computable_layoutCenter :
 
 private theorem computable_layoutColumn :
     ComputableInPolyTime (fun p : ℕ × Fin 3 => Layout.column p.1 p.2)
-      (encPair encUnary (encFinEnum (Fin 3))) encIntBin := by
+      (encProd encUnary (encFinEnum (Fin 3))) encIntBin := by
   unfold Layout.column
   fun_prop
 
 private theorem computable_layoutTrack :
     ComputableInPolyTime (fun p : ℕ × ℕ => Layout.track p.1 p.2)
-      (encPair encUnary encUnary) encIntBin := by
+      (encProd encUnary encUnary) encIntBin := by
   unfold Layout.track
   fun_prop
 
@@ -108,7 +93,7 @@ attribute [local fun_prop] computable_layoutCenter computable_layoutColumn compu
 
 private theorem computable_layoutElbow :
     ComputableInPolyTime (fun p : ℕ × Fin 3 => Layout.elbow p.1 p.2)
-      (encPair encUnary (encFinEnum (Fin 3))) encPoint := by
+      (encProd encUnary (encFinEnum (Fin 3))) encPoint := by
   unfold Layout.elbow encPoint
   fun_prop
 
@@ -117,8 +102,8 @@ attribute [local fun_prop] computable_layoutElbow
 private theorem computable_layoutRoute :
     ComputableInPolyTime (fun p : ℕ × ℕ × ℕ × ℕ × Fin 3 × Fin 3 =>
       Layout.route p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2)
-      (encPair encUnary (encPair encUnary (encPair encUnary
-        (encPair encUnary (encPair (encFinEnum (Fin 3)) (encFinEnum (Fin 3))))))) encRoute := by
+      (encProd encUnary (encProd encUnary (encProd encUnary
+        (encProd encUnary (encProd (encFinEnum (Fin 3)) (encFinEnum (Fin 3))))))) encRoute := by
   unfold Layout.route encRoute
   fun_prop
 
@@ -141,73 +126,24 @@ The input labels and output coordinates are binary; only the step budget is unar
 @[fun_prop]
 theorem computableInPolyTime_paths :
     ComputableInPolyTime paths encCNF (encList encRoute) := by
-  change ComputableInPolyTime (fun φ =>
-    ((SAT.incidenceGraph φ).orthogonalRoutes (SAT.incidenceGraph φ).canonicalPorts).map
-      (subdivideWithin (budget φ))) encCNF (encList encRoute)
-  have hraw := computable_orthogonalRoutes.comp (SAT.computableInPolyTime_incidenceGraph encNat)
-  have hargs : ComputableInPolyTime (fun p : CNF ℕ × Route => (budget p.1, p.2))
-      (encPair encCNF encRoute) (encPair encUnary encRoute) := by fun_prop
-  have hsub := computableInPolyTime_subdivideWithin.comp hargs
-  simpa only [Function.comp_def, encCNF] using ComputableInPolyTime.mapWithInput hraw hsub
-
-private def endpointColumns (p : Graph × ℕ) : Point :=
-  (Layout.column (p.1.vertices.idxOf (p.1.edgeEndpoint p.2 false))
-      (Graph.portAt p.1.canonicalPorts p.2 false),
-    Layout.column (p.1.vertices.idxOf (p.1.edgeEndpoint p.2 true))
-      (Graph.portAt p.1.canonicalPorts p.2 true))
-
-private theorem computable_endpointColumns :
-    ComputableInPolyTime endpointColumns (encPair encGraph encUnary) encPoint := by
-  fun_prop [endpointColumns, Graph.edgeEndpoint, Graph.portAt]
-
-attribute [local fun_prop] computable_endpointColumns
-
-private def candidatePair (p : Graph × (ℕ × ℕ)) : List Point :=
-  [((endpointColumns (p.1, p.2.2)).1, Layout.track p.1.vertices.length p.2.1),
-    ((endpointColumns (p.1, p.2.2)).2, Layout.track p.1.vertices.length p.2.1)]
-
-private theorem computable_candidatePair :
-    ComputableInPolyTime candidatePair (encPair encGraph (encPair encUnary encUnary))
-      (encList encPoint) := by
-  fun_prop [candidatePair]
-
-private def candidateRow (p : Graph × ℕ) : List Point :=
-  (List.range p.1.edges.length).flatMap fun j => candidatePair (p.1, p.2, j)
-
-private theorem computable_edgeRange :
-    ComputableInPolyTime (fun G : Graph => List.range G.edges.length) encGraph
-      (encList encUnary) :=
-  ComputableInPolyTime.range.comp
-    ((ComputableInPolyTime.length_list (encPair encNat encNat)).comp
-      (by fun_prop))
-
-private theorem computable_candidateRow :
-    ComputableInPolyTime candidateRow (encPair encGraph encUnary) (encList encPoint) := by
-  have hlist := computable_edgeRange.comp (ComputableInPolyTime.fst encGraph encUnary)
-  have harg : ComputableInPolyTime (fun p : (Graph × ℕ) × ℕ => (p.1.1, p.1.2, p.2))
-      (encPair (encPair encGraph encUnary) encUnary)
-      (encPair encGraph (encPair encUnary encUnary)) := by fun_prop
-  have hbody := computable_candidatePair.comp harg
-  change ComputableInPolyTime (fun p : Graph × ℕ =>
-    (List.range p.1.edges.length).flatMap fun j => candidatePair (p.1, p.2, j)) _ _
-  simpa only [Function.comp_def] using ComputableInPolyTime.flatMapWithInput hlist hbody
+  unfold paths
+  dsimp only
+  exact ComputableInPolyTime.mapWithInput (encA := encRoute)
+    (computable_orthogonalRoutes.comp (SAT.computableInPolyTime_incidenceGraph encNat))
+    (by polytime)
 
 private theorem computable_crossingCandidates :
     ComputableInPolyTime (fun G : Graph => G.crossingCandidates G.canonicalPorts)
       encGraph (encList encPoint) := by
-  have h := ComputableInPolyTime.flatMapWithInput
-    (f := fun G i => candidateRow (G, i)) (encB := encPoint)
-    computable_edgeRange computable_candidateRow
-  simpa only [candidateRow, candidatePair, endpointColumns, Graph.crossingCandidates] using h
+  unfold Graph.crossingCandidates Graph.edgeEndpoint Graph.portAt
+  exact ComputableInPolyTime.flatMapWithInput (by polytime)
+    (ComputableInPolyTime.flatMapWithInput (by polytime) (by fun_prop))
 
 attribute [local fun_prop] computable_crossingCandidates
 
 private theorem computable_orthogonalPositions :
     ComputableInPolyTime Graph.orthogonalPositions encGraph encRoute := by
-  unfold Graph.orthogonalPositions encRoute
-  exact (ComputableInPolyTime.map computable_layoutCenter).comp
-    (ComputableInPolyTime.range.comp
-      ((ComputableInPolyTime.length_list encNat).comp (by fun_prop)))
+  polytime [Graph.orthogonalPositions, encRoute]
 
 attribute [local fun_prop] computable_orthogonalPositions
 
@@ -216,50 +152,24 @@ computable. -/
 theorem computable_distinctPoints :
     ComputableInPolyTime (fun l : Route => selectDistinct l (List.replicate l.length true))
       encRoute encRoute := by
-  have hrep : ComputableInPolyTime (fun n => List.replicate n true) encUnary encBits :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  have hlen : ComputableInPolyTime (fun l : Route => l.length) encRoute encUnary := by fun_prop
-  unfold encRoute at *
-  fun_prop
-
-private theorem computable_crossingPredicate :
-    ComputableInPolyTime (fun p : CNF ℕ × Point =>
-      !((SAT.incidenceGraph p.1).orthogonalPositions.contains p.2) &&
-        decide (2 ≤ ((paths p.1).filter fun r => r.contains p.2).length))
-      (encPair encCNF encPoint) encBool := by
-  fun_prop
+  polytime [encRoute]
 
 /-- Occupied nonvertex crossing sites can be selected in native polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_crossingSites :
     ComputableInPolyTime crossingSites encCNF encRoute := by
-  have hc := computable_crossingCandidates.comp (SAT.computableInPolyTime_incidenceGraph encNat)
-  have hf := ComputableInPolyTime.filterWithInput
-    (test := fun φ p => !((SAT.incidenceGraph φ).orthogonalPositions.contains p) &&
-      decide (2 ≤ ((paths φ).filter fun r => r.contains p).length))
-    hc computable_crossingPredicate
-  have h := computable_distinctPoints.comp hf
-  change ComputableInPolyTime (fun φ =>
-    selectDistinct
-      (((SAT.incidenceGraph φ).crossingCandidates (SAT.incidenceGraph φ).canonicalPorts).filter
-        fun p => !((SAT.incidenceGraph φ).orthogonalPositions.contains p) &&
-          decide (2 ≤ ((paths φ).filter fun r => r.contains p).length))
-      (List.replicate
-        ((((SAT.incidenceGraph φ).crossingCandidates (SAT.incidenceGraph φ).canonicalPorts).filter
-          fun p => !((SAT.incidenceGraph φ).orthogonalPositions.contains p) &&
-            decide (2 ≤ ((paths φ).filter fun r => r.contains p).length)).length) true)) _ _
-  simpa only [Function.comp_def, encCNF] using h
+  unfold crossingSites
+  exact computable_distinctPoints.comp
+    (ComputableInPolyTime.filterWithInput
+      (computable_crossingCandidates.comp (SAT.computableInPolyTime_incidenceGraph encNat))
+      (by fun_prop))
 
 /-- Looking up the path for a syntactic literal occurrence is native polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_occurrencePath :
     ComputableInPolyTime (fun p : CNF ℕ × Occurrence ℕ => occurrencePath p.1 p.2)
-      (encPair encCNF (Cslib.Logic.PL.encOccurrence encNat)) encRoute :=
-  ComputableInPolyTime.listGetDWithInput
-    (computableInPolyTime_paths.comp (ComputableInPolyTime.fst _ _))
-    (ComputableInPolyTime.idxOfWithInput
-      ((Cslib.Logic.PL.computableInPolyTime_occurrences encNat).comp
-        (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.snd _ _)) []
+      (encProd encCNF (Cslib.Logic.PL.encOccurrence encNat)) encRoute := by
+  unfold occurrencePath
+  exact ComputableInPolyTime.listGetDWithInput (by polytime) (by polytime) []
 
 end Cslib.Complexity.SAT.PlanarCompile

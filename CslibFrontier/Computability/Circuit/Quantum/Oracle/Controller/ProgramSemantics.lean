@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Program
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Handler
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Native device commands under the quantum handler
@@ -71,9 +72,7 @@ theorem runWith_measure (H : (Fin a → Bool) → Fin b → Bool)
     (DeviceRequest.measure (Operation := Operation) wire)
   simp only [DeviceRequest.encode] at h
   rw [requestBit, ProbOracleComp.runWith_map, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_query, h, deviceHandler_measure]
-  simp only [PMF.map_comp]
-  convert PMF.map_id (s.measure (fun x => x wire)) using 1
-  rfl
+    ProbOracleComp.runWith_query, h, deviceHandler_measure, PMF.map_comp]
+  exact Cslib.Probability.PMF.map_map_eq_self _ fun _ => rfl
 
 end Cslib.Quantum.DeviceProgram

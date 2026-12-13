@@ -62,7 +62,7 @@ variable {α β γ : Type} {input : α ↪ List Bool} {left : β ↪ List Bool}
 @[fun_prop]
 theorem IsPPTOn.pair {program : α → ProbComp γ} {f : α → β}
     (hprogram : IsPPTOn input right program) (hf : ComputableInPolyTime f input left) :
-    IsPPTOn input (encPair left right) (fun a => (fun b => (f a, b)) <$> program a) := by
+    IsPPTOn input (encProd left right) (fun a => (fun b => (f a, b)) <$> program a) := by
   apply IsOraclePPTOn.isPPTOn
   simpa only [ProbOracleComp.sample_map] using
     (hprogram.isOraclePPTOn (Operation := Empty)).pair' hf
@@ -70,14 +70,14 @@ theorem IsPPTOn.pair {program : α → ProbComp γ} {f : α → β}
 /-- Keep the original argument available to a later computation, charging its encoded copy. -/
 theorem IsPPTOn.keep_input {program : α → ProbComp β}
     (hprogram : IsPPTOn input left program) :
-    IsPPTOn input (encPair input left) (fun a => (fun b => (a, b)) <$> program a) :=
+    IsPPTOn input (encProd input left) (fun a => (fun b => (a, b)) <$> program a) :=
   hprogram.pair ComputableInPolyTime.id'
 
 /-- A monadic continuation may use both the caller's input and the sampled result. -/
 @[fun_prop]
 theorem IsPPTOn.bind_with {first : α → ProbComp β} {second : α → β → ProbComp γ}
     (hfirst : IsPPTOn input left first)
-    (hsecond : IsPPTOn (encPair input left) right (fun pair => second pair.1 pair.2)) :
+    (hsecond : IsPPTOn (encProd input left) right (fun pair => second pair.1 pair.2)) :
     IsPPTOn input right (fun a => do
       let b ← first a
       second a b) := by
@@ -87,7 +87,7 @@ theorem IsPPTOn.bind_with {first : α → ProbComp β} {second : α → β → P
 @[fun_prop]
 theorem IsPPTOn.map_with {program : α → ProbComp β} {f : α → β → γ}
     (hprogram : IsPPTOn input left program)
-    (hf : ComputableInPolyTime (fun pair => f pair.1 pair.2) (encPair input left) right) :
+    (hf : ComputableInPolyTime (fun pair => f pair.1 pair.2) (encProd input left) right) :
     IsPPTOn input right (fun a => f a <$> program a) := by
   simpa only [bind_pure_comp] using
     hprogram.bind_with (right := right) (second := fun a b => pure (f a b)) hf.isPPTOn

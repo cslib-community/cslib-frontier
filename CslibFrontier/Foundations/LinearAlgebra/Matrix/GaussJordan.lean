@@ -81,6 +81,10 @@ instance [DecidableEq K] (A : Matrix m (Fin c) K) (k : ℕ) : DecidablePred (IsF
   -- unfolded explicitly: instance search does not see through a `Matrix` under a binder
   fun i => inferInstanceAs (Decidable (∀ l : Fin c, l.val < k → A i l = 0))
 
+private theorem isFreeBefore_succ_of {B : Matrix m (Fin c) K} {j : Fin c} {i : m}
+    (hpre : IsFreeBefore B j.val i) (hj : B i j = 0) : IsFreeBefore B (j.val + 1) i :=
+  fun l hl => (Nat.lt_add_one_iff.mp hl).lt_or_eq.elim (hpre l) fun h => Fin.ext h ▸ hj
+
 /-- The invariant after the stages for the columns before `k`: every row is either free before `k`
 or owns a column before `k`, where it is nonzero and every other row is zero. -/
 private def IsReducedBefore (B : Matrix m (Fin c) K) (k : ℕ) : Prop :=
@@ -200,13 +204,8 @@ theorem pivotRow_eq_some_iff {A : Matrix m (Fin c) K} {j : Fin c} {p : m} :
 /-- Column `j` has no pivot row exactly when every row that is free before `j` is zero at `j`. -/
 theorem pivotRow_eq_none_iff {A : Matrix m (Fin c) K} {j : Fin c} :
     pivotRow A j = none ↔ ∀ i, IsFreeBefore A j i → A i j = 0 := by
-  unfold pivotRow
-  split_ifs with h
-  · obtain ⟨i, hi⟩ := id h
-    exact iff_of_false (by simp) fun hall =>
-      (mem_pivotCandidates.mp hi).2 (hall i (mem_pivotCandidates.mp hi).1)
-  · exact iff_of_true rfl fun i hfree => by_contra fun hne =>
-      h ⟨i, mem_pivotCandidates.mpr ⟨hfree, hne⟩⟩
+  simp [pivotRow, Finset.not_nonempty_iff_eq_empty, Finset.eq_empty_iff_forall_notMem,
+    mem_pivotCandidates]
 
 theorem stage_of_pivotRow_eq_none {A : Matrix m (Fin c) K} {j : Fin c}
     (h : pivotRow A j = none) : stage A j = A := by
@@ -231,9 +230,7 @@ theorem reduceUpTo_succ_of_le (A : Matrix m (Fin c) K) {k : ℕ} (h : c ≤ k) :
 
 /-- A stage preserves the rank. -/
 theorem rank_stage (A : Matrix m (Fin c) K) (j : Fin c) : (stage A j).rank = A.rank := by
-  rcases h : pivotRow A j with _ | p
-  · rw [stage_of_pivotRow_eq_none h]
-  · rw [stage_of_pivotRow_eq_some h, rank_eliminate]
+  rcases h : pivotRow A j with _ | p <;> simp [stage, h, rank_eliminate]
 
 theorem rank_reduceUpTo (A : Matrix m (Fin c) K) (k : ℕ) : (reduceUpTo A k).rank = A.rank := by
   induction k with
@@ -250,28 +247,23 @@ private theorem isReducedBefore_stage {A : Matrix m (Fin c) K} {j : Fin c}
     (hA : IsReducedBefore A j.val) : IsReducedBefore (stage A j) (j.val + 1) := by
   rcases h : pivotRow A j with _ | p
   · rw [stage_of_pivotRow_eq_none h]
-    refine fun i => (hA i).imp (fun hfree l hl => ?_)
+    exact fun i => (hA i).imp
+      (fun hfree => isFreeBefore_succ_of hfree (pivotRow_eq_none_iff.mp h i hfree))
       fun ⟨l, hl, hne, hcol⟩ => ⟨l, hl.trans (Nat.lt_add_one _), hne, hcol⟩
-    rcases (Nat.lt_add_one_iff.mp hl).lt_or_eq with hl | hl
-    · exact hfree l hl
-    · exact Fin.ext hl ▸ pivotRow_eq_none_iff.mp h i hfree
   · obtain ⟨hpfree, hpne, -⟩ := pivotRow_eq_some_iff.mp h
     rw [stage_of_pivotRow_eq_some h]
     -- the columns before `j` are unchanged, since the pivot row is zero there
     have hpre : ∀ l : Fin c, l.val < j.val → ∀ i, eliminate A j p i l = A i l :=
       fun l hl => eliminate_apply_of_eq_zero (hpfree l hl)
     intro i
-    by_cases hip : i = p
-    · subst hip
-      exact Or.inr ⟨j, Nat.lt_add_one _, by rwa [eliminate_apply_self],
+    rcases eq_or_ne i p with rfl | hip
+    · exact Or.inr ⟨j, Nat.lt_add_one _, by rwa [eliminate_apply_self],
         fun i' hi' => eliminate_apply_of_ne_of_ne_zero hpne hi'⟩
-    · refine (hA i).imp (fun hfree l hl => ?_) fun ⟨l, hl, hne, hcol⟩ =>
-        ⟨l, hl.trans (Nat.lt_add_one _), by rwa [hpre l hl],
+    · exact (hA i).imp
+        (fun hfree => isFreeBefore_succ_of (fun l hl => (hpre l hl i).trans (hfree l hl))
+          (eliminate_apply_of_ne_of_ne_zero hpne hip))
+        fun ⟨l, hl, hne, hcol⟩ => ⟨l, hl.trans (Nat.lt_add_one _), by rwa [hpre l hl],
           fun i' hi' => (hpre l hl i').trans (hcol i' hi')⟩
-      rcases (Nat.lt_add_one_iff.mp hl).lt_or_eq with hl | hl
-      · exact (hpre l hl i).trans (hfree l hl)
-      · rw [Fin.ext hl]
-        exact eliminate_apply_of_ne_of_ne_zero hpne hip
 
 private theorem isReducedBefore_reduceUpTo (A : Matrix m (Fin c) K) {k : ℕ} (hk : k ≤ c) :
     IsReducedBefore (reduceUpTo A k) k := by
@@ -292,17 +284,16 @@ equal to its number of nonzero rows. One owned column per nonzero row gives a di
 with nonzero diagonal. -/
 private theorem rank_eq_card_of_isReducedBefore {B : Matrix m (Fin c) K}
     (hB : IsReducedBefore B c) : B.rank = #{i | B.row i ≠ 0} := by
-  refine le_antisymm (rank_le_card_of_support_subset B _ fun i hi =>
-    mem_filter.mpr ⟨mem_univ i, hi⟩) ?_
+  refine le_antisymm (rank_le_card_of_support_subset B _ fun i hi => by simpa using hi) ?_
   let N := {i // B.row i ≠ 0}
   choose piv hpiv using fun i : N => exists_pivot_of_isReducedBefore hB i.property
-  have hdiag : B.submatrix (fun i : N => i.val) piv = diagonal fun i => B i.val (piv i) :=
+  have hdiag : B.submatrix Subtype.val piv = diagonal fun i : N => B i.val (piv i) :=
     Matrix.ext fun i i' => by
-      by_cases h : i = i'
-      · simp [h]
+      rcases eq_or_ne i i' with rfl | h
+      · simp
       · simpa [diagonal_apply_ne _ h] using (hpiv i').2 i.val fun h' => h (Subtype.ext h')
   calc #{i | B.row i ≠ 0} = Fintype.card N := (Fintype.card_subtype _).symm
-    _ = (diagonal fun i => B i.val (piv i)).rank := by
+    _ = (diagonal fun i : N => B i.val (piv i)).rank := by
         rw [rank_diagonal]
         exact (Fintype.card_congr (Equiv.subtypeUnivEquiv fun i => (hpiv i).1)).symm
     _ ≤ B.rank := hdiag ▸ rank_submatrix_le B _ _

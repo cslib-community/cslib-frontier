@@ -12,14 +12,10 @@ public import CslibFrontier.Probability.Hellinger
 public import CslibFrontier.Probability.HypothesisSelection.LeCamBirge
 public import CslibFrontier.Probability.IID
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-import CslibFrontier.Probability.HypothesisSelection.Likelihood
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -197,57 +193,48 @@ theorem scheffeSelect_dist_lt_of_forall {p : _root_.PMF α} (s : Finset ι) (hs 
   exact (scheffeSelect_dist_le_of_forall s hs models hbound_nn hi₀
     (fun j hj k hk _ => hbound j k hj hk)).trans_lt (by linarith)
 
-private theorem toOuterMeasure_scheffe_bad_union_le (p : _root_.PMF α)
-    (s : Finset ι) (hs : s.Nonempty) (models : ι → _root_.PMF α) (n : ℕ) {γ : ℝ} (hγ : 0 ≤ γ) :
-    ((iid p n).toOuterMeasure
-      (⋃ jk ∈ s.offDiag,
-        {x | γ ≤ |empiricalMass (scheffeSet (models jk.1) (models jk.2)) x -
-          (p.toOuterMeasure (scheffeSet (models jk.1) (models jk.2) : Set α)).toReal|})).toReal ≤
-      2 * (s.card * (s.card - 1) : ℝ) * Real.exp (-2 * (n : ℝ) * γ ^ 2) := by
-  refine (toOuterMeasure_toReal_biUnion_finset_le (iid p n) s.offDiag _).trans ?_
-  refine (Finset.sum_le_card_nsmul _ _ _ fun jk _ =>
-    abs_empiricalMass_sub_ge_le p (scheffeSet (models jk.1) (models jk.2)) n hγ).trans_eq ?_
-  rw [nsmul_eq_mul, Finset.offDiag_card, ← Nat.mul_sub_one, Nat.cast_mul,
-    Nat.cast_sub hs.card_pos, Nat.cast_one]
-  ring
-
 private theorem toOuterMeasure_le_scheffe_bad_union (p : _root_.PMF α)
-    (s : Finset ι) (hs : s.Nonempty) (models : ι → _root_.PMF α) (n : ℕ) {γ : ℝ} (hγ : 0 ≤ γ)
-    (E : Set (Fin n → α))
+    (s : Finset ι) (hs : s.Nonempty) (models : ι → _root_.PMF α) {n : ℕ} (hn : 0 < n)
+    {γ : ℝ} (hγ : 0 ≤ γ) (E : Set (Fin n → α))
     (hgood : ∀ x, (∀ j ∈ s, ∀ k ∈ s, j ≠ k →
       |empiricalMass (scheffeSet (models j) (models k)) x -
         (p.toOuterMeasure (scheffeSet (models j) (models k) : Set α)).toReal| < γ) → x ∉ E) :
     ((iid p n).toOuterMeasure E).toReal ≤
       2 * (s.card * (s.card - 1) : ℝ) * Real.exp (-2 * (n : ℝ) * γ ^ 2) := by
   classical
-  have hsub : E ⊆ ⋃ jk ∈ s.offDiag,
-      {x | γ ≤ |empiricalMass (scheffeSet (models jk.1) (models jk.2)) x -
-        (p.toOuterMeasure (scheffeSet (models jk.1) (models jk.2) : Set α)).toReal|} :=
-    fun x hx => by_contra fun hnot => hgood x (fun j hj k hk hjk => lt_of_not_ge fun hle =>
-      hnot (Set.mem_iUnion₂.2 ⟨(j, k), Finset.mem_offDiag.2 ⟨hj, hk, hjk⟩, hle⟩)) hx
-  exact (toOuterMeasure_toReal_mono _ hsub).trans
-    (toOuterMeasure_scheffe_bad_union_le p s hs models n hγ)
+  refine (toOuterMeasure_toReal_le_card_mul (iid p n) s.offDiag
+    (fun jk => {x | γ ≤ |empiricalMass (scheffeSet (models jk.1) (models jk.2)) x -
+      (p.toOuterMeasure (scheffeSet (models jk.1) (models jk.2) : Set α)).toReal|})
+    (fun x hx => by_contra fun hnot => hgood x (fun j hj k hk hjk => lt_of_not_ge fun hle =>
+      hnot ⟨(j, k), Finset.mem_offDiag.2 ⟨hj, hk, hjk⟩, hle⟩) hx)
+    (fun jk _ => abs_empiricalMass_sub_ge_le p (scheffeSet (models jk.1) (models jk.2)) hn hγ)
+    ).trans_eq ?_
+  rw [Finset.offDiag_card, ← Nat.mul_sub_one, Nat.cast_mul, Nat.cast_sub hs.card_pos, Nat.cast_one]
+  ring
 
-/-- Probabilistic TV localization guarantee for `scheffeSelect` (`0 ≤ γ`, strict failure event):
-for every `p` and `i₀ ∈ s`, `dist p (models (scheffeSelect s hs models x)) ≤ 3 * dist p (models i₀)
-+ 2 * γ` except with probability at most `2 * M * (M - 1) * Real.exp (-2 * n * γ ^ 2)`. -/
+/-- Probabilistic TV localization guarantee for `scheffeSelect` (`0 < n`, `0 ≤ γ`, strict failure
+event): for every `p` and `i₀ ∈ s`, `dist p (models (scheffeSelect s hs models x)) ≤ 3 * dist p
+(models i₀) + 2 * γ` except with probability at most `2 * M * (M - 1) * Real.exp (-2 * n * γ ^ 2)`.
+-/
 theorem scheffeSelect_prob_gt_le (p : _root_.PMF α) (s : Finset ι) (hs : s.Nonempty)
-    (models : ι → _root_.PMF α) {i₀ : ι} (hi₀ : i₀ ∈ s) (n : ℕ) {γ : ℝ} (hγ : 0 ≤ γ) :
+    (models : ι → _root_.PMF α) {i₀ : ι} (hi₀ : i₀ ∈ s) {n : ℕ} (hn : 0 < n)
+    {γ : ℝ} (hγ : 0 ≤ γ) :
     ((iid p n).toOuterMeasure
       {x | 3 * dist p (models i₀) + 2 * γ < dist p (models (scheffeSelect s hs models x))}).toReal
       ≤ 2 * (s.card * (s.card - 1) : ℝ) * Real.exp (-2 * (n : ℝ) * γ ^ 2) :=
-  toOuterMeasure_le_scheffe_bad_union p s hs models n hγ _ fun _ hgood hx =>
+  toOuterMeasure_le_scheffe_bad_union p s hs models hn hγ _ fun _ hgood hx =>
     not_lt_of_ge (scheffeSelect_dist_le_of_forall s hs models hγ hi₀ fun j hj k hk hjk =>
       (hgood j hj k hk hjk).le) hx
 
-/-- Probabilistic TV localization guarantee for `scheffeSelect` (`0 < γ`, non-strict failure
-event). -/
+/-- Probabilistic TV localization guarantee for `scheffeSelect` (`0 < n`, `0 < γ`, non-strict
+failure event). -/
 theorem scheffeSelect_prob_ge_le (p : _root_.PMF α) (s : Finset ι) (hs : s.Nonempty)
-    (models : ι → _root_.PMF α) {i₀ : ι} (hi₀ : i₀ ∈ s) (n : ℕ) {γ : ℝ} (hγ : 0 < γ) :
+    (models : ι → _root_.PMF α) {i₀ : ι} (hi₀ : i₀ ∈ s) {n : ℕ} (hn : 0 < n)
+    {γ : ℝ} (hγ : 0 < γ) :
     ((iid p n).toOuterMeasure
       {x | 3 * dist p (models i₀) + 2 * γ ≤ dist p (models (scheffeSelect s hs models x))}).toReal
       ≤ 2 * (s.card * (s.card - 1) : ℝ) * Real.exp (-2 * (n : ℝ) * γ ^ 2) :=
-  toOuterMeasure_le_scheffe_bad_union p s hs models n hγ.le _ fun _ hgood hx =>
+  toOuterMeasure_le_scheffe_bad_union p s hs models hn hγ.le _ fun _ hgood hx =>
     not_le_of_gt (scheffeSelect_dist_lt_of_forall s hs models hγ hi₀ hgood) hx
 
 /-- `Fin M`-indexed specialization of `scheffeSelect`. -/
@@ -255,54 +242,53 @@ theorem scheffeSelect_prob_ge_le (p : _root_.PMF α) (s : Finset ι) (hs : s.Non
     {n : ℕ} (x : Fin n → α) : Fin M :=
   scheffeSelect Finset.univ Finset.univ_nonempty models x
 
-/-- `Fin M` TV localization guarantee for `scheffeSelectFin` (`0 ≤ γ`). -/
+/-- `Fin M` TV localization guarantee for `scheffeSelectFin` (`0 < n`, `0 ≤ γ`). -/
 theorem scheffeSelectFin_prob_gt_le (p : _root_.PMF α) {M : ℕ} [NeZero M]
-    (models : Fin M → _root_.PMF α) (i₀ : Fin M) (n : ℕ) {γ : ℝ} (hγ : 0 ≤ γ) :
+    (models : Fin M → _root_.PMF α) (i₀ : Fin M) {n : ℕ} (hn : 0 < n) {γ : ℝ} (hγ : 0 ≤ γ) :
     ((iid p n).toOuterMeasure
       {x | 3 * dist p (models i₀) + 2 * γ < dist p (models (scheffeSelectFin models x))}).toReal ≤
       2 * (M * (M - 1) : ℝ) * Real.exp (-2 * (n : ℝ) * γ ^ 2) := by
   simpa only [scheffeSelectFin, Finset.card_univ, Fintype.card_fin] using
-    scheffeSelect_prob_gt_le p Finset.univ Finset.univ_nonempty models (Finset.mem_univ i₀) n hγ
+    scheffeSelect_prob_gt_le p Finset.univ Finset.univ_nonempty models (Finset.mem_univ i₀) hn hγ
 
-/-- `Fin M` TV localization guarantee for `scheffeSelectFin` (`0 < γ`). -/
+/-- `Fin M` TV localization guarantee for `scheffeSelectFin` (`0 < n`, `0 < γ`). -/
 theorem scheffeSelectFin_prob_ge_le (p : _root_.PMF α) {M : ℕ} [NeZero M]
-    (models : Fin M → _root_.PMF α) (i₀ : Fin M) (n : ℕ) {γ : ℝ} (hγ : 0 < γ) :
+    (models : Fin M → _root_.PMF α) (i₀ : Fin M) {n : ℕ} (hn : 0 < n) {γ : ℝ} (hγ : 0 < γ) :
     ((iid p n).toOuterMeasure
       {x | 3 * dist p (models i₀) + 2 * γ ≤ dist p (models (scheffeSelectFin models x))}).toReal ≤
       2 * (M * (M - 1) : ℝ) * Real.exp (-2 * (n : ℝ) * γ ^ 2) := by
   simpa only [scheffeSelectFin, Finset.card_univ, Fintype.card_fin] using
-    scheffeSelect_prob_ge_le p Finset.univ Finset.univ_nonempty models (Finset.mem_univ i₀) n hγ
+    scheffeSelect_prob_ge_le p Finset.univ Finset.univ_nonempty models (Finset.mem_univ i₀) hn hγ
 
-/-- Sample complexity for `scheffeSelectFin`: `n ≥ log (2 * M^2 / δ) / (2 * γ^2)` suffices for
-`dist p (models (scheffeSelectFin models x)) < 3 * dist p (models i₀) + 2 * γ` with probability at
-least `1 - δ`. -/
+/-- Sample complexity for `scheffeSelectFin`: `0 < n` with `n ≥ log (2 * M^2 / δ) / (2 * γ^2)`
+suffices for `dist p (models (scheffeSelectFin models x)) < 3 * dist p (models i₀) + 2 * γ` with
+probability at least `1 - δ`. -/
 theorem scheffeSelectFin_ge_le_of_log (p : _root_.PMF α) {M : ℕ} [NeZero M]
-    (models : Fin M → _root_.PMF α) (i₀ : Fin M) {n : ℕ} {γ δ : ℝ}
+    (models : Fin M → _root_.PMF α) (i₀ : Fin M) {n : ℕ} (hn0 : 0 < n) {γ δ : ℝ}
     (hγ : 0 < γ) (hδ : 0 < δ)
     (hn : Real.log (2 * (M : ℝ) ^ 2 / δ) / (2 * γ ^ 2) ≤ n) :
     ((iid p n).toOuterMeasure
       {x | 3 * dist p (models i₀) + 2 * γ ≤ dist p (models (scheffeSelectFin models x))}).toReal ≤
       δ := by
-  refine (scheffeSelectFin_prob_ge_le p models i₀ n hγ).trans ?_
-  have hM : (1 : ℝ) ≤ M := by exact_mod_cast NeZero.pos M
-  have hcK : 2 * ((M : ℝ) * ((M : ℝ) - 1)) ≤ 2 * (M : ℝ) ^ 2 := by nlinarith
+  refine (scheffeSelectFin_prob_ge_le p models i₀ hn0 hγ).trans ?_
+  have hcK : 2 * ((M : ℝ) * ((M : ℝ) - 1)) ≤ 2 * (M : ℝ) ^ 2 := by cast_nlinarith
   rw [neg_mul, neg_mul, mul_right_comm _ (n : ℝ)]
-  exact Real.mul_exp_neg_le_of_log hcK (by positivity) (by positivity) hδ hn
+  exact Real.mul_exp_neg_le_of_log hcK (by cast_nlinarith only [NeZero.pos M]) (by positivity) hδ hn
 
-/-- Agnostic finite-cover TV guarantee for `scheffeSelect`: if `models` on `s` forms an `r`-cover
-of `ℱ` in TV distance, then for every `p ∈ ℱ`, `scheffeSelect` recovers a model within
+/-- Agnostic finite-cover TV guarantee for `scheffeSelect` (`0 < n`): if `models` on `s` forms an
+`r`-cover of `ℱ` in TV distance, then for every `p ∈ ℱ`, `scheffeSelect` recovers a model within
 `3 * r + 2 * γ` except with probability at most `2 * M * (M - 1) * Real.exp (-2 * n * γ ^ 2)`. -/
 theorem scheffeSelect_of_cover (s : Finset ι) (hs : s.Nonempty) (models : ι → _root_.PMF α)
     (ℱ : Set (_root_.PMF α)) {r γ : ℝ} (hγ : 0 ≤ γ)
     (hcov : ∀ p ∈ ℱ, ∃ i ∈ s, dist p (models i) ≤ r)
-    {p : _root_.PMF α} (hp : p ∈ ℱ) (n : ℕ) :
+    {p : _root_.PMF α} (hp : p ∈ ℱ) {n : ℕ} (hn : 0 < n) :
     ((iid p n).toOuterMeasure
       {x | 3 * r + 2 * γ < dist p (models (scheffeSelect s hs models x))}).toReal ≤
       2 * (s.card * (s.card - 1) : ℝ) * Real.exp (-2 * (n : ℝ) * γ ^ 2) := by
   obtain ⟨i₀, hi₀, hdist⟩ := hcov p hp
   exact le_trans (toOuterMeasure_toReal_mono _ fun _ hx =>
       lt_of_le_of_lt (add_le_add (mul_le_mul_of_nonneg_left hdist zero_le_three) le_rfl) hx)
-    (scheffeSelect_prob_gt_le p s hs models hi₀ n hγ)
+    (scheffeSelect_prob_gt_le p s hs models hi₀ hn hγ)
 
 end ScheffeTournament
 
@@ -384,7 +370,7 @@ private theorem birgeTournamentSelect_pair_le_zero_or_lt
 /-- Deterministic `11 * r` Hellinger guarantee for `birgeTournamentSelect`: if `h(p, models i₀) ≤ r`
 and no test involving `i₀` makes a `10 * r`-separated error, then the selected model satisfies
 `h(p, models i_hat) ≤ 11 * r`. -/
-theorem birgeTournamentSelect_hellingerDist_le_of_good [Finite α] {p : _root_.PMF α}
+theorem birgeTournamentSelect_hellingerDist_le_of_good {p : _root_.PMF α}
     (s : Finset ι) (hs : s.Nonempty) (models : ι → _root_.PMF α) {n : ℕ} {x : Fin n → α} {r : ℝ}
     {i₀ : ι} (hi₀ : i₀ ∈ s) (hp : hellingerDist p (models i₀) ≤ r)
     (hwin : ∀ j ∈ s, j ≠ i₀ → 10 * r ≤ hellingerDist (models i₀) (models j) →
@@ -399,7 +385,7 @@ theorem birgeTournamentSelect_hellingerDist_le_of_good [Finite α] {p : _root_.P
   linarith [hellingerDist_triangle p (models i₀) (models (birgeTournamentSelect s hs models x))]
 
 /-- Strict deterministic `11 * r` Hellinger guarantee for `birgeTournamentSelect` when `r > 0`. -/
-theorem birgeTournamentSelect_hellingerDist_lt_of_good [Finite α] {p : _root_.PMF α}
+theorem birgeTournamentSelect_hellingerDist_lt_of_good {p : _root_.PMF α}
     (s : Finset ι) (hs : s.Nonempty) (models : ι → _root_.PMF α) {n : ℕ} {x : Fin n → α} {r : ℝ}
     (hr : 0 < r) {i₀ : ι} (hi₀ : i₀ ∈ s) (hp : hellingerDist p (models i₀) ≤ r)
     (hwin : ∀ j ∈ s, j ≠ i₀ → 10 * r ≤ hellingerDist (models i₀) (models j) →
@@ -412,41 +398,6 @@ theorem birgeTournamentSelect_hellingerDist_lt_of_good [Finite α] {p : _root_.P
       (fun h => h.trans_lt (by linarith)) id
   linarith [hellingerDist_triangle p (models i₀) (models (birgeTournamentSelect s hs models x))]
 
-private theorem toOuterMeasure_birge_bad_union_le [Finite α] [DecidableEq ι] {p : _root_.PMF α}
-    (s : Finset ι) (models : ι → _root_.PMF α) {i₀ : ι} (hi₀ : i₀ ∈ s) (n : ℕ) {r : ℝ}
-    (hr : 0 ≤ r) (hp : hellingerDist p (models i₀) ≤ r) :
-    ((iid p n).toOuterMeasure
-      (⋃ j ∈ s.erase i₀,
-        ({x | 10 * r ≤ hellingerDist (models i₀) (models j) ∧
-            leCamBirgeTest (models i₀) (models j) x = false} ∪
-          {x | 10 * r ≤ hellingerDist (models j) (models i₀) ∧
-            leCamBirgeTest (models j) (models i₀) x = true}))).toReal ≤
-      2 * (s.card - 1 : ℝ) * Real.exp (-4 * (n : ℝ) * r ^ 2) := by
-  let E₁ : ι → Set (Fin n → α) := fun j =>
-    {x | 10 * r ≤ hellingerDist (models i₀) (models j) ∧
-      leCamBirgeTest (models i₀) (models j) x = false}
-  let E₂ : ι → Set (Fin n → α) := fun j =>
-    {x | 10 * r ≤ hellingerDist (models j) (models i₀) ∧
-      leCamBirgeTest (models j) (models i₀) x = true}
-  have hsep_bound (P : Prop) (Q : (Fin n → α) → Prop)
-      (hb : P → ((iid p n).toOuterMeasure {x | Q x}).toReal ≤ Real.exp (-4 * (n : ℝ) * r ^ 2)) :
-      ((iid p n).toOuterMeasure {x | P ∧ Q x}).toReal ≤ Real.exp (-4 * (n : ℝ) * r ^ 2) := by
-    by_cases hP : P
-    · exact le_trans (toOuterMeasure_toReal_mono _ fun _ hx => hx.2) (hb hP)
-    · simp [hP, Real.exp_nonneg]
-  have hterm (j : ι) :
-      ((iid p n).toOuterMeasure (E₁ j ∪ E₂ j)).toReal ≤ 2 * Real.exp (-4 * (n : ℝ) * r ^ 2) :=
-    (ENNReal.toReal_le_add (MeasureTheory.measure_union_le _ _)
-      (toOuterMeasure_ne_top _ _) (toOuterMeasure_ne_top _ _)).trans
-      ((add_le_add (hsep_bound _ _ fun hsep => leCamBirgeTest_false_le_of_radius hr hp hsep n)
-        (hsep_bound _ _ fun hsep => leCamBirgeTest_true_le_of_radius hr hp hsep n)).trans_eq
-        (two_mul _).symm)
-  refine (toOuterMeasure_toReal_biUnion_finset_le (iid p n) (s.erase i₀) fun j =>
-    E₁ j ∪ E₂ j).trans ((Finset.sum_le_card_nsmul _ _ _ fun j _ => hterm j).trans_eq ?_)
-  rw [nsmul_eq_mul, Finset.card_erase_of_mem hi₀, Nat.cast_sub (Finset.Nonempty.card_pos ⟨i₀, hi₀⟩),
-    Nat.cast_one]
-  ring
-
 private theorem toOuterMeasure_le_birge_bad_union [Finite α] {p : _root_.PMF α} (s : Finset ι)
     (models : ι → _root_.PMF α) {i₀ : ι} (hi₀ : i₀ ∈ s) (n : ℕ) {r : ℝ}
     (hr : 0 ≤ r) (hp : hellingerDist p (models i₀) ≤ r) (E : Set (Fin n → α))
@@ -458,18 +409,29 @@ private theorem toOuterMeasure_le_birge_bad_union [Finite α] {p : _root_.PMF α
     ((iid p n).toOuterMeasure E).toReal ≤
       2 * (s.card - 1 : ℝ) * Real.exp (-4 * (n : ℝ) * r ^ 2) := by
   classical
-  have hsub : E ⊆ ⋃ j ∈ s.erase i₀,
-      ({x | 10 * r ≤ hellingerDist (models i₀) (models j) ∧
-          leCamBirgeTest (models i₀) (models j) x = false} ∪
-        {x | 10 * r ≤ hellingerDist (models j) (models i₀) ∧
-          leCamBirgeTest (models j) (models i₀) x = true}) :=
-    fun x hx => by_contra fun hnot => hgood x
+  have hsep_bound (P : Prop) (Q : (Fin n → α) → Prop)
+      (hb : P → ((iid p n).toOuterMeasure {x | Q x}).toReal ≤ Real.exp (-4 * (n : ℝ) * r ^ 2)) :
+      ((iid p n).toOuterMeasure {x | P ∧ Q x}).toReal ≤ Real.exp (-4 * (n : ℝ) * r ^ 2) := by
+    by_cases hP : P
+    · exact le_trans (toOuterMeasure_toReal_mono _ fun _ hx => hx.2) (hb hP)
+    · simp [hP, Real.exp_nonneg]
+  refine (toOuterMeasure_toReal_le_card_mul (iid p n) (s.erase i₀)
+    (fun j => {x | (10 * r ≤ hellingerDist (models i₀) (models j) ∧
+        leCamBirgeTest (models i₀) (models j) x = false) ∨
+      (10 * r ≤ hellingerDist (models j) (models i₀) ∧
+        leCamBirgeTest (models j) (models i₀) x = true)})
+    (fun x hx => by_contra fun hnot => hgood x
       (fun j hj hji hsep => Bool.eq_true_of_not_eq_false fun hf =>
-        hnot (Set.mem_iUnion₂.2 ⟨j, Finset.mem_erase.2 ⟨hji, hj⟩, .inl ⟨hsep, hf⟩⟩))
+        hnot ⟨j, Finset.mem_erase.2 ⟨hji, hj⟩, .inl ⟨hsep, hf⟩⟩)
       (fun j hj hji hsep => Bool.eq_false_iff.2 fun ht =>
-        hnot (Set.mem_iUnion₂.2 ⟨j, Finset.mem_erase.2 ⟨hji, hj⟩, .inr ⟨hsep, ht⟩⟩)) hx
-  exact (toOuterMeasure_toReal_mono _ hsub).trans
-    (toOuterMeasure_birge_bad_union_le s models hi₀ n hr hp)
+        hnot ⟨j, Finset.mem_erase.2 ⟨hji, hj⟩, .inr ⟨hsep, ht⟩⟩) hx)
+    (fun j _ => (toOuterMeasure_toReal_le_add (iid p n) fun _ h => h).trans <|
+      (add_le_add (hsep_bound _ _ fun hsep => leCamBirgeTest_false_le_of_radius hr hp hsep n)
+        (hsep_bound _ _ fun hsep => leCamBirgeTest_true_le_of_radius hr hp hsep n)).trans_eq
+        (two_mul _).symm)).trans_eq ?_
+  rw [Finset.card_erase_of_mem hi₀, Nat.cast_sub (Finset.Nonempty.card_pos ⟨i₀, hi₀⟩),
+    Nat.cast_one]
+  ring
 
 /-- Adaptive Hellinger localization guarantee for `birgeTournamentSelect` (`r ≥ 0`, strict failure
 event): whenever some candidate `models i₀` satisfies `h(p, models i₀) ≤ r`, the selected model

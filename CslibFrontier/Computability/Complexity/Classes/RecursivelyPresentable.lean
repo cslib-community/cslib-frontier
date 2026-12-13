@@ -71,7 +71,7 @@ open scoped symmDiff
 `{a | F (i, a) = true}`, `i : ℕ`, for a computable `F`. Such a class is nonempty, so the empty class
 is not recursively presentable. -/
 @[expose] def RecursivelyPresentable {α : Type} (enc : α ↪ List Bool) (C : Set (Set α)) : Prop :=
-  ∃ F : ℕ × α → Bool, IsComputable F (encPair encUnary enc) encBool ∧
+  ∃ F : ℕ × α → Bool, IsComputable F (encProd encUnary enc) encBool ∧
     C = Set.range fun i => {a | F (i, a) = true}
 
 /-- A class of sets is **closed under finite variations** when it contains every set finitely
@@ -146,11 +146,11 @@ theorem RecursivelyPresentable.compl {α : Type} {enc : α ↪ List Bool} {C : S
 `((k, i), a)` is recursively presentable via `Nat.unpair`. -/
 theorem RecursivelyPresentable.iUnion_of_isComputable {α : Type} {enc : α ↪ List Bool}
     {C : ℕ → Set (Set α)} {F : (ℕ × ℕ) × α → Bool}
-    (hF : IsComputable F (encPair (encPair encUnary encUnary) enc) encBool)
+    (hF : IsComputable F (encProd (encProd encUnary encUnary) enc) encBool)
     (hC : ∀ k, C k = Set.range fun i => {a | F ((k, i), a) = true}) :
     RecursivelyPresentable enc (⋃ k, C k) := by
   have hunpair : ComputableInPolyTime (fun p : ℕ × α => (p.1.unpair, p.2))
-      (encPair encUnary enc) (encPair (encPair encUnary encUnary) enc) :=
+      (encProd encUnary enc) (encProd (encProd encUnary encUnary) enc) :=
     (ComputableInPolyTime.unary_unpair.comp (.fst encUnary enc)).prod (.snd encUnary enc)
   obtain ⟨_, _, _, _, hunpair'⟩ := hunpair
   refine ⟨fun p => F (p.1.unpair, p.2), hF.comp hunpair'.isComputable, ?_⟩

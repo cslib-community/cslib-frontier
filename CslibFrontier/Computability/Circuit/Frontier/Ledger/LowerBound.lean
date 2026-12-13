@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
 public import CslibFrontier.Computability.Circuit.Frontier.Ledger.Aggregate
 public import CslibFrontier.Computability.Circuit.Frontier.Ledger.Sweep
 public import CslibFrontier.Computability.Circuit.Frontier.LowerBound
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import Mathlib.Tactic.Ring
 
 /-!
@@ -115,13 +116,8 @@ theorem eventually_lt_mul_card_of_ledger_min {r : ℕ} (hr : 2 ≤ r) {A : ℝ} 
   set s : ℝ := (((r - 1) * se : ℕ) : ℝ)
   have hs : s = (r - 1) * se := by simp [s, Nat.cast_sub (by omega : 1 ≤ r)]
   have ha : (a : ℝ) ≤ (N.frontier π t).ncard + (r + 2) := by
-    have hU : (N.frontier π t ∪ N.frontier π (t + 1)).ncard ≤ (N.frontier π t).ncard + (r + 1) :=
-      (ncard_le_ncard (union_subset subset_union_left (N.frontier_succ_subset π ht))
-        (toFinite _)).trans ((ncard_union_le _ _).trans
-          (Nat.add_le_add_left (Compiler.maxDegreeLE hr hfan' _) _))
-    have hR : (N.readAt (π.symm ⟨t, ht⟩)).ncard ≤ 1 :=
-      Compiler.ncard_readAt_le (I.withConstants (L.readout 1)) (fun _ => univ) _
-    exact_mod_cast (show a ≤ (N.frontier π t).ncard + (r + 2) by simp only [a]; omega)
+    exact_mod_cast Compiler.ncard_frontier_union_add_ncard_readAt_le
+      (I.withConstants (L.readout 1)) (fun _ => univ) hr hfan' π ht
   have hρ : (N.cycleRankOn W : ℝ) + nW ≤ s + 1 := by
     have h := hse ▸ Compiler.cycleRankOn_add_ncard_readIn_le (I.withConstants (L.readout 1))
       (fun _ => univ) hfan' (N.edgeCut_component (π.symm ⟨t, ht⟩))
@@ -150,14 +146,8 @@ theorem eventually_lt_mul_card_of_ledger_min {r : ℕ} (hr : 2 ≤ r) {A : ℝ} 
       2 * Real.logb q (K n) + Real.logb q (V + 1) + Real.logb q E + min a nW := by
     have hK0 : (0 : ℝ) < K n := by exact_mod_cast hK1
     have hE0 : (0 : ℝ) < E := by exact_mod_cast hEpos
-    calc _ ≤ Real.logb q ((K n : ℝ) ^ 2 * (V + 1) * E * (q : ℝ) ^ (min a nW)) :=
-          Real.logb_le_logb_of_le hq hSpos hcount'
-      _ = _ := by
-          rw [Real.logb_mul (by positivity) (by positivity), Real.logb_mul (by positivity)
-            (by positivity), Real.logb_mul (by positivity) (by positivity), Real.logb_pow,
-            Real.logb_pow, Real.logb_self_eq_one hq]
-          push_cast
-          ring
+    simpa (disch := positivity) only [Real.logb_mul, Real.logb_pow, Nat.cast_ofNat]
+      using Real.logb_le_logb_add_of_le_mul_pow hq hSpos hcount'
   rw [← hSeq] at hlogS
   have hlogE : Real.logb q E ≤ β n / Real.log 2 := by
     have h0 : 0 ≤ Real.log (E : ℝ) :=

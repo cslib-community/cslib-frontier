@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Anthropic, Christian Reitwiessner
 -/
 
+import CslibFrontier.Foundations.Geometry.CAT0.Tables
 import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.MidpointTerm
 
@@ -12,6 +13,12 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Midpo
 namespace CslibFrontierTests.CAT0
 
 open Cslib Cslib.CAT0
+
+/-- Squaring the entries in the power must not make a signed array a distance table. -/
+example (M : HadamardClass) : ¬ M.PowerRealizable (fun x y : ℝ => -dist x y) := by
+  intro h
+  have h01 := h.nonneg 0 1
+  norm_num [Real.dist_eq] at h01
 
 /-- The real line is a complete CAT(0) space, through the inner product space instance. -/
 example : CompleteCAT0Space ℝ := inferInstance
@@ -35,7 +42,7 @@ example : IsPointAt (0 : ℝ) 4 (1 / 4) 1 :=
 /-- The projection onto the closed convex set `[1, 2]` of `5` is a nearest point. -/
 example : ∃ P ∈ Set.Icc (1 : ℝ) 2, ∀ q ∈ Set.Icc (1 : ℝ) 2, dist 5 P ≤ dist 5 q := by
   obtain ⟨P, hP, h, -⟩ := exists_proj (Set.Icc (1 : ℝ) 2) isClosed_Icc ⟨1, by norm_num⟩
-    (fun x hx v hv m h1 h2 => by
+    (midConvex_iff_dist.2 fun x hx v hv m h1 h2 => by
       rw [Real.dist_eq, Real.dist_eq] at h1 h2
       constructor <;> cases abs_cases (x - m) <;> cases abs_cases (m - v) <;>
         cases abs_cases (x - v) <;> linarith [hx.1, hx.2, hv.1, hv.2])

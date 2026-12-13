@@ -126,6 +126,27 @@ example (μ₀ μ₁ μ₂ μ₃ : PMF ℕ) (ε₀ ε₂ : ℝ≥0∞)
     CloseTo μ₀ μ₃ (ε₂ + ε₀) := by
   game_trans [μ₁, μ₂] using [h₀, heq, h₂]
 
+/-- `Experiment.advantage` and `Experiment.succProbability` unfold directly in `game_trans` goals
+and `using` hop hypotheses. -/
+example (e₀ e₁ e₂ : Experiment) (δ B : ℝ≥0)
+    (h₀ : Experiment.advantage e₁ e₀ ≤ δ)
+    (h₂ : Experiment.succProbability e₂ ≤ B) :
+    Experiment.succProbability e₀ ≤ B + Experiment.advantage e₁ e₂ + δ := by
+  game_trans [ProbComp.eval e₁, ProbComp.eval e₂] using [h₀, le_rfl, h₂]
+
+/-- Inferred intermediate games via `_` and omitted intermediate list (`game_trans using [...]`),
+including symmetric hops, equality-anchored middle pairs, `Pi.add_apply`, and `push_cast`. -/
+example (g₀ g₁ g₂ g₃ g₄ g₅ : Game) (ε : ℕ → ℝ≥0) (n : ℕ)
+    (h₀ : Game.advantage g₁ g₀ ≤ ε n) (heq : g₂ = g₃) (h₄ : Game.advantage g₅ g₄ ≤ ε n) :
+    Game.advantage g₀ g₅ ≤ ((ε + (fun _ : ℕ => Game.advantage g₁ g₂)) +
+      ((fun _ : ℕ => Game.advantage g₄ g₃) + ε)) n := by
+  game_trans using [h₀, le_rfl, heq, le_rfl, h₄]
+
+example (g₀ g₁ : Game) (ε₀ : ℝ≥0) (ε₁ : ℝ)
+    (h₀ : Game.advantage g₀ g₁ ≤ ε₀ / 2) (h₁ : (Game.succProbability g₁ : ℝ) ≤ ε₁) :
+    (Game.succProbability g₀ : ℝ) ≤ (ε₀ : ℝ) / 2 + ε₁ := by
+  game_trans [_] using [h₀, h₁]
+
 -- Sibling goals remain untouched when `game_trans` closes the active goal.
 set_option linter.style.multiGoal false in
 example (g₀ g₁ g₂ : Game) (ε : ℝ≥0)
@@ -225,7 +246,7 @@ example (μ : PMF ℕ) (ν : PMF Bool) (ξ : PMF (Fin 2))
 
 /-- Peeling and one-step independent swapping across `Game.runStatelessOracle` stages. -/
 example (o₁ o₂ : List Bool → List Bool)
-    (prog₁ : WordOracleComp Unit ℕ) (prog₂ : WordOracleComp Unit Bool)
+    (prog₁ : FunctionOracleComp Unit ℕ) (prog₂ : FunctionOracleComp Unit Bool)
     (f g : ℕ → Bool → Game) (ε : ℝ≥0)
     (h : ∀ out₁ ∈ (ProbComp.eval
       ((prog₁.runState fun req (s : Unit) => pure (o₁ req.2, s)).run ())).support,
@@ -404,6 +425,14 @@ or `using [h]`
 example (g₀ g₁ : Game) : Game.advantage g₀ g₁ ≤ 1 := by
   game_trans
 
+-- `game_trans` reports uninferable `_` intermediates clearly.
+/--
+error: game_trans: could not infer intermediate game/distribution `_` from `using` proofs
+-/
+#guard_msgs in
+example (g₀ g₁ : Game) : Game.advantage g₀ g₁ ≤ 1 := by
+  game_trans [_] using [le_rfl, le_rfl]
+
 -- `game_trans` rejects goals outside its supported shapes.
 /--
 error: game_trans: expected a `Game.advantage`, `Encryption.advantage`, `Game.succProbability`, or `CloseTo` goal
@@ -412,6 +441,21 @@ error: game_trans: expected a `Game.advantage`, `Encryption.advantage`, `Game.su
 #guard_msgs in
 example (n : ℕ) : n ≤ n := by
   game_trans [n]
+
+section UniversePoly
+universe u v
+
+-- Universe-polymorphic `peel_binds` across distinct universes `u ≠ v`.
+example {A : Type u} {B : Type v} (μ : PMF A) (ν : PMF B)
+    (f g : A → B → Game) (ε : ℝ≥0)
+    (h : ∀ a ∈ μ.support, ∀ b ∈ ν.support, Game.advantage (f a b) (g a b) ≤ ε) :
+    Game.advantage
+      (μ.bind fun a => ν.bind fun b => f a b)
+      (ν.bind fun b => μ.bind fun a => g a b) ≤ ε := by
+  peel_binds a b
+  exact h a a_mem b b_mem
+
+end UniversePoly
 
 end CslibFrontierTests.GameHopTactic
 end

@@ -6,10 +6,8 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 
 module
 
-import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.GateAnswer
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerScan
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
-import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ProofTreeReplay
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ReplayQuery
 
 /-!
@@ -31,6 +29,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.SemiUnboundedMinIsolation
 
 open Cslib.Circuits.Boolean
+open Cslib.BitString
 open Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
 
 /-! ## 1. A two-AND-level normal-form circuit with multiple proof trees and a false gate
@@ -294,7 +293,37 @@ private instance : DecidableRel exCircuit.orChild := fun
   | ⟨0, _⟩, _ | ⟨1, _⟩, _ | ⟨2, _⟩, _ | ⟨3, _⟩, _ | ⟨4, _⟩, _ | ⟨5, _⟩, _ |
     ⟨7, _⟩, _ => inferInstanceAs (Decidable False)
 
-open Cslib.BitString in
+-- A later smaller child clears an earlier tie. Nonchildren are never queried.
+example :
+    exCircuit.runNextLayerController (m := List) 1 (fun _ => 1)
+      (fun g => if g = 3 ∨ g = 4 then [some 4] else if g = 5 then [some 0] else []) =
+      [some ⟨1, 1, none⟩] := rfl
+
+-- A completed tie check returns one negative verdict; a failed query has no outcome.
+example :
+    exCircuit.runNextLayerController (m := List) 1 (fun _ => 1)
+      (fun g => if g = 3 ∨ g = 4 then [some 4] else if g = 5 then [none] else []) =
+      [none] := rfl
+
+example :
+    exCircuit.runNextLayerController (m := List) 1 (fun _ => 1)
+      (fun g => if g = 3 ∨ g = 4 then [some 4] else []) = [] := rfl
+
+-- The two occurrences of the repeated AND child each retain callback multiplicity.
+example :
+    exCircuit.runNextLayerController (m := List) 2 (fun _ => 1)
+      (fun g => if g = 6 then [some 3, some 3] else []) =
+      List.replicate 4 (some ⟨1, 7, none⟩) := rfl
+
+-- A repeated input is requested again after the first reply, with its weight retained.
+example :
+    let initial : NextLayerState (Fin 9) := ⟨7, some ⟨0, 0, none⟩, .inspect⟩
+    let after := initial.continueQuery (.andFirst 6 1) (some 3)
+    exCircuit.nextLayerAction 2 (fun _ => 1) initial = .query 6 (.andFirst 6 1) ∧
+      exCircuit.nextLayerAction 2 (fun _ => 1) after = .query 6 (.record 4) := by
+  exact ⟨rfl, rfl⟩
+
+
 -- The stored OR query validates both IDs and returns the child's reversed push word.
 example :
     exCircuit.replayOrWords (finWord (N := 9) 6, finWord (N := 9) 3) =
@@ -302,15 +331,6 @@ example :
     exCircuit.replayOrWords (finWord (N := 9) 6, finWord (N := 9) 2) = none ∧
     exCircuit.replayOrWords ([], finWord (N := 9) 3) = none ∧
     exCircuit.replayOrWords (finWord (N := 9) 6, [true, true, true, true]) = none := by decide
-
-open Cslib.BitString in
--- AND frames preserve left and right order. A malformed word reads as a false leaf.
-example : exCircuit.replayGateKind (finWord (N := 9) 3) =
-      .and (.binary (finWord (0 : Fin 9)).reverse (finWord (1 : Fin 9)).reverse) ∧
-    exCircuit.replayGateKind [] = .leaf false := by
-  refine ⟨?_, rfl⟩
-  rw [replayGateKind_binaryWord]
-  rfl
 
 -- The online replay chooses one OR child and visits the remaining gates deterministically.
 example :
@@ -322,9 +342,15 @@ example :
       none := rfl
 
 -- Fixed-width branch words distinguish a valid index from an unused value and a short word.
-example : Cslib.BitString.decodeFinWord (N := 5) [true, false, false] = some 4 := rfl
-example : Cslib.BitString.decodeFinWord (N := 5) [true, false, true] = none := rfl
-example : Cslib.BitString.decodeFinWord (N := 5) [false, false] = none := rfl
+example : decodeFinWord (N := 5) [true, false, false] = some 4 := rfl
+example : decodeFinWord (N := 5) [true, false, true] = none := rfl
+example : decodeFinWord (N := 5) [false, false] = none := rfl
+
+-- A valid OR edge reverses the whole word, including the padding of the child ID.
+example : exCircuit.replayOrFrame 6 [false, false, true, true] =
+    some [true, true, false, false] := rfl
+example : exCircuit.replayOrFrame 6 [false, false, false, true] = none := rfl
+example : exCircuit.replayOrFrame 6 [true, false, false, true] = none := rfl
 
 -- A binary AND pushes right then left, so the left child is the top frame.
 example :
@@ -486,42 +512,6 @@ private theorem x1OrX2NormalForm_inNormalForm : x1OrX2NormalForm.InNormalForm wh
 example :
     ∃ seed, x1OrX2NormalForm.IsMinIsolating (x1OrX2NormalForm.generatedGateWeight seed) :=
   x1OrX2NormalForm.exists_generatedGateWeight_isMinIsolating x1OrX2NormalForm_inNormalForm
-
-open Turing Turing.MultiTapeTM in
--- The buffered answer has different left and right payloads. The decoder delivers both
--- in order while preserving the source and the physical input cursor.
-example :
-    let kind := GateKind.and (.binary [true, false] [false, true])
-    let idTapes := Function.Embedding.refl (Fin 7)
-    let input := [true]
-    let ws : Fin 7 → List Bool := ![[], [], [], [], [], encGateKind encBits kind, []]
-    let tm := decodeGateAnswer idTapes
-    let final := tm.runFrom (wordsCfgAt input 1 (some tm.q₀) ws [])
-      (30 * (encGateKind encBits kind).length + 80)
-    final.Halted ∧ final.inputPos = 1 ∧
-      final.workTapes 3 = tapeOfList [true, false] ∧
-      final.workTapes 4 = tapeOfList [false, true] ∧
-      final.workTapes 5 = tapeOfList (encGateKind encBits kind) := by
-  let kind := GateKind.and (.binary [true, false] [false, true])
-  let e := Function.Embedding.refl (Fin 7)
-  let ws : Fin 7 → List Bool := ![[], [], [], [], [], encGateKind encBits kind, []]
-  have hblank (i : Fin 5) : ws (e (i.castAdd 2)) = [] := by
-    fin_cases i <;> rfl
-  have h := transformsWordsAt_decodeGateAnswer e kind [true] 1 ws rfl rfl hblank
-  obtain ⟨pos, _, _, hrun, ⟨_, hpos, rfl, rfl⟩, _⟩ :=
-    h [true] (1 : Fin (1 + 2)) ws [] ⟨rfl, rfl, rfl⟩
-  have hp : pos = 1 := Fin.ext hpos
-  rw [hp, List.append_nil] at hrun
-  dsimp only
-  rw [hrun]
-  refine ⟨rfl, rfl, ?_, ?_, ?_⟩
-  · exact congrArg tapeOfList (decodedGateAnswerWords_destination e kind ws 3)
-  · exact congrArg tapeOfList (decodedGateAnswerWords_destination e kind ws 4)
-  · apply congrArg tapeOfList
-    exact decodedGateAnswerWords_of_outside e kind ws (fun i h => by
-      have he := congrArg Fin.val h
-      change 5 = i.val at he
-      omega)
 
 -- Two occurrences of the same child both contribute to a binary AND proof tree.
 example : andMinimumWeight 1 (fun (_ : Unit) => some 3) (.binary () ()) = some 7 := rfl

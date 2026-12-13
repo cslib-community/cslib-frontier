@@ -10,6 +10,8 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.A
 public import Mathlib.Algebra.BigOperators.Fin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Foundations.Data.ZMod.Basic
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Short addresses for finite-field grids
@@ -60,14 +62,10 @@ theorem gridPoint_polyTime {α : Type} {enc : α ↪ List Bool} {p n r : α → 
     (hp : ComputableInPolyTime p enc encNat)
     (hn : ComputableInPolyTime n enc encUnary)
     (hr : ComputableInPolyTime r enc encNat) :
-    ComputableInPolyTime (fun w => gridPoint (p w) (n w) (r w)) enc (encList encNat) := by
-  have hp' := hp.comp (ComputableInPolyTime.fst enc encUnary)
-  have hr' := hr.comp (ComputableInPolyTime.fst enc encUnary)
-  have hpower := ComputableInPolyTime.binary_pow' hp'
-    (ComputableInPolyTime.snd enc encUnary)
-  have hdigit := ComputableInPolyTime.binary_mod.comp
-    ((ComputableInPolyTime.binary_div' hr' hpower).prod hp')
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hn) hdigit
+    ComputableInPolyTime (fun w => gridPoint (p w) (n w) (r w)) enc (encList encNat) :=
+  ComputableInPolyTime.mapWithInput (by polytime)
+    (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_div' (by polytime) (by polytime))
+      (by polytime))
 
 theorem gridWeight_polyTime {α : Type} {enc : α ↪ List Bool}
     {p n : α → ℕ} {β z : α → List ℕ}
@@ -75,21 +73,13 @@ theorem gridWeight_polyTime {α : Type} {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hβ : ComputableInPolyTime β enc (encList encNat))
     (hz : ComputableInPolyTime z enc (encList encNat)) :
-    ComputableInPolyTime (fun w => gridWeight (p w) (n w) (β w) (z w)) enc encNat := by
-  have hp' := hp.comp (ComputableInPolyTime.fst enc encUnary)
-  have hz' := hz.comp (ComputableInPolyTime.fst enc encUnary)
-  have hβ' := hβ.comp (ComputableInPolyTime.fst enc encUnary)
-  have hi := ComputableInPolyTime.snd enc encUnary
-  have hx : ComputableInPolyTime
-      (fun (w, index) => (z w)[index]?.getD 0) (encPair enc encUnary) encNat := by
-    fun_prop
-  have he : ComputableInPolyTime
-      (fun (w, index) => p w - 1 - (β w)[index]?.getD 0)
-      (encPair enc encUnary) encNat := by
-    fun_prop
-  exact ComputableInPolyTime.binary_prod.comp
-    (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hn)
-      (computableInPolyTime_powMod hp' hx he))
+    ComputableInPolyTime (fun w => gridWeight (p w) (n w) (β w) (z w)) enc encNat :=
+  ComputableInPolyTime.binary_prod.comp
+    (ComputableInPolyTime.mapWithInput (by polytime)
+      (computableInPolyTime_powMod
+        (M := fun q : α × ℕ => p q.1) (x := fun q => (z q.1)[q.2]?.getD 0)
+        (e := fun q => p q.1 - 1 - (β q.1)[q.2]?.getD 0)
+        (by polytime) (by polytime) (by polytime)))
 
 theorem gridWeight_cast {p : ℕ} [Fact p.Prime] (n : ℕ) (β z : List ℕ) :
     (gridWeight p n β z : ZMod p) =
@@ -116,14 +106,10 @@ theorem sum_gridPoint {p n : ℕ} [NeZero p] {M : Type*} [AddCommMonoid M]
       exact (finFunctionFinEquiv : (Fin n → Fin p) ≃ Fin (p ^ n)).symm.sum_comp
         (fun z => F (fun i => (z i : ℕ)))
     _ = ∑ z, F z := by
-      have hcast (x : Fin p) : ZMod.finEquiv p x = (x.val : ZMod p) := by
-        cases p with
-        | zero => exact (NeZero.ne 0 rfl).elim
-        | succ p => exact (Fin.cast_val_eq_self x).symm
       have hsum :=
         (Equiv.piCongrRight (fun _ : Fin n => (ZMod.finEquiv p).toEquiv)).sum_comp F
       change (∑ z : Fin n → Fin p, F (fun i => ZMod.finEquiv p (z i))) =
         ∑ z, F z at hsum
-      simpa only [hcast] using hsum
+      simpa only [ZMod.finEquiv_eq_natCast] using hsum
 
 end Cslib.Complexity.RealAlgebraic

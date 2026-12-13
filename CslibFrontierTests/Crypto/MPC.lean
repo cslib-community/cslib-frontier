@@ -491,12 +491,20 @@ example (a₀ b₀ a₁ b₁ c₀ : Bool) :
 /-- Locality of pairwise oracle rounds: in the 3-party setting, party `2` receives a subsingleton
 record during the `(0, 1)` pairwise shared-multiplication round. -/
 example :
-    Subsingleton ((pairRound (m := 3) ⟨(0, 1), by decide⟩).Received 2) :=
-  subsingleton_received_pairRound ⟨(0, 1), by decide⟩ (by decide) (by decide)
+    Subsingleton ((pairRound (m := 3) ⟨0, 1, by decide⟩).Received 2) :=
+  subsingleton_received_pairRound ⟨0, 1, by decide⟩ (by decide) (by decide)
 
 example : orderedPairs 1 = [] := by decide
 
 example : (orderedPairs 3).length = 3 := by decide
+
+example :
+    Fintype.card (OrderedPair 4) = 6 ∧
+    (orderedPairs 4).map (fun p => (p.first.val, p.second.val)) =
+      [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)] ∧
+    pairEmbedding (⟨1, 3, by decide⟩ : OrderedPair 4) 0 = 1 ∧
+    pairEmbedding (⟨1, 3, by decide⟩ : OrderedPair 4) 1 = 3 := by
+  decide
 
 example (I : Finset (Fin 1)) (x : Fin 1 → Bool × Bool) :
     ProbComp.eval (idealJoint (sharedMulFunctionality 1) I (multiPartyMulSim 1 I) x) =
@@ -813,7 +821,7 @@ example {res : List Bool × Unit}
         (fun _ _ => []) (fun _ b => [b]) ![(true, true), (false, false)]) ()).support) :
     ∃ b : Bool,
       res.1 =
-        Turing.MultiTapeTM.encPair
+        Cslib.Encoding.encProd
           (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBits)
           (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBits)
           ([[], []], [[b], [!b]]) := by
@@ -899,7 +907,7 @@ example :
 
 example {α : Type} (enc : α ↪ List Bool) (m : ℕ) (n : α → ℕ) (inp : FamilyRunInput α m n) :
     encFamilyRunInput enc m n inp =
-      Turing.MultiTapeTM.encPair enc Turing.MultiTapeTM.encBits
+      Cslib.Encoding.encProd enc Turing.MultiTapeTM.encBits
         (inp.index, List.ofFn
           ((BitString.blocksEquiv (α := Bool) (m := m) (k := n inp.index)).symm inp.inputs)) :=
   rfl
@@ -907,8 +915,8 @@ example {α : Type} (enc : α ↪ List Bool) (m : ℕ) (n : α → ℕ) (inp : F
 example {α : Type} (enc : α ↪ List Bool) (m : ℕ) (n k : α → ℕ) (I : Finset (Fin m))
     (inp : FamilySimInput α m n k I) :
     encFamilySimInput enc m n k I inp =
-      Turing.MultiTapeTM.encPair enc
-        (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
+      Cslib.Encoding.encProd enc
+        (Cslib.Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
         (inp.index, (extendCoalitionBits I inp.inputs, extendCoalitionBits I inp.outputs)) :=
   rfl
 

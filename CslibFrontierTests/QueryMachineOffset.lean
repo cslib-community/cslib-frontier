@@ -24,7 +24,7 @@ private def reader : QueryMachine Bool where
 
 -- The shared encoding keeps the formerly application-local words unchanged.
 theorem encoded_words_unchanged (q : Located Bool) :
-    encLocated Bool encBool q = encPair encNat encBool (q.offset, q.inner) := rfl
+    encLocated Bool encBool q = encProd encNat encBool (q.offset, q.inner) := rfl
 
 example : reader.withOffset.runFrom [false, true] ⟨1, false⟩ 7 = ⟨1, true⟩ := by rfl
 example : reader.withOffset.runFrom [true] ⟨3, false⟩ 7 = ⟨3, false⟩ := by rfl
@@ -32,7 +32,7 @@ example : reader.withOffset.runFrom [] ⟨3, true⟩ 7 = ⟨3, true⟩ := by rfl
 
 private theorem next_space : ComputableInSpace reader.next (encStateRead encBool) encBool
     (fun p => (encStateRead encBool p).length) :=
-  (budget_optionGetD false (snd encBool (encOption encBool))).of_enc_eq fun _ => rfl
+  (budget_optionGetD false (snd encBool (encSilentOption encBool))).of_enc_eq fun _ => rfl
 
 example : ComputableInSpace reader.withOffset.query (encLocated Bool encBool) encNat
     (fun q => (encLocated Bool encBool q).length) :=

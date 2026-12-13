@@ -48,39 +48,15 @@ private theorem exists_last_contact_with_access_ray {D : ContinuousDrawing G} (c
       (∀ d : G.Dart, d.vertex = v → ((p t - D.vertex v).arg : Real.Angle) ≠ cuts.direction d) ∧
       ∀ s ∈ Ioc (0 : ℝ) 1,
         JoinedIn cuts.supportᶜ x (AffineMap.lineMap (D.vertex v) (p t) s) := by
-  let f (t : ℝ) := dist (p.extend t) (D.vertex v)
-  have hf : Continuous f := p.continuous_extend.dist continuous_const
   have hr := cuts.radius_pos v hv
-  have hf₀ : f 0 = 0 := by simp [f]
-  have hf₁ : f 1 = dist x (D.vertex v) := by simp [f]
-  obtain ⟨t, ht, he, hafter⟩ := hf.exists_last_level_before zero_le_one
-    (hf₀.symm ▸ hr.le) (hf₁.symm ▸ hx)
-  let u : unitInterval := ⟨t, ht.1, ht.2.le⟩
-  have hu : dist (p u) (D.vertex v) = cuts.radius v := by
-    change dist (p.extend (u : ℝ)) (D.vertex v) = cuts.radius v at he
-    rwa [p.extend_apply u.property] at he
+  obtain ⟨u, _, hu, htail⟩ := p.exists_last_sphere_contact
+    (by simpa only [dist_self] using hr.le) hx
   have hu₀ : u ≠ 0 := by
     intro h
     rw [h, p.source, dist_self] at hu
     exact hr.ne' hu.symm
-  have htail (w : unitInterval) (hw : u < w) : cuts.radius v < dist (p w) (D.vertex v) := by
-    simpa only [f, p.extend_apply w.property] using hafter (w : ℝ) ⟨hw, w.property.2⟩
-  have hcontact (d : G.Dart) : cuts.contact d ∈ D.support := by
-    obtain ⟨e, side⟩ := d
-    apply cuts.trimmed_subset_support e
-    rw [← cuts.range_trimmedPath]
-    cases side
-    · exact ⟨0, (cuts.trimmedPath e).source⟩
-    · exact ⟨1, (cuts.trimmedPath e).target⟩
-  have hθ (d : G.Dart) (hd : d.vertex = v) :
-      ((p u - D.vertex v).arg : Real.Angle) ≠ cuts.direction d := by
-    intro he
-    have hs : p u ∈ Metric.sphere (D.vertex d.vertex) (cuts.radius d.vertex) := by
-      simpa only [hd] using Metric.mem_sphere.mpr hu
-    have heq := cuts.eq_contact_of_mem_sphere_of_direction_eq d hs (by simpa only [hd] using he)
-    apply hp u hu₀
-    rw [heq]
-    exact hcontact d
+  have hθ := cuts.direction_ne_of_mem_sphere_of_notMem_support
+    (Metric.mem_sphere.mpr hu) (hp u hu₀)
   have hray (s : ℝ) (hs : s ∈ Ioc (0 : ℝ) 1) :
       AffineMap.lineMap (D.vertex v) (p u) s ∉ cuts.support := by
     let z := AffineMap.lineMap (D.vertex v) (p u) s

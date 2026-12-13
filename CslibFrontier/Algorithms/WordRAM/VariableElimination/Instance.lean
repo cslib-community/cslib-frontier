@@ -9,15 +9,18 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.CSP.VariableElimination
-public import CslibFrontier.Computability.WordRAM.Function
 
 /-!
 # Public `ElimInstance` Bundle and Serialization
 
 Defines the word-list factor serializer `encodeFactor` and the public `ElimInstance` bundle
 (including `initState`, `result`, `maxEntry`, `encode`, `wordBound`, `stepBound`, `ofCSP`, and
-`result_ofCSP`) for bucket elimination on the exact-basis Word-RAM. Kept free of `Realization` and
-`Tactic.Realize` dependencies so pure clients stay lightweight.
+`result_ofCSP`) for single-word wide-word bucket elimination on the exact-basis Word-RAM.
+`ElimInstance.wordBound` places all intermediate and final weighted sums in single machine words
+(`w > order.length · log₂ (max 1 domain) + factors.length · log₂ (max 1 maxEntry)`), and
+`ElimInstance.ofCSP` materializes factor tables externally via `FactorTable.ofCSP` outside the
+Word-RAM. Kept free of `Realization` and `Tactic.Realize` dependencies so pure clients stay
+lightweight.
 
 ## Main definitions
 
@@ -78,9 +81,13 @@ inst.order ++ inst.factors.flatMap encodeFactor`. -/
   [inst.domain, inst.declared.length, inst.order.length, inst.factors.length] ++
     inst.declared ++ inst.order ++ inst.factors.flatMap encodeFactor
 
-/-- Word-value upper bound covering literal constants, peak memory frontier across the entire
-elimination run, radix powers `(max 1 domain) ^ max S W`, and intermediate/final weighted sums
-`(max 1 domain) ^ order.length * (max 1 maxEntry) ^ factors.length`. -/
+/-- Single-word wide-word value upper bound covering literal constants, peak memory frontier across
+the entire elimination run, radix powers `(max 1 domain) ^ max S W`, and intermediate/final
+weighted sums `(max 1 domain) ^ order.length * (max 1 maxEntry) ^ factors.length`. Because of the
+final term, `Fits w inst.wordBound` requires wide machine words
+`w > order.length · log₂ (max 1 domain) + factors.length · log₂ (max 1 maxEntry)` (i.e.
+`w = Ω(|order| · log d + |factors| · log maxEntry)`) even when the intermediate joint scope width
+`W = maxJointScopeLen` is `O(1)`. -/
 @[expose] def wordBound (inst : ElimInstance) : ℕ :=
   let d := inst.domain
   let R := inst.declared.length
@@ -107,8 +114,10 @@ factor evaluations. -/
     T * (1 + (12 + 3 * R + M * (8 + SW) + W + 4 * (max 1 d) ^ W)) +
     (M + T) * (3 + SW * (4 + W) + (max 1 d) ^ W * (5 + SW * W))
 
-/-- Compile a `ℕ`-weighted `CSP Rel ℕ` over finite domain `D ≃ Fin d` with declared variable list
-`declared` and elimination order `order` into an `ElimInstance`. -/
+/-- External preprocessing helper (uncharged by the Word-RAM): compiles a `ℕ`-weighted `CSP Rel ℕ`
+over finite domain `D ≃ Fin d` with declared variable list `declared` and elimination order `order`
+into an `ElimInstance` by materializing every constraint's `d ^ |c.scope|` factor table via
+`FactorTable.ofCSP` outside the Word-RAM before `.init inst.encode`. -/
 @[expose] def ofCSP {Rel D : Type*} [Inhabited D]
     (d : ℕ) (e : D ≃ Fin d) (wt : Rel → List D → ℕ) (F : CSP Rel ℕ)
     (declared order : List ℕ) : ElimInstance :=

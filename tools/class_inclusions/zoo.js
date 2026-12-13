@@ -98,26 +98,83 @@
     }
 
     const maxCols = Math.max(1, ...byRank.map((r) => r.length));
-    const W = Math.max(680, maxCols * 155 + 140);
-    const rowGap = maxRank >= 10 ? 50 : 58;
-    const padY = 30;
+    const nonDirectSeps = separations.filter(
+      (sp) => !edges.some((e) => e.from === sp.low && e.to === sp.high)
+    );
+    const laneStep = 14;
+    const marginGap = 20;
+    const padX = Math.max(82, 42 + nonDirectSeps.length * laneStep);
+    let W = Math.max(760, maxCols * 165 + padX * 2);
+    const rowGap = maxRank >= 10 ? 48 : 56;
+    const padY = 28;
     const H = maxRank * rowGap + padY * 2;
     const coords = {};
     const memberToCluster = {};
 
     byRank.forEach((row, r) => {
       const y = H - padY - r * rowGap; // bottom = smallest rank, top = largest rank
-      const usable = W - 130;
+      const usable = W - padX * 2;
       row.forEach((c, i) => {
         const label = c.members.join(" = ");
         const w = Math.max(62, label.length * 7.6 + 22);
-        const x = 65 + ((i + 0.5) / row.length) * usable;
-        coords[c.id] = { x, y, w, h: 26, label, cluster: c };
+        const x = padX + ((i + 0.5) / row.length) * usable;
+        coords[c.id] = { x, y, w, h: 26, label, cluster: c, rowIdx: i, rowLen: row.length };
         c.members.forEach((m) => { memberToCluster[m] = c.id; });
       });
     });
 
-    let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
+    // Assign non-adjacent separation paths to distinct left/right outer margin lanes
+    // strictly outside all node boxes so no segment crosses unrelated nodes.
+    const leftSeps = [];
+    const rightSeps = [];
+    nonDirectSeps.forEach((sp) => {
+      const a = coords[sp.low], b = coords[sp.high];
+      if (!a || !b) return;
+      const leftBlocked = a.rowIdx + b.rowIdx;
+      const rightBlocked = (a.rowLen - 1 - a.rowIdx) + (b.rowLen - 1 - b.rowIdx);
+      const useLeft = leftBlocked < rightBlocked || (leftBlocked === rightBlocked && a.x + b.x < W);
+      (useLeft ? leftSeps : rightSeps).push({ sp, a, b, useLeft });
+    });
+    const bySpan = (u, v) => Math.abs(u.a.y - u.b.y) - Math.abs(v.a.y - v.b.y);
+    leftSeps.sort(bySpan);
+    rightSeps.sort(bySpan);
+
+    const nodeVals = Object.values(coords);
+    let minNodeLeft = nodeVals.length ? Math.min(...nodeVals.map((p) => p.x - p.w / 2)) : padX;
+    let maxNodeRight = nodeVals.length ? Math.max(...nodeVals.map((p) => p.x + p.w / 2)) : W - padX;
+    const needLeft = leftSeps.length ? marginGap + (leftSeps.length - 1) * laneStep + 14 : 14;
+    const needRight = rightSeps.length ? marginGap + (rightSeps.length - 1) * laneStep + 14 : 14;
+    if (minNodeLeft < needLeft) {
+      const shift = needLeft - minNodeLeft;
+      nodeVals.forEach((p) => { p.x += shift; });
+      minNodeLeft += shift;
+      maxNodeRight += shift;
+      W += shift;
+    }
+    if (maxNodeRight + needRight > W) {
+      W = maxNodeRight + needRight;
+    }
+
+    function roundedPath(pts, maxR) {
+      const f = (n) => n.toFixed(1);
+      let out = `M${f(pts[0][0])},${f(pts[0][1])}`;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
+        const dx1 = x1 - x0, dy1 = y1 - y0, len1 = Math.hypot(dx1, dy1);
+        const dx2 = x2 - x1, dy2 = y2 - y1, len2 = Math.hypot(dx2, dy2);
+        const r = Math.min(maxR, len1 / 2, len2 / 2);
+        if (r < 0.5) {
+          out += ` L${f(x1)},${f(y1)}`;
+        } else {
+          out += ` L${f(x1 - (dx1 / len1) * r)},${f(y1 - (dy1 / len1) * r)}` +
+            ` Q${f(x1)},${f(y1)} ${f(x1 + (dx2 / len2) * r)},${f(y1 + (dy2 / len2) * r)}`;
+        }
+      }
+      const last = pts[pts.length - 1];
+      return out + ` L${f(last[0])},${f(last[1])}`;
+    }
+
+    let svg = `<svg viewBox="0 0 ${W.toFixed(1)} ${H}" style="max-width:${Math.ceil(W)}px" xmlns="http://www.w3.org/2000/svg">`;
     svg += `<defs>
       <marker id="arr-solid-${tab.id}" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6" markerHeight="5" orient="auto">
         <path d="M0,0 L10,4 L0,8 z" fill="#1b8a5a"/></marker>
@@ -127,18 +184,41 @@
         <path d="M0,0 L10,4 L0,8 z" fill="#c93838"/></marker>
     </defs>`;
 
-    // Minimal proved strict separation arcs rendered softly along the right margin when non-adjacent.
-    separations.forEach((sp, idx) => {
-      const a = coords[sp.low], b = coords[sp.high];
-      if (!a || !b) return;
-      const directCover = edges.some((e) => e.from === sp.low && e.to === sp.high);
-      if (directCover) return;
-      const bow = W - 26 - (idx % 3) * 14;
-      const d = `M${(a.x + a.w / 2).toFixed(1)},${a.y.toFixed(1)} ` +
-        `C${bow},${a.y.toFixed(1)} ${bow},${b.y.toFixed(1)} ${(b.x + b.w / 2).toFixed(1)},${b.y.toFixed(1)}`;
+    // Minimal proved strict separation paths routed orthogonally through the outer margins.
+    const allRouted = [
+      ...leftSeps.map((it, idx) => ({ ...it, laneX: minNodeLeft - marginGap - idx * laneStep })),
+      ...rightSeps.map((it, idx) => ({ ...it, laneX: maxNodeRight + marginGap + idx * laneStep })),
+    ];
+    const sideKey = (id, left) => `${id}:${left ? "L" : "R"}`;
+    const enteredSide = new Set(allRouted.map((it) => sideKey(it.sp.high, it.useLeft)));
+    const exitedSide = new Set(allRouted.map((it) => sideKey(it.sp.low, it.useLeft)));
+    const cornerR = Math.min(10, Math.max(4, (rowGap - 26) / 2 - 2));
+    allRouted.forEach(({ sp, a, b, useLeft, laneX }) => {
+      const dir = useLeft ? -1 : 1;
+      const aBlocked = useLeft ? a.rowIdx > 0 : a.rowIdx < a.rowLen - 1;
+      const bBlocked = useLeft ? b.rowIdx > 0 : b.rowIdx < b.rowLen - 1;
+      const pts = [];
+      if (!aBlocked) {
+        const ya = enteredSide.has(sideKey(sp.low, useLeft)) ? a.y - 4 : a.y;
+        pts.push([a.x + dir * (a.w / 2), ya], [laneX, ya]);
+      } else {
+        const sx = a.x + dir * Math.min(10, a.w / 4);
+        const ya = a.y - rowGap / 2;
+        pts.push([sx, a.y - a.h / 2], [sx, ya], [laneX, ya]);
+      }
+      if (!bBlocked) {
+        const yb = exitedSide.has(sideKey(sp.high, useLeft)) ? b.y + 4 : b.y;
+        pts.push([laneX, yb], [b.x + dir * (b.w / 2), yb]);
+      } else {
+        const tx = b.x + dir * Math.min(10, b.w / 4);
+        const yb = b.y + rowGap / 2;
+        pts.push([laneX, yb], [tx, yb], [tx, b.y + b.h / 2]);
+      }
+      const d = roundedPath(pts, cornerR);
       svg += `<path class="h-edge h-sep" data-from="${esc(sp.high)}" data-to="${esc(sp.low)}" ` +
         `data-u="${esc(sp.low)}" data-v="${esc(sp.high)}" d="${d}" fill="none" ` +
-        `stroke="#c93838" stroke-width="1.6" stroke-dasharray="3,3" opacity="0.72">` +
+        `stroke="#c93838" stroke-width="1.6" stroke-dasharray="3,3" opacity="0.78" ` +
+        `marker-end="url(#arr-sep-${tab.id})">` +
         `<title>${esc(sp.low)} ⊊ ${esc(sp.high)} (proved strict separation — click for proof)</title></path>`;
     });
 
@@ -179,6 +259,8 @@
       svg += `<g class="h-node" tabindex="0" role="button" data-cluster="${esc(c.id)}" ` +
         `data-primary="${esc(c.members[0])}" aria-label="${esc(p.label)}">` +
         `<title>${esc(titleText)}</title>` +
+        `<rect x="${(p.x - p.w / 2).toFixed(1)}" y="${(p.y - p.h / 2).toFixed(1)}" ` +
+        `width="${p.w.toFixed(1)}" height="${p.h}" rx="7" fill="var(--body-bg)"/>` +
         `<rect x="${(p.x - p.w / 2).toFixed(1)}" y="${(p.y - p.h / 2).toFixed(1)}" ` +
         `width="${p.w.toFixed(1)}" height="${p.h}" rx="7" fill="${col}" fill-opacity="0.16" ` +
         `stroke="${col}" stroke-width="1.6"${eqDash}/>` +
@@ -371,10 +453,21 @@
     const declHtml = c.href
       ? `<a href="${esc(c.href)}"><code>${esc(c.decl)}</code></a>`
       : c.decl ? `<code>${esc(c.decl)}</code>` : "";
+    const famCol = FAMILY_COLOR[c.family] || "#2a78d6";
+    const h = has(hasseIndex, tabId) ? hasseIndex[tabId] : null;
+    const cid = h ? h.memberToCluster[cls] : null;
+    const cluster = h && cid ? h.clusters.find((cl) => cl.id === cid) : null;
+    const peers = cluster ? cluster.members.filter((m) => m !== cls) : [];
     let body = `<div class="zoo-drawer-head"><h3>${esc(cls)}</h3>` +
       `<button type="button" class="zoo-drawer-close" aria-label="Close drawer">✕</button></div>` +
-      `<div class="zoo-badge proved">${esc(c.familyLabel)}</div>` +
+      `<div class="zoo-badge zoo-badge-fam" style="--fam-col:${esc(famCol)}">${esc(c.familyLabel)}</div>` +
       `<p class="zoo-sub">${esc(c.desc)}</p>` +
+      (peers.length
+        ? `<p class="zoo-sub"><strong>Equal in cluster (${cluster.eqProved ? "proved" : "literature"}):</strong> ` +
+          peers.map((m) =>
+            `<a href="#tab=${encodeURIComponent(tabId)}&cls=${encodeURIComponent(m)}" data-jump-cls="${esc(m)}">${esc(m)}</a>`
+          ).join(", ") + `</p>`
+        : "") +
       (declHtml ? `<p class="zoo-sub">API declaration: ${declHtml}</p>` : "") +
       (c.coClosed ? `<p class="zoo-sub">Complement: <strong>co-closed</strong> (${esc(c.coClosed)})</p>` : "") +
       (c.complement ? `<p class="zoo-sub">Complement class: <strong>${esc(c.complement)}</strong></p>` : "");
@@ -385,7 +478,9 @@
     const unformUp = c.up.filter((x) => !c.provedUp.includes(x));
     if (unformUp.length) {
       body += `<p class="zoo-sub"><strong>Unformalized supersets (✓):</strong> ` +
-        unformUp.map((x) => `<a href="#" data-jump="${esc(cls)}:${esc(x)}">${esc(x)}</a>`).join(", ") + `</p>`;
+        unformUp.map((x) =>
+          `<a href="#tab=${encodeURIComponent(tabId)}&cell=${encodeURIComponent(cls + ":" + x)}" data-jump="${esc(cls)}:${esc(x)}">${esc(x)}</a>`
+        ).join(", ") + `</p>`;
     }
     if (c.sepFrom.length) {
       body += `<p class="zoo-sub"><strong>Proved separations (✗/✗*):</strong> ${c.sepFrom.map(esc).join(", ")}</p>`;
@@ -398,6 +493,12 @@
         ev.preventDefault();
         const [ja, jb] = link.dataset.jump.split(":");
         selectCell(tabId, ja, jb);
+      });
+    });
+    drawer.querySelectorAll("[data-jump-cls]").forEach((link) => {
+      link.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        selectClass(tabId, link.dataset.jumpCls, true);
       });
     });
   }
@@ -501,6 +602,8 @@
       state.cell = "";
       state.cls = "";
       if (drawer) drawer.hidden = true;
+      document.querySelectorAll(".cell-selected").forEach((el) => el.classList.remove("cell-selected"));
+      Object.keys(TABS).forEach(clearCone);
       setTab(btn.dataset.tabBtn);
       writeHash();
     });

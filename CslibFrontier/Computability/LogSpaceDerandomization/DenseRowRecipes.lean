@@ -213,13 +213,13 @@ theorem card_filter_normalized_ne_zero_lt (k ρ : ℝ → ℝ) (K : ℕ) (b : �
     (X : Γ → V → Prop) (Y Yt : Ω → V → Prop)
     [∀ s v, Decidable (X s v)] [∀ s v, Decidable (Y s v)] [∀ s v, Decidable (Yt s v)]
     (hsub : ∀ s y, Yt s y → Y s y) (hK : 0 < K) {e g : ℝ}
-    (he : 0 ≤ e) (hk : ∀ d, d ≤ e → k d = 0) (hg : g ≤ e)
+    (hk : ∀ d, d ≤ e → k d = 0) (hg : g ≤ e)
     (hρ : ∀ r, g ≤ r → ρ r = 0)
     (raw : Matrix V V ℝ) (prep : Γ × Ω → Matrix V V ℝ) (σ : Γ × Ω) (x : V) :
     #{y | normalized k ρ K b X Y Yt raw prep σ x y ≠ 0} < K := by
   refine lt_of_le_of_lt (card_le_card fun y hy => ?_)
     (card_filter_mul_rowGate_ne_zero_lt (G := raw) (a := b)
-      {w | Y σ.2 w} x hK he hk hg hρ)
+      {w | Y σ.2 w} x hK hk hg hρ)
   simp only [mem_filter, mem_univ, true_and] at hy
   unfold normalized at hy
   split_ifs at hy with ht

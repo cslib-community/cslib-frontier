@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Simple
+public import CslibFrontier.Foundations.Geometry.Orthogonal
 
 /-!
 # Finite certificates for contacts of polygonal routes
@@ -34,6 +34,8 @@ that an incidence route avoids a nonincident vertex.
 * `Cslib.Orthogonal.isSimple_of_segmentContactCheck`: consecutive-bend checks prove simplicity.
 * `Cslib.Orthogonal.disjoint_support_of_routeBoxDisjoint`: disjoint route boxes have disjoint
   continuous supports.
+* `Cslib.Orthogonal.routeContactCheck_comm`: the check is invariant under exchanging the routes.
+* `Cslib.Orthogonal.routeContactCheck_of_ordered`: an ordered scan suffices for symmetric contacts.
 * `Cslib.Orthogonal.routeContactCheck_sound`: the corresponding certificate for route supports.
 * `Cslib.Orthogonal.disjoint_support_of_routeContactCheck`: an empty contact list proves
   disjointness.
@@ -84,25 +86,35 @@ private theorem not_int_bounds_of_lt {x : ℝ} {a b : ℤ} (h : a < b)
     (ha : x ≤ (a : ℝ)) (hb : (b : ℝ) ≤ x) : False :=
   not_lt_of_ge (hb.trans ha) (Int.cast_lt.mpr h)
 
-/-- The finite checker controls every real intersection, not only lattice intersections. -/
-theorem segmentContactCheck_sound {allowed : List Point} {a b c d : Point}
+/-- The finite checker controls every real point of `segment a b` lying inside the integer bounding
+box of `c` and `d`. -/
+theorem segmentContactCheck_sound_of_bounds {allowed : List Point} {a b c d : Point}
     (h : segmentContactCheck allowed a b c d = true) {p : ℝ × ℝ}
-    (hab : p ∈ segment a b) (hcd : p ∈ segment c d) :
+    (hab : p ∈ segment a b)
+    (hx : ((min c.1 d.1 : ℤ) : ℝ) ≤ p.1 ∧ p.1 ≤ ((max c.1 d.1 : ℤ) : ℝ))
+    (hy : ((min c.2 d.2 : ℤ) : ℝ) ≤ p.2 ∧ p.2 ≤ ((max c.2 d.2 : ℤ) : ℝ)) :
     ∃ q ∈ allowed, p = realPoint q := by
   have ha := mem_segment_int_bounds hab
-  have hc := mem_segment_int_bounds hcd
   let lx := max (min a.1 b.1) (min c.1 d.1)
   let ux := min (max a.1 b.1) (max c.1 d.1)
   let ly := max (min a.2 b.2) (min c.2 d.2)
   let uy := min (max a.2 b.2) (max c.2 d.2)
-  have hx : (lx : ℝ) ≤ p.1 ∧ p.1 ≤ (ux : ℝ) := coord_mem_box ⟨ha.1, ha.2.1⟩ ⟨hc.1, hc.2.1⟩
-  have hy : (ly : ℝ) ≤ p.2 ∧ p.2 ≤ (uy : ℝ) := coord_mem_box ha.2.2 hc.2.2
+  have hx' : (lx : ℝ) ≤ p.1 ∧ p.1 ≤ (ux : ℝ) := coord_mem_box ⟨ha.1, ha.2.1⟩ hx
+  have hy' : (ly : ℝ) ≤ p.2 ∧ p.2 ≤ (uy : ℝ) := coord_mem_box ha.2.2 hy
   rcases of_decide_eq_true h with h | h | ⟨hxy, hyy, hmem⟩
-  · exact False.elim (not_int_bounds_of_lt h hx.2 hx.1)
-  · exact False.elim (not_int_bounds_of_lt h hy.2 hy.1)
+  · exact False.elim (not_int_bounds_of_lt h hx'.2 hx'.1)
+  · exact False.elim (not_int_bounds_of_lt h hy'.2 hy'.1)
   · exact ⟨(lx, ly), hmem, Prod.ext
-      (le_antisymm (hx.2.trans_eq (congrArg Int.cast hxy.symm)) hx.1)
-      (le_antisymm (hy.2.trans_eq (congrArg Int.cast hyy.symm)) hy.1)⟩
+      (le_antisymm (hx'.2.trans_eq (congrArg Int.cast hxy.symm)) hx'.1)
+      (le_antisymm (hy'.2.trans_eq (congrArg Int.cast hyy.symm)) hy'.1)⟩
+
+/-- The finite checker controls every real intersection, not only lattice intersections. -/
+theorem segmentContactCheck_sound {allowed : List Point} {a b c d : Point}
+    (h : segmentContactCheck allowed a b c d = true) {p : ℝ × ℝ}
+    (hab : p ∈ segment a b) (hcd : p ∈ segment c d) :
+    ∃ q ∈ allowed, p = realPoint q :=
+  have hc := mem_segment_int_bounds hcd
+  segmentContactCheck_sound_of_bounds h hab ⟨hc.1, hc.2.1⟩ hc.2.2
 
 /-- A route without repeated listed points is simple when every pair of distinct segments passes
 the contact check whose only allowed contact is their consecutive shared bend. -/
@@ -222,6 +234,41 @@ def routeContactCheck (allowed : List Point) (r s : Route) : Bool :=
   routeBoxDisjoint r s ||
     ((segmentPieces r).all fun e => (segmentPieces s).all fun f =>
       segmentContactCheck allowed e.1 e.2 f.1 f.2)
+
+/-- Exchanging the two routes does not change the permitted-contact check. -/
+theorem routeContactCheck_comm (allowed : List Point) (r s : Route) :
+    routeContactCheck allowed r s = routeContactCheck allowed s r := by
+  have hbox : routeBoxDisjoint r s = routeBoxDisjoint s r := by
+    cases r <;> cases s <;> try rfl
+    apply Bool.eq_iff_iff.mpr
+    simp only [routeBoxDisjoint, decide_eq_true_eq]
+    tauto
+  unfold routeContactCheck
+  rw [hbox]
+  congr 1
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.all_eq_true]
+  constructor <;> intro h a ha b hb <;>
+    simpa only [segmentContactCheck, min_comm, max_comm] using h b hb a ha
+
+/-- For symmetric permitted contacts, an ordered scan can check only one orientation
+of each pair of distinct routes. Equal keys may be checked in both orientations. -/
+theorem routeContactCheck_of_ordered {α : Type*} [BEq α] [LawfulBEq α]
+    {rows : List α} {key : α → ℕ} {route : α → Route} {allowed : α → α → List Point}
+    (hcomm : ∀ a b, allowed a b = allowed b a)
+    (hrows : ∀ a ∈ rows, (rows.all fun b => decide (key b < key a) || a == b ||
+      routeContactCheck (allowed a b) (route a) (route b)) = true) :
+    ∀ a ∈ rows, ∀ b ∈ rows, a ≠ b →
+      routeContactCheck (allowed a b) (route a) (route b) = true := by
+  have ordered (a b : α) (ha : a ∈ rows) (hb : b ∈ rows) (hle : key a ≤ key b) (hne : a ≠ b) :
+      routeContactCheck (allowed a b) (route a) (route b) = true := by
+    simpa only [Bool.or_eq_true, decide_eq_true_eq, not_lt_of_ge hle, beq_iff_eq, hne, false_or]
+      using List.all_eq_true.mp (hrows a ha) b hb
+  intro a ha b hb hne
+  rcases le_total (key a) (key b) with hle | hle
+  · exact ordered a b ha hb hle hne
+  · rw [hcomm a b, routeContactCheck_comm _ (route a) (route b)]
+    exact ordered b a hb ha hle hne.symm
 
 /-- Every real intersection of the route supports is one of the allowed grid points. -/
 theorem routeContactCheck_sound {allowed : List Point} {r s : Route}

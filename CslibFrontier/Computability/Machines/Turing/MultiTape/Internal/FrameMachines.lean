@@ -53,12 +53,12 @@ lemma readFrameT_run_done (keep : Bool) (v : List Bool) :
     (readFrameT keep).run .done v = if keep then [] else v := by
   induction v <;> cases keep <;> simp_all
 
-lemma readFrameT_run_true : ∀ v, (readFrameT true).run .marker v = unframe v
+lemma readFrameT_run_true : ∀ v, (readFrameT true).run .marker v = undelimit v
   | [] | [true] => rfl
   | false :: v => by simp [readFrameT_run_done]
   | true :: b :: v => by simp [readFrameT_run_true v]
 
-lemma readFrameT_run_false : ∀ v, (readFrameT false).run .marker v = dropFrame v
+lemma readFrameT_run_false : ∀ v, (readFrameT false).run .marker v = dropDelimited v
   | [] | [true] => rfl
   | false :: v => by simp [readFrameT_run_done]
   | true :: b :: v => by simp [readFrameT_run_false v]
@@ -67,7 +67,7 @@ end Turing.MultiTapeTM.Internal.FrameMachines
 
 namespace Turing.MultiTapeTM.Encodings
 
--- vendored: expose `frameT` and `frameT_run` for `computableInLogSpace_frame`; private upstream.
+-- vendored: expose `frameT` and `frameT_run` for `computableInLogSpace_delimit`; private upstream.
 /-- Frames its input. -/
 @[simps q₀ step final]
 public def frameT : Transducer Bool Unit where
@@ -77,7 +77,7 @@ public def frameT : Transducer Bool Unit where
   length_step_le _ _ := by simp
   length_final_le _ := by simp
 
-public lemma frameT_run (v : List Bool) : frameT.run () v = frame v := by
+public lemma frameT_run (v : List Bool) : frameT.run () v = delimit v := by
   induction v <;> simp [*]
 
 end Turing.MultiTapeTM.Encodings

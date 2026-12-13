@@ -7,52 +7,37 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
+public import CslibFrontier.Algorithms.ShortestPaths.Semiring
 public import CslibFrontier.Foundations.Algebra.Tropical
-public import CslibFrontier.Foundations.Data.List.Last
-public import Mathlib.Data.Fintype.Card
-public import Mathlib.LinearAlgebra.Matrix.Defs
-public import Mathlib.Order.Bounds.Defs
-import CslibFrontier.Foundations.Data.List.Append
-import Mathlib.Data.List.Duplicate
 import Mathlib.Order.Bounds.Basic
 
 /-!
-# Walks, negative cycles and shortest distances
+# Walks, negative cycles and shortest distances over `(min, +)`
 
-A weighted digraph on a vertex type `V` is a matrix `W : Matrix V V (MinTropical R)`: the entry
-`W i j` is the weight of the edge `i → j`, the tropical zero `0 = ⊤` means that there is no edge,
-the tropical product `*` adds weights and the tropical sum `+` takes minima. A walk from `i` is a
-list `l` of the vertices visited after `i`; it ends at `l.getLastD i`, has `l.length` edges and
-tropical weight `walkWeight W i l`, the sum of its edge weights.
+Specializes the generic idempotent-semiring path theory of
+`CslibFrontier.Algorithms.ShortestPaths.Semiring` to the tropical semiring `MinTropical R`: the
+entry `W i j` is the weight of the edge `i → j`, the tropical zero `0 = ⊤` means that there is no
+edge, the tropical product `*` adds weights and the tropical sum `+` takes minima.
 
-`IsShortestDistances W D` says that each `D i j` is the greatest lower bound of the weights of
-the walks from `i` to `j`. Under `NoNegCycle W` (every closed walk has weight at least the
-tropical one, that is, at least `0` in `R`) the lower bound is attained by a walk without repeated
-vertices, so it suffices to check that `D` is achieved by walks and lies below every such simple
-walk (`isShortestDistances_of_sound_complete`). Closed walks of length at most `card V` already
-decide `NoNegCycle` (`noNegCycle_of_forall_length_le`).
-
-Walks are vertex lists rather than Mathlib's `Quiver.Path`, which the word-RAM Dijkstra
-development uses with `Quiver.Path.addWeight`. A matrix has an entry for every ordered pair, so
-the underlying quiver would be complete and its arrows would carry no information. Lists make
-the arguments here direct: `List.Nodup` states that a walk is simple, splitting a list at a
-repeated vertex removes a closed sub-walk, and induction on length bounds the closed walks that
-decide `NoNegCycle`, which `Power.lean` then turns into a decision procedure. A lemma identifying
-`walkWeight` with `Quiver.Path.weightOfEPs` on the complete quiver on `V` is left as a follow-up
-([#3076](https://github.com/cslib-community/cslib-frontier/issues/3076)).
+Over `MinTropical R`, `1 + x = 1 ↔ 1 ≤ x`, so `CycleAbsorbed W` is equivalent to `NoNegCycle W`
+(`cycleAbsorbed_iff_noNegCycle`), and `simpleWalkSum W` is the shortest-distance matrix
+(`isShortestDistances_simpleWalkSum`). Cycle removal (`exists_nodup_walk`) and short-cycle
+sufficiency (`noNegCycle_of_forall_length_le`) follow directly from the semiring theorems.
 
 ## Main definitions
 
-* `Cslib.Algorithms.ShortestPaths.walkWeight`: the weight of a walk.
 * `Cslib.Algorithms.ShortestPaths.NoNegCycle`: every closed walk has nonnegative weight.
 * `Cslib.Algorithms.ShortestPaths.IsShortestDistances`: `D` is the shortest-distance matrix.
 
 ## Main results
 
+* `Cslib.Algorithms.ShortestPaths.cycleAbsorbed_iff_noNegCycle`: `CycleAbsorbed W ↔ NoNegCycle W`.
 * `Cslib.Algorithms.ShortestPaths.exists_nodup_walk`: without negative cycles, every walk can be
   shortened to a walk with the same endpoints, no repeated vertex and no larger weight.
-* `Cslib.Algorithms.ShortestPaths.isShortestDistances_of_sound_complete`: the criterion above.
+* `Cslib.Algorithms.ShortestPaths.isShortestDistances_simpleWalkSum`: without negative cycles,
+  `simpleWalkSum W` is the shortest-distance matrix.
+* `Cslib.Algorithms.ShortestPaths.isShortestDistances_of_sound_complete`: soundness/completeness
+  criterion.
 * `Cslib.Algorithms.ShortestPaths.IsShortestDistances.unique`: shortest distances are unique.
 * `Cslib.Algorithms.ShortestPaths.noNegCycle_of_forall_length_le`: short closed walks suffice.
 * `Cslib.Algorithms.ShortestPaths.NoNegCycle.submatrix`,
@@ -70,36 +55,13 @@ open MinTropical
 
 namespace Cslib.Algorithms.ShortestPaths
 
+instance {R : Type*} [LinearOrder R] : IsAddIdempotent (MinTropical R) where
+  add_idem _ := MinTropical.add_eq_left le_rfl
+
 variable {R : Type*} [LinearOrderedAddCommMonoidWithTop R] {V : Type*}
 
-/-! ### Walks -/
-
-/-- The weight of the walk that starts at `i` and then visits the vertices of `l` in order: the
-product of its edge entries, which over `MinTropical R` is the sum of the edge weights. -/
-@[expose] def walkWeight {α : Type*} [Mul α] [One α] (W : Matrix V V α) : V → List V → α
-  | _, [] => 1
-  | i, v :: l => W i v * walkWeight W v l
-
-@[simp] theorem walkWeight_nil {α : Type*} [Mul α] [One α] (W : Matrix V V α) (i : V) :
-    walkWeight W i [] = 1 := rfl
-
-@[simp] theorem walkWeight_cons {α : Type*} [Mul α] [One α] (W : Matrix V V α) (i v : V)
-    (l : List V) : walkWeight W i (v :: l) = W i v * walkWeight W v l := rfl
-
-/-- The weight of a concatenation of walks. -/
-theorem walkWeight_append {α : Type*} [Monoid α] (W : Matrix V V α) (i : V) (l₁ l₂ : List V) :
-    walkWeight W i (l₁ ++ l₂) = walkWeight W i l₁ * walkWeight W (l₁.getLastD i) l₂ := by
-  induction l₁ generalizing i with
-  | nil => simp
-  | cons v l ih => simp only [List.cons_append, walkWeight_cons, ih, List.getLastD_cons, mul_assoc]
-
-/-- Relabelling the vertices of a walk. -/
-theorem walkWeight_submatrix {U : Type*} {α : Type*} [Mul α] [One α] (W : Matrix V V α)
-    (e : U → V) :
-    ∀ (u : U) (l : List U), walkWeight (W.submatrix e e) u l = walkWeight W (e u) (l.map e)
-  | _, [] => rfl
-  | u, v :: l => by
-    simp only [walkWeight_cons, List.map_cons, Matrix.submatrix_apply, walkWeight_submatrix W e v l]
+private theorem minTropical_add_eq_left_iff {a b : MinTropical R} : a + b = a ↔ a ≤ b :=
+  ⟨fun h => h ▸ add_le_right a b, fun h => MinTropical.add_eq_left h⟩
 
 /-- `W` has no negative cycles: every closed walk has weight at least `1`, that is, tropical
 weight at least `0` in `R`. -/
@@ -108,85 +70,31 @@ weight at least `0` in `R`. -/
 
 variable {W : Matrix V V (MinTropical R)}
 
-/-- A walk that revisits a vertex contains a closed subwalk: the walk from `i` along `l` splits
-as a prefix `p` ending at `u`, a nonempty closed walk `c` at `u`, and a suffix `s`. -/
-private theorem exists_split_of_not_nodup (i : V) (l : List V) (h : ¬ (i :: l).Nodup) :
-    ∃ (u : V) (p c s : List V), l = p ++ c ++ s ∧ p.getLastD i = u ∧ c ≠ [] ∧
-      c.getLastD u = u := by
-  obtain ⟨u, hu⟩ := List.exists_duplicate_iff_not_nodup.mpr h
-  obtain ⟨p, c, s, hsplit⟩ :=
-    (List.duplicate_iff_sublist.mp hu).exists_eq_append_cons_append_cons
-  have hlast (xs : List V) (v : V) : (xs ++ [u]).getLastD v = u := by
-    rw [List.getLastD_append]
-    rfl
-  cases p with
-  | nil =>
-    obtain ⟨rfl, rfl⟩ := List.cons.inj hsplit
-    exact ⟨_, [], c ++ [_], s, by simp [List.append_assoc], rfl, by simp, hlast c _⟩
-  | cons j p =>
-    obtain ⟨rfl, rfl⟩ := List.cons.inj hsplit
-    exact ⟨u, p ++ [u], c ++ [u], s, by simp [List.append_assoc], hlast p _, by simp, hlast c u⟩
-
-/-- Cutting a closed subwalk `c` out of a walk `p ++ c ++ s`. -/
-private theorem walkWeight_split {i u : V} {p c s : List V} (hp : p.getLastD i = u)
-    (hcu : c.getLastD u = u) :
-    walkWeight W i (p ++ c ++ s) = walkWeight W i (p ++ s) * walkWeight W u c := by
-  rw [walkWeight_append, walkWeight_append, List.getLastD_append, hp, hcu, walkWeight_append, hp]
-  exact mul_right_comm _ _ _
-
-private theorem getLastD_split {i u : V} {p c s : List V} (hp : p.getLastD i = u)
-    (hcu : c.getLastD u = u) : (p ++ c ++ s).getLastD i = (p ++ s).getLastD i := by
-  rw [List.getLastD_append, List.getLastD_append, List.getLastD_append, hp, hcu]
+/-- Over `MinTropical R`, cycle absorption is equivalent to having no negative cycles. -/
+theorem cycleAbsorbed_iff_noNegCycle : CycleAbsorbed W ↔ NoNegCycle W :=
+  forall₃_congr fun _ _ _ => minTropical_add_eq_left_iff
 
 /-- **Cycle removal.** Without negative cycles, every walk can be replaced by a walk with the
 same endpoints, no repeated vertex and no larger weight. -/
 theorem exists_nodup_walk (hW : NoNegCycle W) (i : V) (l : List V) :
     ∃ l' : List V, (i :: l').Nodup ∧ l'.getLastD i = l.getLastD i ∧
       walkWeight W i l' ≤ walkWeight W i l := by
-  induction l using (_root_.measure List.length).wf.induction with
-  | h l ih =>
-    by_cases hnd : (i :: l).Nodup
-    · exact ⟨l, hnd, rfl, le_rfl⟩
-    · obtain ⟨u, p, c, s, rfl, hp, hc, hcu⟩ := exists_split_of_not_nodup i l hnd
-      have hcpos : 0 < c.length := List.length_pos_iff.2 hc
-      obtain ⟨l', hnd', hlast, hw⟩ :=
-        ih (p ++ s) (show (p ++ s).length < (p ++ c ++ s).length by
-          simp only [List.length_append]; omega)
-      refine ⟨l', hnd', by rw [hlast, getLastD_split hp hcu], hw.trans ?_⟩
-      rw [walkWeight_split hp hcu]
-      exact le_mul_of_one_le_right' (hW u c hcu)
+  obtain ⟨l', hnd, hlast, habs⟩ :=
+    exists_nodup_walk_absorb (cycleAbsorbed_iff_noNegCycle.mpr hW) i l
+  exact ⟨l', hnd, hlast, minTropical_add_eq_left_iff.mp habs⟩
 
 /-- Closed walks are nonnegative as soon as closed walks with at most `card V` edges are. -/
 theorem noNegCycle_of_forall_length_le [Fintype V]
     (h : ∀ (i : V) (l : List V), l.length ≤ Fintype.card V → l.getLastD i = i →
-      1 ≤ walkWeight W i l) : NoNegCycle W := by
-  intro i l hl
-  induction l using (_root_.measure List.length).wf.induction generalizing i with
-  | h l ih =>
-    by_cases hnd : l.Nodup
-    · exact h i l hnd.length_le_card hl
-    · rcases l with _ | ⟨v, l'⟩
-      · exact absurd List.nodup_nil hnd
-      obtain ⟨u, p, c, s, rfl, hp, hc, hcu⟩ := exists_split_of_not_nodup v l' hnd
-      have hp' : (v :: p).getLastD i = u := by rw [List.getLastD_cons, hp]
-      change ((v :: p) ++ c ++ s).getLastD i = i at hl
-      change 1 ≤ walkWeight W i ((v :: p) ++ c ++ s)
-      have hcpos : 0 < c.length := List.length_pos_iff.2 hc
-      rw [walkWeight_split hp' hcu]
-      have hshort : ((v :: p) ++ s).length < ((v :: p) ++ c ++ s).length := by
-        simp only [List.length_append]; omega
-      have hcycle : c.length < ((v :: p) ++ c ++ s).length := by
-        simp only [List.length_append, List.length_cons]; omega
-      exact one_le_mul
-        (ih ((v :: p) ++ s) hshort i (by rw [← getLastD_split hp' hcu, hl]))
-        (ih c hcycle u hcu)
+      1 ≤ walkWeight W i l) : NoNegCycle W :=
+  cycleAbsorbed_iff_noNegCycle.mp <|
+    cycleAbsorbed_of_forall_length_le fun i l hlen hl =>
+      minTropical_add_eq_left_iff.mpr (h i l hlen hl)
 
 /-- Relabelling the vertices preserves the absence of negative cycles. -/
 theorem NoNegCycle.submatrix {U : Type*} (hW : NoNegCycle W) (e : U ≃ V) :
-    NoNegCycle (W.submatrix e e) := by
-  intro u l hl
-  rw [walkWeight_submatrix]
-  exact hW (e u) (l.map e) (by rw [List.getLastD_map, hl])
+    NoNegCycle (W.submatrix e e) :=
+  cycleAbsorbed_iff_noNegCycle.mp ((cycleAbsorbed_iff_noNegCycle.mpr hW).submatrix e)
 
 /-! ### Shortest distances -/
 
@@ -212,6 +120,20 @@ theorem isShortestDistances_of_sound_complete {D : Matrix V V (MinTropical R)}
       obtain ⟨l', hnd, hlast, hw⟩ := exists_nodup_walk hW i l
       exact hlast ▸ (hcomplete i l' hnd).trans hw,
     fun b hb => (hsound i j).elim (fun h => h ▸ le_zero b) fun ⟨l, hl, hw⟩ => hw ▸ hb ⟨l, hl, rfl⟩⟩
+
+/-- Without negative cycles, the semiring sum of simple walks is the shortest-distance matrix. -/
+theorem isShortestDistances_simpleWalkSum [Fintype V] [DecidableEq V] (hW : NoNegCycle W) :
+    IsShortestDistances W (simpleWalkSum W) := fun i j =>
+  ⟨by rintro _ ⟨l, hl, rfl⟩
+      exact minTropical_add_eq_left_iff.mp
+        (simpleWalkSum_absorb_walkWeight (cycleAbsorbed_iff_noNegCycle.mpr hW) l hl),
+    fun b hb => by
+      by_cases hne : (simpleWalks i j).Nonempty
+      · obtain ⟨l, hl, heq⟩ := exists_sum_eq hne (walkWeight W i)
+        rw [simpleWalkSum, heq]
+        exact hb ⟨l, (mem_simpleWalks.mp hl).2, rfl⟩
+      · rw [Finset.not_nonempty_iff_eq_empty] at hne
+        simp [simpleWalkSum, hne, le_zero]⟩
 
 /-- Relabelling the vertices preserves shortest distances. -/
 theorem IsShortestDistances.submatrix {U : Type*} {D : Matrix V V (MinTropical R)}

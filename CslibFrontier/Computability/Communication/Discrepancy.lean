@@ -9,12 +9,11 @@ module
 
 public import CslibFrontier.Computability.Communication.Randomized
 public import CslibFrontier.Computability.Communication.Rectangle
+public import CslibFrontier.Computability.Communication.ViewProtocol.TwoParty
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.Data.Matrix.Mul
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
-import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Probability.PMF
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -50,7 +49,10 @@ error `1 / 2 - γ` send `c` bits with `(2 γ)² 2 ^ n ≤ 4 ^ c`
 
 * `Cslib.Communication.one_div_discrepancy_le_tilingNumber`: the arbitrary tiling bound.
 * `Cslib.Communication.Protocol.two_mul_le_two_pow_mul_discrepancy`,
-  `Cslib.Communication.PublicCoin.two_mul_le_two_pow_mul_discrepancy`: the discrepancy bound.
+  `Cslib.Communication.PublicCoin.two_mul_le_two_pow_mul_discrepancy`,
+  `Cslib.Communication.PublicCoin.two_mul_pow_le_of_discrepancy_le_inv_two_pow`,
+  `Cslib.Communication.PublicCoin.le_ecomplexityFun_of_discrepancy_le_inv_two_pow`: the discrepancy
+  bound and its `2 ^ (-(d + 1))` specialization for `PP^{cc}` and bounded-error protocols.
 * `Cslib.Communication.discrepancy_dotProduct_sq_mul_two_pow_le`: the discrepancy of the inner
   product.
 * `Cslib.Communication.PublicCoin.le_two_mul_ecomplexityFun_dotProduct_add_three`,
@@ -65,13 +67,13 @@ error `1 / 2 - γ` send `c` bits with `(2 γ)² 2 ^ n ≤ 4 ^ c`
 * [S. Jukna, *Extremal Combinatorics*, Ch. 14][Jukna2011]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
 open Finset BitString Probability
 
-variable {X Y Z : Type*}
+variable {X Y : Type*}
 
 /-! ### Discrepancy -/
 
@@ -79,7 +81,7 @@ variable {X Y Z : Type*}
 imbalance `|ν(S ∩ f⁻¹ false) - ν(S ∩ f⁻¹ true)|` of `f` on a rectangle `S = A × B`, written as the
 signed sum `|∑_{x ∈ A, y ∈ B} ν(x, y) (-1)^{f x y}|`. The results about it assume that `X` and `Y`
 are finite. -/
-noncomputable def discrepancy (ν : PMF (X × Y)) (f : X → Y → Bool) : ℝ :=
+@[expose] noncomputable def discrepancy (ν : PMF (X × Y)) (f : X → Y → Bool) : ℝ :=
   ⨆ S : Finset X × Finset Y, |∑ x ∈ S.1, ∑ y ∈ S.2, (ν (x, y)).toReal * signVal (f x y)|
 
 variable {ν : PMF (X × Y)} {f : X → Y → Bool}
@@ -105,6 +107,20 @@ theorem exists_abs_sum_eq_discrepancy (ν : PMF (X × Y)) (f : X → Y → Bool)
 
 theorem discrepancy_nonneg : 0 ≤ discrepancy ν f :=
   (abs_nonneg _).trans (abs_sum_le_discrepancy ν f ∅ ∅)
+
+/-- Two-party rectangle discrepancy agrees with `ViewProtocol.discrepancy` under `twoPartyView`. -/
+theorem discrepancy_eq_viewProtocol [Fintype X] [Fintype Y] (ν : PMF (X × Y))
+    (f : X → Y → Bool) :
+    discrepancy ν f = ViewProtocol.discrepancy twoPartyView ν (fun q => f q.1 q.2) := by
+  classical
+  refine le_antisymm ?_ ?_
+  · obtain ⟨A, B, hAB⟩ := exists_abs_sum_eq_discrepancy ν f
+    rw [← hAB, sum_rect_eq_sum_viewCylinder_twoPartyView A B
+      fun q => (ν q).toReal * signVal (f q.1 q.2)]
+    exact ViewProtocol.abs_sum_le_discrepancy twoPartyView ν (fun q => f q.1 q.2) _
+  · obtain ⟨φ, hφ⟩ := ViewProtocol.exists_abs_sum_eq_discrepancy twoPartyView ν (fun q => f q.1 q.2)
+    rw [← hφ, sum_viewCylinder_twoPartyView φ fun q => (ν q).toReal * signVal (f q.1 q.2)]
+    exact abs_sum_le_discrepancy ν f _ _
 
 end Finite
 
@@ -188,12 +204,9 @@ theorem sum_mul_signVal_eq [Fintype X] [Fintype Y] (p : Protocol X Y Bool) (ν :
     (f : X → Y → Bool) :
     ∑ x, ∑ y, (ν (x, y)).toReal * signVal (f x y) * signVal (p.run x y) =
       1 - 2 * p.distributionalError ν (fun x y b => f x y = b) := by
-  classical
-  rw [distributionalError, PMF.errorProb_eq_sum, ← PMF.sum_toReal ν, mul_sum,
-    ← sum_sub_distrib, ← Fintype.sum_prod_type']
-  refine sum_congr rfl fun q _ => ?_
-  rw [mul_assoc, signVal_mul_signVal]
-  split_ifs <;> ring
+  rw [← Fintype.sum_prod_type', ← p.distributionalError_toViewProtocol ν (fun x y b => f x y = b),
+    ← p.toViewProtocol.sum_mul_signVal_eq twoPartyView ν (fun q => f q.1 q.2)]
+  exact sum_congr rfl fun q _ => by simp only [Protocol.run_toViewProtocol]
 
 /-- **The discrepancy bound** for deterministic protocols: a protocol erring with probability at
 most `1 / 2 - γ` on inputs drawn from `ν` has `2 γ ≤ 2 ^ depth · disc_ν(f)`. -/
@@ -202,13 +215,9 @@ theorem two_mul_le_two_pow_mul_discrepancy [Finite X] [Finite Y] (p : Protocol X
     2 * γ ≤ 2 ^ p.depth * discrepancy ν f := by
   have := Fintype.ofFinite X
   have := Fintype.ofFinite Y
-  have h := p.abs_sum_mul_signVal_le ν f
-  rw [p.sum_mul_signVal_eq] at h
-  have hleaves : (p.leafCount : ℝ) ≤ 2 ^ p.depth := mod_cast p.leafCount_le_two_pow_depth
-  calc 2 * γ ≤ |1 - 2 * p.distributionalError ν (fun x y b => f x y = b)| :=
-        le_trans (by linarith) (le_abs_self _)
-    _ ≤ p.leafCount * discrepancy ν f := h
-    _ ≤ 2 ^ p.depth * discrepancy ν f := mul_le_mul_of_nonneg_right hleaves discrepancy_nonneg
+  rw [discrepancy_eq_viewProtocol, ← p.depth_toViewProtocol]
+  exact p.toViewProtocol.two_mul_le_two_pow_mul_discrepancy
+    (by rwa [p.distributionalError_toViewProtocol ν (fun x y b => f x y = b)])
 
 end Protocol
 
@@ -233,6 +242,44 @@ theorem two_mul_le_two_pow_mul_discrepancy [Finite X] [Finite Y] {γ : ℝ} {c :
   let ⟨_, hμ, hc⟩ := ecomplexity_le_iff.mp h
   hμ.two_mul_le_two_pow_mul_discrepancy hc ν
 
+/-- **`PP^{cc}` public-coin communication bound from discrepancy `≤ 1 / 2 ^ (d + 1)`**: if `f`
+has discrepancy at most `1 / 2 ^ (d + 1)` under some distribution, then every public-coin protocol
+of depth at most `c` computing `f` with error at most `1 / 2 - γ` satisfies
+`2 * γ * 2 ^ (d + 1) ≤ 2 ^ c`. -/
+theorem two_mul_pow_le_of_discrepancy_le_inv_two_pow [Finite X] [Finite Y] {d c : ℕ} {γ : ℝ}
+    {f : X → Y → Bool} (hdisc : ∃ ν : PMF (X × Y), discrepancy ν f ≤ 1 / (2 : ℝ) ^ (d + 1))
+    {μ : PublicCoin X Y Bool}
+    (hsol : μ.Solves (1 / 2 - γ) (fun x y b => f x y = b) Set.univ Set.univ)
+    (hc : μ.depth ≤ c) :
+    2 * γ * (2 : ℝ) ^ (d + 1) ≤ (2 : ℝ) ^ c := by
+  obtain ⟨ν, hν⟩ := hdisc
+  have hle : 2 * γ ≤ (2 : ℝ) ^ c * (1 / (2 : ℝ) ^ (d + 1)) :=
+    (hsol.two_mul_le_two_pow_mul_discrepancy hc ν).trans
+      (mul_le_mul_of_nonneg_left hν (by positivity))
+  rwa [mul_one_div, le_div_iff₀ (by positivity)] at hle
+
+/-- **Bounded-error (`1 / 3`) public-coin communication lower bound `≥ d` from discrepancy
+`≤ 1 / 2 ^ (d + 1)`**. -/
+theorem le_ecomplexityFun_of_discrepancy_le_inv_two_pow [Finite X] [Finite Y] {d : ℕ}
+    {f : X → Y → Bool} (hdisc : ∃ ν : PMF (X × Y), discrepancy ν f ≤ 1 / (2 : ℝ) ^ (d + 1)) :
+    (d : ℕ∞) ≤ PublicCoin.ecomplexityFun (1 / 3) f := by
+  rw [PublicCoin.ecomplexityFun, PublicCoin.le_ecomplexity_iff]
+  intro μ hsol
+  by_cases hfin : μ.depth = ⊤
+  · simp [hfin]
+  · obtain ⟨c, hc⟩ := ENat.ne_top_iff_exists.mp hfin
+    rw [← hc, Nat.cast_le]
+    have hbound := two_mul_pow_le_of_discrepancy_le_inv_two_pow hdisc
+      (hsol.mono (ε' := 1 / 2 - 1 / 6) (by norm_num) subset_rfl subset_rfl) (by rw [hc])
+    have h3 : 2 ^ (d + 1) ≤ 3 * 2 ^ c := by
+      exact_mod_cast (show (2 : ℝ) ^ (d + 1) ≤ 3 * (2 : ℝ) ^ c by linarith)
+    have hnat : 2 ^ (d + 1) < 2 ^ (c + 2) :=
+      calc 2 ^ (d + 1) ≤ 3 * 2 ^ c := h3
+        _ < 4 * 2 ^ c := by have := Nat.two_pow_pos c; omega
+        _ = 2 ^ (c + 2) := by rw [pow_add]; ring
+    have hlt := (Nat.pow_lt_pow_iff_right one_lt_two).mp hnat
+    omega
+
 end PublicCoin
 
 /-! ### The inner product -/
@@ -245,11 +292,9 @@ theorem discrepancy_dotProduct_sq_mul_two_pow_le (n : ℕ) :
   obtain ⟨A, B, hAB⟩ := exists_abs_sum_eq_discrepancy
     (PMF.uniformOfFintype (BitString n × BitString n)) (fun x y => x ⬝ᵥ y)
   rw [← hAB]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin,
-    Fintype.card_bool, ← mul_sum, abs_mul, mul_pow, sq_abs]
+  simp only [PMF.uniformOfFintype_apply_toReal, Fintype.card_prod, Fintype.card_fun,
+    Fintype.card_fin, Fintype.card_bool, ← mul_sum, abs_mul, mul_pow, sq_abs]
   push_cast
-  rw [ENNReal.toReal_inv, ENNReal.toReal_mul]
-  simp only [ENNReal.toReal_pow, ENNReal.toReal_ofNat]
   have hS := BitString.sq_sum_signVal_dotProduct_le A B
   rw [Fintype.card_fin] at hS
   have hA : (#A : ℝ) ≤ 2 ^ n := mod_cast (card_le_univ A).trans_eq (by simp)

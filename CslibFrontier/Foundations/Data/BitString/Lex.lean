@@ -44,6 +44,11 @@ namespace Cslib.BitString
       exact ih (fun i => b i.succ) (List.lex_cons_iff.mp h)
     · exact absurd (hb ▸ List.head_le_of_lt h) (by decide)
 
+/-- Equal strings are never swapped by lexicographic sorting. -/
+@[simp] theorem lexSwap_self {n : ℕ} (a : Fin n → Bool) :
+    lexSwap a a = false := by
+  simp only [lexSwap, lt_self_iff_false, decide_false]
+
 /-- Reversing distinct inputs reverses the sorting decision. -/
 theorem lexSwap_reverse {n : ℕ} {a b : Fin n → Bool} (h : a ≠ b) :
     lexSwap b a = !(lexSwap a b) := by

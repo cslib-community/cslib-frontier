@@ -17,7 +17,7 @@ public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.Data.ENat.Basic
+import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Data.List.GetD
 
 /-!
@@ -171,19 +171,6 @@ variable {ι α : Type*} [Fintype ι] [DecidableEq α]
 def IsListDecodable (C : Set (ι → α)) (ρ : ℝ) (L : ℕ) : Prop :=
   ∀ w : ι → α, {c ∈ C | (hammingDist c w : ℝ) ≤ ρ * Fintype.card ι}.encard ≤ L
 
-private theorem encard_le_coe_of_finset_card_le {γ : Type*} {S : Set γ} {L : ℕ}
-    (h : ∀ B : Finset γ, (B : Set γ) ⊆ S → #B ≤ L) :
-    S.encard ≤ L := by
-  classical
-  by_contra! hlt
-  obtain ⟨t, hts, ht⟩ := Set.exists_subset_encard_eq (k := ((L + 1 : ℕ) : ℕ∞))
-    (by simpa only [Nat.cast_add, Nat.cast_one] using Order.add_one_le_of_lt hlt)
-  have htFin : t.Finite := Set.finite_of_encard_eq_coe ht
-  have hcard : #(htFin.toFinset) = L + 1 := by
-    rw [← Nat.cast_inj (R := ℕ∞), ← Set.encard_coe_eq_coe_finsetCard, Set.Finite.coe_toFinset, ht]
-  have := h htFin.toFinset (by simpa using hts)
-  omega
-
 /-- A finite code `C : Finset (ι → α)` is `(ρ, L)`-list-decodable iff every Hamming ball of
 relative radius `ρ` meets `C` in at most `L` codewords. -/
 theorem isListDecodable_finset_iff {C : Finset (ι → α)} {ρ : ℝ} {L : ℕ} :
@@ -203,10 +190,8 @@ theorem isListDecodable_iff_forall_finset {C : Set (ι → α)} {ρ : ℝ} {L : 
     IsListDecodable C ρ L ↔
       ∀ w : ι → α, ∀ B : Finset (ι → α),
         (B : Set (ι → α)) ⊆ {c ∈ C | (hammingDist c w : ℝ) ≤ ρ * Fintype.card ι} →
-        #B ≤ L := by
-  refine ⟨fun h w B hB => ?_, fun h w => encard_le_coe_of_finset_card_le (h w)⟩
-  simpa only [Set.encard_coe_eq_coe_finsetCard, Nat.cast_le] using
-    (Set.encard_le_encard hB).trans (h w)
+        #B ≤ L :=
+  forall_congr' fun _ => Set.encard_le_coe_iff_forall_finset
 
 /-- List decodability is downward closed in the code and radius and upward closed in the list
 size. -/

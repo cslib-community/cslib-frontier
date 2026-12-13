@@ -179,10 +179,10 @@ theorem certificateMatrix_bits_upper (P : Program r H) (target : Fact r H) :
   have encodedTerm (t : Term ℕ) (ht : t ∈ d) : (encTermOver encNat t).length ≤
       3 * (4 * B + 5) := by
     have literals (l : Literal ℕ) (hl : l ∈ t) :
-        ((encPair encNat encBool) l).length ≤ 2 * B + 2 := by
+        ((encProd encNat encBool) l).length ≤ 2 * B + 2 := by
       have lt : l.1 < F := certificateMatrix_name_lt P target ht hl
       have size : (encNat l.1).length ≤ B := length_encNat_le_log2 lt.le
-      rw [length_encPair, encBool_apply]
+      rw [length_encProd, encBool_apply]
       change 2 * (encNat l.1).length + 1 + 1 ≤ _
       omega
     have term : t.length ≤ 3 := by
@@ -191,7 +191,7 @@ theorem certificateMatrix_bits_upper (P : Program r H) (target : Fact r H) :
         exact (by decide : 1 ≤ 3)
       · obtain ⟨f, _, hf⟩ := List.mem_flatMap.mp other
         exact violations_term_length P f t hf
-    have bound := length_encList_le (encPair encNat encBool) t (b := 2 * B + 2) literals
+    have bound := length_encList_le (encProd encNat encBool) t (b := 2 * B + 2) literals
     exact bound.trans (by
       have eq : 2 * (2 * B + 2) + 1 = 4 * B + 5 := by omega
       rw [eq]

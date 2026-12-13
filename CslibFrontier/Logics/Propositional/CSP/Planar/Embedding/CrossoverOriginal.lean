@@ -47,7 +47,7 @@ private noncomputable def normalizationReplacements (r : Rel)
   | .relation => (PPGadget.atom (arity := ar) (sem := s) r).retarget
       (Normalization.sem_relation (booleanRelation ar s r))
   | .disequality => d.retarget fun a => by
-      simp [booleanRelation, Normalization.arity, List.ofFn_succ, disequality]
+      simp [booleanRelation, relation, Normalization.arity, List.ofFn_succ, disequality]
 
 private noncomputable def normalizationReplacementWitnesses (r : Rel)
     (d : PPGadget ar s disequality) (wd : GadgetWitness d) :
@@ -64,9 +64,7 @@ theorem exists_orderedCrossGadget (h : ¬HasSchaeferPolymorphism ar s)
     (hbad : ¬IsEvenDeltaMatroid (cyclicDifferenceRelation (booleanRelation ar s r))) :
     ∃ g : PPGadget ar s cross, Nonempty (GadgetWitness g) := by
   classical
-  have hself : IsSelfComplementary (booleanRelation ar s r) := fun x =>
-    ⟨fun hx => hnot r (fun _ => x) (fun _ => hx),
-      fun hx => by simpa only [Bool.not_not] using hnot r (fun _ i => !(x i)) (fun _ => hx)⟩
+  have hself := isSelfComplementary_of_hasComplement hnot r
   obtain ⟨d, ⟨wd⟩⟩ := exists_disequality_of_common_not hnot (fun hf => h (.inl hf))
   obtain ⟨_, ⟨c⟩⟩ := Normalization.exists_construction (booleanRelation ar s r) hne hself hbad
   let gs := normalizationReplacements r d

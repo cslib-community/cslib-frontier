@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Mechanism.Myerson
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
+import CslibFrontier.GameTheory.Mechanism.CriticalValue
 
 /-!
 # Critical bids
@@ -94,65 +93,69 @@ theorem criticalBid_update (x : (ι → ℝ) → ι → ℝ) (b : ι → ℝ) (i
     criticalBid x (Function.update b i z) i = criticalBid x b i := by
   simp only [criticalBid, Function.update_idem]
 
+private abbrev servedAt (x : (ι → ℝ) → ι → ℝ) (b : ι → ℝ) (i : ι) : Unit → ℝ → Prop :=
+  fun _ z => x (Function.update b i z) i = 1
+
+private theorem isMonotone_servedAt {x : (ι → ℝ) → ι → ℝ} (hx : IsMonotone x)
+    (hbin : IsBinary x) {b : ι → ℝ} (hb : 0 ≤ b) (i : ι) :
+    CriticalValue.IsMonotone (servedAt x b i) := fun _ _ _ _ hv₁ _ hlt hwin =>
+  (hbin _ (update_nonneg hb i (hv₁.trans hlt.le)) i).resolve_left fun h0 =>
+    not_le_of_gt zero_lt_one <|
+      hwin.symm.trans_le <| (hx i b hb hv₁ (hv₁.trans hlt.le) hlt.le).trans_eq h0
+
+private theorem utility_critBidMechanism_eq {x : (ι → ℝ) → ι → ℝ} (hbin : IsBinary x)
+    {b : ι → ℝ} (hb : 0 ≤ b) (i : ι) {v z : ℝ} (hz : 0 ≤ z) :
+    (criticalBidMechanism x).utility i v (Function.update b i z) =
+      CriticalValue.utility (servedAt x b i) (CriticalValue.criticalPay (servedAt x b i))
+        () v () z := by
+  simp only [Mechanism.utility, criticalBidMechanism, criticalBid_update,
+    CriticalValue.utility, CriticalValue.criticalPay, servedAt, le_refl, and_true]
+  rcases hbin _ (update_nonneg hb i hz) i with h | h
+  · simp [h]
+  · simp only [h, mul_one, ↓reduceIte]; rfl
+
 theorem criticalBid_nonneg (x : (ι → ℝ) → ι → ℝ) (b : ι → ℝ) (i : ι) :
     0 ≤ criticalBid x b i :=
-  Real.sInf_nonneg fun _ hz => hz.1
+  CriticalValue.criticalVal_nonneg (servedAt x b i) ()
 
 /-- A winning nonnegative bid is at least the critical bid. -/
 theorem criticalBid_le {x : (ι → ℝ) → ι → ℝ} {b : ι → ℝ} {i : ι} {z : ℝ} (hz : 0 ≤ z)
-    (h : x (Function.update b i z) i = 1) : criticalBid x b i ≤ z := by
-  unfold criticalBid
-  exact csInf_le ⟨0, fun _ hw => hw.1⟩ ⟨hz, h⟩
+    (h : x (Function.update b i z) i = 1) : criticalBid x b i ≤ z :=
+  CriticalValue.criticalVal_le (served := servedAt x b i) (q := ()) hz h
 
 /-- For a monotone 0-1 rule under which `i` can win at all, every bid above the critical bid
 wins. -/
 theorem eq_one_of_criticalBid_lt {x : (ι → ℝ) → ι → ℝ} (hx : IsMonotone x) (hbin : IsBinary x)
     {b : ι → ℝ} (hb : 0 ≤ b) {i : ι} {w z : ℝ} (hw : 0 ≤ w)
     (hwin : x (Function.update b i w) i = 1) (hz : 0 ≤ z) (hlt : criticalBid x b i < z) :
-    x (Function.update b i z) i = 1 := by
-  obtain ⟨w', ⟨hw0, hw1⟩, hwz⟩ := exists_lt_of_csInf_lt
-    (⟨w, hw, hwin⟩ : {z | 0 ≤ z ∧ x (Function.update b i z) i = 1}.Nonempty) hlt
-  have hmono : x (Function.update b i w') i ≤ x (Function.update b i z) i :=
-    hx i b hb hw0 hz hwz.le
-  refine (hbin _ (update_nonneg hb i hz) i).resolve_left fun h0 => ?_
-  rw [hw1, h0] at hmono; norm_num at hmono
+    x (Function.update b i z) i = 1 :=
+  have _ := hz
+  CriticalValue.served_of_criticalVal_lt (isMonotone_servedAt hx hbin hb i) (q := ()) hw hwin hlt
 
 /-- The critical-bid mechanism of a monotone 0-1 allocation rule is DSIC. A bidder who wins by
 bidding truthfully pays at most its value; a bidder who loses has value at most its critical bid,
 so winning by overbidding would cost at least its value. -/
 theorem criticalBidMechanism_isDSIC {x : (ι → ℝ) → ι → ℝ} (hx : IsMonotone x)
-    (hbin : IsBinary x) : (criticalBidMechanism x).IsDSIC := by
-  intro i b v hb hv
-  simp only [Mechanism.utility, criticalBidMechanism, criticalBid_update]
-  rcases hbin b hb i with ha | ha <;> rcases hbin _ (update_nonneg hb i hv) i with ha' | ha' <;>
-    rw [ha, ha']
-  · have := criticalBid_le hv ha'
-    linarith
-  · by_contra hcon
-    have := eq_one_of_criticalBid_lt hx hbin hb (hb i)
-      (by rwa [Function.update_eq_self]) hv (by linarith)
-    rw [ha'] at this; norm_num at this
+    (hbin : IsBinary x) : (criticalBidMechanism x).IsDSIC := fun i b v hb hv => by
+  have hds := CriticalValue.isDSIC_criticalPay (isMonotone_servedAt hx hbin hb i)
+    () () hv (hb i) le_rfl
+  rwa [← utility_critBidMechanism_eq hbin hb i (hb i), Function.update_eq_self,
+    ← utility_critBidMechanism_eq hbin hb i hv] at hds
 
 /-- The critical-bid mechanism of a 0-1 allocation rule is individually rational. -/
 theorem criticalBidMechanism_isIR {x : (ι → ℝ) → ι → ℝ} (hbin : IsBinary x) :
-    (criticalBidMechanism x).IsIR := by
-  intro i b hb
-  simp only [Mechanism.utility, criticalBidMechanism]
-  rcases hbin b hb i with ha | ha
-  · simp [ha]
-  · have := criticalBid_le (x := x) (hb i) (by rwa [Function.update_eq_self])
-    rw [ha]; linarith
+    (criticalBidMechanism x).IsIR := fun i b hb => by
+  have hir := CriticalValue.isIR_criticalPay (servedAt x b i) () (hb i)
+  rwa [← utility_critBidMechanism_eq hbin hb i (hb i), Function.update_eq_self] at hir
 
 /-- In the critical-bid mechanism a zero bid pays zero. -/
 theorem criticalBidMechanism_isNormalized {x : (ι → ℝ) → ι → ℝ} (hbin : IsBinary x) :
-    (criticalBidMechanism x).IsNormalized := by
-  intro i b hb
+    (criticalBidMechanism x).IsNormalized := fun i b hb => by
   simp only [criticalBidMechanism, criticalBid_update]
-  rcases hbin _ (update_nonneg hb i le_rfl) i with ha | ha
-  · simp [ha]
-  · have := criticalBid_le le_rfl ha
-    have := criticalBid_nonneg x b i
-    rw [ha, mul_one]; linarith
+  rcases hbin _ (update_nonneg hb i le_rfl) i with h0 | h1
+  · simp [h0]
+  · rw [h1, mul_one]
+    exact le_antisymm (criticalBid_le le_rfl h1) (criticalBid_nonneg x b i)
 
 /-- For a monotone 0-1 allocation rule, Myerson's payment is the critical bid of a winner and `0`
 for a loser ([Roughgarden2013CS364A], Lecture 4, §1.3), by uniqueness in Myerson's Lemma. -/
@@ -168,9 +171,7 @@ theorem criticalBid_eq_of_threshold {x : (ι → ℝ) → ι → ℝ} {b : ι �
     (ht : 0 ≤ t) (hlt : ∀ z, t < z → x (Function.update b i z) i = 1)
     (hle : ∀ z, 0 ≤ z → x (Function.update b i z) i = 1 → t ≤ z) :
     criticalBid x b i = t :=
-  le_antisymm (csInf_Ioi (a := t) ▸ csInf_le_csInf ⟨0, fun _ hw => hw.1⟩ Set.nonempty_Ioi
-    fun z hz => ⟨ht.trans hz.le, hlt z hz⟩)
-    (le_csInf ⟨t + 1, by linarith, hlt _ (by linarith)⟩ fun z hz => hle z hz.1 hz.2)
+  CriticalValue.criticalVal_eq_of_threshold (served := servedAt x b i) (q := ()) ht hlt hle
 
 /-- A 0-1 rule given by thresholds is monotone. -/
 theorem isMonotone_of_threshold {x : (ι → ℝ) → ι → ℝ} (hbin : IsBinary x)

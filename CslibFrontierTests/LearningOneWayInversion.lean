@@ -51,7 +51,7 @@ example : labelMap (fun n => n) (fun _ => 2) innerProduct 2
 
 private theorem computableInPolyTime_innerProduct :
     ComputableInPolyTime (fun p : ℕ × List Bool => innerProduct p.1 p.2)
-      (encPair encUnary encBits) encBool := by
+      (encProd encUnary encBits) encBool := by
   unfold innerProduct
   fun_prop
 
