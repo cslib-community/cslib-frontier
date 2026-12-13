@@ -19,12 +19,11 @@ import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 import CslibFrontier.Crypto.Computational.Stretch
 import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatLog
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Pseudorandom generators against circuits derandomize `BPP`
@@ -186,8 +185,7 @@ theorem exists_rootSeed_DTIME_subset {ε : ℝ} (hε : 0 < ε) :
   have hd : 1 ≤ d := by omega
   refine ⟨d, rootFloor d, hd, ?_,
     fun n => (findGreatest_root_spec hd n).2, fun enc C D K => ?_⟩
-  · change ComputableInPolyTime (fun n => Nat.findGreatest (fun j => j ^ d ≤ n) n) encUnary encUnary
-    fun_prop
+  · polytime [rootFloor]
   -- the time bound is eventually below `2 ^ ⌈n ^ ε⌉`
   have hev : ∀ᶠ n in atTop, C * 2 ^ (D * (rootFloor d n + K)) * (n + 1) ^ D ≤
       C * 2 ^ (D * K) * 2 ^ ⌈(n : ℝ) ^ ε⌉₊ := by
@@ -199,22 +197,13 @@ theorem exists_rootSeed_DTIME_subset {ε : ℝ} (hε : 0 < ε) :
       rw [← sq]
       exact_mod_cast (sq_le_rpow he (r := ρ) (hd_def ▸ hρd)
         ((one_div (e : ℝ)).symm ▸ hεe.le)).trans (Nat.le_ceil _)
-    have hpow : (n + 1) ^ D ≤ 2 ^ (ρ * d * D) :=
-      calc (n + 1) ^ D ≤ ((ρ + 1) ^ d) ^ D := Nat.pow_le_pow_left hroot D
-        _ ≤ ((2 ^ ρ) ^ d) ^ D :=
-          Nat.pow_le_pow_left (Nat.pow_le_pow_left Nat.lt_two_pow_self d) D
-        _ = 2 ^ (ρ * d * D) := by rw [← pow_mul, ← pow_mul, ← Nat.mul_assoc]
+    have hρ2 : ρ + 1 ≤ 2 ^ ρ := Nat.lt_two_pow_self
+    have hpow : n + 1 ≤ 2 ^ (ρ * d) := hroot.trans (by nat_log)
     have hexp : D * ρ + ρ * d * D ≤ ρ * ρ := by
       have := Nat.mul_le_mul_right ρ hR
       nlinarith
-    calc C * 2 ^ (D * (ρ + K)) * (n + 1) ^ D
-        ≤ C * 2 ^ (D * (ρ + K)) * 2 ^ (ρ * d * D) :=
-          Nat.mul_le_mul_left _ hpow
-      _ = C * 2 ^ (D * K) * 2 ^ (D * ρ + ρ * d * D) := by
-          rw [mul_assoc, ← pow_add, mul_assoc C (2 ^ (D * K)), ← pow_add]
-          ring_nf
-      _ ≤ C * 2 ^ (D * K) * 2 ^ ⌈(n : ℝ) ^ ε⌉₊ :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos (hexp.trans hsq))
+    rw [mul_assoc, mul_assoc, Nat.mul_add]
+    exact Nat.mul_le_mul_left C (by nat_log)
   exact (DTIME_mono_of_eventually_le hev).trans
     (DTIME_mono_of_le_mul_add (C := C * 2 ^ (D * K)) fun n => Nat.le_add_right _ _)
 
@@ -319,15 +308,12 @@ theorem BPP_subset_DTIME_two_pow_rpow_of_polyStretch_circuitSecurePRG
   set gen : α → List Bool → List Bool := fun x z => (G z).take (p.eval (enc x).length)
   -- the running time
   have hgen : ComputableInPolyTime (fun q : α × List Bool => gen q.1 q.2) (encProd enc encBits)
-      encBits :=
-    ComputableInPolyTime.bitsTakeWithInput (hG.polyTime.comp (by fun_prop)) (by fun_prop)
-  have hseed : ComputableInPolyTime seed enc encUnary := by
-    have hlen := hr.comp (ComputableInPolyTime.encoding_length enc)
-    fun_prop
+      encBits := by
+    have _ := hG.polyTime
+    polytime [gen]
+  have hseed : ComputableInPolyTime seed enc encUnary := by polytime [seed]
   obtain ⟨C, D, hO⟩ := exists_computableInO_seedDecider (fun q => gen q.1) hV
-    (hgen.comp (((ComputableInPolyTime.fst enc encUnary).comp
-      (ComputableInPolyTime.fst _ encBits)).prod (ComputableInPolyTime.snd _ encBits)))
-    (fun _ _ _ => rfl) hseed
+    (by polytime) (fun _ _ _ => rfl) hseed
   have hmem := setOf_mem_DTIME_of_computableInO hO
     (t := fun n => C * 2 ^ (D * (r n + (K + 1))) * (n + 1) ^ D) fun x => le_rfl
   -- correctness on every instance
@@ -341,11 +327,9 @@ theorem BPP_subset_DTIME_two_pow_rpow_of_polyStretch_circuitSecurePRG
     have hk1 : 1 ≤ k := by omega
     have hnk : (enc x).length + 1 ≤ k ^ d :=
       (hroot _).trans (Nat.pow_le_pow_left (by simp only [hk, seed]; omega) d)
-    have hsize : c₁ * ((enc x).length + 1) ^ a₁ ≤ k ^ c :=
-      calc c₁ * ((enc x).length + 1) ^ a₁
-          ≤ k * (k ^ d) ^ a₁ := Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left hnk a₁)
-        _ = k ^ (d * a₁ + 1) := by rw [← pow_mul, pow_succ, mul_comm]
-        _ ≤ k ^ c := Nat.pow_le_pow_right hk1 (by omega)
+    have hsize : c₁ * ((enc x).length + 1) ^ a₁ ≤ k ^ c := by
+      have : c₁ ≤ k ^ 1 := (pow_one k).symm ▸ by omega
+      nat_log
     obtain ⟨hpB, hcB⟩ := hB x
     have hmℓ : p.eval (enc x).length ≤ ℓ k := by omega
     -- the test: the verifier on the instance and the first `p(|x|)` bits
@@ -415,12 +399,10 @@ theorem _root_.Cslib.Crypto.NonuniformPRG.circuitSecurePRG {G : List Bool → Li
     pure (evalOutput q.2 (readCertificate q.2.length (q.1.1 ^ c) q.1.2).1
       (readCertificate q.2.length (q.1.1 ^ c) q.1.2).2)
   have htest : IsPPTOn encAdvisedInput encBool test := by
-    have hread := computableInPolyTime_readCertificate
-      (ComputableInPolyTime.length_bits.comp (.snd _ _))
-      (by fun_prop : ComputableInPolyTime (fun q => q.1.1 ^ c) encAdvisedInput encUnary)
-      ((ComputableInPolyTime.snd _ _).comp (.fst _ _))
-    exact (computableInPolyTime_evalOutput (.snd _ _) ((ComputableInPolyTime.fst _ _).comp hread)
-      ((ComputableInPolyTime.snd _ _).comp hread)).isPPTOn
+    have _ : ComputableInPolyTime (fun q : (ℕ × List Bool) × List Bool =>
+        readCertificate q.2.length (q.1.1 ^ c) q.1.2) encAdvisedInput _ :=
+      computableInPolyTime_readCertificate (by polytime) (by polytime) (by polytime)
+    exact (computableInPolyTime_evalOutput (by polytime) (by polytime) (by polytime)).isPPTOn
   have hneg := hG.secure advice hadvice test htest
   -- its advantage at seed length `k` is that of the chosen circuit
   have hadv (k : ℕ) : (Game.advantage
@@ -438,10 +420,8 @@ theorem _root_.Cslib.Crypto.NonuniformPRG.circuitSecurePRG {G : List Bool → Li
   obtain ⟨m, hm⟩ := (Crypto.negligible_iff _).1 hneg c' 1 one_pos
   obtain ⟨k, hk, hkm⟩ := (hbad.and_eventually (eventually_ge_atTop (m + 1))).exists
   have hlt := (hadv k).symm ▸ hbreak k hk
-  have hmk := NNReal.coe_lt_coe.2 (hm k (by omega))
   have hpos : (0 : ℝ) < (k : ℝ) ^ c' := pow_pos (mod_cast (by omega : 0 < k)) _
-  push_cast at hmk hlt
-  linarith [(inv_lt_iff_one_lt_mul₀ hpos).1 hlt]
+  cast_nlinarith [hm k (by omega), hlt, mul_inv_cancel₀ hpos.ne']
 
 /-- **Goldreich, Theorem 8.13** [Goldreich, Theorem 8.13][Goldreich2007DraftR4] (draft r4, printed
 page 334, PDF page 70): *if there exist non-uniformly strong pseudorandom generators, then

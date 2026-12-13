@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Quantum.Algebra.SpectralCut
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.Quantum.Orthogonalization
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The projectivity defect on spectral cuts
@@ -86,11 +87,7 @@ private theorem leakage_eq_commutator (M : Measurement α (Matrix ι ι ℂ)) (s
       by_cases hj : j ∈ s <;> simp [hj]
     rw [hf]
     ring
-  simp_rw [hsplit, ← mul_sum]
-  congr 1
-  unfold leakage squareMass
-  rw [sum_comm]
-  exact sum_congr rfl fun j _ => sum_comm
+  sum_ring [hsplit, leakage, squareMass]
 
 omit [DecidableEq ι] in
 private theorem sum_width_slice (d : ι → ℝ) (hd : ∀ i, 0 ≤ d i) (f : ι → ℝ) :
@@ -139,13 +136,9 @@ private theorem cut_defect_eq (M : Measurement α (Matrix ι ι ℂ)) (s : Finse
     ‖M.effect a i.val j.val‖ ^ 2) = _
   have hmass : (∑ a, ∑ i : CutBasis s, ∑ j : CutBasis s, ‖M.effect a i.val j.val‖ ^ 2) =
       ∑ j ∈ s, ∑ i ∈ s, squareMass M i j := by
-    rw [sum_comm]
-    simp_rw [sum_comm (f := fun a (j : CutBasis s) => ‖M.effect a _ j.val‖ ^ 2)]
-    rw [sum_comm]
-    rw [Finset.sum_subtype (F := inferInstanceAs (Fintype (CutBasis s))) s (fun _ => Iff.rfl)]
-    refine sum_congr rfl fun j _ => ?_
-    rw [Finset.sum_subtype (F := inferInstanceAs (Fintype (CutBasis s))) s (fun _ => Iff.rfl)]
-    simp only [squareMass]
+    rw [Finset.sum_subtype (F := inferInstanceAs (Fintype (CutBasis s))) s fun _ => Iff.rfl]
+    simp_rw [Finset.sum_subtype (F := inferInstanceAs (Fintype (CutBasis s))) s fun _ => Iff.rfl]
+    sum_ring [squareMass]
   rw [hmass]
   unfold leakage
   rw [← sum_add_distrib]
@@ -216,11 +209,8 @@ private theorem sum_cutColumnError_eq (M : Measurement α (Matrix ι ι ℂ)) (s
       rw [principalSubmatrix_effect_apply]
       rfl
   · unfold leakage squareMass
-    rw [sum_comm]
-    calc
-      _ = ∑ j ∈ s, ∑ a, ∑ i ∈ univ.filter (· ∉ s), ‖M.effect a i j‖ ^ 2 :=
-        Finset.sum_coe_sort s (fun j => ∑ a, ∑ i ∈ univ.filter (· ∉ s), ‖M.effect a i j‖ ^ 2)
-      _ = _ := sum_congr rfl fun j _ => sum_comm
+    rw [← Finset.sum_coe_sort s]
+    sum_ring
 
 private theorem exists_cut_rounding (M : Measurement α (Matrix ι ι ℂ))
     (s : Cuts) :
@@ -327,16 +317,13 @@ theorem exists_projective_cutColumnError_average_le {X : Type*} [Fintype X]
       rw [Real.sqrt_mul ENNReal.toReal_nonneg, ← mul_assoc,
         Real.mul_self_sqrt ENNReal.toReal_nonneg]
     have hsum : (∑ x, (ν x).toReal * (2 * gap x)) = 2 * δ := by
-      simp_rw [mul_left_comm _ (2 : ℝ), ← mul_sum]
-      rfl
+      sum_ring [δ, gap]
     simpa only [he, Cslib.Probability.PMF.sum_toReal ν, Real.sqrt_one, one_mul, hsum] using hcs
   calc
     _ ≤ ∑ x, (ν x).toReal * (9 * gap x + 10 * Real.sqrt (2 * gap x)) :=
       sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hb x) ENNReal.toReal_nonneg
     _ = 9 * δ + 10 * ∑ x, (ν x).toReal * Real.sqrt (2 * gap x) := by
-      simp_rw [mul_add, sum_add_distrib, mul_left_comm _ (9 : ℝ),
-        mul_left_comm _ (10 : ℝ), ← mul_sum]
-      rfl
+      sum_ring [δ, gap]
     _ ≤ _ := add_le_add le_rfl (mul_le_mul_of_nonneg_left havg (by norm_num : 0 ≤ (10 : ℝ)))
 
 end Cslib.Quantum.Measurement

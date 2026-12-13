@@ -11,15 +11,10 @@ public import CslibFrontier.Computability.Complexity.NatCodec
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Directed
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import Mathlib.Data.List.Permutation
-import Mathlib.Data.List.Rotate
-import Mathlib.Data.List.Sublists
-import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.List.Finset
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Counting simple directed cycles: #CYCLE
@@ -133,7 +128,7 @@ private theorem length_nodupLists_le (l : List ℕ) :
 /-- Every simple cycle of `G` is a list of distinct declared vertices up to rotation. -/
 private theorem exists_eq_coe_of_isSimpleCycle {G : Graph} {c : Cycle ℕ} (hc : G.IsSimpleCycle c) :
     ∃ p ∈ nodupLists G.distinctVertices, c = (p : Cycle ℕ) := by
-  induction c using Quotient.inductionOn' with
+  induction c using Quotient.inductionOn with
   | h p =>
     obtain ⟨-, hnd, hv, -⟩ := Graph.isSimpleCycle_coe.1 hc
     exact ⟨p, mem_nodupLists hnd fun v h => Graph.mem_distinctVertices.2 (hv v h), rfl⟩
@@ -699,7 +694,7 @@ private theorem exists_eq_cycleWalk (hm : 0 < m) {c : Cycle ℕ}
     (hc : (gadgetGraph m G).IsSimpleCycle c) :
     ∃ (r : List ℕ) (γ : ℕ → ℕ → Bool), G.IsSimpleCycle (r : Cycle ℕ) ∧
       c = (cycleWalk m r γ : Cycle ℕ) := by
-  induction c using Quotient.inductionOn' with
+  induction c using Quotient.inductionOn with
   | h p =>
   change (gadgetGraph m G).IsSimpleCycle (p : Cycle ℕ) at hc
   change ∃ (r : List ℕ) (γ : ℕ → ℕ → Bool), G.IsSimpleCycle (r : Cycle ℕ) ∧
@@ -863,17 +858,11 @@ theorem four_mul_lt_two_pow_of_notMem_DirHamCycle (h : G ∉ DirHamCycle) :
   have hshort : ∀ r : List ℕ, G.IsSimpleCycle (r : Cycle ℕ) → r.length < n := by
     intro r hr
     obtain ⟨hne, hnd, hv, hc⟩ := Graph.isSimpleCycle_coe.1 hr
-    have hsub : r.toFinset ⊆ G.vertices.toFinset := fun v hv' => by
-      simpa using hv v (by simpa using hv')
+    have hsub : ∀ v ∈ r, v ∈ G.vertices.toFinset := fun v hv' => List.mem_toFinset.2 (hv v hv')
     have hn : n = G.vertices.toFinset.card := Graph.length_distinctVertices G
-    have hle : r.length ≤ n := by
-      rw [← List.toFinset_card_of_nodup hnd, hn]
-      exact Finset.card_le_card hsub
-    refine lt_of_le_of_ne hle fun heq => h ⟨r, hnd, fun v => ⟨hv v, fun hv' => ?_⟩, hne, hc⟩
-    have hEq := Finset.eq_of_subset_of_card_le hsub (by
-      rw [List.toFinset_card_of_nodup hnd, heq, hn])
-    have : v ∈ r.toFinset := hEq ▸ List.mem_toFinset.2 hv'
-    exact List.mem_toFinset.1 this
+    refine lt_of_le_of_ne (hn ▸ hnd.length_le_card_of_subset hsub) fun heq =>
+      h ⟨r, hnd, fun v => ⟨hv v, fun hv' => hnd.mem_of_subset_of_card_le_length hsub
+        (heq.trans hn).ge (List.mem_toFinset.2 hv')⟩, hne, hc⟩
   let T : Finset (List ℕ × (Fin (n - 1) → Fin m → Bool)) :=
     ((nodupLists G.distinctVertices).toFinset.filter fun r => r.length < n) ×ˢ Finset.univ
   let F : List ℕ × (Fin (n - 1) → Fin m → Bool) → Cycle ℕ :=
@@ -947,8 +936,7 @@ theorem computableInPolyTime_gadgetNode {α : Type} {enc : α ↪ List Bool} {u 
     (hb : ComputableInPolyTime b enc encBool) :
     ComputableInPolyTime (fun a => gadgetNode (u a) (v a) (j a) (b a)) enc encNat := by
   have hbit : ComputableInPolyTime (fun a => if b a then Sum.inr (j a) else Sum.inl (j a))
-      enc (encSum encUnary encUnary) :=
-    ite' hb ((sumInr encUnary encUnary).comp hj) ((sumInl encUnary encUnary).comp hj)
+      enc (encSum encUnary encUnary) := by polytime
   have hinner : ComputableInPolyTime
       (fun a => (NatCodec.nat.sum .nat) (if b a then Sum.inr (j a) else Sum.inl (j a)))
       enc encNat :=
@@ -965,16 +953,7 @@ theorem computableInPolyTime_layers : ComputableInPolyTime layers encGraph encUn
 /-- **The reduction is polynomial-time.** -/
 @[fun_prop]
 theorem computableInPolyTime_reduce : ComputableInPolyTime reduce encGraph encGraph := by
-  have hm := computableInPolyTime_layers
-  have hv : ComputableInPolyTime (fun G => G.vertices.map origNode ++
-      G.edges.flatMap (gadgetVertices (layers G))) encGraph (encList encNat) := by
-    unfold gadgetVertices
-    fun_prop
-  have he : ComputableInPolyTime (fun G => G.edges.flatMap (gadgetArcs (layers G))) encGraph
-      (encList (encProd encNat encNat)) := by
-    unfold gadgetArcs
-    fun_prop
-  exact encGraph_mk_polyTime hv he
+  polytime [reduce, gadgetGraph, gadgetVertices, gadgetArcs]
 
 /-- A factor-two estimate of the cycle count decides Hamiltonicity using the factor-four gap.
 The inequalities avoid division: `#CYCLE ≤ 2A` and `A ≤ 2#CYCLE`. -/

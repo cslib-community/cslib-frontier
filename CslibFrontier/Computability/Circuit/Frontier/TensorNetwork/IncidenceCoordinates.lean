@@ -89,9 +89,9 @@ private def belongsToEquation {J : ℕ} (sys : List (List (List ℕ)))
 
 /-- Distribute selected equation variables back to their (row group, column group) blocks. -/
 noncomputable def blockSelection {J : ℕ} (sys : List (List (List ℕ)))
-    (U : Fin sys.length → Finset ℕ) (b : Fin (J * J)) : Finset (ℕ × ℕ) := by
-  classical
-  exact (blockScope J sys b).filter (belongsToEquation sys U (finProdFinEquiv.symm b).1)
+    (U : Fin sys.length → Finset ℕ) (b : Fin (J * J)) : Finset (ℕ × ℕ) :=
+  open scoped Classical in
+  (blockScope J sys b).filter (belongsToEquation sys U (finProdFinEquiv.symm b).1)
 
 theorem mem_blockSelection_pair {J : ℕ} (sys : List (List (List ℕ))) (U : Fin sys.length → Finset ℕ)
     (g h : Fin J) (p : ℕ × ℕ) :

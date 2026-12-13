@@ -7,10 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.USTCON.Reader.Cert
-public import CslibFrontier.Computability.USTCON.Reader.Invariant
-public import CslibFrontier.Computability.Machines.ReadMachine.StepMachine
+public import CslibFrontier.Computability.Complexity.Problems.USTCON
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
+import CslibFrontier.Computability.USTCON.Reader.Cert
+import CslibFrontier.Computability.USTCON.Reader.Correct
+import CslibFrontier.Computability.USTCON.Reader.Invariant
 
 /-!
 # Undirected connectivity in logarithmic space
@@ -48,7 +49,6 @@ namespace Cslib.USTCON
 
 open Turing MultiTapeTM Reader Cslib.Complexity
 
-open scoped Classical in
 /-- **Undirected connectivity in space `O(log n)`**: the decision of undirected `s`–`t`
 connectivity is computable from the encoded instance in space linear in the logarithm of its
 length. -/
@@ -86,7 +86,6 @@ theorem computableInBigO_decide : ∃ t, ComputableInBigO
     simp only [← encState_apply, encBool_apply, List.length_singleton]
     nlinarith only [hs, hp]
 
-open scoped Classical in
 /-- **Reingold's theorem**: deciding undirected `s`–`t` connectivity is computable in logarithmic
 space, on encodings of instances by their adjacency matrices. -/
 theorem computableInLogSpace_decide :

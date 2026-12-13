@@ -42,26 +42,27 @@ private theorem connected_triangle : (Multigraph.toSimpleGraph triangle).Connect
   (Multigraph.connected_toSimpleGraph_iff triangle).2 ⟨⟨0⟩, by decide⟩
 
 private theorem two_le_minBalancedCut_triangle : 2 ≤ Multigraph.minBalancedCut triangle :=
-  (Multigraph.le_minBalancedCut_iff triangle (by decide)).2 (by decide)
+  (Multigraph.le_minBalancedCut_iff triangle).2 fun S hne h1 h2 =>
+    Nat.cast_le.2 (by
+      revert S hne h1 h2
+      decide)
 
 /-- Over `ℚ`, the unsatisfiable Tseitin formula on the triangle has no polynomial calculus
 refutation of degree `0`. -/
 example : ¬ PC.RefutableInDegree
     ((CNF.tseitinFormula triangle fun v => decide (v = 0)).toBoolPolys ℚ ++
       boolAxioms (Fin 3) ℚ) 0 := fun h => by
-  have := Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree two_ne_zero
-    connected_triangle h
-  have := two_le_minBalancedCut_triangle
-  omega
+  have hle := Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree two_ne_zero
+    connected_triangle (by decide) h
+  exact absurd (two_le_minBalancedCut_triangle.trans hle) (by decide)
 
 /-- The same bound for the Nullstellensatz over the field with three elements. -/
 example : ¬ NS.RefutableInDegree
     ((CNF.tseitinFormula triangle fun v => decide (v = 0)).toBoolPolys (ZMod 3) ++
       boolAxioms (Fin 3) (ZMod 3)) 0 := fun h => by
-  have := Tseitin.minBalancedCut_le_two_mul_of_ns_refutableInDegree (by decide)
-    connected_triangle h
-  have := two_le_minBalancedCut_triangle
-  omega
+  have hle := Tseitin.minBalancedCut_le_two_mul_of_ns_refutableInDegree (by decide)
+    connected_triangle (by decide) h
+  exact absurd (two_le_minBalancedCut_triangle.trans hle) (by decide)
 
 /-- Over `ZMod 2`, the clause polynomials of the Tseitin formula on the triangle add up to `1`, a
 Nullstellensatz refutation of degree `2`. -/
@@ -78,7 +79,10 @@ private def triangleAndPoint : Fin 3 → Sym2 (Fin 4) := ![s(0, 1), s(1, 2), s(2
 /-- Every set of two vertices has two edges leaving it, so `e(G) = 2`. -/
 private theorem two_le_minBalancedCut_triangleAndPoint :
     2 ≤ Multigraph.minBalancedCut triangleAndPoint :=
-  (Multigraph.le_minBalancedCut_iff triangleAndPoint (by decide)).2 (by decide)
+  (Multigraph.le_minBalancedCut_iff triangleAndPoint).2 fun S hne h1 h2 =>
+    Nat.cast_le.2 (by
+      revert S hne h1 h2
+      decide)
 
 /-- The charge of the isolated vertex gives the empty clause. -/
 private theorem nil_mem_tseitinFormula_triangleAndPoint :
@@ -102,10 +106,9 @@ private theorem ns_triangleAndPoint : NS.RefutableInDegree
 
 /-- The degree bound fails on this disconnected multigraph, so the theorem needs connectivity. -/
 example : ¬ (Multigraph.toSimpleGraph triangleAndPoint).Connected := fun hG => by
-  have := Tseitin.minBalancedCut_le_two_mul_of_ns_refutableInDegree (K := ℚ) two_ne_zero hG
-    ns_triangleAndPoint
-  have := two_le_minBalancedCut_triangleAndPoint
-  omega
+  have hle := Tseitin.minBalancedCut_le_two_mul_of_ns_refutableInDegree (K := ℚ) two_ne_zero hG
+    (by decide) ns_triangleAndPoint
+  exact absurd (two_le_minBalancedCut_triangleAndPoint.trans hle) (by decide)
 
 /-! ### The characteristic is needed -/
 
@@ -122,13 +125,12 @@ private noncomputable abbrev bigExpander : RotationMap (Fin 5000000) (Fin 120) :
 /-- Its expansion is more than `240`. -/
 private theorem lt_minBalancedCut_bigExpander :
     240 < Multigraph.minBalancedCut bigExpander.edgeEnds := by
+  by_contra! hle
   have hh := RotationMap.le_edgeExpansion_expander (Fin 5000000)
-  have he := bigExpander.edgeExpansion_mul_card_div_three_le_minBalancedCut
+  have he := bigExpander.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le (k := 240) hle
   simp only [Fintype.card_fin] at he
-  have : (240 : ℝ) < Multigraph.minBalancedCut bigExpander.edgeEnds := by
-    push_cast at he
-    linarith
-  exact_mod_cast this
+  push_cast at he
+  linarith
 
 private theorem connected_bigExpander :
     (Multigraph.toSimpleGraph bigExpander.edgeEnds).Connected := by
@@ -154,10 +156,9 @@ bound gives `e(G) ≤ 240`. -/
 example : ¬ PC.RefutableInDegree
     ((CNF.tseitinFormula bigExpander.edgeEnds fun v => decide (v = 0)).toBoolPolys (ZMod 3) ++
       boolAxioms bigExpander.edges (ZMod 3)) 120 := fun h => by
-  have := Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree (by decide)
-    connected_bigExpander h
-  have := lt_minBalancedCut_bigExpander
-  omega
+  have hle := Tseitin.minBalancedCut_le_two_mul_of_pc_refutableInDegree (by decide)
+    connected_bigExpander (by simp) h
+  exact not_le_of_gt lt_minBalancedCut_bigExpander hle
 
 /-! ### Hard formulas -/
 

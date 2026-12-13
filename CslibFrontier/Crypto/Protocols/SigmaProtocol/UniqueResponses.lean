@@ -23,10 +23,10 @@ not only when `c ≠ c'`.
 
 For the generic linear protocol `linear ψ u ι`, `linear_uniqueResponsesAt_iff` characterizes
 unique responses at `y` as injectivity of `ψ y` when `C` is nonempty, giving specializations for
-`schnorr`, `chaumPedersen`, and `linearSystem` (where the homogeneous system has only the zero
-solution), together with `schnorr_strongSpecialSoundness` for prime `q` and `g ≠ 0`. Exercises
-19.14(d), 19.15(b), and 19.16 (computational strong special soundness) are outside the scope of
-this module.
+`schnorr`, `chaumPedersen`, `okamoto`, and `linearSystem` (where the homogeneous system has only
+the zero solution), together with `schnorr_strongSpecialSoundness` for prime `q` and `g ≠ 0`.
+Exercises 19.14(d), 19.15(b), and 19.16 (computational strong special soundness) are outside the
+scope of this module.
 
 ## Main definitions
 
@@ -42,11 +42,19 @@ this module.
 * `Cslib.Crypto.Protocols.SigmaProtocol.StrongSpecialSoundness.specialSoundness`: strong special
   soundness implies special soundness.
 * `Cslib.Crypto.Protocols.SigmaProtocol.linear_uniqueResponsesAt_iff`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.linearSystem_uniqueResponsesAt_iff`: equivalence with
-  injectivity / trivial homogeneous kernel (Exercise 19.14(c)).
+  `Cslib.Crypto.Protocols.SigmaProtocol.linearSystem_uniqueResponsesAt_iff`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.linear_not_uniqueResponsesAt_of_card_lt`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.linearSystem_not_uniqueResponsesAt_of_card_lt`: equivalence
+  with injectivity / trivial homogeneous kernel (Exercise 19.14(c)) and per-statement cardinality
+  failures.
 * `Cslib.Crypto.Protocols.SigmaProtocol.schnorr_uniqueResponses`,
   `Cslib.Crypto.Protocols.SigmaProtocol.chaumPedersen_uniqueResponses`: unique responses when
   `r ↦ r • g` is injective (Exercise 19.14(a)–(b)).
+* `Cslib.Crypto.Protocols.SigmaProtocol.okamoto_uniqueResponsesAt_iff`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.okamoto_uniqueResponses_iff`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.okamoto_not_uniqueResponses_of_smul`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.okamoto_not_uniqueResponses_of_card_lt`: characterization
+  and dependent/cardinality failures of unique responses for Okamoto's protocol.
 * `Cslib.Crypto.Protocols.SigmaProtocol.schnorr_strongSpecialSoundness`: strong special soundness
   of Schnorr's protocol with `linearExtract`.
 
@@ -131,6 +139,13 @@ theorem linear_uniqueResponsesAt_iff [Nonempty C] {y : Y} :
   · rw [linear_accepts_iff, sub_add_cancel]
   · rw [linear_accepts_iff, sub_add_cancel, hzz']
 
+/-- Pigeonhole failure of unique responses at `y` when `C` is nonempty and `N` has strictly
+fewer elements than `M`. -/
+theorem linear_not_uniqueResponsesAt_of_card_lt [Fintype N] [Nonempty C] {y : Y}
+    (hlt : Fintype.card N < Fintype.card M) :
+    ¬ (linear ψ u ι).UniqueResponsesAt y :=
+  (linear_uniqueResponsesAt_iff ψ u ι).not.mpr (Fintype.not_injective_of_card_lt (ψ y) hlt)
+
 end Linear
 
 section Instances
@@ -168,6 +183,51 @@ theorem linearSystem_uniqueResponsesAt_iff [Nonempty C] {m n : ℕ}
       ∀ α : Fin n → ZMod q, (∀ i, ∑ j, α j • s.1 i j = 0) → α = 0 := by
   rw [linearSystem, linear_uniqueResponsesAt_iff, injective_iff_map_eq_zero]
   simp only [funext_iff, LinearMap.pi_apply, Fintype.linearCombination_apply, Pi.zero_apply]
+
+/-- With at least one challenge, `linearSystem ι m n` fails unique responses at every system `s`
+whenever `Fintype.card G ^ m < q ^ n` (in particular for `n`-generator representations with
+`m = 1`, `Fintype.card G = q`, `1 < q`, and `2 ≤ n`). -/
+theorem linearSystem_not_uniqueResponsesAt_of_card_lt [Fintype G] [Nonempty C] {m n : ℕ}
+    {s : (Fin m → Fin n → G) × (Fin m → G)} (hlt : Fintype.card G ^ m < q ^ n) :
+    ¬ (linearSystem (G := G) ι m n).UniqueResponsesAt s := by
+  have hlt' : Fintype.card (Fin m → G) < Fintype.card (Fin n → ZMod q) := by
+    simpa [Fintype.card_fun, ZMod.card, Fintype.card_fin] using hlt
+  exact linear_not_uniqueResponsesAt_of_card_lt _ _ _ hlt'
+
+/-- With at least one challenge, Okamoto's protocol has unique responses at `u` exactly when
+`(α, β) ↦ α • g + β • h` is injective. -/
+theorem okamoto_uniqueResponsesAt_iff [Nonempty C] {h u : G} :
+    (okamoto ι g h).UniqueResponsesAt u ↔
+      Function.Injective fun w : ZMod q × ZMod q => w.fst • g + w.snd • h :=
+  linear_uniqueResponsesAt_iff _ _ _
+
+/-- With at least one challenge, Okamoto's protocol has unique responses at every statement
+exactly when `(α, β) ↦ α • g + β • h` is injective. -/
+theorem okamoto_uniqueResponses_iff [Nonempty C] {h : G} :
+    (okamoto ι g h).UniqueResponses ↔
+      Function.Injective fun w : ZMod q × ZMod q => w.fst • g + w.snd • h :=
+  ⟨fun hu => okamoto_uniqueResponsesAt_iff.mp (hu 0),
+    fun hinj _ => okamoto_uniqueResponsesAt_iff.mpr hinj⟩
+
+/-- With at least one challenge and `1 < q` (`Nontrivial (ZMod q)`), Okamoto's protocol fails
+unique responses whenever `h = α • g`. -/
+theorem okamoto_not_uniqueResponses_of_smul [Nonempty C] [Nontrivial (ZMod q)] (α : ZMod q) :
+    ¬ (okamoto ι g (α • g)).UniqueResponses := by
+  intro hu
+  have hinj := okamoto_uniqueResponses_iff.mp hu
+  have heq : α • g + (-1 : ZMod q) • (α • g) = (0 : ZMod q) • g + (0 : ZMod q) • (α • g) := by
+    simp [neg_smul]
+  exact neg_ne_zero.mpr (one_ne_zero : (1 : ZMod q) ≠ 0)
+    (congrArg Prod.snd (hinj (a₁ := (α, -1)) (a₂ := (0, 0)) heq))
+
+/-- With at least one challenge, Okamoto's protocol fails unique responses whenever
+`Fintype.card G < q * q`. -/
+theorem okamoto_not_uniqueResponses_of_card_lt [Fintype G] [Nonempty C] {h : G}
+    (hlt : Fintype.card G < q * q) :
+    ¬ (okamoto ι g h).UniqueResponses := by
+  have hlt' : Fintype.card G < Fintype.card (ZMod q × ZMod q) := by
+    simpa [Fintype.card_prod, ZMod.card] using hlt
+  exact fun hu => linear_not_uniqueResponsesAt_of_card_lt _ _ _ hlt' (hu 0)
 
 /-- Schnorr's protocol has strong special soundness ([BonehShoup2023], Exercises 19.14(a) and
 19.15(a), pp. 813–814) with `linearExtract`. Exercise 19.17(a) ([BonehShoup2023], p. 815) derives

@@ -13,6 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.NumberTheory.PrimeCounting
 import CslibFrontier.Foundations.NumberTheory.CentralBinomPrimes
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Analysis.Convex.SpecificFunctions.Deriv
@@ -41,7 +42,7 @@ coefficient is `Nat.centralBinom_le_pow_card_primes_Ioc`, in
 `CslibFrontier/Foundations/NumberTheory/CentralBinomPrimes.lean`.
 -/
 
-@[expose] public section
+public section
 
 open Finset
 
@@ -87,27 +88,19 @@ from Mathlib, Mathlib/NumberTheory/Bertrand.lean, Apache 2.0 (the same argument 
 -/
 private theorem log_add_sqrt_mul_log_le {x : ℝ} (hx : 16562 ≤ x) :
     Real.log x + √(2 * x) * Real.log (2 * x) ≤ Real.log 2 / 6 * x := by
-  have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
   have hat2 : (0 : ℝ) ≤
       Real.log 2 + √(2 * 2) * Real.log (2 * 2) - Real.log 2 / 6 * 2 := by
-    rw [Real.sqrt_mul_self (by norm_num), Real.log_mul (by norm_num) (by norm_num)]
-    linarith
+    rw [Real.sqrt_mul_self (by norm_num)]
+    real_log
   have hat16562 : Real.log 16562 + √(2 * 16562) * Real.log (2 * 16562)
       - Real.log 2 / 6 * 16562 ≤ 0 := by
     have hlog91 : 13 * Real.log 91 ≤ 85 * Real.log 2 := by
-      simpa [Real.log_pow] using
-        Real.log_le_log (by positivity) (show (91 : ℝ) ^ 13 ≤ 2 ^ 85 by norm_num)
-    have hlogx : Real.log 16562 = Real.log 2 + 2 * Real.log 91 := by
-      rw [show (16562 : ℝ) = 2 * 91 ^ 2 by norm_num, Real.log_mul (by norm_num) (by norm_num),
-        Real.log_pow]
-      ring
-    have hlog2x : Real.log (182 * 182) = 2 * Real.log 2 + 2 * Real.log 91 := by
-      rw [show (182 * 182 : ℝ) = 2 ^ 2 * 91 ^ 2 by norm_num,
-        Real.log_mul (by norm_num) (by norm_num), Real.log_pow, Real.log_pow]
-      ring
-    rw [show (2 * 16562 : ℝ) = 182 * 182 by norm_num, Real.sqrt_mul_self (by norm_num), hlogx,
-      hlog2x]
-    -- `366 log 91 ≤ 366 · (85/13) log 2 < (16562/6 - 365) log 2`
+      real_log [show (91 : ℝ) ^ 13 ≤ 2 ^ 85 by norm_num]
+    have hlogx : Real.log 16562 = Real.log 2 + 2 * Real.log 91 := by real_log
+    have hlog2x : Real.log (2 * 16562) = 2 * Real.log 2 + 2 * Real.log 91 := by real_log
+    have hsq : √(2 * 16562 : ℝ) = 182 := by real_log
+    have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
+    rw [hsq, hlogx, hlog2x]
     linarith only [hlog91, hlog2]
   have hconcave := concaveOn_log_add_sqrt_mul_log_sub (Real.log 2 / 6) (by positivity)
   have hatx := hconcave.right_le_of_le_left'' (x := 2) (y := 16562) (z := x)
@@ -125,12 +118,9 @@ private theorem pow_mul_pow_sqrt_le_two_pow {n : ℕ} (hn : 16562 ≤ n) :
   have hpos : (0 : ℝ) < n := by linarith
   rw [← Nat.cast_le (α := ℝ)]
   push_cast
-  rw [← Real.log_le_log_iff (by positivity) (by positivity),
-    Real.log_mul (by positivity) (by positivity), Real.log_pow, Real.log_pow, Real.log_pow]
-  push_cast
-  -- `6 log n + 6 ⌊√(2n)⌋ log(2n) ≤ 6 (log n + √(2n) log(2n)) ≤ n log 2`
-  linarith [log_add_sqrt_mul_log_le hx,
-    mul_le_mul_of_nonneg_right hsqrt (Real.log_nonneg (by linarith : (1 : ℝ) ≤ 2 * n))]
+  have hlin : (Nat.sqrt (2 * n) : ℝ) * Real.log (2 * n) ≤ √(2 * n) * Real.log (2 * n) :=
+    mul_le_mul_of_nonneg_right hsqrt (Real.log_nonneg (by linarith : (1 : ℝ) ≤ 2 * n))
+  real_log [log_add_sqrt_mul_log_le hx, hlin]
 
 /-!
 ## 2. The count for `n ≥ 16562` -/
@@ -165,7 +155,7 @@ private theorem mul_log_two_le_card_bertrandPrimes_mul_log {n : ℕ} (hn : 16562
     (n : ℝ) * Real.log 2 ≤ 2 * (bertrandPrimes n).card * Real.log (2 * n) := by
   have hpow : (2 : ℝ) ^ n ≤ (2 * (n : ℝ)) ^ (2 * (bertrandPrimes n).card) := by
     exact_mod_cast two_pow_le_of_large hn
-  simpa [Real.log_pow] using Real.log_le_log (by positivity) hpow
+  real_log [hpow]
 
 /-!
 ## 3. Half-open windows `[x/2, x)` with real endpoints -/
@@ -181,9 +171,9 @@ private theorem exists_nat_window {x : ℝ} (hx : 4 ≤ x) :
   have hlt : (⌈x⌉₊ : ℝ) < x + 1 := Nat.ceil_lt_add_one (by linarith)
   have hceil : 4 ≤ ⌈x⌉₊ := by exact_mod_cast hx.trans hle
   obtain ⟨n, hn⟩ : ∃ n, n = (⌈x⌉₊ - 1) / 2 := ⟨_, rfl⟩
-  have hlow : (⌈x⌉₊ : ℝ) ≤ 2 * n + 2 := by exact_mod_cast (by omega : ⌈x⌉₊ ≤ 2 * n + 2)
-  have hhigh : (2 * n + 1 : ℝ) ≤ (⌈x⌉₊ : ℝ) := by exact_mod_cast (by omega : 2 * n + 1 ≤ ⌈x⌉₊)
-  refine ⟨n, by omega, by linarith, by linarith, fun p hnp hp2n => ?_⟩
+  have hlow : ⌈x⌉₊ ≤ 2 * n + 2 := by omega
+  have hhigh : 2 * n + 1 ≤ ⌈x⌉₊ := by omega
+  refine ⟨n, by omega, by cast_linarith, by cast_linarith, fun p hnp hp2n => ?_⟩
   refine ⟨?_, ?_⟩
   · cast_linarith [hp2n, hnp]
   · cast_linarith
@@ -201,11 +191,10 @@ primes: `(x/4) log 2 ≤ n log 2 ≤ 2 k log (2n) ≤ 2 k log x`, and `log 2 ≥
 private theorem div_log_le_card_of_large {x : ℝ} {n : ℕ} {S : Finset ℕ} (hx : 4 ≤ x)
     (hn : 16562 ≤ n) (hn4 : x / 4 ≤ (n : ℝ)) (h2n : 2 * (n : ℝ) < x) (hsub : bertrandPrimes n ⊆ S) :
     x / (12 * Real.log x) ≤ (S.card : ℝ) := by
-  have hcard : ((bertrandPrimes n).card : ℝ) ≤ S.card := by exact_mod_cast card_le_card hsub
-  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast (by omega : 1 ≤ n)
-  have hlog : Real.log (2 * n) ≤ Real.log x := Real.log_le_log (by linarith) h2n.le
-  have hlog0 : 0 ≤ Real.log (2 * n) := Real.log_nonneg (by linarith)
+  have hlog : Real.log (2 * n) ≤ Real.log x := Real.log_le_log (by cast_linarith) h2n.le
+  have hlog0 : 0 ≤ Real.log (2 * n) := Real.log_nonneg (by cast_linarith)
   have hlog2 : 2 / 3 ≤ Real.log 2 := by linarith [Real.log_two_gt_d9]
+  have hcard : ((bertrandPrimes n).card : ℝ) ≤ S.card := Nat.cast_le.2 (card_le_card hsub)
   rw [div_le_iff₀ (mul_pos (by norm_num) (Real.log_pos (by linarith)))]
   calc x = 6 * (x / 4 * (2 / 3)) := by ring
     _ ≤ 6 * (n * Real.log 2) := by gcongr

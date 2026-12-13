@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Binary-counted folds in polynomial space
@@ -34,7 +35,7 @@ The port uses the standard `Nat.fold` and the existing plain space calculus, wit
 machine or computability predicate.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM.ComputableInPolySpace
 
@@ -62,30 +63,23 @@ theorem natFold [Inhabited α] [Inhabited β]
       (encState (k.fold (fun i _ a => step x i a) (init x))).length ≤ bound x) :
     ComputableInPolySpace
       (fun x => (count x).fold (fun i _ a => step x i a) (init x)) encIn encState := by
-  have hinput := of_polyTime (ComputableInPolyTime.fst encIn (encProd encNat encState))
-  have hrest := of_polyTime (ComputableInPolyTime.snd encIn (encProd encNat encState))
-  have hindex := (of_polyTime (ComputableInPolyTime.fst encNat encState)).comp hrest
-  have hsucc : ComputableInPolySpace Nat.succ encNat encNat :=
-    of_polyTime (ComputableInPolyTime.binary_add' .id' (.const 1))
   have hadvance : ComputableInPolySpace (advance step)
       (encProd encIn (encProd encNat encState)) (encProd encIn (encProd encNat encState)) :=
-    hinput.prod ((hsucc.comp hindex).prod hstep)
+    (of_polyTime (by polytime)).prod ((of_polyTime (by polytime)).prod hstep)
   have hstart : ComputableInPolySpace (fun x => (x, 0, init x))
       encIn (encProd encIn (encProd encNat encState)) :=
-    id'.prod ((of_polyTime (ComputableInPolyTime.const 0)).prod hinit)
-  have hsize : PolyBounded (fun x => (encIn x).length)
-      (fun x => 2 * (encIn x).length + 2 * (encNat (count x)).length + bound x + 2) :=
-    ((((PolyBounded.const 2).mul PolyBounded.self).add
-      ((PolyBounded.const 2).mul hcount.polyBounded_length)).add hbound).add (PolyBounded.const 2)
-  have hrun := iterate hcount hstart hadvance hsize (fun x k hk => by
+    id'.prod ((of_polyTime (by polytime)).prod hinit)
+  have hrun := iterate hcount hstart hadvance
+    (B := fun x => 2 * (encIn x).length + 2 * (encNat (count x)).length + bound x + 2)
+    (by growth_poly) (fun x k hk => by
     rw [iterate_advance]
     have hi := length_encNat_mono hk
     have ha := hstates x k hk
     simp only [length_encProd]
     omega)
-  have hout := (of_polyTime (ComputableInPolyTime.snd encNat encState)).comp
-    ((of_polyTime (ComputableInPolyTime.snd encIn (encProd encNat encState))).comp hrun)
-  exact hout.congr fun x => by rw [iterate_advance]
+  have hout : ComputableInPolySpace (fun p : α × ℕ × β => p.2.2)
+      (encProd encIn (encProd encNat encState)) encState := of_polyTime (by polytime)
+  exact (hout.comp hrun).congr fun x => by rw [iterate_advance]
 
 /-- A prefix invariant proves the fold's polynomial-space certificate and its final
 postcondition. The invariant and bound are proof data; only the count, seed and step run. -/

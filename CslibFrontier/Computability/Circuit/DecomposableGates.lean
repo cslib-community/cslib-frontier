@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Circuit.Composition
 public import Cslib.Computability.Circuit.Simulation
+public import CslibFrontier.Computability.Circuit.MapOp
 public import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Program
 
@@ -51,6 +52,7 @@ arguments of a decomposable gate have disjoint scopes
 
 ## Main results
 
+* `Cslib.Circuits.Program.IsDecomposableAt.mapOp`: preserve decomposability under relabeling.
 * `Cslib.Circuits.Program.isDecomposableAt_gate_iff`: decomposability of a program with one more
   gate.
 * `Cslib.Circuits.Program.isDecomposableAt_append_iff`,
@@ -235,6 +237,25 @@ theorem Program.trace_supportInterpretation (q : Program σ k g) (S : Fin k → 
       exact ⟨fun ⟨a, ⟨b, hb⟩, hi⟩ => ⟨b, a, hb, hi⟩, fun ⟨b, a, hb, hi⟩ => ⟨a, ⟨b, hb⟩, hi⟩⟩⟩
   have := congrFun (q.map_trace h fun i => {i}) w
   simpa [h, Function.comp_def, Program.wireSupport] using this.symm
+
+/-- A signature map preserves decomposability if every target gate tested for disjointness
+comes from a source gate tested for disjointness. -/
+theorem Program.IsDecomposableAt.mapOp {τ : Signature} {p : Program σ n g}
+    {product : σ.Op → Prop} {product' : τ.Op → Prop} (hp : p.IsDecomposableAt product)
+    (φ : σ.Hom τ) (hproduct : ∀ op, product' (φ op) → product op) :
+    (p.mapOp φ).IsDecomposableAt product' := by
+  induction p with
+  | empty => simp
+  | gate p line ih =>
+    rw [Program.isDecomposableAt_gate_iff] at hp
+    rw [Program.mapOp_gate, Program.isDecomposableAt_gate_iff]
+    refine ⟨ih hp.1, ?_⟩
+    intro h a b hab
+    change Disjoint
+      ((p.mapOp φ).wireSupport (line.wires (Fin.cast (φ.arity_eq line.op) a)))
+      ((p.mapOp φ).wireSupport (line.wires (Fin.cast (φ.arity_eq line.op) b)))
+    simpa only [Program.wireSupport_mapOp] using
+      hp.2 (hproduct line.op h) ((Fin.cast_injective (φ.arity_eq line.op)).ne hab)
 
 /-- The wires of `p` keep their supports after `p` is continued. -/
 @[simp] theorem Program.wireSupport_append_castAdd (p : Program σ n g) (feed : Fin k → Wire n g)

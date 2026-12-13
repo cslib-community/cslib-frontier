@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.BitString.WordsOfLength
 import CslibFrontier.Probability.IID.FunctionCollision
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.TotalProbability
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Joux multicollisions of Merkle–Damgård chains, with their cost
@@ -337,8 +338,7 @@ private theorem birthday_failure_le_half {n ℓ : ℕ} (hℓ : n + 7 ≤ ℓ) :
       _ ≤ 2 ^ ℓ := Nat.pow_le_pow_right (by norm_num) hℓ
   have hq := Probability.PMF.half_le_one_sub_exp_neg_sub_choose_of_hundred_mul_le (N := 2 ^ n)
     (K := 2 ^ ℓ) (by positivity) hK
-  push_cast at hq ⊢
-  linarith
+  cast_linarith
 
 end Joux
 

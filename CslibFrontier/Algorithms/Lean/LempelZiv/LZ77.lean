@@ -93,11 +93,14 @@ end
 
 /-- Append the symbol `d` positions before the end (nothing if there is none). -/
 @[expose] def copyStep (d : ℕ) (h : List α) : List α :=
-  match h[h.length - d]? with
-  | some a => h ++ [a]
-  | none => h
+  if d ≤ h.length then
+    match h[h.length - d]? with
+    | some a => h ++ [a]
+    | none => h
+  else h
 
-/-- Decode one codeword: copy `t.length` symbols from distance `t.offset`, then write `t.next`. -/
+/-- Decode one codeword: copy `t.length` symbols from distance `t.offset`, then write `t.next`.
+If the offset has no source in the history, write only `t.next`. -/
 @[expose] def decodeStep (h : List α) (t : Phrase α) : List α :=
   (copyStep t.offset)^[t.length] h ++ [t.next]
 
@@ -114,7 +117,7 @@ theorem iterate_copyStep {d : ℕ} (hd : 0 < d) :
     rw [List.drop_append_of_le_length hlt.le, List.drop_eq_getElem_cons hlt, List.cons_append,
       List.cons_prefix_cons] at hv
     have hstep : copyStep d h = h ++ [a] := by
-      rw [copyStep, List.getElem?_eq_getElem hlt, ← hv.1]
+      rw [copyStep, ite_eq_left hdh, List.getElem?_eq_getElem hlt, ← hv.1]
     have hv' : v <+: (h ++ [a] ++ v).drop ((h ++ [a]).length - d) := by grind
     rw [List.length_cons, Function.iterate_succ_apply, hstep,
       iterate_copyStep hd (h ++ [a]) v (hdh.trans (by simp)) hv', List.append_assoc,

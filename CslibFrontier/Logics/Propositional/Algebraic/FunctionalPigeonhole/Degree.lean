@@ -7,6 +7,7 @@ Authors: Vincent Palma, Olivia Daniels
 module
 -- upstream: candidate
 
+public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Proof
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
@@ -51,9 +52,14 @@ most one pigeon.
 
 * `Cslib.Logic.PL.Algebraic.le_of_pc_refutableInDegree_algFPHP`: every polynomial calculus
   refutation of `algFPHP m n R` has degree at least `⌈n / 2⌉ + 1`.
+* `Cslib.Logic.PL.Algebraic.le_of_pc_refutableInDegree_algFPHPWithTwins`: twin-variable `PCR`
+  transfer of the `⌈n / 2⌉ + 1` degree lower bound to `algFPHPWithTwins m n R` via the
+  degree-preserving `PCR → PC` projection of [AlekhnovichBenSassonRazborovWigderson2002, §4.1].
 
 ## References
 
+* [M. Alekhnovich, E. Ben-Sasson, A. A. Razborov, A. Wigderson, *Space complexity in propositional
+  calculus*, §4.1][AlekhnovichBenSassonRazborovWigderson2002]
 * [R. Impagliazzo, P. Pudlák, J. Sgall, *Lower bounds for the polynomial calculus and the Gröbner
   basis algorithm*][ImpagliazzoPudlakSgall1999]
 * [A. A. Razborov, *Lower bounds for the polynomial calculus*][Razborov1998]
@@ -267,10 +273,11 @@ private def Satisfies (w : Point m n) (a : Condition m n) : Prop :=
 
 variable (R : Type*) [CommRing R]
 
+open Classical in
 /-- The indicator of the matching points satisfying a condition, the function of the source's
 `x_a`. -/
-private noncomputable def indicator (a : Condition m n) : Point m n → R := by
-  classical exact fun w => if Satisfies w a then 1 else 0
+private noncomputable def indicator (a : Condition m n) : Point m n → R :=
+  fun w => if Satisfies w a then 1 else 0
 
 /-- Polynomials as functions on the matching points. -/
 private noncomputable def ev : MvPolynomial (Fin m × Fin n) R →ₐ[R] (Point m n → R) :=
@@ -388,14 +395,16 @@ private theorem indicator_mem_of_matchings (M : ℕ → Submodule R (Point m n �
 
 /-! ### The basis of Proposition 2.8 -/
 
+open Classical in
 /-- The conditions of size at most `k` whose pigeons asked into holes dance, the index set of the
 source's `B_k`. -/
-private noncomputable def dancing (m n k : ℕ) : Finset (Condition m n) := by
-  classical exact {a | IsMatching a ∧ size a ≤ k ∧ ∃ b, IsDance 0 (hat a) b}
+private noncomputable def dancing (m n k : ℕ) : Finset (Condition m n) :=
+  {a | IsMatching a ∧ size a ≤ k ∧ ∃ b, IsDance 0 (hat a) b}
 
+open Classical in
 /-- The partial matchings of size at most `k`, the index set of the source's `T_k`. -/
-private noncomputable def matchings (m n k : ℕ) : Finset (Condition m n) := by
-  classical exact {a | IsMatching a ∧ (∀ i, a i ≠ noHole) ∧ size a ≤ k}
+private noncomputable def matchings (m n k : ℕ) : Finset (Condition m n) :=
+  {a | IsMatching a ∧ (∀ i, a i ≠ noHole) ∧ size a ≤ k}
 
 private theorem mem_dancing {k : ℕ} {a : Condition m n} :
     a ∈ dancing m n k ↔ IsMatching a ∧ size a ≤ k ∧ ∃ b, IsDance 0 (hat a) b := by
@@ -899,5 +908,15 @@ public theorem le_of_pc_refutableInDegree_algFPHP [Nontrivial R] {d : ℕ} (hn :
   refine span_mono ?_ hmem
   rintro _ ⟨a, ⟨ha, h⟩, rfl⟩
   exact ⟨⟨a, ha⟩, h, rfl⟩
+
+/-- **Twin-variable `PCR` transfer of the algebraic functional PHP degree lower bound.**
+Over every nontrivial commutative ring, with `n ≥ 1` holes and any number `m` of pigeons, every
+twin-variable `PCR` refutation of `algFPHPWithTwins m n R` has degree at least `⌈n / 2⌉ + 1`.
+Transferred from the single-variable `PC` lower bound `le_of_pc_refutableInDegree_algFPHP`
+(Theorem 2.9 of ECCC TR97-042 of [ImpagliazzoPudlakSgall1999], Theorem 3.1 of [Razborov1998]) via
+the degree-preserving `PCR → PC` projection of [AlekhnovichBenSassonRazborovWigderson2002, §4.1]. -/
+public theorem le_of_pc_refutableInDegree_algFPHPWithTwins [Nontrivial R] {d : ℕ} (hn : 1 ≤ n)
+    (h : PC.RefutableInDegree (algFPHPWithTwins m n R) d) : (n + 1) / 2 + 1 ≤ d :=
+  le_of_pc_refutableInDegree_algFPHP hn (refutableInDegree_algFPHPWithTwins_iff.1 h)
 
 end Cslib.Logic.PL.Algebraic

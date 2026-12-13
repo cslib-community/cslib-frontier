@@ -10,19 +10,19 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-! # Square-root averaging and scaling lemmas
 
 Cauchy–Schwarz bounds the mean square root by the square root of an upper bound on the mean
-(`Finset.sum_sqrt_le_card_mul_sqrt`), and `Real.sqrt_mul_div_self` rescales square-root regret
-bounds to time averages. `Real.natCeil_sqrt_eq` writes `⌈√m⌉₊` with the integer square root, the
-ceiling counterpart of Mathlib's `Real.nat_floor_real_sqrt_eq_nat_sqrt`.
-`Real.sqrt_mul_le_add_div_two` is the two-term AM–GM inequality `√(u v) ≤ (u + v) / 2` for
-nonnegative reals.
+(`Finset.sum_sqrt_le_card_mul_sqrt`), `Finset.sum_range_one_div_sqrt_succ_le` gives the
+telescoping upper bound `∑ t < T + 1, 1 / √(t + 1) ≤ 2 √(T + 1) - 1`, and
+`Real.sqrt_mul_div_self` rescales square-root regret bounds to time averages. `Real.natCeil_sqrt_eq`
+writes `⌈√m⌉₊` with the integer square root, the ceiling counterpart of Mathlib's
+`Real.nat_floor_real_sqrt_eq_nat_sqrt`. `Real.sqrt_mul_le_add_div_two` is the two-term AM–GM
+inequality `√(u v) ≤ (u + v) / 2` for nonnegative reals.
 
 `Real.log_add_one_le_sqrt` is the bound `log (x + 1) ≤ √x` for `x ≥ 0`, which turns a product of
 `deg v + 1` choices into a sum of square roots of degrees. [KhannaPuttermanSong2026] uses it in
@@ -53,6 +53,21 @@ theorem sum_sqrt_le_card_mul_sqrt {ι : Type*} (s : Finset ι) {F : ι → ℝ}
     two_ne_zero).mp ?_
   rw [mul_pow, Real.sq_sqrt hB]
   nlinarith [(by positivity : (0 : ℝ) ≤ #s)]
+
+/-- Telescoping inverse-square-root bound `∑ t < T + 1, 1 / √(t + 1) ≤ 2 √(T + 1) - 1`. -/
+theorem sum_range_one_div_sqrt_succ_le (T : ℕ) :
+    ∑ t ∈ range (T + 1), 1 / Real.sqrt ((t : ℝ) + 1) ≤ 2 * Real.sqrt ((T : ℝ) + 1) - 1 := by
+  induction T with
+  | zero => norm_num
+  | succ T ih =>
+    rw [sum_range_succ, Nat.cast_add_one]
+    set r := Real.sqrt ((T : ℝ) + 1)
+    set s := Real.sqrt ((T : ℝ) + 1 + 1)
+    have hs : 0 < s := Real.sqrt_pos.mpr (by positivity)
+    have hid : s ^ 2 - r ^ 2 + (s - r) ^ 2 = 2 * (s - r) * s := by ring
+    rw [Real.sq_sqrt (by positivity), Real.sq_sqrt (Nat.cast_add_one_pos T).le] at hid
+    have hstep : 1 / s ≤ 2 * (s - r) := (div_le_iff₀ hs).mpr (by linarith [sq_nonneg (s - r)])
+    linarith
 
 end Finset
 

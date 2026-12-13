@@ -12,10 +12,9 @@ public import CslibFrontier.Crypto.Computational.MLDSA.SharedDigest
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.RandomOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Oracle
 public import CslibFrontier.Probability.Product
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
+import CslibFrontier.Crypto.Computational.MLDSA.DigestSigningQueries
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Tactic.PMFSwap
 
@@ -50,23 +49,23 @@ abbrev DigestTable := BitString s.commitmentInputBits → BitString (8 * digestB
 whose message representative has the wrong width is outside the verifier's interface. -/
 def pointReply (H : DigestTable s) (p : ModuleSIS.SelfTarget.Point s.params.k 256 8380417) :
     FixedBytes (digestBytes s) :=
-  if p.1.length = 512 then
-    (Keccak.fixedBytesEquivBitsLE _).symm
-      (H (BitString.ofList _ (commitmentInput s (highBitsVec s.params p.2) p.1)))
+  if p.msg.length = 512 then
+    digestBytesAt s
+      (H (BitString.ofList _ (commitmentInput s (highBitsVec s.params p.product) p.msg)))
   else 0
 
 private theorem pointReply_grid (H : DigestTable s) (p : GridPoint s) :
-    pointReply s H (List.ofFn p.1, p.2.val) =
+    pointReply s H ⟨List.ofFn p.1, p.2.val⟩ =
       (Keccak.fixedBytesEquivBitsLE _).symm (H (gridAddress s p)) := by
-  simp only [pointReply, List.length_ofFn, ite_true]
-  rfl
+  simp only [pointReply, digestBytesAt, List.length_ofFn, ite_true, gridAddress,
+    Function.Embedding.coeFn_mk]
 
 /-- On the full canonical grid the expanded random-oracle table has *independent*
 coordinates, each with precisely the pushforward of a uniform digest through Algorithm 29.
 This computes its joint law including the probability of exhaustion. -/
 theorem expanded_grid_table_law :
     (PMF.uniformOfFintype (DigestTable s)).map (fun (H : DigestTable s) (p : GridPoint s) =>
-      expandDigest s (pointReply s H (List.ofFn p.1, p.2.val))) =
+      expandDigest s (pointReply s H ⟨List.ofFn p.1, p.2.val⟩)) =
         PMF.pi (fun _ : GridPoint s =>
           (PMF.uniformOfFintype (FixedBytes (digestBytes s))).map (expandDigest s)) := by
   classical
@@ -99,9 +98,9 @@ theorem verify_readDigestRegister_iff (bytes : List Byte) (A : PublicMatrix s) (
   · exact SharedDigest.verify_shakeReply_iff s bytes A f
   · intro p hp _
     funext i
-    simp only [pointReply, hp, ite_true, Xofs.readDigestRegister_apply, Equiv.symm_apply_apply,
-      BitString.ofFn_ofList (commitmentInput_length s _ hp), SharedDigest.shakeReply,
-      commitmentDigest, Xofs.commitmentDigest, List.get_eq_getElem]
+    simp only [pointReply, digestBytesAt, hp, ite_true, Xofs.readDigestRegister_apply,
+      Equiv.symm_apply_apply, BitString.ofFn_ofList (commitmentInput_length s _ hp),
+      SharedDigest.shakeReply, commitmentDigest, Xofs.commitmentDigest, List.get_eq_getElem]
     exact (ExtendableOutput.getElem_read _ _ i.isLt).symm
 
 /-- Full matrix response in row, column, coefficient, bit order. Twenty-three low bits
@@ -210,7 +209,7 @@ def accepts (H : DigestTable s)
   let v := ModuleSIS.SelfTarget.product M y.2
   decide (y.1.length = 512 ∧ SharedDigest.OnCommitmentGrid s v) &&
     ModuleSIS.SelfTarget.accepts (expandDigest s) (compressedSelfTargetRadius s.params 13)
-      y.2 (pointReply s H (y.1, v))
+      y.2 (pointReply s H ⟨y.1, v⟩)
 
 /-- Run the same controller once, then extract the message and short systematic witness from
 its final word. Quantum registers are discarded only after its final output. -/

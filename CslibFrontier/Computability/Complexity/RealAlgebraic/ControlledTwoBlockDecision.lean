@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledFeasibility
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledPowerSection
 import CslibFrontier.Computability.Complexity.RealAlgebraic.RelativeWordCriterion
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # A counting-level decision for controlled two-block polynomial zero avoidance
@@ -48,6 +48,8 @@ open Turing.MultiTapeTM ComputableInPolyTime MvPolynomial MvPolynomial.CriticalS
 variable {α : Type} {n m : α → ℕ} {enc : α ↪ List Bool} {a : ℕ}
   {P : (w : α) → MvPolynomial (Fin (n w + m w)) ℤ}
 
+attribute [local fun_prop] binary_mul'
+
 private theorem nonnegative_twoBlock_mem (C : Controlled P enc a) (E : Decoder enc)
     (hn : ComputableInPolyTime n enc encUnary) (hm : ComputableInPolyTime m enc encUnary)
     (hpos : ∀ w (x : Fin (m w) → ℝ) (z : Fin (n w) → ℝ),
@@ -71,10 +73,7 @@ private theorem nonnegative_twoBlock_mem (C : Controlled P enc a) (E : Decoder e
   let liftFamily := sectionFamily.wordDegreePiece E hm
   let squareFamily := liftFamily.pow (fun _ => 2) (.const 2)
   let decoder := Decoder.pair E Decoder.bits
-  have hinput := fst enc encBits
-  have harity := unary_add' hm (.const 1)
-  have hD := binary_mul' (.const 2) (binary_add' sectionFamily.degree_computable (.const 1))
-  have hd := binary_mul' (.const 2) (binary_add' hD (.const 1))
+  have _ := sectionFamily.degree_computable
   have hdegree (q : α × List Bool) : squareFamily.degreeBound q = D q.1 * 2 := by
     change liftFamily.degreeBound q * 2 = _
     simp only [liftFamily, wordDegreePiece, degreeBound_boundedDegreePiece]
@@ -90,23 +89,20 @@ private theorem nonnegative_twoBlock_mem (C : Controlled P enc a) (E : Decoder e
       dsimp only [d]
       omega)
   let suffix (q : α × List Bool) := q.2.drop (N q.1).size
-  have hsuffix : ComputableInPolyTime suffix (encProd enc encBits) encBits :=
-    bitsDropWithInput (snd enc encBits)
-      (binary_size.comp (sectionFamily.degree_computable.comp hinput))
+  have hsuffix : ComputableInPolyTime suffix (encProd enc encBits) encBits := by polytime
   have hpositive (q : α × List Bool) : 0 < m q.1 + 1 := Nat.succ_pos _
   have hdpos (q : α × List Bool) : 1 ≤ d q.1 := by dsimp only [d]; omega
   let selection := squareFamily.selectionFeasibility decoder hpositive hdpos hbounded
-    (hd.comp hinput) suffix hsuffix
-  let counterexample := ((C.counterexampleOrder hn hm).preprocess Prod.fst hinput).mono
+    (by polytime [d, D, N]) suffix hsuffix
+  let counterexample := ((C.counterexampleOrder hn hm).preprocess Prod.fst (fst enc encBits)).mono
     (show a ≤ (a + 10 + 2) + 20 by omega)
-  let rejection := squareFamily.selectionCounterexample counterexample (hn.comp hinput) decoder
-    hpositive hdpos hbounded (hd.comp hinput) suffix hsuffix
+  let rejection := squareFamily.selectionCounterexample counterexample (by polytime) decoder
+    hpositive hdpos hbounded (by polytime [d, D, N]) suffix hsuffix
   let width (w : α) :=
     (N w).size + coordinateFingerprintWitnessWidth ((d w + 1) ^ (m w + 1)) (m w + 1)
-  have hwidth : ComputableInPolyTime width enc encUnary :=
-    unary_add' (binary_size.comp sectionFamily.degree_computable)
-      (coordinateFingerprintWitnessWidth_polyTime
-        (binary_pow' (binary_add' hd (.const 1)) harity) harity)
+  have hwidth : ComputableInPolyTime width enc encUnary := by
+    have _ := @coordinateFingerprintWitnessWidth_polyTime
+    polytime [width, d, D, N]
   have hdecision := selection.boundedFeasibilityTests_mem rejection E width hwidth
   convert hdecision using 1
   ext w

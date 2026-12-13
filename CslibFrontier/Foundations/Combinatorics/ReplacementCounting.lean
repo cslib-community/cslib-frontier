@@ -19,6 +19,7 @@ public import Mathlib.Algebra.MvPolynomial.Rename
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Int.Interval
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Powerset
@@ -86,6 +87,7 @@ public section
 namespace Cslib.ReplacementCounting
 
 open Finset
+open Cslib.ForMathlib.Polynomial (hermiteMatrix)
 open scoped BigOperators
 
 /-! ### 1. Subset-pair count and weighted binomial bound (equations (3.14)–(3.15)) -/
@@ -568,15 +570,9 @@ theorem natDegree_eval₂_polynomial_le {σ A : Type*} [CommSemiring A] (p : MvP
     (q : σ → Polynomial A) {d₀ : ℕ} (hq : ∀ v, (q v).natDegree ≤ d₀) :
     (MvPolynomial.eval₂ Polynomial.C q p).natDegree ≤ p.totalDegree * d₀ := by
   classical
-  rw [MvPolynomial.eval₂_eq]
-  refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun m hm => ?_
-  refine (Polynomial.natDegree_C_mul_le _ _).trans ((Polynomial.natDegree_prod_le _ _).trans ?_)
-  calc
-    (∑ v ∈ m.support, (q v ^ m v).natDegree) ≤ ∑ v ∈ m.support, m v * d₀ :=
-      sum_le_sum fun v _ => Polynomial.natDegree_pow_le.trans (Nat.mul_le_mul_left (m v) (hq v))
-    _ = (∑ v ∈ m.support, m v) * d₀ := (sum_mul _ _ d₀).symm
-    _ ≤ p.totalDegree * d₀ :=
-      Nat.mul_le_mul_right d₀ (by simpa only [Finsupp.sum] using MvPolynomial.le_totalDegree hm)
+  nat_degree [MvPolynomial.eval₂_eq]
+  rw [← sum_mul]
+  exact Nat.mul_le_mul_right d₀ (by simpa only [Finsupp.sum] using MvPolynomial.le_totalDegree ‹_›)
 
 /-- **Degree bound for `H(T)` from the lifted product degree** ([OpenAI2026ETH], equations
 (3.2)–(3.3), p. 21): if `liftedFactorProduct s Φ` has total degree at most `d` and active
@@ -604,8 +600,7 @@ theorem natDegree_targetPolynomial_le_of_liftedTotalDegree_le {ι F A : Type*} [
   refine (natDegree_eval₂_polynomial_le _ q fun fv => ?_).trans (Nat.mul_le_mul_right d₀ hd)
   dsimp only [q]
   split_ifs with hfs
-  · exact Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ =>
-      (Polynomial.natDegree_mul_C_le _ _).trans (hP fv.1 hfs fv.2 i)
+  · nat_degree [replacementEval]
   · simp
 
 /-- **Sum-of-degrees bound for `H(T)`**: if active replacement rows have `natDegree` at most `d₀`,
@@ -664,12 +659,11 @@ theorem targetSum_eq_of_taylorJet {ι F : Type*} [Fintype ι] [DecidableEq ι] (
     (hzero : ∀ f ∈ s, ∀ v i, (P f v i).eval 0 = if i = scope f v then 1 else 0)
     {N J : ℕ} {nodes : Fin N → ℤ} (hnodes : Function.Injective nodes) (hN : 0 < N) (hJ : 0 < J)
     (hdeg : (targetPolynomial s Φ P).natDegree < N * J) :
-    targetSum s scope Φ = ((Polynomial.hermiteMatrix nodes J).det : ℚ)⁻¹ •
-      (((Polynomial.hermiteMatrix nodes J).map (Int.cast : ℤ → A)).updateCol (⟨0, hN⟩, ⟨0, hJ⟩)
+    targetSum s scope Φ = ((hermiteMatrix nodes J).det : ℚ)⁻¹ •
+      (((hermiteMatrix nodes J).map (Int.cast : ℤ → A)).updateCol (⟨0, hN⟩, ⟨0, hJ⟩)
         (Polynomial.taylorJet (fun i => (nodes i : A)) J (targetPolynomial s Φ P))).det := by
   rw [← eval_zero_targetPolynomial s scope Φ P hzero]
-  refine Polynomial.eval_zero_eq_of_taylorJet A hnodes hN hJ ?_
-  exact Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr hdeg)
+  exact Polynomial.eval_zero_eq_of_taylorJet A hnodes hN hJ (by nat_degree)
 
 /-! ### 6. Restricted-slice fiber sums and Proposition 3.4 bounds on a `Design` -/
 
@@ -830,8 +824,8 @@ determinant expression in the order-`J` Taylor jets of `M.targetPoly Φ` at `M.n
 theorem targetSum_eq_of_taylorJet (A : Type*) [CommRing A] [Algebra ℚ A]
     (Φ : ∀ f, MvPolynomial (κ f) A) {d J : ℕ} (hd : (liftedFactorProduct s Φ).totalDegree ≤ d)
     (hJ : 0 < J) (hQJ : d * R < Q * J) :
-    targetSum s scope Φ = ((Polynomial.hermiteMatrix M.nodes J).det : ℚ)⁻¹ •
-      (((Polynomial.hermiteMatrix M.nodes J).map (Int.cast : ℤ → A)).updateCol
+    targetSum s scope Φ = ((hermiteMatrix M.nodes J).det : ℚ)⁻¹ •
+      (((hermiteMatrix M.nodes J).map (Int.cast : ℤ → A)).updateCol
         (⟨0, M.Q_pos⟩, ⟨0, hJ⟩)
         (Polynomial.taylorJet (fun i => (M.nodes i : A)) J (M.targetPoly Φ))).det := by
   rw [← M.eval_zero_targetPoly Φ]
@@ -844,8 +838,8 @@ theorem targetSum_eq_of_taylorJet (A : Type*) [CommRing A] [Algebra ℚ A]
 theorem targetSum_eq_of_taylorJet_jetOrder (A : Type*) [CommRing A] [Algebra ℚ A]
     (Φ : ∀ f, MvPolynomial (κ f) A) {d : ℕ} (hd : (liftedFactorProduct s Φ).totalDegree ≤ d) :
     targetSum s scope Φ =
-      ((Polynomial.hermiteMatrix M.nodes (jetOrder (d * R) Q)).det : ℚ)⁻¹ •
-        (((Polynomial.hermiteMatrix M.nodes (jetOrder (d * R) Q)).map (Int.cast : ℤ → A)).updateCol
+      ((hermiteMatrix M.nodes (jetOrder (d * R) Q)).det : ℚ)⁻¹ •
+        (((hermiteMatrix M.nodes (jetOrder (d * R) Q)).map (Int.cast : ℤ → A)).updateCol
           (⟨0, M.Q_pos⟩, ⟨0, jetOrder_pos _ _⟩)
           (Polynomial.taylorJet (fun i => (M.nodes i : A)) (jetOrder (d * R) Q)
             (M.targetPoly Φ))).det :=

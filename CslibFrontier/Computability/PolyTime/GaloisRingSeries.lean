@@ -79,14 +79,10 @@ theorem subsingleton_ring_zero : Subsingleton (Ring 0 fl) := by
   have : Subsingleton (ZMod (2 ^ 0)) := by rw [pow_zero]; infer_instance
   exact (AdjoinRoot.of ((monicOf fl).map (Int.castRingHom (ZMod (2 ^ 0))))).codomain_trivial
 
-private theorem nontrivial_zmod (hp : 0 < p) : Nontrivial (ZMod (2 ^ p)) :=
-  have : Fact (1 < 2 ^ p) := ⟨Nat.one_lt_two_pow hp.ne'⟩
-  ZMod.nontrivial _
-
 /-- A coefficient list is the class of the polynomial with those coefficients. -/
 theorem val_eq_mk (c : List ℕ) : val p fl c = AdjoinRoot.mk _
-    (∑ i ∈ range fl.length, C ((c.getD i 0 : ℕ) : ZMod (2 ^ p)) * X ^ i) := by
-  simp only [val, map_sum, map_mul, map_pow, AdjoinRoot.mk_X, map_natCast]
+    (∑ i ∈ range fl.length, C ((c.getD i 0 : ℕ) : ZMod (2 ^ p)) * X ^ i) :=
+  modVal_eq_mk c
 
 /-- The single coordinate list `[c]` has value `c`. -/
 @[simp] theorem val_singleton (c : ℕ) : val p fl [c] = (c : Ring p fl) := by
@@ -97,7 +93,7 @@ theorem val_eq_mk (c : List ℕ) : val p fl c = AdjoinRoot.mk _
       rw [← map_one (AdjoinRoot.mk ((monicOf fl).map (Int.castRingHom (ZMod (2 ^ p))))),
         AdjoinRoot.mk_eq_zero, h1]
     exact (subsingleton_of_zero_eq_one h.symm).elim _ _
-  · rw [val, ← sum_range_add_sum_Ico _ he, sum_range_one, sum_eq_zero fun i hi => by
+  · rw [val, modVal, ← sum_range_add_sum_Ico _ he, sum_range_one, sum_eq_zero fun i hi => by
       rw [List.getD_eq_default _ _ (by simp at hi ⊢; omega)]; simp]
     simp
 
@@ -105,20 +101,8 @@ theorem val_eq_mk (c : List ℕ) : val p fl c = AdjoinRoot.mk _
 polynomial. -/
 theorem coeff_modByMonicHom_val (c : List ℕ) (i : ℕ) :
     (AdjoinRoot.modByMonicHom ((monic_monicOf fl).map (Int.castRingHom (ZMod (2 ^ p))))
-      (val p fl c)).coeff i = if i < fl.length then ((c.getD i 0 : ℕ) : ZMod (2 ^ p)) else 0 := by
-  rcases Nat.eq_zero_or_pos p with rfl | hp
-  · have : Subsingleton (ZMod (2 ^ 0)) := by rw [pow_zero]; infer_instance
-    exact Subsingleton.elim _ _
-  have := nontrivial_zmod hp
-  rw [val_eq_mk, AdjoinRoot.modByMonicHom_mk,
-    (modByMonic_eq_self_iff ((monic_monicOf fl).map _)).mpr]
-  · simp only [finsetSum_coeff, coeff_C_mul, coeff_X_pow, mul_ite, mul_one, mul_zero,
-      sum_ite_eq, mem_range]
-  · rw [(monic_monicOf fl).degree_map, degree_eq_natDegree (monic_monicOf fl).ne_zero,
-      natDegree_monicOf]
-    refine (degree_sum_le _ _).trans_lt ((Finset.sup_lt_iff (WithBot.bot_lt_coe _)).mpr
-      fun i hi => ?_)
-    exact (degree_C_mul_X_pow_le _ _).trans_lt (by exact_mod_cast mem_range.mp hi)
+      (val p fl c)).coeff i = if i < fl.length then ((c.getD i 0 : ℕ) : ZMod (2 ^ p)) else 0 :=
+  coeff_modByMonicHom_modVal c i
 
 /-- **Coordinates are determined modulo `2 ^ p`.** -/
 theorem mod_eq_of_val_eq {c d : List ℕ} (h : val p fl c = val p fl d) {i : ℕ}
@@ -130,30 +114,8 @@ theorem mod_eq_of_val_eq {c d : List ℕ} (h : val p fl c = val p fl d) {i : ℕ
 
 /-- **Every element is the value of a reduced coefficient list.** -/
 theorem exists_val_eq (y : Ring p fl) :
-    ∃ r : List ℕ, r.length = fl.length ∧ (∀ x ∈ r, x < 2 ^ p) ∧ val p fl r = y := by
-  rcases Nat.eq_zero_or_pos p with rfl | hp
-  · have := subsingleton_ring_zero (fl := fl)
-    exact ⟨zero fl, by simp, by simp [zero], Subsingleton.elim _ _⟩
-  have := nontrivial_zmod hp
-  have hg : ((monicOf fl).map (Int.castRingHom (ZMod (2 ^ p)))).Monic := (monic_monicOf fl).map _
-  have he : ((monicOf fl).map (Int.castRingHom (ZMod (2 ^ p)))).natDegree = fl.length := by
-    rw [(monic_monicOf fl).natDegree_map, natDegree_monicOf]
-  set P := AdjoinRoot.modByMonicHom hg y
-  refine ⟨(List.range fl.length).map fun i => (P.coeff i).val, by simp, ?_, ?_⟩
-  · intro x hx
-    obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
-    exact ZMod.val_lt _
-  · have hsum := (AdjoinRoot.powerBasis' hg).basis.sum_repr y
-    have hrepr : ∀ i, (AdjoinRoot.powerBasis' hg).basis.repr y i = P.coeff i := fun _ => rfl
-    rw [PowerBasis.coe_basis] at hsum
-    simp only [AdjoinRoot.powerBasis'_gen, hrepr] at hsum
-    rw [Fin.sum_univ_eq_sum_range (fun i => P.coeff i • AdjoinRoot.root _ ^ i),
-      AdjoinRoot.powerBasis'_dim, he] at hsum
-    conv_rhs => rw [← hsum]
-    rw [val]
-    refine sum_congr rfl fun i hi => ?_
-    rw [List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_map, List.getElem_range,
-      Algebra.smul_def, ← map_natCast (algebraMap (ZMod (2 ^ p)) _), ZMod.natCast_zmod_val]
+    ∃ r : List ℕ, r.length = fl.length ∧ (∀ x ∈ r, x < 2 ^ p) ∧ val p fl r = y :=
+  exists_modVal_eq y
 
 /-- Mapping a function that fixes `0` commutes with reading a coordinate. -/
 theorem getD_map_of_map_zero {f : ℕ → ℕ} (hf : f 0 = 0) (c : List ℕ) (i : ℕ) :
@@ -163,7 +125,8 @@ theorem getD_map_of_map_zero {f : ℕ → ℕ} (hf : f 0 = 0) (c : List ℕ) (i 
 
 /-- Scaling every coordinate by `k` multiplies the value by `k`. -/
 theorem val_map_mul (k : ℕ) (c : List ℕ) : val p fl (c.map (k * ·)) = k * val p fl c := by
-  rw [val, val, mul_sum]
+  simp only [val, modVal]
+  rw [mul_sum]
   refine sum_congr rfl fun i _ => ?_
   rw [getD_map_of_map_zero (mul_zero k)]
   push_cast
@@ -179,7 +142,7 @@ noncomputable def reduce {n N : ℕ} (h : n ≤ N) (fl : List ℕ) : Ring N fl �
 /-- **Reduction keeps the coordinates.** -/
 theorem reduce_val {n N : ℕ} (h : n ≤ N) (c : List ℕ) :
     reduce h fl (val N fl c) = val n fl c := by
-  simp only [reduce, val, map_sum, map_mul, map_pow, map_natCast, AdjoinRoot.map_root]
+  simp only [reduce, val, modVal, map_sum, map_mul, map_pow, map_natCast, AdjoinRoot.map_root]
 
 /-- **Equal reductions differ by a multiple of `2 ^ n`**: the kernel of reduction
 `A_N → A_n` is `2 ^ n A_N`. -/
@@ -190,7 +153,8 @@ theorem exists_eq_add_of_reduce_eq {n N : ℕ} (h : n ≤ N) {x y : Ring N fl}
   rw [reduce_val, reduce_val] at hxy
   choose! q hq using fun i (hi : i < fl.length) => Nat.modEq_iff_dvd.mp (mod_eq_of_val_eq hxy hi)
   refine ⟨-∑ i ∈ range fl.length, ((q i : ℤ) : Ring N fl) * AdjoinRoot.root _ ^ i, ?_⟩
-  rw [val, val, mul_neg, mul_sum, ← sub_eq_add_neg, ← sum_sub_distrib]
+  simp only [val, modVal]
+  rw [mul_neg, mul_sum, ← sub_eq_add_neg, ← sum_sub_distrib]
   refine sum_congr rfl fun i hi => ?_
   have hi' := congrArg (Int.cast : ℤ → Ring N fl) (hq i (mem_range.mp hi))
   push_cast at hi'
@@ -211,7 +175,8 @@ theorem val_shiftDown {n Δ : ℕ} {s : List ℕ} {y : Ring (n + Δ) fl}
     (h : val (n + Δ) fl s = 2 ^ Δ * y) :
     val n fl (shiftDown Δ s) = reduce (Nat.le_add_right n Δ) fl y := by
   obtain ⟨r, -, -, rfl⟩ := exists_val_eq y
-  rw [reduce_val, val, val]
+  rw [reduce_val]
+  simp only [val, modVal]
   refine sum_congr rfl fun i hi => ?_
   have hi' := mem_range.mp hi
   have hmod := mod_eq_of_val_eq (h.trans (by
@@ -280,13 +245,6 @@ section PolyTime
 open Turing.MultiTapeTM
 
 variable {α : Type} {encIn : α ↪ List Bool}
-
-/-- The zero element is polynomial-time. -/
-theorem computableInPolyTime_zero {fl : α → List ℕ}
-    (hfl : ComputableInPolyTime fl encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => zero (fl x)) encIn (encList encNat) :=
-  computableInPolyTime_tabulate (g := fun _ _ => 0) hfl.length_list'
-    (ComputableInPolyTime.const 0)
 
 /-- **Division of the coordinates by `2 ^ Δ` is polynomial-time**, with `Δ` in unary. -/
 @[fun_prop]

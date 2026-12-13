@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.SaksZhou.Snap
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PowPerturbation
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.Ring.GeomSum
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Fintype.BigOperators
@@ -271,19 +272,14 @@ private theorem card_ne_le_of_step {Ω T S : Type*} [Fintype Ω] [Fintype T] [De
       _ = Fintype.card T * #{p : Ω × (Fin n → T) | X n p.1 p.2 ≠ R n p.1 p.2} +
             ∑ z : Fin n → T,
               (#{p : Ω × T | F p.1 (R n p.1 z) p.2 ≠ G (R n p.1 z) p.2} : ℝ) := by
-          simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-          congr 1
-          · rw [Finset.natCast_card_filter, Finset.mul_sum]
-          · simp only [Finset.natCast_card_filter, Fintype.sum_prod_type]
-            exact Finset.sum_comm
+          sum_ring [Finset.natCast_card_filter, Fintype.sum_prod_type]
       _ ≤ Fintype.card T * (n * β * (Fintype.card Ω * Fintype.card T ^ n)) +
             ∑ _z : Fin n → T, β * (Fintype.card Ω * Fintype.card T) :=
           add_le_add (mul_le_mul_of_nonneg_left ih (Nat.cast_nonneg _))
             (Finset.sum_le_sum fun z _ => hstep n z)
       _ = (n + 1 : ℕ) * β * (Fintype.card Ω * Fintype.card T ^ (n + 1)) := by
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-          simp only [Fintype.card_fun, Fintype.card_fin]
-          push_cast; ring
+          push_cast
+          sum_ring [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, pow_succ]
 
 /-- One round against a fixed reference matrix `R`: the pairs `(y, z)` for which
 `Snap_d(pow R y, z) ≠ Snap_d(R ^ n₁, z)` have density at most `ε + w ^ 2 (2 ^ d ε + 2 ^ (-d))`. -/
@@ -312,10 +308,7 @@ private theorem card_snap_pow_ne_le {Ω : Type*} [Fintype Ω] (d n₁ : ℕ)
       ≤ ∑ y : Ω, ((if ∃ i j, ε < |pow R y i j - (R ^ n₁) i j| then (2 ^ d : ℝ) else 0) + c) :=
         Finset.sum_le_sum fun y _ => (Finset.natCast_card_filter (R := ℝ) _ _).symm.trans_le (hy y)
     _ = 2 ^ d * #{y : Ω | ∃ i j, ε < |pow R y i j - (R ^ n₁) i j|} + Fintype.card Ω * c := by
-        rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-          Finset.natCast_card_filter, Finset.mul_sum]
-        congr 1
-        exact Finset.sum_congr rfl fun y _ => by split_ifs <;> simp
+        sum_ring [Finset.natCast_card_filter, mul_ite, mul_one, mul_zero]
     _ ≤ 2 ^ d * (ε * Fintype.card Ω) + Fintype.card Ω * c := by gcongr
     _ = (ε + Fintype.card ι ^ 2 * (2 ^ d * ε + (2 ^ d)⁻¹)) *
           (Fintype.card Ω * Fintype.card (Fin (2 ^ d))) := by

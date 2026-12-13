@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect.Threshold
+import CslibFrontier.Foundations.Data.Finset.Variance
 
 /-!
 # Mean distances on a regular multigraph
@@ -21,6 +22,11 @@ In the routing argument of #8448, vertices occupy a rectangle. All-pairs distanc
 the sum of a row move and a column move (`expect_dist_le_row_add_column`). Wire prices pay for
 these two moves. Two-point placements at the threshold cuts of a real-valued function give its
 scalar comparison on integrating over the threshold.
+
+## Main definitions
+
+* `Cslib.RotationMap.HasPoincareBound`: uniform control of all-pairs mean squared distance by
+  mean squared edge length for every placement into a pseudometric space.
 
 ## Main results
 
@@ -55,6 +61,13 @@ theorem expect_dist_le_row_add_column {A B X : Type*} [Fintype A] [Fintype B]
 
 namespace RotationMap
 
+/-- Every placement of the vertices in `X` has independent-pair mean squared distance at most
+`b` times its mean squared edge length. Loops and parallel darts are allowed. -/
+@[expose] def HasPoincareBound {V D : Type*} [Fintype V] [Fintype D] (G : RotationMap V D)
+    (X : Type*) [PseudoMetricSpace X] (b : ℝ) : Prop :=
+  ∀ f : V → X, (𝔼 i, 𝔼 j, dist (f i) (f j) ^ 2) ≤
+    b * 𝔼 p : V × D, dist (f p.1) (f (G.rot p).1) ^ 2
+
 private lemma sq_sub_le_abs_sq_sub {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
     (a - b) ^ 2 ≤ |a ^ 2 - b ^ 2| := by
   rw [sq_sub_sq, abs_mul, abs_of_nonneg (add_nonneg ha hb), ← sq_abs, sq]
@@ -83,15 +96,11 @@ theorem expect_dist_sq_le_of_expect_dist_le {V D X : Type*} [Fintype V] [Fintype
       _ ≤ _ := by
         rw [mul_pow]
         exact mul_le_mul_of_nonneg_left (sq_expect_le_expect_sq univ d) (sq_nonneg K)
-  have hvar : 2 * (𝔼 i, g i ^ 2) - 2 * (𝔼 i, g i) ^ 2 ≤
+  have hvar : 2 * ((𝔼 i, g i ^ 2) - (𝔼 i, g i) ^ 2) ≤
       𝔼 i, 𝔼 j, |g i ^ 2 - g j ^ 2| := by
-    calc
-      _ = 𝔼 i, 𝔼 j, (g i - g j) ^ 2 := by
-        simp only [sub_sq', expect_sub_distrib, expect_add_distrib, Fintype.expect_const,
-          ← mul_expect, ← expect_mul]
-        ring
-      _ ≤ _ := expect_le_expect fun i _ =>
-        expect_le_expect fun j _ => sq_sub_le_abs_sq_sub (hg i) (hg j)
+    rw [← Fintype.expect_sub_expect_sq, ← Fintype.expect_expect_sq_sub_eq]
+    exact expect_le_expect fun i _ =>
+      expect_le_expect fun j _ => sq_sub_le_abs_sq_sub (hg i) (hg j)
   have hstart : (𝔼 p : V × D, g p.1 ^ 2) = 𝔼 i, g i ^ 2 :=
     Fintype.expect_comp_fst (β := D) (fun i => g i ^ 2)
   have hends : (𝔼 p : V × D, g (G.rot p).1 ^ 2) = 𝔼 i, g i ^ 2 :=

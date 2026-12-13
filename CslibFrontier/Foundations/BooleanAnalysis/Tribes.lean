@@ -8,9 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Resilience
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
+import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
 # The Tribes function
@@ -90,7 +93,7 @@ coordinates, `tribePart T j` is its part in tribe `j`; compute it with
 `Cslib.BitString.fourierCoeff_signVal_tribes_empty w s`. On a nonempty `T`, rewrite with
 `Cslib.BitString.fourierCoeff_signVal_tribes_of_ne_empty`, then supply the number of tribes
 `T` meets, `#{j | tribePart T j ≠ ∅}`, and `#T`. The checked clients in
-[CslibFrontierTests/TribesFourier.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/TribesFourier.lean)
+[CslibFrontierTests/Tribes.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/Tribes.lean)
 compute the coefficients of `Tribes_{2,2}` on the empty set (`1 / 8`), on one coordinate
 (`3 / 8`) and on a whole tribe (`-3 / 8`), each both from these theorems and by brute force.
 
@@ -185,19 +188,10 @@ theorem expect_prod_tribe (g : Fin s → (Fin w → Bool) → ℝ) :
 /-! ### The number of tribes -/
 
 /-- By `1 - x ≤ exp (-x)`, `(1 - 2 ^ (-w)) ^ (2 ^ w) ≤ exp (-1) < 1 / 2`. -/
-private theorem pow_two_pow_lt_one_div_two (w : ℕ) : (1 - (2⁻¹ : ℝ) ^ w) ^ 2 ^ w < 1 / 2 := by
-  have h0 : 0 ≤ 1 - (2⁻¹ : ℝ) ^ w := sub_nonneg.2 (pow_le_one₀ (by norm_num) (by norm_num))
-  calc (1 - (2⁻¹ : ℝ) ^ w) ^ 2 ^ w
-      ≤ Real.exp (-(2⁻¹ : ℝ) ^ w) ^ 2 ^ w := by
-        gcongr
-        exact Real.one_sub_le_exp_neg _
-    _ = Real.exp (-1) := by
-        rw [← Real.exp_natCast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_neg, ← mul_pow,
-          mul_inv_cancel₀ two_ne_zero, one_pow]
-    _ < 1 / 2 := by
-        rw [Real.exp_neg, one_div]
-        exact inv_strictAnti₀ two_pos
-          (by linarith [Real.add_one_lt_exp (one_ne_zero : (1 : ℝ) ≠ 0)])
+private theorem pow_two_pow_lt_one_div_two (w : ℕ) : (1 - (2⁻¹ : ℝ) ^ w) ^ 2 ^ w < 1 / 2 :=
+  (Real.one_sub_pow_le_exp (pow_le_one₀ (by norm_num) (by norm_num)) (c := 1) <| by
+    rw [Nat.cast_pow, Nat.cast_ofNat, ← mul_pow, mul_inv_cancel₀ two_ne_zero, one_pow]).trans_lt
+    Real.exp_neg_one_lt_half
 
 /-- By Bernoulli's inequality, `(1 - 2 ^ (-w)) ^ (2 ^ (w - 1)) ≥ 1 / 2` for `w ≥ 1`. -/
 private theorem one_div_two_le_pow_two_pow_sub_one {w : ℕ} (hw : 1 ≤ w) :
@@ -468,9 +462,7 @@ theorem fourierCoeff_signVal_tribes_of_ne_empty {T : Finset (Fin (s * w))} (hT :
   rw [prod_ite, prod_const, prod_mul_distrib, prod_const, prod_pow_eq_pow_sum]
   have hk' : #({j | ¬tribePart T j = ∅} : Finset (Fin s)) = k := rfl
   have hk : #({j | tribePart T j = ∅} : Finset (Fin s)) = s - k := by
-    have := card_filter_add_card_filter_not (s := (univ : Finset (Fin s)))
-      (fun j => tribePart T j = ∅)
-    rw [card_univ, Fintype.card_fin, hk'] at this; omega
+    rw [card_filter_eq_sub, card_univ, Fintype.card_fin, hk']
   have hsum : ∑ j ∈ ({j | ¬tribePart T j = ∅} : Finset (Fin s)), #(tribePart T j) = #T := by
     rw [sum_filter_of_ne fun _ _ h => by rwa [Ne, card_eq_zero] at h, ← card_eq_sum_card_tribePart]
   rw [hk, hsum, hk', neg_pow, pow_add, mul_comm k w, pow_mul, hb]; ring

@@ -51,7 +51,7 @@ example (n : ℕ) (hn : n ≠ 0) :
 
 example : (fun n => (Cslib.Query.mergeSortCountBound n : ℝ)) =O[Filter.atTop]
     fun n => (n : ℝ) ^ 1 * Real.log n :=
-  mergeSort_bound.isBigO_pow_mul_log (by norm_num) le_rfl (by norm_num)
+  mergeSort_bound.isBigO_pow_mul_log (by norm_num) (by norm_num)
 
 /-! ### Karatsuba: case 1 with `d = 0` -/
 
@@ -78,7 +78,7 @@ example (n : ℕ) : Cslib.Query.Karatsuba.mulCount n ≤ 3 ^ clog 2 n := by
 
 example : (fun n => (Cslib.Query.Karatsuba.mulCount n : ℝ)) =O[Filter.atTop]
     fun n => (n : ℝ) ^ Real.logb 2 3 := by
-  simpa using mulCount_bound.isBigO_rpow (by norm_num) le_rfl (by norm_num)
+  simpa using mulCount_bound.isBigO_rpow (by norm_num) (by norm_num)
 
 example : (fun n => (Cslib.Query.Karatsuba.mulCount n : ℝ)) =Θ[Filter.atTop]
     fun n => (n : ℝ) ^ Real.logb 2 3 :=
@@ -195,7 +195,13 @@ example (n : ℕ) (hn : n ≠ 0) : t3 n ≤ 12 * n := by
   omega
 
 example : (fun n => (t3 n : ℝ)) =O[Filter.atTop] fun n => (n : ℝ) ^ 1 :=
-  t3_bound.isBigO_pow (by norm_num) (by norm_num) le_rfl (by norm_num)
+  t3_bound.isBigO_pow (by norm_num) (by norm_num)
+
+/-- Case 3 `IsBigO` also handles `a = 0` and `n₀ = 0`. -/
+example : (fun n => ((n ^ 2 : ℕ) : ℝ)) =O[Filter.atTop] fun n => (n : ℝ) ^ 2 := by
+  have h : DivideConquerBound (fun n => n ^ 2) 0 2 0 0 fun n => 1 * n ^ 2 :=
+    ⟨fun n hn => by simp [Nat.le_zero.mp hn], fun n _ _ _ => by simp⟩
+  exact h.isBigO_pow (by norm_num) (by norm_num)
 
 /-- Case 3 `Θ` does not require `b ≤ n₀ + 1`: here `b = 3` and `n₀ = 1`. -/
 example : (fun n => (t3 n : ℝ)) =Θ[Filter.atTop] fun n => (n : ℝ) ^ 1 :=

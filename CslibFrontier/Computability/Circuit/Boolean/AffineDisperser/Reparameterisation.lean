@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.Operations
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.Reparameterisation
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Reparameterisation of `3.5n` gate-elimination states
@@ -133,11 +134,8 @@ structure QuadOK (S : State n) (x y z G D : ℕ) (α β γ c : Bool) : Prop
 /-- The quadratic reparameterisation decreases the size of the state by `2`. -/
 theorem quad_size {S : State n} {x y z G D : ℕ} {α β γ c : Bool}
     (h : S.QuadOK x y z G D α β γ c) : (S.quad x y z G D α β γ c).size + 2 = S.size := by
-  have h1 := Finset.card_erase_add_one h.mem_D
-  have h2 := Finset.card_erase_add_one (Finset.mem_erase.2 ⟨h.G_ne_D, h.mem_G⟩)
-  simp only [SemiCircuit.size] at *
-  change ((S.gates.erase D).erase G).card + S.eqns.card + 2 = _
-  omega
+  change ((S.gates.erase D).erase G).card + S.eqns.card + 2 = S.gates.card + S.eqns.card
+  finset_card [h.mem_D, h.mem_G, Finset.disjoint_singleton.2 h.G_ne_D]
 
 /-- After the quadratic reparameterisation, the children of `w` are contained in `S.children w`
 with `.inl D` and `.inl G` removed. -/

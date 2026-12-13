@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.MIP.CorrectionProbability
 public import CslibFrontier.Computability.Complexity.Classes.MIP.ConstraintCheck
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SuccinctDecoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Checking the terminal sumcheck claim on a succinct decoder
@@ -42,7 +42,7 @@ open scoped ENNReal
 /-- Check the claimed constraint value, correcting the assignment value at each of the three
 literal addresses selected by the raw decoder. -/
 noncomputable def checkTerminal (x : Succinct3CNFInstance) (p precision : ℕ)
-    (r z : List ℕ) (claim : ℕ) : WordOracleComp Unit Bool :=
+    (r z : List ℕ) (claim : ℕ) : FunctionOracleComp Unit Bool :=
   verifyConstraint p x.clauseBits x.code.1 r z x.signWires claim fun j =>
     correctPoint p x.labelBits precision ((x.addressWires j).map fun w => z.getD w 0)
 
@@ -57,13 +57,11 @@ theorem isOraclePPTOn_checkTerminal {α : Type} {enc : α ↪ List Bool}
     (hclaim : ComputableInPolyTime claim enc encNat) :
     IsOraclePPTOn enc encBool (fun a => checkTerminal (x a) (p a) (precision a) (r a) (z a)
       (claim a)) := by
-  apply isOraclePPTOn_verifyConstraint (ComputableInPolyTime.unary_to_binary.comp hp)
-    (ComputableInPolyTime.unary_to_binary.comp (encSuccinct3CNF_clauseBits_polyTime hx))
-    ((ComputableInPolyTime.fst _ _).comp (encSuccinct3CNF_code_polyTime hx))
+  apply isOraclePPTOn_verifyConstraint (by polytime) (by polytime) (by polytime)
     (hr.reencodeList .unary_to_binary) (hz.reencodeList .unary_to_binary)
     (Succinct3CNFInstance.computableInPolyTime_signWires.comp hx) hclaim
   intro j
-  apply isOraclePPTOn_correctPoint hp (encSuccinct3CNF_labelBits_polyTime hx) hprec
+  apply isOraclePPTOn_correctPoint hp (by polytime) hprec
   apply ComputableInPolyTime.mapWithInput
     (Succinct3CNFInstance.computableInPolyTime_addressWires hx (.const j.val))
   exact ComputableInPolyTime.listGetD_binary 0 (hz.comp (ComputableInPolyTime.fst _ _))

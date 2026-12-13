@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.Time.ZeroError
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.HaltedReplay
 
 /-! A checked instance of zero-error expected time: the fair-coin table `acceptAll`, which emits
 `true` and halts at its first step, decides the full problem with zero error in expected time `1`,
