@@ -324,57 +324,38 @@ example :
     emulatesOn_orRepeat_bernStep_diag 2 compDummyNetPort hrc5⟩
 
 example :
-    ∃ (X Y : Cslib.Crypto.Protocols.UC.Protocol 1 Bool Bool Unit Unit)
-      (party : Cslib.Crypto.Protocols.UC.WordPort (Fin 1 × Bool) (Option Bool))
-      (net : Cslib.Crypto.Protocols.UC.WordPort
-        (Cslib.Crypto.Protocols.UC.RoutedNetQ 1 Bool Unit)
-        (Cslib.Crypto.Protocols.UC.RoutedNetR Bool Unit))
+    ∃ (X Y : Protocol 1 Bool Bool Unit Unit)
+      (party : WordPort (Fin 1 × Bool) (Option Bool))
+      (net : WordPort (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
       (A S : _) (c d cN dN : ℕ),
-      let pPPT := Cslib.Crypto.Protocols.UC.Computational.ConcreteProfile.ofPPTBudget
-        party net (Cslib.Crypto.Protocols.UC.Computational.Profile.all net) (fun _ => 3)
-      let pRun := Cslib.Crypto.Protocols.UC.Computational.ConcreteProfile.ofRuntime
-        party net (Cslib.Crypto.Protocols.UC.Computational.Profile.all net) (fun _ => 3)
+      let pPPT := ConcreteProfile.ofPPTBudget party net (Profile.all net) (fun _ => 3)
+      let pRun := ConcreteProfile.ofRuntime party net (Profile.all net) (fun _ => 3)
       1 ≤ c ∧ 1 ≤ d ∧ 1 ≤ cN ∧ 1 ≤ dN ∧
-      Cslib.Crypto.Protocols.UC.Adversary.IsPPT A net net ∧
-      A ≠ Cslib.Crypto.Protocols.UC.dummyAdversary 1 _ _ ∧
-      Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness pPPT pPPT X Y A S (fun _ r => r)
+      Adversary.IsPPT A net net ∧
+      A ≠ dummyAdversary 1 _ _ ∧
+      ConcreteWitness pPPT pPPT X Y A S (fun _ r => r)
+        (fun κ r => (ControlTime.gluePoly c d (κ + r.queries + r.reqLen + 3) : ℝ≥0) *
+          ((1 : ℝ≥0) / 4)) ∧
+      ConcreteWitness pRun pRun X Y A S (fun _ r => r)
         (fun κ r =>
-          (Cslib.Probability.ControlTime.gluePoly c d (κ + r.queries + r.reqLen + 3) : ℝ≥0) *
-            ((1 : ℝ≥0) / 4)) ∧
-      Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness pRun pRun X Y A S (fun _ r => r)
-        (fun κ r =>
-          (Cslib.Probability.ControlTime.gluePoly c d
-            (κ + r.env.steps + Cslib.Probability.ControlTime.gluePoly cN dN
-              (2 * Nat.card
-                (Cslib.Crypto.Protocols.UC.WordInterface.exec party net).Channel +
+          (ControlTime.gluePoly c d
+            (κ + r.env.steps + ControlTime.gluePoly cN dN
+              (2 * Nat.card (WordInterface.exec party net).Channel +
                 r.env.steps + 2) + 3) : ℝ≥0) *
             ((1 : ℝ≥0) / 4)) ∧
-      ∃ (Z : _) (draw : _)
-        (budgetPPT : ℕ → Cslib.Crypto.Protocols.UC.Computational.PPTEnvBudget)
-        (budgetRun : ℕ → Cslib.Crypto.Protocols.UC.Computational.RuntimeBudget),
+      ∃ (Z : _) (draw : _) (budgetPPT : ℕ → PPTEnvBudget) (budgetRun : ℕ → RuntimeBudget),
         Z.IsPPT party net ∧
-        (∀ κ, Cslib.Crypto.Protocols.UC.Computational.WithinPPTEnv
-          party net κ (budgetPPT κ) Z draw) ∧
-        (∀ κ, Cslib.Crypto.Protocols.UC.Computational.WithinRuntime
-          party net κ (budgetRun κ) Z draw) ∧
-        (∀ S' κ,
-          Cslib.Crypto.Game.advantage
-            (Cslib.Crypto.Protocols.UC.Computational.sampled
-              (Cslib.Crypto.Protocols.UC.exec X A ∅ Z) draw κ)
-            (Cslib.Crypto.Protocols.UC.Computational.sampled
-              (Cslib.Crypto.Protocols.UC.exec Y S' ∅ Z) draw κ) = (1 : ℝ≥0) / 4) ∧
-        (∀ Φ, ¬ Cslib.Crypto.Protocols.UC.Computational.ConcreteEmulates
-          pPPT pPPT X Y Φ (fun _ _ => (1 : ℝ≥0) / 5)) ∧
-        (∀ Φ, ¬ Cslib.Crypto.Protocols.UC.Computational.ConcreteEmulates
-          pRun pRun X Y Φ (fun _ _ => (1 : ℝ≥0) / 5)) ∧
-        ¬ Cslib.Crypto.Protocols.UC.Computational.EmulatesOn party net
-          (Cslib.Crypto.Protocols.UC.Computational.Profile.all net)
-          (Cslib.Crypto.Protocols.UC.Computational.Profile.all net) X Y := by
+        (∀ κ, WithinPPTEnv party net κ (budgetPPT κ) Z draw) ∧
+        (∀ κ, WithinRuntime party net κ (budgetRun κ) Z draw) ∧
+        (∀ S' κ, Game.advantage (sampled (exec X A ∅ Z) draw κ)
+          (sampled (exec Y S' ∅ Z) draw κ) = (1 : ℝ≥0) / 4) ∧
+        (∀ Φ, ¬ ConcreteEmulates pPPT pPPT X Y Φ (fun _ _ => (1 : ℝ≥0) / 5)) ∧
+        (∀ Φ, ¬ ConcreteEmulates pRun pRun X Y Φ (fun _ _ => (1 : ℝ≥0) / 5)) ∧
+        ¬ EmulatesOn party net (Profile.all net) (Profile.all net) X Y := by
   obtain ⟨X, Y, party, net, A, S, c, d, cN, dN, hc, hd, hcN, hdN, hA, hne,
     hWP, hWR, Z, draw, budgetPPT, budgetRun, hZ, _, _, _, hwithinPPT, _, _, hwithinRun,
     hadv, _, _, hnotCE_ppt, _, hnotCE_run, _, hnotE⟩ :=
-    Cslib.Crypto.Protocols.UC.Computational.exists_ppt_concreteWitness_sharpness
-      2 1 (by decide) (by decide)
+    exists_ppt_concreteWitness_sharpness 2 1 (by decide) (by decide)
   have hquarter : ((1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ 2 = (1 : ℝ≥0) / 4 := by norm_num
   have hlt : ((1 : ℝ≥0) / 5) < ((1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ 2 := by norm_num
   refine ⟨X, Y, party, net, A, S, c, d, cN, dN, hc, hd, hcN, hdN, hA, hne,
@@ -386,124 +367,59 @@ example :
   · simpa only [hquarter] using hWP
   · simpa only [hquarter] using hWR
 
-example :
-    ∃ (X Y : Cslib.Crypto.Protocols.UC.Protocol 1 Bool Bool Unit Unit)
-      (party : Cslib.Crypto.Protocols.UC.WordPort (Fin 1 × Bool) (Option Bool))
-      (net : Cslib.Crypto.Protocols.UC.WordPort
-        (Cslib.Crypto.Protocols.UC.RoutedNetQ 1 Bool Unit)
-        (Cslib.Crypto.Protocols.UC.RoutedNetR Bool Unit))
-      (A S εPPT εRun rPPT rRun Z draw : _),
-      let pPPT := Cslib.Crypto.Protocols.UC.Computational.ConcreteProfile.ofPPTBudget
-        party net (Cslib.Crypto.Protocols.UC.Computational.Profile.all net) (fun _ => 3)
-      let pRun := Cslib.Crypto.Protocols.UC.Computational.ConcreteProfile.ofRuntime
-        party net (Cslib.Crypto.Protocols.UC.Computational.Profile.all net) (fun _ => 3)
-      Cslib.Crypto.Protocols.UC.Adversary.IsPPT A net net ∧
-      Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness
-        pPPT pPPT X Y A S (fun _ r => r) εPPT ∧
-      Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness
-        pRun pRun X Y A S (fun _ r => r) εRun ∧
-      Cslib.Crypto.Protocols.UC.Computational.WithinPPTEnv party net 0 rPPT Z draw ∧
-      Cslib.Crypto.Protocols.UC.Computational.WithinRuntime party net 0 rRun Z draw ∧
-      εPPT 0 rPPT < 1 ∧ εRun 0 rRun < 1 ∧
-      0 < Cslib.Crypto.Game.advantage
-        (Cslib.Crypto.Protocols.UC.Computational.sampled
-          (Cslib.Crypto.Protocols.UC.exec X A ∅ Z) draw 0)
-        (Cslib.Crypto.Protocols.UC.Computational.sampled
-          (Cslib.Crypto.Protocols.UC.exec Y S ∅ Z) draw 0) := by
-  obtain ⟨X, Y, party, net, A, S, εPPT, εRun, rPPT, rRun, Z, draw,
-    hA, hWP, hWR, hwithinPPT, _, hwithinRun, _, hltP, hltR, hpos⟩ :=
-    Cslib.Crypto.Protocols.UC.Computational.exists_ppt_concreteWitness_lt_one
-  exact ⟨X, Y, party, net, A, S, εPPT, εRun, rPPT, rRun, Z, draw,
-    hA, hWP, hWR, hwithinPPT, hwithinRun, hltP, hltR, hpos⟩
-
 example {n : ℕ} {I O N₁ R₁ N₂ R₂ Q R : Type}
     {party : WordPort (Fin n × I) (Option O)}
     {net : WordPort (RoutedNetQ n I N₁) (RoutedNetR O R₁)} {adv : WordPort Q R}
-    {p : Cslib.Crypto.Protocols.UC.Computational.Profile n I O N₁ R₁ Q R}
-    {t : Cslib.Crypto.Protocols.UC.Computational.Profile n I O N₂ R₂ Q R}
-    {pDum : Cslib.Crypto.Protocols.UC.Computational.Profile n I O N₁ R₁
-      (RoutedNetQ n I N₁) (RoutedNetR O R₁)}
-    {tDum : Cslib.Crypto.Protocols.UC.Computational.ConcreteProfile n I O N₂ R₂
-      (RoutedNetQ n I N₁) (RoutedNetR O R₁)
-      Cslib.Crypto.Protocols.UC.Computational.PPTEnvBudget}
+    {p : Profile n I O N₁ R₁ Q R} {t : Profile n I O N₂ R₂ Q R}
+    {pDum : Profile n I O N₁ R₁ (RoutedNetQ n I N₁) (RoutedNetR O R₁)}
+    {tDum : ConcreteProfile n I O N₂ R₂ (RoutedNetQ n I N₁) (RoutedNetR O R₁) PPTEnvBudget}
     {minCapDum : ℕ → ℕ}
     {X : Protocol n I O N₁ R₁} {F : Protocol n I O N₂ R₂}
     {D : ExecAdversary n I O N₂ R₂ (RoutedNetQ n I N₁) (RoutedNetR O R₁)}
-    {A : ExecAdversary n I O N₁ R₁ Q R}
-    {ε_D : ℕ → Cslib.Crypto.Protocols.UC.Computational.PPTEnvBudget → ℝ≥0}
-    (hminDum : Cslib.PolynomiallyBounded minCapDum)
-    (child : Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness
-      (Cslib.Crypto.Protocols.UC.Computational.ConcreteProfile.ofPPTBudget
-        party net pDum minCapDum)
-      tDum X F (dummyAdversary n _ _) D (fun _ r => r) ε_D)
+    {A : ExecAdversary n I O N₁ R₁ Q R} {ε_D : ℕ → PPTEnvBudget → ℝ≥0}
+    (hminDum : PolynomiallyBounded minCapDum)
+    (child : ConcreteWitness (ConcreteProfile.ofPPTBudget party net pDum minCapDum) tDum
+      X F (dummyAdversary n _ _) D (fun _ r => r) ε_D)
     (hA : A.IsPPT net adv)
-    (hAR : Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded A
-      (WordInterface.net net) (WordInterface.net adv))
+    (hAR : Machine.IsReplyBounded A (WordInterface.net net) (WordInterface.net adv))
     (hsim : t.Eligible adv (compSim D A))
-    (hpDum_asym : ∀ C Z, p.tester A C Z → pDum.tester (dummyAdversary n _ _) C
-      (Cslib.Crypto.Protocols.UC.absorbAdversary C A Z))
+    (hpDum_asym : ∀ C Z, p.tester A C Z →
+      pDum.tester (dummyAdversary n _ _) C (absorbAdversary C A Z))
     (ht_asym : ∀ C Z, p.tester A C Z → t.tester (compSim D A) C Z)
-    (hneg : ∀ c d (budget : ℕ → Cslib.Crypto.Protocols.UC.Computational.PPTEnvBudget),
-      Cslib.Crypto.Protocols.UC.Computational.PPTEnvBudget.IsPolynomial budget →
-      Cslib.Crypto.Negligible fun κ => ε_D κ
-        ⟨Cslib.Probability.ControlTime.gluePoly c d
-            (κ + (budget κ).queries + (budget κ).reqLen + minCapDum κ),
-          Cslib.Probability.ControlTime.gluePoly c d
-            (κ + (budget κ).queries + (budget κ).reqLen + minCapDum κ),
+    (hneg : ∀ c d (budget : ℕ → PPTEnvBudget), PPTEnvBudget.IsPolynomial budget →
+      Negligible fun κ => ε_D κ
+        ⟨ControlTime.gluePoly c d (κ + (budget κ).queries + (budget κ).reqLen + minCapDum κ),
+          ControlTime.gluePoly c d (κ + (budget κ).queries + (budget κ).reqLen + minCapDum κ),
           minCapDum κ, (budget κ).auxLen⟩) :
     ∃ (minCap : ℕ → ℕ) (c d cN dN : ℕ),
-      Cslib.PolynomiallyBounded minCap ∧
-      Cslib.Crypto.Protocols.UC.Computational.Witness party adv p t X F A (compSim D A) ∧
-      Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness
-        (ConcreteProfile.ofRuntime party adv p minCap)
+      PolynomiallyBounded minCap ∧
+      Witness party adv p t X F A (compSim D A) ∧
+      ConcreteWitness (ConcreteProfile.ofRuntime party adv p minCap)
         (ConcreteProfile.ofRuntime party adv t minCap) X F A (compSim D A) (fun _ r => r)
         fun κ r => ε_D κ
-          ⟨Cslib.Probability.ControlTime.gluePoly c d
-              (κ + r.env.steps + Cslib.Probability.ControlTime.gluePoly cN dN
+          ⟨ControlTime.gluePoly c d
+              (κ + r.env.steps + ControlTime.gluePoly cN dN
                 (2 * Nat.card (WordInterface.exec party adv).Channel + r.env.steps + 2) +
                 minCapDum κ),
-            Cslib.Probability.ControlTime.gluePoly c d
-              (κ + r.env.steps + Cslib.Probability.ControlTime.gluePoly cN dN
+            ControlTime.gluePoly c d
+              (κ + r.env.steps + ControlTime.gluePoly cN dN
                 (2 * Nat.card (WordInterface.exec party adv).Channel + r.env.steps + 2) +
                 minCapDum κ),
             minCapDum κ, r.auxLen⟩ := by
   obtain ⟨c, d, cR, dR, -, -, -, -, hlift⟩ :=
-    Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness.of_dummy_ppt
-      child hA hAR hsim hpDum_asym ht_asym
-  let minCap : ℕ → ℕ := fun κ => Cslib.Probability.ControlTime.gluePoly cR dR
-    (2 * κ + 2 * minCapDum κ + Nat.card (Finset (Fin n)) + 2)
-  have hpoly : Cslib.PolynomiallyBounded minCap := by
-    change Cslib.PolynomiallyBounded fun κ =>
+    ConcreteWitness.of_dummy_ppt child hA hAR hsim hpDum_asym ht_asym
+  let minCap : ℕ → ℕ := fun κ =>
+    ControlTime.gluePoly cR dR (2 * κ + 2 * minCapDum κ + Nat.card (Finset (Fin n)) + 2)
+  have hpoly : PolynomiallyBounded minCap := by
+    change PolynomiallyBounded fun κ =>
       cR * (2 * κ + 2 * minCapDum κ + Nat.card (Finset (Fin n)) + 2 + 1) ^ dR
-    exact (Cslib.PolynomiallyBounded.const cR).mul
-      ((((((Cslib.PolynomiallyBounded.const 2).mul .id).add
-        ((Cslib.PolynomiallyBounded.const 2).mul hminDum)).add
+    exact (PolynomiallyBounded.const cR).mul
+      ((((((PolynomiallyBounded.const 2).mul .id).add
+        ((PolynomiallyBounded.const 2).mul hminDum)).add
           (.const (Nat.card (Finset (Fin n))))).add (.const 3)).pow dR)
   have hW_ppt := hlift minCap minCap (fun _ => le_rfl) (fun _ => le_rfl)
-  obtain ⟨cN, dN, -, -, hW_run⟩ :=
-    Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness.of_pptBudget_runtime
-      hW_ppt (fun _ => le_rfl)
+  obtain ⟨cN, dN, -, -, hW_run⟩ := ConcreteWitness.of_pptBudget_runtime hW_ppt (fun _ => le_rfl)
   exact ⟨minCap, c, d, cN, dN, hpoly,
-    Cslib.Crypto.Protocols.UC.Computational.ConcreteWitness.toWitness_pptBudget
-      hpoly hW_ppt (hneg c d),
-    hW_run⟩
-
-example {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    {M : ℕ → Finset (Fin n) → Cslib.Crypto.Protocols.UC.Machine I E}
-    {iI : WordInterface I} {iE : WordInterface E}
-    (cert : Cslib.Crypto.Protocols.UC.PPTCertificate M iI iE)
-    {O Q R : Type} {party : WordPort (Fin n × Bool) (Option O)} {control : WordPort Q R}
-    {Z : Cslib.Crypto.Protocols.UC.Environment n Bool O Q R} {draw : Sampler}
-    (hw : Cslib.Crypto.Protocols.UC.Computational.WithinPPTEnv
-      party control 0 ⟨1, 2, 5, 4⟩ Z draw) :
-    (∃ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ ∀ (κ : ℕ) (C : Finset (Fin n)) (s₀ : (M κ C).State),
-      s₀ ∈ (M κ C).init.eval.support →
-      ((cert.codec κ C).enc s₀).length ≤
-        Cslib.Probability.ControlTime.gluePoly c d
-          (2 * κ + Nat.card (Finset (Fin n)) + 2)) ∧
-    Cslib.Crypto.Protocols.UC.Computational.WithinPPTEnv
-      party control 0 ⟨3, 4, 2, 4⟩ Z draw :=
-  ⟨cert.init_length_le,
-    hw.mono_bounds (by decide) (by decide) (by decide) rfl⟩
+    ConcreteWitness.toWitness_pptBudget hpoly hW_ppt (hneg c d), hW_run⟩
 
 end ConcreteUcComputationalTests
