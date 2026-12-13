@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.OraclePlacement
-public import CslibFrontier.Computability.QueryComplexity.Quantum.XorOracle
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Compressed
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.TypedLayout
 
 /-!
 # Placing a table and a caller in the joint register
@@ -24,7 +25,7 @@ namespace Cslib.Crypto.Protocols.UC.Quantum.OracleLayout
 open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quantum.OracleHistory
   Matrix Finset
 
-open Cslib.Quantum.TableRegister hiding valueProj
+open Cslib.Quantum.TableRegister
 
 open scoped Kronecker
 
@@ -157,7 +158,8 @@ theorem eq_xorPerm_iff (f : (Fin a → Bool) → Fin n → Bool) (y z : Fin (a +
     rw [← BitString.append_fstBits_sndBits y, h1, h2, xorPerm_apply]
 
 private theorem xorCtrl_unit_apply (o : Option (Fin n → Bool)) (y z : Fin n → Bool) :
-    xorCtrl Unit n o (y, ()) (z, ()) = if y = z + o.getD (fun _ => false) then 1 else 0 := by
+    typedXorCtrl Unit (Function.Embedding.refl (Fin n → Bool)) o (y, ()) (z, ()) =
+      if y = z + o.getD (fun _ => false) then 1 else 0 := by
   have hxor : ∀ v : Fin n → Bool, ((fun i => Bool.xor (y i) (v i)) = z) ↔ y = z + v := by
     intro v
     simp only [funext_iff, Pi.add_apply]
@@ -167,17 +169,18 @@ private theorem xorCtrl_unit_apply (o : Option (Fin n → Bool)) (y z : Fin n �
     have h0 : z + (fun _ => false : Fin n → Bool) = z := funext fun i => by
       simp only [Pi.add_apply]
       cases z i <;> rfl
-    simp only [Option.getD_none, h0, xorCtrl, Option.elim_none, Matrix.one_apply, Prod.mk.injEq,
-      and_true]
+    simp only [Option.getD_none, h0, typedXorCtrl, Option.elim_none, Matrix.one_apply,
+      Prod.mk.injEq, and_true]
   | some v =>
-    rw [xorCtrl, Option.elim_some, kronecker_apply, xorMat_apply, Matrix.one_apply_eq, mul_one,
+    rw [typedXorCtrl, Option.elim_some, kronecker_apply, xorMat_apply, Matrix.one_apply_eq, mul_one,
       Option.getD_some]
     exact if_congr (hxor v) rfl rfl
 
 /-- **The query to a database is an XOR gate**: on the address and output wires, the classical
 query to `b` with `xorCtrl` is the XOR oracle gate of the database's answers. -/
 theorem dbQuery_submatrix_addrOutEquiv (addr : (Fin a → Bool) → Option X) (b : DenseDB X n) :
-    (dbQuery (V := fun _ : X => Fin n → Bool) addr (fun _ _ => xorCtrl Unit n) (fun _ => 1)
+    (dbQuery (V := fun _ : X => Fin n → Bool) addr
+        (fun _ _ => typedXorCtrl Unit (Function.Embedding.refl _)) (fun _ => 1)
         b).submatrix (addrOutEquiv a n) (addrOutEquiv a n) =
       (xorGate (dbAnswer addr b) : Matrix (Fin (a + n) → Bool) (Fin (a + n) → Bool) ℂ) := by
   ext y z
@@ -201,7 +204,8 @@ noncomputable def dbQueryGate (addr : (Fin a → Bool) → Option X) (b : DenseD
 
 theorem coe_dbQueryGate (addr : (Fin a → Bool) → Option X) (b : DenseDB X n) :
     (dbQueryGate addr b : Matrix (Fin (a + n) → Bool) (Fin (a + n) → Bool) ℂ) =
-      (dbQuery (V := fun _ : X => Fin n → Bool) addr (fun _ _ => xorCtrl Unit n) (fun _ => 1)
+      (dbQuery (V := fun _ : X => Fin n → Bool) addr
+        (fun _ _ => typedXorCtrl Unit (Function.Embedding.refl _)) (fun _ => 1)
         b).submatrix (addrOutEquiv a n) (addrOutEquiv a n) :=
   (dbQuery_submatrix_addrOutEquiv addr b).symm
 
@@ -391,9 +395,9 @@ theorem Avoids.offSD_assemble_eq_iff (hι : L.Avoids ι) (zW zW' : Fin (Wires.ca
 
 section QueryWires
 
-variable [Fintype X] [LinearOrder X] {a : ℕ} {aw : Fin a ↪ W} {ow : Fin n ↪ W}
+variable [Fintype X] {a : ℕ} {aw : Fin a ↪ W} {ow : Fin n ↪ W}
 
-omit [Wires W] [LinearOrder X] in
+omit [Wires W] in
 variable (L) in
 /-- The address and output wires of the query gate on `V` are the program's wires `aw ++ ow`,
 moved by `ι`. -/
@@ -409,7 +413,6 @@ theorem queryEmb_castAdd (hq : L.QueryWires (aw.trans ι) (ow.trans ι)) (i : Fi
     rw [appendEmb_natAdd, appendEmb_natAdd]
     rfl
 
-omit [LinearOrder X] in
 /-- **The positions of the query gate on `V`** are those of the program's address and output
 wires and all the database wires. -/
 theorem exists_queryPos_iff (hq : L.QueryWires (aw.trans ι) (ow.trans ι))
@@ -450,34 +453,19 @@ abbrev callerBits {B : Type} (p : ClosedDev W Ref × B) : Fin (Wires.card W) →
 /-- Reference component in a basis coordinate of the device and an oracle database. -/
 abbrev callerRef {B : Type} (p : ClosedDev W Ref × B) : Ref := p.1.2
 
-/-- **The embedding of the basis states** of the program's register with the reference, next to a
-database, into the register of `V`: the program's wires on `ι`, the database on the database wires
-in the dense layout, and every other wire `0`. -/
+/-- Embed the caller and its reference with an empty database and zero scratch. -/
 @[expose]
-noncomputable def bridgeEmb (hι : L.Avoids ι) :
-    ClosedDev W Ref × DenseDB X n ↪ ClosedDev V Ref where
-  toFun p :=
-    (L.assemble ι (callerBits (W := W) Ref p) (dbEmbed X n p.2),
-      callerRef (W := W) Ref p)
+noncomputable def devEmb (L : DBLayout V X n) (ι : W ↪ V) : ClosedDev W Ref ↪ ClosedDev V Ref where
+  toFun d := (L.assemble ι d.1 (dbEmbed X n fun _ => none), d.2)
   inj' := by
-    rintro ⟨⟨z, r⟩, b⟩ ⟨⟨z', r'⟩, b'⟩ h
-    simp only [Prod.mk.injEq] at h
-    obtain ⟨h1, rfl⟩ := h
-    have hz : z = z' := by
-      rw [← L.assemble_comp_progPos ι z (dbEmbed X n b), h1, L.assemble_comp_progPos]
-    have hb : b = b' := (dbEmbed X n).injective (by
-      rw [← hι.dbWires_assemble z (dbEmbed X n b), h1, hι.dbWires_assemble])
-    rw [hz, hb]
+    rintro ⟨z, r⟩ ⟨z', r'⟩ h
+    obtain ⟨hz, rfl⟩ := Prod.mk.inj h
+    have he := congrArg (fun y => y ∘ progPos ι) hz
+    simp only [assemble_comp_progPos] at he
+    exact Prod.ext he rfl
 
-/-- The program's register alone: `ψ` on the wires `ι`, every other wire `0`. -/
-@[expose]
-noncomputable def devEmb (hι : L.Avoids ι) : ClosedDev W Ref ↪ ClosedDev V Ref where
-  toFun d := bridgeEmb Ref hι (d, fun _ => none)
-  inj' _ _ h := congrArg Prod.fst ((bridgeEmb Ref hι).injective h)
+variable [Fintype X] [Fintype Ref] [DecidableEq Ref]
 
-variable [Fintype X] [LinearOrder X] [Fintype Ref] [DecidableEq Ref]
-
-omit [LinearOrder X] in
 variable (L) in
 /-- The scratch measurement with outcome `v` followed by the reset `xorConstGate v`, under the read
 splitting: `|0⟩⟨v|` on the scratch. -/

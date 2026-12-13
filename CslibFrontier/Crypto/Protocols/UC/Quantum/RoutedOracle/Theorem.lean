@@ -28,7 +28,7 @@ namespace Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle
 open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quantum.OracleHistory
   Cslib.Crypto.Protocols.UC.Quantum.OracleLayout Matrix Finset
 
-open Cslib.Quantum.TableRegister hiding valueProj
+open Cslib.Quantum.TableRegister
 
 variable {X : Type} [Fintype X] [DecidableEq X] {A : X → Type} [∀ x, Fintype (A x)]
   [∀ x, Nonempty (A x)] [∀ x, DecidableEq (A x)] {n : ℕ}

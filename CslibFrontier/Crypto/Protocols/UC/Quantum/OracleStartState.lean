@@ -69,7 +69,7 @@ theorem zeroExtend_pureDeviceState {a : ℕ} (b : ℕ) (ψ : EuclideanSpace ℂ 
     rw [densityConj_pureState, toEuclideanLin_embedMatrix_zeroIndex]
   · rfl
 
-theorem wires_equiv_inl {A B : Type} [Wires A] [Wires B] (w : A) :
+private theorem wires_equiv_inl {A B : Type} [Wires A] [Wires B] (w : A) :
     Wires.equiv (W := A ⊕ B) (Sum.inl w) = Fin.castAdd (Wires.card B) (Wires.equiv w) :=
   rfl
 
@@ -116,7 +116,7 @@ omit [Fintype Ref] [DecidableEq Ref] in
 /-- **The program's register alone, in the compressed oracle's joint register**: its wires
 first, every other wire `0`. -/
 private theorem devEmb_progEmb (zW : Fin (Wires.card (WZ ⊕ Empty)) → Bool) (r : Ref) :
-    DBLayout.devEmb Ref (avoids_progEmb L WZ) (zW, r) =
+    DBLayout.devEmb Ref (jointLayout L WZ) (progEmb WZ) (zW, r) =
       (zeroIndex (Wires.card O)
         (fun i : Fin (Wires.card WZ) => zW (Fin.castAdd 0 i)), r) := by
   refine Prod.ext ?_ rfl
@@ -144,7 +144,7 @@ private theorem devEmb_progEmb (zW : Fin (Wires.card (WZ ⊕ Empty)) → Bool) (
 oracle's (empty) register, embedded with every other wire `0`, is the program's state with the
 compressed oracle's register at `0`. -/
 theorem embedVec_devEmb_zeroExtVec (ψ : EuclideanSpace ℂ (ClosedDev WZ Ref)) :
-    embedVec (DBLayout.devEmb Ref (avoids_progEmb L WZ))
+    embedVec (DBLayout.devEmb Ref (jointLayout L WZ) (progEmb WZ))
         (zeroExtVec (Wires.card Empty) ψ) =
       zeroExtVec (Wires.card O) ψ := by
   ext ⟨z, r⟩
@@ -152,7 +152,7 @@ theorem embedVec_devEmb_zeroExtVec (ψ : EuclideanSpace ℂ (ClosedDev WZ Ref)) 
   · obtain ⟨x, rfl⟩ := hz
     have h1 : ((zeroIndex (Wires.card O) x, r) :
         ClosedDev (WZ ⊕ O) Ref) =
-        DBLayout.devEmb Ref (avoids_progEmb L WZ)
+        DBLayout.devEmb Ref (jointLayout L WZ) (progEmb WZ)
           (zeroIndex (Wires.card Empty) x, r) := by
       rw [devEmb_progEmb]
       congr 2

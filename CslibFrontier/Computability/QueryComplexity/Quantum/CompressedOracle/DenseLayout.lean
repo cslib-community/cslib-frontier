@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Database
-public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Compressed
 
 /-!
 # Embedding a finite register into a fixed number of wires
@@ -21,6 +20,8 @@ database layout uses a flag and a fixed-width payload at every address.
 public section
 
 namespace Cslib.Quantum.CompressedOracle
+
+open TableRegister (atRegister)
 
 open Matrix Finset
 
@@ -54,10 +55,12 @@ noncomputable def embedOp (M : Matrix A A ℂ) : Matrix W W ℂ :=
   blockEmbed e M 1
 
 /-- The restriction of a vector on `W` to the range of `e`. -/
+@[expose]
 def restrictVec (φ : EuclideanSpace ℂ W) : EuclideanSpace ℂ A :=
   WithLp.toLp 2 fun a => φ.ofLp (e a)
 
 /-- The restriction of a vector on `W` to the complement of the range of `e`. -/
+@[expose]
 def complVec (φ : EuclideanSpace ℂ W) : EuclideanSpace ℂ (EmbCompl e) :=
   WithLp.toLp 2 fun c => φ.ofLp c.val
 
@@ -211,16 +214,6 @@ theorem toEuclideanLin_embedVec_of_apply {B : Matrix W W ℂ} {M : Matrix A A �
 
 end Embed
 
-section Pi
-
-/-- One embedding per register gives an embedding of the tables. -/
-@[expose]
-def piEmbed {X : Type*} {A W : X → Type*} (e : ∀ x, A x ↪ W x) :
-    ((x : X) → A x) ↪ ((x : X) → W x) :=
-  Function.Embedding.piCongrRight e
-
-end Pi
-
 section Layout
 
 variable (n : ℕ)
@@ -273,7 +266,7 @@ abbrev DenseWires : Type _ := X → Fin (n + 1) → Bool
 /-- **The database layout**, one register layout per address. -/
 @[expose]
 def dbEmbed : DenseDB X n ↪ DenseWires X n :=
-  piEmbed fun _ => regEmbed n
+  Function.Embedding.piCongrRight fun _ => regEmbed n
 
 variable {X n}
 
@@ -377,20 +370,6 @@ theorem query_mem_unitaryGroup {X : Type*} [Fintype X] [DecidableEq X] {V : X �
 
 end Unitary
 
-section Query
-
-variable {X : Type*} [Fintype X] [DecidableEq X] {Ctrl : Type*} [Fintype Ctrl] [DecidableEq Ctrl]
-  (R : Type*) [Fintype R] [DecidableEq R] (n : ℕ)
-
-/-- The controlled operator of the XOR oracle on the device `(Fin n → Bool) × R`: the value
-`some v` XORs `v` into the output wires, and `⊥` does nothing. -/
-@[expose]
-noncomputable def xorCtrl (o : Option (Fin n → Bool)) :
-    Matrix ((Fin n → Bool) × R) ((Fin n → Bool) × R) ℂ :=
-  o.elim 1 fun v => xorMat v ⊗ₖ (1 : Matrix R R ℂ)
-
-end Query
-
 section ScratchBlock
 
 variable {S B : Type*}
@@ -436,45 +415,6 @@ theorem scratchBlock_compressedQuery {V : Type*} [Fintype V] [DecidableEq V]
     valueControlled, scratchBlock_blockDiagonal]
 
 end ScratchBlock
-
-section WireRegister
-
-variable {X : Type*} [DecidableEq X] {Y : Type*} {D : Type*}
-
-variable (D) in
-/-- Split register `x` off the wires: `D × (X → Y) ≃ (D × Y) × (the other registers)`. -/
-@[expose]
-def wireSplitAt (x : X) : D × (X → Y) ≃ (D × Y) × ({y // y ≠ x} → Y) :=
-  ((Equiv.refl D).prodCongr (Equiv.piSplitAt x fun _ => Y)).trans
-    (Equiv.prodAssoc D Y _).symm
-
-@[simp] theorem wireSplitAt_apply (x : X) (i : D × (X → Y)) :
-    wireSplitAt D x i = ((i.1, i.2 x), fun y : {y // y ≠ x} => i.2 y) :=
-  rfl
-
-variable [Fintype X] [DecidableEq Y]
-
-/-- The operator `M` on `D × Y`, placed on the device and the wires of register `x`, as `M ⊗ 1` on
-the other registers. -/
-@[expose]
-def atWireRegister (x : X) (M : Matrix (D × Y) (D × Y) ℂ) :
-    Matrix (D × (X → Y)) (D × (X → Y)) ℂ :=
-  (M ⊗ₖ (1 : Matrix ({y // y ≠ x} → Y) ({y // y ≠ x} → Y) ℂ)).submatrix (wireSplitAt D x)
-    (wireSplitAt D x)
-
-theorem atWireRegister_apply (x : X) (M : Matrix (D × Y) (D × Y) ℂ) (i j : D × (X → Y)) :
-    atWireRegister x M i j =
-      if ∀ y, y ≠ x → i.2 y = j.2 y then M (i.1, i.2 x) (j.1, j.2 x) else 0 := by
-  simp only [atWireRegister, submatrix_apply, wireSplitAt_apply, kronecker_apply, Matrix.one_apply]
-  by_cases h : ∀ y, y ≠ x → i.2 y = j.2 y
-  · have he : (fun y : {y // y ≠ x} => i.2 y) = fun y : {y // y ≠ x} => j.2 y :=
-      funext fun y => h y.val y.property
-    rw [ite_eq_left he, ite_eq_left h, mul_one]
-  · have he : (fun y : {y // y ≠ x} => i.2 y) ≠ fun y : {y // y ≠ x} => j.2 y :=
-      fun he => h fun y hy => congrFun he ⟨y, hy⟩
-    rw [ite_eq_right he, ite_eq_right h, mul_zero]
-
-end WireRegister
 
 section Gates
 

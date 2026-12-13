@@ -7,6 +7,7 @@ Authors: Peter Rindal
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Quantum.TableRegister
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Register
 
 /-!
@@ -19,6 +20,8 @@ A query selects one address coherently and applies its compressed operation. The
 public section
 
 namespace Cslib.Quantum.CompressedOracle
+
+open TableRegister
 
 open Matrix Finset
 
@@ -35,46 +38,6 @@ variable (V) in
 /-- The database basis: register `x` holds `none` (the empty symbol `⊥`) or a value `some v`. -/
 abbrev Database := (x : X) → Option (V x)
 
-variable (Dev) in
-/-- Split register `x` off: `Dev × Database V ≃ (Dev × Option (V x)) × (the other registers)`. -/
-@[expose]
-def splitAt (x : X) :
-    Dev × Database V ≃ (Dev × Option (V x)) × ((y : {y // y ≠ x}) → Option (V y)) :=
-  ((Equiv.refl Dev).prodCongr (Equiv.piSplitAt x fun y => Option (V y))).trans
-    (Equiv.prodAssoc Dev (Option (V x)) _).symm
-
-omit [Fintype X] [∀ x, DecidableEq (V x)] in
-@[simp] theorem splitAt_apply (x : X) (i : Dev × Database V) :
-    splitAt Dev x i = ((i.1, i.2 x), fun y : {y // y ≠ x} => i.2 y) :=
-  rfl
-
-/-- The operator `M` on `Dev × Option (V x)`, placed on `Dev × Database V` as `M ⊗ 1` on the other
-registers. -/
-@[expose]
-def atRegister (x : X) (M : Matrix (Dev × Option (V x)) (Dev × Option (V x)) ℂ) :
-    Matrix (Dev × Database V) (Dev × Database V) ℂ :=
-  (M ⊗ₖ (1 : Matrix ((y : {y // y ≠ x}) → Option (V y)) ((y : {y // y ≠ x}) → Option (V y)) ℂ)
-    ).submatrix (splitAt Dev x) (splitAt Dev x)
-
-theorem atRegister_apply (x : X) (M : Matrix (Dev × Option (V x)) (Dev × Option (V x)) ℂ)
-    (i j : Dev × Database V) :
-    atRegister x M i j =
-      if ∀ y, y ≠ x → i.2 y = j.2 y then M (i.1, i.2 x) (j.1, j.2 x) else 0 := by
-  simp only [atRegister, submatrix_apply, splitAt_apply, kronecker_apply, Matrix.one_apply]
-  by_cases h : ∀ y, y ≠ x → i.2 y = j.2 y
-  · have he : (fun y : {y // y ≠ x} => i.2 y) = fun y : {y // y ≠ x} => j.2 y :=
-      funext fun y => h y.val y.property
-    rw [ite_eq_left he, ite_eq_left h, mul_one]
-  · have he : (fun y : {y // y ≠ x} => i.2 y) ≠ fun y : {y // y ≠ x} => j.2 y :=
-      fun he => h fun y hy => congrFun he ⟨y, hy⟩
-    rw [ite_eq_right he, ite_eq_right h, mul_zero]
-
-/-- `atRegister` multiplies. -/
-theorem atRegister_mul [∀ x, Fintype (V x)] [Fintype Dev] (x : X)
-    (M N : Matrix (Dev × Option (V x)) (Dev × Option (V x)) ℂ) :
-    atRegister x (M * N) = atRegister x M * atRegister x N := by
-  rw [atRegister, atRegister, atRegister, submatrix_mul_equiv, ← mul_kronecker_mul, one_mul]
-
 /-- **The bridge to the table register**: an operator `1 ⊗ M` on `Dev × Option (V x)` that does not
 touch the device is `Cslib.Quantum.TableRegister.onRegister x M`, for the registers
 `W x = Option (V x)` of the database. -/
@@ -88,7 +51,8 @@ theorem atRegister_one_kronecker [DecidableEq Dev] (x : X)
     Function.update_eq_iff, true_and]
   split_ifs <;> simp
 
-/-- **The compressed-oracle query** `O_{XYD}` of the paper's eq. (7), on
+/-- **The compressed-oracle query** `O_{XYD}` generalizes Eq. (7) of Don et al.
+[DonFehrMajenzSchaffner2022] to
 `Ctrl × (Dev × Database V)`. The control `c` is decoded to an address by `addr`. On an address `x`
 it applies `(1 ⊗ F) C (1 ⊗ F)` to the output wires and register `x`, with `C c x o` the unitary that
 the value `o` of register `x` applies to the output wires; on a control with no address it applies
@@ -159,6 +123,8 @@ end Init
 end Cslib.Quantum.CompressedOracle
 
 namespace Cslib.Quantum.CompressedOracle
+
+open TableRegister
 
 open Matrix Finset
 

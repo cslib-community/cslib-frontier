@@ -252,7 +252,7 @@ end Placed
 
 section Functionals
 
-variable {V : Type} [Wires V] {Ref : Type} [Fintype Ref] [DecidableEq Ref] {Ξ : Type} [Fintype Ξ]
+variable {V : Type} [Wires V] {Ref : Type} [Fintype Ref] [DecidableEq Ref]
   {α : Type}
 
 omit [Fintype Ref] in

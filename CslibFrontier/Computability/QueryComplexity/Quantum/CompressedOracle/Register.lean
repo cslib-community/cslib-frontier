@@ -7,10 +7,7 @@ Authors: Peter Rindal
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Quantum.TableRegister
-public import Mathlib.Analysis.InnerProductSpace.Adjoint
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
-public import Mathlib.LinearAlgebra.Matrix.Permutation
 public import Mathlib.LinearAlgebra.UnitaryGroup
 public import CslibFrontier.Crypto.Quantum.QROM.CompressedOracleLocal
 
@@ -107,7 +104,7 @@ theorem F_toEuclideanLin [Nonempty V] (φ : EuclideanSpace ℂ (Option V)) :
 theorem F_mul_self [Nonempty V] : F V * F V = 1 := by
   apply Matrix.toEuclideanLin.injective
   ext1 φ
-  rw [toEuclideanLin_mul_apply, F_toEuclideanLin, F_toEuclideanLin,
+  rw [Matrix.toLpLin_mul_same, LinearMap.comp_apply, F_toEuclideanLin, F_toEuclideanLin,
     Cslib.Crypto.QROM.localDecomp_involutive, Matrix.toLpLin_one, LinearMap.id_apply]
 
 /-- `F` is unitary. -/
@@ -126,8 +123,8 @@ def valueControlled (C : Option V → Matrix Dev Dev ℂ) :
   blockDiagonal C
 
 variable (V) in
-/-- The compressed-oracle query `O = (1 ⊗ F) C (1 ⊗ F)`, the paper's eq. (7) with the CNOT
-replaced by the controlled operator `C`. -/
+/-- The compressed-oracle query `O = (1 ⊗ F) C (1 ⊗ F)`, generalizing Eq. (7) of Don et al.
+[DonFehrMajenzSchaffner2022] by replacing CNOT with the controlled operator `C`. -/
 @[expose]
 noncomputable def compressedQuery (C : Option V → Matrix Dev Dev ℂ) :
     Matrix (Dev × Option V) (Dev × Option V) ℂ :=

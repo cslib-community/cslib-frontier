@@ -25,7 +25,7 @@ namespace Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle
 open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quantum.OracleHistory
   Cslib.Crypto.Protocols.UC.Quantum.OracleLayout Matrix Finset
 
-open Cslib.Quantum.TableRegister hiding valueProj
+open Cslib.Quantum.TableRegister
 
 open scoped Kronecker NNReal ENNReal
 

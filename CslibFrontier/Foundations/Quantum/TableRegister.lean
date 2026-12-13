@@ -45,6 +45,53 @@ variable {X : Type*} {W : X → Type*} {D : Type*}
 /-- The **tables**: one basis state `T x` of the register `W x` for every address `x`. -/
 abbrev Table (W : X → Type*) : Type _ := (x : X) → W x
 
+section Placement
+
+variable {Dev : Type*} [DecidableEq X]
+
+variable (Dev) in
+/-- Split register `x` off: `Dev × Table W ≃ (Dev × W x) × (the other registers)`. -/
+@[expose]
+def splitAt (x : X) :
+    Dev × Table W ≃ (Dev × W x) × ((y : {y // y ≠ x}) → W y) :=
+  ((Equiv.refl Dev).prodCongr (Equiv.piSplitAt x W)).trans
+    (Equiv.prodAssoc Dev (W x) _).symm
+
+@[simp] theorem splitAt_apply (x : X) (i : Dev × Table W) :
+    splitAt (W := W) Dev x i = ((i.1, i.2 x), fun y : {y // y ≠ x} => i.2 y) :=
+  rfl
+
+variable [Fintype X] [∀ x, DecidableEq (W x)]
+
+/-- The operator `M` on `Dev × W x`, placed on `Dev × Table W` as `M ⊗ 1` on the other
+registers. -/
+@[expose]
+def atRegister (x : X) (M : Matrix (Dev × W x) (Dev × W x) ℂ) :
+    Matrix (Dev × Table W) (Dev × Table W) ℂ :=
+  (M ⊗ₖ (1 : Matrix ((y : {y // y ≠ x}) → W y) ((y : {y // y ≠ x}) → W y) ℂ)
+    ).submatrix (splitAt Dev x) (splitAt Dev x)
+
+theorem atRegister_apply (x : X) (M : Matrix (Dev × W x) (Dev × W x) ℂ)
+    (i j : Dev × Table W) :
+    atRegister (W := W) x M i j =
+      if ∀ y, y ≠ x → i.2 y = j.2 y then M (i.1, i.2 x) (j.1, j.2 x) else 0 := by
+  simp only [atRegister, submatrix_apply, splitAt_apply, kronecker_apply, Matrix.one_apply]
+  by_cases h : ∀ y, y ≠ x → i.2 y = j.2 y
+  · have he : (fun y : {y // y ≠ x} => i.2 y) = fun y : {y // y ≠ x} => j.2 y :=
+      funext fun y => h y.val y.property
+    rw [ite_eq_left he, ite_eq_left h, mul_one]
+  · have he : (fun y : {y // y ≠ x} => i.2 y) ≠ fun y : {y // y ≠ x} => j.2 y :=
+      fun he => h fun y hy => congrFun he ⟨y, hy⟩
+    rw [ite_eq_right he, ite_eq_right h, mul_zero]
+
+/-- `atRegister` multiplies. -/
+theorem atRegister_mul [∀ x, Fintype (W x)] [Fintype Dev] (x : X)
+    (M N : Matrix (Dev × W x) (Dev × W x) ℂ) :
+    atRegister (W := W) x (M * N) = atRegister x M * atRegister x N := by
+  rw [atRegister, atRegister, atRegister, submatrix_mul_equiv, ← mul_kronecker_mul, one_mul]
+
+end Placement
+
 section Tables
 
 variable [Fintype X] [DecidableEq X] [∀ x, DecidableEq (W x)]
@@ -200,17 +247,6 @@ theorem onRegister_commute_onDevice (x : X) (M : Matrix (W x) (W x) ℂ) (G : Ma
     Matrix.one_mul, Matrix.mul_one, Matrix.one_mul, Matrix.mul_one]
 
 end Register
-
-section ValueProj
-
-variable [Fintype X] [∀ x, DecidableEq (W x)] [DecidableEq D]
-
-/-- The **value projector** onto the tables with `T x = v`. -/
-@[expose]
-def valueProj (x : X) (v : W x) : Matrix (D × Table W) (D × Table W) ℂ :=
-  ctrl fun T => if T x = v then 1 else 0
-
-end ValueProj
 
 end TableRegister
 

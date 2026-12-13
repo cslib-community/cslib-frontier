@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.TableRegister
-import Mathlib.Analysis.InnerProductSpace.Adjoint
 
 /-!
 # Uniform table vectors and their slices

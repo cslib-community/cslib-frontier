@@ -68,7 +68,7 @@ variable {X : Type*} {V : X → Type*} {w : ℕ}
 wires. -/
 @[expose]
 def typedDbEmbed (enc : (x : X) → V x ↪ (Fin w → Bool)) : Database V ↪ DenseWires X w :=
-  piEmbed fun x => typedRegEmbed (enc x)
+  Function.Embedding.piCongrRight fun x => typedRegEmbed (enc x)
 
 @[simp] theorem typedDbEmbed_apply (enc : (x : X) → V x ↪ (Fin w → Bool)) (b : Database V)
     (x : X) : typedDbEmbed enc b x = typedRegEmbed (enc x) (b x) :=

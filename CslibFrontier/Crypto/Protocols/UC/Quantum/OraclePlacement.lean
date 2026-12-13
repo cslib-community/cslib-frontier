@@ -27,21 +27,6 @@ open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quan
 
 open scoped Kronecker
 
-section WireSplit
-
-variable {I : Type} [Fintype I] {N : ℕ}
-
-/-- Splitting a bit string of `N` wires into its restriction to the wires `E` and its values on
-the other wires. -/
-@[expose]
-noncomputable def wireSplit (E : I ↪ Fin N) :
-    (Fin N → Bool) ≃ (I → Bool) × ({j // ¬∃ i, E i = j} → Bool) :=
-  (Equiv.piEquivPiSubtypeProd (fun j => ∃ i, E i = j) fun _ => Bool).trans
-    (Equiv.prodCongr (Equiv.arrowCongr (Equiv.ofInjective E E.injective).symm (Equiv.refl _))
-      (Equiv.refl _))
-
-end WireSplit
-
 section GateSplit
 
 variable {V : Type} [Wires V] (Ref : Type)
@@ -125,7 +110,10 @@ other wires with the reference. -/
 @[expose]
 noncomputable def readSplit :
     ClosedDev V Ref ≃ ((Fin n → Bool) × DenseWires X n) × ((L.OffSD → Bool) × Ref) :=
-  ((wireSplit L.sdPos).prodCongr (Equiv.refl Ref)).trans <|
+  let split := (Equiv.piEquivPiSubtypeProd (fun j => ∃ i, L.sdPos i = j) fun _ => Bool).trans
+    (Equiv.prodCongr (Equiv.arrowCongr (Equiv.ofInjective L.sdPos L.sdPos.injective).symm
+      (Equiv.refl _)) (Equiv.refl _))
+  (split.prodCongr (Equiv.refl Ref)).trans <|
     (Equiv.prodAssoc _ _ _).trans <|
       ((Equiv.sumArrowEquivProdArrow _ _ _).trans
         ((Equiv.refl _).prodCongr (Equiv.curry _ _ _))).prodCongr (Equiv.refl _)
@@ -219,7 +207,7 @@ theorem keepsDB_placedOutcome {k : ℕ} (w : Fin k ↪ V) (v : Fin k → Bool) :
   · rw [diagonal_apply_ne _ hzz, zero_mul] at h
     exact absurd rfl h
 
-variable [Fintype Ref] [LinearOrder X]
+variable [Fintype Ref]
 
 /-- **`k`-sparsity** on the register: the vector vanishes where the decoded database has more than
 `k` non-empty registers. -/

@@ -30,7 +30,7 @@ namespace Cslib.Crypto.Protocols.UC.Quantum.OracleLayout.DBLayout
 open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quantum.OracleHistory
   Matrix Finset
 
-open Cslib.Quantum.TableRegister hiding valueProj
+open Cslib.Quantum.TableRegister
 
 open scoped Kronecker
 
@@ -102,7 +102,7 @@ theorem norm_typedBridge (hι : L.Avoids ι) (φ : EuclideanSpace ℂ (ClosedDev
 
 /-- The uniform table maps to the empty database with zero scratch. -/
 theorem typedBridge_allPlus (hι : L.Avoids ι) (ψ : EuclideanSpace ℂ (ClosedDev W Ref)) :
-    typedBridge Ref enc hι (PurifiedOracle.allPlus ψ) = embedVec (devEmb Ref hι) ψ := by
+    typedBridge Ref enc hι (PurifiedOracle.allPlus ψ) = embedVec (devEmb Ref L ι) ψ := by
   change embedVec _ ((J _ A).toEuclideanLin _) = _
   rw [J_allPlus, initDB]
   exact embedVec_prodState_single _ _ _ (fun _ => rfl) ψ
@@ -261,7 +261,8 @@ private theorem coe_encodedDbQueryGate (addr : (Fin a → Bool) → Option X) (b
   cases hc : addr c with
   | none => rfl
   | some x =>
-    change xorCtrl Unit n ((b x).map (enc x)) = typedXorCtrl Unit (enc x) (b x)
+    change typedXorCtrl Unit (Function.Embedding.refl _) ((b x).map (enc x)) =
+      typedXorCtrl Unit (enc x) (b x)
     cases b x <;> rfl
 
 omit [Fintype X] [DecidableEq X] [∀ x, Fintype (A x)] [∀ x, DecidableEq (A x)]
@@ -358,10 +359,9 @@ private theorem placedGate_typedQuery_compl (hι : L.Avoids ι)
       exact L.queryWiresEquiv_comp_queryEmb _ _ hq zc
   · exact absurd (zero_mul _) hne
 
-/-- The query step in the execution proof lifts the intertwining identity of
-[DonFehrMajenzSchaffner2022, Theorem 4.3.1] to the wire layout. The gate
-`typedQueryGate enc addr` on the program's address and output wires and the database maps `Jw φ` to
-`Jw` of the table query gate, controlled by the table. -/
+/-- One step toward the exact execution law. The placed query carries the embedded state
+to the embedding of the table query result. This is the wire-level identity used here to
+obtain a routed analogue of Don et al. [DonFehrMajenzSchaffner2022, Theorem 4.3, part 1]. -/
 theorem typedBridge_query (hι : L.Avoids ι) (hq : L.QueryWires (aw.trans ι) (ow.trans ι))
     (addr : (Fin a → Bool) → Option X)
     (φ : EuclideanSpace ℂ (ClosedDev W Ref × Table A)) :

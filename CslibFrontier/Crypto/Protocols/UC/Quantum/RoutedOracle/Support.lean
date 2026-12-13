@@ -39,6 +39,11 @@ omit [DecidableEq X] [∀ x, Nonempty (A x)] in
 def sparseBasis (t : ℕ) : Finset (DenseWires X n) :=
   (univ.filter fun b : Database A => dbSize b ≤ t).map (typedDbEmbed enc)
 
+omit [∀ x, DecidableEq (A x)] [∀ x, Nonempty (A x)] in
+theorem mem_sparseBasis (t : ℕ) (w : DenseWires X n) :
+    w ∈ sparseBasis enc t ↔ ∃ b : Database A, dbSize b ≤ t ∧ typedDbEmbed enc b = w := by
+  simp [sparseBasis]
+
 private def assembleCells (S : Finset X) (v : (x : S) → A x.val) : Database A :=
   fun x => if hx : x ∈ S then some (v ⟨x, hx⟩) else none
 
@@ -261,7 +266,7 @@ theorem support_link (addr : (Fin a → Bool) → Option X)
   refine ⟨(avoids_progEmb W).scrBits_assemble _ _, ?_⟩
   change (jointLayout W).dbWires ((jointLayout W).assemble (progEmb W) d.1 (typedDbEmbed enc b)) ∈ _
   rw [(avoids_progEmb W).dbWires_assemble]
-  exact mem_map.mpr ⟨b, mem_filter.mpr ⟨mem_univ _, hsize⟩, rfl⟩
+  exact (mem_sparseBasis enc t _).2 ⟨b, hsize, rfl⟩
 
 end Link
 

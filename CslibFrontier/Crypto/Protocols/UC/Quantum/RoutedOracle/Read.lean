@@ -29,7 +29,7 @@ namespace Cslib.Crypto.Protocols.UC.Quantum.OracleLayout.DBLayout
 open Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib.Crypto.Protocols.UC.Quantum.OracleHistory
   Matrix Finset
 
-open Cslib.Quantum.TableRegister hiding valueProj
+open Cslib.Quantum.TableRegister
 
 open scoped Kronecker
 
@@ -66,12 +66,12 @@ private theorem readBlock_mul_J (x : X) (h : Fin n → Bool) :
 omit [Fintype Ref] in
 private theorem placed_typedRead (x : X) :
     placedGate Ref (L.readEmb x) (typedReadGate (enc x)) =
-      (atWireRegister x (typedReadReg (enc x)) ⊗ₖ
+      (atRegister (W := fun _ : X => Fin (n + 1) → Bool) x (typedReadReg (enc x)) ⊗ₖ
         (1 : Matrix ((L.OffSD → Bool) × Ref) _ ℂ)).submatrix (L.readSplit Ref)
         (L.readSplit Ref) := by
   ext ⟨z, r⟩ ⟨z', r'⟩
   rw [placedGate, kronecker_apply, place_apply, submatrix_apply, readSplit_apply, readSplit_apply,
-    kronecker_apply, atWireRegister_apply, typedReadGate_coe, submatrix_apply,
+    kronecker_apply, atRegister_apply, typedReadGate_coe, submatrix_apply,
     L.readWiresEquiv_comp_readEmb, L.readWiresEquiv_comp_readEmb]
   dsimp only
   by_cases hd : ∀ y, y ≠ x → L.dbWires z y = L.dbWires z' y
@@ -90,7 +90,8 @@ private noncomputable abbrev measuredRead (x : X) (h : Fin n → Bool) :=
 private theorem measuredRead_eq (x : X) (h : Fin n → Bool) :
     measuredRead (L := L) Ref enc x h =
       (((Matrix.single (fun _ => false) h (1 : ℂ) ⊗ₖ
-          (1 : Matrix (DenseWires X n) _ ℂ)) * atWireRegister x (typedReadReg (enc x))) ⊗ₖ
+          (1 : Matrix (DenseWires X n) _ ℂ)) *
+            atRegister (W := fun _ : X => Fin (n + 1) → Bool) x (typedReadReg (enc x))) ⊗ₖ
         (1 : Matrix ((L.OffSD → Bool) × Ref) _ ℂ)).submatrix (L.readSplit Ref)
         (L.readSplit Ref) := by
   rw [measuredRead, L.placedGate_scr_mul_placedOutcome Ref h, placed_typedRead Ref enc x,
@@ -98,9 +99,10 @@ private theorem measuredRead_eq (x : X) (h : Fin n → Bool) :
 
 omit [∀ x, Nonempty (V x)] in
 private theorem readValid (x : X) (h : Fin n → Bool) (b b' : Database V) :
-    atWireRegister x (typedReadReg (enc x)) (h, typedDbEmbed enc b)
+    atRegister (W := fun _ : X => Fin (n + 1) → Bool) x (typedReadReg (enc x))
+      (h, typedDbEmbed enc b)
         (fun _ => false, typedDbEmbed enc b') = tableOp x (readBlock enc x h) b b' := by
-  rw [atWireRegister_apply, tableOp_apply]
+  rw [atRegister_apply, tableOp_apply]
   refine if_congr ?_ ?_ rfl
   · simp only [Function.update_eq_iff, true_and, typedDbEmbed_apply,
       EmbeddingLike.apply_eq_iff_eq]
@@ -150,7 +152,7 @@ private theorem measuredRead_compl [Finite X] (hι : L.Avoids ι) (x : X) (h : F
     · rintro j ⟨k | p, rfl⟩ _ hd
       · exact congrFun hs.symm k
       · exact absurd ⟨p, rfl⟩ hd
-    · rw [atWireRegister_apply] at hl
+    · rw [atRegister_apply] at hl
       split_ifs at hl with he
       · have hv : ∃ t, typedRegEmbed (enc x) t = L.dbWires zc x := by
           by_contra hn

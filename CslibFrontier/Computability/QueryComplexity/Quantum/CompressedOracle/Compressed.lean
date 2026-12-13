@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Database
 public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Basic
 public import CslibFrontier.Foundations.Quantum.Bipartite
+import Mathlib.Analysis.InnerProductSpace.Adjoint
 
 /-!
 # The isometry from a purified table to a compressed database
@@ -27,7 +28,7 @@ open Matrix Function
 
 open Cslib.Crypto.QROM (uniformSome uniformSome_apply_some uniformSome_apply_none)
 
-open TableRegister hiding valueProj
+open TableRegister
 
 open scoped Kronecker InnerProductSpace
 
@@ -79,10 +80,13 @@ theorem onRegister_diagonal (x : X) (f : W x → ℂ) :
       rw [ite_eq_left h1, ite_eq_right h2, mul_zero]
     · rw [ite_eq_right h1, mul_zero]
 
+private def valueProj (x : X) (v : W x) : Matrix (D × Table W) (D × Table W) ℂ :=
+  ctrl fun T => if T x = v then 1 else 0
+
 omit [∀ x, Fintype (W x)] [Fintype D] in
 private theorem onRegister_single (x : X) (w : W x) :
-    onRegister (D := D) x (Matrix.single w w 1) = TableRegister.valueProj x w := by
-  rw [single_self_eq_diagonal, onRegister_diagonal, TableRegister.valueProj]
+    onRegister (D := D) x (Matrix.single w w 1) = valueProj x w := by
+  rw [single_self_eq_diagonal, onRegister_diagonal, valueProj]
   congr 1
   funext T
   split_ifs <;> simp
@@ -90,8 +94,8 @@ private theorem onRegister_single (x : X) (w : W x) :
 /-- A device operator controlled by register `x` alone, as a sum over its values. -/
 private theorem ctrl_eval_eq_sum (x : X) (K : W x → Matrix D D ℂ) :
     ctrl (fun T : Table W => K (T x)) =
-      ∑ w, onDevice (W := W) (K w) * TableRegister.valueProj x w := by
-  simp only [TableRegister.valueProj, onDevice_eq_ctrl, ctrl_mul]
+      ∑ w, onDevice (W := W) (K w) * valueProj x w := by
+  simp only [valueProj, onDevice_eq_ctrl, ctrl_mul]
   rw [← ctrl_sum]
   congr 1
   funext T

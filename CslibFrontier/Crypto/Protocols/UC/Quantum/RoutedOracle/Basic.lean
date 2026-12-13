@@ -54,14 +54,6 @@ and `CompressedRO`, the compressed database of [Zhandry2019] on wires.
 * `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.readStep`: a typed classical read.
 * `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.CompressedRO`: the compressed oracle.
 
-## Main results
-
-* `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.routedAddr_of_true`,
-  `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.routedAddr_of_false`,
-  `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.routedAddr_of_none`: routing.
-* `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.typedTableAnswer_routedAddr`: the answers of a
-  routed query.
-
 ## References
 
 * [M. Zhandry, *How to Record Quantum Queries, and Applications to Quantum
