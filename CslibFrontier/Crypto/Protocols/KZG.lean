@@ -481,6 +481,15 @@ theorem kzgMultiQuotient_kzgQuotient {F : Type*} [Field F] [DecidableEq F]
   refine mul_right_cancel₀ (_root_.Lagrange.nodal_ne_zero (s := insert z S) (v := id)) ?_
   rw [hmul, hR, kzgMultiQuotient_mul_nodal]
 
+private theorem eq_interpolate_of_natDegree_lt_card {F : Type*} [Field F] [DecidableEq F]
+    {f : Polynomial F} {S : Finset F} (h : f.natDegree < S.card) :
+    f = _root_.Lagrange.interpolate S id (fun z => f.eval z) := by
+  refine _root_.Lagrange.eq_interpolate Function.injective_id.injOn ?_
+  by_cases hf0 : f = 0
+  · simp [hf0]
+  · rw [Polynomial.degree_eq_natDegree hf0]
+    exact_mod_cast h
+
 private theorem kzgMultiQuotient_natDegree_le {F : Type*} [Field F] [DecidableEq F]
     {f : Polynomial F} {S : Finset F} {d : ℕ} (hf : f.natDegree ≤ d) :
     (kzgMultiQuotient f S).natDegree ≤ d := by
@@ -494,13 +503,7 @@ private theorem kzgMultiQuotient_natDegree_le {F : Type*} [Field F] [DecidableEq
       have hsub : (f - _root_.Lagrange.interpolate S id (fun z => f.eval z)).natDegree ≤ d :=
         (natDegree_sub_le f _).trans (max_le hf (natDegree_interpolate_le S _ hS))
       omega
-  · have hlt : f.degree < S.card := by
-      by_cases hf0 : f = 0
-      · simp [hf0]
-      · rw [Polynomial.degree_eq_natDegree hf0]
-        exact_mod_cast lt_of_le_of_lt hf (Nat.lt_of_not_ge hS)
-    have heq : f = _root_.Lagrange.interpolate S id (fun z => f.eval z) :=
-      _root_.Lagrange.eq_interpolate Function.injective_id.injOn hlt
+  · have heq := eq_interpolate_of_natDegree_lt_card (lt_of_le_of_lt hf (Nat.lt_of_not_ge hS))
     simp [kzgMultiQuotient, ← heq]
 
 /-- Batch multi-point KZG opening proof `kzgCommit srs (kzgMultiQuotient f S)` for subset `S`. -/
@@ -529,27 +532,30 @@ theorem kzgVerifyMulti_eq_true_iff (srs : KZGSRS P desc d) (comm : P.G₀.Carrie
         P.pair desc π (kzgCommitG1 srs (_root_.Lagrange.nodal S id)) := by
   simp [kzgVerifyMulti]
 
-/-- Exact completeness for batch multi-point KZG openings (`f.natDegree ≤ d`, `S.card ≤ d`) under
+/-- Exact completeness for batch multi-point KZG openings (`f.natDegree ≤ d`) under
 `KZGSRS.setup`. -/
 theorem kzgVerifyMulti_openMulti (τ : ZMod (P.G₀.order desc))
     {f : Polynomial (ZMod (P.G₀.order desc))} {S : Finset (ZMod (P.G₀.order desc))}
-    (hf : f.natDegree ≤ d) (hS : S.card ≤ d) :
+    (hf : f.natDegree ≤ d) :
     let srs := KZGSRS.setup P desc d τ
     kzgVerifyMulti srs (kzgCommit srs f) S (fun z => f.eval z) (kzgOpenMulti srs f S) = true := by
   rw [kzgVerifyMulti_eq_true_iff]
   simp only [kzgOpenMulti]
-  have hIdeg := natDegree_interpolate_le S (fun z => f.eval z) hS
-  have hZdeg : (_root_.Lagrange.nodal S id).natDegree ≤ d := by
-    rw [_root_.Lagrange.natDegree_nodal]
-    exact hS
-  have hQdeg := kzgMultiQuotient_natDegree_le (S := S) hf
-  rw [kzgCommit_setup hf, kzgCommit_setup hIdeg, kzgCommit_setup hQdeg, kzgCommitG1_setup hZdeg]
-  rw [← sub_smul, pair_smul_generator_one, P.pair_smul_generator_smul_generator]
-  have heval : (kzgMultiQuotient f S).eval τ * (_root_.Lagrange.nodal S id).eval τ =
-      f.eval τ - (_root_.Lagrange.interpolate S id (fun z => f.eval z)).eval τ := by
-    have hmul := congrArg (fun p => Polynomial.eval τ p) (kzgMultiQuotient_mul_nodal f S)
-    simpa only [eval_mul, eval_sub] using hmul
-  rw [heval]
+  by_cases hS : S.card ≤ d
+  · have hIdeg := natDegree_interpolate_le S (fun z => f.eval z) hS
+    have hZdeg : (_root_.Lagrange.nodal S id).natDegree ≤ d := by
+      rw [_root_.Lagrange.natDegree_nodal]
+      exact hS
+    have hQdeg := kzgMultiQuotient_natDegree_le (S := S) hf
+    rw [kzgCommit_setup hf, kzgCommit_setup hIdeg, kzgCommit_setup hQdeg, kzgCommitG1_setup hZdeg]
+    rw [← sub_smul, pair_smul_generator_one, P.pair_smul_generator_smul_generator]
+    have heval : (kzgMultiQuotient f S).eval τ * (_root_.Lagrange.nodal S id).eval τ =
+        f.eval τ - (_root_.Lagrange.interpolate S id (fun z => f.eval z)).eval τ := by
+      have hmul := congrArg (fun p => Polynomial.eval τ p) (kzgMultiQuotient_mul_nodal f S)
+      simpa only [eval_mul, eval_sub] using hmul
+    rw [heval]
+  · have heq := eq_interpolate_of_natDegree_lt_card (lt_of_le_of_lt hf (Nat.lt_of_not_ge hS))
+    simp [kzgMultiQuotient, ← heq, kzgCommit_zero]
 
 /-- On a singleton set `{z}` under `KZGSRS.setup` (`1 ≤ d`), `kzgVerifyMulti` agrees identically
 with `kzgVerifySingle`. -/

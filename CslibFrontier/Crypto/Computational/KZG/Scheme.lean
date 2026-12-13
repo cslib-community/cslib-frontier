@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial.Modular
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
@@ -29,20 +30,21 @@ algebraic operations of `CslibFrontier/Crypto/Protocols/KZG.lean`:
 
 1. **SRS encodings, setup, and instance bundling (`KZGSRSWord`, `kzgSRSToWord`, `encKZGSRS`,
    `KZGInstance`, `KZGOpeningWord`, `kzgSetupWord`, `kzgSampleInstance`):** bit-string encodings
-   via `enc_structure`, `decodeKZGSRSWord`, deterministic polynomial-time SRS generation
-   (`computableInPolyTime_kzgSetupWord`), and approximate uniform `sampleExp`-based PPT setup
-   within statistical distance `1 / 2 ^ n` (`closeTo_kzgSampleInstance`).
+   via `dec_structure`/`enc_structure`, `decodeKZGSRSWord`, deterministic polynomial-time SRS
+   generation (`computableInPolyTime_kzgSetupWord`), and approximate uniform `sampleExp`-based PPT
+   setup within statistical distance `1 / 2 ^ n` (`closeTo_kzgSampleInstance`).
 2. **Word-level commitments (`kzgCommitWord`, `kzgCommitG1Word`):**
    computes commitments in `G₀` and `G₁` via `PrimeOrderGroupFamily.groupMsmWord` over
    `Polynomial.ofNatCoeffList` with `ComputableInPolyTime` certificates.
 3. **Word-level opening, verification, completeness, and homomorphism (`kzgOpenSingleWord`,
    `kzgVerifySingleWord`, `kzgOpenMultiWord`, `kzgVerifyMultiWord`):** reuses
-   `PrimeOrderGroupFamily.polyMulLinear`, `PrimeOrderGroupFamily.negModNat`,
-   `PrimeOrderGroupFamily.invModNat`, and `BonehBoyenSig.polyDivLinear` for exact encoding bridges
-   to `kzgCommit`, `kzgOpenSingle`, `kzgVerifySingle`, `kzgOpenMulti`, and `kzgVerifyMulti`,
-   word-level additive/scalar commitment and opening homomorphisms, single- and multi-point
-   completeness (`kzgVerifySingleWord_openSingleWord`, `kzgVerifyMultiWord_openMultiWord`), and
-   singleton batch agreement (`kzgVerifyMultiWord_singleton`).
+   `BonehBoyenSig.polyProd`, `BonehBoyenSig.polyDivLinear`, `Polynomial.evalCoeffListMod`,
+   `PrimeOrderGroupFamily.negModNat`, and `PrimeOrderGroupFamily.invModNat` for exact encoding
+   bridges to `kzgCommit`, `kzgOpenSingle`, `kzgVerifySingle`, `kzgOpenMulti`, and
+   `kzgVerifyMulti`, word-level additive/scalar commitment and opening homomorphisms, single- and
+   multi-point completeness (`kzgVerifySingleWord_openSingleWord`,
+   `kzgVerifyMultiWord_openMultiWord`), and singleton batch agreement
+   (`kzgVerifyMultiWord_singleton`).
 
 ## References
 
@@ -70,11 +72,11 @@ elements for `[τ ^ i]₀` and `[τ ^ i]₁`, plus `[τ]₁`. -/
   g1Pow : List (List Bool)
   deriving DecidableEq
 
-/-- Framed bit-string encoding of `KZGSRSWord`. -/
-enc_structure encKZGSRSWord : KZGSRSWord where
-  g0Pow : (encList encBits),
-  g1Tau : encBits,
-  g1Pow : (encList encBits)
+/-- Framed bit-string encoding of `KZGSRSWord` and its total decoder. -/
+dec_structure encKZGSRSWord kzgSRSWordDecoder : KZGSRSWord where
+  g0Pow : (Decoder.list Decoder.bits),
+  g1Tau : Decoder.bits,
+  g1Pow : (Decoder.list Decoder.bits)
 
 /-- Word-level opening record `(value, proof)` with natural residue `value` and encoded `G₀`
 proof word. -/
@@ -128,20 +130,11 @@ theorem kzgSRSToWord_injective (P : PairingGroupFamily) (desc : P.G₀.Desc) (d 
 
 /-- Decode any bit string into a `KZGSRSWord`, inverting `encKZGSRSWord`. -/
 @[expose] def decodeKZGSRSWord (w : List Bool) : KZGSRSWord :=
-  let dec := Decoder.pair (Decoder.list Decoder.bits)
-    (Decoder.pair Decoder.bits (Decoder.list Decoder.bits))
-  let (g0Pow, g1Tau, g1Pow) := dec.decode w
-  ⟨g0Pow, g1Tau, g1Pow⟩
+  kzgSRSWordDecoder.decode w
 
 theorem decodeKZGSRSWord_encKZGSRSWord (srsW : KZGSRSWord) :
-    decodeKZGSRSWord (encKZGSRSWord srsW) = srsW := by
-  let dec := Decoder.pair (Decoder.list Decoder.bits)
-    (Decoder.pair Decoder.bits (Decoder.list Decoder.bits))
-  have h : dec.decode (encKZGSRSWord srsW) = (srsW.g0Pow, srsW.g1Tau, srsW.g1Pow) :=
-    dec.decode_enc (srsW.g0Pow, srsW.g1Tau, srsW.g1Pow)
-  change KZGSRSWord.mk (dec.decode (encKZGSRSWord srsW)).1
-    (dec.decode (encKZGSRSWord srsW)).2.1 (dec.decode (encKZGSRSWord srsW)).2.2 = srsW
-  rw [h]
+    decodeKZGSRSWord (encKZGSRSWord srsW) = srsW :=
+  kzgSRSWordDecoder.decode_enc srsW
 
 @[simp] theorem decodeKZGSRSWord_encKZGSRS (P : PairingGroupFamily) (desc : P.G₀.Desc) (d : ℕ)
     (srs : KZGSRS P desc d) :
@@ -150,13 +143,8 @@ theorem decodeKZGSRSWord_encKZGSRSWord (srsW : KZGSRSWord) :
 
 /-- Decoding a bit string to `KZGSRSWord` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_decodeKZGSRSWord :
-    ComputableInPolyTime decodeKZGSRSWord encBits encKZGSRSWord := by
-  let dec := Decoder.pair (Decoder.list Decoder.bits)
-    (Decoder.pair Decoder.bits (Decoder.list Decoder.bits))
-  have _ : ComputableInPolyTime dec.decode encBits
-      (encProd (encList encBits) (encProd encBits (encList encBits))) :=
-    dec.computableInPolyTime
-  realize_ppt [decodeKZGSRSWord]
+    ComputableInPolyTime decodeKZGSRSWord encBits encKZGSRSWord :=
+  kzgSRSWordDecoder.computableInPolyTime
 
 /-- Bundled public KZG parameters: group parameters `desc`, max degree `degree`, and SRS. -/
 structure KZGInstance (P : PairingGroupFamily) where
@@ -359,26 +347,14 @@ end Commitments
 
 section ModularPoly
 
-private def nodalPolyMod (q : ℕ) (pts : List ℕ) : List ℕ :=
-  (pts.map (PrimeOrderGroupFamily.negModNat q)).foldl
-    (fun acc c => PrimeOrderGroupFamily.polyMulLinear q c acc) [1 % q]
-
-private theorem ofNatCoeffList_nodalPolyMod (q : ℕ) [NeZero q] (pts : List ℕ) :
-    ofNatCoeffList q (nodalPolyMod q pts) =
+private theorem ofNatCoeffList_polyProd_negModNat (q : ℕ) [NeZero q] (pts : List ℕ) :
+    ofNatCoeffList q (BonehBoyenSig.polyProd q 1 (pts.map (PrimeOrderGroupFamily.negModNat q))) =
       (pts.map fun z : ℕ => X - C (z : ZMod q)).prod := by
-  rw [nodalPolyMod, ofNatCoeffList, PrimeOrderGroupFamily.ofCoeffList_foldl_polyMulLinear]
-  simp only [List.map_cons, List.map_nil, ZMod.natCast_mod, Nat.cast_one,
-    Polynomial.ofCoeffList_cons, Polynomial.ofCoeffList_nil, map_one, mul_zero, add_zero, mul_one,
-    List.map_map, Function.comp_def, PrimeOrderGroupFamily.negModNat_natCast, map_neg,
-    sub_eq_add_neg]
-
-@[local fun_prop]
-private theorem computableInPolyTime_nodalPolyMod {α : Type} {enc : α ↪ List Bool}
-    {q : α → ℕ} {pts : α → List ℕ} (hq : ComputableInPolyTime q enc encNat)
-    (hpts : ComputableInPolyTime pts enc (encList encNat)) :
-    ComputableInPolyTime (fun a => nodalPolyMod (q a) (pts a)) enc (encList encNat) :=
-  PrimeOrderGroupFamily.computableInPolyTime_foldl_polyMulLinear hq (by realize_ppt)
-    (by realize_ppt)
+  simp only [BonehBoyenSig.polyProd, NeZero.ne q, ↓reduceIte, ofNatCoeffList,
+    PrimeOrderGroupFamily.ofCoeffList_foldl_polyMulLinear, List.map_cons, List.map_nil,
+    ZMod.natCast_mod, Nat.cast_one, Polynomial.ofCoeffList_cons, Polynomial.ofCoeffList_nil,
+    map_one, mul_zero, add_zero, mul_one, List.map_map, Function.comp_def,
+    PrimeOrderGroupFamily.negModNat_natCast, map_neg, sub_eq_add_neg]
 
 private theorem polyDivLinear_negModNat_spec {q : ℕ} [Fact (Nat.Prime q)] (z : ℕ)
     (coeffs : List ℕ) :
@@ -402,13 +378,11 @@ KZG verification. -/
 abbrev encEvalPointList : List (ℕ × ℕ) ↪ List Bool :=
   encList (encProd encNat encNat)
 
-private def lagrangeDenomMod (q : ℕ) (others : List ℕ) (z : ℕ) : ℕ :=
-  others.foldl (fun acc w => acc * ((z + q - w % q) % q) % q) (1 % q)
-
 private def lagrangeTermMod (q : ℕ) (pts : List ℕ) (zy : ℕ × ℕ) : List ℕ :=
   let others := pts.filter fun w => !(w % q == zy.1 % q)
-  let numPoly := nodalPolyMod q others
-  let coeff := zy.2 * PrimeOrderGroupFamily.invModNat q (lagrangeDenomMod q others zy.1) % q
+  let numPoly := BonehBoyenSig.polyProd q 1 (others.map (PrimeOrderGroupFamily.negModNat q))
+  let coeff :=
+    zy.2 * PrimeOrderGroupFamily.invModNat q (Polynomial.evalCoeffListMod q zy.1 numPoly) % q
   scaleCoeffListMod q coeff numPoly
 
 private def interpPolyMod (q : ℕ) (ptsYs : List (ℕ × ℕ)) : List ℕ :=
@@ -419,11 +393,10 @@ private theorem lagrangeTermMod_inv (q : ℕ) (pts : List ℕ) (zy : ℕ × ℕ)
     (lagrangeTermMod q pts zy).length ≤ pts.length + 1 ∧
       ∀ a ∈ lagrangeTermMod q pts zy, a < max q 1 := by
   have hfilt := List.length_filter_le (fun w => !(w % q == zy.1 % q)) pts
-  have hlen := PrimeOrderGroupFamily.length_foldl_polyMulLinear_le q
-    ((pts.filter fun w => !(w % q == zy.1 % q)).map (PrimeOrderGroupFamily.negModNat q)) [1 % q]
-  simp only [List.length_singleton, List.length_map] at hlen
-  exact ⟨by simpa [lagrangeTermMod, nodalPolyMod, scaleCoeffListMod_length] using
-      hlen.trans (by omega),
+  have hlen := BonehBoyenSig.polyProd_length_le q 1
+    ((pts.filter fun w => !(w % q == zy.1 % q)).map (PrimeOrderGroupFamily.negModNat q))
+  simp only [List.length_map] at hlen
+  exact ⟨by simpa [lagrangeTermMod, scaleCoeffListMod_length] using hlen.trans (by omega),
     fun _ ha => scaleCoeffListMod_lt _ _ _ ha⟩
 
 private theorem ofNatCoeffList_lagrangeTermMod {q : ℕ} [Fact (Nat.Prime q)] {pts : List ℕ}
@@ -433,6 +406,7 @@ private theorem ofNatCoeffList_lagrangeTermMod {q : ℕ} [Fact (Nat.Prime q)] {p
         _root_.Lagrange.basis (pts.map (Nat.cast : ℕ → ZMod q)).toFinset id (z : ZMod q) := by
   let S := (pts.map (Nat.cast : ℕ → ZMod q)).toFinset
   let others := pts.filter fun w => !(w % q == z % q)
+  let numPoly := BonehBoyenSig.polyProd q 1 (others.map (PrimeOrderGroupFamily.negModNat q))
   have hnodup' : (others.map (Nat.cast : ℕ → ZMod q)).Nodup :=
     hnodup.sublist (List.filter_sublist.map _)
   have htoFinset : (others.map (Nat.cast : ℕ → ZMod q)).toFinset = S.erase (z : ZMod q) := by
@@ -443,31 +417,19 @@ private theorem ofNatCoeffList_lagrangeTermMod {q : ℕ} [Fact (Nat.Prime q)] {p
         ⟨fun h => hmod ((ZMod.natCast_eq_natCast_iff' w z q).mp (hx.trans h)), w, hw, hx⟩,
       fun ⟨hne, w, hw, hx⟩ =>
         ⟨w, ⟨hw, fun h => hne (hx.symm.trans ((ZMod.natCast_eq_natCast_iff' w z q).mpr h))⟩, hx⟩⟩
-  have hfold (init : ℕ) (ws : List ℕ) :
-      ((ws.foldl (fun acc w => acc * ((z + q - w % q) % q) % q) init : ℕ) : ZMod q) =
-        (init : ZMod q) * (ws.map fun w : ℕ => (z : ZMod q) - (w : ZMod q)).prod := by
-    induction ws generalizing init with
-    | nil => simp
-    | cons w ws ih =>
-      rw [List.foldl_cons, ih, List.map_cons, List.prod_cons, ZMod.natCast_mod, Nat.cast_mul,
-        ZMod.natCast_add_sub_mod_eq_sub q z w, mul_assoc]
-  have hdenom : (lagrangeDenomMod q others z : ZMod q) =
-      ∏ w ∈ S.erase (z : ZMod q), ((z : ZMod q) - w) := by
-    rw [lagrangeDenomMod, hfold, ZMod.natCast_mod, Nat.cast_one, one_mul,
-      show (others.map fun w : ℕ => (z : ZMod q) - (w : ZMod q)) =
-        (others.map (Nat.cast : ℕ → ZMod q)).map (fun w => (z : ZMod q) - w) by
-        simp [List.map_map, Function.comp_def],
-      ← List.prod_toFinset _ hnodup', htoFinset]
-  have hne0 : (lagrangeDenomMod q others z : ZMod q) ≠ 0 := by
-    rw [hdenom]
-    exact Finset.prod_ne_zero_iff.mpr fun w hw => sub_ne_zero.mpr (Finset.ne_of_mem_erase hw).symm
-  have hnum : ofNatCoeffList q (nodalPolyMod q others) =
-      ∏ w ∈ S.erase (z : ZMod q), (X - C w) := by
-    rw [ofNatCoeffList_nodalPolyMod,
+  have hnum : ofNatCoeffList q numPoly = ∏ w ∈ S.erase (z : ZMod q), (X - C w) := by
+    rw [ofNatCoeffList_polyProd_negModNat,
       show (others.map fun w : ℕ => X - C (w : ZMod q)) =
         (others.map (Nat.cast : ℕ → ZMod q)).map (fun w => X - C w) by
         simp [List.map_map, Function.comp_def],
       ← List.prod_toFinset _ hnodup', htoFinset]
+  have hdenom : (Polynomial.evalCoeffListMod q z numPoly : ZMod q) =
+      ∏ w ∈ S.erase (z : ZMod q), ((z : ZMod q) - w) := by
+    rw [Polynomial.natCast_evalCoeffListMod, ← ofNatCoeffList, hnum, eval_prod]
+    simp
+  have hne0 : (Polynomial.evalCoeffListMod q z numPoly : ZMod q) ≠ 0 := by
+    rw [hdenom]
+    exact Finset.prod_ne_zero_iff.mpr fun w hw => sub_ne_zero.mpr (Finset.ne_of_mem_erase hw).symm
   unfold lagrangeTermMod
   dsimp only
   rw [ofNatCoeffList_scaleCoeffListMod, smul_eq_C_mul, ZMod.natCast_mod, Nat.cast_mul,
@@ -505,24 +467,6 @@ private theorem ofNatCoeffList_interpPolyMod {q : ℕ} [Fact (Nat.Prime q)] {pts
     dsimp only [Function.comp_apply]
     rw [ofNatCoeffList_lagrangeTermMod hnodupPts, hS, hy p hp]
   rw [hmap, ← List.sum_toFinset _ hnodup, _root_.Lagrange.interpolate_apply]
-
-@[local fun_prop]
-private theorem computableInPolyTime_lagrangeDenomMod (P : PairingGroupFamily)
-    {α : Type} {enc : α ↪ List Bool}
-    {d : α → P.G₀.Desc} {others : α → List ℕ} {z : α → ℕ}
-    (hd : ComputableInPolyTime d enc P.G₀.encDesc)
-    (hothers : ComputableInPolyTime others enc (encList encNat))
-    (hz : ComputableInPolyTime z enc encNat) :
-    ComputableInPolyTime (fun a => lagrangeDenomMod (P.G₀.order (d a)) (others a) (z a)) enc
-      encNat := by
-  have _ := P.G₀.computableInPolyTime_order
-  exact ComputableInPolyTime.foldlWith_nat_le
-    (par := fun a => (P.G₀.order (d a), z a)) (list := others)
-    (init := fun a => 1 % P.G₀.order (d a)) (bound := fun a => P.G₀.order (d a))
-    (step := fun p acc w => acc * ((p.2 + p.1 - w % p.1) % p.1) % p.1)
-    (by realize_ppt) hothers (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (fun a => (Nat.mod_lt 1 (P.G₀.prime_order (d a)).pos).le)
-    (fun a _ _ _ _ => (Nat.mod_lt _ (P.G₀.prime_order (d a)).pos).le)
 
 @[local fun_prop]
 private theorem computableInPolyTime_lagrangeTermMod (P : PairingGroupFamily)
@@ -648,7 +592,7 @@ def kzgOpenMultiWord (P : PairingGroupFamily) (d : P.G₀.Desc) (srsW : KZGSRSWo
   kzgCommitWord P d srsW (multiQuotientMod (P.G₀.order d) pts coeffs)
 
 /-- Word-level multi-point KZG verification: checks `e(C - [I_S]₀, g₁) = e(π, [Z_S]₁)` on
-paired point/value lists `ptsYs` using `interpPolyMod` and `nodalPolyMod`. -/
+paired point/value lists `ptsYs` using `interpPolyMod` and `BonehBoyenSig.polyProd`. -/
 def kzgVerifyMultiWord (P : PairingGroupFamily) (d : P.G₀.Desc) (srsW : KZGSRSWord)
     (comm : List Bool) (ptsYs : List (ℕ × ℕ)) (pi : List Bool) : Bool :=
   let q := P.G₀.order d
@@ -656,7 +600,8 @@ def kzgVerifyMultiWord (P : PairingGroupFamily) (d : P.G₀.Desc) (srsW : KZGSRS
   let cInterp := kzgCommitWord P d srsW (interpPolyMod q ptsYs)
   let lhs₀ := P.G₀.add (d, comm, P.G₀.smul (d, q - 1, cInterp))
   let lhs := P.pairEncoded (d, lhs₀, g1)
-  let zS := kzgCommitG1Word P d srsW (nodalPolyMod q (ptsYs.map Prod.fst))
+  let zS := kzgCommitG1Word P d srsW
+    (BonehBoyenSig.polyProd q 1 ((ptsYs.map Prod.fst).map (PrimeOrderGroupFamily.negModNat q)))
   let rhs := P.pairEncoded (d, pi, zS)
   decide (lhs = rhs)
 
@@ -710,10 +655,12 @@ theorem kzgVerifyMultiWord_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : 
         (ptsYs.map fun p : ℕ × ℕ => (p.1 : ZMod (P.G₀.order d))).toFinset y pi := by
   have : Fact (Nat.Prime (P.G₀.order d)) := ⟨P.G₀.prime_order d⟩
   have hI := ofNatCoeffList_interpPolyMod hnodup y hy
-  have hZ : ofNatCoeffList (P.G₀.order d) (nodalPolyMod (P.G₀.order d) (ptsYs.map Prod.fst)) =
+  have hZ : ofNatCoeffList (P.G₀.order d)
+      (BonehBoyenSig.polyProd (P.G₀.order d) 1
+        ((ptsYs.map Prod.fst).map (PrimeOrderGroupFamily.negModNat (P.G₀.order d)))) =
       _root_.Lagrange.nodal
         (ptsYs.map fun p : ℕ × ℕ => (p.1 : ZMod (P.G₀.order d))).toFinset id := by
-    rw [ofNatCoeffList_nodalPolyMod, _root_.Lagrange.nodal,
+    rw [ofNatCoeffList_polyProd_negModNat, _root_.Lagrange.nodal,
       show ((ptsYs.map Prod.fst).map fun z : ℕ => X - C (z : ZMod (P.G₀.order d))) =
         (ptsYs.map fun p : ℕ × ℕ => (p.1 : ZMod (P.G₀.order d))).map (fun z => X - C (id z)) by
         simp only [List.map_map, Function.comp_def, id_eq],
@@ -727,40 +674,37 @@ theorem kzgVerifyMultiWord_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : 
 
 /-- Word-level single-point KZG completeness: an opening produced by `kzgOpenSingleWord` on a
 polynomial of length `≤ deg + 1` verifies under `kzgVerifySingleWord` for `KZGSRS.setup`. -/
-theorem kzgVerifySingleWord_openSingleWord (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
-    (τ : ZMod (P.G₀.order d)) {coeffs : List ℕ} (hlen : coeffs.length ≤ deg + 1) (z : ℕ) :
-    let srsW := kzgSetupWord P d deg τ.val
+theorem kzgVerifySingleWord_openSingleWord (P : PairingGroupFamily) (d : P.G₀.Desc) (deg τ : ℕ)
+    {coeffs : List ℕ} (hlen : coeffs.length ≤ deg + 1) (z : ℕ) :
+    let srsW := kzgSetupWord P d deg τ
     let comm := kzgCommitWord P d srsW coeffs
     let op := kzgOpenSingleWord P d srsW coeffs z
     kzgVerifySingleWord P d srsW comm z op.value op.proof = true := by
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  have hsetup : kzgSetupWord P d deg τ.val = kzgSRSToWord (KZGSRS.setup P d deg τ) := by
-    simpa only [ZMod.natCast_zmod_val] using kzgSetupWord_eq_toWord P d deg τ.val
   dsimp only
-  rw [hsetup, kzgCommitWord_eq]
-  have ⟨hval, hproof⟩ := kzgOpenSingleWord_eq P d deg (KZGSRS.setup P d deg τ) coeffs z
+  rw [kzgSetupWord_eq_toWord, kzgCommitWord_eq]
+  have ⟨hval, hproof⟩ :=
+    kzgOpenSingleWord_eq P d deg (KZGSRS.setup P d deg (τ : ZMod (P.G₀.order d))) coeffs z
   rw [hval, hproof, kzgVerifySingleWord_eq]
   have hdeg : (ofNatCoeffList (P.G₀.order d) coeffs).natDegree ≤ deg :=
     (Polynomial.natDegree_ofCoeffList_le _).trans (by simp; omega)
   simpa only [kzgOpenSingle, ZMod.natCast_zmod_val] using
-    kzgVerifySingle_openSingle (P := P) (desc := d) (d := deg) τ hdeg (z : ZMod (P.G₀.order d))
+    kzgVerifySingle_openSingle (P := P) (desc := d) (d := deg) (τ : ZMod (P.G₀.order d)) hdeg
+      (z : ZMod (P.G₀.order d))
 
 /-- Word-level batch multi-point KZG completeness under `KZGSRS.setup`. -/
-theorem kzgVerifyMultiWord_openMultiWord (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
-    (τ : ZMod (P.G₀.order d)) {coeffs : List ℕ} (hlen : coeffs.length ≤ deg + 1)
-    {pts : List ℕ} (hnodup : (pts.map fun z : ℕ => (z : ZMod (P.G₀.order d))).Nodup)
-    (hpts : pts.length ≤ deg) :
+theorem kzgVerifyMultiWord_openMultiWord (P : PairingGroupFamily) (d : P.G₀.Desc) (deg τ : ℕ)
+    {coeffs : List ℕ} (hlen : coeffs.length ≤ deg + 1)
+    {pts : List ℕ} (hnodup : (pts.map fun z : ℕ => (z : ZMod (P.G₀.order d))).Nodup) :
     let q := P.G₀.order d
-    let srsW := kzgSetupWord P d deg τ.val
+    let srsW := kzgSetupWord P d deg τ
     let comm := kzgCommitWord P d srsW coeffs
     let ptsYs := pts.map fun z => (z, Polynomial.evalCoeffListMod q z coeffs)
     let pi := kzgOpenMultiWord P d srsW pts coeffs
     kzgVerifyMultiWord P d srsW comm ptsYs pi = true := by
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  have hsetup : kzgSetupWord P d deg τ.val = kzgSRSToWord (KZGSRS.setup P d deg τ) := by
-    simpa only [ZMod.natCast_zmod_val] using kzgSetupWord_eq_toWord P d deg τ.val
   dsimp only
-  rw [hsetup, kzgCommitWord_eq, kzgOpenMultiWord_eq P d deg _ hnodup coeffs]
+  rw [kzgSetupWord_eq_toWord, kzgCommitWord_eq, kzgOpenMultiWord_eq P d deg _ hnodup coeffs]
   let f := ofNatCoeffList (P.G₀.order d) coeffs
   let S := (pts.map fun z : ℕ => (z : ZMod (P.G₀.order d))).toFinset
   have hnodup' : ((pts.map fun z => (z, Polynomial.evalCoeffListMod (P.G₀.order d) z coeffs)).map
@@ -776,20 +720,16 @@ theorem kzgVerifyMultiWord_openMultiWord (P : PairingGroupFamily) (d : P.G₀.De
     exact (Polynomial.natCast_evalCoeffListMod z coeffs).symm
   rw [kzgVerifyMultiWord_eq P d deg _ _ hnodup' f.eval hy, hS]
   have hdeg : f.natDegree ≤ deg := (Polynomial.natDegree_ofCoeffList_le _).trans (by simp; omega)
-  have hcard : S.card ≤ deg := (List.toFinset_card_le _).trans (by simp [hpts])
-  exact kzgVerifyMulti_openMulti (P := P) (desc := d) (d := deg) τ hdeg hcard
+  exact kzgVerifyMulti_openMulti (P := P) (desc := d) (d := deg) (τ : ZMod (P.G₀.order d)) hdeg
 
 /-- Singleton batch verification agreement at the word level (`1 ≤ deg`). -/
 theorem kzgVerifyMultiWord_singleton (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
-    (hd : 1 ≤ deg) (τ : ZMod (P.G₀.order d)) (comm : P.G₀.Carrier d) (z y : ℕ)
-    (pi : P.G₀.Carrier d) :
-    let srsW := kzgSetupWord P d deg τ.val
+    (hd : 1 ≤ deg) (τ : ℕ) (comm : P.G₀.Carrier d) (z y : ℕ) (pi : P.G₀.Carrier d) :
+    let srsW := kzgSetupWord P d deg τ
     kzgVerifyMultiWord P d srsW (P.G₀.encode d comm) [(z, y)] (P.G₀.encode d pi) =
       kzgVerifySingleWord P d srsW (P.G₀.encode d comm) z y (P.G₀.encode d pi) := by
-  have hsetup : kzgSetupWord P d deg τ.val = kzgSRSToWord (KZGSRS.setup P d deg τ) := by
-    simpa only [ZMod.natCast_zmod_val] using kzgSetupWord_eq_toWord P d deg τ.val
   dsimp only
-  rw [hsetup, kzgVerifySingleWord_eq]
+  rw [kzgSetupWord_eq_toWord, kzgVerifySingleWord_eq]
   have hnodup : ([(z, y)].map fun p : ℕ × ℕ => (p.1 : ZMod (P.G₀.order d))).Nodup := by simp
   have hy : ∀ p ∈ [(z, y)], (fun _ => (y : ZMod (P.G₀.order d))) (p.1 : ZMod (P.G₀.order d)) =
       (p.2 : ZMod (P.G₀.order d)) := by
@@ -798,8 +738,9 @@ theorem kzgVerifyMultiWord_singleton (P : PairingGroupFamily) (d : P.G₀.Desc) 
     subst hp
     rfl
   rw [kzgVerifyMultiWord_eq P d deg _ comm hnodup (fun _ => (y : ZMod (P.G₀.order d))) hy pi]
-  simpa using kzgVerifyMulti_singleton (P := P) (desc := d) (d := deg) τ hd comm
-    (z : ZMod (P.G₀.order d)) (fun _ => (y : ZMod (P.G₀.order d))) pi
+  simpa using kzgVerifyMulti_singleton (P := P) (desc := d) (d := deg)
+    (τ : ZMod (P.G₀.order d)) hd comm (z : ZMod (P.G₀.order d))
+    (fun _ => (y : ZMod (P.G₀.order d))) pi
 
 @[fun_prop] theorem computableInPolyTime_kzgOpenSingleWord (P : PairingGroupFamily) :
     ComputableInPolyTime
@@ -864,9 +805,12 @@ theorem kzgVerifyMultiWord_singleton (P : PairingGroupFamily) (d : P.G₀.Desc) 
       E (encKZGInstance P) := by realize_ppt
   have hinterp := computableInPolyTime_interpPolyMod P (enc := E)
     (d := fun p => p.1.1.1.desc) (ptsYs := fun p => p.1.2) (by realize_ppt) (by realize_ppt)
-  have hnodal := computableInPolyTime_nodalPolyMod (enc := E)
-    (q := fun p => P.G₀.order p.1.1.1.desc) (pts := fun p => p.1.2.map Prod.fst)
-    (by realize_ppt) (by realize_ppt)
+  have hnodal : ComputableInPolyTime
+      (fun p : ((KZGInstance P × List Bool) × List (ℕ × ℕ)) × List Bool =>
+        BonehBoyenSig.polyProd (P.G₀.order p.1.1.1.desc) 1
+          ((p.1.2.map Prod.fst).map
+            (PrimeOrderGroupFamily.negModNat (P.G₀.order p.1.1.1.desc)))) E (encList encNat) := by
+    realize_ppt
   have _ : ComputableInPolyTime
       (fun p : ((KZGInstance P × List Bool) × List (ℕ × ℕ)) × List Bool =>
         kzgCommitWord P p.1.1.1.desc (kzgSRSToWord p.1.1.1.srs)
@@ -875,7 +819,9 @@ theorem kzgVerifyMultiWord_singleton (P : PairingGroupFamily) (d : P.G₀.Desc) 
   have _ : ComputableInPolyTime
       (fun p : ((KZGInstance P × List Bool) × List (ℕ × ℕ)) × List Bool =>
         kzgCommitG1Word P p.1.1.1.desc (kzgSRSToWord p.1.1.1.srs)
-          (nodalPolyMod (P.G₀.order p.1.1.1.desc) (p.1.2.map Prod.fst))) E encBits :=
+          (BonehBoyenSig.polyProd (P.G₀.order p.1.1.1.desc) 1
+            ((p.1.2.map Prod.fst).map
+              (PrimeOrderGroupFamily.negModNat (P.G₀.order p.1.1.1.desc))))) E encBits :=
     (computableInPolyTime_kzgCommitG1Word P).comp (hinst.prod hnodal)
   have hlhs : ComputableInPolyTime
       (fun p : ((KZGInstance P × List Bool) × List (ℕ × ℕ)) × List Bool =>
@@ -888,7 +834,9 @@ theorem kzgVerifyMultiWord_singleton (P : PairingGroupFamily) (d : P.G₀.Desc) 
       (fun p : ((KZGInstance P × List Bool) × List (ℕ × ℕ)) × List Bool =>
         P.pairEncoded (p.1.1.1.desc, p.2,
           kzgCommitG1Word P p.1.1.1.desc (kzgSRSToWord p.1.1.1.srs)
-            (nodalPolyMod (P.G₀.order p.1.1.1.desc) (p.1.2.map Prod.fst)))) E encBits := by
+            (BonehBoyenSig.polyProd (P.G₀.order p.1.1.1.desc) 1
+              ((p.1.2.map Prod.fst).map
+                (PrimeOrderGroupFamily.negModNat (P.G₀.order p.1.1.1.desc)))))) E encBits := by
     realize_ppt
   exact (ComputableInPolyTime.decide_eq' hlhs hrhs).of_enc_eq fun ⟨⟨⟨_, _⟩, _⟩, _⟩ => rfl
 

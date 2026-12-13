@@ -50,9 +50,9 @@ example :
     kzgSetupWord testPairing d11 3 7 =
       ⟨([1, 7, 5, 2] : List ℕ).map Nat.bits, Nat.bits 7,
         ([1, 7, 5, 2] : List ℕ).map Nat.bits⟩ := by
-  rw [show (7 : ℕ) = (7 : ZMod 11).val by decide, kzgSetupWord_eq_toWord]
+  rw [kzgSetupWord_eq_toWord]
   simp only [kzgSRSToWord, KZGSRS.setup, testPairing, PairingGroupFamily.ofSmulGenerator,
-    primeFields, self, smul_eq_mul, mul_one, ZMod.natCast_zmod_val, KZGSRSWord.mk.injEq]
+    primeFields, self, smul_eq_mul, mul_one, KZGSRSWord.mk.injEq]
   exact ⟨by decide, by decide, by decide⟩
 
 end ConcreteZMod11
