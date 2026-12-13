@@ -949,11 +949,15 @@ theorem acceptProb_appendNot (V : UniformVerifierFamily) (x : List Bool)
     (rfl : V.appendNot.witnessLength x.length = V.witnessLength x.length)
     (V.appendNot.witnessQubits x.length) (V.witnessQubits x.length)
     (fun _ _ => rfl) x ψ ψ HEq.rfl
+  have hnorm :
+      ‖embedState (V.appendNot.witnessQubits x.length)
+          (inputState (V.appendNot.width x.length) x) ψ‖ = ‖ψ‖ :=
+    LinearIsometry.norm_map _ ψ
   have hgates : V.appendNot.gates x.length = V.gates x.length ++ [⟨false, 0, []⟩] := rfl
   unfold UniformVerifierFamily.acceptProb
-  rw [hgates,
-    Circuit.ofCodes_append, measureProb_append_not (V.appendNot.width_pos x.length),
-    LinearIsometry.norm_map, hsame]
+  rw [hgates, Circuit.ofCodes_append,
+    measureProb_append_not (V.appendNot.width_pos x.length)]
+  exact congrArg₂ (· - ·) (congrArg (· ^ 2) hnorm) hsame
 
 /-- **Uniform universal quantum verifier** for polynomial-time unary parameters `(W, S)`:
 on input `x` of length `n`, it expects `S n * slotWidth (W n)` witness bits encoding a `W n`-qubit
