@@ -238,12 +238,16 @@ theorem cfi_two_separates_two_wl_and_realizes_triangle :
     let b₀ : CFIVertex 8 (Pi.single 0 1) := .apex s(0, 1) he
     ¬ Nonempty (cfiEven 2 ≃g cfiOdd 2) ∧
       (∀ n, (cfiEven 2).wlHistogram 2 n = (cfiOdd 2).wlHistogram 2 n) ∧
-      ∃ φ : FiniteVariable.Formula Language.graph 3,
-        φ.freeVars = ∅ ∧ φ.quantifierRank = 3 ∧
-          (letI := (cfiEven 2).structure;
-            φ.toCounting.Realize fun _ => zeroGadget 2) ∧
-          (letI := (cfiOdd 2).structure;
-            φ.toCounting.Realize fun _ => b₀) := by
+      (∀ φ : FiniteVariable.CountingFormula Language.graph 3,
+        φ.freeVars = ∅ →
+          ∀ (a : Fin 3 → CFIVertex 8 0) (b : Fin 3 → CFIVertex 8 (Pi.single 0 1)),
+            ((letI := (cfiEven 2).structure; φ.Realize a) ↔
+              (letI := (cfiOdd 2).structure; φ.Realize b))) ∧
+      triangle.freeVars = ∅ ∧ triangle.quantifierRank = 3 ∧
+        (letI := (cfiEven 2).structure;
+          triangle.toCounting.Realize fun _ => zeroGadget 2) ∧
+        (letI := (cfiOdd 2).structure;
+          triangle.toCounting.Realize fun _ => b₀) := by
   intro he b₀
   have htri_even : (letI := (cfiEven 2).structure;
       triangle.toCounting.Realize fun _ => zeroGadget 2) := by
@@ -259,7 +263,8 @@ theorem cfi_two_separates_two_wl_and_realizes_triangle :
       (by rw [FiniteVariable.Formula.freeVars_toCounting, freeVars_triangle])
       (fun _ => zeroGadget 2) (fun _ => b₀)).1 htri_even
   exact ⟨not_nonempty_iso_cfiEven_cfiOdd 2, wlHistogram_cfiEven_eq_cfiOdd 2,
-    triangle, freeVars_triangle, quantifierRank_triangle, htri_even, htri_odd⟩
+    fun _ hφ a b => realize_countingFormula_cfiEven_iff_cfiOdd hφ a b,
+    freeVars_triangle, quantifierRank_triangle, htri_even, htri_odd⟩
 
 end Cslib.Tests.CFI
 end
@@ -338,14 +343,104 @@ example :
   obtain ⟨G, G', hnoniso, -, hwl, hC⟩ := exists_nonisomorphic_torus (n := 7) (d := 2) (by omega)
   exact ⟨G, G', hnoniso, hwl, hC⟩
 
-/-- Instantiating the linear-width theorem at `n = 1000`. -/
+/-- Instantiating the linear-width theorem with a single constant `c > 0`, forcing arbitrarily
+large graph size `max 1000 k ≤ N` and arbitrarily large WL dimension `k ≤ ⌊c * N⌋₊`. -/
 example :
-    ∃ c : ℝ, 0 < c ∧ ∃ (N : ℕ) (G H : SimpleGraph (Fin N)),
-      1000 ≤ N ∧ IsEmpty (G ≃g H) ∧
+    ∃ c : ℝ, 0 < c ∧ ∀ k : ℕ, ∃ (N : ℕ) (G H : SimpleGraph (Fin N)),
+      max 1000 k ≤ N ∧ k ≤ ⌊c * (N : ℝ)⌋₊ ∧ IsEmpty (G ≃g H) ∧
         (∀ r, G.wlHistogram ⌊c * (N : ℝ)⌋₊ r = H.wlHistogram ⌊c * (N : ℝ)⌋₊ r) := by
   obtain ⟨c, hc, hlin⟩ := exists_nonisomorphic_linear_width
-  obtain ⟨N, G, H, hN, hnoniso, -, hwl, -⟩ := hlin 1000
-  exact ⟨c, hc, N, G, H, hN, hnoniso, hwl⟩
+  refine ⟨c, hc, fun k => ?_⟩
+  obtain ⟨N, G, H, hN, hnoniso, -, hwl, -⟩ := hlin (max (max 1000 k) ⌈(k : ℝ) / c⌉₊)
+  have hNmax : max 1000 k ≤ N := (le_max_left _ _).trans hN
+  have hceil : ⌈(k : ℝ) / c⌉₊ ≤ N := (le_max_right _ _).trans hN
+  have hk : (k : ℝ) ≤ c * (N : ℝ) := by
+    have hinv : (k : ℝ) / c ≤ (N : ℝ) := (Nat.le_ceil _).trans (Nat.cast_le.mpr hceil)
+    exact ((div_le_iff₀ hc).mp hinv).trans_eq (mul_comm _ _)
+  exact ⟨N, G, H, hNmax, Nat.le_floor hk, hnoniso, hwl⟩
+
+/-! ### Concrete `K₄` non-vacuity and `.β` interface of `havenOfMinBalancedCut` -/
+
+private def k4Ends : Fin 6 → Sym2 (Fin 4)
+  | 0 => s(0, 1)
+  | 1 => s(0, 2)
+  | 2 => s(0, 3)
+  | 3 => s(1, 2)
+  | 4 => s(1, 3)
+  | 5 => s(2, 3)
+
+private theorem k4Ends_deg : ∀ v : Fin 4, (Cslib.Multigraph.incidence k4Ends v).card ≤ 3 := by
+  decide
+
+private theorem k4Ends_cut :
+    ((3 : ℕ) * (1 : ℕ) : ℕ∞) < Cslib.Multigraph.minBalancedCut k4Ends := by
+  have h4 : (4 : ℕ∞) ≤ Cslib.Multigraph.minBalancedCut k4Ends := by
+    refine (Cslib.Multigraph.le_minBalancedCut_iff k4Ends).2 fun S hSne h1 h2 => ?_
+    have hcard : 4 ≤ (Cslib.Multigraph.edgeCut k4Ends S).card := by
+      revert S hSne h1 h2
+      decide
+    exact_mod_cast hcard
+  have hlt : ((3 : ℕ) * (1 : ℕ) : ℕ∞) < (4 : ℕ∞) := by
+    exact_mod_cast (by decide : 3 * 1 < 4)
+  exact lt_of_lt_of_le hlt h4
+
+/-- External-`module` witness for `havenOfMinBalancedCut` on `K₄` (`Δ = 3`, `t = 1`):
+`mem_havenOfMinBalancedCut_β` both introduces membership in `.β {0}` and refutes membership in
+`.β {0, 1}`, and `two_mul_card_lt_three_mul_ncard_havenOfMinBalancedCut_β` gives
+`8 < 3 * |β {0}|`. -/
+example :
+    let H := havenOfMinBalancedCut (Δ := 3) (t := 1) k4Ends k4Ends_deg k4Ends_cut (by decide)
+    (1 : Fin 4) ∈ H.β {0} ∧ (2 : Fin 4) ∉ H.β {0, 1} ∧
+      2 * Fintype.card (Fin 4) < 3 * (H.β {0}).ncard := by
+  let ht_card : 3 * 1 < Fintype.card (Fin 4) := by decide
+  refine ⟨?_, ?_,
+    two_mul_card_lt_three_mul_ncard_havenOfMinBalancedCut_β (Δ := 3) (t := 1)
+      k4Ends k4Ends_deg k4Ends_cut ht_card (S := {0}) (by decide)⟩
+  · refine (mem_havenOfMinBalancedCut_β (Δ := 3) (t := 1)
+      k4Ends k4Ends_deg k4Ends_cut ht_card {0} 1).2 ⟨by decide, ?_⟩
+    have hsub : (({1, 2, 3} : Finset (Fin 4)) : Set (Fin 4)) ⊆
+        {w : Fin 4 | ∃ p : (Cslib.Multigraph.toSimpleGraph k4Ends).Walk 1 w,
+          ∀ x ∈ p.support, x ∉ ({0} : Finset (Fin 4))} := by
+      intro w hw
+      have hw' : w = 1 ∨ w = 2 ∨ w = 3 := by simpa using hw
+      rcases hw' with rfl | rfl | rfl
+      · exact ⟨Walk.nil, fun x hx => by
+          rw [Walk.support_nil, List.mem_singleton] at hx
+          subst hx
+          decide⟩
+      · exact ⟨Walk.cons (Cslib.Multigraph.toSimpleGraph_adj.2 ⟨by decide, 3, rfl⟩) Walk.nil,
+          fun x hx => by
+            simp only [Walk.support_cons, Walk.support_nil, List.mem_cons, List.not_mem_nil,
+              or_false] at hx
+            rcases hx with rfl | rfl <;> decide⟩
+      · exact ⟨Walk.cons (Cslib.Multigraph.toSimpleGraph_adj.2 ⟨by decide, 4, rfl⟩) Walk.nil,
+          fun x hx => by
+            simp only [Walk.support_cons, Walk.support_nil, List.mem_cons, List.not_mem_nil,
+              or_false] at hx
+            rcases hx with rfl | rfl <;> decide⟩
+    have hle : 3 ≤ {w : Fin 4 | ∃ p : (Cslib.Multigraph.toSimpleGraph k4Ends).Walk 1 w,
+        ∀ x ∈ p.support, x ∉ ({0} : Finset (Fin 4))}.ncard := by
+      have hcard := Set.ncard_le_ncard hsub (Set.toFinite _)
+      rw [Set.ncard_coe_finset] at hcard
+      exact le_trans (by decide) hcard
+    have hV : Fintype.card (Fin 4) = 4 := Fintype.card_fin 4
+    omega
+  · intro hmem
+    have hgt := ((mem_havenOfMinBalancedCut_β (Δ := 3) (t := 1)
+      k4Ends k4Ends_deg k4Ends_cut ht_card {0, 1} 2).1 hmem).2
+    have hsub : {w : Fin 4 | ∃ p : (Cslib.Multigraph.toSimpleGraph k4Ends).Walk 2 w,
+        ∀ x ∈ p.support, x ∉ ({0, 1} : Finset (Fin 4))} ⊆
+        (({2, 3} : Finset (Fin 4)) : Set (Fin 4)) := by
+      rintro w ⟨p, hp⟩
+      have hw : w ∉ ({0, 1} : Finset (Fin 4)) := hp w p.end_mem_support
+      fin_cases w <;> simp_all
+    have hle : {w : Fin 4 | ∃ p : (Cslib.Multigraph.toSimpleGraph k4Ends).Walk 2 w,
+        ∀ x ∈ p.support, x ∉ ({0, 1} : Finset (Fin 4))}.ncard ≤ 2 := by
+      have hcard := Set.ncard_le_ncard hsub (Set.toFinite _)
+      rw [Set.ncard_coe_finset] at hcard
+      exact hcard.trans (by decide)
+    have hV : Fintype.card (Fin 4) = 4 := Fintype.card_fin 4
+    omega
 
 end CslibFrontierTests.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
 end

@@ -25,7 +25,13 @@ register_result "macwilliams-all-alphabet-duality" where
     Cslib.Code.MacWilliamsGleason.macwilliams_homWeightEnum,
     Cslib.Code.MacWilliamsGleason.macwilliams_weightCount_krawtchouk
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit by reviewer-t1-1c-shard5 on 2026-12-11 at \
+    commit 6234d7e3c2 (not human review). Checked macwilliams_homWeightEnum, \
+    macwilliams_weightCount_krawtchouk, and opened orthoDualCode, weightCount, homWeightEnum, \
+    and krawtchoukInt against Gleason1971 Actes ICM 1970 Vol. 3 (\
+    https://www.mathunion.org/fileadmin/ICM/Proceedings/ICM1970.3/ICM1970.3.ocr.pdf, \
+    SHA-256 b83cbdf5): Section 1 Equation (1), p. 211."
   scope := "For any finite field F of size q and any linear code C ≤ Fin n → F with orthogonal \
     dual C⊥, proves the two-variable homogeneous MacWilliams identity \
     |C| · W_{C⊥}(X, Y) = W_C(X + (q - 1)Y, X - Y) over ℤ (macwilliams_homWeightEnum) and its \
@@ -100,11 +106,19 @@ register_result "gleason-self-dual-weight-enumerators" where
     Cslib.Code.MacWilliamsGleason.isTypeII_and_weightEnum_extHamming8,
     Cslib.Code.MacWilliamsGleason.isSelfDual_and_weightEnum_tetracode4
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit by reviewer-t1-1c-shard5 on 2026-12-11 at \
+    commit 6234d7e3c2 (not human review). Checked gleason_typeI, gleason_typeII, \
+    gleason_typeIII, concrete witnesses isTypeII_and_weightEnum_extHamming8 and \
+    isSelfDual_and_weightEnum_tetracode4, and opened IsSelfDualCode, IsTypeIICode, and \
+    generator definitions against Gleason1971 Actes ICM 1970 Vol. 3 (\
+    https://www.mathunion.org/fileadmin/ICM/Proceedings/ICM1970.3/ICM1970.3.ocr.pdf, \
+    SHA-256 b83cbdf5): Section 1, p. 212."
   scope := "Proves Gleason's theorems expressing the homogeneous weight enumerator of every \
     binary self-dual (Type I), binary doubly-even self-dual (Type II), and ternary self-dual \
-    (Type III) linear code as a polynomial in the canonical generator pairs over ℚ, with \
-    concrete witnesses for the extended [8, 4, 4] Hamming code and [4, 2, 3] tetracode."
+    (Type III) linear code as a unique polynomial in the canonical generator pairs over both ℤ \
+    and ℚ, with concrete witnesses for the extended [8, 4, 4] Hamming code and [4, 2, 3] \
+    tetracode."
 
 register_result "mallows-sloane-self-dual-min-weight-bounds" where
   title := "Mallows–Sloane minimum-weight upper bounds for Type I, II, and III self-dual codes"

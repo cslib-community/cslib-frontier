@@ -61,7 +61,7 @@ theorem incidenceGraph_vertices (F : CSP Rel V) :
 separate list entries; the original scope position is recoverable from the occurrence table. -/
 theorem incidenceGraph_edges (F : CSP Rel V) :
     (incidenceGraph F).edges = F.occurrences.map
-      (fun (i, _, v) => (F.distinctVars.idxOf v, F.numVars + i)) := by
+      (fun r => (F.distinctVars.idxOf r.var, F.numVars + r.constraint)) := by
   simp only [incidenceGraph, SAT.incidenceGraph, CSP.occurrences, List.map_map,
     CSP.distinctVars_varCNF, CSP.length_distinctVars, Function.comp_def]
 

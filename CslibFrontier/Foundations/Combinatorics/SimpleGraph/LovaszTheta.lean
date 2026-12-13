@@ -31,12 +31,12 @@ source's `min`) is not needed here and is not formalized. Representations in an 
 inner product space give the same bound (`SimpleGraph.lovaszTheta_le_of_rep`), by restricting to
 the span of the finitely many vectors.
 
-* **Lower bound** (`SimpleGraph.indepNum_le_lovaszTheta`): `α(G) ≤ ϑ(G)`. The vectors of an
-  independent set are orthonormal, so Bessel's inequality bounds `∑ ⟪c, u v⟫²` over the set by
-  `‖c‖² = 1` [Knuth1994, §1, Lemma].
-* **Upper bound** (`SimpleGraph.lovaszTheta_le_of_colorable_compl`): if `Gᶜ` has a proper
-  `k`-colouring, then `ϑ(G) ≤ k`. Map each vertex to the standard basis vector of its colour and
-  take the handle `c = (1, …, 1) / √k`. Together with the lower bound this is the
+* **Lower bound** (`Cslib.ForMathlib.SimpleGraph.indepNum_le_lovaszTheta`): `α(G) ≤ ϑ(G)`. The
+  vectors of an independent set are orthonormal, so Bessel's inequality bounds `∑ ⟪c, u v⟫²` over
+  the set by `‖c‖² = 1` [Knuth1994, §1, Lemma].
+* **Upper bound** (`Cslib.ForMathlib.SimpleGraph.lovaszTheta_le_of_colorable_compl`): if `Gᶜ` has a
+  proper `k`-colouring, then `ϑ(G) ≤ k`. Map each vertex to the standard basis vector of its colour
+  and take the handle `c = (1, …, 1) / √k`. Together with the lower bound this is the
   *sandwich theorem* `α(G) ≤ ϑ(G) ≤ χ(Gᶜ)` [Knuth1994, §4, (4.9)].
 * **Strong products** (`SimpleGraph.lovaszTheta_strongProd_le`): `ϑ(G ⊠ H) ≤ ϑ(G) ϑ(H)`. The
   tensor products `u v ⊗ w v'` form an orthonormal representation of `G ⊠ H` with handle
@@ -50,15 +50,16 @@ programming or the ellipsoid method [Knuth1994]; that algorithmic statement is n
 ## Main definitions
 
 * `SimpleGraph.IsOrthonormalRepresentation`: unit vectors, orthogonal on nonadjacent pairs.
-* `SimpleGraph.lovaszTheta`: the Lovász theta function `ϑ(G)`.
+* `Cslib.ForMathlib.SimpleGraph.lovaszTheta`: the Lovász theta function `ϑ(G)`.
 
 ## Main results
 
 * `SimpleGraph.exists_cliqueCover_iff_colorable_compl`: a cover of the vertices by at most `l`
   cliques exists exactly when the complement is `l`-colorable [Karp1972].
-* `SimpleGraph.indepNum_le_lovaszTheta`, `SimpleGraph.lovaszTheta_le_chromaticNumber_compl`: the
-  sandwich theorem; `SimpleGraph.lovaszTheta_le_of_cliqueCover` states the upper half for a
-  cover by cliques, as in [Knuth1994, §4, (4.9)].
+* `Cslib.ForMathlib.SimpleGraph.indepNum_le_lovaszTheta`,
+  `SimpleGraph.lovaszTheta_le_chromaticNumber_compl`: the sandwich theorem;
+  `SimpleGraph.lovaszTheta_le_of_cliqueCover` states the upper half for a cover by cliques, as in
+  [Knuth1994, §4, (4.9)].
 * `SimpleGraph.lovaszTheta_strongProd_le`, `SimpleGraph.lovaszTheta_strongPow_le`:
   submultiplicativity.
 * `SimpleGraph.shannonCapacity_le_lovaszTheta`: Lovász's bound `Θ(G) ≤ ϑ(G)`.
@@ -74,6 +75,7 @@ programming or the ellipsoid method [Knuth1994]; that algorithmic statement is n
 
 public section
 
+open Cslib.ForMathlib.SimpleGraph
 open scoped RealInnerProductSpace TensorProduct
 
 namespace SimpleGraph
@@ -87,6 +89,12 @@ structure IsOrthonormalRepresentation {E : Type*} [NormedAddCommGroup E] [InnerP
   norm_eq_one : ∀ v, ‖u v‖ = 1
   inner_eq_zero : ∀ ⦃v w⦄, v ≠ w → ¬G.Adj v w → ⟪u v, u w⟫ = 0
 
+end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*} {G : SimpleGraph V}
+
 /-- The **Lovász theta function** `ϑ(G)` of a finite graph `G`: the infimum of the `t > 0` for
 which some orthonormal representation `u` of `G` in some `ℝᵈ` and some unit vector `c` satisfy
 `1 ≤ t ⟪c, u v⟫²` for every vertex `v`, that is, `ϑ(G) = inf_{u, c} max_v 1 / ⟪c, u v⟫²`. The
@@ -99,8 +107,14 @@ noncomputable def lovaszTheta [Finite V] (G : SimpleGraph V) : ℝ :=
     (c : EuclideanSpace ℝ (Fin d)),
     G.IsOrthonormalRepresentation u ∧ ‖c‖ = 1 ∧ ∀ v, 1 ≤ t * ⟪c, u v⟫ ^ 2}
 
-theorem lovaszTheta_nonneg [Finite V] : 0 ≤ G.lovaszTheta :=
+theorem lovaszTheta_nonneg [Finite V] : 0 ≤ lovaszTheta G :=
   Real.sInf_nonneg fun _ ht => ht.1.le
+
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+variable {V W X : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
 
 private theorem bddBelow_feasible :
     BddBelow {t : ℝ | 0 < t ∧ ∃ (d : ℕ) (u : V → EuclideanSpace ℝ (Fin d))
@@ -142,7 +156,7 @@ a unit handle `c` and `1 ≤ t ⟪c, u v⟫²` for all `v`, bounds `ϑ(G) ≤ t`
 theorem lovaszTheta_le_of_rep [Finite V] {E : Type*} [NormedAddCommGroup E]
     [InnerProductSpace ℝ E] {u : V → E} (hu : G.IsOrthonormalRepresentation u) {c : E}
     (hc : ‖c‖ = 1) {t : ℝ} (ht : 0 < t) (h : ∀ v, 1 ≤ t * ⟪c, u v⟫ ^ 2) :
-    G.lovaszTheta ≤ t := by
+    lovaszTheta G ≤ t := by
   refine csInf_le bddBelow_feasible ⟨ht, ?_⟩
   let S : Submodule ℝ E := Submodule.span ℝ (insert c (Set.range u))
   have : FiniteDimensional ℝ S :=
@@ -217,24 +231,38 @@ private theorem nonempty_feasible [Finite V] :
   exact ⟨_, mem_feasible_of_colorable_compl (Nat.succ_pos (Fintype.card V))
     (Gᶜ.colorable_of_fintype.mono (Nat.le_succ _))⟩
 
-theorem lovaszTheta_eq_zero_of_isEmpty [IsEmpty V] : G.lovaszTheta = 0 := by
+theorem lovaszTheta_eq_zero_of_isEmpty [IsEmpty V] : lovaszTheta G = 0 := by
   refine le_antisymm (le_of_forall_pos_le_add fun ε hε => ?_) lovaszTheta_nonneg
   rw [zero_add]
   exact csInf_le bddBelow_feasible ⟨hε, 1, isEmptyElim, EuclideanSpace.single 0 1,
     ⟨isEmptyElim, fun v => isEmptyElim v⟩, by simp, isEmptyElim⟩
 
+end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
+
+variable {V : Type*} {G : SimpleGraph V}
+
 /-- **Sandwich theorem, upper half**: a proper `k`-colouring of the complement bounds
 `ϑ(G) ≤ k`. -/
 theorem lovaszTheta_le_of_colorable_compl [Finite V] {k : ℕ} (hc : Gᶜ.Colorable k) :
-    G.lovaszTheta ≤ k := by
+    lovaszTheta G ≤ k := by
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · have := colorable_zero_iff.1 hc
     rw [lovaszTheta_eq_zero_of_isEmpty, Nat.cast_zero]
   · exact csInf_le bddBelow_feasible (mem_feasible_of_colorable_compl hk hc)
 
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+variable {V W X : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
+
 /-- **Sandwich theorem, upper half**: `ϑ(G) ≤ χ(Gᶜ)`. -/
 theorem lovaszTheta_le_chromaticNumber_compl [Finite V] :
-    G.lovaszTheta ≤ (Gᶜ.chromaticNumber.toNat : ℝ) :=
+    lovaszTheta G ≤ (Gᶜ.chromaticNumber.toNat : ℝ) :=
   lovaszTheta_le_of_colorable_compl Gᶜ.colorable_chromaticNumber_of_fintype
 
 /-- **Clique covers are colorings of the complement.** The vertices of a finite graph are the
@@ -266,17 +294,25 @@ of `G` in `S`, then `ϑ(G) ≤ #S`. The colour classes of a colouring of `Gᶜ` 
 (`SimpleGraph.exists_cliqueCover_iff_colorable_compl`). -/
 theorem lovaszTheta_le_of_cliqueCover [Finite V] {S : Finset (Finset V)}
     (hS : ∀ s ∈ S, G.IsClique (s : Set V)) (hcover : ∀ v, ∃ s ∈ S, v ∈ s) :
-    G.lovaszTheta ≤ S.card :=
+    lovaszTheta G ≤ S.card :=
   lovaszTheta_le_of_colorable_compl
     (exists_cliqueCover_iff_colorable_compl.1 ⟨S, le_rfl, hS, hcover⟩)
 
-theorem lovaszTheta_le_natCard [Finite V] : G.lovaszTheta ≤ Nat.card V := by
+theorem lovaszTheta_le_natCard [Finite V] : lovaszTheta G ≤ Nat.card V := by
   have := Fintype.ofFinite V
   rw [Nat.card_eq_fintype_card]
   exact lovaszTheta_le_of_colorable_compl Gᶜ.colorable_of_fintype
 
+end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
+
+variable {V : Type*} {G : SimpleGraph V}
+
 /-- **Sandwich theorem, lower half**: `α(G) ≤ ϑ(G)`. -/
-theorem indepNum_le_lovaszTheta [Finite V] : (G.indepNum : ℝ) ≤ G.lovaszTheta := by
+theorem indepNum_le_lovaszTheta [Finite V] : (G.indepNum : ℝ) ≤ lovaszTheta G := by
   rcases isEmpty_or_nonempty V with hV | hV
   · rw [indepNum_eq_zero_of_isEmpty, Nat.cast_zero]
     exact lovaszTheta_nonneg
@@ -284,12 +320,18 @@ theorem indepNum_le_lovaszTheta [Finite V] : (G.indepNum : ℝ) ≤ G.lovaszThet
     rintro t ⟨ht, d, u, c, hu, hc, h⟩
     exact indepNum_le_of_rep hu hc ht.le h
 
-theorem lovaszTheta_pos [Finite V] [Nonempty V] : 0 < G.lovaszTheta :=
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+variable {V W X : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
+
+theorem lovaszTheta_pos [Finite V] [Nonempty V] : 0 < lovaszTheta G :=
   lt_of_lt_of_le (by exact_mod_cast one_le_indepNum) indepNum_le_lovaszTheta
 
 /-- The theta function is monotone under graph embeddings. -/
 theorem Embedding.lovaszTheta_le [Finite V] [Finite X] {G' : SimpleGraph X} (f : G' ↪g G) :
-    G'.lovaszTheta ≤ G.lovaszTheta := by
+    lovaszTheta G' ≤ lovaszTheta G := by
   rcases isEmpty_or_nonempty X with hX | hX
   · rw [lovaszTheta_eq_zero_of_isEmpty]
     exact lovaszTheta_nonneg
@@ -297,14 +339,27 @@ theorem Embedding.lovaszTheta_le [Finite V] [Finite X] {G' : SimpleGraph X} (f :
   rintro t ⟨ht, d, u, c, hu, hc, h⟩
   exact lovaszTheta_le_of_rep (hu.comp f) hc ht fun v => h (f v)
 
+end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+variable {V W : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
+
 /-- The theta function is invariant under graph isomorphisms. -/
-theorem Iso.lovaszTheta_eq [Finite V] [Finite W] (e : G ≃g H) : G.lovaszTheta = H.lovaszTheta :=
+theorem Iso.lovaszTheta_eq [Finite V] [Finite W] (e : G ≃g H) :
+    lovaszTheta G = lovaszTheta H :=
   le_antisymm e.toEmbedding.lovaszTheta_le e.symm.toEmbedding.lovaszTheta_le
+
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+variable {V W X : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
 
 /-- **Submultiplicativity** of the theta function under the strong product:
 `ϑ(G ⊠ H) ≤ ϑ(G) ϑ(H)`. -/
 theorem lovaszTheta_strongProd_le [Finite V] [Finite W] :
-    (G ⊠ H).lovaszTheta ≤ G.lovaszTheta * H.lovaszTheta := by
+    lovaszTheta (G ⊠ H) ≤ lovaszTheta G * lovaszTheta H := by
   rcases isEmpty_or_nonempty V with hV | hV
   · rw [lovaszTheta_eq_zero_of_isEmpty, lovaszTheta_eq_zero_of_isEmpty, zero_mul]
   rcases isEmpty_or_nonempty W with hW | hW
@@ -316,7 +371,7 @@ theorem lovaszTheta_strongProd_le [Finite V] [Finite W] :
       t' ∈ {t : ℝ | 0 < t ∧ ∃ (d : ℕ) (u : W → EuclideanSpace ℝ (Fin d))
       (c : EuclideanSpace ℝ (Fin d)),
       H.IsOrthonormalRepresentation u ∧ ‖c‖ = 1 ∧ ∀ v, 1 ≤ t * ⟪c, u v⟫ ^ 2} →
-      (G ⊠ H).lovaszTheta ≤ t * t' := by
+      lovaszTheta (G ⊠ H) ≤ t * t' := by
     rintro t t' ⟨ht, d, u, c, hu, hc, h⟩ ⟨ht', d', w, c', hw, hc', h'⟩
     refine lovaszTheta_le_of_rep (hu.tmul hw) (c := c ⊗ₜ[ℝ] c')
       (by rw [TensorProduct.norm_tmul, hc, hc', one_mul]) (mul_pos ht ht') fun x => ?_
@@ -329,49 +384,49 @@ theorem lovaszTheta_strongProd_le [Finite V] [Finite W] :
   have h₁ : ∀ t', t' ∈ {t : ℝ | 0 < t ∧ ∃ (d : ℕ) (u : W → EuclideanSpace ℝ (Fin d))
       (c : EuclideanSpace ℝ (Fin d)),
       H.IsOrthonormalRepresentation u ∧ ‖c‖ = 1 ∧ ∀ v, 1 ≤ t * ⟪c, u v⟫ ^ 2} →
-      (G ⊠ H).lovaszTheta ≤ G.lovaszTheta * t' := by
+      lovaszTheta (G ⊠ H) ≤ lovaszTheta G * t' := by
     intro t' ht'
-    have : (G ⊠ H).lovaszTheta / t' ≤ G.lovaszTheta := by
+    have : lovaszTheta (G ⊠ H) / t' ≤ lovaszTheta G := by
       refine le_csInf nonempty_feasible fun t ht => ?_
       rw [div_le_iff₀ ht'.1]
       exact key t t' ht ht'
     rwa [div_le_iff₀ ht'.1] at this
-  have : (G ⊠ H).lovaszTheta / G.lovaszTheta ≤ H.lovaszTheta := by
+  have : lovaszTheta (G ⊠ H) / lovaszTheta G ≤ lovaszTheta H := by
     refine le_csInf nonempty_feasible fun t' ht' => ?_
     rw [div_le_iff₀ hG, mul_comm]
     exact h₁ t' ht'
   rwa [div_le_iff₀ hG, mul_comm] at this
 
-theorem lovaszTheta_strongPow_zero_le : (G.strongPow 0).lovaszTheta ≤ 1 :=
+theorem lovaszTheta_strongPow_zero_le : lovaszTheta (strongPow G 0) ≤ 1 :=
   lovaszTheta_le_of_rep (u := fun _ => EuclideanSpace.single (0 : Fin 1) (1 : ℝ))
     ⟨fun _ => by simp, fun x y hxy => absurd (Subsingleton.elim x y) hxy⟩
     (c := EuclideanSpace.single (0 : Fin 1) (1 : ℝ)) (by simp) one_pos fun _ => by simp
 
 /-- `ϑ(Gᵏ) ≤ ϑ(G)ᵏ` for the strong powers. -/
 theorem lovaszTheta_strongPow_le [Finite V] (k : ℕ) :
-    (G.strongPow k).lovaszTheta ≤ G.lovaszTheta ^ k := by
+    lovaszTheta (strongPow G k) ≤ lovaszTheta G ^ k := by
   induction k with
   | zero => simpa using lovaszTheta_strongPow_zero_le
   | succ k ih =>
-    rw [(G.strongPowAddIso k 1).lovaszTheta_eq, pow_succ]
-    calc (G.strongPow k ⊠ G.strongPow 1).lovaszTheta
-        ≤ (G.strongPow k).lovaszTheta * (G.strongPow 1).lovaszTheta := lovaszTheta_strongProd_le
-      _ ≤ G.lovaszTheta ^ k * G.lovaszTheta := by
-        rw [G.strongPowOneIso.lovaszTheta_eq]
+    rw [Cslib.ForMathlib.SimpleGraph.Iso.lovaszTheta_eq (strongPowAddIso G k 1), pow_succ]
+    calc lovaszTheta (strongPow G k ⊠ strongPow G 1)
+        ≤ lovaszTheta (strongPow G k) * lovaszTheta (strongPow G 1) := lovaszTheta_strongProd_le
+      _ ≤ lovaszTheta G ^ k * lovaszTheta G := by
+        rw [Cslib.ForMathlib.SimpleGraph.Iso.lovaszTheta_eq (strongPowOneIso G)]
         exact mul_le_mul_of_nonneg_right ih lovaszTheta_nonneg
 
 /-- **Lovász's bound on the Shannon capacity**: `Θ(G) ≤ ϑ(G)`. -/
-theorem shannonCapacity_le_lovaszTheta [Finite V] : G.shannonCapacity ≤ G.lovaszTheta :=
+theorem shannonCapacity_le_lovaszTheta [Finite V] : G.shannonCapacity ≤ lovaszTheta G :=
   shannonCapacity_le fun k =>
-    (indepNum_le_lovaszTheta (G := G.strongPow (k + 1))).trans (lovaszTheta_strongPow_le _)
+    (indepNum_le_lovaszTheta (G := strongPow G (k + 1))).trans (lovaszTheta_strongPow_le _)
 
 /-- **A graph and its complement**: `|V| ≤ ϑ(G) ϑ(Gᶜ)` [Knuth1994, §23, (23.2)].
 Proved directly from `|V| ≤ α(G ⊠ Gᶜ) ≤ ϑ(G ⊠ Gᶜ) ≤ ϑ(G) ϑ(Gᶜ)`. -/
 theorem natCard_le_lovaszTheta_mul_lovaszTheta_compl [Finite V] :
-    (Nat.card V : ℝ) ≤ G.lovaszTheta * Gᶜ.lovaszTheta :=
+    (Nat.card V : ℝ) ≤ lovaszTheta G * lovaszTheta Gᶜ :=
   calc (Nat.card V : ℝ)
       ≤ ((G ⊠ Gᶜ).indepNum : ℝ) := by exact_mod_cast natCard_le_indepNum_strongProd_compl
-    _ ≤ (G ⊠ Gᶜ).lovaszTheta := indepNum_le_lovaszTheta
-    _ ≤ G.lovaszTheta * Gᶜ.lovaszTheta := lovaszTheta_strongProd_le
+    _ ≤ lovaszTheta (G ⊠ Gᶜ) := indepNum_le_lovaszTheta
+    _ ≤ lovaszTheta G * lovaszTheta Gᶜ := lovaszTheta_strongProd_le
 
 end SimpleGraph

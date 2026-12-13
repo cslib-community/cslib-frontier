@@ -13,7 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 
 /-!
-# Typed views of word oracles
+# Typed views of function oracles
 
 An oracle game is often stated twice: once for an adversary that sends named word requests and
 reads word replies, and once for an adversary over typed queries and replies. An `OracleCodec`
@@ -22,18 +22,18 @@ records how typed queries travel on the word channels: `encodeQuery` writes a qu
 
 `OracleCodec.adapt` runs a word program against a typed oracle: a request that carries a query is
 forwarded and its reply encoded, and any other request is answered `[]` without a call. Dually,
-`OracleCodec.wordOracle` is the word oracle that a typed oracle presents. `run_adapt` and
+`OracleCodec.functionOracle` is the function oracle that a typed oracle presents. `run_adapt` and
 `runWith_adapt` say that the two views agree: the typed run of `c.adapt P` is the word run of `P`
-against `c.wordOracle`. A word game therefore equals the typed game of the adapted adversary
-exactly when its oracle is `c.wordOracle` of the typed one, that is, when it answers requests
+against `c.functionOracle`. A word game therefore equals the typed game of the adapted adversary
+exactly when its oracle is `c.functionOracle` of the typed one, that is, when it answers requests
 carrying no query with `[]` and leaves its state unchanged on them, and answers the others
 through the typed oracle.
 
 ## Main definitions
 
 * `Cslib.OracleCodec`: typed queries and replies on named word channels.
-* `Cslib.OracleCodec.wordOracle`, `Cslib.OracleCodec.adapt`: the word oracle of a typed oracle,
-  and a word program run against a typed oracle.
+* `Cslib.OracleCodec.functionOracle`, `Cslib.OracleCodec.adapt`: the function oracle of a typed
+  oracle, and a word program run against a typed oracle.
 * `Cslib.OracleCodec.id`, `Cslib.OracleCodec.bitString`, `Cslib.OracleCodec.comap`,
   `Cslib.OracleCodec.withOp`, `Cslib.OracleCodec.sum`: word requests themselves,
   fixed-width strings, transport along an equivalence of queries, and channel composition.
@@ -42,7 +42,7 @@ through the typed oracle.
 
 * `Cslib.OracleCodec.interpret_adapt`, `Cslib.OracleCodec.run_adapt`,
   `Cslib.OracleCodec.runWith_adapt`: the typed run of an adapted program is the word run against
-  the word oracle.
+  the function oracle.
 * `Cslib.OracleCodec.isCostBounded_adapt`, `Cslib.OracleCodec.isQueryBounded_adapt`: adapting
   keeps query budgets.
 * `Cslib.OracleCodec.adapt_id`: adapting along the identity codec changes nothing.
@@ -80,31 +80,31 @@ variable {Op Q α β : Type} {spec : Q → Type} (c : OracleCodec Op Q spec)
 theorem encodeQuery_injective : Function.Injective c.encodeQuery := fun q q' h =>
   Option.some.inj <| by rw [← c.decodeQuery_encodeQuery q, h, c.decodeQuery_encodeQuery]
 
-/-- The word oracle presented by a typed oracle: a request carrying a query is answered through
+/-- The function oracle presented by a typed oracle: a request carrying a query is answered through
 the oracle and its reply encoded; any other request is answered `[]` without a call. -/
-@[expose] def wordOracle {m : Type → Type v} [Monad m] (oracle : (q : Q) → m (spec q))
+@[expose] def functionOracle {m : Type → Type v} [Monad m] (oracle : (q : Q) → m (spec q))
     (request : Op × List Bool) : m (List Bool) :=
   match c.decodeQuery request with
   | some q => c.encodeReply q <$> oracle q
   | none => pure []
 
 /-- Run a word program against a typed oracle. Private samples are kept, and each request is
-answered as by `c.wordOracle`, with the typed oracle as an external call. -/
+answered as by `c.functionOracle`, with the typed oracle as an external call. -/
 @[expose] def adapt (program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α) :
     ProbOracleComp spec α :=
-  ProbOracleComp.simulate (c.wordOracle (ProbOracleComp.query (spec := spec))) program
+  ProbOracleComp.simulate (c.functionOracle (ProbOracleComp.query (spec := spec))) program
 
-/-- The word oracle answers a query's request through the typed oracle. -/
-@[simp] theorem wordOracle_encodeQuery {m : Type → Type v} [Monad m]
+/-- The function oracle answers a query's request through the typed oracle. -/
+@[simp] theorem functionOracle_encodeQuery {m : Type → Type v} [Monad m]
     (oracle : (q : Q) → m (spec q)) (q : Q) :
-    c.wordOracle oracle (c.encodeQuery q) = c.encodeReply q <$> oracle q := by
-  simp [wordOracle]
+    c.functionOracle oracle (c.encodeQuery q) = c.encodeReply q <$> oracle q := by
+  simp [functionOracle]
 
-/-- The word oracle answers a request carrying no query with `[]`. -/
-theorem wordOracle_of_decodeQuery_eq_none {m : Type → Type v} [Monad m]
+/-- The function oracle answers a request carrying no query with `[]`. -/
+theorem functionOracle_of_decodeQuery_eq_none {m : Type → Type v} [Monad m]
     (oracle : (q : Q) → m (spec q)) {request : Op × List Bool}
-    (h : c.decodeQuery request = none) : c.wordOracle oracle request = pure [] := by
-  simp [wordOracle, h]
+    (h : c.decodeQuery request = none) : c.functionOracle oracle request = pure [] := by
+  simp [functionOracle, h]
 
 /-- Adapting keeps returned values. -/
 @[simp] theorem adapt_pure (a : α) : c.adapt (pure a) = pure a := rfl
@@ -126,66 +126,68 @@ theorem wordOracle_of_decodeQuery_eq_none {m : Type → Type v} [Monad m]
     c.adapt (ProbOracleComp.sample program) = ProbOracleComp.sample program :=
   ProbOracleComp.simulate_sample _ _
 
-/-- A word request becomes the word oracle's answer. -/
+/-- A word request becomes the function oracle's answer. -/
 @[simp] theorem adapt_query (request : Op × List Bool) :
     c.adapt (ProbOracleComp.query request) =
-      c.wordOracle (ProbOracleComp.query (spec := spec)) request :=
+      c.functionOracle (ProbOracleComp.query (spec := spec)) request :=
   ProbOracleComp.simulate_query _ _
 
-/-- Interpreting the typed calls of the word oracle interprets the word oracle of the typed
+/-- Interpreting the typed calls of the function oracle interprets the function oracle of the typed
 interpretation. -/
-theorem interpret_wordOracle {m : Type → Type v} [Monad m] [LawfulMonad m]
+theorem interpret_functionOracle {m : Type → Type v} [Monad m] [LawfulMonad m]
     (random : (n : ℕ) → m (Fin (n + 1))) (oracle : (q : Q) → m (spec q))
     (request : Op × List Bool) :
     OracleComp.interpret (OracleComp.sumHandler random oracle)
-        (c.wordOracle (ProbOracleComp.query (spec := spec)) request) =
-      c.wordOracle oracle request := by
-  unfold wordOracle
+        (c.functionOracle (ProbOracleComp.query (spec := spec)) request) =
+      c.functionOracle oracle request := by
+  unfold functionOracle
   split <;> simp
 
 /-- **Typed and word runs agree**: interpreting an adapted program with a typed oracle
-interprets the word program with the word oracle, under the same interpretation of private
+interprets the word program with the function oracle, under the same interpretation of private
 samples. -/
 theorem interpret_adapt {m : Type → Type v} [Monad m] [LawfulMonad m]
     (random : (n : ℕ) → m (Fin (n + 1))) (oracle : (q : Q) → m (spec q))
     (program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α) :
     OracleComp.interpret (OracleComp.sumHandler random oracle) (c.adapt program) =
-      OracleComp.interpret (OracleComp.sumHandler random (c.wordOracle oracle)) program := by
+      OracleComp.interpret (OracleComp.sumHandler random (c.functionOracle oracle)) program := by
   rw [adapt, ProbOracleComp.interpret_simulate]
-  simp only [interpret_wordOracle]
+  simp only [interpret_functionOracle]
 
-/-- Running an adapted program against a typed oracle runs the word program against its word
+/-- Running an adapted program against a typed oracle runs the word program against its function
 oracle. -/
 theorem run_adapt (program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α)
     (oracle : (q : Q) → ProbComp (spec q)) :
-    (c.adapt program).run oracle = program.run (c.wordOracle oracle) :=
+    (c.adapt program).run oracle = program.run (c.functionOracle oracle) :=
   c.interpret_adapt _ _ _
 
 /-- Against a stateful typed oracle, the joint law of the result and the final state of an
-adapted program is that of the word program against the word oracle. -/
+adapted program is that of the word program against the function oracle. -/
 theorem runWith_adapt {State : Type} (oracle : (q : Q) → StateT State PMF (spec q))
     (program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α) (s : State) :
     ProbOracleComp.runWith oracle (c.adapt program) s =
-      ProbOracleComp.runWith (c.wordOracle oracle) program s := by
+      ProbOracleComp.runWith (c.functionOracle oracle) program s := by
   rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret]
   exact congrArg (fun p : StateT State PMF α => p.run s) (c.interpret_adapt _ _ _)
 
-/-- Adapting keeps a cost budget when each query costs at most its request. -/
-theorem isCostBounded_adapt {wordCost : Op × List Bool → ℕ} {cost : Q → ℕ}
+/-- Adapting preserves cost budgets when private samples keep `coinCost` and each mapped query
+costs at most its word request. -/
+theorem isCostBounded_adapt {coinCost : ℕ → ℕ} {wordCost : Op × List Bool → ℕ} {cost : Q → ℕ}
     (hcost : ∀ q, cost q ≤ wordCost (c.encodeQuery q))
     {program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α} {n : ℕ}
-    (h : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) wordCost) program n) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) (c.adapt program) n := by
+    (h : OracleComp.IsCostBounded (Sum.elim coinCost wordCost) program n) :
+    OracleComp.IsCostBounded (Sum.elim coinCost cost) (c.adapt program) n := by
   refine ProbOracleComp.isCostBounded_simulate (fun request => ?_) h
-  unfold wordOracle
+  unfold functionOracle
   split
   · next q hq =>
     rw [← (c.decodeQuery_eq_some_iff _ _).mp hq]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((ProbOracleComp.isCostBounded_query cost q).mono (hcost q))
+      ((OracleComp.IsCostBounded.query (cost := Sum.elim coinCost cost)
+        (Sum.inr q)).mono (hcost q))
   · exact .pure [] _
 
-/-- Adapting keeps a query budget. -/
+/-- Adapting keeps an external query budget. -/
 theorem isQueryBounded_adapt {program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α}
     {n : ℕ} (h : program.IsQueryBounded n) : (c.adapt program).IsQueryBounded n :=
   c.isCostBounded_adapt (fun _ => le_rfl) h
@@ -202,10 +204,10 @@ theorem isQueryBounded_adapt {program : ProbOracleComp (fun _ : Op × List Bool 
 /-- Adapting along the identity codec changes nothing. -/
 @[simp] theorem adapt_id (program : ProbOracleComp (fun _ : Op × List Bool => List Bool) α) :
     (OracleCodec.id Op).adapt program = program := by
-  have hhandler : (OracleCodec.id Op).wordOracle
+  have hhandler : (OracleCodec.id Op).functionOracle
       (ProbOracleComp.query (spec := fun _ => List Bool)) = ProbOracleComp.query := by
     funext request
-    simp [wordOracle, OracleCodec.id, Function.Embedding.coe_refl]
+    simp [functionOracle, OracleCodec.id, Function.Embedding.coe_refl]
   rw [adapt, hhandler, ProbOracleComp.simulate_query_self]
 
 /-- `n`-bit strings on the single word channel: a request carries a query exactly when it has
@@ -257,12 +259,12 @@ of `q` on channel `op`. -/
       exact ⟨q, Prod.ext rfl hq, rfl, rfl⟩
   encodeReply q := c.encodeReply q.2
 
-/-- The word oracle of `withOp` reads the word on any channel with the single-channel codec. -/
-theorem wordOracle_withOp {R : Type} {m : Type → Type v} [Monad m]
+/-- The function oracle of `withOp` reads the word on any channel with the single-channel codec. -/
+theorem functionOracle_withOp {R : Type} {m : Type → Type v} [Monad m]
     (c : OracleCodec Unit Q fun _ => R) (oracle : Op × Q → m R) (request : Op × List Bool) :
-    (withOp Op c).wordOracle oracle request =
-      c.wordOracle (fun q => oracle (request.1, q)) ((), request.2) := by
-  unfold wordOracle withOp
+    (withOp Op c).functionOracle oracle request =
+      c.functionOracle (fun q => oracle (request.1, q)) ((), request.2) := by
+  unfold functionOracle withOp
   cases h : c.decodeQuery ((), request.2) <;> simp [h]
 
 /-- Combine two codecs on disjoint channels by tagging their operations. The payload and the

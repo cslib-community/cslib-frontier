@@ -66,13 +66,19 @@ invariants, hierarchy, and passive bridge without claiming those external protoc
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.MPC.Malicious.OptFunctionality`,
-  `Cslib.Crypto.Protocols.MPC.Malicious.patchOptInput`: functionalities with refusal inputs `none`.
+  `Cslib.Crypto.Protocols.MPC.Malicious.OptAgreesOnSome`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.optAgreesOnSome_ofTotalFunctionality`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.patchInput`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.restrict_patchInput`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.patchOptInput`: functionalities with refusal inputs `none`,
+  agreement on total inputs, and coalition input-patching lemmas.
 * `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome`,
   `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome.Delivered`,
   `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome.Aborted`,
   `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome.IsFair`: joint real/ideal transcripts and
   honest delivery/fairness predicates.
-* `Cslib.Crypto.Protocols.MPC.Malicious.RealModel`: real-world malicious execution models.
+* `Cslib.Crypto.Protocols.MPC.Malicious.RealModel`: universe-polymorphic (`RealModel.{u, v}`)
+  real-world malicious execution models.
 * `Cslib.Crypto.Protocols.MPC.Malicious.OutputGuarantee`,
   `Cslib.Crypto.Protocols.MPC.Malicious.DeliverySimulator`,
   `Cslib.Crypto.Protocols.MPC.Malicious.FairSimulator`,
@@ -94,8 +100,9 @@ invariants, hierarchy, and passive bridge without claiming those external protoc
   `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyDetectableFairSecure`,
   `Cslib.Crypto.Protocols.MPC.Malicious.ComputationallyDetectableFairSecure`: detectable-abort fair
   MPC.
-* `Cslib.Crypto.Protocols.MPC.Malicious.Protocol.toPassiveRealModel`: passive embedding of
-  `MPC.Protocol`.
+* `Cslib.Crypto.Protocols.MPC.Malicious.Protocol.toPassiveRealModel`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallySemiHonestPrivateLe`: passive embedding of
+  `MPC.Protocol` and threshold `t`-private statistical semi-honest privacy.
 
 ## Main results
 
@@ -146,7 +153,7 @@ namespace Cslib.Crypto.Protocols.MPC.Malicious
 open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
-universe u
+universe u v
 
 /-! ### Functionalities with refusal inputs (`⊥`) and real/ideal execution outcomes -/
 
@@ -170,6 +177,19 @@ whenever a party supplies `none` (`⊥`). -/
 @[expose] noncomputable def OptFunctionality.ofTotalFunctionality {m : ℕ} {In Out : Fin m → Type}
     (defaultIn : ∀ i, In i) (f : MPC.Functionality m In Out) : OptFunctionality (Fin m) In Out :=
   fun x => ProbComp.eval (f fun i => (x i).getD (defaultIn i))
+
+/-- Agreement of an `OptFunctionality` with a total `MPC.Functionality` whenever every party
+supplies a non-`⊥` input `some (x i)`. -/
+@[expose] def OptAgreesOnSome {m : ℕ} {In Out : Fin m → Type}
+    (fOpt : OptFunctionality (Fin m) In Out) (f : MPC.Functionality m In Out) : Prop :=
+  ∀ x : ∀ i, In i, fOpt (fun i => some (x i)) = ProbComp.eval (f x)
+
+/-- `OptFunctionality.ofTotalFunctionality defaultIn f` agrees with `f` on all-`some` input
+profiles. -/
+theorem optAgreesOnSome_ofTotalFunctionality {m : ℕ} {In Out : Fin m → Type}
+    (defaultIn : ∀ i, In i) (f : MPC.Functionality m In Out) :
+    OptAgreesOnSome (OptFunctionality.ofTotalFunctionality defaultIn f) f :=
+  fun _ => rfl
 
 /-- Replace the inputs of coalition `C` with the adversary's effective inputs `t'C` (possibly
 `none` = `⊥`), while keeping every honest party `i ∉ C`'s true input `some (t i)`. -/
@@ -196,6 +216,45 @@ theorem patchOptInput_some_self {ι : Type u} {In : ι → Type u} [DecidableEq 
     patchOptInput C t (fun i : C => some (t i.val)) = fun i => some (t i) := by
   funext i
   by_cases hi : i ∈ C <;> simp [patchOptInput, hi]
+
+/-- Replace the total inputs of coalition `C` with effective inputs `t'C`, keeping every honest
+party `i ∉ C`'s true input `t i`. -/
+@[expose] def patchInput {ι : Type u} {In : ι → Type u} [DecidableEq ι]
+    (C : Finset ι) (t : ∀ i, In i) (t'C : (i : C) → In i.val) : ∀ i, In i :=
+  fun i => if h : i ∈ C then t'C ⟨i, h⟩ else t i
+
+@[simp]
+theorem patchInput_mem {ι : Type u} {In : ι → Type u} [DecidableEq ι]
+    (C : Finset ι) (t : ∀ i, In i) (t'C : (i : C) → In i.val) {i : ι} (hi : i ∈ C) :
+    patchInput C t t'C i = t'C ⟨i, hi⟩ := by
+  simp [patchInput, hi]
+
+@[simp]
+theorem patchInput_notMem {ι : Type u} {In : ι → Type u} [DecidableEq ι]
+    (C : Finset ι) (t : ∀ i, In i) (t'C : (i : C) → In i.val) {i : ι} (hi : i ∉ C) :
+    patchInput C t t'C i = t i := by
+  simp [patchInput, hi]
+
+@[simp]
+theorem restrict_patchInput {ι : Type u} {In : ι → Type u} [DecidableEq ι]
+    (C : Finset ι) (t : ∀ i, In i) (t'C : (i : C) → In i.val) :
+    C.restrict (patchInput C t t'C) = t'C := by
+  funext i
+  exact patchInput_mem C t t'C i.property
+
+@[simp]
+theorem patchInput_restrict {ι : Type u} {In : ι → Type u} [DecidableEq ι]
+    (C : Finset ι) (t : ∀ i, In i) :
+    patchInput C t (C.restrict t) = t := by
+  funext i
+  by_cases hi : i ∈ C <;> simp [patchInput, hi]
+
+@[simp]
+theorem patchOptInput_some_patchInput {ι : Type u} {In : ι → Type u} [DecidableEq ι]
+    (C : Finset ι) (t : ∀ i, In i) (t'C : (i : C) → In i.val) :
+    patchOptInput C t (fun i => some (t'C i)) = fun i => some (patchInput C t t'C i) := by
+  funext i
+  by_cases hi : i ∈ C <;> simp [patchOptInput, patchInput, hi]
 
 /-- Joint transcript outcome of a real or ideal MPC execution with corrupted coalition `C`
 ([DodisRabin2007], Definition 8.1, pp. 183–184): each honest party `i ∉ C` receives either a value
@@ -236,7 +295,7 @@ end ExecutionOutcome
 coalitions `C` ([DodisRabin2007], Definition 8.1, p. 183). -/
 structure RealModel (ι : Type u) (In Out : ι → Type u) where
   /-- Admitted real-world adversaries controlling coalition `C`. -/
-  Adv : Finset ι → Type u
+  Adv : Finset ι → Type v
   /-- Output type of adversary `A` controlling coalition `C`. -/
   AdvOut : {C : Finset ι} → Adv C → Type u
   /-- Real joint execution distribution `REAL_{A, π}(t)`. -/
@@ -794,7 +853,7 @@ structure DetectableFairModel (ι : Type u) (In Out : ι → Type u) where
 
 /-- Forget the `blame` field to view a `DetectableFairModel` as an ordinary `RealModel`. -/
 noncomputable def DetectableFairModel.toRealModel {ι : Type u} {In Out : ι → Type u}
-    (real : DetectableFairModel ι In Out) : RealModel ι In Out where
+    (real : DetectableFairModel ι In Out) : RealModel.{u, u} ι In Out where
   Adv := real.Adv
   AdvOut := real.AdvOut
   exec A t := (real.exec A t).map DetectableOutcome.outcome
@@ -983,7 +1042,7 @@ passive adversary (`PUnit`) executes `proto` honestly and outputs the coalition'
 noncomputable def Protocol.toPassiveRealModel {m : ℕ} {spec : MultiOracleSpec}
     {sc : Schedule m spec} {In Coins Out : Fin m → Type}
     (proto : Protocol m spec sc In Coins Out) (W : MultiOracleWorld spec) :
-    RealModel (Fin m) In Out where
+    RealModel.{0, 0} (Fin m) In Out where
   Adv _ := PUnit
   AdvOut {C} _ := (i : C) → PartyView In Coins sc i
   exec {C} _ x :=
@@ -1012,6 +1071,15 @@ theorem PerfectSemiHonestPrivateLe.toPerfectMaliciousSecure {m : ℕ} {spec : Mu
     OptFunctionality.ofTotalFunctionality, (h C hC t).symm, eval_idealJoint,
     patchOptInput_some_self, Option.getD_some, pmf_norm]
   rfl
+
+/-- Threshold (`t`-private) statistical semi-honest privacy with error `ε : ℝ≥0∞`. -/
+@[expose] def StatisticallySemiHonestPrivateLe {m : ℕ} {spec : MultiOracleSpec}
+    {sc : Schedule m spec} {In Coins Out : Fin m → Type} (t : ℕ)
+    (proto : Protocol m spec sc In Coins Out) (W : MultiOracleWorld spec)
+    (f : MPC.Functionality m In Out)
+    (S : (I : Finset (Fin m)) → CoalitionSimulator sc In Coins Out I) (ε : ℝ≥0∞) : Prop :=
+  ∀ (I : Finset (Fin m)), I.card ≤ t → ∀ (x : (i : Fin m) → In i),
+    CloseTo (ProbComp.eval (idealJoint f I (S I) x)) (proto.realJoint W I x) ε
 
 end PassiveBridge
 

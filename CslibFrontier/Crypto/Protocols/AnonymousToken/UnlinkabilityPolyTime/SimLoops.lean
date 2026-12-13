@@ -22,6 +22,19 @@ Defines and certifies the unified word-level simulator pre-challenge and challen
 (`isChal = false` for pre-challenge, `isChal = true` for challenge) together with post-commitment
 continuation resumption (`resumeAfterComWord`), and exports the shared loop state, step, and
 size-bound interface consumed by `HidingReduction`.
+
+## Implementation notes
+
+- **Unified phase loop:** Pre-challenge (`isChal = false`) and challenge (`isChal = true`) spend
+  loops share one state record (`WordSimLoopState`), argument record (`WordSimLoopArgs`), and step
+  tail (`simLoopStepAfterOpen`), bridged at the phase boundary by `WordSimLoopArgs.toChalArgs`.
+- **Structured loop invariants:** Componentwise note bounds (`SimNoteWithin`), inductive loop-state
+  bounds (`SimLoopWithin`), single-step spend bounds (`SimLoopStepBounds`), and the full per-input
+  invariant (`SimLoopSpendInvariant`) are packaged as `Prop`-valued structures with named fields so
+  both `SimLoops` and `HidingReduction` avoid positional conjunction projections.
+- **Normal forms:** Law-equivalence proofs normalize `ProbComp.eval` / `PMF` compositions with
+  `pmf_norm` and `peel_binds`, bit-length bounds with `enc_len`, and uniform strict-PPT
+  certificates with `realize_ppt` and `fun_prop`.
 -/
 
 public section
@@ -122,12 +135,26 @@ attribute [fun_prop] encWordSimLoopCtx_args_polyTime encWordSimLoopCtx_state_pol
   encWordSimLoopCtx_choice_polyTime encWordSimLoopCtx_nfPrime_polyTime
   encWordSimLoopCtx_rPrime_polyTime encWordSimLoopCtx_mk_polyTime
 
+/-- Typed simulator environment induced by word-level protocol components at security parameter `n`
+and setup pair `(ck, dummyNf)`. -/
+abbrev wordSimEnv (Com : WordOpeningCommitment)
+    (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme) (bound : ℕ → ℕ)
+    (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool)) (n : ℕ)
+    (ck dummyNf : List Bool) :
+    SimEnv (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
+      (List Bool) (List Bool) (List Bool) (List Bool) :=
+  ⟨Com.openingCommitment n, nfGen n, tag n, S.toScheme n, bound n, sys.prover n, ck, dummyNf⟩
+
+section LoopDefs
+
+variable (isChal : Bool) (preRounds : ℕ → ℕ)
+  (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
+  (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
+
 /-- Unified tail step of the simulator spend loop after sampling `nfPrime` and `rPrime`
 (`isChal = false` for pre-challenge, `isChal = true` for challenge). -/
-@[expose] noncomputable def simLoopStepAfterOpen (isChal : Bool) (preRounds : ℕ → ℕ)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (adv : WordUnlinkAdversary) (c : WordSimLoopCtx) : ProbComp (Option WordSimLoopState) := do
+@[expose] noncomputable def simLoopStepAfterOpen (adv : WordUnlinkAdversary)
+    (c : WordSimLoopCtx) : ProbComp (Option WordSimLoopState) := do
   let a := c.args
   let s := c.state
   let choice := c.choice
@@ -162,10 +189,8 @@ attribute [fun_prop] encWordSimLoopCtx_args_polyTime encWordSimLoopCtx_state_pol
       st := resp.st, round := s.round + 1
     }
 
-private theorem mem_support_simLoopStepAfterOpen_some (isChal : Bool) (preRounds : ℕ → ℕ)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (adv : WordUnlinkAdversary) (c : WordSimLoopCtx) (nextSt : WordSimLoopState)
+private theorem mem_support_simLoopStepAfterOpen_some (adv : WordUnlinkAdversary)
+    (c : WordSimLoopCtx) (nextSt : WordSimLoopState)
     (hmem : some nextSt ∈ (ProbComp.eval
       (simLoopStepAfterOpen isChal preRounds Com tag S bound sys adv c)).support) :
     let sel1 := !isChal && c.choice.client
@@ -200,38 +225,35 @@ private theorem mem_support_simLoopStepAfterOpen_some (isChal : Bool) (preRounds
         round := c.state.round + 1
       } := by
   intro sel1 noteSel tPrime idx cPrime
-  simp only [simLoopStepAfterOpen, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
+  simp only [simLoopStepAfterOpen, pmf_norm, PMF.mem_support_bind_iff] at hmem
   rcases hmem with ⟨pi, hpi, rawResp, hraw, hres⟩
   cases hok : (spendRespDecoder.decode rawResp).refund < bound c.args.n &&
       S.verify c.state.pk (tag c.args.n cPrime (spendRespDecoder.decode rawResp).refund)
         (spendRespDecoder.decode rawResp).sig
-  · simp only [cPrime, idx, tPrime, noteSel, sel1] at hok hres
-    simp only [hok, Bool.not_false, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff,
+  · dsimp only [cPrime, idx, tPrime, noteSel, sel1] at hok hres
+    simp only [hok, Bool.not_false, ↓reduceIte, pmf_norm, PMF.mem_support_pure_iff,
       reduceCtorEq] at hres
-  · simp only [cPrime, idx, tPrime, noteSel, sel1] at hok hpi hraw hres ⊢
-    simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff, Option.some.injEq] at hres
+  · dsimp only [cPrime, idx, tPrime, noteSel, sel1] at hok hpi hraw hres ⊢
+    simp only [hok, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hres
+    simp only [pmf_norm, PMF.mem_support_pure_iff, Option.some.injEq] at hres
     exact ⟨pi, rawResp, hpi, hraw, of_decide_eq_true ((Bool.and_eq_true _ _).mp hok).1, hres⟩
 
 /-- `simLoopStepAfterOpen` is uniform strict PPT for both pre-challenge and challenge modes. -/
-theorem isPPTOn_simLoopStepAfterOpen (isChal : Bool) (preRounds : ℕ → ℕ)
+theorem isPPTOn_simLoopStepAfterOpen
     (hpreRounds : ComputableInPolyTime preRounds encUnary encUnary)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
     (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
       encSecParamKeyBound encBits)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ)
     (hbound : ComputableInPolyTime bound encUnary encNat)
-    (sys : WordProverSystem) (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
+    (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
     IsPPTOn encWordSimLoopCtx (encSilentOption encWordSimLoopState)
       (simLoopStepAfterOpen isChal preRounds Com tag S bound sys adv) := by
   cases isChal <;> realize_ppt [simLoopStepAfterOpen]
 
+variable (nfGen : ℕ → ProbComp (List Bool)) (adv : WordUnlinkAdversary)
+
 /-- One step body of the unified simulator loop on active state `s`. -/
-private noncomputable def simLoopStepBody (isChal : Bool) (preRounds : ℕ → ℕ)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (adv : WordUnlinkAdversary)
-    (a : WordSimLoopArgs) (s : WordSimLoopState) : ProbComp (Option WordSimLoopState) := do
+private noncomputable def simLoopStepBody (a : WordSimLoopArgs) (s : WordSimLoopState) :
+    ProbComp (Option WordSimLoopState) := do
   let chooseComp :=
     if isChal then adv.chooseChallenge a.n s.round s.st
     else adv.choosePre a.n s.round s.st
@@ -252,56 +274,15 @@ private noncomputable def simLoopStepBody (isChal : Bool) (preRounds : ℕ → �
     let rPrime ← Com.openSample a.n
     simLoopStepAfterOpen isChal preRounds Com tag S bound sys adv ⟨a, s, choice, nfPrime, rPrime⟩
 
-private theorem isPPTOn_simLoopStepBody (isChal : Bool) (preRounds : ℕ → ℕ)
-    (hpreRounds : ComputableInPolyTime preRounds encUnary encUnary)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
-      encSecParamKeyBound encBits)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ)
-    (hbound : ComputableInPolyTime bound encUnary encNat)
-    (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
-    (hnfGen : IsPPTOn encUnary encBits nfGen)
-    (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsPPTOn (encProd encWordSimLoopArgs encWordSimLoopState) (encSilentOption encWordSimLoopState)
-      (fun p => simLoopStepBody isChal preRounds Com tag S bound sys nfGen adv p.1 p.2) := by
-  have hafter := isPPTOn_simLoopStepAfterOpen isChal preRounds hpreRounds Com tag htag S bound
-    hbound sys adv hadv
-  cases isChal <;> realize_ppt [simLoopStepBody]
-
 /-- Iteration step of the unified simulator loop on `Option WordSimLoopState`. -/
-private noncomputable def simLoopStepWord (isChal : Bool) (preRounds : ℕ → ℕ)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (adv : WordUnlinkAdversary)
-    (a : WordSimLoopArgs) : Option WordSimLoopState → ProbComp (Option WordSimLoopState)
+private noncomputable def simLoopStepWord (a : WordSimLoopArgs) :
+    Option WordSimLoopState → ProbComp (Option WordSimLoopState)
   | none => return none
   | some s => simLoopStepBody isChal preRounds Com tag S bound sys nfGen adv a s
 
-private theorem isPPTOn_simLoopStepWord (isChal : Bool) (preRounds : ℕ → ℕ)
-    (hpreRounds : ComputableInPolyTime preRounds encUnary encUnary)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
-      encSecParamKeyBound encBits)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ)
-    (hbound : ComputableInPolyTime bound encUnary encNat)
-    (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
-    (hnfGen : IsPPTOn encUnary encBits nfGen)
-    (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
-    IsPPTOn (encProd encWordSimLoopArgs (encSilentOption encWordSimLoopState))
-      (encSilentOption encWordSimLoopState)
-      (fun p => simLoopStepWord isChal preRounds Com tag S bound sys nfGen adv p.1 p.2) := by
-  have hbody := isPPTOn_simLoopStepBody isChal preRounds hpreRounds Com tag htag S bound hbound
-    sys nfGen hnfGen adv hadv
-  unfold simLoopStepWord
-  option_match_to_elim
-  fun_prop
-
 /-- Run the unified simulator loop for `a.rem` steps and hand any surviving final state to
 `finish`. -/
-private noncomputable def runSimLoopWord (isChal : Bool) (preRounds : ℕ → ℕ)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (adv : WordUnlinkAdversary)
+private noncomputable def runSimLoopWord
     (finish : WordSimLoopArgs → WordSimLoopState → ProbComp Bool)
     (a : WordSimLoopArgs) : ProbComp Bool := do
   let res? ← OracleComp.iterate a.rem
@@ -310,26 +291,36 @@ private noncomputable def runSimLoopWord (isChal : Bool) (preRounds : ℕ → �
   | none => return false
   | some s => finish a s
 
+end LoopDefs
+
+section LoopRunners
+
+variable (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
+  (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
+  (nfGen : ℕ → ProbComp (List Bool)) (preRounds : ℕ → ℕ)
+
 /-- Standalone word-level simulator challenge loop matching `challengeLoopSim`. -/
-private noncomputable def runSimChalLoopWord (preRounds : ℕ → ℕ)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (adv : WordUnlinkAdversary)
+private noncomputable def runSimChalLoopWord (adv : WordUnlinkAdversary)
     (a : WordSimLoopArgs) : ProbComp Bool :=
   runSimLoopWord true preRounds Com tag S bound sys nfGen adv (fun a s => adv.guess a.n s.st) a
 
 /-- Standalone word-level simulator pre-challenge loop followed by `runSimChalLoopWord`. -/
-private noncomputable def runSimPreLoopWord
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool))
-    (preRounds challengeSpends : ℕ → ℕ) (adv : WordUnlinkAdversary)
+private noncomputable def runSimPreLoopWord (challengeSpends : ℕ → ℕ) (adv : WordUnlinkAdversary)
     (a : WordSimLoopArgs) : ProbComp Bool :=
   runSimLoopWord false preRounds Com tag S bound sys nfGen adv
-    (fun a s => runSimChalLoopWord preRounds Com tag S bound sys nfGen adv
+    (fun a s => runSimChalLoopWord Com tag S bound sys nfGen preRounds adv
       (a.toChalArgs (challengeSpends a.n) s)) a
 
+end LoopRunners
+
 /-! ### 2. Spend-step length bounds and loop invariant -/
+
+/-- Encoded bit-length bound for a zero-balance dummy commitment message `⟨nf, ctx, 0⟩`. -/
+theorem length_encCommitMsg_zero_le (nf ctx : List Bool) :
+    (encCommitMsg ⟨nf, ctx, 0⟩).length ≤ 2 * nf.length + 2 * ctx.length + 4 := by
+  have h0 : (encNat 0).length ≤ 1 := by simp [encNat_apply]
+  have h1 := length_encCommitMsg_le nf ctx 0
+  omega
 
 private theorem length_encCommitMsg_ite_le {dummyNf nfPrime ctx : List Bool}
     {ctxLen nfCap bndBitsL tPrime : ℕ} (p : Prop) [Decidable p]
@@ -338,8 +329,7 @@ private theorem length_encCommitMsg_ite_le {dummyNf nfPrime ctx : List Bool}
     (encCommitMsg (if p then ⟨dummyNf, ctx, 0⟩ else ⟨nfPrime, ctx, tPrime⟩)).length ≤
       2 * nfCap + 2 * ctxLen + bndBitsL + 4 := by
   split_ifs
-  · have h1 := length_encCommitMsg_le dummyNf ctx 0
-    have h0 : (encNat 0).length ≤ 1 := by simp [encNat_apply]
+  · have h1 := length_encCommitMsg_zero_le dummyNf ctx
     omega
   · have h1 := length_encCommitMsg_le nfPrime ctx tPrime
     omega
@@ -378,18 +368,13 @@ private theorem simSpend_choice_bounds
     choiceSt.length ≤ initStLen + rem * stepMax := by
   simp only [encUnary_apply, List.length_replicate] at hnfPLen_raw hbnd_raw
   simp only [spendAdmissible, decide_eq_true_eq] at hok
-  have hchg' : choiceSt.length ≤ st.length + stepMax :=
-    (hchg_raw.trans (Nat.add_le_add_left
-      (Nat.mul_le_mul_left cg (Nat.pow_le_pow_left (by omega) dg)) _)).trans
-      (Nat.add_le_add_left hstep _)
-  have hrem : (idx + 1) * stepMax ≤ rem * stepMax := Nat.mul_le_mul_right _ hidx
-  have hst' : choiceSt.length ≤ initStLen + rem * stepMax := by
-    calc choiceSt.length
-        ≤ initStLen + idx * stepMax + stepMax := by omega
-      _ = initStLen + (idx + 1) * stepMax := by rw [Nat.succ_mul]; omega
-      _ ≤ initStLen + rem * stepMax := Nat.add_le_add_left hrem _
-  exact ⟨hnfPLen_raw.trans hnfL_le, (length_encNat_mono hok.2.2.le).trans hbnd_raw,
-    (length_encNat_mono hok.1.le).trans hbnd_raw, hst'⟩
+  obtain ⟨hdeb_lt, _, ht_lt⟩ := hok
+  have hmul : cg * (n + roundIdx + 1) ^ dg ≤ stepMax :=
+    (Nat.mul_le_mul_left cg (Nat.pow_le_pow_left (by omega) dg)).trans hstep
+  have hrem : idx * stepMax + stepMax ≤ rem * stepMax := by
+    simpa [Nat.add_mul] using Nat.mul_le_mul_right stepMax hidx
+  exact ⟨hnfPLen_raw.trans hnfL_le, (length_encNat_mono ht_lt.le).trans hbnd_raw,
+    (length_encNat_mono hdeb_lt.le).trans hbnd_raw, by omega⟩
 
 private theorem simStep_iteCommit_bounds
     {copen dopen cb db ceval deval cpi dpi cg dg n ckLen pkLen ctxLen nfCap openL
@@ -437,33 +422,45 @@ private theorem simStep_iteCommit_bounds
   let qMax := simQMax pkLen ctxLen nfCap bndBitsL comMax
   let piMax := simPiMax cpi dpi n ckLen qMax
   let stepMax := spendStepMax cg dg n roundMax nfCap bndBitsL comMax piMax
+  -- Bound commitment `cPrime`, spend statement `stmtWord`, and simulated proof `pi`.
   have hrP_len := hrP_raw.trans hopen_le
   have hmLen := length_encCommitMsg_ite_le p hctx hdn hnfP htP
-  have hcPrime : cPrime.length ≤ comMax := hevalBound.trans (Nat.mul_le_mul_left ceval
-    (Nat.pow_le_pow_left (by dsimp only [mPrime, bndBitsL] at hmLen ⊢; enc_len) deval))
+  have hcPrime : cPrime.length ≤ comMax := hevalBound.trans
+    (Nat.mul_le_mul_left ceval (Nat.pow_le_pow_left (by
+      dsimp only [mPrime, bndBitsL] at hmLen ⊢
+      enc_len) deval))
   have hstmt : (encProofStatement (.spend ⟨pk, ctx, nf, debit, cPrime⟩)).length ≤ qMax := by
     enc_len [encProofStatement, encOfEquiv_apply, proofStatementEquivSum, Equiv.coe_fn_mk,
       encSpendStmt_apply, qMax, simQMax]
-  have hpi : pi.length ≤ piMax := hpiBound.trans (Nat.mul_le_mul_left cpi
-    (Nat.pow_le_pow_left (by dsimp only [cPrime, mPrime] at hstmt ⊢; enc_len) dpi))
+  have hpi : pi.length ≤ piMax := hpiBound.trans
+    (Nat.mul_le_mul_left cpi (Nat.pow_le_pow_left (by
+      dsimp only [cPrime, mPrime] at hstmt ⊢
+      enc_len) dpi))
+  -- Combine adversary choose-stage and finalize-stage state growth into `stepMax`.
   have hchgLe : choiceSt.length ≤ st.length + cg * (n + roundMax + 1) ^ dg :=
-    hchg.trans (Nat.add_le_add_left (Nat.mul_le_mul_left cg (Nat.pow_le_pow_left (by omega) dg)) _)
+    hchg.trans (by gcongr)
   have hfinLe : respSt.length ≤ choiceSt.length +
       cg * (n + roundMax + nfCap + bndBitsL + comMax + piMax + 1) ^ dg :=
-    hfin.trans (Nat.add_le_add_left (Nat.mul_le_mul_left cg (Nat.pow_le_pow_left
-      (by dsimp only [cPrime, mPrime, bndBitsL] at hcPrime ⊢; omega) dg)) _)
+    hfin.trans (by gcongr)
   refine ⟨(length_encNat_mono href_lt.le).trans hbnd_raw, ?_⟩
-  calc respSt.length ≤ st.length + stepMax := by dsimp only [stepMax, spendStepMax]; omega
-    _ ≤ (initStLen + idx * stepMax) + stepMax := Nat.add_le_add_right hst _
-    _ = initStLen + (idx + 1) * stepMax := by ring
+  have h1 : respSt.length ≤ st.length + stepMax := by
+    dsimp only [stepMax, spendStepMax]
+    omega
+  rw [Nat.add_one_mul, ← Nat.add_assoc]
+  exact h1.trans (Nat.add_le_add_right hst stepMax)
 
 /-- Componentwise length bounds on a simulated note `(nf, bal, ref)`. -/
-@[expose] def simNoteWithin (nfCap balCap refCap : ℕ) (note : SimNote (List Bool)) : Prop :=
-  note.nf.length ≤ nfCap ∧ (encNat note.bal).length ≤ balCap ∧ (encNat note.ref).length ≤ refCap
+structure SimNoteWithin (nfCap balCap refCap : ℕ) (note : SimNote (List Bool)) : Prop where
+  /-- Nullifier bit-length is at most `nfCap`. -/
+  nf_le : note.nf.length ≤ nfCap
+  /-- Binary-encoded note balance length is at most `balCap`. -/
+  bal_le : (encNat note.bal).length ≤ balCap
+  /-- Binary-encoded note refund length is at most `refCap`. -/
+  ref_le : (encNat note.ref).length ≤ refCap
 
-/-- Encoded bit-length bound for a `SimNote` satisfying `simNoteWithin`. -/
-theorem length_encSimNote_le {nfCap balCap refCap : ℕ} {note : SimNote (List Bool)}
-    (hnote : simNoteWithin nfCap balCap refCap note) :
+/-- Encoded bit-length bound for a `SimNote` satisfying `SimNoteWithin`. -/
+theorem SimNoteWithin.length_encSimNote_le {nfCap balCap refCap : ℕ} {note : SimNote (List Bool)}
+    (hnote : SimNoteWithin nfCap balCap refCap note) :
     (encSimNote note).length ≤ 2 * nfCap + 2 * balCap + refCap + 2 := by
   obtain ⟨hnf, hbal, href⟩ := hnote
   enc_len [encSimNote_apply]
@@ -510,11 +507,17 @@ private def simLoopRefCap (cb db : ℕ) (a : WordSimLoopArgs) : ℕ :=
 private def simLoopBounds (cnf dnf copen dopen cb db ceval deval cpi dpi cg dg : ℕ) :
     SimLoopBounds encWordSimLoopArgs where
   nf := simLoopNfCap cnf dnf
-  nf_poly := by unfold simLoopNfCap; fun_prop
+  nf_poly := by
+    unfold simLoopNfCap
+    fun_prop
   bal := simLoopBalCap cb db
-  bal_poly := by unfold simLoopBalCap; fun_prop
+  bal_poly := by
+    unfold simLoopBalCap
+    fun_prop
   ref := simLoopRefCap cb db
-  ref_poly := by unfold simLoopRefCap; fun_prop
+  ref_poly := by
+    unfold simLoopRefCap
+    fun_prop
   step := fun a => simSpendGrowth ceval deval cpi dpi cg dg a.n a.ck.length a.init.pk.length
     a.init.ctx.length (a.init.round + a.rem) (simLoopNfCap cnf dnf a)
     (cb * (a.n + 1) ^ db) (copen * (a.n + 1) ^ dopen)
@@ -523,32 +526,96 @@ private def simLoopBounds (cnf dnf copen dopen cb db ceval deval cpi dpi cg dg :
     fun_prop
 
 /-- Inductive loop invariant on `WordSimLoopState` after `idx` iterations. -/
-@[expose] def simLoopWithin (caps : SimLoopBounds encWordSimLoopArgs) (a : WordSimLoopArgs)
-    (idx : ℕ) (s : WordSimLoopState) : Prop :=
-  s.pk = a.init.pk ∧ s.ctx = a.init.ctx ∧ s.round = a.init.round + idx ∧
-    simNoteWithin (caps.nf a) (caps.bal a) (caps.ref a) s.note0 ∧
-    simNoteWithin (caps.nf a) (caps.bal a) (caps.ref a) s.note1 ∧
-    s.st.length ≤ a.init.st.length + idx * caps.step a
+structure SimLoopWithin (caps : SimLoopBounds encWordSimLoopArgs) (a : WordSimLoopArgs)
+    (idx : ℕ) (s : WordSimLoopState) : Prop where
+  /-- Issuer public key matches `a.init.pk`. -/
+  pk_eq : s.pk = a.init.pk
+  /-- Context word matches `a.init.ctx`. -/
+  ctx_eq : s.ctx = a.init.ctx
+  /-- Round index advances by `idx` from `a.init.round`. -/
+  round_eq : s.round = a.init.round + idx
+  /-- First note satisfies the componentwise length caps. -/
+  note0_within : SimNoteWithin (caps.nf a) (caps.bal a) (caps.ref a) s.note0
+  /-- Second note satisfies the componentwise length caps. -/
+  note1_within : SimNoteWithin (caps.nf a) (caps.bal a) (caps.ref a) s.note1
+  /-- Adversary state word grows by at most `caps.step a` per iteration. -/
+  st_le : s.st.length ≤ a.init.st.length + idx * caps.step a
 
-/-- Uniform unary bit-length cap on any `WordSimLoopState` satisfying `simLoopWithin`. -/
+/-- Uniform unary bit-length cap on any `WordSimLoopState` satisfying `SimLoopWithin`. -/
 @[expose] def simLoopStateSize (caps : SimLoopBounds encWordSimLoopArgs)
     (a : WordSimLoopArgs) : ℕ :=
   2 * a.init.pk.length + 2 * a.init.ctx.length + 4 * caps.noteSize a +
     2 * (a.init.st.length + a.rem * caps.step a) + (a.init.round + a.rem) + 5
 
-/-- Every state satisfying `simLoopWithin` for `idx ≤ a.rem` has encoded length bounded by
+/-- Every state satisfying `SimLoopWithin` for `idx ≤ a.rem` has encoded length bounded by
 `simLoopStateSize`. -/
-theorem simLoopWithin_length {caps : SimLoopBounds encWordSimLoopArgs} {idx : ℕ}
-    {a : WordSimLoopArgs} {s : WordSimLoopState} (hidx : idx ≤ a.rem)
-    (hs : simLoopWithin caps a idx s) :
+theorem SimLoopWithin.length_le {caps : SimLoopBounds encWordSimLoopArgs} {idx : ℕ}
+    {a : WordSimLoopArgs} {s : WordSimLoopState} (hs : SimLoopWithin caps a idx s)
+    (hidx : idx ≤ a.rem) :
     (encWordSimLoopState s).length ≤ simLoopStateSize caps a := by
-  rcases hs with ⟨hpk, hctx, hround, hn0, hn1, hst⟩
-  have hsn0 : (encSimNote s.note0).length ≤ caps.noteSize a := length_encSimNote_le hn0
-  have hsn1 : (encSimNote s.note1).length ≤ caps.noteSize a := length_encSimNote_le hn1
+  obtain ⟨hpk, hctx, hround, hn0, hn1, hst⟩ := hs
+  have hsn0 : (encSimNote s.note0).length ≤ caps.noteSize a := hn0.length_encSimNote_le
+  have hsn1 : (encSimNote s.note1).length ≤ caps.noteSize a := hn1.length_encSimNote_le
   have hr' : s.round ≤ a.init.round + a.rem := by omega
   have hst' : s.st.length ≤ a.init.st.length + a.rem * caps.step a :=
     hst.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hidx) _)
   enc_len [encWordSimLoopState_apply, simLoopStateSize, hpk, hctx]
+
+/-- Single-step spend bounds obtained after sampling a fresh nullifier `nfPrime`, bundling the
+encoded sizes of the updated spend payload and preservation of `SimLoopWithin` across
+`simLoopStepAfterOpen`. -/
+structure SimLoopStepBounds (isChal : Bool) (preRounds : ℕ → ℕ)
+    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
+    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
+    (adv : WordUnlinkAdversary) (caps : SimLoopBounds encWordSimLoopArgs)
+    (a : WordSimLoopArgs) (idx : ℕ) (s : WordSimLoopState)
+    (choice : PreSpendChoice (List Bool)) (nfPrime : List Bool) : Prop where
+  /-- Fresh nullifier length is bounded by `caps.nf a`. -/
+  nfPrime_le : nfPrime.length ≤ caps.nf a
+  /-- Updated remaining balance length is bounded by `caps.bal a`. -/
+  tPrime_le :
+    (encNat ((if !isChal && choice.client then s.note1 else s.note0).bal +
+      (if !isChal && choice.client then s.note1 else s.note0).ref - choice.debit)).length ≤
+      caps.bal a
+  /-- Encoded debit length is bounded by `caps.bal a`. -/
+  debit_le : (encNat choice.debit).length ≤ caps.bal a
+  /-- Choose-stage adversary state length stays within the total loop budget. -/
+  choiceSt_le : choice.st.length ≤ a.init.st.length + a.rem * caps.step a
+  /-- Any surviving post-open state satisfies `SimLoopWithin` at iteration `idx + 1`. -/
+  next_within :
+    ∀ rPrime ∈ (ProbComp.eval (Com.openSample a.n)).support, ∀ nextSt,
+      some nextSt ∈ (ProbComp.eval
+        (simLoopStepAfterOpen isChal preRounds Com tag S bound sys adv
+          ⟨a, s, choice, nfPrime, rPrime⟩)).support →
+      SimLoopWithin caps a (idx + 1) nextSt
+
+/-- Per-input loop invariant witness for `SimLoopBounds`, packaging the dummy nullifier bound,
+initial-state satisfaction, and step-level spend preservation. -/
+structure SimLoopSpendInvariant (isChal : Bool) (preRounds : ℕ → ℕ)
+    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
+    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
+    (nfGen : ℕ → ProbComp (List Bool)) (adv : WordUnlinkAdversary)
+    (caps : SimLoopBounds encWordSimLoopArgs) (a : WordSimLoopArgs) : Prop where
+  /-- Dummy nullifier length is bounded by `caps.nf a`. -/
+  dummyNf_le : a.dummyNf.length ≤ caps.nf a
+  /-- Initial loop state satisfies `SimLoopWithin` at iteration `0`. -/
+  init_within : SimLoopWithin caps a 0 a.init
+  /-- Every admissible spend step satisfies `SimLoopStepBounds`. -/
+  step_bounds :
+    ∀ (idx : ℕ) (s : WordSimLoopState), idx < a.rem → SimLoopWithin caps a idx s →
+      ∀ choiceWord ∈ (ProbComp.eval (if isChal then adv.chooseChallenge a.n s.round s.st
+        else adv.choosePre a.n s.round s.st)).support,
+      let choice : PreSpendChoice (List Bool) :=
+        if isChal then
+          let c := challengeChoiceDecoder.decode choiceWord
+          ⟨false, c.debit, c.st⟩
+        else
+          preSpendChoiceDecoder.decode choiceWord
+      let noteSel := if !isChal && choice.client then s.note1 else s.note0
+      (spendAdmissible (bound a.n) noteSel.bal noteSel.ref choice.debit &&
+        (!isChal || spendAdmissible (bound a.n) s.note1.bal s.note1.ref choice.debit)) = true →
+      ∀ nfPrime ∈ (ProbComp.eval (nfGen a.n)).support,
+        SimLoopStepBounds isChal preRounds Com tag S bound sys adv caps a idx s choice nfPrime
 
 /-- Unified polynomial-time size bounds preserved by every spend step in both pre-challenge
 (`isChal = false`) and challenge (`isChal = true`) simulator loops. -/
@@ -559,29 +626,8 @@ theorem exists_simLoopSpendBounds (isChal : Bool) (preRounds : ℕ → ℕ)
     (hnfGen : IsPPTOn encUnary encBits nfGen)
     (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
     ∃ caps : SimLoopBounds encWordSimLoopArgs, ∀ a,
-      a.dummyNf.length ≤ caps.nf a ∧ simLoopWithin caps a 0 a.init ∧
-      ∀ (idx : ℕ) (s : WordSimLoopState), idx < a.rem → simLoopWithin caps a idx s →
-        ∀ choiceWord ∈ (ProbComp.eval (if isChal then adv.chooseChallenge a.n s.round s.st
-          else adv.choosePre a.n s.round s.st)).support,
-        let choice : PreSpendChoice (List Bool) :=
-          if isChal then
-            let c := challengeChoiceDecoder.decode choiceWord
-            ⟨false, c.debit, c.st⟩
-          else
-            preSpendChoiceDecoder.decode choiceWord
-        let noteSel := if !isChal && choice.client then s.note1 else s.note0
-        (spendAdmissible (bound a.n) noteSel.bal noteSel.ref choice.debit &&
-          (!isChal || spendAdmissible (bound a.n) s.note1.bal s.note1.ref choice.debit)) = true →
-        ∀ nfPrime ∈ (ProbComp.eval (nfGen a.n)).support,
-          nfPrime.length ≤ caps.nf a ∧
-          (encNat (noteSel.bal + noteSel.ref - choice.debit)).length ≤ caps.bal a ∧
-          (encNat choice.debit).length ≤ caps.bal a ∧
-          choice.st.length ≤ a.init.st.length + a.rem * caps.step a ∧
-          ∀ rPrime ∈ (ProbComp.eval (Com.openSample a.n)).support, ∀ nextSt,
-            some nextSt ∈ (ProbComp.eval
-              (simLoopStepAfterOpen isChal preRounds Com tag S bound sys adv
-                ⟨a, s, choice, nfPrime, rPrime⟩)).support →
-            simLoopWithin caps a (idx + 1) nextSt := by
+      SimLoopSpendInvariant isChal preRounds Com tag S bound sys nfGen adv caps a := by
+  -- Extract polynomial length bounds from each protocol component and adversary stage.
   obtain ⟨cnf, dnf, hnfLen⟩ := hnfGen.length_le
   obtain ⟨copen, dopen, hopenLen⟩ := Com.openSample_ppt.length_le
   obtain ⟨cb, db, hbLen⟩ := hbound.polyBounded_length.exists_le
@@ -589,71 +635,94 @@ theorem exists_simLoopSpendBounds (isChal : Bool) (preRounds : ℕ → ℕ)
   obtain ⟨cpi, dpi, hpiLen⟩ := sys.simulate_ppt.length_le
   obtain ⟨cg, dg, hpreChg, hpreFin, hchalChg, hchalFin⟩ := hadv.exists_state_growth
   let caps := simLoopBounds cnf dnf copen dopen cb db ceval deval cpi dpi cg dg
-  refine ⟨caps, fun a => ⟨le_max_of_le_left (le_max_right _ _),
-    ⟨rfl, rfl, (Nat.add_zero _).symm,
-      ⟨le_max_of_le_left (le_max_of_le_left (le_max_left _ _)),
-        le_max_of_le_left (le_max_left _ _), le_max_of_le_left (le_max_left _ _)⟩,
-      ⟨le_max_of_le_left (le_max_of_le_left (le_max_right _ _)),
-        le_max_of_le_left (le_max_right _ _), le_max_of_le_left (le_max_right _ _)⟩,
-      by simp⟩, ?_⟩⟩
+  refine ⟨caps, fun a =>
+    ⟨le_max_of_le_left (le_max_right _ _),
+      ⟨rfl, rfl, (Nat.add_zero _).symm,
+        ⟨le_max_of_le_left (le_max_of_le_left (le_max_left _ _)),
+          le_max_of_le_left (le_max_left _ _), le_max_of_le_left (le_max_left _ _)⟩,
+        ⟨le_max_of_le_left (le_max_of_le_left (le_max_right _ _)),
+          le_max_of_le_left (le_max_right _ _), le_max_of_le_left (le_max_right _ _)⟩,
+        by simp⟩, ?_⟩⟩
+  -- Bound the choose-stage payload and fresh nullifier before entering `simLoopStepAfterOpen`.
   intro idx s hidx ⟨hpk, hctx, hround, hn0, hn1, hst⟩ choiceWord hchW choice noteSel hguard
     nfPrime hnfP
-  have hselB : simNoteWithin (caps.nf a) (caps.bal a) (caps.ref a) noteSel :=
-    if h : (!isChal && choice.client) = true then by simpa only [noteSel, h, ↓reduceIte] using hn1
-    else by simpa only [noteSel, h, Bool.false_eq_true, ↓reduceIte] using hn0
+  have hselB : SimNoteWithin (caps.nf a) (caps.bal a) (caps.ref a) noteSel := by
+    dsimp only [noteSel]
+    split_ifs <;> assumption
   have hchGrow : choice.st.length ≤ s.st.length + cg * (a.n + s.round + 1) ^ dg := by
     cases isChal <;> first | exact hpreChg _ _ _ _ hchW | exact hchalChg _ _ _ _ hchW
   have hroundLe : s.round ≤ a.init.round + a.rem := by omega
   obtain ⟨hnfPLen, htPLen, hdebLen, hchSt_raw⟩ := simSpend_choice_bounds
     (hnfLen a.n nfPrime hnfP) (le_max_right _ _) (hbLen a.n) ((Bool.and_eq_true _ _).mp hguard).1
-    hchGrow hroundLe hidx hst
-    (by dsimp only [caps, simLoopBounds, simSpendGrowth, spendStepMax]; omega)
+    hchGrow hroundLe hidx hst (Nat.le_add_right _ _)
   refine ⟨hnfPLen, htPLen.trans (le_max_right _ _), hdebLen.trans (le_max_right _ _),
     hchSt_raw, fun rPrime hrP nextSt hnext => ?_⟩
+  -- Unpack a surviving `simLoopStepAfterOpen` output and bound the finalize-stage state growth.
   obtain ⟨pi, rawResp, hpi, hraw, hrefNew, rfl⟩ :=
     mem_support_simLoopStepAfterOpen_some isChal preRounds Com tag S bound sys adv _ _ hnext
-  let mPrime := encCommitMsg
-    (if 2 + (if isChal then preRounds a.n else 0) + s.round < a.cutoff then ⟨a.dummyNf, s.ctx, 0⟩
-    else ⟨nfPrime, s.ctx, noteSel.bal + noteSel.ref - choice.debit⟩)
   obtain ⟨href_raw, hstNext⟩ := simStep_iteCommit_bounds
     (2 + (if isChal then preRounds a.n else 0) + s.round < a.cutoff)
     (hopenLen a.n rPrime hrP) le_rfl (hbLen a.n) hrefNew
     (le_max_of_le_left (le_max_right _ _)) hnfPLen htPLen hdebLen
-    rfl (congrArg List.length hpk) (congrArg List.length hctx) hselB.1 hroundLe hst
-    (hevalLen (a.n, a.ck, mPrime, rPrime)) (hpiLen _ pi hpi) hchGrow
+    rfl (congrArg List.length hpk) (congrArg List.length hctx) hselB.nf_le hroundLe hst
+    (hevalLen (a.n, a.ck, _, rPrime)) (hpiLen _ pi hpi) hchGrow
     (by cases isChal <;> first | exact hpreFin _ _ _ _ _ _ _ _ hraw
                                | exact hchalFin _ _ _ _ _ _ _ _ hraw)
-  have hnewB : simNoteWithin (caps.nf a) (caps.bal a) (caps.ref a)
+  have hnewB : SimNoteWithin (caps.nf a) (caps.bal a) (caps.ref a)
       ⟨nfPrime, noteSel.bal + noteSel.ref - choice.debit,
         (spendRespDecoder.decode rawResp).refund⟩ :=
     ⟨hnfPLen, htPLen.trans (le_max_right _ _), href_raw.trans (le_max_right _ _)⟩
+  -- Re-establish `SimLoopWithin` for both notes in pre-challenge and challenge modes.
   refine ⟨hpk, hctx, by rw [hround, Nat.add_assoc], ?_, ?_, hstNext⟩
-  · exact if hsel : (!isChal && choice.client) = true then
-      by simpa only [hsel, ↓reduceIte] using hn0
-    else by simpa only [hsel, Bool.false_eq_true, ↓reduceIte, noteSel] using hnewB
+  · by_cases hsel : (!isChal && choice.client) = true
+    · simpa [hsel] using hn0
+    · simpa [hsel, noteSel] using hnewB
   · cases isChal
-    · exact if hcl : choice.client = true then by
-        simpa only [hcl, Bool.not_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte, noteSel]
-          using hnewB
-      else by simpa only [hcl, Bool.false_eq_true, ↓reduceIte] using hn1
+    · by_cases hcl : choice.client = true
+      · simpa [hcl, noteSel] using hnewB
+      · simpa [hcl] using hn1
     · simp only [Bool.not_true, Bool.false_or, spendAdmissible, Bool.and_eq_true,
         decide_eq_true_eq] at hguard
-      exact ⟨Nat.zero_le _, ((length_encNat_mono hguard.2.2.2.le).trans
-        (by simpa only [encUnary_apply, List.length_replicate] using hbLen a.n)).trans
-        (le_max_right _ _), href_raw.trans (le_max_right _ _)⟩
+      obtain ⟨_, _, _, ht1_lt⟩ := hguard
+      exact ⟨Nat.zero_le _, ((length_encNat_mono ht1_lt.le).trans
+        (by simpa [encUnary_apply] using hbLen a.n)).trans (le_max_right _ _),
+        href_raw.trans (le_max_right _ _)⟩
 
 /-! ### 3. PPT certification and exact law equivalence for the unified simulator loop -/
 
-private theorem isPPTOn_runSimLoopWord (isChal : Bool) (preRounds : ℕ → ℕ)
-    (hpreRounds : ComputableInPolyTime preRounds encUnary encUnary)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
-      encSecParamKeyBound encBits)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ)
-    (hbound : ComputableInPolyTime bound encUnary encNat)
-    (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
-    (hnfGen : IsPPTOn encUnary encBits nfGen)
-    (adv : WordUnlinkAdversary) (hadv : adv.IsPPT)
+section LoopPPT
+
+variable (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
+  (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
+    encSecParamKeyBound encBits)
+  (S : WordSignatureScheme) (bound : ℕ → ℕ)
+  (hbound : ComputableInPolyTime bound encUnary encNat)
+  (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
+  (hnfGen : IsPPTOn encUnary encBits nfGen)
+  (preRounds : ℕ → ℕ) (hpreRounds : ComputableInPolyTime preRounds encUnary encUnary)
+  (adv : WordUnlinkAdversary) (hadv : adv.IsPPT)
+
+include htag hbound hnfGen hpreRounds hadv in
+private theorem isPPTOn_simLoopStepBody (isChal : Bool) :
+    IsPPTOn (encProd encWordSimLoopArgs encWordSimLoopState) (encSilentOption encWordSimLoopState)
+      (fun p => simLoopStepBody isChal preRounds Com tag S bound sys nfGen adv p.1 p.2) := by
+  have hafter := isPPTOn_simLoopStepAfterOpen isChal preRounds Com tag S bound sys hpreRounds
+    htag hbound adv hadv
+  cases isChal <;> realize_ppt [simLoopStepBody]
+
+include htag hbound hnfGen hpreRounds hadv in
+private theorem isPPTOn_simLoopStepWord (isChal : Bool) :
+    IsPPTOn (encProd encWordSimLoopArgs (encSilentOption encWordSimLoopState))
+      (encSilentOption encWordSimLoopState)
+      (fun p => simLoopStepWord isChal preRounds Com tag S bound sys nfGen adv p.1 p.2) := by
+  have hbody := isPPTOn_simLoopStepBody Com tag htag S bound hbound sys nfGen hnfGen preRounds
+    hpreRounds adv hadv isChal
+  unfold simLoopStepWord
+  option_match_to_elim
+  fun_prop
+
+include htag hbound hnfGen hpreRounds hadv in
+private theorem isPPTOn_runSimLoopWord (isChal : Bool)
     (finish : WordSimLoopArgs → WordSimLoopState → ProbComp Bool)
     (hfinish : IsPPTOn (encProd encWordSimLoopArgs encWordSimLoopState) encBool
       (fun p => finish p.1 p.2)) :
@@ -663,20 +732,19 @@ private theorem isPPTOn_runSimLoopWord (isChal : Bool) (preRounds : ℕ → ℕ)
     exists_simLoopSpendBounds isChal preRounds Com tag S bound hbound sys nfGen hnfGen adv hadv
   let stateSize (a : WordSimLoopArgs) := simLoopStateSize caps a + 1
   let inv : WordSimLoopArgs → ℕ → Option WordSimLoopState → Prop := fun a idx s? =>
-    Option.elim s? True (simLoopWithin caps a idx)
-  have hstep := isPPTOn_simLoopStepWord isChal preRounds hpreRounds Com tag htag S bound hbound
-    sys nfGen hnfGen adv hadv
+    Option.elim s? True (SimLoopWithin caps a idx)
+  have hstep := isPPTOn_simLoopStepWord Com tag htag S bound hbound sys nfGen hnfGen preRounds
+    hpreRounds adv hadv isChal
+  -- Prove `SimLoopWithin` is preserved by one loop step.
   have hpres : ∀ a idx st? (_ : idx < a.rem) (_ : inv a idx st?) next,
       next ∈ (ProbComp.eval
         (simLoopStepWord isChal preRounds Com tag S bound sys nfGen adv a st?)).support →
       inv a (idx + 1) next := by
     rintro a idx (_ | s) hi hs (_ | nextSt) hnext
     · trivial
-    · simp only [simLoopStepWord, ProbComp.eval_pure, PMF.mem_support_pure_iff, reduceCtorEq]
-        at hnext
+    · simp [simLoopStepWord] at hnext
     · trivial
-    · simp only [simLoopStepWord, simLoopStepBody, ProbComp.eval_bind,
-        PMF.mem_support_bind_iff] at hnext
+    · simp only [simLoopStepWord, simLoopStepBody, pmf_norm, PMF.mem_support_bind_iff] at hnext
       rcases hnext with ⟨rawChoice, hrawChoice, hrest⟩
       let choice : PreSpendChoice (List Bool) :=
         if isChal then
@@ -684,70 +752,63 @@ private theorem isPPTOn_runSimLoopWord (isChal : Bool) (preRounds : ℕ → ℕ)
           ⟨false, c.debit, c.st⟩
         else preSpendChoiceDecoder.decode rawChoice
       let noteSel := if !isChal && choice.client then s.note1 else s.note0
-      by_cases hadm : spendAdmissible (bound a.n) noteSel.bal noteSel.ref choice.debit &&
-          (!isChal || spendAdmissible (bound a.n) s.note1.bal s.note1.ref choice.debit)
-      · simp only [hadm, choice, noteSel, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-          ProbComp.eval_bind, PMF.mem_support_bind_iff] at hrest
+      cases hadm : spendAdmissible (bound a.n) noteSel.bal noteSel.ref choice.debit &&
+          (!isChal || spendAdmissible (bound a.n) s.note1.bal s.note1.ref choice.debit) with
+      | true =>
+        dsimp only [choice, noteSel] at hadm hrest
+        simp only [hadm, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hrest
+        simp only [pmf_norm, PMF.mem_support_bind_iff] at hrest
         rcases hrest with ⟨nfPrime, hnfP, rPrime, hrP, hstep⟩
-        exact ((hcaps a).2.2 idx s hi hs rawChoice hrawChoice hadm nfPrime hnfP).2.2.2.2
+        exact ((hcaps a).step_bounds idx s hi hs rawChoice hrawChoice hadm nfPrime hnfP).next_within
           rPrime hrP nextSt hstep
-      · simp only [hadm, choice, noteSel, Bool.not_false, ↓reduceIte, ProbComp.eval_pure,
-          PMF.mem_support_pure_iff, reduceCtorEq] at hrest
+      | false =>
+        dsimp only [choice, noteSel] at hadm hrest
+        simp only [hadm, Bool.not_false, ↓reduceIte, pmf_norm, PMF.mem_support_pure_iff,
+          reduceCtorEq] at hrest
+  -- Bound the encoded `Option WordSimLoopState` length along the loop and apply `iterateWith_spec`.
   have hSizePoly : ComputableInPolyTime stateSize encWordSimLoopArgs encUnary := by
     realize_ppt [stateSize, simLoopStateSize, SimLoopBounds.noteSize]
   have hSizeInv : ∀ a idx st?, idx ≤ a.rem → inv a idx st? →
       ((encSilentOption encWordSimLoopState) st?).length ≤ stateSize a := by
     rintro a idx (_ | s) hi hs
     · enc_len [stateSize]
-    · exact Nat.add_le_add_right (simLoopWithin_length hi hs) 1
+    · exact Nat.add_le_add_right (hs.length_le hi) 1
   have hloop := (IsPPTOn.iterateWith_spec (input := encWordSimLoopArgs)
     (stateEncoding := encSilentOption encWordSimLoopState)
     (count := fun a : WordSimLoopArgs => a.rem) (initial := fun a : WordSimLoopArgs => some a.init)
     (step := simLoopStepWord isChal preRounds Com tag S bound sys nfGen adv)
-    (by fun_prop) (by fun_prop) hstep inv (fun a => (hcaps a).2.1) hpres
+    (by fun_prop) (by fun_prop) hstep inv (fun a => (hcaps a).init_within) hpres
     (ComputableInPolyTime.polyBounded hSizePoly) hSizeInv).1
   apply hloop.bind_with
   option_match_to_elim
   fun_prop
 
-private theorem isPPTOn_runSimChalLoopWord (preRounds : ℕ → ℕ)
-    (hpreRounds : ComputableInPolyTime preRounds encUnary encUnary)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
-      encSecParamKeyBound encBits)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ)
-    (hbound : ComputableInPolyTime bound encUnary encNat)
-    (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
-    (hnfGen : IsPPTOn encUnary encBits nfGen)
-    (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
+include htag hbound hnfGen hpreRounds hadv in
+private theorem isPPTOn_runSimChalLoopWord :
     IsPPTOn encWordSimLoopArgs encBool
-      (runSimChalLoopWord preRounds Com tag S bound sys nfGen adv) :=
-  isPPTOn_runSimLoopWord true preRounds hpreRounds Com tag htag S bound hbound sys nfGen hnfGen
-    adv hadv _ (by have := hadv.guess; fun_prop)
+      (runSimChalLoopWord Com tag S bound sys nfGen preRounds adv) :=
+  isPPTOn_runSimLoopWord Com tag htag S bound hbound sys nfGen hnfGen preRounds hpreRounds adv hadv
+    true _ (by realize_ppt)
 
-private theorem isPPTOn_runSimPreLoopWord
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
-      encSecParamKeyBound encBits)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ)
-    (hbound : ComputableInPolyTime bound encUnary encNat)
-    (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
-    (hnfGen : IsPPTOn encUnary encBits nfGen)
-    (preRounds challengeSpends : ℕ → ℕ)
-    (hpreRounds : ComputableInPolyTime preRounds encUnary encUnary)
-    (hchallengeSpends : ComputableInPolyTime challengeSpends encUnary encUnary)
-    (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
+include htag hbound hnfGen hpreRounds hadv in
+private theorem isPPTOn_runSimPreLoopWord (challengeSpends : ℕ → ℕ)
+    (hchallengeSpends : ComputableInPolyTime challengeSpends encUnary encUnary) :
     IsPPTOn encWordSimLoopArgs encBool
       (runSimPreLoopWord Com tag S bound sys nfGen preRounds challengeSpends adv) := by
-  have hchal := isPPTOn_runSimChalLoopWord preRounds hpreRounds Com tag htag S bound hbound
-    sys nfGen hnfGen adv hadv
-  exact isPPTOn_runSimLoopWord false preRounds hpreRounds Com tag htag S bound hbound sys nfGen
-    hnfGen adv hadv _ (by dsimp only [WordSimLoopArgs.toChalArgs]; fun_prop)
+  have hchal := isPPTOn_runSimChalLoopWord Com tag htag S bound hbound sys nfGen hnfGen preRounds
+    hpreRounds adv hadv
+  exact isPPTOn_runSimLoopWord Com tag htag S bound hbound sys nfGen hnfGen preRounds hpreRounds
+    adv hadv false _ (by realize_ppt [WordSimLoopArgs.toChalArgs])
+
+end LoopPPT
+
+section LoopLaw
+
+variable (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
+  (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
+  (nfGen : ℕ → ProbComp (List Bool)) (adv : WordUnlinkAdversary)
 
 private theorem simLoopStepWord_eq (isChal : Bool) {preRounds : ℕ → ℕ}
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (adv : WordUnlinkAdversary)
     (n : ℕ) (ck dummyNf : List Bool) (b1 b2 : Bool) (cutoff rem1 rem2 : ℕ)
     (init1 init2 : WordSimLoopState) :
     simLoopStepWord isChal preRounds Com tag S bound sys nfGen adv
@@ -763,26 +824,41 @@ private theorem eval_ite_pure_option_bind {α β : Type} (c : Bool) (x : α)
       if c then f none else f (some x) := by
   cases c <;> simp
 
+section TypedSimLoop
+
+variable {preRounds challengeSpends : ℕ}
+  (env : SimEnv (List Bool) (List Bool) (List Bool) (List Bool)
+    (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+  (advT : UnlinkAdversary (List Bool) (List Bool) (List Bool) (List Bool)
+    (List Bool) (List Bool) (List Bool) (List Bool) preRounds challengeSpends)
+  (pk ctx : List Bool) (b : Bool) (cutoff rem : ℕ)
+
 /-- Typed simulator loop corresponding to `isChal = false` (`preLoopSim`) or `isChal = true`
 (`challengeLoopSim`). -/
-private def typedSimLoop (isChal : Bool) {preRounds challengeSpends : ℕ}
-    (env : SimEnv (List Bool) (List Bool) (List Bool) (List Bool)
-      (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (adv : UnlinkAdversary (List Bool) (List Bool) (List Bool) (List Bool)
-      (List Bool) (List Bool) (List Bool) (List Bool) preRounds challengeSpends)
-    (pk ctx : List Bool) (b : Bool) (cutoff rem : ℕ)
+private def typedSimLoop (isChal : Bool)
     (hrem : rem ≤ if isChal then challengeSpends else preRounds)
     (note0 note1 : SimNote (List Bool)) (st : List Bool) : ProbComp Bool :=
   if h : isChal then
-    challengeLoopSim env adv pk ctx cutoff rem (by simpa [h] using hrem)
+    challengeLoopSim env advT pk ctx cutoff rem (by simpa [h] using hrem)
       note0 note1.bal note1.ref st
   else
-    preLoopSim env adv pk ctx b cutoff rem (by simpa [h] using hrem) note0 note1 st
+    preLoopSim env advT pk ctx b cutoff rem (by simpa [h] using hrem) note0 note1 st
+
+private theorem typedSimLoop_false (hrem : rem ≤ preRounds)
+    (note0 note1 : SimNote (List Bool)) (st : List Bool) :
+    typedSimLoop env advT pk ctx b cutoff rem false hrem note0 note1 st =
+      preLoopSim env advT pk ctx b cutoff rem hrem note0 note1 st := by
+  simp [typedSimLoop]
+
+private theorem typedSimLoop_true (hrem : rem ≤ challengeSpends)
+    (note0 note1 : SimNote (List Bool)) (st : List Bool) :
+    typedSimLoop env advT pk ctx b cutoff rem true hrem note0 note1 st =
+      challengeLoopSim env advT pk ctx cutoff rem hrem note0 note1.bal note1.ref st := by
+  simp [typedSimLoop]
+
+end TypedSimLoop
 
 private theorem eval_simLoop_succ_after_choice (isChal : Bool) {preRounds : ℕ → ℕ}
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (adv : WordUnlinkAdversary)
     (finish : WordSimLoopArgs → WordSimLoopState → ProbComp Bool)
     (hfinEq : ∀ a₁ a₂ s, a₁.n = a₂.n → a₁.ck = a₂.ck → a₁.dummyNf = a₂.dummyNf →
       a₁.b = a₂.b → a₁.cutoff = a₂.cutoff → finish a₁ s = finish a₂ s)
@@ -842,13 +918,14 @@ private theorem eval_simLoop_succ_after_choice (isChal : Bool) {preRounds : ℕ 
   set cPrime := Com.eval n ck (encCommitMsg
     (if idx < cutoff then ⟨dummyNf, ctx, 0⟩
      else ⟨nfPrime, ctx, noteSel.bal + noteSel.ref - choice.debit⟩)) rPrime
+  -- Split on whether the issuer's refund bound and signature verify.
   cases hok : resp.refund < bound n && S.verify pk (tag n cPrime resp.refund) resp.sig with
   | false =>
     dsimp only [resp, cPrime, idx, noteSel, sel1] at hok ⊢
     simp only [hok, WordSignatureScheme.toScheme_verify, Bool.not_false, ↓reduceIte]
     rw [OracleComp.iterate_eq_pure rem'
       (simLoopStepWord isChal preRounds Com tag S bound sys nfGen adv _) none rfl]
-    simp only [ProbComp.eval_pure, PMF.pure_bind]
+    simp only [pmf_norm]
   | true =>
     dsimp only [resp, cPrime, idx, noteSel, sel1] at hok ⊢
     simp only [hok, WordSignatureScheme.toScheme_verify, Bool.not_true, Bool.false_eq_true,
@@ -859,7 +936,7 @@ private theorem eval_simLoop_succ_after_choice (isChal : Bool) {preRounds : ℕ 
     let note1' :=
       if isChal then ⟨[], note1.bal + note1.ref - choice.debit, resp.refund⟩
       else if choice.client then noteUpdated else note1
-    rw [simLoopStepWord_eq isChal Com tag S bound sys nfGen adv n ck dummyNf b b cutoff
+    rw [simLoopStepWord_eq Com tag S bound sys nfGen adv isChal n ck dummyNf b b cutoff
       (rem' + 1) rem' _ ⟨pk, ctx, note0', note1', resp.st, round + 1⟩]
     refine Eq.trans ?_ (by simpa only [runSimLoopWord, ProbComp.eval_bind] using hnext nfPrime resp)
     refine congrArg (PMF.bind _) (funext fun res? => ?_)
@@ -868,9 +945,6 @@ private theorem eval_simLoop_succ_after_choice (isChal : Bool) {preRounds : ℕ 
     | some s => exact congrArg ProbComp.eval (hfinEq _ _ s rfl rfl rfl rfl rfl)
 
 private theorem eval_runSimLoopWord_eq (isChal : Bool) {preRounds challengeSpends : ℕ → ℕ}
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (adv : WordUnlinkAdversary)
     (finish : WordSimLoopArgs → WordSimLoopState → ProbComp Bool)
     (hfinEq : ∀ a₁ a₂ s, a₁.n = a₂.n → a₁.ck = a₂.ck → a₁.dummyNf = a₂.dummyNf →
       a₁.b = a₂.b → a₁.cutoff = a₂.cutoff → finish a₁ s = finish a₂ s)
@@ -880,23 +954,22 @@ private theorem eval_runSimLoopWord_eq (isChal : Bool) {preRounds challengeSpend
         ⟨n, ck, dummyNf, b, cutoff, 0,
           ⟨pk, ctx, note0, note1, st, if isChal then challengeSpends n else preRounds n⟩⟩
         ⟨pk, ctx, note0, note1, st, if isChal then challengeSpends n else preRounds n⟩) =
-      ProbComp.eval (typedSimLoop isChal
-        ⟨Com.openingCommitment n, nfGen n, tag n, S.toScheme n, bound n, sys.prover n, ck, dummyNf⟩
-        (adv.toTyped (preRounds n) (challengeSpends n) n) pk ctx b cutoff 0 (Nat.zero_le _)
+      ProbComp.eval (typedSimLoop
+        (wordSimEnv Com tag S bound sys nfGen n ck dummyNf)
+        (adv.toTyped (preRounds n) (challengeSpends n) n) pk ctx b cutoff 0 isChal (Nat.zero_le _)
         note0 note1 st))
     (rem : ℕ) (hrem : rem ≤ if isChal then challengeSpends n else preRounds n)
     (note0 note1 : SimNote (List Bool)) (st : List Bool) :
     ProbComp.eval (runSimLoopWord isChal preRounds Com tag S bound sys nfGen adv finish
       ⟨n, ck, dummyNf, b, cutoff, rem,
         ⟨pk, ctx, note0, note1, st, (if isChal then challengeSpends n else preRounds n) - rem⟩⟩) =
-      ProbComp.eval (typedSimLoop isChal
-        ⟨Com.openingCommitment n, nfGen n, tag n, S.toScheme n, bound n, sys.prover n, ck, dummyNf⟩
-        (adv.toTyped (preRounds n) (challengeSpends n) n) pk ctx b cutoff rem hrem
+      ProbComp.eval (typedSimLoop
+        (wordSimEnv Com tag S bound sys nfGen n ck dummyNf)
+        (adv.toTyped (preRounds n) (challengeSpends n) n) pk ctx b cutoff rem isChal hrem
         note0 note1 st) := by
   induction rem generalizing note0 note1 st with
   | zero =>
-    simpa only [runSimLoopWord, OracleComp.iterate_zero, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.pure_bind, Nat.sub_zero] using hzero note0 note1 st
+    simpa [runSimLoopWord, OracleComp.iterate_zero, pmf_norm] using hzero note0 note1 st
   | succ rem' ih =>
     simp only [runSimLoopWord]
     rw [OracleComp.iterate_succ_bind]
@@ -906,98 +979,106 @@ private theorem eval_runSimLoopWord_eq (isChal : Bool) {preRounds challengeSpend
             ⟨pk, ctx, note0, note1, st,
               (if isChal then challengeSpends n else preRounds n) - (rem' + 1)⟩⟩)
         none = pure none := OracleComp.iterate_eq_pure _ _ _ rfl
-    cases isChal <;> (
-      simp only [Bool.false_eq_true, ↓reduceIte] at hrem hnone
-      simp only [bind_assoc, typedSimLoop, preLoopSim, challengeLoopSim, ↓reduceDIte, ↓reduceIte,
-        Bool.false_eq_true, simLoopStepWord, simLoopStepBody, WordUnlinkAdversary.toTyped,
-        ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
-      peel_binds rawChoice)
+    -- Split into pre-challenge (`false`) and challenge (`true`) modes and peel the spend choice.
+    cases isChal
+    all_goals
+      simp only [Bool.false_eq_true, ↓reduceIte] at hrem hnone ⊢
+      dsimp only [typedSimLoop, preLoopSim, challengeLoopSim, simLoopStepWord, simLoopStepBody,
+        WordUnlinkAdversary.toTyped]
+      simp only [Bool.false_eq_true, ↓reduceIte, ↓reduceDIte, bind_assoc, ProbComp.eval_bind,
+        ProbComp.eval_map, PMF.bind_map, Function.comp_def]
+      peel_binds rawChoice
     · let choice := preSpendChoiceDecoder.decode rawChoice
       let noteSel := if choice.client then note1 else note0
       by_cases hadm : spendAdmissible (bound n) noteSel.bal noteSel.ref choice.debit
-      · simp only [hadm, Bool.not_false, Bool.true_and, Bool.true_or, Bool.and_true, Bool.not_true,
-          Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, PMF.bind_bind,
-          WordOpeningCommitment.openingCommitment, WordProverSystem.prover, ProbComp.eval_map,
-          choice, noteSel]
-        exact eval_simLoop_succ_after_choice false Com tag S bound sys nfGen adv finish hfinEq
+      · simp only [hadm, choice, noteSel, Bool.not_false, Bool.true_and, Bool.true_or,
+          Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        dsimp only [wordSimEnv]
+        simp only [WordOpeningCommitment.openingCommitment, WordProverSystem.prover,
+          ProbComp.eval_bind, PMF.bind_bind, ProbComp.eval_map]
+        exact eval_simLoop_succ_after_choice Com tag S bound sys nfGen adv false finish hfinEq
           n ck dummyNf pk ctx b cutoff rem' (preRounds n - (rem' + 1)) note0 note1 st choice _
           fun nfPrime resp => by
             have hsub : preRounds n - (rem' + 1) + 1 = preRounds n - rem' := by omega
-            simpa only [hsub, typedSimLoop, Bool.not_false, Bool.true_and, Bool.false_eq_true,
-              ↓reduceIte, ↓reduceDIte, WordOpeningCommitment.openingCommitment,
-              WordProverSystem.prover, WordUnlinkAdversary.toTyped] using ih (by omega) _ _ resp.st
-      · simp only [hadm, Bool.not_false, Bool.true_and, Bool.true_or, Bool.and_true, ↓reduceIte,
-          hnone, ProbComp.eval_pure, PMF.pure_bind, choice, noteSel]
+            dsimp only [choice, noteSel]
+            simp only [Bool.not_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte, hsub]
+            simpa only [typedSimLoop, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte, wordSimEnv,
+              WordOpeningCommitment.openingCommitment, WordProverSystem.prover,
+              WordUnlinkAdversary.toTyped] using ih (by omega) _ _ resp.st
+      · simp [hadm, hnone, choice, noteSel, pmf_norm]
     · let choice : PreSpendChoice (List Bool) :=
         ⟨false, (challengeChoiceDecoder.decode rawChoice).debit,
           (challengeChoiceDecoder.decode rawChoice).st⟩
       by_cases hadm : spendAdmissible (bound n) note0.bal note0.ref choice.debit &&
           spendAdmissible (bound n) note1.bal note1.ref choice.debit
-      · simp only [hadm, Bool.not_true, Bool.false_eq_true, Bool.false_and, Bool.false_or,
-          ↓reduceIte, ProbComp.eval_bind, PMF.bind_bind,
-          WordOpeningCommitment.openingCommitment, WordProverSystem.prover, ProbComp.eval_map,
-          choice]
-        exact eval_simLoop_succ_after_choice true Com tag S bound sys nfGen adv finish hfinEq
+      · simp only [hadm, choice, Bool.not_true, Bool.false_eq_true, Bool.false_and, Bool.false_or,
+          ↓reduceIte]
+        dsimp only [wordSimEnv]
+        simp only [WordOpeningCommitment.openingCommitment, WordProverSystem.prover,
+          ProbComp.eval_bind, PMF.bind_bind, ProbComp.eval_map]
+        exact eval_simLoop_succ_after_choice Com tag S bound sys nfGen adv true finish hfinEq
           n ck dummyNf pk ctx b cutoff rem' (challengeSpends n - (rem' + 1)) note0 note1 st choice _
           fun nfPrime resp => by
             have hsub : challengeSpends n - (rem' + 1) + 1 = challengeSpends n - rem' := by omega
-            simpa only [hsub, typedSimLoop, Bool.not_true, Bool.false_and, Bool.false_eq_true,
-              ↓reduceIte, ↓reduceDIte, WordOpeningCommitment.openingCommitment,
-              WordProverSystem.prover, WordUnlinkAdversary.toTyped] using ih (by omega) _ _ resp.st
-      · simp only [hadm, Bool.not_true, Bool.false_eq_true, Bool.false_and, Bool.false_or,
-          Bool.not_false, ↓reduceIte, hnone, ProbComp.eval_pure, PMF.pure_bind, choice]
+            dsimp only [choice]
+            simp only [Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hsub]
+            simpa only [typedSimLoop, ↓reduceIte, ↓reduceDIte, wordSimEnv,
+              WordOpeningCommitment.openingCommitment, WordProverSystem.prover,
+              WordUnlinkAdversary.toTyped] using ih (by omega) _ _ resp.st
+      · simp [hadm, hnone, choice, pmf_norm]
 
 private theorem run_simChalLoopIterate_eq {preRounds challengeSpends : ℕ → ℕ}
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (adv : WordUnlinkAdversary)
     (n : ℕ) (ck dummyNf pk ctx : List Bool) (cutoff rem : ℕ) (hrem : rem ≤ challengeSpends n)
     (noteAct : SimNote (List Bool)) (balOther refOther : ℕ) (st : List Bool) :
-    ProbComp.eval (runSimChalLoopWord preRounds Com tag S bound sys nfGen adv
+    ProbComp.eval (runSimChalLoopWord Com tag S bound sys nfGen preRounds adv
       ⟨n, ck, dummyNf, false, cutoff, rem,
         ⟨pk, ctx, noteAct, ⟨[], balOther, refOther⟩, st, challengeSpends n - rem⟩⟩) =
       ProbComp.eval (challengeLoopSim
-        ⟨Com.openingCommitment n, nfGen n, tag n, S.toScheme n, bound n, sys.prover n, ck, dummyNf⟩
+        (wordSimEnv Com tag S bound sys nfGen n ck dummyNf)
         (adv.toTyped (preRounds n) (challengeSpends n) n) pk ctx cutoff rem hrem
         noteAct balOther refOther st) :=
-  eval_runSimLoopWord_eq true Com tag S bound sys nfGen adv (fun a s => adv.guess a.n s.st)
+  eval_runSimLoopWord_eq Com tag S bound sys nfGen adv true (fun a s => adv.guess a.n s.st)
     (fun _ _ _ hn _ _ _ _ => by rw [hn]) n ck dummyNf pk ctx false cutoff
-    (fun _ _ _ => by simp [typedSimLoop, challengeLoopSim, WordUnlinkAdversary.toTyped])
+    (fun _ _ _ => by simp [typedSimLoop_true, challengeLoopSim, WordUnlinkAdversary.toTyped])
     rem hrem noteAct ⟨[], balOther, refOther⟩ st
 
 private theorem run_simPreLoopIterate_eq {preRounds challengeSpends : ℕ → ℕ}
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (adv : WordUnlinkAdversary)
     (n : ℕ) (ck dummyNf pk ctx : List Bool) (b : Bool) (cutoff rem : ℕ) (hrem : rem ≤ preRounds n)
     (note0 note1 : SimNote (List Bool)) (st : List Bool) :
     ProbComp.eval (runSimPreLoopWord Com tag S bound sys nfGen preRounds challengeSpends adv
       ⟨n, ck, dummyNf, b, cutoff, rem, ⟨pk, ctx, note0, note1, st, preRounds n - rem⟩⟩) =
       ProbComp.eval (preLoopSim
-        ⟨Com.openingCommitment n, nfGen n, tag n, S.toScheme n, bound n, sys.prover n, ck, dummyNf⟩
+        (wordSimEnv Com tag S bound sys nfGen n ck dummyNf)
         (adv.toTyped (preRounds n) (challengeSpends n) n) pk ctx b cutoff rem hrem
         note0 note1 st) :=
-  eval_runSimLoopWord_eq false Com tag S bound sys nfGen adv
-    (fun a s => runSimChalLoopWord preRounds Com tag S bound sys nfGen adv
+  eval_runSimLoopWord_eq Com tag S bound sys nfGen adv false
+    (fun a s => runSimChalLoopWord Com tag S bound sys nfGen preRounds adv
       (a.toChalArgs (challengeSpends a.n) s))
     (fun _ _ _ hn hck hdnf hb hcut => by
       simp only [WordSimLoopArgs.toChalArgs, hn, hck, hdnf, hb, hcut])
     n ck dummyNf pk ctx b cutoff
     (fun note0 note1 st => by
-      simp only [typedSimLoop, Bool.false_eq_true, ↓reduceDIte, preLoopSim]
+      rw [typedSimLoop_false]
+      simp only [preLoopSim]
       cases b <;>
-        simpa only [WordSimLoopArgs.toChalArgs, Bool.false_eq_true, ↓reduceIte, Nat.sub_self] using
-          run_simChalLoopIterate_eq (preRounds := preRounds) Com tag S bound sys nfGen adv n ck
+        simpa [WordSimLoopArgs.toChalArgs] using
+          run_simChalLoopIterate_eq Com tag S bound sys nfGen adv (preRounds := preRounds) n ck
             dummyNf pk ctx cutoff (challengeSpends n) (le_refl _) _ _ _ st)
     rem hrem note0 note1 st
 
+end LoopLaw
+
 /-! ### 4. Post-commitment resumption `resumeAfterComWord` -/
 
+section Resumption
+
+variable (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
+  (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
+  (nfGen : ℕ → ProbComp (List Bool)) (preRounds challengeSpends : ℕ → ℕ)
+  (adv : WordUnlinkAdversary)
+
 private noncomputable def resumeIssue0Word
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (preRounds challengeSpends : ℕ → ℕ)
-    (adv : WordUnlinkAdversary) (n : ℕ) (st : WordUnlinkHidingState) (cStar : List Bool)
+    (n : ℕ) (st : WordUnlinkHidingState) (cStar : List Bool)
     (v : WordContIssue0) : ProbComp Bool := do
   let pi0 ← sys.simulate n st.ck (encProofStatement (.issue ⟨v.ctx, cStar, v.t0⟩))
   let nf1 ← nfGen n
@@ -1014,10 +1095,7 @@ private noncomputable def resumeIssue0Word
         ⟨v.pk, v.ctx, ⟨v.nf0, v.t0, 0⟩, ⟨nf1, v.t1, 0⟩, issResp.st, 0⟩⟩
 
 private noncomputable def resumeIssue1Word
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (preRounds challengeSpends : ℕ → ℕ)
-    (adv : WordUnlinkAdversary) (n : ℕ) (st : WordUnlinkHidingState) (cStar : List Bool)
+    (n : ℕ) (st : WordUnlinkHidingState) (cStar : List Bool)
     (v : WordContIssue1) : ProbComp Bool := do
   let pi1 ← sys.simulate n st.ck (encProofStatement (.issue ⟨v.ctx, cStar, v.t1⟩))
   let rawIss ← adv.issue n v.st v.c0 v.pi0 cStar pi1
@@ -1030,10 +1108,7 @@ private noncomputable def resumeIssue1Word
         ⟨v.pk, v.ctx, ⟨v.nf0, v.t0, 0⟩, ⟨v.nf1, v.t1, 0⟩, issResp.st, 0⟩⟩
 
 private noncomputable def resumeSpendWord (isChal : Bool)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (preRounds challengeSpends : ℕ → ℕ)
-    (adv : WordUnlinkAdversary) (n : ℕ) (st : WordUnlinkHidingState) (cStar : List Bool)
+    (n : ℕ) (st : WordUnlinkHidingState) (cStar : List Bool)
     (b : Bool) (pk ctx : List Bool) (note0 note1 : SimNote (List Bool))
     (cClient : Bool) (d : ℕ) (advSt nfPrime : List Bool) (tPrime round : ℕ) : ProbComp Bool :=
   let limit := if isChal then challengeSpends n else preRounds n
@@ -1062,17 +1137,14 @@ private noncomputable def resumeSpendWord (isChal : Bool)
           ⟨n, st.ck, st.dummyNf, !isChal && b, st.hop + 1, limit - (round + 1),
             ⟨pk, ctx, note0', note1', resp.st, round + 1⟩⟩
         if isChal then
-          runSimChalLoopWord preRounds Com tag S bound sys nfGen adv args
+          runSimChalLoopWord Com tag S bound sys nfGen preRounds adv args
         else
           runSimPreLoopWord Com tag S bound sys nfGen preRounds challengeSpends adv args
 
 /-- Word-level resumption of the simulator hybrid after receiving challenge commitment `cStar`,
 matching `Unlinkability.resumeAfterCom`. -/
 noncomputable def resumeAfterComWord
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (preRounds challengeSpends : ℕ → ℕ)
-    (adv : WordUnlinkAdversary) (n : ℕ) (st : WordUnlinkHidingState) (cStar : List Bool) :
+    (n : ℕ) (st : WordUnlinkHidingState) (cStar : List Bool) :
     ProbComp Bool :=
   match st.cont with
   | .issue0 v =>
@@ -1080,10 +1152,10 @@ noncomputable def resumeAfterComWord
   | .issue1 v =>
     resumeIssue1Word Com tag S bound sys nfGen preRounds challengeSpends adv n st cStar v
   | .pre v =>
-    resumeSpendWord false Com tag S bound sys nfGen preRounds challengeSpends adv n st cStar
+    resumeSpendWord Com tag S bound sys nfGen preRounds challengeSpends adv false n st cStar
       v.b v.pk v.ctx v.note0 v.note1 v.cClient v.d v.st v.nfPrime v.tPrime v.i
   | .chal v =>
-    resumeSpendWord true Com tag S bound sys nfGen preRounds challengeSpends adv n st cStar
+    resumeSpendWord Com tag S bound sys nfGen preRounds challengeSpends adv true n st cStar
       false v.pk v.ctx v.noteAct ⟨[], v.balOther, v.refOther⟩ false v.d v.st v.nfPrime
       v.tPrime v.j
   | .done res => pure res
@@ -1091,10 +1163,7 @@ noncomputable def resumeAfterComWord
 /-- Equation for `resumeAfterComWord` on a terminated `.done` continuation. -/
 @[simp]
 theorem resumeAfterComWord_done
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (preRounds challengeSpends : ℕ → ℕ)
-    (adv : WordUnlinkAdversary) (n : ℕ) (ck dummyNf : List Bool) (b : Bool) (hop : ℕ)
+    (n : ℕ) (ck dummyNf : List Bool) (b : Bool) (hop : ℕ)
     (res : Bool) (cStar : List Bool) :
     resumeAfterComWord Com tag S bound sys nfGen preRounds challengeSpends adv n
         ⟨ck, dummyNf, b, hop, .done res⟩ cStar = pure res := by
@@ -1128,11 +1197,7 @@ attribute [local fun_prop] encWordResumeIssue0Ctx_n_polyTime encWordResumeIssue0
   encWordResumeIssue0Ctx_pi0_polyTime encWordResumeIssue0Ctx_nf1_polyTime
   encWordResumeIssue0Ctx_r1_polyTime encWordResumeIssue0Ctx_mk_polyTime
 
-private noncomputable def resumeIssue0AfterOpen
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (preRounds challengeSpends : ℕ → ℕ)
-    (adv : WordUnlinkAdversary) (c : WordResumeIssue0Ctx) : ProbComp Bool := do
+private noncomputable def resumeIssue0AfterOpen (c : WordResumeIssue0Ctx) : ProbComp Bool := do
   let c1 := Com.eval c.n c.hs.ck (encCommitMsg ⟨c.nf1, c.ctx, c.t1⟩) c.r1
   let pi1 ← sys.simulate c.n c.hs.ck (encProofStatement (.issue ⟨c.ctx, c1, c.t1⟩))
   let rawIss ← adv.issue c.n c.advSt c.cStar c.pi0 c1 pi1
@@ -1195,24 +1260,21 @@ private theorem isPPTOn_wordSimContElimSnd {Caller γ : Type}
 
 /-- `resumeAfterComWord` is uniform strict PPT. -/
 theorem isPPTOn_resumeAfterComWord
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
     (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
       encSecParamKeyBound encBits)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ)
     (hbound : ComputableInPolyTime bound encUnary encNat)
-    (sys : WordProverSystem) (nfGen : ℕ → ProbComp (List Bool))
     (hnfGen : IsPPTOn encUnary encBits nfGen)
-    (preRounds challengeSpends : ℕ → ℕ)
     (hpreRounds : ComputableInPolyTime preRounds encUnary encUnary)
     (hchallengeSpends : ComputableInPolyTime challengeSpends encUnary encUnary)
-    (adv : WordUnlinkAdversary) (hadv : adv.IsPPT) :
+    (hadv : adv.IsPPT) :
     IsPPTOn (encProd encUnary (encProd encWordUnlinkHidingState encBits)) encBool
       (fun p => resumeAfterComWord Com tag S bound sys nfGen preRounds challengeSpends
         adv p.1 p.2.1 p.2.2) := by
+  -- Certify each continuation branch over `ResumeAfterComCtx`.
   have := isPPTOn_runSimPreLoopWord Com tag htag S bound hbound sys nfGen hnfGen
-    preRounds challengeSpends hpreRounds hchallengeSpends adv hadv
-  have := isPPTOn_runSimChalLoopWord preRounds hpreRounds Com tag htag S bound hbound
-    sys nfGen hnfGen adv hadv
+    preRounds hpreRounds adv hadv challengeSpends hchallengeSpends
+  have := isPPTOn_runSimChalLoopWord Com tag htag S bound hbound sys nfGen hnfGen
+    preRounds hpreRounds adv hadv
   have h0After : IsPPTOn encWordResumeIssue0Ctx encBool
       (resumeIssue0AfterOpen Com tag S bound sys nfGen preRounds challengeSpends adv) := by
     realize_ppt [resumeIssue0AfterOpen]
@@ -1234,15 +1296,16 @@ theorem isPPTOn_resumeAfterComWord
         adv q.1.secParam q.1.hidingState q.1.comStar q.2 := by
     realize_ppt [resumeIssue1Word]
   have hpre : IsPPTOn (encProd encResumeAfterComCtx encWordContPre) encBool fun q =>
-      resumeSpendWord false Com tag S bound sys nfGen preRounds challengeSpends
-        adv q.1.secParam q.1.hidingState q.1.comStar q.2.b q.2.pk q.2.ctx q.2.note0 q.2.note1
+      resumeSpendWord Com tag S bound sys nfGen preRounds challengeSpends adv false
+        q.1.secParam q.1.hidingState q.1.comStar q.2.b q.2.pk q.2.ctx q.2.note0 q.2.note1
         q.2.cClient q.2.d q.2.st q.2.nfPrime q.2.tPrime q.2.i := by
     realize_ppt [resumeSpendWord]
   have hchal : IsPPTOn (encProd encResumeAfterComCtx encWordContChal) encBool fun q =>
-      resumeSpendWord true Com tag S bound sys nfGen preRounds challengeSpends
-        adv q.1.secParam q.1.hidingState q.1.comStar false q.2.pk q.2.ctx q.2.noteAct
+      resumeSpendWord Com tag S bound sys nfGen preRounds challengeSpends adv true
+        q.1.secParam q.1.hidingState q.1.comStar false q.2.pk q.2.ctx q.2.noteAct
         ⟨[], q.2.balOther, q.2.refOther⟩ false q.2.d q.2.st q.2.nfPrime q.2.tPrime q.2.j := by
     realize_ppt [resumeSpendWord]
+  -- Assemble all five continuation cases and preprocess the input triple into `ResumeAfterComCtx`.
   have helim := isPPTOn_wordSimContElimSnd (encC := encResumeAfterComCtx) (encG := encBool)
     h0 h1 hpre hchal (onDone := fun q => pure q.2) (by fun_prop)
   exact (helim.preprocess (by fun_prop : ComputableInPolyTime
@@ -1253,10 +1316,7 @@ theorem isPPTOn_resumeAfterComWord
     cases hcont : st.cont <;> simp [resumeAfterComWord, hcont]
 
 private theorem eval_issueVerifyGate_eq
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (preRounds challengeSpends : ℕ → ℕ)
-    (adv : WordUnlinkAdversary) (n : ℕ) (st : WordUnlinkHidingState)
+    (n : ℕ) (st : WordUnlinkHidingState)
     (b : Bool) (pk ctx nf0 nf1 c0 c1 : List Bool) (t0 t1 : ℕ)
     (issResp : IssueResp (List Bool) (List Bool)) :
     ProbComp.eval (if !(S.verify pk (tag n c0 0) issResp.s0 &&
@@ -1271,8 +1331,7 @@ private theorem eval_issueVerifyGate_eq
       pure false
     else
       preLoopSim
-        ⟨Com.openingCommitment n, nfGen n, tag n, S.toScheme n, bound n, sys.prover n,
-          st.ck, st.dummyNf⟩
+        (wordSimEnv Com tag S bound sys nfGen n st.ck st.dummyNf)
         (adv.toTyped (preRounds n) (challengeSpends n) n) pk ctx b (st.hop + 1)
         (preRounds n) (le_refl _) ⟨nf0, t0, 0⟩ ⟨nf1, t1, 0⟩ issResp.st) := by
   cases hiss : S.verify pk (tag n c0 0) issResp.s0 && S.verify pk (tag n c1 0) issResp.s1 with
@@ -1281,26 +1340,21 @@ private theorem eval_issueVerifyGate_eq
     simp only [WordSignatureScheme.toScheme_verify, hiss, Bool.not_true, Bool.false_eq_true,
       ↓reduceIte]
     simpa only [Nat.sub_self] using
-      run_simPreLoopIterate_eq Com tag S bound sys nfGen adv n st.ck st.dummyNf pk ctx b
+      run_simPreLoopIterate_eq Com tag S bound sys nfGen adv (preRounds := preRounds)
+        (challengeSpends := challengeSpends) n st.ck st.dummyNf pk ctx b
         (st.hop + 1) (preRounds n) (le_refl _) ⟨nf0, t0, 0⟩ ⟨nf1, t1, 0⟩ issResp.st
 
 private theorem eval_resumeSpendWord_eq (isChal : Bool)
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (preRounds challengeSpends : ℕ → ℕ)
-    (adv : WordUnlinkAdversary) (n : ℕ) (st : WordUnlinkHidingState) (cStar : List Bool)
+    (n : ℕ) (st : WordUnlinkHidingState) (cStar : List Bool)
     (b : Bool) (pk ctx : List Bool) (note0 note1 : SimNote (List Bool))
     (cClient : Bool) (d : ℕ) (advSt nfPrime : List Bool) (tPrime round : ℕ)
     (hround : round < if isChal then challengeSpends n else preRounds n) :
     let sel1 := !isChal && cClient
     let noteSel := if sel1 then note1 else note0
-    let env : SimEnv (List Bool) (List Bool) (List Bool) (List Bool)
-        (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
-      ⟨Com.openingCommitment n, nfGen n, tag n, S.toScheme n, bound n, sys.prover n, st.ck,
-        st.dummyNf⟩
+    let env := wordSimEnv Com tag S bound sys nfGen n st.ck st.dummyNf
     let advT := adv.toTyped (preRounds n) (challengeSpends n) n
-    ProbComp.eval (resumeSpendWord isChal Com tag S bound sys nfGen preRounds challengeSpends
-      adv n st cStar b pk ctx note0 note1 cClient d advSt nfPrime tPrime round) =
+    ProbComp.eval (resumeSpendWord Com tag S bound sys nfGen preRounds challengeSpends
+      adv isChal n st cStar b pk ctx note0 note1 cClient d advSt nfPrime tPrime round) =
     ProbComp.eval (do
       let pi ← env.sys.simulate env.ck (.spend ⟨pk, ctx, noteSel.nf, d, cStar⟩)
       let finTyped := if h : isChal then
@@ -1316,12 +1370,14 @@ private theorem eval_resumeSpendWord_eq (isChal : Bool)
         let note1' :=
           if isChal then ⟨[], note1.bal + note1.ref - d, resp.refund⟩
           else if cClient then noteUpdated else note1
-        typedSimLoop isChal env advT pk ctx b (st.hop + 1)
-          ((if isChal then challengeSpends n else preRounds n) - (round + 1)) (Nat.sub_le _ _)
-          note0' note1' resp.st) := by
+        typedSimLoop env advT pk ctx b (st.hop + 1)
+          ((if isChal then challengeSpends n else preRounds n) - (round + 1)) isChal
+          (Nat.sub_le _ _) note0' note1' resp.st) := by
   intro sel1 noteSel env advT
-  simp only [resumeSpendWord, hround, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-    env, advT, ProbComp.eval_bind, WordProverSystem.prover]
+  -- Discharge the round-range guard and align the finalize-stage adversary output decoding.
+  dsimp only [resumeSpendWord]
+  simp only [hround, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  simp only [env, wordSimEnv, advT, WordProverSystem.prover, pmf_norm]
   have hfin (pi : List Bool) :
       ProbComp.eval (if h : isChal = true then
         (adv.toTyped (preRounds n) (challengeSpends n) n).finalizeChallenge
@@ -1333,46 +1389,41 @@ private theorem eval_resumeSpendWord_eq (isChal : Bool)
         (if isChal then adv.finalizeChallenge n round advSt noteSel.nf d cStar pi
          else adv.finalizePre n round advSt noteSel.nf d cStar pi)).map
         spendRespDecoder.decode := by
-    cases isChal <;> simp only [WordUnlinkAdversary.toTyped, ProbComp.eval_map, ↓reduceIte,
-      ↓reduceDIte, Bool.false_eq_true]
-  simp only [hfin, PMF.bind_map, Function.comp_def]
+    cases isChal <;> simp [WordUnlinkAdversary.toTyped]
+  simp only [hfin, pmf_norm]
   peel_binds pi rawResp
   set resp := spendRespDecoder.decode rawResp
+  -- Split on refund-bound and issuer-signature verification, then hand off to the loop law.
   cases hok : resp.refund < bound n && S.verify pk (tag n cStar resp.refund) resp.sig with
   | false =>
-    dsimp only [resp] at hok ⊢
-    simp only [hok, WordSignatureScheme.toScheme_verify, Bool.not_false, ↓reduceIte]
+    simp [resp, hok, WordSignatureScheme.toScheme_verify]
   | true =>
     dsimp only [resp] at hok ⊢
     simp only [hok, WordSignatureScheme.toScheme_verify, Bool.not_true, Bool.false_eq_true,
       ↓reduceIte]
-    cases isChal
-    · simp only [Bool.false_eq_true, Bool.not_false, Bool.true_and, ↓reduceIte, ↓reduceDIte,
-        typedSimLoop, sel1] at hround ⊢
+    cases isChal with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at hround ⊢
       have hsub : preRounds n - (preRounds n - (round + 1)) = round + 1 := by omega
-      simpa only [hsub, WordProverSystem.prover] using run_simPreLoopIterate_eq
-        (preRounds := preRounds) (challengeSpends := challengeSpends) Com tag S bound sys nfGen adv
-        n st.ck st.dummyNf pk ctx b (st.hop + 1) (preRounds n - (round + 1)) (Nat.sub_le _ _) _ _
-        resp.st
-    · simp only [Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte,
-        typedSimLoop, sel1] at hround ⊢
+      simpa [hsub, sel1, typedSimLoop_false, wordSimEnv, WordProverSystem.prover] using
+        run_simPreLoopIterate_eq Com tag S bound sys nfGen adv (preRounds := preRounds)
+          (challengeSpends := challengeSpends) n st.ck st.dummyNf pk ctx b (st.hop + 1)
+          (preRounds n - (round + 1)) (Nat.sub_le _ _) _ _ resp.st
+    | true =>
+      simp only [↓reduceIte] at hround ⊢
       have hsub : challengeSpends n - (challengeSpends n - (round + 1)) = round + 1 := by omega
-      simpa only [hsub, WordProverSystem.prover] using run_simChalLoopIterate_eq
-        (preRounds := preRounds) (challengeSpends := challengeSpends) Com tag S bound sys nfGen adv
-        n st.ck st.dummyNf pk ctx (st.hop + 1) (challengeSpends n - (round + 1)) (Nat.sub_le _ _)
-        _ _ _ resp.st
+      simpa [hsub, sel1, typedSimLoop_true, wordSimEnv, WordProverSystem.prover] using
+        run_simChalLoopIterate_eq Com tag S bound sys nfGen adv (preRounds := preRounds)
+          (challengeSpends := challengeSpends) n st.ck st.dummyNf pk ctx (st.hop + 1)
+          (challengeSpends n - (round + 1)) (Nat.sub_le _ _) _ _ _ resp.st
 
 /-- Exact `PMF` law equality between `resumeAfterComWord` and `Unlinkability.resumeAfterCom`. -/
 theorem eval_resumeAfterComWord_eq
-    (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
-    (S : WordSignatureScheme) (bound : ℕ → ℕ) (sys : WordProverSystem)
-    (nfGen : ℕ → ProbComp (List Bool)) (preRounds challengeSpends : ℕ → ℕ)
-    (adv : WordUnlinkAdversary) (n : ℕ) (st : WordUnlinkHidingState) (cStar : List Bool) :
+    (n : ℕ) (st : WordUnlinkHidingState) (cStar : List Bool) :
     ProbComp.eval (resumeAfterComWord Com tag S bound sys nfGen preRounds challengeSpends
         adv n st cStar) =
       ProbComp.eval (resumeAfterCom
-        ⟨Com.openingCommitment n, nfGen n, tag n, S.toScheme n, bound n, sys.prover n, st.ck,
-          st.dummyNf⟩
+        (wordSimEnv Com tag S bound sys nfGen n st.ck st.dummyNf)
         (adv.toTyped (preRounds n) (challengeSpends n) n) st.hop
         (st.cont.toTyped (preRounds n) (challengeSpends n)) cStar) := by
   cases hcont : st.cont with
@@ -1380,43 +1431,44 @@ theorem eval_resumeAfterComWord_eq
     simp [resumeAfterComWord, hcont, WordSimContinuation.toTyped, resumeAfterCom]
   | issue0 v =>
     rcases v with ⟨b, pk, ctx, t0, t1, advSt, nf0⟩
-    simp only [resumeAfterComWord, hcont, resumeIssue0Word, WordSimContinuation.toTyped,
-      resumeAfterCom, ProbComp.eval_bind, WordOpeningCommitment.openingCommitment,
-      WordProverSystem.prover, WordUnlinkAdversary.toTyped, ProbComp.eval_map, PMF.bind_map,
-      Function.comp_def]
+    rw [resumeAfterComWord, hcont]
+    dsimp only [WordSimContinuation.toTyped, resumeAfterCom, wordSimEnv]
+    simp only [resumeIssue0Word, WordOpeningCommitment.openingCommitment,
+      WordProverSystem.prover, WordUnlinkAdversary.toTyped, pmf_norm]
     peel_binds pi0 nf1 r1 pi1 rawIss
     exact eval_issueVerifyGate_eq Com tag S bound sys nfGen preRounds challengeSpends adv n st b
       pk ctx nf0 nf1 cStar (Com.eval n st.ck (encCommitMsg ⟨nf1, ctx, t1⟩) r1) t0 t1
       (issueRespDecoder.decode rawIss)
   | issue1 v =>
     rcases v with ⟨b, pk, ctx, t0, t1, advSt, nf0, c0, pi0, nf1⟩
-    simp only [resumeAfterComWord, hcont, resumeIssue1Word, WordSimContinuation.toTyped,
-      resumeAfterCom, ProbComp.eval_bind, WordProverSystem.prover,
-      WordUnlinkAdversary.toTyped, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
+    rw [resumeAfterComWord, hcont]
+    dsimp only [WordSimContinuation.toTyped, resumeAfterCom]
+    simp only [resumeIssue1Word, wordSimEnv, WordProverSystem.prover,
+      WordUnlinkAdversary.toTyped, pmf_norm]
     peel_binds pi1 rawIss
     exact eval_issueVerifyGate_eq Com tag S bound sys nfGen preRounds challengeSpends adv n st b
       pk ctx nf0 nf1 c0 cStar t0 t1 (issueRespDecoder.decode rawIss)
   | pre v =>
     rcases v with ⟨b, pk, ctx, note0, note1, cClient, d, advSt, nfPrime, tPrime, i⟩
     by_cases hi : i < preRounds n
-    · simpa only [resumeAfterComWord, hcont, WordSimContinuation.toTyped, hi, ↓reduceDIte,
-        Bool.false_eq_true, Bool.not_false, Bool.true_and, ↓reduceIte, typedSimLoop,
+    · simpa [resumeAfterComWord, hcont, WordSimContinuation.toTyped, hi, typedSimLoop_false,
         resumeAfterCom] using
-        eval_resumeSpendWord_eq false Com tag S bound sys nfGen preRounds challengeSpends adv n st
+        eval_resumeSpendWord_eq Com tag S bound sys nfGen preRounds challengeSpends adv false n st
           cStar b pk ctx note0 note1 cClient d advSt nfPrime tPrime i (by simpa using hi)
     · simp [resumeAfterComWord, hcont, resumeSpendWord, hi, WordSimContinuation.toTyped,
         resumeAfterCom]
   | chal v =>
     rcases v with ⟨pk, ctx, noteAct, balOther, refOther, advSt, d, nfPrime, tPrime, j⟩
     by_cases hj : j < challengeSpends n
-    · simpa only [resumeAfterComWord, hcont, WordSimContinuation.toTyped, hj, ↓reduceDIte,
-        Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte, typedSimLoop,
+    · simpa [resumeAfterComWord, hcont, WordSimContinuation.toTyped, hj, typedSimLoop_true,
         resumeAfterCom] using
-        eval_resumeSpendWord_eq true Com tag S bound sys nfGen preRounds challengeSpends adv n st
+        eval_resumeSpendWord_eq Com tag S bound sys nfGen preRounds challengeSpends adv true n st
           cStar false pk ctx noteAct ⟨[], balOther, refOther⟩ false d advSt nfPrime tPrime j
           (by simpa using hj)
     · simp [resumeAfterComWord, hcont, resumeSpendWord, hj, WordSimContinuation.toTyped,
         resumeAfterCom]
+
+end Resumption
 
 end SimLoops
 

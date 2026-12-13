@@ -16,9 +16,7 @@ public import CslibFrontier.Foundations.Data.BitString.WordCount
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Padding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
@@ -101,10 +99,17 @@ theorem bitsFrame {α : Type} (enc : α ↪ List Bool) :
 theorem bitsBoundedBinaryValue : ComputableInPolyTime
     (fun p : ℕ × List Bool => Cslib.BitString.boundedBinaryValue p.1 p.2)
     (encProd encUnary encBits) encUnary := by
+  have hstep : ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × Bool => min p.1.1 (2 * p.1.2 + p.2.toNat))
+      (encProd (encProd encUnary encUnary) encBool) encUnary :=
+    unary_min.comp <|
+      (fst' (fst' id')).prod
+        (unary_add' (unary_mul' (const 2) (snd' (fst' id')))
+          ((of_finite Bool.toNat).comp (snd' id')))
   apply foldlWith (encA := encBool) (encL := encBits) (encP := encUnary)
     (par := Prod.fst) (list := Prod.snd)
     (step := fun cap value bit => min cap (2 * value + bit.toNat))
-    (fst encUnary encBits) (snd encUnary encBits) (const 0) (by fun_prop)
+    (fst encUnary encBits) (snd encUnary encBits) (const 0) hstep
     (B := fun p => p.1)
   · simpa only [encUnary_apply, List.length_replicate] using
       (fst encUnary encBits).polyBounded_length
@@ -157,7 +162,8 @@ theorem bitsReplicate (bit : Bool) :
     | zero => rfl
     | succ n ih => simp only [Function.iterate_succ_apply', ih, List.replicate_succ]
   simpa only [h, id_eq] using iterate_of_bounded_growth (count := id) (init := fun _ : ℕ => [])
-    (step := List.cons bit) id' (const []) (by fun_prop) (growth := 1) (fun _ => by simp)
+    (step := List.cons bit) id' (const []) (bitsAppend (const [bit]) id') (growth := 1)
+    (fun _ => by simp only [encBits_apply, List.length_cons, Nat.le_refl])
 
 variable {α : Type} {input : α ↪ List Bool}
 
@@ -175,9 +181,9 @@ theorem bitsPadWord {bound : α → ℕ} {word : α → List Bool}
     (hbound : ComputableInPolyTime bound input encUnary)
     (hword : ComputableInPolyTime word input encBits) :
     ComputableInPolyTime (fun a => Cslib.BitString.padWord (bound a) (word a))
-      input encBits := by
-  unfold Cslib.BitString.padWord
-  fun_prop
+      input encBits :=
+  bitsAppend (delimit.comp hword)
+    ((bitsReplicate false).comp (unary_mul' (const 2) (unary_sub' hbound (length_bits_comp hword))))
 
 /-- Map a captured Boolean-valued function over a framed list, emitting a raw bit string. -/
 @[fun_prop]
@@ -208,9 +214,9 @@ theorem bitsLow {width value : α → ℕ}
     (hwidth : ComputableInPolyTime width input encUnary)
     (hvalue : ComputableInPolyTime value input encNat) :
     ComputableInPolyTime (fun a => Cslib.BitString.lowBits (width a) (value a))
-      input encBits := by
-  unfold Cslib.BitString.lowBits
-  exact mapToBitsWithInput (range.comp hwidth) (by fun_prop)
+      input encBits :=
+  mapToBitsWithInput (range.comp hwidth)
+    (binary_testBit (hvalue.comp (fst' id')) (snd' id'))
 
 /-- Map a captured Boolean operation over a raw bit string. -/
 @[fun_prop]
@@ -237,9 +243,10 @@ theorem bitsCountWithInput {list : α → List Bool} {value : α → Bool}
     (hvalue : ComputableInPolyTime value input encBool) :
     ComputableInPolyTime (fun x => (list x).count (value x)) input encUnary := by
   simp only [List.count_eq_countP]
-  apply countPWith (encA := encBool) (test := fun p : α × Bool => p.2 == value p.1)
-    (hpar := id') (hlist := hlist)
-  fun_prop
+  exact countPWith (encA := encBool) (test := fun p : α × Bool => p.2 == value p.1)
+    ((of_finite (fun p : Bool × Bool => p.1 == p.2)).comp
+      ((snd' id').prod (hvalue.comp (fst' id'))))
+    id' hlist
 
 /-- Test whether any bit satisfies a captured predicate. -/
 @[fun_prop]
@@ -269,13 +276,19 @@ theorem bitsZipWith (op : Bool → Bool → Bool) :
   have h : ComputableInPolyTime (fun p : List Bool × List Bool =>
       (List.range (min p.1.length p.2.length)).map
         (fun i => op (p.1.getD i false) (p.2.getD i false)))
-      (encProd encBits encBits) encBits := by fun_prop
+      (encProd encBits encBits) encBits :=
+    mapToBitsWithInput
+      (range.comp (unary_min.comp
+        ((length_bits_comp (fst' id')).prod (length_bits_comp (snd' id')))))
+      (hop.comp ((bitsGetDWithInput (fst' (fst' id')) (snd' id') false).prod
+        (bitsGetDWithInput (snd' (fst' id')) (snd' id') false)))
   convert h using 1
   funext p
-  apply List.ext_getElem (by simp)
+  apply List.ext_getElem (by simp only [List.length_zipWith, List.length_map, List.length_range])
   intro i hleft hright
   simp only [List.length_zipWith, Nat.lt_min] at hleft
-  simp [List.getD, List.getElem?_eq_getElem hleft.1, List.getElem?_eq_getElem hleft.2]
+  simp only [List.getElem_zipWith, List.getElem_map, List.getElem_range, List.getD,
+    List.getElem?_eq_getElem hleft.1, List.getElem?_eq_getElem hleft.2, Option.getD_some]
 
 /-- Pointwise operations on computed words, with both intermediate encodings fixed. -/
 @[fun_prop]
@@ -288,9 +301,9 @@ theorem bitsZipWithInput (op : Bool → Bool → Bool) {left right : α → List
 /-- Strict majority uses filtering, length, unary multiplication and comparison. -/
 @[fun_prop]
 theorem bitsStrictMajority : ComputableInPolyTime Cslib.BitString.listStrictMajority
-    encBits encBool := by
-  unfold Cslib.BitString.listStrictMajority
-  fun_prop
+    encBits encBool :=
+  unary_lt' length_bits
+    (unary_mul' (const 2) (length_bits_comp (bitsFilterWithInput id' (snd' id'))))
 
 /-- Strict majority of computed votes fixes the intermediate raw-word encoding. -/
 @[fun_prop]
@@ -304,16 +317,14 @@ theorem bitsStrictMajorityWithInput {votes : α → List Bool}
 @[fun_prop]
 theorem bitsSingle : ComputableInPolyTime
     (fun p : ℕ × ℕ => Cslib.BitString.listSingle p.1 p.2)
-    (encProd encUnary encUnary) encBits := by
-  unfold Cslib.BitString.listSingle
-  fun_prop
+    (encProd encUnary encUnary) encBits :=
+  mapToBitsWithInput (range.comp (fst' id')) (unary_beq (snd' (fst' id')) (snd' id'))
 
 /-- Generate all coordinate masks, charging for their quadratic total size. -/
 @[fun_prop]
 theorem bitsSingles : ComputableInPolyTime Cslib.BitString.listSingles
-    encUnary (encList encBits) := by
-  unfold Cslib.BitString.listSingles
-  fun_prop
+    encUnary (encList encBits) :=
+  mapWithInput range (bitsSingle.comp ((fst' id').prod (snd' id')))
 
 /-- Sum selected rows with a shrinking selector and an accumulator that never grows. -/
 @[fun_prop]
@@ -321,14 +332,21 @@ theorem bitsXorSelected : ComputableInPolyTime
     (fun p : ℕ × List Bool × List (List Bool) =>
       Cslib.BitString.listXorSelected p.1 p.2.1 p.2.2)
     (encProd encUnary (encProd encBits (encList encBits))) encBits := by
+  have hstep : ComputableInPolyTime
+      (fun p : (List Bool × List Bool) × List Bool =>
+        Cslib.BitString.listXorSelectedStep p.1 p.2)
+      (encProd (encProd encBits encBits) encBits) (encProd encBits encBits) :=
+    (bitsTail.comp (fst' (fst' id'))).prod
+      (ite' ((headD (encA := encBool) (encL := encBits) false).comp (fst' (fst' id')))
+        (bitsZipWithInput Bool.xor (snd' (fst' id')) (snd' id')) (snd' (fst' id')))
   have hfold : ComputableInPolyTime
       (fun p : ℕ × List Bool × List (List Bool) =>
         p.2.2.foldl Cslib.BitString.listXorSelectedStep (p.2.1, List.replicate p.1 false))
       (encProd encUnary (encProd encBits (encList encBits))) (encProd encBits encBits) := by
     apply foldl_of_bounded_growth (encA := encBits) (encL := encList encBits) (growth := 0)
-    · fun_prop
-    · fun_prop
-    · unfold Cslib.BitString.listXorSelectedStep; fun_prop
+    · exact snd' (snd' id')
+    · exact (fst' (snd' id')).prod ((bitsReplicate false).comp (fst' id'))
+    · exact hstep
     · intro state row
       have hvalue := Cslib.BitString.length_listXorSelectedStep_le state row
       simp only [length_encProd, encBits_apply, Nat.add_zero]
@@ -336,7 +354,7 @@ theorem bitsXorSelected : ComputableInPolyTime
         change state.1.tail.length ≤ _
         rw [List.length_tail]
         exact Nat.sub_le _ _
-      omega
+      exact Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 2 htail) 1) hvalue
   exact hfold.snd'
 
 /-- Enumerate words only when their complete encoded size is polynomially bounded.
@@ -349,9 +367,10 @@ theorem bitsEnumList {count : α → ℕ}
       input (encList encBits) := by
   let extend (values : List (List Bool)) :=
     values.flatMap (fun word => [false :: word, true :: word])
-  have hstep : ComputableInPolyTime extend (encList encBits) (encList encBits) := by
-    unfold extend
-    fun_prop
+  have hstep : ComputableInPolyTime extend (encList encBits) (encList encBits) :=
+    flatMapWithInput id'
+      ((cons encBits).comp ((bitsAppend (const [false]) (snd' id')).prod
+        ((cons encBits).comp ((bitsAppend (const [true]) (snd' id')).prod (const [])))))
   have hiterate (n : ℕ) : extend^[n] [[]] = Cslib.BitString.enumList n := by
     induction n with
     | zero => rfl
@@ -360,7 +379,7 @@ theorem bitsEnumList {count : α → ℕ}
     (.of_polynomiallyBounded _ hsize) (fun a index hi => by
       rw [hiterate, length_encList_enumList]
       exact (Nat.mul_le_mul (Nat.pow_le_pow_right two_pos hi)
-        (by lia : 2 * index + 1 ≤ 2 * count a + 1)).trans (hbudget a))
+        (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hi) 1)).trans (hbudget a))
   simpa only [hiterate] using h
 
 /-- Read a row of a computed word, including the cost of padding a short word. -/
@@ -370,9 +389,11 @@ theorem bitsRowWithInput {width row : α → ℕ} {word : α → List Bool}
     (hrow : ComputableInPolyTime row input encUnary)
     (hword : ComputableInPolyTime word input encBits) :
     ComputableInPolyTime (fun a => Cslib.BitString.listRow (width a) (row a) (word a))
-      input encBits := by
-  unfold Cslib.BitString.listRow
-  fun_prop
+      input encBits :=
+  bitsTakeWithInput
+    (bitsAppend (bitsDropWithInput hword (unary_mul' hrow hwidth))
+      ((bitsReplicate false).comp hwidth))
+    hwidth
 
 /-- Extract rows from a word with polynomial-time unary dimensions. -/
 @[fun_prop]
@@ -381,9 +402,9 @@ theorem bitsRowsWithInput {count width : α → ℕ} {word : α → List Bool}
     (hwidth : ComputableInPolyTime width input encUnary)
     (hword : ComputableInPolyTime word input encBits) :
     ComputableInPolyTime (fun a => Cslib.BitString.listRows (count a) (width a) (word a))
-      input (encList encBits) := by
-  unfold Cslib.BitString.listRows
-  fun_prop
+      input (encList encBits) :=
+  mapWithInput (range.comp hcount)
+    (bitsRowWithInput (hwidth.comp (fst' id')) (snd' id') (hword.comp (fst' id')))
 
 /-- Variable-width XOR uses runtime lookup and ordinary Boolean folds. -/
 @[fun_prop]
@@ -392,19 +413,28 @@ theorem bitsXorWithInput {α : Type} {input : α ↪ List Bool}
     (hwidth : ComputableInPolyTime width input encUnary)
     (hwords : ComputableInPolyTime words input (encList encBits)) :
     ComputableInPolyTime (fun a => Cslib.BitString.listXor (width a) (words a))
-      input encBits := by
-  unfold Cslib.BitString.listXor
-  fun_prop
-
+      input encBits :=
+  mapToBitsWithInput (range.comp hwidth)
+    (bitsFoldlWithInput Bool.xor
+      (mapToBitsWithInput (hwords.comp (fst' id'))
+        (optionGetDWithInput (bitsGetElem? (snd' id') (snd' (fst' id'))) (const false)))
+      (const false))
 
 /-- Lexicographic comparison of equal-length words is polynomial-time. -/
 @[fun_prop]
 theorem bitsWordLt {α : Type} {input : α ↪ List Bool} {x y : α → List Bool}
     (hx : ComputableInPolyTime x input encBits)
     (hy : ComputableInPolyTime y input encBits) :
-    ComputableInPolyTime (fun c => Cslib.BitString.wordLt (x c) (y c)) input encBool := by
-  unfold Cslib.BitString.wordLt
-  fun_prop
+    ComputableInPolyTime (fun c => Cslib.BitString.wordLt (x c) (y c)) input encBool :=
+  anyWithInput (range.comp (length_bits_comp hx))
+    ((of_finite (fun p : Bool × Bool × Bool => p.1 && (!p.2.1 && p.2.2))).comp
+      ((allWith
+        ((of_finite (fun p : Bool × Bool => p.1 == p.2)).comp
+          ((bitsGetDWithInput (hx.comp (fst' (fst' id'))) (snd' id') false).prod
+            (bitsGetDWithInput (hy.comp (fst' (fst' id'))) (snd' id') false)))
+        id' (range.comp (snd' id'))).prod
+      ((bitsGetDWithInput (hx.comp (fst' id')) (snd' id') false).prod
+        (bitsGetDWithInput (hy.comp (fst' id')) (snd' id') false))))
 
 
 /-- Decode arbitrary most-significant-first bit words to binary naturals. -/
@@ -438,9 +468,8 @@ theorem bitsNonpositiveMarginWithInput
     (hvotes : ComputableInPolyTime votes input encBits)
     (htruth : ComputableInPolyTime truth input encBool) :
     ComputableInPolyTime (fun a => Cslib.BitString.listNonpositiveMargin (votes a) (truth a))
-      input encBool := by
-  unfold Cslib.BitString.listNonpositiveMargin
-  fun_prop
+      input encBool :=
+  unary_le' (unary_mul' (const 2) (bitsCountWithInput hvotes htruth)) (length_bits_comp hvotes)
 
 /-- Enumerate the words of a computed length `count a` that is at most logarithmic in the input
 length, `count a ≤ c * (Nat.log 2 (input a).length + 1)`. -/
@@ -451,11 +480,14 @@ theorem bitsEnumList_of_le_mul_log {count : α → ℕ} {c : ℕ}
       (encList encBits) := by
   apply bitsEnumList hcount
     (size := fun n => 2 ^ (c * (Nat.log 2 n + 1)) * (2 * (c * (Nat.log 2 n + 1)) + 1))
-  · have hpow := Cslib.polynomiallyBounded_two_pow_mul_log c
-    fun_prop
+  · exact (Cslib.polynomiallyBounded_two_pow_mul_log c).mul
+      (((Cslib.PolynomiallyBounded.const 2).mul
+        ((Cslib.PolynomiallyBounded.const c).mul
+          ((Cslib.PolynomiallyBounded.id.log 2).add (.const 1)))).add (.const 1))
   · intro a
     have ha := hle a
-    exact Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) ha) (by lia)
+    exact Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) ha)
+      (Nat.add_le_add_right (Nat.mul_le_mul_left 2 ha) 1)
 
 /-- Enumerate the words of a computed length `count x` when `2 ^ count x` is polynomially
 bounded. -/
@@ -466,15 +498,14 @@ theorem bitsEnumList_of_polyBounded {count : α → ℕ}
       (encList encBits) := by
   obtain ⟨c, d, h⟩ := hbudget.exists_le
   refine bitsEnumList hcount
-    (size := fun n => 3 * (c * (n + 1) ^ d) ^ 2) (by fun_prop) fun x => ?_
-  have h₁ : 2 * count x + 1 ≤ 3 * 2 ^ count x := by
-    have := Nat.lt_two_pow_self (n := count x)
-    omega
-  calc 2 ^ count x * (2 * count x + 1) ≤ 2 ^ count x * (3 * 2 ^ count x) :=
-        Nat.mul_le_mul_left _ h₁
-    _ = 3 * (2 ^ count x) ^ 2 := by ring
-    _ ≤ 3 * (c * ((input x).length + 1) ^ d) ^ 2 :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (h x) 2)
+    (size := fun n => 3 * (c * (n + 1) ^ d) ^ 2)
+    ((Cslib.PolynomiallyBounded.const 3).mul
+      ((Cslib.PolynomiallyBounded.of_forall_le c d fun _ => le_rfl).pow 2)) fun x => ?_
+  have h₁ : 2 * count x + 1 ≤ 3 * 2 ^ count x :=
+    (Nat.add_le_add (Nat.mul_le_mul_left 2 (Nat.le_of_lt Nat.lt_two_pow_self))
+      Nat.one_le_two_pow).trans_eq (by rw [← Nat.succ_mul])
+  exact ((Nat.mul_le_mul_left _ h₁).trans_eq (by rw [sq, Nat.mul_left_comm])).trans
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (h x) 2))
 
 end ComputableInPolyTime
 

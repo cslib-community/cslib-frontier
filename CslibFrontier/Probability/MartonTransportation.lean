@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Probability.Divergence
+public import CslibFrontier.Probability.PMF.ExactCoupling
 public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
 import CslibFrontier.Probability.PMF.Event
@@ -53,7 +54,6 @@ Hamming concentration inequality (`mul_toOuterMeasure_le_exp_neg_sq_div`).
 * `Cslib.Probability.PMF.klSum`: finite-sum Kullback–Leibler divergence `∑ a, P a * ln (P a / Q a)`
   in nats.
 * `Cslib.Probability.PMF.weightedHammingDist`: coordinate-weighted Hamming distance on `∀ i, α i`.
-* `Cslib.Probability.PMF.IsCoupling`: exact coupling of two discrete distributions.
 * `Cslib.Probability.PMF.expectedWeightedHamming`: expected weighted Hamming cost of a coupling.
 * `Cslib.Probability.PMF.weightedWasserstein1`: weighted $L^1$-Wasserstein (Kantorovich–Rubinstein)
   transportation distance `W_{1, w}(P, Q)`.
@@ -257,28 +257,6 @@ theorem weightedHammingDist_triangle {w : ι → ℝ} (hw : ∀ i, 0 ≤ w i) (u
     · have hvz : v i ≠ z i := fun heq => huz ((not_ne_iff.mp huv).trans heq)
       rw [ite_eq_left hvz]; linarith
   · rw [ite_eq_right huz]; linarith
-
-/-- Exact coupling of two discrete distributions `P : PMF β` and `Q : PMF γ`. -/
-def IsCoupling {β γ : Type*} (ω : PMF (β × γ)) (P : PMF β) (Q : PMF γ) : Prop :=
-  ω.map Prod.fst = P ∧ ω.map Prod.snd = Q
-
-/-- Independent product coupling `P ⊗ Q` of any two discrete distributions. -/
-noncomputable def indepCoupling {β γ : Type*} (P : PMF β) (Q : PMF γ) : PMF (β × γ) :=
-  P.bind fun a => Q.map (a, ·)
-
-theorem isCoupling_indepCoupling {β γ : Type*} (P : PMF β) (Q : PMF γ) :
-    IsCoupling (indepCoupling P Q) P Q := by
-  refine ⟨map_fst_bind_pair P fun _ => Q, ?_⟩
-  simp only [indepCoupling, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
-  exact PMF.map_id Q
-
-theorem IsCoupling.refl {β : Type*} (P : PMF β) :
-    IsCoupling (P.map fun a => (a, a)) P P :=
-  ⟨by rw [PMF.map_comp]; exact PMF.map_id P, by rw [PMF.map_comp]; exact PMF.map_id P⟩
-
-theorem IsCoupling.symm {β γ : Type*} {ω : PMF (β × γ)} {P : PMF β} {Q : PMF γ}
-    (h : IsCoupling ω P Q) : IsCoupling (ω.map Prod.swap) Q P :=
-  ⟨by rw [PMF.map_comp]; exact h.2, by rw [PMF.map_comp]; exact h.1⟩
 
 /-- Marginal statistical distance at coordinate `i` is bounded by coordinate disagreement under any
 coupling `ω`. -/

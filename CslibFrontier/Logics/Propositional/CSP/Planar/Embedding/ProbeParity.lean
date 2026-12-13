@@ -48,9 +48,10 @@ theorem vertexParity_probeEdgeLabels_body_constraint (F : CSP Rel V) (ports : Li
   have he : (⟨(bodyOccurrence F ports o).1, Fin.cast hlen.symm j⟩ :
       (probeBody F ports).Occurrence) = bodyOccurrence F ports (⟨o.1, j⟩ : F.Occurrence) := by
     apply CSP.Occurrence.eq_of_positions
-    · exact (congrArg Prod.fst (record_bodyOccurrence F ports o)).trans
-        (congrArg Prod.fst (record_bodyOccurrence F ports (⟨o.1, j⟩ : F.Occurrence))).symm
-    · exact (congrArg (fun record : ℕ × ℕ × V => record.2.1)
+    · exact (congrArg CSP.OccurrenceRecord.constraint (record_bodyOccurrence F ports o)).trans
+        (congrArg CSP.OccurrenceRecord.constraint
+          (record_bodyOccurrence F ports (⟨o.1, j⟩ : F.Occurrence))).symm
+    · exact (congrArg CSP.OccurrenceRecord.pos
         (record_bodyOccurrence F ports (⟨o.1, j⟩ : F.Occurrence))).symm
   rw [he, probeEdgeLabels_bodyOccurrence]
 

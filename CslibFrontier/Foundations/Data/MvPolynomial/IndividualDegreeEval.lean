@@ -43,8 +43,14 @@ Over a field `F`, this product nonvanishing bound yields a lower bound on the nu
 
 * `MvPolynomial.one_sub_sum_le_prod_one_sub`: the union-bound inequality
   `1 - ∑ i ∈ s, α i ≤ ∏ i ∈ s, (1 - α i)` for `α i ∈ [0, 1]`.
+* `MvPolynomial.prod_one_sub_le_one_sub_sum_add_sum_mul`: the Bonferroni upper bound
+  `∏ j : Fin m, (1 - p j) ≤ 1 - ∑ j : Fin m, p j + ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p i * p j`
+  for `p j ∈ [0, 1]`.
 * `MvPolynomial.card_filter_eval_ne_zero_piFinset_ge`: the counting form of the individual-degree
   nonvanishing bound `∏ j, (#S - d j) ≤ #{z ∈ S ^ m | eval z p ≠ 0}`.
+* `MvPolynomial.card_filter_eval_ne_zero_piFinset_of_top_monomial`: support-restricted variant
+  `(∏ j ∈ S', (#A - d j)) * #A ^ (card σ - #S') ≤ #{v ∈ A ^ σ | eval v p ≠ 0}` when
+  `p.totalDegree ≤ ∑ j ∈ S', d j` and the top monomial on `S'` has nonzero coefficient.
 * `MvPolynomial.prob_eval_ne_zero_piFinset_ge`: the rational-probability form
   `∏ j, (1 - d j / #S) ≤ #{z ∈ S ^ m | eval z p ≠ 0} / #S ^ m`.
 * `MvPolynomial.card_filter_linearIndependent_evalRows_ge`: prefix row-independence lower bound
@@ -94,6 +100,50 @@ theorem one_sub_sum_le_prod_one_sub {ι R : Type*} [CommRing R] [LinearOrder R]
     have hdiff : 1 - (α a + ∑ i ∈ t, α i) ≤ (1 - α a) * (1 - ∑ i ∈ t, α i) := by
       nlinarith
     exact hdiff.trans hmul
+
+/-- Bonferroni upper bound: for elements `p j ∈ [0, 1]` in a linearly ordered commutative ring,
+`∏ j : Fin m, (1 - p j) ≤ 1 - ∑ j : Fin m, p j + ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p i * p j`. -/
+theorem prod_one_sub_le_one_sub_sum_add_sum_mul {R : Type*} [CommRing R] [LinearOrder R]
+    [IsStrictOrderedRing R] :
+    ∀ {m : ℕ} (p : Fin m → R), (∀ j, 0 ≤ p j) → (∀ j, p j ≤ 1) →
+      ∏ j : Fin m, (1 - p j) ≤ 1 - ∑ j : Fin m, p j +
+        ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p i * p j
+  | 0, _, _, _ => by simp
+  | m + 1, p, hp0, hp1 => by
+    let p' : Fin m → R := fun j => p j.succ
+    have ih := prod_one_sub_le_one_sub_sum_add_sum_mul p' (fun j => hp0 j.succ)
+      (fun j => hp1 j.succ)
+    have hp0_le1 : 0 ≤ 1 - p 0 := sub_nonneg.mpr (hp1 0)
+    have hpair :
+        ∑ i : Fin (m + 1), ∑ j ∈ Finset.Ioi i, p i * p j =
+          (∑ j : Fin m, p 0 * p' j) + ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p' i * p' j := by
+      have hioi (k : ℕ) (i : Fin k) (f : Fin k → R) :
+          ∑ j ∈ Finset.Ioi i, f j = ∑ j : Fin k, if i < j then f j else 0 := by
+        rw [← Finset.sum_filter]; congr 1; ext j; simp
+      simp_rw [hioi]
+      rw [Fin.sum_univ_succ]
+      congr 1
+      · rw [Fin.sum_univ_succ]
+        simp [Fin.succ_pos, p']
+      · refine Finset.sum_congr rfl fun i _ => ?_
+        rw [Fin.sum_univ_succ]
+        simp [Fin.succ_lt_succ_iff, not_lt.mpr (Fin.zero_le _), p']
+    rw [Fin.prod_univ_succ, Fin.sum_univ_succ, hpair]
+    have hnn : 0 ≤ ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p' i * p' j :=
+      Finset.sum_nonneg fun i _ => Finset.sum_nonneg fun j _ =>
+        mul_nonneg (hp0 i.succ) (hp0 j.succ)
+    have hmul : ∑ j : Fin m, p 0 * p' j = p 0 * ∑ j : Fin m, p' j :=
+      (Finset.mul_sum ..).symm
+    calc (1 - p 0) * ∏ j : Fin m, (1 - p' j)
+        ≤ (1 - p 0) * (1 - ∑ j : Fin m, p' j + ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p' i * p' j) :=
+          mul_le_mul_of_nonneg_left ih hp0_le1
+      _ = 1 - (p 0 + ∑ j : Fin m, p' j) +
+            (p 0 * ∑ j : Fin m, p' j + ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p' i * p' j) -
+            p 0 * ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p' i * p' j := by ring
+      _ ≤ 1 - (p 0 + ∑ j : Fin m, p' j) +
+            ((∑ j : Fin m, p 0 * p' j) + ∑ i : Fin m, ∑ j ∈ Finset.Ioi i, p' i * p' j) := by
+          rw [hmul]
+          exact sub_le_self _ (mul_nonneg (hp0 0) hnn)
 
 /-- A nonzero univariate polynomial over an integral domain of degree at most `d` does not vanish
 at at least `#S - d` elements of any finite subset `S`. -/
@@ -245,6 +295,123 @@ theorem card_filter_eval_ne_zero_piFinset_fintype_ge {R σ : Type*} [CommRing R]
     refine ⟨fun i => hg.1 _, ?_⟩
     rw [eval_rename, Function.comp_assoc, e.symm_comp_self, Function.comp_id]
     exact hg.2
+
+/-- Substituting constants `w` outside `S'` into a monomial yields a monomial on `S'` scaled by
+the evaluation of the outside variables. -/
+private theorem aeval_substOutside_monomial {R σ : Type*} [CommSemiring R] [Fintype σ]
+    [DecidableEq σ] (S' : Finset σ) (w : {j : σ // j ∉ S'} → R) (t : σ →₀ ℕ) (a : R) :
+    aeval (fun j : σ => if hj : j ∈ S' then X ⟨j, hj⟩ else C (w ⟨j, hj⟩)) (monomial t a) =
+      monomial (t.comapDomain Subtype.val Subtype.val_injective.injOn)
+        (a * ∏ j : {j : σ // j ∉ S'}, w j ^ t j.val) := by
+  let φ : σ → MvPolynomial {j : σ // j ∈ S'} R := fun j =>
+    if hj : j ∈ S' then X ⟨j, hj⟩ else C (w ⟨j, hj⟩)
+  have h1 : ∏ j : {j : σ // j ∈ S'}, φ j.val ^ t j.val =
+      ∏ j : {j : σ // j ∈ S'}, X j ^ t j.val :=
+    prod_congr rfl fun j _ => by simp [φ, j.property]
+  have h2 : ∏ j : {j : σ // j ∉ S'}, φ j.val ^ t j.val =
+      C (∏ j : {j : σ // j ∉ S'}, w j ^ t j.val) := by
+    rw [map_prod]
+    exact prod_congr rfl fun j _ => by simp [φ, j.property]
+  rw [aeval_monomial, algebraMap_eq, monomial_eq,
+    Finsupp.prod_of_support_subset t (subset_univ _) _ (fun _ _ => pow_zero _),
+    Finsupp.prod_of_support_subset _ (subset_univ _) _ (fun _ _ => pow_zero _),
+    ← Finset.prod_filter_mul_prod_filter_not univ (· ∈ S'),
+    Finset.filter_mem_eq_inter, Finset.univ_inter,
+    Finset.prod_subtype (p := fun j => j ∈ S') S' (fun _ => Iff.rfl),
+    Finset.prod_subtype (p := fun j => j ∉ S') (univ.filter fun j => j ∉ S') (fun _ => by simp),
+    h1, h2, mul_comm (∏ j : {j // j ∈ S'}, _), ← mul_assoc, ← map_mul]
+  rfl
+
+/-- **Support-restricted individual-degree nonvanishing bound**: if `p ∈ R[Z_σ]` over an integral
+domain has individual degree at most `d j` for `j ∈ S'`, total degree at most `∑ j ∈ S', d j`, and
+nonzero coefficient at `∑ j ∈ S', single j (d j)`, then for every finite grid `A ⊆ R`, `p` does not
+vanish on at least `(∏ j ∈ S', (#A - d j)) * #A ^ (card σ - #S')` points of `A ^ σ`. -/
+theorem card_filter_eval_ne_zero_piFinset_of_top_monomial {R σ : Type*} [CommRing R] [IsDomain R]
+    [DecidableEq R] [Fintype σ] [DecidableEq σ] (A : Finset R) (S' : Finset σ)
+    {p : MvPolynomial σ R} {d : σ → ℕ}
+    (hdeg : ∀ j ∈ S', p.degreeOf j ≤ d j)
+    (htot : p.totalDegree ≤ ∑ j ∈ S', d j)
+    (hcoeff : p.coeff (∑ j ∈ S', Finsupp.single j (d j)) ≠ 0) :
+    (∏ j ∈ S', (#A - d j)) * #A ^ (Fintype.card σ - #S') ≤
+      #((Fintype.piFinset fun _ : σ => A).filter fun v => eval v p ≠ 0) := by
+  let proj (t : σ →₀ ℕ) : {j : σ // j ∈ S'} →₀ ℕ :=
+    t.comapDomain Subtype.val Subtype.val_injective.injOn
+  let eS := Equiv.piEquivPiSubtypeProd (fun j : σ => j ∈ S') (fun _ => R)
+  let gridIn := Fintype.piFinset fun _ : {j : σ // j ∈ S'} => A
+  let gridOut := Fintype.piFinset fun _ : {j : σ // j ∉ S'} => A
+  have hbij : #((Fintype.piFinset fun _ : σ => A).filter fun v => eval v p ≠ 0) =
+      ∑ w ∈ gridOut, #(gridIn.filter fun z => eval (eS.symm (z, w)) p ≠ 0) := by
+    rw [card_equiv eS (t := (gridIn ×ˢ gridOut).filter fun zw => eval (eS.symm zw) p ≠ 0)
+        (fun v => by
+          simp only [mem_filter, mem_product, gridIn, gridOut, Fintype.mem_piFinset,
+            Equiv.symm_apply_apply]
+          refine and_congr_left fun _ => ⟨fun h => ⟨fun j => h j.val, fun j => h j.val⟩,
+            fun ⟨h1, h2⟩ j => by by_cases hj : j ∈ S' <;> [exact h1 ⟨j, hj⟩; exact h2 ⟨j, hj⟩]⟩),
+      card_filter, sum_product_right]
+    exact sum_congr rfl fun _ _ => (card_filter _ _).symm
+  rw [hbij]
+  have hfiber (w : {j : σ // j ∉ S'} → R) :
+      ∏ j ∈ S', (#A - d j) ≤ #(gridIn.filter fun z => eval (eS.symm (z, w)) p ≠ 0) := by
+    let φ : σ → MvPolynomial {j : σ // j ∈ S'} R := fun j =>
+      if hj : j ∈ S' then X ⟨j, hj⟩ else C (w ⟨j, hj⟩)
+    let pw : MvPolynomial {j : σ // j ∈ S'} R := aeval φ p
+    have hev (z : {j : σ // j ∈ S'} → R) : eval z pw = eval (eS.symm (z, w)) p := by
+      dsimp only [pw]
+      rw [aeval_def, hom_eval₂]
+      have hcomp : (eval z).comp (algebraMap R (MvPolynomial {j : σ // j ∈ S'} R)) =
+          RingHom.id R := RingHom.ext fun r => by simp [algebraMap_eq]
+      rw [hcomp]
+      change eval (fun j => eval z (φ j)) p = eval (eS.symm (z, w)) p
+      exact congrArg (fun f => eval f p) (funext fun j => by
+        by_cases hj : j ∈ S' <;> simp [φ, eS, hj])
+    have hcoeff_pw (u : {j : σ // j ∈ S'} →₀ ℕ) :
+        pw.coeff u = ∑ t ∈ p.support,
+          if proj t = u then p.coeff t * ∏ j : {j : σ // j ∉ S'}, w j ^ t j.val else 0 := by
+      conv_lhs => rw [show pw = aeval φ p from rfl, p.as_sum, map_sum, coeff_sum]
+      exact sum_congr rfl fun t _ => by rw [aeval_substOutside_monomial, coeff_monomial]
+    have hpw_deg (j : {j : σ // j ∈ S'}) : pw.degreeOf j ≤ d j.val := by
+      rw [degreeOf_le_iff]
+      intro u hu
+      have hne : pw.coeff u ≠ 0 := mem_support_iff.1 hu
+      rw [hcoeff_pw] at hne
+      obtain ⟨t, ht, hterm⟩ := exists_ne_zero_of_sum_ne_zero hne
+      have hproj : proj t = u := by by_contra h; simp [h] at hterm
+      simpa only [← hproj, proj, Finsupp.comapDomain_apply] using
+        degreeOf_le_iff.1 (hdeg j.val j.property) t ht
+    let t₀ : σ →₀ ℕ := ∑ j ∈ S', Finsupp.single j (d j)
+    have hpw_ne : pw ≠ 0 := fun h0 => by
+      have hcz : pw.coeff (proj t₀) = 0 := by rw [h0]; simp
+      rw [hcoeff_pw, sum_eq_single t₀] at hcz
+      · simp only [↓reduceIte, mul_eq_zero] at hcz
+        have hprod1 : (∏ j : {j : σ // j ∉ S'}, w j ^ t₀ j.val) = 1 :=
+          prod_eq_one fun j _ => by
+            simp [t₀, j.property, Finset.sum_apply', Finsupp.single_apply]
+        exact hcoeff (hcz.resolve_right (by rw [hprod1]; exact one_ne_zero))
+      · intro t ht hne
+        refine ite_eq_right fun hproj => hne ?_
+        have hin (j : σ) (hj : j ∈ S') : t j = d j := by
+          have := congrArg (fun f : {j : σ // j ∈ S'} →₀ ℕ => f ⟨j, hj⟩) hproj
+          simpa [proj, t₀, hj, Finset.sum_apply', Finsupp.single_apply] using this
+        have hsum_le : ∑ j ∈ univ \ S', t j + ∑ j ∈ S', d j ≤ ∑ j ∈ S', d j := by
+          have h1 : t.sum (fun _ e => e) ≤ ∑ j ∈ S', d j :=
+            (Finset.le_sup (f := fun t : σ →₀ ℕ => t.sum fun _ e => e) ht).trans htot
+          rw [Finsupp.sum_of_support_subset t (subset_univ _) _ (fun _ _ => rfl),
+            ← sum_sdiff (subset_univ S'), sum_congr rfl (fun j hj => hin j hj)] at h1
+          exact h1
+        have hout : ∑ j ∈ univ \ S', t j = 0 := by omega
+        ext j
+        by_cases hj : j ∈ S'
+        · simp [t₀, hj, hin j hj, Finset.sum_apply', Finsupp.single_apply]
+        · have hj0 : t j = 0 := (sum_eq_zero_iff.1 hout) j (mem_sdiff.2 ⟨mem_univ j, hj⟩)
+          simp [t₀, hj, hj0, Finset.sum_apply', Finsupp.single_apply]
+      · intro hnot; exact absurd (mem_support_iff.2 hcoeff) hnot
+    have hcard := card_filter_eval_ne_zero_piFinset_fintype_ge A hpw_ne hpw_deg
+    simpa only [Finset.prod_coe_sort S' (fun j => #A - d j), hev] using hcard
+  calc (∏ j ∈ S', (#A - d j)) * #A ^ (Fintype.card σ - #S')
+      = ∑ _w ∈ gridOut, ∏ j ∈ S', (#A - d j) := by
+        rw [sum_const, Fintype.card_piFinset, prod_const, card_univ, Fintype.card_subtype_compl,
+          Fintype.card_coe, smul_eq_mul, mul_comm]
+    _ ≤ _ := sum_le_sum fun w _ => hfiber w
 
 /-- **Individual-degree nonvanishing bound (`ℚ` probability form)**: for a nonempty finite grid
 `S ⊆ R` and `d j ≤ #S`, the fraction of points in `S ^ m` where a nonzero `p` is nonzero is at

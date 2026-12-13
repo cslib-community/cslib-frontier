@@ -11,8 +11,6 @@ public import Cslib.Init
 public import Mathlib.Data.Int.GCD
 public import Mathlib.Data.Nat.ModEq
 public import Mathlib.Data.ZMod.Basic
-import Mathlib.Algebra.Order.Ring.Nat
-import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Tactic.Ring
 
 /-!
@@ -20,9 +18,10 @@ import Mathlib.Tactic.Ring
 
 Pollard's rho algorithm ([KatzLindell2020], Section 10.1.2, Algorithm 10.2, pp. 368–369) searches
 for a nontrivial factor of a composite integer $N$ by iterating a pseudorandom walk
-$F : (\mathbb{Z}/N\mathbb{Z})^\times \to (\mathbb{Z}/N\mathbb{Z})^\times$ with Floyd's
-tortoise-and-hare cycle-finding schedule $(x_t, y_t) = (F^{[t]}(x_0), F^{[2t]}(x_0))$ and testing
-whether $d = \gcd(|x_t - y_t|, N)$ is a nontrivial divisor $1 < d < N$:
+$F : \mathbb{Z}/N\mathbb{Z} \to \mathbb{Z}/N\mathbb{Z}$ (such as the textbook polynomial
+$F(x) = x^2 + c \bmod N$) with Floyd's tortoise-and-hare cycle-finding schedule
+$(x_t, y_t) = (F^{[t]}(x_0), F^{[2t]}(x_0))$ and testing whether
+$d = \gcd(|x_t - y_t|, N)$ is a nontrivial divisor $1 < d < N$:
 
 1. **Soundness (`isNontrivialFactor_of_rhoFactorLoop_eq_some`,
    `eq_prime_of_rhoFactorLoop_eq_some`)**:
@@ -34,7 +33,7 @@ whether $d = \gcd(|x_t - y_t|, N)$ is a nontrivial divisor $1 < d < N$:
    `rhoFactorLoop N F B x₀ x₀ = none` if and only if for every step $1 \le t \le B$, the tortoise
    and hare states $(F^{[t]}(x_0), F^{[2t]}(x_0))$ fail to yield a nontrivial GCD with $N$.
 3. **Nontrivial GCD from a modulo-$p$ collision (`isNontrivialFactor_rhoGcd_of_modEq`)**:
-   Whenever $p \mid N$ ($1 < p$), $a \ne b$ in $(\mathbb{Z}/N\mathbb{Z})^\times$, and
+   Whenever $p \mid N$ ($1 < p$), $a \ne b$ in $\mathbb{Z}/N\mathbb{Z}$, and
    $a \equiv b \pmod p$, their GCD candidate `rhoGcd N a b` is a nontrivial divisor of $N$.
 4. **Floyd's cycle-detection persistence theorem (`floyd_cycle_modEq`)**:
    If $F$ is congruence-compatible modulo $p$, any collision $F^{[i]}(x) \equiv F^{[j]}(x) \pmod p$
@@ -46,8 +45,8 @@ $O(N^{1/4} \cdot \mathrm{polylog}(N))$ running time are not formalised here.
 
 ## Main definitions
 
-* `Cslib.Crypto.rhoGcd`: candidate GCD `(((a : ZMod N).val : ℤ) - (b : ZMod N).val).natAbs.gcd N`
-  of the difference of two units in `(ZMod N)ˣ` with `N`.
+* `Cslib.Crypto.rhoGcd`: candidate GCD `((a.val : ℤ) - b.val).natAbs.gcd N`
+  of the difference of two residues in `ZMod N` with `N`.
 * `Cslib.Crypto.IsNontrivialFactor`: predicate `d ∣ N ∧ 1 < d ∧ d < N`.
 * `Cslib.Crypto.rhoFactorLoop`: `B`-step Floyd tortoise-and-hare loop of Pollard's rho algorithm
   ([KatzLindell2020], Algorithm 10.2, p. 369).
@@ -60,7 +59,7 @@ $O(N^{1/4} \cdot \mathrm{polylog}(N))$ running time are not formalised here.
   composites and semiprimes `N = p * q`.
 * `Cslib.Crypto.rhoFactorLoop_eq_none_iff`, `Cslib.Crypto.rhoFactorLoop_start_eq_none_iff`: exact
   stepwise characterization of when `rhoFactorLoop` returns `none`.
-* `Cslib.Crypto.isNontrivialFactor_rhoGcd_of_modEq`: any distinct pair in `(ZMod N)ˣ` that is
+* `Cslib.Crypto.isNontrivialFactor_rhoGcd_of_modEq`: any distinct pair in `ZMod N` that is
   congruent modulo a proper factor `p ∣ N` yields a nontrivial divisor via `rhoGcd`.
 * `Cslib.Crypto.floyd_cycle_modEq`: Floyd's tortoise-and-hare cycle-detection theorem for
   congruence-compatible walks modulo `p`.
@@ -80,8 +79,8 @@ namespace Cslib.Crypto
 
 /-- Candidate divisor `gcd(|a - b|, N)` computed at each step of Pollard's rho algorithm
 ([KatzLindell2020], Algorithm 10.2, p. 369). -/
-def rhoGcd (N : ℕ) (a b : (ZMod N)ˣ) : ℕ :=
-  (((a : ZMod N).val : ℤ) - (b : ZMod N).val).natAbs.gcd N
+def rhoGcd (N : ℕ) (a b : ZMod N) : ℕ :=
+  ((a.val : ℤ) - b.val).natAbs.gcd N
 
 /-- A natural number `d` is a nontrivial factor of `N` if `d ∣ N` and `1 < d < N`. -/
 def IsNontrivialFactor (N d : ℕ) : Prop :=
@@ -103,8 +102,8 @@ theorem IsNontrivialFactor.factorization {N d : ℕ} (h : IsNontrivialFactor N d
 /-- Floyd tortoise-and-hare loop of Pollard's rho factoring algorithm ([KatzLindell2020],
 Section 10.1.2, Algorithm 10.2, p. 369): iterate `(x, y) ↦ (F x, F (F y))` for at most `B` steps
 and return the first nontrivial GCD `rhoGcd N x' y'`. -/
-def rhoFactorLoop (N : ℕ) (F : (ZMod N)ˣ → (ZMod N)ˣ) :
-    ℕ → (ZMod N)ˣ → (ZMod N)ˣ → Option ℕ
+def rhoFactorLoop (N : ℕ) (F : ZMod N → ZMod N) :
+    ℕ → ZMod N → ZMod N → Option ℕ
   | 0, _, _ => none
   | B + 1, x, y =>
     let x' := F x
@@ -116,8 +115,8 @@ def rhoFactorLoop (N : ℕ) (F : (ZMod N)ˣ → (ZMod N)ˣ) :
 
 /-- **Soundness of `rhoFactorLoop`**: every `some d` returned by `rhoFactorLoop N F B x y` is a
 nontrivial divisor of `N` (`IsNontrivialFactor N d`). -/
-theorem isNontrivialFactor_of_rhoFactorLoop_eq_some {N : ℕ} {F : (ZMod N)ˣ → (ZMod N)ˣ} :
-    ∀ {B : ℕ} {x y : (ZMod N)ˣ} {d : ℕ},
+theorem isNontrivialFactor_of_rhoFactorLoop_eq_some {N : ℕ} {F : ZMod N → ZMod N} :
+    ∀ {B : ℕ} {x y : ZMod N} {d : ℕ},
       rhoFactorLoop N F B x y = some d → IsNontrivialFactor N d
   | 0, _, _, _, h => by simp [rhoFactorLoop] at h
   | B + 1, x, y, d, h => by
@@ -143,13 +142,13 @@ theorem eq_prime_of_isNontrivialFactor_mul {p q d : ℕ} (hp : p.Prime) (hq : q.
 /-- **Semiprime soundness of `rhoFactorLoop`**: for `N = p * q` with `p, q` prime, any factor `d`
 returned by `rhoFactorLoop (p * q) F B x y` satisfies `d = p ∨ d = q`. -/
 theorem eq_prime_of_rhoFactorLoop_eq_some {p q B : ℕ} (hp : p.Prime) (hq : q.Prime)
-    {F : (ZMod (p * q))ˣ → (ZMod (p * q))ˣ} {x y : (ZMod (p * q))ˣ} {d : ℕ}
+    {F : ZMod (p * q) → ZMod (p * q)} {x y : ZMod (p * q)} {d : ℕ}
     (h : rhoFactorLoop (p * q) F B x y = some d) : d = p ∨ d = q :=
   eq_prime_of_isNontrivialFactor_mul hp hq (isNontrivialFactor_of_rhoFactorLoop_eq_some h)
 
 /-- Stepwise characterization of when `rhoFactorLoop N F B x y` returns `none`. -/
-theorem rhoFactorLoop_eq_none_iff (N : ℕ) (F : (ZMod N)ˣ → (ZMod N)ˣ) :
-    ∀ (B : ℕ) (x y : (ZMod N)ˣ),
+theorem rhoFactorLoop_eq_none_iff (N : ℕ) (F : ZMod N → ZMod N) :
+    ∀ (B : ℕ) (x y : ZMod N),
       rhoFactorLoop N F B x y = none ↔
         ∀ t, 1 ≤ t → t ≤ B →
           ¬ IsNontrivialFactor N (rhoGcd N (F^[t] x) ((F ∘ F)^[t] y))
@@ -173,8 +172,8 @@ theorem rhoFactorLoop_eq_none_iff (N : ℕ) (F : (ZMod N)ˣ → (ZMod N)ˣ) :
 /-- **Exact failure characterization from a common start state `x₀`**:
 `rhoFactorLoop N F B x₀ x₀ = none` if and only if no step `1 ≤ t ≤ B` produces a nontrivial GCD
 between `F^[t] x₀` and `F^[2 * t] x₀`. -/
-theorem rhoFactorLoop_start_eq_none_iff (N : ℕ) (F : (ZMod N)ˣ → (ZMod N)ˣ) (B : ℕ)
-    (x₀ : (ZMod N)ˣ) :
+theorem rhoFactorLoop_start_eq_none_iff (N : ℕ) (F : ZMod N → ZMod N) (B : ℕ)
+    (x₀ : ZMod N) :
     rhoFactorLoop N F B x₀ x₀ = none ↔
       ∀ t, 1 ≤ t → t ≤ B →
         ¬ IsNontrivialFactor N (rhoGcd N (F^[t] x₀) (F^[2 * t] x₀)) := by
@@ -183,16 +182,16 @@ theorem rhoFactorLoop_start_eq_none_iff (N : ℕ) (F : (ZMod N)ˣ → (ZMod N)ˣ
 /-! ### Nontrivial GCD from a modulo-`p` collision -/
 
 /-- **Good-pair GCD lemma** ([KatzLindell2020], Section 10.1.2, p. 368): if `p ∣ N` (`1 < p`) and
-two distinct units `a ≠ b` in `(ZMod N)ˣ` are congruent modulo `p`, then `rhoGcd N a b` is a
+two distinct residues `a ≠ b` in `ZMod N` are congruent modulo `p`, then `rhoGcd N a b` is a
 nontrivial factor of `N`. -/
 theorem isNontrivialFactor_rhoGcd_of_modEq {N p : ℕ} (hpN : p ∣ N) (hp1 : 1 < p)
-    [NeZero N] {a b : (ZMod N)ˣ} (hne : a ≠ b)
-    (hmod : (a : ZMod N).val ≡ (b : ZMod N).val [MOD p]) :
+    [NeZero N] {a b : ZMod N} (hne : a ≠ b)
+    (hmod : a.val ≡ b.val [MOD p]) :
     IsNontrivialFactor N (rhoGcd N a b) := by
-  have ha : (a : ZMod N).val < N := ZMod.val_lt _
-  have hb : (b : ZMod N).val < N := ZMod.val_lt _
-  set z : ℤ := ((a : ZMod N).val : ℤ) - (b : ZMod N).val
-  have hz0 : z ≠ 0 := sub_ne_zero.mpr <| mod_cast fun h => hne (Units.ext (ZMod.val_injective N h))
+  have ha : a.val < N := ZMod.val_lt _
+  have hb : b.val < N := ZMod.val_lt _
+  set z : ℤ := (a.val : ℤ) - b.val
+  have hz0 : z ≠ 0 := sub_ne_zero.mpr <| mod_cast fun h => hne (ZMod.val_injective N h)
   have hzlt : z.natAbs < N := by rcases Int.natAbs_eq z with h | h <;> omega
   have hpz : p ∣ z.natAbs := Int.ofNat_dvd_left.mp <| by
     simpa only [neg_sub] using dvd_neg.mpr (Nat.ModEq.dvd hmod)
@@ -206,26 +205,23 @@ theorem isNontrivialFactor_rhoGcd_of_modEq {N p : ℕ} (hpN : p ∣ N) (hp1 : 1 
 /-- **Floyd's cycle-detection persistence theorem** (the technique of [KatzLindell2020],
 Section 6.4.2, Algorithm 6.9, p. 180, as used for Pollard's rho in Section 10.1.2, p. 369):
 if `F` is congruence-compatible modulo `p`, then any collision
-`(F^[i] x : ZMod N).val ≡ (F^[j] x : ZMod N).val [MOD p]` at indices `i < j` implies that there
+`(F^[i] x).val ≡ (F^[j] x).val [MOD p]` at indices `i < j` implies that there
 exists a step `1 ≤ t ≤ j` at which the tortoise `F^[t] x` and hare `F^[2 * t] x` collide
 modulo `p`. -/
-theorem floyd_cycle_modEq {N p : ℕ} {F : (ZMod N)ˣ → (ZMod N)ˣ}
-    (hF : ∀ u v : (ZMod N)ˣ,
-      (u : ZMod N).val ≡ (v : ZMod N).val [MOD p] →
-        (F u : ZMod N).val ≡ (F v : ZMod N).val [MOD p])
-    {x : (ZMod N)ˣ} {i j : ℕ} (hij : i < j)
-    (hcoll : (F^[i] x : ZMod N).val ≡ (F^[j] x : ZMod N).val [MOD p]) :
-    ∃ t, 1 ≤ t ∧ t ≤ j ∧
-      (F^[t] x : ZMod N).val ≡ (F^[2 * t] x : ZMod N).val [MOD p] := by
+theorem floyd_cycle_modEq {N p : ℕ} {F : ZMod N → ZMod N}
+    (hF : ∀ u v : ZMod N,
+      u.val ≡ v.val [MOD p] → (F u).val ≡ (F v).val [MOD p])
+    {x : ZMod N} {i j : ℕ} (hij : i < j)
+    (hcoll : (F^[i] x).val ≡ (F^[j] x).val [MOD p]) :
+    ∃ t, 1 ≤ t ∧ t ≤ j ∧ (F^[t] x).val ≡ (F^[2 * t] x).val [MOD p] := by
   set L := j - i
-  have shift (m) : (F^[i + m] x : ZMod N).val ≡ (F^[j + m] x : ZMod N).val [MOD p] := by
+  have shift (m) : (F^[i + m] x).val ≡ (F^[j + m] x).val [MOD p] := by
     induction m with
     | zero => simpa using hcoll
     | succ m ih =>
       rw [← add_assoc, ← add_assoc, Function.iterate_succ_apply', Function.iterate_succ_apply']
       exact hF _ _ ih
-  have period (c) : ∀ m,
-      (F^[i + m] x : ZMod N).val ≡ (F^[i + m + L * c] x : ZMod N).val [MOD p] := by
+  have period (c) : ∀ m, (F^[i + m] x).val ≡ (F^[i + m + L * c] x).val [MOD p] := by
     induction c with
     | zero =>
       intro _
@@ -248,19 +244,22 @@ modulo `p`, `F` hits a modulo-`p` collision at `i < j ≤ B`, and no step `1 ≤
 modulo `N` at a modulo-`p` collision between `F^[t] x₀` and `F^[2 * t] x₀`, then
 `rhoFactorLoop N F B x₀ x₀` returns a factor. -/
 theorem floyd_rhoFactorLoop_isSome {N p B : ℕ} [NeZero N] (hpN : p ∣ N) (hp1 : 1 < p)
-    {F : (ZMod N)ˣ → (ZMod N)ˣ}
-    (hF : ∀ u v : (ZMod N)ˣ,
-      (u : ZMod N).val ≡ (v : ZMod N).val [MOD p] →
-        (F u : ZMod N).val ≡ (F v : ZMod N).val [MOD p])
-    {x₀ : (ZMod N)ˣ} {i j : ℕ} (hij : i < j) (hjB : j ≤ B)
-    (hcoll : (F^[i] x₀ : ZMod N).val ≡ (F^[j] x₀ : ZMod N).val [MOD p])
+    {F : ZMod N → ZMod N}
+    (hF : ∀ u v : ZMod N,
+      u.val ≡ v.val [MOD p] → (F u).val ≡ (F v).val [MOD p])
+    {x₀ : ZMod N} {i j : ℕ} (hij : i < j) (hjB : j ≤ B)
+    (hcoll : (F^[i] x₀).val ≡ (F^[j] x₀).val [MOD p])
     (hneq : ∀ t, 1 ≤ t → t ≤ j →
-      (F^[t] x₀ : ZMod N).val ≡ (F^[2 * t] x₀ : ZMod N).val [MOD p] → F^[t] x₀ ≠ F^[2 * t] x₀) :
+      (F^[t] x₀).val ≡ (F^[2 * t] x₀).val [MOD p] → F^[t] x₀ ≠ F^[2 * t] x₀) :
     (rhoFactorLoop N F B x₀ x₀).isSome := by
   obtain ⟨t, ht1, htj, htmod⟩ := floyd_cycle_modEq hF hij hcoll
   have hgood := isNontrivialFactor_rhoGcd_of_modEq hpN hp1 (hneq t ht1 htj htmod) htmod
   rw [Option.isSome_iff_ne_none]
   exact fun hnone =>
     (rhoFactorLoop_start_eq_none_iff N F B x₀).mp hnone t ht1 (htj.trans hjB) hgood
+
+/-- Textbook polynomial walk `x ↦ x ^ 2 + 1` on `ZMod 15` visits the non-unit `5` from `2` and
+finds the factor `3` at the first Floyd step. -/
+private example : rhoFactorLoop 15 (fun x => x ^ 2 + 1) 1 2 2 = some 3 := rfl
 
 end Cslib.Crypto

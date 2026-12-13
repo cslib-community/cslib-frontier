@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Iteration.Label
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.Ranked
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.ResidueAdd
 import CslibFrontier.Computability.Circuit.Boolean.Iteration.SparseLookup
+import CslibFrontier.Computability.Circuit.Boolean.Minterms
 import CslibFrontier.Computability.Circuit.Boolean.Word.Rewire
 import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.CycleBlocks
 import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.ForestIntervals
@@ -741,9 +742,9 @@ private theorem synthesis_thresholdWires (s : Set (BooleanFunction a))
     (v : BitString a → Fin (2 ^ k)) (hv : wires (fun x => (BitString.equivFin k).symm (v x)) ⊆ s) :
     Synthesis interpretation s (thresholdWires v) (6 * 2 ^ k + 1) := by
   let eqs := Set.range fun j x => decide (v x = j)
-  have he : Synthesis interpretation s eqs (4 * 2 ^ k) :=
-    (synthesis_allMinterms s (fun x => (BitString.equivFin k).symm (v x)) hv).mono
-      Set.Subset.rfl (by
+  have he : Synthesis interpretation s eqs (4 * 2 ^ k - 3) :=
+    (synthesis_mintermCircuit s (fun x => (BitString.equivFin k).symm (v x))
+      fun i => hv ⟨i, rfl⟩).mono Set.Subset.rfl (by
         rintro _ ⟨j, rfl⟩
         exact ⟨(BitString.equivFin k).symm j, funext fun _ => by simp⟩) le_rfl
   let src := s ∪ ({fun _ : BitString a => false} ∪ eqs)

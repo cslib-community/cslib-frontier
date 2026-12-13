@@ -8,8 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Foundations.GroupTheory.SymplecticGroupsIwasawaPSLAndBruhatBNPair
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Nat.Prime.Basic
+import Mathlib.Algebra.Field.ZMod -- shake: keep (supplies `Field (ZMod p)` instances)
 import Mathlib.Tactic.FinCases
 
 assert_not_exists Real
@@ -40,7 +39,7 @@ example :
   refine ⟨⟨fun i => by fin_cases i <;> decide,
       fun i j => by fin_cases i <;> fin_cases j <;> decide⟩, ?_, ?_⟩
   · intro h
-    have h0 : (Matrix.of ![![(1 : ZMod 2), 0], ![0, 0]]) 0 0 = 0 := h.left 0
+    have h0 : (Matrix.of ![![(1 : ZMod 2), 0], ![0, 0]]) 0 0 = 0 := h.diag_zero 0
     revert h0; decide
   · intro i j; fin_cases i <;> fin_cases j <;> decide
 
@@ -59,7 +58,7 @@ example :
         Subgroup.center (SympMatGroup 1 (ZMod 3)) := by
   have hval : (sympTransvec (m := 1) (K := ZMod 3) ![1, 0] 1).val.val =
       sympTransvecMat (m := 1) (K := ZMod 3) ![1, 0] 1 :=
-    (darbouxSympForm_and_sympTransvec_basic 1 (ZMod 3)).right.right.right.right.left ![1, 0] 1
+    sympTransvec_val (m := 1) (K := ZMod 3) ![1, 0] 1
   have hne1 : sympTransvecMat (m := 1) (K := ZMod 3) ![1, 0] 1 ≠ 1 := by
     intro h; have h01 := congrFun (congrFun h 0) 1; revert h01; decide
   have hne_neg : sympTransvecMat (m := 1) (K := ZMod 3) ![1, 0] 1 ≠ -1 := by
@@ -77,9 +76,9 @@ example :
   have hne31 : (2 : ZMod 3) ≠ 1 := by decide
   have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
   refine ⟨fun hS => ?_,
-    (projSp_isSimpleGroup_all_fields_iff 2 (ZMod 3) le_rfl).left.mpr
+    (projSp_isSimpleGroup_iff 2 (ZMod 3) le_rfl).mpr
       (fun _ => ⟨2, hne30, hne31⟩)⟩
-  obtain ⟨a, ha0, ha1⟩ := (projSp_isSimpleGroup_all_fields_iff 2 (ZMod 2) le_rfl).left.mp hS rfl
+  obtain ⟨a, ha0, ha1⟩ := (projSp_isSimpleGroup_iff 2 (ZMod 2) le_rfl).mp hS rfl
   fin_cases a
   · exact ha0 rfl
   · exact ha1 rfl
@@ -91,7 +90,7 @@ example :
       bruhatInvCount (Equiv.swap (0 : Fin 3) 2) = 3 ∧
       (glPermUnit (ZMod 2) (Equiv.swap (0 : Fin 2) 1)).val 1 0 = 1 := by
   refine ⟨by decide, by decide, ?_⟩
-  rw [(mem_glBorel_and_glMonomial_iff 2 (ZMod 2)).left (Equiv.swap (0 : Fin 2) 1)]
+  rw [glPermUnit_val (ZMod 2) (Equiv.swap (0 : Fin 2) 1)]
   decide
 
 end Cslib.GroupTheory.SymplecticPSLAndBruhat.Tests

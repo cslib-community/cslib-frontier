@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Decode
+import CslibFrontier.Foundations.Data.BitString.List.LowBits
 
 /-!
 # Soundness of the quasilinear formula
@@ -223,7 +224,7 @@ private theorem init_of_sat (h : (Λ).Sat D (x[·]?) σ) :
     rw [← (Λ).four_mul_N_eq_two_pow_W]; have := (Λ).two_le_N; omega
   rw [Layout.posVal, ← Layout.digits_iff hN4]
   intro i hi
-  rw [hj' i (by simpa using hi), Layout.getD_lowBits hi]
+  rw [hj' i (by simpa using hi), BitString.getD_lowBits hi]
 
 private theorem final_of_sat (h : (Λ).Sat D (x[·]?) σ) :
     ((Λ).ctrlOf σ ((Λ).N - 1) : Ctrl k State).state = none ∧

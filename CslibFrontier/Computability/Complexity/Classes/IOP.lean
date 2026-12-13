@@ -156,7 +156,7 @@ noncomputable abbrev proverOracle (shape : Shape) (P : Prover Unit) : Prover Req
       PMF.pure ([proofBit shape words (decodeAddress address)], state, words)
 
 /-- The probability of acceptance with the prescribed number of rounds. -/
-@[expose] noncomputable def acceptProb (shape : Shape) (V : WordOracleComp Request Bool)
+@[expose] noncomputable def acceptProb (shape : Shape) (V : FunctionOracleComp Request Bool)
     (P : Prover Unit) : ℝ≥0∞ :=
   let O := proverOracle shape P
   ((O.run V O.init).map fun (verdict, _, words) =>
@@ -165,14 +165,14 @@ noncomputable abbrev proverOracle (shape : Shape) (P : Prover Unit) : Prover Req
 /-! ### `PromiseNP ⊆ PromiseIOP` and `NP ⊆ IOP` -/
 
 /-- Read bit `w.length` of round `0`'s committed proof word and append it to `w`. -/
-private def readProofBit (w : List Bool) : WordOracleComp Request (List Bool) :=
+private def readProofBit (w : List Bool) : FunctionOracleComp Request (List Bool) :=
   (fun reply => w ++ [reply.headD false]) <$>
     (List.take 1 <$> ProbOracleComp.query (.read, encAddress { round := 0, pos := w.length }))
 
 /-- One-round IOP verifier for an `NP` verifier `(p, V)`: send an empty challenge to commit one
 proof word, read its `p (enc a).length` bits via `.read`, and evaluate `V`. -/
 private def npVerifier {α : Type} (enc : α ↪ List Bool) (p : Polynomial ℕ)
-    (V : α × List Bool → Bool) (a : α) : WordOracleComp Request Bool := do
+    (V : α × List Bool → Bool) (a : α) : FunctionOracleComp Request Bool := do
   let _ ← List.take 0 <$> ProbOracleComp.query (.challenge, [])
   let w ← OracleComp.iterate (p.eval (enc a).length) readProofBit []
   pure (V (a, w))
@@ -237,7 +237,7 @@ end InteractiveOracleProof
 /-- Polynomial-time interactive oracle proofs with perfect completeness and soundness 1/3. -/
 @[expose] def PromiseIOP {α : Type} (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
   {X | ∃ (shape : α → InteractiveOracleProof.Shape)
-      (V : α → WordOracleComp InteractiveOracleProof.Request Bool),
+      (V : α → FunctionOracleComp InteractiveOracleProof.Request Bool),
     ComputableInPolyTime shape enc InteractiveOracleProof.encShape ∧
     IsOraclePPTOn enc encBool V ∧
     (∀ a ∈ X.yes, ∃ P, InteractiveOracleProof.acceptProb (shape a) (V a) P = 1) ∧

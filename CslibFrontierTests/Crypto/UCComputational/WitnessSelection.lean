@@ -140,7 +140,7 @@ theorem adv_ppt : adv.IsPPT net port := by
   have receive (q : T → Test.OQ) (hp : ComputableInPolyTime q E net.query) :
       IsOraclePPTOn E net.reply (get q) :=
     (IsOraclePPTOn.query_take () hp.encoding_comp hb).map net.replyDecoder.computableInPolyTime
-  let branch : Option Bool → T → WordOracleComp Unit (Word × Word)
+  let branch : Option Bool → T → FunctionOracleComp Unit (Word × Word)
     | some c => fun x => (fun r => (encBool (ack r), encBool (c && ack r))) <$>
         get (fun a => set (saved a)) x
     | none => fun x => (fun r => (encBool (Test.readNet true r), encBool (saved x))) <$>

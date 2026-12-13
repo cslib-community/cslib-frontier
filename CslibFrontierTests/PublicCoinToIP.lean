@@ -78,7 +78,7 @@ theorem bitCoinReduction_complete :
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
   have hempty :
       ((fun r : Transcript bitCoinSpec × Unit × Unit =>
-        (r.1, bitCoinReduction.verifier.outputOn true r.1, r.2)) ⁻¹'
+        Execution.mk r.1 (bitCoinReduction.verifier.outputOn true r.1) r.2) ⁻¹'
           {r : Execution bitCoinSpec Unit (Unit × Unit) |
             ¬(r.output = some r.result.1 ∧ Accept r.result.1 r.result.2)}) =
       {r : Transcript bitCoinSpec × Unit × Unit | r.1.1 = false} := by
@@ -101,7 +101,7 @@ theorem bitCoinReduction_sound :
   rw [World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
   have hempty :
       ((fun r : Transcript bitCoinSpec × α =>
-        (r.1, bitCoinReduction.verifier.outputOn false r.1, r.2)) ⁻¹'
+        Execution.mk r.1 (bitCoinReduction.verifier.outputOn false r.1) r.2) ⁻¹'
           {r : Execution bitCoinSpec Unit α |
             ∃ x' ∈ (Set.univ : Set Unit), r.output = some x'}) = ∅ := by
     ext r
@@ -184,7 +184,7 @@ theorem zeroRoundReduction_complete :
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
   have hempty :
       ((fun r : Transcript [] × Unit × Unit =>
-        (r.1, zeroRoundReduction.verifier.outputOn true r.1, r.2)) ⁻¹'
+        Execution.mk r.1 (zeroRoundReduction.verifier.outputOn true r.1) r.2) ⁻¹'
           {r : Execution [] Unit (Unit × Unit) |
             ¬(r.output = some r.result.1 ∧ Accept r.result.1 r.result.2)}) = ∅ := by
     ext ⟨⟨⟩, ⟨⟩, ⟨⟩⟩
@@ -204,7 +204,7 @@ theorem zeroRoundReduction_sound :
   rw [World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
   have hempty :
       ((fun r : Transcript [] × α =>
-        (r.1, zeroRoundReduction.verifier.outputOn false r.1, r.2)) ⁻¹'
+        Execution.mk r.1 (zeroRoundReduction.verifier.outputOn false r.1) r.2) ⁻¹'
           {r : Execution [] Unit α | ∃ x' ∈ (Set.univ : Set Unit), r.output = some x'}) = ∅ := by
     ext r
     exact iff_of_false (fun ⟨_, _, h⟩ => by cases h) id

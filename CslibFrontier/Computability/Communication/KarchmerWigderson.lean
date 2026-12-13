@@ -39,7 +39,7 @@ depths of De Morgan and of monotone formulas [KarchmerWigderson1990],
 * [E. Kushilevitz and N. Nisan, *Communication Complexity*][KushilevitzNisan1997]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -47,7 +47,7 @@ variable {ι : Type*}
 
 /-- The Karchmer–Wigderson relation: Alice's input `x` and Bob's input `y` differ at
 coordinate `i`. -/
-def DiffersAt (x y : ι → Bool) (i : ι) : Prop :=
+@[expose] def DiffersAt (x y : ι → Bool) (i : ι) : Prop :=
   x i ≠ y i
 
 @[simp] theorem differsAt_iff {x y : ι → Bool} {i : ι} : DiffersAt x y i ↔ x i ≠ y i :=
@@ -59,7 +59,7 @@ theorem DiffersAt.symm {x y : ι → Bool} {i : ι} (h : DiffersAt x y i) : Diff
 
 /-- The monotone Karchmer–Wigderson relation: coordinate `i` is one in Alice's input `x` and zero
 in Bob's input `y`. -/
-def ExceedsAt (x y : ι → Bool) (i : ι) : Prop :=
+@[expose] def ExceedsAt (x y : ι → Bool) (i : ι) : Prop :=
   x i = true ∧ y i = false
 
 @[simp] theorem exceedsAt_iff {x y : ι → Bool} {i : ι} :

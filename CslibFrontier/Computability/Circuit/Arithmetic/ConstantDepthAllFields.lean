@@ -56,8 +56,6 @@ arbitrary fields `K` of every characteristic `p ≥ 0` (including `p = 2` and od
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.SPCircuit.wireCount`: total fan-in (wire count) across all gates of an
-  unbounded fan-in arithmetic circuit.
 * `Cslib.Circuits.Arithmetic.growingDepth`: explicit unbounded product-depth schedule
   `⌊log₄ ⌊log₂ ⌊log₂ ⌊log₂ ⌊log₂ n⌋⌋⌋⌋⌋` tending to infinity.
 
@@ -108,11 +106,6 @@ universe u
 namespace SPCircuit
 
 variable {K : Type u} {N : ℕ}
-
-/-- The total number of input wires read by all gates of an unbounded fan-in circuit (edge count
-with multiplicity in the circuit DAG). -/
-@[expose] def wireCount (C : SPCircuit K N) : ℕ :=
-  ∑ k : Fin C.size, (C.program.lines k).op.arity
 
 /-- **Unrestricted unfolding bound without `SPCircuit.IsSimple`**: any circuit with `C.wireCount`
 total wires, `C.size` gates, `N` inputs, and product-depth `Δ` unfolds into a formula of at most

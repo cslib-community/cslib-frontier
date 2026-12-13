@@ -73,7 +73,8 @@ The unnormalized combinatorial results are stated for any finite index type `ι`
   `Cslib.BitString.monotone_iff_forall_violatedEdges_eq_empty`: monotonicity along edges.
 * `Cslib.BitString.card_endpoints_violatedEdges`: the violated edges in direction `i` have
   `2 |A_i|` endpoints.
-* `Cslib.BitString.hammingDist_sortAlong`, `Cslib.BitString.violatedEdges_sortAlong_self`,
+* `Cslib.BitString.hammingDist_sortAlong`, `Cslib.BitString.hammingDist_sortAlong_le`,
+  `Cslib.BitString.violatedEdges_sortAlong_self`,
   `Cslib.BitString.card_violatedEdges_sortAlong_le`,
   `Cslib.BitString.violatedEdges_sortAlong_eq_empty`: sorting along a direction, with the Key
   Claim.
@@ -170,6 +171,13 @@ def sortAlong (i : ι) (f : (ι → Bool) → Bool) (x : ι → Bool) : Bool :=
   if x i then f (update x i false) || f (update x i true)
   else f (update x i false) && f (update x i true)
 
+/-- Pointwise formula for `sortAlong i f`. -/
+theorem sortAlong_apply (i : ι) (f : (ι → Bool) → Bool) (x : ι → Bool) :
+    sortAlong i f x =
+      if x i then f (update x i false) || f (update x i true)
+      else f (update x i false) && f (update x i true) := by
+  rfl
+
 /-- At the lower endpoint of an edge, sorting takes the smaller value. -/
 @[simp]
 theorem sortAlong_update_false (i : ι) (f : (ι → Bool) → Bool) (x : ι → Bool) :
@@ -237,6 +245,25 @@ theorem hammingDist_sortAlong (f : (ι → Bool) → Bool) (i : ι) :
     hammingDist f (sortAlong i f) = 2 * #(violatedEdges f i) := by
   rw [← card_viol, hammingDist]
   exact congrArg card (filter_congr fun _ _ => ne_sortAlong_iff _ _ _)
+
+/-- **Hamming contractivity of `sortAlong`**: sorting along coordinate `i` never increases the
+Hamming distance between two Boolean functions. -/
+theorem hammingDist_sortAlong_le (i : ι) (g₁ g₂ : (ι → Bool) → Bool) :
+    hammingDist (sortAlong i g₁) (sortAlong i g₂) ≤ hammingDist g₁ g₂ := by
+  have hsum (h₁ h₂ : (ι → Bool) → Bool) :
+      2 * hammingDist h₁ h₂ =
+        ∑ x : ι → Bool,
+          ((if h₁ (update x i false) ≠ h₂ (update x i false) then 1 else 0) +
+           (if h₁ (update x i true) ≠ h₂ (update x i true) then 1 else 0)) := by
+    rw [hammingDist, card_filter, two_mul,
+      ← sum_update_false_add_update_true i (fun x => if h₁ x ≠ h₂ x then (1 : ℕ) else 0)]
+  have hle : 2 * hammingDist (sortAlong i g₁) (sortAlong i g₂) ≤ 2 * hammingDist g₁ g₂ := by
+    rw [hsum, hsum]
+    refine sum_le_sum fun x _ => ?_
+    simp only [sortAlong_update_false, sortAlong_update_true]
+    cases g₁ (update x i false) <;> cases g₁ (update x i true) <;>
+      cases g₂ (update x i false) <;> cases g₂ (update x i true) <;> decide
+  omega
 
 /-- After sorting along `i`, no edge in direction `i` is violated. -/
 theorem violatedEdges_sortAlong_self (f : (ι → Bool) → Bool) (i : ι) :

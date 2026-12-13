@@ -140,6 +140,8 @@ and `Encryption.WordINDCCA2` in `emulatesOn_pkeProtocol_wordINDCCA2_admissibleTe
   `Cslib.Crypto.Protocols.UC.PKEReady0`, `Cslib.Crypto.Protocols.UC.PKEBackPending0`,
   `Cslib.Crypto.Protocols.UC.PKEBackQ`, `Cslib.Crypto.Protocols.UC.PKEBackR`,
   `Cslib.Crypto.Protocols.UC.PKEState`: typed interface and state of `fpke`.
+* `Cslib.Crypto.Protocols.UC.PKEState.input`, `Cslib.Crypto.Protocols.UC.PKEState.backdoor`: typed
+  party-input and backdoor transitions of `fpke`.
 * `Cslib.Crypto.Protocols.UC.fpke`, `Cslib.Crypto.Protocols.UC.fpkeWord`: scheme-independent ideal
   public-key encryption functionality and its bit-string specialization.
 * `Cslib.Crypto.Protocols.UC.pkeInputPort`, `Cslib.Crypto.Protocols.UC.pkePartyPort`,
@@ -237,75 +239,89 @@ structure PKEState : Type where
 
 /-! ### Ideal public-key encryption functionality `fpke` -/
 
+/-- Typed party-input transition of `fpke validMsg dummy`: decryptor `0` submits `keyGen` and
+`decrypt c` into its pending slot and polls `ready0` (resolving `PKEReady0.decryptTable c` against
+`table` at poll time); encryptor `1` submits valid `encrypt pk' m` requests and polls `ready1`.
+Cross-role inputs and submissions while a request is pending leave the state unchanged. -/
+def PKEState.input (validMsg : ℕ → List Bool → Bool) (i : Fin 2) (x : PKEInput) (s : PKEState) :
+    Option PKEOutput × PKEState :=
+  if i = 0 then
+    match x with
+    | .keyGen =>
+      if s.pk.isNone && s.pending0.isNone then (none, { s with pending0 := some .keyGen })
+      else (none, s)
+    | .decrypt c =>
+      if s.pk.isSome && s.pending0.isNone then (none, { s with pending0 := some (.decrypt c) })
+      else (none, s)
+    | .poll =>
+      match s.ready0 with
+      | none => (none, s)
+      | some (.publicKey pk) => (some (.publicKey pk), s)
+      | some (.decryptTable c) => (some (.plaintext (s.table.lookup c)), s)
+      | some (.plaintext m?) => (some (.plaintext m?), s)
+    | .encrypt _ _ => (none, s)
+  else
+    match x with
+    | .encrypt pk' m =>
+      if s.pending1.isNone && validMsg s.secParam m then
+        (none, { s with pending1 := some (pk', m) })
+      else (none, s)
+    | .poll => (s.ready1, s)
+    | _ => (none, s)
+
+/-- Typed backdoor transition of `fpke validMsg dummy`: `readPending0` and `readPending1` report
+the pending slots (masking recorded ciphertexts as `decryptRecorded` and honest-key plaintexts
+through `dummy` when decryptor `0` is honest), and `deliverKeyGen`, `deliverEncrypt` and
+`deliverDecrypt` complete the pending request, recording honest-key ciphertexts in `table` via
+`insertTableIfAbsent`. -/
+def PKEState.backdoor (dummy : ℕ → List Bool → List Bool) (q : PKEBackQ) (s : PKEState) :
+    PKEBackR × PKEState :=
+  match q with
+  | .readPending0 =>
+    match s.pending0 with
+    | none => (.pending0 none, s)
+    | some .keyGen => (.pending0 (some .keyGen), s)
+    | some (.decrypt c) =>
+      if !s.decryptorCorrupt && (s.table.lookup c).isSome then
+        (.pending0 (some .decryptRecorded), s)
+      else (.pending0 (some (.decrypt c)), s)
+  | .readPending1 =>
+    match s.pending1 with
+    | none => (.pending1 none, s)
+    | some (pk', m) =>
+      if !s.decryptorCorrupt && s.pk == some pk' then
+        (.pending1 (some (pk', dummy s.secParam m)), s)
+      else (.pending1 (some (pk', m)), s)
+  | .deliverKeyGen pk =>
+    if s.pk.isNone && s.pending0 == some .keyGen then
+      (.ack, { s with pk := some pk, pending0 := none, ready0 := some (.publicKey pk) })
+    else (.ack, s)
+  | .deliverEncrypt c =>
+    match s.pending1 with
+    | none => (.ack, s)
+    | some (pk', m) =>
+      let tbl' := if !s.decryptorCorrupt && s.pk == some pk'
+                  then insertTableIfAbsent s.table c m else s.table
+      (.ack, { s with pending1 := none, ready1 := some (.ciphertext c), table := tbl' })
+  | .deliverDecrypt m? =>
+    match s.pending0 with
+    | some (.decrypt c) =>
+      let r0' := if !s.decryptorCorrupt && (s.table.lookup c).isSome
+                 then PKEReady0.decryptTable c else PKEReady0.plaintext m?
+      (.ack, { s with pending0 := none, ready0 := some r0' })
+    | _ => (.ack, s)
+
 /-- `cslib-frontier` single-session, pull-port variant of the plain ideal two-party public-key
 encryption functionality $\mathcal{F}_{\mathrm{pke}}$ (UC delayed-output conventions:
 [Canetti2020], Section 7.2, p. 28:74; observable differences from Canetti–Herzog, Appendix B.2,
 Figure 14 are documented in the module docstring), parameterized by `validMsg` and leakage
-function `dummy`. -/
+function `dummy`. Its transitions are `PKEState.input` and `PKEState.backdoor`. -/
 def fpke (validMsg : ℕ → List Bool → Bool) (dummy : ℕ → List Bool → List Bool) :
     IdealFunctionality 2 PKEInput PKEOutput PKEBackQ PKEBackR where
   State := PKEState
   init κ C := pure { secParam := κ, decryptorCorrupt := decide ((0 : Fin 2) ∈ C) }
-  onInput i x s :=
-    if i = 0 then
-      match x with
-      | .keyGen =>
-        if s.pk.isNone && s.pending0.isNone then pure (none, { s with pending0 := some .keyGen })
-        else pure (none, s)
-      | .decrypt c =>
-        if s.pk.isSome && s.pending0.isNone then
-          pure (none, { s with pending0 := some (.decrypt c) })
-        else pure (none, s)
-      | .poll =>
-        match s.ready0 with
-        | none => pure (none, s)
-        | some (.publicKey pk) => pure (some (.publicKey pk), s)
-        | some (.decryptTable c) => pure (some (.plaintext (s.table.lookup c)), s)
-        | some (.plaintext m?) => pure (some (.plaintext m?), s)
-      | .encrypt _ _ => pure (none, s)
-    else
-      match x with
-      | .encrypt pk' m =>
-        if s.pending1.isNone && validMsg s.secParam m then
-          pure (none, { s with pending1 := some (pk', m) })
-        else pure (none, s)
-      | .poll => pure (s.ready1, s)
-      | _ => pure (none, s)
-  onBackdoor q s :=
-    match q with
-    | .readPending0 =>
-      match s.pending0 with
-      | none => pure (.pending0 none, s)
-      | some .keyGen => pure (.pending0 (some .keyGen), s)
-      | some (.decrypt c) =>
-        if !s.decryptorCorrupt && (s.table.lookup c).isSome then
-          pure (.pending0 (some .decryptRecorded), s)
-        else pure (.pending0 (some (.decrypt c)), s)
-    | .readPending1 =>
-      match s.pending1 with
-      | none => pure (.pending1 none, s)
-      | some (pk', m) =>
-        if !s.decryptorCorrupt && s.pk == some pk' then
-          pure (.pending1 (some (pk', dummy s.secParam m)), s)
-        else pure (.pending1 (some (pk', m)), s)
-    | .deliverKeyGen pk =>
-      if s.pk.isNone && s.pending0 == some .keyGen then
-        pure (.ack, { s with pk := some pk, pending0 := none, ready0 := some (.publicKey pk) })
-      else pure (.ack, s)
-    | .deliverEncrypt c =>
-      match s.pending1 with
-      | none => pure (.ack, s)
-      | some (pk', m) =>
-        let tbl' := if !s.decryptorCorrupt && s.pk == some pk'
-                    then insertTableIfAbsent s.table c m else s.table
-        pure (.ack, { s with pending1 := none, ready1 := some (.ciphertext c), table := tbl' })
-    | .deliverDecrypt m? =>
-      match s.pending0 with
-      | some (.decrypt c) =>
-        let r0' := if !s.decryptorCorrupt && (s.table.lookup c).isSome
-                   then PKEReady0.decryptTable c else PKEReady0.plaintext m?
-        pure (.ack, { s with pending0 := none, ready0 := some r0' })
-      | _ => pure (.ack, s)
+  onInput i x s := pure (PKEState.input validMsg i x s)
+  onBackdoor q s := pure (PKEState.backdoor dummy q s)
 
 /-- Canonical bit-string `F_pke` accepting all bit strings and leaking only message length via
 `List.replicate m.length false`. -/
@@ -318,26 +334,8 @@ abbrev fpkeWord : IdealFunctionality 2 PKEInput PKEOutput PKEBackQ PKEBackR :=
 theorem fpke_isBounded (validMsg : ℕ → List Bool → Bool) (dummy : ℕ → List Bool → List Bool)
     (κ : ℕ) (C : Finset (Fin 2)) : ((fpke validMsg dummy).toProtocol κ C).IsBounded 0 := by
   refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
-  change PKEState at s
-  have hpure : ∀ {ι : Type} {spec : OracleSpec ι} {α : Type} (a : α),
-      OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := spec) (pure a)) 0 :=
-    fun a => Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure a 0)
-  rcases q with ⟨i, x⟩ | q
-  · fin_cases i <;> cases x <;> dsimp only [IdealFunctionality.toProtocol, fpke, StateT.run]
-    · split_ifs <;> exact hpure _
-    · exact hpure _
-    · split_ifs <;> exact hpure _
-    · rcases s.ready0 with _ | (_ | _ | _) <;> exact hpure _
-    · exact hpure _
-    · split_ifs <;> exact hpure _
-    · exact hpure _
-    · exact hpure _
-  · cases q <;> dsimp only [IdealFunctionality.toProtocol, fpke, StateT.run]
-    · rcases s.pending0 with _ | (_ | _) <;> dsimp only <;> (try split_ifs) <;> exact hpure _
-    · rcases s.pending1 with _ | ⟨_, _⟩ <;> dsimp only <;> (try split_ifs) <;> exact hpure _
-    · split_ifs <;> exact hpure _
-    · rcases s.pending1 with _ | ⟨_, _⟩ <;> exact hpure _
-    · rcases s.pending0 with _ | (_ | _) <;> exact hpure _
+  rcases q with ⟨i, x⟩ | q <;>
+    exact Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure _ 0)
 
 /-- `fpke` has polynomial call budget `0`. -/
 theorem fpke_polyBounded (validMsg : ℕ → List Bool → Bool) (dummy : ℕ → List Bool → List Bool) :

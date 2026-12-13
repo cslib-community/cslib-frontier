@@ -38,7 +38,7 @@ algorithm clears denominators in three fixed stages (`Δ = d_den ^ k`, `Γ = Δ 
   `Cslib.JetTable.clearedParityFactorJet`, `Cslib.JetTable.signedPrefixJet`: staged
   fixed-denominator numerator constructions for Stages 1–3.
 * `Cslib.hermiteCramerNumerator`: integer Cramer determinant `N_H` replacing the `X ^ 0` column of
-  `Polynomial.hermiteMatrix` with an `Ω`-scaled integer Taylor jet.
+  `Cslib.ForMathlib.Polynomial.hermiteMatrix` with an `Ω`-scaled integer Taylor jet.
 
 ## Main results
 
@@ -71,6 +71,7 @@ algorithm clears denominators in three fixed stages (`Δ = d_den ^ k`, `Γ = Δ 
 namespace Cslib
 
 open Finset Polynomial
+open Cslib.ForMathlib.Polynomial (hermiteMatrix)
 
 /-! ### 1. Truncated bivariate jet tables for `R[V] / (V ^ ℓ)[z] / (z ^ J)` -/
 
@@ -1050,11 +1051,12 @@ section HermiteCramer
 
 /-- The integer Cramer numerator `N_H = det V_{(0)}` ([OpenAI2026ETH, Appendix B.3, eq. (B.1),
 p. 50]), obtained by replacing column `(0, 0)` (corresponding to `X ^ 0`) of the integer confluent
-Vandermonde matrix `Polynomial.hermiteMatrix nodes J` with the `Ω`-scaled integer Taylor jet
+Vandermonde matrix `Cslib.ForMathlib.Polynomial.hermiteMatrix nodes J` with the `Ω`-scaled integer
+Taylor jet
 `J_int`. -/
 def hermiteCramerNumerator {Q J : ℕ} (nodes : Fin Q → ℤ) (hQ : 0 < Q) (hJ : 0 < J)
     (J_int : Fin Q → Fin J → ℤ) : ℤ :=
-  ((Polynomial.hermiteMatrix nodes J).updateCol (⟨0, hQ⟩, ⟨0, hJ⟩)
+  ((hermiteMatrix nodes J).updateCol (⟨0, hQ⟩, ⟨0, hJ⟩)
     (fun r => J_int r.1 r.2)).det
 
 /-- **Integer Cramer factorization (Appendix B.3, p. 50).** If `H : ℚ[X]` has degree less than
@@ -1067,7 +1069,7 @@ theorem hermiteCramerNumerator_eq_mul {Q J : ℕ} (nodes : Fin Q → ℤ) (hQ : 
     (hjet : ∀ (i : Fin Q) (j : Fin J),
       (J_int i j : ℚ) = (Ω : ℚ) * (Polynomial.taylor (nodes i : ℚ) H).coeff j) :
     hermiteCramerNumerator nodes hQ hJ J_int =
-      Ω * (Polynomial.hermiteMatrix nodes J).det * H_zero := by
+      Ω * (hermiteMatrix nodes J).det * H_zero := by
   have hp : H.degree < ↑(Q * J) :=
     Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr hdeg)
   have hc₀ : (finProdFinEquiv ((⟨0, hQ⟩, ⟨0, hJ⟩) : Fin Q × Fin J) : ℕ) = 0 := rfl
@@ -1084,7 +1086,7 @@ theorem hermiteCramerNumerator_eq_mul {Q J : ℕ} (nodes : Fin Q → ℤ) (hQ : 
 `Ω * det (hermiteMatrix nodes J)` is nonzero ([OpenAI2026ETH, Appendix B.3, p. 50]). -/
 theorem mul_det_hermiteMatrix_ne_zero {Q J : ℕ} {nodes : Fin Q → ℤ}
     (hnodes : Function.Injective nodes) {Ω : ℤ} (hΩ : Ω ≠ 0) :
-    Ω * (Polynomial.hermiteMatrix nodes J).det ≠ 0 :=
+    Ω * (hermiteMatrix nodes J).det ≠ 0 :=
   mul_ne_zero hΩ (Polynomial.det_hermiteMatrix_ne_zero hnodes)
 
 /-- **Exact integer Cramer divisibility (Appendix B.3, p. 50).** Under the hypotheses of
@@ -1095,7 +1097,7 @@ theorem mul_det_hermiteMatrix_dvd_hermiteCramerNumerator {Q J : ℕ} (nodes : Fi
     (hzero : H.eval 0 = (H_zero : ℚ))
     (hjet : ∀ (i : Fin Q) (j : Fin J),
       (J_int i j : ℚ) = (Ω : ℚ) * (Polynomial.taylor (nodes i : ℚ) H).coeff j) :
-    (Ω * (Polynomial.hermiteMatrix nodes J).det) ∣
+    (Ω * (hermiteMatrix nodes J).det) ∣
       hermiteCramerNumerator nodes hQ hJ J_int :=
   ⟨H_zero, hermiteCramerNumerator_eq_mul nodes hQ hJ Ω H_zero J_int hdeg hzero hjet⟩
 
@@ -1109,7 +1111,7 @@ theorem hermiteCramerNumerator_ediv_eq {Q J : ℕ} {nodes : Fin Q → ℤ}
     (hjet : ∀ (i : Fin Q) (j : Fin J),
       (J_int i j : ℚ) = (Ω : ℚ) * (Polynomial.taylor (nodes i : ℚ) H).coeff j) :
     hermiteCramerNumerator nodes hQ hJ J_int /
-        (Ω * (Polynomial.hermiteMatrix nodes J).det) = H_zero := by
+        (Ω * (hermiteMatrix nodes J).det) = H_zero := by
   rw [hermiteCramerNumerator_eq_mul nodes hQ hJ Ω H_zero J_int hdeg hzero hjet]
   exact Int.mul_ediv_cancel_left H_zero (mul_det_hermiteMatrix_ne_zero hnodes hΩ)
 
@@ -1125,7 +1127,7 @@ theorem hermiteCramerNumerator_emod_two_pow_eq {Q J ℓ : ℕ} {nodes : Fin Q �
     (hmod : H_zero ≡ Z [ZMOD (2 : ℤ) ^ ℓ])
     (hZ0 : 0 ≤ Z) (hZlt : Z < (2 : ℤ) ^ ℓ) :
     (hermiteCramerNumerator nodes hQ hJ J_int /
-        (Ω * (Polynomial.hermiteMatrix nodes J).det)) % ((2 : ℤ) ^ ℓ) = Z := by
+        (Ω * (hermiteMatrix nodes J).det)) % ((2 : ℤ) ^ ℓ) = Z := by
   rw [hermiteCramerNumerator_ediv_eq hnodes hQ hJ hΩ H_zero J_int hdeg hzero hjet, hmod]
   exact Int.emod_eq_of_lt hZ0 hZlt
 
@@ -1145,7 +1147,7 @@ theorem sum_hermiteCramerNumerator_emod_two_pow_eq {Q J ℓ : ℕ} {nodes : Fin 
     (hmod : (∑ s : Fin ℓ, H_zero s) ≡ Z [ZMOD (2 : ℤ) ^ ℓ])
     (hZ0 : 0 ≤ Z) (hZlt : Z < (2 : ℤ) ^ ℓ) :
     (∑ s : Fin ℓ, hermiteCramerNumerator nodes hQ hJ (fun i j => T_int i j s) /
-        (Ω * (Polynomial.hermiteMatrix nodes J).det)) % ((2 : ℤ) ^ ℓ) = Z := by
+        (Ω * (hermiteMatrix nodes J).det)) % ((2 : ℤ) ^ ℓ) = Z := by
   rw [sum_congr rfl fun s _ => hermiteCramerNumerator_ediv_eq hnodes hQ hJ hΩ (H_zero s)
     (fun i j => T_int i j s) (hdeg s) (hzero s) (fun i j => hjet i j s), hmod]
   exact Int.emod_eq_of_lt hZ0 hZlt
