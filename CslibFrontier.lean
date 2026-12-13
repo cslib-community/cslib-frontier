@@ -13205,6 +13205,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.FramedDecode
 public import CslibFrontier.DataStructure.Dictionary.Spec
 public import CslibFrontier.Foundations.Probability.Gaussian.Moments
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.BitString
+public import CslibFrontier.Computability.PolyTime.GaussianTreeAngles
 public import CslibFrontier.Algorithms.Lean.SetCover.Greedy
 public import CslibFrontier.Crypto.Primitives.Garbling.Arithmetic.ConstantDivision
 public import CslibFrontier.Computability.Complexity.Problems.GeneralIntegerProgramming.Coordinate
@@ -15009,6 +15010,7 @@ public import CslibFrontier.Computability.QueryComplexity.AndOrTree.SaksWigderso
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpBufferTrie
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Computability.Complexity.Classes.PP.SignWeights
+public import CslibFrontier.Computability.PolyTime.GaussianWeight
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection.Program
 public import CslibFrontier.Foundations.Analysis.Asymptotics.LogCostBound
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Encoding
