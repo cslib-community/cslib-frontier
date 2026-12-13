@@ -274,7 +274,7 @@ example (h : RSAOneWay bertrandRSAGen) :
 /-! ### Unconditional non-vacuity refutation on fixed `ZMod 35` -/
 
 private noncomputable def constKeyForger :
-    ℕ → List Bool → WordOracleComp ShamirOracleOp (List Bool × List Bool × List Bool) :=
+    ℕ → List Bool → FunctionOracleComp ShamirOracleOp (List Bool × List Bool × List Bool) :=
   fun _ _ => do
     let uBits ← List.take 64 <$> ProbOracleComp.query (ShamirOracleOp.hashId, ([] : List Bool))
     (fun chBits => ([], [], encodeSig (commitWord 35 5 1,

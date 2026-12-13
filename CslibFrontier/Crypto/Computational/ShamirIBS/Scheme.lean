@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Crypto.Computational.RSACommonRoot
-public import CslibFrontier.Crypto.Computational.RSAUnitInversion
+public import CslibFrontier.Crypto.Computational.RSATrapdoor
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.ShamirIBS
@@ -25,7 +25,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
-import CslibFrontier.Foundations.Data.ZMod.Basic
 import Mathlib.GroupTheory.OrderOfElement
 
 /-!
@@ -173,11 +172,6 @@ theorem zmodUnitToNat_injective {N : ℕ} [NeZero N] :
     Function.Injective (zmodUnitToNat (N := N)) :=
   fun _ _ h => Units.ext (ZMod.val_injective N h)
 
-@[simp] theorem zmodUnitToNat_unitOfCoprime {N x : ℕ}
-    (hx : x < N) (hcop : Nat.Coprime x N) :
-    zmodUnitToNat (ZMod.unitOfCoprime x hcop) = x := by
-  simp [zmodUnitToNat, ZMod.coe_unitOfCoprime, ZMod.val_natCast, Nat.mod_eq_of_lt hx]
-
 @[simp] theorem unitOfCoprime_zmodUnitToNat {N : ℕ} [NeZero N] (u : (ZMod N)ˣ) :
     ZMod.unitOfCoprime (zmodUnitToNat u) (coprime_zmodUnitToNat u) = u := by
   ext
@@ -225,13 +219,13 @@ theorem zmodUnitToNat_injective {N : ℕ} [NeZero N] :
   unitOrOne N <$> ProbComp.sampleModNat (n + (encNat N).length) N
 
 /-- Ordered Shamir's trick key extraction for `c₂ < c₁`. -/
-@[expose] def forkExtractStep (N e c₁ c₂ t s₁ s₂ : ℕ) : ℕ :=
+private def forkExtractStep (N e c₁ c₂ t s₁ s₂ : ℕ) : ℕ :=
   let r := commonRoot N e (c₁ - c₂) (s₁ * BinaryGcd.modInv s₂ N % N) t
   s₁ * BinaryGcd.modInv (powMod N r c₁) N % N
 
 /-- Word-level two-fork secret-key extractor from two signatures sharing commitment `t` under
 distinct challenges `c₁ ≠ c₂`. -/
-@[expose] def forkExtractKeyWord (N e c₁ c₂ t s₁ s₂ : ℕ) : ℕ :=
+def forkExtractKeyWord (N e c₁ c₂ t s₁ s₂ : ℕ) : ℕ :=
   if c₂ < c₁ then forkExtractStep N e c₁ c₂ t s₁ s₂
   else forkExtractStep N e c₂ c₁ t s₂ s₁
 
@@ -261,7 +255,7 @@ theorem simRespondWord_lt {N : ℕ} (hN : 0 < N) (e idVal r c : ℕ) :
     simRespondWord N e idVal r c < N :=
   Nat.mod_lt _ hN
 
-theorem forkExtractStep_lt {N : ℕ} (hN : 0 < N) (e c₁ c₂ t s₁ s₂ : ℕ) :
+private theorem forkExtractStep_lt {N : ℕ} (hN : 0 < N) (e c₁ c₂ t s₁ s₂ : ℕ) :
     forkExtractStep N e c₁ c₂ t s₁ s₂ < N :=
   Nat.mod_lt _ hN
 
@@ -378,17 +372,6 @@ theorem verifyWord_signCoreWord_extractKey (desc : RSADesc)
 
 /-! ### Zero-knowledge simulation identity and PMF equality -/
 
-private theorem mul_modInv_eq_mul_div_add_one {c e : ℕ} (he : 2 ≤ e) (hce : Nat.Coprime c e) :
-    c * BinaryGcd.modInv c e = e * ((c * BinaryGcd.modInv c e - 1) / e) + 1 := by
-  have he1 : 1 < e := by omega
-  have hmod : c * BinaryGcd.modInv c e % e = 1 :=
-    Eq.trans (BinaryGcd.mul_modInv_modEq_one (by omega) hce) (Nat.mod_eq_of_lt he1)
-  have hdiv := Nat.div_add_mod (c * BinaryGcd.modInv c e) e
-  generalize c * BinaryGcd.modInv c e = k at hmod hdiv ⊢
-  have hk : k - 1 = e * (k / e) := by omega
-  rw [hk, Nat.mul_div_cancel_left _ (by omega)]
-  omega
-
 private theorem modInv_zmod_eq_inv {N : ℕ} (hN : 0 < N) {x : ℕ} (hx : Nat.Coprime x N) :
     (BinaryGcd.modInv x N : ZMod N) = ((ZMod.unitOfCoprime x hx)⁻¹ : (ZMod N)ˣ) := by
   have : NeZero N := ⟨hN.ne'⟩
@@ -481,7 +464,6 @@ theorem pmf_simSignCoreWord_eq_signCoreWord (desc : RSADesc) (he : 2 ≤ desc.e)
 `idVal`, `r` are units modulo `pk.N`. -/
 theorem verifyWord_simSignCoreWord (desc : RSADesc) (he : 2 ≤ desc.e)
     {c : ℕ} (hc : Nat.Coprime c desc.e) (u r : (ZMod desc.modulus)ˣ) :
-    let _ : NeZero desc.modulus := ⟨desc.modulus_pos.ne'⟩
     verifyWord desc.publicKey (zmodUnitToNat (u ^ desc.e)) c
       (simSignCoreWord desc.modulus desc.e (zmodUnitToNat (u ^ desc.e)) (zmodUnitToNat r) c) =
       true := by
@@ -490,7 +472,7 @@ theorem verifyWord_simSignCoreWord (desc : RSADesc) (he : 2 ≤ desc.e)
 
 /-! ### Two-fork secret key extraction -/
 
-theorem forkExtractStep_pow_modEq {N e c₁ c₂ t s₁ s₂ idVal : ℕ} (hN : 0 < N)
+private theorem forkExtractStep_pow_modEq {N e c₁ c₂ t s₁ s₂ idVal : ℕ} (hN : 0 < N)
     (hlt : c₂ < c₁) (hcop : Nat.Coprime e (c₁ - c₂)) (ht : Nat.Coprime t N)
     (hs₁ : Nat.Coprime s₁ N) (hs₂ : Nat.Coprime s₂ N) (hid : Nat.Coprime idVal N)
     (h₁ : s₁ ^ e ≡ idVal * t ^ c₁ [MOD N]) (h₂ : s₂ ^ e ≡ idVal * t ^ c₂ [MOD N]) :
@@ -770,7 +752,7 @@ theorem computableInPolyTime_simSignCoreWord {α : Type} {enc : α ↪ List Bool
       (computableInPolyTime_simRespondWord hN he hid hr hc))
 
 @[fun_prop]
-theorem computableInPolyTime_forkExtractStep {α : Type} {enc : α ↪ List Bool}
+private theorem computableInPolyTime_forkExtractStep {α : Type} {enc : α ↪ List Bool}
     {N e c₁ c₂ t s₁ s₂ : α → ℕ} (hN : ComputableInPolyTime N enc encNat)
     (he : ComputableInPolyTime e enc encNat) (hc₁ : ComputableInPolyTime c₁ enc encNat)
     (hc₂ : ComputableInPolyTime c₂ enc encNat) (ht : ComputableInPolyTime t enc encNat)
