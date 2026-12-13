@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Typing
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 
 /-!
@@ -65,20 +61,16 @@ private theorem typeRunData_data (sl : Slice) (cs : List Color) :
           List.getElem?_eq_none (by omega : cs.length ≤ k + 1)]
       · simp [Slice.typeRun, List.getElem?_eq_none (by omega : cs.length ≤ k)]
 
-private theorem computableInPolyTime_typeRunData :
-    ComputableInPolyTime (fun p : Slice.Data × List Color => typeRunData p.1 p.2)
-      (encProd Slice.encData (encList encColor)) (encSilentOption (encList encColor)) := by
-  unfold typeRunData
-  fun_prop
-
 /-- Check one structurally encoded layer against a color stack in polynomial time. -/
 @[fun_prop]
 theorem Slice.computableInPolyTime_typeRun :
     ComputableInPolyTime (fun p : Slice × List Color => p.1.typeRun p.2)
       (encProd encSlice (encList encColor)) (encSilentOption (encList encColor)) := by
-  simpa only [Function.comp_def, typeRunData_data] using computableInPolyTime_typeRunData.comp
-    ((Slice.computableInPolyTime_data.comp (ComputableInPolyTime.fst _ _)).prod
-      (ComputableInPolyTime.snd _ _))
+  have hd : ComputableInPolyTime (fun p : Slice.Data × List Color => typeRunData p.1 p.2)
+      (encProd Slice.encData (encList encColor)) (encSilentOption (encList encColor)) := by
+    fun_prop [typeRunData]
+  simpa only [Function.comp_def, typeRunData_data] using
+    hd.comp (g := fun p : Slice × List Color => (p.1.data, p.2)) (by polytime)
 
 private def typeStep (state : Option (List Color)) (sl : Slice) : Option (List Color) :=
   state.bind sl.typeRun
@@ -93,10 +85,9 @@ private theorem computableInPolyTime_typeStep :
         (encSilentOption (encList encColor)) := by
   have he (p : Option (List Color) × Slice) :
       p.1.elim none (fun cs => p.2.typeRun cs) = typeStep p.1 p.2 := by cases p.1 <;> rfl
-  simpa only [he] using ComputableInPolyTime.optionElimWithInput
-    (value := Prod.fst) (fallback := fun _ => none)
-    (body := fun (p : Option (List Color) × Slice) (cs : List Color) => p.2.typeRun cs)
-    (by fun_prop) (by fun_prop) (by fun_prop)
+  simpa only [he] using (by polytime : ComputableInPolyTime
+    (fun p : Option (List Color) × Slice => p.1.elim none (fun cs => p.2.typeRun cs))
+    (encProd (encSilentOption (encList encColor)) encSlice) (encSilentOption (encList encColor)))
 
 private theorem typeRun_length_le (sl : Slice) (cs out : List Color)
     (h : sl.typeRun cs = some out) : out.length ≤ cs.length + sl.cost := by

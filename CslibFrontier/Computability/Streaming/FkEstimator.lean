@@ -14,10 +14,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.Finset.PowerSum
 import CslibFrontier.Foundations.Data.Finset.Variance
 import CslibFrontier.Foundations.Data.Nat.Power
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Option
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -270,14 +266,12 @@ theorem three_mul_length_mul_freqMoment_le {k K n : ℕ} (hk : k ≠ 0) {η : �
     _ ≤ ((K : ℝ) * η ^ 2) ^ (j + 1) * (freqMoment (j + 1) s : ℝ) ^ (2 * (j + 1)) := by gcongr
     _ = (K * (η * freqMoment (j + 1) s) ^ 2) ^ (j + 1) := by ring
 
-/-- The `rpow` form `3 k n ^ (1 - 1/k) ≤ K η²` of the group size condition of
+/-- For `k ≠ 0`, the `rpow` form `3 k n ^ (1 - 1/k) ≤ K η²` of the group size condition of
 [AlonMatiasSzegedy1999, proof of Theorem 2.1] implies the form `(3 k) ^ k n ^ (k - 1) ≤ (K η²) ^ k`
 used here. -/
-theorem pow_mul_pow_sub_one_le_of_mul_rpow_le {k K n : ℕ} {η : ℝ}
+theorem pow_mul_pow_sub_one_le_of_mul_rpow_le {k K n : ℕ} {η : ℝ} (hk : k ≠ 0)
     (h : 3 * k * (n : ℝ) ^ (1 - 1 / (k : ℝ)) ≤ K * η ^ 2) :
     (3 * k : ℝ) ^ k * n ^ (k - 1) ≤ (K * η ^ 2) ^ k := by
-  rcases eq_or_ne k 0 with rfl | hk
-  · simp
   have hk' : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hk
   have hpow : ((n : ℝ) ^ (1 - 1 / (k : ℝ))) ^ k = (n : ℝ) ^ (k - 1) := by
     rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n), ← Real.rpow_natCast]
@@ -303,7 +297,7 @@ structure FkState (α : Type*) (m r K : ℕ) where
 
 /-- The update of one copy with sampled position `p` on reading the item `a` at step `t`: at its
 position it stores `a` with count one, and afterwards it counts the occurrences of its item. -/
-def fkCell (t : ℕ) (a : α) (p : ℕ) (c : Option α × ℕ) : Option α × ℕ :=
+@[expose] def fkCell (t : ℕ) (a : α) (p : ℕ) (c : Option α × ℕ) : Option α × ℕ :=
   if p = t then (some a, 1) else if c.1 = some a then (c.1, c.2 + 1) else c
 
 /-- The **AMS `F_k` sketch** [AlonMatiasSzegedy1999, Theorem 2.1] for streams of `m` items with
@@ -320,7 +314,7 @@ noncomputable def fkSketch (k m r K : ℕ) (ω : Fin (2 * r) → Fin K → Fin m
     𝔼 l, (m : ℝ) * ((q.cells i l).2 ^ k - ((q.cells i l).2 - 1) ^ k : ℕ)
 
 /-- The randomized **AMS `F_k` sketch**: the sketch with independent uniform positions. -/
-noncomputable def fkEstimator (α : Type*) [DecidableEq α] (k m r K : ℕ) [NeZero m] :
+@[expose] noncomputable def fkEstimator (α : Type*) [DecidableEq α] (k m r K : ℕ) [NeZero m] :
     Randomized (FkState α m r K) α ℝ :=
   (PMF.uniformOfFintype (Fin (2 * r) → Fin K → Fin m)).map (fkSketch k m r K)
 
@@ -450,7 +444,7 @@ theorem solves_fkEstimator_of_rpow [Fintype α] [NeZero m] (hk : k ≠ 0) {η δ
     (hδ : (8 / 9 : ℝ) ^ r ≤ δ) :
     (fkEstimator α k m r K).Solves δ
       (fun s Y => s.length = m → |Y - freqMoment k s| ≤ η * freqMoment k s) m :=
-  solves_fkEstimator hk hη (pow_mul_pow_sub_one_le_of_mul_rpow_le hK) hδ
+  solves_fkEstimator hk hη (pow_mul_pow_sub_one_le_of_mul_rpow_le hk hK) hδ
 
 /-! ### Memory -/
 
@@ -502,11 +496,9 @@ theorem spaceLE_fkEstimator [Fintype α] [NeZero m] {M b : ℕ}
     (hb : (M + 1) * ((Fintype.card α + 1) * (M + 1)) ^ (2 * r * K) ≤ 2 ^ b) :
     (fkEstimator α k m r K).SpaceLE M b := by
   classical
-  intro A hA
-  rw [fkEstimator, PMF.support_map] at hA
-  obtain ⟨ω, -, rfl⟩ := hA
-  refine Algorithm.spaceLE_of_subset_finset (T := fkStateFinset M {ω})
-    (fun _ ⟨s, hs, hx⟩ => hx ▸ state_fkSketch_mem (mem_singleton_self ω) hs) ?_
+  refine Randomized.spaceLE_map fun ω _ =>
+    Algorithm.spaceLE_of_subset_finset (T := fkStateFinset M {ω})
+      (fun _ ⟨s, hs, hx⟩ => hx ▸ state_fkSketch_mem (mem_singleton_self ω) hs) ?_
   rwa [card_fkStateFinset, card_singleton, one_mul]
 
 /-- **The memory of the `F_k` sketch with its positions stored** [AlonMatiasSzegedy1999,

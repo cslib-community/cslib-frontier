@@ -10,6 +10,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Ideal UC Commitment Functionalities (`fcomVal`, `fcom`) and Plain-Model Schemes
@@ -668,15 +669,13 @@ theorem toProtocol_polyBounded {scheme : PlainCommitmentScheme CommitMsg OpenMsg
           pure (PlainNetR.ack (CommitMsg := CommitMsg) (OpenMsg := OpenMsg),
             (s₁, ReceiverState.finished (CommitMsg := CommitMsg) res)))
         (pC.eval κ + pV.eval κ) :=
-    ((Machine.isQueryBounded_sample (I := OracleSpec.empty) (h.verify κ c o)).bind
-      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+    (Machine.isQueryBounded_sample (h.verify κ c o)).bind_pure.mono (by omega)
   rcases q with ⟨i, x⟩ | netQ
   · fin_cases i
     · by_cases h0 : (0 : Fin 2) ∈ C <;> [skip; cases x <;> cases s₁] <;>
         simp only [toProtocol, StateT.run, h0, ↓reduceIte] <;>
         first
-        | exact ((Machine.isQueryBounded_sample (I := OracleSpec.empty) (h.commit κ _)).bind
-            fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+        | exact (Machine.isQueryBounded_sample (h.commit κ _)).bind_pure.mono (by omega)
         | exact OracleComp.IsCostBounded.pure _ _
     · by_cases h1 : (1 : Fin 2) ∈ C <;> [skip; rcases s₂ with _ | c | (_ | b) <;> cases x] <;>
         simp only [toProtocol, StateT.run, h10, h1, ↓reduceIte] <;>

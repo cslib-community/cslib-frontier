@@ -11,12 +11,9 @@ public import CslibFrontier.Computability.Complexity.Problems.ThreeExactCover
 
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.ThreeExactCoverRegular.Gadgets
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Sigma
 import Mathlib.Tactic.IntervalCases
@@ -99,73 +96,36 @@ def reduce3Reg (φ : CNF ℕ) : List (List ℕ) :=
 
 /-! ### Polynomial-time computability of `reduce3Reg` -/
 
-open ComputableInPolyTime
-
 attribute [local fun_prop] ThreeExactCover.computableInPolyTime_occ
   ThreeExactCover.computableInPolyTime_isTriple computableInPolyTime_varGadget
 
 private theorem computableInPolyTime_varBase :
     ComputableInPolyTime (fun p : CNF ℕ × ℕ ↦ varBase p.1 p.2)
       (encProd encCNF encUnary) encUnary := by
-  unfold varBase
-  have htake : ComputableInPolyTime (fun p : CNF ℕ × ℕ ↦ p.1.distinctVars.take p.2)
-      (encProd encCNF encUnary) (encList encNat) := by
-    fun_prop
-  have hq : ComputableInPolyTime (fun q : (CNF ℕ × ℕ) × ℕ ↦ (q.1.1, q.2))
-      (encProd (encProd encCNF encUnary) encNat) (encProd encCNF encNat) := by
-    fun_prop
-  have hflat : ComputableInPolyTime
-      (fun p : CNF ℕ × ℕ ↦ (p.1.distinctVars.take p.2).flatMap (ThreeExactCover.occ p.1))
-      (encProd encCNF encUnary) (encList encNat) :=
-    ComputableInPolyTime.flatMapWithInput htake (ThreeExactCover.computableInPolyTime_occ.comp hq)
-  have hlen : ComputableInPolyTime
-      (fun p : CNF ℕ × ℕ ↦ ((p.1.distinctVars.take p.2).flatMap (ThreeExactCover.occ p.1)).length)
-      (encProd encCNF encUnary) encUnary :=
-    (ComputableInPolyTime.length_list encNat).comp hflat
-  have h6 : ComputableInPolyTime
-      (fun p : CNF ℕ × ℕ ↦
-        6 * ((p.1.distinctVars.take p.2).flatMap (ThreeExactCover.occ p.1)).length)
-      (encProd encCNF encUnary) encUnary :=
-    ComputableInPolyTime.unary_mul' (.const 6) hlen
-  have h3 : ComputableInPolyTime (fun p : CNF ℕ × ℕ ↦ 3 * p.1.length)
-      (encProd encCNF encUnary) encUnary := by
-    unfold encCNF
-    fun_prop
-  exact ComputableInPolyTime.unary_add' h3 h6
+  have _ := ComputableInPolyTime.flatMapWithInput
+    (f := fun (p : CNF ℕ × ℕ) v ↦ ThreeExactCover.occ p.1 v)
+    (by polytime : ComputableInPolyTime (fun p : CNF ℕ × ℕ ↦ p.1.distinctVars.take p.2)
+      (encProd encCNF encUnary) (encList encNat))
+    (by polytime)
+  polytime [varBase, encCNF]
 
 /-- The triple-count-linear reduction `reduce3Reg` is computable in polynomial time. -/
 theorem computableInPolyTime_reduce3Reg :
     ComputableInPolyTime reduce3Reg encCNF encNatSetList := by
-  unfold reduce3Reg
-  have hbase_bin : ComputableInPolyTime (fun p : CNF ℕ × (ℕ × ℕ) ↦ varBase p.1 p.2.2)
+  have _ : ComputableInPolyTime (fun p : CNF ℕ × (ℕ × ℕ) ↦ varBase p.1 p.2.2)
       (encProd encCNF (encProd encNat encUnary)) encNat :=
     ComputableInPolyTime.unary_to_binary.comp
-      (computableInPolyTime_varBase.comp
-        ((ComputableInPolyTime.fst _ _).prod
-          ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))))
-  have hocc_p : ComputableInPolyTime
-      (fun p : CNF ℕ × (ℕ × ℕ) ↦ ThreeExactCover.occ p.1 p.2.1)
-      (encProd encCNF (encProd encNat encUnary)) (encList encNat) :=
-    ThreeExactCover.computableInPolyTime_occ.comp
-      ((ComputableInPolyTime.fst _ _).prod
-        ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)))
-  have hstep : ComputableInPolyTime
-      (fun p : CNF ℕ × (ℕ × ℕ) ↦ varGadget (varBase p.1 p.2.2) (ThreeExactCover.occ p.1 p.2.1))
-      (encProd encCNF (encProd encNat encUnary)) encNatSetList :=
-    computableInPolyTime_varGadget.comp (hbase_bin.prod hocc_p)
-  have hzip : ComputableInPolyTime (fun φ : CNF ℕ ↦ φ.distinctVars.zipIdx)
-      encCNF (encList (encProd encNat encUnary)) :=
-    (ComputableInPolyTime.zipIdx encNat).comp SAT.computableInPolyTime_distinctVars
+      (computableInPolyTime_varBase.comp (g := fun p : CNF ℕ × (ℕ × ℕ) ↦ (p.1, p.2.2))
+        (by polytime))
   have hflat : ComputableInPolyTime
       (fun φ : CNF ℕ ↦ φ.distinctVars.zipIdx.flatMap fun p ↦
         varGadget (varBase φ p.2) (ThreeExactCover.occ φ p.1))
       encCNF encNatSetList :=
-    ComputableInPolyTime.flatMapWithInput hzip hstep
-  have hempty : ComputableInPolyTime (fun φ : CNF ℕ ↦ φ.isEmpty) encCNF encBool := by
-    unfold encCNF
-    fun_prop
-  exact ComputableInPolyTime.ite' PositiveOneInExactThreeSATThree.computableInPolyTime_syntaxCheck
-    (ComputableInPolyTime.ite' hempty (.const yesInstance) hflat) (.const noInstance)
+    ComputableInPolyTime.flatMapWithInput
+      ((ComputableInPolyTime.zipIdx encNat).comp SAT.computableInPolyTime_distinctVars)
+      (by polytime)
+  have _ := PositiveOneInExactThreeSATThree.computableInPolyTime_syntaxCheck
+  polytime [reduce3Reg, encCNF]
 
 /-! ### Verifier check for `NP` membership -/
 

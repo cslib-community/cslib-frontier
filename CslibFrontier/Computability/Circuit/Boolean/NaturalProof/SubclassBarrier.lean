@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 import CslibFrontier.Computability.Circuit.Boolean.Hastad
 import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.Restriction
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
+import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
@@ -322,14 +323,8 @@ end Unbounded
 private theorem eventually_poly_log_lt_self {g : ℕ → ℕ} (hg : PolynomiallyBounded g) :
     ∀ᶠ n in atTop, g (Nat.log 2 n + 1) < n := by
   have hg' : PolynomiallyBounded (fun m => g (m + 1) + 1) := by fun_prop
-  obtain ⟨M, hM⟩ := eventually_atTop.1 hg'.eventually_lt_two_pow
-  refine (eventually_ge_atTop (max 1 (2 ^ M))).mono fun n hn => ?_
-  have hn1 : 1 ≤ n := (le_max_left _ _).trans hn
-  have hnM : 2 ^ M ≤ n := (le_max_right _ _).trans hn
-  have hlogM : M ≤ Nat.log 2 n := by
-    have := Nat.log_monotone (b := 2) hnM
-    rwa [Nat.log_pow one_lt_two] at this
-  have hlt : g (Nat.log 2 n + 1) + 1 < 2 ^ Nat.log 2 n := hM (Nat.log 2 n) hlogM
+  filter_upwards [(Nat.tendsto_log_atTop one_lt_two).eventually hg'.eventually_lt_two_pow,
+    eventually_ge_atTop 1] with n hlt hn1
   have hpow : 2 ^ Nat.log 2 n ≤ n := Nat.pow_log_le_self 2 (by omega)
   omega
 

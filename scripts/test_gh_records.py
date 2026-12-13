@@ -241,6 +241,43 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual([p.writer for p in gr.posts(pr, events)], [False] * 4)
         self.assertFalse(gr.Post(T0, "x", "", "", "comment").writer)
 
+    def test_posts_marks_github_bot_accounts_non_writer_without_lookup(self):
+        bot = {"login": "Copilot", "type": "Bot"}
+        pr = {"created_at": stamp(0), "user": bot, "body": "B", "html_url": "pr"}
+        events = [
+            {"event": "reviewed", "submitted_at": stamp(1), "state": "commented",
+             "commit_id": HEAD, "body": "R", "user": bot, "html_url": "r"},
+            {"event": "commented", "created_at": stamp(2), "body": "C",
+             "actor": {"login": "bot-actor", "type": "Bot"}, "html_url": "c1"},
+            {"event": "commented", "created_at": stamp(3), "body": "D",
+             "user": {"login": "rev", "type": "User"}, "html_url": "c2"},
+            {"event": "commented", "created_at": stamp(4), "body": "E",
+             "user": {"login": "app[bot]"}, "html_url": "c3"},
+        ]
+        asked = []
+
+        def can_write(login: str) -> bool:
+            asked.append(login)
+            return login == "rev"
+
+        self.assertEqual([(p.author, p.writer) for p in gr.posts(pr, events, can_write)], [
+            ("Copilot", False), ("Copilot", False), ("bot-actor", False),
+            ("rev", True), ("app[bot]", False)])
+        self.assertEqual(asked, ["rev", "app[bot]"])
+        # With GitHub.can_write: a 404 on Copilot is never hit for type=="Bot", but still fails
+        # closed when type is absent or "User".
+        gh = fake_github({**permission("Copilot", None), **permission("rev", "write")})
+        found = gr.posts(pr, events[:3], gh.can_write)
+        self.assertEqual([(p.author, p.writer) for p in found], [
+            ("Copilot", False), ("Copilot", False), ("bot-actor", False), ("rev", True)])
+        self.assertEqual([e for _, e, _ in gh._run.calls if "/collaborators/" in e],
+                         [f"repos/{REPO}/collaborators/rev/permission"])
+        for user in ({"login": "Copilot", "type": "User"}, {"login": "Copilot"}):
+            with self.subTest(user=user), self.assertRaises(gr.GitHubError) as caught:
+                gr.posts({"created_at": stamp(0), "user": user, "body": "", "html_url": "pr"},
+                         [], gh.can_write)
+            self.assertEqual(caught.exception.status, 404)
+
     def test_queue_state_follows_the_last_queue_event(self):
         added = {"event": "added_to_merge_queue"}
         removed = {"event": "removed_from_merge_queue"}
@@ -397,6 +434,75 @@ class HoldTests(unittest.TestCase):
                        "~~~text\nHOLD owner=rev-2 until=2026-11-30T00:00Z reason=example\n~~~\n"
                        "HOLD owner=rev-3 until=2026-99-99T00:00Z reason=bad date")
         self.assertEqual(gr.holds(items), [])
+
+    def test_commonmark_fences_handle_inline_spans_list_items_and_dedent(self):
+        live = "HOLD owner=rev-1 until=2026-11-30T00:00Z reason=live"
+        # Line-leading inline triple backticks and top-level 4-space/tab fences do not swallow live
+        # records.
+        for prefix in ("```foo``` is clean.", "```lean`", "    ```", "\t```"):
+            with self.subTest(prefix=prefix):
+                [found] = gr.holds(thread(f"{prefix}\n{live}\n"))
+                self.assertEqual((found.owner, found.reason), ("rev-1", "live"))
+        # 4-backtick outer fence containing a 3-backtick block and 5-space list-item fenced blocks
+        # keep quoted records ignored, including HOLD-RELEASED against a live hold.
+        nested_list = (
+            "1. Note:\n"
+            "   - Example:\n"
+            "     ```text\n"
+            "     HOLD owner=rev-2 until=2026-11-30T00:00Z reason=quoted\n"
+            "     HOLD-RELEASED by=rev-1 reason=quoted\n"
+            "     ```\n"
+            "````markdown\n"
+            "```\n"
+            "inner\n"
+            "```\n"
+            "HOLD-RELEASED by=rev-1 reason=nested\n"
+            "````\n"
+        )
+        [kept] = gr.holds(thread(live, nested_list))
+        self.assertEqual(kept.state(T0), "active")
+        # Dedenting past an unclosed list-item fence ends the fence so a later top-level record
+        # still counts, preserving original line numbers.
+        unclosed = (
+            "1. Note:\n"
+            "   - Example:\n"
+            "     ```text\n"
+            "     HOLD owner=rev-2 until=2026-11-30T00:00Z reason=quoted\n"
+            f"{live}\n"
+        )
+        self.assertEqual(gr.unfenced_lines(unclosed)[-1], (4, live))
+        [dedented] = gr.holds(thread(unclosed))
+        self.assertEqual(dedented.owner, "rev-1")
+        # Same-line list marker opening fence (`- ```text`) stays fenced inside the list item.
+        same_line = "- ```text\n  HOLD owner=rev-2 until=2026-11-30T00:00Z reason=quoted\n  ```\n"
+        self.assertEqual(gr.holds(thread(same_line)), [])
+        # Thematic breaks (`- - -`, `- - - -`, `* * *`, `_ _ _`) do not open a list item, whereas
+        # nested thematic breaks (`- * * *`, `1. * * *`) open only the outer list item and stop
+        # before the inner thematic break.
+        for rule in ("- - -", "- - - -", "* * *", "_ _ _"):
+            with self.subTest(rule=rule):
+                [after] = gr.holds(thread(f"{rule}\n    ```\n{live}\n"))
+                self.assertEqual(after.owner, "rev-1")
+        # `- * * *` opens `- ` at col 2 (not `* ` at col 4): 4-space fence stays fenced, 6-space
+        # does not.
+        self.assertEqual(gr.holds(thread(f"- * * *\n    ```\n    {live}\n    ```\n")), [])
+        [after_nested_bullet] = gr.holds(thread(f"- * * *\n      ```\n{live}\n"))
+        self.assertEqual(after_nested_bullet.owner, "rev-1")
+        # `1. * * *` opens `1. ` at col 3 (not `* ` at col 5): 6-space fence stays fenced, 7-space
+        # does not.
+        self.assertEqual(gr.holds(thread(f"1. * * *\n      ```\n      {live}\n      ```\n")), [])
+        [after_nested_num] = gr.holds(thread(f"1. * * *\n       ```\n{live}\n"))
+        self.assertEqual(after_nested_num.owner, "rev-1")
+        # Linear-time scaling check on long single-line repeated list markers.
+        for payload in (
+                "- " * 50_000 + "x\n" + live + "\n",
+                "* " * 50_000 + "x\n" + live + "\n",
+                "1. " * 30_000 + "x\n" + live + "\n",
+                "- " * 50_000 + "* * *\n" + live + "\n",
+                "- " * 50_000 + "\n" + live + "\n"):
+            with self.subTest(payload=payload[:12]):
+                lines = gr.unfenced_lines(payload)
+                self.assertEqual(lines[-1], (1, live))
 
 
 class ReleaseRecordTests(unittest.TestCase):

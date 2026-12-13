@@ -331,27 +331,19 @@ theorem dstepsF_does (n : List Bool) (sts : List DStep)
         wsum Q (fun o => Φ (gets o)) = ((execAll (lsbValue n) sts (gets W)).map Φ).sum := by
   choose f hf1 hf2 hf3 using fun st W => dstepF_does (θ := θ) n st W
   -- a function of trees
-  classical
-  let F : Tree → Tree → List (A × Tree) := fun t W => if h : ∃ st : DStep,
-      st.tree = t then f h.choose W else []
-  have hF : ∀ st : DStep, ∃ st' : DStep, st'.tree = st.tree ∧ ∀ W, F st.tree W = f st' W := by
-    intro st
-    have h : ∃ st' : DStep, st'.tree = st.tree := ⟨st, rfl⟩
-    exact ⟨h.choose, h.choose_spec, fun W => dite_eq_left h⟩
-  have hinj : ∀ st st' : DStep, st.tree = st'.tree → st = st' := by
+  have hinj : Function.Injective DStep.tree := by
     have hob : ∀ a b : List Bool, ofBits a = ofBits b → a = b := fun a b h => by
       rw [← path_ofBits a, h, path_ofBits]
     intro st st' h
     cases st <;> cases st' <;> simp only [DStep.tree, Tree.cons.injEq, num] at h <;>
-      simp only [reduceCtorEq, false_and, and_false, true_and, ] at h
+      simp only [reduceCtorEq, false_and, and_false, true_and] at h
     · rw [hob _ _ h.1, h.2]
     · rw [hob _ _ h.1, hob _ _ h.2.1, hob _ _ h.2.2.1, h.2.2.2]
     · rw [hob _ _ h.1, hob _ _ h.2]
     · rw [hob _ _ h]
-  have hF' : ∀ (st : DStep) W, F st.tree W = f st W := by
-    intro st W
-    obtain ⟨st', h1, h2⟩ := hF st
-    rw [h2, hinj _ _ h1]
+  let F : Tree → Tree → List (A × Tree) := Function.extend DStep.tree f (fun _ _ => [])
+  have hF' : ∀ (st : DStep) W, F st.tree W = f st W := fun st W =>
+    congrFun (hinj.extend_apply f _ st) W
   have hsum : ∀ (sts : List DStep) (W : Tree) (Φ : (List Bool → Tree) → A),
       wsum (foldW F (sts.map DStep.tree) W) (fun o => Φ (gets o)) =
           ((execAll (lsbValue n) sts (gets W)).map Φ).sum := by
@@ -380,12 +372,8 @@ theorem dstepsF_does (n : List Bool) (sts : List DStep)
       rw [hF'] at hq1
       rw [e, execAll, List.mem_flatMap]
       exact ⟨_, hf2 st W q1 hq1, ih q1.2 r hr⟩
-  let d : Tree → ℕ := fun t => if h : ∃ st : DStep, st.tree = t then c h.choose else 0
-  have hd : ∀ st : DStep, d st.tree = c st := by
-    intro st
-    have h : ∃ st' : DStep, st'.tree = st.tree := ⟨st, rfl⟩
-    have h1 : d st.tree = c h.choose := dite_eq_left h
-    rw [h1, hinj _ _ h.choose_spec]
+  let d : Tree → ℕ := Function.extend DStep.tree c (fun _ => 0)
+  have hd : ∀ st : DStep, d st.tree = c st := hinj.extend_apply c _
   have hfold := foldF_does (f := F) (xs := sts.map DStep.tree) (d := d)
     (Inv := fun ys W => ∃ sts' : List DStep, ys = sts'.map DStep.tree ∧ I sts' (gets W)) hw
     (Gives.quote (θ := θ) (listT (sts.map DStep.tree)) x) (step := dstepF n) (by

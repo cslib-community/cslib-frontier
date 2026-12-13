@@ -16,10 +16,10 @@ import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.Exponential
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Combinatorics.SetFamily.HarrisKleitman
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -219,10 +219,8 @@ theorem card_filter_forall_not_subset_le (x : ℕ → Finset U) (K : ℕ)
     have ih' := ih fun k hk => hx k (Nat.lt_succ_of_lt hk)
     change (#(avoiders x (K + 1)) : ℝ) ≤ _
     rw [hsplit, prod_range_succ, ← mul_assoc]
-    have hsum' : (#((avoiders x K).filter (x K ⊆ ·)) : ℝ) +
-        #((avoiders x K).filter (¬ x K ⊆ ·)) = #(avoiders x K) := by exact_mod_cast hsum
     calc (#((avoiders x K).filter (¬ x K ⊆ ·)) : ℝ)
-        ≤ #(avoiders x K) * (1 - (1 / 2 : ℝ) ^ (#(x K) + 1)) := by nlinarith
+        ≤ #(avoiders x K) * (1 - (1 / 2 : ℝ) ^ (#(x K) + 1)) := by cast_nlinarith
       _ ≤ _ := mul_le_mul_of_nonneg_right ih' hfac
 
 /-! ### Forbidding arbitrary patterns -/
@@ -515,10 +513,10 @@ theorem card_filter_avoidsPatterns_mul_two_pow_le_of_spread (hr : 0 < r)
     (#((univ : Finset (Finset U)).filter (AvoidsPatterns X id β)) : ℝ) * 2 ^ (D + 1) ≤
       2 ^ Fintype.card U := by
   set K := 2 ^ (N + 1) * (D + 1)
-  have hD1 : (1 : ℝ) ≤ D + 1 := by linarith [(Nat.cast_nonneg D : (0 : ℝ) ≤ D)]
+  have hD1 : (1 : ℝ) ≤ D + 1 := by cast_linarith
   have hNr : 2 / r * N ≤ 1 / 2 := by
     rw [div_mul_eq_mul_div, div_le_iff₀ hr]
-    nlinarith [(Nat.cast_nonneg N : (0 : ℝ) ≤ N)]
+    cast_nlinarith
   have hgrow := one_add_pow_le_one_add_two_mul (by positivity) hNr
   have hK : (K : ℝ) * ((1 + 2 / r) ^ N - 1) ≤ 2 ^ N / 2 := by
     have hK0 : (0 : ℝ) ≤ K := by positivity
@@ -536,10 +534,7 @@ theorem card_filter_avoidsPatterns_mul_two_pow_le_of_spread (hr : 0 < r)
         (by exact_mod_cast Nat.one_le_two_pow)
       rw [one_div_pow, one_div] at *
       push_cast at this
-      refine this.trans ?_
-      have h2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp 1]
-      rw [Real.exp_neg, one_div]
-      exact inv_anti₀ (by norm_num) h2
+      exact this.trans Real.exp_neg_one_lt_half.le
     simp only [K, pow_mul]
     exact pow_le_pow_left₀ (by
       have : (1 / 2 : ℝ) ^ (N + 1) ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)

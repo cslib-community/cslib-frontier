@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -21,6 +22,7 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.Through
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Composition of a pseudorandom function with a universal hash function
@@ -112,9 +114,8 @@ noncomputable def hashReduction [Fintype K₁] [Nonempty K₁] (H : K₁ → M �
 /-- `B_F` makes one query per query of `A`. -/
 theorem isQueryBounded_hashReduction [Fintype K₁] [Nonempty K₁] (H : K₁ → M → Y)
     {A : Adversary M Z} {Q : ℕ} (hQ : A.IsQueryBounded Q) :
-    (hashReduction H A).IsQueryBounded Q := by
-  rw [hashReduction, ← Nat.zero_add Q]
-  exact (ProbOracleComp.IsQueryBounded.sample (ProbComp.uniform K₁)).bind fun k =>
+    (hashReduction H A).IsQueryBounded Q :=
+  ProbOracleComp.isCostBounded_sample_bind fun k =>
     hQ.simulate fun m => ProbOracleComp.IsQueryBounded.query (H k m)
 
 /-- The adversary `B'_H` named in (7.20) (p. 263) and constructed in Game 2 (p. 264) of
@@ -151,13 +152,9 @@ theorem eval_realExperiment_hashThenPRF [Fintype K₁] [Nonempty K₁] [Fintype 
     (H : K₁ → M → Y) (F : K₂ → Y → Z) (A : Adversary M Z) :
     ProbComp.eval (realExperiment (hashThenPRF H F) A) =
       ProbComp.eval (realExperiment F (hashReduction H A)) := by
-  rw [eval_realExperiment, eval_realExperiment, hashReduction, ← PMF.uniformOfFintype_prod,
-    PMF.bind_bind]
-  simp only [PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_comm]
-  refine congrArg ((PMF.uniformOfFintype K₂).bind) (funext fun k₂ => ?_)
-  simp only [interp_norm, pmf_norm, ProbComp.eval_uniform, ProbOracleComp.interpret_simulate,
-    hashThenPRF]
+  simp only [eval_realExperiment, hashReduction, interp_norm, pmf_norm, ProbComp.eval_uniform,
+    ProbOracleComp.interpret_simulate, hashThenPRF]
+  relabel_uniform (Equiv.prodComm _ _)
 
 /-- Evaluating a run of `hashReduction H A` samples a uniform hash key and answers `A` with the
 hashed queries forwarded to the underlying oracle `O`. -/
@@ -258,10 +255,9 @@ def collisionDistinguisher [DecidableEq Z] (m₀ m₁ : M) : ProbOracleComp (fun
 /-- `collisionDistinguisher m₀ m₁` makes at most two external queries. -/
 theorem isQueryBounded_collisionDistinguisher [DecidableEq Z] (m₀ m₁ : M) :
     (collisionDistinguisher (Z := Z) m₀ m₁).IsQueryBounded 2 := by
-  rw [collisionDistinguisher]
-  exact ((ProbOracleComp.IsQueryBounded.query m₀).bind fun _ =>
-    (ProbOracleComp.IsQueryBounded.query m₁).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  unfold collisionDistinguisher
+  refine ProbOracleComp.isCostBounded_query_bind fun _ => ?_
+  exact ProbOracleComp.isCostBounded_query_bind fun _ => .pure _ 0
 
 /-- Output distribution of `collisionDistinguisher m₀ m₁` in the real experiment against
 `hashThenPRF H F`. -/

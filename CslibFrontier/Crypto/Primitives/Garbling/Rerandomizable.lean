@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Basic
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -570,8 +570,7 @@ theorem eval_explainGbRealExperiment (rc : G.RandomnessComposition) (hinv : rc.I
   simp only [explainGbRealExperiment, explainGbRealView, explainGbFixedRealView,
     rerandRealExperiment, rerandRealView, explainGbReduction, bind_assoc, pure_bind,
     ProbComp.eval_bind, ProbComp.eval_uniform]
-  relabel_uniform
-      (fun p : G.Coins × G.RerandCoins => (rc.explainGb p.1 p.2, hinv.invRerand p.2)) with p
+  relabel_uniform (fun p => (rc.explainGb p.1 p.2, hinv.invRerand p.2)) with p
   · rintro ⟨r₁, r'₁⟩ ⟨r₂, r'₂⟩ h
     obtain rfl := hinv.invRerand.injective (Prod.mk.inj h).2
     exact Prod.ext ((hinv.explainGb_bijective _).injective (Prod.mk.inj h).1) rfl
@@ -642,8 +641,7 @@ theorem eval_rerandIdealExperiment_explainRerandReductionRight (rc : G.Randomnes
   simp only [rerandIdealExperiment, rerandIdealView, explainRerandReductionRight,
     explainRerandReductionLeft, bind_assoc, pure_bind, ProbComp.eval_bind,
     ProbComp.eval_uniform]
-  relabel_uniform (fun p : G.Coins × G.Coins × G.RerandCoins =>
-    (rc.explainGb p.1 p.2.2, p.2.1, p.2.2)) with p
+  relabel_uniform (fun p => (rc.explainGb p.1 p.2.2, p.2.1, p.2.2)) with p
   · rintro ⟨r₁, t₁, s₁⟩ ⟨r₂, t₂, s₂⟩ h
     simp only [Prod.mk.injEq] at h
     rcases h with ⟨hr, rfl, rfl⟩
@@ -662,18 +660,12 @@ theorem explainRerandAdvantage_le (rc : G.RandomnessComposition) (hinv : rc.Inve
     G.explainRerandAdvantage rc f x D ≤
       G.rerandAdvantage f x (G.explainRerandReductionLeft hinv f D) +
         G.rerandAdvantage f x (G.explainRerandReductionRight f D) := by
-  calc G.explainRerandAdvantage rc f x D
-      ≤ Game.advantage (ProbComp.eval (G.explainRerandRealExperiment rc f x D))
-          (ProbComp.eval (G.rerandIdealExperiment f x (G.explainRerandReductionRight f D))) +
-        Game.advantage
-          (ProbComp.eval (G.rerandIdealExperiment f x (G.explainRerandReductionRight f D)))
-          (ProbComp.eval (G.explainRerandIdealExperiment f x D)) :=
-        Game.advantage_triangle _ _ _
-    _ = _ := by
-        rw [rerandAdvantage, rerandAdvantage, rerandRealExperiment_explainRerandReductionRight,
-          Game.advantage_comm (ProbComp.eval (G.explainRerandIdealExperiment f x D)),
-          eval_explainRerandRealExperiment rc hinv hcomp,
-          eval_rerandIdealExperiment_explainRerandReductionRight rc hinv]
+  unfold explainRerandAdvantage rerandAdvantage
+  rw [rerandRealExperiment_explainRerandReductionRight,
+    eval_explainRerandRealExperiment rc hinv hcomp,
+    eval_rerandIdealExperiment_explainRerandReductionRight rc hinv]
+  game_trans [ProbComp.eval (G.rerandIdealExperiment f x (G.explainRerandReductionLeft hinv f D))]
+    using [le_rfl, le_rfl]
 
 /-! ### Zero error under bijectivity in the second argument -/
 
@@ -684,8 +676,7 @@ theorem eval_rerandRealView (rc : G.RandomnessComposition)
     ProbComp.eval (G.rerandRealView f x) = ProbComp.eval (G.rerandIdealView f x) := by
   simp only [rerandRealView, rerandIdealView, ProbComp.eval_bind, ProbComp.eval_uniform,
     ProbComp.eval_pure]
-  congr 1
-  funext r
+  peel_binds r
   relabel_uniform (rc.explainGb r) with r'
   rw [rc.garble_explainGb]
   dsimp only [rerandGarbled]

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.MerkleDamgard
 public import CslibFrontier.Crypto.Computational.MerkleDamgard.LengthPadding
 import CslibFrontier.Foundations.Data.Nat.Subexponential
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -235,9 +236,7 @@ theorem CompressionFamily.collisionResistant_lengthStrengthenedMD
     rw [BitString.eval_sampleList] at hk
     have hklen : k.length = n := BitString.length_of_mem_support_uniformList hk
     refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pair hp => ?_
-    have hpair_in : ((encProd encUnary encBits) (n, k)).length + 1 = 3 * n + 2 := by
-      simp only [length_encProd, encUnary_apply, encBits_apply, List.length_replicate, hklen]
-      omega
+    have hpair_in : ((encProd encUnary encBits) (n, k)).length + 1 = 3 * n + 2 := by enc_len [hklen]
     have henc := hpair_in ▸ hlen_out (n, k) pair hp
     have hv₁ : validBound n pair.1 = true :=
       decide_eq_true ((length_le_encProd_left encBits encBits pair).trans henc)

@@ -69,6 +69,93 @@ private theorem absorb_le {n c₁ c₂ e₁ e₂ K x : ℕ} (hc : c₁ + c₂ �
     _ ≤ K * ((n + 1) ^ K * 2 ^ x) := Nat.mul_le_mul_right _ hc
     _ = K * (n + 1) ^ K * 2 ^ x := by ring
 
+private theorem ofGuarded_bound
+    {Adm : ℕ → ℕ → ℕ × ExplicitTensorNetwork ℕ → Prop}
+    {guard : ℕ × ExplicitTensorNetwork ℕ → Bool}
+    (hguard : ComputableInPolyTime guard encExplicitRowNetwork encBool)
+    {f : ℕ × (ℕ × ExplicitTensorNetwork ℕ) → ℕ}
+    (fast : NativeCertificate f (encProd encNat encExplicitRowNetwork) encNat)
+    (hcorrect : ∀ P G, guard G = true → f (P, G) = G.2.contraction % 2 ^ P)
+    (hbound : ∀ C D : ℕ, ∃ K : ℕ, ∀ (s P : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ), 2 ≤ s →
+      1 ≤ P → P ≤ D * s → Adm C s G → guard G = true →
+      fast.time (P, G) ≤ K * ((encProd encNat encExplicitRowNetwork (P, G)).length + 1) ^ K *
+          2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) ∧
+        fast.space (P, G) ≤
+          K * ((encProd encNat encExplicitRowNetwork (P, G)).length + 1) ^ K)
+    (hedges : ∀ C s G, Adm C s G → G.2.numEdges ≤ C * s)
+    (hsmall : ∀ C, ∃ s₀, ∀ s G, Adm C s G → guard G = false → s ≤ s₀) (C D : ℕ) :
+    let hguardSnd := hguard.comp (ComputableInPolyTime.snd encNat encExplicitRowNetwork)
+    let cert : NativeCertificate
+        (fun p : ℕ × (ℕ × ExplicitTensorNetwork ℕ) => p.2.2.contraction % 2 ^ p.1)
+        (encProd encNat encExplicitRowNetwork) encNat :=
+      (NativeCertificate.branch (NativeCertificate.ofPolyTime hguardSnd)
+        fast directContractionBinaryCertificate).congr fun p => by
+          split
+          · next h => exact hcorrect p.1 p.2 h
+          · rfl
+    ∃ K : ℕ, ∀ (s P : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ), 2 ≤ s → 1 ≤ P → P ≤ D * s →
+      Adm C s G →
+        cert.time (P, G) ≤ K * ((encProd encNat encExplicitRowNetwork (P, G)).length + 1) ^ K *
+            2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) ∧
+          cert.space (P, G) ≤
+            K * ((encProd encNat encExplicitRowNetwork (P, G)).length + 1) ^ K := by
+  intro hguardSnd
+  have ht := NativeCertificate.ofPolyTime_isPolynomial hguardSnd
+  obtain ⟨ct, dt, hct⟩ := ht.1.exists_le
+  obtain ⟨cs, ds, hcs⟩ := ht.2.exists_le
+  obtain ⟨K₁, hK₁⟩ := hbound C D
+  obtain ⟨K₂, hK₂⟩ := exists_directContractionBinaryCertificate_le
+  obtain ⟨s₀, hs₀⟩ := hsmall C
+  refine ⟨ct + cs + dt + ds + K₁ + K₂ * 2 ^ (C * s₀) + K₂, fun s P G hs hP hPD hA => ?_⟩
+  set K := ct + cs + dt + ds + K₁ + K₂ * 2 ^ (C * s₀) + K₂
+  have hct' := hct (P, G)
+  have hcs' := hcs (P, G)
+  obtain ⟨hdt, hds⟩ := hK₂ (P, G)
+  have hfast := hK₁ s P G hs hP hPD hA
+  set n := (encProd encNat encExplicitRowNetwork (P, G)).length
+  change (NativeCertificate.ofPolyTime hguardSnd).time (P, G) +
+      (if guard G = true then fast.time (P, G)
+        else directContractionBinaryCertificate.time (P, G)) ≤ _ ∧
+    (NativeCertificate.ofPolyTime hguardSnd).space (P, G) +
+      (if guard G = true then fast.space (P, G)
+        else directContractionBinaryCertificate.space (P, G)) ≤ _
+  cases hg : guard G
+  · have hsm := hs₀ s G hA hg
+    have hm : G.2.numEdges ≤ C * s₀ :=
+      (hedges C s G hA).trans (Nat.mul_le_mul_left _ hsm)
+    simp only [Bool.false_eq_true, ite_false]
+    have h2m : 2 ^ G.2.numEdges ≤ 2 ^ (C * s₀) := Nat.pow_le_pow_right (by norm_num) hm
+    have hdt' : directContractionBinaryCertificate.time (P, G) ≤
+        K₂ * 2 ^ (C * s₀) * (n + 1) ^ K₂ * 2 ^ 0 := by
+      refine hdt.trans ?_
+      rw [pow_zero, Nat.mul_one]
+      calc K₂ * (n + 1) ^ K₂ * 2 ^ G.2.numEdges
+          ≤ K₂ * (n + 1) ^ K₂ * 2 ^ (C * s₀) := Nat.mul_le_mul_left _ h2m
+        _ = K₂ * 2 ^ (C * s₀) * (n + 1) ^ K₂ := by ring
+    constructor
+    · have habs := absorb_le (n := n) (c₁ := ct) (c₂ := K₂ * 2 ^ (C * s₀)) (e₁ := dt)
+        (e₂ := K₂) (K := K) (x := 0) (by omega) (by omega) (by omega)
+      have hexp : K * (n + 1) ^ K * 2 ^ 0 ≤
+          K * (n + 1) ^ K * 2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) :=
+        Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) (Nat.zero_le _))
+      omega
+    · exact (Nat.add_le_add hcs' hds).trans
+        (by simpa only [pow_zero, Nat.mul_one] using
+          absorb_le (n := n) (x := 0) (by omega) (by omega) (by omega))
+  · obtain ⟨hft, hfs⟩ := hfast hg
+    simp only [ite_true]
+    constructor
+    · have hx : K₁ * s / Nat.sqrt (Nat.log 2 s) ≤ K * s / Nat.sqrt (Nat.log 2 s) :=
+        Nat.div_le_div_right (Nat.mul_le_mul_right _ (by omega))
+      have hft' : fast.time (P, G) ≤ K₁ * (n + 1) ^ K₁ * 2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) :=
+        hft.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) hx))
+      have habs := absorb_le (n := n) (c₁ := ct) (c₂ := K₁) (e₁ := dt) (e₂ := K₁) (K := K)
+        (x := K * s / Nat.sqrt (Nat.log 2 s)) (by omega) (by omega) (by omega)
+      omega
+    · exact (Nat.add_le_add hcs' hfs).trans
+        (by simpa only [pow_zero, Nat.mul_one] using
+          absorb_le (n := n) (x := 0) (by omega) (by omega) (by omega))
+
 /-- **A contraction algorithm from a guarded fast algorithm.** Let `fast` compute the contraction
 modulo `2 ^ P` on the networks passing a polynomial-time `guard`, within the interface's bounds on
 the admissible ones. If admissible networks have at most `C s` edges, and for each `C` the
@@ -98,79 +185,6 @@ noncomputable def ContractionAlgorithm.ofGuarded
         split
         · next h => exact hcorrect p.1 p.2 h
         · rfl
-  bound C D := by
-    have ht := NativeCertificate.ofPolyTime_isPolynomial
-      (hguard.comp (ComputableInPolyTime.snd encNat encExplicitRowNetwork))
-    obtain ⟨ct, dt, hct⟩ := ht.1.exists_le
-    obtain ⟨cs, ds, hcs⟩ := ht.2.exists_le
-    obtain ⟨K₁, hK₁⟩ := hbound C D
-    obtain ⟨K₂, hK₂⟩ := exists_directContractionBinaryCertificate_le
-    obtain ⟨s₀, hs₀⟩ := hsmall C
-    refine ⟨ct + cs + dt + ds + K₁ + K₂ * 2 ^ (C * s₀) + K₂, fun s P G hs hP hPD hA => ?_⟩
-    set K := ct + cs + dt + ds + K₁ + K₂ * 2 ^ (C * s₀) + K₂
-    have hct' := hct (P, G)
-    have hcs' := hcs (P, G)
-    obtain ⟨hdt, hds⟩ := hK₂ (P, G)
-    have hfast : guard G = true →
-        fast.time (P, G) ≤ K₁ * ((encProd encNat encExplicitRowNetwork (P, G)).length + 1) ^ K₁ *
-            2 ^ (K₁ * s / Nat.sqrt (Nat.log 2 s)) ∧
-          fast.space (P, G) ≤
-            K₁ * ((encProd encNat encExplicitRowNetwork (P, G)).length + 1) ^ K₁ :=
-      hK₁ s P G hs hP hPD hA
-    set n := (encProd encNat encExplicitRowNetwork (P, G)).length
-    change (NativeCertificate.ofPolyTime
-        (hguard.comp (ComputableInPolyTime.snd encNat encExplicitRowNetwork))).time (P, G) +
-        (if guard G = true then fast.time (P, G)
-          else directContractionBinaryCertificate.time (P, G)) ≤ _ ∧
-      (NativeCertificate.ofPolyTime
-        (hguard.comp (ComputableInPolyTime.snd encNat encExplicitRowNetwork))).space (P, G) +
-        (if guard G = true then fast.space (P, G)
-          else directContractionBinaryCertificate.space (P, G)) ≤ _
-    have hpowK {e : ℕ} (he : e ≤ K) : (n + 1) ^ e ≤ (n + 1) ^ K := by gcongr
-    cases hg : guard G
-    · -- The guard fails: `s ≤ s₀`, so direct summation costs a constant factor.
-      have hsm := hs₀ s G hA hg
-      have hm : G.2.numEdges ≤ C * s₀ :=
-        (hedges C s G hA).trans (Nat.mul_le_mul_left _ hsm)
-      simp only [Bool.false_eq_true, ite_false]
-      have h2m : 2 ^ G.2.numEdges ≤ 2 ^ (C * s₀) := Nat.pow_le_pow_right (by norm_num) hm
-      have hdt' : directContractionBinaryCertificate.time (P, G) ≤
-          K₂ * 2 ^ (C * s₀) * (n + 1) ^ K₂ * 2 ^ 0 := by
-        refine hdt.trans ?_
-        rw [pow_zero, Nat.mul_one]
-        calc K₂ * (n + 1) ^ K₂ * 2 ^ G.2.numEdges
-            ≤ K₂ * (n + 1) ^ K₂ * 2 ^ (C * s₀) := Nat.mul_le_mul_left _ h2m
-          _ = K₂ * 2 ^ (C * s₀) * (n + 1) ^ K₂ := by ring
-      constructor
-      · have habs := absorb_le (n := n) (c₁ := ct) (c₂ := K₂ * 2 ^ (C * s₀)) (e₁ := dt)
-          (e₂ := K₂) (K := K) (x := 0) (by omega) (by omega) (by omega)
-        have hexp : K * (n + 1) ^ K * 2 ^ 0 ≤
-            K * (n + 1) ^ K * 2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) :=
-          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) (Nat.zero_le _))
-        have := hdt'
-        omega
-      · have h1 := Nat.mul_le_mul_left cs (hpowK (show ds ≤ K by omega))
-        have h2 := Nat.mul_le_mul_left K₂ (hpowK (show K₂ ≤ K by omega))
-        have h3 : (cs + K₂) * (n + 1) ^ K ≤ K * (n + 1) ^ K :=
-          Nat.mul_le_mul_right _ (by omega)
-        have e : (cs + K₂) * (n + 1) ^ K = cs * (n + 1) ^ K + K₂ * (n + 1) ^ K := by ring
-        omega
-    · -- The guard holds: the fast bound.
-      obtain ⟨hft, hfs⟩ := hfast hg
-      simp only [ite_true]
-      constructor
-      · have hx : K₁ * s / Nat.sqrt (Nat.log 2 s) ≤ K * s / Nat.sqrt (Nat.log 2 s) :=
-          Nat.div_le_div_right (Nat.mul_le_mul_right _ (by omega))
-        have hft' : fast.time (P, G) ≤ K₁ * (n + 1) ^ K₁ * 2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) :=
-          hft.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) hx))
-        have habs := absorb_le (n := n) (c₁ := ct) (c₂ := K₁) (e₁ := dt) (e₂ := K₁) (K := K)
-          (x := K * s / Nat.sqrt (Nat.log 2 s)) (by omega) (by omega) (by omega)
-        omega
-      · have h1 := Nat.mul_le_mul_left cs (hpowK (show ds ≤ K by omega))
-        have h2 := Nat.mul_le_mul_left K₁ (hpowK (show K₁ ≤ K by omega))
-        have h3 : (cs + K₁) * (n + 1) ^ K ≤ K * (n + 1) ^ K :=
-          Nat.mul_le_mul_right _ (by omega)
-        have e : (cs + K₁) * (n + 1) ^ K = cs * (n + 1) ^ K + K₁ * (n + 1) ^ K := by ring
-        omega
+  bound := ofGuarded_bound hguard fast hcorrect hbound hedges hsmall
 
 end Cslib.Complexity.CountingSimulation

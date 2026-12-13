@@ -9,13 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeComposition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Primitives
-import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import Cslib.Computability.Machines.Turing.MultiTape.Combinators.Id
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Degree-one certificates from finite transducers

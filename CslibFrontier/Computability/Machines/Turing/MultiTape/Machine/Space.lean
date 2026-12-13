@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.FiniteConfiguration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 public import Cslib.Computability.Machines.Turing.MultiTape.TapeLemmas
 public import Mathlib.Logic.Relation
 
@@ -78,8 +79,8 @@ theorem visitedByTapeHead_singleton (c : Cfg k Symbol State input) (i : Fin k) :
 the heads at `0`, the last head position and every non-blank cell of a tape are smaller in absolute
 value than the number of cells the tape's head has visited. -/
 theorem natAbs_lt_spaceUsedByTape (p : ntm.RunPath input)
-    (hblank : ∀ i z, p.head.workTapes i z = none) (hpos : ∀ i, p.head.workTapePos i = 0)
-    (i : Fin k) :
+    (i : Fin k)
+    (hblank : ∀ z, p.head.workTapes i z = none) (hpos : p.head.workTapePos i = 0) :
     (p.last.workTapePos i).natAbs < p.spaceUsedByTape i ∧
       ∀ z, p.last.workTapes i z ≠ none → z.natAbs < p.spaceUsedByTape i := by
   have boundOfVisit {z : ℤ} (hz : z ∈ p.visitedByTapeHead i) :
@@ -142,45 +143,26 @@ namespace Turing.MultiTapeNTM
 /-- The summary of an output word for acceptance: empty, exactly `[true]`, or `[false]` for every
 other word. -/
 def outputClass (word : List Bool) : List Bool :=
-  if word = [] then [] else if word = [true] then [true] else [false]
+  (OutputSummary.ofList word).toList
 
 /-- The empty word is its own summary. -/
 @[simp] theorem outputClass_nil : outputClass [] = [] := rfl
 
 /-- The summary is `[true]` exactly for the word `[true]`. -/
 theorem outputClass_eq_true_iff {word : List Bool} : outputClass word = [true] ↔ word = [true] := by
-  unfold outputClass
-  split_ifs <;> simp_all
-
-/-- Words of at least two symbols are summarized as `[false]`. -/
-theorem outputClass_of_two_le {word : List Bool} (h : 2 ≤ word.length) :
-    outputClass word = [false] := by
-  have h₁ : word ≠ [] := by rintro rfl; simp at h
-  have h₂ : word ≠ [true] := by rintro rfl; simp at h
-  simp only [outputClass, h₁, h₂, ↓reduceIte]
-
-/-- Nonempty words have a summary of one symbol. -/
-theorem length_outputClass_cons (a : Bool) (word : List Bool) :
-    (outputClass (a :: word)).length = 1 := by
-  unfold outputClass
-  split_ifs <;> simp_all
+  rw [outputClass]
+  refine Iff.trans ?_ OutputSummary.ofList_eq_accept_iff
+  cases OutputSummary.ofList word <;> decide
 
 /-- **The summary is a congruence for appending a symbol.** -/
 theorem outputClass_append (word : List Bool) (symbol : Option Bool) :
     outputClass (outputClass word ++ symbol.toList) = outputClass (word ++ symbol.toList) := by
-  rcases symbol with _ | b
-  · simp only [Option.toList_none, List.append_nil]
-    unfold outputClass
-    split_ifs <;> simp_all
-  · rcases word with _ | ⟨a, word⟩
-    · rfl
-    · rw [outputClass_of_two_le (by simp [length_outputClass_cons]),
-        outputClass_of_two_le (by simp)]
+  simp only [outputClass, OutputSummary.ofList_append, OutputSummary.ofList_toList]
 
 /-- The summary has at most one symbol. -/
 theorem length_outputClass_le (word : List Bool) : (outputClass word).length ≤ 1 := by
   unfold outputClass
-  split_ifs <;> simp
+  cases OutputSummary.ofList word <;> decide
 
 section Views
 
@@ -316,8 +298,8 @@ section Size
 
 /-- A tape representing contents whose head and non-blank cells lie at distance less than `s` from
 `0` is stored in at most `4 * s + 1` cells relative to its head. -/
-theorem _root_.Cslib.Turing.BiTape.Represents.spaceUsed_le {tape : BiTape Bool}
-    {contents : ℤ → Option Bool} {head : ℤ} (h : tape.Represents contents head) {s : ℕ}
+theorem _root_.Cslib.Turing.BiTape.Represents.spaceUsed_le {Symbol : Type*} {tape : BiTape Symbol}
+    {contents : ℤ → Option Symbol} {head : ℤ} (h : tape.Represents contents head) {s : ℕ}
     (hhead : head.natAbs < s) (hcells : ∀ z, contents z ≠ none → z.natAbs < s) :
     tape.spaceUsed ≤ 4 * s + 1 := by
   have hblank (z : ℤ) (hz : s ≤ z.natAbs) : contents z = none := by grind
@@ -357,8 +339,8 @@ theorem length_encFiniteCfg_le {s : ℕ} (hs : ntm.RunsInSpace input s)
     have hle : RunPath.spaceUsedByTape p.toRunPath tape ≤ s :=
       (Finset.single_le_sum (f := fun i => RunPath.spaceUsedByTape p.toRunPath i)
         (fun _ _ => Nat.zero_le _) (Finset.mem_univ tape)).trans hspace
-    obtain ⟨hhead, hcells⟩ := RunPath.natAbs_lt_spaceUsedByTape p.toRunPath
-      (fun i z => by rw [p.head_eq]; rfl) (fun i => by rw [p.head_eq]; rfl) tape
+    obtain ⟨hhead, hcells⟩ := RunPath.natAbs_lt_spaceUsedByTape p.toRunPath tape
+      (fun z => by rw [p.head_eq]; rfl) (by rw [p.head_eq]; rfl)
     exact (hrep.workTapes tape).spaceUsed_le (hhead.trans_le hle)
       fun z hz => (hcells z hz).trans_le hle
   have hwork : (MultiTapeTM.encPi (MultiTapeTM.encBiTape MultiTapeTM.encBool)

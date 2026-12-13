@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.ToCNF
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -36,7 +37,7 @@ certificates serve both exact counting and approximation-preserving reductions.
   relation alphabet.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
@@ -44,7 +45,7 @@ open Cslib.Logic.PL Turing.MultiTapeTM
 
 /-- Binary encoding of a constraint `⟨R, vs⟩ : Constraint Rel V`: the encoded pair of its relation
 symbol and its scope. -/
-def encConstraint {Rel V : Type} (encRel : Rel ↪ List Bool) (encV : V ↪ List Bool) :
+@[expose] def encConstraint {Rel V : Type} (encRel : Rel ↪ List Bool) (encV : V ↪ List Bool) :
     Constraint Rel V ↪ List Bool :=
   encOfEquiv Constraint.equivProd (encProd encRel (encList encV))
 

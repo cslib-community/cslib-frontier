@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.ZMod.Basic
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Converse reduction from unit RSA to full RSA (Exercises 10.25–10.26)
@@ -96,9 +97,7 @@ theorem succProbability_rsaInversionGame_le_of_nonUnitFrac_le
         let x' ← (A n desc.publicKey (desc.publicKey.eval x)).eval
         pure (decide (x' = x))) =
         (PMF.uniformOfFintype (ZMod desc.modulus)).bind k := by
-      change (PMF.uniformOfFintype (Fin desc.modulus)).bind _ = _
-      rw [← PMF.uniformOfFintype_map_equiv (ZMod.finEquiv desc.modulus).symm.toEquiv, PMF.bind_map]
-      rfl
+      relabel_uniform (ZMod.finEquiv desc.modulus).symm.toEquiv
     have h2 : (do
         let x ← PMF.uniformOfFintype (ZMod desc.modulus)ˣ
         let x' ← (A n desc.publicKey (desc.publicKey.eval (desc.unitResidue x))).eval

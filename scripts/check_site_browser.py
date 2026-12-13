@@ -1116,7 +1116,7 @@ def build_fixture(output: Path, repo: Path = DEFAULT_REPO) -> Path:
             ],
         )
         for cmd in commands:
-            subprocess.run(cmd, check=True)
+            subprocess.run(cmd, check=True, timeout=300)
     return output
 
 
@@ -1242,7 +1242,7 @@ def audit_with_playwright(
     timeout_seconds: float = 30.0,
 ) -> list[Finding]:
     """Audit ``pages`` across ``viewports`` using Playwright Chromium over ``http://127.0.0.1``."""
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
     findings: list[Finding] = []
     timeout_ms = int(timeout_seconds * 1000)
@@ -1282,7 +1282,8 @@ def audit_with_playwright(
                                     page.wait_for_load_state(
                                         "networkidle", timeout=min(timeout_ms, 5000)
                                     )
-                                except Exception:
+                                except (PlaywrightTimeoutError, TimeoutError):
+                                    # Pages with periodic timers may not reach networkidle.
                                     pass
                                 page.evaluate(
                                     "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"

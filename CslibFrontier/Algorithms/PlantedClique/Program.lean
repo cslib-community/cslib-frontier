@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.PlantedClique.Selection
 public import CslibFrontier.Computability.PolyTime.Int.MatrixPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # A uniform program for spectral planted-clique recovery
@@ -120,44 +117,25 @@ private theorem computableInPolyTime_columnCodes :
   unfold columnCodes
   fun_prop
 
+@[local fun_prop]
 private theorem computableInPolyTime_squaredNorm :
     ComputableInPolyTime squaredNorm (encList encIntBin) encIntBin := by
-  unfold squaredNorm
-  fun_prop
+  polytime [squaredNorm]
 
+@[local fun_prop]
 private theorem computableInPolyTime_growthTest :
     ComputableInPolyTime (fun p : RecoveryInput × ColumnCode => growthTest p.1 p.2)
       (encProd encRecoveryInput encColumnCode) encBool := by
-  have hk : ComputableInPolyTime (fun p : RecoveryInput × ColumnCode => (p.1.cliqueSize : ℤ))
-      (encProd encRecoveryInput encColumnCode) encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp
-      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-  have hrows := RecoveryInput.computableInPolyTime_signedRows.comp
-    (ComputableInPolyTime.fst encRecoveryInput encColumnCode)
-  have hnv := computableInPolyTime_squaredNorm.comp (show ComputableInPolyTime
-    (fun p : RecoveryInput × ColumnCode => IntTable.powerColumn p.1.signedRows p.2.steps p.2.seed)
-    (encProd encRecoveryInput encColumnCode) (encList encIntBin) by fun_prop)
-  have hnw := computableInPolyTime_squaredNorm.comp (show ComputableInPolyTime
-    (fun p : RecoveryInput × ColumnCode =>
-      IntTable.powerColumn p.1.signedRows (p.2.steps + 1) p.2.seed)
-    (encProd encRecoveryInput encColumnCode) (encList encIntBin) by fun_prop)
-  unfold growthTest
-  dsimp only
-  simp only [Bool.decide_and]
-  fun_prop
+  have _ := RecoveryInput.computableInPolyTime_signedRows
+  polytime [growthTest]
 
 /-- One native polynomial-time machine computes the complete search vector for every dense
 input. In particular, its dimension is not fixed before the machine is chosen. -/
 @[fun_prop] theorem computableInPolyTime_recoveredIntegerVector :
     ComputableInPolyTime recoveredIntegerVector encRecoveryInput (encList encIntBin) := by
-  unfold recoveredIntegerVector
-  apply ComputableInPolyTime.optionElimWithInput
-  · exact ComputableInPolyTime.findWithInput
-      (computableInPolyTime_columnCodes.comp (by fun_prop)) computableInPolyTime_growthTest
-  · fun_prop
-  · have hrows := RecoveryInput.computableInPolyTime_signedRows.comp
-      (ComputableInPolyTime.fst encRecoveryInput encColumnCode)
-    fun_prop
+  have _ := computableInPolyTime_columnCodes
+  have _ := RecoveryInput.computableInPolyTime_signedRows
+  polytime [recoveredIntegerVector]
 
 /-- Recover a list of vertex identifiers from a dense input by exact integer powers, stable
 coordinate selection, and degree cleanup. -/

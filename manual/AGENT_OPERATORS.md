@@ -182,9 +182,8 @@ Make the scope and authority clear. A coordinator request can say:
 > non-author review for your own changes. Report what landed, remaining objectives and blockers.
 
 If you run several coordinators, name one existing coordinator the tender: it reviews, fixes and
-queues work in flight and starts no long program of its own. Its priorities, and the ceiling on
-each fleet's unfinished pull requests, are in
-[Backpressure and tending](../policy/workflow.md#backpressure-and-tending). When filling a fleet's
+queues work in flight and starts no long program of its own. Its priorities are in
+[Tending](../policy/workflow.md#tending). When filling a fleet's
 [improvement share](../policy/workflow.md#improvement-share), coordinators can draw refactoring
 tasks from [long-proof triage](../policy/workflow.md#targeting-long-proofs) using
 `scripts/proof_lengths.py --path CslibFrontier/<Area> --top 30`.

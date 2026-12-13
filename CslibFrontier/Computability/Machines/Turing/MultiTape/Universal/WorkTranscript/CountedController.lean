@@ -67,7 +67,7 @@ public theorem ReadLookupAppendTapes.guess_not_mem_append {K g s f r : ℕ}
 /-- Put the scanner and encoder in fresh slots and share their decoded payload with the
 lookup key and the writer's read field. -/
 public def ReadLookupAppendTapes.standard (g s f r : ℕ) :
-    ReadLookupAppendTapes ((s + f + r + 18) + (g + 7)) g s f r := by
+    ReadLookupAppendTapes ((s + f + r + 18) + (g + 7)) g s f r :=
   let k := s + f + r + 18
   let base := LookupAppendTapes.standard s f r
   let old : Fin k ↪ Fin (k + (g + 7)) := Fin.castAddEmb (g + 7)
@@ -79,49 +79,40 @@ public def ReadLookupAppendTapes.standard (g s f r : ℕ) :
   let suffix : Fin 3 ↪ Fin (k + (g + 7)) := (⟨![5, 0, 6], by decide⟩ : Fin 3 ↪ Fin 7).trans fixed
   have separate (i : Fin k) (j : Fin (g + 7)) : old i ≠ fresh j := Fin.castAdd_ne_natAdd i j
   let fields : Fin 4 ↪ Fin (k + (g + 7)) :=
-    Fin.Embedding.cons suffix (a := old (base.key 3)) (by
-      rintro ⟨i, hi⟩
-      exact separate _ _ hi.symm)
-  refine {
-    append := base.extendTapes old
+    Fin.Embedding.cons suffix (a := old (base.key 3)) fun ⟨_, hi⟩ => separate _ _ hi.symm
+  { append := base.extendTapes old
     guess := scanner
     decoder := encode
     decoded := fields
     decoderSource := rfl
     splitterSource := rfl
-    decoderGuessFrame := ?_
-    decoderAppendFrame := ?_
-    splitterGuessFrame := ?_
-    readTarget := rfl
-    readFrame := ?_ }
-  · rintro i hi ⟨j, hj⟩
-    have he := fresh.injective hj
-    have hv := congrArg Fin.val he
-    have hib := i.isLt
-    fin_cases j
-    · change g + 3 = i.val at hv
-      omega
-    · change g + 4 = i.val at hv
-      omega
-    · exact hi (Fin.ext hv.symm)
-  · intro i hi
-    obtain ⟨j, hj⟩ := base.registers_extendTapes old hi
-    exact separate j _ hj
-  · rintro i ⟨j, hj⟩
-    refine Fin.cases ?_ (fun u => ?_) i hj
-    · exact fun h => separate _ _ h.symm
-    · intro h
+    decoderGuessFrame := by
+      rintro i hi ⟨j, hj⟩
+      have hv := congrArg Fin.val (fresh.injective hj)
+      have hib := i.isLt
+      fin_cases j
+      · change g + 3 = i.val at hv
+        omega
+      · change g + 4 = i.val at hv
+        omega
+      · exact hi (Fin.ext hv.symm)
+    decoderAppendFrame := fun _ hi =>
+      let ⟨j, hj⟩ := base.registers_extendTapes old hi
+      separate j _ hj
+    splitterGuessFrame := by
+      rintro i ⟨j, hj⟩
+      refine Fin.cases (fun h => separate _ _ h.symm) (fun u h => ?_) i hj
       have hh := fixed.injective h
       fin_cases j <;> fin_cases u <;> exact (by decide : _ ≠ _) hh
-  · intro i hi
-    obtain ⟨i, hprotected, rfl⟩ := base.readFrame_extendTapes old hi
-    refine ⟨fun ⟨j, hj⟩ => separate _ _ hj.symm, ?_⟩
-    rintro ⟨j, hj⟩
-    refine Fin.cases ?_ (fun u => ?_) j hj
-    · intro h
+    readTarget := rfl
+    readFrame := by
+      intro i hi
+      obtain ⟨i, hprotected, rfl⟩ := base.readFrame_extendTapes old hi
+      refine ⟨fun ⟨j, hj⟩ => separate _ _ hj.symm, ?_⟩
+      rintro ⟨j, hj⟩
+      refine Fin.cases (fun h => ?_) (fun _ h => separate _ _ h.symm) j hj
       rw [← old.injective h] at hprotected
-      exact LookupAppendTapes.standard_readFrame s f r hprotected
-    · exact fun h => separate _ _ h.symm
+      exact LookupAppendTapes.standard_readFrame s f r hprotected }
 
 /-- Mounting the standard lookup controller preserves its recurring layout. -/
 public theorem ReadLookupAppendTapes.standard_repeatSeparate (g s f r : ℕ) :

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.QuantumMatrices
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockEmbedding
+import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 
 /-!
 # Block division and rank specialization
@@ -185,11 +186,8 @@ theorem rank_gap (φ : D →+* Matrix κ κ E) (A : Matrix m m D) :
   have hdim := LinearMap.finrank_le_finrank_of_injective
     (f := (kernelRows φ v).codRestrict _ (kernelRows_mem φ A v hv))
     fun _ _ h => kernelRows_injective φ v hv0 (congrArg Subtype.val h)
-  have hrank := (blockEmbedding φ A).vecMulLinear.finrank_range_add_finrank_ker
-  have heq : finrank E (blockEmbedding φ A).vecMulLinear.range =
-      (blockEmbedding φ A).rank := by
-    rw [← Matrix.mulVecLin_transpose, Matrix.finrank_range_mulVecLin, Matrix.rank_transpose]
-  rw [heq] at hrank
+  have hrank := Matrix.rank_add_finrank_ker_mulVecLin (blockEmbedding φ A)ᵀ
+  rw [Matrix.rank_transpose, Matrix.mulVecLin_transpose] at hrank
   simp only [Module.finrank_pi, Fintype.card_prod] at hdim hrank
   omega
 

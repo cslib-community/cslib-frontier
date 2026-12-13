@@ -51,6 +51,9 @@ Each hop is then a single-session experiment in which the environment also has d
   `Cslib.Crypto.Protocols.SSP.advantage_parFinDep_le_sum`: the multi-session hybrid bounds.
 * `Cslib.Crypto.Protocols.SSP.advantage_globalWorld_hybridFamily_succ`,
   `Cslib.Crypto.Protocols.SSP.advantage_globalWorld_le_sum`: the same with a global package.
+* `Cslib.Crypto.Protocols.SSP.isBounded_globalReduction`,
+  `Cslib.Crypto.Protocols.SSP.isQueryBounded_globalDistinguisher`: call-budget bounds `m * t + 1`
+  and `m * t + 1 + qA * (m * t + 2)` for `globalReduction` and `globalDistinguisher`.
 
 ## References
 
@@ -634,6 +637,42 @@ theorem advantage_globalWorld_le_sum {m : ℕ} (real ideal : Fin m → Machine I
   simp only [hybridFamily_zero, hybridFamily_self, ← Fin.sum_univ_eq_sum_range] at h
   exact h.trans_eq
     (Finset.sum_congr rfl fun j _ => advantage_globalWorld_hybridFamily_succ real ideal G A j)
+
+/-- The global-setup hybrid reduction for session `j₀` of `m` sessions, each with call budget `t`,
+has call budget `m * t + 1`. -/
+theorem isBounded_globalReduction {m : ℕ} (j₀ : Fin m)
+    (F : {j : Fin m // j ≠ j₀} → Machine I E) {t : ℕ}
+    (hF : ∀ j, (F j).IsBounded t) : (globalReduction j₀ F).IsBounded (m * t + 1) := by
+  refine ⟨(OracleComp.isCostBounded_pi fun j => ?_).mono (Nat.le_succ _), fun q r => ?_⟩
+  · by_cases h : j = j₀
+    · rw [dite_eq_left h]; exact .pure _ _
+    · rw [dite_eq_right h]; exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (hF ⟨j, h⟩).1
+  · rcases q with ⟨j, e⟩ | i
+    · by_cases h : j = j₀
+      · simp only [globalReduction, h, ↓reduceDIte, StateT.run]
+        exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          ((OracleComp.IsCostBounded.query _).mono (by omega))
+      · simp only [globalReduction, h, ↓reduceDIte, StateT.run]
+        exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          ((Machine.isQueryBounded_liftRightProgram E ((hF ⟨j, h⟩).2 e (r j h))).mono
+            (by have := Nat.le_mul_of_pos_left t j₀.pos; omega))
+    · simp only [globalReduction, StateT.run]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.IsCostBounded.query _).mono (by omega))
+
+/-- The single-session distinguisher of hop `j₀` sharing a global package `G` has query budget
+`m * t + 1 + qA * (m * t + 2)`. -/
+theorem isQueryBounded_globalDistinguisher {m : ℕ} (real ideal : Fin m → Machine I E)
+    {A : ProbOracleComp (sessionSpec m E ⊕ₒ I) Bool} (j₀ : Fin m) {t qA : ℕ}
+    (hreal : ∀ j, (real j).IsBounded t) (hideal : ∀ j, (ideal j).IsBounded t)
+    (hA : OracleComp.IsQueryBounded A qA) :
+    OracleComp.IsQueryBounded (globalDistinguisher real ideal A j₀)
+      (m * t + 1 + qA * (m * t + 2)) := by
+  have hb := Machine.isQueryBounded_link
+    (isBounded_globalReduction j₀ (fun i => Game.hybridFamily real ideal j₀.val i.val) fun j => by
+      dsimp only [Game.hybridFamily]
+      split_ifs <;> [exact hideal j.val; exact hreal j.val]) hA
+  exact hb.mono (le_of_eq (by ring))
 
 end Global
 

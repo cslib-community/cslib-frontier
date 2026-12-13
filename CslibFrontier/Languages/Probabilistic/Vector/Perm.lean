@@ -21,6 +21,8 @@ invariant under pulling out one coordinate (`eval_pi_succAbove`) and arbitrary e
 
 * `Cslib.ProbComp.eval_pi_succAbove`: pull coordinate `j` out before the remaining `j.succAbove`
   coordinates.
+* `Cslib.ProbComp.eval_replicateFin_insertNth`: sample one coordinate of a homogeneous tuple
+  first and insert it into the remaining tuple.
 * `Cslib.ProbComp.eval_pi_fin_equiv`: invariance of `ProbComp.eval (OracleComp.pi p)` under
   arbitrary equivalences `e : Fin m₁ ≃ Fin m₂`.
 * `Cslib.ProbComp.eval_pi_subst`: transport `ProbComp.eval (OracleComp.pi fun k => f (g₁ k))`
@@ -94,6 +96,22 @@ theorem eval_pi_succAbove {n : ℕ} {α : Fin (n + 1) → Type}
           simp only [Fin.succAbove, Fin.lt_def, Fin.val_castSucc, Fin.val_succ,
             Nat.succ_lt_succ_iff, Fin.cons_succ]; split_ifs <;> rfl))
       exact eval_pi_succAbove_step p k (ih (fun i => p i.succ) k) k.succ.succAbove hf
+
+/-- Sample any coordinate of a homogeneous finite tuple first, then sample and insert
+the remaining coordinates indexed by its `succAbove` map. -/
+theorem eval_replicateFin_insertNth {α : Type} {count : ℕ}
+    (slot : Fin (count + 1)) (sample : ProbComp α) :
+    ProbComp.eval (OracleComp.replicateFin (count + 1) sample) =
+      sample.eval.bind fun k =>
+        (ProbComp.eval (OracleComp.replicateFin count sample)).map (slot.insertNth k) := by
+  have h := congrArg (PMF.map fun p : α × (Fin count → α) =>
+      slot.insertNth (α := fun _ => α) p.1 p.2)
+    (ProbComp.eval_pi_succAbove (fun _ => sample) slot)
+  have hinsert : (fun keys : Fin (count + 1) → α =>
+      slot.insertNth (keys slot) (fun i => keys (slot.succAbove i))) = id :=
+    funext (Fin.insertNth_self_removeNth slot)
+  simpa only [PMF.map_comp, Function.comp_def, PMF.map_bind, ← OracleComp.replicateFin_eq_pi,
+    hinsert, PMF.map_id] using h
 
 private theorem eval_pi_fin_equiv_succ_aux {n : ℕ} {α : Fin (n + 1) → Type}
     (p : (i : Fin (n + 1)) → ProbComp (α i)) (σ : Equiv.Perm (Fin (n + 1)))

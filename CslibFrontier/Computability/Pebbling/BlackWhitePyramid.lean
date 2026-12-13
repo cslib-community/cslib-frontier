@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Pebbling.BlackWhite
 public import CslibFrontier.Computability.Pebbling.Pyramid
 import CslibFrontier.Computability.Pebbling.BlackWhiteSliding
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -175,16 +176,8 @@ private theorem card_ltLevel_add_geLevel {h : ℕ} (S : Finset (PyramidVertex h)
     Finset.card_filter_add_card_filter_not (s := S) fun v => v.level < k
 
 private theorem card_leLevel_succ {h : ℕ} (S : Finset (PyramidVertex h)) (k : ℕ) :
-    (leLevel S (k + 1)).card = (leLevel S k).card + (atLevel S (k + 1)).card := by
-  have h1 : leLevel S k ∪ atLevel S (k + 1) = leLevel S (k + 1) := by
-    ext v; by_cases hv : v ∈ S; · simp [leLevel, atLevel, hv]; omega
-    · simp [leLevel, atLevel, hv]
-  have h2 : Disjoint (leLevel S k) (atLevel S (k + 1)) := by
-    rw [Finset.disjoint_left]
-    intro v hv1 hv2
-    simp only [leLevel, atLevel, Finset.mem_filter] at hv1 hv2
-    omega
-  rw [← h1, Finset.card_union_of_disjoint h2]
+    (leLevel S (k + 1)).card = (leLevel S k).card + (atLevel S (k + 1)).card :=
+  Finset.card_filter_eq_add S (fun _ _ => by omega) (fun _ _ _ _ => by omega)
 
 open Classical in
 /-- The set of vertices of `Π_h` blocked (hidden from all sources) by `X`. -/
@@ -912,9 +905,7 @@ private theorem klawe_measure_replace_comp {h : ℕ} {U U_K Y_K : Finset (Pyrami
   let U_rest := U \ U_K
   let U' := Y_K ∪ U_rest
   have hdisj_UK : Disjoint U_K U_rest := Finset.disjoint_sdiff
-  have hU_split : U = U_K ∪ U_rest := (Finset.union_sdiff_of_subset hUK_sub).symm
-  have hUcard : U.card = U_K.card + U_rest.card := by
-    rw [hU_split, Finset.card_union_of_disjoint hdisj_UK]
+  have hUcard : U.card = U_K.card + U_rest.card := by finset_card [U, U_K]
   have hgeU_split : ∀ {m : ℕ}, m ≤ ℓ_K →
       (geLevel U m).card = U_K.card + (geLevel U_rest m).card ∧ (geLevel U m).Nonempty := by
     intro m hm
@@ -942,9 +933,8 @@ private theorem klawe_measure_replace_comp {h : ℕ} {U U_K Y_K : Finset (Pyrami
         ext x
         simp only [geLevel, U', Finset.mem_filter, Finset.mem_union]
         tauto
-      have h2 : Disjoint (geLevel Y_K v.level) (geLevel U_rest v.level) :=
-        hdisj_YU.mono (Finset.filter_subset _ _) (Finset.filter_subset _ _)
-      rw [h1, Finset.card_union_of_disjoint h2]
+      rw [h1]
+      finset_card [geLevel, Y_K, U_rest, geLevel Y_K v.level, geLevel U_rest v.level]
     by_cases hvl : v.level ≤ ℓ_K
     · have hgeY : geLevel Y_K v.level = Y_K := by
         ext x
@@ -1498,10 +1488,8 @@ private theorem klaweMeasurePos_slideBlack {h s : ℕ} {B : Finset (PyramidVerte
               h.elim (fun rfl => .inl rfl) fun ⟨hxu, hxB⟩ => .inr ⟨hxu, hxB, hxl⟩,
             fun h => h.elim (fun hxv => ⟨.inl hxv, hxv ▸ by omega⟩)
               fun ⟨hxu, hxB, hxl⟩ => ⟨.inr ⟨hxu, hxB⟩, hxl⟩⟩
-        have her : ((geLevel B w.level).erase u).card + 1 = (geLevel B w.level).card :=
-          Finset.card_erase_add_one (Finset.mem_filter.2 ⟨hu, hlt⟩)
-        rw [h1, ← her]
-        exact Finset.card_insert_le v ((geLevel B w.level).erase u)
+        finset_card [geLevel (insert v (B.erase u)) w.level, geLevel B w.level, {u}, {v},
+          show u ∈ geLevel B w.level from Finset.mem_filter.2 ⟨hu, hlt⟩]
       · refine Finset.card_le_card fun x hx => ?_
         simp only [geLevel, Finset.mem_filter, Finset.mem_insert, Finset.mem_erase] at hx ⊢
         rcases hx.1 with rfl | ⟨_, hxB⟩
@@ -2066,27 +2054,27 @@ theorem persistentBlackWhitePebblingPrice_pyramid_source {h : ℕ} (v : PyramidV
 /-- **Klawe's theorem (visiting form, arbitrary vertex).** Every non-source vertex `v` of `Π_h`
 has visiting black-white pebbling price `(v.level + 1) / 2 + 2`. -/
 theorem blackWhitePebblingPrice_pyramid {h : ℕ} (v : PyramidVertex h) (hv : v.level ≠ 0) :
-    blackWhitePebblingPrice (pyramid h) v = (v.level + 1) / 2 + 2 :=
+    blackWhitePebblingPrice (pyramid h) v = ↑((v.level + 1) / 2 + 2) :=
   blackWhitePebblingPrice_eq (blackWhitePebblable_pyramid v hv)
     fun _ => PyramidVertex.le_of_blackWhitePebblable hv
 
 /-- **Klawe's theorem (persistent form, arbitrary vertex).** Every non-source vertex `v` of `Π_h`
 has persistent black-white pebbling price `v.level / 2 + 3`. -/
 theorem persistentBlackWhitePebblingPrice_pyramid {h : ℕ} (v : PyramidVertex h) (hv : v.level ≠ 0) :
-    persistentBlackWhitePebblingPrice (pyramid h) v = v.level / 2 + 3 :=
+    persistentBlackWhitePebblingPrice (pyramid h) v = ↑(v.level / 2 + 3) :=
   persistentBlackWhitePebblingPrice_eq (persistentBlackWhitePebblable_pyramid v hv)
     fun _ => PyramidVertex.le_of_persistentBlackWhitePebblable hv
 
 /-- **Klawe's theorem (visiting form).** The pyramid `Π_h` of height `h ≥ 1` has visiting
 black-white pebbling price `(h + 1) / 2 + 2`. -/
 theorem blackWhitePebblingPrice_pyramid_top {h : ℕ} (hh : h ≠ 0) :
-    blackWhitePebblingPrice (pyramid h) (PyramidVertex.top h) = (h + 1) / 2 + 2 :=
+    blackWhitePebblingPrice (pyramid h) (PyramidVertex.top h) = ↑((h + 1) / 2 + 2) :=
   blackWhitePebblingPrice_pyramid _ hh
 
 /-- **Klawe's theorem (persistent form).** The pyramid `Π_h` of height `h ≥ 1` has persistent
 black-white pebbling price `h / 2 + 3`. -/
 theorem persistentBlackWhitePebblingPrice_pyramid_top {h : ℕ} (hh : h ≠ 0) :
-    persistentBlackWhitePebblingPrice (pyramid h) (PyramidVertex.top h) = h / 2 + 3 :=
+    persistentBlackWhitePebblingPrice (pyramid h) (PyramidVertex.top h) = ↑(h / 2 + 3) :=
   persistentBlackWhitePebblingPrice_pyramid _ hh
 
 /-- On every pyramid of positive even height `2 * (m + 1)`, the persistent black-white pebbling
@@ -2098,6 +2086,7 @@ theorem persistentBlackWhitePebblingPrice_pyramid_top_eq_add_one (m : ℕ) :
         (PyramidVertex.top (2 * (m + 1))) + 1 := by
   rw [persistentBlackWhitePebblingPrice_pyramid_top (by omega),
     blackWhitePebblingPrice_pyramid_top (by omega)]
+  norm_cast
   omega
 
 /-- **Black vs. black-white separation on pyramids (visiting form).** For every `h ≥ 1`, twice the
@@ -2106,6 +2095,7 @@ theorem two_mul_blackWhitePebblingPrice_pyramid_top_le {h : ℕ} (hh : h ≠ 0) 
     2 * blackWhitePebblingPrice (pyramid h) (PyramidVertex.top h) ≤
       blackPebblingPrice (pyramid h) (PyramidVertex.top h) + 3 := by
   rw [blackWhitePebblingPrice_pyramid_top hh, blackPebblingPrice_pyramid_top hh]
+  norm_cast
   omega
 
 /-- **Black vs. black-white separation on pyramids (persistent form).** For every `h ≥ 1`, twice
@@ -2114,6 +2104,7 @@ theorem two_mul_persistentBlackWhitePebblingPrice_pyramid_top_le {h : ℕ} (hh :
     2 * persistentBlackWhitePebblingPrice (pyramid h) (PyramidVertex.top h) ≤
       blackPebblingPrice (pyramid h) (PyramidVertex.top h) + 4 := by
   rw [persistentBlackWhitePebblingPrice_pyramid_top hh, blackPebblingPrice_pyramid_top hh]
+  norm_cast
   omega
 
 end Cslib.Pebbling

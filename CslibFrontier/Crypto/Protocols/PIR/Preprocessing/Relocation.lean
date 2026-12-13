@@ -9,15 +9,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Languages.Probabilistic.Semantics
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Languages.Probabilistic.RandomPermutation.ExtPermsCard
-import CslibFrontier.Probability.PMF.UniformSubset
-import Mathlib.Data.Finset.Basic
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.CardEmbedding
-import Mathlib.Data.Fintype.Perm
-import Mathlib.Logic.Equiv.List
-import Mathlib.Probability.ProbabilityMassFunction.Monad
 import CslibFrontier.Tactic.FinIndex
 
 /-! # Wang–Ren Relocation Data Structure for Client-Preprocessing PIR
@@ -65,7 +59,8 @@ relocation graph ([WangRen2025], Definition 3.6, p. 15) supporting:
 
 Together, Lemmas 3.13–3.16 above are the correctness and perfect-security part of [WangRen2025]
 Theorem 3.3 (p. 13) for Construction 3.5 with an ideal uniformly random permutation and fixed
-relocation positions. This is not Theorem 3.3 in full: its efficiency bullets are not formalized.
+relocation positions. This is not Theorem 3.3 in full: its efficiency bullets are not formalized
+(tracked under #6041 and #12909).
 
 ## Modelling notes
 
@@ -108,9 +103,10 @@ relocation positions. This is not Theorem 3.3 in full: its efficiency bullets ar
   no computational assumption and no advantage bound.
 * **Scope:** This module covers Section 3's correctness and perfect security for an ideal
   uniformly random permutation and fixed relocation positions (Theorem 3.3 without its
-  expected/amortized running-time bounds). Not formalized: the efficiency analysis (Theorem 3.3's
-  bullets, Appendix A), the small-domain PRP instantiation (Section 2.2), the PIR scheme of
-  Section 4 (Construction 4.2, Theorem 4.1) and the `ST = Ω(nw)` lower bounds (Appendix B).
+  expected/amortized running-time bounds). Not formalized (tracked under #6041 and #12909): the
+  efficiency analysis (Theorem 3.3's bullets, Appendix A), the small-domain PRP instantiation
+  (Section 2.2), the PIR scheme of Section 4 (Construction 4.2, Theorem 4.1), and the
+  `ST = Ω(nw)` lower bounds (Appendix B).
 -/
 
 public section
@@ -389,7 +385,7 @@ private theorem mem_history_of_inEdge?_eq_some {m m' : ℕ} {s : RelocationState
 
 /-- **Fact 3.8** of [WangRen2025] (p. 15): any unconsumed position `u ∉ s.history` has no
 out-edge. -/
-theorem outEdge?_eq_none_of_not_mem {m m' : ℕ} {s : RelocationState m m'} {u : Fin m'}
+private theorem outEdge?_eq_none_of_not_mem {m m' : ℕ} {s : RelocationState m m'} {u : Fin m'}
     (hu : u ∉ s.history) : outEdge? s u = none := by
   simp [outEdge?, List.idxOf?_eq_none_iff.mpr hu]
 
@@ -399,7 +395,7 @@ theorem outEdge?_eq_none_iff_not_mem {m m' : ℕ} {s : RelocationState m m'} (hv
     {u : Fin m'} : outEdge? s u = none ↔ u ∉ s.history := by
   refine ⟨fun h hu => ?_, outEdge?_eq_none_of_not_mem⟩
   obtain ⟨t, ht, rfl⟩ := List.getElem_of_mem hu
-  have hmt : m + t < m' := by have := hv.2; omega
+  have hmt : m + t < m' := Nat.lt_of_lt_of_le (Nat.add_lt_add_left ht m) hv.2
   simp [outEdge?, idxOf?_getElem_of_nodup hv.1 ht, hmt] at h
 
 private theorem inEdge?_eq_none_of_symm_lt {m m' : ℕ} (s : RelocationState m m') {c : Fin m'}
@@ -415,7 +411,7 @@ theorem inEdge?_perm_castLE_eq_none {m m' : ℕ} (s : RelocationState m m') (e :
   simp [e.isLt]
 
 /-- Any position `c` with `m + s.history.length ≤ (s.perm.symm c).val` has no in-edge. -/
-theorem inEdge?_eq_none_of_le_symm {m m' : ℕ} (s : RelocationState m m') {c : Fin m'}
+private theorem inEdge?_eq_none_of_le_symm {m m' : ℕ} (s : RelocationState m m') {c : Fin m'}
     (hc : m + s.history.length ≤ (s.perm.symm c).val) : inEdge? s c = none := by
   simp only [inEdge?]
   split_ifs with hp
@@ -424,7 +420,7 @@ theorem inEdge?_eq_none_of_le_symm {m m' : ℕ} (s : RelocationState m m') {c : 
 
 /-- If `inEdge? s c = none` and `m ≤ (s.perm.symm c).val`, then
 `m + s.history.length ≤ (s.perm.symm c).val`. -/
-theorem le_symm_of_inEdge?_eq_none {m m' : ℕ} {s : RelocationState m m'} {c : Fin m'}
+private theorem le_symm_of_inEdge?_eq_none {m m' : ℕ} {s : RelocationState m m'} {c : Fin m'}
     (hc : inEdge? s c = none) (hm : m ≤ (s.perm.symm c).val) :
     m + s.history.length ≤ (s.perm.symm c).val := by
   simp only [inEdge?, hm, ↓reduceIte, List.getElem?_eq_none_iff] at hc
@@ -479,8 +475,9 @@ theorem startOfChain_endOfChain {m m' : ℕ} {s : RelocationState m m'} (hnd : s
 
 /-- Walking backward to `startOfChain s c` from a node `c` with `outEdge? s c = none` reaches a
 node with no in-edge. -/
-theorem inEdge?_startOfChain_eq_none {m m' : ℕ} {s : RelocationState m m'} (hnd : s.history.Nodup)
-    {c : Fin m'} (hc : outEdge? s c = none) : inEdge? s (startOfChain s c) = none :=
+private theorem inEdge?_startOfChain_eq_none {m m' : ℕ} {s : RelocationState m m'}
+    (hnd : s.history.Nodup) {c : Fin m'} (hc : outEdge? s c = none) :
+    inEdge? s (startOfChain s c) = none :=
   inEdge?_walk_eq_none hnd hc (Nat.le_succ _)
 
 /-- **Facts 3.11 and 3.12** of [WangRen2025] (p. 15): if `outEdge? s c = none`, walking backward to
@@ -503,7 +500,7 @@ theorem access_eq_some_iff {m m' : ℕ} (s : RelocationState m m') (c : Fin m') 
 
 /-- **Fact 3.12** of [WangRen2025] (p. 15): `access s c = none` iff the chain containing `c`
 starts at `s.perm i` for some `i ≥ m`. -/
-theorem access_eq_none_iff {m m' : ℕ} (s : RelocationState m m') (c : Fin m') :
+private theorem access_eq_none_iff {m m' : ℕ} (s : RelocationState m m') (c : Fin m') :
     access s c = none ↔ m ≤ (s.perm.symm (startOfChain s c)).val := by
   simp only [access, dite_eq_right_iff, reduceCtorEq, imp_false, not_lt]
 
@@ -527,7 +524,7 @@ theorem locate_injective {m m' : ℕ} {s : RelocationState m m'} (hv : s.Valid)
 
 /-- For any valid state `s` and logical element `e`, `locate s e hm` is an unconsumed physical
 position (`locate s e hm ∉ s.history`). -/
-theorem locate_not_mem_history {m m' : ℕ} {s : RelocationState m m'} (hv : s.Valid)
+private theorem locate_not_mem_history {m m' : ℕ} {s : RelocationState m m'} (hv : s.Valid)
     (e : Fin m) (hm : m ≤ m') :
     locate s e hm ∉ s.history :=
   endOfChain_not_mem_history hv (inEdge?_perm_castLE_eq_none s e hm)
@@ -688,8 +685,8 @@ private theorem access_endOfChain_perm_add_eq_none {m m' : ℕ} {s : RelocationS
 /-- **Lemma 3.15 (ii, Part b)** of [WangRen2025] (p. 16): if `locate s e hm = c`, then the new
 position `c' = locate (relocate s c) e hm` was empty prior to the relocation
 (`access s c' = none`). -/
-theorem access_locate_relocate_self_eq_none {m m' : ℕ} {s : RelocationState m m'} (hv : s.Valid)
-    {c : Fin m'} (hc : c ∉ s.history) (hlen : m + s.history.length < m')
+private theorem access_locate_relocate_self_eq_none {m m' : ℕ} {s : RelocationState m m'}
+    (hv : s.Valid) {c : Fin m'} (hc : c ∉ s.history) (hlen : m + s.history.length < m')
     {e : Fin m} (hm : m ≤ m') (heq : locate s e hm = c) :
     access s (locate (relocate s c) e hm) = none := by
   rw [locate_relocate_self_eq hv hc hlen hm heq]
@@ -856,8 +853,7 @@ private theorem uniformOfFintype_perm_bind_swap {α : Type} {m' k : ℕ} (hk : k
     (PMF.uniformOfFintype (Equiv.Perm (Fin m'))).bind (fun π => f π (π j.val)) =
       (PMF.uniformOfFintype (Equiv.Perm (Fin m'))).bind (fun π => f π (π ⟨k, hk⟩)) := by
   let τ : Equiv.Perm (Fin m') := Equiv.swap ⟨k, hk⟩ j.val
-  rw [← PMF.uniformOfFintype_bind_equiv (Equiv.mulRight τ)]
-  congr 1; ext π
+  relabel_uniform ← (fun π => π * τ) with π
   have hpre : ∀ i : Fin m', i.val < k → (π * τ) i = π i := by
     intro i hi
     have hik : i ≠ ⟨k, hk⟩ := Fin.ne_of_lt hi
@@ -865,7 +861,6 @@ private theorem uniformOfFintype_perm_bind_swap {α : Type} {m' k : ℕ} (hk : k
       have := j.property
       exact Fin.ne_of_lt (by omega : i < j.val)
     simp [τ, Equiv.Perm.mul_apply, Equiv.swap_apply_of_ne_of_ne hik hij]
-  change (f (π * τ) ((π * τ) j.val)) _ = _
   rw [hf (π * τ) π hpre]
   simp [τ, Equiv.Perm.mul_apply]
 
@@ -937,7 +932,7 @@ private theorem locate_init {m m' : ℕ} (perm : Equiv.Perm (Fin m')) (hm : m �
 /-- In a valid state `s`, a physical position `p` is empty in `stateToIdealArray s` iff
 `p ∉ s.history` and the chain ending at `p` starts at `s.perm j` for some spare index
 `j ≥ m + s.history.length`. -/
-theorem mem_emptyPositions_stateToIdealArray_iff {m m' : ℕ} {s : RelocationState m m'}
+private theorem mem_emptyPositions_stateToIdealArray_iff {m m' : ℕ} {s : RelocationState m m'}
     (hv : s.Valid) (p : Fin m') :
     p ∈ emptyPositions (stateToIdealArray s) ↔
       p ∉ s.history ∧ m + s.history.length ≤ (s.perm.symm (startOfChain s p)).val := by
@@ -1080,12 +1075,14 @@ private theorem outEdge?_congr {m m' : ℕ} {π₁ π₂ : Equiv.Perm (Fin m')} 
 private theorem startOfChain_congr {m m' : ℕ} {π₁ π₂ : Equiv.Perm (Fin m')}
     {hist : List (Fin m')} (hpre : ∀ i : Fin m', i.val < m + hist.length → π₁ i = π₂ i) :
     startOfChain (m := m) ⟨π₁, hist⟩ = startOfChain (m := m) ⟨π₂, hist⟩ := by
-  funext c; simp only [startOfChain, inEdge?_congr hpre]
+  funext c
+  simp only [startOfChain, inEdge?_congr hpre]
 
 private theorem endOfChain_congr {m m' : ℕ} {π₁ π₂ : Equiv.Perm (Fin m')} {hist : List (Fin m')}
     (hpre : ∀ i : Fin m', i.val < m + hist.length → π₁ i = π₂ i) :
     endOfChain (m := m) ⟨π₁, hist⟩ = endOfChain (m := m) ⟨π₂, hist⟩ := by
-  funext c; simp only [endOfChain, outEdge?_congr hpre]
+  funext c
+  simp only [endOfChain, outEdge?_congr hpre]
 
 private theorem locate_congr {m m' : ℕ} {π₁ π₂ : Equiv.Perm (Fin m')} {hist : List (Fin m')}
     (hpre : ∀ i : Fin m', i.val < m + hist.length → π₁ i = π₂ i)
@@ -1105,7 +1102,8 @@ private theorem stateToIdealArray_congr {m m' : ℕ} {π₁ π₂ : Equiv.Perm (
     {hist : List (Fin m')} (hpre : ∀ i : Fin m', i.val < m + hist.length → π₁ i = π₂ i)
     (hm : m ≤ m') :
     stateToIdealArray (m := m) ⟨π₁, hist⟩ = stateToIdealArray ⟨π₂, hist⟩ := by
-  ext p; simp only [stateToIdealArray, access_congr hpre hm]
+  ext p
+  simp only [stateToIdealArray, access_congr hpre hm]
 
 private theorem realRunSteps_fst {m m' : ℕ} (s : RelocationState m m') (cs : List (Fin m'))
     (hm : m ≤ m') :
@@ -1149,11 +1147,10 @@ private theorem eval_idealRunSteps_append {m m' : ℕ} (A : Fin m' → IdealCell
         (idealRunSteps A₁ cs₂).eval.map fun (A₂, outs₂) => (A₂, outs₁ ++ outs₂) := by
   induction cs₁ generalizing A with
   | nil =>
-    simp only [idealRunSteps, List.nil_append, ProbComp.eval_pure, PMF.pure_bind, Prod.mk.eta]
+    simp only [idealRunSteps, List.nil_append, pmf_norm, Prod.mk.eta]
     exact (PMF.map_id _).symm
   | cons c cs₁ ih =>
-    simp [idealRunSteps, ih, PMF.bind_bind, PMF.map_bind, PMF.bind_map, PMF.map_comp,
-      Function.comp_def]
+    simp [idealRunSteps, ih, pmf_norm]
 
 private theorem eval_idealRunSteps_snoc {m m' : ℕ} (A : Fin m' → IdealCell m) (cs : List (Fin m'))
     (c : Fin m') :
@@ -1226,14 +1223,14 @@ private theorem realJointPMF_eq_idealJointPMF {m m' : ℕ} (cs : List (Fin m')) 
     obtain ⟨hnd_cs, _, hdisj⟩ := hnd
     have hc : c ∉ cs := fun hmc => hdisj c hmc c (List.mem_singleton_self c) rfl
     have hlt : m + cs.length < m' := by
-      simp only [List.length_append, List.length_singleton] at hlen; omega
+      simp only [List.length_append, List.length_singleton] at hlen
+      omega
     have hideal : idealJointPMF m m' (cs ++ [c]) hm =
         (idealJointPMF m m' cs hm).bind fun (A, initPos, outs) =>
           (idealStep A c).eval.map fun (A', out) => (A', initPos, outs ++ [out]) := by
-      simp only [idealJointPMF, eval_idealRunSteps_snoc, PMF.bind_bind, PMF.map_bind,
-        PMF.bind_map, PMF.map_comp, Function.comp_def]
+      simp only [idealJointPMF, eval_idealRunSteps_snoc, pmf_norm]
     rw [hideal, ← ih hnd_cs (Nat.le_of_lt hlt)]
-    simp only [realJointPMF, PMF.bind_map, Function.comp_def]
+    simp only [realJointPMF, pmf_norm]
     rw [← PMF.bind_pure_comp]
     simp only [Function.comp_def, realRunSteps_snoc_stateToIdealArray _ hnd_cs hc hlt hm]
     let f : Equiv.Perm (Fin m') → Fin m' →
@@ -1255,7 +1252,7 @@ private theorem realJointPMF_eq_idealJointPMF {m m' : ℕ} (cs : List (Fin m')) 
     change (PMF.uniformOfFintype (Equiv.Perm (Fin m'))).bind
       (fun perm => f perm (perm ⟨m + cs.length, hlt⟩)) = _
     rw [uniformOfFintype_perm_bind_prefix hlt f hf]
-    congr 1; ext perm
+    congr 1 with perm : 1
     have hfst : (realRunSteps (init (m := m) perm) cs hm).1 = ⟨perm, cs⟩ := by
       simpa [init] using realRunSteps_fst (init (m := m) perm) cs hm
     have hv : (⟨perm, cs⟩ : RelocationState m m').Valid := ⟨hnd_cs, Nat.le_of_lt hlt⟩
@@ -1277,7 +1274,7 @@ theorem eval_realExperiment_eq_idealExperiment {m m' Q : ℕ} {c : Fin Q → Fin
   have hlen : m + (List.ofFn c).length ≤ m' := by
     simp only [List.length_ofFn]; omega
   simpa [realJointPMF, idealJointPMF, realExperiment, idealExperiment,
-    PMF.map_comp, PMF.map_bind, Function.comp_def, PMF.bind_pure_comp] using
+    pmf_norm, PMF.bind_pure_comp] using
     congrArg (PMF.map fun (_, initPos, outs) => RelocationOutput.mk initPos outs)
       (realJointPMF_eq_idealJointPMF (List.ofFn c) hm hnd hlen)
 

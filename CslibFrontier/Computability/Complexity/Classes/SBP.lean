@@ -14,8 +14,7 @@ public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.BPP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Small bounded-error polynomial time
@@ -24,7 +23,9 @@ SBP was introduced by [Böhler, Glaßer and Meister][BoehlerGlasserMeister2006].
 [Watson, Definition 2][Watson2012]: a #P count is at least a binary FP threshold on
 members and strictly less than half the threshold on nonmembers. The threshold may
 be zero; `mem_SBP_iff_exists_pos_threshold` shows that requiring positivity is equivalent.
-These are verifier counts, without a proved nondeterministic counting-machine equivalence.
+The definition uses verifier-based `#P` counts; the equivalence with native counting machines is
+proved in `CslibFrontier.Computability.Complexity.Classes.SharpP.Characterization`
+(`Cslib.Complexity.mem_SharpP_iff_exists_machine`).
 The containments and union closure below are elementary counting-algebra consequences;
 `MA ⊆ SBP` (`Cslib.Complexity.MA_subset_SBP`) and `SBP ⊆ AM` (`Cslib.Complexity.SBP_subset_AM`)
 are proved in `CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Amplification` and
@@ -183,10 +184,7 @@ theorem inter_mem_SBP_of_mem_BPP (hA : A ∈ SBP enc) (hB : B ∈ BPP enc) :
   obtain ⟨q, V, hV, hB⟩ := mem_BPP_iff_forall_decidesWithErrorExponent.mp hB (p + 2)
   let c a := acceptCount V a (q.eval (enc a).length)
   refine ⟨_, SharpP.mul_mem (SharpP.natCast_mem 4) (SharpP.mul_mem hf ⟨q, V, hV, fun _ => rfl⟩),
-    fun a => 3 * (k a * 2 ^ q.eval (enc a).length),
-    binary_mul' (const 3)
-      (binary_mul' hk (binary_two_pow.comp ((unary_eval q).comp (encoding_length enc)))),
-    fun a => ?_⟩
+    fun a => 3 * (k a * 2 ^ q.eval (enc a).length), by polytime, fun a => ?_⟩
   have hc_le : c a ≤ 2 ^ q.eval (enc a).length := acceptCount_le_two_pow
   have hD : 0 < 2 ^ q.eval (enc a).length := by positivity
   have hp1 : 1 ≤ 2 ^ p.eval (enc a).length := Nat.one_le_pow _ _ (by decide)

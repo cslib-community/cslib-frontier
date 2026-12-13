@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Data.ZMod.Basic
 import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Camenisch–Lysyanskaya Signatures (Scheme A): algebraic and exact-PMF core
@@ -277,11 +278,7 @@ theorem map_rerand_eq (hnd : ∀ u : G₁, P.pair u P.g₂ = 0 → u = 0)
   obtain ⟨ha, hsign⟩ := (P.verify_iff_eq_sign hnd sk m σ).mp hσ
   obtain ⟨u₀, hu₀⟩ := hgen σ.a
   have hu₀ne : u₀ ≠ 0 := fun h0 => ha (by rw [hu₀, h0, zero_smul])
-  conv_rhs =>
-    rw [← PMF.uniformOfFintype_map_equiv (Equiv.mulRight (Units.mk0 u₀ hu₀ne)), PMF.map_comp]
-  refine congrArg (PMF.map · _) (funext fun t => ?_)
-  change rerand (t : ZMod q) σ =
-    sign sk m (((t * Units.mk0 u₀ hu₀ne : (ZMod q)ˣ) : ZMod q) • P.g₁)
+  relabel_uniform (fun t => t * Units.mk0 u₀ hu₀ne) with t
   rw [Units.val_mul, Units.val_mk0, ← smul_smul, ← hu₀, ← rerand_sign, ← hsign]
 
 /-- Exact unlinkability: any two valid signatures on `m` produce identical distributions under

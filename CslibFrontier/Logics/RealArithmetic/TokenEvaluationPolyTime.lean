@@ -11,11 +11,10 @@ public import CslibFrontier.Logics.RealArithmetic.ModularEvaluation
 public import CslibFrontier.Logics.RealArithmetic.TermTokenDecoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Tactic.OptionMatch
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time modular evaluation of term words
@@ -38,13 +37,7 @@ namespace Cslib.Logic.RealArithmetic.Term
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
-private theorem pushResidue_polyTime {γ : Type} {enc : γ ↪ List Bool}
-    {value : γ → ℕ} {stack : γ → List ℕ}
-    (hvalue : ComputableInPolyTime value enc encNat)
-    (hstack : ComputableInPolyTime stack enc (encList encNat)) :
-    ComputableInPolyTime (fun a => some (value a :: stack a)) enc
-      (encSilentOption (encList encNat)) :=
-  (optionSome _).comp ((cons encNat).comp (hvalue.prod hstack))
+attribute [local fun_prop] binary_mod'
 
 private def combineResidues (op : ℕ × ℕ → ℕ) (p : ℕ) (stack : List ℕ) : Option (List ℕ) :=
   if stack.tail.isEmpty then none
@@ -58,14 +51,12 @@ private theorem combineResidues_polyTime {γ : Type} {enc : γ ↪ List Bool}
     (hs : ComputableInPolyTime stack enc (encList encNat)) :
     ComputableInPolyTime (fun a => combineResidues op (modulus a) (stack a)) enc
       (encSilentOption (encList encNat)) := by
-  have ht := (listTail encNat).comp hs
-  exact ((listIsEmpty' encNat).comp ht).ite' (.const none) <| pushResidue_polyTime
-    (binary_mod' (hop.comp (((headD 0).comp hs).prod ((headD 0).comp ht))) hp)
-    ((listTail encNat).comp ht)
+  polytime [combineResidues]
 
 /-- Evaluate one constructor token in polynomial time. The modulus, coordinates and stack
 entries use binary naturals, and the token's variable rank uses the term encoding's unary rank.
 The result is an optional framed residue list. -/
+@[local fun_prop]
 theorem evalTokenStep_polyTime {γ : Type} {enc : γ ↪ List Bool}
     {modulus : γ → ℕ} {point stack : γ → List ℕ} {token : γ → TermToken}
     (hp : ComputableInPolyTime modulus enc encNat)
@@ -74,14 +65,6 @@ theorem evalTokenStep_polyTime {γ : Type} {enc : γ ↪ List Bool}
     (ht : ComputableInPolyTime token enc encTermToken) :
     ComputableInPolyTime (fun a => evalTokenStep (modulus a) (point a) (token a) (stack a))
       enc (encSilentOption (encList encNat)) := by
-  have hc := pushResidue_polyTime
-    (intBin_emodNat' (snd enc encIntBin) (hp.comp (fst enc encIntBin)))
-    (hs.comp (fst enc encIntBin))
-  let encVar := encProd (encProd enc (encSum encUnary (encSum encUnit encUnit))) encUnary
-  have hp1 := (fst enc (encSum encUnary (encSum encUnit encUnit))).comp (fst _ encUnary)
-  have hvar := pushResidue_polyTime (enc := encVar)
-    (binary_mod' (listGetDWithInput (hx.comp hp1) (snd _ encUnary) 0) (hp.comp hp1))
-    (hs.comp hp1)
   have h : ComputableInPolyTime (fun a => (token a).elim
       (fun z => some ((z % (modulus a : ℤ)).toNat :: stack a))
       (fun tag => tag.elim
@@ -89,7 +72,7 @@ theorem evalTokenStep_polyTime {γ : Type} {enc : γ ↪ List Bool}
         (fun op => op.elim
           (fun _ => combineResidues (fun p => p.1 + p.2) (modulus a) (stack a))
           (fun _ => combineResidues (fun p => p.1 * p.2) (modulus a) (stack a)))))
-      enc (encSilentOption (encList encNat)) := by fun_prop
+      enc (encSilentOption (encList encNat)) := by polytime
   refine h.of_enc_eq fun a => congrArg (encSilentOption (encList encNat)) ?_
   rcases token a with z | i | _ | _
   · rfl
@@ -111,14 +94,10 @@ theorem evalTokenStack_polyTime {γ : Type} {enc : γ ↪ List Bool}
   let step (a : γ) (state : Option (List ℕ)) (token : TermToken) :=
     state.bind (evalTokenStep (modulus a) (point a) token)
   let stepEnc := encProd (encProd enc stackEnc) encTermToken
-  have hkeep := fst stepEnc (encList encNat)
-  have hparam := ((fst enc stackEnc).comp (fst (encProd enc stackEnc) encTermToken)).comp hkeep
   have hstep : ComputableInPolyTime (fun a => step a.1.1 a.1.2 a.2) stepEnc stackEnc := by
     dsimp only [step]
     option_match_to_elim
-    exact optionElimWithInput ((snd enc stackEnc).comp (fst _ encTermToken)) (.const none)
-      (evalTokenStep_polyTime (hp.comp hparam) (hx.comp hparam) (snd stepEnc (encList encNat))
-        ((snd _ encTermToken).comp hkeep))
+    polytime
   have hsize := (ht.polyBounded_length.mul
     (((PolyBounded.const 2).mul hp.polyBounded_length).add (.const 1))).add (.const 1)
   refine (foldlWith (encA := encTermToken) (step := step) id'
@@ -212,13 +191,11 @@ theorem evalTermWord_polyTime {γ : Type} {enc : γ ↪ List Bool}
     (hw : ComputableInPolyTime word enc encBits) :
     ComputableInPolyTime (fun a => evalTermWord (modulus a) (point a) (word a))
       enc (encSilentOption encNat) := by
-  have hinput := fst enc (encList encTermToken)
-  have hsingle := (((listIsEmpty' encNat).comp (listTail encNat)).ite'
-    (head? encNat) (.const none)).comp (snd (encProd enc (encList encTermToken)) (encList encNat))
+  have hstack := evalTokenStack_polyTime (hp.comp (fst _ _)) (fun a => hpos a.1)
+    (hx.comp (fst _ _)) (snd enc (encList encTermToken))
   unfold evalTermWord
   option_match_to_elim
   exact (termTokensDecoder.computable.comp hw).optionElimWithInput (.const none) <|
-    (evalTokenStack_polyTime (hp.comp hinput) (fun a => hpos a.1) (hx.comp hinput)
-      (snd enc (encList encTermToken))).optionElimWithInput (.const none) hsingle
+    hstack.optionElimWithInput (.const none) (by polytime)
 
 end Cslib.Logic.RealArithmetic.Term

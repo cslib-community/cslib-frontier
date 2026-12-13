@@ -11,17 +11,14 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Computational.PuncturablePRF.Scheme
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Computational.TwoStage
+public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Selective punctured-point pseudorandomness for word-level GGM PPRFs
@@ -56,6 +53,10 @@ evaluations are revealed (selective single-point security); adaptive puncturing 
   pseudorandomness predicate.
 * `Cslib.Crypto.GGM.pprfHopDistinguisher`: explicit single-hop PRG distinguisher parameterized by
   `idealLeaf : Bool`.
+* `Cslib.Crypto.GGM.pprfCopathRealGame`, `Cslib.Crypto.GGM.pprfCopathIdealGame`: real and ideal
+  co-path experiments, a key punctured at a selectively chosen point against the point with
+  uniform co-path seeds.
+* `Cslib.Crypto.GGM.CopathSecure`: uniform strict-PPT co-path pseudorandomness predicate.
 
 ## Main results
 
@@ -68,11 +69,19 @@ evaluations are revealed (selective single-point security); adaptive puncturing 
 * `Cslib.Crypto.PseudorandomGenerator.ggmSelectivePuncturedSecure`: selective punctured-point
   pseudorandomness from any `PseudorandomGenerator` with `∀ n, 2 * n ≤ length n` (surplus bits
   are truncated to `2 * seed.length`, matching `PseudorandomGenerator.ggm`).
+* `Cslib.Crypto.GGM.copathSecure_of_indistinguishable`,
+  `Cslib.Crypto.PseudorandomGenerator.ggmCopathSecure`: co-path pseudorandomness (Claim B.2 of
+  [GhoshalZhouShiPeng2025]), a key punctured at a selectively chosen point is indistinguishable
+  from the point with uniform co-path seeds (`Cslib.Crypto.GGM.CopathSecure`), by the
+  `idealLeaf = false` half of the same hybrid chain.
 
 ## References
 
 * [O. Goldreich, S. Goldwasser, S. Micali, *How to Construct Random Functions*][GGM1986],
   Section 3.2.
+* [A. Ghoshal, M. Zhou, E. Shi, B. Peng, *Pseudorandom Functions with Weak Programming Privacy and
+  Applications to Private Information Retrieval*][GhoshalZhouShiPeng2025], Appendix B.1,
+  Claim B.2.
 -/
 
 public section
@@ -220,144 +229,6 @@ noncomputable def pprfHopDistinguisher {σ : Type}
   else
     pure false
 
-private structure PprfFromPairInput (σ : Type) where
-  n : ℕ
-  depth : ℕ
-  xStar : List Bool
-  state : σ
-  front : List (List Bool)
-  sib : List Bool
-  next : List Bool
-
-private enc_structure encPprfFromPairInput (σ : Type) (encσ : σ ↪ List Bool) :
-    PprfFromPairInput σ where
-  n : encUnary,
-  depth : encUnary,
-  xStar : encBits,
-  state : encσ,
-  front : (encList encBits),
-  sib : encBits,
-  next : encBits
-
-private structure PprfHopState (σ : Type) where
-  n : ℕ
-  challenge : List Bool
-  depth : ℕ
-  xStar : List Bool
-  state : σ
-
-private enc_structure encPprfHopState (σ : Type) (encσ : σ ↪ List Bool) :
-    PprfHopState σ where
-  n : encUnary,
-  challenge : encBits,
-  depth : encUnary,
-  xStar : encBits,
-  state : encσ
-
-private structure PprfHopInput where
-  n : ℕ
-  challenge : List Bool
-  depth : ℕ
-
-private enc_structure encPprfHopInput : PprfHopInput where
-  n : encUnary,
-  challenge : encBits,
-  depth : encUnary
-
-private structure PprfHopQuery where
-  n : ℕ
-  challenge : List Bool
-
-private enc_structure encPprfHopQuery : PprfHopQuery where
-  n : encUnary,
-  challenge : encBits
-
-private theorem isPPTOn_pprfFromPair {σ : Type} {encσ : σ ↪ List Bool}
-    {generator : List Bool → List Bool}
-    (hgenerator : ComputableInPolyTime generator encBits encBits)
-    {adversary : ℕ → TwoStage Unit (List Bool) PuncturedChallenge Bool σ}
-    (hA : TwoStage.IsPPT encUnit encBits encPuncturedChallenge encBool encσ adversary)
-    (idealLeaf : Bool) :
-    IsPPTOn (encPprfFromPairInput σ encσ) encBool
-      (fun q => pprfFromPair generator idealLeaf (adversary q.n) q.n
-        q.xStar q.state q.depth q.front q.sib q.next) := by
-  have hguess : IsPPTOn (encProd (encPprfFromPairInput σ encσ) encBits) encBool
-      (fun p => (adversary p.1.n).guess p.1.state
-        ⟨PuncturedKeyWord.mk p.1.xStar (p.1.front ++ p.1.sib ::
-          (ggmPunctureWord generator p.1.next (p.1.xStar.drop (p.1.depth + 1))).copath),
-          p.2⟩) :=
-    hA.guess.preprocess
-      (prepare := fun p : PprfFromPairInput σ × List Bool =>
-        (p.1.n, (p.1.state, ⟨PuncturedKeyWord.mk p.1.xStar (p.1.front ++ p.1.sib ::
-          (ggmPunctureWord generator p.1.next (p.1.xStar.drop (p.1.depth + 1))).copath),
-          p.2⟩)))
-      (by fun_prop)
-  cases idealLeaf
-  · simpa only [pprfFromPair, Bool.false_eq_true, ↓reduceIte, pure_bind] using
-      hguess.preprocess
-        (prepare := fun q : PprfFromPairInput σ =>
-          (q, eval generator q.next (q.xStar.drop (q.depth + 1))))
-        (by have := computableInPolyTime_eval hgenerator; fun_prop)
-  · have hy : IsPPTOn (encPprfFromPairInput σ encσ) encBits
-        (fun q => BitString.sampleList q.n) :=
-      isPPTOn_sampleList.preprocess
-        (prepare := fun q : PprfFromPairInput σ => q.n) (by fun_prop)
-    simpa only [pprfFromPair, ↓reduceIte] using hy.bind_with hguess
-
-private theorem isPPTOn_pprfHopStep {σ : Type} {encσ : σ ↪ List Bool}
-    {generator : List Bool → List Bool} {inLen : ℕ → ℕ}
-    (hgenerator : ComputableInPolyTime generator encBits encBits)
-    (hinLen : ComputableInPolyTime inLen encUnary encUnary)
-    {adversary : ℕ → TwoStage Unit (List Bool) PuncturedChallenge Bool σ}
-    (hA : TwoStage.IsPPT encUnit encBits encPuncturedChallenge encBool encσ adversary)
-    (idealLeaf : Bool) :
-    IsPPTOn (encPprfHopState σ encσ) encBool
-      (fun s =>
-        if s.xStar.length = inLen s.n then do
-          let front ← OracleComp.replicate s.depth (BitString.sampleList s.n)
-          let bit := s.xStar.getD s.depth false
-          pprfFromPair generator idealLeaf (adversary s.n) s.n s.xStar s.state s.depth front
-            (selectChild s.n s.challenge (!bit)) (selectChild s.n s.challenge bit)
-        else
-          pure false) := by
-  have hfront : IsPPTOn (encPprfHopState σ encσ) (encList encBits)
-      (fun s => OracleComp.replicate s.depth (BitString.sampleList s.n)) :=
-    (isPPTOn_sampleList.preprocess
-      (prepare := fun s : PprfHopState σ => s.n) (by fun_prop)).replicate
-      (hcount := show ComputableInPolyTime
-          (fun s : PprfHopState σ => s.depth) _ encUnary by fun_prop)
-  have hpost := (isPPTOn_pprfFromPair hgenerator hA idealLeaf).preprocess
-    (input := encProd (encPprfHopState σ encσ) (encList encBits))
-    (prepare := fun p : PprfHopState σ × List (List Bool) =>
-      PprfFromPairInput.mk p.1.n p.1.depth p.1.xStar p.1.state p.2
-        (selectChild p.1.n p.1.challenge (!(p.1.xStar.getD p.1.depth false)))
-        (selectChild p.1.n p.1.challenge (p.1.xStar.getD p.1.depth false)))
-    (by fun_prop)
-  have hcond : ComputableInPolyTime
-      (fun s : PprfHopState σ => decide (s.xStar.length = inLen s.n))
-      (encPprfHopState σ encσ) encBool := by fun_prop
-  simpa only [Function.comp_def] using IsPPTOn.ite hcond (hfront.bind_with hpost)
-    (ComputableInPolyTime.const (encIn := encPprfHopState σ encσ) false).isPPTOn
-
-private theorem isPPTOn_pprfHopAt {σ : Type} {encσ : σ ↪ List Bool}
-    {generator : List Bool → List Bool} {inLen : ℕ → ℕ}
-    (hgenerator : ComputableInPolyTime generator encBits encBits)
-    (hinLen : ComputableInPolyTime inLen encUnary encUnary)
-    {adversary : ℕ → TwoStage Unit (List Bool) PuncturedChallenge Bool σ}
-    (hA : TwoStage.IsPPT encUnit encBits encPuncturedChallenge encBool encσ adversary)
-    (idealLeaf : Bool) :
-    IsPPTOn encPprfHopInput encBool
-      (fun r => pprfHopAt generator inLen idealLeaf adversary r.n r.depth r.challenge) := by
-  have hchoose : IsPPTOn encPprfHopInput (encProd encBits encσ)
-      (fun r => (adversary r.n).choose ()) :=
-    hA.choose.preprocess (prepare := fun r : PprfHopInput => (r.n, ())) (by fun_prop)
-  have hcont := (isPPTOn_pprfHopStep hgenerator hinLen hA idealLeaf).preprocess
-    (input := encProd encPprfHopInput (encProd encBits encσ))
-    (prepare := fun p : PprfHopInput × (List Bool × σ) =>
-      PprfHopState.mk p.1.n p.1.challenge p.1.depth p.2.1 p.2.2)
-    (by fun_prop)
-  simpa only [pprfHopAt, Function.comp_def] using hchoose.bind_with hcont
-
 /-- `pprfHopDistinguisher` is uniform strict PPT whenever `generator` and `inLen` are
 deterministic polynomial time and `adversary` is a uniform strict-PPT two-stage adversary. -/
 @[program_certificate]
@@ -369,24 +240,12 @@ theorem isPPT_pprfHopDistinguisher {σ : Type} {encσ : σ ↪ List Bool}
     {adversary : ℕ → TwoStage Unit (List Bool) PuncturedChallenge Bool σ}
     (hA : TwoStage.IsPPT encUnit encBits encPuncturedChallenge encBool encσ adversary) :
     IsPPT encBool (pprfHopDistinguisher generator inLen idealLeaf adversary) := by
-  have hdepth : IsPPTOn encPprfHopQuery encUnary
-      (fun q : PprfHopQuery => ProbComp.sampleDyadicIndex (inLen q.n)) :=
-    Probability.isPPTOn_sampleDyadicIndex (by fun_prop)
-  have hcond : ComputableInPolyTime
-      (fun p : PprfHopQuery × ℕ => decide (p.2 < inLen p.1.n))
-      (encProd encPprfHopQuery encUnary) encBool := by fun_prop
-  have hhop := (isPPTOn_pprfHopAt hgenerator hinLen hA idealLeaf).preprocess
-    (input := encProd encPprfHopQuery encUnary)
-    (prepare := fun p : PprfHopQuery × ℕ => PprfHopInput.mk p.1.n p.1.challenge p.2)
-    (by fun_prop)
-  have hbranch := IsPPTOn.ite hcond hhop
-    (ComputableInPolyTime.const (encIn := encProd encPprfHopQuery encUnary) false).isPPTOn
-  have hd : IsPPTOn encPprfHopQuery encBool
-      (fun q => pprfHopDistinguisher generator inLen idealLeaf adversary q.n q.challenge) := by
-    simpa only [pprfHopDistinguisher, Function.comp_def] using hdepth.bind_with hbranch
-  change IsPPTOn (encProd encUnary encBits) encBool
-    (fun p => pprfHopDistinguisher generator inLen idealLeaf adversary p.1 p.2)
-  exact hd.preprocess (prepare := fun p : ℕ × List Bool => PprfHopQuery.mk p.1 p.2) (by fun_prop)
+  have _ := computableInPolyTime_eval hgenerator
+  have _ : IsPPTOn encUnary encUnary (fun n => ProbComp.sampleDyadicIndex (inLen n)) :=
+    Probability.isPPTOn_sampleDyadicIndex hinLen
+  have _ := hA.choose
+  have _ := hA.guess
+  cases idealLeaf <;> realize_ppt [pprfHopDistinguisher, pprfHopAt, pprfFromPair]
 
 /-! ### Hybrid endpoint and single-hop equivalence proofs -/
 
@@ -482,11 +341,9 @@ private theorem eval_pprfFromPair_uniform {σ : Type}
         pprfFromPair generator idealLeaf A n xStar state depth front
           (selectChild n ch (!bit)) (selectChild n ch bit))) =
       ProbComp.eval (pprfHybridAt generator idealLeaf A n xStar state (depth + 1)) := by
-  simp only [ProbComp.eval_bind, pprfHybridAt, OracleComp.replicate_snoc, ProbComp.eval_map,
-    BitString.eval_sampleList, PMF.bind_bind, PMF.bind_map, Function.comp_def,
+  simp only [pmf_norm, pprfHybridAt, OracleComp.replicate_snoc, BitString.eval_sampleList,
     List.append_assoc, List.cons_append, List.nil_append]
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun front => ?_)
+  pmf_swap with front
   rw [eval_uniformList_selectChild_pair n (xStar.getD depth false)
     (fun sib next => ProbComp.eval
       (pprfFromPair generator idealLeaf A n xStar state depth front sib next))]
@@ -500,18 +357,14 @@ private theorem eval_prgReal_pprfHopAt {σ : Type}
     ProbComp.eval ((generator <$> BitString.sampleList n) >>=
         pprfHopAt generator inLen idealLeaf adversary n depth) =
       ProbComp.eval (pprfHybridGame generator inLen idealLeaf adversary n depth) := by
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, BitString.eval_sampleList, PMF.bind_map,
-    Function.comp_def, pprfHopAt]
-  rw [PMF.bind_comm]
-  simp only [pprfHybridGame, ProbComp.eval_bind]
-  refine congrArg _ (funext fun ⟨xStar, state⟩ => ?_)
+  simp only [pmf_norm, BitString.eval_sampleList, pprfHopAt, pprfHybridGame]
+  pmf_swap with x
+  rcases x with ⟨xStar, state⟩
   by_cases hlen : xStar.length = inLen n
-  · simp only [hlen, ↓reduceIte, ProbComp.eval_bind]
-    rw [PMF.bind_comm]
-    have hd := hlen.symm ▸ hdepth
-    simp only [pprfHybridAt, ProbComp.eval_bind, BitString.eval_sampleList]
-    exact congrArg _ (funext fun front =>
-      eval_pprfFromPair_generated idealLeaf (adversary n) n depth xStar hd state front)
+  · simp only [hlen, ↓reduceIte, pprfHybridAt, BitString.eval_sampleList, pmf_norm]
+    pmf_swap with front
+    exact eval_pprfFromPair_generated idealLeaf (adversary n) n depth xStar (hlen.symm ▸ hdepth)
+      state front
   · simp [hlen, PMF.bind_const]
 
 private theorem eval_prgIdeal_pprfHopAt {σ : Type}
@@ -521,10 +374,9 @@ private theorem eval_prgIdeal_pprfHopAt {σ : Type}
     ProbComp.eval (BitString.sampleList (2 * n) >>=
         pprfHopAt generator inLen idealLeaf adversary n depth) =
       ProbComp.eval (pprfHybridGame generator inLen idealLeaf adversary n (depth + 1)) := by
-  simp only [ProbComp.eval_bind, BitString.eval_sampleList, pprfHopAt]
-  rw [PMF.bind_comm]
-  simp only [pprfHybridGame, ProbComp.eval_bind]
-  refine congrArg _ (funext fun ⟨xStar, state⟩ => ?_)
+  simp only [pmf_norm, BitString.eval_sampleList, pprfHopAt, pprfHybridGame]
+  pmf_swap with x
+  rcases x with ⟨xStar, state⟩
   by_cases hlen : xStar.length = inLen n
   · simp only [hlen, ↓reduceIte]
     exact eval_pprfFromPair_uniform generator idealLeaf (adversary n) n depth xStar state
@@ -638,8 +490,6 @@ theorem selectivePuncturedSecure_of_indistinguishable {generator : List Bool →
     {inLen : ℕ → ℕ} (hinLen : ComputableInPolyTime inLen encUnary encUnary) :
     SelectivePuncturedSecure generator inLen := by
   intro σ encσ adversary hA
-  have hloss : PolynomiallyBounded fun n => dyadicSize (inLen n) :=
-    dyadicSize_polynomiallyBounded.comp hinLen.polynomiallyBounded
   have hadv (idealLeaf : Bool) : Negligible fun n =>
       Game.advantage
         (ProbComp.eval (prgRealGame generator
@@ -648,8 +498,124 @@ theorem selectivePuncturedSecure_of_indistinguishable {generator : List Bool →
           (pprfHopDistinguisher generator inLen idealLeaf adversary) n)) := by
     have hD := isPPT_pprfHopDistinguisher hgenerator hinLen idealLeaf hA
     simpa only [eval_prgRealGame, eval_prgIdealGame] using hsecure _ hD
-  exact negligible_of_le (((hadv false).add (hadv true)).polynomiallyBounded_mul hloss)
-    (advantage_pprfSelective_le generator inLen adversary)
+  negligible using advantage_pprfSelective_le generator inLen adversary
+
+/-! ### Punctured keys look like uniform co-path seeds (Claim B.2 of [GhoshalZhouShiPeng2025]) -/
+
+/-- Real experiment of the co-path claim: stage 1 chooses `x*`; if `x*.length = inLen n`, stage 2
+receives the GGM key of a uniform `n`-bit root punctured at `x*`. Out-of-domain targets reject
+(`false`). -/
+@[expose] noncomputable def pprfCopathRealGame {σ : Type}
+    (generator : List Bool → List Bool) (inLen : ℕ → ℕ)
+    (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ) (n : ℕ) :
+    ProbComp Bool := do
+  let (xStar, state) ← (adversary n).choose ()
+  if xStar.length = inLen n then
+    let key ← BitString.sampleList n
+    (adversary n).guess state (ggmPunctureWord generator key xStar)
+  else
+    pure false
+
+/-- Ideal experiment of the co-path claim: as `pprfCopathRealGame`, but stage 2 receives `x*` with
+`inLen n` independent uniform `n`-bit co-path seeds. -/
+@[expose] noncomputable def pprfCopathIdealGame {σ : Type} (inLen : ℕ → ℕ)
+    (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ) (n : ℕ) :
+    ProbComp Bool := do
+  let (xStar, state) ← (adversary n).choose ()
+  if xStar.length = inLen n then
+    let copath ← OracleComp.replicate (inLen n) (BitString.sampleList n)
+    (adversary n).guess state ⟨xStar, copath⟩
+  else
+    pure false
+
+@[simp] theorem pprfCopathRealGame_truncate {σ : Type}
+    (generator : List Bool → List Bool) (inLen : ℕ → ℕ)
+    (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ) (n : ℕ) :
+    pprfCopathRealGame (fun seed => (generator seed).take (2 * seed.length)) inLen adversary n =
+      pprfCopathRealGame generator inLen adversary n := by
+  simp only [pprfCopathRealGame, ggmPunctureWord_truncate]
+
+/-- **Uniform strict-PPT co-path pseudorandomness** for GGM with target input length `inLen`: every
+uniform strict-PPT two-stage adversary choosing `x*` before seeing the key has negligible advantage
+distinguishing the GGM key punctured at `x*` from `x*` with uniform co-path seeds. -/
+@[expose] def CopathSecure (generator : List Bool → List Bool) (inLen : ℕ → ℕ) : Prop :=
+  ∀ {σ : Type} (encσ : σ ↪ List Bool)
+    (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ),
+    TwoStage.IsPPT encUnit encBits encPuncturedKeyWord encBool encσ adversary →
+      Negligible fun n =>
+        Game.advantage
+          (ProbComp.eval (pprfCopathRealGame generator inLen adversary n))
+          (ProbComp.eval (pprfCopathIdealGame inLen adversary n))
+
+/-- The selective punctured-point adversary that ignores the challenge value. -/
+private noncomputable def ignoreValue {σ : Type}
+    (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ) (n : ℕ) :
+    TwoStage Unit (List Bool) PuncturedChallenge Bool σ where
+  choose := (adversary n).choose
+  guess state challenge := (adversary n).guess state challenge.key
+
+private theorem isPPT_ignoreValue {σ : Type} {encσ : σ ↪ List Bool}
+    {adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ}
+    (hA : TwoStage.IsPPT encUnit encBits encPuncturedKeyWord encBool encσ adversary) :
+    TwoStage.IsPPT encUnit encBits encPuncturedChallenge encBool encσ (ignoreValue adversary) where
+  choose := hA.choose
+  guess := hA.guess.preprocess
+    (prepare := fun p : ℕ × σ × PuncturedChallenge => (p.1, (p.2.1, p.2.2.key))) (by fun_prop)
+
+private theorem eval_pprfHybridGame_ignoreValue_self {σ : Type}
+    (generator : List Bool → List Bool) (inLen : ℕ → ℕ)
+    (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ) (n : ℕ) :
+    ProbComp.eval (pprfHybridGame generator inLen false (ignoreValue adversary) n (inLen n)) =
+      ProbComp.eval (pprfCopathIdealGame inLen adversary n) := by
+  simp only [pprfHybridGame, pprfCopathIdealGame, ProbComp.eval_bind]
+  refine congrArg _ (funext fun ⟨xStar, state⟩ => ?_)
+  by_cases hlen : xStar.length = inLen n
+  · have hdrop : xStar.drop (inLen n) = [] := List.drop_eq_nil_of_le hlen.le
+    simp only [hlen, ↓reduceIte, pprfHybridAt, hdrop, ggmPunctureWord_nil, eval_nil,
+      Bool.false_eq_true, pure_bind, ProbComp.eval_bind, List.append_nil, ignoreValue]
+    refine congrArg _ (funext fun front => ?_)
+    rw [PMF.bind_const]
+  · simp [hlen]
+
+/-- The concrete reduction step used to prove Claim B.2 of [GhoshalZhouShiPeng2025], which the
+source states asymptotically: the co-path advantage of any two-stage adversary equals
+`dyadicSize (inLen n)` times the PRG advantage of the hop distinguisher
+`pprfHopDistinguisher … false` run on the adversary that ignores the value. -/
+private theorem advantage_pprfCopath_eq {σ : Type}
+    (generator : List Bool → List Bool) (inLen : ℕ → ℕ)
+    (adversary : ℕ → TwoStage Unit (List Bool) PuncturedKeyWord Bool σ) (n : ℕ) :
+    Game.advantage
+        (ProbComp.eval (pprfCopathRealGame generator inLen adversary n))
+        (ProbComp.eval (pprfCopathIdealGame inLen adversary n)) =
+      dyadicSize (inLen n) *
+        Game.advantage
+          (ProbComp.eval (prgRealGame generator
+            (pprfHopDistinguisher generator inLen false (ignoreValue adversary)) n))
+          (ProbComp.eval (prgIdealGame (fun m => 2 * m)
+            (pprfHopDistinguisher generator inLen false (ignoreValue adversary)) n)) := by
+  rw [← advantage_pprfHybridGame_eq, eval_pprfHybridGame_false_zero,
+    eval_pprfHybridGame_ignoreValue_self]
+  rfl
+
+/-- Word-level GGM has uniform strict-PPT co-path pseudorandomness whenever `generator` is
+deterministic polynomial time, its ensemble is computationally indistinguishable from uniform
+words of length `2 * n`, and `inLen` is computable in unary polynomial time. -/
+theorem copathSecure_of_indistinguishable {generator : List Bool → List Bool}
+    (hgenerator : ComputableInPolyTime generator encBits encBits)
+    (hsecure : ComputationallyIndistinguishable (generatorEnsemble generator)
+      (fun n => BitString.uniformList (2 * n)))
+    {inLen : ℕ → ℕ} (hinLen : ComputableInPolyTime inLen encUnary encUnary) :
+    CopathSecure generator inLen := by
+  intro σ encσ adversary hA
+  have hD := isPPT_pprfHopDistinguisher hgenerator hinLen false (isPPT_ignoreValue hA)
+  have hadv : Negligible fun n =>
+      Game.advantage
+        (ProbComp.eval (prgRealGame generator
+          (pprfHopDistinguisher generator inLen false (ignoreValue adversary)) n))
+        (ProbComp.eval (prgIdealGame (fun m => 2 * m)
+          (pprfHopDistinguisher generator inLen false (ignoreValue adversary)) n)) := by
+    simpa only [eval_prgRealGame, eval_prgIdealGame] using hsecure _ hD
+  negligible using fun n => (advantage_pprfCopath_eq generator inLen adversary n).le
 
 end Cslib.Crypto.GGM
 
@@ -669,18 +635,30 @@ theorem PseudorandomGenerator.ggmSelectivePuncturedSecure
     {inLen : ℕ → ℕ} (hinLen : ComputableInPolyTime inLen encUnary encUnary) :
     GGM.SelectivePuncturedSecure generator inLen := by
   have hpoly := hgenerator.polyTime
-  have hsecure := hgenerator.indistinguishable.map
-    (f := fun n word => word.take (2 * n)) (by fun_prop)
-  have htruncated : ComputationallyIndistinguishable
-      (generatorEnsemble (fun seed => (generator seed).take (2 * seed.length)))
-      (fun n => BitString.uniformList (2 * n)) := by
-    simpa only [← generatorEnsemble_postprocess generator (fun n word => word.take (2 * n)),
-      BitString.uniformList_take (hdouble _)] using hsecure
   have hsec :
       GGM.SelectivePuncturedSecure (fun seed => (generator seed).take (2 * seed.length)) inLen :=
-    GGM.selectivePuncturedSecure_of_indistinguishable (by fun_prop) htruncated hinLen
+    GGM.selectivePuncturedSecure_of_indistinguishable (by fun_prop)
+      (hgenerator.indistinguishable_take_double hdouble) hinLen
   intro σ encσ adversary hA
   simpa only [GGM.pprfSelectiveRealGame_truncate, GGM.pprfSelectiveIdealGame_truncate] using
     hsec encσ adversary hA
+
+/-- **Claim B.2 of [GhoshalZhouShiPeng2025] for GGM**: for every `PseudorandomGenerator` supplying
+two full `n`-bit child labels (`2 * n ≤ length n`), a GGM key punctured at a point chosen before
+the key (`GGM.pprfCopathRealGame`) is computationally indistinguishable from the point with
+uniform co-path seeds (`GGM.pprfCopathIdealGame`). The paper states this for a fixed point; here
+the point is chosen by the uniform PPT adversary, which covers every fixed point computable in
+polynomial time. -/
+theorem PseudorandomGenerator.ggmCopathSecure
+    {generator : List Bool → List Bool} {length : ℕ → ℕ}
+    (hgenerator : PseudorandomGenerator generator length) (hdouble : ∀ n, 2 * n ≤ length n)
+    {inLen : ℕ → ℕ} (hinLen : ComputableInPolyTime inLen encUnary encUnary) :
+    GGM.CopathSecure generator inLen := by
+  have hpoly := hgenerator.polyTime
+  have hsec : GGM.CopathSecure (fun seed => (generator seed).take (2 * seed.length)) inLen :=
+    GGM.copathSecure_of_indistinguishable (by fun_prop)
+      (hgenerator.indistinguishable_take_double hdouble) hinLen
+  intro σ encσ adversary hA
+  simpa only [GGM.pprfCopathRealGame_truncate] using hsec encσ adversary hA
 
 end Cslib.Crypto

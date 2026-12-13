@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Probability.Option
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -126,16 +127,13 @@ private theorem retrySampler_masses (S : α → ℕ → ProbComp (Option (List B
   rw [ProbComp.eval_map]
   change (r.map Option.join) none = _ ∧ ∀ w, (r.map Option.join) (some w) = _
   constructor
-  · rw [PMF.map_apply, tsum_eq_single none]
-    · simpa using hnone
-    · rintro (_ | _ | w) h <;> simp [hsome] at *
+  · rw [PMF.map_apply_eq_of_unique r (f := Option.join) (a₀ := none) (b := none) rfl
+      fun o ho h => by rcases o with _ | _ | w <;> simp_all [PMF.mem_support_iff]]
+    exact hnone
   · intro w
-    rw [PMF.map_apply, tsum_eq_single (some (some w))]
-    · simpa using hsome (some w)
-    · rintro (_ | _ | v) hv
-      · simp
-      · simp
-      · simp [show w ≠ v from fun e => hv (by simp [e])]
+    rw [PMF.map_apply_eq_of_unique r (f := Option.join) (a₀ := some (some w)) (b := some w) rfl
+      fun o _ h => by rcases o with _ | _ | v <;> simp_all]
+    exact hsome (some w)
 
 /-- Retrying turns JVV's per-witness relative accuracy and bounded failure into an additive
 total-variation guarantee. -/

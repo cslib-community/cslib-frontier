@@ -13,10 +13,12 @@ public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 public import Mathlib.Data.Matrix.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefClosure
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.InnerProductSpace.GramMatrix
 import Mathlib.Analysis.InnerProductSpace.ProdL2
-import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
@@ -33,8 +35,8 @@ This file proves Grothendieck's inequality [Grothendieck1953] with Krivine's exp
 1. **Krivine's finite-dimensional sine-lift (`Matrix.exists_krivine_sine_lift`):**
    Setting `c = log (1 + √2)` (so `sinh c = 1`), the two entire functions
    `f₊(t) = (sinh (c * t) + sin (c * t)) / 2` and `f₋(t) = (sinh (c * t) - sin (c * t)) / 2`
-   have nonnegative Taylor coefficients. Applying the Schur product theorem
-   (`Matrix.PosSemidef.hadamard`) and passing to the limit shows that `f₊` and `f₋` preserve
+   have nonnegative Taylor coefficients. Applying nonnegative power-series PSD closure
+   (`Matrix.PosSemidef.of_hasSum_pow`) shows that `f₊` and `f₋` preserve
    positive semidefiniteness entrywise on any finite Gram matrix `G`. Factoring the resulting PSD
    matrices via the real spectral theorem yields finite-dimensional unit vectors `X i, Y j` in
    `EuclideanSpace ℝ ((m ⊕ n) ⊕ (m ⊕ n))` satisfying `⟪X i, Y j⟫ = sin (c * ⟪u i, v j⟫)` for any
@@ -98,8 +100,8 @@ public section
 
 namespace Matrix
 
-open Finset Filter MeasureTheory ProbabilityTheory
-open scoped Matrix RealInnerProductSpace Interval Topology
+open Finset MeasureTheory ProbabilityTheory
+open scoped Matrix RealInnerProductSpace Interval
 
 /-! ### Krivine's constant and matrix bilinear norms -/
 
@@ -207,105 +209,14 @@ end Defs
 
 section KrivineLift
 
-/-- Entrywise `k`-th Hadamard power of a real matrix `G` (for `k ≥ 1`). -/
-private def hadamardPow {ι : Type*} (G : Matrix ι ι ℝ) (k : ℕ) : Matrix ι ι ℝ :=
-  Matrix.of fun i j => G i j ^ k
-
-/-- Every positive Hadamard power `G^{\circ (k + 1)}` of a PSD matrix is PSD, by induction using
-Mathlib's Schur product theorem `Matrix.PosSemidef.hadamard`. -/
-private theorem posSemidef_hadamardPow_succ {ι : Type*} {G : Matrix ι ι ℝ}
-    (hG : G.PosSemidef) : ∀ k : ℕ, (hadamardPow G (k + 1)).PosSemidef
-  | 0 => by
-    have heq : hadamardPow G 1 = G := by ext i j; simp [hadamardPow]
-    rwa [heq]
-  | k + 1 => by
-    have heq : hadamardPow G (k + 2) = hadamardPow G (k + 1) ⊙ G := by
-      ext i j; simp [hadamardPow, Matrix.hadamard_apply, pow_succ]
-    rw [heq]
-    exact (posSemidef_hadamardPow_succ hG k).hadamard hG
-
-/-- Entrywise application of an odd power series with nonnegative coefficients preserves positive
-semidefiniteness. -/
-private theorem posSemidef_of_hasSum_odd {ι : Type*} [Finite ι] {G : Matrix ι ι ℝ}
-    (hG : G.PosSemidef) {f : ℝ → ℝ} {a : ℕ → ℝ} (ha : ∀ k, 0 ≤ a k)
-    (hsum : ∀ t : ℝ, HasSum (fun k => a k * t ^ (2 * k + 1)) (f t)) :
-    (Matrix.of fun i j => f (G i j)).PosSemidef := by
-  classical
-  have := Fintype.ofFinite ι
-  rw [Matrix.posSemidef_iff_dotProduct_mulVec]
-  have hsym : (Matrix.of fun i j => f (G i j)).IsHermitian := by
-    ext i j
-    simp only [Matrix.conjTranspose_apply, star_trivial, Matrix.of_apply]
-    have hij : G j i = G i j := by
-      have h := congrFun (congrFun hG.isHermitian.eq i) j
-      simpa [Matrix.conjTranspose_apply, star_trivial] using h
-    rw [hij]
-  refine ⟨hsym, fun v => ?_⟩
-  let partialMat : ℕ → Matrix ι ι ℝ := fun K =>
-    ∑ k ∈ Finset.range K, a k • hadamardPow G (2 * k + 1)
-  have hpart_nonneg : ∀ K : ℕ, 0 ≤ star v ⬝ᵥ (partialMat K *ᵥ v) := fun K => by
-    have hpsd : (partialMat K).PosSemidef := by
-      induction K with
-      | zero => simpa [partialMat] using Matrix.PosSemidef.zero
-      | succ K ih =>
-        have hstep : partialMat (K + 1) = partialMat K + a K • hadamardPow G (2 * K + 1) := by
-          simp [partialMat, Finset.sum_range_succ]
-        rw [hstep]
-        exact ih.add ((posSemidef_hadamardPow_succ hG (2 * K)).smul (ha K))
-    exact (Matrix.posSemidef_iff_dotProduct_mulVec.mp hpsd).2 v
-  have htend_entry : ∀ p : ι × ι,
-      Tendsto (fun K => v p.1 * v p.2 * ∑ k ∈ Finset.range K, a k * G p.1 p.2 ^ (2 * k + 1))
-        atTop (𝓝 (v p.1 * v p.2 * f (G p.1 p.2))) :=
-    fun p => (hsum (G p.1 p.2)).tendsto_sum_nat.const_mul (v p.1 * v p.2)
-  have htend : Tendsto (fun K => star v ⬝ᵥ (partialMat K *ᵥ v)) atTop
-      (𝓝 (star v ⬝ᵥ ((Matrix.of fun i j => f (G i j)) *ᵥ v))) := by
-    have hrew : ∀ K : ℕ, star v ⬝ᵥ (partialMat K *ᵥ v) =
-        ∑ p : ι × ι, v p.1 * v p.2 * ∑ k ∈ Finset.range K, a k * G p.1 p.2 ^ (2 * k + 1) := by
-      intro K
-      rw [Fintype.sum_prod_type]
-      simp only [dotProduct, star_trivial, Matrix.mulVec, partialMat, Matrix.sum_apply,
-        Matrix.smul_apply, smul_eq_mul, hadamardPow, Matrix.of_apply, Finset.mul_sum,
-        Finset.sum_mul]
-      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-      refine Finset.sum_congr rfl fun k _ => by ring
-    have hlim_eq : star v ⬝ᵥ ((Matrix.of fun i j => f (G i j)) *ᵥ v) =
-        ∑ p : ι × ι, v p.1 * v p.2 * f (G p.1 p.2) := by
-      rw [Fintype.sum_prod_type]
-      simp only [dotProduct, star_trivial, Matrix.mulVec, Matrix.of_apply, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
-    simp_rw [hrew, hlim_eq]
-    exact tendsto_finsetSum Finset.univ fun p _ => htend_entry p
-  exact ge_of_tendsto' htend hpart_nonneg
-
 /-- Real PSD Gram factorization via the spectral theorem: every `M : Matrix ι ι ℝ` with
 `M.PosSemidef` satisfies `M = B * Bᵀ` for some `B : Matrix ι ι ℝ`. -/
 private theorem exists_mul_transpose_self_of_posSemidef {ι : Type*} [Fintype ι] {M : Matrix ι ι ℝ}
     (hM : M.PosSemidef) : ∃ B : Matrix ι ι ℝ, ∀ i j, ∑ k, B i k * B j k = M i j := by
-  classical
-  have hH : M.IsHermitian := hM.isHermitian
-  let ev : ι → ℝ := hH.eigenvalues
-  let U : Matrix ι ι ℝ := (hH.eigenvectorUnitary : Matrix ι ι ℝ)
-  let B : Matrix ι ι ℝ := Matrix.of fun i k => U i k * √(ev k)
-  refine ⟨B, fun i j => ?_⟩
-  have hspec := congrFun (congrFun hH.spectral_theorem i) j
-  simp only [Unitary.conjStarAlgAut_apply, Matrix.mul_apply, Matrix.diagonal_apply,
-    Matrix.star_eq_conjTranspose, Matrix.conjTranspose_apply, star_trivial,
-    Function.comp_apply, RCLike.ofReal_real_eq_id, id_eq] at hspec
-  rw [hspec]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  have hinner : ∑ x : ι, U i x * (if x = k then ev x else 0) = U i k * ev k := by
-    rw [Finset.sum_eq_single k]
-    · simp
-    · intro x _ hx; simp [hx]
-    · intro h; exact (h (Finset.mem_univ k)).elim
-  change B i k * B j k = (∑ x : ι, U i x * (if x = k then ev x else 0)) * U j k
-  rw [hinner]
-  have hev0 : 0 ≤ ev k := hM.eigenvalues_nonneg k
-  have hsq : √(ev k) * √(ev k) = ev k := Real.mul_self_sqrt hev0
-  simp only [B, Matrix.of_apply]
-  calc U i k * √(ev k) * (U j k * √(ev k))
-      = U i k * (√(ev k) * √(ev k)) * U j k := by ring
-    _ = U i k * ev k * U j k := by rw [hsq]
+  obtain ⟨w, hw⟩ := hM.exists_gram_vectors (Equiv.refl ι)
+  refine ⟨Matrix.of fun i k => (w i).ofLp k, fun i j => ?_⟩
+  simpa only [Matrix.of_apply, EuclideanSpace.inner_eq_star_dotProduct, dotProduct, star_trivial,
+    mul_comm] using hw i j
 
 /-- **Krivine's finite-dimensional sine-lift** [Krivine1979]: for any unit vectors `u i` (`i : m`)
 and `v j` (`j : n`) in a real inner product space `H`, there exist unit vectors `X i, Y j` in
@@ -333,11 +244,13 @@ theorem exists_krivine_sine_lift {m n : Type*} [Fintype m] [Fintype n]
     ((1 + s * (-1 : ℝ) ^ k) / 2) * c ^ (2 * k + 1) / (2 * k + 1).factorial
   have hSign_psd : ∀ s : ℝ, s = 1 ∨ s = -1 →
       (Matrix.of fun a b => fSign s (G a b)).PosSemidef := fun s hs => by
-    refine posSemidef_of_hasSum_odd hG_psd (a := aSign s) (fun k => ?_) (fun t => ?_)
+    refine hG_psd.of_hasSum_pow (a := aSign s) (p := fun k => 2 * k + 1) (fun k => ?_)
+      (fun a b => ?_)
     · have h1 : (0 : ℝ) ≤ 1 + s * (-1 : ℝ) ^ k := by
         rcases hs with rfl | rfl <;> rcases neg_one_pow_eq_or ℝ k with h | h <;> linarith
       dsimp only [aSign]; positivity
-    · have h := ((Real.hasSum_sinh (c * t)).add ((Real.hasSum_sin (c * t)).mul_left s)).div_const 2
+    · have h :=
+        ((Real.hasSum_sinh (c * G a b)).add ((Real.hasSum_sin (c * G a b)).mul_left s)).div_const 2
       refine h.congr_fun fun k => ?_
       dsimp only [aSign]
       rw [mul_pow]
@@ -482,9 +395,7 @@ private theorem grothendieck_inequality_unit {m n : Type*} [Fintype m] [Fintype 
           refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
           simp_rw [mul_assoc]
           rw [integral_const_mul, hshep i j]
-      _ = (2 * c / Real.pi) * ∑ i, ∑ j, A i j * ⟪u i, v j⟫ := by
-          simp_rw [Finset.mul_sum]
-          exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by ring
+      _ = (2 * c / Real.pi) * ∑ i, ∑ j, A i j * ⟪u i, v j⟫ := by sum_ring
   have hle_norm : |∫ g : E, F g ∂μ| ≤ A.inftyToOneNorm := by
     calc |∫ g : E, F g ∂μ|
         ≤ ∫ g : E, |F g| ∂μ := abs_integral_le_integral_abs
@@ -551,25 +462,20 @@ theorem cutNorm_le_inftyToOneNorm {m n : Type*} [Fintype m] [Fintype n] (A : Mat
       (∑ i, ∑ j, A i j * sgn true * sgn (τ j)) +
       (∑ i, ∑ j, A i j * sgn (σ i) * sgn true) +
       (∑ i, ∑ j, A i j * sgn (σ i) * sgn (τ j)) := by
-    have hsum : ∀ i : m, ∀ j : n,
-        (if i ∈ S ∧ j ∈ T then (4 : ℝ) * A i j else 0) =
-          A i j * sgn true * sgn true + A i j * sgn true * sgn (τ j) +
-          A i j * sgn (σ i) * sgn true + A i j * sgn (σ i) * sgn (τ j) := fun i j => by
-      by_cases hi : i ∈ S <;> by_cases hj : j ∈ T <;>
-        · simp only [σ, τ, sgn, hi, hj, decide_true, decide_false, and_true, and_false,
-            Bool.false_eq_true, ↓reduceIte]
-          ring
-    have hlhs : 4 * ∑ i ∈ S, ∑ j ∈ T, A i j =
-        ∑ i : m, ∑ j : n, if i ∈ S ∧ j ∈ T then (4 : ℝ) * A i j else 0 := by
-      rw [Finset.mul_sum, ← Finset.sum_subset (Finset.subset_univ S)]
-      · refine Finset.sum_congr rfl fun i hi => ?_
-        rw [Finset.mul_sum, ← Finset.sum_subset (Finset.subset_univ T)]
-        · exact Finset.sum_congr rfl fun j hj => by simp [hi, hj]
-        · intro j _ hj; simp [hj]
-      · intro i _ hi
-        exact Finset.sum_eq_zero fun j _ => by simp [hi]
-    rw [hlhs]
-    simp_rw [hsum, Finset.sum_add_distrib]
+    have hS (f : m → ℝ) : ∑ i ∈ S, f i = ∑ i, (if i ∈ S then (1 : ℝ) else 0) * f i := by
+      simp only [ite_mul, one_mul, zero_mul, ← Finset.sum_filter, Finset.filter_mem_eq_inter,
+        Finset.univ_inter]
+    have hT (f : n → ℝ) : ∑ j ∈ T, f j = ∑ j, (if j ∈ T then (1 : ℝ) else 0) * f j := by
+      simp only [ite_mul, one_mul, zero_mul, ← Finset.sum_filter, Finset.filter_mem_eq_inter,
+        Finset.univ_inter]
+    have hσ (i : m) : sgn (σ i) = 2 * (if i ∈ S then (1 : ℝ) else 0) - 1 := by
+      by_cases hi : i ∈ S <;>
+        (simp only [sgn, σ, hi, decide_true, decide_false, ↓reduceIte]; norm_num)
+    have hτ (j : n) : sgn (τ j) = 2 * (if j ∈ T then (1 : ℝ) else 0) - 1 := by
+      by_cases hj : j ∈ T <;>
+        (simp only [sgn, τ, hj, decide_true, decide_false, ↓reduceIte]; norm_num)
+    have htrue : sgn true = 1 := rfl
+    sum_ring [hS, hT, hσ, hτ, htrue]
   have h1 := abs_sum_sign_le_inftyToOneNorm A (fun _ => true) (fun _ => true)
   have h2 := abs_sum_sign_le_inftyToOneNorm A (fun _ => true) τ
   have h3 := abs_sum_sign_le_inftyToOneNorm A σ (fun _ => true)
@@ -599,45 +505,19 @@ theorem inftyToOneNorm_le_four_mul_cutNorm {m n : Type*} [Fintype m] [Fintype n]
   let Sneg : Finset m := Finset.univ.filter fun i => σ i = false
   let Tpos : Finset n := Finset.univ.filter fun j => τ j = true
   let Tneg : Finset n := Finset.univ.filter fun j => τ j = false
-  have hsplit_inner : ∀ i : m,
-      ∑ j : n, A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then (1 : ℝ) else -1) =
-        (if σ i then (1 : ℝ) else -1) * ((∑ j ∈ Tpos, A i j) - ∑ j ∈ Tneg, A i j) := by
-    intro i
-    rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun j => τ j = true)]
-    have hTneg : Finset.univ.filter (fun j : n => ¬ τ j = true) = Tneg := by
-      ext j; simp [Tneg]
-    rw [hTneg]
-    have hpos : ∑ j ∈ Tpos, A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then (1 : ℝ) else -1) =
-        (if σ i then (1 : ℝ) else -1) * ∑ j ∈ Tpos, A i j := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun j hj => ?_
-      simp [(Finset.mem_filter.mp hj).2, mul_comm]
-    have hneg : ∑ j ∈ Tneg, A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then (1 : ℝ) else -1) =
-        -((if σ i then (1 : ℝ) else -1) * ∑ j ∈ Tneg, A i j) := by
-      rw [Finset.mul_sum, ← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun j hj => ?_
-      simp [(Finset.mem_filter.mp hj).2]
-    rw [hpos, hneg]; ring
   have hsplit : ∑ i : m, ∑ j : n,
       A i j * (if σ i then (1 : ℝ) else -1) * (if τ j then (1 : ℝ) else -1) =
       (∑ i ∈ Spos, ∑ j ∈ Tpos, A i j) - (∑ i ∈ Spos, ∑ j ∈ Tneg, A i j) -
       (∑ i ∈ Sneg, ∑ j ∈ Tpos, A i j) + (∑ i ∈ Sneg, ∑ j ∈ Tneg, A i j) := by
-    simp_rw [hsplit_inner]
-    rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun i => σ i = true)]
-    have hSneg : Finset.univ.filter (fun i : m => ¬ σ i = true) = Sneg := by
-      ext i; simp [Sneg]
-    rw [hSneg]
-    have hpos : ∑ i ∈ Spos,
-        (if σ i then (1 : ℝ) else -1) * ((∑ j ∈ Tpos, A i j) - ∑ j ∈ Tneg, A i j) =
-        (∑ i ∈ Spos, ∑ j ∈ Tpos, A i j) - ∑ i ∈ Spos, ∑ j ∈ Tneg, A i j := by
-      rw [← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun i hi => by simp [(Finset.mem_filter.mp hi).2]
-    have hneg : ∑ i ∈ Sneg,
-        (if σ i then (1 : ℝ) else -1) * ((∑ j ∈ Tpos, A i j) - ∑ j ∈ Tneg, A i j) =
-        (∑ i ∈ Sneg, ∑ j ∈ Tneg, A i j) - ∑ i ∈ Sneg, ∑ j ∈ Tpos, A i j := by
-      rw [← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun i hi => by simp [(Finset.mem_filter.mp hi).2]
-    rw [hpos, hneg]; ring
+    have hsgn (b : Bool) : (if b then (1 : ℝ) else -1) =
+        (if b = true then (1 : ℝ) else 0) - (if b = false then 1 else 0) := by cases b <;> norm_num
+    have hS (P : m → Prop) [DecidablePred P] (g : m → ℝ) :
+        ∑ i ∈ Finset.univ.filter P, g i = ∑ i, (if P i then (1 : ℝ) else 0) * g i := by
+      simp only [Finset.sum_filter, ite_mul, one_mul, zero_mul]
+    have hT (P : n → Prop) [DecidablePred P] (g : n → ℝ) :
+        ∑ j ∈ Finset.univ.filter P, g j = ∑ j, (if P j then (1 : ℝ) else 0) * g j := by
+      simp only [Finset.sum_filter, ite_mul, one_mul, zero_mul]
+    sum_ring [Spos, Sneg, Tpos, Tneg, hsgn, hS, hT]
   rw [hsplit]
   have h1 := abs_sum_le_cutNorm A Spos Tpos
   have h2 := abs_sum_le_cutNorm A Spos Tneg

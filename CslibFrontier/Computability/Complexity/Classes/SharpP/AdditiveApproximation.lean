@@ -9,14 +9,10 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Relation
 public import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Int.Log
 
 /-!
@@ -40,7 +36,7 @@ public section
 
 namespace Cslib.Complexity.NPRelation
 
-open Turing.MultiTapeTM ComputableInPolyTime Probability
+open Turing.MultiTapeTM Probability
 
 variable {α : Type} {enc : α ↪ List Bool}
 
@@ -61,7 +57,7 @@ noncomputable def additiveEstimate (R : NPRelation enc) (a : α) (k t : ℕ) : P
 
 /-- Uniform fair-bit sampling followed by the native verifier is strict PPT. -/
 private theorem isPPTOn_countingTrial (R : NPRelation enc) : IsPPTOn enc encBool R.countingTrial :=
-  IsPPTOn.of_seeded ((unary_eval R.certLength).comp (encoding_length enc))
+  IsPPTOn.of_seeded ((ComputableInPolyTime.unary_eval R.certLength).comp (.encoding_length enc))
     R.computableInPolyTime_verifier
 
 /-- The rational additive estimator is strict PPT, with unary accuracy/confidence parameters.
@@ -69,21 +65,12 @@ The value `2 ^ r` is constructed in binary from unary `r`, so its cost is polyno
 theorem isPPTOn_additiveEstimate (R : NPRelation enc) :
     IsPPTOn (encAdditiveApproximationInput enc) (encProd encNat encNat)
       (fun q : α × ℕ × ℕ => R.additiveEstimate q.1 q.2.1 q.2.2) := by
-  have htrial := R.isPPTOn_countingTrial.preprocess
-    (fst enc (encProd encUnary encUnary))
-  have hcount : ComputableInPolyTime (fun q : α × ℕ × ℕ => 2 * (q.2.2 + 1) * q.2.1 ^ 2)
-      (encAdditiveApproximationInput enc) encUnary := by fun_prop
-  have hpost : ComputableInPolyTime
-      (fun q : (α × ℕ × ℕ) × ℕ =>
-        (q.2 * 2 ^ R.certLength.eval (enc q.1.1).length, 2 * (q.1.2.2 + 1) * q.1.2.1 ^ 2))
-      (encProd (encAdditiveApproximationInput enc) encUnary) (encProd encNat encNat) := by
-    have hr : ComputableInPolyTime
-        (fun q : (α × ℕ × ℕ) × ℕ => R.certLength.eval (enc q.1.1).length)
-        (encProd (encAdditiveApproximationInput enc) encUnary) encUnary :=
-      (unary_eval R.certLength).comp ((encoding_length enc).comp ((fst _ _).comp (fst _ _)))
-    exact (binary_mul' (unary_to_binary.comp (snd _ _)) (binary_two_pow.comp hr)).prod
-      (unary_to_binary.comp (hcount.comp (fst _ _)))
-  simpa only [additiveEstimate] using (htrial.countTrue hcount).map_with hpost
+  have _ := (R.isPPTOn_countingTrial.preprocess (.fst enc (encProd encUnary encUnary))).countTrue
+    (by realize_ppt : ComputableInPolyTime (fun q : α × ℕ × ℕ => 2 * (q.2.2 + 1) * q.2.1 ^ 2)
+      (encAdditiveApproximationInput enc) encUnary)
+  have _ := ComputableInPolyTime.unary_eval R.certLength
+  have _ := ComputableInPolyTime.binary_two_pow
+  realize_ppt [additiveEstimate]
 
 private theorem countingTrial_true (R : NPRelation enc) (a : α) :
     (ProbComp.eval (R.countingTrial a) true).toReal =

@@ -16,6 +16,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Triangle.Basic
 public import Mathlib.Order.SymmDiff
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.SymmDiff
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Property testing in the dense graph model
@@ -188,7 +189,8 @@ theorem editDist_comm [Finite V] (G H : SimpleGraph V) : editDist G H = editDist
 theorem editDist_triangle [Finite V] (G H K : SimpleGraph V) :
     editDist G K ≤ editDist G H + editDist H K := by
   rw [editDist, editDist, editDist, Nat.card_coe_set_eq, Nat.card_coe_set_eq, Nat.card_coe_set_eq,
-    SimpleGraph.edgeSet_symmDiff, SimpleGraph.edgeSet_symmDiff, SimpleGraph.edgeSet_symmDiff]
+    Cslib.ForMathlib.SimpleGraph.edgeSet_symmDiff, Cslib.ForMathlib.SimpleGraph.edgeSet_symmDiff,
+    Cslib.ForMathlib.SimpleGraph.edgeSet_symmDiff]
   exact (Set.ncard_le_ncard (symmDiff_triangle G.edgeSet H.edgeSet K.edgeSet)
     (Set.toFinite _)).trans (Set.ncard_union_le _ _)
 
@@ -197,7 +199,7 @@ theorem editDist_comap_equiv [Finite V] {W : Type*} [Finite W] (e : V ≃ W) (G 
     editDist (G.comap e) (H.comap e) = editDist G H := by
   have h : symmDiff (G.comap e) (H.comap e) = (symmDiff G H).comap e := by
     ext a b
-    simp [SimpleGraph.symmDiff_adj]
+    simp [Cslib.ForMathlib.SimpleGraph.symmDiff_adj]
   rw [editDist, editDist, h]
   exact Nat.card_congr (Iso.comap e (symmDiff G H)).mapEdgeSet
 
@@ -205,14 +207,15 @@ theorem editDist_comap_equiv [Finite V] {W : Type*} [Finite W] (e : V ≃ W) (G 
 sets. -/
 theorem editDist_eq_card [Fintype V] [DecidableEq V] (G H : SimpleGraph V) [DecidableRel G.Adj]
     [DecidableRel H.Adj] : editDist G H = #(symmDiff G.edgeFinset H.edgeFinset) := by
-  rw [editDist, Nat.card_coe_set_eq, SimpleGraph.edgeSet_symmDiff, ← SimpleGraph.coe_edgeFinset,
-    ← SimpleGraph.coe_edgeFinset, ← Finset.coe_symmDiff, Set.ncard_coe_finset]
+  rw [editDist, Nat.card_coe_set_eq, Cslib.ForMathlib.SimpleGraph.edgeSet_symmDiff,
+    ← SimpleGraph.coe_edgeFinset, ← SimpleGraph.coe_edgeFinset, ← Finset.coe_symmDiff,
+    Set.ncard_coe_finset]
 
 /-- Deleting a set `s` of edges of `G` changes exactly the pairs in `s`. -/
 theorem editDist_deleteEdges [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
     {s : Finset (Sym2 V)} (hs : s ⊆ G.edgeFinset) : editDist G (G.deleteEdges s) = #s := by
   have he : (symmDiff G (G.deleteEdges s)).edgeSet = s := by
-    rw [SimpleGraph.edgeSet_symmDiff, SimpleGraph.edgeSet_deleteEdges]
+    rw [Cslib.ForMathlib.SimpleGraph.edgeSet_symmDiff, SimpleGraph.edgeSet_deleteEdges]
     ext e
     have := @hs e
     simp only [Set.mem_symmDiff, Set.mem_sdiff, Finset.mem_coe, SimpleGraph.mem_edgeFinset]
@@ -260,22 +263,16 @@ theorem isFar_of_deleteFar (hP : ∀ ⦃H H' : SimpleGraph V⦄, H ≤ H' → P 
   have h₁ := h (s := G.edgeFinset \ H.edgeFinset) Finset.sdiff_subset <| hP (fun u v huv => by
     obtain ⟨hG, hn⟩ := SimpleGraph.deleteEdges_adj.mp huv
     exact Classical.byContradiction fun hH' => hn (by simp [hG, hH'])) hH
-  have h₂ : (#(G.edgeFinset \ H.edgeFinset) : ℝ) ≤ editDist G H := by
-    rw [editDist_eq_card]
-    exact_mod_cast Finset.card_le_card fun _ he =>
-      Finset.mem_symmDiff.mpr (.inl (Finset.mem_sdiff.mp he))
-  linarith
+  rw [editDist_eq_card]
+  cast_linarith [Finset.card_le_card (s := G.edgeFinset \ H.edgeFinset) fun _ he =>
+    Finset.mem_symmDiff.mpr (.inl (Finset.mem_sdiff.mp he))]
 
 /-- On a nonempty vertex set, being `ε'`-far from triangle-free in the sense of Mathlib implies
 being `ε`-far from triangle-free for every `ε < ε'`. -/
 theorem isFar_of_farFromTriangleFree [Nonempty V] {ε ε' : ℝ} (h : G.FarFromTriangleFree ε')
     (hεε' : ε < ε') : IsFar G (fun H => H.CliqueFree 3) ε := by
   refine isFar_of_deleteFar (fun _ _ hle hH' => hH'.anti hle) h ?_
-  have hn : (0 : ℝ) < (Fintype.card V ^ 2 : ℕ) := by
-    have := Fintype.card_pos (α := V)
-    positivity
-  push_cast at hn ⊢
-  nlinarith
+  cast_nlinarith [Nat.pow_pos (n := 2) (Fintype.card_pos (α := V))]
 
 end Far
 
