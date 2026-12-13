@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 public import CslibFrontier.Crypto.Computational.RSASignatureAttacks
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion
@@ -22,6 +21,20 @@ This module instantiates the algebraic Chaum blind RSA protocol
 `(ZMod N)ˣ`, reusing `Cslib.Crypto.RSAPublicKey`, `Cslib.Crypto.RSADesc`, `Cslib.Crypto.rsaBlind`,
 and `Cslib.Crypto.rsaUnblind`.
 
+## Scope
+
+* Chaum (CRYPTO 1982 / 1983) introduced the RSA blinding equations and single-message blindness,
+  while Juels–Luby–Ostrovsky (1997), `[PointchevalStern2000]`, and
+  Bellare–Namprempre–Pointcheval–Semanko (FC 2001 / J. Cryptology 2003; not in `references.bib`)
+  formalized the two-message malicious-signer blindness game with the both-must-verify `Option`
+  guard (matching `CslibFrontier/Crypto/Protocols/ChaumBlindRSA.lean`; primary source section and
+  page locators were not consulted).
+* `wordBlindnessView`, `wordBlindnessView_eq`, and `wordBlindnessAdvantage_eq_zero` assume a valid
+  key descriptor `desc : RSADesc`, operate on pre-hashed unit digests
+  `m₀, m₁ : (ZMod desc.modulus)ˣ`, and use exact ideal uniform unit sampling
+  (`PMF.uniformOfFintype (ZMod desc.modulus)ˣ`) for the blinding masks rather than a
+  rejection-sampled finite-coin PPT sampler.
+
 ## Main definitions
 
 * `Cslib.Crypto.ChaumBlindRSA.SigningKey`, `Cslib.Crypto.ChaumBlindRSA.encSigningKey`: RSA signing
@@ -31,10 +44,11 @@ and `Cslib.Crypto.rsaUnblind`.
 * `Cslib.Crypto.ChaumBlindRSA.blind`, `Cslib.Crypto.ChaumBlindRSA.blindSign`,
   `Cslib.Crypto.ChaumBlindRSA.unblind`, `Cslib.Crypto.ChaumBlindRSA.verify`: deterministic
   blinding, blind signing, unblinding, and unit-checked RSA verification on residues in `[0, N)`.
-* `Cslib.Crypto.ChaumBlindRSA.decRSAPublicKey`, `Cslib.Crypto.ChaumBlindRSA.decodeUnit?`: total
-  polynomial-time decoder for `RSAPublicKey` and canonical unit-residue word decoder.
-* `Cslib.Crypto.ChaumBlindRSA.wordBlindnessView`: word-level two-message malicious-signer
-  blindness view against an arbitrary stateful signer outputting bit words.
+* `Cslib.Crypto.ChaumBlindRSA.isCanonicalUnitWord`, `Cslib.Crypto.ChaumBlindRSA.decodeUnit?`:
+  canonical unit-residue word predicate and decoder into `(ZMod N)ˣ`.
+* `Cslib.Crypto.ChaumBlindRSA.WordBlindnessView`, `Cslib.Crypto.ChaumBlindRSA.wordBlindnessView`:
+  word-level two-message malicious-signer blindness view against an arbitrary stateful signer
+  outputting bit words.
 
 ## Main results
 
@@ -55,6 +69,11 @@ and `Cslib.Crypto.rsaUnblind`.
 ## References
 
 * D. Chaum, *Blind Signatures for Untraceable Payments* (CRYPTO 1982 / 1983).
+* A. Juels, M. Luby, R. Ostrovsky, *Security of Blind Digital Signatures* (CRYPTO 1997).
+* `[PointchevalStern2000]`, D. Pointcheval, J. Stern, *Security Arguments for Digital Signatures
+  and Blind Signatures*, J. Cryptology 13(3), 2000.
+* M. Bellare, C. Namprempre, D. Pointcheval, M. Semanko, *The One-More-RSA-Inversion Problems and
+  the Security of Chaum's Blind Signature Scheme*, J. Cryptology 16(3), 2003 (FC 2001).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   §10.6.1–10.6.2 (RSA inversion) and §13.1 (RSA signatures).
 -/
@@ -103,11 +122,6 @@ structure WordBlindnessView (St : Type*) where
 /-- Extract the secret signing key `(N, d)` from an `RSADesc`. -/
 def signingKeyOfDesc (desc : RSADesc) : SigningKey :=
   ⟨desc.modulus, desc.d⟩
-
-/-- Canonical total polynomial-time decoder for `RSAPublicKey`. -/
-def decRSAPublicKey : Decoder encRSAPublicKey :=
-  (Decoder.nat.pair Decoder.nat).map (fun p => ⟨p.1, p.2⟩) (fun pk => (pk.N, pk.e))
-    (fun _ => rfl) (fun _ => rfl)
 
 /-- Every natural number strictly below `pk.N` has a binary encoding no longer than
 `encRSAPublicKey pk`. -/
@@ -219,60 +233,17 @@ theorem computableInPolyTime_verify {α : Type} {enc : α ↪ List Bool}
     (hdigest : ComputableInPolyTime digest enc encNat)
     (hsig : ComputableInPolyTime sig enc encNat) :
     ComputableInPolyTime (fun a => verify (pk a) (digest a) (sig a)) enc encBool := by
-  unfold verify
+  have heq : (fun a => verify (pk a) (digest a) (sig a)) =
+      fun a => decide (sig a < (pk a).N) && (Nat.gcd (sig a) (pk a).N == 1) &&
+        (powMod (pk a).N (sig a) (pk a).e == digest a) := by
+    funext a
+    rw [Bool.eq_iff_iff]
+    simp [verify, Nat.Coprime, and_assoc]
+  rw [heq]
   have hgcd : ComputableInPolyTime (fun a => Nat.gcd (sig a) (pk a).N) enc encNat :=
     ComputableInPolyTime.binary_gcd' hsig (by fun_prop)
-  have hcop : ComputableInPolyTime (fun a => decide (Nat.Coprime (sig a) (pk a).N)) enc
-      encBool := by
-    have heq : (fun a => decide (Nat.Coprime (sig a) (pk a).N)) =
-        fun a => Nat.gcd (sig a) (pk a).N == 1 := by
-      funext a
-      rw [Bool.eq_iff_iff]
-      simp [Nat.Coprime]
-    rw [heq]
-    fun_prop
   have hpow : ComputableInPolyTime (fun a => powMod (pk a).N (sig a) (pk a).e) enc encNat :=
     computableInPolyTime_powMod (by fun_prop) hsig (by fun_prop)
-  have hlt : ComputableInPolyTime (fun a => decide (sig a < (pk a).N)) enc encBool := by
-    fun_prop
-  have heqPow : (fun a => powMod (pk a).N (sig a) (pk a).e == digest a) =
-      fun a => decide (powMod (pk a).N (sig a) (pk a).e = digest a) := by
-    funext a
-    rw [Bool.eq_iff_iff]
-    simp
-  have hpowDec : ComputableInPolyTime
-      (fun a => decide (powMod (pk a).N (sig a) (pk a).e = digest a)) enc encBool := by
-    rw [← heqPow]
-    fun_prop
-  have hdec : (fun a => decide (sig a < (pk a).N ∧ Nat.Coprime (sig a) (pk a).N ∧
-      powMod (pk a).N (sig a) (pk a).e = digest a)) =
-      fun a => decide (sig a < (pk a).N) && decide (Nat.Coprime (sig a) (pk a).N) &&
-        decide (powMod (pk a).N (sig a) (pk a).e = digest a) := by
-    funext a
-    simp [Bool.and_assoc]
-  rw [hdec]
-  fun_prop
-
-/-- Canonical unit-word validation is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_isCanonicalUnitWord {α : Type} {enc : α ↪ List Bool}
-    {N : α → ℕ} {w : α → List Bool}
-    (hN : ComputableInPolyTime N enc encNat) (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => isCanonicalUnitWord (N a) (w a)) enc encBool := by
-  unfold isCanonicalUnitWord
-  have hx : ComputableInPolyTime (fun a => Decoder.nat.decode (w a)) enc encNat :=
-    Decoder.nat.computableInPolyTime.comp hw
-  have hcanon : ComputableInPolyTime (fun a => encNat (Decoder.nat.decode (w a))) enc encBits :=
-    ComputableInPolyTime.natBits.comp hx
-  have heq : (fun a => decide (w a = encNat (Decoder.nat.decode (w a)) ∧
-      Decoder.nat.decode (w a) < N a ∧ Nat.Coprime (Decoder.nat.decode (w a)) (N a))) =
-      fun a => (w a == encNat (Decoder.nat.decode (w a))) &&
-        decide (Decoder.nat.decode (w a) < N a) &&
-        (Nat.gcd (Decoder.nat.decode (w a)) (N a) == 1) := by
-    funext a
-    rw [Bool.eq_iff_iff]
-    simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, Nat.Coprime, and_assoc]
-  rw [heq]
   fun_prop
 
 /-! ### Exact algebraic bridge to `Cslib.Crypto.Protocols.ChaumBlindRSA` -/
@@ -285,19 +256,8 @@ private theorem zmod_unit_val_mul {N : ℕ} (hN : 0 < N) (u v : (ZMod N)ˣ) :
 
 private theorem zmod_unit_val_pow {N : ℕ} (hN : 0 < N) (u : (ZMod N)ˣ) (k : ℕ) :
     ((u ^ k : (ZMod N)ˣ) : ZMod N).val = ((u : ZMod N).val ^ k) % N := by
-  induction k with
-  | zero =>
-    rw [pow_zero, pow_zero, Units.val_one]
-    cases N with
-    | zero => omega
-    | succ N =>
-      cases N with
-      | zero => decide
-      | succ N =>
-        have : Fact (1 < N + 2) := ⟨by omega⟩
-        rw [ZMod.val_one, Nat.mod_eq_of_lt (by omega)]
-  | succ k ih =>
-    rw [pow_succ, pow_succ, zmod_unit_val_mul hN, ih, Nat.mod_mul_mod]
+  have : NeZero N := ⟨hN.ne'⟩
+  simp [Units.val_pow_eq_pow_val, ← ZMod.val_natCast, Nat.cast_pow]
 
 /-- Blinding unit residues agrees with `Protocols.ChaumBlindRSA.blind` over `(ZMod N)ˣ`. -/
 theorem blind_eq_zmodUnits (desc : RSADesc) (m r : (ZMod desc.modulus)ˣ) :
@@ -363,9 +323,7 @@ theorem verify_eq_verifyBool (desc : RSADesc) (m s : (ZMod desc.modulus)ˣ) :
     rw [hpow]
     exact congrArg (fun x : (ZMod desc.modulus)ˣ => (x : ZMod desc.modulus).val) h
 
-/-- Every valid RSA key description satisfies `Protocols.ChaumBlindRSA.ValidKey` on
-`(ZMod desc.modulus)ˣ`. -/
-theorem validKey_desc (desc : RSADesc) :
+private theorem validKey_desc (desc : RSADesc) :
     Protocols.ChaumBlindRSA.ValidKey (G := (ZMod desc.modulus)ˣ) desc.e desc.d :=
   Protocols.ChaumBlindRSA.validKey_zmodUnits_of_mul_primes desc.hp desc.hq desc.hpq desc.hed
 
@@ -389,44 +347,36 @@ private noncomputable def liftWordSigner {St : Type} (N : ℕ)
   | some u₀, some u₁ => PMF.pure ((res.1, true), u₀, u₁)
   | _, _ => PMF.pure ((res.1, false), 1, 1)
 
-/-- Decode two returned blind-signature words, unblind them using `(r₀, r₁)`, and verify both
-against `(m₀, m₁)` under `desc.publicKey` (matching the swap convention of
-`Protocols.ChaumBlindRSA.blindnessView`). -/
-noncomputable def unblindVerifiedPair (desc : RSADesc)
-    (m₀ m₁ : (ZMod desc.modulus)ˣ) (r₀ r₁ : (ZMod desc.modulus)ˣ)
-    (b : Bool) (w₀ w₁ : List Bool) : Option (ℕ × ℕ) :=
-  match decodeUnit? desc.modulus w₀, decodeUnit? desc.modulus w₁ with
-  | some u₀, some u₁ =>
-    let ur₀ := (desc.unitResidue r₀ : ℕ)
-    let ur₁ := (desc.unitResidue r₁ : ℕ)
-    let vu₀ := (desc.unitResidue u₀ : ℕ)
-    let vu₁ := (desc.unitResidue u₁ : ℕ)
-    let s₀ := if b then unblind desc.publicKey ur₁ vu₁ else unblind desc.publicKey ur₀ vu₀
-    let s₁ := if b then unblind desc.publicKey ur₀ vu₀ else unblind desc.publicKey ur₁ vu₁
-    if verify desc.publicKey (desc.unitResidue m₀ : ℕ) s₀ &&
-        verify desc.publicKey (desc.unitResidue m₁ : ℕ) s₁ then
-      some (s₀, s₁)
-    else none
-  | _, _ => none
-
 /-- Observable distribution of the two-message malicious-signer blindness game on word encodings:
-the user draws uniform unit blinding masks `r₀, r₁ ←$ (ZMod N)ˣ`, sends `(encNat m'₀, encNat m'₁)`
-in challenge order determined by `b` to `signer`, decodes and unblinds the returned words, and
-returns the signer's state paired with `some (s₀, s₁)` when both unblinded signatures verify (and
-`none` otherwise). -/
+for a valid `RSADesc` and pre-hashed unit digests `m₀, m₁ : (ZMod desc.modulus)ˣ`, the user draws
+exact ideal uniform unit blinding masks `r₀, r₁ ←$ PMF.uniformOfFintype (ZMod desc.modulus)ˣ`,
+sends `(encNat m'₀, encNat m'₁)` in challenge order determined by `b` to `signer`, decodes and
+unblinds the returned words, and returns the signer's state paired with `some (s₀, s₁)` when both
+unblinded signatures verify (and `none` otherwise). -/
 noncomputable def wordBlindnessView {St : Type} (desc : RSADesc)
     (signer : List Bool × List Bool → PMF (St × List Bool × List Bool))
     (m₀ m₁ : (ZMod desc.modulus)ˣ) (b : Bool) : PMF (WordBlindnessView St) := do
   let r₀ ← PMF.uniformOfFintype (ZMod desc.modulus)ˣ
   let r₁ ← PMF.uniformOfFintype (ZMod desc.modulus)ˣ
-  let u₀ := (desc.unitResidue r₀ : ℕ)
-  let u₁ := (desc.unitResidue r₁ : ℕ)
+  let ur₀ := (desc.unitResidue r₀ : ℕ)
+  let ur₁ := (desc.unitResidue r₁ : ℕ)
   let vm₀ := (desc.unitResidue m₀ : ℕ)
   let vm₁ := (desc.unitResidue m₁ : ℕ)
-  let b₀ := blind desc.publicKey (if b then vm₁ else vm₀) u₀
-  let b₁ := blind desc.publicKey (if b then vm₀ else vm₁) u₁
+  let b₀ := blind desc.publicKey (if b then vm₁ else vm₀) ur₀
+  let b₁ := blind desc.publicKey (if b then vm₀ else vm₁) ur₁
   let (st, w₀, w₁) ← signer (encNat b₀, encNat b₁)
-  return ⟨st, unblindVerifiedPair desc m₀ m₁ r₀ r₁ b w₀ w₁⟩
+  let sigs : Option (ℕ × ℕ) :=
+    match decodeUnit? desc.modulus w₀, decodeUnit? desc.modulus w₁ with
+    | some u₀, some u₁ =>
+      let vu₀ := (desc.unitResidue u₀ : ℕ)
+      let vu₁ := (desc.unitResidue u₁ : ℕ)
+      let s₀ := if b then unblind desc.publicKey ur₁ vu₁ else unblind desc.publicKey ur₀ vu₀
+      let s₁ := if b then unblind desc.publicKey ur₀ vu₀ else unblind desc.publicKey ur₁ vu₁
+      if verify desc.publicKey vm₀ s₀ && verify desc.publicKey vm₁ s₁ then
+        some (s₀, s₁)
+      else none
+    | _, _ => none
+  return ⟨st, sigs⟩
 
 private noncomputable def viewFromBlindness {St : Type} (desc : RSADesc)
     (v : Protocols.ChaumBlindRSA.BlindnessView (St × Bool) (ZMod desc.modulus)ˣ) :
@@ -435,33 +385,6 @@ private noncomputable def viewFromBlindness {St : Type} (desc : RSADesc)
     if v.st.2 then v.out.map fun p =>
       ((desc.unitResidue p.1 : ℕ), (desc.unitResidue p.2 : ℕ))
     else none⟩
-
-private theorem unblindVerifiedPair_eq (desc : RSADesc) (m₀ m₁ r₀ r₁ : (ZMod desc.modulus)ˣ)
-    (b : Bool) (w₀ w₁ : List Bool) :
-    unblindVerifiedPair desc m₀ m₁ r₀ r₁ b w₀ w₁ =
-      match decodeUnit? desc.modulus w₀, decodeUnit? desc.modulus w₁ with
-      | some u₀, some u₁ =>
-        let s₀ := Protocols.ChaumBlindRSA.unblind (if b then u₁ else u₀) (if b then r₁ else r₀)
-        let s₁ := Protocols.ChaumBlindRSA.unblind (if b then u₀ else u₁) (if b then r₀ else r₁)
-        if Protocols.ChaumBlindRSA.verifyBool desc.e m₀ s₀ &&
-            Protocols.ChaumBlindRSA.verifyBool desc.e m₁ s₁ then
-          some ((desc.unitResidue s₀ : ℕ), (desc.unitResidue s₁ : ℕ))
-        else none
-      | _, _ => none := by
-  dsimp only [unblindVerifiedPair]
-  cases decodeUnit? desc.modulus w₀ with
-  | none => rfl
-  | some u₀ =>
-    cases decodeUnit? desc.modulus w₁ with
-    | none => rfl
-    | some u₁ =>
-      cases b
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [unblind_eq_zmodUnits desc r₀ u₀, unblind_eq_zmodUnits desc r₁ u₁,
-          verify_eq_verifyBool, verify_eq_verifyBool]
-      · simp only [↓reduceIte]
-        rw [unblind_eq_zmodUnits desc r₁ u₁, unblind_eq_zmodUnits desc r₀ u₀,
-          verify_eq_verifyBool, verify_eq_verifyBool]
 
 private theorem wordBlindnessView_eq_map {St : Type} (desc : RSADesc)
     (signer : List Bool × List Bool → PMF (St × List Bool × List Bool))
@@ -482,14 +405,23 @@ private theorem wordBlindnessView_eq_map {St : Type} (desc : RSADesc)
   rw [hb m₁ m₀ r₀, hb m₀ m₁ r₁]
   refine congrArg (PMF.bind _) (funext fun res => ?_)
   rcases res with ⟨st, w₀, w₁⟩
-  dsimp only
-  rw [unblindVerifiedPair_eq desc m₀ m₁ r₀ r₁ b w₀ w₁]
-  cases decodeUnit? desc.modulus w₀ <;> cases decodeUnit? desc.modulus w₁ <;>
-    cases b <;> simp [viewFromBlindness]
+  cases decodeUnit? desc.modulus w₀ with
+  | none => cases decodeUnit? desc.modulus w₁ <;> simp [viewFromBlindness]
+  | some u₀ =>
+    cases decodeUnit? desc.modulus w₁ with
+    | none => simp [viewFromBlindness]
+    | some u₁ =>
+      cases b <;>
+        simp only [Bool.false_eq_true, ↓reduceIte, unblind_eq_zmodUnits, verify_eq_verifyBool] <;>
+        simp [viewFromBlindness]
 
-/-- **Perfect malicious-signer blindness on word encodings** (Chaum, CRYPTO 1982 / 1983): for
-every valid `RSADesc`, arbitrary stateful word signer `signer`, and unit messages `m₀, m₁`, the
-observable distributions for `b = false` and `b = true` are identical. -/
+/-- **Perfect malicious-signer blindness on word encodings** (two-message unlinkability game with
+the both-must-verify guard of Juels–Luby–Ostrovsky 1997, `[PointchevalStern2000]`, and
+Bellare–Namprempre–Pointcheval–Semanko 2003, lifted from
+`Protocols.ChaumBlindRSA.blindnessView_eq`): for every valid `RSADesc`, arbitrary stateful word
+signer `signer`, and pre-hashed unit digests `m₀, m₁` with exact ideal uniform unit blinding
+(`PMF.uniformOfFintype (ZMod desc.modulus)ˣ`), the observable distributions for `b = false` and
+`b = true` are identical. -/
 theorem wordBlindnessView_eq {St : Type} (desc : RSADesc)
     (signer : List Bool × List Bool → PMF (St × List Bool × List Bool))
     (m₀ m₁ : (ZMod desc.modulus)ˣ) :

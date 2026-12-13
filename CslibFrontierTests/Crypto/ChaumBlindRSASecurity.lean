@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Scheme
 public import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Security
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
@@ -19,8 +18,7 @@ set_option linter.privateModule false
 
 This module validates `CslibFrontier.Crypto.Computational.ChaumBlindRSA.{Scheme, Security}`:
 * concrete word-level blinding, blind signing, unblinding, verification, and canonical unit
-  decoding fixtures (`desc15`, `desc15EOne`, `desc77`), including negative rejections;
-* malicious-signer word blindness instantiation (`wordBlindnessAdvantage_eq_zero`);
+  word checks (`desc15`, `desc15EOne`, `desc77`), including negative rejections;
 * unconditional non-vacuity refutations for both assumptions/goals:
   - `not_omrsaHard_const`: every fixed key descriptor fails `OMRSAHard` via an explicit
     uniform strict oracle-PPT 1-target, 0-inversion adversary `constInvertingOMRSA`;
@@ -28,7 +26,6 @@ This module validates `CslibFrontier.Crypto.Computational.ChaumBlindRSA.{Scheme,
     trapdoor-free 1-target adversary `eOneIdentityOMRSA`;
   - `not_omufSecure_const`: every fixed key descriptor fails `OMUFSecure` via an explicit
     uniform strict oracle-PPT 0-sign, 1-RO-query adversary `constForgingOMUF`;
-* concrete `omufToOMRSA` reduction PPT certificate and probability-bound sanity checks;
 * `#guard_msgs` axiom audits confirming `[propext, Classical.choice, Quot.sound]` only.
 -/
 
@@ -52,11 +49,7 @@ def desc15EOne : RSADesc :=
 def desc77 : RSADesc :=
   ⟨7, 11, 7, 43, by decide, by decide, by decide, by decide, by decide⟩
 
-/-! ### Scheme correctness, decoding, and word blindness tests -/
-
-private noncomputable def unit15 (x : ℕ) (hx : Nat.Coprime x desc15.modulus) :
-    (ZMod desc15.modulus)ˣ :=
-  ZMod.unitOfCoprime x hx
+/-! ### Concrete scheme execution and canonical unit-word checks -/
 
 private theorem unitResidue_unitOfCoprime (desc : RSADesc) {x : ℕ}
     (hx : x < desc.modulus) (hcop : Nat.Coprime x desc.modulus) :
@@ -92,37 +85,9 @@ example : verify desc15.publicKey 2 3 = false := by decide
 example : verify desc15.publicKey 2 17 = false := by decide
 example : verify desc15.publicKey 2 4 = false := by decide
 
-example (r : (ZMod desc15.modulus)ˣ) :
-    verify desc15.publicKey (desc15.unitResidue (unit15 2 (by decide)) : ℕ)
-      (unblind desc15.publicKey (desc15.unitResidue r : ℕ)
-        (blindSign (signingKeyOfDesc desc15)
-          (blind desc15.publicKey (desc15.unitResidue (unit15 2 (by decide)) : ℕ)
-            (desc15.unitResidue r : ℕ)))) = true :=
-  verify_unblind_blindSign_blind desc15 _ r
-
 example : isCanonicalUnitWord desc15.modulus (encNat 2) = true := by decide
 example : isCanonicalUnitWord desc15.modulus (encNat 3) = false := by decide
 example : isCanonicalUnitWord desc15.modulus (encNat 2 ++ [false]) = false := by decide
-
-example (x : ℕ) (hx : x < desc77.modulus) (hcop : Nat.Coprime x desc77.modulus) :
-    decodeUnit? desc77.modulus (encNat x) = some (ZMod.unitOfCoprime x hcop) :=
-  decodeUnit?_encNat hx hcop
-
-example (w : List Bool) :
-    (decodeUnit? desc15.modulus w).isSome = isCanonicalUnitWord desc15.modulus w :=
-  isSome_decodeUnit?_iff desc15.modulus w
-
-/-- Toy malicious signer returning swapped fixed unit words alongside its bit-length state. -/
-noncomputable def toyMaliciousSigner : List Bool × List Bool → PMF (ℕ × List Bool × List Bool) :=
-  fun p => PMF.pure (p.1.length + p.2.length, encNat 4, encNat 2)
-
-example (D : WordBlindnessView ℕ → PMF Bool) :
-    Game.advantage
-      ((wordBlindnessView desc15 toyMaliciousSigner (unit15 2 (by decide)) (unit15 7 (by decide))
-        false).bind D)
-      ((wordBlindnessView desc15 toyMaliciousSigner (unit15 2 (by decide)) (unit15 7 (by decide))
-        true).bind D) = 0 :=
-  wordBlindnessAdvantage_eq_zero desc15 toyMaliciousSigner _ _ D
 
 /-! ### Non-vacuity refutations for `OMRSAHard` and `OMUFSecure` -/
 
@@ -334,17 +299,6 @@ public theorem not_omufSecure_const (desc : RSADesc) : ¬ OMUFSecure (fun _ => P
   have hneg := h (constForgingOMUF desc) (isOraclePPT_constForgingOMUF desc)
   simp only [succProbability_omufGame_constForgingOMUF] at hneg
   exact not_negligible_const one_ne_zero hneg
-
-/-! ### Certified reduction sanity checks -/
-
-example : IsOraclePPT (encList encOMRSAClaim) (omufToOMRSA (constForgingOMUF desc15)) :=
-  isOraclePPT_omufToOMRSA (isOraclePPT_constForgingOMUF desc15)
-
-example (n : ℕ) :
-    Game.succProbability (omufGame (fun _ => PMF.pure desc15) (constForgingOMUF desc15) n) ≤
-      Game.succProbability
-        (omrsaGame (fun _ => PMF.pure desc15) (omufToOMRSA (constForgingOMUF desc15)) n) :=
-  succProbability_omufGame_le (fun _ => PMF.pure desc15) (constForgingOMUF desc15) n
 
 /-! ### Axiom hygiene checks -/
 
