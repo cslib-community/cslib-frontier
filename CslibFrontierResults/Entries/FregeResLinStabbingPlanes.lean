@@ -55,11 +55,13 @@ register_result "bounded-depth-frege-count-two" where
     { paper := BeameEtAl1996, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Cslib.Logic.PL.CountTwo.exists_extension_canonTree_height_lt,
-    Cslib.Logic.PL.CountTwo.DMFrege.two_pow_le_proofSize_of_countTwo_refutation,
-    Cslib.Logic.PL.Frege.two_pow_le_symbolSize_of_countTwo_refutation,
     Cslib.Logic.PL.Frege.exists_isProof_symbolSize_countTwo,
     Cslib.Logic.PL.Frege.not_exists_polynomiallyBounded_bdFrege_simulates_countTwo
+  ]
+  corollaries := [
+    Cslib.Logic.PL.CountTwo.exists_extension_canonTree_height_lt,
+    Cslib.Logic.PL.CountTwo.DMFrege.two_pow_le_proofSize_of_countTwo_refutation,
+    Cslib.Logic.PL.Frege.two_pow_le_symbolSize_of_countTwo_refutation
   ]
   review := .recorded
   scope := "Odd-set mod-2 counting principle Count₂(2n + 1) (CNF.countTwo): proves the \
