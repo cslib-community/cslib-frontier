@@ -173,6 +173,7 @@ import CslibFrontierResults.Entries.MajorityApproximation
 import CslibFrontierResults.Entries.GapMCSPOracleLowerBound
 import CslibFrontierResults.Entries.QMAStrongAmplification
 import CslibFrontierResults.Entries.ODonnellHastadTest
+import CslibFrontierResults.Entries.StateComplexityQuotient
 import CslibFrontierResults.Entries.StateComplexityReverse
 import CslibFrontierResults.Entries.GapHammingCompletions
 import CslibFrontierResults.Entries.ChenTellBootstrapping

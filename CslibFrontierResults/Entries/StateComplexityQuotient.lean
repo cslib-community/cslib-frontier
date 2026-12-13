@@ -1,0 +1,42 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Languages.StateComplexity.Reverse
+
+/-! # Collected results: state complexity of quotients by a language -/
+
+register_result "state-complexity-quotients" where
+  title := "State complexity of quotients by arbitrary languages: 2^n - 1 (left) and n (right)"
+  topic := "automata theory"
+  sources := [
+    { paper := Yu1997,
+      theorem := "§5.1 (listed tight bounds 2^n - 1 for L\\L2 and n for L2/L, L arbitrary; \
+        the chapter states these bounds without proof)",
+      locator := "Vol. 1, Ch. 2, §5.1, p. 97" }
+  ]
+  theorems := [
+    DFA.stateComplexity_leftQuotientBy_accepts_le,
+    Language.stateComplexity_leftQuotientBy_le,
+    Language.exists_stateComplexity_leftQuotientBy_eq,
+    Language.stateComplexity_rightQuotientBy_le
+  ]
+  corollaries := [
+    DFA.leftQuotient_leftQuotientBy_accepts,
+    Language.rightQuotientBy_one
+  ]
+  review := .recorded
+  scope := "Defines the quotients by a language L \\ M = {y | ∃ x ∈ L, x ++ y ∈ M} \
+    (Language.leftQuotientBy) and M / L = {y | ∃ x ∈ L, y ++ x ∈ M} \
+    (Language.rightQuotientBy). Left quotient: for M accepted by a Mathlib DFA with n states, or \
+    of state complexity n, and arbitrary L, L \\ M has state complexity at most 2^n - 1 (via the \
+    nonempty sets DFA.quotStates; for L = ∅ the quotient is empty). Tightness for every n ≥ 2 \
+    over three distinct letters, with L = ⊤ and the same witness as the reversal entry (rotation, \
+    swap of 0 and 1, and n - 1 ↦ 0), is ours; the chapter gives no witness. Right quotient: \
+    M / L has state complexity at most that of M, for arbitrary L and M, and M / {ε} = M shows \
+    the bound is attained."
