@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Batteries.Data.List.Perm
-import Mathlib.Data.List.TakeDrop
 
 /-!
 # Adjacent exchange and index shifts
