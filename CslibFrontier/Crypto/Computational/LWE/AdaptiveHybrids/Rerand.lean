@@ -10,15 +10,14 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Fourier.AddCircle
 public import Mathlib.Analysis.Matrix.MeasurableSpace
-public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Data.Matrix.Block
 public import Mathlib.Data.ZMod.Basic
-public import Mathlib.MeasureTheory.Group.AddCircle
 public import Mathlib.MeasureTheory.MeasurableSpace.Instances
 public import Mathlib.Probability.Distributions.Gaussian.Real
 public import Mathlib.Probability.UniformOn
+import CslibFrontier.Foundations.MeasureTheory.Function.Round
+import CslibFrontier.Foundations.MeasureTheory.Measure.ProdMap
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.MeasureTheory.Function.Floor
 
 /-!
 # Hybrid LWE sample spaces, re-randomization group, and sublattice periodicity
@@ -76,7 +75,7 @@ mixing the blocks `a_i` and adding a linear combination to `b`.
   Lemmas 3.2 and 3.3).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.LWE.AdaptiveHybrids
 
@@ -208,65 +207,6 @@ private theorem eq_uniformOn_univ [Finite α] [DiscreteMeasurableSpace α] (μ :
     Measure.count_apply_finite Set.univ Set.finite_univ, Set.Finite.toFinset_univ,
     Finset.card_univ]
 
-theorem map_map_prod_left (μ : Measure α) (ν : Measure β) [SFinite μ] [SFinite ν]
-    {f : α → γ} (hf : Measurable f) {g : γ × β → δ} (hg : Measurable g) :
-    ((μ.map f).prod ν).map g = (μ.prod ν).map fun x => g (f x.1, x.2) := by
-  have push := (hf.measurePreserving μ).prod (MeasurePreserving.id ν)
-  rw [← push.map_eq, Measure.map_map hg push.measurable]
-  rfl
-
-private theorem map_map_prod_right (μ : Measure α) (ν : Measure β) [SFinite μ] [SFinite ν]
-    {f : β → γ} (hf : Measurable f) {g : α × γ → δ} (hg : Measurable g) :
-    (μ.prod (ν.map f)).map g = (μ.prod ν).map fun x => g (x.1, f x.2) := by
-  have push := (MeasurePreserving.id μ).prod (hf.measurePreserving ν)
-  rw [← push.map_eq, Measure.map_map hg push.measurable]
-  rfl
-
-theorem map_prod_eq_bind (μ : Measure α) (ν : Measure β) [SFinite ν]
-    {f : α × β → γ} (hf : Measurable f) :
-    (μ.prod ν).map f = μ.bind fun a => ν.map fun b => f (a, b) := by
-  have hf' (a : α) : Measurable fun b => f (a, b) := hf.comp measurable_prodMk_left
-  have hK : Measurable fun a => ν.map fun b => f (a, b) := by
-    refine Measure.measurable_of_measurable_coe _ fun A hA => ?_
-    have hfun : (fun a => (ν.map fun b => f (a, b)) A) = fun a => ν (Prod.mk a ⁻¹' (f ⁻¹' A)) :=
-      funext fun a => Measure.map_apply (hf' a) hA
-    rw [hfun]
-    exact measurable_measure_prodMk_left (hf hA)
-  refine Measure.ext fun A hA => ?_
-  rw [Measure.map_apply hf hA, Measure.prod_apply (hf hA),
-    Measure.bind_apply hA hK.aemeasurable]
-  exact lintegral_congr fun a => (Measure.map_apply (hf' a) hA).symm
-
-theorem map_prod_eq_of_ae (μ : Measure α) [SFinite μ] (ν : Measure β) [IsProbabilityMeasure ν]
-    {f : α × β → γ} (hf : Measurable f) {τ : Measure γ}
-    (h : ∀ᵐ y ∂ν, μ.map (fun x => f (x, y)) = τ) : (μ.prod ν).map f = τ := by
-  rw [← Measure.prod_swap, Measure.map_map hf measurable_swap,
-    map_prod_eq_bind ν μ (hf.comp measurable_swap)]
-  simp only [Function.comp_apply, Prod.swap_prod_mk]
-  rw [Measure.bind_congr_right h, Measure.bind_const, measure_univ, one_smul]
-
-private theorem measure_map_bind (μ : Measure α) {K : α → Measure β} (hK : Measurable K)
-    {f : β → γ} (hf : Measurable f) :
-    (μ.bind K).map f = μ.bind fun x => (K x).map f := by
-  have hKf : Measurable fun x => (K x).map f := by
-    refine Measure.measurable_of_measurable_coe _ fun A hA => ?_
-    have hfun : (fun x => ((K x).map f) A) = fun x => K x (f ⁻¹' A) :=
-      funext fun x => Measure.map_apply hf hA
-    rw [hfun]
-    exact (Measure.measurable_coe (hf hA)).comp hK
-  refine Measure.ext fun A hA => ?_
-  rw [Measure.map_apply hf hA, Measure.bind_apply (hf hA) hK.aemeasurable,
-    Measure.bind_apply hA hKf.aemeasurable]
-  exact lintegral_congr fun x => (Measure.map_apply hf hA).symm
-
-private theorem measure_bind_map (μ : Measure γ) {f : γ → α} (hf : Measurable f)
-    {K : α → Measure β} (hK : Measurable K) :
-    (μ.map f).bind K = μ.bind fun x => K (f x) := by
-  have hKf : Measurable fun x => K (f x) := hK.comp hf
-  refine Measure.ext fun A hA => ?_
-  rw [Measure.bind_apply hA hK.aemeasurable, Measure.bind_apply hA hKf.aemeasurable]
-  exact lintegral_map ((Measure.measurable_coe hA).comp hK) hf
-
 end MeasureHelpers
 
 /-! ### Samples, inclusion, rounding, and Gaussian widths -/
@@ -275,7 +215,7 @@ section Samples
 
 variable {k n q m : ℕ}
 
-instance instFactPosNatCast [NeZero q] : Fact (0 < (q : ℝ)) :=
+scoped instance instFactPosNatCast [NeZero q] : Fact (0 < (q : ℝ)) :=
   ⟨Nat.cast_pos.2 (NeZero.pos q)⟩
 
 /-- A hybrid sample `(a₀, …, a_{k-1}, b)` with blocks `a_i ∈ ℤ_q^n` and last entry `b ∈ ℝ/qℤ`
@@ -290,16 +230,9 @@ block `k` for the last coordinate. -/
 def blockIndex : (Fin k × Fin n) ⊕ Unit → ℕ :=
   Sum.elim (fun p => p.1.val) fun _ => k
 
-/-- Nearest-integer rounding `round : ℝ → ℤ` is measurable. -/
-theorem measurable_round : Measurable (round : ℝ → ℤ) := by
-  have hfun : (round : ℝ → ℤ) = fun x => (⌊2 * x⌋ + 1) / 2 := funext round_eq_div
-  rw [hfun]
-  exact (Measurable.of_discrete (f := fun t : ℤ => (t + 1) / 2)).comp
-    (Int.measurable_floor.comp (measurable_const_mul 2))
-
 /-- Width-`w` centered real Gaussian `D_w`, with density `w⁻¹ exp(-π x² / w²)` and variance
 `w² / (2π)`. -/
-noncomputable def widthGaussian (w : ℝ) : Measure ℝ :=
+@[expose] noncomputable def widthGaussian (w : ℝ) : Measure ℝ :=
   gaussianReal 0 (w ^ 2 / (2 * π)).toNNReal
 
 instance isProbabilityMeasure_widthGaussian (w : ℝ) : IsProbabilityMeasure (widthGaussian w) := by
@@ -317,7 +250,7 @@ noncomputable def roundModQ (b : AddCircle (q : ℝ)) : ZMod q :=
   (round (AddCircle.equivIco (q : ℝ) 0 b).val : ℤ)
 
 /-- Round the last coordinate of a `HybridSample` to `ZMod q`. -/
-noncomputable def roundSample (ϱ : HybridSample k n q) : RoundedPair (Fin k × Fin n) q :=
+@[expose] noncomputable def roundSample (ϱ : HybridSample k n q) : RoundedPair (Fin k × Fin n) q :=
   (ϱ.1, roundModQ ϱ.2)
 
 /-- Rounding a real number modulo `q` agrees with nearest-integer rounding reduced modulo `q`
@@ -381,29 +314,25 @@ theorem measurePreserving_roundModQ :
       _ = a := by abel
 
 /-- The uniform sample distribution `ℛ_{k+1}` on `(ℤ_q^n)^k × ℝ/qℤ`. -/
-noncomputable def uniformSample (k n q : ℕ) [NeZero q] : Measure (HybridSample k n q) :=
+@[expose] noncomputable def uniformSample (k n q : ℕ) [NeZero q] : Measure (HybridSample k n q) :=
   (uniformOn Set.univ).prod AddCircle.haarAddCircle
 
 instance isProbabilityMeasure_uniformSample : IsProbabilityMeasure (uniformSample k n q) := by
   unfold uniformSample
-  have := isProbabilityMeasure_uniformOn (s := (Set.univ : Set (Fin k × Fin n → ZMod q)))
-    Set.finite_univ Set.univ_nonempty
   infer_instance
 
 /-- The top hybrid distribution `ℛ_k(Ω)` with uniform blocks and width-`√Ω` Gaussian last entry
 modulo `q`. -/
-noncomputable def topHybrid (k n q : ℕ) (Ω : ℝ) : Measure (HybridSample k n q) :=
+@[expose] noncomputable def topHybrid (k n q : ℕ) (Ω : ℝ) : Measure (HybridSample k n q) :=
   (uniformOn Set.univ).prod ((widthGaussian √Ω).map (↑))
 
 instance isProbabilityMeasure_topHybrid (Ω : ℝ) : IsProbabilityMeasure (topHybrid k n q Ω) := by
   unfold topHybrid
-  have := isProbabilityMeasure_uniformOn (s := (Set.univ : Set (Fin k × Fin n → ZMod q)))
-    Set.finite_univ Set.univ_nonempty
   infer_instance
 
 /-- `m` independent LWE samples with uniform secret in `ℤ_q^ι` and rounded width-`w` Gaussian
 errors (Paper 4, Definition 1.1(c), where `w = α q`). -/
-noncomputable def roundedLWE (ι : Type*) [Fintype ι] (m q : ℕ) (w : ℝ) :
+@[expose] noncomputable def roundedLWE (ι : Type*) [Fintype ι] (m q : ℕ) (w : ℝ) :
     Measure (Fin m → RoundedPair ι q) :=
   ((uniformOn (Set.univ : Set (ι → ZMod q))).prod
     (Measure.pi fun _ : Fin m =>
@@ -412,8 +341,6 @@ noncomputable def roundedLWE (ι : Type*) [Fintype ι] (m q : ℕ) (w : ℝ) :
 
 instance isProbabilityMeasure_roundedLWE {ι : Type*} [Fintype ι] (m q : ℕ) [NeZero q] (w : ℝ) :
     IsProbabilityMeasure (roundedLWE ι m q w) := by
-  have := isProbabilityMeasure_uniformOn (s := (Set.univ : Set (ι → ZMod q)))
-    Set.finite_univ Set.univ_nonempty
   have hmeas : Measurable (fun x : (ι → ZMod q) × (Fin m → (ι → ZMod q) × ℝ) =>
       fun l : Fin m => ((x.2 l).1, (x.2 l).1 ⬝ᵥ x.1 + (round (x.2 l).2 : ℤ))) := by
     refine Measurable.of_eval fun l => ?_
@@ -441,19 +368,19 @@ variable {k n q m : ℕ}
 
 /-- The block-unitriangular matrix set `𝒰` of Paper 4, Definition 3.1(c), with identity diagonal
 blocks of sizes `(n, …, n, 1)` and arbitrary entries strictly above the block diagonal. -/
-def BlockUnitri (k n q : ℕ) :
+@[expose] def BlockUnitri (k n q : ℕ) :
     Set (Matrix ((Fin k × Fin n) ⊕ Unit) ((Fin k × Fin n) ⊕ Unit) (ZMod q)) :=
   {E | ∀ a b, blockIndex b ≤ blockIndex a → E a b = (1 : Matrix _ _ (ZMod q)) a b}
 
 /-- Right action of a matrix `E` on a hybrid sample `(a, b)`. -/
-noncomputable def actSample (ϱ : HybridSample k n q)
+@[expose] noncomputable def actSample (ϱ : HybridSample k n q)
     (E : Matrix ((Fin k × Fin n) ⊕ Unit) ((Fin k × Fin n) ⊕ Unit) (ZMod q)) :
     HybridSample k n q :=
   (ϱ.1 ᵥ* E.toBlocks₁₁, ϱ.2 + incl (ϱ.1 ⬝ᵥ fun a => E (.inl a) (.inr ())))
 
 /-- Re-randomization of a distribution of sample tuples by a uniform element of `BlockUnitri k n q`.
 -/
-noncomputable def rerand {ρ : Type*} (μ : Measure (ρ → HybridSample k n q)) :
+@[expose] noncomputable def rerand {ρ : Type*} (μ : Measure (ρ → HybridSample k n q)) :
     Measure (ρ → HybridSample k n q) :=
   (μ.prod (uniformOn (BlockUnitri k n q))).map fun x l => actSample (x.1 l) x.2
 
@@ -531,14 +458,37 @@ private theorem blockUnitri_bijOn_mul {E} (hE : E ∈ BlockUnitri k n q) :
 omit [NeZero q] in
 /-- The block-unitriangular set `BlockUnitri k n q` is the underlying set of a subgroup of
 `GL ((Fin k × Fin n) ⊕ Unit) (ZMod q)` (Paper 4, Definition 3.1(c)). -/
-theorem exists_subgroup_blockUnitri (k n q : ℕ) [NeZero q] :
+theorem exists_subgroup_blockUnitri (k n q : ℕ) :
     ∃ G : Subgroup (GL ((Fin k × Fin n) ⊕ Unit) (ZMod q)),
       Units.val '' (G : Set _) = BlockUnitri k n q := by
   have hone : (1 : Matrix _ _ (ZMod q)) ∈ BlockUnitri k n q := fun _ _ _ => rfl
+  have hle_k (a : (Fin k × Fin n) ⊕ Unit) : blockIndex a ≤ k := by
+    rcases a with ⟨⟨i, hi⟩, _⟩ | ⟨⟩
+    · exact hi.le
+    · exact le_rfl
   have hinv {E : GL _ (ZMod q)} (hE : E.val ∈ BlockUnitri k n q) :
       E⁻¹.val ∈ BlockUnitri k n q := by
-    obtain ⟨E', hE', hmul⟩ := (blockUnitri_bijOn_mul hE).surjOn hone
-    rwa [Units.inv_eq_of_mul_eq_one_right hmul]
+    suffices ∀ d a b, k - blockIndex a = d → blockIndex b ≤ blockIndex a →
+        E⁻¹.val a b = (1 : Matrix _ _ (ZMod q)) a b from
+      fun a b hle => this (k - blockIndex a) a b rfl hle
+    intro d
+    induction d using Nat.strong_induction_on with
+    | ind d ih =>
+      intro a b hd hle
+      have hmul : (E.val * E⁻¹.val) a b = (1 : Matrix _ _ (ZMod q)) a b :=
+        congrFun₂ (Units.mul_inv E) a b
+      rw [Matrix.mul_apply, Fintype.sum_eq_single a, hE a a le_rfl, Matrix.one_apply_eq,
+        one_mul] at hmul
+      · exact hmul
+      · intro c hc
+        rcases le_or_gt (blockIndex c) (blockIndex a) with hbelow | habove
+        · rw [hE a c hbelow, Matrix.one_apply_ne hc.symm, zero_mul]
+        · have hcb : blockIndex b < blockIndex c := hle.trans_lt habove
+          have hlt : k - blockIndex c < d := by
+            have := hle_k c
+            omega
+          rw [ih (k - blockIndex c) hlt c b rfl hcb.le,
+            Matrix.one_apply_ne (fun e => hcb.ne (by rw [e])), mul_zero]
   refine ⟨⟨⟨⟨{E | E.val ∈ BlockUnitri k n q}, blockUnitri_mul_mem⟩, hone⟩, hinv⟩,
     Set.Subset.antisymm ?_ fun E hE => ?_⟩
   · rintro _ ⟨E, hE, rfl⟩
@@ -587,8 +537,7 @@ theorem actSample_mul (ϱ : HybridSample k n q) {E E'} (hE' : E' ∈ BlockUnitri
 
 /-- Re-randomization is invariant under right multiplication by any element of `BlockUnitri k n q`
 (Paper 4, Lemma 3.2(a)). -/
-theorem rerand_map_actSample {ρ : Type*}
-    (μ : Measure (ρ → HybridSample k n q)) [IsProbabilityMeasure μ] {E}
+theorem rerand_map_actSample {ρ : Type*} (μ : Measure (ρ → HybridSample k n q)) {E}
     (hE : E ∈ BlockUnitri k n q) :
     rerand (μ.map fun ϱ l => actSample (ϱ l) E) = rerand μ := by
   have hmul : (uniformOn (BlockUnitri k n q)).map (E * ·) = uniformOn (BlockUnitri k n q) :=
@@ -596,8 +545,8 @@ theorem rerand_map_actSample {ρ : Type*}
   have hact1 : Measurable fun ϱ : ρ → HybridSample k n q => fun l => actSample (ϱ l) E :=
     measurable_actSample_pi.comp (measurable_id.prodMk measurable_const)
   unfold rerand
-  conv_rhs => rw [← hmul, map_map_prod_right _ _ .of_discrete measurable_actSample_pi]
-  rw [map_map_prod_left _ _ hact1 measurable_actSample_pi]
+  conv_rhs => rw [← hmul, Measure.map_map_prod_right _ _ .of_discrete measurable_actSample_pi]
+  rw [Measure.map_map_prod_left _ _ hact1 measurable_actSample_pi]
   refine Measure.map_congr ?_
   filter_upwards [Measure.quasiMeasurePreserving_snd.ae (ae_mem_uniformOn (Set.toFinite _))]
     with x hx
@@ -629,7 +578,7 @@ theorem roundSample_actSample {E} (hE : E ∈ BlockUnitri k n q) (ϱ : HybridSam
 
 /-- For `k = 1`, re-randomization simply adds `⟨a, v⟩` to the last entry for a single uniform
 vector `v` (Paper 4, Section 3.1). -/
-theorem rerand_one {ρ : Type*} (μ : Measure (ρ → HybridSample 1 n q)) [SFinite μ] :
+theorem rerand_one {ρ : Type*} (μ : Measure (ρ → HybridSample 1 n q)) :
     rerand μ = (μ.prod (uniformOn Set.univ)).map
       fun x l => ((x.1 l).1, (x.1 l).2 + incl ((x.1 l).1 ⬝ᵥ (x.2 : Fin 1 × Fin n → ZMod q))) := by
   have hcol : Set.BijOn (fun u => borderMatrix (u, 1)) Set.univ (BlockUnitri 1 n q) := by
@@ -641,7 +590,7 @@ theorem rerand_one {ρ : Type*} (μ : Measure (ρ → HybridSample 1 n q)) [SFin
       obtain rfl : U₀ = 1 := ext fun a b => hU a b (Subsingleton.elim b.1 a.1).le
       exact ⟨u, trivial, rfl⟩
   rw [rerand, ← uniformOn_map_bijOn hcol,
-    map_map_prod_right _ _ .of_discrete measurable_actSample_pi]
+    Measure.map_map_prod_right _ _ .of_discrete measurable_actSample_pi]
   congr 1 with x l : 2
   simp [actSample, borderMatrix]
 
@@ -682,8 +631,6 @@ private theorem map_roundSample_rerand_pi (β : Measure (AddCircle (q : ℝ)))
       withSecret := by
   have : IsProbabilityMeasure (uniformOn (UpperBlockUnitri k n q)) :=
     isProbabilityMeasure_uniformOn (Set.toFinite _) ⟨1, fun _ _ _ => rfl⟩
-  have : IsProbabilityMeasure (uniformOn (Set.univ : Set (Fin k × Fin n → ZMod q))) :=
-    isProbabilityMeasure_uniformOn Set.finite_univ Set.univ_nonempty
   have hbd : Measurable fun x : (Fin m → HybridSample k n q) ×
       ((Fin k × Fin n → ZMod q) × Matrix (Fin k × Fin n) (Fin k × Fin n) (ZMod q)) =>
       ((fun ϱ l => roundSample (ϱ l)) ∘ fun y l => actSample (y.1 l) y.2)
@@ -692,9 +639,10 @@ private theorem map_roundSample_rerand_pi (β : Measure (AddCircle (q : ℝ)))
       (measurable_fst.prodMk ((Measurable.of_discrete (f := borderMatrix)).comp measurable_snd))
   rw [rerand, Measure.map_map measurable_roundSample_pi measurable_actSample_pi,
     ← uniformOn_map_bijOn bijOn_borderMatrix, ← uniformOn_prod Set.finite_univ (Set.toFinite _),
-    map_map_prod_right _ _ .of_discrete (measurable_roundSample_pi.comp measurable_actSample_pi),
+    Measure.map_map_prod_right _ _ .of_discrete
+      (measurable_roundSample_pi.comp measurable_actSample_pi),
     ← Measure.prodAssoc_prod, Measure.map_map hbd MeasurableEquiv.prodAssoc.measurable]
-  refine map_prod_eq_of_ae _ _ (hbd.comp MeasurableEquiv.prodAssoc.measurable) ?_
+  refine Measure.map_prod_eq_of_ae _ _ (hbd.comp MeasurableEquiv.prodAssoc.measurable) ?_
   filter_upwards [ae_mem_uniformOn (Set.toFinite _)] with U₀ hU
   have hdet : U₀.det = 1 := by
     simpa only [borderMatrix, det_fromBlocks_zero₂₁, det_one, mul_one] using
@@ -716,7 +664,6 @@ theorem map_roundSample_rerand_topHybrid (m : ℕ) (Ω : ℝ) :
     (rerand (Measure.pi fun _ : Fin m => topHybrid k n q Ω)).map (fun ϱ l => roundSample (ϱ l)) =
       roundedLWE (Fin k × Fin n) m q √Ω := by
   let U : Measure (Fin k × Fin n → ZMod q) := uniformOn Set.univ
-  have : IsProbabilityMeasure U := isProbabilityMeasure_uniformOn Set.finite_univ Set.univ_nonempty
   have hsample : MeasurePreserving (Prod.map id ((↑) : ℝ → AddCircle (q : ℝ)))
       (U.prod (widthGaussian √Ω)) (U.prod ((widthGaussian √Ω).map (↑))) :=
     (MeasurePreserving.id U).prod (AddCircle.measurable_mk'.measurePreserving (widthGaussian √Ω))
@@ -732,10 +679,8 @@ distribution on `m` rounded pairs (Paper 4, Lemma 3.2(b), second part). -/
 theorem map_roundSample_rerand_uniformSample (m : ℕ) :
     (rerand (Measure.pi fun _ : Fin m => uniformSample k n q)).map
       (fun ϱ l => roundSample (ϱ l)) = uniformOn Set.univ := by
-  have : IsProbabilityMeasure (uniformOn (Set.univ : Set (Fin k × Fin n → ZMod q))) :=
-    isProbabilityMeasure_uniformOn Set.finite_univ Set.univ_nonempty
   rw [uniformSample, map_roundSample_rerand_pi]
-  refine map_prod_eq_of_ae _ _ measurable_withSecret (.of_forall fun s => ?_)
+  refine Measure.map_prod_eq_of_ae _ _ measurable_withSecret (.of_forall fun s => ?_)
   have hshift : Function.Injective fun p : RoundedPair (Fin k × Fin n) q =>
       (p.1, p.1 ⬝ᵥ s + p.2) := fun x y h => by
     obtain ⟨h1, h2⟩ := Prod.mk.inj h
@@ -768,7 +713,6 @@ namespace SublatticeFamily
 
 variable {k n q : ℕ} {ι : Type*}
 
-open Classical in
 /-- Validity of a sublattice family up to level `k`: every vector has level `≤ k`, level `k` has
 at most one vector, positions are unique within each level, and each block `i < k` spans a
 primitive sublattice (admitting dual integer vectors `w a`). -/
@@ -777,7 +721,8 @@ structure Valid (k : ℕ) (F : SublatticeFamily n ι) : Prop where
   top : ∀ a b, F.lev a = k → F.lev b = k → a = b
   inj : ∀ a b, F.lev a = F.lev b → F.pos a = F.pos b → a = b
   primitive : ∃ w : ι → Fin n → ℤ,
-    ∀ a b, F.lev a = F.lev b → F.lev a < k → w a ⬝ᵥ F.u b = if a = b then 1 else 0
+    (∀ a, F.lev a < k → w a ⬝ᵥ F.u a = 1) ∧
+    (∀ a b, F.lev a = F.lev b → F.lev a < k → a ≠ b → w a ⬝ᵥ F.u b = 0)
 
 /-- Embed vectors `v a` into their respective blocks `i < k`, placing `1` in block `k`. -/
 def emb {R : Type*} [Zero R] [One R] (k : ℕ) (F : SublatticeFamily n ι) (v : ι → Fin n → R) :
@@ -801,7 +746,7 @@ def fiber (k q : ℕ) (F : SublatticeFamily n ι) (t : ι → ZMod q) :
 
 /-- Blocks matching `round (y b) mod q` on each basis vector `b` in block `i < k`
 (Paper 4, Definition 3.1(b)). -/
-def blocks (k q : ℕ) (F : SublatticeFamily n ι) (y : ι → ℝ) :
+@[expose] def blocks (k q : ℕ) (F : SublatticeFamily n ι) (y : ι → ℝ) :
     Set (Fin k × Fin n → ZMod q) :=
   {a | ∀ (i : Fin k) b, F.lev b = i →
     ∑ r, a (i, r) * (F.u b r : ZMod q) = (round (y b) : ℤ)}
@@ -814,7 +759,7 @@ noncomputable def lastMeasure [Fintype ι] (k q : ℕ) [NeZero q]
 
 /-- Conditional distribution of a sample given coordinate values `y`
 (Paper 4, Definition 3.1(b)). -/
-noncomputable def sampleGiven [Fintype ι] (k q : ℕ) [NeZero q]
+@[expose] noncomputable def sampleGiven [Fintype ι] (k q : ℕ) [NeZero q]
     (F : SublatticeFamily n ι) (y : ι → ℝ) : Measure (HybridSample k n q) :=
   (uniformOn (F.blocks k q y)).prod (F.lastMeasure k q y)
 
@@ -860,15 +805,20 @@ private theorem Valid.emb_mul_eq_one [DecidableEq ι] {F : SublatticeFamily n ι
     (R : Type*) [CommRing R] :
     ∃ w : ι → Fin n → ℤ,
       F.emb k (fun a r => (F.u a r : R)) * (F.emb k fun a r => (w a r : R))ᵀ = 1 := by
-  obtain ⟨w, hw⟩ := h.primitive
+  obtain ⟨w, hw1, hw0⟩ := h.primitive
   refine ⟨w, ext fun a b => ?_⟩
   rw [emb_mul h.lev_le, Matrix.one_apply]
   by_cases e : F.lev a = F.lev b
   · by_cases e' : F.lev a = k
     · obtain rfl := h.top a b e' (e ▸ e')
       simp [e']
-    · have hcast := congrArg (Int.cast : ℤ → R) (hw b a e.symm (e ▸ (h.lev_le a).lt_of_ne e'))
-      simpa [← e, e', dotProduct, mul_comm, eq_comm (a := b)] using hcast
+    · have hlt : F.lev b < k := e ▸ (h.lev_le a).lt_of_ne e'
+      by_cases hab : a = b
+      · subst hab
+        have hcast := congrArg (Int.cast : ℤ → R) (hw1 a hlt)
+        simpa [e', dotProduct, mul_comm] using hcast
+      · have hcast := congrArg (Int.cast : ℤ → R) (hw0 b a e.symm hlt (Ne.symm hab))
+        simpa [← e, e', hab, dotProduct, mul_comm] using hcast
   · rw [ite_eq_right e, ite_eq_right fun e' => e (by rw [e'])]
 
 /-- Every homomorphism on each primitive sublattice `Λ_i` (`i < k`) extends to `Λ` modulo `q`. -/
@@ -894,16 +844,55 @@ private theorem fiber_congr {F : SublatticeFamily n ι} {t t' : ι → ZMod q}
     (h : ∀ b, F.lev b < k → t b = t' b) : F.fiber k q t = F.fiber k q t' :=
   Set.ext fun _ => forall₂_congr fun b hb => by rw [h b hb]
 
-/-- For a valid sublattice family, every fiber `F.blocks k q y` is nonempty and all fibers have the
-same cardinality (Paper 4, Section 3.1). -/
-theorem Valid.ncard_blocks [Finite ι] {F : SublatticeFamily n ι} (h : F.Valid k) (y y' : ι → ℝ) :
-    (F.blocks k q y).Nonempty ∧ (F.blocks k q y).ncard = (F.blocks k q y').ncard := by
+private theorem Valid.finite {F : SublatticeFamily n ι} (h : F.Valid k) : Finite ι := by
+  classical
+  obtain ⟨w, hw1, hw0⟩ := h.primitive
+  have hfib (j : Fin (k + 1)) : Finite {a : ι // F.lev a = j.val} := by
+    by_cases hjk : j.val = k
+    · have : Subsingleton {a : ι // F.lev a = j.val} :=
+        ⟨fun a b => Subtype.ext (h.top a.val b.val (a.property.trans hjk) (b.property.trans hjk))⟩
+      infer_instance
+    · have hlt : j.val < k := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.1 j.isLt) hjk
+      have hli : LinearIndependent ℚ (fun a : {a : ι // F.lev a = j.val} =>
+          (fun r => (F.u a.val r : ℚ))) := by
+        rw [linearIndependent_iff']
+        intro s g hg a ha
+        have hdot : (∑ b ∈ s, g b • (fun r => (F.u b.val r : ℚ))) ⬝ᵥ
+            (fun r => (w a.val r : ℚ)) = 0 := by
+          rw [hg, zero_dotProduct]
+        rw [sum_dotProduct] at hdot
+        have hterm (b : {a : ι // F.lev a = j.val}) :
+            (g b • (fun r => (F.u b.val r : ℚ))) ⬝ᵥ (fun r => (w a.val r : ℚ)) =
+              if b = a then g a else 0 := by
+          rw [smul_dotProduct, dotProduct_comm]
+          by_cases hba : b = a
+          · subst hba
+            have h1 : (fun r => (w b.val r : ℚ)) ⬝ᵥ (fun r => (F.u b.val r : ℚ)) = 1 := by
+              simpa [dotProduct] using congrArg (Int.cast : ℤ → ℚ)
+                (hw1 b.val (lt_of_eq_of_lt b.property hlt))
+            rw [ite_eq_left rfl, h1, smul_eq_mul, mul_one]
+          · have h0 : (fun r => (w a.val r : ℚ)) ⬝ᵥ (fun r => (F.u b.val r : ℚ)) = 0 := by
+              simpa [dotProduct] using congrArg (Int.cast : ℤ → ℚ)
+                (hw0 a.val b.val (a.property.trans b.property.symm) (lt_of_eq_of_lt a.property hlt)
+                  (fun e => hba (Subtype.ext e.symm)))
+            rw [ite_eq_right hba, h0, smul_eq_mul, mul_zero]
+        simpa [hterm, ha] using hdot
+      exact hli.finite
+  exact Finite.of_surjective (f := fun p : Σ j : Fin (k + 1), {a : ι // F.lev a = j.val} => p.2.val)
+    fun a => ⟨⟨⟨F.lev a, Nat.lt_succ_of_le (h.lev_le a)⟩, ⟨a, rfl⟩⟩, rfl⟩
+
+/-- For a valid sublattice family with `q ≠ 0`, every fiber `F.blocks k q y` is finite, nonempty,
+and all fibers have the same cardinality (Paper 4, Section 3.1). -/
+theorem Valid.ncard_blocks [NeZero q] {F : SublatticeFamily n ι} (h : F.Valid k) (y y' : ι → ℝ) :
+    (F.blocks k q y).Nonempty ∧ (F.blocks k q y).Finite ∧
+      (F.blocks k q y).ncard = (F.blocks k q y').ncard := by
+  have := h.finite
   have := Fintype.ofFinite ι
   obtain ⟨w, hw⟩ := h.exists_dual q
   have hsame (t t' : ι → ZMod q) : (F.fiber k q t).ncard = (F.fiber k q t').ncard := by
     simpa only [add_sub_cancel] using (bijOn_add_fiber (hw (t' - t)) t).ncard_eq
   rw [blocks_eq_fiber, blocks_eq_fiber]
-  exact ⟨⟨_, hw _⟩, hsame _ _⟩
+  exact ⟨⟨_, hw _⟩, Set.toFinite _, hsame _ _⟩
 
 private theorem Valid.lastMeasure_of_eq [Fintype ι] [NeZero q]
     {F : SublatticeFamily n ι} (h : F.Valid k) {a : ι} (ha : F.lev a = k) (y : ι → ℝ) :
@@ -969,15 +958,7 @@ private theorem periodMatrix_mem [Fintype ι] {F : SublatticeFamily n ι}
     · have ⟨hca, hdb⟩ := hZ c d hzero
       simp only [res, of_apply]
       split_ifs <;> first | omega | simp
-  rw [Matrix.add_apply, Matrix.mul_apply]
-  have hsum :
-      ∑ d : ι, ((F.values k q)ᵀ * Z.map (Int.cast : ℤ → ZMod q)) a d * F.res k w d b = 0 := by
-    refine Finset.sum_eq_zero fun d _ => ?_
-    rw [Matrix.mul_apply, Finset.sum_mul]
-    exact Finset.sum_eq_zero fun c _ => by
-      dsimp only [Matrix.transpose_apply, Matrix.map_apply]
-      exact hterm d c
-  rw [hsum, add_zero]
+  simp [Matrix.mul_apply, Finset.sum_mul, hterm]
 
 private theorem Valid.sampleGiven_add [Fintype ι] [NeZero q]
     {F : SublatticeFamily n ι} (hF : F.Valid k) {w : ι → Fin n → ZMod q}
@@ -991,8 +972,7 @@ private theorem Valid.sampleGiven_add [Fintype ι] [NeZero q]
     ← Measure.map_prod_map _ _ .of_discrete (measurable_add_const _),
     uniformOn_map_bijOn (bijOn_add_fiber (hw _) _)]
   congr 1
-  · exact congrArg _ (fiber_congr fun b _ => by
-      simp [Pi.add_apply, round_add_intCast, Int.cast_add])
+  · exact congrArg _ (fiber_congr fun b _ => by simp [Pi.add_apply, round_add_intCast])
   · by_cases htop : ∃ a, F.lev a = k
     · obtain ⟨a, ha⟩ := htop
       have hother (b) (hb : b ≠ a) : (z b : ZMod q) * F.atTop k q b = 0 := by
@@ -1015,11 +995,7 @@ private theorem actSample_periodMatrix [Fintype ι]
     simp only [vecMul, dotProduct, mulVec, transpose_apply, map_apply, Int.cast_sum, Int.cast_mul]
     refine Finset.sum_congr rfl fun c _ => ?_
     by_cases hc : F.lev c < k
-    · have hrow := hϱ c hc
-      simp only [mulVec, dotProduct] at hrow
-      rw [← hrow, mul_comm]
-      congr 1
-      refine Finset.sum_congr rfl fun p _ => mul_comm _ _
+    · simpa only [mulVec, dotProduct, mul_comm] using congrArg (· * (Z c b : ZMod q)) (hϱ c hc)
     · simp [hlow c b hc]
   simp only [actSample, periodMatrix, borderMatrix, toBlocks_fromBlocks₁₁, fromBlocks_apply₁₂,
     of_apply, vecMul_add, vecMul_one, ← vecMul_vecMul, dotProduct_mulVec, hvals, Prod.map]
@@ -1081,11 +1057,12 @@ theorem bind_sampleGiven_map_actSample {k n q : ℕ} [NeZero q] {ι : Type*} [Fi
   · simpa only [mulVec_mulVec, hinv, one_mulVec] using
       hinto (X := -Z) (fun a b ha => neg_eq_zero.2 (hlow a b ha)) hy
   have hmeasT : Measurable (T *ᵥ ·) :=
-    (Matrix.mulVecLin T).continuous_of_finiteDimensional.measurable
+    Measurable.of_eval fun a => Finset.measurable_sum _ fun b _ =>
+      measurable_const.mul (measurable_pi_apply b)
   have hmeasAct : Measurable (actSample · (F.periodMatrix k Z w)) :=
     measurable_actSample.comp (measurable_id.prodMk measurable_const)
-  rw [← himg, measure_bind_map ν hmeasT F.measurable_sampleGiven,
-    measure_map_bind ν F.measurable_sampleGiven hmeasAct]
+  rw [← himg, Measure.bind_map hmeasT.aemeasurable F.measurable_sampleGiven.aemeasurable,
+    Measure.map_bind F.measurable_sampleGiven.aemeasurable hmeasAct.aemeasurable]
   refine Measure.bind_congr_right ?_
   filter_upwards [hν] with y hy
   have hshear : T *ᵥ y = y + fun b => ((Zᵀ *ᵥ fun c => round (y c)) b : ℝ) := by
@@ -1126,8 +1103,9 @@ private example :
   refine ⟨fun i => by fin_cases i <;> decide,
     fun a b ha hb => by fin_cases a <;> fin_cases b <;> simp_all,
     fun a b hab _ => by fin_cases a <;> fin_cases b <;> simp_all,
-    ⟨fun _ r => if r = 0 then 1 else 0, fun a b hab ha => by
-      fin_cases a <;> fin_cases b <;> simp_all [dotProduct]⟩⟩
+    ⟨fun _ r => if r = 0 then 1 else 0,
+      fun a ha => by fin_cases a <;> simp_all [dotProduct],
+      fun a b hab ha hne => by fin_cases a <;> fin_cases b <;> simp_all⟩⟩
 
 end ConcreteExamples
 

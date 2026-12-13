@@ -12,13 +12,14 @@ public import CslibFrontier.Probability.PMF.Coin
 public import CslibFrontier.Probability.Product
 public import Mathlib.Data.Nat.Log
 public import Mathlib.MeasureTheory.Measure.TotalVariation.Defs
+import CslibFrontier.Foundations.MeasureTheory.Function.Round
+import CslibFrontier.Foundations.MeasureTheory.Measure.ProdMap
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Map
 import CslibFrontier.Probability.BoundedDifferences
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.MeasureTheory.Function.Floor
 import Mathlib.MeasureTheory.Integral.Layercake
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.MeasureTheory.Measure.TotalVariation.Basic
@@ -79,12 +80,12 @@ half-L1 statistical distance of the paper is `tvDist R R' / 2`.
   equation (3.2), Lemma 3.6).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.LWE.AdaptiveHybrids
 
 open MeasureTheory ProbabilityTheory Matrix Real Cslib.Probability
-open Cslib.ForMathlib.MeasureTheory (tvDist_map_le)
+open Cslib.ForMathlib.MeasureTheory (tvDist_map_le abs_measureReal_sub_le_tvDist_div_two)
 open scoped ENNReal NNReal unitInterval BigOperators
 
 private instance instDiscreteMeasurableSpaceZModD (q : ℕ) : DiscreteMeasurableSpace (ZMod q) :=
@@ -106,32 +107,6 @@ private instance instDiscreteMeasurableSpaceMatrixD {m n α : Type*} [Finite m] 
 section TotalVariationHelpers
 
 variable {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]
-
-private theorem abs_measureReal_univ_sub_le_tvDist (μ ν : Measure α)
-    [IsFiniteMeasure μ] [IsFiniteMeasure ν] :
-    |μ.real Set.univ - ν.real Set.univ| ≤ tvDist μ ν := by
-  have h1 : μ.real Set.univ ≤ tvDist μ ν + ν.real Set.univ := by
-    simpa only [tvDist_zero_right] using tvDist_triangle μ ν 0
-  have h2 : ν.real Set.univ ≤ tvDist μ ν + μ.real Set.univ := by
-    rw [tvDist_comm]
-    simpa only [tvDist_zero_right] using tvDist_triangle ν μ 0
-  exact abs_le.2 ⟨by linarith, by linarith⟩
-
-/-- For probability measures, any event probability differs by at most half of full-L1 `tvDist`. -/
-private theorem abs_real_sub_le_tvDist_div_two (μ ν : Measure α)
-    [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] {B : Set α} (hB : MeasurableSet B) :
-    |μ.real B - ν.real B| ≤ tvDist μ ν / 2 := by
-  have h1 : |μ.real B - ν.real B| ≤ tvDist (μ.restrict B) (ν.restrict B) := by
-    simpa only [measureReal_restrict_apply .univ, Set.univ_inter] using
-      abs_measureReal_univ_sub_le_tvDist (μ.restrict B) (ν.restrict B)
-  have h2 : |μ.real Bᶜ - ν.real Bᶜ| ≤ tvDist (μ.restrict Bᶜ) (ν.restrict Bᶜ) := by
-    simpa only [measureReal_restrict_apply .univ, Set.univ_inter] using
-      abs_measureReal_univ_sub_le_tvDist (μ.restrict Bᶜ) (ν.restrict Bᶜ)
-  have hcompl : |μ.real Bᶜ - ν.real Bᶜ| = |μ.real B - ν.real B| := by
-    rw [probReal_compl_eq_one_sub hB, probReal_compl_eq_one_sub hB,
-      show (1 - μ.real B) - (1 - ν.real B) = -(μ.real B - ν.real B) by ring, abs_neg]
-  have hsplit := tvDist_restrict_add_compl (μ := μ) (ν := ν) hB
-  linarith
 
 /-- Expectations of `[0, 1]`-valued measurable functions differ by at most `tvDist μ ν / 2`. -/
 private theorem abs_integral_sub_le_tvDist_div_two (μ ν : Measure α)
@@ -156,7 +131,7 @@ private theorem abs_integral_sub_le_tvDist_div_two (μ ν : Measure α)
         abs_integral_le_integral_abs
     _ ≤ ∫ _ in Set.Ioc (0 : ℝ) 1, tvDist μ ν / 2 :=
         integral_mono ((hIoc μ).sub (hIoc ν)).abs (integrableOn_const (by simp)) fun t =>
-          abs_real_sub_le_tvDist_div_two μ ν (measurableSet_le measurable_const hf)
+          abs_measureReal_sub_le_tvDist_div_two μ ν {a | t ≤ f a}
     _ = tvDist μ ν / 2 := by
         rw [setIntegral_const, smul_eq_mul, Real.volume_real_Ioc_of_le zero_le_one, sub_zero,
           one_mul]
@@ -296,8 +271,6 @@ theorem tvDist_roundedLWE_le {ι : Type*} [Fintype ι] [NeZero q] {w w' : ℝ}
     (h0 : 0 < w') (h : w' ≤ w) :
     tvDist (roundedLWE ι m q w') (roundedLWE ι m q w) / 2 ≤ 1 - (w' / w) ^ m := by
   have hw : 0 < w := h0.trans_le h
-  have : IsProbabilityMeasure (uniformOn (Set.univ : Set (ι → ZMod q))) :=
-    isProbabilityMeasure_uniformOn Set.finite_univ Set.univ_nonempty
   have hmeas : Measurable (fun x : (ι → ZMod q) × (Fin m → (ι → ZMod q) × ℝ) =>
       fun l : Fin m => ((x.2 l).1, (x.2 l).1 ⬝ᵥ x.1 + (round (x.2 l).2 : ℤ))) := by
     refine Measurable.of_eval fun l => ?_
@@ -349,7 +322,7 @@ variable [NeZero q]
 
 /-- Adding continuous Gaussian noise of width `w` to the last entry of a hybrid sample
 (Paper 4, Section 3.2). -/
-noncomputable def addGaussianNoise (w : ℝ) (R : Measure (HybridSample k n q)) :
+@[expose] noncomputable def addGaussianNoise (w : ℝ) (R : Measure (HybridSample k n q)) :
     Measure (HybridSample k n q) :=
   (R.prod (widthGaussian w)).map fun ⟨⟨a, b⟩, e⟩ => (a, b + (e : AddCircle (q : ℝ)))
 
@@ -369,12 +342,11 @@ instance isProbabilityMeasure_addGaussianNoise (w : ℝ) (R : Measure (HybridSam
 /-- Adding noise to the last entry commutes with right multiplication by any matrix `E`
 (Paper 4, Section 3.2). -/
 theorem addGaussianNoise_map_actSample (w : ℝ) (R : Measure (HybridSample k n q))
-    [IsProbabilityMeasure R]
     (E : Matrix ((Fin k × Fin n) ⊕ Unit) ((Fin k × Fin n) ⊕ Unit) (ZMod q)) :
     addGaussianNoise w (R.map (actSample · E)) = (addGaussianNoise w R).map (actSample · E) := by
   have hact : Measurable (actSample · E) :=
     (measurable_actSample (k := k) (n := n) (q := q)).comp (measurable_id.prodMk measurable_const)
-  rw [addGaussianNoise, addGaussianNoise, map_map_prod_left _ _ hact measurable_addNoise,
+  rw [addGaussianNoise, addGaussianNoise, Measure.map_map_prod_left _ _ hact measurable_addNoise,
     Measure.map_map hact measurable_addNoise]
   congr 1 with ⟨⟨a, b⟩, e⟩ : 1
   simp [actSample, add_right_comm]
@@ -384,8 +356,6 @@ private theorem addGaussianNoise_prod (w : ℝ) (ν : Measure (AddCircle (q : �
     addGaussianNoise w (((uniformOn Set.univ).prod ν : Measure (HybridSample k n q))) =
       (uniformOn Set.univ).prod
         ((ν.prod (widthGaussian w)).map fun x => x.1 + (x.2 : AddCircle (q : ℝ))) := by
-  have : IsProbabilityMeasure (uniformOn (Set.univ : Set (Fin k × Fin n → ZMod q))) :=
-    isProbabilityMeasure_uniformOn Set.finite_univ Set.univ_nonempty
   have hadd : Measurable fun x : AddCircle (q : ℝ) × ℝ => x.1 + (x.2 : AddCircle (q : ℝ)) :=
     measurable_fst.add (AddCircle.measurable_mk'.comp measurable_snd)
   exact (((MeasurePreserving.id _).prod (hadd.measurePreserving _)).comp
@@ -397,7 +367,7 @@ theorem addGaussianNoise_uniformSample (w : ℝ) :
   rw [uniformSample, addGaussianNoise_prod]
   have hadd : Measurable fun x : AddCircle (q : ℝ) × ℝ => x.1 + (x.2 : AddCircle (q : ℝ)) :=
     measurable_fst.add (AddCircle.measurable_mk'.comp measurable_snd)
-  refine congrArg _ (map_prod_eq_of_ae _ _ hadd (.of_forall fun e => ?_))
+  refine congrArg _ (Measure.map_prod_eq_of_ae _ _ hadd (.of_forall fun e => ?_))
   exact map_add_right_eq_self AddCircle.haarAddCircle (e : AddCircle (q : ℝ))
 
 /-- Adding width-`w` Gaussian noise shifts `topHybrid k n q Ω` to `topHybrid k n q (Ω + w²)`. -/
@@ -406,7 +376,7 @@ theorem addGaussianNoise_topHybrid {Ω : ℝ} (hΩ : 0 ≤ Ω) (w : ℝ) :
   have hadd : Measurable fun x : AddCircle (q : ℝ) × ℝ => x.1 + (x.2 : AddCircle (q : ℝ)) :=
     measurable_fst.add (AddCircle.measurable_mk'.comp measurable_snd)
   rw [topHybrid, topHybrid, addGaussianNoise_prod,
-    map_map_prod_left _ _ AddCircle.measurable_mk' hadd]
+    Measure.map_map_prod_left _ _ AddCircle.measurable_mk' hadd]
   congr 1
   have hconv : widthGaussian √(Ω + w ^ 2) = Measure.conv (widthGaussian √Ω) (widthGaussian w) := by
     rw [widthGaussian_conv, sq_sqrt hΩ]
@@ -414,23 +384,22 @@ theorem addGaussianNoise_topHybrid {Ω : ℝ} (hΩ : 0 ≤ Ω) (w : ℝ) :
   rfl
 
 /-- Adding width-`w` Gaussian noise and rounding the last entry to `ℤ_q`. -/
-noncomputable def roundNoisy (w : ℝ) (R : Measure (HybridSample k n q)) :
+@[expose] noncomputable def roundNoisy (w : ℝ) (R : Measure (HybridSample k n q)) :
     Measure (RoundedPair (Fin k × Fin n) q) :=
   (R.prod (widthGaussian w)).map fun ⟨⟨a, b⟩, e⟩ => (a, roundModQ (b + (e : AddCircle (q : ℝ))))
 
 /-- Re-randomization acting directly on `m`-tuples of rounded pairs. -/
-noncomputable def rerandPairs (μ : Measure (Fin m → RoundedPair (Fin k × Fin n) q)) :
+@[expose] noncomputable def rerandPairs (μ : Measure (Fin m → RoundedPair (Fin k × Fin n) q)) :
     Measure (Fin m → RoundedPair (Fin k × Fin n) q) :=
   (μ.prod (uniformOn (BlockUnitri k n q))).map fun ⟨samples, E⟩ j =>
     ((samples j).1 ᵥ* E.toBlocks₁₁,
       (samples j).2 + (samples j).1 ⬝ᵥ fun b => E (.inl b) (.inr ()))
 
-private theorem map_roundSample_rerand_comm (μ : Measure (Fin m → HybridSample k n q))
-    [SFinite μ] :
+private theorem map_roundSample_rerand_comm (μ : Measure (Fin m → HybridSample k n q)) :
     (rerand μ).map (fun ϱ j => roundSample (ϱ j)) =
       rerandPairs (μ.map fun ϱ j => roundSample (ϱ j)) := by
   rw [rerand, Measure.map_map measurable_roundSample_pi measurable_actSample_pi, rerandPairs,
-    map_map_prod_left _ _ measurable_roundSample_pi .of_discrete]
+    Measure.map_map_prod_left _ _ measurable_roundSample_pi .of_discrete]
   congr 1 with x j : 2
   simp [roundSample, actSample, roundModQ_add_incl]
 
@@ -460,7 +429,7 @@ structure StatelessOracle (Q : Type*) where
 
 /-- Advantage of a stateless oracle on `m`-sample rounded-Gaussian LWE of error width `w`
 (Paper 4, Definition 1.1(d)). -/
-noncomputable def StatelessOracle.advantage {ι : Type*} [Fintype ι] {m q : ℕ}
+@[expose] noncomputable def StatelessOracle.advantage {ι : Type*} [Fintype ι] {m q : ℕ}
     (O : StatelessOracle (Fin m → RoundedPair ι q)) (w : ℝ) : ℝ :=
   |∫ x, O.pr x ∂roundedLWE ι m q w - ∫ x, O.pr x ∂uniformOn Set.univ|
 
@@ -498,14 +467,14 @@ variable (P : DistinguisherParams)
 instance instNeZeroQ : NeZero P.q := ⟨(Nat.lt_of_lt_of_le (by decide : 0 < 2) P.two_le_q).ne'⟩
 
 /-- Number of noise-level grid steps `c_* = 4 m p` (Paper 4, Definition 3.5). -/
-def cs : ℕ := 4 * P.m * P.p
+@[expose] def cs : ℕ := 4 * P.m * P.p
 
 /-- Number of repetitions per noise level `r_* = 32 p² ⌈log₂(16 (c_* + 2))⌉`
 (Paper 4, Definition 3.5). -/
-def rs : ℕ := 32 * P.p ^ 2 * Nat.clog 2 (16 * (P.cs + 2))
+@[expose] def rs : ℕ := 32 * P.p ^ 2 * Nat.clog 2 (16 * (P.cs + 2))
 
 /-- Total sample complexity `m_* = (c_* + 1) r_* m` (Paper 4, Definition 3.5). -/
-def ms : ℕ := (P.cs + 1) * P.rs * P.m
+@[expose] def ms : ℕ := (P.cs + 1) * P.rs * P.m
 
 /-- A query passed to the LWE oracle: `m` rounded samples in `ℤ_q^{kn} × ℤ_q`. -/
 abbrev Query : Type := Fin P.m → RoundedPair (Fin P.k × Fin P.n) P.q
@@ -518,50 +487,51 @@ abbrev Place : Type := Fin (P.cs + 1) × Fin P.rs × Fin P.m
 abbrev Call : Type := Option (Fin (P.cs + 1)) × Fin P.rs
 
 /-- The oracle has advantage at least `1 / p` at noise width `α q`. -/
-def HasAdvantage (O : StatelessOracle P.Query) : Prop :=
+@[expose] def HasAdvantage (O : StatelessOracle P.Query) : Prop :=
   1 / (P.p : ℝ) ≤ O.advantage (P.α * P.q)
 
 /-- Empirical acceptance fraction `μ̂_c` (or `μ̂_u` for `none`) over `r_*` oracle answers. -/
-noncomputable def frac (β : P.Call → Bool) (c : Option (Fin (P.cs + 1))) : ℝ :=
+@[expose] noncomputable def frac (β : P.Call → Bool) (c : Option (Fin (P.cs + 1))) : ℝ :=
   ((Finset.univ.filter fun r : Fin P.rs => β (c, r) = true).card : ℝ) / P.rs
 
 /-- Acceptance predicate of Step 4 of Definition 3.5: some noise level differs from the uniform
 baseline by at least `1 / (2 p)`. -/
-def Accepts (β : P.Call → Bool) : Prop :=
+@[expose] def Accepts (β : P.Call → Bool) : Prop :=
   ∃ c : Fin (P.cs + 1), 1 / (2 * P.p : ℝ) ≤ |P.frac β (some c) - P.frac β none|
 
 /-- Step 2 of Definition 3.5: query distribution formed from `m` input samples at grid level `c`. -/
-noncomputable def queryLaw (c : ℕ) (l : Fin P.m → HybridSample P.k P.n P.q) : Measure P.Query :=
+@[expose] noncomputable def queryLaw (c : ℕ) (l : Fin P.m → HybridSample P.k P.n P.q) :
+    Measure P.Query :=
   (rerand ((Measure.pi fun _ : Fin P.m => widthGaussian (P.α * P.q * √(c / P.cs))).map
     fun g j => ((l j).1, (l j).2 + (g j : AddCircle (P.q : ℝ))))).map
     fun ϱ j => roundSample (ϱ j)
 
 /-- Step 3 of Definition 3.5: oracle acceptance probability for call `t` given sample tuple `ϱ`. -/
-noncomputable def callProb (O : StatelessOracle P.Query)
+@[expose] noncomputable def callProb (O : StatelessOracle P.Query)
     (ϱ : P.Place → HybridSample P.k P.n P.q) : P.Call → ℝ
   | (some c, r) => ∫ x, O.pr x ∂P.queryLaw c.val fun j => ϱ (c, r, j)
   | (none, _) => ∫ x, O.pr x ∂uniformOn Set.univ
 
 /-- Clamped Bernoulli coin on `Bool` for real probabilities (exact on `[0, 1]`). -/
-noncomputable def coinReal (x : ℝ) : PMF Bool :=
+@[expose] noncomputable def coinReal (x : ℝ) : PMF Bool :=
   Cslib.Probability.PMF.coin (Set.projIcc (0 : ℝ) 1 zero_le_one x)
 
 /-- Definition 3.5: probability that the distinguisher accepts a fixed tuple `ϱ` of `m_*` samples.
 -/
-noncomputable def distinguishProb (O : StatelessOracle P.Query)
+@[expose] noncomputable def distinguishProb (O : StatelessOracle P.Query)
     (ϱ : P.Place → HybridSample P.k P.n P.q) : ℝ :=
   ((Cslib.Probability.PMF.pi fun t => coinReal (P.callProb O ϱ t)).toOuterMeasure
     {β | P.Accepts β}).toReal
 
 /-- Expected acceptance probability `acc(R)` of the distinguisher on `m_*` i.i.d. draws from `R`.
 -/
-noncomputable def acceptProb (O : StatelessOracle P.Query)
+@[expose] noncomputable def acceptProb (O : StatelessOracle P.Query)
     (R : Measure (HybridSample P.k P.n P.q)) : ℝ :=
   ∫ ϱ, P.distinguishProb O ϱ ∂Measure.pi fun _ : P.Place => R
 
 /-- Marginal query distribution for a call at noise level `some c` (or uniform for `none`) when
 input samples are drawn i.i.d. from `R`. -/
-noncomputable def queries (R : Measure (HybridSample P.k P.n P.q)) :
+@[expose] noncomputable def queries (R : Measure (HybridSample P.k P.n P.q)) :
     Option (Fin (P.cs + 1)) → Measure P.Query
   | some c => rerandPairs (Measure.pi fun _ => roundNoisy (P.α * P.q * √(c.val / P.cs)) R)
   | none => uniformOn Set.univ
@@ -586,7 +556,8 @@ private theorem queryLaw_eq (c : ℕ) (l : Fin P.m → HybridSample P.k P.n P.q)
     Measurable.of_eval fun j => measurable_const.prodMk
       (measurable_const.add (AddCircle.measurable_mk'.comp (measurable_pi_apply j)))
   rw [queryLaw, rerand, Measure.map_map measurable_roundSample_pi measurable_actSample_pi,
-    map_map_prod_left _ _ hshift (measurable_roundSample_pi.comp measurable_actSample_pi)]
+    Measure.map_map_prod_left _ _ hshift
+      (measurable_roundSample_pi.comp measurable_actSample_pi)]
   rfl
 
 private instance instIsProbabilityMeasureQueryLaw (c : ℕ)
@@ -606,20 +577,11 @@ private instance instIsProbabilityMeasureQueryLaw (c : ℕ)
 private instance instIsProbabilityMeasureQueries (R : Measure (HybridSample P.k P.n P.q))
     [IsProbabilityMeasure R] : ∀ c, IsProbabilityMeasure (P.queries R c)
   | some c => by
-    rw [queries, rerandPairs_roundNoisy]
-    have hact : Measurable fun x : (Fin P.m → HybridSample P.k P.n P.q) ×
-        Matrix ((Fin P.k × Fin P.n) ⊕ Unit) ((Fin P.k × Fin P.n) ⊕ Unit) (ZMod P.q) =>
-        fun j => actSample (x.1 j) x.2 :=
-      Measurable.of_eval fun j =>
-        (measurable_actSample (k := P.k) (n := P.n) (q := P.q)).comp
-          (f := fun x : (Fin P.m → HybridSample P.k P.n P.q) × _ => (x.1 j, x.2))
-          (((measurable_pi_apply j).comp measurable_fst).prodMk measurable_snd)
-    have hrd : Measurable fun ϱ : Fin P.m → HybridSample P.k P.n P.q =>
-        fun j => roundSample (ϱ j) :=
-      Measurable.of_eval fun j => measurable_roundSample.comp (measurable_pi_apply j)
-    rw [rerand, Measure.map_map hrd hact]
-    exact ⟨by rw [Measure.map_apply (hrd.comp hact) .univ, Set.preimage_univ, measure_univ]⟩
-  | none => isProbabilityMeasure_uniformOn Set.finite_univ Set.univ_nonempty
+    rw [queries, rerandPairs_roundNoisy, rerand,
+      Measure.map_map measurable_roundSample_pi measurable_actSample_pi]
+    exact ⟨by rw [Measure.map_apply (measurable_roundSample_pi.comp measurable_actSample_pi) .univ,
+      Set.preimage_univ, measure_univ]⟩
+  | none => inferInstanceAs (IsProbabilityMeasure (uniformOn Set.univ))
 
 private theorem measurable_queryLaw (c : ℕ) : Measurable (P.queryLaw c) := by
   have huncurry : Measurable fun p : (Fin P.m → HybridSample P.k P.n P.q) ×
@@ -820,7 +782,7 @@ private theorem bind_queryLaw (R : Measure (HybridSample P.k P.n P.q)) [IsProbab
   rw [queries, rerandPairs_roundNoisy, rerand,
     Measure.map_map measurable_roundSample_pi measurable_actSample_pi, ← hall.map_eq,
     Measure.map_map (measurable_roundSample_pi.comp measurable_actSample_pi) hall.measurable,
-    map_prod_eq_bind _ _ ((measurable_roundSample_pi.comp measurable_actSample_pi).comp
+    Measure.map_prod_eq_bind _ _ ((measurable_roundSample_pi.comp measurable_actSample_pi).comp
       hall.measurable)]
   refine Measure.bind_congr_right (.of_forall fun l => ?_)
   rw [P.queryLaw_eq c.val l]
