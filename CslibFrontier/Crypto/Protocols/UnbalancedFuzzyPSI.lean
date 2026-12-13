@@ -41,8 +41,9 @@ and Liang ([MengWangZhouLiang2026], USENIX Security 2026):
 3. **Computational client privacy and retrieval-level sender privacy**:
    - `unbalancedFPSI_client_advantage_le_sum`: concrete `R * P`-slot hybrid advantage bound for any
      pair of client sets `Y₀, Y₁` (even of different sizes).
-   - `unbalancedFPSI_client_private`: uniform strict-PPT `ComputationallyIndistinguishable` server
-     views from per-partition `SingleServerCPIR.IsCompPrivate` and PPT query sampling.
+   - `unbalancedFPSI_client_private_of_isCompPrivate`: uniform strict-PPT
+     `ComputationallyIndistinguishable` server views from per-partition
+     `SingleServerCPIR.IsCompPrivate` and PPT query sampling.
    - `unbalancedFPSI_retrieval_sender_private`: storing exact ball-membership bits ensures identical
      joint `(queryWord, retrieved, output)` distributions of `unbalancedFPSI` whenever two server
      sets induce the same ideal output on `Y` and agree on the public dummy keys.
@@ -68,9 +69,9 @@ and Liang ([MengWangZhouLiang2026], USENIX Security 2026):
   correctness remains tracked under `#14000`. By contrast, the `2 ^ d`-cell cover schedule matches
   the cell-local spatial-hash layout where the insecure `rawCenterDB` stores cell-local centers
   `rawCenterAt pp.δ X (pp.cell k)`.
-* **Honest-but-curious server (client privacy)**: `unbalancedFPSI_client_private` bounds passive
-  server distinguishability of the framed batch query word `Transcript.queryWord` across all
-  `R * P` slots.
+* **Honest-but-curious server (client privacy)**: `unbalancedFPSI_client_private_of_isCompPrivate`
+  bounds passive server distinguishability of the framed batch query word `Transcript.queryWord`
+  across all `R * P` slots.
 * **Retrieval-level sender privacy (#14000)**: `unbalancedFPSI_retrieval_sender_private` proves
   exact equality of the joint `(t.queryWord, t.retrieved, t.output)` distribution of
   `unbalancedFPSI`, not full raw cPIR server answers: ordinary single-server cPIR does not hide
@@ -94,8 +95,8 @@ and Liang ([MengWangZhouLiang2026], USENIX Security 2026):
 * `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_comm_bound`: worst-case unframed
   per-slot bit communication bound `≤ R * ∑ c, B c κ`.
 * `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_client_advantage_le_sum`,
-  `.unbalancedFPSI_client_private`: concrete `R * P`-slot hybrid bound and uniform strict-PPT
-  client privacy.
+  `.unbalancedFPSI_client_private_of_isCompPrivate`: concrete `R * P`-slot hybrid bound and
+  uniform strict-PPT client privacy from `SingleServerCPIR.IsCompPrivate`.
 * `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_retrieval_sender_private`:
   joint retrieval-level sender privacy of exact ball-membership bits on `unbalancedFPSI`.
 * `Cslib.Crypto.Protocols.UnbalancedFuzzyPSI.unbalancedFPSI_rawCenter_leakage`,
@@ -150,7 +151,7 @@ whose key addresses `Y b` returned `true`. -/
   Finset.univ.filter fun b =>
     ∃ j, ((slotKey pp Y j).any fun k => decide (pp.point k = Y b) && res j) = true
 
-/-- **Unbalanced `L_∞` fuzzy PSI (`unbalancedFPSI`)**: one batch of `R * P` independent cPIR slot
+/-- Unbalanced `L_∞` fuzzy PSI (`unbalancedFPSI`): one batch of `R * P` independent cPIR slot
 queries on the spatial-hash partitioned ball-membership database, querying every partition in every
 round (real or dummy key). Correctness, communication, client privacy, and retrieval-level sender
 privacy all refer to this single execution distribution. -/
@@ -245,7 +246,7 @@ theorem clientOutput_retrieved (pp : UFPSIParams d P K) {N n : ℕ} (X : Fin N �
       pp.point_queryKey hfaith, ballBit, decide_true, Bool.true_and, decide_eq_true_eq]
     exact hb
 
-/-- **Exact correctness (`unbalancedFPSI_correct`)**: with perfectly correct per-partition cPIR,
+/-- Exact correctness (`unbalancedFPSI_correct`): with perfectly correct per-partition cPIR,
 faithful keys, and no overloaded partition (`≤ R` real keys each; `R = n * 2 ^ d` always suffices),
 the client outputs `fuzzyMatch pp.δ X Y` with probability one. -/
 theorem unbalancedFPSI_correct (pp : UFPSIParams d P K)
@@ -266,7 +267,7 @@ theorem unbalancedFPSI_correct_of_le (pp : UFPSIParams d P K)
       PMF.pure (fuzzyMatch pp.δ X Y) :=
   unbalancedFPSI_correct pp S hS X hfaith (fun c => (length_keysOfColor_le pp Y c).trans hR) κ
 
-/-- **Communication bound (`unbalancedFPSI_comm_bound`)**: if partition `c` uses a cPIR with
+/-- Communication bound (`unbalancedFPSI_comm_bound`): if partition `c` uses a cPIR with
 worst-case unframed per-slot communication `B c`, every execution's unframed per-slot bit sum
 `t.comm` is at most `R * ∑ c, B c κ` bits (distinct from the `encFinFn`-framed `queryWord`). -/
 theorem unbalancedFPSI_comm_bound (pp : UFPSIParams d P K)
@@ -298,7 +299,7 @@ private theorem bind_queryWord_eq (pp : UFPSIParams d P K)
   rw [batchServerQueryWord_eq]
   simp only [pmf_norm]
 
-/-- **Concrete `R * P`-slot hybrid bound**: the advantage of any test `A` on the server's view
+/-- Concrete `R * P`-slot hybrid bound: the advantage of any test `A` on the server's view
 for client sets `Y₀` versus `Y₁` (of possibly different sizes) is at most the sum of the `R * P`
 single-slot cPIR advantages of `partitionedCPIR_parallel_advantage_le_sum`. -/
 theorem unbalancedFPSI_client_advantage_le_sum (pp : UFPSIParams d P K)
@@ -318,12 +319,12 @@ theorem unbalancedFPSI_client_advantage_le_sum (pp : UFPSIParams d P K)
   rw [bind_queryWord_eq, bind_queryWord_eq]
   exact partitionedCPIR_parallel_advantage_le_sum _ _ _ κ _
 
-/-- **Computational client privacy (`unbalancedFPSI_client_private`)**: if every per-partition
-cPIR is `IsCompPrivate` with uniform strict-PPT query samplers, then for any two client sets
-`Y₀, Y₁` (even of different sizes) the server's framed query views in `unbalancedFPSI` are
-`ComputationallyIndistinguishable`; in particular the server never learns which partitions hold
+/-- Original computational client-privacy step from `SingleServerCPIR.IsCompPrivate`: if every
+per-partition cPIR is `IsCompPrivate` with uniform strict-PPT query samplers, then for any two
+client sets `Y₀, Y₁` (even of different sizes) the server's framed query views in `unbalancedFPSI`
+are `ComputationallyIndistinguishable`; in particular the server never learns which partitions hold
 real queries. -/
-theorem unbalancedFPSI_client_private (pp : UFPSIParams d P K)
+theorem unbalancedFPSI_client_private_of_isCompPrivate (pp : UFPSIParams d P K)
     (S : PartitionedCPIR P (colorFiber pp.color)) (hpriv : ∀ c, (S.proto c).IsCompPrivate)
     (hppt : ∀ c i, IsPPTOn encUnary encBits (fun κ => (S.proto c).serverQuery κ i))
     {N n₀ n₁ : ℕ} (X : Fin N → Fin d → ℤ) (Y₀ : Fin n₀ → Fin d → ℤ) (Y₁ : Fin n₁ → Fin d → ℤ) :
@@ -334,7 +335,7 @@ theorem unbalancedFPSI_client_private (pp : UFPSIParams d P K)
   exact isCompPrivate_partitionedCPIR (repeatCPIR S pp.R) (fun j => hpriv (slotColor j))
     (scheduleIdx pp Y₀) (scheduleIdx pp Y₁) (fun j => hppt _ _) (fun j => hppt _ _)
 
-/-- **Joint retrieval-level sender privacy of exact ball bits**: if two server sets induce the same
+/-- Joint retrieval-level sender privacy of exact ball bits: if two server sets induce the same
 ideal output on `Y` and agree on the (public, input-independent) dummy keys, then the joint
 `(queryWord, retrieved, output)` distribution of `unbalancedFPSI` is identical on `X` and `X'`;
 nothing about non-matching centers is retrieved (full transcript-level sender privacy requires
@@ -426,7 +427,7 @@ private theorem distLinf_const (hd : 0 < d) (a b : ℤ) :
   le_antisymm (distLinf_le_iff.mpr fun _ => le_rfl)
     ((distLinf_le_iff (x := fun _ : Fin d => a) (y := fun _ => b)).mp le_rfl ⟨0, hd⟩)
 
-/-- **Raw-center leakage (`unbalancedFPSI_rawCenter_leakage`)**: in every dimension `d > 0` and
+/-- Raw-center leakage (`unbalancedFPSI_rawCenter_leakage`): in every dimension `d > 0` and
 radius `δ > 0`, the client point `y = (2δ, …, 2δ)` matches neither `X = {(4δ, …, 4δ)}` nor
 `X' = {(8δ + 4, …)}` (identical ideal outputs), yet the raw-center payload of the cover cell
 `coverCell δ y (fun _ => true)` returns the non-matching center `X 0` at distance exactly
@@ -480,7 +481,7 @@ theorem unbalancedFPSI_rawCenter_leakage (hd : 0 < d) {δ : ℕ} (hδ : 0 < δ) 
   · simpa [ballBit] using hnm
   · simpa [ballBit] using hnm'
 
-/-- **Protocol-level raw-center leakage**: with any perfectly correct cPIR on the raw-center
+/-- Protocol-level raw-center leakage: with any perfectly correct cPIR on the raw-center
 database, if two server sets disagree on the raw payload of one cover cell of a client point,
 the client's retrieved distributions differ (a deterministic client distinguisher exists), even
 when the ideal fuzzy-PSI outputs coincide as in `unbalancedFPSI_rawCenter_leakage`. -/
@@ -588,9 +589,9 @@ private noncomputable def wS : PartitionedCPIR 4 (colorFiber wParams.color) :=
 /- Concrete non-vacuity witness (`d = 2, δ = 1, P = 4, R = 1`) on `2δ`-separated
 `X = {(0,0), (4,4), (0,8), (8,0)}` vs `X' = {(0,0), (0,8), (8,0)}`: jointly witnesses exact match
 `{0}` for `(1,1)`, exact non-match `∅` for `(2,2)`, `t.comm ≤ 64` (across all 64 keys partitioned
-into `P = 4` buckets), `unbalancedFPSI_client_private` on `yIn` vs `yOut`, joint retrieval-level
-sender privacy on `unbalancedFPSI` (`X` vs `X'`), and raw-center leakage of the non-matching center
-`(4,4)` at distance `2 > 1` on `X` vs `none` on `X'`. -/
+into `P = 4` buckets), `unbalancedFPSI_client_private_of_isCompPrivate` on `yIn` vs `yOut`, joint
+retrieval-level sender privacy on `unbalancedFPSI` (`X` vs `X'`), and raw-center leakage of the
+non-matching center `(4,4)` at distance `2 > 1` on `X` vs `none` on `X'`. -/
 private example :
     let X : Fin 4 → Fin 2 → ℤ := ![![0, 0], ![4, 4], ![0, 8], ![8, 0]]
     let X' : Fin 3 → Fin 2 → ℤ := ![![0, 0], ![0, 8], ![8, 0]]
@@ -643,7 +644,8 @@ private example :
     fun κ => (unbalancedFPSI_correct wParams wS hScorr X hfaithOut hloadOut κ).trans
       (congrArg PMF.pure hmatchOut),
     fun κ t ht => ?_,
-    unbalancedFPSI_client_private wParams wS (fun _ => isCompPrivate_downloadCPIR _)
+    unbalancedFPSI_client_private_of_isCompPrivate wParams wS
+      (fun _ => isCompPrivate_downloadCPIR _)
       (fun _ i => isPPTOn_serverQuery_downloadCPIR _ i) X yIn yOut,
     fun κ => unbalancedFPSI_retrieval_sender_private wParams wS hScorr hfaithOut hmatchEq
       hdummyEq κ,
