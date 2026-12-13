@@ -8,14 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol
+public import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Verifier
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
+public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.EqualPlaintexts
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamirNIZK
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Efficient
 import CslibFrontier.Computability.Interactive.Security.Oracle
-import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Verifier
-import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -332,7 +332,7 @@ replacing the statement encoding of `chaumPedersenEncoding` with `encEqualPlaint
 
 /-- Polynomial-time statement map on words taking an encoded statement `(pk, (v₀, e₀), (v₁, e₁))`
 to the Chaum–Pedersen statement word `(pk, v₀ - v₁, e₀ - e₁)`. -/
-def equalPlaintextsTripleWord : (ℕ × F.Desc) × List Bool → List Bool
+@[expose] def equalPlaintextsTripleWord : (ℕ × F.Desc) × List Bool → List Bool
   | ((_, d), y) =>
     let pkW := undelimit y
     let ct₀W := undelimit (dropDelimited y)
@@ -375,7 +375,7 @@ theorem equalPlaintextsProbFamily_complete (i : ℕ × F.Desc) :
   F.chaumPedersenCommit i β (equalPlaintextsTriple y)
 
 /-- Word-level fair-coin commitment sampler for `equalPlaintextsProbFamily`. -/
-noncomputable def equalPlaintextsCommitWord (p : (ℕ × F.Desc) × List Bool) :
+@[expose] noncomputable def equalPlaintextsCommitWord (p : (ℕ × F.Desc) × List Bool) :
     ProbComp (List Bool × List Bool) :=
   F.chaumPedersenCommitWord (p.1, F.equalPlaintextsTripleWord p)
 
@@ -405,7 +405,7 @@ theorem schnorrRespondBits_equalPlaintexts (i : ℕ × F.Desc) (β : ZMod (F.ord
   F.schnorrRespondBits_chaumPedersen i β (equalPlaintextsTriple y) r c
 
 /-- Deterministic polynomial-time word verifier for `equalPlaintexts`. -/
-def equalPlaintextsVerifyWord :
+@[expose] def equalPlaintextsVerifyWord :
     (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool → Bool
   | (i, stmtW, rest) => F.chaumPedersenVerifyWord (i, F.equalPlaintextsTripleWord (i, stmtW), rest)
 
@@ -451,7 +451,7 @@ theorem efficientSpecialSoundness_equalPlaintextsProb :
 
 /-- Fair-coin simulator for `equalPlaintexts`, running `chaumPedersenSimulator` on
 `equalPlaintextsTriple`. -/
-noncomputable def equalPlaintextsSimulator :
+@[expose] noncomputable def equalPlaintextsSimulator :
     Simulator (ℕ × F.Desc)
       (fun i =>
         F.Carrier i.2 × (F.Carrier i.2 × F.Carrier i.2) × (F.Carrier i.2 × F.Carrier i.2))
@@ -460,7 +460,7 @@ noncomputable def equalPlaintextsSimulator :
   fun i y c => F.chaumPedersenSimulator i (equalPlaintextsTriple y) c
 
 /-- Word-level simulator for `equalPlaintexts`. -/
-noncomputable def equalPlaintextsSimulateWord :
+@[expose] noncomputable def equalPlaintextsSimulateWord :
     (ℕ × F.Desc) × List Bool × List Bool → ProbComp (List Bool × List Bool)
   | (i, stmtW, cW) => F.chaumPedersenSimulateWord (i, F.equalPlaintextsTripleWord (i, stmtW), cW)
 
@@ -826,7 +826,8 @@ membership, samples an independent random ciphertext pair `ct₁ = (v₁ • g, 
 
 /-- Typed `DDH` distinguisher built from `WordEqualPlaintextsReencryptAdversary`: shifts `ct₀` by
 `(u₁, u₂)` and simulates the interactive transcript without a witness. -/
-noncomputable def equalPlaintextsReencryptToDDH (A : WordEqualPlaintextsReencryptAdversary F) :
+@[expose] noncomputable def equalPlaintextsReencryptToDDH
+    (A : WordEqualPlaintextsReencryptAdversary F) :
     F.toPrimeOrderGroupFamily.DDHDistinguisher := fun n d pk u₁ u₂ => do
   let pkW := F.encode d pk
   let (ct₀, state) ← A.choose n (d, pkW)

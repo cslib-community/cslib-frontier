@@ -7,7 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Multiplication
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
+public import Mathlib.Data.Nat.Digits.Defs
+import CslibFrontier.Foundations.Data.Nat.Radix
+import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Arithmetic
+import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Multiplication
 import CslibFrontier.Tactic.FirstOrder
 
 /-!
@@ -31,7 +35,7 @@ They need not be smaller than that base; base one therefore also evaluates fixed
   lexicographic tuple ranks.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered.Radix
 
@@ -77,28 +81,21 @@ theorem realize_convert {d m k : ℕ} (B : (language L).Term α)
         Nat.ofDigits (B.realize v).val (List.ofFn fun i => ((z i).realize v).val) := by
   have ha (w : ((Fin (k + 1) ⊕ Fin 2 × Fin k) × Fin d) → Fin n) b' x' y' z' :=
     realize_affine (d := d) (B.relabel Sum.inl) b' x' y' z' (Sum.elim v w)
-      (by fo_simp; exact hB) (by fo_simp; exact hBn)
+      (by simpa [Function.comp_def] using hB) (by simpa [Function.comp_def] using hBn)
   have hm (w : ((Fin (k + 1) ⊕ Fin 2 × Fin k) × Fin d) → Fin n) x' y' z' :=
     realize_multiply (d := d) (m := m) (B.relabel Sum.inl) x' y' z' (Sum.elim v w)
-      (by fo_simp; exact hB) (by fo_simp; exact hBn)
+      (by simpa [Function.comp_def] using hB) (by simpa [Function.comp_def] using hBn)
   have hd (w : ((Fin (k + 1) ⊕ Fin 2 × Fin k) × Fin d) → Fin n) x' z' :=
     realize_decode (d := d) (B.relabel Sum.inl) x' z' (Sum.elim v w)
-      (by fo_simp; exact Nat.le_of_lt hB)
+      (by simpa [Function.comp_def] using Nat.le_of_lt hB)
   fo_simp [convert, ha, hm, hd, Fin.ext_iff, Nat.one_mul, and_assoc]
   constructor
   · rintro ⟨hNdigits, hz, w, hw0, hwe, hs⟩
-    refine ⟨hNdigits, hz, ?_⟩
-    let A := Nat.ofDigits (B.realize v).val (List.ofFn fun i => ((N i).realize v).val)
-    let R := fun i : Fin (k + 1) => Nat.ofDigits (B.realize v).val
-      (List.ofFn fun j => (w (.inl i, j)).val)
-    have he : R (Fin.last k) = 0 := by simp [R, hwe]
-    have hr : ∀ i : Fin k, R i.castSucc = ((x i).realize v).val + A * R i.succ := by
-      intro i
-      rcases hs i with ⟨_, hdi, _, _, _, hmi, _, _, _, _, hai⟩
-      dsimp [A, R] at *
-      rw [hdi, ← hmi] at hai
-      simpa only [Nat.add_comm, Nat.mul_comm] using hai.symm
-    exact (Nat.ofDigits_eq_of_quotients _ R he hr).trans (by simp only [R, hw0])
+    refine ⟨hNdigits, hz, ofDigits_eq_of_horner (B := (B.realize v).val)
+      (R := fun i j => w (.inl i, j)) hw0 hwe fun i => ?_⟩
+    rcases hs i with ⟨_, hdi, _, _, _, hmi, _, _, _, _, hai⟩
+    rw [hdi, ← hmi] at hai
+    simpa only [Nat.add_comm, Nat.mul_comm] using hai.symm
   · rintro ⟨hNdigits, hz, he⟩
     let A := Nat.ofDigits (B.realize v).val (List.ofFn fun i => ((N i).realize v).val)
     let V := Nat.ofDigits A (List.ofFn fun i => ((x i).realize v).val)
@@ -117,19 +114,16 @@ theorem realize_convert {d m k : ℕ} (B : (language L).Term α)
     choose T hT hTv using fun i => exists_word (B.realize v) (lt_of_le_of_lt (hdigit i).2 hV)
     let w : ((Fin (k + 1) ⊕ Fin 2 × Fin k) × Fin d) → Fin n := fun p =>
       Sum.elim (fun i => R i p.2) (fun i => (![D i.2, T i.2] i.1) p.2) p.1
-    refine ⟨hNdigits, hz, w, ?_, ?_, ?_⟩
-    · exact congrFun (Nat.ofDigits_ofFn_inj (x := fun j => (R 0 j).val) (hR 0) hz
-        (by rw [hRv, hq0]; exact he))
-    · exact congrFun (Nat.ofDigits_ofFn_inj (x := fun j => (R (Fin.last k) j).val)
-        (y := fun _ => 0) (hR _) (fun _ => by lia)
-        (by simp only [hRv, hqe, List.ofFn_const, Nat.ofDigits_replicate_zero]))
-    · intro i
-      dsimp [w]
-      refine ⟨hD i, hDv i, hR i.succ, hNdigits, hT i, ?_, Nat.le_of_lt hB,
-        hT i, hD i, hR i.castSucc, ?_⟩
-      · rw [hRv, hTv]
-      · rw [hTv, hDv, hRv, hqs i]
-        change q i.succ * A + ((x i).realize v).val = ((x i).realize v).val + A * q i.succ
-        ac_rfl
+    refine ⟨hNdigits, hz, w,
+      word_val_eq_of_ofDigits_eq (hR 0) hz ((hRv 0).trans (hq0 ▸ he)),
+      word_val_eq_zero_of_ofDigits_eq_zero (hR _) ((hRv _).trans hqe), ?_⟩
+    intro i
+    dsimp [w]
+    refine ⟨hD i, hDv i, hR i.succ, hNdigits, hT i, ?_, Nat.le_of_lt hB,
+      hT i, hD i, hR i.castSucc, ?_⟩
+    · rw [hRv, hTv]
+    · rw [hTv, hDv, hRv, hqs i]
+      change q i.succ * A + ((x i).realize v).val = ((x i).realize v).val + A * q i.succ
+      ac_rfl
 
 end Cslib.Logic.FO.Ordered.Radix

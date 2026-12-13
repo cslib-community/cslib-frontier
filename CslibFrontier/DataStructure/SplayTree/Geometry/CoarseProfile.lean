@@ -70,7 +70,7 @@ lying strictly right of their accessed columns. -/
 blocks every raw at or left of `x` from strictly seeing a farther representative `y > x`. -/
 theorem right_representatives_separated {n : ℕ} {G : History n}
     {raw x y : Fin n} {s t : ℤ}
-    (hxy : x < y) (hsource : (x, s) ∈ G) (hst : s < t)
+    (hxy : x < y) (hsource : (x, s) ∈ G)
     (hydate : colHeightBelow G y t = s)
     (hyrecord : StrictPreviousRecord G raw y t) :
     x < raw := by
@@ -80,6 +80,7 @@ theorem right_representatives_separated {n : ℕ} {G : History n}
   have hkey : keyBetween raw y x :=
     (keyBetween_iff_of_le (le_of_lt hrawy)).mpr ⟨hrawx, le_of_lt hxy⟩
   have hlt := hyrecord.2.2 x hkey (ne_of_lt hxy)
+  have hst : s < t := hydate ▸ (colHeightBelow_mem_of_pos hyrecord.2.1).2
   have hle := le_colHeightBelow_of_mem hsource hst
   omega
 

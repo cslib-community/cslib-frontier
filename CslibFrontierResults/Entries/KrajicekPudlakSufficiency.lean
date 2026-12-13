@@ -22,17 +22,24 @@ register_result "krajicek-pudlak-optimal-proof-system-sufficiency" where
     { paper := KrajicekPudlak1989,
       theorem := "Theorem 2.1(i)–(ii) (NEXP = coNEXP → (2) and EXP = NEXP → (7), where §1 \
         defines EXP/NEXP as time 2^{O(n)})",
-      locator := "Journal of Symbolic Logic 54(3), 1989, §1 p. 1066, §2 pp. 1066–1067, §3 Part 2 \
-        pp. 1069–1072 (author scan scan10.pdf, PDF pp. 4–5, 7–10)" },
+      locator := "Journal of Symbolic Logic 54(3), 1989, author scan scan10.pdf (17 pp., \
+        SHA-256 b7139873), §1 p. 1066 (PDF p. 4), §2 pp. 1066–1067 (Thm. 2.1 p. 1067 / PDF \
+        p. 5), §3 Part 2 pp. 1069–1072 (PDF pp. 7–10)" },
     { paper := Krajicek2019,
       theorem := "Problem 2.3 (Optimality problem)",
-      locator := "arXiv:1909.03691 (2019), Section 2, pp. 7–8" }
+      locator := "arXiv:1909.03691v1 (9 Sep 2019, 12 pp., SHA-256 6ed91e27), Section 2, pp. 7–8" }
   ]
   theorems := [
     Cslib.Complexity.ProofSystem.exists_isOptimal_UNSAT_of_NE_eq_coNE,
     Cslib.Complexity.ProofSystem.exists_isPOptimal_UNSAT_of_E_eq_NE
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Checked by reviewer-t1-1c-shard1 on 2026-12-11 at commit 6234d7e3c21 (not human \
+    review) against KrajicekPudlak1989 https://karlin.mff.cuni.cz/~krajicek/scan10.pdf (17 pp., \
+    SHA-256 b7139873, §1 p. 1066 / PDF p. 4, §2 Thm. 2.1 pp. 1066–1067 / PDF pp. 4–5, §3 Part 2 \
+    pp. 1069–1072 / PDF pp. 7–10) and Krajicek2019 https://arxiv.org/pdf/1909.03691v1 (12 pp., \
+    SHA-256 6ed91e27, §2 Problem 2.3 pp. 7–8). Verified ProofSystem, IsOptimal, IsPOptimal, E, \
+    NE, exists_isOptimal_UNSAT_of_NE_eq_coNE, and exists_isPOptimal_UNSAT_of_E_eq_NE."
   scope := "Cook–Reckhow propositional proof systems (Cslib.Complexity.ProofSystem encCNF UNSAT) \
     and native multi-tape E encBits / NE encBits (matching Krajíček–Pudlák §1 p. 1066, which \
     writes EXP / NEXP for deterministic / nondeterministic time 2^{O(n)}). Proves directly via \

@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Lattice.Basic
-public import Mathlib.Data.Finset.Union
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Order.Defs.PartialOrder
 public import Mathlib.Order.RelClasses
 import CslibFrontier.Foundations.Relation.Transport
-import Mathlib.Data.List.TakeDrop
 
 /-!
 # Asynchronous message-passing executions, happens-before causality, and consistent cuts
@@ -169,16 +167,8 @@ variable {P : Type u}
 /-- Communication-free execution consisting solely of internal steps on `procs`. -/
 @[expose] def ofInternal (procs : List P) : Execution P where
   steps := procs.map Step.internal
-  recv_valid := by
-    intro ⟨i, hi⟩ _ _ h
-    change (procs.map Step.internal)[i] = _ at h
-    rw [List.getElem_map] at h
-    cases h
-  recv_injective := by
-    intro ⟨i, hi⟩ _ _ _ _ h _
-    change (procs.map Step.internal)[i] = _ at h
-    rw [List.getElem_map] at h
-    cases h
+  recv_valid := fun ⟨_, _⟩ _ _ h => by simp at h
+  recv_injective := fun ⟨_, _⟩ _ _ _ _ h _ => by simp at h
 
 /-- Per-index causal well-formedness check on `steps : List (Step P)`. -/
 @[expose] def isValidStepAt [DecidableEq P] (steps : List (Step P))
@@ -202,32 +192,41 @@ variable {P : Type u}
 @[expose] def IsValidSteps [DecidableEq P] (steps : List (Step P)) : Bool :=
   (List.finRange steps.length).all (isValidStepAt steps)
 
+private theorem ofValidSteps_aux [DecidableEq P] {steps : List (Step P)}
+    (h : IsValidSteps steps = true) {i : Fin steps.length} {p : P} {sIdx : ℕ}
+    (hrecv : steps[i] = .recv p sIdx) :
+    ∃ hs : sIdx < i.val,
+      (match steps[sIdx]'(hs.trans i.isLt) with
+        | .send _ dest => decide (dest = p)
+        | _ => false) = true ∧
+      ∀ j : Fin steps.length,
+        (match steps[j] with
+          | .recv _ sIdx' => decide (sIdx' = sIdx → i = j)
+          | _ => true) = true := by
+  have hi := List.all_eq_true.mp h i (List.mem_finRange i)
+  simp only [isValidStepAt, hrecv] at hi
+  by_cases hs : sIdx < i.val
+  · simp only [hs, ↓reduceDIte, Bool.and_eq_true] at hi
+    exact ⟨hs, hi.1, fun j => List.all_eq_true.mp hi.2 j (List.mem_finRange j)⟩
+  · simp [hs] at hi
+
 /-- Construct an `Execution P` from a step list certified by `IsValidSteps steps = true`. -/
 @[expose] def ofValidSteps [DecidableEq P] (steps : List (Step P))
     (h : IsValidSteps steps = true) : Execution P where
   steps := steps
   recv_valid := by
     intro i p sIdx hrecv
-    have hi := List.all_eq_true.mp h i (List.mem_finRange i)
-    simp only [isValidStepAt, hrecv] at hi
-    by_cases hs : sIdx < i.val
-    · simp only [hs, ↓reduceDIte, Bool.and_eq_true] at hi
-      obtain ⟨hsend_ok, _⟩ := hi
-      cases hst : steps[sIdx]'(hs.trans i.isLt) <;>
-        simp only [hst, decide_eq_true_eq, Bool.false_eq_true] at hsend_ok
-      subst hsend_ok
-      exact ⟨hs, _, hst⟩
-    · simp [hs] at hi
+    obtain ⟨hs, hsend_ok, _⟩ := ofValidSteps_aux h hrecv
+    cases hst : steps[sIdx]'(hs.trans i.isLt) <;>
+      simp only [hst, decide_eq_true_eq, Bool.false_eq_true] at hsend_ok
+    subst hsend_ok
+    exact ⟨hs, _, hst⟩
   recv_injective := by
     intro i j p₁ p₂ sIdx hi_eq hj_eq
-    have hi := List.all_eq_true.mp h i (List.mem_finRange i)
-    simp only [isValidStepAt, hi_eq] at hi
-    by_cases hs : sIdx < i.val
-    · simp only [hs, ↓reduceDIte, Bool.and_eq_true] at hi
-      have hj := List.all_eq_true.mp hi.2 j (List.mem_finRange j)
-      simp only [hj_eq, decide_eq_true_eq] at hj
-      exact hj trivial
-    · simp [hs] at hi
+    obtain ⟨_, _, hall⟩ := ofValidSteps_aux h hi_eq
+    have hj := hall j
+    simp only [hj_eq, decide_eq_true_eq] at hj
+    exact hj trivial
 
 @[simp] theorem steps_ofValidSteps [DecidableEq P] (steps : List (Step P))
     (h : IsValidSteps steps = true) : (ofValidSteps steps h).steps = steps := rfl

@@ -12,7 +12,6 @@ public import Mathlib.InformationTheory.Coding.Kraft
 public import Mathlib.InformationTheory.Coding.KraftMcMillan
 
 import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Data.List.Sort
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -53,6 +52,8 @@ codes and from real probability weights to arbitrary ordered additive commutativ
 
 ## Main results
 
+* `Cslib.Algorithms.Lean.Huffman.kraftAssign_spec`: dyadic-interval bounds and pairwise
+  prefix-incomparability of `kraftAssign` on length-sorted inputs.
 * `Cslib.Algorithms.Lean.Huffman.exists_isPrefixFree_of_kraft_nat`: integer-scaled constructive
   binary Kraft converse.
 * `Cslib.Algorithms.Lean.Huffman.exists_isPrefixFree_iff_kraft_le_one`: **Binary Kraft Theorem**
@@ -79,18 +80,20 @@ namespace Cslib.Algorithms.Lean.Huffman
 /-! ## Fixed-width binary representation and dyadic prefix intervals -/
 
 /-- Most-significant-bit-first `k`-bit binary representation of `q % 2 ^ k`. -/
-def bitsOfNat : ℕ → ℕ → List Bool
+@[expose] def bitsOfNat : ℕ → ℕ → List Bool
   | 0, _ => []
   | k + 1, q => bitsOfNat k (q / 2) ++ [decide (q % 2 = 1)]
 
-@[simp] theorem bitsOfNat_zero (q : ℕ) : bitsOfNat 0 q = [] := by rfl
+@[simp] theorem bitsOfNat_zero (q : ℕ) : bitsOfNat 0 q = [] := rfl
 
 theorem bitsOfNat_succ (k q : ℕ) :
-    bitsOfNat (k + 1) q = bitsOfNat k (q / 2) ++ [decide (q % 2 = 1)] := by rfl
+    bitsOfNat (k + 1) q = bitsOfNat k (q / 2) ++ [decide (q % 2 = 1)] := rfl
 
 /-- Natural number represented by a most-significant-bit-first list of bits. -/
-def natOfBits (bs : List Bool) : ℕ :=
+@[expose] def natOfBits (bs : List Bool) : ℕ :=
   bs.foldl (fun acc b => 2 * acc + cond b 1 0) 0
+
+@[simp] theorem natOfBits_nil : natOfBits [] = 0 := rfl
 
 @[simp] theorem length_bitsOfNat (k q : ℕ) : (bitsOfNat k q).length = k := by
   fun_induction bitsOfNat k q <;> simp_all
@@ -98,12 +101,16 @@ def natOfBits (bs : List Bool) : ℕ :=
 private theorem foldl_bitStep_eq (bs : List Bool) (acc : ℕ) :
     bs.foldl (fun a b => 2 * a + cond b 1 0) acc = acc * 2 ^ bs.length + natOfBits bs := by
   induction bs generalizing acc with
-  | nil => simp [natOfBits]
+  | nil => simp
   | cons b bs ih =>
     have h0 : natOfBits (b :: bs) = (cond b 1 0) * 2 ^ bs.length + natOfBits bs := by
       simpa [natOfBits] using ih (cond b 1 0)
     simp only [List.foldl_cons, List.length_cons, ih, h0, Nat.pow_succ]
     ring
+
+theorem natOfBits_cons (b : Bool) (bs : List Bool) :
+    natOfBits (b :: bs) = cond b 1 0 * 2 ^ bs.length + natOfBits bs := by
+  simpa [natOfBits] using foldl_bitStep_eq bs (cond b 1 0)
 
 theorem natOfBits_append (u v : List Bool) :
     natOfBits (u ++ v) = natOfBits u * 2 ^ v.length + natOfBits v := by
@@ -111,11 +118,9 @@ theorem natOfBits_append (u v : List Bool) :
 
 theorem natOfBits_lt_two_pow (bs : List Bool) : natOfBits bs < 2 ^ bs.length := by
   induction bs with
-  | nil => simp [natOfBits]
+  | nil => simp
   | cons b bs ih =>
-    have h0 : natOfBits (b :: bs) = (cond b 1 0) * 2 ^ bs.length + natOfBits bs := by
-      simpa [natOfBits] using foldl_bitStep_eq bs (cond b 1 0)
-    rw [h0, List.length_cons, Nat.pow_succ]
+    rw [natOfBits_cons, List.length_cons, Nat.pow_succ]
     cases b <;> simp only [cond] <;> omega
 
 theorem natOfBits_bitsOfNat {k q : ℕ} (hq : q < 2 ^ k) :
@@ -154,12 +159,21 @@ private theorem dyadicStart_bounds_of_prefix {L : ℕ} {c₁ c₂ : List Bool}
 
 /-- Assign consecutive dyadic codewords of lengths `ℓ` inside `[0, 2 ^ L)` to a list of symbols
 sorted in nondecreasing order of `ℓ`. -/
-def kraftAssign {α : Type*} (L : ℕ) (ℓ : α → ℕ) :
+@[expose] def kraftAssign {α : Type*} (L : ℕ) (ℓ : α → ℕ) :
     ℕ → List α → List (α × List Bool)
   | _, [] => []
   | offset, a :: xs =>
     let step := 2 ^ (L - ℓ a)
     (a, bitsOfNat (ℓ a) (offset / step)) :: kraftAssign L ℓ (offset + step) xs
+
+@[simp] theorem kraftAssign_nil {α : Type*} (L : ℕ) (ℓ : α → ℕ) (offset : ℕ) :
+    kraftAssign L ℓ offset [] = [] := rfl
+
+@[simp] theorem kraftAssign_cons {α : Type*} (L : ℕ) (ℓ : α → ℕ) (offset : ℕ)
+    (a : α) (xs : List α) :
+    kraftAssign L ℓ offset (a :: xs) =
+      (a, bitsOfNat (ℓ a) (offset / 2 ^ (L - ℓ a))) ::
+        kraftAssign L ℓ (offset + 2 ^ (L - ℓ a)) xs := rfl
 
 @[simp] theorem map_fst_kraftAssign {α : Type*} (L : ℕ) (ℓ : α → ℕ) (offset : ℕ) (xs : List α) :
     (kraftAssign L ℓ offset xs).map Prod.fst = xs := by
@@ -172,18 +186,26 @@ theorem length_snd_of_mem_kraftAssign {α : Type*} {L : ℕ} {ℓ : α → ℕ} 
   | nil => cases hp
   | cons a xs ih => exact (List.mem_cons.mp hp).elim (fun h => by simp [h]) ih
 
-private theorem kraftAssign_spec {α : Type*} {L : ℕ} {ℓ : α → ℕ} (xs : List α) (offset : ℕ)
+/-- On a length-sorted symbol list `xs` whose target lengths satisfy `ℓ x ≤ L`, whose dyadic
+widths `2 ^ (L - ℓ x)` divide `offset`, and whose total dyadic width fits inside `[offset, 2 ^ L)`,
+`kraftAssign L ℓ offset xs` places each codeword's dyadic interval inside
+`[offset, offset + ∑ x ∈ xs, 2 ^ (L - ℓ x))` and produces pairwise prefix-incomparable codewords. -/
+theorem kraftAssign_spec {α : Type*} {L : ℕ} {ℓ : α → ℕ} (xs : List α) (offset : ℕ)
     (hL : ∀ x ∈ xs, ℓ x ≤ L)
     (hpw : xs.Pairwise (fun x y => ℓ x ≤ ℓ y))
     (hdvd : ∀ x ∈ xs, 2 ^ (L - ℓ x) ∣ offset)
     (hsum : offset + (xs.map fun x => 2 ^ (L - ℓ x)).sum ≤ 2 ^ L) :
     (∀ p ∈ kraftAssign L ℓ offset xs,
-      offset ≤ dyadicStart L p.2 ∧
-        dyadicStart L p.2 + 2 ^ (L - ℓ p.1) ≤ offset + (xs.map fun x => 2 ^ (L - ℓ x)).sum) ∧
+      offset ≤ natOfBits p.2 * 2 ^ (L - p.2.length) ∧
+        natOfBits p.2 * 2 ^ (L - p.2.length) + 2 ^ (L - ℓ p.1) ≤
+          offset + (xs.map fun x => 2 ^ (L - ℓ x)).sum) ∧
       ((kraftAssign L ℓ offset xs).map Prod.snd).Pairwise
         (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁) := by
+  change (∀ p ∈ kraftAssign L ℓ offset xs,
+    offset ≤ dyadicStart L p.2 ∧
+      dyadicStart L p.2 + 2 ^ (L - ℓ p.1) ≤ offset + (xs.map fun x => 2 ^ (L - ℓ x)).sum) ∧ _
   induction xs generalizing offset with
-  | nil => simp [kraftAssign]
+  | nil => simp
   | cons a xs ih =>
     simp only [List.pairwise_cons, List.map_cons, List.sum_cons] at hpw hsum
     have haL : ℓ a ≤ L := hL a List.mem_cons_self
@@ -204,11 +226,11 @@ private theorem kraftAssign_spec {α : Type*} {L : ℕ} {ℓ : α → ℕ} (xs :
     rcases ih (offset + 2 ^ (L - ℓ a)) hL' hpw.2 hdvd' (by omega) with ⟨hbds, hpw_tail⟩
     refine ⟨?_, ?_⟩
     · intro p hp
-      simp only [kraftAssign, List.mem_cons, List.map_cons, List.sum_cons] at hp ⊢
+      simp only [kraftAssign_cons, List.mem_cons, List.map_cons, List.sum_cons] at hp ⊢
       rcases hp with rfl | htail
       · dsimp only; rw [hca_start]; exact ⟨le_rfl, by omega⟩
       · rcases hbds p htail with ⟨hlo, hhi⟩; exact ⟨by omega, by omega⟩
-    · simp only [kraftAssign, List.map_cons, List.pairwise_cons, List.forall_mem_map]
+    · simp only [kraftAssign_cons, List.map_cons, List.pairwise_cons, List.forall_mem_map]
       refine ⟨fun p hp => ?_, hpw_tail⟩
       have hp_L : p.2.length ≤ L := (length_snd_of_mem_kraftAssign hp).symm ▸
         hL' p.1 (map_fst_kraftAssign L ℓ (offset + 2 ^ (L - ℓ a)) xs ▸ List.mem_map_of_mem hp)
@@ -300,51 +322,14 @@ theorem exists_isPrefixFree_iff_kraft_le_one {α : Type*} (s : Finset α) (ℓ :
 
 /-! ## Prefix-free codebook compaction to `CodeTree` and McMillan reduction -/
 
-/-- Fallback right-associated tree over a nonempty symbol list (only reached on invalid non-prefix
-codebooks). -/
-private def foldLeaves {α : Type*} : List α → Option (CodeTree α)
-  | [] => none
-  | [a] => some (.leaf a)
-  | a :: b :: rest => (foldLeaves (b :: rest)).map (.branch (.leaf a))
-
-/-- Entries of `ps` whose codeword starts with `false`, with that leading bit stripped. -/
-private def leftChildren {α : Type*} : List (α × List Bool) → List (α × List Bool)
-  | [] => []
-  | (_, []) :: ps => leftChildren ps
-  | (a, false :: bs) :: ps => (a, bs) :: leftChildren ps
-  | (_, true :: _) :: ps => leftChildren ps
-
-/-- Entries of `ps` whose codeword starts with `true`, with that leading bit stripped. -/
-private def rightChildren {α : Type*} : List (α × List Bool) → List (α × List Bool)
-  | [] => []
-  | (_, []) :: ps => rightChildren ps
-  | (_, false :: _) :: ps => rightChildren ps
-  | (a, true :: bs) :: ps => (a, bs) :: rightChildren ps
-
 /-- Total codeword bit length of a codebook `ps`. -/
 private def codebookBitLength {α : Type*} (ps : List (α × List Bool)) : ℕ :=
   (ps.map fun p => p.2.length).sum
 
-private theorem leftChildren_eq_filterMap {α : Type*} (ps : List (α × List Bool)) :
-    leftChildren ps = ps.filterMap fun p =>
-      p.2.casesOn none fun b bs => if b == false then some (p.1, bs) else none := by
-  induction ps with
-  | nil => rfl
-  | cons p ps ih =>
-    rcases p with ⟨a, _ | ⟨false | true, bs⟩⟩ <;> simp [leftChildren, ih]
-
-private theorem rightChildren_eq_filterMap {α : Type*} (ps : List (α × List Bool)) :
-    rightChildren ps = ps.filterMap fun p =>
-      p.2.casesOn none fun b bs => if b == true then some (p.1, bs) else none := by
-  induction ps with
-  | nil => rfl
-  | cons p ps ih =>
-    rcases p with ⟨a, _ | ⟨false | true, bs⟩⟩ <;> simp [rightChildren, ih]
-
 private theorem codebookBitLength_filterMap_add_le {α : Type*} (bit : Bool)
     (ps : List (α × List Bool)) :
     let ch := ps.filterMap fun p =>
-      p.2.casesOn none fun b bs => if b == bit then some (p.1, bs) else none
+      p.2.casesOn none fun b bs => if b = bit then some (p.1, bs) else none
     codebookBitLength ch + ch.length ≤ codebookBitLength ps := by
   induction ps with
   | nil => simp [codebookBitLength]
@@ -354,57 +339,92 @@ private theorem codebookBitLength_filterMap_add_le {α : Type*} (bit : Bool)
       omega
     · by_cases hb : b = bit <;> simp [hb, codebookBitLength] at ih ⊢ <;> omega
 
-private theorem codebookBitLength_lt_of_leftChildren_eq {α : Type*} {ps : List (α × List Bool)}
-    {p : α × List Bool} {l : List (α × List Bool)} (h : leftChildren ps = p :: l) :
-    codebookBitLength (p :: l) < codebookBitLength ps := by
-  have := codebookBitLength_filterMap_add_le false ps
-  rw [← leftChildren_eq_filterMap, h] at this
-  simp only [List.length_cons] at this
-  omega
-
-private theorem codebookBitLength_lt_of_rightChildren_eq {α : Type*} {ps : List (α × List Bool)}
-    {p : α × List Bool} {l : List (α × List Bool)} (h : rightChildren ps = p :: l) :
-    codebookBitLength (p :: l) < codebookBitLength ps := by
-  have := codebookBitLength_filterMap_add_le true ps
-  rw [← rightChildren_eq_filterMap, h] at this
-  simp only [List.length_cons] at this
+private theorem codebookBitLength_lt_of_filterMap_eq {α : Type*} (bit : Bool)
+    {ps : List (α × List Bool)} {q : α × List Bool} {qs : List (α × List Bool)}
+    (h : (ps.filterMap fun p =>
+      p.2.casesOn none fun b bs => if b = bit then some (p.1, bs) else none) = q :: qs) :
+    codebookBitLength (q :: qs) < codebookBitLength ps := by
+  have hle := codebookBitLength_filterMap_add_le bit ps
+  dsimp only at hle
+  rw [h, List.length_cons] at hle
   omega
 
 /-- Compact a binary codebook `pairs : List (α × List Bool)` into a full binary `CodeTree α` by
 recursively branching on first bits and contracting unary internal nodes. -/
-def treeOfCodebook {α : Type*} : List (α × List Bool) → Option (CodeTree α)
+@[expose] def treeOfCodebook {α : Type*} : List (α × List Bool) → Option (CodeTree α)
   | [] => none
   | [(a, _)] => some (.leaf a)
   | p₁ :: p₂ :: rest =>
-    match hL : leftChildren (p₁ :: p₂ :: rest), hR : rightChildren (p₁ :: p₂ :: rest) with
-    | [], [] => foldLeaves ((p₁ :: p₂ :: rest).map Prod.fst)
-    | l₁ :: ls, [] =>
-      have := codebookBitLength_lt_of_leftChildren_eq hL
-      treeOfCodebook (l₁ :: ls)
-    | [], r₁ :: rs =>
-      have := codebookBitLength_lt_of_rightChildren_eq hR
-      treeOfCodebook (r₁ :: rs)
-    | l₁ :: ls, r₁ :: rs => do
-      have := codebookBitLength_lt_of_leftChildren_eq hL
-      have := codebookBitLength_lt_of_rightChildren_eq hR
-      let tl ← treeOfCodebook (l₁ :: ls)
-      let tr ← treeOfCodebook (r₁ :: rs)
-      pure (.branch tl tr)
-termination_by pairs => codebookBitLength pairs
+    go ((p₁ :: p₂ :: rest).map fun p => p.2.length).sum (p₁ :: p₂ :: rest)
+where
+  /-- Fuel-bounded recursive trie compaction for `treeOfCodebook`. -/
+  go (fuel : ℕ) (ps : List (α × List Bool)) : Option (CodeTree α) :=
+    match fuel, ps with
+    | _, [] => none
+    | _, [(a, _)] => some (.leaf a)
+    | 0, p₁ :: p₂ :: rest => (p₁ :: p₂ :: rest).foldr (fun p acc => some (match acc with
+        | none => .leaf p.1
+        | some t => .branch (.leaf p.1) t)) none
+    | fuel + 1, p₁ :: p₂ :: rest =>
+      let ls := (p₁ :: p₂ :: rest).filterMap fun p =>
+        p.2.casesOn none fun b bs => if b = false then some (p.1, bs) else none
+      let rs := (p₁ :: p₂ :: rest).filterMap fun p =>
+        p.2.casesOn none fun b bs => if b = true then some (p.1, bs) else none
+      match ls, rs with
+      | [], [] => (p₁ :: p₂ :: rest).foldr (fun p acc => some (match acc with
+          | none => .leaf p.1
+          | some t => .branch (.leaf p.1) t)) none
+      | l₁ :: ls', [] => go fuel (l₁ :: ls')
+      | [], r₁ :: rs' => go fuel (r₁ :: rs')
+      | l₁ :: ls', r₁ :: rs' => do
+        let tl ← go fuel (l₁ :: ls')
+        let tr ← go fuel (r₁ :: rs')
+        pure (.branch tl tr)
+
+@[simp] theorem treeOfCodebook_nil {α : Type*} :
+    treeOfCodebook ([] : List (α × List Bool)) = none := rfl
+
+@[simp] theorem treeOfCodebook_singleton {α : Type*} (a : α) (c : List Bool) :
+    treeOfCodebook [(a, c)] = some (.leaf a) := rfl
+
+theorem treeOfCodebook_eq_none_iff {α : Type*} {pairs : List (α × List Bool)} :
+    treeOfCodebook pairs = none ↔ pairs = [] := by
+  refine ⟨fun h => ?_, by rintro rfl; rfl⟩
+  have hgo : ∀ (fuel : ℕ) (ps : List (α × List Bool)),
+      treeOfCodebook.go fuel ps = none → ps = [] := by
+    intro fuel ps hnone
+    fun_induction treeOfCodebook.go fuel ps with
+    | case1 => rfl
+    | case2 => simp at hnone
+    | case3 => simp at hnone
+    | case4 => simp at hnone
+    | case5 _ _ _ _ _ _ _ _ _ _ ih => exact absurd (ih hnone) (List.cons_ne_nil _ _)
+    | case6 _ _ _ _ _ _ _ _ _ _ ih => exact absurd (ih hnone) (List.cons_ne_nil _ _)
+    | case7 fuel _ _ _ _ _ l₁ ls' r₁ rs' _ _ ihL ihR =>
+      cases htl : treeOfCodebook.go fuel (l₁ :: ls') with
+      | none => exact absurd (ihL htl) (List.cons_ne_nil _ _)
+      | some tl =>
+        cases htr : treeOfCodebook.go fuel (r₁ :: rs') with
+        | none => exact absurd (ihR htr) (List.cons_ne_nil _ _)
+        | some tr => simp [htl, htr] at hnone
+  rcases pairs with _ | ⟨⟨a, c⟩, _ | ⟨p₂, rest⟩⟩
+  · rfl
+  · simp at h
+  · exact hgo _ _ h
 
 private theorem eq_of_filterMap_child {α : Type*} {bit : Bool} {p q : α × List Bool}
-    (h : (p.2.casesOn none fun b bs => if b == bit then some (p.1, bs) else none) = some q) :
+    (h : (p.2.casesOn none fun b bs => if b = bit then some (p.1, bs) else none) = some q) :
     p = (q.1, bit :: q.2) := by
   rcases p with ⟨a, _ | ⟨b, bs⟩⟩
   · simp at h
-  · simp only [Option.ite_none_right_eq_some, beq_iff_eq, Option.some.injEq] at h
+  · simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     rfl
 
 private theorem mem_filterMap_children_imp {α : Type*} {bit : Bool} {ps : List (α × List Bool)}
     {q : α × List Bool}
     (hq : q ∈ ps.filterMap fun p =>
-      p.2.casesOn none fun b bs => if b == bit then some (p.1, bs) else none) :
+      p.2.casesOn none fun b bs => if b = bit then some (p.1, bs) else none) :
     (q.1, bit :: q.2) ∈ ps := by
   obtain ⟨p, hp, h⟩ := List.mem_filterMap.mp hq
   exact eq_of_filterMap_child h ▸ hp
@@ -412,7 +432,7 @@ private theorem mem_filterMap_children_imp {α : Type*} {bit : Bool} {ps : List 
 private theorem pairwise_filterMap_children {α : Type*} (bit : Bool) {ps : List (α × List Bool)}
     (hinc : (ps.map Prod.snd).Pairwise (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁)) :
     ((ps.filterMap fun p =>
-      p.2.casesOn none fun b bs => if b == bit then some (p.1, bs) else none).map
+      p.2.casesOn none fun b bs => if b = bit then some (p.1, bs) else none).map
       Prod.snd).Pairwise (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁) := by
   apply List.pairwise_map.mpr
   refine (List.pairwise_map.mp hinc).filterMap _ ?_
@@ -423,25 +443,33 @@ private theorem pairwise_filterMap_children {α : Type*} (bit : Bool) {ps : List
 
 private theorem partition_children_of_ne_nil {α β : Type*} [AddCommMonoid β]
     (w : α → β) {ps : List (α × List Bool)} (hne : ∀ p ∈ ps, p.2 ≠ []) :
-    ((leftChildren ps ++ rightChildren ps).map Prod.fst).Perm (ps.map Prod.fst) ∧
+    let ls := ps.filterMap fun p =>
+      p.2.casesOn none fun b bs => if b = false then some (p.1, bs) else none
+    let rs := ps.filterMap fun p =>
+      p.2.casesOn none fun b bs => if b = true then some (p.1, bs) else none
+    ((ls ++ rs).map Prod.fst).Perm (ps.map Prod.fst) ∧
       (ps.map fun p => p.2.length • w p.1).sum =
-        ((leftChildren ps).map fun p => p.2.length • w p.1).sum +
-          ((rightChildren ps).map fun p => p.2.length • w p.1).sum +
+        (ls.map fun p => p.2.length • w p.1).sum +
+          (rs.map fun p => p.2.length • w p.1).sum +
           (ps.map fun p => w p.1).sum := by
   induction ps with
-  | nil => simp [leftChildren, rightChildren]
+  | nil => simp
   | cons p ps ih =>
     rcases p with ⟨a, _ | ⟨b, bs⟩⟩
     · exact absurd rfl (hne (a, []) List.mem_cons_self)
     · rcases ih (fun q hq => hne q (List.mem_cons_of_mem _ hq)) with ⟨hperm, hcost⟩
+      dsimp only [List.casesOn] at hperm hcost
       cases b
-      · simp only [leftChildren, rightChildren, List.cons_append, List.map_cons, List.sum_cons,
-          List.length_cons, succ_nsmul, hcost]
+      · simp only [List.filterMap_cons, Bool.false_eq_true, ↓reduceIte,
+          List.cons_append, List.map_cons, List.sum_cons, List.length_cons, succ_nsmul, hcost]
         exact ⟨hperm.cons a, by ac_rfl⟩
-      · simp only [leftChildren, rightChildren, List.map_append, List.map_cons, List.sum_cons,
-          List.length_cons, succ_nsmul, hcost]
+      · simp only [List.filterMap_cons, Bool.true_eq_false, ↓reduceIte,
+          List.map_append, List.map_cons, List.sum_cons, List.length_cons, succ_nsmul, hcost]
         rw [List.map_append] at hperm
-        exact ⟨List.perm_middle.trans (hperm.cons a), by ac_rfl⟩
+        refine ⟨List.perm_middle.trans (hperm.cons a), ?_⟩
+        rw [add_comm (bs.length • w a) (w a), add_assoc (w a), add_comm (w a),
+          ← add_assoc (bs.length • w a), add_left_comm (bs.length • w a), add_assoc,
+          add_comm _ (w a)]
 
 /-- On any nonempty prefix-incomparable codebook `pairs`, `treeOfCodebook pairs` succeeds and
 produces a full binary `CodeTree α` with the same leaf multiset and at most the same weighted
@@ -454,62 +482,71 @@ theorem treeOfCodebook_spec {α β : Type*} [AddCommMonoid β] [PartialOrder β]
       T.leaves.Perm (pairs.map Prod.fst) ∧
       T.weightedPathLength w ≤ (pairs.map fun p => p.2.length • w p.1).sum := by
   have hno_nil {p₁ p₂ : α × List Bool} {rest : List (α × List Bool)}
-      (hinc : ((p₁ :: p₂ :: rest).map Prod.snd).Pairwise
-        (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁)) :
-      ∀ p ∈ p₁ :: p₂ :: rest, p.2 ≠ [] := by
-    intro p hp hnil
-    simp only [List.map_cons, List.pairwise_cons] at hinc
-    rcases List.mem_cons.mp hp with rfl | htail
-    · exact (hinc.1 p₂.2 List.mem_cons_self).1 (hnil ▸ List.nil_prefix)
-    · exact (hinc.1 p.2 (List.mem_map.mpr ⟨p, htail, rfl⟩)).2 (hnil ▸ List.nil_prefix)
-  fun_induction treeOfCodebook pairs with
-  | case1 => exact absurd rfl hne -- []
-  | case2 a c => -- [(a, c)]: single leaf
-    refine ⟨.leaf a, rfl, List.Perm.refl _, ?_⟩
-    simp only [CodeTree.weightedPathLength_leaf, List.map_singleton, List.sum_singleton]
-    exact nsmul_nonneg (hw (a, c) List.mem_cons_self) c.length
-  | case3 p₁ p₂ rest hL hR => -- no children
-    have hlen := (partition_children_of_ne_nil w (hno_nil hinc)).1.length_eq
-    rw [hL, hR] at hlen; simp at hlen
-  | case4 p₁ p₂ rest l₁ ls hL hR _ ih => -- left children only
-    obtain ⟨tl, htl, hpermL, hwplL⟩ := ih (List.cons_ne_nil _ _)
-      (hL ▸ leftChildren_eq_filterMap _ ▸ pairwise_filterMap_children false hinc)
-      fun p hp => hw (p.1, false :: p.2)
-        (mem_filterMap_children_imp (leftChildren_eq_filterMap _ ▸ hL ▸ hp))
-    obtain ⟨hperm, hcost⟩ := partition_children_of_ne_nil w (hno_nil hinc)
-    rw [hL, hR, List.append_nil] at hperm
-    refine ⟨tl, htl, hpermL.trans hperm, ?_⟩
-    rw [hcost, hL, hR, List.map_nil, List.sum_nil, add_zero]
-    exact le_add_of_le_of_nonneg hwplL (List.sum_nonneg (List.forall_mem_map.mpr hw))
-  | case5 p₁ p₂ rest r₁ rs hL hR _ ih => -- right children only
-    obtain ⟨tr, htr, hpermR, hwplR⟩ := ih (List.cons_ne_nil _ _)
-      (hR ▸ rightChildren_eq_filterMap _ ▸ pairwise_filterMap_children true hinc)
-      fun p hp => hw (p.1, true :: p.2)
-        (mem_filterMap_children_imp (rightChildren_eq_filterMap _ ▸ hR ▸ hp))
-    obtain ⟨hperm, hcost⟩ := partition_children_of_ne_nil w (hno_nil hinc)
-    rw [hL, hR, List.nil_append] at hperm
-    refine ⟨tr, htr, hpermR.trans hperm, ?_⟩
-    rw [hcost, hL, hR, List.map_nil, List.sum_nil, zero_add]
-    exact le_add_of_le_of_nonneg hwplR (List.sum_nonneg (List.forall_mem_map.mpr hw))
-  | case6 p₁ p₂ rest l₁ ls r₁ rs hL hR _ _ ihL ihR => -- children on both sides
-    obtain ⟨tl, htl, hpermL, hwplL⟩ := ihL (List.cons_ne_nil _ _)
-      (hL ▸ leftChildren_eq_filterMap _ ▸ pairwise_filterMap_children false hinc)
-      fun p hp => hw (p.1, false :: p.2)
-        (mem_filterMap_children_imp (leftChildren_eq_filterMap _ ▸ hL ▸ hp))
-    obtain ⟨tr, htr, hpermR, hwplR⟩ := ihR (List.cons_ne_nil _ _)
-      (hR ▸ rightChildren_eq_filterMap _ ▸ pairwise_filterMap_children true hinc)
-      fun p hp => hw (p.1, true :: p.2)
-        (mem_filterMap_children_imp (rightChildren_eq_filterMap _ ▸ hR ▸ hp))
-    obtain ⟨hperm, hcost⟩ := partition_children_of_ne_nil w (hno_nil hinc)
+      (hpw : ((p₁ :: p₂ :: rest).map Prod.snd).Pairwise (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁)) :
+      ∀ p ∈ p₁ :: p₂ :: rest, p.2 ≠ [] := fun p hp hnil => by
+    simp only [List.map_cons, List.pairwise_cons] at hpw
+    exact (List.mem_cons.mp hp).elim
+      (fun h => (hpw.1 p₂.2 List.mem_cons_self).1 (h ▸ hnil ▸ List.nil_prefix))
+      (fun h => (hpw.1 p.2 (List.mem_map.mpr ⟨p, h, rfl⟩)).2 (hnil ▸ List.nil_prefix))
+  let P (n : ℕ) (ps : List (α × List Bool)) : Prop :=
+    codebookBitLength ps ≤ n → ps ≠ [] →
+    (ps.map Prod.snd).Pairwise (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁) →
+    (∀ p ∈ ps, 0 ≤ w p.1) →
+    ∃ T, treeOfCodebook.go n ps = some T ∧ T.leaves.Perm (ps.map Prod.fst) ∧
+      T.weightedPathLength w ≤ (ps.map fun p => p.2.length • w p.1).sum
+  have hstep {b n ps' q qs} (hle : codebookBitLength ps' ≤ n + 1)
+      (hpw : (ps'.map Prod.snd).Pairwise (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁))
+      (hw' : ∀ p ∈ ps', 0 ≤ w p.1) (ih : P n (q :: qs))
+      (hch : (ps'.filterMap fun p =>
+        p.2.casesOn none fun c cs => if c = b then some (p.1, cs) else none) = q :: qs) :=
+    ih (Nat.lt_succ_iff.mp ((codebookBitLength_lt_of_filterMap_eq b hch).trans_le hle))
+      (List.cons_ne_nil _ _) (hch ▸ pairwise_filterMap_children b hpw)
+      fun p hp => hw' (p.1, b :: p.2) (mem_filterMap_children_imp (hch ▸ hp))
+  suffices ∀ fuel ps, P fuel ps by
+    have heq : treeOfCodebook pairs = treeOfCodebook.go (codebookBitLength pairs) pairs := by
+      rcases pairs with _ | ⟨⟨_, _⟩, _ | _⟩ <;>
+        simp [treeOfCodebook, treeOfCodebook.go, codebookBitLength]
+    exact heq ▸ this _ _ le_rfl hne hinc hw
+  intro fuel ps hle hne' hpw hw'
+  fun_induction treeOfCodebook.go fuel ps with
+  | case1 => exact absurd rfl hne'
+  | case2 _ a c =>
+    exact ⟨.leaf a, rfl, List.Perm.refl _, by
+      simpa only [CodeTree.weightedPathLength_leaf, List.map_singleton, List.sum_singleton]
+        using nsmul_nonneg (hw' (a, c) List.mem_cons_self) c.length⟩
+  | case3 p₁ _ _ =>
+    simp only [codebookBitLength, List.map_cons, List.sum_cons, Nat.le_zero, Nat.add_eq_zero_iff,
+      List.length_eq_zero_iff] at hle
+    exact absurd hle.1 (hno_nil hpw p₁ List.mem_cons_self)
+  | case4 _ _ _ _ ls rs hR hL =>
+    dsimp only [ls, rs] at hL hR
+    simpa [hL, hR] using (partition_children_of_ne_nil w (hno_nil hpw)).1.length_eq
+  | case5 _ _ _ _ ls rs _ _ hR hL ih =>
+    dsimp only [ls, rs] at hL hR
+    obtain ⟨tl, htl, hpermL, hwplL⟩ := hstep hle hpw hw' ih hL
+    obtain ⟨hperm, hcost⟩ := partition_children_of_ne_nil w (hno_nil hpw)
+    simp only [hL, hR, List.append_nil, List.map_nil, List.sum_nil, add_zero] at hperm hcost
+    exact ⟨tl, htl, hpermL.trans hperm,
+      hcost ▸ le_add_of_le_of_nonneg hwplL (List.sum_nonneg (List.forall_mem_map.mpr hw'))⟩
+  | case6 _ _ _ _ ls rs _ _ hR hL ih =>
+    dsimp only [ls, rs] at hL hR
+    obtain ⟨tr, htr, hpermR, hwplR⟩ := hstep hle hpw hw' ih hR
+    obtain ⟨hperm, hcost⟩ := partition_children_of_ne_nil w (hno_nil hpw)
+    simp only [hL, hR, List.nil_append, List.map_nil, List.sum_nil, zero_add] at hperm hcost
+    exact ⟨tr, htr, hpermR.trans hperm,
+      hcost ▸ le_add_of_le_of_nonneg hwplR (List.sum_nonneg (List.forall_mem_map.mpr hw'))⟩
+  | case7 _ p₁ p₂ rest ls rs _ _ _ _ hR hL ihL ihR =>
+    dsimp only [ls, rs] at hL hR
+    obtain ⟨tl, htl, hpermL, hwplL⟩ := hstep hle hpw hw' ihL hL
+    obtain ⟨tr, htr, hpermR, hwplR⟩ := hstep hle hpw hw' ihR hR
+    obtain ⟨hperm, hcost⟩ := partition_children_of_ne_nil w (hno_nil hpw)
     rw [hL, hR] at hperm hcost
     have hperm_br : (CodeTree.branch tl tr).leaves.Perm ((p₁ :: p₂ :: rest).map Prod.fst) :=
       ((List.map_append ▸ hpermL.append hpermR) : _).trans hperm
-    have hwt_eq : tl.weight w + tr.weight w = ((p₁ :: p₂ :: rest).map fun p => w p.1).sum := by
-      rw [← CodeTree.weight_branch, CodeTree.weight_eq_sum_leaves,
-        (hperm_br.map w).sum_eq, List.map_map]; rfl
-    refine ⟨.branch tl tr, by simp [htl, htr], hperm_br, ?_⟩
-    rw [CodeTree.weightedPathLength_branch, hwt_eq, hcost]
-    exact add_le_add (add_le_add hwplL hwplR) le_rfl
+    exact ⟨.branch tl tr, by simp [htl, htr], hperm_br, by
+      rw [CodeTree.weightedPathLength_branch, ← CodeTree.weight_branch,
+        CodeTree.weight_eq_sum_leaves, (hperm_br.map w).sum_eq, List.map_map, hcost]
+      exact add_le_add (add_le_add hwplL hwplR) le_rfl⟩
 
 /-- **Prefix-Free Code Tree Reduction**: every nonempty finite injective prefix-free binary code on
 `syms` admits a full binary `CodeTree α` with the same leaf symbols and at most the same weighted

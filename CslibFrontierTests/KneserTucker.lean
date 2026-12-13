@@ -21,6 +21,10 @@ example :
   rw [SimpleGraph.kneserGraph_adj, SimpleGraph.kneserGraph_adj]
   exact ⟨by decide, by simp⟩
 
+-- Concrete `k = 0` boundary witness: `KG(0, 0)` is `2`-colorable via `kneserGraph_colorable`.
+example : (SimpleGraph.kneserGraph 0 0).Colorable 2 :=
+  SimpleGraph.kneserGraph_colorable (by decide)
+
 -- Concrete `n = 2, s = 1` octahedral Tucker non-vacuity witness.
 example :
     let lam : (Fin 2 → Option Bool) → ℤ := fun x =>

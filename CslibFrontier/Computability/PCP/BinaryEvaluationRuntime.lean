@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import Mathlib.LinearAlgebra.Lagrange
 public import CslibFrontier.Computability.Probabilistic.Oracle
@@ -122,7 +123,7 @@ theorem fieldBits_decodePoint (p : BinaryEvaluationInput) :
 The first call uses `wordChannel` and the second uses `quotientChannel`. Each reply is
 read up to the degree of the supplied monic modulus. -/
 private def readSymbols {Op : Type} (wordChannel quotientChannel : Op)
-    (input : BinaryEvaluationInput) : WordOracleComp Op (List Bool × List Bool) := do
+    (input : BinaryEvaluationInput) : FunctionOracleComp Op (List Bool × List Bool) := do
   let point := input.address
   let limit := input.modulusTail.length
   let word ← List.take limit <$> ProbOracleComp.query (wordChannel, point)
@@ -167,7 +168,7 @@ private def product (p : BinaryEvaluationInput) (quotient : List Bool) : List Bo
 /-- Read the input and quotient symbols at the sampled point. Accept when the input symbol
 equals the quotient symbol multiplied by the product of all point-minus-root factors. -/
 def productCheck {Op : Type} (wordChannel quotientChannel : Op)
-    (p : BinaryEvaluationInput) : WordOracleComp Op Bool :=
+    (p : BinaryEvaluationInput) : FunctionOracleComp Op Bool :=
   (fun (word, quotient) => p.residue word == product p quotient) <$>
     readSymbols wordChannel quotientChannel p
 
@@ -257,17 +258,44 @@ end BinaryEvaluationInput
 
 /-- Gate the fixed-tape product test on the outcome of the quotient verifier. -/
 def BinaryEvaluationInput.checkVanishing {Op : Type} (p : BinaryEvaluationInput)
-    (wordChannel quotientChannel : Op) (quotient : WordOracleComp Op Bool) :
-    WordOracleComp Op Bool := do
+    (wordChannel quotientChannel : Op) (quotient : FunctionOracleComp Op Bool) :
+    FunctionOracleComp Op Bool := do
   if ← quotient then
     p.productCheck wordChannel quotientChannel
   else
     return false
 
+/-- The vanishing check adds at most two word queries to the supplied quotient check's
+budget. It draws no additional private coins. -/
+theorem BinaryEvaluationInput.isCostBounded_checkVanishing {Op : Type}
+    (coinCost : ℕ → ℕ) (queryCost : ℕ) (p : BinaryEvaluationInput)
+    (wordChannel quotientChannel : Op) {quotient : FunctionOracleComp Op Bool} {budget : ℕ}
+    (hquotient : OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      quotient budget) :
+    OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+      (p.checkVanishing wordChannel quotientChannel quotient) (budget + 2 * queryCost) := by
+  refine hquotient.bind fun answer => ?_
+  cases answer
+  · exact .pure _ _
+  · change OracleComp.IsCostBounded _ (p.productCheck wordChannel quotientChannel) _
+    simp only [productCheck, OracleComp.isCostBounded_map_iff]
+    unfold readSymbols
+    have hread (channel : Op) :
+        OracleComp.IsCostBounded (Sum.elim coinCost (fun _ => queryCost))
+          (List.take p.modulusTail.length <$>
+            ProbOracleComp.query (spec := fun _ : Op × List Bool => List Bool) (channel, p.address))
+          queryCost := by
+      simp only [OracleComp.isCostBounded_map_iff, ProbOracleComp.query]
+      exact OracleComp.IsCostBounded.query (Sum.inr (channel, p.address))
+    rw [two_mul]
+    exact (hread wordChannel).bind fun word =>
+      ((hread quotientChannel).bind fun quotientWord =>
+        OracleComp.IsCostBounded.pure (word, quotientWord) 0).mono (by omega)
+
 /-- Strict oracle time composes the quotient verifier with the product test on acceptance. -/
 theorem BinaryEvaluationInput.isOraclePPTOn_checkVanishing {Op α : Type}
     [DecidableEq Op] [Finite Op] (wordChannel quotientChannel : Op) {encIn : α ↪ List Bool}
-    {input : α → BinaryEvaluationInput} {quotient : α → WordOracleComp Op Bool}
+    {input : α → BinaryEvaluationInput} {quotient : α → FunctionOracleComp Op Bool}
     (hinput : ComputableInPolyTime input encIn BinaryEvaluationInput.enc)
     (hquotient : IsOraclePPTOn encIn encBool quotient) :
     IsOraclePPTOn encIn encBool
@@ -278,7 +306,7 @@ theorem BinaryEvaluationInput.isOraclePPTOn_checkVanishing {Op α : Type}
 /-- For fixed replies the quotient verifier gates the decoded nodal-product equation. -/
 theorem BinaryEvaluationInput.run_checkVanishing {Op : Type}
     (p : BinaryEvaluationInput) (wordChannel quotientChannel : Op)
-    (quotient : WordOracleComp Op Bool) (reply : Op × List Bool → List Bool)
+    (quotient : FunctionOracleComp Op Bool) (reply : Op × List Bool → List Bool)
     (hroots : (p.roots.map
       (AdjoinRoot.mk (polyOfBits (p.modulusTail ++ [true])) ∘ polyOfBits)).Nodup) :
     let g := polyOfBits (p.modulusTail ++ [true])
@@ -307,12 +335,12 @@ open scoped BinaryEvaluationInput
 variable {Op α : Type} (wordChannel quotientChannel : Op)
   (modulusTail : α → List Bool) (roots : α → List (List Bool))
   (quotientWidth pointWidth : α → ℕ)
-  (checkQuotient : α × List Bool → WordOracleComp Op Bool)
+  (checkQuotient : α × List Bool → FunctionOracleComp Op Bool)
 
 /-- Use one tape for the supplied quotient verifier and the encoded nodal-product check.
 The two checks use their respective prefixes. On quotient rejection the program returns
 immediately, before any product queries. -/
-noncomputable def binaryVanishingRandomCheck (a : α) : WordOracleComp Op Bool := do
+noncomputable def binaryVanishingRandomCheck (a : α) : FunctionOracleComp Op Bool := do
   let tape ← ProbOracleComp.sample (BitString.sampleList (max (quotientWidth a) (pointWidth a)))
   let p : BinaryEvaluationInput := ⟨modulusTail a, pointWidth a, roots a, tape⟩
   p.checkVanishing wordChannel quotientChannel (checkQuotient (a, tape.take (quotientWidth a)))

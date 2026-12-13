@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Abdulrahman Diaa. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Abdulrahman Diaa
+Authors: Abdulrahman Diaa, Christian Reitwiessner
 -/
 
 module
@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Paillier.Finite
 public import CslibFrontier.Probability.StatisticalDistance
 
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
+import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.GameHop
@@ -484,13 +485,8 @@ theorem lindell_party1_stat_sim_le (N B_ρ : ℕ) [NeZero N] [NeZero B_ρ]
   let f : Fin (B_ρ + d) → ZMod N := fun j => ((j.val * q + ((k₁ : ZMod q) * s).val : ℕ) : ZMod N)
   have hmap (e : Fin B_ρ ↪ Fin (B_ρ + d)) :
       (PMF.uniformOfFintype (Fin B_ρ)).map e =
-        PMF.uniformOfFinset (Finset.univ.image e) (Finset.univ_nonempty.image e) := by
-    let : Nonempty ↑(Finset.univ.image e) := (Finset.univ_nonempty.image e).to_subtype
-    rw [← uniformOfFintype_finset_map_val]
-    relabel_uniform fun i : Fin B_ρ =>
-      (⟨e i, Finset.mem_image_of_mem e (Finset.mem_univ i)⟩ : ↑(Finset.univ.image e))
-    simp only [Fintype.card_coe, Finset.card_image_of_injective _ e.injective, Finset.card_univ,
-      Fintype.card_fin]
+        PMF.uniformOfFinset (Finset.univ.image e) (Finset.univ_nonempty.image e) :=
+    map_uniformOfFinset_of_injOn _ _ e.injective.injOn
   have hreal : lindellParty1RealSPrime N q B_ρ x₁ x₂ k₂ r m' =
       ((PMF.uniformOfFintype (Fin B_ρ)).map e₁).map f := by
     rw [lindellParty1RealSPrime, PMF.map_comp]

@@ -339,7 +339,8 @@ private theorem rotate_cycleGraph_realize_and_match {N r a : ℕ} [NeZero N] (ha
         (fun _ : Fin (Φ.arity i) => (⟨a, ha⟩ : Fin N) + (s : Fin N)) ∈ R₀ i) := by
   let _ : Language.graph.Structure (Fin N) := (cycleGraph N).structure
   let rot : cycleGraph N ≃g cycleGraph N := cycleRotateIso (-c₀)
-  let rotL : Fin N ≃[Language.graph] Fin N := rot.toLanguageEquiv
+  let rotL : Fin N ≃[Language.graph] Fin N :=
+    Cslib.ForMathlib.SimpleGraph.Iso.toLanguageEquiv rot
   let R₀ : ∀ i, Set (Fin (Φ.arity i) → Fin N) := fun i => {t | rotL.symm ∘ t ∈ R i}
   have hreal_equiv : ∀ {M₁ M₂ : Type}
       [s₁ : (Language.graph.sum (varLanguage Φ.arity)).Structure M₁]

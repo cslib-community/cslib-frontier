@@ -28,8 +28,8 @@ register_result "branch-and-bound-rank-le-hardness" where
     P ⊆ ℝⁿ in the abstract integral split-disjunction certificate-tree model (BBTree.size counts \
     all tree nodes; BBTree.Solves matches Definition 1's three-clause pruning condition on \
     bounded sets). For every bounded P, exhibits a linear objective c with BBrank P ≤ \
-    BBminSize P c ≤ BBhardness P. Covers the §2 framework lemma; the paper's downstream \
-    exponential lower-bound constructions (§§4.1–7) are not formalized here."
+    BBminSize P c ≤ BBhardness P (all valued in ℕ∞). Covers the §2 framework lemma; the paper's \
+    downstream exponential lower-bound constructions (§§4.1–7) are not formalized here."
 
 register_result "branch-and-bound-affine-reduction" where
   title := "Monotonicity and integral affine hardness transfer for general branch-and-bound trees"
@@ -48,13 +48,14 @@ register_result "branch-and-bound-affine-reduction" where
     Cslib.Algorithms.BranchAndBound.BBdepth_affine_le,
     Cslib.Algorithms.BranchAndBound.BBrank_affine_le
   ]
-  scope := "Generalizes §3 of Dey–Dubey–Molinaro from polytopes to arbitrary sets (for \
-    BBTree.eval_mono and affine_simulation) and bounded sets (for BBdepth_mono, \
-    BBhardness_affine_le, BBdepth_affine_le, and BBrank_affine_le) under integral affine maps \
-    f(x) = C x + d. BBdepth_affine_le takes x ∈ P and f.eval x ∉ integerHull (f.eval '' P), \
-    dropping the implied x ∉ integerHull P hypothesis. Covers the §3 reduction framework; \
-    concrete Flipping, Embedding, Duplication reductions and exponential lower-bound instances \
-    (§§4.1–7) are not formalized here."
+  scope := "Generalizes §3 of Dey–Dubey–Molinaro from polytopes to arbitrary sets P ⊆ ℝⁿ, T ⊆ ℝᵐ \
+    under integral affine maps f(x) = C x + d, using ℕ∞-valued BBdepth, BBrank, and BBhardness \
+    (so infeasible or unbounded instances yield ⊤ and boundedness hypotheses are no longer needed \
+    for BBdepth_mono, BBhardness_affine_le, BBdepth_affine_le, or BBrank_affine_le). \
+    BBhardness_affine_le drops the implied integer-infeasibility of P (derived from f(P) ∩ ℤᵐ = ∅ \
+    via f.isIntegerPoint_eval), and BBdepth_mono and BBdepth_affine_le hold for all x : Fin n → ℝ. \
+    Covers the §3 reduction framework; concrete Flipping, Embedding, Duplication reductions and \
+    exponential lower-bound instances (§§4.1–7) are not formalized here."
 
 register_result "branch-and-bound-generalized-dadush-tiwari" where
   title := "Helly-based leaf and tree-size lower bound for branch-and-bound infeasibility proofs \

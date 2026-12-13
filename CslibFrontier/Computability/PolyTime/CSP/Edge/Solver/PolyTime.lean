@@ -7,17 +7,14 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Driver
-import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Initialization
+public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Program
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Driver
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Native
+import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Agreement
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.GuardPolyTime
-import CslibFrontier.Computability.PolyTime.CSP.Vars
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Algorithms.Lean.EdgeCSP.Solver.Rows
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
@@ -36,7 +33,23 @@ public section
 namespace Cslib.Complexity.CSP.EdgeSolver.Program
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
-open scoped Cslib.Complexity.CSP.EdgeForest
+open scoped Cslib.Complexity.CSP.EdgeAugmenting Cslib.Complexity.CSP.EdgeForest
+
+private theorem initial_buffer (F : CSP Table ℕ) (h : checkModel F = true) :
+    (incidenceList F).map (initial F) = (initialRows F).flatten :=
+  Solver.materialize_labels F (initialRows F) (by simp [initialRows])
+    (fun i => (initialRows_spec F h i).2)
+
+private theorem computableInPolyTime_initialBuffer : ComputableInPolyTime
+    (fun F : CSP Table ℕ => (initialRows F).flatten) (encCSP encTable encNat)
+    (encList encBool) := by
+  have hr := encTable_rows_deg.computableInPolyTime
+  have hm : ComputableInPolyTime initialRows (encCSP encTable encNat)
+      (encList (encList encBool)) := by
+    unfold initialRows
+    fun_prop
+  simpa only [List.flatten_eq_flatMap] using
+    ComputableInPolyTime.flatMapWithInput hm (ComputableInPolyTime.snd _ _)
 
 private def checkedStep (F : CSP Table ℕ) (state : OptimizeState) : OptimizeState :=
   if state.stopped then state else
@@ -153,8 +166,6 @@ theorem computableInPolyTime_optimize : ComputableInPolyTime optimize
     simp only [optimize, hm, ↓reduceIte, Function.comp_def, ← initial_buffer F hm,
       checked_iterate_eq F ⟨buffer (initial F), false⟩ hF hM ⟨initial F, initial_valid F hm, rfl⟩]
   · simp [optimize, hm]
-
-attribute [local fun_prop] EdgeAugmenting.poly_inconsistentWith
 
 /-- The native decision routine supplies every model check internally and charges the full
 complete framed CSP, with no input-validity premise in the runtime certificate. -/

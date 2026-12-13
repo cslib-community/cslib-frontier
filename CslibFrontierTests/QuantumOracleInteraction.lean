@@ -32,7 +32,7 @@ abbrev firstDescription (n ℓ : ℕ) : OracleCircuitDescription where
   quantumInputWidth := 0
   outputWidth := 2
   instructions := List.replicate (2 * (n + ℓ)) .query ++
-    [.gate (false, true, 2 * n + 1 + ℓ + 1, [])]
+    [.gate ⟨false, ⟨true, 2 * n + 1 + ℓ + 1, []⟩⟩]
 
 private theorem polyTime_firstDescription : ComputableInPolyTime
     (fun s : OracleInputSize => firstDescription s.securityParameter s.classicalInputLength)
@@ -65,8 +65,8 @@ abbrev nextDescription (n t : ℕ) : OracleCircuitDescription where
   quantumInputWidth := 2 * n + 1 + (t - 4) + 2
   outputWidth := (2 * n + 1 + t) + (2 * n + 1 + (t - 4) + 2)
   instructions :=
-    [.gate (false, true, (2 * n + 1 + t) + (2 * n + 1 + (t - 4) + 2) - 1, []), .query] ++
-      if 4 ≤ t then [.gate (false, false, 1, [2 * n + t])] else []
+    [.gate ⟨false, ⟨true, (2 * n + 1 + t) + (2 * n + 1 + (t - 4) + 2) - 1, []⟩⟩, .query] ++
+      if 4 ≤ t then [.gate ⟨false, ⟨false, 1, [2 * n + t]⟩⟩] else []
 
 private theorem polyTime_nextDescription : ComputableInPolyTime
     (fun s : OracleInputSize => nextDescription s.securityParameter s.classicalInputLength)
@@ -236,7 +236,7 @@ theorem prepared_apply (z : Fin 3 → Bool) :
 theorem first_run (H : QuantumOracleDecapsulation.Hash) :
     firstFamily.run 0 [] H (ket (fun i => Fin.elim0 i)) = prepared := by
   rw [UniformOracleCircuitFamily.run_apply, UniformOracleCircuitFamily.initialState_ket]
-  change Circuit.eval (OracleCircuit.toCircuit 3 H [.gate (false, true, 2, [])])
+  change Circuit.eval (OracleCircuit.toCircuit 3 H [.gate ⟨false, ⟨true, 2, []⟩⟩])
     (ket (inputState 3 [false])) = prepared
   simp only [OracleCircuit.toCircuit, List.filterMap_cons, OracleGateCode.toPlacedGate?,
     PhaseGateCode.toPlacedGate?, GateCode.toPlacedGate?, show (2 : ℕ) < 3 by decide,
@@ -373,12 +373,12 @@ theorem resume_memoryState (H : QuantumOracleDecapsulation.Hash) (key memory : B
     Nat.sub_self, Nat.reduceAdd, List.nil_append, List.ofFn_succ, List.ofFn_zero,
     List.cons_append, encProd, encUnary, encBits]
   change Circuit.eval
-    (OracleCircuit.toCircuit 8 H [.gate (false, true, 7, []), .query,
-      .gate (false, false, 1, [4])])
+    (OracleCircuit.toCircuit 8 H [.gate ⟨false, ⟨true, 7, []⟩⟩, .query,
+      .gate ⟨false, ⟨false, 1, [4]⟩⟩])
     (embedState (blockEmb 5 (by decide : 5 + 3 ≤ 8))
       (inputState 8 [false, false, false, true, key]) (memoryState memory)) = _
-  have hc : OracleCircuit.toCircuit 8 H [.gate (false, true, 7, []), .query,
-      .gate (false, false, 1, [4])] =
+  have hc : OracleCircuit.toCircuit 8 H [.gate ⟨false, ⟨true, 7, []⟩⟩, .query,
+      .gate ⟨false, ⟨false, 1, [4]⟩⟩] =
       [h₈, xorQuery H (Fin.castLEEmb (by decide : 2 ≤ 8)), compareReply] := by
     simp [OracleCircuit.toCircuit, OracleGateCode.toPlacedGate?, PhaseGateCode.toPlacedGate?,
       GateCode.toPlacedGate?, h₈, compareReply]
