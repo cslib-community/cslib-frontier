@@ -49,7 +49,7 @@ attribute [local fun_prop] binary_mod'
 /-- Computing little-endian base-`B` digits `Cslib.Radix.baseDigits B L idx` runs in polynomial
 time in binary `B`, unary `L`, and binary `idx`. -/
 theorem baseDigits :
-    ComputableInPolyTime (fun q : (ℕ × ℕ) × ℕ => Cslib.Radix.baseDigits q.1.1 q.1.2 q.2)
+    ComputableInPolyTime (fun ((B, L), idx) => Cslib.Radix.baseDigits B L idx)
       (encProd (encProd encNat encUnary) encNat) (encList encNat) := by
   let encIn := encProd (encProd encNat encUnary) encNat
   let encSt := encProd encNat (encList encNat)

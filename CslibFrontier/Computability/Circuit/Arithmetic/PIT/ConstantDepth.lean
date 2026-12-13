@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.SigmaPiEncoding
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
+import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConstantDepthGenerator
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
@@ -94,73 +95,6 @@ circuits of product-depth at most `Δ` whose formal polynomial in `MvPolynomial 
 identically zero. -/
 @[expose] def ConstantDepthSimpleCircuitPIT (Δ : ℕ) : Set (Σ n, SPCircuit ℚ n) :=
   {C | C.2.IsSimple ∧ C.2.polynomial = 0 ∧ C.2.productDepth ≤ Δ}
-
-/-! ### Variable widening for `SPFormula` -/
-
-private def widenSPFormula {K : Type*} {n N : ℕ} (h : n ≤ N) : SPFormula K n → SPFormula K N
-  | .input i => .input (Fin.castLE h i)
-  | .gate op args => .gate op fun j => widenSPFormula h (args j)
-
-private theorem nodeCount_widenSPFormula {K : Type*} {n N : ℕ} (h : n ≤ N) (F : SPFormula K n) :
-    (widenSPFormula h F).nodeCount = F.nodeCount := by
-  induction F with
-  | input _ => rfl
-  | gate op args ih =>
-    simp only [widenSPFormula, Formula.nodeCount_gate]
-    congr 1
-    exact Finset.sum_congr rfl fun j _ => ih j
-
-private theorem productDepth_widenSPFormula {K : Type*} {n N : ℕ} (h : n ≤ N)
-    (F : SPFormula K n) :
-    (widenSPFormula h F).productDepth = F.productDepth := by
-  induction F with
-  | input _ => rfl
-  | gate op args ih =>
-    cases op with
-    | const _ => rfl
-    | add _ _ =>
-      change Finset.univ.sup (fun j => SPFormula.productDepth (widenSPFormula h (args j))) =
-        Finset.univ.sup (fun j => SPFormula.productDepth (args j))
-      exact Finset.sup_congr rfl fun j _ => ih j
-    | mul _ =>
-      change Finset.univ.sup (fun j => SPFormula.productDepth (widenSPFormula h (args j))) + 1 =
-        Finset.univ.sup (fun j => SPFormula.productDepth (args j)) + 1
-      exact congrArg (· + 1) (Finset.sup_congr rfl fun j _ => ih j)
-
-private theorem polynomial_widenSPFormula {K : Type*} [CommSemiring K] {n N : ℕ} (h : n ≤ N)
-    (F : SPFormula K n) :
-    (widenSPFormula h F).polynomial = MvPolynomial.rename (Fin.castLE h) F.polynomial := by
-  induction F with
-  | input i =>
-    simp [widenSPFormula, SPFormula.polynomial, MvPolynomial.rename_X]
-  | gate op args ih =>
-    cases op with
-    | const a =>
-      simp [widenSPFormula, SPFormula.polynomial, sigmaPiInterpretationWith]
-    | add m c =>
-      change (∑ j : Fin m, MvPolynomial.C (c j) * (widenSPFormula h (args j)).polynomial) =
-        MvPolynomial.rename (Fin.castLE h)
-          (∑ j : Fin m, MvPolynomial.C (c j) * SPFormula.polynomial (args j))
-      rw [map_sum]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [map_mul, MvPolynomial.rename_C, ih j]
-    | mul m =>
-      change (∏ j : Fin m, (widenSPFormula h (args j)).polynomial) =
-        MvPolynomial.rename (Fin.castLE h) (∏ j : Fin m, SPFormula.polynomial (args j))
-      rw [map_prod]
-      exact Finset.prod_congr rfl fun j _ => ih j
-
-private theorem eval_widenSPFormula {n N : ℕ} (h : n ≤ N) (F : SPFormula ℚ n) (pt : List ℕ) :
-    MvPolynomial.eval (fun j : Fin N => (pt.getD j.val 0 : ℚ)) (widenSPFormula h F).polynomial =
-      MvPolynomial.eval (fun i : Fin n => (pt.getD i.val 0 : ℚ)) F.polynomial := by
-  rw [polynomial_widenSPFormula, MvPolynomial.eval_rename]
-  rfl
-
-private theorem widenSPFormula_polynomial_ne_zero {K : Type*} [CommSemiring K] {n N : ℕ}
-    (h : n ≤ N) {F : SPFormula K n} (hne : F.polynomial ≠ 0) :
-    (widenSPFormula h F).polynomial ≠ 0 := fun h0 =>
-  hne (MvPolynomial.rename_injective _ (Fin.castLE_injective h)
-    (by rwa [← polynomial_widenSPFormula h, map_zero]))
 
 private theorem eval_spCircuit_eq_eval_polynomial {n : ℕ} (C : SPCircuit ℚ n) (x : Fin n → ℚ) :
     C.eval (sigmaPiInterpretation ℚ) x 0 = MvPolynomial.eval x C.polynomial := by
@@ -356,6 +290,22 @@ private theorem mem_SUBEXP_of_hittingList {α : Type} {enc : α ↪ List Bool} {
 
 /-! ### Deterministic `SUBEXP` PIT for constant-depth formulas and simple circuits -/
 
+private theorem subst_castLE_spec {n N : ℕ} (hle : n ≤ N) (G : SPFormula ℚ n) :
+    let G' : SPFormula ℚ N := SPFormula.substFormula (fun i => .input (Fin.castLE hle i)) G
+    G'.polynomial = MvPolynomial.rename (Fin.castLE hle) G.polynomial ∧
+    G'.productDepth ≤ G.productDepth ∧
+    G'.nodeCount ≤ G.nodeCount ∧
+    (G.polynomial ≠ 0 → G'.polynomial ≠ 0) := by
+  have hpoly : (SPFormula.substFormula (fun i => .input (Fin.castLE hle i)) G).polynomial =
+      MvPolynomial.rename (Fin.castLE hle) G.polynomial := by
+    simp [SPFormula.polynomial_substFormula, SPFormula.polynomial_input,
+      MvPolynomial.rename_eq_aeval, Function.comp_def]
+  refine ⟨hpoly,
+    (SPFormula.productDepth_substFormula_le (B := 0) (fun _ => le_rfl) _).trans (by simp),
+    (SPFormula.nodeCount_substFormula_le (S := 1) (fun _ => le_rfl) le_rfl _).trans (by simp),
+    fun hne h0 => hne (MvPolynomial.rename_injective _ (Fin.castLE_injective hle)
+      (by rwa [← hpoly, map_zero]))⟩
+
 /-- **Deterministic subexponential-time PIT for constant-depth rational formulas.**
 For every fixed product-depth bound `Δ`, deciding whether an encoded unbounded-fan-in rational
 formula of product-depth at most `Δ` computes the formal zero polynomial belongs to
@@ -391,14 +341,13 @@ theorem constantDepthFormulaPIT_mem_SUBEXP (Δ : ℕ) :
     by_contra hne
     set N := max (F.1 + F.2.nodeCount) N₀
     have hle : F.1 ≤ N := (Nat.le_add_right _ _).trans (le_max_left _ _)
-    let F' := widenSPFormula hle F.2
-    have hF'Δ : F'.productDepth ≤ Δ := by rwa [productDepth_widenSPFormula]
-    have hF'nc : F'.nodeCount ≤ N ^ 1 := by
-      rw [nodeCount_widenSPFormula, pow_one]
-      exact (Nat.le_add_left _ _).trans (le_max_left _ _)
-    obtain ⟨pt, hpt, hptne⟩ :=
-      hN₀ N (le_max_right _ _) F' hF'Δ hF'nc (widenSPFormula_polynomial_ne_zero hle hne)
-    rw [eval_widenSPFormula, SPFormula.eval_polynomial] at hptne
+    let F' : SPFormula ℚ N := SPFormula.substFormula (fun i => .input (Fin.castLE hle i)) F.2
+    obtain ⟨hF'poly, hF'Δ, hF'nc, hF'ne⟩ := subst_castLE_spec hle F.2
+    obtain ⟨pt, hpt, hptne⟩ := hN₀ N (le_max_right _ _) F' (hF'Δ.trans hΔ)
+      (hF'nc.trans (by
+        rw [pow_one]; exact (Nat.le_add_left _ _).trans (le_max_left _ _)))
+      (hF'ne hne)
+    rw [hF'poly, MvPolynomial.eval_rename, SPFormula.eval_polynomial] at hptne
     exact hptne (hall pt hpt)
 
 /-- **Deterministic subexponential-time PIT for constant-depth simple rational circuits.**
@@ -444,20 +393,20 @@ theorem constantDepthSimpleCircuitPIT_mem_SUBEXP (Δ : ℕ) :
     by_contra hne
     set N := max (C.1 + C.2.size + 1) N₀
     have hle : C.1 ≤ N := (by omega : C.1 ≤ C.1 + C.2.size + 1).trans (le_max_left _ _)
-    let F' := widenSPFormula hle C.2.toSPFormula
-    have hF'ne : F'.polynomial ≠ 0 :=
-      widenSPFormula_polynomial_ne_zero hle (by rwa [SPCircuit.polynomial_toSPFormula])
-    have hF'Δ : F'.productDepth ≤ Δ :=
-      (productDepth_widenSPFormula hle _).le.trans
-        ((SPCircuit.productDepth_toSPFormula_le C.2).trans hΔ)
-    have hF'nc : F'.nodeCount ≤ N ^ (2 * Δ + 1) := by
-      rw [nodeCount_widenSPFormula]
-      exact (SPCircuit.nodeCount_toSPFormula_le hsimp).trans
+    let F' : SPFormula ℚ N :=
+      SPFormula.substFormula (fun i => .input (Fin.castLE hle i)) C.2.toSPFormula
+    obtain ⟨hF'poly, hF'Δ, hF'nc, hF'ne⟩ := subst_castLE_spec hle C.2.toSPFormula
+    obtain ⟨pt, hpt, hptne⟩ := hN₀ N (le_max_right _ _) F'
+      (hF'Δ.trans ((SPCircuit.productDepth_toSPFormula_le C.2).trans hΔ))
+      (hF'nc.trans ((SPCircuit.nodeCount_toSPFormula_le hsimp).trans
         ((Nat.pow_le_pow_right (by omega) (by omega)).trans
           (Nat.pow_le_pow_left ((by omega : C.2.size + C.1 + 1 ≤ C.1 + C.2.size + 1).trans
-            (le_max_left _ _)) _))
-    obtain ⟨pt, hpt, hptne⟩ := hN₀ N (le_max_right _ _) F' hF'Δ hF'nc hF'ne
-    rw [eval_widenSPFormula, SPCircuit.polynomial_toSPFormula, ← eval_spCircuit_eq_eval_polynomial,
+            (le_max_left _ _)) _))))
+      (hF'ne (by rwa [SPCircuit.polynomial_toSPFormula]))
+    rw [hF'poly, MvPolynomial.eval_rename] at hptne
+    change MvPolynomial.eval (fun i : Fin C.1 => (pt.getD i.val 0 : ℚ))
+        C.2.toSPFormula.polynomial ≠ 0 at hptne
+    rw [SPCircuit.polynomial_toSPFormula, ← eval_spCircuit_eq_eval_polynomial,
       ← evalSPCircuitBounded_eq_eval hΔ] at hptne
     exact hptne (hall pt hpt)
 

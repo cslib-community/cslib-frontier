@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.AffineBound
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -35,7 +36,7 @@ This module turns `Cslib.Circuits.Arithmetic.constantDepthHittingSet`
 uniform, machine-certified hitting-set generator with native multi-tape Turing-machine runtime
 bounds:
 
-1. **Natural-number generator (`evalIMMNat`, `evalConstantDepthPoint`,
+1. **Natural-number generator (`evalConstantDepthPoint`,
    `constantDepthHittingList`):** evaluates `IMM_{ν, δ}` (with `ν = dim t n`, `δ = depth t n`)
    via `δ` vector-matrix multiplications on each Reed–Solomon design block
    `ConstantDepthHittingSet.block t n i` (using `Cslib.bertrandPrime` and explicit base-`q`
@@ -68,15 +69,11 @@ registration remain open under #891.
 
 * `Cslib.Circuits.Arithmetic.encNatPointList`: framed binary encoding of lists of natural-number
   points.
-* `Cslib.Circuits.Arithmetic.evalIMMNat`: natural-number `IMM_{ν, δ}` evaluation by vector-matrix
-  multiplication.
 * `Cslib.Circuits.Arithmetic.evalConstantDepthPoint`: single-seed point generator.
 * `Cslib.Circuits.Arithmetic.constantDepthHittingList`: full hitting-set enumeration.
 
 ## Main results
 
-* `Cslib.Circuits.Arithmetic.evalIMMNat_eq_eval_immFormula`: `evalIMMNat` agrees with
-  `immFormula` over every commutative semiring.
 * `Cslib.Circuits.Arithmetic.evalConstantDepthPoint_getD_cast`: `evalConstantDepthPoint` agrees
   with `nwGenerator` on `ConstantDepthHittingSet.block` over every commutative semiring.
 * `Cslib.Circuits.Arithmetic.mem_constantDepthHittingSet_iff`: `constantDepthHittingList c t n`
@@ -121,7 +118,7 @@ private def immRowStep (ν : ℕ) (entries : List ℕ) (v : List ℕ) (k : ℕ) 
 /-- Natural-number evaluation of `IMM_{ν, δ}` on flattened entries indexed by
 `k * (ν * ν) + a * ν + b`, computing entry `(0, 0)` of the matrix product via `δ` vector-matrix
 multiplications starting from `e₀`. -/
-def evalIMMNat (ν δ : ℕ) (entries : List ℕ) : ℕ :=
+private def evalIMMNat (ν δ : ℕ) (entries : List ℕ) : ℕ :=
   ((List.range δ).foldl (immRowStep ν entries)
     ((List.range ν).map fun a => if a = 0 then 1 else 0)).getD 0 0
 
@@ -174,7 +171,7 @@ private theorem foldl_immRowStep_spec {K : Type*} [CommSemiring K] (ν : ℕ) [N
 
 /-- `evalIMMNat ν δ entries` cast into any commutative semiring `K` equals the evaluation of
 `(immFormula K ν δ).polynomial` at `v ↦ entries.getD v 0`. -/
-theorem evalIMMNat_eq_eval_immFormula (K : Type*) [CommSemiring K] (ν δ : ℕ) [NeZero ν]
+private theorem evalIMMNat_eq_eval_immFormula (K : Type*) [CommSemiring K] (ν δ : ℕ) [NeZero ν]
     (entries : List ℕ) :
     ((evalIMMNat ν δ entries : ℕ) : K) =
       MvPolynomial.eval (fun v : Fin (δ * (ν * ν)) => (entries.getD v.val 0 : K))
@@ -422,15 +419,9 @@ private theorem immRowStep_entry_bound {ν B k : ℕ} {entries v : List ℕ}
   have hterm : ∀ a ∈ List.range ν,
       v.getD a 0 * entries.getD (k * (ν * ν) + a * ν + b) 0 ≤ M * 2 ^ B := by
     intro a _
-    have h1 : v.getD a 0 ≤ M := by
-      rcases lt_or_ge a v.length with ha | ha
-      · rw [List.getD_eq_getElem _ _ ha]; exact hv _ (List.getElem_mem ha)
-      · rw [List.getD_eq_default _ _ ha]; exact Nat.zero_le _
-    have h2 : entries.getD (k * (ν * ν) + a * ν + b) 0 ≤ 2 ^ B := by
-      set idx := k * (ν * ν) + a * ν + b
-      rcases lt_or_ge idx entries.length with hi | hi
-      · rw [List.getD_eq_getElem _ _ hi]; exact (hent _ (List.getElem_mem hi)).le
-      · rw [List.getD_eq_default _ _ hi]; exact Nat.zero_le _
+    have h1 : v.getD a 0 ≤ M := List.getD_le_of_forall_le hv a
+    have h2 : entries.getD (k * (ν * ν) + a * ν + b) 0 ≤ 2 ^ B :=
+      List.getD_le_of_forall_le (fun _ he => (hent _ he).le) _
     exact Nat.mul_le_mul h1 h2
   calc ((List.range ν).map fun a => v.getD a 0 * entries.getD (k * (ν * ν) + a * ν + b) 0).sum
       ≤ ((List.range ν).map fun a => v.getD a 0 * entries.getD (k * (ν * ν) + a * ν + b) 0).length
