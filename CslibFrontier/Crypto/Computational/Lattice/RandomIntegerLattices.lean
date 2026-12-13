@@ -13,7 +13,9 @@ public import Mathlib.LinearAlgebra.BilinearForm.DualLattice
 public import Mathlib.NumberTheory.LSeries.RiemannZeta
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 
+import CslibFrontier.Foundations.Analysis.Lattice.Dual
 import CslibFrontier.Foundations.LinearAlgebra.HermiteNormalForm.HermiteAndSmith
+import CslibFrontier.Probability.IID
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 
@@ -69,6 +71,8 @@ This file establishes:
 * `Cslib.Crypto.zetaProd_lt`: `Z_n < 2.3`.
 * `Cslib.Crypto.tsum_isColumnHNF_det_inv_pow`: Lemma 13.2(a), sublattice sum via `zetaProdPMF`.
 * `Cslib.Crypto.mem_support_randomLatticePMF`: support characterization `S^n / 2 < det H < 2 S^n`.
+* `Cslib.Crypto.HSVPOrDual.isSolution_true_iff`, `Cslib.Crypto.HSVPOrDual.isSolution_smul_iff`:
+  duality equivalence and scaling invariance for `HSVP±_g`.
 * `Cslib.Crypto.PrimalDualPair.IsSolution.one_le_mul`,
   `Cslib.Crypto.PrimalDualPair.IsSolution.one_div_iSup_le_minimum`: primal–dual lower bounds.
 
@@ -84,7 +88,7 @@ public section
 noncomputable section
 
 open MeasureTheory Real Matrix Finset
-open scoped ENNReal RealInnerProductSpace
+open scoped ENNReal Pointwise RealInnerProductSpace
 
 namespace Cslib.Crypto
 
@@ -152,38 +156,18 @@ private theorem antiTranspose_det (A : Matrix (Fin n) (Fin n) ℤ) :
     (antiTranspose A).det = A.det := by
   rw [antiTranspose, Matrix.det_transpose, Matrix.det_submatrix_equiv_self Fin.revPerm]
 
-private theorem strictMono_fin_eq_id {f : Fin n → Fin n} (hf : StrictMono f) : f = id := by
-  have hrev : StrictMono (fun i : Fin n => Fin.rev (f (Fin.rev i))) := fun a b hab =>
-    Fin.rev_lt_rev.mpr (hf (Fin.rev_lt_rev.mpr hab))
-  funext i
-  have hle : i.val ≤ (f i).val := by simpa only [id_eq] using Fin.le_def.mp (hf.id_le i)
-  have hge : n - (i.val + 1) ≤ n - ((f i).val + 1) := by
-    have h := hrev.id_le (Fin.rev i)
-    simp only [Fin.rev_rev, id_eq, Fin.le_def, Fin.val_rev] at h
-    exact h
-  have hi : i.val < n := i.isLt
-  have hfi : (f i).val < n := (f i).isLt
-  change f i = i
-  exact Fin.ext (by omega)
-
 private theorem isColumnHNF_iff_rowForm {H : Matrix (Fin n) (Fin n) ℤ} (hH : H.det ≠ 0) :
     IsColumnHNF H ↔ IsIntHermiteRowForm (antiTranspose H) := by
   constructor
   · intro h
-    refine ⟨n, le_rfl, id, strictMono_id, ?_, ?_, ?_, ?_, ?_⟩
-    · intro t
-      simpa [antiTranspose, Fin.revPerm] using Int.add_one_le_iff.mpr (h.diag_pos (Fin.rev t))
-    · intro t j hj
-      simpa [antiTranspose, Fin.revPerm] using
-        h.upper (Fin.rev j) (Fin.rev t) (Fin.rev_lt_rev.mpr hj)
-    · intro t k hk
-      simpa [antiTranspose, Fin.revPerm] using
-        (h.reduced (Fin.rev t) (Fin.rev k) (Fin.rev_lt_rev.mpr hk)).1
-    · intro t k hk
-      simpa [antiTranspose, Fin.revPerm] using
-        (h.reduced (Fin.rev t) (Fin.rev k) (Fin.rev_lt_rev.mpr hk)).2
-    · intro i hi
-      omega
+    refine ⟨n, le_rfl, id, strictMono_id,
+      fun t => by simpa [antiTranspose, Fin.revPerm] using Int.add_one_le_iff.mpr (h.diag_pos _),
+      fun t j hj => by simpa [antiTranspose, Fin.revPerm] using h.upper _ _ (Fin.rev_lt_rev.mpr hj),
+      fun t k hk => by
+        simpa [antiTranspose, Fin.revPerm] using (h.reduced _ _ (Fin.rev_lt_rev.mpr hk)).1,
+      fun t k hk => by
+        simpa [antiTranspose, Fin.revPerm] using (h.reduced _ _ (Fin.rev_lt_rev.mpr hk)).2,
+      fun i hi => by omega⟩
   · rintro ⟨r, hr, piv, hpiv⟩
     have hrn : r = n := by
       by_contra hne
@@ -192,18 +176,18 @@ private theorem isColumnHNF_iff_rowForm {H : Matrix (Fin n) (Fin n) ℤ} (hH : H
         Matrix.det_eq_zero_of_row_eq_zero ⟨r, hlt⟩ fun j => hpiv.bottom_zero ⟨r, hlt⟩ le_rfl j
       exact hH (antiTranspose_det H ▸ hdet0)
     subst hrn
-    have hp : piv = id := strictMono_fin_eq_id hpiv.strictMono
+    have hp : piv = id := hpiv.strictMono.eq_id
     refine ⟨fun i j hji => ?_, fun i => ?_, fun i j hij => ⟨?_, ?_⟩⟩
-    · have h0 := hpiv.left_zero (Fin.rev j) (Fin.rev i) (by simp [hp, Fin.rev_lt_rev.mpr hji])
-      simpa [antiTranspose, Fin.revPerm] using h0
+    · simpa [antiTranspose, Fin.revPerm] using
+        hpiv.left_zero (Fin.rev j) (Fin.rev i) (by simp [hp, Fin.rev_lt_rev.mpr hji])
     · have h1 := hpiv.pivot_pos (Fin.rev i)
       simp only [Fin.castLE_rfl, hp, id_eq, antiTranspose, transpose_apply, submatrix_apply,
         Fin.revPerm_apply, Fin.rev_rev] at h1
       omega
-    · have h2 := hpiv.above_nonneg (Fin.rev i) (Fin.rev j) (Fin.rev_lt_rev.mpr hij)
-      simpa [hp, antiTranspose, Fin.revPerm] using h2
-    · have h3 := hpiv.above_lt (Fin.rev i) (Fin.rev j) (Fin.rev_lt_rev.mpr hij)
-      simpa [hp, antiTranspose, Fin.revPerm] using h3
+    · simpa [hp, antiTranspose, Fin.revPerm] using
+        hpiv.above_nonneg (Fin.rev i) (Fin.rev j) (Fin.rev_lt_rev.mpr hij)
+    · simpa [hp, antiTranspose, Fin.revPerm] using
+        hpiv.above_lt (Fin.rev i) (Fin.rev j) (Fin.rev_lt_rev.mpr hij)
 
 private def antiTransposeUnit (U : (Matrix (Fin n) (Fin n) ℤ)ˣ) :
     (Matrix (Fin n) (Fin n) ℤ)ˣ where
@@ -491,44 +475,28 @@ private theorem tsum_fin_cons {m : ℕ} (F : (Fin (m + 1) → ℕ) → ℝ≥0�
   rw [← (Fin.consEquiv fun _ => ℕ).tsum_eq F, tsum_prod', tsum_comm]
   rfl
 
-private theorem tsum_prod_fin {m : ℕ} (f : Fin m → ℕ → ℝ≥0∞) :
-    ∑' z : Fin m → ℕ, ∏ i : Fin m, f i (z i) = ∏ i : Fin m, ∑' d : ℕ, f i d := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [tsum_fin_cons, Fin.prod_univ_succ]
-    simp only [Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ, ENNReal.tsum_mul_right]
-    rw [ENNReal.tsum_mul_left, ih (fun i => f i.succ)]
-
-private def zetaCoordPMF (i : ℕ) : PMF ℕ :=
-  if h : 1 ≤ i then zetaPMF (i + 1) (by omega) else PMF.pure 1
-
 /-- Independent tuple `(1, d₂, …, d_n)` with `d_j ∼ zetaPMF j` for `2 ≤ j ≤ n`. -/
 def zetaProdPMF (n : ℕ) : PMF (Fin n → ℕ) :=
-  ⟨fun z => ∏ i : Fin n, zetaCoordPMF i.val (z i), by
-    rw [CompleteLattice.summable.hasSum_iff, tsum_prod_fin]
-    exact Finset.prod_eq_one fun i _ => (zetaCoordPMF i.val).tsum_coe⟩
+  Cslib.Probability.PMF.piFin fun i : Fin n =>
+    if h : 1 ≤ i.val then zetaPMF (i.val + 1) (by omega) else PMF.pure 1
 
 theorem zetaProdPMF_apply (n : ℕ) (z : Fin n → ℕ) :
     zetaProdPMF n z =
       ∏ i : Fin n, (if h : 1 ≤ i.val then zetaPMF (i.val + 1) (by omega) (z i)
         else PMF.pure 1 (z i)) := by
-  change (∏ i : Fin n, zetaCoordPMF i.val (z i)) = _
+  rw [zetaProdPMF, Cslib.Probability.PMF.piFin_apply]
   refine Finset.prod_congr rfl fun i _ => ?_
-  unfold zetaCoordPMF
   split_ifs <;> rfl
 
 private theorem zetaProdPMF_pos_of_mem_support {n : ℕ} {z : Fin n → ℕ}
     (hz : z ∈ (zetaProdPMF n).support) (i : Fin n) : 1 ≤ z i := by
-  rw [PMF.mem_support_iff, zetaProdPMF_apply, Finset.prod_ne_zero_iff] at hz
-  have hi := hz i (Finset.mem_univ i)
+  have hi := (Cslib.Probability.PMF.mem_support_piFin_iff _ z).mp hz i
   split_ifs at hi with h1
-  · by_contra h0
-    have hzeq : z i = 0 := by omega
-    simp [zetaPMF_apply, hzeq] at hi
-  · rw [PMF.pure_apply] at hi
+  · rw [PMF.mem_support_iff, zetaPMF_apply] at hi
     by_contra h0
-    simp [show z i ≠ 1 by omega] at hi
+    simp [show z i = 0 by omega] at hi
+  · rw [PMF.support_pure, Set.mem_singleton_iff] at hi
+    exact hi.ge
 
 private theorem tsum_zetaProdPMF_succ (m : ℕ) (F : ℕ → ℝ≥0∞) :
     ∑' z : Fin (m + 1) → ℕ, zetaProdPMF (m + 1) z * F (∏ i, z i) =
@@ -659,7 +627,8 @@ theorem tsum_isColumnHNF_det_inv_pow {n : ℕ} (hn : 1 ≤ n) (f : ℕ → ℝ�
 theorem dilation_pos (n : ℕ) : 0 < dilation n :=
   Nat.pow_pos two_pos
 
-/-- The tent weight `ω(τ) = max(0, 1 - |log₂ τ|)` of Definition 12.2. -/
+/-- The tent weight `ω(τ) = max(0, 1 - |log₂ τ|)` (for `τ > 0`; at `τ = 0`, `Real.logb 2 0 = 0`
+gives `tent 0 = 1`) of Definition 12.2. -/
 @[expose] def tent (τ : ℝ) : ℝ :=
   max 0 (1 - |Real.logb 2 τ|)
 
@@ -703,8 +672,7 @@ section Distribution
 private theorem tsum_tent_div_le_six {X : ℝ} (hX : 0 < X) {e : ℕ} (he : 1 ≤ e) :
     ∑' d : ℕ, ENNReal.ofReal (tent (((d + 1) * e : ℕ) / X)) / (d + 1 : ℕ) ≤ 6 := by
   set x : ℝ := X / e
-  have heR : (0 : ℝ) < e := Nat.cast_pos.mpr he
-  have hx : 0 < x := div_pos hX heR
+  have hx : 0 < x := div_pos hX (Nat.cast_pos.mpr he)
   have hterm (d : ℕ) : ENNReal.ofReal (tent (((d + 1) * e : ℕ) / X)) / (d + 1 : ℕ) =
       ENNReal.ofReal (tent ((d + 1 : ℕ) / x) / (d + 1 : ℕ)) := by
     have harg : (((d + 1) * e : ℕ) : ℝ) / X = ((d + 1 : ℕ) : ℝ) / x := by
@@ -712,26 +680,24 @@ private theorem tsum_tent_div_le_six {X : ℝ} (hX : 0 < X) {e : ℕ} (he : 1 �
       field_simp
     rw [harg, ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast]
   simp_rw [hterm]
+  have hzero {d : ℕ} (hge2 : (2 : ℝ) ≤ (d + 1 : ℕ) / x) :
+      ENNReal.ofReal (tent ((d + 1 : ℕ) / x) / (d + 1 : ℕ)) = 0 := by
+    rw [(tent_eq_zero_iff (by positivity)).mpr (.inr hge2), zero_div, ENNReal.ofReal_zero]
   rcases lt_or_ge x 1 with hlt | hge
   · rw [tsum_eq_single 0]
-    · have hle : tent (((0 + 1 : ℕ) : ℝ) / x) / ((0 + 1 : ℕ) : ℝ) ≤ 6 := by
-        simpa using (tent_le_one (((0 + 1 : ℕ) : ℝ) / x)).trans (by norm_num : (1 : ℝ) ≤ 6)
-      exact (ENNReal.ofReal_le_ofReal hle).trans (by norm_num)
+    · exact (ENNReal.ofReal_le_ofReal (by
+        simpa using (tent_le_one _).trans (by norm_num : (1 : ℝ) ≤ 6))).trans (by norm_num)
     · intro d hd
-      have hge2 : (2 : ℝ) ≤ (d + 1 : ℕ) / x := by
-        rw [le_div_iff₀ hx]
-        have hd1 : 1 ≤ d := Nat.pos_of_ne_zero hd
-        cast_linarith [hd1]
-      rw [(tent_eq_zero_iff (by positivity)).mpr (.inr hge2), zero_div, ENNReal.ofReal_zero]
+      refine hzero ((le_div_iff₀ hx).mpr ?_)
+      have hd1 : 1 ≤ d := Nat.pos_of_ne_zero hd
+      cast_linarith [hd1]
   · set N := ⌈2 * x⌉₊
     have hsum : ∑' d : ℕ, ENNReal.ofReal (tent ((d + 1 : ℕ) / x) / (d + 1 : ℕ)) =
         ∑ d ∈ Finset.range N, ENNReal.ofReal (tent ((d + 1 : ℕ) / x) / (d + 1 : ℕ)) := by
-      refine tsum_eq_sum fun d hd => ?_
+      refine tsum_eq_sum fun d hd => hzero ((le_div_iff₀ hx).mpr ?_)
       have hgeN : (N : ℝ) ≤ d := Nat.cast_le.mpr (not_lt.mp (Finset.mem_range.not.mp hd))
-      have hge2 : (2 : ℝ) ≤ (d + 1 : ℕ) / x := by
-        rw [le_div_iff₀ hx, Nat.cast_add, Nat.cast_one]
-        linarith [Nat.le_ceil (2 * x)]
-      rw [(tent_eq_zero_iff (by positivity)).mpr (.inr hge2), zero_div, ENNReal.ofReal_zero]
+      rw [Nat.cast_add, Nat.cast_one]
+      linarith [Nat.le_ceil (2 * x)]
     rw [hsum, ← ENNReal.ofReal_sum_of_nonneg
         (fun _ _ => div_nonneg (tent_nonneg _) (by positivity)),
       show (6 : ℝ≥0∞) = ENNReal.ofReal 6 by norm_num]
@@ -740,16 +706,13 @@ private theorem tsum_tent_div_le_six {X : ℝ} (hX : 0 < X) {e : ℕ} (he : 1 �
       rcases le_or_gt ((d + 1 : ℕ) / x) (1 / 2) with hlo | hhi
       · rw [(tent_eq_zero_iff (by positivity)).mpr (.inl hlo), zero_div]
         positivity
-      · have hdx : x / 2 < (d + 1 : ℕ) := by
-          rw [div_lt_div_iff₀ two_pos hx, one_mul, ← div_lt_iff₀ two_pos] at hhi
-          exact hhi
-        calc tent ((d + 1 : ℕ) / x) / (d + 1 : ℕ)
-            ≤ 1 / (d + 1 : ℕ) := div_le_div_of_nonneg_right (tent_le_one _) (by positivity)
-          _ ≤ 1 / (x / 2) := one_div_le_one_div_of_le (by positivity) hdx.le
-          _ = 2 / x := by ring
+      · rw [div_le_div_iff₀ (by positivity) hx]
+        calc tent ((d + 1 : ℕ) / x) * x ≤ 1 * x :=
+              mul_le_mul_of_nonneg_right (tent_le_one _) hx.le
+          _ ≤ 2 * (d + 1 : ℕ) := by linarith [(div_lt_div_iff₀ two_pos hx).mp hhi]
     calc ∑ d ∈ Finset.range N, tent ((d + 1 : ℕ) / x) / (d + 1 : ℕ)
-        ≤ ∑ _ ∈ Finset.range N, (2 / x) := Finset.sum_le_sum fun d _ => hpt d
-      _ = (N : ℝ) * (2 / x) := by simp
+        ≤ (N : ℝ) * (2 / x) := by
+          simpa using Finset.sum_le_sum fun d (_ : d ∈ Finset.range N) => hpt d
       _ ≤ (3 * x) * (2 / x) := by
           gcongr
           linarith [Nat.ceil_lt_add_one (by positivity : (0 : ℝ) ≤ 2 * x)]
@@ -757,103 +720,113 @@ private theorem tsum_tent_div_le_six {X : ℝ} (hX : 0 < X) {e : ℕ} (he : 1 �
           field_simp
           norm_num
 
-private theorem inv_mul_tsum_randomLatticeWeight_le_six {n : ℕ} (hn : 1 ≤ n) :
+private theorem inv_mul_tsum_randomLatticeWeight_le_six (n : ℕ) :
     (ENNReal.ofReal (zetaProd n))⁻¹ * ∑' H, randomLatticeWeight n H ≤ 6 := by
-  have hS : (0 : ℝ) < (dilation n : ℝ) ^ n := pow_pos (Nat.cast_pos.mpr (dilation_pos n)) n
-  have hsupp : Function.support (randomLatticeWeight n) ⊆ {H | IsColumnHNF H} := by
-    intro H h
-    by_contra hnH
-    change ¬ IsColumnHNF H at hnH
-    exact h (by rw [randomLatticeWeight, ite_eq_right hnH])
-  have htsum_eq : ∑' H, randomLatticeWeight n H =
-      ∑' H : {H : Matrix (Fin n) (Fin n) ℤ // IsColumnHNF H},
-        (H.val.det.natAbs : ℝ≥0∞)⁻¹ ^ n *
-          ENNReal.ofReal (tent ((H.val.det.natAbs : ℝ) / (dilation n : ℝ) ^ n)) := by
-    rw [← tsum_subtype_eq_of_support_subset hsupp]
-    refine tsum_congr fun ⟨H, hH⟩ => ?_
-    change IsColumnHNF H at hH
-    have hdet : (0 : ℝ) < H.det := Int.cast_pos.mpr hH.det_pos
-    have habs : (H.det.natAbs : ℝ) = (H.det : ℝ) := by
-      rw [Nat.cast_natAbs, abs_of_pos hH.det_pos]
-    dsimp only
-    rw [randomLatticeWeight, ite_eq_left hH, ENNReal.ofReal_mul (by positivity),
-      ENNReal.ofReal_pow (by positivity), ENNReal.ofReal_inv_of_pos hdet, ← habs,
-      ENNReal.ofReal_natCast]
-  rw [htsum_eq, tsum_isColumnHNF_det_inv_pow hn
-    (fun m => ENNReal.ofReal (tent ((m : ℝ) / (dilation n : ℝ) ^ n)))]
-  calc ∑' z : Fin n → ℕ, zetaProdPMF n z *
-        ∑' d : ℕ, ENNReal.ofReal (tent (((d + 1) * ∏ i, z i : ℕ) / (dilation n : ℝ) ^ n)) /
-          (d + 1 : ℕ)
-      ≤ ∑' z : Fin n → ℕ, zetaProdPMF n z * 6 := by
-        refine tsum_le_tsum fun z => ?_
-        by_cases hz : z ∈ (zetaProdPMF n).support
-        · have he : 1 ≤ ∏ i, z i :=
-            Finset.one_le_prod fun i _ => zetaProdPMF_pos_of_mem_support hz i
-          exact mul_le_mul_right (tsum_tent_div_le_six hS he) _
-        · rw [(PMF.apply_eq_zero_iff _ _).mpr hz, zero_mul, zero_mul]
-    _ = 6 := by rw [ENNReal.tsum_mul_right, (zetaProdPMF n).tsum_coe, one_mul]
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · have h0 : IsColumnHNF (0 : Matrix (Fin 0) (Fin 0) ℤ) :=
+      ⟨fun i => i.elim0, fun i => i.elim0, fun i => i.elim0⟩
+    rw [tsum_eq_single (0 : Matrix (Fin 0) (Fin 0) ℤ)
+        (fun H hH => absurd (Subsingleton.elim H 0) hH),
+      zetaProd, Finset.Icc_eq_empty (by decide), Finset.prod_empty, ENNReal.ofReal_one, inv_one,
+      one_mul, randomLatticeWeight, ite_eq_left h0]
+    norm_num [tent]
+  · have hS : (0 : ℝ) < (dilation n : ℝ) ^ n := pow_pos (Nat.cast_pos.mpr (dilation_pos n)) n
+    have hsupp : Function.support (randomLatticeWeight n) ⊆ {H | IsColumnHNF H} :=
+      fun H h => by_contra fun hnH =>
+        h (by rw [randomLatticeWeight, ite_eq_right (show ¬ IsColumnHNF H from hnH)])
+    have htsum_eq : ∑' H, randomLatticeWeight n H =
+        ∑' H : {H : Matrix (Fin n) (Fin n) ℤ // IsColumnHNF H},
+          (H.val.det.natAbs : ℝ≥0∞)⁻¹ ^ n *
+            ENNReal.ofReal (tent ((H.val.det.natAbs : ℝ) / (dilation n : ℝ) ^ n)) := by
+      rw [← tsum_subtype_eq_of_support_subset hsupp]
+      refine tsum_congr fun ⟨H, hH⟩ => ?_
+      have hdet : (0 : ℝ) < H.det := Int.cast_pos.mpr hH.det_pos
+      have habs : (H.det.natAbs : ℝ) = (H.det : ℝ) := by
+        rw [Nat.cast_natAbs, abs_of_pos hH.det_pos]
+      dsimp only
+      rw [randomLatticeWeight, ite_eq_left (show IsColumnHNF H from hH),
+        ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_pow (by positivity),
+        ENNReal.ofReal_inv_of_pos hdet, ← habs, ENNReal.ofReal_natCast]
+    rw [htsum_eq, tsum_isColumnHNF_det_inv_pow hn
+      (fun m => ENNReal.ofReal (tent ((m : ℝ) / (dilation n : ℝ) ^ n)))]
+    calc _ ≤ ∑' z : Fin n → ℕ, zetaProdPMF n z * 6 := by
+          refine tsum_le_tsum fun z => ?_
+          by_cases hz : z ∈ (zetaProdPMF n).support
+          · exact mul_le_mul_right (tsum_tent_div_le_six hS
+              (Finset.one_le_prod fun i _ => zetaProdPMF_pos_of_mem_support hz i)) _
+          · rw [(PMF.apply_eq_zero_iff _ _).mpr hz, zero_mul, zero_mul]
+      _ = 6 := by rw [ENNReal.tsum_mul_right, (zetaProdPMF n).tsum_coe, one_mul]
+
+private theorem isColumnHNF_dilation_one (n : ℕ) :
+    IsColumnHNF ((dilation n : ℤ) • (1 : Matrix (Fin n) (Fin n) ℤ)) :=
+  have hS : (0 : ℤ) < dilation n := Int.natCast_pos.mpr (dilation_pos n)
+  ⟨fun i j hgt => by simp [Matrix.one_apply_ne hgt.ne'], fun i => by simpa using hS,
+    fun i j hlt => by simpa [Matrix.one_apply_ne hlt.ne] using hS⟩
 
 theorem tsum_randomLatticeWeight_ne_zero (n : ℕ) :
     ∑' H, randomLatticeWeight n H ≠ 0 := by
-  have hS : (0 : ℤ) < dilation n := Int.natCast_pos.mpr (dilation_pos n)
   have hSR : (0 : ℝ) < (dilation n : ℝ) ^ n := pow_pos (Nat.cast_pos.mpr (dilation_pos n)) n
-  have hH : IsColumnHNF ((dilation n : ℤ) • (1 : Matrix (Fin n) (Fin n) ℤ)) :=
-    ⟨fun i j hgt => by simp [Matrix.one_apply_ne hgt.ne'], fun i => by simpa using hS,
-      fun i j hlt => by simpa [Matrix.one_apply_ne hlt.ne] using hS⟩
   intro h0
   have hpos : 0 < randomLatticeWeight n ((dilation n : ℤ) • 1) := by
     unfold randomLatticeWeight
-    rw [ite_eq_left hH, Matrix.det_smul, Matrix.det_one, mul_one, Fintype.card_fin, Int.cast_pow,
-      Int.cast_natCast, div_self hSR.ne', ENNReal.ofReal_pos]
+    rw [ite_eq_left (isColumnHNF_dilation_one n), Matrix.det_smul, Matrix.det_one, mul_one,
+      Fintype.card_fin, Int.cast_pow, Int.cast_natCast, div_self hSR.ne', ENNReal.ofReal_pos]
     simp only [tent, Real.logb_one, abs_zero, sub_zero, zero_le_one, max_eq_right, mul_one]
     exact pow_pos (inv_pos.mpr hSR) n
   exact hpos.ne' (tsum_eq_zero_iff.mp h0 _)
 
-theorem tsum_randomLatticeWeight_ne_top {n : ℕ} (hn : 1 ≤ n) :
+theorem tsum_randomLatticeWeight_ne_top (n : ℕ) :
     ∑' H, randomLatticeWeight n H ≠ ∞ := by
   intro htop
-  have h := inv_mul_tsum_randomLatticeWeight_le_six hn
+  have h := inv_mul_tsum_randomLatticeWeight_le_six n
   rw [htop, ENNReal.mul_top (ENNReal.inv_ne_zero.mpr ENNReal.ofReal_ne_top)] at h
   exact absurd h (by simp)
 
-/-- Definition 12.2: the distribution `𝒲_n` of random integer lattices of rank `n ≥ 1`,
+/-- Definition 12.2: the distribution `𝒲_n` of random integer lattices of rank `n`,
 represented by their column Hermite normal forms. -/
-def randomLatticePMF (n : ℕ) (hn : 1 ≤ n) : PMF (Matrix (Fin n) (Fin n) ℤ) :=
+def randomLatticePMF (n : ℕ) : PMF (Matrix (Fin n) (Fin n) ℤ) :=
   PMF.normalize (randomLatticeWeight n)
-    (tsum_randomLatticeWeight_ne_zero n) (tsum_randomLatticeWeight_ne_top hn)
+    (tsum_randomLatticeWeight_ne_zero n) (tsum_randomLatticeWeight_ne_top n)
 
 /-- The normalization constant `c_𝒲 = Z_n⁻¹ ∑_H (det H)^(-n) ω(det H / S^n)` of §13.2. -/
 @[expose] def normConst (n : ℕ) : ℝ :=
   (zetaProd n)⁻¹ * (∑' H, randomLatticeWeight n H).toReal
 
-theorem normConst_pos {n : ℕ} (hn : 1 ≤ n) : 0 < normConst n :=
+theorem normConst_pos (n : ℕ) : 0 < normConst n :=
   mul_pos (inv_pos.mpr (zetaProd_pos n))
-    (ENNReal.toReal_pos (tsum_randomLatticeWeight_ne_zero n) (tsum_randomLatticeWeight_ne_top hn))
+    (ENNReal.toReal_pos (tsum_randomLatticeWeight_ne_zero n) (tsum_randomLatticeWeight_ne_top n))
 
-theorem normConst_le_six {n : ℕ} (hn : 1 ≤ n) : normConst n ≤ 6 := by
-  have h := inv_mul_tsum_randomLatticeWeight_le_six hn
+theorem normConst_le_six (n : ℕ) : normConst n ≤ 6 := by
+  have h := inv_mul_tsum_randomLatticeWeight_le_six n
   have hz := (zetaProd_pos n).le
   ennreal_to_real at h
   simpa only [normConst] using h
 
-theorem randomLatticePMF_apply_toReal {n : ℕ} (hn : 1 ≤ n) {H : Matrix (Fin n) (Fin n) ℤ}
+theorem randomLatticePMF_apply {n : ℕ} (H : Matrix (Fin n) (Fin n) ℤ) :
+    randomLatticePMF n H =
+      randomLatticeWeight n H * (ENNReal.ofReal (zetaProd n * normConst n))⁻¹ := by
+  have htot : ENNReal.ofReal (zetaProd n * normConst n) = ∑' H', randomLatticeWeight n H' := by
+    rw [normConst, mul_inv_cancel_left₀ (zetaProd_pos n).ne',
+      ENNReal.ofReal_toReal (tsum_randomLatticeWeight_ne_top n)]
+  rw [htot, randomLatticePMF, PMF.normalize_apply]
+
+theorem randomLatticePMF_apply_toReal {n : ℕ} {H : Matrix (Fin n) (Fin n) ℤ}
     (hH : IsColumnHNF H) :
-    (randomLatticePMF n hn H).toReal =
+    (randomLatticePMF n H).toReal =
       (H.det : ℝ)⁻¹ ^ n * tent ((H.det : ℝ) / (dilation n : ℝ) ^ n) /
         (zetaProd n * normConst n) := by
   have hdet : (0 : ℝ) < (H.det : ℝ) := Int.cast_pos.mpr hH.det_pos
   have hnn : 0 ≤ (H.det : ℝ)⁻¹ ^ n * tent ((H.det : ℝ) / (dilation n : ℝ) ^ n) :=
     mul_nonneg (by positivity) (tent_nonneg _)
-  have htot : zetaProd n * normConst n = (∑' H', randomLatticeWeight n H').toReal := by
-    rw [normConst, mul_inv_cancel_left₀ (zetaProd_pos n).ne']
-  rw [htot, randomLatticePMF, PMF.normalize_apply, randomLatticeWeight, ite_eq_left hH]
+  have hpos : 0 ≤ zetaProd n * normConst n := mul_nonneg (zetaProd_pos n).le (normConst_pos n).le
+  rw [randomLatticePMF_apply, randomLatticeWeight, ite_eq_left hH]
   ennreal_to_real
   rw [← div_eq_mul_inv]
 
 /-- Definition 12.2: `H` lies in the support of `𝒲_n` iff `IsColumnHNF H` and
 `S^n / 2 < det H < 2 S^n`. -/
-theorem mem_support_randomLatticePMF {n : ℕ} (hn : 1 ≤ n) (H : Matrix (Fin n) (Fin n) ℤ) :
-    H ∈ (randomLatticePMF n hn).support ↔
+theorem mem_support_randomLatticePMF {n : ℕ} (H : Matrix (Fin n) (Fin n) ℤ) :
+    H ∈ (randomLatticePMF n).support ↔
       IsColumnHNF H ∧ (dilation n : ℤ) ^ n < 2 * H.det ∧ H.det < 2 * (dilation n : ℤ) ^ n := by
   rw [randomLatticePMF, PMF.mem_support_normalize_iff]
   by_cases hH : IsColumnHNF H
@@ -898,6 +871,67 @@ variable {ι : Type*} [Fintype ι]
   else
     HSVP.IsSolution g L v
 
+/-- On a full-rank discrete lattice, an `HSVP±_g` solution in the dual (`inDual = true`) is
+equivalent to an `HSVP_g` solution on the dual lattice `L*`. -/
+theorem HSVPOrDual.isSolution_true_iff {g : ℝ} {L : Submodule ℤ (EuclideanSpace ℝ ι)}
+    [DiscreteTopology L] [IsZLattice ℝ L] {v : EuclideanSpace ℝ ι} :
+    HSVPOrDual.IsSolution g L v true ↔
+      HSVP.IsSolution g (LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ ι)) L) v := by
+  rw [HSVPOrDual.IsSolution, ite_eq_left rfl]
+  have hcov : ZLattice.covolume
+      (LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ ι)) L) ^
+        ((Fintype.card ι : ℝ)⁻¹) =
+      (ZLattice.covolume L ^ ((Fintype.card ι : ℝ)⁻¹))⁻¹ := by
+    rw [ZLattice.covolume_dualSubmodule L, Real.inv_rpow (ZLattice.covolume_pos L volume).le]
+  constructor
+  · rintro ⟨hmem, hne, hnorm⟩
+    exact ⟨hmem, hne, by rwa [hcov, ← div_eq_mul_inv]⟩
+  · intro h
+    exact ⟨h.mem, h.ne_zero, by simpa only [hcov, ← div_eq_mul_inv] using h.norm_le⟩
+
+/-- Scaling invariance of `HSVP±_g`: on a full-rank discrete lattice `L` and nonzero `c : ℝ`,
+scaling `L` by `c` scales primal solutions by `c` and dual solutions by `c⁻¹`. -/
+theorem HSVPOrDual.isSolution_smul_iff {g c : ℝ} (hc : c ≠ 0)
+    {L : Submodule ℤ (EuclideanSpace ℝ ι)} [DiscreteTopology L] [IsZLattice ℝ L]
+    {v : EuclideanSpace ℝ ι} {inDual : Bool} :
+    HSVPOrDual.IsSolution g (c • L) ((if inDual then c⁻¹ else c) • v) inDual ↔
+      HSVPOrDual.IsSolution g L v inDual := by
+  by_cases hcard : Fintype.card ι = 0
+  · have : IsEmpty ι := Fintype.card_eq_zero_iff.mp hcard
+    have hv0 : v = 0 := Subsingleton.elim v 0
+    subst hv0
+    cases inDual
+    · exact ⟨fun h => absurd (by simp) h.ne_zero, fun h => absurd rfl h.ne_zero⟩
+    · simp [HSVPOrDual.IsSolution]
+  · have hpos : (0 : ℝ) < |c| := abs_pos.mpr hc
+    have hcov : ZLattice.covolume (c • L) ^ ((Fintype.card ι : ℝ)⁻¹) =
+        |c| * ZLattice.covolume L ^ ((Fintype.card ι : ℝ)⁻¹) := by
+      rw [ZLattice.covolume_smul L hc volume, finrank_euclideanSpace,
+        Real.mul_rpow (pow_nonneg (abs_nonneg c) _) (ZLattice.covolume_pos L volume).le,
+        ← Real.rpow_natCast, ← Real.rpow_mul (abs_nonneg c),
+        mul_inv_cancel₀ (Nat.cast_ne_zero.mpr hcard), Real.rpow_one]
+    have hmem_smul {a : ℝ} (ha : a ≠ 0) (M : Submodule ℤ (EuclideanSpace ℝ ι)) :
+        a • v ∈ a • M ↔ v ∈ M := by
+      rw [Submodule.mem_smul_pointwise_iff_exists]
+      exact ⟨fun ⟨y, hy, heq⟩ => smul_right_injective _ ha heq ▸ hy, fun hv => ⟨v, hv, rfl⟩⟩
+    cases inDual
+    · simp only [HSVPOrDual.IsSolution, Bool.false_eq_true, ↓reduceIte]
+      constructor <;> intro h
+      · refine ⟨(hmem_smul hc L).mp h.mem, fun hv0 => h.ne_zero (by rw [hv0, smul_zero]), ?_⟩
+        have hnorm := h.norm_le
+        rw [norm_smul, Real.norm_eq_abs, hcov, mul_left_comm] at hnorm
+        exact le_of_mul_le_mul_left hnorm hpos
+      · refine ⟨(hmem_smul hc L).mpr h.mem, smul_ne_zero hc h.ne_zero, ?_⟩
+        rw [norm_smul, Real.norm_eq_abs, hcov, mul_left_comm]
+        exact mul_le_mul_of_nonneg_left h.norm_le hpos.le
+    · simp only [HSVPOrDual.IsSolution, ↓reduceIte, ZLattice.dualSubmodule_smul L hc, hcov,
+        hmem_smul (inv_ne_zero hc), smul_ne_zero_iff, ne_eq, inv_eq_zero, hc, not_false_eq_true,
+        true_and, norm_smul, Real.norm_eq_abs, abs_inv]
+      refine and_congr_right fun _ => and_congr_right fun _ => ?_
+      rw [show g / (|c| * ZLattice.covolume L volume ^ ((Fintype.card ι : ℝ)⁻¹)) =
+        |c|⁻¹ * (g / ZLattice.covolume L volume ^ ((Fintype.card ι : ℝ)⁻¹)) by ring,
+        mul_le_mul_iff_right₀ (inv_pos.mpr hpos)]
+
 /-- Definition 17.1: a `(g, g_*)`-bounded primal–dual pair for `L` consists of an `HSVP_g`
 solution `u ∈ L` together with `|ι|` linearly independent vectors `w_i ∈ L*` of norm at most
 `g_* / det(L)^(1/n)`. -/
@@ -912,35 +946,28 @@ structure PrimalDualPair.IsSolution (g gStar : ℝ) (L : Submodule ℤ (Euclidea
   /-- Each dual vector has norm at most `g_* / det(L)^(1/n)`. -/
   dual_norm_le : ∀ i, ‖w i‖ ≤ gStar / ZLattice.covolume L ^ ((Fintype.card ι : ℝ)⁻¹)
 
-/-- Any nonzero vector `x ∈ L` has nonzero integer inner product with at least one of `|ι|`
-linearly independent vectors of `L*`, so `1 ≤ ‖w_i‖ · ‖x‖` for some `i`. -/
-theorem exists_one_le_mul_of_dual {L : Submodule ℤ (EuclideanSpace ℝ ι)}
-    {w : ι → EuclideanSpace ℝ ι} (hw : LinearIndependent ℝ w)
-    (hmem : ∀ i, w i ∈ LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ ι)) L)
-    {x : EuclideanSpace ℝ ι} (hx : x ∈ L) (h0 : x ≠ 0) :
-    ∃ i, 1 ≤ ‖w i‖ * ‖x‖ := by
-  by_contra! hshort
-  have horth (i : ι) : w i ∈ (ℝ ∙ x)ᗮ := by
-    obtain ⟨m, hm⟩ := Submodule.mem_one.mp (hmem i x hx)
-    change (m : ℝ) = ⟪w i, x⟫ at hm
-    have hlt : |(m : ℝ)| < 1 := hm ▸ (abs_real_inner_le_norm (w i) x).trans_lt (hshort i)
-    have hm0 : m = 0 := Int.abs_lt_one_iff.mp (by exact_mod_cast hlt)
-    rw [Submodule.mem_orthogonal_singleton_iff_inner_left, ← hm, hm0, Int.cast_zero]
-  have htop : Submodule.span ℝ (Set.range w) = ⊤ :=
-    Submodule.eq_top_of_finrank_eq (by rw [finrank_span_eq_card hw, finrank_euclideanSpace])
-  have hself : x ∈ (ℝ ∙ x)ᗮ :=
-    Submodule.span_le.mpr (Set.range_subset_iff.mpr horth) (htop ▸ Submodule.mem_top)
-  exact h0 (inner_self_eq_zero.mp (hself x (Submodule.mem_span_singleton_self x)))
+/-- Each dual vector of a `(g, g_*)`-bounded primal–dual pair solves `HSVP±_{g_*}` in the dual. -/
+theorem PrimalDualPair.IsSolution.hsvpOrDual_dual {g gStar : ℝ}
+    {L : Submodule ℤ (EuclideanSpace ℝ ι)} {u : EuclideanSpace ℝ ι} {w : ι → EuclideanSpace ℝ ι}
+    (h : PrimalDualPair.IsSolution g gStar L u w) (i : ι) :
+    HSVPOrDual.IsSolution gStar L (w i) true :=
+  ⟨h.dual_mem i, h.indep.ne_zero i, h.dual_norm_le i⟩
 
-/-- Every `(g, g_*)`-bounded primal–dual pair on a full-rank lattice satisfies `1 ≤ g · g_*`. -/
+/-- Every `(g, g_*)`-bounded primal–dual pair satisfies `1 ≤ g · g_*`. -/
 theorem PrimalDualPair.IsSolution.one_le_mul {g gStar : ℝ}
-    {L : Submodule ℤ (EuclideanSpace ℝ ι)} [DiscreteTopology L] [IsZLattice ℝ L]
-    {u : EuclideanSpace ℝ ι} {w : ι → EuclideanSpace ℝ ι}
+    {L : Submodule ℤ (EuclideanSpace ℝ ι)} {u : EuclideanSpace ℝ ι} {w : ι → EuclideanSpace ℝ ι}
     (h : PrimalDualPair.IsSolution g gStar L u w) :
     1 ≤ g * gStar := by
-  obtain ⟨i, hi⟩ := exists_one_le_mul_of_dual h.indep h.dual_mem h.primal.mem h.primal.ne_zero
+  have hspan : Submodule.span ℝ (Set.range w) = ⊤ :=
+    Submodule.eq_top_of_finrank_eq (by rw [finrank_span_eq_card h.indep, finrank_euclideanSpace])
+  obtain ⟨i, hi⟩ :=
+    ZLattice.exists_one_le_mul_of_dual hspan h.dual_mem h.primal.mem h.primal.ne_zero
   set nd : ℝ := ZLattice.covolume L ^ ((Fintype.card ι : ℝ)⁻¹)
-  have hnd : 0 < nd := Real.rpow_pos_of_pos (ZLattice.covolume_pos L volume) _
+  have hcov_nn : 0 ≤ ZLattice.covolume L := ENNReal.toReal_nonneg
+  have hnd : 0 < nd := lt_of_le_of_ne (Real.rpow_nonneg hcov_nn _) fun h0 => by
+    have hle : ‖u‖ ≤ g * nd := h.primal.norm_le
+    rw [← h0, mul_zero] at hle
+    exact (norm_pos_iff.mpr h.primal.ne_zero).not_ge hle
   calc (1 : ℝ) ≤ ‖w i‖ * ‖u‖ := hi
     _ ≤ (gStar / nd) * (g * nd) :=
         mul_le_mul (h.dual_norm_le i) h.primal.norm_le (norm_nonneg _)
@@ -957,9 +984,11 @@ theorem PrimalDualPair.IsSolution.one_div_iSup_le_minimum {g gStar : ℝ}
     have hm := h.primal.mem
     rw [hbot, Submodule.mem_bot] at hm
     exact h.primal.ne_zero hm
+  have hspan : Submodule.span ℝ (Set.range w) = ⊤ :=
+    Submodule.eq_top_of_finrank_eq (by rw [finrank_span_eq_card h.indep, finrank_euclideanSpace])
   rw [ZLattice.le_minimum_iff hL]
   intro x hx h0
-  obtain ⟨i, hi⟩ := exists_one_le_mul_of_dual h.indep h.dual_mem hx h0
+  obtain ⟨i, hi⟩ := ZLattice.exists_one_le_mul_of_dual hspan h.dual_mem hx h0
   have hpos : 0 < ‖w i‖ := norm_pos_iff.mpr (h.indep.ne_zero i)
   calc 1 / ⨆ j, ‖w j‖ ≤ 1 / ‖w i‖ :=
         one_div_le_one_div_of_le hpos
@@ -982,28 +1011,26 @@ private example : IsColumnHNF ![![(2 : ℤ), 1], ![0, 3]] ∧
 /-- At `n = 2`, the scaled identity `S · I₂` belongs to the support of `𝒲₂` and
 `0 < c_𝒲 ≤ 6`. -/
 private example :
-    ((dilation 2 : ℤ) • (1 : Matrix (Fin 2) (Fin 2) ℤ)) ∈
-      (randomLatticePMF 2 (by decide)).support ∧
+    ((dilation 2 : ℤ) • (1 : Matrix (Fin 2) (Fin 2) ℤ)) ∈ (randomLatticePMF 2).support ∧
       0 < normConst 2 ∧ normConst 2 ≤ 6 := by
   have hmem : ((dilation 2 : ℤ) • (1 : Matrix (Fin 2) (Fin 2) ℤ)) ∈
-      (randomLatticePMF 2 (by decide)).support := by
+      (randomLatticePMF 2).support := by
     rw [mem_support_randomLatticePMF]
     have hS : (0 : ℤ) < dilation 2 := Int.natCast_pos.mpr (dilation_pos 2)
-    refine ⟨⟨fun i j hgt => by simp [Matrix.one_apply_ne hgt.ne'],
-      fun i => by simpa using hS,
-      fun i j hlt => by simpa [Matrix.one_apply_ne hlt.ne] using hS⟩, ?_, ?_⟩
+    refine ⟨isColumnHNF_dilation_one 2, ?_, ?_⟩
     · simp only [Matrix.det_smul, Matrix.det_one, mul_one, Fintype.card_fin]
       linarith [pow_pos hS 2]
     · simp only [Matrix.det_smul, Matrix.det_one, mul_one, Fintype.card_fin]
       linarith [pow_pos hS 2]
-  exact ⟨hmem, normConst_pos (by decide), normConst_le_six (by decide)⟩
+  exact ⟨hmem, normConst_pos 2, normConst_le_six 2⟩
 
 /-- On `ℤ² ⊂ EuclideanSpace ℝ (Fin 2)`, the standard basis yields a `(1, 1)`-bounded primal–dual
-pair certifying `1 ≤ λ₁(ℤ²)`. -/
+pair, an `HSVP±₁` dual witness, and certifies `1 ≤ λ₁(ℤ²)`. -/
 private example :
     let e := EuclideanSpace.basisFun (Fin 2) ℝ
     let L : Submodule ℤ (EuclideanSpace ℝ (Fin 2)) := Submodule.span ℤ (Set.range e.toBasis)
-    PrimalDualPair.IsSolution 1 1 L (e 0) e ∧ 1 ≤ ZLattice.minimum L := by
+    PrimalDualPair.IsSolution 1 1 L (e 0) e ∧ HSVPOrDual.IsSolution 1 L (e 0) true ∧
+      1 ≤ ZLattice.minimum L := by
   intro e L
   have hcov : ZLattice.covolume L = 1 := by
     rw [ZLattice.covolume_eq_measure_fundamentalDomain L volume
@@ -1030,6 +1057,6 @@ private example :
   have hsup : (⨆ i : Fin 2, ‖e i‖) = 1 := by
     simp [e.orthonormal.1]
   rw [hsup, div_one] at hmin
-  exact ⟨hsol, hmin⟩
+  exact ⟨hsol, hsol.hsvpOrDual_dual 0, hmin⟩
 
 end Cslib.Crypto
