@@ -48,10 +48,6 @@ open Turing.MultiTapeTM CslibFrontierTests.Crypto.PrimeFieldGroups
 open CslibFrontierTests.Crypto.Pairing
 open scoped ENNReal NNReal
 
-private instance instFintypePrimeCarrier (p : PrimeDesc) :
-    Fintype (primeDecodablePairing.G₀.Carrier p) :=
-  @ZMod.fintype p.val ⟨p.property.ne_zero⟩
-
 /-! ### Concrete `ZMod 7` word-level execution and encoding boundaries -/
 
 -- Non-canonical `u` component (`[true, false]` represents `1` with trailing zero) is rejected by

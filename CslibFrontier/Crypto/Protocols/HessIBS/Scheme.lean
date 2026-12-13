@@ -92,15 +92,8 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-- The pairing of `toParams P d` is left-nondegenerate at `g₂`. -/
 theorem leftNondegenerate_toParams (P : PairingGroupFamily) (d : P.G₀.Desc) :
-    ∀ x : P.G₀.Carrier d, (toParams P d).pair x (toParams P d).g₂ = 0 → x = 0 := by
-  intro x hx
-  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  obtain ⟨α, rfl⟩ := (P.G₀.smul_generator_bijective d).surjective x
-  change P.pair d (α • P.G₀.generator d) (P.G₁.generator d) = 0 at hx
-  rw [map_smul, LinearMap.smul_apply, P.pair_generator d] at hx
-  rcases smul_eq_zero.mp hx with rfl | h0
-  · simp
-  · exact absurd h0 (P.GT.generator_ne_zero d)
+    ∀ x : P.G₀.Carrier d, (toParams P d).pair x (toParams P d).g₂ = 0 → x = 0 :=
+  fun _ hx => P.pair_right_generator_injective d (by simpa [toParams] using hx)
 
 /-- In `toParams P d`, commitment `commit k` equals `k • P.GT.generator d`. -/
 @[simp] theorem toParams_commit (P : PairingGroupFamily) (d : P.G₀.Desc)
