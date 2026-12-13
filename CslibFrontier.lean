@@ -6241,6 +6241,7 @@ public import CslibFrontier.Languages.Electrical.NetlistPrint.Cards
 public import CslibFrontier.Foundations.Combinatorics.Additive.TorusBohrSet
 public import CslibFrontier.Logics.Propositional.Resolution.LRUPLowerBound
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.RealUnified
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Blowup
 public import CslibFrontier.Logics.Propositional.CNF.TruthTable
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree
 public import CslibFrontier.DataStructure.PrefixSums.CellProbe.InformationTransfer
