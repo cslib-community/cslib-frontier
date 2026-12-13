@@ -19,6 +19,8 @@ import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditionalStates
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodCoordinates
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodNormalization
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCommonState
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPreparedState
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredLocalUnitary
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNormalizationWeights
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTraceDistance
@@ -28,7 +30,6 @@ import CslibFrontier.Computability.PCP.TwoProverGame.GameAlgebraPerfect
 import CslibFrontier.Computability.PCP.TwoProverGame.LinearSystem
 import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ProjectiveSelfImprovement
 import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ProjectiveSoundness
-import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementSDP
 import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SymmetricSoundness
 import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.TensorSelfImprovement
 import CslibFrontier.Computability.PCP.TwoProverGame.Synchronous
@@ -212,6 +213,7 @@ import CslibFrontier.Computability.Complexity.Fagin.Ordered.Problems
 import CslibFrontier.Computability.Complexity.FineGrained.CliqueGrouping
 import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeEndpoint
 import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeModelCount
+import CslibFrontier.Computability.Complexity.FineGrained.DensityBranchCounting
 import CslibFrontier.Computability.Complexity.FineGrained.OrthogonalVectors
 import CslibFrontier.Computability.Complexity.FineGrained.PPZ
 import CslibFrontier.Computability.Complexity.FineGrained.Schoening
@@ -2396,7 +2398,9 @@ register_result "subexponential-sat" where
   title := "OpenAI: the Exponential Time Hypothesis is false"
   topic := "fine-grained complexity"
   sources := [
-    { paper := OpenAI2026ETH, theorem := unverified, locator := unverified }
+    { paper := OpenAI2026ETH, theorem := "Theorem 1.1",
+      locator := "main_full_version.tex lines 30–39, 45–53, and 70–85, openai/math at \
+        7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a" }
   ]
   theorems := [
     Cslib.Complexity.CountingNativeEndpoint.decidableInSubexpTime_KSAT,
@@ -2405,25 +2409,48 @@ register_result "subexponential-sat" where
     Cslib.Complexity.CountingNativeEndpoint.not_SETH
   ]
   scope := "For every fixed clause width k, k-SAT under the explicit binary encoding encCNF is \
-    decidable by native machines in time 2^(δn)·poly(L) for every δ > 0, where n counts the \
-    occurring variables and L is the encoded length; every fixed-width SAT exponent is zero; \
-    the library's ETH and SETH are false. Interpolation-scale bound only, not the manuscript's \
-    sharper headline runtime."
+    decidable by native multitape machines in time 2^(δn)·poly(L) for every δ > 0, where n counts \
+    the occurring variables and L is the encoded length; every fixed-width SAT exponent is zero; \
+    the library's ETH and SETH are false. Derived directly from the Theorem 1.1 counter \
+    Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity via \
+    CountingNativeEndpoint.exists_declaredCounter at sharpCountingExponent n = \
+    n log(log(n + 16)) / √log(n + 16) and polynomial space."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet 6-point primary-source check by rev-ext-16745-4647a5 \
+    at e948b3dd20265d5d41a5230ec6693e02b4648761 against OpenAI2026ETH (openai/math at \
+    7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a, main_full_version.tex lines 30–39, 45–53, 54–85): \
+    https://github.com/cslib-community/cslib-frontier/pull/16745#issuecomment-7678376797; \
+    Automated independent agent source check, not human review."
 
 register_result "subexponential-sat-count" where
   title := "OpenAI: exact subexponential model counting for bounded-width CNF"
   topic := "SAT algorithms"
   sources := [
-    { paper := OpenAI2026ETH, theorem := unverified, locator := unverified }
+    { paper := OpenAI2026ETH, theorem := "Theorem 1.1",
+      locator := "main_full_version.tex lines 73–85, and quantitative-reduction.tex lines \
+        363–369, openai/math at 7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a" }
   ]
   theorems := [
     Cslib.Complexity.CountingNativeEndpoint.exists_modelCounter
   ]
-  scope := "For each width k, one deterministic native machine computes the exact model count \
-    of every CNF over ℕ whose clauses have at most k literals, in time \
-    O(⌈2^(A·s(n))⌉·(L + 1)^e) and space O((L + 1)^b) for constants A, e, b, where n is the \
-    number of variables, L the length of encCNF φ and s(n) = n(log log(n + 16))²/√log(n + 16) \
-    the interpolation scale. Not the manuscript's sharper headline runtime."
+  corollaries := [
+    Cslib.Complexity.DensityBranchCounting.exists_modelCounter
+  ]
+  scope := "For each width k, one deterministic native multitape machine computes the exact model \
+    count of every CNF over ℕ whose clauses have at most k literals, in time \
+    O(⌈2^(A·s(n))⌉·(L + 1)^e) and space O((L + 1)^b) for constants A, e, b, where n = φ.numVars \
+    is the number of occurring variables, L the length of encCNF φ, and \
+    s(n) = n log(log(n + 16)) / √log(n + 16) is the Theorem 1.1 arbitrary-density exponent \
+    (sharpCountingExponent). DensityBranchCounting.exists_modelCounter combines this counter with \
+    clause-network contraction on one plain-CNF machine, simultaneously achieving \
+    2^(A'·n / √⌊log₂(n + 2)⌋)·(L + 1)^e whenever m ≤ D n for each fixed density D."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet 6-point primary-source check by rev-ext-16745-4647a5 \
+    at e948b3dd20265d5d41a5230ec6693e02b4648761 against OpenAI2026ETH (openai/math at \
+    7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a, main_full_version.tex lines 73–85 and \
+    quantitative-reduction.tex lines 65–98, 350–369): \
+    https://github.com/cslib-community/cslib-frontier/pull/16745#issuecomment-7678376797; \
+    Automated independent agent source check, not human review."
 
 register_result "partial-mcsp-rp-hard" where
   title := "Hirahara: Partial MCSP is NP-hard under randomized reductions"
@@ -3014,9 +3041,9 @@ register_result "adaboost-training-error" where
     Cslib.MachineLearning.Boosting.empiricalMiscount_adaBoost_le_exp,
     Cslib.MachineLearning.Boosting.IsWeakLearner.empiricalMiscount_adaBoost_eq_zero
   ]
-  scope := "AdaBoost on a finite labelled sample with a deterministic weak learner mapping \
-    weights on the sample to a Boolean hypothesis. If every round has weighted error < 1, the \
-    training error after T rounds is at most the product of 2 √(ε_t (1 - ε_t)), hence at most \
+  scope := "AdaBoost on a finite nonempty labelled sample with a deterministic weak learner \
+    mapping weights on the sample to a Boolean hypothesis. If every round has weighted error < 1, \
+    the training error after T rounds is at most the product of 2 √(ε_t (1 - ε_t)), hence at most \
     exp(-2 Σ_t (1/2 - ε_t)²); if every \
     ε_t ≤ 1/2 - γ with γ ≥ 0, it is at most exp(-2 γ² T), and a weak learner of edge γ gives \
     a consistent output once log m < 2 γ² T. A round with ε_t = 0 stops AdaBoost with its \
@@ -3073,7 +3100,7 @@ register_result "rlm-smooth-stability" where
     Cslib.MachineLearning.IsRLM.integral_trueRisk_le_add_of_lipschitzWith_fderiv
   ]
   scope := "Regularizer r‖w‖² on a convex subset K of a real inner product space, losses convex \
-    on K, nonnegative, and differentiable on the whole space with β-Lipschitz derivative, m \
+    on K, nonnegative, and differentiable on the whole space with β-Lipschitz derivative, m > 0 \
     i.i.d. examples from an arbitrary probability measure. Corollaries 13.7 and 13.10 are proved \
     with the factor 5β / (r m) in place of the source's 48β / (r m); Corollary 13.11 keeps the \
     source's parameters, for which the factor 48 does not suffice. Integrability of the losses \
@@ -12239,6 +12266,41 @@ register_result "anchored-alignment-under-two-anchor-conditioning" where
     https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6003026221 \
     and BVY v2 source check by reviewer-codex-edemaine at \
     https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6318677963."
+
+register_result "anchored-normalized-common-state-pointwise" where
+  title := "Pointwise common-state comparison for anchored repetition"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Claim 5.19, pointwise estimates",
+      locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–33, equations (77)–(81)" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.norm_sub_normalized_checked_common_le]
+  scope := "For finite tensor strategies at positive anchor rate, the state prepared from \
+    the normalized doubly anchored branch by separate local actions `(U, V)` (with `U` and \
+    auxiliary `W` unitary, `V` arbitrary) is compared pointwise to the normalized branch at \
+    the actual question pair. The bound uses the three unnormalized branch errors divided by \
+    the anchor-branch norm `γ` (with separate inverse square root coefficients from the two \
+    noisy mixture weights) plus `|‖φ x y‖ / γ - 1|`, covering singular filters and the \
+    `γ = 0` fallback (`normalize 0 = 0`, `x / 0 = 0`). Averaging the comparison and \
+    constructing the rounded strategy remain separate steps. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6693#pullrequestreview-6003026297."
+
+register_result "anchored-mean-prepared-state" where
+  title := "Mean error of the prepared state under two-anchor conditioning"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Claim 5.19 and its averaging step",
+      locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–34, equations (74)–(81)" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.exists_good_prepared_state_coordinates]
+  scope := "An explicit uniform failure bound selects coordinates where separate local \
+    unitaries give a bounded mean error from the normalized branch at the selected questions. \
+    Each action depends only on the shared transcript and that player's question. The mean \
+    uses independent prior questions and the winning two-anchor remaining-transcript law. \
+    The answer measurements and exponential decay are separate steps. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6694#pullrequestreview-6003026392."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
