@@ -8,14 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.BatchLookup
-public import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
+public import CslibFrontier.Computability.Circuit.Boolean.Encoding
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Fin.Prod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 
 /-!
 # Native generation of the record wiring of batched Boolean lookup
@@ -74,55 +73,26 @@ private theorem rowSubst_num {k v requests padding d : ℕ} (T : ℕ → ℕ →
     · refine Fin.addCases (fun a => Fin.lastCases ?_ (fun l => ?_) a) (fun l => ?_) b <;>
         simp (disch := omega) [batchOrCircuit.rows, wire] <;> omega
 
-private theorem wire_uniform {α : Type} {enc : α ↪ List Bool} {n k t sources row bit : α → ℕ}
-    {T : α → ℕ → ℕ → Bool}
-    (hn : ComputableInPolyTime n enc encUnary) (hk : ComputableInPolyTime k enc encUnary)
-    (ht : ComputableInPolyTime t enc encUnary) (hs : ComputableInPolyTime sources enc encUnary)
-    (hr : ComputableInPolyTime row enc encUnary) (hb : ComputableInPolyTime bit enc encUnary)
-    (hT : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => T p.1.1 p.1.2 p.2)
-      (encProd (encProd enc encUnary) encUnary) encBool) :
-    ComputableInPolyTime (fun p => wire (n p) (k p) (t p) (sources p) (row p) (bit p) (T p))
-      enc encUnary := by
-  have hrow := unary_sub' hr ht
-  have hword := unary_sub' hb (unary_add' hk (const 1))
-  have hsrc := binary_testBit (unary_to_binary.comp hrow) hb
-  have htab := hT.comp (((id' (encIn := enc)).prod hrow).prod hword)
-  have heq := unary_beq hb hk
-  have fixed {b : α → Bool} (h : ComputableInPolyTime b enc encBool) :
-      ComputableInPolyTime (fun p => n p + if b p then 1 else 0) enc encUnary :=
-    unary_add' hn (h.ite' (const 1) (const 0))
-  unfold wire
-  exact ite_decide (unary_lt' hr ht)
-    (ite_decide (unary_lt' hb hk) (unary_add' (unary_mul' hr hk) hb) (fixed heq))
-    (ite_decide (unary_lt' hrow hs)
-      (ite_decide (unary_lt' hb hk) (fixed hsrc)
-        (ite_decide (by fun_prop) hn (fixed htab))) (fixed heq))
-
 private theorem rows_uniform {α : Type} {enc : α ↪ List Bool} {k v t pad d : α → ℕ}
     (T : α → ℕ → ℕ → Bool) (h : ∀ p, t p + (2 ^ k p + pad p) = BitonicSort.arity (d p))
     (hk : ComputableInPolyTime k enc encUnary) (hv : ComputableInPolyTime v enc encUnary)
     (ht : ComputableInPolyTime t enc encUnary)
-    (hs : ComputableInPolyTime (fun p => 2 ^ k p) enc encUnary)
     (ha : ComputableInPolyTime (fun p => BitonicSort.arity (d p)) enc encUnary)
     (hT : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => T p.1.1 p.1.2 p.2)
       (encProd (encProd enc encUnary) encUnary) encBool) :
     ComputableInPolyTime (fun p => (substituteCircuit (rowSubst (v := v p) (T p) (h p))).code)
       enc encCode := by
-  have hsz := unary_add' (unary_add' hk (const 1)) hv
-  have hm := unary_mul' ha hsz
-  let ei := Circuit.encWithFinUnary enc (fun p => BitonicSort.arity (d p) * (k p + 1 + v p))
-  have hp := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := ei))
-  have hi := Circuit.computableInPolyTime_withFinUnary_val (id' (encIn := ei))
-  have hz := hsz.comp hp
+  let m (p : α) := BitonicSort.arity (d p) * (k p + 1 + v p)
+  have hm : ComputableInPolyTime m enc encUnary := by polytime [m]
   apply computableInPolyTime_substituteCircuit hm
   simp only [rowSubst_num]
-  apply unary_to_binary.comp
-  apply wire_uniform ((unary_mul' ht hk).comp hp) (hk.comp hp) (ht.comp hp) (hs.comp hp)
-    (unary_div' hi hz) (unary_mod' hi hz)
-  let f := fst (encProd ei encUnary) encUnary
-  have hparam := (hp.comp (fst ei encUnary)).comp f
-  have hrow := (snd ei encUnary).comp f
-  exact hT.comp ((hparam.prod hrow).prod (snd (encProd ei encUnary) encUnary))
+  have htab := hT.comp (encIn := Circuit.encWithFinUnary enc m)
+    (g := fun q : Σ p, Fin (m p) =>
+      ((q.1, q.2.val / (k q.1 + 1 + v q.1) - t q.1),
+        q.2.val % (k q.1 + 1 + v q.1) - (k q.1 + 1))) (by polytime)
+  have hval := unary_add' (left := fun q : Σ p, Fin (m p) => t q.1 * k q.1)
+    (by polytime) (htab.ite' (const 1) (const 0))
+  exact unary_to_binary.comp (by polytime)
 
 private theorem outputs_uniform {α : Type} {enc : α ↪ List Bool} {k v t pad d : α → ℕ}
     (h : ∀ p, t p + (2 ^ k p + pad p) = BitonicSort.arity (d p))
@@ -153,18 +123,16 @@ theorem uniform_of_router {α : Type} {enc : α ↪ List Bool} {k v t : α → �
       (fun a (b : Fin (v p)) => T p (BitString.equivFin (k p) a).val b.val) (t p)).code)
       enc encCode := by
   have hk : ComputableInPolyTime k enc encUnary := by
-    simpa only [Function.comp_def, Nat.clog_pow _ _ Nat.one_lt_two] using
-      binary_clog_two.comp (unary_to_binary.comp hs)
-  have hd := binary_clog_two.comp (unary_to_binary.comp (unary_add' ht hs))
+    simpa only [Nat.clog_pow _ _ Nat.one_lt_two] using
+      (by polytime : ComputableInPolyTime (fun p => Nat.clog 2 (2 ^ k p)) enc encUnary)
   have hcap : ComputableInPolyTime (fun p => BitonicSort.arity (depth (t p) (k p)))
       enc encUnary := by
     simp only [BitonicSort.arity_eq_two_pow]
-    exact binary_to_unary_bounded (binary_two_pow.comp hd)
-      (unary_mul' (const 2) (unary_add' (unary_add' ht hs) (const 1)))
+    exact binary_to_unary_bounded (by polytime) (by polytime)
       (fun p => BitonicSort.arity_eq_two_pow _ ▸ batchOrCircuit.arity_depth_le (t p) (2 ^ k p))
   have hpad := fun p => add_padding_eq_arity (t p) (k p)
-  have hfeed := rows_uniform T hpad hk hv ht hs hcap hT
-  have hn := unary_to_binary.comp (unary_mul' ht hk)
+  have hfeed := rows_uniform T hpad hk hv ht hcap hT
+  have hn : ComputableInPolyTime (fun p => t p * k p) enc encNat := by polytime
   simp only [batchLookupCircuit, withPadding, batchOrCircuit.withPadding, Equiv.apply_symm_apply]
   exact Circuit.computableInPolyTime_code_comp hn (outputs_uniform hpad ht hv)
     (Circuit.computableInPolyTime_code_comp hn hrouter hfeed)
