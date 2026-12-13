@@ -531,12 +531,6 @@ private theorem computableInPolyTime_swapFirstTwo {a b q : γ → ℕ}
     ComputableInPolyTime (fun c => swapFirstTwo (a c) (b c) (q c)) enc encUnary := by
   polytime [swapFirstTwo]
 
-@[local fun_prop]
-private theorem computableInPolyTime_outQubit {z o : γ → ℕ}
-    (hz : ComputableInPolyTime z enc encUnary) (ho : ComputableInPolyTime o enc encNat) :
-    ComputableInPolyTime (fun c => Reversible.outQubit (z c) (o c)) enc encUnary := by
-  polytime [Reversible.outQubit]
-
 /-- Register width for Bennett XOR compilation is computable in polynomial time (in unary). -/
 @[fun_prop]
 theorem computableInPolyTime_bennettXorWidth {ℓ m : γ → ℕ}
@@ -554,9 +548,6 @@ theorem computableInPolyTime_bennettXorCodes {ℓ m : γ → ℕ}
     (hcode : ComputableInPolyTime code enc encCode) :
     ComputableInPolyTime (fun c => bennettXorCodes (ℓ c) (m c) (code c))
       enc (encList encGateCode) := by
-  have hz : ComputableInPolyTime (fun c => ℓ c + (code c).1.length) enc encUnary := by polytime
-  have hrev := Reversible.computableInPolyTime_codes hℓ hz (gates := fun c => (code c).1)
-    (by polytime)
   polytime [bennettXorCodes, GateCode.relabel]
 
 /-- Swapped-register Bennett reversible XOR compilation runs in polynomial time. -/
@@ -567,7 +558,6 @@ theorem computableInPolyTime_bennettXorCodesSwapped {ℓ m : γ → ℕ}
     (hcode : ComputableInPolyTime code enc encCode) :
     ComputableInPolyTime (fun c => bennettXorCodesSwapped (ℓ c) (m c) (code c))
       enc (encList encGateCode) := by
-  have hbase := computableInPolyTime_bennettXorCodes hm hℓ hcode
   polytime [bennettXorCodesSwapped, GateCode.relabel]
 
 end PolyTime
@@ -639,36 +629,20 @@ theorem eval_uncompute_of_inverse {ℓ m w : ℕ} {F G : Circuit w}
       ket (inputState w (List.ofFn (0 : BitString ℓ) ++ List.ofFn (f x))) := by
   rw [eval_compose_reversibleXor_ket hF hG x, hinv, BitString.add_self]
 
-/-- Squared Euclidean norm of a linear combination of kets indexed by an injective map. -/
+/-- Euclidean norm of a linear combination of kets indexed by a map injective on `S`. -/
 private theorem norm_sum_smul_ket_of_injOn {ι : Type*} {w : ℕ}
     {S : Finset ι} {b : ι → BitString w} (hb : Set.InjOn b S) (α : ι → ℂ) :
     ‖∑ x ∈ S, α x • ket (b x)‖ = Real.sqrt (∑ x ∈ S, ‖α x‖ ^ 2) := by
-  classical
+  have horth : Orthonormal ℂ (fun x : S => ket (b x.val)) :=
+    (EuclideanSpace.orthonormal_single (𝕜 := ℂ)).comp (fun x : S => b x.val)
+      fun x y h => Subtype.ext (hb x.property y.property h)
   have hsq : ‖∑ x ∈ S, α x • ket (b x)‖ ^ 2 = ∑ x ∈ S, ‖α x‖ ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq]
-    have hpt (y : BitString w) :
-        ‖(∑ x ∈ S, α x • ket (b x)).ofLp y‖ ^ 2 =
-          ∑ x ∈ S, if y = b x then ‖α x‖ ^ 2 else 0 := by
-      rw [WithLp.ofLp_sum, Finset.sum_apply]
-      by_cases hy : ∃ x ∈ S, y = b x
-      · obtain ⟨x₀, hx₀, rfl⟩ := hy
-        have huniq (x : ι) (hx : x ∈ S) (hne : x ≠ x₀) : b x₀ ≠ b x :=
-          fun h => hne (hb hx hx₀ h.symm)
-        rw [Finset.sum_eq_single x₀
-            (fun x hx hne => by simp [ket_apply, huniq x hx hne])
-            (fun h => absurd hx₀ h),
-          Finset.sum_eq_single x₀
-            (fun x hx hne => ite_eq_right (huniq x hx hne))
-            (fun h => absurd hx₀ h)]
-        simp [ket_apply]
-      · push Not at hy
-        rw [Finset.sum_eq_zero (fun x hx => by simp [ket_apply, hy x hx]),
-          Finset.sum_eq_zero (fun x hx => ite_eq_right (hy x hx))]
-        simp
-    simp_rw [hpt]
-    rw [Finset.sum_comm]
+    rw [← Finset.sum_attach S, ← @inner_self_eq_norm_sq ℂ,
+      Orthonormal.inner_sum horth (fun x => α x.val) (fun x => α x.val) S.attach, map_sum,
+      ← Finset.sum_attach S (fun x => ‖α x‖ ^ 2)]
     refine Finset.sum_congr rfl fun x _ => ?_
-    simp
+    rw [RCLike.conj_mul]
+    norm_cast
   rw [← hsq, Real.sqrt_sq (norm_nonneg _)]
 
 /-- **Exact L2 uncomputation error identity**: on any superposition `∑ x, α x |x⟩|0⟩|0⟩`, if
