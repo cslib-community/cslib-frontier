@@ -30,9 +30,6 @@ kind-erasure skeletons (`KindSkel`, `skel`, `inferKind`) proved sound across all
 
 * `IsKindForm`: syntactic spine of a lambda-cube kind: a nested product ending in `star`.
 * `IsKind`, `IsConstructor`, `IsObject`: the three typing strata at a lambda-cube corner.
-* `Cube.lambdaArrow`, `Cube.lambda2`, `Cube.lambdaP`, `Cube.lambdaP2`, `Cube.lambdaOmegaWeak`,
-  `Cube.lambdaOmega`, `Cube.lambdaPOmegaWeak`, `Cube.lambdaC`: the eight named corners of the
-  lambda cube.
 * `isKindHead`, `isConstructor`: total computable classifiers for kind spines and type constructors.
 * `KindSkel`, `skel`, `inferKind`: simple-type kind skeletons, term-dependency erasure, and
   computable kind-skeleton inference.
@@ -46,9 +43,9 @@ kind-erasure skeletons (`KindSkel`, `skel`, `inferKind`) proved sound across all
 * `Cube.classify`, `Cube.not_conv_kind_constructor`, `Cube.not_conv_kind_object`,
   `Cube.not_conv_constructor_object`: three-stratum classification and pairwise beta-conversion
   disjointness.
-* `Cube.isKindHead_eq_true_of_kind`, `Cube.isKindHead_eq_false_of_type`,
-  `Cube.isKind_of_isKindForm`, `Cube.isKindHead_eq_false_of_sorted_type`, `Cube.isKindHead_conv`:
-  soundness and conversion invariance of `isKindHead`.
+* `Cube.isKindHead_eq_true_of_kind`, `Cube.isKind_of_isKindForm`,
+  `Cube.isKindHead_eq_false_of_sorted_type`, `Cube.isKindHead_eq_false_of_type`,
+  `Cube.isKindHead_conv`: soundness and conversion invariance of `isKindHead`.
 * `Cube.isConstructor_eq_true`, `Cube.isConstructor_eq_false_of_kind`,
   `Cube.isConstructor_eq_false_of_object`: soundness of `isConstructor` across all three strata.
 * `Cube.skel_instantiate`, `Cube.skel_beta`, `Cube.skel_red`, `Cube.skel_conv`,
@@ -57,8 +54,6 @@ kind-erasure skeletons (`KindSkel`, `skel`, `inferKind`) proved sound across all
 
 ## References
 
-* [Barendregt1991], §2–§3, introduces the eight corners of the lambda cube as generalized type
-  systems.
 * [Barendregt1992], §5.1–§5.2, develops the lambda cube, kind structure, and stratification of
   typable terms.
 * [Geuvers1994] uses kind-erasure skeletons in strong normalization for the calculus of
@@ -225,26 +220,9 @@ theorem skel_subst_of_isKindForm (hK : IsKindForm K) (hσ : ∀ n, isKindHead (�
 
 end RawLemmas
 
-/-! ### The eight corners, stratification, and classifier soundness -/
+/-! ### Stratification, classifier soundness, and kind-erasure skeletons -/
 
 namespace Cube
-
-/-- Simply typed lambda calculus (`λ→`). -/
-@[expose] def lambdaArrow : Cube := ⟨false, false, false⟩
-/-- Second-order polymorphic lambda calculus (`λ2`, System F). -/
-@[expose] def lambda2 : Cube := ⟨true, false, false⟩
-/-- First-order dependently typed lambda calculus (`λP`, LF). -/
-@[expose] def lambdaP : Cube := ⟨false, true, false⟩
-/-- Polymorphic dependently typed lambda calculus (`λP2`). -/
-@[expose] def lambdaP2 : Cube := ⟨true, true, false⟩
-/-- Weakly higher-order simply typed lambda calculus (`λω_`). -/
-@[expose] def lambdaOmegaWeak : Cube := ⟨false, false, true⟩
-/-- Higher-order polymorphic lambda calculus (`λω`, System Fω). -/
-@[expose] def lambdaOmega : Cube := ⟨true, false, true⟩
-/-- Weakly higher-order dependently typed lambda calculus (`λPω_`). -/
-@[expose] def lambdaPOmegaWeak : Cube := ⟨false, true, true⟩
-/-- The calculus of constructions (`λC`), the top corner of the lambda cube. -/
-@[expose] def lambdaC : Cube := ⟨true, true, true⟩
 
 variable {Γ Γ₁ Γ₂ : List (Term CubeSort)}
   {t t₁ t₂ A B K K' K₁ K₂ T : Term CubeSort} {s : CubeSort}
@@ -254,24 +232,27 @@ theorem not_typing_box {C : Cube} : ¬ Typing C.specification Γ (.sort .box) A 
   cases h.generation with
   | sort ha _ => exact CubeSort.noConfusion ha.1
 
+private theorem eq_box_of_conv_box {C : Cube}
+    (h : Typing C.specification Γ t A) (hc : Conv A (.sort .box)) : A = .sort .box := by
+  rcases h.type_correct with ⟨_, rfl⟩ | ⟨_, hA⟩
+  · cases conv_sort_iff.mp hc
+    rfl
+  · exact (not_typing_box (hA.subject_reduction_star (red_of_conv_sort hc))).elim
+
 /-- Any term whose type converts to a sort (including `box`) can be typed directly at that sort. -/
 theorem conv_to_sort {C : Cube} (h : Typing C.specification Γ t A) (hc : Conv A (.sort s)) :
     Typing C.specification Γ t (.sort s) := by
   cases s with
   | star => exact .conv h (h.wellFormed.sort ⟨rfl, rfl⟩) hc
-  | box =>
-      rcases h.type_correct with ⟨_, rfl⟩ | ⟨_, hA⟩
-      · cases conv_sort_iff.mp hc
-        exact h
-      · exact (not_typing_box (hA.subject_reduction_star (red_of_conv_sort hc))).elim
+  | box => exact eq_box_of_conv_box h hc ▸ h
 
-/-- Any derivable sort in the lambda cube is `star`, and its type converts to `box`. -/
+/-- Any derivable sort in the lambda cube is `star`, and its type is literally `box`. -/
 theorem sort_type_eq_box {C : Cube} (h : Typing C.specification Γ (.sort s) A) :
-    s = .star ∧ Conv A (.sort .box) := by
+    s = .star ∧ A = .sort .box := by
   cases h.generation with
   | sort ha hc =>
       rcases ha with ⟨rfl, rfl⟩
-      exact ⟨rfl, hc⟩
+      exact ⟨rfl, eq_box_of_conv_box h hc⟩
 
 /-- A sorted dependent product has the same sort as its codomain, witnessing a cube rule. -/
 theorem pi_sort_eq {C : Cube} (h : Typing C.specification Γ (.pi A B) (.sort s)) :
@@ -338,21 +319,13 @@ private theorem not_kind_of_sorted_type {C : Cube} (hK : IsKind C Γ t)
 theorem isKindHead_eq_true_of_kind {C : Cube} (h : Typing C.specification Γ K (.sort .box)) :
     isKindHead K = true := isKindHead_eq_true_iff.mpr (typing_box_isKindForm h)
 
-/-- Every derivable type of sort `star` fails `isKindHead`. -/
-theorem isKindHead_eq_false_of_type {C : Cube} (h : Typing C.specification Γ T (.sort .star)) :
-    isKindHead T = false := by
-  induction T generalizing Γ with
-  | sort _ => exact CubeSort.noConfusion (conv_sort_iff.mp (sort_type_eq_box h).2)
-  | bvar _ | app _ _ | lam _ _ => rfl
-  | pi _ _ _ ihB =>
-      obtain ⟨_, _, hB, _⟩ := pi_sort_eq h
-      exact ihB hB
-
 /-- Any well-typed term with a kind spine is a kind. -/
 theorem isKind_of_isKindForm {C : Cube} (h : Typing C.specification Γ t A)
     (hK : IsKindForm t) : IsKind C Γ t := by
   induction hK generalizing Γ A with
-  | star => exact conv_to_sort h (sort_type_eq_box h).2
+  | star =>
+      cases (sort_type_eq_box h).2
+      exact h
   | pi _ ih =>
       cases h.generation with
       | pi _ hE hr hc =>
@@ -369,6 +342,11 @@ theorem isKindHead_eq_false_of_sorted_type {C : Cube}
   | true =>
       exact (not_kind_of_sorted_type
         (isKind_of_isKindForm htA (isKindHead_eq_true_iff.mp hk)) htA hA).elim
+
+/-- Every derivable type of sort `star` fails `isKindHead`. -/
+theorem isKindHead_eq_false_of_type {C : Cube} (h : Typing C.specification Γ T (.sort .star)) :
+    isKindHead T = false :=
+  isKindHead_eq_false_of_sorted_type h (h.wellFormed.sort ⟨rfl, rfl⟩)
 
 private theorem isKindHead_eq_of_sort {C : Cube} (h : Typing C.specification Γ A (.sort s)) :
     isKindHead A = decide (s = .box) := by
@@ -421,9 +399,7 @@ private theorem isConstructor_eq_of_sorted_type {C : Cube}
     (ht : Typing C.specification Γ t A) (hA : Typing C.specification Γ A (.sort s)) :
     isConstructor Γ t = decide (s = .box) := by
   induction t generalizing Γ A with
-  | sort _ =>
-      exact (not_typing_box
-        (hA.subject_reduction_star (red_of_conv_sort (sort_type_eq_box ht).2))).elim
+  | sort _ => exact (not_typing_box ((sort_type_eq_box ht).2 ▸ hA)).elim
   | bvar _ =>
       cases ht.generation with
       | bvar hl hc =>
@@ -437,8 +413,8 @@ private theorem isConstructor_eq_of_sorted_type {C : Cube}
       cases ht.generation with
       | pi _ hE hr hc =>
           cases hr.1
-          obtain ⟨rfl, hc'⟩ := sort_type_eq_box (hA.subject_reduction_star (red_of_conv_sort hc))
-          cases conv_sort_iff.mp hc'
+          obtain ⟨rfl, hbox⟩ := sort_type_eq_box (hA.subject_reduction_star (red_of_conv_sort hc))
+          cases hbox
           simp only [isConstructor, isKindHead_eq_false_of_type hE]
           rfl
   | lam _ _ _ ihb =>
@@ -518,9 +494,7 @@ theorem inferKind_eq_skel {C : Cube}
     (ht : Typing C.specification Γ t K) (hK : Typing C.specification Γ K (.sort .box)) :
     inferKind Γ t = skel K := by
   induction t generalizing Γ K with
-  | sort _ =>
-      exact (not_typing_box
-        (hK.subject_reduction_star (red_of_conv_sort (sort_type_eq_box ht).2))).elim
+  | sort _ => exact (not_typing_box ((sort_type_eq_box ht).2 ▸ hK)).elim
   | bvar _ =>
       cases ht.generation with
       | bvar hl hc =>
