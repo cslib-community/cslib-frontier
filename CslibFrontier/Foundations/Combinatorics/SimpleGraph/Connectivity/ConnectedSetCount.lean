@@ -284,4 +284,16 @@ theorem card_le_of_forall_connected_induce (hdeg : ∀ x, G.degree x ≤ κ) {j 
 
 end Count
 
+/-! ### Non-vacuity witness -/
+
+/-- In the empty graph on three vertices, `{0, 1}` does not induce a connected subgraph. -/
+example : ¬((⊥ : SimpleGraph (Fin 3)).induce ((({0, 1} : Finset (Fin 3))) : Set (Fin 3))).Connected
+    := by
+  intro h
+  have := (⊥ : SimpleGraph (Fin 3)).card_le_of_forall_connected_induce_mem (κ := 0) (by simp)
+    (r := 0) (j := 2) (𝒮 := {{0, 1}}) fun S hS => by
+      rw [mem_singleton.1 hS]
+      exact ⟨by decide, by simp, h⟩
+  simp at this
+
 end SimpleGraph

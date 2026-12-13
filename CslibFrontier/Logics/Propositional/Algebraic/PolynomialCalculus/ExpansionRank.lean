@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connecte
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Nat.Choose
 import Mathlib.Algebra.Order.Field.GeomSum
-import Mathlib.LinearAlgebra.Dimension.Constructions
 
 /-!
 # The rank of the expansion pseudo-reduction operator
@@ -303,8 +302,7 @@ theorem exists_connected_of_not_isBoundaryAvoiding [Finite L] {s : ℝ} {A : Fin
         adj_iff.1 hw'v⟩) (hno w hwP w' hw' hw'P)
   have hlt : #P < #J := card_lt_card (Finset.ssubset_iff_subset_ne.2 ⟨hPJ, hPne⟩)
   have hPs : (#P : ℝ) ≤ s := le_trans (by exact_mod_cast card_le_card hPJ) hJs
-  have := hmin P (mem_filter.2 ⟨mem_univ _, hP, hPs, hsub.trans hJA⟩)
-  omega
+  exact absurd (hmin P (mem_filter.2 ⟨mem_univ _, hP, hPs, hsub.trans hJA⟩)) (not_le.2 hlt)
 
 omit [Fintype L] [DecidableEq L] in
 /-- On an `(s, c)`-boundary expander, the boundary of a set `J` of at most `s` left vertices lies in
@@ -442,5 +440,74 @@ theorem le_finrank_range_expansionOperator {s c : ℝ} (hexp : C.IsBoundaryExpan
   refine le_trans ?_ hgood
   refine mul_le_mul_of_nonneg_right ?_ (by positivity)
   linarith
+
+/-! ### Non-vacuity witness: a single clause -/
+
+section RankWitness
+
+/-- The clause `¬x₀ ∨ ¬x₁` as the monomial `x₀ x₁`, with each variable its own right cluster and
+the one left vertex adjacent to both. -/
+private def clause : ClusteredAxioms ℚ (Fin 2) (Fin 1) (Fin 2) where
+  axioms _ := {monomial ℚ univ}
+  background := ∅
+  cluster := id
+  nbrs _ := univ
+
+private theorem clause_boundary_zero : clause.boundary {0} = univ := by
+  ext v
+  simp only [boundary, Cslib.Bipartite.mem_uniqueNeighbors_iff,
+    adj_iff, mem_singleton, mem_univ, iff_true]
+  exact ⟨0, rfl, mem_univ v, fun w' hw' _ => hw'⟩
+
+private theorem clause_subsets_fin_one (J : Finset (Fin 1)) : J = ∅ ∨ J = {0} := by
+  revert J
+  decide
+
+private theorem clause_expander : clause.IsBoundaryExpander 3 2 := by
+  intro J _
+  rcases clause_subsets_fin_one J with rfl | rfl
+  · simp
+  · rw [clause_boundary_zero]
+    norm_num
+
+/-- The left graph of one clause has maximum degree at most `2 (1 - 1) = 0`. -/
+private theorem clause_degree_le (u : Fin 1) : clause.leftGraph.degree u ≤ 0 :=
+  (clause.degree_leftGraph_le (ΔL := 2) (ΔR := 1) (fun _ => by simp [clause])
+    (fun _ => (card_le_univ _).trans (by simp)) u).trans (by norm_num)
+
+/-- The cluster of `x₀` is `3`-boundary-avoiding: the clause has both clusters on its boundary. -/
+example : clause.IsBoundaryAvoiding 3 {0} := by
+  intro J hJ _ hsub
+  rcases clause_subsets_fin_one J with rfl | rfl
+  · exact not_nonempty_empty hJ
+  · rw [clause_boundary_zero] at hsub
+    exact absurd (hsub (mem_univ 1)) (by decide)
+
+/-- Modulo the zero ideal every monomial is standard. -/
+private theorem clause_isStandard_bot (S : Finset (Fin 2)) :
+    IsStandard (AdmissibleOrder.graded (Fin 2)) (⊥ : Ideal ((Fin 2 → Bool) → ℚ)) S := by
+  intro g hg hlead
+  rw [Ideal.mem_bot] at hg
+  subst hg
+  exact hlead.1 (by simp)
+
+/-- **Theorem 5.4** with `k = 1`, `D = 1`, `κ = 0`, `m = 1`, `n = 2`, `c = 2`: the rank on the
+functions of degree at most `1` is at least `(1 - (1 / 2) ^ 2) C(2, 1) = 3 / 2`, so at least `2`. -/
+example : 1 < finrank ℚ (LinearMap.range
+    (clause.expansionOperator (AdmissibleOrder.graded (Fin 2)) 3 2 ∘ₗ
+      Submodule.inclusion (lowDegree_mono (show 1 ≤ 2 by norm_num)))) := by
+  have h := clause.le_finrank_range_expansionOperator (AdmissibleOrder.graded (Fin 2))
+    clause_expander (K := 2) (k := 1) (D := 1) (κ := 0)
+    (fun v => card_pos.2 ⟨v, mem_vars.2 rfl⟩)
+    (fun S _ => by simpa [clause, Ideal.span_empty] using clause_isStandard_bot S)
+    clause_degree_le le_rfl (by norm_num) (by simp) (by simp)
+  have h' : (1 : ℝ) < finrank ℚ (LinearMap.range
+      (clause.expansionOperator (AdmissibleOrder.graded (Fin 2)) 3 2 ∘ₗ
+        Submodule.inclusion (lowDegree_mono (show 1 ≤ 2 by norm_num)))) := by
+    refine lt_of_lt_of_le ?_ h
+    norm_num [Real.rpow_two]
+  exact_mod_cast h'
+
+end RankWitness
 
 end Cslib.Logic.PL.PC.ClusteredAxioms
