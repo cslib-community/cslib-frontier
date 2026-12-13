@@ -1425,14 +1425,7 @@ prefix `[0, S)` at target base `base` and logical width `w₁`, preserving `bgMe
 `[base, base + packedWords S w₁ w₂)`. -/
 def initBidirData (r d base S w₁ w₂ : ℕ) (x₀ : Data r) (bgMem : ℕ → ℕ := fun _ => 0) :
     Data (multiRegs r d + r) where
-  regs q :=
-    if h : q.val < r * d then
-      have hd : 0 < d := Nat.pos_of_ne_zero fun hz => by simp [hz] at h
-      (x₀.regs ⟨q.val / d, Nat.div_lt_of_lt_mul (Nat.mul_comm r d ▸ h)⟩ /
-        radix w₂ ^ (q.val % d)) % radix w₂
-    else if q.val = r * d then base
-    else if q.val = r * d + 1 then w₁
-    else 0
+  regs q := multiEncodeRegs r d base w₁ w₂ x₀.regs q.val
   mem := packMemPrefix base S w₁ w₂ x₀.mem bgMem S
 
 /-- `initBidirData` satisfies `Data.Bounded w₂` and `MultiRel` once `base`, `w₁`, and `bgMem` fit
@@ -1443,31 +1436,13 @@ theorem initBidirData_multiRel {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
     let z₀ := initBidirData r d base S w₁ w₂ x₀ bgMem
     z₀.Bounded w₂ ∧ MultiRel r d base S w₁ w₂ x₀ (z₀.comap (Fin.castAdd r)) ∧
       ∀ a, a < base ∨ base + packedWords S w₁ w₂ ≤ a → z₀.mem a = bgMem a := by
-  obtain ⟨hp, hmb, hout⟩ := packMemPrefix_spec (by omega) (fun i _ => hx₀.2 i) hbg S le_rfl
-  have hrad : 0 < radix w₂ := Nat.zero_lt_of_lt (one_lt_radix hw₂)
-  have hrb : ∀ q, Fits w₂ ((initBidirData r d base S w₁ w₂ x₀ bgMem).regs q) := fun q => by
-    dsimp only [initBidirData]
-    split_ifs
-    · exact lt_trans (Nat.mod_lt _ hrad) (Nat.pow_lt_pow_right (by omega) (by omega))
-    · exact hbase
-    · exact hw₁_fit
-    · exact fits_zero w₂
-  have hdig : ∀ (i : Fin r) (k : Fin d),
-      (initBidirData r d base S w₁ w₂ x₀ bgMem).regs (Fin.castAdd r (multiLimb r d i k)) =
-        (x₀.regs i / radix w₂ ^ k.val) % radix w₂ := fun i k => by
-    have ⟨hdiv, hmod⟩ := multiLimb_div_mod r d i k
-    simp [initBidirData, multiLimb, multiLimb_lt r d i k, hdiv, hmod]
-  refine ⟨⟨hrb, hmb⟩, ⟨⟨fun _ => hrb _, hmb⟩, hx₀.1, by simp [initBidirData, multiBaseReg],
-    by simp [initBidirData, multiWidthReg], fun i j hj => by
-      obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hj
-      simpa only [Data.comap_regs, hdig i k] using Nat.mod_lt _ hrad,
-    fun i => by
-      obtain ⟨cs, hcs, hval⟩ := Nat.exists_ofDigits_ofFn (lt_of_lt_of_le (hx₀.1 i) hcap)
-      simp only [value, multiLimbList, List.map_ofFn, Function.comp_def, Data.comap_regs, hdig]
-      simpa only [funext fun k => hval ▸ Nat.ofDigits_ofFn_div_mod cs hcs k] using hval,
-    ⟨fun i hi => by
-      simpa only [initBidirData, Data.comap_mem, hi, ↓reduceIte] using hp.read_eq i hi,
-      hp.mem_lt, hp.trailing⟩⟩, hout⟩
+  obtain ⟨hp, hmb, hout⟩ := packMemPrefix_spec (by omega) S le_rfl fun i _ => hx₀.2 i
+  have hmb' := hmb fun a _ => hbg a
+  have hrb (q : Fin (multiRegs r d + r)) :
+      Fits w₂ ((initBidirData r d base S w₁ w₂ x₀ bgMem).regs q) :=
+    multiEncodeRegs_fits hw₂ hbase hw₁_fit x₀.regs q.val
+  refine ⟨⟨hrb, hmb'⟩, multiEncodeRegs_multiRel hw₂ hcap ⟨fun _ => hrb _, hmb'⟩ hx₀.1
+    (fun _ _ => rfl) (packedMem_congr_src hp fun i hi => by simp [hi]), hout⟩
 
 /-- Representation invariant induced on `Data (bidirRegs r C)` for `adjustDynamicCertificate`. -/
 @[expose] def bidirDynamicRep {D : StateTransitionSpec.{u, 0, 0}} {r : ℕ}

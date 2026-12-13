@@ -357,18 +357,18 @@ example :
       fun y => y.frontier = 1 ∧
         value (radix 3) ((y.comap (rBidirMultiMap 1 2)).toData.comap (Fin.castAdd 1))
           (multiLimbList 1 6 0) = 0 := by
-  obtain ⟨htb, hrel, hsrc⟩ := initRBidir_setup (w₁ := 5) (w₂ := 3) (by omega) (by omega) (by omega)
+  obtain ⟨_, hrel, hsrc⟩ := initRBidir_setup (w₁ := 5) (w₂ := 3) (by omega) (by omega) (by omega)
   exact (compileRCode_exec (C := 2) (base := 1) (S_peak := 1) (w₁ := 5) (w₂ := 3) (by omega)
-    (by omega) (by simp [Fits, packedWords]) htb hrel hsrc).mono le_rfl
+    (by omega) (by simp [Fits, packedWords]) hrel hsrc).mono le_rfl
     fun _ ⟨_, ⟨hsf, hsr⟩, _, hyr, _, _⟩ => ⟨hyr.frontier_eq.trans (by simp [hsf, packedWords]),
       (hyr.data_rel.reg_eq 0).trans hsr⟩
 
 example :
     RDemonicExec 4 (1 + packedWords 1 3 4) (compileRCode true 2 growShrinkRProg) (initRBidir 3)
       (rSingleStepFactor * 2 + rBidirOverhead 1 2 3 4) (fun y => y.frontier = 1) := by
-  obtain ⟨htb, hrel, hsrc⟩ := initRBidir_setup (w₁ := 3) (w₂ := 4) (by omega) (by omega) (by omega)
+  obtain ⟨_, hrel, hsrc⟩ := initRBidir_setup (w₁ := 3) (w₂ := 4) (by omega) (by omega) (by omega)
   simpa using (compileRCode_exec (C := 2) (base := 1) (S_peak := 1) (w₁ := 3) (w₂ := 4) (by omega)
-    (by omega) (by simp [Fits, packedWords]) htb hrel hsrc).mono le_rfl
+    (by omega) (by simp [Fits, packedWords]) hrel hsrc).mono le_rfl
     fun _ ⟨_, ⟨hsf, _⟩, _, hyr, _, _⟩ => hyr.frontier_eq.trans (by simp [hsf, packedWords])
 
 example :
@@ -652,10 +652,10 @@ example (out : Fin (rRandBidirRegs 1 2 0)) :
       AlmostSurelyHaltsDemonic 3 p ⟨0, tgt⟩ ∧
       ∀ adv y, (⨆ t, (evalRandDemonic 3 adv p t ⟨0, tgt⟩).toOuterMeasure
         (rBidirHaltedFiber 1 2 0 1 5 3 (fun _ => 0) y)) = μ y := by
-  obtain ⟨htb, hrel⟩ := zero_randRBidir (r := 1) (C := 2) (a := 0) (base := 1) (w₁ := 5) (w₂ := 3)
+  obtain ⟨_, hrel⟩ := zero_randRBidir (r := 1) (C := 2) (a := 0) (base := 1) (w₁ := 5) (w₂ := 3)
     (by omega) (by decide) (by decide)
   obtain ⟨hff, hpeak, hhalt, -, hfib⟩ := compileRCodeRand_program (hw₂ := by omega) (hC := by omega)
-    (hfitEnd := by decide) out htb hrel (exec_growRandShrink false (by omega))
+    (hfitEnd := by decide) out hrel (exec_growRandShrink false (by omega))
   exact ⟨hff, hpeak, hhalt, hfib⟩
 
 example (out : Fin (rRandBidirRegs 1 1 1)) :
@@ -668,10 +668,10 @@ example (out : Fin (rRandBidirRegs 1 1 1)) :
       AlmostSurelyHaltsDemonic 4 p ⟨0, tgt⟩ ∧
       ∀ adv y, (⨆ t, (evalRandDemonic 4 adv p t ⟨0, tgt⟩).toOuterMeasure
         (rBidirHaltedFiber 1 1 1 1 3 4 (fun _ => 0) y)) = μ y := by
-  obtain ⟨htb, hrel⟩ := zero_randRBidir (r := 1) (C := 1) (a := 1) (base := 1) (w₁ := 3) (w₂ := 4)
+  obtain ⟨_, hrel⟩ := zero_randRBidir (r := 1) (C := 1) (a := 1) (base := 1) (w₁ := 3) (w₂ := 4)
     (by omega) (by decide) (by decide)
   obtain ⟨hff, hpeak, hhalt, -, hfib⟩ := compileRCodeRand_program (hw₂ := by omega) (hC := by omega)
-    (hfitEnd := by decide) out htb hrel (exec_growRandShrink true le_rfl)
+    (hfitEnd := by decide) out hrel (exec_growRandShrink true le_rfl)
   exact ⟨hff, hpeak, hhalt, hfib⟩
 
 example :
@@ -682,10 +682,10 @@ example :
       (μ.map (rBidirEncode 1 (oversampleCap 2 0) 1 5 3 tgt.mem))
       (rRandMultiStepFactor 2 0 (rMaxConstBits (growRandShrinkCode false)) * 5 +
         rBidirOverhead 1 (oversampleCap 2 0) 5 3) (1 + packedWords 1 5 3) := by
-  obtain ⟨htb, hrel⟩ := zero_randRBidir (r := 1) (C := 2) (a := 0) (base := 1) (w₁ := 5) (w₂ := 3)
+  obtain ⟨_, hrel⟩ := zero_randRBidir (r := 1) (C := 2) (a := 0) (base := 1) (w₁ := 5) (w₂ := 3)
     (by omega) (by decide) (by decide)
   simpa using compileRCodeRand_execRCodeDist (hw₂ := by omega) (hC := by omega)
-    (hfitEnd := by decide) htb hrel (exec_growRandShrink false (by omega))
+    (hfitEnd := by decide) hrel (exec_growRandShrink false (by omega))
 
 example :
     let tgt := initRandRBidir 1 1 1 1 3
@@ -695,9 +695,9 @@ example :
       (μ.map (rBidirEncode 1 (oversampleCap 1 1) 1 3 4 tgt.mem))
       (rSingleStepFactor * 5 + rBidirOverhead 1 (oversampleCap 1 1) 3 4)
       (1 + packedWords 1 3 4) := by
-  obtain ⟨htb, hrel⟩ := zero_randRBidir (r := 1) (C := 1) (a := 1) (base := 1) (w₁ := 3) (w₂ := 4)
+  obtain ⟨_, hrel⟩ := zero_randRBidir (r := 1) (C := 1) (a := 1) (base := 1) (w₁ := 3) (w₂ := 4)
     (by omega) (by decide) (by decide)
   simpa using compileRCodeRand_execRCodeDist (hw₂ := by omega) (hC := by omega)
-    (hfitEnd := by decide) htb hrel (exec_growRandShrink true le_rfl)
+    (hfitEnd := by decide) hrel (exec_growRandShrink true le_rfl)
 
 end CslibFrontierTests.WordRAMWordSizeCompile
