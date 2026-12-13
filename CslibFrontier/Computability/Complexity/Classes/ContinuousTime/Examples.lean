@@ -1512,7 +1512,7 @@ private noncomputable def boundedMaxSystemCore (B : ℕ) (hB : 2 ≤ B) {β : Ty
     convert boundedMaxInit_uniform B using 1
     funext a
     exact List.ext_getElem (by simp [max_length_eq a.toMaxInstance]) fun _ _ _ => by
-      simp only [List.getElem_ofFn, Fin.cast_mk]
+      simp only [List.getElem_ofFn]
   attractor := fun a i =>
     Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast (max_length_eq a.toMaxInstance) i)
   region := fun a =>
@@ -1592,7 +1592,7 @@ private noncomputable def maxSystemCore {β : Type} {encOut : β ↪ List Bool}
     convert maxInit_uniform using 1
     funext a
     exact List.ext_getElem (by simp [max_length_eq a]) fun _ _ _ => by
-      simp only [List.getElem_ofFn, Fin.cast_mk]
+      simp only [List.getElem_ofFn]
   attractor := fun a i =>
     Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast (max_length_eq a) i)
   region := fun a =>
