@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.PolyTime
@@ -567,9 +568,7 @@ private theorem tableFn_one_eq_tableFn_toNat_iff {p k : ℕ} (hp : 2 ≤ p) (b :
   · intro h
     have h0 := congrFun h (fun _ => false)
     have hbv : binaryValue (List.ofFn fun _ : Fin k => false) = 0 := by
-      rw [List.ofFn_const, ← List.append_nil (List.replicate k false),
-        binaryValue_replicate_false_append]
-      rfl
+      rw [List.ofFn_const, Cslib.BitString.binaryValue_replicate_false]
     simp only [tableFn, hbv, List.getD_cons_zero, Nat.cast_one] at h0
     cases b
     · simp at h0
@@ -929,15 +928,6 @@ private theorem size_le_poly_of_isLogspaceUniform
     (hS q.index).trans (Nat.mul_le_mul_left A hpow)
   nlinarith
 
-private theorem binaryValue_append (u v : List Bool) :
-    binaryValue (u ++ v) = binaryValue u * 2 ^ v.length + binaryValue v := by
-  induction v using List.reverseRecOn with
-  | nil => simp [binaryValue]
-  | append_singleton v b ih =>
-    rw [← List.append_assoc, binaryValue_snoc, binaryValue_snoc, ih, List.length_append,
-      List.length_singleton, pow_succ]
-    ring
-
 private theorem binaryValue_eq_zero_iff (u : List Bool) :
     binaryValue u = 0 ↔ u.count true = 0 := by
   induction u using List.reverseRecOn with
@@ -955,7 +945,7 @@ private theorem min_binaryValue_eq_split (M : ℕ) (w : List Bool) :
   have hsplit : binaryValue w =
       binaryValue (w.take p) * 2 ^ (w.drop p).length + binaryValue (w.drop p) := by
     conv_lhs => rw [← List.take_append_drop p w]
-    exact binaryValue_append _ _
+    exact Cslib.BitString.binaryValue_append _ _
   split_ifs with hc
   · rw [hsplit, (binaryValue_eq_zero_iff _).2 hc, zero_mul, zero_add]
   · have hpos : 1 ≤ binaryValue (w.take p) :=
