@@ -211,7 +211,8 @@ end KeyDesc
 private abbrev encKeyDescTriple (F : GroupFamily) : (F.G.Desc × ℕ × ℕ) ↪ List Bool :=
   encProd F.G.encDesc (encProd encNat encNat)
 
-/-- Encoding of `KeyDesc F` as `(pub, q₁, q₂)`. -/
+/-- Encoding of `KeyDesc F` as `(pub, q₁, q₂)`: `pub` is framed by `F.G.encDesc`, `q₁` is framed
+by binary `encNat`, and `q₂` follows unframed in binary `encNat`. -/
 @[expose] def encKeyDesc (F : GroupFamily) : KeyDesc F ↪ List Bool :=
   ⟨fun kd => encProd F.G.encDesc (encProd encNat encNat) (kd.pub, kd.q₁, kd.q₂),
     (encProd F.G.encDesc (encProd encNat encNat)).injective.comp fun kd₁ kd₂ h => by

@@ -65,7 +65,7 @@ public section
 namespace Cslib.Crypto.BGN
 
 open Cslib.Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal
+open scoped ENNReal NNReal Cslib.Crypto.Encryption
 
 /-! ### Word-level encodings and public-key projections -/
 
@@ -352,22 +352,20 @@ adversary `adversary` and challenge bit `bit`. -/
   fun n d x => do
     let pk := encPK F (d, F.G.encode d x)
     let choice ← adversary.choose n pk
-    let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+    let m := if bit then choice.msg₁ else choice.msg₀
     let ct ← encrypt F n pk m
-    adversary.guess n (Encryption.ChoiceOut.state choice) ct
+    adversary.guess n choice.state ct
 
 /-- `sdDistinguisher` is uniform strict PPT whenever `adversary` is uniform strict PPT over
 `encNat`. -/
 theorem isPPT_sdDistinguisher {F : GroupFamily}
     {adversary : Encryption.AdversaryOf ℕ} (hA : adversary.IsPPT encNat) (bit : Bool) :
     (sdDistinguisher F adversary bit).IsPPT := by
-  have _ := hA.choose.on
+  have _ := hA.choose
   have _ := hA.guess
   have _ := isPPTOn_encrypt F
-  unfold SubgroupDecisionDistinguisher.IsPPT sdDistinguisher
   cases bit <;>
-    realize_ppt [encPK, Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁,
-      Encryption.ChoiceOut.state]
+    realize_ppt [SubgroupDecisionDistinguisher.IsPPT, sdDistinguisher, encPK]
 
 private theorem advantage_game_sdSubgroupExperiment_le (F : GroupFamily)
     (kd : KeyDesc F) (adversary : Encryption.AdversaryOf ℕ) (bit : Bool) (n : ℕ) :
@@ -379,9 +377,9 @@ private theorem advantage_game_sdSubgroupExperiment_le (F : GroupFamily)
         ProbComp.eval (do
           let choice ← adversary.choose n pk
           let m :=
-            if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+            if bit then choice.msg₁ else choice.msg₀
           let ct ← encrypt F n pk m
-          adversary.guess n (Encryption.ChoiceOut.state choice) ct))
+          adversary.guess n choice.state ct))
       (ProbComp.eval (sdSubgroupExperiment F kd
         (sdDistinguisher F adversary bit n kd.pub))) ≤ 1 / 2 ^ n := by
   rw [eval_sdSubgroupExperiment_eq_zmod_order]
@@ -390,24 +388,27 @@ private theorem advantage_game_sdSubgroupExperiment_le (F : GroupFamily)
       F.G.encode kd.pub ((a * (kd.q₂ : ZMod (F.G.order kd.pub))) • F.G.generator kd.pub))
     ProbComp.eval (do
       let choice ← adversary.choose n pk
-      let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+      let m := if bit then choice.msg₁ else choice.msg₀
       let ct ← encrypt F n pk m
-      adversary.guess n (Encryption.ChoiceOut.state choice) ct)
+      adversary.guess n choice.state ct)
   have h1 : (fun a : ℕ =>
       let hWord := F.G.smul (kd.pub, a * kd.q₂, F.G.encode kd.pub (F.G.generator kd.pub))
       let pk := encPK F (kd.pub, hWord)
       ProbComp.eval (do
         let choice ← adversary.choose n pk
-        let m := if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice
+        let m := if bit then choice.msg₁ else choice.msg₀
         let ct ← encrypt F n pk m
-        adversary.guess n (Encryption.ChoiceOut.state choice) ct)) =
+        adversary.guess n choice.state ct)) =
       fun a : ℕ => K (a : ZMod (F.G.order kd.pub)) := by
     funext a
     simp only [K, F.G.smul_encode, Nat.cast_mul]
-  rw [h1]
-  exact Game.advantage_bind_sampleModNat_natCast_le_of_le n
-    (encNat (F.G.order kd.pub)).length (F.G.order kd.pub)
-    (by rw [encNat_apply, Nat.size_eq_bits_len]; exact (Nat.lt_size_self _).le) K
+  have h2 : (fun a : ZMod (F.G.order kd.pub) =>
+      ProbComp.eval (sdDistinguisher F adversary bit n kd.pub
+        ((a * (kd.q₂ : ZMod (F.G.order kd.pub))) • F.G.generator kd.pub))) = K := by
+    funext a; rfl
+  rw [h1, h2]
+  simpa only [ZMod.natCast_zmod_val] using
+    Game.advantage_sampleModNat_zmod_le (F.G.order kd.pub) n (fun r => K (r : ZMod _))
 
 /-- **Hop 1**: replacing `keyGen`'s `sampleModNat` draw for `a` by the exact uniform subgroup
 challenge of `sdSubgroupGame` changes the advantage by at most `1 / 2 ^ n`. -/
@@ -434,7 +435,7 @@ private noncomputable def idealFullGame (F : GroupFamily)
         ((u : ZMod (F.G.order kd.pub)) • F.G.generator kd.pub))
       (ProbComp.eval (adversary.choose n pk)).bind fun choice =>
         (PMF.uniformOfFintype (ZMod (F.G.order kd.pub))).bind fun s =>
-          ProbComp.eval (adversary.guess n (Encryption.ChoiceOut.state choice)
+          ProbComp.eval (adversary.guess n choice.state
             (F.G.encode kd.pub (s • F.G.generator kd.pub)))
 
 private noncomputable def unitFullGame (F : GroupFamily)
@@ -469,10 +470,9 @@ private theorem advantage_unitFullGame_idealFullGame_le (F : GroupFamily)
   simp only [encrypt, pkDesc_encPK, pkH_encPK, encode_generator_pkDesc_encPK, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   let m : ZMod (F.G.order kd.pub) :=
-    ((if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice : ℕ) :
-      ZMod (F.G.order kd.pub))
+    ((if bit then choice.msg₁ else choice.msg₀ : ℕ) : ZMod (F.G.order kd.pub))
   let K : ZMod (F.G.order kd.pub) → Game := fun s =>
-    ProbComp.eval (adversary.guess n (Encryption.ChoiceOut.state choice)
+    ProbComp.eval (adversary.guess n choice.state
       (F.G.encode kd.pub (s • F.G.generator kd.pub)))
   have hrelabel :
       (PMF.uniformOfFintype (ZMod (F.G.order kd.pub))).bind (fun r => K (m + r * u)) =
@@ -482,19 +482,18 @@ private theorem advantage_unitFullGame_idealFullGame_le (F : GroupFamily)
       smul_eq_mul, mul_comm (u : ZMod (F.G.order kd.pub))]
   rw [← hrelabel]
   have hcongr : (fun r : ℕ =>
-      ProbComp.eval (adversary.guess n (Encryption.ChoiceOut.state choice)
-        (F.G.add (kd.pub, F.G.smul (kd.pub, if bit then Encryption.ChoiceOut.msg₁ choice
-          else Encryption.ChoiceOut.msg₀ choice, F.G.encode kd.pub (F.G.generator kd.pub)),
+      ProbComp.eval (adversary.guess n choice.state
+        (F.G.add (kd.pub, F.G.smul (kd.pub, if bit then choice.msg₁
+          else choice.msg₀, F.G.encode kd.pub (F.G.generator kd.pub)),
           F.G.smul (kd.pub, r, F.G.encode kd.pub
             ((u : ZMod (F.G.order kd.pub)) • F.G.generator kd.pub)))))) =
       fun r : ℕ => K (m + (r : ZMod (F.G.order kd.pub)) * u) := by
     funext r
     simp only [K, m, F.G.smul_encode, F.G.add_encode, smul_smul, ← add_smul]
   rw [hcongr]
-  exact Game.advantage_bind_sampleModNat_natCast_le_of_le n
-    (encNat (F.G.order kd.pub)).length (F.G.order kd.pub)
-    (by rw [encNat_apply, Nat.size_eq_bits_len]; exact (Nat.lt_size_self _).le)
-    (fun r => K (m + r * u))
+  simpa only [ZMod.natCast_zmod_val] using
+    Game.advantage_sampleModNat_zmod_le (F.G.order kd.pub) n
+      (fun r => K (m + (r : ZMod (F.G.order kd.pub)) * u))
 
 /-- **Hop 3**: in the full-group world, the distinguishing advantage between `bit = false` and
 `bit = true` is at most `10 / 2 ^ n` when both prime factors have at least `n` bits. -/
