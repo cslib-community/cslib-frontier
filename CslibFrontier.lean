@@ -1,6 +1,5 @@
 module  -- shake: keep-all --deprecated_module: ignore
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.WordTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.HaltingTime
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.Recurrence
 public import CslibFrontier.Crypto.Computational.DiscreteLog.GroupHash
@@ -8361,6 +8360,7 @@ public import CslibFrontier.Computability.Kolmogorov.SymmetryOfInformation
 public import CslibFrontier.Computability.Circuit.Fusion.Converse
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Rank
 public import CslibFrontier.Logics.FirstOrder.Operator.TransitiveClosure.Expressiveness
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.WordTape
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.ExpandSpec
 public import CslibFrontier.Computability.Communication.Forster
 public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.SetMultilinear.Circuit
