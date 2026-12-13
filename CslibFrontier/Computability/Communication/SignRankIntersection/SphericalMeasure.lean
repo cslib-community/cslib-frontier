@@ -15,8 +15,6 @@ public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.MeasureTheory.Measure.MeasureSpaceDef
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 
-import Mathlib.MeasureTheory.Integral.DominatedConvergence
-
 /-!
 # Uniform sphere measure, Gaussian polar decomposition, and spherical ring averaging
 
@@ -275,21 +273,16 @@ private theorem ringAvg_pair_disintegrate_sq_eq_zero (K : ℕ)
     fun t ht => by simp only [ψ, ht, ↓reduceIte]
   rw [hdis f g hf hg Cf Cg hCf0 hCf hCg, hdis g f hg hf Cg Cf hCg0 hCg hCf] at hFub
   have hcancel := mul_left_cancel₀ (gegenbauerNormConst_pos K).ne' hFub
-  have heq1 : ∫ t in (-1 : ℝ)..1,
-      (∫ x, ∫ h, ψ ⟪x, ringStep t x h⟫ * (f x * g (ringStep t x h))
-        ∂stdGaussian E ∂sphereMeasure d) * (1 - t ^ 2) ^ K =
-    ∫ t in (-1 : ℝ)..1, (M₁ t - M₂ t) * M₁ t * (1 - t ^ 2) ^ K :=
+  have heq_fn (a b : E → ℝ) :
+      ∫ t in (-1 : ℝ)..1,
+          (∫ x, ∫ h, ψ ⟪x, ringStep t x h⟫ * (a x * b (ringStep t x h))
+            ∂stdGaussian E ∂sphereMeasure d) * (1 - t ^ 2) ^ K =
+        ∫ t in (-1 : ℝ)..1,
+          (M₁ t - M₂ t) * (∫ x, a x * ringAvg t b x ∂sphereMeasure d) * (1 - t ^ 2) ^ K :=
     intervalIntegral.integral_congr fun t ht => by
       rw [Set.uIcc_of_le (by norm_num)] at ht
-      rw [ringAvg_pair_step_integral K f g ψ (fun u => M₁ u - M₂ u) hψ_eq t ht]
-  have heq2 : ∫ t in (-1 : ℝ)..1,
-      (∫ x, ∫ h, ψ ⟪x, ringStep t x h⟫ * (g x * f (ringStep t x h))
-        ∂stdGaussian E ∂sphereMeasure d) * (1 - t ^ 2) ^ K =
-    ∫ t in (-1 : ℝ)..1, (M₁ t - M₂ t) * M₂ t * (1 - t ^ 2) ^ K :=
-    intervalIntegral.integral_congr fun t ht => by
-      rw [Set.uIcc_of_le (by norm_num)] at ht
-      rw [ringAvg_pair_step_integral K g f ψ (fun u => M₁ u - M₂ u) hψ_eq t ht]
-  rw [heq1, heq2] at hcancel
+      rw [ringAvg_pair_step_integral K a b ψ (fun u => M₁ u - M₂ u) hψ_eq t ht]
+  rw [heq_fn f g, heq_fn g f] at hcancel
   have hcont_M₁ : ContinuousOn M₁ (Icc (-1) 1) :=
     ringAvg_pair_continuousOn f g hf hg ⟨Cf, hCf⟩ ⟨Cg, hCg⟩
   have hcont_M₂ : ContinuousOn M₂ (Icc (-1) 1) :=
@@ -359,6 +352,20 @@ private theorem ringStep_pair_integral_eq_of_continuous (K : ℕ) {s : ℝ} (hs 
   simp_rw [integral_const_mul, integral_mul_const]
   exact ringAvg_symm_of_continuous K hs f g hf hg ⟨Cf, hCf⟩ ⟨Cg, hCg⟩
 
+private theorem integral_complex_pair_split {α : Type*} [MeasurableSpace α] {ν : Measure α}
+    {f₁ f₂ g₁ g₂ : α → ℝ}
+    (h₁₁ : Integrable (fun a => f₁ a * f₂ a) ν) (h₂₂ : Integrable (fun a => g₁ a * g₂ a) ν)
+    (h₁₂ : Integrable (fun a => f₁ a * g₂ a) ν) (h₂₁ : Integrable (fun a => g₁ a * f₂ a) ν) :
+    ∫ a, ((f₁ a * f₂ a - g₁ a * g₂ a : ℝ) : ℂ) +
+        ((f₁ a * g₂ a + g₁ a * f₂ a : ℝ) : ℂ) * Complex.I ∂ν =
+      ((∫ a, f₁ a * f₂ a ∂ν - ∫ a, g₁ a * g₂ a ∂ν : ℝ) : ℂ) +
+        ((∫ a, f₁ a * g₂ a ∂ν + ∫ a, g₁ a * f₂ a ∂ν : ℝ) : ℂ) * Complex.I := by
+  have hre : Integrable (fun a => ((f₁ a * f₂ a - g₁ a * g₂ a : ℝ) : ℂ)) ν := (h₁₁.sub h₂₂).ofReal
+  have him : Integrable (fun a => ((f₁ a * g₂ a + g₁ a * f₂ a : ℝ) : ℂ) * Complex.I) ν :=
+    (h₁₂.add h₂₁).ofReal.mul_const Complex.I
+  rw [integral_add hre him, integral_mul_const, integral_complex_ofReal, integral_complex_ofReal,
+    integral_sub h₁₁ h₂₂, integral_add h₁₂ h₂₁]
+
 private theorem ringStep_charFunDual_re_im_eq (K : ℕ) {s : ℝ} (hs : s ∈ Icc (-1 : ℝ) 1)
     (t₁ t₂ : EuclideanSpace ℝ (Fin (2 * K + 3))) :
     let E := EuclideanSpace ℝ (Fin (2 * K + 3))
@@ -376,7 +383,6 @@ private theorem ringStep_charFunDual_re_im_eq (K : ℕ) {s : ℝ} (hs : s ∈ Ic
             Real.sin ⟪t₁, ringStep s p.1 p.2⟫ * Real.cos ⟪t₂, p.1⟫ : ℝ) : ℂ) * Complex.I
         ∂ν := by
   let E := EuclideanSpace ℝ (Fin (2 * K + 3))
-  let ν := (sphereMeasure (2 * K + 3)).prod (stdGaussian E)
   have hc (t : E) : Continuous (fun x : E => Real.cos ⟪t, x⟫) :=
     Real.continuous_cos.comp (continuous_const.inner continuous_id)
   have hs_cont (t : E) : Continuous (fun x : E => Real.sin ⟪t, x⟫) :=
@@ -398,29 +404,19 @@ private theorem ringStep_charFunDual_re_im_eq (K : ℕ) {s : ℝ} (hs : s ∈ Ic
     (fun _ => Real.abs_cos_le_one _) (fun _ => Real.abs_sin_le_one _)
   have h1sc := integrable_ringStep_mul s (hs_cont t₁).measurable (hc t₂).measurable zero_le_one
     (fun _ => Real.abs_sin_le_one _) (fun _ => Real.abs_cos_le_one _)
-  have hre1 : Integrable (fun p : E × E =>
-      ((Real.cos ⟪t₁, p.1⟫ * Real.cos ⟪t₂, ringStep s p.1 p.2⟫ -
-          Real.sin ⟪t₁, p.1⟫ * Real.sin ⟪t₂, ringStep s p.1 p.2⟫ : ℝ) : ℂ)) ν :=
-    (h1cc.1.sub h1ss.1).ofReal
-  have him1 : Integrable (fun p : E × E =>
-      ((Real.cos ⟪t₁, p.1⟫ * Real.sin ⟪t₂, ringStep s p.1 p.2⟫ +
-          Real.sin ⟪t₁, p.1⟫ * Real.cos ⟪t₂, ringStep s p.1 p.2⟫ : ℝ) : ℂ) * Complex.I) ν :=
-    (h1cs.1.add h1sc.1).ofReal.mul_const Complex.I
-  have hre2 : Integrable (fun p : E × E =>
-      ((Real.cos ⟪t₁, ringStep s p.1 p.2⟫ * Real.cos ⟪t₂, p.1⟫ -
-          Real.sin ⟪t₁, ringStep s p.1 p.2⟫ * Real.sin ⟪t₂, p.1⟫ : ℝ) : ℂ)) ν :=
-    (h1cc.2.sub h1ss.2).ofReal
-  have him2 : Integrable (fun p : E × E =>
-      ((Real.cos ⟪t₁, ringStep s p.1 p.2⟫ * Real.sin ⟪t₂, p.1⟫ +
-          Real.sin ⟪t₁, ringStep s p.1 p.2⟫ * Real.cos ⟪t₂, p.1⟫ : ℝ) : ℂ) * Complex.I) ν :=
-    (h1cs.2.add h1sc.2).ofReal.mul_const Complex.I
   dsimp only
-  rw [integral_add hre1 him1, integral_add hre2 him2,
-    integral_mul_const, integral_mul_const,
-    integral_complex_ofReal, integral_complex_ofReal,
-    integral_complex_ofReal, integral_complex_ofReal,
-    integral_sub h1cc.1 h1ss.1, integral_sub h1cc.2 h1ss.2,
-    integral_add h1cs.1 h1sc.1, integral_add h1cs.2 h1sc.2, hcc, hss, hcs, hsc]
+  rw [integral_complex_pair_split h1cc.1 h1ss.1 h1cs.1 h1sc.1,
+    integral_complex_pair_split h1cc.2 h1ss.2 h1cs.2 h1sc.2, hcc, hss, hcs, hsc]
+
+private theorem measurable_ringStep_left {d : ℕ} (s : ℝ) :
+    Measurable (fun p : EuclideanSpace ℝ (Fin d) × EuclideanSpace ℝ (Fin d) =>
+      (p.1, ringStep s p.1 p.2)) :=
+  measurable_fst.prodMk (measurable_ringStep.comp (measurable_const.prodMk measurable_id))
+
+private theorem measurable_ringStep_right {d : ℕ} (s : ℝ) :
+    Measurable (fun p : EuclideanSpace ℝ (Fin d) × EuclideanSpace ℝ (Fin d) =>
+      (ringStep s p.1 p.2, p.1)) :=
+  (measurable_ringStep.comp (measurable_const.prodMk measurable_id)).prodMk measurable_fst
 
 private theorem ringStep_charFunDual_eq (K : ℕ) {s : ℝ} (hs : s ∈ Icc (-1 : ℝ) 1)
     (L : StrongDual ℝ (EuclideanSpace ℝ (Fin (2 * K + 3)) × EuclideanSpace ℝ (Fin (2 * K + 3)))) :
@@ -440,22 +436,14 @@ private theorem ringStep_charFunDual_eq (K : ℕ) {s : ℝ} (hs : s ∈ Icc (-1 
     have hsplit : (x, y) = (x, (0 : E)) + ((0 : E), y) := by
       ext <;> simp
     rw [hsplit, map_add]
-    have h1 : L (x, 0) = L₁ x := rfl
-    have h2 : L (0, y) = L₂ y := rfl
-    rw [h1, h2]
-    have ht1 : ⟪t₁, x⟫ = L₁ x := by simp [t₁]
-    have ht2 : ⟪t₂, y⟫ = L₂ y := by simp [t₂]
-    rw [ht1, ht2]
-  have hmp1 : Measurable (fun p : E × E => (p.1, ringStep s p.1 p.2)) :=
-    measurable_fst.prodMk (measurable_ringStep.comp (measurable_const.prodMk measurable_id))
-  have hmp2 : Measurable (fun p : E × E => (ringStep s p.1 p.2, p.1)) :=
-    (measurable_ringStep.comp (measurable_const.prodMk measurable_id)).prodMk measurable_fst
+    change L₁ x + L₂ y = _
+    simp [t₁, t₂]
   have hchar_cont : Continuous (fun x : E × E => Complex.exp ((L x : ℝ) * Complex.I)) :=
     Complex.continuous_exp.comp
       ((Complex.continuous_ofReal.comp L.continuous).mul continuous_const)
   rw [charFunDual_apply, charFunDual_apply,
-    integral_map hmp1.aemeasurable hchar_cont.aestronglyMeasurable,
-    integral_map hmp2.aemeasurable hchar_cont.aestronglyMeasurable]
+    integral_map (measurable_ringStep_left s).aemeasurable hchar_cont.aestronglyMeasurable,
+    integral_map (measurable_ringStep_right s).aemeasurable hchar_cont.aestronglyMeasurable]
   have hexp_split (x y : E) :
       Complex.exp ((L (x, y) : ℝ) * Complex.I) =
         ((Real.cos ⟪t₁, x⟫ * Real.cos ⟪t₂, y⟫ - Real.sin ⟪t₁, x⟫ * Real.sin ⟪t₂, y⟫ : ℝ) : ℂ) +
@@ -488,13 +476,8 @@ theorem ringStep_map_eq_sphereMeasure (K : ℕ) {s : ℝ} (hs : s ∈ Icc (-1 : 
         (fun p => ringStep s p.1 p.2) =
       sphereMeasure (2 * K + 3) := by
   have hsym := congr_arg (Measure.map Prod.fst) (ringStep_joint_symm K hs)
-  have hmp1 : Measurable (fun p : EuclideanSpace ℝ (Fin (2 * K + 3)) ×
-      EuclideanSpace ℝ (Fin (2 * K + 3)) => (p.1, ringStep s p.1 p.2)) :=
-    measurable_fst.prodMk (measurable_ringStep.comp (measurable_const.prodMk measurable_id))
-  have hmp2 : Measurable (fun p : EuclideanSpace ℝ (Fin (2 * K + 3)) ×
-      EuclideanSpace ℝ (Fin (2 * K + 3)) => (ringStep s p.1 p.2, p.1)) :=
-    (measurable_ringStep.comp (measurable_const.prodMk measurable_id)).prodMk measurable_fst
-  rw [Measure.map_map measurable_fst hmp1, Measure.map_map measurable_fst hmp2] at hsym
+  rw [Measure.map_map measurable_fst (measurable_ringStep_left s),
+    Measure.map_map measurable_fst (measurable_ringStep_right s)] at hsym
   have hfst : ((sphereMeasure (2 * K + 3)).prod
       (stdGaussian (EuclideanSpace ℝ (Fin (2 * K + 3))))).map Prod.fst =
       sphereMeasure (2 * K + 3) := by
@@ -511,15 +494,11 @@ theorem integral_sphereMeasure_ringAvg_symm (K : ℕ) {s : ℝ} (hs : s ∈ Icc 
   obtain ⟨Cg, hCg⟩ := hgb
   have hCf0 : 0 ≤ Cf := (abs_nonneg _).trans (hCf 0)
   let E := EuclideanSpace ℝ (Fin (2 * K + 3))
-  have hmp1 : Measurable (fun p : E × E => (p.1, ringStep s p.1 p.2)) :=
-    measurable_fst.prodMk (measurable_ringStep.comp (measurable_const.prodMk measurable_id))
-  have hmp2 : Measurable (fun p : E × E => (ringStep s p.1 p.2, p.1)) :=
-    (measurable_ringStep.comp (measurable_const.prodMk measurable_id)).prodMk measurable_fst
   have hfg_m : Measurable (fun q : E × E => f q.1 * g q.2) :=
     (hf.comp measurable_fst).mul (hg.comp measurable_snd)
   have heq := congr_arg (fun ν => ∫ q : E × E, f q.1 * g q.2 ∂ν) (ringStep_joint_symm K hs)
-  rw [integral_map hmp1.aemeasurable hfg_m.aestronglyMeasurable,
-    integral_map hmp2.aemeasurable hfg_m.aestronglyMeasurable] at heq
+  rw [integral_map (measurable_ringStep_left s).aemeasurable hfg_m.aestronglyMeasurable,
+    integral_map (measurable_ringStep_right s).aemeasurable hfg_m.aestronglyMeasurable] at heq
   dsimp only at heq
   have ⟨hint1, hint2⟩ := integrable_ringStep_mul s hf hg hCf0 hCf hCg
   rw [integral_prod _ hint1, integral_prod _ hint2] at heq

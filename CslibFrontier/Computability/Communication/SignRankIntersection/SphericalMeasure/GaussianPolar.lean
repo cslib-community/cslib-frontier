@@ -14,10 +14,7 @@ public import Mathlib.MeasureTheory.Measure.MeasureSpaceDef
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
-import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.MeasureTheory.Constructions.HaarToSphere
-import Mathlib.MeasureTheory.Integral.Pi
-import Mathlib.MeasureTheory.Measure.Haar.InnerProductSpace
 
 /-!
 # Uniform sphere measure, Gaussian polar decomposition, and Gegenbauer normalizing constant
@@ -246,33 +243,49 @@ theorem stdGaussian_eq_withDensity (d : ℕ) :
     (MeasurableEquiv.toLp 2 (Fin d → ℝ)).measurableEmbedding f s
   exact h1
 
+private instance nontrivial_euclideanSpace_succ (m : ℕ) :
+    Nontrivial (EuclideanSpace ℝ (Fin (m + 1))) :=
+  ⟨⟨EuclideanSpace.single 0 1, 0, fun h0 => by
+    simpa using congr_fun (congr_arg WithLp.ofLp h0) 0⟩⟩
+
+private noncomputable def polarMap (m : ℕ)
+    (p : Metric.sphere (0 : EuclideanSpace ℝ (Fin (m + 1))) 1 × Set.Ioi (0 : ℝ)) :
+    EuclideanSpace ℝ (Fin (m + 1)) :=
+  (homeomorphUnitSphereProd (EuclideanSpace ℝ (Fin (m + 1)))).symm p
+
+private theorem measurable_polarMap (m : ℕ) : Measurable (polarMap m) :=
+  measurable_subtypeVal.comp
+    (homeomorphUnitSphereProd (EuclideanSpace ℝ (Fin (m + 1)))).symm.continuous.measurable
+
+private theorem norm_polarMap (m : ℕ)
+    (p : Metric.sphere (0 : EuclideanSpace ℝ (Fin (m + 1))) 1 × Set.Ioi (0 : ℝ)) :
+    ‖polarMap m p‖ = p.2.val := by
+  simp [polarMap, homeomorphUnitSphereProd, norm_smul, abs_of_pos p.2.property.out]
+
+private theorem normalizeVec_polarMap (m : ℕ)
+    (p : Metric.sphere (0 : EuclideanSpace ℝ (Fin (m + 1))) 1 × Set.Ioi (0 : ℝ)) :
+    normalizeVec (polarMap m p) = p.1.val := by
+  simp [polarMap, homeomorphUnitSphereProd, normalizeVec, norm_smul, abs_of_pos p.2.property.out,
+    smul_smul, inv_mul_cancel₀ p.2.property.out.ne']
+
 private theorem stdGaussian_eq_map_toSphere_prod_withDensity (m : ℕ) :
     stdGaussian (EuclideanSpace ℝ (Fin (m + 1))) =
       (((volume : Measure (EuclideanSpace ℝ (Fin (m + 1)))).toSphere).prod
         ((Measure.volumeIoiPow m).withDensity fun r =>
           ENNReal.ofReal ((√(2 * π))⁻¹ ^ (m + 1) * Real.exp (-r.val ^ 2 / 2)))).map
-        (Subtype.val ∘ (homeomorphUnitSphereProd (EuclideanSpace ℝ (Fin (m + 1)))).symm) := by
+        (polarMap m) := by
   let E := EuclideanSpace ℝ (Fin (m + 1))
-  have : Nontrivial E :=
-    ⟨⟨EuclideanSpace.single 0 1, 0, fun h0 => by
-      simpa using congr_fun (congr_arg WithLp.ofLp h0) 0⟩⟩
   let ρ : ℝ → ℝ≥0∞ := fun r => ENNReal.ofReal ((√(2 * π))⁻¹ ^ (m + 1) * Real.exp (-r ^ 2 / 2))
   have hρ : Measurable ρ := ENNReal.continuous_ofReal.measurable.comp (by fun_prop)
   let μS : Measure (Metric.sphere (0 : E) 1) := (volume : Measure E).toSphere
   let μR : Measure (Set.Ioi (0 : ℝ)) := Measure.volumeIoiPow m
   let νR : Measure (Set.Ioi (0 : ℝ)) := μR.withDensity (fun r => ρ r.val)
-  let φ : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ) → E :=
-    Subtype.val ∘ (homeomorphUnitSphereProd E).symm
-  have hφ_meas : Measurable φ :=
-    measurable_subtypeVal.comp (homeomorphUnitSphereProd E).symm.continuous.measurable
-  have hφ_norm (p : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ)) : ‖φ p‖ = p.2.val := by
-    simp [φ, homeomorphUnitSphereProd, norm_smul, abs_of_pos p.2.property.out]
   have hmp := (show Module.finrank ℝ E - 1 = m by simp [E]) ▸
     (volume : Measure E).measurePreserving_homeomorphUnitSphereProd
-  have hφ_vol : (μS.prod μR).map φ = volume := by
+  have hφ_vol : (μS.prod μR).map (polarMap m) = volume := by
     have hsymm : (μS.prod μR).map (homeomorphUnitSphereProd E).symm = volume.comap Subtype.val :=
       (hmp.symm (homeomorphUnitSphereProd E).toMeasurableEquiv).map_eq
-    rw [show φ = Subtype.val ∘ (homeomorphUnitSphereProd E).symm from rfl,
+    rw [show polarMap m = Subtype.val ∘ (homeomorphUnitSphereProd E).symm from rfl,
       ← Measure.map_map measurable_subtypeVal
         (homeomorphUnitSphereProd E).symm.continuous.measurable,
       hsymm, (MeasurableEmbedding.subtypeVal (measurableSet_singleton (0 : E)).compl).map_comap,
@@ -280,11 +293,11 @@ private theorem stdGaussian_eq_map_toSphere_prod_withDensity (m : ℕ) :
   rw [show μS.prod νR = (μS.prod μR).withDensity (fun p => ρ p.2.val) from
     prod_withDensity_right (hρ.comp measurable_subtypeVal), stdGaussian_eq_withDensity (m + 1)]
   ext s hs
-  rw [withDensity_apply _ hs, Measure.map_apply hφ_meas hs, withDensity_apply _ (hφ_meas hs),
-    ← hφ_vol]
-  change ∫⁻ x in s, (ρ ∘ norm) x ∂(μS.prod μR).map φ = _
-  rw [setLIntegral_map hs (hρ.comp continuous_norm.measurable) hφ_meas]
-  exact setLIntegral_congr_fun (hφ_meas hs) fun p _ => by simp [hφ_norm p]
+  rw [withDensity_apply _ hs, Measure.map_apply (measurable_polarMap m) hs,
+    withDensity_apply _ ((measurable_polarMap m) hs), ← hφ_vol]
+  change ∫⁻ x in s, (ρ ∘ norm) x ∂(μS.prod μR).map (polarMap m) = _
+  rw [setLIntegral_map hs (hρ.comp continuous_norm.measurable) (measurable_polarMap m)]
+  exact setLIntegral_congr_fun ((measurable_polarMap m) hs) fun p _ => by simp [norm_polarMap m p]
 
 private theorem stdGaussian_map_norm_eq_withDensity (m : ℕ)
     (νR : Measure (Set.Ioi (0 : ℝ)))
@@ -334,56 +347,47 @@ theorem stdGaussian_polar_factor (m : ℕ) :
       c • (volume.restrict (Set.Ioi (0 : ℝ))).withDensity
         (fun r => ENNReal.ofReal (r ^ m * Real.exp (-r ^ 2 / 2))) := by
   let E := EuclideanSpace ℝ (Fin (m + 1))
-  have : Nontrivial E :=
-    ⟨⟨EuclideanSpace.single 0 1, 0, fun h0 => by
-      simpa using congr_fun (congr_arg WithLp.ofLp h0) 0⟩⟩
   let μS : Measure (Metric.sphere (0 : E) 1) := (volume : Measure E).toSphere
   let νR : Measure (Set.Ioi (0 : ℝ)) := (Measure.volumeIoiPow m).withDensity fun r =>
     ENNReal.ofReal ((√(2 * π))⁻¹ ^ (m + 1) * Real.exp (-r.val ^ 2 / 2))
-  let φ : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ) → E :=
-    Subtype.val ∘ (homeomorphUnitSphereProd E).symm
-  have hφ_meas : Measurable φ :=
-    measurable_subtypeVal.comp (homeomorphUnitSphereProd E).symm.continuous.measurable
-  have hφ_norm (p : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ)) : ‖φ p‖ = p.2.val := by
-    simp [φ, homeomorphUnitSphereProd, norm_smul, abs_of_pos p.2.property.out]
-  have hφ_dir (p : Metric.sphere (0 : E) 1 × Set.Ioi (0 : ℝ)) : normalizeVec (φ p) = p.1.val := by
-    simp [φ, homeomorphUnitSphereProd, normalizeVec, norm_smul, abs_of_pos p.2.property.out,
-      smul_smul, inv_mul_cancel₀ p.2.property.out.ne']
-  have hstd : stdGaussian E = (μS.prod νR).map φ :=
+  have hstd : stdGaussian E = (μS.prod νR).map (polarMap m) :=
     stdGaussian_eq_map_toSphere_prod_withDensity m
   have hcS0 : μS Set.univ ≠ 0 :=
     mt Measure.measure_univ_eq_zero.mp (Measure.toSphere_ne_zero (μ := (volume : Measure E)))
   have hcSt : μS Set.univ ≠ ⊤ := measure_ne_top μS Set.univ
   have hprod_one : μS Set.univ * νR Set.univ = 1 := by
-    simpa [hstd, Measure.map_apply hφ_meas .univ, ← univ_prod_univ, Measure.prod_prod] using
-      (measure_univ : (stdGaussian E) Set.univ = 1)
+    simpa [hstd, Measure.map_apply (measurable_polarMap m) .univ, ← univ_prod_univ,
+      Measure.prod_prod] using (measure_univ : (stdGaussian E) Set.univ = 1)
   let μS₁ : Measure (Metric.sphere (0 : E) 1) := (μS Set.univ)⁻¹ • μS
   let νR₁ : Measure (Set.Ioi (0 : ℝ)) := (μS Set.univ) • νR
   have : IsProbabilityMeasure μS₁ := ⟨by simp [μS₁, ENNReal.inv_mul_cancel hcS0 hcSt]⟩
   have : IsProbabilityMeasure νR₁ := ⟨by simp [νR₁, hprod_one]⟩
-  have hstd₁ : stdGaussian E = (μS₁.prod νR₁).map φ := by
+  have hstd₁ : stdGaussian E = (μS₁.prod νR₁).map (polarMap m) := by
     rw [hstd, Measure.prod_smul_left, Measure.prod_smul_right, smul_smul,
       ENNReal.inv_mul_cancel hcS0 hcSt, one_smul]
   have hsph : sphereMeasure (m + 1) = μS₁.map Subtype.val := by
-    rw [sphereMeasure, hstd₁, Measure.map_map (measurable_normalizeVec (m + 1)) hφ_meas,
-      show normalizeVec ∘ φ = Subtype.val ∘ Prod.fst from funext hφ_dir,
+    rw [sphereMeasure, hstd₁, Measure.map_map (measurable_normalizeVec (m + 1))
+        (measurable_polarMap m),
+      show normalizeVec ∘ polarMap m = Subtype.val ∘ Prod.fst from funext (normalizeVec_polarMap m),
       ← Measure.map_map measurable_subtypeVal measurable_fst, Measure.map_fst_prod, measure_univ,
       one_smul]
   have hrad : (stdGaussian E).map norm = νR₁.map Subtype.val := by
-    rw [hstd₁, Measure.map_map continuous_norm.measurable hφ_meas,
-      show norm ∘ φ = Subtype.val ∘ Prod.snd from funext hφ_norm,
+    rw [hstd₁, Measure.map_map continuous_norm.measurable (measurable_polarMap m),
+      show norm ∘ polarMap m = Subtype.val ∘ Prod.snd from funext (norm_polarMap m),
       ← Measure.map_map measurable_subtypeVal measurable_snd, Measure.map_snd_prod, measure_univ,
       one_smul]
   refine ⟨?_, μS Set.univ * ENNReal.ofReal ((√(2 * π))⁻¹ ^ (m + 1)),
     stdGaussian_map_norm_eq_withDensity m νR rfl (μS Set.univ) hrad⟩
   rw [hsph, hrad, hstd₁, Measure.map_prod_map _ _ measurable_subtypeVal measurable_subtypeVal,
     ← Measure.prod_swap,
-    Measure.map_map (continuous_norm.measurable.prodMk (measurable_normalizeVec (m + 1))) hφ_meas,
+    Measure.map_map (continuous_norm.measurable.prodMk (measurable_normalizeVec (m + 1)))
+      (measurable_polarMap m),
     Measure.map_map
-      ((continuous_norm.measurable.prodMk (measurable_normalizeVec (m + 1))).comp hφ_meas)
+      ((continuous_norm.measurable.prodMk (measurable_normalizeVec (m + 1))).comp
+        (measurable_polarMap m))
       measurable_swap]
   congr 1
-  exact funext fun p => Prod.ext (hφ_norm p.swap) (hφ_dir p.swap)
+  exact funext fun p => Prod.ext (norm_polarMap m p.swap) (normalizeVec_polarMap m p.swap)
 
 /-- Independence of direction `normalizeVec x` and radius `‖x‖` under `stdGaussian`. -/
 theorem integral_stdGaussian_normalize_norm {d : ℕ} (hd : 1 ≤ d)
