@@ -333,8 +333,8 @@ theorem maxField_uniform :
     rw [ite_eq_right (by simp [hm]), hspec]
     simp only [encFieldSpec, encSigma_apply, encVectorFieldFormula, encList_encExpr_eq,
       maxFieldTokCode, encBits_apply, Function.Embedding.coeFn_mk]
-    refine congrArg (fun xs => delimit (encUnary m) ++ delimit (encUnary m) ++
-        encList (encList encExprToken) xs) ?_
+    refine congrArg (fun xs => delimit (encUnary m) ++ (delimit (encUnary m) ++
+        encList (encList encExprToken) xs)) ?_
     refine List.ext_getElem (by simp) fun i hi₁ _ => ?_
     have hi : i < m := by simpa using hi₁
     simp only [List.getElem_map, List.getElem_ofFn, List.getElem_range]
@@ -680,9 +680,10 @@ private def LayeredTCSpec.toCircuit {D : ℕ} (S : LayeredTCSpec D) (n : ℕ) :
 private theorem LayeredTCSpec.toCircuit_lines {D : ℕ} (S : LayeredTCSpec D) (n : ℕ)
     (g : Fin (S.toCircuit n).size) :
     (S.toCircuit n).program.lines g =
-      Line.mapWires (Wire.castLE (show g.val ≤ S.numG n from g.isLt.le))
-        ⟨S.op n g.val, fun j => Wire.ofNat (S.wireAt n g.val j.val)
-          (S.wireAt_lt n ⟨g.val, g.isLt⟩ j)⟩ := by
+      (⟨S.op n g.val, fun j => Wire.ofNat (S.wireAt n g.val j.val)
+        (S.wireAt_lt n ⟨g.val, g.isLt⟩ j)⟩ :
+          Line Unbounded.extSignature n g.val).mapWires
+        (Wire.castLE (show g.val ≤ S.numG n from g.isLt.le)) := by
   cases g with
   | mk gv hgv =>
     have hgv' : gv < S.numG n := hgv
@@ -746,7 +747,7 @@ private theorem LayeredTCSpec.depths_le_layer {D : ℕ} (S : LayeredTCSpec D) (n
         have hltg : S.wireAt n g j.val - n < g := by omega
         have hlay : S.layer n (S.wireAt n g j.val - n) < S.layer n g := S.wire_layer_lt n k j hge
         exact (ih (S.wireAt n g j.val - n) hltg (hltg.trans hg)).trans (by omega)
-    omega
+    exact (Nat.add_le_add_right hsup 1).trans (by omega)
 
 private theorem LayeredTCSpec.depth_le {D : ℕ} (S : LayeredTCSpec D) (n : ℕ) :
     (S.toCircuit n).depth ≤ D := by
@@ -1135,7 +1136,7 @@ private theorem isTerm1_delimit_append {w rest : List Bool} (_hw : w ≠ []) :
       simp only [uBit, show dw.length ≠ 0 by omega, ↓reduceIte, List.getD_eq_getElem?_getD]
       rw [List.getElem?_append_left (by omega), List.getElem?_eq_getElem (by omega),
         Option.getD_some]
-      simp only [dw, delimit_eq_ofFn_bits, List.getElem_ofFn, length_delimit,
+      simp only [dw, delimit_eq_ofFn_bits, List.getElem_ofFn, List.length_ofFn,
         show 2 * w.length + 1 - 1 = 2 * w.length by omega, ↓reduceIte]
     refine ⟨by omega, by simp, hdw_end, q, hq_lt, hqf, fun r hqr hrdw => ?_, by omega⟩
     by_contra hr
@@ -1199,7 +1200,7 @@ private theorem rat_inv_natCast_num_den {m : ℕ} (hm : 0 < m) :
     rw [Rat.mul_def', Rat.mkRat_eq_divInt]
     change Rat.divInt (1 * (m : ℚ).num) (m * (m : ℚ).den) = 1
     simp only [Rat.num_natCast, Rat.den_natCast, one_mul, Rat.divInt_eq_div,
-      Int.cast_mul, Int.cast_natCast, Nat.cast_one, mul_one]
+      Int.cast_natCast, Nat.cast_one, mul_one]
     exact div_self ((Nat.cast_ne_zero (R := ℚ)).mpr hm.ne')
   have hEq : (m : ℚ)⁻¹ = r := (eq_inv_of_mul_eq_one_left hmul).symm
   exact ⟨congrArg Rat.num hEq, congrArg Rat.den hEq⟩
@@ -1269,7 +1270,7 @@ private structure GateLayer (selfL : ℕ) where
   wire : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
   hop_eq : ∀ N a b c d, (op N a b c d).toNat = opNum N a b c d
   har_eq : ∀ N a b c d, (op N a b c d).arity = arity N a b c d
-  har_bound : ∀ N a b c d, (op N a b c d).arity ≤ 2 * N + 2
+  har_bound : ∀ N a b c d, (op N a b c d).arity ≤ 2 * N + 5
   hwires : ∀ N a b c d j, a < N + 4 → b < N + 4 → c < N + 4 → d < N + 4 →
     j < (op N a b c d).arity →
     wire N a b c d j < N ∨
@@ -1321,6 +1322,13 @@ private theorem lt_extArity_elim {op : Unbounded.ExtOp} {j : ℕ} (hj : j < op.a
     cases op <;> simp only [Unbounded.ExtOp.arity, Unbounded.Op.arity] at hj <;> omega
   | gate m =>
     simp only [Unbounded.ExtOp.arity] at hj; exact hj
+
+private theorem hwires_wire4 {N selfL l' a' b' c' d' : ℕ}
+    (hl : l' < selfL) (ha : a' < N + 4) (hb : b' < N + 4) (hc : c' < N + 4) (hd : d' < N + 4) :
+    wire4 N l' a' b' c' d' < N ∨
+      ∃ l a b c d, l < selfL ∧ a < N + 4 ∧ b < N + 4 ∧ c < N + 4 ∧ d < N + 4 ∧
+        wire4 N l' a' b' c' d' = wire4 N l a b c d :=
+  Or.inr ⟨l', a', b', c', d', hl, ha, hb, hc, hd, rfl⟩
 
 private def layer0 : GateLayer 0 where
   op N a b _ _ :=
@@ -1453,7 +1461,7 @@ private def layer1 : GateLayer 1 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   har := by space
   hwire := by space [negInputW, wire4, pack4, stride4]
@@ -1507,7 +1515,7 @@ private def layer2 : GateLayer 2 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   har := by space
   hwire := by space [constFalseW, wire4, pack4, stride4]
@@ -1572,7 +1580,7 @@ private def layer3 : GateLayer 3 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   har := by space
   hwire := by space [constTrueW, constFalseW, wire4, pack4, stride4]
@@ -1644,7 +1652,7 @@ private def layer4 : GateLayer 4 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   har := by space
   hwire := by space [negInputW, wire4, pack4, stride4]
@@ -1722,7 +1730,7 @@ private def layer5 : GateLayer 5 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   har := by space
   hwire := by space [negInputW, constTrueW, wire4, pack4, stride4]
@@ -1833,7 +1841,7 @@ private def layer6 : GateLayer 6 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   har := by space
   hwire := by space [constFalseW, wire4, pack4, stride4]
@@ -1909,14 +1917,35 @@ private def layer7 : GateLayer 7 where
     simp [h0, h1, h2, h3]
   har_bound N a b c d := by apply extArity_le; split_ifs <;> omega
   hwires N a b c d j _ _ _ _ hj := by
-    split_ifs at hj
-    all_goals
-      replace hj := lt_extArity_elim hj
-      first
-      | (left; omega)
-      | (split_ifs <;> first
-          | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+    dsimp only at hj ⊢
+    by_cases h0 : a = 0
+    · subst h0; rw [ite_eq_left rfl] at hj ⊢
+      split_ifs at hj <;> replace hj := lt_extArity_elim hj
+      · split_ifs <;> apply hwires_wire4 <;> omega
+      all_goals omega
+    by_cases h1 : a = 1
+    · subst h1; rw [ite_eq_right (by decide), ite_eq_left rfl] at hj ⊢
+      split_ifs at hj <;> replace hj := lt_extArity_elim hj
+      · split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega)
+      · omega
+    by_cases h2 : a = 2
+    · subst h2; rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_left rfl] at hj ⊢
+      split_ifs at hj <;> replace hj := lt_extArity_elim hj
+      · split_ifs <;> first | (left; omega) | (apply hwires_wire4 <;> omega)
+      all_goals omega
+    by_cases h3 : a = 3
+    · subst h3
+      rw [ite_eq_right (by decide), ite_eq_right (by decide), ite_eq_right (by decide)] at hj ⊢
+      rw [ite_eq_left rfl] at hj
+      split_ifs at hj <;> replace hj := lt_extArity_elim hj
+      · split_ifs <;> apply hwires_wire4 <;> omega
+      all_goals omega
+    have h0' : ¬ decide (a = 0) = true := by simp [h0]
+    have h1' : ¬ decide (a = 1) = true := by simp [h1]
+    have h2' : ¬ decide (a = 2) = true := by simp [h2]
+    have h3' : ¬ decide (a = 3) = true := by simp [h3]
+    rw [ite_eq_right h0', ite_eq_right h1', ite_eq_right h2', ite_eq_right h3'] at hj
+    replace hj := lt_extArity_elim hj; omega
   hop := by space
   har := by space
   hwire := by space [constTrueW, constFalseW, wire4, pack4, stride4]
@@ -2064,7 +2093,7 @@ private def layer8 (bound? : Option ℕ) : GateLayer 8 where
           by_cases hlen : c - b = 2 * (B.size + 1) <;>
           simp [hb0, hbc, hcN, hlen, show (0 < b) ↔ (1 ≤ b) by omega]
     simp [h0, h1, h2, h3]
-  har_bound N a b c _ := by apply extArity_le; cases bound? <;> split_ifs <;> omega
+  har_bound N a b c _ := by apply extArity_le; cases bound? <;> dsimp only <;> split_ifs <;> omega
   hwires N a b c _ j _ _ _ _ hj := by
     cases bound? <;> dsimp only at hj ⊢
     all_goals
@@ -2075,8 +2104,7 @@ private def layer8 (bound? : Option ℕ) : GateLayer 8 where
         | (left; omega)
         | (split_ifs <;> first
             | (left; omega)
-            | (right; refine ⟨_, _, _, _, _,
-                by omega, by omega, by omega, by omega, by omega, rfl⟩))
+            | (apply hwires_wire4 <;> omega))
   hop := by cases bound? with
     | none => dsimp only; space
     | some _ => dsimp only; space
@@ -2086,11 +2114,17 @@ private def layer8 (bound? : Option ℕ) : GateLayer 8 where
   hwire := by cases bound? with
     | none => dsimp only; space [wire4, pack4, stride4]
     | some B =>
+      have hB : ComputableInSpace (fun _ : U5 × ℕ => B)
+          (encProd encU5 encNat) encNat (fun u => (encProd encU5 encNat u).length) :=
+        ComputableInSpace.budget_const B
+      have hpair : ComputableInSpace (fun u : U5 × ℕ => (B, u.2))
+          (encProd encU5 encNat) (encProd encNat encNat)
+          (fun u => (encProd encU5 encNat u).length) :=
+        ComputableInSpace.budget_prod hB (ComputableInSpace.snd encU5 encNat)
       have htb : ComputableInSpace (fun u : U5 × ℕ => B.testBit u.2)
           (encProd encU5 encNat) encBool (fun u => (encProd encU5 encNat u).length) :=
-        ComputableInSpace.budget_comp_linear natTestBit_inSpace
-          (by space : ComputableInSpace (fun u : U5 × ℕ => (B, u.2))
-            (encProd encU5 encNat) (encProd encNat encNat) _)
+        ComputableInSpace.budget_comp_linear (g := fun p : ℕ × ℕ => p.1.testBit p.2)
+          natTestBit_inSpace hpair
       dsimp only; space [negInputW, wire4, pack4, stride4]
 
 private def layer9 (bound? : Option ℕ) : GateLayer 9 where
@@ -2197,7 +2231,7 @@ private def layer9 (bound? : Option ℕ) : GateLayer 9 where
           · simp [hb0, hbc, show (0 < b) ↔ (1 ≤ b) by omega]
         · simp [hb0, show (0 < b) ↔ (1 ≤ b) by omega]
     simp [h0, h1, h2]
-  har_bound N a b c d := by apply extArity_le; cases bound? <;> split_ifs <;> omega
+  har_bound N a b c d := by apply extArity_le; cases bound? <;> dsimp only <;> split_ifs <;> omega
   hwires N a b c d j _ _ _ _ hj := by
     cases bound? <;> dsimp only at hj ⊢
     all_goals
@@ -2208,34 +2242,49 @@ private def layer9 (bound? : Option ℕ) : GateLayer 9 where
         | (left; omega)
         | (split_ifs <;> first
             | (left; omega)
-            | (right; refine ⟨_, _, _, _, _,
-                by omega, by omega, by omega, by omega, by omega, rfl⟩))
+            | (apply hwires_wire4 <;> omega))
   hop := by cases bound? with
     | none => dsimp only; space
     | some B =>
+      have hB : ComputableInSpace (fun _ : U5 => B)
+          encU5 encNat (fun u => (encU5 u).length) :=
+        ComputableInSpace.budget_const B
+      have hpair : ComputableInSpace (fun u : U5 => (B, u.2.2))
+          encU5 (encProd encNat encNat) (fun u => (encU5 u).length) :=
+        ComputableInSpace.budget_prod hB (by space)
       have htb : ComputableInSpace (fun u : U5 => B.testBit u.2.2)
           encU5 encBool (fun u => (encU5 u).length) :=
-        ComputableInSpace.budget_comp_linear natTestBit_inSpace
-          (by space : ComputableInSpace (fun u : U5 => (B, u.2.2))
-            encU5 (encProd encNat encNat) _)
+        ComputableInSpace.budget_comp_linear (g := fun p : ℕ × ℕ => p.1.testBit p.2)
+          natTestBit_inSpace hpair
       dsimp only; space
   har := by cases bound? with
     | none => dsimp only; space
     | some B =>
+      have hB : ComputableInSpace (fun _ : U5 => B)
+          encU5 encNat (fun u => (encU5 u).length) :=
+        ComputableInSpace.budget_const B
+      have hpair : ComputableInSpace (fun u : U5 => (B, u.2.2))
+          encU5 (encProd encNat encNat) (fun u => (encU5 u).length) :=
+        ComputableInSpace.budget_prod hB (by space)
       have htb : ComputableInSpace (fun u : U5 => B.testBit u.2.2)
           encU5 encBool (fun u => (encU5 u).length) :=
-        ComputableInSpace.budget_comp_linear natTestBit_inSpace
-          (by space : ComputableInSpace (fun u : U5 => (B, u.2.2))
-            encU5 (encProd encNat encNat) _)
+        ComputableInSpace.budget_comp_linear (g := fun p : ℕ × ℕ => p.1.testBit p.2)
+          natTestBit_inSpace hpair
       dsimp only; space
   hwire := by cases bound? with
     | none => dsimp only; space [wire4, pack4, stride4]
     | some B =>
+      have hB : ComputableInSpace (fun _ : U5 × ℕ => B)
+          (encProd encU5 encNat) encNat (fun u => (encProd encU5 encNat u).length) :=
+        ComputableInSpace.budget_const B
+      have hpair : ComputableInSpace (fun u : U5 × ℕ => (B, u.1.2.2 + u.2))
+          (encProd encU5 encNat) (encProd encNat encNat)
+          (fun u => (encProd encU5 encNat u).length) :=
+        ComputableInSpace.budget_prod hB (by space)
       have htb : ComputableInSpace (fun u : U5 × ℕ => B.testBit (u.1.2.2 + u.2))
           (encProd encU5 encNat) encBool (fun u => (encProd encU5 encNat u).length) :=
-        ComputableInSpace.budget_comp_linear natTestBit_inSpace
-          (by space : ComputableInSpace (fun u : U5 × ℕ => (B, u.1.2.2 + u.2))
-            (encProd encU5 encNat) (encProd encNat encNat) _)
+        ComputableInSpace.budget_comp_linear (g := fun p : ℕ × ℕ => p.1.testBit p.2)
+          natTestBit_inSpace hpair
       dsimp only; space [negInputW, wire4, pack4, stride4]
 
 private def layer10 (bound? : Option ℕ) : GateLayer 10 where
@@ -2334,7 +2383,7 @@ private def layer10 (bound? : Option ℕ) : GateLayer 10 where
           · simp [hb0, hbc, show (0 < b) ↔ (1 ≤ b) by omega]
         · simp [hb0, show (0 < b) ↔ (1 ≤ b) by omega]
     simp [h0, h1, h2, h3]
-  har_bound N a b c _ := by apply extArity_le; cases bound? <;> split_ifs <;> omega
+  har_bound N a b c _ := by apply extArity_le; cases bound? <;> dsimp only <;> split_ifs <;> omega
   hwires N a b c _ j _ _ _ _ hj := by
     cases bound? <;> dsimp only at hj ⊢
     all_goals
@@ -2345,8 +2394,7 @@ private def layer10 (bound? : Option ℕ) : GateLayer 10 where
         | (left; omega)
         | (split_ifs <;> first
             | (left; omega)
-            | (right; refine ⟨_, _, _, _, _,
-                by omega, by omega, by omega, by omega, by omega, rfl⟩))
+            | (apply hwires_wire4 <;> omega))
   hop := by cases bound? with
     | none => dsimp only; space
     | some _ => dsimp only; space
@@ -2411,7 +2459,7 @@ private def layer11 : GateLayer 11 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   har := by space
   hwire := by space [wire4, pack4, stride4]
@@ -2476,7 +2524,7 @@ private def layer12 : GateLayer 12 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   har := by space
   hwire := by space [constFalseW, wire4, pack4, stride4]
@@ -2538,7 +2586,7 @@ private def layer13 : GateLayer 13 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   har := by space
   hwire := by space [constTrueW, constFalseW, wire4, pack4, stride4, delimit2BitNat]
@@ -2607,7 +2655,7 @@ private def layer14 : GateLayer 14 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   har := by space
   hwire := by space [constTrueW, constFalseW, wire4, pack4, stride4]
@@ -2633,7 +2681,7 @@ private def layer15 : GateLayer 15 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   har := by space
   hwire := by space [wire4, pack4, stride4]
@@ -2738,7 +2786,7 @@ private def layer16 : GateLayer 16 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by
     have hszU : ComputableInSpace (fun u : U5 => u.2.1.2.size) encU5 encNat
         (fun u => (encU5 u).length) :=
@@ -2817,7 +2865,7 @@ private def layer17 : GateLayer 17 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   har := by space
   hwire := by space [constFalseW, wire4, pack4, stride4]
@@ -2859,7 +2907,7 @@ private def layer18 : GateLayer 18 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   har := by space
   hwire := by space [constFalseW, wire4, pack4, stride4]
@@ -2881,7 +2929,7 @@ private def layer19 : GateLayer 19 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   har := by space
   hwire := by space [wire4, pack4, stride4]
@@ -2903,7 +2951,7 @@ private def layer20 : GateLayer 20 where
       | (left; omega)
       | (split_ifs <;> first
           | (left; omega)
-          | (right; refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩))
+          | (apply hwires_wire4 <;> omega))
   hop := by space
   har := by space
   hwire := by space [constFalseW, wire4, pack4, stride4]
@@ -2934,10 +2982,8 @@ private def layer21 (q : MaxTCQuery) : GateLayer 21 where
     split_ifs at hj
     · replace hj := lt_extArity_elim hj
       split_ifs
-      · cases q.bound? <;> right <;>
-          refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩
-      · cases q <;> right <;>
-          refine ⟨_, _, _, _, _, by omega, by omega, by omega, by omega, by omega, rfl⟩
+      · cases q.bound? <;> apply hwires_wire4 <;> omega
+      · cases q <;> apply hwires_wire4 <;> omega
     · replace hj := lt_extArity_elim hj; left; omega
   hop := by space
   har := by space
@@ -3004,9 +3050,7 @@ private theorem maxTC_wire_bounds (q : MaxTCQuery) (N g : ℕ) (hg : g < 22 * st
     have hp' := pack4_lt_stride4 ha' hb' hc' hd'
     have hmul : (l' + 1) * stride4 N ≤ layerIdx g N * stride4 N := Nat.mul_le_mul_right _ hll'
     rw [Nat.add_mul, one_mul] at hmul
-    change wire4 N l' a' b' c' d' = _ at hweq
-    have hweq' : maxTCWireAt q N g j = wire4 N l' a' b' c' d' := hweq
-    rw [hweq']
+    rw [hweq]
     refine ⟨by dsimp [wire4]; omega, fun _ => ?_⟩
     dsimp [layerIdx, wire4]
     rw [Nat.add_sub_cancel_left, Nat.add_comm, Nat.add_mul_div_right _ _ hs_pos,
@@ -3014,7 +3058,7 @@ private theorem maxTC_wire_bounds (q : MaxTCQuery) (N g : ℕ) (hg : g < 22 * st
     exact hll'
 
 private theorem maxTC_slot_le (q : MaxTCQuery) (N g : ℕ) :
-    (maxTCOp q N g).toNat + (maxTCOp q N g).arity + 2 ≤ 8 * N + 16 := by
+    (maxTCOp q N g).toNat + (maxTCOp q N g).arity + 2 ≤ 8 * N + 24 := by
   have har := (getLayer q (layerIdx g N)).2.har_bound N (coordA g N) (coordB g N) (coordC g N)
     (coordD g N)
   dsimp [maxTCOp]
@@ -3057,7 +3101,7 @@ private theorem maxTC_hopNum (q : MaxTCQuery) :
   have hext : ComputableInSpace extract (encProd encNat encNat) (encProd encU5 encNat)
       fun p => (encProd encNat encNat p).length :=
     ComputableInSpace.budget_prod extractU5_inSpace (by space [layerIdx, stride4])
-  have hdisp := ComputableInSpace.dispatch (layerOpNumList q)
+  have hdisp := ComputableInSpace.dispatch (encB := encNat) (layerOpNumList q)
     (fun u => (layer21 q).opNum u.1.1 u.1.2 u.2.1.1 u.2.1.2 u.2.2)
     (fun (f : U5 → ℕ) (v : U5 × ℕ) => f v.1)
     (fun f hf => ?_)
@@ -3088,7 +3132,7 @@ private theorem maxTC_harity (q : MaxTCQuery) :
   have hext : ComputableInSpace extract (encProd encNat encNat) (encProd encU5 encNat)
       fun p => (encProd encNat encNat p).length :=
     ComputableInSpace.budget_prod extractU5_inSpace (by space [layerIdx, stride4])
-  have hdisp := ComputableInSpace.dispatch (layerArityList q)
+  have hdisp := ComputableInSpace.dispatch (encB := encNat) (layerArityList q)
     (fun u => (layer21 q).arity u.1.1 u.1.2 u.2.1.1 u.2.1.2 u.2.2)
     (fun (f : U5 → ℕ) (v : U5 × ℕ) => f v.1)
     (fun f hf => ?_)
@@ -3117,6 +3161,9 @@ private theorem maxTC_hwireAt (q : MaxTCQuery) :
   let extract (p : (ℕ × ℕ) × ℕ) : (U5 × ℕ) × ℕ :=
     (((((p.1.1, coordA p.1.2 p.1.1), ((coordB p.1.2 p.1.1, coordC p.1.2 p.1.1),
       coordD p.1.2 p.1.1)), p.2)), layerIdx p.1.2 p.1.1)
+  have hlayer : ComputableInSpace (fun p : ℕ × ℕ => layerIdx p.2 p.1)
+      (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length := by
+    space [layerIdx, stride4]
   have hext : ComputableInSpace extract (encProd (encProd encNat encNat) encNat)
       (encProd (encProd encU5 encNat) encNat)
       fun p => (encProd (encProd encNat encNat) encNat p).length :=
@@ -3125,9 +3172,9 @@ private theorem maxTC_hwireAt (q : MaxTCQuery) :
         (ComputableInSpace.budget_comp_linear extractU5_inSpace
           (ComputableInSpace.fst (encProd encNat encNat) encNat))
         (ComputableInSpace.snd (encProd encNat encNat) encNat))
-      (ComputableInSpace.budget_comp_linear (by space [layerIdx, stride4])
+      (ComputableInSpace.budget_comp_linear hlayer
         (ComputableInSpace.fst (encProd encNat encNat) encNat))
-  have hdisp := ComputableInSpace.dispatch (layerWireList q)
+  have hdisp := ComputableInSpace.dispatch (encB := encNat) (layerWireList q)
     (fun u => (layer21 q).wire u.1.1.1 u.1.1.2 u.1.2.1.1 u.1.2.1.2 u.1.2.2 u.2)
     (fun (f : U5 × ℕ → ℕ) (v : (U5 × ℕ) × ℕ) => f v.1)
     (fun f hf => ?_)
@@ -3148,7 +3195,7 @@ private theorem maxTC_hwireAt (q : MaxTCQuery) :
 
 private def maxTC (q : MaxTCQuery) : LayeredTCSpec 22 where
   numG N := 22 * stride4 N
-  maxSlot N := 8 * N + 16
+  maxSlot N := 8 * N + 24
   outW N := wire4 N 21 0 0 0 0
   op := maxTCOp q
   wireAt := maxTCWireAt q
@@ -3167,7 +3214,7 @@ private def maxTC (q : MaxTCQuery) : LayeredTCSpec 22 where
     have hs_pos : 0 < stride4 N := stride4_pos N
     exact (Nat.div_lt_iff_lt_mul hs_pos).mpr (by simpa [Nat.mul_comm] using hg)
   wire_layer_lt N g j hge :=
-    Nat.add_lt_add_right (maxTC_wire_bounds q N g.val g.isLt j.val j.isLt).2 hge 1
+    Nat.add_lt_add_right ((maxTC_wire_bounds q N g.val g.isLt j.val j.isLt).2 hge) 1
   hnumG := by space [stride4]
   hmaxSlot := by space
   houtW := by space [wire4, stride4, pack4]
@@ -3186,7 +3233,7 @@ private def pFirstFalse {N : ℕ} (x : BitString N) (b : ℕ) : Bool :=
 
 private def pTermSpan {N : ℕ} (x : BitString N) (b c : ℕ) : Bool :=
   decide (b < c ∧ c < N ∧ (c - b) % 2 = 1) && !xBit x b && !xBit x c &&
-    decide (∀ r, b < r → r < c → xBit x r = true)
+    decide (∀ r < c, b < r → xBit x r = true)
 
 private def pIsTerm {N : ℕ} (x : BitString N) (b : ℕ) : Bool :=
   decide (b < N) && decide (∃ q < b, pTermSpan x q b = true)
@@ -3217,7 +3264,7 @@ private def pGoodData {N : ℕ} (x : BitString N) (b c : ℕ) : Bool :=
 private def pWinsAt {N : ℕ} (x : BitString N) (a b c d : ℕ) : Bool :=
   decide (a < N ∧ 1 ≤ b ∧ b < c ∧ c < N ∧ 3 ≤ d ∧ d < c - b ∧ d % 2 = 1 ∧ a + (c - b) < N) &&
     !xBit x (a + d) && xBit x (b + d) &&
-    decide (∀ δ', d < δ' → δ' < c - b → δ' % 2 = 1 → xBit x (a + δ') = xBit x (b + δ'))
+    decide (∀ δ' < c - b, d < δ' → δ' % 2 = 1 → xBit x (a + δ') = xBit x (b + δ'))
 
 private def pSameLenBeats {N : ℕ} (x : BitString N) (b c d : ℕ) : Bool :=
   decide (b < N ∧ 1 ≤ c ∧ c < d ∧ d < N ∧ b ≠ c ∧ b + (d - c) < N) &&
@@ -3260,7 +3307,7 @@ private def pStrictMax {N : ℕ} (x : BitString N) (b c : ℕ) : Bool :=
 private def pLtBAt (B : ℕ) {N : ℕ} (x : BitString N) (b c d : ℕ) : Bool :=
   decide (1 ≤ b ∧ b < c ∧ c < N ∧ c - b = 2 * (B.size + 1) ∧ d < B.size ∧ B.testBit d = true) &&
     !xBit x (b + 3 + 2 * d) &&
-    decide (∀ j, 1 ≤ j → j < B.size - d → xBit x (b + 3 + 2 * (d + j)) = B.testBit (d + j))
+    decide (∀ j < B.size - d, 1 ≤ j → xBit x (b + 3 + 2 * (d + j)) = B.testBit (d + j))
 
 private def pStrictMaxAtS {N : ℕ} (x : BitString N) (b : ℕ) : Bool :=
   decide (1 ≤ b ∧ b < N) && decide (∃ p < N, pStrictMax x b p = true)
@@ -3392,7 +3439,7 @@ private def evalL (q : MaxTCQuery) (l N : ℕ) (x : BitString N) (a b c d : ℕ)
     if a = 0 then
       match q.bound? with
       | some B => pAnyBadB B x
-      | none => decide (∃ s p, s < N ∧ p < N ∧ pIsFrame x s p = true)
+      | none => decide (∃ s < N, ∃ p < N, pIsFrame x s p = true)
     else if a = 1 then decide (∃ k < N, pShapeQ x k = true)
     else if a = 2 then decide (∃ k < N, pRescaledLenQ x k = true)
     else if a = 3 then decide (∃ k < N, pRescaledBitQ x k = true) else false
@@ -3400,7 +3447,7 @@ private def evalL (q : MaxTCQuery) (l N : ℕ) (x : BitString N) (a b c d : ℕ)
     if a = 0 then
       match q.bound? with
       | some B => !pAnyBadB B x
-      | none => !decide (∃ s p, s < N ∧ p < N ∧ pIsFrame x s p = true)
+      | none => !decide (∃ s < N, ∃ p < N, pIsFrame x s p = true)
     else if a = 1 ∧ b < N ∧ c < N ∧ d < N then decide (∃ t < N, pBoundedBitCell x b c d t = true)
     else if a = 2 ∧ 2 * b + 1 < N then pBoundedLenQ x b
     else if a = 3 then pInitCell x b c d else false
@@ -3409,7 +3456,7 @@ private def evalL (q : MaxTCQuery) (l N : ℕ) (x : BitString N) (a b c d : ℕ)
       pValidCore x &&
         match q.bound? with
         | some B => !pAnyBadB B x
-        | none => !decide (∃ s p, s < N ∧ p < N ∧ pIsFrame x s p = true)
+        | none => !decide (∃ s < N, ∃ p < N, pIsFrame x s p = true)
     else if a = 1 ∧ b < N ∧ c < N then
       decide (∃ p < N, decide (∃ t < N, pBoundedBitCell x b c p t = true) = true)
     else if a = 2 then decide (∃ k < N, pBoundedLenQ x k = true)
@@ -3499,7 +3546,9 @@ private theorem weight_countGe_split {N b c : ℕ} (hb : b ≤ N) (hc : c ≤ N)
     BitString.weight (fun j : Fin (2 * N) =>
       if j.val < b then f j.val else if j.val < b + (N - c) then true else false) =
       (∑ j ∈ Finset.range b, (f j).toNat) + (N - c) := by
-  rw [BitString.weight_eq_sum_toNat, Fin.sum_univ_eq_sum_range]
+  rw [BitString.weight_eq_sum_toNat,
+    Fin.sum_univ_eq_sum_range (fun k =>
+      (if k < b then f k else if k < b + (N - c) then true else false).toNat)]
   have hsplit : 2 * N = b + (N - c) + (2 * N - (b + (N - c))) := by omega
   conv_lhs => rw [hsplit]
   rw [Finset.sum_range_add, Finset.sum_range_add]
@@ -3542,9 +3591,10 @@ private theorem evalL_1 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
   simp only [getLayer, layer1, evalL]
   by_cases h0 : a = 0
   · subst h0; by_cases hbN : b < N
-    · simp only [eq_self_iff_true, true_and, hbN, and_self, decide_true, ↓reduceIte,
+    · rw [Bool.eq_iff_iff]
+      simp only [eq_self_iff_true, true_and, hbN, and_self, decide_true, ↓reduceIte,
         Unbounded.extInterpretation_ac, Unbounded.interpretation_and, pFirstFalse,
-        Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', Bool.eq_iff_iff,
+        Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true',
         Fin.forall_fin_succ', Fin.val_castSucc, Fin.val_last]
       refine ⟨fun ⟨⟨_, hxb⟩, hr⟩ => ⟨fun j => ?_, ?_⟩,
         fun ⟨hj, hlast⟩ => ⟨⟨hbN, ?_⟩, fun r hr => ?_⟩⟩
@@ -3556,10 +3606,11 @@ private theorem evalL_1 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
   by_cases h1 : a = 1
   · subst h1; by_cases hcond : b < c ∧ c < N ∧ (c - b) % 2 = 1
     · rcases hcond with ⟨hbc, hcN, hpar⟩
+      rw [Bool.eq_iff_iff]
       simp only [show (1 = 0) ↔ False by decide, eq_self_iff_true, false_and, true_and,
         decide_false, Bool.false_eq_true, decide_true, hbc, hcN, hpar, and_self, ↓reduceIte,
         Unbounded.extInterpretation_ac, Unbounded.interpretation_and, pTermSpan,
-        Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', Bool.eq_iff_iff]
+        Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true']
       refine ⟨fun ⟨⟨⟨_, hxb⟩, hxc⟩, hbtw⟩ j => ?_, fun hj => ⟨⟨⟨⟨hbc, hcN, hpar⟩, ?_⟩, ?_⟩, ?_⟩⟩
       · by_cases hj0 : j.val = 0
         · simpa [hj0, maxVal_negInput q x (hbc.trans hcN)] using hxb
@@ -3593,9 +3644,10 @@ private theorem evalL_2 (q : MaxTCQuery) {N a b c d : ℕ}
   simp only [getLayer, layer2, evalL]
   by_cases h0 : a = 0
   · subst h0; by_cases hbN : b < N
-    · simp only [eq_self_iff_true, true_and, hbN, and_self, decide_true, ↓reduceIte,
+    · rw [Bool.eq_iff_iff]
+      simp only [eq_self_iff_true, true_and, hbN, and_self, decide_true, ↓reduceIte,
         Unbounded.extInterpretation_ac, Unbounded.interpretation_or, pIsTerm, Bool.true_and,
-        Bool.eq_iff_iff, decide_eq_true_eq]
+        decide_eq_true_eq]
       refine ⟨fun ⟨r, hr, hsp⟩ => ⟨⟨r, hr⟩, ?_⟩, fun ⟨r, hr⟩ => ⟨r.val, r.isLt, ?_⟩⟩ <;>
         simpa [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL] using hsp
     · simp [hbN]
@@ -3612,10 +3664,11 @@ private theorem evalL_2 (q : MaxTCQuery) {N a b c d : ℕ}
     · simp [hcond]
   by_cases h2 : a = 2
   · subst h2
+    rw [Bool.eq_iff_iff]
     simp only [show (2 = 0) ↔ False by decide, show (2 = 1) ↔ False by decide,
       eq_self_iff_true, false_and, decide_false, Bool.false_eq_true, ↓reduceIte,
       Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
-      pValidPrefix, Bool.eq_iff_iff, decide_eq_true_eq]
+      pValidPrefix, decide_eq_true_eq]
     refine ⟨fun ⟨j, hj, h2j, hff⟩ => ⟨⟨j, hj⟩, ?_⟩, fun ⟨j, hj⟩ => ⟨j.val, j.isLt, ?_⟩⟩
     · simpa [h2j, maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL] using hff
     · by_cases h2j : 2 * j.val + 1 < N
@@ -3643,10 +3696,11 @@ private theorem evalL_3 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
     · simp [hcond]
   by_cases h2 : a = 2
   · subst h2
+    rw [Bool.eq_iff_iff]
     simp only [show (2 = 0) ↔ False by decide, show (2 = 1) ↔ False by decide,
       eq_self_iff_true, false_and, decide_false, Bool.false_eq_true, decide_true, ↓reduceIte,
       Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
-      pTwoOrMore, Bool.eq_iff_iff, decide_eq_true_eq]
+      pTwoOrMore, decide_eq_true_eq]
     refine ⟨fun ⟨j, hj, ht⟩ => ⟨⟨j, hj⟩, ?_⟩, fun ⟨j, hj⟩ => ⟨j.val, j.isLt, ?_⟩⟩ <;>
       simpa [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL,
         show j.val < N by omega] using ht
@@ -3682,9 +3736,10 @@ private theorem evalL_4 (q : MaxTCQuery) {N a b c d : ℕ}
   by_cases h0 : a = 0
   · subst h0; by_cases hcond : 1 ≤ b ∧ b < c ∧ c < N
     · rcases hcond with ⟨hb0, hbc, hcN⟩
+      rw [Bool.eq_iff_iff]
       simp only [eq_self_iff_true, true_and, hb0, hbc, hcN, and_self, decide_true, ↓reduceIte,
         Unbounded.extInterpretation_ac, Unbounded.interpretation_and, pIsFrame, Bool.true_and,
-        Bool.eq_iff_iff, Bool.and_eq_true, decide_eq_true_eq]
+        Bool.and_eq_true, decide_eq_true_eq]
       refine ⟨fun ⟨⟨hs, ht⟩, hnone⟩ j => ?_, fun hj => ⟨⟨?_, ?_⟩, fun r hbr hrc => ?_⟩⟩
       · by_cases hj0 : j.val = 0
         · simpa [hj0, maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL, hb0,
@@ -3737,8 +3792,9 @@ private theorem evalL_5 (q : MaxTCQuery) {N a b c d : ℕ}
         (fun j => maxVal q N x ((getLayer q 5).2.wire N a b c d j.val)) := by
   simp only [getLayer, layer5, evalL, pWinsAt]
   by_cases hcond : a < N ∧ 1 ≤ b ∧ b < c ∧ c < N ∧ 3 ≤ d ∧ d < c - b ∧ d % 2 = 1 ∧ a + (c - b) < N
-  · simp only [hcond, ↓reduceIte, Bool.true_and, decide_true, Unbounded.extInterpretation_ac,
-      Unbounded.interpretation_and, Bool.eq_iff_iff, Bool.and_eq_true, Bool.not_eq_true',
+  · rw [Bool.eq_iff_iff]
+    simp only [hcond, ↓reduceIte, Bool.true_and, decide_true, Unbounded.extInterpretation_ac,
+      Unbounded.interpretation_and, Bool.and_eq_true, Bool.not_eq_true',
       decide_eq_true_eq]
     rcases hcond with ⟨haN, hb0, hbc, hcN, hd3, hdc, hpar, hac⟩
     refine ⟨fun ⟨⟨hxa, hxb⟩, hall⟩ j => ?_, fun hj => ⟨⟨?_, ?_⟩, fun δ' hd1 hd2 hp' => ?_⟩⟩
@@ -3752,16 +3808,16 @@ private theorem evalL_5 (q : MaxTCQuery) {N a b c d : ℕ}
                 maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL, pEqBit]
               simp [haN, hbc.trans hcN, hdl.trans (by omega),
                 show a + (d + (j.val - 1)) < N by omega,
-                show b + (d + (j.val - 1)) < N by omega, hall _ (by omega) hdl hpl]
+                show b + (d + (j.val - 1)) < N by omega, hall _ hdl (by omega) hpl]
             · simp [hj0, hj1, hdl, hpl, maxVal_constTrue]
           · simp [hj0, hj1, hdl, maxVal_constTrue]
     · simpa [maxVal_negInput q x (by omega)] using hj ⟨0, by omega⟩
     · simpa [maxVal_lt (by omega)] using hj ⟨1, by omega⟩
     · have hj := hj ⟨δ' - d + 1, by omega⟩
       simp only [show δ' - d + 1 ≠ 0 by omega, show δ' - d + 1 ≠ 1 by omega, ↓reduceIte,
-        show d + (δ' - d + 1 - 1) = δ' by omega, hd2, hp',
+        show d + (δ' - d + 1 - 1) = δ' by omega, hd1, hp',
         maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL, pEqBit,
-        haN, hbc.trans hcN, hd2.trans (by omega), show a + δ' < N by omega,
+        haN, hbc.trans hcN, hd1.trans (by omega), show a + δ' < N by omega,
         show b + δ' < N by omega, and_self, decide_true, Bool.true_and, decide_eq_true_eq] at hj
       exact hj
   · simp [hcond]
@@ -3775,9 +3831,10 @@ private theorem evalL_6 (q : MaxTCQuery) {N a b c d : ℕ}
   by_cases h0 : a = 0
   · subst h0; by_cases hcond : b < N ∧ 1 ≤ c ∧ c < d ∧ d < N ∧ b ≠ c ∧ b + (d - c) < N
     · rcases hcond with ⟨hbN, hc0, hcd, hdN, hbc, hbd⟩
+      rw [Bool.eq_iff_iff]
       simp only [eq_self_iff_true, true_and, hbN, hc0, hcd, hdN, hbc, hbd, and_self, decide_true,
         ↓reduceIte, ne_eq, not_false_eq_true, Unbounded.extInterpretation_ac,
-        Unbounded.interpretation_or, pSameLenBeats, Bool.true_and, Bool.eq_iff_iff,
+        Unbounded.interpretation_or, pSameLenBeats, Bool.true_and,
         decide_eq_true_eq]
       refine ⟨fun ⟨δ, hdl, h3d, hpd, hw⟩ => ⟨⟨δ, hdl⟩, ?_⟩, fun ⟨δ, hδ⟩ => ⟨δ.val, δ.isLt, ?_⟩⟩
       · simpa [h3d, hpd, maxVal_wire4 q x (by omega) ha hb hc, evalL] using hw
@@ -3800,11 +3857,12 @@ private theorem evalL_6 (q : MaxTCQuery) {N a b c d : ℕ}
     · simp [hcond]
   by_cases h3 : a = 3
   · subst h3; by_cases hbN : b < N
-    · simp only [show (3 = 0) ↔ False by decide, show (3 = 1) ↔ False by decide,
+    · rw [Bool.eq_iff_iff]
+      simp only [show (3 = 0) ↔ False by decide, show (3 = 1) ↔ False by decide,
         show (3 = 2) ↔ False by decide, eq_self_iff_true, or_self, false_and, true_and,
         decide_false, Bool.false_eq_true, hbN, and_self, decide_true, ↓reduceIte,
         Unbounded.extInterpretation_ac, Unbounded.interpretation_or, pLenExists, Bool.true_and,
-        Bool.eq_iff_iff, decide_eq_true_eq]
+        decide_eq_true_eq]
       refine ⟨fun ⟨s, hsN, hs0, hsb, hf⟩ => ⟨⟨s, hsN⟩, ?_⟩, fun ⟨s, hs⟩ => ⟨s.val, s.isLt, ?_⟩⟩
       · simpa [hs0, hsb, maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega),
           evalL] using hf
@@ -3831,10 +3889,11 @@ private theorem evalL_7 (q : MaxTCQuery) {N a b c d : ℕ}
     · simp [hcond]
   by_cases h1 : a = 1
   · subst h1; by_cases hbLe : b ≤ N
-    · simp only [show (1 = 0) ↔ False by decide, eq_self_iff_true, false_and, true_and,
+    · rw [Bool.eq_iff_iff]
+      simp only [show (1 = 0) ↔ False by decide, eq_self_iff_true, false_and, true_and,
         decide_false, Bool.false_eq_true, hbLe, and_self, decide_true, ↓reduceIte,
         Unbounded.extInterpretation_ac, Unbounded.interpretation_or, pLenGe, Bool.true_and,
-        Bool.eq_iff_iff, decide_eq_true_eq]
+        decide_eq_true_eq]
       refine ⟨fun ⟨d', hd', hbd, hle⟩ => ⟨⟨d', hd'⟩, ?_⟩, fun ⟨d', hd'⟩ => ⟨d'.val, d'.isLt, ?_⟩⟩
       · simpa [show b < d' + 1 by omega,
           maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL] using hle
@@ -3862,12 +3921,13 @@ private theorem evalL_7 (q : MaxTCQuery) {N a b c d : ℕ}
   by_cases h3 : a = 3
   · subst h3; by_cases hcond : b ≤ N ∧ c < N
     · rcases hcond with ⟨hbLe, hcN⟩
+      rw [Bool.eq_iff_iff]
       simp only [pCountEq, show (3 = 0) ↔ False by decide, show (3 = 1) ↔ False by decide,
         show (3 = 2) ↔ False by decide, eq_self_iff_true, false_and, true_and, decide_false,
         Bool.false_eq_true, hbLe, hcN, and_self, decide_true, Bool.true_and, ↓reduceIte,
         Unbounded.extInterpretation_ac, Unbounded.interpretation_and, Fin.forall_fin_two,
         maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL, pCountGe,
-        show c + 1 ≤ N by omega, Bool.eq_iff_iff, Bool.and_eq_true, Bool.not_eq_true',
+        show c + 1 ≤ N by omega, Bool.and_eq_true, Bool.not_eq_true',
         decide_eq_true_eq]
       omega
     · simp [hcond]
@@ -3881,9 +3941,10 @@ private theorem evalL_8 (q : MaxTCQuery) {N a b c d : ℕ}
   simp only [getLayer, layer8, evalL]
   by_cases h0 : a = 0
   · subst h0; by_cases hbN : b < N
-    · simp only [eq_self_iff_true, true_and, hbN, and_self, decide_true, ↓reduceIte,
+    · rw [Bool.eq_iff_iff]
+      simp only [eq_self_iff_true, true_and, hbN, and_self, decide_true, ↓reduceIte,
         Unbounded.extInterpretation_ac, Unbounded.interpretation_or, pBadAtS, Bool.true_and,
-        Bool.eq_iff_iff, decide_eq_true_eq]
+        decide_eq_true_eq]
       refine ⟨fun ⟨p, hp, hbf⟩ => ⟨⟨p, hp⟩, ?_⟩, fun ⟨p, hp⟩ => ⟨p.val, p.isLt, ?_⟩⟩ <;>
         simpa [maxVal_wire4 q x (by omega) (by omega) hb (by omega), evalL] using hbf
     · simp [hbN]
@@ -3894,11 +3955,12 @@ private theorem evalL_8 (q : MaxTCQuery) {N a b c d : ℕ}
   by_cases h2 : a = 2
   · subst h2; by_cases hcond : 1 ≤ b ∧ b < c ∧ c < N
     · rcases hcond with ⟨hb0, hbc, hcN⟩
+      rw [Bool.eq_iff_iff]
       simp only [show (2 = 0) ↔ False by decide, show (2 = 1) ↔ False by decide,
         eq_self_iff_true, false_and, true_and, decide_false, Bool.false_eq_true, hb0, hbc, hcN,
         and_self, decide_true, ↓reduceIte, Unbounded.extInterpretation_ac,
         Unbounded.interpretation_and, pAllSameLenBeats, Bool.true_and,
-        Bool.eq_iff_iff, decide_eq_true_eq]
+        decide_eq_true_eq]
       refine ⟨fun h s' => ?_, fun h s' hs' => ?_⟩
       · simpa [maxVal_wire4 q x (by omega) (by omega) (by omega) hc, evalL] using h s'.val s'.isLt
       · simpa [maxVal_wire4 q x (by omega) (by omega) (by omega) hc, evalL] using h ⟨s', hs'⟩
@@ -3909,11 +3971,12 @@ private theorem evalL_8 (q : MaxTCQuery) {N a b c d : ℕ}
     | some B =>
       by_cases hcond : 1 ≤ b ∧ b < c ∧ c < N ∧ c - b = 2 * (B.size + 1)
       · rcases hcond with ⟨hb0, hbc, hcN, hlen⟩
+        rw [Bool.eq_iff_iff]
         simp only [show (3 = 0) ↔ False by decide, show (3 = 1) ↔ False by decide,
           show (3 = 2) ↔ False by decide, eq_self_iff_true, false_and, true_and, decide_false,
           Bool.false_eq_true, hb0, hbc, hcN, hlen, and_self, decide_true, ↓reduceIte,
           Unbounded.extInterpretation_ac, Unbounded.interpretation_and, pEqB, Bool.true_and,
-          Bool.eq_iff_iff, decide_eq_true_eq]
+          decide_eq_true_eq]
         refine ⟨fun h j => ?_, fun h j hj => ?_⟩
         · have hlt : b + 3 + 2 * j.val < N := by have := j.isLt; omega
           have hbj := h j.val j.isLt
@@ -3944,9 +4007,10 @@ private theorem evalL_9_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     by_cases hcond : 1 ≤ b ∧ b < c ∧ c < N ∧ c - b = 2 * (B.size + 1) ∧
         d < B.size ∧ B.testBit d = true
     · rcases hcond with ⟨hb0, hbc, hcN, hlen, hd, hbit⟩
+      rw [Bool.eq_iff_iff]
       simp only [hb0, hbc, hcN, hlen, hd, hbit, and_self, ↓reduceIte,
         Unbounded.extInterpretation_ac, Unbounded.interpretation_and, pLtBAt,
-        decide_true, Bool.true_and, Bool.eq_iff_iff, Bool.and_eq_true, Bool.not_eq_true',
+        decide_true, Bool.true_and, Bool.and_eq_true, Bool.not_eq_true',
         decide_eq_true_eq]
       refine ⟨fun ⟨hxd, hall⟩ j => ?_, fun hj => ⟨?_, fun j hj1 hj2 => ?_⟩⟩
       · by_cases hj0 : j.val = 0
@@ -3985,16 +4049,18 @@ private theorem evalL_9 (q : MaxTCQuery) {N a b c d : ℕ}
   simp only [getLayer, layer9, evalL]
   by_cases h0 : a = 0
   · subst h0
+    rw [Bool.eq_iff_iff]
     simp only [eq_self_iff_true, ↓reduceIte, Unbounded.extInterpretation_ac,
-      Unbounded.interpretation_or, pAnyBad, Bool.eq_iff_iff, decide_eq_true_eq]
+      Unbounded.interpretation_or, pAnyBad, decide_eq_true_eq]
     refine ⟨fun ⟨s, hs, hbs⟩ => ⟨⟨s, hs⟩, ?_⟩, fun ⟨s, hs⟩ => ⟨s.val, s.isLt, ?_⟩⟩ <;>
       simpa [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL] using hbs
   by_cases h1 : a = 1
   · subst h1; by_cases hcond : 1 ≤ b ∧ b < c ∧ c < N
     · rcases hcond with ⟨hb0, hbc, hcN⟩
+      rw [Bool.eq_iff_iff]
       simp only [pStrictMax, show (1 = 0) ↔ False by decide, eq_self_iff_true, true_and,
         decide_false, Bool.false_eq_true, hb0, hbc, hcN, and_self, decide_true, Bool.true_and,
-        ↓reduceIte, Unbounded.extInterpretation_ac, Unbounded.interpretation_and, Bool.eq_iff_iff,
+        ↓reduceIte, Unbounded.extInterpretation_ac, Unbounded.interpretation_and,
         Bool.and_eq_true, Fin.forall_fin_three,
         maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL,
         show c - b + 1 ≤ N by omega]
@@ -4026,19 +4092,21 @@ private theorem evalL_10 (q : MaxTCQuery) {N a b c d : ℕ}
   by_cases h1 : a = 1
   · subst h1; by_cases hcond : 1 ≤ b ∧ b < N
     · rcases hcond with ⟨hb0, hbN⟩
+      rw [Bool.eq_iff_iff]
       simp only [pStrictMaxAtS, show (1 = 0) ↔ False by decide, eq_self_iff_true, true_and,
         decide_false, Bool.false_eq_true, hb0, hbN, and_self, decide_true, Bool.true_and,
-        ↓reduceIte, Unbounded.extInterpretation_ac, Unbounded.interpretation_or, Bool.eq_iff_iff,
+        ↓reduceIte, Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
         decide_eq_true_eq]
       refine ⟨fun ⟨p, hp, hsm⟩ => ⟨⟨p, hp⟩, ?_⟩, fun ⟨p, hp⟩ => ⟨p.val, p.isLt, ?_⟩⟩ <;>
         simpa [maxVal_wire4 q x (by omega) (by omega) hb (by omega), evalL] using hsm
     · simp [hcond]
   by_cases h2 : a = 2
   · subst h2; by_cases hbN : b < N
-    · simp only [pMaxTerm, show (2 = 0) ↔ False by decide, show (2 = 1) ↔ False by decide,
+    · rw [Bool.eq_iff_iff]
+      simp only [pMaxTerm, show (2 = 0) ↔ False by decide, show (2 = 1) ↔ False by decide,
         eq_self_iff_true, false_and, true_and, decide_false, Bool.false_eq_true, hbN,
         decide_true, Bool.true_and, ↓reduceIte, Unbounded.extInterpretation_ac,
-        Unbounded.interpretation_or, Bool.eq_iff_iff, decide_eq_true_eq]
+        Unbounded.interpretation_or, decide_eq_true_eq]
       refine ⟨fun ⟨s, hs, hsm⟩ => ⟨⟨s, hs⟩, ?_⟩, fun ⟨s, hs⟩ => ⟨s.val, s.isLt, ?_⟩⟩ <;>
         simpa [maxVal_wire4 q x (by omega) (by omega) (by omega) hb, evalL] using hsm
     · simp [hbN]
@@ -4055,9 +4123,10 @@ private theorem evalL_10 (q : MaxTCQuery) {N a b c d : ℕ}
         by_cases hlt : c - b < 2 * (B.size + 1)
         · simp [hlt]
         · by_cases heq : c - b = 2 * (B.size + 1)
-          · simp only [hlt, heq, ↓reduceIte, decide_false, Bool.false_or, decide_true,
+          · rw [Bool.eq_iff_iff]
+            simp only [hlt, heq, ↓reduceIte, decide_false, Bool.false_or, decide_true,
               Bool.true_and, Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
-              Bool.eq_iff_iff, decide_eq_true_eq, Bool.or_eq_true]
+              decide_eq_true_eq, Bool.or_eq_true]
             refine ⟨?_, ?_⟩
             · rintro (heqb | ⟨i, hi, hltb⟩)
               · exact ⟨⟨B.size, by omega⟩, by simpa [maxVal_wire4 q x (by omega) (by omega) hb hc,
@@ -4081,8 +4150,9 @@ private theorem evalL_11 (q : MaxTCQuery) {N a b c d : ℕ}
   simp only [getLayer, layer11, evalL]
   by_cases h0 : a = 0
   · subst h0
+    rw [Bool.eq_iff_iff]
     simp only [pUniqueMax, eq_self_iff_true, decide_true, ↓reduceIte,
-      Unbounded.extInterpretation_ac, Unbounded.interpretation_or, Bool.eq_iff_iff,
+      Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
       decide_eq_true_eq]
     refine ⟨fun ⟨s, hs, hsm⟩ => ⟨⟨s, hs⟩, ?_⟩, fun ⟨s, hs⟩ => ⟨s.val, s.isLt, ?_⟩⟩ <;>
       simpa [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL] using hsm
@@ -4107,8 +4177,9 @@ private theorem evalL_12 (q : MaxTCQuery) {N a b c d : ℕ}
   simp only [getLayer, layer12, evalL]
   by_cases h0 : a = 0
   · subst h0
+    rw [Bool.eq_iff_iff]
     simp only [pValidCore, eq_self_iff_true, decide_true, ↓reduceIte,
-      Unbounded.extInterpretation_ac, Unbounded.interpretation_and, Bool.eq_iff_iff,
+      Unbounded.extInterpretation_ac, Unbounded.interpretation_and,
       Bool.and_eq_true, decide_eq_true_eq]
     have hf5 : ∀ (f : Fin 5 → Bool), (∀ j : Fin 5, f j = true) ↔
         f 0 = true ∧ f 1 = true ∧ f 2 = true ∧ f 3 = true ∧ f 4 = true := fun f =>
@@ -4127,10 +4198,11 @@ private theorem evalL_12 (q : MaxTCQuery) {N a b c d : ℕ}
     · simp [hcond]
   by_cases h2 : a = 2
   · subst h2; by_cases hbN : b < N
-    · simp only [pRescaledMaxHit, show (2 = 0) ↔ False by decide, show (2 = 1) ↔ False by decide,
+    · rw [Bool.eq_iff_iff]
+      simp only [pRescaledMaxHit, show (2 = 0) ↔ False by decide, show (2 = 1) ↔ False by decide,
         eq_self_iff_true, false_and, true_and, decide_false, Bool.false_eq_true, hbN,
         decide_true, Bool.true_and, ↓reduceIte, Unbounded.extInterpretation_ac,
-        Unbounded.interpretation_or, Bool.eq_iff_iff, decide_eq_true_eq]
+        Unbounded.interpretation_or, decide_eq_true_eq]
       refine ⟨fun ⟨p, hp, hm⟩ => ⟨⟨p, hp⟩, ?_⟩, fun ⟨p, hp⟩ => ⟨p.val, p.isLt, ?_⟩⟩ <;>
         simpa [maxVal_wire4 q x (by omega) (by omega) (by omega) hb, evalL] using hm
     · simp [hbN]
@@ -4144,8 +4216,9 @@ private theorem evalL_13 (q : MaxTCQuery) {N a b c d : ℕ}
   simp only [getLayer, layer13, evalL]
   by_cases h0 : a = 0
   · subst h0; by_cases hbN : b < N
-    · simp only [pBadBAtS, eq_self_iff_true, true_and, hbN, decide_true, Bool.true_and,
-        ↓reduceIte, Unbounded.extInterpretation_ac, Unbounded.interpretation_or, Bool.eq_iff_iff,
+    · rw [Bool.eq_iff_iff]
+      simp only [pBadBAtS, eq_self_iff_true, true_and, hbN, decide_true, Bool.true_and,
+        ↓reduceIte, Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
         decide_eq_true_eq]
       cases q.bound? <;>
         refine ⟨fun ⟨p, hp, hm⟩ => ⟨⟨p, hp⟩, ?_⟩, fun ⟨p, hp⟩ => ⟨p.val, p.isLt, ?_⟩⟩ <;>
@@ -4179,6 +4252,96 @@ private theorem evalL_13 (q : MaxTCQuery) {N a b c d : ℕ}
     · simp [hb2]
   simp [h0, h1, h2, h3]
 
+private theorem evalL13_shape_eq (q : MaxTCQuery) {N j : ℕ} (x : BitString N) :
+    evalL q 13 N x 1 j 0 0 = pShapeQ x j := by
+  by_cases h : 2 * j + 1 < N <;> simp [evalL, h, pShapeQ]
+
+private theorem evalL13_rescaledLen_eq (q : MaxTCQuery) {N j : ℕ} (x : BitString N) :
+    evalL q 13 N x 2 j 0 0 = pRescaledLenQ x j := by
+  by_cases h : 2 * j + 1 < N <;> simp [evalL, h, pRescaledLenQ]
+
+private theorem evalL13_rescaledBit_eq (q : MaxTCQuery) {N j : ℕ} (x : BitString N) :
+    evalL q 13 N x 3 j 0 0 = pRescaledBitQ x j := by
+  by_cases h : 2 * j + 1 < N <;> simp [evalL, h, pRescaledBitQ]
+
+private theorem evalL_14 (q : MaxTCQuery) {N a b c d : ℕ}
+    (x : BitString N) (hb : b < N + 4) (hc : c < N + 4) :
+    evalL q 14 N x a b c d = Unbounded.extInterpretation majority
+      ((getLayer q 14).2.op N a b c d)
+        (fun j => maxVal q N x ((getLayer q 14).2.wire N a b c d j.val)) := by
+  simp only [getLayer, layer14, evalL, pBoundedBitCell]
+  by_cases hcond : 2 * a + 1 ≤ b ∧ b < c ∧ c < N ∧ d < N ∧
+      2 * (b - (2 * a + 1)) + 3 * d ≤ a ∧
+      a < 2 * (b - (2 * a + 1)) + 3 * d + 2 * (c - b + 1) + 3
+  · simp only [hcond, ↓reduceIte, decide_true, Bool.true_and, Unbounded.extInterpretation_ac,
+      Unbounded.interpretation_and, Fin.forall_fin_three,
+      maxVal_wire4 q x (by omega) (by omega) hb hc, evalL]
+    let off := a - (2 * (b - (2 * a + 1)) + 3 * d)
+    have h1 : b < N := hcond.2.1.trans hcond.2.2.1
+    by_cases hoff1 : off < 2 * (c - b + 1)
+    · by_cases hoff2 : off % 2 = 1
+      · rw [Bool.eq_iff_iff]
+        simp [off, hoff1, hoff2, maxVal_lt (by omega : b + off / 2 < N), Bool.and_eq_true]; tauto
+      · rw [Bool.eq_iff_iff]
+        simp [off, hoff1, hoff2, maxVal_constTrue, Bool.and_eq_true]; tauto
+    · by_cases hoff3 : off < 2 * (c - b + 1) + 2
+      · rw [Bool.eq_iff_iff]
+        simp [off, hoff1, hoff3, maxVal_constTrue, Bool.and_eq_true]; tauto
+      · simp [off, hoff1, hoff3, maxVal_constFalse]
+  · simp [hcond]
+
+private theorem evalL_15 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
+    evalL q 15 N x a b c d = Unbounded.extInterpretation majority
+      ((getLayer q 15).2.op N a b c d)
+        (fun j => maxVal q N x ((getLayer q 15).2.wire N a b c d j.val)) := by
+  simp only [getLayer, layer15, evalL]
+  by_cases ha4 : a < 4
+  · have ha_cases : a = 0 ∨ a = 1 ∨ a = 2 ∨ a = 3 := by omega
+    rcases ha_cases with rfl | rfl | rfl | rfl
+    · cases hq : q.bound?
+      · rw [Bool.eq_iff_iff]
+        simp only [hq, show (0 : ℕ) < 4 by decide, eq_self_iff_true, decide_true, ↓reduceIte,
+          Unbounded.extInterpretation_ac, Unbounded.interpretation_or, decide_eq_true_eq]
+        exact ⟨fun ⟨j, hj, h⟩ => ⟨⟨j, hj⟩, by simpa [maxVal_wire4 q x (by omega) (by omega)
+          (by omega) (by omega), evalL, hq, hj] using h⟩,
+          fun ⟨j, h⟩ => ⟨j.val, j.isLt, by simpa [maxVal_wire4 q x (by omega) (by omega)
+          (by omega) (by omega), evalL, hq, j.isLt] using h⟩⟩
+      · rw [Bool.eq_iff_iff]
+        simp only [hq, pAnyBadB, show (0 : ℕ) < 4 by decide, eq_self_iff_true, decide_true,
+          ↓reduceIte, Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
+          decide_eq_true_eq]
+        exact ⟨fun ⟨j, hj, h⟩ => ⟨⟨j, hj⟩, by simpa [maxVal_wire4 q x (by omega) (by omega)
+          (by omega) (by omega), evalL, hq, hj] using h⟩,
+          fun ⟨j, h⟩ => ⟨j.val, j.isLt, by simpa [maxVal_wire4 q x (by omega) (by omega)
+          (by omega) (by omega), evalL, hq, j.isLt] using h⟩⟩
+    · rw [Bool.eq_iff_iff]
+      simp only [show (1 = 0) ↔ False by decide, show (1 : ℕ) < 4 by decide, eq_self_iff_true,
+        decide_false, Bool.false_eq_true, decide_true, ↓reduceIte,
+        Unbounded.extInterpretation_ac, Unbounded.interpretation_or, decide_eq_true_eq]
+      exact ⟨fun ⟨j, hj, h⟩ => ⟨⟨j, hj⟩, by rwa [maxVal_wire4 q x (by omega) (by omega)
+        (by omega) (by omega), evalL13_shape_eq]⟩,
+        fun ⟨j, h⟩ => ⟨j.val, j.isLt, by rwa [maxVal_wire4 q x (by omega) (by omega)
+        (by omega) (by omega), evalL13_shape_eq] at h⟩⟩
+    · rw [Bool.eq_iff_iff]
+      simp only [show (2 = 0) ↔ False by decide, show (2 = 1) ↔ False by decide,
+        show (2 : ℕ) < 4 by decide, eq_self_iff_true, decide_false, Bool.false_eq_true,
+        decide_true, ↓reduceIte, Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
+        decide_eq_true_eq]
+      exact ⟨fun ⟨j, hj, h⟩ => ⟨⟨j, hj⟩, by rwa [maxVal_wire4 q x (by omega) (by omega)
+        (by omega) (by omega), evalL13_rescaledLen_eq]⟩,
+        fun ⟨j, h⟩ => ⟨j.val, j.isLt, by rwa [maxVal_wire4 q x (by omega) (by omega)
+        (by omega) (by omega), evalL13_rescaledLen_eq] at h⟩⟩
+    · rw [Bool.eq_iff_iff]
+      simp only [show (3 = 0) ↔ False by decide, show (3 = 1) ↔ False by decide,
+        show (3 = 2) ↔ False by decide, show (3 : ℕ) < 4 by decide, eq_self_iff_true,
+        decide_false, Bool.false_eq_true, decide_true, ↓reduceIte,
+        Unbounded.extInterpretation_ac, Unbounded.interpretation_or, decide_eq_true_eq]
+      exact ⟨fun ⟨j, hj, h⟩ => ⟨⟨j, hj⟩, by rwa [maxVal_wire4 q x (by omega) (by omega)
+        (by omega) (by omega), evalL13_rescaledBit_eq]⟩,
+        fun ⟨j, h⟩ => ⟨j.val, j.isLt, by rwa [maxVal_wire4 q x (by omega) (by omega)
+        (by omega) (by omega), evalL13_rescaledBit_eq] at h⟩⟩
+  · simp [ha4]
+
 private theorem evalL_14_15 (q : MaxTCQuery) {l N a b c d : ℕ} (hl14 : 14 ≤ l) (hl15 : l ≤ 15)
     (x : BitString N) (hb : b < N + 4) (hc : c < N + 4) :
     evalL q l N x a b c d = Unbounded.extInterpretation majority
@@ -4186,34 +4349,8 @@ private theorem evalL_14_15 (q : MaxTCQuery) {l N a b c d : ℕ} (hl14 : 14 ≤ 
         (fun j => maxVal q N x ((getLayer q l).2.wire N a b c d j.val)) := by
   have hl_cases : l = 14 ∨ l = 15 := by omega
   rcases hl_cases with rfl | rfl
-  · simp only [getLayer, layer14, evalL, pBoundedBitCell]
-    by_cases hcond : 2 * a + 1 ≤ b ∧ b < c ∧ c < N ∧ d < N ∧
-        2 * (b - (2 * a + 1)) + 3 * d ≤ a ∧
-        a < 2 * (b - (2 * a + 1)) + 3 * d + 2 * (c - b + 1) + 3
-    · simp only [hcond, ↓reduceIte, decide_true, Bool.true_and, Unbounded.extInterpretation_ac,
-        Unbounded.interpretation_and, Fin.forall_fin_three,
-        maxVal_wire4 q x (by omega) (by omega) hb hc, evalL]
-      let off := a - (2 * (b - (2 * a + 1)) + 3 * d)
-      have h1 : b < N := hcond.2.1.trans hcond.2.2.1
-      by_cases hoff1 : off < 2 * (c - b + 1)
-      · by_cases hoff2 : off % 2 = 1
-        · simp [off, hoff1, hoff2, maxVal_lt (by omega : b + off / 2 < N), Bool.eq_iff_iff,
-            Bool.and_eq_true]; tauto
-        · simp [off, hoff1, hoff2, maxVal_constTrue, Bool.eq_iff_iff, Bool.and_eq_true]; tauto
-      · by_cases hoff3 : off < 2 * (c - b + 1) + 2
-        · simp [off, hoff1, hoff3, maxVal_constTrue, Bool.eq_iff_iff, Bool.and_eq_true]; tauto
-        · simp [off, hoff1, hoff3, maxVal_constFalse, Bool.eq_iff_iff, Bool.and_eq_true]
-    · simp [hcond]
-  · simp only [getLayer, layer15, evalL]
-    by_cases ha4 : a < 4
-    · have ha_cases : a = 0 ∨ a = 1 ∨ a = 2 ∨ a = 3 := by omega
-      rcases ha_cases with rfl | rfl | rfl | rfl <;>
-        simp [ha4, Bool.eq_iff_iff, decide_eq_true_eq] <;>
-        exact ⟨fun ⟨j, hj, h⟩ => ⟨⟨j, hj⟩, by simpa [maxVal_wire4 q x (by omega) (by omega)
-          (by omega) (by omega), evalL] using h⟩,
-          fun ⟨j, h⟩ => ⟨j.val, j.isLt, by simpa [maxVal_wire4 q x (by omega) (by omega)
-          (by omega) (by omega), evalL] using h⟩⟩
-    · simp [ha4]
+  · exact evalL_14 q x hb hc
+  · exact evalL_15 q x
 
 private theorem evalL_10_15 (q : MaxTCQuery) {l N a b c d : ℕ} (hl10 : 10 ≤ l) (hl15 : l ≤ 15)
     (x : BitString N) (hb : b < N + 4) (hc : c < N + 4) :
@@ -4292,9 +4429,10 @@ private theorem evalL_16 (q : MaxTCQuery) {N a b c d : ℕ}
   by_cases h1 : a = 1
   · subst h1; by_cases hcond : b < N ∧ c < N ∧ d < N
     · rcases hcond with ⟨hbN, hcN, hdN⟩
+      rw [Bool.eq_iff_iff]
       simp only [show (1 = 0) ↔ False by decide, eq_self_iff_true, true_and, decide_false,
         Bool.false_eq_true, decide_true, hbN, hcN, hdN, and_self, ↓reduceIte,
-        Unbounded.extInterpretation_ac, Unbounded.interpretation_or, Bool.eq_iff_iff,
+        Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
         decide_eq_true_eq]
       refine ⟨fun ⟨t, ht, h⟩ => ⟨⟨t, ht⟩, ?_⟩, fun ⟨t, h⟩ => ⟨t.val, t.isLt, ?_⟩⟩ <;>
         simpa [maxVal_wire4 q x (by omega) hb hc hd, evalL] using h
@@ -4321,18 +4459,20 @@ private theorem evalL_17 (q : MaxTCQuery) {N a b c d : ℕ}
   by_cases h1 : a = 1
   · subst h1; by_cases hcond : b < N ∧ c < N
     · rcases hcond with ⟨hbN, hcN⟩
+      rw [Bool.eq_iff_iff]
       simp only [show (1 = 0) ↔ False by decide, eq_self_iff_true, true_and, decide_false,
         Bool.false_eq_true, decide_true, hbN, hcN, and_self, ↓reduceIte,
-        Unbounded.extInterpretation_ac, Unbounded.interpretation_or, Bool.eq_iff_iff,
+        Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
         decide_eq_true_eq]
       refine ⟨fun ⟨p, hp, h⟩ => ⟨⟨p, hp⟩, ?_⟩, fun ⟨p, h⟩ => ⟨p.val, p.isLt, ?_⟩⟩ <;>
         simpa [maxVal_wire4 q x (by omega) (by omega) hb hc, evalL, hbN, hcN] using h
     · simp [hcond]
   by_cases h2 : a = 2
   · subst h2
+    rw [Bool.eq_iff_iff]
     simp only [show (2 = 0) ↔ False by decide, show (2 = 1) ↔ False by decide,
       eq_self_iff_true, false_and, decide_false, Bool.false_eq_true, decide_true, ↓reduceIte,
-      Unbounded.extInterpretation_ac, Unbounded.interpretation_or, Bool.eq_iff_iff,
+      Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
       decide_eq_true_eq]
     refine ⟨fun ⟨k, hk, h⟩ => ⟨⟨k, hk⟩, ?_⟩, fun ⟨k, h⟩ => ⟨k.val, k.isLt, ?_⟩⟩
     · have hk2 : 2 * k + 1 < N := by
@@ -4344,10 +4484,11 @@ private theorem evalL_17 (q : MaxTCQuery) {N a b c d : ℕ}
   by_cases h3 : a = 3
   · subst h3; by_cases hcond : b < N ∧ d < 2
     · rcases hcond with ⟨hbN, hd2⟩
+      rw [Bool.eq_iff_iff]
       simp only [show (3 = 0) ↔ False by decide, show (3 = 1) ↔ False by decide,
         show (3 = 2) ↔ False by decide, eq_self_iff_true, false_and, true_and, decide_false,
         Bool.false_eq_true, hbN, hd2, and_self, ↓reduceIte, Unbounded.extInterpretation_ac,
-        Unbounded.interpretation_or, Bool.eq_iff_iff, decide_eq_true_eq]
+        Unbounded.interpretation_or, decide_eq_true_eq]
       refine ⟨fun ⟨m, hm, h⟩ => ⟨⟨m, hm⟩, ?_⟩, fun ⟨m, h⟩ => ⟨m.val, m.isLt, ?_⟩⟩ <;>
         simpa [maxVal_wire4 q x (by omega) (by omega) hb (by omega), evalL] using h
     · simp [hcond]
@@ -4363,17 +4504,19 @@ private theorem evalL_18_21 (q : MaxTCQuery) {l N a b c d : ℕ} (hl18 : 18 ≤ 
   · simp only [getLayer, layer18, evalL]
     by_cases h0 : a = 0
     · subst h0; by_cases hbN : b < N
-      · simp only [eq_self_iff_true, true_and, decide_true, hbN, and_self, ↓reduceIte,
-          Unbounded.extInterpretation_ac, Unbounded.interpretation_or, Bool.eq_iff_iff,
+      · rw [Bool.eq_iff_iff]
+        simp only [eq_self_iff_true, true_and, decide_true, hbN, and_self, ↓reduceIte,
+          Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
           decide_eq_true_eq]
         refine ⟨fun ⟨s, hs, h⟩ => ⟨⟨s, hs⟩, ?_⟩, fun ⟨s, h⟩ => ⟨s.val, s.isLt, ?_⟩⟩ <;>
           simpa [maxVal_wire4 q x (by omega) (by omega) hbN (by omega), evalL, hbN] using h
       · simp [hbN]
     by_cases h1 : a = 1
     · subst h1; by_cases hb2 : b < 2
-      · simp only [show (1 = 0) ↔ False by decide, eq_self_iff_true, false_and, true_and,
+      · rw [Bool.eq_iff_iff]
+        simp only [show (1 = 0) ↔ False by decide, eq_self_iff_true, false_and, true_and,
           decide_false, Bool.false_eq_true, hb2, and_self, ↓reduceIte,
-          Unbounded.extInterpretation_ac, Unbounded.interpretation_or, Bool.eq_iff_iff,
+          Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
           decide_eq_true_eq]
         refine ⟨fun ⟨k, hk, hk2, h⟩ => ⟨⟨k, hk⟩, ?_⟩, fun ⟨k, hk⟩ => ⟨k.val, k.isLt, ?_⟩⟩
         · simpa [hk2, maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL,
@@ -4390,7 +4533,8 @@ private theorem evalL_18_21 (q : MaxTCQuery) {l N a b c d : ℕ} (hl18 : 18 ≤ 
       show b < N by omega]
   · simp only [getLayer, layer20, evalL]
     by_cases h0 : a = 0 <;> simp [h0]
-    simp only [Bool.eq_iff_iff, decide_eq_true_eq]
+    rw [Bool.eq_iff_iff]
+    simp only [decide_eq_true_eq]
     refine ⟨fun ⟨k, hk, hk2, h1, h2⟩ => ⟨⟨k, hk⟩, ?_⟩, fun ⟨k, hk⟩ => ⟨k.val, k.isLt, ?_⟩⟩
     · simpa [hk2, maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL,
         Bool.and_eq_true, decide_eq_true_eq] using ⟨h1, h2⟩
@@ -4478,7 +4622,7 @@ private theorem pIsTerm_iff_isTerm1 {N k : ℕ} (x : BitString N) (h2k : 2 * k +
       · rwa [hx_uBit (2 * k + q') (by omega) (by omega), Nat.add_sub_cancel_left]
       · rwa [hx_uBit p hp2k.le hpN]
       · have := hbtw (r - 2 * k) (by omega) (by omega)
-        rwa [← hx_uBit r (by omega) (hr2.trans hpN)] at this
+        rwa [← hx_uBit r (by omega) (hr1.trans hpN)] at this
 
 private theorem pIsFrame_iff_frame1 {N k : ℕ} (x : BitString N) (h2k : 2 * k + 1 < N)
     (hff : pFirstFalse x (2 * k) = true) :
@@ -5335,7 +5479,7 @@ private theorem pLeB_eq_size_iff (B : ℕ) {N k : ℕ} (x : BitString N) (a : Ma
       simpa [fa, show d + (j.val - d) = j.val by omega, Nat.add_assoc,
         hxb.2.2.2 j.val (by omega)] using hrest (j.val - d) (by omega) (by omega)
     · rintro ⟨d, hfd, hdb, hrest⟩
-      refine ⟨d.val, d.isLt, ⟨⟨⟨⟨⟨hs1, hsp, hpN, heq2, d.isLt, hdb⟩, ?_⟩, fun j hj1 hj2 => ?_⟩⟩⟩⟩
+      refine ⟨d.val, d.isLt, ⟨⟨⟨⟨⟨hs1, hsp, hpN, heq2, d.isLt, hdb⟩, ?_⟩, fun j hj2 hj1 => ?_⟩⟩⟩⟩
       · simpa [Nat.add_assoc, hxb.2.2.2 d.val (by omega)] using hfd
       · simpa [Nat.add_assoc, hxb.2.2.2 (d.val + j) (by omega)] using
           hrest ⟨d.val + j, by omega⟩ hj1
@@ -5747,15 +5891,23 @@ private theorem boundedBit_delimit_bit {N k : ℕ} (x : BitString N) (a : MaxIns
   simp only [List.getElem_ofFn, encRat_intCast_eq, List.length_append, List.length_singleton,
     show (delimit (encIntBin a.entries[u.val])).length = frameLen a.entries[u.val] from rfl]
   have hxb := fun q (hq : q < frameLen a.entries[u.val]) => xBit_encProd_slice x a.entries hx u q hq
-  split_ifs with h1 h2 h3 h4 <;> try omega
-  · rw [List.getD_eq_getElem?_getD,
-      show off / 2 = frameLen a.entries[u.val] by omega,
-      List.getElem?_append_right (by simp [frameLen])]
-    simp [frameLen]
-  · have hq := hxb (off / 2) (by omega)
+  simp only [ratFrameLen] at hoff
+  by_cases h1 : off = 2 * (frameLen a.entries[u.val] + 1)
+  · simp [h1]
+  by_cases h2 : off % 2 = 0
+  · have h4 : off < 2 * frameLen a.entries[u.val] + 2 := by omega
+    simp [h1, h2, h4]
+  by_cases h3 : off < 2 * frameLen a.entries[u.val]
+  · have hodd : off % 2 = 1 := by omega
+    have hq := hxb (off / 2) (by omega)
+    simp only [h1, h2, h3, hodd, ↓reduceIte]
     rw [List.getD_eq_getElem?_getD, List.getElem?_append_left (by simp [frameLen]; omega),
       List.getElem?_eq_getElem (by simp [frameLen]; omega), Option.getD_some, ← hq]
-  · simp only [ratFrameLen] at hoff; omega
+  · have h4 : off < 2 * frameLen a.entries[u.val] + 2 := by omega
+    simp only [h1, h2, h3, h4, ↓reduceIte]
+    rw [List.getD_eq_getElem?_getD, show off / 2 = frameLen a.entries[u.val] by omega,
+      List.getElem?_append_right (by simp [frameLen])]
+    simp [frameLen]
 
 private theorem boundedBit_cell_mp {N k : ℕ} (x : BitString N) (a : MaxInstance)
     (hx : List.ofFn x = encProd encUnary encMaxInstance (k, a))
