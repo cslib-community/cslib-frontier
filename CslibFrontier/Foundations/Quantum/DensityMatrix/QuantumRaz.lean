@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumMarginal
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Foundations.Algebra.Order.WithTop
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumConditioning
 
 /-!
@@ -93,7 +95,9 @@ private theorem head_information_add_tail_divergence_le
     exact mutualInformation_classicalQuantumState_partialTraceRight_le μ hA
   have htail : partialTraceRight (classicalQuantumState μ A) =
       classicalQuantumMarginal p ρ Prod.snd := trace_conditional_tail p ρ
-  rw [relativeEntropy_classicalQuantumState_prod_eq_grouped p hρ q (fun _ => r) (fun _ => hσ)]
+  rw [relativeEntropy_classicalQuantumState_prod_eq_grouped p
+    (fun z => (hρ z).posSemidef.isHermitian) q
+    (fun _ => r) (fun _ => hσ.posSemidef)]
   change _ ≤ relativeEntropy (classicalQuantumState μ A) (classicalQuantumState q (fun _ => B))
   have h := mutualInformation_add_relativeEntropy_le_relativeEntropy_classicalQuantumState_const
     μ q hA (isDensityMatrix_classicalQuantumState r (fun _ => hσ))
@@ -105,11 +109,11 @@ private theorem reindex_classicalQuantumState {Z : Type*} [DecidableEq Z] (e : X
     (p : PMF X) (ρ : X → Matrix ι ι ℂ) :
     reindex (Equiv.prodCongr (Equiv.refl ι) e) (Equiv.prodCongr (Equiv.refl ι) e)
       (classicalQuantumState p ρ) = classicalQuantumState (p.map e) (ρ ∘ e.symm) := by
-  ext ⟨i, z⟩ ⟨j, z'⟩
-  simp only [reindex_apply, submatrix_apply, classicalQuantumState, Equiv.prodCongr_symm,
-    Equiv.prodCongr_apply, Prod.map_fst, Prod.map_snd, Equiv.refl_symm, Equiv.refl_apply,
-    blockDiagonal_apply, Function.comp_apply,
-    map_equiv_apply, e.symm.injective.eq_iff]
+  rw [classicalQuantumState, reindex_blockDiagonal, classicalQuantumState]
+  congr 1
+  funext z
+  rw [Function.comp_apply, Function.comp_apply, map_equiv_apply]
+
 
 universe u
 
@@ -195,10 +199,7 @@ theorem sum_weighted_coordinate_mutualInformation_le_relativeEntropy {n : ℕ}
   refine le_trans (sum_le_sum fun x _ => ?_) (le_add_of_nonneg_left ?_)
   · have h := sum_mutualInformation_classicalQuantumMarginal_le_relativeEntropy
       W (conditionalSnd p x) (fun y => hρ (x, y)) (r x) (hσ x)
-    have hweight : 0 ≤ ((p.map Prod.fst) x).toReal := ENNReal.toReal_nonneg
-    rcases hweight.eq_or_lt with hw | hw
-    · simp only [← hw, WithTop.coe_zero, zero_mul, le_refl]
-    · exact (WithTop.mul_right_strictMono (WithTop.coe_pos.mpr hw) WithTop.coe_ne_top).monotone h
+    exact WithTop.mul_le_mul_of_nonneg_coe_left ENNReal.toReal_nonneg h
   · split
     · exact le_top
     · exact_mod_cast ENNReal.toReal_nonneg

@@ -13,8 +13,8 @@ public import CslibFrontier.Algorithms.WordRAM.VariableElimination.FinalProd
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.InitFactors
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Tactic.Ring
 
 /-!
 # Top-Level `runProg` Compilation and Realization
@@ -36,6 +36,8 @@ open Cslib.Algorithms.Lean.CSP
 open Cslib.DataStructure
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
+
+attribute [local wram_arith] ElimInstance.wordBound stepMemDelta
 
 private theorem capFactor_le_maxEntry {inst : ElimInstance} {f : FactorTable ℕ ℕ}
     (hf : f ∈ inst.factors) :
@@ -115,9 +117,7 @@ private theorem runProg_bounds {w : ℕ} (inst : ElimInstance) (hw : Fits w inst
       (∀ f ∈ inst.initState.live, f.scope.length ≤ SW) ∧
       (∀ st ∈ traceOrder d inst.order inst.initState, st.jointScopeVars ≤ W) ∧
       (max 1 d) ^ inst.order.length * stateCap inst.initState ≤ B :=
-  ⟨hw.of_le (by unfold ElimInstance.wordBound; dsimp only; omega),
-    hw.of_le (by unfold ElimInstance.wordBound; dsimp only; omega),
-    hw.of_le (by unfold ElimInstance.wordBound; dsimp only; omega),
+  ⟨by wram_omega, by wram_omega, by wram_omega,
     fun f hf => (each_mem_le_maxScopeLen f hf).trans (le_max_left _ _),
     fun _ hst => mem_traceOrder_joint_le _ _ _ hst,
     Nat.mul_le_mul_left _ (initState_stateCap_le inst)⟩
@@ -140,13 +140,10 @@ private theorem runProg_init {w : ℕ} (inst : ElimInstance)
   obtain ⟨-, -, -, -, -, hdecl, hord, hfac⟩ := decode_init_layout inst
   have hfr : (Memory.State.init inst.encode).frontier = inst.encode.length + 1 := rfl
   obtain ⟨hv, hfr₁, hpres, -, hholds, hcost⟩ := initFactors_spec hwf rfl hfac
-    (hw.of_le (by rw [hfr]; unfold ElimInstance.wordBound; dsimp only; omega))
+    (by rw [hfr]; wram_omega)
   refine ⟨hv, hcost, wellFormed_clientState hwf hv, hord.mono_frontier hpres,
-    ⟨by rw [hfr₁]; omega, rfl, rfl, rfl, hholds, hdecl.mono_frontier hpres⟩, hw.of_le ?_⟩
-  rw [hfr₁, hfr]
-  unfold ElimInstance.wordBound
-  dsimp only [stepMemDelta]
-  omega
+    ⟨by rw [hfr₁]; omega, rfl, rfl, rfl, hholds, hdecl.mono_frontier hpres⟩,
+    by rw [hfr₁, hfr]; wram_omega⟩
 
 /-- The `elimOrderLoop` stage of `runProg`, ending in `finalResultProd`'s precondition. -/
 private theorem runProg_loop {w : ℕ} (inst : ElimInstance)
@@ -205,7 +202,7 @@ theorem runProg_spec {w : ℕ} (inst : ElimInstance)
       (Memory.spec 0).clientResult s₀ (runProg ()) = inst.result ∧
       memoryCost (runProg ()) s₀ ≤ inst.stepBound := by
   have hwf : Memory.WellFormed w (Memory.State.init inst.encode) :=
-    Memory.wellFormed_init hin (hw.of_le (by unfold ElimInstance.wordBound; dsimp only; omega))
+    Memory.wellFormed_init hin (by wram_omega)
   obtain ⟨h5, hm1, hm2, hm3, hm4, -, -, -⟩ := decode_init_layout inst
   obtain ⟨hv₁, hcost₁, -⟩ := runProg_init inst hwf hw
   obtain ⟨hv₂, hcost₂, -⟩ := runProg_loop inst hwf hw
@@ -216,18 +213,10 @@ theorem runProg_spec {w : ℕ} (inst : ElimInstance)
     clientResult_bind_read, hm4, StateTransitionSpec.clientResult_bind,
     StateTransitionSpec.clientResult_bind, hres]
   refine ⟨?_, rfl, ?_⟩
-  · refine validHistory_read_bind (by omega) (validHistory_read_bind (by omega)
-      (validHistory_read_bind (by omega) (validHistory_read_bind (by omega) ?_)))
-    rw [hm1, hm2, hm3, hm4]
-    exact validHistory_bind_step hv₁ (validHistory_bind_step hv₂ hv₃)
-  · rw [memoryCost_bind', memoryCost_read, clientState_read, clientResult_read, hm1,
-      memoryCost_bind', memoryCost_read, clientState_read, clientResult_read, hm2,
-      memoryCost_bind', memoryCost_read, clientState_read, clientResult_read, hm3,
-      memoryCost_bind', memoryCost_read, clientState_read, clientResult_read, hm4,
-      memoryCost_bind', memoryCost_bind']
-    unfold ElimInstance.stepBound
-    dsimp only [stepFixedCost, stepBucketUnitCost] at hcost₂ ⊢
-    omega
+  · valid_prog [hv₁, hv₂, hv₃] with [hm1, hm2, hm3, hm4] <;> omega
+  · dsimp only [stepFixedCost, stepBucketUnitCost, StateTransitionSpec.clientState] at hcost₂ hcost₃
+    prog_cost [StateTransitionSpec.clientState, runClient_read, clientResult_read, hm1, hm2, hm3,
+      hm4, ElimInstance.stepBound, stepFixedCost, stepBucketUnitCost]
 
 theorem runProg_realizes :
     Realizes .exact runProg WordEncoding.encode WordEncoding.encode
@@ -245,13 +234,11 @@ theorem runProg_realizes :
     have hord_le : 5 + inst.declared.length + inst.order.length ≤ inst.encode.length + 1 :=
       hord₀.1
   -- Word-size side conditions on literals and header fields.
-  any_goals exact hw.of_le (by unfold ElimInstance.wordBound; dsimp only; omega)
+  any_goals wram_omega
   · simp only [hm2, hm3, hm4]
-    refine ⟨inst.factors,
-      hw.of_le (by unfold ElimInstance.wordBound; dsimp only; omega), ?_, rfl, hfac₀⟩
-    exact hw.of_le (by
-      change inst.encode.length + 1 + 4 * inst.factors.length ≤ inst.wordBound
-      unfold ElimInstance.wordBound; dsimp only; omega)
+    refine ⟨inst.factors, by wram_omega, ?_, rfl, hfac₀⟩
+    dsimp only [Memory.State.init]
+    wram_omega
   · simp only [hm1, hm2, hm3, hm4]
     obtain ⟨h1, hB, hpow, hSW, hW, hcap⟩ := runProg_bounds inst hw
     obtain ⟨-, -, -, hord₁, hes₁, hfit⟩ := runProg_init inst hmem hw
@@ -260,7 +247,7 @@ theorem runProg_realizes :
   · simp only [hm1, hm2, hm3, hm4]
     obtain ⟨-, hB, -⟩ := runProg_bounds inst hw
     obtain ⟨-, -, hsc, hlen, hlive, hcap⟩ := runProg_loop inst hmem hw
-    exact ⟨_, _, hw.of_le (by unfold ElimInstance.wordBound; dsimp only; omega), hlen.symm, hlive,
+    exact ⟨_, _, by wram_omega, hlen.symm, hlive,
       by rw [hsc]; exact (Nat.mul_le_mul_right _ (le_max_right 1 _)).trans hcap, hB⟩
 
 end Cslib.Algorithms.WordRAM.VariableElimination

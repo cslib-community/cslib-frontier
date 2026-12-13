@@ -19,7 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.Space
 
 /-!
 # `BPL ⊆ DSPACE(log² n)`
@@ -107,26 +107,20 @@ private abbrev nisanSeedLen (d : ℕ) (w : List Bool) : ℕ :=
   nisanBlockLen d w + nisanHashSeeds d w * (3 * nisanBlockLen d w - 1)
 
 private theorem hashSeeds_budget (d : ℕ) :
-    ComputableInSpace (nisanHashSeeds d) encBits encNat logSqBudget :=
-  ComputableInSpace.budget_natAdd
-    (ComputableInSpace.budget_natMul (ComputableInSpace.budget_const d)
-      (ComputableInSpace.budget_natAdd log2_budget (ComputableInSpace.budget_const 2)))
-    (ComputableInSpace.budget_const 1)
+    ComputableInSpace (nisanHashSeeds d) encBits encNat logSqBudget := by
+  have := log2_budget
+  space
 
 private theorem blockLen_budget (d : ℕ) :
-    ComputableInSpace (nisanBlockLen d) encBits encNat logSqBudget :=
-  ComputableInSpace.budget_natMul (ComputableInSpace.budget_const 2)
-    (ComputableInSpace.budget_natAdd
-      (ComputableInSpace.budget_natMul (ComputableInSpace.budget_const 2) (hashSeeds_budget d))
-      (ComputableInSpace.budget_const 3))
+    ComputableInSpace (nisanBlockLen d) encBits encNat logSqBudget := by
+  have := hashSeeds_budget d
+  space
 
 private theorem seedLen_budget (d : ℕ) :
-    ComputableInSpace (nisanSeedLen d) encBits encNat logSqBudget :=
-  ComputableInSpace.budget_natAdd (blockLen_budget d)
-    (ComputableInSpace.budget_natMul (hashSeeds_budget d)
-      (ComputableInSpace.budget_natSub
-        (ComputableInSpace.budget_natMul (ComputableInSpace.budget_const 3) (blockLen_budget d))
-        (ComputableInSpace.budget_const 1)))
+    ComputableInSpace (nisanSeedLen d) encBits encNat logSqBudget := by
+  have := hashSeeds_budget d
+  have := blockLen_budget d
+  space
 
 /-- The number of coins `2 ^ r n`. -/
 private theorem coinCount_budget (d : ℕ) :

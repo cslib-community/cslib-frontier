@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Algorithms.ExactTriangle.ParameterChoice
 public import CslibFrontier.Algorithms.ExactTriangle.Splitting
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Finite cost geometry of the integer box parameters
@@ -68,23 +65,16 @@ theorem rpow_lt_sixteen_mul_groups (n : ℕ) :
 /-- The original nineteen-factor reserve controls every nonnegative real window power. -/
 theorem window_rpow_le_rpow {n : ℕ} (hn : 0 < n) {r : ℝ} (hr : 0 ≤ r) :
     (window n : ℝ) ^ r ≤ (n : ℝ) ^ (r / 19) := by
-  calc (window n : ℝ) ^ r
-    _ = ((window n : ℝ) ^ 19) ^ (r / 19) := by
-      rw [← Real.rpow_natCast_mul (by positivity)]
-      congr 1
-      push_cast; ring
-    _ ≤ (n : ℝ) ^ (r / 19) :=
-      Real.rpow_le_rpow (by positivity) (by exact_mod_cast geometry_nineteen hn) (by positivity)
+  have hw : (0 : ℝ) < window n := by exact_mod_cast window_pos n
+  have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
+  real_log [show (window n : ℝ) ^ 19 ≤ n by exact_mod_cast geometry_nineteen hn]
 
 /-- Explicit raw saving before logarithmic factors are absorbed. -/
 theorem cubic_div_groups_le {n : ℕ} (hn : 0 < n) :
     (n : ℝ) ^ 3 / groups n ≤ 16 * (n : ℝ) ^ (3 - 2 / 1197 : ℝ) := by
   have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
-  have hpow : (n : ℝ) ^ 3 = (n : ℝ) ^ (3 - 2 / 1197 : ℝ) * (n : ℝ) ^ (2 / 1197 : ℝ) := by
-    rw [← Real.rpow_add hn0]; norm_num
-  rw [div_le_iff₀ (by exact_mod_cast groups_pos n), hpow]
-  nlinarith [mul_le_mul_of_nonneg_left (rpow_lt_sixteen_mul_groups n).le
-    (Real.rpow_nonneg hn0.le (3 - 2 / 1197))]
+  have hg : (0 : ℝ) < groups n := by exact_mod_cast groups_pos n
+  real_log [rpow_lt_sixteen_mul_groups n]
 
 /-- The one-time preparation term gains one inverse group factor. -/
 theorem preparation_le {n : ℕ} (hn : 0 < n) :
@@ -136,15 +126,9 @@ theorem query_work_le {n : ℕ} (hn : 0 < n) :
 theorem product_work_le {n : ℕ} (hn : 0 < n) :
     (n : ℝ) ^ 3 * groups n * (window n : ℝ) ^ (-(8 / 125 : ℝ)) ≤
       (n : ℝ) ^ 3 / groups n := by
+  have hn0 : (0 : ℝ) < n := by exact_mod_cast hn
   have hg : (0 : ℝ) < groups n := by exact_mod_cast groups_pos n
-  have hd : (0 : ℝ) < (window n : ℝ) ^ (8 / 125 : ℝ) :=
-    Real.rpow_pos_of_pos (by exact_mod_cast window_pos n) _
-  calc (n : ℝ) ^ 3 * groups n * (window n : ℝ) ^ (-(8 / 125 : ℝ))
-    _ = (n : ℝ) ^ 3 * ((groups n : ℝ) / (window n : ℝ) ^ (8 / 125 : ℝ)) := by
-      rw [Real.rpow_neg (Nat.cast_nonneg _)]; ring
-    _ ≤ (n : ℝ) ^ 3 * (1 / groups n) := by
-      refine mul_le_mul_of_nonneg_left ((div_le_div_iff₀ hd hg).mpr ?_) (by positivity)
-      nlinarith only [groups_sq_le_window_rpow n]
-    _ = _ := by ring
+  have hw : (0 : ℝ) < window n := by exact_mod_cast window_pos n
+  real_log [groups_sq_le_window_rpow n]
 
 end Cslib.Algorithms.ExactTriangle.ParameterChoice

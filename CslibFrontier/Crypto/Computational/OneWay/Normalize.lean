@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Padding
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Normalizing the output length of a one-way function
@@ -67,8 +65,7 @@ theorem computableInPolyTime_normalize {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits) {bound : ℕ → ℕ}
     (hbound : ComputableInPolyTime bound encUnary encUnary) :
     ComputableInPolyTime (normalize f bound) encBits encBits := by
-  unfold normalize
-  fun_prop
+  realize_ppt [normalize]
 
 /-- Any inverter for the normalized function gives an inverter for the original function.
 Only its challenge is padded; the candidate is returned unchanged, at any length. -/
@@ -76,15 +73,12 @@ theorem inversion_le (f : List Bool → List Bool) (bound : ℕ → ℕ) (advers
     Game.succProbability (ProbComp.eval (inversionGame (normalize f bound) adversary n)) ≤
       Game.succProbability (ProbComp.eval (inversionGame f
         (fun n image => adversary n (BitString.padWord (bound n) image)) n)) := by
-  apply ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
   simp only [inversionGame, inversionExperiment, ProbComp.eval_bind, BitString.eval_sampleList]
-  apply PMF.bind_apply_mono_on_support _ true
-  intro input hinput
+  refine Game.succProbability_bind_mono_on_support _ fun input hinput => ?_
   have hlen : input.length = n := BitString.length_of_mem_support_uniformList hinput
   simp only [normalize, hlen]
-  apply PMF.bind_apply_mono_on_support _ true
-  intro candidate _
-  simp only [ProbComp.eval_pure, PMF.pure_apply]
+  refine Game.succProbability_bind_mono_on_support _ fun candidate _ => ?_
+  simp only [ProbComp.eval_pure, Game.succProbability, PMF.pure_apply]
   by_cases h : BitString.padWord (bound candidate.length) (f candidate) =
       BitString.padWord (bound n) (f input)
   · simp_all [BitString.word_eq_of_padWord_eq h]
@@ -100,11 +94,9 @@ theorem InversionHardWithAdvice.normalize {f : List Bool → List Bool} {advice 
     (hbound : ComputableInPolyTime bound encUnary encUnary) :
     InversionHardWithAdvice (OneWayNormalization.normalize f bound) advice := by
   refine .of_inversion_negligible fun adversary hPPT => ?_
-  have hprepare : ComputableInPolyTime
-      (fun ((n, word), image) => ((n, word), BitString.padWord (bound n) image))
-      (encProd (encProd encUnary encBits) encBits)
-      (encProd (encProd encUnary encBits) encBits) := by fun_prop
-  exact negligible_of_le (h.inversion_negligible _ (hPPT.preprocess hprepare))
+  exact negligible_of_le (h.inversion_negligible
+      (fun ((n, word), image) => adversary ((n, word), BitString.padWord (bound n) image))
+      (by realize_ppt [encAdvisedInput]))
     (OneWayNormalization.inversion_le f bound (fun n image => adversary ((n, advice n), image)))
 
 /-- Self-delimiting output padding preserves one-wayness against uniform strict PPT inverters. -/

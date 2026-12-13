@@ -8,14 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
--- Reads private `runAtSetup`, `verified_programmedTrial`, `matrixTrial`, and `forgeryGame`.
-import all CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
--- Reads private `Cell`, `address`, `cellAt_address`, and `Xofs.withMatrixPrefixes`.
-import all CslibFrontier.Crypto.Computational.MLDSA.ExpandAProgramming
--- Reads private `Table`, `RawWord`, `install`, and `independent_tables`, plus `uniformPrefixes`.
-import all CslibFrontier.Crypto.Computational.MLDSA.RandomXof
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformExtend
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Drawing the ML-DSA matrix inside the shared random-XOF game
@@ -32,7 +28,7 @@ namespace Cslib.Crypto.MLDSA.FIPS204
 
 open Cslib.Probability ExtendableOutput
 
-private abbrev MatrixByte (s : Level) := Cell s × Fin 894
+private abbrev MatrixByte (s : Level) := MatrixCell s × Fin 894
 
 private def flatten (s : Level) : MatrixPrefixes s ≃ (MatrixByte s → Byte) where
   toFun t p := t p.1.1 p.1.2 p.2
@@ -40,77 +36,81 @@ private def flatten (s : Level) : MatrixPrefixes s ≃ (MatrixByte s → Byte) w
   left_inv _ := rfl
   right_inv _ := rfl
 
-private theorem address_length (rho : List Byte) {s : Level} (p : Cell s) :
-    (address rho p).length = 8 * (rho.length + 2) := by
-  simp [address, Keccak.length_bytesToBitsLE]
+private theorem address_length (rho : List Byte) {s : Level} (p : MatrixCell s) :
+    (matrixAddress rho p).length = 8 * (rho.length + 2) := by
+  simp [matrixAddress, Keccak.length_bytesToBitsLE]
 
 private def point {a b : ℕ} {s : Level} (rho : List Byte) (ha : 8 * (rho.length + 2) ≤ a)
-    (hb : 894 ≤ b) (p : MatrixByte s) : RawWord a × Fin b :=
-  (word (address rho p.1) ((address_length ..).le.trans ha), Fin.castLE hb p.2)
+    (hb : 894 ≤ b) (p : MatrixByte s) : Xofs.RawWord a × Fin b :=
+  (Xofs.rawWord (matrixAddress rho p.1) ((address_length ..).le.trans ha), Fin.castLE hb p.2)
 
 private theorem point_injective {a b : ℕ} {s : Level} (rho : List Byte)
     (ha : 8 * (rho.length + 2) ≤ a) (hb : 894 ≤ b) :
     Function.Injective (point (s := s) rho ha hb) := by
   intro p q h
-  have hc := congrArg (cellAt s rho) (word_inj (hx := (address_length rho p.1).le.trans ha)
-    (hy := (address_length rho q.1).le.trans ha) (congrArg Prod.fst h))
-  simp only [cellAt_address, Option.some.injEq] at hc
+  have hc := congrArg (matrixCellAt s rho)
+    (Xofs.rawWord_inj (hx := (address_length rho p.1).le.trans ha)
+      (hy := (address_length rho q.1).le.trans ha) (congrArg Prod.fst h))
+  simp only [matrixCellAt_address, Option.some.injEq] at hc
   exact Prod.ext hc (Fin.ext (congrArg (fun v => v.2.val) h))
 
-private theorem overwrite {a b : ℕ} {s : Level} (base : Xofs) (t : Table a b)
+private theorem overwrite {a b : ℕ} {s : Level} (base : Xofs) (t : Xofs.PrefixTable a b)
     (rho : List Byte) (ha : 8 * (rho.length + 2) ≤ a) (hb : 894 ≤ b) (g : MatrixPrefixes s) :
-    ({base with h128 := install base.h128 t} : Xofs).withMatrixPrefixes s rho g =
+    ({base with h128 := Xofs.installPrefixTable base.h128 t} : Xofs).withMatrixPrefixes s rho g =
       {base with
-        h128 := install base.h128 (Function.extend (point rho ha hb) (flatten s g) t)} := by
+        h128 := Xofs.installPrefixTable base.h128
+          (Function.extend (point rho ha hb) (flatten s g) t)} := by
   unfold Xofs.withMatrixPrefixes
   apply congrArg (fun stream => Xofs.mk stream base.h256)
   apply ext_byteAt
   intro x i
-  change byteAt ((install base.h128 t).withPrefixes _) x i = _
+  change byteAt ((Xofs.installPrefixTable base.h128 t).withPrefixes _) x i = _
   rw [byteAt_withPrefixes]
-  simp only [byteAt_install]
+  simp only [Xofs.byteAt_installPrefixTable]
   by_cases h : x.length ≤ a ∧ i < b
   · simp only [dite_eq_left h]
-    let z : RawWord a × Fin b := (word x h.1, ⟨i, h.2⟩)
+    let z : Xofs.RawWord a × Fin b := (Xofs.rawWord x h.1, ⟨i, h.2⟩)
     by_cases hit : ∃ p : MatrixByte s, point rho ha hb p = z
     · obtain ⟨p, hp⟩ := hit
-      obtain rfl := word_inj (hx := (address_length rho p.1).le.trans ha) (hy := h.1)
+      obtain rfl := Xofs.rawWord_inj (hx := (address_length rho p.1).le.trans ha) (hy := h.1)
         (congrArg Prod.fst hp)
       obtain rfl : p.2.val = i := congrArg (fun z => z.2.val) hp
       change _ = Function.extend (point rho ha hb) (flatten s g) t z
       rw [← hp, (point_injective rho ha hb).extend_apply]
-      simp only [cellAt_address, Option.map_some, Option.bind_some, List.getElem?_ofFn,
+      simp only [matrixCellAt_address, Option.map_some, Option.bind_some, List.getElem?_ofFn,
         dite_eq_left p.2.isLt, Option.getD_some, flatten, Equiv.coe_fn_mk, Fin.eta]
     · change _ = Function.extend (point rho ha hb) (flatten s g) t z
       rw [Function.extend_apply' _ _ _ hit]
-      cases hc : cellAt s rho x with
+      cases hc : matrixCellAt s rho x with
       | none => rfl
       | some cell =>
-        obtain rfl := address_of_cellAt hc
+        obtain rfl := matrixAddress_of_cellAt hc
         have hi : ¬ i < 894 := fun small => hit ⟨(cell, ⟨i, small⟩), rfl⟩
         simp only [Option.map_some, Option.bind_some, List.getElem?_ofFn, dite_eq_right hi,
           Option.getD_none, z]
   · simp only [dite_eq_right h]
-    cases hc : cellAt s rho x with
+    cases hc : matrixCellAt s rho x with
     | none => rfl
     | some cell =>
-      obtain rfl := address_of_cellAt hc
+      obtain rfl := matrixAddress_of_cellAt hc
       have hi : ¬ i < 894 := fun small => h ⟨(address_length ..).le.trans ha, small.trans_le hb⟩
       simp only [Option.map_some, Option.bind_some, List.getElem?_ofFn, dite_eq_right hi,
         Option.getD_none]
 
 private theorem resample_at_seed {a b : ℕ} {s : Level} (base : Xofs) (rho : List Byte)
     (ha : 8 * (rho.length + 2) ≤ a) (hb : 894 ≤ b) {α : Type} (k : Xofs → PMF α) :
-    ((PMF.uniformOfFintype (Table a b)).bind fun t =>
+    ((PMF.uniformOfFintype (Xofs.PrefixTable a b)).bind fun t =>
       (PMF.uniformOfFintype (MatrixPrefixes s)).bind fun g =>
-        k (({base with h128 := install base.h128 t} : Xofs).withMatrixPrefixes s rho g)) =
-      (PMF.uniformOfFintype (Table a b)).bind fun t =>
-        k {base with h128 := install base.h128 t} := by
-  let finish (t : Table a b) := k {base with h128 := install base.h128 t}
+        k (({base with h128 := Xofs.installPrefixTable base.h128 t} : Xofs).withMatrixPrefixes
+          s rho g)) =
+      (PMF.uniformOfFintype (Xofs.PrefixTable a b)).bind fun t =>
+        k {base with h128 := Xofs.installPrefixTable base.h128 t} := by
+  let finish (t : Xofs.PrefixTable a b) :=
+    k {base with h128 := Xofs.installPrefixTable base.h128 t}
   have eq := PMF.uniformOfFintype_bind_bind_extend (κ := Byte)
     (point (s := s) rho ha hb) finish
   rw [← PMF.uniformOfFintype_map_equiv (flatten s)] at eq
-  simpa only [overwrite base _ rho ha hb, PMF.bind_map, finish, Function.comp_def] using eq
+  simpa only [overwrite base _ rho ha hb, pmf_norm, finish] using eq
 
 /-- Resampling the SHAKE128 matrix rows at the public FIPS seed preserves every continuation
 of the joint XOFs and original 32-byte key seed, including later adaptive queries. -/
@@ -123,14 +123,9 @@ theorem uniformPrefixes_resampleMatrix (base : Xofs) (s : Level) {a b : ℕ}
         run (H.withMatrixPrefixes s ((H.expandKeySeed s seed).take 32) t) seed) =
       R.bind fun H => S.bind fun seed => run H seed := by
   intro R S
-  let U := PMF.uniformOfFintype (Table a b)
-  simp only [R, independent_tables, PMF.bind_bind, PMF.bind_map, Function.comp_def]
-  apply congrArg (PMF.bind U ·)
-  funext t
-  rw [PMF.bind_comm U S, PMF.bind_comm U S]
-  apply congrArg (PMF.bind S ·)
-  funext seed
-  let G : Xofs := {base with h256 := install base.h256 t}
+  simp only [R, Xofs.uniformPrefixes_eq_independentTables, pmf_norm]
+  pmf_swap with t seed
+  let G : Xofs := {base with h256 := Xofs.installPrefixTable base.h256 t}
   let rho := (G.expandKeySeed s seed).take 32
   have len : rho.length ≤ 32 := List.length_take_le ..
   exact resample_at_seed (s := s) G rho (by lia) hb (fun H => run H seed)
@@ -172,7 +167,7 @@ theorem generatedMatrix_apply_some_le_uniform (s : Level) (base : Xofs) {a b : �
   let f (x : Xofs × Option (PublicMatrix s × KeyPair)) := x.2.map Prod.fst
   have eq : (R.bind fun H => matrixSetup H s).map f = matrices := by
     rw [uniformPrefixes_matrixSetup base s ha hb]
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, matrices]
+    simp only [pmf_norm, matrices]
     refine congrArg (PMF.bind R ·) (funext fun H => congrArg (PMF.map · _) (funext fun seed => ?_))
     cases H.keyGen s seed <;> simp [f]
   rw [← eq]
@@ -221,7 +216,7 @@ theorem randomPrefixGame_eq_matrixTrial (C : QuantumSigningForger) (s : Level)
   unfold randomPrefixGame forgeryGame Xofs.keyExperiment
   simp only [matrixTrial, PMF.monad_bind_eq_bind, PMF.map_bind, ← PMF.bind_bind,
     uniformPrefixes_matrixSetup base s ha hb]
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  simp only [pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun H _ =>
     PMF.bind_congr_on_support _ _ _ fun seed _ => ?_
   change _ = (C.runAtSetup s (readSetup s H seed)).map (·.any SignedMatrixTrial.wins)
@@ -246,14 +241,14 @@ theorem randomPrefixGame_forgery_le (C : QuantumSigningForger) (s : Level) (base
   intro R trial
   let run (A : PublicMatrix s) := R.bind fun H => C.programmedTrial s H A
   have eq : (PMF.uniformOfFintype (PublicMatrix s)).bind run = trial := by
-    simpa only [run, trial, C.uniform_programmedTrial] using
-      PMF.bind_comm (PMF.uniformOfFintype (PublicMatrix s)) R fun A H => C.programmedTrial s H A
+    dsimp only [run, trial]
+    pmf_swap with H
+    exact C.uniform_programmedTrial s H
   have bound := SignedMatrixTrial.bound_of_verifiedLog run (fun A u hu => by
     obtain ⟨H, _, h⟩ := (PMF.mem_support_bind_iff ..).mp hu
     exact (C.verified_programmedTrial h).2)
   rw [randomPrefixGame_eq_matrixTrial C s base ha hb, ← PMF.map_bind]
-  simpa only [eq, run, trial, R, matrixSolver, PMF.map_bind, PMF.map_comp,
-    Function.comp_def] using bound
+  simpa only [eq, run, trial, R, matrixSolver, pmf_norm] using bound
 
 end QuantumSigningForger
 

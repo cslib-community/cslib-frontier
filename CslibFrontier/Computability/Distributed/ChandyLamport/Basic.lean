@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.Basic
 public import Mathlib.Combinatorics.Digraph.Basic
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # Asynchronous point-to-point FIFO message-passing networks
@@ -170,10 +169,10 @@ inductive Event (P S M : Type*) where
   | .recv s d _ _ _ => src = s ∧ dest = d
 
 instance instDecidablePopsFrom {P S M : Type*} [DecidableEq P]
-    (e : Event P S M) (src dest : P) : Decidable (e.popsFrom src dest) := by
-  cases e with
-  | internal _ _ _ => exact isFalse id
-  | recv _ _ _ _ _ => exact inferInstanceAs (Decidable (_ ∧ _))
+    (e : Event P S M) (src dest : P) : Decidable (e.popsFrom src dest) :=
+  match e with
+  | .internal _ _ _ => isFalse id
+  | .recv _ _ _ _ _ => inferInstanceAs (Decidable (_ ∧ _))
 
 theorem Event.popsFrom_dest {P S M : Type*} {e : Event P S M} {u v : P}
     (h : e.popsFrom u v) : v = e.actor := by
@@ -236,8 +235,10 @@ variable {P S M : Type*} (sys : System P S M)
 instance instDecidableEnabled [DecidableEq M] [DecidableRel sys.graph.Adj]
     [∀ p st st' sent, Decidable (sys.internal p st st' sent)]
     [∀ src dest st msg st' sent, Decidable (sys.recv src dest st msg st' sent)]
-    (s : GlobalState P S M) (e : Event P S M) : Decidable (sys.Enabled s e) := by
-  cases e <;> exact inferInstanceAs (Decidable (_ ∧ _))
+    (s : GlobalState P S M) (e : Event P S M) : Decidable (sys.Enabled s e) :=
+  match e with
+  | .internal _ _ _ => inferInstanceAs (Decidable (_ ∧ _))
+  | .recv _ _ _ _ _ => inferInstanceAs (Decidable (_ ∧ _ ∧ _ ∧ _))
 
 /-- Labelled transition system of `sys` with FIFO point-to-point channels. -/
 @[expose] def lts [DecidableEq P] : LTS (GlobalState P S M) (Event P S M) where
@@ -256,12 +257,11 @@ from `s`. -/
 instance instDecidableValidTrace [DecidableEq P] [DecidableEq M] [DecidableRel sys.graph.Adj]
     [∀ p st st' sent, Decidable (sys.internal p st st' sent)]
     [∀ src dest st msg st' sent, Decidable (sys.recv src dest st msg st' sent)]
-    (s : GlobalState P S M) (xl : List (Event P S M)) : Decidable (sys.validTrace s xl) := by
-  induction xl generalizing s with
-  | nil => exact isTrue trivial
-  | cons e xl ih =>
-    have := ih (s.applyEvent e)
-    exact inferInstanceAs (Decidable (_ ∧ _))
+    (s : GlobalState P S M) : (xl : List (Event P S M)) → Decidable (sys.validTrace s xl)
+  | [] => isTrue trivial
+  | e :: xl =>
+    letI := instDecidableValidTrace (s.applyEvent e) xl
+    inferInstanceAs (Decidable (_ ∧ _))
 
 /-- Because `sys.lts` is deterministic, `sys.lts.MTr s xl s'` holds if and only if `xl` is a valid
 trace from `s` and `s' = s.runEvents xl`. -/
@@ -286,7 +286,8 @@ private lemma enabled_sent_adj {s : GlobalState P S M} {e : Event P S M}
   | internal _ _ _ => exact hen.2
   | recv _ _ _ _ _ => exact hen.2.2.2
 
-private lemma enabled_pop_nonempty {s : GlobalState P S M} {e : Event P S M} {u v : P}
+/-- An enabled event that pops from channel `(u, v)` requires `(u, v)` to be non-empty. -/
+theorem enabled_pop_nonempty {s : GlobalState P S M} {e : Event P S M} {u v : P}
     (hen : sys.Enabled s e) (hp : e.popsFrom u v) : s.chan u v ≠ [] := by
   cases e with
   | internal _ _ _ => exact False.elim hp

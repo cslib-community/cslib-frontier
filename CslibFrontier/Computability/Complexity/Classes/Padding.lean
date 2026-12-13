@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
-import CslibFrontier.Computability.Complexity.Classes.NP.GuessVerify
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Clock
@@ -21,7 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Padding
@@ -157,8 +156,8 @@ def padded (ntm : MultiTapeNTM k Bool State) (c : ℕ) : Set (List Bool) :=
 /-- The padded problem is in `NP`, with certificates of length `c * |x|`. -/
 theorem padded_mem_NP (ntm : MultiTapeNTM k Bool State) (c : ℕ) :
     ntm.padded c ∈ Cslib.Complexity.NP encBits :=
-  ⟨Polynomial.C c * Polynomial.X, ntm.checkPadded, ntm.computableInPolyTime_checkPadded,
-    fun x => by simp [padded]⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.C c * Polynomial.X, ntm.checkPadded,
+    ntm.computableInPolyTime_checkPadded, fun x => by simp [padded]⟩
 
 /-- **Padded instances.** If `ntm` decides `A` within `t`, then the padded word
 `delimit (enc a) ++ u` is in the padded problem of `ntm` with `c` coins per bit exactly when
@@ -447,7 +446,7 @@ theorem preimage_mem_NTIME_of_mem_NP {B : Set (List Bool)} {g : α → List Bool
   have hout₁ (a : α) : ProbComp.eval (M_pad.runClosed (t₁ a) (enc a)) = PMF.pure (g a) := by
     rw [MultiTapePTM.eval_runClosed_ofDeterministic, htm_run a]; rfl
   -- Unpack `B ∈ NP encBits` into a halting fair-coin machine `M_NP`
-  obtain ⟨p, V, hV, hVer⟩ := hB
+  obtain ⟨p, V, hV, hVer⟩ := Cslib.Complexity.mem_NP.1 hB
   obtain ⟨k₁, State₁, hfinite₁, M_NP, c₁, d₁, heval₂, hhalt₂⟩ :=
     (isPPTOn_sampleVerify p hV).exists_halting_machine
   set t₂ : α → ℕ := fun a => c₁ * (t₁ a + 1) ^ d₁
@@ -467,7 +466,7 @@ theorem preimage_mem_NTIME_of_mem_NP {B : Set (List Bool)} {g : α → List Bool
   have hdecides : M_comp.toNTM.DecidesInTime enc (g ⁻¹' B) totalTime := by
     intro a
     have htime : M_comp.toNTM.RunsInTime (enc a) (totalTime a) :=
-      M_comp.runsInTime_toNTM (M_pad.comp_halted M_NP false (enc a) (t₁ a) (t₂ a)
+      M_comp.runsInTime_toNTM_iff.mpr (M_pad.comp_halted M_NP false (enc a) (t₁ a) (t₂ a)
         (hfirst a) (hsecond a))
     refine ⟨htime, ?_⟩
     rw [Set.mem_preimage, hVer (g a), MultiTapeNTM.accepts_iff_exists_time_eq htime,
@@ -569,9 +568,7 @@ theorem preimage_pad_prod_id_mem_EXP {B : Set (List Bool × List Bool)}
   have hlen : (encProd encBits encBits
       (delimit (enc p.1) ++ List.replicate (2 ^ f n) true, p.2)).length + 1 ≤ 2 ^ (X + 3) := by
     have h2f : 2 ^ f n ≤ 2 ^ X := Nat.pow_le_pow_right (by norm_num) hfX
-    simp only [length_encProd, encBits_apply, List.length_append, length_delimit,
-      List.length_replicate, pow_add]
-    omega
+    enc_len [pow_add]
   have hpow := pow_le_two_pow_mul_of_add_one_le (d := d) (e := d₀ + d + 2) hlen (by omega)
   rw [← hE] at hpow; omega
 
@@ -608,9 +605,7 @@ theorem preimage_pad_prod_two_pow_mem_EXP {B : Set (List Bool × ℕ)}
       (delimit (enc a) ++ List.replicate (2 ^ f n) true, 2 ^ g n)).length + 1 ≤ 2 ^ (X + 3) := by
     have h2f : 2 ^ f n ≤ 2 ^ X := Nat.pow_le_pow_right (by norm_num) (Nat.le_add_right _ _)
     have h2g : 2 ^ g n ≤ 2 ^ X := Nat.pow_le_pow_right (by norm_num) (Nat.le_add_left _ _)
-    simp only [length_encProd, encBits_apply, encUnary_apply, List.length_append, length_delimit,
-      List.length_replicate, pow_add]
-    omega
+    enc_len [pow_add]
   have hpow := pow_le_two_pow_mul_of_add_one_le (d := d) (e := d₀ + d₁ + d + 2) hlen (by omega)
   rw [← hE] at hpow; omega
 

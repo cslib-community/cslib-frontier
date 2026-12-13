@@ -12,6 +12,7 @@ public import CslibFrontier.GameTheory.Market.Production
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.WeightedGeomMean
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
@@ -391,13 +392,11 @@ theorem convex_logPriceUnitCost_cobbDouglas {I : Type*} {a : G → ℝ}
   have hrhs : ∑ g : G, a g * (s * ψ₁ (Sum.inl g) + t * ψ₂ (Sum.inl g) - Real.log (a g)) =
       s * (∑ g : G, a g * (ψ₁ (Sum.inl g) - Real.log (a g))) +
         t * (∑ g : G, a g * (ψ₂ (Sum.inl g) - Real.log (a g))) := by
-    simp only [mul_sum, ← sum_add_distrib]
-    refine sum_congr rfl fun g _ => ?_
-    have h1 : Real.log (a g) = (s + t) * Real.log (a g) := by rw [hst, one_mul]
-    calc a g * (s * ψ₁ (Sum.inl g) + t * ψ₂ (Sum.inl g) - Real.log (a g))
-        = a g * (s * ψ₁ (Sum.inl g) + t * ψ₂ (Sum.inl g) - (s + t) * Real.log (a g)) := by rw [← h1]
-      _ = s * (a g * (ψ₁ (Sum.inl g) - Real.log (a g))) +
-            t * (a g * (ψ₂ (Sum.inl g) - Real.log (a g))) := by ring
+    have h1 : ∀ g : G, Real.log (a g) = (s + t) * Real.log (a g) := fun g => by rw [hst, one_mul]
+    rw [show ∑ g : G, a g * (s * ψ₁ (Sum.inl g) + t * ψ₂ (Sum.inl g) - Real.log (a g)) =
+      ∑ g : G, a g * (s * ψ₁ (Sum.inl g) + t * ψ₂ (Sum.inl g) - (s + t) * Real.log (a g)) from
+        sum_congr rfl fun g _ => by rw [← h1 g]]
+    sum_ring
   rw [hrhs]
   nlinarith
 
@@ -569,32 +568,20 @@ theorem isEquilibrium_iff_toProductionEconomy
   let y : K → G → ℝ := fun k => q k • Pi.single (M.outputGood k) (1 : ℝ) - z k
   have hf0 : ∀ k : K, M.prodFn k 0 = 0 := fun k => by
     have h2 := hhom k (b := 0) (fun _ => le_rfl) two_pos
-    rw [smul_zero] at h2; linarith
+    rw [smul_zero] at h2
+    linarith
   have h0_mem : ∀ k : K, (0 : G → ℝ) ∈ E.productionSet k := fun k =>
     ⟨0, 0, fun _ => le_rfl, le_rfl, (hf0 k).ge, by simp⟩
   have hy_mem : ∀ k : K, y k ∈ E.productionSet k := fun k =>
     ⟨z k, q k, hz_nn k, hq_nn k, hq_le k, rfl⟩
   have hex_eq : ∀ g : G, E.excessDemand x y g = M.excessDemand x z q g := fun g => by
-    rw [ProductionEconomy.excessDemand_eq, ProductionEconomy.totalSupply_eq,
-      ProductionEconomy.totalEndowment_eq_sum, ProductionEconomy.totalProduction_eq_sum,
-      CRSProductionEconomy.excessDemand, CRSProductionEconomy.totalEndowment,
-      CRSProductionEconomy.totalOutput]
-    have hprod_split : ∑ k : K, y k g =
-        (∑ k ∈ univ.filter (fun k : K => M.outputGood k = g), q k) - ∑ k : K, z k g := by
-      simp only [y, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, sum_sub_distrib]
-      congr 1
-      rw [← sum_filter_add_sum_filter_not univ (fun k : K => M.outputGood k = g)]
-      have h1 : ∑ k ∈ univ.filter (fun k : K => M.outputGood k = g),
-          q k * (Pi.single (M := fun _ => ℝ) (M.outputGood k) (1 : ℝ)) g =
-          ∑ k ∈ univ.filter (fun k : K => M.outputGood k = g), q k :=
-        sum_congr rfl fun k hk => by rw [(mem_filter.1 hk).2, Pi.single_eq_same, mul_one]
-      have h2 : ∑ k ∈ univ.filter (fun k : K => ¬ M.outputGood k = g),
-          q k * (Pi.single (M := fun _ => ℝ) (M.outputGood k) (1 : ℝ)) g = 0 :=
-        sum_eq_zero fun k hk => by
-          rw [Pi.single_eq_of_ne (Ne.symm (mem_filter.1 hk).2), mul_zero]
-      rw [h1, h2, add_zero]
-    change (∑ i : I, x i g) - ((∑ i : I, M.endowment i g) + ∑ k : K, y k g) = _
-    rw [hprod_split]; ring
+    simp only [E, toProductionEconomy, y, ProductionEconomy.excessDemand_eq,
+      ProductionEconomy.totalSupply_eq, ProductionEconomy.totalEndowment_eq_sum,
+      ProductionEconomy.totalProduction_eq_sum, CRSProductionEconomy.excessDemand,
+      CRSProductionEconomy.totalEndowment, CRSProductionEconomy.totalOutput, Pi.sub_apply,
+      Pi.smul_apply, smul_eq_mul, sum_sub_distrib, Pi.single_apply, mul_ite, mul_one, mul_zero,
+      eq_comm (a := g), ← sum_filter]
+    ring
   have hsup_iff : ∀ k : K, (∀ g, 0 ≤ π g) →
       (M.IsProfitMaxPlan π k (z k) (q k) ↔ y k ∈ E.supplySet π k) := fun k hπ => by
     rw [ProductionEconomy.mem_supplySet]
@@ -603,9 +590,7 @@ theorem isEquilibrium_iff_toProductionEconomy
       refine ⟨hy_mem k, ?_⟩
       rintro y' ⟨z', q', hz', -, hq', rfl⟩
       rw [expenditure_netOutput, expenditure_netOutput, hzero, sub_self]
-      have hle1 : π (M.outputGood k) * q' ≤ π (M.outputGood k) * M.prodFn k z' :=
-        mul_le_mul_of_nonneg_left hq' (hπ (M.outputGood k))
-      linarith [hno_pos z' hz']
+      linarith [mul_le_mul_of_nonneg_left hq' (hπ (M.outputGood k)), hno_pos z' hz']
     · rintro ⟨-, hmax⟩
       have hno_pos : ∀ z' : G → ℝ, (∀ g, 0 ≤ z' g) →
           π (M.outputGood k) * M.prodFn k z' ≤ expenditure π z' := fun z' hz' => by
@@ -615,49 +600,40 @@ theorem isEquilibrium_iff_toProductionEconomy
         have hP_pos : 0 < P := sub_pos.2 hpos
         set c : ℝ := (max 0 (expenditure π (y k)) + 1) / P
         have hc_pos : 0 < c := div_pos (by positivity) hP_pos
-        have hmem_c : (M.prodFn k (c • z')) • Pi.single (M.outputGood k) (1 : ℝ) - (c • z') ∈
-            E.productionSet k :=
-          ⟨c • z', M.prodFn k (c • z'), fun g => mul_nonneg hc_pos.le (hz' g),
-            hf_nn k _ (fun g => mul_nonneg hc_pos.le (hz' g)), le_rfl, rfl⟩
-        have hle := hmax _ hmem_c
+        have hle := hmax _ ⟨c • z', M.prodFn k (c • z'), fun g => mul_nonneg hc_pos.le (hz' g),
+          hf_nn k _ (fun g => mul_nonneg hc_pos.le (hz' g)), le_rfl, rfl⟩
         rw [expenditure_netOutput, hhom k hz' hc_pos, expenditure_smul_right] at hle
-        have hval : π (M.outputGood k) * (c * M.prodFn k z') - c * expenditure π z' =
-            max 0 (expenditure π (y k)) + 1 := by
-          have : π (M.outputGood k) * (c * M.prodFn k z') - c * expenditure π z' = c * P := by
-            dsimp only [P]; ring
-          rw [this]; dsimp only [c]; exact div_mul_cancel₀ _ hP_pos.ne'
-        linarith [le_max_right (0 : ℝ) (expenditure π (y k))]
+        have hval : c * P = max 0 (expenditure π (y k)) + 1 := div_mul_cancel₀ _ hP_pos.ne'
+        linarith [le_max_right (0 : ℝ) (expenditure π (y k)),
+          show π (M.outputGood k) * (c * M.prodFn k z') - c * expenditure π z' = c * P by
+            dsimp only [P]
+            ring]
       have hge0 : 0 ≤ expenditure π (y k) := by
         simpa only [expenditure_zero_right] using hmax 0 (h0_mem k)
       have hle0 : expenditure π (y k) ≤ 0 := by
         rw [expenditure_netOutput]
-        have h1 : π (M.outputGood k) * q k ≤ π (M.outputGood k) * M.prodFn k (z k) :=
-          mul_le_mul_of_nonneg_left (hq_le k) (hπ (M.outputGood k))
-        linarith [hno_pos (z k) (hz_nn k)]
-      have h0 : expenditure π (y k) = 0 := le_antisymm hle0 hge0
-      rw [expenditure_netOutput, sub_eq_zero] at h0
-      exact ⟨hz_nn k, hq_nn k, hq_le k, hno_pos, h0⟩
+        linarith [mul_le_mul_of_nonneg_left (hq_le k) (hπ (M.outputGood k)),
+          hno_pos (z k) (hz_nn k)]
+      exact ⟨hz_nn k, hq_nn k, hq_le k, hno_pos,
+        sub_eq_zero.1 ((expenditure_netOutput _ _ _ _).symm.trans (le_antisymm hle0 hge0))⟩
+  have hdem_iff (hpm : ∀ k, M.IsProfitMaxPlan π k (z k) (q k)) (i : I) :
+      x i ∈ Market.demandSet (M.utility i) π (expenditure π (M.endowment i)) ↔
+        x i ∈ E.demandSet π y i := by
+    have hprof0 : ∀ k, expenditure π (y k) = 0 := fun k => by
+      rw [expenditure_netOutput, (hpm k).2.2.2.2, sub_self]
+    have hinc : E.income π y i = expenditure π (M.endowment i) := by
+      rw [ProductionEconomy.income_eq]
+      simp [E, toProductionEconomy, hprof0]
+    rw [ProductionEconomy.mem_demandSet, Market.mem_demandSetOn, Market.mem_demandSet, hinc]
+    rfl
   constructor
   · rintro ⟨hπ, hpm, hdem, hclr, hcs⟩
-    have hsup : ∀ k, y k ∈ E.supplySet π k := fun k => (hsup_iff k hπ).1 (hpm k)
-    have hprof0 : ∀ k, expenditure π (y k) = 0 := fun k => by
-      rw [expenditure_netOutput, (hpm k).2.2.2.2, sub_self]
-    have hinc : ∀ i, E.income π y i = expenditure π (M.endowment i) := fun i => by
-      rw [ProductionEconomy.income_eq]; simp [E, toProductionEconomy, hprof0]
-    refine ⟨hπ, hsup, fun i => ?_, fun g => (hex_eq g).symm ▸ hclr g,
-      fun g => (hex_eq g).symm ▸ hcs g⟩
-    rw [ProductionEconomy.mem_demandSet, Market.mem_demandSetOn, hinc i]
-    exact Market.mem_demandSet.1 (hdem i)
+    exact ⟨hπ, fun k => (hsup_iff k hπ).1 (hpm k), fun i => (hdem_iff hpm i).1 (hdem i),
+      fun g => (hex_eq g).symm ▸ hclr g, fun g => (hex_eq g).symm ▸ hcs g⟩
   · rintro ⟨hπ, hsup, hdem, hclr, hcs⟩
     have hpm : ∀ k, M.IsProfitMaxPlan π k (z k) (q k) := fun k => (hsup_iff k hπ).2 (hsup k)
-    have hprof0 : ∀ k, expenditure π (y k) = 0 := fun k => by
-      rw [expenditure_netOutput, (hpm k).2.2.2.2, sub_self]
-    have hinc : ∀ i, E.income π y i = expenditure π (M.endowment i) := fun i => by
-      rw [ProductionEconomy.income_eq]; simp [E, toProductionEconomy, hprof0]
-    refine ⟨hπ, hpm, fun i => ?_, fun g => (hex_eq g) ▸ hclr g, fun g => (hex_eq g) ▸ hcs g⟩
-    have hi := hdem i
-    rw [ProductionEconomy.mem_demandSet, Market.mem_demandSetOn, hinc i] at hi
-    exact Market.mem_demandSet.2 hi
+    exact ⟨hπ, hpm, fun i => (hdem_iff hpm i).2 (hdem i),
+      fun g => hex_eq g ▸ hclr g, fun g => hex_eq g ▸ hcs g⟩
 
 end Basic
 
@@ -723,105 +699,65 @@ theorem isEquilibrium_of_isSystemGFeasible [DecidableEq G]
     (hG : M.IsSystemGFeasible π x z q) :
     M.IsEquilibrium (fun i => z (Sum.inr i)) (fun k => z (Sum.inl k))
       (fun k => q (Sum.inl k)) (π ∘ Sum.inl) := by
-  obtain ⟨hπG, hπI, hx_nn, hz_nn, hq_nn, h610, h611K, h611I, h612K, h612I, h613, h614⟩ := hG
+  obtain ⟨hπG, hπI, _, hz_nn, hq_nn, h610, h611K, h611I, h612K, h612I, h613, h614⟩ := hG
   set p : G → ℝ := π ∘ Sum.inl
-  have hp_nn : ∀ g, 0 ≤ p g := hπG
+  set ex : G → ℝ := M.excessDemand (fun i => z (Sum.inr i)) (fun k => z (Sum.inl k))
+    (fun k => q (Sum.inl k))
+  have hex_le (g : G) : ex g ≤ 0 := by
+    dsimp only [ex, excessDemand]
+    rw [add_comm]
+    exact sub_nonpos.2 (h613 g)
   have hno_posK : ∀ (k : K) (z' : G → ℝ), (∀ g, 0 ≤ z' g) →
       p (M.outputGood k) * M.prodFn k z' ≤ expenditure p z' := fun k =>
-    (le_unitCost_iff_forall_mul_le (hprod_hom k) (hprod_pos k) hp_nn (hp_nn _)).1 (h612K k)
+    (le_unitCost_iff_forall_mul_le (hprod_hom k) (hprod_pos k) hπG (hπG _)).1 (h612K k)
   have hno_posI : ∀ (i : I) (b : G → ℝ), (∀ g, 0 ≤ b g) →
       π (Sum.inr i) * M.utility i b ≤ expenditure p b := fun i =>
-    (le_unitCost_iff_forall_mul_le (hutil_hom i) (hutil_pos i) hp_nn (hπI i).le).1 (h612I i)
-  have hprod_leK : ∀ k : K, p (M.outputGood k) * q (Sum.inl k) ≤ expenditure p (z (Sum.inl k)) :=
-    fun k => (mul_le_mul_of_nonneg_left (h611K k) (hp_nn _)).trans (hno_posK k _ (hz_nn _))
-  have hprod_leI : ∀ i : I, π (Sum.inr i) * q (Sum.inr i) ≤ expenditure p (z (Sum.inr i)) :=
-    fun i => (mul_le_mul_of_nonneg_left (h611I i) (hπI i).le).trans (hno_posI i _ (hz_nn _))
-  -- Total supply-cost identity matching `(6.13)` and `(6.14)`.
+    (le_unitCost_iff_forall_mul_le (hutil_hom i) (hutil_pos i) hπG (hπI i).le).1 (h612I i)
+  have hK_nn (k : K) : 0 ≤ expenditure p (z (Sum.inl k)) - p (M.outputGood k) * q (Sum.inl k) :=
+    sub_nonneg.2 <| (mul_le_mul_of_nonneg_left (h611K k) (hπG _)).trans (hno_posK k _ (hz_nn _))
+  have hI_nn (i : I) : 0 ≤ expenditure p (z (Sum.inr i)) - expenditure p (M.endowment i) :=
+    sub_nonneg.2 <| (h610 i).trans <|
+      (mul_le_mul_of_nonneg_left (h614 i) (hπI i).le).trans <|
+      (mul_le_mul_of_nonneg_left (h611I i) (hπI i).le).trans (hno_posI i _ (hz_nn _))
+  have hG_nn (g : G) : 0 ≤ -(p g * ex g) :=
+    neg_nonneg.2 (mul_nonpos_of_nonneg_of_nonpos (hπG g) (hex_le g))
   have hsum_out : ∑ g : G, p g * M.totalOutput (fun k => q (Sum.inl k)) g =
       ∑ k : K, p (M.outputGood k) * q (Sum.inl k) := by
-    simp only [totalOutput, mul_sum]
-    have hsplit : ∀ k : K, p (M.outputGood k) * q (Sum.inl k) =
-        ∑ g : G, if M.outputGood k = g then p g * q (Sum.inl k) else 0 := fun k => by
-      rw [Finset.sum_eq_single (M.outputGood k) (fun g _ hg => by simp [Ne.symm hg])
-        (fun h => (h (mem_univ _)).elim)]
-      simp
-    simp_rw [hsplit]
-    rw [sum_comm]
+    rw [← sum_fiberwise_of_maps_to (g := M.outputGood) (t := univ) (fun _ _ => mem_univ _)]
     refine sum_congr rfl fun g _ => ?_
-    rw [← sum_filter]
-  have hsum_end : ∑ g : G, p g * M.totalEndowment g = ∑ i : I, expenditure p (M.endowment i) := by
-    rw [← expenditure_eq_sum, ← expenditure_sum]
-    rfl
-  have hsum_dem : ∑ g : G, p g * ((∑ k : K, z (Sum.inl k) g) + ∑ i : I, z (Sum.inr i) g) =
-      (∑ k : K, expenditure p (z (Sum.inl k))) + ∑ i : I, expenditure p (z (Sum.inr i)) := by
-    rw [← expenditure_sum, ← expenditure_sum, ← expenditure_add, expenditure_eq_sum]
-    rfl
-  -- Sum of nonnegative slacks from `(6.10)`, `(6.11)+(6.12)`, `(6.13)`, and `(6.14)` vanishes.
+    rw [totalOutput, mul_sum]
+    exact sum_congr rfl fun k hk => by rw [(mem_filter.1 hk).2]
   have hslack_sum :
-      (∑ i : I, (π (Sum.inr i) * x i - expenditure p (M.endowment i))) +
+      (∑ i : I, (expenditure p (z (Sum.inr i)) - expenditure p (M.endowment i))) +
       (∑ k : K, (expenditure p (z (Sum.inl k)) - p (M.outputGood k) * q (Sum.inl k))) +
-      (∑ i : I, (expenditure p (z (Sum.inr i)) - π (Sum.inr i) * q (Sum.inr i))) +
-      (∑ g : G, p g * (M.totalEndowment g + M.totalOutput (fun k => q (Sum.inl k)) g -
-        ((∑ k : K, z (Sum.inl k) g) + ∑ i : I, z (Sum.inr i) g))) +
-      (∑ i : I, π (Sum.inr i) * (q (Sum.inr i) - x i)) = 0 := by
-    have h4 : ∑ g : G, p g * (M.totalEndowment g + M.totalOutput (fun k => q (Sum.inl k)) g -
-          ((∑ k : K, z (Sum.inl k) g) + ∑ i : I, z (Sum.inr i) g)) =
-        (∑ i : I, expenditure p (M.endowment i)) +
-          (∑ k : K, p (M.outputGood k) * q (Sum.inl k)) -
-          ((∑ k : K, expenditure p (z (Sum.inl k))) + ∑ i : I, expenditure p (z (Sum.inr i))) := by
-      simp only [mul_sub, mul_add, sum_sub_distrib, sum_add_distrib]
-      rw [hsum_end, hsum_out, ← sum_add_distrib]
-      have : ∑ g : G, (p g * ∑ k : K, z (Sum.inl k) g + p g * ∑ i : I, z (Sum.inr i) g) =
-          (∑ k : K, expenditure p (z (Sum.inl k))) + ∑ i : I, expenditure p (z (Sum.inr i)) := by
-        simpa only [mul_add] using hsum_dem
-      linarith
-    simp only [sum_sub_distrib, mul_sub] at h4 ⊢
-    linarith
-  have h1_nn : 0 ≤ ∑ i : I, (π (Sum.inr i) * x i - expenditure p (M.endowment i)) :=
-    sum_nonneg fun i _ => sub_nonneg.2 (h610 i)
-  have h2_nn : 0 ≤ ∑ k : K, (expenditure p (z (Sum.inl k)) - p (M.outputGood k) * q (Sum.inl k)) :=
-    sum_nonneg fun k _ => sub_nonneg.2 (hprod_leK k)
-  have h3_nn : 0 ≤ ∑ i : I, (expenditure p (z (Sum.inr i)) - π (Sum.inr i) * q (Sum.inr i)) :=
-    sum_nonneg fun i _ => sub_nonneg.2 (hprod_leI i)
-  have h4_nn : 0 ≤ ∑ g : G, p g * (M.totalEndowment g + M.totalOutput (fun k => q (Sum.inl k)) g -
-      ((∑ k : K, z (Sum.inl k) g) + ∑ i : I, z (Sum.inr i) g)) :=
-    sum_nonneg fun g _ => mul_nonneg (hp_nn g) (sub_nonneg.2 (h613 g))
-  have h5_nn : 0 ≤ ∑ i : I, π (Sum.inr i) * (q (Sum.inr i) - x i) :=
-    sum_nonneg fun i _ => mul_nonneg (hπI i).le (sub_nonneg.2 (h614 i))
-  have h1_0 : ∀ i : I, π (Sum.inr i) * x i = expenditure p (M.endowment i) := fun i =>
-    sub_eq_zero.1 ((sum_eq_zero_iff_of_nonneg fun k _ => sub_nonneg.2 (h610 k)).1
-      (by linarith) i (mem_univ i))
-  have h2_0 : ∀ k : K, p (M.outputGood k) * q (Sum.inl k) = expenditure p (z (Sum.inl k)) :=
-    fun k => (sub_eq_zero.1 ((sum_eq_zero_iff_of_nonneg fun j _ => sub_nonneg.2 (hprod_leK j)).1
-      (by linarith) k (mem_univ k))).symm
-  have h3_0 : ∀ i : I, π (Sum.inr i) * q (Sum.inr i) = expenditure p (z (Sum.inr i)) :=
-    fun i => (sub_eq_zero.1 ((sum_eq_zero_iff_of_nonneg fun j _ => sub_nonneg.2 (hprod_leI j)).1
-      (by linarith) i (mem_univ i))).symm
-  have h4_0 : ∀ g : G, p g * (M.totalEndowment g + M.totalOutput (fun k => q (Sum.inl k)) g -
-      ((∑ k : K, z (Sum.inl k) g) + ∑ i : I, z (Sum.inr i) g)) = 0 := fun g =>
-    (sum_eq_zero_iff_of_nonneg fun g' _ => mul_nonneg (hp_nn g') (sub_nonneg.2 (h613 g'))).1
-      (by linarith) g (mem_univ g)
-  have h5_0 : ∀ i : I, q (Sum.inr i) = x i := fun i => by
-    have h0 := (sum_eq_zero_iff_of_nonneg fun j _ =>
-      mul_nonneg (hπI j).le (sub_nonneg.2 (h614 j))).1 (by linarith) i (mem_univ i)
-    exact sub_eq_zero.1 ((mul_eq_zero.1 h0).resolve_left (hπI i).ne')
-  refine ⟨hp_nn, fun k => ⟨hz_nn _, hq_nn _, h611K k, hno_posK k, h2_0 k⟩, fun i => ?_,
-    fun g => ?_, fun g => ?_⟩
-  · rw [Market.mem_demandSet]
-    have hexp_eq : expenditure p (z (Sum.inr i)) = expenditure p (M.endowment i) := by
-      rw [← h3_0 i, h5_0 i, h1_0 i]
-    refine ⟨⟨hz_nn (Sum.inr i), hexp_eq.le⟩, fun b hb => ?_⟩
-    have hb_le : π (Sum.inr i) * M.utility i b ≤ π (Sum.inr i) * M.utility i (z (Sum.inr i)) :=
-      calc π (Sum.inr i) * M.utility i b ≤ expenditure p b := hno_posI i b hb.1
-        _ ≤ expenditure p (M.endowment i) := hb.2
-        _ = π (Sum.inr i) * q (Sum.inr i) := by rw [← h1_0 i, ← h5_0 i]
-        _ ≤ π (Sum.inr i) * M.utility i (z (Sum.inr i)) :=
-            mul_le_mul_of_nonneg_left (h611I i) (hπI i).le
-    exact le_of_mul_le_mul_left hb_le (hπI i)
-  · rw [excessDemand, add_comm (∑ i : I, z (Sum.inr i) g)]
-    exact sub_nonpos.2 (h613 g)
-  · rw [excessDemand, add_comm (∑ i : I, z (Sum.inr i) g)]
-    linarith [h4_0 g]
+      (∑ g : G, -(p g * ex g)) = 0 := by
+    rw [sum_sub_distrib, sum_sub_distrib, sum_neg_distrib, ← hsum_out, ← expenditure_eq_sum,
+      ← expenditure_eq_sum, ← expenditure_sum, ← expenditure_sum, ← expenditure_sum]
+    have hlin : ∀ a b c d : ℝ, (a - b) + (c - d) + -((a + c) - (b + d)) = 0 := fun _ _ _ _ => by
+      ring
+    convert hlin _ _ _ _ using 2
+    rw [← expenditure_add, ← expenditure_add, ← expenditure_sub]
+    rfl
+  have hI_sum_nn := sum_nonneg (s := univ) fun i _ => hI_nn i
+  have hK_sum_nn := sum_nonneg (s := univ) fun k _ => hK_nn k
+  have hG_sum_nn := sum_nonneg (s := univ) fun g _ => hG_nn g
+  refine ⟨hπG, fun k => ⟨hz_nn _, hq_nn _, h611K k, hno_posK k,
+      (sub_eq_zero.1 ((sum_eq_zero_iff_of_nonneg fun j _ => hK_nn j).1 (by linarith) k
+        (mem_univ k))).symm⟩, fun i => ?_, hex_le,
+    fun g => neg_eq_zero.1 ((sum_eq_zero_iff_of_nonneg fun g' _ => hG_nn g').1 (by linarith) g
+      (mem_univ g))⟩
+  rw [Market.mem_demandSet]
+  refine ⟨⟨hz_nn (Sum.inr i),
+      (sub_eq_zero.1 ((sum_eq_zero_iff_of_nonneg fun j _ => hI_nn j).1 (by linarith) i
+        (mem_univ i))).le⟩, fun b hb => ?_⟩
+  have hb_le : π (Sum.inr i) * M.utility i b ≤ π (Sum.inr i) * M.utility i (z (Sum.inr i)) :=
+    calc π (Sum.inr i) * M.utility i b ≤ expenditure p b := hno_posI i b hb.1
+      _ ≤ expenditure p (M.endowment i) := hb.2
+      _ ≤ π (Sum.inr i) * x i := h610 i
+      _ ≤ π (Sum.inr i) * q (Sum.inr i) := mul_le_mul_of_nonneg_left (h614 i) (hπI i).le
+      _ ≤ π (Sum.inr i) * M.utility i (z (Sum.inr i)) :=
+          mul_le_mul_of_nonneg_left (h611I i) (hπI i).le
+  exact le_of_mul_le_mul_left hb_le (hπI i)
 
 /-- Shared helper: for any homogeneous-of-degree-`1` productive utility `u` with positive unit cost
 `0 < unitCost u π`, every optimal demand bundle `b ∈ demandSet u π m` attains utility at least
@@ -1066,6 +1002,15 @@ theorem isEquilibrium_of_elimConsumerUtilities [DecidableEq I] [DecidableEq G]
       (fun k g => z' (Sum.inl k) (Sum.inl g)) (fun k => q' (Sum.inl k)) (π' ∘ Sum.inl) := by
   have hSys : M.IsSystemGFeasible π' (fun i => x' i (Sum.inr i))
       (fun k g => z' k (Sum.inl g)) q' := by
+    have huc (k' : K ⊕ I) (b : G → ℝ) (hb : ∀ g, 0 ≤ b g) :
+        π' (M.elimConsumerUtilities.outputGood k') *
+          M.elimConsumerUtilities.prodFn k' (Sum.elim b 0) ≤
+        expenditure (π' ∘ Sum.inl) b := by
+      have hexp : expenditure π' (Sum.elim b 0) = expenditure (π' ∘ Sum.inl) b := by
+        simp only [expenditure_eq_sum, Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr,
+          Pi.zero_apply, mul_zero, sum_const_zero, add_zero, Function.comp_apply]
+      exact hexp ▸ (heq'.2.1 k').2.2.2.1 (Sum.elim b 0) fun g => by
+        cases g with | inl g => exact hb g | inr _ => exact le_rfl
     refine ⟨fun g => heq'.1 (Sum.inl g), hπI,
       fun i => (Market.mem_demandSet.1 (heq'.2.2.1 i)).1.1 (Sum.inr i),
       fun k g => (heq'.2.1 k).1 (Sum.inl g),
@@ -1073,8 +1018,12 @@ theorem isEquilibrium_of_elimConsumerUtilities [DecidableEq I] [DecidableEq G]
       fun i => ?_,
       fun k => (heq'.2.1 (Sum.inl k)).2.2.1,
       fun i => (heq'.2.1 (Sum.inr i)).2.2.1,
-      fun k => ?_,
-      fun i => ?_,
+      fun k => (le_unitCost_iff_forall_mul_le (hprod_hom k) (hprod_pos k)
+        (π := π' ∘ Sum.inl) (fun g => heq'.1 (Sum.inl g)) (heq'.1 (Sum.inl _))).2
+        (huc (Sum.inl k)),
+      fun i => (le_unitCost_iff_forall_mul_le (hutil_hom i) (hutil_pos i)
+        (π := π' ∘ Sum.inl) (fun g => heq'.1 (Sum.inl g)) (hπI i).le).2
+        (huc (Sum.inr i)),
       fun g => ?_,
       fun i => ?_⟩
     · have hdem := Market.mem_demandSet.1 (heq'.2.2.1 i)
@@ -1099,26 +1048,6 @@ theorem isEquilibrium_of_elimConsumerUtilities [DecidableEq I] [DecidableEq G]
       simp only [elimConsumerUtilities, Pi.smul_apply, Pi.single_eq_same, smul_eq_mul, mul_one]
         at hopt
       exact (div_le_iff₀' (hπI i)).1 hopt
-    · rw [le_unitCost_iff_forall_mul_le (hprod_hom k) (hprod_pos k) (π := π' ∘ Sum.inl)
-        (fun g => heq'.1 (Sum.inl g)) (heq'.1 (Sum.inl _))]
-      intro b hb
-      have h1 := (heq'.2.1 (Sum.inl k)).2.2.2.1 (Sum.elim b 0) fun g => by
-        cases g with | inl g => exact hb g | inr _ => exact le_rfl
-      have hexp : expenditure π' (Sum.elim b 0) = expenditure (π' ∘ Sum.inl) b := by
-        simp only [expenditure_eq_sum, Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr,
-          Pi.zero_apply, mul_zero, sum_const_zero, add_zero, Function.comp_apply]
-      have hcomp : Sum.elim b (0 : I → ℝ) ∘ Sum.inl = b := funext fun _ => rfl
-      simpa only [elimConsumerUtilities, hexp, hcomp] using h1
-    · rw [le_unitCost_iff_forall_mul_le (hutil_hom i) (hutil_pos i) (π := π' ∘ Sum.inl)
-        (fun g => heq'.1 (Sum.inl g)) (hπI i).le]
-      intro b hb
-      have h1 := (heq'.2.1 (Sum.inr i)).2.2.2.1 (Sum.elim b 0) fun g => by
-        cases g with | inl g => exact hb g | inr _ => exact le_rfl
-      have hexp : expenditure π' (Sum.elim b 0) = expenditure (π' ∘ Sum.inl) b := by
-        simp only [expenditure_eq_sum, Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr,
-          Pi.zero_apply, mul_zero, sum_const_zero, add_zero, Function.comp_apply]
-      have hcomp : Sum.elim b (0 : I → ℝ) ∘ Sum.inl = b := funext fun _ => rfl
-      simpa only [elimConsumerUtilities, hexp, hcomp] using h1
     · have hclr := heq'.2.2.2.1 (Sum.inl g)
       rw [excessDemand, sub_nonpos, totalEndowment, totalOutput, Fintype.sum_sum_type,
         sum_filter_sum_type] at hclr
@@ -1177,8 +1106,7 @@ theorem isLogPriceFeasible_iff_isSystemGFeasible_exp [DecidableEq G]
     have hsum : ∑ g : G, M.endowment i g * Real.exp (ψ (Sum.inl g) - ψ (Sum.inr i)) =
         expenditure (fun g => Real.exp (ψ (Sum.inl g))) (M.endowment i) /
           Real.exp (ψ (Sum.inr i)) := by
-      rw [expenditure_eq_sum, sum_div]
-      exact sum_congr rfl fun g _ => by rw [Real.exp_sub]; ring
+      sum_ring [expenditure_eq_sum, Real.exp_sub]
     rw [hsum, div_le_iff₀' (Real.exp_pos _)]
   constructor
   · rintro ⟨hx, hz, hq, h610, h611K, h611I, h612K, h612I, h613, h614⟩
@@ -1207,10 +1135,18 @@ theorem convex_setOf_isLogPriceFeasible [DecidableEq G]
   rintro ⟨ψ₁, x₁, z₁, q₁⟩ ⟨hx₁, hz₁, hq₁, h610₁, h611K₁, h611I₁, h612K₁, h612I₁, h613₁, h614₁⟩
     ⟨ψ₂, x₂, z₂, q₂⟩ ⟨hx₂, hz₂, hq₂, h610₂, h611K₂, h611I₂, h612K₂, h612I₂, h613₂, h614₂⟩
     a b ha hb hab
+  have h611 {f : (G → ℝ) → ℝ} (hf : ConcaveOn ℝ {b : G → ℝ | ∀ g, 0 ≤ b g} f)
+      (k' : K ⊕ I) (h1 : q₁ k' ≤ f (z₁ k')) (h2 : q₂ k' ≤ f (z₂ k')) :
+      a * q₁ k' + b * q₂ k' ≤ f (a • z₁ k' + b • z₂ k') := by
+    have hc := hf.2 (hz₁ k') (hz₂ k') ha hb hab
+    simp only [smul_eq_mul] at hc
+    nlinarith
   refine ⟨fun i => add_nonneg (mul_nonneg ha (hx₁ i)) (mul_nonneg hb (hx₂ i)),
     fun k g => add_nonneg (mul_nonneg ha (hz₁ k g)) (mul_nonneg hb (hz₂ k g)),
     fun k => add_nonneg (mul_nonneg ha (hq₁ k)) (mul_nonneg hb (hq₂ k)),
-    fun i => ?_, fun k => ?_, fun i => ?_,
+    fun i => ?_,
+    fun k => h611 (hprod_conc k) (Sum.inl k) (h611K₁ k) (h611K₂ k),
+    fun i => h611 (hutil_conc i) (Sum.inr i) (h611I₁ i) (h611I₂ i),
     fun k => hprod_uc k (h612K₁ k) (h612K₂ k) ha hb hab,
     fun i => hutil_uc i (h612I₁ i) (h612I₂ i) ha hb hab,
     fun g => ?_, fun i => ?_⟩
@@ -1233,20 +1169,6 @@ theorem convex_setOf_isLogPriceFeasible [DecidableEq G]
       have hmul := mul_le_mul_of_nonneg_left hexp (M.endowment_nonneg i g)
       linarith
     nlinarith [h610₁ i, h610₂ i]
-  · simp only [Prod.smul_snd, Prod.smul_fst, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-    have hc := (hprod_conc k).2 (hz₁ (Sum.inl k)) (hz₂ (Sum.inl k)) ha hb hab
-    simp only [smul_eq_mul] at hc
-    have hz_eq : (a • z₁ + b • z₂) (Sum.inl k) = a • z₁ (Sum.inl k) + b • z₂ (Sum.inl k) := rfl
-    change a * q₁ (Sum.inl k) + b * q₂ (Sum.inl k) ≤ M.prodFn k ((a • z₁ + b • z₂) (Sum.inl k))
-    rw [hz_eq]
-    nlinarith [h611K₁ k, h611K₂ k]
-  · simp only [Prod.smul_snd, Prod.smul_fst, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-    have hc := (hutil_conc i).2 (hz₁ (Sum.inr i)) (hz₂ (Sum.inr i)) ha hb hab
-    simp only [smul_eq_mul] at hc
-    have hz_eq : (a • z₁ + b • z₂) (Sum.inr i) = a • z₁ (Sum.inr i) + b • z₂ (Sum.inr i) := rfl
-    change a * q₁ (Sum.inr i) + b * q₂ (Sum.inr i) ≤ M.utility i ((a • z₁ + b • z₂) (Sum.inr i))
-    rw [hz_eq]
-    nlinarith [h611I₁ i, h611I₂ i]
   · simp only [Prod.smul_snd, Prod.smul_fst, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
       totalOutput, sum_add_distrib, ← mul_sum]
     have hW : M.totalEndowment g = a * M.totalEndowment g + b * M.totalEndowment g := by

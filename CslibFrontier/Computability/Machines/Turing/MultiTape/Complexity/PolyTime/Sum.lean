@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
@@ -97,7 +98,7 @@ theorem sumElimSnd {γ δ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool
 
 /-- Eliminate a computed tagged sum while retaining the captured input `γ`, without requiring
 `Inhabited`, `Finite`, or `Decoder` on any type. -/
-@[fun_prop]
+@[fun_prop, program_certificate hv]
 theorem sumElimWithInput {γ δ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
     {value : γ → α ⊕ β} {left : γ → α → δ} {right : γ → β → δ}

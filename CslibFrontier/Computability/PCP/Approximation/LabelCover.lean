@@ -29,7 +29,8 @@ Both problems are binary constraint satisfaction problems on executable constrai
   bijections `π : α → α`; an edge from `u` to `v` is satisfied when `π` maps the label of `u` to
   the label of `v`. Instances with a non-bijective table are outside the promise.
 
-The value of an instance is the largest proportion of its edges that a labelling satisfies, and
+The value of an instance is the largest proportion of its edges that a labelling satisfies (and
+`0` when the label alphabet is empty, where no labelling exists), and
 `GapLabelCover β γ c s` and `GapUniqueGames α c s` are the gap problems separating value at least
 `c` from value at most `s`.
 
@@ -51,6 +52,8 @@ states the conjecture and does not prove it.
 * `Cslib.Complexity.satisfies_toGraph_projectionEval_iff`,
   `Cslib.Complexity.satisfiable_toGraph_projectionEval_iff`: a labelling of a Label Cover instance
   is a labelling of its left vertices together with one of its right vertices.
+* `Cslib.Complexity.card_filter_satisfies_le_mul_one_sub_unsatVal`: upper bound on the edges
+  satisfied by a left and right labelling in terms of `1 - unsatVal`.
 * `Cslib.Complexity.UniqueGamesConjecture.npHard_of_le`: the conjecture yields NP-hardness for every
   weaker gap.
 
@@ -95,11 +98,46 @@ theorem satisfiable_toGraph_projectionEval_iff (g : Graph (β → γ)) :
   exact ⟨fun ⟨σ, hσ⟩ => ⟨fun v => (σ v).1, fun v => (σ v).2, fun _ i h => h ▸ hσ i⟩,
     fun ⟨ℓ, r, h⟩ => ⟨fun v => (ℓ v, r v), fun i => h _ i rfl⟩⟩
 
+/-- Any pair of left and right labellings satisfies at most a `1 - unsatVal` fraction of the
+edges of a Label Cover instance. -/
+theorem card_filter_satisfies_le_mul_one_sub_unsatVal (g : Graph (β → γ))
+    (ℓ : ℕ → β) (r : ℕ → γ) :
+    ((Finset.univ.filter fun i : Fin g.edges.length =>
+        (g.edges.get i).constraint (ℓ (g.edges.get i).src) = r (g.edges.get i).dst).card : ℝ) ≤
+      g.edges.length * (1 - (g.toGraph projectionEval).unsatVal) := by
+  let σ : ℕ → β × γ := fun v => (ℓ v, r v)
+  have hcompl :
+      (Finset.univ.filter fun i : Fin g.edges.length =>
+          (g.edges.get i).constraint (ℓ (g.edges.get i).src) = r (g.edges.get i).dst).card +
+        ((g.toGraph projectionEval).unsatEdges σ).card = g.edges.length := by
+    have heq : (g.toGraph projectionEval).unsatEdges σ =
+        Finset.univ.filter fun i : Fin g.edges.length =>
+          ¬((g.edges.get i).constraint (ℓ (g.edges.get i).src) = r (g.edges.get i).dst) := by
+      ext i
+      simp [ConstraintGraph.mem_unsatEdges, satisfies_toGraph_projectionEval_iff, σ]
+    rw [heq, Finset.card_filter_add_card_filter_not, Finset.card_fin]
+  have hcast :
+      ((Finset.univ.filter fun i : Fin g.edges.length =>
+          (g.edges.get i).constraint (ℓ (g.edges.get i).src) = r (g.edges.get i).dst).card : ℝ) =
+        g.edges.length * (1 - (g.toGraph projectionEval).unsatFrac σ) := by
+    have hfrac := (g.toGraph projectionEval).card_mul_unsatFrac σ
+    rw [Fintype.card_fin] at hfrac
+    have hsum :
+        ((Finset.univ.filter fun i : Fin g.edges.length =>
+            (g.edges.get i).constraint (ℓ (g.edges.get i).src) = r (g.edges.get i).dst).card : ℝ) +
+          ((g.toGraph projectionEval).unsatEdges σ).card = g.edges.length := by
+      exact_mod_cast hcompl
+    rw [mul_sub, mul_one, hfrac, ← hsum, add_sub_cancel_right]
+  rw [hcast]
+  exact mul_le_mul_of_nonneg_left
+    (sub_le_sub_left ((g.toGraph projectionEval).unsatVal_le σ) 1) (Nat.cast_nonneg _)
+
 /-- The gap problem of **Label Cover** with left labels `β` and right labels `γ`, completeness
 `c` and soundness `s`. Each edge goes from a left vertex `src` to a right vertex `dst` and carries
-the table of a projection `β → γ`. The value of an instance is the largest proportion of the
-edges that labellings of the left and the right vertices satisfy. The yes-instances have value at
-least `c`, the no-instances value at most `s`. -/
+the table of a projection `β → γ`. The value of an instance is `1 - unsatVal`, the largest
+proportion of the edges that labellings of the left and the right vertices satisfy (and `0` when
+either label set is empty, since no labelling exists). The yes-instances have value at least `c`,
+the no-instances value at most `s`. -/
 noncomputable def GapLabelCover (β γ : Type) [DecidableEq γ] (c s : ℝ) :
     PromiseProblem (Graph (β → γ)) :=
   PromiseProblem.gapMax (fun g => 1 - (g.toGraph projectionEval).unsatVal) (fun _ => c)
@@ -125,8 +163,9 @@ def IsUniqueGame (g : Graph (α → α)) : Prop :=
 /-- The gap problem of **Unique Games** with labels `α`, completeness `c` and soundness `s`. The
 instances are unique games: constraint graphs whose edges carry bijections `π : α → α`, an edge
 from `u` to `v` being satisfied when `π` maps the label of `u` to that of `v`. The value of an
-instance is the largest proportion of the edges that a labelling satisfies. The yes-instances have
-value at least `c`, the no-instances value at most `s`. -/
+instance is `1 - unsatVal`, the largest proportion of the edges that a labelling satisfies (and
+`0` when `α` is empty, since no labelling exists). The yes-instances have value at least `c`, the
+no-instances value at most `s`. -/
 noncomputable def GapUniqueGames (α : Type) [DecidableEq α] (c s : ℝ) :
     PromiseProblem (Graph (α → α)) :=
   (PromiseProblem.gapMax (fun g => 1 - (g.toGraph permutationEval).unsatVal) (fun _ => c)

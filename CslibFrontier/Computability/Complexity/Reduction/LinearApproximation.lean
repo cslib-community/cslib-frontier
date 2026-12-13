@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.ApproximationSchemes
 public import Mathlib.Data.Nat.Dist
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import Mathlib.Data.Set.Finite.List
 import Mathlib.Order.ConditionallyCompleteLattice.Finset
 import Mathlib.Order.Lattice.Nat

@@ -17,15 +17,15 @@ ordinary `module` client):
   faulty king in phase 0 and convergence under the honest king of phase 1, plus unanimity
   persistence across a faulty-king phase), and on `Fin 9, t = 2` across two consecutive faulty
   kings followed by an honest third king.
-* Binary `Protocol` bridge (`MultivaluedProtocol.toProtocol`) and infinite/universe-polymorphic
+* Direct binary `Protocol` specialization and infinite/universe-polymorphic
   instantiations (`V = ℕ`, `exists_polyMsg_solvesByzantineAgreement.{u, v}`).
 * Sharpness at `4 * t = n`: explicit `decide` trace on `Fin 4, t = 1` where `phaseKing` violates
   agreement while `om1` and `om` succeed, universal refutation `phaseKing_fails_four_one`, and
-  `MultivaluedProtocol.not_solvesByzantineAgreement` on `Fin 3, t = 1` over `Fin 10`.
+  `SyncProtocol.not_solvesByzantineAgreement` on `Fin 3, t = 1` over `Fin 10`.
 * `decide`-checked runs of `turpinCoan` on `Fin 4, t = 1` composed with `om1` and `om` over
   `Fin 10` (unanimous validity, split-perplexed recovery of the majority value, three-way fallback
   to `default`, and exact `(n - |F|) * n = 12` value-message count), and on `Fin 5, t = 1` composed
-  with `(phaseKing 1 kings5).toProtocol` over `Fin 100`. -/
+  directly with `phaseKing 1 kings5 (V := Bool)` over `Fin 100`. -/
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Distributed.PhaseKing
@@ -69,9 +69,9 @@ example :
   decide
 
 -- Direct binary `Cslib.Distributed.Byzantine.Protocol` instance (`Msg = Bool`, 1 bit per message).
-example : (phaseKing 1 kings5 (V := Bool)).toProtocol.SolvesByzantineAgreement 1 4 :=
-  (MultivaluedProtocol.toProtocol_solvesByzantineAgreement_iff _ 1 4).2
-    (phaseKing_solvesByzantineAgreement kings5 (by simp) le_rfl)
+example :
+    (phaseKing 1 kings5 (V := Bool) : Protocol (Fin 5) _ Bool).SolvesByzantineAgreement 1 4 :=
+  phaseKing_solvesByzantineAgreement kings5 (by simp) le_rfl
 
 /-- Faulty process `0` equivocates across values in `Fin 10`. -/
 def adv5Fin10 : ℕ → Fin 5 → Fin 5 → Fin 10 :=
@@ -116,7 +116,7 @@ section Universes
 universe u v
 
 example (P : Type u) [Fintype P] [DecidableEq P] (V : Type v) (hn : 4 * 2 < Fintype.card P) :
-    ∃ π : MultivaluedProtocol P (PhaseKingState V) V V, π.SolvesByzantineAgreement 2 6 :=
+    ∃ π : SyncProtocol P V V (PhaseKingState V) V, π.SolvesByzantineAgreement 2 6 :=
   exists_polyMsg_solvesByzantineAgreement V hn le_rfl
 
 end Universes
@@ -150,12 +150,11 @@ example :
   decide
 
 example (kings : Fin 2 ↪ Fin 4) (R : ℕ) :
-    ¬ (phaseKing 1 kings (V := Bool)).toProtocol.SolvesByzantineAgreement 1 R := by
-  rw [MultivaluedProtocol.toProtocol_solvesByzantineAgreement_iff]
-  exact phaseKing_fails_four_one kings R
+    ¬ (phaseKing 1 kings (V := Bool) : Protocol (Fin 4) _ Bool).SolvesByzantineAgreement 1 R :=
+  phaseKing_fails_four_one kings R
 
 -- `3t + 1` node bound for multivalued protocols on `Fin 3, t = 1` over `Fin 10`.
-example {S M : Type} (π : MultivaluedProtocol (Fin 3) S M (Fin 10)) (R : ℕ) :
+example {S M : Type} (π : SyncProtocol (Fin 3) (Fin 10) (Fin 10) S M) (R : ℕ) :
     ¬ π.SolvesByzantineAgreement 1 R :=
   π.not_solvesByzantineAgreement (by simp) (by simp)
 
@@ -204,15 +203,15 @@ example (V : Type) [DecidableEq V] (default : V) :
     (solvesByzantineAgreement_om (by simp) le_rfl)
 
 -- Purely polynomial-message multivalued agreement on `Fin 5, t = 1` over `Fin 100` by composing
--- `turpinCoan` with `(phaseKing 1 kings5).toProtocol`: `Fin 100` values are sent in round 1 only
--- (`20 = (5 - 1) * 5` messages), and single bits (`Bool`) in rounds 2–6.
+-- `turpinCoan` directly with `phaseKing 1 kings5 (V := Bool)`: `Fin 100` values are sent in round
+-- 1 only (`20 = (5 - 1) * 5` messages), and single bits (`Bool`) in rounds 2–6.
 def advTCPK5 : ℕ → Fin 5 → Fin 5 → TurpinCoanMsg (Fin 100) Bool
   | 0, _, i => .val (if i.val ≤ 2 then 42 else 99)
   | 1, _, i => .perplexed (decide (i = 1))
   | r + 2, _, i => .bin (decide ((r + i.val) % 2 = 1))
 
 example :
-    let πBool := (phaseKing 1 kings5 (V := Bool)).toProtocol
+    let πBool := phaseKing 1 kings5 (V := Bool)
     let π := turpinCoan 1 (0 : Fin 100) πBool
     (∀ i : Fin 4, π.decision {0} advTCPK5 ![99, 42, 42, 42, 7] 6 i.succ = 42) ∧
     (∀ i : Fin 4, π.decision {0} advTCPK5 (fun _ => 73) 6 i.succ = 73) ∧
@@ -220,10 +219,8 @@ example :
   decide
 
 example :
-    let πBool := (phaseKing 1 kings5 (V := Bool)).toProtocol
-    (turpinCoan 1 (0 : Fin 100) πBool).SolvesByzantineAgreement 1 6 :=
+    (turpinCoan 1 (0 : Fin 100) (phaseKing 1 kings5 (V := Bool))).SolvesByzantineAgreement 1 6 :=
   turpinCoan_solvesByzantineAgreement 0 (by simp)
-    ((MultivaluedProtocol.toProtocol_solvesByzantineAgreement_iff _ 1 4).2
-      (phaseKing_solvesByzantineAgreement kings5 (by simp) le_rfl))
+    (phaseKing_solvesByzantineAgreement kings5 (by simp) le_rfl)
 
 end CslibFrontierTests.Distributed.PhaseKing

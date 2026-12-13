@@ -19,18 +19,16 @@ public import CslibFrontier.GameTheory.Strategic.Symmetric
 public import Mathlib.Data.Sym.Card
 import CslibFrontier.Computability.Complexity.Problems.IndependentSet.Sparse
 import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Syntax
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
+import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import CslibFrontier.Logics.Propositional.CNF.ModelCount
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Optimal correlated equilibria in succinct games: compact symmetric LP and `NP`-hardness
@@ -254,45 +252,9 @@ omit [Fintype A] in
 permutation. -/
 theorem profileSym_eq_iff_exists_perm (s₁ s₂ : ι → A) :
     profileSym s₁ = profileSym s₂ ↔ ∃ π : Equiv.Perm ι, s₁ ∘ π = s₂ := by
-  classical
-  constructor
-  · intro heq
-    have hcount : ∀ a : A, Fintype.card {i : ι // s₂ i = a} = Fintype.card {i : ι // s₁ i = a} := by
-      intro a
-      have hc := congrArg (fun x : Sym A (Fintype.card ι) => Multiset.count a x.val) heq
-      have hcard (s : ι → A) :
-          Multiset.count a (Finset.univ.val.map s) = Fintype.card {i : ι // s i = a} := by
-        rw [Multiset.count_map, Fintype.card_subtype]
-        change (univ.filter fun i : ι => a = s i).card = (univ.filter fun i : ι => s i = a).card
-        exact congrArg Finset.card (Finset.filter_congr fun i _ => eq_comm)
-      dsimp only [profileSym] at hc
-      rw [hcard s₁, hcard s₂] at hc
-      exact hc.symm
-    let e (a : A) : {i : ι // s₂ i = a} ≃ {i : ι // s₁ i = a} :=
-      Fintype.equivOfCardEq (hcount a)
-    let π : Equiv.Perm ι :=
-      (Equiv.sigmaFiberEquiv s₂).symm.trans
-        ((Equiv.sigmaCongrRight e).trans (Equiv.sigmaFiberEquiv s₁))
-    refine ⟨π, funext fun i => ?_⟩
-    exact (e (s₂ i) ⟨i, rfl⟩).property
-  · rintro ⟨π, rfl⟩
-    apply Subtype.ext
-    dsimp only [profileSym]
-    rw [← Multiset.map_map]
-    congr 1
-    ext i
-    rw [Multiset.count_map, Multiset.count_univ]
-    have hcard : (Multiset.filter (fun x => i = π x) Finset.univ.val).card = 1 := by
-      have : Multiset.filter (fun x => i = π x) Finset.univ.val = {π.symm i} := by
-        ext x
-        rw [Multiset.count_filter, Multiset.count_univ, Multiset.count_singleton]
-        by_cases hx : x = π.symm i
-        · subst hx; simp
-        · have hne : i ≠ π x := fun h => hx ((π.symm_apply_eq).2 h).symm
-          simp [hx, hne]
-      rw [this]
-      simp
-    exact hcard.symm
+  rw [← Sym.coe_injective.eq_iff]
+  simpa only [profileSym, Sym.coe_mk, eq_comm (a := Finset.univ.val.map s₁), funext_iff,
+    Function.comp_apply] using (Equiv.exists_apply_eq_iff_map_univ_eq (f := s₂) (g := s₁)).symm
 
 omit [Fintype A] in
 /-- Every action multiset `h : Sym A (Fintype.card ι)` is realized by at least one pure profile. -/
@@ -501,13 +463,8 @@ theorem exists_isCorrelatedEquilibrium_obj_le_iff_compactLP [DecidableEq ι] [De
         simp only [hw_perm π s, Function.comp_apply, h1, h2, hπj]
       have hsum_R : ∑ j : ι, R j ≤ 0 := by
         have hswap : ∑ j : ι, R j = ∑ h, q h * symRegret G a b h := by
-          dsimp only [R]
-          rw [sum_comm]
-          calc ∑ s : ι → A, ∑ j : ι,
-                w s * (if s j = a then G.cost j s - G.cost j (update s j b) else 0)
-              = ∑ s : ι → A, w s * symRegret G a b (profileSym s) :=
-                sum_congr rfl fun s _ => by rw [← mul_sum, sum_regret_eq_symRegret hG a b s]
-            _ = ∑ h, q h * symRegret G a b h := hw_sum_fiber (symRegret G a b)
+          rw [← hw_sum_fiber]
+          sum_ring [R, ← sum_regret_eq_symRegret hG a b]
         rw [hswap]
         exact hq_ce a b
       have hcard_mul : (Fintype.card ι : ℝ) * R i ≤ 0 := by
@@ -518,12 +475,11 @@ theorem exists_isCorrelatedEquilibrium_obj_le_iff_compactLP [DecidableEq ι] [De
       have hR_rew : R i =
           (∑ s : ι → A, σ.weights s * if s i = a then G.cost i s else 0) -
           (∑ s : ι → A, σ.weights s * if s i = a then G.cost i (update s i b) else 0) := by
-        dsimp only [R]
-        rw [← sum_sub_distrib]
-        exact sum_congr rfl fun s _ => by
-          have : σ.weights s = w s := by simp [σ]
-          rw [this]
+        have hσ (s : ι → A) : σ.weights s = w s := by simp [σ]
+        have hite (p : Prop) [Decidable p] (x y : ℝ) :
+            (if p then x - y else 0) = (if p then x else 0) - if p then y else 0 := by
           split_ifs <;> ring
+        sum_ring [R, hσ, hite]
       linarith
     · rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
       have hsum_obj : ∑ s : ι → A, σ.weights s * obj s = ∑ h, q h * obj (repProfile h) := by
@@ -755,20 +711,6 @@ private theorem mem_indepEdgePairs_iff {G : Graph} {p : ℕ × ℕ} :
     exact ⟨hi, hj, hij, hadj⟩
   · rintro ⟨hi, hj, hij, hadj⟩
     exact ⟨p.1, hi, p.2, ⟨hj, hij, hadj⟩, rfl⟩
-
-private theorem nodup_indepEdgePairs (G : Graph) : (indepEdgePairs G).Nodup := by
-  unfold indepEdgePairs
-  refine List.nodup_flatMap.2 ⟨fun i _ => ?_, ?_⟩
-  · exact ((List.nodup_range.filter _).map fun j₁ j₂ h => (Prod.mk.inj h).2)
-  · rw [List.pairwise_iff_getElem]
-    intro a b ha hb hab p hp₁ hp₂
-    simp only [List.mem_map, List.mem_filter, List.mem_range, Bool.and_eq_true,
-      decide_eq_true_eq] at hp₁ hp₂
-    obtain ⟨j₁, -, rfl⟩ := hp₁
-    obtain ⟨j₂, -, heq⟩ := hp₂
-    have h1 := (Prod.mk.inj heq).1
-    simp only [List.getElem_range] at h1
-    omega
 
 /-- The positions of the players that play their strategy `0` in a profile of `c.toGame`. -/
 private def inSet {c : CongestionCode} (s : ∀ i : Fin c.players, Fin (c.numStrategies i)) :
@@ -1083,32 +1025,10 @@ machine. -/
 theorem computableInPolyTime_indepSetToCongestionCE :
     ComputableInPolyTime indepSetToCongestionCE
       encIndependentSetInstance encCongestionCorrelatedCostInstance := by
-  have hnU :
-      ComputableInPolyTime (fun x : IndependentSetInstance => x.graph.distinctVertices.length)
-        encIndependentSetInstance encUnary := by fun_prop
-  have hnB :
-      ComputableInPolyTime (fun x : IndependentSetInstance => x.graph.distinctVertices.length)
-        encIndependentSetInstance encNat := unary_to_binary.comp hnU
-  have hmB : ComputableInPolyTime (fun x : IndependentSetInstance => x.m)
-      encIndependentSetInstance encNat := by fun_prop
-  have hcond : ComputableInPolyTime
-      (fun x : IndependentSetInstance => decide (x.m ≤ x.graph.distinctVertices.length))
-      encIndependentSetInstance encBool :=
-    (bool_not.comp (binary_lt' hnB hmB)).of_enc_eq fun x => congrArg encBool <| by
-      by_cases h : x.m ≤ x.graph.distinctVertices.length
-      · simp [h]
-      · simp [h]; omega
-  have hsub : ComputableInPolyTime
-      (fun x : IndependentSetInstance => x.graph.distinctVertices.length - x.m)
-      encIndependentSetInstance encNat := binary_sub' hnB hmB
-  have hgame : ComputableInPolyTime (fun x : IndependentSetInstance => indepSetCode x.graph)
+  have _ : ComputableInPolyTime (fun x : IndependentSetInstance => indepSetCode x.graph)
       encIndependentSetInstance encCongestion := by
-    unfold indepSetCode
-    fun_prop
-  exact (ite' hcond (encCongestionCorrelatedCostInstance_mk_polyTime hgame hsub)
-    (const congestionNoInstance)).of_enc_eq fun x => by
-      rw [indepSetToCongestionCE]
-      by_cases h : x.m ≤ x.graph.distinctVertices.length <;> simp [h]
+    polytime [indepSetCode]
+  polytime [indepSetToCongestionCE]
 
 /-- Polynomial-time many-one reduction `IndependentSet ≤ₚ CongestionHasCorrelatedCostLe`. -/
 theorem polyTimeReducible_IndependentSet_CongestionHasCorrelatedCostLe :
@@ -1660,48 +1580,7 @@ Turing machine. -/
 theorem computableInPolyTime_threeSATThreeToGraphicalCE :
     ComputableInPolyTime threeSATThreeToGraphicalCE
       encCNF encBinaryGraphicalCorrelatedWelfareInstance := by
-  have hguard : ComputableInPolyTime ThreeSATThree.syntaxCheck encCNF encBool :=
-    ThreeSATThree.computableInPolyTime_syntaxCheck
-  have hinst : ComputableInPolyTime SAT.toSparseIndependentSet
-      encCNF encIndependentSetInstance := SAT.computableInPolyTime_toSparseIndependentSet
-  have hG : ComputableInPolyTime (fun φ : CNF ℕ => (SAT.toSparseIndependentSet φ).graph)
-      encCNF encGraph := by fun_prop
-  have hm : ComputableInPolyTime (fun φ : CNF ℕ => (SAT.toSparseIndependentSet φ).m)
-      encCNF encNat := by fun_prop
-  have hvs : ComputableInPolyTime
-      (fun φ : CNF ℕ => (SAT.toSparseIndependentSet φ).graph.distinctVertices)
-      encCNF (encList encNat) := by fun_prop
-  have hnbrs : ComputableInPolyTime
-      (fun φ : CNF ℕ =>
-        let G := (SAT.toSparseIndependentSet φ).graph
-        let vs := G.distinctVertices
-        (List.range vs.length).map fun i =>
-          (List.range vs.length).filter fun j => G.adjBool (vs.getD i 0) (vs.getD j 0))
-      encCNF (encList (encList encUnary)) := by
-    fun_prop
-  have htabs : ComputableInPolyTime
-      (fun φ : CNF ℕ =>
-        let G := (SAT.toSparseIndependentSet φ).graph
-        let vs := G.distinctVertices
-        let nbrs := (List.range vs.length).map fun i =>
-          (List.range vs.length).filter fun j => G.adjBool (vs.getD i 0) (vs.getD j 0)
-        nbrs.map fun l => (List.range (tableSizeBounded l.length)).map fun k =>
-          if k = 1 then 1 else 0)
-      encCNF (encList (encList encNat)) := by
-    fun_prop
-  have hgame : ComputableInPolyTime
-      (fun φ : CNF ℕ =>
-        let G := (SAT.toSparseIndependentSet φ).graph
-        let vs := G.distinctVertices
-        let nbrs := (List.range vs.length).map fun i =>
-          (List.range vs.length).filter fun j => G.adjBool (vs.getD i 0) (vs.getD j 0)
-        let tables := nbrs.map fun l => (List.range (tableSizeBounded l.length)).map fun k =>
-          if k = 1 then 1 else 0
-        (⟨nbrs, tables⟩ : BinaryGraphicalGameCode))
-      encCNF encBinaryGraphicalGame :=
-    encBinaryGraphicalGame_mk_polyTime hnbrs htabs
-  have hyes := encBinaryGraphicalCorrelatedWelfareInstance_mk_polyTime hgame hm
-  exact (ite' hguard hyes (const graphicalNoInstance)).of_enc_eq fun _ => rfl
+  polytime [threeSATThreeToGraphicalCE]
 
 /-- Polynomial-time many-one reduction `ThreeSATThree ≤ₚ BinaryGraphicalHasCorrelatedWelfareGe`. -/
 theorem polyTimeReducible_ThreeSATThree_BinaryGraphicalHasCorrelatedWelfareGe :

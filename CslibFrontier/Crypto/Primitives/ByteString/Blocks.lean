@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.ByteString
 public import Mathlib.Logic.Equiv.Fin.Basic
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Fixed byte pairs
@@ -53,10 +54,7 @@ def pairBlocks {width : ℕ} (left right : FixedBytes width) : FixedBytes (2 * w
   unfold pairBlocks
   have hindex :
       (⟨(finProdFinEquiv ((1 : Fin 2), offset)).val, by omega⟩ : Fin (width + width)) =
-        Fin.natAdd width offset := by
-    ext
-    simp only [finProdFinEquiv_apply_val, Fin.val_natAdd, Fin.val_one]
-    omega
+        Fin.natAdd width offset := by fin_index [finProdFinEquiv_apply_val]
   rw [hindex]
   exact Fin.append_right left right offset
 

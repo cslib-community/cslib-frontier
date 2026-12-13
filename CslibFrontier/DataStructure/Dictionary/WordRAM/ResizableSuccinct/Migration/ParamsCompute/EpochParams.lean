@@ -49,6 +49,8 @@ attribute [local simp] Realization.memoryCost_bind'
 attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
 attribute [local simp] prog_runClient_state_pure
 
+attribute [local wram_arith] offHashParams offCompParams offScratch
+
 /-- Populate the 8-word root header, 19-word `HashParams`, and 36-word `CompParams` at
 `[dstMetaBase, dstMetaBase + 63)` from `[srcHdrBase, srcHdrBase + 5)` and `(N, n_cur, n_init_new)`,
 returning `(offCompItems U w N, epochHashSpace U w N)` (`¬ReadsWidth`). -/
@@ -135,8 +137,7 @@ theorem writeEpochParamsGenProg_spec
   · rw [hs'_eq, hfr_cp, hfr_hp, hfr_r]
   · rw [hs'_eq]
     have h0_7 : ∀ j < 8, s3.mem (dstMetaBase + j) = s1.mem (dstMetaBase + j) := fun j hj => by
-      rw [hframe_cp _ (by unfold offCompParams offScratch; omega),
-        hframe_hp _ (by unfold offHashParams offCompParams; omega)]
+      rw [hframe_cp _ (by wram_omega), hframe_hp _ (by wram_omega)]
     exact ⟨hhdr_r.fits_U, hhdr_r.pos_U, hhdr_r.pos_V,
       by simpa using (h0_7 0 (by decide)).trans hhdr_r.hdr_U,
       (h0_7 1 (by decide)).trans hhdr_r.hdr_V,
@@ -147,13 +148,10 @@ theorem writeEpochParamsGenProg_spec
       (h0_7 6 (by decide)).trans hhdr_r.hdr_n,
       (h0_7 7 (by decide)).trans hhdr_r.hdr_n_init⟩
   · rw [hs'_eq]
-    refine ⟨fun i => ?_, hmem_cp⟩
-    rw [hframe_cp _ (by have := i.isLt; unfold offHashParams offCompParams offScratch; omega)]
-    exact hmem_hp i
+    exact ⟨fun i => (hframe_cp _ (by wram_omega [i.isLt])).trans (hmem_hp i), hmem_cp⟩
   · intro a ha
-    rw [hs'_eq, hframe_cp a (by unfold offCompParams offScratch at *; omega),
-      hframe_hp a (by unfold offHashParams offCompParams offScratch at *; omega),
-      hframe_r a (by unfold offScratch at ha; omega)]
+    rw [hs'_eq, hframe_cp a (by wram_omega), hframe_hp a (by wram_omega),
+      hframe_r a (by wram_omega)]
 
 /-- `writeEpochParamsGenProg` compiles via `RealizesBounded .exact`. -/
 theorem realizesBounded_writeEpochParamsGen :

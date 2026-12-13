@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Automata.MPDA.EmptinessComplete
 public import CslibFrontier.Computability.Automata.MPDA.WellNestedWitness
 import CslibFrontier.Foundations.Data.List.Forall2
+import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 
 /-! # Generating a witness run
 
@@ -281,12 +282,6 @@ section BackwardSound
 variable {M : MPDA n State Symbol Γ} [∀ s μ s', Decidable (M.Tr s μ s')]
   [DecidablePred (· ∈ M.start)]
 
-private theorem take_append_cons_drop {α : Type*} {l : List α} {j : ℕ} {x : α}
-    (h : l[j]? = some x) :
-    l.take j ++ x :: l.drop (j + 1) = l := by
-  obtain ⟨hj, rfl⟩ := List.getElem?_eq_some_iff.mp h
-  rw [← List.drop_eq_getElem_cons hj, List.take_append_drop]
-
 theorem initWitness_spec {K : ℕ} {μ : HoleList n State} {w : List (Symbol × Op n Γ)}
     (h : M.initWitness μ = some w) : μ.holes = [] ∧ M.RunsTo K μ [] w := by
   unfold initWitness at h
@@ -348,7 +343,7 @@ theorem popBack_spec {K : ℕ} {R : Finset (HoleList n State)}
     obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
     obtain ⟨hwn, hvrun⟩ := wnWitness_spec hv
     have hlen : (rs.take j).length = (holes.take j).length := by simp [hrs.length_eq]
-    rw [← take_append_cons_drop hhj, ← take_append_cons_drop hrj] at hrs ⊢
+    rw [← List.take_append_cons_drop hhj, ← List.take_append_cons_drop hrj] at hrs ⊢
     obtain ⟨hrpre, hrest⟩ := List.Forall₂.split_of_length_eq hlen hrs
     cases hrest with
     | cons hr hrpost =>

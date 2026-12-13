@@ -130,9 +130,8 @@ theorem twist_twist (R : Set (Fin n → Bool)) (s t : Fin n → Bool) :
   change (x + t) + s ∈ R ↔ x + (s + t) ∈ R
   rw [add_assoc, add_comm t s]
 
-/-- A mask twist expands to finitely many single-port twists. -/
-noncomputable def Trace.translate {R : Set (Fin m → Bool)} {S : Set (Fin n → Bool)}
-    (trace : Trace R S) (t : Fin n → Bool) : Trace R (twist S t) := by
+private theorem Trace.nonempty_translate {R : Set (Fin m → Bool)} {S : Set (Fin n → Bool)}
+    (trace : Trace R S) (t : Fin n → Bool) : Nonempty (Trace R (twist S t)) := by
   classical
   have build (s : Finset (Fin n)) :
       Nonempty (Trace R (twist S (∑ i ∈ s, Pi.single i true))) := by
@@ -160,7 +159,12 @@ noncomputable def Trace.translate {R : Set (Fin m → Bool)} {S : Set (Fin n →
         subst i
         exact hj (Finset.mem_filter.mp hi).2
       simp [hne]
-  exact Classical.choice (by simpa only [ht] using build (Finset.univ.filter fun i => t i = true))
+  simpa only [ht] using build (Finset.univ.filter fun i => t i = true)
+
+/-- A mask twist expands to finitely many single-port twists. -/
+noncomputable def Trace.translate {R : Set (Fin m → Bool)} {S : Set (Fin n → Bool)}
+    (trace : Trace R S) (t : Fin n → Bool) : Trace R (twist S t) :=
+  Classical.choice (trace.nonempty_translate t)
 
 /-- Deleting a feasible tuple gives a feasible projected tuple. -/
 theorem remove_mem_project {R : Set (Fin (n + 1) → Bool)} {a : Fin (n + 1) → Bool}

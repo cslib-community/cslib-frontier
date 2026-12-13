@@ -46,7 +46,7 @@ example (n : ℕ) : (encList encGateCode (negation.gates n)).length ≤
   simpa [negation] using Reversible.length_encoding_circuitCodes_le n ([⟨.not, [0]⟩], [n])
 
 example (n : ℕ) : OracleCircuit.Within
-    ((negation.gates n).map fun g => OracleGateCode.gate (false, g))
+    ((negation.gates n).map fun g => OracleGateCode.gate ⟨false, g⟩)
     (n + 2) (encList encGateCode (negation.gates n)).length
     ⟨n + 2, 6, 0, (encList encGateCode (negation.gates n)).length⟩ := by
   simpa [negation] using Reversible.within_circuitCodes n ([⟨.not, [0]⟩], [n])
@@ -54,11 +54,11 @@ example (n : ℕ) : OracleCircuit.Within
 -- Embedding into the oracle instruction language preserves execution for every supplied oracle.
 example {a b : ℕ} (H : (Fin a → Bool) → Fin b → Bool) (n : ℕ) :
     OracleCircuit.toCircuit (n + 2) H
-      ((negation.gates n).map fun g => OracleGateCode.gate (false, g)) =
+      ((negation.gates n).map fun g => OracleGateCode.gate ⟨false, g⟩) =
       Quantum.Circuit.ofCodes (n + 2) (negation.gates n) := by
   simpa only [List.map_map, Function.comp_def] using
     (OracleCircuit.toCircuit_map_gate (m := n + 2) H
-      ((negation.gates n).map fun g => (false, g))).trans
+      ((negation.gates n).map fun g => ⟨false, g⟩)).trans
         (Quantum.Circuit.ofPhaseCodes_map (negation.gates n))
 
 example : negation.acceptProb [false] = 1 := by

@@ -14,6 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Contracting.Accelerator
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cutting.OneCut
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.NoAcc
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Nat.Power
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
@@ -65,11 +66,9 @@ theorem exists_quasipoly_lt_of_not_pow {P : ℕ → ℕ → Prop}
   refine ⟨c, by positivity, ?_⟩
   -- eventually `L = log m ≥ 2` and `l = log L ≤ c L`
   have hev : ∀ᶠ x : ℝ in Filter.atTop, 2 ≤ x ∧ Real.logb 2 x ≤ c * x := by
-    filter_upwards [(Real.isLittleO_logb_id_atTop (b := 2)).bound (by positivity : 0 < c),
+    filter_upwards [Real.eventually_logb_le_mul_rpow one_lt_two one_pos (by positivity : 0 < c),
       Filter.eventually_ge_atTop 2] with x hx h2
-    rw [Real.norm_of_nonneg (Real.logb_nonneg one_lt_two (by linarith)), id,
-      Real.norm_of_nonneg (by linarith)] at hx
-    exact ⟨h2, hx⟩
+    exact ⟨h2, by simpa only [Real.rpow_one] using hx⟩
   obtain ⟨m₀, hm₀⟩ := Filter.eventually_atTop.1 (((Real.tendsto_logb_atTop one_lt_two).comp
     tendsto_natCast_atTop_atTop).eventually hev)
   refine ⟨m₀ + M₁ + 2, fun m hm s hs => ?_⟩

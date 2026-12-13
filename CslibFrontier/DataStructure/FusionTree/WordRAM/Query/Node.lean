@@ -46,7 +46,8 @@ theorem Entry.frame {q p : ℕ} {x y : Data registers} (hx : Entry q p x)
 private theorem node_rep {w m p : ℕ} {cs : List Tree} {mem : ℕ → ℕ}
     (he : ParameterEligible w cs) (hr : Rep (parameterWords w) (.node m cs) p mem) :
     NodeProgram.Rep
-      (NodeParameters.choose he.2.1 he.2.2.2.1 he.2.2.2.2 he.2.2.1 he.1) p mem :=
+      (NodeParameters.choose he.two_le_length he.strictMono he.fits
+        he.length_le_branching he.width) p mem :=
   ⟨hr.node_header.2.1, fun j => by rw [hr.node_header.2.2.2 j, parameterWords_node he],
     fun i => by simpa only [headerWords, Nat.mul_comm, childMinima] using (hr.child i).1⟩
 
@@ -67,7 +68,8 @@ theorem exec_node {w q p m : ℕ} {cs : List Tree} {x : Data registers}
   by_cases hw : 9 ≤ Nat.log 2 w
   · have he := parameterEligible_of_valid hw ht hs hk
     obtain ⟨y, hey, hy, hym, hyq, hyp⟩ := NodeProgram.exec
-      (NodeParameters.choose he.2.1 he.2.2.2.1 he.2.2.2.2 he.2.2.1 he.1) hv.1
+      (NodeParameters.choose he.two_le_length he.strictMono he.fits
+        he.length_le_branching he.width) hv.1
       (childMinima_strictMono ht hs) (childMinima_fit ht hk) hv.2.1 hw x
       (node_rep he hr) hq (ha.of_le (by simp only [span, headerWords]; omega))
       hx.query_eq hx.pointer_eq

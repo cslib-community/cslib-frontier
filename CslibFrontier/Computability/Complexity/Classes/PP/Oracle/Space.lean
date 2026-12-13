@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.Complexity.Classes.Space
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Space
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Majority with a polynomial-space oracle
@@ -42,14 +42,11 @@ theorem PPWithOracle_subset_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE encB
   rintro L ⟨p, V, hV, hL⟩
   obtain ⟨T, S, hS, hV⟩ := hV.exists_computableInO hA
   have hcount := computableInPolySpace_acceptCount (r := fun a => p.eval (enc a).length)
-    (ComputableInPolySpace.of_inSpace hS (ComputableInSpace.of_inO hV))
-    ((ComputableInPolyTime.unary_eval p).comp (.encoding_length enc))
-  have hpow : ComputableInPolyTime (fun a => 2 ^ p.eval (enc a).length) enc encNat :=
-    ComputableInPolyTime.binary_two_pow.comp (by fun_prop)
-  have hdouble : ComputableInPolyTime (fun n : ℕ => 2 * n) encNat encNat := by fun_prop
+    (ComputableInPolySpace.of_inSpace hS (ComputableInSpace.of_inO hV)) (by polytime)
   have htest := (ComputableInPolySpace.of_polyTime ComputableInPolyTime.binary_lt).comp
-    ((ComputableInPolySpace.of_polyTime hpow).prod
-      ((ComputableInPolySpace.of_polyTime hdouble).comp hcount))
+    ((ComputableInPolySpace.of_polyTime
+      (f := fun a => 2 ^ p.eval (enc a).length) (by polytime)).prod
+      ((ComputableInPolySpace.of_polyTime (f := fun n : ℕ => 2 * n) (by polytime)).comp hcount))
   exact ⟨_, htest, fun a => by simpa using hL a⟩
 
 end Cslib.Complexity

@@ -116,6 +116,42 @@ private def PHPPos (n : ℕ) (σ : PHPExtVar m (n + 1) → Bool) (d : Finset (PH
   #d ≤ n + 1 ∧ ∃ f : Fin m → Fin (n + 1), Set.InjOn f (d.image PHPExtVar.pigeon) ∧
     ∀ x ∈ d, σ x = pigeonholeExtAssign f x
 
+private theorem pigeonholeExtStrategy_extend {m n : ℕ}
+    {σ : PHPExtVar m (n + 1) → Bool} {d : Finset (PHPExtVar m (n + 1))}
+    (h : PHPPos n σ d) (hd : #d < n + 1) (v : PHPExtVar m (n + 1)) :
+    ∃ τ : PHPExtVar m (n + 1) → Bool,
+      (∀ x ∈ d, τ x = σ x) ∧ PHPPos n τ (insert v d) := by
+  rcases h with ⟨-, f, hf, hσ⟩
+  by_cases hv : v.pigeon ∈ d.image PHPExtVar.pigeon
+  · -- the pigeon of `v` is already placed
+    refine ⟨pigeonholeExtAssign f, fun x hx => (hσ x hx).symm, ?_, f, ?_, fun x _ => rfl⟩
+    · exact (Finset.card_insert_le _ _).trans hd
+    · rwa [Finset.image_insert, Finset.insert_eq_of_mem hv]
+  · -- place the pigeon of `v` in a hole used by no pigeon of `d`
+    obtain ⟨j, hj⟩ : ∃ j, j ∉ (d.image PHPExtVar.pigeon).image f := by
+      by_contra! hall
+      have := (Finset.card_le_card fun j (_ : j ∈ Finset.univ) => hall j).trans
+        (Finset.card_image_le.trans Finset.card_image_le)
+      simp only [Finset.card_univ, Fintype.card_fin] at this
+      omega
+    refine ⟨pigeonholeExtAssign (Function.update f v.pigeon j), fun x hx => ?_, ?_,
+      Function.update f v.pigeon j, ?_, fun x _ => rfl⟩
+    · have hx' : x.pigeon ≠ v.pigeon := fun he => hv (he ▸ Finset.mem_image_of_mem _ hx)
+      rw [hσ x hx]
+      rcases x with ⟨i, k⟩ | ⟨i, k⟩
+      · have hi : i ≠ v.pigeon := hx'
+        simp only [pigeonholeExtAssign, Function.update_of_ne hi]
+      · have hi : i ≠ v.pigeon := hx'
+        simp only [pigeonholeExtAssign, Function.update_of_ne hi]
+    · exact (Finset.card_insert_le _ _).trans hd
+    · rw [Finset.image_insert, Finset.coe_insert, Set.injOn_insert (by simpa using hv)]
+      have heq : Set.EqOn f (Function.update f v.pigeon j) ↑(d.image PHPExtVar.pigeon) :=
+        fun x hx => (Function.update_of_ne (fun he : x = v.pigeon => hv
+          (by rw [← he]; exact Finset.mem_coe.1 hx)) _ _).symm
+      refine ⟨hf.congr heq, ?_⟩
+      rw [← heq.image_eq, Function.update_self, ← Finset.coe_image, Finset.mem_coe]
+      exact hj
+
 /-- **Duplicator's strategy on the extended pigeonhole formula** with `n + 1` holes and `n + 1`
 pebbles: partial assignments that agree with the placement of a map from pigeons to holes injective
 on their pigeons. A new pigeon goes to a hole not used by the at most `n` pigeons already
@@ -128,37 +164,7 @@ def pigeonholeExtStrategy (m n : ℕ) : DuplicatorStrategy (pigeonholeExt m (n +
     rintro σ d e ⟨hcard, f, hf, hσ⟩ hed
     exact ⟨(Finset.card_le_card hed).trans hcard, f,
       hf.mono (Finset.coe_subset.2 (Finset.image_subset_image hed)), fun x hx => hσ x (hed hx)⟩
-  extend := by
-    rintro σ d ⟨-, f, hf, hσ⟩ hd v
-    by_cases hv : v.pigeon ∈ d.image PHPExtVar.pigeon
-    · -- the pigeon of `v` is already placed
-      refine ⟨pigeonholeExtAssign f, fun x hx => (hσ x hx).symm, ?_, f, ?_, fun x _ => rfl⟩
-      · exact (Finset.card_insert_le _ _).trans hd
-      · rwa [Finset.image_insert, Finset.insert_eq_of_mem hv]
-    · -- place the pigeon of `v` in a hole used by no pigeon of `d`
-      obtain ⟨j, hj⟩ : ∃ j, j ∉ (d.image PHPExtVar.pigeon).image f := by
-        by_contra! hall
-        have := (Finset.card_le_card fun j (_ : j ∈ Finset.univ) => hall j).trans
-          (Finset.card_image_le.trans Finset.card_image_le)
-        simp only [Finset.card_univ, Fintype.card_fin] at this
-        omega
-      refine ⟨pigeonholeExtAssign (Function.update f v.pigeon j), fun x hx => ?_, ?_,
-        Function.update f v.pigeon j, ?_, fun x _ => rfl⟩
-      · have hx' : x.pigeon ≠ v.pigeon := fun he => hv (he ▸ Finset.mem_image_of_mem _ hx)
-        rw [hσ x hx]
-        rcases x with ⟨i, k⟩ | ⟨i, k⟩
-        · have hi : i ≠ v.pigeon := hx'
-          simp only [pigeonholeExtAssign, Function.update_of_ne hi]
-        · have hi : i ≠ v.pigeon := hx'
-          simp only [pigeonholeExtAssign, Function.update_of_ne hi]
-      · exact (Finset.card_insert_le _ _).trans hd
-      · rw [Finset.image_insert, Finset.coe_insert, Set.injOn_insert (by simpa using hv)]
-        have heq : Set.EqOn f (Function.update f v.pigeon j) ↑(d.image PHPExtVar.pigeon) :=
-          fun x hx => (Function.update_of_ne (fun he : x = v.pigeon => hv
-            (by rw [← he]; exact Finset.mem_coe.1 hx)) _ _).symm
-        refine ⟨hf.congr heq, ?_⟩
-        rw [← heq.image_eq, Function.update_self, ← Finset.coe_image, Finset.mem_coe]
-        exact hj
+  extend := pigeonholeExtStrategy_extend
   not_falsifies := by
     rintro σ d ⟨-, f, hf, hσ⟩ c hc hfal
     exact not_falsifies_pigeonholeExtAssign hf hc (hfal.congr fun x hx => (hσ x hx).symm)

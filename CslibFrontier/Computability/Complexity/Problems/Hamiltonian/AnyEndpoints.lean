@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Directed
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.IsChain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Hamiltonian paths between unspecified endpoints
@@ -88,10 +86,10 @@ and that consecutive vertices pass the edge test `r` checks membership in the se
 such an ordering. -/
 private theorem isVerifier_anyVerifier {r : Graph → ℕ → ℕ → Bool} {R : Graph → ℕ → ℕ → Prop}
     (hr : ∀ G u v, r G u v = true ↔ R G u v) :
-    IsVerifier encGraph (Polynomial.X ^ 2)
+    ∀ a, a ∈ {G | ∃ p : List ℕ, p.Nodup ∧ (∀ v, v ∈ p ↔ v ∈ G.vertices) ∧ p ≠ [] ∧
+      p.IsChain (R G)} ↔ ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraph a).length ∧
       (Graph.verifyOrdering (fun G => G.vertices) fun G p =>
-        decide (p ≠ []) && Graph.chainBool (r G) p)
-      {G | ∃ p : List ℕ, p.Nodup ∧ (∀ v, v ∈ p ↔ v ∈ G.vertices) ∧ p ≠ [] ∧ p.IsChain (R G)} :=
+        decide (p ≠ []) && Graph.chainBool (r G) p) (a, w) = true :=
   Graph.isVerifier_verifyOrdering (P := fun G p => p ≠ [] ∧ p.IsChain (R G))
     Graph.length_vertices_le_encGraph fun G p => by
       simp only [Bool.and_eq_true, decide_eq_true_eq, Graph.chainBool_eq_true_iff (hr G)]
@@ -104,15 +102,10 @@ private theorem computableInPolyTime_anyVerifier {r : Graph → ℕ → ℕ → 
       (Graph.verifyOrdering (fun G => G.vertices) fun G p =>
         decide (p ≠ []) && Graph.chainBool (r G) p)
       (encProd encGraph encBits) encBool := by
-  have hproj : ComputableInPolyTime
-      (fun q : ((Graph × List ℕ) × ℕ) × ℕ => ((q.1.1.1, q.1.2), q.2))
-      (encProd (encProd (encProd encGraph (encList encNat)) encNat) encNat)
-      (encProd (encProd encGraph encNat) encNat) := by
-    fun_prop
-  refine Graph.computableInPolyTime_verifyOrdering (by unfold encGraph; fun_prop)
-    (bool_and' ?_ (Graph.computableInPolyTime_chainBool (hr.comp hproj) (snd _ _)))
-  simpa only [Function.comp_def, _root_.decide_not] using
-    bool_not.comp ((snd _ _).decide_eq' (const []))
+  have _ : ComputableInPolyTime (fun p : Graph × List ℕ => Graph.chainBool (r p.1) p.2)
+      (encProd encGraph (encList encNat)) encBool :=
+    Graph.computableInPolyTime_chainBool (by polytime) (by polytime)
+  exact Graph.computableInPolyTime_verifyOrdering (by polytime [encGraph]) (by polytime)
 
 /-! ### Directed Hamiltonian paths between unspecified endpoints -/
 
@@ -151,7 +144,9 @@ def verifier : Graph × List Bool → Bool :=
 
 /-- `DirHamPathAny.verifier` verifies `DirHamPathAny` with certificates of length `n ^ 2` for
 graphs of encoded length `n`. -/
-theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier DirHamPathAny :=
+theorem isVerifier : ∀ a, a ∈ DirHamPathAny ↔
+    ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraph a).length ∧
+    verifier (a, w) = true :=
   isVerifier_anyVerifier (R := fun G u v => (u, v) ∈ G.edges) Graph.arcBool_eq_true_iff
 
 /-- The `DirHamPathAny` verifier is polynomial-time. -/
@@ -162,7 +157,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `DirHamPathAny` belongs to `NP`. -/
 theorem mem_NP : DirHamPathAny ∈ NP encGraph :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end DirHamPathAny
 
@@ -416,7 +411,9 @@ def verifier : Graph × List Bool → Bool :=
 
 /-- `HamPathAny.verifier` verifies `HamPathAny` with certificates of length `n ^ 2` for graphs of
 encoded length `n`. -/
-theorem isVerifier : IsVerifier encGraph (Polynomial.X ^ 2) verifier HamPathAny := fun G => by
+theorem isVerifier : ∀ a, a ∈ HamPathAny ↔
+    ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (encGraph a).length ∧
+    verifier (a, w) = true := fun G => by
   rw [mem_HamPathAny_iff]
   exact isVerifier_anyVerifier (R := fun G => G.toSimpleGraph.Adj) Graph.adjBool_eq_true_iff G
 
@@ -428,7 +425,7 @@ theorem computableInPolyTime_verifier :
 
 /-- `HamPathAny` belongs to `NP`. -/
 theorem mem_NP : HamPathAny ∈ NP encGraph :=
-  ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨_, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end HamPathAny
 

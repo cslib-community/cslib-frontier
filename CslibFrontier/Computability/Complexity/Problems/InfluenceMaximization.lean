@@ -29,10 +29,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 import Mathlib.Data.List.GetD
+import Mathlib.Data.List.Sigma
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Data.Rat.Approximation
 
 /-!
 # Computational Hardness and Inapproximability of Network Influence Maximization
@@ -130,19 +131,12 @@ private theorem card_filter_Ico_fin (n a b : ℕ) (h : a + b ≤ n) :
 
 private theorem card_filter_ge_fin (n a b : ℕ) (h : n = a + b) :
     (Finset.univ.filter fun v : Fin n => a ≤ v.val).card = b := by
-  simpa only [h, Nat.add_sub_cancel_left] using (Fin.card_filter_le_val (n := n) a)
+  simpa only [h, Nat.add_sub_cancel_left] using (Cslib.ForMathlib.Fin.card_filter_le_val (n := n) a)
 
 private theorem mem_zipIdx_getElem {α : Type*} (l : List α) {j : ℕ} (hj : j < l.length) :
     (l[j], j) ∈ l.zipIdx := by
   refine List.mem_iff_getElem.2 ⟨j, by simp [hj], ?_⟩
   simp
-
-private theorem nodup_zipIdx_list {α : Type*} (l : List α) : l.zipIdx.Nodup :=
-  List.Nodup.of_map Prod.snd (by
-    have hmap : l.zipIdx.map Prod.snd = List.range l.length := by
-      refine List.ext_getElem (by simp) fun i hi _ => by simp
-    rw [hmap]
-    exact List.nodup_range)
 
 /-! ## Part 1: Independent Cascade Influence Maximization (Exercise 24.3(a)) -/
 
@@ -576,7 +570,7 @@ private theorem vertexCoverToIC_isValidIC (x : VertexCoverInstance) :
           rw [← h1, ← h2]
           simp [h])
       simp [hne]
-    · refine List.Pairwise.imp_of_mem ?_ (nodup_zipIdx_list es)
+    · refine List.Pairwise.imp_of_mem ?_ (List.Nodup.of_map Prod.snd (List.nodup_zipIdx_map_snd es))
       intro p₁ p₂ hp₁ hp₂ hne
       have hdisj : p₁.2 ≠ p₂.2 := by
         obtain ⟨h1, hg1⟩ := List.mem_zipIdx' hp₁
@@ -2020,18 +2014,6 @@ theorem SharpThresholdInfluence_npComplete :
 
 /-! ### Algorithmic `n ^ (1 - ε)`-inapproximability corollaries (`P = NP`) -/
 
-private theorem exists_nat_rat_between_unit {a b : ℝ} (ha0 : 0 ≤ a) (hab : a < b) :
-    ∃ p q : ℕ, 0 < q ∧ a < (p : ℝ) / (q : ℝ) ∧ (p : ℝ) / (q : ℝ) < b := by
-  obtain ⟨r, hr1, hr2⟩ := exists_rat_btwn hab
-  rw [Rat.cast_def] at hr1 hr2
-  have hden_pos : 0 < r.den := Nat.pos_of_ne_zero r.den_nz
-  have hden_real : (0 : ℝ) < (r.den : ℝ) := by exact_mod_cast hden_pos
-  have hnum_nn : 0 ≤ r.num := by
-    by_contra! h
-    linarith [ha0, hr1, div_neg_of_neg_of_pos (Int.cast_lt_zero.2 h) hden_real]
-  have hcast : (r.num.toNat : ℝ) = (r.num : ℝ) := by exact_mod_cast Int.toNat_of_nonneg hnum_nn
-  exact ⟨r.num.toNat, r.den, hden_pos, hcast ▸ hr1, hcast ▸ hr2⟩
-
 /-- **Inapproximability within `n ^ (1 - ε)` for value-approximating algorithms**
 ([Kleinberg2007], Section 24.4, p. 623, and Exercise 24.3(b), p. 632; [KempeKleinbergTardos2003]):
 for every `ε > 0`, if a polynomial-time algorithm computes a rational estimate `V x` satisfying
@@ -2052,7 +2034,7 @@ theorem P_eq_NP_of_sharpThreshold_valueApprox {ε : ℝ} (hε : 0 < ε)
   have hε₂_pos : 0 < ε₂ := by rw [hε₂_def]; linarith
   have hε₂_lt1 : ε₂ < 1 := by rw [hε₂_def]; linarith
   obtain ⟨p, q, hq, hp_low, hp_high⟩ :=
-    exists_nat_rat_between_unit (a := 1 - ε₁) (b := 1 - ε₂) (by linarith)
+    exists_nat_div_nat_btwn (a := 1 - ε₁) (b := 1 - ε₂) (by linarith)
       (by rw [hε₂_def]; linarith)
   have hq_real : (0 : ℝ) < (q : ℝ) := by exact_mod_cast hq
   -- Decider: `0 ≤ (V x).num ∧ (x.target * (V x).den) ^ q ≤ ((V x).num.natAbs) ^ q * n ^ p`.

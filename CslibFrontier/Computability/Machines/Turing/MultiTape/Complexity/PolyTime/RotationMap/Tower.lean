@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.TowerTable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Fin
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -61,38 +59,7 @@ theorem polytime_lookup (label : D ↪ List Bool) :
       p.1.lookup p.2.1 p.2.2)
       (encProd (encoding label) (encProd encUnary (encProd label label)))
       (encProd encUnary (encProd label label)) := by
-  let row : ((D × D) → ℕ × (D × D)) ↪ List Bool :=
-    encPi (encProd encUnary (encProd label label))
-  let rows := encList row
-  have htail : ComputableInPolyTime List.tail rows rows :=
-    (ListEncoding.tail (enc₁ := row) (enc := rows)).computableInPolyTime
-  have heq (l : List ((D × D) → ℕ × (D × D))) (n : ℕ) :
-      (List.replicate n true).foldl (fun acc _ => acc.tail) l = l.drop n := by
-    simp [List.foldl_const, List.tail_iterate]
-  have hdrop : ComputableInPolyTime
-      (fun p : List ((D × D) → ℕ × (D × D)) × ℕ => p.1.drop p.2)
-      (encProd rows encUnary) rows := by
-    have hfold := ComputableInPolyTime.foldl' (encA := encBool) (encL := encBits)
-      (list := fun p : List ((D × D) → ℕ × (D × D)) × ℕ => List.replicate p.2 true)
-      (step := fun acc _ => acc.tail)
-      ((ComputableInPolyTime.of_eq (encIn := encUnary) (encOut := encBits)
-        (fun _ => rfl)).comp (ComputableInPolyTime.snd rows encUnary))
-      (ComputableInPolyTime.fst rows encUnary)
-      (htail.comp (ComputableInPolyTime.fst rows encBool))
-      (B := fun p => (encProd rows encUnary p).length) .self (fun p i _ => by
-        rw [List.take_replicate, heq]
-        have := SizedListEncoding.length_drop_le (encA := row) (encL := rows) p.1 (min i p.2)
-        simp only [length_encProd]
-        omega)
-    simpa only [heq] using hfold
-  have hhead : ComputableInPolyTime
-      (fun l : List ((D × D) → ℕ × (D × D)) => l.headD (fun label => (0, label))) rows row :=
-    (ListEncoding.headD (enc₁ := row) (enc := rows) (fun label => (0, label))).computableInPolyTime
-  have htable := ComputableInPolyTime.fst rows (encProd encUnary (encProd label label))
-  have hargs := ComputableInPolyTime.snd rows (encProd encUnary (encProd label label))
-  have hp := (hhead.comp (hdrop.comp (htable.prod hargs.fst'))).pi_apply' hargs.snd'
-  simpa only [lookup, List.headD_eq_head?_getD, List.head?_drop,
-    List.getD_eq_getElem?_getD, Function.comp_def, encoding, rows, row] using hp
+  polytime [lookup]
 
 /-- Each new row uses two stored rotations and fixed finite base operations. -/
 @[fun_prop]
@@ -110,26 +77,19 @@ theorem polytime_nextRow (H : RotationMap (Fin b) D) (e : Fin b ≃ (Fin 2 → D
       (encProd label label) := .of_finite _
   have hright : ComputableInPolyTime (fun vertex => e vertex 1) vertexEncoding
       (encProd label label) := .of_finite _
-  have hval : ComputableInPolyTime (Fin.val : Fin b → ℕ) vertexEncoding encUnary :=
-    .of_eq (fun _ => rfl)
+  have _ : ComputableInPolyTime (Fin.val : Fin b → ℕ) vertexEncoding encUnary :=
+    .of_eq fun _ => rfl
   refine ComputableInPolyTime.pi fun edge => ?_
   have htable := ComputableInPolyTime.fst (encoding label) encUnary
   have hvertex := ComputableInPolyTime.snd (encoding label) encUnary
   have hfirst := hbase.comp
-    (((ComputableInPolyTime.unary_finMod hb vertexEncoding).comp hvertex).prod
-    (ComputableInPolyTime.const edge.1))
+    (((ComputableInPolyTime.unary_finMod hb vertexEncoding).comp hvertex).prod (.const edge.1))
   have hmiddle₁ := (polytime_lookup label).comp (htable.prod
-    (((ComputableInPolyTime.unary_div_const b).comp hvertex).prod
-      (hleft.comp hfirst.fst')))
+    (((ComputableInPolyTime.unary_div_const b).comp hvertex).prod (hleft.comp hfirst.fst')))
   have hmiddle₂ := (polytime_lookup label).comp
     (htable.prod (hmiddle₁.fst'.prod (hright.comp hfirst.fst')))
-  have hlast := hbase.comp ((hencode.comp (hmiddle₂.snd'.prod hmiddle₁.snd')).prod
-    (ComputableInPolyTime.const edge.2))
-  unfold nextRow
-  exact ((ComputableInPolyTime.unary_add).comp
-    (((ComputableInPolyTime.unary_mul).comp
-      (hmiddle₂.fst'.prod (ComputableInPolyTime.const b))).prod
-      (hval.comp hlast.fst'))).prod (hlast.snd'.prod hfirst.snd')
+  have _ := hbase.comp ((hencode.comp (hmiddle₂.snd'.prod hmiddle₁.snd')).prod (.const edge.2))
+  polytime [nextRow]
 
 /-- Construct the complete next level, accounting for every row and label. -/
 @[fun_prop]

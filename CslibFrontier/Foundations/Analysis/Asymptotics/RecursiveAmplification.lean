@@ -8,13 +8,10 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Recursive Amplification of Sub-Multiplicative Inequalities
@@ -111,22 +108,13 @@ private lemma pow_le_logb_rpow {x : ℝ} (hx : 1 ≤ x) {t n : ℕ} (h : 2 ^ 2 ^
     x ^ t ≤ Real.logb 2 n ^ (2 * Real.logb 2 x) := by
   have hn : (0 : ℝ) < n := by exact_mod_cast (Nat.two_pow_pos _).trans_le h
   have h2t : (2 : ℝ) ^ t ≤ Real.logb 2 n := by
-    rw [Real.le_logb_iff_rpow_le (by norm_num) hn,
-      show ((2 : ℝ) ^ t) = (((2 ^ t : ℕ) : ℝ)) by push_cast; rfl, Real.rpow_natCast]
-    exact_mod_cast h
+    real_log [Real.logb, show (2 : ℝ) ^ (2 ^ t : ℕ) ≤ n by exact_mod_cast h]
   have hL : 1 ≤ Real.logb 2 n := (one_le_pow₀ (by norm_num)).trans h2t
-  have htL : (t : ℝ) ≤ Real.logb 2 (Real.logb 2 n) := by
-    rw [Real.le_logb_iff_rpow_le (by norm_num) (by linarith), Real.rpow_natCast]
-    exact h2t
-  calc
-    x ^ t = x ^ (t : ℝ) := (Real.rpow_natCast _ t).symm
-    _ ≤ x ^ (2 * Real.logb 2 (Real.logb 2 n)) :=
-      Real.rpow_le_rpow_of_exponent_le hx (by linarith [Real.logb_nonneg one_lt_two hL])
-    _ = Real.logb 2 n ^ (2 * Real.logb 2 x) := by
-      rw [Real.rpow_def_of_pos (by linarith), Real.rpow_def_of_pos (by linarith)]
-      congr 1
-      simp only [Real.logb]
-      ring
+  have htL : (t : ℝ) * Real.log 2 ≤ Real.log (Real.logb 2 n) := by real_log [h2t]
+  have htx : (t : ℝ) * Real.log x ≤ Real.logb 2 x * Real.log (Real.logb 2 n) := by
+    rw [Real.logb, div_mul_eq_mul_div, le_div_iff₀ (Real.log_pos one_lt_two)]
+    nlinarith [htL, Real.log_nonneg hx]
+  real_log [htx, Real.logb_nonneg one_lt_two hx]
 
 /-- Sequence form of recursive amplification: given a monotone function `f : ℕ → ℝ` (representing
 `k ↦ M(α_k(F))`) satisfying `f(k * m) ≥ √k / c - d` and `f(k * m) ≥ √k f(m) / a - b k` for all
@@ -144,7 +132,7 @@ theorem recurse_nat {f : ℕ → ℝ} {n a b c : ℕ} {d : ℝ}
   have ha1 : (1 : ℝ) ≤ a := by exact_mod_cast ha
   have hb1 : (1 : ℝ) ≤ b := by exact_mod_cast hb
   have hc1 : (1 : ℝ) ≤ c := by exact_mod_cast hc
-  have ha_pos : (0 : ℝ) < a := by linarith
+  have ha_pos : (0 : ℝ) < a := by cast_linarith
   have hpow_nonneg : 0 ≤ (Real.logb 2 (n : ℝ)) ^ (2 * Real.logb 2 (2 * (a : ℝ))) :=
     Real.rpow_nonneg (Real.logb_nonneg (by norm_num) (by exact_mod_cast hn)) _
   set D : ℝ := 16 * (c : ℝ) * (b : ℝ) * (a : ℝ) ^ 4 +
@@ -263,8 +251,7 @@ theorem recurse_nat {f : ℕ → ℝ} {n a b c : ℕ} {d : ℝ}
     ((Nat.mul_le_mul_right _ hkK.le).trans (recurseSeq_factor a t).le) (hind t ht1 hm)
   have hsqrt : Real.sqrt n / 2 ≤ Real.sqrt ((k * recurseSeq a t : ℕ) : ℝ) := by
     rw [Real.le_sqrt (by positivity) (by positivity), div_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
-    have : (n : ℝ) ≤ 4 * ((k * recurseSeq a t : ℕ) : ℝ) := by exact_mod_cast hn4
-    linarith
+    cast_linarith
   -- Finally `(2a)^t ≤ (log₂ n)^{2 log₂ (2a)}` since `2^{2^t} ≤ c_t ≤ n`.
   have hpow_le := pow_le_logb_rpow (x := 2 * (a : ℝ)) (by linarith)
     ((two_pow_two_pow_le_recurseSeq ha t).trans hm)

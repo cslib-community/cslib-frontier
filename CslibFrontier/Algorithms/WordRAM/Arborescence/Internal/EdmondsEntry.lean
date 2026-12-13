@@ -11,7 +11,11 @@ public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.CoreSpec
 import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicSpec
 import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.FinEnumBridges
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.ValidProg
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Entry point `edmondsProg` and shared `finishArbProg` wrapper (internal)
@@ -33,6 +37,8 @@ attribute [local client_simps] StateTransitionSpec.clientState
   StateTransitionSpec.runClient_pure'
   runClient_read runClient_write runClient_allocDirty runClient_ite
   prog_clientState_ite
+
+attribute [local wram_arith] wsSize curAdjBase curCostBase curParentBase frameBase
 
 /-- Parameters for `finishArbProg`. -/
 public structure FinishArbArgs where
@@ -115,7 +121,9 @@ public theorem finishArbProg_spec {w n ws M₀ : ℕ} (root : Fin n)
       Fits w (outAddr + expected.length) := by
   let outAddr := ws + wsSize n
   let fa : FinishArbArgs := ⟨n, root.val, ws, outAddr⟩
-  have hws_fit : WsFits w ws n := hfit_top.of_le (by omega)
+  have hws_fit : WsFits w ws n := by
+    dsimp only [WsFits]
+    fits
   have hcore := edmondsCoreProg_spec root a₀ c₀ s₃ hws_fit
     (by rw [hs₃_fr]; omega) hwb ha₃ hc₃ hB₀
   let ca : CoreArgs := ⟨n, root.val, ws⟩
@@ -130,41 +138,24 @@ public theorem finishArbProg_spec {w n ws M₀ : ℕ} (root : Fin n)
       rwa [haux] at h
     let s₄w : Memory.State := ⟨Function.update s₄.mem outAddr n, s₄.frontier⟩
     let cpOut : CopyArgs := ⟨curParentBase ws n, outAddr + 1, n⟩
-    have hcpOut := copyWordsProg_spec cpOut s₄w
-      (by dsimp only [cpOut, s₄w]; rw [hs₄_fr]; dsimp only [outAddr, wsSize, curParentBase];
-          nlinarith)
-      (by dsimp only [cpOut, s₄w]; rw [hs₄_fr]; dsimp only [outAddr]; omega)
-      (Or.inl (by dsimp only [cpOut, outAddr, wsSize, curParentBase]; nlinarith))
-      (hfit_top.of_le (by dsimp only [cpOut, outAddr, wsSize, curParentBase]; nlinarith))
-      (hfit_top.of_le (by dsimp only [cpOut, outAddr]; omega))
-      (hfit_top.of_le (by dsimp only [cpOut, outAddr]; omega))
+    have hcpOut := copyWordsProg_spec (w := w) cpOut s₄w
+      (by wram_omega [hs₄_fr]) (by wram_omega [hs₄_fr]) (Or.inl (by wram_omega))
+      (by wram_omega) (by wram_omega) (by wram_omega)
       (fun i hi => by
         dsimp only [cpOut, s₄w]
-        rw [Function.update_of_ne (by dsimp only [outAddr, wsSize, curParentBase]; nlinarith),
-          hcore_res.2 ⟨i, hi⟩]
-        dsimp only
-        exact hfit_top.of_le (by have := (pTab[i]).isLt; omega))
+        update_simp
+        rw [hcore_res.2 ⟨i, hi⟩]
+        fits [(pTab[i]).isLt])
     unfold finishArbProg
     refine ⟨⟨rfl, hfit_top, hcore.1.2.1, hcore.1.2.2, fun _ => hcpOut.1⟩, ?_, ?_, ?_, ?_, ?_⟩
-    · refine validHistory_bind_step hcore.2.1 ?_
-      change (Memory.spec w).ValidHistory s₄
-        ((Memory.spec w).clientHistory s₄
-          (if (Memory.spec 0).clientResult s₃ (edmondsCoreProg ca) = 1 then
-            Memory.write outAddr n >>= fun _ => copyWordsProg cpOut >>= fun _ => pure outAddr
-          else Memory.write outAddr 0 >>= fun _ => pure outAddr))
-      rw [hcore_res.1]
-      simp only [↓reduceIte]
-      exact validHistory_write_bind (by rw [hs₄_fr]; dsimp only [outAddr]; omega)
-        (hfit_top.of_le (by omega))
-        (validHistory_bind_step hcpOut.2.1 (validHistory_pure w _ _))
-    · rw [memoryCost_bind']
-      have hcore_r := hcore_res.1
+    · dsimp only [fa, ca, outAddr, s₄] at hs₄_fr ⊢
+      valid_prog [hcore.2.1, hcpOut.2.1] with [hcore_res.1]
+      all_goals wram_omega [hs₄_fr]
+    · have hcore_r := hcore_res.1
       have cCore := hcore.2.2.1
       have cOut := hcpOut.2.2.1
       dsimp only [fa, ca, cpOut, s₄w, s₄, outAddr] at hcore_r cCore cOut ⊢
-      rw [hcore_r]
-      simp only [↓reduceIte, memoryCost_bind', memoryCost_write, client_simps]
-      linarith only [cCore, cOut]
+      prog_cost [hcore_r, clientState_write]
     · have hcore_r := hcore_res.1
       dsimp only [fa, ca, outAddr] at hcore_r ⊢
       simp [client_simps, hcore_r]
@@ -183,11 +174,12 @@ public theorem finishArbProg_spec {w n ws M₀ : ℕ} (root : Fin n)
         change ((Memory.spec 0).clientState _ _).mem (ws + wsSize n + 1 + i.val) =
           ((List.finRange n).map fun v => (pTab[v.val]).val)[i.val]
         simp only [List.getElem_map, List.getElem_finRange]
-        rw [hcpOut_v i.val hi, Function.update_of_ne (by dsimp only [wsSize, curParentBase]; omega)]
+        rw [hcpOut_v i.val hi]
+        update_simp
         exact (hcore_m ⟨i.val, hi⟩).trans (by simp)
     · rw [hexp]
       simp only [List.length_map, List.length_finRange]
-      exact hfit_top.of_le (by omega)
+      fits
   | none =>
     rw [haux] at hexp
     have hcore_res : (Memory.spec 0).clientResult s₃ (edmondsCoreProg ca) = 0 := by
@@ -196,22 +188,13 @@ public theorem finishArbProg_spec {w n ws M₀ : ℕ} (root : Fin n)
     unfold finishArbProg
     refine ⟨⟨rfl, hfit_top, hcore.1.2.1, hcore.1.2.2,
         fun h1' => by rw [hcore_res] at h1'; cases h1'⟩, ?_, ?_, ?_, ?_, ?_⟩
-    · refine validHistory_bind_step hcore.2.1 ?_
-      change (Memory.spec w).ValidHistory s₄
-        ((Memory.spec w).clientHistory s₄
-          (if (Memory.spec 0).clientResult s₃ (edmondsCoreProg ca) = 1 then _
-          else Memory.write outAddr 0 >>= fun _ => pure outAddr))
-      rw [hcore_res]
-      simp only [Nat.zero_ne_one, ↓reduceIte]
-      exact validHistory_write_bind (by rw [hs₄_fr]; dsimp only [outAddr]; omega)
-        (fits_zero w) (validHistory_pure w _ _)
-    · rw [memoryCost_bind']
-      have hcore_r := hcore_res
+    · dsimp only [fa, ca, outAddr, s₄] at hs₄_fr ⊢
+      valid_prog [hcore.2.1] with [hcore_res]
+      all_goals wram_omega [hs₄_fr]
+    · have hcore_r := hcore_res
       have cCore := hcore.2.2.1
       dsimp only [fa, ca, outAddr] at hcore_r cCore ⊢
-      rw [hcore_r]
-      simp only [Nat.zero_ne_one, ↓reduceIte, memoryCost_bind', memoryCost_write, client_simps]
-      linarith only [cCore]
+      prog_cost [hcore_r, Nat.zero_ne_one]
     · have hcore_r := hcore_res
       dsimp only [fa, ca, outAddr] at hcore_r ⊢
       simp [client_simps, hcore_r]
@@ -221,7 +204,7 @@ public theorem finishArbProg_spec {w n ws M₀ : ℕ} (root : Fin n)
       rw [hexp, outputList_eq_iff]
       exact ⟨Function.update_self _ _ _, fun i => Fin.elim0 i⟩
     · rw [hexp, List.length_nil]
-      exact hfit_top.of_le (by omega)
+      fits
 
 /-- Word-RAM entry program solving rooted minimum-cost spanning in-arborescence for `(n, root)`. -/
 public def edmondsProg (d : ℕ × ℕ) : Memory.Prog ℕ := do
@@ -329,14 +312,11 @@ public theorem finishArbEntry_spec {w M₀ : ℕ} (I : ArborescenceInput)
       cases edmondsTableAux I.root I.n (initAdjTable I.n adj') (initCostTable I.n cost') <;>
         exact id)
   refine ⟨hfit_top, hSafe, hfin.1, ?_, ?_, ?_, ?_⟩
-  · exact validHistory_allocDirty_bind (hfit_top.of_le (by dsimp only [outAddr, ws]; omega))
-      (validHistory_allocDirty_bind (hfit_top.of_le (by dsimp only [outAddr, ws]; omega))
-        (validHistory_bind_step hvhL hfin.2.1))
-  · rw [memoryCost_bind', memoryCost_allocDirty]
-    simp only [client_simps]
-    have cFin := hfin.2.2.1
+  · exact validHistory_allocDirty_bind (by wram_omega)
+      (validHistory_allocDirty_bind (by wram_omega) (validHistory_bind_step hvhL hfin.2.1))
+  · have cFin := hfin.2.2.1
     dsimp only [s3, s1, outAddr, ws] at hmcL cFin ⊢
-    linarith only [hmcL, cFin, hcost_eq]
+    prog_cost [clientState_allocDirty]
   · simp only [client_simps]; rw [hfin.2.2.2.1]; exact hfin.2.2.2.2.1
   · simp only [client_simps]; rw [hfin.2.2.2.1]; exact hfin.2.2.2.2.2
 
@@ -363,24 +343,19 @@ public theorem edmondsProg_spec {w M₀ : ℕ} (I : ArborescenceInput)
       let ws := (Memory.State.init I.encode).frontier
       let outAddr := ws + wsSize I.n
       let cp : CopyArgs := ⟨3, curAdjBase ws I.n, 2 * (I.n * I.n)⟩
-      have hcp := copyWordsProg_spec cp ⟨(Memory.State.init I.encode).mem, outAddr + (I.n + 1)⟩
-        (by dsimp only [cp, outAddr, ws, wsSize] at hws_eq ⊢; rw [hws_eq]; omega)
-        (by dsimp only [cp, outAddr, ws, wsSize, curAdjBase]; omega)
-        (Or.inl (by dsimp only [cp, ws, curAdjBase] at hws_eq ⊢; rw [hws_eq]))
-        (hfit_top.of_le (by dsimp only [cp, outAddr, ws, wsSize] at hws_eq ⊢; rw [hws_eq]; omega))
-        (hfit_top.of_le (by dsimp only [cp, outAddr, ws, wsSize, curAdjBase]; omega))
-        (hfit_top.of_le (by dsimp only [cp, outAddr, ws, wsSize]; omega))
-        (fun i _ => hmem_fits (3 + i))
+      have hcp := copyWordsProg_spec (w := w) cp
+        ⟨(Memory.State.init I.encode).mem, outAddr + (I.n + 1)⟩
+        (by wram_omega [hws_eq]) (by wram_omega) (Or.inl (by wram_omega [hws_eq]))
+        (by wram_omega [hws_eq]) (by wram_omega) (by wram_omega) (fun i _ => hmem_fits (3 + i))
       refine ⟨hcp.1, hcp.2.1, hcp.2.2.1, hcp.2.2.2.1, fun u col => ?_, fun u col => ?_⟩
       · have hlt := List.mul_add_lt_sq u.isLt col.isLt
         rw [show curAdjBase ws I.n + u.val * I.n + col.val = cp.dst + (u.val * I.n + col.val) by
-            dsimp only [cp, ws, curAdjBase]; omega, hcp.2.2.2.2.2 _ (by dsimp only [cp]; omega)]
+            wram_omega, hcp.2.2.2.2.2 _ (by wram_omega)]
         exact init_mem_encode_arb_adj I u col
       · have hlt := List.mul_add_lt_sq u.isLt col.isLt
         rw [show curCostBase ws I.n + u.val * I.n + col.val =
-            cp.dst + (I.n * I.n + (u.val * I.n + col.val)) by
-            dsimp only [cp, ws, curAdjBase, curCostBase]; omega,
-          hcp.2.2.2.2.2 _ (by dsimp only [cp]; omega)]
+            cp.dst + (I.n * I.n + (u.val * I.n + col.val)) by wram_omega,
+          hcp.2.2.2.2.2 _ (by wram_omega)]
         simpa [Nat.add_assoc] using init_mem_encode_arb_cost I u col)
     (fun u col => hM u col)
     (by
