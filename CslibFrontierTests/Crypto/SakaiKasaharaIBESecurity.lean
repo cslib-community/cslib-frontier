@@ -10,13 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE.BDHI
 import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE.Security
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Tactic.NormNum.Prime
 
@@ -28,11 +24,14 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.SakaiKasahara
 1. **Concrete pairing fixture and execution:** constructs `primePairing` over `primeFields`
    (`ZMod p`) and exercises `skExtract`, `skEncryptWord`, `skDecrypt`, `skExtract_eq_encode`, and
    `skDecrypt_skEncryptWord` on `ZMod 7`.
-2. **Reduction instantiation:** instantiates `DecisionBDHIHard.skSelectiveROMSecure` and
-   `DecisionBDHIHard.skSelectiveROMSecure_of_pow_le`.
+2. **Admitted-class witness & theorem instantiation:** constructs a non-trivial input-reading
+   `SelectiveIBEAdversaryOf ℕ Bool` witness and proves `.IsPPT encNat`, and instantiates
+   `DecisionBDHIHard.skSelectiveROMSecure` and `DecisionBDHIHard.skSelectiveROMSecure_of_pow_le`.
 3. **Nonvacuity:** proves `not_decisionBDHIHard_const` for every fixed pairing group descriptor
-   `fun _ => PMF.pure d` and specializes it to `ZMod 7` (`not_decisionBDHIHard_primePairing_d7`).
-4. **Axiom audits:** verifies `#print axioms` on `skDecrypt_skEncrypt`,
+   `fun _ => PMF.pure d` and specializes it to `ZMod 7`.
+4. **Encoding preservation:** checked `rfl` examples confirming exact nested `encProd` layouts
+   for `encBDHIInput`, `encPublicKey`, `encSecretKey`, and `encCiphertextWord`.
+5. **Axiom audits:** verifies `#print axioms` on `skDecrypt_skEncrypt`,
    `DecisionBDHIHard.skSelectiveROMSecure`, and `not_decisionBDHIHard_const`.
 -/
 
@@ -41,8 +40,8 @@ noncomputable section
 namespace CslibFrontierTests.Crypto.SakaiKasaharaIBESecurity
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
-open Cslib.Crypto.PairingGroupFamily Cslib.Crypto.SakaiKasaharaIBE Turing.MultiTapeTM
-open CslibFrontierTests.Crypto.PrimeFieldGroups
+open Cslib.Crypto.PairingGroupFamily Cslib.Crypto.SakaiKasaharaIBE Cslib.Crypto.Encryption
+open Turing.MultiTapeTM CslibFrontierTests.Crypto.PrimeFieldGroups
 open scoped ENNReal NNReal
 
 /-! ### Pairing fixture over `primeFields` -/
@@ -112,6 +111,35 @@ example :
 -- Zero identity-sum boundary: `skExtract` returns the identity encoding when `s + idTag ≡ 0`.
 example : skExtract primePairing ⟨d7, 3, 4⟩ 3 = (0 : ℕ).bits := by
   decide
+
+/-! ### Non-trivial input-reading `SelectiveIBEAdversaryOf ℕ Bool` witness -/
+
+private def inputReadingSelectiveAdv : SelectiveIBEAdversaryOf ℕ Bool where
+  target n := pure (true :: encUnary n, false :: encUnary n)
+  choose _ st₀ mpk := do
+    let reply ← List.take 16 <$> ProbOracleComp.query
+      (spec := fun _ : Bool × List Bool => List Bool) (false, st₀)
+    return ((mpk.length, mpk.length + reply.length + 1), reply)
+  guess _ st₁ ct := do
+    let reply ← List.take 16 <$> ProbOracleComp.query
+      (spec := fun _ : Bool × List Bool => List Bool) (false, ct)
+    return decide (reply = st₁)
+
+private theorem isPPT_inputReadingSelectiveAdv : inputReadingSelectiveAdv.IsPPT encNat where
+  target := by
+    dsimp only [inputReadingSelectiveAdv]
+    have henc : ComputableInPolyTime (fun n : ℕ => encUnary n) encUnary encBits :=
+      ComputableInPolyTime.of_eq fun _ => rfl
+    realize_ppt
+  choose := by
+    dsimp only [inputReadingSelectiveAdv]
+    realize_ppt
+  guess := by
+    dsimp only [inputReadingSelectiveAdv]
+    dsimp only [Encryption.encGuessInput]
+    realize_ppt
+
+example : inputReadingSelectiveAdv.IsPPT encNat := isPPT_inputReadingSelectiveAdv
 
 /-! ### Theorem instantiation -/
 
@@ -185,7 +213,7 @@ public theorem not_decisionBDHIHard_const (P : PairingGroupFamily) (d : P.G₀.D
   simp only [Game.advantage, succProbability_bdhiRealGame_identityTest,
     succProbability_bdhiRandomGame_identityTest] at hneg
   refine not_negligible_const ?_ hneg
-  rw [ne_eq, nndist_eq_zero]
+  rw [ne_eq, nnDist_eq_zero]
   intro heq
   have hq : (2 : ℝ) ≤ P.G₀.order d := by exact_mod_cast (P.G₀.prime_order d).two_le
   have hr : ((P.G₀.order d : ℝ))⁻¹ = ((P.G₀.order d : ℝ))⁻¹ ^ 2 := by
@@ -204,6 +232,20 @@ example (P : PairingGroupFamily) (x : BDHIInput P) :
       encProd P.G₀.encDesc
         (encProd (encList encBits) (encProd encBits (encProd encBits encBits)))
         (x.desc, (x.g₁Powers, (x.uWord, (x.wWord, x.candWord)))) :=
+  rfl
+
+example (P : PairingGroupFamily) (pk : PublicKey P) :
+    encPublicKey P pk =
+      encProd P.G₀.encDesc (encProd encBits encBits) (pk.desc, (pk.g₁Word, pk.pkWord)) :=
+  rfl
+
+example (P : PairingGroupFamily) (sk : SecretKey P) :
+    encSecretKey P sk =
+      encProd P.G₀.encDesc (encProd encNat encNat) (sk.desc, (sk.βNat, sk.sNat)) :=
+  rfl
+
+example (ct : CiphertextWord) :
+    encCiphertextWord ct = encProd encBits encBits (ct.uWord, ct.vWord) :=
   rfl
 
 /-! ### Axiom audits -/
