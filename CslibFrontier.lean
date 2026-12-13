@@ -11934,6 +11934,7 @@ public import CslibFrontier.Computability.Complexity.Classes.A0PP
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.ConnectivityThreshold
 public import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT.Safety
 public import CslibFrontier.Foundations.Data.Finset.SymmDiff
+public import CslibFrontier.Computability.Automata.Cellular.PowerOfTwo
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Subbotovskaya
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Single
 public import CslibFrontier.Foundations.MeasureTheory.Function.L2Space

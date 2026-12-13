@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Computability.Language
+public import Mathlib.Computability.DFA
+import Mathlib.Basic.Finite.Prod
 import Mathlib.Data.Fintype.Option
 
 /-!
@@ -30,9 +31,14 @@ the state of cell `0` at the prescribed round determines acceptance.
 
 * `Cslib.CA.Recognizer.lightCone`: after `t` rounds, a cell depends only on the initial
   states within distance `t`.
+* `Cslib.CA.isRegular_subset_realTime`: every regular language over a finite alphabet is
+  recognizable in real time.
+* `Cslib.CA.realTime_subset_linearTime`: a two-round simulation with one round of memory
+  converts the exact real-time clock to the exact linear-time clock.
 * `Cslib.CA.endsWith_mem_languagesAt_iff`: over a nontrivial finite alphabet, testing the
   final letter is possible exactly when the observation allows at least `n - 1` rounds.
-  This is a direct check of the model, not a theorem attributed to the paper.
+
+These are direct consequences of the model, not results attributed to the paper.
 
 ## References
 
@@ -144,36 +150,96 @@ rounds on every input of length `n`. -/
 @[expose] def linearTime (α : Type u) : Set (Language α) :=
   languagesAt α (fun n => 2 * n)
 
-variable [Finite α]
+/-! ## Changing the observation clock -/
 
--- Copy the right neighbor if occupied. The last cell retains its letter indefinitely.
-private def lastLetter (a : α) : Recognizer α where
-  State := Option α
-  input := .some
-  blank := none
-  rule _ center right := right.or center
+private structure Buffer (σ : Type u) where
+  previous : σ
+  current : σ
+  pending : σ
+
+-- At even times `current` and `pending` agree. The next two updates therefore compute
+-- the same successor twice, with no need for a global clock on the blank exterior.
+private def halfSpeed (A : Recognizer α) : Recognizer α where
+  State := Buffer A.State
+  finite := Finite.of_injective (fun q => (q.previous, q.current, q.pending)) (by
+    rintro ⟨_, _, _⟩ ⟨_, _, _⟩ h
+    simpa using h)
+  input := ⟨fun a => ⟨A.input a, A.input a, A.input a⟩,
+    fun _ _ h => A.input.injective (congrArg Buffer.current h)⟩
+  blank := ⟨A.blank, A.blank, A.blank⟩
+  rule l c r := ⟨c.current, c.pending, A.rule l.current c.current r.current⟩
+  quiescent := by simp [A.quiescent]
+  accept := {q | q.previous ∈ A.accept}
+
+private theorem halfSpeed_even (A : Recognizer α) (w : List α) (t : ℕ) :
+    (halfSpeed A).step^[2 * t] ((halfSpeed A).initial w) = fun i =>
+      (⟨A.step^[t - 1] (A.initial w) i, A.step^[t] (A.initial w) i,
+        A.step^[t] (A.initial w) i⟩ : Buffer A.State) := by
+  induction t with
+  | zero =>
+    funext i
+    cases i with
+    | negSucc => rfl
+    | ofNat i =>
+      simp only [Nat.mul_zero, Nat.zero_sub, Function.iterate_zero_apply, Recognizer.initial]
+      cases w[i]? <;> rfl
+  | succ t ih =>
+    rw [Nat.mul_succ, Nat.add_comm (2 * t), Function.iterate_add_apply, ih,
+      Function.iterate_succ_apply' A.step]
+    rfl
+
+/-- At round `2 * n` the previous simulated configuration is the one from round `n - 1`.
+This also works for the empty word, without assuming that accepting states are stable. -/
+theorem realTime_subset_linearTime (α : Type u) : realTime α ⊆ linearTime α := by
+  rintro _ ⟨A, rfl⟩
+  refine ⟨halfSpeed A, ?_⟩
+  ext w
+  rw [Recognizer.mem_accepts, Recognizer.mem_accepts, halfSpeed_even]
+  rfl
+
+/-! ## Scanning a word with a DFA -/
+
+variable [Finite α] {σ : Type u} [Finite σ]
+
+-- The first track shifts one letter to the left per round. The second track reads each
+-- arriving letter and keeps its state when the stream runs out.
+private def scan (M : DFA α σ) : Recognizer α where
+  State := Option α × σ
+  input := ⟨fun a => (some a, M.step M.start a),
+    fun _ _ h => Option.some.inj (congrArg Prod.fst h)⟩
+  blank := (none, M.start)
+  rule _ c r := (r.1, M.evalFrom c.2 r.1.toList)
   quiescent := rfl
-  accept := {some a}
+  accept := {q | q.2 ∈ M.accept}
 
--- Once the signal from cell `w.length` reaches `i`, it stays there. Cells to its right
--- remain blank, which is what keeps the signal from being overwritten.
-private theorem lastLetter_state (a b : α) (w : List α) (t i : ℕ) (h : w.length ≤ i + t) :
-    (lastLetter a).step^[t] ((lastLetter a).initial (w ++ [b])) i =
-      if i ≤ w.length then some b else none := by
+private theorem scan_state (M : DFA α σ) (w : List α) (t i : ℕ) :
+    (scan M).step^[t] ((scan M).initial w) i =
+      (w[i + t]?, M.eval ((w.drop i).take (t + 1))) := by
   induction t generalizing i with
   | zero =>
-    change (w ++ [b])[i]?.elim none some = _
-    simp only [List.getElem?_append_right (show w.length ≤ i by omega), List.getElem?_singleton,
-      Nat.sub_eq_zero_iff_le]
-    split <;> rfl
+    rw [List.take_add_one, List.getElem?_drop]
+    change w[i]?.elim (scan M).blank (scan M).input = _
+    cases w[i]? <;> rfl
   | succ t ih =>
-    rw [Function.iterate_succ_apply', Recognizer.step, ← Int.natCast_add_one,
-      ih (i + 1) (by omega)]
-    by_cases right : i + 1 ≤ w.length
-    · rw [ite_eq_left right, ite_eq_left (show i ≤ w.length by omega)]
-      rfl
-    · rw [ite_eq_right right]
-      exact ih i (by omega)
+    rw [List.take_add_one, List.getElem?_drop, Function.iterate_succ_apply', Recognizer.step,
+      ← Int.natCast_add_one, ih i, ih (i + 1), show i + 1 + t = i + (t + 1) by omega]
+    simp only [DFA.eval, DFA.evalFrom_of_append]
+    rfl
+
+private theorem scan_accepts (M : DFA α σ) (time : ℕ → ℕ) (enough : ∀ n, n - 1 ≤ time n) :
+    (scan M).accepts time = M.accepts := by
+  ext w
+  rw [Recognizer.mem_accepts, DFA.mem_accepts, ← Int.natCast_zero, scan_state, List.drop_zero,
+    List.take_of_length_le (Nat.sub_le_iff_le_add.mp (enough w.length))]
+  rfl
+
+/-- Every regular language over a finite alphabet is recognizable in real time. The first
+letter is processed at initialization, leaving only `n - 1` rounds for the rest. -/
+theorem isRegular_subset_realTime (α : Type u) [Finite α] :
+    {L : Language α | L.IsRegular} ⊆ realTime α := by
+  intro L h
+  obtain ⟨σ, _, M, rfl⟩ := Language.isRegular_iff.{u, u}.mp h
+  exact ⟨scan M, scan_accepts M _ fun _ => le_rfl⟩
 
 /-- Testing whether a word ends in `a` is possible exactly from round `n - 1` onwards.
 Two distinct letters are necessary for the lower bound: on a singleton alphabet this
@@ -196,16 +262,15 @@ theorem endsWith_mem_languagesAt_iff [Nontrivial α] (a : α) (time : ℕ → �
         simp [hb]
       simpa [w] using A.length_le_time_of_distinguishes_last yes no
   · intro enough
-    refine ⟨lastLetter a, ?_⟩
+    let M : DFA α (Option α) := ⟨fun _ b => some b, none, {some a}⟩
+    refine ⟨scan M, (scan_accepts M time enough).trans ?_⟩
     ext w
+    rw [DFA.mem_accepts]
     rcases List.eq_nil_or_concat' w with rfl | ⟨u, b, rfl⟩
-    · rw [Recognizer.nil_mem_accepts]
-      rfl
-    · rw [Recognizer.mem_accepts, ← Int.natCast_zero, lastLetter_state a b u _ 0,
-        ite_eq_left (Nat.zero_le _)]
-      · change some b = some a ↔ (u ++ [b]).getLast? = some a
-        simp
-      · simpa using enough (u ++ [b]).length
+    · rfl
+    · rw [DFA.eval_append_singleton]
+      change some b = some a ↔ (u ++ [b]).getLast? = some a
+      simp
 
 private example : ({w | w.getLast? = some true} : Language Bool) ∈
     realTime Bool ∩ linearTime Bool := by
