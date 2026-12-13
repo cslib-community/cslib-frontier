@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.Subcube
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Abel
 
 /-!
@@ -422,12 +423,7 @@ theorem wires_collapse {F : Finset (Fin n)} (hF : F1 ⊆ F) :
       intro i _ h5 h6
       exact h6.1 h5.1
   rw [h3]
-  calc (F1.filter (fun x => (collapse C ρ1 T).w j x ≠ 0)).card +
-        (univ.filter (fun i => ¬ C.level i = 1 ∧ C.v j i ≠ 0)).card
-      ≤ ((F.filter (fun x => C.w j x ≠ 0)).card + Z.card) +
-        (univ.filter (fun i => ¬ C.level i = 1 ∧ C.v j i ≠ 0)).card :=
-        Nat.add_le_add_right ((card_le_card h1).trans (card_union_le _ _)) _
-    _ ≤ _ := by omega
+  finset_card [h1, h2]
 
 end Kolla
 

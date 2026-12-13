@@ -7,11 +7,12 @@ Authors: Alexej Hörner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.LayeredBound
+public import
+    CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.LayeredBound
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwo
+public import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.Layering
 import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.WireBound
-public import CslibFrontier.Computability.Circuit.FanIn
 
 /-!
 # Wire lower bound for parity in bounded-depth threshold circuits

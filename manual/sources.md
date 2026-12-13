@@ -5776,7 +5776,7 @@ Cited as paper-level background for the hash-based weak one-way puzzle reduction
 Russell Impagliazzo, Ramamohan Paturi and Michael E. Saks.
 "Size–Depth Tradeoffs for Threshold Circuits."
 *SIAM Journal on Computing* 26(3), 693–707, 1997 (bibliography key `ImpagliazzoPaturiSaks1997`). https://doi.org/10.1137/S0097539792282965 ; author-hosted journal PDF https://cseweb.ucsd.edu/~paturi/myPapers/pubs/ImpagliazzoPaturiSaks_1997_siamjc.pdf (printed journal pagination 693–707).
-Read by a non-author agent in the authoring session on 2026-12-13 UTC, not yet checked on the pull request: §2 Lemma 2.1 and Corollary 1 (p. 696), §3 Theorem 1 (pp. 696–697), Corollary 2 and Lemma 3.1 (p. 697), §5 Lemma 5.2 (pp. 701–703), and §6 Theorem 3, Corollary 4 (p. 703) and Lemma 6.1 (p. 704).
+Read by a non-author agent in the authoring session on 2026-12-13 UTC, not yet checked on the pull request: §2 Lemma 2.1 and Corollary 1 (p. 696), §3 Theorem 1 with its proof from the main lemma (pp. 696–697), Corollary 2 and Lemma 3.1 (p. 697), §5 the proof of Lemma 3.1 (pp. 699–703) with Lemma 5.2 (pp. 701–703), and §6 the layering remark, Theorem 3 and Corollary 4 (p. 703) and Lemma 6.1 (p. 704); the page locators were re-checked the same day against text extracted from the author-hosted PDF.
 The paper states without proof that making a circuit layered costs a factor `d` in edges; the library proves a factor `d + 2` (`LeveledCircuit.wires_layer_le`).
 Cited by the modules under [ImpagliazzoPaturiSaks](../CslibFrontier/Computability/Circuit/Boolean/Threshold/ImpagliazzoPaturiSaks/), with Corollary 2 in [Parity.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/ImpagliazzoPaturiSaks/Parity.lean) (`WeightedThreshold.sq_le_of_computes_parity`).
 

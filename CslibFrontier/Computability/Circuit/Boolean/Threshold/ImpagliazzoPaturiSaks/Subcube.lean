@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Restriction
 public import Mathlib.Data.Fintype.EquivFin
 public import Mathlib.Order.Monotone.Basic
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Subcubes, the ordering lemma and Corollary 1 of Impagliazzo, Paturi and Saks
@@ -278,14 +279,7 @@ private theorem card_three_parts (j : ℕ) :
     intro a ha b hb
     simp only [mem_filter, mem_univ, true_and] at ha hb
     exact Fin.ext (by omega)
-  have := card_le_card hcov
-  rw [card_univ, Fintype.card_fin] at this
-  have h2 := card_union_le ((univ.filter fun i : Fin n => j ≤ i.val) ∪ (univ.filter fun i : Fin n =>
-      i.val + 1 < j))
-    (univ.filter fun i : Fin n => i.val + 1 = j)
-  have h3 := card_union_le (univ.filter fun i : Fin n => j ≤ i.val)
-      (univ.filter fun i : Fin n => i.val + 1 < j)
-  omega
+  finset_card [hcov, hone]
 
 /-- Corollary 1 in subcube form: a function with an orientation is constant on a subcube with at
 least `n / 2` free variables. -/
