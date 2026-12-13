@@ -384,7 +384,8 @@ theorem abs_sum_mul_patternMatrix_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin n →
   refine hcs.trans ?_
   calc √(∑ y, q y ^ 2) * √(∑ y, ((patternMatrix n k φ)ᵀ *ᵥ p) y ^ 2)
       = √(∑ y, (∑ x, patternMatrix n k φ x y * p x) ^ 2) * √(∑ y, q y ^ 2) := by
-          rw [mul_comm]; rfl
+          rw [mul_comm]
+          rfl
     _ ≤ _ := mul_le_mul_of_nonneg_right hsqrt (Real.sqrt_nonneg _)
 
 private theorem l2_opNorm_patternMatrix_le {n k : ℕ} (hk : 1 ≤ k) (φ : (Fin n → Bool) → ℝ) :
