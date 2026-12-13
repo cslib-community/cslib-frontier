@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.PietrzakVDF.Scheme
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Crypto.Negligible.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape
 public import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
@@ -52,6 +53,8 @@ and the certified strict-PPT Fiat–Shamir soundness reduction `PietrzakFSSoundn
   `SignedLowOrderHard` witness from two valid verifying transcripts that fork at a dishonest round.
 * `Cslib.Crypto.PietrzakVDF.isPPT_pietrzakFSForkingAdversary`: uniform strict PPT certificate
   for the native saved-coin forking reduction.
+* `Cslib.Crypto.PietrzakVDF.pietrzakFSGame_succProbability_le`: concrete forking-lemma reduction
+  bound connecting `pietrzakFSGame` to `signedLowOrderGame` via `pietrzakFSForkingAdversary`.
 * `Cslib.Crypto.SignedLowOrderHard.pietrzakFSSoundness_step_of_signedLowOrderHard`: Fiat–Shamir
   soundness step reducing `PietrzakFSSoundness` to `SignedLowOrderHard`.
 
@@ -191,7 +194,7 @@ theorem isSignedLowOrderSolution_le_three {N : ℕ} (hN : N ≤ 3) (sol : ℕ ×
   have hgcd := isSignedUnit_gcd hu
   rcases show sol.1 = 0 ∨ sol.1 = 1 by omega with h0 | h1'
   · rw [h0] at hgcd; simp at hgcd; omega
-  · exact hne ((PietrzakVDF.signedUnitOf_congr hu (isSignedUnit_one h1) h1').trans
+  · exact hne ((signedUnitOf_congr hu (isSignedUnit_one h1) h1').trans
       (signedUnitOf_one h1))
 
 /-- For every degenerate modulus `N ≤ 3`, `SignedLowOrderHard (fun _ => PMF.pure N)` holds
@@ -284,12 +287,6 @@ theorem isSignedLowOrderSolution_of_fork {N t curx cury μ r₁ r₂ : ℕ}
   · simpa only [hlt, ↓reduceIte] using lowOrder_of_fork_lt hx hy hμ hne hlt h1 h2
   · have hlt' : r₂ < r₁ := by omega
     simpa only [hlt, ↓reduceIte] using lowOrder_of_fork_lt hx hy hμ hne hlt' h2 h1
-
-private theorem length_encNat_ofBits_take_le (ans : List Bool) (w : ℕ) :
-    (encNat (ofBits (ans.take w))).length ≤ w := by
-  rw [encNat_apply, Nat.size_eq_bits_len]
-  exact Nat.size_le.mpr ((Nat.foldr_bit_lt (ans.take w)).trans_le
-    (Nat.pow_le_pow_right (by decide) (List.length_take_le (i := w) (l := ans))))
 
 /-! ### Deterministic dishonest-round finder -/
 
@@ -726,7 +723,6 @@ private theorem vdfForkStep_eq_proj (x : VdfStepIn) :
   | some e => rfl
   | none => cases answers[st.count]? <;> rfl
 
-@[fun_prop]
 private theorem computableInPolyTime_vdfForkStep :
     ComputableInPolyTime
       (fun p : List (List Bool) × (Unit × List Bool) × VdfForkState =>
@@ -741,6 +737,8 @@ private theorem computableInPolyTime_vdfForkStep :
       encVdfStepIn (encOption encBits) :=
     ComputableInPolyTime.getElem? (by polytime) (by polytime)
   realize_ppt [vdfForkStepProj, vdfForkFreshFrom, vdfForkSkipWith, encVdfStepIn]
+
+attribute [local fun_prop] computableInPolyTime_vdfForkStep
 
 private theorem length_le_encList_bits {w : List Bool} {ws : List (List Bool)}
     (hw : w ∈ ws) : w.length ≤ (encList encBits ws).length := by
@@ -977,7 +975,8 @@ private theorem vdfVerifyInv_step (rounds challengeBits : ℕ → ℕ) (p : VdfV
   · rw [Nat.succ_mul i, ← Nat.add_assoc]
     exact hgrow.trans (Nat.add_le_add_right hst _)
   · rw [length_encList_cons_nat, Nat.succ_mul i]
-    have hbit := length_encNat_ofBits_take_le ansStep (challengeBits p.1.secParam)
+    have hbit := (length_encNat_ofBits_le (ansStep.take (challengeBits p.1.secParam))).trans
+      (List.length_take_le _ _)
     dsimp only [ansStep, μ, dec] at hbit
     omega
 
@@ -2470,7 +2469,12 @@ private theorem pietrzakFSGame_perN_le {kTM : ℕ} {Control : Type}
   rw [div_eq_mul_inv, one_div]
   exact mul_le_mul_of_nonneg_right hqQ_real (by positivity)
 
-private theorem pietrzakFSGame_succProbability_le {kTM : ℕ} {Control : Type}
+/-- **Concrete Fiat–Shamir forking bound**: for any saved-coin realization `(machine, c, d)` of
+adversary `A` and any uniform per-modulus query bound `Q` at security parameter `n`, the
+winning probability of `A` in `pietrzakFSGame` is bounded by `Q / 2 ^ challengeBits n` plus
+`√(Q · Pr[signedLowOrderGame setup (pietrzakFSForkingAdversary machine c d rounds
+challengeBits) n])`. -/
+theorem pietrzakFSGame_succProbability_le {kTM : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
     (setup : ℕ → PMF ℕ) (rounds challengeBits : ℕ → ℕ) (A : PietrzakFSAdversary) (c d : ℕ)
     (hrep : ∀ n N s, ProbOracleComp.runWith (wordHashHandler (challengeBits n))

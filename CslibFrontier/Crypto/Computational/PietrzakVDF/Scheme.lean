@@ -16,11 +16,13 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Iteration
+public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
@@ -200,11 +202,16 @@ theorem absMod_eq_iff {N : ℕ} (hN : 0 < N) {x y : ℕ} :
         simp only [absMod, h1, h2, Nat.min_comm]
 
 /-- The `{±1}` subgroup of `(ZMod N)ˣ`. -/
-def signSubgroup (N : ℕ) : Subgroup (ZMod N)ˣ where
+@[expose] def signSubgroup (N : ℕ) : Subgroup (ZMod N)ˣ where
   carrier := {u | u = 1 ∨ u = -1}
   mul_mem' {a b} ha hb := by rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;> simp
   one_mem' := .inl rfl
   inv_mem' {a} ha := by rcases ha with rfl | rfl <;> simp
+
+@[simp]
+theorem mem_signSubgroup_iff {N : ℕ} {u : (ZMod N)ˣ} :
+    u ∈ signSubgroup N ↔ u = 1 ∨ u = -1 :=
+  Iff.rfl
 
 /-- The full signed-unit quotient group `(ZMod N)ˣ ⧸ {±1}` (distinct from the index-2 subgroup
 `QR_N^+ = QR_N / {±1}` of signed quadratic residues for odd composite `N = p * q`). -/
@@ -308,12 +315,18 @@ theorem isSignedUnit_signedInv {N x : ℕ} (hx : isSignedUnit N x = true) :
   exact isSignedUnit_absMod_of_coprime hN hcop
 
 /-- Embed a canonical word (`isSignedUnit N x = true`) into `SignedUnit N`. -/
-def signedUnitOf (N x : ℕ) (hx : isSignedUnit N x = true) : SignedUnit N :=
+@[expose] def signedUnitOf (N x : ℕ) (hx : isSignedUnit N x = true) : SignedUnit N :=
   QuotientGroup.mk (ZMod.unitOfCoprime x (isSignedUnit_gcd hx))
 
 /-- Extract the canonical word representative of any `u : SignedUnit N`. -/
 noncomputable def ofSignedUnit (N : ℕ) (u : SignedUnit N) : ℕ :=
   absMod N ((Quotient.out u : (ZMod N)ˣ) : ZMod N).val
+
+/-- Proof-irrelevant congruence for `signedUnitOf` along equality of canonical words. -/
+theorem signedUnitOf_congr {N a b : ℕ} (ha : isSignedUnit N a = true)
+    (hb : isSignedUnit N b = true) (hab : a = b) :
+    signedUnitOf N a ha = signedUnitOf N b hb := by
+  subst hab; rfl
 
 theorem signedUnitOf_inj {N x y : ℕ} (hx : isSignedUnit N x = true)
     (hy : isSignedUnit N y = true) (h : signedUnitOf N x hx = signedUnitOf N y hy) :
@@ -544,13 +557,14 @@ theorem computableInPolyTime_wordIterSquare :
       (encNat p.1.1).length := length_encNat_mono (wordIterSquare_le p.1.1 p.1.2 i)
   enc_len [encIn]
 
-@[fun_prop]
 private theorem computableInPolyTime_wordIterSquare' {α : Type} {input : α ↪ List Bool}
     {N x t : α → ℕ} (hN : ComputableInPolyTime N input encNat)
     (hx : ComputableInPolyTime x input encNat) (ht : ComputableInPolyTime t input encUnary) :
     ComputableInPolyTime (fun a => wordIterSquare (N a) (x a) (t a)) input encNat :=
   computableInPolyTime_wordIterSquare.comp
     (by polytime : ComputableInPolyTime (fun a => ((N a, x a), t a)) input _)
+
+attribute [local fun_prop] computableInPolyTime_wordIterSquare'
 
 /-- Word-level Pietrzak VDF evaluation `wordEval N (rounds n) x` is deterministic polynomial-time
 when `2 ^ rounds n` is polynomially bounded. -/
@@ -701,12 +715,6 @@ theorem isSignedUnit_wordIterSquare {N x : ℕ} (hx : isSignedUnit N x = true) (
     isSignedUnit N (wordIterSquare N x t) = true := by
   rw [wordIterSquare_eq_signedPow hx]
   exact isSignedUnit_signedPow hx _
-
-/-- Proof-irrelevant congruence for `signedUnitOf` along equality of canonical words. -/
-theorem signedUnitOf_congr {N a b : ℕ} (ha : isSignedUnit N a = true)
-    (hb : isSignedUnit N b = true) (hab : a = b) :
-    signedUnitOf N a ha = signedUnitOf N b hb := by
-  subst hab; rfl
 
 private theorem iterSquare_signedUnitOf_two_pow {N x t : ℕ} (hx : isSignedUnit N x = true)
     (hμ : isSignedUnit N (wordIterSquare N x (2 ^ t)) = true) :
@@ -881,36 +889,8 @@ theorem wordVerify_wordProve {N k x : ℕ} (hx : isSignedUnit N x = true)
 /-! ### Interactive public-coin verifier and Fiat–Shamir ROM prover/verifier -/
 
 /-- Sample `k` uniform `w`-bit challenges decoded to `ℕ` via `ofBits`. -/
-noncomputable def pietrzakSampleChallenges (w k : ℕ) : ProbComp (List ℕ) :=
-  OracleComp.iterate k (fun acc => do
-    let bits ← ProbComp.uniform (BitString w)
-    return acc ++ [ofBits (List.ofFn bits)]) []
-
-private theorem pietrzakSampleChallenges_length (w k : ℕ) :
-    ∀ r ∈ (ProbComp.eval (pietrzakSampleChallenges w k)).support, r.length = k := by
-  let step : List ℕ → ProbComp (List ℕ) := fun acc => do
-    let bits ← ProbComp.uniform (BitString w)
-    return acc ++ [ofBits (List.ofFn bits)]
-  have hgen (init : List ℕ) (m : ℕ) :
-      ∀ r ∈ (ProbComp.eval (OracleComp.iterate m step init)).support,
-        r.length = init.length + m := by
-    induction m with
-    | zero =>
-      intro r hr
-      simp only [OracleComp.iterate_zero] at hr
-      supp_cases hr
-      simp
-    | succ m ih =>
-      intro r hr
-      simp only [OracleComp.iterate_succ] at hr
-      change r ∈ (ProbComp.eval (OracleComp.iterate m step init >>= step)).support at hr
-      supp_cases hr with ⟨next, hnext, hr⟩
-      have hlen := ih next hnext
-      dsimp only [step] at hr
-      supp_cases hr
-      simp [hlen, Nat.add_assoc]
-  intro r hr
-  simpa using hgen [] k r hr
+@[expose] noncomputable def pietrzakSampleChallenges (w k : ℕ) : ProbComp (List ℕ) :=
+  OracleComp.replicate k ((fun bits => ofBits (List.ofFn bits)) <$> ProbComp.uniform (BitString w))
 
 /-- **Interactive public-coin completeness**: sampling `k` uniform `w`-bit challenges and running
 `wordProve` produces a proof accepted by `wordVerify` with probability `1`. -/
@@ -922,8 +902,8 @@ theorem pietrzakInteractive_complete (w k : ℕ) {N x : ℕ} (hx : isSignedUnit 
   rw [ProbComp.eval_bind]
   refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true)
     fun r hr => ?_).trans (PMF.bind_const _ _)
-  have hlen : r.length = k := pietrzakSampleChallenges_length w k r hr
-  simp only [wordVerify_wordProve hx hlen, ProbComp.eval_pure]
+  rw [pietrzakSampleChallenges, ProbComp.mem_support_replicate_iff] at hr
+  simp only [wordVerify_wordProve hx hr.1, ProbComp.eval_pure]
 
 /-- Single-channel word random oracle lazy handler returning `w`-bit challenge words from
 `Protocols.ROMSignature.oracle (BitString w)`. -/
@@ -960,7 +940,7 @@ and checks the base squaring relation after `k` halvings. -/
     return false
 
 /-- One Fiat–Shamir prover halving step on `((round, (x, y)), midpoints)`. -/
-def wordFSProveStep (w k N : ℕ) :
+@[expose] def wordFSProveStep (w k N : ℕ) :
     (ℕ × (ℕ × ℕ)) × List ℕ → FunctionOracleComp Unit ((ℕ × (ℕ × ℕ)) × List ℕ)
   | ((j, (curX, curY)), midpoints) => do
     let μ := wordIterSquare N curX (2 ^ (k - 1 - j))
@@ -969,7 +949,7 @@ def wordFSProveStep (w k N : ℕ) :
 
 /-- Fiat–Shamir non-interactive prover (`wordFSProve`): initializes `y = wordEval N k x` and
 iterates `k` halving rounds via `wordFSProveStep`. -/
-def wordFSProve (w k N x : ℕ) : FunctionOracleComp Unit VdfProof := do
+@[expose] def wordFSProve (w k N x : ℕ) : FunctionOracleComp Unit VdfProof := do
   let y := wordEval N k x
   let res ← OracleComp.iterate k (wordFSProveStep w k N) ((0, (absMod N x, y)), [])
   return ⟨res.2⟩
@@ -993,13 +973,14 @@ theorem wordFSVerify_queryBound (w k : ℕ) (claim : VdfClaim) (proof : VdfProof
         fun _ => OracleComp.IsCostBounded.pure _ 0
   · exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le k)
 
-@[fun_prop]
 private theorem isOraclePPTOn_challengeQueryWord {α : Type} {encIn : α ↪ List Bool}
     {w : α → ℕ} {q : α → List Bool}
     (hw : ComputableInPolyTime w encIn encUnary)
     (hq : ComputableInPolyTime q encIn encBits) :
     IsOraclePPTOn encIn encNat (fun a => challengeQueryWord (w a) (q a)) :=
   (IsOraclePPTOn.query_take () hq hw).map ComputableInPolyTime.bitsToNat
+
+attribute [local fun_prop] isOraclePPTOn_challengeQueryWord
 
 private theorem isOraclePPTOn_wordFSVerifyStep :
     IsOraclePPTOn
@@ -1137,22 +1118,6 @@ theorem isOraclePPTOn_wordFSProve {rounds : ℕ → ℕ}
   have hloop := isOraclePPTOn_wordFSProveLoop hrounds hbudget
   realize_ppt [wordFSProve]
 
-private theorem list_lookup_beq_congr {β : Type*} (q : List Bool) (l : List (List Bool × β)) :
-    @List.lookup _ _ List.instBEq q l = @List.lookup _ _ instBEqOfDecidableEq q l := by
-  induction l with
-  | nil => rfl
-  | cons p ps ih =>
-    rcases p with ⟨k, v⟩
-    simp only [List.lookup_cons]
-    have hbeq : @BEq.beq (List Bool) List.instBEq q k =
-        @BEq.beq (List Bool) instBEqOfDecidableEq q k := by
-      rw [Bool.eq_iff_iff, @beq_iff_eq (List Bool) List.instBEq _ q k,
-        @beq_iff_eq (List Bool) instBEqOfDecidableEq _ q k]
-    rw [hbeq]
-    split
-    · rfl
-    · exact ih
-
 private theorem runWith_challengeQueryWord_mem {w : ℕ} {q : List Bool}
     {c c' : List (List Bool × BitString w)} {r : ℕ}
     (h : (r, c') ∈ (ProbOracleComp.runWith (wordHashHandler w)
@@ -1182,11 +1147,8 @@ private theorem runWith_challengeQueryWord_mem {w : ℕ} {q : List Bool}
       · simp [hqq', hlookup] at hq'
       · simpa [List.lookup_cons, @beq_false_of_ne (List Bool) instBEqOfDecidableEq _ q' q hqq']
           using hq'
-  exact ⟨fun q' d' hq' => by
-      simpa only [list_lookup_beq_congr, id_eq] using
-        hmono_lu.1 q' d' (by simpa only [list_lookup_beq_congr] using hq'),
-    bits, by simpa only [list_lookup_beq_congr, id_eq] using hmono_lu.2,
-    by simp [List.take_of_length_le]⟩
+  simp only [List.lookup_beq_congr List.instBEq instBEqOfDecidableEq, id_eq]
+  exact ⟨hmono_lu.1, bits, hmono_lu.2, by simp [List.take_of_length_le]⟩
 
 private theorem runWith_challengeQueryWord_of_lookup {w : ℕ} {q : List Bool}
     {c : List (List Bool × BitString w)} {bits : BitString w} (hlu : c.lookup q = some bits) :
@@ -1196,7 +1158,7 @@ private theorem runWith_challengeQueryWord_of_lookup {w : ℕ} {q : List Bool}
     (PMF.map (Prod.map List.ofFn id)
       ((Protocols.ROMSignature.oracle (BitString w) q).run c))) = _
   have hlu' : @List.lookup _ _ instBEqOfDecidableEq q c = some bits := by
-    simpa only [list_lookup_beq_congr] using hlu
+    simpa only [List.lookup_beq_congr List.instBEq instBEqOfDecidableEq] using hlu
   rw [Protocols.ROMSignature.run_oracle_of_lookup_eq_some hlu', PMF.pure_map, PMF.pure_map]
   simp [List.take_of_length_le]
 
