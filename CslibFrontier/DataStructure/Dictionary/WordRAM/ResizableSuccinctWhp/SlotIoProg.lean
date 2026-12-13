@@ -41,7 +41,8 @@ append and pop-back).
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SlotIoLayout.congr_of_outside`,
   `SlotIoLayout.partner_congr_of_outside`, `SlotIoLayout.partner_trans`,
-  `SlotIoLayout.StateInvWithSlack.len_le_nCap`.
+  `SlotIoLayout.StateInvWithSlack.len_le_nCap`,
+  `SlotIoLayout.StateInvWithSlack.lt_nCap_of_appendCap`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_slotIoRead`,
   `rwConfined_slotIoReadProg`, `slotIoReadProg_framedTriple`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_slotIoWrite`,
@@ -347,6 +348,19 @@ theorem SlotIoLayout.StateInvWithSlack.len_le_nCap {L : SlotIoLayout} {mem : ℕ
   · refine le_trans ?_ h.2.2.1
     rw [← h.2.2.2.1]
     cases L.side <;> simp only [PagePairState.totalItems] <;> omega
+
+/-- Any active virtual prefix length `len` with `L.StateInvWithSlack mem len slack` and
+`L.AppendCap mem len` satisfies `len < L.pgL.nCap`. -/
+theorem SlotIoLayout.StateInvWithSlack.lt_nCap_of_appendCap {L : SlotIoLayout} {mem : ℕ → ℕ}
+    {len slack : ℕ} (h : L.StateInvWithSlack mem len slack) (hcap : L.AppendCap mem len) :
+    len < L.pgL.nCap := by
+  unfold SlotIoLayout.StateInvWithSlack at h
+  unfold SlotIoLayout.AppendCap at hcap
+  split_ifs at h hcap
+  · exact hcap
+  · refine lt_of_le_of_lt ?_ hcap
+    rw [← h.2.2.2.1]
+    cases L.side <;> simp only [PagePairState.totalItems, extractPageUnperm] <;> omega
 
 /-- When `L.usePaged ≠ 0`, preserving `L.ownedSet` leaves `extractPageUnperm L.pgL` and all live
 partner pairs `slotIoPairAt L.partner · idx` unchanged. -/

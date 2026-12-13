@@ -61,10 +61,10 @@ and `#5356`.
 * `FallbackLayout.inFrontier.mem_owned_lt`, `FallbackLayout.Valid.not_owns_seeds`,
   `FallbackLayout.StateInv.mono_slack`, `FallbackLayout.congr_of_outside`: layout frontier and
   outside-footprint congruence lemmas.
-* `fbOwnerOfProg_framedTriple`, `realizesBounded_fbOwnerOf`, `fbScanProg_framedTriple`,
-  `realizesBounded_fbScan`, `fbScanProg_spec`: certified `Memory.FramedTriple` and
-  `RealizesBounded .exact` specifications for fallback owner lookup and `FallbackScanResult`
-  linear scan.
+* `clientState_fbOwnerOfProg`, `fbOwnerOfProg_framedTriple`, `realizesBounded_fbOwnerOf`,
+  `clientState_fbScanProg`, `fbScanProg_framedTriple`, `realizesBounded_fbScan`, `fbScanProg_spec`:
+  certified read-only state preservation, `Memory.FramedTriple`, and `RealizesBounded .exact`
+  specifications for fallback owner lookup and `FallbackScanResult` linear scan.
 
 ## References
 
@@ -516,7 +516,8 @@ def fbOwnerOfProg : BlockPoolLayout × ℕ → Memory.Prog ℕ
 @[expose] def FbOwnerOfPre (w : ℕ) : BlockPoolLayout × ℕ → Memory.State → Prop
   | (mp, _), s => mp.Valid w ∧ mp.inFrontier s.frontier
 
-private theorem clientState_fbOwnerOfProg (x : BlockPoolLayout × ℕ) (s : Memory.State) :
+/-- `fbOwnerOfProg` is read-only and leaves any memory state `s` unchanged. -/
+theorem clientState_fbOwnerOfProg (x : BlockPoolLayout × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (fbOwnerOfProg x) = s := by
   rcases x with ⟨mp, p⟩
   unfold fbOwnerOfProg
@@ -666,9 +667,9 @@ private def FbScanStepPre (w : ℕ) : FbScanCtx × FbScanAcc → Memory.State �
   | (ctx, acc), s =>
     ctx.sysL.Valid w ∧ ctx.sysL.inFrontier s.frontier ∧ acc.cur ≤ ctx.nSide ∧ Fits w ctx.nSide
 
-private theorem frontier_fbScanStepProg {ctx : FbScanCtx} {w : ℕ}
-    {acc : FbScanAcc} {s : Memory.State} (hv : ctx.sysL.Valid w) :
-    ((Memory.spec 0).clientState s (fbScanStepProg (ctx, acc))).frontier = s.frontier := by
+private theorem clientState_fbScanStepProg {ctx : FbScanCtx} {acc : FbScanAcc} {s : Memory.State}
+    (hw : 0 < ctx.sysL.io.pgL.w) :
+    (Memory.spec 0).clientState s (fbScanStepProg (ctx, acc)) = s := by
   rcases ctx with ⟨L, nSide, bkt, qU⟩
   rcases acc with ⟨cur, found, pos, val⟩
   unfold fbScanStepProg
@@ -677,9 +678,9 @@ private theorem frontier_fbScanStepProg {ctx : FbScanCtx} {w : ℕ}
   split_ifs
   · rw [StateTransitionSpec.clientState_bind, clientState_fbOwnerOfProg,
       StateTransitionSpec.clientState_bind]
-    have hfr := (rwConfined_slotIoReadProg (idx := cur) (R := L.io.ownedSet) (s := s)
-      (hv.io_valid.hwEq ▸ hv.io_valid.hw) Set.Subset.rfl).frontier_eq (w := 0)
-    split_ifs <;> exact hfr
+    have hcs := (rwConfined_slotIoReadProg (idx := cur) (R := L.io.ownedSet) (s := s)
+      hw Set.Subset.rfl).clientState_eq_of_empty (w := 0)
+    split_ifs <;> exact hcs
   · rfl
 
 private theorem clientResult_cur_fbScanStepProg (ctx : FbScanCtx) (acc : FbScanAcc)
@@ -784,6 +785,18 @@ def fbScanProg : BlockPoolSysLayout × (ℕ × ℕ) → Memory.Prog FallbackScan
     let res ← iterate fbScanStepProg ⟨L, nSide, bkt, qU⟩ nSide ⟨0, 0, 0, 0⟩
     pure ⟨res.found, res.pos, res.val⟩
 
+/-- `fbScanProg` is read-only and leaves any memory state `s` unchanged when `0 < io.pgL.w`. -/
+theorem clientState_fbScanProg (x : BlockPoolSysLayout × (ℕ × ℕ)) (s : Memory.State)
+    (hw : 0 < x.1.io.pgL.w) :
+    (Memory.spec 0).clientState s (fbScanProg x) = s := by
+  rcases x with ⟨L, bkt, qU⟩
+  unfold fbScanProg
+  rw [StateTransitionSpec.clientState_bind, clientState_read]
+  dsimp only
+  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
+  exact clientState_iterate_eq_of fbScanStepProg ⟨L, s.mem L.mp.hdrBase, bkt, qU⟩
+    (fun _ _ => clientState_fbScanStepProg hw) (s.mem L.mp.hdrBase) ⟨0, 0, 0, 0⟩ s
+
 /-- Parameter-free `RealizesBounded .exact` certificate for `fbScanProg` (`¬ReadsWidth`). -/
 theorem realizesBounded_fbScan :
     RealizesBounded .exact fbScanProg
@@ -807,7 +820,7 @@ theorem realizesBounded_fbScan :
           have hcur := clientResult_cur_fbScanStepProg ⟨L, nSide, bkt, qU⟩ acc' t
           refine ⟨⟨hv', hfr', Nat.le_of_add_right_le (Nat.le_of_succ_le hsum), hns'⟩,
             hv', ?_, by omega, hns'⟩
-          rw [frontier_fbScanStepProg hv']
+          rw [clientState_fbScanStepProg (hv'.io_valid.hwEq ▸ hv'.io_valid.hw)]
           exact hfr')
         ⟨hv, hfr, hle, hns⟩)
     (fun _ _ => le_rfl)
