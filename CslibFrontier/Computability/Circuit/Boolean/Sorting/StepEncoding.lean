@@ -7,15 +7,22 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.Sorting.LayerEncoding
+public import CslibFrontier.Computability.Circuit.Boolean.CodeComposition
+public import CslibFrontier.Computability.Circuit.Boolean.SortingTrace
 import CslibFrontier.Computability.Circuit.Boolean.ParallelCode
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native code composition for recursive bitonic stages
 
 A split into halves and a sequential stage each wire the saved controls and records using their
-flat offsets. These certificates build the exact codes of the forward and reverse combinators.
+flat offsets. A typed code already lists its output wires, so their count is available
+in unary even when the separate record count and width are unknown.
+
+## Main results
+
+* `halves_uniform` and `chain_uniform` emit the forward codes given binary split positions.
+* `unhalves_uniform` and `unchain_uniform` emit the reverse codes using the saved control counts.
 -/
 
 public section
@@ -24,24 +31,12 @@ namespace Cslib.Circuits.Boolean.bitonicSortTraceCircuit
 
 open Turing.MultiTapeTM ComputableInPolyTime
 
-private theorem blockLeft_val {a b r : ℕ} (j : Fin a) (bit : Fin r) :
-    (finProdFinEquiv (Fin.castAdd b j, bit)).val = (finProdFinEquiv (j, bit)).val := rfl
-
-private theorem blockRight_val {a b r : ℕ} (j : Fin b) (bit : Fin r) :
-    (finProdFinEquiv (Fin.natAdd a j, bit)).val = a * r + (finProdFinEquiv (j, bit)).val := by
-  simp only [finProdFinEquiv_apply_val, Fin.val_natAdd]
-  rw [Nat.mul_add, Nat.mul_comm r a]
-  omega
-
-private theorem firstHalf_val (n r : ℕ) (i : Fin (n * r)) :
-    (bitonicMergeCircuit.firstHalf n r i).val = i.val := by
-  obtain ⟨⟨j, bit⟩, rfl⟩ := finProdFinEquiv.surjective i
-  simp only [bitonicMergeCircuit.firstHalf, Equiv.symm_apply_apply, blockLeft_val]
-
-private theorem secondHalf_val (n r : ℕ) (i : Fin (n * r)) :
-    (bitonicMergeCircuit.secondHalf n r i).val = n * r + i.val := by
-  obtain ⟨⟨j, bit⟩, rfl⟩ := finProdFinEquiv.surjective i
-  simp only [bitonicMergeCircuit.secondHalf, Equiv.symm_apply_apply, blockRight_val]
+private theorem output_width {α : Type} {enc : α ↪ List Bool} {n m : α → ℕ}
+    {c : (x : α) → Circuit signature (n x) (m x)}
+    (hc : ComputableInPolyTime (fun x => (c x).code) enc encCode) :
+    ComputableInPolyTime m enc encUnary := by
+  have h : ComputableInPolyTime (fun x => (c x).code.2.length) enc encUnary := by polytime
+  simpa only [Circuit.code, List.length_ofFn] using h
 
 private theorem collect_val (a b n m r : ℕ)
     (i : Fin ((a + b) * 2 + (n + m) * r)) :
@@ -77,61 +72,57 @@ private theorem collect_val (a b n m r : ℕ)
       simp [layout, Equiv.sumSumSumComm, -finProdFinEquiv_symm_apply,
         -Fin.natAdd_eq_addNat, h, Nat.mul_add, Nat.mul_comm r n]; omega
 
-private theorem collect_uniform {α : Type} {enc : α ↪ List Bool} {input a b n m r : α → ℕ}
+private theorem collect_uniform {α : Type} {enc : α ↪ List Bool} {input a b n r : α → ℕ}
     {left : (x : α) → Circuit signature (input x) (a x * 2 + n x * r x)}
-    {right : (x : α) → Circuit signature (input x) (b x * 2 + m x * r x)}
+    {right : (x : α) → Circuit signature (input x) (b x * 2 + n x * r x)}
     (hi : ComputableInPolyTime input enc encNat)
-    (ha : ComputableInPolyTime a enc encUnary) (hb : ComputableInPolyTime b enc encUnary)
-    (hn : ComputableInPolyTime n enc encUnary) (hm : ComputableInPolyTime m enc encUnary)
-    (hr : ComputableInPolyTime r enc encUnary)
+    (hw : ComputableInPolyTime (fun x => n x * r x) enc encUnary)
     (hl : ComputableInPolyTime (fun x => (left x).code) enc encCode)
     (hh : ComputableInPolyTime (fun x => (right x).code) enc encCode) :
     ComputableInPolyTime (fun x => (collect (left x) (right x)).code) enc encCode := by
-  have ht := unary_mul' (unary_add' ha hb) (const 2)
-  have hrows := unary_mul' (unary_add' hn hm) hr
+  have ha : ComputableInPolyTime (fun x => a x * 2) enc encUnary := by
+    simpa only [Nat.add_sub_cancel] using unary_sub' (output_width hl) hw
+  have hb : ComputableInPolyTime (fun x => b x * 2) enc encUnary := by
+    simpa only [Nat.add_sub_cancel] using unary_sub' (output_width hh) hw
   unfold collect Circuit.wiringOn
   apply Circuit.computableInPolyTime_code_comp hi _
     (Circuit.computableInPolyTime_code_append hi hl hh)
-  apply Circuit.computableInPolyTime_code_wiring (unary_add' ht hrows)
-  let ei := Circuit.encWithFinUnary enc (fun x => (a x + b x) * 2 + (n x + m x) * r x)
-  have hx := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := ei))
-  have i := Circuit.computableInPolyTime_withFinUnary_val (id' (encIn := ei))
-  have t := ht.comp hx
-  have j := unary_sub' i t
-  have al := unary_mul' (ha.comp hx) (const 2)
-  have br := unary_mul' (hb.comp hx) (const 2)
-  have nl := unary_mul' (hn.comp hx) (hr.comp hx)
-  have l := unary_add' al nl
-  simp only [Function.comp_def, collect_val]
-  exact unary_to_binary.comp (ite_decide (unary_lt' i t)
-    (ite_decide (unary_lt' i al) i (unary_add' l (unary_sub' i al)))
-    (ite_decide (unary_lt' j nl) (unary_add' al j)
-      (unary_add' (unary_add' l br) (unary_sub' j nl))))
+  apply Circuit.computableInPolyTime_code_wiring
+  · simp only [Nat.add_mul]
+    polytime
+  · let ei := Circuit.encWithFinUnary enc (fun x => (a x + b x) * 2 + (n x + n x) * r x)
+    have hp := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := ei))
+    have hal := ha.comp hp
+    have hbr := hb.comp hp
+    have hnr := hw.comp hp
+    simp only [Function.comp_def] at hal hbr hnr
+    simp only [Function.comp_def, collect_val, Nat.add_mul]
+    exact unary_to_binary.comp (by polytime)
 
-/-- Emit the exact code for running two traced circuits on their respective input halves. -/
+/-- Emit the two halves given only their common input width in binary. -/
 theorem halves_uniform {α : Type} {enc : α ↪ List Bool} {a b n r : α → ℕ}
     {left : (x : α) → Circuit signature (n x * r x) (a x * 2 + n x * r x)}
     {right : (x : α) → Circuit signature (n x * r x) (b x * 2 + n x * r x)}
-    (ha : ComputableInPolyTime a enc encUnary) (hb : ComputableInPolyTime b enc encUnary)
-    (hn : ComputableInPolyTime n enc encUnary) (hr : ComputableInPolyTime r enc encUnary)
+    (hw : ComputableInPolyTime (fun x => n x * r x) enc encNat)
     (hl : ComputableInPolyTime (fun x => (left x).code) enc encCode)
     (hh : ComputableInPolyTime (fun x => (right x).code) enc encCode) :
     ComputableInPolyTime (fun x => (halves (left x) (right x)).code) enc encCode := by
-  have hi := unary_to_binary.comp (unary_mul' (unary_add' hn hn) hr)
-  have hs := unary_mul' hn hr
+  have hs := binary_to_unary_bounded hw (output_width hl) (fun _ => Nat.le_add_left ..)
+  have hi : ComputableInPolyTime (fun x => (n x + n x) * r x) enc encNat := by
+    simp only [Nat.add_mul]
+    polytime
   unfold halves
-  apply collect_uniform hi ha hb hn hn hr
+  apply collect_uniform hi hs
   · apply Circuit.computableInPolyTime_code_comp hi hl
     apply Circuit.computableInPolyTime_code_wiring hs
-    simp only [firstHalf_val]
-    exact Circuit.computableInPolyTime_withFinUnary_val_binary id'
+    simp only [bitonicMergeCircuit.firstHalf_val]
+    polytime
   · apply Circuit.computableInPolyTime_code_comp hi hh
     apply Circuit.computableInPolyTime_code_wiring hs
-    simp only [secondHalf_val]
-    let ei := Circuit.encWithFinUnary enc (fun x => n x * r x)
-    exact unary_to_binary.comp (unary_add'
-      (hs.comp (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := ei))))
-      (Circuit.computableInPolyTime_withFinUnary_val (id' (encIn := ei))))
+    simp only [bitonicMergeCircuit.secondHalf_val]
+    have off := hw.comp (Circuit.computableInPolyTime_withFinUnary_fst
+      (id' (encIn := Circuit.encWithFinUnary enc (fun x => n x * r x))))
+    exact binary_add.comp (off.prod (by polytime))
 
 private theorem chain_val (a b m r : ℕ) (i : Fin ((a + b) * 2 + m * r)) :
     ((let src := (finProdFinEquiv.sumCongr (layout b m r)).trans finSumFinEquiv
@@ -148,28 +139,29 @@ private theorem chain_val (a b m r : ℕ) (i : Fin ((a + b) * 2 + m * r)) :
   · obtain ⟨⟨j, bit⟩, rfl⟩ := finProdFinEquiv.surjective v
     simp [layout, Equiv.sumAssoc, -finProdFinEquiv_symm_apply, -Fin.natAdd_eq_addNat]; omega
 
-/-- Emit the exact traced composition, preserving the first stage's controls. -/
+/-- Emit the traced composition from the binary input and first-stage control counts.
+The remaining widths follow from the two lists of output wires. -/
 theorem chain_uniform {α : Type} {enc : α ↪ List Bool} {input a b n m r : α → ℕ}
     {first : (x : α) → Circuit signature (input x) (a x * 2 + n x * r x)}
     {second : (x : α) → Circuit signature (n x * r x) (b x * 2 + m x * r x)}
-    (hi : ComputableInPolyTime input enc encNat)
-    (ha : ComputableInPolyTime a enc encUnary) (hb : ComputableInPolyTime b enc encUnary)
-    (hn : ComputableInPolyTime n enc encUnary) (hm : ComputableInPolyTime m enc encUnary)
-    (hr : ComputableInPolyTime r enc encUnary)
+    (hi : ComputableInPolyTime input enc encNat) (ha : ComputableInPolyTime a enc encNat)
     (hf : ComputableInPolyTime (fun x => (first x).code) enc encCode)
     (hs : ComputableInPolyTime (fun x => (second x).code) enc encCode) :
     ComputableInPolyTime (fun x => (chain (first x) (second x)).code) enc encCode := by
-  have ht := unary_mul' ha (const 2)
-  have hparallel := computableInPolyTime_parallelCode ht (unary_mul' hn hr)
-    (Circuit.computableInPolyTime_code_id (σ := signature) ht) hs
+  have ht : ComputableInPolyTime (fun x => a x * 2) enc encUnary :=
+    binary_to_unary_bounded (by polytime) (output_width hf) (fun _ => Nat.le_add_right ..)
+  have hw : ComputableInPolyTime (fun x => n x * r x) enc encUnary := by
+    simpa only [Nat.add_sub_cancel_left] using unary_sub' (output_width hf) ht
+  have hparallel := computableInPolyTime_parallelCode (unary_to_binary.comp ht)
+    (unary_to_binary.comp hw) (Circuit.computableInPolyTime_code_id (σ := signature) ht) hs
   simp only [parallelCode_code] at hparallel
   unfold chain Circuit.wiringOn
   apply Circuit.computableInPolyTime_code_comp hi _
     (Circuit.computableInPolyTime_code_comp hi hparallel hf)
   apply Circuit.computableInPolyTime_code_wiring
-    (unary_add' (unary_mul' (unary_add' ha hb) (const 2)) (unary_mul' hm hr))
-  simp only [Function.comp_def, chain_val]
-  exact Circuit.computableInPolyTime_withFinUnary_val_binary id'
+  · simpa only [Nat.add_mul, Nat.add_assoc] using unary_add' ht (output_width hs)
+  · simp only [Function.comp_def, chain_val]
+    polytime
 
 private theorem select_val {a t n m r : ℕ} {cs : Fin a → Fin t} {rs : Fin n → Fin m}
     {fc fr : ℕ} (hc : ∀ j, (cs j).val = fc + j.val) (hr : ∀ j, (rs j).val = fr + j.val)
@@ -188,22 +180,18 @@ private theorem select_val {a t n m r : ℕ} {cs : Fin a → Fin t} {rs : Fin n 
 private theorem select_uniform {α : Type} {enc : α ↪ List Bool} {a t n m r fc fr : α → ℕ}
     {cs : (x : α) → Fin (a x) → Fin (t x)} {rs : (x : α) → Fin (n x) → Fin (m x)}
     (ha : ComputableInPolyTime a enc encUnary) (ht : ComputableInPolyTime t enc encUnary)
-    (hn : ComputableInPolyTime n enc encUnary) (hr : ComputableInPolyTime r enc encUnary)
-    (hf : ComputableInPolyTime fc enc encUnary) (hg : ComputableInPolyTime fr enc encUnary)
+    (hw : ComputableInPolyTime (fun x => n x * r x) enc encUnary)
+    (hf : ComputableInPolyTime fc enc encUnary)
+    (hg : ComputableInPolyTime (fun x => fr x * r x) enc encUnary)
     (hcs : ∀ x j, (cs x j).val = fc x + j.val) (hrs : ∀ x j, (rs x j).val = fr x + j.val) :
     ComputableInPolyTime (fun x => (select (r := r x) (cs x) (rs x)).code) enc encCode := by
-  have hs := unary_mul' ha (const 2)
   unfold select Circuit.wiringOn
-  apply Circuit.computableInPolyTime_code_wiring (unary_add' hs (unary_mul' hn hr))
-  let ei := Circuit.encWithFinUnary enc (fun x => a x * 2 + n x * r x)
-  have hx := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := ei))
-  have i := Circuit.computableInPolyTime_withFinUnary_val (id' (encIn := ei))
-  have s := hs.comp hx
-  have f := (unary_mul' hf (const 2)).comp hx
-  have g := (unary_add' (unary_mul' ht (const 2)) (unary_mul' hg hr)).comp hx
+  apply Circuit.computableInPolyTime_code_wiring (by polytime)
+  have off := hg.comp (Circuit.computableInPolyTime_withFinUnary_fst
+    (id' (encIn := Circuit.encWithFinUnary enc (fun x => a x * 2 + n x * r x))))
+  simp only [Function.comp_def] at off
   simp only [Function.comp_def, select_val (hcs _) (hrs _)]
-  exact unary_to_binary.comp
-    (ite_decide (unary_lt' i s) (unary_add' f i) (unary_add' g (unary_sub' i s)))
+  exact unary_to_binary.comp (by polytime)
 
 private theorem unhalves_val (n r : ℕ) (i : Fin ((n + n) * r)) :
     ((let src := (finProdFinEquiv.sumCongr finProdFinEquiv).trans finSumFinEquiv
@@ -221,23 +209,27 @@ theorem unhalves_uniform {α : Type} {enc : α ↪ List Bool} {a b n r : α → 
     {left : (x : α) → Circuit signature (a x * 2 + n x * r x) (n x * r x)}
     {right : (x : α) → Circuit signature (b x * 2 + n x * r x) (n x * r x)}
     (ha : ComputableInPolyTime a enc encUnary) (hb : ComputableInPolyTime b enc encUnary)
-    (hn : ComputableInPolyTime n enc encUnary) (hr : ComputableInPolyTime r enc encUnary)
     (hl : ComputableInPolyTime (fun x => (left x).code) enc encCode)
     (hh : ComputableInPolyTime (fun x => (right x).code) enc encCode) :
     ComputableInPolyTime (fun x => (unhalves (left x) (right x)).code) enc encCode := by
-  have ht := unary_add' ha hb
-  have hrows := unary_mul' (unary_add' hn hn) hr
-  have hi := unary_to_binary.comp (unary_add' (unary_mul' ht (const 2)) hrows)
+  have hw := output_width hl
+  have ht : ComputableInPolyTime (fun x => a x + b x) enc encUnary := by polytime
+  have hrows : ComputableInPolyTime (fun x => (n x + n x) * r x) enc encUnary := by
+    simp only [Nat.add_mul]
+    polytime
+  have hi : ComputableInPolyTime (fun x => (a x + b x) * 2 + (n x + n x) * r x) enc encNat :=
+    by polytime
   unfold unhalves Circuit.wiringOn
   apply Circuit.computableInPolyTime_code_comp hi
   · apply Circuit.computableInPolyTime_code_wiring hrows
     simp only [Function.comp_def, unhalves_val]
-    exact Circuit.computableInPolyTime_withFinUnary_val_binary id'
-  · exact Circuit.computableInPolyTime_code_append hi
-      (Circuit.computableInPolyTime_code_comp hi hl
-        (select_uniform ha ht hn hr (const 0) (const 0) (fun _ _ => by simp) (fun _ _ => by simp)))
-      (Circuit.computableInPolyTime_code_comp hi hh
-        (select_uniform hb ht hn hr ha hn (fun _ _ => rfl) (fun _ _ => rfl)))
+    polytime
+  · apply Circuit.computableInPolyTime_code_append hi
+    · apply Circuit.computableInPolyTime_code_comp hi hl
+      exact select_uniform (fr := fun _ => 0) ha ht hw (const 0) (by simp only [zero_mul]; polytime)
+        (fun _ _ => by simp) (fun _ _ => by simp)
+    · exact Circuit.computableInPolyTime_code_comp hi hh
+        (select_uniform hb ht hw ha hw (fun _ _ => rfl) (fun _ _ => rfl))
 
 private theorem unchain_val (a b n r : ℕ) (i : Fin (a * 2)) :
     ((layout (a + b) n r) (Sum.inl (Fin.castAdd b (finProdFinEquiv.symm i).1,
@@ -250,21 +242,22 @@ theorem unchain_uniform {α : Type} {enc : α ↪ List Bool} {a b n r : α → �
     {first : (x : α) → Circuit signature (a x * 2 + n x * r x) (n x * r x)}
     {second : (x : α) → Circuit signature (b x * 2 + n x * r x) (n x * r x)}
     (ha : ComputableInPolyTime a enc encUnary) (hb : ComputableInPolyTime b enc encUnary)
-    (hn : ComputableInPolyTime n enc encUnary) (hr : ComputableInPolyTime r enc encUnary)
     (hf : ComputableInPolyTime (fun x => (first x).code) enc encCode)
     (hs : ComputableInPolyTime (fun x => (second x).code) enc encCode) :
     ComputableInPolyTime (fun x => (unchain (first x) (second x)).code) enc encCode := by
-  have ht := unary_add' ha hb
-  have hi := unary_to_binary.comp
-    (unary_add' (unary_mul' ht (const 2)) (unary_mul' hn hr))
+  have hw := output_width hf
+  have ht : ComputableInPolyTime (fun x => a x + b x) enc encUnary := by polytime
+  have hi : ComputableInPolyTime (fun x => (a x + b x) * 2 + n x * r x) enc encNat := by
+    polytime
   unfold unchain
   apply Circuit.computableInPolyTime_code_comp hi hf
   apply Circuit.computableInPolyTime_code_append hi
   · unfold Circuit.wiringOn
-    apply Circuit.computableInPolyTime_code_wiring (unary_mul' ha (const 2))
+    apply Circuit.computableInPolyTime_code_wiring (by polytime)
     simp only [Function.comp_def, unchain_val]
-    exact Circuit.computableInPolyTime_withFinUnary_val_binary id'
-  · exact Circuit.computableInPolyTime_code_comp hi hs
-      (select_uniform hb ht hn hr ha (const 0) (fun _ _ => rfl) (fun _ _ => by simp))
+    polytime
+  · apply Circuit.computableInPolyTime_code_comp hi hs
+    exact select_uniform (fr := fun _ => 0) hb ht hw ha (by simp only [zero_mul]; polytime)
+      (fun _ _ => rfl) (fun _ _ => by simp)
 
 end Cslib.Circuits.Boolean.bitonicSortTraceCircuit
