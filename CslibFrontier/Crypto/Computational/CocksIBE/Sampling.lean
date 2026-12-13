@@ -7,31 +7,18 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Crypto.Computational.CocksIBE
 public import CslibFrontier.Crypto.Computational.QuadraticResiduosity
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Languages.Probabilistic.RejectionSampling
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Jacobi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.RejectionSampling
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Foundations.Data.ZMod.CRTUnits
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.DDGTree.Rejection
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Nat.Totient
-import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Sampling and Jacobi-Mask Hiding for Cocks Quadratic-Residuosity IBE
@@ -52,10 +39,11 @@ on Cryptography and Coding, 2001):
   uniform strict PPT (`isPPTOn_sampleJacobiSign`) and within `1 / 2 ^ (n + 1)` statistical distance
   (`CloseTo`) of the exact uniform law on `jacobiSignSet d.p d.q m` (`closeTo_sampleJacobiSign`).
 * **Blum signed-squaring key law (`map_sq_uniform_units_eq`,
-  `uniform_bool_signedSq_eq_jacobiPosSet`)**: on any Blum modulus `d`, squaring is 4-to-1 from
-  `(ZMod (d.p * d.q))ˣ` onto `quadResidueSet d.p d.q`, and drawing a fair sign flip `usePos` with
-  a uniform unit `r` makes `(if usePos then r ^ 2 else -(r ^ 2))` exactly uniform on
-  `jacobiPosSet d.p d.q`.
+  `uniform_bool_quadResidueSet_eq_jacobiPosSet`, `uniform_bool_signedSq_eq_jacobiPosSet`)**: on any
+  Blum modulus `d`, squaring is 4-to-1 from `(ZMod (d.p * d.q))ˣ` onto `quadResidueSet d.p d.q`,
+  pairing a fair sign flip with a uniform quadratic residue gives the uniform law on
+  `jacobiPosSet d.p d.q`, and drawing a fair sign flip `usePos` with a uniform unit `r` makes
+  `(if usePos then r ^ 2 else -(r ^ 2))` exactly uniform on `jacobiPosSet d.p d.q`.
 * **Exact QNR-branch hiding (`idealEncryptBit`, `idealEncryptBit_eq_of_mem_positiveNonresidues`)**:
   when `a ∈ positiveNonresidues d.p d.q` (`QNR_N^{+1}`), `a` is nonsquare modulo both `d.p` and
   `d.q`. The CRT involution `t ↦ (a_p * t_p⁻¹, t_q)` maps `jacobiPosSet` bijectively onto
@@ -92,35 +80,6 @@ theorem mem_jacobiSignSet_iff (p q : ℕ) [Fact p.Prime] [Fact q.Prime] (m : Boo
     u ∈ jacobiSignSet p q m ↔ jacobiSym (u.val.val : ℤ) (p * q) = expectedSign m := by
   cases m <;>
     simp [jacobiSignSet, expectedSign, jacobiPosSet, jacobiNegSet, jacobiSymbol_eq_jacobiSym]
-
-private theorem legendreSym_val_map {m p : ℕ} [NeZero m] [Fact p.Prime] (f : ZMod m →+* ZMod p)
-    (x : ZMod m) : legendreSym p (x.val : ℤ) = legendreSym p ((f x).val : ℤ) := by
-  have hmod : (x.val : ℤ) ≡ ((f x).val : ℤ) [ZMOD p] := by
-    rw [← ZMod.intCast_eq_intCast_iff, Int.cast_natCast, Int.cast_natCast,
-      ZMod.natCast_zmod_val (f x), ← map_natCast f, ZMod.natCast_zmod_val]
-  rw [legendreSym.mod p _, hmod, ← legendreSym.mod]
-
-private theorem legendreSym_crt_fst (p q : ℕ) [Fact p.Prime] [Fact q.Prime]
-    (hpq : Nat.Coprime p q) (x : (ZMod (p * q))ˣ) :
-    legendreSym p (x.val.val : ℤ) =
-      legendreSym p (((ZMod.unitsChineseRemainder hpq x).1 : ZMod p).val : ℤ) :=
-  legendreSym_val_map (p := p) ((RingHom.fst (ZMod p) (ZMod q)).comp
-    (ZMod.chineseRemainder hpq : ZMod (p * q) →+* ZMod p × ZMod q)) x
-
-private theorem legendreSym_crt_snd (p q : ℕ) [Fact p.Prime] [Fact q.Prime]
-    (hpq : Nat.Coprime p q) (x : (ZMod (p * q))ˣ) :
-    legendreSym q (x.val.val : ℤ) =
-      legendreSym q (((ZMod.unitsChineseRemainder hpq x).2 : ZMod q).val : ℤ) :=
-  legendreSym_val_map (p := q) ((RingHom.snd (ZMod p) (ZMod q)).comp
-    (ZMod.chineseRemainder hpq : ZMod (p * q) →+* ZMod p × ZMod q)) x
-
-private theorem isSquare_unit_iff_legendreSym (p : ℕ) [Fact p.Prime] (_hp : p ≠ 2)
-    (u : (ZMod p)ˣ) :
-    IsSquare u ↔ legendreSym p ((u : ZMod p).val : ℤ) = 1 := by
-  rw [legendreSym.eq_one_iff p (by simp [u.ne_zero])]
-  simp only [Int.cast_natCast, ZMod.natCast_zmod_val]
-  exact ⟨fun ⟨r, hr⟩ => ⟨r, by simp [hr]⟩,
-    fun ⟨r, hr⟩ => ⟨Units.mk0 r fun h0 => by simp [h0] at hr, Units.ext hr⟩⟩
 
 private theorem not_isSquare_mul_of_isSquare {G : Type*} [CommGroup G] {a b : G}
     (ha : ¬ IsSquare a) (hb : IsSquare b) : ¬ IsSquare (a * b) :=
@@ -170,52 +129,22 @@ theorem neg_mem_quadResidueSet_of_mem_positiveNonresidues (d : ModulusDesc)
   exact ⟨Finset.mem_univ _, isSquare_mul_of_mem_positiveNonresidues d.p d.q d.ne_pq d.two_lt_p
     d.two_lt_q (neg_one_mem_positiveNonresidues d.p d.q hblum) hy⟩
 
-private theorem exists_jacobiSymbol_neg_one (d : ModulusDesc) :
-    ∃ η : (ZMod (d.p * d.q))ˣ, jacobiSymbol d.p d.q η = -1 := by
-  have hcop : d.p.Coprime d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
-  have hcard : 0 < (Finset.univ.filter fun u : (ZMod d.p)ˣ => ¬ IsSquare u).card := by
-    rw [ZMod.card_nonsquares_units d.p d.two_lt_p]
-    exact Finset.card_pos.mpr ⟨1, Finset.mem_filter.mpr ⟨Finset.mem_univ 1, IsSquare.one⟩⟩
-  obtain ⟨g, hg⟩ := Finset.card_pos.mp hcard
-  have hng : ¬ IsSquare g := (Finset.mem_filter.mp hg).2
-  let η : (ZMod (d.p * d.q))ˣ := (ZMod.unitsChineseRemainder hcop).symm (g, 1)
-  have hcrt : ZMod.unitsChineseRemainder hcop η = (g, 1) :=
-    (ZMod.unitsChineseRemainder hcop).apply_symm_apply (g, 1)
-  have hp_neg : legendreSym d.p (η.val.val : ℤ) = -1 := by
-    rw [legendreSym_crt_fst d.p d.q hcop η, hcrt]
-    have hnot1 : legendreSym d.p ((g : ZMod d.p).val : ℤ) ≠ 1 :=
-      mt (isSquare_unit_iff_legendreSym d.p (by have := d.two_lt_p; omega) g).mpr hng
-    rcases legendreSym.eq_one_or_neg_one d.p (a := ((g : ZMod d.p).val : ℤ))
-      (by simp [g.ne_zero]) with h1 | hm1
-    · exact absurd h1 hnot1
-    · exact hm1
-  have hq_pos : legendreSym d.q (η.val.val : ℤ) = 1 := by
-    rw [legendreSym_crt_snd d.p d.q hcop η, hcrt]
-    exact (isSquare_unit_iff_legendreSym d.q (by have := d.two_lt_q; omega) 1).mp IsSquare.one
-  exact ⟨η, by rw [jacobiSymbol, hp_neg, hq_pos]; norm_num⟩
-
-/-- `jacobiPosSet d.p d.q` is nonempty for any `d : ModulusDesc`. -/
-noncomputable instance (d : ModulusDesc) : Nonempty (jacobiPosSet d.p d.q) :=
-  ⟨⟨1, Finset.mem_filter.mpr
-    ⟨Finset.mem_univ _, jacobiSymbol_eq_one_of_isSquare d.p d.q IsSquare.one⟩⟩⟩
-
 /-- `jacobiNegSet d.p d.q` is nonempty for any `d : ModulusDesc`. -/
 theorem jacobiNegSet_nonempty (d : ModulusDesc) : (jacobiNegSet d.p d.q).Nonempty := by
-  obtain ⟨η, hη⟩ := exists_jacobiSymbol_neg_one d
-  exact ⟨η, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hη⟩⟩
+  obtain ⟨⟨η, hη⟩⟩ := (inferInstance : Nonempty (jacobiNegSet d.p d.q))
+  exact ⟨η, hη⟩
 
 /-- Every `jacobiSignSet d.p d.q m` is nonempty for `d : ModulusDesc`. -/
 noncomputable instance (d : ModulusDesc) (m : Bool) : Nonempty (jacobiSignSet d.p d.q m) := by
   cases m
-  · exact ⟨⟨1, Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, jacobiSymbol_eq_one_of_isSquare d.p d.q IsSquare.one⟩⟩⟩
-  · obtain ⟨η, hη⟩ := jacobiNegSet_nonempty d
-    exact ⟨⟨η, hη⟩⟩
+  · exact (inferInstance : Nonempty (jacobiPosSet d.p d.q))
+  · exact (inferInstance : Nonempty (jacobiNegSet d.p d.q))
 
 /-- Exactly half of the units modulo `d.p * d.q` lie in `jacobiSignSet d.p d.q m`. -/
 theorem two_mul_card_jacobiSignSet (d : ModulusDesc) (m : Bool) :
     2 * (jacobiSignSet d.p d.q m).card = (d.p - 1) * (d.q - 1) := by
-  obtain ⟨η, hη⟩ := exists_jacobiSymbol_neg_one d
+  obtain ⟨η, hηmem⟩ := jacobiNegSet_nonempty d
+  have hη : jacobiSymbol d.p d.q η = -1 := (Finset.mem_filter.mp hηmem).2
   have hcard_eq : (jacobiPosSet d.p d.q).card = (jacobiNegSet d.p d.q).card :=
     Finset.card_bijective (fun u => η * u) (Equiv.mulLeft η).bijective fun u => by
       simp only [jacobiPosSet, jacobiNegSet, Finset.mem_filter, Finset.mem_univ, true_and,
@@ -266,12 +195,13 @@ theorem computableInPolyTime_isJacobiSign {α : Type} {input : α ↪ List Bool}
     (hm : ComputableInPolyTime m input encBool)
     (ht : ComputableInPolyTime t input encNat) :
     ComputableInPolyTime (fun x => isJacobiSign (N x) (m x) (t x)) input encBool := by
-  have hexp : ComputableInPolyTime (fun x => expectedSign (m x)) input encIntBin :=
+  have _ : ComputableInPolyTime (fun x => expectedSign (m x)) input encIntBin :=
     hm.ite (.const (-1 : ℤ)) (.const 1)
-  have hlt := ComputableInPolyTime.binary_lt' ht hN
-  have hjac := (ComputableInPolyTime.binary_jacobiSym' ht hN).decide_eq' hexp
-  unfold isJacobiSign
-  exact ComputableInPolyTime.bool_and.comp (hlt.prod hjac)
+  have _ : ComputableInPolyTime (fun x => jacobiSym (t x : ℤ) (N x)) input encIntBin :=
+    ComputableInPolyTime.binary_jacobiSym' ht hN
+  realize_ppt [isJacobiSign]
+
+attribute [local fun_prop] computableInPolyTime_isJacobiSign
 
 /-- `sampleJacobiSign` is uniformly strict PPT for a Boolean sign bit, unary security parameter,
 and binary modulus. -/
@@ -282,24 +212,10 @@ theorem isPPTOn_sampleJacobiSign {α : Type} {input : α ↪ List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hN : ComputableInPolyTime N input encNat) :
     IsPPTOn input encNat (fun x => sampleJacobiSign (m x) (n x) (N x)) := by
-  have htrials : ComputableInPolyTime (fun x => 6 * (n x + 1)) input encUnary := by fun_prop
-  have hwidth : ComputableInPolyTime (fun x => (jacobiRejectionSpec (N x) (m x)).width)
-      input encUnary :=
-    (ComputableInPolyTime.encoding_length encNat).comp hN
-  have hp1 := ComputableInPolyTime.fst input encBits
-  have ht : ComputableInPolyTime (fun pair : α × List Bool => BitString.binaryValue pair.2)
-      (encProd input encBits) encNat :=
-    ComputableInPolyTime.bitsBinaryValue.comp (ComputableInPolyTime.snd input encBits)
-  have hcond := computableInPolyTime_isJacobiSign (hN.comp hp1) (hm.comp hp1) ht
-  have hyes : ComputableInPolyTime
-      (fun pair : α × List Bool => (some (BitString.binaryValue pair.2) : Option ℕ))
-      (encProd input encBits) (encSilentOption encNat) :=
-    (ComputableInPolyTime.optionSome encNat).comp ht
-  have hattempt : ComputableInPolyTime
-      (fun pair : α × List Bool => (jacobiRejectionSpec (N pair.1) (m pair.1)).attempt pair.2)
-      (encProd input encBits) (encSilentOption encNat) :=
-    ComputableInPolyTime.ite hcond hyes (.const none)
-  exact isPPTOn_sampleBlockCapped htrials hwidth hattempt (.const 1)
+  refine isPPTOn_sampleBlockCapped (by realize_ppt) (by realize_ppt [jacobiRejectionSpec]) ?_
+    (.const 1)
+  exact ComputableInPolyTime.ite (by realize_ppt)
+    ((ComputableInPolyTime.optionSome encNat).comp (by realize_ppt)) (.const none)
 
 /-- Any residue passing `isJacobiSign (d.p * d.q) m` is coprime to `d.p * d.q` and below it. -/
 theorem coprime_of_isJacobiSign (d : ModulusDesc) {m : Bool} {t : ℕ}
@@ -349,30 +265,24 @@ private theorem singleLaw_jacobiRejectionSpec_some_raw (N : ℕ) (m : Bool) (t :
       if isJacobiSign N m t then ((2 ^ N.size : ℕ) : ℝ≥0∞)⁻¹ else 0 := by
   let g : ℕ → Option ℕ := fun v => if isJacobiSign N m v then some v else none
   have hmap : (jacobiRejectionSpec N m).singleLaw =
-      ((PMF.uniformOfFintype (Fin (2 ^ N.size))).map Fin.val).map g := by
-    calc
-      (jacobiRejectionSpec N m).singleLaw =
-          (BitString.uniformList N.size).map (g ∘ BitString.binaryValue) := by
-        simp only [BlockRejectionSpec.singleLaw, jacobiRejectionSpec, encNat_apply,
-          ← Nat.size_eq_bits_len, g, Function.comp_def]
-      _ = ((BitString.uniformList N.size).map BitString.binaryValue).map g :=
-        (PMF.map_comp _ _ _).symm
-      _ = ((PMF.uniformOfFintype (Fin (2 ^ N.size))).map Fin.val).map g := by
-        rw [BitString.uniformList_binaryValue]
-  rw [hmap, PMF.map_comp, PMF.map_apply, tsum_fintype]
+      (PMF.uniformOfFintype (Fin (2 ^ N.size))).map (g ∘ Fin.val) := by
+    rw [BlockRejectionSpec.singleLaw, jacobiRejectionSpec, encNat_apply, ← Nat.size_eq_bits_len,
+      show (fun w => if isJacobiSign N m (BitString.binaryValue w) then
+          some (BitString.binaryValue w) else none) = g ∘ BitString.binaryValue from rfl,
+      ← PMF.map_comp, BitString.uniformList_binaryValue, PMF.map_comp]
+  rw [hmap]
   split_ifs with ht
-  · have ht_lt : t < N := by
-      simp only [isJacobiSign, Bool.and_eq_true, decide_eq_true_eq] at ht; exact ht.1
-    have ht_pow : t < 2 ^ N.size := lt_trans ht_lt (Nat.lt_size_self N)
-    rw [Finset.sum_eq_single ⟨t, ht_pow⟩]
-    · simp [g, ht, PMF.uniformOfFintype_apply]
-    · intro j _ hj
-      simp only [Function.comp_apply, g]
-      split_ifs <;> simp_all [Fin.ext_iff]
-    · exact fun hnot => (hnot (Finset.mem_univ _)).elim
-  · refine Finset.sum_eq_zero fun j _ => ?_
-    simp only [Function.comp_apply, g]
-    split_ifs <;> simp_all
+  · have ht_lt : t < N := (decide_eq_true_eq.mp (Bool.and_eq_true_iff.mp ht).1)
+    rw [Probability.PMF.map_apply_eq_of_unique _ (a₀ := ⟨t, lt_trans ht_lt (Nat.lt_size_self N)⟩)
+      (by simp [g, ht]) fun j _ hj => by
+        simp only [Function.comp_apply, g] at hj
+        split_ifs at hj
+        simp_all [Fin.ext_iff]]
+    simp [PMF.uniformOfFintype_apply]
+  · exact Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun j _ hj => by
+      simp only [Function.comp_apply, g] at hj
+      split_ifs at hj
+      simp_all
 
 private theorem jacobiSignNatLaw_apply (d : ModulusDesc) (m : Bool) (t : ℕ) :
     jacobiSignNatLaw d m t =
@@ -380,23 +290,15 @@ private theorem jacobiSignNatLaw_apply (d : ModulusDesc) (m : Bool) (t : ℕ) :
         ((jacobiSignSet d.p d.q m).card : ℝ≥0∞)⁻¹
       else 0 := by
   classical
-  rw [jacobiSignNatLaw, PMF.map_apply, tsum_fintype]
+  rw [jacobiSignNatLaw]
   split_ifs with ht
   · obtain ⟨u, hu, rfl⟩ := (isJacobiSign_eq_true_iff d m t).mp ht
-    rw [Finset.sum_eq_single ⟨u, hu⟩]
-    · simp [PMF.uniformOfFintype_apply, Fintype.card_coe]
-    · intro v _ hv
-      simp only [PMF.uniformOfFintype_apply, Fintype.card_coe]
-      split_ifs with heq
-      · exfalso; apply hv; ext
-        rw [← ZMod.natCast_zmod_val u.val, ← ZMod.natCast_zmod_val v.val.val, heq]
-      · rfl
-    · exact fun hnot => (hnot (Finset.mem_univ _)).elim
-  · refine Finset.sum_eq_zero fun v _ => ?_
-    split_ifs with heq
-    · exfalso; subst heq
-      exact ht ((isJacobiSign_eq_true_iff d m _).mpr ⟨v.val, v.property, rfl⟩)
-    · rfl
+    rw [Probability.PMF.map_apply_eq_of_unique _ (a₀ := ⟨u, hu⟩) rfl fun v _ hv =>
+      Subtype.ext <| Units.ext <| by
+        rw [← ZMod.natCast_zmod_val u.val, ← ZMod.natCast_zmod_val v.val.val, hv]]
+    simp [PMF.uniformOfFintype_apply, Fintype.card_coe]
+  · exact Probability.PMF.map_apply_eq_zero_of_forall_ne _ fun v _ hv =>
+      ht ((isJacobiSign_eq_true_iff d m _).mpr ⟨v.val, v.property, hv⟩)
 
 private theorem acceptProb_jacobiRejectionSpec (d : ModulusDesc) (m : Bool) :
     (jacobiRejectionSpec (d.p * d.q) m).acceptProb =
@@ -440,7 +342,9 @@ private theorem singleLaw_jacobiRejectionSpec_some (d : ModulusDesc) (m : Bool) 
 
 private theorem rejectProb_jacobiRejectionSpec_le (d : ModulusDesc) (m : Bool) :
     (jacobiRejectionSpec (d.p * d.q) m).rejectProb ≤ ((7 / 8 : ℝ≥0) : ℝ≥0∞) := by
-  have hp2 := d.two_lt_p; have hq2 := d.two_lt_q; have hne := d.ne_pq
+  have hp2 := d.two_lt_p
+  have hq2 := d.two_lt_q
+  have hne := d.ne_pq
   have hp_odd := Nat.odd_iff.mp (d.prime_p.odd_of_ne_two (by omega))
   have hq_odd := Nat.odd_iff.mp (d.prime_q.odd_of_ne_two (by omega))
   have h15 : 2 * ((d.p - 1) * (d.q - 1)) ≥ d.p * d.q := by
@@ -450,7 +354,8 @@ private theorem rejectProb_jacobiRejectionSpec_le (d : ModulusDesc) (m : Bool) :
     zify [hp1, hq1]
     rcases hcase with hp5 | hq5 <;> nlinarith
   have hfourN : d.p * d.q ≤ 4 * (jacobiSignSet d.p d.q m).card := by
-    have := two_mul_card_jacobiSignSet d m; omega
+    have := two_mul_card_jacobiSignSet d m
+    omega
   have hsize : 1 ≤ (d.p * d.q).size := Nat.lt_size.mpr (by have := d.one_lt_mul; omega)
   have hpow_le : 2 ^ ((d.p * d.q).size - 1) ≤ d.p * d.q :=
     Nat.lt_size.mp (by omega : (d.p * d.q).size - 1 < (d.p * d.q).size)
@@ -458,28 +363,29 @@ private theorem rejectProb_jacobiRejectionSpec_le (d : ModulusDesc) (m : Bool) :
     have hsplit : 2 ^ (d.p * d.q).size = 2 * 2 ^ ((d.p * d.q).size - 1) := by
       conv_lhs => rw [show (d.p * d.q).size = ((d.p * d.q).size - 1) + 1 by omega, pow_succ']
     omega
-  have h18_coe : ((1 / 8 : ℝ≥0) : ℝ≥0∞) = 1 / 8 := by
-    rw [ENNReal.coe_div (by norm_num), ENNReal.coe_one, ENNReal.coe_ofNat]
-  have hacc : ((1 / 8 : ℝ≥0) : ℝ≥0∞) ≤ (jacobiRejectionSpec (d.p * d.q) m).acceptProb := by
-    rw [h18_coe, acceptProb_jacobiRejectionSpec,
+  have hacc : (1 / 8 : ℝ≥0∞) ≤ (jacobiRejectionSpec (d.p * d.q) m).acceptProb := by
+    rw [acceptProb_jacobiRejectionSpec,
       ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (ENNReal.natCast_ne_top _))]
+    have hmul : ((2 ^ (d.p * d.q).size : ℕ) : ℝ≥0∞) ≤
+        8 * ((jacobiSignSet d.p d.q m).card : ℝ≥0∞) := by
+      exact_mod_cast height
     calc
       (1 / 8 : ℝ≥0∞) * ((2 ^ (d.p * d.q).size : ℕ) : ℝ≥0∞)
-        ≤ (1 / 8 : ℝ≥0∞) * ((8 * (jacobiSignSet d.p d.q m).card : ℕ) : ℝ≥0∞) := by gcongr
+        ≤ (1 / 8 : ℝ≥0∞) * (8 * ((jacobiSignSet d.p d.q m).card : ℝ≥0∞)) := by gcongr
       _ = ((jacobiSignSet d.p d.q m).card : ℝ≥0∞) := by
-        rw [Nat.cast_mul, Nat.cast_ofNat, ← mul_assoc, one_div,
-          ENNReal.inv_mul_cancel (by norm_num) (by norm_num), one_mul]
-  have hsub : ((1 : ℝ≥0) - (1 / 8 : ℝ≥0)) = (7 / 8 : ℝ≥0) :=
-    NNReal.eq (by
-      have hle : (1 / 8 : ℝ≥0) ≤ 1 := by rw [← NNReal.coe_le_coe]; push_cast; norm_num
-      rw [NNReal.coe_sub hle]; push_cast; norm_num)
+        rw [← mul_assoc, one_div, ENNReal.inv_mul_cancel (by norm_num) (by norm_num), one_mul]
+  have h18_coe : ((1 / 8 : ℝ≥0) : ℝ≥0∞) = 1 / 8 := by
+    rw [ENNReal.coe_div (by norm_num), ENNReal.coe_one, ENNReal.coe_ofNat]
+  have h18 : ((1 : ℝ≥0) : ℝ≥0∞) - ((1 / 8 : ℝ≥0) : ℝ≥0∞) = ((7 / 8 : ℝ≥0) : ℝ≥0∞) := by
+    rw [← ENNReal.coe_sub]
+    exact congrArg ((↑) : ℝ≥0 → ℝ≥0∞) (tsub_eq_of_eq_add (by norm_num))
   calc
     (jacobiRejectionSpec (d.p * d.q) m).rejectProb
       = 1 - (jacobiRejectionSpec (d.p * d.q) m).acceptProb :=
         (ENNReal.sub_sub_cancel ENNReal.one_ne_top
           (jacobiRejectionSpec (d.p * d.q) m).rejectProb_le_one).symm
-    _ ≤ ((1 : ℝ≥0) : ℝ≥0∞) - ((1 / 8 : ℝ≥0) : ℝ≥0∞) := tsub_le_tsub_left hacc 1
-    _ = ((7 / 8 : ℝ≥0) : ℝ≥0∞) := by rw [← ENNReal.coe_sub, hsub]
+    _ ≤ ((1 : ℝ≥0) : ℝ≥0∞) - ((1 / 8 : ℝ≥0) : ℝ≥0∞) := tsub_le_tsub_left (h18_coe.trans_le hacc) 1
+    _ = ((7 / 8 : ℝ≥0) : ℝ≥0∞) := h18
 
 /-- `sampleJacobiSign m n (d.p * d.q)` lies within `1 / 2 ^ (n + 1)` statistical distance
 (`CloseTo`) of the exact uniform distribution on `jacobiSignSet d.p d.q m`. -/
@@ -568,44 +474,34 @@ private theorem card_sq_fiber_eq_four (d : ModulusDesc) (y : quadResidueSet d.p 
   have hy_eq : r₀ ^ 2 = y.val := by rw [pow_two, hr₀]
   let witness : Bool × Bool → (ZMod (d.p * d.q))ˣ := fun b =>
     e.symm ((if b.1 then -1 else 1) * (e r₀).1, (if b.2 then -1 else 1) * (e r₀).2)
+  have hsign {p : ℕ} [Fact p.Prime] (hp : 2 < p) {a b : Bool}
+      (h : (if a then (-1 : (ZMod p)ˣ) else 1) = if b then -1 else 1) : a = b := by
+    cases a <;> cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
+    · exact absurd h (one_ne_neg_one_zmod_units hp)
+    · exact absurd h.symm (one_ne_neg_one_zmod_units hp)
   have hinj : Function.Injective witness := by
     rintro ⟨a₁, a₂⟩ ⟨b₁, b₂⟩ h
     have he := Prod.ext_iff.mp (by simpa only [witness, e.apply_symm_apply] using congrArg e h)
-    have h1 := mul_right_cancel he.1
-    have h2 := mul_right_cancel he.2
-    have hb₁ : a₁ = b₁ := by
-      cases a₁ <;> cases b₁ <;> simp only [Bool.false_eq_true, ↓reduceIte] at h1 ⊢
-      · exact absurd h1 (one_ne_neg_one_zmod_units d.two_lt_p)
-      · exact absurd h1.symm (one_ne_neg_one_zmod_units d.two_lt_p)
-    have hb₂ : a₂ = b₂ := by
-      cases a₂ <;> cases b₂ <;> simp only [Bool.false_eq_true, ↓reduceIte] at h2 ⊢
-      · exact absurd h2 (one_ne_neg_one_zmod_units d.two_lt_q)
-      · exact absurd h2.symm (one_ne_neg_one_zmod_units d.two_lt_q)
-    simp [hb₁, hb₂]
+    exact Prod.ext (hsign d.two_lt_p (mul_right_cancel he.1))
+      (hsign d.two_lt_q (mul_right_cancel he.2))
   have himg : (Finset.univ.filter fun r : (ZMod (d.p * d.q))ˣ => r ^ 2 = y.val) =
       Finset.image witness Finset.univ := by
     ext r
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
     constructor
     · intro hr
-      have hcrt : (e r).1 ^ 2 = (e r₀).1 ^ 2 ∧ (e r).2 ^ 2 = (e r₀).2 ^ 2 :=
-        Prod.ext_iff.mp (by simpa only [map_pow] using congrArg e (hr.trans hy_eq.symm))
+      have hcrt := Prod.ext_iff.mp
+        (by simpa only [map_pow] using congrArg e (hr.trans hy_eq.symm))
       rcases sq_unit_eq_sq_iff.mp hcrt.1 with h1 | h1 <;>
         rcases sq_unit_eq_sq_iff.mp hcrt.2 with h2 | h2
-      · refine ⟨(false, false), e.injective ?_⟩
-        simp only [witness, e.apply_symm_apply, Bool.false_eq_true, ↓reduceIte, one_mul]
-        exact Prod.ext h1.symm h2.symm
-      · refine ⟨(false, true), e.injective ?_⟩
-        simp only [witness, e.apply_symm_apply, Bool.false_eq_true, ↓reduceIte, one_mul,
-          neg_one_mul]
-        exact Prod.ext h1.symm h2.symm
-      · refine ⟨(true, false), e.injective ?_⟩
-        simp only [witness, e.apply_symm_apply, Bool.false_eq_true, ↓reduceIte, one_mul,
-          neg_one_mul]
-        exact Prod.ext h1.symm h2.symm
-      · refine ⟨(true, true), e.injective ?_⟩
-        simp only [witness, e.apply_symm_apply, ↓reduceIte, neg_one_mul]
-        exact Prod.ext h1.symm h2.symm
+      · exact ⟨(false, false),
+          e.injective (Prod.ext (by simp [witness, h1]) (by simp [witness, h2]))⟩
+      · exact ⟨(false, true),
+          e.injective (Prod.ext (by simp [witness, h1]) (by simp [witness, h2]))⟩
+      · exact ⟨(true, false),
+          e.injective (Prod.ext (by simp [witness, h1]) (by simp [witness, h2]))⟩
+      · exact ⟨(true, true),
+          e.injective (Prod.ext (by simp [witness, h1]) (by simp [witness, h2]))⟩
     · rintro ⟨⟨b₁, b₂⟩, _, rfl⟩
       rw [← hy_eq]
       apply e.injective
@@ -654,72 +550,76 @@ theorem map_sq_uniform_units_eq (d : ModulusDesc) :
   · rw [Finset.sum_const, card_sq_fiber_eq_four d y, nsmul_eq_mul]
     norm_num
 
+/-- Over a Blum modulus `d`, any signed quadratic residue `if usePos then y else -y` lies in
+`jacobiPosSet d.p d.q`. -/
+theorem signedQuadResidue_mem_jacobiPosSet (d : ModulusDesc) (hblum : IsBlumModulus d.p d.q)
+    (usePos : Bool) {y : (ZMod (d.p * d.q))ˣ} (hy : y ∈ quadResidueSet d.p d.q) :
+    (if usePos then y else -y) ∈ jacobiPosSet d.p d.q := by
+  cases usePos
+  · have hnr := neg_mem_positiveNonresidues_of_mem_quadResidueSet d hblum hy
+    have hsub := (Finset.mem_filter.mp hnr).2.2
+    simpa only [Bool.false_eq_true, ↓reduceIte, jacobiPosSet, Finset.mem_filter,
+      Finset.mem_univ, true_and] using hsub
+  · simpa only [↓reduceIte] using quadResidueSet_subset_jacobiPosSet d.p d.q hy
+
+open Classical in
+/-- Over any Blum modulus `d`, `(usePos, y) ↦ if usePos then y else -y` is a bijection between
+`Bool × quadResidueSet d.p d.q` and `jacobiPosSet d.p d.q`. -/
+noncomputable def signedQuadResidueEquiv (d : ModulusDesc) (hblum : IsBlumModulus d.p d.q) :
+    Bool × quadResidueSet d.p d.q ≃ jacobiPosSet d.p d.q where
+  toFun p := ⟨if p.1 then p.2.val else -p.2.val,
+    signedQuadResidue_mem_jacobiPosSet d hblum p.1 p.2.property⟩
+  invFun a :=
+    if ha : a.val ∈ quadResidueSet d.p d.q then (true, ⟨a.val, ha⟩)
+    else
+      have hnr : a.val ∈ positiveNonresidues d.p d.q :=
+        (Finset.mem_union.mp
+          ((jacobiPosSet_eq_disjoint_union d.p d.q).1 ▸ a.property)).resolve_left ha
+      (false, ⟨-a.val, neg_mem_quadResidueSet_of_mem_positiveNonresidues d hblum hnr⟩)
+  left_inv := fun ⟨b, ⟨y, hy⟩⟩ => by
+    cases b
+    · have hnot : -y ∉ quadResidueSet d.p d.q :=
+        Finset.disjoint_right.mp (jacobiPosSet_eq_disjoint_union d.p d.q).2
+          (neg_mem_positiveNonresidues_of_mem_quadResidueSet d hblum hy)
+      simp only [Bool.false_eq_true, ↓reduceIte, dite_false, hnot, neg_neg]
+    · simp only [↓reduceIte, hy, dite_true]
+  right_inv := fun ⟨a, _⟩ => by
+    by_cases hqr : a ∈ quadResidueSet d.p d.q
+    · simp only [hqr, ↓reduceDIte, ↓reduceIte]
+    · simp only [hqr, ↓reduceDIte, Bool.false_eq_true, ↓reduceIte, neg_neg]
+
+/-- Over any Blum modulus `d`, sampling a fair sign bit `usePos` and a uniform quadratic residue
+`y ∈ quadResidueSet d.p d.q` makes `if usePos then y else -y` exactly uniform on
+`jacobiPosSet d.p d.q`. -/
+theorem uniform_bool_quadResidueSet_eq_jacobiPosSet (d : ModulusDesc)
+    (hblum : IsBlumModulus d.p d.q) :
+    ((PMF.uniformOfFintype Bool).bind fun usePos =>
+      (PMF.uniformOfFintype (quadResidueSet d.p d.q)).map fun y =>
+        (⟨if usePos then y.val else -y.val,
+          signedQuadResidue_mem_jacobiPosSet d hblum usePos y.property⟩ :
+            jacobiPosSet d.p d.q)) =
+      PMF.uniformOfFintype (jacobiPosSet d.p d.q) := by
+  change ((PMF.uniformOfFintype Bool).bind fun usePos =>
+      (PMF.uniformOfFintype (quadResidueSet d.p d.q)).map fun y =>
+        signedQuadResidueEquiv d hblum (usePos, y)) = _
+  rw [Probability.PMF.uniformOfFintype_bind_map
+    (fun usePos y => signedQuadResidueEquiv d hblum (usePos, y))]
+  exact Probability.PMF.uniformOfFintype_map_equiv (signedQuadResidueEquiv d hblum)
+
 /-- Over any Blum modulus `d`, sampling a fair sign bit `usePos` and a uniform unit `r` makes
 `(if usePos then r ^ 2 else -(r ^ 2))` exactly uniform on `jacobiPosSet d.p d.q`. -/
 theorem uniform_bool_signedSq_eq_jacobiPosSet (d : ModulusDesc) (hblum : IsBlumModulus d.p d.q) :
     ((PMF.uniformOfFintype Bool).bind fun usePos =>
       (PMF.uniformOfFintype (ZMod (d.p * d.q))ˣ).map fun r =>
-        (⟨if usePos then r ^ 2 else -(r ^ 2), by
-          by_cases hs : usePos
-          · simpa only [hs, ↓reduceIte] using quadResidueSet_subset_jacobiPosSet d.p d.q
-              (Finset.mem_filter.mpr ⟨Finset.mem_univ _, ⟨r, pow_two r⟩⟩)
-          · have hnr := neg_mem_positiveNonresidues_of_mem_quadResidueSet d hblum
-              (Finset.mem_filter.mpr ⟨Finset.mem_univ (r ^ 2), ⟨r, pow_two r⟩⟩)
-            have hsub := (Finset.mem_filter.mp hnr).2.2
-            simpa only [hs, Bool.false_eq_true, ↓reduceIte, jacobiPosSet, Finset.mem_filter,
-              Finset.mem_univ, true_and] using hsub⟩ : jacobiPosSet d.p d.q)) =
+        (⟨if usePos then r ^ 2 else -(r ^ 2),
+          signedQuadResidue_mem_jacobiPosSet d hblum usePos
+            (Finset.mem_filter.mpr ⟨Finset.mem_univ _, ⟨r, pow_two r⟩⟩)⟩ :
+              jacobiPosSet d.p d.q)) =
       PMF.uniformOfFintype (jacobiPosSet d.p d.q) := by
-  classical
-  let f : Bool × quadResidueSet d.p d.q → jacobiPosSet d.p d.q := fun p =>
-    ⟨if p.1 then p.2.val else -p.2.val, by
-      by_cases hb : p.1
-      · simpa only [hb, ↓reduceIte] using quadResidueSet_subset_jacobiPosSet d.p d.q p.2.property
-      · have hnr := neg_mem_positiveNonresidues_of_mem_quadResidueSet d hblum p.2.property
-        have hsub := (Finset.mem_filter.mp hnr).2.2
-        simpa only [hb, Bool.false_eq_true, ↓reduceIte, jacobiPosSet, Finset.mem_filter,
-          Finset.mem_univ, true_and] using hsub⟩
-  let g : Bool × quadResidueSet d.p d.q ≃ jacobiPosSet d.p d.q :=
-    { toFun := f
-      invFun := fun a =>
-        if ha : a.val ∈ quadResidueSet d.p d.q then (true, ⟨a.val, ha⟩)
-        else
-          have hnr : a.val ∈ positiveNonresidues d.p d.q := by
-            have hu := (jacobiPosSet_eq_disjoint_union d.p d.q).1
-            have ha' : a.val ∈ quadResidueSet d.p d.q ∪ positiveNonresidues d.p d.q :=
-              hu ▸ a.property
-            exact (Finset.mem_union.mp ha').resolve_left ha
-          (false, ⟨-a.val, neg_mem_quadResidueSet_of_mem_positiveNonresidues d hblum hnr⟩)
-      left_inv := fun ⟨b, ⟨y, hy⟩⟩ => by
-        cases b
-        · have hnr : -y ∈ positiveNonresidues d.p d.q :=
-            neg_mem_positiveNonresidues_of_mem_quadResidueSet d hblum hy
-          have hnot : -y ∉ quadResidueSet d.p d.q :=
-            Finset.disjoint_right.mp (jacobiPosSet_eq_disjoint_union d.p d.q).2 hnr
-          simp only [f, Bool.false_eq_true, ↓reduceIte, dite_false, hnot, neg_neg]
-        · simp only [f, ↓reduceIte, hy, dite_true]
-      right_inv := fun ⟨a, ha⟩ => by
-        by_cases hqr : a ∈ quadResidueSet d.p d.q
-        · simp only [hqr, ↓reduceDIte, f, ↓reduceIte]
-        · simp only [hqr, ↓reduceDIte, f, Bool.false_eq_true, ↓reduceIte, neg_neg] }
-  have hrew :
-      ((PMF.uniformOfFintype Bool).bind fun usePos =>
-        (PMF.uniformOfFintype (ZMod (d.p * d.q))ˣ).map fun r =>
-          (⟨if usePos then r ^ 2 else -(r ^ 2), by
-            by_cases hs : usePos
-            · simpa only [hs, ↓reduceIte] using quadResidueSet_subset_jacobiPosSet d.p d.q
-                (Finset.mem_filter.mpr ⟨Finset.mem_univ _, ⟨r, pow_two r⟩⟩)
-            · have hnr := neg_mem_positiveNonresidues_of_mem_quadResidueSet d hblum
-                (Finset.mem_filter.mpr ⟨Finset.mem_univ (r ^ 2), ⟨r, pow_two r⟩⟩)
-              have hsub := (Finset.mem_filter.mp hnr).2.2
-              simpa only [hs, Bool.false_eq_true, ↓reduceIte, jacobiPosSet, Finset.mem_filter,
-                Finset.mem_univ, true_and] using hsub⟩ : jacobiPosSet d.p d.q)) =
-      ((PMF.uniformOfFintype Bool).bind fun usePos =>
-        (PMF.uniformOfFintype (quadResidueSet d.p d.q)).map fun y => g (usePos, y)) := by
-    congr 1; funext usePos
-    rw [← map_sq_uniform_units_eq d, PMF.map_comp]
-    rfl
-  rw [hrew, Probability.PMF.uniformOfFintype_bind_map (fun usePos y => g (usePos, y))]
-  exact Probability.PMF.uniformOfFintype_map_equiv g
+  rw [← uniform_bool_quadResidueSet_eq_jacobiPosSet d hblum]
+  congr 1; funext usePos
+  rw [← map_sq_uniform_units_eq d, PMF.map_comp]
+  rfl
 
 /-! ### Ideal encryption and exact QNR-branch hiding -/
 
@@ -737,48 +637,6 @@ theorem uniform_bool_signedSq_eq_jacobiPosSet (d : ModulusDesc) (hblum : IsBlumM
   let c₂ ← idealEncryptBit d (-a) m
   pure (c₁, c₂)
 
-private theorem legendreSym_unit_inv (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) (u : (ZMod p)ˣ) :
-    legendreSym p ((↑(u⁻¹) : ZMod p).val : ℤ) = legendreSym p ((u : ZMod p).val : ℤ) := by
-  have h1 : legendreSym p ((↑(u⁻¹) : ZMod p).val : ℤ) = 1 ↔
-      legendreSym p ((u : ZMod p).val : ℤ) = 1 := by
-    rw [← isSquare_unit_iff_legendreSym p hp u⁻¹, ← isSquare_unit_iff_legendreSym p hp u,
-      isSquare_inv]
-  rcases legendreSym.eq_one_or_neg_one p (a := ((↑(u⁻¹) : ZMod p).val : ℤ))
-    (by simpa only [Int.cast_natCast, ZMod.natCast_zmod_val] using u⁻¹.ne_zero) with h | h <;>
-    rcases legendreSym.eq_one_or_neg_one p (a := ((u : ZMod p).val : ℤ))
-      (by simpa only [Int.cast_natCast, ZMod.natCast_zmod_val] using u.ne_zero) with h' | h'
-  · rw [h, h']
-  · exact absurd (h1.mp h) (by omega)
-  · exact absurd (h1.mpr h') (by omega)
-  · rw [h, h']
-
-private theorem legendreSym_unit_mul_of_not_isSquare (p : ℕ) [Fact p.Prime] (hp : 2 < p)
-    {a u : (ZMod p)ˣ} (ha : ¬ IsSquare a) :
-    legendreSym p (((a * u : (ZMod p)ˣ) : ZMod p).val : ℤ) =
-      -legendreSym p ((u : ZMod p).val : ℤ) := by
-  have hp2 : p ≠ 2 := by omega
-  have h1 : IsSquare (a * u) ↔ ¬ IsSquare u := by
-    constructor
-    · intro hsq hu
-      exact ha (by simpa only [mul_div_cancel_right] using hsq.div hu)
-    · intro hnu
-      exact ZMod.isSquare_mul_of_not_isSquare_units ha hnu
-  rcases legendreSym.eq_one_or_neg_one p (a := (((a * u : (ZMod p)ˣ) : ZMod p).val : ℤ))
-    (by simpa only [Int.cast_natCast, ZMod.natCast_zmod_val] using (a * u).ne_zero)
-    with h | h <;>
-    rcases legendreSym.eq_one_or_neg_one p (a := ((u : ZMod p).val : ℤ))
-      (by simpa only [Int.cast_natCast, ZMod.natCast_zmod_val] using u.ne_zero) with h' | h'
-  · have hsq : IsSquare (a * u) := (isSquare_unit_iff_legendreSym p hp2 (a * u)).mpr h
-    have husq : IsSquare u := (isSquare_unit_iff_legendreSym p hp2 u).mpr h'
-    exact absurd husq (h1.mp hsq)
-  · rw [h, h']; norm_num
-  · rw [h, h']
-  · have hnsq : ¬ IsSquare (a * u) := by
-      rw [isSquare_unit_iff_legendreSym p hp2 (a * u)]; omega
-    have hun : ¬ IsSquare u := by
-      rw [isSquare_unit_iff_legendreSym p hp2 u]; omega
-    exact absurd (h1.mpr hun) hnsq
-
 private theorem jacobiSymbol_qnr_crt_swap (d : ModulusDesc) {a : (ZMod (d.p * d.q))ˣ}
     (ha : a ∈ positiveNonresidues d.p d.q) (t : (ZMod (d.p * d.q))ˣ) :
     let hcop := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
@@ -788,17 +646,33 @@ private theorem jacobiSymbol_qnr_crt_swap (d : ModulusDesc) {a : (ZMod (d.p * d.
   intro hcop e
   have hacrt := (mem_positiveNonresidues_iff_unitsChineseRemainder d.p d.q hcop
     d.two_lt_p d.two_lt_q a).mp ha
+  let η : (ZMod (d.p * d.q))ˣ := e.symm ((e a).1, 1)
+  have hηcrt : ZMod.unitsChineseRemainder hcop η = ((e a).1, 1) := e.apply_symm_apply _
+  have hη : jacobiSymbol d.p d.q η = -1 := by
+    rcases jacobiSymbol_cases d.p d.q η with h1 | hm1
+    · exfalso
+      have hpos : η ∈ jacobiPosSet d.p d.q := Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩
+      rcases Finset.mem_union.mp ((jacobiPosSet_eq_disjoint_union d.p d.q).1 ▸ hpos) with hqr | hnr
+      · have hsq := (ZMod.isSquare_iff_unitsChineseRemainder hcop η).mp (Finset.mem_filter.mp hqr).2
+        rw [hηcrt] at hsq
+        exact hacrt.1 hsq.1
+      · have hnsq := (mem_positiveNonresidues_iff_unitsChineseRemainder d.p d.q hcop
+          d.two_lt_p d.two_lt_q η).mp hnr
+        rw [hηcrt] at hnsq
+        exact hnsq.2 IsSquare.one
+    · exact hm1
   let t' : (ZMod (d.p * d.q))ˣ := e.symm ((e a).1 * (e t).1⁻¹, (e t).2)
-  have ht'_crt : e t' = ((e a).1 * (e t).1⁻¹, (e t).2) := e.apply_symm_apply _
-  have hp : legendreSym d.p (t'.val.val : ℤ) = -legendreSym d.p (t.val.val : ℤ) := by
-    rw [legendreSym_crt_fst d.p d.q hcop t', ht'_crt,
-      legendreSym_unit_mul_of_not_isSquare d.p d.two_lt_p hacrt.1,
-      legendreSym_unit_inv d.p (by have := d.two_lt_p; omega) (e t).1,
-      legendreSym_crt_fst d.p d.q hcop t]
-  have hq : legendreSym d.q (t'.val.val : ℤ) = legendreSym d.q (t.val.val : ℤ) := by
-    rw [legendreSym_crt_snd d.p d.q hcop t', ht'_crt, legendreSym_crt_snd d.p d.q hcop t]
-  rw [jacobiSymbol, jacobiSymbol, hp, hq]
-  ring
+  let s : (ZMod (d.p * d.q))ˣ := e.symm (1, (e t).2)
+  have hmul : t' * t = η * (s * s) := e.injective <| by
+    simp only [map_mul, t', η, s, e.apply_symm_apply]
+    exact Prod.ext (by simp) (by simp)
+  have hjac : jacobiSymbol d.p d.q t' * jacobiSymbol d.p d.q t = -1 := by
+    rw [← jacobiSymbol_mul, hmul, jacobiSymbol_mul, hη,
+      jacobiSymbol_eq_one_of_isSquare d.p d.q ⟨s, rfl⟩, mul_one]
+  change jacobiSymbol d.p d.q t' = -jacobiSymbol d.p d.q t
+  rcases jacobiSymbol_cases d.p d.q t' with h1 | h1 <;>
+    rcases jacobiSymbol_cases d.p d.q t with h2 | h2 <;>
+    simp [h1, h2] at hjac ⊢
 
 private theorem encryptBit_qnr_crt_swap (d : ModulusDesc) (a t : (ZMod (d.p * d.q))ˣ) :
     let hcop := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
@@ -863,8 +737,7 @@ theorem idealEncryptBit_eq_of_mem_positiveNonresidues (d : ModulusDesc)
       left_inv := fun t => Subtype.ext (hswap_inv t.val)
       right_inv := fun t => Subtype.ext (hswap_inv t.val) }
   unfold idealEncryptBit
-  rw [← Probability.PMF.uniformOfFintype_map_equiv eqv, PMF.map_comp]
-  congr 1; funext t
+  relabel_uniform eqv with t
   exact (encryptBit_qnr_crt_swap d a t.val).symm
 
 end Cslib.Crypto.CocksIBE
