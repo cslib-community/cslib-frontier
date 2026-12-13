@@ -21,7 +21,8 @@ register_result "chen-et-al-gap-mcsp-ac0-oracle-lower-bound" where
   sources := [
     { paper := ChenHiraharaOliveiraPichRajgopalSanthanam2020,
       theorem := "Theorem 52",
-      locator := "ITCS 2020, Section 5.2.1, pp. 70:34–70:37; Definition 11, p. 70:12" }
+      locator := "ITCS 2020 (LIPIcs 151, art. 70), Section 2.1 p. 70:11, Definition 11 p. 70:12, \
+        and Section 5.2.1 pp. 70:34–70:37" }
   ]
   theorems := [Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size,
     Cslib.GapMCSP.exists_eventually_two_pow_sq_lt_eight_mul_size_modOracle]
@@ -48,15 +49,17 @@ register_result "chen-et-al-gap-mcsp-ac0-oracle-lower-bound" where
     Braverman's theorem on the event that the canonical decision tree is deep, in place of \
     Lemmas 54 and 55, which only enlarges c. Not claimed by this entry: Lemmas 54 and 55, \
     Theorem 18 and Corollary 19."
-  review := .recorded
-  reviewNote := "Outside-authoring-fleet agent source check by coordinator-codex-21e9f5b9 of both \
-    theorems against the ITCS 2020 version (LIPIcs 151, article 70), Section 5.2.1, Theorem 52 \
-    with its proof from p. 70:34, opening the promise sets and comparing the gate model and the \
-    one-language specialization, at dcb277c5c, in \
-    https://github.com/cslib-community/cslib-frontier/pull/10907#pullrequestreview-6183326573. \
-    The rejecting hypothesis was changed after that check, from GapMCSP.noSet (· ^ (2 * c)) to \
-    the functions with no circuit over all gates of fan-in two; the changed statement has no \
-    recorded source check yet."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit by reviewer-t1-1c-shard5 on 2026-12-11 at \
+    commit 6234d7e3c2 (not human review). Re-audited both theorems after the rejecting-hypothesis \
+    change to computableFunctions (fullInterpretation (k := 2)) n (n ^ (2 * c)), confirming \
+    disjointness from yesSet (· ^ c) and strict strengthening over both fan-in-2 Circuit[s] and \
+    De Morgan GapMCSP, against ChenHiraharaOliveiraPichRajgopalSanthanam2020 ITCS 2020 LIPIcs \
+    151 art. 70 (\
+    https://drops.dagstuhl.de/storage/00lipics/lipics-vol151-itcs2020/LIPIcs.ITCS.2020.70/LIPIcs.ITCS.2020.70.pdf, \
+    SHA-256 84b1d6b3): §2.1 p. 70:11, §2.5 Def. 11 p. 70:12, and §5.2.1 Thm 52 pp. 70:34–70:37. \
+    Builds on prior outside-fleet check at commit dcb277c5c in \
+    https://github.com/cslib-community/cslib-frontier/pull/10907#pullrequestreview-6183326573."
 
 register_result "chen-et-al-shrinkage-of-compositions-with-decision-trees" where
   title := "Chen–Hirahara–Oliveira–Pich–Rajgopal–Santhanam: any function of shallow decision \

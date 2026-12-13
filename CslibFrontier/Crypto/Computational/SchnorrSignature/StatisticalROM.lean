@@ -128,7 +128,7 @@ theorem exists_closeTo_wordEufCmaGame_schnorrNativeROMScheme
     (description : ℕ → F.Desc)
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
     (width : ℕ → ℕ)
-    {program : ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)}
+    {program : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hprogram : IsOraclePPT (encProd encBits encBits) program) :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ),

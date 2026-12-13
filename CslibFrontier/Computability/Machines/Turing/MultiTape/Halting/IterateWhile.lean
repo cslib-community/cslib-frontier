@@ -12,12 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhileLayout
--- `import all` avoids modifying the `Internal.KernelComp` hub while unfolding unexposed
--- `Turing.MultiTapeTM.comp`.
-import all CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelComp
--- `import all` reads the private `IterateWhile.transformsTapes_{load,emit,clearCur,onWords_step}`
--- lemmas from `Internal.KernelIterateWhile` without modifying that vendored hub.
-import all CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelIterateWhile
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelComp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelIterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes.Run

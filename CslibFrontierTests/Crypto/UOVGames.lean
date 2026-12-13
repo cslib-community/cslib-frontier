@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Protocols.UOV.Attacks
 import CslibFrontier.Crypto.Protocols.UOV.BlockKey
 import CslibFrontier.Crypto.Protocols.UOV.Field
 import CslibFrontier.Crypto.Protocols.UOV.Games
+import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField.Native
 import Mathlib.Algebra.Field.ZMod
 
 set_option linter.privateModule false
@@ -331,11 +332,12 @@ end CslibFrontierTests.Crypto.UOVBlockKey
 end
 
 /-!
-## UOV concrete-field encoding clients
+## UOV concrete-field encoding and executable `GF(256)` clients
 
-Checks both UOV quotient relations and the source's low-nibble-first packing. The root and pair
-checks are convention-sensitive: reversing the coefficient order maps `X` to a different bit, while
-reversing the element order maps `0x12` to `0x21`.
+Checks both UOV quotient relations, the source's low-nibble-first packing, and the wiring between
+`UOV.F256` (`UOV.f256EquivByte`) and the shared executable `Cslib.GF256` byte layer and retained
+native compilers. The root and pair checks are convention-sensitive: reversing the coefficient
+order maps `X` to a different bit, while reversing the element order maps `0x12` to `0x21`.
 -/
 
 namespace CslibFrontierTests.Crypto.UOVField
@@ -358,5 +360,135 @@ example :
 example :
     (f16PairEquivByte (AdjoinRoot.root (leastIrreducible 4), 1)).val = 0x12 := by
   rw [val_f16PairEquivByte, val_f16EquivNibble_root, val_f16EquivNibble_one]
+
+/-! ### Shared executable `Cslib.GF256` client for `UOV.F256` -/
+
+private def rawRoot : GF256.Byte := ⟨0x02, by decide⟩
+
+private def rawZero : GF256.Byte := ⟨0x00, by decide⟩
+
+private def rawSampleA : GF256.Byte := ⟨0xa5, by decide⟩
+
+private def rawSampleB : GF256.Byte := ⟨0x53, by decide⟩
+
+-- UOV's `f256EquivByte` is definitionally identical to `GF256.equivBinaryField`, and its inverse
+-- is definitionally `GF256.field`.
+example : f256EquivByte = GF256.equivBinaryField := rfl
+
+example (b : GF256.Byte) : f256EquivByte.symm b = GF256.field b := rfl
+
+-- Canonical eight-bit codec round-trips for a nontrivial UOV byte.
+example : GF256.ofBits (GF256.bits rawSampleA) = rawSampleA ∧
+    (GF256.bits rawSampleA).length = 8 :=
+  ⟨GF256.ofBits_bits rawSampleA, GF256.length_bits rawSampleA⟩
+
+-- Total zero boundaries for executable inversion and division, plus exact field refinement.
+private theorem field_rawZero : GF256.field rawZero = 0 := by
+  have h : (f256EquivByte (0 : F256)).val = 0 := by
+    simpa only [polyOfCode_zero, map_zero] using
+      val_f256EquivByte_mk_polyOfCode (c := 0) (by decide)
+  exact f256EquivByte.symm_apply_eq.mpr (Fin.ext h).symm
+
+private theorem field_oneByte : GF256.field ⟨0x01, by decide⟩ = 1 := by
+  have h : (f256EquivByte (1 : F256)).val = 1 := by
+    simpa only [polyOfCode_one, map_one] using
+      val_f256EquivByte_mk_polyOfCode (c := 1) (by decide)
+  exact f256EquivByte.symm_apply_eq.mpr (Fin.ext h).symm
+
+example : GF256.inv rawZero = rawZero ∧ GF256.div (rawSampleA, rawZero) = rawZero := by
+  refine ⟨GF256.equivBinaryField.symm.injective ?_, GF256.equivBinaryField.symm.injective ?_⟩
+  · change GF256.field (GF256.inv rawZero) = GF256.field rawZero
+    rw [GF256.field_inv, field_rawZero, inv_zero]
+  · change GF256.field (GF256.div (rawSampleA, rawZero)) = GF256.field rawZero
+    rw [GF256.field_div, field_rawZero, div_zero]
+
+example : f256EquivByte.symm (GF256.inv rawZero) = (f256EquivByte.symm rawZero)⁻¹ ∧
+    f256EquivByte.symm (GF256.div (rawSampleA, rawZero)) =
+      f256EquivByte.symm rawSampleA / f256EquivByte.symm rawZero :=
+  ⟨GF256.field_inv rawZero, GF256.field_div (rawSampleA, rawZero)⟩
+
+-- Concrete `UOV.F256` arithmetic via `GF256.add`, `GF256.mul`, `GF256.inv`, `GF256.div`, and
+-- `GF256.pow`, including `0x02⁻¹ = 0x8d`, multiplicative division round-trip, and `X ^ 8 = 0x1b`.
+example : GF256.add (rawSampleA, rawSampleB) = ⟨0xf6, by decide⟩ ∧
+    GF256.mul (rawRoot, ⟨0x8d, by decide⟩) = ⟨0x01, by decide⟩ ∧
+    GF256.pow (rawRoot, 8) = ⟨0x1b, by decide⟩ := by
+  decide
+
+example : GF256.inv rawRoot = ⟨0x8d, by decide⟩ ∧
+    GF256.div (GF256.mul (rawSampleA, rawSampleB), rawSampleB) = rawSampleA := by
+  refine ⟨GF256.equivBinaryField.symm.injective ?_, GF256.equivBinaryField.symm.injective ?_⟩
+  · change GF256.field (GF256.inv rawRoot) = GF256.field ⟨0x8d, by decide⟩
+    have hmul : GF256.field rawRoot * GF256.field ⟨0x8d, by decide⟩ = 1 := by
+      rw [← GF256.field_mul (rawRoot, ⟨0x8d, by decide⟩),
+        show GF256.mul (rawRoot, ⟨0x8d, by decide⟩) = ⟨0x01, by decide⟩ by decide, field_oneByte]
+    rw [GF256.field_inv]
+    exact inv_eq_of_mul_eq_one_right hmul
+  · change GF256.field (GF256.div (GF256.mul (rawSampleA, rawSampleB), rawSampleB)) =
+      GF256.field rawSampleA
+    have hne : GF256.field rawSampleB ≠ 0 := by
+      intro hz
+      have hEq : rawSampleB = rawZero :=
+        GF256.equivBinaryField.symm.injective (hz.trans field_rawZero.symm)
+      exact absurd hEq (by decide)
+    rw [GF256.field_div, GF256.field_mul, mul_div_cancel_right₀ _ hne]
+
+-- Retained native binary compilers (`add`, `mul`, `div`) compute `UOV.F256` operations in 41
+-- steps and zero workspace with semantic refinement to `UOV.F256`.
+example :
+    GF256.Native.addCompiler.table.toTM.ComputesInTimeAndSpace
+        (GF256.pairEncoding (rawSampleA, rawSampleB))
+        (GF256.encoding (GF256.add (rawSampleA, rawSampleB))) 41 0 ∧
+      f256EquivByte.symm (GF256.add (rawSampleA, rawSampleB)) =
+        f256EquivByte.symm rawSampleA + f256EquivByte.symm rawSampleB :=
+  ⟨GF256.Native.addCompiler.computesInTimeAndSpace _, GF256.field_add (rawSampleA, rawSampleB)⟩
+
+example :
+    GF256.Native.mulCompiler.table.toTM.ComputesInTimeAndSpace
+        (GF256.pairEncoding (rawSampleA, rawSampleB))
+        (GF256.encoding (GF256.mul (rawSampleA, rawSampleB))) 41 0 ∧
+      f256EquivByte.symm (GF256.mul (rawSampleA, rawSampleB)) =
+        f256EquivByte.symm rawSampleA * f256EquivByte.symm rawSampleB :=
+  ⟨GF256.Native.mulCompiler.computesInTimeAndSpace _, GF256.field_mul (rawSampleA, rawSampleB)⟩
+
+example :
+    GF256.Native.divCompiler.table.toTM.ComputesInTimeAndSpace
+        (GF256.pairEncoding (rawSampleA, rawSampleB))
+        (GF256.encoding (GF256.div (rawSampleA, rawSampleB))) 41 0 ∧
+      f256EquivByte.symm (GF256.div (rawSampleA, rawSampleB)) =
+        f256EquivByte.symm rawSampleA / f256EquivByte.symm rawSampleB :=
+  ⟨GF256.Native.divCompiler.computesInTimeAndSpace _, GF256.field_div (rawSampleA, rawSampleB)⟩
+
+-- Retained unary inversion compiler on UOV's generator `X` (`0x02`), with exact 25/0 clock/space
+-- bounds and semantic refinement to `UOV.F256`.
+example :
+    GF256.Native.invCompiler.table.toTM.ComputesInTimeAndSpace
+        (GF256.encoding rawRoot) (GF256.encoding (GF256.inv rawRoot)) 25 0 ∧
+      f256EquivByte.symm (GF256.inv rawRoot) = (f256EquivByte.symm rawRoot)⁻¹ := by
+  have hres := GF256.Native.invCompiler_resourceBounds.1 rawRoot
+  refine ⟨?_, GF256.field_inv rawRoot⟩
+  simpa only [hres.1, hres.2] using GF256.Native.invCompiler.computesInTimeAndSpace rawRoot
+
+-- Retained streaming exponentiation compiler on UOV's generator `X` (`0x02`), with exact
+-- `2 * len + 10 / 0` bounds and semantic refinement to `UOV.F256`.
+example (exponent : ℕ) :
+    GF256.Native.powCompiler.table.toTM.ComputesInTimeAndSpace
+        (GF256.powEncoding (rawRoot, exponent))
+        (GF256.encoding (GF256.pow (rawRoot, exponent)))
+        (2 * (GF256.powEncoding (rawRoot, exponent)).length + 10) 0 ∧
+      f256EquivByte.symm (GF256.pow (rawRoot, exponent)) =
+        (f256EquivByte.symm rawRoot) ^ exponent := by
+  have hres := GF256.Native.powCompiler_resourceBounds.1 (rawRoot, exponent)
+  refine ⟨?_, GF256.field_pow (rawRoot, exponent)⟩
+  simpa only [hres.1, hres.2] using
+    GF256.Native.powCompiler.computesInTimeAndSpace (rawRoot, exponent)
+
+-- Derived asymptotic polynomial-time certificates for `GF256` operations over `UOV.F256` bytes.
+example :
+    Turing.MultiTapeTM.ComputableInPolyTime GF256.mul GF256.pairEncoding GF256.encoding ∧
+      Turing.MultiTapeTM.ComputableInPolyTime GF256.inv GF256.encoding GF256.encoding ∧
+      Turing.MultiTapeTM.ComputableInPolyTime GF256.pow GF256.powEncoding GF256.encoding :=
+  ⟨GF256.Native.computableInPolyTime_binary GF256.mul,
+    GF256.Native.computableInPolyTime_unary GF256.inv,
+    GF256.Native.computableInPolyTime_pow⟩
 
 end CslibFrontierTests.Crypto.UOVField

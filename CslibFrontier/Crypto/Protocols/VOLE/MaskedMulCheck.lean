@@ -301,7 +301,7 @@ private theorem maskedMulCheck_eval_run (left right output : ι → Fin n) (w : 
     (voleWorld F (n + 1)).eval ((maskedMulCheck left right output).run () w) =
       ((voleWorld F (n + 1)).eval
         ((qsMaskedCheck 2 (maskedMulCheckConstraints left right output)).run () w)).map
-        fun (t, out, res) => (qsTranscriptToMasked t, out, res) := by
+        fun r => ⟨qsTranscriptToMasked r.transcript, r.output, r.result⟩ := by
   simp only [voleWorld_eval, Reduction.run, Verifier.execute, maskedMulCheck_output,
     qsMaskedCheck_output, PMF.map_bind, pmf_norm, interp_norm]
   congr 1 with c : 1
@@ -330,7 +330,7 @@ theorem maskedMulCheckView_eq_run (left right output : ι → Fin n) (w : Fin n 
       (voleWorld F (n + 1)).eval do
         let receiver ← ProbOracleComp.query (.inr ())
         let result ← (maskedMulCheck left right output).run () w
-        return (receiver, result.1) := by
+        return (receiver, result.transcript) := by
   simp only [maskedMulCheckView, qsMaskedCheckView, voleWorld_eval, Reduction.run,
     Verifier.execute, maskedMulCheck_output, qsMaskedCheck_output, PMF.map_bind, pmf_norm,
     interp_norm]

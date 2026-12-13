@@ -128,7 +128,7 @@ noncomputable def handler (H : Hash) (request : Unit × List Bool) : StateT Unit
   simp [padReply]
 
 /-- Make one classical query, read at most two reply bits, and pad the returned word. -/
-@[expose] def caller (request : List Bool) : WordOracleComp Unit (List Bool) :=
+@[expose] def caller (request : List Bool) : FunctionOracleComp Unit (List Bool) :=
   padReply <$> (List.take 2 <$> ProbOracleComp.query ((), request))
 
 theorem caller_isOraclePPTOn : IsOraclePPTOn encBits encBits caller := by

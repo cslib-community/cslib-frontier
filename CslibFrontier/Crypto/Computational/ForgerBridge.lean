@@ -14,10 +14,10 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 /-!
 # Shared word-forger adapter and state-simulation bridge
 
-Word-level cryptographic games run a `Forger` against a stateful word oracle (`StateT σ ProbComp`),
-whereas typed forgery experiments (`forgeExperiment`) run a `ProbOracleComp` adversary via
-`ProbOracleComp.runLogWith` against a logging signer. This module provides the shared word-forger
-adapter `Forger.toTyped` and the representation-polymorphic simulation lemma
+Word-level cryptographic games run a `Forger` against a stateful function oracle
+(`StateT σ ProbComp`), whereas typed forgery experiments (`forgeExperiment`) run a `ProbOracleComp`
+adversary via `ProbOracleComp.runLogWith` against a logging signer. This module provides the shared
+word-forger adapter `Forger.toTyped` and the representation-polymorphic simulation lemma
 `Forger.eval_runLogWith_rename_state` consumed by both `MAC` and `Signature/Bridge`.
 
 ## Main definitions
@@ -27,9 +27,9 @@ adapter `Forger.toTyped` and the representation-polymorphic simulation lemma
 
 ## Main results
 
-* `Cslib.Crypto.Forger.eval_runLogWith_rename_state`: running a word oracle program with renamed
+* `Cslib.Crypto.Forger.eval_runLogWith_rename_state`: running a function oracle program with renamed
   requests against a logging signer, and mapping the log by `represent`, has the same distribution
-  as running it against the word oracle whose state is `represent log` whenever each oracle step
+  as running it against the function oracle whose state is `represent log` whenever each oracle step
   agrees under `represent`.
 -/
 
@@ -51,9 +51,9 @@ def Forger.toTyped (adversary : Forger) (n : ℕ) :
       (adversary n pk)
 
 /-- Running a word forger with renamed requests against a logging signer, and mapping the log by
-`represent`, is running it against the word oracle whose state is `represent log` whenever each
+`represent`, is running it against the function oracle whose state is `represent log` whenever each
 oracle call agrees under `represent`. -/
-theorem Forger.eval_runLogWith_rename_state {Q σ α : Type} (program : WordOracleComp Unit α)
+theorem Forger.eval_runLogWith_rename_state {Q σ α : Type} (program : FunctionOracleComp Unit α)
     (decode : List Bool → Q) (signer : List (Q × List Bool) → Q → Option (ProbComp (List Bool)))
     (oracle : Unit × List Bool → StateT σ ProbComp (List Bool))
     (represent : List (Q × List Bool) → σ)

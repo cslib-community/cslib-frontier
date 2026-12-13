@@ -75,8 +75,8 @@ here.
   of the oracle is not in `P` relative to the extension.
 * `Cslib.Complexity.exists_not_NPWithOracle_subset_PWithOracle_extension`: relative to them, `NP`
   with the oracle is not contained in `P` with the extension.
-* `Cslib.Complexity.exists_unaryLengthLanguage_notMem_PWithWordOracle_valueOracle`,
-  `Cslib.Complexity.exists_not_NPWithOracle_subset_PWithWordOracle_valueOracle`: the same two
+* `Cslib.Complexity.exists_unaryLengthLanguage_notMem_PWithFunctionOracle_valueOracle`,
+  `Cslib.Complexity.exists_not_NPWithOracle_subset_PWithFunctionOracle_valueOracle`: the same two
   statements when each request receives the whole value at a point.
 * `Cslib.Complexity.exists_not_RPWithOracle_subset_PWithOracle_extension`: some oracle language and
   extension of it are such that `RP` with the oracle is not contained in `P` with the extension.
@@ -447,20 +447,21 @@ language `A` and an extension oracle `E` of `A`, of degree at most two in each v
 under every naming of the finite fields the unary length language of `A` is not decided in
 polynomial time even when each request receives the whole value of the extension at a point
 (`Cslib.Complexity.ExtensionOracle.valueOracle`). -/
-theorem exists_unaryLengthLanguage_notMem_PWithWordOracle_valueOracle :
+theorem exists_unaryLengthLanguage_notMem_PWithFunctionOracle_valueOracle :
     ∃ (A : Set (List Bool)) (E : ExtensionOracle A 2),
-      ∀ ν : FieldNaming, unaryLengthLanguage A ∉ PWithWordOracle (E.valueOracle ν) encBits := by
+      ∀ ν : FieldNaming, unaryLengthLanguage A ∉ PWithFunctionOracle (E.valueOracle ν) encBits := by
   obtain ⟨A, E, h⟩ := exists_unaryLengthLanguage_notMem_PWithOracle_extension
-  exact ⟨A, E, fun ν hP => h ν (E.PWithWordOracle_valueOracle_subset ν encBits hP)⟩
+  exact ⟨A, E, fun ν hP => h ν (E.PWithFunctionOracle_valueOracle_subset ν encBits hP)⟩
 
 /-- **Aaronson–Wigderson, Theorem 5.3, with whole values** [AaronsonWigderson2009]: there are an
 oracle language `A` and an extension oracle `E` of `A`, of degree at most two in each variable,
 such that under every naming of the finite fields `NP` relative to `A` is not contained in
 polynomial time with the whole values of the extension. -/
-theorem exists_not_NPWithOracle_subset_PWithWordOracle_valueOracle :
+theorem exists_not_NPWithOracle_subset_PWithFunctionOracle_valueOracle :
     ∃ (A : Set (List Bool)) (E : ExtensionOracle A 2),
-      ∀ ν : FieldNaming, ¬NPWithOracle A encBits ⊆ PWithWordOracle (E.valueOracle ν) encBits := by
-  obtain ⟨A, E, h⟩ := exists_unaryLengthLanguage_notMem_PWithWordOracle_valueOracle
+      ∀ ν : FieldNaming,
+        ¬NPWithOracle A encBits ⊆ PWithFunctionOracle (E.valueOracle ν) encBits := by
+  obtain ⟨A, E, h⟩ := exists_unaryLengthLanguage_notMem_PWithFunctionOracle_valueOracle
   exact ⟨A, E, fun ν hsub => h ν (hsub (unaryLengthLanguage_mem_NPWithOracle A))⟩
 
 open Classical in
@@ -488,7 +489,7 @@ that under every naming of the finite fields `RP` relative to `A` is not contain
 to the language of `E`. So the inclusion `RP ⊆ P` does not algebrize. The separation also holds when
 each request receives the whole value at a point, since polynomial time with whole values is
 contained in `P` relative to the language
-(`Cslib.Complexity.ExtensionOracle.PWithWordOracle_valueOracle_subset`). -/
+(`Cslib.Complexity.ExtensionOracle.PWithFunctionOracle_valueOracle_subset`). -/
 theorem exists_not_RPWithOracle_subset_PWithOracle_extension :
     ∃ (A : Set (List Bool)) (E : ExtensionOracle A 2),
       ∀ ν : FieldNaming, ¬RPWithOracle A encBits ⊆ PWithOracle (E.language ν) encBits := by

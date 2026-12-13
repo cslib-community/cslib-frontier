@@ -46,6 +46,8 @@ at least `512` distinct crossing wires (`mcspSquare_32_crossing_cut`).
 
 * `Cslib.MCSP.CommunicationCut.card_mask_side`: every mask `mask r h` splits the `2 ^ (r + s + 1)`
   truth-table positions into two balanced halves of size `2 ^ (r + s)`.
+* `Cslib.MCSP.CommunicationCut.exists_translated_equality_restrictions`: simultaneous equality
+  embeddings across a finite family of prescribed suffix flips via one common selector.
 * `Cslib.MCSP.CommunicationCut.exists_equality_restriction`: equality embedding across a good
   balanced selector cut.
 * `Cslib.MCSP.CommunicationCut.mcspSquare_32_equality_cut`: `512`-bit equality cut at `m = 32`.
@@ -253,21 +255,6 @@ private theorem separates_of_notMem_badSelectors {selector : BooleanFunction s}
     simp only [badMasks, ite_eq_right hfg, Finset.mem_filter, Finset.mem_univ, true_and]
     exact hResult
 
-private theorem exists_notMem_badSelectors
-    (gap : 2 ^ r + 2 ^ r + descriptionBitBound (r + (s + 1)) < 2 ^ s) :
-    ∃ h : BooleanFunction s, h ∉ badSelectors r s := by
-  classical
-  let bad := badSelectors r s
-  have huniv : (Finset.univ : Finset (BooleanFunction s)).card = 2 ^ 2 ^ s := by
-    rw [Finset.card_univ, card_functions]
-  have hlt : bad.card < (Finset.univ : Finset (BooleanFunction s)).card := by
-    rw [huniv]
-    exact (card_badSelectors_le r s).trans_lt (Nat.pow_lt_pow_right (by decide) gap)
-  by_contra! hall
-  have heq : bad = Finset.univ := Finset.eq_univ_of_forall hall
-  rw [heq] at hlt
-  exact (lt_irrefl _ hlt)
-
 /-- Evaluation of `mcspSquare` on the splice of two prefix probes across `mask r h`. -/
 noncomputable def mixedTest (h : BooleanFunction s) (f g : BooleanFunction r) : Bool :=
   mcspSquare (r + (s + 1)) (splice (mask r h) (probe s f) (probe s g))
@@ -284,13 +271,38 @@ private theorem equality_restriction_of_notMem_badSelectors {h : BooleanFunction
     rw [mixedTest, splice_self]
     exact accepted _
 
+/-- Original simultaneous equality packing. Accepted prefix probes and a `|T|`-scaled counting
+gap yield one common selector translating every prescribed suffix flip in `T` into an equality
+cut. -/
+theorem exists_translated_equality_restrictions
+    (accepted : ∀ f : BooleanFunction r, mcspSquare (r + (s + 1)) (probe s f) = true)
+    (T : Finset (BooleanFunction s))
+    (gap : T.card * 2 ^ (2 ^ r + 2 ^ r + descriptionBitBound (r + (s + 1))) < 2 ^ 2 ^ s) :
+    ∃ h : BooleanFunction s, ∀ t ∈ T, ∀ f g : BooleanFunction r,
+      mixedTest (fun x => h x ^^ t x) f g = true ↔ f = g := by
+  classical
+  let shift (t h : BooleanFunction s) := fun x => h x ^^ t x
+  let avoid (t : BooleanFunction s) := (badSelectors r s).image (shift t)
+  have hcard : (T.biUnion avoid).card <
+      (Finset.univ : Finset (BooleanFunction s)).card := by
+    rw [Finset.card_univ, card_functions]
+    exact (Finset.card_biUnion_le_card_mul T avoid _ fun _ _ =>
+      Finset.card_image_le.trans (card_badSelectors_le r s)).trans_lt gap
+  obtain ⟨h, _, hh⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard
+  refine ⟨h, fun t ht => equality_restriction_of_notMem_badSelectors accepted ?_⟩
+  intro hbad
+  refine hh (Finset.mem_biUnion.mpr ⟨t, ht, Finset.mem_image.mpr ⟨shift t h, hbad, ?_⟩⟩)
+  funext x
+  simp [shift]
+
 /-- Accepted prefix probes and a counting gap suffice to embed equality across the cut. -/
 theorem exists_equality_restriction_of_accepted
     (accepted : ∀ f : BooleanFunction r, mcspSquare (r + (s + 1)) (probe s f) = true)
     (gap : 2 ^ r + 2 ^ r + descriptionBitBound (r + (s + 1)) < 2 ^ s) :
     ∃ h : BooleanFunction s, ∀ f g : BooleanFunction r, mixedTest h f g = true ↔ f = g := by
-  obtain ⟨h, hGood⟩ := exists_notMem_badSelectors gap
-  exact ⟨h, equality_restriction_of_notMem_badSelectors accepted hGood⟩
+  obtain ⟨h, hh⟩ := exists_translated_equality_restrictions accepted {fun _ => false}
+    (by simpa using Nat.pow_lt_pow_right (by decide : 1 < 2) gap)
+  exact ⟨h, by simpa using hh _ (Finset.mem_singleton_self _)⟩
 
 /-- Exact equality on `2^r` bits embeds in MCSP across a balanced partition. -/
 theorem exists_equality_restriction
@@ -419,6 +431,34 @@ theorem mcspSquare_32_equality_cut :
   exact exists_equality_restriction_of_accepted
     (r := 9) (s := 22) (fun f => probe_is_accepted_shannon (k := 2) (d := 7) f (by decide))
     (by decide)
+
+/-! ### Non-vacuity check in the multi-cut regime (`m = 32`, `|T| = 2`) -/
+
+private example :
+    ∃ h : BooleanFunction 22,
+      (∀ f g : BooleanFunction 9, mixedTest h f g = true ↔ f = g) ∧
+      (∀ f g : BooleanFunction 9,
+        mixedTest (fun x => h x ^^ x 0) f g = true ↔ f = g) ∧
+      mask 9 h ≠ mask 9 (fun x => h x ^^ x 0) ∧
+      mask 9 h ≠ fun i => !(mask 9 (fun x => h x ^^ x 0) i) := by
+  classical
+  let t₀ : BooleanFunction 22 := fun _ => false
+  let t₁ : BooleanFunction 22 := fun x => x 0
+  have ht : t₀ ≠ t₁ := fun h => Bool.false_ne_true (congrFun h (fun _ => true))
+  have hgap : ({t₀, t₁} : Finset (BooleanFunction 22)).card *
+      2 ^ (2 ^ 9 + 2 ^ 9 + descriptionBitBound (9 + (22 + 1))) < 2 ^ 2 ^ 22 := by
+    rw [Finset.card_pair ht, ← pow_succ']
+    exact Nat.pow_lt_pow_right (by decide) (by decide)
+  obtain ⟨h, hh⟩ := exists_translated_equality_restrictions
+    (r := 9) (s := 22) (fun f => probe_is_accepted_shannon (k := 2) (d := 7) f (by decide))
+    {t₀, t₁} hgap
+  refine ⟨h, by simpa [t₀] using hh t₀ (by simp), hh t₁ (by simp), ?_, ?_⟩
+  · intro hEq
+    have hpos := congrFun hEq (position (fun _ => false) false (fun _ => true))
+    simp [mask_at_position] at hpos
+  · intro hComp
+    have hpos := congrFun hComp (position (fun _ => false) false (fun _ => false))
+    simp [mask_at_position] at hpos
 
 /-- Every gate placement for an arity-32 `mcspSquare` circuit has at least 512 crossing wires
 on the separating balanced cut. -/

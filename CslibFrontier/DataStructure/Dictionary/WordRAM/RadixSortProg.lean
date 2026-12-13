@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Memory.TripleFrame
-import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
@@ -21,7 +20,6 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
-import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.Ring
 
 /-!
@@ -58,6 +56,9 @@ with `Realizes .exact` (`work = 0`) and `Memory.FramedTriple` guarantees.
 * `Cslib.DataStructure.Dictionary.WordRAM.hasAdjDupProg_framedTriple`,
   `Cslib.DataStructure.Dictionary.WordRAM.realizes_hasAdjDupProg`: framed triple and exact
   realization for `hasAdjDupProg`.
+* `Cslib.DataStructure.Dictionary.WordRAM.RadixSortValid.bounds`,
+  `Cslib.DataStructure.Dictionary.WordRAM.RadixSortValid.of_frontier`: region end bounds and
+  frontier-preservation transport for `RadixSortValid`.
 -/
 
 public section
@@ -449,7 +450,8 @@ private theorem RadixSortValid.disj_ico {w : ℕ} {e : RadixSortEnv} {s : Memory
     by simpa only [RadixSortEnv.valsReg, RadixSortEnv.cntReg, RadixSortEnv.reg, hvB, ↓reduceIte,
       hw, hcw] using hdj.2.2.2.2.2.2.2.2.1⟩
 
-private theorem RadixSortValid.bounds {w : ℕ} {e : RadixSortEnv} {s : Memory.State}
+/-- Region end-address bounds for every buffer in a valid `RadixSortEnv` state. -/
+theorem RadixSortValid.bounds {w : ℕ} {e : RadixSortEnv} {s : Memory.State}
     (hv : RadixSortValid w e s) :
     e.keysBase + packedWords e.len e.keyBits w ≤ s.frontier ∧
     e.tmpKeysBase + packedWords e.len e.keyBits w ≤ s.frontier ∧
@@ -475,7 +477,8 @@ private theorem RadixSortValid.bounds {w : ℕ} {e : RadixSortEnv} {s : Memory.S
       exact Or.inl (Or.inr h)),
     ico_add_le_of_subset (hv.cntWords_eq ▸ by simp [packedWords]) (fun _ h => Or.inr h) hv.work_lt⟩
 
-private theorem RadixSortValid.of_frontier {w : ℕ} {e : RadixSortEnv} {s t : Memory.State}
+/-- Transport `RadixSortValid` across an unchanged memory frontier. -/
+theorem RadixSortValid.of_frontier {w : ℕ} {e : RadixSortEnv} {s t : Memory.State}
     (hv : RadixSortValid w e s) (hfr : t.frontier = s.frontier) : RadixSortValid w e t :=
   { hv with work_lt := fun a ha => hfr ▸ hv.work_lt a ha }
 

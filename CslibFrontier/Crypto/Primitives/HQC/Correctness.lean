@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.HQC.PKE
+import CslibFrontier.Crypto.Protocols.PKE.ExplicitCoin.Correctness
 import CslibFrontier.Languages.Probabilistic.Expect
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.ToReal
 
 /-!
 # Ideal HQC decryption-failure correctness
@@ -178,10 +178,12 @@ theorem pkeMsgFailProb_le_fullNoiseFailProb (P : PKEParams)
     (hcorrect : DecoderCorrects P encode decode) (h x y : RingWord P) (m : PKEMessage P) :
     (toExplicitCoinPKE P encode decode).msgFailProb (expandedPublicKey P h x y) y m ≤
       pkeFullNoiseFailProb P x y := by
-  rw [ExplicitCoinPKE.msgFailProb, pkeFullNoiseFailProb]
-  exact PMF.toOuterMeasure_toReal_mono _ fun coins hfail =>
-    pkeFullNoiseFailure_of_decrypt_ne P encode decode hcorrect h x y m coins fun hd =>
-      hfail (congrArg some hd)
+  rw [pkeFullNoiseFailProb]
+  apply ExplicitCoinPKE.msgFailProb_le_event
+  intro coins hfail
+  apply pkeFullNoiseFailure_of_decrypt_ne P encode decode hcorrect h x y m coins
+  intro hdecrypt
+  exact hfail (congrArg some hdecrypt)
 
 /-- For an honestly formed expanded key, the worst-message failure probability is bounded by the
 same message-independent source noise event. -/
@@ -190,8 +192,9 @@ theorem pkeKeyPairMaxFailProb_le_fullNoiseFailProb (P : PKEParams)
     (hcorrect : DecoderCorrects P encode decode) (h x y : RingWord P) :
     (toExplicitCoinPKE P encode decode).keyPairMaxFailProb (expandedPublicKey P h x y) y ≤
       pkeFullNoiseFailProb P x y := by
-  rw [ExplicitCoinPKE.keyPairMaxFailProb, Finset.sup'_le_iff]
-  exact fun m _ => pkeMsgFailProb_le_fullNoiseFailProb P encode decode hcorrect h x y m
+  apply ExplicitCoinPKE.keyPairMaxFailProb_le_of_msgFailProb_le
+  intro m
+  exact pkeMsgFailProb_le_fullNoiseFailProb P encode decode hcorrect h x y m
 
 /-- Averaging the worst-message failure probability over ideal key generation is bounded by the
 ideal full-noise failure mass. This preserves Definition 6.2.1's expectation over keys. -/
@@ -225,12 +228,11 @@ theorem pkeDeltaCorrect_fullNoiseFailureProbability (P : PKEParams)
     (encode : PKEMessage P → Codeword P) (decode : Codeword P → PKEMessage P)
     (hcorrect : DecoderCorrects P encode decode) :
     (toExplicitCoinPKE P encode decode).DeltaCorrect (pkeFullNoiseFailureProbability P) := by
-  unfold ExplicitCoinPKE.DeltaCorrect
-  change ((pkeKeyGen P).expect (fun keys => ENNReal.ofReal
-    ((toExplicitCoinPKE P encode decode).keyPairMaxFailProb keys.1 keys.2))).toReal ≤ _
   rw [pkeFullNoiseFailureProbability_eq_toReal_mass]
-  exact ENNReal.toReal_mono (eval_pkeFullNoiseFailureExperiment_true P ▸ PMF.apply_ne_top _ _)
-    (pkeKeyGen_expect_maxFail_le_fullNoiseMass P encode decode hcorrect)
+  apply ExplicitCoinPKE.deltaCorrect_of_keyGen_expect_le
+  · exact pkeKeyGen_expect_maxFail_le_fullNoiseMass P encode decode hcorrect
+  · rw [← eval_pkeFullNoiseFailureExperiment_true]
+    exact PMF.apply_ne_top _ _
 
 /-- Any real upper bound on the source's full-noise Equation-(14) probability is a valid
 `δ`-correctness bound for the ideal expanded HQC-PKE core. -/

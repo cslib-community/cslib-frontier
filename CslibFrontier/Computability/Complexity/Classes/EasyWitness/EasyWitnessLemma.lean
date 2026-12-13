@@ -7,22 +7,29 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
+public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.ExactLengthVerifier
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Succinct
 public import CslibFrontier.Computability.MCSP.Basic
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.LinearReduction
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.Derandomization
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.DerandomizerSize
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.FormulaVerifier
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.HardPSPACE
 import CslibFrontier.Computability.Complexity.Classes.EasyWitness.PSPACEinMA
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
+import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Tactic.Linarith
 
 /-!
 # The easy-witness lemma
@@ -56,6 +63,8 @@ applied to the verifier of the satisfying truth tables of the formula of `x`
 * `Cslib.Complexity.EasyWitness.easyWitness_of_NEXP_subset_PPoly`: the easy-witness lemma.
 * `Cslib.Complexity.EasyWitness.succinctWitness_of_NEXP_subset_PPoly`: polynomial-size witness
   circuits for succinct formulas.
+* `Cslib.Complexity.EasyWitness.succinctDecoderWitness_of_NEXP_subset_PPoly`: polynomial-size
+  witness circuits for arbitrary polynomial-time De Morgan succinct 3-CNF decoders.
 
 ## References
 
@@ -324,5 +333,120 @@ theorem succinctWitness_of_NEXP_subset_PPoly
         omega
     _ ≤ max (c * 2 ^ c + 2) c * (m + 1) ^ max (c * 2 ^ c + 2) c :=
         Nat.mul_le_mul (le_max_left _ _) (Nat.pow_le_pow_right (by omega) (le_max_right _ _))
+
+/-- **Polynomial-size witness circuits for De Morgan succinct 3-CNF decoders from
+`NEXP ⊆ P/poly`** ([ImpagliazzoKabanetsWigderson2002]; [Williams2014], Theorem 5.2).
+If `NEXP ⊆ P/poly`, then for every polynomial-time uniform De Morgan succinct 3-CNF decoder
+family `D : ∀ x, Circuit signature (q x) (3 * (r x + 1))` (with `q` and `r` computable in
+polynomial time in unary), there is a constant `c` such that every satisfiable instance
+`SuccinctVerifier.toCNF (D x)` admits a satisfying assignment of De Morgan circuit complexity at
+most `c * (|x| + 1) ^ c`. -/
+theorem succinctDecoderWitness_of_NEXP_subset_PPoly
+    (hN : ∀ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits → L ∈ PPoly)
+    {q r : List Bool → ℕ}
+    (D : ∀ x, Circuit signature (q x) (3 * (r x + 1)))
+    (hq_pt : ComputableInPolyTime q encBits encUnary)
+    (hr_pt : ComputableInPolyTime r encBits encUnary)
+    (hD_pt : ComputableInPolyTime (fun x => (D x).code) encBits Boolean.encCode) :
+    ∃ c : ℕ, ∀ x, (SuccinctVerifier.toCNF (D x)).Satisfiable →
+      ∃ f : BooleanFunction (r x),
+        (SuccinctVerifier.toCNF (D x)).eval f = true ∧
+        complexity interpretation (single f) ≤ c * (x.length + 1) ^ c := by
+  let m (x : List Bool) : ℕ := max (r x) (q x)
+  let cl (u : (List Bool × List Bool) × ℕ) : Logic.PL.Clause ℕ :=
+    AlgorithmsToLowerBounds.clauseOfOutputs (r u.1.1)
+      (evalCircuitOutputs (D u.1.1).code (BitString.lowBits (q u.1.1) u.2))
+  let verify (p : List Bool × List Bool) : Bool :=
+    (List.range p.2.length).all fun ci =>
+      !decide (ci < 2 ^ q p.1) || (cl (p, ci)).eval fun v => p.2.getD v false
+  have hverify_pt : ComputableInPolyTime verify (encProd encBits encBits) encBool := by
+    let encU := encProd (encProd encBits encBits) encUnary
+    have hclauseOK : ComputableInPolyTime
+        (fun u : (List Bool × List Bool) × ℕ => (cl u).eval fun v => u.1.2.getD v false)
+        encU encBool :=
+      Logic.PL.Clause.computableInPolyTime_eval
+        (AlgorithmsToLowerBounds.computableInPolyTime_clauseOfOutputs (by polytime)
+          (ComputableInPolyTime.bitsToList.comp
+            (computableInPolyTime_evalCircuitOutputs (by polytime)
+              (ComputableInPolyTime.bitsLow (by polytime)
+                (ComputableInPolyTime.unary_to_binary.comp (by polytime))))))
+        (ComputableInPolyTime.listGetD_binary false (by polytime) (by polytime))
+    have hlt := ComputableInPolyTime.unary_lt_two_pow' (encIn := encU)
+      (by polytime : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ => u.2) _ _)
+      (by polytime : ComputableInPolyTime (fun u : (List Bool × List Bool) × ℕ => q u.1.1) _ _)
+    exact (ComputableInPolyTime.allWithInput (by polytime) (by polytime)).of_enc_eq fun _ => rfl
+  have hm_pt : ComputableInPolyTime m encBits encUnary := by polytime [m]
+  obtain ⟨dV, _, hdV⟩ := hverify_pt.exists_degree
+  obtain ⟨Cm, dm, hCm⟩ := hm_pt.polyBounded.exists_le
+  let V : ExactLengthVerifier :=
+    ⟨fun x => 2 ^ m x, verify, fun p => ((encProd encBits encBits p).length + 1) ^ dV,
+      fun p => ((encProd encBits encBits p).length + 1) ^ dV,
+      ComputableInPolyTime.binary_two_pow.comp hm_pt, hdV.inO⟩
+  have hV_bd : ∃ B k : ℕ, ∀ x y : List Bool, y.length = V.witnessLen x →
+      V.witnessLen x + V.time (x, y) < 2 ^ (B * (x.length + 1) ^ k) := by
+    refine ⟨(dV + 2) * (Cm + 4), max dm 1, fun x y hy => ?_⟩
+    dsimp only [V] at hy ⊢
+    have hmx' : m x + x.length + 3 ≤ (Cm + 4) * (x.length + 1) ^ max dm 1 := by
+      have hmx : m x ≤ Cm * (x.length + 1) ^ dm := by simpa only [encBits_apply] using hCm x
+      nlinarith [Nat.pow_le_pow_right (Nat.succ_pos x.length) (le_max_left dm 1),
+        Nat.le_self_pow (by omega : max dm 1 ≠ 0) (x.length + 1)]
+    have hlen : (encProd encBits encBits (x, y)).length = 2 * x.length + 1 + y.length := by enc_len
+    have hp : (encProd encBits encBits (x, y)).length + 1 ≤ 2 ^ (m x + x.length + 3) := by
+      linarith [Nat.lt_two_pow_self (n := x.length), pow_add 2 (m x + x.length) 3,
+        Nat.two_pow_pos (m x + x.length),
+        Nat.pow_le_pow_right two_pos (Nat.le_add_right (m x) x.length),
+        Nat.pow_le_pow_right two_pos (Nat.le_add_left x.length (m x))]
+    set E := (dV + 1) * (m x + x.length + 3) with hE
+    have htime : ((encProd encBits encBits (x, y)).length + 1) ^ dV ≤ 2 ^ E :=
+      ((Nat.pow_le_pow_left hp dV).trans_eq (by rw [← pow_mul, mul_comm])).trans
+        (Nat.pow_le_pow_right two_pos (by nlinarith))
+    have hw1 : 2 ^ m x ≤ 2 ^ E := Nat.pow_le_pow_right two_pos (by nlinarith)
+    exact (show _ < 2 ^ (E + 2) by linarith [Nat.two_pow_pos E, pow_add 2 E 2]).trans_le
+      (Nat.pow_le_pow_right two_pos (by nlinarith [Nat.mul_le_mul_left (dV + 2) hmx']))
+  have hverify_iff (x T : List Bool) (hT : T.length = 2 ^ m x) :
+      verify (x, T) = true ↔
+        (SuccinctVerifier.toCNF (D x)).eval
+          (fun y => T.getD (BitString.equivFin (r x) y : ℕ) false) = true := by
+    rw [SuccinctVerifier.eval_toCNF_eq_true_iff]
+    simp only [verify, cl, List.all_eq_true, List.mem_range, Bool.or_eq_true, Bool.not_eq_true',
+      decide_eq_false_iff_not, not_lt]
+    refine ⟨fun hall idx => ?_, fun hall ci _ => (lt_or_ge ci (2 ^ q x)).elim (fun hci => Or.inr ?_)
+      Or.inl⟩
+    · have h1 := (hall _ ((BitString.equivFin (q x) idx).isLt.trans_le
+        (hT ▸ Nat.pow_le_pow_right two_pos (le_max_right (r x) (q x))))).resolve_left (by omega)
+      rwa [BitString.lowBits_eq_ofFn_equivFin_symm (q x) (BitString.equivFin (q x) idx),
+        Equiv.symm_apply_apply, AlgorithmsToLowerBounds.eval_clauseOfOutputs] at h1
+    · rw [BitString.lowBits_eq_ofFn_equivFin_symm (q x) ⟨ci, hci⟩,
+        AlgorithmsToLowerBounds.eval_clauseOfOutputs]
+      exact hall _
+  have hget_tt (x : List Bool) (g : BooleanFunction (m x)) (y : BitString (r x)) :
+      (List.ofFn (MCSP.truthTable (m x) g)).getD (BitString.equivFin (r x) y : ℕ) false =
+        g (substitute (padInputs (r x) (m x)) y) := by
+    have hlt : (BitString.equivFin (r x) y : ℕ) < 2 ^ m x :=
+      (BitString.equivFin (r x) y).isLt.trans_le (Nat.pow_le_pow_right two_pos (le_max_left _ _))
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, hlt, ↓reduceDIte, Option.getD_some,
+      MCSP.truthTable_apply]
+    refine congrArg g (funext fun i => ?_)
+    simp only [BitString.equivFin_symm_apply, substitute, padInputs]
+    split_ifs with hi
+    · exact BitString.testBit_equivFin y ⟨i.val, hi⟩
+    · exact Nat.testBit_lt_two_pow
+        ((BitString.equivFin (r x) y).isLt.trans_le (Nat.pow_le_pow_right two_pos (by omega)))
+  obtain ⟨c, hc⟩ := easyWitness_of_NEXP_subset_PPoly hN V hV_bd
+  refine ⟨c + 2, fun x ⟨a, ha⟩ => ?_⟩
+  let a' : BooleanFunction (m x) := fun u => a fun i => u (Fin.castLE (le_max_left (r x) (q x)) i)
+  obtain ⟨f₀, hf₀_comp, hf₀_ver⟩ := hc x (List.ofFn (MCSP.truthTable (m x) a')) List.length_ofFn <|
+    (hverify_iff x _ List.length_ofFn).mpr <| by
+      simpa only [hget_tt, a', substitute, padInputs, Fin.val_castLE, Fin.is_lt, ↓reduceDIte,
+        Sum.elim_inl, Fin.eta] using ha
+  have hclog : Nat.clog 2 (V.witnessLen x) = m x := Nat.clog_pow 2 (m x) one_lt_two
+  generalize Nat.clog 2 (V.witnessLen x) = m' at f₀ hf₀_comp hf₀_ver hclog
+  subst hclog
+  rw [List.take_of_length_le (by simp [V])] at hf₀_ver
+  refine ⟨fun y => f₀ (substitute (padInputs (r x) (m x)) y),
+    by simpa only [hget_tt] using (hverify_iff x _ List.length_ofFn).mp hf₀_ver,
+    (complexity_substitute_le (padInputs (r x) (m x)) f₀).trans ?_⟩
+  nlinarith [Nat.one_le_pow c (x.length + 1) (Nat.succ_pos _),
+    Nat.pow_le_pow_right (Nat.succ_pos x.length) (Nat.le_add_right c 2)]
 
 end Cslib.Complexity.EasyWitness

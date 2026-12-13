@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Program
+public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.PermSpec
 
 /-!
 # Regression tests for LP-free stochastic game Word-RAM subroutines and CSR encoding

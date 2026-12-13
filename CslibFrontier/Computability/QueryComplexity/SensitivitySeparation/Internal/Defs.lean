@@ -37,7 +37,7 @@ finite coordinate types; `Bridge` identifies them on `Fin n` with CSLib's
   [Schlesinger2026Sensitivity] at revision add0aca8ee0d71e68969f2cb45cf91554a50f787.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.QueryComplexity.SensitivitySeparation.Internal
 
@@ -45,19 +45,19 @@ noncomputable section
 
 open scoped Classical in
 /-- The ordinary number of sensitive individual input coordinates. -/
-def sensitivityAt {I : Type} [Fintype I]
+@[expose] def sensitivityAt {I : Type} [Fintype I]
     (f : (I → Bool) → Bool) (x : I → Bool) : ℕ :=
   (Finset.univ.filter fun i => f (BitString.flipOn {i} x) ≠ f x).card
 
 open scoped Classical in
 /-- Maximum ordinary sensitivity over all Boolean inputs. -/
-def sensitivity {I : Type} [Fintype I] (f : (I → Bool) → Bool) : ℕ :=
+@[expose] def sensitivity {I : Type} [Fintype I] (f : (I → Bool) → Bool) : ℕ :=
   Finset.univ.sup (sensitivityAt f)
 
 open scoped Classical in
 /-- Maximum size of a family of disjoint nonempty sensitive blocks at an input.
 The empty family is allowed and contributes zero. Invalid families contribute zero. -/
-def blockSensitivityAt {I : Type} [Fintype I]
+@[expose] def blockSensitivityAt {I : Type} [Fintype I]
     (f : (I → Bool) → Bool) (x : I → Bool) : ℕ :=
   Finset.univ.sup fun blocks : Finset (Finset I) =>
     if (∀ A ∈ blocks, ∀ B ∈ blocks, A ≠ B → Disjoint A B) ∧
@@ -66,7 +66,7 @@ def blockSensitivityAt {I : Type} [Fintype I]
 
 open scoped Classical in
 /-- Maximum block sensitivity over all Boolean inputs. -/
-def blockSensitivity {I : Type} [Fintype I] (f : (I → Bool) → Bool) : ℕ :=
+@[expose] def blockSensitivity {I : Type} [Fintype I] (f : (I → Bool) → Bool) : ℕ :=
   Finset.univ.sup (blockSensitivityAt f)
 
 end

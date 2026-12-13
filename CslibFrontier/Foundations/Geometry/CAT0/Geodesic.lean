@@ -180,19 +180,18 @@ theorem dist_ray_le (o y : Y) {r : ℝ} (hr : 0 ≤ r) : dist o (ray o y r) ≤ 
     · rw [ray, ← h0, div_zero, min_eq_right zero_le_one, geod_zero, dist_self]
       exact hr
 
-/-- Along a geodesic, a point at distance `r` towards `y` is the point at fraction `r / |o y|`. -/
-theorem ray_eq_geod (o y : Y) {r : ℝ} (hry : r ≤ dist o y) :
+/-- Along a geodesic to `y ≠ o`, a point at distance `r` towards `y` is the point at fraction
+`r / |o y|`. -/
+theorem ray_eq_geod {o y : Y} (h : o ≠ y) {r : ℝ} (hry : r ≤ dist o y) :
     ray o y r = geod o y (r / dist o y) := by
-  rcases (dist_nonneg (x := o) (y := y)).lt_or_eq with hpos | h0
-  · rw [ray, min_eq_right ((div_le_one hpos).2 hry)]
-  · rw [ray, ← h0, div_zero, min_eq_right zero_le_one]
+  rw [ray, min_eq_right ((div_le_one (dist_pos.2 h)).2 hry)]
 
 /-- The ray towards `y` at distance `|o y| / (k + 1)` is the point at fraction `1 / (k + 1)`. -/
 theorem ray_div (o y : Y) {c : ℝ} (hc : 1 ≤ c) :
     ray o y (dist o y / c) = geod o y (1 / c) := by
   have hc0 : 0 < c := zero_lt_one.trans_le hc
   rcases (dist_nonneg (x := o) (y := y)).lt_or_eq with hpos | h0
-  · rw [ray_eq_geod o y (div_le_self hpos.le hc)]
+  · rw [ray_eq_geod (dist_pos.1 hpos) (div_le_self hpos.le hc)]
     congr 1
     field_simp
   · have h1 : 1 / c ≤ 1 := (div_le_one hc0).2 hc
@@ -206,7 +205,7 @@ theorem ray_div (o y : Y) {c : ℝ} (hc : 1 ≤ c) :
 theorem dist_ray_ray_self (o y : Y) {r s : ℝ} (hr : 0 ≤ r) (hrs : r ≤ s) (hs : s ≤ dist o y) :
     dist (ray o y r) (ray o y s) = s - r := by
   rcases (dist_nonneg (x := o) (y := y)).lt_or_eq with hpos | h0
-  · rw [ray_eq_geod o y (hrs.trans hs), ray_eq_geod o y hs,
+  · rw [ray_eq_geod (dist_pos.1 hpos) (hrs.trans hs), ray_eq_geod (dist_pos.1 hpos) hs,
       dist_geod_geod_self o y (div_nonneg (hr.trans hrs) hpos.le) ((div_le_one hpos).2 hs)
         (div_nonneg hr hpos.le) (div_le_div_of_nonneg_right hrs hpos.le)]
     field_simp
@@ -220,9 +219,9 @@ at distance `r` is the ray at distance `l r`. -/
 theorem geod_ray (o y : Y) {r l : ℝ} (hr : 0 ≤ r) (hry : r ≤ dist o y) (hl0 : 0 ≤ l)
     (hl1 : l ≤ 1) : geod o (ray o y r) l = ray o y (l * r) := by
   rcases (dist_nonneg (x := o) (y := y)).lt_or_eq with hpos | h0
-  · rw [ray_eq_geod o y hry, geod_geod o y (div_nonneg hr hpos.le) ((div_le_one hpos).2 hry)
-      hl0 hl1, ray_eq_geod o y ((mul_le_of_le_one_left hr hl1).trans hry),
-      mul_div_assoc]
+  · rw [ray_eq_geod (dist_pos.1 hpos) hry,
+      geod_geod o y (div_nonneg hr hpos.le) ((div_le_one hpos).2 hry) hl0 hl1,
+      ray_eq_geod (dist_pos.1 hpos) ((mul_le_of_le_one_left hr hl1).trans hry), mul_div_assoc]
   · have hr0 : r = 0 := le_antisymm (h0 ▸ hry) hr
     subst hr0
     rw [mul_zero, ray_zero, geod_self]
