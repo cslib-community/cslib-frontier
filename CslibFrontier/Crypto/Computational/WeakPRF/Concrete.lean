@@ -9,24 +9,26 @@ module
 
 public import CslibFrontier.Crypto.Computational.WeakPRF
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
--- `import all`: unfolds unexposed `weakToPrfDistinguisher` and private `weakSampleQuery` to prove
--- exact query-count preservation without duplicating `weakToPrfDistinguisher`.
-import all CslibFrontier.Crypto.Computational.WeakPRF
 
 /-!
 # Concrete security and separations for weak PRFs and zero-patched PRFs
 
 Packages the PRF-to-weak-PRF reduction and the `zeroPatch` construction from
 `CslibFrontier/Crypto/Computational/WeakPRF.lean` into concrete
-`Game.IndistinguishableWithin` and `Game.SuccWithin` statements:
+`Game.IndistinguishableWithin` and `Game.SuccWithin` statements (the trapdoor/RSA and
+OWF-to-signature layers from the original draft are split out for separate review under `#4088`):
 
-* Exact `1`-for-`1` query-budget preservation (`isQueryBounded_weakToPrfDistinguisher`) and
-  zero-loss concrete transfer (`weakPrf_indistinguishableWithin_of_prf`,
-  `weakPrf_indistinguishableWithin_withinQueries_of_prf`) showing any PRF is weakly secure within
-  the same query bound `Q`.
+* Zero-loss conditional concrete transfer
+  (`weakPrf_indistinguishableWithin_of_prf_of_reduction_within`) and pure query-bounded
+  specialization (`weakPrf_indistinguishableWithin_withinQueries_of_prf`) using
+  `Cslib.Crypto.isQueryBounded_weakToPrfDistinguisher` (in `WeakPRF.lean`), keeping asymptotic
+  `IsOraclePPT` preservation separate in `Cslib.Crypto.isOraclePPT_weakToPrfDistinguisher`
+  (`#4088`, `#5285`).
 * Exact `Q / 2 ^ n` concrete bound for `zeroPatch family` relative to `family`
   (`weakPrfRealGame_zeroPatch_indistinguishableWithin`) and combined weak-PRF security
   (`weakPrf_zeroPatch_indistinguishableWithin`), recovering `WeakPseudorandomFunction.zeroPatch`.
@@ -44,11 +46,10 @@ Packages the PRF-to-weak-PRF reduction and the `zeroPatch` construction from
 
 ## Main results
 
-* `Cslib.Crypto.isQueryBounded_weakToPrfDistinguisher`: `weakToPrfDistinguisher` preserves any
-  query bound `Q`.
-* `Cslib.Crypto.weakPrf_indistinguishableWithin_of_prf`,
-  `Cslib.Crypto.weakPrf_indistinguishableWithin_withinQueries_of_prf`: zero-loss PRF-to-weak-PRF
-  transfers under general `{Within}` and query-bounded classes.
+* `Cslib.Crypto.weakPrf_indistinguishableWithin_of_prf_of_reduction_within`: conditional zero-loss
+  PRF-to-weak-PRF transfer taking caller-supplied resource preservation (`#4088`, `#5285`).
+* `Cslib.Crypto.weakPrf_indistinguishableWithin_withinQueries_of_prf`: pure `Game.WithinQueries`
+  zero-loss PRF-to-weak-PRF transfer (no `IsOraclePPT` bundled inside `Within`).
 * `Cslib.Crypto.weakPrfRealGame_zeroPatch_indistinguishableWithin`,
   `Cslib.Crypto.weakPrf_zeroPatch_indistinguishableWithin`: concrete `Q / 2 ^ n` weak-PRF bounds
   for `zeroPatch family`.
@@ -66,34 +67,26 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### Query preservation and zero-loss PRF-to-weak-PRF concrete transfer -/
+/-! ### Zero-loss PRF-to-weak-PRF concrete transfer -/
 
-/-- `weakToPrfDistinguisher` replaces each weak sample call with one `weakSampleQuery`, making at
-most one external query per original query. -/
-theorem isQueryBounded_weakToPrfDistinguisher {adversary : OracleDistinguisher} {n Q : ℕ}
-    (hq : (adversary n []).IsQueryBounded Q) :
-    (weakToPrfDistinguisher adversary n []).IsQueryBounded Q := by
-  have hqSample : (weakSampleQuery n).IsQueryBounded (0 + 1) := by
-    rw [weakSampleQuery]
-    refine (ProbOracleComp.IsQueryBounded.sample _).bind fun point => ?_
-    simp only [bind_pure_comp]
-    exact (ProbOracleComp.IsQueryBounded.query ((), point)).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0
-  rw [zero_add] at hqSample
-  refine hq.interpret fun q => ?_
-  rcases q with m | ⟨_, _⟩
-  · simpa using ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin m)
-  · simpa using hqSample
+/-- Conditional zero-loss concrete PRF-to-weak-PRF transfer (`#4088`, `#5285`; see
+`policy/statements.md`, "Faithful headlines").
 
-/-- Zero-loss concrete PRF-to-weak-PRF transfer for arbitrary resource-indexed adversary classes. -/
-theorem weakPrf_indistinguishableWithin_of_prf {ResourcePRF ResourceWeak : Type}
+The caller supplies the resource-preservation proof `hwithin` showing that `weakToPrfDistinguisher`
+maps `WithinWeak n r` adversaries to `WithinPRF n (mapResource n r)` adversaries, together with
+error monotonicity `hε`. Asymptotic `IsOraclePPT` preservation is kept separate in
+`Cslib.Crypto.isOraclePPT_weakToPrfDistinguisher` rather than bundled into a pointwise
+`Game.IndistinguishableWithin` predicate; meaningful computational bounds require `WithinPRF` to
+charge adversary descriptions and runtime budgets rather than transitions alone (`#5285`). -/
+theorem weakPrf_indistinguishableWithin_of_prf_of_reduction_within
+    {ResourcePRF ResourceWeak : Type*}
     {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     {WithinPRF : ℕ → ResourcePRF → OracleDistinguisher → Prop}
     {WithinWeak : ℕ → ResourceWeak → OracleDistinguisher → Prop}
     {εPRF : ℕ → ResourcePRF → ℝ≥0} {εWeak : ℕ → ResourceWeak → ℝ≥0}
     {mapResource : ℕ → ResourceWeak → ResourcePRF}
-    (hred : ∀ n r adversary, WithinWeak n r adversary →
+    (hwithin : ∀ n r adversary, WithinWeak n r adversary →
       WithinPRF n (mapResource n r) (weakToPrfDistinguisher adversary))
     (hε : ∀ n r, εPRF n (mapResource n r) ≤ εWeak n r)
     (hprf : Game.IndistinguishableWithin
@@ -103,14 +96,20 @@ theorem weakPrf_indistinguishableWithin_of_prf {ResourcePRF ResourceWeak : Type}
       (fun adversary k => ProbComp.eval (weakPrfRealGame family adversary k))
       (fun adversary k => ProbComp.eval (weakPrfIdealGame adversary k)) WithinWeak εWeak := by
   refine (Game.IndistinguishableWithin.of_reduction hprf weakToPrfDistinguisher mapResource
-    (fun _ _ => 1) (fun _ _ => 0) hred fun _ _ adversary _ => ?_).mono fun n r => by
+    (fun _ _ => 1) (fun _ _ => 0) hwithin fun _ _ adversary _ => ?_).mono fun n r => by
       simpa only [one_mul, add_zero] using hε n r
   rw [← eval_prfRealGame_weakToPrfDistinguisher family hlen,
     ← eval_prfIdealGame_weakToPrfDistinguisher]
   simp
 
-/-- Concrete query-bounded specialization of `weakPrf_indistinguishableWithin_of_prf` with `0`
-query inflation. -/
+/-- Pure query-bounded specialization of
+`weakPrf_indistinguishableWithin_of_prf_of_reduction_within` with `0` query inflation.
+
+Quantifies over pointwise `Game.WithinQueries` adversaries only, keeping asymptotic `IsOraclePPT`
+preservation separate in `Cslib.Crypto.isOraclePPT_weakToPrfDistinguisher`. Because
+`Game.WithinQueries` bounds only oracle queries and not runtime or encoded description size
+(`#5285`), this bound applies to query-bounded/information-theoretic settings rather than
+computational PRF assumptions. -/
 theorem weakPrf_indistinguishableWithin_withinQueries_of_prf
     {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
@@ -118,14 +117,13 @@ theorem weakPrf_indistinguishableWithin_withinQueries_of_prf
     (hprf : Game.IndistinguishableWithin
       (fun adversary k => ProbComp.eval (prfRealGame id family adversary k))
       (fun adversary k => ProbComp.eval (prfIdealGame id id adversary k))
-      (fun n Q adversary => IsOraclePPT encBool adversary ∧ (adversary n []).IsQueryBounded Q) ε) :
+      Game.WithinQueries ε) :
     Game.IndistinguishableWithin
       (fun adversary k => ProbComp.eval (weakPrfRealGame family adversary k))
       (fun adversary k => ProbComp.eval (weakPrfIdealGame adversary k))
-      (fun n Q adversary => IsOraclePPT encBool adversary ∧ (adversary n []).IsQueryBounded Q) ε :=
-  weakPrf_indistinguishableWithin_of_prf hlen (mapResource := fun _ Q => Q)
-    (fun _ _ _ ⟨hppt, hq⟩ =>
-      ⟨isOraclePPT_weakToPrfDistinguisher hppt, isQueryBounded_weakToPrfDistinguisher hq⟩)
+      Game.WithinQueries ε :=
+  weakPrf_indistinguishableWithin_of_prf_of_reduction_within hlen (mapResource := fun _ Q => Q)
+    (fun _ _ _ hq => isQueryBounded_weakToPrfDistinguisher hq)
     (fun _ _ => le_rfl) hprf
 
 /-! ### Concrete `Q / 2 ^ n` weak-PRF bounds for zero-patched families -/
@@ -155,8 +153,8 @@ theorem weakPrfRealGame_zeroPatch_indistinguishableWithin {Resource : Type}
     (hq n r adversary hW)
 
 /-- Concrete weak-PRF bound for `zeroPatch family`: combining concrete weak security `ε` of
-`family` with query bound `Q n r` yields total distinguishing bound `(Q n r : ℝ≥0) / 2 ^ n + ε n r`.
--/
+`family` with query bound `Q n r` yields total distinguishing bound
+`(Q n r : ℝ≥0) / 2 ^ n + ε n r`. -/
 theorem weakPrf_zeroPatch_indistinguishableWithin {Resource : Type}
     {family : List Bool → List Bool → List Bool}
     {Within : ℕ → Resource → OracleDistinguisher → Prop}
@@ -292,7 +290,7 @@ theorem advantage_prf_zeroPatch_eq (family : List Bool → List Bool → List Bo
   rw [eval_prfRealGame_zeroPatch_distinguisher, Game.advantage_pure_true_left,
     Game.failProbability_eq, Game.succProbability,
     eval_prfIdealGame_zeroPatch_distinguisher_true]
-  simp [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
+  ennreal_to_nnreal
 
 /-- Any concrete adaptive PRF adversary class `Within` admitting `zeroPatchPrfDistinguisher` at
 `(n, r)` fails `Game.IndistinguishableWithin` below `1 - (1 : ℝ≥0) / 2 ^ n`. -/
