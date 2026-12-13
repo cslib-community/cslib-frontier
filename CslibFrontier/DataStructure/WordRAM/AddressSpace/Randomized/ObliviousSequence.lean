@@ -52,10 +52,8 @@ The core `CslibFrontier.Computability.WordRAM.AddressSpace` hierarchy remains in
 
 * `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.ExecStepsBy.mono_step`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.ExecStepsBy.bounded`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.ExecStepsBy.frontier_le`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.ExecStepsBy.transcript_prefix`: step-rule
-  monotonicity, state boundedness and cell-width preservation, resting frontier bounds, and
-  transcript prefix extension.
+  `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.ExecStepsBy.frontier_le`: step-rule
+  monotonicity, state boundedness and cell-width preservation, and resting frontier bounds.
 * `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.ExecSteps.toExecProgramSteps`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.not_execProgramSteps_halt`: compilation from
   structured `CodeExecStore` sequences to flat `ExecProgramDist` sequences and rejection of a
@@ -176,16 +174,6 @@ theorem ExecStepsBy.frontier_le
       let ⟨_, _, hfr', _⟩ := hq_all q hq
       hfr')
     hfr
-
-/-- Every supported entry state `t ∈ ν.support` extends to some final supported state whose
-transcript has `t.transcript` as a prefix. -/
-theorem ExecStepsBy.transcript_prefix
-    (h : ExecStepsBy step S Latent stateWidth outWidth spaceBound peakSpaceBound encodeOp outLen
-      decodeOp prefOps remOps ν ν_final T_ops)
-    {t : SeqOutcome Latent S.Result (AddressSpaceStore ThreeAddressSpacePort)}
-    (ht : t ∈ ν.support) :
-    ∃ u ∈ ν_final.support, t.transcript <+: u.transcript :=
-  SeedCoupled.PrefixExecSteps.transcript_prefix h ht
 
 end ExecStepsByLemmas
 

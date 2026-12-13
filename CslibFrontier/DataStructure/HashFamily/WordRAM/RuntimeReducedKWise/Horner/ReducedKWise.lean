@@ -399,7 +399,7 @@ private theorem rwkReadSeed_ft {m : ℕ}
     Memory.FramedTriple w t
       (rwkHornerOps.readSeedLimb
         ((rwkHornerEnv (mkHashParams w w₀ b b' k) hashBase scratchBase rVal, coeffIdx.val), m))
-      1 ∅ fun r t' => r = getLimb (rChunk w₀ b b') (θ.2 coeffIdx).val m ∧ t' = t := by
+      1 ∅ fun r t' => r = getLimb (rChunk w₀ b b') (θ.bot coeffIdx).val m ∧ t' = t := by
   have h2L0 : 2 * rHalf w₀ b b' = rLimbs w₀ b b' := rfl
   obtain ⟨hfr, _, hseed⟩ := ht
   have hmul_lt : 2 * rHalf w₀ b b' * coeffIdx.val + m < k * rLimbs w₀ b b' := by
@@ -432,7 +432,7 @@ private def rwkContract
   accAt := fun mem m => mem (scratchBase + m)
   prodAt := fun mem d => mem (scratchBase + accWords + d)
   Inv := RwkInv w w₀ b b' k hashBase θ s₀
-  θ := θ.2
+  θ := θ.bot
   costs := ⟨1, 1, 1, 1, 1, 1, 1 + 4 * rHalf w₀ b b'⟩
   hw_pos := by omega
   hc_pos := reducedChunkBits_pos _
@@ -679,7 +679,7 @@ structure HornerLoopSpec (w w₀ b b' k hashBase scratchBase : ℕ)
       (iterate hornerStepGenProg
         (mkHashParams w w₀ b b' k, hashBase, scratchBase, r.val) k 0)).mem (scratchBase + m) =
       getLimb (reducedChunkBits (reducedTrinomialStep w₀ b b'))
-        (trinomialPolyEval (reducedTrinomialStep w₀ b b') k (2 ^ min w₀ (3 * b)) θ.2 r).val m
+        (trinomialPolyEval (reducedTrinomialStep w₀ b b') k (2 ^ min w₀ (3 * b)) θ.bot r).val m
   /-- Every cell outside `[scratchBase, scratchBase + scratchWords)` is preserved. -/
   mem_eq_outside : ∀ a, (a < scratchBase ∨ scratchBase + scratchWords ≤ a) →
     ((Memory.spec 0).clientState s₁

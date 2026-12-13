@@ -596,13 +596,12 @@ theorem Simulation.length_encConfig_le {N d : ℕ} {s : Config} (hl : s.label �
   nlinarith
 
 /-- **Counter programs run in logarithmic space.** Let a counter program halt on every encoded
-input `enc a`, first after `time a` steps, with output `encOut (f a)`. If its registers along these
+input `enc a`, by step `time a`, with output `encOut (f a)`. If its registers along these
 runs stay at most `(n + 1) ^ d`, where `n` is the length of the input, then `f` is computable in
 logarithmic space. -/
 theorem computableInLogSpace {α β : Type} {enc : α ↪ List Bool} {encOut : β ↪ List Bool}
     {f : α → β} (time : α → ℕ)
     (hhalt : ∀ a, P.halted (P.run (enc a) (time a)) = true)
-    (hpre : ∀ a, ∀ t < time a, P.halted (P.run (enc a) t) = false)
     (hf : ∀ a, encOut (f a) = P.toQueryMachine.output (enc a) (time a))
     (hbound : ∃ d, ∀ a, ∀ t ≤ time a, ∀ r ∈ (P.run (enc a) t).regs, r ≤ ((enc a).length + 1) ^ d) :
     ComputableInLogSpace f enc encOut := by
@@ -612,7 +611,7 @@ theorem computableInLogSpace {α β : Type} {enc : α ↪ List Bool} {encOut : �
     (Simulation.exec_inSpace (P := P))
     (Simulation.emitted_inSpace (P := P))
     (Simulation.halted_inSpace (P := P))
-    (Simulation.finish_inSpace (P := P)) time hhalt hpre hf
+    (Simulation.finish_inSpace (P := P)) time hhalt hf
     ⟨_, fun a t ht => Simulation.length_encConfig_le P (P.run_label_le _ t) (P.run_regs_length _ t)
       (hd a t ht)⟩
 
@@ -636,7 +635,7 @@ theorem computableInLogSpace_of_reaches {α β : Type} {enc : α ↪ List Bool}
     rw [hrun, halted]
     revert this
     cases P.instr ((P.step (enc a))^[u] P.init).label <;> simp [IsStep, Instr.halts]
-  refine P.computableInLogSpace t (fun a => ?_) (fun a u hu => hstep a hu) (fun a => ?_)
+  refine P.computableInLogSpace t (fun a => ?_) (fun a => ?_)
     ⟨d, fun a u hu => ?_⟩
   · rw [hrun, ht, halted, hhalt]
     rfl

@@ -33,12 +33,18 @@ Bits of a basis string are read by their number (`Cslib.Quantum.readBit`), as in
 * `Cslib.Quantum.GateCode.IsClassical`: a list of well-formed classical gate codes.
 * `Cslib.Quantum.GateCode.classicalRun`, `Cslib.Quantum.GateCode.classicalUnrun`: the composed
   action of a list of classical codes and, for a list of well-formed classical codes, its inverse.
-* `Cslib.Quantum.GateCode.swapCodes`, `Cslib.Quantum.GateCode.flipCodes`: three CNOT gates moving
-  qubit `a ≠ 0` into qubit `0`, and NOT gates on a list of wires.
+* `Cslib.Quantum.GateCode.swapCodes`, `Cslib.Quantum.GateCode.fredkinCodes`,
+  `Cslib.Quantum.GateCode.flipCodes`: three-gate swap and controlled-SWAP (Fredkin) circuits, and
+  NOT gates on a list of wires.
 
 ## Main results
 
 * `Cslib.Quantum.GateCode.readBit_classicalStep`: a classical code changes only its target.
+* `Cslib.Quantum.GateCode.classicalRun_reverse_self`: running classical codes backwards undoes them.
+* `Cslib.Quantum.GateCode.classicalRun_update_of_avoid`: classical codes avoiding a wire commute
+  with updating it.
+* `Cslib.Quantum.GateCode.readBit_classicalRun_fredkinCodes`,
+  `Cslib.Quantum.GateCode.classicalRun_fredkinCodes`: Fredkin swaps two wires under a control bit.
 * `Cslib.Quantum.GateCode.readBit_classicalRun_flipCodes`: distinct NOTs flip the selected wires.
 * `Cslib.Quantum.Circuit.eval_ofCodes_ket`, `Cslib.Quantum.Circuit.eval_ofCodes_apply`: classical
   circuits permute basis states.
@@ -65,9 +71,27 @@ theorem readBit_of_le (x : Fin m → Bool) {c : ℕ} (h : m ≤ c) : readBit x c
 @[simp] theorem readBit_fin (x : Fin m → Bool) (i : Fin m) : readBit x i = x i :=
   readBit_of_lt x i.isLt
 
+/-- Updating qubit `q` to `b` changes only bit `q`. -/
+theorem readBit_update (x : Fin m → Bool) (q : Fin m) (b : Bool) (p : ℕ) :
+    readBit (Function.update x q b) p = if p = q.val then b else readBit x p := by
+  by_cases hp : p < m
+  · rw [readBit_of_lt _ hp, readBit_of_lt _ hp, Function.update_apply]
+    exact if_congr Fin.ext_iff rfl rfl
+  · rw [readBit_of_le _ (not_lt.mp hp), readBit_of_le _ (not_lt.mp hp),
+      ite_eq_right (by have := q.isLt; omega)]
+
 /-- Basis strings are equal when they have the same bits. -/
 theorem funext_readBit {x y : Fin m → Bool} (h : ∀ c, readBit x c = readBit y c) : x = y :=
   funext fun i => by simpa using h i
+
+/-- Reading a wire outside `{a, b}` is unchanged by swapping wires `a` and `b`. -/
+theorem readBit_comp_swap_of_ne {a b : Fin m} {p : ℕ} (hpa : p ≠ a.val) (hpb : p ≠ b.val)
+    (x : Fin m → Bool) :
+    readBit (x ∘ Equiv.swap a b) p = readBit x p := by
+  by_cases hpm : p < m
+  · rw [readBit_of_lt _ hpm, readBit_of_lt _ hpm, Function.comp_apply,
+      Equiv.swap_apply_of_ne_of_ne (Fin.ne_of_val_ne hpa) (Fin.ne_of_val_ne hpb)]
+  · rw [readBit_of_le _ (not_lt.mp hpm), readBit_of_le _ (not_lt.mp hpm)]
 
 /-- The bits of the input state past the end of the input are zero. -/
 theorem readBit_inputState_of_le {x : List Bool} {c : ℕ} (hc : x.length ≤ c) :
@@ -128,6 +152,43 @@ theorem classicalStep_classicalStep {g : GateCode} (hg : target g ∉ controls g
   refine funext_readBit fun c => ?_
   rw [readBit_classicalStep, all_readBit_classicalStep x _ hg, readBit_classicalStep,
     Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+
+/-- A classical code that neither writes nor reads `q` commutes with updating bit `q`. -/
+theorem classicalStep_update_of_avoid {g : GateCode} {q : Fin m}
+    (ht : target g ≠ q.val) (hc : q.val ∉ controls g) (x : Fin m → Bool) (b : Bool) :
+    classicalStep g (Function.update x q b) = Function.update (classicalStep g x) q b := by
+  refine funext_readBit fun c => ?_
+  have hall : (controls g).all (readBit (Function.update x q b)) =
+      (controls g).all (readBit x) := by
+    rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
+    exact forall₂_congr fun k hk => by
+      rw [readBit_update, ite_eq_right (fun h : k = q.val => hc (h ▸ hk))]
+  rw [readBit_classicalStep, hall, readBit_update, readBit_update, readBit_classicalStep]
+  by_cases hcq : c = q.val
+  · subst hcq
+    simp [ht.symm]
+  · simp [hcq]
+
+/-- A classical code whose target and controls avoid `{a, b}` commutes with swapping wires `a`
+and `b`. -/
+theorem classicalStep_comp_swap_of_avoid {g : GateCode} {a b : Fin m}
+    (hta : target g ≠ a.val) (htb : target g ≠ b.val)
+    (hca : a.val ∉ controls g) (hcb : b.val ∉ controls g) (x : Fin m → Bool) :
+    classicalStep g (x ∘ Equiv.swap a b) = classicalStep g x ∘ Equiv.swap a b := by
+  have hall : (controls g).all (readBit (x ∘ Equiv.swap a b)) = (controls g).all (readBit x) := by
+    rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
+    exact forall₂_congr fun k hk => by
+      rw [readBit_comp_swap_of_ne (fun h => hca (h ▸ hk)) (fun h => hcb (h ▸ hk))]
+  funext q
+  rw [← readBit_fin (classicalStep g (x ∘ Equiv.swap a b)), Function.comp_apply,
+    ← readBit_fin (classicalStep g x), readBit_classicalStep, readBit_classicalStep, hall]
+  by_cases hqa : q = a
+  · subst hqa
+    simp [Equiv.swap_apply_left, hta.symm, htb.symm]
+  · by_cases hqb : q = b
+    · subst hqb
+      simp [Equiv.swap_apply_right, hta.symm, htb.symm]
+    · simp [Equiv.swap_apply_of_ne_of_ne hqa hqb]
 
 /-- A list of **classical gate codes**, well formed on `m` qubits: NOT, CNOT and Toffoli gates. -/
 def IsClassical (m : ℕ) (gs : List GateCode) : Prop :=
@@ -195,6 +256,23 @@ theorem classicalRun_classicalUnrun {gs : List GateCode} (h : IsClassical m gs)
     obtain ⟨⟨h₁, h₂⟩, h⟩ := IsClassical.cons.mp h
     rw [classicalUnrun_cons, classicalRun_cons,
       classicalStep_classicalStep (target_notMem_of_wellFormed h₁ h₂), ih h]
+
+/-- Running well-formed classical codes backwards undoes running them forwards. -/
+theorem classicalRun_reverse_self {gs : List GateCode} (h : IsClassical m gs) (x : Fin m → Bool) :
+    classicalRun gs.reverse (classicalRun gs x) = x := by
+  rw [classicalRun, List.foldl_reverse]
+  exact classicalUnrun_classicalRun h x
+
+/-- Classical codes that neither write nor read `q` commute with updating bit `q`. -/
+theorem classicalRun_update_of_avoid {gs : List GateCode} {q : Fin m}
+    (h : ∀ g ∈ gs, target g ≠ q.val ∧ q.val ∉ controls g) (x : Fin m → Bool) (b : Bool) :
+    classicalRun gs (Function.update x q b) = Function.update (classicalRun gs x) q b := by
+  induction gs generalizing x with
+  | nil => rfl
+  | cons g gs ih =>
+    obtain ⟨ht, hc⟩ := h g List.mem_cons_self
+    rw [classicalRun_cons, classicalRun_cons, classicalStep_update_of_avoid ht hc,
+      ih fun g' hg' => h g' (List.mem_cons_of_mem _ hg')]
 
 theorem classicalRun_flatMap {β : Type*} (l : List β) (f : β → List GateCode)
     (x : Fin m → Bool) :
@@ -270,6 +348,47 @@ theorem foldl_xor_range (T i₀ : ℕ) (f : ℕ → Bool) (b : Bool) (hf : ∀ i
     · by_cases hlt : i₀ < T <;>
         simp [hf T (by omega) hT, hlt, show (i₀ < T + 1) ↔ i₀ < T by omega]
 
+/-- A sequence of `k` CNOTs `⟨false, dst i, [src i]⟩` on valid distinct wire pairs is classical. -/
+theorem isClassical_cnotCopy {k : ℕ} (dst src : ℕ → ℕ)
+    (hdst_lt : ∀ i < k, dst i < m) (hsrc_lt : ∀ i < k, src i < m)
+    (hdisj : ∀ i < k, dst i ≠ src i) :
+    IsClassical m ((List.range k).map fun i => ⟨false, dst i, [src i]⟩) := by
+  intro g hg
+  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
+  have hi' := List.mem_range.mp hi
+  exact ⟨rfl, wellFormed_cnot (hdst_lt i hi') (hsrc_lt i hi') (hdisj i hi')⟩
+
+/-- **CNOT copy array**: a sequence of `k` CNOTs `⟨false, dst i, [src i]⟩` with pairwise distinct
+targets below `m` disjoint from all sources XORs `readBit x (src i)` into each `dst i` and leaves
+all other bits unchanged. -/
+theorem readBit_classicalRun_cnotCopy {k : ℕ} (dst src : ℕ → ℕ)
+    (hdst_lt : ∀ i < k, dst i < m)
+    (hdst_inj : ∀ i < k, ∀ j < k, dst i = dst j → i = j)
+    (hdisj : ∀ i < k, ∀ j < k, dst i ≠ src j) (x : Fin m → Bool) :
+    let gs : List GateCode := (List.range k).map fun i => ⟨false, dst i, [src i]⟩
+    (∀ i < k, readBit (classicalRun gs x) (dst i) = (readBit x (dst i) ^^ readBit x (src i))) ∧
+    (∀ p, (∀ i < k, p ≠ dst i) → readBit (classicalRun gs x) p = readBit x p) := by
+  intro gs
+  have hread : ∀ g ∈ gs, ∀ g' ∈ gs, target g ∉ controls g' := by
+    intro g hg g' hg' hmem
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
+    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg'
+    exact hdisj i (List.mem_range.mp hi) j (List.mem_range.mp hj) (List.mem_singleton.mp hmem)
+  refine ⟨fun i hi => ?_, fun p hp => ?_⟩
+  · have hmem : (⟨false, dst i, [src i]⟩ : GateCode) ∈ gs :=
+      List.mem_map.mpr ⟨i, List.mem_range.mpr hi, rfl⟩
+    have hnd : (gs.map target).Nodup := by
+      rw [List.map_map]
+      refine List.nodup_range.map_on fun a ha b hb hab =>
+        hdst_inj a (List.mem_range.mp ha) b (List.mem_range.mp hb) hab
+    have h := readBit_classicalRun_of_mem (fun g hg => by
+      obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hg
+      exact hdst_lt j (List.mem_range.mp hj)) hnd hread x hmem
+    simpa [target, controls] using h
+  · refine readBit_classicalRun_of_forall_ne (fun g hg => ?_) x
+    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hg
+    exact (hp i (List.mem_range.mp hi)).symm
+
 /-- A well-formed classical code denotes a gate that maps `|x⟩` to `|classicalStep g x⟩`. -/
 theorem exists_toPlacedGate?_eval_ket {g : GateCode} (h₁ : g.isHadamard = false)
     (h₂ : WellFormed m g) :
@@ -342,6 +461,61 @@ theorem readBit_classicalRun_swapCodes {N a : ℕ} (ha : 0 < a) (hN : a < N) (X 
     readBit (classicalRun (swapCodes a) X) 0 = readBit X a := by
   simpa [swapCodes, swapWireCodes] using
     readBit_classicalRun_swapWireCodes (left := 0) (right := a) (by omega) (by omega) hN X
+
+/-- Three-gate Fredkin (controlled-SWAP) circuit on control `c` and swapped wires `a, b`. -/
+def fredkinCodes (c a b : ℕ) : List GateCode :=
+  [⟨false, b, [a]⟩, ⟨false, a, [c, b]⟩, ⟨false, b, [a]⟩]
+
+@[simp] theorem length_fredkinCodes (c a b : ℕ) : (fredkinCodes c a b).length = 3 := rfl
+
+/-- A Fredkin circuit on three distinct valid wires is a well-formed classical circuit. -/
+theorem isClassical_fredkinCodes {c a b : ℕ} (hc : c < m) (ha : a < m) (hb : b < m)
+    (hca : c ≠ a) (hcb : c ≠ b) (hab : a ≠ b) :
+    IsClassical m (fredkinCodes c a b) := by
+  intro g hg
+  simp only [fredkinCodes, List.mem_cons, List.not_mem_nil, or_false] at hg
+  rcases hg with rfl | rfl | rfl <;>
+    exact ⟨rfl, by simp [WellFormed, hc, ha, hb, hca.symm, hcb, hab, hab.symm]⟩
+
+/-- A Fredkin circuit swaps wires `a` and `b` when control `c` is one, and leaves every other bit
+unchanged. -/
+theorem readBit_classicalRun_fredkinCodes {c a b : ℕ} (ha : a < m) (hb : b < m)
+    (hcb : c ≠ b) (hab : a ≠ b) (x : Fin m → Bool) (p : ℕ) :
+    readBit (classicalRun (fredkinCodes c a b) x) p =
+      if readBit x c then
+        if p = a then readBit x b else if p = b then readBit x a else readBit x p
+      else readBit x p := by
+  simp only [fredkinCodes, classicalRun_cons, classicalRun_nil, readBit_classicalStep,
+    List.all_cons, List.all_nil, Bool.and_true, ha, hb, and_true]
+  by_cases hpa : p = a
+  · subst hpa
+    simp only [↓reduceIte, hcb, hab, decide_true, decide_false,
+      Bool.false_and, Bool.xor_false, Bool.true_and]
+    cases readBit x c <;> cases readBit x p <;> cases readBit x b <;> rfl
+  · by_cases hpb : p = b
+    · subst hpb
+      simp only [hpa, ↓reduceIte, hcb, hab, decide_true, decide_false,
+        Bool.false_and, Bool.xor_false, Bool.true_and]
+      cases readBit x c <;> cases readBit x a <;> cases readBit x p <;> rfl
+    · simp only [hpa, hpb, ↓reduceIte, decide_false, Bool.false_and, Bool.xor_false]
+      cases readBit x c <;> rfl
+
+/-- On `Fin m`-indexed wires, a Fredkin circuit conditionally composes with `Equiv.swap a b`. -/
+theorem classicalRun_fredkinCodes {c a b : Fin m} (hcb : c ≠ b) (hab : a ≠ b) (x : Fin m → Bool) :
+    classicalRun (fredkinCodes c.val a.val b.val) x =
+      if x c then x ∘ Equiv.swap a b else x := by
+  funext q
+  rw [← readBit_fin (classicalRun (fredkinCodes c.val a.val b.val) x),
+    readBit_classicalRun_fredkinCodes a.isLt b.isLt (Fin.val_ne_of_ne hcb) (Fin.val_ne_of_ne hab),
+    readBit_fin]
+  by_cases hqa : q = a
+  · subst hqa
+    cases x c <;> simp [Equiv.swap_apply_left]
+  · by_cases hqb : q = b
+    · subst hqb
+      cases x c <;> simp [Fin.val_ne_of_ne hqa, Equiv.swap_apply_right]
+    · cases x c <;>
+        simp [Fin.val_ne_of_ne hqa, Fin.val_ne_of_ne hqb, Equiv.swap_apply_of_ne_of_ne hqa hqb]
 
 /-! ### Flipping a list of qubits -/
 

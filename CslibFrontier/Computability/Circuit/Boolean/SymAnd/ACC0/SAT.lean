@@ -24,7 +24,7 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Foundations.Data.Nat.Log2
-import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
+import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -743,10 +743,6 @@ theorem computableInO_symAndSAT :
 
 /-! ### 3. Elementary real-analysis dominance helpers -/
 
-private theorem nthRoot_le_self {r : ℕ} (hr : 0 < r) (n : ℕ) : Nat.nthRoot r n ≤ n := by
-  have hpow := Nat.pow_nthRoot_le (n := r) (a := n) (Or.inl hr.ne')
-  exact (Nat.le_self_pow hr.ne' _).trans hpow
-
 private theorem nthRoot_anti {r₁ r₂ : ℕ} (hr₁ : 0 < r₁) (hle : r₁ ≤ r₂) (n : ℕ) :
     Nat.nthRoot r₂ n ≤ Nat.nthRoot r₁ n := by
   by_cases h0 : Nat.nthRoot r₂ n = 0
@@ -951,17 +947,6 @@ private theorem acc0Decider_eq_true_iff (d : ℕ) {m : ℕ} (hm : 0 < m) (p_root
   · obtain ⟨hd, hsize⟩ := (acc0Guard_eq_true_iff d q_root c).1 h
     simp only [↓reduceIte, acc0Pipeline_eq_true_iff d hm p_root c hd]
     exact ⟨fun hsat => ⟨hsat, hd, hsize⟩, fun ⟨hsat, _, _⟩ => hsat⟩
-
-/-- Encoding length bound for `SymOutParam` in terms of `thresh`, `mods.length`, and max modulus
-bit-length. -/
-private theorem length_encSymOutParam_le (p : SymOutParam) {B : ℕ}
-    (hB : ∀ M ∈ p.mods, M.size ≤ B) :
-    (encSymOutParam p).length ≤ 2 * p.thresh.size + p.mods.length * (2 * B + 1) + 1 := by
-  have hth : (encNat p.thresh).length = p.thresh.size := Nat.size_eq_bits_len p.thresh
-  have hmods := length_encList_le encNat p.mods (b := B) fun M hM => by
-    rw [encNat_apply]
-    simpa only [← Nat.size_eq_bits_len] using hB M hM
-  enc_len [encSymOutParam_apply]
 
 private abbrev acc0PipePolyConst (d m cL : ℕ) : ℕ :=
   let K := 5 ^ ((d + 2) * (m + 2)) + 1
@@ -1226,7 +1211,7 @@ private theorem acc0_guarded_real_combine (K p_root C_sat E_sum E_all C_raw P_co
     exact_mod_cast hle
   refine ⟨M, hM2, fun n T_g T_e T_c len_x P_term hguard_le hT1_le hT2_le hlen_x hP_le => ?_⟩
   set ℓ := Nat.nthRoot p_root n
-  have hℓ_le_n : ℓ ≤ n := nthRoot_le_self hp_pos n
+  have hℓ_le_n : ℓ ≤ n := Nat.nthRoot_le_self hp_pos n
   set target : ℝ := (2 : ℝ) ^ ((n : ℝ) - (1 / 2 : ℝ) * (n : ℝ) ^ ((p_root : ℝ)⁻¹))
   have htarget_pos : 0 < target := Real.rpow_pos_of_pos (by norm_num) _
   have hpow2_ell : ((2 ^ (E_all * (ℓ + 1) ^ K) : ℕ) : ℝ) *
@@ -1479,7 +1464,7 @@ private theorem computableInO_acc0_guarded_pipeline {α π γ : Type}
     c_expLen c_compLen P_const
   refine ⟨T, dg + 1, M, hT_machine, fun c hguard => ?_, fun c hnoguard => ?_⟩
   · have hℓ_le_n : Nat.nthRoot (acc0RootP d m) c.1 ≤ c.1 :=
-      nthRoot_le_self (by unfold acc0RootP; omega) c.1
+      Nat.nthRoot_le_self (by unfold acc0RootP; omega) c.1
     have hmin_ℓ : min (Nat.nthRoot (acc0RootP d m) c.1) c.1 = Nat.nthRoot (acc0RootP d m) c.1 :=
       Nat.min_eq_left hℓ_le_n
     set c' := expand (c, Nat.nthRoot (acc0RootP d m) c.1)
