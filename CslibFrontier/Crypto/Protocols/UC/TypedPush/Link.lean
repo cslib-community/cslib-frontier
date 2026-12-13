@@ -11,10 +11,13 @@ public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Core
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Data.FinEnum
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Iteration.Absorbing
 import CslibFrontier.Languages.Probabilistic.Iteration.Add
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Single-Token Execution Engine and Delivery-Isolation Laws for `UC.TypedPush`
@@ -266,8 +269,7 @@ theorem runFrom_succ_env (S : TypedSystem envSig nodeSig) (fuel : ℕ)
     runFrom S (fuel + 1) ts st =
       (S.env.handle d st.env >>= fun x =>
         runFrom S fuel (ts.stepEnv S.wiring x.1) { st with env := x.2 }) := by
-  rw [runFrom_succ, step_env S ho ht, bind_assoc]
-  exact bind_congr fun _ => pure_bind _ _
+  uc_norm [runFrom_succ, step_env S ho ht]
 
 /-- General live-component activation step inside `runFrom` (supports probabilistic handlers). -/
 theorem runFrom_succ_node (S : TypedSystem envSig nodeSig) (fuel : ℕ)
@@ -277,8 +279,7 @@ theorem runFrom_succ_node (S : TypedSystem envSig nodeSig) (fuel : ℕ)
     runFrom S (fuel + 1) ts st =
       ((S.comp i).handle input (st.node i) >>= fun x =>
         runFrom S fuel (ts.stepNode S.wiring i x.1) (st.updateNode i x.2)) := by
-  rw [runFrom_succ, step_node_of_not_mem_halted S ho ht hh, bind_assoc]
-  exact bind_congr fun _ => pure_bind _ _
+  uc_norm [runFrom_succ, step_node_of_not_mem_halted S ho ht hh]
 
 /-- Deterministic environment activation step inside `runFrom`. -/
 theorem runFrom_succ_env_of_pure (S : TypedSystem envSig nodeSig) (fuel : ℕ)
@@ -388,9 +389,7 @@ theorem eval_runFull_of_pure_init (S : TypedSystem envSig nodeSig)
 /-- A zero-fuel run evaluates to `PMF.pure none`. -/
 theorem eval_run_zero (S : TypedSystem envSig nodeSig) (aux : List Bool) :
     (run S aux 0).eval = PMF.pure none := by
-  simp only [run, runFull, runFrom_zero, ProbComp.eval_map, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, SchedulerState.initial]
-  exact PMF.bind_const _ _
+  uc_norm [run, runFull, runFrom_zero, SchedulerState.initial, PMF.bind_const]
 
 end PureInit
 
@@ -405,14 +404,10 @@ omit [DecidableEq Node] in
 has budget `t`. -/
 theorem isQueryBounded_initSystem [FinEnum Node] (S : TypedSystem envSig nodeSig) {t : ℕ}
     (hEnv : S.env.IsBounded t) (hNode : ∀ i, (S.comp i).IsBounded t) :
-    (initSystem S).IsQueryBounded (t + FinEnum.card Node * t) := by
-  unfold initSystem
-  dsimp only
-  refine hEnv.1.bind fun _ => ?_
-  simpa only [Nat.add_zero] using
+    (initSystem S).IsQueryBounded (t + FinEnum.card Node * t) :=
+  hEnv.1.bind fun _ =>
     (OracleComp.isCostBounded_pi fun k =>
-      (hNode ((FinEnum.equiv (α := Node)).symm k)).1).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
+      (hNode ((FinEnum.equiv (α := Node)).symm k)).1).bind_pure
 
 /-- One scheduler step activates at most one component and makes at most `t` sampling calls. -/
 theorem isQueryBounded_step (S : TypedSystem envSig nodeSig) {t : ℕ}
@@ -421,18 +416,15 @@ theorem isQueryBounded_step (S : TypedSystem envSig nodeSig) {t : ℕ}
     (step S ts st).IsQueryBounded t := by
   unfold step
   cases ts.output with
-  | some _ => exact OracleComp.IsCostBounded.pure _ t
+  | some _ => exact .pure _ t
   | none =>
     cases ts.token with
-    | env d =>
-      simpa only [Nat.add_zero] using
-        (hEnv.2 d st.env).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+    | env d => exact (hEnv.2 d st.env).bind_pure
     | node i input =>
       dsimp only
       split_ifs
-      · exact OracleComp.IsCostBounded.pure _ t
-      · simpa only [Nat.add_zero] using
-          ((hNode i).2 input (st.node i)).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+      · exact .pure _ t
+      · exact ((hNode i).2 input (st.node i)).bind_pure
 
 /-- Executing `fuel` scheduler steps makes at most `fuel * t` sampling calls. -/
 theorem isQueryBounded_runFrom (S : TypedSystem envSig nodeSig) {t : ℕ}
@@ -547,25 +539,20 @@ private theorem support_step_cases (S : TypedSystem envSig nodeSig)
   unfold step at hmem
   cases ho : ts.output with
   | some _ =>
-    simp only [ho, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    exact Or.inl hmem
+    supp_cases hmem [ho] with ⟨hts, hst⟩
+    exact Or.inl ⟨hts, hst⟩
   | none =>
-    simp only [ho] at hmem
+    rw [ho] at hmem
     cases ht : ts.token with
     | env d =>
-      simp only [ht, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      rcases hmem with ⟨⟨out, e'⟩, hsup, hts, hst⟩
+      supp_cases hmem [ht] with ⟨⟨out, e'⟩, hsup, hts, hst⟩
       exact Or.inr (Or.inl ⟨d, out, e', rfl, rfl, hsup, hts, hst⟩)
     | node i input =>
-      simp only [ht] at hmem
+      rw [ht] at hmem
       by_cases hh : i ∈ ts.halted
-      · simp only [hh, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-          Prod.mk.injEq] at hmem
-        exact Or.inr (Or.inr (Or.inl ⟨i, input, rfl, rfl, hh, hmem.1, hmem.2⟩))
-      · simp only [hh, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        rcases hmem with ⟨⟨out, s'⟩, hsup, hts, hst⟩
+      · supp_cases hmem [hh] with ⟨hts, hst⟩
+        exact Or.inr (Or.inr (Or.inl ⟨i, input, rfl, rfl, hh, hts, hst⟩))
+      · supp_cases hmem [hh] with ⟨⟨out, s'⟩, hsup, hts, hst⟩
         exact Or.inr (Or.inr (Or.inr ⟨i, input, out, s', rfl, rfl, hh, hsup, hts, hst⟩))
 
 /-- Multi-step monotonicity: over any `fuel` steps, `halted` only grows while `trace` and
@@ -600,8 +587,7 @@ theorem support_runFull_tokenWired [FinEnum Node] (S : TypedSystem envSig nodeSi
     {ts : SchedulerState envSig nodeSig} {st : SystemState S}
     (hmem : (ts, st) ∈ (runFull S aux fuel).eval.support) :
     ts.TokenWired S.wiring aux := by
-  simp only [runFull, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
-  rcases hmem with ⟨st₀, -, hrun⟩
+  supp_cases hmem [runFull] with ⟨st₀, _, hrun⟩
   refine ProbComp.iterate_invariant fuel (fun x => step S x.1 x.2)
     (SchedulerState.initial aux, st₀) (fun _ x => x.1.TokenWired S.wiring aux)
     (Or.inl rfl) (fun _ _ ⟨ts₁, st₁⟩ hInv ⟨ts₂, st₂⟩ hstep => ?_) (ts, st) hrun
@@ -798,8 +784,7 @@ private theorem eval_initSystem_mapState [FinEnum Node] {S₁ S₂ : TypedSystem
       (ProbComp.eval_pi_map (fun k => (S₁.comp ((FinEnum.equiv (α := Node)).symm k)).init)
         (fun k => sim.mapNode ((FinEnum.equiv (α := Node)).symm k)))
     rw [sim.node_init ((FinEnum.equiv (α := Node)).symm k), ProbComp.eval_map]
-  simp only [initSystem, ProbComp.eval_bind, ProbComp.eval_pure, sim.env_init, hpi, PMF.bind_map,
-    PMF.map_bind, PMF.pure_map, Function.comp_def]
+  uc_norm [initSystem, sim.env_init, hpi]
   refine congrArg S₁.env.init.eval.bind (funext fun e₁ => ?_)
   refine congrArg (ProbComp.eval _).bind (funext fun vec₁ => ?_)
   exact congrArg PMF.pure (congrArg (SystemState.mk (sim.mapEnv e₁)) (funext fun i =>
@@ -815,20 +800,14 @@ private theorem eval_step_mapState {S₁ S₂ : TypedSystem envSig nodeSig} (sim
   | none =>
     cases ts.token with
     | env d =>
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-      have hst : (sim.mapState st).env = sim.mapEnv st.env := rfl
-      rw [hst, sim.env_handle d st.env, sim.wiring_eq]
-      simp only [PMF.bind_map, PMF.map_bind, PMF.pure_map, Function.comp_def, Prod.map_fst,
-        Prod.map_snd, id_eq]
-      rfl
+      uc_norm [show (sim.mapState st).env = sim.mapEnv st.env from rfl, sim.env_handle d st.env,
+        sim.wiring_eq]
     | node i input =>
       by_cases hh : i ∈ ts.halted
-      · simp only [hh, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq]
-      · simp only [hh, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
-        have hst : (sim.mapState st).node i = sim.mapNode i (st.node i) := rfl
-        rw [hst, sim.node_handle i input (st.node i), sim.wiring_eq]
-        simp only [PMF.bind_map, PMF.map_bind, PMF.pure_map, Function.comp_def, Prod.map_fst,
-          Prod.map_snd, id_eq]
+      · uc_norm [hh, ↓reduceIte]
+      · uc_norm [hh, ↓reduceIte,
+          show (sim.mapState st).node i = sim.mapNode i (st.node i) from rfl,
+          sim.node_handle i input (st.node i), sim.wiring_eq]
         refine congrArg ((S₁.comp i).handle input (st.node i)).eval.bind (funext fun x => ?_)
         exact congrArg PMF.pure (congrArg (ts.stepNode S₂.wiring i x.1, ·)
           (updateNode_mapState sim st i x.2))
@@ -838,10 +817,9 @@ private theorem eval_runFrom_mapState {S₁ S₂ : TypedSystem envSig nodeSig} (
     (runFrom S₂ fuel ts (sim.mapState st)).eval =
       (runFrom S₁ fuel ts st).eval.map (Prod.map id sim.mapState) := by
   induction fuel generalizing ts st with
-  | zero => simp only [runFrom_zero, ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq]
+  | zero => uc_norm [runFrom_zero]
   | succ fuel ih =>
-    simp only [runFrom_succ, ProbComp.eval_bind, eval_step_mapState sim, PMF.bind_map,
-      PMF.map_bind, Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq]
+    uc_norm [runFrom_succ, eval_step_mapState sim]
     exact congrArg (step S₁ ts st).eval.bind (funext fun x => ih x.1 x.2)
 
 /-- **State re-encoding invariance for `runFull`**: a `StateSim S₁ S₂` induces the exact mapped
@@ -850,8 +828,7 @@ theorem eval_runFull_eq_of_stateSim [FinEnum Node] {S₁ S₂ : TypedSystem envS
     (sim : StateSim S₁ S₂) (aux : List Bool) (fuel : ℕ) :
     (runFull S₂ aux fuel).eval =
       (runFull S₁ aux fuel).eval.map (Prod.map id sim.mapState) := by
-  simp only [runFull, ProbComp.eval_bind, eval_initSystem_mapState sim, PMF.bind_map,
-    PMF.map_bind, Function.comp_def]
+  uc_norm [runFull, eval_initSystem_mapState sim]
   exact congrArg (initSystem S₁).eval.bind (funext fun st₀ =>
     eval_runFrom_mapState sim fuel (SchedulerState.initial aux) st₀)
 

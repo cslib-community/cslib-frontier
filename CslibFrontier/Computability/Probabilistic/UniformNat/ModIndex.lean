@@ -37,12 +37,6 @@ theorem isPPTOn_sampleModIndex {α : Type} {input : α ↪ List Bool}
     (hwidth : ComputableInPolyTime width input encUnary)
     (hbound : ComputableInPolyTime bound input encUnary) :
     IsPPTOn input encUnary (fun a => sampleModIndex (width a) (bound a)) := by
-  have hmod := isPPTOn_sampleModNat hwidth (ComputableInPolyTime.unary_to_binary.comp hbound)
-  have hmin : ComputableInPolyTime (fun p : α × ℕ => min (bound p.1) p.2)
-      (encProd input encNat) encUnary :=
-    ComputableInPolyTime.binary_min_unary'
-      (hbound.comp (ComputableInPolyTime.fst input encNat))
-      (ComputableInPolyTime.snd input encNat)
-  exact hmod.map_with hmin
+  exact (isPPTOn_sampleModNat hwidth (by polytime)).map_with (by polytime)
 
 end Cslib.Probability

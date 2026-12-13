@@ -75,7 +75,7 @@ theorem PWithOracle_eq_P (hA : A ∈ P encBits) (enc : α ↪ List Bool) :
 theorem NPWithOracle_eq_NP (hA : A ∈ P encBits) (enc : α ↪ List Bool) :
     NPWithOracle A enc = NP enc :=
   Set.Subset.antisymm
-    (fun _ ⟨p, V, hV, hL⟩ => ⟨p, V, hV.computableInPolyTime hA, hL⟩)
+    (fun _ ⟨W, hW, hWP, hL⟩ => ⟨W, hW, (PWithOracle_eq_P hA _).subset hWP, hL⟩)
     (NP_subset_NPWithOracle A enc)
 
 end Cslib.Complexity

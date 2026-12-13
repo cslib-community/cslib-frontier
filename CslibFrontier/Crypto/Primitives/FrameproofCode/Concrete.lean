@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.FrameproofCode
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 
@@ -120,9 +121,9 @@ theorem eval_framingGame_forager (c : ℕ → ℕ) (Γ : ℕ → Finset (ι → 
 /-- Exact probability-`1` framing attack when `attempt.IsValid (c n) (Γ n)` holds. -/
 theorem succProbability_framingGame_forager_eq_one {c : ℕ → ℕ} {Γ : ℕ → Finset (ι → α)}
     {attempt : FramingAttempt ι α} {n : ℕ} (hvalid : attempt.IsValid (c n) (Γ n)) :
-    Game.succProbability (framingGame c Γ (framingForager attempt) n) = 1 := by
-  rw [Game.succProbability, eval_framingGame_forager,
-    @decide_eq_true _ (Classical.propDecidable _) hvalid, PMF.pure_apply_self, ENNReal.toNNReal_one]
+    Game.succProbability (framingGame c Γ (framingForager attempt) n) = 1 :=
+  Game.succProbability_eq_one_iff.mpr <| by
+    rw [eval_framingGame_forager, @decide_eq_true _ (Classical.propDecidable _) hvalid]
 
 /-- When `Γ n` is `c n`-frameproof at every parameter `n`, every adversary has success probability
 `0` in `framingGame c Γ`. -/
@@ -132,13 +133,11 @@ theorem succWithin_framingGame_of_isFrameproof {Resource : Type*}
     (hfp : ∀ n, IsFrameproof (c n) (Γ n)) :
     Game.SuccWithin (framingGame c Γ) Within (fun _ _ => 0) := by
   intro n _ A _
-  have hpure : framingGame c Γ A n = PMF.pure false := by
-    rw [framingGame, Cslib.Probability.PMF.map_eq_pure_iff]
-    intro attempt _
-    exact @decide_eq_false _ (Classical.propDecidable _)
-      (FramingAttempt.not_isValid_of_isFrameproof (hfp n) attempt)
-  simp only [Game.succProbability, hpure, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-    ENNReal.toNNReal_zero, le_rfl]
+  refine (Game.succProbability_eq_zero_iff.mpr ?_).le
+  rw [framingGame, Cslib.Probability.PMF.map_eq_pure_iff]
+  intro attempt _
+  exact @decide_eq_false _ (Classical.propDecidable _)
+    (FramingAttempt.not_isValid_of_isFrameproof (hfp n) attempt)
 
 /-- Conditional refutation over arbitrary `{Within}`: if `attempt.IsValid (c n) (Γ n)` holds and
 `framingForager attempt` is admitted within budget at `(n, r)` with `ε n r < 1`, then

@@ -14,9 +14,8 @@ public import CslibFrontier.Crypto.Computational.GenericGroup.LinearGame
 public import CslibFrontier.Crypto.Computational.GenericGroup.Power
 public import CslibFrontier.Crypto.Computational.GenericGroup.RecursiveDlog
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
-import CslibFrontier.Languages.Probabilistic.Sum
 
 /-!
 # Concrete query-bounded generic-group security and matching upper bounds
@@ -82,11 +81,9 @@ private theorem succProbability_dlogGame_liftRight_eq_one {q : ℕ} {S : Type}
     (heval : ∀ (L : ZMod q ↪ S) (α : ZMod q),
       (prog (L 1) (L α)).evalPure (answer (L : ZMod q → S)) = α) :
     (dlogGame (fun g u => OracleComp.liftRight (prog g u))).succProbability = 1 := by
-  have heq : dlogGame (fun g u => OracleComp.liftRight (prog g u)) = PMF.pure true := by
-    unfold dlogGame
-    simp [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, runLabeled_liftRight, heval,
-      PMF.bind_const]
-  simp [Game.succProbability, heq]
+  rw [Game.succProbability_eq_one_iff]
+  simp [dlogGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, runLabeled_liftRight, heval,
+    PMF.bind_const]
 
 private theorem le_succ_sqrt_mul_self {q : ℕ} [NeZero q] :
     q ≤ (Nat.sqrt (q - 1) + 1) * (Nat.sqrt (q - 1) + 1) := by
@@ -185,7 +182,7 @@ section BSGS
 variable {q : ℕ} {S : Type}
 
 /-- Baby-step/giant-step lifted into `ProbOracleComp (GroupOracleSpec q S)` for `dlogGame`. -/
-def bsgsDlogAdversary [DecidableEq S] (m n : ℕ) (g u : S) :
+@[expose] def bsgsDlogAdversary [DecidableEq S] (m n : ℕ) (g u : S) :
     ProbOracleComp (GroupOracleSpec q S) (ZMod q) :=
   OracleComp.liftRight (babyStepGiantStep m n g u)
 
@@ -195,7 +192,7 @@ theorem isQueryBounded_bsgsDlogAdversary [DecidableEq S] (m n : ℕ) (g u : S) :
   OracleComp.IsCostBounded.liftRight (isQueryBounded_babyStepGiantStep m n g u) fun _ => le_rfl
 
 /-- Balanced `m = n = Nat.sqrt (q - 1) + 1` specialization of `bsgsDlogAdversary`. -/
-def bsgsSqrtDlogAdversary [DecidableEq S] (q : ℕ) (g u : S) :
+@[expose] def bsgsSqrtDlogAdversary [DecidableEq S] (q : ℕ) (g u : S) :
     ProbOracleComp (GroupOracleSpec q S) (ZMod q) :=
   bsgsDlogAdversary (Nat.sqrt (q - 1) + 1) (Nat.sqrt (q - 1) + 1) g u
 
@@ -238,7 +235,7 @@ theorem not_succWithin_dlogFamilyGame_of_bsgs {q : ℕ → ℕ} {S : ℕ → Typ
 
 /-- Generic-group CDH solver built from `babyStepGiantStep` followed by `power` (or `.label 0` when
 the recovered discrete logarithm is `0`). -/
-def bsgsCdhAdversary [DecidableEq S] (m n : ℕ) (g u v : S) :
+@[expose] def bsgsCdhAdversary [DecidableEq S] (m n : ℕ) (g u v : S) :
     ProbOracleComp (GroupOracleSpec q S) S :=
   OracleComp.liftRight do
     let α ← babyStepGiantStep m n g u
@@ -256,7 +253,7 @@ theorem isQueryBounded_bsgsCdhAdversary [NeZero q] [DecidableEq S] (m n : ℕ) (
     exact Nat.mul_le_mul_left 2 (Nat.log_mono_right (Nat.le_pred_of_lt (ZMod.val_lt α)))
 
 /-- Balanced `m = n = Nat.sqrt (q - 1) + 1` specialization of `bsgsCdhAdversary`. -/
-def bsgsSqrtCdhAdversary [DecidableEq S] (q : ℕ) (g u v : S) :
+@[expose] def bsgsSqrtCdhAdversary [DecidableEq S] (q : ℕ) (g u v : S) :
     ProbOracleComp (GroupOracleSpec q S) S :=
   bsgsCdhAdversary (Nat.sqrt (q - 1) + 1) (Nat.sqrt (q - 1) + 1) g u v
 
@@ -282,11 +279,9 @@ theorem succProbability_cdhGame_bsgs_eq_one [NeZero q] [Fintype S] [DecidableEq 
     · simp [show α = 0 by simpa [ZMod.val_eq_zero] using h0]
     · rw [evalPure_power (fun _ _ => by rw [answer_op_label L.injective, one_mul, one_mul]) β
         (Nat.pos_of_ne_zero h0), ZMod.natCast_zmod_val]
-  have heq : cdhGame (bsgsCdhAdversary (q := q) (S := S) m n) = PMF.pure true := by
-    unfold cdhGame bsgsCdhAdversary
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, runLabeled_liftRight, PMF.pure_bind,
-      heval, decide_true, PMF.bind_const]
-  simp [Game.succProbability, heq]
+  rw [Game.succProbability_eq_one_iff]
+  simp only [cdhGame, bsgsCdhAdversary, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    runLabeled_liftRight, PMF.pure_bind, heval, decide_true, PMF.bind_const]
 
 /-- `bsgsSqrtCdhAdversary q` wins `cdhGame` with probability `1` for every `q ≠ 0`. -/
 theorem succProbability_cdhGame_bsgsSqrt_eq_one [NeZero q] [Fintype S] [DecidableEq S]
@@ -317,7 +312,7 @@ end BSGS
 section CompositeOrderBreak
 
 /-- Discrete-logarithm adversary running `recursiveDlog (subgroupDlog 2) 2 ℓ` in `ZMod (2 ^ ℓ)`. -/
-def recursiveDlogAdversary {S : Type} [DecidableEq S] (ℓ : ℕ) (g u : S) :
+@[expose] def recursiveDlogAdversary {S : Type} [DecidableEq S] (ℓ : ℕ) (g u : S) :
     ProbOracleComp (GroupOracleSpec (2 ^ ℓ) S) (ZMod (2 ^ ℓ)) :=
   OracleComp.liftRight ((fun k => (k : ZMod (2 ^ ℓ))) <$> recursiveDlog (subgroupDlog 2) 2 ℓ g u)
 

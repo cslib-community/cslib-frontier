@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 import CslibFrontier.Computability.Complexity.Classes.Oracle.CanonicalReplay
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.ListOracle
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Oracles given as finite lists
@@ -64,29 +62,18 @@ theorem ComputableInPolyTimeWithOracle.exists_listOracle {f : α → β} {output
           F (a, ℓ) = output (f a) := by
   obtain ⟨k, m, machine, q, hrun⟩ := hf.exists_replayOutput
   let T : α → ℕ := fun a => q.eval (input a).length
-  have hT : ComputableInPolyTime (fun x : α × List (List Bool) => T x.1)
-      (encProd input (encList encBits)) encUnary := by
-    dsimp only [T]
-    fun_prop
   have hinput' : ComputableInPolyTime (fun x : α × List (List Bool) => input x.1)
       (encProd input (encList encBits)) encBits :=
-    ComputableInPolyTime.comp (.of_eq fun _ => rfl) (g := Prod.fst) (.fst _ _)
-  have hpar : ComputableInPolyTime (fun x : α × List (List Bool) => (input x.1, x.2))
-      (encProd input (encList encBits)) (encProd encBits (encList encBits)) :=
-    hinput'.prod (.snd _ _)
+    (ComputableInPolyTime.fst input (encList encBits)).of_enc_eq fun _ => rfl
   have hiter : ComputableInPolyTime
       (fun x : α × List (List Bool) => (machine.listReplyStep (input x.1, x.2))^[T x.1] [])
       (encProd input (encList encBits)) encBits :=
-    ComputableInPolyTime.iterateWith_of_bounded_growth hpar hT (ComputableInPolyTime.const [])
-      machine.computableInPolyTime_listReplyStep (.const 1) fun x answers => by
+    ComputableInPolyTime.iterateWith_of_bounded_growth (by polytime) (by polytime [T])
+      (by polytime) machine.computableInPolyTime_listReplyStep (.const 1) fun x answers => by
         simp [Turing.MultiTapePTM.listReplyStep]
-  have hout : ComputableInPolyTime
-      (fun x : α × List (List Bool) =>
-        machine.replayOutput (input x.1) ((machine.listReplyStep (input x.1, x.2))^[T x.1] []))
-      (encProd input (encList encBits)) encBits :=
-    machine.computableInPolyTime_replayOutput.comp (g := fun x : α × List (List Bool) =>
-      (input x.1, (machine.listReplyStep (input x.1, x.2))^[T x.1] [])) (hinput'.prod hiter)
-  refine ⟨_, q, hout, fun a ℓ hℓ => ?_⟩
+  refine ⟨fun x =>
+      machine.replayOutput (input x.1) ((machine.listReplyStep (input x.1, x.2))^[T x.1] []),
+    q, by polytime, fun a ℓ hℓ => ?_⟩
   -- the list's transcript is the canonical one: every query is shorter than the clock
   dsimp only
   rw [machine.iterate_listReplyStep, machine.oracleReplies_congr (g' := fun w => decide (w ∈ S))

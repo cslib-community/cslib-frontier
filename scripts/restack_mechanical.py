@@ -10,9 +10,10 @@ so the merge queue ejects a PR when `main` adds lines next to the PR's in the `m
 `manual/sources.md`. This script makes that restack one command. It runs no code from the PR: only Git, this script and `origin/main`'s
 scripts. After fetching `origin/main` and the PR head, it
 
-1. runs `origin/main`'s `scripts/check_restack.py APPROVED HEAD` (with `--approved-base`) from a
-   temporary checkout of `origin/main`, labels its output as the approval pre-check, and refuses
-   unless the PR head is the approved change or an earlier restack of it;
+1. accepts an exact match with the approved commit, or runs `origin/main`'s
+   `scripts/check_restack.py APPROVED HEAD` (with `--approved-base`) from a temporary checkout of
+   `origin/main` to check an earlier restack; labels this as the approval pre-check and refuses
+   any other change;
 2. lists the paths on which the head conflicts with `origin/main` under a plain text merge, as on
    GitHub, and refuses unless every one is an aggregate, `references.bib` or `manual/sources.md`
    (`--allow-clean` also restacks a PR with no conflict, for a lower PR that landed or a fix on
@@ -257,7 +258,11 @@ def restack(args: argparse.Namespace, root: Path, tmp: Path) -> int:
         raise Refused(f"GitHub reports head {old[:12]} but {head[:12]} was fetched; the PR moved "
                       "during the run, so rerun it")
     log(f"checking that PR #{number}'s head {head[:12]} is the approved change")
-    if run_check(main_checkout, approved, head, args.approved_base, approval_precheck=True) != 0:
+    if head == approved:
+        # A stacked head need not yet contain the squash merge of its lower layer. Its exact
+        # identity establishes this pre-check; the merged result still needs the replay below.
+        log(f"approval pre-check: head exactly matches approved commit {approved[:12]}")
+    elif run_check(main_checkout, approved, head, args.approved_base, approval_precheck=True) != 0:
         raise Refused(f"the head {head[:12]} is not the approved change {approved[:12]}, so it "
                       "needs review before a restack; nothing was merged")
     if git(root, "merge-base", "--is-ancestor", main, head, ok=(0, 1)).returncode == 0:

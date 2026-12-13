@@ -32,9 +32,9 @@ Two protocol families share the same response function, verifier (`encodeSchnorr
 
 * `schnorrFamily` draws its commitment nonce `αₜ` from the exact uniform distribution on `ZMod q`
   at the `PMF` level (`SigmaProtocol.linear`), an ideal sampler that no strict-PPT fair-coin
-  machine realizes with zero error when `q` is not a power of two. The zero-knowledge theorems for
-  `schnorrFamily` (`efficientSpecialHVZK_schnorr_ideal`, `computationalSpecialHVZK_schnorr_ideal`)
-  are therefore ideal-sampling steps toward Example 19.3, consumed by the fair-coin theorems below.
+  machine realizes with zero error when `q` is not a power of two. The zero-knowledge theorem for
+  `schnorrFamily` (`efficientSpecialHVZK_schnorr_ideal`) is therefore an ideal-sampling step toward
+  Example 19.3, consumed by the fair-coin theorems below.
 * `schnorrProbFamily` specializes `linearProbFamily` (`SigmaProtocol.linear` with its commitment
   nonce drawn from fair coins by `sampleExp`, within `1 / 2 ^ n` of uniform on `ZMod q`). On
   encodings, its commitment and state `(r • g, r)` are sampled in uniform strict PPT by
@@ -128,12 +128,10 @@ Main results for the protocol:
   `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_encodeSchnorrVerify`: strict-PPT and
   polynomial-time certificates for the shared bit-encoded Schnorr operations.
 
-## Ideal-sampling steps toward Example 19.3
+## Ideal-sampling step toward Example 19.3
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.efficientSpecialHVZK_schnorr_ideal`: efficient special HVZK
   with statistical error `1 / 2 ^ n`, against the ideal-sampling prover.
-* `Cslib.Crypto.PrimeOrderGroupFamily.computationalSpecialHVZK_schnorr_ideal`: computational
-  special HVZK (Definition 20.6) with zero acceptance error, against the ideal-sampling prover.
 
 ## References
 
@@ -421,14 +419,7 @@ theorem accepts_schnorrSimulator (i : ℕ × F.Desc) (u : F.Carrier i.2) (c : ZM
   simp only [Set.mem_preimage, Set.mem_ofPred_eq, schnorrFamily, schnorr_accepts_iff,
     Function.Embedding.refl_apply, sub_add_cancel]
 
-/-- Ideal-sampling step toward [BonehShoup2023], Example 19.3 with Definition 20.6 (special
-computational HVZK), not the cited result: Experiment 0 of Attack Game 20.4 runs the honest prover
-of `schnorrFamily`, which draws its commitment nonce exactly uniformly on `ZMod q` at the `PMF`
-level, and against it the strict PPT simulator `schnorrSimulator` satisfies Definition 20.6 with
-zero acceptance error (`δ = fun _ => 0`) over any group-description setup
-`setup : ℕ → PMF F.Desc` paired with the security parameter. Consumed by
-`computationalSpecialHVZK_schnorr` for the fair-coin prover `schnorrProbFamily`. -/
-theorem computationalSpecialHVZK_schnorr_ideal (setup : ℕ → PMF F.Desc) :
+private theorem computationalSpecialHVZK_schnorr_ideal (setup : ℕ → PMF F.Desc) :
     ComputationalSpecialHVZK F.schnorrFamily (fun i α u => α • F.generator i.2 = u)
       F.schnorrEncoding (fun i => F.encScalar i.2) (fun n => (setup n).map (n, ·))
       F.schnorrSimulator (fun _ => 0) :=
@@ -498,8 +489,8 @@ when `q` is not a power of two, so Definition 19.5(ii) is relaxed here to the `2
 statistical form (`closeTo_transcript_schnorrProbFamily_simulator`) and Definition 20.6. Against
 the fair-coin honest prover of `schnorrProbFamily`, the strict PPT simulator `schnorrSimulator`
 satisfies Definition 20.6 with exact zero acceptance error (`δ = fun _ => 0`) over any
-group-description setup `setup : ℕ → PMF F.Desc` paired with the security parameter. Derived from
-`computationalSpecialHVZK_schnorr_ideal` via `computationalSpecialHVZK_linearProbFamily`. -/
+group-description setup `setup : ℕ → PMF F.Desc` paired with the security parameter. Derived via
+`computationalSpecialHVZK_linearProbFamily`. -/
 theorem computationalSpecialHVZK_schnorr (setup : ℕ → PMF F.Desc) :
     ComputationalSpecialHVZK F.schnorrProbFamily (fun i α u => α • F.generator i.2 = u)
       F.schnorrEncoding (fun i => F.encScalar i.2) (fun n => (setup n).map (n, ·))

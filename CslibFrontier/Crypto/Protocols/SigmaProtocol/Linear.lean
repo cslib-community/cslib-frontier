@@ -14,7 +14,7 @@ public import Mathlib.LinearAlgebra.Pi
 public import Mathlib.LinearAlgebra.Prod
 public import Mathlib.LinearAlgebra.Span.Basic
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Sigma protocols for linear relations
@@ -133,9 +133,8 @@ theorem linear_specialHVZK :
     simp only [linear_accepts_iff, sub_add_cancel]
   transcript_eq x y hxy c := by
     rw [linear_transcript, linearSimulate]
-    conv_lhs => rw [← PMF.uniformOfFintype_map_add_right (ι c • x), PMF.map_comp]
-    congr 1 with r : 1
-    simp only [Function.comp_apply, map_add, map_smul, hxy, add_sub_cancel_right]
+    relabel_uniform ← (· + ι c • x) with r
+    simp only [map_add, map_smul, hxy, add_sub_cancel_right]
 
 end Linear
 

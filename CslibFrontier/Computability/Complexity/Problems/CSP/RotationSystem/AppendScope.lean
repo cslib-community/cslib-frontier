@@ -7,9 +7,8 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.AppendScope
-import CslibFrontier.Logics.Propositional.CSP.Occurrence.Positions
+public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Positions
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 
 /-!
@@ -38,10 +37,10 @@ theorem argumentSuccessor_appendOfFnOccurrenceEquiv_inl (F : CSP Rel V) (r : Rel
   let b := appendOfFnOccurrenceEquiv F r scope (Sum.inl (argumentSuccessor o))
   have ha := record_appendOfFnOccurrenceEquiv_inl F r scope o
   have hb := record_appendOfFnOccurrenceEquiv_inl F r scope (argumentSuccessor o)
-  have hac : a.1.val = o.1.val := congrArg Prod.fst ha
-  have haj : a.2.val = o.2.val := congrArg (·.2.1) ha
-  have hbj : b.2.val = (finRotate _ o.2).val := congrArg (·.2.1) hb
-  refine Occurrence.eq_of_positions (hac.trans (congrArg Prod.fst hb).symm) ?_
+  have hac : a.1.val = o.1.val := congrArg OccurrenceRecord.constraint ha
+  have haj : a.2.val = o.2.val := congrArg OccurrenceRecord.pos ha
+  have hbj : b.2.val = (finRotate _ o.2).val := congrArg OccurrenceRecord.pos hb
+  refine Occurrence.eq_of_positions (hac.trans (congrArg OccurrenceRecord.constraint hb).symm) ?_
   change (finRotate _ a.2).val = b.2.val
   rw [val_finRotate, hbj, val_finRotate, haj]
   simp only [hac, List.getElem_append_left o.1.isLt]
@@ -56,10 +55,10 @@ theorem argumentSuccessor_appendOfFnOccurrenceEquiv_inr (F : CSP Rel V) (r : Rel
   let b := appendOfFnOccurrenceEquiv F r scope (Sum.inr (finRotate n j))
   have ha := record_appendOfFnOccurrenceEquiv_inr F r scope j
   have hb := record_appendOfFnOccurrenceEquiv_inr F r scope (finRotate n j)
-  have hac : a.1.val = F.length := congrArg Prod.fst ha
-  have haj : a.2.val = j.val := congrArg (·.2.1) ha
-  have hbj : b.2.val = (finRotate n j).val := congrArg (·.2.1) hb
-  refine Occurrence.eq_of_positions (hac.trans (congrArg Prod.fst hb).symm) ?_
+  have hac : a.1.val = F.length := congrArg OccurrenceRecord.constraint ha
+  have haj : a.2.val = j.val := congrArg OccurrenceRecord.pos ha
+  have hbj : b.2.val = (finRotate n j).val := congrArg OccurrenceRecord.pos hb
+  refine Occurrence.eq_of_positions (hac.trans (congrArg OccurrenceRecord.constraint hb).symm) ?_
   change (finRotate _ a.2).val = b.2.val
   rw [val_finRotate, hbj, val_finRotate, haj]
   simp only [hac, List.getElem_append_right (le_refl F.length), Nat.sub_self,

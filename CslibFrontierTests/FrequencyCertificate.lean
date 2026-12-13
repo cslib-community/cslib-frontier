@@ -74,7 +74,13 @@ example (ω₁ ω₂ : ℝ) (h₁ : |ω₁| ≤ 997) (h₂ : 999 ≤ |ω₂|) :
 example : rc.gainGe 0 0 ⟨0, some 999⟩ (50119 / 100000) = false := by decide +kernel
 example : rc.gainLe 0 0 ⟨997, none⟩ (50118 / 100000) = false := by decide +kernel
 example : dbLe (50119 / 100000) (-3) = false := by decide +kernel
+example : dbLe (-1) 0 = false := by decide +kernel
 example : dbGe (50118 / 100000) (-3) = false := by decide +kernel
+
+/-- Negative lower gain bounds are accepted without a nonnegativity hypothesis. -/
+example {ω : ℝ} (hω : (⟨0, some 997⟩ : FreqBand).Mem ω) :
+    ((-1 / 2 : ℚ) : ℝ) ≤ ‖rc.toSystem.transferFunction (ω * I) 0 0‖ :=
+  rc.le_norm_of_gainGe (γ := -1 / 2) (by decide +kernel) hω
 
 theorem rc_dc : rc.dcCheck = true := by decide +kernel
 example : (rc.dcGain == [[1]]) = true := by decide +kernel
@@ -193,5 +199,12 @@ where `|h| > 1000` and `i ω I - A` is invertible. -/
 example : lc.pointOk ⟨0, some 2⟩ 1 = false := by decide +kernel
 example : lc.gainLeVerdict 0 0 ⟨0, some 2⟩ 1000000 = .violated (8585638551 / 8589934592) := by
   decide +kernel
+
+/-! ### Even/odd alternating-sign extraction -/
+
+example : evenOdd [] = ([], []) := by decide +kernel
+example : evenOdd [0] = ([], []) := by decide +kernel
+example : evenOdd [1, 2, 3, 4, 5, 6] = ([1, -3, 5], [2, -4, 6]) := by decide +kernel
+example : evenOdd [1, 0, -2, 0, 0, 0] = ([1, 2], []) := by decide +kernel
 
 end CslibFrontierTests.FrequencyCertificate

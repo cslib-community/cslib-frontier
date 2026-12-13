@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.BitString.BinarySymmetricChannel
 public import CslibFrontier.Probability.SDPI.BinaryChannel
 import CslibFrontier.Probability.MutualInformation.DataProcessing
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -123,9 +123,8 @@ private lemma conditionalSnd_bind_kernel {υ α β γ : Type*}
   have hrew : (M.bind fun q => (K q.2.2).map (q.1, q.2.1, ·)) =
       (M.map Prod.fst).bind fun c' =>
         ((conditionalSnd M c').bind fun p => (K p.2).map (p.1, ·)).map (c', ·) := by
-    conv_lhs => rw [← bind_conditionalSnd M, PMF.bind_bind]
-    congr 1 with c' : 1
-    simp [PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
+    conv_lhs => rw [← bind_conditionalSnd M]
+    simp only [pmf_norm]
   rw [hrew, conditionalSnd_bind_pair _ _ c hc]
 
 /-- For a joint law `P : PMF Ω`, pushing a projection `g : Ω → β` through `condLaw`/conditioning on
@@ -193,8 +192,7 @@ private lemma cond_vec_Y'_law {υ : Type*} (k : ℕ) (ρ : Fin (k + 1) → ℝ)
       (noisyVecChannel k (Fin.tail ρ) (fun i => hρ i.succ) (Fin.tail ux.2)).map
         fun q => (q, (ux.1, ux.2 0))
   have hM : (C.map fun t => (Fin.tail t.2.2.1, (t.1, t.2.1 0))) = M := by
-    simp [C, M, coupledVecChannels, noisyVecChannel_succ, PMF.map_bind, PMF.map_comp,
-      Function.comp_def, PMF.bind_const]
+    simp [C, M, coupledVecChannels, noisyVecChannel_succ, pmf_norm, PMF.bind_const]
   have hyM : (M.map Prod.fst) y' ≠ 0 := by
     simpa [← hM, PMF.map_comp, Function.comp_def] using hy'
   have hν : (conditionalSnd (C.map fun t => (Fin.tail t.2.2.1, t)) y').map
@@ -202,15 +200,14 @@ private lemma cond_vec_Y'_law {υ : Type*} (k : ℕ) (ρ : Fin (k + 1) → ℝ)
     rw [map_conditionalSnd_eq C _ _ hy', hM]
   have hY : (C.map fun t => (Fin.tail t.2.2.1, (t.1, t.2.2.1 0))) =
       M.bind fun q => (noisyBitChannel (ρ 0) (hρ 0) q.2.2).map (q.1, q.2.1, ·) := by
-    simp only [C, M, coupledVecChannels, noisyVecChannel_succ, PMF.map_bind, PMF.bind_bind,
-      PMF.bind_map, PMF.map_comp, Function.comp_def, pmf_map_const, Fin.tail_cons, Fin.cons_zero]
-    congr 1 with ux : 1
-    exact PMF.bind_comm _ _ _
+    simp only [C, M, coupledVecChannels, noisyVecChannel_succ, pmf_norm, pmf_map_const,
+      Fin.tail_cons, Fin.cons_zero]
+    pmf_swap
   have hZ : (C.map fun t => (Fin.tail t.2.2.1, (t.1, t.2.2.2 0))) =
       M.bind fun q =>
         (erasureBitChannel ((ρ 0) ^ 2) (vecSq_mem_unit hρ 0) q.2.2).map (q.1, q.2.1, ·) := by
-    simp [C, M, coupledVecChannels, noisyVecChannel_succ, erasureVecChannel_succ, PMF.map_bind,
-      PMF.bind_bind, PMF.bind_map, PMF.map_comp, Function.comp_def, PMF.bind_const]
+    simp [C, M, coupledVecChannels, noisyVecChannel_succ, erasureVecChannel_succ, pmf_norm,
+      PMF.bind_const]
   refine ⟨?_, ?_⟩
   · rw [map_conditionalSnd_eq C _ _ hy', hY, conditionalSnd_bind_kernel M _ hyM, hν]
   · rw [map_conditionalSnd_eq C _ _ hy', hZ, conditionalSnd_bind_kernel M _ hyM, hν]
@@ -238,8 +235,7 @@ private lemma cond_vec_Z0_law {υ : Type*} (k : ℕ) (ρ : Fin (k + 1) → ℝ)
       (erasureBitChannel ((ρ 0) ^ 2) (vecSq_mem_unit hρ 0) (ux.2 0)).map
         fun z => (z, (ux.1, Fin.tail ux.2))
   have hM : (C.map fun t => (t.2.2.2 0, (t.1, Fin.tail t.2.1))) = M := by
-    simp [C, M, coupledVecChannels, erasureVecChannel_succ, PMF.map_bind, PMF.map_comp,
-      Function.comp_def, PMF.bind_const]
+    simp [C, M, coupledVecChannels, erasureVecChannel_succ, pmf_norm, PMF.bind_const]
   have hzM : (M.map Prod.fst) z0 ≠ 0 := by
     simpa [← hM, PMF.map_comp, Function.comp_def] using hz0
   have hν' : (conditionalSnd (C.map fun t => (t.2.2.2 0, t)) z0).map
@@ -247,17 +243,15 @@ private lemma cond_vec_Z0_law {υ : Type*} (k : ℕ) (ρ : Fin (k + 1) → ℝ)
     rw [map_conditionalSnd_eq C _ _ hz0, hM]
   have hY : (C.map fun t => (t.2.2.2 0, (t.1, Fin.tail t.2.2.1))) =
       M.bind fun q => (noisyVecChannel k (Fin.tail ρ) hρ' q.2.2).map (q.1, q.2.1, ·) := by
-    simp only [C, M, coupledVecChannels, noisyVecChannel_succ, erasureVecChannel_succ,
-      PMF.map_bind, PMF.bind_bind, PMF.bind_map, PMF.map_comp, Function.comp_def, PMF.bind_const,
-      pmf_map_const, Fin.tail_cons, Fin.cons_zero]
-    congr 1 with ux : 1
-    exact PMF.bind_comm _ _ _
+    simp only [C, M, coupledVecChannels, noisyVecChannel_succ, erasureVecChannel_succ, pmf_norm,
+      PMF.bind_const, pmf_map_const, Fin.tail_cons, Fin.cons_zero]
+    pmf_swap
   have hZ : (C.map fun t => (t.2.2.2 0, (t.1, Fin.tail t.2.2.2))) =
       M.bind fun q =>
         (erasureVecChannel k (fun i => (Fin.tail ρ i) ^ 2) (vecSq_mem_unit hρ') q.2.2).map
           (q.1, q.2.1, ·) := by
-    simp [C, M, coupledVecChannels, erasureVecChannel_succ, PMF.map_bind,
-      PMF.bind_bind, PMF.bind_map, PMF.map_comp, Function.comp_def, PMF.bind_const]
+    simp only [C, M, coupledVecChannels, erasureVecChannel_succ, pmf_norm, PMF.bind_const,
+      Fin.tail_cons, Fin.cons_zero]
     rfl
   refine ⟨?_, ?_⟩
   · rw [map_conditionalSnd_eq C _ _ hz0, hY, conditionalSnd_bind_kernel M _ hzM, hν']
@@ -340,9 +334,9 @@ private lemma mutualInfo_bind_map_eq_entropy_sub_conditionalEntropy
       entropy (μ.map g) - conditionalEntropy (μ.bind fun x => (K x).map (·, g x)) := by
   let joint := (μ.map fun x => (g x, x)).bind fun ux => (K ux.2).map (ux.1, ·)
   have hswap : joint.map Prod.swap = μ.bind fun x => (K x).map (·, g x) := by
-    simp [joint, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
+    simp [joint, pmf_norm]
   have hfst : joint.map Prod.fst = μ.map g := by
-    simp [joint, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
+    simp [joint, pmf_norm]
   rw [← mutualInfo_map_swap, mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy,
     PMF.map_comp, show Prod.snd ∘ Prod.swap = Prod.fst from rfl, hfst, hswap]
 

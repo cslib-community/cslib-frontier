@@ -19,7 +19,7 @@ open Cslib Cslib.Probability Turing Turing.MultiTapeTM
 
 /-- Query channel `false` with the input. Only if the first reply bit is `true`, query channel
 `true` with that bit and return an input-length prefix of the second reply. -/
-private noncomputable def adaptive (word : List Bool) : WordOracleComp Bool (List Bool) := do
+private noncomputable def adaptive (word : List Bool) : FunctionOracleComp Bool (List Bool) := do
   let first ← List.take 1 <$> ProbOracleComp.query (false, word)
   if first = [true] then List.take word.length <$> ProbOracleComp.query (true, first)
   else pure []
@@ -69,7 +69,7 @@ example : IsOraclePPTOn (Operation := Unit) encUnary encBits (fun n => do
   fun_prop
 
 /-- Each round queries the oracle with the bits collected so far and keeps one reply bit. -/
-private noncomputable def collectStep (bits : List Bool) : WordOracleComp Unit (List Bool) :=
+private noncomputable def collectStep (bits : List Bool) : FunctionOracleComp Unit (List Bool) :=
   (bits ++ ·) <$> (List.take 1 <$> ProbOracleComp.query ((), bits))
 
 -- An adaptive loop with growing requests is strict oracle PPT by its one-bit growth bound.
@@ -131,7 +131,7 @@ example : ¬ IsOraclePPTOn (Operation := Unit) encUnary encBits
   obtain ⟨c, d, hbound⟩ := h.length_le
   obtain ⟨n, hn⟩ := not_two_pow_le c d
   have hiterate (m : ℕ) : (OracleComp.iterate m (fun word : List Bool => pure (word ++ word))
-      [true] : WordOracleComp Unit (List Bool)) = pure (List.replicate (2 ^ m) true) := by
+      [true] : FunctionOracleComp Unit (List Bool)) = pure (List.replicate (2 ^ m) true) := by
     induction m with
     | zero => rfl
     | succ m ih =>

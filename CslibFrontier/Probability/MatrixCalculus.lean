@@ -14,8 +14,9 @@ public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyConvexity
-import Mathlib.Analysis.CStarAlgebra.Matrix
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
@@ -53,7 +54,7 @@ public section
 namespace Cslib.Probability
 
 open Cslib.Quantum Finset Matrix MeasureTheory
-open scoped BigOperators ComplexOrder
+open scoped BigOperators ComplexOrder MatrixOrder
 
 section Helpers
 
@@ -91,6 +92,22 @@ theorem posDef_real_smul [Finite ι] {A : Matrix ι ι ℂ} {c : ℝ} (hc : 0 < 
   · simp only [Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im, zero_mul, add_zero, ← hpos.2,
       mul_zero]
 
+/-- Positive-weight finite sum of positive definite complex matrices with positive total weight is
+positive definite. -/
+theorem posDef_finset_sum_smul [Finite ι] {κ : Type*} [Fintype κ] (w : κ → ℝ)
+    (hw : ∀ k, 0 ≤ w k) (hpos : 0 < ∑ k, w k) (A : κ → Matrix ι ι ℂ) (hA : ∀ k, (A k).PosDef) :
+    (∑ k, w k • A k).PosDef := by
+  classical
+  have : Fintype ι := Fintype.ofFinite ι
+  have hne : ∃ k₀, 0 < w k₀ := by
+    by_contra hall
+    push Not at hall
+    linarith [Finset.sum_nonpos (s := Finset.univ) fun k _ ↦ hall k]
+  rcases hne with ⟨k₀, hk₀⟩
+  rw [← Finset.add_sum_erase Finset.univ (fun k ↦ w k • A k) (Finset.mem_univ k₀)]
+  exact (posDef_real_smul hk₀ (hA k₀)).add_posSemidef
+    (posSemidef_sum _ fun k _ ↦ (hA k).posSemidef.smul (hw k))
+
 /-- `SupportLE A B` holds automatically whenever `B` is positive definite. -/
 private theorem supportLE_of_posDef [Fintype ι] {A B : Matrix ι ι ℂ} (hB : B.PosDef) :
     SupportLE A B := by
@@ -102,14 +119,13 @@ private theorem supportLE_of_posDef [Fintype ι] {A B : Matrix ι ι ℂ} (hB : 
     exact lt_irrefl 0 hpos
   rw [h0, Matrix.mulVec_zero]
 
-private theorem diagonal_const_eq_smul_one [DecidableEq ι] (c : ℂ) :
-    Matrix.diagonal (fun _ : ι ↦ c) = c • (1 : Matrix ι ι ℂ) := by
-  ext i j
-  simp [Matrix.diagonal_apply, Matrix.one_apply]
-
 end Helpers
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
+
+private theorem relativeEntropy_posDef_eq {A B : Matrix ι ι ℂ} (hB : B.PosDef) :
+    relativeEntropy A B = (relativeEntropyReal A B : WithTop ℝ) :=
+  relativeEntropy_of_supportLE (supportLE_of_posDef hB)
 
 /-- Matrix exponential `cfc Real.exp A` for Hermitian matrices. -/
 @[expose] noncomputable def matExp (A : Matrix ι ι ℂ) : Matrix ι ι ℂ :=
@@ -127,138 +143,21 @@ theorem matLog_eq_cfc (A : Matrix ι ι ℂ) : matLog A = cfc Real.log A := by r
 
 /-! ### Spectral calculus lemmas for `matExp` and `matLog` -/
 
-/-- Spectral decomposition of `cfc f A` for a Hermitian complex matrix `A`. -/
-theorem cfc_eq_conj_diagonal {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (f : ℝ → ℝ) :
-    cfc f A = (hA.eigenvectorUnitary : Matrix ι ι ℂ) *
-      Matrix.diagonal (fun i ↦ ((f (hA.eigenvalues i) : ℝ) : ℂ)) *
-      (hA.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ := by
-  rw [hA.cfc_eq f]
-  simp only [Matrix.IsHermitian.cfc, Unitary.conjStarAlgAut_apply, Function.comp_def,
-    Matrix.star_eq_conjTranspose]
-  rfl
-
-private theorem self_eq_cfc_id {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
-    A = cfc (fun x : ℝ ↦ x) A := by
-  rw [cfc_eq_conj_diagonal hA]
-  simpa [Unitary.conjStarAlgAut_apply, Function.comp_def, Matrix.star_eq_conjTranspose]
-    using hA.spectral_theorem
-
-private theorem cfc_const_real {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (r : ℝ) :
-    cfc (fun _ : ℝ ↦ r) A = r • (1 : Matrix ι ι ℂ) := by
-  rw [cfc_eq_conj_diagonal hA, diagonal_const_eq_smul_one, Matrix.mul_smul, Matrix.smul_mul,
-    Matrix.mul_one, ← Matrix.star_eq_conjTranspose, ← Unitary.coe_star,
-    Unitary.coe_mul_star_self hA.eigenvectorUnitary]
-  ext i j
-  simp [Complex.real_smul]
-
-private theorem cfc_mul_cfc {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (f g : ℝ → ℝ) :
-    cfc f A * cfc g A = cfc (fun x ↦ f x * g x) A := by
-  rw [cfc_eq_conj_diagonal hA f, cfc_eq_conj_diagonal hA g, cfc_eq_conj_diagonal hA]
-  calc _ = (hA.eigenvectorUnitary : Matrix ι ι ℂ) *
-        (Matrix.diagonal (fun i ↦ ((f (hA.eigenvalues i) : ℝ) : ℂ)) *
-          ((hA.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ * (hA.eigenvectorUnitary : Matrix ι ι ℂ)) *
-          Matrix.diagonal (fun i ↦ ((g (hA.eigenvalues i) : ℝ) : ℂ))) *
-        (hA.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ := by simp [Matrix.mul_assoc]
-    _ = _ := by
-        rw [← Matrix.star_eq_conjTranspose, Unitary.coe_star_mul_self hA.eigenvectorUnitary,
-          Matrix.mul_one,
-          Matrix.diagonal_mul_diagonal]
-        simp [Complex.ofReal_mul]
-
-private theorem cfc_mul_cfc_eq_one {A : Matrix ι ι ℂ} (hA : A.IsHermitian) {f g : ℝ → ℝ}
-    (hfg : ∀ i, f (hA.eigenvalues i) * g (hA.eigenvalues i) = 1) :
-    cfc f A * cfc g A = 1 := by
-  rw [cfc_mul_cfc hA f g, cfc_eq_conj_diagonal hA]
-  have hdiag : Matrix.diagonal
-      (fun i ↦ ((f (hA.eigenvalues i) * g (hA.eigenvalues i) : ℝ) : ℂ)) = 1 := by
-    simp [hfg, Matrix.diagonal_one]
-  rw [hdiag, Matrix.mul_one, ← Matrix.star_eq_conjTranspose, ← Unitary.coe_star,
-    Unitary.coe_mul_star_self hA.eigenvectorUnitary]
+private theorem continuousOn_spectrum_matrix (A : Matrix ι ι ℂ) (f : ℝ → ℝ) :
+    ContinuousOn f (spectrum ℝ A) := by
+  rw [continuousOn_iff_continuous_domRestrict]
+  fun_prop
 
 private theorem quadForm_cfc_re {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (f : ℝ → ℝ) (v : ι → ℂ) :
     (star v ⬝ᵥ cfc f A *ᵥ v).re =
       ∑ i, Complex.normSq (((hA.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ *ᵥ v) i) *
         f (hA.eigenvalues i) := by
-  rw [cfc_eq_conj_diagonal hA f]
-  simp only [Matrix.mul_assoc, ← Matrix.mulVec_mulVec]
-  have h1 : star v ⬝ᵥ (hA.eigenvectorUnitary : Matrix ι ι ℂ) *ᵥ
-      (Matrix.diagonal (fun i ↦ ((f (hA.eigenvalues i) : ℝ) : ℂ)) *ᵥ
-        ((hA.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ *ᵥ v)) =
-      star ((hA.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ *ᵥ v) ⬝ᵥ
-      (Matrix.diagonal (fun i ↦ ((f (hA.eigenvalues i) : ℝ) : ℂ)) *ᵥ
-        ((hA.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ *ᵥ v)) := by
-    rw [Matrix.dotProduct_mulVec]
-    congr 1; ext i
-    simp only [Matrix.vecMul, Matrix.mulVec, dotProduct, Matrix.conjTranspose_apply,
-      Pi.star_apply, star_sum, star_mul', star_star]
-    exact Finset.sum_congr rfl fun _ _ ↦ mul_comm _ _
-  rw [h1]
-  simp only [dotProduct, Matrix.mulVec_diagonal, Pi.star_apply, Complex.re_sum]
-  refine Finset.sum_congr rfl fun i _ ↦ ?_
-  rw [Complex.star_def, mul_left_comm, ← Complex.normSq_eq_conj_mul_self, ← Complex.ofReal_mul,
-    Complex.ofReal_re, mul_comm]
-
-/-- Trace of `cfc f A` for Hermitian `A` equals `∑ i, f (eigenvalues i)`. -/
-theorem trace_cfc_re {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (f : ℝ → ℝ) :
-    (cfc f A).trace.re = ∑ i, f (hA.eigenvalues i) := by
-  rw [cfc_eq_conj_diagonal hA f, Matrix.trace_mul_cycle, ← Matrix.star_eq_conjTranspose,
-    Unitary.coe_star_mul_self hA.eigenvectorUnitary,
-    Matrix.one_mul, Matrix.trace_diagonal, Complex.re_sum]
-  simp
-
-/-- `cfc f A` is Hermitian whenever `A` is Hermitian. -/
-theorem isHermitian_cfc {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (f : ℝ → ℝ) :
-    (cfc f A).IsHermitian := by
-  rw [cfc_eq_conj_diagonal hA f]
-  unfold Matrix.IsHermitian
-  rw [Matrix.conjTranspose_mul, Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose,
-    Matrix.diagonal_conjTranspose, Matrix.mul_assoc]
-  congr 2
-  ext i j
-  simp [Matrix.diagonal_apply]
-
-/-- `cfc f A` is positive definite when `f` is positive on all eigenvalues of Hermitian `A`. -/
-private theorem posDef_cfc {A : Matrix ι ι ℂ} (hA : A.IsHermitian) {f : ℝ → ℝ}
-    (hf : ∀ i, 0 < f (hA.eigenvalues i)) : (cfc f A).PosDef := by
-  rw [cfc_eq_conj_diagonal hA f]
-  have hdiag : (Matrix.diagonal fun i ↦ ((f (hA.eigenvalues i) : ℝ) : ℂ)).PosDef := by
-    rw [Matrix.posDef_diagonal_iff]
-    intro i
-    exact_mod_cast hf i
-  have hinj : Function.Injective (hA.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ.mulVec := by
-    intro v₁ v₂ hv
-    have h1 := congrArg ((hA.eigenvectorUnitary : Matrix ι ι ℂ) *ᵥ ·) hv
-    simpa [Matrix.mulVec_mulVec, ← Matrix.star_eq_conjTranspose] using h1
-  simpa only [Matrix.conjTranspose_conjTranspose] using hdiag.conjTranspose_mul_mul_same hinj
-
-/-- `cfc f A` is positive semidefinite when `f ≥ 0` on all eigenvalues of Hermitian `A`. -/
-private theorem posSemidef_cfc {A : Matrix ι ι ℂ} (hA : A.IsHermitian) {f : ℝ → ℝ}
-    (hf : ∀ i, 0 ≤ f (hA.eigenvalues i)) : (cfc f A).PosSemidef := by
-  rw [cfc_eq_conj_diagonal hA f]
-  have hdiag : (Matrix.diagonal fun i ↦ ((f (hA.eigenvalues i) : ℝ) : ℂ)).PosSemidef := by
-    rw [Matrix.posSemidef_diagonal_iff]
-    intro i
-    exact_mod_cast hf i
-  simpa only [Matrix.conjTranspose_conjTranspose] using
-    hdiag.conjTranspose_mul_mul_same (hA.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ
-
-/-- `cfc f A ⪯ cfc g A` whenever `f ≤ g` on all eigenvalues of Hermitian `A`. -/
-theorem posSemidef_cfc_sub {A : Matrix ι ι ℂ} (hA : A.IsHermitian) {f g : ℝ → ℝ}
-    (hfg : ∀ i, f (hA.eigenvalues i) ≤ g (hA.eigenvalues i)) :
-    (cfc g A - cfc f A).PosSemidef := by
-  have hsub : cfc g A - cfc f A = cfc (fun x ↦ g x - f x) A := by
-    rw [cfc_eq_conj_diagonal hA g, cfc_eq_conj_diagonal hA f, cfc_eq_conj_diagonal hA,
-      ← Matrix.sub_mul, ← Matrix.mul_sub]
-    congr 2
-    ext i j
-    simp only [Matrix.sub_apply, Matrix.diagonal_apply]
-    split_ifs <;> simp
-  rw [hsub]
-  exact posSemidef_cfc hA fun i ↦ sub_nonneg.mpr (hfg i)
+  simpa only [RCLike.re_to_complex, Complex.normSq_eq_norm_sq, mul_comm] using
+    hA.re_star_dotProduct_cfc_mulVec f v
 
 /-- `matExp A` is positive definite for any Hermitian `A`. -/
 theorem posDef_matExp {A : Matrix ι ι ℂ} (hA : A.IsHermitian) : (matExp A).PosDef :=
-  posDef_cfc hA fun _ ↦ Real.exp_pos _
+  hA.posDef_cfc_iff.mpr fun _ ↦ Real.exp_pos _
 
 /-- `matLog (matExp A) = A` for any Hermitian `A`. -/
 theorem matLog_matExp {A : Matrix ι ι ℂ} (hA : A.IsHermitian) : matLog (matExp A) = A := by
@@ -298,40 +197,18 @@ theorem matExp_matLog {A : Matrix ι ι ℂ} (hA : A.PosDef) : matExp (matLog A)
 /-- `matExp (c • 1) = (exp c : ℂ) • 1`. -/
 theorem matExp_real_smul_one (c : ℝ) :
     matExp (c • (1 : Matrix ι ι ℂ)) = ((Real.exp c : ℝ) : ℂ) • (1 : Matrix ι ι ℂ) := by
-  have hH : (c • (1 : Matrix ι ι ℂ)).IsHermitian :=
-    isHermitian_real_smul c Matrix.isHermitian_one
-  have heig : ∀ i, hH.eigenvalues i = c := by
-    intro i
-    have hmem : hH.eigenvalues i ∈ spectrum ℝ (c • (1 : Matrix ι ι ℂ)) :=
-      hH.eigenvalues_mem_spectrum_real i
-    have hspec : hH.eigenvalues i = c := by
-      have hvec := hH.mulVec_eigenvectorBasis i
-      have hsmul : (c • (1 : Matrix ι ι ℂ)) *ᵥ (hH.eigenvectorBasis i).ofLp =
-          ((c : ℝ) : ℂ) • (hH.eigenvectorBasis i).ofLp := by
-        ext j
-        simp [Matrix.mulVec, dotProduct, Matrix.one_apply, Complex.real_smul]
-      rw [hsmul] at hvec
-      have hne : (hH.eigenvectorBasis i).ofLp ≠ 0 := by
-        intro h0
-        have h1 := hH.eigenvectorBasis.orthonormal.1 i
-        have : ‖hH.eigenvectorBasis i‖ = 0 := by
-          rw [PiLp.norm_eq_of_L2]; simp [h0]
-        linarith
-      rcases Function.ne_iff.mp hne with ⟨j, hj⟩
-      have hcoord := congrFun hvec j
-      simp only [Pi.smul_apply, smul_eq_mul, Complex.real_smul] at hcoord
-      have hC : ((c : ℝ) : ℂ) = ((hH.eigenvalues i : ℝ) : ℂ) :=
-        mul_right_cancel₀ hj hcoord
-      exact (Complex.ofReal_injective hC).symm
-    exact hspec
   unfold matExp
-  rw [cfc_eq_conj_diagonal hH Real.exp]
-  have hdiag : Matrix.diagonal (fun i ↦ ((Real.exp (hH.eigenvalues i) : ℝ) : ℂ)) =
-      ((Real.exp c : ℝ) : ℂ) • (1 : Matrix ι ι ℂ) := by
-    simp_rw [heig]
-    exact diagonal_const_eq_smul_one _
-  rw [hdiag, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_one, ← Matrix.star_eq_conjTranspose,
-    ← Unitary.coe_star, Unitary.coe_mul_star_self hH.eigenvectorUnitary]
+  rw [← Algebra.algebraMap_eq_smul_one (A := Matrix ι ι ℂ),
+    cfc_algebraMap c Real.exp, Algebra.algebraMap_eq_smul_one]
+  ext i j
+  simp [Complex.real_smul]
+
+/-- Functional-calculus formula for the scaled matrix exponential:
+`matExp (θ • A) = cfc (fun x ↦ Real.exp (θ * x)) A`. -/
+theorem matExp_smul_eq_cfc {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (θ : ℝ) :
+    matExp (θ • A) = cfc (fun x ↦ Real.exp (θ * x)) A := by
+  rw [matExp_eq_cfc, ← cfc_comp_const_mul (p := IsSelfAdjoint) θ Real.exp A
+    Real.continuous_exp.continuousOn hA]
 
 /-! ### Klein's inequality, Gibbs variational formula, and Lieb's concavity theorem -/
 
@@ -364,10 +241,10 @@ theorem klein_inequality {A B : Matrix ι ι ℂ} (hA : A.PosSemidef) (hB : B.Po
     refine Finset.sum_congr rfl fun i _ ↦ ?_
     rw [Complex.star_def, ← Complex.normSq_eq_conj_mul_self, Complex.ofReal_re]
   have htrA : A.trace.re = ∑ i, hAh.eigenvalues i := by
-    have := trace_cfc_re hAh id
+    have := hAh.re_trace_cfc id
     rwa [cfc_id ℝ A] at this
   have htrB : B.trace.re = ∑ j, hBh.eigenvalues j := by
-    have := trace_cfc_re hBh id
+    have := hBh.re_trace_cfc id
     rwa [cfc_id ℝ B] at this
   have hLHS : A.trace.re - B.trace.re =
       ∑ i, ∑ j, (hAh.eigenvalues i - hBh.eigenvalues j) * w i j := by
@@ -377,10 +254,7 @@ theorem klein_inequality {A B : Matrix ι ι ℂ} (hA : A.PosSemidef) (hB : B.Po
     have h2 : (∑ j, hBh.eigenvalues j) = ∑ i, ∑ j, hBh.eigenvalues j * w i j := by
       rw [Finset.sum_comm]
       refine Finset.sum_congr rfl fun j _ ↦ by rw [← Finset.mul_sum, hcol j, mul_one]
-    rw [h1, h2, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun i _ ↦ by
-      rw [← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun j _ ↦ by ring
+    sum_ring [h1, h2]
   rw [hLHS]
   refine Finset.sum_le_sum fun i _ ↦ Finset.sum_le_sum fun j _ ↦ ?_
   refine mul_le_mul_of_nonneg_right ?_ (Complex.normSq_nonneg _)
@@ -395,12 +269,14 @@ theorem klein_inequality {A B : Matrix ι ι ℂ} (hA : A.PosSemidef) (hB : B.Po
     linarith
 
 /-- Gibbs variational inequality: for Hermitian `H`, `A ≻ 0`, and `Y ⪰ 0`,
-`\Tr(Y H) + \Tr Y - D(Y ‖ A) ≤ \Tr \exp(H + \log A)`. -/
+`\Tr(Y H) + \Tr Y ≤ \Tr \exp(H + \log A) + D(Y ‖ A)` in `WithTop ℝ`, where `D(Y ‖ A)` is
+Umegaki relative entropy (`Cslib.Quantum.relativeEntropy`). -/
 theorem gibbs_variational_le {H A Y : Matrix ι ι ℂ} (hH : H.IsHermitian) (hA : A.PosDef)
     (hY : Y.PosSemidef) :
-    (Y * H).trace.re + Y.trace.re - relativeEntropyReal Y A ≤
-      (matExp (H + matLog A)).trace.re := by
-  have hHL : (H + matLog A).IsHermitian := hH.add (isHermitian_cfc hA.isHermitian Real.log)
+    (((Y * H).trace.re + Y.trace.re : ℝ) : WithTop ℝ) ≤
+      ((matExp (H + matLog A)).trace.re : WithTop ℝ) + relativeEntropy Y A := by
+  rw [relativeEntropy_posDef_eq hA, ← WithTop.coe_add, WithTop.coe_le_coe]
+  have hHL : (H + matLog A).IsHermitian := hH.add (cfc_predicate Real.log A)
   set B := matExp (H + matLog A)
   have hB : B.PosDef := posDef_matExp hHL
   have hlogB : matLog B = H + matLog A := matLog_matExp hHL
@@ -412,14 +288,18 @@ theorem gibbs_variational_le {H A Y : Matrix ι ι ℂ} (hH : H.IsHermitian) (hA
       Matrix.mul_sub, Matrix.trace_sub, Complex.sub_re]
   linarith [klein_inequality hY hB]
 
-/-- Equality case of the Gibbs variational formula at `Y = \exp(H + \log A)`. -/
+/-- Equality case of the Gibbs variational formula at `Y = \exp(H + \log A)`:
+`\Tr(Y H) + \Tr Y = \Tr Y + D(Y ‖ A)` in `WithTop ℝ` for Hermitian `H` and `A ≻ 0`. -/
 theorem gibbs_variational_eq {H A : Matrix ι ι ℂ} (hH : H.IsHermitian) (hA : A.PosDef) :
     let Y := matExp (H + matLog A)
-    (Y * H).trace.re + Y.trace.re - relativeEntropyReal Y A = Y.trace.re := by
+    (((Y * H).trace.re + Y.trace.re : ℝ) : WithTop ℝ) =
+      (Y.trace.re : WithTop ℝ) + relativeEntropy Y A := by
   dsimp only
-  have hHL : (H + matLog A).IsHermitian := hH.add (isHermitian_cfc hA.isHermitian Real.log)
+  have hHL : (H + matLog A).IsHermitian := hH.add (cfc_predicate Real.log A)
   set Y := matExp (H + matLog A)
   have hlogY : matLog Y = H + matLog A := matLog_matExp hHL
+  rw [relativeEntropy_posDef_eq hA, ← WithTop.coe_add]
+  congr 1
   have hrel : relativeEntropyReal Y A = (Y * H).trace.re := by
     unfold relativeEntropyReal
     change (Y * (matLog Y - matLog A)).trace.re = (Y * H).trace.re
@@ -437,34 +317,22 @@ theorem lieb_concavity {κ : Type*} [Fintype κ] {H : Matrix ι ι ℂ} (hH : H.
   classical
   let Y (k : κ) := matExp (H + matLog (A k))
   have hHL (k : κ) : (H + matLog (A k)).IsHermitian :=
-    hH.add (isHermitian_cfc (hA k).isHermitian Real.log)
+    hH.add (cfc_predicate Real.log (A k))
   have hYpd (k : κ) : (Y k).PosDef := posDef_matExp (hHL k)
   let Ybar := ∑ k, w k • Y k
   let Abar := ∑ k, w k • A k
   have hYbar : Ybar.PosSemidef := posSemidef_sum _ fun k _ ↦ (hYpd k).posSemidef.smul (hw k)
-  have hAbar : Abar.PosDef := by
-    have hne : ∃ k₀, 0 < w k₀ := by
-      by_contra hall
-      push Not at hall
-      have h0 : ∑ k, w k ≤ 0 := Finset.sum_nonpos fun k _ ↦ hall k
-      linarith
-    rcases hne with ⟨k₀, hk₀⟩
-    have hsum_eq : Abar = w k₀ • A k₀ + ∑ k ∈ Finset.univ.erase k₀, w k • A k :=
-      (Finset.add_sum_erase Finset.univ (fun k ↦ w k • A k) (Finset.mem_univ k₀)).symm
-    rw [hsum_eq]
-    have h1 : (w k₀ • A k₀).PosDef := posDef_real_smul hk₀ (hA k₀)
-    have h2 : (∑ k ∈ Finset.univ.erase k₀, w k • A k).PosSemidef :=
-      posSemidef_sum _ fun k _ ↦ (hA k).posSemidef.smul (hw k)
-    exact h1.add_posSemidef h2
+  have hAbar : Abar.PosDef :=
+    posDef_finset_sum_smul w hw (by linarith) A hA
   have hconv := relativeEntropy_sum_smul_le w hw Y A (fun k ↦ (hYpd k).posSemidef)
     (fun k ↦ (hA k).posSemidef)
-  rw [relativeEntropy_of_supportLE (supportLE_of_posDef hAbar)] at hconv
+  rw [relativeEntropy_posDef_eq hAbar] at hconv
   have hconvR : relativeEntropyReal Ybar Abar ≤ ∑ k, w k * relativeEntropyReal (Y k) (A k) := by
     have hrhs : (∑ k, (w k : WithTop ℝ) * relativeEntropy (Y k) (A k)) =
         ((∑ k, w k * relativeEntropyReal (Y k) (A k) : ℝ) : WithTop ℝ) := by
       rw [WithTop.coe_sum]
       refine Finset.sum_congr rfl fun k _ ↦ ?_
-      rw [relativeEntropy_of_supportLE (supportLE_of_posDef (hA k)), WithTop.coe_mul]
+      rw [relativeEntropy_posDef_eq (hA k), WithTop.coe_mul]
     rw [hrhs, WithTop.coe_le_coe] at hconv
     exact hconv
   have hlin1 : (Ybar * H).trace.re = ∑ k, w k * (Y k * H).trace.re := by
@@ -481,9 +349,12 @@ theorem lieb_concavity {κ : Type*} [Fintype κ] {H : Matrix ι ι ℂ} (hH : H.
     refine Finset.sum_congr rfl fun k _ ↦ ?_
     have heq := gibbs_variational_eq hH (hA k)
     dsimp only at heq
+    rw [relativeEntropy_posDef_eq (hA k), ← WithTop.coe_add, WithTop.coe_eq_coe] at heq
     have hscaled := congrArg (w k * ·) heq
     linarith
-  linarith [gibbs_variational_le hH hAbar hYbar]
+  have hgibbs := gibbs_variational_le hH hAbar hYbar
+  rw [relativeEntropy_posDef_eq hAbar, ← WithTop.coe_add, WithTop.coe_le_coe] at hgibbs
+  linarith
 
 /-- Trace monotonicity of `matExp`: if `H₁ ⪯ H₂`, then `\Tr \exp H₁ ≤ \Tr \exp H₂`. -/
 theorem trace_matExp_mono {H₁ H₂ : Matrix ι ι ℂ} (hH₁ : H₁.IsHermitian) (hH₂ : H₂.IsHermitian)
@@ -496,9 +367,11 @@ theorem trace_matExp_mono {H₁ H₂ : Matrix ι ι ℂ} (hH₁ : H₁.IsHermiti
     rw [← h0, matLog_matExp Matrix.isHermitian_zero]
   have heq := gibbs_variational_eq hH₁ h1pd
   dsimp only at heq
-  rw [hlog1, add_zero] at heq
+  rw [hlog1, add_zero, relativeEntropy_posDef_eq h1pd, ← WithTop.coe_add,
+    WithTop.coe_eq_coe] at heq
   have hgibbs := gibbs_variational_le hH₂ h1pd (posDef_matExp hH₁).posSemidef
-  rw [hlog1, add_zero] at hgibbs
+  rw [hlog1, add_zero, relativeEntropy_posDef_eq h1pd, ← WithTop.coe_add,
+    WithTop.coe_le_coe] at hgibbs
   have htr_diff : 0 ≤ (matExp H₁ * (H₂ - H₁)).trace.re :=
     (Complex.nonneg_iff.mp ((posDef_matExp hH₁).posSemidef.trace_mul_nonneg hle)).1
   rw [Matrix.mul_sub, Matrix.trace_sub, Complex.sub_re] at htr_diff
@@ -512,87 +385,57 @@ theorem posDef_inv_anti {A B : Matrix ι ι ℂ} (hA : A.PosDef) (hB : B.PosDef)
     (hAB : (B - A).PosSemidef) : (A⁻¹ - B⁻¹).PosSemidef := by
   set Bmh : Matrix ι ι ℂ := cfc (fun x ↦ (Real.sqrt x)⁻¹) B
   set Bph : Matrix ι ι ℂ := cfc Real.sqrt B
-  have hBmh_h : Bmh.IsHermitian := isHermitian_cfc hB.isHermitian _
-  have hBmh_inv : Bmh * Bph = 1 :=
-    cfc_mul_cfc_eq_one hB.isHermitian fun i ↦
-      inv_mul_cancel₀ (Real.sqrt_pos.mpr (hB.eigenvalues_pos i)).ne'
-  have hBph_inv : Bph * Bmh = 1 :=
-    cfc_mul_cfc_eq_one hB.isHermitian fun i ↦
-      mul_inv_cancel₀ (Real.sqrt_pos.mpr (hB.eigenvalues_pos i)).ne'
+  have hBmh_h : Bmh.IsHermitian := cfc_predicate _ B
+  have hBmh_inv : Bmh * Bph = 1 := by
+    rw [← cfc_mul _ Real.sqrt B (continuousOn_spectrum_matrix B _)
+      (continuousOn_spectrum_matrix B _)]
+    refine (cfc_congr fun x hx ↦ ?_).trans (cfc_one ℝ B (ha := hB.isHermitian.isSelfAdjoint))
+    obtain ⟨i, rfl⟩ := hB.isHermitian.spectrum_real_eq_range_eigenvalues ▸ hx
+    exact inv_mul_cancel₀ (Real.sqrt_pos.mpr (hB.eigenvalues_pos i)).ne'
+  have hBph_inv : Bph * Bmh = 1 := mul_eq_one_comm.mp hBmh_inv
   have hB_eq : B = Bph * Bph := by
-    dsimp only [Bph]
-    rw [cfc_mul_cfc hB.isHermitian, cfc_eq_conj_diagonal hB.isHermitian]
-    conv_lhs => rw [self_eq_cfc_id hB.isHermitian, cfc_eq_conj_diagonal hB.isHermitian]
-    congr 2; ext i j
-    simp [Matrix.diagonal_apply, -Complex.ofReal_mul, Real.mul_self_sqrt (hB.eigenvalues_pos i).le]
+    rw [← cfc_mul Real.sqrt Real.sqrt B (continuousOn_spectrum_matrix B _)
+      (continuousOn_spectrum_matrix B _)]
+    refine (cfc_id' ℝ B (ha := hB.isHermitian.isSelfAdjoint)).symm.trans (cfc_congr fun x hx ↦ ?_)
+    obtain ⟨i, rfl⟩ := hB.isHermitian.spectrum_real_eq_range_eigenvalues ▸ hx
+    exact (Real.mul_self_sqrt (hB.eigenvalues_pos i).le).symm
   have hBB : Bmh * B * Bmh = 1 := by
-    calc Bmh * B * Bmh = (Bmh * Bph) * (Bph * Bmh) := by rw [hB_eq]; simp [Matrix.mul_assoc]
+    calc Bmh * B * Bmh = (Bmh * Bph) * (Bph * Bmh) := by
+          simp only [hB_eq, Matrix.mul_assoc]
       _ = 1 := by rw [hBmh_inv, hBph_inv, Matrix.mul_one]
   set M := Bmh * A * Bmh
   have hM_pd : M.PosDef := by
-    have hMeq : M = Bmhᴴ * A * Bmh := by rw [hBmh_h.eq]
-    rw [hMeq]
-    refine hA.conjTranspose_mul_mul_same fun v₁ v₂ hv ↦ ?_
-    have h1 := congrArg (Bph *ᵥ ·) hv
-    rw [Matrix.mulVec_mulVec, Matrix.mulVec_mulVec, hBph_inv, Matrix.one_mulVec,
-      Matrix.one_mulVec] at h1
-    exact h1
+    rw [show M = Bmhᴴ * A * Bmh by rw [hBmh_h.eq]]
+    exact hA.conjTranspose_mul_mul_same fun v₁ v₂ hv ↦ by
+      simpa only [Matrix.mulVec_mulVec, hBph_inv, Matrix.one_mulVec] using congrArg (Bph *ᵥ ·) hv
   have hM_le_one : (1 - M).PosSemidef := by
-    have heq : 1 - M = Bmhᴴ * (B - A) * Bmh := by
-      rw [hBmh_h.eq, Matrix.mul_sub, Matrix.sub_mul, hBB]
-    rw [heq]
+    rw [show 1 - M = Bmhᴴ * (B - A) * Bmh by rw [hBmh_h.eq, Matrix.mul_sub, Matrix.sub_mul, hBB]]
     exact hAB.conjTranspose_mul_mul_same Bmh
-  have hM_eig_le : ∀ i, hM_pd.isHermitian.eigenvalues i ≤ 1 := by
-    intro i
-    let v := (hM_pd.isHermitian.eigenvectorBasis i : EuclideanSpace ℂ ι).ofLp
-    have hv_norm : dotProduct (star v) v = 1 := by
-      have h1 := hM_pd.isHermitian.eigenvectorBasis.orthonormal.1 i
-      rw [PiLp.norm_eq_of_L2] at h1
-      have hsq : ∑ j, ‖v j‖ ^ 2 = 1 := by
-        have := congrArg (· ^ 2) h1
-        rw [Real.sq_sqrt (Finset.sum_nonneg fun j _ ↦ sq_nonneg _), one_pow] at this
-        exact this
-      simp only [dotProduct, Pi.star_apply, Complex.star_def, Complex.conj_mul',
-        ← Complex.ofReal_pow, ← Complex.ofReal_sum, hsq, Complex.ofReal_one]
-    have hge := hM_le_one.re_dotProduct_nonneg v
-    simp only [RCLike.re_to_complex, Matrix.sub_mulVec, Matrix.one_mulVec, dotProduct_sub,
-      Complex.sub_re, hv_norm, Complex.one_re] at hge
-    have heig : (dotProduct (star v) (M *ᵥ v)).re = hM_pd.isHermitian.eigenvalues i := by
-      have hv_eig := hM_pd.isHermitian.mulVec_eigenvectorBasis i
-      change (dotProduct (star v) (M *ᵥ v)).re = _
-      rw [hv_eig, dotProduct_smul, hv_norm, Complex.smul_re, Complex.one_re, smul_eq_mul, mul_one]
-    linarith
+  have hM_eig_le : ∀ i, hM_pd.isHermitian.eigenvalues i ≤ 1 := fun i ↦
+    hM_pd.isHermitian.le_smul_one_iff_eigenvalues_le.mp
+      (by simpa only [one_smul, Matrix.le_iff] using hM_le_one) i
   have hMinv : M⁻¹ = cfc (fun x : ℝ ↦ x⁻¹) M := by
-    refine Matrix.inv_eq_right_inv ?_
-    conv_lhs => arg 1; rw [self_eq_cfc_id hM_pd.isHermitian]
-    exact cfc_mul_cfc_eq_one hM_pd.isHermitian fun i ↦
-      mul_inv_cancel₀ (hM_pd.eigenvalues_pos i).ne'
+    conv_lhs => rw [← cfc_id' ℝ M (ha := hM_pd.isHermitian.isSelfAdjoint)]
+    exact hM_pd.isHermitian.inv_cfc fun i ↦ (hM_pd.eigenvalues_pos i).ne'
   have hMinv_ge_one : (M⁻¹ - 1).PosSemidef := by
-    have hone : (1 : Matrix ι ι ℂ) = cfc (fun _ : ℝ ↦ (1 : ℝ)) M := by
-      simpa using (cfc_const_real hM_pd.isHermitian 1).symm
-    rw [hMinv, hone]
-    exact posSemidef_cfc_sub hM_pd.isHermitian fun i ↦
-      (one_le_inv₀ (hM_pd.eigenvalues_pos i)).mpr (hM_eig_le i)
+    rw [hMinv, ← cfc_const_one ℝ M (ha := hM_pd.isHermitian.isSelfAdjoint)]
+    exact Matrix.le_iff.mp (hM_pd.isHermitian.cfc_le_cfc_iff.mpr fun i ↦
+      (one_le_inv₀ (hM_pd.eigenvalues_pos i)).mpr (hM_eig_le i))
   have hAinv : Bmh * M⁻¹ * Bmh = A⁻¹ := by
     refine (Matrix.inv_eq_right_inv ?_).symm
-    have hM_mul : M * M⁻¹ = 1 := Matrix.mul_nonsing_inv M (isUnit_iff_ne_zero.mpr (by
-      have hdp := hM_pd.det_pos
-      intro h0
-      rw [h0] at hdp
-      exact lt_irrefl 0 hdp))
+    have hM_mul : M * M⁻¹ = 1 :=
+      Matrix.mul_nonsing_inv M (isUnit_iff_ne_zero.mpr hM_pd.det_pos.ne')
     calc A * (Bmh * M⁻¹ * Bmh) = (Bph * Bmh) * A * (Bmh * M⁻¹ * Bmh) := by
           rw [hBph_inv, Matrix.one_mul]
-      _ = Bph * ((Bmh * A * Bmh) * M⁻¹) * Bmh := by simp [Matrix.mul_assoc]
-      _ = Bph * 1 * Bmh := by rw [hM_mul]
-      _ = 1 := by rw [Matrix.mul_one, hBph_inv]
+      _ = Bph * (M * M⁻¹) * Bmh := by simp only [M, Matrix.mul_assoc]
+      _ = 1 := by rw [hM_mul, Matrix.mul_one, hBph_inv]
   have hBinv : Bmh * Bmh = B⁻¹ := by
     refine (Matrix.inv_eq_right_inv ?_).symm
-    calc B * (Bmh * Bmh) = (Bph * Bph) * (Bmh * Bmh) := by rw [← hB_eq]
-      _ = Bph * (Bph * Bmh) * Bmh := by simp [Matrix.mul_assoc]
+    calc B * (Bmh * Bmh) = Bph * (Bph * Bmh) * Bmh := by
+          simp only [hB_eq, Matrix.mul_assoc]
       _ = 1 := by rw [hBph_inv, Matrix.mul_one, hBph_inv]
-  have hfinal : A⁻¹ - B⁻¹ = Bmhᴴ * (M⁻¹ - 1) * Bmh := by
-    rw [hBmh_h.eq, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, hAinv, hBinv]
-  rw [hfinal]
+  rw [show A⁻¹ - B⁻¹ = Bmhᴴ * (M⁻¹ - 1) * Bmh by
+    rw [hBmh_h.eq, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, hAinv, hBinv]]
   exact hMinv_ge_one.conjTranspose_mul_mul_same Bmh
 
 /-- Spectral quadratic form of `(t + 1)⁻¹ I - (t I + X)⁻¹` for positive definite `X` and `t ≥ 0`. -/
@@ -603,141 +446,107 @@ private theorem quadForm_resolvent_eq {X : Matrix ι ι ℂ} (hX : X.PosDef) (v 
     ∑ i, Complex.normSq (((hX.isHermitian.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ *ᵥ v) i) *
       ((t + 1)⁻¹ - (t + hX.isHermitian.eigenvalues i)⁻¹) := by
   have hinv : (t • (1 : Matrix ι ι ℂ) + X)⁻¹ = cfc (fun x : ℝ ↦ (t + x)⁻¹) X := by
-    refine Matrix.inv_eq_right_inv ?_
     have htX : t • (1 : Matrix ι ι ℂ) + X = cfc (fun x : ℝ ↦ t + x) X := by
-      rw [← cfc_const_real hX.isHermitian t]
-      conv_lhs => arg 2; rw [self_eq_cfc_id hX.isHermitian]
-      rw [cfc_eq_conj_diagonal hX.isHermitian, cfc_eq_conj_diagonal hX.isHermitian,
-        cfc_eq_conj_diagonal hX.isHermitian, ← Matrix.add_mul, ← Matrix.mul_add]
-      congr 2; ext i j; simp only [Matrix.add_apply, Matrix.diagonal_apply]; split_ifs <;> simp
+      simpa only [one_mul, one_smul] using (hX.isHermitian.cfc_affine t 1).symm
     rw [htX]
-    exact cfc_mul_cfc_eq_one hX.isHermitian fun i ↦
-      mul_inv_cancel₀ (add_pos_of_nonneg_of_pos ht (hX.eigenvalues_pos i)).ne'
+    exact hX.isHermitian.inv_cfc fun i ↦
+      (add_pos_of_nonneg_of_pos ht (hX.eigenvalues_pos i)).ne'
   have hres : ((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) - (t • (1 : Matrix ι ι ℂ) + X)⁻¹ =
       cfc (fun x : ℝ ↦ (t + 1)⁻¹ - (t + x)⁻¹) X := by
-    rw [hinv, ← cfc_const_real hX.isHermitian (t + 1)⁻¹, cfc_eq_conj_diagonal hX.isHermitian,
-      cfc_eq_conj_diagonal hX.isHermitian, cfc_eq_conj_diagonal hX.isHermitian,
-      ← Matrix.sub_mul, ← Matrix.mul_sub]
-    congr 2; ext i j; simp only [Matrix.sub_apply, Matrix.diagonal_apply]; split_ifs <;> simp
+    rw [hinv, cfc_sub (fun _ : ℝ ↦ (t + 1)⁻¹) (fun x : ℝ ↦ (t + x)⁻¹) X
+      (continuousOn_spectrum_matrix X _) (continuousOn_spectrum_matrix X _),
+      cfc_const (t + 1)⁻¹ X (ha := hX.isHermitian.isSelfAdjoint),
+      Algebra.algebraMap_eq_smul_one]
   rw [hres]
   exact quadForm_cfc_re hX.isHermitian _ v
+
+private theorem continuousOn_inv_add_sub_inv_add {a R : ℝ} (ha : 0 < a) (hR : 0 ≤ R) :
+    ContinuousOn (fun t : ℝ ↦ (t + 1)⁻¹ - (t + a)⁻¹) (Set.uIcc 0 R) := by
+  rw [Set.uIcc_of_le hR]
+  exact ((continuous_id.add continuous_const).continuousOn.inv₀ fun t (ht : t ∈ Set.Icc 0 R) ↦
+    (add_pos_of_nonneg_of_pos ht.1 zero_lt_one).ne').sub
+    ((continuous_id.add continuous_const).continuousOn.inv₀ fun t (ht : t ∈ Set.Icc 0 R) ↦
+      (add_pos_of_nonneg_of_pos ht.1 ha).ne')
+
+private theorem intervalIntegral_inv_add_sub_inv_add {a R : ℝ} (ha : 0 < a) (hR : 0 ≤ R) :
+    ∫ t in (0 : ℝ)..R, ((t + 1)⁻¹ - (t + a)⁻¹) = Real.log a + Real.log ((R + 1) / (R + a)) := by
+  have hderiv : ∀ t ∈ Set.uIcc (0 : ℝ) R,
+      HasDerivAt (fun s ↦ Real.log (s + 1) - Real.log (s + a)) ((t + 1)⁻¹ - (t + a)⁻¹) t := by
+    intro t ht
+    rw [Set.uIcc_of_le hR] at ht
+    have h1 : HasDerivAt (fun s : ℝ ↦ Real.log (s + 1)) (t + 1)⁻¹ t := by
+      simpa only [one_div, id_eq] using ((hasDerivAt_id t).add_const (1 : ℝ)).log
+        (add_pos_of_nonneg_of_pos ht.1 zero_lt_one).ne'
+    have h2 : HasDerivAt (fun s : ℝ ↦ Real.log (s + a)) (t + a)⁻¹ t := by
+      simpa only [one_div, id_eq] using ((hasDerivAt_id t).add_const a).log
+        (add_pos_of_nonneg_of_pos ht.1 ha).ne'
+    exact h1.sub h2
+  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv
+      (continuousOn_inv_add_sub_inv_add ha hR).intervalIntegrable,
+    zero_add, zero_add, Real.log_one, zero_sub, Real.log_div (by linarith) (by linarith)]
+  ring
+
+private theorem tendsto_integral_resolvent_quadForm {X : Matrix ι ι ℂ} (hX : X.PosDef)
+    (v : ι → ℂ) :
+    Filter.Tendsto
+      (fun R : ℝ ↦ ∫ t in (0 : ℝ)..R,
+        (star v ⬝ᵥ (((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) -
+          (t • (1 : Matrix ι ι ℂ) + X)⁻¹) *ᵥ v).re)
+      Filter.atTop (nhds (star v ⬝ᵥ matLog X *ᵥ v).re) := by
+  let c (i : ι) : ℝ :=
+    Complex.normSq (((hX.isHermitian.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ *ᵥ v) i)
+  have hint_eq : ∀ R : ℝ, 0 ≤ R →
+      (∫ t in (0 : ℝ)..R,
+        (star v ⬝ᵥ (((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) -
+          (t • (1 : Matrix ι ι ℂ) + X)⁻¹) *ᵥ v).re) =
+      ∑ i, c i * (Real.log (hX.isHermitian.eigenvalues i) +
+        Real.log ((R + 1) / (R + hX.isHermitian.eigenvalues i))) := by
+    intro R hR
+    rw [intervalIntegral.integral_congr fun t ht ↦
+        quadForm_resolvent_eq hX v (Set.uIcc_of_le hR ▸ ht).1,
+      intervalIntegral.integral_finsetSum fun i _ ↦
+        ((continuousOn_inv_add_sub_inv_add (hX.eigenvalues_pos i) hR).intervalIntegrable.const_mul
+          (c i))]
+    refine Finset.sum_congr rfl fun i _ ↦ ?_
+    rw [intervalIntegral.integral_const_mul,
+      intervalIntegral_inv_add_sub_inv_add (hX.eigenvalues_pos i) hR]
+  have hlim_sum : Filter.Tendsto
+      (fun R : ℝ ↦ ∑ i, c i * (Real.log (hX.isHermitian.eigenvalues i) +
+        Real.log ((R + 1) / (R + hX.isHermitian.eigenvalues i))))
+      Filter.atTop (nhds (∑ i, c i * Real.log (hX.isHermitian.eigenvalues i))) := by
+    refine tendsto_finsetSum Finset.univ fun i _ ↦ ?_
+    have hfrac : Filter.Tendsto (fun R : ℝ ↦ (R + 1) / (R + hX.isHermitian.eigenvalues i))
+        Filter.atTop (nhds 1) := by
+      have hrew : (fun R : ℝ ↦ (R + 1) / (R + hX.isHermitian.eigenvalues i)) =ᶠ[Filter.atTop]
+          (fun R : ℝ ↦ (1 + R⁻¹) / (1 + hX.isHermitian.eigenvalues i * R⁻¹)) := by
+        filter_upwards [Filter.eventually_gt_atTop (0 : ℝ)] with R hR
+        field_simp [hR.ne']
+      have hdiv : Filter.Tendsto
+          (fun R : ℝ ↦ (1 + R⁻¹) / (1 + hX.isHermitian.eigenvalues i * R⁻¹))
+          Filter.atTop (nhds ((1 + 0) / (1 + hX.isHermitian.eigenvalues i * 0))) :=
+        (tendsto_const_nhds.add tendsto_inv_atTop_zero).div
+          (tendsto_const_nhds.add (tendsto_const_nhds.mul tendsto_inv_atTop_zero)) (by norm_num)
+      exact Filter.Tendsto.congr' hrew.symm (by simpa only [add_zero, mul_zero, div_one] using hdiv)
+    simpa using tendsto_const_nhds.mul
+      (tendsto_const_nhds.add ((Real.continuousAt_log one_ne_zero).tendsto.comp hfrac))
+  rw [matLog_eq_cfc, quadForm_cfc_re hX.isHermitian Real.log v]
+  refine hlim_sum.congr' ?_
+  filter_upwards [Filter.eventually_ge_atTop (0 : ℝ)] with R hR
+  exact (hint_eq R hR).symm
 
 /-- Operator monotonicity of `matLog`: if `0 ≺ A ⪯ B`, then `\log A ⪯ \log B`. -/
 theorem matLog_mono {A B : Matrix ι ι ℂ} (hA : A.PosDef) (hB : B.PosDef)
     (hAB : (B - A).PosSemidef) : (matLog B - matLog A).PosSemidef := by
-  have hBh := isHermitian_cfc hB.isHermitian Real.log
-  have hAh := isHermitian_cfc hA.isHermitian Real.log
+  have hBh : (matLog B).IsHermitian := cfc_predicate Real.log B
+  have hAh : (matLog A).IsHermitian := cfc_predicate Real.log A
   rw [Matrix.posSemidef_iff_dotProduct_mulVec]
   refine ⟨hBh.sub hAh, fun v ↦ ?_⟩
   rw [Complex.nonneg_iff]
-  have hHerm : (matLog B - matLog A).IsHermitian := hBh.sub hAh
   have him : (star v ⬝ᵥ (matLog B - matLog A) *ᵥ v).im = 0 := by
-    have hconj := congrArg Complex.im (hHerm.star_dotProduct_mulVec_comm v v)
+    have hconj := congrArg Complex.im ((hBh.sub hAh).star_dotProduct_mulVec_comm v v)
     simp only [Complex.star_def, Complex.conj_im] at hconj
     linarith
   refine ⟨?_, him.symm⟩
-  have hlim : ∀ (X : Matrix ι ι ℂ) (hX : X.PosDef),
-      Filter.Tendsto
-        (fun R : ℝ ↦ ∫ t in (0 : ℝ)..R,
-          (star v ⬝ᵥ (((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) -
-            (t • (1 : Matrix ι ι ℂ) + X)⁻¹) *ᵥ v).re)
-        Filter.atTop (nhds (star v ⬝ᵥ matLog X *ᵥ v).re) := by
-    intro X hX
-    let c (i : ι) : ℝ :=
-      Complex.normSq (((hX.isHermitian.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ *ᵥ v) i)
-    have hquad_log : (star v ⬝ᵥ matLog X *ᵥ v).re =
-        ∑ i, c i * Real.log (hX.isHermitian.eigenvalues i) :=
-      quadForm_cfc_re hX.isHermitian Real.log v
-    have hint_eq : ∀ R : ℝ, 0 ≤ R →
-        (∫ t in (0 : ℝ)..R,
-          (star v ⬝ᵥ (((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) -
-            (t • (1 : Matrix ι ι ℂ) + X)⁻¹) *ᵥ v).re) =
-        ∑ i, c i * (Real.log (hX.isHermitian.eigenvalues i) +
-          Real.log ((R + 1) / (R + hX.isHermitian.eigenvalues i))) := by
-      intro R hR
-      have hcongr : ∫ t in (0 : ℝ)..R,
-          (star v ⬝ᵥ (((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) -
-            (t • (1 : Matrix ι ι ℂ) + X)⁻¹) *ᵥ v).re =
-          ∫ t in (0 : ℝ)..R, ∑ i, c i * ((t + 1)⁻¹ - (t + hX.isHermitian.eigenvalues i)⁻¹) := by
-        refine intervalIntegral.integral_congr fun t ht ↦ ?_
-        rw [Set.uIcc_of_le hR] at ht
-        exact quadForm_resolvent_eq hX v ht.1
-      rw [hcongr]
-      have hterm_int : ∀ i : ι,
-          IntervalIntegrable
-            (fun t : ℝ ↦ c i * ((t + 1)⁻¹ - (t + hX.isHermitian.eigenvalues i)⁻¹))
-            volume 0 R ∧
-          (∫ t in (0 : ℝ)..R, c i * ((t + 1)⁻¹ - (t + hX.isHermitian.eigenvalues i)⁻¹)) =
-            c i * (Real.log (hX.isHermitian.eigenvalues i) +
-              Real.log ((R + 1) / (R + hX.isHermitian.eigenvalues i))) := by
-        intro i
-        have hlam : 0 < hX.isHermitian.eigenvalues i := hX.eigenvalues_pos i
-        have hcont : ContinuousOn (fun t : ℝ ↦ (t + 1)⁻¹ - (t + hX.isHermitian.eigenvalues i)⁻¹)
-            (Set.uIcc 0 R) := by
-          rw [Set.uIcc_of_le hR]
-          refine ContinuousOn.sub ?_ ?_
-          · exact (continuous_id.add continuous_const).continuousOn.inv₀ fun t ht ↦ by
-              dsimp only [Pi.add_apply, id_eq]; linarith [ht.1]
-          · exact (continuous_id.add continuous_const).continuousOn.inv₀ fun t ht ↦ by
-              dsimp only [Pi.add_apply, id_eq]; linarith [ht.1]
-        have hi_int : IntervalIntegrable
-            (fun t : ℝ ↦ (t + 1)⁻¹ - (t + hX.isHermitian.eigenvalues i)⁻¹) volume 0 R :=
-          hcont.intervalIntegrable
-        refine ⟨hi_int.const_mul (c i), ?_⟩
-        rw [intervalIntegral.integral_const_mul]
-        congr 1
-        have hderiv : ∀ t ∈ Set.uIcc (0 : ℝ) R,
-            HasDerivAt (fun s ↦ Real.log (s + 1) - Real.log (s + hX.isHermitian.eigenvalues i))
-              ((t + 1)⁻¹ - (t + hX.isHermitian.eigenvalues i)⁻¹) t := by
-          intro t ht
-          rw [Set.uIcc_of_le hR] at ht
-          have h1 : HasDerivAt (fun s : ℝ ↦ Real.log (s + 1)) (1 / (t + 1)) t := by
-            have hd := (hasDerivAt_id t).add_const (1 : ℝ)
-            simpa using hd.log (by dsimp only [id_eq]; linarith [ht.1])
-          have h2 : HasDerivAt (fun s : ℝ ↦ Real.log (s + hX.isHermitian.eigenvalues i))
-              (1 / (t + hX.isHermitian.eigenvalues i)) t := by
-            have hd := (hasDerivAt_id t).add_const (hX.isHermitian.eigenvalues i)
-            simpa using hd.log (by dsimp only [id_eq]; linarith [ht.1])
-          have hsub := h1.sub h2
-          rw [one_div, one_div] at hsub
-          exact hsub
-        rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv hi_int]
-        rw [zero_add, zero_add, Real.log_one, zero_sub,
-          Real.log_div (by linarith) (by linarith)]
-        ring
-      rw [intervalIntegral.integral_finsetSum fun i _ ↦ (hterm_int i).1]
-      refine Finset.sum_congr rfl fun i _ ↦ (hterm_int i).2
-    rw [hquad_log]
-    have hlim_sum : Filter.Tendsto
-        (fun R : ℝ ↦ ∑ i, c i * (Real.log (hX.isHermitian.eigenvalues i) +
-          Real.log ((R + 1) / (R + hX.isHermitian.eigenvalues i))))
-        Filter.atTop (nhds (∑ i, c i * Real.log (hX.isHermitian.eigenvalues i))) := by
-      refine tendsto_finsetSum Finset.univ fun i _ ↦ ?_
-      have hlam : 0 < hX.isHermitian.eigenvalues i := hX.eigenvalues_pos i
-      have hfrac : Filter.Tendsto (fun R : ℝ ↦ (R + 1) / (R + hX.isHermitian.eigenvalues i))
-          Filter.atTop (nhds 1) := by
-        have hrew : (fun R : ℝ ↦ (R + 1) / (R + hX.isHermitian.eigenvalues i)) =ᶠ[Filter.atTop]
-            (fun R : ℝ ↦ (1 + R⁻¹) / (1 + hX.isHermitian.eigenvalues i * R⁻¹)) := by
-          filter_upwards [Filter.eventually_gt_atTop (0 : ℝ)] with R hR
-          field_simp [hR.ne']
-        refine Filter.Tendsto.congr' hrew.symm ?_
-        have h1 : Filter.Tendsto (fun R : ℝ ↦ 1 + R⁻¹) Filter.atTop (nhds (1 + 0)) :=
-          tendsto_const_nhds.add tendsto_inv_atTop_zero
-        have h2 : Filter.Tendsto (fun R : ℝ ↦ 1 + hX.isHermitian.eigenvalues i * R⁻¹)
-            Filter.atTop (nhds (1 + hX.isHermitian.eigenvalues i * 0)) :=
-          tendsto_const_nhds.add (tendsto_const_nhds.mul tendsto_inv_atTop_zero)
-        have hdiv := h1.div h2 (by norm_num)
-        simp only [add_zero, mul_zero, div_one] at hdiv
-        exact hdiv
-      have hlog1 : Filter.Tendsto
-          (fun R : ℝ ↦ Real.log ((R + 1) / (R + hX.isHermitian.eigenvalues i)))
-          Filter.atTop (nhds (Real.log 1)) :=
-        (Real.continuousAt_log one_ne_zero).tendsto.comp hfrac
-      rw [Real.log_one] at hlog1
-      simpa using tendsto_const_nhds.mul (tendsto_const_nhds.add hlog1)
-    refine hlim_sum.congr' ?_
-    filter_upwards [Filter.eventually_ge_atTop (0 : ℝ)] with R hR
-    exact (hint_eq R hR).symm
   have hle_int : ∀ᶠ R : ℝ in Filter.atTop,
       (∫ t in (0 : ℝ)..R,
         (star v ⬝ᵥ (((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) -
@@ -753,37 +562,32 @@ theorem matLog_mono {A B : Matrix ι ι ℂ} (hA : A.PosDef) (hB : B.PosDef)
           (t • (1 : Matrix ι ι ℂ) + B)⁻¹) *ᵥ v).re := by
       intro t ht
       rw [Set.uIcc_of_le hR] at ht
-      have htA : (t • (1 : Matrix ι ι ℂ) + A).PosDef := by
-        rw [add_comm]; exact hA.add_posSemidef (Matrix.PosSemidef.one.smul ht.1)
-      have htB : (t • (1 : Matrix ι ι ℂ) + B).PosDef := by
-        rw [add_comm]; exact hB.add_posSemidef (Matrix.PosSemidef.one.smul ht.1)
+      have htA : (t • (1 : Matrix ι ι ℂ) + A).PosDef :=
+        add_comm (t • (1 : Matrix ι ι ℂ)) A ▸ hA.add_posSemidef (Matrix.PosSemidef.one.smul ht.1)
+      have htB : (t • (1 : Matrix ι ι ℂ) + B).PosDef :=
+        add_comm (t • (1 : Matrix ι ι ℂ)) B ▸ hB.add_posSemidef (Matrix.PosSemidef.one.smul ht.1)
       have htAB : ((t • (1 : Matrix ι ι ℂ) + B) - (t • (1 : Matrix ι ι ℂ) + A)).PosSemidef := by
         simpa [add_sub_add_left_eq_sub] using hAB
       have hanti := (posDef_inv_anti htA htB htAB).re_dotProduct_nonneg v
       simp only [RCLike.re_to_complex, Matrix.sub_mulVec, dotProduct_sub, Complex.sub_re]
         at hanti ⊢
       linarith
-    have hint : ∀ (X : Matrix ι ι ℂ) (hX : X.PosDef),
+    have hint (X : Matrix ι ι ℂ) (hX : X.PosDef) :
         IntervalIntegrable (fun t : ℝ ↦
           (star v ⬝ᵥ (((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) -
             (t • (1 : Matrix ι ι ℂ) + X)⁻¹) *ᵥ v).re) volume 0 R := by
-      intro X hX
       have hcont : ContinuousOn (fun t : ℝ ↦
           ∑ i, Complex.normSq (((hX.isHermitian.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ *ᵥ v) i) *
-            ((t + 1)⁻¹ - (t + hX.isHermitian.eigenvalues i)⁻¹)) (Set.uIcc 0 R) := by
-        rw [Set.uIcc_of_le hR]
-        refine continuousOn_finsetSum Finset.univ fun i _ ↦
-          ContinuousOn.mul continuousOn_const (ContinuousOn.sub ?_ ?_)
-        · exact (continuous_id.add continuous_const).continuousOn.inv₀ fun t ht ↦ by
-            dsimp only [Pi.add_apply, id_eq]; linarith [ht.1]
-        · exact (continuous_id.add continuous_const).continuousOn.inv₀ fun t ht ↦ by
-            dsimp only [Pi.add_apply, id_eq]; linarith [ht.1, hX.eigenvalues_pos i]
+            ((t + 1)⁻¹ - (t + hX.isHermitian.eigenvalues i)⁻¹)) (Set.uIcc 0 R) :=
+        continuousOn_finsetSum Finset.univ fun i _ ↦
+          continuousOn_const.mul (continuousOn_inv_add_sub_inv_add (hX.eigenvalues_pos i) hR)
       refine hcont.intervalIntegrable.congr fun t ht ↦ ?_
       rw [Set.uIoc_of_le hR] at ht
       exact (quadForm_resolvent_eq hX v ht.1.le).symm
     exact intervalIntegral.integral_mono_on hR (hint A hA) (hint B hB) (fun t ht ↦
       hpt t (by rwa [Set.uIcc_of_le hR]))
-  have hle_fin := le_of_tendsto_of_tendsto (hlim A hA) (hlim B hB) hle_int
+  have hle_fin := le_of_tendsto_of_tendsto
+    (tendsto_integral_resolvent_quadForm hA v) (tendsto_integral_resolvent_quadForm hB v) hle_int
   simp only [Matrix.sub_mulVec, dotProduct_sub, Complex.sub_re]
   linarith
 

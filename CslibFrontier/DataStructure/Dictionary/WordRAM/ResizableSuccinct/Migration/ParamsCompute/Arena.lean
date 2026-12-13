@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -70,6 +71,8 @@ new compacted items and the right-aligned suffix `[i, n)` of unread old compacte
 @[expose] def migratePeakWords (U V w N_old n : ℕ) : ℕ :=
   offCompItems U w N_old + offCompItems U w (targetCap U n) +
     migrateArenaWords U V w N_old (targetCap U n) n
+
+attribute [local wram_arith] migratePeakWords epochHashSpace epochQBits epochHashB hashSpace qBits
 
 /-- The absolute end of the migration workspace is the arena base plus its word length. -/
 theorem base_add_migratePeakWords (base U V w N_old n : ℕ) :
@@ -136,11 +139,7 @@ private theorem offCompItems_le_div_eightyFour_logLog {U w N : ℕ}
   have hmeta_le : offCompItems U w N ≤
       ((2 * N) * 1 + localMetaLen N * effBucketPosBits N +
         globalMetaLen N * globalPtrBits N + (2 * maxTailItems N) * globalPtrBits N + w - 1) / w +
-        439 := by
-    unfold offCompItems offDenseToTail offTailToDense offCompGM offCompLM epochHdrWords
-      epochHashSpace epochQBits epochHashB lmSubWords
-    unfold hashSpace qBits hashB at hh
-    omega
+        439 := by wram_omega
   have h84N : (2 * N) * 1 + localMetaLen N * effBucketPosBits N +
       globalMetaLen N * globalPtrBits N + (2 * maxTailItems N) * globalPtrBits N ≤
       84 * N * Dynamic.logLogFactor N := by
@@ -198,8 +197,7 @@ theorem migratePeakWords_le_succinctWords {U V w N_old n : ℕ}
   have htot : M + M + I = Dynamic.optBits U V n + 2699 * n * Dynamic.logLogFactor n := by
     dsimp only [M, I]; ring
   rw [htot] at hc2
-  unfold migratePeakWords Dynamic.succinctWords
-  omega
+  wram_omega
 
 /-- **`1 · OPT` Migration Peak Bit-Space Bound (`w_mul_migratePeakWords_le_bits`):**
 Multiplying `migratePeakWords U V w N_old n` by `w` yields at most
@@ -278,7 +276,6 @@ theorem migratePeakWords_le_linear {U V w N_old n : ℕ}
   have har : migrateArenaWords U V w N_old (targetCap U n) n ≤ 2 * n + 8 :=
     Nat.add_le_add_right (max_le (compactedItemWords_le_linear hw hU.le hV)
       (compactedItemWords_le_linear hw hU.le hV)) 6
-  unfold migratePeakWords
-  omega
+  wram_omega
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

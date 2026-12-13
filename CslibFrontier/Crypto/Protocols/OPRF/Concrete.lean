@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.OPRF.DiffieHellman
+import CslibFrontier.Crypto.Game.Eval
 
 /-!
 # Concrete input hiding for the Diffie–Hellman OPRF receiver message
@@ -92,11 +93,7 @@ theorem advantage_blindGame_zeroTest [∀ κ, DecidableEq (G κ)] (h : ∀ κ, G
     (hh : h κ ≠ 0) :
     Game.advantage (blindGame (q := q) (fun κ => (0 : G κ)) zeroTest κ)
       (blindGame (q := q) h zeroTest κ) = 1 := by
-  have h₀ : blindGame (q := q) (fun κ => (0 : G κ)) zeroTest κ = PMF.pure true := by
-    simp [blindGame, zeroTest]
-  have h₁ : blindGame (q := q) h zeroTest κ = PMF.pure false := by
-    simp [blindGame, zeroTest, Units.smul_def, hh]
-  rw [h₀, h₁]
-  simp [Game.advantage, Game.succProbability]
+  simpa [blindGame, zeroTest, Units.smul_def, hh] using
+    Game.advantage_pure_of_ne Bool.false_ne_true.symm
 
 end Cslib.Crypto.Protocols.OPRF

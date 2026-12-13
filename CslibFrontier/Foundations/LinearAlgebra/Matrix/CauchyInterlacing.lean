@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.Matrix.Spectrum
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.Dimension.FreeAndStrongRankCondition
 import Mathlib.Tactic.Linarith
@@ -121,17 +122,9 @@ private theorem norm_sq_eq_sum_repr (hA : A.IsHermitian) (v : EuclideanSpace �
 private theorem re_inner_toEuclideanLin_eq_sum (hA : A.IsHermitian) (v : EuclideanSpace 𝕜 n) :
     RCLike.re ⟪v, toEuclideanLin A v⟫_𝕜 =
       ∑ j : Fin (Fintype.card n),
-        hA.eigenvalues₀ j * ‖(eigenBasis₀ hA).repr v j‖ ^ 2 := by
-  have hT := isSymmetric_toEuclideanLin_iff.mpr hA
-  rw [← (eigenBasis₀ hA).repr.inner_map_map v (toEuclideanLin A v), PiLp.inner_apply, map_sum]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  have hrepr :
-      (eigenBasis₀ hA).repr (toEuclideanLin A v) j =
-        (hA.eigenvalues₀ j : 𝕜) * (eigenBasis₀ hA).repr v j := by
-    simpa only [eigenBasis₀, eigenvalues₀] using
-      hT.eigenvectorBasis_apply_self_apply finrank_euclideanSpace v j
-  rw [hrepr, RCLike.inner_apply, mul_assoc, RCLike.re_ofReal_mul, RCLike.mul_conj,
-    ← map_pow, RCLike.ofReal_re]
+        hA.eigenvalues₀ j * ‖(eigenBasis₀ hA).repr v j‖ ^ 2 :=
+  (isSymmetric_toEuclideanLin_iff.mpr hA).re_inner_apply_self_eq_sum_eigenvalues
+    finrank_euclideanSpace v
 
 /-- Eigenvector span selected by a predicate `P` on `Fin (Fintype.card n)`. -/
 private noncomputable def eigSpan (hA : A.IsHermitian) (P : Fin (Fintype.card n) → Prop) :

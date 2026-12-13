@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Computability.Distributed.ClockSync.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Lockstep drift-free clock-synchronization step bounds
@@ -204,10 +204,7 @@ theorem lockstepClockAvg_achievesSkew {P : Type u} [Fintype P] [DecidableEq P] [
     have hq_mem : q ∈ (Finset.univ.erase p : Finset P) :=
       Finset.mem_erase.mpr ⟨Ne.symm hpq, Finset.mem_univ q⟩
     let rest : Finset P := (Finset.univ.erase p).erase q
-    have hcard_rest : rest.card = n - 2 := by
-      simp only [rest, Finset.card_erase_of_mem hq_mem,
-        Finset.card_erase_of_mem (Finset.mem_univ p), Finset.card_univ, n]
-      omega
+    have hcard_rest : rest.card = n - 2 := by dsimp only [n]; finset_card
     have hn2 : 2 ≤ n := Fintype.one_lt_card_iff.mpr ⟨p, q, hpq⟩
     have hsum_bound : ∑ r : P, |xEst p r - xEst q r| ≤ ((n : K) - 1) * u := by
       rw [← Finset.add_sum_erase _ _ (Finset.mem_univ p), ← Finset.add_sum_erase _ _ hq_mem]

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.SimCore
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.HidingSteps
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Honest-Committer Step Kernels and Pre-Sampling Reductions for `UCJointStateCRS`
@@ -114,11 +115,11 @@ steps directly from `fixedCRSStepWithPMF`. -/
     (fixedCRSStepWithPMF F desc crs C (dR j) (.inr (.inr (.inl nq))) (st j).toPair).map
       fun p => (p.1, Function.update st j (JucCRSSlot.ofPair p.2))
   | .inr (.inr (.inr (.inl (i, ())))), st =>
-    let crs' := clampCRS (elemLenBound F desc) crs
+    let crs' := clampCRS (F.elemLenBound desc) crs
     if i ∈ C then PMF.pure (.inr (.inr (.inl (some crs'))), st)
     else PMF.pure (.inr (.inr (.inl none)), st)
   | .inr (.inr (.inr (.inr ()))), st =>
-    PMF.pure (.inr (.inr (.inr (clampCRS (elemLenBound F desc) crs))), st)
+    PMF.pure (.inr (.inr (.inr (clampCRS (F.elemLenBound desc) crs))), st)
 
 /-- Single-step closed transition law of `jucFixedCRSMachine` in terms of
 `jucFixedCRSStepWithPMFs`, lifted directly from `closeEval_fixedCRSMachine_eq_stepWithPMF`. -/
@@ -283,11 +284,11 @@ theorem execIdeal_juc_init_honest (F : PrimeOrderGroupFamily) (d : ℕ → F.Des
       if ph.opened then
         match sl.simCommit with
         | some sc =>
-          let rOpen := if b then (sc.rand + qOrd - s) % qOrd else sc.rand
+          let rOpen := if b then (sc.rand + qOrd - s % qOrd) % qOrd else sc.rand
           PMF.pure (.openMsg (some { bit := b, rand := rOpen }), none, some cs)
         | none => d₀.map fun r₀ =>
           let msg := simCommitPair F desc x r₀
-          let rOpen := if b then (r₀.val + qOrd - s) % qOrd else r₀.val
+          let rOpen := if b then (r₀.val + qOrd - s % qOrd) % qOrd else r₀.val
           (.openMsg (some { bit := b, rand := rOpen }),
             some { sl with simCommit := some { msg := msg, rand := r₀.val } }, some cs)
       else PMF.pure (.openMsg none, none, some cs)
@@ -317,7 +318,7 @@ theorem execIdeal_juc_init_honest (F : PrimeOrderGroupFamily) (d : ℕ → F.Des
     | .committed _, some _, .idle => PMF.pure (.ack, none, some .idle)
     | .committed _, some sc, .active b' ph =>
       if ph.opened then
-        let rOpen := if b' then (sc.rand + qOrd - s) % qOrd else sc.rand
+        let rOpen := if b' then (sc.rand + qOrd - s % qOrd) % qOrd else sc.rand
         if o = { bit := b', rand := rOpen } then
           PMF.pure (.ack, some { sl with recState := .opened },
             some (cs.stepBackdoor .deliverOpen).2)
@@ -339,26 +340,26 @@ equivocation randomness laws `dR : Fin m → PMF (ZMod (F.order desc))`. -/
       PMF.pure (step.1, (stRaw, { fSt with
         sessions := Function.update fSt.sessions req.ssid (some step.2) }))
   | .inr (.inl _), (stRaw, fSt) =>
-    PMF.pure (.inl none, (sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) stRaw, fSt))
+    PMF.pure (.inl none, (sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) stRaw, fSt))
   | .inr (.inr (.inl ⟨j, nq⟩)), (stRaw, fSt) =>
-    let st := sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) stRaw
+    let st := sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) stRaw
     (jucIdealSlotNet F desc C (dR j) st.x st.s nq (st.slots j) ((fSt.sessions j).getD .idle)).map
       fun (reply, upd) =>
         let p := applySlotUpd j st fSt upd
-        (.inr (.inl reply), (sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) p.1, p.2))
+        (.inr (.inl reply), (sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) p.1, p.2))
   | .inr (.inr (.inr (.inl (i, ())))), (stRaw, fSt) =>
-    let st := sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) stRaw
+    let st := sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) stRaw
     let crs : CRSTriple := { h := st.wh, u := st.wu, v := st.wv }
     PMF.pure (.inr (.inr (.inl (if i ∈ C then some crs else none))), (st, fSt))
   | .inr (.inr (.inr (.inr ()))), (stRaw, fSt) =>
-    let st := sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) stRaw
+    let st := sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) stRaw
     PMF.pure (.inr (.inr (.inr { h := st.wh, u := st.wu, v := st.wv })), (st, fSt))
 
 private noncomputable def slotNetStepEq (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) {m : ℕ}
     (κ : ℕ) (C : Finset (Fin 2)) (j : Fin m) (nq : CRSCommitNetQ)
     (stRaw : JucCRSSimState m) (fSt : MultiSessionState 2 (Fin m) CommitmentState) : Prop :=
   let desc := d κ
-  let st := sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) stRaw
+  let st := sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) stRaw
   let uQ := (F.sampleExp κ desc).eval.map (Nat.cast : ℕ → ZMod (F.order desc))
   (evalMultiFcomSimProg κ C (((jucCRSSim F d m κ C).handle
       (.inr (.inl ⟨j, nq⟩))).run stRaw) fSt).map
@@ -367,14 +368,14 @@ private noncomputable def slotNetStepEq (F : PrimeOrderGroupFamily) (d : ℕ →
       fun (reply, upd) =>
         let p := applySlotUpd j st fSt upd
         ((.inr (.inl reply) : JucCRSExecSpec m (.inr (.inr (.inl ⟨j, nq⟩)))),
-          (sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) p.1, p.2))
+          (sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) p.1, p.2))
 
 private theorem closeEval_execIdeal_slotNet_read (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     {m : ℕ} (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (j : Fin m)
     (stRaw : JucCRSSimState m) (fSt : MultiSessionState 2 (Fin m) CommitmentState)
     (nq : CRSCommitNetQ) (hnq : nq = .readCommit ∨ nq = .readOpen) :
     slotNetStepEq F d κ C j nq stRaw fSt := by
-  let st := sanitizeJucCRSSimState (elemLenBound F (d κ)) (F.order (d κ)) stRaw
+  let st := sanitizeJucCRSSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw
   dsimp only [slotNetStepEq, jucCRSSim, jucCRSSimWith, StateT.run]
   rcases hnq with rfl | rfl
   · simp only [h0, ↓reduceIte, jucIdealSlotNet]
@@ -395,23 +396,30 @@ private theorem closeEval_execIdeal_slotNet_read (F : PrimeOrderGroupFamily) (d 
     | idle =>
       simp only [ValComState.backdoorView, evalMultiFcomSimProg_pure, PMF.pure_map, applySlotUpd]
     | active _ ph =>
+      have hs_mod :
+          (sanitizeJucCRSSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw).s %
+              F.order (d κ) =
+            (sanitizeJucCRSSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw).s :=
+        Nat.mod_mod _ _
       by_cases hop : ph.opened <;>
         simp only [hop, ValComState.backdoorView_active, Bool.false_eq_true, ↓reduceIte,
           evalMultiFcomSimProg_pure, PMF.pure_map, applySlotUpd, sanitizeJucCRSSimState_idem]
       cases (st.slots j).simCommit with
       | some _ =>
-        simp only [evalMultiFcomSimProg_pure, PMF.pure_map, sanitizeJucCRSSimState_idem]
+        simp only [evalMultiFcomSimProg_pure, PMF.pure_map, sanitizeJucCRSSimState_idem, hs_mod]
       | none =>
         simp only [evalMultiFcomSimProg_bind_sample, evalMultiFcomSimProg_pure, pmf_norm,
           simCommitPair, ZMod.val_natCast, F.smul_encode, ZMod.natCast_mod]
-        rw [← PMF.bind_pure_comp]; rfl
+        rw [← PMF.bind_pure_comp]
+        simp only [hs_mod]
+        rfl
 
 private theorem closeEval_execIdeal_slotNet_deliverCommit (F : PrimeOrderGroupFamily)
     (d : ℕ → F.Desc) {m : ℕ} (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (j : Fin m)
     (c : CRSCommitMsg) (stRaw : JucCRSSimState m)
     (fSt : MultiSessionState 2 (Fin m) CommitmentState) :
     slotNetStepEq F d κ C j (.deliverCommit c) stRaw fSt := by
-  let st := sanitizeJucCRSSimState (elemLenBound F (d κ)) (F.order (d κ)) stRaw
+  let st := sanitizeJucCRSSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw
   dsimp only [slotNetStepEq, jucCRSSim, jucCRSSimWith, StateT.run]
   by_cases h1 : (1 : Fin 2) ∈ C <;>
     simp only [h1, h0, ↓reduceIte, evalMultiFcomSimProg_pure, PMF.pure_map, jucIdealSlotNet,
@@ -447,7 +455,7 @@ private theorem closeEval_execIdeal_slotNet_deliverOpen (F : PrimeOrderGroupFami
     (o : CRSOpenMsg) (stRaw : JucCRSSimState m)
     (fSt : MultiSessionState 2 (Fin m) CommitmentState) :
     slotNetStepEq F d κ C j (.deliverOpen o) stRaw fSt := by
-  let st := sanitizeJucCRSSimState (elemLenBound F (d κ)) (F.order (d κ)) stRaw
+  let st := sanitizeJucCRSSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw
   dsimp only [slotNetStepEq, jucCRSSim, jucCRSSimWith, StateT.run]
   by_cases h1 : (1 : Fin 2) ∈ C <;>
     simp only [h1, h0, ↓reduceIte, evalMultiFcomSimProg_pure, PMF.pure_map, jucIdealSlotNet,
@@ -464,6 +472,11 @@ private theorem closeEval_execIdeal_slotNet_deliverOpen (F : PrimeOrderGroupFami
         evalMultiFcomSimProg_pure, PMF.pure_map, sanitizeJucCRSSimState_idem]
     | active b' ph =>
       simp only [evalMultiFcomSimProg_bind_query, hcs, ValComState.backdoorView_active]
+      have hs_mod :
+          (sanitizeJucCRSSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw).s %
+              F.order (d κ) =
+            (sanitizeJucCRSSimState (F.elemLenBound (d κ)) (F.order (d κ)) stRaw).s :=
+        Nat.mod_mod _ _
       by_cases hop : ph.opened
       · simp only [hop, ↓reduceIte]
         let rOpen := if b' then (sc.rand + F.order (d κ) - st.s) % F.order (d κ) else sc.rand
@@ -471,9 +484,9 @@ private theorem closeEval_execIdeal_slotNet_deliverOpen (F : PrimeOrderGroupFami
         · simp only [hoo, rOpen, st, ↓reduceIte, evalMultiFcomSimProg_bind,
             evalMultiFcomSimProg_query_inr, ValComState.stepBackdoor, evalMultiFcomSimProg_pure,
             PMF.pure_bind, Function.update_self, Option.getD_some, Function.update_idem,
-            PMF.pure_map]
+            PMF.pure_map, hs_mod]
         · simp only [hoo, rOpen, st, ↓reduceIte, evalMultiFcomSimProg_pure, PMF.pure_map,
-            sanitizeJucCRSSimState_idem]
+            sanitizeJucCRSSimState_idem, hs_mod]
       · simp only [hop, Bool.false_eq_true, ↓reduceIte, evalMultiFcomSimProg_pure, PMF.pure_map,
           sanitizeJucCRSSimState_idem]
 
@@ -511,14 +524,14 @@ theorem closeEval_execIdeal_eq_jucIdealSimStepWithPMFs (F : PrimeOrderGroupFamil
 private noncomputable def jucIdealSimRead (F : PrimeOrderGroupFamily) (desc : F.Desc) {m : ℕ}
     (j₀ : Fin m) (p : JucCRSSimState m × MultiSessionState 2 (Fin m) CommitmentState) :
     Option (ZMod (F.order desc)) :=
-  ((sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) p.1).slots j₀).simCommit.map
+  ((sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) p.1).slots j₀).simCommit.map
     fun sc => (sc.rand : ZMod (F.order desc))
 
 private theorem jucIdealSimRead_sanitize_fst (F : PrimeOrderGroupFamily) (desc : F.Desc)
     {m : ℕ} (j₀ : Fin m) (st : JucCRSSimState m)
     (fSt : MultiSessionState 2 (Fin m) CommitmentState) :
     jucIdealSimRead F desc j₀
-      (sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) st, fSt) =
+      (sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) st, fSt) =
       jucIdealSimRead F desc j₀ (st, fSt) := by
   simp only [jucIdealSimRead, sanitizeJucCRSSimState_idem]
 
@@ -527,10 +540,10 @@ private theorem jucIdealSimRead_upd_preserves (F : PrimeOrderGroupFamily) (desc 
     (upd : Option JucCRSSimSlot × Option CommitmentState)
     (hsim : j = j₀ → ∀ sl', upd.1 = some sl' →
       sl'.simCommit =
-        ((sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) stRaw).slots j₀).simCommit) :
-    let st := sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) stRaw
+        ((sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) stRaw).slots j₀).simCommit) :
+    let st := sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) stRaw
     jucIdealSimRead F desc j₀
-      (sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) (applySlotUpd j st fSt upd).1,
+      (sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) (applySlotUpd j st fSt upd).1,
         (applySlotUpd j st fSt upd).2) =
       jucIdealSimRead F desc j₀ (stRaw, fSt) := by
   intro st; rw [jucIdealSimRead_sanitize_fst]
@@ -542,13 +555,13 @@ private theorem jucIdealSimRead_upd_preserves (F : PrimeOrderGroupFamily) (desc 
       dsimp only [jucIdealSimRead, applySlotUpd, sanitizeJucCRSSimState]
       simp only [Function.update_self, sanitizeJucCRSSimSlot, hsim rfl sl' rfl]
       have hid := congrArg (fun x : JucCRSSimState m => (x.slots j).simCommit)
-        (sanitizeJucCRSSimState_idem (elemLenBound F desc) (F.order desc) stRaw)
+        (sanitizeJucCRSSimState_idem (F.elemLenBound desc) (F.order desc) stRaw)
       dsimp only [sanitizeJucCRSSimState, sanitizeJucCRSSimSlot] at hid ⊢
       rw [hid]
     · dsimp only [jucIdealSimRead, applySlotUpd, sanitizeJucCRSSimState, st]
       simp only [Function.update_of_ne (Ne.symm hj)]
       have hid := congrArg (fun x : JucCRSSimState m => (x.slots j₀).simCommit)
-        (sanitizeJucCRSSimState_idem (elemLenBound F desc) (F.order desc) stRaw)
+        (sanitizeJucCRSSimState_idem (F.elemLenBound desc) (F.order desc) stRaw)
       dsimp only [sanitizeJucCRSSimState, sanitizeJucCRSSimSlot] at hid ⊢
       rw [hid]
 
@@ -556,11 +569,11 @@ private theorem jucIdealSimRead_draw (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (j₀ : Fin m) (stRaw : JucCRSSimState m) (fSt : MultiSessionState 2 (Fin m) CommitmentState)
     (r₀ : ZMod (F.order desc)) (msg : CRSCommitMsg) (rS : CRSSimRec)
     (cs? : Option CommitmentState) :
-    let st := sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) stRaw
+    let st := sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) stRaw
     let sl₁ : JucCRSSimSlot :=
       { st.slots j₀ with simCommit := some { msg := msg, rand := r₀.val }, recState := rS }
     jucIdealSimRead F desc j₀
-      (sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc)
+      (sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc)
           (applySlotUpd j₀ st fSt (some sl₁, cs?)).1,
         (applySlotUpd j₀ st fSt (some sl₁, cs?)).2) = some r₀ := by
   intro st sl₁
@@ -582,13 +595,13 @@ private theorem jucIdealSimStep_presample_deliverCommit (F : PrimeOrderGroupFami
   intro step
   let hpure (upd : Option JucCRSSimSlot × Option CommitmentState)
       (h : ∀ sl', upd.1 = some sl' → sl'.simCommit =
-        ((sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) stRaw).slots j).simCommit) :=
+        ((sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) stRaw).slots j).simCommit) :=
     jucIdealSimRead_upd_preserves F desc j j stRaw fSt upd fun _ => h
   dsimp only [step, jucIdealSimStepWithPMFs, jucIdealSlotNet]; rw [Function.update_self]
   by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte, PMF.pure_map]
   · exact presample_pure_step (hpure (none, none) fun _ h => by cases h) fun _ => rfl
   · cases hrec :
-        ((sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) stRaw).slots j).recState
+        ((sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) stRaw).slots j).recState
     with
     | committed _ | opened =>
       simp only [PMF.pure_map]
@@ -596,7 +609,7 @@ private theorem jucIdealSimStep_presample_deliverCommit (F : PrimeOrderGroupFami
         simp only [hrec, PMF.pure_map]
     | waiting =>
       cases hsc :
-          ((sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc)
+          ((sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc)
             stRaw).slots j).simCommit with
       | none =>
         cases hcs : (fSt.sessions j).getD .idle with
@@ -632,26 +645,18 @@ private theorem jucIdealSimStep_presample_deliverOpen (F : PrimeOrderGroupFamily
   intro step
   refine presample_indep_step _ (fun _ _ hm => ?_) fun r => by
     dsimp only [step, jucIdealSimStepWithPMFs, jucIdealSlotNet]
-  dsimp only [step, jucIdealSimStepWithPMFs, jucIdealSlotNet] at hm
-  rw [PMF.mem_support_map_iff] at hm
-  rcases hm with ⟨⟨reply, sl', cs?⟩, hm, heq⟩
-  cases heq
+  supp_cases hm [step, jucIdealSimStepWithPMFs, jucIdealSlotNet] with
+    ⟨⟨reply, sl', cs?⟩, hm, -, rfl⟩
   refine jucIdealSimRead_upd_preserves F desc j j stRaw fSt (sl', cs?) fun _ sl₁ hsl => ?_
   subst hsl
-  by_cases h1 : (1 : Fin 2) ∈ C
-  · simp only [h1, ↓reduceIte, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-    cases hm.2.1
-  · simp only [h1, ↓reduceIte] at hm
-    split at hm
-    · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      cases hm.2.1
+  rcases hm with ⟨-, hm⟩ | ⟨-, hm⟩
+  · cases hm
+  · split at hm
+    · supp_cases hm
     · split_ifs at hm
-      all_goals
-        simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-        cases hm.2.1
+      all_goals supp_cases hm
       all_goals rfl
-    · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      cases hm.2.1
+    · supp_cases hm
 
 private theorem jucIdealSimStep_presample_read (F : PrimeOrderGroupFamily) (desc : F.Desc) {m : ℕ}
     (C : Finset (Fin 2)) (dR : Fin m → PMF (ZMod (F.order desc))) (j : Fin m)
@@ -671,7 +676,7 @@ private theorem jucIdealSimStep_presample_read (F : PrimeOrderGroupFamily) (desc
   rw [Function.update_self]
   rcases hnq with rfl | rfl
   · cases hsc :
-        ((sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) stRaw).slots j).simCommit
+        ((sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) stRaw).slots j).simCommit
     · cases hcs : (fSt.sessions j).getD .idle
       · simp only [PMF.pure_map]
         exact presample_pure_step (hpure (some .idle)) fun _ => by
@@ -699,7 +704,7 @@ private theorem jucIdealSimStep_presample_read (F : PrimeOrderGroupFamily) (desc
           dsimp only [step, jucIdealSimStepWithPMFs, jucIdealSlotNet]
           simp only [hcs, hop, Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
       · cases hsc :
-            ((sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc)
+            ((sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc)
               stRaw).slots j).simCommit
         · simp only [PMF.map_comp, Function.comp_def]
           exact presample_draw_step (by simp only [jucIdealSimRead, hsc, Option.map_none])
@@ -733,14 +738,14 @@ private theorem jucIdealSimStep_presample_slot (F : PrimeOrderGroupFamily) (desc
       exact jucIdealSimStep_presample_deliverOpen F desc C dR j d₀ o stRaw fSt
   · dsimp only [step, jucIdealSimStepWithPMFs]
     rw [Function.update_of_ne hj]
-    let st := sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) stRaw
+    let st := sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) stRaw
     refine presample_map_indep (d₀ := d₀) (s := (stRaw, fSt)) (jucIdealSimRead F desc j₀)
       (jucIdealSlotNet F desc C (dR j) st.x st.s nq (st.slots j) ((fSt.sessions j).getD .idle))
       (fun p => (.inr (.inl p.1) : JucCRSExecSpec m (.inr (.inr (.inl ⟨j, nq⟩)))))
       (fun p q =>
-        let qst := sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) q.1
+        let qst := sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) q.1
         let p' := applySlotUpd j qst q.2 p.2
-        (sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) p'.1, p'.2))
+        (sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) p'.1, p'.2))
       (fun p => jucIdealSimRead_upd_preserves F desc j j₀ stRaw fSt p.2 fun h => (hj h).elim)
       fun r => by
         dsimp only [step, jucIdealSimStepWithPMFs]
@@ -750,7 +755,7 @@ private theorem runWith_jucIdealSimStep_presample_at (F : PrimeOrderGroupFamily)
     {m : ℕ} (C : Finset (Fin 2)) (dR : Fin m → PMF (ZMod (F.order desc))) (j₀ : Fin m)
     (d₀ : PMF (ZMod (F.order desc))) (st₀ : JucCRSSimState m)
     (fSt₀ : MultiSessionState 2 (Fin m) CommitmentState)
-    (h₀ : ((sanitizeJucCRSSimState (elemLenBound F desc) (F.order desc) st₀).slots j₀).simCommit =
+    (h₀ : ((sanitizeJucCRSSimState (F.elemLenBound desc) (F.order desc) st₀).slots j₀).simCommit =
       none)
     (prog : ProbOracleComp (JucCRSExecSpec m) Bool) :
     (ProbOracleComp.runWith (jucIdealSimStepWithPMFs F desc C (Function.update dR j₀ d₀))

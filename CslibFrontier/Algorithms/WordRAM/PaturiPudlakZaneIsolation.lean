@@ -10,6 +10,8 @@ module
 import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.Hamming
 import CslibFrontier.Probability.PMF.Event
@@ -379,7 +381,7 @@ private theorem ppzSeedRun_eq_none_of_notMem (φ : CNF (Fin n)) (π : Equiv.Perm
     by_cases h : i < n
     · simp only [ppzSeedRun, h, ↓reduceDIte]
       have hne : y ≠ π ⟨i, h⟩ := fun e => hy (by simp [e, mem_prefixSet])
-      rw [Function.update_of_ne hne]
+      update_simp
       exact ih hy'
     · simp [ppzSeedRun, h, ih hy']
 
@@ -404,8 +406,8 @@ private theorem ppzSeedRun_eq_restrict_iff {φ : CNF (Fin n)} {σ : Fin n → Bo
             rw [ppzSeedRun_eq_none_of_notMem φ π seed hxi]
             simp [Cslib.Complexity.PPZ.restrict, hxi]
           · have hy' := congrFun heq y
-            simp only [ppzSeedRun, h, ↓reduceDIte, x, Function.update_of_ne hy,
-              prefixSet_succ π h, restrict_insert] at hy'
+            simp only [ppzSeedRun, h, ↓reduceDIte, prefixSet_succ π h, restrict_insert] at hy'
+            update_simp at hy'
             exact hy'
         intro j hj hnone
         rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj' | rfl
@@ -443,7 +445,8 @@ private theorem ppzSeedRun_isSome_of_mem_prefixSet (φ : CNF (Fin n)) (π : Equi
       · exact ⟨_, Function.update_self _ _ _⟩
       · by_cases heq : y = π ⟨i, h⟩
         · subst heq; exact ⟨_, Function.update_self _ _ _⟩
-        · rw [Function.update_of_ne heq]; exact ih hy
+        · update_simp
+          exact ih hy
     · have hpref : prefixSet π (i + 1) = prefixSet π i :=
         Finset.ext fun _ => by simp only [mem_prefixSet]; omega
       rw [hpref] at hy
@@ -652,11 +655,9 @@ private theorem detClearLoop_spec {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ →
     exact ⟨x, (ExecWithin.loop_exit hc).mono (by omega), hx, hP, fun v hv' => hv v (by omega)⟩
   | d + 1, x, hx, hd, hP, hv => by
     set i := x.regs iReg with hi
-    have : Fits w (Tb + i) := hw.of_le (by omega)
-    have : Fits w (i + 1) := hw.of_le (by omega)
     refine WP.exists_execWithin
       (WP.loop_iter (by simp [Cond.holds_lt, hx.nReg_eq, ← hi]; omega) ?_)
-    wram_exec [detClearBody, hx.tBase_eq, hx.two_eq, hx.one_eq, ← hi]
+    wram_exec * [detClearBody, hx.tBase_eq, hx.two_eq, hx.one_eq, ← hi]
     wram_call (detClearLoop_spec hw π d _ (by struct_frame hx) (by wram_simp; omega)
       (fun t => by have := hP t; have := t.isLt; mem_frame)
       (fun v hv' => by
@@ -677,34 +678,19 @@ private theorem detSeedStepCode_spec {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ 
       RoundFrame φ C Tb M y ∧ y.regs iReg = i + 1 ∧
       (∀ t : Fin n, y.mem (Tb + n + t.val) = (π t).val) ∧
       PartialAt y.mem Tb (ppzSeedRun φ π seed (i + 1)) := by
-  have hw2 : Fits w (Tb + 2 * n) := hw.of_le (by omega)
-  have : Fits w (Tb + n + i) := hw.of_le (by omega)
-  have : Fits w (Tb + 2 * n + i) := hw.of_le (by omega)
-  have : Fits w (Tb + (π ⟨i, hi⟩).val) := hw.of_le (by
-    have := (π ⟨i, hi⟩).isLt
-    omega)
-  have : Fits w (i + 1) := hw.of_le (by omega)
+  have hπi := (π ⟨i, hi⟩).isLt
   have hPi : x.mem (Tb + n + i) = (π ⟨i, hi⟩).val := hP ⟨i, hi⟩
-  have hload : ExecWithin w detLoadVarCode x
-      ((x.set addr (Tb + n + i)).set xReg (π ⟨i, hi⟩).val) 2 :=
-    WP.execWithin (by
-      unfold detLoadVarCode
-      wram_exec [hx.pBase_eq, hiReg, hPi]
-      rfl)
-  set x₁ := (x.set addr (Tb + n + i)).set xReg (π ⟨i, hi⟩).val
-  have hx₁f : RoundFrame φ C Tb M x₁ := (hx.set (by decide) _).set (by decide) _
-  have hx₁x : x₁.regs xReg = (π ⟨i, hi⟩).val := by wram_simp [x₁]
-  have hx₁i : x₁.regs iReg = i := by wram_simp [x₁, hiReg]
-  obtain ⟨y₁, hy₁, hym₁, hyres₁⟩ := forcedCode_spec φ (ppzSeedRun φ π seed i) (π ⟨i, hi⟩) x₁
-    (hx₁f.scanFrame hx₁x hτ hw2 hT) (hx₁f.cBeg_eq ▸ hx₁f.clauses)
-    (hx₁f.cBeg_eq ▸ hx₁f.cEnd_eq ▸ hx₁f.span)
-    (hx₁f.cEnd_eq ▸ hw2.of_le (by omega))
-  have hy₁f : RoundFrame φ C Tb M y₁ :=
-    hx₁f.of_execWithin (by decide) hy₁ fun a _ => congrFun hym₁ a
-  have hy₁x : y₁.regs xReg = (π ⟨i, hi⟩).val :=
-    (hy₁.regs_eq (by decide : forcedCode.Preserves xReg)).trans hx₁x
-  have hy₁i : y₁.regs iReg = i :=
-    (hy₁.regs_eq (by decide : forcedCode.Preserves iReg)).trans hx₁i
+  refine WP.exists_execWithin ?_
+  wram_exec * [detSeedStepCode, detLoadVarCode, hx.pBase_eq, hiReg, hPi]
+  wram_call (forcedCode_spec φ (ppzSeedRun φ π seed i) (π ⟨i, hi⟩) _
+    ((by struct_frame hx : RoundFrame φ C Tb M _).scanFrame (w := w) (by wram_simp) hτ (by fits)
+      hT)
+    (by wram_simp [hx.cBeg_eq, hx.clauses])
+    (by wram_simp [hx.cBeg_eq, hx.cEnd_eq, hx.span])
+    (by wram_simp [hx.cEnd_eq]; fits)) with y₁ ⟨hym₁, hyres₁⟩
+  have hy₁f : RoundFrame φ C Tb M y₁ := by struct_frame hx
+  have hy₁x : y₁.regs xReg = (π ⟨i, hi⟩).val := by regs_frame
+  have hy₁i : y₁.regs iReg = i := by regs_frame
   have hy₁P : ∀ t : Fin n, y₁.mem (Tb + n + t.val) = (π t).val := fun t => hym₁ ▸ hP t
   have hy₁τ : PartialAt y₁.mem Tb (ppzSeedRun φ π seed i) := hym₁ ▸ hτ
   have hMseed : y₁.mem (Tb + 2 * n + i) = (seed ⟨i, hi⟩).toNat :=
@@ -726,15 +712,13 @@ private theorem detSeedStepCode_spec {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ 
         simp only [Function.update_self, optCode]
       · have hne : v.val ≠ (π ⟨i, hi⟩).val := fun e => hv (Fin.ext e)
         have := hy₁τ v
-        simp only [Function.update_of_ne hv]
+        update_simp
         mem_frame
-  unfold detSeedStepCode
-  refine WP.exists_execWithin (WP.seq (WP.of_execWithin hload (WP.seq (WP.of_execWithin hy₁ ?_))))
   cases hf : forced φ (ppzSeedRun φ π seed i) (π ⟨i, hi⟩) with
   | none =>
     have hres2 : y₁.regs res = 2 := by simpa [hf, optCode] using hyres₁
     have hbp : Tb + n + n = Tb + 2 * n := by omega
-    wram_exec [hy₁f.two_eq, hy₁f.pBase_eq, hy₁f.nReg_eq, hy₁f.tBase_eq, hy₁f.one_eq,
+    wram_exec * [hy₁f.two_eq, hy₁f.pBase_eq, hy₁f.nReg_eq, hy₁f.tBase_eq, hy₁f.one_eq,
       hy₁x, hy₁i, hres2, hbp, hMseed]
     obtain ⟨hP', hτ'⟩ := hpost (seed ⟨i, hi⟩) (by simp [hf])
     exact ⟨by struct_frame hy₁f, by wram_simp, hP', hτ'⟩
@@ -743,7 +727,7 @@ private theorem detSeedStepCode_spec {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ 
       rw [hyres₁, hf]
       cases b₀ <;> decide
     have hres_eq : y₁.regs res = b₀.toNat := by simpa [hf, optCode] using hyres₁
-    wram_exec [hy₁f.two_eq, hy₁f.tBase_eq, hy₁f.one_eq, hy₁x, hy₁i, hres_ne, hres_eq]
+    wram_exec * [hy₁f.two_eq, hy₁f.tBase_eq, hy₁f.one_eq, hy₁x, hy₁i, hres_ne, hres_eq]
     obtain ⟨hP', hτ'⟩ := hpost b₀ (by simp [hf])
     exact ⟨by struct_frame hy₁f, by wram_simp, hP', hτ'⟩
 
@@ -787,10 +771,9 @@ theorem detSeedRoundCode_spec {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ → ℕ
       (∀ t : Fin n, y.mem (Tb + n + t.val) = (π t).val) ∧
       assignmentAt y.mem Tb n = ppzSeedDecode φ π seed ∧
       y.regs out = (if φ.eval (ppzSeedDecode φ π seed) then 1 else 0) := by
-  have hw2 : Fits w (Tb + 2 * n) := hw.of_le (by omega)
   have h₀ := ExecWithin.copy (B := .standard) (w := w) (d := iReg) (s := zero) (x := x)
   rw [hx.zero_eq] at h₀
-  obtain ⟨y₁, hy₁, hy₁f, hy₁P, hy₁v⟩ := detClearLoop_spec hw2 π n (x.set iReg 0)
+  obtain ⟨y₁, hy₁, hy₁f, hy₁P, hy₁v⟩ := detClearLoop_spec (w := w) (by fits) π n (x.set iReg 0)
     (hx.set (by decide) 0) (by simp) hP (by simp)
   have h₁ := ExecWithin.copy (B := .standard) (w := w) (d := iReg) (s := zero) (x := y₁)
   rw [hy₁f.zero_eq] at h₁
@@ -811,7 +794,7 @@ theorem detSeedRoundCode_spec {φ : CNF (Fin n)} {C Tb w : ℕ} {M : ℕ → ℕ
     rw [ppzSeedRun_self] at hv'
     simp only [assignmentAt, hv', optCode]
     cases ppzSeedDecode φ π seed v <;> rfl
-  obtain ⟨y₃, hy₃, hym₃, hy₃f, hyout₃⟩ := roundCheck_exec hw2 hT hy₂f hbits
+  obtain ⟨y₃, hy₃, hym₃, hy₃f, hyout₃⟩ := roundCheck_exec (w := w) (by fits) hT hy₂f hbits
   refine ⟨y₃, ?_, hy₃f, fun t => hym₃ ▸ hy₂P t, hym₃ ▸ hassn, hassn ▸ hyout₃⟩
   refine (h₀.seq (hy₁.seq (h₁.seq (hy₂.seq hy₃)))).mono ?_
   simp only [detSeedRoundTime]; ring_nf; omega
@@ -1086,15 +1069,11 @@ private theorem pow_succ_le_three_mul_ballSize_mul_pow {k : ℕ} (hk : 1 ≤ k) 
       (ballSize n m : ℝ) * (k : ℝ) ^ (n - m) * (n + 1 : ℝ) := by exact_mod_cast hnat
   have hk0 : (0 : ℝ) < k := by exact_mod_cast hk
   have hrem : (((k : ℝ) + 1) / k) ^ e ≤ 3 := by
-    have h1 : ((k : ℝ) + 1) / k = 1 / (k : ℝ) + 1 := by field_simp; ring
-    calc
-      (((k : ℝ) + 1) / k) ^ e ≤ Real.exp (1 / (k : ℝ)) ^ e := by
-        rw [h1]; exact pow_le_pow_left₀ (by positivity) (Real.add_one_le_exp _) _
-      _ = Real.exp ((e : ℝ) * (1 / (k : ℝ))) := by rw [Real.exp_natCast_mul]
-      _ ≤ Real.exp 1 := by
-        rw [Real.exp_le_exp, ← mul_div_assoc, mul_one, div_le_one hk0]
-        exact_mod_cast (by omega : e ≤ k)
-      _ ≤ 3 := Real.exp_one_lt_three.le
+    rw [show ((k : ℝ) + 1) / k = 1 + 1 / (k : ℝ) by field_simp]
+    refine (Real.one_add_pow_le_exp (by positivity) e).trans
+      ((Real.exp_le_exp.mpr ?_).trans Real.exp_one_lt_three.le)
+    rw [← mul_div_assoc, mul_one, div_le_one hk0]
+    exact_mod_cast (by omega : e ≤ k)
   have hrem_mul : ((k : ℝ) + 1) ^ e ≤ 3 * (k : ℝ) ^ e := by
     rwa [div_pow, div_le_iff₀ (by positivity)] at hrem
   calc

@@ -44,8 +44,9 @@ Word RAM.
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.Dynamic.Op`, `Op.isUpdate`: dynamic dictionary operations
-  (`query`, `insert`, `delete`) and mutating-update predicate.
+* `Cslib.DataStructure.Dictionary.Dynamic.Op`, `Op.isUpdate`, `Op.key`, `updateOpsKeys`:
+  dynamic dictionary operations (`query`, `insert`, `delete`), mutating-update predicate,
+  targeted key, and mutated-key set.
 * `Cslib.DataStructure.Dictionary.Dynamic.step`, `valid`, `spec`: pure transition function,
   admissibility predicate, and `StateTransitionSpec` for bounded-capacity dynamic dictionaries.
 * `Cslib.DataStructure.Dictionary.Dynamic.optBits`, `logLogFactor`, `succinctWords`:
@@ -58,8 +59,12 @@ Word RAM.
   under key deletion.
 * `card_dom_le_univ`, `valid_insert_iff_of_le`: every state has at most `U` present keys, so any
   capacity bound `n_max ≥ U` imposes no capacity restriction on insertions.
-* `card_dom_step_le_of_valid`, `card_dom_run_le_of_validHistory`, `card_dom_run_empty_le`: any
-  admissible operation history starting from `empty U` maintains `(dom s).card ≤ n_max`.
+* `card_dom_step_le_of_valid`, `card_dom_run_le_of_validHistory`, `card_dom_run_empty_le`,
+  `dom_run_subset`: any admissible operation history starting from `empty U` maintains
+  `(dom s).card ≤ n_max`, and every active key after running `ops` lies in
+  `dom M₀ ∪ updateOpsKeys ops`.
+* `updateOpsKeys_nil`, `updateOpsKeys_append_singleton`, `card_updateOpsKeys_le`: key-set
+  composition and cardinality bounds for `updateOpsKeys`.
 * `valuesBounded_delete`, `valuesBounded_step_of_valid`, `valuesBounded_run_of_validHistory`,
   `valuesBounded_run_empty`: any admissible operation history maintains `ValuesBounded V s`.
 * `optBits_zero_right`, `one_le_logLogFactor`, `logLogFactor_mono`: basic properties of the
@@ -104,6 +109,41 @@ abbrev Op.Result {U : ℕ} : Op U → Type
   | .query _ => false
   | .insert _ _ => true
   | .delete _ => true
+
+/-- Key targeted by a dynamic dictionary operation. -/
+@[expose] def Op.key {U : ℕ} : Op U → Fin U
+  | .query u => u
+  | .insert u _ => u
+  | .delete u => u
+
+/-- Finite set of keys targeted by mutating (`insert` / `delete`) operations in `ops`. -/
+@[expose] def updateOpsKeys {U : ℕ} (ops : List (Op U)) : Finset (Fin U) :=
+  (ops.filterMap fun op => match op with
+    | .query _ => none
+    | .insert u _ => some u
+    | .delete u => some u).toFinset
+
+@[simp] theorem updateOpsKeys_nil {U : ℕ} : updateOpsKeys ([] : List (Op U)) = ∅ := rfl
+
+private theorem updateOpsKeys_cons {U : ℕ} (op : Op U) (ops : List (Op U)) :
+    updateOpsKeys (op :: ops) =
+      if op.isUpdate then insert op.key (updateOpsKeys ops) else updateOpsKeys ops := by
+  cases op <;> simp [updateOpsKeys, Op.isUpdate, Op.key]
+
+/-- Appending a single `op` inserts `op.key` iff `op.isUpdate`. -/
+@[simp] theorem updateOpsKeys_append_singleton {U : ℕ} (ops : List (Op U)) (op : Op U) :
+    updateOpsKeys (ops ++ [op]) =
+      if op.isUpdate then insert op.key (updateOpsKeys ops) else updateOpsKeys ops := by
+  induction ops with
+  | nil => cases op <;> simp [updateOpsKeys, Op.isUpdate, Op.key]
+  | cons a tl ih =>
+    rw [List.cons_append, updateOpsKeys_cons, updateOpsKeys_cons, ih]
+    cases a <;> cases op <;> simp [Op.isUpdate, Finset.insert_comm]
+
+/-- Cardinality of `updateOpsKeys ops` never exceeds `ops.length`. -/
+theorem card_updateOpsKeys_le {U : ℕ} (ops : List (Op U)) :
+    (updateOpsKeys ops).card ≤ ops.length :=
+  (List.toFinset_card_le _).trans (List.length_filterMap_le _ ops)
 
 instance Op.instInhabitedResult {U : ℕ} (o : Op U) : Inhabited o.Result := by
   cases o <;> dsimp [Op.Result] <;> infer_instance
@@ -219,6 +259,41 @@ theorem card_dom_run_empty_le {U V n_max : ℕ} {os : List (Op U)}
     (hvh : (spec U V n_max).ValidHistory (empty U) os) :
     (dom ((spec U V n_max).run (empty U) os).1).card ≤ n_max :=
   card_dom_run_le_of_validHistory (by simp) hvh
+
+private theorem dom_step_subset {U : ℕ} (M : State U) (op : Op U) :
+    dom (step M op).1 ⊆ if op.isUpdate then insert op.key (dom M) else dom M := by
+  cases op with
+  | query _ => exact Finset.Subset.rfl
+  | insert u _ =>
+    simp only [Op.isUpdate, Op.key, ↓reduceIte, dom_insert]
+    exact Finset.Subset.rfl
+  | delete u =>
+    simp only [Op.isUpdate, ↓reduceIte, dom_delete]
+    exact (Finset.erase_subset _ _).trans (Finset.subset_insert _ _)
+
+/-- Every active key after running `ops` under `Dynamic.spec U V n_max` from `M₀` belongs to
+`dom M₀ ∪ updateOpsKeys ops`. -/
+theorem dom_run_subset {U V n_max : ℕ} (M₀ : State U) (ops : List (Op U)) :
+    dom ((spec U V n_max).run M₀ ops).1 ⊆ dom M₀ ∪ updateOpsKeys ops := by
+  induction ops generalizing M₀ with
+  | nil => simp
+  | cons op tl ih =>
+    intro x hx
+    have hx' := ih (step M₀ op).1 hx
+    rw [updateOpsKeys_cons]
+    have hs := dom_step_subset M₀ op
+    rcases Finset.mem_union.mp hx' with hm | hk
+    · have hm' := hs hm
+      cases op with
+      | query _ => exact Finset.mem_union_left _ hm'
+      | insert _ _ | delete _ =>
+        rcases Finset.mem_insert.mp hm' with rfl | hm0
+        · exact Finset.mem_union_right _ (Finset.mem_insert_self _ _)
+        · exact Finset.mem_union_left _ hm0
+    · cases op with
+      | query _ => exact Finset.mem_union_right _ hk
+      | insert _ _ | delete _ =>
+        exact Finset.mem_union_right _ (Finset.mem_insert_of_mem hk)
 
 /-- Deleting a key `u` preserves `ValuesBounded V`. -/
 theorem valuesBounded_delete {U V : ℕ} {s : State U} (hs : ValuesBounded V s) (u : Fin U) :

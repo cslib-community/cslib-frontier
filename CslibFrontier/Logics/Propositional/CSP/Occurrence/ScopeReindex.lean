@@ -51,8 +51,8 @@ theorem header_reindexLastScopeOccurrenceEquiv (F : CSP Rel V) (r : Rel) {n : �
         (reindexLastScopeOccurrenceEquiv F r scope q o).var) = (o.1.val, o.var) := by
   obtain ⟨o, rfl⟩ := (appendOfFnOccurrenceEquiv F r scope).surjective o
   rw [reindexLastScopeOccurrenceEquiv_apply]
-  change (fun (i, (_j, v)) => (i, v)) (appendOfFnOccurrenceEquiv F r (scope ∘ q) _).record =
-    (fun (i, (_j, v)) => (i, v)) (appendOfFnOccurrenceEquiv F r scope o).record
+  change (fun r => (r.constraint, r.var)) (appendOfFnOccurrenceEquiv F r (scope ∘ q) _).record =
+    (fun r => (r.constraint, r.var)) (appendOfFnOccurrenceEquiv F r scope o).record
   cases o with
   | inl o =>
     simp only [Equiv.sumCongr_apply, Sum.map_inl, Equiv.refl_apply,

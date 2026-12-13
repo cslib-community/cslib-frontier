@@ -47,7 +47,7 @@ namespace Cslib.PartyTensor
 
 open Finset Covering
 
-variable {K : Type} [CommSemiring K] {I : Type} [Fintype I] [DecidableEq I]
+variable {K : Type*} [CommSemiring K] {I : Type} [Fintype I] [DecidableEq I]
 
 /-- A representative of a product of classes is equivalent to the product of representatives. -/
 theorem antisymmRel_ofAntisymmetrization_mul
@@ -59,7 +59,7 @@ theorem antisymmRel_ofAntisymmetrization_mul
   exact antisymmRel_ofAntisymmetrization_toAntisymmetrization _
 
 /-- The covering relation on classes of tensors: covers of representatives. -/
-noncomputable def tensorCovering (K : Type) [CommSemiring K] (I : Type) [Fintype I]
+noncomputable def tensorCovering (K : Type*) [CommSemiring K] (I : Type) [Fintype I]
     [DecidableEq I] : Covering (Antisymmetrization (PartyTensor K I) (· ≤ ·)) where
   CoveredBy t b :=
     (ofAntisymmetrization (· ≤ ·) t).CoveredBy fun k => ofAntisymmetrization (· ≤ ·) (b k)

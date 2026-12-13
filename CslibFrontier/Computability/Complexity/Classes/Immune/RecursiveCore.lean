@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.CourseOfValues
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import Mathlib.Data.Set.Finite.List
 
@@ -310,11 +311,10 @@ private theorem exists_refuted (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d 
 /-- The words counted at any stage are in the core. -/
 private theorem coreCount_le (hs : ∀ w t b, runBool d w t = some b → b = indicator A w)
     {S : Finset ℕ} (hS : ∀ m, word m ∈ core d A → m ∈ S) (n : ℕ) :
-    coreCount d (table d n) ≤ S.card := by
-  rw [coreCount_table, ← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-  refine Finset.card_le_card fun m hm => hS m ?_
-  rw [List.mem_toFinset, List.mem_filter, Bool.and_eq_true] at hm
-  exact ⟨indicator_eq_true_iff.mp (decAt_sound hs hm.2.2).symm, by simpa [selected] using hm.2.1⟩
+    coreCount d (table d n) ≤ S.card :=
+  (coreCount_table n).symm ▸ (List.nodup_range.filter _).length_le_card_of_subset fun m hm => by
+    obtain ⟨-, h1, h2⟩ := by simpa only [List.mem_filter, Bool.and_eq_true] using hm
+    exact hS m ⟨indicator_eq_true_iff.mp (decAt_sound hs h2).symm, by simpa [selected] using h1⟩
 
 /-- Finitely many words of the core are all counted from some stage on. -/
 private theorem exists_card_le_coreCount
@@ -322,12 +322,11 @@ private theorem exists_card_le_coreCount
     (hF : ∀ m ∈ F, word m ∈ core d A) :
     ∃ N, ∀ n ≥ N, F.card ≤ coreCount d (table d n) := by
   choose T hT using decAt_complete hc
-  refine ⟨F.sup fun m => T m + m + 1, fun n hn => ?_⟩
-  rw [coreCount_table, ← List.toFinset_card_of_nodup (List.nodup_range.filter _)]
-  refine Finset.card_le_card fun m hm => ?_
+  refine ⟨F.sup fun m => T m + m + 1, fun n hn => (coreCount_table n).symm ▸
+    Finset.card_le_length_of_subset fun m hm => ?_⟩
   have hle := (Finset.le_sup (f := fun m => T m + m + 1) hm).trans hn
   obtain ⟨hA, hY⟩ := hF m hm
-  rw [List.mem_toFinset, List.mem_filter, Bool.and_eq_true, List.mem_range]
+  rw [List.mem_filter, Bool.and_eq_true, List.mem_range]
   exact ⟨by omega, by simpa [selected] using hY,
     indicator_eq_true_iff.mpr hA ▸ hT m n (by omega)⟩
 

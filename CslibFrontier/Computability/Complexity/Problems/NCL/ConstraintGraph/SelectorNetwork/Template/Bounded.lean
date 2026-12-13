@@ -11,8 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGrap
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time tables at fixed local arity
@@ -82,14 +81,12 @@ theorem computableInPolyTime_template (budget : ℕ) :
 private theorem computableInPolyTime_boundaryPrefix (count : ℕ) :
     ComputableInPolyTime (fun bits : List Bool => fun i : Fin count => bits.getD i.val false)
       (encList encBool) (encFinFn count encBool) := by
-  have hi : ComputableInPolyTime (fun p : List Bool × Fin count => p.2.val)
+  have _ : ComputableInPolyTime (fun p : List Bool × Fin count => p.2.val)
       (encProd (encList encBool) (encFinEnum (Fin count))) encUnary :=
-    (ComputableInPolyTime.of_finite (fun i : Fin count => i.val)).comp
-      (ComputableInPolyTime.snd (encList encBool) (encFinEnum (Fin count)))
-  have hread : ComputableInPolyTime (fun p : List Bool × Fin count => p.1.getD p.2.val false)
-      (encProd (encList encBool) (encFinEnum (Fin count))) encBool := by fun_prop
-  exact (ComputableInPolyTime.mapWithInput (f := fun bits (i : Fin count) => bits.getD i.val false)
-    (ComputableInPolyTime.const (List.finRange count)) hread).of_enc_eq
+    (ComputableInPolyTime.of_finite Fin.val).comp (by polytime)
+  exact (ComputableInPolyTime.mapWithInput (encA := encFinEnum (Fin count)) (encB := encBool)
+    (f := fun (bits : List Bool) (i : Fin count) => bits.getD i.val false)
+    (.const (List.finRange count)) (by fun_prop)).of_enc_eq
       fun bits => by simp only [encFinFn_apply, List.ofFn_eq_map]
 
 private theorem boundary_length_le {budget : ℕ} (c : Bounded budget) :

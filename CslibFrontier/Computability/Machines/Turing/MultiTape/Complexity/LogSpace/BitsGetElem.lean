@@ -96,11 +96,11 @@ private theorem bitsGetElem_run (w : List Bool) (i : ℕ) {B : ℕ}
     (hB : 2 * w.length + 1 + i.bits.length + 1 ≤ B) :
     ∃ s, bitsGetElemProgram.Reaches (delimit w ++ i.bits) (bitsGetElemProgram.Running B)
       bitsGetElemProgram.init s ∧
-      bitsGetElemProgram.instr s.1 = .halt (encSilentOption encBool w[i]?) ∧
-      ∀ r ∈ s.2, r ≤ B := by
+      bitsGetElemProgram.instr s.label = .halt (encSilentOption encBool w[i]?) ∧
+      ∀ r ∈ s.regs, r ≤ B := by
   have scan : ∀ j ≤ w.length,
       bitsGetElemProgram.Reaches (delimit w ++ i.bits) (bitsGetElemProgram.Running B)
-        (0, [j, 0, 0, 0]) (2, [w.length, 0, 0, 0]) := by
+        ⟨0, [j, 0, 0, 0]⟩ ⟨2, [w.length, 0, 0, 0]⟩ := by
     intro j hj
     induction h : w.length - j generalizing j with
     | zero =>
@@ -111,14 +111,14 @@ private theorem bitsGetElem_run (w : List Bool) (i : ℕ) {B : ℕ}
       cp_step
       simpa using ih (j + 1) (by omega) (by omega)
   have setPow : bitsGetElemProgram.Reaches (delimit w ++ i.bits) (bitsGetElemProgram.Running B)
-      (2, [w.length, 0, 0, 0]) (3, [w.length, 0, 2 ^ 0, valBits (i.bits.take 0)]) := by
+      ⟨2, [w.length, 0, 0, 0]⟩ ⟨3, [w.length, 0, 2 ^ 0, valBits (i.bits.take 0)]⟩ := by
     cp_step [valBits, List.take_zero, pow_zero]
   have loop : ∀ j ≤ i.bits.length, 2 ^ j ≤ 2 * w.length + 1 →
       valBits (i.bits.take j) ≤ 2 * w.length →
       ∃ s, bitsGetElemProgram.Reaches (delimit w ++ i.bits) (bitsGetElemProgram.Running B)
-        (3, [w.length, j, 2 ^ j, valBits (i.bits.take j)]) s ∧
-        bitsGetElemProgram.instr s.1 = .halt (encSilentOption encBool w[i]?) ∧
-        ∀ r ∈ s.2, r ≤ B := by
+        ⟨3, [w.length, j, 2 ^ j, valBits (i.bits.take j)]⟩ s ∧
+        bitsGetElemProgram.instr s.label = .halt (encSilentOption encBool w[i]?) ∧
+        ∀ r ∈ s.regs, r ≤ B := by
     intro j hj
     induction h : i.bits.length - j generalizing j with
     | zero =>
@@ -130,21 +130,21 @@ private theorem bitsGetElem_run (w : List Bool) (i : ℕ) {B : ℕ}
       have hb := CounterProgram.forall_mem_four_le (B := B) (a₀ := w.length) (a₁ := i.bits.length)
         (a₂ := 2 ^ i.bits.length) (a₃ := i) (by omega) (by omega) (by omega) (by omega)
       have h3 : bitsGetElemProgram.Reaches (delimit w ++ i.bits) (bitsGetElemProgram.Running B)
-          (3, [w.length, i.bits.length, 2 ^ i.bits.length, i])
-          (9, [w.length, i.bits.length, 2 ^ i.bits.length, i]) := by
+          ⟨3, [w.length, i.bits.length, 2 ^ i.bits.length, i]⟩
+          ⟨9, [w.length, i.bits.length, 2 ^ i.bits.length, i]⟩ := by
         cp_step [getElem?_delimit_append_boundary, List.getElem?_length]
       by_cases hiw : i < w.length
       · have h9 : bitsGetElemProgram.Reaches (delimit w ++ i.bits) (bitsGetElemProgram.Running B)
-            (9, [w.length, i.bits.length, 2 ^ i.bits.length, i])
-            (10, [w.length, i.bits.length, 2 ^ i.bits.length, i]) := by
+            ⟨9, [w.length, i.bits.length, 2 ^ i.bits.length, i]⟩
+            ⟨10, [w.length, i.bits.length, 2 ^ i.bits.length, i]⟩ := by
           cp_step [hiw]
-        refine ⟨(if w[i] then 11 else 12, [w.length, i.bits.length, 2 ^ i.bits.length, i]),
+        refine ⟨⟨if w[i] then 11 else 12, [w.length, i.bits.length, 2 ^ i.bits.length, i]⟩,
           (h3.trans h9).trans ?_, ?_, hb⟩
         · cp_step [(getElem?_delimit_append w i.bits hiw).2]
           cases w[i] <;> exact CounterProgram.Reaches.refl _
         · cases hbit : w[i] <;>
             simp [List.getElem?_eq_getElem hiw, hbit, bitsGetElemProgram, instr]
-      · refine ⟨(13, [w.length, i.bits.length, 2 ^ i.bits.length, i]), h3.trans ?_, ?_, hb⟩
+      · refine ⟨⟨13, [w.length, i.bits.length, 2 ^ i.bits.length, i]⟩, h3.trans ?_, ?_, hb⟩
         · cp_step [hiw]
         · simp [List.getElem?_eq_none (by omega : w.length ≤ i), bitsGetElemProgram, instr]
     | succ _ ih =>
@@ -156,7 +156,7 @@ private theorem bitsGetElem_run (w : List Bool) (i : ℕ) {B : ℕ}
       · have hj_sz : j < i.size := Nat.size_eq_bits_len i ▸ hj_lt
         have hi_ge : 2 ^ j ≤ i := Nat.lt_size.mp hj_sz
         have hnone : w[i]? = none := List.getElem?_eq_none (by omega)
-        refine ⟨(13, [w.length, j, 2 ^ j, valBits (i.bits.take j)]), ?_, ?_, hb⟩
+        refine ⟨⟨13, [w.length, j, 2 ^ j, valBits (i.bits.take j)]⟩, ?_, ?_, hb⟩
         · cp_step [getElem?_delimit_append_boundary, List.getElem?_eq_getElem hj_lt]
           cases i.bits[j] <;> cp_step [hgt]
         · simp [hnone, bitsGetElemProgram, instr]
@@ -173,7 +173,7 @@ private theorem bitsGetElem_run (w : List Bool) (i : ℕ) {B : ℕ}
         obtain ⟨s, hs, hout, hsB⟩ := ih (j + 1) (by omega) (by omega) hnext_pow hnext_rem
         refine ⟨s, ?_, hout, hsB⟩
         have htail7 : bitsGetElemProgram.Reaches (delimit w ++ i.bits)
-            (bitsGetElemProgram.Running B) (7, [w.length, j, 2 ^ j, valBits (i.bits.take (j + 1))])
+            (bitsGetElemProgram.Running B) ⟨7, [w.length, j, 2 ^ j, valBits (i.bits.take (j + 1))]⟩
             s := by
           have hmul : 2 * 2 ^ j = 2 ^ (j + 1) := by rw [pow_succ]; ring
           cp_step [hmul]

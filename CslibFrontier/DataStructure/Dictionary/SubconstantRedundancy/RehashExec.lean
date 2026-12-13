@@ -13,6 +13,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.PiChain
 import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -158,9 +159,7 @@ private theorem mem_support_runIdealTruncSteps (ℓ : ℕ) (hℓ : ℓ ≤ P.dep
         GoodTrunc ℓ ((sts.map PaddedStep.postSet).getLastD S) ts'
   | [], _, _, _, hg, hts' => eq_of_mem_supportWith_pure hts' ▸ hg
   | st :: sts, _, _, _, _, hts' => by
-    rw [runIdealTruncSteps_cons] at hts'
-    obtain ⟨_, hts₁, hrest⟩ := mem_supportWith_bind_iff.mp hts'
-    obtain ⟨res, hres, rfl⟩ := mem_supportWith_map_iff.mp hts₁
+    supp_cases hts' [runIdealTruncSteps_cons] with ⟨_, ⟨res, hres, rfl⟩, hrest⟩
     simpa only [List.map_cons, List.getLastD_cons] using mem_support_runIdealTruncSteps ℓ hℓ sts
       (mem_support_stepIdealTrunc ℓ hℓ st.postSet st.post_bounds _ hres).1 hrest
 
@@ -170,8 +169,7 @@ theorem mem_support_execIdealSeedSteps {S₀ : Finset (Fin P.paddedUniv)}
     (hS₀ : P.nLow 0 ≤ #S₀ ∧ #S₀ ≤ P.nHigh 0) (sts : List P.PaddedStep)
     {seeds : P.SeedAssignment} (hs : seeds ∈ (P.execIdealSeedSteps S₀ sts).support) :
     seeds.AllGoodSeeds ((sts.map PaddedStep.postSet).getLastD S₀) := by
-  obtain ⟨ts, hts, rfl⟩ := mem_supportWith_map_iff.mp hs
-  obtain ⟨_, hts₀, hrun⟩ := mem_supportWith_bind_iff.mp hts
+  supp_cases hs [execIdealSeedSteps, execIdealTruncHistory] with ⟨ts, ⟨_, hts₀, hrun⟩, rfl⟩
   have hg := mem_support_runIdealTruncSteps (P.depth + 1) le_rfl sts
     (mem_support_initIdealTrunc (P.depth + 1) le_rfl hS₀ hts₀) hrun
   exact ⟨hg.1, fun j hj u => by
@@ -651,13 +649,10 @@ private theorem validAncTrace_of_mem_support (ℓ : ℕ) (hℓ : ℓ ≤ P.depth
       tr ∈ (ancTrace (ℓ + 1) (Nat.succ_le_succ hℓ) sts a).support →
       tr.length = sts.length ∧ ValidAncTrace ℓ hℓ S a tr
   | [], _, _, tr, hg, _, htr => by
-    obtain rfl : tr = [] := eq_of_mem_supportWith_pure htr
+    supp_cases htr [ancTrace]
     exact ⟨rfl, hg⟩
   | st :: sts, S, a, tr, hg, ⟨hpre, hchain⟩, htr => by
-    dsimp only [ancTrace] at htr
-    obtain ⟨res, hres, hrest⟩ := mem_supportWith_bind_iff.mp htr
-    obtain ⟨tr_tail, htail, htr_eq⟩ := mem_supportWith_bind_iff.mp hrest
-    obtain rfl : tr = ⟨st, res⟩ :: tr_tail := eq_of_mem_supportWith_pure htr_eq
+    supp_cases htr [ancTrace] with ⟨res, hres, tr_tail, htail, rfl⟩
     obtain ⟨hg_res, hfix_res⟩ :=
       mem_support_stepIdealTrunc (ℓ + 1) (Nat.succ_le_succ hℓ) st.postSet st.post_bounds a hres
     obtain ⟨hlen, hval⟩ := validAncTrace_of_mem_support ℓ hℓ hg_res hchain htail
