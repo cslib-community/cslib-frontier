@@ -5918,16 +5918,8 @@ register_result "quantum-general-adversaries" where
       locator := "Section 1.1 (arXiv:quant-ph/0611054v2)" }
   ]
   theorems := [
-    Cslib.Quantum.one_sub_mul_opNorm_le_spectral_value,
-    Cslib.Quantum.one_sub_mul_spectralAdversaryRel_le_value,
-    Cslib.Quantum.one_sub_mul_spectralAdversary_le_value,
     Cslib.Quantum.one_sub_mul_opNorm_le_spectral,
     Cslib.Quantum.one_sub_mul_spectralAdversary_le,
-    Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean_value,
-    Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean_value,
-    Cslib.Quantum.one_sub_mul_opNorm_le_general_value,
-    Cslib.Quantum.one_sub_mul_generalAdversaryRel_le_value,
-    Cslib.Quantum.one_sub_mul_generalAdversary_le_value,
     Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean,
     Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean,
     Cslib.Quantum.one_sub_mul_opNorm_le_general,
@@ -5935,10 +5927,20 @@ register_result "quantum-general-adversaries" where
     Cslib.Quantum.spectralSensitivity_le_spectralAdversary,
     Cslib.Quantum.WeightScheme.le_spectralAdversaryRel,
     Cslib.Quantum.WeightScheme.le_spectralAdversary,
-    Cslib.Quantum.spectralAdversaryRel_le_generalAdversaryRel,
-    Cslib.Quantum.spectralAdversary_le_generalAdversary,
     Cslib.Quantum.spectralAdversaryRel_le_div_of_hammingDist_ge,
     Cslib.Quantum.spectralAdversary_le_div_of_hammingDist_ge
+  ]
+  corollaries := [
+    Cslib.Quantum.one_sub_mul_opNorm_le_spectral_value,
+    Cslib.Quantum.one_sub_mul_spectralAdversaryRel_le_value,
+    Cslib.Quantum.one_sub_mul_spectralAdversary_le_value,
+    Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean_value,
+    Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean_value,
+    Cslib.Quantum.one_sub_mul_opNorm_le_general_value,
+    Cslib.Quantum.one_sub_mul_generalAdversaryRel_le_value,
+    Cslib.Quantum.one_sub_mul_generalAdversary_le_value,
+    Cslib.Quantum.spectralAdversaryRel_le_generalAdversaryRel,
+    Cslib.Quantum.spectralAdversary_le_generalAdversary
   ]
   scope := "T-query quantum value-query algorithms (runValue) over an arbitrary finite index type \
     ι, arbitrary finite input alphabet α, finite value register V, finite workspace W, and \
@@ -12052,6 +12054,26 @@ register_result "anchored-noisy-question-purifications" where
     prior redraw and the ensuing averaged local-unitary estimates are outside this result. \
     Outside-fleet source check by coord-6b6b1583 at \
     https://github.com/cslib-community/cslib-frontier/pull/6678#pullrequestreview-6002931205."
+
+register_result "anchored-prior-redraw-missing-winning-support" where
+  title := "Missing winning support under the anchored question redraw"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Prior-redraw missing-support step around Lemma 4.6 and Section 5.2",
+      locator := "arXiv:1509.07466v2, §4.3 (pp. 14–17) and §5.2 (pp. 26–27)" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.leftTaggedPairAnchorMissMass_le,
+    Cslib.PCP.AnchoredDependency.rightTaggedPairAnchorMissMass_le
+  ]
+  scope := "For any transcript distribution Q and anchor rate α, with the opposite player's \
+    tag fixed, sum the probabilities under the independent prior redraw that the sampled or \
+    anchored observation falls outside the joint support of Q's projected transcript law. \
+    Scaling by α²/4 bounds this sum by (α + 1) times the summed statistical distance from \
+    the actual selected trials to their independent prior redraw. Outside-fleet source check \
+    by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6681#pullrequestreview-6002931263."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
