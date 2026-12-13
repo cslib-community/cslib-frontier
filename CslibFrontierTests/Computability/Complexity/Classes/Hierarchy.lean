@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
+import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.Examples
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.AdviceTime
 import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 import CslibFrontier.Computability.Complexity.Classes.Padding.NondeterministicExponential
@@ -197,3 +198,62 @@ example (L : Set (List Bool)) (hard : L ∉ DTIME encBits (realPowerClock 2)) :
   transfer_time_exclusion (by norm_num) (by norm_num) (by norm_num) (copyDegrees L) hard
 
 end CslibFrontierTests.QuantitativeReduction
+
+namespace CslibFrontierTests.ContinuousTimeMax
+
+open Cslib.Complexity Cslib.Complexity.ContinuousTime
+
+private def sampleMax : MaxInstance where
+  entries := [100, 300, 200]
+  two_le_length := by decide
+  pos i := by fin_cases i <;> decide
+  maxIdx := 1
+  strict_max j hj := by fin_cases j <;> simp_all
+
+private def sampleBoundedMax : BoundedMaxInstance 5 where
+  entries := [2, 5, 1]
+  two_le_length := by decide
+  pos i := by fin_cases i <;> decide
+  maxIdx := 1
+  strict_max j hj := by fin_cases j <;> simp_all
+  le_bound i := by fin_cases i <;> decide
+
+example : maxIndexFun sampleMax = 1 := rfl
+example : boundedMaxIndexFun 5 sampleBoundedMax = 1 := rfl
+example : rescaledMaxParams sampleMax 0 = 2 := rfl
+example : rescaledMaxParams sampleMax 1 = 3 := rfl
+example : sampleMax ∉ maxZeroLang := by simp [maxZeroLang, sampleMax]
+example : maxRefInstance ∉ maxZeroLang := by simp [maxZeroLang, maxRefInstance]
+
+example : boundedMaxIndexFun 5 ∈ FCLOG (encBoundedMaxInstance 5) encNat :=
+  boundedMaxIndex_mem_FCLOG 5 (by decide)
+
+example : boundedMaxZeroLang 5 ∈ CLOG (encBoundedMaxInstance 5) :=
+  boundedMaxZeroLang_mem_CLOG 5 (by decide)
+
+example : maxIndexFun ∈ FCLOG encMaxInstance encNat :=
+  maxIndex_mem_FCLOG
+
+example : maxZeroLang ∈ CLOG encMaxInstance :=
+  maxZeroLang_mem_CLOG
+
+example : BitComputableIn nc1Discipline.paramClass encMaxInstance encUnary
+    (fun a => a.entries.length) :=
+  maxShape_uniform
+
+example : BitComputableIn nc1Discipline.paramClass encMaxInstance encRatList
+    (fun a => List.ofFn (rescaledMaxParams a)) :=
+  maxRescaledParams_uniform
+
+example : BitComputableIn nc1Discipline.initClass encMaxInstance encRatList
+    (fun a => List.ofFn fun _ : Fin a.entries.length => ((a.entries.length : ℚ))⁻¹) :=
+  maxInit_uniform
+
+example : BitComputableIn nc1Discipline.fieldClass encUnary encFieldSpec
+    (fun m => ⟨max m 1, max m 1, maxVectorField (max m 1)⟩) :=
+  maxField_uniform
+
+example : BitComputableIn nc1Discipline.paramClass encBits encNat (fun bs => bs.findIdx id) :=
+  maxDecode_uniform
+
+end CslibFrontierTests.ContinuousTimeMax
