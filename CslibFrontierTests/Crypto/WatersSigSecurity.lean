@@ -18,17 +18,16 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.WatersSig`:
 
 1. **Decodable pairing fixture:** reuses `primeDecodablePairing` (`DecodablePairingGroupFamily`)
    and `d7` from `CslibFrontierTests.Crypto.Pairing` (`PrimeFieldGroups`), with `G₁ = G₀.self`.
-2. **Encodings, execution, and rejection boundaries:** verifies decoder round-trips
-   (`watersPKDecoder`, `watersSKDecoder`, `watersSigDecoder`), concrete `ZMod 7` signing and
-   `watersVerify` acceptance, rejection of wrong messages, wrong lengths, tampered signatures,
-   non-canonical bitstrings, and out-of-range residues, plus `watersVerify_sign`.
+2. **Hashing and verification rejection boundaries:** checks concrete `watersHashWord` and
+   `watersVerify` acceptance over `ZMod 7` alongside rejection of wrong messages, wrong lengths,
+   tampered signatures, non-canonical bitstrings, and out-of-range residues.
 3. **Waters counting bounds:** checks concrete `watersF`, `watersJMod`,
-   `watersF_intCast_eq_zero_iff`, and `inv_le_prob_watersGood`.
-4. **Adaptive forger and asymptotic endpoints:** certifies an adaptive `IsOraclePPT` forger and
-   instantiates `CDH.eufCma_watersSignatureScheme`, `CoCDH.eufCma_watersSignatureScheme`, and
-   `CDH.eufCma_watersWordScheme`.
-5. **Axiom guards:** locks the axiom footprint of headline theorems to
-   `[propext, Classical.choice, Quot.sound]`.
+   `watersF_intCast_eq_zero_iff` (`ZMod 17`), and `inv_le_prob_watersGood`.
+4. **Adaptive forger and asymptotic endpoint:** certifies an adaptive `IsOraclePPT` forger
+   (`watersAdaptiveForger`) and conditionally instantiates `CDH.eufCma_watersSignatureScheme`.
+5. **Axiom guards:** locks the axiom footprint of `watersVerify_sign`, `inv_le_prob_watersGood`,
+   `CDH.eufCma_watersSignatureScheme`, `CoCDH.eufCma_watersSignatureScheme`, and
+   `CDH.eufCma_watersWordScheme` to `[propext, Classical.choice, Quot.sound]`.
 -/
 
 set_option linter.privateModule false
@@ -281,7 +280,7 @@ private theorem isOraclePPT_watersAdaptiveForger :
   · fun_prop
 
 -- Conditional instantiation of `CDH.eufCma_watersSignatureScheme` on `primeDecodablePairing`
--- (noting that CDH fails for fixed `constD7`) and general `DecodablePairingGroupFamily` endpoints.
+-- (noting that CDH fails for fixed `constD7`).
 example
     (hCDH : primeDecodablePairing.G₀.CDH fun n => PMF.pure (constD7 n)) :
     (watersSignatureScheme primeDecodablePairing primeDecodablePairing_sym constD7
