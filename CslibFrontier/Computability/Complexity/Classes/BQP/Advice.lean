@@ -798,11 +798,11 @@ private theorem measureProb_widen_qAdv {n w₁ w₂ q₁ q₂ : ℕ} (hw₁ : 0 
           · rw [glue_blockEmb_apply]
             dsimp only
             rw [dite_eq_right (by omega), ← readBit_fin (inputState w₁ x),
-              readBit_inputState_of_le (by omega)]
+              readBit_inputState_of_le (by dsimp only; omega)]
           · by_cases hpx : p < x.length
             · rw [← readBit_fin (inputState w₂ x), ← readBit_fin (inputState w₁ x),
-                readBit_inputState (by dsimp only; omega),
-                readBit_inputState (by dsimp only; omega)]
+                readBit_inputState (by omega),
+                readBit_inputState (by omega)]
             · rw [← readBit_fin (inputState w₂ x), ← readBit_fin (inputState w₁ x),
                 readBit_inputState_of_le (by dsimp only; omega),
                 readBit_inputState_of_le (by dsimp only; omega)]
