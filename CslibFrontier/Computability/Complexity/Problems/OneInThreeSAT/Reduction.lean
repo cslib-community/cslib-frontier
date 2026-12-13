@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT
-public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Size
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Counting
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.Compile
+import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Size
 import CslibFrontier.Logics.Propositional.CNF.ExactOne.PolyTime
-import Mathlib.Tactic.Linarith
 
 /-!
 # Parsimonious constant-factor reductions to positive exact-one SAT

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CauchyModes
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CauchyModes
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fintype.Fin
 
@@ -51,11 +50,6 @@ nilpotent, so an evaluation in one coefficient ring, such as the coefficient lis
 `(ℤ / 2 ^ p)[U] / (f)`, gives the entry in every ring it maps to, such as the quotients of the
 recursion.
 
-This file also supplies the field lemmas of `TensorNetwork.cauchyModeSplitting` beyond its sides,
-groups and packets (`TensorNetwork.cauchyModeSplitting_localPart`,
-`TensorNetwork.cauchyModeSplitting_coeff`, `TensorNetwork.cauchyModeSplitting_form` and the mode
-packets, sources and targets), through `import all`, since the definition is not exposed.
-
 ## Main definitions
 
 * `Cslib.Circuits.Frontier.TensorNetwork.listCoeff`: coefficient extraction along a list.
@@ -89,61 +83,6 @@ namespace Cslib.Circuits.Frontier
 open Finset
 
 namespace TensorNetwork
-
-/-! ### The remaining fields of the Cauchy mode splitting -/
-
-section Fields
-
-variable {R V E G P : Type*} [CommRing R] [DecidableEq G] [DecidableEq P]
-  {N : TensorNetwork R Bool V E} {group : V → G} {packet : E → P} {slot : E → ℕ}
-  {sym : P → G × G} {i : ℕ}
-  (side : V → Bool) (hsrc : ∀ e, side (N.src e) = true)
-  (htgt : ∀ e, side (N.tgt e) = false)
-  (horient : ∀ e, (group (N.src e), group (N.tgt e)) =
-    if (slot e).testBit i then (sym (packet e)).swap else sym (packet e))
-  {a : ℕ} (hslot : ∀ e, slot e < 2 ^ a) (hia : i < a) (κ : ℤ₍₂₎ →+* R) (ζ : R) {p : ℕ}
-  (hp : (2 : R) ^ p = 0) {t : ℤ} (ht : t ∈ cauchyGrid (2 ^ a)) (hti : (2 : ℤ) ^ i ∣ t)
-  (hti' : ¬ (2 : ℤ) ^ (i + 1) ∣ t)
-
-/-- The local part of the Cauchy mode splitting: the Cauchy matrix between ports of the same
-group. -/
-@[simp] theorem cauchyModeSplitting_localPart [Fintype P] :
-    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').localPart =
-      fun e e' => if group (N.tgt e') = group (N.src e) then
-        cauchyValueMatrix κ ζ a t packet slot e e' else 0 := by
-  unfold cauchyModeSplitting; rfl
-
-/-- The packet of the mode `(q, y₀, b)` is `q`. -/
-@[simp] theorem cauchyModeSplitting_modePacket [Fintype P] :
-    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').modePacket =
-      Prod.fst := by
-  unfold cauchyModeSplitting; rfl
-
-/-- The source group of the mode `(q, y₀, b)`: the group of the columns of its tile. -/
-@[simp] theorem cauchyModeSplitting_source [Fintype P] :
-    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').source =
-      fun (q, y₀, _) => if (y₀ : ℕ).testBit i then (sym q).1 else (sym q).2 := by
-  unfold cauchyModeSplitting; rfl
-
-/-- The target group of the mode `(q, y₀, b)`: the other group of its packet. -/
-@[simp] theorem cauchyModeSplitting_target [Fintype P] :
-    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').target =
-      fun (q, y₀, _) => if (y₀ : ℕ).testBit i then (sym q).2 else (sym q).1 := by
-  unfold cauchyModeSplitting; rfl
-
-/-- The mode coefficients are `cauchyModeCoeff`. -/
-@[simp] theorem cauchyModeSplitting_coeff [Fintype P] :
-    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').coeff =
-      cauchyModeCoeff κ ζ a i t packet slot sym := by
-  unfold cauchyModeSplitting; rfl
-
-/-- The mode forms are `cauchyModeForm`. -/
-@[simp] theorem cauchyModeSplitting_form [Fintype P] :
-    (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').form =
-      cauchyModeForm R i packet slot sym := by
-  unfold cauchyModeSplitting; rfl
-
-end Fields
 
 /-! ### Coefficient extraction along a list -/
 
@@ -580,6 +519,8 @@ private theorem modeValue_cauchyModeSplitting (q : P) (g : G) (X : E → Bool) {
     by_cases h0 : S.form (q, Z) e' = 0
     · rw [h0, zero_mul]
     · obtain ⟨hq, hg⟩ := S.form_ne_zero (q, Z) e' h0
+      simp only [S, cauchyModeSplitting_packet, cauchyModeSplitting_modePacket,
+        cauchyModeSplitting_group] at hq hg
       exact absurd ⟨hq.symm, hg.symm.trans hZ⟩ h'
 
 omit [Fintype E] [DecidableEq E] in
@@ -614,7 +555,9 @@ theorem packetTensor_cauchyModeSplitting (β : P × Fin (2 ^ (i + 1)) × Fin p �
         Finset (Fin (2 ^ (i + 1)) × Fin p)).map (packetModes q) :=
     filter_block_eq_map_packetModes _ _ q g fun _ _ => sourceBlock_eq_iff ..
   rw [ModeSplitting.packetTensor, packetEntry, S.blockCoeff_eq_listCoeff (q, g) β Y X hrows
-    (fun e => (hrows' e).trans (by rw [ModeSplitting.rowBlock, Prod.mk.injEq]; exact Iff.rfl)),
+    (fun e => (hrows' e).trans (by
+      rw [ModeSplitting.rowBlock, cauchyModeSplitting_packet, cauchyModeSplitting_group,
+        Prod.mk.injEq])),
     htarget, listCoeff_map, hsource, prod_map,
     List.map_map, List.map_map]
   congr 1

@@ -16,6 +16,7 @@ public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 public import Mathlib.LinearAlgebra.Matrix.Symmetric
 import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Data.Fintype.Card
@@ -144,11 +145,7 @@ theorem exists_nonneg_dotProduct_lt_zero_iff_stdSimplex {V K : Type*} [Fintype V
 theorem dotProduct_scale_of_eq {V K : Type*} [Fintype V] [CommSemiring K]
     {c : K} {M₁ M₂ : Matrix V V K} (hM : ∀ i j, c * M₁ i j = M₂ i j) (x : V → K) :
     c * (x ⬝ᵥ (M₁ *ᵥ x)) = x ⬝ᵥ (M₂ *ᵥ x) := by
-  simp only [dotProduct, mulVec, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-  calc
-    c * (x i * (M₁ i j * x j)) = x i * ((c * M₁ i j) * x j) := by ring
-    _ = x i * (M₂ i j * x j) := by rw [hM i j]
+  sum_ring [dotProduct, mulVec, ← hM]
 
 /-- Casting an integer quadratic form evaluated on a `ℕ`-vector to any ring `K`. -/
 theorem intCast_dotProduct_mulVec_nat {V K : Type*} [Fintype V] [Ring K]

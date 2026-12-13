@@ -11,13 +11,12 @@ public import CslibFrontier.Computability.MCSP.SharpMagnification.HighGirthDetec
 public import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff
 public import CslibFrontier.Probability.KWiseIndependent.Polynomial
 public import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Foundations.Combinatorics.Subsets.PermImageCount
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 import CslibFrontier.Languages.Probabilistic.RandomPermutation.ExtPermsCard
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -65,7 +64,7 @@ open scoped NNReal ENNReal Cslib.Probability.PMF
 section KWisePRF
 
 open Classical in
-private theorem dens_filter_restrict_insert_sum {ι X Y : Type} [Fintype ι] [Nonempty ι]
+private theorem dens_filter_restrict_insert_sum {ι X Y : Type} [Fintype ι]
     [DecidableEq X] [Fintype Y] (h : ι → X → Y) (T : Finset X) (q : X) (hq : q ∉ T) (g : T → Y)
     (f : ι → Bool) :
     Finset.dens (Finset.univ.filter fun i : ι => T.restrict (h i) = g ∧ f i = true) =
@@ -732,7 +731,7 @@ private theorem toOuterMeasure_toReal_le_add_dist {Ω : Type*} [Fintype Ω] (μ 
 
 open Classical in
 private theorem perm_eulerian_fraction_le {n m g r_bound : ℕ} {G : SimpleGraph (Fin m)}
-    (hcyc : NoShortCycle G g) (hg : 3 ≤ g) {edgeMap : Fin n → Sym2 (Fin m)}
+    (hcyc : (g : ℕ∞) ≤ G.egirth) (hg : 3 ≤ g) {edgeMap : Fin n → Sym2 (Fin m)}
     (hinj : Function.Injective edgeMap) (hmem : ∀ e', edgeMap e' ∈ G.edgeSet)
     {S_x : Finset (Fin n)} (hg_le : g ≤ S_x.card) (hkr : S_x.card ≤ r_bound) :
     ((Finset.univ.filter fun τ : Equiv.Perm (Fin n) =>
@@ -744,7 +743,7 @@ private theorem perm_eulerian_fraction_le {n m g r_bound : ℕ} {G : SimpleGraph
   let D_set := Finset.univ.filter fun τ : Equiv.Perm (Fin n) =>
     IsEulerianEdgeSet edgeMap (S_x.image (τ : Fin n → Fin n))
   have hD_le : D_set.card ≤ E_k.card * (k.factorial * (n - k).factorial) :=
-    (perm_image_card_eq_subset_card_mul S_x rfl (IsEulerianEdgeSet edgeMap)).le
+    (Finset.perm_image_card_eq_subset_card_mul S_x rfl (IsEulerianEdgeSet edgeMap)).le
   let α := (g - 1) / 2
   have hk_le : k ≤ n := by simpa only [Fintype.card_fin] using S_x.card_le_univ
   have hEk := card_eulerian_subsets_le hcyc hinj hmem (by omega) hg_le hk_le
@@ -770,7 +769,7 @@ private theorem perm_eulerian_fraction_le {n m g r_bound : ℕ} {G : SimpleGraph
 
 open Classical in
 private theorem uniform_embedding_eulerian_prob_le {p m g r_bound : ℕ} [Fact p.Prime]
-    (e : Fin (p ^ 2) ≃ ZMod p × ZMod p) {G : SimpleGraph (Fin m)} (hcyc : NoShortCycle G g)
+    (e : Fin (p ^ 2) ≃ ZMod p × ZMod p) {G : SimpleGraph (Fin m)} (hcyc : (g : ℕ∞) ≤ G.egirth)
     (hg : 3 ≤ g) {edgeMap : Fin (p ^ 2) → Sym2 (Fin m)} (hinj : Function.Injective edgeMap)
     (hmem : ∀ e', edgeMap e' ∈ G.edgeSet) {S_x : Finset (Fin (p ^ 2))}
     (hg_le : g ≤ S_x.card) (hkr : S_x.card ≤ r_bound) :
@@ -836,7 +835,7 @@ and any nonempty difference set `S_x` of size at most `r_bound` (`3 * r_bound �
 the probability that `feistel3IterPerm p rPoly t ks` maps `S_x` to an Eulerian edge subset is at
 most `1 / (p ^ 2 - r_bound + α).choose α + (1 / 2) * (2 * δ) ^ t`. -/
 theorem feistel3IterPerm_eulerian_prob_le {p m g r_bound rPoly t : ℕ} [Fact p.Prime]
-    (e : Fin (p ^ 2) ≃ ZMod p × ZMod p) {G : SimpleGraph (Fin m)} (hcyc : NoShortCycle G g)
+    (e : Fin (p ^ 2) ≃ ZMod p × ZMod p) {G : SimpleGraph (Fin m)} (hcyc : (g : ℕ∞) ≤ G.egirth)
     (hg : 3 ≤ g) {edgeMap : Fin (p ^ 2) → Sym2 (Fin m)} (hinj : Function.Injective edgeMap)
     (hmem : ∀ e', edgeMap e' ∈ G.edgeSet) {S_x : Finset (Fin (p ^ 2))}
     (hSx_ne : S_x.Nonempty) (ht : 1 ≤ t) (hkr : S_x.card ≤ r_bound) (h3r : 3 * r_bound ≤ rPoly) :

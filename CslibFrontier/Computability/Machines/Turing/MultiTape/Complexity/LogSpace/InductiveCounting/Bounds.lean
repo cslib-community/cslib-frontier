@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Machine
+import CslibFrontier.Foundations.Data.Nat.Doubling
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -45,14 +46,6 @@ open MultiTapeTM MultiTapeNTM.ConfigurationGraph
 
 variable {k : ℕ} {State : Type} [Fintype State] {ntm : MultiTapeNTM k Bool State}
   {input : List Bool}
-
-private theorem two_pow_size_le (n : ℕ) : 2 ^ n.size ≤ 2 * (n + 1) := by
-  by_cases h : n.size = 0
-  · simp only [h, pow_zero]
-    omega
-  · have hp : 2 ^ (n.size - 1) ≤ n := Nat.lt_size.mp (by omega)
-    rw [show n.size = n.size - 1 + 1 by omega, pow_succ]
-    omega
 
 /-- **Rounds stop at a closed one**: a state's round has only unclosed rounds before it. -/
 theorem round_le {J₀ j : ℕ} (hJ₀ : Closed ntm (roundRadix State input.length J₀) input)
@@ -242,7 +235,7 @@ theorem length_runtime_le {J₀ : ℕ} (hJ₀ : Closed ntm (roundRadix State inp
     have hNpos : 1 ≤ N := Nat.one_le_iff_ne_zero.mpr (pow_ne_zero _ (by omega))
     have hreg : Cslib.InductiveCounting.registerBound N (vertexWidth k
         (roundRadix State input.length j)) ≤ 2 ^ (E * Fintype.card (Register k) + 3) := by
-      have hpow := two_pow_size_le N
+      have hpow := Nat.two_pow_size_le N
       unfold Cslib.InductiveCounting.registerBound vertexWidth
       have hs : N.size ≤ N := Nat.size_le.mpr Nat.lt_two_pow_self
       rw [pow_add]

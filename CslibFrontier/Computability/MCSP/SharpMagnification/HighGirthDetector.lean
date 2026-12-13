@@ -8,8 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.SharpMagnification.HashComposition
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
 public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
+public import Mathlib.Combinatorics.SimpleGraph.Girth
+import CslibFrontier.Foundations.Combinatorics.Subsets.PermImageCount
 import Mathlib.Combinatorics.SimpleGraph.Acyclic
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.Finset.Prod
@@ -54,81 +57,6 @@ open Cslib.Circuits Cslib.BitString Cslib.Probability Finset
 open scoped NNReal
 
 section HighGirthGraph
-
-/-- A simple graph has no cycle of length strictly less than `g`. -/
-def NoShortCycle {V : Type*} (G : SimpleGraph V) (g : ℕ) : Prop :=
-  ∀ (u : V) (p : G.Walk u u), p.IsCycle → g ≤ p.length
-
-/-- Breadth-first search ball of radius `r` around `u` in `G`. -/
-def graphBall {m : ℕ} (G : SimpleGraph (Fin m)) [DecidableRel G.Adj]
-    (u : Fin m) : ℕ → Finset (Fin m)
-  | 0 => {u}
-  | r + 1 => graphBall G u r ∪ (graphBall G u r).biUnion fun w => G.neighborFinset w
-
-theorem mem_graphBall_zero {m : ℕ} (G : SimpleGraph (Fin m)) [DecidableRel G.Adj]
-    (u : Fin m) : u ∈ graphBall G u 0 := by
-  simp [graphBall]
-
-theorem graphBall_mono {m : ℕ} (G : SimpleGraph (Fin m)) [DecidableRel G.Adj]
-    (u : Fin m) {r₁ r₂ : ℕ} (h : r₁ ≤ r₂) :
-    graphBall G u r₁ ⊆ graphBall G u r₂ := by
-  induction h with
-  | refl => exact Subset.rfl
-  | step _ ih => exact ih.trans subset_union_left
-
-theorem mem_graphBall_one_of_adj {m : ℕ} (G : SimpleGraph (Fin m)) [DecidableRel G.Adj]
-    {u w : Fin m} (h : G.Adj u w) : w ∈ graphBall G u 1 := by
-  simp only [graphBall, mem_union, mem_biUnion, mem_singleton, exists_eq_left]
-  right
-  rw [SimpleGraph.mem_neighborFinset]
-  exact h
-
-theorem mem_graphBall_trans {m : ℕ} (G : SimpleGraph (Fin m)) [DecidableRel G.Adj]
-    {u w v : Fin m} {r k : ℕ} (hw : w ∈ graphBall G u r) (hv : v ∈ graphBall G w k) :
-    v ∈ graphBall G u (r + k) := by
-  induction k generalizing v with
-  | zero =>
-    rw [mem_singleton.mp hv, Nat.add_zero]
-    exact hw
-  | succ k ih =>
-    simp only [graphBall, mem_union, mem_biUnion] at hv
-    rcases hv with hv | ⟨z, hz, hzv⟩
-    · exact graphBall_mono G u (Nat.le_add_right _ 1) (ih hv)
-    · rw [← Nat.add_assoc]
-      exact mem_union_right _ (mem_biUnion.mpr ⟨z, ih hz, hzv⟩)
-
-theorem mem_graphBall_of_walk {m : ℕ} (G : SimpleGraph (Fin m)) [DecidableRel G.Adj]
-    {u v : Fin m} (p : G.Walk u v) {r : ℕ} (hp : p.length ≤ r) :
-    v ∈ graphBall G u r := by
-  induction p generalizing r with
-  | nil => exact graphBall_mono G _ (Nat.zero_le r) (mem_graphBall_zero G _)
-  | @cons u w v h q ih =>
-    cases r with
-    | zero => simp at hp
-    | succ r =>
-      have hw : w ∈ graphBall G u 1 := mem_graphBall_one_of_adj G h
-      have hv : v ∈ graphBall G w r := ih (by simp at hp; omega)
-      simpa only [Nat.add_comm 1 r] using mem_graphBall_trans G hw hv
-
-theorem card_graphBall_le {m : ℕ} (G : SimpleGraph (Fin m)) [DecidableRel G.Adj]
-    (u : Fin m) {Δ : ℕ} (hdeg : ∀ v, G.degree v ≤ Δ) (r : ℕ) :
-    (graphBall G u r).card ≤ (Δ + 1) ^ r := by
-  induction r with
-  | zero => simp [graphBall]
-  | succ r ih =>
-    calc
-      (graphBall G u (r + 1)).card
-        ≤ (graphBall G u r).card +
-            ((graphBall G u r).biUnion fun w => G.neighborFinset w).card :=
-          card_union_le _ _
-      _ ≤ (graphBall G u r).card + ∑ w ∈ graphBall G u r, (G.neighborFinset w).card := by
-          gcongr; exact card_biUnion_le
-      _ ≤ (graphBall G u r).card + ∑ _w ∈ graphBall G u r, Δ := by
-          gcongr with w _; simpa [SimpleGraph.card_neighborFinset_eq_degree] using hdeg w
-      _ = (graphBall G u r).card * (Δ + 1) := by
-          rw [sum_const, smul_eq_mul]; ring
-      _ ≤ (Δ + 1) ^ r * (Δ + 1) := by gcongr
-      _ = (Δ + 1) ^ (r + 1) := (pow_succ (Δ + 1) r).symm
 
 private theorem adj_of_sup_edge_of_ne {V : Type*} {G : SimpleGraph V} {u v x y : V}
     (h : (G ⊔ SimpleGraph.edge u v).Adj x y) (hne : s(x, y) ≠ s(u, v)) : G.Adj x y := by
@@ -235,30 +163,31 @@ private theorem walk_edges_in_left_of_sup_edge {V : Type*} {G : SimpleGraph V} {
     · exact walk_edges_in_left_of_sup_edge q hq d hdq
 
 open Classical in
-theorem noShortCycle_sup_edge {m g : ℕ} (G : SimpleGraph (Fin m)) [DecidableRel G.Adj]
-    (hG : NoShortCycle G g) (hg : 3 ≤ g) {u v : Fin m}
-    (hdist : v ∉ graphBall G u (g - 2)) :
-    NoShortCycle (G ⊔ SimpleGraph.edge u v) g := by
-  intro a p hp
+theorem noShortCycle_sup_edge {m g : ℕ} (G : SimpleGraph (Fin m))
+    (hG : (g : ℕ∞) ≤ G.egirth) {u v : Fin m}
+    (hdist : v ∉ SimpleGraph.closedBall G u (g - 2)) :
+    (g : ℕ∞) ≤ (G ⊔ SimpleGraph.edge u v).egirth := by
+  refine SimpleGraph.le_egirth.mpr fun a p hp => ?_
   by_cases hmem : s(u, v) ∈ p.edges
   · obtain ⟨r, hr_not, hr_len⟩ := exists_walk_avoid_edge_of_isCycle p hp hmem
     let rG := r.transfer G (walk_edges_in_left_of_sup_edge r hr_not)
     have hrG_len : rG.length = r.length := SimpleGraph.Walk.length_transfer _ _
-    by_contra hlt
+    by_contra! hlt
+    have hlt_nat : p.length < g := by exact_mod_cast hlt
     have hlen : rG.reverse.length ≤ g - 2 := by
       simp only [SimpleGraph.Walk.length_reverse, hrG_len]
       omega
-    exact hdist (mem_graphBall_of_walk G rG.reverse hlen)
+    exact hdist ((G.edist_le rG.reverse).trans (by exact_mod_cast hlen))
   · have htr := walk_edges_in_left_of_sup_edge p hmem
     let pG := p.transfer G htr
     have hcyc : pG.IsCycle := hp.transfer htr
-    simpa only [pG, SimpleGraph.Walk.length_transfer] using hG a pG hcyc
+    simpa only [pG, SimpleGraph.Walk.length_transfer] using SimpleGraph.le_egirth.mp hG a pG hcyc
 
 private theorem exists_lowDeg_pair {m d g : ℕ} (G : SimpleGraph (Fin m)) [DecidableRel G.Adj]
     (hdeg : ∀ v, G.degree v ≤ 2 * d) (hE : G.edgeFinset.card < d * m / 2)
     (hball : (2 * d + 1) ^ (g - 2) ≤ m / 2) :
     ∃ u v : Fin m, u ≠ v ∧ G.degree u < 2 * d ∧ G.degree v < 2 * d ∧
-      v ∉ graphBall G u (g - 2) := by
+      v ∉ SimpleGraph.closedBall G u (g - 2) := by
   let H : Finset (Fin m) := Finset.univ.filter fun v => G.degree v = 2 * d
   have hsum : 2 * d * H.card ≤ ∑ v ∈ H, G.degree v := by
     rw [show 2 * d * H.card = ∑ _v ∈ H, 2 * d by simp [sum_const, mul_comm]]
@@ -278,28 +207,30 @@ private theorem exists_lowDeg_pair {m d g : ℕ} (G : SimpleGraph (Fin m)) [Deci
     have : H = Finset.univ := Finset.eq_univ_iff_forall.mpr hall
     rw [this, card_fin] at hHu
     exact lt_irrefl m hHu
-  have hbu : (H ∪ graphBall G u (g - 2)).card < m := by
-    have hb := card_graphBall_le G u hdeg (g - 2)
+  let ball : Finset (Fin m) := Finset.univ.filter fun v => G.edist u v ≤ ((g - 2 : ℕ) : ℕ∞)
+  have hbu : (H ∪ ball).card < m := by
+    have hb : ball.card ≤ (2 * d + 1) ^ (g - 2) := by
+      simpa [ball] using SimpleGraph.card_edist_le_le hdeg u (g - 2)
     calc
-      (H ∪ graphBall G u (g - 2)).card ≤ H.card + (graphBall G u (g - 2)).card :=
-        card_union_le _ _
+      (H ∪ ball).card ≤ H.card + ball.card := card_union_le _ _
       _ ≤ H.card + (2 * d + 1) ^ (g - 2) := by gcongr
       _ ≤ H.card + m / 2 := by gcongr
       _ < m := by omega
-  obtain ⟨v, hv⟩ : ∃ v : Fin m, v ∉ H ∪ graphBall G u (g - 2) := by
+  obtain ⟨v, hv⟩ : ∃ v : Fin m, v ∉ H ∪ ball := by
     by_contra hall
     push Not at hall
-    have : H ∪ graphBall G u (g - 2) = Finset.univ := Finset.eq_univ_iff_forall.mpr hall
+    have : H ∪ ball = Finset.univ := Finset.eq_univ_iff_forall.mpr hall
     rw [this, card_fin] at hbu
     exact lt_irrefl m hbu
   rw [mem_union, not_or] at hv
-  have hne : u ≠ v := fun he =>
-    hv.2 (he ▸ graphBall_mono G u (Nat.zero_le _) (mem_graphBall_zero G u))
+  have hv_ball : v ∉ SimpleGraph.closedBall G u (g - 2) := fun hmem =>
+    hv.2 (mem_filter.mpr ⟨mem_univ _, hmem⟩)
+  have hne : u ≠ v := fun he => hv_ball (by subst he; simp [SimpleGraph.closedBall])
   have hdu : G.degree u < 2 * d :=
     Nat.lt_of_le_of_ne (hdeg u) fun he => hu (mem_filter.mpr ⟨mem_univ _, he⟩)
   have hdv : G.degree v < 2 * d :=
     Nat.lt_of_le_of_ne (hdeg v) fun he => hv.1 (mem_filter.mpr ⟨mem_univ _, he⟩)
-  exact ⟨u, v, hne, hdu, hdv, hv.2⟩
+  exact ⟨u, v, hne, hdu, hdv, hv_ball⟩
 
 open Classical in
 private theorem degree_sup_edge_le {m d : ℕ} (G : SimpleGraph (Fin m)) {u v : Fin m}
@@ -361,10 +292,10 @@ Theorem 2.12 style construction). -/
 theorem exists_highGirth_simpleGraph {m d g E : ℕ} (hg : 3 ≤ g)
     (hball : (2 * d + 1) ^ (g - 2) ≤ m / 2) (hE : E ≤ d * m / 2) :
     ∃ G : SimpleGraph (Fin m),
-      G.edgeFinset.card = E ∧ (∀ v, G.degree v ≤ 2 * d) ∧ NoShortCycle G g := by
+      G.edgeFinset.card = E ∧ (∀ v, G.degree v ≤ 2 * d) ∧ (g : ℕ∞) ≤ G.egirth := by
   induction E with
   | zero =>
-    refine ⟨⊥, by simp, fun v => by simp, fun u p hp => ?_⟩
+    refine ⟨⊥, by simp, fun v => by simp, SimpleGraph.le_egirth.mpr fun u p hp => ?_⟩
     exfalso
     cases p with
     | nil =>
@@ -375,12 +306,11 @@ theorem exists_highGirth_simpleGraph {m d g E : ℕ} (hg : 3 ≤ g)
     obtain ⟨G, hcard, hdeg, hcyc⟩ := ih (Nat.le_of_succ_le hE)
     obtain ⟨u, v, huv, hdu, hdv, hdist⟩ :=
       exists_lowDeg_pair G hdeg (by omega) hball
-    have hnot : ¬G.Adj u v := by
-      intro hadj
-      exact hdist (graphBall_mono G u (by omega) (mem_graphBall_one_of_adj G hadj))
+    have hnot : ¬G.Adj u v := fun hadj =>
+      hdist ((G.edist_le hadj.toWalk).trans (by exact_mod_cast (by omega : 1 ≤ g - 2)))
     refine ⟨G ⊔ SimpleGraph.edge u v, ?_, fun w => by
         convert degree_sup_edge_le G hdeg huv hdu hdv w,
-      noShortCycle_sup_edge G hcyc hg hdist⟩
+      noShortCycle_sup_edge G hcyc hdist⟩
     convert (G.card_edgeFinset_sup_edge hnot huv).trans (by rw [hcard])
 
 end HighGirthGraph
@@ -559,7 +489,7 @@ private theorem not_isAcyclic_of_even_deg {m n : ℕ} {G : SimpleGraph (Fin m)}
 
 open Classical in
 theorem not_isEulerian_of_card_lt_girth {m n g : ℕ} {G : SimpleGraph (Fin m)}
-    (hcyc : NoShortCycle G g) {edges : Fin n → Sym2 (Fin m)} (hinj : Function.Injective edges)
+    (hcyc : (g : ℕ∞) ≤ G.egirth) {edges : Fin n → Sym2 (Fin m)} (hinj : Function.Injective edges)
     (hmem : ∀ e, edges e ∈ G.edgeSet) {T : Finset (Fin n)} (hne : T.Nonempty)
     (hlt : T.card < g) : ¬ IsEulerianEdgeSet edges T := by
   intro heul
@@ -585,8 +515,9 @@ theorem not_isEulerian_of_card_lt_girth {m n g : ℕ} {G : SimpleGraph (Fin m)}
     rw [c.length_edges] at h1
     exact h1.trans h2
   have hG_cyc : (c.mapLe hH_le).IsCycle := hc.mapLe hH_le
-  have hG_len := hcyc u (c.mapLe hH_le) hG_cyc
+  have hG_len := SimpleGraph.le_egirth.mp hcyc u (c.mapLe hH_le) hG_cyc
   simp only [SimpleGraph.Walk.length_mapLe] at hG_len
+  have hG_len_nat : g ≤ c.length := by exact_mod_cast hG_len
   omega
 
 open Classical in
@@ -634,7 +565,7 @@ private theorem eulerian_pairs_card_lower {m n k α : ℕ} (edges : Fin n → Sy
 
 open Classical in
 private theorem eulerian_pairs_card_upper {m n g k α : ℕ} {G : SimpleGraph (Fin m)}
-    (hcyc : NoShortCycle G g) {edges : Fin n → Sym2 (Fin m)} (hinj : Function.Injective edges)
+    (hcyc : (g : ℕ∞) ≤ G.egirth) {edges : Fin n → Sym2 (Fin m)} (hinj : Function.Injective edges)
     (hmem : ∀ e, edges e ∈ G.edgeSet) (hα_lt : 2 * α < g) :
     (Finset.univ.filter fun p : Finset (Fin n) × Finset (Fin n) =>
         p.1.card = k - α ∧ p.2.card = α ∧ Disjoint p.1 p.2 ∧
@@ -672,7 +603,7 @@ open Classical in
 /-- CLY22 Lemma 3.3 double-counting bound: for `1 ≤ g ≤ k ≤ n` and `α = (g - 1) / 2`, the number
 of Eulerian `k`-edge subsets `U` satisfies `|Euler_k| * (n - k + α).choose α ≤ n.choose k`. -/
 theorem card_eulerian_subsets_le {m n g k : ℕ} {G : SimpleGraph (Fin m)}
-    (hcyc : NoShortCycle G g) {edges : Fin n → Sym2 (Fin m)} (hinj : Function.Injective edges)
+    (hcyc : (g : ℕ∞) ≤ G.egirth) {edges : Fin n → Sym2 (Fin m)} (hinj : Function.Injective edges)
     (hmem : ∀ e, edges e ∈ G.edgeSet) (hg1 : 1 ≤ g) (hg : g ≤ k) (hk : k ≤ n) :
     (Finset.univ.filter fun U : Finset (Fin n) =>
         U.card = k ∧ IsEulerianEdgeSet edges U).card *
@@ -703,201 +634,6 @@ theorem card_eulerian_subsets_le {m n g k : ℕ} {G : SimpleGraph (Fin m)}
       _ ≤ n.choose (k - α) * (n - k + α).choose α := Nat.mul_le_mul_right _ hhigh
       _ = n.choose k * k.choose α := hbinom
   exact Nat.le_of_mul_le_mul_right hmul (Nat.choose_pos hα_le_k)
-
-open Classical in
-private theorem perm_stabilizer_iff {n : ℕ} (S_x : Finset (Fin n)) (τ : Equiv.Perm (Fin n))
-    (hτ : S_x.image (τ : Fin n → Fin n) = S_x) (x : Fin n) : τ x ∈ S_x ↔ x ∈ S_x := by
-  constructor
-  · intro hx
-    have hmem : (τ⁻¹ : Equiv.Perm (Fin n)) (τ x) ∈
-        S_x.image ((τ⁻¹ : Equiv.Perm (Fin n)) : Fin n → Fin n) := mem_image_of_mem _ hx
-    have him' : S_x.image ((τ⁻¹ : Equiv.Perm (Fin n)) : Fin n → Fin n) = S_x := by
-      conv_lhs => rw [← hτ]
-      rw [image_image]
-      simp
-    rw [him'] at hmem
-    simpa using hmem
-  · intro hx
-    exact hτ ▸ mem_image_of_mem _ hx
-
-open Classical in
-private theorem permStabilizerEquiv_invFun_mem {n : ℕ} (S_x : Finset (Fin n))
-    (σ₁ : Equiv.Perm {x : Fin n // x ∈ S_x}) (σ₂ : Equiv.Perm {x : Fin n // x ∉ S_x}) :
-    S_x.image ((Equiv.Perm.ofSubtype σ₁ * Equiv.Perm.ofSubtype σ₂ : Equiv.Perm (Fin n)) :
-      Fin n → Fin n) = S_x := by
-  ext y
-  simp only [mem_image, Equiv.Perm.coe_mul, Function.comp_apply]
-  constructor
-  · rintro ⟨x, hx, rfl⟩
-    rw [Equiv.Perm.ofSubtype_apply_of_not_mem σ₂ (by simp [hx]),
-      Equiv.Perm.ofSubtype_apply_coe σ₁ ⟨x, hx⟩]
-    exact (σ₁ ⟨x, hx⟩).prop
-  · intro hy
-    refine ⟨(σ₁⁻¹ ⟨y, hy⟩).val, (σ₁⁻¹ ⟨y, hy⟩).prop, ?_⟩
-    rw [Equiv.Perm.ofSubtype_apply_of_not_mem σ₂ (by simp),
-      Equiv.Perm.ofSubtype_apply_coe]
-    simp
-
-open Classical in
-private theorem permStabilizerEquiv_left_inv {n : ℕ} (S_x : Finset (Fin n))
-    (τ : Equiv.Perm (Fin n)) (hτ : S_x.image (τ : Fin n → Fin n) = S_x) :
-    Equiv.Perm.ofSubtype
-        (Equiv.Perm.subtypePerm (p := fun y => y ∈ S_x) τ
-          fun x => perm_stabilizer_iff S_x τ hτ x) *
-      Equiv.Perm.ofSubtype
-        (Equiv.Perm.subtypePerm (p := fun y => y ∉ S_x) τ
-          fun x => (perm_stabilizer_iff S_x τ hτ x).not) = τ := by
-  refine Equiv.Perm.ext fun x => ?_
-  simp only [Equiv.Perm.coe_mul, Function.comp_apply]
-  let τ₁ := Equiv.Perm.subtypePerm (p := fun y => y ∈ S_x) τ fun y => perm_stabilizer_iff S_x τ hτ y
-  let τ₂ := Equiv.Perm.subtypePerm (p := fun y => y ∉ S_x) τ
-    fun y => (perm_stabilizer_iff S_x τ hτ y).not
-  by_cases hx : x ∈ S_x
-  · change Equiv.Perm.ofSubtype τ₁ (Equiv.Perm.ofSubtype τ₂ x) = τ x
-    rw [Equiv.Perm.ofSubtype_apply_of_not_mem τ₂ (by simpa using hx)]
-    exact Equiv.Perm.ofSubtype_apply_coe τ₁ ⟨x, hx⟩
-  · change Equiv.Perm.ofSubtype τ₁ (Equiv.Perm.ofSubtype τ₂ x) = τ x
-    rw [Equiv.Perm.ofSubtype_apply_coe τ₂ ⟨x, hx⟩]
-    exact Equiv.Perm.ofSubtype_apply_of_not_mem τ₁ (τ₂ ⟨x, hx⟩).prop
-
-open Classical in
-private theorem permStabilizerEquiv_right_inv {n : ℕ} (S_x : Finset (Fin n))
-    (σ₁ : Equiv.Perm {x : Fin n // x ∈ S_x}) (σ₂ : Equiv.Perm {x : Fin n // x ∉ S_x}) :
-    let h := permStabilizerEquiv_invFun_mem S_x σ₁ σ₂
-    (Equiv.Perm.subtypePerm (Equiv.Perm.ofSubtype σ₁ * Equiv.Perm.ofSubtype σ₂)
-      (fun x => perm_stabilizer_iff S_x _ h x),
-     Equiv.Perm.subtypePerm (Equiv.Perm.ofSubtype σ₁ * Equiv.Perm.ofSubtype σ₂)
-      (fun x => (perm_stabilizer_iff S_x _ h x).not)) = (σ₁, σ₂) := by
-  intro h
-  ext1
-  · exact Equiv.Perm.ext fun ⟨x, hx⟩ => Subtype.ext (by
-      change (Equiv.Perm.ofSubtype σ₁ * Equiv.Perm.ofSubtype σ₂) x = (σ₁ ⟨x, hx⟩).val
-      rw [Equiv.Perm.coe_mul, Function.comp_apply,
-        Equiv.Perm.ofSubtype_apply_of_not_mem σ₂ (by simpa using hx)]
-      exact Equiv.Perm.ofSubtype_apply_coe σ₁ ⟨x, hx⟩)
-  · exact Equiv.Perm.ext fun ⟨x, hx⟩ => Subtype.ext (by
-      change (Equiv.Perm.ofSubtype σ₁ * Equiv.Perm.ofSubtype σ₂) x = (σ₂ ⟨x, hx⟩).val
-      rw [Equiv.Perm.coe_mul, Function.comp_apply]
-      have h2 : Equiv.Perm.ofSubtype σ₂ x = (σ₂ ⟨x, hx⟩).val :=
-        Equiv.Perm.ofSubtype_apply_coe σ₂ ⟨x, hx⟩
-      have hmem2 : Equiv.Perm.ofSubtype σ₂ x ∉ S_x := h2 ▸ (σ₂ ⟨x, hx⟩).prop
-      rw [Equiv.Perm.ofSubtype_apply_of_not_mem σ₁ (by simpa using hmem2), h2])
-
-open Classical in
-private def permStabilizerEquiv {n : ℕ} (S_x : Finset (Fin n)) :
-    {τ : Equiv.Perm (Fin n) // S_x.image (τ : Fin n → Fin n) = S_x} ≃
-      Equiv.Perm {x : Fin n // x ∈ S_x} × Equiv.Perm {x : Fin n // x ∉ S_x} where
-  toFun := fun ⟨τ, hτ⟩ =>
-    (Equiv.Perm.subtypePerm (p := fun y => y ∈ S_x) τ fun x => perm_stabilizer_iff S_x τ hτ x,
-     Equiv.Perm.subtypePerm (p := fun y => y ∉ S_x) τ
-       fun x => (perm_stabilizer_iff S_x τ hτ x).not)
-  invFun := fun ⟨σ₁, σ₂⟩ => ⟨Equiv.Perm.ofSubtype σ₁ * Equiv.Perm.ofSubtype σ₂,
-    permStabilizerEquiv_invFun_mem S_x σ₁ σ₂⟩
-  left_inv := fun ⟨τ, hτ⟩ => Subtype.ext (permStabilizerEquiv_left_inv S_x τ hτ)
-  right_inv := fun ⟨σ₁, σ₂⟩ => permStabilizerEquiv_right_inv S_x σ₁ σ₂
-
-open Classical in
-private theorem card_perm_stabilizer_eq {n k : ℕ} (S_x : Finset (Fin n)) (hSx : S_x.card = k) :
-    (Finset.univ.filter fun τ : Equiv.Perm (Fin n) =>
-        S_x.image (τ : Fin n → Fin n) = S_x).card =
-      k.factorial * (n - k).factorial := by
-  have hcardA : Fintype.card {x : Fin n // x ∈ S_x} = k := by simp [hSx]
-  have hcardB : Fintype.card {x : Fin n // x ∉ S_x} = n - k := by
-    rw [Fintype.card_subtype_compl, Fintype.card_fin]
-    simp [Fintype.card_coe, hSx]
-  have hfc : Fintype.card {τ : Equiv.Perm (Fin n) // S_x.image (τ : Fin n → Fin n) = S_x} =
-      (Finset.univ.filter fun τ : Equiv.Perm (Fin n) =>
-        S_x.image (τ : Fin n → Fin n) = S_x).card := by
-    rw [← Fintype.card_coe]
-    refine Fintype.card_congr
-      ⟨fun ⟨τ, hτ⟩ => ⟨τ, mem_filter.mpr ⟨mem_univ _, hτ⟩⟩,
-       fun ⟨τ, hτ⟩ => ⟨τ, (mem_filter.mp hτ).2⟩, fun ⟨_, _⟩ => rfl, fun ⟨_, _⟩ => rfl⟩
-  rw [← hfc, Fintype.card_congr (permStabilizerEquiv S_x), Fintype.card_prod,
-    Fintype.card_perm, Fintype.card_perm, hcardA, hcardB]
-
-open Classical in
-private theorem card_perm_map_eq_stabilizer {n k : ℕ} (S_x U : Finset (Fin n))
-    (hSx : S_x.card = k) (hUk : U.card = k) :
-    (Finset.univ.filter fun σ : Equiv.Perm (Fin n) =>
-        S_x.image (σ : Fin n → Fin n) = U).card =
-      (Finset.univ.filter fun τ : Equiv.Perm (Fin n) =>
-        S_x.image (τ : Fin n → Fin n) = S_x).card := by
-  have he₁ : Nonempty ({x : Fin n // x ∈ S_x} ≃ {y : Fin n // y ∈ U}) :=
-    ⟨Fintype.equivOfCardEq (by simp [hSx, hUk])⟩
-  have he₂ : Nonempty ({x : Fin n // x ∉ S_x} ≃ {y : Fin n // y ∉ U}) :=
-    ⟨Fintype.equivOfCardEq (by
-      rw [Fintype.card_subtype_compl, Fintype.card_subtype_compl, Fintype.card_fin]
-      simp [Fintype.card_coe, hSx, hUk])⟩
-  obtain ⟨e₁⟩ := he₁
-  obtain ⟨e₂⟩ := he₂
-  let σ₀ : Equiv.Perm (Fin n) :=
-    { toFun := fun x => if hx : x ∈ S_x then (e₁ ⟨x, hx⟩).val else (e₂ ⟨x, hx⟩).val
-      invFun := fun y => if hy : y ∈ U then (e₁.symm ⟨y, hy⟩).val else (e₂.symm ⟨y, hy⟩).val
-      left_inv := fun x => by
-        by_cases hx : x ∈ S_x
-        · simp [hx, (e₁ ⟨x, hx⟩).prop]
-        · simp [hx, (e₂ ⟨x, hx⟩).prop]
-      right_inv := fun y => by
-        by_cases hy : y ∈ U
-        · simp [hy, (e₁.symm ⟨y, hy⟩).prop]
-        · simp [hy, (e₂.symm ⟨y, hy⟩).prop] }
-  have hσ₀ : S_x.image (σ₀ : Fin n → Fin n) = U := by
-    ext y
-    simp only [mem_image]
-    constructor
-    · rintro ⟨x, hx, rfl⟩
-      simp [σ₀, hx, (e₁ ⟨x, hx⟩).prop]
-    · intro hy
-      refine ⟨(e₁.symm ⟨y, hy⟩).val, (e₁.symm ⟨y, hy⟩).prop, ?_⟩
-      simp [σ₀, (e₁.symm ⟨y, hy⟩).prop]
-  refine Finset.card_bij (fun σ _ => σ₀⁻¹ * σ) ?_ ?_ ?_
-  · intro σ hσ
-    refine mem_filter.mpr ⟨mem_univ _, ?_⟩
-    have hUσ : S_x.image (σ : Fin n → Fin n) = U := (mem_filter.mp hσ).2
-    have him : S_x.image ((σ₀⁻¹ * σ : Equiv.Perm (Fin n)) : Fin n → Fin n) =
-        (S_x.image (σ : Fin n → Fin n)).image ((σ₀⁻¹ : Equiv.Perm (Fin n)) : Fin n → Fin n) := by
-      rw [image_image]
-      rfl
-    rw [him, hUσ, ← hσ₀, image_image]
-    simp
-  · intro σ₁ _ σ₂ _ h
-    exact mul_left_cancel h
-  · intro τ hτ
-    refine ⟨σ₀ * τ, mem_filter.mpr ⟨mem_univ _, ?_⟩, inv_mul_cancel_left σ₀ τ⟩
-    have hSτ : S_x.image (τ : Fin n → Fin n) = S_x := (mem_filter.mp hτ).2
-    have him : S_x.image ((σ₀ * τ : Equiv.Perm (Fin n)) : Fin n → Fin n) =
-        (S_x.image (τ : Fin n → Fin n)).image (σ₀ : Fin n → Fin n) := by
-      rw [image_image]
-      rfl
-    rw [him, hSτ, hσ₀]
-
-open Classical in
-theorem perm_image_card_eq_subset_card_mul {n k : ℕ} (S_x : Finset (Fin n)) (hSx : S_x.card = k)
-    (P : Finset (Fin n) → Prop) :
-    (Finset.univ.filter fun σ : Equiv.Perm (Fin n) => P (S_x.image (σ : Fin n → Fin n))).card =
-      (Finset.univ.filter fun U : Finset (Fin n) => U.card = k ∧ P U).card *
-        (k.factorial * (n - k).factorial) := by
-  let U_set := Finset.univ.filter fun U : Finset (Fin n) => U.card = k ∧ P U
-  have hpart := Finset.card_eq_sum_card_fiberwise
-    (f := fun σ : Equiv.Perm (Fin n) => S_x.image (σ : Fin n → Fin n))
-    (s := Finset.univ.filter fun σ : Equiv.Perm (Fin n) => P (S_x.image (σ : Fin n → Fin n)))
-    (t := U_set) (fun σ hσ => by
-      refine mem_filter.mpr ⟨mem_univ _, ?_, (mem_filter.mp hσ).2⟩
-      rw [card_image_of_injective _ σ.injective, hSx])
-  rw [hpart]
-  refine (sum_congr rfl fun U hU => ?_).trans (by rw [sum_const, smul_eq_mul])
-  have hUk : U.card = k := (mem_filter.mp hU).2.1
-  have hPU : P U := (mem_filter.mp hU).2.2
-  have hfiber_filter :
-      ((Finset.univ.filter fun σ : Equiv.Perm (Fin n) =>
-          P (S_x.image (σ : Fin n → Fin n))).filter
-        fun σ : Equiv.Perm (Fin n) => S_x.image (σ : Fin n → Fin n) = U) =
-      Finset.univ.filter fun σ : Equiv.Perm (Fin n) => S_x.image (σ : Fin n → Fin n) = U := by
-    ext σ
-    simp only [mem_filter, mem_univ, true_and, and_iff_right_iff_imp]
-    intro h
-    exact h ▸ hPU
-  rw [hfiber_filter, card_perm_map_eq_stabilizer S_x U hSx hUk, card_perm_stabilizer_eq S_x hSx]
 
 end EulerianDoubleCounting
 
@@ -934,19 +670,6 @@ theorem card_modGroup_mul_le {n b : ℕ} (hbn : b ≤ n) (j : Fin b) :
     _ = (n / b) * b + b := by ring
     _ ≤ n + b := by gcongr; exact Nat.div_mul_le_self n b
     _ ≤ 2 * n := by omega
-
-private theorem prod_le_prod_real {ι : Type*} (s : Finset ι) {f g : ι → ℝ}
-    (hf : ∀ i ∈ s, 0 ≤ f i) (hfg : ∀ i ∈ s, f i ≤ g i) :
-    ∏ i ∈ s, f i ≤ ∏ i ∈ s, g i := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert i s hi ih =>
-    rw [prod_insert hi, prod_insert hi]
-    exact mul_le_mul (hfg i (mem_insert_self i s))
-      (ih (fun j hj => hf j (mem_insert_of_mem hj)) (fun j hj => hfg j (mem_insert_of_mem hj)))
-      (prod_nonneg fun j hj => hf j (mem_insert_of_mem hj))
-      ((hf i (mem_insert_self i s)).trans (hfg i (mem_insert_self i s)))
 
 /-- Sampling one coordinate per modulo-`b` group in `Fin n` (CLY22 Lemma 3.1). -/
 abbrev GroupSampleSeed (n b : ℕ) : Type :=
@@ -1033,8 +756,7 @@ theorem groupSample_miss_prob_le {n b r : ℕ} (hb : 1 ≤ b) (hbn : b ≤ n) (h
   calc
     ∏ j : Fin b, ((good j).card : ℝ) / ((modGroup n b j).card : ℝ)
       ≤ ∏ j : Fin b, Real.exp (-(((ones j).card : ℝ) * b) / (2 * n)) :=
-        prod_le_prod_real Finset.univ (fun j _ => by positivity) fun j _ =>
-          groupSample_single_miss_le hbn hn z j
+        by gcongr with j _; exact groupSample_single_miss_le hbn hn z j
     _ = Real.exp (∑ j : Fin b, -(((ones j).card : ℝ) * b) / (2 * n)) :=
         (Real.exp_sum Finset.univ _).symm
     _ ≤ Real.exp (-(b * r : ℝ) / (2 * n)) := by
@@ -1048,6 +770,35 @@ theorem groupSample_miss_prob_le {n b r : ℕ} (hb : 1 ≤ b) (hbn : b ≤ n) (h
 end ModuloGroupSampling
 
 section ModerateHash
+
+private theorem append_parity_coord_eq_iff {n m b : ℕ} (rows : Fin m → Finset (Fin n))
+    (w : Fin b → Fin n) (x y : BitString n) :
+    (Fin.append (fun v => parityOn (rows v) x) (fun j => x (w j)) =
+      Fin.append (fun v => parityOn (rows v) y) (fun j => y (w j))) ↔
+    ((∀ v : Fin m, parityOn (rows v) (x + y) = false) ∧ (∀ j : Fin b, (x + y) (w j) = false)) := by
+  rw [funext_iff]
+  constructor
+  · intro h
+    refine ⟨fun v => ?_, fun j => ?_⟩
+    · have hv := h (Fin.castAdd b v)
+      simp only [Fin.append_left] at hv
+      rw [parityOn_add, hv, Bool.xor_self]
+    · have hj := h (Fin.natAdd m j)
+      simp only [Fin.append_right] at hj
+      change x (w j) + y (w j) = false
+      rw [hj, BooleanRing.add_self]
+      rfl
+  · rintro ⟨h1, h2⟩ idx
+    cases idx using Fin.addCases with
+    | left v =>
+      simp only [Fin.append_left]
+      have hv : parityOn (rows v) (x + y) = false := h1 v
+      rw [parityOn_add] at hv
+      cases hx : parityOn (rows v) x <;> cases hy : parityOn (rows v) y <;> simp_all
+    | right j =>
+      simp only [Fin.append_right]
+      have hj : x (w j) + y (w j) = false := h2 j
+      cases hxj : x (w j) <;> cases hyj : y (w j) <;> simp_all
 
 open Classical in
 private theorem moderateHash_coll_iff {n m b : ℕ}
@@ -1065,36 +816,8 @@ private theorem moderateHash_coll_iff {n m b : ℕ}
       ∀ j : Fin b, (x + y) (w j).val = false) := by
   let z := x + y
   let S_x : Finset (Fin n) := Finset.univ.filter fun i => z i = true
-  rw [eval_b2CircuitAppendCoords, eval_b2CircuitAppendCoords, hdet σ x, hdet σ y]
-  have happend :
-      (Fin.append (fun v => parityOn (detRows σ v) x) (fun j => x (w j).val) =
-        Fin.append (fun v => parityOn (detRows σ v) y) (fun j => y (w j).val)) ↔
-      ((∀ v : Fin m, parityOn (detRows σ v) z = false) ∧ (∀ j : Fin b, z (w j).val = false)) := by
-    rw [funext_iff]
-    constructor
-    · intro h
-      refine ⟨fun v => ?_, fun j => ?_⟩
-      · have hv := h (Fin.castAdd b v)
-        simp only [Fin.append_left] at hv
-        change parityOn (detRows σ v) (x + y) = false
-        rw [parityOn_add, hv, Bool.xor_self]
-      · have hj := h (Fin.natAdd m j)
-        simp only [Fin.append_right] at hj
-        change x (w j).val + y (w j).val = false
-        rw [hj, BooleanRing.add_self]
-        rfl
-    · rintro ⟨h1, h2⟩ idx
-      cases idx using Fin.addCases with
-      | left v =>
-        simp only [Fin.append_left]
-        have hv : parityOn (detRows σ v) (x + y) = false := h1 v
-        rw [parityOn_add] at hv
-        cases hx : parityOn (detRows σ v) x <;> cases hy : parityOn (detRows σ v) y <;> simp_all
-      | right j =>
-        simp only [Fin.append_right]
-        have hj : x (w j).val + y (w j).val = false := h2 j
-        cases hxj : x (w j).val <;> cases hyj : y (w j).val <;> simp_all
-  rw [happend]
+  rw [eval_b2CircuitAppendCoords, eval_b2CircuitAppendCoords, hdet σ x, hdet σ y,
+    append_parity_coord_eq_iff]
   refine and_congr ?_ Iff.rfl
   refine forall_congr' fun v => ?_
   have hbij : ((S_x.image (σ : Fin n → Fin n)).filter fun e => v ∈ edgeMap e).card =
@@ -1119,7 +842,8 @@ private theorem moderateHash_coll_iff {n m b : ℕ}
 
 open Classical in
 private theorem perm_eulerian_prob_le {m n g r : ℕ} {G : SimpleGraph (Fin m)}
-    (hcyc : NoShortCycle G g) {edgeMap : Fin n → Sym2 (Fin m)} (hinj : Function.Injective edgeMap)
+    (hcyc : (g : ℕ∞) ≤ G.egirth) {edgeMap : Fin n → Sym2 (Fin m)}
+    (hinj : Function.Injective edgeMap)
     (hmem : ∀ e, edgeMap e ∈ G.edgeSet) (hg : 3 ≤ g) {S_x : Finset (Fin n)}
     (hSx_ne : S_x.Nonempty) (hkr : S_x.card ≤ r) :
     ((Finset.univ.filter fun σ : Equiv.Perm (Fin n) =>
@@ -1214,9 +938,29 @@ private theorem exists_highGirth_detCircuit {n m : ℕ} (hn : 1 ≤ n) {G : Simp
   refine ⟨edgeMap, detRows, fun σ => Classical.choose (detExists σ), hinj, hmem,
     fun σ v i => by simp [detRows], fun σ => Classical.choose_spec (detExists σ)⟩
 
+private theorem card_div_prod_le_of_mul {A B : Type*} [Fintype A] [Fintype B]
+    [Nonempty A] [Nonempty B] (s : Finset (A × B)) (n : ℕ) (h : s.card ≤ n * Fintype.card B) :
+    (s.card : ℝ) / (Fintype.card (A × B) : ℝ) ≤ (n : ℝ) / (Fintype.card A : ℝ) := by
+  have hA : (0 : ℝ) < Fintype.card A := Nat.cast_pos.mpr Fintype.card_pos
+  have hB : (0 : ℝ) < Fintype.card B := Nat.cast_pos.mpr Fintype.card_pos
+  rw [Fintype.card_prod]
+  push_cast
+  rw [div_le_div_iff₀ (mul_pos hA hB) hA]
+  cast_nlinarith [h]
+
+private theorem card_div_prod_le_of_mul_left {A B : Type*} [Fintype A] [Fintype B]
+    [Nonempty A] [Nonempty B] (s : Finset (A × B)) (n : ℕ) (h : s.card ≤ Fintype.card A * n) :
+    (s.card : ℝ) / (Fintype.card (A × B) : ℝ) ≤ (n : ℝ) / (Fintype.card B : ℝ) := by
+  have hA : (0 : ℝ) < Fintype.card A := Nat.cast_pos.mpr Fintype.card_pos
+  have hB : (0 : ℝ) < Fintype.card B := Nat.cast_pos.mpr Fintype.card_pos
+  rw [Fintype.card_prod]
+  push_cast
+  rw [div_le_div_iff₀ (mul_pos hA hB) hB]
+  cast_nlinarith [h]
+
 open Classical in
 private theorem moderateHash_coll_div_le {n m b g r : ℕ} (hn : 1 ≤ n) (hb : 1 ≤ b) (hbn : b ≤ n)
-    (hg : 3 ≤ g) {G : SimpleGraph (Fin m)} (hcyc : NoShortCycle G g)
+    (hg : 3 ≤ g) {G : SimpleGraph (Fin m)} (hcyc : (g : ℕ∞) ≤ G.egirth)
     (edgeMap : Fin n → Sym2 (Fin m)) (hinj : Function.Injective edgeMap)
     (hmem : ∀ e, edgeMap e ∈ G.edgeSet)
     (detRows : Equiv.Perm (Fin n) → Fin m → Finset (Fin n))
@@ -1237,9 +981,6 @@ private theorem moderateHash_coll_div_le {n m b g r : ℕ} (hn : 1 ≤ n) (hb : 
     let ⟨v, hv⟩ := modGroup_nonempty hbn j; ⟨⟨v, hv⟩⟩
   let z : BitString n := x + y
   let S_x : Finset (Fin n) := Finset.univ.filter fun i => z i = true
-  have hSx_ne : S_x.Nonempty := xorSupport_nonempty hxy
-  have hS_pos : (0 : ℝ) < Fintype.card (Equiv.Perm (Fin n)) := Nat.cast_pos.mpr Fintype.card_pos
-  have hW_pos : (0 : ℝ) < Fintype.card (GroupSampleSeed n b) := Nat.cast_pos.mpr Fintype.card_pos
   let collSet := Finset.univ.filter fun s : Equiv.Perm (Fin n) × GroupSampleSeed n b =>
     (b2CircuitAppendCoords (detCircuit s.1) (fun j => (s.2 j).val)).eval fullInterpretation x =
       (b2CircuitAppendCoords (detCircuit s.1) (fun j => (s.2 j).val)).eval fullInterpretation y
@@ -1253,37 +994,26 @@ private theorem moderateHash_coll_div_le {n m b g r : ℕ} (hn : 1 ≤ n) (hb : 
           ((moderateHash_coll_iff edgeMap detRows detCircuit hdet hrows x y s.1 s.2).mp
             (mem_filter.mp hs).2).1⟩, mem_univ _⟩
       simpa only [card_product, card_univ] using card_le_card hsub
-    have hdiv : (collSet.card : ℝ) /
-          (Fintype.card (Equiv.Perm (Fin n) × GroupSampleSeed n b) : ℝ) ≤
-        (D_set.card : ℝ) / (Fintype.card (Equiv.Perm (Fin n)) : ℝ) := by
-      rw [Fintype.card_prod]
-      push_cast
-      rw [div_le_div_iff₀ (mul_pos hS_pos hW_pos) hS_pos]
-      cast_nlinarith [hcard_le]
-    exact hdiv.trans ((perm_eulerian_prob_le hcyc hinj hmem hg hSx_ne hkr).trans
-      (le_add_of_nonneg_right (Real.exp_nonneg _)))
-  · have hrk : r ≤ weight z := le_of_not_ge hkr
-    let W_set := Finset.univ.filter fun w : GroupSampleSeed n b => ∀ j, z (w j).val = false
+    exact (card_div_prod_le_of_mul collSet D_set.card hcard_le).trans
+      ((perm_eulerian_prob_le hcyc hinj hmem hg (xorSupport_nonempty hxy) hkr).trans
+        (le_add_of_nonneg_right (Real.exp_nonneg _)))
+  · let W_set := Finset.univ.filter fun w : GroupSampleSeed n b => ∀ j, z (w j).val = false
     have hcard_le : collSet.card ≤ Fintype.card (Equiv.Perm (Fin n)) * W_set.card := by
       have hsub : collSet ⊆ (Finset.univ : Finset (Equiv.Perm (Fin n))) ×ˢ W_set := fun s hs =>
         mem_product.mpr ⟨mem_univ _, mem_filter.mpr ⟨mem_univ _,
           ((moderateHash_coll_iff edgeMap detRows detCircuit hdet hrows x y s.1 s.2).mp
             (mem_filter.mp hs).2).2⟩⟩
       simpa only [card_product, card_univ] using card_le_card hsub
-    have hdiv : (collSet.card : ℝ) /
-          (Fintype.card (Equiv.Perm (Fin n) × GroupSampleSeed n b) : ℝ) ≤
-        (W_set.card : ℝ) / (Fintype.card (GroupSampleSeed n b) : ℝ) := by
-      rw [Fintype.card_prod]
-      push_cast
-      rw [div_le_div_iff₀ (mul_pos hS_pos hW_pos) hW_pos]
-      cast_nlinarith [hcard_le]
-    exact hdiv.trans ((groupSample_miss_prob_le hb hbn hn hrk).trans
-      (le_add_of_nonneg_left (by positivity)))
+    exact (card_div_prod_le_of_mul_left collSet W_set.card hcard_le).trans
+      ((groupSample_miss_prob_le hb hbn hn (le_of_not_ge hkr)).trans
+        (le_add_of_nonneg_left (by positivity)))
 
 open Classical in
 /-- CLY22 Theorem 3.4: explicit moderate-shrinkage linear `B₂` almost-universal hash family of
 circuit size at most `2 * n` from a high-girth 1-detector combined with modulo-group coordinate
-sampling. -/
+sampling. Non-trivial shrinkage (`m + b < n`) with collision probability strictly below `1` holds
+for instance at `n = 210, m = 42, b = 60, d = 10, g = 3, r = 10` (output length `102 < 210`,
+collision probability `1 / 201 + exp (-10 / 7) < 1`). -/
 theorem exists_moderateHashB2 {n m b d g r : ℕ}
     (hn : 1 ≤ n) (hb : 1 ≤ b) (hbn : b ≤ n)
     (hg : 3 ≤ g) (hEdm : n ≤ d * m / 2)
@@ -1300,7 +1030,7 @@ theorem exists_moderateHashB2 {n m b d g r : ℕ}
     seed := Equiv.Perm (Fin n) × GroupSampleSeed n b
     circuit := fun s => b2CircuitAppendCoords (detCircuit s.1) (fun j => (s.2 j).val)
     size_le := fun s => (size_b2CircuitAppendCoords _ _).symm ▸ (hdet_spec s.1).2
-    universal := isUniversalHash_uniform_of_card_div_le fun x y hxy =>
+    universal := IsUniversalHash.of_card_div_le fun x y hxy =>
       moderateHash_coll_div_le hn hb hbn hg hcyc edgeMap hinj hmem detRows detCircuit
         (fun σ => (hdet_spec σ).1) hrows hxy }⟩
 

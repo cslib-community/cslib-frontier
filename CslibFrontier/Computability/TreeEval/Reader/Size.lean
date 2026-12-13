@@ -113,8 +113,8 @@ theorem bounds_of_inv {ℓ H : ℕ} {s : State} (hs : Inv ℓ H s) : Bounds ℓ 
   obtain ⟨e, h, p, R, st, m, c⟩ := s
   have hL := length_encNat_le_self ℓ
   have hH := length_encNat_le_self H
-  have hempty (r : Fin 3) : (Regs.get (([], [], []) : Regs) r).length ≤ ℓ ∧
-      (encList encNat (Regs.get (([], [], []) : Regs) r)).length ≤
+  have hempty (r : Fin 3) : (Regs.get ⟨[], [], []⟩ r).length ≤ ℓ ∧
+      (encList encNat (Regs.get ⟨[], [], []⟩ r)).length ≤
         ℓ * (2 * ((encNat ℓ).length + 3) + 1) := by
     fin_cases r <;> simp [Regs.get]
   cases c with
@@ -187,8 +187,8 @@ theorem stateBudget_le {ℓ H : ℕ} {s : State} (hb : Bounds ℓ H s) :
       3 * L + 10 := by omega
   have hXY := Nat.mul_le_mul hX hY
   simp only [stateBudget, stepBudget, encStepInT, encTuple_apply, encTupleFields, Tuple.equiv,
-    Equiv.coe_fn_mk, encRegs, encCtlTuple_apply, encCtlTupleFields, length_encProd, State.toTuple,
-    spaceBound, encBool_apply, List.length_singleton] at hXY ⊢
+    Equiv.coe_fn_mk, encRegs_apply, encRegsFields, encCtlTuple_apply, encCtlTupleFields,
+    length_encProd, State.toTuple, spaceBound, encBool_apply, List.length_singleton] at hXY ⊢
   nlinarith
 
 end Reader

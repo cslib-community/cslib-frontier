@@ -14,8 +14,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Padding
 public import CslibFrontier.Computability.MCSP.SharpMagnification
 public import CslibFrontier.Computability.MCSP.SharpMagnification.PolylogSharpHash
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
-import CslibFrontier.Computability.Circuit.Boolean.Substitution
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 
 /-!
 # Complexity-Class Magnification Bridges (CLY22 Theorems 1.2 & 1.3)
@@ -285,11 +283,13 @@ theorem not_NP_subset_SIZE_pow_of_uniformSharpHash_hard (sys : UniformSharpHashS
   dsimp only [M] at hUpper hSlice hvGt
   omega
 
-/-- **Unconditional polylogarithmic-seed sharp magnification (for sparse functions):**
+/-- **Unconditional polylogarithmic-seed sharp magnification (for sparse functions, fixed `n`):**
 for any `n ≥ 2 ^ 128`, any `S`-sparse function `f` that resists `ProbabilisticB2Circuit`s of size
 `2 * n + n / (32 * LL) + 1 + sizeD` within error `S * (5 * exp(-ℓ / 20480))` produces a compressed
 slice `hashedImage f H v` on `ℓ = L^2 / (1280 * LL)` bits requiring De Morgan circuit size
-strictly greater than `sizeD`, with seed cardinality at most `2 ^ (4 * L ^ 7)`. -/
+strictly greater than `sizeD`, with seed cardinality at most `2 ^ (4 * L ^ 7)` (not yet proved
+explicit/uniform in `n`). Callers must ensure `S * (5 * exp(-ℓ / 20480)) < 1` so `hHard` is
+non-vacuous (for `S = 1`, `ℓ > 20480 * log 5`, e.g., `L ≥ 25000`). -/
 theorem exists_hard_hashedImage_polylogSeed_sharp {n S sizeD : ℕ} (hn : 2 ^ 128 ≤ n)
     {f : BitString n → Bool} (hSparse : (acceptingTables f).card ≤ S)
     (hHard :

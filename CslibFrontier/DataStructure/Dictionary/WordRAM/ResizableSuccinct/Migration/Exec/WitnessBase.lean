@@ -15,8 +15,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.M
 # Retained `RealizesBounded` Witnesses and Scratch Budget for Epoch Migration
 
 Internal module retaining the `RealizesBounded.Witness` instances and combined scratch-register
-budget `scratchMigrate` shared privately across `Migration.Exec` submodules (never re-exported
-publicly by `CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec`).
+budget `scratchMigrate` shared across `Migration.Exec` submodules.
 -/
 
 public section

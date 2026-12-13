@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Pedersen VSS: Completeness, Perfect Hiding, and Discrete-Log Witness Extraction
@@ -221,12 +221,6 @@ theorem coalitionViewDist_eq [Fintype F]
   let δ : Randomness params := interpCoeffs params I hI (β⁻¹ * Δ) 0
   have hδ : ∀ i : I, share params δ (β⁻¹ * Δ) i.val = 0 := fun i =>
     share_interpCoeffs params I hI (β⁻¹ * Δ) 0 i
-  let equiv :
-      (F × Randomness params × Randomness params) ≃ (F × Randomness params × Randomness params) :=
-    { toFun := fun (b₀, r_a, r_b) => (b₀ + β⁻¹ * Δ, r_a - β • δ, r_b + δ)
-      invFun := fun (b₀, r_a, r_b) => (b₀ - β⁻¹ * Δ, r_a + β • δ, r_b - δ)
-      left_inv := fun ⟨b₀, r_a, r_b⟩ => by ext <;> simp
-      right_inv := fun ⟨b₀, r_a, r_b⟩ => by ext <;> simp }
   have hmap : ∀ a : F,
       coalitionViewDist params g (β • g) I a =
         (PMF.uniformOfFintype (F × Randomness params × Randomness params)).map
@@ -237,9 +231,9 @@ theorem coalitionViewDist_eq [Fintype F]
     simp only [coalitionViewDist, dealDist, PMF.map_comp]
     rfl
   rw [hmap a₀, hmap a₁]
-  conv_lhs => rw [← PMF.uniformOfFintype_map_equiv equiv, PMF.map_comp]
-  congr 1
-  funext ⟨b₀, r_a, r_b⟩
+  relabel_uniform ← ((Equiv.addRight (β⁻¹ * Δ)).prodCongr
+    ((Equiv.subRight (β • δ)).prodCongr (Equiv.addRight δ))) with p
+  rcases p with ⟨b₀, r_a, r_b⟩
   change ({ commitments := commit params g (β • g) (r_a - β • δ) a₀ (r_b + δ) (b₀ + β⁻¹ * Δ)
             shares i := ⟨share params (r_a - β • δ) a₀ i.val,
               share params (r_b + δ) (b₀ + β⁻¹ * Δ) i.val⟩ } : Dealing F G I params.threshold) =

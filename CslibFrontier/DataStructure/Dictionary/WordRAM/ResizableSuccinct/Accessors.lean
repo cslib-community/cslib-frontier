@@ -7,34 +7,42 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Realization.RWConfined
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.BitSlice
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Compaction
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.DataStructure.StateTransition.ClientMap
-import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
-import CslibFrontier.Tactic.Fits
 
 /-!
-# `Memory.Prog` Bit-Slice and Dense Pair-Stream Primitives via `realize`
+# `Memory.Prog` Dense Pair-Stream Primitives via `realize`
 
 This module implements overflow-free `Memory.Prog` leaf accessors for the compacted epoch layout
-and certifies every primitive with `RealizesBounded .exact` (`¬ReadsWidth`) via `by realize`:
-* overflow-free bit-slice accessors (`readBitSliceGenProg`, `writeBitSliceGenProg`);
+over the generic bit-slice primitives in `BitPackedArrayProg.BitSlice` (`readBitSliceGenProg`,
+`writeBitSliceGenProg`), and certifies every primitive with `RealizesBounded .exact`
+(`¬ReadsWidth`) via `by realize`:
 * dense `(quotient, value)` pair-stream accessors (`readCompQuotGenProg`, `writeCompQuotGenProg`,
   `readCompValGenProg`, `writeCompValGenProg`).
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.readBitSliceGenProg`,
-  `writeBitSliceGenProg`: bit-slice primitives.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.packedOffsetProg`,
+  `compQOffsetProg`, `advanceBitOffsetProg`: overflow-free word-and-bit offset `Memory.Prog`
+  helpers.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct.readCompQuotGenProg`,
   `writeCompQuotGenProg`, `readCompValGenProg`, `writeCompValGenProg`: dense item stream
   `Memory.Prog` primitives.
 
 ## Main results
 
-* `realizesBounded_readBitSliceGen`, `realizesBounded_writeBitSliceGen`,
-  `realizesBounded_readCompQuotGen`, `realizesBounded_writeCompQuotGen`,
+* `compQOffsetProg_eq_pure`, `advanceBitOffsetProg_eq_pure`: direct pure-value equations for the
+  offset helpers.
+* `realizesBounded_readCompQuotGen`, `realizesBounded_writeCompQuotGen`,
   `realizesBounded_readCompValGen`, `realizesBounded_writeCompValGen`: parameter-free
   `RealizesBounded .exact` certificates.
+* `rwConfined_compQOffsetProg`, `rwConfined_advanceBitOffsetProg`,
+  `rwConfined_readCompQuotGenProg`, `rwConfined_writeCompQuotGenProg`,
+  `rwConfined_readCompValGenProg`, `rwConfined_writeCompValGenProg`: `Memory.RWConfined` frame
+  certificates.
 
 ## References
 
@@ -100,283 +108,45 @@ attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_ru
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
 
-/-! ## Section 2: Overflow-Free Bit-Slice and Packed-Array Primitives -/
-
-/-- Compute `min a b` in `Memory.Prog`. -/
-private def minWidthProg : ℕ × ℕ → Memory.Prog ℕ
-  | (a, b) => if a < b then pure a else pure b
-
-@[simp] private theorem clientResult_minWidthProg (a b : ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (minWidthProg (a, b)) = min a b := by
-  dsimp only [minWidthProg]
-  by_cases h : a < b
-  · rw [ite_eq_left h, Nat.min_eq_left h.le]; rfl
-  · rw [ite_eq_right h, Nat.min_eq_right (Nat.le_of_not_lt h)]; rfl
-
-private theorem clientState_minWidthProg (p : ℕ × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientState s (minWidthProg p) = s := by
-  rcases p with ⟨a, b⟩; dsimp only [minWidthProg]; split_ifs <;> rfl
-
-@[simp] private theorem runClient_state_minWidthProg (p : ℕ × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (minWidthProg p)) = s :=
-  clientState_minWidthProg p s
-
-@[simp] private theorem memoryCost_minWidthProg (p : ℕ × ℕ) (s : Memory.State) :
-    memoryCost (minWidthProg p) s = 0 := by
-  rcases p with ⟨a, b⟩; dsimp only [minWidthProg]; split_ifs <;> rfl
-
-/-- Precondition for `minWidthProg`. -/
-private def MinWidthPre (_w : ℕ) (_p : ℕ × ℕ) (_s : Memory.State) : Prop := True
-
-private theorem realizesBounded_minWidth :
-    RealizesBounded .exact minWidthProg
-      (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := ℕ))
-      MinWidthPre (fun _ _ => 0) := by
-  realize
-
-/-- Compute `2 ^ k₀ - 1` overflow-free for all `k₀ ≤ w` (`0 < w`). -/
-private def maskOfWidthProg (k₀ : ℕ) : Memory.Prog ℕ :=
-  if k₀ = 0 then pure 0
-  else do
-    let half := 1 <<< (k₀ - 1)
-    pure (half + (half - 1))
-
-@[simp] private theorem clientResult_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (maskOfWidthProg k₀) = 2 ^ k₀ - 1 := by
-  dsimp only [maskOfWidthProg]
-  by_cases hk : k₀ = 0
-  · subst hk; rfl
-  · rw [ite_eq_right hk]
-    exact Nat.two_pow_pred_add_sub_one (Nat.pos_of_ne_zero hk)
-
-private theorem clientState_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientState s (maskOfWidthProg k₀) = s := by
-  dsimp only [maskOfWidthProg]; split_ifs <;> rfl
-
-@[simp] private theorem runClient_state_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (maskOfWidthProg k₀)) = s :=
-  clientState_maskOfWidthProg k₀ s
-
-@[simp] private theorem memoryCost_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
-    memoryCost (maskOfWidthProg k₀) s = 0 := by
-  dsimp only [maskOfWidthProg]; split_ifs <;> rfl
-
-/-- Precondition for `maskOfWidthProg`. -/
-private def MaskOfWidthPre (w k₀ : ℕ) (_s : Memory.State) : Prop :=
-  0 < w ∧ k₀ ≤ w
-
-private theorem realizesBounded_maskOfWidth :
-    RealizesBounded .exact maskOfWidthProg
-      (WordEncoding.encode (α := ℕ)) (WordEncoding.encode (α := ℕ))
-      MaskOfWidthPre (fun _ _ => 0) := by
-  realize
-  all_goals obtain ⟨hw, hk⟩ := h
-  all_goals try omega
-  all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
-  all_goals fits
-
-/-- Read a `k`-bit slice starting at `(base + wOff, bOff)` in `Memory.Prog`. -/
-def readBitSliceGenProg : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ) → Memory.Prog ℕ
-  | ((base, (wOff, bOff)), (k, wVal)) => do
-    let rem ← pure (wVal - bOff)
-    let k₀ ← minWidthProg (k, rem)
-    let mask₀ ← maskOfWidthProg k₀
-    let word₀ ← Memory.read (base + wOff)
-    let word₁ ← Memory.read (base + wOff + 1)
-    let low := (word₀ >>> bOff) &&& mask₀
-    let high := word₁ &&& ((1 <<< (k - k₀)) - 1)
-    pure (low ^^^ (high <<< k₀))
-
-@[simp] theorem clientResult_readBitSliceGenProg (base wOff bOff k w : ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (readBitSliceGenProg ((base, (wOff, bOff)), (k, w))) =
-      readBitSlice base wOff bOff k w s.mem := by
-  simp [readBitSliceGenProg, readBitSlice, Nat.shiftLeft_eq]
-
-theorem clientState_readBitSliceGenProg (d : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) (s : Memory.State) :
-    (Memory.spec 0).clientState s (readBitSliceGenProg d) = s := by
-  rcases d with ⟨⟨base, ⟨wOff, bOff⟩⟩, ⟨k, wVal⟩⟩
-  unfold StateTransitionSpec.clientState
-  simp [readBitSliceGenProg]
-
 @[simp] theorem runClient_state_readBitSliceGenProg
     (d : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) (s : Memory.State) :
     runClientState ((Memory.spec 0).runClient s (readBitSliceGenProg d)) = s :=
   clientState_readBitSliceGenProg d s
 
-@[simp] theorem memoryCost_readBitSliceGenProg (d : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) (s : Memory.State) :
-    memoryCost (readBitSliceGenProg d) s = 2 := by
-  rcases d with ⟨⟨base, ⟨wOff, bOff⟩⟩, ⟨k, wVal⟩⟩
-  simp [readBitSliceGenProg]
-
-/-- Precondition for `readBitSliceGenProg`. -/
-@[expose] def ReadBitSlicePre (w : ℕ) : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ) → Memory.State → Prop
-  | ((base, (wOff, bOff)), (k, wVal)), s =>
-    0 < w ∧ w = wVal ∧ k ≤ w ∧ bOff < w ∧ base + wOff + 1 < s.frontier
-
-theorem realizesBounded_readBitSliceGen :
-    RealizesBounded .exact readBitSliceGenProg
-      (WordEncoding.encode (α := (ℕ × (ℕ × ℕ)) × (ℕ × ℕ))) (WordEncoding.encode (α := ℕ))
-      ReadBitSlicePre (fun _ _ => 0) := by
-  have hmin := realizesBounded_minWidth
-  have hmask := realizesBounded_maskOfWidth
-  realize
-  all_goals (
-    rcases d with ⟨⟨base, ⟨wOff, bOff⟩⟩, ⟨k, wVal⟩⟩
-    obtain ⟨hw, hwVal, hkw, hbOff, hfr⟩ := h
-    subst hwVal
-    simp only [StateTransitionSpec.clientState, clientResult_minWidthProg,
-      runClient_state_minWidthProg, clientResult_maskOfWidthProg,
-      runClient_state_maskOfWidthProg] at *
-    have hk0_le : min k (w - bOff) ≤ k := Nat.min_le_left _ _
-    have hk0_le_w : min k (w - bOff) ≤ w := hk0_le.trans hkw
-    have hk1_lt : k - min k (w - bOff) < w := by
-      by_cases hlt : k ≤ w - bOff
-      · rw [Nat.min_eq_left hlt]; omega
-      · rw [Nat.min_eq_right (by omega)]; omega)
-  all_goals try exact trivial
-  all_goals try exact ⟨hw, hk0_le_w⟩
-  all_goals try omega
-  all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
-  all_goals fits [hmem.frontier_fits]
-
-/-- Write the low `k₀`-bit portion of `val` into `base + wOff` at bit offset `bOff`. -/
-private def writeBitSliceLowProg : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
-  | (((base, wOff), (bOff, mask₀)), val) => do
-    let word₀ ← Memory.read (base + wOff)
-    let old₀ := (word₀ >>> bOff) &&& mask₀
-    let val₀ := val &&& mask₀
-    Memory.write (base + wOff) (word₀ ^^^ ((old₀ ^^^ val₀) <<< bOff))
-
-private def WriteBitSliceLowPre (w : ℕ) : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ → Memory.State → Prop
-  | (((base, wOff), (bOff, mask₀)), _val), s =>
-    ∃ k₀, mask₀ = 2 ^ k₀ - 1 ∧ bOff < w ∧ bOff + k₀ ≤ w ∧ base + wOff < s.frontier
-
-private theorem realizesBounded_writeBitSliceLow :
-    RealizesBounded .exact writeBitSliceLowProg
-      (WordEncoding.encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)) (WordEncoding.encode (α := Unit))
-      WriteBitSliceLowPre (fun _ _ => 0) := by
-  realize
-  all_goals (
-    rcases d with ⟨⟨⟨base, wOff⟩, ⟨bOff, mask₀⟩⟩, val⟩
-    obtain ⟨k₀, rfl, hbOff, hbk, hfr⟩ := h
-    dsimp only at *)
-  all_goals fits [hmem.frontier_fits]
-
-/-- Write the high `k₁`-bit portion of `val >>> k₀` into `base + wOff + 1` at bit offset `0`. -/
-private def writeBitSliceHighProg : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
-  | (((base, wOff), (k₀, k₁)), val) => do
-    let mask₁ := (1 <<< k₁) - 1
-    let word₁ ← Memory.read (base + wOff + 1)
-    let old₁ := word₁ &&& mask₁
-    let val₁ := (val >>> k₀) &&& mask₁
-    Memory.write (base + wOff + 1) (word₁ ^^^ (old₁ ^^^ val₁))
-
-private def WriteBitSliceHighPre (w : ℕ) : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ → Memory.State → Prop
-  | (((base, wOff), (k₀, k₁)), _val), s =>
-    k₀ ≤ w ∧ k₁ < w ∧ base + wOff + 1 < s.frontier
-
-private theorem realizesBounded_writeBitSliceHigh :
-    RealizesBounded .exact writeBitSliceHighProg
-      (WordEncoding.encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)) (WordEncoding.encode (α := Unit))
-      WriteBitSliceHighPre (fun _ _ => 0) := by
-  realize
-  all_goals (
-    rcases d with ⟨⟨⟨base, wOff⟩, ⟨k₀, k₁⟩⟩, val⟩
-    obtain ⟨hk0, hk1, hfr⟩ := h
-    dsimp only at *)
-  all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
-  all_goals fits [hmem.frontier_fits]
-
-/-- Write `val` into the `k`-bit slice starting at `(base + wOff, bOff)` in `Memory.Prog`. -/
-def writeBitSliceGenProg : ((ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
-  | (((base, (wOff, bOff)), (k, wVal)), val) => do
-    let rem ← pure (wVal - bOff)
-    let k₀ ← minWidthProg (k, rem)
-    let mask₀ ← maskOfWidthProg k₀
-    writeBitSliceLowProg (((base, wOff), (bOff, mask₀)), val)
-    let k₁ ← pure (k - k₀)
-    writeBitSliceHighProg (((base, wOff), (k₀, k₁)), val)
-
-@[simp] theorem clientResult_writeBitSliceGenProg
-    (d : ((ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (writeBitSliceGenProg d) = () := by
-  rcases d with ⟨⟨⟨base, ⟨wOff, bOff⟩⟩, ⟨k, wVal⟩⟩, val⟩
-  simp [writeBitSliceGenProg, writeBitSliceLowProg, writeBitSliceHighProg]
-theorem clientState_writeBitSliceGenProg
-    (base wOff bOff k w val : ℕ) (s : Memory.State) :
-    (Memory.spec 0).clientState s (writeBitSliceGenProg (((base, (wOff, bOff)), (k, w)), val)) =
-      { mem := writeBitSlice base wOff bOff k w s.mem val, frontier := s.frontier } := by
-  unfold StateTransitionSpec.clientState
-  simp [writeBitSliceGenProg, writeBitSliceLowProg, writeBitSliceHighProg, writeBitSlice,
-    Nat.shiftLeft_eq]
 @[simp] theorem runClient_state_writeBitSliceGenProg
     (base wOff bOff k w val : ℕ) (s : Memory.State) :
     runClientState ((Memory.spec 0).runClient s
         (writeBitSliceGenProg (((base, (wOff, bOff)), (k, w)), val))) =
       { mem := writeBitSlice base wOff bOff k w s.mem val, frontier := s.frontier } :=
   clientState_writeBitSliceGenProg base wOff bOff k w val s
-@[simp] theorem memoryCost_writeBitSliceGenProg
-    (d : ((ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
-    memoryCost (writeBitSliceGenProg d) s = 4 := by
-  rcases d with ⟨⟨⟨base, ⟨wOff, bOff⟩⟩, ⟨k, wVal⟩⟩, val⟩
-  simp [writeBitSliceGenProg, writeBitSliceLowProg, writeBitSliceHighProg]
-/-- Precondition for `writeBitSliceGenProg`. -/
-@[expose] def WriteBitSlicePre (w : ℕ) : ((ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ → Memory.State → Prop
-  | (((base, (wOff, bOff)), (k, wVal)), _val), s =>
-    0 < w ∧ w = wVal ∧ k ≤ w ∧ bOff < w ∧ base + wOff + 1 < s.frontier
 
-theorem realizesBounded_writeBitSliceGen :
-    RealizesBounded .exact writeBitSliceGenProg
-      (WordEncoding.encode (α := ((ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ)) (WordEncoding.encode (α := Unit))
-      WriteBitSlicePre (fun _ _ => 0) := by
-  have hmin := realizesBounded_minWidth
-  have hmask := realizesBounded_maskOfWidth
-  have hlow := realizesBounded_writeBitSliceLow
-  have hhigh := realizesBounded_writeBitSliceHigh
-  realize
-  all_goals (
-    rcases d with ⟨⟨⟨base, ⟨wOff, bOff⟩⟩, ⟨k, wVal⟩⟩, val⟩
-    obtain ⟨hw, hwVal, hkw, hbOff, hfr⟩ := h
-    subst hwVal
-    simp only [StateTransitionSpec.clientState, clientResult_minWidthProg,
-      runClient_state_minWidthProg, clientResult_maskOfWidthProg,
-      runClient_state_maskOfWidthProg, writeBitSliceLowProg,
-      prog_runClient_state_bind, prog_runClient_state_read, prog_runClient_state_write] at *
-    have hk0_le : min k (w - bOff) ≤ k := Nat.min_le_left _ _
-    have hk0_le_w : min k (w - bOff) ≤ w := hk0_le.trans hkw
-    have hbk0 : bOff + min k (w - bOff) ≤ w := by
-      have := Nat.min_le_right k (w - bOff); omega
-    have hk1_lt : k - min k (w - bOff) < w := by
-      by_cases hlt : k ≤ w - bOff
-      · rw [Nat.min_eq_left hlt]; omega
-      · rw [Nat.min_eq_right (by omega)]; omega)
-  all_goals try exact trivial
-  all_goals try exact ⟨hw, hk0_le_w⟩
-  all_goals try exact ⟨min k (w - bOff), rfl, hbOff, hbk0, by omega⟩
-  all_goals try exact ⟨hk0_le_w, hk1_lt, hfr⟩
-  all_goals omega
+/-! ## Section 2: Overflow-Free Packed-Offset Helper -/
 
 /-- Compute `(wordOffset k wVal idx, bitOffset k wVal idx)` overflow-free in `Memory.Prog`. -/
-private def packedOffsetProg : (ℕ × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
+@[expose] def packedOffsetProg : (ℕ × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
   | ((k, wVal), idx) => do
     let prodMod := (idx % wVal) * k
     let wOff := (idx / wVal) * k + prodMod / wVal
     let bOff := prodMod % wVal
     pure (wOff, bOff)
 
-@[simp] private theorem clientResult_packedOffsetProg (k w idx : ℕ) (s : Memory.State) :
+/-- `packedOffsetProg` reduces purely to `(wordOffset k wVal idx, bitOffset k wVal idx)`. -/
+theorem packedOffsetProg_eq_pure (k wVal idx : ℕ) :
+    packedOffsetProg ((k, wVal), idx) = pure (wordOffset k wVal idx, bitOffset k wVal idx) := rfl
+
+@[simp] theorem clientResult_packedOffsetProg (k w idx : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (packedOffsetProg ((k, w), idx)) =
       (wordOffset k w idx, bitOffset k w idx) := by rfl
 
-private theorem clientState_packedOffsetProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
+theorem clientState_packedOffsetProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (packedOffsetProg d) = s := by
   rcases d with ⟨⟨k, wVal⟩, idx⟩; rfl
 
-@[simp] private theorem runClient_state_packedOffsetProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
+@[simp] theorem runClient_state_packedOffsetProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     runClientState ((Memory.spec 0).runClient s (packedOffsetProg d)) = s :=
   clientState_packedOffsetProg d s
 
-@[simp] private theorem memoryCost_packedOffsetProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
+@[simp] theorem memoryCost_packedOffsetProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (packedOffsetProg d) s = 0 := by
   rcases d with ⟨⟨k, wVal⟩, idx⟩; rfl
 
@@ -403,12 +173,18 @@ private theorem realizesBounded_packedOffset :
 /-! ## Section 3: Dense `(quotient, value)` Pair-Stream `Memory.Prog` Primitives -/
 
 /-- Compute `(wOffQ q_bits v_bits wVal d, bOffQ q_bits v_bits wVal d)` overflow-free. -/
-def compQOffsetProg : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
+@[expose] def compQOffsetProg : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
   | (((q_bits, v_bits), wVal), d) => do
     let wbQ ← packedOffsetProg ((q_bits, wVal), d)
     let wbV ← packedOffsetProg ((v_bits, wVal), d)
     let bsum := wbQ.2 + wbV.2
     pure (wbQ.1 + wbV.1 + bsum / wVal, bsum % wVal)
+
+/-- `compQOffsetProg` reduces purely to `(wOffQ q_bits v_bits w d, bOffQ q_bits v_bits w d)`. -/
+theorem compQOffsetProg_eq_pure (q_bits v_bits w d : ℕ) :
+    compQOffsetProg (((q_bits, v_bits), w), d) =
+      pure (wOffQ q_bits v_bits w d, bOffQ q_bits v_bits w d) := by
+  simp [compQOffsetProg, packedOffsetProg_eq_pure, wOffQ, bOffQ]
 
 @[simp] theorem clientResult_compQOffsetProg (q_bits v_bits w d : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (compQOffsetProg (((q_bits, v_bits), w), d)) =
@@ -464,10 +240,16 @@ theorem realizesBounded_compQOffset :
 
 /-- Advance a word-and-bit offset `(wOff, bOff)` by `delta` bits on a `wVal`-bit machine;
 every intermediate and output value fits in `wVal` bits under `AdvanceBitOffsetPre`. -/
-def advanceBitOffsetProg : (ℕ × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
+@[expose] def advanceBitOffsetProg : (ℕ × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | ((wOff, bOff), (delta, wVal)) =>
     let bsum := bOff + delta
     pure (wOff + bsum / wVal, bsum % wVal)
+
+/-- `advanceBitOffsetProg` reduces purely to
+`(wOff + (bOff + delta) / wVal, (bOff + delta) % wVal)`. -/
+theorem advanceBitOffsetProg_eq_pure (wOff bOff delta wVal : ℕ) :
+    advanceBitOffsetProg ((wOff, bOff), (delta, wVal)) =
+      pure (wOff + (bOff + delta) / wVal, (bOff + delta) % wVal) := rfl
 
 @[simp] theorem clientResult_advanceBitOffsetProg (wOff bOff delta wVal : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (advanceBitOffsetProg ((wOff, bOff), (delta, wVal))) =
@@ -512,28 +294,34 @@ theorem realizesBounded_advanceBitOffset :
     | exact lt_of_lt_of_le (Nat.add_lt_add_of_lt_of_le hb hd) (by omega)
 
 /-- Compute `(wOffV q_bits v_bits wVal d, bOffV q_bits v_bits wVal d)` overflow-free. -/
-private def compVOffsetProg : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
+@[expose] def compVOffsetProg : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
   | (((q_bits, v_bits), wVal), d) => do
     let wb ← compQOffsetProg (((q_bits, v_bits), wVal), d)
     advanceBitOffsetProg (wb, (q_bits, wVal))
 
-@[simp] private theorem clientResult_compVOffsetProg (q_bits v_bits w d : ℕ) (s : Memory.State) :
+/-- `compVOffsetProg` reduces purely to `(wOffV q_bits v_bits w d, bOffV q_bits v_bits w d)`. -/
+theorem compVOffsetProg_eq_pure (q_bits v_bits w d : ℕ) :
+    compVOffsetProg (((q_bits, v_bits), w), d) =
+      pure (wOffV q_bits v_bits w d, bOffV q_bits v_bits w d) := by
+  simp [compVOffsetProg, compQOffsetProg_eq_pure, advanceBitOffsetProg_eq_pure, wOffV, bOffV]
+
+@[simp] theorem clientResult_compVOffsetProg (q_bits v_bits w d : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (compVOffsetProg (((q_bits, v_bits), w), d)) =
       (wOffV q_bits v_bits w d, bOffV q_bits v_bits w d) := by
   simp [compVOffsetProg, wOffV, bOffV]
 
-private theorem clientState_compVOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
+theorem clientState_compVOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (compVOffsetProg d) = s := by
   rcases d with ⟨⟨⟨q_bits, v_bits⟩, wVal⟩, idx⟩
   unfold StateTransitionSpec.clientState
   simp [compVOffsetProg]
 
-@[simp] private theorem runClient_state_compVOffsetProg
+@[simp] theorem runClient_state_compVOffsetProg
     (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     runClientState ((Memory.spec 0).runClient s (compVOffsetProg d)) = s :=
   clientState_compVOffsetProg d s
 
-@[simp] private theorem memoryCost_compVOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
+@[simp] theorem memoryCost_compVOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (compVOffsetProg d) s = 0 := by
   rcases d with ⟨⟨⟨q_bits, v_bits⟩, wVal⟩, idx⟩
   simp [compVOffsetProg]
@@ -577,7 +365,7 @@ private theorem realizesBounded_compVOffset :
     metaBase + offCompItems U w N ≤ s.frontier
 
 /-- Read `compQuotAt itemBase U V w N m_items s.mem d` in `Memory.Prog`. -/
-def readCompQuotGenProg : (CompParams × ℕ) × ℕ → Memory.Prog ℕ
+@[expose] def readCompQuotGenProg : (CompParams × ℕ) × ℕ → Memory.Prog ℕ
   | ((cp, itemBase), d) => do
     let q_bits ← pure (cpQuotBits cp)
     let v_bits ← pure (cpValBits cp)
@@ -625,7 +413,7 @@ theorem realizesBounded_readCompQuotGen :
   exact ⟨hw, rfl, hq, bOffQ_lt hw, by omega⟩
 
 /-- Write `q` into `compQuotAt` at dense index `d` in `Memory.Prog`. -/
-def writeCompQuotGenProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog Unit
+@[expose] def writeCompQuotGenProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog Unit
   | (((cp, itemBase), d), q) => do
     let q_bits ← pure (cpQuotBits cp)
     let v_bits ← pure (cpValBits cp)
@@ -677,7 +465,7 @@ theorem realizesBounded_writeCompQuotGen :
   exact ⟨hw, rfl, hq, bOffQ_lt hw, by omega⟩
 
 /-- Read `compValAt itemBase U V w N m_items s.mem d` in `Memory.Prog`. -/
-def readCompValGenProg : (CompParams × ℕ) × ℕ → Memory.Prog ℕ
+@[expose] def readCompValGenProg : (CompParams × ℕ) × ℕ → Memory.Prog ℕ
   | ((cp, itemBase), d) => do
     let q_bits ← pure (cpQuotBits cp)
     let v_bits ← pure (cpValBits cp)
@@ -727,7 +515,7 @@ theorem realizesBounded_readCompValGen :
   exact ⟨hw, rfl, hv, bOffV_lt hw, by omega⟩
 
 /-- Write `v` into `compValAt` at dense index `d` in `Memory.Prog`. -/
-def writeCompValGenProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog Unit
+@[expose] def writeCompValGenProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog Unit
   | (((cp, itemBase), d), v) => do
     let q_bits ← pure (cpQuotBits cp)
     let v_bits ← pure (cpValBits cp)
@@ -790,58 +578,6 @@ private theorem validHistory_pureProg {α β : Type} {w : ℕ} {s : Memory.State
   change (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (p.bind q))
   rw [validHistory_bind, clientResult_width, clientState_width, hp_s]
   exact ⟨hp_v, hq⟩
-
-/-- `readBitSliceGenProg` has a valid history whenever both accessed words lie below
-`s.frontier`. -/
-theorem validHistory_readBitSliceGen {w base wOff bOff k wVal : ℕ} {s : Memory.State}
-    (hfr : base + wOff + 1 < s.frontier) :
-    (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s
-        (readBitSliceGenProg ((base, (wOff, bOff)), (k, wVal)))) := by
-  unfold readBitSliceGenProg; simp only [pure_bind]
-  refine validHistory_pureProg (by dsimp only [minWidthProg]; split_ifs <;> trivial)
-    (clientState_minWidthProg _ _) ?_
-  refine validHistory_pureProg (by dsimp only [maskOfWidthProg]; split_ifs <;> trivial)
-    (clientState_maskOfWidthProg _ _) ?_
-  change base + wOff < s.frontier ∧ base + wOff + 1 < s.frontier ∧ True
-  exact ⟨by omega, hfr, trivial⟩
-
-theorem validHistory_writeBitSliceGen {w : ℕ} {d : ((ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ}
-    {s : Memory.State} (hwf : Memory.WellFormed w s) (h : WriteBitSlicePre w d s) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeBitSliceGenProg d)) := by
-  rcases d with ⟨⟨⟨base, ⟨wOff, bOff⟩⟩, ⟨k, wVal⟩⟩, val⟩
-  obtain ⟨_hw, rfl, hkw, hbOff, hfr⟩ := h
-  unfold writeBitSliceGenProg; simp only [pure_bind]
-  refine validHistory_pureProg (by dsimp only [minWidthProg]; split_ifs <;> trivial)
-    (clientState_minWidthProg _ _) ?_
-  rw [clientResult_minWidthProg]
-  refine validHistory_pureProg (by dsimp only [maskOfWidthProg]; split_ifs <;> trivial)
-    (clientState_maskOfWidthProg _ _) ?_
-  rw [clientResult_maskOfWidthProg]
-  set k₀ := min k (w - bOff)
-  have hk0_le : k₀ ≤ k := Nat.min_le_left _ _
-  have hbk0 : bOff + k₀ ≤ w := by have := Nat.min_le_right k (w - bOff); omega
-  have hk1_lt : k - k₀ < w := by
-    by_cases hlt : k ≤ w - bOff
-    · dsimp only [k₀]; rw [Nat.min_eq_left hlt]; omega
-    · dsimp only [k₀]; rw [Nat.min_eq_right (by omega)]; omega
-  have hv_low : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-      (writeBitSliceLowProg (((base, wOff), (bOff, 2 ^ k₀ - 1)), val))) := by
-    change base + wOff < s.frontier ∧ (base + wOff < s.frontier ∧ Fits w _) ∧ True
-    exact ⟨by omega, ⟨by omega, by fits⟩, trivial⟩
-  change (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-    ((writeBitSliceLowProg (((base, wOff), (bOff, 2 ^ k₀ - 1)), val)).bind fun _ =>
-      writeBitSliceHighProg (((base, wOff), (k₀, k - k₀)), val)))
-  rw [validHistory_bind]
-  refine ⟨hv_low, ?_⟩
-  set s₁ := (Memory.spec w).clientState s
-    (writeBitSliceLowProg (((base, wOff), (bOff, 2 ^ k₀ - 1)), val))
-  have hwf₁ : Memory.WellFormed w s₁ := by
-    dsimp only [s₁]; rw [← (Memory.spec w).run_runClient]; exact hwf.run hv_low
-  have hfr₁ : s₁.frontier = s.frontier := by
-    dsimp only [s₁]; rw [clientState_width]; rfl
-  change base + wOff + 1 < s₁.frontier ∧ (base + wOff + 1 < s₁.frontier ∧ Fits w _) ∧ True
-  exact ⟨by omega, ⟨by omega, by fits⟩, trivial⟩
 
 /-- `compQOffsetProg` issues no memory operations and therefore has a valid history. -/
 theorem validHistory_compQOffset (w : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
@@ -911,5 +647,100 @@ theorem validHistory_writeCompValGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ)
     wOffV_add_one_lt_packedWords hw hidx
   exact validHistory_writeBitSliceGen hwf ⟨hw, rfl, Nat.clog_le_of_le_pow hV, bOffV_lt hw,
     by omega⟩
+
+/-- Allocation-free read/write confinement for `compQOffsetProg` (pure arithmetic, zero ops). -/
+theorem rwConfined_compQOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) {R W : Set ℕ} {s : Memory.State} :
+    Memory.RWConfined R W s (compQOffsetProg d) := by
+  rcases d with ⟨⟨⟨q_bits, v_bits⟩, wVal⟩, idx⟩
+  unfold compQOffsetProg packedOffsetProg
+  simp only [pure_bind]
+  exact Memory.RWConfined.pure _
+
+/-- Allocation-free read/write confinement for `advanceBitOffsetProg` (pure, zero ops). -/
+theorem rwConfined_advanceBitOffsetProg (d : (ℕ × ℕ) × (ℕ × ℕ)) {R W : Set ℕ}
+    {s : Memory.State} :
+    Memory.RWConfined R W s (advanceBitOffsetProg d) := by
+  rcases d with ⟨⟨wOff, bOff⟩, ⟨delta, wVal⟩⟩
+  unfold advanceBitOffsetProg
+  exact Memory.RWConfined.pure _
+
+/-- Allocation-free read/write confinement for `compVOffsetProg` (pure, zero ops). -/
+theorem rwConfined_compVOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) {R W : Set ℕ} {s : Memory.State} :
+    Memory.RWConfined R W s (compVOffsetProg d) := by
+  rcases d with ⟨⟨⟨q_bits, v_bits⟩, wVal⟩, idx⟩
+  rw [compVOffsetProg_eq_pure]
+  exact Memory.RWConfined.pure _
+
+/-- Read confinement for `readCompQuotGenProg` on
+`Set.Ico itemBase (itemBase + compactedItemWords U V w N m_items)` with empty write frame. -/
+theorem rwConfined_readCompQuotGenProg {U V w N m_items itemBase d : ℕ} {R : Set ℕ}
+    {s : Memory.State} (hw : 0 < w) (hd : d < m_items)
+    (hR : Set.Ico itemBase (itemBase + compactedItemWords U V w N m_items) ⊆ R) :
+    Memory.RWConfined R ∅ s (readCompQuotGenProg ((mkCompParams U V w N, itemBase), d)) := by
+  have hlt : wOffQ (quotientBits U N) (valBits V) w d + 1 < compactedItemWords U V w N m_items :=
+    wOffQ_add_one_lt_packedWords hw hd
+  have h0 : itemBase + wOffQ (quotientBits U N) (valBits V) w d ∈ R := hR ⟨by omega, by omega⟩
+  have h1 : itemBase + wOffQ (quotientBits U N) (valBits V) w d + 1 ∈ R := hR ⟨by omega, by omega⟩
+  unfold readCompQuotGenProg
+  simp only [pure_bind, cpQuotBits_mk, cpValBits_mk, cpW_mk]
+  refine Memory.RWConfined.bind_same (rwConfined_compQOffsetProg _) ?_
+  rw [clientState_compQOffsetProg, clientResult_compQOffsetProg]
+  exact rwConfined_readBitSliceGenProg h0 h1
+
+/-- Read/write confinement for `writeCompQuotGenProg` on
+`Set.Ico itemBase (itemBase + compactedItemWords U V w N m_items)`. -/
+theorem rwConfined_writeCompQuotGenProg {U V w N m_items itemBase d q : ℕ} {R W : Set ℕ}
+    {s : Memory.State} (hw : 0 < w) (hd : d < m_items)
+    (hR : Set.Ico itemBase (itemBase + compactedItemWords U V w N m_items) ⊆ R)
+    (hW : Set.Ico itemBase (itemBase + compactedItemWords U V w N m_items) ⊆ W) :
+    Memory.RWConfined R W s
+      (writeCompQuotGenProg (((mkCompParams U V w N, itemBase), d), q)) := by
+  have hlt : wOffQ (quotientBits U N) (valBits V) w d + 1 < compactedItemWords U V w N m_items :=
+    wOffQ_add_one_lt_packedWords hw hd
+  have h0R : itemBase + wOffQ (quotientBits U N) (valBits V) w d ∈ R := hR ⟨by omega, by omega⟩
+  have h1R : itemBase + wOffQ (quotientBits U N) (valBits V) w d + 1 ∈ R := hR ⟨by omega, by omega⟩
+  have h0W : itemBase + wOffQ (quotientBits U N) (valBits V) w d ∈ W := hW ⟨by omega, by omega⟩
+  have h1W : itemBase + wOffQ (quotientBits U N) (valBits V) w d + 1 ∈ W := hW ⟨by omega, by omega⟩
+  unfold writeCompQuotGenProg
+  simp only [pure_bind, cpQuotBits_mk, cpValBits_mk, cpW_mk]
+  refine Memory.RWConfined.bind_same (rwConfined_compQOffsetProg _) ?_
+  rw [clientState_compQOffsetProg, clientResult_compQOffsetProg]
+  exact rwConfined_writeBitSliceGenProg h0R h1R h0W h1W
+
+/-- Read confinement for `readCompValGenProg` on
+`Set.Ico itemBase (itemBase + compactedItemWords U V w N m_items)` with empty write frame. -/
+theorem rwConfined_readCompValGenProg {U V w N m_items itemBase d : ℕ} {R : Set ℕ}
+    {s : Memory.State} (hw : 0 < w) (hd : d < m_items)
+    (hR : Set.Ico itemBase (itemBase + compactedItemWords U V w N m_items) ⊆ R) :
+    Memory.RWConfined R ∅ s (readCompValGenProg ((mkCompParams U V w N, itemBase), d)) := by
+  have hlt : wOffV (quotientBits U N) (valBits V) w d + 1 < compactedItemWords U V w N m_items :=
+    wOffV_add_one_lt_packedWords hw hd
+  have h0 : itemBase + wOffV (quotientBits U N) (valBits V) w d ∈ R := hR ⟨by omega, by omega⟩
+  have h1 : itemBase + wOffV (quotientBits U N) (valBits V) w d + 1 ∈ R := hR ⟨by omega, by omega⟩
+  unfold readCompValGenProg
+  simp only [pure_bind, cpQuotBits_mk, cpValBits_mk, cpW_mk]
+  refine Memory.RWConfined.bind_same (rwConfined_compVOffsetProg _) ?_
+  rw [clientState_compVOffsetProg, clientResult_compVOffsetProg]
+  exact rwConfined_readBitSliceGenProg h0 h1
+
+/-- Read/write confinement for `writeCompValGenProg` on
+`Set.Ico itemBase (itemBase + compactedItemWords U V w N m_items)`. -/
+theorem rwConfined_writeCompValGenProg {U V w N m_items itemBase d v : ℕ} {R W : Set ℕ}
+    {s : Memory.State} (hw : 0 < w) (hd : d < m_items)
+    (hR : Set.Ico itemBase (itemBase + compactedItemWords U V w N m_items) ⊆ R)
+    (hW : Set.Ico itemBase (itemBase + compactedItemWords U V w N m_items) ⊆ W) :
+    Memory.RWConfined R W s
+      (writeCompValGenProg (((mkCompParams U V w N, itemBase), d), v)) := by
+  have hlt : wOffV (quotientBits U N) (valBits V) w d + 1 < compactedItemWords U V w N m_items :=
+    wOffV_add_one_lt_packedWords hw hd
+  have h0R : itemBase + wOffV (quotientBits U N) (valBits V) w d ∈ R := hR ⟨by omega, by omega⟩
+  have h1R : itemBase + wOffV (quotientBits U N) (valBits V) w d + 1 ∈ R := hR ⟨by omega, by omega⟩
+  have h0W : itemBase + wOffV (quotientBits U N) (valBits V) w d ∈ W := hW ⟨by omega, by omega⟩
+  have h1W : itemBase + wOffV (quotientBits U N) (valBits V) w d + 1 ∈ W := hW ⟨by omega, by omega⟩
+  unfold writeCompValGenProg
+  simp only [pure_bind, cpQuotBits_mk, cpValBits_mk, cpW_mk]
+  refine Memory.RWConfined.bind_same (rwConfined_compVOffsetProg _) ?_
+  rw [clientState_compVOffsetProg, clientResult_compVOffsetProg]
+  exact rwConfined_writeBitSliceGenProg h0R h1R h0W h1W
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

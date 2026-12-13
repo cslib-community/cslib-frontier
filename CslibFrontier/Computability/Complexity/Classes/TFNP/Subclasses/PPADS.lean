@@ -129,7 +129,7 @@ theorem sinkOfLineRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ}
     (hS : ComputableInPolyTime S (encProd enc encBits) encBits) :
     sinkOfLineRel n P S ∈ FNP enc := by
   obtain ⟨p, hp⟩ := (polyBounded hn).exists_polynomial
-  exact ⟨⟨p, fun a _ h => h.1 ▸ hp a⟩,
+  exact mem_FNP.2 ⟨⟨p, fun a _ h => h.1 ▸ hp a⟩,
     fun x => decide (x.2.length = n x.1 ∧ hasOut n P S x.1 x.2 = false ∧
       (x.2 = zeroVertex (n x.1) ∨ hasIn n P S x.1 x.2 = true)),
     by fun_prop, fun _ _ => by simp [sinkOfLineRel]⟩

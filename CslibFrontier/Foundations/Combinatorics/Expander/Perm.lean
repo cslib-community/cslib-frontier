@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
 
@@ -107,9 +108,7 @@ private theorem card_filter_symm_apply_notMem [DecidableEq V] (τ : Equiv.Perm V
   have h : #{v ∈ S | τ.symm v ∈ S} = #{v ∈ S | τ v ∈ S} := by
     refine card_equiv τ.symm fun v => ?_
     simp only [mem_filter, Equiv.apply_symm_apply, and_comm]
-  have h₁ := card_filter_add_card_filter_not (s := S) fun v ↦ τ.symm v ∈ S
-  have h₂ := card_filter_add_card_filter_not (s := S) fun v ↦ τ v ∈ S
-  omega
+  rw [card_filter_not, card_filter_not, h]
 
 variable [Fintype V] [DecidableEq V] [Fintype K]
 

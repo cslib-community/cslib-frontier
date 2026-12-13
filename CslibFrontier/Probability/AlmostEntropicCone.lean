@@ -10,7 +10,9 @@ public import CslibFrontier.Probability.NonShannon
 public import Mathlib.Algebra.Module.LinearMap.Defs
 public import Mathlib.Analysis.Convex.Basic
 import CslibFrontier.Probability.Entropy.Fano
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Topology.Algebra.Module.FiniteDimension
 
@@ -33,6 +35,9 @@ This module builds directly on `CslibFrontier/Probability/NonShannon.lean` in na
    - `almostEntropicCone_zero_mem`, `almostEntropicCone_add_mem`, `almostEntropicCone_smul_mem`,
      `convex_almostEntropicCone`: `AlmostEntropicCone n` contains `0` and is closed under vector
      addition and nonnegative real scalar multiplication, and is therefore a closed convex cone.
+   - `IsPolymatroid.comp_image_perm`, `entropicRegion_perm_mem`, `almostEntropicCone_perm_mem`:
+     `IsPolymatroid`, `EntropicRegion n`, and `AlmostEntropicCone n` are closed under coordinate
+     permutations `S ↦ h (S.image φ)`.
 
 2. **Non-polyhedrality for all `n ≥ 4`** ([Matus2007], paywalled; consulted via
    [DoughertyFreilingZeger2011], `arXiv:1104.3602v1`, §IX, p. 20, and [MatusCsirmaz2016],
@@ -284,6 +289,65 @@ theorem convex_almostEntropicCone (n : ℕ) : Convex ℝ (AlmostEntropicCone n) 
     almostEntropicCone_add_mem (almostEntropicCone_smul_mem ha hx)
       (almostEntropicCone_smul_mem hb hy)
 
+/-- Coordinate permutation preserves Shannon polymatroids: if `h` is a polymatroid and
+`φ : Equiv.Perm (Fin n)`, then `S ↦ h (S.image φ)` is also a polymatroid. -/
+theorem IsPolymatroid.comp_image_perm {n : ℕ} {h : Finset (Fin n) → ℝ} (hh : IsPolymatroid h)
+    (φ : Equiv.Perm (Fin n)) :
+    IsPolymatroid (fun S : Finset (Fin n) => h (S.image φ)) where
+  empty_eq := by simp [hh.empty_eq]
+  mono hST := hh.mono (Finset.image_subset_image hST)
+  submod S T := by
+    rw [Finset.image_union, Finset.image_inter _ _ φ.injective]
+    exact hh.submod _ _
+
+/-- `EntropicRegion n` is closed under coordinate permutations `S ↦ h (S.image φ)`. -/
+theorem entropicRegion_perm_mem {n : ℕ} (φ : Equiv.Perm (Fin n))
+    {h : Finset (Fin n) → ℝ} (hh : h ∈ EntropicRegion n) :
+    (fun S : Finset (Fin n) => h (S.image φ)) ∈ EntropicRegion n := by
+  rcases hh with ⟨α, hfin, P, rfl⟩
+  let Q : PMF (∀ i : Fin n, α (φ i)) := P.map fun x i => x (φ i)
+  refine ⟨fun i => α (φ i), fun i => hfin (φ i), Q, ?_⟩
+  funext S
+  let e : (∀ i : ↥S, α (φ i.val)) → (∀ j : ↥(S.image φ), α j.val) := fun y j =>
+    cast (congrArg α (φ.apply_symm_apply j.val))
+      (y ⟨φ.symm j.val, by
+        rcases Finset.mem_image.mp j.property with ⟨a, ha, hae⟩
+        rwa [← hae, φ.symm_apply_apply]⟩)
+  have he : Function.Injective e := fun y₁ y₂ hy => funext fun ⟨i, hi⟩ => by
+    have hj := congrFun hy ⟨φ i, Finset.mem_image_of_mem φ hi⟩
+    have hraw := (Equiv.cast (congrArg α (φ.apply_symm_apply (φ i)))).injective hj
+    have hidx : (⟨φ.symm (φ i), by
+        rcases Finset.mem_image.mp (Finset.mem_image_of_mem φ hi) with ⟨a, ha, hae⟩
+        rwa [← hae, φ.symm_apply_apply]⟩ : ↥S) = ⟨i, hi⟩ := Subtype.ext (φ.symm_apply_apply i)
+    exact hidx ▸ hraw
+  have hlaw : (Q.map S.restrict).map e = P.map (S.image φ).restrict := by
+    have hcast_x : ∀ (x : ∀ i : Fin n, α i) (a b : Fin n) (hab : a = b),
+        cast (congrArg α hab) (x a) = x b := by
+      rintro x a _ rfl
+      rfl
+    simp only [Q, PMF.map_comp]
+    congr 1
+    funext x
+    funext ⟨j, hj⟩
+    exact hcast_x x (φ (φ.symm j)) j (φ.apply_symm_apply j)
+  change entVec Q S = entVec P (S.image φ)
+  unfold entVec
+  rw [← entropy_map_of_injective _ he, hlaw]
+
+/-- `AlmostEntropicCone n` is closed under coordinate permutations `S ↦ h (S.image φ)`. -/
+theorem almostEntropicCone_perm_mem {n : ℕ} (φ : Equiv.Perm (Fin n))
+    {h : Finset (Fin n) → ℝ} (hh : h ∈ AlmostEntropicCone n) :
+    (fun S : Finset (Fin n) => h (S.image φ)) ∈ AlmostEntropicCone n := by
+  have hcont : Continuous fun v : Finset (Fin n) → ℝ => fun S : Finset (Fin n) => v (S.image φ) :=
+    continuous_pi fun S => continuous_apply (S.image φ)
+  have hclosed : IsClosed {v : Finset (Fin n) → ℝ |
+      (fun S : Finset (Fin n) => v (S.image φ)) ∈ AlmostEntropicCone n} :=
+    isClosed_closure.preimage hcont
+  exact closure_minimal (s := EntropicRegion n)
+    (t := {v : Finset (Fin n) → ℝ |
+      (fun S : Finset (Fin n) => v (S.image φ)) ∈ AlmostEntropicCone n})
+    (fun v hv => subset_closure (entropicRegion_perm_mem φ hv)) hclosed hh
+
 /-! ### Section 2: Lifted 4-Variable Entropic Witnesses and Non-Polyhedrality for `n ≥ 4` -/
 
 private def restrict4 {n : ℕ} (hn : 4 ≤ n) (S : Finset (Fin n)) : Finset (Fin 4) :=
@@ -341,7 +405,12 @@ private def e1Vec4 (S : Finset (Fin 4)) : ℝ := (e1Nat4 S : ℝ)
 
 private def e2Vec4 (S : Finset (Fin 4)) : ℝ := (e2Nat4 S : ℝ)
 
+private def h0Nat4 (S : Finset (Fin 4)) : ℕ := e1Nat4 S + e2Nat4 S
+
 private def h0Vec4 : Finset (Fin 4) → ℝ := e1Vec4 + e2Vec4
+
+private theorem h0Vec4_eq_nat (S : Finset (Fin 4)) : h0Vec4 S = (h0Nat4 S : ℝ) := by
+  simp [h0Vec4, h0Nat4, e1Vec4, e2Vec4]
 
 private def vVec4 : Finset (Fin 4) → ℝ := vamos4Vec - h0Vec4
 
@@ -365,19 +434,15 @@ private theorem uniform_pair_entropy_of_bool_balanced {β : Type} [Finite β]
     funext xy
     exact hfg xy
   have htrue : (((PMF.uniformOfFintype (Bool × Bool)).map b) true).toReal = 1 / 2 := by
-    simp only [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype,
-      eq_comm (a := true), ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hcard]
-    have h4 : (Fintype.card (Bool × Bool) : ℝ≥0∞) = 4 := by norm_num
-    rw [h4, Nat.cast_ofNat, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_ofNat,
-      ENNReal.toReal_ofNat]
-    norm_num
+    simp only [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype, eq_comm (a := true),
+      ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hcard]
+    ennreal_to_real
+    norm_num [Fintype.card_prod]
   rw [hcomp, entropy_map_of_injective _ hg, entropy_bool, htrue,
     Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub]
-  have hlog2 : Real.log 2 ≠ 0 := (Real.log_pos (by norm_num)).ne'
   rw [show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num]
-  simp only [Real.negMulLog, one_div, Real.log_inv]
-  field_simp [hlog2]
-  ring
+  simp only [Real.negMulLog]
+  real_log
 
 private theorem uniform_tuple_entropy_one {α : Type} [Finite α] (enc : Bool × Bool → Fin 4 → α)
     (c0 : α) (hconst : ∀ xy, enc xy 2 = c0) {S : Finset (Fin 4)} (k : Fin 4)
@@ -490,64 +555,54 @@ private theorem e2Vec4_mem_entropicRegion : e2Vec4 ∈ EntropicRegion 4 := by
 private theorem h0Vec4_mem_entropicRegion : h0Vec4 ∈ EntropicRegion 4 :=
   entropicRegion_add_mem e1Vec4_mem_entropicRegion e2Vec4_mem_entropicRegion
 
-private def vamos4Nat (S : Finset (Fin 4)) : ℕ :=
-  if S = ∅ then 0 else if S.card = 1 then 2
-  else if S.card = 2 then (if S = {0, 1} then 4 else 3) else 4
-
-private theorem vamos4Vec_eq_nat (S : Finset (Fin 4)) : vamos4Vec S = (vamos4Nat S : ℝ) := by
-  unfold vamos4Vec vamos4Nat
-  split_ifs <;> norm_num
-
 private theorem matusFirstExpr_convex_combo {n : ℕ} (hn : 4 ≤ n) (s : ℕ) (t : ℝ) :
     let h0 := lift4Vec hn h0Vec4
     let g := (1 - t) • h0 + t • vamosVec hn
     let e := Fin.castLE hn
     matusFirstExpr s g {e 0} {e 1} {e 2} {e 3} = 1 - ((s : ℝ) + 1) * t := by
   intro h0 g e
-  have hval : ∀ T : Finset (Fin 4), g (T.map ⟨e, Fin.castLE_injective hn⟩) =
+  have hval (T : Finset (Fin 4)) : g (T.map ⟨e, Fin.castLE_injective hn⟩) =
       (1 - t) * h0Vec4 T + t * vamos4Vec T := by
-    intro T
     have hpre : restrict4 hn (T.map ⟨e, Fin.castLE_injective hn⟩) = T := by
       ext j
-      simp only [restrict4, e, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map,
-        Function.Embedding.coeFn_mk, Fin.ext_iff, Fin.val_castLE]
-      exact ⟨fun ⟨a, ha, h⟩ => Fin.ext h ▸ ha, fun hj => ⟨j, hj, rfl⟩⟩
+      simp only [restrict4, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map,
+        Function.Embedding.coeFn_mk]
+      exact ⟨fun ⟨a, ha, h⟩ => Fin.castLE_injective hn h ▸ ha, fun hj => ⟨j, hj, rfl⟩⟩
     change (1 - t) * h0Vec4 (restrict4 hn _) + t * vamos4Vec (restrict4 hn _) = _
     rw [hpre]
-  have hu : ∀ T₁ T₂ : Finset (Fin 4),
-      T₁.map ⟨e, Fin.castLE_injective hn⟩ ∪ T₂.map ⟨e, Fin.castLE_injective hn⟩ =
-        (T₁ ∪ T₂).map ⟨e, Fin.castLE_injective hn⟩ := fun T₁ T₂ => (Finset.map_union _ _).symm
-  have hs : ∀ i : Fin 4, ({e i} : Finset (Fin n)) = ({i} : Finset (Fin 4)).map
-      ⟨e, Fin.castLE_injective hn⟩ := fun i => by simp
-  have h0_eval : ∀ T : Finset (Fin 4), h0Vec4 T = (e1Nat4 T : ℝ) + (e2Nat4 T : ℝ) := fun _ => rfl
-  unfold matusFirstExpr ingletonExpr vecCondMutualInfo vecMutualInfo
-  simp only [hs, hu, hval, h0_eval, vamos4Vec_eq_nat]
-  have hv_vals :
-      vamos4Nat {0} = 2 ∧ vamos4Nat {1} = 2 ∧ vamos4Nat {2} = 2 ∧ vamos4Nat {3} = 2 ∧
-      vamos4Nat ({0} ∪ {1}) = 4 ∧ vamos4Nat ({0} ∪ {2}) = 3 ∧ vamos4Nat ({0} ∪ {3}) = 3 ∧
-      vamos4Nat ({1} ∪ {2}) = 3 ∧ vamos4Nat ({1} ∪ {3}) = 3 ∧ vamos4Nat ({2} ∪ {3}) = 3 ∧
-      vamos4Nat ({2} ∪ {3} ∪ {0}) = 4 ∧ vamos4Nat ({2} ∪ {3} ∪ {1}) = 4 ∧
-      vamos4Nat ({0} ∪ {2} ∪ {3}) = 4 ∧ vamos4Nat ({0} ∪ {3} ∪ {2}) = 4 ∧
-      vamos4Nat ({2} ∪ {0}) = 3 ∧ vamos4Nat ({3} ∪ {0}) = 3 ∧ vamos4Nat ({2} ∪ {1}) = 3 ∧
-      vamos4Nat ({3} ∪ {1}) = 3 ∧ vamos4Nat ({3} ∪ {2}) = 3 := by decide
-  have he1_vals :
-      e1Nat4 {0} = 1 ∧ e1Nat4 {1} = 1 ∧ e1Nat4 {2} = 0 ∧ e1Nat4 {3} = 2 ∧
-      e1Nat4 ({0} ∪ {1}) = 2 ∧ e1Nat4 ({0} ∪ {2}) = 1 ∧ e1Nat4 ({0} ∪ {3}) = 2 ∧
-      e1Nat4 ({1} ∪ {2}) = 1 ∧ e1Nat4 ({1} ∪ {3}) = 2 ∧ e1Nat4 ({2} ∪ {3}) = 2 ∧
-      e1Nat4 ({2} ∪ {3} ∪ {0}) = 2 ∧ e1Nat4 ({2} ∪ {3} ∪ {1}) = 2 ∧
-      e1Nat4 ({0} ∪ {2} ∪ {3}) = 2 ∧ e1Nat4 ({0} ∪ {3} ∪ {2}) = 2 ∧
-      e1Nat4 ({2} ∪ {0}) = 1 ∧ e1Nat4 ({3} ∪ {0}) = 2 ∧ e1Nat4 ({2} ∪ {1}) = 1 ∧
-      e1Nat4 ({3} ∪ {1}) = 2 ∧ e1Nat4 ({3} ∪ {2}) = 2 := by decide
-  have he2_vals :
-      e2Nat4 {0} = 1 ∧ e2Nat4 {1} = 1 ∧ e2Nat4 {2} = 0 ∧ e2Nat4 {3} = 1 ∧
-      e2Nat4 ({0} ∪ {1}) = 2 ∧ e2Nat4 ({0} ∪ {2}) = 1 ∧ e2Nat4 ({0} ∪ {3}) = 2 ∧
-      e2Nat4 ({1} ∪ {2}) = 1 ∧ e2Nat4 ({1} ∪ {3}) = 2 ∧ e2Nat4 ({2} ∪ {3}) = 1 ∧
-      e2Nat4 ({2} ∪ {3} ∪ {0}) = 2 ∧ e2Nat4 ({2} ∪ {3} ∪ {1}) = 2 ∧
-      e2Nat4 ({0} ∪ {2} ∪ {3}) = 2 ∧ e2Nat4 ({0} ∪ {3} ∪ {2}) = 2 ∧
-      e2Nat4 ({2} ∪ {0}) = 1 ∧ e2Nat4 ({3} ∪ {0}) = 2 ∧ e2Nat4 ({2} ∪ {1}) = 1 ∧
-      e2Nat4 ({3} ∪ {1}) = 2 ∧ e2Nat4 ({3} ∪ {2}) = 1 := by decide
-  simp only [hv_vals, he1_vals, he2_vals]
-  norm_num
+  have hlin : matusFirstExpr s g {e 0} {e 1} {e 2} {e 3} =
+      (1 - t) * matusFirstExpr s h0Vec4 {0} {1} {2} {3} +
+        t * matusFirstExpr s vamos4Vec {0} {1} {2} {3} := by
+    have hu (T₁ T₂ : Finset (Fin 4)) :
+        T₁.map ⟨e, Fin.castLE_injective hn⟩ ∪ T₂.map ⟨e, Fin.castLE_injective hn⟩ =
+          (T₁ ∪ T₂).map ⟨e, Fin.castLE_injective hn⟩ := (Finset.map_union _ _).symm
+    have hs (i : Fin 4) : ({e i} : Finset (Fin n)) = ({i} : Finset (Fin 4)).map
+        ⟨e, Fin.castLE_injective hn⟩ := by simp
+    unfold matusFirstExpr ingletonExpr vecCondMutualInfo vecMutualInfo
+    simp only [hs, hu, hval]
+    ring
+  have hcmi (X Y Z : Finset (Fin 4)) (k : ℤ)
+      (h : (h0Nat4 (X ∪ Z) : ℤ) + h0Nat4 (Y ∪ Z) - h0Nat4 Z - h0Nat4 (X ∪ Y ∪ Z) = k) :
+      vecCondMutualInfo h0Vec4 X Y Z = k := by
+    have hcast := congrArg (Int.cast (R := ℝ)) h
+    unfold vecCondMutualInfo
+    simp only [h0Vec4_eq_nat]
+    cast_linarith [hcast]
+  have hm0 : matusFirstExpr s h0Vec4 {0} {1} {2} {3} = 1 := by
+    have hmi : (h0Nat4 {0} : ℤ) + h0Nat4 {1} - h0Nat4 ({0} ∪ {1}) -
+        (h0Nat4 {2} + h0Nat4 {3} - h0Nat4 ({2} ∪ {3})) = 0 := by decide
+    have hmiCast := congrArg (Int.cast (R := ℝ)) hmi
+    have hing : ingletonExpr h0Vec4 {2} {3} {0} {1} = 0 := by
+      unfold ingletonExpr
+      rw [hcmi {2} {3} {0} 0 (by decide), hcmi {2} {3} {1} 0 (by decide)]
+      unfold vecMutualInfo
+      simp only [h0Vec4_eq_nat]
+      cast_linarith [hmiCast]
+    unfold matusFirstExpr
+    rw [hing, hcmi {0} {3} {2} 1 (by decide), hcmi {2} {3} {0} 0 (by decide),
+      hcmi {0} {2} {3} 0 (by decide)]
+    norm_num
+  rw [hlin, hm0, matusFirstExpr_vamos4Vec]
   ring
 
 private theorem convex_combo_not_mem_almostEntropic {n : ℕ} (hn : 4 ≤ n) {t : ℝ} (ht : 0 < t) :
@@ -675,23 +730,13 @@ private noncomputable def bernAndOrEnt (p : ℝ) (S : Finset (Fin 4)) : ℝ :=
 private theorem entVec_bernAndOr_singletons (p : I)
     {S : Finset (Fin 4)} (hS : S = {0} ∨ S = {1} ∨ S = {2} ∨ S = {3}) :
     entVec (bernAndOrPMF p) S = bernAndOrEnt p S := by
-  have hcomp : entVec (bernAndOrPMF p) S =
-      entropy ((bernPairPMF p).map (S.restrict ∘ andOrTuple)) := by
-    unfold entVec bernAndOrPMF
-    rw [PMF.map_comp]
-  rw [hcomp]
   have hsingle : ∀ (k : Fin 4) (b : Bool × Bool → Bool) (q : ℝ),
       (∀ xy, andOrTuple xy k = b xy) →
       (∑ xy : Bool × Bool, if b xy = true then pairWeight p xy else 0) = q →
-      entropy ((bernPairPMF p).map (({k} : Finset (Fin 4)).restrict ∘ andOrTuple)) =
-        Real.binEntropy q / Real.log 2 := by
+      entVec (bernAndOrPMF p) {k} = Real.binEntropy q / Real.log 2 := by
     intro k b q hbk hq
-    exact entropy_bernPair_map_bool p
-      (g := fun t _ => t) (fun _ _ h => congrFun h ⟨k, Finset.mem_singleton_self k⟩)
-      (b := b) (fun xy => funext fun ⟨i, hi⟩ => by
-        have hik : i = k := Finset.mem_singleton.mp hi
-        subst hik
-        exact hbk xy) hq
+    rw [entVec_singleton, bernAndOrPMF, PMF.map_comp]
+    exact entropy_bernPair_map_bool p (g := id) Function.injective_id (b := b) hbk hq
   rcases hS with rfl | rfl | rfl | rfl
   · rw [show bernAndOrEnt p {0} = Real.binEntropy p / Real.log 2 by
       unfold bernAndOrEnt
@@ -723,7 +768,7 @@ private theorem entVec_bernAndOr_singletons (p : I)
       ring)
 
 private theorem entropy_bernPair_pair_fin3 (p : I)
-    (a b : Fin 4) (hab : a ≠ b) (c : Bool × Bool → Fin 3) (g0 g1 : Fin 3 → Bool)
+    (a b : Fin 4) (c : Bool × Bool → Fin 3) (g0 g1 : Fin 3 → Bool)
     (hfg : ∀ xy, andOrTuple xy a = g0 (c xy) ∧ andOrTuple xy b = g1 (c xy))
     (hg : Function.Injective fun k => (g0 k, g1 k)) (w0 w1 w2 : ℝ)
     (h0 : (∑ xy : Bool × Bool, if c xy = 0 then pairWeight p xy else 0) = w0)
@@ -731,21 +776,9 @@ private theorem entropy_bernPair_pair_fin3 (p : I)
     (h2 : (∑ xy : Bool × Bool, if c xy = 2 then pairWeight p xy else 0) = w2) :
     entVec (bernAndOrPMF p) {a, b} =
       (Real.negMulLog w0 + Real.negMulLog w1 + Real.negMulLog w2) / Real.log 2 := by
-  unfold entVec bernAndOrPMF
-  rw [PMF.map_comp]
-  exact entropy_bernPair_map_fin3 p
-    (f := ({a, b} : Finset (Fin 4)).restrict ∘ andOrTuple)
-    (g := fun k ⟨i, _⟩ => if i = a then g0 k else g1 k)
-    (fun k₁ k₂ heq => hg (Prod.ext
-      (by simpa using congrFun heq ⟨a, by simp⟩)
-      (by simpa [hab.symm] using congrFun heq ⟨b, by simp⟩)))
-    (c := c)
-    (fun xy => funext fun ⟨i, hi⟩ => by
-      rcases Finset.mem_insert.mp hi with rfl | hi'
-      · simp [(hfg xy).1]
-      · have hib : i = b := Finset.mem_singleton.mp hi'
-        subst hib
-        simp [hab.symm, (hfg xy).2]) w0 w1 w2 h0 h1 h2
+  rw [entVec_pair, bernAndOrPMF, PMF.map_comp]
+  exact entropy_bernPair_map_fin3 p (g := fun k => (g0 k, g1 k)) hg (c := c)
+    (fun xy => Prod.ext (hfg xy).1 (hfg xy).2) w0 w1 w2 h0 h1 h2
 
 private theorem entVec_bernAndOr_pair_and (p : I) {k : Fin 4} (hk : k = 0 ∨ k = 1) :
     entVec (bernAndOrPMF p) {k, 2} = (1 + (p : ℝ)) * (Real.binEntropy p / Real.log 2) := by
@@ -755,14 +788,14 @@ private theorem entVec_bernAndOr_pair_and (p : I) {k : Fin 4} (hk : k = 0 ∨ k 
     rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog_mul, Real.negMulLog_mul]
     ring
   rcases hk with rfl | rfl
-  · rw [entropy_bernPair_pair_fin3 p 0 2 (by decide)
+  · rw [entropy_bernPair_pair_fin3 p 0 2
       (fun xy => if !xy.1 then 0 else if !xy.2 then 1 else 2)
       ![false, true, true] ![false, false, true] (by decide) (by decide)
       (1 - (p : ℝ)) ((p : ℝ) * (1 - p)) ((p : ℝ) * p)
       (by simp [pairWeight, Fintype.sum_prod_type]; ring)
       (by simp [pairWeight, Fintype.sum_prod_type])
       (by simp [pairWeight, Fintype.sum_prod_type]), hid]
-  · rw [entropy_bernPair_pair_fin3 p 1 2 (by decide)
+  · rw [entropy_bernPair_pair_fin3 p 1 2
       (fun xy => if !xy.2 then 0 else if !xy.1 then 1 else 2)
       ![false, true, true] ![false, false, true] (by decide) (by decide)
       (1 - (p : ℝ)) ((p : ℝ) * (1 - p)) ((p : ℝ) * p)
@@ -778,14 +811,14 @@ private theorem entVec_bernAndOr_pair_or (p : I) {k : Fin 4} (hk : k = 0 ∨ k =
     rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog_mul, Real.negMulLog_mul]
     ring
   rcases hk with rfl | rfl
-  · rw [entropy_bernPair_pair_fin3 p 0 3 (by decide)
+  · rw [entropy_bernPair_pair_fin3 p 0 3
       (fun xy => if xy.1 then 0 else if xy.2 then 1 else 2)
       ![true, false, false] ![true, true, false] (by decide) (by decide)
       (p : ℝ) ((1 - (p : ℝ)) * p) ((1 - (p : ℝ)) * (1 - p))
       (by simp [pairWeight, Fintype.sum_prod_type]; ring)
       (by simp [pairWeight, Fintype.sum_prod_type])
       (by simp [pairWeight, Fintype.sum_prod_type]), hid]
-  · rw [entropy_bernPair_pair_fin3 p 1 3 (by decide)
+  · rw [entropy_bernPair_pair_fin3 p 1 3
       (fun xy => if xy.2 then 0 else if xy.1 then 1 else 2)
       ![true, false, false] ![true, true, false] (by decide) (by decide)
       (p : ℝ) ((1 - (p : ℝ)) * p) ((1 - (p : ℝ)) * (1 - p))
@@ -826,7 +859,7 @@ private theorem entVec_bernAndOr_pairs (p : I)
         2 * (Real.binEntropy p / Real.log 2) - 2 * (p : ℝ) * (1 - p) by
       unfold bernAndOrEnt
       rw [show bernAndOrTag {2, 3} = 6 by decide]]
-    rw [entropy_bernPair_pair_fin3 p 2 3 (by decide)
+    rw [entropy_bernPair_pair_fin3 p 2 3
       (fun xy => if !(xy.1 || xy.2) then 0 else if !(xy.1 && xy.2) then 1 else 2)
       ![false, false, true] ![false, true, true] (by decide) (by decide)
       ((1 - (p : ℝ)) * (1 - p)) (2 * ((p : ℝ) * (1 - p))) ((p : ℝ) * p)
@@ -978,9 +1011,8 @@ private theorem tendsto_rD_div_scale :
     (Real.log_pos ((one_lt_div hpk).mpr (pSeq_lt_one k))).ne'
   have hlog_prod : Real.log (2 * pSeq k - pSeq k ^ 2) =
       Real.log (pSeq k) + Real.log 2 + Real.log (1 - pSeq k / 2) := by
-    have hfac : 2 * pSeq k - pSeq k ^ 2 = pSeq k * (2 * (1 - pSeq k / 2)) := by ring
-    rw [hfac, Real.log_mul hpk.ne' (by positivity), Real.log_mul (by norm_num) h1mhalf.ne']
-    ring
+    rw [show 2 * pSeq k - pSeq k ^ 2 = pSeq k * (2 * (1 - pSeq k / 2)) by ring]
+    real_log
   have hlog_sq : Real.log (1 - (2 * pSeq k - pSeq k ^ 2)) = 2 * Real.log (1 - pSeq k) := by
     have hfac : 1 - (2 * pSeq k - pSeq k ^ 2) = (1 - pSeq k) ^ 2 := by ring
     rw [hfac, Real.log_pow]
@@ -1017,21 +1049,19 @@ private theorem residual4_zero_of_other {S : Finset (Fin 4)}
       try (rw [show e1Nat4 _ = 2 by decide, show e2Nat4 _ = 2 by decide])
       push_cast
       ring
-  · have hnat : vamos4Nat S = e1Nat4 S + e2Nat4 S := by
+  · have hnat : vamos4Nat S = h0Nat4 S := by
       clear * - hcases
       rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-    change vamos4Vec S - ((e1Nat4 S : ℝ) + (e2Nat4 S : ℝ)) = 0
-    rw [vamos4Vec_eq_nat, hnat]
-    push_cast
-    ring
+    change vamos4Vec S - h0Vec4 S = 0
+    rw [vamos4Vec_eq_nat, h0Vec4_eq_nat, hnat, sub_self]
 
 private theorem residual4_pair2 {S : Finset (Fin 4)} (hS : S = {0, 2} ∨ S = {1, 2}) :
     vVec4 S = 1 ∧ ∀ p, residual4 p S = p * (Real.binEntropy p / Real.log 2) := by
   constructor
   · rcases hS with rfl | rfl <;>
-      (change vamos4Vec _ - ((e1Nat4 _ : ℝ) + (e2Nat4 _ : ℝ)) = 1
-       rw [vamos4Vec_eq_nat, show vamos4Nat _ = 3 by decide,
-         show e1Nat4 _ = 1 by decide, show e2Nat4 _ = 1 by decide]
+      (change vamos4Vec _ - h0Vec4 _ = 1
+       rw [vamos4Vec_eq_nat, h0Vec4_eq_nat, show vamos4Nat _ = 3 by decide,
+         show h0Nat4 _ = 2 by decide]
        norm_num)
   · intro p
     rcases hS with rfl | rfl <;>
@@ -1046,9 +1076,9 @@ private theorem residual4_pair3 {S : Finset (Fin 4)} (hS : S = {0, 3} ∨ S = {1
     vVec4 S = -1 ∧ ∀ p, residual4 p S = -(p * (Real.binEntropy p / Real.log 2)) := by
   constructor
   · rcases hS with rfl | rfl <;>
-      (change vamos4Vec _ - ((e1Nat4 _ : ℝ) + (e2Nat4 _ : ℝ)) = -1
-       rw [vamos4Vec_eq_nat, show vamos4Nat _ = 3 by decide,
-         show e1Nat4 _ = 2 by decide, show e2Nat4 _ = 2 by decide]
+      (change vamos4Vec _ - h0Vec4 _ = -1
+       rw [vamos4Vec_eq_nat, h0Vec4_eq_nat, show vamos4Nat _ = 3 by decide,
+         show h0Nat4 _ = 4 by decide]
        norm_num)
   · intro p
     rcases hS with rfl | rfl <;>
@@ -1067,9 +1097,9 @@ private theorem tendsto_residual4_div_scale (S : Finset (Fin 4)) :
   by_cases hC : S = {2}
   · subst hC
     rw [show vVec4 {2} = 2 by
-      change vamos4Vec {2} - ((e1Nat4 {2} : ℝ) + (e2Nat4 {2} : ℝ)) = 2
-      rw [vamos4Vec_eq_nat, show vamos4Nat {2} = 2 by decide,
-        show e1Nat4 {2} = 0 by decide, show e2Nat4 {2} = 0 by decide]; norm_num]
+      change vamos4Vec {2} - h0Vec4 {2} = 2
+      rw [vamos4Vec_eq_nat, h0Vec4_eq_nat, show vamos4Nat {2} = 2 by decide,
+        show h0Nat4 {2} = 0 by decide]; norm_num]
     refine tendsto_binEnt_sq_div_scale.congr fun k => congrArg (· / _) ?_
     dsimp only [residual4, bernAndOrEnt, e1Vec4, e2Vec4, Pi.sub_apply, Pi.add_apply,
       Pi.smul_apply, smul_eq_mul]
@@ -1079,9 +1109,9 @@ private theorem tendsto_residual4_div_scale (S : Finset (Fin 4)) :
   · by_cases hD : S = {3}
     · subst hD
       rw [show vVec4 {3} = -1 by
-        change vamos4Vec {3} - ((e1Nat4 {3} : ℝ) + (e2Nat4 {3} : ℝ)) = -1
-        rw [vamos4Vec_eq_nat, show vamos4Nat {3} = 2 by decide,
-          show e1Nat4 {3} = 2 by decide, show e2Nat4 {3} = 1 by decide]; norm_num]
+        change vamos4Vec {3} - h0Vec4 {3} = -1
+        rw [vamos4Vec_eq_nat, h0Vec4_eq_nat, show vamos4Nat {3} = 2 by decide,
+          show h0Nat4 {3} = 3 by decide]; norm_num]
       refine tendsto_rD_div_scale.congr fun k => congrArg (· / _) ?_
       dsimp only [residual4, bernAndOrEnt, e1Vec4, e2Vec4, Pi.sub_apply, Pi.add_apply,
         Pi.smul_apply, smul_eq_mul]

@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledRelativeValue
-public import CslibFrontier.Foundations.Data.MvPolynomial.PowerSection
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Controlled fixed-power sections
@@ -37,11 +37,9 @@ private theorem sectionPoint_polyTime {α : Type} {enc : α ↪ List Bool}
     {e p : α → ℕ} {z : α → List ℕ} (he : ComputableInPolyTime e enc encNat)
     (hp : ComputableInPolyTime p enc encNat) (hz : ComputableInPolyTime z enc (encList encNat)) :
     ComputableInPolyTime (fun w => sectionPoint (e w) (p w) (z w)) enc (encList encNat) := by
-  have hhead : ComputableInPolyTime (fun w => (z w)[0]?.getD 0) enc encNat := by
-    simpa only [List.getD_eq_getElem?_getD, Function.comp_apply] using
-      listGetD_binary 0 hz (const 0)
-  exact (cons encNat).comp (hhead.prod ((cons encNat).comp
-    ((computableInPolyTime_powMod hp hhead he).prod (listDropWithInput hz (const 1)))))
+  have _ := @computableInPolyTime_powMod
+  simp only [sectionPoint, ← List.getD_eq_getElem?_getD]
+  polytime
 
 private theorem evaluation_sectionPoint {m e p : ℕ} (hp : p.Prime)
     (P : MvPolynomial (Fin (m + 2)) ℤ) (z : List ℕ) :
@@ -70,7 +68,7 @@ noncomputable def powerSection {P : (w : α) → MvPolynomial (Fin (m w + 2)) �
     (C : Controlled P enc a) (hm : ComputableInPolyTime m enc encUnary)
     (e : α → ℕ) (he : ComputableInPolyTime e enc encNat) :
     Controlled (fun w => MvPolynomial.powerSection (e w) (P w)) enc a where
-  arity_computable := unary_add' hm (.const 1)
+  arity_computable := by polytime
   degreeBound w := C.degreeBound w * (e w + 1)
   degree_computable := binary_mul' C.degree_computable (binary_add' he (.const 1))
   degree_le w := (totalDegree_powerSection_le _ _).trans (Nat.mul_le_mul_right _ (C.degree_le w))
@@ -97,9 +95,9 @@ noncomputable def relativeValueSection {P : (w : α) → MvPolynomial (Fin (n w 
     (hn : ComputableInPolyTime n enc encUnary) (hm : ComputableInPolyTime m enc encUnary) :
     Controlled (fun w => finiteRelativeValueSection
       (by omega : 1 ≤ 2 * (C.degreeBound w + 1) + 1) (P w)
-      ((C.degree_le w).trans (by omega))) enc (a + 10) := by
+      ((C.degree_le w).trans (by omega))) enc (a + 10) :=
   have hd := binary_mul' (.const 2) (binary_add' C.degree_computable (.const 1))
-  exact (C.relativeValueFamily E hn hm).powerSection hm _
+  (C.relativeValueFamily E hn hm).powerSection hm _
     (binary_add' (binary_pow' (binary_add' hd (.const 1)) hn) (.const 1))
 
 end Cslib.Complexity.RealAlgebraic.Controlled

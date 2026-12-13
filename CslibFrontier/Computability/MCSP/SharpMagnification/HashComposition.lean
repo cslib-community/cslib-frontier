@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.MCSP.SharpMagnification
 public import CslibFrontier.Foundations.Data.BitString.Parity
 import Cslib.Computability.Circuit.Composition
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
@@ -55,17 +53,9 @@ section LinearParitySynthesis
 nonempty. -/
 theorem xorSupport_nonempty {n : ℕ} {x y : BitString n} (hxy : x ≠ y) :
     (Finset.univ.filter fun i : Fin n => (x + y) i = true).Nonempty := by
-  by_contra h
-  rw [Finset.not_nonempty_iff_eq_empty] at h
-  apply hxy
-  funext i
-  have hzi : (x + y) i = false := by
-    by_contra hzt
-    have hi : i ∈ Finset.univ.filter fun j : Fin n => (x + y) j = true :=
-      mem_filter.mpr ⟨mem_univ _, Bool.eq_true_of_not_eq_false hzt⟩
-    rw [h] at hi
-    simp at hi
-  change x i + y i = false at hzi
+  obtain ⟨i, hi⟩ := Function.ne_iff.mp hxy
+  refine ⟨i, mem_filter.mpr ⟨mem_univ _, ?_⟩⟩
+  simp only [Pi.add_apply, Bool.add_eq_xor]
   cases hxi : x i <;> cases hyi : y i <;> simp_all
 
 /-- Synthesizing the parity on a nonempty coordinate set `S` over `B₂` takes `S.card - 1` binary
@@ -174,20 +164,6 @@ end LinearParitySynthesis
 
 section HashComposition
 
-/-- Convert a real collision-fraction bound over a uniform finite seed type `ι` into
-`IsUniversalHash (PMF.uniformOfFintype ι) hash ε`. -/
-theorem isUniversalHash_uniform_of_card_div_le {ι X Y : Type*}
-    [Fintype ι] [Nonempty ι] [DecidableEq Y] {hash : ι → X → Y} {ε : ℝ≥0}
-    (h : ∀ x y : X, x ≠ y →
-      ((Finset.univ.filter fun i => hash i x = hash i y).card : ℝ) /
-        (Fintype.card ι : ℝ) ≤ (ε : ℝ)) :
-    IsUniversalHash (PMF.uniformOfFintype ι) hash ε := by
-  intro x y hxy
-  rw [← ENNReal.toReal_le_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
-      ENNReal.coe_ne_top,
-    Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, ENNReal.coe_toReal]
-  simpa [Set.coe_ofPred] using h x y hxy
-
 /-- Relax the circuit-size and collision-probability bounds of an `AlmostUniversalHashB2`. -/
 def AlmostUniversalHashB2.weaken {n m size₁ size₂ : ℕ} {ε₁ ε₂ : ℝ≥0}
     (H : AlmostUniversalHashB2 n m size₁ ε₁) (hsize : size₁ ≤ size₂) (hε : ε₁ ≤ ε₂) :
@@ -290,7 +266,7 @@ def AlmostUniversalHashB2.comp {n m₁ m₂ s₁ s₂ : ℕ} {ε₁ ε₂ : ℝ�
   size_le v := by
     rw [Circuit.size_comp]
     exact Nat.add_le_add (H₁.size_le v.1) (H₂.size_le v.2)
-  universal := isUniversalHash_uniform_of_card_div_le fun x y hxy => by
+  universal := IsUniversalHash.of_card_div_le fun x y hxy => by
     have hcard : (0 : ℝ) < (Fintype.card (H₁.seed × H₂.seed) : ℝ) :=
       Nat.cast_pos.mpr Fintype.card_pos
     rw [div_le_iff₀ hcard, Fintype.card_prod]

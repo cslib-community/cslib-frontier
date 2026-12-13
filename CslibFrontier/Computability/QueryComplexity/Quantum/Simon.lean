@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.BitQuery
 public import CslibFrontier.Computability.QueryComplexity.Simon
 public import CslibFrontier.Foundations.Quantum.HadamardTransform
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Simon's algorithm and the exponential quantum–classical query separation
@@ -289,8 +290,7 @@ theorem run_simonAlg_apply (E : Fin N ≃ (Fin n → Bool) × Fin n) (i₀ : Fin
   simp only [simonEquiv_apply, zero_dotProduct, Bool.zero_eq_false,
     signVal_false, Complex.ofReal_one, mul_one]
   by_cases h : i = i₀ ∧ b = false
-  · simp only [h, true_and, ite_true, mul_ite, mul_zero, sum_filter, mul_sum]
-    exact sum_congr rfl fun a _ => by split_ifs <;> ring
+  · sum_ring [h, true_and, ite_true, mul_ite, mul_zero, ← sum_filter]
   · simp only [← and_assoc, h, false_and, ↓reduceIte, mul_zero, sum_const_zero]
 
 /-- The accepting outcomes of Simon's algorithm: the measured rows `z_r` (of the input register)
@@ -456,9 +456,7 @@ theorem measureProb_simonAlg_le (E : Fin N ≃ (Fin n → Bool) × Fin n) (i₀ 
     have hrow (zs : Fin m × Fin n → Bool) : ∑ ys, B (i₀, false, ⟨zs, ys⟩) =
         if zs ∈ Z' then c ^ 4 * K * 2 ^ (m * n) else 0 := by
       simp only [hBdef, true_and, sum_ite_irrel, sum_const_zero, ← mul_sum, hfibsum]
-    rw [sum_congr rfl fun zs _ => hrow zs, ← sum_filter, sum_const, nsmul_eq_mul,
-      filter_mem_eq_inter, univ_inter]
-    ring
+    sum_ring [hrow, ← sum_filter, filter_mem_eq_inter, univ_inter]
   have hc4 : c ^ 4 = (((2 : ℝ) ^ (m * n))⁻¹) ^ 2 := by
     rw [(pow_mul c 2 2 : c ^ 4 = (c ^ 2) ^ 2), hc, inv_pow, Real.sq_sqrt (by positivity),
       Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]

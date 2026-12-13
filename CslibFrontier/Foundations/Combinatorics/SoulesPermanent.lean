@@ -13,6 +13,7 @@ public import Mathlib.Data.Fin.Tuple.Sort
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Foundations.Combinatorics.Bregman
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Order.Interval.Finset.Fin
 
@@ -258,26 +259,17 @@ theorem permanent_le_prod_sum_sortDesc_mul_soulesDelta {n : ℕ} {A : Matrix (Fi
           c i k * ((k.val + 1).factorial : ℝ) ^ (1 / ((k.val + 1 : ℕ) : ℝ))).symm
     _ = ∏ i : Fin n, ∑ l : Fin n, a i l * soulesDelta (l.val + 1) := by
         refine Finset.prod_congr rfl fun i _ => ?_
-        calc ∑ k : Fin n, c i k * ((k.val + 1).factorial : ℝ) ^ (1 / ((k.val + 1 : ℕ) : ℝ))
-            = ∑ k : Fin n, c i k * ∑ l ∈ Finset.Iic k, soulesDelta (l.val + 1) :=
-              Finset.sum_congr rfl fun k _ => by rw [sum_Iic_soulesDelta]
-          _ = ∑ k : Fin n, ∑ l : Fin n,
-                if l ≤ k then c i k * soulesDelta (l.val + 1) else 0 := by
-              refine Finset.sum_congr rfl fun k _ => ?_
-              rw [Finset.mul_sum, ← Finset.sum_filter]
-              have hfilt : Finset.univ.filter (fun l : Fin n => l ≤ k) = Finset.Iic k := by
-                ext l; simp
-              rw [hfilt]
-          _ = ∑ l : Fin n, ∑ k : Fin n,
-                if l ≤ k then c i k * soulesDelta (l.val + 1) else 0 := Finset.sum_comm
-          _ = ∑ l : Fin n, (∑ k ∈ Finset.Ici l, c i k) * soulesDelta (l.val + 1) := by
-              refine Finset.sum_congr rfl fun l _ => ?_
-              rw [Finset.sum_mul, ← Finset.sum_filter]
-              have hfilt : Finset.univ.filter (fun k : Fin n => l ≤ k) = Finset.Ici l := by
-                ext k; simp
-              rw [hfilt]
-          _ = ∑ l : Fin n, a i l * soulesDelta (l.val + 1) :=
-              Finset.sum_congr rfl fun l _ => by rw [sum_Ici_tailDiff]
+        have hIic (k : Fin n) : Finset.Iic k = Finset.univ.filter (fun l : Fin n => l ≤ k) := by
+          ext l; simp
+        have hIci (l : Fin n) : Finset.Ici l = Finset.univ.filter (fun k : Fin n => l ≤ k) := by
+          ext k; simp
+        have hite1 (k l : Fin n) : (if l ≤ k then soulesDelta (l.val + 1) else 0) =
+            soulesDelta (l.val + 1) * if l ≤ k then 1 else 0 := by split_ifs <;> ring
+        have hite2 (k l : Fin n) : (if l ≤ k then c i k else 0) =
+            c i k * if l ≤ k then 1 else 0 := by split_ifs <;> ring
+        have htail (l : Fin n) : a i l = ∑ k ∈ Finset.Ici l, c i k :=
+          (sum_Ici_tailDiff (a i) l).symm
+        sum_ring [← sum_Iic_soulesDelta, htail, hIic, hIci, Finset.sum_filter, hite1, hite2]
 
 /-- On a 0/1 row `v : Fin n → ℝ` with `r = #{j | v j = 1}` ones, the Soules row factor equals
 `(r!) ^ (1 / r)` when `r > 0` and `0` when `r = 0`, recovering Brégman's bound [Bregman1973] on

@@ -49,8 +49,7 @@ theorem natDegree_f : f.natDegree = 4 := by
   rfl
 
 /-- `f` is monic. -/
-theorem monic_f : f.Monic :=
-  monic_of_ne_zero (f_eq_polyOfBits ▸ polyOfBits_ne_zero_of_mem (by simp))
+theorem monic_f : f.Monic := f_eq_polyOfBits ▸ monic_polyOfBits_append_true _
 
 /-! ### The impulse response -/
 
@@ -103,11 +102,6 @@ theorem genFun_seq :
 
 /-! ### The Galois orbit and the period -/
 
-/-- The coefficient list of the monomial `X ^ k`. -/
-private theorem polyOfBits_replicate_append_true (k : ℕ) :
-    polyOfBits (List.replicate k false ++ [true]) = (X ^ k : (ZMod 2)[X]) := by
-  simp [polyOfBits_append, BitString.bitEquiv_symm_true]
-
 /-- `X ^ (k + 1) - 1` vanishes modulo `f` exactly when the remainder `modBits` of
 `1 + X ^ (k + 1)` does. -/
 theorem root_pow_eq_one_iff (k : ℕ) :
@@ -134,5 +128,35 @@ theorem orderOf_root_f : orderOf (root f) = 15 := by
 /-- **The impulse response of `X ^ 4 + X + 1` has least period `15`.** -/
 theorem minimalPeriod_seq : Function.minimalPeriod shift cert.seq = 15 := by
   rw [← galoisSeq_one_eq, minimalPeriod_shift_galoisSeq_one, orderOf_root_f]
+
+section Regression14498
+
+example {K : Type*} [Field K] (u : ℕ → K) (hu : minpoly u = 0) :
+    linearComplexity (u + 0) = 0 := by
+  have h1 : minpoly (0 : ℕ → K) = 1 := minpoly_eq_one_iff.2 rfl
+  rw [linearComplexity_add_of_isCoprime (h1 ▸ isCoprime_one_right)]
+  simp [linearComplexity, hu, h1]
+
+example {K : Type*} [Field K] (u : ℕ → K) (hu : minpoly u = 0) :
+    linearComplexity (∑ i : Fin 2, if i = 0 then u else 0) = 0 := by
+  have h1 : minpoly (0 : ℕ → K) = 1 := minpoly_eq_one_iff.2 rfl
+  have hpair : (Set.univ : Set (Fin 2)).Pairwise fun i j =>
+      IsCoprime (minpoly (if i = 0 then u else 0))
+        (minpoly (if j = 0 then u else 0)) := by
+    intro i _ j _ hij
+    rcases i with ⟨i, hi⟩
+    rcases j with ⟨j, hj⟩
+    have hi01 : i = 0 ∨ i = 1 := by omega
+    have hj01 : j = 0 ∨ j = 1 := by omega
+    rcases hi01 with rfl | rfl <;> rcases hj01 with rfl | rfl
+    · exact absurd rfl hij
+    · simpa [h1] using isCoprime_one_right
+    · simpa [h1] using isCoprime_one_left
+    · exact absurd rfl hij
+  rw [linearComplexity_sum_of_pairwise_isCoprime Finset.univ
+    (fun i => if i = 0 then u else 0) (by simpa using hpair)]
+  simp [linearComplexity, hu, h1]
+
+end Regression14498
 
 end CslibFrontierTests.LinearRecurringModule

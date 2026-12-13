@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Computability.MCSP.SharpMagnification.ExpanderWalkHash
 public import CslibFrontier.Computability.MCSP.SharpMagnification.PolylogPerm
-import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.KWiseIndependent.Concentration
-import CslibFrontier.Probability.KWiseIndependent.Polynomial
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.Linarith
@@ -304,7 +302,7 @@ private theorem polylogModerate_coll_div_le {n m b g r t m_ind p q : ℕ}
     (hn : 1 ≤ n) (hm_ind : 1 ≤ m_ind) (ht : 1 ≤ t) (hg : 3 ≤ g)
     [Fact p.Prime] [Fact q.Prime] (hnp2 : n ≤ p ^ 2) (hbq : b ≤ q) (hnq : n ≤ q)
     (hq2n : q ≤ 2 * n) (hbr : 12 * m_ind * n ≤ b * r)
-    {G : SimpleGraph (Fin m)} (hcyc : NoShortCycle G g)
+    {G : SimpleGraph (Fin m)} (hcyc : (g : ℕ∞) ≤ G.egirth)
     (e : Fin (p ^ 2) ≃ ZMod p × ZMod p) (edgeMap : Fin (p ^ 2) → Sym2 (Fin m))
     (hinj : Function.Injective edgeMap) (hmem : ∀ e', edgeMap e' ∈ G.edgeSet)
     (detRows : (Fin t → Fin 3 → Fin (3 * r) → ZMod p) → Fin m → Finset (Fin n))
@@ -395,7 +393,7 @@ theorem exists_polylogModerateHashB2 {n m b d g r t m_ind p q : ℕ}
     seed := Seed
     circuit := fun s => b2CircuitAppendCoords (detCircuit s.1) (kwiseSampleCoord hn s.2)
     size_le := fun s => (size_b2CircuitAppendCoords _ _).symm ▸ (hdet s.1).2
-    universal := isUniversalHash_uniform_of_card_div_le fun x y hxy =>
+    universal := IsUniversalHash.of_card_div_le fun x y hxy =>
       polylogModerate_coll_div_le hn hm_ind ht hg hnp2 hbq hnq hq2n hbr hcyc
         e edgeMap hinj hmem detRows detCircuit (fun ks => (hdet ks).1) hrows hxy }, ?_⟩
   simp only [Seed, Fintype.card_prod, Fintype.card_pi, Finset.prod_const, Finset.card_univ,
@@ -589,7 +587,7 @@ private theorem polylog_term1_le {n p : ℕ} (hn : 2 ^ 128 ≤ n) (hnp2 : n ≤ 
     calc (2 : ℝ) ^ ℓ ≤ (2 : ℝ) ^ ((L / 2) * α) := pow_le_pow_right₀ (by norm_num) hℓ_exp
       _ = ((2 : ℝ) ^ (L / 2)) ^ α := by rw [pow_mul]
       _ ≤ (((p ^ 2 - r + α : ℕ) : ℝ) / α) ^ α := pow_le_pow_left₀ (by positivity) ha_div α
-      _ ≤ ((p ^ 2 - r + α).choose α : ℝ) := real_div_pow_le_choose hα_pos (Nat.le_add_left _ _)
+      _ ≤ ((p ^ 2 - r + α).choose α : ℝ) := Cslib.div_pow_le_choose (Nat.le_add_left _ _)
   rw [show -(ℓ : ℝ) / 20480 = -((ℓ : ℝ) / 20480) by ring, Real.exp_neg, ← one_div]
   exact one_div_le_one_div_of_le (Real.exp_pos _) ((exp_div_20480_le_two_pow ℓ).trans hpow_choose)
 
@@ -749,11 +747,12 @@ private theorem polylog_seed_bound {n p q m b : ℕ} (hn : 2 ^ 128 ≤ n)
     _ ≤ 2 ^ (4 * L ^ 7) := Nat.pow_le_pow_right (by decide) (by omega)
 
 open Classical in
-/-- **CLY22 full polylogarithmic-seed sharp `B₂` hash family:**
+/-- **CLY22 polylogarithmic-seed sharp `B₂` hash family (fixed `n`):**
 for every `n ≥ 2 ^ 128`, with `L = Nat.log 2 n`, `LL = Nat.log 2 L`, and `ℓ = L ^ 2 / (1280 * LL)`,
-there exists an explicit `AlmostUniversalHashB2` family of `B₂` circuit size at most
-`2 * n + n / (32 * LL) + 1`, collision probability at most `5 * Real.exp (-ℓ / 20480)`, and
-seed cardinality at most `2 ^ (4 * L ^ 7)`. -/
+there exists an `AlmostUniversalHashB2` family (not yet proved explicit/uniform in `n`) of `B₂`
+circuit size at most `2 * n + n / (32 * LL) + 1`, collision probability at most
+`5 * Real.exp (-ℓ / 20480)`, and seed cardinality at most `2 ^ (4 * L ^ 7)`.
+Note that `5 * Real.exp (-ℓ / 20480) < 1` holds once `ℓ > 20480 * log 5` (e.g., `L ≥ 25000`). -/
 theorem exists_polylogSharpHashB2_logSq {n : ℕ} (hn : 2 ^ 128 ≤ n) :
     let L : ℕ := Nat.log 2 n
     let LL : ℕ := Nat.log 2 L

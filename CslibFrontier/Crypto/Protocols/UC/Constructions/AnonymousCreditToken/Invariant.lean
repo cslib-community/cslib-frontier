@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Protocol
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Soundness Invariant and Concurrency/Replay Lemmas for `voleACTProtocol`
@@ -118,18 +119,12 @@ private theorem not_mem_spentNullifiers_of_findSpentRecord_eq_none {n : ℕ}
 theorem VOLEACTState.Inv.init (cfg : VOLEACTConfig) (n κ : ℕ) (C : Finset (Fin (n + 1)))
     {s : VOLEACTState n} (hs : s ∈ (ProbComp.eval (voleACTInit cfg n κ C)).support) :
     s.Inv cfg := by
-  dsimp only [voleACTInit] at hs
-  rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hs
-  obtain ⟨ck, _, hs⟩ := hs
+  supp_cases hs [voleACTInit] with ⟨ck, -, hs⟩
   split_ifs at hs
-  · rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hs
-    subst hs
+  · supp_cases hs
     exact ⟨fun _ _ h => (List.not_mem_nil h).elim, fun _ h => (List.not_mem_nil h).elim,
       fun _ h => (List.not_mem_nil h).elim, fun _ _ => rfl, List.nodup_nil⟩
-  · rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hs
-    obtain ⟨keys, _, hs⟩ := hs
-    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hs
-    subst hs
+  · supp_cases hs
     exact ⟨fun _ _ h => (List.not_mem_nil h).elim, fun _ h => (List.not_mem_nil h).elim,
       fun _ h => (List.not_mem_nil h).elim, fun h => (by cases h), List.nodup_nil⟩
 
@@ -296,7 +291,7 @@ private theorem inv_of_pure_support {cfg : VOLEACTConfig} {n : ℕ} {α : Type}
     (hinv : s'.Inv cfg) {y : α × VOLEACTState n}
     (hy : y ∈ OracleComp.support (pure (a, s') : ProbOracleComp spec (α × VOLEACTState n))) :
     y.2.Inv cfg := by
-  rw [OracleComp.eq_of_mem_supportWith_pure hy]
+  supp_cases hy
   exact hinv
 
 private theorem inv_of_bind_support {cfg : VOLEACTConfig} {n : ℕ} {α β : Type}
@@ -305,7 +300,7 @@ private theorem inv_of_bind_support {cfg : VOLEACTConfig} {n : ℕ} {α β : Typ
     (hk : ∀ a y, y ∈ OracleComp.support (k a) → y.2.Inv cfg)
     {y : β × VOLEACTState n} (hy : y ∈ OracleComp.support (p >>= k)) :
     y.2.Inv cfg := by
-  obtain ⟨a, _, ha⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+  supp_cases hy with ⟨a, -, ha⟩
   exact hk a y ha
 
 private theorem inv_of_query_support {cfg : VOLEACTConfig} {n : ℕ} {α : Type}
@@ -534,9 +529,7 @@ private theorem inv_onNet_deliverIssueReply {cfg : VOLEACTConfig} {n : ℕ}
     {y : ACTNetR n × VOLEACTState n}
     (hy : y ∈ OracleComp.support ((voleACTOnNet cfg (.deliverIssueReply reqId idx cs)).run s)) :
     y.2.Inv cfg := by
-  dsimp only [voleACTOnNet, StateT.run] at hy
-  rw [OracleComp.eq_of_mem_supportWith_pure hy]
-  dsimp only
+  supp_cases hy [voleACTOnNet, StateT.run]
   cases hget : s.clientIssues[reqId]? with
   | none => exact hinv
   | some e =>
@@ -683,9 +676,7 @@ private theorem inv_onNet_clientFinishSpend {cfg : VOLEACTConfig} {n : ℕ} (sid
     {s : VOLEACTState n} (hinv : s.Inv cfg) {y : ACTNetR n × VOLEACTState n}
     (hy : y ∈ OracleComp.support ((voleACTOnNet cfg (.clientFinishSpend sid)).run s)) :
     y.2.Inv cfg := by
-  dsimp only [voleACTOnNet, StateT.run] at hy
-  rw [OracleComp.eq_of_mem_supportWith_pure hy]
-  dsimp only
+  supp_cases hy [voleACTOnNet, StateT.run]
   cases hget : s.clientSpends[sid]? with
   | none => exact hinv
   | some e =>
@@ -719,9 +710,7 @@ theorem voleACTOnNet_preserves_inv (cfg : VOLEACTConfig) {n : ℕ} (q : ACTNetQ 
     exact inv_of_pure_support
       (hinv.with_nonWallet _ s.issuerIssues s.issuerSpends s.seenAnonHandles) hy
   | setCorruptPK pk =>
-    dsimp only [voleACTOnNet, StateT.run] at hy
-    rw [OracleComp.eq_of_mem_supportWith_pure hy]
-    dsimp only
+    supp_cases hy [voleACTOnNet, StateT.run]
     split_ifs with hg
     · have hnone := Option.isNone_iff_eq_none.mp hg.2
       exact ⟨fun j note hm => (by rw [hinv.pk_none_empty hnone j] at hm; cases hm),

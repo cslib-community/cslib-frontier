@@ -15,9 +15,7 @@ public import CslibFrontier.Computability.Circuit.KarchmerWigdersonComposition
 public import CslibFrontier.Computability.Complexity.Classes.P.Slices
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -29,6 +27,7 @@ import Mathlib.Data.Fintype.Sigma
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
 
 /-!
 # Iterated block composition, multiplicative Khrapchenko bounds, and the KRW separation bridge
@@ -182,6 +181,53 @@ theorem iterBlockCompose_parity_eq (m : ℕ) :
       change iterBlockCompose (parity m) k ⋄ parity m = parity (m ^ k * m)
       rw [iterBlockCompose_parity_eq m k, blockCompose_parity]
 
+/-- Every surjective Boolean function admits a sensitive coordinate: an input `a` and index
+`j₀` where setting bit `j₀` to `true` vs `false` produces distinct outputs. -/
+theorem exists_sensitive_coord_of_surjective {m : ℕ} {f : BooleanFunction m}
+    (hf : Surjective f) :
+    ∃ (a : BitString m) (j₀ : Fin m), f (update a j₀ true) ≠ f (update a j₀ false) := by
+  obtain ⟨x, hx⟩ := hf true
+  obtain ⟨y, hy⟩ := hf false
+  let interp : ℕ → BitString m := fun r i => if i.val < r then y i else x i
+  have h0 : f (interp 0) = true := by
+    have : interp 0 = x := funext fun i => by simp only [interp, Nat.not_lt_zero, ↓reduceIte]
+    rwa [this]
+  have hm : f (interp m) = false := by
+    have : interp m = y := funext fun i => by simp only [interp, i.isLt, ↓reduceIte]
+    rwa [this]
+  have hex : ∃ r < m, f (interp r) ≠ f (interp (r + 1)) := by
+    by_contra hall
+    push Not at hall
+    have hconst : ∀ r ≤ m, f (interp r) = true := by
+      intro r hr
+      induction r with
+      | zero => exact h0
+      | succ r ih => rw [← hall r (by omega), ih (by omega)]
+    rw [hconst m le_rfl] at hm
+    exact Bool.noConfusion hm
+  obtain ⟨r, hrm, hne⟩ := hex
+  let j₀ : Fin m := ⟨r, hrm⟩
+  refine ⟨interp r, j₀, ?_⟩
+  have heq : ∀ i ≠ j₀, interp (r + 1) i = interp r i := fun i hi => by
+    have hval : i.val ≠ r := fun h => hi (Fin.ext h)
+    dsimp only [interp]
+    by_cases hlt : i.val < r
+    · have hlt' : i.val < r + 1 := by omega
+      simp only [hlt, hlt', ↓reduceIte]
+    · have hlt' : ¬ i.val < r + 1 := by omega
+      simp only [hlt, hlt', ↓reduceIte]
+  have hupd_r : update (interp r) j₀ (interp r j₀) = interp r := update_eq_self j₀ (interp r)
+  have hupd_s : update (interp r) j₀ (interp (r + 1) j₀) = interp (r + 1) := by
+    funext i
+    rcases eq_or_ne i j₀ with rfl | hi
+    · rw [update_self]
+    · rw [update_of_ne hi, heq i hi]
+  cases h1 : interp r j₀ <;> cases h2 : interp (r + 1) j₀
+  · rw [← hupd_r, ← hupd_s, h1, h2] at hne; exact absurd rfl hne
+  · rw [← hupd_r, ← hupd_s, h1, h2] at hne; exact hne.symm
+  · rw [← hupd_r, ← hupd_s, h1, h2] at hne; exact hne
+  · rw [← hupd_r, ← hupd_s, h1, h2] at hne; exact absurd rfl hne
+
 end BooleanFunction
 
 namespace Circuits
@@ -243,7 +289,7 @@ theorem depthWith_iterBlockCompose_le (cost : σ.Op → ℕ) (F : Formula σ m) 
 
 /-- Substituting zero-cost formulas (`const` or `input`) into `F` does not increase weighted
 depth. -/
-private theorem depthWith_bind_le_of_eq_zero {n k : ℕ} (cost : σ.Op → ℕ) (F : Formula σ n)
+theorem depthWith_bind_le_of_eq_zero {n k : ℕ} (cost : σ.Op → ℕ) (F : Formula σ n)
     {s : Fin n → Formula σ k} (hs : ∀ i, (s i).depthWith cost = 0) :
     (F.bind s).depthWith cost ≤ F.depthWith cost := by
   induction F with
@@ -1053,13 +1099,11 @@ end KhrapchenkoComposition
 
 namespace Boolean
 
-/-- **Shannon's counting bound for De Morgan formula depth.** For all sufficiently large `m`, some
-Boolean function `f : BooleanFunction m` has `m ≤ formulaDepth f + ⌈log₂ (3 * m)⌉`. -/
-theorem exists_hard_function_formulaDepth :
-    ∃ M₀ : ℕ, ∀ m ≥ M₀, ∃ f : BooleanFunction m, m ≤ formulaDepth f + Nat.clog 2 (3 * m) := by
-  obtain ⟨B, hB⟩ := exists_hard_function_formulaSize
-  refine ⟨max B 1, fun m hm => ?_⟩
-  obtain ⟨f, hf⟩ := hB m ((le_max_left B 1).trans hm)
+/-- Every Boolean function exceeding the Shannon leaf-size threshold `2 ^ m < 3 * m * L(f)` has
+De Morgan formula depth `m ≤ formulaDepth f + ⌈log₂ (3 * m)⌉`. -/
+theorem le_formulaDepth_add_clog_of_two_pow_lt {m : ℕ} {f : BooleanFunction m}
+    (hf : 2 ^ m < 3 * m * formulaSize f) :
+    m ≤ formulaDepth f + Nat.clog 2 (3 * m) := by
   have hlt : 2 ^ m < 2 ^ (Nat.clog 2 (3 * m) + formulaDepth f) := by
     rw [pow_add]
     calc 2 ^ m < 3 * m * formulaSize f := hf
@@ -1067,7 +1111,16 @@ theorem exists_hard_function_formulaDepth :
           Nat.mul_le_mul (Nat.le_pow_clog one_lt_two (3 * m))
             (formulaSize_le_two_pow_formulaDepth f)
   have hmlt := (Nat.pow_lt_pow_iff_right one_lt_two).1 hlt
-  exact ⟨f, by omega⟩
+  omega
+
+/-- **Shannon's counting bound for De Morgan formula depth.** For all sufficiently large `m`, some
+Boolean function `f : BooleanFunction m` has `m ≤ formulaDepth f + ⌈log₂ (3 * m)⌉`. -/
+theorem exists_hard_function_formulaDepth :
+    ∃ M₀ : ℕ, ∀ m ≥ M₀, ∃ f : BooleanFunction m, m ≤ formulaDepth f + Nat.clog 2 (3 * m) := by
+  obtain ⟨B, hB⟩ := exists_hard_function_formulaSize
+  refine ⟨max B 1, fun m hm => ?_⟩
+  obtain ⟨f, hf⟩ := hB m ((le_max_left B 1).trans hm)
+  exact ⟨f, le_formulaDepth_add_clog_of_two_pow_lt hf⟩
 
 /-- Any Boolean function with positive De Morgan formula depth is surjective (non-constant). -/
 theorem surjective_of_pos_formulaDepth {m : ℕ} {f : BooleanFunction m} (hd : 0 < formulaDepth f) :
@@ -1314,19 +1367,21 @@ private theorem krwSlice_ofList (w : List Bool) :
     rfl
   · simp only [krwSlice, hn, ↓reduceDIte, ↓reduceIte]
 
+@[local fun_prop]
 private theorem computableInPolyTime_krwBlockSize :
     ComputableInPolyTime (fun w : List Bool => krwBlockSize w.length) encBits encUnary := by
   polytime [krwBlockSize]
 
+@[local fun_prop]
 private theorem computableInPolyTime_krwDepthParam :
     ComputableInPolyTime (fun w : List Bool => krwDepthParam w.length) encBits encUnary := by
   polytime [krwDepthParam, krwBlockSize]
 
+@[local fun_prop]
 private theorem computableInPolyTime_krwTwoPow :
     ComputableInPolyTime (fun w : List Bool => 2 ^ krwBlockSize w.length) encBits encUnary :=
-  ComputableInPolyTime.binary_to_unary_bounded
-    (ComputableInPolyTime.binary_two_pow.comp computableInPolyTime_krwBlockSize)
-    (ComputableInPolyTime.unary_add' ComputableInPolyTime.length_bits (.const 1)) fun w => by
+  ComputableInPolyTime.binary_to_unary_bounded (bound := fun w => w.length + 1)
+    (by polytime) (by polytime) fun w => by
       rcases lt_or_ge w.length 2 with hlt | hge
       · have hm0 : krwBlockSize w.length = 0 := by
           simp only [krwBlockSize, show w.length / 2 = 0 by omega, Nat.log_zero_right]
@@ -1335,14 +1390,12 @@ private theorem computableInPolyTime_krwTwoPow :
       · have hbd := krwInputBound_le hge
         omega
 
+@[local fun_prop]
 private theorem computableInPolyTime_krwMPow :
     ComputableInPolyTime
       (fun w : List Bool => krwBlockSize w.length ^ krwDepthParam w.length) encBits encUnary :=
-  ComputableInPolyTime.binary_to_unary_bounded
-    (ComputableInPolyTime.binary_pow'
-      (ComputableInPolyTime.unary_to_binary.comp computableInPolyTime_krwBlockSize)
-      computableInPolyTime_krwDepthParam)
-    (ComputableInPolyTime.unary_add' ComputableInPolyTime.length_bits (.const 1)) fun w => by
+  ComputableInPolyTime.binary_to_unary_bounded (bound := fun w => w.length + 1)
+    (by polytime) (by polytime) fun w => by
       rcases lt_or_ge w.length 2 with hlt | hge
       · have hm0 : krwBlockSize w.length = 0 := by
           simp only [krwBlockSize, show w.length / 2 = 0 by omega, Nat.log_zero_right]
@@ -1360,43 +1413,14 @@ private theorem computableInPolyTime_krwListStep :
       (encProd (encProd encUnary encBits) encBits) encBits := by
   let encStepIn : (ℕ × List Bool) × List Bool ↪ List Bool :=
     encProd (encProd encUnary encBits) encBits
-  have hmP : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => p.fst.fst)
-      encStepIn encUnary := by
-    polytime
-  have hcurP : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => p.snd)
-      encStepIn encBits := by
-    polytime
-  have hcntP : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool => p.snd.length / p.fst.fst)
-      encStepIn encUnary := by
-    polytime
   have hrows : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => listRows (p.snd.length / p.fst.fst) p.fst.fst p.snd)
       encStepIn (encList encBits) :=
-    ComputableInPolyTime.bitsRowsWithInput hcntP hmP hcurP
+    ComputableInPolyTime.bitsCompleteRowsWithInput (by polytime) (by polytime)
   have hlookup : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × List Bool) × List Bool =>
         (q.fst.fst.snd[boundedBinaryValue q.fst.fst.snd.length q.snd]?).getD false)
-      (encProd encStepIn encBits) encBool := by
-    have htblQ : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × List Bool) × List Bool => q.fst.fst.snd)
-        (encProd encStepIn encBits) encBits := by
-      polytime
-    have hrowQ : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × List Bool) × List Bool => q.snd)
-        (encProd encStepIn encBits) encBits := by
-      polytime
-    have hlenQ : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × List Bool) × List Bool => q.fst.fst.snd.length)
-        (encProd encStepIn encBits) encUnary := by
-      polytime
-    have hidx : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × List Bool) × List Bool =>
-          boundedBinaryValue q.fst.fst.snd.length q.snd)
-        (encProd encStepIn encBits) encUnary :=
-      ComputableInPolyTime.bitsBoundedBinaryValueWithInput hlenQ hrowQ
-    exact ComputableInPolyTime.optionGetDWithInput
-      (ComputableInPolyTime.bitsGetElem? htblQ hidx) (.const false)
+      (encProd encStepIn encBits) encBool := by polytime
   exact ComputableInPolyTime.mapToBitsWithInput hrows hlookup
 
 private theorem computableInPolyTime_krwIter :
@@ -1406,17 +1430,13 @@ private theorem computableInPolyTime_krwIter :
           (w.take (2 ^ krwBlockSize w.length)))^[krwDepthParam w.length]
           ((w.drop (2 ^ krwBlockSize w.length)).take
             (krwBlockSize w.length ^ krwDepthParam w.length)))
-      encBits encBits := by
-  have htbl := ComputableInPolyTime.bitsTakeWithInput .id' computableInPolyTime_krwTwoPow
-  have hinp := ComputableInPolyTime.bitsTakeWithInput
-    (ComputableInPolyTime.bitsDropWithInput .id' computableInPolyTime_krwTwoPow)
-    computableInPolyTime_krwMPow
-  have hpar : ComputableInPolyTime
-      (fun w : List Bool => (krwBlockSize w.length, w.take (2 ^ krwBlockSize w.length)))
-      encBits (encProd encUnary encBits) :=
-    ComputableInPolyTime.pair computableInPolyTime_krwBlockSize htbl
-  exact ComputableInPolyTime.iterateWith (step := fun p cur => krwListStep p.fst p.snd cur)
-    hpar computableInPolyTime_krwDepthParam hinp computableInPolyTime_krwListStep
+      encBits encBits :=
+  ComputableInPolyTime.iterateWith
+    (par := fun w : List Bool => (krwBlockSize w.length, w.take (2 ^ krwBlockSize w.length)))
+    (init := fun w => (w.drop (2 ^ krwBlockSize w.length)).take
+      (krwBlockSize w.length ^ krwDepthParam w.length))
+    (step := fun p cur => krwListStep p.fst p.snd cur)
+    (by polytime) computableInPolyTime_krwDepthParam (by polytime) computableInPolyTime_krwListStep
     (bound := fun w => w.length)
     (by simpa only [encBits_apply] using ComputableInPolyTime.length_bits.polyBounded)
     fun w i _ => by
@@ -1436,33 +1456,16 @@ truth-table composition language `krwLang` is decided in polynomial time on cano
 Turing machines (`Cslib.Complexity.P encBits`). -/
 theorem krwLang_mem_P : (krwLang : Set (List Bool)) ∈ P encBits := by
   refine ofSlices_mem_P ?_
-  have hhead : ComputableInPolyTime
-      (fun w : List Bool =>
+  have _ := computableInPolyTime_krwIter
+  have heq : (fun w : List Bool => krwSlice w.length (ofList w.length w)) = fun w =>
+      if 2 ≤ w.length then
         (((krwListStep (krwBlockSize w.length)
             (w.take (2 ^ krwBlockSize w.length)))^[krwDepthParam w.length]
           ((w.drop (2 ^ krwBlockSize w.length)).take
-            (krwBlockSize w.length ^ krwDepthParam w.length)))[0]?).getD false)
-      encBits encBool :=
-    ComputableInPolyTime.optionGetDWithInput
-      (ComputableInPolyTime.bitsGetElem? computableInPolyTime_krwIter (.const 0)) (.const false)
-  have hcond : ComputableInPolyTime (fun w : List Bool => decide (2 ≤ w.length))
-      encBits encBool :=
-    ComputableInPolyTime.unary_le' (.const 2) ComputableInPolyTime.length_bits
-  have heq : (fun w : List Bool => krwSlice w.length (ofList w.length w)) =
-      fun w => cond (decide (2 ≤ w.length))
-        ((((krwListStep (krwBlockSize w.length)
-            (w.take (2 ^ krwBlockSize w.length)))^[krwDepthParam w.length]
-          ((w.drop (2 ^ krwBlockSize w.length)).take
-            (krwBlockSize w.length ^ krwDepthParam w.length)))[0]?).getD false)
-        false := by
-    funext w
-    rw [krwSlice_ofList]
-    cases h : decide (2 ≤ w.length) <;>
-      simp only [Bool.cond_false, Bool.cond_true, decide_eq_true_iff,
-        decide_eq_false_iff_not] at h ⊢ <;>
-      simp only [h, ↓reduceIte]
+            (krwBlockSize w.length ^ krwDepthParam w.length)))[0]?).getD false
+      else false := funext fun w => krwSlice_ofList w
   rw [heq]
-  exact ComputableInPolyTime.cond' hcond hhead (.const false)
+  polytime
 
 end Boolean
 
@@ -1538,7 +1541,7 @@ private theorem sq_le_two_pow_of_four_le : ∀ {t : ℕ}, 4 ≤ t → t ^ 2 ≤ 
 
 /-- Exact parameter evaluation of `krwBlockSize`, `krwDepthParam`, and `Nat.log 2` at the
 doubly-exponential length `n = 2 ^ (2 ^ t + 1)` for `t ≥ 5`. -/
-private theorem krw_params_two_pow {t : ℕ} (ht5 : 5 ≤ t) :
+theorem krw_params_two_pow {t : ℕ} (ht5 : 5 ≤ t) :
     2 ≤ 2 ^ (2 ^ t + 1) ∧ krwBlockSize (2 ^ (2 ^ t + 1)) = 2 ^ t ∧
       t - 1 ≤ krwDepthParam (2 ^ (2 ^ t + 1)) ∧ Nat.log 2 (2 ^ (2 ^ t + 1)) = 2 ^ t + 1 := by
   have hn2 : 2 ≤ 2 ^ (2 ^ t + 1) := Nat.le_self_pow (Nat.succ_ne_zero _) 2
@@ -1563,7 +1566,7 @@ private theorem krw_params_two_pow {t : ℕ} (ht5 : 5 ≤ t) :
 
 /-- From Shannon's formula-depth counting bound, for `t ≥ 5` and `2 ^ t ≥ M₀`, there is a
 surjective Boolean function on `2 ^ t` bits with De Morgan formula depth at least `2 ^ t / 2`. -/
-private theorem exists_hard_surjective_two_pow {M₀ t : ℕ}
+theorem exists_hard_surjective_two_pow {M₀ t : ℕ}
     (hM₀ : ∀ m ≥ M₀, ∃ f : BooleanFunction m, m ≤ formulaDepth f + Nat.clog 2 (3 * m))
     (ht5 : 5 ≤ t) (htM₀ : M₀ ≤ 2 ^ t) :
     ∃ f : BooleanFunction (2 ^ t), Surjective f ∧ (2 ^ t : ℝ) / 2 ≤ (formulaDepth f : ℝ) := by

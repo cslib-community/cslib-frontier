@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin
+import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.SectionPairing
 
 /-!
 # Tests for `CslibFrontier.Computability.Circuit.Boolean.Zhegalkin`
@@ -20,6 +21,8 @@ Concrete boundary witnesses for:
   all-zero row.
 - `Boolean.Zhegalkin` evaluation, `andCost`, `multiplicativeComplexity = 1`, and
   `exists_circuit_of_andCost_le_bound` on `f(x₀, x₁, x₂) = (x₀ ⊕ 1) ∧ (x₁ ⊕ x₂) ⊕ x₀`.
+- `SectionPeer`, `sectionPeerFinset`, and `activeRows` horizontal-section pairing on a `5 × 3`
+  incidence table with `p = 3 ∤ 5` and an unpaired row.
 -/
 
 set_option linter.privateModule false
@@ -156,5 +159,39 @@ example :
     Zhegalkin.exists_circuit_of_andCost_le_bound sampleZhegCircuit sampleZhegCircuit_computes
       (M := 1) (by rw [sampleZhegCircuit_andCost]) (s := 2) (p := 2) (by decide) (by decide)
   exact ⟨c', hc', hcost.trans_eq sampleZhegCircuit_andCost, hsize⟩
+
+/-- `5 × 3` incidence table split into `5 ⌈/⌉ 3 = 2` horizontal sections of height `3`
+(section `0` = `{0, 1, 2}`, section `1` = `{3, 4}`): column `0` activates `{0, 2}`, column `1`
+activates `{0, 2, 3, 4}`, and column `2` activates `{1}` only. -/
+private def sampleHasCol : Fin 5 → Fin 3 → Bool
+  | 0, 0 | 2, 0 => true
+  | 0, 1 | 2, 1 | 3, 1 | 4, 1 => true
+  | 1, 2 => true
+  | _, _ => false
+
+/-- Filtering `sectionPeerFinset 5 3` for ordered row pairs sharing an active column in their
+horizontal section selects exactly `⟨0, 0, 2⟩` and `⟨1, 3, 4⟩`, excluding reversed pairs,
+cross-section pairs, and the unpaired row `1`. -/
+example :
+    ((sectionPeerFinset 5 3).filter fun up =>
+      up.row₁ < up.row₂ ∧
+      ∃ c : Fin 3, up.row₁ ∈ activeRows sampleHasCol 3 up.sec c ∧
+        up.row₂ ∈ activeRows sampleHasCol 3 up.sec c) =
+      {⟨0, 0, 2⟩, ⟨1, 3, 4⟩} := by
+  decide
+
+/-- The two co-active section-peer triples of `sampleHasCol` share `3` column incidences
+(`2` in section `0` for `⟨0, 0, 2⟩`, `1` in section `1` for `⟨1, 3, 4⟩`), while row `1` has
+`2` section peers in section `0`. -/
+example :
+    (∑ up ∈ (sectionPeerFinset 5 3).filter (fun up =>
+        up.row₁ < up.row₂ ∧
+        ∃ c : Fin 3, up.row₁ ∈ activeRows sampleHasCol 3 up.sec c ∧
+          up.row₂ ∈ activeRows sampleHasCol 3 up.sec c),
+      (Finset.univ.filter fun c : Fin 3 =>
+        up.row₁ ∈ activeRows sampleHasCol 3 up.sec c ∧
+        up.row₂ ∈ activeRows sampleHasCol 3 up.sec c).card) = 3 ∧
+    (sectionPeers 3 (1 : Fin 5)).card = 2 := by
+  decide
 
 end CslibFrontierTests.Computability.Circuit.Boolean.Zhegalkin

@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.IP.Games
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.BitString.Block
 import CslibFrontier.Foundations.Data.BitString.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Parallel repetition of private-coin games
@@ -233,14 +231,10 @@ theorem computableInPolyTime_repeatDec {γ : Type} {enc : α ↪ List Bool} {enc
       (fun x => repeatDec (T x) (g x)
         (fun i t => dec (a x, BitString.listRow (ρ x) i (c x), t)) (w x))
       encIn encBool := by
-  have hx1 : ComputableInPolyTime (fun y : γ × ℕ => y.1) (encProd encIn encUnary) encIn := .fst _ _
-  have hcopy := computableInPolyTime_copyTranscript (hT.comp hx1) (.snd _ _) (hg.comp hx1)
-    (hw.comp hx1)
-  have hrow := ComputableInPolyTime.bitsRowWithInput (hρ.comp hx1) (.snd _ _) (hc.comp hx1)
-  exact ComputableInPolyTime.allWithInput
-    (test := fun x i => dec (a x, BitString.listRow (ρ x) i (c x),
-      copyTranscript (T x) i (g x) (w x)))
-    (ComputableInPolyTime.range.comp hT) (hdec.comp ((ha.comp hx1).prod (hrow.prod hcopy)))
+  have _ := computableInPolyTime_copyTranscript (encIn := encProd encIn encUnary)
+    (m := fun y : γ × ℕ => T y.1) (i := Prod.snd) (g := fun y : γ × ℕ => g y.1)
+    (w := fun y : γ × ℕ => w y.1) (by polytime) (by polytime) (by polytime) (by polytime)
+  polytime [repeatDec]
 
 end IPGame
 
@@ -285,23 +279,18 @@ theorem IPGame.computableInPolyTime_repeatVerifierMsg {enc : α ↪ List Bool}
     {msg : α × List Bool × ℕ × List Bool → List Bool}
     (hmsg : ComputableInPolyTime msg (encMsgInput enc) encBits) :
     ComputableInPolyTime (repeatVerifierMsg enc G T ρ msg) (encMsgInput enc) encBits := by
-  have hn : ComputableInPolyTime (fun x : α × List Bool × ℕ × List Bool => (enc x.1).length)
-      (encMsgInput enc) encUnary := (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
-  exact computableInPolyTime_repeatMsg (.fst _ _) ((ComputableInPolyTime.snd _ _).fst')
-    ((computableInPolyTime_evalShape G).comp hn) ((ComputableInPolyTime.unary_eval T).comp hn)
-    ((ComputableInPolyTime.unary_eval ρ).comp hn)
-    ((ComputableInPolyTime.snd _ _).snd'.fst') ((ComputableInPolyTime.snd _ _).snd'.snd') hmsg
+  have _ := computableInPolyTime_evalShape G
+  exact computableInPolyTime_repeatMsg (by polytime) (by polytime) (by polytime) (by polytime)
+    (by polytime) (by polytime) (by polytime) hmsg
 
 theorem IPGame.computableInPolyTime_repeatVerifierDec {enc : α ↪ List Bool}
     (G : List (GamePlayer × Polynomial ℕ)) (T ρ : Polynomial ℕ)
     {dec : α × List Bool × List Bool → Bool}
     (hdec : ComputableInPolyTime dec (encDecInput enc) encBool) :
     ComputableInPolyTime (repeatVerifierDec enc G T ρ dec) (encDecInput enc) encBool := by
-  have hn : ComputableInPolyTime (fun x : α × List Bool × List Bool => (enc x.1).length)
-      (encDecInput enc) encUnary := (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
-  exact computableInPolyTime_repeatDec (.fst _ _) ((ComputableInPolyTime.snd _ _).fst')
-    ((computableInPolyTime_evalShape G).comp hn) ((ComputableInPolyTime.unary_eval T).comp hn)
-    ((ComputableInPolyTime.unary_eval ρ).comp hn) ((ComputableInPolyTime.snd _ _).snd') hdec
+  have _ := computableInPolyTime_evalShape G
+  exact computableInPolyTime_repeatDec (by polytime) (by polytime) (by polytime) (by polytime)
+    (by polytime) (by polytime) hdec
 
 private theorem bestCount_ofFn_congr {K K' : ℕ} (hK : K = K')
     (msg : List Bool → ℕ → List Bool → List Bool)

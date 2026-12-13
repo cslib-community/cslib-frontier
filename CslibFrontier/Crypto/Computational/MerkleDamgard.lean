@@ -8,12 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.CollisionResistant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The Merkle–Damgård transform
@@ -247,47 +244,6 @@ private theorem snd_chainTrace_concat_of_length {h : List Bool → List Bool →
   simp only [chainTraceStep, fst_chainTrace_eq_merkleDamgardChain hlen hiv hblocks,
     padOrTake_eq_self hchainLen, padOrTake_eq_self hb]
 
-private theorem computableInPolyTime_chainTrace_comp
-    {h : List Bool → List Bool → List Bool}
-    (hh : ComputableInPolyTime (fun p : List Bool × List Bool => h p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ k x, x.length = 2 * k.length → (h k x).length = k.length)
-    {γ : Type} {encIn : γ ↪ List Bool}
-    {k iv : γ → List Bool} {bs : γ → List (List Bool)}
-    (hk : ComputableInPolyTime k encIn encBits)
-    (hiv : ComputableInPolyTime iv encIn encBits)
-    (hbs : ComputableInPolyTime bs encIn (encList encBits)) :
-    ComputableInPolyTime (fun a => chainTrace h (k a) (iv a) (bs a))
-      encIn (encProd encBits (encList encBits)) := by
-  let h1 := ComputableInPolyTime.fst
-    (encProd encBits (encProd encBits (encList encBits))) encBits
-  let hk_p := h1.fst'
-  let hkl := ComputableInPolyTime.length_bits_comp hk_p
-  let hx_p := (computableInPolyTime_padOrTake_comp hkl h1.snd'.fst').bitsAppend
-    (computableInPolyTime_padOrTake_comp hkl (ComputableInPolyTime.snd _ _))
-  have hstep : ComputableInPolyTime
-      (fun p : (List Bool × (List Bool × List (List Bool))) × List Bool =>
-        chainTraceStep h p.1.1 p.1.2 p.2)
-      (encProd (encProd encBits (encProd encBits (encList encBits))) encBits)
-      (encProd encBits (encList encBits)) :=
-    (hh.comp (hk_p.prod hx_p)).prod (hx_p.cons' h1.snd'.snd')
-  apply ComputableInPolyTime.foldlWith_of_bounded_growth
-    (encA := encBits) (encL := encList encBits)
-    (encP := encBits) (encB := encProd encBits (encList encBits))
-    (step := chainTraceStep h)
-    hk hbs (hiv.prod (.const [])) hstep
-    (growth := fun a => 6 * (k a).length + 2)
-    (((PolyBounded.const 6).mul hk.polyBounded_length).add (.const 2))
-  intro a state b _
-  have hxlen : (padOrTake (k a).length state.1 ++ padOrTake (k a).length b).length =
-      2 * (k a).length := by
-    rw [List.length_append, length_padOrTake, length_padOrTake]
-    omega
-  have hhlen : (h (k a) (padOrTake (k a).length state.1 ++ padOrTake (k a).length b)).length =
-      (k a).length :=
-    hlen (k a) _ hxlen
-  enc_len [chainTraceStep, hhlen, hxlen]
-
 /-- Computing `chainTrace` is polynomial-time for any polynomial-time compression function `h`. -/
 @[program_certificate]
 theorem computableInPolyTime_chainTrace
@@ -299,9 +255,22 @@ theorem computableInPolyTime_chainTrace
       (fun p : List Bool × List Bool × List (List Bool) =>
         chainTrace h p.1 p.2.1 p.2.2)
       (encProd encBits (encProd encBits (encList encBits)))
-      (encProd encBits (encList encBits)) :=
-  let h2 := ComputableInPolyTime.snd encBits (encProd encBits (encList encBits))
-  computableInPolyTime_chainTrace_comp hh hlen (.fst _ _) h2.fst' h2.snd'
+      (encProd encBits (encList encBits)) := by
+  apply ComputableInPolyTime.foldlWith_of_bounded_growth
+    (encA := encBits) (encL := encList encBits)
+    (encP := encBits) (encB := encProd encBits (encList encBits))
+    (step := chainTraceStep h)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt [chainTraceStep])
+    (growth := fun a => 6 * a.1.length + 2) (by growth_poly)
+  intro a state b _
+  have hxlen : (padOrTake a.1.length state.1 ++ padOrTake a.1.length b).length =
+      2 * a.1.length := by
+    rw [List.length_append, length_padOrTake, length_padOrTake]
+    omega
+  have hhlen : (h a.1 (padOrTake a.1.length state.1 ++ padOrTake a.1.length b)).length =
+      a.1.length :=
+    hlen a.1 _ hxlen
+  enc_len [chainTraceStep, hhlen, hxlen]
 
 /-- Iterating a polynomial-time `2n → n` compression function over `0^n` and a polynomial-time
 `n`-bit block encoder `encode` is computable in plain polynomial time. -/
@@ -318,13 +287,11 @@ theorem computableInPolyTime_merkleDamgardChain
       (fun p : List Bool × List Bool =>
         merkleDamgardChain h p.1 (List.replicate p.1.length false) (encode p.1.length p.2))
       (encProd encBits encBits) encBits := by
-  let hk : ComputableInPolyTime (fun p : List Bool × List Bool => p.1)
-      (encProd encBits encBits) encBits := .fst _ _
-  let hkl := ComputableInPolyTime.length_bits_comp hk
-  convert ((computableInPolyTime_chainTrace hh hlen).comp
-    (hk.prod (((ComputableInPolyTime.bitsReplicate false).comp hkl).prod
-      (hencode.comp (hkl.prod (.snd _ _)))))).fst' using 1
-  funext p
+  have _ := computableInPolyTime_chainTrace hh hlen
+  refine (by realize_ppt : ComputableInPolyTime
+      (fun p : List Bool × List Bool =>
+        (chainTrace h p.1 (List.replicate p.1.length false) (encode p.1.length p.2)).1)
+      (encProd encBits encBits) encBits).of_enc_eq fun p => congrArg encBits ?_
   exact (fst_chainTrace_eq_merkleDamgardChain (iv := List.replicate p.1.length false)
     (hlen p.1) List.length_replicate (hblocks p.1.length p.2)).symm
 
@@ -335,35 +302,6 @@ def extractChainCollision (h : List Bool → List Bool → List Bool)
     (k iv : List Bool) (bs₁ bs₂ : List (List Bool)) : List Bool × List Bool :=
   (((chainTrace h k iv bs₁).2.zip (chainTrace h k iv bs₂).2).find?
     (fun p => p.1 != p.2)).getD ([], [])
-
-private theorem computableInPolyTime_extractChainCollision_comp
-    {h : List Bool → List Bool → List Bool}
-    (hh : ComputableInPolyTime (fun p : List Bool × List Bool => h p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ k x, x.length = 2 * k.length → (h k x).length = k.length)
-    {γ : Type} {encIn : γ ↪ List Bool}
-    {k iv : γ → List Bool} {bs₁ bs₂ : γ → List (List Bool)}
-    (hk : ComputableInPolyTime k encIn encBits)
-    (hiv : ComputableInPolyTime iv encIn encBits)
-    (hbs₁ : ComputableInPolyTime bs₁ encIn (encList encBits))
-    (hbs₂ : ComputableInPolyTime bs₂ encIn (encList encBits)) :
-    ComputableInPolyTime
-      (fun a => extractChainCollision h (k a) (iv a) (bs₁ a) (bs₂ a))
-      encIn (encProd encBits encBits) := by
-  have ht₁ := (computableInPolyTime_chainTrace_comp hh hlen hk hiv hbs₁).snd'
-  have ht₂ := (computableInPolyTime_chainTrace_comp hh hlen hk hiv hbs₂).snd'
-  have hzip : ComputableInPolyTime
-      (fun a => (chainTrace h (k a) (iv a) (bs₁ a)).2.zip (chainTrace h (k a) (iv a) (bs₂ a)).2)
-      encIn (encList (encProd encBits encBits)) :=
-    (ComputableInPolyTime.zip encBits encBits).comp (ht₁.prod ht₂)
-  let hp := ComputableInPolyTime.snd encIn (encProd encBits encBits)
-  have hfind : ComputableInPolyTime
-      (fun a => ((chainTrace h (k a) (iv a) (bs₁ a)).2.zip
-        (chainTrace h (k a) (iv a) (bs₂ a)).2).find? (fun p => p.1 != p.2))
-      encIn (encSilentOption (encProd encBits encBits)) :=
-    ComputableInPolyTime.findWithInput (test := fun _ p => p.1 != p.2) hzip
-      (ComputableInPolyTime.bool_not.comp (hp.fst'.beq hp.snd'))
-  exact ComputableInPolyTime.optionGetDWithInput hfind (.const ([], []))
 
 /-- Extracting a compression collision from two block chains is computable in plain polynomial
 time. -/
@@ -377,11 +315,9 @@ theorem computableInPolyTime_extractChainCollision
       (fun p : List Bool × List Bool × List (List Bool) × List (List Bool) =>
         extractChainCollision h p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd encBits (encProd encBits (encProd (encList encBits) (encList encBits))))
-      (encProd encBits encBits) :=
-  let h2 := ComputableInPolyTime.snd encBits
-    (encProd encBits (encProd (encList encBits) (encList encBits)))
-  computableInPolyTime_extractChainCollision_comp hh hlen
-    (.fst _ _) h2.fst' h2.snd'.fst' h2.snd'.snd'
+      (encProd encBits encBits) := by
+  have _ := computableInPolyTime_chainTrace hh hlen
+  realize_ppt [extractChainCollision]
 
 /-- Stepping `extractChainCollision` from the right on two non-empty valid chains: if the final
 compression inputs `x₁` and `x₂` differ, return `(x₁, x₂)`; otherwise peel the final blocks and
@@ -523,19 +459,8 @@ theorem CompressionFamily.collisionResistantOn_merkleDamgardChain
       valid := by
   let extract (n : ℕ) (k m₁ m₂ : List Bool) : List Bool × List Bool :=
     extractChainCollision h k (List.replicate n false) (encode n m₁) (encode n m₂)
-  let hn := ComputableInPolyTime.fst encUnary
-    (encProd encBits (encProd encBits encBits))
-  let h2 := ComputableInPolyTime.snd encUnary
-    (encProd encBits (encProd encBits encBits))
-  have hextract : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × List Bool => extract p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd encUnary (encProd encBits (encProd encBits encBits)))
-      (encProd encBits encBits) :=
-    computableInPolyTime_extractChainCollision_comp hh.polyTime hh.length_eq
-      h2.fst' ((ComputableInPolyTime.bitsReplicate false).comp hn)
-      (hencode.comp (hn.prod h2.snd'.fst'))
-      (hencode.comp (hn.prod h2.snd'.snd'))
-  refine hh.collisionResistant.of_extract extract hextract ?_
+  have _ := computableInPolyTime_extractChainCollision hh.polyTime hh.length_eq
+  refine hh.collisionResistant.of_extract extract (by realize_ppt [extract]) ?_
   filter_upwards [hblocks, hsuffix] with n hblk hsuf k hklen m₁ m₂ hcol
   rw [isCollision_eq_true_iff] at hcol
   rcases hcol with ⟨hv₁, hv₂, hne, hdigest⟩
@@ -620,40 +545,13 @@ private theorem not_suffix_mdBlocks {n : ℕ} (hn : 2 ≤ n) {m₁ m₂ : List B
     ¬ (mdBlocks n m₁ <:+ mdBlocks n m₂) :=
   mt (mdBlocks_suffix_iff hn).mp hne
 
-private theorem computableInPolyTime_mdEndBlock
-    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ}
-    (hn : ComputableInPolyTime n encIn encUnary) :
-    ComputableInPolyTime (fun a => mdEndBlock (n a)) encIn encBits :=
-  (ComputableInPolyTime.bitsReplicate false).comp hn
-
-private theorem computableInPolyTime_mdDataBlock
-    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {b : γ → Bool}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hb : ComputableInPolyTime b encIn encBool) :
-    ComputableInPolyTime (fun a => mdDataBlock (n a) (b a)) encIn encBits :=
-  ((ComputableInPolyTime.const true).bitsCons
-    (hb.bitsCons ((ComputableInPolyTime.bitsReplicate false).comp
-      (hn.unary_sub' (.const 2))))).bitsTakeWithInput hn
-
-private theorem computableInPolyTime_mdBlocks_comp
-    {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {msg : γ → List Bool}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hmsg : ComputableInPolyTime msg encIn encBits) :
-    ComputableInPolyTime (fun a => mdBlocks (n a) (msg a)) encIn (encList encBits) :=
-  (computableInPolyTime_mdEndBlock hn).cons'
-    (ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.bitsToList.comp hmsg)
-      (computableInPolyTime_mdDataBlock
-        (hn.comp (ComputableInPolyTime.fst _ _))
-        (ComputableInPolyTime.snd _ _)))
-
 /-- Encoding a bit string into `n`-bit Merkle–Damgård blocks is computable in plain polynomial
 time. -/
 @[program_certificate]
 theorem computableInPolyTime_mdBlocks :
     ComputableInPolyTime (fun p : ℕ × List Bool => mdBlocks p.1 p.2)
-      (encProd encUnary encBits) (encList encBits) :=
-  computableInPolyTime_mdBlocks_comp (.fst _ _) (.snd _ _)
+      (encProd encUnary encBits) (encList encBits) := by
+  realize_ppt [mdBlocks, mdEndBlock, mdDataBlock]
 
 /-- **A Merkle–Damgård hash family with one message bit per block (`merkleDamgard`)**: hash an
 arbitrary-length bit string `msg : List Bool` under key `k : List Bool` by iterating the `2n → n`
@@ -704,14 +602,9 @@ theorem computableInPolyTime_extractMerkleDamgardCollision
       (fun p : List Bool × List Bool × List Bool =>
         extractMerkleDamgardCollision h p.1 p.2.1 p.2.2)
       (encProd encBits (encProd encBits encBits))
-      (encProd encBits encBits) :=
-  let hk := ComputableInPolyTime.fst encBits (encProd encBits encBits)
-  let hkl := ComputableInPolyTime.length_bits_comp hk
-  let h2 := ComputableInPolyTime.snd encBits (encProd encBits encBits)
-  computableInPolyTime_extractChainCollision_comp hh hlen
-    hk ((ComputableInPolyTime.bitsReplicate false).comp hkl)
-    (computableInPolyTime_mdBlocks_comp hkl h2.fst')
-    (computableInPolyTime_mdBlocks_comp hkl h2.snd')
+      (encProd encBits encBits) := by
+  have _ := computableInPolyTime_extractChainCollision hh hlen
+  realize_ppt [extractMerkleDamgardCollision]
 
 /-- Deterministic collision extraction for the one-bit-per-block encoding `mdBlocks`, by the
 suffix-free argument used in the proof of [BonehShoup2023], Theorem 8.3 (Section 8.4, p. 297):

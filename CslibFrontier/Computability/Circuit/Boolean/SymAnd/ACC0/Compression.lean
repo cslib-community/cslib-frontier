@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.WitnessVerifier
 public import CslibFrontier.Computability.Complexity.CookLevin.IndexBound
 public import CslibFrontier.Computability.Complexity.CookLevin.Witness
+import CslibFrontier.Computability.Circuit.Simps
 
 /-!
 # Checked constant-depth decoders for polynomial-time functions
@@ -193,7 +194,7 @@ the live bits. -/
 /-- The circuit `G` decoded from `e`, or the constant-`false` circuit. -/
 @[expose] def guessed (dG : ℕ) (x e : List Bool) :
     Circuit Unbounded.extSignature (J x + width cT dT cI a J x + a x) 1 :=
-  (decodeExtWitness dG (J x + width cT dT cI a J x + a x) e).getD
+  (Unbounded.decodeExtCircuit dG (J x + width cT dT cI a J x + a x) 1 e).getD
     (Unbounded.constCircuit Unbounded.toExt false)
 
 /-- **The check circuit**: true at some `i` exactly when a clause of the check formula fails on
@@ -612,30 +613,24 @@ theorem code_decoderCircuit (dG : ℕ) (x e : List Bool)
 theorem depth_guessed_le (dG : ℕ) (x e : List Bool) :
     (guessed cT dT cI a J dG x e).depth ≤ max dG 1 := by
   unfold guessed
-  cases h : decodeExtWitness dG (J x + width cT dT cI a J x + a x) e with
+  cases h : Unbounded.decodeExtCircuit dG (J x + width cT dT cI a J x + a x) 1 e with
   | none => exact (Unbounded.depth_constCircuit_le false).trans (le_max_right _ _)
   | some W =>
-    exact (depth_and_codeLength_of_decodeExtWitness_eq_some h).1.trans (le_max_left _ _)
+    exact (Unbounded.depth_and_codeLength_of_decodeExtCircuit_eq_some h).1.trans (le_max_left _ _)
 
 /-- The check circuit has depth at most `max dG 1 + 4`. -/
 theorem depth_checkCircuit_le (dG : ℕ) (x e : List Bool) :
     (checkCircuit tm cT dT cI a J dG x e).depth ≤ max dG 1 + 4 := by
-  have h1 := Circuit.depth_comp_le
-    (Unbounded.cnfCheck (J x * width cT dT cI a J x + a x) (checkFormula tm cT dT cI a J x))
-    (Unbounded.withInputs (Unbounded.evalTable (guessed cT dT cI a J dG x e)
-      (J x * width cT dT cI a J x)
-      fun p => BitString.ofList _ ((checkPrefixes cT dT cI a J x).getD p [])))
-  have h2 := Unbounded.depth_cnfCheck_le (J x * width cT dT cI a J x + a x)
+  have := Unbounded.depth_cnfCheck_le (J x * width cT dT cI a J x + a x)
     (checkFormula tm cT dT cI a J x)
-  have h3 := Unbounded.depth_withInputs_le (Unbounded.evalTable (guessed cT dT cI a J dG x e)
+  have := Unbounded.depth_withInputs_le (Unbounded.evalTable (guessed cT dT cI a J dG x e)
       (J x * width cT dT cI a J x)
       fun p => BitString.ofList _ ((checkPrefixes cT dT cI a J x).getD p []))
-  have h4 := Unbounded.depth_evalTable_le (guessed cT dT cI a J dG x e)
+  have := Unbounded.depth_evalTable_le (guessed cT dT cI a J dG x e)
       (J x * width cT dT cI a J x)
       fun p => BitString.ofList _ ((checkPrefixes cT dT cI a J x).getD p [])
-  have h5 := depth_guessed_le (cT := cT) (dT := dT) (cI := cI) (a := a) (J := J) dG x e
-  rw [checkCircuit]
-  omega
+  have := depth_guessed_le (cT := cT) (dT := dT) (cI := cI) (a := a) (J := J) dG x e
+  circuit_bound [checkCircuit]
 
 omit [DecidableEq State] in
 /-- The decoder has depth at most `max dG 1 + 1`. -/

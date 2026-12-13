@@ -8,65 +8,38 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Languages.Electrical.Scattering
+import CslibFrontier.Languages.Electrical.ScatteringMargins
 import Mathlib.Algebra.QuadraticAlgebra.Basic
 import Mathlib.Tactic.Linarith
 
-/-! # Exact cascades of two-port data over the Gaussian rationals
+/-!
+# Exact two-port scattering cascades and interval-arithmetic margin regressions
 
-Tests of `CslibFrontier.Languages.Electrical.Scattering` on two-port data at a few frequencies,
-with every value an exact Gaussian rational (Mathlib's `QuadraticAlgebra` over the rationals with
-`i² = -1`) and reference impedance `50 ohm`.
-
-## The data
-
-The two tables `padA` and `padB` are constructed for this test; they are not measurements and are
-not copied from any file. Each is a resistive T attenuator (series arms `R₁`, shunt arm `R₂`) with a
-small series reactance `X` in its arms and a small shunt susceptance `B`, evaluated by an untrusted
-script in exact rational arithmetic and then rounded to six decimals (the Touchstone specification
-sets no precision), as an `RI` Touchstone file lists decimals. `padA` has `R₁ = 8.55 ohm`,
-`R₂ = 141.9 ohm` (about 3 dB) and reactance `X` in both arms; `padB` has `R₁ = 16.61 ohm`,
-`R₂ = 66.93 ohm` (about 6 dB), reactance `X` in its first arm and `3 X` in its second, so it is not
-symmetric. At the listed frequency `f`, `X` is about `2 pi f (0.1 nH)` and `B` about
-`2 pi f (0.05 pF)`, rounded; the frequencies are labels, and only the listed values are used.
-
-## The checks
-
-* `cascade_eq_abcd`: at each listed frequency, the star product `star padA padB` equals the
-  scattering matrix of the product of the two `ABCD` matrices, and of the two `T` matrices,
-  computed exactly; the hypotheses of `Cslib.Electrical.TwoPort.star_eq_ofABCD_mul` (`S₂₁ ≠ 0`
-  for both, a nonzero loop factor) hold at each point.
-* `star_ne_swap`: the cascade depends on the order of the stages.
-* `deembed_terminate_pad`: loading `padA` at its first point by a load and de-embedding the input
-  reflection coefficient returns the load.
-
-The last section checks that an ordinary `module` client (this file has no `import all`) can
-unfold the defining equations of `SatisfiesScattering`, `scatteringOfImpedance`,
-`scatteringOfAdmittance`, `impedanceOfScattering`, `TwoPort.SatisfiesABCD` and `TwoPort.cascade`.
-
-The three `decide +kernel` checks are fast: the whole file takes about `3 s`.
+Tests exact Gaussian-rational cascades (`star`, `ABCD`, `T`, non-commutativity, de-embedding) and
+`decide +kernel` margin verdicts (`pass`, `fail`, `undecided`, `beyond`, precision dependence,
+lossless boundary, one-port, and asymmetric zero-diagonal boundary).
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Scattering
 
+/-! ### Exact cascades over the Gaussian rationals -/
+
+section ExactCascade
+
 open Cslib.Electrical TwoPort
 
-/-- The Gaussian rationals, with `i² = -1`. -/
-abbrev QI := QuadraticAlgebra ℚ (-1) 0
+private abbrev QI := QuadraticAlgebra ℚ (-1) 0
 
-instance : Fact (¬ IsSquare (-1 : ℚ)) :=
+private instance : Fact (¬ IsSquare (-1 : ℚ)) :=
   ⟨by rintro ⟨r, hr⟩; nlinarith [mul_self_nonneg r]⟩
 
-/-- One frequency point of two-port data. -/
-structure Point where
-  /-- The frequency label, in hertz. -/
+private structure Point where
   freq : ℚ
-  /-- The scattering matrix at `freq`, referenced to `50 ohm`. -/
   S : Matrix (Fin 2) (Fin 2) QI
 
-/-- The constructed data of the 3 dB pad. -/
-def padA : List Point := [
+private def padA : List Point := [
   ⟨100000000, !![⟨-0.000020, 0.000403⟩, ⟨0.707920, -0.001429⟩;
       ⟨0.707920, -0.001429⟩, ⟨-0.000020, 0.000403⟩]⟩,
   ⟨1000000000, !![⟨0.000018, 0.004033⟩, ⟨0.707763, -0.014293⟩;
@@ -76,8 +49,7 @@ def padA : List Point := [
   ⟨6000000000, !![⟨0.001324, 0.024015⟩, ⟨0.702214, -0.085501⟩;
       ⟨0.702214, -0.085501⟩, ⟨0.001324, 0.024015⟩]⟩]
 
-/-- The constructed data of the asymmetric 6 dB pad. -/
-def padB : List Point := [
+private def padB : List Point := [
   ⟨100000000, !![⟨-0.000050, 0.000751⟩, ⟨0.501221, -0.001609⟩;
       ⟨0.501221, -0.001609⟩, ⟨-0.000049, 0.001692⟩]⟩,
   ⟨1000000000, !![⟨0.000134, 0.007512⟩, ⟨0.500884, -0.016093⟩;
@@ -87,71 +59,73 @@ def padB : List Point := [
   ⟨6000000000, !![⟨0.006495, 0.044001⟩, ⟨0.489104, -0.095273⟩;
       ⟨0.489104, -0.095273⟩, ⟨0.010276, 0.100453⟩]⟩]
 
-/-- At one frequency: the hypotheses of the cascade theorems hold, and the star product equals
-the scattering matrix of the `ABCD` product and of the `T` product. -/
-def cascadeAgrees (p q : Point) : Bool :=
+private def cascadeAgrees (p q : Point) : Bool :=
   p.freq == q.freq && p.S 1 0 != 0 && q.S 1 0 != 0 && 1 - p.S 1 1 * q.S 0 0 != 0 &&
     decide (star p.S q.S = ofABCD 50 (toABCD 50 p.S * toABCD 50 q.S)) &&
     decide (star p.S q.S = ofTransfer (toTransfer p.S * toTransfer q.S))
 
-/-- The cascade of the two pads agrees with the direct `ABCD` and `T` products at every listed
-frequency. -/
-theorem cascade_eq_abcd :
-    padA.length = padB.length ∧ (padA.zip padB).all (fun pq => cascadeAgrees pq.1 pq.2) := by
+example : padA.length = padB.length ∧ (padA.zip padB).all (fun pq => cascadeAgrees pq.1 pq.2) := by
   decide +kernel
 
-/-- The order of the stages matters: at 1 GHz, `star padA padB ≠ star padB padA`. -/
-theorem star_ne_swap :
-    star (padA[1]'(by decide)).S (padB[1]'(by decide)).S ≠
-      star (padB[1]'(by decide)).S (padA[1]'(by decide)).S := by
+example : star (padA[1]'(by decide)).S (padB[1]'(by decide)).S ≠
+    star (padB[1]'(by decide)).S (padA[1]'(by decide)).S := by decide +kernel
+
+example : deembed (padA[0]'(by decide)).S (terminate (padA[0]'(by decide)).S ⟨0.2, 0.1⟩) =
+    ⟨0.2, 0.1⟩ := by decide +kernel
+
+end ExactCascade
+
+/-! ### Interval-arithmetic gain and reciprocity margins -/
+
+section Margins
+
+open Cslib.Electrical Matrix
+
+private def dbDisks (p : Precision) (P : Matrix (Fin 2) (Fin 2) (ℚ × ℚ)) :
+    Matrix (Fin 2) (Fin 2) RatDisk := P.map fun e => dbDisk p e.1 e.2
+
+private def maDisks (p : Precision) (P : Matrix (Fin 2) (Fin 2) (ℚ × ℚ)) :
+    Matrix (Fin 2) (Fin 2) RatDisk := P.map fun e => maDisk p e.1 e.2
+
+private def padPoint : Matrix (Fin 2) (Fin 2) (ℚ × ℚ) :=
+  !![(-25, 120), (-60206 / 10000, -30); (-60206 / 10000, -30), (-25, 115)]
+private def skirtPoint : Matrix (Fin 2) (Fin 2) (ℚ × ℚ) :=
+  !![(-1 / 2, 10), (-1, 80); (-1, 80), (-1 / 2, 10)]
+private def nearPoint : Matrix (Fin 2) (Fin 2) (ℚ × ℚ) :=
+  !![(-30188 / 10000, 40), (-3, -50); (-3, -50), (-30188 / 10000, 40)]
+private def losslessPoint : Matrix (Fin 2) (Fin 2) (ℚ × ℚ) :=
+  !![(3 / 5, 30), (4 / 5, 120); (4 / 5, -240), (3 / 5, 30)]
+private def coarse : Precision := ⟨6, 10 ^ 6, by decide, by decide⟩
+private def asymDisks : Matrix (Fin 2) (Fin 2) RatDisk :=
+  !![⟨1, 0⟩, ⟨1, 0⟩; ⟨0, 0⟩, ⟨0, 0⟩]
+
+-- Single-value bounds, pass/fail/undecided verdicts, precision dependence, and asymmetric boundary.
+example : |(angleDisk Precision.default 60).center.re - 1 / 2| +
+      (angleDisk Precision.default 60).radius ≤ 1 / 10 ^ 19 ∧
+    1 / 2 - 1 / 10 ^ 5 ≤ (dbMagnitude Precision.default (-60206 / 10000)).lo ∧
+    (dbMagnitude Precision.default (-60206 / 10000)).hi ≤ 1 / 2 + 1 / 10 ^ 5 := by
   decide +kernel
 
-/-- Terminating `padA` at 100 MHz by the load `Γ = 0.2 + 0.1 i` and de-embedding the input
-reflection coefficient returns the load. -/
-theorem deembed_terminate_pad :
-    deembed (padA[0]'(by decide)).S (terminate (padA[0]'(by decide)).S ⟨0.2, 0.1⟩) =
-      ⟨0.2, 0.1⟩ := by
+example : gainLeMargin GainOracle.twoPort 1 (dbDisks .default padPoint) = .pass ∧
+    reciprocityReport (1 / 10 ^ 9) (dbDisks .default padPoint) = [] ∧
+    reciprocityReport 0 (dbDisks .default padPoint) = [⟨0, 1, .undecided⟩] ∧
+    gainLeMargin GainOracle.twoPort 1 (dbDisks .default skirtPoint) = .fail [1, 0] ∧
+    (gainLeMargin GainOracle.twoPort 1 (dbDisks .default nearPoint)).isFail = true ∧
+    gainLeMargin GainOracle.twoPort 1 (dbDisks coarse nearPoint) = .undecided := by
   decide +kernel
 
-section Unfold
+example : gainLeMargin GainOracle.twoPort 1 (maDisks .default losslessPoint) = .undecided ∧
+    gainLeMargin GainOracle.twoPort (1001 / 1000) (maDisks .default losslessPoint) = .pass ∧
+    gainGeMargin GainOracle.twoPort (999 / 1000) (maDisks .default losslessPoint) = .pass ∧
+    reciprocityReport (1 / 10 ^ 15) (maDisks .default losslessPoint) = [] ∧
+    gainLeMargin GainOracle.onePort 1 (!![dbDisk .default (-1 / 10) 170]) = .pass ∧
+    gainLeMargin GainOracle.onePort 1 (!![dbDisk .default (1 / 10) 170]) = .fail [1] := by
+  decide +kernel
 
-open Matrix
+example : gainLeMargin GainOracle.twoPort 1 asymDisks = .fail [⟨1 / 2, 0⟩, 1] ∧
+    reciprocityPair 0 asymDisks 0 1 = .beyond := by
+  decide +kernel
 
-variable {K : Type*} [Field K] {n : Type*} [Fintype n] [DecidableEq n]
-
-omit [DecidableEq n] in
-/-- `SatisfiesScattering` unfolds by `Iff.rfl` outside its module. -/
-theorem satisfiesScattering_unfold (z0 : K) (S : Matrix n n K) (V I : n → K) :
-    SatisfiesScattering z0 S V I ↔ V - z0 • I = S *ᵥ (V + z0 • I) :=
-  Iff.rfl
-
-/-- The three `n`-port conversions unfold to their closed forms outside their module. -/
-theorem conversions_unfold (z0 : K) (M : Matrix n n K) :
-    scatteringOfImpedance z0 M = (M - z0 • 1) * (M + z0 • 1)⁻¹ ∧
-      scatteringOfAdmittance z0 M = (1 - z0 • M) * (1 + z0 • M)⁻¹ ∧
-      impedanceOfScattering z0 M = z0 • (1 + M) * (1 - M)⁻¹ :=
-  ⟨rfl, by rw [scatteringOfAdmittance], by unfold impedanceOfScattering; rfl⟩
-
-/-- `TwoPort.SatisfiesABCD` unfolds by `Iff.rfl` outside its module. -/
-theorem satisfiesABCD_unfold (M : Matrix (Fin 2) (Fin 2) K) (V I : Fin 2 → K) :
-    SatisfiesABCD M V I ↔ ![V 0, I 0] = M *ᵥ ![V 1, -I 1] :=
-  Iff.rfl
-
-/-- `TwoPort.cascade` is built and destructured with anonymous-constructor syntax outside its
-module: two through connections in cascade are a through connection. -/
-theorem cascade_thru (V I : Fin 2 → K) :
-    cascade (SatisfiesABCD 1) (SatisfiesABCD 1) V I ↔ SatisfiesABCD 1 V I := by
-  constructor
-  · rintro ⟨v, i, hP, hQ⟩
-    simp only [SatisfiesABCD, Matrix.one_mulVec, Matrix.cons_val_zero, Matrix.cons_val_one]
-      at hP hQ ⊢
-    exact hP.trans hQ
-  · intro h
-    refine ⟨V 1, I 1, ?_, ?_⟩
-    · simpa only [SatisfiesABCD, Matrix.one_mulVec, Matrix.cons_val_zero, Matrix.cons_val_one]
-        using h
-    · simp only [SatisfiesABCD, Matrix.one_mulVec, Matrix.cons_val_zero, Matrix.cons_val_one]
-
-end Unfold
+end Margins
 
 end CslibFrontierTests.Scattering

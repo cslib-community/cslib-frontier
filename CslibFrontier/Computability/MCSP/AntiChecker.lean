@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.MCSP.Succinct
 public import CslibFrontier.Foundations.Data.BitString.Threshold
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Nat.Choose.Bounds
+import CslibFrontier.Foundations.Data.Finset.Sampling
 
 /-!
 # Anti-checkers
@@ -89,37 +88,6 @@ variable {α : Type*} [Fintype α] {m : ℕ}
 
 /-! ### Counting refuting tuples -/
 
-/-- Among the tuples of `m` members of `G`, at most `2 ^ m · |D| ^ h · |G| ^ (m - h)` have at
-least `h` entries in `D`: choose `h` positions and fill them from `D`. -/
-private theorem card_filter_le_card_mem_le {β : Type*} [DecidableEq β] {h : ℕ} (hm : h ≤ m)
-    (G D : Finset β) :
-    #{t ∈ Fintype.piFinset fun _ : Fin m => G | h ≤ #{i | t i ∈ D}} ≤
-      2 ^ m * #D ^ h * #G ^ (m - h) := by
-  classical
-  calc #{t ∈ Fintype.piFinset fun _ : Fin m => G | h ≤ #{i | t i ∈ D}}
-      ≤ #((powersetCard h univ).biUnion fun J =>
-          Fintype.piFinset fun i : Fin m => if i ∈ J then D else G) := by
-        refine card_le_card fun t ht => ?_
-        obtain ⟨htT, hcard⟩ := mem_filter.mp ht
-        obtain ⟨J, hJ, rfl⟩ := exists_subset_card_eq hcard
-        refine mem_biUnion.mpr ⟨J, mem_powersetCard.mpr ⟨subset_univ J, rfl⟩,
-          Fintype.mem_piFinset.mpr fun i => ?_⟩
-        split_ifs with hi
-        · exact (mem_filter.mp (hJ hi)).2
-        · exact Fintype.mem_piFinset.mp htT i
-    _ ≤ ∑ J ∈ powersetCard h univ, #(Fintype.piFinset fun i : Fin m => if i ∈ J then D else G) :=
-        card_biUnion_le
-    _ = ∑ _J ∈ powersetCard h (univ : Finset (Fin m)), #D ^ h * #G ^ (m - h) := by
-        refine sum_congr rfl fun J hJ => ?_
-        rw [mem_powersetCard] at hJ
-        rw [Fintype.card_piFinset]
-        simp only [apply_ite card, prod_ite, prod_const, filter_mem_eq_inter, univ_inter, hJ.2]
-        rw [filter_not, filter_mem_eq_inter, univ_inter, card_sdiff_of_subset hJ.1, hJ.2,
-          card_univ, Fintype.card_fin]
-    _ ≤ 2 ^ m * #D ^ h * #G ^ (m - h) := by
-        rw [sum_const, card_powersetCard, card_univ, Fintype.card_fin, smul_eq_mul, mul_assoc]
-        exact Nat.mul_le_mul_right _ (Nat.choose_le_two_pow m h)
-
 /-- **The good-string lemma for an indexed family**, using the tuple-counting variant of
 [OliveiraPichSanthanam2019, Lemma 4.7]. Suppose there are at most `2 ^ m` inputs and
 no `m` members of the nonempty description family `G` evaluate to functions with pointwise strict
@@ -156,8 +124,9 @@ theorem exists_card_le_sixteen_mul_eval {β : Type*} (eval : β → α → Bool)
       _ ≤ (∑ x : α, #{t ∈ T | h ≤ #{i | t i ∈ {g ∈ G | eval g x ≠ f x}}}) * 16 ^ h :=
           Nat.mul_le_mul_right _ ((card_le_card hcover).trans card_biUnion_le)
       _ ≤ (∑ x : α, 2 ^ m * #{g ∈ G | eval g x ≠ f x} ^ h * r ^ (m - h)) * 16 ^ h :=
-          Nat.mul_le_mul_right _ (sum_le_sum fun x _ =>
-            card_filter_le_card_mem_le (by omega) _ _)
+          Nat.mul_le_mul_right _ (sum_le_sum fun x _ => by
+            simpa only [Fintype.card_fin] using
+              Fintype.card_filter_le_card_apply_mem_le (ι := Fin m) h G _)
       _ = ∑ x : α, 2 ^ m * (16 ^ h * #{g ∈ G | eval g x ≠ f x} ^ h) * r ^ (m - h) := by
           rw [sum_mul]; exact sum_congr rfl fun x _ => by ring
   -- But at each input fewer than a sixteenth of `G` is refuted.

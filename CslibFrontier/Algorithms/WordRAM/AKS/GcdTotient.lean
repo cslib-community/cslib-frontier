@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Algorithms.WordRAM.NatGcd
 public import Mathlib.Data.Nat.Totient
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Step 3 of the AKS algorithm and Euler's totient on the word RAM
@@ -96,54 +96,51 @@ private theorem card_filter_coprime_range_succ {R : ℕ} (hR : 2 ≤ R) :
 
 /-- The semantic prefix of the gcd/totient scan after processing `j` values. -/
 private def Inv (N R j : ℕ) (y : Data 11) : Prop :=
-  y.regs n = N ∧ y.regs r = R ∧ y.regs one = 1 ∧ y.regs lim = R + 1 ∧
-    y.regs ok ≤ 1 ∧ (y.regs ok = 1 ↔ ∀ b < j, Nat.gcd N b = 1 ∨ Nat.gcd N b = N) ∧
+  y.regs ok ≤ 1 ∧ (y.regs ok = 1 ↔ ∀ b < j, Nat.gcd N b = 1 ∨ Nat.gcd N b = N) ∧
     y.regs phi = ((Finset.range j).filter R.Coprime).card
 
-private theorem body_step {w N R : ℕ} (hfN : Fits w N) (hfR : Fits w (R + 1)) (y : Data 11)
-    (hy : Inv N R (y.regs a) y) (hlt : y.regs a < R + 1) :
-    ∃ z, ExecWithin w body y z (10 * R + 19) ∧
-      Inv N R (y.regs a + 1) z ∧ z.regs a = y.regs a + 1 := by
+private theorem body_step {w N R A : ℕ} (hfN : Fits w N) (hfR : Fits w (R + 1)) (hAR : A < R + 1)
+    (y : Data 11) (hyn : y.regs n = N) (hyr : y.regs r = R) (hy1 : y.regs one = 1)
+    (hA : y.regs a = A) (hy : Inv N R A y) :
+    WP w body y fun z t => t ≤ 10 * R + 19 ∧ z.regs a = A + 1 ∧ Inv N R (A + 1) z := by
   classical
-  obtain ⟨hyn, hyr, hy1, hyl, hyok, hyiff, hyphi⟩ := hy
-  obtain ⟨A, hA⟩ : ∃ A, y.regs a = A := ⟨_, rfl⟩
-  have hAR : A ≤ R := by rw [hA] at hlt; omega
-  rw [hA] at hyiff hyphi
+  obtain ⟨hyok, hyiff, hyphi⟩ := hy
   unfold body gcd
-  wram_exec [hyn, hA]
-  wram_call (NatGcd.exec (w := w)) renamed [hfN, hfR.of_le (by omega : A ≤ R + 1)]
-    with y₂ ⟨⟨hg₂, -⟩, hout₂⟩
-  wram_simp [gcdMap, NatGcd.a, NatGcd.b] at hg₂
+  wram_exec * [hyn, hA]
+  wram_call (NatGcd.exec (w := w)) renamed [hfN] with y₂ ⟨⟨hg₂, -⟩, hout₂⟩
+  wram_simp at hg₂
   let o := if Nat.gcd N A = 1 ∨ Nat.gcd N A = N then y.regs ok else 0
   refine WP.seq ?_
-  refine WP.cut (fun y₃ T₃ => T₃ ≤ 7 ∧ y₃.regs ga = R ∧
-      y₃.regs gb = A ∧ y₃.regs n = N ∧ y₃.regs r = R ∧ y₃.regs a = A ∧
-      y₃.regs lim = R + 1 ∧ y₃.regs ok = o ∧
+  refine WP.cut (fun y₃ T₃ => T₃ ≤ 7 ∧ y₃.regs ga = R ∧ y₃.regs gb = A ∧ y₃.regs n = N ∧
+      y₃.regs r = R ∧ y₃.regs a = A ∧ y₃.regs ok = o ∧
       y₃.regs phi = ((Finset.range A).filter R.Coprime).card ∧ y₃.regs one = 1) ?_ ?_
-  · wram_exec * [hg₂] <;> { wram_simp *; dsimp [o]; simp_all }
-  · rintro y₃ T₃ ⟨hT₃, hy₃ga, hy₃gb, hy₃n, hy₃r, hy₃a, hy₃l, hy₃ok, hy₃p, hy₃1⟩
-    wram_call (NatGcd.exec (w := w)) renamed
-      [hy₃ga, hy₃gb, hfR.of_le (by omega : R ≤ R + 1), hfR.of_le (by omega : A ≤ R + 1)]
-      with y₄ ⟨⟨hg₄, -⟩, hout₄⟩
-    wram_simp [gcdMap, NatGcd.a, NatGcd.b, hy₃ga, hy₃gb] at hg₄
-    have hy₄n : y₄.regs n = N := by regs_frame
-    have hy₄r : y₄.regs r = R := by regs_frame
-    have hy₄a : y₄.regs a = A := by regs_frame
-    have hy₄l : y₄.regs lim = R + 1 := by regs_frame
-    have hy₄ok : y₄.regs ok = o := by regs_frame
-    have hy₄p : y₄.regs phi = ((Finset.range A).filter R.Coprime).card := by regs_frame
+  · wram_exec * [hg₂] <;>
+    · wram_simp *
+      dsimp [o]
+      simp_all
+  · rintro y₃ T₃ ⟨hT₃, hy₃ga, hy₃gb, hy₃n, hy₃r, hy₃a, hy₃ok, hy₃p, hy₃1⟩
+    wram_call (NatGcd.exec (w := w)) renamed [hy₃ga, hy₃gb] with y₄ ⟨⟨hg₄, -⟩, hout₄⟩
+    wram_simp [hy₃ga, hy₃gb] at hg₄
     have hy₄1 : y₄.regs one = 1 := by regs_frame
+    have hy₄p : y₄.regs phi = ((Finset.range A).filter R.Coprime).card := by regs_frame
+    have hy₄a : y₄.regs a = A := by regs_frame
     have hphiA : ((Finset.range A).filter R.Coprime).card ≤ A :=
       (Finset.card_filter_le _ _).trans (Finset.card_range A).le
-    have ho_le : o ≤ 1 := by dsimp [o]; split_ifs <;> omega
+    have ho_le : o ≤ 1 := by
+      dsimp [o]
+      split_ifs <;> omega
     have ho_iff : o = 1 ↔ ∀ b < A + 1, Nat.gcd N b = 1 ∨ Nat.gcd N b = N := by
-      rw [Nat.forall_lt_succ_right, ← hyiff]; dsimp [o]; split_ifs with h <;> simp [h]
-    wram_exec [hg₄, hy₄1, hy₄p, hy₄a] <;>
-      { have hcard : ((Finset.range (A + 1)).filter R.Coprime).card =
-            ((Finset.range A).filter R.Coprime).card + (if R.Coprime A then 1 else 0) := by
-          rw [Finset.range_add_one, Finset.filter_insert]; split_ifs with hcop <;> simp [hcop]
-        wram_simp [Inv, hy₃gb, hy₄n, hy₄r, hy₄1, hy₄l, hy₄ok, hy₄p, hA, hcard, ho_le, ho_iff]
-        simp [Nat.Coprime, hc] }
+      rw [Nat.forall_lt_succ_right, ← hyiff]
+      dsimp [o]
+      split_ifs with h <;> simp [h]
+    have hcard : ((Finset.range (A + 1)).filter R.Coprime).card =
+        ((Finset.range A).filter R.Coprime).card + (if R.Coprime A then 1 else 0) := by
+      rw [Finset.range_add_one, Finset.filter_insert]
+      split_ifs <;> simp
+    wram_exec * [hg₄, hy₄1, hy₄p, hy₄a] <;>
+    · dsimp only [Inv]
+      wram_simp [hy₄p, hcard, ho_le, ho_iff, show y₄.regs ok = o by regs_frame]
+      simp [Nat.Coprime, hc]
 
 /-- **Step 3 and the totient.** For `r ≥ 2`, with the word size holding `n` and `r + 1`, within
 `time r` instructions the flag `ok` is `1` exactly when every `1 ≤ a ≤ r` has `gcd(a, n) = 1` or
@@ -154,19 +151,19 @@ theorem exec {w : ℕ} (x : Data 11) {N R : ℕ} (hn : x.regs n = N) (hr : x.reg
     ∃ y, ExecWithin w program x y (time R) ∧ y.regs ok ≤ 1 ∧
       (y.regs ok = 1 ↔ ∀ b, 1 ≤ b → b ≤ R → b.gcd N = 1 ∨ b.gcd N = N) ∧
       y.regs phi = Nat.totient R ∧ y.regs n = N ∧ y.regs r = R := by
-  wram_exec [program, hr]
-  wram_call (ExecWithin.loop_count (Inv N R) (fun _ ⟨_, _, _, hlim, _⟩ => hlim)
-    (body_step hfN hfR))
-    with y ⟨⟨hyn, hyr, _, _, hyok, hyiff, hyphi⟩, _⟩
-  · wram_simp
-    have hmul : (R + 1) * (10 * R + 19 + 2) = (R + 1) * (10 * R + 21) := rfl
-    refine ⟨by unfold time; omega, hyok, ?_, by rw [hyphi, card_filter_coprime_range_succ hR],
-      hyn, hyr⟩
-    rw [hyiff]
-    refine ⟨fun h b hb1 hbR => Nat.gcd_comm _ _ ▸ h b (by omega), fun h b hb => ?_⟩
-    rcases Nat.eq_zero_or_pos b with rfl | hb0
-    · exact Or.inr (Nat.gcd_zero_right N)
-    · exact Nat.gcd_comm _ _ ▸ h b hb0 (by omega)
-  · simp only [Inv]; wram_simp [hn, hr]; simp
+  wram_exec * [program, hr]
+  refine WP.loop_count (N := R + 1) (T := 10 * R + 19) (Inv N R)
+    (by decide) (by wram_simp) (by wram_simp) (by dsimp only [Inv]; wram_simp; simp)
+    (fun A hAR v mem hA hy => body_step hfN hfR hAR _ (by wram_simp [hn]) (by wram_simp [hr])
+      (by wram_simp) hA hy) ?_
+  rintro v mem _ ⟨hyok, hyiff, hyphi⟩
+  wram_simp [hn, hr] at hyok hyiff hyphi ⊢
+  refine ⟨by unfold time; rw [show 10 * R + 19 + 2 = 10 * R + 21 by omega], hyok, ?_,
+    by rw [hyphi, card_filter_coprime_range_succ hR]⟩
+  rw [hyiff]
+  refine ⟨fun h b hb1 hbR => Nat.gcd_comm _ _ ▸ h b (by omega), fun h b hb => ?_⟩
+  rcases Nat.eq_zero_or_pos b with rfl | hb0
+  · exact Or.inr (Nat.gcd_zero_right N)
+  · exact Nat.gcd_comm _ _ ▸ h b hb0 (by omega)
 
 end Cslib.Algorithms.WordRAM.AKS.GcdTotient

@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Interactive.Debate
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Machines with an external stochastic oracle
@@ -176,6 +178,34 @@ private theorem isQueryBounded_transcript (M : Machine Query) (n : ℕ) :
     exact ih.bind fun bits => by
       simpa using (isQueryBounded_next M bits).bind fun bit => .pure (bit :: bits) 0
 
+/-- Transcripts of `n` steps have length `n`. -/
+private theorem length_of_mem_support_transcript (M : Machine Query)
+    (O : Query → PMF Bool) :
+    ∀ n, ∀ bits ∈ (OracleComp.evalWith (sumHandler ProbComp.unifOracle O)
+      (M.transcript n)).support, bits.length = n
+  | 0 => by
+    intro bits hbits
+    supp_cases hbits [Machine.transcript, OracleComp.evalWith_pure]
+    rfl
+  | n + 1 => by
+    intro bits hbits
+    supp_cases hbits [Machine.transcript, OracleComp.evalWith_bind, OracleComp.evalWith_pure]
+    rw [List.length_cons, M.length_of_mem_support_transcript O n _ ‹_›]
+
+/-- A statistic of the transcript after one more step, from a statistic of the transcript
+before it. -/
+theorem map_transcript_succ (M : Machine Query) (O : Query → PMF Bool)
+    (n : ℕ) {β γ : Type*} (f : List Bool → β) (g : List Bool → γ) (κ : γ → PMF β)
+    (h : ∀ bits : List Bool, bits.length = n →
+      (M.stepLaw O bits).map (fun bit => f (bit :: bits)) = κ (g bits)) :
+    (OracleComp.evalWith (sumHandler ProbComp.unifOracle O) (M.transcript (n + 1))).map f =
+      ((OracleComp.evalWith (sumHandler ProbComp.unifOracle O) (M.transcript n)).map g).bind κ := by
+  simp only [Machine.transcript, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
+    Machine.evalWith_next, PMF.map_bind, PMF.bind_map, PMF.pure_map]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun bits hbits => ?_
+  rw [Function.comp_apply, ← h bits (M.length_of_mem_support_transcript O n bits hbits)]
+  rfl
+
 /-- The run of `n` steps makes at most `n` external queries, one per step. -/
 theorem isQueryBounded_run (M : Machine Query) (n : ℕ) : (M.run n).IsQueryBounded n :=
   (OracleComp.isCostBounded_map_iff _ _ _).2 (M.isQueryBounded_transcript n)
@@ -225,20 +255,17 @@ theorem lipschitzAt_stepLaw_of_lipschitzAt_run {enc : List Bool → Query}
     (henc : Function.Injective enc) {K : ℝ≥0} {O : Query → PMF Bool} {n : ℕ}
     (h : LipschitzAt K O ((prefixMachine enc).run n)) :
     LipschitzAt K ((prefixMachine enc).stepLaw O) (output n) := by
-  classical
   intro law' ε hε
   -- The oracle that answers the encoding of a transcript as `law'` answers the transcript.
-  let O' : Query → PMF Bool := fun query =>
-    if hq : ∃ bits, enc bits = query then law' (Classical.choose hq) else O query
+  let O' : Query → PMF Bool := Function.extend enc law' O
   have hO' (query : Query) : Probability.CloseTo (O query) (O' query) ε := by
     by_cases hq : ∃ bits, enc bits = query
-    · have hclose := hε (Classical.choose hq)
-      rw [stepLaw_prefixMachine, Classical.choose_spec hq] at hclose
-      simpa only [O', hq, ↓reduceDIte] using hclose
-    · simpa only [O', hq, ↓reduceDIte] using (Probability.CloseTo.refl (O query)).mono zero_le
-  have hstep : (prefixMachine enc).stepLaw O' = law' := funext fun bits => by
-    have hq : ∃ bits', enc bits' = enc bits := ⟨bits, rfl⟩
-    exact (dite_eq_left hq).trans (congrArg law' (henc (Classical.choose_spec hq)))
+    · obtain ⟨bits, rfl⟩ := hq
+      simpa only [O', henc.extend_apply, stepLaw_prefixMachine] using hε bits
+    · simpa only [O', Function.extend_apply' _ _ _ hq] using
+        (Probability.CloseTo.refl (O query)).mono zero_le
+  have hstep : (prefixMachine enc).stepLaw O' = law' :=
+    funext fun bits => henc.extend_apply law' O bits
   simpa only [← Machine.evalWith_output_stepLaw, hstep] using h O' ε hO'
 
 /-- **Soundness under Definition 6.1 for machines that query the whole transcript.** A step

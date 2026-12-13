@@ -15,6 +15,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork.E
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Fin.Tuple.Embedding
 import Mathlib.Tactic.FinCases
 
@@ -264,16 +266,12 @@ public theorem exists_parityPrepared (timed : TimedRoundTapes layout)
   refine ⟨scratch, C + 34, fun x => C * B x + guessTime x + attachTime x, _, inferInstance,
     tm, (hp.seq hg).seq (nonblocking_ofDeterministic _), fun x => ?_⟩
   dsimp only
-  have htime : guessTime x + attachTime x ≤ 34 * B x := by
-    have hl := Nat.div_le_self (bound x.length / (overhead (undelimit x).length + 1))
+  refine ⟨?_, ?_⟩
+  · have hl := Nat.div_le_self (bound x.length / (overhead (undelimit x).length + 1))
       ((undelimit x).length + 1)
     have hf := Nat.div_le_self (bound x.length) (overhead (undelimit x).length + 1)
-    simp only [guessTime, attachTime, B, n, Encoding.length_delimit]
-    omega
-  refine ⟨?_, ?_⟩
-  · change C * B x + guessTime x + attachTime x ≤ (C + 34) * B x
-    rw [Nat.add_mul]
-    omega
+    change C * B x + guessTime x + attachTime x ≤ (C + 34) * B x
+    enc_len [guessTime, attachTime, B, n, Nat.add_mul]
   let c := loadedCfg scratch timed reserve bound overhead x
   have hfirst : loader.runFrom (loader.initCfg x) (C * B x) = c.withState none := by
     obtain ⟨_, _, hrun, ⟨rfl, rfl⟩, _⟩ := transformsTapes_iff_runFrom.mp (hload x)
@@ -394,16 +392,11 @@ public theorem parityPreparedCfg_view (scratch : ℕ) (timed : TimedRoundTapes l
       by_cases hj : j = gd
       · rw [hj]
         simp only [parityAttachedCfg, Function.update_self, Function.update_of_ne (h1 gd),
-          Function.update_of_ne (h2 gd), hspos, hbase gd]
-        simp only [gd, hblank, tapeOfList_nil, small, parityVerifierCfg, Function.update_self]
-        rfl
-      · have ht : controllerTape scratch j ≠ controllerTape scratch gd := by
-          intro h
-          exact hj (Fin.ext (congrArg (fun z : Fin ((K + 5) + scratch) => z.val) h))
-        simp only [parityAttachedCfg, Function.update_of_ne ht,
-          Function.update_of_ne (h1 j), Function.update_of_ne (h2 j), hbase j]
-        have hne : j ≠ layout.read.guess 1 := hj
-        simp only [small, parityVerifierCfg, Function.update_of_ne hne]
+          Function.update_of_ne (h2 gd), hspos, hbase gd, gd, hblank, tapeOfList_nil, small,
+          parityVerifierCfg, zero_sub]
+      · have h1j := h1 j
+        have h2j := h2 j
+        update_simp [parityAttachedCfg, parityVerifierCfg, small, gd, controllerTape] using hbase j
     | right j =>
       change large.workTapes (parityVerifierTapes K scratch (Fin.natAdd K j)) =
         (inCfg true small x).workTapes (Fin.natAdd K j)

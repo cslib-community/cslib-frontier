@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.Floor.Semifield
 
@@ -912,9 +913,7 @@ open SubexponentialSAT ComputableInPolyTime LocalMap
 
 private theorem numVars_le_length_encLocalMapQuery (q : LocalMap × List Bool) :
     q.1.numVars ≤ (encLocalMapQuery q).length := by
-  simp only [encLocalMapQuery, encLocalMap_apply, encLocalMapFields, length_encProd,
-    encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encLocalMapQuery, encLocalMap_apply, encLocalMapFields]
 
 open LocalMap in
 /-- **Declared-form local map preimage finder (Corollary C.2):** For every fixed locality bound
@@ -968,10 +967,8 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
   have hstate : ∀ (q : LocalMap × List Bool) (i : ℕ), i ≤ q.1.numVars →
       (encPreimageSearchState (stateAt q i)).length ≤ B q := by
     intro q i hi
-    simp only [stateAt, encPreimageSearchState_apply, encPreimageSearchStateFields, length_encProd,
-      iterate_preimageStepWith_cnf, encBits_apply, length_prefixBits_iterate_preimageStepWith,
-      List.length_nil, Nat.zero_add, B]
-    omega
+    enc_len [stateAt, encPreimageSearchState_apply, encPreimageSearchStateFields,
+      iterate_preimageStepWith_cnf, length_prefixBits_iterate_preimageStepWith, B]
   let M (q : LocalMap × List Bool) : ℕ := p_mk * (B q + 1) ^ q_mk
   have hM_le : ∀ (q : LocalMap × List Bool) (i : ℕ), i ≤ q.1.numVars →
       (encProd encUnary encCNF (queryAt q i)).length ≤ M q :=

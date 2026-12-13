@@ -15,6 +15,7 @@ public import Cslib.Foundations.Data.BitString
 public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.RingTheory.AdjoinRoot
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.RingTheory.AdjoinRoot
 import Mathlib.Algebra.CharP.Algebra
 import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.FieldTheory.Minpoly.Field
@@ -226,8 +227,7 @@ theorem exists_primitive_binary_modulus {s : ℕ} (hs : s ≠ 0) :
       ← Nat.card_eq_card_units_add_one, GaloisField.card 2 s hs]
   have : Finite (AdjoinRoot p) := Finite.of_injective f f.injective
   have hcard : Nat.card (AdjoinRoot p) = 2 ^ p.natDegree := by
-    rw [Nat.card_congr (AdjoinRoot.powerBasisAux' hm).equivFun.toEquiv, Nat.card_fun]
-    simp
+    simpa only [Nat.card_zmod] using AdjoinRoot.natCard_of_monic hm
   have hpower : 2 ^ s ≤ 2 ^ p.natDegree := by
     rw [← hclock, ← hcard, Nat.card_eq_card_units_add_one]
     exact Nat.add_le_add_right (Nat.le_of_dvd Nat.card_pos (orderOf_dvd_natCard g)) 1
