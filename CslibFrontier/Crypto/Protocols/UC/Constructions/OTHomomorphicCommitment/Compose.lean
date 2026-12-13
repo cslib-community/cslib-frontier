@@ -354,6 +354,17 @@ private theorem eval_exec_hCom2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2)
       uc_norm [μ]
 
 /-- Exact dummy-adversary realization of `fHCom2 cap` from `fHCom 0 cap` and `fHCom 1 cap` with
+simulator call budget `1` and zero distinguishing advantage against arbitrary environments. -/
+theorem exists_dummy_hCom2_of_fHCom (cap : ℕ → ℕ) :
+    ∃ S_D, (∀ κ C, (S_D κ C).IsBounded 1) ∧
+      ∀ C Z κ z, advantage (composeFamily hCom2Hybrid fun s => (fHCom s cap).toProtocol)
+        (fHCom2 cap).toProtocol (dummyAdversary 2 _ _) S_D C Z κ z = 0 :=
+  ⟨hCom2Sim, fun κ C => by simpa [Polynomial.eval_one] using hCom2Sim_polyBounded κ C,
+    fun C Z κ z => by
+      unfold advantage
+      rw [eval_exec_hCom2_dummy_eq cap C Z κ z, Game.advantage_self]⟩
+
+/-- Exact dummy-adversary realization of `fHCom2 cap` from `fHCom 0 cap` and `fHCom 1 cap` with
 simulator call budget `1` and error `0`. -/
 theorem emulatesDummyWithin_hCom2_of_fHCom (cap : ℕ → ℕ) :
     EmulatesDummyWithin (composeFamily hCom2Hybrid fun s => (fHCom s cap).toProtocol)
