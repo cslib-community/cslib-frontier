@@ -76,9 +76,6 @@ private structure DemoteDirBounds (e : RootPoolEnv) (u j s : ℕ) : Prop where
   tu_ne_rs : dirTUsedIdx ≠ dirRootSlabIdx e u j
   tu_ne_sor : dirTUsedIdx ≠ dirSlabOwnerRootIdx e s
   tu_ne_soo : dirTUsedIdx ≠ dirSlabOwnerOrdIdx e s
-  cnt_ne_rs : dirSlabCntIdx u ≠ dirRootSlabIdx e u j
-  cnt_ne_sor : dirSlabCntIdx u ≠ dirSlabOwnerRootIdx e s
-  cnt_ne_soo : dirSlabCntIdx u ≠ dirSlabOwnerOrdIdx e s
   rs_ne_sor : dirRootSlabIdx e u j ≠ dirSlabOwnerRootIdx e s
   rs_ne_soo : dirRootSlabIdx e u j ≠ dirSlabOwnerOrdIdx e s
   sor_ne_soo : dirSlabOwnerRootIdx e s ≠ dirSlabOwnerOrdIdx e s
@@ -107,7 +104,7 @@ private theorem demote_dir_bounds {e : RootPoolEnv} (hs : 1 ≤ e.slabSize) {u :
   have hm_nr : maxRootSlabs e ≤ e.numRoots * maxRootSlabs e :=
     Nat.le_mul_of_pos_left _ (Nat.lt_of_le_of_lt (Nat.zero_le _) hu)
   refine ⟨hjm, hsm, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals
     dsimp only [poolDirFields, dirTailOwnerOrdOff, dirTailOwnerRootOff, dirRootTailPosOff,
       dirSlabOwnerOrdOff, dirSlabOwnerRootOff, dirRootSlabOff, dirSUsedIdx, dirTUsedIdx,
@@ -153,9 +150,8 @@ private theorem demote_swap_rs_old {V u₁ qPrev sRem sTop u j : ℕ} {e : RootP
   rw [← he, hsr, hso] at htop
   exact htop ⟨rfl, rfl⟩
 
-private theorem demote_swap_owners_eq {e : RootPoolEnv} {mem₀ mem' : ℕ → ℕ} {sb sRem sTop u : ℕ}
-    (hs : 1 ≤ e.slabSize) (hu : u < e.numRoots) (j : ℕ)
-    (hj : (j + 1) * e.slabSize ≤ e.tableCap1) (hsb : sb < sTop) (hlt : sRem < sTop)
+private theorem demote_swap_owners_eq {e : RootPoolEnv} {mem₀ mem' : ℕ → ℕ} {sb sRem sTop : ℕ}
+    (hs : 1 ≤ e.slabSize) (hsb : sb < sTop) (hlt : sRem < sTop)
     (hsbR : sb ≠ sRem) (hsK : (sTop + 1) * e.slabSize ≤ e.poolCap)
     (huT : readDirField e mem₀ (dirSlabOwnerRootIdx e sTop) < e.numRoots)
     (hjT : (readDirField e mem₀ (dirSlabOwnerOrdIdx e sTop) + 1) * e.slabSize ≤ e.tableCap1)
@@ -167,7 +163,9 @@ private theorem demote_swap_owners_eq {e : RootPoolEnv} {mem₀ mem' : ℕ → �
       readDirField e mem₀ (dirSlabOwnerRootIdx e sb) ∧
     readDirField e mem' (dirSlabOwnerOrdIdx e sb) =
       readDirField e mem₀ (dirSlabOwnerOrdIdx e sb) := by
-  have hbd_sb := demote_dir_bounds hs hu j sb hj (by stride_omega)
+  have hbd_sb :=
+    demote_dir_bounds hs huT (readDirField e mem₀ (dirSlabOwnerOrdIdx e sTop)) sb hjT
+      (by stride_omega)
   have hbd_top :=
     demote_dir_bounds hs huT (readDirField e mem₀ (dirSlabOwnerOrdIdx e sTop)) sTop hjT hsK
   have hbd_rem := demote_dir_bounds hs huT (readDirField e mem₀ (dirSlabOwnerOrdIdx e sTop)) sRem
@@ -214,15 +212,11 @@ private theorem demote_swap_bwd {V u₁ qPrev sRem sTop : ℕ} {e : RootPoolEnv}
   · obtain ⟨hu_b, hj_b, hrs_b⟩ := hrep.slab_bwd sb (hsb.trans (hsTop_def ▸ Nat.lt_succ_self sTop))
     obtain ⟨hc_b, hqK_b, _, _⟩ := hrep.root_bounds _ hu_b
     obtain ⟨hc_T, hqK_T, _, _⟩ := hrep.root_bounds _ huT
-    have hj_b' :
-        (readDirField e mem₀ (dirSlabOwnerOrdIdx e sb) + 1) * e.slabSize ≤ e.tableCap1 := by
-      stride_omega
     have hbd_sb :=
-      demote_dir_bounds hs hu_b (readDirField e mem₀ (dirSlabOwnerOrdIdx e sb)) sb hj_b'
-        (by stride_omega)
+      demote_dir_bounds hs hu_b (readDirField e mem₀ (dirSlabOwnerOrdIdx e sb)) sb
+        (by stride_omega) (by stride_omega)
     have how :=
-      demote_swap_owners_eq hs hu_b (readDirField e mem₀ (dirSlabOwnerOrdIdx e sb)) hj_b' hsb hlt
-        hsbR hsK huT (by stride_omega) hd_oth
+      demote_swap_owners_eq hs hsb hlt hsbR hsK huT (by stride_omega) hd_oth
     have hrs_eq := hd_oth (dirRootSlabIdx e (readDirField e mem₀ (dirSlabOwnerRootIdx e sb))
         (readDirField e mem₀ (dirSlabOwnerOrdIdx e sb)))
       (fun he => absurd (hrs_b.symm.trans ((congrArg (readDirField e mem₀) he).trans hrsT))
@@ -289,10 +283,8 @@ private theorem demote_swap_slabs {V u₁ qPrev sRem sTop : ℕ} {e : RootPoolEn
   · obtain ⟨_, hsr, hso, hps⟩ := hrep.slab_fwd u hu' j hj
     obtain ⟨hrs_old, hsb_ltT, hsb_neR⟩ :=
       demote_swap_rs_old hs hrep hu hq_lt hsTop_def hsRem_def hlt hu' hj hne htop hd_oth
-    obtain ⟨hc_u, hqK_u, _, _⟩ := hrep.root_bounds u hu'
     obtain ⟨hc_T, hqK_T, _, _⟩ := hrep.root_bounds _ huT
-    have how := demote_swap_owners_eq hs hu' j (by stride_omega)
-      hsb_ltT hlt hsb_neR hsK huT (by stride_omega) hd_oth
+    have how := demote_swap_owners_eq hs hsb_ltT hlt hsb_neR hsK huT (by stride_omega) hd_oth
     dsimp only
     rw [hrs_old]
     refine ⟨hsb_ltT, how.1 ▸ hsr, how.2 ▸ hso, fun off hoff => ?_⟩
@@ -371,7 +363,7 @@ private theorem realizes_swapSlabSlotStepGen :
 private theorem swapSlabSlotStep_framed {w totalBits V sRem sTop k : ℕ} {e : RootPoolEnv}
     {s₀ t : Memory.State} (hv : RootPoolEnvValid w totalBits V e)
     (hfr : e.streamBase + packedWords totalBits 1 w ≤ s₀.frontier)
-    (hlt : sRem < sTop) (hsK : (sTop + 1) * e.slabSize ≤ e.poolCap) (hk : k < e.slabSize)
+    (hlt : sRem < sTop) (hk : k < e.slabSize)
     (ht_fr : t.frontier = s₀.frontier) (hwf_t : Memory.WellFormed w t)
     (hd_t : ∀ fidx < poolDirFields e, readDirField e t.mem fidx = readDirField e s₀.mem fidx)
     (hsw_t : ∀ off < k,
@@ -386,7 +378,12 @@ private theorem swapSlabSlotStep_framed {w totalBits V sRem sTop k : ℕ} {e : R
       (off + width ≤ e.valPoolBitOff ∨ e.valPoolBitOff + poolValBits e ≤ off) →
       readBitsAt e.streamBase off width w t.mem = readBitsAt e.streamBase off width w s₀.mem)
     (hvR : readPoolSlot e s₀.mem (sRem * e.slabSize + k) < V)
-    (hvT : readPoolSlot e s₀.mem (sTop * e.slabSize + k) < V) :
+    (hvT : readPoolSlot e s₀.mem (sTop * e.slabSize + k) < V)
+    (hr_pc : sRem * e.slabSize + k < e.poolCap) (ht_pc : sTop * e.slabSize + k < e.poolCap)
+    (hr_eq : readPoolSlot e t.mem (sRem * e.slabSize + k) =
+      readPoolSlot e s₀.mem (sRem * e.slabSize + k))
+    (ht_eq : readPoolSlot e t.mem (sTop * e.slabSize + k) =
+      readPoolSlot e s₀.mem (sTop * e.slabSize + k)) :
     Memory.FramedTriple w t (swapSlabSlotStepGenProg ((e, (sRem, sTop)), k)) 12
       (Set.Ico e.streamBase (e.streamBase + packedWords totalBits 1 w)) fun () t' =>
       t'.frontier = s₀.frontier ∧ Memory.WellFormed w t' ∧
@@ -403,14 +400,6 @@ private theorem swapSlabSlotStep_framed {w totalBits V sRem sTop k : ℕ} {e : R
         (off + width ≤ e.valPoolBitOff ∨ e.valPoolBitOff + poolValBits e ≤ off) →
         readBitsAt e.streamBase off width w t'.mem =
           readBitsAt e.streamBase off width w s₀.mem) := by
-  have hr_pc : sRem * e.slabSize + k < e.poolCap := by stride_omega
-  have ht_pc : sTop * e.slabSize + k < e.poolCap := by stride_omega
-  have hr_eq : readPoolSlot e t.mem (sRem * e.slabSize + k) =
-      readPoolSlot e s₀.mem (sRem * e.slabSize + k) :=
-    hp_oth_t _ hr_pc fun off hoff => ⟨fun h => Nat.ne_of_gt hk (by stride_omega), by stride_omega⟩
-  have ht_eq : readPoolSlot e t.mem (sTop * e.slabSize + k) =
-      readPoolSlot e s₀.mem (sTop * e.slabSize + k) :=
-    hp_oth_t _ ht_pc fun off hoff => ⟨by stride_omega, fun h => Nat.ne_of_gt hk (by stride_omega)⟩
   dsimp only [swapSlabSlotStepGenProg]
   rw [show (12 : ℕ) = 2 + (2 + (4 + 4)) from rfl]
   refine ((readPoolSlot_framedTriple hv (ht_fr ▸ hfr) hr_pc).mono le_rfl
@@ -498,8 +487,8 @@ private theorem swapSlabSlotLoop_framed {w totalBits V sRem sTop : ℕ} {e : Roo
         hp_t _ ht_pc fun off hoff => ⟨by stride_omega, fun h => Nat.ne_of_gt hk (by stride_omega)⟩
       exact ⟨⟨totalBits, V, hv, ht_fr ▸ hfr, hlt, hsK, hk, hr_eq ▸ hvR₀ k hk,
           ht_eq ▸ hvT₀ k hk⟩,
-        swapSlabSlotStep_framed hv hfr hlt hsK hk ht_fr hwf_t hd_t hsw_t hp_t hdis_t
-          (hvR₀ k hk) (hvT₀ k hk)⟩)
+        swapSlabSlotStep_framed hv hfr hlt hk ht_fr hwf_t hd_t hsw_t hp_t hdis_t
+          (hvR₀ k hk) (hvT₀ k hk) hr_pc ht_pc hr_eq ht_eq⟩)
     fun _ h _ => h
 
 private def swapSlabHdrGenProg : RootPoolEnv × (ℕ × ℕ) → Memory.Prog Unit
@@ -945,52 +934,30 @@ private def sampleDemoteVals : ℕ → ℕ → ℕ
   | 0, 3 => 12
   | _, _ => 0
 
-private def sampleSetupProg (e : RootPoolEnv) : Memory.Prog Unit := do
-  writeDirFieldGenProg (e, (0, 2))
-  writeDirFieldGenProg (e, (1, 0))
-  writeDirFieldGenProg (e, (2, 2))
-  writeDirFieldGenProg (e, (3, 0))
-  writeDirFieldGenProg (e, (4, 1))
-  writeDirFieldGenProg (e, (6, 0))
-  writeDirFieldGenProg (e, (7, 0))
-  writeDirFieldGenProg (e, (9, 0))
-  writeDirFieldGenProg (e, (10, 1))
-  writePoolSlotGenProg (e, (0, 5))
-  writePoolSlotGenProg (e, (1, 6))
-  writePoolSlotGenProg (e, (2, 11))
-  writePoolSlotGenProg (e, (3, 12))
+private def sampleDemoteMem (a : ℕ) : ℕ :=
+  if a = 0 then 2 + (2 <<< 10) + (1 <<< 20) + (1 <<< 50)
+  else if a = 2 then (5 <<< 12) + (6 <<< 16) + (11 <<< 20) + (12 <<< 24)
+  else if a = 12 then 77
+  else 0
 
-private theorem sampleSetup_rep {mem : ℕ → ℕ}
-    (hsu : readDirField sampleDemoteEnv mem 0 = 2)
-    (htu : readDirField sampleDemoteEnv mem 1 = 0)
-    (hq0 : readDirField sampleDemoteEnv mem 2 = 2)
-    (hrs0 : readDirField sampleDemoteEnv mem 3 = 0)
-    (hrs1 : readDirField sampleDemoteEnv mem 4 = 1)
-    (hsr0 : readDirField sampleDemoteEnv mem 6 = 0)
-    (hsr1 : readDirField sampleDemoteEnv mem 7 = 0)
-    (hso0 : readDirField sampleDemoteEnv mem 9 = 0)
-    (hso1 : readDirField sampleDemoteEnv mem 10 = 1)
-    (hp0 : readPoolSlot sampleDemoteEnv mem 0 = 5)
-    (hp1 : readPoolSlot sampleDemoteEnv mem 1 = 6)
-    (hp2 : readPoolSlot sampleDemoteEnv mem 2 = 11)
-    (hp3 : readPoolSlot sampleDemoteEnv mem 3 = 12) :
-    RootPoolRep 16 sampleDemoteEnv (fun _ => 4) sampleDemoteVals mem := by
+private theorem sampleDemote_rep :
+    RootPoolRep 16 sampleDemoteEnv (fun _ => 4) sampleDemoteVals sampleDemoteMem := by
+  have hsu : readDirField sampleDemoteEnv sampleDemoteMem dirSUsedIdx = 2 := by decide
+  have htu : readDirField sampleDemoteEnv sampleDemoteMem dirTUsedIdx = 0 := by decide
+  have hq0 : readDirField sampleDemoteEnv sampleDemoteMem (dirSlabCntIdx 0) = 2 := by decide
   refine RootPoolRep.of_rawTail (lowBound := 4) (by decide) ?_ (fun u hu => ?_)
-    (fun u hu j hj => ?_) (fun sb hsb => ?_) ⟨by dsimp only [dirTUsedIdx]
-                                                 rw [htu]
-                                                 decide,
-      fun u o hao => absurd hao.2 (by rw [Nat.lt_one_iff.mp hao.1]
-                                      dsimp only [dirSlabCntIdx, dirSlabCntOff]
-                                      rw [hq0]
-                                      exact Nat.not_lt_zero _),
-      fun u o hao => absurd hao.2 (by rw [Nat.lt_one_iff.mp hao.1]
-                                      dsimp only [dirSlabCntIdx, dirSlabCntOff]
-                                      rw [hq0]
-                                      exact Nat.not_lt_zero _),
-      fun t ht => absurd ht (by dsimp only [dirTUsedIdx]
-                                rw [htu]
-                                exact Nat.not_lt_zero _)⟩
-  all_goals dsimp only [dirSUsedIdx, dirTUsedIdx, dirSlabCntIdx, dirSlabCntOff] at *
+    (fun u hu j hj => ?_) (fun sb hsb => ?_) ⟨by
+      rw [htu]
+      decide,
+      fun u o hao => absurd hao.2 (by
+        rw [Nat.lt_one_iff.mp hao.1, hq0]
+        exact Nat.not_lt_zero _),
+      fun u o hao => absurd hao.2 (by
+        rw [Nat.lt_one_iff.mp hao.1, hq0]
+        exact Nat.not_lt_zero _),
+      fun t ht => absurd ht (by
+        rw [htu]
+        exact Nat.not_lt_zero _)⟩
   · rw [hsu, htu]
     decide
   · rw [Nat.lt_one_iff.mp hu, hq0]
@@ -999,125 +966,18 @@ private theorem sampleSetup_rep {mem : ℕ → ℕ}
   · rw [Nat.lt_one_iff.mp hu, hq0] at hj
     rw [Nat.lt_one_iff.mp hu]
     rcases Nat.eq_or_lt_of_le (Nat.le_of_lt_succ hj) with rfl | h0
-    · rw [show dirRootSlabIdx sampleDemoteEnv 0 1 = 4 from rfl, hrs1, hsu]
-      refine ⟨by decide, hsr1, hso1, fun off hoff => ?_⟩
-      rw [show sampleDemoteEnv.slabSize = 2 from rfl] at hoff
-      rcases off with _ | _ | _
-      · exact hp2
-      · exact hp3
-      · omega
-    · rw [Nat.lt_one_iff.mp h0, show dirRootSlabIdx sampleDemoteEnv 0 0 = 3 from rfl, hrs0, hsu]
-      refine ⟨by decide, hsr0, hso0, fun off hoff => ?_⟩
-      rw [show sampleDemoteEnv.slabSize = 2 from rfl] at hoff
-      rcases off with _ | _ | _
-      · exact hp0
-      · exact hp1
-      · omega
+    · refine ⟨by decide, by decide, by decide, fun off hoff => ?_⟩
+      dsimp only [sampleDemoteEnv] at hoff
+      rcases off with _ | _ | _ <;> first | decide | omega
+    · rw [Nat.lt_one_iff.mp h0]
+      refine ⟨by decide, by decide, by decide, fun off hoff => ?_⟩
+      dsimp only [sampleDemoteEnv] at hoff
+      rcases off with _ | _ | _ <;> first | decide | omega
   · rw [hsu] at hsb
     rcases Nat.eq_or_lt_of_le (Nat.le_of_lt_succ hsb) with rfl | h0
-    · rw [show dirSlabOwnerRootIdx sampleDemoteEnv 1 = 7 from rfl,
-        show dirSlabOwnerOrdIdx sampleDemoteEnv 1 = 10 from rfl, hsr1, hso1, hq0]
-      exact ⟨by decide, by decide, hrs1⟩
-    · rw [Nat.lt_one_iff.mp h0, show dirSlabOwnerRootIdx sampleDemoteEnv 0 = 6 from rfl,
-        show dirSlabOwnerOrdIdx sampleDemoteEnv 0 = 9 from rfl, hsr0, hso0, hq0]
-      exact ⟨by decide, by decide, hrs0⟩
-
-private theorem sample_wDir {s0 s : Memory.State} {fidx val c : ℕ} {k : Memory.Prog Unit}
-    {P : Memory.State → Prop} (hv : RootPoolEnvValid 64 156 16 sampleDemoteEnv)
-    (hwf : Memory.WellFormed 64 s) (hfr : s.frontier = s0.frontier)
-    (hfr0 : sampleDemoteEnv.streamBase + packedWords 156 1 64 ≤ s0.frontier)
-    (hf : fidx < poolDirFields sampleDemoteEnv) (hval : val < 2 ^ sampleDemoteEnv.ptrBits)
-    (hk : ∀ t, t.frontier = s0.frontier → Memory.WellFormed 64 t →
-      readDirField sampleDemoteEnv t.mem fidx = val →
-      (∀ f, f ≠ fidx →
-        readDirField sampleDemoteEnv t.mem f = readDirField sampleDemoteEnv s.mem f) →
-      Memory.FramedTriple 64 t k c (Set.Ico sampleDemoteEnv.streamBase
-        (sampleDemoteEnv.streamBase + packedWords 156 1 64)) fun () u => P u) :
-    Memory.FramedTriple 64 s (writeDirFieldGenProg (sampleDemoteEnv, (fidx, val)) >>= fun () => k)
-      (4 + c) (Set.Ico sampleDemoteEnv.streamBase
-        (sampleDemoteEnv.streamBase + packedWords 156 1 64)) fun () u => P u :=
-  (((writeDirField_framedTriple hv hwf (hfr ▸ hfr0) hf hval).wellFormed hwf).mono le_rfl
-    fun _ t ⟨⟨hfr', hval', hd, _, _⟩, hwf'⟩ => hk t (hfr'.trans hfr) hwf' hval' hd).bind_same
-
-private theorem sample_wSlot {s0 s : Memory.State} {pIdx val c : ℕ} {k : Memory.Prog Unit}
-    {P : Memory.State → Prop} (hv : RootPoolEnvValid 64 156 16 sampleDemoteEnv)
-    (hwf : Memory.WellFormed 64 s) (hfr : s.frontier = s0.frontier)
-    (hfr0 : sampleDemoteEnv.streamBase + packedWords 156 1 64 ≤ s0.frontier)
-    (hp : pIdx < sampleDemoteEnv.poolCap) (hval : val < 16)
-    (hk : ∀ t, t.frontier = s0.frontier → Memory.WellFormed 64 t →
-      readPoolSlot sampleDemoteEnv t.mem pIdx = val →
-      (∀ p ≠ pIdx, readPoolSlot sampleDemoteEnv t.mem p = readPoolSlot sampleDemoteEnv s.mem p) →
-      (∀ f < poolDirFields sampleDemoteEnv,
-        readDirField sampleDemoteEnv t.mem f = readDirField sampleDemoteEnv s.mem f) →
-      Memory.FramedTriple 64 t k c (Set.Ico sampleDemoteEnv.streamBase
-        (sampleDemoteEnv.streamBase + packedWords 156 1 64)) fun () u => P u) :
-    Memory.FramedTriple 64 s (writePoolSlotGenProg (sampleDemoteEnv, (pIdx, val)) >>= fun () => k)
-      (4 + c) (Set.Ico sampleDemoteEnv.streamBase
-        (sampleDemoteEnv.streamBase + packedWords 156 1 64)) fun () u => P u :=
-  (((writePoolSlot_framedTriple hv hwf (hfr ▸ hfr0) hp hval).wellFormed hwf).mono le_rfl
-    fun _ t ⟨⟨hfr', hval', hp', hd, _⟩, hwf'⟩ => hk t (hfr'.trans hfr) hwf' hval' hp' hd).bind_same
-
-private theorem sampleSetup_framedTriple {s0 : Memory.State}
-    (hv : RootPoolEnvValid 64 156 16 sampleDemoteEnv) (hwf0 : Memory.WellFormed 64 s0)
-    (hfr0 : sampleDemoteEnv.streamBase + packedWords 156 1 64 ≤ s0.frontier) :
-    Memory.FramedTriple 64 s0 (sampleSetupProg sampleDemoteEnv) 52
-      (Set.Ico sampleDemoteEnv.streamBase
-        (sampleDemoteEnv.streamBase + packedWords 156 1 64)) fun () t =>
-      t.frontier = s0.frontier ∧ Memory.WellFormed 64 t ∧
-      RootPoolRep 16 sampleDemoteEnv (fun _ => 4) sampleDemoteVals t.mem ∧
-      readDirField sampleDemoteEnv t.mem dirSUsedIdx = 2 ∧
-      readDirField sampleDemoteEnv t.mem (dirSlabCntIdx 0) = 2 ∧
-      readDirField sampleDemoteEnv t.mem 3 = 0 := by
-  dsimp only [sampleSetupProg]
-  rw [show (52 : ℕ) = 4 + (4 + (4 + (4 + (4 + (4 + (4 + (4 + (4 + (4 + (4 +
-      (4 + 4))))))))))) from rfl]
-  refine sample_wDir hv hwf0 rfl hfr0 (by decide) (by decide) fun s1 hfr1 hwf1 hsu hd1 => ?_
-  refine sample_wDir hv hwf1 hfr1 hfr0 (by decide) (by decide) fun s2 hfr2 hwf2 htu hd2 => ?_
-  refine sample_wDir hv hwf2 hfr2 hfr0 (by decide) (by decide) fun s3 hfr3 hwf3 hq0 hd3 => ?_
-  refine sample_wDir hv hwf3 hfr3 hfr0 (by decide) (by decide) fun s4 hfr4 hwf4 hrs0 hd4 => ?_
-  refine sample_wDir hv hwf4 hfr4 hfr0 (by decide) (by decide) fun s5 hfr5 hwf5 hrs1 hd5 => ?_
-  refine sample_wDir hv hwf5 hfr5 hfr0 (by decide) (by decide) fun s6 hfr6 hwf6 hsr0 hd6 => ?_
-  refine sample_wDir hv hwf6 hfr6 hfr0 (by decide) (by decide) fun s7 hfr7 hwf7 hsr1 hd7 => ?_
-  refine sample_wDir hv hwf7 hfr7 hfr0 (by decide) (by decide) fun s8 hfr8 hwf8 hso0 hd8 => ?_
-  refine sample_wDir hv hwf8 hfr8 hfr0 (by decide) (by decide) fun s9 hfr9 hwf9 hso1 hd9 => ?_
-  refine sample_wSlot hv hwf9 hfr9 hfr0 (by decide) (by decide) fun s10 hfr10 hwf10 hp0 hp10 hd10 =>
-    ?_
-  refine sample_wSlot hv hwf10 hfr10 hfr0 (by decide) (by decide)
-    fun s11 hfr11 hwf11 hp1 hp11 hd11 => ?_
-  refine sample_wSlot hv hwf11 hfr11 hfr0 (by decide) (by decide)
-    fun s12 hfr12 hwf12 hp2 hp12 hd12 => ?_
-  refine ((writePoolSlot_framedTriple hv hwf12 (hfr12 ▸ hfr0) (by decide) (by decide)).wellFormed
-    hwf12).mono le_rfl fun _ s13 ⟨⟨hfr13, hp3, hp13, hd13, _⟩, hwf13⟩ => ?_
-  have hd_slots : ∀ f < poolDirFields sampleDemoteEnv,
-      readDirField sampleDemoteEnv s13.mem f = readDirField sampleDemoteEnv s9.mem f :=
-    fun f hf => (hd13 f hf).trans ((hd12 f hf).trans ((hd11 f hf).trans (hd10 f hf)))
-  have hsu' := (hd_slots _ (by decide)).trans ((hd9 _ (by decide)).trans
-    ((hd8 _ (by decide)).trans ((hd7 _ (by decide)).trans ((hd6 _ (by decide)).trans
-    ((hd5 _ (by decide)).trans ((hd4 _ (by decide)).trans ((hd3 _ (by decide)).trans
-    ((hd2 _ (by decide)).trans hsu))))))))
-  have hq0' := (hd_slots _ (by decide)).trans ((hd9 _ (by decide)).trans
-    ((hd8 _ (by decide)).trans ((hd7 _ (by decide)).trans ((hd6 _ (by decide)).trans
-    ((hd5 _ (by decide)).trans ((hd4 _ (by decide)).trans hq0))))))
-  have hrs0' := (hd_slots _ (by decide)).trans ((hd9 _ (by decide)).trans
-    ((hd8 _ (by decide)).trans ((hd7 _ (by decide)).trans ((hd6 _ (by decide)).trans
-    ((hd5 _ (by decide)).trans hrs0)))))
-  refine ⟨hfr13.trans hfr12, hwf13,
-    sampleSetup_rep hsu'
-      ((hd_slots _ (by decide)).trans ((hd9 _ (by decide)).trans ((hd8 _ (by decide)).trans
-        ((hd7 _ (by decide)).trans ((hd6 _ (by decide)).trans ((hd5 _ (by decide)).trans
-        ((hd4 _ (by decide)).trans ((hd3 _ (by decide)).trans htu))))))))
-      hq0' hrs0'
-      ((hd_slots _ (by decide)).trans ((hd9 _ (by decide)).trans ((hd8 _ (by decide)).trans
-        ((hd7 _ (by decide)).trans ((hd6 _ (by decide)).trans hrs1)))))
-      ((hd_slots _ (by decide)).trans ((hd9 _ (by decide)).trans ((hd8 _ (by decide)).trans
-        ((hd7 _ (by decide)).trans hsr0))))
-      ((hd_slots _ (by decide)).trans ((hd9 _ (by decide)).trans ((hd8 _ (by decide)).trans
-        hsr1)))
-      ((hd_slots _ (by decide)).trans ((hd9 _ (by decide)).trans hso0))
-      ((hd_slots _ (by decide)).trans hso1)
-      ((hp13 _ (by decide)).trans ((hp12 _ (by decide)).trans ((hp11 _ (by decide)).trans hp0)))
-      ((hp13 _ (by decide)).trans ((hp12 _ (by decide)).trans hp1))
-      ((hp13 _ (by decide)).trans hp2) hp3, hsu', hq0', hrs0'⟩
+    · exact ⟨by decide, by decide, by decide⟩
+    · rw [Nat.lt_one_iff.mp h0]
+      exact ⟨by decide, by decide, by decide⟩
 
 private example :
     ∃ (e : RootPoolEnv) (s1 : Memory.State),
@@ -1126,52 +986,41 @@ private example :
       let r := (Memory.spec 64).clientResult s1 (demoteSwapIfLtGenProg (e, (0, 0)))
       let s2 := (Memory.spec 64).clientState s1 (demoteSwapIfLtGenProg (e, (0, 0)))
       r = 1 ∧ s2.mem ≠ s1.mem ∧ s2.mem 12 = 77 ∧
+      readDirField e s2.mem dirSUsedIdx = 2 ∧
       readDirField e s2.mem (dirRootSlabIdx e 0 1) = 0 ∧
       readDirField e s2.mem (dirSlabOwnerRootIdx e 0) = 0 ∧
       readDirField e s2.mem (dirSlabOwnerOrdIdx e 0) = 1 ∧
       readPoolSlot e s2.mem 0 = 11 ∧ readPoolSlot e s2.mem 1 = 12 ∧
       readPoolSlot e s2.mem 2 = 5 ∧ readPoolSlot e s2.mem 3 = 6 := by
-  let s0 : Memory.State := { mem := fun a => if a = 12 then 77 else 0, frontier := 10 }
-  have hwf0 : Memory.WellFormed 64 s0 := by
-    refine ⟨by decide, fun a => ?_⟩
-    dsimp only [s0]
-    split_ifs <;> decide
+  let s1 : Memory.State := { mem := sampleDemoteMem, frontier := 10 }
+  have hwf1 : Memory.WellFormed 64 s1 := ⟨by decide, fun a => by
+    dsimp only [s1, sampleDemoteMem]
+    split_ifs <;> decide⟩
   have hv0 : RootPoolEnvValid 64 156 16 sampleDemoteEnv :=
     ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
       by decide⟩
-  have hfr0 : sampleDemoteEnv.streamBase + packedWords 156 1 64 ≤ s0.frontier := by decide
+  have hfr0 : sampleDemoteEnv.streamBase + packedWords 156 1 64 ≤ s1.frontier := by decide
   have hptr0 : RootPoolPtrBounds sampleDemoteEnv := ⟨by decide, by decide, by decide⟩
-  let s1 := (Memory.spec 64).clientState s0 (sampleSetupProg sampleDemoteEnv)
-  have fSetup := sampleSetup_framedTriple hv0 hwf0 hfr0
-  obtain ⟨hfr1, hwf1, hrep1, hsu1, hq0_1, hrs0_1⟩ := fSetup.post
-  have h0_lt : 0 < readDirField sampleDemoteEnv s1.mem (dirSlabCntIdx 0) := by
-    rw [hq0_1]
-    decide
-  have h1_lt : 1 < readDirField sampleDemoteEnv s1.mem (dirSlabCntIdx 0) := by
-    rw [hq0_1]
-    decide
-  obtain ⟨_, _, _, hp0_s1_fn⟩ := hrep1.slab_fwd 0 (by decide) 0 h0_lt
-  have hp0_s1 : readPoolSlot sampleDemoteEnv s1.mem 0 = 5 := by
-    rw [show dirRootSlabIdx sampleDemoteEnv 0 0 = 3 from rfl, hrs0_1] at hp0_s1_fn
-    exact hp0_s1_fn 0 (by decide)
-  have fSwap := demoteSwapIfLt_framedTriple hv0 hwf1 (hfr1 ▸ hfr0) hptr0 hrep1 (u₁ := 0)
-    (qPrev := 0) (by decide) h0_lt
-  obtain ⟨hr2, hfr2, _, _, _, _, _, htop2, hfwd2, _, _, _⟩ := fSwap.post
-  obtain ⟨hlt1, hsr01, hso01, hp01⟩ := hfwd2 0 (by decide) 1 h1_lt
+  have fSwap := demoteSwapIfLt_framedTriple hv0 hwf1 hfr0 hptr0 sampleDemote_rep (u₁ := 0)
+    (qPrev := 0) (by decide) (by decide)
+  obtain ⟨hr2, hfr2, _, _, hsu2, _, _, htop2, hfwd2, _, _, _⟩ := fSwap.post
+  obtain ⟨hlt1, hsr01, hso01, hp01⟩ := hfwd2 0 (by decide) 1 (by decide)
     (by intro ⟨_, h⟩
         exact absurd h (by decide))
+  have hsu1 : readDirField sampleDemoteEnv s1.mem dirSUsedIdx = 2 := by decide
   have hrs01 : readDirField sampleDemoteEnv _ (dirRootSlabIdx sampleDemoteEnv 0 1) = 0 :=
     Nat.lt_one_iff.mp (hsu1 ▸ hlt1)
   rw [hrs01] at hsr01 hso01 hp01
-  refine ⟨sampleDemoteEnv, s1, ⟨156, 16, (fun _ => 4), sampleDemoteVals, hv0, hfr1 ▸ hfr0,
-      hptr0, hrep1, by decide, h0_lt⟩, hwf1, hr2.trans (by rw [hsu1]), ?_,
-    (Memory.FramedTriple.mem_eq_of_frontier_eq fSwap hfr2 12 (by decide)).trans
-      (Memory.FramedTriple.mem_eq_of_frontier_eq fSetup hfr1 12 (by decide) |>.trans rfl),
-    hrs01, hsr01, hso01, hp01 0 (by decide), hp01 1 (by decide), ?_, ?_⟩
+  refine ⟨sampleDemoteEnv, s1, ⟨156, 16, (fun _ => 4), sampleDemoteVals, hv0, hfr0,
+      hptr0, sampleDemote_rep, by decide, by decide⟩, hwf1,
+    hr2.trans (by rw [hsu1]), ?_,
+    (Memory.FramedTriple.mem_eq_of_frontier_eq fSwap hfr2 12 (by decide)).trans rfl,
+    hsu2.trans (by rw [hsu1]), hrs01, hsr01, hso01, hp01 0 (by decide), hp01 1 (by decide),
+    ?_, ?_⟩
   · intro hm
     have h0 := (congrArg (fun m => readPoolSlot sampleDemoteEnv m 0) hm).symm.trans
       (hp01 0 (by decide))
-    rw [hp0_s1] at h0
+    rw [show readPoolSlot sampleDemoteEnv s1.mem 0 = 5 from by decide] at h0
     exact absurd h0 (by decide)
   · have h := htop2 0 (by decide)
     rw [hsu1] at h
