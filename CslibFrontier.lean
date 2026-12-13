@@ -14199,6 +14199,7 @@ public import CslibFrontier.Logics.Polymorphism.SymmetricAbsorption
 public import CslibFrontier.Computability.Communication.ANDLogRank
 public import CslibFrontier.Computability.Distributed.PartialSynchrony.Basic
 public import CslibFrontier.Crypto.Computational.OneWay.NP
+public import CslibFrontier.Foundations.MeasureTheory.Integral.UnitInterval
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExplicitBlockNetwork.Graph
 public import CslibFrontier.Languages.Electrical.NetlistJoin
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.Invariants

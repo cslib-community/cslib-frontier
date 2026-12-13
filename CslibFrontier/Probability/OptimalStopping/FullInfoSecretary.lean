@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary.Asympt
 public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary.Core
 public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary.Monotonicity
 public import CslibFrontier.Probability.OptimalStopping.Secretary
+import CslibFrontier.Foundations.MeasureTheory.Integral.UnitInterval
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
 
@@ -299,7 +300,7 @@ private theorem gmLimIntegral_finite_bracket {c M : ℝ} (hc : 0 < c) (hM : 1 < 
 
 /-- Exact partial-fractions + integration-by-parts identity rewriting `gmFiniteIntegral c M` in
 terms of the finite exponential integral `∫_1^M e^{-c w} / w dw`. -/
-private theorem gmFiniteIntegral_eq {c M : ℝ} (_hc : 0 < c) (hM : 1 < M) :
+private theorem gmFiniteIntegral_eq {c M : ℝ} (hM : 1 < M) :
     gmFiniteIntegral c M =
       Real.exp (-c) - Real.exp (-c * M) / M +
         (Real.exp c - c - 1) * (∫ w in (1 : ℝ)..M, Real.exp (-c * w) / w) +
@@ -374,9 +375,7 @@ private theorem expInt_subinterval_bounds {c a b : ℝ} (hc : 0 < c) (ha : 0 < a
     main ≤ ∫ w in a..b, Real.exp (-c * w) / w ∧
       ∫ w in a..b, Real.exp (-c * w) / w ≤ main + err := by
   intro m main err
-  have hm : 0 < m := by
-    simp only [m]
-    linarith
+  have hm : 0 < m := half_pos (add_pos ha (lt_of_lt_of_le ha hab))
   have hderiv : ∀ w ∈ Set.uIcc a b,
       HasDerivAt (fun t : ℝ => -(invTaylorAnti c m t * Real.exp (-c * t)))
         (Real.exp (-c * w) * invTaylor m w) w := fun w _ => by
@@ -413,7 +412,8 @@ private theorem expInt_subinterval_bounds {c a b : ℝ} (hc : 0 < c) (ha : 0 < a
   have hint_exp : IntervalIntegrable (fun w : ℝ => Real.exp (-c * w)) volume a b :=
     (by fun_prop : Continuous _).intervalIntegrable a b
   have hJ0 : ∫ w in a..b, Real.exp (-c * w) = (Real.exp (-c * a) - Real.exp (-c * b)) / c := by
-    rw [integral_exp_mul (neg_ne_zero.mpr hc.ne')]
+    rw [intervalIntegral.integral_comp_mul_left Real.exp (neg_ne_zero.mpr hc.ne'), integral_exp,
+      smul_eq_mul]
     ring
   have hrem_id (w : ℝ) (hw : w ≠ 0) : 1 / w - invTaylor m w = (w - m) ^ 4 / (w * m ^ 4) := by
     unfold invTaylor
@@ -576,7 +576,8 @@ private theorem gmLimIntegral_rat_bracket {c : ℝ} (hc : 0 < c) (B : ExpBracket
       (by norm_num : (8 : ℝ) ≤ 9)
     have hJ89 : ∫ u in (8 : ℝ)..9, Real.exp (-c * u) =
         (Real.exp (-c * 8) - Real.exp (-c * 9)) / c := by
-      rw [integral_exp_mul (neg_ne_zero.mpr hc.ne')]
+      rw [intervalIntegral.integral_comp_mul_left Real.exp (neg_ne_zero.mpr hc.ne'), integral_exp,
+        smul_eq_mul]
       ring
     refine ⟨?_, ?_⟩
     · have h := intervalIntegral.integral_mono_on (by norm_num : (8 : ℝ) ≤ 9)
@@ -591,9 +592,8 @@ private theorem gmLimIntegral_rat_bracket {c : ℝ} (hc : 0 < c) (B : ExpBracket
   have he8 := hpow_bounds 16
   have he9 := hpow_bounds 18
   have hfin := gmLimIntegral_finite_bracket hc (by norm_num : (1 : ℝ) < 9)
-  have hfeq := gmFiniteIntegral_eq hc (by norm_num : (1 : ℝ) < 9)
-  norm_num only at he1 he8 he9 hfin hfeq
-  rw [show Real.exp (-c) = Real.exp (-c * 1) by ring_nf] at hfeq
+  have hfeq := gmFiniteIntegral_eq (c := c) (by norm_num : (1 : ℝ) < 9)
+  norm_num only [mul_one] at he1 he8 he9 hfin hfeq
   have hmul_lo : (B.e_lo ^ 2 - c - 1) * E_lo ≤
       (Real.exp c - c - 1) * ∫ w in (1 : ℝ)..9, Real.exp (-c * w) / w := by
     have hcl : B.e_lo ^ 2 - c - 1 ≤ Real.exp c - c - 1 := by linarith [hec_bounds.1]
@@ -615,6 +615,21 @@ private theorem gmLimIntegral_rat_bracket {c : ℝ} (hc : 0 < c) (B : ExpBracket
           linarith [he8.2, he9.1]) (by positivity)
       linarith [hfin.2, hfeq, he1.2, he9.1, hmul_hi, htail_bd.2]⟩
 
+/-- Degree-6 Taylor polynomial lower and upper bounds on `Real.exp x` for `x ∈ [0, 1]`. -/
+private theorem exp_bounds_taylor6 {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
+    1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 ≤ Real.exp x ∧
+      Real.exp x ≤
+        1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 * 7 / 4320 := by
+  have hsum : ∑ m ∈ Finset.range 6, x ^ m / (m.factorial : ℝ) =
+      1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 := by
+    simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial]
+    norm_num
+  have hbound := Real.exp_bound' hx0 hx1 (by omega : 0 < 6)
+  have hrem : x ^ 6 * (((6 : ℕ) : ℝ) + 1) / ((Nat.factorial 6 : ℝ) * ((6 : ℕ) : ℝ)) =
+      x ^ 6 * 7 / 4320 := by
+    norm_num [Nat.factorial]
+  exact ⟨hsum ▸ Real.sum_le_exp_of_nonneg hx0 6, hsum ▸ hrem ▸ hbound⟩
+
 /-- Construct an `ExpBracket c` from the degree-6 Taylor polynomial of `exp (c / 2)`. -/
 private noncomputable abbrev ExpBracket.ofTaylor6 {c lo hi : ℝ} (hc0 : 0 ≤ c / 2) (hc1 : c / 2 ≤ 1)
     (hlo0 : 0 < lo)
@@ -622,16 +637,8 @@ private noncomputable abbrev ExpBracket.ofTaylor6 {c lo hi : ℝ} (hc0 : 0 ≤ c
       (c / 2) ^ 5 / 120)
     (hhi : 1 + (c / 2) + (c / 2) ^ 2 / 2 + (c / 2) ^ 3 / 6 + (c / 2) ^ 4 / 24 +
       (c / 2) ^ 5 / 120 + (c / 2) ^ 6 * 7 / 4320 ≤ hi) : ExpBracket c :=
-  let hsum : ∑ m ∈ Finset.range 6, (c / 2) ^ m / (m.factorial : ℝ) =
-      1 + (c / 2) + (c / 2) ^ 2 / 2 + (c / 2) ^ 3 / 6 + (c / 2) ^ 4 / 24 + (c / 2) ^ 5 / 120 := by
-    simp only [Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial]
-    norm_num
-  have hbound := Real.exp_bound' hc0 hc1 (by omega : 0 < 6)
-  have hrem : (c / 2) ^ 6 * (((6 : ℕ) : ℝ) + 1) / ((Nat.factorial 6 : ℝ) * ((6 : ℕ) : ℝ)) =
-      (c / 2) ^ 6 * 7 / 4320 := by
-    norm_num [Nat.factorial]
-  ⟨lo, hi, hlo0, (hlo.trans_eq hsum.symm).trans (Real.sum_le_exp_of_nonneg hc0 6),
-    (hsum ▸ hrem ▸ hbound).trans hhi⟩
+  ⟨lo, hi, hlo0, hlo.trans (exp_bounds_taylor6 hc0 hc1).1,
+    (exp_bounds_taylor6 hc0 hc1).2.trans hhi⟩
 
 /-- **Rigorous lower bound on the Gilbert–Mosteller constant**:
 `58 / 100 < gilbertMostellerConst`. -/

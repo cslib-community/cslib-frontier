@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.OptimalStopping.Mixtures
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Foundations.MeasureTheory.Integral.UnitInterval
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
@@ -75,12 +76,6 @@ round's decision is a measurable function of the prefix observed so far. -/
   ∀ k : Fin n, Measurable fun v : Fin (k.val + 1) → ℝ => stop (List.ofFn v).reverse
 
 /-! ### Gilbert–Mosteller thresholds -/
-
-/-- Reindex a sum over `Finset.Icc 1 n` to a `Finset.range n` sum shifted by `1`. -/
-theorem sum_Icc_one_eq_sum_range {α : Type*} [AddCommMonoid α] (n : ℕ) (f : ℕ → α) :
-    ∑ k ∈ Finset.Icc 1 n, f k = ∑ i ∈ Finset.range n, f (i + 1) := by
-  rw [← Finset.Ico_add_one_right_eq_Icc, Finset.sum_Ico_eq_sum_range]
-  simp only [Nat.add_sub_cancel, add_comm 1]
 
 /-- The Gilbert–Mosteller threshold sum `S_r(x) = ∑_{j=1}^r (x^{-j} - 1) / j`. -/
 @[expose] noncomputable def gmSum (r : ℕ) (x : ℝ) : ℝ :=
@@ -380,14 +375,6 @@ private theorem measurableRuleFrom_nil {stop : List ℝ → Bool} {n : ℕ}
   intro k
   simpa using h k
 
-private theorem measurable_decide_of_measurableSet {α : Type*} [MeasurableSpace α]
-    {P : α → Prop} [DecidablePred P] (hP : MeasurableSet {x | P x}) :
-    Measurable fun x => decide (P x) :=
-  measurable_to_countable' fun b => by
-    cases b
-    · simpa [Set.preimage, Set.compl_def] using hP.compl
-    · simpa [Set.preimage] using hP
-
 private theorem measurableRuleFrom_cons {stop : List ℝ → Bool} {past : List ℝ} {r : ℕ}
     (h : MeasurableRuleFrom stop past (r + 1)) (y : ℝ) :
     MeasurableRuleFrom stop (y :: past) r := by
@@ -471,7 +458,7 @@ theorem measurableRule_gmThresholdRule (n : ℕ) : MeasurableRule (gmThresholdRu
     simp only [List.length_reverse, List.length_ofFn, k.isLt, true_and, List.mem_reverse,
       List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff]
   rw [hrew]
-  refine measurable_decide_of_measurableSet ?_
+  refine measurable_to_bool ?_
   have hset : {v : Fin (k.val + 1) → ℝ |
       (∀ j : Fin k.val, v j.castSucc ≤ v (Fin.last k.val)) ∧
         gmThreshold (n - 1 - k.val) ≤ v (Fin.last k.val)} =
@@ -479,10 +466,11 @@ theorem measurableRule_gmThresholdRule (n : ℕ) : MeasurableRule (gmThresholdRu
         {v | gmThreshold (n - 1 - k.val) ≤ v (Fin.last k.val)} := by
     ext v
     simp
-  rw [hset]
-  exact (MeasurableSet.iInter fun j =>
-    measurableSet_le (measurable_pi_apply j.castSucc) (measurable_pi_apply (Fin.last k.val))).inter
-    (measurableSet_le measurable_const (measurable_pi_apply (Fin.last k.val)))
+  simpa only [Set.preimage, Set.mem_singleton_iff, decide_eq_true_eq, hset] using
+    (MeasurableSet.iInter fun j =>
+      measurableSet_le (measurable_pi_apply j.castSucc)
+        (measurable_pi_apply (Fin.last k.val))).inter
+      (measurableSet_le measurable_const (measurable_pi_apply (Fin.last k.val)))
 
 private theorem iidUniform_all_le (r : ℕ) {y : ℝ} (hy : y ∈ Set.Icc (0 : ℝ) 1) :
     iidUniform r {x : Fin r → ℝ | ∀ j : Fin r, x j ≤ y} = ENNReal.ofReal (y ^ r) := by
@@ -499,17 +487,6 @@ private theorem iidUniform_all_le (r : ℕ) {y : ℝ} (hy : y ∈ Set.Icc (0 : �
       Real.volume_Icc, sub_zero]
   rw [hset, iidUniform, Measure.pi_pi]
   simp only [h1, Finset.prod_const, Finset.card_univ, Fintype.card_fin, ENNReal.ofReal_pow hy.1]
-
-/-- Convert a nonnegative Bochner interval integral on `[a, b]` to a Lebesgue integral on
-`Set.Ioo a b`. -/
-theorem ofReal_intervalIntegral_eq_lintegral {f : ℝ → ℝ} {a b : ℝ}
-    (hab : a ≤ b) (hint : IntervalIntegrable f volume a b)
-    (hnn : ∀ w ∈ Set.Ioc a b, 0 ≤ f w) :
-    ENNReal.ofReal (∫ w in a..b, f w) = ∫⁻ w in Set.Ioo a b, ENNReal.ofReal (f w) := by
-  rw [setLIntegral_congr Ioo_ae_eq_Ioc, intervalIntegral.integral_of_le hab]
-  refine ofReal_integral_eq_lintegral_ofReal hint.1 ?_
-  filter_upwards [ae_restrict_mem measurableSet_Ioc] with w hw
-  exact hnn w hw
 
 private theorem list_max_mem_Icc (past : List ℝ) (hpast : ∀ y ∈ past, y ∈ Set.Icc (0 : ℝ) 1) :
     past.foldl max 0 ∈ Set.Icc (0 : ℝ) 1 ∧
@@ -846,7 +823,8 @@ theorem gmValue_zero_eq_sum {n : ℕ} (hn : 1 ≤ n) :
     linarith
   have htel : gmValue n 0 = -∑ k ∈ Finset.Icc 1 n, (gmAnti n k (a k) - gmAnti n k (a (k - 1))) := by
     have hsum : ∑ k ∈ Finset.Icc 1 n, (gmValue n (a k) - gmValue n (a (k - 1))) = -gmValue n 0 := by
-      rw [sum_Icc_one_eq_sum_range]
+      simp only [← Finset.Ico_add_one_right_eq_Icc, Finset.sum_Ico_eq_sum_range,
+        Nat.add_sub_cancel, add_comm 1]
       simpa [ha0, han, gmValue_one] using Finset.sum_range_sub (fun j => gmValue n (a j)) n
     rw [Finset.sum_congr rfl hpiece] at hsum
     linarith
@@ -854,9 +832,8 @@ theorem gmValue_zero_eq_sum {n : ℕ} (hn : 1 ≤ n) :
       -∑ k ∈ Finset.Icc 1 n, (gmAnti n k (a k) - gmAnti n k (a (k - 1))) =
         gmAnti n 1 (a 0) - gmAnti n n (a n) +
           ∑ k ∈ Finset.Icc 1 (n - 1), (gmAnti n (k + 1) (a k) - gmAnti n k (a k)) := by
-    rw [Finset.sum_sub_distrib, sum_Icc_one_eq_sum_range, sum_Icc_one_eq_sum_range,
-      sum_Icc_one_eq_sum_range]
-    simp only [Nat.add_sub_cancel]
+    simp only [Finset.sum_sub_distrib, ← Finset.Ico_add_one_right_eq_Icc,
+      Finset.sum_Ico_eq_sum_range, Nat.add_sub_cancel, add_comm 1]
     rw [← Nat.sub_add_cancel hn, Finset.sum_range_succ, Finset.sum_range_succ']
     simp only [Nat.sub_add_cancel hn, zero_add]
     sum_ring

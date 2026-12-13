@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary.Core
+import CslibFrontier.Foundations.MeasureTheory.Integral.UnitInterval
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -54,24 +56,6 @@ open MeasureTheory Filter Topology
 
 /-! ### Elementary integral helpers and Gilbert–Mosteller threshold constant `gmC` -/
 
-/-- Interval integral of `w ↦ exp (k * w)` for `k ≠ 0`. -/
-theorem integral_exp_mul {k : ℝ} (hk : k ≠ 0) (a b : ℝ) :
-    ∫ w in a..b, Real.exp (k * w) = (Real.exp (k * b) - Real.exp (k * a)) / k := by
-  rw [intervalIntegral.integral_comp_mul_left Real.exp hk, integral_exp, smul_eq_mul,
-    inv_mul_eq_div]
-
-private theorem integral_zero_one_const_mul_pow (a : ℝ) (k : ℕ) :
-    ∫ t in (0 : ℝ)..1, a * t ^ k = a / ((k + 1 : ℕ) : ℝ) := by
-  rw [intervalIntegral.integral_const_mul, integral_pow, one_pow,
-    zero_pow (Nat.succ_ne_zero k), sub_zero, mul_div_assoc', mul_one, Nat.cast_add, Nat.cast_one]
-
-private theorem integral_zero_one_poly_sum (N : ℕ) (a : ℕ → ℝ) :
-    ∫ t in (0 : ℝ)..1, ∑ m ∈ Finset.range N, a m * t ^ m =
-      ∑ m ∈ Finset.range N, a m / ((m + 1 : ℕ) : ℝ) := by
-  rw [intervalIntegral.integral_finsetSum fun m _ =>
-    (by fun_prop : Continuous fun t : ℝ => a m * t ^ m).intervalIntegrable 0 1]
-  exact Finset.sum_congr rfl fun m _ => integral_zero_one_const_mul_pow (a m) m
-
 private theorem integral_zero_one_poly_bracket {f : ℝ → ℝ} (hf : IntervalIntegrable f volume 0 1)
     (N : ℕ) (a : ℕ → ℝ) (E : ℝ)
     (hlo : ∀ t ∈ Set.Icc (0 : ℝ) 1, ∑ m ∈ Finset.range N, a m * t ^ m ≤ f t)
@@ -83,12 +67,17 @@ private theorem integral_zero_one_poly_bracket {f : ℝ → ℝ} (hf : IntervalI
       volume 0 1 := (by fun_prop : Continuous _).intervalIntegrable 0 1
   have hint_err : IntervalIntegrable (fun t : ℝ => E * t ^ N) volume 0 1 :=
     (by fun_prop : Continuous _).intervalIntegrable 0 1
+  have hsum : ∫ t in (0 : ℝ)..1, ∑ m ∈ Finset.range N, a m * t ^ m =
+      ∑ m ∈ Finset.range N, a m / ((m + 1 : ℕ) : ℝ) := by
+    simpa only [Nat.cast_add, Nat.cast_one] using integral_sum_mul_pow a N
   refine ⟨?_, ?_⟩
-  · rw [← integral_zero_one_poly_sum]
+  · rw [← hsum]
     exact intervalIntegral.integral_mono_on zero_le_one hint_poly hf hlo
   · have hle := intervalIntegral.integral_mono_on zero_le_one hf (hint_poly.add hint_err) hhi
-    rwa [intervalIntegral.integral_add hint_poly hint_err, integral_zero_one_poly_sum,
-      integral_zero_one_const_mul_pow] at hle
+    rw [intervalIntegral.integral_add hint_poly hint_err, hsum, intervalIntegral.integral_const_mul,
+      integral_pow, one_pow, zero_pow (Nat.succ_ne_zero N), sub_zero, mul_div_assoc', mul_one]
+      at hle
+    simpa only [Nat.cast_add, Nat.cast_one] using hle
 
 /-- The singularity-free integrand `∫_{u=0}^1 c · e^{c x u} du`, which equals `(e^{c x} - 1) / x`
 for `x ≠ 0` and `c` at `x = 0`. -/
@@ -100,8 +89,9 @@ private theorem gmIntegrand_eq_div {c x : ℝ} (hx : x ≠ 0) :
   rcases eq_or_ne c 0 with rfl | hc
   · simp [gmIntegrand]
   · unfold gmIntegrand
-    rw [intervalIntegral.integral_const_mul, integral_exp_mul (mul_ne_zero hc hx),
-      mul_one, mul_zero, Real.exp_zero]
+    rw [intervalIntegral.integral_const_mul,
+      intervalIntegral.integral_comp_mul_left Real.exp (mul_ne_zero hc hx), integral_exp,
+      smul_eq_mul, inv_mul_eq_div, mul_one, mul_zero, Real.exp_zero]
     field_simp [hc, hx]
 
 private theorem gmIntegrand_nonneg {c : ℝ} (hc : 0 ≤ c) (x : ℝ) : 0 ≤ gmIntegrand c x :=
@@ -281,7 +271,8 @@ private theorem exp_neg_gmC_div_lt_gmThreshold {k : ℕ} (hk : 1 ≤ k) :
   have hkpos : (0 : ℝ) < (k : ℝ) := by cast_linarith
   rw [← (gmSum_strictAntiOn hk).lt_iff_gt (gmThreshold_pos hk) (Real.exp_pos _),
     gmSum_gmThreshold hk, ← gmSeries_gmC, gmSum_exp_neg_div gmC hk, gmSeries_eq,
-    sum_Icc_one_eq_sum_range, Finset.mul_sum]
+    ← Finset.Ico_add_one_right_eq_Icc, Finset.sum_Ico_eq_sum_range, Finset.mul_sum]
+  simp only [Nat.add_sub_cancel, add_comm 1]
   have htel := intervalIntegral.sum_integral_adjacent_intervals (μ := volume)
     (a := fun i : ℕ => (i : ℝ) / (k : ℝ)) (f := gmIntegrand gmC) (n := k) fun _ _ =>
       (gmIntegrand_continuous gmC).intervalIntegrable _ _
@@ -334,7 +325,8 @@ private theorem eventually_gmThreshold_lt_exp {c' : ℝ} (hc0 : 0 < c') (hc' : c
     have hge0 : 0 ≤ g 0 := by simpa [g] using gmIntegrand_nonneg hc0.le 0
     have hsum_eq : ∑ j ∈ Finset.Icc 1 (k - 1), gmIntegrand c' ((j : ℝ) / (k : ℝ)) =
         ∑ i ∈ Finset.range (k - 1), g ↑(i + 1) := by
-      rw [sum_Icc_one_eq_sum_range]
+      rw [← Finset.Ico_add_one_right_eq_Icc, Finset.sum_Ico_eq_sum_range]
+      simp only [Nat.add_sub_cancel, add_comm 1, g]
     rw [hsum_eq, one_div_mul_eq_div, div_le_iff₀ hkpos]
     simp only [Nat.cast_zero, Nat.sub_add_cancel hk1] at hsum_le
     linarith
@@ -355,7 +347,7 @@ private theorem gmKernel_nonneg (d v t : ℝ) : 0 ≤ gmKernel d v t := by
   split_ifs
   exacts [(Real.exp_pos _).le, le_rfl]
 
-private theorem gmKernel_le_one {d : ℝ} (hd : 0 ≤ d) {v t : ℝ} (hv : 0 ≤ v) (_ht : 0 ≤ t) :
+private theorem gmKernel_le_one {d : ℝ} (hd : 0 ≤ d) {v t : ℝ} (hv : 0 ≤ v) :
     gmKernel d v t ≤ 1 := by
   unfold gmKernel
   split_ifs with h
@@ -415,7 +407,7 @@ private theorem gmInner_bounds {d : ℝ} (hd : 0 ≤ d) {v : ℝ} (hv : 0 ≤ v)
     0 ≤ gmInner d v ∧ gmInner d v ≤ 1 :=
   ⟨intervalIntegral.integral_nonneg zero_le_one fun _ _ => gmKernel_nonneg d v _,
     (intervalIntegral.integral_mono_on zero_le_one (gmKernel_intervalIntegrable_t hd hv)
-      intervalIntegrable_const fun t ht => gmKernel_le_one hd hv ht.1).trans_eq (by simp)⟩
+      intervalIntegrable_const fun _ _ => gmKernel_le_one hd hv).trans_eq (by simp)⟩
 
 /-- `gmLimIntegral` is antitone on `[0, ∞)`. -/
 theorem gmLimIntegral_anti : AntitoneOn gmLimIntegral (Set.Ici 0) := by
@@ -457,8 +449,8 @@ private theorem antitone_riemann_bounds {f : ℝ → ℝ} (hf : AntitoneOn f (Se
   change (∫ x in (0 : ℝ)..1, f x) - 1 / (m : ℝ) ≤
       (1 / (m : ℝ)) * ∑ j ∈ Finset.Icc 1 m, g j ∧
     (1 / (m : ℝ)) * ∑ j ∈ Finset.Icc 1 m, g j ≤ ∫ x in (0 : ℝ)..1, f x
-  rw [sum_Icc_one_eq_sum_range]
-  simp only [one_div, ← div_eq_inv_mul]
+  rw [← Finset.Ico_add_one_right_eq_Icc, Finset.sum_Ico_eq_sum_range]
+  simp only [Nat.add_sub_cancel, add_comm 1, one_div, ← div_eq_inv_mul]
   refine ⟨(le_div_iff₀ hmpos).mpr ?_,
     (div_le_iff₀ hmpos).mpr (by simpa only [mul_comm] using hright)⟩
   rw [sub_mul, inv_mul_cancel₀ hmpos.ne', mul_comm _ (m : ℝ)]
@@ -515,7 +507,7 @@ private theorem gmExpSum_bounds {d : ℝ} (hd : 0 ≤ d) {n : ℕ} (hn : 2 ≤ n
   have hinner_bd (m : ℕ) (hm : m ∈ Finset.Icc 1 (n - 1)) :=
     antitone_riemann_bounds (gmKernel_anti_t hd (by positivity : 0 ≤ (m : ℝ) / (n : ℝ)))
       (fun t _ => gmKernel_nonneg d _ t)
-      (fun t ht => gmKernel_le_one hd (by positivity) ht.1) (Finset.mem_Icc.mp hm).1
+      (fun _ _ => gmKernel_le_one hd (by positivity)) (Finset.mem_Icc.mp hm).1
   have houter := antitone_riemann_bounds (gmInner_anti_v hd)
     (fun _ hv => (gmInner_bounds hd hv.1).1) (fun _ hv => (gmInner_bounds hd hv.1).2)
     (m := n) (by omega)

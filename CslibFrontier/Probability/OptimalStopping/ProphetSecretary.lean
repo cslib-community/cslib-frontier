@@ -9,26 +9,14 @@ module
 
 public import CslibFrontier.Probability.OptimalStopping.ProphetIID
 import CslibFrontier.Foundations.GroupTheory.Perm.Counting
+import CslibFrontier.Foundations.MeasureTheory.Integral.UnitInterval
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.OptimalStopping.ProphetSample
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.TailQuantile
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.Deriv.Pow
-import Mathlib.Analysis.MeanInequalities
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
-import Mathlib.Data.Fintype.Perm
-import Mathlib.GroupTheory.Perm.Basic
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
-import Mathlib.Topology.Order.IntermediateValue
 
 /-!
 # The prophet secretary inequality
@@ -116,67 +104,7 @@ noncomputable def secretaryExpectedReward {n : ℕ} (stop : List ℝ≥0 → Boo
   ∑ σ : Equiv.Perm (Fin n),
     uniformOfFintype (Equiv.Perm (Fin n)) σ * expectedReward stop (List.ofFn (μ ∘ σ))
 
-/-! ### Beta integral and permutation-averaged survival probability -/
-
-private theorem hasDerivAt_one_sub_pow (l : ℕ) (t : ℝ) :
-    HasDerivAt (fun x : ℝ => (1 - x) ^ (l + 1)) (((l + 1 : ℕ) : ℝ) * (1 - t) ^ l * (-1)) t := by
-  have h1 : HasDerivAt (fun x : ℝ => 1 - x) (-1) t := by
-    simpa using (hasDerivAt_id' t).const_sub (1 : ℝ)
-  exact (h1.pow (l + 1)).congr_of_eventuallyEq (Filter.Eventually.of_forall fun _ => rfl)
-
-/-- Exact value of the Beta integral `∫₀¹ t^k (1 - t)^l dt = k! l! / (k + l + 1)!`. -/
-private theorem integral_pow_mul_one_sub_pow : ∀ (k l : ℕ),
-    ∫ t in (0 : ℝ)..1, t ^ k * (1 - t) ^ l =
-      ((Nat.factorial k * Nat.factorial l : ℕ) : ℝ) / ((Nat.factorial (k + l + 1) : ℕ) : ℝ)
-  | 0, l => by
-    have hderiv : ∀ t ∈ Set.uIcc (0 : ℝ) 1,
-        HasDerivAt (fun x : ℝ => -((1 - x) ^ (l + 1) / ((l + 1 : ℕ) : ℝ)))
-          (t ^ 0 * (1 - t) ^ l) t := by
-      intro t _
-      have h3 := ((hasDerivAt_one_sub_pow l t).div_const ((l + 1 : ℕ) : ℝ)).neg
-      convert h3 using 1
-      have hne : ((l + 1 : ℕ) : ℝ) ≠ 0 := by positivity
-      field_simp [hne]
-    rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv
-      (Continuous.intervalIntegrable (by fun_prop) 0 1)]
-    simp only [sub_self, zero_pow (Nat.succ_ne_zero l), zero_div, neg_zero, sub_zero, one_pow,
-      sub_neg_eq_add, zero_add, Nat.factorial_zero, one_mul, Nat.factorial_succ]
-    push_cast
-    have hfl : (Nat.factorial l : ℝ) ≠ 0 := by positivity
-    field_simp [hfl]
-  | k + 1, l => by
-    have hderiv : ∀ t ∈ Set.uIcc (0 : ℝ) 1,
-        HasDerivAt (fun x : ℝ => x ^ (k + 1) * (1 - x) ^ (l + 1))
-          (((k + 1 : ℕ) : ℝ) * (t ^ k * (1 - t) ^ (l + 1)) -
-            ((l + 1 : ℕ) : ℝ) * (t ^ (k + 1) * (1 - t) ^ l)) t := by
-      intro t _
-      have ha : HasDerivAt (fun x : ℝ => x ^ (k + 1)) (((k + 1 : ℕ) : ℝ) * t ^ k) t := by
-        simpa using hasDerivAt_pow (k + 1) t
-      convert ha.mul (hasDerivAt_one_sub_pow l t) using 1
-      ring
-    have hint := intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv
-      (Continuous.intervalIntegrable (by fun_prop) 0 1)
-    simp only [sub_self, zero_pow (Nat.succ_ne_zero l), mul_zero, zero_pow (Nat.succ_ne_zero k),
-      zero_mul, sub_zero] at hint
-    rw [intervalIntegral.integral_sub
-      (Continuous.intervalIntegrable (by fun_prop) 0 1)
-      (Continuous.intervalIntegrable (by fun_prop) 0 1),
-      intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul] at hint
-    have heq : ((l + 1 : ℕ) : ℝ) * ∫ t in (0 : ℝ)..1, t ^ (k + 1) * (1 - t) ^ l =
-        ((k + 1 : ℕ) : ℝ) * ∫ t in (0 : ℝ)..1, t ^ k * (1 - t) ^ (l + 1) := by linarith
-    rw [integral_pow_mul_one_sub_pow k (l + 1)] at heq
-    have hl1 : ((l + 1 : ℕ) : ℝ) ≠ 0 := by positivity
-    have hstep : ∫ t in (0 : ℝ)..1, t ^ (k + 1) * (1 - t) ^ l =
-        ((k + 1 : ℕ) : ℝ) *
-          (((Nat.factorial k * Nat.factorial (l + 1) : ℕ) : ℝ) /
-            ((Nat.factorial (k + (l + 1) + 1) : ℕ) : ℝ)) / ((l + 1 : ℕ) : ℝ) := by
-      refine eq_div_of_mul_eq hl1 ?_
-      rw [mul_comm]
-      exact heq
-    rw [hstep, show k + (l + 1) + 1 = k + 1 + l + 1 by omega]
-    rw [Nat.factorial_succ k, Nat.factorial_succ l]
-    push_cast
-    field_simp [hl1]
+/-! ### Permutation-averaged survival probability -/
 
 /-- For `r ∈ [0, 1]` and `t ∈ [0, 1]`, `(1 - t) + t * r ≥ r ^ t` (weighted AM–GM). -/
 private theorem rpow_le_one_sub_mul_one_sub {r t : ℝ} (hr0 : 0 ≤ r) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
@@ -239,12 +167,12 @@ private theorem one_sub_exp_neg_one_le_avg_before_prod {n : ℕ} (i : Fin n) (r 
     rw [intervalIntegral.integral_finsetSum fun S _ =>
       Continuous.intervalIntegrable (by fun_prop) 0 1]
     refine Finset.sum_congr rfl fun S hS => ?_
-    rw [intervalIntegral.integral_const_mul, integral_pow_mul_one_sub_pow]
+    rw [intervalIntegral.integral_const_mul, MeasureTheory.integral_pow_mul_one_sub_pow]
     have hSle : S.card ≤ n - 1 := by
       rw [← hUcard]
       exact Finset.card_le_card (Finset.mem_powerset.mp hS)
     have hn1 : 1 ≤ n := Nat.pos_of_ne_zero (Fin.pos i).ne'
-    rw [show S.card + (n - 1 - S.card) + 1 = n by omega]
+    rw [show S.card + (n - 1 - S.card) + 1 = n by omega, Nat.cast_mul]
     ring
   have hfiber : (∑ σ : Equiv.Perm (Fin n),
       ∏ j ∈ Finset.univ.filter (fun j => σ.symm j < σ.symm i), r j) =
@@ -260,19 +188,13 @@ private theorem one_sub_exp_neg_one_le_avg_before_prod {n : ℕ} (i : Fin n) (r 
       exact Finset.mem_erase.mpr ⟨fun h => lt_irrefl _ (h ▸ hj'), Finset.mem_univ _⟩
     rw [← Finset.sum_fiberwise_of_maps_to (g := f) (f := fun σ => ∏ j ∈ f σ, r j) hf]
     refine Finset.sum_congr rfl fun S hS => ?_
-    have hcard : (Finset.univ.filter fun σ : Equiv.Perm (Fin n) => f σ = S).card =
-        Nat.factorial S.card * Nat.factorial (n - 1 - S.card) := by
-      rw [Finset.card_equiv (Equiv.inv _)
-          (t := Finset.univ.filter fun σ : Equiv.Perm (Fin n) =>
-            Finset.univ.filter (fun j => σ j < σ i) = S)
-          (fun _ => by simp [f])]
-      exact Equiv.Perm.card_filter_lt_apply_eq i (Finset.mem_powerset.mp hS)
+    have hiS : i ∉ S := fun hi => (Finset.mem_erase.mp (Finset.mem_powerset.mp hS hi)).1 rfl
     calc ∑ σ ∈ Finset.univ.filter (fun σ => f σ = S), ∏ j ∈ f σ, r j
         = ∑ _σ ∈ Finset.univ.filter (fun σ => f σ = S), ∏ j ∈ S, r j :=
             Finset.sum_congr rfl fun σ hσ => by rw [(Finset.mem_filter.mp hσ).2]
       _ = ((Finset.univ.filter (fun σ => f σ = S)).card : ℝ) * ∏ j ∈ S, r j := by
             rw [Finset.sum_const, nsmul_eq_mul]
-      _ = _ := by rw [hcard, Nat.cast_mul]
+      _ = _ := by rw [Equiv.Perm.card_filter_symm_lt_symm_eq hiS]
   refine hint_ge.trans_eq ?_
   sum_ring [hfiber, hexpand]
 
