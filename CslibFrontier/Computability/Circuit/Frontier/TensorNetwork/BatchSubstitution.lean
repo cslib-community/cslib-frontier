@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Coarsen
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Substitution
 public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
-import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.Ring
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Joint replacements with partially occupied batches
