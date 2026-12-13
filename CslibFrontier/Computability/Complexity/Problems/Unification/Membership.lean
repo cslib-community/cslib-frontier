@@ -107,8 +107,14 @@ variable {T : Type} in
 private enc_structure encAtom (enc : T ↪ List Bool) : Atom T where
   strict : encBool, lhs : enc, rhs : enc
 
-/-- Decide unifiability by Horn forward chaining on the subterms of the two sides,
-without constructing a substitution. -/
+/-- Decide unifiability by Horn forward chaining without constructing a substitution.
+
+`#eval` can be very slow even on small inputs. The Horn solver repeatedly scans clauses
+generated for every ordered triple of subterm occurrences. For concrete examples, use
+`(Cslib.TermRewriting.unify p.lhs p.rhs).isSome`.
+
+This construction reuses the polynomial-time bound for `HornSAT.solve` directly, avoiding
+separate correctness and cost proofs for deduplicating subterms or renumbering atoms. -/
 def solve (p : UnificationInstance L α) : Bool :=
   letI := (encTerm code).injective.decidableEq
   HornSAT.solve (clauses code p (nodes p))
