@@ -98,7 +98,7 @@ theorem topDownDFTA_abGrammar_witness :
       rcases hr' with rfl | rfl
       · have hy' : (RTree.node (A := (ruleAlphabet abGrammar).withLeaves Bool)
             (Sum.inl ⟨epsRule, hr⟩) ch).yield = [] :=
-          RTree.yield_nullary (f := ⟨epsRule, hr⟩) rfl ch
+          RTree.yield_nullary (A := ruleAlphabet abGrammar) (f := ⟨epsRule, hr⟩) rfl ch
         rw [hy'] at hy
         cases hy
       · have h0 : (ch 0).yield = [true] := yield_eq_singleton_of_terminal (hch 0)
@@ -144,8 +144,13 @@ theorem nullaryOrTrueNFTA_toCFG_witness :
       cases s with
       | inl u =>
         cases u
-        simp at hy
-      | inr b => cases b <;> simp_all [nullaryOrTrueNFTA]
+        change [] = [false] at hy
+        cases hy
+      | inr b =>
+        cases b
+        · exact Finset.notMem_empty q hstep
+        · change [true] = [false] at hy
+          cases hy
   · exact IsRegular.isContextFree_yieldLanguage
       ((isRegular_iff_exists_nfta _).mpr ⟨nullaryOrTrueNFTA, rfl⟩)
 
