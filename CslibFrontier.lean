@@ -603,6 +603,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Ladner.Stages
 public import CslibFrontier.Computability.PCP.Encoded.AssignmentTester.Enumeration
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.TrieRep
 public import CslibFrontier.Crypto.Primitives.IdealCipher.PGV64
+public import CslibFrontier.Crypto.Computational.RLWE.AsymModSwitch
 public import CslibFrontier.Crypto.Computational.CramerShoup.Reductions
 public import CslibFrontier.Crypto.Primitives.PRG.WeightedRichardson
 public import CslibFrontier.Computability.BranchingProgram.RandomRestrictionShrinkage

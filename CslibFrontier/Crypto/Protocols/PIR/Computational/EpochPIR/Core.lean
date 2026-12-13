@@ -8,15 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Computational.RLWE.AsymModSwitch
 public import CslibFrontier.Crypto.Computational.RLWE.BFV.Basic
 public import CslibFrontier.Crypto.Computational.RLWE.CMuxTree
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.EpochPIR.Hints
-public import CslibFrontier.Crypto.Protocols.PIR.Computational.ReInsPIRe.Core
 public import CslibFrontier.Foundations.Algebra.Negacyclic
 public import CslibFrontier.Foundations.Algebra.Negacyclic.Monomial
+public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Data.ZMod.Basic
 
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -28,13 +28,13 @@ import Mathlib.Tactic.Ring
 
 Formalizes the deterministic rounding, column-selection, and row-selection layers of EpochPIR over
 `Negacyclic (ZMod q) d` and `Negacyclic (ZMod Q) d'` layered on `EpochPIR.Hints`, `RLWE.BFV.Basic`,
-`RLWE.CMuxTree`, and `ReInsPIRe.Core`:
+`RLWE.CMuxTree`, and `RLWE.AsymModSwitch`:
 
-1. **Hint rounding & column selector `Col`** (`roundHint`, `roundAns`, `roundedAnsExpr`,
-   `dotProduct_query_eq_roundedAnsExpr`, `hintRoundingNoiseBound`, `hintRounding_error_le`,
+1. **Hint rounding & column selector `Col`** (`roundHint`, `roundAns`, `epochAnswer`,
+   `dotProduct_query_eq_epochAnswer`, `hintRoundingNoiseBound`, `hintRounding_error_le`,
    `colSelect`, `colSelectNoiseBound`, `colSelect_phase_and_noise_le`):
    bridges SimplePIR query vectors `c_k = A *ᵥ s_k + e_k + (q / p) • e_j` with `H = D * A` over
-   an independent column dimension `m_col` to `roundedAnsExpr`, applies `ZMod.modulusSwitch`
+   an independent column dimension `m_col` to `epochAnswer`, applies `ZMod.modulusSwitch`
    (`q' = q / 2 ^ r`, `p ∣ q'`) to `H` and `ans`, bounds the rounding error by
    `‖D *ᵥ e_k‖_∞ / 2 ^ r + (1 + ‖s‖₁) / 2`, and subtracts `W_{b, k}` from `Δ_{q'} • ans'^{(b)}_k`
    to obtain a BFV ciphertext encrypting column `D^{(b)}[:, j]`.
@@ -57,7 +57,7 @@ Formalizes the deterministic rounding, column-selection, and row-selection layer
 
 * `Cslib.Crypto.Protocols.PIR.Computational.roundHint`,
   `Cslib.Crypto.Protocols.PIR.Computational.roundAns`,
-  `Cslib.Crypto.Protocols.PIR.Computational.roundedAnsExpr`,
+  `Cslib.Crypto.Protocols.PIR.Computational.epochAnswer`,
   `Cslib.Crypto.Protocols.PIR.Computational.colSelect`: rounded SimplePIR views and `Col`
   column-selector ciphertext.
 * `Cslib.Crypto.Protocols.PIR.Computational.RowSelector`,
@@ -66,7 +66,7 @@ Formalizes the deterministic rounding, column-selection, and row-selection layer
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.PIR.Computational.dotProduct_query_eq_roundedAnsExpr`,
+* `Cslib.Crypto.Protocols.PIR.Computational.dotProduct_query_eq_epochAnswer`,
   `Cslib.Crypto.Protocols.PIR.Computational.hintRounding_error_le`,
   `Cslib.Crypto.Protocols.PIR.Computational.colSelect_phase_and_noise_le`: SimplePIR query-answer
   bridge, rounding noise bound, and `Col` BFV encryption correctness.
@@ -111,58 +111,26 @@ open Cslib Cslib.Negacyclic Cslib.Crypto Cslib.Crypto.RLWE
     Fin B → Fin d' → ZMod (q / 2 ^ r) :=
   fun b i => ZMod.modulusSwitch (q / 2 ^ r) (ans b i)
 
-/-- Integer noise bound for `hintRounding_error_le`:
-`⌊(B_De + 2^(r-1) * (1 + s_l1)) / 2^r⌋` for `r ≥ 1` (and `B_De` for `r = 0`). -/
+/-- Integer form `⌊(2 * B_De + 2^r * (1 + s_l1)) / 2^(r+1)⌋` of the hint-rounding noise bound
+`B_De / 2^r + (1 + s_l1) / 2` in `hintRounding_error_le`. -/
 @[expose] def hintRoundingNoiseBound (r B_De s_l1 : ℕ) : ℕ :=
-  if r = 0 then B_De else (B_De + 2 ^ (r - 1) * (1 + s_l1)) / 2 ^ r
+  (2 * B_De + 2 ^ r * (1 + s_l1)) / 2 ^ (r + 1)
 
-private theorem two_mul_abs_two_pow_modulusSwitch_error_le {r q : ℕ} [NeZero q] (hr : 2 ^ r ∣ q)
-    (x : ZMod q) :
-    let x' : ℤ := round (((1 : ℚ) / (2 ^ r : ℕ)) * (x.val : ℤ))
-    (x' : ZMod (q / 2 ^ r)) = ZMod.modulusSwitch (q / 2 ^ r) x ∧
-      2 * |(x.val : ℤ) - (2 ^ r : ℤ) * x'| ≤ (2 ^ r : ℤ) := by
-  dsimp only
-  have h2r_pos : (0 : ℚ) < (2 ^ r : ℕ) := by positivity
-  have hq_pos : 0 < q := NeZero.pos q
-  have hq_eq : q = 2 ^ r * (q / 2 ^ r) := (Nat.mul_div_cancel' hr).symm
-  have hratio : ((q / 2 ^ r : ℕ) : ℚ) / (q : ℚ) = (1 : ℚ) / (2 ^ r : ℕ) := by
-    have hq_q : (q : ℚ) = ((2 ^ r : ℕ) : ℚ) * ((q / 2 ^ r : ℕ) : ℚ) := by exact_mod_cast hq_eq
-    have hqp_pos : (0 : ℚ) < (q / 2 ^ r : ℕ) := by
-      exact_mod_cast Nat.div_pos (Nat.le_of_dvd hq_pos hr) (by positivity)
-    rw [hq_q]
-    field_simp [h2r_pos.ne', hqp_pos.ne']
-  constructor
-  · conv_rhs => rw [← ZMod.natCast_zmod_val x, ← Int.cast_natCast x.val]
-    rw [ZMod.modulusSwitch_intCast hq_pos.ne', hratio]
-  · set x' : ℤ := round (((1 : ℚ) / (2 ^ r : ℕ)) * (x.val : ℤ))
-    have h1 := mul_le_mul_of_nonneg_left
-      (abs_sub_round (((1 : ℚ) / (2 ^ r : ℕ)) * (x.val : ℤ))) (show (0 : ℚ) ≤ 2 * (2 ^ r : ℕ) by
-        positivity)
-    have h2 : ((2 ^ r : ℕ) : ℚ) * |((1 : ℚ) / (2 ^ r : ℕ)) * (x.val : ℤ) - (x' : ℚ)| =
-        |((x.val : ℤ) - (2 ^ r : ℤ) * x' : ℚ)| := by
-      rw [← abs_of_pos h2r_pos, ← abs_mul]
-      congr 1
-      rw [abs_of_pos h2r_pos]
-      field_simp [h2r_pos.ne']
-      push_cast
-      ring
-    exact_mod_cast (show 2 * |((x.val : ℤ) - (2 ^ r : ℤ) * x' : ℚ)| ≤ ((2 ^ r : ℕ) : ℚ) by
-      linarith)
-
-/-- Combined SimplePIR answer expression `H *ᵥ epochSecret s k + D *ᵥ e_k + (q / p) • D[:, j]`
-evaluated prior to `2^r` rounding, with database column dimension `m_col` independent of the
-epoch-rotation degree `d`. -/
-@[expose] def roundedAnsExpr {B d' m_col d : ℕ} (q p : ℕ) (s_int : Negacyclic ℤ d)
+/-- The SimplePIR answer to the `k`-th epoch query before rounding, written through the hint `H`:
+`H *ᵥ epochSecret s k + D *ᵥ e_k + (q / p) • D[:, j]`, over a database column dimension `m_col`
+independent of the epoch-rotation degree `d`. It is the server answer `D *ᵥ c_k` when `H = D * A`
+(`dotProduct_query_eq_epochAnswer`). -/
+@[expose] def epochAnswer {B d' m_col d : ℕ} (q p : ℕ) (s_int : Negacyclic ℤ d)
     (D : Fin B → Fin d' → Fin m_col → ZMod p) (H : Fin B → Fin d' → Fin d → ZMod q)
     (e_k : Fin m_col → ℤ) (j : Fin m_col) (k : Fin d) : Fin B → Fin d' → ZMod q := fun b i =>
   H b i ⬝ᵥ epochSecret (castPoly (q := q) s_int) k +
     ∑ c : Fin m_col, ((D b i c).val : ZMod q) * (e_k c : ZMod q) +
     ((q / p : ℕ) : ZMod q) * ((D b i j).val : ZMod q)
 
-/-- Connects the actual SimplePIR server answer `D *ᵥ c_k` for a query
-`c_k = A *ᵥ epochSecret s_q k + e_k + (q / p) • e_j` and preprocessed hint `H = D * A` directly to
-`roundedAnsExpr`. -/
-theorem dotProduct_query_eq_roundedAnsExpr {B d' m_col d : ℕ} (q p : ℕ)
+/-- The SimplePIR server answer `D *ᵥ c_k` to the query
+`c_k = A *ᵥ epochSecret s_q k + e_k + (q / p) • e_j` against the preprocessed hint `H = D * A` is
+`epochAnswer`. -/
+theorem dotProduct_query_eq_epochAnswer {B d' m_col d : ℕ} (q p : ℕ)
     (s_int : Negacyclic ℤ d) (D : Fin B → Fin d' → Fin m_col → ZMod p)
     (A : Matrix (Fin m_col) (Fin d) (ZMod q)) (H : Fin B → Fin d' → Fin d → ZMod q)
     (hH : ∀ b i t, H b i t = ∑ c : Fin m_col, ((D b i c).val : ZMod q) * A c t)
@@ -170,9 +138,8 @@ theorem dotProduct_query_eq_roundedAnsExpr {B d' m_col d : ℕ} (q p : ℕ)
     let c_k : Fin m_col → ZMod q := fun c =>
       (A *ᵥ epochSecret (castPoly (q := q) s_int) k) c + (e_k c : ZMod q) +
         ((q / p : ℕ) : ZMod q) * (Pi.single (M := fun _ => ZMod q) j (1 : ZMod q) c)
-    (fun c => ((D b i c).val : ZMod q)) ⬝ᵥ c_k =
-      roundedAnsExpr q p s_int D H e_k j k b i := by
-  dsimp only [dotProduct, roundedAnsExpr, Matrix.mulVec]
+    (fun c => ((D b i c).val : ZMod q)) ⬝ᵥ c_k = epochAnswer q p s_int D H e_k j k b i := by
+  dsimp only [dotProduct, epochAnswer, Matrix.mulVec]
   simp only [mul_add, Finset.sum_add_distrib]
   congr 1
   · congr 1
@@ -184,152 +151,45 @@ theorem dotProduct_query_eq_roundedAnsExpr {B d' m_col d : ℕ} (q p : ℕ)
       simp [Pi.single_eq_of_ne hcj]
     · exact fun hj => absurd (Finset.mem_univ j) hj
 
-private theorem hintRounding_scaled_identity {B d' m_col d r q p : ℕ} [NeZero q] [NeZero p]
-    (hr : 2 ^ r ∣ q) (hp : p ∣ q / 2 ^ r)
-    (s_int : Negacyclic ℤ d) (D : Fin B → Fin d' → Fin m_col → ZMod p)
-    (H : Fin B → Fin d' → Fin d → ZMod q) (e_k : Fin m_col → ℤ) (j : Fin m_col) (k : Fin d) :
-    let q' := q / 2 ^ r
-    let h'_int (b : Fin B) (i : Fin d') (t : Fin d) : ℤ :=
-      round (((1 : ℚ) / (2 ^ r : ℕ)) * ((H b i t).val : ℤ))
-    let a'_int (b : Fin B) (i : Fin d') : ℤ :=
-      round (((1 : ℚ) / (2 ^ r : ℕ)) * ((roundedAnsExpr q p s_int D H e_k j k b i).val : ℤ))
-    let δ_H (b : Fin B) (i : Fin d') (t : Fin d) : ℤ :=
-      ((H b i t).val : ℤ) - (2 ^ r : ℤ) * h'_int b i t
-    let δ_a (b : Fin B) (i : Fin d') : ℤ :=
-      ((roundedAnsExpr q p s_int D H e_k j k b i).val : ℤ) - (2 ^ r : ℤ) * a'_int b i
-    ∃ η : Fin B → Fin d' → ℤ,
-      (∀ b i, roundAns r q (roundedAnsExpr q p s_int D H e_k j k) b i -
-          roundHint r q H b i ⬝ᵥ epochSecret (castPoly (q := q') s_int) k =
-        ((q' / p : ℕ) : ZMod q') * ((D b i j).val : ZMod q') + (η b i : ZMod q')) ∧
-      (∀ b i, (2 ^ r : ℤ) * η b i = ∑ c : Fin m_col, ((D b i c).val : ℤ) * e_k c +
-        ∑ t : Fin d, δ_H b i t * epochSecret s_int k t - δ_a b i) ∧
-      (∀ b i t, 2 * |δ_H b i t| ≤ (2 ^ r : ℤ)) ∧
-      (∀ b i, 2 * |δ_a b i| ≤ (2 ^ r : ℤ)) := by
-  dsimp only
-  set q' := q / 2 ^ r
-  set Δ' := q' / p
-  set ans := roundedAnsExpr q p s_int D H e_k j k
-  have hq_eq : q = 2 ^ r * q' := (Nat.mul_div_cancel' hr).symm
-  have hqp_eq : q / p = 2 ^ r * Δ' := by
-    have hq_p : q = 2 ^ r * (p * Δ') := by rw [hq_eq, Nat.mul_div_cancel' hp]
-    rw [hq_p, show 2 ^ r * (p * Δ') = p * (2 ^ r * Δ') by ring, Nat.mul_div_right _ (NeZero.pos p)]
-  let h'_int (b : Fin B) (i : Fin d') (t : Fin d) : ℤ :=
-    round (((1 : ℚ) / (2 ^ r : ℕ)) * ((H b i t).val : ℤ))
-  let a'_int (b : Fin B) (i : Fin d') : ℤ :=
-    round (((1 : ℚ) / (2 ^ r : ℕ)) * ((ans b i).val : ℤ))
-  let rawSum (b : Fin B) (i : Fin d') : ℤ :=
-    ∑ t : Fin d, ((H b i t).val : ℤ) * epochSecret s_int k t +
-      ∑ c : Fin m_col, ((D b i c).val : ℤ) * e_k c + (2 ^ r * Δ' : ℤ) * ((D b i j).val : ℤ)
-  have hdvd_q : ∀ b i, (q : ℤ) ∣ ((ans b i).val : ℤ) - rawSum b i := fun b i => by
-    rw [← ZMod.intCast_zmod_eq_zero_iff_dvd, Int.cast_sub, Int.cast_natCast,
-      ZMod.natCast_zmod_val, sub_eq_zero]
-    simp only [rawSum, ans, roundedAnsExpr, dotProduct, Int.cast_add, Int.cast_sum, Int.cast_mul,
-      Int.cast_natCast, ZMod.natCast_zmod_val, hqp_eq]
-    push_cast
-    congr 2
-    exact (Finset.sum_congr rfl fun t _ =>
-      congrArg (H b i t * ·) (epochSecret_mapPoly (Int.castRingHom (ZMod q)) s_int k t)).symm
-  let m_q (b : Fin B) (i : Fin d') : ℤ := (((ans b i).val : ℤ) - rawSum b i) / (q : ℤ)
-  let η : Fin B → Fin d' → ℤ := fun b i =>
-    a'_int b i - ∑ t : Fin d, h'_int b i t * epochSecret s_int k t -
-      (Δ' : ℤ) * ((D b i j).val : ℤ) - (q' : ℤ) * m_q b i
-  refine ⟨η, fun b i => ?_, fun b i => ?_,
-    fun b i t => (two_mul_abs_two_pow_modulusSwitch_error_le hr (H b i t)).2,
-    fun b i => (two_mul_abs_two_pow_modulusSwitch_error_le hr (ans b i)).2⟩
-  · have hsum_cast : (∑ t : Fin d, roundHint r q H b i t *
-        epochSecret (castPoly (q := q') s_int) k t) =
-        ∑ t : Fin d, (h'_int b i t : ZMod q') * ((epochSecret s_int k t : ℤ) : ZMod q') :=
-      Finset.sum_congr rfl fun t _ => by
-        rw [roundHint, (two_mul_abs_two_pow_modulusSwitch_error_le hr (H b i t)).1.symm,
-          (epochSecret_mapPoly (Int.castRingHom (ZMod q')) s_int k t).symm]
-        rfl
-    rw [roundAns, (two_mul_abs_two_pow_modulusSwitch_error_le hr (ans b i)).1.symm, dotProduct,
-      hsum_cast]
-    simp only [η, a'_int, Int.cast_sub, Int.cast_sum, Int.cast_mul, Int.cast_natCast,
-      ZMod.natCast_self, zero_mul, sub_zero]
-    ring
-  · have ha : ((ans b i).val : ℤ) = rawSum b i + (q : ℤ) * m_q b i := by
-      have h := Int.mul_ediv_cancel' (hdvd_q b i)
-      dsimp only [m_q]
-      linarith
-    have hsum_H : (∑ t : Fin d, ((H b i t).val : ℤ) * epochSecret s_int k t) =
-        (2 ^ r : ℤ) * (∑ t : Fin d, h'_int b i t * epochSecret s_int k t) +
-          ∑ t : Fin d, (((H b i t).val : ℤ) - (2 ^ r : ℤ) * h'_int b i t) *
-            epochSecret s_int k t := by
-      rw [Finset.mul_sum, ← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun t _ => by ring
-    have hq_z : (q : ℤ) = (2 ^ r : ℤ) * (q' : ℤ) := by exact_mod_cast hq_eq
-    dsimp only [rawSum, η] at ha ⊢
-    rw [hsum_H, hq_z] at ha
-    linarith
-
-private theorem hintRounding_rat_and_int_error_le {d r B_De : ℕ} (s_int : Negacyclic ℤ d)
-    (k : Fin d) {de_int η_int δ_a : ℤ} {δ_H : Fin d → ℤ} (hde : |de_int| ≤ B_De)
-    (h2r : (2 ^ r : ℤ) * η_int = de_int + ∑ t : Fin d, δ_H t * epochSecret s_int k t - δ_a)
-    (hδ_H : ∀ t, 2 * |δ_H t| ≤ (2 ^ r : ℤ)) (hδ_a : 2 * |δ_a| ≤ (2 ^ r : ℤ)) :
-    |(η_int : ℚ)| ≤
-        |(de_int : ℚ)| / (2 ^ r : ℚ) + (1 + ∑ t : Fin d, (|s_int.coeffs t| : ℚ)) / 2 ∧
-      |η_int| ≤ hintRoundingNoiseBound r B_De (∑ t : Fin d, (s_int.coeffs t).natAbs) := by
-  have hq_2r : (0 : ℚ) < (2 ^ r : ℚ) := by positivity
-  have htri : (2 ^ r : ℤ) * |η_int| ≤
-      |de_int| + (∑ t : Fin d, |δ_H t| * |epochSecret s_int k t| + |δ_a|) := by
-    rw [← abs_of_pos (show (0 : ℤ) < 2 ^ r by positivity), ← abs_mul, h2r]
-    have hsum_abs : |∑ t : Fin d, δ_H t * epochSecret s_int k t| ≤
-        ∑ t : Fin d, |δ_H t| * |epochSecret s_int k t| :=
-      (Finset.abs_sum_le_sum_abs _ _).trans_eq (Finset.sum_congr rfl fun t _ => abs_mul _ _)
-    linarith [abs_sub (de_int + ∑ t : Fin d, δ_H t * epochSecret s_int k t) δ_a,
-      abs_add_le de_int (∑ t : Fin d, δ_H t * epochSecret s_int k t)]
-  have hsum_q : ∑ t : Fin d, |(δ_H t : ℚ)| * |((epochSecret s_int k t : ℤ) : ℚ)| ≤
-      ((2 ^ r : ℚ) / 2) * ∑ t : Fin d, (|s_int.coeffs t| : ℚ) := by
-    have hsum_eq_q : (∑ t : Fin d, |((epochSecret s_int k t : ℤ) : ℚ)|) =
-        ∑ t : Fin d, (|s_int.coeffs t| : ℚ) := by exact_mod_cast sum_abs_epochSecret_eq s_int k
-    calc ∑ t : Fin d, |(δ_H t : ℚ)| * |((epochSecret s_int k t : ℤ) : ℚ)|
-        ≤ ∑ t : Fin d, ((2 ^ r : ℚ) / 2) * |((epochSecret s_int k t : ℤ) : ℚ)| :=
-          Finset.sum_le_sum fun t _ => mul_le_mul_of_nonneg_right
-            (by cast_linarith [hδ_H t]) (abs_nonneg _)
-      _ = ((2 ^ r : ℚ) / 2) * ∑ t : Fin d, (|s_int.coeffs t| : ℚ) := by
-          rw [← Finset.mul_sum, hsum_eq_q]
-  have hrat_mul : (2 ^ r : ℚ) * |(η_int : ℚ)| ≤
-      |(de_int : ℚ)| + ((2 ^ r : ℚ) / 2) * (1 + ∑ t : Fin d, (|s_int.coeffs t| : ℚ)) := by
-    have ha_q : |(δ_a : ℚ)| ≤ (2 ^ r : ℚ) / 2 := by cast_linarith [hδ_a]
-    cast_linarith [htri, hsum_q, ha_q]
-  constructor
-  · calc |(η_int : ℚ)| = ((2 ^ r : ℚ) * |(η_int : ℚ)|) / (2 ^ r : ℚ) := by field_simp
-      _ ≤ (|(de_int : ℚ)| +
-            ((2 ^ r : ℚ) / 2) * (1 + ∑ t : Fin d, (|s_int.coeffs t| : ℚ))) / (2 ^ r : ℚ) :=
-          div_le_div_of_nonneg_right hrat_mul hq_2r.le
-      _ = |(de_int : ℚ)| / (2 ^ r : ℚ) + (1 + ∑ t : Fin d, (|s_int.coeffs t| : ℚ)) / 2 := by
-          field_simp
-  · unfold hintRoundingNoiseBound
-    by_cases hr0 : r = 0
-    · subst hr0
-      have hH0 : ∀ t, δ_H t = 0 := fun t => abs_nonpos_iff.mp (by linarith [hδ_H t])
-      have ha0 : δ_a = 0 := abs_nonpos_iff.mp (by linarith [hδ_a])
-      simp only [pow_zero, one_mul, hH0, zero_mul, Finset.sum_const_zero, add_zero, ha0,
-        sub_zero] at h2r
-      simpa only [↓reduceIte, ← h2r] using hde
-    · rw [ite_eq_right hr0, ← Int.natCast_natAbs]
-      refine Int.ofNat_le.mpr ((Nat.le_div_iff_mul_le (by positivity)).mpr ?_)
-      have h2r_half : (2 ^ r : ℚ) / 2 = (2 ^ (r - 1) : ℚ) := by
-        have : (2 ^ r : ℚ) = 2 * (2 ^ (r - 1) : ℚ) := by
-          exact_mod_cast (show 2 ^ r = 2 * 2 ^ (r - 1) by
-            conv_lhs => rw [show r = (r - 1) + 1 by omega, pow_succ'])
-        linarith
-      have hcast (z : ℤ) : (z.natAbs : ℚ) = |(z : ℚ)| := by
-        rw [← Int.cast_natCast, Int.natCast_natAbs, Int.cast_abs]
-      have hde_q : |(de_int : ℚ)| ≤ (B_De : ℚ) := by exact_mod_cast hde
-      exact_mod_cast (show ((η_int.natAbs * 2 ^ r : ℕ) : ℚ) ≤
-          ((B_De + 2 ^ (r - 1) * (1 + ∑ t : Fin d, (s_int.coeffs t).natAbs) : ℕ) : ℚ) by
-        simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one,
-          Nat.cast_sum, hcast]
-        rw [h2r_half] at hrat_mul
-        linarith)
+/-- Rounding one SimplePIR row: switching `(h, a)` from modulus `q` to `q'` keeps the phase under
+the integer secret `epochSecret s k` within `(1 + ‖s‖₁) / 2` of the scaled integer phase `e`. -/
+private theorem roundRow_phase {d q q' : ℕ} (hq : 0 < q) (hq' : 0 < q') (s_int : Negacyclic ℤ d)
+    (k : Fin d) (h : Fin d → ZMod q) (a : ZMod q) (e : ℤ)
+    (he : (e : ZMod q) = a - h ⬝ᵥ epochSecret (castPoly (q := q) s_int) k) :
+    ∃ e' : ℤ, ZMod.modulusSwitch q' a - (fun t => ZMod.modulusSwitch q' (h t)) ⬝ᵥ
+        epochSecret (castPoly (q := q') s_int) k = (e' : ZMod q') ∧
+      |(e' : ℚ) - (q' : ℚ) / q * e| ≤ (1 + ∑ t : Fin d, (|s_int.coeffs t| : ℚ)) / 2 := by
+  have hcast {n : ℕ} (t : Fin d) :
+      epochSecret (castPoly (q := n) s_int) k t = ((epochSecret s_int k t : ℤ) : ZMod n) :=
+    (epochSecret_mapPoly (Int.castRingHom (ZMod n)) s_int k t).symm
+  let s : Fin d → Fin 1 → ℤ := fun t _ => epochSecret s_int k t
+  have hinner {n : ℕ} (v : Fin d → ZMod n) :
+      innerPoly (fun t (_ : Fin 1) => v t) (fun t l => (s t l : ZMod n)) 0 =
+        v ⬝ᵥ epochSecret (castPoly (q := n) s_int) k := by
+    simp [innerPoly, negacyclicMul, rotMatrix, Matrix.mulVec, dotProduct, s, hcast]
+  obtain ⟨e', hph, hbd, -⟩ := exists_moduleLWEModulusSwitch_phase_of_intCast (p := q') hq hq'
+    ((fun t _ => h t, fun _ => a) : ModuleLWECiphertext d 1 q) s (fun _ => e) (by
+      funext l
+      obtain rfl : l = 0 := Subsingleton.elim _ _
+      exact he.trans (congrArg (a - ·) (hinner h).symm))
+  refine ⟨e' 0, ?_, ?_⟩
+  · have h0 := congrFun hph 0
+    change ZMod.modulusSwitch q' a - innerPoly (fun t (_ : Fin 1) => ZMod.modulusSwitch q' (h t))
+      (fun t l => (s t l : ZMod q')) 0 = (e' 0 : ZMod q') at h0
+    rwa [hinner] at h0
+  · have hsum : (∑ t : Fin d, ∑ l : Fin 1, |(s t l : ℚ)|) =
+        ∑ t : Fin d, (|s_int.coeffs t| : ℚ) := by
+      simp only [Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton, s]
+      exact_mod_cast sum_abs_epochSecret_eq s_int k
+    simpa only [hsum] using hbd 0
 
 /-- Hint-rounding error bound: for `2^r ∣ q` (`q' = q / 2^r`) and `p ∣ q'` (`Δ' = q' / p`),
-rounding `H` and `ans_k = roundedAnsExpr q p s_int D H e_k j k` gives
+rounding `H` and `ans_k = epochAnswer q p s_int D H e_k j k` gives
 `ans'_k - H' *ᵥ epochSecret s' k ≡ Δ' • D[:, j] + η_k [ZMOD q']` with
-`‖η_k‖_∞ ≤ ‖D *ᵥ e_k‖_∞ / 2^r + (1 + ‖s‖₁) / 2` (and integer bound `hintRoundingNoiseBound`). -/
-theorem hintRounding_error_le {B d' m_col d r q p B_De : ℕ} [NeZero q] [NeZero p]
+`‖η_k‖_∞ ≤ ‖D *ᵥ e_k‖_∞ / 2^r + (1 + ‖s‖₁) / 2` (and integer bound `hintRoundingNoiseBound`).
+Each row is a degree-`1` `moduleLWEModulusSwitch` from `q` to `q'` with secret
+`epochSecret s k`. -/
+theorem hintRounding_error_le {B d' m_col d r q p B_De : ℕ} [NeZero q]
     (hr : 2 ^ r ∣ q) (hp : p ∣ q / 2 ^ r)
     (s_int : Negacyclic ℤ d) (D : Fin B → Fin d' → Fin m_col → ZMod p)
     (H : Fin B → Fin d' → Fin d → ZMod q) (e_k : Fin m_col → ℤ)
@@ -339,7 +199,7 @@ theorem hintRounding_error_le {B d' m_col d r q p B_De : ℕ} [NeZero q] [NeZero
     let Δ' := q' / p
     let s_q' : Negacyclic (ZMod q') d := castPoly (q := q') s_int
     let H' := roundHint r q H
-    let ans' := roundAns r q (roundedAnsExpr q p s_int D H e_k j k)
+    let ans' := roundAns r q (epochAnswer q p s_int D H e_k j k)
     ∃ η : Fin B → Fin d' → ℤ,
       (∀ b i, ans' b i - H' b i ⬝ᵥ epochSecret s_q' k =
         (Δ' : ZMod q') * ((D b i j).val : ZMod q') + (η b i : ZMod q')) ∧
@@ -347,11 +207,62 @@ theorem hintRounding_error_le {B d' m_col d r q p B_De : ℕ} [NeZero q] [NeZero
         |(∑ c : Fin m_col, ((D b i c).val : ℤ) * e_k c : ℚ)| / (2 ^ r : ℚ) +
           (1 + ∑ t : Fin d, (|s_int.coeffs t| : ℚ)) / 2) ∧
       (∀ b i, |η b i| ≤ hintRoundingNoiseBound r B_De (∑ t : Fin d, (s_int.coeffs t).natAbs)) := by
-  obtain ⟨η, hmod, h2r, hδ_H, hδ_a⟩ := hintRounding_scaled_identity hr hp s_int D H e_k j k
-  have hbd := fun b i =>
-    hintRounding_rat_and_int_error_le s_int k (he_De b i) (h2r b i) (hδ_H b i) (hδ_a b i)
-  refine ⟨η, hmod, fun b i => ?_, fun b i => (hbd b i).2⟩
-  simpa only [Int.cast_sum, Int.cast_mul, Int.cast_natCast] using (hbd b i).1
+  intro q' Δ' s_q' H' ans'
+  have hq_pos : 0 < q := NeZero.pos q
+  have hq_eq : q = 2 ^ r * q' := (Nat.mul_div_cancel' hr).symm
+  have hq'_pos : 0 < q' := Nat.pos_of_ne_zero fun h => hq_pos.ne' (by rw [hq_eq, h, mul_zero])
+  have hp' : p ∣ q' := hp
+  have hq'eq : q' = p * Δ' := (Nat.mul_div_cancel' hp').symm
+  have hqp : q / p = 2 ^ r * Δ' := by
+    rw [hq_eq, hq'eq, show 2 ^ r * (p * Δ') = p * (2 ^ r * Δ') by ring,
+      Nat.mul_div_cancel_left _ (Nat.pos_of_dvd_of_pos hp' hq'_pos)]
+  have hlift : ∀ b i, ∃ e' : ℤ, ans' b i - H' b i ⬝ᵥ epochSecret s_q' k = (e' : ZMod q') ∧
+      |(e' : ℚ) - Δ' * (D b i j).val - (∑ c : Fin m_col, ((D b i c).val : ℤ) * e_k c : ℚ) / 2 ^ r|
+        ≤ (1 + ∑ t : Fin d, (|s_int.coeffs t| : ℚ)) / 2 := fun b i => by
+    obtain ⟨e', hmod, hbd⟩ := roundRow_phase (q' := q') hq_pos hq'_pos s_int k (H b i)
+      (epochAnswer q p s_int D H e_k j k b i)
+      (∑ c : Fin m_col, ((D b i c).val : ℤ) * e_k c + 2 ^ r * Δ' * (D b i j).val)
+      (by
+        simp only [epochAnswer, hqp]
+        push_cast
+        ring)
+    refine ⟨e', hmod, le_of_eq_of_le (congrArg abs ?_) hbd⟩
+    have hq' : (q' : ℚ) ≠ 0 := by exact_mod_cast hq'_pos.ne'
+    rw [show (q : ℚ) = 2 ^ r * q' by exact_mod_cast hq_eq]
+    push_cast
+    field_simp
+    ring
+  choose e' he' hbd using hlift
+  have hrat : ∀ b i, |((e' b i - Δ' * (D b i j).val : ℤ) : ℚ)| ≤
+      |(∑ c : Fin m_col, ((D b i c).val : ℤ) * e_k c : ℚ)| / (2 ^ r : ℚ) +
+        (1 + ∑ t : Fin d, (|s_int.coeffs t| : ℚ)) / 2 := fun b i => by
+    have h := (abs_sub_abs_le_abs_sub _ _).trans (hbd b i)
+    rw [abs_div, abs_of_pos (by positivity : (0 : ℚ) < 2 ^ r)] at h
+    push_cast at h ⊢
+    linarith
+  refine ⟨fun b i => e' b i - Δ' * (D b i j).val, fun b i => ?_, hrat, fun b i => ?_⟩
+  · rw [he' b i]
+    push_cast
+    ring
+  · have hX : |(∑ c : Fin m_col, ((D b i c).val : ℤ) * e_k c : ℚ)| ≤ B_De := by
+      exact_mod_cast he_De b i
+    have hdiv : |(∑ c : Fin m_col, ((D b i c).val : ℤ) * e_k c : ℚ)| / (2 ^ r : ℚ) ≤
+        (B_De : ℚ) / 2 ^ r := div_le_div_of_nonneg_right hX (by positivity)
+    have hb : |((e' b i - Δ' * (D b i j).val : ℤ) : ℚ)| ≤
+        (B_De : ℚ) / 2 ^ r + (1 + ∑ t : Fin d, (|s_int.coeffs t| : ℚ)) / 2 := by
+      linarith [hrat b i]
+    rw [← Int.natCast_natAbs, hintRoundingNoiseBound]
+    refine Int.ofNat_le.mpr ((Nat.le_div_iff_mul_le (by positivity)).mpr ?_)
+    have hmul := mul_le_mul_of_nonneg_right hb (by positivity : (0 : ℚ) ≤ 2 ^ (r + 1))
+    have hexp : ((B_De : ℚ) / 2 ^ r + (1 + ∑ t : Fin d, (|s_int.coeffs t| : ℚ)) / 2) *
+        2 ^ (r + 1) = 2 * B_De + 2 ^ r * (1 + ∑ t : Fin d, (|s_int.coeffs t| : ℚ)) := by
+      rw [pow_succ]
+      field_simp
+    rw [hexp] at hmul
+    exact_mod_cast (show (((e' b i - Δ' * (D b i j).val).natAbs * 2 ^ (r + 1) : ℕ) : ℚ) ≤
+        ((2 * B_De + 2 ^ r * (1 + ∑ t : Fin d, (s_int.coeffs t).natAbs) : ℕ) : ℚ) by
+      push_cast [Nat.cast_natAbs] at hmul ⊢
+      linarith)
 
 /-- Column selector `Col`: subtracts the precomputed homomorphic hint product `W_{b, k}` from
 `(0, Δ_{q'} • ans'^{(b)}_k)` in `Ciphertext d' Q`. -/
@@ -363,63 +274,50 @@ theorem hintRounding_error_le {B d' m_col d r q p B_De : ℕ} [NeZero q] [NeZero
 @[expose] def colSelectNoiseBound (q' Q B_η B_W : ℕ) : ℕ :=
   BFV.delta Q q' * B_η + B_W + Q % q'
 
-private theorem colSelect_wrapQuot_bound {p q' : ℕ} [NeZero q']
-    (hp2 : 2 ≤ p) (hp_dvd : p ∣ q') (h_dot a'_b : ZMod q') (D_col : ZMod p) (η_b : ℤ)
-    {B_η : ℕ} (hη : |η_b| ≤ B_η) (hη_le : B_η ≤ q' / p)
-    (h_ans : a'_b - h_dot = ((q' / p : ℕ) : ZMod q') * (D_col.val : ZMod q') + (η_b : ZMod q')) :
-    let Δ' := q' / p
-    let num : ℤ := (a'_b.val : ℤ) - (h_dot.val : ℤ) - (Δ' : ℤ) * (D_col.val : ℤ) - η_b
-    (q' : ℤ) ∣ num ∧ |num / (q' : ℤ)| ≤ 1 := by
-  dsimp only
-  let : NeZero p := ⟨by omega⟩
-  set Δ' := q' / p
-  set num : ℤ := (a'_b.val : ℤ) - (h_dot.val : ℤ) - (Δ' : ℤ) * (D_col.val : ℤ) - η_b
-  have hq'_pos : 0 < q' := NeZero.pos q'
-  have hq'_eq : q' = p * Δ' := (Nat.mul_div_cancel' hp_dvd).symm
-  have hdvd : (q' : ℤ) ∣ num := by
+private theorem colSelect_wrap_bound {p q' Δ' : ℕ} (hq' : 0 < q') (hq'_eq : q' = p * Δ')
+    (h_dot a'_b : ZMod q') (D_col : ZMod p) (η_b : ℤ) (hη : |η_b| ≤ Δ')
+    (h_ans : a'_b - h_dot = (Δ' : ZMod q') * (D_col.val : ZMod q') + (η_b : ZMod q')) :
+    ∃ K : ℤ, (a'_b.val : ℤ) - h_dot.val = Δ' * D_col.val + η_b + q' * K ∧
+      -1 ≤ K ∧ K ≤ 1 ∧ (K = 1 → D_col.val = 0) := by
+  have hp : 0 < p := Nat.pos_of_ne_zero fun h => by simp [h] at hq'_eq; omega
+  have hΔ : 0 < Δ' := Nat.pos_of_ne_zero fun h => by simp [h] at hq'_eq; omega
+  let : NeZero q' := ⟨hq'.ne'⟩
+  let : NeZero p := ⟨hp.ne'⟩
+  have hdvd : (q' : ℤ) ∣ (a'_b.val : ℤ) - h_dot.val - Δ' * D_col.val - η_b := by
     rw [← ZMod.intCast_zmod_eq_zero_iff_dvd]
-    push_cast [num]
+    push_cast
     rw [ZMod.natCast_zmod_val, ZMod.natCast_zmod_val, h_ans]
     ring
-  refine ⟨hdvd, ?_⟩
-  have ha_lt : (a'_b.val : ℤ) < q' := Int.ofNat_lt.mpr (ZMod.val_lt _)
-  have hh_lt : (h_dot.val : ℤ) < q' := Int.ofNat_lt.mpr (ZMod.val_lt _)
-  have hD_le : (Δ' : ℤ) * (D_col.val : ℤ) ≤ (q' : ℤ) - Δ' := by
-    have hm : Δ' * D_col.val ≤ Δ' * (p - 1) :=
-      Nat.mul_le_mul_left Δ' (Nat.le_sub_one_of_lt (ZMod.val_lt _))
-    have hmul : Δ' * (p - 1) + Δ' = q' := by
-      calc Δ' * (p - 1) + Δ' = Δ' * ((p - 1) + 1) := by ring
-        _ = p * Δ' := by
-          rw [Nat.sub_add_cancel (by omega)]
-          ring
-        _ = q' := hq'_eq.symm
-    omega
-  have hη_bd : |η_b| ≤ Δ' := hη.trans (Int.ofNat_le.mpr hη_le)
-  have hΔ_le : 2 * Δ' ≤ q' := by
-    rw [hq'_eq]
-    exact Nat.mul_le_mul_right Δ' hp2
-  have hnum_abs : |num| < 2 * (q' : ℤ) := by
-    have hη_abs := abs_le.mp hη_bd
-    have ha_nn : (0 : ℤ) ≤ a'_b.val := Int.natCast_nonneg _
-    have hh_nn : (0 : ℤ) ≤ h_dot.val := Int.natCast_nonneg _
-    have hD_nn : (0 : ℤ) ≤ (Δ' : ℤ) * (D_col.val : ℤ) := by positivity
-    rw [abs_lt]
-    constructor <;> dsimp [num] <;> linarith
-  have hqK : (q' : ℤ) * |num / (q' : ℤ)| < 2 * (q' : ℤ) :=
-    calc (q' : ℤ) * |num / (q' : ℤ)|
-        = |(q' : ℤ)| * |num / (q' : ℤ)| := by rw [abs_of_nonneg (Int.natCast_nonneg q')]
-      _ = |(q' : ℤ) * (num / (q' : ℤ))| := (abs_mul _ _).symm
-      _ = |num| := by rw [Int.mul_ediv_cancel' hdvd]
-      _ < 2 * (q' : ℤ) := hnum_abs
-  nlinarith
+  obtain ⟨K, hK⟩ := hdvd
+  refine ⟨K, by linarith, ?_⟩
+  have ha : (a'_b.val : ℤ) < q' := by exact_mod_cast ZMod.val_lt a'_b
+  have hh : (h_dot.val : ℤ) < q' := by exact_mod_cast ZMod.val_lt h_dot
+  have hDΔ : (Δ' : ℤ) * D_col.val + Δ' ≤ q' := by
+    have h : Δ' * D_col.val + Δ' ≤ q' :=
+      calc Δ' * D_col.val + Δ' = Δ' * (D_col.val + 1) := by ring
+        _ ≤ Δ' * p := Nat.mul_le_mul_left _ (ZMod.val_lt D_col)
+        _ = q' := by rw [hq'_eq, mul_comm]
+    exact_mod_cast h
+  have hX : (0 : ℤ) ≤ Δ' * D_col.val := by positivity
+  have hη' := abs_le.mp hη
+  have h0a : (0 : ℤ) ≤ a'_b.val := Int.natCast_nonneg _
+  have h0h : (0 : ℤ) ≤ h_dot.val := Int.natCast_nonneg _
+  refine ⟨?_, ?_, fun hK1 => ?_⟩
+  · by_contra hlt
+    nlinarith
+  · by_contra hlt
+    nlinarith
+  · subst hK1
+    by_contra hD
+    have hD1 : (1 : ℤ) ≤ D_col.val := by exact_mod_cast Nat.one_le_iff_ne_zero.mpr hD
+    nlinarith
 
-/-- Column-selector BFV correctness and `ℓ_∞` noise bound: whenever `p ∣ q'`, `2 ≤ p`,
-`Q % q' < p`, `W_{b, k}` encrypts `Δ_{q'} • h_dot` with noise `≤ B_W`, and
+/-- Column-selector BFV correctness and `ℓ_∞` noise bound: whenever `p ∣ q'`, `W_{b, k}`
+encrypts `Δ_{q'} • h_dot` with noise `≤ B_W`, and
 `ans'_b - h_dot ≡ (q' / p) • D_col + η_b [ZMOD q']` with `‖η_b‖_∞ ≤ B_η ≤ q' / p`,
 `colSelect ans'_b W_{b, k}` is a BFV encryption of `D_col` under `z` with
 `‖e_Col‖_∞ ≤ Δ_{q'} * B_η + B_W + (Q % q')`. -/
-theorem colSelect_phase_and_noise_le {d' p q' Q B_η B_W : ℕ}
-    [NeZero q'] (hp2 : 2 ≤ p) (hp_dvd : p ∣ q') (hQ_rem : Q % q' < p)
+theorem colSelect_phase_and_noise_le {d' p q' Q B_η B_W : ℕ} [NeZero q'] (hp_dvd : p ∣ q')
     (z : Negacyclic (ZMod Q) d') (W_bk : Ciphertext d' Q) (h_dot : Fin d' → ZMod q')
     (ϵ_W : Negacyclic ℤ d')
     (hW : W_bk.phase z =
@@ -435,21 +333,23 @@ theorem colSelect_phase_and_noise_le {d' p q' Q B_η B_W : ℕ}
         (BFV.delta Q p : ZMod Q) • castPoly (q := Q) (BFV.plainLift (Negacyclic.ofCoeffs D_col)) +
           castPoly e_Col ∧
       ∀ i : Fin d', |e_Col.coeffs i| ≤ colSelectNoiseBound q' Q B_η B_W := by
-  set Δ' := q' / p
-  have hΔ_eq : BFV.delta Q p = Δ' * BFV.delta Q q' := by
+  have hq' : 0 < q' := NeZero.pos q'
+  have hp : 0 < p := Nat.pos_of_dvd_of_pos hp_dvd hq'
+  let : NeZero p := ⟨hp.ne'⟩
+  have hq'eq : q' = p * (q' / p) := (Nat.mul_div_cancel' hp_dvd).symm
+  generalize q' / p = Δ' at h_ans hη_le hq'eq
+  have hΔ_eq : BFV.delta Q p = Δ' * BFV.delta Q q' + Q % q' / p := by
     have hQ : Q = p * (Δ' * BFV.delta Q q') + Q % q' := by
-      dsimp only [BFV.delta]
-      calc Q = q' * (Q / q') + Q % q' := (Nat.div_add_mod Q q').symm
-        _ = p * (Δ' * (Q / q')) + Q % q' := by rw [← mul_assoc, Nat.mul_div_cancel' hp_dvd]
-    have hdiv : Q / p = (p * (Δ' * BFV.delta Q q') + Q % q') / p := congrArg (· / p) hQ
-    rw [Nat.mul_add_div (by omega), Nat.div_eq_of_lt hQ_rem, add_zero] at hdiv
-    exact hdiv
-  let K' : Fin d' → ℤ := fun i =>
-    (((ans'_b i).val : ℤ) - ((h_dot i).val : ℤ) -
-      (Δ' : ℤ) * ((D_col i).val : ℤ) - η_b i) / (q' : ℤ)
-  let e_Col : Negacyclic ℤ d' :=
-    Negacyclic.ofCoeffs (fun i =>
-      (BFV.delta Q q' : ℤ) * η_b i - ((Q % q' : ℕ) : ℤ) * K' i) - ϵ_W
+      calc Q = q' * BFV.delta Q q' + Q % q' := (Nat.div_add_mod Q q').symm
+        _ = p * (Δ' * BFV.delta Q q') + Q % q' := by rw [hq'eq, mul_assoc]
+    change Q / p = _
+    conv_lhs => rw [hQ]
+    rw [Nat.mul_add_div hp]
+  have hwrap := fun i => colSelect_wrap_bound hq' hq'eq (h_dot i) (ans'_b i) (D_col i) (η_b i)
+    ((hη i).trans (by exact_mod_cast hη_le)) (h_ans i)
+  choose K hK hK_lo hK_hi hK_one using hwrap
+  let e_Col : Negacyclic ℤ d' := Negacyclic.ofCoeffs (fun i =>
+    (BFV.delta Q q' : ℤ) * η_b i - ((Q % q' : ℕ) * K i + (Q % q' / p : ℕ) * (D_col i).val)) - ϵ_W
   refine ⟨e_Col, ?_, fun i => ?_⟩
   · rw [colSelect, Ciphertext.phase_sub, hW]
     have h0 : Ciphertext.phase z ⟨0, (BFV.delta Q q' : ZMod Q) •
@@ -458,40 +358,40 @@ theorem colSelect_phase_and_noise_le {d' p q' Q B_η B_W : ℕ}
       simp [Ciphertext.phase]
     rw [h0]
     ext i
-    have hdvd_i := (colSelect_wrapQuot_bound hp2 hp_dvd (h_dot i) (ans'_b i) (D_col i) (η_b i)
-      (hη i) hη_le (h_ans i)).1
-    have hdiff_i : ((ans'_b i).val : ℤ) - ((h_dot i).val : ℤ) =
-        (Δ' : ℤ) * ((D_col i).val : ℤ) + η_b i + (q' : ℤ) * K' i := by
-      have h := Int.mul_ediv_cancel' hdvd_i
-      dsimp only [K'] at h ⊢
-      linarith
+    have h1 := congrArg (fun x : ℤ => (x : ZMod Q)) (hK i)
+    have h2 := BFV.delta_mul_mod_eq_neg_rem Q q'
+    have h3 := congrArg (fun x : ℕ => (x : ZMod Q)) hΔ_eq
     simp only [Negacyclic.coeffs_sub, Negacyclic.coeffs_add, Negacyclic.coeffs_smul, Pi.sub_apply,
       Pi.add_apply, Pi.smul_apply, smul_eq_mul, coeffs_mapPoly, Int.coe_castRingHom,
-      BFV.coeffs_plainLift, e_Col, Int.cast_natCast]
-    have hlhs : (BFV.delta Q q' : ZMod Q) * ((ans'_b i).val : ZMod Q) -
-        ((BFV.delta Q q' : ZMod Q) * ((h_dot i).val : ZMod Q) + (ϵ_W.coeffs i : ZMod Q)) =
-        (BFV.delta Q q' : ZMod Q) *
-          ((((ans'_b i).val : ℤ) - ((h_dot i).val : ℤ) : ℤ) : ZMod Q) -
-          (ϵ_W.coeffs i : ZMod Q) := by
-      push_cast
-      ring
-    rw [hlhs, hdiff_i]
-    simp only [Int.cast_add, Int.cast_sub, Int.cast_mul, Int.cast_natCast]
-    rw [mul_add, mul_add, ← mul_assoc (BFV.delta Q q' : ZMod Q) (q' : ZMod Q),
-      BFV.delta_mul_mod_eq_neg_rem Q q', ← mul_assoc (BFV.delta Q q' : ZMod Q) (Δ' : ZMod Q),
-      mul_comm (BFV.delta Q q' : ZMod Q) Δ', ← Nat.cast_mul Δ' (BFV.delta Q q'), ← hΔ_eq]
-    ring
-  · simp only [e_Col, Negacyclic.coeffs_sub, Pi.sub_apply, colSelectNoiseBound]
-    have hK'_bd : |K' i| ≤ 1 := (colSelect_wrapQuot_bound hp2 hp_dvd (h_dot i) (ans'_b i)
-      (D_col i) (η_b i) (hη i) hη_le (h_ans i)).2
-    have h1 : |(BFV.delta Q q' : ℤ) * η_b i| ≤ (BFV.delta Q q' : ℤ) * (B_η : ℤ) := by
+      BFV.coeffs_plainLift, e_Col, Int.cast_sub, Int.cast_add, Int.cast_mul, Int.cast_natCast,
+      Nat.cast_add, Nat.cast_mul] at h1 h3 ⊢
+    linear_combination (BFV.delta Q q' : ZMod Q) * h1 + (K i : ZMod Q) * h2 -
+      ((D_col i).val : ZMod Q) * h3
+  · have hu : ((Q % q' / p : ℕ) : ℤ) * (D_col i).val ≤ (Q % q' : ℕ) := by
+      have h := Nat.mul_le_mul_left (Q % q' / p) (ZMod.val_lt (D_col i)).le
+      exact_mod_cast h.trans (Nat.div_mul_le_self (Q % q') p)
+    have hu0 : (0 : ℤ) ≤ ((Q % q' / p : ℕ) : ℤ) * (D_col i).val := by positivity
+    have hρ0 : (0 : ℤ) ≤ ((Q % q' : ℕ) : ℤ) := Int.natCast_nonneg _
+    have hρK : |((Q % q' : ℕ) : ℤ) * K i + ((Q % q' / p : ℕ) : ℤ) * (D_col i).val| ≤
+        (Q % q' : ℕ) := by
+      rw [abs_le]
+      have hlo := hK_lo i
+      have hhi := hK_hi i
+      obtain h | h | h : K i = -1 ∨ K i = 0 ∨ K i = 1 := by omega
+      · rw [h]
+        constructor <;> linarith
+      · rw [h]
+        constructor <;> linarith
+      · rw [h, hK_one i h]
+        simp only [Nat.cast_zero, mul_zero, add_zero, mul_one]
+        constructor <;> linarith
+    have hδη : |(BFV.delta Q q' : ℤ) * η_b i| ≤ (BFV.delta Q q' : ℤ) * B_η := by
       rw [abs_mul, abs_of_nonneg (Int.natCast_nonneg _)]
       exact mul_le_mul_of_nonneg_left (hη i) (Int.natCast_nonneg _)
-    have h2 : |((Q % q' : ℕ) : ℤ) * K' i| ≤ ((Q % q' : ℕ) : ℤ) := by
-      rw [abs_mul, abs_of_nonneg (Int.natCast_nonneg _)]
-      simpa using mul_le_mul_of_nonneg_left hK'_bd (Int.natCast_nonneg (Q % q'))
-    have htri := (abs_sub _ _).trans (add_le_add ((abs_sub _ _).trans (add_le_add h1 h2)) (hϵ_W i))
-    rw [Nat.cast_add, Nat.cast_add, Nat.cast_mul]
+    simp only [e_Col, Negacyclic.coeffs_sub, Pi.sub_apply, colSelectNoiseBound, Nat.cast_add,
+      Nat.cast_mul]
+    have htri := (abs_sub _ _).trans (add_le_add ((abs_sub _ _).trans (add_le_add hδη hρK))
+      (hϵ_W i))
     linarith
 
 /-! ## Section 2: Pluggable `RowSelector` Interface and `cmuxRowSelector` -/
@@ -619,27 +519,31 @@ theorem cmuxRowSelector_deterministic_correct {d' Q p v bDec ℓ qA qB B_rgsw B_
   have hidx_eq : (⟨lStar.val * (d' / d') + zero1.val, RLWE.strided_lt lStar zero1⟩ : Fin d') =
       lStar := Fin.ext (by simp [zero1, h1])
   have hmu_lstar : μ.coeffs lStar =
-      ((((cols bStar).coeffs lStar).val : ℤ) * ((Q / p : ℕ) : ℤ) : ZMod Q) := by
+      ((((Q / p : ℕ) : ℤ) * (((cols bStar).coeffs lStar).val : ℤ) : ℤ) : ZMod Q) := by
     simp only [μ, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, coeffs_mapPoly,
-      Int.coe_castRingHom, BFV.coeffs_plainLift, BFV.delta, Int.cast_natCast]
-    ring
+      Int.coe_castRingHom, BFV.coeffs_plainLift, BFV.delta, Int.cast_mul, Int.cast_natCast]
+  have hM : |(((cols bStar).coeffs lStar).val : ℤ)| ≤ (p - 1 : ℕ) := by
+    rw [abs_of_nonneg (Int.natCast_nonneg _)]
+    exact_mod_cast Nat.le_sub_one_of_lt (ZMod.val_lt _)
+  have he : |(negacyclicMonomial (2 * d' - lStar.val * (d' / d')) * (e_in bStar + e_cmux) +
+        rgswExtNoise bDec ℓ (cmuxTree bDec ℓ v sel C) e0_m e1_m).coeffs zeroD +
+      (asymModSwitchPhaseError qA qB z_int ct_fold).coeffs zeroD| ≤
+      (B_in + cmuxRowNoiseBound d' v bDec ℓ B_rgsw Q qA qB B_z : ℕ) := by
+    have hf := hfold_bd zeroD
+    have hm := hms_bd zeroD
+    dsimp only [cmuxRowNoiseBound]
+    push_cast at hf hm ⊢
+    linarith [abs_add_le
+      ((negacyclicMonomial (2 * d' - lStar.val * (d' / d')) * (e_in bStar + e_cmux) +
+        rgswExtNoise bDec ℓ (cmuxTree bDec ℓ v sel C) e0_m e1_m).coeffs zeroD)
+      ((asymModSwitchPhaseError qA qB z_int ct_fold).coeffs zeroD)]
   rw [cmuxRowDecode, cmuxRowSelect]
   change ZMod.modulusSwitch p (((asymModRescale Q (asymModSwitch qA qB ct_fold)).phase z).coeffs
     zeroD) = _
   rw [hms_0, hfold_ph zero1, hidx_eq, coeffs_mapPoly, Int.coe_castRingHom, hmu_lstar, add_assoc,
-    ← Int.cast_add, ← Int.cast_mul, ← Int.cast_add]
-  refine modulusSwitch_scaled_add_eq ((cols bStar).coeffs lStar) _
-    ((Nat.add_le_add_right (Nat.mul_le_mul_left (2 * p) ?_) _).trans_lt hnoise)
-  apply Int.ofNat_le.mp
-  rw [Int.natCast_natAbs]
-  have hf := hfold_bd zeroD
-  have hm := hms_bd zeroD
-  dsimp only [cmuxRowNoiseBound]
-  push_cast at hf hm ⊢
-  linarith [abs_add_le
-    ((negacyclicMonomial (2 * d' - lStar.val * (d' / d')) * (e_in bStar + e_cmux) +
-      rgswExtNoise bDec ℓ (cmuxTree bDec ℓ v sel C) e0_m e1_m).coeffs zeroD)
-    ((asymModSwitchPhaseError qA qB z_int ct_fold).coeffs zeroD)]
+    ← Int.cast_add, ← Int.cast_add,
+    ZMod.modulusSwitch_scale_add_eq hM he (lt_of_eq_of_lt (by ring) hnoise), Int.cast_natCast,
+    ZMod.natCast_zmod_val]
 
 /-- Concrete `RowSelector` instantiation (`cmuxRowSelector`) using `cmuxTree` (`B = 2^v`),
 `rgswExternalProduct` monomial folding, and `asymModSwitch` (`qA, qB`). -/
@@ -712,7 +616,7 @@ private theorem cmuxRowSelector_query_support_valid {m' v Q p bDec ℓ qA qB B_r
 RGSW error `eSamp` (`‖e‖_∞ ≤ B_rgsw`), `Q ≤ 2 ^ (ℓ * bDec)`, and noise threshold
 `2 * p * (B_in + cmuxRowNoiseBound ...) + 2 * (p - 1) * (Q % p) < Q`,
 `cmuxRowSelector` satisfies `RowSelector.CorrectWithNoiseBound B_in`. -/
-theorem cmuxRowSelector_correct (m' v Q p bDec ℓ qA qB B_z B_rgsw B_in : ℕ)
+theorem cmuxRowSelector_correct (m' v Q p bDec ℓ qA qB B_rgsw B_z B_in : ℕ)
     [NeZero Q] [NeZero p] (hQ_dec : Q ≤ 2 ^ (ℓ * bDec)) (hqA : 0 < qA) (hqB : 0 < qB)
     (zSamp eSamp : ProbComp (Negacyclic ℤ (2 ^ m')))
     (hz : ∀ z_int ∈ (ProbComp.eval zSamp).support, ∀ i : Fin (2 ^ m'), |z_int.coeffs i| ≤ B_z)
@@ -731,8 +635,8 @@ theorem cmuxRowSelector_correct (m' v Q p bDec ℓ qA qB B_z B_rgsw B_in : ℕ)
     he0_m he1_m cols C e_in hC hein hnoise
 
 /-- Concrete non-vacuity witness (`d = 2, m_col = 3, d' = 2, r = 1, q = 32, p = 2, Q = 65537`)
-with signed secret `s_int = 1 - X` and `m_col ≠ d`, exercising `dotProduct_query_eq_roundedAnsExpr`,
-`hintRounding_error_le`, and `cmuxRowSelector_correct`. -/
+with signed secret `s_int = 1 - X` and `m_col ≠ d`, exercising
+`dotProduct_query_eq_epochAnswer`, `hintRounding_error_le`, and `cmuxRowSelector_correct`. -/
 private example :
     let s_int : Negacyclic ℤ 2 := Negacyclic.ofCoeffs ![1, -1]
     let D : Fin 2 → Fin 2 → Fin 3 → ZMod 2 := fun b i c => ((b.val + i.val + c.val : ℕ) : ZMod 2)
@@ -744,20 +648,24 @@ private example :
         (A *ᵥ epochSecret (castPoly (q := 32) s_int) 1) c + (e_k c : ZMod 32) +
           ((32 / 2 : ℕ) : ZMod 32) *
             Pi.single (M := fun _ => ZMod 32) (2 : Fin 3) (1 : ZMod 32) c) =
-      roundedAnsExpr 32 2 s_int D H e_k 2 1 b i) ∧
+      epochAnswer 32 2 s_int D H e_k 2 1 b i) ∧
     (∃ η : Fin 2 → Fin 2 → ℤ,
+      (∀ b i, roundAns 1 32 (epochAnswer 32 2 s_int D H e_k 2 1) b i -
+          roundHint 1 32 H b i ⬝ᵥ epochSecret (castPoly (q := 32 / 2 ^ 1) s_int) 1 =
+        ((32 / 2 ^ 1 / 2 : ℕ) : ZMod (32 / 2 ^ 1)) * ((D b i 2).val : ZMod (32 / 2 ^ 1)) +
+          (η b i : ZMod (32 / 2 ^ 1))) ∧
       ∀ b i, |η b i| ≤ hintRoundingNoiseBound 1 1 (∑ t : Fin 2, (s_int.coeffs t).natAbs)) ∧
     (cmuxRowSelector 1 1 65537 2 2 9 16384 8192
       (pure (Negacyclic.ofCoeffs ![1, -1]))
       (pure (Negacyclic.ofCoeffs ![1, -1]))).CorrectWithNoiseBound 0 := by
   intro s_int D A H e_k
   refine ⟨fun b i =>
-      dotProduct_query_eq_roundedAnsExpr 32 2 s_int D A H (fun _ _ _ => rfl) e_k 2 1 b i,
+      dotProduct_query_eq_epochAnswer 32 2 s_int D A H (fun _ _ _ => rfl) e_k 2 1 b i,
     ?_, ?_⟩
-  · obtain ⟨η, _, _, hbd⟩ := hintRounding_error_le (B := 2) (d' := 2) (m_col := 3) (d := 2) (r := 1)
-      (q := 32) (p := 2) (B_De := 1) (by decide) (by decide) s_int D H e_k
+  · obtain ⟨η, hmod, _, hbd⟩ := hintRounding_error_le (B := 2) (d' := 2) (m_col := 3) (d := 2)
+      (r := 1) (q := 32) (p := 2) (B_De := 1) (by decide) (by decide) s_int D H e_k
       (fun b i => by fin_cases b <;> fin_cases i <;> decide) 2 1
-    exact ⟨η, hbd⟩
+    exact ⟨η, hmod, hbd⟩
   · exact cmuxRowSelector_correct 1 1 65537 2 2 9 16384 8192 1 1 0 (by decide) (by decide)
       (by decide) _ _ (fun _ hz i => by
         simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hz
