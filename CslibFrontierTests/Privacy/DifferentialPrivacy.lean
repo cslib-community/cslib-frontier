@@ -89,6 +89,74 @@ example :
   rw [sum_eval_randomizedResponseSurvey_mul_card, hcard]
   norm_num
 
+/-- Deterministic boundary endpoints `p = 0` and `p = 1` are not `(ε, 0)`-private for any `ε`. -/
+example (ε : ℝ) :
+    ¬ DifferentiallyPrivate (fun _ _ => True) (randomizedResponseLaw 0) ε 0 ∧
+    ¬ DifferentiallyPrivate (fun _ _ => True) (randomizedResponseLaw 1) ε 0 := by
+  constructor <;> intro h
+  · have hle := DifferentiallyPrivate.iff_apply_le.mp h (x := true) (y := false) trivial false
+    simp only [randomizedResponseLaw_apply, Bool.false_eq_true, ↓reduceIte,
+      Set.Icc.coe_zero, sub_zero, ENNReal.ofReal_one, ENNReal.ofReal_zero, mul_zero,
+      nonpos_iff_eq_zero, one_ne_zero] at hle
+  · have hle := DifferentiallyPrivate.iff_apply_le.mp h (x := true) (y := false) trivial true
+    simp only [randomizedResponseLaw_apply, Bool.true_eq_false, ↓reduceIte,
+      Set.Icc.coe_one, sub_self, ENNReal.ofReal_one, ENNReal.ofReal_zero, mul_zero,
+      nonpos_iff_eq_zero, one_ne_zero] at hle
+
+/-- Fair-coin randomized response (`p = 1 / 2`) is `(ε, 0)`-private exactly when `0 ≤ ε`. -/
+example (ε : ℝ) :
+    DifferentiallyPrivate (fun _ _ => True)
+      (randomizedResponseLaw ⟨1 / 2, by norm_num, by norm_num⟩) ε 0 ↔ 0 ≤ ε := by
+  rw [differentiallyPrivate_randomizedResponseLaw_iff (by norm_num) (by norm_num)]
+  norm_num
+
+/-- Symmetry below `1 / 2`: `p = 1 / 4` has the same pure privacy parameter `ln 3` as `p = 3 / 4`,
+and its debiased estimator is still unbiased despite negative bias `2p - 1 = -1 / 2`. -/
+example {n : ℕ} (hn : n ≠ 0) (x : Fin n → Bool) :
+    DifferentiallyPrivate (fun _ _ => True)
+      (randomizedResponseLaw ⟨1 / 4, by norm_num, by norm_num⟩) (Real.log 3) 0 ∧
+    ∑ answers, (randomizedResponseSurveyLaw ⟨1 / 4, by norm_num, by norm_num⟩ x answers).toReal *
+        randomizedResponseEstimator ⟨1 / 4, by norm_num, by norm_num⟩ answers =
+      (Finset.univ.filter fun i => x i = true).card / n := by
+  refine ⟨?_, sum_randomizedResponseSurveyLaw_mul_estimator (by norm_num) hn x⟩
+  rw [differentiallyPrivate_randomizedResponseLaw_iff (by norm_num) (by norm_num)]
+  have h : |Real.log ((1 / 4 : ℝ) / (1 - 1 / 4))| = Real.log 3 := by
+    rw [show (1 / 4 : ℝ) / (1 - 1 / 4) = (3 : ℝ)⁻¹ by norm_num, Real.log_inv, abs_neg,
+      abs_of_nonneg (Real.log_nonneg (by norm_num))]
+  exact h.le
+
+/-- Logistic parameterization `p = exp ε / (1 + exp ε)` gives exact `(ε, 0)`-DP for `0 ≤ ε`. -/
+example {ε : ℝ} (hε : 0 ≤ ε) :
+    DifferentiallyPrivate (fun _ _ => True)
+      (randomizedResponseLaw ⟨Real.exp ε / (1 + Real.exp ε),
+        by positivity, (div_le_one (by positivity)).mpr (by linarith)⟩) ε 0 := by
+  have h1 : 0 < Real.exp ε / (1 + Real.exp ε) := by positivity
+  have h2 : Real.exp ε / (1 + Real.exp ε) < 1 := (div_lt_one (by positivity)).mpr (by linarith)
+  rw [differentiallyPrivate_randomizedResponseLaw_iff h1 h2]
+  have hdiv : (Real.exp ε / (1 + Real.exp ε)) / (1 - Real.exp ε / (1 + Real.exp ε)) =
+      Real.exp ε := by
+    have hden : (1 : ℝ) + Real.exp ε ≠ 0 := by positivity
+    rw [show (1 : ℝ) - Real.exp ε / (1 + Real.exp ε) = 1 / (1 + Real.exp ε) by
+      field_simp; ring, div_div_div_cancel_right₀ hden, div_one]
+  rw [hdiv, Real.log_exp, abs_of_nonneg hε]
+
+/-- Vadhan §1.5 linear-bias client: `p = (1 + 1 / 4) / 2` gives `(1, 0)`-DP and
+`√(ln (2 / β) / (2 n)) / (1 / 4)` accuracy under `HammingAdjacent`. -/
+example {n : ℕ} (hn : n ≠ 0) (x : Fin n → Bool) {β : ℝ} (hβ : 0 < β) (hβ2 : β ≤ 2) :
+    DifferentiallyPrivate HammingAdjacent
+      (randomizedResponseSurveyLaw ⟨(1 + (1 / 4 : ℝ)) / 2, by norm_num, by norm_num⟩ (n := n))
+      1 0 ∧
+    (randomizedResponseSurveyLaw ⟨(1 + (1 / 4 : ℝ)) / 2, by norm_num, by norm_num⟩ x).toOuterMeasure
+        {answers | Real.sqrt (Real.log (2 / β) / (2 * n)) / (1 / 4) ≤
+          |randomizedResponseEstimator ⟨(1 + (1 / 4 : ℝ)) / 2, by norm_num, by norm_num⟩ answers -
+            (Finset.univ.filter fun i => x i = true).card / n|} ≤
+      ENNReal.ofReal β :=
+  ⟨by simpa only [show (4 : ℝ) * (1 / 4) = 1 by norm_num] using
+      differentiallyPrivate_randomizedResponseSurveyLaw_half_add_linear (ε := 1 / 4)
+        (by norm_num) (by norm_num) n,
+    randomizedResponseSurveyLaw_half_add_toOuterMeasure_estimator_ge_sqrt (ε := 1 / 4)
+      (by norm_num) (by norm_num) hn x hβ hβ2⟩
+
 /-! ### Hamming adjacency -/
 
 example : HammingAdjacent ![0, 1, 2] ![0, 5, 2] := by
@@ -596,5 +664,45 @@ example :
     (by rw [hlog]; norm_num) fun _ =>
       DifferentiallyPrivate.of_apply_le fun _ _ _ _ => by
         simp only [zero_div, Real.exp_zero, ENNReal.ofReal_one, one_mul, le_rfl]
+
+/-- Concrete regime check for `advancedComposition_sqrt_prod`: two rounds with budgets `δ 0 = 0`
+and `δ 1 = 1 / 2` (and an unprivate mechanism at `history.length ≥ 2`) at `δ' = 1 / 2` yield
+non-trivial failure probability `1 - (1 - 0) (1 - 1 / 2) (1 - 1 / 2) = 3 / 4 < 1`, whereas the
+additive bound `0 + 1 / 2 + 1 / 2 = 1` is vacuous. -/
+example :
+    DifferentiallyPrivate (fun _ _ => True)
+      (adaptiveComposition
+        (fun history =>
+          if history.length = 0 then leakyRR 0 bot_le
+          else if history.length = 1 then leakyRR (1 / 2) (by norm_num)
+          else fun b => PMF.pure (b, b)) 2)
+      (Real.sqrt (4 * Real.log 2) * Real.log 3 + Real.log 3) (ENNReal.ofReal (3 / 4)) := by
+  have h := DifferentiallyPrivate.advancedComposition_sqrt_prod (fun _ _ _ => trivial)
+    (M := fun history =>
+      if history.length = 0 then leakyRR 0 bot_le
+      else if history.length = 1 then leakyRR (1 / 2) (by norm_num)
+      else fun b => PMF.pure (b, b))
+    (ε := Real.log 3) (δ := fun i => if i = 0 then 0 else ENNReal.ofReal (1 / 2))
+    (Real.log_nonneg (by norm_num)) 2
+    (fun history hl => by
+      match hlen : history.length with
+      | 0 => simpa only [hlen, ↓reduceIte] using differentiallyPrivate_leakyRR 0 bot_le
+      | 1 =>
+        have hhalf : ENNReal.ofReal (1 / 2 : ℝ) = 1 / 2 := by
+          rw [ENNReal.ofReal_div_of_pos two_pos, ENNReal.ofReal_one, ENNReal.ofReal_ofNat]
+        simpa only [hlen, Nat.one_ne_zero, ↓reduceIte, hhalf] using
+          differentiallyPrivate_leakyRR (1 / 2) (by norm_num)
+      | _ + 2 => omega)
+    (δ' := 1 / 2) (by norm_num) (by norm_num)
+  refine h.mono (le_of_eq ?_) (le_of_eq ?_)
+  · rw [tanh_log_three_div_two]
+    norm_num
+    ring
+  · rw [Finset.prod_range_succ, Finset.prod_range_one]
+    simp only [↓reduceIte, Nat.one_ne_zero, tsub_zero, one_mul]
+    rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ (by norm_num : (0 : ℝ) ≤ 1 / 2),
+      ← ENNReal.ofReal_mul (by norm_num : (0 : ℝ) ≤ 1 - 1 / 2),
+      ← ENNReal.ofReal_sub _ (by norm_num : (0 : ℝ) ≤ (1 - 1 / 2) * (1 - 1 / 2))]
+    norm_num
 
 end CslibFrontierTests.Privacy.AdvancedComposition

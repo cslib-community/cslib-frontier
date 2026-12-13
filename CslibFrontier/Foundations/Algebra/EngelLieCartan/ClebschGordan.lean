@@ -33,7 +33,7 @@ This module constructs the Leibniz tensor product `V(m) ⊗ V(n)` of standard ir
   `m + n - 2 j` and `m + n - 2 j + 2` yields a nonzero highest-weight vector generating a copy of
   `V(m + n - 2 j)`.
 * Independence of the summands `S j` follows immediately from distinctness of their Casimir
-  eigenvalues `(m + n - 2 j)(m + n - 2 j + 2)` via `sl2Casimir_intertwine` and
+  eigenvalues `(m + n - 2 j)(m + n - 2 j + 2)` via `sl2Casimir_eq_smul_of_stdRep_equiv` and
   `Module.End.eigenspaces_iSupIndep`, and equality with `⊤` follows by summing dimensions.
 -/
 
@@ -158,6 +158,17 @@ private lemma sl2Tensor_comm {m n : ℕ}
   rw [sl2TensorLeft_comm_right A₁ B₂, sl2TensorLeft_comm_right B₁ A₂,
     sl2TensorLeft_sub, sl2TensorRight_sub]
   abel
+
+private lemma sl2Tensor_add_pure {m n : ℕ}
+    (A : Module.End K (Fin (m + 1) → K)) (B : Module.End K (Fin (n + 1) → K))
+    (u : Fin (m + 1) → K) (v : Fin (n + 1) → K) :
+    (sl2TensorLeft (n := n) A + sl2TensorRight (m := m) B)
+      (fun p : Fin (m + 1) × Fin (n + 1) => u p.fst * v p.snd) =
+      fun p => A u p.fst * v p.snd + u p.fst * B v p.snd := by
+  change sl2TensorLeft (n := n) A (fun p => u p.fst * v p.snd) +
+    sl2TensorRight (m := m) B (fun p => u p.fst * v p.snd) = _
+  rw [sl2TensorLeft_pure, sl2TensorRight_pure]
+  rfl
 
 private def sl2TensorStdRep (K : Type u) [Field K] (m n : ℕ) :
     Sl2Rep K (Fin (m + 1) × Fin (n + 1) → K) where
@@ -291,26 +302,12 @@ theorem sl2_clebsch_gordan_decomposition (K : Type u) [Field K] [CharZero K] (m 
       ρ.F (fun p => u p.fst * v p.snd) =
         (fun p => (sl2StdRep K m).F u p.fst * v p.snd + u p.fst * (sl2StdRep K n).F v p.snd) ∧
       ρ.H (fun p => u p.fst * v p.snd) =
-        (fun p => (sl2StdRep K m).H u p.fst * v p.snd + u p.fst * (sl2StdRep K n).H v p.snd) := by
-    intro u v
-    refine ⟨?_, ?_, ?_⟩
-    · change sl2TensorLeft (sl2StdRep K m).E (fun p => u p.fst * v p.snd) +
-        sl2TensorRight (sl2StdRep K n).E (fun p => u p.fst * v p.snd) = _
-      rw [sl2TensorLeft_pure, sl2TensorRight_pure]
-      rfl
-    · change sl2TensorLeft (sl2StdRep K m).F (fun p => u p.fst * v p.snd) +
-        sl2TensorRight (sl2StdRep K n).F (fun p => u p.fst * v p.snd) = _
-      rw [sl2TensorLeft_pure, sl2TensorRight_pure]
-      rfl
-    · change sl2TensorLeft (sl2StdRep K m).H (fun p => u p.fst * v p.snd) +
-        sl2TensorRight (sl2StdRep K n).H (fun p => u p.fst * v p.snd) = _
-      rw [sl2TensorLeft_pure, sl2TensorRight_pure]
-      rfl
+        (fun p => (sl2StdRep K m).H u p.fst * v p.snd + u p.fst * (sl2StdRep K n).H v p.snd) :=
+    fun u v => ⟨sl2Tensor_add_pure .., sl2Tensor_add_pure .., sl2Tensor_add_pure ..⟩
   let wtOf (p : Fin (m + 1) × Fin (n + 1)) : ℤ :=
     ((m : ℤ) - 2 * (p.fst.val : ℤ)) + ((n : ℤ) - 2 * (p.snd.val : ℤ))
   have hH_apply : ∀ (f : Fin (m + 1) × Fin (n + 1) → K) (p : Fin (m + 1) × Fin (n + 1)),
-      ρ.H f p = (wtOf p : K) * f p := by
-    intro f p
+      ρ.H f p = (wtOf p : K) * f p := fun f p => by
     change (sl2StdRep K m).H (fun a => f (a, p.snd)) p.fst +
       (sl2StdRep K n).H (fun b => f (p.fst, b)) p.snd = (wtOf p : K) * f p
     rw [sl2StdRep_H_apply, sl2StdRep_H_apply, ← add_mul, ← Int.cast_add]
@@ -323,14 +320,10 @@ theorem sl2_clebsch_gordan_decomposition (K : Type u) [Field K] [CharZero K] (m 
         wtOf p = (m : ℤ) + (n : ℤ) - 2 * (j.val : ℤ) + 2).card = j.val := by
     intro j
     by_cases hj0 : j.val = 0
-    · rw [hj0]
-      have hemp : ((Finset.univ : Finset (Fin (m + 1) × Fin (n + 1))).filter fun p =>
-          wtOf p = (m : ℤ) + (n : ℤ) - 2 * ((0 : ℕ) : ℤ) + 2) = ∅ := by
-        ext ⟨a, b⟩
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false,
-          wtOf]
-        omega
-      rw [hemp, Finset.card_empty]
+    · rw [hj0, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+      rintro ⟨a, b⟩ _
+      dsimp only [wtOf]
+      omega
     · let j' : Fin (min m n + 1) := ⟨j.val - 1, by omega⟩
       have heq : (m : ℤ) + (n : ℤ) - 2 * (j.val : ℤ) + 2 =
           (m : ℤ) + (n : ℤ) - 2 * (j'.val : ℤ) := by
@@ -349,38 +342,28 @@ theorem sl2_clebsch_gordan_decomposition (K : Type u) [Field K] [CharZero K] (m 
         (∀ x, (φ ((sl2StdRep K (m + n - 2 * j.val)).H x)).val = ρ.H (φ x).val) := by
     intro j
     let wj : ℤ := (m : ℤ) + (n : ℤ) - 2 * (j.val : ℤ)
-    let fE : ρ.weightSpace wj →ₗ[K] ρ.weightSpace (wj + 2) :=
-      { toFun := fun v => ⟨ρ.E v.val, ρ.E_mem_weightSpace v.property⟩
-        map_add' := fun a b => Subtype.ext (map_add _ a.val b.val)
-        map_smul' := fun c a => Subtype.ext (map_smul _ c a.val) }
-    have hker_pos : 0 < Module.finrank K (LinearMap.ker fE) := by
-      have hrn := LinearMap.finrank_range_add_finrank_ker fE
-      have hrg_le : Module.finrank K (LinearMap.range fE) ≤
-          Module.finrank K (ρ.weightSpace (wj + 2)) := Submodule.finrank_le _
+    have hker_pos : 0 < Module.finrank K (LinearMap.ker (ρ.weightShiftE wj)) := by
+      have hrn := LinearMap.finrank_range_add_finrank_ker (ρ.weightShiftE wj)
+      have hrg_le := Submodule.finrank_le (LinearMap.range (ρ.weightShiftE wj))
       have hdom : Module.finrank K (ρ.weightSpace wj) = j.val + 1 :=
         (hwt_dim wj).trans (clebschGordan_weight_card m n j)
       have hcod : Module.finrank K (ρ.weightSpace (wj + 2)) = j.val :=
         (hwt_dim (wj + 2)).trans (hcard_wj2 j)
       omega
-    have hker_nt : Nontrivial (LinearMap.ker fE) :=
+    have : Nontrivial (LinearMap.ker (ρ.weightShiftE wj)) :=
       Module.nontrivial_of_finrank_pos (R := K) hker_pos
-    obtain ⟨⟨v, hv_ker⟩, hv_ne⟩ := exists_ne (0 : LinearMap.ker fE)
-    have hv_val_ne : v.val ≠ 0 := fun h0 => hv_ne (Subtype.ext (Subtype.ext h0))
-    have hv_E : ρ.E v.val = 0 := congrArg Subtype.val hv_ker
+    obtain ⟨⟨v, hv_ker⟩, hv_ne⟩ := exists_ne (0 : LinearMap.ker (ρ.weightShiftE wj))
     have hv_H : ρ.H v.val = ((m + n - 2 * j.val : ℕ) : K) • v.val := by
-      have hmem : v.val ∈ LinearMap.ker (ρ.H - (wj : K) • LinearMap.id) := v.property
-      rw [LinearMap.mem_ker, LinearMap.sub_apply, LinearMap.smul_apply,
-        LinearMap.id_apply] at hmem
-      have h1 := sub_eq_zero.mp hmem
+      have h1 := (Sl2Rep.mem_weightSpace_iff ρ wj v.val).mp v.property
       have hcast : (wj : K) = ((m + n - 2 * j.val : ℕ) : K) := by
-        have hle : 2 * j.val ≤ m + n := by omega
-        have heq : wj = ((m + n - 2 * j.val : ℕ) : ℤ) := by
+        have hwj_eq : wj = ((m + n - 2 * j.val : ℕ) : ℤ) := by
           dsimp only [wj]
           omega
-        rw [heq, Int.cast_natCast]
+        rw [hwj_eq, Int.cast_natCast]
       rwa [hcast] at h1
     obtain ⟨d, W, φ, hd_eq, _, hW_sub, hEφ, hFφ, hHφ⟩ :=
-      sl2_subrep_of_highest_weight_vector ρ hv_val_ne hv_H hv_E
+      sl2_subrep_of_highest_weight_vector ρ (fun h0 => hv_ne (Subtype.ext (Subtype.ext h0))) hv_H
+        (congrArg Subtype.val hv_ker)
     have hd_nat : m + n - 2 * j.val = d := Nat.cast_injective hd_eq
     subst hd_nat
     exact ⟨W, φ, hW_sub, hEφ, hFφ, hHφ⟩
@@ -388,31 +371,15 @@ theorem sl2_clebsch_gordan_decomposition (K : Type u) [Field K] [CharZero K] (m 
   -- Separate the summands by distinct Casimir eigenvalues and conclude `⨆ S = ⊤` by dimension.
   let casVal (j : Fin (min m n + 1)) : K :=
     (((m + n - 2 * j.val) * (m + n - 2 * j.val + 2) : ℕ) : K)
-  have hcas_inj : Function.Injective casVal := by
-    intro i j hij
+  have hcas_inj : Function.Injective casVal := fun i j hij => by
     have hnat : (m + n - 2 * i.val) * (m + n - 2 * i.val + 2) =
         (m + n - 2 * j.val) * (m + n - 2 * j.val + 2) := Nat.cast_injective hij
-    have ha_eq : m + n - 2 * i.val = m + n - 2 * j.val := by
-      by_contra hne
-      rcases lt_or_gt_of_ne hne with hlt | hgt
-      · have hmul : (m + n - 2 * i.val) * (m + n - 2 * i.val + 2) <
-            (m + n - 2 * j.val) * (m + n - 2 * j.val + 2) := by nlinarith
-        omega
-      · have hmul : (m + n - 2 * j.val) * (m + n - 2 * j.val + 2) <
-            (m + n - 2 * i.val) * (m + n - 2 * i.val + 2) := by nlinarith
-        omega
+    have ha_eq : m + n - 2 * i.val = m + n - 2 * j.val := by nlinarith
     exact Fin.ext (by omega)
   have hS_cas : ∀ j : Fin (min m n + 1),
-      S j ≤ Module.End.eigenspace (sl2Casimir ρ) (casVal j) := by
-    intro j w hw
-    rw [Module.End.mem_eigenspace_iff]
-    obtain ⟨x, hx⟩ := (φ j).surjective ⟨w, hw⟩
-    have hxw : (φ j x).val = w := congrArg Subtype.val hx
-    let emb : (Fin (m + n - 2 * j.val + 1) → K) →ₗ[K] (Fin (m + 1) × Fin (n + 1) → K) :=
-      (S j).subtype.comp (φ j).toLinearMap
-    rw [← hxw]
-    change sl2Casimir ρ (emb x) = casVal j • emb x
-    rw [sl2Casimir_intertwine emb (hφE j) (hφF j) (hφH j) x, sl2Casimir_stdRep, map_smul]
+      S j ≤ Module.End.eigenspace (sl2Casimir ρ) (casVal j) := fun j _ hw =>
+    Module.End.mem_eigenspace_iff.mpr
+      (sl2Casimir_eq_smul_of_stdRep_equiv (φ j) (hφE j) (hφF j) (hφH j) hw)
   have hS_indep : iSupIndep S :=
     ((Module.End.eigenspaces_iSupIndep (sl2Casimir ρ)).comp hcas_inj).mono hS_cas
   have hdim_sum := clebschGordan_dim_sum m n
@@ -423,11 +390,8 @@ theorem sl2_clebsch_gordan_decomposition (K : Type u) [Field K] [CharZero K] (m 
     refine Finset.sum_congr rfl fun j _ => ?_
     rw [← (φ j).finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
   refine ⟨ρ, S, hleibniz, hwt_dim, hsup_top, fun j => ?_, hdim_sum⟩
-  refine ⟨hS_sub j, ?_, φ j, hφE j, hφF j, hφH j⟩
-  have hdisj : Disjoint (S j) (⨆ i ∈ Finset.univ.erase j, S i) :=
-    hS_indep.disjoint_biSup (Finset.notMem_erase j Finset.univ)
-  refine Disjoint.mono_right ?_ hdisj
-  refine iSup_le fun i => ?_
+  refine ⟨hS_sub j, (hS_indep.disjoint_biSup (Finset.notMem_erase j Finset.univ)).mono_right
+    (iSup_le fun i => ?_), φ j, hφE j, hφF j, hφH j⟩
   by_cases hij : i = j
   · simp [hij]
   · rw [ite_eq_right hij]

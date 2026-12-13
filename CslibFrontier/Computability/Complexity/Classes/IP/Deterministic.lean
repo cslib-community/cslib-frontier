@@ -96,9 +96,9 @@ theorem exists_queryBounds_of_mem_dIP {A : Set α} (h : A ∈ dIP enc) :
       IsInteractiveProof (fun a => OracleComp.interpret ProbOracleComp.query (verifier a)) A 1 0 ∧
       ∃ c d : ℕ, ∀ a,
         (OracleComp.interpret ProbOracleComp.query (verifier a) :
-          WordOracleComp Unit Bool).IsQueryBounded (c * ((enc a).length + 1) ^ d) ∧
+          FunctionOracleComp Unit Bool).IsQueryBounded (c * ((enc a).length + 1) ^ d) ∧
         (OracleComp.interpret ProbOracleComp.query (verifier a) :
-          WordOracleComp Unit Bool).QueriesSatisfy fun message =>
+          FunctionOracleComp Unit Bool).QueriesSatisfy fun message =>
             message.2.length ≤ c * ((enc a).length + 1) ^ d := by
   obtain ⟨verifier, hV, hproof⟩ := h
   exact ⟨verifier, hV, hproof, hV.query_bounds⟩

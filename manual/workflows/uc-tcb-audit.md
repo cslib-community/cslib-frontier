@@ -329,7 +329,7 @@ Before relying on a UC theorem for an implemented protocol, verify these seven b
    unary-output polynomial-time `cap : EnvParam → ℕ` (`ComputableInPolyTime cap encEnvParam
    encUnary`, i.e., a polynomially bounded value) on reachable encoded replies. `AdversaryCap`
    applies `ReplyCap` to `liftAdversary (A k set)` across the whole `execSpec` (`party`
-   pass-through and adversary `control`), quantified universally over all external stateful word
+   pass-through and adversary `control`), quantified universally over all external stateful function
    oracles on `WordInterface.exec party net`. `Computational.ProtocolCap` and `PKEReplyFit` apply to
    `absorbAdversary C A Z` (`Computational.ProtocolCap` caps routed protocol replies, such as real `sigProtocol` replies under `sigSource`; `PKEReplyFit` conjoins
    two separate `ReplyCap` existentials covering real `pkeProtocol` and ideal `fpke`/`pkeSim`

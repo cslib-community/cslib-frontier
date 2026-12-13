@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.HPV.BlockTrajectory
 public import CslibFrontier.Foundations.Data.Nat.LogStar
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -450,6 +451,20 @@ def scheduleMultiPushdownGraph {k q : ℕ} (σ : Schedule k q) :
   nonCrossing := scheduleMultiPushdownGraph_nonCrossing σ
   inDeg_le_one := scheduleMultiPushdownGraph_inDeg_le_one σ
 
+/-- Layer-by-layer edge characterization of `scheduleMultiPushdownGraph σ`: layer `0` is the
+control spine `u + 1 = v`, and non-zero layers `1 + 2 * ℓ` and `2 + 2 * ℓ` carry the
+non-adjacent right- (`η = 0`) and left- (`η = 2`) excursion `prevSlot` return edges on work
+tape `ℓ`. -/
+theorem scheduleMultiPushdownGraph_edge_iff {k q : ℕ} (σ : Schedule k q)
+    (a : Fin (2 * k + 1)) (u v : Fin q) :
+    (scheduleMultiPushdownGraph σ).edge a u v ↔
+      if _h0 : a.val = 0 then u.val + 1 = v.val
+      else
+        let ℓ : Fin k := ⟨(a.val - 1) / 2, by have := a.isLt; omega⟩
+        let η : Fin 3 := if (a.val - 1) % 2 = 0 then ⟨0, by decide⟩ else ⟨2, by decide⟩
+        u.val + 1 < v.val ∧ ∃ η', prevSlot σ v ℓ η = some (u, η') :=
+  Iff.rfl
+
 /-- Every spine edge `(u, u + 1)` is an edge of `scheduleMultiPushdownGraph σ`. -/
 theorem scheduleMultiPushdownGraph_adj_of_succ {k q : ℕ} (σ : Schedule k q)
     {u v : Fin q} (h : u.val + 1 = v.val) :
@@ -487,6 +502,26 @@ theorem scheduleMultiPushdownGraph_adj_of_prevSlot {k q : ℕ} (σ : Schedule k 
       convert hprev using 2
       exact Fin.ext hdiv
 
+/-- Exact adjacency characterization of `scheduleMultiPushdownGraph σ`: an edge `(u, v)` is
+present if and only if it is a control spine step `u + 1 = v` or an HPV window dependency
+`prevSlot σ v ℓ η = some (u, η')`. -/
+theorem scheduleMultiPushdownGraph_adj_iff {k q : ℕ} (σ : Schedule k q)
+    (u v : Fin q) :
+    (scheduleMultiPushdownGraph σ).Adj u v ↔
+      u.val + 1 = v.val ∨
+        ∃ (ℓ : Fin k) (η η' : Fin 3), prevSlot σ v ℓ η = some (u, η') := by
+  constructor
+  · rintro ⟨a, ha⟩
+    by_cases ha0 : a.val = 0
+    · left
+      simpa only [scheduleMultiPushdownGraph, scheduleEdge, ha0, ↓reduceDIte] using ha
+    · simp only [scheduleMultiPushdownGraph, scheduleEdge, ha0, ↓reduceDIte] at ha
+      obtain ⟨-, η', hprev⟩ := ha
+      exact Or.inr ⟨_, _, η', hprev⟩
+  · rintro (h | ⟨ℓ, η, η', hprev⟩)
+    · exact scheduleMultiPushdownGraph_adj_of_succ σ h
+    · exact scheduleMultiPushdownGraph_adj_of_prevSlot σ hprev
+
 /-! ### Part 3: `J`-avoiding ancestor cones and the PPST Segregator Theorem -/
 
 /-- The `J`-avoiding ancestor cone of `v` in `G`: `v` together with every `u ∉ J` that can reach
@@ -498,7 +533,10 @@ noncomputable def ancestorsAvoiding {r N : ℕ} (G : MultiPushdownGraph r N)
     if _h : u.val < v.val then ancestorsAvoiding G J u else ∅)
 termination_by v.val
 
-private theorem mem_ancestorsAvoiding_iff {r N : ℕ} (G : MultiPushdownGraph r N)
+/-- Defining membership recurrence for `ancestorsAvoiding G J v`: `u` lies in the `J`-avoiding
+ancestor cone of `v` if and only if `u = v` or `u` lies in the `J`-avoiding ancestor cone of some
+direct predecessor `w ∉ J` of `v`. -/
+theorem mem_ancestorsAvoiding_iff {r N : ℕ} (G : MultiPushdownGraph r N)
     (J : Finset (Fin N)) (u v : Fin N) :
     u ∈ ancestorsAvoiding G J v ↔
       u = v ∨ ∃ w : Fin N, G.Adj w v ∧ w ∉ J ∧ u ∈ ancestorsAvoiding G J w := by
@@ -686,23 +724,6 @@ private theorem card_reachable_blocks_le {M D : ℕ} (R : Fin M → Fin M → Pr
         have h1 : 1 ≤ (D + 1) ^ (l - 1) := Nat.one_le_pow _ _ (Nat.succ_pos D)
         omega
 
-private lemma card_fiber_div_le (N s : ℕ) (hs : 0 < s) (q : ℕ) :
-    #(univ.filter fun v : Fin N => v.val / s = q) ≤ s := by
-  classical
-  have hinj : Set.InjOn (fun v : Fin N => (⟨v.val % s, Nat.mod_lt v.val hs⟩ : Fin s))
-      (univ.filter fun v : Fin N => v.val / s = q : Set (Fin N)) := by
-    intro v₁ h₁ v₂ h₂ hmod
-    have hq₁ : v₁.val / s = q := (mem_filter.mp h₁).2
-    have hq₂ : v₂.val / s = q := (mem_filter.mp h₂).2
-    have hm : v₁.val % s = v₂.val % s := by simpa only using congrArg Fin.val hmod
-    have hd₁ := Nat.div_add_mod v₁.val s
-    have hd₂ := Nat.div_add_mod v₂.val s
-    rw [hq₁] at hd₁
-    rw [hq₂] at hd₂
-    exact Fin.ext (by omega)
-  rw [← card_image_of_injOn hinj]
-  exact (card_le_univ _).trans (by rw [Fintype.card_fin])
-
 private def condensedAdj {r N : ℕ} (G : MultiPushdownGraph r N) (m s : ℕ)
     (p q : Fin m) : Prop :=
   p < q ∧ ∃ u v : Fin N, u.val / s = p.val ∧ v.val / s = q.val ∧ G.Adj u v
@@ -857,7 +878,7 @@ private lemma card_ancestorsAvoiding_block_bound {r N m₀ m₁ s₀ s₁ D : �
   have h1 : #(ancestorsAvoiding G J u) ≤ #S_blk * s₀ := by
     refine (card_le_card hanc_sub).trans (card_biUnion_le.trans ?_)
     calc ∑ q ∈ S_blk, #(univ.filter fun w : Fin N => w.val / s₀ = q.val)
-        ≤ ∑ _q ∈ S_blk, s₀ := sum_le_sum fun q _ => card_fiber_div_le N s₀ hs₀ q.val
+        ≤ ∑ _q ∈ S_blk, s₀ := sum_le_sum fun q _ => Fin.card_filter_div_eq_le hs₀ q.val
       _ = #S_blk * s₀ := by simp
   exact h1.trans (Nat.mul_le_mul_right _
     (hS_card.trans (Nat.pow_le_pow_right (Nat.succ_pos D) (hlev_lt b₀).le)))
@@ -922,7 +943,7 @@ private theorem exists_segregator_multiPushdown {r N t : ℕ} (hr : 1 ≤ r) (hN
     have hle : #J₂ ≤ #highBlks * s iStar.val :=
       (card_le_card hJ₂_sub).trans (card_biUnion_le.trans
         ((sum_le_sum fun q _ =>
-          card_fiber_div_le N (s iStar.val) (hs_pos _) q.val).trans (by simp)))
+          Fin.card_filter_div_eq_le (hs_pos _) q.val).trans (by simp)))
     have hJ₂_mul : #J₂ * t * (4 * r) ≤ N * (4 * r) := calc
       #J₂ * t * (4 * r) = #J₂ * D := by dsimp only [D]; ring
       _ ≤ (#highBlks * D) * s iStar.val :=

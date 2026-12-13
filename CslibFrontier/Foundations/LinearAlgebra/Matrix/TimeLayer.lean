@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.StrictUpperTriangular
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # Time layers and terminal rewards
@@ -130,7 +129,7 @@ theorem pow_mulVec_mem_Icc [Fintype V] [DecidableEq V]
   | zero => simpa using he
   | succ t ih =>
     rw [pow_succ', ← mulVec_mulVec]
-    exact ⟨mulVec_nonneg hP0 ih.1, mulVec_le_one hP0 hP1 ih.2⟩
+    exact ⟨Cslib.ForMathlib.Matrix.mulVec_nonneg hP0 ih.1, mulVec_le_one hP0 hP1 ih.2⟩
 
 /-- The actual remaining-time potential lies in `[0,1]` at every clocked state. -/
 theorem timeLayerPotential_mem_Icc [Fintype V] [DecidableEq V]

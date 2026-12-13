@@ -20,7 +20,6 @@ public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Algebra.Ring.BooleanRing
 import CslibFrontier.Computability.Circuit.Simulation
 import Mathlib.Algebra.Order.Floor.Div
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import CslibFrontier.Tactic.LRATTauto
 
@@ -56,10 +55,10 @@ variable {n M k : ℕ} {f : BooleanFunction n}
   {g | ∃ (q : ℕ) (T : Finset (Fin n)),
     T.Nonempty ∧ (∀ j ∈ T, j.val / s = q) ∧ g = fun x => ∑ j ∈ T, x j}
 
-/-- Section-peer pairs `(u, (r₁, r₂))` having at least one paired `ZhegCol`. -/
+/-- Section-peer triples `(sec, row₁, row₂)` having at least one paired `ZhegCol`. -/
 @[expose] def zhegPairIdx (d : PaddedDecomp f M k) (s p : ℕ) :
     Finset (SectionPeer (2 * M)) :=
-  ((range ((2 * M) ⌈/⌉ p)).product univ).filter fun up =>
+  (sectionPeerFinset (2 * M) p).filter fun up =>
     (pairedCols (hasZhegCol d s) p up.sec up.row₁ up.row₂).Nonempty
 
 /-- Rows `r` having at least one odd-leftover `ZhegCol`. -/
@@ -118,22 +117,21 @@ private theorem synth_row_in_stage (d : PaddedDecomp f M k) {s p : ℕ} (hs : 0 
       tauto
     · obtain ⟨r', hr', rfl⟩ := mem_map.mp h2
       have hne := (mem_filter.mp hr').2
-      let up : ℕ × (Fin (2 * M) × Fin (2 * M)) := (r.val / p, (min r r', max r r'))
+      let up : SectionPeer (2 * M) := ⟨r.val / p, min r r', max r r'⟩
       have hup_mem : up ∈ zhegPairIdx d s p :=
-        mem_filter.mpr ⟨mem_product.mpr ⟨mem_range.mpr (div_lt_ceilDiv r.isLt hp),
-          mem_univ _⟩, hne⟩
+        mem_filter.mpr ⟨mem_sectionPeerFinset.mpr (div_lt_ceilDiv r.isLt hp), hne⟩
       have hmin_le : ((min r r').val / 2) / s ≤ q₀ := by
         rw [← hr_stage]
         exact Nat.div_le_div_right (Nat.div_le_div_right (min_le_left r r'))
       rcases lt_or_eq_of_le hmin_le with hlt_q | heq_q
       · have hp_mem : zhegPartVal d s p r (peerEmb M r') ∈
             {g | ∃ up ∈ zhegPairIdx d s p,
-              (up.2.1.val / 2) / s < q₀ ∧ g = zhegPairVal d s p up} :=
+              (up.row₁.val / 2) / s < q₀ ∧ g = zhegPairVal d s p up} :=
           ⟨up, hup_mem, hlt_q, rfl⟩
         simp only [midSet, stageSet, Set.mem_union]
         tauto
       · have hp_mem : zhegPartVal d s p r (peerEmb M r') ∈
-            ⋃ up ∈ (zhegPairIdx d s p).filter (fun up => (up.2.1.val / 2) / s = q₀),
+            ⋃ up ∈ (zhegPairIdx d s p).filter (fun up => (up.row₁.val / 2) / s = q₀),
               {zhegPairVal d s p up} :=
           Set.mem_biUnion (mem_filter.mpr ⟨hup_mem, heq_q⟩) rfl
         simp only [midSet, Set.mem_union]
@@ -301,10 +299,10 @@ theorem synth_stage_step (d : PaddedDecomp f M k) {s p : ℕ} (hs : 0 < s) (hp :
       simp only [stageSet, Set.mem_union]
       tauto
   -- Substep A1: Paired sums first needed at stage `q₀`.
-  let pairQ := (zhegPairIdx d s p).filter fun up => (up.2.1.val / 2) / s = q₀
-  have hpair_one (up : ℕ × (Fin (2 * M) × Fin (2 * M))) (hup : up ∈ pairQ) :
+  let pairQ := (zhegPairIdx d s p).filter fun up => (up.row₁.val / 2) / s = q₀
+  have hpair_one (up : SectionPeer (2 * M)) (hup : up ∈ pairQ) :
       CostSynthesis interpretation andCost (stageSet d s p q₀) {zhegPairVal d s p up}
-        (#(pairedCols (hasZhegCol d s) p up.1 up.2.1 up.2.2) - 1) 0 := by
+        (#(pairedCols (hasZhegCol d s) p up.sec up.row₁ up.row₂) - 1) 0 := by
     obtain ⟨hup_idx, hup_q⟩ := mem_filter.mp hup
     refine nonempty_sum_of_mem (G := Bool) (I := interpretation) (w := andCost) (addOp := Op.xor)
       rfl (fun _ => rfl) rfl _ (mem_filter.mp hup_idx).2 (zhegColVal d) fun c hc => ?_
@@ -313,10 +311,10 @@ theorem synth_stage_step (d : PaddedDecomp f M k) {s p : ℕ} (hs : 0 < s) (hp :
     | inl _ => trivial
     | inr cg =>
       have hc₁ := (mem_pairedCols_imp hc).2.2.2.1
-      have hlt : cg.1.val < (up.2.1.val / 2) / s := (of_decide_eq_true hc₁).1
+      have hlt : cg.1.val < (up.row₁.val / 2) / s := (of_decide_eq_true hc₁).1
       omega
   have hpairs := CostSynthesis.biUnion pairQ (fun up => {zhegPairVal d s p up})
-    (fun up => #(pairedCols (hasZhegCol d s) p up.1 up.2.1 up.2.2) - 1) (fun _ => 0) hpair_one
+    (fun up => #(pairedCols (hasZhegCol d s) p up.sec up.row₁ up.row₂) - 1) (fun _ => 0) hpair_one
   -- Substep A2: Odd sums at stage `q₀`.
   let oddQ := (zhegOddIdx d s p).filter fun r => (r.val / 2) / s = q₀
   have hodd_one (r : Fin (2 * M)) (hr : r ∈ oddQ) :
@@ -335,7 +333,7 @@ theorem synth_stage_step (d : PaddedDecomp f M k) {s p : ℕ} (hs : 0 < s) (hp :
   have hodds := CostSynthesis.biUnion oddQ (fun r => {zhegOddVal d s p r})
     (fun r => #(oddCols (hasZhegCol d s) p r) - 1) (fun _ => 0) hodd_one
   have hmid : CostSynthesis interpretation andCost (stageSet d s p q₀) (midSet d s p q₀)
-      ((∑ up ∈ pairQ, (#(pairedCols (hasZhegCol d s) p up.1 up.2.1 up.2.2) - 1)) +
+      ((∑ up ∈ pairQ, (#(pairedCols (hasZhegCol d s) p up.sec up.row₁ up.row₂) - 1)) +
         (∑ r ∈ oddQ, (#(oddCols (hasZhegCol d s) p r) - 1))) 0 := by
     have h := ((CostSynthesis.of_subset Set.Subset.rfl).union hpairs).union hodds
     exact h.mono Set.Subset.rfl Set.Subset.rfl (by omega) (by simp)
@@ -395,11 +393,11 @@ theorem synth_stage_step (d : PaddedDecomp f M k) {s p : ℕ} (hs : 0 < s) (hp :
   · rcases Nat.lt_succ_iff_lt_or_eq.mp hq with hlt | heq
     · have h_old : zhegPairVal d s p up ∈
           {g | ∃ up' ∈ zhegPairIdx d s p,
-            (up'.2.1.val / 2) / s < q₀ ∧ g = zhegPairVal d s p up'} :=
+            (up'.row₁.val / 2) / s < q₀ ∧ g = zhegPairVal d s p up'} :=
         ⟨up, hup, hlt, rfl⟩
       simp only [midSet, stageSet, Set.mem_union]; tauto
     · have h_new : zhegPairVal d s p up ∈
-          ⋃ up' ∈ (zhegPairIdx d s p).filter (fun up' => (up'.2.1.val / 2) / s = q₀),
+          ⋃ up' ∈ (zhegPairIdx d s p).filter (fun up' => (up'.row₁.val / 2) / s = q₀),
             {zhegPairVal d s p up'} :=
         Set.mem_biUnion (mem_filter.mpr ⟨hup, heq⟩) rfl
       simp only [midSet, Set.mem_union]; tauto

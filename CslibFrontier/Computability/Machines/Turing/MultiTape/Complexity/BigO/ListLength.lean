@@ -30,6 +30,8 @@ entries of an `encList`-encoded word in one pass (`frameCountT_run_encList`), co
 
 ## Main results
 
+* `Turing.MultiTapeTM.ComputableInO.frameCountT_run_frame`: single-frame stepping equation for
+  `frameCountT`.
 * `Turing.MultiTapeTM.ComputableInO.listLengthUnary`: linear time and charged space for
   `List.length` from `encList enc` to `encUnary`.
 * `Turing.MultiTapeTM.ComputableInO.listLengthBin`: linear time and charged space for
@@ -43,6 +45,7 @@ public section
 namespace Turing.MultiTapeTM.ComputableInO
 
 /-- Transducer counting framed entries of an `encList` word (outputting `encUnary l.length`). -/
+@[expose]
 def frameCountT : Transducer Bool Bool where
   q₀ := false
   step
@@ -53,7 +56,9 @@ def frameCountT : Transducer Bool Bool where
   length_step_le q b := by cases q <;> cases b <;> simp
   length_final_le _ := by simp
 
-private lemma frameCountT_run_frame (w rest : List Bool) :
+/-- Running `frameCountT` across a single delimited word emits `true` before continuing on
+`rest`. -/
+theorem frameCountT_run_frame (w rest : List Bool) :
     frameCountT.run false (delimit w ++ rest) = true :: frameCountT.run false rest := by
   induction w with
   | nil => rfl

@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Problems.USTCON
 public import CslibFrontier.Computability.USTCON.Reader.Defs
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest
@@ -43,7 +44,7 @@ over a slot of `t`, which is reachability of `t` by
 * [O. Reingold, *Undirected connectivity in log-space*][Reingold2008]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.USTCON.Reader
 
@@ -52,7 +53,7 @@ open Cslib.RotationMap Cslib.Reachability.Reingold Cslib.Complexity
 /-! ### The step of the slot graph -/
 
 /-- The slots of `Fin n × Fin n` as pairs of numbers. -/
-def slotVal {n : ℕ} (v : Fin n × Fin n) : ℕ × ℕ :=
+@[expose] def slotVal {n : ℕ} (v : Fin n × Fin n) : ℕ × ℕ :=
   ((v.1 : ℕ), (v.2 : ℕ))
 
 /-- **The step of the slot graph on pairs of numbers**: given the entry of the adjacency matrix at
@@ -86,15 +87,15 @@ theorem slotRotN_val (I : USTCONInstance) (v : Fin I.n × Fin I.n) (b : Label) :
 variable (I : USTCONInstance)
 
 /-- `q'` is reached from `q` on the encoding of `I`, without output. -/
-def Reaches (q q' : State) : Prop :=
+private def Reaches (q q' : State) : Prop :=
   ∀ o, ∃ k, machine.runFrom I.encode ⟨q, o⟩ k = ⟨q', o⟩
 
 variable {I}
 
-theorem Reaches.refl (q : State) : Reaches I q q :=
+private theorem Reaches.refl (q : State) : Reaches I q q :=
   fun _ ↦ ⟨0, rfl⟩
 
-theorem Reaches.trans {q₁ q₂ q₃ : State} (h₁ : Reaches I q₁ q₂) (h₂ : Reaches I q₂ q₃) :
+private theorem Reaches.trans {q₁ q₂ q₃ : State} (h₁ : Reaches I q₁ q₂) (h₂ : Reaches I q₂ q₃) :
     Reaches I q₁ q₃ := fun o ↦
   let ⟨k₁, hk₁⟩ := h₁ o
   let ⟨k₂, hk₂⟩ := h₂ o
@@ -116,32 +117,10 @@ private theorem reaches_iterate (f : ℕ → State) (m : ℕ) (h : ∀ i < m, Re
   | zero => exact .refl _
   | succ m ih => exact (ih fun i hi ↦ h i (by omega)).trans (h m (by omega))
 
-/-- The bit read at an address. -/
-theorem readBit_of_addr {q : State} {A : ℕ} (h : addr q = some A) :
-    machine.readBit I.encode q = I.encode.getD A false := by
-  simp [Turing.ReadMachine.readBit, machine, h]
-
-/-- No bit is read without an address. -/
-theorem readBit_of_addr_none {q : State} (h : addr q = none) :
-    machine.readBit I.encode q = false := by
-  simp [Turing.ReadMachine.readBit, machine, h]
-
 /-! ### The header -/
 
-/-- The state after the header: the number of vertices, the source and the target are counted,
-and the halvings start from the depth `524` and the walk length `136240`. -/
-def headerState (I : USTCONInstance) : State :=
-  { init with
-    ctl := .size
-    n := I.n
-    s := I.s
-    t := I.t
-    cnt := I.n
-    depth := 524
-    len := 136240 }
-
 /-- **The header**: the machine counts the number of vertices, the source and the target. -/
-private theorem reaches_header : Reaches I init (headerState I) := by
+private theorem reaches_header : Reaches I init (headerState I.n I.s I.t) := by
   -- the number of vertices
   have h₁ : Reaches I init { init with ctl := .hdrS, n := I.n } := by
     refine (reaches_iterate (fun i ↦ { init with cnt := i }) I.n
@@ -160,7 +139,7 @@ private theorem reaches_header : Reaches I init (headerState I) := by
     · rw [readBit_of_addr (A := I.n + 1 + I.s) rfl, USTCONInstance.getD_encode_s _ le_rfl]
       simp [step, init]
   -- the target
-  have h₃ : Reaches I { init with ctl := .hdrT, n := I.n, s := I.s } (headerState I) := by
+  have h₃ : Reaches I { init with ctl := .hdrT, n := I.n, s := I.s } (headerState I.n I.s I.t) := by
     refine (reaches_iterate (fun i ↦ { init with ctl := .hdrT, n := I.n, s := I.s, cnt := i })
       I.t fun i hi ↦ .single (by simp) ?_) |>.trans (.single (by simp) ?_)
     · rw [readBit_of_addr (A := I.n + 1 + I.s + 1 + i) rfl, USTCONInstance.getD_encode_t _ hi.le]
@@ -170,26 +149,27 @@ private theorem reaches_header : Reaches I init (headerState I) := by
       simp [step, init, headerState]
   exact h₁.trans (h₂.trans h₃)
 
-/-- **The halvings**: halving `m` until it vanishes adds `16` to the depth and `4168` to the walk
-length for each of its binary digits. -/
+/-- **The halvings**: halving `m` until it vanishes adds `depthStep` (`16`) to the depth and
+`walkLengthStep` (`4168`) to the walk length for each of its binary digits. -/
 private theorem reaches_size (q : State) (m d l : ℕ) :
     Reaches I { q with ctl := .size, cnt := m, depth := d, len := l }
       { q with
         ctl := .start
         cnt := 0
         c := 0
-        depth := d + 16 * Nat.size m
-        len := l + 4168 * Nat.size m } := by
+        depth := d + depthStep * Nat.size m
+        len := l + walkLengthStep * Nat.size m } := by
   induction m using Nat.strong_induction_on generalizing d l with
   | _ m ih =>
     rcases Nat.eq_zero_or_pos m with rfl | hm
     · exact .single (by simp) (by simp [step])
     · refine (Reaches.single
-        (q' := { q with ctl := .size, cnt := m / 2, depth := d + 16, len := l + 4168 })
+        (q' := { q with
+          ctl := .size, cnt := m / 2, depth := d + depthStep, len := l + walkLengthStep })
         (by simp) (by simp [step, hm.ne'])).trans ?_
       simpa only [← Nat.size_div_two_add_one hm.ne', mul_add, mul_one, ← add_assoc,
-        add_right_comm d _ 16, add_right_comm l _ 4168] using
-        ih (m / 2) (Nat.div_lt_self hm (by norm_num)) (d + 16) (l + 4168)
+        add_right_comm d _ depthStep, add_right_comm l _ walkLengthStep] using
+        ih (m / 2) (Nat.div_lt_self hm (by norm_num)) (d + depthStep) (l + walkLengthStep)
 
 /-! ### Evaluating the rotation map -/
 
@@ -203,12 +183,6 @@ private theorem exists_iterate_eq_forall_not {α : Type*} (f : α → α) (P : �
   refine ⟨k, ?_, hmin⟩
   rw [← hN, show N = (N - k) + k by omega, Function.iterate_add_apply,
     Function.iterate_fixed (hfix _ hk)]
-
-/-- The evaluation stays put when no frame is left. -/
-private theorem reingoldEvalStep_of_frames_eq_nil {V : Type*} (base' : V × Label → V × Label)
-    (s : ReingoldEvalState V Label) (h : s.frames = []) :
-    reingoldEvalStep base baseEquiv base' s = s := by
-  obtain ⟨v, _ | ⟨b, l⟩, frames⟩ := s <;> subst h <;> rfl
 
 variable (I) in
 /-- The step of the slot graph of the instance on pairs of numbers, reading the adjacency matrix
@@ -240,7 +214,7 @@ private theorem reaches_eval (q : State) (hc : q.ctl = .eval) (hn : q.n = I.n) (
   set s₀ : ReingoldEvalState (Fin I.n × Fin I.n) Label := ⟨(x.toList).1, (x.toList).2, [(.zig₀, a)]⟩
   obtain ⟨N, hN⟩ := exists_iterate_reingoldEvalStep base baseEquiv (input I.graph) hm x a []
   obtain ⟨k, hk, hlt⟩ := exists_iterate_eq_forall_not f (fun s ↦ s.frames = [])
-    (fun s hs ↦ reingoldEvalStep_of_frames_eq_nil _ s hs) hN rfl
+    (fun s hs ↦ reingoldEvalStep_of_frames_eq_nil base baseEquiv _ s hs) hN rfl
   have hq : q = { q with ev := (f^[0] s₀).mapVertex slotVal } := by
     rw [Function.iterate_zero_apply, ← hev]
   rw [hq, ← hk]
@@ -265,7 +239,7 @@ private theorem reaches_eval (q : State) (hc : q.ctl = .eval) (hn : q.n = I.n) (
 variable (I) in
 /-- The walk in the `m`-th graph of Reingold's transformation of the instance from `x` along the
 labels of the digits of `w`, for `j` steps. -/
-def walkFrom {m : ℕ} :
+private def walkFrom {m : ℕ} :
     IteratedProd (Fin I.n × Fin I.n) Label m → ℕ → ℕ → IteratedProd (Fin I.n × Fin I.n) Label m
   | x, _, 0 => x
   | x, w, j + 1 =>
@@ -378,7 +352,7 @@ private theorem reaches_start {m : ℕ} (hm : m ≠ 0) (q : State) (hc : q.ctl =
 
 variable (I) in
 /-- The machine halts from `q` with the output `b` appended to the output so far. -/
-def Outputs (q : State) (b : Bool) : Prop :=
+private def Outputs (q : State) (b : Bool) : Prop :=
   ∀ o, ∃ k, machine.halt (machine.runFrom I.encode ⟨q, o⟩ k).state = true ∧
     (machine.runFrom I.encode ⟨q, o⟩ k).out = o ++ [b]
 
@@ -422,7 +396,7 @@ private theorem reaches_check_next (Q : State) (hc : Q.ctl = .check) (hw : Q.w =
 
 variable (I) in
 /-- The walk of the counter `c` succeeds: it ends over a slot of `t`. -/
-def Success (m T c : ℕ) : Prop :=
+private def Success (m T c : ℕ) : Prop :=
   (walkFrom I (IteratedProd.mk (I.s, I.s) 0 m) c T).root.1 = I.t
 
 open scoped Classical in
@@ -489,41 +463,29 @@ private theorem exists_labelOfNat_eq (T : ℕ) (k : Fin T → Label) :
 
 /-! ### The decision -/
 
-/-- The depth computed from the header is `depth (Nat.size n)`. -/
-private theorem depth_eq (a : ℕ) : 524 + 16 * a = depth a := by
-  simp only [depth]; ring
-
-/-- The walk length computed from the header is `walkLength (Nat.size n)`. -/
-private theorem walkLength_eq (a : ℕ) : 136240 + 4168 * a = walkLength a := by
-  simp only [walkLength, depth]; ring
-
-open scoped Classical in
 /-- **The machine decides undirected connectivity**: from the initial state, it halts with the
 output `[true]` if `t` is reachable from `s`, and `[false]` otherwise. -/
 private theorem outputs_init : Outputs I init (decide (I ∈ USTCON)) := by
-  classical
   set a := Nat.size I.n
   have hstart := (reaches_header (I := I)).trans
-    (reaches_size (headerState I) I.n 524 136240)
+    (reaches_size (headerState I.n I.s I.t) I.n depthBase walkLengthBase)
   have hout := outputs_start (I := I) (depth_ne_zero a) _
-    { headerState I with
+    { headerState I.n I.s I.t with
       ctl := .start
       cnt := 0
       c := 0
-      depth := 524 + 16 * Nat.size I.n
-      len := 136240 + 4168 * Nat.size I.n } rfl (Nat.zero_le _) rfl rfl rfl rfl (depth_eq a)
-    (walkLength_eq a)
+      depth := depthBase + depthStep * Nat.size I.n
+      len := walkLengthBase + walkLengthStep * Nat.size I.n } rfl (Nat.zero_le _) rfl rfl rfl rfl
+    (depthBase_add_depthStep_mul a) (walkLengthBase_add_walkLengthStep_mul a)
   refine hstart.outputs ?_
-  convert hout using 2
-  -- the decision is reachability
-  rw [USTCON, Set.mem_ofPred_eq,
+  convert hout using 1
+  rw [decide_eq_decide, USTCON, Set.mem_ofPred_eq,
     reachable_iff_exists_walk_of_le_two_pow I.graph (Nat.lt_size_self I.n).le I.s I.t]
   refine ⟨fun ⟨k, hk⟩ ↦ ?_, fun ⟨c, _, hc, hsucc⟩ ↦ ?_⟩
   · obtain ⟨c, hc, rfl⟩ := exists_labelOfNat_eq (walkLength a) k
     exact ⟨c, Nat.zero_le _, hc, by rwa [Success, walkFrom_eq]⟩
   · exact ⟨fun i ↦ labelOfNat (c / numLabels ^ (i : ℕ)), by rwa [Success, walkFrom_eq] at hsucc⟩
 
-open scoped Classical in
 /-- **The read machine decides undirected connectivity**: on the encoding of an instance, it halts
 with the output `[true]` if `t` is reachable from `s`, and `[false]` otherwise. -/
 theorem exists_run_eq (I : USTCONInstance) :
