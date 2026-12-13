@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
 import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
+import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.LaplaceCheck
 import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.Certificate
 import CslibFrontier.Computability.Circuit.Boolean.Tseitin
@@ -348,5 +349,81 @@ example : ¬ (⟨fun n => 2 ^ n, fun _ => 0⟩ : PolynomialFamily ℤ).HasPolyBi
   fun h => by
     obtain ⟨n, hn⟩ := h.polynomiallyBounded_vars.eventually_lt_two_pow.exists
     exact lt_irrefl _ hn
+
+/-! ### Laplace check of permanent circuits -/
+
+/-- The constant circuit `z` on `n` inputs. -/
+private def constant (n : ℕ) (z : ℤ) : Circuit (arithSignature ℤ) n 1 :=
+  Circuit.oneGate (.const z) Fin.elim0
+
+private theorem polynomial_constant (n : ℕ) (z : ℤ) :
+    (constant n z).polynomial 0 = MvPolynomial.C z := rfl
+
+/-- The generic `1 × 1` permanent is the single entry. -/
+private theorem polynomial_wiring_id :
+    (Circuit.wiring (arithSignature ℤ) (id : Fin (1 * 1) → Fin (1 * 1))).polynomial 0 =
+      (genericMatrix ℤ 1).permanent := by
+  rw [Matrix.permanent_unique]
+  exact congrArg MvPolynomial.X (Subsingleton.elim (α := Fin 1) _ _)
+
+-- The empty matrix has permanent `1`: the base check accepts the constant `1` and rejects `2`.
+example :
+    (⟨0, laplaceBaseCircuit (constant 0 1)⟩ : Σ n, Circuit (arithSignature ℤ) n 1) ∈ IntPIT := by
+  simp [polynomial_laplaceBaseCircuit, polynomial_constant]
+example :
+    (⟨0, laplaceBaseCircuit (constant 0 2)⟩ : Σ n, Circuit (arithSignature ℤ) n 1) ∉ IntPIT := by
+  intro h
+  rw [mem_IntPIT, polynomial_laplaceBaseCircuit, polynomial_constant, sub_eq_zero] at h
+  exact absurd (MvPolynomial.C_injective _ _ (h.trans MvPolynomial.C_1.symm)) (by decide)
+
+/-- A chain of two candidates whose second member is `second`. -/
+private def chain (second : Circuit (arithSignature ℤ) (1 * 1) 1) :
+    (k : Fin 2) → Circuit (arithSignature ℤ) (k * k) 1
+  | ⟨0, _⟩ => constant 0 1
+  | ⟨1, _⟩ => second
+
+-- Completeness: the chain `1`, `x₀₀` computes the permanents and passes both checks.
+example (k : Fin 2) :
+    (⟨k * k, laplaceCheck (chain (Circuit.wiring _ id)) k⟩ :
+      Σ n, Circuit (arithSignature ℤ) n 1) ∈ IntPIT := by
+  refine (forall_laplaceCheck_mem_IntPIT_iff _).mpr (fun k => ?_) k
+  match k with
+  | ⟨0, _⟩ => exact (polynomial_constant 0 1).trans Matrix.permanent_isEmpty.symm
+  | ⟨1, _⟩ => exact polynomial_wiring_id
+
+-- Soundness: the chain `1`, `1` fails a check, since `1` is not the `1 × 1` permanent `x₀₀`.
+example : ¬ ∀ k : Fin 2,
+    (⟨k * k, laplaceCheck (chain (constant 1 1)) k⟩ :
+      Σ n, Circuit (arithSignature ℤ) n 1) ∈ IntPIT := fun h => by
+  have h1 : (constant 1 1).polynomial 0 = (genericMatrix ℤ 1).permanent :=
+    (forall_laplaceCheck_mem_IntPIT_iff _).mp h ⟨1, by decide⟩
+  rw [← polynomial_wiring_id, polynomial_constant] at h1
+  simpa [Circuit.polynomial] using congrArg (MvPolynomial.eval fun _ => (0 : ℤ)) h1
+
+-- The step check of `C` and `C'` has the gates of `C'`, `k + 1` copies of `C` and `2 * k + 4` more.
+example : (laplaceStepCircuit 0 (constant 0 1) (constant 1 5)).size = 6 := by
+  rw [size_laplaceStepCircuit]
+  rfl
+
+-- The step check code is computed from the unary dimension and the two encoded integer codes.
+example : ComputableInPolyTime
+    (fun p : ℕ × (List (ArithOp ℤ × List ℕ) × List ℕ) × (List (ArithOp ℤ × List ℕ) × List ℕ) =>
+      (laplaceStepCode p.1 p.2.1 p.2.2 : List (ArithOp ℤ × List ℕ) × List ℕ))
+    (encProd encUnary (encProd encIntArithCode encIntArithCode)) encIntArithCode :=
+  computableInPolyTime_laplaceStepCode (.fst _ _) ((ComputableInPolyTime.fst _ _).comp (.snd _ _))
+    ((ComputableInPolyTime.snd _ _).comp (.snd _ _))
+
+-- End to end: the compiled check of the correct chain evaluates to `0` modulo `7` at every point.
+example (x : Fin (1 * 1) → ℤ) :
+    intModularOutputs 7 (List.ofFn fun i => ((x i : ℤ) : ZMod 7).val)
+      (laplaceStepCode 0 (constant 0 1).code
+        (Circuit.wiring (arithSignature ℤ) (id : Fin (1 * 1) → Fin (1 * 1))).code) = [0] := by
+  have hzero := (polynomial_laplaceStepCircuit_eq_zero_iff (k := 0)
+    ((polynomial_constant 0 1).trans Matrix.permanent_isEmpty.symm) _).mpr polynomial_wiring_id
+  have hx (j : Fin 1) : (laplaceStepCircuit 0 (constant 0 1)
+      (Circuit.wiring (arithSignature ℤ) id)).eval (arithInterpretation ℤ) x j = 0 := by
+    rw [Subsingleton.elim j 0, ← Circuit.eval_polynomial, hzero, map_zero]
+  rw [← code_laplaceStepCircuit, intModularOutputs_code]
+  simp [hx]
 
 end CslibFrontierTests.IntArithCircuitCode
