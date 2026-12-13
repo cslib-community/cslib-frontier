@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnRouting
 public import CslibFrontier.Foundations.Combinatorics.BitGateProduct
-public import CslibFrontier.Foundations.Data.BitString.Binary
+public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.Flatten
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Foundations.Data.Nat.Log
@@ -423,6 +425,16 @@ def wrappedDeBruijnTableSwitch (index : (Fin (k + 1) → ZMod 2) ≃ Fin (2 ^ (k
     (rows : List (List ℕ)) (ℓ₀ : Fin (m + 1)) : WrappedDeBruijnVertex k m → ZMod 2 :=
   stageSwitch (tableControl index rows) ℓ₀
 
+/-- Look up the switch for a little-endian physical word at a given offset from
+the starting layer. A stage after the available rows uses the zero switch. -/
+@[expose] def wrappedDeBruijnTableBit (rows : List (List ℕ)) (stage : ℕ)
+    (word : List Bool) : Bool :=
+  if stage < rows.length then
+    let i := word.length - 1 - stage % word.length
+    let key := BitString.lsbValue (word.rotate stage)
+    key.testBit i ^^ ((rows.getD stage []).getD key 0).testBit i
+  else false
+
 /-- The little-endian lookup compares the target bit of the rotated word with
 the target bit of the selected table entry. A missing stage uses the zero switch. -/
 theorem bitEquiv_wrappedDeBruijnTableSwitch (rows : List (List ℕ)) (ℓ₀ : Fin (m + 1))
@@ -431,13 +443,9 @@ theorem bitEquiv_wrappedDeBruijnTableSwitch (rows : List (List ℕ)) (ℓ₀ : F
       (BitString.equivFin (k + 1))
     let bits := List.ofFn fun i => BitString.bitEquiv (v.1 i)
     let s := (v.2 - ℓ₀).val
-    let j := BitString.lsbValue (bits.rotate s)
-    let target := bits.length - 1 - s % bits.length
     BitString.bitEquiv (wrappedDeBruijnTableSwitch index rows ℓ₀ v) =
-      if s < rows.length then
-        j.testBit target ^^ ((rows.getD s []).getD j 0).testBit target
-      else false := by
-  intro index bits s j target
+      wrappedDeBruijnTableBit rows s bits := by
+  intro index bits s
   let σ := wrappedDeBruijnRead k ^ s
   let w := wordPerm σ.symm v.1
   let i := stageTarget k s
@@ -454,25 +462,25 @@ theorem bitEquiv_wrappedDeBruijnTableSwitch (rows : List (List ℕ)) (ℓ₀ : F
     apply congrArg v.1
     apply Fin.ext
     simp only [Fin.val_add, Fin.val_ofNat, Nat.add_mod_mod]
-  have hj : j = (index w).val := by
-    rw [show j = BitString.lsbValue (bits.rotate s) from rfl, hrotate, BitString.lsbValue_ofFn]
+  have hj : BitString.lsbValue (bits.rotate s) = (index w).val := by
+    rw [hrotate, BitString.lsbValue_ofFn]
     rfl
-  have hi : target = i.val := by
-    simp [target, bits, i, stageTarget, val_read_pow_last]
+  have hi : bits.length - 1 - s % bits.length = i.val := by
+    simp [bits, i, stageTarget, val_read_pow_last]
   have htest (u : Fin (k + 1) → ZMod 2) :
       (index u).val.testBit i.val = BitString.bitEquiv (u i) :=
     BitString.testBit_equivFin (fun q => BitString.bitEquiv (u q)) i
-  change BitString.bitEquiv (tableControl index rows s w) = _
+  change BitString.bitEquiv (tableControl index rows s w) = wrappedDeBruijnTableBit rows s bits
   by_cases hs : s < rows.length
   · let out := Fin.ofNat (2 ^ (k + 1)) (rows[s].getD (index w).val 0)
     have hout : BitString.bitEquiv (index.symm out i) =
         (rows[s].getD (index w).val 0).testBit i.val := by
       rw [← htest (index.symm out), Equiv.apply_symm_apply, Fin.val_ofNat, Nat.testBit_mod_two_pow]
       simp [i.isLt]
-    simp only [tableControl, List.getElem?_eq_getElem hs, ite_eq_left hs, hj, hi,
-      List.getD_eq_getElem _ _ hs, map_add, Bool.add_eq_xor, htest]
+    simp only [tableControl, wrappedDeBruijnTableBit, List.getElem?_eq_getElem hs,
+      ite_eq_left hs, hj, hi, List.getD_eq_getElem _ _ hs, map_add, Bool.add_eq_xor, htest]
     rw [hout]
-  · simp [tableControl, hs, show (0 : Bool) = false from rfl]
+  · simp [tableControl, wrappedDeBruijnTableBit, hs, show (0 : Bool) = false from rfl]
 
 /-- One table per descending target gives an injective map from starting words to
 vertices at each fixed step. For `t ≤ m` the layer also determines the step, so routes

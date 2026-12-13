@@ -60,24 +60,14 @@ theorem wrappedDeBruijnRoute_permutationTableSwitch {k m : ℕ} (perm : List ℕ
   exact wrappedDeBruijnRoute_tableSwitch (routingIndex (k + 1)) _ π ℓ₀ t hmin hmax
     (hrows.imp fun _ _ h => h.2) hfold
 
-/-- Look up the switch for a little-endian physical word at a given offset from
-the starting layer. A stage after the available rows uses the zero switch. -/
-def wrappedDeBruijnTableBit (rows : List (List ℕ)) (stage : ℕ) (word : List Bool) : Bool :=
-  if stage < rows.length then
-    let i := word.length - 1 - stage % word.length
-    let key := ofBits (word.rotate stage)
-    key.testBit i ^^ ((rows.getD stage []).getD key 0).testBit i
-  else false
-
 /-- The raw bit lookup implements the switch setting of the compiled permutation
 table, using the gate rows as precomputed input. -/
 theorem wrappedDeBruijnPermutationTableSwitch_bit {k m : ℕ} (perm : List ℕ)
     (ℓ₀ : Fin (m + 1)) (v : WrappedDeBruijnVertex k m) :
     BitString.bitEquiv (wrappedDeBruijnPermutationTableSwitch perm ℓ₀ v) =
       wrappedDeBruijnTableBit (bitGateDownTables (k + 1) perm) (v.2 - ℓ₀).val
-        (List.ofFn fun i => BitString.bitEquiv (v.1 i)) := by
-  simpa only [wrappedDeBruijnPermutationTableSwitch, wrappedDeBruijnTableBit, ofBits_eq_lsbValue]
-    using bitEquiv_wrappedDeBruijnTableSwitch (bitGateDownTables (k + 1) perm) ℓ₀ v
+        (List.ofFn fun i => BitString.bitEquiv (v.1 i)) :=
+  bitEquiv_wrappedDeBruijnTableSwitch (bitGateDownTables (k + 1) perm) ℓ₀ v
 
 /-- Native switch lookup in framed binary gate rows, a unary stage, and a raw
 physical word. The algorithm is total on arbitrary tables and word lengths. -/
@@ -104,7 +94,8 @@ theorem computableInPolyTime_wrappedDeBruijnTableBit :
       (ComputableInPolyTime.binary_testBit hout hbit))
   have htest : ComputableInPolyTime (fun p => decide (p.2.1 < p.1.length)) input encBool := by
     polytime [input, encRows]
-  exact ComputableInPolyTime.ite_decide htest hxor (ComputableInPolyTime.const false)
+  simpa only [wrappedDeBruijnTableBit, Function.comp_apply, ofBits_eq_lsbValue] using
+    ComputableInPolyTime.ite_decide htest hxor (ComputableInPolyTime.const false)
 
 /-- The second row flips bit one of the rotated index three. Rotating the word
 in the other direction gives a different lookup, and a missing stage reads zero. -/
