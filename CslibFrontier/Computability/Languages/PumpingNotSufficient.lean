@@ -29,6 +29,8 @@ satisfy the classical pumping lemma.
 * `Language.IsRegular.of_hashPad` [Yu1997, §4.1, Example 4.1]: if `L#` is regular, so is `L`.
 * `Language.exists_satisfiesPumping_not_isRegular`: a nonregular `L` yields a nonregular
   language satisfying the pumping condition.
+* `Language.not_pumping_in_context_hashPad_anbn` [Yu1997, §4.1, p. 85]: for `L = {aⁿ bⁿ}`,
+  `L#` violates the pumping-in-context condition of Lemma 4.2, so Lemma 4.2 is strictly stronger.
 
 ## Implementation notes
 
@@ -134,5 +136,39 @@ theorem IsRegular.of_hashPad {L : Language α} (h : L.hashPad.IsRegular) : L.IsR
 theorem exists_satisfiesPumping_not_isRegular {L : Language α} (hL : ¬ L.IsRegular) :
     L.hashPad.SatisfiesPumping 1 ∧ ¬ L.hashPad.IsRegular :=
   ⟨satisfiesPumping_hashPad L, fun h => hL h.of_hashPad⟩
+
+/-- `L#` for `L = {aⁿ bⁿ}` violates the pumping-in-context condition of Lemma 4.2
+[Yu1997, §4.1, p. 85]: take the context `#` before and `bᵏ` after the factor `aᵏ`. -/
+theorem not_pumping_in_context_hashPad_anbn {a b : α} (hab : a ≠ b) :
+    ¬ ∃ k : ℕ, ∀ u v w : List (Option α), k ≤ w.length → ∃ x y z : List (Option α),
+      w = x ++ y ++ z ∧ y ≠ [] ∧ ∀ t : ℕ, u ++ x ++ (List.replicate t y).flatten ++ z ++ v ∈
+        hashPad ({w | ∃ n, w = List.replicate n a ++ List.replicate n b} : Language α) ↔
+        u ++ w ++ v ∈
+        hashPad ({w | ∃ n, w = List.replicate n a ++ List.replicate n b} : Language α) := by
+  classical
+  rintro ⟨k, hk⟩
+  obtain ⟨x, y, z, hw, hy, ht⟩ := hk [none] ((List.replicate k b).map some)
+    ((List.replicate k a).map some) (by simp)
+  rw [List.map_replicate] at hw
+  have hxz : x ++ z = List.replicate (x ++ z).length (some a) :=
+    List.eq_replicate_iff.mpr ⟨rfl, fun c hc => by
+      have : c ∈ List.replicate k (some a) := by
+        rw [hw]; simp only [List.mem_append] at hc ⊢; tauto
+      exact List.eq_of_mem_replicate this⟩
+  have hlen := congrArg List.length hw
+  simp only [List.length_replicate, List.length_append] at hlen
+  have hy0 := List.length_pos_of_ne_nil hy
+  have h0 := ht 0
+  simp only [List.replicate_zero, List.flatten_nil, List.append_nil, List.append_assoc] at h0
+  rw [← List.append_assoc x z, hxz, ← List.map_replicate, ← List.map_append,
+    List.singleton_append] at h0
+  obtain ⟨n, hn⟩ := cons_none_map_mem_hashPad.mp
+    (h0.mpr (Or.inl ⟨0, List.replicate k a ++ List.replicate k b, ⟨k, rfl⟩, by simp⟩))
+  have hb := congrArg (List.count b) hn
+  have ha := congrArg (List.count a) hn
+  simp only [List.count_append, List.count_replicate, beq_iff_eq, hab, Ne.symm hab,
+    ite_true, ite_false, add_zero, zero_add] at ha hb
+  simp only [List.length_append] at ha
+  omega
 
 end Language
