@@ -8,7 +8,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Authenticated
-import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.SessionPath
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
