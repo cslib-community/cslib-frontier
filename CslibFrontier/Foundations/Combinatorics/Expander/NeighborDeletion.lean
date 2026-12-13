@@ -12,7 +12,7 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Basic.Real.Basic
 
-import Mathlib.Tactic.NormNum
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Tactic.Ring
 
 /-!
@@ -55,17 +55,11 @@ from its union. No containment assumption on the replacement sets is needed. -/
 theorem card_biUnion_le_card_biUnion_add_sum_card_sdiff
     {ι α : Type*} [DecidableEq α] (s : Finset ι) (A B : ι → Finset α) :
     #(s.biUnion A) ≤ #(s.biUnion B) + ∑ i ∈ s, #(A i \ B i) := by
-  have hsub : s.biUnion A ⊆ s.biUnion B ∪ s.biUnion (fun i ↦ A i \ B i) := by
-    intro x hx
-    obtain ⟨i, hi, hx⟩ := mem_biUnion.mp hx
-    by_cases hb : x ∈ B i
-    · exact mem_union_left _ (mem_biUnion.mpr ⟨i, hi, hb⟩)
-    · exact mem_union_right _ (mem_biUnion.mpr ⟨i, hi, mem_sdiff.mpr ⟨hx, hb⟩⟩)
-  calc
-    #(s.biUnion A) ≤ #(s.biUnion B ∪ s.biUnion (fun i ↦ A i \ B i)) := card_le_card hsub
-    _ ≤ #(s.biUnion B) + #(s.biUnion (fun i ↦ A i \ B i)) := card_union_le _ _
-    _ ≤ #(s.biUnion B) + ∑ i ∈ s, #(A i \ B i) :=
-      Nat.add_le_add_left card_biUnion_le _
+  refine (card_le_card_add_card fun x hx => ?_).trans (Nat.add_le_add_left card_biUnion_le _)
+  obtain ⟨i, hi, hx⟩ := mem_biUnion.mp hx
+  by_cases hb : x ∈ B i
+  · exact Or.inl (mem_biUnion.mpr ⟨i, hi, hb⟩)
+  · exact Or.inr (mem_biUnion.mpr ⟨i, hi, mem_sdiff.mpr ⟨hx, hb⟩⟩)
 
 end Finset
 

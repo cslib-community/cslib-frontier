@@ -54,7 +54,6 @@ namespace Cslib.Circuits
 
 namespace Rational.DeterminantAlgorithm
 open Matrix
-open scoped BigOperators
 
 /-- A dense square integer matrix stored as a vector of row vectors. -/
 abbrev Table (n : ℕ) := Vector (Vector ℤ n) n
@@ -93,40 +92,9 @@ def determinant : {n : ℕ} → Table n → ℤ
   | 0, _ => 1
   | k + 1, A => (-1 : ℤ) ^ k * denote (stages A k) 0 0
 
-/-! ### Compatibility bridges
-
-The public integer-specialized interfaces are retained. Their proofs use the shared
-commutative-ring bridges in `CslibFrontier/Computability/Circuit/Bird.lean`. -/
-
-/-- Integer specialization of `Bird.sumFrom_eq_sum_Ico`. -/
-lemma sumFrom_eq_sum_Ico {n lo : ℕ} (f : ℕ → ℤ) :
-    BirdDet.sumFrom n lo f = ∑ k ∈ Finset.Ico lo n, f k :=
-  Bird.sumFrom_eq_sum_Ico f
-
-/-- Integer specialization of `Bird.sumFrom_fin_tail`. -/
-lemma sumFrom_fin_tail {n : ℕ} (i : Fin n) (f : ℕ → ℤ) :
-    BirdDet.sumFrom n (i.val + 1) f = ∑ k ∈ Finset.Ioi i, f k.val :=
-  Bird.sumFrom_fin_tail i f
-
-/-- Integer specialization of `Bird.iterate_array_spec`. -/
-lemma iterate_array_spec {n : ℕ} (A : Array ℤ) (hA : A.size = n * n) (t : ℕ) (i j : Fin n) :
-    ((BirdDet.stepEntry n A)^[t] (BirdDet.get n A)) i.val j.val =
-      (BirdDet.Spec.stepEntry (.ofArray A hA))^[t] (.ofArray A hA) i j :=
-  Bird.iterate_array_spec A hA t i j
-
-/-- Integer specialization of `Bird.array_spec`. -/
-lemma array_spec {n : ℕ} (A : Array ℤ) (hA : A.size = n * n) :
-    BirdDet.birdDet n A = BirdDet.Spec.birdDet (.ofArray A hA) :=
-  Bird.array_spec A hA
-
-/-- Integer specialization of `Bird.spec_eq_det`. -/
-lemma spec_eq_det {n : ℕ} (A : Matrix (Fin n) (Fin n) ℤ) :
-    BirdDet.Spec.birdDet A = A.det :=
-  Bird.spec_eq_det A
-
 /-- A genuine executable determinant, not `Matrix.det`'s permutation sum. -/
 theorem determinant_eq {n : ℕ} (A : Table n) : determinant A = (denote A).det := by
-  rw [← spec_eq_det]
+  rw [← Bird.spec_eq_det]
   cases n with
   | zero => simp only [determinant, BirdDet.Spec.birdDetSpec_zero]
   | succ k => simp only [determinant, stages_spec, BirdDet.Spec.birdDetSpec_succ]

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Sigma protocols
@@ -56,6 +57,8 @@ challenge this gives the book's Definition 19.5 (`SpecialHVZK.conversation_eq`).
   honest prover.
 * `SigmaProtocol.SpecialHVZK.conversation_eq`: a simulated conversation with a uniform
   challenge has the law of an honest one.
+* `SigmaProtocol.SpecialHVZK.transcript_eq_of_rel`: witnesses for the same statement induce
+  identical transcripts at every fixed challenge.
 * `SigmaProtocol.SpecialSoundness.exists_witness`: two accepting conversations with a common
   commitment and distinct challenges certify that the statement has a witness.
 
@@ -194,10 +197,7 @@ theorem Complete.accepts_of_mem_support_conversation [Fintype C] [Nonempty C]
     (h : P.Complete R) {x : X} {y : Y} (hxy : R x y) {t : T} {c : C} {z : Z}
     (htcz : (t, c, z) ∈ (P.conversation x y).support) :
     P.Accepts y t c z := by
-  rw [conversation_eq_bind_transcript] at htcz
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, Prod.mk.injEq] at htcz
-  obtain ⟨c, -, tz, htz, rfl, rfl, rfl⟩ := htcz
+  supp_cases htcz [conversation_eq_bind_transcript] with ⟨c, tz, htz, rfl, rfl, rfl⟩
   exact h x y hxy c tz htz
 
 /-- With a uniform challenge, the simulator reproduces the honest conversation law
@@ -210,6 +210,14 @@ theorem SpecialHVZK.conversation_eq [Fintype C] [Nonempty C] {simulate : Y → C
       return (tz.1, c, tz.2) := by
   rw [conversation_eq_bind_transcript]
   simp only [h.transcript_eq x y hxy]
+
+/-- Every special honest-verifier zero-knowledge Sigma protocol is fixed-challenge witness
+indistinguishable: any two witnesses for the same statement induce the same transcript
+distribution at every challenge. -/
+theorem SpecialHVZK.transcript_eq_of_rel {simulate : Y → C → PMF (T × Z)}
+    (h : P.SpecialHVZK R simulate) {x x' : X} {y : Y} (hx : R x y) (hx' : R x' y) (c : C) :
+    P.transcript x y c = P.transcript x' y c :=
+  (h.transcript_eq x y hx c).symm.trans (h.transcript_eq x' y hx' c)
 
 end SigmaProtocol
 

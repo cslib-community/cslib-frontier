@@ -11,8 +11,8 @@ public import CslibFrontier.MachineLearning.PACLearning.DualVCDimension
 public import CslibFrontier.MachineLearning.PACLearning.GrowthFunction
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.MachineLearning.PACLearning.Packing
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -238,13 +238,11 @@ private theorem sum_min_update_fin_le :
       have he_min : hypercubeEdgeMinSum μ_min = 0 := by
         simp [hypercubeEdgeMinSum, hmin_zero]
       have hs_min : (∑ g : Fin n → Bool, μ_min g) = 0 := by simp [hmin_zero]
-      push_cast at ih_max ⊢
-      linarith [hsplit, hedge0, hedges_succ]
+      cast_linarith [hsplit, hedge0, hedges_succ]
     · have ih_max := sum_min_update_fin_le (d := d + 1) hmax_nonneg hsh_max
       have ih_min := sum_min_update_fin_le (d := d) hmin_nonneg fun W hW => by
         have := hsh_min W hW; omega
-      push_cast at ih_max ⊢
-      nlinarith [hsplit, hedge0, hedges_succ, hsum_total]
+      cast_nlinarith [hsplit, hedge0, hedges_succ, hsum_total]
 
 /-- **Weighted hypercube edge-density inequality** (a weighted coordinate-shifting strengthening of
 the edge-density lemma in [Haussler1995]): if `μ : (ι → Bool) → ℝ` is nonnegative and its support
@@ -633,7 +631,7 @@ theorem card_le_exp_mul_add_one_mul_pow_of_setShatters {m d : ℕ} {P : Finset (
     (P.card : ℝ) ≤ Real.exp 1 * (d + 1) * (2 * Real.exp 1 / ε) ^ d := by
   have hone : (1 : ℝ) ≤ Real.exp 1 * (d + 1) * (2 * Real.exp 1 / ε) ^ d := by
     have he1 : (1 : ℝ) ≤ Real.exp 1 := Real.one_le_exp zero_le_one
-    have hd1 : (1 : ℝ) ≤ d + 1 := by linarith [Nat.cast_nonneg (α := ℝ) d]
+    have hd1 : (1 : ℝ) ≤ d + 1 := by cast_linarith
     have hpow : (1 : ℝ) ≤ (2 * Real.exp 1 / ε) ^ d :=
       one_le_pow₀ (by rw [le_div_iff₀ hε]; linarith)
     calc (1 : ℝ) = 1 * 1 * 1 := by norm_num
@@ -695,9 +693,7 @@ theorem card_le_exp_mul_add_one_mul_pow_of_setShatters {m d : ℕ} {P : Finset (
   have hgap := mul_sub_expect_card_image_le hm hsh hP r
   set x : ℝ := ((r : ℝ) + 1) * ε
   have hx_sub_pos : 0 < x - 2 * d := by linarith
-  have hx_ratio : x ≤ ((d : ℝ) + 1) * (x - 2 * d) := by
-    have hd_nonneg : (0 : ℝ) ≤ d := Nat.cast_nonneg d
-    nlinarith
+  have hx_ratio : x ≤ ((d : ℝ) + 1) * (x - 2 * d) := by cast_nlinarith
   have hP_mul : (x - 2 * d) * P.card ≤ x * (Real.exp 1 * (2 * Real.exp 1 / ε) ^ d) :=
     hgap.trans (mul_le_mul_of_nonneg_left havg_le (by positivity))
   have hB_nonneg : 0 ≤ Real.exp 1 * (2 * Real.exp 1 / ε) ^ d := by positivity

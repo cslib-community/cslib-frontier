@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Search
-import CslibFrontier.Algorithms.ThreeSum.ChanHe.SelectorBounds
+import CslibFrontier.Algorithms.ThreeSum.ChanHe.Collisions
 import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
@@ -361,7 +361,6 @@ theorem exec {w : ℕ} (x : Data 64) (values : Fin 3 → ℕ → ℤ)
   wram_call he
   have hfirst : (secondState d).regs first = p := by
     change d.regs first = p; rw [hdr first (by decide)]; wram_simp
-  refine WP.seq ?_
   wram_call (exec_search x (secondState d) values hmod hbudget
       ⟨fun i hi => (he.regs_eq (preserves_param i hi).2.2.2.2.1).trans (hds.1 i hi), hds.2⟩
       (by change d.regs first > 0; exact hfirst.symm ▸ hp.1)

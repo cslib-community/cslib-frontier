@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.RootLabelWitn
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalDeterminantFeasibility
 import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.ModularArithmetic
 import CslibFrontier.Computability.Complexity.RealAlgebraic.SparseRootLabelEvaluation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Sparse root-label evaluation from critical source access
@@ -34,6 +34,9 @@ namespace Cslib.Complexity.RealAlgebraic
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 open MvPolynomial MvPolynomial.CriticalSystem MvPolynomial.PurePower
 
+attribute [local fun_prop] binary_mul' binary_max' computableInPolyTime_powMod
+  rootLabelCodeOrders_polyTime rootLabelCodeTarget_polyTime
+
 /-- The shared coefficient norm exponent for the critical label is computed from unary arity
 and binary degree and source norm bounds. -/
 @[fun_prop] theorem criticalRootLabelCoeffNormExponent_polyTime {α : Type} {enc : α ↪ List Bool}
@@ -41,14 +44,7 @@ and binary degree and source norm bounds. -/
     (hell : ComputableInPolyTime ell enc encNat) (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun w => criticalRootLabelCoeffNormExponent (n w) (ell w) (b w))
       enc encNat := by
-  have hH := parametricValueCoeffNormExponent_polyTime hn hell hb
-  have hdim := binary_pow' (hbase := hell) (hexponent := hn)
-  have hspan := binary_add' (binary_add' hell (.const 2))
-    (binary_mul' (unary_to_binary.comp hn) hell)
-  have hspecialize := binary_mul' (criticalParameterExponent_polyTime hn hell hb)
-    (binary_mul' hdim hspan)
-  simpa only [criticalRootLabelCoeffNormExponent, Function.comp_apply] using
-    binary_max' (binary_add' hH hspecialize) (binary_add' hH (.const 2))
+  polytime [criticalRootLabelCoeffNormExponent]
 
 /-- Evaluate the critical root label at the residue `z` from a source evaluation callback and
 the bounded derivative-sign witness. Here `d + 1` is the bound on the source degree. -/
@@ -75,27 +71,19 @@ theorem criticalRootLabelResidue_mem {α : Type} {enc : α ↪ List Bool} {a : �
     (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => criticalRootLabelResidue (p w) (n w) (d w) (b w) (z w) (data w)
       (fun y => value (w, y))) ∈ CountingFunction (a + 13) enc encNat := by
-  have hell := binary_add' hd (.const 1)
-  have hD := binary_pow' (hbase := hell) (hexponent := hn)
-  have hN := unary_mul' hn (binary_size.comp hell)
-  have hu := criticalParameterResidue_polyTime hp hn hell hb
-  have hcutoff := computableInPolyTime_powMod hp (.const 2)
-    (binary_add' (parametricValueCoeffNormExponent_polyTime hn hell hb) (.const 1))
-  have hbase := modularSub_polyTime hp hcutoff hz
-  have hf := fst enc encNat
-  have hi := snd enc encNat
   have hv' := CountingFunction.preprocess hv
     (input := encProd (encProd enc encNat) (encList encNat))
-    (g := fun q : (α × ℕ) × List ℕ => (q.1.1, q.2)) (by fun_prop)
+    (g := fun q : (α × ℕ) × List ℕ => (q.1.1, q.2)) (by polytime)
   have hcoeff := criticalCoefficientValue_mem (Decoder.pair E Decoder.nat)
-    (hp.comp hf) (hn.comp hf) (hd.comp hf) (hu.comp hf) hi hv'
-  have htarget := rootLabelCodeTarget_polyTime (hp.comp hf) hi (hdata.comp hf)
-  have hlabel := sparseRootLabelResidue_mem E hp hD hN
-    (criticalRootLabelCoeffNormExponent_polyTime hn hell hb) hz
-    (CountingFunction.of_polyTime hbase) (rootLabelCodeOrders_polyTime hD hN hdata)
-    hcoeff (CountingFunction.of_polyTime htarget)
-  have hmax : max (a + 9) 3 = a + 9 := max_eq_left (by omega)
-  simpa only [criticalRootLabelResidue, hmax, Nat.add_assoc, Function.comp_apply] using hlabel
+    (p := fun q : α × ℕ => p q.1) (n := fun q => n q.1) (d := fun q => d q.1)
+    (u := fun q => criticalParameterResidue (p q.1) (n q.1) (d q.1 + 1) (b q.1))
+    (m := Prod.snd) (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) hv'
+  rw [show a + 13 = max (a + 9) 3 + 4 by omega]
+  dsimp only [criticalRootLabelResidue]
+  refine sparseRootLabelResidue_mem E hp ?_ ?_ ?_ hz (CountingFunction.of_polyTime ?_) ?_ hcoeff
+    (CountingFunction.of_polyTime (f := fun q : α × ℕ =>
+      rootLabelCodeTarget (p q.1) (data q.1) q.2) ?_)
+  all_goals polytime
 
 /-- At primes meeting the coefficient evaluator's cutoffs, the source-based evaluator gives the
 integer sparse label used in the shifted determinant criterion. -/

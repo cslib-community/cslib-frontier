@@ -429,6 +429,7 @@ theorem sqrt_mul_sub_card_le_of_hammingDist [Fintype L] [Fintype R] [Fintype D]
   obtain ⟨u₀, -⟩ : ∃ u : L, u ∈ U := by
     obtain ⟨⟨u, i⟩, hne⟩ := Function.ne_iff.1 hxy
     exact ⟨u, mem_filter.2 ⟨mem_univ u, fun h => hne (congrFun h i)⟩⟩
+  have : Nonempty L := ⟨u₀⟩
   have hup : (hammingDist x y : ℝ) ≤
       Fintype.card D * (#U * #W) / Fintype.card L + lam * Fintype.card D * √((#U : ℝ) * #W) :=
     (Nat.cast_le.2 (hammingDist_le_card_interedges B x y)).trans

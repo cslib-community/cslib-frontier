@@ -11,8 +11,8 @@ public import CslibFrontier.Crypto.Computational.GUOAccumulator
 public import CslibFrontier.Crypto.Computational.StrongRSA
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # The accumulator from a group of unknown order: security under strong RSA
@@ -147,16 +147,15 @@ theorem succProbability_guoAccumulatorGame_le (setup : ℕ → PMF GUOParams) {H
     (hH : ∀ x, H x ≠ 1) (A : GUOForger) (n : ℕ) :
     Game.succProbability (guoAccumulatorGame setup H A n) ≤
       Game.succProbability (strongRSAGame setup (guoToStrongRSA H A) n) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
   dsimp only [guoAccumulatorGame, strongRSAGame, Game.withSetup, guoToStrongRSA]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.bind_map]
-  refine PMF.bind_apply_mono_on_support (setup n) true fun p _ => ?_
-  refine PMF.bind_apply_mono_on_support (ProbComp.eval (A n p)) true fun f _ => ?_
+  refine Game.succProbability_bind_mono_on_support (setup n) fun p _ =>
+    Game.succProbability_bind_mono_on_support (ProbComp.eval (A n p)) fun f _ => ?_
   by_cases hvalid : f.isValid H p = true
   · have hv := hvalid
     simp only [GUOForgery.isValid, Bool.and_eq_true] at hv
-    simp [hvalid, isStrongRSASolution, powMod_guoForgeryRoot hv.1 hv.2, hH]
-  · simp [Bool.eq_false_iff.mpr hvalid]
+    simp [Game.succProbability, hvalid, isStrongRSASolution, powMod_guoForgeryRoot hv.1 hv.2, hH]
+  · simp [Game.succProbability, Bool.eq_false_iff.mpr hvalid]
 
 /-- **The accumulator is secure under strong RSA** ([BonehShoup2023], §10.9, p. 422). If the
 strong RSA assumption holds for `setup` and the hash `H` on words is computable in polynomial time

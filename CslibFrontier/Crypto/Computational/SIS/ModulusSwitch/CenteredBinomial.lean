@@ -11,10 +11,10 @@ public import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch.Failure
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling.Concentration
 public import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Growing centered-binomial parameters for switched Module-LWE correctness
@@ -61,10 +61,7 @@ open Turing.MultiTapeTM in
 @[fun_prop]
 theorem computableInPolyTime_moduleLWECBDWidth :
     ComputableInPolyTime moduleLWECBDWidth encUnary encUnary := by
-  unfold moduleLWECBDWidth moduleLWECBDRadius
-  apply ComputableInPolyTime.binary_size.comp
-  apply ComputableInPolyTime.unary_to_binary.comp
-  fun_prop
+  realize_ppt [moduleLWECBDWidth, moduleLWECBDRadius]
 
 /-- The chosen modulus meets the actual strict decoder margin. -/
 theorem moduleLWECBD_margin (t : ℕ) :
@@ -123,9 +120,7 @@ private theorem family_budget (t : ℕ) :
     rw [pow_succ]
     ring
   rw [hexact, abs_zero, add_zero]
-  have hr : (8 : ℚ) * t ^ 3 + t ^ 2 + 4 * t + 1 ≤ 2 * moduleLWECBDRadius t := by
-    exact_mod_cast radius_lower t
-  nlinarith
+  cast_nlinarith [radius_lower t]
 
 /-- In the actual retained-secret experiment, growing rank and degree cost the full
 `(2*t+1)*t` coefficient union factor. This is a correctness bound for every message. -/
@@ -204,16 +199,11 @@ theorem negligible_moduleLWECBD_switch_failure (m : (l : ℕ) → Fin (l + 1) �
             (moduleLWEModulusSwitch (2 ^ w) ct) ≠ m l}).toNNReal) := by
   let ratio : ℝ≥0 := ⟨Real.exp (-1), (Real.exp_pos _).le⟩
   have hratio : ratio < 1 := Real.exp_lt_one_iff.mpr (by norm_num)
-  have hpoly : PolynomiallyBounded (fun l : ℕ => 4 * (2 * (l + 1) + 1) * (l + 1)) := by fun_prop
-  refine negligible_of_le (((negligible_geometric hratio).shift 1).polynomiallyBounded_mul hpoly)
-    fun l => NNReal.coe_le_coe.mp ?_
-  change _ ≤ ((4 * (2 * (l + 1) + 1) * (l + 1) : ℕ) : ℝ) * Real.exp (-1) ^ (l + 1)
-  refine ((ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by positivity)).mp
-    (toOuterMeasure_moduleLWECBD_switch_failure_le l (m l))).trans_eq ?_
-  push_cast
-  rw [← Real.exp_natCast_mul]
-  refine congrArg₂ (· * ·) (by ring) (congrArg Real.exp ?_)
-  push_cast
-  ring
+  negligible using fun l =>
+    ((ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by positivity)).mp
+      (toOuterMeasure_moduleLWECBD_switch_failure_le l (m l))).trans_eq (by
+        rw [show Real.exp (-(↑(l + 1) : ℝ)) = (ratio : ℝ) ^ (l + 1) by
+          rw [show -(↑(l + 1) : ℝ) = ((l + 1 : ℕ) : ℝ) * (-1 : ℝ) by ring, Real.exp_natCast_mul]
+          rfl])
 
 end Cslib.Crypto

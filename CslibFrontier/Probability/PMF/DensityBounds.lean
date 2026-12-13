@@ -17,8 +17,10 @@ import CslibFrontier.Probability.PMF.SupportTsum
 
 * `Cslib.Probability.PMF.mul_map_apply_le`: deterministic maps preserve lower density bounds.
 * `Cslib.Probability.PMF.bind_apply_le_mul_of_le_mul`,
-  `Cslib.Probability.PMF.mul_bind_apply_le_of_mul_le`: density bounds multiply under sequential
-  sampling, including when the second distribution depends on the first result.
+  `Cslib.Probability.PMF.mul_bind_apply_le_of_mul_le`,
+  `Cslib.Probability.PMF.mul_bind_apply_le`: density bounds multiply under sequential sampling,
+  including when the second distribution depends on the first result or only one outcome is
+  compared.
 * `Cslib.Probability.PMF.bind_apply_le_mul_bind_apply_add_on_support`,
   `Cslib.Probability.PMF.bind_apply_le_mul_bind_apply_add`,
   `Cslib.Probability.PMF.bind_apply_le_mul_bind_apply_on_support`,
@@ -94,5 +96,14 @@ theorem mul_bind_apply_le_of_mul_le {p q : PMF α} {f g : α → PMF β} {c d : 
   calc
     c * d * (q a * g a b) = (c * q a) * (d * g a b) := by ac_rfl
     _ ≤ p a * f a b := mul_le_mul' (hp a) (hf a b)
+
+/-- A lower density factor `c` on every continuation at one outcome `b` survives the same initial
+draw `p`. Unlike `mul_bind_apply_le_of_mul_le`, the continuations are compared only at `b`. -/
+theorem mul_bind_apply_le (p : PMF α) {f g : α → PMF β} {c : ℝ≥0∞} {b : β}
+    (h : ∀ a, c * f a b ≤ g a b) : c * p.bind f b ≤ p.bind g b := by
+  rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
+  refine tsum_le_tsum fun a => ?_
+  rw [mul_left_comm]
+  exact mul_le_mul_of_nonneg_left (h a) zero_le
 
 end Cslib.Probability.PMF

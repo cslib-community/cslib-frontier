@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Mixed-state no-cloning under Kraus channels
@@ -171,28 +172,12 @@ end Extremal
 
 section KroneckerAndKraus
 
-private theorem posSemidef_kronecker {ι₁ ι₂ : Type*} [Finite ι₁] [Finite ι₂]
-    {A : Matrix ι₁ ι₁ ℂ} {B : Matrix ι₂ ι₂ ℂ}
-    (hA : A.PosSemidef) (hB : B.PosSemidef) : (A ⊗ₖ B).PosSemidef := by
-  classical
-  let _ := Fintype.ofFinite ι₁
-  let _ := Fintype.ofFinite ι₂
-  let R₁ := CFC.sqrt A
-  let R₂ := CFC.sqrt B
-  have hR₁ : R₁ᴴ = R₁ := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A)).isHermitian.eq
-  have hR₂ : R₂ᴴ = R₂ := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg B)).isHermitian.eq
-  have hfac : (R₁ ⊗ₖ R₂)ᴴ * (R₁ ⊗ₖ R₂) = A ⊗ₖ B := by
-    rw [conjTranspose_kronecker, hR₁, hR₂, ← mul_kronecker_mul,
-      CFC.sqrt_mul_sqrt_self _ hA.nonneg, CFC.sqrt_mul_sqrt_self _ hB.nonneg]
-  exact hfac ▸ posSemidef_conjTranspose_mul_self (R₁ ⊗ₖ R₂)
-
 open Classical in
 private theorem sqrt_kronecker {ι₁ ι₂ : Type*} [Fintype ι₁] [Fintype ι₂]
     {A : Matrix ι₁ ι₁ ℂ} {B : Matrix ι₂ ι₂ ℂ}
     (hA : A.PosSemidef) (hB : B.PosSemidef) :
     CFC.sqrt (A ⊗ₖ B) = CFC.sqrt A ⊗ₖ CFC.sqrt B := by
-  apply CFC.sqrt_unique _ (posSemidef_kronecker
-    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A))
+  apply CFC.sqrt_unique _ ((Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A)).kronecker
     (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg B))).nonneg
   rw [← mul_kronecker_mul, CFC.sqrt_mul_sqrt_self _ hA.nonneg,
     CFC.sqrt_mul_sqrt_self _ hB.nonneg]
@@ -268,11 +253,9 @@ theorem rootFidelity_le_of_kraus {ι ι' α : Type*} [Fintype ι] [DecidableEq �
       have hsum : (∑ p : ι', ∑ j : ↥s, ∑ k : ι,
           star (if k = k₁ then K j.val p i₁ else 0) * (if k = k₁ then K j.val p i₂ else 0)) =
           ∑ j ∈ s, ((K j)ᴴ * K j) i₁ i₂ := by
-        simp only [apply_ite star, star_zero, ite_mul, zero_mul, Finset.sum_ite_eq',
-          Finset.mem_univ, ↓reduceIte]
-        rw [Finset.sum_comm, ← Finset.sum_coe_sort s]
-        refine Finset.sum_congr rfl fun j _ => ?_
-        simp only [Matrix.mul_apply, conjTranspose_apply]
+        sum_ring [apply_ite star, star_zero, ite_mul, zero_mul, Finset.sum_ite_eq',
+          Finset.mem_univ, ↓reduceIte, ← Finset.sum_coe_sort s, Matrix.mul_apply,
+          conjTranspose_apply]
       rw [hsum, ← Matrix.sum_apply, hK, Matrix.one_apply]
       simp
     · rw [ite_eq_right_iff.mpr fun h' => absurd (Prod.mk.inj h').2 hk]
@@ -292,10 +275,7 @@ theorem rootFidelity_le_of_kraus {ι ι' α : Type*} [Fintype ι] [DecidableEq �
     simp only [hW_mulVec, star_sum, star_mul', Matrix.mul_apply, conjTranspose_apply,
       partialTraceRight_apply, pureState_apply, Finset.sum_mul, Finset.mul_sum]
     rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i₁ _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i₂ _ => ?_
-    exact Finset.sum_congr rfl fun k _ => by ring
+    sum_ring
   have hW_inner : inner ℂ (W.toEuclideanLin ψ') (W.toEuclideanLin φ) = inner ℂ ψ' φ := by
     rw [EuclideanSpace.inner_eq_star_dotProduct, EuclideanSpace.inner_eq_star_dotProduct,
       dotProduct_comm _ (star _), dotProduct_comm _ (star _)]

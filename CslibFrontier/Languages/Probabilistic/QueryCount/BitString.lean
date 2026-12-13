@@ -9,13 +9,17 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.BitString
+public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Semantics
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 
 /-!
 # Query budget for uniform bit strings
 
 The fixed-length binary sampler is bounded by its length times the price of one fair bit.
+The bound adds to the cost of an external oracle computation run on the sampled tape.
 Programs that draw at most `n` fair bits have at most `2 ^ n` possible outputs.
 -/
 
@@ -66,3 +70,41 @@ theorem exists_finset_support_of_binary_queries {α : Type} {program : ProbComp 
       _ = 2 ^ (n + 1) := by simp [pow_succ, Nat.mul_comm]
 
 end Cslib.ProbComp
+
+namespace Cslib.ProbOracleComp
+
+open OracleComp
+
+/-- Sampling a fair-bit tape of length `n` and then running a verifier that is query-bounded on
+tapes of length `n` charges the bits and the external queries separately. -/
+theorem isCostBounded_sampleList_bind_liftRight {ι α : Type} {spec : OracleSpec ι}
+    (n : ℕ) {verify : List Bool → OracleComp spec α} {q : ℕ}
+    (h : ∀ tape, tape.length = n → (verify tape).IsQueryBounded q)
+    (coinPrice : ℕ → ℕ) (queryPrice : ℕ) :
+    IsCostBounded (Sum.elim coinPrice (fun _ => queryPrice))
+      (do
+        let tape ← sample (BitString.sampleList n)
+        liftRight (verify tape))
+      (n * coinPrice 1 + q * queryPrice) := by
+  induction n generalizing verify with
+  | zero =>
+    simp only [BitString.sampleList, sample_pure, pure_bind, Nat.zero_mul, Nat.zero_add]
+    exact ((h [] rfl).isCostBounded_mul_of_forall_le (cost := fun _ => queryPrice)
+      fun _ => le_rfl).liftRight fun _ => le_rfl
+  | succ n ih =>
+    have hb : IsCostBounded (Sum.elim coinPrice fun _ => queryPrice)
+        (sample (spec := spec) (ProbComp.uniform Bool)) (coinPrice 1) :=
+      ((isCostBounded_map_iff _ _ _).mpr (IsCostBounded.query 1)).liftLeft fun _ => le_rfl
+    have hstep :
+        (do
+          let tape ← sample (BitString.sampleList (n + 1))
+          liftRight (verify tape)) =
+        (do
+          let bit ← sample (ProbComp.uniform Bool)
+          let rest ← sample (BitString.sampleList n)
+          liftRight (verify (bit :: rest))) := by
+      simp [BitString.sampleList]
+    rw [hstep, Nat.succ_mul, Nat.add_comm (n * coinPrice 1) (coinPrice 1), Nat.add_assoc]
+    exact hb.bind fun bit => ih (fun rest hrest => h (bit :: rest) (by simp [hrest]))
+
+end Cslib.ProbOracleComp

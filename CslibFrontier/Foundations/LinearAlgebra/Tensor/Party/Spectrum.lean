@@ -38,6 +38,7 @@ vectors (`PartyTensor.le_unit_iff`), if there is a party.
 
 * `Cslib.PartyTensor.UpperFunctional`: upper functionals.
 * `Cslib.PartyTensor.SpectralPoint`: spectral points, multiplicative upper functionals.
+* `Cslib.PartyTensor.SpectralPoint.comapScalars`: pull-back along a coefficient homomorphism.
 * `Cslib.PartyTensor.SpectralPoint.pull`: the pull-back along a map of parties.
 * `Cslib.PartyTensor.SpectralPoint.support`: the support point.
 
@@ -64,7 +65,7 @@ namespace Cslib.PartyTensor
 
 open Finset
 
-variable {K : Type} [CommSemiring K] {I J : Type} [Fintype I] [DecidableEq I] [Fintype J]
+variable {K : Type*} [CommSemiring K] {I J : Type} [Fintype I] [DecidableEq I] [Fintype J]
   [DecidableEq J]
 
 /-! ### Rank -/
@@ -109,7 +110,7 @@ theorem le_unit_card [Nonempty I] (t : PartyTensor K I) :
 /-- An *upper functional* on the tensors over the parties `I`: a real function `P ≥ 0` with
 `P 1 = 1`, `P (s * t) ≤ P s * P t`, and `P s ≤ ∑ k, P (b k)` whenever `s` is covered by the
 `b k`. -/
-structure UpperFunctional (K : Type) [CommSemiring K] (I : Type) [Fintype I] [DecidableEq I] where
+structure UpperFunctional (K : Type*) [CommSemiring K] (I : Type) [Fintype I] [DecidableEq I] where
   /-- The value of the upper functional at a tensor. -/
   toFun : PartyTensor K I → ℝ
   nonneg : ∀ t, 0 ≤ toFun t
@@ -119,7 +120,7 @@ structure UpperFunctional (K : Type) [CommSemiring K] (I : Type) [Fintype I] [De
     s.CoveredBy b → toFun s ≤ ∑ k, toFun (b k)
 
 /-- A *spectral point* on the tensors over the parties `I`: a multiplicative upper functional. -/
-structure SpectralPoint (K : Type) [CommSemiring K] (I : Type) [Fintype I] [DecidableEq I]
+structure SpectralPoint (K : Type*) [CommSemiring K] (I : Type) [Fintype I] [DecidableEq I]
     extends UpperFunctional K I where
   map_mul : ∀ s t, toFun (s * t) = toFun s * toFun t
   map_mul_le s t := (map_mul s t).le
@@ -149,7 +150,7 @@ theorem le_sum_entry {κ : Type} [Fintype κ] (s : PartyTensor K I) (v : κ → 
   P.le_sum s _ (CoveredBy.withEntry s v h)
 
 /-- An upper functional is at least `1` at a tensor with a nonzero entry, if there is a party. -/
-theorem one_le {K : Type} [Field K] (P : UpperFunctional K I) [Nonempty I] {t : PartyTensor K I}
+theorem one_le {K : Type*} [Field K] (P : UpperFunctional K I) [Nonempty I] {t : PartyTensor K I}
     {y : ∀ p, t.Index p} (h : t.entry y ≠ 0) : 1 ≤ P t :=
   P.map_one ▸ P.monotone (one_le_of_entry_ne_zero h)
 
@@ -207,6 +208,20 @@ theorem le_prod {κ : Type} [Fintype κ] [DecidableEq κ] {s : PartyTensor K I}
     {b : κ → PartyTensor K I} (h : s ≤ prod b) : F s ≤ ∏ k, F (b k) :=
   F.map_prod b ▸ F.monotone h
 
+/-- Restrict a spectral point to tensors with coefficients from the source semiring.
+The cover inequality needs only preservation of finite sums and products. -/
+@[expose] def comapScalars {L : Type*} [CommSemiring L] (G : SpectralPoint L I)
+    (φ : K →+* L) : SpectralPoint K I where
+  toFun t := G (mapEntries φ t)
+  nonneg _ := G.nonneg _
+  map_one := by rw [mapEntries_one, G.map_one]
+  map_mul s t := by rw [mapEntries_mul, G.map_mul]
+  le_sum _ _ h := G.le_sum _ _ (h.mapEntries φ)
+
+@[simp] theorem comapScalars_apply {L : Type*} [CommSemiring L] (G : SpectralPoint L I)
+    (φ : K →+* L) (t : PartyTensor K I) :
+    G.comapScalars φ t = G (mapEntries φ t) := rfl
+
 /-- The pull-back of a spectral point along a map `π` of parties: a tensor over `J` has the
 value of its push-forward, in which the leg `j` is held by `π j`. -/
 @[expose] def pull (π : J → I) : SpectralPoint K J where
@@ -218,17 +233,10 @@ value of its push-forward, in which the leg `j` is held by `π j`. -/
 
 @[simp] theorem pull_apply (π : J → I) (t : PartyTensor K J) : F.pull π t = F (push π t) := rfl
 
-private theorem entry_eq_zero_of_coveredBy {κ : Type} [Fintype κ] {s : PartyTensor K I}
-    {b : κ → PartyTensor K I} (h : s.CoveredBy b) (hb : ∀ k y, (b k).entry y = 0) (x) :
-    s.entry x = 0 := by
-  obtain ⟨L, hL⟩ := h
-  rw [hL x]
-  exact Finset.sum_eq_zero fun k _ => Finset.sum_eq_zero fun y _ => by simp [hb k y]
-
 open Classical in
 /-- The *support point*: `1` at every tensor with a nonzero entry and `0` at the zero tensor (the
 first example after Definition A.1). -/
-noncomputable def support (K : Type) [Field K] (I : Type) [Fintype I] [DecidableEq I] :
+noncomputable def support (K : Type*) [Field K] (I : Type) [Fintype I] [DecidableEq I] :
     SpectralPoint K I where
   toFun t := if ∃ x, t.entry x ≠ 0 then 1 else 0
   nonneg t := by split_ifs <;> norm_num
@@ -248,7 +256,7 @@ noncomputable def support (K : Type) [Field K] (I : Type) [Fintype I] [Decidable
     split_ifs with hs
     · by_contra hlt
       obtain ⟨x, hx⟩ := hs
-      refine hx (entry_eq_zero_of_coveredBy h (fun k y => ?_) x)
+      refine hx (h.entry_eq_zero (fun k y => ?_) x)
       by_contra hy
       have := Finset.single_le_sum (fun k _ => h0 k) (Finset.mem_univ k)
       rw [ite_eq_left ⟨y, hy⟩] at this
@@ -256,7 +264,7 @@ noncomputable def support (K : Type) [Field K] (I : Type) [Fintype I] [Decidable
     · exact Finset.sum_nonneg fun k _ => h0 k
 
 open Classical in
-@[simp] theorem support_apply {K : Type} [Field K] (t : PartyTensor K I) :
+@[simp] theorem support_apply {K : Type*} [Field K] (t : PartyTensor K I) :
     support K I t = if ∃ x, t.entry x ≠ 0 then 1 else 0 := by
   rfl
 

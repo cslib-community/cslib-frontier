@@ -12,11 +12,10 @@ public import CslibFrontier.Foundations.Analysis.Convex.Strong
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Topology.Order.Compact
-import CslibFrontier.MachineLearning.OnlineLearning.OnlineMirrorDescent
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 
 /-!
 # Follow the regularized leader
@@ -540,8 +539,7 @@ theorem IsTimeVaryingFTRL.regret_le_sqrt_anytime {R N : E → ℝ} {σ c D L : �
           ≤ c * L ^ 2 / (2 * σ) * (2 * √((m : ℝ) + 1)) :=
             mul_le_mul_of_nonneg_left hsum (by positivity)
         _ = c * L ^ 2 / σ * √((m : ℝ) + 1) := by ring
-    push_cast
-    linarith
+    cast_linarith
 
 /-- **Optimally tuned anytime `O(√T)` regret for time-varying FTRL**: choosing
 `η t = (D * √σ / L) / √(t + 1)` gives regret at most `2 * D * L * √(T / σ)` for every horizon
@@ -639,7 +637,9 @@ theorem strongConvexOn_ftrlObjective (hψ : StrongConvexOn K μ ψ)
     (hℓ : ∀ t, ConvexOn ℝ K (ℓ t)) (t : ℕ) : StrongConvexOn K μ (ftrlObjective ψ ℓ t) := by
   induction t with
   | zero => simpa [funext (ftrlObjective_zero ψ ℓ)] using hψ
-  | succ t ih => simpa [funext (ftrlObjective_succ ψ ℓ t), Pi.add_def] using ih.add_convexOn (hℓ t)
+  | succ t ih =>
+    simpa [funext (ftrlObjective_succ ψ ℓ t), Pi.add_def] using
+      Cslib.ForMathlib.StrongConvexOn.add_convexOn ih (hℓ t)
 
 /-- With a `μ`-strongly convex regularizer (`μ > 0`) and convex losses, the FTRL run is unique. -/
 theorem IsFTRL.unique {x' : ℕ → E} (h : IsFTRL K ψ ℓ x) (h' : IsFTRL K ψ ℓ x')
@@ -722,7 +722,8 @@ theorem IsFTRL.regret_le_of_hasFDerivWithinAt {f : ℕ → E → ℝ} {f' : ℕ 
     ∑ t ∈ range T, (f t (x t) - f t u) ≤
       ψ u - ψ (x 0) + ∑ t ∈ range T, ‖f' t‖ ^ 2 / (2 * μ) :=
   h.regret_le_of_subgradient hψ hμ
-    (fun t _ hy => (hf t).add_le_of_hasFDerivWithinAt (h.mem t) hy (hd t)) hu T
+    (fun t _ hy =>
+      Cslib.ForMathlib.ConvexOn.add_le_of_hasFDerivWithinAt (hf t) (h.mem t) hy (hd t)) hu T
 
 end StronglyConvex
 

@@ -240,8 +240,10 @@ private theorem ofLp_intervalIntegral (g : ℝ → EuclideanSpace ℝ n) (a b : 
   simp only [intervalIntegral, WithLp.ofLp_sub]
   exact congrArg₂ _ (h _).symm (h _).symm
 
-/-- The Euclidean variation-of-constants curve in coordinates. -/
-private theorem ofLp_variationOfConstants (A : Matrix n n ℝ) (g : ℝ → n → ℝ) (x₀ : n → ℝ)
+/-- The Euclidean variation-of-constants curve in coordinates: transported back from
+`EuclideanSpace ℝ n`, the curve of `Matrix.toEuclideanCLM A` with forcing `g` is the matrix curve
+`exp (t • A) *ᵥ x₀ + ∫ s in 0..t, exp ((t - s) • A) *ᵥ g s`. -/
+theorem ofLp_variationOfConstants (A : Matrix n n ℝ) (g : ℝ → n → ℝ) (x₀ : n → ℝ)
     (t : ℝ) :
     (exp (t • toEuclideanCLM (𝕜 := ℝ) A) (WithLp.toLp 2 x₀) + ∫ s in 0..t,
       exp ((t - s) • toEuclideanCLM (𝕜 := ℝ) A) (WithLp.toLp 2 (g s))).ofLp =
@@ -352,9 +354,9 @@ theorem IsSolutionOn.output_eq {T : ℝ} (hx : S.IsSolutionOn u x (Icc 0 T))
       (Icc_subset_Icc_right ht.2)
   rw [hx.eq_Icc hu ht, mulVec_add, add_right_comm]
   congr 1
-  simpa only [LinearMap.coe_toContinuousLinearMap', Matrix.toLin'_apply, Function.comp_apply,
+  simpa only [LinearMap.coe_toContinuousLinearMap', Matrix.mulVecLin_apply, Function.comp_apply,
     id, responseKernel_eq, ← mulVec_mulVec] using
-    ((LinearMap.toContinuousLinearMap (Matrix.toLin' S.C)).intervalIntegral_comp_comm hint).symm
+    ((LinearMap.toContinuousLinearMap S.C.mulVecLin).intervalIntegral_comp_comm hint).symm
 
 /-- **Output formula on `[0, ∞)`.** For an input continuous on `[0, ∞)`, every solution on
 `[0, ∞)` has output

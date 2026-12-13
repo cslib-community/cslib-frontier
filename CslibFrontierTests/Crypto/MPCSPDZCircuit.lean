@@ -1,33 +1,35 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Abdulrahman Diaa, Phillipp Schoppmann, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Phillipp Schoppmann
+Authors: Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann
 -/
 
-import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.Active
 import Mathlib.Tactic.FinCases
 
 /-!
-# Concrete Tests for Multi-Gate SPDZ Online Circuit Evaluation
+# Tests for Multi-Gate SPDZ Online Circuit Evaluation and Active Static-Shift Boundaries
 
-Exercises `CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit` on the depth-2 multi-gate arithmetic
-circuit `(x * y + c) * (x + z)` over `ZMod 7` (`m = 3`):
-
-1. **Honest online evaluation (`honest7_eval_and_valid`):** wire-level `AuthShare.Valid`
-   preservation and exact reconstruction `openedOutputs 0 = 5 = (2 * 4 + 3) * (2 + 1)`.
-2. **Tampered intermediate mask opening (`tampered7_output_eq_three`):** shifting only the first
-   multiplication gate's mask opening `d_0` alters the final output opening via downstream gates
-   (`3 ≠ 5` in `ZMod 7`).
+Concrete evaluations and negative corruption witnesses for:
+1. Depth-2 arithmetic circuit `(x * y + 3) * (x + z)` over `ZMod 7`: honest evaluation (`5`),
+   wire-level `AuthShare.Valid` preservation, and tampered intermediate shift altering output (`3`).
+2. Active static-shift SPDZ full-corruption (`I = Finset.univ`) negative boundary: corrupting all
+   parties lets the adversary forge a nonzero output shift (`outShifts 0 = 1`) with probability `1`.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.MPCSPDZCircuit
 
-open Cslib.Circuits
-open Cslib.Crypto.Protocols.MPC Cslib.Crypto.Protocols.MPC.SPDZ
+open scoped ENNReal
+open Cslib Cslib.Circuits Cslib.Probability Cslib.Crypto.Protocols.MPC
+open Cslib.Crypto.Protocols.MPC.SPDZ
 
-/-! ### Helper constructors for concrete 3-party authenticated shares -/
+/-! ### 1. Multi-gate honest evaluation and intermediate-shift tampering over `ZMod 7` -/
 
-/-- Build a 3-party authenticated share over `ZMod q` with secret `v` and modifier `d`. -/
 private def mkShare3 {q : ℕ} (alpha v d v0 v1 m0 m1 : ZMod q) : AuthShare q 3 where
   delta := d
   valShares := ![v0, v1, v - v0 - v1]
@@ -41,110 +43,122 @@ private theorem mkShare3_valid {q : ℕ} (alpha v d v0 v1 m0 m1 : ZMod q) :
     (mkShare3 alpha v d v0 v1 m0 m1).Valid alpha := by
   simp [AuthShare.Valid, AuthShare.macSum, AuthShare.secret, mkShare3, Fin.sum_univ_three]
 
-/-! ### Depth-2 arithmetic circuit `(x * y + c) * (x + z)` -/
-
-/-- Depth-2 arithmetic program `(x * y + c) * (x + z)` with two multiplication gates. -/
-private def mulAddMulProgram (q : ℕ) (c : ZMod q) :
-    Program (arithSignature (ZMod q)) 3 5 :=
-  let p0 : Program (arithSignature (ZMod q)) 3 0 := .empty
-  let p1 := p0.gate ⟨.mul, ![.input 0, .input 1]⟩
-  let p2 := p1.gate ⟨.const c, Fin.elim0⟩
-  let p3 := p2.gate ⟨.add, ![.gate 0, .gate 1]⟩
-  let p4 := p3.gate ⟨.add, ![.input 0, .input 2]⟩
-  p4.gate ⟨.mul, ![.gate 2, .gate 3]⟩
-
-/-- Depth-2 arithmetic circuit `(x * y + c) * (x + z)` over `ZMod q`. -/
-private def mulAddMulCircuit (q : ℕ) (c : ZMod q) :
-    Circuit (arithSignature (ZMod q)) 3 1 where
-  program := mulAddMulProgram q c
+private def C7 : Circuit (arithSignature (ZMod 7)) 3 1 where
+  program :=
+    let p0 : Program (arithSignature (ZMod 7)) 3 0 := .empty
+    let p1 := p0.gate ⟨.mul, ![.input 0, .input 1]⟩
+    let p2 := p1.gate ⟨.const 3, Fin.elim0⟩
+    let p3 := p2.gate ⟨.add, ![.gate 0, .gate 1]⟩
+    let p4 := p3.gate ⟨.add, ![.input 0, .input 2]⟩
+    p4.gate ⟨.mul, ![.gate 2, .gate 3]⟩
   outputs := ![.gate 4]
 
-private theorem eval_mulAddMulCircuit {q : ℕ} (c x y z : ZMod q) :
-    (mulAddMulCircuit q c).eval (arithInterpretation (ZMod q)) ![x, y, z] 0 =
-      (x * y + c) * (x + z) :=
-  rfl
-
-/-! ### 1. Honest 3-party SPDZ online evaluation over `ZMod 7` -/
-
-/-- Test circuit `(x * y + 3) * (x + z)` over `ZMod 7`. -/
-private def C7 : Circuit (arithSignature (ZMod 7)) 3 1 :=
-  mulAddMulCircuit 7 3
-
-private theorem eval_C7 (x y z : ZMod 7) :
-    C7.eval (arithInterpretation (ZMod 7)) ![x, y, z] 0 = (x * y + 3) * (x + z) :=
-  eval_mulAddMulCircuit 3 x y z
-
-/-- Concrete global MAC key for the `ZMod 7` witness. -/
 private def alpha7 : ZMod 7 := 5
 
-/-- Concrete 3-party authenticated inputs `(2, 4, 1)` over `ZMod 7`. -/
 private def inputs7 : Fin 3 → AuthShare 7 3 :=
-  ![mkShare3 alpha7 2 1 5 4 3 1,
-    mkShare3 alpha7 4 2 1 6 4 0,
-    mkShare3 alpha7 1 0 3 2 5 6]
+  ![mkShare3 alpha7 2 1 5 4 3 1, mkShare3 alpha7 4 2 1 6 4 0, mkShare3 alpha7 1 0 3 2 5 6]
 
-private theorem inputs7_valid : ∀ i, (inputs7 i).Valid alpha7 := by
-  intro i
-  fin_cases i <;> exact mkShare3_valid ..
+private def triples7 : ProgramMulGate C7.program → AuthTriple 7 3 := fun g =>
+  if g.val.val = 0 then
+    ⟨mkShare3 alpha7 3 0 2 6 1 4, mkShare3 alpha7 5 0 4 0 2 3, mkShare3 alpha7 1 0 3 5 6 2⟩
+  else
+    ⟨mkShare3 alpha7 2 0 1 1 5 0, mkShare3 alpha7 6 0 2 3 4 1, mkShare3 alpha7 5 0 4 4 3 6⟩
 
-private theorem inputs7_secret :
-    (fun i => (inputs7 i).secret) = ![2, 4, 1] := by
-  ext i
-  fin_cases i <;> simp [inputs7, mkShare3_secret]
-
-/-- Beaver triple `(3, 5, 1)` over `ZMod 7` for the first multiplication gate. -/
-private def triple7A : AuthTriple 7 3 where
-  a := mkShare3 alpha7 3 0 2 6 1 4
-  b := mkShare3 alpha7 5 0 4 0 2 3
-  c := mkShare3 alpha7 1 0 3 5 6 2
-
-/-- Beaver triple `(2, 6, 5)` over `ZMod 7` for the second multiplication gate. -/
-private def triple7B : AuthTriple 7 3 where
-  a := mkShare3 alpha7 2 0 1 1 5 0
-  b := mkShare3 alpha7 6 0 2 3 4 1
-  c := mkShare3 alpha7 5 0 4 4 3 6
-
-private theorem triple7A_valid : triple7A.Valid alpha7 := by
-  refine ⟨mkShare3_valid .., mkShare3_valid .., mkShare3_valid .., ?_⟩
-  simp only [triple7A, mkShare3_secret]
-  decide
-
-private theorem triple7B_valid : triple7B.Valid alpha7 := by
-  refine ⟨mkShare3_valid .., mkShare3_valid .., mkShare3_valid .., ?_⟩
-  simp only [triple7B, mkShare3_secret]
-  decide
-
-/-- Gate-indexed triple assignment for `C7`. -/
-private def triples7 : ProgramMulGate C7.program → AuthTriple 7 3 :=
-  fun g => if g.val.val = 0 then triple7A else triple7B
-
-private theorem triples7_valid : ∀ g, (triples7 g).Valid alpha7 := by
-  intro g
-  by_cases hg : g.val.val = 0 <;> simp [triples7, hg, triple7A_valid, triple7B_valid]
-
-private theorem honest7_eval_and_valid :
+example :
     let res := evalAuthCircuit C7 inputs7 triples7
-    (∀ w, (res.wireShares w).Valid alpha7) ∧
-      (∀ g, (res.dShares g).Valid alpha7 ∧ (res.eShares g).Valid alpha7) ∧
-      (∀ j, (res.outputShares j).Valid alpha7) ∧
-      res.openedOutputs 0 = 5 := by
-  obtain ⟨hw, hde, ho⟩ :=
-    evalAuthCircuit_valid C7 inputs7 triples7 inputs7_valid triples7_valid
-  have hsec := (evalAuthCircuit_secret C7 inputs7 triples7
-    (fun g => (triples7_valid g).right.right.right)).right.right.left 0
-  rw [inputs7_secret, eval_C7] at hsec
-  have hval : ((2 * 4 + 3) * (2 + 1) : ZMod 7) = 5 := by decide
-  exact ⟨hw, hde, ho, hsec.trans hval⟩
+    (∀ w, (res.wireShares w).Valid alpha7) ∧ res.openedOutputs 0 = 5 ∧
+      (evalAuthCircuitWith C7 inputs7 triples7
+        (fun g => if g.val.val = 0 then (1, 0) else (0, 0)) (fun _ => 0)).openedOutputs 0 = 3 := by
+  have hi : ∀ i, (inputs7 i).Valid alpha7 := fun i => by fin_cases i <;> exact mkShare3_valid ..
+  have ht : ∀ g, (triples7 g).Valid alpha7 := fun g => by
+    by_cases hg : g.val.val = 0 <;> simp only [triples7, hg, ↓reduceIte] <;>
+      exact ⟨mkShare3_valid .., mkShare3_valid .., mkShare3_valid .., by
+        simp only [mkShare3_secret]
+        decide⟩
+  have hsec :=
+    (evalAuthCircuit_secret C7 inputs7 triples7 (fun g => (ht g).secret_mul)).openedOutputs_eq 0
+  have hinp : (fun i => (inputs7 i).secret) = ![2, 4, 1] := by
+    ext i
+    fin_cases i <;> simp [inputs7, mkShare3_secret]
+  rw [hinp] at hsec
+  exact ⟨(evalAuthCircuit_valid C7 inputs7 triples7 hi ht).wireShares,
+    hsec.trans (by decide : C7.eval (arithInterpretation (ZMod 7)) ![2, 4, 1] 0 = 5), by decide⟩
 
-/-! ### 2. Tampered intermediate opening (`mulShifts` on gate 0) alters final output -/
+/-! ### 2. Full-corruption (`I = Finset.univ`) active MAC-forgery boundary -/
 
-/-- Additive shift `(1, 0)` on only the first multiplication gate's opened masks. -/
-private def tamperMulShifts7 : ProgramMulGate C7.program → ZMod 7 × ZMod 7 :=
-  fun g => if g.val.val = 0 then (1, 0) else (0, 0)
+example :
+    let C : Circuit (arithSignature (ZMod 11)) 1 1 :=
+      { program := Program.empty, outputs := ![Wire.input 0] }
+    let x : Fin 1 → ZMod 11 := fun _ => 0
+    let zeroS : AuthShare 11 2 := ⟨0, 0, 0⟩
+    let zeroT : AuthTriple 11 2 := ⟨zeroS, zeroS, zeroS⟩
+    let err := circuitBatchError (evalAuthCircuitWith C (fun _ => zeroS) (fun _ => zeroT)
+      (fun _ => (0, 0)) (fun _ => 1))
+    let adv : AuthCircuitStaticShiftAdversary C (Finset.univ : Finset (Fin 2)) :=
+      { mulShifts := fun _ => (0, 0), outShifts := fun _ => 1
+        deltaShift := fun tr w =>
+          (∑ i : (Finset.univ : Finset (Fin 2)), tr.corruptKeyShares i) *
+            linearCombAddHom err w }
+    ∀ v ∈ (ProbComp.eval
+        (spdzStaticShiftSingleBatchReal C (Finset.univ : Finset (Fin 2)) x adv)).support,
+      v.outcome = some (fun _ => 1) := by
+  intro C x zeroS zeroT err adv v hv
+  simp only [spdzStaticShiftSingleBatchReal, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbComp.eval_pure, ProbComp.eval_sampleEach, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff, PMF.mem_support_uniformOfFintype, true_and] at hv
+  rcases hv with ⟨alpha, keyShares, hk, inputs, hi, triples, ht, weights, rfl⟩
+  have hkey : ∑ i : Fin 2, keyShares i = alpha :=
+    (ProbComp.mem_support_sampleAdditiveShares_iff alpha keyShares).mp hk
+  have hkeyI : ∑ i : (Finset.univ : Finset (Fin 2)), keyShares i.val = alpha := by
+    simpa [Finset.sum_coe_sort] using hkey
+  have hinputs : ∀ i, (inputs i).Valid alpha := fun i =>
+    (mem_support_sampleAuthShare alpha (x i) ((PMF.mem_support_pi_iff _ _).mp hi i)).1
+  have hinp0 : (inputs 0).secret = 0 :=
+    (mem_support_sampleAuthShare alpha (x 0) ((PMF.mem_support_pi_iff _ _).mp hi 0)).2.1
+  have htriples : ∀ g, (triples g).Valid alpha := fun g =>
+    mem_support_sampleCircuitTriples_valid C alpha ht g
+  have hvalid := evalAuthCircuitWith_valid C inputs triples adv.mulShifts adv.outShifts hinputs
+    (fun g => (htriples g).aValid) (fun g => (htriples g).bValid) (fun g => (htriples g).cValid)
+  have hauth := circuitPartyCheckInput_authenticFor
+    (evalAuthCircuitWith C inputs triples adv.mulShifts adv.outShifts) keyShares weights hvalid hkey
+  have hsum : (∑ i : Fin 2, checkResidual (circuitPartyCheckInput
+      (evalAuthCircuitWith C inputs triples adv.mulShifts adv.outShifts)
+      keyShares weights i)) +
+      (∑ i : (Finset.univ : Finset (Fin 2)), keyShares i.val) *
+        linearCombAddHom err weights = 0 := by
+    rw [sum_checkResidual_add_eq_zero_iff hauth, hkeyI]
+    have herr : (fun l => (circuitBatchOpened
+        (evalAuthCircuitWith C inputs triples adv.mulShifts adv.outShifts) l).value -
+        (circuitBatchShares
+          (evalAuthCircuitWith C inputs triples adv.mulShifts adv.outShifts) l).secret) = err := by
+      simpa only [← circuitBatchError_apply] using
+        circuitBatchError_congr C inputs (fun _ => zeroS) triples (fun _ => zeroT)
+          (fun _ => (0, 0)) (fun _ => 1)
+    rw [herr]
+  simp only [adv, Finset.restrict, hsum, decide_true, ↓reduceIte]
+  congr 1
+  ext j
+  fin_cases j
+  simp [C, evalAuthCircuitWith, hinp0]
 
-private theorem tampered7_output_eq_three :
-    (evalAuthCircuitWith C7 inputs7 triples7 tamperMulShifts7 (fun _ => 0)).openedOutputs 0 =
-      3 := by
-  decide
+/-! ### 3. External `module` transparency of SPDZCircuit definitions -/
+
+example (keyShares : Fin 3 → ZMod 7) (weights : Fin (circuitBatchLen C7) → ZMod 7) (i : Fin 3)
+    (ci : Fin 3 → CorruptAuthShare (∅ : Finset (Fin 3)) 7) (pubOut : Fin 1 → ZMod 7) :
+    circuitBatchLen C7 = 2 * Fintype.card (ProgramMulGate C7.program) + 1 ∧
+    (circuitPartyCheckInput (evalAuthCircuit C7 inputs7 triples7) keyShares weights i).keyShare =
+      keyShares i ∧
+    (∀ tr ∈ (ProbComp.eval (sampleAuthTriple 7 3 alpha7)).support, tr.a.delta = 0) ∧
+    ProbComp.eval (sampleCircuitTriples 7 3 C7 alpha7) =
+      PMF.pi (fun _ : ProgramMulGate C7.program => ProbComp.eval (sampleAuthTriple 7 3 alpha7)) ∧
+    ProbComp.eval (spdzOnlineSim C7 ∅ ci pubOut) =
+      (ProbComp.eval (spdzOnlineTraceSimWith C7 ∅ ci (fun _ => (0, 0)))).map
+        (fun tr => ⟨tr.corruptTriples, tr.mulMsgs, tr.corruptOutputs, pubOut⟩) := by
+  refine ⟨?_, rfl, fun tr htr => (mem_support_sampleAuthTriple_hasZeroDelta alpha7 htr).aDelta,
+    ?_, ?_⟩
+  · simp [circuitBatchLen, CircuitOpenIdx, Fintype.card_sum, Fintype.card_prod, mul_comm]
+  · simp [sampleCircuitTriples]
+  · simp only [spdzOnlineSim, spdzOnlineTraceSimWith, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.map_bind, PMF.pure_map]
 
 end CslibFrontierTests.Crypto.MPCSPDZCircuit

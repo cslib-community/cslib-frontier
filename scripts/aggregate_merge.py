@@ -29,6 +29,7 @@ from aggregate_order import import_key
 
 
 AGGREGATE = "CslibFrontier.lean"
+GIT_TIMEOUT_SECONDS = 120.0
 # scripts/MkAll.lean, module-style branch; intentionally not a general Lean header parser.
 MODULE_HEADER = b"module  -- shake: keep-all --deprecated_module: ignore\n\n"
 COMPONENT = re.compile(r"[A-Za-z_][A-Za-z_0-9]*\Z")  # quick_check.source_modules convention
@@ -53,17 +54,22 @@ def environment() -> dict[str, str]:
 
 
 class Git:
-    def __init__(self, root: Path, env: dict[str, str]):
-        self.root, self.env = root, env
+    def __init__(self, root: Path, env: dict[str, str], *, timeout: float = GIT_TIMEOUT_SECONDS):
+        self.root, self.env, self.timeout = root, env, timeout
 
     def run(self, *args: str, data: bytes | None = None, allowed=(0,)):
-        result = subprocess.run(
-            ["git", "-c", "gc.auto=0", "-c", "maintenance.auto=false",
-             "-c", "pack.threads=2", "-c", "fetch.parallel=1",
-             "-c", f"core.attributesFile={os.devnull}", "-c", f"core.hooksPath={os.devnull}",
-             *args], cwd=self.root, env=self.env, input=data, capture_output=True)
+        cmd_name = args[0] if args else "git"
+        try:
+            result = subprocess.run(
+                ["git", "-c", "gc.auto=0", "-c", "maintenance.auto=false",
+                 "-c", "pack.threads=2", "-c", "fetch.parallel=1",
+                 "-c", f"core.attributesFile={os.devnull}", "-c", f"core.hooksPath={os.devnull}",
+                 *args], cwd=self.root, env=self.env, input=data, capture_output=True,
+                timeout=self.timeout)
+        except subprocess.TimeoutExpired as error:
+            raise Rejected(f"git {cmd_name} timed out after {self.timeout:g}s") from error
         require(result.returncode in allowed,
-                f"git {args[0]} failed: {result.stderr.decode(errors='replace').strip()}")
+                f"git {cmd_name} failed: {result.stderr.decode(errors='replace').strip()}")
         return result
 
     def text(self, *args: str) -> str:

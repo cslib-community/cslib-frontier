@@ -85,7 +85,7 @@ theorem map_getD_effect [DecidableEq α] [IsOrderedAddMonoid A]
 the disagreement probability. -/
 theorem one_sub_agreement_map_getD_le [DecidableEq α] [IsOrderedAddMonoid A]
     [StarRing A] [StarOrderedRing A] [TopologicalSpace A]
-    [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] [NonnegSpectrumClass ℝ A]
+    [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
     (φ : AlgState A) (P : Measurement (Option α) A) (Q : Measurement α A) (fallback : α)
     (hc : Commute (P.effect none) (Q.effect fallback)) :
     1 - agreement φ (P.map (fun a => a.getD fallback)) Q ≤
@@ -101,7 +101,7 @@ theorem one_sub_agreement_map_getD_le [DecidableEq α] [IsOrderedAddMonoid A]
   linarith
 
 variable [StarRing A] [StarOrderedRing A] [TopologicalSpace A]
-  [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint] [NonnegSpectrumClass ℝ A]
+  [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
   [StarModule ℂ A] [SelfAdjointDecompose A]
 
 /-- Replacing the second measurement increases disagreement on successful outcomes by at most

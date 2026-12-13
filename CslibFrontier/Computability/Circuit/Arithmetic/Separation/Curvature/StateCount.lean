@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Terms
+import CslibFrontier.Tactic.SumRing
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 /-!
@@ -84,21 +85,15 @@ theorem energy_interleave {k : ℕ} (s : Fin k → Finset ℕ × Finset ℕ)
       (2 * (k * i + (r.rev : Fin k)) + 1) := by
     rw [energy, sum_interleave]
     exact Fintype.sum_equiv Fin.revPerm _ _ fun _ => by simp
-  have ha (S : Finset ℕ) (m : ℕ) :
-      ∑ i ∈ S, (2 * (k * i + m) + 1) = k * ∑ i ∈ S, 2 * i + S.card * (2 * m + 1) := by
-    rw [Finset.mul_sum, Finset.card_eq_sum_ones, Finset.sum_mul, ← Finset.sum_add_distrib]
-    exact Finset.sum_congr rfl fun _ _ => by ring
   rw [e1, energy, sum_interleave, ← Finset.sum_add_distrib, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  have hr : (2 * (r : ℕ) + 1) + (2 * ((r.rev : Fin k) : ℕ) + 1) = 2 * k := by
-    rw [Fin.val_rev]; omega
-  rw [ha, ha, energy, energy, Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_const,
-    Finset.sum_const, smul_eq_mul, smul_eq_mul, mul_one, mul_one, ← h r]
-  calc k * ∑ i ∈ (s r).1, 2 * i + (s r).1.card * (2 * ↑r + 1) +
-        (k * ∑ i ∈ (s r).2, 2 * i + (s r).1.card * (2 * ((r.rev : Fin k) : ℕ) + 1))
-      = k * ∑ i ∈ (s r).1, 2 * i + k * ∑ i ∈ (s r).2, 2 * i +
-        (s r).1.card * ((2 * ↑r + 1) + (2 * ((r.rev : Fin k) : ℕ) + 1)) := by ring
-    _ = _ := by rw [hr]; ring
+  have hstep (S₁ S₂ : Finset ℕ) (a b : ℕ) (hcard : S₁.card = S₂.card) (hab : a + b + 1 = k) :
+      (∑ i ∈ S₁, (2 * (k * i + a) + 1)) + ∑ i ∈ S₂, (2 * (k * i + b) + 1) =
+        k * (energy S₁ + energy S₂) := by
+    subst hab
+    sum_ring [energy, mul_add, smul_eq_mul, hcard]
+  refine Finset.sum_congr rfl fun r _ => hstep _ _ _ _ (h r) ?_
+  rw [Fin.val_rev]
+  omega
 
 theorem lowStates_mono {E E' : ℕ} (h : E ≤ E') : lowStates E ⊆ lowStates E' := fun s hs => by
   rw [mem_lowStates] at hs ⊢

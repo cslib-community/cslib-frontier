@@ -23,8 +23,10 @@ not on the physical evaluation time of a callback.
 public section
 namespace Cslib
 
+universe u
+
 /-- Bound the clock of a stateful bind by the sum of its component bounds. -/
-theorem bind_stateM_clock {σ α β : Type} (clock : σ → ℕ) (A B : ℕ)
+theorem bind_stateM_clock {σ α β : Type u} (clock : σ → ℕ) (A B : ℕ)
     (x : StateM σ α) (f : α → StateM σ β)
     (hx : ∀ s, clock (x s).2 ≤ clock s + A)
     (hf : ∀ a s, clock (f a s).2 ≤ clock s + B) (s : σ) :
@@ -34,7 +36,7 @@ theorem bind_stateM_clock {σ α β : Type} (clock : σ → ℕ) (A B : ℕ)
 
 /-- Bound the clock of a rejecting bind by the sum of the component bounds.
 If the first computation rejects, its final state supplies the clock. -/
-theorem bind_optionT_clock {σ α β : Type} (clock : σ → ℕ) (A B : ℕ)
+theorem bind_optionT_clock {σ α β : Type u} (clock : σ → ℕ) (A B : ℕ)
     (x : OptionT (StateM σ) α) (f : α → OptionT (StateM σ) β)
     (hx : ∀ s, clock (x.run s).2 ≤ clock s + A)
     (hf : ∀ a s, clock ((f a).run s).2 ≤ clock s + B) (s : σ) :
@@ -48,7 +50,7 @@ theorem bind_optionT_clock {σ α β : Type} (clock : σ → ℕ) (A B : ℕ)
 
 /-- A finite fold spends at most its number of indices times the per-iteration budget,
 including the last, possibly rejecting, iteration. -/
-theorem foldlM_optionT_clock {σ R : Type} {n : ℕ} (clock : σ → ℕ) (cost : ℕ)
+theorem foldlM_optionT_clock {σ R : Type u} {n : ℕ} (clock : σ → ℕ) (cost : ℕ)
     (f : R → Fin n → OptionT (StateM σ) R)
     (h : ∀ a v s, clock ((f a v).run s).2 ≤ clock s + cost) (a : R) (s : σ) :
     clock ((Fin.foldlM n f a).run s).2 ≤ clock s + n * cost := by
