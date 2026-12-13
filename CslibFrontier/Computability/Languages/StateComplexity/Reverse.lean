@@ -1,0 +1,336 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Languages.StateComplexity
+public import Mathlib.Data.Fintype.Card
+import Mathlib.Data.Fintype.Powerset
+import Mathlib.GroupTheory.OrderOfElement
+import Mathlib.GroupTheory.Perm.Closure
+import Mathlib.GroupTheory.Perm.Fin
+
+/-!
+# State Complexity of Reversal
+
+Yu [Yu1997, §5.1.2, p. 102] notes that the reversal of a language accepted by an `n`-state
+complete DFA is accepted by a DFA with `2^n` states, and that this bound is reached for all `n`
+(Leiss). The left quotient of `L(M)ᴿ` at `x` is determined by the set `DFA.revStates M x` of states
+from which `M` accepts the reversal of `x` (`DFA.leftQuotient_reverse_accepts`). Counting these
+sets gives the bound.
+
+For tightness we use a three-letter witness of our own on the states `0, …, n-1`: `a` rotates the
+states, `b` swaps `0` and `1`, and `c` sends `n - 1` to `0`; the state `n - 1` accepts. Since
+`a` and `b` generate the full symmetric group, every set of states arises as some `revStates`, and
+because every state is reachable, different sets give different left quotients.
+
+## Main definitions
+
+* `DFA.revStates`: the states from which `M` accepts the reversal of `x`.
+
+## Main results
+
+* `DFA.stateComplexity_accepts_reverse_le`, `Language.stateComplexity_reverse_le`: the reversal
+  of a language accepted by a complete DFA with `n` states, or of state complexity `n`, has state
+  complexity at most `2^n` [Yu1997, §5.1.2, p. 102].
+* `Language.exists_stateComplexity_reverse_eq`: over three distinct letters, for every `n ≥ 2`
+  some language of state complexity `n` has a reversal of state complexity `2^n`.
+
+## References
+
+* [S. Yu, *Regular Languages*, Handbook of Formal Languages, Vol. 1, Ch. 2, §5.1][Yu1997]
+-/
+
+public section
+
+universe u v
+
+namespace DFA
+
+open Language
+
+variable {α : Type u} {σ : Type v} (M : DFA α σ)
+
+/-- The states from which `M` accepts the reversal of `x`. -/
+def revStates (x : List α) : Set σ :=
+  {q | M.evalFrom q x.reverse ∈ M.accept}
+
+/-- The left quotient of the reversal of `L(M)` at `x` is determined by `M.revStates x`. -/
+theorem leftQuotient_reverse_accepts (x : List α) :
+    M.accepts.reverse.leftQuotient x = {y | M.eval y.reverse ∈ M.revStates x} := by
+  ext y
+  change M.evalFrom M.start (x ++ y).reverse ∈ M.accept ↔
+    M.evalFrom (M.evalFrom M.start y.reverse) x.reverse ∈ M.accept
+  rw [List.reverse_append, evalFrom_of_append]
+
+/-- If every state of `M` is reachable, equal left quotients of the reversal have equal
+`revStates`. -/
+theorem revStates_eq_of_leftQuotient_eq (hM : ∀ q, ∃ u, M.eval u = q) {x x' : List α}
+    (h : M.accepts.reverse.leftQuotient x = M.accepts.reverse.leftQuotient x') :
+    M.revStates x = M.revStates x' := by
+  ext q
+  obtain ⟨u, rfl⟩ := hM q
+  have h1 : u.reverse ∈ M.accepts.reverse.leftQuotient x ↔
+      u.reverse ∈ M.accepts.reverse.leftQuotient x' := by rw [h]
+  rw [leftQuotient_reverse_accepts, leftQuotient_reverse_accepts] at h1
+  change M.eval u.reverse.reverse ∈ M.revStates x ↔ M.eval u.reverse.reverse ∈ M.revStates x' at h1
+  rwa [List.reverse_reverse] at h1
+
+/-- **State complexity of reversal** [Yu1997, §5.1.2, p. 102]: the reversal of a language
+accepted by a complete DFA with `n` states has state complexity at most `2^n`. -/
+theorem stateComplexity_accepts_reverse_le [Fintype σ] :
+    M.accepts.reverse.stateComplexity ≤ 2 ^ Fintype.card σ := by
+  classical
+  have := stateComplexity_le_of_forall_exists (L := M.accepts.reverse)
+    (fun S : Set σ => ({y | M.eval y.reverse ∈ S} : Language α))
+    fun x => ⟨_, M.leftQuotient_reverse_accepts x⟩
+  simpa [ENat.card_eq_coe_fintype_card, Fintype.card_set] using this
+
+end DFA
+
+namespace Language
+
+variable {α : Type u} {L : Language α}
+
+/-- **State complexity of reversal** [Yu1997, §5.1.2, p. 102]: a language of state complexity
+`n` has a reversal of state complexity at most `2^n`. -/
+theorem stateComplexity_reverse_le {n : ℕ} (hL : L.stateComplexity = n) :
+    L.reverse.stateComplexity ≤ 2 ^ n := by
+  rw [stateComplexity_eq_encard] at hL
+  have hfin : (Set.range L.leftQuotient).Finite := Set.finite_of_encard_eq_coe hL
+  let := hfin.fintype
+  have hcard : Fintype.card (Set.range L.leftQuotient) = n := by
+    rw [Set.encard_eq_coe_toFinset_card, Set.toFinset_card] at hL
+    exact_mod_cast hL
+  have := DFA.stateComplexity_accepts_reverse_le L.toDFA
+  rwa [L.accepts_toDFA, hcard] at this
+
+end Language
+
+namespace DFA.RevWitness
+
+open Language Equiv
+
+variable {α : Type u}
+
+private theorem val_finRotate {n : ℕ} (q : Fin n) : (finRotate n q).val = (q.val + 1) % n := by
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by have := q.isLt; omega⟩
+  rw [coe_finRotate]
+  split_ifs with h
+  · subst h
+    simp
+  · have := Fin.val_lt_last h
+    rw [Nat.mod_eq_of_lt (by omega)]
+
+private theorem add_mod_eq_pred_iff {k i i' : ℕ} (hi : i < k) (hi' : i' < k) :
+    (i' + (k - 1 - i)) % k = k - 1 ↔ i' = i := by
+  rcases le_or_gt i' i with h | h
+  · rw [Nat.mod_eq_of_lt (by omega)]
+    omega
+  · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+    omega
+
+private theorem pos_of_two_le {n : ℕ} (hn : 2 ≤ n) : 0 < n := by omega
+
+private theorem pred_lt_of_two_le {n : ℕ} (hn : 2 ≤ n) : n - 1 < n := by omega
+
+/-- The state `0`. -/
+private def zero {n : ℕ} (hn : 2 ≤ n) : Fin n := ⟨0, pos_of_two_le hn⟩
+
+/-- The state `n - 1`. -/
+private def last {n : ℕ} (hn : 2 ≤ n) : Fin n := ⟨n - 1, pred_lt_of_two_le hn⟩
+
+private theorem zero_ne_last {n : ℕ} (hn : 2 ≤ n) : zero hn ≠ last hn := by
+  simp only [zero, last, ne_eq, Fin.mk.injEq]
+  omega
+
+variable [DecidableEq α]
+
+/-- The witness: `a` rotates the states, `b` swaps `0` and `1`, every other letter sends `n - 1`
+to `0`, and `n - 1` is the only accepting state. -/
+private def dfa (a b : α) {n : ℕ} (hn : 2 ≤ n) : DFA α (Fin n) where
+  step q x :=
+    if x = a then finRotate n q
+    else if x = b then swap (zero hn) (finRotate n (zero hn)) q
+    else if q = last hn then zero hn else q
+  start := zero hn
+  accept := {last hn}
+
+variable {a b c : α} {n : ℕ} {hn : 2 ≤ n}
+
+private theorem step_a (q : Fin n) : (dfa a b hn).step q a = finRotate n q := by
+  simp [dfa]
+
+private theorem step_b (hab : a ≠ b) (q : Fin n) :
+    (dfa a b hn).step q b = swap (zero hn) (finRotate n (zero hn)) q := by
+  simp [dfa, hab.symm]
+
+private theorem step_c (hca : c ≠ a) (hcb : c ≠ b) (q : Fin n) :
+    (dfa a b hn).step q c = if q = last hn then zero hn else q := by
+  simp [dfa, hca, hcb]
+
+private theorem val_evalFrom_replicate_a (q : Fin n) (j : ℕ) :
+    ((dfa a b hn).evalFrom q (List.replicate j a)).val = (q.val + j) % n := by
+  induction j with
+  | zero => simp [Nat.mod_eq_of_lt q.isLt]
+  | succ j ih =>
+    rw [List.replicate_succ', evalFrom_append_singleton, step_a, val_finRotate, ih,
+      Nat.mod_add_mod, Nat.add_assoc]
+
+/-- The witness has `n` reachable, pairwise distinguishable states. -/
+private theorem stateComplexity_dfa : (dfa a b hn).accepts.stateComplexity = n := by
+  refine le_antisymm (by simpa using stateComplexity_accepts_le_card (dfa a b hn)) ?_
+  have hmem : ∀ p q : Fin n,
+      List.replicate (n - 1 - p.val) a ∈ (dfa a b hn).acceptsFrom q ↔ q = p := by
+    intro p q
+    rw [mem_acceptsFrom]
+    change _ = last hn ↔ _
+    rw [Fin.ext_iff, val_evalFrom_replicate_a, Fin.ext_iff]
+    exact add_mod_eq_pred_iff p.isLt q.isLt
+  have := le_stateComplexity_of_injective (L := (dfa a b hn).accepts)
+    (fun p : Fin n => List.replicate p.val a) fun p q h => by
+      simp only [Function.comp_apply, leftQuotient_accepts_apply] at h
+      have hq := (hmem q q).mpr rfl
+      have hp : ((dfa a b hn).eval (List.replicate p.val a)) = p := Fin.ext <| by
+        change ((dfa a b hn).evalFrom (zero hn) _).val = _
+        rw [val_evalFrom_replicate_a, show (zero hn).val = 0 from rfl, zero_add]
+        exact Nat.mod_eq_of_lt p.isLt
+      have hq' : ((dfa a b hn).eval (List.replicate q.val a)) = q := Fin.ext <| by
+        change ((dfa a b hn).evalFrom (zero hn) _).val = _
+        rw [val_evalFrom_replicate_a, show (zero hn).val = 0 from rfl, zero_add]
+        exact Nat.mod_eq_of_lt q.isLt
+      rw [hp, hq'] at h
+      rw [← h] at hq
+      exact (hmem q p).mp hq
+  simpa using this
+
+private theorem reachable (q : Fin n) : ∃ u, (dfa a b hn).eval u = q :=
+  ⟨List.replicate q.val a, Fin.ext <| by
+    change ((dfa a b hn).evalFrom (zero hn) _).val = _
+    rw [val_evalFrom_replicate_a, show (zero hn).val = 0 from rfl, zero_add]
+    exact Nat.mod_eq_of_lt q.isLt⟩
+
+variable (a b hn) in
+/-- The sets of states from which the witness accepts some fixed word. -/
+private def Realized (T : Set (Fin n)) : Prop :=
+  ∃ w, {q | (dfa a b hn).evalFrom q w ∈ (dfa a b hn).accept} = T
+
+private theorem Realized.preimage_step {T : Set (Fin n)} (h : Realized a b hn T) (d : α) :
+    Realized a b hn {q | (dfa a b hn).step q d ∈ T} := by
+  obtain ⟨w, rfl⟩ := h
+  exact ⟨d :: w, by simp [evalFrom_cons]⟩
+
+/-- The permutations that preserve the realized sets under preimages. -/
+private def preserving : Submonoid (Perm (Fin n)) where
+  carrier := {π | ∀ T, Realized a b hn T → Realized a b hn (π ⁻¹' T)}
+  one_mem' T hT := by simpa using hT
+  mul_mem' {π ρ} hπ hρ T hT := by
+    rw [Perm.coe_mul, Set.preimage_comp]
+    exact hρ _ (hπ _ hT)
+
+/-- Every permutation preserves the realized sets, since `a` and `b` generate the symmetric
+group. -/
+private theorem Realized.preimage_perm (hab : a ≠ b) {T : Set (Fin n)} (h : Realized a b hn T)
+    (π : Perm (Fin n)) : Realized a b hn (π ⁻¹' T) := by
+  have hgen : Submonoid.closure ({finRotate n, swap (zero hn) (finRotate n (zero hn))} :
+      Set (Perm (Fin n))) ≤ preserving (a := a) (b := b) (hn := hn) := by
+    rw [Submonoid.closure_le]
+    rintro π (rfl | rfl) T hT
+    · have := hT.preimage_step a
+      simp only [step_a] at this
+      exact this
+    · have := hT.preimage_step b
+      simp only [step_b hab] at this
+      exact this
+  have hπ : π ∈ Submonoid.closure ({finRotate n, swap (zero hn) (finRotate n (zero hn))} :
+      Set (Perm (Fin n))) := by
+    rw [← Subgroup.closure_toSubmonoid_of_finite, Perm.closure_cycle_adjacent_swap
+      (isCycle_finRotate_of_le hn) (support_finRotate_of_le hn)]
+    trivial
+  exact hgen hπ T h
+
+private theorem realized_last : Realized a b hn {last hn} :=
+  ⟨[], rfl⟩
+
+/-- Every set of states is realized. -/
+private theorem realized (hab : a ≠ b) (hca : c ≠ a) (hcb : c ≠ b) (S : Set (Fin n)) :
+    Realized a b hn S := by
+  induction h : S.ncard using Nat.strong_induction_on generalizing S with
+  | _ k ih =>
+    rcases Nat.lt_or_ge k 2 with hk | hk
+    · obtain rfl | ⟨s, rfl⟩ : S = ∅ ∨ ∃ s, S = {s} := by
+        rcases Nat.lt_or_ge k 1 with hk1 | hk1
+        · exact Or.inl ((Set.ncard_eq_zero (s := S)).mp (by omega))
+        · exact Or.inr (Set.ncard_eq_one.mp (by omega))
+      · have := (realized_last (a := a) (b := b) (hn := hn)).preimage_step c
+        convert this using 1
+        ext q
+        simp only [Set.mem_empty_iff_false, Set.mem_ofPred_eq, step_c hca hcb,
+          Set.mem_singleton_iff, false_iff]
+        split_ifs with hq
+        · exact zero_ne_last hn
+        · exact hq
+      · convert (realized_last (a := a) (b := b) (hn := hn)).preimage_perm hab
+          (swap s (last hn)) using 1
+        ext q
+        simp [swap_apply_eq_iff]
+    · obtain ⟨s₁, s₂, hs₁, hs₂, hne⟩ := (Set.one_lt_ncard_iff (s := S)).mp (by omega)
+      set y := swap s₁ (last hn) s₂ with hy
+      set ρ : Perm (Fin n) := swap y (zero hn) * swap s₁ (last hn) with hρ
+      have hyl : y ≠ last hn := by
+        rw [hy, Ne, swap_apply_eq_iff, swap_apply_right]
+        exact fun h => hne h.symm
+      have hρ₁ : ρ s₁ = last hn := by
+        rw [hρ, Perm.coe_mul, Function.comp_apply, swap_apply_left,
+          swap_apply_of_ne_of_ne hyl.symm (zero_ne_last hn).symm]
+      have hρ₂ : ρ s₂ = zero hn := by
+        rw [hρ, Perm.coe_mul, Function.comp_apply, ← hy, swap_apply_left]
+      set U := ρ '' S with hU
+      have hlU : last hn ∈ U := ⟨s₁, hs₁, hρ₁⟩
+      have hzU : zero hn ∈ U := ⟨s₂, hs₂, hρ₂⟩
+      have hUcard : U.ncard = k := by
+        rw [hU, Set.ncard_image_of_injective _ ρ.injective, h]
+      have hT := ih _ (hUcard ▸ Set.ncard_sdiff_singleton_lt_of_mem hlU) (U \ {last hn}) rfl
+      have hUreal : Realized a b hn U := by
+        convert hT.preimage_step c using 1
+        ext q
+        simp only [Set.mem_ofPred_eq, step_c hca hcb, Set.mem_sdiff, Set.mem_singleton_iff]
+        split_ifs with hq
+        · subst hq
+          exact iff_of_true hlU ⟨hzU, zero_ne_last hn⟩
+        · exact ⟨fun h => ⟨h, hq⟩, fun h => h.1⟩
+      convert hUreal.preimage_perm hab ρ using 1
+      rw [hU, Set.preimage_image_eq _ ρ.injective]
+
+/-- The reversal of the witness language has state complexity `2^n`. -/
+private theorem stateComplexity_reverse_dfa (hab : a ≠ b) (hca : c ≠ a) (hcb : c ≠ b) :
+    (dfa a b hn).accepts.reverse.stateComplexity = 2 ^ n := by
+  refine le_antisymm (by simpa using stateComplexity_accepts_reverse_le (dfa a b hn)) ?_
+  have hw : ∀ S : Set (Fin n), ∃ w, (dfa a b hn).revStates w = S := fun S => by
+    obtain ⟨w, hw⟩ := realized (hn := hn) hab hca hcb S
+    exact ⟨w.reverse, by rw [← hw, revStates, List.reverse_reverse]⟩
+  choose w hw using hw
+  have := le_stateComplexity_of_injective (L := (dfa a b hn).accepts.reverse) w fun S S' h => by
+    rw [← hw S, ← hw S']
+    exact revStates_eq_of_leftQuotient_eq _ reachable h
+  simpa [ENat.card_eq_coe_fintype_card, Fintype.card_set] using this
+
+end DFA.RevWitness
+
+namespace Language
+
+open DFA.RevWitness in
+/-- **Tightness of the reversal bound**: over an alphabet with three distinct letters, for every
+`n ≥ 2` some language of state complexity `n` has a reversal of state complexity `2^n`. The
+bound `2^n` is [Yu1997, §5.1.2, p. 102]; the witness is ours. -/
+theorem exists_stateComplexity_reverse_eq {α : Type u} {a b c : α} (hab : a ≠ b) (hca : c ≠ a)
+    (hcb : c ≠ b) {n : ℕ} (hn : 2 ≤ n) :
+    ∃ L : Language α, L.stateComplexity = n ∧ L.reverse.stateComplexity = 2 ^ n := by
+  classical
+  exact ⟨(dfa a b hn).accepts, stateComplexity_dfa, stateComplexity_reverse_dfa hab hca hcb⟩
+
+end Language
