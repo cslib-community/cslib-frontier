@@ -326,24 +326,22 @@ light-atom case to uniform inputs on `Fin 4` with `k = 2`, at the boundary mass 
 `scripts/build.sh CslibFrontierTests.CommunicationOneOutLargeRectangle` to check it.
 
 [AgreementTwo](../../CslibFrontier/Computability/Circuit/Boolean/AgreementTwo.lean) proves
-Theorem 1.5, which has explicit constants and needs no communication: if
-`|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`, then `D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1`
-(`partialFormulaDepth_le_agreement_two`) and `L(f) ≤ 2 n L(Agr₂(f))`
-(`partialFormulaSize_le_agreement_two`). `partialFormulaSize` is the least `leafSize` of a formula
-computing a partial function; on total functions it equals `formulaSize`.
-Both bounds come from `exists_computesPartial_of_agreement_two`. It turns any formula `H` for
-`agreement 2 f`, of depth `d` with `ℓ` leaves, into a formula for `f` of depth at most
-`d + ⌈log₂ n⌉ + 1` with at most `2 n ℓ` leaves. The proof runs the greedy halving cover
-`Finset.exists_cover_zero_or_one` from
+Theorem 1.5, which has explicit constants and needs no communication:
+`D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1` holds for every partial Boolean function `f` on `n` bits
+(`partialFormulaDepth_le_agreement_two`), and when `|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`,
+`L(f) ≤ 2 n L(Agr₂(f))` (`partialFormulaSize_le_agreement_two`). `partialFormulaSize` (in
+[PartialKarchmerWigderson](../../CslibFrontier/Computability/Circuit/Boolean/PartialKarchmerWigderson.lean))
+is the least `leafSize` of a formula computing a partial function; on total functions it equals
+`formulaSize`. When both preimages have size at least `2`, both bounds come from
+`exists_computesPartial_of_agreement_two`, which turns any formula `H` for `agreement 2 f`, of
+depth `d` with `ℓ` leaves, into a formula for `f` of depth at most `d + ⌈log₂ n⌉ + 1` with at most
+`2 n ℓ` leaves. The proof runs the greedy halving cover `Finset.exists_cover_zero_or_one` from
 [Combinatorics/HalvingCover](../../CslibFrontier/Foundations/Combinatorics/HalvingCover.lean)
 on one representative per distinct row and column of `H`. It bounds the number of distinct rows
 with `Formula.card_image_eval_piecewise_le` from
 [Formula/RestrictionCount](../../CslibFrontier/Computability/Circuit/Formula/RestrictionCount.lean),
 and substitutes a fixed block with `Formula.depthWith_bind_le` from
-[Formula/Composition](../../CslibFrontier/Computability/Circuit/Formula/Composition.lean). The
-[two-instance client](../../CslibFrontierTests/CircuitAgreementTwo.lean) applies both bounds to
-the first-bit function of two bits and runs the halving cover on an identity matrix. Run
-`scripts/build.sh CslibFrontierTests.CircuitAgreementTwo` to check it.
+[Formula/Composition](../../CslibFrontier/Computability/Circuit/Formula/Composition.lean).
 
 [DenseRestriction](../../CslibFrontier/Computability/Communication/DenseRestriction.lean)
 starts the composition part of submission 865. `composeKW g` is the source's `U_m ⋄ KW_g`

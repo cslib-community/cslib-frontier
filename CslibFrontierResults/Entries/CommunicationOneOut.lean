@@ -103,10 +103,9 @@ register_result "agreement-two-instances" where
     Cslib.Circuits.Boolean.partialFormulaSize_le_agreement_two
   ]
   corollaries := [
-    Cslib.Circuits.Boolean.exists_computesPartial_of_agreement_two,
-    Cslib.Circuits.Boolean.partialFormulaSize_some
+    Cslib.Circuits.Boolean.exists_computesPartial_of_agreement_two
   ]
-  scope := "Partial Boolean functions on n bits with |f⁻¹(0)|, |f⁻¹(1)| ≥ 2. Depth counts binary \
-    De Morgan gates (AND, OR) with negations and constants free, and size counts input leaves \
-    (partialFormulaSize, agreeing with formulaSize on total functions). Gives \
-    D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1 and L(f) ≤ 2 n L(Agr₂(f)) with explicit constants."
+  scope := "Partial Boolean functions on n bits. Depth counts binary De Morgan gates (AND, OR) \
+    with negations and constants free, and size counts input leaves (partialFormulaSize, agreeing \
+    with formulaSize on total functions). Gives D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1 unconditionally \
+    and L(f) ≤ 2 n L(Agr₂(f)) whenever |f⁻¹(0)|, |f⁻¹(1)| ≥ 2, with explicit constants."
