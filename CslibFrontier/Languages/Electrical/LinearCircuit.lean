@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.DescriptorCertificate
 public import CslibFrontier.Languages.Electrical.LinearCircuit.Semantics
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Prod
 
 /-!

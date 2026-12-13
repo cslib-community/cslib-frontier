@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Data.Rat.Cast.Defs
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Linear circuits: component language and Kirchhoff semantics
