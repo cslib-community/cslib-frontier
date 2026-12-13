@@ -274,8 +274,8 @@ private theorem polynomiallyBounded_bertrandPrime :
   rw [Nat.size_eq_bits_len, pow_one]
   omega
 
-/-- Wide challenge width `n + 2` (strictly exceeding `order (bertrandPrime n)`) has negligible
-collision probability `2 ^ (-(n + 2))`. -/
+/-- Wide challenge space of bit-width `n + 2` (`2 ^ (n + 2)` strictly exceeds
+`order (bertrandPrime n)`) has negligible collision probability `2 ^ (-(n + 2))`. -/
 private theorem negligible_wide_challenge :
     Negligible fun n => (1 / 2 ^ (n + 2) : ℝ≥0) := by
   have hbound : ∀ n, ((1 / 2 ^ (n + 2) : ℝ≥0) : ℝ) ≤ (1 / 2 ^ n : ℝ≥0) := fun n => by
@@ -290,7 +290,7 @@ private theorem eufCma_bertrand_wide_forger
     (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
     Negligible fun n => Game.succProbability (wordEufCmaGame (encBitString (n + 2))
       (primeFields.dvsNativeROMScheme n (bertrandPrime n) (n + 2)) (dvsTestForger n)) :=
-  (DiscreteLog.eufCma_dvsNativeROMScheme primeFields hDL polynomiallyBounded_bertrandPrime
+  (DiscreteLog.eufCma_dvsNativeROMScheme hDL polynomiallyBounded_bertrandPrime
     (width := fun n => n + 2) (by fun_prop) negligible_wide_challenge).negligible
     dvsTestForger dvsTestForger_ppt
 

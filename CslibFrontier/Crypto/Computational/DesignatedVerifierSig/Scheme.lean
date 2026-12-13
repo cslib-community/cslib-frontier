@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
-public import CslibFrontier.Crypto.Computational.SchnorrSignature
+public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Crypto.Protocols.DesignatedVerifierSig
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
@@ -236,7 +235,7 @@ noncomputable def dvsIdealKeyGen (d : F.Desc) : PMF (List Bool × List Bool) :=
       (encDVSPublicKey ⟨pkS, pkV⟩, encDVSSecretKey ⟨F.encScalar d skS, pkS, pkV⟩)
 
 /-- Output distribution of `dvsNativeKeyGen` in terms of `F.sampleExp n d`. -/
-theorem eval_dvsNativeKeyGen (n : ℕ) (d : F.Desc) :
+private theorem eval_dvsNativeKeyGen (n : ℕ) (d : F.Desc) :
     ProbComp.eval (F.dvsNativeKeyGen n d) =
       ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun skS =>
         ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map fun skV =>
@@ -297,20 +296,21 @@ def dvsSimSignWords (d : F.Desc) (skVWord : List Bool) (rand : Rand (F.order d))
   let s2 := F.schnorrRespondBits (d, skVWord, r', c2)
   encDVSSigWord ⟨cSim', sSim', c2, s2⟩
 
-private theorem subModNat_bits_eq (F : PrimeOrderGroupFamily) (d : F.Desc)
+/-- Encoding `(subModNat (F.order d) a y.val).bits` matches
+`F.encScalar d ((a : ZMod (F.order d)) - y)`. -/
+theorem subModNat_bits_eq (F : PrimeOrderGroupFamily) (d : F.Desc)
     (a : ℕ) (y : ZMod (F.order d)) :
     (subModNat (F.order d) a y.val).bits = F.encScalar d ((a : ZMod (F.order d)) - y) := by
-  have hc : ((subModNat (F.order d) a y.val : ℕ) : ZMod (F.order d)) =
-      (a : ZMod (F.order d)) - y := by
-    rw [subModNat, ZMod.natCast_add_sub_mod_eq_sub, ZMod.natCast_mod, ZMod.natCast_zmod_val]
-  have hv' := (ZMod.val_natCast_of_lt
-    (show subModNat (F.order d) a y.val < F.order d from
-      Nat.mod_lt _ (F.prime_order d).pos)).symm.trans (congrArg ZMod.val hc)
-  simp [hv', PrimeOrderGroupFamily.encScalar, encNat_apply]
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  have heq : subModNat (F.order d) a y.val =
+      subModNat (F.order d) (a : ZMod (F.order d)).val y.val := by
+    simp [subModNat, ZMod.val_natCast]
+  rw [heq, subModNat_cast]
+  rfl
 
 /-- On canonical keys `skS, pkS = skS • g, pkV`, `dvsSignWords` decodes to
 `DesignatedVerifierSig.sign`. -/
-theorem dvsSigOfWords_dvsSignWords (d : F.Desc) (skS : ZMod (F.order d))
+private theorem dvsSigOfWords_dvsSignWords (d : F.Desc) (skS : ZMod (F.order d))
     (pkV : F.Carrier d) (msg : List Bool) (rand : Rand (F.order d)) (roOut : List Bool) :
     dvsSigOfWords (F.order d)
         (dvsSigWordDecoder.decode (F.dvsSignWords d
@@ -324,7 +324,7 @@ theorem dvsSigOfWords_dvsSignWords (d : F.Desc) (skS : ZMod (F.order d))
 
 /-- On canonical verifier secret key `skV`, `dvsSimSignWords` decodes to
 `DesignatedVerifierSig.simSign`. -/
-theorem dvsSigOfWords_dvsSimSignWords (d : F.Desc) (pkS : F.Carrier d)
+private theorem dvsSigOfWords_dvsSimSignWords (d : F.Desc) (pkS : F.Carrier d)
     (skV : ZMod (F.order d)) (msg : List Bool) (rand : Rand (F.order d)) (roOut : List Bool) :
     dvsSigOfWords (F.order d)
         (dvsSigWordDecoder.decode (F.dvsSimSignWords d (F.encScalar d skV) rand roOut)) =
@@ -799,7 +799,6 @@ theorem dvsROMSimSign_correct (n : ℕ) (d : F.Desc) (w : ℕ) (pkS : F.Carrier 
         F.dvsROMVerify d w
           (encDVSPublicKey ⟨F.encode d pkS, F.encode d (skV • F.generator d)⟩) msg sig)
       state).bind (fun res => PMF.pure res.1) true = 1 := by
-  let pkWord := encDVSPublicKey ⟨F.encode d pkS, F.encode d (skV • F.generator d)⟩
   rw [ProbOracleComp.runWith_bind, runWith_dvsROMSimSign]
   simp only [PMF.bind_bind]
   refine le_antisymm (PMF.coe_le_one _ _)
