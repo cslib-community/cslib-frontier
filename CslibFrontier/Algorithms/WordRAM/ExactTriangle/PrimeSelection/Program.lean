@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.PrimeTrial
-public import CslibFrontier.Computability.WordRAM.RegisterFrame
-public import CslibFrontier.Computability.WordRAM.Width
+import CslibFrontier.Computability.WordRAM.RegisterFrame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.Width
+import Mathlib.Tactic.NormNum
 
 /-!
 # Native minimum-count prime selection controller
@@ -22,9 +24,27 @@ No prime list, bitmap or primality oracle is supplied.
 The counting code occupies registers below 128 and uses the concrete CountPrime ABI:
 64 is `n`, 65 is `p`, 66/67/68 are the three original signed matrix pointers, 69 is the dirty
 workspace pointer, and 70 is the returned unsigned count. Selector metadata is above that bank.
-This module defines the component controller parameterized by finite code. The concrete
+This module defines the counter-parameterized controller, its syntactic register frames, and the
+local execution rules for its minimum-update and trial-division helpers. The concrete
 instantiation, initialized correctness and complete width/resource composition are exported by
 `CslibFrontier/Algorithms/WordRAM/ExactTriangle/PrimeSelection.lean`.
+
+## Main definitions
+
+* `program`: fixed 160-register controller parameterized by a 128-register counting program.
+* `count`, `keep`, `nop`, `trial`, `candidate`, `advance`, `body`, `setup`: structured controller
+  sub-programs.
+
+## Main results
+
+* `program_size`: `program counter` adds 50 slots to `counter`.
+* `not_readsWidth`: width-independence of `program counter` from width-independence of `counter`.
+* `count_preserves`, `preserves_input`: syntactic register frames for selector metadata and upper
+  caller registers.
+* `exec_nop`, `exec_keep`, `exec_trial`: local execution rules for the ineligible branch,
+  strict-minimum update, and trial-division sub-programs.
+
+## References
 
 The selection policy adapts `chKeep`/`chRound` (lines 95–107) in Anthropic's
 [ChoosePrime source](https://github.com/anthropics/formal-math/blob/16a5ce41304fcdaea4e0be7c132e1c361dc26da5/3sum-apsp/ThreeSumApsp/Programs/Sec3/Theorem17/Hashing/ChoosePrime.lean).
@@ -163,5 +183,90 @@ theorem not_readsWidth {counter : Code .standard 128} (hc : ¬counter.ReadsWidth
   have hn : ¬nop.ReadsWidth := by decide
   simpa [program, setup, body, advance, candidate, count, Code.ReadsWidth, Code.readsWidth_rename,
     ht, hk, hn, Op.ReadsWidth, Op.bin] using hc
+
+/-- Argument delivery and the entire counting call preserve every selector metadata register. -/
+theorem count_preserves (counter : Code .standard 128) (i : Fin 160) (hi : 128 ≤ i.val) :
+    (count counter).Preserves i := by
+  have hc : (counter.rename counterRegisters).Preserves i :=
+    counter.preserves_rename_of_offset (offset := 0) counterRegisters
+      (fun j => (Nat.zero_add j.val).symm) i (Or.inr (by omega))
+  simp only [count, Code.Preserves, hc, Op.dest, ne_eq, Option.some.injEq,
+    Reg.countSide, Reg.countPrime, Reg.countAB, Reg.countBC, Reg.countAC, Reg.countScratch,
+    Fin.ext_iff]
+  norm_num
+  omega
+
+/-- The actual selector preserves the original parameters/pointers and the upper caller bank. -/
+theorem preserves_input (counter : Code .standard 128) (i : Fin 160)
+    (hi : (131 ≤ i.val ∧ i.val ≤ 136) ∨ 143 ≤ i.val) :
+    (program counter).Preserves i := by
+  have hc : (counter.rename counterRegisters).Preserves i :=
+    counter.preserves_rename_of_offset (offset := 0) counterRegisters
+      (fun j => (Nat.zero_add j.val).symm) i (Or.inr (by omega))
+  have ht : (PrimeTrial.program.rename trialRegisters).Preserves i :=
+    PrimeTrial.program.preserves_rename_of_offset (offset := 0) trialRegisters
+      (fun j => (Nat.zero_add j.val).symm) i (Or.inr (by omega))
+  simp only [program, setup, body, advance, candidate, trial, count, keep, nop,
+    Code.Preserves, hc, ht,
+    Op.dest, Op.bin, ne_eq, Option.some.injEq, Reg.best, Reg.bestCount, Reg.found, Reg.cursor,
+    Reg.square, Reg.fourSquare, Reg.one, Reg.zero, Reg.four, Reg.trialArg, Reg.countSide,
+    Reg.countPrime, Reg.countAB, Reg.countBC, Reg.countAC, Reg.countScratch, Fin.ext_iff]
+  norm_num
+  omega
+
+/-- The ineligible branch executes one actual copy and leaves the complete state unchanged. -/
+theorem exec_nop {w : ℕ} (x : Data 160) : ExecWithin w nop x x 1 := by
+  simpa only [nop] using (ExecWithin.copy_self (w := w) (x := x) (d := Reg.best))
+
+/-- Update a first strict minimum in at most five actual instructions, without touching memory
+or any register outside the three result registers. The `found` input is a Boolean word. -/
+theorem exec_keep {w : ℕ} (x : Data 160) (hz : x.regs Reg.zero = 0)
+    (ho : x.regs Reg.one = 1) (hf : x.regs Reg.found = 0 ∨ x.regs Reg.found = 1) :
+    ∃ y, ExecWithin w keep x y 5 ∧
+      y.regs Reg.best =
+        (if x.regs Reg.found = 0 ∨ x.regs Reg.countResult < x.regs Reg.bestCount then
+          x.regs Reg.cursor else x.regs Reg.best) ∧
+      y.regs Reg.bestCount =
+        (if x.regs Reg.found = 0 ∨ x.regs Reg.countResult < x.regs Reg.bestCount then
+          x.regs Reg.countResult else x.regs Reg.bestCount) ∧
+      y.regs Reg.found = 1 ∧ y.mem = x.mem ∧
+      ∀ i, i ≠ Reg.best → i ≠ Reg.bestCount → i ≠ Reg.found → y.regs i = x.regs i := by
+  wram_exec [keep, hz, ho]
+  · exact ⟨by wram_simp [hc, true_or], by wram_simp [hc, true_or], by wram_simp, rfl,
+      fun i hb hc' hf' => by wram_simp [hb, hc', hf']⟩
+  · rename_i h0
+    exact ⟨by wram_simp [h0, hc, false_or], by wram_simp [h0, hc, false_or],
+      by wram_simp [hf.resolve_left h0], rfl,
+      fun i hb hc' _ => by wram_simp [hb, hc']⟩
+  · rename_i h0
+    exact ⟨by wram_simp [h0, hc, false_or], by wram_simp [h0, hc, false_or],
+      by wram_simp [hf.resolve_left h0], rfl, fun i _ _ _ => by wram_simp⟩
+
+private theorem trial_injective : Function.Injective trialRegisters := by
+  intro i j h
+  apply Fin.ext
+  exact congrArg (fun i : Fin 160 => i.val) h
+
+/-- Test the actual current candidate in at most `7p+7` charged instructions, including
+argument delivery. The input must be at least two; no primality bit is supplied. -/
+theorem exec_trial {w : ℕ} (x : Data 160) (hp : 2 ≤ x.regs Reg.cursor)
+    (hfit : Fits w (x.regs Reg.cursor + 2)) :
+    ∃ y, ExecWithin w trial x y (7 * x.regs Reg.cursor + 7) ∧
+      y.regs Reg.trialFlag = (if (x.regs Reg.cursor).Prime then 1 else 0) ∧
+      y.mem = x.mem ∧ ∀ i, 6 ≤ i.val → y.regs i = x.regs i := by
+  let p := x.set Reg.trialArg (x.regs Reg.cursor)
+  wram_exec [trial]
+  wram_call (PrimeTrial.exec (p.comap trialRegisters) hp hfit) renamed trial_injective with
+    y ⟨⟨hflag, _, hmem⟩, hframe⟩
+  refine ⟨?_, hflag, hmem, ?_⟩
+  · change 7 * (x.regs Reg.cursor - 2) + 6 + 1 ≤ 7 * x.regs Reg.cursor + 7
+    omega
+  · intro i hi
+    have hne : i ≠ Reg.trialArg := fun h => absurd (h ▸ hi) (by decide)
+    refine (hframe i ?_).trans (Function.update_of_ne hne _ _)
+    intro j hj
+    have hv := congrArg Fin.val hj
+    dsimp only [trialRegisters] at hv
+    omega
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.PrimeSelection

@@ -165,12 +165,30 @@ private theorem sum_sum_eq_zero_of_diag_of_lt {α : Type*} [Fintype α] [LinearO
           · simp [h, hlt h]
           · simp [h]
 
+end Quadratic
+
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
+
+variable {ι R : Type*}
+
 /-- Evaluate `Matrix.toQuadraticForm'` as `v ⬝ᵥ M *ᵥ v`. -/
 @[simp]
 theorem toQuadraticForm'_apply [Fintype ι] [DecidableEq ι] [CommRing R]
     (M : Matrix ι ι R) (v : ι → R) :
     M.toQuadraticForm' v = v ⬝ᵥ M *ᵥ v := by
   rw [Matrix.toQuadraticForm', LinearMap.BilinMap.toQuadraticMap_apply, Matrix.toLinearMap₂'_apply']
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
+section Quadratic
+
+variable {ι R : Type*}
 
 private theorem isAlt_toLinearMap₂'_diag_and_symm [Fintype ι] [DecidableEq ι] [CommRing R]
     {A : Matrix ι ι R} (h : (Matrix.toLinearMap₂' R (S₁ := R) (S₂ := R) A).IsAlt) :

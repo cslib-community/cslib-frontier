@@ -7,7 +7,7 @@ Authors: Aviv Bar Natan, Samuel Schlesinger
 module
 -- upstream: candidate (Mathlib, geometric border rank in fixed tensor formats)
 
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Flattening
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
 public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 public import Mathlib.RingTheory.Nullstellensatz
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization

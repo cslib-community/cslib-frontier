@@ -10,15 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.GenericRAM.Native.HeavyBranchFold
 public import CslibFrontier.Computability.PolyTime.FineGrained.ParameterCheck
-import CslibFrontier.Computability.GenericRAM.Native.Combinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
-import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.SqrtLog
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # High-incidence branching for Lemma D.2
@@ -115,9 +112,9 @@ increasing order. -/
 @[expose] def branchVars (n : ℕ) (sys : List (List (List ℕ))) : List ℕ :=
   HeavyBranchFold.heavyVarList n (threshold n sys) sys
 
-/-- The input `(n, S, sys)` of the streaming branching, with `S = branchVars n sys`. -/
+/-- The input `⟨n, S, sys⟩` of the streaming branching, with `S = branchVars n sys`. -/
 @[expose] def branchInput (n : ℕ) (sys : List (List (List ℕ))) : HeavyBranchFold.BranchInput :=
-  (n, branchVars n sys, sys)
+  ⟨n, branchVars n sys, sys⟩
 
 /-- `(n', sys')` is a **reduced branch** of `(n, sys)`: fixing the branching variables to some
 values leaves the nonempty system `sys'` on its `n'` relabeled free variables, without a
@@ -158,8 +155,6 @@ structure IsSparseBranch (k c n : ℕ) (sys : List (List (List ℕ))) : Prop
   /-- Every variable lies in at most `⌈log₂ n⌉ ^ c` scopes. -/
   varDegree_le : ∀ v < n, varDegree v sys ≤ Nat.clog 2 n ^ c
 
-end
-
 /-! ### The threshold -/
 
 /-- For `n ≥ 2`, `D* = ⌈max{1, N₀} / n⌉ (⌊√(λ - 1)⌋ + 1)` in natural numbers. -/
@@ -169,8 +164,6 @@ private theorem threshold_eq_mul {n : ℕ} (hn : 2 ≤ n) (sys : List (List (Lis
   have hlam : Nat.clog 2 n ≠ 0 := (Nat.clog_pos Nat.one_lt_two (by omega)).ne'
   simp only [threshold, ParameterCheck.heavyIncidenceCutoff, hlam, ↓reduceIte,
     Nat.ceilDiv_eq_add_pred_div]
-
-public section
 
 /-- **`D*` is the threshold of the source** (p. 54): for `n ≥ 1`,
 `threshold n sys = max{1, ⌈N₀ / n⌉} ⌈√λ⌉` with `N₀ = ∑_i |equationVars P_i|`. -/
@@ -352,8 +345,6 @@ theorem count_eq_commonZeroCount {solver : ℕ → List (List (List ℕ)) → �
       (fun i : Fin sys.length => HeavyBranchFold.toFinsetEquation n sys[i]) := by
   rw [count_eq_rootCount hvars hsolver, HeavyBranchFold.rootCount_eq_commonZeroCount hcan hvars]
 
-end
-
 /-! ### Resources -/
 
 section PolyTime
@@ -362,26 +353,20 @@ open ComputableInPolyTime
 
 local notation "CPT" => ComputableInPolyTime
 
+@[local fun_prop]
 private theorem computableInPolyTime_incidences :
     CPT (fun p : ℕ × List (List (List ℕ)) =>
         max 1 (p.2.map fun eq => (equationVars eq).length).sum)
       (encProd encUnary encSparseSystem) encNat := by
-  have hlen : CPT (fun eq => (equationVars eq).length) encSparseEquation encNat :=
-    unary_to_binary.comp ((length_list encNat).comp computableInPolyTime_equationVars)
-  refine (((binary_le' (const 1) id').ite' id' (const 1)).of_enc_eq fun x => congrArg encNat
-    (by split_ifs with hx <;> simp only [decide_eq_true_eq] at hx <;> omega)).comp ?_
-  exact (show CPT List.sum (encList encNat) encNat by fun_prop).comp
-    (hlen.map.comp (snd encUnary encSparseSystem))
-
-public section
+  have := @binary_max'
+  polytime
 
 /-- **`D*` is polynomial-time** (`n` in unary, the result in binary). -/
 @[fun_prop]
 theorem computableInPolyTime_threshold :
     CPT (fun p : ℕ × List (List (List ℕ)) => threshold p.1 p.2)
-      (encProd encUnary encSparseSystem) encNat :=
-  ParameterCheck.computableInPolyTime_heavyIncidenceCutoff_apply computableInPolyTime_incidences
-    (unary_to_binary.comp (fst encUnary encSparseSystem))
+      (encProd encUnary encSparseSystem) encNat := by
+  polytime [threshold]
 
 /-- The branching variables are polynomial-time. -/
 @[fun_prop]
@@ -395,25 +380,20 @@ theorem computableInPolyTime_branchVars :
 @[fun_prop]
 theorem computableInPolyTime_branchInput :
     CPT (fun p : ℕ × List (List (List ℕ)) => branchInput p.1 p.2)
-      (encProd encUnary encSparseSystem) HeavyBranchFold.encBranchInput := by
-  unfold HeavyBranchFold.encBranchInput
-  exact (fst encUnary encSparseSystem).prod
-    (computableInPolyTime_branchVars.prod (snd encUnary encSparseSystem))
-
-end
+      (encProd encUnary encSparseSystem) HeavyBranchFold.encBranchInput :=
+  HeavyBranchFold.encBranchInput_mk_polyTime (fst encUnary encSparseSystem)
+    computableInPolyTime_branchVars (snd encUnary encSparseSystem)
 
 end PolyTime
 
 /-- The largest cost of a solver over the reduced branches of `branchInput n sys` is at most any
 bound on its cost on the reduced branches of `(n, sys)`. -/
-public theorem maxReducedCost_branchInput_le {cost : ℕ × List (List (List ℕ)) → ℕ} {n : ℕ}
+theorem maxReducedCost_branchInput_le {cost : ℕ × List (List (List ℕ)) → ℕ} {n : ℕ}
     {sys : List (List (List ℕ))} {B : ℕ}
     (hB : ∀ n' sys', IsReducedBranch n sys n' sys' → cost (n', sys') ≤ B) :
     HeavyBranchFold.maxReducedCost cost (branchInput n sys) ≤ B :=
   HeavyBranchFold.maxReducedCost_le fun _ _ n' sys' hout =>
     hB n' sys' ⟨_, length_lowBits _ _, hout⟩
-
-public section
 
 /-- **Resources of the high-incidence branching** (p. 54). There is `K` such that, for every
 solver bounded by `2 ^ n'` and every certificate for it, the counter has a certificate with the

@@ -18,9 +18,14 @@ import github_prs
 WINDOWS = (7, 30)
 ID = r"[a-z0-9][a-z0-9_-]{3,79}"
 WORKER_FIELD = re.compile(rf"^Worker ID:[ \t]*`?({ID})`?[ \t]*$", re.I | re.M)
+CLAIM_BRANCH = r"(?:local branch )?`[^`/\s]+/[^`\s]+`"
+CODEX_CLAIM_ID = rf"(?=codex-[a-z0-9]){ID}"
 WORKER_CLAIMS = (
     re.compile(rf"^Worker `?({ID})`? (?:is taking|is preparing|claims|has claimed)\b", re.I),
     re.compile(rf"^(?:I[’']m|I am) (?:taking|implementing|preparing) [^\n]+? as worker `({ID})`", re.I),
+    # This claim style identifies both the worker and the branch, in either order (issue #5801).
+    re.compile(rf"^Claiming [^\n]+? as `({CODEX_CLAIM_ID})` on {CLAIM_BRANCH}", re.I),
+    re.compile(rf"^Claiming [^\n]+? on {CLAIM_BRANCH} as `({CODEX_CLAIM_ID})`(?=[.,]|[ \t]*(?:\n|$))", re.I),
 )
 WORKER_SIGNATURE = re.compile(
     rf"^— Codex worker `?({ID})`?(?:,|[ \t]*$)", re.I | re.M,
@@ -61,7 +66,11 @@ def worker_id(body: str) -> str | None:
 
 def _records(url, token):
     """Paginate GitHub REST collections, including cursor-based issue listings."""
+    seen_urls: set[str] = set()
     while url:
+        if url in seen_urls:
+            raise RuntimeError("GitHub REST pagination repeated a next-page URL")
+        seen_urls.add(url)
         if urllib.parse.urlsplit(url).netloc != "api.github.com" or not url.startswith("https://"):
             raise ValueError("Unexpected GitHub API pagination URL")
         request = urllib.request.Request(url, headers={
@@ -103,6 +112,7 @@ def _reviews(repo, numbers, token):
     """Fetch submitted reviews in batches, paging back through the collection when necessary."""
     owner, name = repo.split("/")
     pending = [(number, None) for number in numbers]
+    seen_cursors: dict[int, set[str]] = defaultdict(set)
     while pending:
         batch, pending = pending[:50], pending[50:]
         fields = []
@@ -119,12 +129,28 @@ def _reviews(repo, numbers, token):
         query = ("query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {"
                  + "".join(fields) + "}}")
         page = github_prs.graphql(query, {"owner": owner, "name": name}, token)["repository"]
-        for i, (number, _) in enumerate(batch):
-            reviews = page[f"p{i}"]["reviews"]
-            yield from (row for row in reviews["nodes"] if row and row["submittedAt"])
-            info = reviews["pageInfo"]
-            if info["hasPreviousPage"]:
-                pending.append((number, info["startCursor"]))
+        for i, (number, before) in enumerate(batch):
+            pr_node = page.get(f"p{i}")
+            if not pr_node:
+                continue
+            reviews = pr_node.get("reviews")
+            if not reviews:
+                continue
+            yield from (row for row in (reviews.get("nodes") or []) if row and row.get("submittedAt"))
+            info = reviews.get("pageInfo") or {}
+            if info.get("hasPreviousPage"):
+                cursor = info.get("startCursor")
+                if (
+                    not isinstance(cursor, str)
+                    or not cursor
+                    or cursor == before
+                    or cursor in seen_cursors[number]
+                ):
+                    raise RuntimeError(
+                        f"GitHub review pagination for PR #{number} returned a missing or repeated startCursor"
+                    )
+                seen_cursors[number].add(cursor)
+                pending.append((number, cursor))
 
 
 def fetch(repo: str, token: str, prs: list[dict], now: dt.datetime) -> list[dict]:

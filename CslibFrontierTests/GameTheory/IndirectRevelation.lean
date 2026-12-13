@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.GameTheory.Mechanism.Domains
 import CslibFrontier.GameTheory.Mechanism.Indirect
 import CslibFrontier.GameTheory.Mechanism.MultiUnit
 import CslibFrontier.GameTheory.Mechanism.Randomized
@@ -27,12 +26,14 @@ This `module` tests the public surface (without unfolding unexposed bodies) of:
 * `CslibFrontier.GameTheory.SocialChoice.GibbardSatterthwaiteReduction` (single-voter monotonicity
   and Nisan's induced social welfare function on 3-voter majority rule over `Bool`, plus failure of
   single-voter monotonicity for anti-majority rule);
-* `CslibFrontier.GameTheory.Mechanism.VCG`, `VickreyVCG`, and `Domains` (VCG run directly on
-  `Vickrey.singleItemFeasible` agreeing with `Vickrey.mechanism` on `![3, 5, 4]`, `toMechanismOn`
-  subtype embedding, and separation between `IsIROn` on nonnegative valuations vs `Set.univ`);
+* `CslibFrontier.GameTheory.Mechanism.VCG` and `VickreyVCG` (VCG run directly on
+  `Vickrey.singleItemFeasible` agreeing with `Vickrey.mechanism` on `![3, 5, 4]`, and separation
+  between `IsIROn` on nonnegative valuations vs `Set.univ`);
 * `CslibFrontier.GameTheory.Mechanism.Randomized` (explicit expected-utility and branch-manipulation
-  check on `coinFlipMechanism`, plus universal-to-expected truthfulness on a uniform mixture of two
-  distinct constant zero-payment mechanisms);
+  check on `coinFlipMechanism`, universal-to-expected truthfulness on a uniform mixture of two
+  distinct constant zero-payment mechanisms, and a countably supported St. Petersburg boundary
+  witness whose divergent misreport series satisfies the raw `tsum` inequality via `tsum = 0` yet is
+  rejected by `IsTruthfulInExpectationOn` and `IsTruthfulInExpectation`);
 * `CslibFrontier.GameTheory.Mechanism.Indirect` (a 2-player incomplete-information game whose
   ex-post Nash equilibrium is not dominant until restricted to `Set.range` via Proposition 9.23,
   dominant-strategy revelation simulation of a scaled-bid auction, discrete 1-player and 2-player
@@ -42,8 +43,8 @@ This `module` tests the public surface (without unfolding unexposed bodies) of:
   `BayesianMechanism.revelation_integral_payment_eq`,
   `BayesianMechanism.interimUtility_eq_sub_interimPayment`,
   `SingleParameter.Mechanism.isBayesNash_iff_toBayesianGame`,
-  `IndirectMechanism.toMechanism_hasIntegrableUtilityOn`, and
-  `IndirectMechanism.toMechanism_isBICOn`);
+  `IndirectMechanism.revelation_hasIntegrableUtilityOn`, and
+  `IndirectMechanism.revelation_isBICOn`);
 * `CslibFrontier.GameTheory.Mechanism.MultiUnit` (2-unit, 3-bidder `(k + 1)`-st price vs
   discriminatory `(j + 1)`-st price shading on `![10, 8, 5]`, plus excess supply `k > |ι|`).
 -/
@@ -255,7 +256,7 @@ example : ¬ (SocialChoiceFunction.IsSingleMonotone fun P => !(boolMajority P)) 
 
 end NisanSWF
 
-/-! ### 2. Restricted domains and `singleItemFeasible` VCG (`VCG`, `VickreyVCG`, `Domains`) -/
+/-! ### 2. Restricted domains and `singleItemFeasible` VCG (`VCG`, `VickreyVCG`) -/
 
 section DomainsBridge
 
@@ -291,22 +292,6 @@ example :
     rw [Vickrey.allocation_eq_zero_iff.2 fun h => absurd (h.unique hw) (by decide), mul_zero]
   · change Vickrey.highestOtherBid b 2 * Vickrey.allocation b 2 = 0
     rw [Vickrey.allocation_eq_zero_iff.2 fun h => absurd (h.unique hw) (by decide), mul_zero]
-
-/-- Embedding `Vickrey.mechanism` into `Mechanism (Fin 2) Vickrey.singleItemFeasible` via
-`toMechanismOn` yields a DSIC and IR direct mechanism on `Mechanism.linearDomain Subtype.val`. -/
-example :
-    let hfeas : ∀ b : Fin 2 → ℝ, 0 ≤ b →
-        Vickrey.mechanism.allocation b ∈ Vickrey.singleItemFeasible :=
-      fun b _ => Vickrey.allocation_mem_singleItemFeasible b
-    let M := Vickrey.mechanism.toMechanismOn hfeas
-    M.IsDSICOn (Mechanism.linearDomain Subtype.val) ∧
-      M.IsIROn (Mechanism.linearDomain Subtype.val) := by
-  intro hfeas M
-  have hne : ∀ i : Fin 2, ∃ ω ∈ Vickrey.singleItemFeasible (ι := Fin 2), ω i ≠ 0 :=
-    fun i => ⟨(Vickrey.singleWinner i).val, (Vickrey.singleWinner i).property,
-      by simp only [Vickrey.singleWinner_apply_self]; norm_num⟩
-  exact ⟨(Vickrey.mechanism.isDSIC_iff_isDSICOn_toMechanismOn hfeas hne).1 Vickrey.mechanism_isDSIC,
-    (Vickrey.mechanism.isIR_iff_isIROn_toMechanismOn hfeas hne).1 Vickrey.mechanism_isIR⟩
 
 /-- Why `Mechanism.vcg_isIROn` requires nonnegative valuations on `V`: for the single-outcome rule
 `fun _ => ()` on `Unit`, VCG is `IsIROn` on `{v | 0 ≤ v}` (`vcg_isIROn`), yet fails `IsIROn` on
@@ -395,6 +380,112 @@ example :
     rw [hsupp]
     exact (Set.finite_singleton _).insert _
   exact ⟨hne, hU, hU.isTruthfulInExpectationOn_of_support_finite hfin⟩
+
+/-- Geometric `PMF` on `ℕ` assigning probability `2^{-(n + 1)}` to each `n : ℕ`. -/
+noncomputable def geomHalfPMF : PMF ℕ :=
+  ⟨fun n => (2 : ENNReal)⁻¹ ^ (n + 1), by
+    rw [CompleteLattice.summable.hasSum_iff]
+    have h : (fun n : ℕ => (2 : ENNReal)⁻¹ ^ (n + 1)) =
+        fun n : ℕ => (2 : ENNReal)⁻¹ * (2 : ENNReal)⁻¹ ^ n := funext fun n => pow_succ' _ n
+    have hne : (2 : ENNReal)⁻¹ ≠ ⊤ := by simp
+    rw [h, ENNReal.tsum_mul_left, ENNReal.tsum_geometric,
+      show (1 : ENNReal) - (2 : ENNReal)⁻¹ = (2 : ENNReal)⁻¹ by
+        rw [← ENNReal.inv_two_add_inv_two, ENNReal.add_sub_cancel_right hne],
+      ENNReal.mul_inv_cancel (by simp) hne]⟩
+
+open Classical in
+/-- Branch `n` of a countably supported randomized mechanism on normalized single-item valuations
+(`Ω = Bool`): reporting `b () true = 0` yields outcome `false` and payment `0`, while any nonzero
+bid `b () true ≠ 0` yields outcome `true` and pays out `+2^n` (`payment = -2^n`). -/
+noncomputable def stPetersburgBranch (n : ℕ) : Mechanism Unit Bool where
+  outcome b := if b () true = 0 then false else true
+  payment b _ := if b () true = 0 then 0 else -(2 : ℝ) ^ n
+
+theorem stPetersburgBranch_injective : Function.Injective stPetersburgBranch := by
+  intro n₁ n₂ h
+  have hpay := congrArg (fun M : Mechanism Unit Bool => M.payment (fun _ _ => 1) ()) h
+  simp only [stPetersburgBranch, one_ne_zero, ↓reduceIte, neg_inj] at hpay
+  exact (pow_right_strictMono₀ (by norm_num : (1 : ℝ) < 2)).injective hpay
+
+/-- Boundary witness for the `HasSummableUtilityOn` guard in `IsTruthfulInExpectationOn`:
+mixing `stPetersburgBranch n` with probability `2^{-(n + 1)}` gives a mechanism on normalized
+nonnegative single-item valuations `V () = {v | v false = 0 ∧ 0 ≤ v true}` where:
+1. at `v₀ = 0`, truthful reporting is strictly dominated by misreporting `v₁ = (0, 1)` in every
+   realization in `R.dist.support` (`0 < 2 ^ n`);
+2. the raw real `tsum` collapses the divergent misreport series to `0`, so the unguarded inequality
+   `R.expectedUtility i v b ≤ R.expectedUtility i v (Function.update b i v)` holds everywhere on `V`
+   via `0 ≤ 0`;
+3. `IsTruthfulInExpectationOn V` (and hence `IsTruthfulInExpectation`) rejects `R`. -/
+example :
+    let R : RandomizedMechanism Unit Bool := ⟨geomHalfPMF.map stPetersburgBranch⟩
+    let V : Unit → Set (Bool → ℝ) := fun _ => {v | v false = 0 ∧ 0 ≤ v true}
+    let v₀ : Bool → ℝ := fun _ => 0
+    let v₁ : Bool → ℝ := fun c => if c then 1 else 0
+    (∀ M ∈ R.dist.support, M.utility () v₀ (fun _ => v₀) < M.utility () v₀ (fun _ => v₁)) ∧
+      R.expectedUtility () v₀ (fun _ => v₀) = 0 ∧
+      R.expectedUtility () v₀ (fun _ => v₁) = 0 ∧
+      (∀ (i : Unit) (b : Unit → Bool → ℝ) (v : Bool → ℝ), (∀ j, b j ∈ V j) → v ∈ V i →
+        R.expectedUtility i v b ≤ R.expectedUtility i v (Function.update b i v)) ∧
+      ¬ R.IsTruthfulInExpectationOn V ∧
+      ¬ R.IsTruthfulInExpectation := by
+  classical
+  intro R V v₀ v₁
+  have hprob (n : ℕ) : (R.dist (stPetersburgBranch n)).toReal = (1 / 2 : ℝ) ^ (n + 1) := by
+    rw [show R.dist (stPetersburgBranch n) = geomHalfPMF n from
+      Cslib.Probability.PMF.map_apply_of_injective geomHalfPMF stPetersburgBranch_injective n]
+    change ((2 : ENNReal)⁻¹ ^ (n + 1)).toReal = (1 / 2 : ℝ) ^ (n + 1)
+    rw [ENNReal.toReal_pow, ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div]
+  have hnsum : ∀ (v : Bool → ℝ) (b : Unit → Bool → ℝ), 0 ≤ v true → b () true ≠ 0 →
+      ¬ R.SummableUtility () v b := by
+    intro v b hv hb hsum
+    have hnat : Summable fun n : ℕ =>
+        (R.dist (stPetersburgBranch n)).toReal * (stPetersburgBranch n).utility () v b :=
+      hsum.comp_injective stPetersburgBranch_injective
+    have hle : ∀ n : ℕ, (1 / 2 : ℝ) ≤
+        (R.dist (stPetersburgBranch n)).toReal * (stPetersburgBranch n).utility () v b := by
+      intro n
+      rw [hprob n]
+      simp only [Cslib.GameTheory.Mechanism.utility, stPetersburgBranch, ite_eq_right hb,
+        sub_neg_eq_add]
+      have hpow : (1 / 2 : ℝ) ^ (n + 1) * (2 : ℝ) ^ n = 1 / 2 := by
+        rw [pow_succ', mul_assoc, ← mul_pow]
+        norm_num
+      have hterm : 0 ≤ (1 / 2 : ℝ) ^ (n + 1) * v true := mul_nonneg (by positivity) hv
+      linarith [mul_add ((1 / 2 : ℝ) ^ (n + 1)) (v true) ((2 : ℝ) ^ n)]
+    have hconst : Summable (fun _ : ℕ => (1 / 2 : ℝ)) :=
+      hnat.of_nonneg_of_le (fun _ => by norm_num) hle
+    have hzero : (1 / 2 : ℝ) = 0 := (summable_const_iff _).1 hconst
+    norm_num at hzero
+  have hexp_zero : ∀ (v : Bool → ℝ) (b : Unit → Bool → ℝ), v ∈ V () →
+      R.expectedUtility () v b = 0 := by
+    intro v b hv
+    rw [RandomizedMechanism.expectedUtility_def]
+    by_cases hb : b () true = 0
+    · have hzero : (fun M : Mechanism Unit Bool => (R.dist M).toReal * M.utility () v b) =
+          fun _ => 0 := by
+        funext M
+        by_cases hM : M ∈ R.dist.support
+        · obtain ⟨n, _, rfl⟩ := (PMF.mem_support_map_iff stPetersburgBranch geomHalfPMF M).1 hM
+          simp only [Cslib.GameTheory.Mechanism.utility, stPetersburgBranch, hb, ↓reduceIte,
+            hv.1, sub_zero, mul_zero]
+        · rw [PMF.mem_support_iff, not_not] at hM
+          simp only [hM, ENNReal.toReal_zero, zero_mul]
+      rw [hzero, tsum_zero]
+    · exact tsum_eq_zero_of_not_summable (hnsum v b hv.2 hb)
+  have hv0_mem : v₀ ∈ V () := ⟨rfl, le_rfl⟩
+  have hv1_mem : v₁ ∈ V () := ⟨rfl, by norm_num [v₁]⟩
+  have hnot_on : ¬ R.IsTruthfulInExpectationOn V := fun hT =>
+    hnsum v₀ (fun _ => v₁) le_rfl (by norm_num [v₁])
+      (hT.1 () (fun _ => v₁) v₀ (fun _ => hv1_mem) hv0_mem)
+  refine ⟨fun M hM => ?_, hexp_zero v₀ (fun _ => v₀) hv0_mem,
+    hexp_zero v₀ (fun _ => v₁) hv0_mem, fun i b v _ hv => ?_, hnot_on,
+    fun hT => hnot_on (hT.mono fun _ _ _ => Set.mem_univ _)⟩
+  · obtain ⟨n, _, rfl⟩ := (PMF.mem_support_map_iff stPetersburgBranch geomHalfPMF M).1 hM
+    simp only [Cslib.GameTheory.Mechanism.utility, stPetersburgBranch, v₀, v₁, ↓reduceIte,
+      one_ne_zero, sub_zero, zero_sub, neg_neg]
+    positivity
+  · cases i
+    rw [hexp_zero v b hv, hexp_zero v (Function.update b () v) hv]
 
 end RandomizedChecks
 
@@ -614,8 +705,8 @@ theorem integrable_of_ae_mem_finite {α : Type*} [MeasurableSpace α] [Measurabl
 `BayesianMechanism.exists_truthful_of_implementsInBayesNash`,
 `BayesianMechanism.revelation_integral_payment_eq`,
 `SingleParameter.Mechanism.isBayesNash_iff_toBayesianGame`,
-`IndirectMechanism.toMechanism_hasIntegrableUtilityOn`, and
-`IndirectMechanism.toMechanism_isBICOn` with independent uniform priors on `{1, 2} ⊆ [0, 2]`:
+`IndirectMechanism.revelation_hasIntegrableUtilityOn`, and
+`IndirectMechanism.revelation_isBICOn` with independent uniform priors on `{1, 2} ⊆ [0, 2]`:
 1. `BayesianGame.ofPMF` and `BayesianMechanism.exists_truthful_of_implementsInBayesNash` turn
    `doubledSignalAuction` into a 2-player Bayesian implementation of highest-value allocation via
    `fun _ v => 2 * v`, yielding a truthful direct `BayesianMechanism` with probability priors and
@@ -624,8 +715,8 @@ theorem integrable_of_ae_mem_finite {α : Type*} [MeasurableSpace α] [Measurabl
    (with integrability only required on `0 ≤ z`) to `Vickrey.mechanism.IsBayesNash μ (fun _ => 2)
    (fun _ v => v)` and `(Vickrey.mechanism.toBayesianGame μ).IsBayesNashOn`, while refuting
    `IsBayesNash` for constant zero bidding `fun _ _ => 0` via the 2-player interim utility.
-3. `IndirectMechanism.toMechanism_hasIntegrableUtilityOn` and
-   `IndirectMechanism.toMechanism_isBICOn` produce a Bayesian incentive-compatible direct
+3. `IndirectMechanism.revelation_hasIntegrableUtilityOn` and
+   `IndirectMechanism.revelation_isBICOn` produce a Bayesian incentive-compatible direct
    `Mechanism (Fin 2) (Fin 2)` with integrable interim utilities under probability priors `μVal` on
    the 2-point single-item domains `V i`. -/
 example :
@@ -682,9 +773,9 @@ example :
         (fun _ v => ⟨max 0 v, Set.mem_Ici.2 (le_max_left 0 v)⟩) ∧
       ¬ Vickrey.mechanism.IsBayesNash μ (fun _ => 2) (fun _ _ => 0) ∧
       (∀ i, MeasureTheory.IsProbabilityMeasure (μVal i)) ∧
-      (doubledSignalAuction.toMechanism sVal).HasIntegrableUtilityOn μVal V ∧
-      (doubledSignalAuction.toMechanism sVal).IsBICOn μVal V ∧
-      (doubledSignalAuction.toMechanism sVal).payment
+      Mechanism.HasIntegrableUtilityOn (doubledSignalAuction.revelation sVal) μVal V ∧
+      Mechanism.IsBICOn (doubledSignalAuction.revelation sVal) μVal V ∧
+      (doubledSignalAuction.revelation sVal).payment
         ![twoBidderSingleItemVal 0 1, twoBidderSingleItemVal 1 2] 1 = 1 := by
   intro d μ G B M2 f2 V dVal μVal sVal
   have hM2_prob : ∀ i : Fin 2, MeasureTheory.IsProbabilityMeasure (M2.prior i) := fun i => by
@@ -828,7 +919,7 @@ example :
       simp only [SingleParameter.Mechanism.interimPayment, hpay1, MeasureTheory.integral_zero]
     rw [hA0, hP0, hA1, hP1] at hdev
     norm_num at hdev
-  -- 3. `IndirectMechanism.toMechanism_isBICOn` on 2-player `doubledSignalAuction`.
+  -- 3. `IndirectMechanism.revelation_isBICOn` on 2-player `doubledSignalAuction`.
   have hVal_ae : ∀ j : Fin 2, ∀ᵐ v ∂μVal j, v ∈ V j := fun j => by
     have hsuppVal : (dVal j).support = V j := by
       ext v
@@ -852,8 +943,8 @@ example :
   have hint_piVal : ∀ f : (Fin 2 → Fin 2 → ℝ) → ℝ,
       MeasureTheory.Integrable f (MeasureTheory.Measure.pi μVal) :=
     integrable_of_ae_mem_finite hpiVal_fin hpiVal_ae
-  have hBIC : (doubledSignalAuction.toMechanism sVal).IsBICOn μVal V := by
-    refine doubledSignalAuction.toMechanism_isBICOn μVal V ?_
+  have hBIC : Mechanism.IsBICOn (doubledSignalAuction.revelation sVal) μVal V := by
+    refine doubledSignalAuction.revelation_isBICOn μVal V ?_
     intro i v hv xi'
     rw [BayesianGame.interimUtility_def, BayesianGame.interimUtility_def]
     refine MeasureTheory.integral_mono (hint_piVal _) (hint_piVal _) fun b => ?_
@@ -866,12 +957,12 @@ example :
       (Function.update (fun j => sVal j (b j)) i xi')
     simp only [IndirectMechanism.toIncompleteInfoGame_utility, Function.update_idem] at hdom
     simpa only [← hv_eq, sVal] using hdom
-  have hIntVal : (doubledSignalAuction.toMechanism sVal).HasIntegrableUtilityOn μVal V :=
-    doubledSignalAuction.toMechanism_hasIntegrableUtilityOn μVal V fun _ _ _ _ => hint_piVal _
-  have hpay_val : (doubledSignalAuction.toMechanism sVal).payment
+  have hIntVal : Mechanism.HasIntegrableUtilityOn (doubledSignalAuction.revelation sVal) μVal V :=
+    doubledSignalAuction.revelation_hasIntegrableUtilityOn μVal V fun _ _ _ _ => hint_piVal _
+  have hpay_val : (doubledSignalAuction.revelation sVal).payment
       ![twoBidderSingleItemVal 0 1, twoBidderSingleItemVal 1 2] 1 = 1 := by
     have h11 : (1 : Fin 2) - 1 = 0 := by decide
-    simp only [IndirectMechanism.toMechanism_payment, doubledSignalAuction, sVal, h11,
+    simp only [IndirectMechanism.revelation_payment, doubledSignalAuction, sVal, h11,
       Matrix.cons_val_zero, Matrix.cons_val_one]
     simp only [twoBidderSingleItemVal, ↓reduceIte]
     norm_num
@@ -997,31 +1088,31 @@ example :
   intro b bShaded
   have hb0 : 0 ≤ b := fun i => by fin_cases i <;> norm_num [b]
   have hbS0 : 0 ≤ bShaded := fun i => by fin_cases i <;> norm_num [bShaded]
-  have hr0 : rank b 0 = 0 := rank_eq_zero_of_gt fun j hj => by
+  have hr0 : PriorityOrder.rank b 0 = 0 := PriorityOrder.rank_eq_zero_of_gt fun j hj => by
     fin_cases j <;> first | exact absurd rfl hj | norm_num [b]
-  have hr1 : rank b 1 = 1 :=
-    rank_eq_one_of_between (top := 0) (by norm_num [b]) fun j hj1 hj0 => by
+  have hr1 : PriorityOrder.rank b 1 = 1 :=
+    PriorityOrder.rank_eq_one_of_between (top := 0) (by norm_num [b]) fun j hj1 hj0 => by
       fin_cases j <;> first | exact absurd rfl hj0 | exact absurd rfl hj1 | norm_num [b]
-  have hr2 : rank b 2 = 2 := by
-    have hset : (Finset.univ.filter fun j : Fin 3 => Beats b j 2) = {0, 1} := by
+  have hr2 : PriorityOrder.rank b 2 = 2 := by
+    have hset : (Finset.univ.filter fun j : Fin 3 => PriorityOrder.Beats b j 2) = {0, 1} := by
       ext j
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
         Finset.mem_singleton]
-      fin_cases j <;> simp only [Beats, b, Matrix.cons_val_zero, Matrix.cons_val_one,
+      fin_cases j <;> simp only [PriorityOrder.Beats, b, Matrix.cons_val_zero, Matrix.cons_val_one,
         Matrix.cons_val, Fin.zero_eta, Fin.mk_one, Fin.reduceEq] <;> norm_num
-    rw [rank_def, hset]
+    rw [PriorityOrder.rank, PriorityOrder.rankIn, hset]
     decide
-  have hrS0 : rank bShaded 0 = 1 :=
-    rank_eq_one_of_between (top := 1) (by norm_num [bShaded]) fun j hj0 hj1 => by
+  have hrS0 : PriorityOrder.rank bShaded 0 = 1 :=
+    PriorityOrder.rank_eq_one_of_between (top := 1) (by norm_num [bShaded]) fun j hj0 hj1 => by
       fin_cases j <;> first | exact absurd rfl hj0 | exact absurd rfl hj1 | norm_num [bShaded]
-  have hrS2 : rank bShaded 2 = 2 := by
-    have hset : (Finset.univ.filter fun j : Fin 3 => Beats bShaded j 2) = {0, 1} := by
+  have hrS2 : PriorityOrder.rank bShaded 2 = 2 := by
+    have hset : (Finset.univ.filter fun j : Fin 3 => PriorityOrder.Beats bShaded j 2) = {0, 1} := by
       ext j
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
         Finset.mem_singleton]
-      fin_cases j <;> simp only [Beats, bShaded, Matrix.cons_val_zero, Matrix.cons_val_one,
-        Matrix.cons_val, Fin.zero_eta, Fin.mk_one, Fin.reduceEq] <;> norm_num
-    rw [rank_def, hset]
+      fin_cases j <;> simp only [PriorityOrder.Beats, bShaded, Matrix.cons_val_zero,
+        Matrix.cons_val_one, Matrix.cons_val, Fin.zero_eta, Fin.mk_one, Fin.reduceEq] <;> norm_num
+    rw [PriorityOrder.rank, PriorityOrder.rankIn, hset]
     decide
   have ha0 : allocation 2 b 0 = 1 := allocation_eq_one_iff.2 (by rw [Wins, hr0]; omega)
   have ha1 : allocation 2 b 1 = 1 := allocation_eq_one_iff.2 (by rw [Wins, hr1]; omega)
@@ -1056,7 +1147,8 @@ example :
       (mechanism 3).payment b 0 = 0 ∧ (mechanism 3).payment b 1 = 0 := by
   intro b
   have ha : ∀ i : Fin 2, allocation 3 b i = 1 := fun i =>
-    allocation_eq_one_iff.2 ((rank_lt_card b i).trans_le (by rw [Fintype.card_fin]; omega))
+    allocation_eq_one_iff.2
+      ((PriorityOrder.rank_lt_card b i).trans_le (by rw [Fintype.card_fin]; omega))
   have hp : bidAtRank 3 b = 0 := bidAtRank_of_card_le b (by rw [Fintype.card_fin]; omega)
   exact ⟨ha 0, ha 1, by simp only [mechanism_payment, hp, zero_mul],
     by simp only [mechanism_payment, hp, zero_mul]⟩

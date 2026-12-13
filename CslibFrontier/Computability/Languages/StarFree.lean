@@ -46,6 +46,8 @@ in the sense above (`IsStarFree.one`, `IsStarFree.of_finite`).
   not occur in an expression, its language is all or nothing.
 * `Cslib.Language.IsStarFree.zero`, `char`, `add`, `compl`, `mul`, `top`, `inf`, `iSup`, `iInf`:
   closure properties, the last two for finite unions and intersections.
+* `Cslib.Language.IsStarFree.setOf_forall_mem`: over a finite alphabet, the words all of whose
+  letters satisfy a predicate `p` form a star-free language.
 * `Cslib.Language.IsStarFree.setOf_length_eq_one`, `Cslib.Language.IsStarFree.one`,
   `Cslib.Language.IsStarFree.singleton`, `Cslib.Language.IsStarFree.of_finite`: over a finite
   alphabet, the words of length one, `{ε}`, every one-word language and every finite language are
@@ -236,6 +238,26 @@ theorem iInf {ι : Type*} [Finite ι] {L : ι → _root_.Language α} (hL : ∀ 
 theorem isRegular {L : _root_.Language α} (h : IsStarFree L) : L.IsRegular :=
   let ⟨e, he⟩ := h
   he ▸ e.isRegular_matches'
+
+/-- Over a finite alphabet, the words all of whose letters satisfy `p` form a star-free language. -/
+theorem setOf_forall_mem [Finite α] (p : α → Prop) :
+    IsStarFree {w : List α | ∀ a ∈ w, p a} := by
+  suffices (⊤ * (⨆ a : {a : α // ¬ p a}, ({[a.val]} : _root_.Language α)) * ⊤)ᶜ =
+      ({w : List α | ∀ a ∈ w, p a} : _root_.Language α) from
+    this ▸ ((top.mul (iSup fun a : {a : α // ¬ p a} => char a.val)).mul top).compl
+  ext w
+  constructor
+  · intro hw a ha
+    by_contra hpa
+    obtain ⟨s, t, rfl⟩ := List.append_of_mem ha
+    exact hw (Language.mem_mul.2 ⟨s ++ [a], Language.mem_mul.2 ⟨s, trivial, [a],
+      Language.mem_iSup.2 ⟨⟨a, hpa⟩, rfl⟩, rfl⟩, t, trivial, by simp⟩)
+  · intro hw hmem
+    obtain ⟨s, hs, t, -, rfl⟩ := Language.mem_mul.1 hmem
+    obtain ⟨s₁, -, s₂, hs₂, rfl⟩ := Language.mem_mul.1 hs
+    obtain ⟨a, ha⟩ := Language.mem_iSup.1 hs₂
+    rw [(_root_.Language.mem_singleton _ _).1 ha] at hw
+    exact a.property (hw a.val (by simp))
 
 /-- Over a finite alphabet, the words of length one form a star-free language, the finite union
 of the letters. -/

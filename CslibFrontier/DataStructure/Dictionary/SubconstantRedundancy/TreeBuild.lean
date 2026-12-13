@@ -14,8 +14,7 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeC
 # Subtree Good-Seed Existence and Canonical Multi-Level Tree Construction
 
 This file formalizes good-seed existence (`exists_goodSubtreeSeeds`, `exists_allGoodSeeds`,
-`exists_allGoodSeeds_localized_pair`) and canonical bottom-up tree
-construction (`buildTreeFromSeeds`)
+`exists_allGoodSeeds_localized`) and canonical bottom-up tree construction (`buildTreeFromSeeds`)
 for the subconstant-redundancy dictionary tree of Tianxiao Li, Jingxun Liang, Huacheng Yu, and
 Renfei Zhou, *Dynamic Dictionary with Subconstant Wasted Bits per Key*
 ([LiLiangYuZhou2024, Sections 5.2 and 5.5];
@@ -30,10 +29,10 @@ printed pp. 26–29 and 33).
 ## Main results
 
 * `TreeSchedule.exists_goodSubtreeSeeds`, `TreeSchedule.exists_allGoodSeeds`,
-  `TreeSchedule.exists_allGoodSeeds_localized_pair`: existence of good subtree/forest seed
+  `TreeSchedule.exists_allGoodSeeds_localized`: existence of good subtree/forest seed
   assignments under `ConcentrationReady` across both `DoubleTabulation` and small-node
-  `trinomialPolyHash` (used to supply validated seeds to subtree reconstruction; uniform seed
-  sampling and failed-seed rejection belong to Stage 3 under `#5349`).
+  `trinomialPolyHash` (deterministic existence step toward `#5349`; uniform seed sampling and
+  failed-seed rejection follow in the probabilistic rehashing model).
 * `TreeSchedule.wellFormedPadded_buildTreeFromSeeds`: `WellFormedPadded` for `buildTreeFromSeeds`.
 
 ## References
@@ -91,105 +90,12 @@ private theorem updateSeedsAtLevel_self {P : TreeSchedule} (base : P.SeedAssignm
     (updateSeedsAtLevel base ℓ₀ u₀ L hL f).seed L hL v = f v hsub := by
   dsimp only [updateSeedsAtLevel]; rw [dite_eq_left rfl, dite_eq_left hsub]
 
-/-- **Paired subtree good-seed existence** (existence of validated subtree seeds for `Algorithm 4`;
-uniform sampling and failed-seed rejection are Stage 3): whenever `#S₁, #S₂ ∈
-[nLow 0, nHigh 0]` and all strict ancestors `j < ℓ₀` of `u₀` have good seeds in `base` on both `S₁`
-and `S₂`, there exists `seeds'` agreeing with `base` outside `InSubtree ℓ₀ u₀` whose every node in
-`InSubtree ℓ₀ u₀` satisfies `IsGoodNodeSeed` on both `S₁` and `S₂`. -/
-theorem exists_goodSubtreeSeeds_pair {P : TreeSchedule} (hcr : P.ConcentrationReady)
-    (base : P.SeedAssignment) {S₁ S₂ : Finset (Fin P.paddedUniv)}
-    (hcard₁ : P.nLow 0 ≤ #S₁ ∧ #S₁ ≤ P.nHigh 0)
-    (hcard₂ : P.nLow 0 ≤ #S₂ ∧ #S₂ ≤ P.nHigh 0)
-    {ℓ₀ : ℕ} (hℓ₀ : ℓ₀ ≤ P.depth) (u₀ : Fin (P.numNodes ℓ₀))
-    (hanc₁ : ∀ (j : ℕ) (hj : j < ℓ₀),
-      P.IsGoodNodeSeed j (base.seed j (hj.le.trans hℓ₀) (P.ancestorAt hj.le u₀))
-        (base.primSetAt S₁ j (hj.le.trans hℓ₀) (P.ancestorAt hj.le u₀)))
-    (hanc₂ : ∀ (j : ℕ) (hj : j < ℓ₀),
-      P.IsGoodNodeSeed j (base.seed j (hj.le.trans hℓ₀) (P.ancestorAt hj.le u₀))
-        (base.primSetAt S₂ j (hj.le.trans hℓ₀) (P.ancestorAt hj.le u₀))) :
-    ∃ seeds' : P.SeedAssignment,
-      (∀ (j : ℕ) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
-        ¬ P.InSubtree ℓ₀ u₀ j v → seeds'.seed j hj v = base.seed j hj v) ∧
-      (∀ (j : ℕ) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
-        P.InSubtree ℓ₀ u₀ j v →
-          P.IsGoodNodeSeed j (seeds'.seed j hj v) (seeds'.primSetAt S₁ j hj v) ∧
-          P.IsGoodNodeSeed j (seeds'.seed j hj v) (seeds'.primSetAt S₂ j hj v)) := by
-  have hstep : ∀ (t : ℕ) (ht : ℓ₀ + t ≤ P.depth + 1),
-      ∃ s : P.SeedAssignment,
-        (∀ j hj v, ¬ P.InSubtree ℓ₀ u₀ j v → s.seed j hj v = base.seed j hj v) ∧
-        (∀ j hj v, P.InSubtree ℓ₀ u₀ j v → j < ℓ₀ + t →
-          P.IsGoodNodeSeed j (s.seed j hj v) (s.primSetAt S₁ j hj v) ∧
-          P.IsGoodNodeSeed j (s.seed j hj v) (s.primSetAt S₂ j hj v)) := by
-    intro t
-    induction t with
-    | zero => exact fun _ => ⟨base, fun _ _ _ _ => rfl, fun _ _ _ ⟨_, _⟩ _ => by omega⟩
-    | succ t ih =>
-      intro ht
-      obtain ⟨s_t, hout_t, hgood_t⟩ := ih (by omega)
-      let L := ℓ₀ + t
-      have ht1 : L ≤ P.depth := by omega
-      have hanc_of : ∀ {A : Finset (Fin P.paddedUniv)}
-          (hancA : ∀ (j : ℕ) (hj : j < ℓ₀),
-            P.IsGoodNodeSeed j (base.seed j (hj.le.trans hℓ₀) (P.ancestorAt hj.le u₀))
-              (base.primSetAt A j (hj.le.trans hℓ₀) (P.ancestorAt hj.le u₀)))
-          (hgA : ∀ j hj v, P.InSubtree ℓ₀ u₀ j v → j < ℓ₀ + t →
-            P.IsGoodNodeSeed j (s_t.seed j hj v) (s_t.primSetAt A j hj v))
-          (v : Fin (P.numNodes L)), P.InSubtree ℓ₀ u₀ L v → ∀ (j : ℕ) (hj : j < L),
-            P.IsGoodNodeSeed j (s_t.seed j (hj.le.trans ht1) (P.ancestorAt hj.le v))
-              (s_t.primSetAt A j (hj.le.trans ht1) (P.ancestorAt hj.le v)) := by
-        intro A hancA hgA v ⟨h0L, hanc_v⟩ j hj
-        by_cases h0j : ℓ₀ ≤ j
-        · exact hgA j (hj.le.trans ht1) (P.ancestorAt hj.le v)
-            ⟨h0j, by rw [P.ancestorAt_trans h0j hj.le v, hanc_v]⟩ hj
-        · have hjlt0 : j < ℓ₀ := by omega
-          have htr : P.ancestorAt hj.le v = P.ancestorAt hjlt0.le u₀ := by
-            rw [← hanc_v, P.ancestorAt_trans hjlt0.le h0L v]
-          rw [htr, hout_t j _ _ (fun ⟨hge, _⟩ => h0j hge),
-            SeedAssignment.primSetAt_congr_ancestors A _ _ fun i _ =>
-              hout_t i _ _ fun ⟨hge, _⟩ => by omega]
-          exact hancA j hjlt0
-      have hex_L : ∀ (v : Fin (P.numNodes L)), P.InSubtree ℓ₀ u₀ L v →
-          ∃ g : P.NodeSeed L,
-            P.IsGoodNodeSeed L g (s_t.primSetAt S₁ L ht1 v) ∧
-            P.IsGoodNodeSeed L g (s_t.primSetAt S₂ L ht1 v) := by
-        intro v hv
-        obtain ⟨hinj₁, hb₁, _⟩ := s_t.ancestorsGood_invariants hcard₁ L ht1 v
-          (hanc_of hanc₁ (fun j hj w hw hle => (hgood_t j hj w hw hle).1) v hv)
-        obtain ⟨hinj₂, hb₂, _⟩ := s_t.ancestorsGood_invariants hcard₂ L ht1 v
-          (hanc_of hanc₂ (fun j hj w hw hle => (hgood_t j hj w hw hle).2) v hv)
-        have hcp₁ : #(s_t.primSetAt S₁ L ht1 v) = #(s_t.activeAt S₁ L ht1 v) :=
-          card_image_of_injOn hinj₁
-        have hcp₂ : #(s_t.primSetAt S₂ L ht1 v) = #(s_t.activeAt S₂ L ht1 v) :=
-          card_image_of_injOn hinj₂
-        exact P.exists_isGoodNodeSeed_pair hcr ht1
-          (s_t.primSetAt S₁ L ht1 v) (s_t.primSetAt S₂ L ht1 v)
-          (hcp₁ ▸ hb₁.1) (hcp₁ ▸ hb₁.2) (hcp₂ ▸ hb₂.1) (hcp₂ ▸ hb₂.2)
-      let f_L : ∀ v : Fin (P.numNodes L), P.InSubtree ℓ₀ u₀ L v → P.NodeSeed L :=
-        fun v hv => Classical.choose (hex_L v hv)
-      let s_next := updateSeedsAtLevel s_t ℓ₀ u₀ L ht1 f_L
-      refine ⟨s_next,
-        fun j hj v hnot =>
-          (updateSeedsAtLevel_outside s_t ℓ₀ u₀ ht1 f_L hj v hnot).trans (hout_t j hj v hnot),
-        ?_⟩
-      intro j hj v hsub hjle
-      have hp₁ : s_next.primSetAt S₁ j hj v = s_t.primSetAt S₁ j hj v :=
-        SeedAssignment.primSetAt_congr_ancestors S₁ hj v fun i hi =>
-          updateSeedsAtLevel_ne s_t ℓ₀ u₀ ht1 f_L (hi.le.trans hj) _ (by omega)
-      have hp₂ : s_next.primSetAt S₂ j hj v = s_t.primSetAt S₂ j hj v :=
-        SeedAssignment.primSetAt_congr_ancestors S₂ hj v fun i hi =>
-          updateSeedsAtLevel_ne s_t ℓ₀ u₀ ht1 f_L (hi.le.trans hj) _ (by omega)
-      rw [hp₁, hp₂]
-      by_cases hjL : j = L
-      · subst hjL
-        rw [updateSeedsAtLevel_self s_t ℓ₀ u₀ ht1 f_L v hsub]
-        exact Classical.choose_spec (hex_L v hsub)
-      · rw [updateSeedsAtLevel_ne s_t ℓ₀ u₀ ht1 f_L hj v hjL]
-        exact hgood_t j hj v hsub (by omega)
-  obtain ⟨s, hout, hgood⟩ := hstep (P.depth + 1 - ℓ₀) (by omega)
-  exact ⟨s, hout, fun j hj v hsub => hgood j hj v hsub (by omega)⟩
-
-/-- **Subtree good-seed existence** on a single set `S` (for `Algorithm 4` subtree reconstruction;
-uniform sampling and failed-seed rejection are Stage 3). -/
+/-- **Subtree good-seed existence** on a single set `S` (deterministic existence step toward
+`Algorithm 4` subtree reconstruction under `#5349`; uniform sampling and failed-seed rejection
+follow in the probabilistic rehashing model): whenever `#S ∈ [nLow 0, nHigh 0]` and all strict
+ancestors `j < ℓ₀` of `u₀` have good seeds in `base` on `S`, there exists `seeds'` agreeing with
+`base` outside `InSubtree ℓ₀ u₀` whose every node in `InSubtree ℓ₀ u₀` satisfies `IsGoodNodeSeed`
+on `S`. -/
 theorem exists_goodSubtreeSeeds {P : TreeSchedule} (hcr : P.ConcentrationReady)
     (base : P.SeedAssignment) {S : Finset (Fin P.paddedUniv)}
     (hcard0 : P.nLow 0 ≤ #S ∧ #S ≤ P.nHigh 0) {ℓ₀ : ℕ} (hℓ₀ : ℓ₀ ≤ P.depth)
@@ -203,8 +109,44 @@ theorem exists_goodSubtreeSeeds {P : TreeSchedule} (hcr : P.ConcentrationReady)
       (∀ (j : ℕ) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
         P.InSubtree ℓ₀ u₀ j v →
           P.IsGoodNodeSeed j (seeds'.seed j hj v) (seeds'.primSetAt S j hj v)) := by
-  obtain ⟨s, hout, hgood⟩ := exists_goodSubtreeSeeds_pair hcr base hcard0 hcard0 hℓ₀ u₀ hanc₀ hanc₀
-  exact ⟨s, hout, fun j hj v hsub => (hgood j hj v hsub).1⟩
+  have hstep : ∀ (t : ℕ) (ht : ℓ₀ + t ≤ P.depth + 1),
+      ∃ s : P.SeedAssignment,
+        (∀ j hj v, ¬ P.InSubtree ℓ₀ u₀ j v → s.seed j hj v = base.seed j hj v) ∧
+        (∀ j hj v, P.InSubtree ℓ₀ u₀ j v → j < ℓ₀ + t →
+          P.IsGoodNodeSeed j (s.seed j hj v) (s.primSetAt S j hj v)) := by
+    intro t
+    induction t with
+    | zero => exact fun _ => ⟨base, fun _ _ _ _ => rfl, fun _ _ _ ⟨_, _⟩ _ => by omega⟩
+    | succ t ih =>
+      intro ht
+      obtain ⟨s_t, hout_t, hgood_t⟩ := ih (by omega)
+      let L := ℓ₀ + t
+      have ht1 : L ≤ P.depth := by omega
+      have hex_L : ∀ (v : Fin (P.numNodes L)), P.InSubtree ℓ₀ u₀ L v →
+          ∃ g : P.NodeSeed L, P.IsGoodNodeSeed L g (s_t.primSetAt S L ht1 v) := by
+        intro v hv
+        obtain ⟨hlo, hhi⟩ := s_t.card_primSetAt_bounds_of_ancestorsGood hcard0 ht1 v
+          (SeedAssignment.ancestorsGood_of_subtree_and_base ht1 hv
+            (fun j hj w => hout_t j _ w fun ⟨hge, _⟩ => Nat.not_le_of_lt hj hge)
+            (fun j hj w hw => hgood_t j _ w hw hj) hanc₀)
+        exact P.exists_isGoodNodeSeed hcr ht1 (s_t.primSetAt S L ht1 v) hlo hhi
+      let f_L : ∀ v : Fin (P.numNodes L), P.InSubtree ℓ₀ u₀ L v → P.NodeSeed L :=
+        fun v hv => Classical.choose (hex_L v hv)
+      let s_next := updateSeedsAtLevel s_t ℓ₀ u₀ L ht1 f_L
+      refine ⟨s_next,
+        fun j hj v hnot =>
+          (updateSeedsAtLevel_outside s_t ℓ₀ u₀ ht1 f_L hj v hnot).trans (hout_t j hj v hnot),
+        fun j hj v hsub hjle => ?_⟩
+      rw [SeedAssignment.primSetAt_congr_ancestors S hj v fun i hi =>
+        updateSeedsAtLevel_ne s_t ℓ₀ u₀ ht1 f_L (hi.le.trans hj) _ (by omega)]
+      by_cases hjL : j = L
+      · subst hjL
+        rw [updateSeedsAtLevel_self s_t ℓ₀ u₀ ht1 f_L v hsub]
+        exact Classical.choose_spec (hex_L v hsub)
+      · rw [updateSeedsAtLevel_ne s_t ℓ₀ u₀ ht1 f_L hj v hjL]
+        exact hgood_t j hj v hsub (by omega)
+  obtain ⟨s, hout, hgood⟩ := hstep (P.depth + 1 - ℓ₀) (by omega)
+  exact ⟨s, hout, fun j hj v hsub => hgood j hj v hsub (by omega)⟩
 
 /-- **Global good-seed existence** for any `S` with `#S ∈ [nLow 0, nHigh 0]`. -/
 theorem exists_allGoodSeeds {P : TreeSchedule} (hcr : P.ConcentrationReady)
@@ -217,226 +159,265 @@ theorem exists_allGoodSeeds {P : TreeSchedule} (hcr : P.ConcentrationReady)
     (fun _ hj => False.elim (by omega))
   exact ⟨seeds, hcard0, fun ℓ hℓ v => hgood ℓ hℓ v ⟨Nat.zero_le ℓ, Subsingleton.elim _ u₀⟩⟩
 
-/-- **Simultaneous pre/post-update localized subtree seed repair**: if `base.AllGoodSeeds S`, `S'`
-agrees with `S` off `u₀`, `#S' ∈ [nLow 0, nHigh 0]`, and all levels `< ℓ₀` remain good on `S'`,
-resampling only `InSubtree ℓ₀ u₀` yields `seeds'` simultaneously good on both `S` and `S'` so
-`rehashSubtree` can run on `S` followed by the normal-path update to `S'`. -/
-theorem exists_allGoodSeeds_localized_pair {P : TreeSchedule} (hcr : P.ConcentrationReady)
+/-- **Post-update localized good-seed existence**: if `base.AllGoodSeeds S`, `S'` agrees with `S`
+off `u₀`, `#S' ∈ [nLow 0, nHigh 0]`, and all strict ancestors `j < ℓ₀` of `u₀` remain good on `S'`,
+then a replacement seed assignment `seeds'` exists agreeing with `base` outside `InSubtree ℓ₀ u₀`
+and satisfying `seeds'.AllGoodSeeds S'`. -/
+theorem exists_allGoodSeeds_localized {P : TreeSchedule} (hcr : P.ConcentrationReady)
     (base : P.SeedAssignment) {S S' : Finset (Fin P.paddedUniv)}
     (hbase : base.AllGoodSeeds S) (hcard0' : P.nLow 0 ≤ #S' ∧ #S' ≤ P.nHigh 0)
     {ℓ₀ : ℕ} (hℓ₀ : ℓ₀ ≤ P.depth) (u₀ : Fin (P.numNodes ℓ₀))
     (hdiff : ∀ x : Fin P.paddedUniv, (x ∈ S' ↔ x ∈ S) ∨ base.nodeAt ℓ₀ hℓ₀ x = u₀)
-    (hbelow : ∀ (j : ℕ) (hj : j < ℓ₀) (w : Fin (P.numNodes j)),
-      P.IsGoodNodeSeed j (base.seed j (hj.le.trans hℓ₀) w)
-        (base.primSetAt S' j (hj.le.trans hℓ₀) w)) :
+    (hbelow : ∀ (j : ℕ) (hj : j < ℓ₀),
+      P.IsGoodNodeSeed j (base.seed j (hj.le.trans hℓ₀) (P.ancestorAt hj.le u₀))
+        (base.primSetAt S' j (hj.le.trans hℓ₀) (P.ancestorAt hj.le u₀))) :
     ∃ seeds' : P.SeedAssignment,
       (∀ (j : ℕ) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
         ¬ P.InSubtree ℓ₀ u₀ j v → seeds'.seed j hj v = base.seed j hj v) ∧
-      seeds'.AllGoodSeeds S ∧ seeds'.AllGoodSeeds S' := by
-  obtain ⟨seeds', hout, hsub_good⟩ := exists_goodSubtreeSeeds_pair hcr base hbase.1 hcard0' hℓ₀ u₀
-    (fun j hj => hbase.2 j (hj.le.trans hℓ₀) (P.ancestorAt hj.le u₀))
-    (fun j hj => hbelow j hj (P.ancestorAt hj.le u₀))
-  refine ⟨seeds', hout, ⟨hbase.1, fun j hj w => ?_⟩, ⟨hcard0', fun j hj w => ?_⟩⟩
-  · by_cases hsub : P.InSubtree ℓ₀ u₀ j w
-    · exact (hsub_good j hj w hsub).1
-    · rw [hout j hj w hsub,
-        SeedAssignment.primSetAt_congr_ancestors S hj w fun i hi =>
-          hout i (hi.le.trans hj) _ (P.not_inSubtree_ancestor_of_not_inSubtree hi.le hsub)]
-      exact hbase.2 j hj w
-  · by_cases hsub : P.InSubtree ℓ₀ u₀ j w
-    · exact (hsub_good j hj w hsub).2
-    · rw [hout j hj w hsub,
-        SeedAssignment.primSetAt_congr_ancestors S' hj w fun i hi =>
-          hout i (hi.le.trans hj) _ (P.not_inSubtree_ancestor_of_not_inSubtree hi.le hsub)]
-      by_cases hjlt : j < ℓ₀
-      · exact hbelow j hjlt w
-      · have h0j : ℓ₀ ≤ j := by omega
-        have hanc_ne : P.ancestorAt h0j w ≠ u₀ := fun he => hsub ⟨h0j, he⟩
-        have hact_eq : base.activeAt S' j hj w = base.activeAt S j hj w := by
-          ext x
-          simp only [SeedAssignment.mem_activeAt_iff]
-          rcases hdiff x with hiff | hnx0
-          · rw [hiff]
-          · have hnw : base.nodeAt j hj x ≠ w := fun h =>
-              hanc_ne (by rw [← h, base.ancestorAt_nodeAt h0j hj x, hnx0])
-            simp [hnw]
-        have hp_eq : base.primSetAt S' j hj w = base.primSetAt S j hj w := by
-          dsimp only [SeedAssignment.primSetAt]; rw [hact_eq]
-        rw [hp_eq]
-        exact hbase.2 j hj w
+      seeds'.AllGoodSeeds S' := by
+  obtain ⟨seeds', hout, hsub_good⟩ := exists_goodSubtreeSeeds hcr base hcard0' hℓ₀ u₀ hbelow
+  refine ⟨seeds', hout, hcard0', fun j hj w => ?_⟩
+  by_cases hsub : P.InSubtree ℓ₀ u₀ j w
+  · exact hsub_good j hj w hsub
+  · rw [hout j hj w hsub,
+      SeedAssignment.primSetAt_congr_ancestors S' hj w fun i hi =>
+        hout i (hi.le.trans hj) _ (P.not_inSubtree_ancestor_of_not_inSubtree hi.le hsub)]
+    by_cases hanc : ∃ hjlt : j < ℓ₀, w = P.ancestorAt hjlt.le u₀
+    · obtain ⟨hjlt, rfl⟩ := hanc
+      exact hbelow j hjlt
+    · have hact_eq := base.activeAt_eq_of_off_subtree_diff hℓ₀ hdiff hj w hsub
+        (fun hjlt heq => hanc ⟨hjlt, heq⟩)
+      simpa only [SeedAssignment.primSetAt, hact_eq] using hbase.2 j hj w
 
 /-! ## Section 2: Canonical bottom-up storage levels and `buildTreeFromSeeds` -/
+
+private abbrev CanonicalStoreLvlInv {P : TreeSchedule} (seeds : P.SeedAssignment)
+    (S : Finset (Fin P.paddedUniv)) (m : ℕ) (lvl : Fin P.paddedUniv → ℕ) : Prop :=
+  (∀ x, x ∉ S → lvl x = 0) ∧
+  (∀ x ∈ S, lvl x = 0 ∨ (m ≤ lvl x ∧ lvl x ≤ P.depth)) ∧
+  (m = 1 → ∀ x ∈ S, 1 ≤ lvl x ∧ lvl x ≤ P.depth) ∧
+  (∀ j, m ≤ j → 2 ≤ j → (hlt : j < P.depth) → ∀ u : Fin (P.numNodes j),
+    ((seeds.activeAt S j hlt.le u).filter fun x => lvl x = j).card = P.tableCap j) ∧
+  (∀ u : Fin (P.numNodes P.depth),
+    ((seeds.activeAt S P.depth le_rfl u).filter fun x => lvl x = P.depth).card =
+      P.nLow P.depth) ∧
+  (2 ≤ m → ∀ (hm : m ≤ P.depth) (u : Fin (P.numNodes m)),
+    ((seeds.activeAt S m hm u).filter fun x => m ≤ lvl x).card = P.nLow m)
+
+private theorem canonicalStoreLvlAux_zero {P : TreeSchedule} (seeds : P.SeedAssignment)
+    (S : Finset (Fin P.paddedUniv)) (hgood : seeds.AllGoodSeeds S) :
+    let chosen : Fin (P.numNodes P.depth) → Finset (Fin P.paddedUniv) := fun u =>
+      takeFinset (seeds.activeAt S P.depth le_rfl u) (P.nLow P.depth)
+        (seeds.load_bounds_of_allGoodSeeds hgood le_rfl u).1
+    CanonicalStoreLvlInv seeds S P.depth fun x =>
+      if x ∈ S ∧ x ∈ chosen (seeds.nodeAt P.depth le_rfl x) then P.depth else 0 := by
+  intro chosen
+  have h2d := P.two_le_depth
+  let lvl : Fin P.paddedUniv → ℕ := fun x =>
+    if x ∈ S ∧ x ∈ chosen (seeds.nodeAt P.depth le_rfl x) then P.depth else 0
+  have hleaf : ∀ u : Fin (P.numNodes P.depth),
+      ((seeds.activeAt S P.depth le_rfl u).filter fun x => lvl x = P.depth) = chosen u := by
+    intro u; ext x
+    simp only [mem_filter, SeedAssignment.mem_activeAt_iff, lvl]
+    by_cases hx : x ∈ S ∧ seeds.nodeAt P.depth le_rfl x = u
+    · rcases hx with ⟨hxS, hnu⟩
+      rw [hnu]
+      by_cases hch : x ∈ chosen u
+      · simp [hxS, hch]
+      · simp [hxS, hch, show 0 ≠ P.depth by omega]
+    · constructor
+      · rintro ⟨hfalse, _⟩; exact False.elim (hx hfalse)
+      · intro hch
+        have hact := takeFinset_subset _ _ _ hch
+        exact False.elim (hx (SeedAssignment.mem_activeAt_iff.mp hact))
+  refine ⟨fun x hx => ite_eq_right (fun h => hx h.1), fun x _ => ?_, fun _ => by omega,
+    fun j _ _ _ => by omega, fun u => by rw [hleaf u, card_takeFinset], fun _ hm u => ?_⟩
+  · dsimp only [lvl]; split_ifs <;> omega
+  · have hfeq : ((seeds.activeAt S P.depth hm u).filter fun x => P.depth ≤ lvl x) =
+        (seeds.activeAt S P.depth le_rfl u).filter fun x => lvl x = P.depth :=
+      filter_congr fun x _ => by dsimp only [lvl]; split_ifs <;> omega
+    rw [hfeq, hleaf u, card_takeFinset]
+
+private theorem canonicalStoreLvlAux_succ_one {P : TreeSchedule} (seeds : P.SeedAssignment)
+    (S : Finset (Fin P.paddedUniv)) {m : ℕ} (hm : m = 1) {lvl_next : Fin P.paddedUniv → ℕ}
+    (hnext : CanonicalStoreLvlInv seeds S (m + 1) lvl_next) (hml : m ≤ P.depth) :
+    CanonicalStoreLvlInv seeds S m fun x =>
+      if lvl_next x ≠ 0 then lvl_next x else if x ∈ S then 1 else 0 := by
+  subst hm
+  obtain ⟨hout_n, hb_n, _, hinner_n, hleaf_n, _⟩ := hnext
+  let lvl : Fin P.paddedUniv → ℕ := fun x =>
+    if lvl_next x ≠ 0 then lvl_next x else if x ∈ S then 1 else 0
+  have hgt1 : ∀ x (j : ℕ), 2 ≤ j → (lvl x = j ↔ lvl_next x = j) := fun x j hj2 => by
+    dsimp only [lvl]
+    by_cases hn0 : lvl_next x ≠ 0
+    · rw [ite_eq_left hn0]
+    · push Not at hn0; rw [ite_eq_right (by simp [hn0])]; split_ifs <;> omega
+  have hb1 : ∀ x ∈ S, 1 ≤ lvl x ∧ lvl x ≤ P.depth := fun x hx => by
+    dsimp only [lvl]
+    rcases hb_n x hx with h0 | ⟨hge, hle⟩
+    · simp [h0, hx, hml]
+    · rw [ite_eq_left (by omega)]; exact ⟨by omega, hle⟩
+  refine ⟨fun x hx => ?_, fun x hx => Or.inr (hb1 x hx), fun _ => hb1,
+    fun j _ hj2 hlt u => ?_, fun u => ?_, fun h2 => by omega⟩
+  · dsimp only [lvl]; rw [hout_n x hx]; simp [hx]
+  · rw [filter_congr fun x _ => hgt1 x j hj2]
+    exact hinner_n j hj2 hj2 hlt u
+  · rw [filter_congr fun x _ => hgt1 x P.depth P.two_le_depth]
+    exact hleaf_n u
+
+private theorem canonicalStoreLvlAux_rem_ge {P : TreeSchedule} (seeds : P.SeedAssignment)
+    (S : Finset (Fin P.paddedUniv)) (hgood : seeds.AllGoodSeeds S)
+    {m : ℕ} (hm2 : 2 ≤ m) (hmlt : m < P.depth) {lvl_next : Fin P.paddedUniv → ℕ}
+    (hnext : CanonicalStoreLvlInv seeds S (m + 1) lvl_next) (u : Fin (P.numNodes m)) :
+    P.tableCap m ≤ ((seeds.activeAt S m hmlt.le u).filter fun x => lvl_next x = 0).card := by
+  obtain ⟨_, hb_n, _, _, _, hsub_n⟩ := hnext
+  have hchildren : ((seeds.activeAt S m hmlt.le u).filter fun x => m + 1 ≤ lvl_next x).card =
+      P.branchFactor m * P.nLow (m + 1) := by
+    rw [TreeState.activeAt_filter_card_eq_sum_children seeds S hmlt u]
+    simp only [hsub_n (by omega) hmlt, sum_const, card_univ, Fintype.card_fin, smul_eq_mul,
+      branchFactor]
+  have hrem_card : ((seeds.activeAt S m hmlt.le u).filter fun x => lvl_next x = 0).card +
+      P.branchFactor m * P.nLow (m + 1) = (seeds.activeAt S m hmlt.le u).card := by
+    rw [← hchildren, ← card_filter_add_card_filter_not (s := seeds.activeAt S m hmlt.le u)
+      (p := fun x => lvl_next x = 0)]
+    exact congrArg (_ + ·) (congrArg card (filter_congr fun x hx => by
+      rcases hb_n x (SeedAssignment.mem_activeAt_iff.mp hx).1 with h0 | ⟨hge, _⟩ <;> omega))
+  have hlo := (seeds.load_bounds_of_allGoodSeeds hgood hmlt.le u).1
+  have hcap_eq := P.tableCap_add_branchFactor_mul_nLow_succ hm2 hmlt
+  omega
+
+private theorem canonicalStoreLvlAux_succ_ge_two {P : TreeSchedule} (seeds : P.SeedAssignment)
+    (S : Finset (Fin P.paddedUniv)) (hgood : seeds.AllGoodSeeds S)
+    {m : ℕ} (hm2 : 2 ≤ m) (hmlt : m < P.depth) {lvl_next : Fin P.paddedUniv → ℕ}
+    (hnext : CanonicalStoreLvlInv seeds S (m + 1) lvl_next) :
+    let chosen : Fin (P.numNodes m) → Finset (Fin P.paddedUniv) := fun u =>
+      takeFinset ((seeds.activeAt S m hmlt.le u).filter fun x => lvl_next x = 0) (P.tableCap m)
+        (canonicalStoreLvlAux_rem_ge seeds S hgood hm2 hmlt hnext u)
+    CanonicalStoreLvlInv seeds S m fun x =>
+      if lvl_next x ≠ 0 then lvl_next x
+      else if x ∈ S ∧ x ∈ chosen (seeds.nodeAt m hmlt.le x) then m else 0 := by
+  intro chosen
+  obtain ⟨hout_n, hb_n, _, hinner_n, hleaf_n, hsub_n⟩ := hnext
+  have hchildren (u : Fin (P.numNodes m)) :
+      ((seeds.activeAt S m hmlt.le u).filter fun x => m + 1 ≤ lvl_next x).card =
+        P.branchFactor m * P.nLow (m + 1) := by
+    rw [TreeState.activeAt_filter_card_eq_sum_children seeds S hmlt u]
+    simp only [hsub_n (by omega) hmlt, sum_const, card_univ, Fintype.card_fin, smul_eq_mul,
+      branchFactor]
+  let lvl : Fin P.paddedUniv → ℕ := fun x =>
+    if lvl_next x ≠ 0 then lvl_next x
+    else if x ∈ S ∧ x ∈ chosen (seeds.nodeAt m hmlt.le x) then m else 0
+  have hgt_m : ∀ x (j : ℕ), m < j → (lvl x = j ↔ lvl_next x = j) := fun x j hgt => by
+    dsimp only [lvl]
+    by_cases hn0 : lvl_next x ≠ 0
+    · rw [ite_eq_left hn0]
+    · push Not at hn0
+      rw [ite_eq_right (by simp [hn0])]
+      split_ifs <;> omega
+  have heq_m : ∀ u : Fin (P.numNodes m),
+      ((seeds.activeAt S m hmlt.le u).filter fun x => lvl x = m) = chosen u := by
+    intro u
+    ext x
+    simp only [mem_filter, SeedAssignment.mem_activeAt_iff, lvl]
+    by_cases hx : x ∈ S ∧ seeds.nodeAt m hmlt.le x = u
+    · rcases hx with ⟨hxS, hnu⟩
+      rw [hnu]
+      by_cases hn0 : lvl_next x ≠ 0
+      · rw [ite_eq_left hn0]
+        have hge : m + 1 ≤ lvl_next x :=
+          (hb_n x hxS).elim (fun h0 => absurd h0 hn0) And.left
+        have hnot_ch : x ∉ chosen u := fun hch =>
+          hn0 (mem_filter.mp (takeFinset_subset _ _ _ hch)).2
+        simp [show lvl_next x ≠ m by omega, hnot_ch]
+      · push Not at hn0
+        rw [ite_eq_right (by simp [hn0])]
+        by_cases hch : x ∈ chosen u <;> simp [hxS, hch, show 0 ≠ m by omega]
+    · constructor
+      · rintro ⟨hf, _⟩
+        exact False.elim (hx hf)
+      · intro hch
+        have hact := (mem_filter.mp (takeFinset_subset _ _ _ hch)).1
+        exact False.elim (hx (SeedAssignment.mem_activeAt_iff.mp hact))
+  refine ⟨fun x hx => ?_, fun x hx => ?_, fun _ => by omega,
+    fun j hmj hj2 hlt u => ?_, fun u => ?_, fun _ hm' u => ?_⟩
+  · dsimp only [lvl]
+    rw [hout_n x hx]
+    simp [hx]
+  · dsimp only [lvl]
+    rcases hb_n x hx with h0 | ⟨hge, hle⟩
+    · rw [ite_eq_right (by simp [h0])]
+      split_ifs <;> omega
+    · rw [ite_eq_left (by omega)]
+      exact Or.inr ⟨by omega, hle⟩
+  · by_cases hjm : j = m
+    · subst hjm
+      rw [heq_m u, card_takeFinset]
+    · rw [filter_congr fun x _ => hgt_m x j (by omega)]
+      exact hinner_n j (by omega) hj2 hlt u
+  · rw [filter_congr fun x _ => hgt_m x P.depth (by omega)]
+    exact hleaf_n u
+  · have hsplit : ((seeds.activeAt S m hm' u).filter fun x => m ≤ lvl x) =
+        chosen u ∪ ((seeds.activeAt S m hmlt.le u).filter fun x => m + 1 ≤ lvl_next x) := by
+      ext x
+      rw [← heq_m u]
+      simp only [mem_filter, mem_union]
+      constructor
+      · rintro ⟨hx, hle⟩
+        by_cases he : lvl x = m
+        · exact Or.inl ⟨hx, he⟩
+        · have hgt : m < lvl x := by omega
+          dsimp only [lvl] at hgt
+          by_cases hn0 : lvl_next x ≠ 0
+          · rw [ite_eq_left hn0] at hgt
+            exact Or.inr ⟨hx,
+              (hb_n x (SeedAssignment.mem_activeAt_iff.mp hx).1).elim (fun h0 => absurd h0 hn0)
+                And.left⟩
+          · push Not at hn0
+            rw [ite_eq_right (by simp [hn0])] at hgt
+            split_ifs at hgt <;> omega
+      · rintro (⟨hx, he⟩ | ⟨hx, hg⟩)
+        · exact ⟨hx, by omega⟩
+        · refine ⟨hx, ?_⟩
+          dsimp only [lvl]
+          rw [ite_eq_left (by omega)]
+          omega
+    have hdisj : Disjoint (chosen u)
+        ((seeds.activeAt S m hmlt.le u).filter fun x => m + 1 ≤ lvl_next x) := by
+      rw [Finset.disjoint_left]
+      intro x hch hflt
+      have h0 := (mem_filter.mp (takeFinset_subset _ _ _ hch)).2
+      have := (mem_filter.mp hflt).2
+      omega
+    rw [hsplit, card_union_of_disjoint hdisj, card_takeFinset, hchildren u,
+      P.tableCap_add_branchFactor_mul_nLow_succ hm2 hmlt]
 
 /-- Bottom-up canonical storage-level construction for `(seeds, S, hgood)`. -/
 private noncomputable def canonicalStoreLvlAux {P : TreeSchedule} (seeds : P.SeedAssignment)
     (S : Finset (Fin P.paddedUniv)) (hgood : seeds.AllGoodSeeds S) :
     ∀ (k m : ℕ), m + k = P.depth → 1 ≤ m → m ≤ P.depth →
-      { lvl : Fin P.paddedUniv → ℕ //
-        (∀ x, x ∉ S → lvl x = 0) ∧
-        (∀ x ∈ S, lvl x = 0 ∨ (m ≤ lvl x ∧ lvl x ≤ P.depth)) ∧
-        (m = 1 → ∀ x ∈ S, 1 ≤ lvl x ∧ lvl x ≤ P.depth) ∧
-        (∀ j, m ≤ j → 2 ≤ j → (hlt : j < P.depth) → ∀ u : Fin (P.numNodes j),
-          ((seeds.activeAt S j hlt.le u).filter fun x => lvl x = j).card = P.tableCap j) ∧
-        (∀ u : Fin (P.numNodes P.depth),
-          ((seeds.activeAt S P.depth le_rfl u).filter fun x => lvl x = P.depth).card =
-            P.nLow P.depth) ∧
-        (2 ≤ m → ∀ (hm : m ≤ P.depth) (u : Fin (P.numNodes m)),
-          ((seeds.activeAt S m hm u).filter fun x => m ≤ lvl x).card = P.nLow m) }
-  | 0, m, hsum, _, _ => by
-    obtain rfl : m = P.depth := by omega
-    have h2d := P.two_le_depth
-    let chosen : Fin (P.numNodes P.depth) → Finset (Fin P.paddedUniv) := fun u =>
-      takeFinset (seeds.activeAt S P.depth le_rfl u) (P.nLow P.depth)
-        (seeds.load_bounds_of_allGoodSeeds hgood le_rfl u).1
-    let lvl : Fin P.paddedUniv → ℕ := fun x =>
-      if x ∈ S ∧ x ∈ chosen (seeds.nodeAt P.depth le_rfl x) then P.depth else 0
-    have hleaf : ∀ u : Fin (P.numNodes P.depth),
-        ((seeds.activeAt S P.depth le_rfl u).filter fun x => lvl x = P.depth) = chosen u := by
-      intro u; ext x
-      simp only [mem_filter, SeedAssignment.mem_activeAt_iff, lvl]
-      by_cases hx : x ∈ S ∧ seeds.nodeAt P.depth le_rfl x = u
-      · rcases hx with ⟨hxS, hnu⟩
-        rw [hnu]
-        by_cases hch : x ∈ chosen u
-        · simp [hxS, hch]
-        · simp [hxS, hch, show 0 ≠ P.depth by omega]
-      · constructor
-        · rintro ⟨hfalse, _⟩; exact False.elim (hx hfalse)
-        · intro hch
-          have hact := takeFinset_subset _ _ _ hch
-          exact False.elim (hx (SeedAssignment.mem_activeAt_iff.mp hact))
-    refine ⟨lvl, fun x hx => ite_eq_right (fun h => hx h.1), fun x _ => ?_, fun _ => by omega,
-      fun j _ _ _ => by omega, fun u => by rw [hleaf u, card_takeFinset],
-      fun _ hm u => ?_⟩
-    · dsimp only [lvl]; split_ifs <;> omega
-    · have hfeq : ((seeds.activeAt S P.depth hm u).filter fun x => P.depth ≤ lvl x) =
-          (seeds.activeAt S P.depth le_rfl u).filter fun x => lvl x = P.depth :=
-        filter_congr fun x _ => by dsimp only [lvl]; split_ifs <;> omega
-      rw [hfeq, hleaf u, card_takeFinset]
-  | k + 1, m, hsum, h1m, hml => by
+      { lvl : Fin P.paddedUniv → ℕ // CanonicalStoreLvlInv seeds S m lvl }
+  | 0, m, hsum, _, _ =>
+    let hm : m = P.depth := by omega
+    hm ▸
+      let chosen : Fin (P.numNodes P.depth) → Finset (Fin P.paddedUniv) := fun u =>
+        takeFinset (seeds.activeAt S P.depth le_rfl u) (P.nLow P.depth)
+          (seeds.load_bounds_of_allGoodSeeds hgood le_rfl u).1
+      ⟨fun x => if x ∈ S ∧ x ∈ chosen (seeds.nodeAt P.depth le_rfl x) then P.depth else 0,
+        canonicalStoreLvlAux_zero seeds S hgood⟩
+  | k + 1, m, hsum, h1m, hml =>
     have hmlt : m < P.depth := by omega
-    obtain ⟨lvl_next, hout_n, hb_n, _, hinner_n, hleaf_n, hsub_n⟩ :=
-      canonicalStoreLvlAux seeds S hgood k (m + 1) (by omega) (by omega) hmlt
-    have hm1_2 : 2 ≤ m + 1 := by omega
-    let rem : Fin (P.numNodes m) → Finset (Fin P.paddedUniv) := fun u =>
-      (seeds.activeAt S m hml u).filter fun x => lvl_next x = 0
-    have hchildren : ∀ u : Fin (P.numNodes m), ((seeds.activeAt S m hml u).filter
-        fun x => m + 1 ≤ lvl_next x).card = P.branchFactor m * P.nLow (m + 1) := fun u => by
-      rw [TreeState.activeAt_filter_card_eq_sum_children seeds S hmlt u]
-      simp only [hsub_n hm1_2 hmlt, sum_const, card_univ, Fintype.card_fin, smul_eq_mul,
-        branchFactor]
-    have hrem_card : ∀ u : Fin (P.numNodes m),
-        (rem u).card + P.branchFactor m * P.nLow (m + 1) = (seeds.activeAt S m hml u).card := by
-      intro u
-      rw [← hchildren u, ← card_filter_add_card_filter_not (s := seeds.activeAt S m hml u)
-        (p := fun x => lvl_next x = 0)]
-      exact congrArg (#(rem u) + ·) (congrArg card (filter_congr fun x hx => by
-        rcases hb_n x (SeedAssignment.mem_activeAt_iff.mp hx).1 with h0 | ⟨hge, _⟩ <;> omega))
-    by_cases hm_eq1 : m = 1
-    · subst hm_eq1
-      let lvl : Fin P.paddedUniv → ℕ := fun x =>
-        if lvl_next x ≠ 0 then lvl_next x else if x ∈ S then 1 else 0
-      have hgt1 : ∀ x (j : ℕ), 2 ≤ j → (lvl x = j ↔ lvl_next x = j) := fun x j hj2 => by
-        dsimp only [lvl]
-        by_cases hn0 : lvl_next x ≠ 0
-        · rw [ite_eq_left hn0]
-        · push Not at hn0; rw [ite_eq_right (by simp [hn0])]; split_ifs <;> omega
-      have hb1 : ∀ x ∈ S, 1 ≤ lvl x ∧ lvl x ≤ P.depth := fun x hx => by
-        dsimp only [lvl]
-        rcases hb_n x hx with h0 | ⟨hge, hle⟩
-        · simp [h0, hx, hml]
-        · rw [ite_eq_left (by omega)]; exact ⟨by omega, hle⟩
-      refine ⟨lvl, fun x hx => ?_, fun x hx => Or.inr (hb1 x hx), fun _ => hb1,
-        fun j _ hj2 hlt u => ?_, fun u => ?_, fun h2 => by omega⟩
-      · dsimp only [lvl]; rw [hout_n x hx]; simp [hx]
-      · rw [filter_congr fun x _ => hgt1 x j hj2]
-        exact hinner_n j hj2 hj2 hlt u
-      · rw [filter_congr fun x _ => hgt1 x P.depth P.two_le_depth]
-        exact hleaf_n u
-    · have hm2 : 2 ≤ m := by omega
-      have hrem_ge : ∀ u : Fin (P.numNodes m), P.tableCap m ≤ (rem u).card := by
-        intro u
-        have hlo := (seeds.load_bounds_of_allGoodSeeds hgood hml u).1
-        have hrc := hrem_card u
-        have hcap_eq := P.tableCap_add_branchFactor_mul_nLow_succ hm2 hmlt
-        omega
+    let prev := canonicalStoreLvlAux seeds S hgood k (m + 1) (by omega) (by omega) hmlt
+    if hm_eq1 : m = 1 then
+      ⟨fun x => if prev.val x ≠ 0 then prev.val x else if x ∈ S then 1 else 0,
+        canonicalStoreLvlAux_succ_one seeds S hm_eq1 prev.property hml⟩
+    else
+      have hm2 : 2 ≤ m := by omega
       let chosen : Fin (P.numNodes m) → Finset (Fin P.paddedUniv) := fun u =>
-        takeFinset (rem u) (P.tableCap m) (hrem_ge u)
-      let lvl : Fin P.paddedUniv → ℕ := fun x =>
-        if lvl_next x ≠ 0 then lvl_next x
-        else if x ∈ S ∧ x ∈ chosen (seeds.nodeAt m hml x) then m else 0
-      have hgt_m : ∀ x (j : ℕ), m < j → (lvl x = j ↔ lvl_next x = j) := fun x j hgt => by
-        dsimp only [lvl]
-        by_cases hn0 : lvl_next x ≠ 0
-        · rw [ite_eq_left hn0]
-        · push Not at hn0; rw [ite_eq_right (by simp [hn0])]; split_ifs <;> omega
-      have heq_m : ∀ u : Fin (P.numNodes m),
-          ((seeds.activeAt S m hml u).filter fun x => lvl x = m) = chosen u := by
-        intro u; ext x
-        simp only [mem_filter, SeedAssignment.mem_activeAt_iff, lvl]
-        by_cases hx : x ∈ S ∧ seeds.nodeAt m hml x = u
-        · rcases hx with ⟨hxS, hnu⟩
-          rw [hnu]
-          by_cases hn0 : lvl_next x ≠ 0
-          · rw [ite_eq_left hn0]
-            have hge : m + 1 ≤ lvl_next x := by
-              rcases hb_n x hxS with h0 | ⟨hg, _⟩
-              · exact absurd h0 hn0
-              · exact hg
-            have hnot_ch : x ∉ chosen u := fun hch =>
-              hn0 (mem_filter.mp (takeFinset_subset _ _ _ hch)).2
-            simp [show lvl_next x ≠ m by omega, hnot_ch]
-          · push Not at hn0
-            rw [ite_eq_right (by simp [hn0])]
-            by_cases hch : x ∈ chosen u <;> simp [hxS, hch, show 0 ≠ m by omega]
-        · constructor
-          · rintro ⟨hf, _⟩; exact False.elim (hx hf)
-          · intro hch
-            have hact := (mem_filter.mp (takeFinset_subset _ _ _ hch)).1
-            exact False.elim (hx (SeedAssignment.mem_activeAt_iff.mp hact))
-      refine ⟨lvl, fun x hx => ?_, fun x hx => ?_, fun _ => by omega,
-        fun j hmj hj2 hlt u => ?_, fun u => ?_, fun _ hm' u => ?_⟩
-      · dsimp only [lvl]; rw [hout_n x hx]; simp [hx]
-      · dsimp only [lvl]
-        rcases hb_n x hx with h0 | ⟨hge, hle⟩
-        · rw [ite_eq_right (by simp [h0])]; split_ifs <;> omega
-        · rw [ite_eq_left (by omega)]; exact Or.inr ⟨by omega, hle⟩
-      · by_cases hjm : j = m
-        · subst hjm; rw [heq_m u, card_takeFinset]
-        · rw [filter_congr fun x _ => hgt_m x j (by omega)]
-          exact hinner_n j (by omega) hj2 hlt u
-      · rw [filter_congr fun x _ => hgt_m x P.depth (by omega)]
-        exact hleaf_n u
-      · have hsplit : ((seeds.activeAt S m hm' u).filter fun x => m ≤ lvl x) =
-            chosen u ∪ ((seeds.activeAt S m hml u).filter fun x => m + 1 ≤ lvl_next x) := by
-          ext x
-          rw [← heq_m u]
-          simp only [mem_filter, mem_union]
-          constructor
-          · rintro ⟨hx, hle⟩
-            by_cases he : lvl x = m
-            · exact Or.inl ⟨hx, he⟩
-            · have hgt : m < lvl x := by omega
-              dsimp only [lvl] at hgt
-              by_cases hn0 : lvl_next x ≠ 0
-              · rw [ite_eq_left hn0] at hgt
-                rcases hb_n x (SeedAssignment.mem_activeAt_iff.mp hx).1 with h0 | ⟨hg, _⟩
-                · exact absurd h0 hn0
-                · exact Or.inr ⟨hx, hg⟩
-              · push Not at hn0
-                rw [ite_eq_right (by simp [hn0])] at hgt
-                split_ifs at hgt <;> omega
-          · rintro (⟨hx, he⟩ | ⟨hx, hg⟩)
-            · exact ⟨hx, by omega⟩
-            · refine ⟨hx, ?_⟩
-              dsimp only [lvl]; rw [ite_eq_left (by omega)]; omega
-        have hdisj : Disjoint (chosen u)
-            ((seeds.activeAt S m hml u).filter fun x => m + 1 ≤ lvl_next x) := by
-          rw [Finset.disjoint_left]; intro x hch hflt
-          have h0 := (mem_filter.mp (takeFinset_subset _ _ _ hch)).2
-          have := (mem_filter.mp hflt).2; omega
-        rw [hsplit, card_union_of_disjoint hdisj, card_takeFinset, hchildren u,
-          P.tableCap_add_branchFactor_mul_nLow_succ hm2 hmlt]
+        takeFinset ((seeds.activeAt S m hmlt.le u).filter fun x => prev.val x = 0) (P.tableCap m)
+          (canonicalStoreLvlAux_rem_ge seeds S hgood hm2 hmlt prev.property u)
+      ⟨fun x => if prev.val x ≠ 0 then prev.val x
+          else if x ∈ S ∧ x ∈ chosen (seeds.nodeAt m hmlt.le x) then m else 0,
+        canonicalStoreLvlAux_succ_ge_two seeds S hgood hm2 hmlt prev.property⟩
 
 /-- Canonical bottom-up storage-level function `Fin P.paddedUniv → ℕ` for `(seeds, S, hgood)`. -/
 noncomputable def canonicalStoreLvl {P : TreeSchedule} (seeds : P.SeedAssignment)

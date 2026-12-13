@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingBounds
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Derived logarithmic width for native Chan–He preprocessing
@@ -63,13 +64,9 @@ theorem arena_ready {κ n w : ℕ} (hw : width κ n ≤ w) (retained : ℕ → �
   have hL : 1 ≤ Nat.clog 2 (n + 2) := Nat.clog_pos (by decide) (by omega)
   have hp : 3 ≤ p := by dsimp only [p, Parameters.width]; nlinarith
   have hwide : 65 * p ≤ w := hw
-  have hpow : P ^ 52 < 2 ^ (52 * p) := by
-    simpa only [← pow_mul, Nat.mul_comm] using
-      Nat.pow_lt_pow_left (Parameters.budget_fits (κ := κ) (n := n) le_rfl) (by decide : 52 ≠ 0)
-  have henv : Traversal.envelope a.ceiling a.n a.m a.Λ a.U a.N ≤ P ^ 52 :=
-    arena_envelope_le κ n retained
+  have hbf : P < 2 ^ p := Parameters.budget_fits (κ := κ) (n := n) le_rfl
   have hfit : Traversal.envelope a.ceiling a.n a.m a.Λ a.U a.N < 2 ^ (w - 3) :=
-    (henv.trans_lt hpow).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
+    (arena_envelope_le κ n retained).trans_lt (by nat_log)
   have hfitZ : ((Traversal.envelope a.ceiling a.n a.m a.Λ a.U a.N : ℕ) : ℤ) <
       (2 : ℤ) ^ (w - 3) := by exact_mod_cast hfit
   refine ⟨?_, le_rfl, by omega, ?_, ?_⟩

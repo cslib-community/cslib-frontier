@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Layered.Subdivision
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallBounds
 
@@ -139,11 +139,8 @@ abbrev encCallback := QueryMachine.encWithCalls (encCaller encContext) encT
 /-- Decoding the returned Boolean uses linear native workspace in the callback state. -/
 theorem callbackVerdict_inSpace :
     ComputableInSpace callbackVerdict (encCallback encContext encT) encBool
-      (fun s => (encCallback encContext encT s).length) := by
-  have hcaller : ComputableInSpace (Sum.elim (fun _ => false) id) (encCaller encContext) encBool
-      (fun s => (encCaller encContext s).length) :=
-    sumElim (budget_const false) (budget_id (.refl _))
-  exact sumElim hcaller (budget_const false)
+      (fun s => (encCallback encContext encT s).length) :=
+  sumElim (sumElim (budget_const false) (budget_id (.refl _))) (budget_const false)
 
 /-- Running the supplied read-only callee returns the subdivision answer after its own
 first-halting time plus call entry and return. No answer bit is assumed in the initial query. -/
@@ -183,45 +180,18 @@ theorem callback_first_halt (N : QueryMachine τ) (baseRequest : Query Context �
   · rw [callback_runFrom _ _ _ _ _ _ _ hpre hhalt]
     rfl
 
+@[local fun_prop]
 private theorem edgeQuery_budget {α : Type} {encA : α ↪ List Bool} {S : α → ℕ}
     {q : α → Query Context} {weight : α → ℕ} {edge : α → Bool}
     (hq : ComputableInSpace q encA (encQuery encContext) S)
     (hw : ComputableInSpace weight encA encNat S)
     (he : ComputableInSpace edge encA encBool S) :
-    ComputableInSpace (fun a => edgeQuery (q a) (weight a) (edge a)) encA encBool S := by
-  have hu := encQuery_fromLabel_budget encContext hq
-  have hv := encQuery_toLabel_budget encContext hq
-  have hi := encQuery_fromOffset_budget encContext hq
-  have hj := encQuery_toOffset_budget encContext hq
-  exact budget_boolOr
-    (budget_boolAnd (budget_boolAnd (budget_natEq hu hv) (budget_natEq hj (budget_natSucc hi)))
-      (budget_natLe hj hw))
-    (budget_boolAnd (budget_boolAnd (budget_natEq hi hw) (budget_natIsZero hj)) he)
-
-/-- Preparing the original edge request uses only the compact query. -/
-private theorem request_inSpace (baseRequest : Query Context → τ)
-    (hr : ComputableInSpace baseRequest (encQuery encContext) encT
-      (fun q => (encQuery encContext q).length)) :
-    ComputableInSpace (request baseRequest) (encCaller encContext) (encSilentOption encT)
-      (fun s => (encCaller encContext s).length) :=
-  sumElim (budget_optionSome hr) (budget_const (encIn := encBool) none)
-
-/-- The return transition has native linear workspace relative to the supplied weight
-routine and decoder for the original-edge callee's final state. -/
-private theorem resume_inSpace (weight : Query Context → ℕ) (answer : τ → Bool)
-    (hw : ComputableInSpace weight (encQuery encContext) encNat
-      (fun q => (encQuery encContext q).length))
-    (ha : ComputableInSpace answer encT encBool (fun t => (encT t).length)) :
-    ComputableInSpace (fun p : (Query Context ⊕ Bool) × τ => resume weight answer p.1 p.2)
-      (encProd (encCaller encContext) encT) (encCaller encContext)
-      (fun p => (encProd (encCaller encContext) encT p).length) := by
-  have hq := fst (encQuery encContext) encT
-  have ht := snd (encQuery encContext) encT
-  have hleft := edgeQuery_budget encContext hq (budget_comp_linear hw hq)
-    (budget_comp_linear ha ht)
-  have hinr := of_inO (ComputableInO.inr (encQuery encContext) encBool)
-  exact sumElimFst (budget_comp_linear hinr hleft)
-    (budget_comp_linear hinr (fst encBool encT))
+    ComputableInSpace (fun a => edgeQuery (q a) (weight a) (edge a)) encA encBool S :=
+  (by space : ComputableInSpace (fun a =>
+    (decide ((q a).fromLabel = (q a).toLabel) && decide ((q a).toOffset = (q a).fromOffset + 1) &&
+      decide ((q a).toOffset ≤ weight a)) ||
+    (decide ((q a).fromOffset = weight a) && decide ((q a).toOffset = 0) && edge a))
+    encA encBool S).of_enc_eq fun _ => by congr 1
 
 /-- All five components of the same-input subdivision callback use linear compact-state
 workspace, relative to the native weight routine and original-edge callee. The callee's
@@ -251,16 +221,14 @@ theorem callback_parts_inSpace (N : QueryMachine τ) (baseRequest : Query Contex
       (encCallback encContext encT) encBits (fun s => (encCallback encContext encT s).length) := by
   let M := caller (Context := Context)
   let encS := encCaller encContext
-  have hreq := request_inSpace encContext encT baseRequest hr
-  have hres := resume_inSpace encContext encT weight answer hw ha
-  exact ⟨QueryMachine.withCalls_query_inSpace M N _ _ encS encT (budget_const 0) hnq hreq,
-    QueryMachine.withCalls_next_inSpace M N _ _ encS encT (fst encS (encSilentOption encBool))
-      hnn hnh hreq hres,
-    QueryMachine.withCalls_halted_inSpace M N _ _ encS encT
-      (sumElim (budget_const (encIn := encQuery encContext) false)
-        (budget_const (encIn := encBool) true)),
-    QueryMachine.withCalls_emit_inSpace M N _ _ encS encT (budget_const []) hreq,
-    QueryMachine.withCalls_finish_inSpace M N _ _ encS encT (budget_const [])⟩
+  have hreq : ComputableInSpace (request baseRequest) encS (encSilentOption encT)
+      (fun s => (encS s).length) := by space [request]
+  exact ⟨QueryMachine.withCalls_query_inSpace M N _ _ encS encT (by space [M, caller]) hnq hreq,
+    QueryMachine.withCalls_next_inSpace M N _ _ encS encT (by space [M, caller])
+      hnn hnh hreq (by space [resume]),
+    QueryMachine.withCalls_halted_inSpace M N _ _ encS encT (by space [M, caller]),
+    QueryMachine.withCalls_emit_inSpace M N _ _ encS encT (by space [M, caller]) hreq,
+    QueryMachine.withCalls_finish_inSpace M N _ _ encS encT (by space [M, caller])⟩
 
 /-- If the request has at most `C` bits and the base edge callee has at most `D` bits
 through its first halt, the whole call has at most `2*C+D+6` bits through its return.

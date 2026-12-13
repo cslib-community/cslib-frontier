@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Foundations.Combinatorics.WeightedTail
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
@@ -186,10 +187,9 @@ private theorem card_cand_le_exp_mul (hwf : I.WellFormed Δ) (hk : Odd k) (hΔ :
   have hℓ : ((w * lam : ℕ) : ℝ) ≤ 2 ^ ℓ := by exact_mod_cast Nat.le_pow_clog Nat.one_lt_two _
   have hcard : (Fintype.card (BooleanFunction ℓ) : ℝ) = Real.exp (2 ^ ℓ * Real.log 2) := by
     have : Fintype.card (BooleanFunction ℓ) = 2 ^ 2 ^ ℓ := by simp [BooleanFunction, BitString]
-    rw [this, show (2 : ℝ) ^ ℓ = ((2 ^ ℓ : ℕ) : ℝ) by push_cast; rfl, Real.exp_natCast_mul,
-      Real.exp_log two_pos]
+    rw [this]
     push_cast
-    rfl
+    real_log
   have hpre : (4 * Δ ^ 4 * 2 ^ A : ℝ) = Real.exp B := by
     rw [hB, hA, Real.exp_add, Real.exp_log (by positivity), ← Real.log_pow,
       Real.exp_log (by positivity)]
@@ -256,12 +256,7 @@ theorem three_mul_card_le_of_log_le {g : ℝ} (hI : I ∈ (GapCMMSA Δ g 1).no) 
       (fun v => card_cand_le_exp_mul hwf hk hΔ hδ₀ hδ₀' hkδ h v) T
     rwa [Fintype.card_fin] at this
   have hF' : (#F : ℝ) ≤ 2 ^ M := by exact_mod_cast hF
-  have h2 (m : ℕ) : (2 : ℝ) ^ m = Real.exp (m * Real.log 2) := by
-    rw [← Real.log_pow, Real.exp_log (by positivity)]
-  have hfin : 3 * 2 ^ M * (2 ^ I.weights.length * Real.exp (-T)) ≤ (1 : ℝ) := by
-    rw [h2, h2, ← Real.exp_log (show (0 : ℝ) < 3 by norm_num)]
-    simp only [← Real.exp_add]
-    exact Real.exp_le_one_iff.2 (by linarith only [hlog])
+  have hfin : 3 * 2 ^ M * (2 ^ I.weights.length * Real.exp (-T)) ≤ (1 : ℝ) := by real_log [hlog]
   have key : (3 * #{f : VarFunctions I lam | Good f} : ℝ) ≤ Fintype.card (VarFunctions I lam) :=
     calc (3 * #{f : VarFunctions I lam | Good f} : ℝ)
         ≤ 3 * ∑ h ∈ F, (#(Bad h) : ℝ) := by

@@ -3,16 +3,22 @@ Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
+
+-- upstream: local-only (tests)
+-- Non-module: `decide` unfolds `FrameChannel.eval` and `retentionBox`.
+
 import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.FrameRetention
+import CslibFrontier.Probability.PairwiseIndependentHash.FrameSubstitution
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Tests for frame-conditioned retention estimates
+# Tests for frame-conditioned retention and affine substitution
 
-The frame density is evaluated on small cases. Over `𝔽₃` with `H = r = 1`, frame conditioning
-breaks pairwise independence: two identifiers are retained jointly with probability `1 / 3`,
-not `(2 / 3) ^ 2`, but within the pair bound `(2 / 3) ^ 2 / q_fr = 2 / 3`. Finally the
-frame-conditioned channels over `𝔽₅` drive the column detector.
+* Over `𝔽₃` with `H = r = 1`, frame conditioning breaks pairwise independence: joint retention is
+  `1 / 3 ≠ (2 / 3) ^ 2`, within the pair bound `2 / 3`.
+* Substituting `2 y + 1` over `𝔽₃` preserves joint retention (`2` of `6` channels), whereas the
+  degenerate constant substitution `α = 0` changes it to `4` of `6`, showing `α ≠ 0` is essential.
+* Frame-conditioned channels over `𝔽₅` drive the column detector.
 -/
 
 namespace CslibFrontierTests.FrameRetention
@@ -22,33 +28,25 @@ open Finset Matrix Cslib.Probability
 private instance : Fact (Nat.Prime 3) := ⟨by norm_num⟩
 private instance : Fact (Nat.Prime 5) := ⟨by norm_num⟩
 
--- Eight of the nine vectors of `𝔽₃ ^ 2` are frames of length one.
+/-! ### Frame density and failure of pairwise independence -/
+
 example : frameDensity 3 2 1 = 8 / 9 := by
   rw [frameDensity_eq_prod (by norm_num)]
   norm_num
 
--- `(9 - 1) (9 - 3) = 48` of the `81` pairs of vectors in `𝔽₃ ^ 2` are frames.
 example : Fintype.card (Frame 3 2 2) = 48 := by
   rw [card_frame le_rfl]
   decide
 
--- Over `𝔽₃` with `H = 1`, the nonzero scalars are the frames: `q_fr = 2 / 3`.
 private theorem frameDensity_three : frameDensity 3 1 1 = 2 / 3 := by
   rw [frameDensity_eq_prod le_rfl]
   norm_num
 
--- For `r < H`, the frame density is at least `1 / 2`, uniformly in the field.
-example : 1 / 2 ≤ frameDensity 5 3 2 := one_div_two_le_frameDensity (by norm_num)
-
--- Under frame conditioning, only `a₀ = 0, F = 1` and `a₀ = 1, F = 2` retain both `0` and `1` in
--- the box `{0, 1}`: two of the six channels.
 private theorem card_both :
     #{A : FrameChannel 3 1 1 | A.eval 0 ∈ retentionBox 3 1 2 ∧ A.eval 1 ∈ retentionBox 3 1 2} =
       2 := by
   decide
 
--- So the joint probability is `1 / 3`, which differs from `(2 / 3) ^ 2`: frame-conditioned
--- channels are not pairwise independent.
 example :
     dens {A : FrameChannel 3 1 1 | A.eval 0 ∈ retentionBox 3 1 2 ∧ A.eval 1 ∈ retentionBox 3 1 2} =
       1 / 3 ∧ (1 / 3 : ℚ≥0) ≠ (2 / 3) ^ 2 := by
@@ -57,7 +55,6 @@ example :
   rw [dens, card_both, hcard]
   norm_num
 
--- The pair bound `(2 / 3) ^ 2 / q_fr = 2 / 3` covers it.
 example :
     (dens {A : FrameChannel 3 1 1 |
       A.eval 0 ∈ retentionBox 3 1 2 ∧ A.eval 1 ∈ retentionBox 3 1 2} : ℝ) ≤ 2 / 3 := by
@@ -67,8 +64,6 @@ example :
   norm_num at h
   exact h
 
-/-- Frame-conditioned channels on `𝔽₅` with `H = 2`, `r = 1` and `a = 1 / 2`: rate `f = 1 / 4`,
-side `L = ⌈5 / 2⌉ = 3`, retention probability `(3 / 5) ^ 2`, and constants `C_pair = C_var = 8`. -/
 private theorem channels :
     RetentionChannels
       (fun (s : FrameChannel 5 2 1) (v : ZMod 5) ↦
@@ -79,8 +74,6 @@ private theorem channels :
   retentionChannels_frameRetains_of_lt Function.injective_id (by norm_num) (by norm_num)
     (by norm_num) (by norm_num)
 
--- With detector rank `J = 20`, the threshold `J / (4 C_π f) = 5` is the whole vertex set, so on
--- `𝔽₅` the frame-conditioned detector never flags a column, whatever the matrix.
 example (G : Matrix (ZMod 5) (ZMod 5) ℝ) (y : ZMod 5) :
     columnDetector
       (fun (s : FrameChannel 5 2 1) (v : ZMod 5) ↦
@@ -96,5 +89,30 @@ example (G : Matrix (ZMod 5) (ZMod 5) ℝ) (y : ZMod 5) :
     exact_mod_cast (card_le_univ _).trans (by simp)
   norm_num at h hcard
   linarith
+
+/-! ### Affine substitution invariance and `α = 0` boundary failure -/
+
+private def chan : FrameChannel 5 2 2 :=
+  (![1, 2], ⟨![![1, 0], ![0, 1]], by
+    rw [Fintype.linearIndependent_iff]
+    intro g hg i
+    have h0 := congrFun hg 0
+    have h1 := congrFun hg 1
+    simp [Fin.sum_univ_two] at h0 h1
+    fin_cases i <;> simpa⟩)
+
+example : (chan.affineSubst 1 (α := 2) (by decide)).eval 3 = ![3, 1] := by
+  rw [FrameChannel.eval_affineSubst]
+  decide
+
+private abbrev Both (e : ZMod 3 → Fin 1 → ZMod 3) : Prop :=
+  e 0 ∈ retentionBox 3 1 2 ∧ e 1 ∈ retentionBox 3 1 2
+
+-- `α = 2` preserves joint retention (`2` of `6`), while `α = 0` changes it to `4` of `6`.
+example :
+    #{A : FrameChannel 3 1 1 | Both A.eval} = 2 ∧
+    #{A : FrameChannel 3 1 1 | Both fun y ↦ A.eval (2 * y + 1)} = 2 ∧
+    #{A : FrameChannel 3 1 1 | Both fun y ↦ A.eval (0 * y + 1)} = 4 := by
+  decide
 
 end CslibFrontierTests.FrameRetention

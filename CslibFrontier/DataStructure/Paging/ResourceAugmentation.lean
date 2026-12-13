@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Paging.LRU
 public import Mathlib.Data.List.Destutter
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Zify
 
@@ -187,8 +188,7 @@ theorem card_sdiff_le_scheduleCost {k : Nat} {s : Finset α} {reqs : List α}
           · exact Or.inl hxp
           · exact Or.inr ⟨hxr, fun hxs' =>
               hx.2 ((Finset.mem_insert.mp (hsub hxs')).resolve_left hxp)⟩
-      have hcard := (Finset.card_le_card hinc).trans (Finset.card_insert_le p (rs.toFinset \ s'))
-      omega
+      finset_card
 
 /-! ### LRU stack (inclusion) property and monotonicity in cache capacity -/
 

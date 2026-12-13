@@ -12,7 +12,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogSum
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -374,18 +373,15 @@ theorem card_cover_le {h r : ℕ} {S : Finset (Fin (2 ^ h))}
       rw [Finset.eq_univ_of_card T (by simpa using hT.symm), cover_univ, Finset.card_singleton,
         Nat.cast_one]
     rw [card_cover_of_ne_univ hSne, Nat.cast_add, logb_two_pow_div _ (by positivity)]
-    have hr' : (1 : ℝ) ≤ r := by exact_mod_cast hr
-    push_cast
     rcases Nat.eq_zero_or_pos r1 with rfl | h1
     · obtain rfl : r2 = r := by omega
-      linarith [hfull hS1, hhalf hr hS2]
+      cast_linarith [hfull hS1, hhalf hr hS2]
     rcases Nat.eq_zero_or_pos r2 with rfl | h2
     · obtain rfl : r1 = r := by omega
-      linarith [hfull hS2, hhalf hr hS1]
+      cast_linarith [hfull hS2, hhalf hr hS1]
     subst hrsum
     have hconv := add_mul_logb_le (Nat.cast_pos.2 h1 : (0 : ℝ) < r1) (Nat.cast_pos.2 h2)
-    push_cast
-    linarith [hhalf h1 hS1, hhalf h2 hS2]
+    cast_linarith [hhalf h1 hS1, hhalf h2 hS2]
 
 end Cslib.CompleteBinaryTree
 

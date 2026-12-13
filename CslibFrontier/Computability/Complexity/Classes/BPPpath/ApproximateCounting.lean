@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.SharpP.ApproximateCounting
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Probability.ProductDensity
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -57,9 +58,7 @@ private theorem exists_quarter_estimate {f : α → ℕ} (hf : f ∈ SharpP enc)
   have hL (a : α) : L.eval (enc a).length = p.eval (encProd encBits enc (pad a)).length := by
     rw [hlen]
     simp [L, Polynomial.eval_comp]
-  refine ⟨L, fun z => E (pad z.1, z.2), hE.preprocess ?_, fun a => ?_⟩
-  · exact (((ComputableInPolyTime.const ([true] : List Bool)).prod
-      (ComputableInPolyTime.fst enc encBits)).prod (.snd enc encBits))
+  refine ⟨L, fun z => E (pad z.1, z.2), hE.preprocess (by polytime), fun a => ?_⟩
   · rw [hL]
     have hb := hbad (pad a)
     simp only [Function.comp_apply, pad, Polynomial.eval_ofNat, Nat.cast_ofNat] at hb
@@ -90,14 +89,12 @@ theorem BPPpath_subset_BPOp_PWithOracle_SAT :
   let k (a : α) := p.eval (enc a).length
   let accept (z : α × List Bool) :=
     decide (F (z.1, z.2.drop (k z.1)) < E (z.1, z.2.take (k z.1)))
-  have hk : ComputableInPolyTime (fun z : α × List Bool => k z.1) (encProd enc encBits)
-      encUnary := by dsimp [k]; fun_prop
   have hV : ComputableInPolyTimeWithOracle (encCNF '' SAT) accept (encProd enc encBits)
       encBool := by
-    have hleft := hF.preprocess ((ComputableInPolyTime.fst enc encBits).prod
-      (ComputableInPolyTime.bitsDropWithInput (.snd enc encBits) hk))
-    have hright := hE.preprocess ((ComputableInPolyTime.fst enc encBits).prod
-      (ComputableInPolyTime.bitsTakeWithInput (.snd enc encBits) hk))
+    have hleft := hF.preprocess
+      (g := fun z : α × List Bool => (z.1, z.2.drop (k z.1))) (by polytime [k])
+    have hright := hE.preprocess
+      (g := fun z : α × List Bool => (z.1, z.2.take (k z.1))) (by polytime [k])
     exact (hleft.prod hright).map ComputableInPolyTime.binary_lt
   refine ⟨p + q, {z | accept z = true}, ⟨accept, hV, fun _ => Iff.rfl⟩, fun a => ?_⟩
   let n := (enc a).length
@@ -128,12 +125,9 @@ theorem BPPpath_subset_BPOp_PWithOracle_SAT :
         rw [hku, List.drop_left, List.take_left]
         by_cases ha : a ∈ A
         · simp only [ha, decide_true, decide_eq_true_eq]
-          have h₁ : (0 : ℚ) < acc a + rej a := by exact_mod_cast hpos
-          have h₂ : (3 : ℚ) * rej a ≤ acc a := by exact_mod_cast hy ha
-          exact_mod_cast (show (F (a, List.ofFn v) : ℚ) < E (a, List.ofFn u) by linarith)
+          exact Nat.cast_lt (α := ℚ).mp (by cast_linarith [hpos, hy ha])
         · simp only [ha, decide_false, decide_eq_false_iff_not, not_lt]
-          have h₂ : (3 : ℚ) * acc a ≤ rej a := by exact_mod_cast hn ha
-          exact_mod_cast (show (E (a, List.ofFn u) : ℚ) ≤ F (a, List.ofFn v) by linarith)
+          exact Nat.cast_le (α := ℚ).mp (by cast_linarith [hn ha])
   have hcard : 2 * 2 ^ ((p + q).eval n) ≤
       3 * #{r : BitString ((p + q).eval n) | correct (List.ofFn r)} := by
     let count (m : ℕ) := #{r : BitString m | correct (List.ofFn r)}

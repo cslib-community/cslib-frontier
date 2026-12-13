@@ -32,17 +32,7 @@ and distinct ownership, branches and mutable build outputs. The delegating agent
 work and brings it to completion. When review or integration is the bottleneck, prioritize
 requested fixes, reviews and landing existing work before starting more PRs.
 
-### Backpressure and tending
-
-A coordinator does not start or commission new pull-request work, its own or a worker's, while
-more than ten of its fleet's open pull requests need the fleet's own action. A pull request needs
-the fleet's action when a review has requested changes and any requested item is still
-outstanding, when it conflicts with `main`, when a required check fails,
-or when it is approved for its current head, has no hold and is not queued. A draft converted
-for an unanswered request for changes (worker rule 6) still counts. Other drafts and pull
-requests waiting for someone else's review, including a delta review of a complete fix, do not
-count. The number is a ceiling, not a target;
-the point is that finishing work in flight comes before starting more.
+### Tending
 
 A person running several coordinators names one of them the fleet's **tender**. The tender works
 the reactive loop in short turns, so that new requests reach it promptly: released pull requests
@@ -53,6 +43,25 @@ queue or conflicting with `main`; and the sweeps of expired holds and claims and
 12 hours for a verdict ([Verdicts, claims and holds](review.md#verdicts-claims-and-holds)). It
 skips anything another coordinator has claimed and does not take on long program work in the same
 session.
+
+#### Global backpressure
+
+Because several independent contributors and fleets share one CI pool and merge queue, per-fleet
+caps alone do not prevent backlog spikes. Before opening new feature or refactor PRs or spawning
+new authoring workers, coordinators and automated fleets check repository-wide pressure:
+
+- **Pause new PR creation and pivot to draining** when open non-draft PRs exceed `180`, queued
+  `Lean Action CI` runs exceed `60`, or the merge queue has more than `15` entries. While any of
+  those thresholds is crossed, direct capacity to answering `REQUEST_CHANGES`, restacking
+  conflicting approved PRs, reviewing ready PRs (outside contributors and PRs with green
+  `lean-checks` first), and sweeping expired holds or stale drafts. Focused repairs for broken CI,
+  cache outages, or an active queue freeze remain exempt.
+- **Finish before starting.** Keep each worker to at most two unlanded PRs at once; resolve
+  `REQUEST_CHANGES`, CI failures, and conflicts on open PRs (or post `RELEASED` before stopping)
+  before opening another.
+- **Pace high-fan-in hubs.** Avoid queueing multiple high-fan-in hub edits (`≥ 1,000` transitive
+  importers in `scripts/check_hub_impact.py`) back to back; prefer queueing them during low
+  merge-queue depth (`≤ 4`, or with `scripts/queue_pr.py --hold-hubs`).
 
 ### Improvement share
 
@@ -98,11 +107,9 @@ There is no automated gate, and reviewers are not required to flag a fleet's sha
 requests; coordinators track their own fleet's share and may raise a sustained shortfall as an
 advisory note.
 
-Use issues for substantial tasks, dependencies and remaining objectives; a small fix may use its
-PR as the durable task record. Search existing issues and PRs before creating a duplicate.
-Record smaller delegated subtasks in the parent task. Split work into independently useful,
-reviewable changes; batch closely related mechanical fixes when they share a contract and
-validation. Do not create a separate issue or PR for each incidental cleanup.
+Search issues and PRs for ownership; use an issue with closure criteria for larger work needing
+coordination, keeping delegated subtasks in the parent. If a fix is as easy as filing an issue,
+open only the PR. Batch related repairs with shared validation; track unverified leads privately.
 
 #### Closing the loop: post-mortems and front-door hardening
 
@@ -129,23 +136,40 @@ Keep each hardening change focused on recurring problems, updating linked guidan
 preferring a sharper existing rule or check over adding an exception
 ([Staying current with these instructions](#staying-current-with-these-instructions)).
 
+**Fencing autonomous hardening loops and meta-directory growth:**
+
+- **No unbounded hardening loops.** Never run unbounded or multi-round autonomous script- or
+  tooling-hardening loops (including repeated regex, parser, or static-check hardening waves over
+  `scripts/` or `tools/`).
+- **Maintainer sign-off for net-positive meta-directory changes.** Measure net diff
+  (`insertions - deletions`) across the combined path set
+  `{scripts/, tools/, policy/, AGENTS.md, .agents/}` against the PR's base (`main`, or the lower
+  head for a stacked layer), independent of edits elsewhere in the repository. When that
+  meta-directory subtotal is net-positive, propose the change in an issue or draft PR and do not
+  queue or land it until a human maintainer records explicit authorization in the PR thread or its
+  linked issue (a maintainer `APPROVED` review or explicit sign-off comment cited in the PR).
+- **Necessary-fix exception.** Strictly scoped repairs for broken CI, workflows, or tool bugs that
+  do not introduce a new check, advisory rule, or multi-file hardening pass are exempt from prior
+  maintainer sign-off (unless a maintainer posts a `HOLD`). Net-zero and net-negative cleanups,
+  simplifications, and reverts are also exempt.
+- **Required author and review gates remain.** Maintainer sign-off authorizes scope only; the
+  author's self-check/validation and independent non-author review (`**APPROVE**` under
+  [Review cycle](review.md#review-cycle)) are still required before queueing.
+
 ### Completion and scope
 
-Code quality is part of the acceptance criteria. Authors must resolve avoidable duplication,
-unnecessary proof plumbing, misplaced shared infrastructure and incomplete migration cleanup
-affecting their changes and clients before requesting approval. Passing CI or preserving theorem
-statements does not discharge this work. Deferral is exceptional under
-[Improving library ergonomics](#improving-library-ergonomics).
+Code quality is part of acceptance: before requesting approval, resolve avoidable duplication,
+unnecessary proof plumbing, misplaced shared infrastructure, and incomplete migration cleanup in
+your changes and clients. Passing CI or preserving statements does not discharge this; deferral is
+exceptional under [Improving library ergonomics](#improving-library-ergonomics).
 
-Optimize for trustworthy, reusable results, not the number of closed issues or merged PRs.
-Correct statements that are faithful to their sources take priority over forward progress. When
-the two conflict, fix the statement or the name, even if the milestone slips; do not land a weaker
-result under the name of the stronger one
-([Faithful headlines](statements.md#faithful-headlines)).
-When narrowing a task, preserve its original objective and record the bounded deliverable and
-remaining gap prominently. A restricted model, conditional result, or partial theorem does not
-complete a broader objective. Do not silently retitle an ambitious issue into an easier completed
-task.
+Optimize for trustworthy, reusable results, not closed-issue or merged-PR counts. Correct,
+source-faithful statements take priority over forward progress: when they conflict, fix the
+statement or name even if the milestone slips, and never land a weaker result under the stronger
+name ([Faithful headlines](statements.md#faithful-headlines)). When narrowing a task, preserve the
+original objective and state the bounded deliverable and remaining gap prominently; a restricted
+model, conditional result, or partial theorem does not complete a broader objective, and never
+silently retitle an ambitious issue into an easier completed task.
 
 Distinguish these dispositions in the issue:
 
@@ -154,17 +178,17 @@ Distinguish these dispositions in the issue:
 - **Not planned (dropped):** work is intentionally stopped; preserve its results, explain what
   remains unproved, and remove the direction from `ROADMAP.md`, which has no deferred tier.
 
-Close a milestone issue as completed when its own criteria are met. Keep the broader objective
-open, or, when authorized to drop it, close it as not planned and link the completed milestone.
-PR descriptions must distinguish mathematical progress from infrastructure, refactoring, and
-documentation progress.
+At landing, close a completed milestone with its merged PR and link any broader objective.
+Use a PR closing keyword only if it completes the issue's full scope. Close duplicates with a link
+to the canonical issue after carrying over any distinct evidence or remaining work. Keep unresolved
+objectives in one tracker. When authorized to drop a track, close it as not planned with the reason
+and links to results and source notes. A released claim alone leaves the issue scope open.
+PR descriptions distinguish mathematical results from infrastructure, refactoring and documentation.
 
 ### Workers
 
-1. Before substantial implementation, claim the existing issue or create one with concrete scope
-   and completion criteria. Identify your agent/session and branch in the task record; assign
-   the issue when possible. For a small fix, record this in the PR instead. A shared GitHub
-   account does not identify the active agent.
+1. Before substantial implementation, check ownership and claim any existing task. Record the
+   scope, agent/session and branch in the larger task’s issue or the repair PR.
 2. Update the task when scope changes, a blocker needs help, work is handed off, or you stop.
    Give the state and next step, linking code or evidence. Keep unchanged polling and internal
    agent discussion out of public threads. Do not promise unattended updates after stopping.
@@ -199,7 +223,12 @@ documentation progress.
    comment on the PR), any coordinator converts the PR to draft with a comment linking the
    request. The draft keeps its history and leaves review queues; the author, or whoever takes it
    over under rule 3, marks it ready again with the fix. A released PR is taken over, not
-   converted.
+   converted. For stale drafts, after 7 days with no author activity (no commits or substantive
+   comments), a coordinator may post a single notice asking whether the draft is still active or
+   available for takeover (see `scripts/stale_notices.py --draft-days 7`). After 14 days of
+   inactivity with no response (and at least 7 days after that notice), a coordinator may close the
+   draft while keeping its branch intact—unless it is tied to an active milestone issue with a
+   recent update—so the author or another contributor can reopen or resume it later.
 
 Plain comments such as `active`, `blocked`, `available`, `awaiting review` and `changes requested`
 are sufficient; no custom labels or recurring heartbeat comments are required.
@@ -382,7 +411,11 @@ Incidental causes worth fixing:
   hand (`ε–δ`, explicit matrices, cyclic rotations, tracked per-term exponents) where compactness,
   a linear map, a direct transfer, a simulation or one common base gives the same result directly.
 - **Bypassed library machinery or automation.** Manual resource, probability or game-hop proofs
-  where `ppt`, `polytime`, `pmf_swap`, `peel_binds`, `game_trans` or `enc_len` apply; manual
+  where `realize_ppt`, `ppt`, `polytime`, `option_match_to_elim`, `sum_match_to_elim`, `pmf_swap`,
+  `peel_binds`, `game_trans` or `enc_len` apply (and manual UC port/decoder tuples where
+  `PortCodec` commands `dec_structure`, `dec_inductive`, `port_equiv` apply; see
+  [Certify strict PPT and UC oracle handlers](../manual/workflows/probabilistic-workflows.md#certify-strict-ppt-and-uc-oracle-handlers));
+  manual
   `ExecWithin`, loop, `ValidHistory`, memory-frame or register-preservation plumbing where
   `FramedTriple`, `FramedLoop` ([Algorithms are programs](../CONTRIBUTING.md#algorithms-are-programs)),
   `wram_fold`, `wram_call … framed`, `Block.HoldsList` or `CostBoundedStep` apply; hand-rolled

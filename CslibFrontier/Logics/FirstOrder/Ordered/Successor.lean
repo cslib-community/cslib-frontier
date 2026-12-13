@@ -165,12 +165,18 @@ theorem realize_successor (v : Fin 2 → Fin n) :
   constructor
   · rintro ⟨h, hi⟩
     have h' : (v 0).val < (v 1).val := h
-    let c : Fin n := ⟨(v 0).val + 1, by have := (v 1).isLt; lia⟩
-    have hc := hi (fun _ => c) (by change (v 0).val < (v 0).val + 1; lia)
+    let c : Fin n := ⟨(v 0).val + 1, by
+      have := (v 1).isLt
+      lia⟩
+    have hc := hi (fun _ => c) (by
+      change (v 0).val < (v 0).val + 1
+      lia)
     change (v 1).val ≤ (v 0).val + 1 at hc
     lia
   · intro h
-    refine ⟨by change (v 0).val < (v 1).val; lia, fun z hz => ?_⟩
+    refine ⟨by
+        change (v 0).val < (v 1).val
+        lia, fun z hz => ?_⟩
     change (v 0).val < (z ()).val at hz
     change (v 1).val ≤ (z ()).val
     lia

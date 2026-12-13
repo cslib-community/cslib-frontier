@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Copy
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Copying an array while accumulating its original words
@@ -93,29 +92,24 @@ theorem exec {w : ℕ} (x : Data 8) (h1 : Fits w 1)
     ∃ y, ExecWithin w program x y (8 * x.regs len + 4) ∧ Post id x y := by
   wram_exec [program]
   let P (j : ℕ) (y : Data 8) : Prop :=
-    y.regs src = x.regs src ∧ y.regs dst = x.regs dst ∧ y.regs len = x.regs len ∧
-    y.regs one = 1 ∧ y.mem = ArrayCopy.copyPrefix x.mem (x.regs src) (x.regs dst) j ∧
+    y.mem = ArrayCopy.copyPrefix x.mem (x.regs src) (x.regs dst) j ∧
     y.regs total = x.regs total + wordSum x.mem (x.regs src) j
-  refine WP.of_spec
-    (ExecWithin.loop_count (N := x.regs len) (T := 6) P (fun _ hy => hy.2.2.1) ?_ ?_ ?_) ?_
-  · rintro y ⟨hys, hyd, hyl, hyo, hym, hyt⟩ hi
-    have hread : y.mem (x.regs src + y.regs idx) = x.mem (x.regs src + y.regs idx) := by
+  wram_loop_count P limit (x.regs len) cost 6
+  · simp [ArrayCopy.copyPrefix_zero, wordSum]
+  · intro j hi v m hj ⟨hym, hyt⟩
+    have hread : m (x.regs src + j) = x.mem (x.regs src + j) := by
       rw [hym]; exact ArrayCopy.copyPrefix_outside (by omega)
-    have hsum : Fits w (x.regs total + wordSum x.mem (x.regs src) (y.regs idx) +
-        x.mem (x.regs src + y.regs idx)) := by
-      have hle : wordSum x.mem (x.regs src) (y.regs idx + 1) ≤
-          wordSum x.mem (x.regs src) (x.regs len) :=
+    have hsum : Fits w (x.regs total + wordSum x.mem (x.regs src) j + x.mem (x.regs src + j)) := by
+      have hle : wordSum x.mem (x.regs src) (j + 1) ≤ wordSum x.mem (x.regs src) (x.regs len) :=
         Finset.sum_le_sum_of_subset_of_nonneg (Finset.range_mono (by omega))
           fun _ _ _ => Nat.zero_le _
       rw [wordSum, Finset.sum_range_succ, ← wordSum] at hle
       fits [hle]
-    wram_exec [body, hys, hyd, hyo, hyt, hread]
-    dsimp only [P]
-    wram_simp [hys, hyd, hyl, hyo, hym, ← ArrayCopy.copyPrefix_succ, wordSum,
-      Finset.sum_range_succ, Nat.add_assoc]
-  · wram_simp [Nat.zero_le]
-  · dsimp only [P, wordSum]; wram_simp [ArrayCopy.copyPrefix_zero, Finset.sum_range_zero]
-  · rintro y ⟨⟨hys, hyd, hyl, _, hym, hyt⟩, _⟩
-    exact ⟨by wram_simp; omega, ⟨hym, hys, hyd, hyl, hyt⟩⟩
+    wram_exec [body, hj, hyt, hread]
+    wram_simp [hj, hym, ← ArrayCopy.copyPrefix_succ, wordSum, Finset.sum_range_succ, Nat.add_assoc]
+  · rintro v m - ⟨hym, hyt⟩
+    exact ⟨by omega,
+      ⟨by wram_simp [id]; exact hym, by wram_simp, by wram_simp, by wram_simp,
+        by wram_simp [id]; exact hyt⟩⟩
 
 end Cslib.WordRAM.ArrayCopySum

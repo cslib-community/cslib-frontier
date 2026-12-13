@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Code.Hadamard
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Averages over the odd pairs of bit strings
@@ -64,9 +65,8 @@ theorem dens_oddFiber {a : ι → Bool} (ha : a ≠ 0) :
     simp only [ha, ↓reduceIte, add_zero] at hc
     rw [Fintype.card_fun, Fintype.card_bool]
     exact_mod_cast hc
-  have hpos : (0 : ℝ) < Fintype.card (ι → Bool) := by exact_mod_cast Fintype.card_pos
   rw [Finset.dens, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast, ← hcard]
-  have hS : (S.card : ℝ) ≠ 0 := by linarith
+  have hS : (S.card : ℝ) ≠ 0 := by cast_linarith [Fintype.card_pos (α := ι → Bool)]
   field_simp
 
 /-- Every nonzero string has a partner with odd inner product. -/
@@ -106,14 +106,11 @@ theorem oddPairs_nonempty [Nonempty ι] : Nonempty ↥(oddPairs ι) := by
 are none. -/
 theorem dens_oddPairs : ((oddPairs ι).dens : ℝ) = (1 - ((2 : ℝ) ^ Fintype.card ι)⁻¹) / 2 := by
   have hN : (0 : ℝ) < 2 ^ Fintype.card ι := by positivity
-  rw [Finset.dens, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast, Fintype.card_prod,
-    Fintype.card_fun, Fintype.card_bool]
-  have hc' : 2 * ((oddPairs ι).card : ℝ) + 2 ^ Fintype.card ι =
-      2 ^ Fintype.card ι * 2 ^ Fintype.card ι := by
-    exact_mod_cast two_mul_card_dotProduct_eq_true_add_two_pow (ι := ι)
+  rw [Finset.dens, oddPairs, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast,
+    Fintype.card_prod, Fintype.card_fun, Fintype.card_bool]
   push_cast
   field_simp
-  linarith
+  cast_linarith [two_mul_card_dotProduct_eq_true_add_two_pow (ι := ι)]
 
 /-- The **masked average over the odd pairs**: `E_{a,b} [a · b = 1] f(a, b)`. -/
 noncomputable def oddExpect (f : (ι → Bool) → (ι → Bool) → ℝ) : ℝ :=

@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.Basic
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Languages.Probabilistic.Notation
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Predicting a bit from a distinguishing test
@@ -79,9 +78,8 @@ theorem probability_bitPredictor (test : Bool → ProbComp Bool) (truth : Bool) 
       (Pr[(fun guess => guess == truth) <$> trialPredictor test false] +
         Pr[(fun guess => guess == truth) <$> trialPredictor test true]) / 2 := by
   simp only [bitPredictor, map_bind, ProbComp.eval_bind, ProbComp.eval_uniform,
-    PMF.bind_apply_toReal]
-  norm_num [Fintype.sum_bool, PMF.uniformOfFintype_apply]
-  ring
+    PMF.uniformOfFintype_bind_apply_toReal, Fintype.sum_bool, Fintype.card_bool, Nat.cast_ofNat,
+    add_comm]
 
 /-- The randomized predictor's bias equals the gap between the real label and a fair label. -/
 theorem bitPredictor_bias (test : Bool → ProbComp Bool) (truth : Bool) :
@@ -97,8 +95,7 @@ theorem isPPTOn_trialPredictor {α : Type} {input : α ↪ List Bool}
     (htest : IsPPTOn (encProd input encBool) encBool (fun pair => test pair.1 pair.2))
     (htrial : ComputableInPolyTime trial input encBool) :
     IsPPTOn input encBool (fun a => trialPredictor (test a) (trial a)) := by
-  unfold trialPredictor
-  ppt
+  realize_ppt [trialPredictor]
 
 /-- A certified test gives a strict PPT predictor without a length-dependent choice of trial. -/
 @[program_certificate]
@@ -106,8 +103,7 @@ theorem isPPTOn_bitPredictor {α : Type} {input : α ↪ List Bool}
     {test : α → Bool → ProbComp Bool}
     (htest : IsPPTOn (encProd input encBool) encBool (fun pair => test pair.1 pair.2)) :
     IsPPTOn input encBool (fun a => bitPredictor (test a)) := by
-  unfold bitPredictor
-  ppt
+  realize_ppt [bitPredictor]
 
 /-- Use a fresh real-or-ideal trial to orient a challenge test without knowing its gap's sign. -/
 noncomputable def calibratedTest (real ideal challenge : ProbComp Bool) : ProbComp Bool := do
@@ -145,7 +141,6 @@ theorem isPPTOn_calibratedTest {α : Type} {input : α ↪ List Bool}
     (hchallenge : IsPPTOn input encBool challenge) :
     IsPPTOn input encBool
       (fun a => calibratedTest (real a) (ideal a) (challenge a)) := by
-  unfold calibratedTest
-  ppt
+  realize_ppt [calibratedTest]
 
 end Cslib.Crypto

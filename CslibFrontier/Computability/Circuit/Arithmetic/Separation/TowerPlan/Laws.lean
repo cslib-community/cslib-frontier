@@ -9,38 +9,42 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Law
 public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Load
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # The relay law and the laws at the vertices of a tower
 
-The moves of the tower plan of [AnthropicVPVNP2026] (Theorem H.2; module `Nc.Tow.Relay`) are of
-two kinds, and this file has their laws. A *relay* leads a bit shared by two roles through a
-third role: it is the law `relayLaw`. A *law move* applies, at a vertex of a covering tower, one
-of finitely many laws whose roles are the places at the vertex and whose channels are the near
-pairs: these are the `VertexLaws` of a tower, with the constants that the bounds for the loads
-need.
+The moves of the tower plan of [AnthropicVPVNP2026] (Theorem H.2) are of two kinds: a *relay*
+leads a bit shared by two roles through a third role (`relayLaw`), and a *law move* applies, at a
+vertex of a covering tower, one of finitely many laws whose roles are the places at the vertex and
+whose channels are the near pairs (`VertexLaws`). Because `VertexLaws` depends on a tower only
+through its places, its near pairs and their ends, an equivalence of local structure transfers the
+laws to another tower (`VertexLaws.transfer`), and a ring homomorphism maps them over its target
+(`VertexLaws.map`).
 
 ## Main definitions
 
-* `RelayRole`, `RelayRole.elim`: the three roles of a relay, and functions on them.
-* `relaySlotEnd`, `relayChannelEnd`, `relayTable`, `relayLaw`: the relay.
-* `VertexLaws`, with `VertexLaws.slotPair` and `VertexLaws.slotCount`: the laws at the vertices
-  of a tower, the pair of places at the ends of a slot, and the number of slots on a pair.
+* `RelayRole`, `RelayRole.elim`, `relaySlotEnd`, `relayChannelEnd`, `relayTable`, `relayLaw`:
+  the relay law and its three roles.
+* `VertexLaws`, `VertexLaws.slotPair`, `VertexLaws.slotCount`: the laws at the vertices of a
+  tower, the pair of places at the ends of a slot, and the number of slots on a pair.
+* `VertexLaws.transfer`, `VertexLaws.map`: transferring vertex laws to another tower with the same
+  local structure and mapping them along a ring homomorphism.
 
 ## Main results
 
-* `RelayRole.elim_injective`, `RelayRole.prod_univ`, `RelayRole.sum_univ`: three different values
-  give an injective function on the roles, and a product and a sum over the roles.
-* `VertexLaws.exists_channelEnd`: every role of a law at a vertex is at an end of a channel, if
+* `RelayRole.elim_injective`, `RelayRole.prod_univ`, `RelayRole.sum_univ`: injectivity, products,
+  and sums over the three relay roles.
+* `VertexLaws.exists_channelEnd`: every role of a vertex law lies at an end of a channel when
   every place is an end of a near pair.
 
 ## References
 
 * [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
-  Appendix H.2 (the two moves) and Theorem H.2; module `Nc.Tow.Relay`
+  Theorem G.2 (p. 43), Proposition H.1 (p. 44), Appendix H.2 and Theorem H.2; modules
+  `Nc.Tow.Relay`, `Nc.Tow.FromPrice`, and `Nc.Vp.Main`
 -/
+
+/-! ## Relay law and vertex laws -/
 
 public section
 
@@ -194,3 +198,65 @@ theorem exists_channelEnd (hnr : ∀ f : T.Fl, ∃ ν, T.cN ν = f ∨ T.dN ν =
 end VertexLaws
 
 end Cslib.Circuits.Arithmetic.Separation.TowerPlan
+
+end
+
+/-! ## Transfer and base change of vertex laws -/
+
+public section
+
+namespace Cslib.Circuits.Arithmetic.Separation.TowerPlan
+
+open Finset Cslib.CoveringTower
+
+/-- An equivalence of types, on unordered pairs. -/
+private def sym2Congr {α β : Type*} (φ : α ≃ β) : Sym2 α ≃ Sym2 β where
+  toFun := Sym2.map φ
+  invFun := Sym2.map φ.symm
+  left_inv q := by simp [Sym2.map_map]
+  right_inv q := by simp [Sym2.map_map]
+
+namespace VertexLaws
+
+variable {F : Type*} [CommSemiring F] {h b D J r h' D' J' : ℕ} {T : Tower h b D J r}
+
+/-- **Laws at the vertices of another tower.** An equivalence `φ` of the places at a vertex and an
+equivalence `ψ` of the near pairs that agree on the ends of the near pairs carry the laws at the
+vertices of `T` to a tower `T'` with the same number `b` of places at a vertex and the same `r`.
+The laws and their constants are the same. -/
+@[expose] def transfer (FL : VertexLaws F T) (T' : Tower h' b D' J' r) (φ : T.Fl ≃ T'.Fl)
+    (ψ : T.Nr ≃ T'.Nr) (hφ : ∀ ν, s(φ (T.cN ν), φ (T.dN ν)) = s(T'.cN (ψ ν), T'.dN (ψ ν))) :
+    VertexLaws F T' :=
+  { FL with
+    place d := (FL.place d).trans φ
+    nearPair d := (FL.nearPair d).trans ψ
+    place_channelEnd d ν := by
+      simpa only [Sym2.map_mk, hφ, Equiv.trans_apply] using
+        congrArg (Sym2.map φ) (FL.place_channelEnd d ν)
+    exists_le_card_slot n t ht := by
+      let e := sym2Congr φ
+      have hN : T.NN2 (n ∘ e) = T'.NN2 n := by
+        rw [Tower.NN2_def, Tower.NN2_def]
+        exact congrArg _ (Fintype.sum_equiv e _ _ fun q => by
+          simp only [Function.comp_apply, e, sym2Congr, Equiv.coe_fn_mk,
+            Sym2.isDiag_map φ.injective])
+      obtain ⟨d, hd⟩ := FL.exists_le_card_slot (n ∘ e) t (hN ▸ ht)
+      refine ⟨d, fun q hq => ?_⟩
+      have h1 := hd (e.symm q) (mt (Sym2.isDiag_map φ.symm.injective).1 hq)
+      rw [Function.comp_apply, e.apply_symm_apply] at h1
+      refine h1.trans (le_of_eq (congrArg (· * t) (congrArg card (filter_congr fun s _ => ?_))))
+      rw [Equiv.trans_apply, Equiv.trans_apply, Equiv.eq_symm_apply]
+      rfl }
+
+/-- **Laws at the vertices over an algebra** ([AnthropicVPVNP2026], Appendix G, p. 43, after
+Theorem G.2): the images of the laws under a ring homomorphism `f` (`Cut.Law.map`), with the same
+places, near pairs and constants. -/
+@[expose] def map {R : Type*} [CommSemiring R] (FL : VertexLaws F T) (f : F →+* R) :
+    VertexLaws R T :=
+  { FL with law d := (FL.law d).map f }
+
+end VertexLaws
+
+end Cslib.Circuits.Arithmetic.Separation.TowerPlan
+
+end
