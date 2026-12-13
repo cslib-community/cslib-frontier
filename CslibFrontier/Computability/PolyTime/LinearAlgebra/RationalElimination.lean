@@ -57,6 +57,7 @@ for exact rational elimination (`rationalElim`, `ratRref`, `ratRank`, `ratRowBas
 
 ## Main results
 
+* `Cslib.LinearAlgebra.list_getD_rat_bounds`, `Cslib.LinearAlgebra.ratTable_encoding_bounds`
 * `Cslib.LinearAlgebra.rowDenomProd_computableInPolyTime`
 * `Cslib.LinearAlgebra.clearRow_computableInPolyTime`
 * `Cslib.LinearAlgebra.rationalElim_computableInPolyTime`
@@ -145,7 +146,8 @@ open scoped IntTable RatTable BareissState RationalElimResult LinearSystemInput
 
 section SizeBounds
 
-private theorem list_getD_rat_bounds {l : List ℚ} {idx L : ℕ}
+/-- Numerator and denominator bounds for `l.getD idx 0` from `(encList encRat l).length`. -/
+theorem list_getD_rat_bounds {l : List ℚ} {idx L : ℕ}
     (hlen : (encList encRat l).length ≤ L) :
     (l.getD idx 0).num.natAbs ≤ 2 ^ L ∧ (l.getD idx 0).den ≤ 2 ^ L := by
   by_cases hi : idx < l.length
@@ -157,7 +159,8 @@ private theorem list_getD_rat_bounds {l : List ℚ} {idx L : ℕ}
   · rw [List.getD_eq_default _ _ (not_lt.mp hi)]
     exact ⟨Nat.zero_le _, Nat.one_le_two_pow⟩
 
-private theorem ratTable_encoding_bounds (M : RatTable) :
+/-- Dimension and entry numerator/denominator bounds from the bit length of `RatTable.enc M`. -/
+theorem ratTable_encoding_bounds (M : RatTable) :
     let L := (RatTable.enc M).length
     M.numRows ≤ L ∧ M.numCols ≤ L ∧
       ∀ i : Fin M.numRows, ∀ j : Fin M.numCols,

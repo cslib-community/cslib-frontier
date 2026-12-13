@@ -39,6 +39,8 @@ Micciancio–Regev `IncGDD` to `ℓ₂`-SIS reduction ([MicciancioRegev2007], §
 
 * `Cslib.Crypto.SIS.MR07.isZLattice_intLattice`, `finrank_intLattice`, `isZLattice_gridLattice`:
   full-rank `ℤ`-lattice instances and ambient rank equality.
+* `Cslib.Crypto.SIS.MR07.mem_intLattice_iff`, `mem_dual_intLattice_iff`, `mem_gridLattice_iff`:
+  primal, dual, and fine-grid basis membership characterizations.
 * `Cslib.Crypto.SIS.MR07.gaussianMass_dual_gridLattice_le`: dual-mass monotonicity from
   `intLattice B` to `gridLattice n q`.
 * `Cslib.Crypto.SIS.MR07.modParallelepiped_idemp`, `modParallelepiped_mem_of_le`,
@@ -255,6 +257,53 @@ theorem mem_intLattice_iff (B : Matrix (Fin n) (Fin n) ℤ) (x : EuclideanSpace 
     ext i
     simp [intCol, Matrix.mulVec, dotProduct, mul_comm]
   rw [eq_comm, hsum]
+
+/-- Dual-lattice basis characterization: for any full-rank integer matrix `B`, the inner-product
+dual `(intLattice B)*` consists precisely of `(matR B)⁻¹ᵀ *ᵥ c` for `c : Fin n → ℤ`. -/
+theorem mem_dual_intLattice_iff {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0)
+    (x : EuclideanSpace ℝ (Fin n)) :
+    x ∈ LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B) ↔
+      ∃ c : Fin n → ℤ, WithLp.ofLp x = (matR B)⁻¹ᵀ *ᵥ fun j => (c j : ℝ) := by
+  have hmul : (matR B)ᵀ * (matR B)⁻¹ᵀ = 1 := by
+    rw [← Matrix.transpose_mul, matR_inv_mul hB, Matrix.transpose_one]
+  have hmul' : (matR B)⁻¹ᵀ * (matR B)ᵀ = 1 := by
+    rw [← Matrix.transpose_mul, matR_mul_inv hB, Matrix.transpose_one]
+  have hinner_col : ∀ j : Fin n,
+      inner ℝ x (intCol B j) = ((matR B)ᵀ *ᵥ WithLp.ofLp x) j := fun j => by
+    simp only [intCol, matR, EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct,
+      Matrix.mulVec, Matrix.transpose_apply, Matrix.map_apply]
+  constructor
+  · intro hx
+    have hcoord : ∀ j : Fin n, ∃ k : ℤ, ((matR B)ᵀ *ᵥ WithLp.ofLp x) j = (k : ℝ) := fun j => by
+      obtain ⟨k, hk⟩ := Submodule.mem_one.mp (hx (intCol B j) (Submodule.subset_span ⟨j, rfl⟩))
+      refine ⟨k, ?_⟩
+      rw [← hinner_col j]
+      simpa only [innerₗ_apply_apply, algebraMap_int_eq, eq_intCast] using hk.symm
+    choose c hc using hcoord
+    refine ⟨c, ?_⟩
+    have hvec : (matR B)ᵀ *ᵥ WithLp.ofLp x = fun j => (c j : ℝ) := funext hc
+    rw [← hvec, Matrix.mulVec_mulVec, hmul', Matrix.one_mulVec]
+  · rintro ⟨c, hx⟩
+    rw [LinearMap.BilinForm.mem_dualSubmodule]
+    intro y hy
+    obtain ⟨k, rfl⟩ := (mem_intLattice_iff B y).mp hy
+    rw [Submodule.mem_one]
+    refine ⟨∑ j : Fin n, k j * c j, ?_⟩
+    have htrans : (matR B)ᵀ *ᵥ WithLp.ofLp x = fun j => (c j : ℝ) := by
+      rw [hx, Matrix.mulVec_mulVec, hmul, Matrix.one_mulVec]
+    have hsum : inner ℝ x (toVecℤ (B *ᵥ k)) = ∑ j : Fin n, (k j : ℝ) * (c j : ℝ) := by
+      calc
+        inner ℝ x (toVecℤ (B *ᵥ k))
+          = WithLp.ofLp x ⬝ᵥ (matR B *ᵥ fun j => (k j : ℝ)) := by
+            rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct_comm,
+              ofLp_toVecℤ_mulVec]
+        _ = ((matR B)ᵀ *ᵥ WithLp.ofLp x) ⬝ᵥ (fun j => (k j : ℝ)) := by
+            rw [Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose]
+        _ = ∑ j : Fin n, (k j : ℝ) * (c j : ℝ) := by
+            rw [htrans, dotProduct_comm]
+            rfl
+    simpa only [innerₗ_apply_apply, algebraMap_int_eq, eq_intCast, Int.cast_sum,
+      Int.cast_mul] using hsum.symm
 
 /-- Characterization of membership in `gridLattice n q`. -/
 theorem mem_gridLattice_iff {q : ℕ} (x : EuclideanSpace ℝ (Fin n)) :

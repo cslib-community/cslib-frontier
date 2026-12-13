@@ -16200,6 +16200,7 @@ public import CslibFrontier.Computability.PCP.ColoringPolynomial
 public import CslibFrontier.Foundations.Data.Finset.DecodeFinEquiv
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.SublinearAverageCase
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.FormulaGateCoefficientSign
+public import CslibFrontier.Crypto.Computational.Lattice.QAdicLift
 public import CslibFrontier.Computability.PropertyTesting.LinearityLowerBound
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.Overmars
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannel
