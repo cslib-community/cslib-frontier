@@ -9,9 +9,9 @@ module
 
 import CslibFrontier.Crypto.Computational.CMAC.Cascade
 import CslibFrontier.Crypto.Computational.CMAC.SingleMaskConcrete
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.Last
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree.Concrete
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
@@ -475,14 +475,12 @@ private theorem randBlockEncode_eq_flatMap (n : ℕ) (seed : List Bool)
     (msg : {w : List Bool // randBlockValid n w = true}) :
     randBlockEncode n seed msg.val = (randBlockRpf n seed msg).val.flatMap List.ofFn := by
   unfold randBlockEncode randBlockRpf
-  by_cases h : msg.val == []
-  · simp [h, List.ofFn_succ]
-  · simp [h, List.ofFn_succ]
+  by_cases h : msg.val == [] <;> simp [h, List.ofFn_succ]
 
 private theorem isRandPrefixFreeEncoding_randBlockRpf (n : ℕ) :
     IsRandPrefixFreeEncoding (ProbComp.eval (BitString.sampleList 2))
       (fun seed msg => (randBlockRpf n seed msg).val)
-      ((((1 / 4 : ℝ≥0) : ℝ≥0) : ℝ≥0∞)) := by
+      (((1 / 4 : ℝ≥0) : ℝ≥0∞)) := by
   refine ⟨fun seed msg => ?_, fun {m₀ m₁} hne => ?_⟩
   · simp only [randBlockRpf]
     exact List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil _ _)
@@ -557,9 +555,7 @@ example :
       (twoQueryRelationDistinguisher id (fun _ => []) (fun _ => [false, false]) (fun _ y => y)) :=
     isOraclePPT_twoQueryRelationDistinguisher .id' (ComputableInPolyTime.const [])
       (ComputableInPolyTime.const [false, false]) (ComputableInPolyTime.snd encUnary encBits)
-  have hseed : IsPPTOn encUnary encBits (fun _ => BitString.sampleList 2) := by
-    change IsPPTOn encUnary encBits (fun _ => BitString.sampleList 2)
-    ppt
+  have hseed : IsPPTOn encUnary encBits (fun _ => BitString.sampleList 2) := by ppt
   refine ⟨randomizedBlockPrecomposition_indistinguishableWithin_of_reduction_within
     (WithinSrc := Game.WithinQueries) (WithinPfx := Game.WithinQueries)
     (mapRes := fun _ q => q) (qBound := fun _ q => q)

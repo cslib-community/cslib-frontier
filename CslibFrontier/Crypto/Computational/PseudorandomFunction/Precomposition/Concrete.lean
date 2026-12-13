@@ -123,7 +123,7 @@ theorem precompose_injective_indistinguishableWithin_queries
     (fun _ q => q) fun _ _ A hq => PRF.isQueryBounded_reduction valid encode A hq
 
 /-- Conditional algebraic reduction step for `toBitwise` precomposition via `BitString.pad10star`
-(`boundedBitWordValid blockWidth maxBlocks` from `boundedBlockWordValid`), parameterized by `hmap`
+(`boundedBitWordValid blockWidth maxBlocks` from `nonemptyBlockWordValid`), parameterized by `hmap`
 over `{SourceWithin}` and `{TargetWithin}`. This helper is not the cited [BonehShoup2023], §6.8,
 Theorem 6.10 endpoint and carries no encoded TM/Word-RAM running-time or `#5285` description-size
 certificate (`#4088`, `#5285`, `#5293`); instantiating `{SourceWithin}`/`{TargetWithin}` with
@@ -136,9 +136,10 @@ theorem toBitwise_indistinguishableWithin_of_reduction_within
     {ε : ℕ → SourceResource → ℝ≥0}
     (hF : Game.IndistinguishableWithin
       (fun B n => ProbComp.eval
-        (prfRealGameOn (PRF.boundedBlockWordValid blockWidth fun m => maxBlocks m + 1) F B n))
+        (prfRealGameOn (PRF.nonemptyBlockWordValid blockWidth fun m => maxBlocks m + 1) F B n))
       (fun B n => ProbComp.eval
-        (prfIdealGameOn (PRF.boundedBlockWordValid blockWidth fun m => maxBlocks m + 1) outLen B n))
+        (prfIdealGameOn
+          (PRF.nonemptyBlockWordValid blockWidth fun m => maxBlocks m + 1) outLen B n))
       SourceWithin ε)
     (mapRes : ℕ → TargetResource → SourceResource)
     (hmap : ∀ n r A, TargetWithin n r A →
@@ -153,7 +154,7 @@ theorem toBitwise_indistinguishableWithin_of_reduction_within
         (prfIdealGameOn (PRF.boundedBitWordValid blockWidth maxBlocks) outLen A n))
       TargetWithin (fun n r => ε n (mapRes n r)) :=
   precompose_injective_indistinguishableWithin_of_reduction_within hF
-    (fun _ _ hq => PRF.boundedBlockWordValid_pad10star hq)
+    (fun _ _ hq => PRF.nonemptyBlockWordValid_pad10star hq)
     (fun n _ _ _ _ h => BitString.pad10star_injective (blockWidth n) h) mapRes hmap
 
 /-- Pure query-bounded `toBitwise` transfer (`Game.WithinQueries`). -/
@@ -162,9 +163,10 @@ theorem toBitwise_indistinguishableWithin_queries
     {ε : ℕ → ℕ → ℝ≥0}
     (hF : Game.IndistinguishableWithin
       (fun B n => ProbComp.eval
-        (prfRealGameOn (PRF.boundedBlockWordValid blockWidth fun m => maxBlocks m + 1) F B n))
+        (prfRealGameOn (PRF.nonemptyBlockWordValid blockWidth fun m => maxBlocks m + 1) F B n))
       (fun B n => ProbComp.eval
-        (prfIdealGameOn (PRF.boundedBlockWordValid blockWidth fun m => maxBlocks m + 1) outLen B n))
+        (prfIdealGameOn
+          (PRF.nonemptyBlockWordValid blockWidth fun m => maxBlocks m + 1) outLen B n))
       Game.WithinQueries ε) :
     Game.IndistinguishableWithin
       (fun A n => ProbComp.eval
