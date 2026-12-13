@@ -10159,8 +10159,8 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
 public import CslibFrontier.Computability.PolyTime.ParityFactorEval.Amplifier
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Bits
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelRemove
-public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.FacetExtension
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Compaction
+public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.FacetExtension
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevTwoBlocksLowerBound
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceRound
 public import CslibFrontier.Computability.Complexity.FaginMonadic
