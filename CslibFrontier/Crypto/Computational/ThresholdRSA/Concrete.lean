@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.ThresholdRSA.Security
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -27,7 +27,7 @@ threshold RSA core EUF-CMA step (`CslibFrontier/Crypto/Computational/ThresholdRS
 and the underlying unit-preimage RSA inversion game
 (`CslibFrontier/Crypto/Computational/RSAUnitInversion.lean`).
 
-## Scope and limitations (matching `ThresholdRSA/Security.lean`, `#5293`)
+## Scope and limitations (matching `ThresholdRSA.Security`, `#5293`)
 
 * Covers the **static-corruption, unverified-share, per-message-freshness ROM core step**
   (`staticUnverifiedThreshRSAEufCmaGame`, `StaticUnverifiedThreshRSAEUFCMA`) for fixed `(parties,
@@ -86,7 +86,7 @@ and the underlying unit-preimage RSA inversion game
 ## References
 
 * [V. Shoup, *Practical Threshold Signatures*][Shoup2000Threshold] (static-corruption core setting
-  matching `ThresholdRSA/Security.lean`).
+  matching `CslibFrontier/Crypto/Computational/ThresholdRSA/Security.lean`).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   §10.6.2, p. 416 (`rsaUnitInversionGame`).
 -/
@@ -237,8 +237,7 @@ theorem threshConcreteError_lt_one (parties threshold keyBound qC qD n : ℕ) (�
     push_cast
     have h2pos : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
     rw [div_lt_div_iff₀ h2pos (by positivity)]
-    have hpowR : (2 * num : ℝ) < (2 : ℝ) ^ n := by exact_mod_cast hpow
-    linarith
+    cast_linarith [hpow]
   have hsum : (2 * (qMax + 1) : ℝ≥0) * εRSA + (num : ℝ≥0) / (2 ^ n : ℝ≥0) < 1 / 2 + 1 / 2 :=
     add_lt_add_of_le_of_lt hε hdiv
   simpa only [add_halves] using hsum
@@ -331,23 +330,17 @@ random oracle on `[]` to read up to `digestBits` bits of the `(ZMod N)ˣ` challe
     let bits ← List.take digestBits <$> ProbOracleComp.query (true, ([] : List Bool))
     return ([], ⟨powMod N (Decoder.nat.decode bits) dPriv⟩)
 
+section
+attribute [local fun_prop] Turing.MultiTapeTM.computableInPolyTime_powMod
+  encThresholdRSASig_mk_polyTime
+
 /-- For all `(N, dPriv, digestBits)`, `rsaTrapdoorForger N dPriv digestBits` is uniformly strict
 PPT. -/
 theorem isPPT_rsaTrapdoorForger (N dPriv digestBits : ℕ) :
     (rsaTrapdoorForger N dPriv digestBits).IsPPT := by
-  refine ⟨by realize_ppt [rsaTrapdoorForger], ?_⟩
-  have hD := Decoder.nat.computableInPolyTime
-  have hpow :
-      ComputableInPolyTime
-        (fun pair : (ℕ × List Bool) × List Bool => powMod N (Decoder.nat.decode pair.2) dPriv)
-        (encProd (encProd encUnary encBits) encBits) encNat :=
-    computableInPolyTime_powMod (.const N) (hD.comp (.snd _ _)) (.const dPriv)
-  apply IsOraclePPTOn.isOraclePPT
-  apply IsOraclePPTOn.bind_with (middle := encBits)
-  · exact IsOraclePPTOn.query_take true (ComputableInPolyTime.const ([] : List Bool))
-      (ComputableInPolyTime.const digestBits)
-  · exact ((ComputableInPolyTime.const (encOut := encBits) ([] : List Bool)).prod
-      (encThresholdRSASig_mk_polyTime hpow)).isPPTOn.isOraclePPTOn
+  refine ⟨by realize_ppt [rsaTrapdoorForger], by realize_ppt [rsaTrapdoorForger]⟩
+
+end
 
 /-- `rsaTrapdoorForger N dPriv digestBits` always issues at most `1` oracle query. -/
 theorem isQueryBounded_rsaTrapdoorForger (N dPriv digestBits n : ℕ) (input : List Bool) :
@@ -384,8 +377,7 @@ private theorem eval_staticUnverifiedThreshRSAEufCmaGame_pure_trapdoor
     (PMF.bind_const _ _)
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, realThresholdOracle,
-    realHashLookup, List.find?_nil, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.bind_map, PMF.pure_bind, PMF.bind_bind]
+    realHashLookup, List.find?_nil, pmf_norm]
   refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun d _ => ?_).trans
     (PMF.bind_const _ _)
   have hlen : (encNat (d : ZMod desc.modulus).val).length ≤ digestBits :=
