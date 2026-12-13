@@ -110,7 +110,9 @@ reviews for review records: whole lines, outside fenced code blocks, with times 
 `YYYY-MM-DDTHH:MMZ`. It refuses while a `HOLD owner=<id> until=<time> reason=<text>` line is in
 force (`until` has not passed and its owner has posted no later `HOLD-RELEASED by=<id>
 reason=<text>` line; `by=maintainer` or `by=SamuelSchlesinger`, posted from the maintainer's own
-GitHub account, releases an `owner=maintainer` hold); while another reviewer's
+GitHub account, releases an `owner=maintainer` hold; shared CI-wait holds with `owner=ci-wait` or
+`owner=ci-wait:<id>` are capped at 25 minutes after posting and may be released by any write-access
+account's `HOLD-RELEASED` with a non-empty reason when it does not match another open hold's owner); while another reviewer's
 `CLAIM review head=<approved-head> by=<id> until=<time>` is
 unexpired (never more than 45 minutes after it was posted) and that reviewer has posted no
 verdict at the head or `CLAIM-RELEASED head=<approved-head> by=<id> reason=<text>` since; and when a `**REQUEST_CHANGES** at <approved-head>` verdict is not
@@ -202,7 +204,13 @@ elaboration on unchanged restored sources, so it belongs to validation rather th
 | A change is ready to integrate | Final revision's validation and independent agent review, no open hold |
 | A development step took a given time | Defined endpoints, timestamps and measurement convention |
 
-Use issues to coordinate larger work. When a fix is as easy as filing an issue, open only the repair PR and record the fix, evidence and review there. Keep speculative findings and polling in the coordinator’s private worklist. Distinguish completed milestones from the broader objective. A coordinator with authority monitors a queued PR until it lands or receives a concrete disposition: queued work is not integrated work.
+Use issues to coordinate larger work and track remaining scope. When a fix is as easy as filing an
+issue, open only the repair PR and record the fix, evidence and review there. At landing, close the
+finished issue with a link to the merged PR and link the tracker for any remaining objective,
+following the [dispositions in the workflow policy](../../policy/workflow.md#completion-and-scope)
+for duplicates and dropped work. Keep speculative findings, polling and internal coordination out of
+public records (in the coordinator's private worklist). A coordinator with authority monitors a
+queued PR until it lands or receives a concrete disposition: queued work is not integrated work.
 
 ## Find ready, stalled and finished work
 
