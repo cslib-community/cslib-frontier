@@ -283,6 +283,30 @@ example (w : ℕ) (q : Fin w → ℝ) :
     ∑ i : Fin w, ∑ j : Fin w, (q i + q j) = 2 * (cardWrap w : ℝ) * ∑ i : Fin w, q i := by
   sum_ring [cardWrap_eq]
 
+-- Distinct universe levels `X : Type u`, `Y : Type v`, `K : Type w` with a beta-redex constant
+-- dependent coordinate type `(fun _ : Y => K) y` (as produced by `WithLp.ofLp` / `EuclideanSpace`)
+-- and a reducible constant-family carrier alias.
+example {X : Type u} {Y : Type v} {K : Type w} [Fintype X] [Fintype Y] [Field K]
+    (W : X → Y → K) (a : X → K) (b : Y → K) (ξ : ∀ y : Y, (fun _ : Y => K) y) (η : X → K) :
+    ∑ y : Y, (ξ y / b y) * (∑ x : X, -W x y * (η x / a x)) =
+      ∑ x : X, (η x / a x) * (∑ y : Y, -W x y * (ξ y / b y)) := by
+  sum_ring
+
+private abbrev ConstCarrier {Y : Type v} (_ : Y) (R : Type w) : Type w := R
+
+example {X : Type u} {Y : Type v} {R : Type w} [Fintype X] [Fintype Y] [CommRing R]
+    (W : X → Y → R) (ξ : ∀ y : Y, ConstCarrier y R) (η : X → R) :
+    ∑ y : Y, ξ y * (∑ x : X, -W x y * η x) =
+      ∑ x : X, η x * (∑ y : Y, -W x y * ξ y) := by
+  sum_ring
+
+-- Empty goal list hits `throwNoGoalsToBeSolved` cleanly.
+/-- error: No goals to be solved -/
+#guard_msgs in
+example : True := by
+  trivial
+  sum_ring
+
 end HardeningRegressions
 
 end CslibFrontierTests.SumRing

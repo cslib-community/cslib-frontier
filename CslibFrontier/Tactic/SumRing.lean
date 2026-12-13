@@ -232,6 +232,7 @@ private def proveRingEq? (e₁ e₂ : Expr) (α? : Option Expr := none) : SRM (O
   let α ← match α? with
     | some α => pure α
     | none => inferType e₁
+  let α := stripBetaAnnotations α
   let some v ← getTypeLevel? α | return none
   if let some sα ← synthClass1 ``CommSemiring v α then
     let rα ← match ← synthClass1 ``CommRing v α with
@@ -250,7 +251,7 @@ private def proveRingEq? (e₁ e₂ : Expr) (α? : Option Expr := none) : SRM (O
     let czα ← synthCached ``CharZero (mkApp2 (.const ``CharZero [v]) α amwo)
     let c : Mathlib.Tactic.Ring.Common.Cache (u := v) (α := α) sα := ⟨rα, dsα, czα⟩
     return ← runRingWithCache? v α sα c e₁ e₂
-  -- `CSLift` fallback (e.g. `NNReal` or other non-`CommSemiring` carriers).
+  -- `CSLift` fallback for carriers without a `CommSemiring` instance.
   let saved ← Meta.saveState
   tryCatchRuntimeEx
     (do
@@ -288,12 +289,17 @@ private def swapSumAt (e : Expr) : Nat → MetaM (Option (Expr × Expr))
       match_expr stripBetaAnnotations bodyx with
       | ifn@Finset.sum iα iβ iinst is ilamE =>
         let .lam ny dy bodyxy biy := ilamE | return none
-        if iα.hasLooseBVar 0 || iβ.hasLooseBVar 0 || is.hasLooseBVar 0 || dy.hasLooseBVar 0 then
+        let iα ← if iα.hasLooseBVar 0 then Core.betaReduce iα else pure iα
+        let is ← if is.hasLooseBVar 0 then Core.betaReduce is else pure is
+        let dy ← if dy.hasLooseBVar 0 then Core.betaReduce dy else pure dy
+        if iα.hasLooseBVar 0 || is.hasLooseBVar 0 || dy.hasLooseBVar 0 then
           return none
         let α' := iα.lowerLooseBVars 1 1
-        let β' := iβ.lowerLooseBVars 1 1
         let t := is.lowerLooseBVars 1 1
-        let carrierOk ← if β == β' then pure true else withNewMCtxDepth <| isDefEq β β'
+        let β := stripBetaAnnotations β
+        let carrierOk ← if !iβ.hasLooseBVar 0 && β == iβ.lowerLooseBVars 1 1 then pure true
+          else withLocalDecl nx bix dx fun fvx =>
+            withNewMCtxDepth <| isDefEq β (iβ.instantiate1 fvx)
         unless carrierOk do return none
         let instOk ← if !iinst.hasLooseBVar 0 && inst == iinst.lowerLooseBVars 1 1 then pure true
           else withLocalDecl nx bix dx fun fvx =>
@@ -329,6 +335,8 @@ private partial def bubbleDown (e : Expr) (depth : Nat) : MetaM (Expr × Option 
     let .lam _ _ bodyx _ := lamE | return (e, none)
     match_expr stripBetaAnnotations bodyx with
     | Finset.sum iα _ _ is _ =>
+      let iα ← if iα.hasLooseBVar 0 then Core.betaReduce iα else pure iα
+      let is ← if is.hasLooseBVar 0 then Core.betaReduce is else pure is
       if iα.hasLooseBVar 0 || is.hasLooseBVar 0 then return (e, none)
       let α' := iα.lowerLooseBVars 1 1; let t := is.lowerLooseBVars 1 1
       let α'R ← whnfR α'; let a0R ← whnfR α
@@ -475,112 +483,134 @@ private def mkHMulOfNAS (u : Level) (β instNAS : Expr) : Expr :=
   mkHMulOfNUNAS u β (mkApp2 (.const ``NonAssocSemiring.toNonUnitalNonAssocSemiring [u]) β instNAS)
 
 /-- Try applying a 1-step `Finset.mul_sum` (`onLeft = true`) or `Finset.sum_mul` (`false`). -/
-private def tryMulSumSide (onLeft : Bool) (uβ : Level) (β hMulFn hMulInst sumExpr factor : Expr) :
+private def tryMulSumSide (onLeft : Bool) (β hMulInst sumExpr factor : Expr) :
     SRM (Option (Expr × Expr)) := do
   match_expr stripBetaAnnotations sumExpr with
   | sumFn@Finset.sum α sβ sinst s lamE =>
-    let .const _ [uα, _] := sumFn | return none
+    let .const _ [uα, uβ] := sumFn | return none
+    let sβ := stripBetaAnnotations sβ
     unless ← defEqCached sβ β do return none
-    let some instN ← synthClass1 ``NonUnitalNonAssocSemiring uβ β | return none
-    unless ← defEqCached hMulInst (mkHMulOfNUNAS uβ β instN) do return none
-    unless ← defEqCached sinst (mkACMOfNUNAS uβ β instN) do return none
+    let some instN ← synthClass1 ``NonUnitalNonAssocSemiring uβ sβ | return none
+    let hMulExp := mkHMulOfNUNAS uβ sβ instN
+    unless ← defEqCached hMulInst hMulExp do return none
+    unless ← defEqCached sinst (mkACMOfNUNAS uβ sβ instN) do return none
     let thm := if onLeft then ``Finset.mul_sum else ``Finset.sum_mul
-    let pf := mkAppN (.const thm [uα, uβ]) #[α, β, instN, s, lamE, factor]
+    let pf := mkAppN (.const thm [uα, uβ]) #[α, sβ, instN, s, lamE, factor]
     let (nx, dx, body, bix) := match lamE with
       | .lam n d b bi => (n, d, b, bi)
       | f => (`i, α, mkApp (f.liftLooseBVars 0 1) (.bvar 0), .default)
     let lifted := factor.liftLooseBVars 0 1
-    let newBody := if onLeft then mkApp6 hMulFn β β β hMulInst lifted body
-      else mkApp6 hMulFn β β β hMulInst body lifted
-    let rhs := mkApp5 sumFn α β sinst s (.lam nx dx newBody bix)
+    let hMulFn := .const ``HMul.hMul [uβ, uβ, uβ]
+    let newBody := if onLeft then mkApp6 hMulFn sβ sβ sβ hMulExp lifted body
+      else mkApp6 hMulFn sβ sβ sβ hMulExp body lifted
+    let rhs := mkApp5 sumFn α sβ sinst s (.lam nx dx newBody bix)
     return some (rhs, pf)
   | _ => return none
 
 /-- Try applying a 1-step `Finset.sum_div` (`(∑ i ∈ s, f i) / b = ∑ i ∈ s, f i / b`). -/
-private def trySumDiv (uβ : Level) (β hDivFn hDivInst sumExpr b : Expr) :
+private def trySumDiv (β hDivInst sumExpr b : Expr) :
     SRM (Option (Expr × Expr)) := do
   match_expr stripBetaAnnotations sumExpr with
   | sumFn@Finset.sum α sβ sinst s lamE =>
-    let .const _ [uα, _] := sumFn | return none
+    let .const _ [uα, uβ] := sumFn | return none
+    let sβ := stripBetaAnnotations sβ
     unless ← defEqCached sβ β do return none
-    let some instDS ← synthClass1 ``DivisionSemiring uβ β | return none
-    unless ← defEqCached hDivInst (mkHDivOfDivSemiring uβ β instDS) do return none
-    let acmDS := mkACMOfNUNAS uβ β
-      (mkApp2 (.const ``NonAssocSemiring.toNonUnitalNonAssocSemiring [uβ]) β
-        (mkApp2 (.const ``Semiring.toNonAssocSemiring [uβ]) β
-          (mkApp2 (.const ``DivisionSemiring.toSemiring [uβ]) β instDS)))
+    let some instDS ← synthClass1 ``DivisionSemiring uβ sβ | return none
+    let hDivExp := mkHDivOfDivSemiring uβ sβ instDS
+    unless ← defEqCached hDivInst hDivExp do return none
+    let acmDS := mkACMOfNUNAS uβ sβ
+      (mkApp2 (.const ``NonAssocSemiring.toNonUnitalNonAssocSemiring [uβ]) sβ
+        (mkApp2 (.const ``Semiring.toNonAssocSemiring [uβ]) sβ
+          (mkApp2 (.const ``DivisionSemiring.toSemiring [uβ]) sβ instDS)))
     unless ← defEqCached sinst acmDS do return none
-    let pf := mkAppN (.const ``Finset.sum_div [uα, uβ]) #[α, β, instDS, s, lamE, b]
+    let pf := mkAppN (.const ``Finset.sum_div [uα, uβ]) #[α, sβ, instDS, s, lamE, b]
     let (nx, dx, body, bix) := match lamE with
       | .lam n d b bi => (n, d, b, bi)
       | f => (`i, α, mkApp (f.liftLooseBVars 0 1) (.bvar 0), .default)
-    let newBody := mkApp6 hDivFn β β β hDivInst body (b.liftLooseBVars 0 1)
-    let rhs := mkApp5 sumFn α β sinst s (.lam nx dx newBody bix)
+    let hDivFn := .const ``HDiv.hDiv [uβ, uβ, uβ]
+    let newBody := mkApp6 hDivFn sβ sβ sβ hDivExp body (b.liftLooseBVars 0 1)
+    let rhs := mkApp5 sumFn α sβ sinst s (.lam nx dx newBody bix)
     return some (rhs, pf)
   | _ => return none
 
 /-- Try applying a 1-step `mul_add` / `add_mul` / `mul_sub` / `sub_mul`. -/
-private def tryMulDist (u : Level) (β hMulFn hMulInst : Expr) (onLeft : Bool)
+private def tryMulDist (u : Level) (β hMulInst : Expr) (onLeft : Bool)
     (a b : Expr) : SRM (Option (Expr × Expr)) := do
   let side := stripBetaAnnotations (if onLeft then b else a)
   match_expr side with
-  | hAddFn@HAdd.hAdd α₁ α₂ α₃ hAddInst x y =>
+  | HAdd.hAdd α₁ α₂ α₃ hAddInst x y =>
     unless ← defEq3 α₁ α₂ α₃ β do return none
     let some instM ← synthClass1 ``Mul u β | return none
     let some instA ← synthClass1 ``Add u β | return none
     let cls := if onLeft then ``LeftDistribClass else ``RightDistribClass
     let some instD ← synthCached cls (mkApp3 (.const cls [u]) β instM instA) | return none
-    unless ← defEqCached hMulInst (mkApp2 (.const ``instHMul [u]) β instM) do return none
-    unless ← defEqCached hAddInst (mkApp2 (.const ``instHAdd [u]) β instA) do return none
+    let hMulExp := mkApp2 (.const ``instHMul [u]) β instM
+    let hAddExp := mkApp2 (.const ``instHAdd [u]) β instA
+    unless ← defEqCached hMulInst hMulExp do return none
+    unless ← defEqCached hAddInst hAddExp do return none
+    let hMulFn := .const ``HMul.hMul [u, u, u]
+    let hAddFn := .const ``HAdd.hAdd [u, u, u]
     if onLeft then
       let pf := mkAppN (.const ``mul_add [u]) #[β, instM, instA, instD, a, x, y]
-      let rhs := mkApp6 hAddFn β β β hAddInst
-        (mkApp6 hMulFn β β β hMulInst a x) (mkApp6 hMulFn β β β hMulInst a y)
+      let rhs := mkApp6 hAddFn β β β hAddExp
+        (mkApp6 hMulFn β β β hMulExp a x) (mkApp6 hMulFn β β β hMulExp a y)
       return some (rhs, pf)
     else
       let pf := mkAppN (.const ``add_mul [u]) #[β, instM, instA, instD, x, y, b]
-      let rhs := mkApp6 hAddFn β β β hAddInst
-        (mkApp6 hMulFn β β β hMulInst x b) (mkApp6 hMulFn β β β hMulInst y b)
+      let rhs := mkApp6 hAddFn β β β hAddExp
+        (mkApp6 hMulFn β β β hMulExp x b) (mkApp6 hMulFn β β β hMulExp y b)
       return some (rhs, pf)
-  | hSubFn@HSub.hSub α₁ α₂ α₃ hSubInst x y =>
+  | HSub.hSub α₁ α₂ α₃ hSubInst x y =>
     unless ← defEq3 α₁ α₂ α₃ β do return none
     let some instR ← synthClass1 ``NonUnitalNonAssocRing u β | return none
-    unless ← defEqCached hMulInst (mkHMulOfNUNAR u β instR) do return none
-    unless ← defEqCached hSubInst (mkHSubOfNUNAR u β instR) do return none
+    let hMulExp := mkHMulOfNUNAR u β instR
+    let hSubExp := mkHSubOfNUNAR u β instR
+    unless ← defEqCached hMulInst hMulExp do return none
+    unless ← defEqCached hSubInst hSubExp do return none
+    let hMulFn := .const ``HMul.hMul [u, u, u]
+    let hSubFn := .const ``HSub.hSub [u, u, u]
     if onLeft then
       let pf := mkAppN (.const ``mul_sub [u]) #[β, instR, a, x, y]
-      let rhs := mkApp6 hSubFn β β β hSubInst
-        (mkApp6 hMulFn β β β hMulInst a x) (mkApp6 hMulFn β β β hMulInst a y)
+      let rhs := mkApp6 hSubFn β β β hSubExp
+        (mkApp6 hMulFn β β β hMulExp a x) (mkApp6 hMulFn β β β hMulExp a y)
       return some (rhs, pf)
     else
       let pf := mkAppN (.const ``sub_mul [u]) #[β, instR, x, y, b]
-      let rhs := mkApp6 hSubFn β β β hSubInst
-        (mkApp6 hMulFn β β β hMulInst x b) (mkApp6 hMulFn β β β hMulInst y b)
+      let rhs := mkApp6 hSubFn β β β hSubExp
+        (mkApp6 hMulFn β β β hMulExp x b) (mkApp6 hMulFn β β β hMulExp y b)
       return some (rhs, pf)
   | _ => return none
 
 /-- Try applying a 1-step `add_div` / `sub_div`. -/
-private def tryDivDist (u : Level) (β hDivFn hDivInst a b : Expr) :
+private def tryDivDist (u : Level) (β hDivInst a b : Expr) :
     SRM (Option (Expr × Expr)) := do
   let a := stripBetaAnnotations a
   match_expr a with
-  | hAddFn@HAdd.hAdd α₁ α₂ α₃ hAddInst x y =>
+  | HAdd.hAdd α₁ α₂ α₃ hAddInst x y =>
     unless ← defEq3 α₁ α₂ α₃ β do return none
     let some instDS ← synthClass1 ``DivisionSemiring u β | return none
-    unless ← defEqCached hDivInst (mkHDivOfDivSemiring u β instDS) do return none
-    unless ← defEqCached hAddInst (mkHAddOfDivSemiring u β instDS) do return none
+    let hDivExp := mkHDivOfDivSemiring u β instDS
+    let hAddExp := mkHAddOfDivSemiring u β instDS
+    unless ← defEqCached hDivInst hDivExp do return none
+    unless ← defEqCached hAddInst hAddExp do return none
+    let hDivFn := .const ``HDiv.hDiv [u, u, u]
+    let hAddFn := .const ``HAdd.hAdd [u, u, u]
     let pf := mkAppN (.const ``add_div [u]) #[β, instDS, x, y, b]
-    let rhs := mkApp6 hAddFn β β β hAddInst
-      (mkApp6 hDivFn β β β hDivInst x b) (mkApp6 hDivFn β β β hDivInst y b)
+    let rhs := mkApp6 hAddFn β β β hAddExp
+      (mkApp6 hDivFn β β β hDivExp x b) (mkApp6 hDivFn β β β hDivExp y b)
     return some (rhs, pf)
-  | hSubFn@HSub.hSub α₁ α₂ α₃ hSubInst x y =>
+  | HSub.hSub α₁ α₂ α₃ hSubInst x y =>
     unless ← defEq3 α₁ α₂ α₃ β do return none
     let some instDR ← synthClass1 ``DivisionRing u β | return none
-    unless ← defEqCached hDivInst (mkHDivOfDivRing u β instDR) do return none
-    unless ← defEqCached hSubInst (mkHSubOfDivRing u β instDR) do return none
+    let hDivExp := mkHDivOfDivRing u β instDR
+    let hSubExp := mkHSubOfDivRing u β instDR
+    unless ← defEqCached hDivInst hDivExp do return none
+    unless ← defEqCached hSubInst hSubExp do return none
+    let hDivFn := .const ``HDiv.hDiv [u, u, u]
+    let hSubFn := .const ``HSub.hSub [u, u, u]
     let pf := mkAppN (.const ``sub_div [u]) #[β, instDR, x, y, b]
-    let rhs := mkApp6 hSubFn β β β hSubInst
-      (mkApp6 hDivFn β β β hDivInst x b) (mkApp6 hDivFn β β β hDivInst y b)
+    let rhs := mkApp6 hSubFn β β β hSubExp
+      (mkApp6 hDivFn β β β hDivExp x b) (mkApp6 hDivFn β β β hDivExp y b)
     return some (rhs, pf)
   | _ => return none
 
@@ -598,64 +628,65 @@ private partial def pushExpand (e : Expr) (collapseConst : Bool) (fuel : Nat := 
     if pBeta?.isNone then return r
     return (r.1, ← chainProofMeta pBeta? r.2.1, r.2.2)
   if e.isAppOfArity ``Finset.sum 5 then
-    return ← finish (← pushSum e collapseConst (fuel - 1))
+    return ← finish (← pushSum e collapseConst fuel)
   match_expr e with
   | fn@HAdd.hAdd α₁ α₂ α₃ inst x y =>
     let binOp := mkApp4 fn α₁ α₂ α₃ inst
-    let (x', px?, hx) ← pushExpand x collapseConst (fuel - 1)
-    let (y', py?, hy) ← pushExpand y collapseConst (fuel - 1)
+    let (x', px?, hx) ← pushExpand x collapseConst fuel
+    let (y', py?, hy) ← pushExpand y collapseConst fuel
     let p? ← mkBinCongrAny binOp α₁ α₂ α₃ x x' y y' px? py?
     let res := if p?.isNone then e else mkApp2 binOp x' y'
     finish (res, p?, hx || hy)
   | fn@HSub.hSub α₁ α₂ α₃ inst x y =>
     let binOp := mkApp4 fn α₁ α₂ α₃ inst
-    let (x', px?, hx) ← pushExpand x collapseConst (fuel - 1)
-    let (y', py?, hy) ← pushExpand y collapseConst (fuel - 1)
+    let (x', px?, hx) ← pushExpand x collapseConst fuel
+    let (y', py?, hy) ← pushExpand y collapseConst fuel
     let p? ← mkBinCongrAny binOp α₁ α₂ α₃ x x' y y' px? py?
     let res := if p?.isNone then e else mkApp2 binOp x' y'
     finish (res, p?, hx || hy)
   | fn@HMul.hMul α₁ α₂ α₃ hMulInst a b =>
     let binOp := mkApp4 fn α₁ α₂ α₃ hMulInst
-    let (a', pa?, ha) ← pushExpand a collapseConst (fuel - 1)
-    let (b', pb?, hb) ← pushExpand b collapseConst (fuel - 1)
+    let (a', pa?, ha) ← pushExpand a collapseConst fuel
+    let (b', pb?, hb) ← pushExpand b collapseConst fuel
     let pC? ← mkBinCongrAny binOp α₁ α₂ α₃ a a' b b' pa? pb?
     let e1 := if pC?.isNone then e else mkApp2 binOp a' b'
     let (e2, p2?, h2) ←
-      pushMulPost e1 fn α₁ α₂ α₃ hMulInst a' b' ha hb collapseConst (fuel - 1)
+      pushMulPost e1 α₁ α₂ α₃ hMulInst a' b' ha hb collapseConst fuel
     finish (e2, ← chainProofMeta pC? p2?, h2)
   | fn@HDiv.hDiv α₁ α₂ α₃ hDivInst a b =>
     let binOp := mkApp4 fn α₁ α₂ α₃ hDivInst
-    let (a', pa?, ha) ← pushExpand a collapseConst (fuel - 1)
+    let (a', pa?, ha) ← pushExpand a collapseConst fuel
     let (b', pb?, hb) ←
-      if collapseConst || hasFinsetSum b then pushExpand b collapseConst (fuel - 1)
+      if collapseConst || hasFinsetSum b then pushExpand b collapseConst fuel
       else pure (b, none, false)
     let pC? ← mkBinCongrAny binOp α₁ α₂ α₃ a a' b b' pa? pb?
     let e1 := if pC?.isNone then e else mkApp2 binOp a' b'
     let (e2, p2?, h2) ←
-      pushDivPost e1 fn α₁ α₂ α₃ hDivInst a' b' ha hb collapseConst (fuel - 1)
+      pushDivPost e1 α₁ α₂ α₃ hDivInst a' b' ha hb collapseConst fuel
     finish (e2, ← chainProofMeta pC? p2?, h2)
   | fn@HPow.hPow α₁ α₂ α₃ hPowInst a n =>
     let binOp := mkApp4 fn α₁ α₂ α₃ hPowInst
-    let (a', pa?, ha) ← pushExpand a collapseConst (fuel - 1)
+    let (a', pa?, ha) ← pushExpand a collapseConst fuel
     let pC? ← match pa? with
       | none => pure none
       | some pa => some <$> mkCongrFun (← mkCongrArg binOp pa) n
     let e1 := if pC?.isNone then e else mkApp2 binOp a' n
-    if ha && isLitNat n 2 && α₂.isConstOf ``Nat then
-      if ← defEqCached α₁ α₃ then
+    if ha && isLitNat n 2 && (stripBetaAnnotations α₂).isConstOf ``Nat then
+      let β := stripBetaAnnotations α₃
+      if ← defEqCached α₁ β then
         if ← defEqCached n (mkNatLit 2) then
-          if let some u ← getTypeLevel? α₃ then
-            if let some instM ← synthClass1 ``Monoid u α₃ then
-              if ← defEqCached hPowInst (mkHPowOfMonoid u α₃ instM) then
-                let pfSq := mkApp3 (.const ``sq [u]) α₃ instM a'
-                let prod := mkApp6 (.const ``HMul.hMul [u, u, u]) α₃ α₃ α₃
-                  (mkHMulOfMonoid u α₃ instM) a' a'
+          if let some u ← getTypeLevel? β then
+            if let some instM ← synthClass1 ``Monoid u β then
+              if ← defEqCached hPowInst (mkHPowOfMonoid u β instM) then
+                let pfSq := mkApp3 (.const ``sq [u]) β instM a'
+                let prod := mkApp6 (.const ``HMul.hMul [u, u, u]) β β β
+                  (mkHMulOfMonoid u β instM) a' a'
                 let (e2, p2?, h2) ← pushExpand prod collapseConst (fuel - 1)
                 return ← finish (e2, ← chainProofMeta pC? (← chainProofMeta (some pfSq) p2?), h2)
     finish (e1, pC?, ha)
   | negFn@Neg.neg β negInst a =>
     let negOp := mkApp2 negFn β negInst
-    let (a', pa?, ha) ← pushExpand a collapseConst (fuel - 1)
+    let (a', pa?, ha) ← pushExpand a collapseConst fuel
     let pC? ← match pa? with
       | none => pure none
       | some pa => some <$> mkCongrArg negOp pa
@@ -664,19 +695,23 @@ private partial def pushExpand (e : Expr) (collapseConst : Bool) (fuel : Nat := 
       match_expr stripBetaAnnotations a' with
       | sumFn@Finset.sum sα sβ sinst ss slamE =>
         if let .const _ [uα, uβ] := sumFn then
-          if ← defEqCached sβ β then
-            if let some instSCM ← synthClass1 ``SubtractionCommMonoid uβ β then
-              if ← defEqCached negInst (mkNegOfSCM uβ β instSCM) then
-                if ← defEqCached sinst (mkACMOfSCM uβ β instSCM) then
+          let sβ := stripBetaAnnotations sβ
+          let β' := stripBetaAnnotations β
+          if ← defEqCached sβ β' then
+            if let some instSCM ← synthClass1 ``SubtractionCommMonoid uβ sβ then
+              let negExp := mkNegOfSCM uβ sβ instSCM
+              if ← defEqCached negInst negExp then
+                if ← defEqCached sinst (mkACMOfSCM uβ sβ instSCM) then
+                  let negOp' := mkApp2 (.const ``Neg.neg [uβ]) sβ negExp
                   let rhs := match slamE with
                     | .lam nx dx body bix =>
-                      mkApp5 sumFn sα β sinst ss (.lam nx dx (mkApp negOp body) bix)
+                      mkApp5 sumFn sα sβ sinst ss (.lam nx dx (mkApp negOp' body) bix)
                     | f =>
-                      mkApp5 sumFn sα β sinst ss
-                        (.lam `i sα (mkApp negOp (mkApp (f.liftLooseBVars 0 1) (.bvar 0))) .default)
-                  let pfNeg := mkEqSymmU uβ β rhs e1
+                      let b0 := mkApp negOp' (mkApp (f.liftLooseBVars 0 1) (.bvar 0))
+                      mkApp5 sumFn sα sβ sinst ss (.lam `i sα b0 .default)
+                  let pfNeg := mkEqSymmU uβ sβ rhs e1
                     (mkAppN (.const ``Finset.sum_neg_distrib [uα, uβ])
-                      #[sα, β, ss, instSCM, slamE])
+                      #[sα, sβ, ss, instSCM, slamE])
                   let (e2, p2?, h2) ← pushSum rhs collapseConst (fuel - 1)
                   return ← finish
                     (e2, ← chainProofMeta pC? (← chainProofMeta (some pfNeg) p2?), h2)
@@ -685,31 +720,32 @@ private partial def pushExpand (e : Expr) (collapseConst : Bool) (fuel : Nat := 
   | fn@HSMul.hSMul α₁ α₂ α₃ hSmulInst a b =>
     let binOp := mkApp4 fn α₁ α₂ α₃ hSmulInst
     let (a', pa?, ha) ←
-      if collapseConst || hasFinsetSum a then pushExpand a collapseConst (fuel - 1)
+      if collapseConst || hasFinsetSum a then pushExpand a collapseConst fuel
       else pure (a, none, false)
-    let (b', pb?, hb) ← pushExpand b collapseConst (fuel - 1)
+    let (b', pb?, hb) ← pushExpand b collapseConst fuel
     let pC? ← mkBinCongrAny binOp α₁ α₂ α₃ a a' b b' pa? pb?
     let e1 := if pC?.isNone then e else mkApp2 binOp a' b'
     if ha || hb || collapseConst then
-      if ← defEqCached α₂ α₃ then
-        if let some u ← getTypeLevel? α₃ then
-          if α₁.isConstOf ``Nat then
-            if let some instNAS ← synthClass1 ``NonAssocSemiring u α₃ then
-              if ← defEqCached hSmulInst (mkNSMulOfNAS u α₃ instNAS) then
-                let pf := mkApp4 (.const ``nsmul_eq_mul [u]) α₃ instNAS a' b'
-                let castA ← mkNatCastOfNAS u α₃ instNAS a'
-                let prod := mkApp6 (.const ``HMul.hMul [u, u, u]) α₃ α₃ α₃
-                  (mkHMulOfNAS u α₃ instNAS) castA b'
+      let β := stripBetaAnnotations α₃
+      if ← defEqCached α₂ β then
+        if let some u ← getTypeLevel? β then
+          if (stripBetaAnnotations α₁).isConstOf ``Nat then
+            if let some instNAS ← synthClass1 ``NonAssocSemiring u β then
+              if ← defEqCached hSmulInst (mkNSMulOfNAS u β instNAS) then
+                let pf := mkApp4 (.const ``nsmul_eq_mul [u]) β instNAS a' b'
+                let castA ← mkNatCastOfNAS u β instNAS a'
+                let prod := mkApp6 (.const ``HMul.hMul [u, u, u]) β β β
+                  (mkHMulOfNAS u β instNAS) castA b'
                 let (e2, p2?, h2) ← pushExpand prod collapseConst (fuel - 1)
                 return ← finish (e2, ← chainProofMeta pC? (← chainProofMeta (some pf) p2?), h2)
-          else if ← defEqCached α₁ α₃ then
-            if let some instM ← synthClass1 ``Mul u α₃ then
-              let expSmul := mkApp3 (.const ``instHSMul [u, u]) α₃ α₃
-                (mkApp2 (.const ``instSMulOfMul [u]) α₃ instM)
+          else if ← defEqCached α₁ β then
+            if let some instM ← synthClass1 ``Mul u β then
+              let expSmul := mkApp3 (.const ``instHSMul [u, u]) β β
+                (mkApp2 (.const ``instSMulOfMul [u]) β instM)
               if ← defEqCached hSmulInst expSmul then
-                let prod := mkApp6 (.const ``HMul.hMul [u, u, u]) α₃ α₃ α₃
-                  (mkApp2 (.const ``instHMul [u]) α₃ instM) a' b'
-                let pf := mkEqReflU u α₃ prod
+                let prod := mkApp6 (.const ``HMul.hMul [u, u, u]) β β β
+                  (mkApp2 (.const ``instHMul [u]) β instM) a' b'
+                let pf := mkEqReflU u β prod
                 let (e2, p2?, h2) ← pushExpand prod collapseConst (fuel - 1)
                 return ← finish (e2, ← chainProofMeta pC? (← chainProofMeta (some pf) p2?), h2)
     finish (e1, pC?, ha || hb)
@@ -733,39 +769,52 @@ private partial def pushExpand (e : Expr) (collapseConst : Bool) (fuel : Nat := 
       let mut curPf? : Option Expr := none
       let mut anySum := false
       for arg in args do
+        let mut argStep : Expr := arg
+        let mut pArg? : Option Expr := none
         if (if collapseConst then hasFinsetSumOrCard arg else hasFinsetSum arg) then
-          let (arg', pArg?, hArg) ← pushExpand arg collapseConst (fuel - 1)
+          let (arg', p?, hArg) ← pushExpand arg collapseConst fuel
           anySum := anySum || hArg
-          if let some pArg := pArg? then
-            let ok ← (observing? do
-              match curPf? with
-              | none => mkCongrArg cur pArg
-              | some pf => mkCongr pf pArg : MetaM _)
-            match ok with
-            | some pf' =>
-              cur := mkApp cur arg'
-              curPf? := some pf'
-            | none =>
-              cur := mkApp cur arg
-              if let some pf := curPf? then
-                curPf? ← (observing? (mkCongrFun pf arg) : MetaM _)
-          else
-            cur := mkApp cur arg
-            if let some pf := curPf? then
-              curPf? ← (observing? (mkCongrFun pf arg) : MetaM _)
-        else
+          argStep := arg'
+          pArg? := p?
+        match curPf?, pArg? with
+        | none, none =>
           cur := mkApp cur arg
-          if let some pf := curPf? then
-            curPf? ← (observing? (mkCongrFun pf arg) : MetaM _)
-      return ← finish (cur, curPf?, anySum)
+        | none, some pArg =>
+          match ← (observing? (mkCongrArg cur pArg) : MetaM _) with
+          | some pf' =>
+            cur := mkApp cur argStep
+            curPf? := some pf'
+          | none =>
+            cur := mkApp cur arg
+        | some pf, some pArg =>
+          match ← (observing? (mkCongr pf pArg) : MetaM _) with
+          | some pf' =>
+            cur := mkApp cur argStep
+            curPf? := some pf'
+          | none =>
+            match ← (observing? (mkCongrFun pf arg) : MetaM _) with
+            | some pf' =>
+              cur := mkApp cur arg
+              curPf? := some pf'
+            | none => return ← finish (e, none, hasFinsetSum e)
+        | some pf, none =>
+          match ← (observing? (mkCongrFun pf arg) : MetaM _) with
+          | some pf' =>
+            cur := mkApp cur arg
+            curPf? := some pf'
+          | none => return ← finish (e, none, hasFinsetSum e)
+      return ← finish (if curPf?.isNone then e else cur, curPf?, anySum)
     finish (e, none, hasFinsetSum e)
 where
   mkBinCongrAny (binOp α₁ α₂ α₃ x x' y y' : Expr) (px? py? : Option Expr) :
       SRM (Option Expr) := do
     if px?.isNone && py?.isNone then return none
-    if α₁ == α₃ && α₂ == α₃ then
-      if let some u ← getTypeLevel? α₃ then
-        return mkBinCongrU u α₃ binOp x x' y y' px? py?
+    let α₁' := stripBetaAnnotations α₁
+    let α₂' := stripBetaAnnotations α₂
+    let α₃' := stripBetaAnnotations α₃
+    if α₁' == α₃' && α₂' == α₃' then
+      if let some u ← getTypeLevel? α₃' then
+        return mkBinCongrU u α₃' binOp x x' y y' px? py?
     match px?, py? with
     | none, none => return none
     | some px, none => some <$> mkCongrFun (← mkCongrArg binOp px) y
@@ -774,9 +823,11 @@ where
 
   pushSum (e : Expr) (collapseConst : Bool) (fuel : Nat) :
       SRM (Expr × Option Expr × Bool) := do
+    if fuel == 0 then return (e, none, hasFinsetSum e)
     match_expr stripBetaAnnotations e with
     | fn@Finset.sum α β inst s lamE =>
       let .const _ [uα, uβ] := fn | return (e, none, true)
+      let β := stripBetaAnnotations β
       let (nx, dx, body, bix) := match lamE with
         | .lam n d b bi => (n, d, b, bi)
         | f => (`i, α, mkApp (f.liftLooseBVars 0 1) (.bvar 0), .default)
@@ -866,57 +917,59 @@ where
               (mkApp2 (.const ``AddMonoid.toNSMul [uβ]) β
                 (mkApp2 (.const ``AddCommMonoid.toAddMonoid [uβ]) β inst))))
           cardS c
-        let (res, p2?, h2) ← pushExpand smulE true fuel
+        let (res, p2?, h2) ← pushExpand smulE true (fuel - 1)
         return (res, chainProofU uβ β e e1 res p1?
           (chainProofU uβ β e1 smulE res (some pfConst) p2?), h2)
       return (e1, p1?, true)
     | _ => return (e, none, hasFinsetSum e)
 
-  pushMulPost (e hMulFn α₁ α₂ α₃ hMulInst a b : Expr) (ha hb collapseConst : Bool) (fuel : Nat) :
+  pushMulPost (e α₁ α₂ α₃ hMulInst a b : Expr) (ha hb collapseConst : Bool) (fuel : Nat) :
       SRM (Expr × Option Expr × Bool) := do
+    let β := stripBetaAnnotations α₃
     if collapseConst && isLitNat b 1 then
-      if ← defEqCached α₁ α₃ then
-        if ← defEqCached α₂ α₃ then
-          if let some u ← getTypeLevel? α₃ then
-            if let some instMO ← synthClass1 ``MulOneClass u α₃ then
-              if ← defEqCached hMulInst (mkHMulOfMulOne u α₃ instMO) then
-                if ← defEqCached b (mkOneOfMulOne u α₃ instMO) then
-                  return (a, some (mkApp3 (.const ``mul_one [u]) α₃ instMO a), ha)
+      if ← defEqCached α₁ β then
+        if ← defEqCached α₂ β then
+          if let some u ← getTypeLevel? β then
+            if let some instMO ← synthClass1 ``MulOneClass u β then
+              if ← defEqCached hMulInst (mkHMulOfMulOne u β instMO) then
+                if ← defEqCached b (mkOneOfMulOne u β instMO) then
+                  return (a, some (mkApp3 (.const ``mul_one [u]) β instMO a), ha)
     if !ha && !hb then return (e, none, false)
-    unless ← defEqCached α₁ α₃ do return (e, none, ha || hb)
-    unless ← defEqCached α₂ α₃ do return (e, none, ha || hb)
-    let some u ← getTypeLevel? α₃ | return (e, none, ha || hb)
+    unless ← defEqCached α₁ β do return (e, none, ha || hb)
+    unless ← defEqCached α₂ β do return (e, none, ha || hb)
+    let some u ← getTypeLevel? β | return (e, none, ha || hb)
     if hb then
-      if let some (rhs, pf) ← tryMulDist u α₃ hMulFn hMulInst true a b then
-        let (res, p2?, h2) ← pushExpand rhs collapseConst fuel
-        return (res, chainProofU u α₃ e rhs res (some pf) p2?, h2)
+      if let some (rhs, pf) ← tryMulDist u β hMulInst true a b then
+        let (res, p2?, h2) ← pushExpand rhs collapseConst (fuel - 1)
+        return (res, chainProofU u β e rhs res (some pf) p2?, h2)
     if ha then
-      if let some (rhs, pf) ← tryMulDist u α₃ hMulFn hMulInst false a b then
-        let (res, p2?, h2) ← pushExpand rhs collapseConst fuel
-        return (res, chainProofU u α₃ e rhs res (some pf) p2?, h2)
+      if let some (rhs, pf) ← tryMulDist u β hMulInst false a b then
+        let (res, p2?, h2) ← pushExpand rhs collapseConst (fuel - 1)
+        return (res, chainProofU u β e rhs res (some pf) p2?, h2)
     if hb && (stripBetaAnnotations b).isAppOfArity ``Finset.sum 5 then
-      if let some (rhs, pf) ← tryMulSumSide true u α₃ hMulFn hMulInst b a then
-        let (res, p2?, h2) ← pushSum rhs collapseConst fuel
-        return (res, chainProofU u α₃ e rhs res (some pf) p2?, h2)
+      if let some (rhs, pf) ← tryMulSumSide true β hMulInst b a then
+        let (res, p2?, h2) ← pushSum rhs collapseConst (fuel - 1)
+        return (res, chainProofU u β e rhs res (some pf) p2?, h2)
     if ha && (stripBetaAnnotations a).isAppOfArity ``Finset.sum 5 then
-      if let some (rhs, pf) ← tryMulSumSide false u α₃ hMulFn hMulInst a b then
-        let (res, p2?, h2) ← pushSum rhs collapseConst fuel
-        return (res, chainProofU u α₃ e rhs res (some pf) p2?, h2)
+      if let some (rhs, pf) ← tryMulSumSide false β hMulInst a b then
+        let (res, p2?, h2) ← pushSum rhs collapseConst (fuel - 1)
+        return (res, chainProofU u β e rhs res (some pf) p2?, h2)
     return (e, none, ha || hb)
 
-  pushDivPost (e hDivFn α₁ α₂ α₃ hDivInst a b : Expr) (ha hb collapseConst : Bool) (fuel : Nat) :
+  pushDivPost (e α₁ α₂ α₃ hDivInst a b : Expr) (ha hb collapseConst : Bool) (fuel : Nat) :
       SRM (Expr × Option Expr × Bool) := do
     if !ha then return (e, none, hb)
-    unless ← defEqCached α₁ α₃ do return (e, none, true)
-    unless ← defEqCached α₂ α₃ do return (e, none, true)
-    let some u ← getTypeLevel? α₃ | return (e, none, true)
-    if let some (rhs, pf) ← tryDivDist u α₃ hDivFn hDivInst a b then
-      let (res, p2?, h2) ← pushExpand rhs collapseConst fuel
-      return (res, chainProofU u α₃ e rhs res (some pf) p2?, h2)
+    let β := stripBetaAnnotations α₃
+    unless ← defEqCached α₁ β do return (e, none, true)
+    unless ← defEqCached α₂ β do return (e, none, true)
+    let some u ← getTypeLevel? β | return (e, none, true)
+    if let some (rhs, pf) ← tryDivDist u β hDivInst a b then
+      let (res, p2?, h2) ← pushExpand rhs collapseConst (fuel - 1)
+      return (res, chainProofU u β e rhs res (some pf) p2?, h2)
     if (stripBetaAnnotations a).isAppOfArity ``Finset.sum 5 then
-      if let some (rhs, pf) ← trySumDiv u α₃ hDivFn hDivInst a b then
-        let (res, p2?, h2) ← pushSum rhs collapseConst fuel
-        return (res, chainProofU u α₃ e rhs res (some pf) p2?, h2)
+      if let some (rhs, pf) ← trySumDiv β hDivInst a b then
+        let (res, p2?, h2) ← pushSum rhs collapseConst (fuel - 1)
+        return (res, chainProofU u β e rhs res (some pf) p2?, h2)
     return (e, none, true)
 
 /-- Phase 1 + Phase 2 combined on an equality target: push/distribute sums and canonically sort
@@ -988,6 +1041,7 @@ private partial def peelTowerDirect? (lhs rhs : Expr) (depth : Nat)
         | .lam _ _ b _ => b
         | f => mkApp (f.liftLooseBVars 0 1) (.bvar 0)
       withLocalDecl nxL bixL dxL fun fv => do
+        let βL := stripBetaAnnotations βL
         let some pfBody ←
           peelTowerDirect? (bodyL.instantiate1 fv) (bodyR.instantiate1 fv) (depth - 1) (some βL)
           | return none
@@ -1026,6 +1080,8 @@ private def proveTowerEq? (lhs rhs : Expr) (depth : Nat) : SRM (Option Expr) := 
     let mut eqPos : Array Nat := #[]
     for r in [:twL.size - 1] do
       let (_, α₁, _, _, s₁, _) := twL[r]!; let (_, α₂, _, _, s₂, _) := twL[r + 1]!
+      let α₂ ← if α₂.hasLooseBVar 0 then Core.betaReduce α₂ else pure α₂
+      let s₂ ← if s₂.hasLooseBVar 0 then Core.betaReduce s₂ else pure s₂
       if !α₂.hasLooseBVar 0 && !s₂.hasLooseBVar 0 then
         let α₂' := α₂.lowerLooseBVars 1 1; let s₂' := s₂.lowerLooseBVars 1 1
         if α₁ == α₂' && s₁ == s₂' then eqPos := eqPos.push r
@@ -1199,10 +1255,41 @@ private partial def expandMergedTower? (tw : Array SumBinder) (items : Array (Bo
   | some (_, res, pf) => return some (res, pf)
   | none => return none
 
+/-- Build a congruence proof replacing selected entries of `nonSum ++ groups` along the
+`combineSignedWith` spine. -/
+private def buildSpineRewrite? (u : Level) (β addFn subFn negFn : Expr)
+    (nonSum : Array (Bool × Expr)) (grps : Array (Array SumBinder × Expr))
+    (repls : Array (Option (Expr × Expr))) : Option (Expr × Option Expr) := do
+  let total := nonSum.size + grps.size
+  if total == 0 then failure
+  let getEntry (i : Nat) : Bool × Expr × Expr × Option Expr :=
+    if i < nonSum.size then
+      let (n, t) := nonSum[i]!; (n, t, t, none)
+    else
+      let gIdx := i - nonSum.size
+      let orig := grps[gIdx]!.2
+      match repls[gIdx]! with
+      | some (r, pf) => (false, orig, r, some pf)
+      | none => (false, orig, orig, none)
+  let (n0, o0, r0, p0?) := getEntry 0
+  if n0 && negFn.isBVar then failure
+  let mut curO := if n0 then mkApp negFn o0 else o0
+  let mut curR := if n0 then mkApp negFn r0 else r0
+  let mut pf? := p0?
+  for i in [1:total] do
+    let (ni, oi, ri, pi?) := getEntry i
+    if ni && subFn.isBVar then failure
+    let op := if ni then subFn else addFn
+    pf? := mkBinCongrU u β op curO curR oi ri pf? pi?
+    curO := mkApp2 op curO oi
+    curR := mkApp2 op curR ri
+  return (curR, pf?)
+
 /-- Group an expression's additive summands by canonical binder tower and merge each group,
 proving `e = mrgExpr` directly in `MetaM` without `evalTactic` or `simp`. -/
 private def groupSide (β e : Expr) :
     SRM (Option (Expr × Option Expr × Array (Bool × Expr) × Array (Array SumBinder × Expr))) := do
+  let β := stripBetaAnnotations β
   let mut nonSum : Array (Bool × Expr) := #[]
   let mut buckets : Array (Array SumBinder × Array (Bool × Expr)) := #[]
   for (neg, term) in collectSummands e do
@@ -1239,59 +1326,15 @@ private def groupSide (β e : Expr) :
     return some (mrgExpr, none, nonSum, groups)
   let some u ← getTypeLevel? β | return none
   -- Build `pfExpand : mrgExpr = expandedExpr` directly along the signed-sum spine.
-  let allExpanded := nonSum ++ expandedGroups.map fun (ex, _) => (false, ex)
-  let some expandedExpr := combineSignedWith addFn subFn negFn allExpanded | return none
-  let mut curMrg := if allMerged[0]!.1 then mkApp negFn allMerged[0]!.2 else allMerged[0]!.2
-  let mut curExp := if allExpanded[0]!.1 then mkApp negFn allExpanded[0]!.2 else allExpanded[0]!.2
-  let mut pfSpine? : Option Expr :=
-    if nonSum.isEmpty then some expandedGroups[0]!.2 else none
-  for idx in [1:allMerged.size] do
-    let (n, tM) := allMerged[idx]!
-    let tE := allExpanded[idx]!.2
-    let pItem? : Option Expr :=
-      if idx >= nonSum.size then some expandedGroups[idx - nonSum.size]!.2 else none
-    let op := if n then subFn else addFn
-    let nextMrg := mkApp2 op curMrg tM
-    let nextExp := mkApp2 op curExp tE
-    pfSpine? := mkBinCongrU u β op curMrg curExp tM tE pfSpine? pItem?
-    curMrg := nextMrg
-    curExp := nextExp
+  let some (expandedExpr, pfSpine?) :=
+    buildSpineRewrite? u β addFn subFn negFn nonSum groups (expandedGroups.map some)
+    | return none
   let some pfRing ← proveRingEq? e expandedExpr (some β) | return none
   let pf := match pfSpine? with
     | none => pfRing
     | some pfExp =>
       mkEqTransU u β e expandedExpr mrgExpr pfRing (mkEqSymmU u β mrgExpr expandedExpr pfExp)
   return some (mrgExpr, some pf, nonSum, groups)
-
-/-- Build a congruence proof replacing selected entries of `nonSum ++ groups` along the
-`combineSignedWith` spine. -/
-private def buildSpineRewrite? (u : Level) (β addFn subFn negFn : Expr)
-    (nonSum : Array (Bool × Expr)) (grps : Array (Array SumBinder × Expr))
-    (repls : Array (Option (Expr × Expr))) : Option (Expr × Option Expr) := do
-  let total := nonSum.size + grps.size
-  if total == 0 then failure
-  let getEntry (i : Nat) : Bool × Expr × Expr × Option Expr :=
-    if i < nonSum.size then
-      let (n, t) := nonSum[i]!; (n, t, t, none)
-    else
-      let gIdx := i - nonSum.size
-      let orig := grps[gIdx]!.2
-      match repls[gIdx]! with
-      | some (r, pf) => (false, orig, r, some pf)
-      | none => (false, orig, orig, none)
-  let (n0, o0, r0, p0?) := getEntry 0
-  if n0 && negFn.isBVar then failure
-  let mut curO := if n0 then mkApp negFn o0 else o0
-  let mut curR := if n0 then mkApp negFn r0 else r0
-  let mut pf? := p0?
-  for i in [1:total] do
-    let (ni, oi, ri, pi?) := getEntry i
-    if ni && subFn.isBVar then failure
-    let op := if ni then subFn else addFn
-    pf? := mkBinCongrU u β op curO curR oi ri pf? pi?
-    curO := mkApp2 op curO oi
-    curR := mkApp2 op curR ri
-  return (curR, pf?)
 
 /-- `sum_ring` closes equalities of multilinear `Finset.sum` expressions over commutative
 semirings, commutative rings, and fields.
