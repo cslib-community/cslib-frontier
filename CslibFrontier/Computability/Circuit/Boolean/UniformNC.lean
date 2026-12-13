@@ -39,7 +39,7 @@ derives the unconditional strict separation of uniform `NC` from linear determin
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.LogspaceUniformNC_mono`, `PolyLUniformNC_mono`,
+* `Cslib.Circuits.Boolean.PolyLUniformNC_mono`,
   `PolyLUniformNC_subset_NC`, `LogspaceUniformNC_subset_PolyLUniformNC`,
   `LogspaceUniformNCAll_subset_PolyLUniformNCAll`: basic monotonicity and class inclusions.
 * `Cslib.Circuits.Boolean.LogspaceUniformNC_zero_subset_L`,
@@ -102,13 +102,6 @@ theorem mem_LogspaceUniformNCAll {L : Language Bool} :
 theorem mem_PolyLUniformNCAll {L : Language Bool} :
     L ∈ PolyLUniformNCAll ↔ ∃ i : ℕ, L ∈ PolyLUniformNC i :=
   Set.mem_iUnion
-
-/-- `LogspaceUniformNC` is monotone in the depth exponent. -/
-theorem LogspaceUniformNC_mono {i j : ℕ} (hij : i ≤ j) :
-    LogspaceUniformNC i ⊆ LogspaceUniformNC j := by
-  rintro L ⟨C, hgen, c, hC⟩
-  exact ⟨C, hgen, c, fun n => ⟨(hC n).1,
-    (hC n).2.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_right (by omega) hij))⟩⟩
 
 /-- `PolyLUniformNC` is monotone in the depth exponent. -/
 theorem PolyLUniformNC_mono {i j : ℕ} (hij : i ≤ j) : PolyLUniformNC i ⊆ PolyLUniformNC j := by
@@ -240,7 +233,8 @@ theorem LogspaceUniformNC_one_subset_L : LogspaceUniformNC 1 ⊆ L encBits := fu
 
 /-- **Logspace-uniform `NC⁰ ⊆ L`**. -/
 theorem LogspaceUniformNC_zero_subset_L : LogspaceUniformNC 0 ⊆ L encBits :=
-  (LogspaceUniformNC_mono (Nat.zero_le 1)).trans LogspaceUniformNC_one_subset_L
+  (LogspaceUniformDepthClass.mono_depth fun _ =>
+    Nat.pow_le_pow_right (by omega) (Nat.zero_le 1)).trans LogspaceUniformNC_one_subset_L
 
 /-- **Logspace-uniform `NC ⊆ PolyL`**: every logspace-uniform `NCⁱ` language is decidable in
 deterministic polylogarithmic space. -/
@@ -249,7 +243,8 @@ theorem LogspaceUniformNCAll_subset_PolyL : LogspaceUniformNCAll ⊆ PolyL encBi
   obtain ⟨i, hi⟩ := mem_LogspaceUniformNCAll.mp hL
   exact DSPACE_log2_pow_subset_PolyL (max i 1)
     (LogspaceUniformNC_subset_DSPACE_log2_pow (le_max_right i 1)
-      (LogspaceUniformNC_mono (le_max_left i 1) hi))
+      (LogspaceUniformDepthClass.mono_depth
+        (fun _ => Nat.pow_le_pow_right (by omega) (le_max_left i 1)) hi))
 
 /-- `a ^ m ≤ a ^ n + 1` whenever `m ≤ n`, covering the `a = 0, m = 0, n ≥ 1` edge case. -/
 private theorem pow_le_pow_add_one {a m n : ℕ} (h : m ≤ n) : a ^ m ≤ a ^ n + 1 := by

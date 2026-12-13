@@ -175,14 +175,29 @@ private theorem prop_crossing_term {J : Type} [Fintype J] (Ψ : J → α → β 
   obtain ⟨j, hj⟩ := prop_crossing_some F Ψ hΨ x y v u
   have hJ0 : (0 : ℝ) < Fintype.card J := Nat.cast_pos.2 (@Fintype.card_pos _ _ ⟨j⟩)
   refine ⟨j, ?_⟩
-  have hexp (s s' : ℝ) (n : ℕ) (e : ℝ) :
-      (Fintype.card α : ℝ) ^ s * (Fintype.card β : ℝ) ^ s' * (n : ℝ) ^ e ≤
+  have hpos_of {n : ℕ} (h0 : n = 0 → ∀ a b c d, Ψ j a b c d = 0) : 0 < n :=
+    Nat.pos_of_ne_zero fun hn => by
+      have hle : F (push ![x, y, v, u] (four (Ψ j))) ≤ 0 := by
+        simpa only [Finset.univ_eq_empty, Finset.sum_empty] using F.le_sum _ _ <|
+          (CoveredBy.withEntry (four (Ψ j)) (fun i : Fin 0 => i.elim0) fun z => by
+            simpa [four] using h0 hn (z 0) (z 1) (z 2) (z 3)).push ![x, y, v, u]
+      have hpos : 0 < (Fintype.card α : ℝ) ^ F.wireExponent x v *
+          (Fintype.card β : ℝ) ^ F.wireExponent y u := by positivity
+      nlinarith [mul_nonpos_of_nonneg_of_nonpos hJ0.le hle]
+  have hRj : 0 < R j := hpos_of fun h0 a b c d => by
+    obtain ⟨_, _, hgw⟩ := hR j
+    simpa [h0] using hgw a b c d
+  have hLj : 0 < L j := hpos_of fun h0 a b c d => by
+    obtain ⟨_, _, hgw⟩ := hL j
+    simpa [h0] using hgw a b c d
+  have hexp (s s' : ℝ) {n : ℕ} (hn : 0 < n) (e : ℝ) :
+      (Fintype.card α : ℝ) ^ s * (Fintype.card β : ℝ) ^ s' * (n : ℝ) ^ e =
         Real.exp (Real.log (Fintype.card α) * s + Real.log (Fintype.card β) * s' +
           Real.log n * e) := by
-    rw [Real.rpow_def_of_pos hα, Real.rpow_def_of_pos hβ, Real.exp_add, Real.exp_add]
-    exact mul_le_mul_of_nonneg_left (rpow_le_exp n e) (by positivity)
-  have hm := le_min ((prop_crossing_hubs_c F (hR j) x y v u o o').trans (hexp _ _ _ _))
-    ((prop_crossing_hubs_b F (hL j) x y v u w w').trans (hexp _ _ _ _))
+    rw [Real.rpow_def_of_pos hα, Real.rpow_def_of_pos hβ, Real.rpow_def_of_pos (Nat.cast_pos.2 hn),
+      Real.exp_add, Real.exp_add]
+  have hm := le_min ((prop_crossing_hubs_c F (hR j) x y v u o o').trans_eq (hexp _ _ hRj _))
+    ((prop_crossing_hubs_b F (hL j) x y v u w w').trans_eq (hexp _ _ hLj _))
   rw [← Real.exp_monotone.map_min] at hm
   have h2 := hj.trans (mul_le_mul_of_nonneg_left hm hJ0.le)
   real_log [h2]

@@ -61,7 +61,8 @@ theorem compQueryWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items : 
     (Memory.spec 0).clientState s prog = s ∧
     (Memory.spec 0).clientResult s prog = s_abs u ∧
     memoryCost prog s ≤
-      38 + 12 * probeExcess N (qStage1 U N θ.1) (polyStage2 U N) θ.2 (Dictionary.dom s_abs) u := by
+      38 + 12 * probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
+        (Dictionary.dom s_abs) u := by
   intro q h_q d prog
   obtain ⟨L, hb_inv⟩ := hinv.hbucket
   set b := feistelBucket (bucketBits N) (hValOfSeed U N θ) u.val
@@ -128,7 +129,8 @@ theorem compInsertSearchWithHashGenProg_dict_spec {metaBase itemBase U V w N m_i
       ∃ j < bCount N (compGmAt metaBase U w N s.mem) b,
         res_sb.2 = slotOf N (compGmAt metaBase U w N s.mem) b j) ∧
     memoryCost prog s ≤
-      32 + 12 * probeExcess N (qStage1 U N θ.1) (polyStage2 U N) θ.2 (Dictionary.dom s_abs) u := by
+      32 + 12 * probeExcess N (qStage1 U N θ.top) (polyStage2 U N) θ.bot
+        (Dictionary.dom s_abs) u := by
   intro q h_q b m d prog res_sb
   have heh : epochHashSpace U (ghostW w) N = hashSpace U (ghostW w) N := rfl
   obtain ⟨L, hb_inv⟩ := hinv.hbucket
@@ -225,13 +227,15 @@ private theorem insertWithHashProg_clientState_miss (U V w₀ n_max u v h_q : �
   simp only [insertBodyProg, insertBodyGenProg, searchBucketGenProg_mk, writeValGenProg_mk,
     insertNewGenProg_mk, pure_bind]
   rw [StateTransitionSpec.clientState_bind, hst, ite_eq_right hmiss]
-  simp only [insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk, p_nMax_mk,
-    readBucketCountGenProg_mk, pushBackSlotGenProg_mk, prependIfIndexedGenProg_mk, pure_bind]
+  simp only [insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk, succinct_param_simps,
+    nestedCallBase, nestedCallBucket, nestedCallPair, pushBackSlotGenProg_mk,
+    prependIfIndexedGenProg_mk, pure_bind]
   rw [StateTransitionSpec.clientState_bind, clientState_readTotalSlotsProg,
     clientResult_readTotalSlotsProg, ite_eq_left htot,
-    StateTransitionSpec.clientState_bind, clientState_readBucketCountProg,
-    clientResult_readBucketCountProg (0, b) s_fix hb,
+    StateTransitionSpec.clientState_bind, clientState_gmReadBucketCountProg,
+    clientResult_gmReadBucketCountProg s_fix hb,
     StateTransitionSpec.clientState_bind]
+  rfl
 
 attribute [local irreducible] insertWithHashProg
 

@@ -39,7 +39,7 @@ variable {Operation α β : Type} [DecidableEq Operation]
 /-- A machine computing the encoded program as a clean phase within time `c * 2 ^ (d * n)` is a
 certificate. -/
 private theorem of_computesTidily [Finite Operation] {k : ℕ} {Control : Type} [Finite Control]
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     (machine : Turing.MultiTapePTM k Bool Control Operation) (c d : ℕ) {time : α → ℕ}
     (htime : ∀ a, time a ≤ c * 2 ^ (d * (input a).length))
     (h : ∀ a, machine.ComputesTidily (input a) (time a) (output <$> program a)) :
@@ -55,7 +55,7 @@ variable {Operation α β γ : Type} [DecidableEq Operation]
 /-- **A polynomial clock is an exponential clock.** The clean realization of a strict oracle PPT
 certificate keeps its result once it halts, so its polynomial clock can be raised to
 `c * 2 ^ (d * n)`. -/
-theorem IsOraclePPTOn.isOracleExpTimeOn {program : α → WordOracleComp Operation γ}
+theorem IsOraclePPTOn.isOracleExpTimeOn {program : α → FunctionOracleComp Operation γ}
     (h : IsOraclePPTOn input output program) : IsOracleExpTimeOn input output program := by
   obtain ⟨hops, k, Control, hfinite, machine, c, d, hmachine⟩ := h.oraclePhase
   exact IsOracleExpTimeOn.of_computesTidily machine c d
@@ -85,7 +85,7 @@ private theorem preprocess_exp_bound (C c₂ d₂ X : ℕ) (hX : 1 ≤ X) :
 computable within time `O(2 ^ (d * n))` and `program` is strict oracle PPT on the prepared
 instances, the composite is realized within time `2 ^ O(n)`. The prepared word may be
 exponentially long; the polynomial clock of `program` is then exponential in `n`. -/
-theorem IsOraclePPTOn.preprocess_exp {program : β → WordOracleComp Operation γ}
+theorem IsOraclePPTOn.preprocess_exp {program : β → FunctionOracleComp Operation γ}
     {prepare : α → β} {S : α → ℕ} {d : ℕ}
     (hprogram : IsOraclePPTOn middle output program)
     (hprepare : ComputableInO prepare input middle (fun a => 2 ^ (d * (input a).length)) S) :
@@ -98,7 +98,7 @@ theorem IsOraclePPTOn.preprocess_exp {program : β → WordOracleComp Operation 
   have hsource (a : α) : source.ComputesTidily (input a) (firstTime a)
       (pure (middle (prepare a))) :=
     ComputesTidily.of_deterministic (htm a)
-  let continuation : List Bool → WordOracleComp Operation (List Bool) :=
+  let continuation : List Bool → FunctionOracleComp Operation (List Bool) :=
     Function.extend middle (fun b => output <$> program b) (fun _ => pure [])
   have hcontinuation (b : β) : continuation (middle b) = output <$> program b :=
     middle.injective.extend_apply _ _ b

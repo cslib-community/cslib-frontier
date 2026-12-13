@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.Canon
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.SeedTruncExec
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeModel
 import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.RehashExec
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF.Option
@@ -383,14 +384,6 @@ private theorem truncOfSeeds_toFull (ts : P.TruncSeeds (P.depth + 1)) :
     P.truncOfSeeds (P.depth + 1) ts.toFull = ts := by
   ext j hj hjd u
   exact ts.toFull_seed hj hjd u
-
-private theorem pi_pure {ι : Type*} {spec : OracleSpec ι} :
-    ∀ {m : ℕ} {β : Fin m → Type} (f : (i : Fin m) → β i),
-      pi (spec := spec) (fun i => pure (f i)) = pure f
-  | 0, _, _ => congrArg pure (Subsingleton.elim _ _)
-  | _ + 1, _, f => by
-    rw [pi_succ, pure_bind, pi_pure (fun j => f j.succ), map_pure]
-    exact congrArg pure (Fin.cons_self_tail f)
 
 private theorem stepIdealTrunc_of_allGoodSeeds {seeds : P.SeedAssignment}
     {S' : Finset (Fin P.paddedUniv)} (hgood : seeds.AllGoodSeeds S') :

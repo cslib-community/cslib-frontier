@@ -7,11 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Block
-public import Mathlib.Algebra.Group.Equiv.Defs
-public import Mathlib.Algebra.Group.Pi.Basic
-public import Mathlib.Algebra.Module.Pi
+public import CslibFrontier.Init
 public import Mathlib.Algebra.Ring.BooleanRing
 
 /-!

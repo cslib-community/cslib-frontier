@@ -23,25 +23,14 @@ import CslibFrontier.Foundations.Data.Finset.Holder
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Caratheodory
-import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.MeanInequalities
-import Mathlib.Analysis.MeanInequalitiesPow
 import Mathlib.LinearAlgebra.AffineSpace.FiniteDimensional
-import Mathlib.LinearAlgebra.AffineSpace.Independent
-import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.MetricSpace.ProperSpace.Real
 
 /-!
 # Generalized `ℓ_p`-Norm Hardcore Lemma and `ℓ_1`-Witness XOR Lemma (Chen–Lyu)
@@ -860,7 +849,7 @@ everywhere on `X`. -/
 private theorem exists_hoeffding_sample {ι : Type*} [Fintype ι]
     (g : ι → X → ℝ) (hg : ∀ i x, |g i x| ≤ 1)
     (μ : ι → ℝ) (hμ0 : ∀ i, 0 ≤ μ i) (hμ1 : ∑ i, μ i = 1)
-    {T : ℕ} {η : ℝ} (hη : 0 < η)
+    {T : ℕ} (hT : 0 < T) {η : ℝ} (hη : 0 < η)
     (hprob : 2 * (Fintype.card X : ℝ) * Real.exp (-(T : ℝ) * η ^ 2 / 2) < 1) :
     ∃ idx : Fin T → ι, ∀ x : X,
       |(∑ t : Fin T, g (idx t) x) / T - ∑ i, μ i * g i x| ≤ η := by
@@ -881,7 +870,7 @@ private theorem exists_hoeffding_sample {ι : Type*} [Fintype ι]
       simp only [bad, Set.mem_ofPred_eq, hq_toReal] at hidx ⊢
       exact hidx.le
     refine (P.toOuterMeasure.mono hsub).trans ?_
-    refine (Cslib.Probability.PMF.pi_abs_sum_div_sub_sum_mul_ge_le (m := T) q
+    refine (Cslib.Probability.PMF.pi_abs_sum_div_sub_sum_mul_ge_le (m := T) hT q
       (fun i => g i x) (fun i => hg i x) hη.le).trans_eq ?_
     congr 3
     ring
@@ -1039,7 +1028,7 @@ private theorem exists_sparse_linearSum_of_hoeffding {q : ℝ≥0∞} (hq1 : 1 �
     ring
   obtain ⟨idx, hidx⟩ := exists_hoeffding_sample (fun g : F => g.val)
     (fun g x => hFbdd g.val g.property x) μ (fun g => div_nonneg (hw0 g) hWpos.le) hμ1
-    (half_pos hε) hprob'
+    hBpos (half_pos hε) hprob'
   let S : X → ℝ := fun x => (W / B) * ∑ t : Fin B, (idx t).val x
   have hdiff (x : X) : |S x - C x| ≤ ε * W / 2 := by
     have hCmean : C x = W * ∑ g : F, μ g * g.val x := by

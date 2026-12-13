@@ -19,8 +19,8 @@ import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PacketTerms
 # Tests for native tensor-network evaluators, child cursors, and recovery
 
 Concrete checks, boundary cases (cursor termination, out-of-range ports, zero exponents, vanishing
-column bits), and `enc_structure` word-preservation guards (`encState`, `Terms.encNode`,
-`encPacketDesc`).
+column bits), and `enc_structure` word-preservation guards (`encState`, `encStepInput`, `encAcc`,
+`encChildInput`, `Terms.encNode`, `encPacketDesc`).
 -/
 
 set_option linter.privateModule false
@@ -29,7 +29,7 @@ namespace CslibFrontierTests.Computability.Circuit.Frontier.TensorNetworkNative
 
 open Cslib Cslib.Circuits.Frontier
 
-/-! ### Child cursor and `encState` guard -/
+/-! ### Child cursor and `encState` / `encStepInput` / `encAcc` guards -/
 
 private def ws (t : ℕ) : List ℕ := if t = 0 then [1] else [1, 2]
 private def ps (_ : ℕ) : ℕ := 2
@@ -45,7 +45,7 @@ example : ChildCursor.cursorStart ws = ⟨0, 0, [0], 0⟩ ∧
     ChildCursor.cursorNext ws ps 2 1 2 ⟨0, 0, [1], 1⟩ = some ⟨1, 0, [0, 0], 0⟩ ∧
     ChildCursor.cursorNext ws ps 2 1 2 ⟨1, 0, [1, 0], 1⟩ = none ∧
     ChildCursor.runAcc ws ps 2 (· * ·) (· + ·) 1 0 cursorVal
-      (ChildCursor.cursorList ws ps 2 1 2) (1, 0, []) = (1, 0, [8, 18]) := by
+      (ChildCursor.cursorList ws ps 2 1 2) ⟨1, 0, []⟩ = ⟨1, 0, [8, 18]⟩ := by
   decide +kernel
 
 -- `encState` agrees bit-for-bit with the former right-nested tuple encoding.
@@ -58,13 +58,46 @@ example (s : ChildCursor.State) :
             Turing.MultiTapeTM.encUnary))
         (s.node, s.point, s.exps, s.group) := rfl
 
-/-! ### Child numbering and native child construction -/
+-- `encStepInput` agrees bit-for-bit with the former left-grouped tuple encoding.
+example (x : ChildCursor.StepInput) :
+    ChildCursor.encStepInput x =
+      Turing.MultiTapeTM.encProd
+        (Turing.MultiTapeTM.encProd
+          (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+            (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary))
+          (Turing.MultiTapeTM.encProd (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat)
+            (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encUnary)))
+        ChildCursor.encState
+        (((x.params.counts.numNodes, x.params.counts.numPoints, x.params.counts.numGroups),
+          (x.params.nodeData.weights, x.params.nodeData.budget, x.params.nodeData.nextLen)),
+          x.state) := rfl
+
+-- `encAcc` agrees bit-for-bit with the former right-nested tuple encoding.
+example {S : Type} (encS : S ↪ List Bool) (acc : ChildCursor.Acc S) :
+    ChildCursor.encAcc encS acc =
+      Turing.MultiTapeTM.encProd encS
+        (Turing.MultiTapeTM.encProd encS (Turing.MultiTapeTM.encList encS))
+        (acc.prod, acc.sum, acc.stored) := rfl
+
+/-! ### Child numbering, `encChildInput` guard, and native child construction -/
 
 example : ChildNumbering.childEdgeList [0, 1, 0, 1] 0 [(0, 2), (0, 3), (1, 2), (1, 3)]
       [0, 0, 1, 1] = [(0, 2), (0, 2), (1, 2), (1, 3)] ∧
     (List.range 4).map (ChildNumbering.childPorts [(0, 2), (0, 2), (1, 2), (1, 3)]) =
       [[0, 1], [2, 3], [0, 1, 2], [3]] := by
   decide +kernel
+
+-- `encChildInput` agrees bit-for-bit with the former left-grouped tuple encoding.
+example (x : ChildNumbering.ChildInput) :
+    ChildNumbering.encChildInput x =
+      Turing.MultiTapeTM.encProd
+        (Turing.MultiTapeTM.encProd
+          (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) Turing.MultiTapeTM.encNat)
+        (Turing.MultiTapeTM.encProd
+          (Turing.MultiTapeTM.encList
+            (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat))
+          (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat))
+        ((x.selection.groups, x.selection.group), (x.parent.edges, x.parent.packets)) := rfl
 
 private def onesTable (n : ℕ) : VertexDesc (List ℕ) := .inl (List.replicate n 1)
 

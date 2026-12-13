@@ -104,6 +104,27 @@ theorem and_not_runsInTime_zero (P : BranchingProgram (Fin 2) Bool)
     simp
   simpa using le_of_eq (hr1 hab).symm
 
+/-- Concrete evaluation of `Matrix.zmodChar` at composite modulus `p = 4` (`[NeZero 4]`):
+`zmodChar 4 1 = I`, `zmodChar 4 2 = -1`, and zero-divisor character orthogonality at `c = 2`. -/
+theorem zmodChar_four_check :
+    Matrix.zmodChar 4 1 = Complex.I ∧
+      Matrix.zmodChar 4 2 = -1 ∧
+      ∑ a : ZMod 4, Matrix.zmodChar 4 (a * 2) = 0 := by
+  refine ⟨?_, ?_, ?_⟩
+  · rw [Matrix.zmodChar_eq_exp]
+    conv_rhs => rw [← Complex.exp_pi_div_two_mul_I]
+    congr 1
+    rw [show (1 : ZMod 4).val = 1 from rfl]
+    push_cast
+    ring
+  · rw [Matrix.zmodChar_eq_exp, ← Complex.exp_pi_mul_I]
+    congr 1
+    rw [show (2 : ZMod 4).val = 2 from rfl]
+    push_cast
+    ring
+  · rw [Matrix.sum_zmodChar]
+    exact ite_eq_right fun h => absurd h (by decide)
+
 end CslibFrontierTests.Computability.BranchingProgram.TimeSpace
 
 namespace CslibFrontierTests.Computability.BranchingProgram.TimeSpaceBNS
@@ -192,7 +213,7 @@ no width-1 oblivious branching program of length `16` computes `labeledGIPSlice 
 theorem bns_obliviousBP_rules_out_width_one (P : ObliviousBP (Fin 64) Bool 1 16) :
     ¬ ∀ x : Cslib.BitString 64, P.eval x = labeledGIPSlice 64 x := by
   intro hP
-  have h := bns_obliviousBP_timeSpace_tradeoff (by decide) P hP (by decide)
+  have h := bns_obliviousBP_timeSpace_tradeoff (by decide) P hP (by decide) (by decide)
   have hbw : labeledGIPBitWidth 64 = 7 := by decide
   simp only [hbw, Nat.clog_one_right, mul_zero] at h
   norm_num at h
@@ -204,7 +225,7 @@ theorem bns_branchingProgram_rules_out_size_one (P : BranchingProgram (Fin 64) B
     (hsize : P.size = 1) (hrun : P.RunsInTime 16) (hobl : P.IsOblivious 16) :
     ¬ ∀ x : Cslib.BitString 64, P.eval x = labeledGIPSlice 64 x := by
   intro hP
-  have h := bns_branchingProgram_timeSpace_tradeoff P hrun hobl hP (by decide)
+  have h := bns_branchingProgram_timeSpace_tradeoff P hrun hobl hP (by decide) (by decide)
   have hbw : labeledGIPBitWidth 64 = 7 := by decide
   simp only [hbw, hsize, Nat.clog_one_right, mul_zero] at h
   norm_num at h
@@ -216,9 +237,18 @@ theorem bns_randomizedObliviousBP_rules_out_width_one
     (R : RandomizedObliviousBP (Fin 2048) Bool 1 512) :
     ¬ R.Solves (1 / 3) (labeledGIPSlice 2048) := by
   intro hR
-  have h := bns_randomizedObliviousBP_timeSpace_tradeoff (by decide) R hR (by decide)
+  have h := bns_randomizedObliviousBP_timeSpace_tradeoff (by decide) R hR (by decide) (by decide)
   have hbw : labeledGIPBitWidth 2048 = 12 := by decide
   simp only [hbw, Nat.clog_one_right, mul_zero] at h
   norm_num at h
+
+/-- Sharp header-fit threshold: at `n = 18` (`T = 0`), `8 * d ≤ n / 2` passes while
+`2 * labeledGIPBitWidth 18 = 10 > 9 = 18 - 18 / 2` fails `hfit_bw`; at `n = 19`, both hold. -/
+example :
+    8 * max 1 (2 * 0 / (18 / 2)) ≤ 18 / 2 ∧
+    ¬ (2 * labeledGIPBitWidth 18 ≤ 18 - 18 / 2) ∧
+    8 * max 1 (2 * 0 / (19 / 2)) ≤ 19 / 2 ∧
+    2 * labeledGIPBitWidth 19 ≤ 19 - 19 / 2 := by
+  decide
 
 end CslibFrontierTests.Computability.BranchingProgram.TimeSpaceBNS

@@ -41,6 +41,8 @@ state.
 * `Cslib.Crypto.Protocols.UC.padProtocol_polyBounded`,
   `Cslib.Crypto.Protocols.UC.padSim_polyBounded`: polynomial call bounds for `padProtocol` and
   `padSim`.
+* `Cslib.Crypto.Protocols.UC.padSimWith_isBounded`: the call bound of the simulator at a single
+  security parameter, for samplers that need not be polynomial.
 -/
 
 @[expose] public section
@@ -587,28 +589,26 @@ private theorem isQueryBounded_padFetch (b : Bool) : (padFetch b).IsQueryBounded
       (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
   · exact OracleComp.IsCostBounded.pure _ _
 
-private theorem padSimWith_polyBounded (P : PadScheme) (gen : ℕ → ProbComp (List Bool))
-    (p : Polynomial ℕ) (hgen : ∀ κ, (gen κ).IsQueryBounded (p.eval κ)) :
-    (padSimWith P gen).PolyBounded (p + 6) := by
-  intro κ C
-  refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
-  rcases q with x | ⟨⟩ | ⟨j, a⟩
+/-- Library infrastructure (no cited result): pointwise call budget for `padSimWith P gen`. At a
+single `κ` where `gen κ` makes at most `q` calls (`q` need not be polynomial in `κ`), every
+activation of `padSimWith P gen κ C` makes at most `q + 6` calls. -/
+theorem padSimWith_isBounded (P : PadScheme) (gen : ℕ → ProbComp (List Bool)) {κ q : ℕ}
+    (hgen : (gen κ).IsQueryBounded q) (C : Finset (Fin 2)) :
+    (padSimWith P gen κ C).IsBounded (q + 6) := by
+  refine ⟨OracleComp.IsCostBounded.pure _ _, fun req s => ?_⟩
+  rcases req with x | ⟨⟩ | ⟨j, a⟩
   · exact OracleComp.IsCostBounded.pure _ _
   · exact OracleComp.IsCostBounded.pure _ _
-  · have hb : 1 + (2 + (p.eval κ + (0 + (3 + 0)))) ≤ (p + 6).eval κ := by
-      have h6 : (p + 6).eval κ = p.eval κ + 6 := by
-        simp only [Polynomial.eval_add, Polynomial.eval_ofNat]
-      omega
-    refine OracleComp.IsCostBounded.mono ?_ hb
+  · refine OracleComp.IsCostBounded.mono ?_ (show 1 + (2 + (q + (0 + (3 + 0)))) ≤ q + 6 by omega)
     refine Eq.mpr (congrArg (fun m => OracleComp.IsCostBounded (fun _ => 1) m
-      (1 + (2 + (p.eval κ + (0 + (3 + 0))))))
+      (1 + (2 + (q + (0 + (3 + 0))))))
       (padSimWith_handle_net (P := P) (gen := gen) (κ := κ) (C := C) j a s)) ?_
     refine ((OracleComp.isCostBounded_map_iff _ _ _).mpr
       (OracleComp.IsCostBounded.query _)).bind fun st => ?_
     refine (isQueryBounded_padFetch _).bind fun got => ?_
     refine (Machine.isQueryBounded_sample ?_).bind fun c => ?_
     · split_ifs
-      · exact hgen κ
+      · exact hgen
       · exact OracleComp.IsCostBounded.pure _ _
     refine (Machine.isQueryBounded_sample ?_).bind fun y => ?_
     · rw [PadSimState.stepSub_eq_pure]
@@ -621,6 +621,8 @@ private theorem padSimWith_polyBounded (P : PadScheme) (gen : ℕ → ProbComp (
 the ciphertext sampler of the pad is. -/
 theorem padSim_polyBounded (P : PadScheme) (p : Polynomial ℕ)
     (hct : ∀ κ, (P.ctGen κ).IsQueryBounded (p.eval κ)) : (padSim P).PolyBounded (p + 6) :=
-  padSimWith_polyBounded P P.ctGen p hct
+  fun κ C => by
+    simpa only [Polynomial.eval_add, Polynomial.eval_ofNat] using
+      padSimWith_isBounded P P.ctGen (hct κ) C
 
 end Cslib.Crypto.Protocols.UC

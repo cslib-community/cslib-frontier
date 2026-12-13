@@ -101,7 +101,9 @@ theorem rowNormPow_relative_coarse_le (hs : s ≠ 0) (hN : 0 < N) (hu : 0 < u) {
   calc _ ≤ _ := hpoint
     _ ≤ (2 * (3 * K₀ + 3) ^ (s - 1) * (s : ℝ) ^ s) *
         ((2 ^ (s - 1) * (s : ℝ) ^ s) * c * rootDistPow s N u X Y H H') :=
-      mul_le_mul_of_nonneg_left (rootDistPow_conditionalTableMean_mul_le hs hN hu hc hH hH')
+      mul_le_mul_of_nonneg_left
+        (rootDistPow_conditionalTableMean_mul_le hs hN hu hc
+          (fun σ x y _ => hH σ x y) (fun σ x y _ => hH' σ x y))
         (by positivity)
     _ = _ := by ring
 

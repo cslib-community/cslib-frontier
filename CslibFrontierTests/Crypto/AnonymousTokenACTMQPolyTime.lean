@@ -6,14 +6,10 @@ Authors: Samuel Schlesinger, Karn Seth
 
 module
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQPolyTime
-import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
@@ -438,28 +434,11 @@ example :
             (intWordOps.embedWord paramWord note) r)
           Conservation.creditNoteDecoder
           (intWordOps.actNoteForgerWord idSigBound echoSigScheme honestIssueAdversary)
-            p.1 p.2) := by
-  have h2 := ComputableInPolyTime.snd encUnary
-    (encProd encBits (encProd Conservation.encCreditNote encBits))
-  have hembed :
-      ComputableInPolyTime
-        (fun p : ℕ × List Bool × Credit.Note (List Bool) (List Bool) × List Bool =>
-          intWordOps.embedWord p.2.1 p.2.2.1)
-        (encProd encUnary (encProd encBits (encProd Conservation.encCreditNote encBits)))
-        encBits :=
-    (intWordOps.embedWord_polyTime.comp (h2.fst'.prod h2.snd'.fst')).of_enc_eq fun p => by
-      dsimp only [Function.comp_def]
-  have htargetPoly : ComputableInPolyTime
-      (fun p : ℕ × List Bool × Credit.Note (List Bool) (List Bool) × List Bool =>
-        intWordOps.targetWord p.2.1 (intWordOps.embedWord p.2.1 p.2.2.1) p.2.2.2)
-      (encTargetArgsOf Conservation.encCreditNote) encBits :=
-    (intWordOps.targetWord_polyTime.comp (h2.fst'.prod (hembed.prod h2.snd'.snd'))).of_enc_eq
-      fun p => by
-        dsimp only [Function.comp_def]
-  exact isPPTOn_gCollisionFinderWord computableInPolyTime_unitParamEnc echoSigScheme
+            p.1 p.2) :=
+  isPPTOn_gCollisionFinderWord computableInPolyTime_unitParamEnc echoSigScheme
     (targetWord := fun _ paramWord note r =>
       intWordOps.targetWord paramWord (intWordOps.embedWord paramWord note) r)
-    htargetPoly Conservation.creditNoteDecoder
+    intWordOps.noteTargetWord_polyTime Conservation.creditNoteDecoder
     (intWordOps.isOraclePPTOn_actNoteForgerWord computableInPolyTime_idSigBound echoSigScheme
       isOraclePPT_honestIssueAdversary).isOraclePPT
 

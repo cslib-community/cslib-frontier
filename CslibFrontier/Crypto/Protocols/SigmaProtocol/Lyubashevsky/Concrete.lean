@@ -133,7 +133,7 @@ private theorem accepts_zero_false (n m k q γ β : ℕ) (hβ : β ≤ γ)
   have hsub : (0 : ℤ) ≤ ((γ - β : ℕ) : ℤ) := by
     rw [Int.ofNat_sub hβ]
     exact sub_nonneg.mpr (Nat.cast_le.mpr hβ)
-  refine ⟨mem_intBox.mpr fun _ => by simpa only [Pi.zero_apply, abs_zero] using hsub, ?_⟩
+  refine ⟨hβ, mem_intBox.mpr fun _ => by simpa only [Pi.zero_apply, abs_zero] using hsub, ?_⟩
   have hchal :
       (Int.cast ∘ lyubashevskyChallenge (fun _ : Fin k => false) : Fin k → ZMod q) = 0 := by
     funext i

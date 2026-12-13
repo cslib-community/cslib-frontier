@@ -126,13 +126,6 @@ attribute [local fun_prop] Descending.budget_diffIndex Descending.budget_getD_di
   Descending.budget_lookup Descending.budget_erase
 
 @[local fun_prop]
-private theorem budget_bitsCons {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {b : α → Bool} {l : α → List Bool} (hb : ComputableInSpace b encIn encBool Bs)
-    (hl : ComputableInSpace l encIn encBits Bs) :
-    ComputableInSpace (fun x => b x :: l x) encIn encBits Bs :=
-  (budget_bitsAppend (hb.of_enc_eq fun _ => rfl) hl).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
 private theorem budget_bitsBne {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {u v : α → List Bool} (hu : ComputableInSpace u encIn encBits Bs)
     (hv : ComputableInSpace v encIn encBits Bs) :
@@ -204,14 +197,17 @@ theorem blackPebblable_descending_hpvPebbleBudget {d N : ℕ} (hd1 : 1 ≤ d) (h
     {child : ℕ → Fin d → ℕ} (hchild : ∀ i, 0 < i → ∀ a, child i a < i) (v : Fin N) :
     BlackPebblable (Descending.graph child) (hpvPebbleBudget d N) v := by
   have hG := Descending.wellFounded_graph (N := N) child hchild
-  have hreal := blackPebblingPrice_hopcroftPaulValiant hG hd1 (Descending.ncard_graph_adj_le child)
-    (by simpa only [Fintype.card_fin] using hN) v
+  have ⟨hfin, hreal⟩ := blackPebblingPrice_hopcroftPaulValiant hG hd1
+    (Descending.ncard_graph_adj_le child) (by simpa only [Fintype.card_fin] using hN) v
   rw [Fintype.card_fin] at hreal
-  have hcap : blackPebblingPrice (Descending.graph child) v ≤ N := by
+  have hcap_enat : blackPebblingPrice (Descending.graph child) v ≤ N := by
     simpa only [Fintype.card_fin] using blackPebblingPrice_le_fintypeCard hG v
+  have hcap : (blackPebblingPrice (Descending.graph child) v).toNat ≤ N :=
+    ENat.toNat_le_of_le_natCast hcap_enat
   have hlog_pos : 1 ≤ Nat.log2 N := by
     have := Nat.lt_size.mpr (by omega : 2 ^ 1 ≤ N)
-    rw [Nat.log2_eq_size_sub_one]; omega
+    rw [Nat.log2_eq_size_sub_one]
+    omega
   have hlog_le : (Nat.log2 N : ℝ) ≤ Real.logb 2 (N : ℝ) := by
     rw [Real.le_logb_iff_rpow_le (by norm_num) (by exact_mod_cast (by omega : 0 < N)),
       Real.rpow_natCast]
@@ -219,15 +215,14 @@ theorem blackPebblable_descending_hpvPebbleBudget {d N : ℕ} (hd1 : 1 ≤ d) (h
   have hlog_rpos : (0 : ℝ) < Nat.log2 N := by exact_mod_cast hlog_pos
   have hdiv_le := div_le_div_of_nonneg_left (a := ((d * (2 * d + 10) * N : ℕ) : ℝ))
     (by exact_mod_cast Nat.zero_le _) hlog_rpos hlog_le
-  have hmul_real : ((blackPebblingPrice (Descending.graph child) v * Nat.log2 N : ℕ) : ℝ) ≤
+  have hmul_real : (((blackPebblingPrice (Descending.graph child) v).toNat * Nat.log2 N : ℕ) : ℝ) ≤
       ((d * (2 * d + 10) * N : ℕ) : ℝ) := by
     push_cast at hdiv_le ⊢
     exact (le_div_iff₀ hlog_rpos).mp (hreal.trans hdiv_le)
-  have hnat_div : blackPebblingPrice (Descending.graph child) v ≤
+  have hnat_div : (blackPebblingPrice (Descending.graph child) v).toNat ≤
       d * (2 * d + 10) * N / Nat.log2 N :=
     (Nat.le_div_iff_mul_le hlog_pos).mpr (Nat.cast_le.mp hmul_real)
-  exact (blackPebblable_blackPebblingPrice (blackPebblable_fintypeCard hG v)).mono
-    (le_min hcap hnat_div)
+  exact (blackPebblable_blackPebblingPrice hfin).mono (le_min hcap hnat_div)
 
 /-! ### Generic Hopcroft–Paul–Valiant evaluator for descending DAGs -/
 
@@ -1594,6 +1589,7 @@ private theorem hpvResume_inSpace {k s : ℕ} {Q : Type} [Finite Q] (M : MultiTa
   have _ := QueryReplay.CheckedGate.machine_finish_inSpace M e
   space [hpvResume]
 
+open scoped RootDecision in
 /-- Hopcroft–Paul–Valiant `ScheduleSearch.Evaluator` replaying block intervals along a Savitch
 pebbling walk over checked replay gates on the read-only input. -/
 noncomputable def hpvEvaluator {k s : ℕ} {Q : Type} [Finite Q]
@@ -1605,7 +1601,7 @@ noncomputable def hpvEvaluator {k s : ℕ} {Q : Type} [Finite Q]
   start := fun a => .inl (hpvStartState a)
   outcome := fun (a, st) =>
     Sum.elim
-      (fun st0 => RootDecision.classify k e (a.blockWidth, (st0.mem.tbl.lookup a.horizon).getD []))
+      (fun st0 => RootDecision.classify k e ⟨a.blockWidth, (st0.mem.tbl.lookup a.horizon).getD []⟩)
       (fun _ => none) st
   machine_query_inSpace := QueryMachine.withCalls_query_inSpace (hpvCaller M e)
     (QueryReplay.CheckedGate.machine M e) (hpvRequest e) (hpvResume M e) encHpv
@@ -1683,10 +1679,10 @@ private theorem context_length_le {k σ n q : ℕ} (hnq : n ≤ q) :
       8 * Nat.log2 (q + 1) + 28 * (k + 1) + 32 := by
   have hsz_pos : (encNat (ScheduleRead.origin k 0 (σ, n)).1).length ≤ Nat.log2 (q + 1) + 1 :=
     length_encNat_le_log2
-      (((ScheduleRead.iterate_snd_le k 0 2 σ n).trans hnq).trans (Nat.le_succ q))
+      (((ScheduleRead.iterate_count_le k 0 2 σ n).trans hnq).trans (Nat.le_succ q))
   have hsz_neg : (encNat (ScheduleRead.origin k 0 (σ, n)).2).length ≤ Nat.log2 (q + 1) + 1 :=
     length_encNat_le_log2
-      (((ScheduleRead.iterate_snd_le k 0 0 σ n).trans hnq).trans (Nat.le_succ q))
+      (((ScheduleRead.iterate_count_le k 0 0 σ n).trans hnq).trans (Nat.le_succ q))
   have hrow : (encPi (encFinite SignType) (ScheduleRead.fullrow k (σ, n))).length ≤
       7 * (k + 1) := by
     have hl := length_encPi_le (encFinite SignType) (ScheduleRead.fullrow k (σ, n))

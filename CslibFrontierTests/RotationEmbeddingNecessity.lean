@@ -182,8 +182,8 @@ example : ∃ D : PolygonalDrawing (subdivisionGraph input), D.IsEmbedding ∧
 
 example : ¬MoveEquations (frame input) (fun _ _ => false) := by
   intro h
-  have hrow := h ((((3, 1), false) : Segment), 2) (by decide)
-    ((((0, 2), false) : Segment), 0) (by decide) (by decide) (by decide)
+  have hrow := h (⟨(3, 1), false⟩, 2) (by decide)
+    (⟨(0, 2), false⟩, 0) (by decide) (by decide) (by decide)
   change (false : Bool) = true at hrow
   cases hrow
 

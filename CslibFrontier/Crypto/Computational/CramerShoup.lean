@@ -1088,7 +1088,7 @@ private theorem advantage_four_le_eight (g₁ g₂ g₃ g₄ : Game) {n : ℕ}
 private theorem eval_run_interpret_map_bind
     {α β γ State : Type}
     (oracle : Unit × List Bool → StateT State ProbComp (List Bool))
-    (f : α → β) (oa : WordOracleComp Unit α) (s : State)
+    (f : α → β) (oa : FunctionOracleComp Unit α) (s : State)
     (k : β × State → PMF γ) :
     (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m)) oracle)
