@@ -10,18 +10,15 @@ module
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.BBS04GroupSig
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
-public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import Mathlib.Algebra.Polynomial.Div
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Tactic.Linarith
 
 /-!
 # BBS04 Short Group Signatures: ROM CPA-Full-Anonymity and `q`-SDH Algebra
@@ -29,8 +26,8 @@ import Mathlib.Tactic.Linarith
 Fixed-group typed random-oracle model (ROM) security reduction for CPA-full-anonymity (step toward
 Theorem 5.2 and §3.2.1 of Boneh, Boyen, and Shacham [BonehBoyenShacham2004], CRYPTO 2004, LNCS
 3152, pp. 41–55; section, lemma, and page locators follow `groupsigs.pdf`, 19 pp.) together with
-the fixed-group `k`-SDH game and polynomial embedding/extraction core ([BonehBoyenShacham2004],
-§5.1, pp. 11–12) toward Theorem 5.3, stacked on `CslibFrontier.Crypto.Protocols.BBS04GroupSig`.
+the fixed-group `k`-SDH polynomial embedding/extraction core ([BonehBoyenShacham2004], §5.1,
+pp. 11–12) toward Theorem 5.3, stacked on `CslibFrontier.Crypto.Protocols.BBS04GroupSig`.
 
 ## Scope
 
@@ -53,12 +50,12 @@ machinery proved in Section 3 and is left as open work.
    keys `gsk`), `advantage_cpaAnonGame_le_linEnc` and `advantage_cpaAnonGame_le_dlin` bound the
    anonymity advantage by Linear encryption / DLIN plus the explicit challenge-programming
    collision term `2 * q₁ / q ^ 4`.
-4. **`k`-SDH polynomial embedding and extraction (§3.1 & §5.1, pp. 3, 11–12):** fixed-group
-   `sdhGame`, degree-lifting `sdhLiftDeg`, exponent evaluation `evalPowers_sdhPowers`, unified
-   blinded product `bbPoly` over arbitrary subsets `S : Finset (Fin n)` with `S.card + 1 ≤ k`,
-   setup correctness `bbSetup_sdhPowers`, and fresh-SDH extraction soundness `bbExtractSDH_sound`
-   (formalizing the polynomial reduction invoked in [BonehBoyenShacham2004], §5.1, pp. 11–12,
-   attributed there to [BonehBoyen2004]).
+4. **`k`-SDH polynomial embedding and extraction (§3.1 & §5.1, pp. 3, 11–12):** power table
+   `sdhPowers`, exponent evaluation `evalPowers_sdhPowers`, unified blinded product `bbPoly` over
+   arbitrary subsets `S : Finset (Fin n)` with `S.card + 1 ≤ k`, setup correctness
+   `bbSetup_sdhPowers`, and fresh-SDH extraction soundness `bbExtractSDH_sound` (formalizing the
+   polynomial reduction invoked in [BonehBoyenShacham2004], §5.1, pp. 11–12, attributed there to
+   [BonehBoyen2004]).
 
 ## Main definitions
 
@@ -86,13 +83,11 @@ machinery proved in Section 3 and is left as open work.
   `Cslib.Crypto.Protocols.BBS04GroupSig.cpaAnonToDLIN`: ROM CPA-full-anonymity game and explicit
   reductions to Linear encryption and DLIN.
 * `Cslib.Crypto.Protocols.BBS04GroupSig.sdhPowers`,
-  `Cslib.Crypto.Protocols.BBS04GroupSig.sdhGame`,
-  `Cslib.Crypto.Protocols.BBS04GroupSig.sdhLiftDeg`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.evalPowers`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.bbPoly`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.BBSetupData`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.bbSetup`,
-  `Cslib.Crypto.Protocols.BBS04GroupSig.bbExtractSDH`: fixed-group `k`-SDH game and polynomial
+  `Cslib.Crypto.Protocols.BBS04GroupSig.bbExtractSDH`: fixed-group `k`-SDH polynomial
   embedding/extraction core.
 
 ## Main results
@@ -106,8 +101,7 @@ machinery proved in Section 3 and is left as open work.
 * `Cslib.Crypto.Protocols.BBS04GroupSig.advantage_cpaAnonGame_le_linEnc`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.advantage_cpaAnonGame_le_dlin`: fixed-group typed ROM
   CPA-full-anonymity bounds via Linear encryption and DLIN (step toward Theorem 5.2).
-* `Cslib.Crypto.Protocols.BBS04GroupSig.sdhGame_sdhLiftDeg_eq`,
-  `Cslib.Crypto.Protocols.BBS04GroupSig.evalPowers_sdhPowers`,
+* `Cslib.Crypto.Protocols.BBS04GroupSig.evalPowers_sdhPowers`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.natDegree_bbPoly_le`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.natDegree_X_mul_bbPoly_le`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.eval_bbPoly`,
@@ -564,57 +558,22 @@ private theorem closeTo_single_challenge_overwrite (gpk : GroupPublicKey G₁ G�
           (GroupSignature.mk ct c (coins.r + c • proverWitness sk coins.α coins.β),
             (⟨m, ct, R⟩, c) :: cache))
       ((cache.length : ℝ≥0∞) * ((q : ℝ≥0∞) ^ 4)⁻¹) := by
-  intro E
-  rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
-  let hit : Set (SignPreCoins q) :=
-    {coins | (cache.lookup (signHashPoint gpk sk.A m coins)).isSome}
-  let mkSig (coins : SignPreCoins q) (c : ZMod q) : GroupSignature G₁ q :=
-    ⟨linEncrypt gpk sk.A coins.α coins.β, c, coins.r + c • proverWitness sk coins.α coins.β⟩
-  have hpoint : ∀ coins : SignPreCoins q,
-      ((ROMSignature.oracle (ZMod q) (signHashPoint gpk sk.A m coins) cache).map
-          fun p => (mkSig coins p.1, p.2)).toOuterMeasure E ≤
-        ((PMF.uniformOfFintype (ZMod q)).map fun c =>
-          (mkSig coins c, (signHashPoint gpk sk.A m coins, c) :: cache)).toOuterMeasure E +
-          hit.indicator 1 coins := by
-    intro coins
-    by_cases hh : coins ∈ hit
-    · rw [Set.indicator_of_mem hh, Pi.one_apply]
-      exact (PMF.toOuterMeasure_le_one _ E).trans le_add_self
-    · rw [Set.indicator_of_notMem hh, add_zero]
-      have hnone : cache.lookup (signHashPoint gpk sk.A m coins) = none := by
-        cases hl : cache.lookup (signHashPoint gpk sk.A m coins) with
-        | none => rfl
-        | some _ =>
-          exact absurd (by
-            change (cache.lookup (signHashPoint gpk sk.A m coins)).isSome = true
-            rw [hl]
-            rfl) hh
-      rw [ROMSignature.oracle, memoize_of_none _ _ _ hnone]
-      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
-      rw [← PMF.bind_pure_comp]
-      exact le_rfl
-  have hhit_le : (PMF.uniformOfFintype (SignPreCoins q)).toOuterMeasure hit ≤
-      (cache.length : ℝ≥0∞) * ((q : ℝ≥0∞) ^ 4)⁻¹ := by
-    have hsub : hit ⊆ {coins | ∃ e ∈ cache, e.1 = signHashPoint gpk sk.A m coins} := fun _ hc => by
-      obtain ⟨e, he, hbeq⟩ := List.lookup_isSome_iff.mp hc
-      exact ⟨e, he, (eq_of_beq hbeq).symm⟩
-    exact ((PMF.uniformOfFintype (SignPreCoins q)).toOuterMeasure.mono hsub).trans
-      (RandomOracle.toOuterMeasure_exists_mem_fst_eq_le
-        (map_signHashPoint_apply_le gpk hu hv sk.A m) cache)
-  calc ∑' coins, (PMF.uniformOfFintype (SignPreCoins q)) coins *
-        ((ROMSignature.oracle (ZMod q) (signHashPoint gpk sk.A m coins) cache).map
-          fun p => (mkSig coins p.1, p.2)).toOuterMeasure E
-      ≤ ∑' coins, (PMF.uniformOfFintype (SignPreCoins q)) coins *
-          (((PMF.uniformOfFintype (ZMod q)).map fun c =>
-            (mkSig coins c, (signHashPoint gpk sk.A m coins, c) :: cache)).toOuterMeasure E +
-            hit.indicator 1 coins) :=
-        tsum_le_tsum fun coins => mul_le_mul_of_nonneg_left (hpoint coins) zero_le
-    _ = (∑' coins, (PMF.uniformOfFintype (SignPreCoins q)) coins *
-          ((PMF.uniformOfFintype (ZMod q)).map fun c =>
-            (mkSig coins c, (signHashPoint gpk sk.A m coins, c) :: cache)).toOuterMeasure E) +
-        (PMF.uniformOfFintype (SignPreCoins q)).toOuterMeasure hit := by
-        simp_rw [mul_add, tsum_add, PMF.toOuterMeasure_eq_tsum_mul_indicator]
-    _ ≤ _ + (cache.length : ℝ≥0∞) * ((q : ℝ≥0∞) ^ 4)⁻¹ := add_le_add le_rfl hhit_le
+  let finish : Unit → SignPreCoins q → ZMod q → Unit → GroupSignature G₁ q × Unit :=
+    fun _ coins c _ =>
+      (⟨linEncrypt gpk sk.A coins.α coins.β, c,
+        coins.r + c • proverWitness sk coins.α coins.β⟩, ())
+  have h := (RandomOracle.closeTo_run_lazyProgramHandler_overwriteProgramHandler_choose_two
+    (PMF.uniformOfFintype (ZMod q)) (fun _ : Unit => true) (fun _ h _ => nomatch h)
+    (fun _ => PMF.uniformOfFintype (SignPreCoins q))
+    (fun _ => signHashPoint gpk sk.A m) finish
+    (fun _ _ => map_signHashPoint_apply_le gpk hu hv sk.A m)
+    (program := OracleComp.query (spec := (fun _ : Unit => GroupSignature G₁ q) ⊕ₒ
+      fun _ : HashQuery G₁ GT Msg => ZMod q) (.inl ()))
+    (IsCostBounded.query (Sum.inl ())) (IsCostBounded.query (Sum.inl ()))
+    cache ()).map (Prod.map id Prod.fst)
+  simpa [RandomOracle.lazyProgramHandler, RandomOracle.overwriteProgramHandler,
+    ROMSignature.oracle, signHashPoint, finish, StateT.run, Prod.map, pmf_norm,
+    ← PMF.bind_pure_comp, Function.comp_def] using h
 
 omit [Fintype G₁] [Nonempty G₁] [DecidableEq G₁] [DecidableEq GT] [DecidableEq Msg] in
 /-- Exact special-HVZK identity for a single overwritten BBS04 signing step: for any SDH pair `sk`,
@@ -635,44 +594,10 @@ private theorem single_overwrite_eq_simulate (gpk : GroupPublicKey G₁ G₂ GT 
         (PMF.uniformOfFintype (ZMod q)).bind fun c =>
           (PMF.uniformOfFintype (Fin 5 → ZMod q)).map fun s =>
             (GroupSignature.mk ct c s, (⟨m, ct, rederiveCommit gpk ct c s⟩, c) :: cache)) := by
-  have hsplit : (PMF.uniformOfFintype (SignPreCoins q)) =
-      (PMF.uniformOfFintype (ZMod q)).bind fun α =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun β =>
-          (PMF.uniformOfFintype (Fin 5 → ZMod q)).map fun r => SignPreCoins.mk α β r := by
-    ext ⟨α₀, β₀, r₀⟩
-    have hcard : (Fintype.card (SignPreCoins q) : ℝ≥0∞) =
-        (Fintype.card (ZMod q) : ℝ≥0∞) *
-          ((Fintype.card (ZMod q) : ℝ≥0∞) * (Fintype.card (Fin 5 → ZMod q) : ℝ≥0∞)) := by
-      exact_mod_cast (Fintype.card_congr (signPreCoinsEquiv q)).trans
-        (by rw [Fintype.card_prod, Fintype.card_prod])
-    rw [PMF.uniformOfFintype_apply, hcard]
-    simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype]
-    rw [Finset.sum_eq_single α₀
-      (fun α _ hα => by
-        refine mul_eq_zero_of_right _ (Finset.sum_eq_zero fun β _ =>
-          mul_eq_zero_of_right _ (Finset.sum_eq_zero fun r _ => ?_))
-        have hne : ¬ SignPreCoins.mk α₀ β₀ r₀ = SignPreCoins.mk α β r := fun h =>
-          hα (congrArg SignPreCoins.α h).symm
-        simp [hne])
-      (fun h => absurd (Finset.mem_univ _) h)]
-    rw [Finset.sum_eq_single β₀
-      (fun β _ hβ => by
-        refine mul_eq_zero_of_right _ (Finset.sum_eq_zero fun r _ => ?_)
-        have hne : ¬ SignPreCoins.mk α₀ β₀ r₀ = SignPreCoins.mk α₀ β r := fun h =>
-          hβ (congrArg SignPreCoins.β h).symm
-        simp [hne])
-      (fun h => absurd (Finset.mem_univ _) h)]
-    rw [Finset.sum_eq_single r₀
-      (fun r _ hr => by
-        have hne : ¬ SignPreCoins.mk α₀ β₀ r₀ = SignPreCoins.mk α₀ β₀ r := fun h =>
-          hr (congrArg SignPreCoins.r h).symm
-        simp [hne])
-      (fun h => absurd (Finset.mem_univ _) h)]
-    have hq0 : (Fintype.card (ZMod q) : ℝ≥0∞) ≠ 0 := by
-      simp [ZMod.card, (Fact.out : q.Prime).ne_zero]
-    simp only [↓reduceIte, ENNReal.mul_inv (Or.inl hq0) (Or.inl (ENNReal.natCast_ne_top _))]
-  rw [hsplit]
-  simp only [pmf_norm, ← PMF.bind_pure_comp, Function.comp_def]
+  rw [← PMF.uniformOfFintype_map_equiv (signPreCoinsEquiv q).symm,
+    ← PMF.uniformOfFintype_prod, ← PMF.uniformOfFintype_prod]
+  simp only [signPreCoinsEquiv, Equiv.coe_fn_symm_mk, pmf_norm, ← PMF.bind_pure_comp,
+    Function.comp_def]
   pmf_hoist (PMF.uniformOfFintype (ZMod q))
   relabel_uniform (Equiv.refl (ZMod q)) with α
   relabel_uniform (Equiv.refl (ZMod q)) with β
@@ -683,25 +608,6 @@ private theorem single_overwrite_eq_simulate (gpk : GroupPublicKey G₁ G₂ GT 
     simp only [rederiveCommit, map_add, map_smul, sdhLinearMap_proverWitness gpk sk hsdh α β,
       add_sub_cancel_right]
   simp only [Equiv.refl_apply, Equiv.coe_addRight, hR]
-
-/-- Cache length bound for running a `q₁`-query `OracleComp` against `ROMSignature.oracle`. -/
-private theorem length_cache_le_of_mem_support_oracle_run {Query Digest α : Type}
-    [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
-    {prog : OracleComp (fun _ : Query => Digest) α} {q₁ : ℕ}
-    (hb : IsQueryBounded prog q₁) {cache cache' : List (Query × Digest)} {a : α}
-    (hm : (a, cache') ∈ ((interpret (ROMSignature.oracle Digest) prog).run cache).support) :
-    cache'.length ≤ cache.length + q₁ := by
-  induction hb generalizing cache with
-  | pure a' n =>
-    supp_cases hm [interpret_pure, StateT.run_pure]
-    exact Nat.le_add_right _ _
-  | liftBind q cont n _ ih =>
-    change (a, cache') ∈ (((ROMSignature.oracle Digest q).run cache).bind
-      fun p => (interpret (ROMSignature.oracle Digest) (cont p.1)).run p.2).support at hm
-    obtain ⟨⟨d, c₁⟩, hq, hcont⟩ := (PMF.mem_support_bind_iff _ _ _).mp hm
-    have hstep := ROMSignature.length_le_of_mem_support_oracle hq
-    have hrest := ih d hcont
-    omega
 
 omit [Fintype G₁] [Nonempty G₁] in
 /-- Per-world closeness (`≤ q₁ / q ^ 4`) between `cpaAnonGame` and `linEncGame` under
@@ -743,7 +649,8 @@ private theorem advantage_cpaAnonGame_linEncGame_le (g₁ : G₁) (g₂ : G₂)
   obtain ⟨-, hsdh, hnz⟩ := mem_support_keyGenDist g₁ g₂ pair n kb_mem
   obtain ⟨-, hu, hv, -⟩ := hnz hg₁
   have hlen : cache₁.length ≤ q₁ := by
-    simpa using length_cache_le_of_mem_support_oracle_run (hA kb.gpk kb.gsk) p_mem
+    simpa using (hA kb.gpk kb.gsk).measure_le (ROMSignature.oracle (ZMod q)) List.length
+      (fun _ _ _ _ h => ROMSignature.length_le_of_mem_support_oracle h) p_mem
   let sk := kb.gsk (if b then ch.i₁ else ch.i₀)
   have hstep := closeTo_single_challenge_overwrite kb.gpk hu hv sk ch.msg cache₁
   rw [single_overwrite_eq_simulate kb.gpk sk (hsdh _) ch.msg cache₁] at hstep
@@ -796,7 +703,7 @@ theorem advantage_cpaAnonGame_le_linEnc (g₁ : G₁) (g₂ : G₂)
     exact_mod_cast hnn
   have htwo : (q₁ : ℝ) / (q : ℝ) ^ 4 + (q₁ : ℝ) / (q : ℝ) ^ 4 = 2 * (q₁ : ℝ) / (q : ℝ) ^ 4 := by
     ring
-  linarith
+  simpa [htwo] using hreal
 
 /-- Fixed-group typed ROM step toward CPA-full-anonymity from Decision Linear (DLIN)
 ([BonehBoyenShacham2004], Theorem 5.2 and §3.2.1, pp. 3–4, 8–9; not an asymptotic PPT headline):
@@ -817,7 +724,7 @@ theorem advantage_cpaAnonGame_le_dlin (g₁ : G₁) (g₂ : G₂)
 
 end Anonymity
 
-/-! ### 3. Fixed-Group `k`-SDH Game and Polynomial Embedding/Extraction -/
+/-! ### 3. Fixed-Group `k`-SDH Polynomial Embedding and Extraction -/
 
 section QSDHAlgebra
 
@@ -830,26 +737,6 @@ variable [AddCommGroup GT] [Module (ZMod q) GT]
 ([BonehBoyenShacham2004], §3.1, p. 3). -/
 @[expose] def sdhPowers (g₂ : G₂) (k : ℕ) (γ : ZMod q) : Fin (k + 1) → G₂ :=
   fun j => γ ^ j.val • g₂
-
-/-- Fixed-group `k`-SDH experiment ([BonehBoyenShacham2004], §3.1, p. 3): draws uniform
-`γ ← ZMod q`, hands `sdhPowers g₂ k γ` to `B`, and accepts `(A, x)` when `γ + x ≠ 0` and
-`A = (γ + x)⁻¹ • g₁`. -/
-@[expose] noncomputable def sdhGame [DecidableEq G₁] (g₁ : G₁) (g₂ : G₂) (k : ℕ)
-    (B : (Fin (k + 1) → G₂) → PMF (MemberSecretKey G₁ q)) : Game := do
-  let γ ← PMF.uniformOfFintype (ZMod q)
-  let sol ← B (sdhPowers g₂ k γ)
-  return decide (γ + sol.x ≠ 0 ∧ sol.A = (γ + sol.x)⁻¹ • g₁)
-
-/-- Lift any `k`-SDH adversary `B` to a `(k + 1)`-SDH adversary by ignoring the `(k + 1)`-th
-power. -/
-@[expose] def sdhLiftDeg {k : ℕ} (B : (Fin (k + 1) → G₂) → PMF (MemberSecretKey G₁ q)) :
-    (Fin (k + 2) → G₂) → PMF (MemberSecretKey G₁ q) :=
-  fun powers => B (fun j => powers j.castSucc)
-
-/-- `sdhLiftDeg` preserves the exact `sdhGame` law. -/
-theorem sdhGame_sdhLiftDeg_eq [DecidableEq G₁] (g₁ : G₁) (g₂ : G₂) (k : ℕ)
-    (B : (Fin (k + 1) → G₂) → PMF (MemberSecretKey G₁ q)) :
-    sdhGame g₁ g₂ (k + 1) (sdhLiftDeg B) = sdhGame g₁ g₂ k B := rfl
 
 /-- Evaluate a degree-`≤ k` polynomial `p ∈ (ZMod q)[X]` in the exponent of a `k`-SDH power
 table. -/
@@ -1078,6 +965,7 @@ private example :
     let ψ : ZMod 7 →ₗ[ZMod 7] ZMod 7 := LinearMap.id
     let β : (ZMod 7)ˣ := Units.mk 3 5 rfl rfl
     let xs : Fin 2 → ZMod 7 := ![1, 4]
+    let data := bbSetup (q := 7) ψ (sdhPowers (1 : ZMod 7) 3 (2 : ZMod 7)) β Finset.univ xs
     have hγ : ∀ i ∈ (Finset.univ : Finset (Fin 2)), (2 : ZMod 7) + xs i ≠ 0 := by
       intro i _
       fin_cases i
@@ -1087,19 +975,12 @@ private example :
     have hsetup := bbSetup_sdhPowers (q := 7) (k := 3) (1 : ZMod 7) (1 : ZMod 7) ψ rfl 2 β
       Finset.univ xs hcard hγ
     have hsdh : IsSDHPair
-        (⟨(bbSetup (q := 7) ψ (sdhPowers (1 : ZMod 7) 3 (2 : ZMod 7)) β Finset.univ xs).g₁',
-          (bbSetup (q := 7) ψ (sdhPowers (1 : ZMod 7) 3 (2 : ZMod 7)) β Finset.univ xs).g₂',
-          1, 1, 1,
-          (bbSetup (q := 7) ψ (sdhPowers (1 : ZMod 7) 3 (2 : ZMod 7)) β Finset.univ xs).w',
-          pair⟩ :
+        (⟨data.g₁', data.g₂', 1, 1, 1, data.w', pair⟩ :
           GroupPublicKey (ZMod 7) (ZMod 7) (ZMod 7) 7)
-        (mkMemberKey
-          (bbSetup (q := 7) ψ (sdhPowers (1 : ZMod 7) 3 (2 : ZMod 7)) β Finset.univ xs).g₁' 2 3) :=
+        (mkMemberKey data.g₁' 2 3) :=
       isSDHPair_mkMemberKey _ 2 3 hsetup.2.2.2.1 h23
     have hfresh : ∀ i ∈ (Finset.univ : Finset (Fin 2)),
-        (mkMemberKey
-          (bbSetup (q := 7) ψ (sdhPowers (1 : ZMod 7) 3 (2 : ZMod 7)) β Finset.univ xs).g₁'
-          2 3).x ≠ xs i := by
+        (mkMemberKey data.g₁' 2 3).x ≠ xs i := by
       intro i _
       fin_cases i
       · exact h31
