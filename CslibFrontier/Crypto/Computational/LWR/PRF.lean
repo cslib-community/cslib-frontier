@@ -938,6 +938,31 @@ without fixing `A` and taking binary secrets, and plausibility holds for well-ch
     (fun κ => (PMF.uniformOfFintype (Fin (m κ) → ZMod (2 ^ wp κ))).map fun v =>
       encList encNat (List.ofFn fun i => (v i).val))
 
+/-- Word-level bit-packing map turning an `encList encNat`-encoded residue vector into packed
+`BitString.lowBits (wp κ)` bit strings. -/
+@[expose] def lwrPackWord (wp : ℕ → ℕ) (κ : ℕ) (w : List Bool) : List Bool :=
+  ((Decoder.list Decoder.nat).decode w).flatMap (BitString.lowBits (wp κ))
+
+/-- Evaluating `lwrPackWord wp` is polynomial-time computable when `wp` is unary polynomial-time. -/
+theorem computableInPolyTime_lwrPackWord {wp : ℕ → ℕ}
+    (hwp : ComputableInPolyTime wp encUnary encUnary) :
+    ComputableInPolyTime (fun p : ℕ × List Bool => lwrPackWord wp p.1 p.2)
+      (encProd encUnary encBits) encBits := by
+  have _ := hwp
+  realize_ppt [lwrPackWord]
+
+/-- Pushing an encoded residue-vector distribution through `lwrPackWord wp κ` yields the
+bit-packed pushforward under `lwrPackModPow2Vec (wp κ)`. -/
+theorem map_lwrPackWord_encodeVec {m : ℕ} (wp : ℕ → ℕ) (κ : ℕ)
+    (μ : PMF (Fin m → ZMod (2 ^ wp κ))) :
+    (μ.map fun v => encList encNat (List.ofFn fun i => (v i).val)).map (lwrPackWord wp κ) =
+      μ.map (lwrPackModPow2Vec (wp κ)) := by
+  rw [PMF.map_comp]
+  refine congrArg (PMF.map · μ) (funext fun v => ?_)
+  simp only [Function.comp_apply, lwrPackWord, Decoder.decode_enc, lwrPackModPow2Vec,
+    List.flatten_eq_flatMap, List.ofFn_eq_map, List.flatMap_map]
+  rfl
+
 /-- Fixed-matrix binary-secret LWR GGM instantiation step under `FixedMatrixBinaryLWR`: whenever
 `m * wp = 2κ`, `q, wp, A` are polynomial-time computable, and `FixedMatrixBinaryLWR m q wp A`
 holds, instantiating the GGM construction ([GGM1986]) with `lwrPRG` (patterned on
@@ -952,22 +977,9 @@ theorem lwrGGM_pseudorandomFunction_of_fixedMatrixBinaryLWR
       encUnary (encList (encList encNat)))
     (hprg : FixedMatrixBinaryLWR m q wp A) :
     PseudorandomFunction (GGM.eval (lwrPRG m q wp A)) := by
-  let pack (κ : ℕ) (w : List Bool) : List Bool :=
-    ((Decoder.list Decoder.nat).decode w).flatMap (BitString.lowBits (wp κ))
-  have hpack : ComputableInPolyTime (fun p : ℕ × List Bool => pack p.1 p.2)
-      (encProd encUnary encBits) encBits := by
-    have _ := hwp
-    realize_ppt [pack]
-  have hmap (κ : ℕ) (μ : PMF (Fin (m κ) → ZMod (2 ^ wp κ))) :
-      (μ.map fun v => encList encNat (List.ofFn fun i => (v i).val)).map (pack κ) =
-        μ.map (lwrPackModPow2Vec (wp κ)) := by
-    rw [PMF.map_comp]
-    refine congrArg (PMF.map · μ) (funext fun v => ?_)
-    simp only [Function.comp_apply, pack, Decoder.decode_enc, lwrPackModPow2Vec,
-      List.flatten_eq_flatMap, List.ofFn_eq_map, List.flatMap_map]
-    rfl
-  have hind := hprg.map (f := pack) hpack
-  simp only [hmap, ← generatorEnsemble_lwrPRG, map_lwrPackModPow2Vec_uniform, hmwp] at hind
+  have hind := hprg.map (f := lwrPackWord wp) (computableInPolyTime_lwrPackWord hwp)
+  simp only [map_lwrPackWord_encodeVec, ← generatorEnsemble_lwrPRG,
+    map_lwrPackModPow2Vec_uniform, hmwp] at hind
   exact GGM.pseudorandomFunction_of_indistinguishable
     (computableInPolyTime_lwrPRG A hq hwp hA) (length_lwrPRG A hmwp) hind
 

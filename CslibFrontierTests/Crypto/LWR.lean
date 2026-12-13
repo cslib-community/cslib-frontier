@@ -11,9 +11,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Crypto.Computational.LWR
-public import CslibFrontier.Crypto.Computational.LWR.RoundingBorder
-public import CslibFrontier.Crypto.Computational.LWR.Reduction
+public import CslibFrontier.Crypto.Computational.LWR.Concrete
 public import CslibFrontier.Crypto.Computational.LWR.PRF
+public import CslibFrontier.Crypto.Computational.LWR.Reduction
+public import CslibFrontier.Crypto.Computational.LWR.RoundingBorder
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Tactic.PPT
@@ -40,6 +41,12 @@ External-module witnesses and failing-instance refutations for
      distinguisher achieves constant advantage `1 / 2`.
    - `not_fixedMatrixBinaryLWR_zero`: at zero matrix `A = 0` (`m = 1`, `q = 2`, `wp = 1`), the PRG
      output is identically `[0]`, so a strict-PPT distinguisher achieves constant advantage `1 / 2`.
+4. **Concrete bounds, finite-control transfers, and sharpness witnesses** (`LWR.Concrete`):
+   verifies concrete rounding-slack `< 1` regimes and sharp `1 / 6` non-dividing TV distance
+   (`q = 3, p = 2`), finite-control `ModuleLWE → ModuleLWR` transfers and asymptotic recovery,
+   LWR-GGM-PRF and LWR-ROM-PRF `(t, q, ε)` / `0`-query bounds, and `1`-query / `firstCoordZero` /
+   zero-matrix break and sharpness refutations (`1 / 18` at `q = 3, p = 2`, `1 - 1 / p`, and
+   `1 - 1 / 2 ^ wp`).
 -/
 
 public section
@@ -448,5 +455,212 @@ theorem not_fixedMatrixBinaryLWR_zero :
         (fixedMatrixZeroDistinguisher n))) = fun _ => (1 / 2 : ℝ≥0) := funext hadv
   rw [hfun] at hneg
   exact not_negligible_const (by norm_num) hneg
+
+/-! ### Concrete LWR Bounds, Finite-Control Transfers, and Sharpness -/
+
+section LWRConcrete
+
+example (κ : ℕ) :
+    4 ∣ 2 ^ (κ + 4) ∧
+      ModuleLWR.roundingSlack (κ + 1) 1 (2 ^ (κ + 4)) 4 1 = ((κ + 1 : ℕ) : ℝ≥0) / 2 ^ (κ + 1) ∧
+      ModuleLWR.roundingSlack (κ + 1) 1 (2 ^ (κ + 4)) 4 1 < 1 :=
+  ModuleLWR.roundingSlack_dyadicSchedule_lt_one κ
+
+example : ModuleLWR.roundingSlack 1 1 16 4 1 = (1 / 2 : ℝ≥0) :=
+  ModuleLWR.roundingSlack_q16_p4_B1_eq_half
+
+example : ModuleLWR.reductionBound (1 / 8 : ℝ≥0) (1 / 8 : ℝ≥0) 1 1 16 4 1 < 1 :=
+  ModuleLWR.reductionBound_lt_one (by
+    rw [ModuleLWR.roundingSlack_q16_p4_B1_eq_half]
+    norm_num)
+
+example :
+    dist ((PMF.uniformOfFintype (ZMod 3)).map (ZMod.modulusSwitch 2))
+      (PMF.uniformOfFintype (ZMod 2)) = 1 / 6 :=
+  dist_modulusSwitch_uniform_q3_p2
+
+example
+    {εLWE : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hLWE : Game.IndistinguishableWithin
+      (fun (D : ModuleLWE.Distinguisher (fun κ => κ + 1) (fun κ => κ + 1) (fun _ => 1)
+        (fun κ => 2 ^ (κ + 4))) κ =>
+        ModuleLWE.realGame (PMF.uniformOfFintype _)
+          (PMF.pi fun _ => (PMF.uniformOfFintype (Fin 3)).map fun i : Fin 3 =>
+            fun _ => ((i.val : ℤ) - 1 : ZMod (2 ^ (κ + 4)))) (D κ))
+      (fun D κ => ModuleLWE.randomGame (D κ))
+      (ModuleLWE.WithinControl (fun κ => κ + 1) (fun κ => κ + 1) (fun _ => 1)
+        (fun κ => 2 ^ (κ + 4)))
+      εLWE)
+    (hneg : ∀ prof : ControlTime.ControlProfile, PolynomiallyBounded prof.profile →
+      Negligible fun κ => εLWE κ prof) :
+    DecisionModuleLWR (fun κ => κ + 1) (fun κ => κ + 1) (fun _ => 1)
+      (fun κ => 2 ^ (κ + 4)) (fun _ => 4) := by
+  have : ∀ κ, NeZero (2 ^ (κ + 4)) := fun κ => ⟨by positivity⟩
+  obtain ⟨hpq, hbound, hq, hp, hB, hborder, hunif, _⟩ := lwr_reduction_params_satisfiable
+  have ⟨_, _, _, _, _, _, _, _, hconc⟩ :=
+    decisionModuleLWR_controlWithin_of_moduleLWE hLWE hpq hbound hq hp hB
+  let _ := hconc
+  exact decisionModuleLWR_of_moduleLWE_controlWithin hLWE hneg hpq hbound hq hp hB hborder hunif
+
+example
+    {ε : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hprg : Game.IndistinguishableWithin
+      (fun D κ => distinguishingGame
+        ((lwrPRGOutputDist id (fun _ => 16) (fun _ => 2) (fun _ _ _ => 1) κ).map
+          fun v => encList encNat (List.ofFn fun i => (v i).val))
+        (D κ))
+      (fun D κ => distinguishingGame
+        ((PMF.uniformOfFintype (Fin (id κ) → ZMod (2 ^ 2))).map
+          fun v => encList encNat (List.ofFn fun i => (v i).val))
+        (D κ))
+      WithinDistinguisherControl ε)
+    (hneg : ∀ prof : ControlTime.ControlProfile, PolynomiallyBounded prof.profile →
+      Negligible fun κ => ε κ prof) :
+    PseudorandomFunction (GGM.eval (lwrPRG id (fun _ => 16) (fun _ => 2) (fun _ _ _ => 1))) := by
+  obtain ⟨hmwp, hq, hwp, hA, _, _, _⟩ := lwr_ggm_params_satisfiable
+  obtain ⟨_, _, _, _, _, _, hpack⟩ :=
+    lwrPRG_controlWithin_of_fixedMatrixControlWithin (m := id) (q := fun _ => 16)
+      (wp := fun _ => 2) (fun _ _ _ => 1) hwp hmwp hprg
+  let _ := hpack
+  exact lwrGGM_pseudorandomFunction_of_controlWithin (fun _ _ _ => 1) hq hwp hmwp hA hprg hneg
+
+example (adversary : OracleDistinguisher) (κ : ℕ)
+    (hqueries : (adversary κ []).IsQueryBounded 1) :
+    Game.advantage (ProbComp.eval
+        (prfRealGame id (GGM.eval (lwrPRG id (fun _ => 16) (fun _ => 2) (fun _ _ _ => 1)))
+          adversary κ))
+        (ProbComp.eval (prfIdealGame id id adversary κ)) =
+      dyadicSize κ * dyadicSize 1 *
+        Game.advantage
+          (distinguishingGame
+            ((lwrPRGOutputDist id (fun _ => 16) (fun _ => 2) (fun _ _ _ => 1) κ).map
+              fun v => encList encNat (List.ofFn fun i => (v i).val))
+            (lwrGGMDistinguisher id (fun _ => 16) (fun _ => 2) (fun _ _ _ => 1)
+              adversary (fun _ => 1) κ))
+          (distinguishingGame
+            ((PMF.uniformOfFintype (Fin (id κ) → ZMod (2 ^ 2))).map
+              fun v => encList encNat (List.ofFn fun i => (v i).val))
+            (lwrGGMDistinguisher id (fun _ => 16) (fun _ => 2) (fun _ _ _ => 1)
+              adversary (fun _ => 1) κ)) := by
+  obtain ⟨hmwp, _, _, _, _, _, _⟩ := lwr_ggm_params_satisfiable
+  exact lwrGGM_advantage_eq (fun _ _ _ => 1) hmwp adversary (fun _ => 1) κ hqueries
+
+example :
+    Game.IndistinguishableWithin
+      (fun adv κ => ProbComp.eval
+        (prfRealGame id (GGM.eval (lwrPRG id (fun _ => 16) (fun _ => 2) (fun _ _ _ => 1)))
+          adv κ))
+      (fun adv κ => ProbComp.eval (prfIdealGame id id adv κ))
+      (fun κ (_ : Unit) adv => (adv κ []).IsQueryBounded 0)
+      (fun _ _ => 0) :=
+  lwrGGM_zeroQueries_indistinguishableWithin id (fun _ => 16) (fun _ => 2) (fun _ _ _ => 1)
+    _ (fun _ _ _ h => h)
+
+example
+    (secretLaw : (κ : ℕ) → PMF (Fin (κ + 1) → ZMod (2 ^ (κ + 4))))
+    {κ t q : ℕ} (errorLaw : PMF (Fin q → Fin 1 → ZMod (2 ^ (κ + 4))))
+    (hB : ∀ e ∈ errorLaw.support, ModuleSIS.inInfNormBound 1 e)
+    {A : LWRRomAdversary} (hA : Game.WithinTimeAndQueries encBool κ (t, q) A) :
+    Game.advantage
+        (lwrRomWordRealGame (fun κ => κ + 1) (fun κ => 2 ^ (κ + 4)) (fun _ => 4) (fun κ => κ + 1)
+          secretLaw A κ)
+        (lwrRomWordIdealGame (fun κ => κ + 1) (fun κ => 2 ^ (κ + 4)) (fun _ => 4) (fun κ => κ + 1)
+          A κ) ≤
+      ModuleLWR.reductionBound
+        (ModuleLWE.advantage ((secretLaw κ).map fun s j _ => s j) errorLaw
+          (ModuleLWR.roundedDistinguisher 4
+            (lwrRomWordDistinguisher (fun _ => q) (fun κ => κ + 1) (fun κ => 2 ^ (κ + 4))
+              (fun _ => 4) (fun κ => κ + 1) A κ)))
+        (ModuleLWE.advantage ((secretLaw κ).map fun s j _ => s j) errorLaw
+          (ModuleLWR.borderDistinguisher 4 1))
+        q 1 (2 ^ (κ + 4)) 4 1 := by
+  have : ∀ κ, NeZero (2 ^ (κ + 4)) := fun κ => ⟨by positivity⟩
+  obtain ⟨hpq, _, _, _, _, _, _, _⟩ := lwr_reduction_params_satisfiable
+  exact lwrRomWordPRF_advantage_le_of_withinTimeAndQueries (fun κ => κ + 1) (fun κ => 2 ^ (κ + 4))
+    (fun _ => 4) (fun κ => κ + 1) (fun _ => 1) secretLaw errorLaw (hpq κ) hB hA
+
+example :
+    haveI : ∀ κ, NeZero (2 ^ (κ + 4)) := fun κ => ⟨by positivity⟩
+    Game.IndistinguishableWithin
+      (lwrRomWordRealGame (fun κ => κ + 1) (fun κ => 2 ^ (κ + 4)) (fun _ => 4) (fun κ => κ + 1)
+        fun κ => PMF.uniformOfFintype (Fin (κ + 1) → ZMod (2 ^ (κ + 4))))
+      (lwrRomWordIdealGame (fun κ => κ + 1) (fun κ => 2 ^ (κ + 4)) (fun _ => 4)
+        (fun κ => κ + 1))
+      (fun κ (_ : Unit) A => (A κ []).IsQueryBounded 0)
+      (fun _ _ => 0) := by
+  have : ∀ κ, NeZero (2 ^ (κ + 4)) := fun κ => ⟨by positivity⟩
+  exact lwrRomWordPRF_zeroQueries_indistinguishableWithin (fun κ => κ + 1) (fun κ => 2 ^ (κ + 4))
+    (fun _ => 4) (fun κ => κ + 1) _ _ (fun _ _ _ h => h)
+
+example :
+    haveI : ∀ κ, NeZero (2 ^ (κ + 4)) := fun κ => ⟨by positivity⟩
+    ¬ Game.IndistinguishableWithin
+      (lwrRomWordRealGame (fun _ => 0) (fun κ => 2 ^ (κ + 4)) (fun _ => 4) (fun κ => κ + 1)
+        fun _ => PMF.uniformOfFintype _)
+      (lwrRomWordIdealGame (fun _ => 0) (fun κ => 2 ^ (κ + 4)) (fun _ => 4) (fun κ => κ + 1))
+      (fun κ (_ : Unit) A => (A κ []).IsQueryBounded 1)
+      (fun _ _ => 1 / 2) := by
+  have : ∀ κ, NeZero (2 ^ (κ + 4)) := fun κ => ⟨by positivity⟩
+  exact not_lwrRomWordPRF_indistinguishableWithin_of_zeroSample (fun _ => 0)
+    (fun κ => 2 ^ (κ + 4)) (fun _ => 4) (fun κ => κ + 1) _ (κ := 0) (r := ())
+    (isQueryBounded_lwrRomFirstZeroDistinguisher (fun κ => κ + 1) 0 [])
+    (Or.inl rfl) (lt_tsub_iff_left.mpr (by norm_num))
+
+example :
+    ¬ Game.Indistinguishable
+      (lwrRomWordRealGame (fun _ => 0) (fun _ => 2) (fun _ => 2) (fun κ => κ + 1)
+        fun _ => PMF.uniformOfFintype _)
+      (lwrRomWordIdealGame (fun _ => 0) (fun _ => 2) (fun _ => 2) (fun κ => κ + 1))
+      (IsOraclePPT encBool) := by
+  obtain ⟨hinLen, _⟩ := lwr_romPRF_params_satisfiable
+  exact not_lwrRomWordPRF_of_zeroSample (fun _ => 0) (fun _ => 2) (fun _ => 2) (fun κ => κ + 1)
+    _ hinLen (Filter.Frequently.of_forall fun _ => ⟨le_rfl, Or.inl rfl⟩)
+
+example :
+    ModuleLWR.advantage (p := 2) (m := 1) (d := 1) (n := 1) (q := 3)
+      (PMF.uniformOfFintype (Fin 1 → Fin 1 → ZMod 3))
+      (ModuleLWR.firstCoordZeroDistinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 3)
+        (fun _ => 2) 0) = (1 / 18 : ℝ≥0) :=
+  ModuleLWR.advantage_firstCoordZeroDistinguisher_q3_p2_uniform 0
+
+example :
+    ¬ DecisionModuleLWR (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 3) (fun _ => 2) :=
+  ModuleLWR.not_decisionModuleLWR_q3_p2
+
+example :
+    ¬ Game.IndistinguishableWithin
+      (fun (D : ModuleLWR.Distinguisher (fun _ => 1) (fun _ => 1) (fun _ => 1)
+        (fun _ => 3) (fun _ => 2)) n => ModuleLWR.realGame 2 (PMF.uniformOfFintype _) (D n))
+      (fun D n => ModuleLWR.randomGame 2 (D n))
+      (ModuleLWR.WithinControl (fun _ => 1) (fun _ => 1) (fun _ => 1) (fun _ => 3) (fun _ => 2))
+      (fun _ _ => 1 / 20) :=
+  ModuleLWR.not_moduleLWR_controlWithin_q3_p2 (κ := 0) (fun _ _ => by norm_num)
+
+example :
+    ¬ DecisionModuleLWRWith (fun _ => 1) (fun _ => 0) (fun _ => 1) (fun _ => 2) (fun _ => 2)
+      (fun _ => PMF.uniformOfFintype _) :=
+  ModuleLWR.not_decisionModuleLWRWith_of_zeroSample _ (fun _ => ⟨Nat.zero_lt_one, Nat.zero_lt_one⟩)
+    (Filter.Frequently.of_forall fun _ => ⟨le_rfl, Or.inl rfl⟩)
+
+example :
+    ¬ FixedMatrixBinaryLWR (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 0) :=
+  not_fixedMatrixBinaryLWR_of_zeroMatrix (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 0)
+    (Filter.Frequently.of_forall fun _ => ⟨Nat.zero_lt_one, le_rfl, rfl⟩)
+
+example :
+    ¬ Game.IndistinguishableWithin
+      (fun D n => distinguishingGame
+        ((lwrPRGOutputDist (fun _ => 1) (fun _ => 2) (fun _ => 1) (fun _ => 0) n).map
+          fun v => encList encNat (List.ofFn fun i => (v i).val))
+        (D n))
+      (fun D n => distinguishingGame
+        ((PMF.uniformOfFintype (Fin 1 → ZMod (2 ^ 1))).map
+          fun v => encList encNat (List.ofFn fun i => (v i).val))
+        (D n))
+      WithinDistinguisherControl (fun _ _ => 1 / 3) :=
+  not_fixedMatrixBinaryLWR_controlWithin_of_zeroMatrix (fun _ => 1) (fun _ => 2) (fun _ => 1)
+    (fun _ => 0) (κ := 0) Nat.zero_lt_one rfl (fun _ _ => lt_tsub_iff_left.mpr (by norm_num))
+
+end LWRConcrete
 
 end CslibFrontierTests.Crypto.LWR
