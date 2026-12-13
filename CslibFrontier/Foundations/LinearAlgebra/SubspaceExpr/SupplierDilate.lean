@@ -20,13 +20,13 @@ For a supplier value, we prove the following steps of [OpenAI2026HamiltonianPerm
 ## Main results
 
 * the threshold rank is unchanged by a common positive dilation of the labels
-  (`Cslib.SubspaceExpr.SupplierValue.rank_dilate`) and by shortening one label
-  by a factor in (0, 1]
+  (`Cslib.SubspaceExpr.SupplierValue.rank_dilate`) and by scaling one label
+  by any positive factor
   (`Cslib.SubspaceExpr.SupplierValue.rank_shorten_eq`). The proof adjoins a shortened copy
   `u_t = (A, t y, t θ)` of a supplier `u = (A, y, θ)`: at every root bias `s ≥ 0` the root absorbs
   `u_0` and `u` absorbs `u_1`, so by convexity along the segment `u_t` leaves the value unchanged;
 * the rank is monotone in the biases (`Cslib.SubspaceExpr.SupplierValue.rank_mono_bias`) and
-  right-continuous under lowering all biases (`Cslib.SubspaceExpr.SupplierValue.exists_rank_lower`).
+  right-continuous in the bias reduction (`Cslib.SubspaceExpr.SupplierValue.tendsto_rank_lower`).
 
 ## References
 
@@ -57,7 +57,8 @@ variable (A : σ → Submodule K E) (lab : σ → Y × ℝ)
 
 /-- **A shortened copy of a supplied subspace does not change the rooted value** at root biases
 `s ≥ 0`. -/
-theorem rootVal_add_shorten (W : Submodule K E) (y : Y) (θ : ℝ) (hW : W ≤ labSum A lab (y, θ))
+private theorem rootVal_add_shorten (W : Submodule K E) (y : Y) (θ : ℝ)
+    (hW : W ≤ labSum A lab (y, θ))
     {t : ℝ} (ht0 : 0 ≤ t) (ht1 : t ≤ 1) {s : ℝ} (hs : 0 ≤ s) :
     V.rootVal (Sum.elim A fun _ : PUnit => W) (Sum.elim lab fun _ => (C.dil t y, t * θ)) s =
       V.rootVal A lab s := by
@@ -107,7 +108,7 @@ theorem rootVal_add_shorten (W : Submodule K E) (y : Y) (θ : ℝ) (hW : W ≤ l
     exact V.val_le_add _ _ _ _ (iSup_root A)
 
 /-- **Shortening one label can only decrease the rank.** -/
-theorem rank_update_shorten_le [DecidableEq σ] (i : σ) {t : ℝ} (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
+private theorem rank_update_shorten_le [DecidableEq σ] (i : σ) {t : ℝ} (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
     V.rank A (Function.update lab i (shorten C t (lab i))) ≤ V.rank A lab := by
   have h1 : V.rank A (Function.update lab i (shorten C t (lab i))) ≤
       V.rank (Sum.elim A fun _ : PUnit => A i) (Sum.elim lab fun _ => shorten C t (lab i)) := by
@@ -190,7 +191,8 @@ theorem rank_dilate {c : ℝ} (hc : 0 < c) :
 
 /-- **The rank is unchanged by shortening one label by a factor in (0, 1].**
 [OpenAI2026HamiltonianPermanent, Lemma 9.1]. -/
-theorem rank_shorten_eq [DecidableEq σ] (i : σ) {t : ℝ} (ht0 : 0 < t) (ht1 : t ≤ 1) :
+private theorem rank_shorten_eq_of_le_one [DecidableEq σ] (i : σ) {t : ℝ}
+    (ht0 : 0 < t) (ht1 : t ≤ 1) :
     V.rank A (Function.update lab i (shorten C t (lab i))) = V.rank A lab := by
   refine le_antisymm (V.rank_update_shorten_le A lab i ht0.le ht1) ?_
   rw [← V.rank_dilate A (Function.update lab i (shorten C t (lab i))) (inv_pos.mpr ht0)]
@@ -202,8 +204,20 @@ theorem rank_shorten_eq [DecidableEq σ] (i : σ) {t : ℝ} (ht0 : 0 < t) (ht1 :
     subst this
     rw [Function.update_self, shorten_shorten, inv_mul_cancel₀ ht0.ne', shorten_one]
 
+/-- Scaling one label by any positive factor preserves the threshold rank.
+[OpenAI2026HamiltonianPermanent, Lemma 9.1]. -/
+theorem rank_shorten_eq [DecidableEq σ] (i : σ) {t : ℝ} (ht : 0 < t) :
+    V.rank A (Function.update lab i (shorten C t (lab i))) = V.rank A lab := by
+  rcases le_total t 1 with h | h
+  · exact V.rank_shorten_eq_of_le_one A lab i ht h
+  have he := V.rank_shorten_eq_of_le_one A (Function.update lab i (shorten C t (lab i))) i
+    (inv_pos.mpr ht) (inv_le_one_of_one_le₀ h)
+  rw [Function.update_self, Function.update_idem, shorten_shorten, inv_mul_cancel₀ ht.ne',
+    shorten_one, Function.update_eq_self] at he
+  exact he.symm
+
 /-- **Suppliers at lower biases are redundant** next to the same suppliers at higher biases. -/
-theorem rank_add_lower (lab' : σ → Y × ℝ)
+private theorem rank_add_lower (lab' : σ → Y × ℝ)
     (h : ∀ s, (lab s).1 = (lab' s).1 ∧ (lab s).2 ≤ (lab' s).2) :
     V.rank (Sum.elim A A) (Sum.elim lab' lab) = V.rank A lab' := by
   have hroot : V.rootVal (Sum.elim A A) (Sum.elim lab' lab) = V.rootVal A lab' := funext fun s => by
@@ -238,17 +252,11 @@ theorem rank_lower (c : ℝ) :
     fun s => (V.rootVal A lab ∘ fun x => x + c) s - c * finrank K E from rfl,
     hcomp.derivWithin (uniqueDiffWithinAt_Ioi 0), mul_one]
 
-/-- **Right continuity**: lowering every bias by a small amount changes the rank little. -/
-theorem exists_rank_lower {ε : ℝ} (hε : 0 < ε) :
-    ∃ δ > 0, ∀ c, 0 < c → c < δ → V.rank A lab - ε < V.rank A (lower lab c) := by
-  have h := ((V.convexOn_rootVal A lab).tendsto_rightDeriv_right 0).eventually
-    (gt_mem_nhds (lt_add_of_pos_right _ hε))
-  obtain ⟨δ, hδ, h⟩ := mem_nhdsGT_iff_exists_Ioo_subset.mp h
-  refine ⟨δ, hδ, fun c hc hcδ => ?_⟩
-  have ht : derivWithin (V.rootVal A lab) (Ioi c) c <
-      derivWithin (V.rootVal A lab) (Ioi 0) 0 + ε := h ⟨hc, hcδ⟩
-  rw [V.rank_lower, rank]
-  linarith
+/-- The rank is right-continuous as a function of the amount subtracted from every bias. -/
+theorem tendsto_rank_lower (c : ℝ) :
+    Tendsto (fun t => V.rank A (lower lab t)) (𝓝[>] c) (𝓝 (V.rank A (lower lab c))) := by
+  simp only [rank_lower]
+  exact tendsto_const_nhds.sub ((V.convexOn_rootVal A lab).tendsto_rightDeriv_right c)
 
 end SupplierValue
 
