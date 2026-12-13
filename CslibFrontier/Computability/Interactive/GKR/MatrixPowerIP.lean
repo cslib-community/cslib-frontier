@@ -14,7 +14,9 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # A word verifier for repeated squaring
@@ -206,10 +208,10 @@ private theorem levelExec_bounds {p cw m : ℕ} (hp : 0 < p) (st next : PointSta
     (h : next ∈ OracleComp.support (levelExec p cw m st)) :
     next.point.length = m + m ∧ (∀ v ∈ next.point, (encNat v).length ≤ (encNat p).length) ∧
       (encNat next.value).length ≤ (encNat p).length + 1 := by
-  simp only [levelExec, lineExec, OracleComp.mem_supportWith_bind_iff,
-    OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_pure,
-    Set.mem_singleton_iff] at h
-  obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := h
+  unfold levelExec at h
+  supp_cases h with ⟨sc, -, hline⟩
+  unfold lineExec at hline
+  supp_cases hline
   refine ⟨length_lineMod .., fun v hv => ?_, evalCoeffListMod_size_le⟩
   simpa only [encNat_apply, Nat.size_eq_bits_len] using
     Nat.size_le_size (mem_lineMod_lt hp _ _ _ v hv).le
@@ -476,7 +478,7 @@ private theorem validStrat_protocol {m : ℕ} (M : Matrix (Fin m → Bool) (Fin 
         (((step (M ^ 2 ^ t)).prover claim ()) >>= fun st₁ =>
           ProverStrategy.append (stepSpec (ZMod p) m) (protocolSpec (ZMod p) m t)
             st₁ fun ⟨nextClaim, _⟩ => (protocol M t).prover nextClaim ()) at hst
-      obtain ⟨st₁, hst₁, hst'⟩ := OracleComp.mem_supportWith_bind_iff.mp hst
+      supp_cases hst with ⟨st₁, hst₁, hst'⟩
       refine validStrat_append (Q := fun _ : LevelClaim (ZMod p) m × Unit => True) _
         (stepCodecs p m) (protocolCodecs p m t) st₁ _ ?_
         (fun ⟨nextClaim, _⟩ _ st₂ hst₂ => validStrat_protocol M t nextClaim st₂ hst₂) st hst'
@@ -485,17 +487,16 @@ private theorem validStrat_protocol {m : ℕ} (M : Matrix (Fin m → Bool) (Fin 
           ProverStrategy.append (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) m)
             (Sumcheck.roundSpec (ZMod p)) st₀ fun ⟨endClaim, _⟩ =>
             (lineStep (M ^ 2 ^ t)).prover endClaim ()) at hst₁
-      obtain ⟨st₀, hst₀, hst₁'⟩ := OracleComp.mem_supportWith_bind_iff.mp hst₁
+      supp_cases hst₁ with ⟨st₀, hst₀, hst₁'⟩
       refine validStrat_append (Q := fun _ : LevelEnd (ZMod p) m × Unit => True) _
         (sumcheckCodecs p m) (polyProverCodec p (m + m), fieldChallengeCodec p, ()) st₀ _
         (validStrat_bundleRounds (summandAt (M ^ 2 ^ t)) (fun _ => degreeOf_summand_le _ _ _)
           le_rfl claim st₀ hst₀) ?_ st₁ hst₁'
       intro ⟨endClaim, _⟩ _ st₂ hst₂
-      simp only [lineStep, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hst₂
-      subst hst₂
+      simp only [lineStep] at hst₂
+      supp_cases hst₂
       intro q st₃ hq
-      simp only [OracleComp.supportWith_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hq
-      rcases hq with ⟨rfl, rfl⟩
+      supp_cases hq
       refine ⟨?_, fun _ _ _ => trivial⟩
       simp only [polyProverCodec, ProverCodec.ofTotal]
       congr 1
@@ -715,6 +716,12 @@ section Runtime
 
 open ComputableInPolyTime
 
+attribute [local fun_prop]
+  lineMod_pt decodeResidues_pt coinBits_pt ComputableInPolyTime.evalCoeffListMod
+  ComputableInPolyTime.unary_bertrandPrime
+  Sumcheck.encWordState_challenges_polyTime Sumcheck.encWordState_ok_polyTime
+  Sumcheck.encWordState_claim_polyTime
+
 /-- The deterministic update of a line test is polynomial-time. -/
 private lemma lineExec_post_pt {α : Type} {encIn : α ↪ List Bool} {p m : α → ℕ}
     {st : α → PointState} (hp : ComputableInPolyTime p encIn encNat)
@@ -739,36 +746,26 @@ private lemma lineExec_post_pt {α : Type} {encIn : α ↪ List Bool} {p m : α 
   have ha : ComputableInPolyTime
       (fun u : (((α × WordState) × List Bool) × ℕ) × List Bool => u.1.1.1.1) encAll encIn := by
     fun_prop
-  have hsc : ComputableInPolyTime
-      (fun u : (((α × WordState) × List Bool) × ℕ) × List Bool => u.1.1.1.2) encAll
-      encWordState := by
-    fun_prop
-  have hraw : ComputableInPolyTime
-      (fun u : (((α × WordState) × List Bool) × ℕ) × List Bool => u.1.1.2) encAll encBits := by
-    fun_prop
-  have ht : ComputableInPolyTime
-      (fun u : (((α × WordState) × List Bool) × ℕ) × List Bool => u.1.2) encAll encNat := by
-    fun_prop
-  have hp' := hp.comp ha
   have hm' := hm.comp ha
-  have hpt := encPointState_point_polyTime (hst.comp ha)
-  have hch := Sumcheck.encWordState_challenges_polyTime hsc
-  have hleft := (listAppend encNat).comp ((listTakeWithInput hpt hm').prod hch)
-  have hright := (listAppend encNat).comp
-    (hch.prod (listTakeWithInput (listDropWithInput hpt hm') hm'))
-  have hk := hm'.unary_add' hm'
-  have hrs := decodeResidues_pt hp' hk hraw
-  have hq0 := ComputableInPolyTime.evalCoeffListMod hp' (const 0) hrs
-  have hq1 := ComputableInPolyTime.evalCoeffListMod hp' (const 1) hrs
-  have hok := (Sumcheck.encWordState_ok_polyTime hsc).bool_and'
-    (decide_eq' (binary_mod' (binary_mul' hq0 hq1) hp')
-      (binary_mod' (Sumcheck.encWordState_claim_polyTime hsc) hp'))
-  exact encPointState_mk_polyTime (lineMod_pt hp' hk hleft hright ht)
-    (ComputableInPolyTime.evalCoeffListMod hp' ht hrs) hok
+  have hpt := encPointState_point_polyTime ((hst.comp ha))
+  have _hp' := hp.comp ha
+  have _htake := listTakeWithInput hpt hm'
+  have _hdrop := listTakeWithInput (listDropWithInput hpt hm') hm'
+  polytime
 
-/-- **One level runs in strict oracle-polynomial time**, for a binary modulus, a unary coin width
+/-- Selected prime modulus on instances is polynomial-time computable in binary. -/
+private lemma instance_modulus_pt (F : Family I) {encI : I ↪ List Bool} (hF : F.IsPolyTime encI) :
+    ComputableInPolyTime (fun a : Instance I => modulus F a.index) (encInstance I encI)
+      encNat := by
+  have _hm : ComputableInPolyTime (fun a : Instance I => F.dim a.index) (encInstance I encI)
+      encUnary := hF.dim.comp (by fun_prop)
+  have _ht : ComputableInPolyTime (fun a : Instance I => F.steps a.index) (encInstance I encI)
+      encUnary := hF.steps.comp (by fun_prop)
+  exact unary_to_binary.comp (by polytime)
+
+/-- One level runs in strict oracle-polynomial time, for a binary modulus, a unary coin width
 and a unary number of address bits. -/
-theorem isOraclePPTOn_levelExec {α : Type} {encIn : α ↪ List Bool} {p cw m : α → ℕ}
+private lemma isOraclePPTOn_levelExec {α : Type} {encIn : α ↪ List Bool} {p cw m : α → ℕ}
     {st : α → PointState} (hp : ComputableInPolyTime p encIn encNat)
     (hcw : ComputableInPolyTime cw encIn encUnary) (hm : ComputableInPolyTime m encIn encUnary)
     (hst : ComputableInPolyTime st encIn encPointState) :
@@ -780,15 +777,11 @@ theorem isOraclePPTOn_levelExec {α : Type} {encIn : α ↪ List Bool} {p cw m :
   have hloop := iterate_sumcheckStep_ppt hp hcw hm hinit fun _ => rfl
   have hline : IsOraclePPTOn (encProd encIn encWordState) encPointState
       (fun q => lineExec (p q.1) (cw q.1) (m q.1) (st q.1) q.2) := by
-    have hp1 := hp.comp (fst encIn encWordState)
     have hm1 := hm.comp (fst encIn encWordState)
-    have hcw1 := hcw.comp (fst encIn encWordState)
     unfold lineExec
-    exact polyChallengeRound_ppt hp1 (hm1.unary_add' hm1) hcw1
+    exact polyChallengeRound_ppt (hp.comp (fst _ _)) (hm1.unary_add' hm1) (hcw.comp (fst _ _))
       ((lineExec_post_pt hp hm hst).isOraclePPTOn (Operation := Unit))
-  exact (hloop.bind_with (second := fun a sc => lineExec (p a) (cw a) (m a) (st a) sc)
-    hline).congr fun _ _ oracle s =>
-      congrArg (fun q => ProbOracleComp.runWith oracle q s) (by dsimp only [levelExec])
+  realize_ppt [levelExec]
 
 /-- The `t` levels of the word verifier run in strict oracle-polynomial time when the number of
 address bits and the number of squarings are polynomial-time computable in unary. -/
@@ -801,21 +794,25 @@ private lemma wordLoop_ppt (F : Family I) {encI : I ↪ List Bool} (hF : F.IsPol
   have hidx := encInstance_index_polyTime I encI (id' (encIn := E))
   have hm := hF.dim.comp hidx
   have ht := hF.steps.comp hidx
-  have hpU : ComputableInPolyTime (fun a : Instance I => modulus F a.index) E encUnary :=
-    unary_bertrandPrime ((((const 16).unary_mul' hm).unary_mul' ht).unary_add' (const 4))
-  have hp := unary_to_binary.comp hpU
-  have hcw := coinBits_pt hp (unary_to_binary.comp (ht.unary_mul' (hm.unary_add' (const 1))))
-  have hrc : ComputableInPolyTime (fun a : Instance I => a.row ++ a.col) E encBits :=
-    bitsAppend (encInstance_row_polyTime I encI id') (encInstance_col_polyTime I encI id')
-  have hstart : ComputableInPolyTime startState E encPointState :=
-    encPointState_mk_polyTime
-      ((map (unary_to_binary.comp bool_toUnary)).comp (bitsToList.comp hrc)) (const 1)
-      (const true)
+  have hp := instance_modulus_pt F hF
+  have hcw : ComputableInPolyTime
+      (fun a : Instance I => coinBits (modulus F a.index) (challengeCount F a.index))
+      E encUnary := by
+    have hch : ComputableInPolyTime (fun a : Instance I => challengeCount F a.index) E encNat :=
+      unary_to_binary.comp (by polytime)
+    polytime
+  have hstart : ComputableInPolyTime startState E encPointState := by
+    have hrc : ComputableInPolyTime (fun a : Instance I => a.row ++ a.col) E encBits := by
+      polytime
+    have hbits : ComputableInPolyTime (fun a : Instance I => (a.row ++ a.col).map Bool.toNat)
+        E encNatList := (map (unary_to_binary.comp bool_toUnary)).comp (bitsToList.comp hrc)
+    unfold startState
+    polytime
   have hstep : IsOraclePPTOn (encProd E encPointState) encPointState
       (fun q => levelExec (modulus F q.1.index)
         (coinBits (modulus F q.1.index) (challengeCount F q.1.index)) (F.dim q.1.index) q.2) :=
-    isOraclePPTOn_levelExec (hp.comp (fst E encPointState)) (hcw.comp (fst E encPointState))
-      (hm.comp (fst E encPointState)) (snd E encPointState)
+    isOraclePPTOn_levelExec (hp.comp (by fun_prop)) (hcw.comp (by fun_prop))
+      (hm.comp (by fun_prop)) (by fun_prop)
   let inv (a : Instance I) (_ : ℕ) (st : PointState) : Prop :=
     st.point.length ≤ F.dim a.index + F.dim a.index + (a.row.length + a.col.length) ∧
       (∀ v ∈ st.point, (encNat v).length ≤ (encNat (modulus F a.index)).length + 1) ∧
@@ -823,8 +820,7 @@ private lemma wordLoop_ppt (F : Family I) {encI : I ↪ List Bool} (hF : F.IsPol
   have hsmall (v : ℕ) (hv : v ≤ 1) (q : ℕ) : (encNat v).length ≤ (encNat q).length + 1 := by
     simp only [encNat_apply, Nat.size_eq_bits_len]
     exact (Nat.size_le_size hv).trans (by simp)
-  have hMod : PolyBounded (fun a => (E a).length)
-      (fun a => (encNat (modulus F a.index)).length) := hp.polyBounded_length
+  have hMod := hp.polyBounded_length
   exact (IsOraclePPTOn.iterateWith_spec ht hstart hstep inv
     (fun a => ⟨by simp [startState], fun v hv => by
       simp only [startState, List.mem_map] at hv
@@ -856,32 +852,21 @@ theorem isOraclePPTOn_wordVerifier (F : Family I) {encI : I ↪ List Bool}
     (hF : F.IsPolyTime encI) :
     IsOraclePPTOn (encInstance I encI) encBool (wordVerifier F) := by
   let E := encInstance I encI
-  have hidx := encInstance_index_polyTime I encI (id' (encIn := E))
-  have hm := hF.dim.comp hidx
-  have ht := hF.steps.comp hidx
-  have hp : ComputableInPolyTime (fun a : Instance I => modulus F a.index) E encNat :=
-    unary_to_binary.comp
-      (unary_bertrandPrime ((((const 16).unary_mul' hm).unary_mul' ht).unary_add' (const 4)))
-  have hcond : ComputableInPolyTime
-      (fun a : Instance I => decide (a.row.length = F.dim a.index ∧ a.col.length = F.dim a.index))
-      E encBool :=
-    (decide_eq' (unary_to_binary.comp ((length_bits).comp (encInstance_row_polyTime I encI id')))
-      (unary_to_binary.comp hm)).bool_and'
-      (decide_eq' (unary_to_binary.comp ((length_bits).comp (encInstance_col_polyTime I encI id')))
-        (unary_to_binary.comp hm))
-  have hpost : ComputableInPolyTime
-      (fun q : Instance I × PointState => q.2.ok && decide
-        (F.evalBase q.1.index (modulus F q.1.index) q.2.point % modulus F q.1.index =
-          q.2.value % modulus F q.1.index))
-      (encProd E encPointState) encBool := by
-    have ha := fst E encPointState
-    have hs := snd E encPointState
-    have hp' := hp.comp ha
-    have hev := hF.evalBase.comp ((hidx.comp ha).prod (hp'.prod (encPointState_point_polyTime hs)))
-    exact (encPointState_ok_polyTime hs).bool_and'
-      (decide_eq' (binary_mod' hev hp') (binary_mod' (encPointState_value_polyTime hs) hp'))
-  exact IsOraclePPTOn.ite hcond ((wordLoop_ppt F hF).map_with hpost)
-    (const false |>.isOraclePPTOn)
+  have hm : ComputableInPolyTime (fun a : Instance I => F.dim a.index) E encNat :=
+    unary_to_binary.comp (hF.dim.comp (encInstance_index_polyTime I encI (id' (encIn := E))))
+  have hp := instance_modulus_pt F hF
+  have hrow : ComputableInPolyTime (fun a : Instance I => a.row.length) E encNat :=
+    unary_to_binary.comp (by polytime)
+  have hcol : ComputableInPolyTime (fun a : Instance I => a.col.length) E encNat :=
+    unary_to_binary.comp (by polytime)
+  have hev : ComputableInPolyTime
+      (fun q : Instance I × PointState => F.evalBase q.1.index (modulus F q.1.index) q.2.point)
+      (encProd E encPointState) encNat := by
+    have hidx : ComputableInPolyTime (fun q : Instance I × PointState => q.1.index)
+        (encProd E encPointState) encI := by fun_prop
+    exact hF.evalBase.comp (hidx.prod ((hp.comp (by fun_prop)).prod (by fun_prop)))
+  have hloop := wordLoop_ppt F hF
+  realize_ppt [wordVerifier]
 
 /-- **Interactive proof for entries of matrix powers.** For a family of matrices with row sums at
 most `1` (such as deterministic transition matrices), with the number of address bits and of

@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Interactive.Sumcheck.Words
 public import CslibFrontier.Computability.Interactive.GKR.Protocol
 public import CslibFrontier.Computability.Interactive.GKR.DelegatedMessages
 public import CslibFrontier.Computability.Interactive.GKR.TableEvaluation
-public import CslibFrontier.Computability.Interactive.GKR.WordRounds
+import CslibFrontier.Computability.Interactive.GKR.WordRounds
 public import CslibFrontier.Computability.Interactive.ToIP
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds

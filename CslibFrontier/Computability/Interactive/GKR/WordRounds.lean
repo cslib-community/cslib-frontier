@@ -18,17 +18,16 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBoun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Tactic.RealizePPT
-public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import Mathlib.Algebra.Polynomial.CoeffList
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 public import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -379,15 +378,14 @@ lemma iterate_sumcheckStep_ppt {α : Type} {encIn : α ↪ List Bool} {p cw k : 
       have := Sumcheck.encWordState_claim_length_le (init a)
       omega⟩)
     (fun a j sc hj hsc next hnext => by
-      simp only [sumcheckStep, WordState.advance, OracleComp.mem_supportWith_bind_iff,
-        OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_pure, Set.mem_singleton_iff,
-        ProbOracleComp.support_sample] at hnext
-      obtain ⟨raw, -, r, hr, _, -, rfl⟩ := hnext
+      simp only [sumcheckStep, WordState.advance] at hnext
+      supp_cases hnext with ⟨raw, -, r, hr, _, -, rfl⟩
       refine ⟨by simp [hsc.1], fun v hv => ?_, ?_⟩
       · simp only [List.mem_append, List.mem_singleton] at hv
         rcases hv with hv | rfl
         · exact hsc.2.1 v hv
-        · exact sampleModNat_support_size_le hr
+        · exact sampleModNat_support_size_le
+            ((Set.ext_iff.mp (ProbOracleComp.support_sample _) _).mp hr)
       · exact (evalCoeffListMod_size_le).trans (by omega))
     (size := fun a =>
       2 * (k a * (2 * ((encNat (p a)).length + cw a + 1) + 1)) +
@@ -713,10 +711,8 @@ theorem length_challenges_of_mem_iterate_sumcheckStep {p coinWidth k : ℕ} (sc�
   intro sc hsc
   refine OracleComp.iterate_invariant (fun j x => x.challenges.length = j)
     (by simp [h0]) (fun j st _ hj next hnext => ?_) sc hsc
-  simp only [sumcheckStep, WordState.advance, OracleComp.mem_supportWith_bind_iff,
-    OracleComp.mem_supportWith_map_iff, OracleComp.supportWith_pure, Set.mem_singleton_iff,
-    ProbOracleComp.support_sample] at hnext
-  obtain ⟨raw, -, r, -, _, -, rfl⟩ := hnext
+  simp only [sumcheckStep, WordState.advance] at hnext
+  supp_cases hnext
   simp [hj]
 
 private theorem runWith_sumcheck_iterate {p coinWidth n : ℕ} [Fact p.Prime]
@@ -924,13 +920,11 @@ theorem validStrat_append {α β : Type} {Q : α → Prop} {R : β → Prop} :
         ProverStrategy.ValidForCodecs R (s₁ ++ s₂) (roundCodecsAppend s₁ c₁ c₂) st
   | [], _, (), _, a, next, h1, h2, st, hst => h2 a h1 st hst
   | .prover _ _ :: s₁, s₂, (c, cs₁), c₂, st₁, next, h1, h2, st, hst => by
-      simp only [ProverStrategy.append, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hst
-      subst hst
+      simp only [ProverStrategy.append] at hst
+      supp_cases hst
       intro m rest hm
-      simp only [OracleComp.mem_supportWith_bind_iff, OracleComp.supportWith_pure,
-        Set.mem_singleton_iff] at hm
-      obtain ⟨⟨m', st₁'⟩, hst1, rest', hrest', hEq⟩ := hm
-      rcases Prod.mk.inj hEq with ⟨rfl, rfl⟩
+      supp_cases hm with ⟨⟨m', st₁'⟩, hst1, rest', hrest', hEq⟩
+      rcases hEq with ⟨rfl, rfl⟩
       obtain ⟨hdec, hvalid1⟩ := h1 m st₁' hst1
       exact ⟨hdec, validStrat_append s₁ cs₁ c₂ st₁' next hvalid1 h2 rest hrest'⟩
   | .verifier _ :: s₁, s₂, (_, cs₁), c₂, st₁, next, h1, h2, st, hst => by
@@ -950,14 +944,11 @@ private theorem validStrat_bindLeaf {α β : Type} {Q : α → Prop} :
         ProverStrategy.ValidForCodecs (fun _ => True) s c st'
   | [], (), _, _, _, _, _ => trivial
   | .prover _ _ :: s, (c, cs), st, f, h, st', hst' => by
-      simp only [ProverStrategy.bindLeaf, OracleComp.supportWith_pure,
-        Set.mem_singleton_iff] at hst'
-      subst hst'
+      simp only [ProverStrategy.bindLeaf] at hst'
+      supp_cases hst'
       intro m rest hm
-      simp only [OracleComp.mem_supportWith_bind_iff, OracleComp.supportWith_pure,
-        Set.mem_singleton_iff] at hm
-      obtain ⟨⟨m', st₁⟩, hst1, rest', hrest', hEq⟩ := hm
-      rcases Prod.mk.inj hEq with ⟨rfl, rfl⟩
+      supp_cases hm with ⟨⟨m', st₁⟩, hst1, rest', hrest', hEq⟩
+      rcases hEq with ⟨rfl, rfl⟩
       obtain ⟨hdec, hv⟩ := h m st₁ hst1
       exact ⟨hdec, validStrat_bindLeaf s cs st₁ _ hv rest hrest'⟩
   | .verifier _ :: s, (_, cs), st, f, h, st', hst' => by
