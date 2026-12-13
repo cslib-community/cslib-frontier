@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzComplexity
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzIndexing
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzPadding
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Foundations.Data.Matrix.Binary
 import CslibFrontier.Tactic.PolyTime
 

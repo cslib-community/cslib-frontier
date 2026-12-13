@@ -17,22 +17,17 @@ public import CslibFrontier.Computability.PolyTime.Int.Table
 public import CslibFrontier.Foundations.Data.Nat.Radix
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import CslibFrontier.Foundations.LinearAlgebra.VariableCopyPlacement
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Int.Order
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Data.List.GetD
-import Mathlib.Data.Matrix.Basic
 
 /-!
 # Polynomial-time construction of auxiliary exchange matrices and replacement rows
@@ -236,6 +231,16 @@ def auxLabelEquivFin (Q r : ℕ) : AuxLabel Q r ≃ Fin (r ^ (2 * Q)) where
   left_inv u := decodeAuxLabel_encodeAuxLabel (Nat.zero_lt_of_lt (encodeAuxLabel_lt u)) u
   right_inv i := Fin.ext (encodeAuxLabel_decodeAuxLabel (Nat.zero_lt_of_lt i.isLt) i.isLt)
 
+/-- Forward evaluation of `auxLabelEquivFin` in terms of `encodeAuxLabel`. -/
+@[simp] theorem auxLabelEquivFin_apply (Q r : ℕ) (u : AuxLabel Q r) :
+    (auxLabelEquivFin Q r u).val = encodeAuxLabel u := by
+  rfl
+
+/-- Inverse evaluation of `auxLabelEquivFin` in terms of `decodeAuxLabel`. -/
+@[simp] theorem auxLabelEquivFin_symm_apply {Q r : ℕ} (i : Fin (r ^ (2 * Q))) :
+    (auxLabelEquivFin Q r).symm i = decodeAuxLabel (Nat.zero_lt_of_lt i.isLt) i.val := by
+  rfl
+
 /-! ### 2. Common denominator bit-length bounds (`commonDenom`) -/
 
 /-- Binary bit-length bound for `commonDenom Q R = (R - 1)! * Q!` (Lemma 4.6, p. 33). -/
@@ -273,7 +278,7 @@ theorem length_encIntBin_commonDenom_le (Q R : ℕ) :
     !(decide (A₀ ≤ j) && decide (j < A₀ + R))
 
 /-- Full list of measurement row indices `< r ^ (2 * Q)` outside `Finset.Ico A₀ (A₀ + R)`. -/
-def auxMeasurementIndices (Q r A₀ R : ℕ) : List ℕ :=
+@[expose] def auxMeasurementIndices (Q r A₀ R : ℕ) : List ℕ :=
   auxMeasurementIndicesBounded (r ^ (2 * Q)) Q r A₀ R
 
 /-- Executable `{0, 1, -1}` measurement matrix `C^B` truncated below `min D_cap (r ^ (2 * Q))`. -/
@@ -327,7 +332,8 @@ theorem auxMeasurementRowsBounded_eq_auxMeasurementRows {D_cap Q r A₀ R : ℕ}
   simp only [auxMeasurementRows, auxMeasurementRowsBounded, auxMeasurementIndicesBounded,
     Nat.min_eq_right h, Nat.min_self]
 
-private theorem mem_auxMeasurementIndices_lt {Q r A₀ R b_idx : ℕ}
+/-- Every index listed in `auxMeasurementIndices Q r A₀ R` is strictly less than `r ^ (2 * Q)`. -/
+theorem mem_auxMeasurementIndices_lt {Q r A₀ R b_idx : ℕ}
     (hb : b_idx ∈ auxMeasurementIndices Q r A₀ R) : b_idx < r ^ (2 * Q) := by
   unfold auxMeasurementIndices auxMeasurementIndicesBounded at hb
   rw [Nat.min_self] at hb; exact List.mem_range.1 (List.mem_of_mem_filter hb)
@@ -371,6 +377,12 @@ theorem isTableShape_auxMeasurementRows (Q r A₀ R : ℕ) :
           decodeAuxLabel_encodeAuxLabel]
   · simp only [auxMeasurementRows, auxMeasurementRowsBounded, Nat.min_self, List.mem_map] at hrow
     rcases hrow with ⟨_, _, rfl⟩; simp only [List.length_map, List.length_range]
+
+/-- Number of measurement rows in `auxMeasurementIndices Q r A₀ R`. -/
+theorem length_auxMeasurementIndices (Q r A₀ R : ℕ) :
+    (auxMeasurementIndices Q r A₀ R).length = #(measurementIndices Q r A₀ R) := by
+  simpa only [auxMeasurementRows, auxMeasurementRowsBounded, auxMeasurementIndices,
+    List.length_map] using (isTableShape_auxMeasurementRows Q r A₀ R).1
 
 /-- Every entry of `auxMeasurementRowsBounded D_cap Q r A₀ R` belongs to `{0, 1, -1}`. -/
 theorem mem_auxMeasurementRowsBounded_mem {D_cap Q r A₀ R : ℕ} {row : List ℤ} {c : ℤ}

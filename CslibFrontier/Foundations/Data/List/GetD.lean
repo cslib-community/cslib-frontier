@@ -31,6 +31,7 @@ that receive `v` in binary cap it this way to bound it by the list.
 * `List.getD_append_replicate`: padding with copies of the default changes no lookup.
 * `List.getD_append_singleton`: a lookup in `l ++ [a]`, by cases on the index.
 * `List.getD_ofFn_append`: a lookup in `List.ofFn u ++ List.ofFn x`, by cases on the index.
+* `List.getD_inj_of_nodup`: defaulted lookup on a `Nodup` list is injective on valid indices.
 -/
 
 public section

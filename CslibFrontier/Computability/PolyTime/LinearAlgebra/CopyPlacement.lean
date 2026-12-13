@@ -15,17 +15,13 @@ public import CslibFrontier.Computability.PolyTime.JetArray
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import CslibFrontier.Foundations.LinearAlgebra.VariableCopyPlacement
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.ZipSum
-import Mathlib.Data.Finset.Disjoint
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.Nodup
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -551,7 +547,7 @@ theorem sum_evalCoeffList_pullbackReplacementRow {K : Type*} [CommRing K]
           ∑ k ∈ Finset.range R, ((row.getD v []).getD k 0 : K) * t ^ k * x v := by
       have hv_lt : v < row.length := by
         simpa only [row, length_pullbackReplacementRow] using Finset.mem_range.mp hv
-      rw [Polynomial.evalCoeffList_map_intCast_eq_sum_range t _
+      rw [Polynomial.evalCoeffList_map_eq_sum_range Int.cast 0 Int.cast_zero t _
         (length_coeff_of_mem_pullbackReplacementRow (List.getD_mem [] hv_lt)).le, Finset.sum_mul]
     rw [Finset.sum_congr rfl hv_eq]
     sum_ring [hslice row]
@@ -568,7 +564,7 @@ theorem sum_evalCoeffList_pullbackReplacementRow {K : Type*} [CommRing K]
   refine Finset.sum_congr rfl fun y _ => ?_
   have hlen_y : (uRow.getD y []).length ≤ R :=
     (List.getD_mem_or uRow y []).elim (hdeg _) fun hnil => by rw [hnil]; simp
-  rw [Polynomial.evalCoeffList_map_intCast_eq_sum_range t _ hlen_y, Finset.sum_mul]
+  rw [Polynomial.evalCoeffList_map_eq_sum_range Int.cast 0 Int.cast_zero t _ hlen_y, Finset.sum_mul]
 
 /-! ### Exact `T = 0` variable-restoration theorem -/
 
@@ -623,7 +619,7 @@ theorem sum_evalCoeffList_pullbackReplacementRow_zero {K : Type*} [CommRing K]
         (if v = incVars.getD e 0 then (d_den : K) else 0) * x v := by
     have hv_lt : v < row.length := by
       simpa only [row, length_pullbackReplacementRow] using Finset.mem_range.mp hv
-    rw [Polynomial.evalCoeffList_map_intCast_eq_sum_range (0 : K) _
+    rw [Polynomial.evalCoeffList_map_eq_sum_range Int.cast 0 Int.cast_zero (0 : K) _
       (length_coeff_of_mem_pullbackReplacementRow (List.getD_mem [] hv_lt)).le,
       Finset.sum_eq_single 0
         (fun k _ hk => by rw [zero_pow hk, mul_zero])

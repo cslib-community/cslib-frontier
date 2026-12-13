@@ -34,7 +34,7 @@ and in binary `encNat` for `normalizeVarSchedules`, `normalizeScopeSchedules` an
 `incidenceLabelsList`, and binary/list encodings on scopes, schedules, the lookup indices
 `(f, v)`, and `ReplacementDesignData`), while `listScopeFamily`, `withNeutralScopesIndexEquiv`,
 `finToScopeIncidence`, `scopeIncidenceEquivFin`, `varAssignOfList`, `factorAssignOfList`,
-`BalancedSchedule`, `placeFinOfBalanced`, `constructedReplacementDesign`, and
+`BalancedSchedule`, `constructedReplacementDesign`, and
 `ReplacementDesignData.Refines` serve as unencoded semantic specification bridges. All
 executable routines are total: scopes ignore variable indices `≥ n_free`; schedule words
 truncate/pad with `0` to length `Q` modulo `max r 1` with missing rows and empty in-range
@@ -512,12 +512,12 @@ deriving instance DecidableEq for ReplacementDesignData
 end
 
 /-- Underlying nested product representation of `ReplacementDesignData` for tape encoding. -/
-abbrev ReplacementDesignTuple :=
+private abbrev ReplacementDesignTuple :=
   (List (List (List ℕ)) × List (List ℕ) × List (ℕ × ℕ)) × (ℕ × List (ℕ × ℕ) × List (List ℤ)) ×
     (List (List (List (List ℤ))) × ℤ × List (List (List ℤ)))
 
 /-- Canonical equivalence between `ReplacementDesignData` and `ReplacementDesignTuple`. -/
-def ReplacementDesignData.equivTuple : ReplacementDesignData ≃ ReplacementDesignTuple where
+private def ReplacementDesignData.equivTuple : ReplacementDesignData ≃ ReplacementDesignTuple where
   toFun d := ((d.varGroups, d.factorGroups, d.incidences),
     (d.copyCount, d.placements, d.measurementMatrix),
     (d.groupMeasurementMatrices, d.denom, d.replacementRows))
@@ -538,7 +538,7 @@ abbrev encVarSets : List (List ℕ) ↪ List Bool :=
   encList (encList encNat)
 
 /-- Standard multi-tape Turing machine encoding of `ReplacementDesignTuple`. -/
-def encReplacementDesignTuple : ReplacementDesignTuple ↪ List Bool :=
+private def encReplacementDesignTuple : ReplacementDesignTuple ↪ List Bool :=
   encProd (encProd (encList encVarSets) (encProd encSchedules (encList (encProd encNat encNat))))
     (encProd (encProd encNat (encProd encCopyPlacements encIntTable))
       (encProd (encList (encList encIntTable)) (encProd encIntBin (encList encIntTable))))
@@ -546,6 +546,19 @@ def encReplacementDesignTuple : ReplacementDesignTuple ↪ List Bool :=
 /-- Standard multi-tape Turing machine encoding of `ReplacementDesignData`. -/
 def encReplacementDesignData : ReplacementDesignData ↪ List Bool :=
   ReplacementDesignData.equivTuple.toEmbedding.trans encReplacementDesignTuple
+
+/-- Explicit product-encoding layout for `encReplacementDesignData`. -/
+theorem encReplacementDesignData_apply (d : ReplacementDesignData) :
+    encReplacementDesignData d =
+      encProd (encProd (encList encVarSets)
+          (encProd encSchedules (encList (encProd encNat encNat))))
+        (encProd (encProd encNat (encProd encCopyPlacements encIntTable))
+          (encProd (encList (encList encIntTable))
+            (encProd encIntBin (encList encIntTable))))
+        ((d.varGroups, d.factorGroups, d.incidences),
+          (d.copyCount, d.placements, d.measurementMatrix),
+          (d.groupMeasurementMatrices, d.denom, d.replacementRows)) := by
+  rfl
 
 /-- Executable Lemma 4.7 replacement-design constructor assembling `ExchangeReplacement` and
 `CopyPlacement` over `(schedVar, schedScope)` ([OpenAI2026ETH], §4.6, Lemma 4.7, pp. 33–34). -/
@@ -822,7 +835,7 @@ theorem fiberBound_of_balancedSchedule {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
   exact (Nat.le_div_iff_mul_le hD).mpr hocc
 
 /-- Concrete `Fin M`-indexed placement `Fin M → Fin h × AuxLabel Q r` from `BalancedSchedule`. -/
-noncomputable def placeFinOfBalanced {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
+private noncomputable def placeFinOfBalanced {r : ℕ} (hr : 1 ≤ r) (n_free Q : ℕ)
     (scopes schedVar schedScope : List (List ℕ))
     (hbal : BalancedSchedule hr n_free Q scopes schedVar schedScope) :
     let M := (scopeIncidencesList n_free scopes).length

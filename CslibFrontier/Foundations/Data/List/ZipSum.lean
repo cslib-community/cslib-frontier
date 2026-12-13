@@ -29,6 +29,8 @@ Rewrite `((la.zip lb).map f).sum` as a `Finset.range` or `Fin` sum using default
 * `List.sum_map_zip_eq_sum_fin`: `((la.zip lb).map f).sum` as a `Fin k` sum when both lists have
   length `k`.
 * `List.sum_map_zip_ofFn`: `(((List.ofFn fa).zip (List.ofFn fb)).map f).sum = ∑ i, f (fa i, fb i)`.
+* `List.sum_zipWith_eq_sum_range`, `List.sum_zipWith_map_range_right`: `List.zipWith` sums over
+  finite ranges using defaulted lookups.
 -/
 
 public section
