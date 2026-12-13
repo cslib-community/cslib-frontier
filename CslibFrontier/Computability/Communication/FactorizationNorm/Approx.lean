@@ -7,7 +7,6 @@ Authors: Contributors to cslib-frontier, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Communication.Functions
 public import CslibFrontier.Computability.Communication.Grothendieck
 public import CslibFrontier.Computability.Communication.Randomized
 import CslibFrontier.Probability.PMF.RealExpect
