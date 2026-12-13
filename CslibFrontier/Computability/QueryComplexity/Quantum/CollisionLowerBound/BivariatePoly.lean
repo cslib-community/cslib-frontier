@@ -17,7 +17,7 @@ import CslibFrontier.Tactic.TotalDegree
 /-!
 # Bivariate Polynomiality of Orbit Averages on Canonical Two-Block Functions
 
-Constructs the bivariate polynomial `twoBlockMonoPoly` encoding the permutation-orbit average of
+Constructs the bivariate polynomial encoding the permutation-orbit average of
 indicator products evaluated at canonical two-block functions `twoBlockFun n m r₁ r₂ hmn`, and
 proves `exists_bivariate_poly_isIndPoly`: for every `d`-degree indicator-polynomial map `P`,
 `orbitAvg (twoBlockFun n m r₁ r₂ hmn) P` is represented by a bivariate polynomial in `(m, r₁)` of
