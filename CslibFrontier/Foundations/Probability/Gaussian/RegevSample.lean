@@ -717,7 +717,7 @@ private theorem torusLWEMeasure_eq_sum_smul (q : ℕ) [NeZero q] (s : ι → ZMo
 
 /-- Exact distributional intermediate step toward #2767 and #1213 (after [Regev2009], Lemma 3.11;
 continuous torus form, without a discrete-Gaussian sampling algorithm or finite-precision
-arithmetic): under `0 < ε < 1 / 2` and `q * η_ε(L) ≤ 1 / √(1 / r² + (‖e‖ / (q * α'))²)`, the
+arithmetic): under `0 < ε` and `q * η_ε(L) ≤ 1 / √(1 / r² + (‖e‖ / (q * α'))²)`, the
 single-sample joint distribution
 `(coefficientMod L b q v, (⟪v, x₀ + e⟫ / q + e' : UnitAddCircle))` is within full-L¹ distance
 `6 * ε` of `torusLWEMeasure q (dualSecret L b q x₀) √((r * ‖e‖ / q)² + α'²)`. -/
@@ -725,12 +725,16 @@ theorem tvDist_regevSample_le (L : Submodule ℤ E) [DiscreteTopology L] [IsZLat
     (b : Module.Basis ι ℤ L) (q : ℕ) [NeZero q]
     (r α' : ℝ) (hr : 0 < r) (hα' : 0 < α')
     (x₀ : LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (e : E)
-    (ε : ℝ) (hε0 : 0 < ε) (hεhalf : ε < 1 / 2)
+    (ε : ℝ) (hε0 : 0 < ε)
     (hη : (q : ℝ) * smoothingParameter L ε ≤ 1 / Real.sqrt (1 / r ^ 2 + (‖e‖ / (q * α')) ^ 2)) :
     tvDist
       (regevSampleMeasure L b q r α' hr ((x₀ : E) + e))
       (torusLWEMeasure q (dualSecret L b q x₀) (Real.sqrt ((r * ‖e‖ / q) ^ 2 + α' ^ 2))) ≤
       6 * ε := by
+  rcases le_or_gt (1 / 2) ε with hεhalf | hεhalf
+  · refine tvDist_le_add.trans ?_
+    simp only [measureReal_def, measure_univ, ENNReal.toReal_one]
+    linarith
   have _ : IsZLattice ℝ ((q : ℝ) • L) := isZLattice_natCast_smul L q
   have _ (a : ι → ZMod q) := isProbabilityMeasure_condNoiseMeasure L b q r α' hr e a
   let s := dualSecret L b q x₀
@@ -784,12 +788,13 @@ theorem tvDist_regevSample_le (L : Submodule ℤ E) [DiscreteTopology L] [IsZLat
   linarith [tvDist_map_coefficientMod_discreteGaussian_le L b q r hr 0 ε hε0 (by linarith) hη_r]
 
 /-- Exact distributional corollary of `tvDist_regevSample_le` under the simplified smoothing
-premises `√2 * q * η_ε(L) ≤ r` and `r * ‖e‖ ≤ q * α'`. -/
+premises `√2 * q * η_ε(L) ≤ r` and `r * ‖e‖ ≤ q * α'` (including the boundary `α' = 0`, where
+`r * ‖e‖ ≤ 0` forces `e = 0`). -/
 theorem tvDist_regevSample_le_of_mul_norm_le (L : Submodule ℤ E) [DiscreteTopology L]
     [IsZLattice ℝ L] (b : Module.Basis ι ℤ L) (q : ℕ) [NeZero q]
-    (r α' : ℝ) (hr : 0 < r) (hα' : 0 < α')
+    (r α' : ℝ) (hr : 0 < r)
     (x₀ : LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (e : E)
-    (ε : ℝ) (hε0 : 0 < ε) (hεhalf : ε < 1 / 2)
+    (ε : ℝ) (hε0 : 0 < ε)
     (hη : Real.sqrt 2 * (q : ℝ) * smoothingParameter L ε ≤ r)
     (hre : r * ‖e‖ ≤ (q : ℝ) * α') :
     tvDist
@@ -797,22 +802,63 @@ theorem tvDist_regevSample_le_of_mul_norm_le (L : Submodule ℤ E) [DiscreteTopo
       (torusLWEMeasure q (dualSecret L b q x₀) (Real.sqrt ((r * ‖e‖ / q) ^ 2 + α' ^ 2))) ≤
       6 * ε := by
   have hq : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
-  have h1 : ‖e‖ / ((q : ℝ) * α') ≤ 1 / r :=
-    (div_le_div_iff₀ (mul_pos hq hα') hr).mpr (by linarith)
-  have h2 : (‖e‖ / ((q : ℝ) * α')) ^ 2 ≤ 1 / r ^ 2 := by
-    simpa only [div_pow, one_pow] using
-      pow_le_pow_left₀ (div_nonneg (norm_nonneg e) (mul_pos hq hα').le) h1 2
-  have h4 : Real.sqrt (1 / r ^ 2 + (‖e‖ / ((q : ℝ) * α')) ^ 2) ≤ Real.sqrt 2 / r := by
-    calc
-      _ ≤ Real.sqrt (2 / r ^ 2) := Real.sqrt_le_sqrt (by
+  by_cases hα' : 0 < α'
+  · have h1 : ‖e‖ / ((q : ℝ) * α') ≤ 1 / r :=
+      (div_le_div_iff₀ (mul_pos hq hα') hr).mpr (by linarith)
+    have h2 : (‖e‖ / ((q : ℝ) * α')) ^ 2 ≤ 1 / r ^ 2 := by
+      simpa only [div_pow, one_pow] using
+        pow_le_pow_left₀ (div_nonneg (norm_nonneg e) (mul_pos hq hα').le) h1 2
+    have h4 : Real.sqrt (1 / r ^ 2 + (‖e‖ / ((q : ℝ) * α')) ^ 2) ≤ Real.sqrt 2 / r :=
+      (Real.sqrt_le_sqrt (show _ ≤ 2 / r ^ 2 by
         have : (2 : ℝ) / r ^ 2 = 1 / r ^ 2 + 1 / r ^ 2 := by ring
-        linarith)
-      _ = Real.sqrt 2 / r := by rw [Real.sqrt_div (by positivity), Real.sqrt_sq hr.le]
-  have h5 : r / Real.sqrt 2 ≤ 1 / Real.sqrt (1 / r ^ 2 + (‖e‖ / ((q : ℝ) * α')) ^ 2) := by
-    rw [div_le_div_iff₀ (Real.sqrt_pos.mpr zero_lt_two) (by positivity), one_mul, mul_comm]
-    exact (le_div_iff₀ hr).mp h4
-  exact tvDist_regevSample_le L b q r α' hr hα' x₀ e ε hε0 hεhalf
-    (((le_div_iff₀ (Real.sqrt_pos.mpr zero_lt_two)).mpr (by linarith)).trans h5)
+        linarith)).trans_eq (by rw [Real.sqrt_div (by positivity), Real.sqrt_sq hr.le])
+    have h5 : r / Real.sqrt 2 ≤ 1 / Real.sqrt (1 / r ^ 2 + (‖e‖ / ((q : ℝ) * α')) ^ 2) := by
+      rw [div_le_div_iff₀ (Real.sqrt_pos.mpr zero_lt_two) (by positivity), one_mul, mul_comm]
+      exact (le_div_iff₀ hr).mp h4
+    exact tvDist_regevSample_le L b q r α' hr hα' x₀ e ε hε0
+      (((le_div_iff₀ (Real.sqrt_pos.mpr zero_lt_two)).mpr (by linarith)).trans h5)
+  · rcases le_or_gt (1 / 2) ε with hεhalf | hεhalf
+    · refine tvDist_le_add.trans ?_
+      simp only [measureReal_def, measure_univ, ENNReal.toReal_one]
+      linarith
+    have hα'0 : α' = 0 := by nlinarith [mul_nonneg hr.le (norm_nonneg e)]
+    subst hα'0
+    have he0 : e = 0 := norm_eq_zero.mp (by nlinarith [norm_nonneg e])
+    subst he0
+    let ψ (a : ι → ZMod q) : (ι → ZMod q) × UnitAddCircle :=
+      (a, ((((∑ i, (a i).val * (dualSecret L b q x₀ i).val : ℕ) : ℝ) / (q : ℝ) : ℝ) :
+        UnitAddCircle))
+    have h0var : ((0 : ℝ) ^ 2 / (2 * Real.pi)).toNNReal = 0 := by simp
+    have hregev : regevSampleMeasure L b q r 0 hr ((x₀ : E) + 0) =
+        ((discreteGaussian L r hr 0).map (coefficientMod L b q)).toMeasure.map ψ := by
+      rw [regevSampleMeasure, h0var, gaussianReal_zero_var, Measure.prod_dirac,
+        Measure.map_map (measurable_regevSampleMap L b q _) measurable_prodMk_right,
+        ← PMF.toMeasure_map _ _ (measurable_of_countable _),
+        Measure.map_map (measurable_of_countable ψ) (measurable_of_countable _)]
+      refine congrArg (Measure.map · _) (funext fun v ↦ Prod.ext rfl ?_)
+      simpa only [Function.comp_def, add_zero, ψ] using
+        div_inner_dualSubmodule_coe_unitAddCircle L b q x₀ v
+    have htorus : torusLWEMeasure q (dualSecret L b q x₀)
+          (Real.sqrt ((r * ‖(0 : E)‖ / (q : ℝ)) ^ 2 + 0 ^ 2)) =
+        (PMF.uniformOfFintype (ι → ZMod q)).toMeasure.map ψ := by
+      have hmp : Measurable (fun p : (ι → ZMod q) × UnitAddCircle ↦ (p.1, (ψ p.1).2 + p.2)) :=
+        measurable_fst.prodMk
+          (((measurable_of_countable (fun a ↦ (ψ a).2)).comp measurable_fst).add measurable_snd)
+      rw [show Real.sqrt ((r * ‖(0 : E)‖ / (q : ℝ)) ^ 2 + 0 ^ 2) = 0 by simp, torusLWEMeasure,
+        torusGaussian, h0var, gaussianReal_zero_var,
+        Measure.map_dirac' AddCircle.measurable_mk', Measure.prod_dirac,
+        Measure.map_map hmp measurable_prodMk_right]
+      refine congrArg (Measure.map · _) (funext fun a ↦ Prod.ext rfl ?_)
+      simp only [Function.comp_def, QuotientAddGroup.mk_zero, add_zero, ψ]
+    rw [hregev, htorus]
+    have hη_r : (q : ℝ) * smoothingParameter L ε ≤ r := by
+      nlinarith [Real.one_le_sqrt.mpr (show (1 : ℝ) ≤ 2 by norm_num),
+        mul_nonneg hq.le (smoothingParameter_nonneg L ε)]
+    have hfrac : ε / (1 - ε) ≤ 2 * ε := (div_le_iff₀ (by linarith)).mpr (by nlinarith)
+    linarith [Cslib.ForMathlib.MeasureTheory.tvDist_map_le
+        ((discreteGaussian L r hr 0).map (coefficientMod L b q)).toMeasure
+        (PMF.uniformOfFintype (ι → ZMod q)).toMeasure (measurable_of_countable ψ),
+      tvDist_map_coefficientMod_discreteGaussian_le L b q r hr 0 ε hε0 (by linarith) hη_r]
 
 /-- Exact distributional intermediate step toward #2767 and #1213 (after [Regev2009], §4
 nearest-integer rounding, without a discrete-Gaussian sampling algorithm or finite-precision
@@ -823,7 +869,7 @@ theorem closeTo_regevSampleRounded (L : Submodule ℤ E) [DiscreteTopology L] [I
     (b : Module.Basis ι ℤ L) (q : ℕ) [NeZero q]
     (r α' : ℝ) (hr : 0 < r) (hα' : 0 < α')
     (x₀ : LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (e : E)
-    (ε : ℝ) (hε0 : 0 < ε) (hεhalf : ε < 1 / 2)
+    (ε : ℝ) (hε0 : 0 < ε)
     (hη : (q : ℝ) * smoothingParameter L ε ≤ 1 / Real.sqrt (1 / r ^ 2 + (‖e‖ / (q * α')) ^ 2)) :
     CloseTo
       (regevSampleRounded L b q r α' hr ((x₀ : E) + e))
@@ -836,7 +882,7 @@ theorem closeTo_regevSampleRounded (L : Submodule ℤ E) [DiscreteTopology L] [I
     (regevSampleMeasure L b q r α' hr ((x₀ : E) + e))
     (torusLWEMeasure q (dualSecret L b q x₀) (Real.sqrt ((r * ‖e‖ / q) ^ 2 + α' ^ 2)))
     (measurable_id.prodMap (measurable_roundUnitAddCircle q))
-  have hcont := tvDist_regevSample_le L b q r α' hr hα' x₀ e ε hε0 hεhalf hη
+  have hcont := tvDist_regevSample_le L b q r α' hr hα' x₀ e ε hε0 hη
   linarith
 
 /-- Exact distributional `m`-sample tensorization step toward #2767 and #1213: `m` independent
@@ -846,7 +892,7 @@ theorem closeTo_regevSampleRounded_pi (L : Submodule ℤ E) [DiscreteTopology L]
     (b : Module.Basis ι ℤ L) (q : ℕ) [NeZero q]
     (r α' : ℝ) (hr : 0 < r) (hα' : 0 < α')
     (x₀ : LinearMap.BilinForm.dualSubmodule (innerₗ E) L) (e : E)
-    (ε : ℝ) (hε0 : 0 < ε) (hεhalf : ε < 1 / 2)
+    (ε : ℝ) (hε0 : 0 < ε)
     (hη : (q : ℝ) * smoothingParameter L ε ≤ 1 / Real.sqrt (1 / r ^ 2 + (‖e‖ / (q * α')) ^ 2))
     (m : ℕ) :
     CloseTo
@@ -857,7 +903,7 @@ theorem closeTo_regevSampleRounded_pi (L : Submodule ℤ E) [DiscreteTopology L]
           (roundedGaussian q (Real.sqrt ((r * ‖e‖ / q) ^ 2 + α' ^ 2)))))
       (ENNReal.ofReal ((m : ℝ) * (3 * ε))) := by
   have hone := (closeTo_ofReal_iff_dist_le (by positivity)).mp
-    (closeTo_regevSampleRounded L b q r α' hr hα' x₀ e ε hε0 hεhalf hη)
+    (closeTo_regevSampleRounded L b q r α' hr hα' x₀ e ε hε0 hη)
   refine closeTo_of_dist_le_ofReal ?_
   calc
     dist _ _ ≤ ∑ _ : Fin m, dist (regevSampleRounded L b q r α' hr ((x₀ : E) + e))
