@@ -9,11 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MartonConditionalTransport.OneDim
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Subsingleton
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
-import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -186,24 +187,6 @@ private theorem splitPrefixSucc_finPrefix_symm {n : ℕ} {δ : Fin (n + 1) → T
       (x₀, finPrefix j ut) :=
   Prod.ext rfl (funext fun _ => rfl)
 
-private theorem sum_toReal_mul_congr_on_support {ι : Type*} [Fintype ι] (μ : PMF ι)
-    {f g : ι → ℝ} (h : ∀ a ∈ μ.support, f a = g a) :
-    ∑ a, (μ a).toReal * f a = ∑ a, (μ a).toReal * g a := by
-  refine Finset.sum_congr rfl fun a _ => ?_
-  by_cases ha : a ∈ μ.support
-  · rw [h a ha]
-  · rw [PMF.mem_support_iff, Classical.not_not] at ha
-    simp [ha]
-
-private theorem sum_toReal_mul_le_of_support {ι : Type*} [Fintype ι] (μ : PMF ι)
-    {f g : ι → ℝ} (h : ∀ a ∈ μ.support, f a ≤ g a) :
-    ∑ a, (μ a).toReal * f a ≤ ∑ a, (μ a).toReal * g a := by
-  refine Finset.sum_le_sum fun a _ => ?_
-  by_cases ha : a ∈ μ.support
-  · exact mul_le_mul_of_nonneg_left (h a ha) ENNReal.toReal_nonneg
-  · rw [PMF.mem_support_iff, Classical.not_not] at ha
-    simp [ha]
-
 private theorem condCoordPMF_zero {n : ℕ} {δ : Fin (n + 1) → Type*}
     (P : PMF (∀ i : Fin (n + 1), δ i))
     (pref : ∀ j : Fin (0 : Fin (n + 1)).val,
@@ -312,8 +295,8 @@ private theorem seqCondSumFin_succ {n : ℕ} {δ : Fin (n + 1) → Type*} [∀ i
               F j.succ (condCoordPMF (conditionalSnd P' a₀) j pt) (p j.succ) := by
       rw [← (splitPrefixSucc δ j).symm.sum_comp, Fintype.sum_prod_type]
       simp_rw [map_finPrefix_succ, ENNReal.toReal_mul, mul_assoc, ← Finset.mul_sum]
-      exact sum_toReal_mul_congr_on_support P₀ fun a₀ ha₀ =>
-        sum_toReal_mul_congr_on_support _ fun pt hpt => by rw [condCoordPMF_succ P j a₀ pt ha₀ hpt]
+      exact sum_toReal_mul_congr_support P₀ fun a₀ ha₀ =>
+        sum_toReal_mul_congr_support _ fun pt hpt => by rw [condCoordPMF_succ P j a₀ pt ha₀ hpt]
     simp_rw [hstep]
     rw [Finset.sum_comm]
     exact Finset.sum_congr rfl fun a₀ _ => (Finset.mul_sum ..).symm
@@ -359,7 +342,7 @@ private theorem klSum_pi_eq_seqCondSumFin :
       rw [seqCondSumFin_succ, ← klSum_map_equiv P (pi p) (splitFinSucc δ), pi_map_splitFinSucc,
         klSum_pair_bind_eq P' (p 0) (fun _ => pi pt) hsupp']
       congr 1
-      exact sum_toReal_mul_congr_on_support P₀ fun a₀ ha₀ =>
+      exact sum_toReal_mul_congr_support P₀ fun a₀ ha₀ =>
         klSum_pi_eq_seqCondSumFin (conditionalSnd P' a₀) pt (hsuppt a₀ ha₀)
 
 private theorem seqCondSumFin_mono_on_support {n : ℕ} {δ : Fin n → Type*} [∀ i, Fintype (δ i)]
@@ -368,7 +351,7 @@ private theorem seqCondSumFin_mono_on_support {n : ℕ} {δ : Fin n → Type*} [
     (hsupp : P.support ⊆ (pi p).support)
     (hle : ∀ k (μ : PMF (δ k)), μ.support ⊆ (p k).support → F k μ (p k) ≤ G k μ (p k)) :
     seqCondSumFin F P p ≤ seqCondSumFin G P p :=
-  Finset.sum_le_sum fun k _ => sum_toReal_mul_le_of_support _ fun pref hpref =>
+  Finset.sum_le_sum fun k _ => sum_toReal_mul_mono_support _ fun pref hpref =>
     hle k (condCoordPMF P k pref) (support_condCoordPMF_subset hsupp k hpref)
 
 private theorem seqCondSumFin_add {n : ℕ} {δ : Fin n → Type*} [∀ i, Fintype (δ i)]
@@ -755,7 +738,7 @@ private theorem seqCouplingFinSucc_sum_sq_disagree_le_etv
   rw [Fin.sum_univ_succ, disagree_zero_seqCouplingFinSucc, hω₀_dis, seqCondSumFin_succ]
   simp_rw [disagree_succ_seqCouplingFinSucc, hω₀_fst]
   exact add_le_add le_rfl ((sum_sq_sum_toReal_mul_le P₀ _).trans
-    (sum_toReal_mul_le_of_support P₀ hωt_etv))
+    (sum_toReal_mul_mono_support P₀ hωt_etv))
 
 end
 
@@ -805,12 +788,12 @@ private theorem exists_martonSeqCoupling_fin :
           (hωt_spec a₀ ha₀).1, ?_, ?_⟩
       · rw [condDisagreeSqLeft_seqCouplingFinSucc ⟨hω₀_fst, hω₀_snd⟩ hω₀_dis hωt_coup,
           seqCondSumFin_succ]
-        exact congrArg _ (sum_toReal_mul_congr_on_support P₀ fun a₀ ha₀ => (hωt_spec a₀ ha₀).2.1)
+        exact congrArg _ (sum_toReal_mul_congr_support P₀ fun a₀ ha₀ => (hωt_spec a₀ ha₀).2.1)
       · refine (condDisagreeSqRight_seqCouplingFinSucc
             ⟨hω₀_fst, hω₀_snd⟩ hω₀_dis hωt_coup).trans ?_
         rw [seqCondSumFin_succ]
         exact add_le_add le_rfl
-          (sum_toReal_mul_le_of_support P₀ fun a₀ ha₀ => (hωt_spec a₀ ha₀).2.2)
+          (sum_toReal_mul_mono_support P₀ fun a₀ ha₀ => (hωt_spec a₀ ha₀).2.2)
 
 private theorem condDisagreeSqLeft_map_piCongrLeft {n : ℕ} {ι : Type*} [DecidableEq ι] [Fintype ι]
     {α : ι → Type*} [∀ i, Fintype (α i)] (σ : Fin n ≃ ι)

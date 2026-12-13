@@ -12,7 +12,8 @@ public import CslibFrontier.Probability.FDivergence.Basic
 public import CslibFrontier.Probability.FDivergence.Generators
 public import CslibFrontier.Probability.FDivergence.Limits
 import CslibFrontier.Probability.FDivergence.Perspective
-import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+import CslibFrontier.Probability.PMF.DensityBounds
+import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -810,7 +811,7 @@ private theorem eq_of_stdFDiv_nonneg_eq_zero_of_pos_Ioo {g : ℝ → ℝ} (hg : 
       exact le_iSup (fun t : Set.Ioo (0 : ℝ) 1 => (((g t.val - 0) / (1 - t.val) : ℝ) : EReal))
         ⟨1 / 2, by norm_num, by norm_num⟩
     exact (EReal.coe_ennreal_pos.mp (hpos.trans_le hle)).ne'
-  refine (pmf_eq_of_le fun x => ?_).symm
+  refine (eq_of_le fun x => ?_).symm
   rcases eq_or_ne (q x) 0 with hqx | hqx
   · simp [hqx]
   · rcases eq_or_ne (p x) 0 with hpx | hpx

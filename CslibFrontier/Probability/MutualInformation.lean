@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.Conditioning.Observation
 public import CslibFrontier.Probability.Entropy
+import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Pointwise

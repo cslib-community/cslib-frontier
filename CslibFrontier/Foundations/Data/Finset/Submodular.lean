@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Order.Monoid.Defs
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Submodular Set Functions on `Finset`

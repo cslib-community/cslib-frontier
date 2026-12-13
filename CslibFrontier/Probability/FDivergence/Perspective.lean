@@ -46,17 +46,6 @@ namespace Cslib.Probability.PMF
 
 variable {X Y ι : Type*}
 
-/-- Two discrete probability distributions ordered pointwise are equal. -/
-theorem pmf_eq_of_le {p q : PMF X} (hle : ∀ x, p x ≤ q x) : p = q := by
-  have hdiff : ∑' x, (q x - p x) = 0 := by
-    have hadd : ∑' x, p x + ∑' x, (q x - p x) = ∑' x, q x := by
-      rw [← tsum_add]
-      exact tsum_congr fun x => add_tsub_cancel_of_le (hle x)
-    rw [p.tsum_coe, q.tsum_coe] at hadd
-    exact (ENNReal.add_right_inj ENNReal.one_ne_top).mp (hadd.trans (add_zero 1).symm)
-  ext x
-  exact le_antisymm (hle x) (tsub_eq_zero_iff_le.mp (tsum_eq_zero_iff.mp hdiff x))
-
 /-- Two-boundary nonnegative admissibility on `(0, ∞)` allowing `zeroVal = ⊤` and `recTop = ⊤`.
 Unifies the countable perspective subadditivity engine for both `efDiv` (on `[0, ∞)` with finite
 `f 0`) and shifted standard generators `stdFDiv` (on `(0, ∞)` with possibly infinite `f(0⁺)`). -/

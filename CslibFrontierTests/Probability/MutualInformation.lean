@@ -48,32 +48,84 @@ example {Ω α β γ : Type*} [Finite γ] [Finite α] [Finite β]
     Cslib.Probability.PMF.condMutualInfo (ν.map fun ω ↦ (C ω, A ω, B ω)) = 0 :=
   (condIndep_iff ν A B C).mp h
 
-/-- Heterogeneous vector-channel SDPI bounds noisy mutual information by the squared-bias erasure
-channel. -/
-example (μ : PMF (Bool × (Fin 2 → Bool))) :
-    Cslib.Probability.PMF.mutualInfo
-        (μ.bind fun ux ↦
-          (Cslib.Probability.noisyVecChannel 2 (fun _ ↦ (1 / 2 : ℝ))
-            (fun _ ↦ ⟨by norm_num, by norm_num⟩) ux.2).map (ux.1, ·)) ≤
-      Cslib.Probability.PMF.mutualInfo
-        (μ.bind fun ux ↦
-          (Cslib.Probability.erasureVecChannel 2 (fun _ ↦ ((1 / 2 : ℝ) ^ 2))
-            (Cslib.Probability.vecSq_mem_unit (fun _ ↦ ⟨by norm_num, by norm_num⟩)) ux.2).map
-            (ux.1, ·)) :=
-  Cslib.Probability.mutualInfo_noisyVecChannel_le_erasureVecChannel 2 (fun _ ↦ (1 / 2 : ℝ))
-    (fun _ ↦ ⟨by norm_num, by norm_num⟩) μ
+/-- Concrete 2-bit channel evaluations exercising `noisyVecChannel_apply` and
+`erasureVecChannel_apply` at interior bias `ρ = 1 / 2` and boundaries `ρ = 1`, `η = 0`. -/
+example :
+    (Cslib.Probability.noisyVecChannel 2 (fun _ ↦ (1 / 2 : ℝ))
+      (fun _ ↦ ⟨by norm_num, by norm_num⟩) (fun _ ↦ false) (fun _ ↦ false)).toReal = 9 / 16 ∧
+    (Cslib.Probability.erasureVecChannel 2 (fun _ ↦ (1 / 2 : ℝ) ^ 2)
+      (Cslib.Probability.vecSq_mem_unit fun _ ↦ ⟨by norm_num, by norm_num⟩)
+      (fun _ ↦ false) (fun _ ↦ some false)).toReal = 1 / 16 ∧
+    (Cslib.Probability.noisyVecChannel 2 (fun _ ↦ (1 : ℝ))
+      (fun _ ↦ ⟨by norm_num, by norm_num⟩) (fun _ ↦ true) (fun _ ↦ false)).toReal = 0 ∧
+    (Cslib.Probability.erasureVecChannel 2 (fun _ ↦ (0 : ℝ))
+      (fun _ ↦ ⟨by norm_num, by norm_num⟩) (fun _ ↦ true) (fun _ ↦ none)).toReal = 1 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [Cslib.Probability.noisyVecChannel_apply, ENNReal.toReal_prod, Fin.prod_univ_two]
+    simp only [Cslib.Probability.noisyBitChannel_apply_toReal, ↓reduceIte]
+    norm_num
+  · rw [Cslib.Probability.erasureVecChannel_apply, ENNReal.toReal_prod, Fin.prod_univ_two]
+    simp only [Cslib.Probability.erasureBitChannel_apply_toReal, ↓reduceIte]
+    norm_num
+  · rw [Cslib.Probability.noisyVecChannel_apply, ENNReal.toReal_prod, Fin.prod_univ_two]
+    simp [Cslib.Probability.noisyBitChannel_apply_toReal]
+  · rw [Cslib.Probability.erasureVecChannel_apply, ENNReal.toReal_prod, Fin.prod_univ_two]
+    simp [Cslib.Probability.erasureBitChannel_apply_toReal]
 
-/-- Homogeneous BSC conditional-entropy SDPI witness on `Fin 2 → Bool`. -/
-example (μ : PMF (Fin 2 → Bool)) :
-    let p : unitInterval := ⟨(1 - (1 / 2 : ℝ)) / 2, by norm_num, by norm_num⟩
-    Cslib.Probability.PMF.conditionalEntropy
-        (μ.bind fun x ↦
-          (Cslib.Probability.erasureVecChannel 2 (fun _ ↦ (1 / 2 : ℝ) ^ 2)
-            (Cslib.Probability.vecSq_mem_unit fun _ ↦ ⟨by norm_num, by norm_num⟩) x).map
-            (·, x 0)) ≤
-      Cslib.Probability.PMF.conditionalEntropy
-        (μ.bind fun x ↦ (Cslib.BitString.bsc p x).map (·, x 0)) :=
-  Cslib.Probability.conditionalEntropy_erasureVecChannel_le_bsc 2 (1 / 2 : ℝ)
-    ⟨by norm_num, by norm_num⟩ (fun x ↦ x 0) μ
+/-- Boundary SDPI witness at `ρ = 0`: on a correlated 2-bit repetition input, `E_0` is constant
+(`fun _ ↦ none`), so `mutualInfo_noisyVecChannel_le_erasureVecChannel` forces `I(U; N_0(X)) = 0`. -/
+example :
+    let μ : PMF (Bool × (Fin 2 → Bool)) :=
+      (Cslib.Probability.PMF.uniformOfFintype Bool).map fun b ↦ (b, fun _ ↦ b)
+    Cslib.Probability.PMF.mutualInfo
+      (μ.bind fun ux ↦
+        (Cslib.Probability.noisyVecChannel 2 (fun _ ↦ (0 : ℝ))
+          (fun _ ↦ ⟨by norm_num, by norm_num⟩) ux.2).map (ux.1, ·)) = 0 := by
+  intro μ
+  have hle := Cslib.Probability.mutualInfo_noisyVecChannel_le_erasureVecChannel 2 (fun _ ↦ (0 : ℝ))
+    (fun _ ↦ ⟨by norm_num, by norm_num⟩) μ
+  have herase : ∀ x : Fin 2 → Bool,
+      Cslib.Probability.erasureVecChannel 2 (fun _ ↦ (0 : ℝ) ^ 2)
+        (Cslib.Probability.vecSq_mem_unit fun _ ↦ ⟨by norm_num, by norm_num⟩) x =
+      PMF.pure (fun _ ↦ none) := by
+    intro x
+    ext z
+    by_cases hz : z = fun _ ↦ none
+    · subst hz
+      rw [PMF.pure_apply_self]
+      have h1 : (Cslib.Probability.erasureVecChannel 2 (fun _ ↦ (0 : ℝ) ^ 2)
+          (Cslib.Probability.vecSq_mem_unit fun _ ↦ ⟨by norm_num, by norm_num⟩) x
+          (fun _ ↦ none)).toReal = 1 := by
+        rw [Cslib.Probability.erasureVecChannel_apply, ENNReal.toReal_prod, Fin.prod_univ_two]
+        simp [Cslib.Probability.erasureBitChannel_apply_toReal]
+      exact (ENNReal.toReal_eq_one_iff _).mp h1
+    · rw [PMF.pure_apply_of_ne _ _ hz]
+      obtain ⟨i, hi⟩ : ∃ i : Fin 2, z i ≠ none := by
+        by_contra h
+        push Not at h
+        exact hz (funext h)
+      have h0 : (Cslib.Probability.erasureVecChannel 2 (fun _ ↦ (0 : ℝ) ^ 2)
+          (Cslib.Probability.vecSq_mem_unit fun _ ↦ ⟨by norm_num, by norm_num⟩) x z).toReal =
+          0 := by
+        rw [Cslib.Probability.erasureVecChannel_apply, ENNReal.toReal_prod]
+        refine Finset.prod_eq_zero (Finset.mem_univ i) ?_
+        cases hzi : z i with
+        | none => exact (hi hzi).elim
+        | some b => simp [Cslib.Probability.erasureBitChannel_apply_toReal]
+      exact (ENNReal.toReal_eq_zero_iff _).mp h0 |>.resolve_right (PMF.apply_ne_top _ _)
+  have hzero : Cslib.Probability.PMF.mutualInfo
+      (μ.bind fun ux ↦
+        (Cslib.Probability.erasureVecChannel 2 (fun _ ↦ (0 : ℝ) ^ 2)
+          (Cslib.Probability.vecSq_mem_unit fun _ ↦ ⟨by norm_num, by norm_num⟩) ux.2).map
+          (ux.1, ·)) = 0 := by
+    simp_rw [herase]
+    have hmap : (μ.bind fun ux ↦
+          (PMF.pure (fun _ : Fin 2 ↦ (none : Option Bool))).map (ux.1, ·)) =
+        (μ.map Prod.fst).bind fun u ↦
+          (PMF.pure (fun _ : Fin 2 ↦ (none : Option Bool))).map (u, ·) := by
+      simp [PMF.map, PMF.bind_bind, PMF.pure_bind]
+    rw [hmap]
+    exact Cslib.Probability.PMF.mutualInfo_bind_map_prodMk _ _
+  exact le_antisymm (hle.trans_eq hzero) (Cslib.Probability.PMF.mutualInfo_nonneg _)
 
 end CslibFrontierTests.Probability.MutualInformation

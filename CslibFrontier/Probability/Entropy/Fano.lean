@@ -113,18 +113,28 @@ theorem entropy_le_binEntropy_add_mul_logb [Fintype α] (q : PMF α) (a : α) :
 
 /-- The error probability of a deterministic estimator `g` is one minus the average conditional
 probability of guessing right. -/
-theorem errorProb_eq [Fintype β] [Finite α] (joint : PMF (β × α)) (g : β → α) :
+theorem errorProb_eq [Fintype β] (joint : PMF (β × α)) (g : β → α) :
     (joint.toOuterMeasure {z | g z.1 ≠ z.2}).toReal =
       1 - ∑ y, ((joint.map Prod.fst) y).toReal * (conditionalSnd joint y (g y)).toReal := by
   classical
-  let := Fintype.ofFinite α
-  have hcorrect : ∑ z : β × α, (if g z.1 = z.2 then (joint z).toReal else 0) =
+  let S : Set (β × α) := {z | g z.1 = z.2}
+  have hcompl : {z : β × α | g z.1 ≠ z.2} = Sᶜ := rfl
+  have hS : S = ((Finset.univ.image fun y : β => (y, g y)) : Set (β × α)) := by
+    ext ⟨y, a⟩
+    simp [S, eq_comm]
+  have hmem : joint.toOuterMeasure S = ∑ y : β, joint (y, g y) := by
+    rw [PMF.toOuterMeasure_apply, hS,
+      tsum_eq_sum (s := Finset.univ.image fun y : β => (y, g y))
+        (fun z hz => Set.indicator_of_notMem (Finset.mem_coe.not.mpr hz) _),
+      Finset.sum_congr rfl fun z hz => Set.indicator_of_mem (Finset.mem_coe.mpr hz) _,
+      Finset.sum_image fun _ _ _ _ h => congrArg Prod.fst h]
+  have hcorrect : (joint.toOuterMeasure S).toReal =
       ∑ y, ((joint.map Prod.fst) y).toReal * (conditionalSnd joint y (g y)).toReal := by
-    simp_rw [Fintype.sum_prod_type, Finset.sum_ite_eq, Finset.mem_univ, ite_true,
-      ← ENNReal.toReal_mul, marginal_mul_conditionalSnd]
-  rw [toOuterMeasure_apply_toReal, ← hcorrect, ← sum_toReal joint, ← Finset.sum_sub_distrib]
-  refine Finset.sum_congr rfl fun z _ => ?_
-  split_ifs <;> simp_all
+    rw [hmem, ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _]
+    simp_rw [← ENNReal.toReal_mul, marginal_mul_conditionalSnd]
+  have hadd := toOuterMeasure_toReal_add_compl joint S
+  rw [hcompl]
+  linarith
 
 /-- **Fano's inequality** [Cover and Thomas, Section 2.10, the corollary to Theorem
 2.10.1][CoverThomas2006]: for a joint law of an observation `Y : β` and a hidden value `X : α`,

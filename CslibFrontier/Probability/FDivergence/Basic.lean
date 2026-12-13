@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Analysis.Convex.Function
 import CslibFrontier.Probability.FDivergence.Perspective
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -200,7 +200,7 @@ theorem efDiv_eq_zero_iff {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hf_nn : ∀ t
     rcases eq_or_ne (q x) 0 with hq0 | hq0
     · simp [hq0]
     · exact (hsupp x hq0).ge
-  exact (pmf_eq_of_le hle).symm
+  exact (eq_of_le hle).symm
 
 /-- Definiteness for the generalized engine under global strict convexity on `[0, ∞)` with
 `f ≥ 0` and `f 1 = 0`. See `stdFDiv_eq_zero_iff` for strict convexity at `1` alone. -/

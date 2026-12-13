@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.BitString.BinarySymmetricChannel
 public import CslibFrontier.Probability.SDPI.BinaryChannel
+import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Tactic.Linarith
@@ -138,14 +139,13 @@ private lemma cond_bind_two_kernels {Ω γ υ α β₁ β₂ : Type*}
     let ν := cond.map core
     cond.map out₁ = ν.bind (fun p => (K₁ p.2).map (p.1, ·)) ∧
     cond.map out₂ = ν.bind (fun p => (K₂ p.2).map (p.1, ·)) := by
-  have hc' : c ∈ (C.map obs).support := (PMF.mem_support_iff _ _).mpr hc
   have hcM : (M.map Prod.fst) c ≠ 0 := by
     simpa [← hM, PMF.map_comp, Function.comp_def] using hc
   have hν : (conditionalSnd (C.map fun t => (obs t, t)) c).map core = conditionalSnd M c := by
-    rw [map_conditionalSnd_eq C obs core hc', hM]
+    rw [map_conditionalSnd_eq C obs core c, hM]
   refine ⟨?_, ?_⟩
-  · rw [map_conditionalSnd_eq C obs out₁ hc', h1, conditionalSnd_bind_kernel M K₁ hcM, hν]
-  · rw [map_conditionalSnd_eq C obs out₂ hc', h2, conditionalSnd_bind_kernel M K₂ hcM, hν]
+  · rw [map_conditionalSnd_eq C obs out₁ c, h1, conditionalSnd_bind_kernel M K₁ hcM, hν]
+  · rw [map_conditionalSnd_eq C obs out₂ c, h2, conditionalSnd_bind_kernel M K₂ hcM, hν]
 
 /-- Coupled joint law `(U, X, Y, Z)` with `Y ~ N_ρ(X)` and `Z ~ E_{ρ²}(X)`. -/
 private noncomputable def coupledVecChannels (k : ℕ) (ρ : Fin k → ℝ)

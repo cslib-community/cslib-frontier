@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Probability.PMF
 public import CslibFrontier.Probability.PMF.Independence
+import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.Divergence.Pi
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.MutualInformation.DirectSum
@@ -206,9 +207,9 @@ theorem support_condLaw_subset (ν : PMF Ω) (C : Ω → γ) (B : Ω → β) (A 
 /-- On a supported conditioning value `c`, `condLaw ν C A c` is the pushforward of the posterior
 distribution on `Ω`. -/
 theorem condLaw_eq_map_conditionalSnd (ν : PMF Ω) (C : Ω → γ) (A : Ω → α) {c : γ}
-    (hc : c ∈ (ν.map C).support) :
+    (_hc : c ∈ (ν.map C).support) :
     condLaw ν C A c = (conditionalSnd (ν.map fun ω ↦ (C ω, ω)) c).map A :=
-  (map_conditionalSnd_eq ν C A hc).symm
+  (map_conditionalSnd_eq ν C A c).symm
 
 /-- Conditioning a pairing bind on a supported first coordinate recovers its kernel. -/
 theorem condLaw_bind_pair (p : PMF γ) (K : γ → PMF α) {c : γ} (hc : c ∈ p.support) :

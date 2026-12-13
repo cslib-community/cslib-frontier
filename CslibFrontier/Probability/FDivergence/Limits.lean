@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Convex.Function
-public import Mathlib.Topology.Instances.EReal.Lemmas
+public import Mathlib.Data.EReal.Operations
 
 /-!
 # Standard Csiszár `f`-divergence boundary limits and perspective duality
