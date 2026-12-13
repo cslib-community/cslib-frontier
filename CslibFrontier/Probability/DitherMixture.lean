@@ -12,7 +12,6 @@ public import CslibFrontier.Probability.ShiftMixture
 import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
 import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
 import CslibFrontier.Probability.Divergence.HellingerDensity
-import Mathlib.MeasureTheory.Integral.Pi
 
 /-!
 # Gaussian traces drawn from a finite mixture: a Hellinger coupling bound
@@ -43,11 +42,10 @@ because it is jointly concave and the Gaussian affinity `exp (-‖Δ‖² / (8 v
 * per trace, `B ≥ ∑ π t t' · exp (-‖M₀ t - M₁ t'‖² / (8 v))` for every coupling `π`
   (pointwise Cauchy–Schwarz on the mixture densities, then
   `Cslib.Probability.integral_sqrt_prod_gaussianPDFReal_mul_sqrt`);
-* affinities multiply over the independent traces
-  (`Cslib.Probability.integral_sqrt_prod_mul_sqrt_prod`);
-* the affinity of the records bounds the advantage, `|P₀ A - P₁ A| ≤ √(1 - B²)`
-  (`Cslib.Probability.abs_measureReal_withDensity_sub_le`, the upper bound of Le Cam's
-  inequality for explicit densities).
+* affinities multiply over the independent traces and bound the advantage on the record
+  (`Cslib.Probability.abs_measureReal_pi_withDensity_sub_le_of_affinity`, combining
+  `Cslib.Probability.integral_sqrt_prod_mul_sqrt_prod` with the explicit-density Le Cam upper
+  bound `Cslib.Probability.abs_measureReal_withDensity_sub_le`, `|P₀ A - P₁ A| ≤ √(1 - B²)`).
 
 The result (`Cslib.Probability.abs_measureReal_pi_gaussianMixture_sub_le_of_coupling`): if trace
 `j` has a coupling `π j` with `∑ π j t t' · (1 - exp (-‖M₀ j t - M₁ j t'‖² / (8 σ²))) ≤ h ≤ 1`,
@@ -223,7 +221,6 @@ private theorem sum_coupling_le_integral (μ : Measure T) (c₀ c₁ : T → Fin
         √(π p.1 p.2 * gaussProd (c₀ p.1) v x) * √(π p.1 p.2 * gaussProd (c₁ p.2) v x))]
       exact Real.sum_sqrt_mul_sqrt_le _ (fun p => mul_nonneg (hπ0 _ _) (gaussProd_nonneg _ _ _))
         fun p => mul_nonneg (hπ0 _ _) (gaussProd_nonneg _ _ _)
-
 
 /-! ### Couplings of finite weights -/
 
