@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.SIS.Module
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Hermite normal form Module-SIS

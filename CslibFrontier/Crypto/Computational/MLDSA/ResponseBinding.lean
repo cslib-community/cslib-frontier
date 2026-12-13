@@ -9,19 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.CompressedKeyOnly
 public import CslibFrontier.Crypto.Computational.SIS.Hermite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+public import CslibFrontier.Crypto.Computational.SIS.Native
 import CslibFrontier.Crypto.Computational.LWE.Module.Native
-import CslibFrontier.Crypto.Computational.SIS.Native
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Distinct responses to the same ML-DSA challenge
@@ -32,12 +25,12 @@ verification equations cancels the public-key term and produces a short nonzero 
 the kernel of `[I | A]`. The two blocks have the joint bound of equation (8).
 
 The second half of this module provides canonical binary encodings and total decoders for
-`ResponsePair`, a total polynomial-time word-level computation `responseDifferenceWord` agreeing
-with `ModuleSIS.encodeVec ∘ responseDifference` on arbitrary (including malformed) pair words, a
-direct uniform strict-PPT certificate `isPPT_responseCollisionSolver` for `responseCollisionSolver`
-over any polynomial-time parameter family `ResponseBindingFamily`, and the resulting asymptotic
-Hermite normal form Module-SIS security step `negligible_responseCollisionGame_of_hermiteModuleSIS`
-in the decoded-signature model.
+`ResponsePair`, a direct uniform strict-PPT certificate `isPPT_responseCollisionSolver` for
+`responseCollisionSolver` over any polynomial-time parameter family `ResponseBindingFamily`
+(realized by a total polynomial-time word-level extractor agreeing with
+`ModuleSIS.encodeVec ∘ responseDifference` on arbitrary, including malformed, pair words), and the
+resulting asymptotic Hermite normal form Module-SIS security step
+`negligible_responseCollisionGame_of_hermiteModuleSIS` in the decoded-signature model.
 
 ## Main definitions
 
@@ -45,9 +38,11 @@ in the decoded-signature model.
   recovered high bits and the equation (8) integer kernel witness.
 * `Cslib.Crypto.MLDSA.ResponsePair`, `Cslib.Crypto.MLDSA.responseCollisionGame`,
   `Cslib.Crypto.MLDSA.responseCollisionSolver`: the fixed-instance collision game and solver.
-* `Cslib.Crypto.MLDSA.ResponsePair.encode`, `Cslib.Crypto.MLDSA.ResponsePair.decode`: canonical
-  word encoding and total decoder for `ResponsePair`.
-* `Cslib.Crypto.MLDSA.responseDifferenceWord`: total word-level equation (8) extractor.
+* `Cslib.Crypto.MLDSA.ResponsePair.encHint`, `Cslib.Crypto.MLDSA.ResponsePair.encSig`,
+  `Cslib.Crypto.MLDSA.ResponsePair.encWord`, `Cslib.Crypto.MLDSA.ResponsePair.sigDecoder`,
+  `Cslib.Crypto.MLDSA.ResponsePair.wordDecoder`, `Cslib.Crypto.MLDSA.ResponsePair.encode`,
+  `Cslib.Crypto.MLDSA.ResponsePair.decode`: canonical word layout, encoding, and total decoder for
+  `ResponsePair`.
 * `Cslib.Crypto.MLDSA.ResponseBindingFamily`, `Cslib.Crypto.MLDSA.ResponseBindingFamily.IsPolyTime`,
   `Cslib.Crypto.MLDSA.ResponseBindingFamily.Finder`,
   `Cslib.Crypto.MLDSA.ResponseBindingFamily.Finder.IsPPT`,
@@ -59,9 +54,6 @@ in the decoded-signature model.
 * `Cslib.Crypto.MLDSA.isSolution_responseDifference`: distinct decoded responses with the same
   challenge and recovered commitment yield a Hermite Module-SIS solution at equation (8)'s radius.
 * `Cslib.Crypto.MLDSA.succProbability_responseCollisionGame_le_hermite`: concrete MSIS bound.
-* `Cslib.Crypto.MLDSA.responseDifferenceWord_eq`,
-  `Cslib.Crypto.MLDSA.computableInPolyTime_responseDifferenceWord`: exactness and uniform
-  polynomial-time certificate for `responseDifferenceWord`.
 * `Cslib.Crypto.MLDSA.ResponseBindingFamily.Finder.isPPT_ofWord`: raw word-level strict-PPT
   finders induce strict-PPT typed finders via `ResponsePair.decode`.
 * `Cslib.Crypto.MLDSA.isPPT_responseCollisionSolver`: direct uniform strict-PPT certificate for
@@ -167,11 +159,11 @@ structure ResponsePair (P : Params) where
 
 variable (find : Matrix (Fin P.k) (Fin P.ℓ) (Fin P.n → ZMod P.q) → ProbComp (ResponsePair P))
 
+open Classical in
 /-- Draw a uniform matrix. The finder wins by returning distinct short responses to a common
 challenge that recover the same commitment under its chosen public vector. -/
-@[expose] noncomputable def responseCollisionGame [NeZero P.q] (d : ℕ) : Game := by
-  classical
-  exact (PMF.uniformOfFintype _).bind fun A => (find A).eval.map fun p =>
+@[expose] noncomputable def responseCollisionGame [NeZero P.q] (d : ℕ) : Game :=
+  (PMF.uniformOfFintype _).bind fun A => (find A).eval.map fun p =>
     let pk : PublicKey P := ⟨A, p.t⟩
     decide (p.first ≠ p.second ∧ p.first.c = p.second.c ∧
       p.first.recover d pk = p.second.recover d pk ∧ ResponseShort P p.first.z ∧
@@ -212,28 +204,36 @@ private abbrev HintWord := List (List Bool)
 private abbrev SigWord := List (List ℕ) × HintWord × List ℕ
 private abbrev PairWord := List (List ℕ) × SigWord × SigWord
 
-private abbrev encHintWord : HintWord ↪ List Bool :=
+/-- Canonical encoding of an ML-DSA hint bit-matrix: a framed list of framed Boolean lists. -/
+abbrev ResponsePair.encHint : List (List Bool) ↪ List Bool :=
   encList (encList encBool)
 
-private abbrev encSigWord : SigWord ↪ List Bool :=
-  encProd encPolyVecResidues (encProd encHintWord (encList encNat))
+/-- Canonical encoding of a decoded compressed signature `(z, h, c)`: framed residue lists of
+`z` (`encPolyVecResidues`), framed hint bit-matrix `h` (`ResponsePair.encHint`), and binary
+residue list of `c`. -/
+abbrev ResponsePair.encSig : List (List ℕ) × List (List Bool) × List ℕ ↪ List Bool :=
+  encProd encPolyVecResidues (encProd ResponsePair.encHint (encList encNat))
 
-private abbrev encPairWord : PairWord ↪ List Bool :=
-  encProd encPolyVecResidues (encProd encSigWord encSigWord)
+/-- Canonical encoding of a `ResponsePair` word `(t, (z₁, h₁, c₁), (z₂, h₂, c₂))`: framed
+residue lists of `t` (`encPolyVecResidues`), framed first signature word, and second signature
+word (`ResponsePair.encSig`). -/
+abbrev ResponsePair.encWord :
+    List (List ℕ) × (List (List ℕ) × List (List Bool) × List ℕ) ×
+      (List (List ℕ) × List (List Bool) × List ℕ) ↪ List Bool :=
+  encProd encPolyVecResidues (encProd ResponsePair.encSig ResponsePair.encSig)
 
 private def matRowsDecoder : Decoder encPolyVecResidues :=
   Decoder.list (Decoder.list Decoder.nat)
 
-private def sigWordDecoder : Decoder encSigWord :=
+/-- Total decoder for `ResponsePair.encSig`. -/
+@[expose] def ResponsePair.sigDecoder : Decoder ResponsePair.encSig :=
   Decoder.pair (Decoder.list (Decoder.list Decoder.nat))
     (Decoder.pair (Decoder.list (Decoder.list Decoder.bool)) (Decoder.list Decoder.nat))
 
-private def pairWordDecoder : Decoder encPairWord :=
+/-- Total decoder for `ResponsePair.encWord`. -/
+@[expose] def ResponsePair.wordDecoder : Decoder ResponsePair.encWord :=
   Decoder.pair (Decoder.list (Decoder.list Decoder.nat))
-    (Decoder.pair sigWordDecoder sigWordDecoder)
-
-private def boolVecList {k n : ℕ} (h : Fin k → Fin n → Bool) : HintWord :=
-  List.ofFn fun i => List.ofFn fun j => h i j
+    (Decoder.pair ResponsePair.sigDecoder ResponsePair.sigDecoder)
 
 private def decodePoly (n q : ℕ) (p : List ℕ) : Fin n → ZMod q :=
   fun j => (p.getD j.val 0 : ZMod q)
@@ -244,9 +244,6 @@ private def decodePolyVec (k n q : ℕ) (v : List (List ℕ)) : Fin k → Fin n 
 private def decodeBoolVec (k n : ℕ) (v : HintWord) : Fin k → Fin n → Bool :=
   fun i j => (v.getD i.val []).getD j.val false
 
-private def sigToWord {P : Params} (σ : CompressedSignature P) : SigWord :=
-  (polyVecResidues σ.z, boolVecList σ.h, polyResidues σ.c)
-
 private def decodeSig (P : Params) (s : SigWord) : CompressedSignature P :=
   let (z, h, c) := s
   ⟨decodePolyVec P.ℓ P.n P.q z, decodeBoolVec P.k P.n h, decodePoly P.n P.q c⟩
@@ -254,15 +251,27 @@ private def decodeSig (P : Params) (s : SigWord) : CompressedSignature P :=
 /-- Canonical binary encoding of a `ResponsePair`: the framed public-vector residue lists
 `t` followed by the framed first and second `CompressedSignature` words, each encoding `(z, h, c)`
 with `z` and `c` as framed binary canonical residues in `[0, q)` and `h` as a framed list of
-framed Boolean lists. -/
-def ResponsePair.encode {P : Params} (p : ResponsePair P) : List Bool :=
-  encPairWord (polyVecResidues p.t, sigToWord p.first, sigToWord p.second)
+framed Boolean lists (`ResponsePair.encWord`). -/
+@[expose] def ResponsePair.encode {P : Params} (p : ResponsePair P) : List Bool :=
+  ResponsePair.encWord
+    (polyVecResidues p.t,
+      (polyVecResidues p.first.z, List.ofFn fun i => List.ofFn fun j => p.first.h i j,
+        polyResidues p.first.c),
+      (polyVecResidues p.second.z, List.ofFn fun i => List.ofFn fun j => p.second.h i j,
+        polyResidues p.second.c))
 
-/-- Total decoder for `ResponsePair.encode`: missing entries default to `0` (or `false`), excess
-entries are ignored, and natural residues are reduced modulo `P.q`. -/
-def ResponsePair.decode (P : Params) (w : List Bool) : ResponsePair P :=
-  let (t, s₁, s₂) := pairWordDecoder.decode w
-  ⟨decodePolyVec P.k P.n P.q t, decodeSig P s₁, decodeSig P s₂⟩
+/-- Total decoder for `ResponsePair.encode`: decodes via `ResponsePair.wordDecoder`, defaults
+missing entries to `0` (or `false`), ignores excess entries, and reduces natural residues modulo
+`P.q`. -/
+@[expose] def ResponsePair.decode (P : Params) (w : List Bool) : ResponsePair P :=
+  let (t, (z₁, h₁, c₁), (z₂, h₂, c₂)) := ResponsePair.wordDecoder.decode w
+  ⟨fun i j => ((t.getD i.val []).getD j.val 0 : ZMod P.q),
+    ⟨fun i j => ((z₁.getD i.val []).getD j.val 0 : ZMod P.q),
+      fun i j => (h₁.getD i.val []).getD j.val false,
+      fun j => (c₁.getD j.val 0 : ZMod P.q)⟩,
+    ⟨fun i j => ((z₂.getD i.val []).getD j.val 0 : ZMod P.q),
+      fun i j => (h₂.getD i.val []).getD j.val false,
+      fun j => (c₂.getD j.val 0 : ZMod P.q)⟩⟩
 
 private theorem decodePoly_polyResidues {n q : ℕ} [NeZero q] (f : Fin n → ZMod q) :
     decodePoly n q (polyResidues f) = f := by
@@ -276,19 +285,25 @@ private theorem decodePolyVec_polyVecResidues {k n q : ℕ} [NeZero q]
   simpa [decodePolyVec, polyVecResidues, List.getD_eq_getElem?_getD] using
     decodePoly_polyResidues (v i)
 
-private theorem decodeBoolVec_boolVecList {k n : ℕ} (h : Fin k → Fin n → Bool) :
-    decodeBoolVec k n (boolVecList h) = h := by
-  funext i j
-  simp [decodeBoolVec, boolVecList, List.getD_eq_getElem?_getD]
-
 /-- Decoding inverts `ResponsePair.encode` for every nonzero modulus. -/
 @[simp] theorem ResponsePair.decode_encode {P : Params} [NeZero P.q] (p : ResponsePair P) :
     ResponsePair.decode P (ResponsePair.encode p) = p := by
-  cases p with
-  | mk t f s =>
-    cases f; cases s
-    simp only [ResponsePair.decode, ResponsePair.encode, pairWordDecoder.decode_enc, decodeSig,
-      sigToWord, decodePolyVec_polyVecResidues, decodeBoolVec_boolVecList, decodePoly_polyResidues]
+  rcases p with ⟨t, ⟨z₁, h₁, c₁⟩, ⟨z₂, h₂, c₂⟩⟩
+  simp only [ResponsePair.decode, ResponsePair.encode, ResponsePair.wordDecoder.decode_enc]
+  have hhint {k n : ℕ} (h : Fin k → Fin n → Bool) :
+      (fun i j => ((List.ofFn fun i' : Fin k => List.ofFn fun j' : Fin n => h i' j').getD i.val
+        []).getD j.val false) = h := by
+    funext i j; simp [List.getD_eq_getElem?_getD]
+  congr 1
+  · exact decodePolyVec_polyVecResidues t
+  · congr 1
+    · exact decodePolyVec_polyVecResidues z₁
+    · exact hhint h₁
+    · exact decodePoly_polyResidues c₁
+  · congr 1
+    · exact decodePolyVec_polyVecResidues z₂
+    · exact hhint h₂
+    · exact decodePoly_polyResidues c₂
 
 /-- `ResponsePair.encode` is injective for every nonzero modulus. -/
 theorem ResponsePair.encode_injective {P : Params} [NeZero P.q] :
@@ -333,8 +348,8 @@ private def padBoolVec (k n : ℕ) (v : HintWord) : HintWord :=
   (List.range k).map fun i => (List.range n).map fun j => (v.getD i []).getD j false
 
 private def normalizePairWord (n q k ℓ : ℕ) (w : List Bool) : List Bool :=
-  let (t, (z₁, h₁, c₁), (z₂, h₂, c₂)) := pairWordDecoder.decode w
-  encPairWord (padPolyVec k n q t,
+  let (t, (z₁, h₁, c₁), (z₂, h₂, c₂)) := ResponsePair.wordDecoder.decode w
+  ResponsePair.encWord (padPolyVec k n q t,
     (padPolyVec ℓ n q z₁, padBoolVec k n h₁, padPoly n q c₁),
     (padPolyVec ℓ n q z₂, padBoolVec k n h₂, padPoly n q c₂))
 
@@ -366,9 +381,11 @@ private def responseDifferenceFlat (n q k ℓ γ₂ d : ℕ) (aRows : List (List
 /-- Total word-level equation (8) extractor: reads the expanded `k × ℓ` module matrix from
 `matrixWord` and the pair `(t, σ, σ')` from `pairWord` via total decoders, and writes the
 `ModuleSIS.encodeVec` representation of `responseDifference`. -/
-def responseDifferenceWord (n q k ℓ γ₂ d : ℕ) (matrixWord pairWord : List Bool) : List Bool :=
+private def responseDifferenceWord (n q k ℓ γ₂ d : ℕ) (matrixWord pairWord : List Bool) :
+    List Bool :=
   let aRows := ModuleLWE.entryResidues k ℓ n (matRowsDecoder.decode matrixWord)
-  encList encIntBin (responseDifferenceFlat n q k ℓ γ₂ d aRows (pairWordDecoder.decode pairWord))
+  encList encIntBin
+    (responseDifferenceFlat n q k ℓ γ₂ d aRows (ResponsePair.wordDecoder.decode pairWord))
 
 /-! #### Exact agreement with typed `responseDifference` -/
 
@@ -468,45 +485,30 @@ private theorem padPolyVec_eq_polyVecResidues {k n q : ℕ} (v : List (List ℕ)
   refine List.ext_getElem (by simp [padPolyVec, polyVecResidues]) fun i h₁ _ => ?_
   simpa [padPolyVec, polyVecResidues, decodePolyVec] using padPoly_eq_polyResidues (v.getD i [])
 
-private theorem padBoolVec_eq_boolVecList (k n : ℕ) (v : HintWord) :
-    padBoolVec k n v = boolVecList (decodeBoolVec k n v) := by
-  refine List.ext_getElem (by simp [padBoolVec, boolVecList]) fun i h₁ _ =>
-    List.ext_getElem (by simp [padBoolVec, boolVecList]) fun j h₃ _ => ?_
-  simp [padBoolVec, boolVecList, decodeBoolVec]
+private theorem padBoolVec_eq_ofFn (k n : ℕ) (v : HintWord) :
+    padBoolVec k n v = List.ofFn fun i : Fin k => List.ofFn fun j : Fin n =>
+      (v.getD i.val []).getD j.val false := by
+  refine List.ext_getElem (by simp [padBoolVec]) fun i h₁ _ =>
+    List.ext_getElem (by simp [padBoolVec]) fun j h₃ _ => ?_
+  simp [padBoolVec]
 
 private theorem normalizePairWord_eq {P : Params} (w : List Bool) :
     normalizePairWord P.n P.q P.k P.ℓ w = ResponsePair.encode (ResponsePair.decode P w) := by
-  simp only [normalizePairWord, ResponsePair.encode, ResponsePair.decode, decodeSig, sigToWord,
-    padPolyVec_eq_polyVecResidues, padBoolVec_eq_boolVecList, padPoly_eq_polyResidues]
+  rcases hdec : ResponsePair.wordDecoder.decode w with ⟨t, ⟨z₁, h₁, c₁⟩, ⟨z₂, h₂, c₂⟩⟩
+  simp only [normalizePairWord, ResponsePair.encode, ResponsePair.decode, hdec,
+    padPolyVec_eq_polyVecResidues, padBoolVec_eq_ofFn, padPoly_eq_polyResidues]
+  rfl
 
 private theorem list_ofFn_flattenPolyVec {m n : ℕ} (z : Fin m → Fin n → ℤ) :
     List.ofFn (flattenPolyVec z) =
       (List.ofFn fun i : Fin m => List.ofFn fun j : Fin n => z i j).flatten := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [List.ofFn_succ, List.flatten_cons, ← ih (fun i => z i.succ)]
-    refine List.ext_getElem (by simp [Nat.succ_mul, Nat.add_comm]) fun k hk _ => ?_
-    have hkn : k < (m + 1) * n := by simpa using hk
-    rw [List.getElem_ofFn]
-    by_cases h : k < n
-    · rw [List.getElem_append_left (by simp [h]), List.getElem_ofFn]
-      have hp : (⟨k, hkn⟩ : Fin ((m + 1) * n)) = finProdFinEquiv (0, ⟨k, h⟩) :=
-        Fin.ext (by simp [finProdFinEquiv_apply_val])
-      rw [hp, flattenPolyVec_apply]
-    · have h' : k - n < m * n := by
-        rw [Nat.succ_mul] at hkn; omega
-      rw [List.getElem_append_right (by simp; omega), List.getElem_ofFn]
-      let p := finProdFinEquiv.symm ⟨k - n, h'⟩
-      have hp : (⟨k, hkn⟩ : Fin ((m + 1) * n)) = finProdFinEquiv (p.1.succ, p.2) := by
-        apply Fin.ext
-        have heq : (finProdFinEquiv p).val = k - n := by
-          simp only [p, Equiv.apply_symm_apply]
-        simp only [finProdFinEquiv_apply_val, Fin.val_succ] at heq ⊢
-        lia
-      rw [hp, flattenPolyVec_apply]
-      simp only [List.length_ofFn]
-      rfl
+  rw [List.ofFn_mul]
+  refine congrArg List.flatten (congrArg List.ofFn (funext fun i =>
+    congrArg List.ofFn (funext fun j => ?_)))
+  have hp : (⟨i.val * n + j.val, by nlinarith [i.isLt, j.isLt]⟩ : Fin (m * n)) =
+      finProdFinEquiv (i, j) :=
+    Fin.ext (by simp [finProdFinEquiv_apply_val, Nat.add_comm, Nat.mul_comm])
+  rw [hp, flattenPolyVec_apply]
 
 private theorem sigResiduals_eq {P : Params} (hP : P.Valid) (hγq : 4 * P.γ₂ < P.q) (d : ℕ)
     (A : Matrix (Fin P.k) (Fin P.ℓ) (Fin P.n → ZMod P.q)) (t : List (List ℕ)) (s : SigWord) :
@@ -551,10 +553,7 @@ private theorem sigResiduals_eq {P : Params} (hP : P.Valid) (hγq : 4 * P.γ₂ 
   simp [polyResidues, List.getD_eq_getElem?_getD, hjn, hintResidualCentered_eq hP.γ₂_pos hγq,
     residual, decodeSig, decodeBoolVec, pk]
 
-/-- On every canonical module-matrix encoding `ModuleSIS.encodeMatrix A` and every raw bitstring
-`pairWord` (including malformed words), `responseDifferenceWord` produces the exact
-`ModuleSIS.encodeVec` encoding of `responseDifference` on `ResponsePair.decode P pairWord`. -/
-theorem responseDifferenceWord_eq {P : Params} (hP : P.Valid) (hγq : 4 * P.γ₂ < P.q) (d : ℕ)
+private theorem responseDifferenceWord_eq {P : Params} (hP : P.Valid) (hγq : 4 * P.γ₂ < P.q) (d : ℕ)
     (A : Matrix (Fin P.k) (Fin P.ℓ) (Fin P.n → ZMod P.q)) (pairWord : List Bool) :
     responseDifferenceWord P.n P.q P.k P.ℓ P.γ₂ d (ModuleSIS.encodeMatrix A) pairWord =
       ModuleSIS.encodeVec (responseDifference d ⟨A, (ResponsePair.decode P pairWord).t⟩
@@ -563,10 +562,11 @@ theorem responseDifferenceWord_eq {P : Params} (hP : P.Valid) (hγq : 4 * P.γ�
   rw [responseDifferenceWord, matRowsDecoder, ModuleLWE.entryResidues_encodeMatrix,
     ModuleSIS.encodeVec, SIS.encodeVec, list_ofFn_flattenPolyVec]
   refine congrArg (encList encIntBin) ?_
-  rcases hdec : pairWordDecoder.decode pairWord with ⟨t, ⟨z₁, h₁, c₁⟩, ⟨z₂, h₂, c₂⟩⟩
+  rcases hdec : ResponsePair.wordDecoder.decode pairWord with ⟨t, ⟨z₁, h₁, c₁⟩, ⟨z₂, h₂, c₂⟩⟩
   have hdp : ResponsePair.decode P pairWord =
       ⟨decodePolyVec P.k P.n P.q t, decodeSig P (z₁, h₁, c₁), decodeSig P (z₂, h₂, c₂)⟩ := by
-    simp [ResponsePair.decode, hdec]
+    simp only [ResponsePair.decode, hdec]
+    rfl
   rw [hdp]
   have hu := sigResiduals_eq hP hγq d A t (z₁, h₁, c₁)
   have hv := sigResiduals_eq hP hγq d A t (z₂, h₂, c₂)
@@ -597,133 +597,112 @@ theorem responseDifferenceWord_eq {P : Params} (hP : P.Valid) (hγq : 4 * P.γ�
 
 /-! #### Polynomial-time certificates -/
 
-private theorem cpt_gridGetD {α β : Type} {input : α ↪ List Bool} {enc : β ↪ List Bool}
-    {g : α → List (List β)} (hg : ComputableInPolyTime g input (encList (encList enc))) (d : β) :
-    ComputableInPolyTime (fun p : (α × ℕ) × ℕ => ((g p.1.1).getD p.1.2 []).getD p.2 d)
-      (encProd (encProd input encUnary) encUnary) enc :=
-  ComputableInPolyTime.listGetDWithInput
-    (ComputableInPolyTime.listGetDWithInput
-      (hg.comp ((ComputableInPolyTime.fst input encUnary).comp (ComputableInPolyTime.fst _ _)))
-      ((ComputableInPolyTime.snd input encUnary).comp (ComputableInPolyTime.fst _ _)) [])
-    (ComputableInPolyTime.snd _ _) d
-
-private theorem cpt_gridMap {α β : Type} {input : α ↪ List Bool} {enc : β ↪ List Bool}
-    {r c : α → ℕ} {f : (α × ℕ) × ℕ → β}
-    (hr : ComputableInPolyTime r input encUnary) (hc : ComputableInPolyTime c input encUnary)
-    (hf : ComputableInPolyTime f (encProd (encProd input encUnary) encUnary) enc) :
-    ComputableInPolyTime
-      (fun x => (List.range (r x)).map fun i => (List.range (c x)).map fun j => f ((x, i), j))
-      input (encList (encList enc)) :=
-  ComputableInPolyTime.mapWithInput (f := fun x i => (List.range (c x)).map fun j => f ((x, i), j))
-    (ComputableInPolyTime.range.comp hr)
-    (ComputableInPolyTime.mapWithInput (f := fun p j => f (p, j))
-      (ComputableInPolyTime.range.comp (hc.comp (ComputableInPolyTime.fst input encUnary))) hf)
-
+@[fun_prop]
 private theorem cpt_valMinAbsNat {α : Type} {input : α ↪ List Bool} {q r : α → ℕ}
     (hq : ComputableInPolyTime q input encNat) (hr : ComputableInPolyTime r input encNat) :
     ComputableInPolyTime (fun x => valMinAbsNat (q x) (r x)) input encIntBin := by
-  have hr' : ComputableInPolyTime (fun x => r x % q x) input encNat :=
-    ComputableInPolyTime.binary_mod' hr hq
-  have hhalf : ComputableInPolyTime (fun x => q x / 2) input encNat :=
-    ComputableInPolyTime.binary_div' hq (ComputableInPolyTime.const 2)
-  have hcond : ComputableInPolyTime (fun x => decide (r x % q x ≤ q x / 2)) input encBool :=
-    ComputableInPolyTime.binary_le' hr' hhalf
-  have hleft : ComputableInPolyTime (fun x => (r x % q x : ℤ)) input encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp hr'
-  have hright : ComputableInPolyTime (fun x => (r x % q x : ℤ) - (q x : ℤ)) input encIntBin :=
-    ComputableInPolyTime.intBin_sub' hleft (ComputableInPolyTime.intBin_natCast.comp hq)
-  exact (hcond.ite' hleft hright).of_enc_eq fun x => congrArg encIntBin (by simp [valMinAbsNat])
+  realize_ppt [valMinAbsNat]
 
+@[fun_prop]
 private theorem cpt_power2RoundHighRes {α : Type} {input : α ↪ List Bool} {q d r : α → ℕ}
     (hq : ComputableInPolyTime q input encNat) (hd : ComputableInPolyTime d input encNat)
     (hr : ComputableInPolyTime r input encNat) :
     ComputableInPolyTime (fun x => power2RoundHighRes (q x) (d x) (r x)) input encNat := by
-  have hr' := ComputableInPolyTime.binary_mod' hr hq
-  have hcap : ComputableInPolyTime (fun x => (q x).size + 1) input encUnary :=
-    ComputableInPolyTime.unary_add' (ComputableInPolyTime.binary_size.comp hq)
-      (ComputableInPolyTime.const 1)
-  have hpow : ComputableInPolyTime (fun x => 2 ^ min ((q x).size + 1) (d x)) input encNat :=
+  have hcap : ComputableInPolyTime (fun x => (q x).size + 1) input encUnary := by
+    have _ := ComputableInPolyTime.binary_size.comp hq
+    realize_ppt
+  have _ : ComputableInPolyTime (fun x => 2 ^ min ((q x).size + 1) (d x)) input encNat :=
     ComputableInPolyTime.binary_two_pow.comp (ComputableInPolyTime.binary_min_unary' hcap hd)
-  have hr₀ := cpt_valMinAbsNat hpow hr'
-  exact ComputableInPolyTime.intBin_emodNat'
-    (ComputableInPolyTime.intBin_sub' (ComputableInPolyTime.intBin_natCast.comp hr') hr₀) hq
+  realize_ppt [power2RoundHighRes]
 
+@[fun_prop]
 private theorem cpt_decomposeNat {α : Type} {input : α ↪ List Bool} {q γ₂ r : α → ℕ}
     (hq : ComputableInPolyTime q input encNat) (hγ₂ : ComputableInPolyTime γ₂ input encNat)
     (hr : ComputableInPolyTime r input encNat) :
     ComputableInPolyTime (fun x => decomposeNat (q x) (γ₂ x) (r x)) input
       (encProd encIntBin encIntBin) := by
-  have hr' := ComputableInPolyTime.binary_mod' hr hq
-  have hα := ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 2) hγ₂
-  have hr₀ := cpt_valMinAbsNat hα hr'
-  have hdiff := ComputableInPolyTime.intBin_sub' (ComputableInPolyTime.intBin_natCast.comp hr') hr₀
-  have hq1 := ComputableInPolyTime.intBin_sub' (ComputableInPolyTime.intBin_natCast.comp hq)
-    (ComputableInPolyTime.const (encOut := encIntBin) 1)
+  have _ : ComputableInPolyTime (fun x => ((r x % q x : ℕ) : ℤ)) input encIntBin :=
+    ComputableInPolyTime.intBin_natCast.comp (by realize_ppt)
   have hcond : ComputableInPolyTime
       (fun x => decide (((r x % q x : ℕ) : ℤ) - valMinAbsNat (2 * γ₂ x) (r x % q x) =
         (q x : ℤ) - 1)) input encBool :=
-    (ComputableInPolyTime.intBin_isZero.comp (ComputableInPolyTime.intBin_sub' hdiff hq1)).of_enc_eq
-      fun x => by simp [sub_eq_zero]
+    (ComputableInPolyTime.intBin_isZero.comp (by realize_ppt :
+      ComputableInPolyTime
+        (fun x => (((r x % q x : ℕ) : ℤ) - valMinAbsNat (2 * γ₂ x) (r x % q x)) - ((q x : ℤ) - 1))
+        input encIntBin)).of_enc_eq fun x => by simp [sub_eq_zero]
   have hwrap : ComputableInPolyTime
       (fun x => ((0 : ℤ), valMinAbsNat (2 * γ₂ x) (r x % q x) - 1)) input
-      (encProd encIntBin encIntBin) :=
-    (ComputableInPolyTime.const (encOut := encIntBin) 0).prod
-      (ComputableInPolyTime.intBin_sub' hr₀ (ComputableInPolyTime.const (encOut := encIntBin) 1))
-  have hquot := ComputableInPolyTime.intBin_natCast.comp
-    (ComputableInPolyTime.binary_div' (ComputableInPolyTime.intBin_toNat.comp hdiff) hα)
-  exact (hcond.ite' hwrap (hquot.prod hr₀)).of_enc_eq fun x =>
+      (encProd encIntBin encIntBin) := by
+    realize_ppt
+  have _ : ComputableInPolyTime
+      (fun x => (((((r x % q x : ℕ) : ℤ) - valMinAbsNat (2 * γ₂ x) (r x % q x)).toNat /
+        (2 * γ₂ x) : ℕ) : ℤ)) input encIntBin :=
+    ComputableInPolyTime.intBin_natCast.comp (by realize_ppt)
+  have hnorm : ComputableInPolyTime
+      (fun x =>
+        ((((((r x % q x : ℕ) : ℤ) - valMinAbsNat (2 * γ₂ x) (r x % q x)).toNat /
+          (2 * γ₂ x) : ℕ) : ℤ),
+         valMinAbsNat (2 * γ₂ x) (r x % q x))) input
+      (encProd encIntBin encIntBin) := by
+    realize_ppt
+  exact (hcond.ite' hwrap hnorm).of_enc_eq fun x =>
     congrArg (encProd encIntBin encIntBin) (by simp [decomposeNat])
 
+@[fun_prop]
 private theorem cpt_hintResidualCentered {α : Type} {input : α ↪ List Bool} {q γ₂ r : α → ℕ}
     {h : α → Bool} (hq : ComputableInPolyTime q input encNat)
     (hγ₂ : ComputableInPolyTime γ₂ input encNat) (hh : ComputableInPolyTime h input encBool)
     (hr : ComputableInPolyTime r input encNat) :
     ComputableInPolyTime (fun x => hintResidualCentered (q x) (γ₂ x) (h x) (r x)) input
       encIntBin := by
-  have hα := ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 2) hγ₂
-  have hm := ComputableInPolyTime.binary_div'
-    (ComputableInPolyTime.binary_sub' hq (ComputableInPolyTime.const 1)) hα
-  have hdec := cpt_decomposeNat hq hγ₂ hr
-  have hd1 := (ComputableInPolyTime.fst encIntBin encIntBin).comp hdec
-  have hd2 := (ComputableInPolyTime.snd encIntBin encIntBin).comp hdec
-  have hshift := (ComputableInPolyTime.intBin_lt' (ComputableInPolyTime.const 0) hd2).ite'
-    (ComputableInPolyTime.intBin_add' hd1 (ComputableInPolyTime.const 1))
-    (ComputableInPolyTime.intBin_sub' hd1 (ComputableInPolyTime.const 1))
-  have hmod := ComputableInPolyTime.intBin_natCast.comp
-    (ComputableInPolyTime.intBin_emodNat' hshift hm)
+  have hmod : ComputableInPolyTime
+      (fun x =>
+        let p := decomposeNat (q x) (γ₂ x) (r x)
+        (((if 0 < p.2 then p.1 + 1 else p.1 - 1) % (((q x - 1) / (2 * γ₂ x) : ℕ) : ℤ)).toNat))
+      input encNat :=
+    ComputableInPolyTime.intBin_emodNat' (by realize_ppt) (by realize_ppt)
+  have hd1 : ComputableInPolyTime (fun x => (decomposeNat (q x) (γ₂ x) (r x)).1) input
+      encIntBin := by
+    realize_ppt
   have huse : ComputableInPolyTime (fun x => useHintNat (q x) (γ₂ x) (h x) (r x)) input
       encIntBin :=
-    (hh.ite' hmod hd1).of_enc_eq fun x => congrArg encIntBin (by simp [useHintNat])
-  have hnum := ComputableInPolyTime.intBin_sub'
-    (ComputableInPolyTime.intBin_mul' huse (ComputableInPolyTime.intBin_natCast.comp hα))
-    (ComputableInPolyTime.intBin_natCast.comp (ComputableInPolyTime.binary_mod' hr hq))
-  exact cpt_valMinAbsNat hq (ComputableInPolyTime.intBin_emodNat' hnum hq)
+    (hh.ite' (ComputableInPolyTime.intBin_natCast.comp hmod) hd1).of_enc_eq fun x =>
+      congrArg encIntBin (by simp [useHintNat])
+  have _ : ComputableInPolyTime (fun x => ((2 * γ₂ x : ℕ) : ℤ)) input encIntBin :=
+    ComputableInPolyTime.intBin_natCast.comp (by realize_ppt)
+  have _ : ComputableInPolyTime (fun x => ((r x % q x : ℕ) : ℤ)) input encIntBin :=
+    ComputableInPolyTime.intBin_natCast.comp (by realize_ppt)
+  have hrem : ComputableInPolyTime
+      (fun x => ((useHintNat (q x) (γ₂ x) (h x) (r x) * (2 * γ₂ x : ℕ) - ((r x % q x : ℕ) : ℤ)) %
+        (q x : ℤ)).toNat) input encNat :=
+    ComputableInPolyTime.intBin_emodNat' (by realize_ppt) hq
+  exact cpt_valMinAbsNat hq hrem
 
+@[fun_prop]
 private theorem cpt_padPoly {α : Type} {input : α ↪ List Bool} {n q : α → ℕ} {p : α → List ℕ}
     (hn : ComputableInPolyTime n input encUnary) (hq : ComputableInPolyTime q input encNat)
     (hp : ComputableInPolyTime p input (encList encNat)) :
-    ComputableInPolyTime (fun x => padPoly (n x) (q x) (p x)) input (encList encNat) :=
-  ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hn)
-    (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.listGetDWithInput (hp.comp (by fun_prop)) (by fun_prop) 0)
-      (hq.comp (by fun_prop)))
+    ComputableInPolyTime (fun x => padPoly (n x) (q x) (p x)) input (encList encNat) := by
+  realize_ppt [padPoly]
 
+@[fun_prop]
 private theorem cpt_padPolyVec {α : Type} {input : α ↪ List Bool} {k n q : α → ℕ}
     {v : α → List (List ℕ)} (hk : ComputableInPolyTime k input encUnary)
     (hn : ComputableInPolyTime n input encUnary) (hq : ComputableInPolyTime q input encNat)
     (hv : ComputableInPolyTime v input encPolyVecResidues) :
-    ComputableInPolyTime (fun x => padPolyVec (k x) (n x) (q x) (v x)) input encPolyVecResidues :=
-  ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hk)
-    (cpt_padPoly (hn.comp (by fun_prop)) (hq.comp (by fun_prop))
-      (ComputableInPolyTime.listGetDWithInput (hv.comp (by fun_prop)) (by fun_prop) []))
+    ComputableInPolyTime (fun x => padPolyVec (k x) (n x) (q x) (v x)) input
+      encPolyVecResidues := by
+  realize_ppt [padPolyVec]
 
+@[fun_prop]
 private theorem cpt_padBoolVec {α : Type} {input : α ↪ List Bool} {k n : α → ℕ}
     {v : α → HintWord} (hk : ComputableInPolyTime k input encUnary)
     (hn : ComputableInPolyTime n input encUnary)
-    (hv : ComputableInPolyTime v input encHintWord) :
-    ComputableInPolyTime (fun x => padBoolVec (k x) (n x) (v x)) input encHintWord :=
-  cpt_gridMap hk hn (cpt_gridGetD hv false)
+    (hv : ComputableInPolyTime v input ResponsePair.encHint) :
+    ComputableInPolyTime (fun x => padBoolVec (k x) (n x) (v x)) input ResponsePair.encHint := by
+  realize_ppt [padBoolVec]
 
+@[fun_prop]
 private theorem cpt_sigResiduals {α : Type} {input : α ↪ List Bool} {n q k ℓ γ₂ : α → ℕ}
     {aRows : α → List (List (List ℕ))} {tHigh : α → List (List ℕ)} {s : α → SigWord}
     (hn : ComputableInPolyTime n input encUnary) (hq : ComputableInPolyTime q input encNat)
@@ -731,47 +710,14 @@ private theorem cpt_sigResiduals {α : Type} {input : α ↪ List Bool} {n q k �
     (hγ₂ : ComputableInPolyTime γ₂ input encNat)
     (ha : ComputableInPolyTime aRows input (encList encPolyVecResidues))
     (ht : ComputableInPolyTime tHigh input encPolyVecResidues)
-    (hs : ComputableInPolyTime s input encSigWord) :
+    (hs : ComputableInPolyTime s input ResponsePair.encSig) :
     ComputableInPolyTime
       (fun x => sigResiduals (n x) (q x) (k x) (ℓ x) (γ₂ x) (aRows x) (tHigh x) (s x))
       input (encList (encList encIntBin)) := by
-  let p1 := ComputableInPolyTime.fst input encUnary
-  let p2 := ComputableInPolyTime.snd input encUnary
-  let q1 := ComputableInPolyTime.fst (encProd input encUnary) encUnary
-  let q2 := ComputableInPolyTime.snd (encProd input encUnary) encUnary
-  have hz : ComputableInPolyTime (fun x => (s x).1) input encPolyVecResidues :=
-    (ComputableInPolyTime.fst _ _).comp hs
-  have hh : ComputableInPolyTime (fun x => (s x).2.1) input encHintWord :=
-    (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp hs)
-  have hc : ComputableInPolyTime (fun x => (s x).2.2) input (encList encNat) :=
-    (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp hs)
-  have hmul := Cslib.computableInPolyTime_negacyclicMulResidues.comp
-    (((hn.comp p1).prod (hq.comp p1)).prod
-      (((cpt_padPoly hn hq hc).comp p1).prod
-        (ComputableInPolyTime.listGetDWithInput (ht.comp p1) p2 [])))
-  have hinner := ComputableInPolyTime.negacyclicInnerResidues (hn.comp p1) (hq.comp p1)
-    (ComputableInPolyTime.listGetDWithInput (ha.comp p1) p2 [])
-    ((cpt_padPolyVec hℓ hn hq hz).comp p1)
-  have hr := ComputableInPolyTime.subResidues (hq.comp p1) hinner hmul
-  simp only [Function.comp_def] at hr
-  have hcoeff := cpt_hintResidualCentered (hq.comp (p1.comp q1)) (hγ₂.comp (p1.comp q1))
-    (cpt_gridGetD hh false) (ComputableInPolyTime.listGetDWithInput (hr.comp q1) q2 0)
-  simp only [Function.comp_def] at hcoeff
-  exact cpt_gridMap hk hn hcoeff
+  have _ := Cslib.computableInPolyTime_negacyclicMulResidues
+  realize_ppt [sigResiduals]
 
-private theorem cpt_matDiff {α : Type} {input : α ↪ List Bool} {k n : α → ℕ}
-    {u v : α → List (List ℤ)} (hk : ComputableInPolyTime k input encUnary)
-    (hn : ComputableInPolyTime n input encUnary)
-    (hu : ComputableInPolyTime u input (encList (encList encIntBin)))
-    (hv : ComputableInPolyTime v input (encList (encList encIntBin))) :
-    ComputableInPolyTime (fun x => (List.range (k x)).map fun i =>
-      (List.range (n x)).map fun j => ((u x).getD i []).getD j 0 - ((v x).getD i []).getD j 0)
-      input (encList (encList encIntBin)) :=
-  cpt_gridMap hk hn (ComputableInPolyTime.intBin_sub' (cpt_gridGetD hu 0) (cpt_gridGetD hv 0))
-
-/-- `responseDifferenceWord` is uniformly computable in polynomial time with unary dimensions
-`(n, k, ℓ)` and binary arithmetic parameters `(q, γ₂, d)`. -/
-theorem computableInPolyTime_responseDifferenceWord {α : Type} {input : α ↪ List Bool}
+private theorem computableInPolyTime_responseDifferenceWord {α : Type} {input : α ↪ List Bool}
     {n q k ℓ γ₂ d : α → ℕ} {matrixWord pairWord : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary) (hq : ComputableInPolyTime q input encNat)
     (hk : ComputableInPolyTime k input encUnary) (hℓ : ComputableInPolyTime ℓ input encUnary)
@@ -782,32 +728,8 @@ theorem computableInPolyTime_responseDifferenceWord {α : Type} {input : α ↪ 
       (fun x => responseDifferenceWord (n x) (q x) (k x) (ℓ x) (γ₂ x) (d x)
         (matrixWord x) (pairWord x))
       input encBits := by
-  let q1 := (ComputableInPolyTime.fst input encUnary).comp
-    (ComputableInPolyTime.fst (encProd input encUnary) encUnary)
-  have ha := ComputableInPolyTime.entryResidues hk hℓ hn
-    (matRowsDecoder.computableInPolyTime.comp hmat)
-  have hpw := pairWordDecoder.computableInPolyTime.comp hpair
-  have ht : ComputableInPolyTime (fun x => (pairWordDecoder.decode (pairWord x)).1) input
-      encPolyVecResidues := (ComputableInPolyTime.fst _ _).comp hpw
-  have hs₁ : ComputableInPolyTime (fun x => (pairWordDecoder.decode (pairWord x)).2.1) input
-      encSigWord := (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp hpw)
-  have hs₂ : ComputableInPolyTime (fun x => (pairWordDecoder.decode (pairWord x)).2.2) input
-      encSigWord := (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp hpw)
-  have htCell := cpt_power2RoundHighRes (hq.comp q1) (hd.comp q1) (cpt_gridGetD ht 0)
-  simp only [Function.comp_def] at htCell
-  have htHigh := cpt_gridMap hk hn htCell
-  have hleft := cpt_matDiff hk hn
-    (cpt_sigResiduals hn hq hk hℓ hγ₂ ha htHigh hs₁)
-    (cpt_sigResiduals hn hq hk hℓ hγ₂ ha htHigh hs₂)
-  have hzCell {s : α → SigWord} (hs : ComputableInPolyTime s input encSigWord) :=
-    cpt_valMinAbsNat (hq.comp q1) (cpt_gridGetD ((ComputableInPolyTime.fst _ _).comp hs) 0)
-  have hrCell := ComputableInPolyTime.intBin_sub' (hzCell hs₁) (hzCell hs₂)
-  simp only [Function.comp_def] at hrCell
-  have hright := cpt_gridMap hℓ hn hrCell
-  have hflat := (ComputableInPolyTime.flatten encIntBin).comp
-    ((ComputableInPolyTime.listAppend (encList encIntBin)).comp (hleft.prod hright))
-  simp only [Function.comp_def] at hflat
-  exact hflat.encoding_comp.of_enc_eq fun _ => rfl
+  have _ := ComputableInPolyTime.flatten encIntBin
+  realize_ppt [responseDifferenceWord, responseDifferenceFlat]
 
 /-! #### Asymptotic family and Hermite Module-SIS security -/
 
@@ -842,8 +764,8 @@ instance hq (κ : ℕ) : NeZero (F.params κ).q :=
   β κ := max (2 * ((F.params κ).γ₁ - (F.params κ).β)) (4 * (F.params κ).γ₂ + 2)
   hq := F.hq
 
-/-- Polynomial-time computability of the six parameter schedules read by `responseDifferenceWord`:
-unary dimensions `(n, k, ℓ)` and binary arithmetic parameters `(q, γ₂, d)`. -/
+/-- Polynomial-time computability of the six parameter schedules needed by the response-binding
+MSIS reduction: unary dimensions `(n, k, ℓ)` and binary arithmetic parameters `(q, γ₂, d)`. -/
 structure IsPolyTime : Prop where
   /-- Ring degree `n` is computable in unary. -/
   n : ComputableInPolyTime (fun κ => (F.params κ).n) encUnary encUnary
@@ -882,8 +804,10 @@ private theorem cpt_inputWords {F : ResponseBindingFamily} :
 
 private theorem cpt_inputSecParam {F : ResponseBindingFamily} :
     ComputableInPolyTime (fun p : F.msisParams.Input × List Bool => p.1.secParam)
-      (encProd F.msisParams.encInput encBits) encUnary :=
-  ((ComputableInPolyTime.fst encUnary encBits).comp (cpt_inputWords (F := F))).comp (by fun_prop)
+      (encProd F.msisParams.encInput encBits) encUnary := by
+  have _ := cpt_inputWords (F := F)
+  change ComputableInPolyTime (fun p : F.msisParams.Input × List Bool => p.1.words.1) _ _
+  realize_ppt
 
 /-- A uniform strict-PPT raw word finder induces a uniform strict-PPT typed `F.Finder`. -/
 theorem Finder.isPPT_ofWord {F : ResponseBindingFamily} (hF : F.IsPolyTime)
@@ -891,25 +815,15 @@ theorem Finder.isPPT_ofWord {F : ResponseBindingFamily} (hF : F.IsPolyTime)
     (hfind : IsPPTOn (encProd encUnary encBits) encBits fun p => findWord p.1 p.2) :
     (Finder.ofWord F findWord).IsPPT := by
   have hκ := cpt_inputSecParam (F := F)
-  have hpw := pairWordDecoder.computableInPolyTime.comp
-    (ComputableInPolyTime.snd F.msisParams.encInput encBits)
-  have hs₁ := (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp hpw)
-  have hs₂ := (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp hpw)
-  have normSig (s : F.msisParams.Input × List Bool → SigWord)
-      (hs : ComputableInPolyTime s (encProd F.msisParams.encInput encBits) encSigWord) :=
-    (cpt_padPolyVec (hF.ℓ.comp hκ) (hF.n.comp hκ) (hF.q.comp hκ)
-      ((ComputableInPolyTime.fst _ _).comp hs)).prod
-      ((cpt_padBoolVec (hF.k.comp hκ) (hF.n.comp hκ)
-        ((ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp hs))).prod
-        (cpt_padPoly (hF.n.comp hκ) (hF.q.comp hκ)
-          ((ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp hs))))
+  have _ := hF.n.comp hκ
+  have _ := hF.q.comp hκ
+  have _ := hF.k.comp hκ
+  have _ := hF.ℓ.comp hκ
   have hnorm : ComputableInPolyTime (fun p : F.msisParams.Input × List Bool =>
       normalizePairWord (F.params p.1.secParam).n (F.params p.1.secParam).q
         (F.params p.1.secParam).k (F.params p.1.secParam).ℓ p.2)
-      (encProd F.msisParams.encInput encBits) encBits :=
-    ((cpt_padPolyVec (hF.k.comp hκ) (hF.n.comp hκ) (hF.q.comp hκ)
-      ((ComputableInPolyTime.fst _ _).comp hpw)).prod
-      ((normSig _ hs₁).prod (normSig _ hs₂))).encoding_comp
+      (encProd F.msisParams.encInput encBits) encBits := by
+    realize_ppt [normalizePairWord]
   exact ((hfind.preprocess (cpt_inputWords (F := F))).map_with
     (f := fun x w => normalizePairWord (F.params x.secParam).n (F.params x.secParam).q
       (F.params x.secParam).k (F.params x.secParam).ℓ w) hnorm).congr fun x => by
@@ -929,9 +843,10 @@ theorem isPPT_responseCollisionSolver {F : ResponseBindingFamily} (hF : F.IsPoly
   have hκ := ResponseBindingFamily.cpt_inputSecParam (F := F)
   have hmat : ComputableInPolyTime
       (fun p : F.msisParams.Input × List Bool => ModuleSIS.encodeMatrix p.1.matrix)
-      (encProd F.msisParams.encInput encBits) encBits :=
-    ((ComputableInPolyTime.snd encUnary encBits).comp
-      (ResponseBindingFamily.cpt_inputWords (F := F))).comp (by fun_prop)
+      (encProd F.msisParams.encInput encBits) encBits := by
+    have _ := ResponseBindingFamily.cpt_inputWords (F := F)
+    change ComputableInPolyTime (fun p : F.msisParams.Input × List Bool => p.1.words.2) _ _
+    realize_ppt
   let g (x : F.msisParams.Input) (w : List Bool) : List Bool :=
     responseDifferenceWord (F.params x.secParam).n (F.params x.secParam).q
       (F.params x.secParam).k (F.params x.secParam).ℓ (F.params x.secParam).γ₂ (F.d x.secParam)

@@ -8,26 +8,22 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Crypto.Computational.LWE.Module.Native
 import CslibFrontier.Crypto.Computational.MLDSA.ResponseBinding
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Basic
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.PPT
 
 /-!
 # Tests for word-level ML-DSA response binding and `HermiteModuleSIS`
 
 Exercises:
 1. Nonvacuity of `HermiteModuleSIS` (both zero-rank and modulus-bound instances).
-2. Round-trip encoding/decoding (`ResponsePair.decode_encode`), injectivity
-   (`ResponsePair.encode_injective`), and `responseDifferenceWord_eq` on concrete instances
-   exercising nonzero `A`, `Power2Round` rounding, both hint bits, `Decompose` wrap-around
-   (`r = q - 1`), `d = 0`, large `d > q.size + 1`, and malformed raw input words.
-3. `ResponseBindingFamily.IsPolyTime`, `Finder.ofWord` / `Finder.isPPT_ofWord`,
-   `isPPT_responseCollisionSolver`, and `negligible_responseCollisionGame_of_hermiteModuleSIS` on
-   the ML-DSA-44 constant family, a growing-parameter family, and a zero-row family where
-   response-collision finding succeeds with probability `1`.
+2. External `module` usability (without `import all`) of the exposed `ResponsePair.decode` on
+   non-`encode` words (empty, malformed, out-of-range residues, and truncated lists).
+3. Concrete closed input-reading witnesses on `growingFamily` for both
+   `ResponseBindingFamily.Finder.IsPPT` (both via `Finder.ofWord` and directly as a typed
+   matrix-reading finder using exposed `ResponsePair.encode`) and
+   `ModuleSISParams.HermiteSolver.IsPPT` (via `isPPT_responseCollisionSolver`), plus headline
+   nonvacuity on a zero-row family where response-collision finding succeeds with probability `1`.
 -/
 
 set_option linter.privateModule false
@@ -98,9 +94,9 @@ theorem not_hermiteModuleSIS_boundAtModulus : ¬HermiteModuleSIS boundAtModulusP
   exact (ComputableInPolyTime.const
     (ModuleSIS.encodeVec (![![5], ![0]] : Fin 2 → Fin 1 → ℤ))).isPPTOn.congr fun _ => rfl
 
-/-! ### 2. Concrete round-trip and native extractor checks -/
+/-! ### 2. Executable `ResponsePair.decode` checks on non-`encode` words -/
 
-private abbrev toyParams : Params where
+private abbrev decodeTestParams : Params where
   n := 2
   q := 17
   k := 1
@@ -111,106 +107,23 @@ private abbrev toyParams : Params where
   τ := 1
   β := 1
 
-private theorem toyParams_valid : toyParams.Valid :=
-  ⟨by decide, by decide, by decide, by decide, by decide⟩
-
-private instance : NeZero toyParams.q := ⟨by decide⟩
-
-private def toyMatrix : Matrix (Fin toyParams.k) (Fin toyParams.ℓ) (Fin toyParams.n → ZMod 17) :=
-  !![![3, 14]]
-
-private def toyPair : ResponsePair toyParams where
-  -- `16 = q - 1` hits `Decompose` wrap-around when `z = 0, c = 0`; `7` hits `Power2Round`.
-  t := ![![7, 16]]
-  first :=
-    { z := ![![1, 16]]
-      h := ![![true, false]]
-      c := ![1, 0] }
-  second :=
-    { z := ![![2, 0]]
-      h := ![![false, true]]
-      c := ![1, 0] }
-
-example : ResponsePair.decode toyParams (ResponsePair.encode toyPair) = toyPair :=
-  ResponsePair.decode_encode toyPair
-
--- Canonical input word at `d = 2`, `d = 0`, and large `d = 100 > q.size + 1`.
+-- Empty, malformed, and truncated/unreduced non-`encode` words decode totally without `import all`.
 example :
-    responseDifferenceWord toyParams.n toyParams.q toyParams.k toyParams.ℓ toyParams.γ₂ 2
-      (ModuleSIS.encodeMatrix toyMatrix) (ResponsePair.encode toyPair) =
-    ModuleSIS.encodeVec (responseDifference 2 ⟨toyMatrix, toyPair.t⟩
-      toyPair.first toyPair.second) := by
-  rw [responseDifferenceWord_eq toyParams_valid (by decide) 2 toyMatrix, ResponsePair.decode_encode]
+    (ResponsePair.decode decodeTestParams []).t = 0 ∧
+    (ResponsePair.decode decodeTestParams []).first.z = 0 ∧
+    (ResponsePair.decode decodeTestParams []).first.h = (fun _ _ => false) ∧
+    (ResponsePair.decode decodeTestParams []).first.c = 0 ∧
+    (ResponsePair.decode decodeTestParams [true, false, true]).second.z = 0 := by
+  decide +kernel
 
 example :
-    responseDifferenceWord toyParams.n toyParams.q toyParams.k toyParams.ℓ toyParams.γ₂ 0
-      (ModuleSIS.encodeMatrix toyMatrix) (ResponsePair.encode toyPair) =
-    ModuleSIS.encodeVec (responseDifference 0 ⟨toyMatrix, toyPair.t⟩
-      toyPair.first toyPair.second) := by
-  rw [responseDifferenceWord_eq toyParams_valid (by decide) 0 toyMatrix, ResponsePair.decode_encode]
+    let w := encProd encPolyVecResidues encBits ([[19]], [])
+    (ResponsePair.decode decodeTestParams w).t 0 0 = (2 : ZMod 17) ∧
+    (ResponsePair.decode decodeTestParams w).t 0 1 = 0 ∧
+    (ResponsePair.decode decodeTestParams w).first.h 0 0 = false := by
+  decide +kernel
 
-example :
-    responseDifferenceWord toyParams.n toyParams.q toyParams.k toyParams.ℓ toyParams.γ₂ 100
-      (ModuleSIS.encodeMatrix toyMatrix) (ResponsePair.encode toyPair) =
-    ModuleSIS.encodeVec (responseDifference 100 ⟨toyMatrix, toyPair.t⟩
-      toyPair.first toyPair.second) := by
-  rw [responseDifferenceWord_eq toyParams_valid (by decide) 100 toyMatrix,
-    ResponsePair.decode_encode]
-
--- Malformed raw bitstring inputs agree with `ResponsePair.decode`.
-example :
-    responseDifferenceWord toyParams.n toyParams.q toyParams.k toyParams.ℓ toyParams.γ₂ 2
-      (ModuleSIS.encodeMatrix toyMatrix) [true, false, true] =
-    ModuleSIS.encodeVec (responseDifference 2
-      ⟨toyMatrix, (ResponsePair.decode toyParams [true, false, true]).t⟩
-      (ResponsePair.decode toyParams [true, false, true]).first
-      (ResponsePair.decode toyParams [true, false, true]).second) :=
-  responseDifferenceWord_eq toyParams_valid (by decide) 2 toyMatrix [true, false, true]
-
--- Wrap-around coefficient `r = 16 = q - 1` at `d = 0` and empty raw word `[]`.
-private def wrapPair : ResponsePair toyParams where
-  t := ![![16, 0]]
-  first := { z := ![![0, 0]], h := ![![true, false]], c := ![1, 0] }
-  second := { z := ![![0, 1]], h := ![![false, true]], c := ![1, 0] }
-
-example :
-    responseDifferenceWord 2 17 1 1 2 0
-      (ModuleSIS.encodeMatrix toyMatrix) (ResponsePair.encode wrapPair) =
-    ModuleSIS.encodeVec (responseDifference 0 ⟨toyMatrix, wrapPair.t⟩
-      wrapPair.first wrapPair.second) := by
-  rw [responseDifferenceWord_eq toyParams_valid (by decide) 0 toyMatrix, ResponsePair.decode_encode]
-
-example :
-    responseDifferenceWord 2 17 1 1 2 2 (ModuleSIS.encodeMatrix toyMatrix) [] =
-    ModuleSIS.encodeVec (responseDifference 2
-      ⟨toyMatrix, (ResponsePair.decode toyParams []).t⟩
-      (ResponsePair.decode toyParams []).first
-      (ResponsePair.decode toyParams []).second) :=
-  responseDifferenceWord_eq toyParams_valid (by decide) 2 toyMatrix []
-
-/-! ### 3. Asymptotic families, PPT certificates and headline instantiation -/
-
-/-- Constant ML-DSA-44 family (`d = 13`), witnessing `ResponseBindingFamily.IsPolyTime` at the
-standard FIPS 204 parameters. -/
-private def mldsa44Family : ResponseBindingFamily where
-  params _ := Params.mldsa44
-  d _ := 13
-  valid _ := Params.valid_mldsa44
-  four_mul_γ₂_lt_q _ := by decide
-
-private theorem mldsa44Family_isPolyTime : mldsa44Family.IsPolyTime where
-  n := ComputableInPolyTime.const Params.mldsa44.n
-  k := ComputableInPolyTime.const Params.mldsa44.k
-  ℓ := ComputableInPolyTime.const Params.mldsa44.ℓ
-  q := ComputableInPolyTime.const Params.mldsa44.q
-  γ₂ := ComputableInPolyTime.const Params.mldsa44.γ₂
-  d := ComputableInPolyTime.const 13
-
-/-- Solver PPT certificate instantiated on the ML-DSA-44 constant family. -/
-theorem mldsa44_solver_isPPT (find : mldsa44Family.Finder) (hfind : find.IsPPT) :
-    ModuleSISParams.HermiteSolver.IsPPT (M := mldsa44Family.msisParams)
-      (fun κ => responseCollisionSolver (find κ) (mldsa44Family.d κ)) :=
-  isPPT_responseCollisionSolver mldsa44Family_isPolyTime hfind
+/-! ### 3. Growing-parameter input-reading PPT witnesses and headline nonvacuity -/
 
 private abbrev growingParams (κ : ℕ) : Params where
   n := κ + 1
@@ -250,15 +163,106 @@ private theorem growingFamily_isPolyTime : growingFamily.IsPolyTime where
   γ₂ := ComputableInPolyTime.const 2
   d := ComputableInPolyTime.const 2
 
-/-- Positive instantiation of the headline on `growingFamily` and a raw word finder. -/
-theorem growingFamily_word_headline (hMSIS : HermiteModuleSIS growingFamily.msisParams)
-    (findWord : ℕ → List Bool → ProbComp (List Bool))
-    (hfind : IsPPTOn (encProd encUnary encBits) encBits fun p => findWord p.1 p.2) :
-    Negligible fun κ =>
-      (responseCollisionGame (ResponseBindingFamily.Finder.ofWord growingFamily findWord κ)
-        (growingFamily.d κ)).succProbability :=
-  negligible_responseCollisionGame_of_hermiteModuleSIS growingFamily_isPolyTime hMSIS
-    (ResponseBindingFamily.Finder.isPPT_ofWord growingFamily_isPolyTime hfind)
+/-- Concrete input-reading word finder on `growingFamily` that echoes the encoded matrix word back
+through `ResponsePair.decode`. -/
+private def growingWordFinder : growingFamily.Finder :=
+  ResponseBindingFamily.Finder.ofWord growingFamily fun _ w => pure w
+
+/-- Concrete closed input-reading witness for `ResponseBindingFamily.Finder.IsPPT` across growing
+parameters (`n = k = ℓ = κ + 1`, `q = 12 (κ + 1) + 1`). -/
+theorem growingWordFinder_isPPT : growingWordFinder.IsPPT :=
+  ResponseBindingFamily.Finder.isPPT_ofWord growingFamily_isPolyTime
+    (ComputableInPolyTime.snd encUnary encBits).isPPTOn
+
+/-- Concrete closed input-reading witness for `ModuleSISParams.HermiteSolver.IsPPT` across growing
+parameters, certified through `isPPT_responseCollisionSolver`. -/
+theorem growingHermiteSolver_isPPT :
+    ModuleSISParams.HermiteSolver.IsPPT (M := growingFamily.msisParams)
+      (fun κ => responseCollisionSolver (growingWordFinder κ) (growingFamily.d κ)) :=
+  isPPT_responseCollisionSolver growingFamily_isPolyTime growingWordFinder_isPPT
+
+/-- Concrete input-reading typed finder on `growingFamily`: copies column `0` of the challenge
+matrix `A` into the public vector `t` across growing dimensions, constructed directly as a typed
+`ResponsePair` without routing through `Finder.ofWord`. -/
+private def growingTypedFinder : growingFamily.Finder := fun κ A =>
+  pure
+    { t := fun i => A i ⟨0, Nat.succ_pos κ⟩
+      first := { z := 0, h := fun _ _ => false, c := 0 }
+      second := { z := 0, h := fun _ _ => false, c := 0 } }
+
+/-- External `module` clients without `import all` can directly certify `Finder.IsPPT` for a
+non-constant matrix-reading typed finder across growing parameters using exposed
+`ResponsePair.encode`. -/
+theorem growingTypedFinder_isPPT : growingTypedFinder.IsPPT := by
+  have hwords : ComputableInPolyTime (ModuleSISParams.Input.words (M := growingFamily.msisParams))
+      growingFamily.msisParams.encInput (encProd encUnary encBits) :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  have hκ : ComputableInPolyTime (fun x : growingFamily.msisParams.Input => x.secParam + 1)
+      growingFamily.msisParams.encInput encUnary :=
+    ComputableInPolyTime.unary_add' ((ComputableInPolyTime.fst encUnary encBits).comp hwords)
+      (ComputableInPolyTime.const 1)
+  have hrows : ComputableInPolyTime
+      (fun x : growingFamily.msisParams.Input =>
+        ModuleLWE.entryResidues (x.secParam + 1) (x.secParam + 1) (x.secParam + 1)
+          ((Decoder.list (Decoder.list Decoder.nat)).decode (ModuleSIS.encodeMatrix x.matrix)))
+      growingFamily.msisParams.encInput (encList encPolyVecResidues) :=
+    ComputableInPolyTime.entryResidues hκ hκ hκ
+      ((Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime.comp
+        ((ComputableInPolyTime.snd encUnary encBits).comp hwords))
+  have ht : ComputableInPolyTime
+      (fun x : growingFamily.msisParams.Input =>
+        (ModuleLWE.entryResidues (x.secParam + 1) (x.secParam + 1) (x.secParam + 1)
+          ((Decoder.list (Decoder.list Decoder.nat)).decode (ModuleSIS.encodeMatrix x.matrix))).map
+          fun row => row.getD 0 [])
+      growingFamily.msisParams.encInput encPolyVecResidues :=
+    ComputableInPolyTime.mapWithInput hrows
+      (ComputableInPolyTime.listGetDWithInput (by fun_prop) (ComputableInPolyTime.const 0) [])
+  have hzeroPoly : ComputableInPolyTime
+      (fun x : growingFamily.msisParams.Input => List.replicate (x.secParam + 1) (0 : ℕ))
+      growingFamily.msisParams.encInput (encList encNat) :=
+    ComputableInPolyTime.replicate hκ (ComputableInPolyTime.const 0)
+  have hzeroVec : ComputableInPolyTime
+      (fun x : growingFamily.msisParams.Input =>
+        List.replicate (x.secParam + 1) (List.replicate (x.secParam + 1) (0 : ℕ)))
+      growingFamily.msisParams.encInput encPolyVecResidues :=
+    ComputableInPolyTime.replicate hκ hzeroPoly
+  have hfalseHint : ComputableInPolyTime
+      (fun x : growingFamily.msisParams.Input =>
+        List.replicate (x.secParam + 1) (List.replicate (x.secParam + 1) false))
+      growingFamily.msisParams.encInput ResponsePair.encHint :=
+    ComputableInPolyTime.replicate hκ
+      (ComputableInPolyTime.replicate hκ (ComputableInPolyTime.const false))
+  have hsig := hzeroVec.prod (hfalseHint.prod hzeroPoly)
+  refine (ht.prod (hsig.prod hsig)).encoding_comp.isPPTOn.congr fun x => ?_
+  have hcol :
+      (ModuleLWE.entryResidues (x.secParam + 1) (x.secParam + 1) (x.secParam + 1)
+        ((Decoder.list (Decoder.list Decoder.nat)).decode (ModuleSIS.encodeMatrix x.matrix))).map
+        (fun row => row.getD 0 []) =
+      polyVecResidues (fun i => x.matrix i ⟨0, Nat.succ_pos x.secParam⟩) := by
+    have hent := ModuleLWE.entryResidues_encodeMatrix x.matrix
+    change ModuleLWE.entryResidues (x.secParam + 1) (x.secParam + 1) (x.secParam + 1)
+      ((Decoder.list (Decoder.list Decoder.nat)).decode (ModuleSIS.encodeMatrix x.matrix)) = _
+      at hent
+    rw [hent, List.map_ofFn]
+    refine congrArg List.ofFn (funext fun i => ?_)
+    dsimp only [Function.comp_apply]
+    simp [polyVecResidues, List.getD_eq_getElem?_getD, ResponseBindingFamily.msisParams,
+      growingFamily]
+  have hzp : List.replicate (x.secParam + 1) (0 : ℕ) =
+      polyResidues (0 : Fin (x.secParam + 1) → ZMod (growingParams x.secParam).q) := by
+    simp [polyResidues, List.replicate_succ]
+  have hzv : List.replicate (x.secParam + 1) (List.replicate (x.secParam + 1) (0 : ℕ)) =
+      polyVecResidues (0 : Fin (x.secParam + 1) → Fin (x.secParam + 1) →
+        ZMod (growingParams x.secParam).q) := by
+    rw [hzp]; simp [polyVecResidues, List.replicate_succ]
+  have hfh : List.replicate (x.secParam + 1) (List.replicate (x.secParam + 1) false) =
+      List.ofFn fun (_ : Fin (x.secParam + 1)) =>
+        List.ofFn fun (_ : Fin (x.secParam + 1)) => false := by
+    simp only [List.ofFn_const]
+  simp only [growingTypedFinder, ProbComp.eval_map, ProbComp.eval_pure, PMF.map, PMF.pure_bind,
+    ResponsePair.encode, Function.comp_apply]
+  rw [hcol, hzv, hfh, hzp]
+  rfl
 
 private abbrev zeroRowParam : Params where
   n := 1
