@@ -36,9 +36,9 @@ abstraction together with the `kGates`-query `H5` prefix distinguisher `crtPrefi
 * `parityCheck_map_uniformOfFintype`, `multiMask_parityCheck_map_uniformOfFintype`,
   `parityCheck_uniform_zero_prob`, `multiMask_parityCheck_uniform_zero_prob`: exact uniform
   false-positive rates `(|K|⁻¹) ^ r` and `(2 : ℝ≥0∞)⁻¹ ^ (nMask * r)` via surjective parity checks.
-* `zmod2_vec_add_self`, `honestCRTMaskTable_reconstruct_true`, `candidateLabel_ne_of_ne`: exact
-  reconstruction and candidate-label separation identities.
-* `crtPrefixTest_isQueryBounded`, `crtPrefixTest_run`, `crtPrefixTest_honest_true`,
+* `honestCRTMaskTable_reconstruct_true`, `candidateLabel_ne_of_ne`: exact reconstruction and
+  candidate-label separation identities.
+* `crtPrefixTest_isQueryBounded`, `crtPrefixTest_honest_true`,
   `crtPrefixTest_uniform_shift_prob`, `crtPrefixTest_wrong_guess_prob`: `kGates`-query soundness and
   completeness of `crtPrefixTest`.
 
@@ -47,10 +47,9 @@ abstraction together with the `kGates`-query `H5` prefix distinguisher `crtPrefi
 * Uniform parity rejection (`UniformParity`) decomposes
   `(Fin m → K) ≃ ker H.mulVecLin × (Fin r → K)` via a choice section of a surjective
   parity-check matrix `H`.
-* Single-guess soundness (`crtPrefixTest_wrong_guess_prob`) isolates query-image non-membership
-  (`wrongGuess_not_mem_gateQueryImage`) and the fixed outer-table conditional probability
-  (`crtPrefixTest_wrong_guess_fixed_out`), then pushes the inner uniform draws on candidate labels
-  through `crtPrefixTest_uniform_shift_prob`.
+* Single-guess soundness (`crtPrefixTest_wrong_guess_prob`) isolates the `kGates` candidate-query
+  image of `gateQueryEmbedding`, splits `H5` into independent draws outside and on that image,
+  and pushes the inner draws through `crtPrefixTest_uniform_shift_prob`.
 
 ## References
 
@@ -68,7 +67,7 @@ namespace Cslib.Crypto.AnonymousToken.CRTHazard
 open Probability
 open Probability.PMF (uniformOfFintype uniformOfFintype_apply uniformOfFintype_map_equiv
   uniformOfFintype_prod_map_snd)
-open scoped Matrix ENNReal NNReal
+open scoped Matrix ENNReal
 
 /-! ### Uniform parity rejection over surjective parity-check matrices -/
 
@@ -503,97 +502,6 @@ private def gateQueryRowEquiv
     left_inv := fun hIn => funext fun q => by simp
     right_inv := fun y => funext fun mask => funext fun i => by simp }
 
-/-- Candidate `H5` label induced by wrong guess `wStar` against zero-labels `L0`, offset
-`uPrefix`, witness prefix `wPrefix`, and active-gate indicator `active`. -/
-private def wrongGuessCandFun {nMult lam : ℕ}
-    (L0 : Fin nMult → (Fin lam → ZMod 2))
-    (uPrefix wPrefix wStar : Fin lam → ZMod 2) (active : Fin nMult → Bool) :
-    Fin nMult → Fin lam → ZMod 2 :=
-  fun e => (if active e then L0 e + uPrefix else L0 e) + (wPrefix + uPrefix) + wStar
-
-/-- Finite candidate-query image `I` of `gateQueryEmbedding` for wrong guess `wStar`. -/
-private def wrongGuessGateImage [DecidableEq IV]
-    (iv : IV) (sub : Fin kGates ↪ Fin nMult) (L0 : Fin nMult → (Fin lam → ZMod 2))
-    (uPrefix wPrefix wStar : Fin lam → ZMod 2) (active : Fin nMult → Bool) :
-    Finset (H5Query IV nMult lam) :=
-  Finset.univ.image (gateQueryEmbedding iv sub (wrongGuessCandFun L0 uPrefix wPrefix wStar active))
-
-/-- All zero, shifted, and active `H5` queries avoid `wrongGuessGateImage` whenever
-`wStar ≠ wPrefix` and `wPrefix + uPrefix + wStar ≠ 0`. -/
-private theorem wrongGuess_not_mem_gateQueryImage [DecidableEq IV]
-    (sub : Fin kGates ↪ Fin nMult) (iv : IV) (L0 : Fin nMult → (Fin lam → ZMod 2))
-    (uPrefix wPrefix wStar : Fin lam → ZMod 2) (active : Fin nMult → Bool)
-    (hne : wStar ≠ wPrefix) (hnonzero : wPrefix + uPrefix + wStar ≠ 0) (e : Fin nMult) :
-    (⟨iv, e, L0 e⟩ : H5Query IV nMult lam) ∉
-        wrongGuessGateImage iv sub L0 uPrefix wPrefix wStar active ∧
-      (⟨iv, e, L0 e + uPrefix⟩ : H5Query IV nMult lam) ∉
-        wrongGuessGateImage iv sub L0 uPrefix wPrefix wStar active ∧
-      (⟨iv, e, if active e then L0 e + uPrefix else L0 e⟩ : H5Query IV nMult lam) ∉
-        wrongGuessGateImage iv sub L0 uPrefix wPrefix wStar active := by
-  let candFun := wrongGuessCandFun L0 uPrefix wPrefix wStar active
-  have hcand (k : Fin nMult) := candidateLabel_ne_of_ne (nMask := 0) iv L0 uPrefix wPrefix wStar
-    active 0 (fun _ _ => 0) (fun _ _ => 0) hne hnonzero k
-  have hnot₀ : _ ∉ wrongGuessGateImage iv sub L0 uPrefix wPrefix wStar active :=
-    not_mem_gateQueryEmbedding_image iv sub candFun L0 (fun k => (hcand k).1) e
-  have hnot₁ : _ ∉ wrongGuessGateImage iv sub L0 uPrefix wPrefix wStar active :=
-    not_mem_gateQueryEmbedding_image iv sub candFun (fun k => L0 k + uPrefix)
-      (fun k => (hcand k).2) e
-  exact ⟨hnot₀, hnot₁, by cases active e <;> simp [hnot₀, hnot₁]⟩
-
-/-- Fixed outer-table conditional probability: holding `H5` fixed outside the `kGates` candidate
-image `I`, uniform `H5` draws on `I` pass `crtPrefixTest` for wrong guess `wStar` with
-probability `2⁻¹ ^ (nMask * rSub)`. -/
-private theorem crtPrefixTest_wrong_guess_fixed_out [DecidableEq IV]
-    (sub : Fin kGates ↪ Fin nMult) (Hsub : Matrix (Fin rSub) (Fin kGates) (ZMod 2))
-    (hsurj : Function.Surjective Hsub.mulVecLin)
-    (iv : IV) (L0 : Fin nMult → (Fin lam → ZMod 2))
-    (uPrefix wPrefix wStar : Fin lam → ZMod 2) (active : Fin nMult → Bool)
-    (F : Matrix (Fin nMult) (Fin lam) (ZMod 2))
-    (maskInput : Fin nMask → (Fin lam → ZMod 2))
-    (hne : wStar ≠ wPrefix) (hnonzero : wPrefix + uPrefix + wStar ≠ 0)
-    (hOut : ∀ _ : {q // q ∉ wrongGuessGateImage iv sub L0 uPrefix wPrefix wStar active},
-      Fin nMask → ZMod 2) :
-    ((uniformOfFintype
-      (∀ _ : wrongGuessGateImage iv sub L0 uPrefix wPrefix wStar active,
-        Fin nMask → ZMod 2)).bind fun hIn =>
-      runOnHonestCRTTable sub iv L0 uPrefix wPrefix active F maskInput
-        ((Equiv.piEquivPiSubtypeProd
-          (fun q => q ∈ wrongGuessGateImage iv sub L0 uPrefix wPrefix wStar active)
-          (fun _ : H5Query IV nMult lam => Fin nMask → ZMod 2)).symm (hIn, hOut))
-        (fun tbl hActive => crtPrefixTest sub Hsub tbl hActive wStar)) true =
-      (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) := by
-  let candFun := wrongGuessCandFun L0 uPrefix wPrefix wStar active
-  let emb := gateQueryEmbedding iv sub candFun
-  let eSplit := Equiv.piEquivPiSubtypeProd
-    (fun q => q ∈ wrongGuessGateImage iv sub L0 uPrefix wPrefix wStar active)
-    (fun _ : H5Query IV nMult lam => Fin nMask → ZMod 2)
-  let eIdx : Fin kGates ≃ wrongGuessGateImage iv sub L0 uPrefix wPrefix wStar active :=
-    (gateQueryEmbeddingEquiv iv sub candFun).trans (Equiv.subtypeEquivRight fun _ => Iff.rfl)
-  have hnot (i : Fin kGates) := wrongGuess_not_mem_gateQueryImage sub iv L0 uPrefix wPrefix wStar
-    active hne hnonzero (sub i)
-  let base : Fin nMask → Fin kGates → ZMod 2 := fun mask i =>
-    hOut ⟨⟨iv, sub i, L0 (sub i)⟩, (hnot i).1⟩ mask +
-    hOut ⟨⟨iv, sub i, L0 (sub i) + uPrefix⟩, (hnot i).2.1⟩ mask +
-    (F *ᵥ maskInput mask) (sub i) +
-    hOut ⟨⟨iv, sub i, if active (sub i) then L0 (sub i) + uPrefix else L0 (sub i)⟩,
-      (hnot i).2.2⟩ mask
-  refine crtPrefixTest_uniform_shift_prob sub Hsub hsurj
-    (fun hIn =>
-      honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput (eSplit.symm (hIn, hOut)))
-    (fun hIn i => eSplit.symm (hIn, hOut)
-      ⟨iv, sub i, if active (sub i) then L0 (sub i) + uPrefix else L0 (sub i)⟩)
-    (fun hIn => eSplit.symm (hIn, hOut)) wStar (fun hIn mask i => hIn (eIdx i) mask)
-    (uniformOfFintype_map_equiv (gateQueryRowEquiv nMask eIdx)) base fun hIn mask i => ?_
-  have hsubMem : gateQueryEmbedding iv sub candFun i ∈
-      wrongGuessGateImage iv sub L0 uPrefix wPrefix wStar active :=
-    Finset.mem_image_of_mem _ (Finset.mem_univ i)
-  rw [show (⟨(honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput
-      (eSplit.symm (hIn, hOut))).iv, sub i, candidateLabel (honestCRTMaskTable iv L0 uPrefix
-      wPrefix active F maskInput (eSplit.symm (hIn, hOut))) wStar (sub i)⟩ : H5Query IV nMult lam)
-      = emb i from rfl, add_comm _ (base mask i)]
-  simp [honestCRTMaskTable, eSplit, eIdx, gateQueryEmbeddingEquiv, Equiv.subtypeEquivRight,
-    Equiv.subtypeEquiv, emb, base, (hnot i).1, (hnot i).2.1, (hnot i).2.2, hsubMem]
-
 /-- Soundness against wrong guesses: in the uniform `H5` random-oracle model, conditioned on fixed
 non-queried entries (outside the candidate labels), a wrong guess `wStar ≠ wPrefix` with
 `dPrefix + wStar ≠ 0` passes all `nMask * rSub` parity checks with probability
@@ -611,20 +519,63 @@ theorem crtPrefixTest_wrong_guess_prob [Fintype IV] [DecidableEq IV]
       runOnHonestCRTTable sub iv L0 uPrefix wPrefix active F maskInput h5
         (fun tbl hActive => crtPrefixTest sub Hsub tbl hActive wStar)) true =
       (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) := by
-  let I := wrongGuessGateImage iv sub L0 uPrefix wPrefix wStar active
-  let eSplit := Equiv.piEquivPiSubtypeProd (fun q => q ∈ I) (fun _ => Fin nMask → ZMod 2)
-  let test h5 := runOnHonestCRTTable sub iv L0 uPrefix wPrefix active F maskInput h5
-    (fun tbl hActive => crtPrefixTest sub Hsub tbl hActive wStar)
+  let candFun : Fin nMult → Fin lam → ZMod 2 := fun e =>
+    (if active e then L0 e + uPrefix else L0 e) + (wPrefix + uPrefix) + wStar
+  let emb := gateQueryEmbedding iv sub candFun
+  set I : Finset (H5Query IV nMult lam) := Finset.univ.image emb
+  let eSplit := Equiv.piEquivPiSubtypeProd (fun q => q ∈ I)
+    (fun _ : H5Query IV nMult lam => Fin nMask → ZMod 2)
+  let unsplit := eSplit.symm
+  let eIdx := gateQueryEmbeddingEquiv iv sub candFun
+  let eIn := gateQueryRowEquiv nMask eIdx
+  let test : (H5Query IV nMult lam → Fin nMask → ZMod 2) → PMF Bool := fun h5 =>
+    runOnHonestCRTTable sub iv L0 uPrefix wPrefix active F maskInput h5
+      (fun tbl hActive => crtPrefixTest sub Hsub tbl hActive wStar)
+  have hcand_ne (e : Fin nMult) := candidateLabel_ne_of_ne iv L0 uPrefix wPrefix wStar active F
+    maskInput (fun _ _ => 0) hne hnonzero e
+  have hnot₀ (e : Fin nMult) : (⟨iv, e, L0 e⟩ : H5Query IV nMult lam) ∉ I :=
+    not_mem_gateQueryEmbedding_image iv sub candFun L0 (fun e => (hcand_ne e).1) e
+  have hnot₁ (e : Fin nMult) : (⟨iv, e, L0 e + uPrefix⟩ : H5Query IV nMult lam) ∉ I :=
+    not_mem_gateQueryEmbedding_image iv sub candFun (fun e => L0 e + uPrefix)
+      (fun e => (hcand_ne e).2) e
+  have hnotAct (e : Fin nMult) :
+      (⟨iv, e, if active e then L0 e + uPrefix else L0 e⟩ : H5Query IV nMult lam) ∉ I := by
+    cases active e <;> simp [hnot₀, hnot₁]
   have hbindSplit :
       (uniformOfFintype (H5Query IV nMult lam → Fin nMask → ZMod 2)).bind test =
-        (uniformOfFintype (∀ _ : {q // q ∉ I}, Fin nMask → ZMod 2)).bind fun hOut =>
-          (uniformOfFintype (∀ _ : I, Fin nMask → ZMod 2)).bind fun hIn =>
-            test (eSplit.symm (hIn, hOut)) := by
+        (uniformOfFintype (∀ q : {q // q ∉ I}, Fin nMask → ZMod 2)).bind fun hOut =>
+          (uniformOfFintype (∀ q : I, Fin nMask → ZMod 2)).bind fun hIn =>
+            test (unsplit (hIn, hOut)) := by
     relabel_uniform ((Equiv.prodComm _ _).trans eSplit.symm)
+  change ((uniformOfFintype _).bind test) true = _
   rw [hbindSplit, PMF.bind_apply]
-  dsimp only [I, eSplit, test]
-  simp_rw [crtPrefixTest_wrong_guess_fixed_out sub Hsub hsurj iv L0 uPrefix wPrefix wStar
-    active F maskInput hne hnonzero, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  have hconst (hOut : ∀ q : {q // q ∉ I}, Fin nMask → ZMod 2) :
+      ((uniformOfFintype (∀ q : I, Fin nMask → ZMod 2)).bind fun hIn =>
+        test (unsplit (hIn, hOut))) true = (2 : ℝ≥0∞)⁻¹ ^ (nMask * rSub) := by
+    let base : Fin nMask → Fin kGates → ZMod 2 := fun mask i =>
+      hOut ⟨⟨iv, sub i, L0 (sub i)⟩, hnot₀ _⟩ mask +
+      hOut ⟨⟨iv, sub i, L0 (sub i) + uPrefix⟩, hnot₁ _⟩ mask +
+      (F *ᵥ maskInput mask) (sub i) +
+      hOut ⟨⟨iv, sub i, if active (sub i) then L0 (sub i) + uPrefix else L0 (sub i)⟩,
+        hnotAct _⟩ mask
+    refine crtPrefixTest_uniform_shift_prob sub Hsub hsurj
+      (fun hIn =>
+        honestCRTMaskTable iv L0 uPrefix wPrefix active F maskInput (unsplit (hIn, hOut)))
+      (fun hIn i => unsplit (hIn, hOut)
+        ⟨iv, sub i, if active (sub i) then L0 (sub i) + uPrefix else L0 (sub i)⟩)
+      (fun hIn => unsplit (hIn, hOut)) wStar (fun hIn mask i => hIn (eIdx i) mask)
+      (uniformOfFintype_map_equiv eIn) base fun hIn mask i => ?_
+    have hsubMem : emb i ∈ I := Finset.mem_image_of_mem emb (Finset.mem_univ i)
+    change unsplit (hIn, hOut) ⟨iv, sub i, L0 (sub i)⟩ mask +
+        unsplit (hIn, hOut) ⟨iv, sub i, L0 (sub i) + uPrefix⟩ mask +
+        (F *ᵥ maskInput mask) (sub i) +
+        unsplit (hIn, hOut)
+          ⟨iv, sub i, if active (sub i) then L0 (sub i) + uPrefix else L0 (sub i)⟩ mask +
+        unsplit (hIn, hOut) (emb i) mask = hIn (eIdx i) mask + base mask i
+    rw [add_comm (hIn (eIdx i) mask) (base mask i)]
+    simp [unsplit, eSplit, eIdx, gateQueryEmbeddingEquiv, emb, base, hnot₀, hnot₁, hnotAct, hsubMem]
+  simp_rw [hconst]
+  rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
 end CRTTables
 
