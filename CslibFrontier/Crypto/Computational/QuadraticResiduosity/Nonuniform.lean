@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
 public import CslibFrontier.Crypto.Computational.QuadraticResiduosity
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Quadratic residuosity against adversaries with advice
@@ -28,8 +26,6 @@ This is a definition, not an assertion that the assumption holds.
 
 ## Main definitions
 
-* `Cslib.Crypto.qrRealEnsemble`, `Cslib.Crypto.qrIdealEnsemble`: encoded `(N, y)` challenge
-  ensembles for quadratic residues `QR_N` and positive-Jacobi nonresidues `QNR_N^{+1}`.
 * `Cslib.Crypto.NonuniformQuadraticResiduosityHard`: quadratic residuosity hardness against
   distinguishers with polynomial advice.
 
@@ -53,32 +49,6 @@ This is a definition, not an assertion that the assumption holds.
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
-
-/-- Encoded real quadratic residuosity ensemble: sample `d ← setup n` and a uniform quadratic
-residue `y ∈ QR_N`, and emit `encProd encNat encNat (d.p * d.q, y.val.val.val)`. -/
-noncomputable def qrRealEnsemble (setup : ℕ → PMF ModulusDesc) (n : ℕ) : PMF (List Bool) :=
-  (setup n).bind fun d =>
-    (PMF.uniformOfFintype (quadResidueSet d.p d.q)).map fun y =>
-      encProd encNat encNat (d.p * d.q, y.val.val.val)
-
-/-- Encoded ideal quadratic residuosity ensemble: sample `d ← setup n` and a uniform quadratic
-nonresidue `y ∈ QNR_N^{+1}`, and emit `encProd encNat encNat (d.p * d.q, y.val.val.val)`. -/
-noncomputable def qrIdealEnsemble (setup : ℕ → PMF ModulusDesc) (n : ℕ) : PMF (List Bool) :=
-  (setup n).bind fun d =>
-    (PMF.uniformOfFintype (positiveNonresidues d.p d.q)).map fun y =>
-      encProd encNat encNat (d.p * d.q, y.val.val.val)
-
-theorem distinguishingGame_qrRealEnsemble (setup : ℕ → PMF ModulusDesc)
-    (W : ℕ → List Bool → ProbComp Bool) (n : ℕ) :
-    distinguishingGame (qrRealEnsemble setup n) (W n) =
-      qrRealGame setup (fun k Ny => W k (encProd encNat encNat Ny)) n := by
-  simp only [distinguishingGame_eq_bind, qrRealEnsemble, qrRealGame, pmf_norm]
-
-theorem distinguishingGame_qrIdealEnsemble (setup : ℕ → PMF ModulusDesc)
-    (W : ℕ → List Bool → ProbComp Bool) (n : ℕ) :
-    distinguishingGame (qrIdealEnsemble setup n) (W n) =
-      qrIdealGame setup (fun k Ny => W k (encProd encNat encNat Ny)) n := by
-  simp only [distinguishingGame_eq_bind, qrIdealEnsemble, qrIdealGame, pmf_norm]
 
 /-- Uniform `QuadraticResiduosityHard` is equivalent to `ComputationallyIndistinguishable` of the
 encoded challenge ensembles `qrRealEnsemble` and `qrIdealEnsemble`. -/

@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Computational.Encryption.Bitwise.Nonuniform
+public import CslibFrontier.Crypto.Computational.Encryption.Nonuniform
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen
 public import CslibFrontier.Crypto.Computational.QuadraticResiduosity.Nonuniform
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Crypto.Computational.Encryption.Bitwise.Nonuniform
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -28,8 +27,10 @@ multi-bit IND-CPA reductions to polynomial-advice adversaries under
 `NonuniformQuadraticResiduosityHard`.
 
 Because length bounds can be supplied in unary inside the advice word, the length-bounded bitwise
-security results accept any `PolynomiallyBounded` length cap `maxLen` (computable or not), while
-textbook key generation retains its factor-`2` QR reduction loss independent of `maxLen`.
+security results accept any `PolynomiallyBounded` length cap `maxLen` (computable or not) by
+composing single-bit `NonuniformINDCPA` with the generic bitwise hybrid reduction
+(`Encryption.NonuniformINDCPA.nonuniformINDCPAOn_validBoundedWords_bitwiseEncrypt`); for the
+concrete factor-`2` textbook QR advantage bound, see `advantage_textbookWordGame_le_qr`.
 
 ## Main results
 
@@ -48,7 +49,6 @@ public section
 namespace Cslib.Crypto.GoldwasserMicali
 
 open Probability Turing.MultiTapeTM Encryption
-open scoped NNReal
 
 namespace NonuniformQuadraticResiduosityHard
 
@@ -56,7 +56,7 @@ namespace NonuniformQuadraticResiduosityHard
 
 /-- Single-bit nonuniform IND-CPA security of Blum-modulus Goldwasser–Micali encryption
 (`blumKeyGen gen`, `encrypt`) from `NonuniformQuadraticResiduosityHard` when `gen` draws Blum
-moduli with `n`-bit primes. -/
+moduli with primes of at least `n` bits. -/
 theorem nonuniformINDCPA_blum
     {gen : ℕ → ProbComp ModulusDesc}
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
@@ -115,7 +115,7 @@ theorem nonuniformWordINDCPA_blum
 
 /-- Single-bit nonuniform IND-CPA security of textbook Goldwasser–Micali encryption
 (`textbookKeyGen gen`, `encrypt`) from `NonuniformQuadraticResiduosityHard` when `gen` draws
-distinct odd `n`-bit primes (no Blum restriction). -/
+distinct odd primes of at least `n` bits (no Blum restriction). -/
 theorem nonuniformINDCPA_textbook
     {gen : ℕ → ProbComp ModulusDesc}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
@@ -137,7 +137,7 @@ theorem nonuniformINDCPA_textbook
 
 /-- Length-bounded bitwise `NonuniformINDCPAOn` for `(textbookKeyGen gen, encryptWord)` for any
 `PolynomiallyBounded` length cap `maxLen` (computable or not), from
-`NonuniformQuadraticResiduosityHard` with factor-`2` QR reduction loss and no Blum restriction or
+`NonuniformQuadraticResiduosityHard` with primes of at least `n` bits and no Blum restriction or
 prime-size upper bound. -/
 theorem nonuniformINDCPAOn_validBoundedWords_textbook
     {gen : ℕ → ProbComp ModulusDesc}
@@ -145,46 +145,9 @@ theorem nonuniformINDCPAOn_validBoundedWords_textbook
     (hQR : Cslib.Crypto.NonuniformQuadraticResiduosityHard fun n => ProbComp.eval (gen n))
     {maxLen : ℕ → ℕ} (hmax : PolynomiallyBounded maxLen) :
     Encryption.NonuniformINDCPAOn (Encryption.validBoundedWords maxLen) encBits
-      (textbookKeyGen gen) encryptWord := by
-  intro advice hadvice adversary hA
-  let packed (n : ℕ) : List Bool := encProd encUnary encBits (maxLen n, advice n)
-  have hpacked : PolynomiallyBounded (fun n => (packed n).length) := by
-    refine (((PolynomiallyBounded.const 2).mul hmax).add (.const 1)).add hadvice
-      |>.mono_of_le fun n => ?_
-    dsimp only [packed]
-    enc_len
-  let D : (ℕ × List Bool) × (ℕ × ℕ) → ProbComp Bool := fun ⟨⟨n, rawAdv⟩, Ny⟩ =>
-    qrWordDistinguisher (fun _ => (undelimit rawAdv).length)
-      (adversary.withAdvice fun _ => dropDelimited rawAdv) n Ny
-  have hD : IsPPTOn (encProd (encProd encUnary encBits) (encProd encNat encNat)) encBool D := by
-    have hc := hA.choose
-    have _ := hA.guess
-    have _ := isPPTOn_encryptWord
-    unfold encAdvisedInput encAdvisedInputWith at hc
-    dsimp only [D]
-    realize_ppt [qrWordDistinguisher, Encryption.keyDistinguisherOn, validBoundedWords,
-      AdvisedAdversaryOf.withAdvice]
-  have hDeq (n : ℕ) (Ny : ℕ × ℕ) :
-      D ((n, packed n), Ny) = qrWordDistinguisher maxLen (adversary.withAdvice advice) n Ny := by
-    simp only [D, packed, qrWordDistinguisher, Encryption.keyDistinguisherOn, validBoundedWords,
-      AdvisedAdversaryOf.withAdvice, undelimit_encProd, dropDelimited_encProd, encUnary_apply,
-      List.length_replicate, encBits_apply]
-    rfl
-  have hneg : Negligible (fun n => Game.advantage
-      (qrRealGame (fun k => ProbComp.eval (gen k))
-        (qrWordDistinguisher maxLen (adversary.withAdvice advice)) n)
-      (qrIdealGame (fun k => ProbComp.eval (gen k))
-        (qrWordDistinguisher maxLen (adversary.withAdvice advice)) n)) := by
-    have hraw := hQR.negligible_advised hpacked hD
-    exact hraw.congr fun n => by
-      have hfun : (fun k Ny => D ((k, packed k), Ny)) =
-          qrWordDistinguisher maxLen (adversary.withAdvice advice) := funext₂ hDeq
-      rw [hfun]
-  have htail : Negligible (fun n => (10 * maxLen n + 2 : ℝ≥0) / 2 ^ n) := by
-    have hnum : PolynomiallyBounded (fun n => 10 * maxLen n + 2) := by fun_prop
-    simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] using hnum.negligible_div_two_pow
-  negligible using fun n =>
-    advantage_textbookWordGame_le_qr maxLen (hsize n) (adversary.withAdvice advice)
+      (textbookKeyGen gen) encryptWord :=
+  (nonuniformINDCPA_textbook hsize hQR).nonuniformINDCPAOn_validBoundedWords_bitwiseEncrypt
+    isPPTOn_encrypt hmax
 
 /-- Multi-bit `NonuniformWordINDCPA` for textbook bitwise Goldwasser–Micali encryption
 (`textbookKeyGen gen`, `encryptWord`) from `NonuniformQuadraticResiduosityHard` when generated
@@ -198,15 +161,12 @@ theorem nonuniformWordINDCPA_textbook
     (hQR : Cslib.Crypto.NonuniformQuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
     Encryption.NonuniformWordINDCPA (textbookKeyGen gen) encryptWord := by
   have hpkBound : PolynomiallyBounded (fun n => 6 * sizeBound n + 1) := by fun_prop
-  exact Encryption.nonuniformWordINDCPA_of_nonuniformINDCPAOn_validBoundedWords hpkBound
-    (fun n keys hkeys => by
-      obtain ⟨d, hd, z_p, z_q, rfl⟩ := exists_of_mem_support_textbookKeyGen hkeys
-      exact length_textbookPublicKey_le d.prime_p.pos d.prime_q.pos
-        (hupper n d hd).1 (hupper n d hd).2 z_p z_q)
-    fun _ hmax =>
-      nonuniformINDCPAOn_validBoundedWords_textbook hsize hQR
-        (PolyBounded.polynomiallyBounded (by simpa [encUnary_apply] using hmax.polyBounded_length :
-          PolyBounded (fun n : ℕ => n) _))
+  refine (nonuniformINDCPA_textbook hsize
+    hQR).nonuniformWordINDCPA_bitwiseEncrypt_of_publicKey_length_le hpkBound
+    (fun n keys hkeys => ?_) isPPTOn_encrypt
+  obtain ⟨d, hd, z_p, z_q, rfl⟩ := exists_of_mem_support_textbookKeyGen hkeys
+  exact length_textbookPublicKey_le d.prime_p.pos d.prime_q.pos
+    (hupper n d hd).1 (hupper n d hd).2 z_p z_q
 
 end NonuniformQuadraticResiduosityHard
 

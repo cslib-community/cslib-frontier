@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Computational.GoldwasserMicali.Nonuniform
+public import CslibFrontier.Crypto.Computational.QuadraticResiduosity.Nonuniform
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicaliFamily
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicaliRecursiveFamily
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Nonuniform
+import CslibFrontier.Crypto.Computational.GoldwasserMicali.Nonuniform
 
 /-!
 # Nonuniform Privacy of Goldwasser–Micali Single-Server cPIR Families
@@ -51,12 +52,43 @@ private theorem polynomiallyBounded_encSilentOption_of_length_eq {ι : ℕ → T
     | none => simp [encSilentOption]
     | some a => simp [encSilentOption, hlen n a]
 
+private theorem isNonuniformPrivate_gmMatrixFamily_of_boundedWords
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)} {s : ℕ → ℕ} (hs : PolynomiallyBounded s)
+    (hword : Encryption.NonuniformINDCPAOn (Encryption.validBoundedWords s) encBits
+      keyGen GoldwasserMicali.encryptWord) :
+    (gmMatrixFamily keyGen s).IsNonuniformPrivate (fun n => encFinNat (s n ^ 2)) :=
+  SingleServerCPIRFamily.nonuniformINDCPAOn_isNonuniformPrivate
+    (encodeIdx := fun n i => gmMatrixEncodeWord s n (encFinNat (s n ^ 2) i))
+    hword
+    (fun i _ => polynomiallyBounded_encSilentOption_of_length_eq
+      (fun _ _ => by simp [gmMatrixEncodeWord]) hs i)
+    (fun _ _ _ _ _ => by simp [Encryption.validBoundedWords, gmMatrixEncodeWord])
+    (eval_serverQuery_gmMatrixFamily keyGen s)
+
+private theorem isNonuniformPrivate_gmRecursiveFamily_of_boundedWords
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)} (d : ℕ) {s : ℕ → ℕ}
+    (hs : PolynomiallyBounded s)
+    (hword : Encryption.NonuniformINDCPAOn
+      (Encryption.validBoundedWords fun n => d * s n) encBits
+      keyGen GoldwasserMicali.encryptWord) :
+    (gmRecursiveFamily keyGen d s).IsNonuniformPrivate (fun n => encFinNat (s n ^ d)) :=
+  SingleServerCPIRFamily.nonuniformINDCPAOn_isNonuniformPrivate
+    (encodeIdx := fun n i => gmRecursiveEncodeWord d s n (encFinNat (s n ^ d) i))
+    hword
+    (fun i _ => polynomiallyBounded_encSilentOption_of_length_eq
+      (fun _ _ => by simp [gmRecursiveEncodeWord, List.length_flatMap])
+      ((PolynomiallyBounded.const d).mul hs) i)
+    (fun _ _ _ _ _ => by
+      simp [Encryption.validBoundedWords, gmRecursiveEncodeWord, List.length_flatMap])
+    (eval_serverQuery_gmRecursiveFamily keyGen d s)
+
 namespace NonuniformQuadraticResiduosityHard
 
-open GoldwasserMicali.NonuniformQuadraticResiduosityHard in
+open GoldwasserMicali.NonuniformQuadraticResiduosityHard
+
 /-- Nonuniform query privacy of `gmMatrixFamily` under `blumKeyGen` from
-`NonuniformQuadraticResiduosityHard`, for any `PolynomiallyBounded` side length `s` and with no
-prime-size upper bound. -/
+`NonuniformQuadraticResiduosityHard`, for primes of at least `n` bits and any `PolynomiallyBounded`
+side length `s` (with no prime-size upper bound). -/
 theorem isNonuniformPrivate_gmMatrixFamily_blum
     {gen : ℕ → ProbComp ModulusDesc}
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
@@ -65,18 +97,12 @@ theorem isNonuniformPrivate_gmMatrixFamily_blum
     {s : ℕ → ℕ} (hs : PolynomiallyBounded s) :
     (gmMatrixFamily (GoldwasserMicali.blumKeyGen gen) s).IsNonuniformPrivate
       (fun n => encFinNat (s n ^ 2)) :=
-  SingleServerCPIRFamily.nonuniformINDCPAOn_isNonuniformPrivate
-    (encodeIdx := fun n i => gmMatrixEncodeWord s n (encFinNat (s n ^ 2) i))
+  isNonuniformPrivate_gmMatrixFamily_of_boundedWords hs
     (nonuniformINDCPAOn_validBoundedWords_blum hblum hsize hQR hs)
-    (fun i _ => polynomiallyBounded_encSilentOption_of_length_eq
-      (fun _ _ => by simp [gmMatrixEncodeWord]) hs i)
-    (fun _ _ _ _ _ => by simp [Encryption.validBoundedWords, gmMatrixEncodeWord])
-    (eval_serverQuery_gmMatrixFamily _ s)
 
-open GoldwasserMicali.NonuniformQuadraticResiduosityHard in
 /-- Nonuniform query privacy of `gmMatrixFamily` under `textbookKeyGen` from
-`NonuniformQuadraticResiduosityHard`, for any `PolynomiallyBounded` side length `s` and with no
-Blum restriction or prime-size upper bound. -/
+`NonuniformQuadraticResiduosityHard`, for primes of at least `n` bits and any `PolynomiallyBounded`
+side length `s` (with no Blum restriction or prime-size upper bound). -/
 theorem isNonuniformPrivate_gmMatrixFamily_textbook
     {gen : ℕ → ProbComp ModulusDesc}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
@@ -84,18 +110,12 @@ theorem isNonuniformPrivate_gmMatrixFamily_textbook
     {s : ℕ → ℕ} (hs : PolynomiallyBounded s) :
     (gmMatrixFamily (GoldwasserMicali.textbookKeyGen gen) s).IsNonuniformPrivate
       (fun n => encFinNat (s n ^ 2)) :=
-  SingleServerCPIRFamily.nonuniformINDCPAOn_isNonuniformPrivate
-    (encodeIdx := fun n i => gmMatrixEncodeWord s n (encFinNat (s n ^ 2) i))
+  isNonuniformPrivate_gmMatrixFamily_of_boundedWords hs
     (nonuniformINDCPAOn_validBoundedWords_textbook hsize hQR hs)
-    (fun i _ => polynomiallyBounded_encSilentOption_of_length_eq
-      (fun _ _ => by simp [gmMatrixEncodeWord]) hs i)
-    (fun _ _ _ _ _ => by simp [Encryption.validBoundedWords, gmMatrixEncodeWord])
-    (eval_serverQuery_gmMatrixFamily _ s)
 
-open GoldwasserMicali.NonuniformQuadraticResiduosityHard in
 /-- Nonuniform query privacy of `gmRecursiveFamily` under `blumKeyGen` from
-`NonuniformQuadraticResiduosityHard`, for any fixed dimension `d` and `PolynomiallyBounded` side
-length `s`, with no prime-size upper bound. -/
+`NonuniformQuadraticResiduosityHard`, for primes of at least `n` bits, any fixed dimension `d`,
+and any `PolynomiallyBounded` side length `s` (with no prime-size upper bound). -/
 theorem isNonuniformPrivate_gmRecursiveFamily_blum
     {gen : ℕ → ProbComp ModulusDesc}
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
@@ -104,21 +124,14 @@ theorem isNonuniformPrivate_gmRecursiveFamily_blum
     (d : ℕ) {s : ℕ → ℕ} (hs : PolynomiallyBounded s) :
     (gmRecursiveFamily (GoldwasserMicali.blumKeyGen gen) d s).IsNonuniformPrivate
       (fun n => encFinNat (s n ^ d)) :=
-  SingleServerCPIRFamily.nonuniformINDCPAOn_isNonuniformPrivate
-    (encodeIdx := fun n i => gmRecursiveEncodeWord d s n (encFinNat (s n ^ d) i))
+  isNonuniformPrivate_gmRecursiveFamily_of_boundedWords d hs
     (nonuniformINDCPAOn_validBoundedWords_blum hblum hsize hQR
       ((PolynomiallyBounded.const d).mul hs))
-    (fun i _ => polynomiallyBounded_encSilentOption_of_length_eq
-      (fun _ _ => by simp [gmRecursiveEncodeWord, List.length_flatMap])
-      ((PolynomiallyBounded.const d).mul hs) i)
-    (fun _ _ _ _ _ => by
-      simp [Encryption.validBoundedWords, gmRecursiveEncodeWord, List.length_flatMap])
-    (eval_serverQuery_gmRecursiveFamily _ d s)
 
-open GoldwasserMicali.NonuniformQuadraticResiduosityHard in
 /-- Nonuniform query privacy of `gmRecursiveFamily` under `textbookKeyGen` from
-`NonuniformQuadraticResiduosityHard`, for any fixed dimension `d` and `PolynomiallyBounded` side
-length `s`, with no Blum restriction or prime-size upper bound. -/
+`NonuniformQuadraticResiduosityHard`, for primes of at least `n` bits, any fixed dimension `d`,
+and any `PolynomiallyBounded` side length `s` (with no Blum restriction or prime-size upper
+bound). -/
 theorem isNonuniformPrivate_gmRecursiveFamily_textbook
     {gen : ℕ → ProbComp ModulusDesc}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
@@ -126,16 +139,9 @@ theorem isNonuniformPrivate_gmRecursiveFamily_textbook
     (d : ℕ) {s : ℕ → ℕ} (hs : PolynomiallyBounded s) :
     (gmRecursiveFamily (GoldwasserMicali.textbookKeyGen gen) d s).IsNonuniformPrivate
       (fun n => encFinNat (s n ^ d)) :=
-  SingleServerCPIRFamily.nonuniformINDCPAOn_isNonuniformPrivate
-    (encodeIdx := fun n i => gmRecursiveEncodeWord d s n (encFinNat (s n ^ d) i))
+  isNonuniformPrivate_gmRecursiveFamily_of_boundedWords d hs
     (nonuniformINDCPAOn_validBoundedWords_textbook hsize hQR
       ((PolynomiallyBounded.const d).mul hs))
-    (fun i _ => polynomiallyBounded_encSilentOption_of_length_eq
-      (fun _ _ => by simp [gmRecursiveEncodeWord, List.length_flatMap])
-      ((PolynomiallyBounded.const d).mul hs) i)
-    (fun _ _ _ _ _ => by
-      simp [Encryption.validBoundedWords, gmRecursiveEncodeWord, List.length_flatMap])
-    (eval_serverQuery_gmRecursiveFamily _ d s)
 
 end NonuniformQuadraticResiduosityHard
 
