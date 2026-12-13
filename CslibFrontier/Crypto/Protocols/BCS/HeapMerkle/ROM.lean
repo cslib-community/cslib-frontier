@@ -11,7 +11,8 @@ public import CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.Proto
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
+import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.NormNum
@@ -25,8 +26,9 @@ Proves explicit non-asymptotic adaptive two-channel random-oracle soundness and 
 transform (`CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.Proto`) over arbitrary per-round leaf
 counts `sizes : Fin r → ℕ` (with no `n = 2 ^ d` power-of-two requirement).
 
-Directly tracking the two-channel trace invariant (`TraceCollisionFree`, RBR non-escape per
-Fiat–Shamir query, and snapshot root stability) yields the concrete bound
+Augmenting `bcsMemoize σ` with a monotone bad flag (`OracleComp.withBadFlag`) that latches whenever
+a fresh Merkle query collides with `bcsForbiddenDigests` or a fresh Fiat–Shamir query escapes
+`goodStep` yields both bounds through a single `OracleComp.toOuterMeasure_bad_le_two` application:
 `(t_FS + r) * ε_rbr + Q_MT * ((3 * Q_MT + r * (t_FS + r)) * (1 / 2 ^ σ))` (without an extra
 `(t_FS + r) ^ 2 / |Chal|` out-of-order state-restoration penalty). The knowledge-soundness bound
 uses the deterministic-extraction predicate `IOPDeterministicRoundByRoundKnowledgeSoundness`
@@ -35,8 +37,7 @@ uses the deterministic-extraction predicate `IOPDeterministicRoundByRoundKnowled
 
 ## Main definitions
 
-* `heapBcsExtractWitness`, `heapBcsExtractTranscript`: straight-line witness and prefix-transcript
-  extractors from the Merkle trace.
+* `heapBcsExtractWitness`: straight-line witness extractor from the prover's Merkle trace.
 * `heapBcsSoundnessProg`, `heapBcsSoundnessGame`: adaptive two-channel ROM soundness program and
   experiment.
 * `heapBcsExecROM`, `heapBcsKnowledgeSoundnessGame`: combined execution and straight-line ROM
@@ -80,14 +81,6 @@ variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
     (defaultSym : Sym) (trMT : List (List Bool × List Bool)) (x : Stmt)
     (roots : Fin r → List Bool) : Wit :=
   iopExtract x (heapBcsExtractOracles sizes decSym defaultSym trMT d roots)
-
-/-- Prefix IOP transcript extracted from a Merkle trace `trMT`, root list `rts`, and challenge list
-`chals`, using round-`i` heap size `sizes ⟨i, _⟩` (defaulting to `1` for `i ≥ r`). -/
-@[expose] def heapBcsExtractTranscript (sizes : Fin r → ℕ) (decSym : List Bool → Sym)
-    (defaultSym : Sym) (d : ℕ) (trMT : List (List Bool × List Bool))
-    (rts : List (List Bool)) (chals : List Chal) : List (OracleTable d Sym × Chal) :=
-  (rts.zip chals).mapIdx fun i (rt, c) =>
-    (heapBcsExtractTable decSym defaultSym trMT d (if hi : i < r then sizes ⟨i, hi⟩ else 1) rt, c)
 
 open Classical in
 /-- Two-channel ROM soundness program for `heapBcsVerifyROM`. -/
@@ -147,11 +140,19 @@ open Classical in
 
 end ROMGames
 
-/-! ### 2. Direct two-channel trace invariant and union bound -/
+/-! ### 2. Flagged two-channel trace invariant and shared `toOuterMeasure_bad_le_two` bound -/
 
 section TraceInvariant
 
 variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
+
+/-- Prefix IOP transcript extracted from a Merkle trace `trMT`, root list `rts`, and challenge list
+`chals`, using round-`i` heap size `sizes ⟨i, _⟩` (defaulting to `0` for `i ≥ r`). -/
+private def heapBcsExtractTranscript (sizes : Fin r → ℕ) (decSym : List Bool → Sym)
+    (defaultSym : Sym) (d : ℕ) (trMT : List (List Bool × List Bool))
+    (rts : List (List Bool)) (chals : List Chal) : List (OracleTable d Sym × Chal) :=
+  (rts.zip chals).mapIdx fun i (rt, c) =>
+    (heapBcsExtractTable decSym defaultSym trMT d (if hi : i < r then sizes ⟨i, hi⟩ else 0) rt, c)
 
 private theorem heapBcsExtractTable_cons_of_ne (decSym : List Bool → Sym) (defaultSym : Sym)
     (trMT : List (List Bool × List Bool)) (q : List Bool) {ans rt : List Bool} (d n : ℕ)
@@ -238,13 +239,6 @@ private def heapGoodState (sizes : Fin r → ℕ) (decSym : List Bool → Sym) (
     (∀ rt ∈ snap.2.flatMap (fun ((_, rts, _), _) => rts.take r), ∀ n idx,
       heapExtractLeafFromTrace st.1 n rt idx = heapExtractLeafFromTrace snap.1 n rt idx)
 
-/-- Empty trace state satisfies `heapGoodState` against itself. -/
-private theorem heapGoodState_nil (sizes : Fin r → ℕ) (decSym : List Bool → Sym) (defaultSym : Sym)
-    (guard : Stmt → Prop) (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
-    (goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop) :
-    heapGoodState sizes decSym defaultSym guard doomed goodStep ([], []) ([], []) :=
-  ⟨traceCollisionFree_nil, (fun _ h => by cases h), (fun _ h => h), (fun _ _ _ _ => rfl)⟩
-
 /-- Prepending a fresh MT answer outside `bcsForbiddenDigests` preserves `heapGoodState`. -/
 private theorem heapGoodState_cons_mt {sizes : Fin r → ℕ} {decSym : List Bool → Sym}
     {defaultSym : Sym} {guard : Stmt → Prop}
@@ -323,163 +317,257 @@ private theorem doomed_of_validFSChain {sizes : Fin r → ℕ} {decSym : List Bo
     List.take_of_length_le (by rw [List.length_ofFn]), heapBcsExtractTranscript_ofFn] at hfull
   exact hfull
 
-/-- Multi-step length bound for `memoize` under an `IsQueryBounded` budget. -/
-private theorem length_le_of_mem_support_run_memoize {ι R α : Type} [BEq ι] (dist : ι → PMF R)
-    {prog : OracleComp (fun _ : ι => R) α} {n : ℕ} (hn : IsQueryBounded prog n) :
-    ∀ {tr tr' : List (ι × R)} {a : α},
-      (a, tr') ∈ ((OracleComp.interpret (memoize dist) prog).run tr).support →
-      tr'.length ≤ tr.length + n := by
-  induction hn with
-  | pure b n =>
-    intro tr tr' a h
-    supp_cases h [run_interpret_pure] with ⟨rfl, rfl⟩
-    omega
-  | liftBind q cont n _ ih =>
-    intro tr tr' a h
-    supp_cases h [run_interpret_bind, run_interpret_query] with ⟨⟨v, tr₁⟩, h₁, h₂⟩
-    have hl₁ := RandomOracle.length_le_of_mem_support_memoize dist q tr h₁
-    have hl₂ := ih v h₂
-    dsimp only at hl₁ hl₂
-    omega
+open Classical in
+/-- Per-step flagged kernel augmenting `bcsMemoize σ` with a Boolean bad indicator that fires when a
+fresh MT query hits `bcsForbiddenDigests` or a fresh FS query violates `heapFSEntryGood`. -/
+private noncomputable def heapBcsStep [BEq Stmt] [BEq Chal] [Fintype Chal] [Nonempty Chal]
+    (sizes : Fin r → ℕ) (decSym : List Bool → Sym) (defaultSym : Sym)
+    (guard : Stmt → Prop) (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
+    (goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop)
+    (σ : ℕ) : (q : List Bool ⊕ BCSFSQuery Stmt Chal) → BCSTraceState Stmt Chal →
+    PMF (BCSROMSpec Stmt Chal q × (BCSTraceState Stmt Chal × Bool))
+  | .inl q, (trMT, trFS) =>
+    (memoize (fun _ => BitString.uniformList σ) q trMT).map fun (a, trMT') =>
+      (a, ((trMT', trFS), decide (trMT.lookup q = none ∧ a ∈ bcsForbiddenDigests r (trMT, trFS))))
+  | .inr q, (trMT, trFS) =>
+    (memoize (fun _ => PMF.uniformOfFintype Chal) q trFS).map fun (c, trFS') =>
+      (c, ((trMT, trFS'), decide (trFS.lookup q = none ∧
+        ¬ heapFSEntryGood sizes decSym defaultSym guard doomed goodStep trMT (q, c))))
 
-/-- Single-step MT failure probability for `heapGoodState` under `bcsMemoize σ`. -/
-private theorem bcsMemoize_inl_bad_le [BEq Stmt] [BEq Chal] [Fintype Chal] [Nonempty Chal]
-    {sizes : Fin r → ℕ} {decSym : List Bool → Sym} {defaultSym : Sym} {guard : Stmt → Prop}
-    {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
+/-- Dropping the bad indicator from `heapBcsStep` recovers `bcsMemoize σ`. -/
+private theorem heapBcsStep_map_fst [BEq Stmt] [BEq Chal] [Fintype Chal] [Nonempty Chal]
+    (sizes : Fin r → ℕ) (decSym : List Bool → Sym) (defaultSym : Sym)
+    (guard : Stmt → Prop) (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
+    (goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop)
+    (σ : ℕ) (q : List Bool ⊕ BCSFSQuery Stmt Chal) (st : BCSTraceState Stmt Chal) :
+    (heapBcsStep sizes decSym defaultSym guard doomed goodStep σ q st).map (Prod.map id Prod.fst) =
+      bcsMemoize σ q st := by
+  cases q <;> rcases st with ⟨trMT, trFS⟩ <;>
+    simp only [heapBcsStep, bcsMemoize, RandomOracle.memoizeSum_inl, RandomOracle.memoizeSum_inr,
+      PMF.map_comp] <;> rfl
+
+/-- Dropping the bad flag from an execution of `withBadFlag (heapBcsStep ...)` recovers
+`bcsMemoize σ`. -/
+private theorem run_interpret_heapBcsFlagged_map_fst [BEq Stmt] [BEq Chal] [Fintype Chal]
+    [Nonempty Chal] {α : Type} (sizes : Fin r → ℕ) (decSym : List Bool → Sym) (defaultSym : Sym)
+    (guard : Stmt → Prop) (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
+    (goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop)
+    (σ : ℕ) (prog : OracleComp (BCSROMSpec Stmt Chal) α) (st : BCSTraceState Stmt Chal)
+    (b : Bool) :
+    ((OracleComp.interpret
+        (withBadFlag (heapBcsStep sizes decSym defaultSym guard doomed goodStep σ)) prog).run
+        (st, b)).map (Prod.map id Prod.fst) =
+      (OracleComp.interpret (bcsMemoize σ) prog).run st :=
+  run_interpret_withBadFlag_map_fst _ (bcsMemoize σ)
+    (heapBcsStep_map_fst sizes decSym defaultSym guard doomed goodStep σ) prog st b
+
+/-- Any supported outcome of `withBadFlag (heapBcsStep ...)` projects to the support of
+`bcsMemoize σ`. -/
+private theorem mem_support_bcsMemoize_of_flagged [BEq Stmt] [BEq Chal] [Fintype Chal]
+    [Nonempty Chal] {α : Type} {sizes : Fin r → ℕ} {decSym : List Bool → Sym} {defaultSym : Sym}
+    {guard : Stmt → Prop} {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
-    (σ M F : ℕ) (snap : BCSTraceState Stmt Chal) (q : List Bool)
-    {trMT : List (List Bool × List Bool)} {trFS : List (BCSFSQuery Stmt Chal × Chal)}
-    (hg : heapGoodState sizes decSym defaultSym guard doomed goodStep snap (trMT, trFS))
-    (hm : trMT.length ≤ M) (hf : trFS.length ≤ F) :
-    (bcsMemoize σ (.inl q) (trMT, trFS)).toOuterMeasure
-      {y | ¬ heapGoodState sizes decSym defaultSym guard doomed goodStep snap y.2} ≤
-      ((3 * M + r * F : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ) := by
-  classical
-  rw [bcsMemoize, RandomOracle.memoizeSum_inl, PMF.toOuterMeasure_map_apply]
-  cases hlk : trMT.lookup q with
-  | some v =>
-    rw [memoize_of_some _ _ _ _ hlk, Probability.PMF.monad_pure_eq_pure,
-      PMF.toOuterMeasure_pure_apply]
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, hg, not_true_eq_false, ↓reduceIte, zero_le]
-  | none =>
-    rw [memoize_of_none _ _ _ hlk]
-    change ((BitString.uniformList σ).map fun a => (a, (q, a) :: trMT)).toOuterMeasure _ ≤ _
-    rw [PMF.toOuterMeasure_map_apply]
-    refine ((BitString.uniformList σ).toOuterMeasure.mono fun ans hans => ?_).trans
-      ((toOuterMeasure_uniformList_mem_list_le σ (bcsForbiddenDigests r (trMT, trFS))).trans ?_)
-    · by_contra hnot
-      exact hans (heapGoodState_cons_mt q hg hnot)
-    · gcongr
-      exact_mod_cast (length_bcsForbiddenDigests_le r (trMT, trFS)).trans
-        (Nat.add_le_add (Nat.mul_le_mul_left 3 hm) (Nat.mul_le_mul_left r hf))
+    {σ : ℕ} {prog : OracleComp (BCSROMSpec Stmt Chal) α} {st st' : BCSTraceState Stmt Chal}
+    {a : α} {b b' : Bool}
+    (h : (a, (st', b')) ∈ ((OracleComp.interpret
+      (withBadFlag (heapBcsStep sizes decSym defaultSym guard doomed goodStep σ)) prog).run
+      (st, b)).support) :
+    (a, st') ∈ ((OracleComp.interpret (bcsMemoize σ) prog).run st).support := by
+  rw [← run_interpret_heapBcsFlagged_map_fst sizes decSym defaultSym guard doomed goodStep σ prog
+    st b, PMF.mem_support_map_iff]
+  exact ⟨(a, (st', b')), h, rfl⟩
 
-/-- Single-step FS failure probability for `heapGoodState` under `bcsMemoize σ`. -/
-private theorem bcsMemoize_inr_bad_le [BEq Stmt] [BEq Chal] [Fintype Chal] [Nonempty Chal]
+/-- If `withBadFlag` finishes with flag `false`, it must have started with flag `false`. -/
+private theorem flag_eq_false_of_mem_support_withBadFlag {ι S α : Type} {spec : ι → Type}
+    (step : (q : ι) → S → PMF (spec q × (S × Bool))) {prog : OracleComp spec α}
+    {s s' : S} {a : α} {b : Bool}
+    (h : (a, (s', false)) ∈ ((OracleComp.interpret (withBadFlag step) prog).run (s, b)).support) :
+    b = false := by
+  cases b with
+  | false => rfl
+  | true =>
+    induction prog using OracleComp.induction generalizing s with
+    | pure _ =>
+      supp_cases h [run_interpret_pure] with ⟨_, _, hb⟩
+      cases hb
+    | query_bind q cont ih =>
+      supp_cases h [PFunctor.FreeM.bind_eq_bind, run_interpret_bind, run_interpret_query] with
+        ⟨⟨v, s₁, b₁⟩, h₁, h₂⟩
+      have hb₁ : b₁ = true := isFlagMonotone_withBadFlag step q s (v, s₁, b₁) h₁
+      exact ih v (hb₁ ▸ h₂)
+
+/-- Every unflagged execution of `withBadFlag (heapBcsStep ...)` preserves `heapGoodState`. -/
+private theorem heapGoodState_of_mem_support_flagged [BEq Stmt] [BEq Chal] [Fintype Chal]
+    [Nonempty Chal] {α : Type} {sizes : Fin r → ℕ} {decSym : List Bool → Sym} {defaultSym : Sym}
+    {guard : Stmt → Prop} {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
+    {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
+    (σ : ℕ) (snap : BCSTraceState Stmt Chal) {prog : OracleComp (BCSROMSpec Stmt Chal) α}
+    {st st' : BCSTraceState Stmt Chal} {a : α}
+    (hg : heapGoodState sizes decSym defaultSym guard doomed goodStep snap st)
+    (h : (a, (st', false)) ∈ ((OracleComp.interpret
+      (withBadFlag (heapBcsStep sizes decSym defaultSym guard doomed goodStep σ)) prog).run
+      (st, false)).support) :
+    heapGoodState sizes decSym defaultSym guard doomed goodStep snap st' := by
+  induction prog using OracleComp.induction generalizing st with
+  | pure _ =>
+    supp_cases h [run_interpret_pure] with ⟨rfl, rfl⟩
+    exact hg
+  | query_bind q cont ih =>
+    supp_cases h [PFunctor.FreeM.bind_eq_bind, run_interpret_bind, run_interpret_query] with
+      ⟨⟨v, st₁, b₁⟩, h₁, h₂⟩
+    obtain rfl := flag_eq_false_of_mem_support_withBadFlag _ h₂
+    rw [withBadFlag_false] at h₁
+    refine ih v ?_ h₂
+    rcases st with ⟨trMT, trFS⟩
+    cases q with
+    | inl qMT =>
+      supp_cases h₁ [heapBcsStep] with ⟨⟨a', trMT'⟩, hm, rfl, ⟨rfl, rfl⟩, hdec⟩
+      cases hlk : trMT.lookup qMT with
+      | some _ =>
+        rw [memoize_of_some _ _ _ _ hlk] at hm
+        supp_cases hm with ⟨rfl, rfl⟩
+        exact hg
+      | none =>
+        rw [memoize_of_none _ _ _ hlk] at hm
+        supp_cases hm with ⟨_, _, rfl, rfl⟩
+        simp only [hlk, true_and, decide_eq_false_iff_not] at hdec
+        exact heapGoodState_cons_mt qMT hg hdec
+    | inr qFS =>
+      supp_cases h₁ [heapBcsStep] with ⟨⟨c', trFS'⟩, hm, rfl, ⟨rfl, rfl⟩, hdec⟩
+      cases hlk : trFS.lookup qFS with
+      | some _ =>
+        rw [memoize_of_some _ _ _ _ hlk] at hm
+        supp_cases hm with ⟨rfl, rfl⟩
+        exact hg
+      | none =>
+        rw [memoize_of_none _ _ _ hlk] at hm
+        simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
+          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
+        rcases hm with ⟨_, _, rfl, rfl⟩
+        simp only [hlk, true_and, decide_eq_false_iff_not, not_not] at hdec
+        rcases hg with ⟨hfree, hfs, hsub, hstab⟩
+        exact ⟨hfree, fun e he => (List.mem_cons.mp he).elim (fun h => h.symm ▸ hdec) (hfs e),
+          fun e he => List.mem_cons_of_mem _ (hsub e he), hstab⟩
+
+/-- Single-step bad-flag probability bound for `withBadFlag (heapBcsStep ...)`. -/
+private theorem heapBcsFlagged_step_bad_le [BEq Stmt] [BEq Chal] [Fintype Chal] [Nonempty Chal]
     {sizes : Fin r → ℕ} {decSym : List Bool → Sym} {defaultSym : Sym} {guard : Stmt → Prop}
     {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
     {ε_rbr : ℝ≥0∞}
     (hesc : ∀ x, guard x → ∀ pref π, doomed x pref →
       (PMF.uniformOfFintype Chal).toOuterMeasure {c | ¬ goodStep x pref π c} ≤ ε_rbr)
-    (σ : ℕ) (snap : BCSTraceState Stmt Chal) (q : BCSFSQuery Stmt Chal)
-    {trMT : List (List Bool × List Bool)} {trFS : List (BCSFSQuery Stmt Chal × Chal)}
-    (hg : heapGoodState sizes decSym defaultSym guard doomed goodStep snap (trMT, trFS)) :
-    (bcsMemoize σ (.inr q) (trMT, trFS)).toOuterMeasure
-      {y | ¬ heapGoodState sizes decSym defaultSym guard doomed goodStep snap y.2} ≤ ε_rbr := by
+    (σ : ℕ) (q : List Bool ⊕ BCSFSQuery Stmt Chal) (p : BCSTraceState Stmt Chal × Bool)
+    (hp : ¬ FlagBad p) :
+    (withBadFlag (heapBcsStep sizes decSym defaultSym guard doomed goodStep σ) q p).toOuterMeasure
+        {x | FlagBad x.2} ≤
+      (bcsMTCost q : ℝ≥0∞) *
+          (((3 * p.1.1.length + r * p.1.2.length : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) +
+        (bcsFSCost q : ℝ≥0∞) * ε_rbr := by
   classical
-  rw [bcsMemoize, RandomOracle.memoizeSum_inr, PMF.toOuterMeasure_map_apply]
-  cases hlk : trFS.lookup q with
-  | some c =>
-    rw [memoize_of_some _ _ _ _ hlk, Probability.PMF.monad_pure_eq_pure,
-      PMF.toOuterMeasure_pure_apply]
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, hg, not_true_eq_false, ↓reduceIte, zero_le]
-  | none =>
-    rw [memoize_of_none _ _ _ hlk]
-    change ((PMF.uniformOfFintype Chal).map fun c => (c, (q, c) :: trFS)).toOuterMeasure _ ≤ _
-    rw [PMF.toOuterMeasure_map_apply]
-    rcases q with ⟨x, rts, prev⟩
-    rcases hg with ⟨hfree, hfs, hsub, hstab⟩
-    have hsub' : ∀ c, ¬ heapGoodState sizes decSym defaultSym guard doomed goodStep snap
-        (trMT, ((x, rts, prev), c) :: trFS) →
-        ¬ heapFSEntryGood sizes decSym defaultSym guard doomed goodStep trMT
-          ((x, rts, prev), c) := fun c hbad hnew =>
-      hbad ⟨hfree, fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ hnew) (hfs e),
-        fun e he => List.mem_cons_of_mem _ (hsub e he), hstab⟩
-    by_cases hcond : 0 < rts.length ∧ rts.length ≤ r ∧ prev.length + 1 = rts.length ∧ guard x ∧
-        doomed x (heapBcsExtractTranscript sizes decSym defaultSym d trMT rts.dropLast prev)
-    · rcases hcond with ⟨h1, h2, hpl, hgx, hdm⟩
-      let π := heapBcsExtractTable decSym defaultSym trMT d (sizes ⟨rts.length - 1, by omega⟩)
-        (rts.getLast (List.ne_nil_of_length_pos h1))
-      refine le_trans ((PMF.uniformOfFintype Chal).toOuterMeasure.mono ?_)
-        (hesc x hgx _ π hdm)
-      intro c hc hgs
-      exact hsub' c hc fun _ _ _ _ _ => hgs
-    · refine le_trans ((PMF.uniformOfFintype Chal).toOuterMeasure.mono (s₂ := ∅) ?_) ?_
-      · intro c hc
-        exact hsub' c hc fun h1 h2 hpl hgx hdm => (hcond ⟨h1, h2, hpl, hgx, hdm⟩).elim
-      · have h0 : (PMF.uniformOfFintype Chal).toOuterMeasure ∅ = 0 :=
-          (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr (Set.disjoint_empty _)
-        exact le_trans (le_of_eq h0) zero_le
+  rcases p with ⟨⟨trMT, trFS⟩, b⟩
+  obtain rfl : b = false := Bool.eq_false_iff.mpr hp
+  rw [withBadFlag_false]
+  cases q with
+  | inl qMT =>
+    simp only [heapBcsStep, bcsMTCost, bcsFSCost, Nat.cast_one, one_mul, Nat.cast_zero, zero_mul,
+      add_zero, PMF.toOuterMeasure_map_apply]
+    cases hlk : trMT.lookup qMT with
+    | some _ =>
+      rw [memoize_of_some _ _ _ _ hlk, Probability.PMF.monad_pure_eq_pure,
+        PMF.toOuterMeasure_pure_apply]
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq, FlagBad, reduceCtorEq, false_and,
+        decide_false, Bool.false_eq_true, ↓reduceIte, zero_le]
+    | none =>
+      rw [memoize_of_none _ _ _ hlk]
+      change ((BitString.uniformList σ).map fun a => (a, (qMT, a) :: trMT)).toOuterMeasure _ ≤ _
+      rw [PMF.toOuterMeasure_map_apply]
+      refine ((BitString.uniformList σ).toOuterMeasure.mono fun ans hans => ?_).trans
+        ((toOuterMeasure_uniformList_mem_list_le σ (bcsForbiddenDigests r (trMT, trFS))).trans ?_)
+      · simpa only [Set.mem_preimage, Set.mem_ofPred_eq, FlagBad, true_and,
+          decide_eq_true_eq] using hans
+      · gcongr
+        exact_mod_cast length_bcsForbiddenDigests_le r (trMT, trFS)
+  | inr qFS =>
+    simp only [heapBcsStep, bcsMTCost, bcsFSCost, Nat.cast_zero, zero_mul, zero_add, Nat.cast_one,
+      one_mul, PMF.toOuterMeasure_map_apply]
+    cases hlk : trFS.lookup qFS with
+    | some _ =>
+      rw [memoize_of_some _ _ _ _ hlk, Probability.PMF.monad_pure_eq_pure,
+        PMF.toOuterMeasure_pure_apply]
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq, FlagBad, reduceCtorEq, false_and,
+        decide_false, Bool.false_eq_true, ↓reduceIte, zero_le]
+    | none =>
+      rw [memoize_of_none _ _ _ hlk]
+      change ((PMF.uniformOfFintype Chal).map fun c => (c, (qFS, c) :: trFS)).toOuterMeasure _ ≤ _
+      rw [PMF.toOuterMeasure_map_apply]
+      rcases qFS with ⟨x, rts, prev⟩
+      by_cases hcond : 0 < rts.length ∧ rts.length ≤ r ∧ prev.length + 1 = rts.length ∧ guard x ∧
+          doomed x (heapBcsExtractTranscript sizes decSym defaultSym d trMT rts.dropLast prev)
+      · rcases hcond with ⟨h1, h2, hpl, hgx, hdm⟩
+        let π := heapBcsExtractTable decSym defaultSym trMT d (sizes ⟨rts.length - 1, by omega⟩)
+          (rts.getLast (List.ne_nil_of_length_pos h1))
+        refine ((PMF.uniformOfFintype Chal).toOuterMeasure.mono fun c hc => ?_).trans
+          (hesc x hgx _ π hdm)
+        simp only [Set.mem_preimage, Set.mem_ofPred_eq, FlagBad, true_and,
+          decide_eq_true_eq] at hc
+        exact fun hgs => hc fun _ _ _ _ _ => hgs
+      · refine ((PMF.uniformOfFintype Chal).toOuterMeasure.mono (s₂ := ∅) fun c hc => ?_).trans ?_
+        · simp only [Set.mem_preimage, Set.mem_ofPred_eq, FlagBad, true_and,
+            decide_eq_true_eq] at hc
+          exact hc fun h1 h2 hpl hgx hdm => (hcond ⟨h1, h2, hpl, hgx, hdm⟩).elim
+        · rw [MeasureTheory.OuterMeasure.empty]
+          exact zero_le
 
-/-- Two-channel union bound on the probability that `prog` breaks `heapGoodState`. -/
-private theorem toOuterMeasure_bcsMemoize_not_good_le [BEq Stmt] [BEq Chal] [Fintype Chal]
+/-- Shared two-channel union bound for `withBadFlag (heapBcsStep ...)` via
+`OracleComp.toOuterMeasure_bad_le_two`. -/
+private theorem toOuterMeasure_heapBcsFlagged_bad_le [BEq Stmt] [BEq Chal] [Fintype Chal]
     [Nonempty Chal] {α : Type} {sizes : Fin r → ℕ} {decSym : List Bool → Sym} {defaultSym : Sym}
     {guard : Stmt → Prop} {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
     {ε_rbr : ℝ≥0∞}
     (hesc : ∀ x, guard x → ∀ pref π, doomed x pref →
       (PMF.uniformOfFintype Chal).toOuterMeasure {c | ¬ goodStep x pref π c} ≤ ε_rbr)
-    (σ M F : ℕ) (snap : BCSTraceState Stmt Chal)
-    {prog : OracleComp (BCSROMSpec Stmt Chal) α} {m f : ℕ}
-    (hMT : IsCostBounded bcsMTCost prog m) (hFS : IsCostBounded bcsFSCost prog f)
-    {st : BCSTraceState Stmt Chal}
-    (hg : heapGoodState sizes decSym defaultSym guard doomed goodStep snap st)
-    (hm : st.1.length + m ≤ M) (hf : st.2.length + f ≤ F) :
-    ((OracleComp.interpret (bcsMemoize σ) prog).run st).toOuterMeasure
-      {y | ¬ heapGoodState sizes decSym defaultSym guard doomed goodStep snap y.2} ≤
-      (f : ℝ≥0∞) * ε_rbr +
-        (m : ℝ≥0∞) * (((3 * M + r * F : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
-  set pMT : ℝ≥0∞ := ((3 * M + r * F : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)
-  induction hMT generalizing st f with
-  | pure a m =>
-    classical
-    simp only [run_interpret_pure, Probability.PMF.monad_pure_eq_pure,
-      PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq, hg, not_true_eq_false, ↓reduceIte, zero_le]
-  | liftBind q cont m _ ih =>
-    obtain ⟨hleF, hcontF⟩ := IsCostBounded.liftBind_iff.mp hFS
-    rcases st with ⟨trMT, trFS⟩
-    simp only [interp_norm, Probability.PMF.monad_bind_eq_bind]
-    cases q with
-    | inl qMT =>
-      simp only [bcsMTCost, bcsFSCost, Nat.sub_zero] at hm hcontF ⊢
-      refine (Probability.PMF.toOuterMeasure_bind_le_add _ _
-        {y | ¬ heapGoodState sizes decSym defaultSym guard doomed goodStep snap y.2} _
-        ((f : ℝ≥0∞) * ε_rbr + (m : ℝ≥0∞) * pMT) ?_).trans ?_
-      · rintro ⟨a, trMT', trFS'⟩ hmem hok
-        simp only [Set.mem_ofPred_eq, not_not] at hok
-        obtain ⟨tr₁', hmem', heq⟩ := RandomOracle.mem_support_memoizeSum_inl.mp hmem
-        cases heq
-        have hl := RandomOracle.length_le_of_mem_support_memoize _ qMT trMT hmem'
-        exact ih a (hcontF a) hok (by dsimp only at hl hm ⊢; omega) hf
-      · refine (add_le_add (bcsMemoize_inl_bad_le σ M F snap qMT hg
-          (by omega) (by dsimp only at hf; omega)) le_rfl).trans_eq ?_
-        simp only [Nat.cast_add, Nat.cast_one, pMT]
-        ring
-    | inr qFS =>
-      simp only [bcsMTCost, bcsFSCost, Nat.add_zero] at hm hleF hcontF ⊢
-      refine (Probability.PMF.toOuterMeasure_bind_le_add _ _
-        {y | ¬ heapGoodState sizes decSym defaultSym guard doomed goodStep snap y.2} _
-        (((f - 1 : ℕ) : ℝ≥0∞) * ε_rbr + (m : ℝ≥0∞) * pMT) ?_).trans ?_
-      · rintro ⟨a, trMT', trFS'⟩ hmem hok
-        simp only [Set.mem_ofPred_eq, not_not] at hok
-        obtain ⟨tr₂', hmem', heq⟩ := RandomOracle.mem_support_memoizeSum_inr.mp hmem
-        cases heq
-        have hl := RandomOracle.length_le_of_mem_support_memoize _ qFS trFS hmem'
-        exact ih a (hcontF a) hok hm (by dsimp only at hl hf ⊢; omega)
-      · refine (add_le_add (bcsMemoize_inr_bad_le hesc σ snap qFS hg) le_rfl).trans_eq ?_
-        rw [show (f : ℝ≥0∞) = 1 + ((f - 1 : ℕ) : ℝ≥0∞) by
-          rw [← Nat.cast_one, ← Nat.cast_add, Nat.add_sub_cancel' hleF]]
-        ring
+    (σ : ℕ) {prog : OracleComp (BCSROMSpec Stmt Chal) α} {Q_MT Q_FS : ℕ}
+    (hMT : IsCostBounded bcsMTCost prog Q_MT) (hFS : IsCostBounded bcsFSCost prog Q_FS) :
+    ((OracleComp.interpret
+      (withBadFlag (heapBcsStep sizes decSym defaultSym guard doomed goodStep σ)) prog).run
+      (([], []), false)).toOuterMeasure {y | FlagBad y.2} ≤
+      (Q_FS : ℝ≥0∞) * ε_rbr +
+        (Q_MT : ℝ≥0∞) * (((3 * Q_MT + r * Q_FS : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
+  refine (OracleComp.toOuterMeasure_bad_le_two
+    (handler := withBadFlag (heapBcsStep sizes decSym defaultSym guard doomed goodStep σ))
+    (bad := FlagBad) bcsMTCost bcsFSCost
+    (fun p => ((3 * p.1.1.length + r * p.1.2.length : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ))
+    (3 * ((1 : ℝ≥0∞) / 2 ^ σ)) ((r : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) ε_rbr
+    (heapBcsFlagged_step_bad_le hesc σ)
+    (fun q ⟨⟨trMT, trFS⟩, b⟩ hp ⟨a, ⟨trMT', trFS'⟩, b'⟩ hx _ => by
+      obtain rfl : b = false := Bool.eq_false_iff.mpr hp
+      rw [withBadFlag_false] at hx
+      have hnat : 3 * trMT'.length + r * trFS'.length ≤
+          3 * trMT.length + r * trFS.length + 3 * bcsMTCost q + r * bcsFSCost q := by
+        cases q with
+        | inl qMT =>
+          supp_cases hx [heapBcsStep] with ⟨⟨_, _⟩, hm, rfl, ⟨rfl, rfl⟩, _⟩
+          have hl := RandomOracle.length_le_of_mem_support_memoize _ qMT trMT hm
+          simp only [bcsMTCost, bcsFSCost]
+          dsimp only at hl
+          omega
+        | inr qFS =>
+          supp_cases hx [heapBcsStep] with ⟨⟨_, _⟩, hm, rfl, ⟨rfl, rfl⟩, _⟩
+          have hl := RandomOracle.length_le_of_mem_support_memoize _ qFS trFS hm
+          have hmul := Nat.mul_le_mul_left r hl
+          rw [Nat.mul_add] at hmul
+          simp only [bcsMTCost, bcsFSCost]
+          dsimp only at hmul
+          omega
+      refine (mul_le_mul_left (Nat.cast_le.mpr hnat) _).trans_eq ?_
+      push_cast
+      ring)
+    hMT hFS (s := (([], []), false)) Bool.false_ne_true).trans_eq ?_
+  simp only [List.length_nil, mul_zero, add_zero]
+  push_cast
+  ring
 
 end TraceInvariant
 
@@ -510,28 +598,33 @@ theorem heapBcs_rom_soundness_bound [DecidableEq Stmt] [DecidableEq Chal] [Finty
       IsCostBounded bcsFSCost (heapBcsSoundnessProg iop sizes encSym lang P) (t_FS + r) :=
     hFS.bind fun (x, prf) =>
       (isCostBounded_bcsFSCost_heapBcsVerifyROM iop sizes encSym x prf).bind fun _ => .pure _ 0
-  rw [heapBcsSoundnessGame_eq_run_bcsMemoize, ← PMF.toOuterMeasure_apply_singleton,
-    PMF.toOuterMeasure_map_apply]
+  rw [heapBcsSoundnessGame_eq_run_bcsMemoize,
+    ← run_interpret_heapBcsFlagged_map_fst sizes decSym defaultSym (· ∉ lang) doomed goodStep σ
+      (heapBcsSoundnessProg iop sizes encSym lang P) ([], []) false,
+    PMF.map_comp, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
   refine (PMF.toOuterMeasure_mono _ fun y hy => ?_).trans
-    (toOuterMeasure_bcsMemoize_not_good_le hescape σ Q_MT (t_FS + r) ([], [])
-      hMT hFS_tot (heapGoodState_nil sizes decSym defaultSym _ _ _)
-      (by simp only [List.length_nil, Nat.zero_add, le_refl])
-      (by simp only [List.length_nil, Nat.zero_add, le_refl]))
-  rcases y with ⟨b, trMT, trFS⟩
+    (toOuterMeasure_heapBcsFlagged_bad_le hescape σ hMT hFS_tot)
+  rcases y with ⟨b, st, flag⟩
   rcases hy with ⟨hb, hsupp⟩
-  rintro ⟨hfree, hfs, -, -⟩
-  simp only [Set.mem_preimage, Set.mem_singleton_iff] at hb
+  simp only [Set.mem_preimage, Function.comp_apply, Prod.map_fst, id_eq,
+    Set.mem_singleton_iff] at hb
   subst hb
-  supp_cases hsupp [heapBcsSoundnessProg, run_interpret_bind, run_interpret_pure] with
-    ⟨⟨⟨x, prf⟩, st₁⟩, -, ⟨ok, st₂⟩, hver, hret, rfl⟩
-  have hret' := hret.symm
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at hret'
-  rcases hret' with ⟨hx, rfl⟩
-  obtain ⟨chals, hchain, hiop⟩ :=
-    exists_validFSChain_and_iopVerify_of_mem_support_heapBcsVerifyROM iop sizes hdec
-      defaultSym σ x prf hver hfree
-  have hdm := doomed_of_validFSChain hrbr.step_doomed hfs hx (hrbr.init_doomed x hx) hchain
-  exact Bool.false_ne_true ((hrbr.reject_of_doomed x _ chals hdm).symm.trans hiop)
+  cases flag with
+  | true => rfl
+  | false =>
+    obtain ⟨hfree, hfs, -, -⟩ := heapGoodState_of_mem_support_flagged σ ([], [])
+      ⟨traceCollisionFree_nil, (fun _ h => by cases h), (fun _ h => h), (fun _ _ _ _ => rfl)⟩ hsupp
+    have hmem := mem_support_bcsMemoize_of_flagged hsupp
+    supp_cases hmem [heapBcsSoundnessProg, run_interpret_bind, run_interpret_pure] with
+      ⟨⟨⟨x, prf⟩, st₁⟩, -, ⟨ok, st₂⟩, hver, hret, rfl⟩
+    have hret' := hret.symm
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hret'
+    rcases hret' with ⟨hx, rfl⟩
+    obtain ⟨chals, hchain, hiop⟩ :=
+      exists_validFSChain_and_iopVerify_of_mem_support_heapBcsVerifyROM iop sizes hdec
+        defaultSym σ x prf hver hfree
+    have hdm := doomed_of_validFSChain hrbr.step_doomed hfs hx (hrbr.init_doomed x hx) hchain
+    exact (Bool.false_ne_true ((hrbr.reject_of_doomed x _ chals hdm).symm.trans hiop)).elim
 
 /-- Separate prover/verifier Merkle-budget form of `heapBcs_rom_soundness_bound`. -/
 theorem heapBcs_rom_soundness_bound_of_prover_verifier [DecidableEq Stmt] [DecidableEq Chal]
@@ -554,178 +647,6 @@ theorem heapBcs_rom_soundness_bound_of_prover_verifier [DecidableEq Stmt] [Decid
   heapBcs_rom_soundness_bound sizes hrbr hescape hdec defaultSym σ hFS
     (hMT.bind_on_support fun (x, prf) hm => (hV x prf hm).bind fun _ => .pure _ 0)
 
-/-- Left inversion of `IsCostBounded` on a monadic `bind`. -/
-private theorem isCostBounded_of_bind_left {ι : Type} {spec : OracleSpec ι} {α β : Type}
-    {cost : ι → ℕ} {p : OracleComp spec α} {k : α → OracleComp spec β} {m : ℕ}
-    (h : IsCostBounded cost (p >>= k) m) : IsCostBounded cost p m := by
-  induction p generalizing m with
-  | pure a => exact .pure a m
-  | liftBind q cont ih =>
-    obtain ⟨hle, hc⟩ := IsCostBounded.liftBind_iff.mp h
-    exact IsCostBounded.liftBind_iff.mpr ⟨hle, fun a => ih a (hc a)⟩
-
-/-- Right inversion of `IsCostBounded` for any outcome in the support of a stateful run of `p`. -/
-private theorem isCostBounded_of_bind_run_support {ι S : Type} {spec : OracleSpec ι} {α β : Type}
-    {cost : ι → ℕ} {handler : (q : ι) → StateT S PMF (spec q)}
-    {p : OracleComp spec α} {k : α → OracleComp spec β} {m : ℕ}
-    (h : IsCostBounded cost (p >>= k) m) {s s' : S} {a : α}
-    (hmem : (a, s') ∈ ((OracleComp.interpret handler p).run s).support) :
-    IsCostBounded cost (k a) m := by
-  induction p using OracleComp.induction generalizing m s with
-  | pure b =>
-    supp_cases hmem [run_interpret_pure] with ⟨rfl, rfl⟩
-    exact h
-  | query_bind q cont ih =>
-    obtain ⟨-, hc⟩ := IsCostBounded.liftBind_iff.mp h
-    supp_cases hmem [PFunctor.FreeM.bind_eq_bind, run_interpret_bind, run_interpret_query] with
-      ⟨⟨v, s₁⟩, -, hrest⟩
-    exact (ih v (hc v) hrest).mono (Nat.sub_le _ _)
-
-/-- Verifier-phase failure bound for straight-line knowledge soundness from a good prover state. -/
-private theorem ks_verify_phase_le [BEq Stmt] [LawfulBEq Stmt] [BEq Chal] [LawfulBEq Chal]
-    [Fintype Chal] [Nonempty Chal] {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {sizes : Fin r → ℕ}
-    {rel : Stmt → Wit → Prop} {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
-    {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
-    {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
-    (hks : IOPDeterministicRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
-    {ε_rbr : ℝ≥0∞}
-    (hesc : ∀ x pref π, doomed x pref →
-      (PMF.uniformOfFintype Chal).toOuterMeasure {c | ¬ goodStep x pref π c} ≤ ε_rbr)
-    {encSym : Sym → List Bool} {decSym : List Bool → Sym}
-    (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym) (σ M F m : ℕ)
-    (x : Stmt) (prf : BCSProof r Sym) {trP : List (List Bool × List Bool)}
-    {trFS₁ : List (BCSFSQuery Stmt Chal × Chal)}
-    (hVMT : IsCostBounded bcsMTCost (heapBcsVerifyROM iop sizes encSym x prf) m)
-    (hg : heapGoodState sizes decSym defaultSym (fun _ => True) doomed goodStep ([], [])
-      (trP, trFS₁)) (hm : trP.length + m ≤ M) (hf : trFS₁.length + r ≤ F) :
-    ((OracleComp.interpret (bcsMemoize σ) (heapBcsVerifyROM iop sizes encSym x prf)).run
-      (trP, trFS₁)).toOuterMeasure {y | y.1 = true ∧
-        ¬ rel x (heapBcsExtractWitness sizes iopExtract decSym defaultSym trP x prf.roots)} ≤
-      (r : ℝ≥0∞) * ε_rbr +
-        (m : ℝ≥0∞) * (((3 * M + r * F : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
-  set pMT : ℝ≥0∞ := ((3 * M + r * F : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)
-  unfold heapBcsVerifyROM at hVMT ⊢
-  simp only [run_interpret_bind, Probability.PMF.monad_bind_eq_bind]
-  refine (Probability.PMF.toOuterMeasure_bind_le_add _ _
-    {y | ¬ heapGoodState sizes decSym defaultSym (fun _ => True) doomed goodStep ([], []) y.2} _
-    ((m : ℝ≥0∞) * pMT) ?_).trans ?_
-  · rintro ⟨chals', trP', trFS₂'⟩ hchMem hchGood
-    have hopenMT := isCostBounded_of_bind_run_support hVMT hchMem
-    supp_cases hchMem [bcsMemoize, RandomOracle.run_interpret_memoizeSum_liftRight] with
-      ⟨⟨chals, trFS₂⟩, hfsRun, rfl, rfl, rfl⟩
-    have hchain := validFSChain_of_mem_support_bcsChallengesProg x prf.roots hfsRun
-    have hfsLen := length_le_of_mem_support_run_memoize _
-      (isQueryBounded_bcsChallengesProg x prf.roots) hfsRun
-    rcases not_not.mp hchGood with ⟨hfree₂, hfs₂, -, -⟩
-    refine (PMF.toOuterMeasure_mono _ fun y hy => ?_).trans
-      ((toOuterMeasure_bcsMemoize_not_good_le (fun x _ => hesc x) σ M F (trP, trFS₂) hopenMT
-        (IsCostBounded.liftLeft_of_cost_inl_eq_zero (fun _ => rfl) _)
-        ⟨hfree₂, hfs₂, fun _ h => h, fun _ _ _ _ => rfl⟩ hm (by dsimp only; omega)).trans_eq (by
-          simp only [Nat.cast_zero, zero_mul, zero_add]
-          rfl))
-    rcases y with ⟨ok, trMT₃', trFS₃'⟩
-    rcases hy with ⟨⟨rfl, hnrel⟩, hs⟩
-    rintro ⟨hfree, hfs, -, hstab⟩
-    supp_cases hs [bcsMemoize, RandomOracle.run_interpret_memoizeSum_liftLeft] with
-      ⟨⟨_, trMT₃⟩, hmtRun, rfl, rfl, rfl⟩
-    have hiop := iopVerify_of_mem_support_heapBcsVerifyOpeningsProg iop sizes hdec defaultSym σ
-      x prf chals hmtRun hfree
-    have hdm := doomed_of_validFSChain hks.step_doomed hfs trivial (hks.init_doomed x) hchain
-    have horac : heapBcsExtractOracles sizes decSym defaultSym trMT₃ d prf.roots =
-        heapBcsExtractOracles sizes decSym defaultSym trP d prf.roots := funext fun j =>
-      funext fun idx => by
-        simp only [heapBcsExtractOracles, heapBcsExtractTable,
-          hstab (prf.roots j) (mem_flatMap_take_of_validFSChain hchain j)]
-    exact hnrel (by
-      rw [heapBcsExtractWitness, ← horac]
-      exact hks.extract_of_doomed x _ _ hdm hiop)
-  · refine add_le_add ((toOuterMeasure_bcsMemoize_not_good_le (fun x _ => hesc x) σ M F
-      ([], []) (IsCostBounded.liftRight_of_cost_inr_eq_zero (fun _ => rfl) _)
-      ((isQueryBounded_bcsChallengesProg x prf.roots).liftRight fun _ => le_rfl)
-      hg (by dsimp only; omega) hf).trans_eq ?_) le_rfl
-    simp only [Nat.cast_zero, zero_mul, add_zero]
-
-open Classical in
-/-- Post-prover continuation of `heapBcsKnowledgeSoundnessGame`. -/
-private noncomputable def ksCont [BEq Stmt] [BEq Chal] [Fintype Chal] [Nonempty Chal]
-    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ) (rel : Stmt → Wit → Prop)
-    (iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit) (encSym : Sym → List Bool)
-    (decSym : List Bool → Sym) (defaultSym : Sym) (σ : ℕ) :
-    (Stmt × BCSProof r Sym) × BCSTraceState Stmt Chal → PMF Bool
-  | ((x, prf), (trP, trFS)) =>
-    ((OracleComp.interpret (bcsMemoize σ)
-      (heapBcsVerifyROM iop sizes encSym x prf)).run (trP, trFS)).map fun y =>
-        y.1 && decide (¬ rel x
-          (heapBcsExtractWitness sizes iopExtract decSym defaultSym trP x prf.roots))
-
-/-- Prover-phase induction bounding `ksCont` under combined Merkle budget `m` and FS budget `f`. -/
-private theorem ks_prover_phase_le [BEq Stmt] [LawfulBEq Stmt] [BEq Chal] [LawfulBEq Chal]
-    [Fintype Chal] [Nonempty Chal] {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {sizes : Fin r → ℕ}
-    {rel : Stmt → Wit → Prop} {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
-    {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
-    {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
-    (hks : IOPDeterministicRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
-    {ε_rbr : ℝ≥0∞}
-    (hesc : ∀ x pref π, doomed x pref →
-      (PMF.uniformOfFintype Chal).toOuterMeasure {c | ¬ goodStep x pref π c} ≤ ε_rbr)
-    {encSym : Sym → List Bool} {decSym : List Bool → Sym}
-    (hdec : Function.LeftInverse decSym encSym) (defaultSym : Sym) (σ M F : ℕ)
-    {Q : OracleComp (BCSROMSpec Stmt Chal) (Stmt × BCSProof r Sym)} {f m : ℕ}
-    (hfQ : IsCostBounded bcsFSCost Q f)
-    (hmQ : IsCostBounded bcsMTCost (heapBcsExecROM iop sizes encSym Q) m)
-    {st : BCSTraceState Stmt Chal}
-    (hg : heapGoodState sizes decSym defaultSym (fun _ => True) doomed goodStep ([], []) st)
-    (hm : st.1.length + m ≤ M) (hf : st.2.length + (f + r) ≤ F) :
-    (((OracleComp.interpret (bcsMemoize σ) Q).run st).bind
-      (ksCont iop sizes rel iopExtract encSym decSym defaultSym σ)).toOuterMeasure {true} ≤
-      ((f + r : ℕ) : ℝ≥0∞) * ε_rbr +
-        (m : ℝ≥0∞) * (((3 * M + r * F : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
-  set pMT : ℝ≥0∞ := ((3 * M + r * F : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)
-  induction hfQ generalizing m st with
-  | pure xp f =>
-    rcases xp, st with ⟨⟨x, prf⟩, ⟨trP, trFS₁⟩⟩
-    simp only [run_interpret_pure, Probability.PMF.monad_pure_eq_pure, PMF.pure_bind, ksCont,
-      PMF.toOuterMeasure_map_apply, Set.preimage, Set.mem_singleton_iff, Bool.and_eq_true,
-      decide_eq_true_eq]
-    refine (ks_verify_phase_le hks hesc hdec defaultSym σ M F m x prf
-      (isCostBounded_of_bind_left hmQ) hg hm (by dsimp only at hf; omega)).trans ?_
-    gcongr
-    exact_mod_cast Nat.le_add_left r f
-  | liftBind q cont f _ ih =>
-    rcases st with ⟨trMT, trFS⟩
-    obtain ⟨hleM, hcontM⟩ := IsCostBounded.liftBind_iff.mp hmQ
-    simp only [interp_norm, Probability.PMF.monad_bind_eq_bind, PMF.bind_bind]
-    cases q with
-    | inl qMT =>
-      simp only [bcsMTCost, bcsFSCost, Nat.add_zero] at hleM hcontM hf ⊢
-      refine (Probability.PMF.toOuterMeasure_bind_le_add _ _
-        {y | ¬ heapGoodState sizes decSym defaultSym (fun _ => True) doomed goodStep ([], []) y.2}
-        _ (((f + r : ℕ) : ℝ≥0∞) * ε_rbr + ((m - 1 : ℕ) : ℝ≥0∞) * pMT) ?_).trans ?_
-      · rintro ⟨a, trMT', trFS'⟩ hmem hok
-        obtain ⟨tr₁', hmem', heq⟩ := RandomOracle.mem_support_memoizeSum_inl.mp hmem
-        cases heq
-        have hl := RandomOracle.length_le_of_mem_support_memoize _ qMT trMT hmem'
-        exact ih a (hcontM a) (not_not.mp hok) (by dsimp only at hl hm ⊢; omega) hf
-      · refine (add_le_add (bcsMemoize_inl_bad_le σ M F ([], []) qMT hg
-          (by dsimp only at hm; omega) (by omega)) le_rfl).trans_eq ?_
-        rw [show (m : ℝ≥0∞) = 1 + ((m - 1 : ℕ) : ℝ≥0∞) by
-          rw [← Nat.cast_one, ← Nat.cast_add, Nat.add_sub_cancel' hleM]]
-        ring
-    | inr qFS =>
-      simp only [bcsMTCost, bcsFSCost, Nat.sub_zero] at hcontM hf ⊢
-      refine (Probability.PMF.toOuterMeasure_bind_le_add _ _
-        {y | ¬ heapGoodState sizes decSym defaultSym (fun _ => True) doomed goodStep ([], []) y.2}
-        _ (((f + r : ℕ) : ℝ≥0∞) * ε_rbr + (m : ℝ≥0∞) * pMT) ?_).trans ?_
-      · rintro ⟨a, trMT', trFS'⟩ hmem hok
-        obtain ⟨tr₂', hmem', heq⟩ := RandomOracle.mem_support_memoizeSum_inr.mp hmem
-        cases heq
-        have hl := RandomOracle.length_le_of_mem_support_memoize _ qFS trFS hmem'
-        exact ih a (hcontM a) (not_not.mp hok) hm (by dsimp only at hl hf ⊢; omega)
-      · refine (add_le_add (bcsMemoize_inr_bad_le (fun x _ => hesc x) σ ([], []) qFS hg)
-          le_rfl).trans_eq ?_
-        simp only [Nat.cast_add, Nat.cast_one]
-        ring
-
 /-- **Adaptive straight-line ROM knowledge soundness** of `heapBcsVerifyROM` for arbitrary
 per-round heap sizes `sizes : Fin r → ℕ` (extracts from `trP` before the verifier runs;
 deterministic-extraction specialization via `IOPDeterministicRoundByRoundKnowledgeSoundness`). -/
@@ -746,17 +667,66 @@ theorem heapBcs_rom_knowledgeSoundness_bound [BEq Stmt] [LawfulBEq Stmt] [BEq Ch
     heapBcsKnowledgeSoundnessGame iop sizes rel iopExtract encSym decSym defaultSym P σ true ≤
       ((t_FS + r : ℕ) : ℝ≥0∞) * ε_rbr +
         (Q_MT : ℝ≥0∞) * (((3 * Q_MT + r * (t_FS + r) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
-  have hgame : heapBcsKnowledgeSoundnessGame iop sizes rel iopExtract encSym decSym defaultSym
-      P σ = ((OracleComp.interpret (bcsMemoize σ) P).run ([], [])).bind
-        (ksCont iop sizes rel iopExtract encSym decSym defaultSym σ) := by
-    simp only [heapBcsKnowledgeSoundnessGame, StateT.run'_eq, StateT.run_bind, StateT.run_get,
-      StateT.run_pure, pmf_norm, PMF.monad_map_eq_map, PMF.map]
+  classical
+  let step := heapBcsStep sizes decSym defaultSym (fun _ => True) doomed goodStep σ
+  let ksFlagged : PMF (Bool × Bool) :=
+    ((OracleComp.interpret (withBadFlag step) P).run (([], []), false)).bind fun ((x, prf), stP,
+      bP) => ((OracleComp.interpret (withBadFlag step)
+        (heapBcsVerifyROM iop sizes encSym x prf)).run (stP, bP)).map fun (ok, _, b₃) =>
+        (ok && decide (¬ rel x
+          (heapBcsExtractWitness sizes iopExtract decSym defaultSym stP.1 x prf.roots)), b₃)
+  have hFst : ksFlagged.map Prod.fst =
+      heapBcsKnowledgeSoundnessGame iop sizes rel iopExtract encSym decSym defaultSym P σ := by
+    simp only [ksFlagged, heapBcsKnowledgeSoundnessGame, StateT.run'_eq, StateT.run_bind,
+      StateT.run_get, StateT.run_pure, pmf_norm, PMF.monad_map_eq_map,
+      ← run_interpret_heapBcsFlagged_map_fst sizes decSym defaultSym (fun _ => True) doomed
+        goodStep σ P ([], []) false, PMF.bind_map, Function.comp_def]
+    refine congrArg (PMF.bind _) (funext fun ⟨⟨x, prf⟩, ⟨stP, bP⟩⟩ => ?_)
+    dsimp only [Prod.map_apply, id_eq]
+    rw [← run_interpret_heapBcsFlagged_map_fst sizes decSym defaultSym (fun _ => True) doomed
+      goodStep σ (heapBcsVerifyROM iop sizes encSym x prf) stP bP, PMF.bind_map]
     rfl
-  rw [hgame, ← PMF.toOuterMeasure_apply_singleton]
-  exact ks_prover_phase_le hks hescape hdec defaultSym σ Q_MT (t_FS + r) hFS hMT
-    (heapGoodState_nil _ _ _ _ _ _)
-    (by simp only [List.length_nil, Nat.zero_add, le_refl])
-    (by simp only [List.length_nil, Nat.zero_add, le_refl])
+  rw [← hFst, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  refine (PMF.toOuterMeasure_mono _ (t := Prod.snd ⁻¹' {true}) ?_).trans ?_
+  · rintro ⟨_, _ | _⟩ ⟨rfl, hsupp⟩
+    · supp_cases hsupp [ksFlagged] with
+        ⟨⟨⟨x, prf⟩, ⟨trP, trFS₁⟩, bP⟩, hP, ⟨ok, ⟨trMT₃, trFS₃⟩, _⟩, hver, hret, rfl⟩
+      obtain ⟨rfl, hnrel⟩ : ok = true ∧ ¬ rel x
+          (heapBcsExtractWitness sizes iopExtract decSym defaultSym trP x prf.roots) := by
+        simpa only [Bool.and_eq_true, decide_eq_true_eq] using hret
+      supp_cases hver [heapBcsVerifyROM, run_interpret_bind] with
+        ⟨⟨chals, ⟨trMT₂, trFS₂⟩, b₂⟩, hch, hmt⟩
+      obtain rfl := flag_eq_false_of_mem_support_withBadFlag step hmt
+      obtain rfl := flag_eq_false_of_mem_support_withBadFlag step hch
+      have hg₁ := heapGoodState_of_mem_support_flagged σ ([], [])
+        ⟨traceCollisionFree_nil, (fun _ h => by cases h), (fun _ h => h), (fun _ _ _ _ => rfl)⟩ hP
+      obtain ⟨hfree₂, hfs₂, -, -⟩ := heapGoodState_of_mem_support_flagged σ ([], []) hg₁ hch
+      obtain ⟨hfree₃, hfs₃, -, hstab⟩ := heapGoodState_of_mem_support_flagged σ (trMT₂, trFS₂)
+        ⟨hfree₂, hfs₂, fun _ h => h, fun _ _ _ _ => rfl⟩ hmt
+      have hch' := mem_support_bcsMemoize_of_flagged hch
+      supp_cases hch' [bcsMemoize, RandomOracle.run_interpret_memoizeSum_liftRight] with
+        ⟨⟨chals', trFS₂'⟩, hfsRun, rfl, rfl, rfl⟩
+      have hmt' := mem_support_bcsMemoize_of_flagged hmt
+      supp_cases hmt' [bcsMemoize, RandomOracle.run_interpret_memoizeSum_liftLeft] with
+        ⟨⟨_, trMT₃'⟩, hmtRun, rfl, rfl, rfl⟩
+      have hchain := validFSChain_of_mem_support_bcsChallengesProg x prf.roots hfsRun
+      have horac : heapBcsExtractOracles sizes decSym defaultSym trMT₃' d prf.roots =
+          heapBcsExtractOracles sizes decSym defaultSym trP d prf.roots := funext fun j =>
+        funext fun idx => by simp only [heapBcsExtractOracles, heapBcsExtractTable,
+          hstab (prf.roots j) (mem_flatMap_take_of_validFSChain hchain j) (sizes j) idx.val]
+      rw [heapBcsExtractWitness, ← horac] at hnrel
+      exact (hnrel (hks.extract_of_doomed x _ _
+        (doomed_of_validFSChain hks.step_doomed hfs₃ trivial (hks.init_doomed x) hchain)
+        (iopVerify_of_mem_support_heapBcsVerifyOpeningsProg iop sizes hdec defaultSym σ x prf
+          chals' hmtRun hfree₃))).elim
+    · rfl
+  · rw [← PMF.toOuterMeasure_map_apply, show ksFlagged.map Prod.snd = ((OracleComp.interpret
+      (withBadFlag step) (heapBcsExecROM iop sizes encSym P)).run (([], []), false)).map (·.2.2) by
+      simp only [ksFlagged, heapBcsExecROM, run_interpret_bind, run_interpret_pure, pmf_norm,
+        PMF.map, Function.comp_def], PMF.toOuterMeasure_map_apply]
+    exact toOuterMeasure_heapBcsFlagged_bad_le (fun x _ => hescape x) σ hMT
+      (hFS.bind fun (x, prf) =>
+        (isCostBounded_bcsFSCost_heapBcsVerifyROM iop sizes encSym x prf).bind fun _ => .pure _ 0)
 
 /-- Separate prover/verifier Merkle-budget form of `heapBcs_rom_knowledgeSoundness_bound`. -/
 theorem heapBcs_rom_knowledgeSoundness_bound_of_prover_verifier [BEq Stmt] [LawfulBEq Stmt]
@@ -807,19 +777,13 @@ private def heapWitness5Doomed (x : Bool) (pref : List (OracleTable 3 Bool × Fi
 private theorem heapWitness5_escape (x : Bool) (pref : List (OracleTable 3 Bool × Fin 5))
     (π : OracleTable 3 Bool) (_ : heapWitness5Doomed x pref) :
     (PMF.uniformOfFintype (Fin 5)).toOuterMeasure {c | ¬ heapWitness5Good x pref π c} ≤ 4 / 5 := by
-  have hcard_le : ∀ (s : Finset (Fin 5)), s.card ≤ 4 →
+  classical
+  have hcard_le (s : Finset (Fin 5)) (hs : s.card ≤ 4) :
       (PMF.uniformOfFintype (Fin 5)).toOuterMeasure (s : Set (Fin 5)) ≤ 4 / 5 := by
-    intro s hs
-    rw [PMF.toOuterMeasure_apply_fintype]
-    have hsum : ∑ c : Fin 5, (s : Set (Fin 5)).indicator (PMF.uniformOfFintype (Fin 5)) c =
-        ∑ _c ∈ s, ((5 : ℝ≥0∞)⁻¹) := by
-      simp only [Set.indicator_apply, Finset.mem_coe, PMF.uniformOfFintype_apply, Fintype.card_fin,
-        Nat.cast_ofNat]
-      rw [← Finset.sum_filter]
-      exact Finset.sum_congr (by
-        ext c
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and]) fun _ _ => rfl
-    rw [hsum, Finset.sum_const, nsmul_eq_mul, ← div_eq_mul_inv]
+    rw [Probability.PMF.toOuterMeasure_uniformOfFintype, Fintype.card_fin,
+      show (Finset.univ.filter (· ∈ (s : Set (Fin 5)))).card = s.card by
+        congr 1; ext c; simp only [Finset.mem_filter, Finset.mem_univ, Finset.mem_coe, true_and],
+      ← div_eq_mul_inv]
     exact ENNReal.div_le_div_right (by exact_mod_cast hs) 5
   cases x with
   | false =>
@@ -865,10 +829,90 @@ private theorem heapWitness5_rbr :
       simp only [heapWitness5Good, ↓reduceIte] at hg
       exact ⟨rfl, hg hv.2⟩
 
+/-- False-statement prover on `n = 5` that computes a depth-2 opening at leaf `0` via 3 Merkle
+queries (`0` FS queries), winning whenever the verifier's uniform challenge lands on `c 0 = 0`. -/
+private def heapWitness5Prover : OracleComp (BCSROMSpec Bool (Fin 5)) (Bool × BCSProof 1 Bool) := do
+  let sib : List Bool := List.replicate 16 false
+  let rt ← OracleComp.liftLeft (spec₂ := BCSFSSpec Bool (Fin 5))
+    (merkleRootOfPathProg [true] (heapPos 5 0) [sib, sib])
+  return (false, { roots := fun _ => rt, openings := [⟨true, [sib, sib]⟩] })
+
+/-- Concrete execution trace showing `heapWitness5Prover` passes `heapBcsVerifyROM` with positive
+probability (so `0 < LHS` holds for both soundness and knowledge soundness). -/
+private theorem heapWitness5Prover_mem_support :
+    let sib : List Bool := List.replicate 16 false
+    let q₂ : List Bool := encProd encBits encBits (sib, sib)
+    let trMT : List (List Bool × List Bool) := [(q₂, sib), ([true], sib)]
+    let prf : BCSProof 1 Bool := { roots := fun _ => sib, openings := [⟨true, [sib, sib]⟩] }
+    ((false, prf), (trMT, [])) ∈
+        ((OracleComp.interpret (bcsMemoize 16) heapWitness5Prover).run ([], [])).support ∧
+      (true, (trMT, [((false, [sib], []), (0 : Fin 5))])) ∈
+        ((OracleComp.interpret (bcsMemoize 16)
+          (heapBcsVerifyROM heapWitness5IOP (fun _ => 5) (fun b => [b]) false prf)).run
+          (trMT, [])).support := by
+  intro sib q₂ trMT prf
+  have hunif {α : Type} [Fintype α] [Nonempty α] (a : α) : a ∈ (PMF.uniformOfFintype α).support :=
+    by simp only [PMF.mem_support_iff, PMF.uniformOfFintype_apply, ne_eq, ENNReal.inv_eq_zero,
+      ENNReal.natCast_ne_top, not_false_eq_true]
+  have hsib : sib ∈ (BitString.uniformList 16).support := by
+    rw [BitString.uniformList, PMF.mem_support_map_iff]
+    exact ⟨fun _ => false, hunif _, by decide⟩
+  have hnone {q : List Bool} {tr : List (List Bool × List Bool)} (h : tr.lookup q = none) :
+      (sib, (q, sib) :: tr) ∈ (memoize (fun _ => BitString.uniformList 16) q tr).support := by
+    rw [memoize_of_none _ _ _ h, Probability.PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff]
+    exact ⟨sib, hsib, by rw [Probability.PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff]⟩
+  have hsome {q : List Bool} {tr : List (List Bool × List Bool)} (h : tr.lookup q = some sib) :
+      (sib, tr) ∈ (memoize (fun _ => BitString.uniformList 16) q tr).support := by
+    rw [memoize_of_some _ _ _ sib h, Probability.PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff]
+  have hroot {s s₁ : List (List Bool × List Bool)}
+      (h₁ : (sib, s₁) ∈ (memoize (fun _ => BitString.uniformList 16) [true] s).support)
+      (h₂ : (sib, trMT) ∈ (memoize (fun _ => BitString.uniformList 16) q₂ s₁).support) :
+      (sib, trMT) ∈ ((OracleComp.interpret (memoize fun _ => BitString.uniformList 16)
+        (merkleRootOfPathProg [true] (heapPos 5 0) [sib, sib])).run s).support := by
+    simp only [merkleRootOfPathProg, merkleInputsProg, merkleInputsStepProg, List.foldlM,
+      show heapPos 5 0 = 1 from by decide, run_interpret_bind, run_interpret_query,
+      run_interpret_pure, Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, List.headD_cons]
+    exact ⟨([q₂, q₂, [true]], trMT), ⟨(([q₂, q₂, [true]], 0), trMT), ⟨(([q₂, [true]], 0), s₁),
+      ⟨(sib, s₁), h₁, rfl⟩, ⟨(([q₂, q₂, [true]], 0), trMT), ⟨(sib, trMT),
+        by simpa only [List.headD_cons] using h₂,
+        by simp only [Nat.zero_mod, ↓reduceIte, Nat.zero_div, q₂]⟩, rfl⟩⟩, rfl⟩,
+      by simpa only [List.headD_cons] using hsome (q := q₂) (tr := trMT) (by decide)⟩
+  constructor
+  · simp only [heapWitness5Prover, run_interpret_bind, run_interpret_pure, bcsMemoize,
+      RandomOracle.run_interpret_memoizeSum_liftLeft, Probability.PMF.monad_bind_eq_bind,
+      Probability.PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
+      PMF.mem_support_pure_iff]
+    exact ⟨(sib, (trMT, [])), ⟨(sib, trMT), hroot (hnone rfl) (hnone (by decide)), rfl⟩, rfl⟩
+  · simp only [heapBcsVerifyROM, run_interpret_bind, bcsMemoize,
+      RandomOracle.run_interpret_memoizeSum_liftRight, Probability.PMF.monad_bind_eq_bind,
+      PMF.mem_support_bind_iff, PMF.mem_support_map_iff]
+    refine ⟨(fun _ => 0, (trMT, [((false, [sib], []), 0)])),
+      ⟨(fun _ => 0, [((false, [sib], []), 0)]), ?_, rfl⟩, ?_⟩
+    · simp only [bcsChallengesProg_succ, bcsChallengesProg_zero, run_interpret_bind,
+        run_interpret_query, run_interpret_pure, Probability.PMF.monad_bind_eq_bind,
+        Probability.PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
+        List.ofFn_zero, List.ofFn_succ, Fin.snoc_zero]
+      refine ⟨(Fin.elim0, []), rfl, (0, [((false, [sib], []), 0)]), ?_,
+        Prod.ext (funext fun i => Fin.eq_zero i ▸ rfl) rfl⟩
+      rw [memoize_of_none _ _ _ rfl, Probability.PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff]
+      exact ⟨0, hunif 0, by rw [Probability.PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff]⟩
+    · rw [RandomOracle.run_interpret_memoizeSum_liftLeft, PMF.mem_support_map_iff]
+      refine ⟨(true, trMT), ?_, rfl⟩
+      simp only [heapBcsVerifyOpeningsProg, prf, heapWitness5IOP, heapMerkleVerifyProg,
+        merkleVerifyProg, List.zip_cons_cons, List.zip_nil_right, List.mapM_cons, List.mapM_nil,
+        Fin.val_zero, show heapDepth 5 0 = 2 from by decide, run_interpret_bind, run_interpret_pure,
+        Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
+        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, List.length_cons, List.length_nil,
+        show (0 < 5 ∧ 0 + 1 + 1 = 2) by decide, and_self, ↓reduceIte]
+      exact ⟨([true], trMT), ⟨(true, trMT), ⟨(sib, trMT),
+        hroot (hsome (by decide)) (hsome (by decide)), by decide⟩, ([], trMT), rfl, rfl⟩,
+        by decide⟩
+
 /-- Closed, non-vacuous odd-`n = 5` witness (not a power of two, mixed leaf depths `2` and `3`):
 honest `heapBcsVerify` accepts at both depth-2 (`c = 0`) and depth-3 (`c = 3`) leaves, and both
-`heapBcs_rom_soundness_bound` and `heapBcs_rom_knowledgeSoundness_bound` hold at `σ = 16` with an
-explicit RHS satisfying `0 < rhs < 1`. -/
+`heapBcs_rom_soundness_bound` and `heapBcs_rom_knowledgeSoundness_bound` hold at `σ = 16` with
+strict `0 < LHS ≤ rhs < 1` for `heapWitness5Prover`. -/
 private example :
     let sizes : Fin 1 → ℕ := fun _ => 5
     let enc : Bool → List Bool := fun b => [b]
@@ -876,62 +920,79 @@ private example :
     let H : List Bool → List Bool → List Bool := fun _ _ => List.replicate 16 false
     let ext : Bool → (Fin 1 → OracleTable 3 Bool) → (Fin 5 → Bool) :=
       fun _ o i => o 0 ⟨i.val, by omega⟩
-    let P : OracleComp (BCSROMSpec Bool (Fin 5)) (Bool × BCSProof 1 Bool) :=
-      pure (false, { roots := fun _ => [], openings := [] })
     let rhs : ℝ≥0∞ := ((0 + 1 : ℕ) : ℝ≥0∞) * (4 / 5) +
-      ((0 + 4 : ℕ) : ℝ≥0∞) * (((3 * (0 + 4) + 1 * (0 + 1) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ 16))
+      ((3 + 4 : ℕ) : ℝ≥0∞) * (((3 * (3 + 4) + 1 * (0 + 1) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ 16))
     (¬ ∃ m : ℕ, 5 = 2 ^ m) ∧ heapDepth 5 0 = 2 ∧ heapDepth 5 3 = 3 ∧
     heapBcsVerify heapWitness5IOP sizes H [] enc (fun _ _ => 0) true
       (heapBcsProve heapWitness5IOP sizes H [] enc (fun _ _ => 0) true (fun _ => true)) = true ∧
     heapBcsVerify heapWitness5IOP sizes H [] enc (fun _ _ => 3) true
       (heapBcsProve heapWitness5IOP sizes H [] enc (fun _ _ => 3) true (fun _ => true)) = true ∧
-    heapBcsSoundnessGame heapWitness5IOP sizes enc {x | ∃ w, heapWitness5Rel x w} P 16 true ≤ rhs ∧
+    0 < heapBcsSoundnessGame heapWitness5IOP sizes enc {x | ∃ w, heapWitness5Rel x w}
+      heapWitness5Prover 16 true ∧
+    heapBcsSoundnessGame heapWitness5IOP sizes enc {x | ∃ w, heapWitness5Rel x w}
+      heapWitness5Prover 16 true ≤ rhs ∧
+    0 < heapBcsKnowledgeSoundnessGame heapWitness5IOP sizes heapWitness5Rel ext enc dec false
+      heapWitness5Prover 16 true ∧
     heapBcsKnowledgeSoundnessGame heapWitness5IOP sizes heapWitness5Rel ext enc dec false
-      P 16 true ≤ rhs ∧
-    0 < rhs ∧ rhs < 1 := by
+      heapWitness5Prover 16 true ≤ rhs ∧
+    rhs < 1 := by
   dsimp only
   have hnotpow : ¬ ∃ m : ℕ, 5 = 2 ^ m := by
     rintro ⟨m, hm⟩
     match m with
     | 0 | 1 | 2 => norm_num at hm
-    | m + 3 =>
-      have h8 : 8 ≤ 2 ^ (m + 3) := by
-        rw [Nat.pow_add]
-        exact Nat.le_mul_of_pos_left 8 (Nat.two_pow_pos m)
-      omega
-  have hcomp : IOPCompleteness heapWitness5IOP heapWitness5Rel := by
-    rintro x w ⟨rfl, hw⟩ cs
-    simp only [iopVerify, iopAnswers, iopProverOracles, heapWitness5IOP, List.map_cons,
+    | m + 3 => have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (Nat.le_add_left 3 m); omega
+  have hcomp : IOPCompleteness heapWitness5IOP heapWitness5Rel := fun _ _ ⟨h, hw⟩ cs => by
+    subst h; simp only [iopVerify, iopAnswers, iopProverOracles, heapWitness5IOP, List.map_cons,
       List.map_nil, (cs 0).isLt, ↓reduceDIte, hw, Bool.true_or, beq_self_eq_true, Bool.and_self]
-  have hrng : HeapQueriesInRange heapWitness5IOP (fun _ => 5) := by
-    intro _ cs j idx hm
-    simp only [heapWitness5IOP, List.mem_singleton] at hm
-    cases hm
-    exact (cs 0).isLt
-  have hV : ∀ x prf, (x, prf) ∈ (pure (false, { roots := fun _ => [], openings := [] }) :
-        OracleComp (BCSROMSpec Bool (Fin 5)) (Bool × BCSProof 1 Bool)).support →
-      IsCostBounded bcsMTCost (heapBcsVerifyROM heapWitness5IOP (fun _ => 5)
-        (fun b => [b]) x prf) 4 := fun x prf _ => by
-    have h := isCostBounded_bcsMTCost_heapBcsVerifyROM_of_queries_le heapWitness5IOP (fun _ => 5)
-      (fun b => [b]) x prf (K := 1) (nMax := 5) (fun _ => le_rfl) (fun _ => le_rfl)
-    have hclog5 : Nat.clog 2 5 = 3 := by decide
-    rwa [hclog5, Nat.one_mul] at h
-  have hdec : Function.LeftInverse (fun l : List Bool => l.headD false) (fun b : Bool => [b]) :=
-    fun _ => rfl
+  have hrng : HeapQueriesInRange heapWitness5IOP (fun _ => 5) := fun _ cs _ _ hm => by
+    cases List.mem_singleton.mp hm; exact (cs 0).isLt
+  have hP_MT : IsCostBounded bcsMTCost heapWitness5Prover 3 := by
+    have hq1 (x : List Bool) : IsQueryBounded (OracleComp.query (spec := MerkleHashSpec) x) 1 :=
+      IsCostBounded.liftBind x pure 0 fun a => .pure a 0
+    have hstep (st : List (List Bool) × ℕ) (s : List Bool) :
+        IsQueryBounded (merkleInputsStepProg st s) 1 := (hq1 _).bind fun _ => .pure _ 0
+    have hq : IsQueryBounded (merkleRootOfPathProg [true] (heapPos 5 0)
+        [List.replicate 16 false, List.replicate 16 false]) 3 :=
+      (((hstep ([[true]], heapPos 5 0) _).bind fun s' => (hstep s' _).bind fun s'' =>
+        .pure s'' 0).bind fun x => .pure x.1 0).bind fun inputs => hq1 (inputs.headD [])
+    exact (hq.liftLeft fun _ => le_rfl).bind fun _ => .pure _ 0
+  have hP_FS : IsCostBounded bcsFSCost heapWitness5Prover 0 :=
+    (IsCostBounded.liftLeft_of_cost_inl_eq_zero (fun _ => rfl) _).bind fun _ => .pure _ 0
+  have hV : ∀ x prf, (x, prf) ∈ heapWitness5Prover.support → IsCostBounded bcsMTCost
+      (heapBcsVerifyROM heapWitness5IOP (fun _ => 5) (fun b => [b]) x prf) 4 := fun x prf _ => by
+    simpa only [show Nat.clog 2 5 = 3 by decide, Nat.one_mul] using
+      isCostBounded_bcsMTCost_heapBcsVerifyROM_of_queries_le heapWitness5IOP (fun _ => 5)
+        (fun b => [b]) x prf (K := 1) (nMax := 5) (fun _ => le_rfl) (fun _ => le_rfl)
+  obtain ⟨hPsupp, hVsupp⟩ := heapWitness5Prover_mem_support
+  have hposS : 0 < heapBcsSoundnessGame heapWitness5IOP (fun _ => 5) (fun b => [b])
+      {x | ∃ w, heapWitness5Rel x w} heapWitness5Prover 16 true := by
+    rw [heapBcsSoundnessGame_eq_run_bcsMemoize, pos_iff_ne_zero, ← PMF.mem_support_iff]
+    simp only [heapBcsSoundnessProg, run_interpret_bind, run_interpret_pure, pmf_norm,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    exact ⟨_, hPsupp, _, hVsupp, by simp only [Set.mem_ofPred_eq, heapWitness5Rel,
+      Bool.false_eq_true, false_and, exists_false, not_false_eq_true, decide_true, Bool.and_self]⟩
+  have hposK : 0 < heapBcsKnowledgeSoundnessGame heapWitness5IOP (fun _ => 5) heapWitness5Rel
+      (fun _ o i => o 0 ⟨i.val, by omega⟩) (fun b => [b]) (fun l => l.headD false) false
+      heapWitness5Prover 16 true := by
+    rw [pos_iff_ne_zero, ← PMF.mem_support_iff]
+    simp only [heapBcsKnowledgeSoundnessGame, StateT.run'_eq, StateT.run_bind, StateT.run_get,
+      StateT.run_pure, pmf_norm, PMF.monad_map_eq_map, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff]
+    exact ⟨_, hPsupp, _, hVsupp, by simp only [heapWitness5Rel, Bool.false_eq_true, false_and,
+      not_false_eq_true, decide_true, Bool.and_self]⟩
   refine ⟨hnotpow, by decide, by decide,
     heapBcsVerify_heapBcsProve_eq_true hcomp hrng _ [] (fun _ => List.length_replicate) _ _
       ⟨rfl, fun _ => rfl⟩,
     heapBcsVerify_heapBcsProve_eq_true hcomp hrng _ [] (fun _ => List.length_replicate) _ _
-      ⟨rfl, fun _ => rfl⟩,
+      ⟨rfl, fun _ => rfl⟩, hposS,
     heapBcs_rom_soundness_bound_of_prover_verifier (fun _ => 5)
-      heapWitness5_rbr.toRoundByRoundSoundness
-      (fun x _ pref π hd => heapWitness5_escape x pref π hd.2) hdec false 16
-      (.pure _ 0) (.pure _ 0) hV,
+      heapWitness5_rbr.toRoundByRoundSoundness (fun x _ pref π hd => heapWitness5_escape x pref π
+        hd.2) (decSym := fun l => l.headD false) (fun _ => rfl) false 16 hP_MT hP_FS hV, hposK,
     heapBcs_rom_knowledgeSoundness_bound_of_prover_verifier (fun _ => 5) heapWitness5_rbr
-      heapWitness5_escape hdec false 16 (.pure _ 0) (.pure _ 0) hV, ?_, ?_⟩
-  · exact add_pos_of_pos_of_nonneg (by norm_num) zero_le
-  · ennreal_to_real
-    norm_num
+      heapWitness5_escape (fun _ => rfl) false 16 hP_MT hP_FS hV, ?_⟩
+  ennreal_to_real
+  norm_num
 
 end OddWitness
 
