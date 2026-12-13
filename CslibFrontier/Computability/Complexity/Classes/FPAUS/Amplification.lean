@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Probability.Option
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -44,7 +45,7 @@ def SelfReducible.atWitnessPrecision (R : SelfReducible enc W)
 precision. There are at most `2 ^ R.len x` witnesses, and the common reference mass is the
 reciprocal of their number. -/
 theorem SelfReducible.isFPAUS_atWitnessPrecision (R : SelfReducible enc W)
-    (hppt : IsPPTOn (encPair enc encUnary) (encOption encBits) (Function.uncurry S))
+    (hppt : IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry S))
     (hvalid : ∀ x q w, w ∉ W x → ProbComp.eval (S x q) (some w) = 0)
     (hclose : ∀ x q, CloseTo (ProbComp.eval (S x q)) (uniformWitness (W x))
       (ENNReal.ofReal ((1 / 2 : ℝ) ^ q))) :
@@ -53,24 +54,21 @@ theorem SelfReducible.isFPAUS_atWitnessPrecision (R : SelfReducible enc W)
   refine ⟨?_, fun x q => hvalid x _, ?_, ?_⟩
   · have hlen := R.len_polytime.comp (ComputableInPolyTime.fst enc encUnary)
     have h : ComputableInPolyTime (fun a : α × ℕ => (a.1, a.2 + 2 + R.len a.1))
-        (encPair enc encUnary) (encPair enc encUnary) := by fun_prop
+        (encProd enc encUnary) (encProd enc encUnary) := by fun_prop
     exact hppt.preprocess h
   · intro x q hW
     have h := (hclose x (q + 2 + R.len x)).abs_toReal_sub_le (by positivity) {none}
     rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton,
       uniformWitness_none hW] at h
     simp only [ENNReal.toReal_zero, sub_zero, abs_of_nonneg ENNReal.toReal_nonneg] at h
-    refine h.trans ?_
-    calc (1 / 2 : ℝ) ^ (q + 2 + R.len x) ≤ (1 / 2 : ℝ) ^ 1 :=
-          pow_le_pow_of_le_one (by norm_num) (by norm_num) (by lia)
-      _ = _ := pow_one _
-  · intro x
+    exact h.trans ((pow_le_pow_of_le_one (by norm_num) (by norm_num) (by lia)).trans_eq (pow_one _))
+  · intro x q
     rcases (W x).eq_empty_or_nonempty with hW | hW
-    · exact ⟨1, by simp, fun q w hw => by simp [hW] at hw⟩
+    · exact ⟨1, by simp, fun w hw => by simp [hW] at hw⟩
     have hN : (0 : ℝ) < (W x).card := by exact_mod_cast Finset.card_pos.mpr hW
     have h1 : (1 : ℝ) ≤ (W x).card := by exact_mod_cast Finset.card_pos.mpr hW
     refine ⟨1 / (W x).card, ⟨by positivity, (div_le_one hN).2 h1⟩, ?_⟩
-    intro q w hw
+    intro w hw
     have h := (hclose x (q + 2 + R.len x)).abs_toReal_sub_le (by positivity) {some w}
     rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton,
       uniformWitness_some_toReal, ite_eq_left hw, abs_le] at h
@@ -114,8 +112,7 @@ private theorem retrySampler_masses (S : α → ℕ → ProbComp (Option (List B
     (OracleComp.retry (fun o : Option (List Bool) => o.isSome) (S x (q + 2)) (q + 2))
   have hbad : p.toOuterMeasure {o | ¬ o.isSome = true} = p none := by
     have heq : {o : Option (List Bool) | ¬ o.isSome = true} = {none} := by
-      ext o
-      cases o <;> simp
+      ext (_ | o) <;> simp
     rw [heq, PMF.toOuterMeasure_apply_singleton]
   have hnone : r none = p none ^ (q + 2) := by
     dsimp only [r, p] at *
@@ -130,17 +127,13 @@ private theorem retrySampler_masses (S : α → ℕ → ProbComp (Option (List B
   rw [ProbComp.eval_map]
   change (r.map Option.join) none = _ ∧ ∀ w, (r.map Option.join) (some w) = _
   constructor
-  · rw [PMF.map_apply, tsum_eq_single none]
-    · simpa using hnone
-    · rintro (_ | _ | w) h <;> simp [hsome] at *
+  · rw [PMF.map_apply_eq_of_unique r (f := Option.join) (a₀ := none) (b := none) rfl
+      fun o ho h => by rcases o with _ | _ | w <;> simp_all [PMF.mem_support_iff]]
+    exact hnone
   · intro w
-    rw [PMF.map_apply, tsum_eq_single (some (some w))]
-    · simpa using hsome (some w)
-    · rintro (_ | _ | v) hv
-      · simp
-      · simp
-      · have hne : w ≠ v := fun e => hv (by simp [e])
-        simp [hne]
+    rw [PMF.map_apply_eq_of_unique r (f := Option.join) (a₀ := some (some w)) (b := some w) rfl
+      fun o _ h => by rcases o with _ | _ | v <;> simp_all]
+    exact hsome (some w)
 
 /-- Retrying turns JVV's per-witness relative accuracy and bounded failure into an additive
 total-variation guarantee. -/
@@ -160,16 +153,18 @@ theorem IsFPAUS.closeTo_retrySampler (hS : IsFPAUS enc W S) (x : α) (q : ℕ) :
   set ε := (1 / 2 : ℝ) ^ q
   have he : 0 ≤ ε := by positivity
   have hf : (μ none).toReal ≤ ε / 4 := by
-    rw [hnone, ENNReal.toReal_pow]
+    rw [hnone]
+    ennreal_to_real
     calc _ ≤ (1 / 2 : ℝ) ^ (q + 2) := by gcongr
       _ = _ := by rw [pow_add]; ring
-  obtain ⟨φ, -, hφ⟩ := hS.pointwise x
-  let K := (∑ i ∈ Finset.range (q + 2), p none ^ i).toReal
-  have hK : 0 ≤ K := ENNReal.toReal_nonneg
+  obtain ⟨φ, -, hφ⟩ := hS.pointwise x (q + 2)
+  let K := ∑ i ∈ Finset.range (q + 2), (p none).toReal ^ i
+  have hK : 0 ≤ K := Finset.sum_nonneg fun _ _ => pow_nonneg ENNReal.toReal_nonneg _
   have hm (v : List Bool) : (μ (some v)).toReal = (p (some v)).toReal * K := by
-    rw [hsome, ENNReal.toReal_mul]
+    dsimp only [K]
+    ennreal_to_real using hsome v
   have hε' : (1 / 2 : ℝ) ^ (q + 2 + 1) = ε / 8 := by rw [pow_add, pow_add]; ring
-  have hp (v : List Bool) (hv : v ∈ W x) := hφ (q + 2) v hv
+  have hp (v : List Bool) (hv : v ∈ W x) := hφ v hv
   have hl := (hp w hw).1
   rw [hε', div_le_iff₀ (by positivity)] at hl
   have hbound (v : List Bool) (hv : v ∈ W x) :
@@ -184,8 +179,8 @@ theorem IsFPAUS.closeTo_retrySampler (hS : IsFPAUS enc W S) (x : α) (q : ℕ) :
   rw [nsmul_eq_mul] at hsum
   have htotal := μ.tsum_coe
   rw [Probability.tsum_option_eq, tsum_eq_sum (s := W x) hvalid] at htotal
-  ennreal_to_real at htotal
-  rw [ENNReal.ofReal_le_iff_le_toReal (PMF.apply_ne_top _ _), div_le_iff₀ hN]
+  ennreal_to_real at htotal ⊢
+  rw [div_le_iff₀ hN]
   have hc : (1 - ε) * (1 + ε / 8) ^ 2 ≤ 1 - ε / 4 := by
     nlinarith [sq_nonneg ε, mul_nonneg (sq_nonneg ε) he]
   have hge : 1 - ε / 4 ≤ ((μ (some w)).toReal * (W x).card) * (1 + ε / 8) ^ 2 := by
@@ -194,13 +189,15 @@ theorem IsFPAUS.closeTo_retrySampler (hS : IsFPAUS enc W S) (x : α) (q : ℕ) :
 
 /-- The bounded retry and its extra precision preserve strict polynomial running time. -/
 theorem IsFPAUS.isPPTOn_retrySampler (hS : IsFPAUS enc W S) :
-    IsPPTOn (encPair enc encUnary) (encOption encBits) (Function.uncurry (retrySampler S)) := by
-  have hprec : ComputableInPolyTime (fun a : α × ℕ => a.2 + 2) (encPair enc encUnary) encUnary := by
+    IsPPTOn (encProd enc encUnary) (encSilentOption encBits)
+      (Function.uncurry (retrySampler S)) := by
+  have hprec : ComputableInPolyTime (fun a : α × ℕ => a.2 + 2) (encProd enc encUnary) encUnary := by
     fun_prop
   have hp := hS.isPPTOn.preprocess ((ComputableInPolyTime.fst enc encUnary).prod hprec)
-  have hj : ComputableInPolyTime (Option.join (α := List Bool)) (encOption (encOption encBits))
-      (encOption encBits) :=
-    ((ComputableInPolyTime.optionGetD (encOption encBits)).comp
+  have hj : ComputableInPolyTime (Option.join (α := List Bool))
+    (encSilentOption (encSilentOption encBits))
+      (encSilentOption encBits) :=
+    ((ComputableInPolyTime.optionGetD (encSilentOption encBits)).comp
       (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const none))).of_enc_eq fun o => by
         cases o <;> rfl
   exact (hp.retry (good := fun o : Option (List Bool) => o.isSome) (by fun_prop) hprec).map hj

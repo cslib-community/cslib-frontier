@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.AffineEquation
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Group.List.Basic
 
 /-!
@@ -91,7 +92,7 @@ theorem nodup_labels (F : System) : (labels F).Nodup :=
 /-- Compression allocates at most one column per variable occurrence in the input. -/
 theorem length_labels_le (F : System) :
     (labels F).length ≤ (F.flatMap AffineEquation.vars).length :=
-  (List.eraseDupsBy_sublist _).length_le
+  List.eraseDupsBy_sublist.length_le
 
 /-- Every compiled row has exactly the declared width. -/
 theorem width_compile (F : System) : Dense.Width (compile F).width (compile F).rows := by
@@ -99,25 +100,14 @@ theorem width_compile (F : System) : Dense.Width (compile F).width (compile F).r
   obtain ⟨e, _, rfl⟩ := List.mem_map.mp hr
   exact List.length_map _
 
-private theorem dot_map (l : List ℕ) (f g : ℕ → Bool) :
-    Dense.dot (l.map f) (l.map g) = (l.map fun v => f v * g v).sum := by
-  induction l with
-  | nil => rfl
-  | cons v l ih => simp only [List.map_cons, Dense.dot, List.sum_cons, ih]
-
 private theorem sum_single (l : List ℕ) (hl : l.Nodup) (v : ℕ) (a : ℕ → Bool) :
     (l.map fun w => Decidable.decide (v = w) * a w).sum =
       if v ∈ l then a v else 0 := by
   have heq (w : ℕ) : Decidable.decide (v = w) * a w = if w = v then a w else 0 := by
-    by_cases h : w = v
-    · subst w
-      simp only [decide_true, ite_true]
-      rfl
-    · simp only [Ne.symm h, decide_false, h, ite_false]
-      rfl
-  simp_rw [heq]
-  rw [← List.sum_toFinset _ hl]
-  simp
+    split_ifs with h
+    · exact decide_eq_true h.symm ▸ rfl
+    · exact decide_eq_false (Ne.symm h) ▸ rfl
+  simp [heq, ← List.sum_toFinset _ hl]
 
 private theorem sum_coefficients (l vs : List ℕ) (hl : l.Nodup)
     (hvs : ∀ v ∈ vs, v ∈ l) (a : ℕ → Bool) :
@@ -133,82 +123,52 @@ private theorem sum_coefficients (l vs : List ℕ) (hl : l.Nodup)
 
 /-- Compiled rows evaluate exactly as their sparse input equations, including repetitions. -/
 theorem dot_compile_row (F : System) (e : AffineEquation ℕ) (he : e ∈ F) (a : ℕ → Bool) :
-    Dense.dot ((labels F).map (coefficient e.vars)) ((labels F).map a) =
+    Cslib.BitString.listDot ((labels F).map (coefficient e.vars)) ((labels F).map a) =
       (e.vars.map a).sum := by
-  rw [dot_map]
+  rw [Cslib.BitString.listDot_map]
   exact sum_coefficients _ _ (nodup_labels F)
     (fun v hv => mem_labels.mpr ⟨e, he, hv⟩) a
 
 /-- The compiler preserves the satisfaction relation on every assignment. -/
 theorem holds_compile (F : System) (a : ℕ → Bool) :
     Dense.Holds (compile F).rows ((labels F).map a) ↔ F.Holds a := by
-  constructor
-  · intro h e he
-    have hh := h _ (List.mem_map.mpr ⟨e, he, rfl⟩)
-    change Dense.dot ((labels F).map (coefficient e.vars)) ((labels F).map a) = e.rhs at hh
-    rwa [dot_compile_row F e he a] at hh
-  · intro h r hr
-    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hr
-    rw [dot_compile_row F e he a]
-    exact h e he
+  refine ⟨fun h e he => ?_, fun h r hr => ?_⟩
+  · exact (dot_compile_row F e he a).symm.trans (h _ (List.mem_map.mpr ⟨e, he, rfl⟩))
+  · obtain ⟨e, he, rfl⟩ := List.mem_map.mp hr
+    exact (dot_compile_row F e he a).trans (h e he)
 
 private theorem exists_assignment {l : List ℕ} (hl : l.Nodup) {a : List Bool}
     (ha : a.length = l.length) : ∃ f : ℕ → Bool, l.map f = a := by
   induction l generalizing a with
-  | nil =>
-    have : a = [] := List.eq_nil_of_length_eq_zero ha
-    exact ⟨fun _ => false, this.symm⟩
+  | nil => exact ⟨fun _ => false, (List.eq_nil_of_length_eq_zero ha).symm⟩
   | cons v l ih =>
     cases a with
     | nil => simp at ha
     | cons b a =>
       obtain ⟨hv, hl⟩ := List.nodup_cons.mp hl
-      obtain ⟨f, hf⟩ := ih hl (Nat.add_right_cancel ha)
+      obtain ⟨f, rfl⟩ := ih hl (Nat.add_right_cancel ha)
       refine ⟨Function.update f v b, ?_⟩
-      rw [List.map_cons, Function.update_self]
-      congr 1
-      rw [← hf]
-      apply List.map_congr_left
-      intro w hw
-      have hwv : w ≠ v := by rintro rfl; exact hv hw
-      exact Function.update_of_ne hwv _ _
+      simp only [List.map_cons, Function.update_self, List.cons.injEq, true_and]
+      exact List.map_congr_left fun w hw =>
+        Function.update_of_ne (fun e : w = v => hv (e ▸ hw)) _ _
 
 /-- Sparse satisfiability is equivalent to satisfiability of the compressed dense system. -/
 theorem satisfiable_compile_iff (F : System) :
     Dense.Satisfiable (compile F).width (compile F).rows ↔ Satisfiable F := by
-  constructor
-  · rintro ⟨a, ha, h⟩
-    obtain ⟨f, hf⟩ := exists_assignment (nodup_labels F) ha
-    refine ⟨f, (holds_compile F f).mp ?_⟩
-    rwa [hf]
-  · rintro ⟨a, ha⟩
-    exact ⟨(labels F).map a, List.length_map _, (holds_compile F a).mpr ha⟩
+  refine ⟨fun ⟨a, ha, h⟩ => ?_, fun ⟨a, ha⟩ =>
+    ⟨(labels F).map a, List.length_map _, (holds_compile F a).mpr ha⟩⟩
+  obtain ⟨f, rfl⟩ := exists_assignment (nodup_labels F) ha
+  exact ⟨f, (holds_compile F f).mp h⟩
 
 /-- The executable solver decides ordinary sparse systems with binary variable labels. -/
 theorem solve_eq_true_iff (F : System) : solve F = true ↔ Satisfiable F := by
   rw [solve, Dense.decide_eq_true_iff, and_iff_right (width_compile F), satisfiable_compile_iff]
 
-private theorem labels_polyTime :
-    ComputableInPolyTime labels encoding (encList encNat) := by
-  unfold labels encoding
-  fun_prop
-
 /-- The sum of a list of bits in the Boolean ring, their parity, is polynomial-time. -/
 theorem computableInPolyTime_sum :
     ComputableInPolyTime (fun l : List Bool => l.sum) encBits encBool := by
-  simpa only [List.sum_eq_foldl, Bool.add_eq_xor, Bool.zero_eq_false] using
-    ComputableInPolyTime.bitsFoldlWithInput Bool.xor
-      (ComputableInPolyTime.id' (encIn := encBits))
-      (ComputableInPolyTime.const false)
-
-@[fun_prop] private theorem coefficient_polyTime : ComputableInPolyTime
-    (fun q : List ℕ × ℕ => coefficient q.1 q.2)
-      (encPair (encList encNat) encNat) encBool := by
-  have hbits : ComputableInPolyTime
-      (fun q : List ℕ × ℕ => q.1.map fun w => Decidable.decide (w = q.2))
-      (encPair (encList encNat) encNat) encBits := by
-    fun_prop
-  exact computableInPolyTime_sum.comp hbits
+  simp only [List.sum_eq_foldl, Bool.add_eq_xor, Bool.zero_eq_false]
+  polytime
 
 section
 open scoped _root_.Cslib.Complexity.XORSAT.Dense
@@ -216,11 +176,8 @@ open scoped _root_.Cslib.Complexity.XORSAT.Dense
 /-- Label compression is itself a native polynomial-time computation. Binary labels are only
 compared, never expanded into a table indexed by their numerical value. -/
 theorem computableInPolyTime_compile : ComputableInPolyTime compile encoding Dense.encInput := by
-  have hvars := labels_polyTime
-  have hcoeff := coefficient_polyTime
-  unfold compile
-  unfold encoding at hvars ⊢
-  fun_prop
+  have := computableInPolyTime_sum
+  polytime [compile, labels, coefficient, encoding]
 
 end
 

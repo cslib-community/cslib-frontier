@@ -135,50 +135,39 @@ theorem le_countViolated_amplify {k : ℕ} (hk : 0 < k) {F : QuadSystem ℕ} {a 
       decide_eq_true_iff, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem j.isLt,
       Option.getD_some]
     exact hviol _
-  have hb := (BitString.isSmallBias_poweringMasks F.length hk).le_card_filter_parityOn hS
-  have hN : (0 : ℝ) < (BitString.poweringMasks F.length k).length := by
-    exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne _)
-  rw [hcount, amplify, List.length_map, le_div_iff₀ hN]
-  exact hb
+  rw [hcount, amplify, List.length_map,
+    le_div_iff₀ (mod_cast Nat.pos_of_ne_zero (NeZero.ne _) :
+      (0 : ℝ) < (BitString.poweringMasks F.length k).length)]
+  exact (BitString.isSmallBias_poweringMasks F.length hk).le_card_filter_parityOn hS
 
 /-- The linear combination of the equations a mask selects is computable in polynomial time. -/
 theorem computableInPolyTime_linearCombination :
     ComputableInPolyTime (fun p : QuadSystem ℕ × List Bool => p.1.linearCombination p.2)
-      (encPair encoding encBits) (encQuadEquation encNat) := by
-  have hG : ComputableInPolyTime (fun p : QuadSystem ℕ × List Bool =>
-      ((p.2.zip p.1).filter (·.1)).map (·.2)) (encPair encoding encBits) encoding := by
-    have hz := (ComputableInPolyTime.zip encBool (encQuadEquation encNat)).comp
-      (((bits_encList_polyTime encBool).1.comp (ComputableInPolyTime.snd encoding encBits)).prod
-        (ComputableInPolyTime.fst encoding encBits))
-    exact (ComputableInPolyTime.map (ComputableInPolyTime.snd _ _)).comp
-      ((ComputableInPolyTime.filter (ComputableInPolyTime.fst _ _)).comp hz)
-  have hsum : ComputableInPolyTime (fun G : QuadSystem ℕ =>
-      (⟨G.flatMap (·.terms), (G.map (·.rhs)).sum⟩ : QuadEquation ℕ)) encoding
-        (encQuadEquation encNat) := by
-    have hxor (l : List Bool) : l.sum = l.foldl xor false := by
-      rw [List.sum_eq_foldl]
-      rfl
-    simp only [hxor]
-    unfold encoding
+      (encProd encoding encBits) (encQuadEquation encNat) := by
+  have hbits : ComputableInPolyTime (fun p : QuadSystem ℕ × List Bool => p.2)
+      (encProd encoding encBits) (encList encBool) :=
+    (bits_encList_polyTime encBool).1.comp (by fun_prop)
+  have hz : ComputableInPolyTime (fun p : QuadSystem ℕ × List Bool => p.2.zip p.1)
+      (encProd encoding encBits) (encList (encProd encBool (encQuadEquation encNat))) := by
+    unfold encoding at hbits ⊢
     fun_prop
-  exact hsum.comp hG
+  have hG : ComputableInPolyTime (fun p : QuadSystem ℕ × List Bool =>
+      ((p.2.zip p.1).filter (·.1)).map (·.2)) (encProd encoding encBits) encoding := by
+    unfold encoding at hz ⊢
+    fun_prop
+  have hxor (l : List Bool) : l.sum = l.foldl xor false := by rw [List.sum_eq_foldl]; rfl
+  unfold QuadSystem.linearCombination encoding at hG ⊢
+  simp only [hxor]
+  fun_prop
 
 /-- **The amplifying self-reduction runs in polynomial time**, for every fixed `k`. The
 certificate includes the construction of the small-bias family on the unary width
 `F.length`. -/
 theorem computableInPolyTime_amplify (k : ℕ) :
     ComputableInPolyTime (amplify k) encoding encoding := by
-  have hmasks : ComputableInPolyTime (fun F : QuadSystem ℕ => BitString.poweringMasks F.length k)
-      encoding (encList encBits) := by
-    have hpair : ComputableInPolyTime (fun F : QuadSystem ℕ => (F.length, k)) encoding
-        (encPair encUnary encUnary) :=
-      (ComputableInPolyTime.length_list (encQuadEquation encNat)).prod
-        (ComputableInPolyTime.const (encIn := encoding) (encOut := encUnary) k)
-    have h := BitString.poweringMasks_polyTime.comp hpair
-    simpa only [Function.comp_def] using h
-  unfold amplify
-  exact ComputableInPolyTime.mapWithInput (encB := encQuadEquation encNat) (f := fun F r =>
-    QuadSystem.linearCombination F r) hmasks computableInPolyTime_linearCombination
+  have := BitString.poweringMasks_polyTime
+  have := computableInPolyTime_linearCombination
+  fun_prop [amplify, encoding]
 
 end QUADEQ
 
@@ -193,16 +182,11 @@ theorem polyTimeReducible_QUADEQ_GapQUADEQ {δ : ℝ} (hδ₀ : 0 < δ) (hδ : �
   have hpos : 0 < 1 - 2 * δ := by linarith
   have hk : 0 < k := Nat.ceil_pos.2 (inv_pos.2 hpos)
   have hkδ : δ ≤ (1 - 1 / (k : ℝ)) / 2 := by
-    have : (1 - 2 * δ)⁻¹ ≤ k := Nat.le_ceil _
-    have : 1 / (k : ℝ) ≤ 1 - 2 * δ := by
-      rw [one_div]
-      exact inv_le_of_inv_le₀ hpos this
+    have : 1 / (k : ℝ) ≤ 1 - 2 * δ := one_div (k : ℝ) ▸ inv_le_of_inv_le₀ hpos (Nat.le_ceil _)
     linarith
-  refine ⟨QUADEQ.amplify k, QUADEQ.computableInPolyTime_amplify k, ?_, ?_⟩
-  · rintro F ⟨a, ha⟩
-    exact ⟨a, QUADEQ.holds_amplify ha⟩
-  · intro F hF
-    refine ⟨hδ₀, fun a => hkδ.trans (QUADEQ.le_countViolated_amplify hk fun ha => hF ⟨a, ha⟩)⟩
+  exact ⟨QUADEQ.amplify k, QUADEQ.computableInPolyTime_amplify k,
+    fun _ ⟨a, ha⟩ => ⟨a, QUADEQ.holds_amplify ha⟩, fun F hF =>
+      ⟨hδ₀, fun a => hkδ.trans (QUADEQ.le_countViolated_amplify hk fun ha => hF ⟨a, ha⟩)⟩⟩
 
 /-- **The gap problem of quadratic equations is NP-hard**, without the PCP theorem
 [Goldreich2007DraftR5, Exercise 10.6]: for every `0 < δ < 1/2`, in particular for the source's

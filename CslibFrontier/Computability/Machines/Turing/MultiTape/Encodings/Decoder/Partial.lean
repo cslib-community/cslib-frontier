@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPair
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Tactic.OptionMatch
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Strict partial decoders
@@ -44,8 +44,8 @@ structure PartialDecoder {α : Type} (enc : α ↪ List Bool) where
   decode : List Bool → Option α
   /-- Successful decoding characterizes exactly the chosen word layout. -/
   decode_eq_some_iff (word : List Bool) (value : α) : decode word = some value ↔ enc value = word
-  /-- Native polynomial time and space, with the decoded output charged in `encOption enc`. -/
-  computable : ComputableInPolyTime decode encBits (encOption enc)
+  /-- Native polynomial time and space, with the decoded output charged in `encSilentOption enc`. -/
+  computable : ComputableInPolyTime decode encBits (encSilentOption enc)
 
 namespace PartialDecoder
 
@@ -66,7 +66,8 @@ theorem decode_eq_none_iff (D : PartialDecoder enc) (word : List Bool) :
 round trip; arbitrary malformed candidate outputs are checked before acceptance. -/
 @[expose] def checked (candidate : List Bool → Option α)
     (roundtrip : ∀ value, candidate (enc value) = some value)
-    (computable : ComputableInPolyTime candidate encBits (encOption enc)) : PartialDecoder enc where
+    (computable : ComputableInPolyTime candidate encBits (encSilentOption enc)) :
+      PartialDecoder enc where
   decode word :=
     (candidate word).elim none fun value => if enc value = word then some value else none
   decode_eq_some_iff word value := by
@@ -83,14 +84,12 @@ round trip; arbitrary malformed candidate outputs are checked before acceptance.
       subst word
       simp [roundtrip]
   computable := by
-    have hword := ComputableInPolyTime.fst encBits enc
-    have hvalue := ComputableInPolyTime.snd encBits enc
     have hbits : ComputableInPolyTime (fun p : List Bool × α => enc p.2)
-        (encPair encBits enc) encBits := hvalue.of_enc_eq fun _ => rfl
-    have htest := hbits.decide_eq' hword
-    have hbody := ComputableInPolyTime.ite_decide htest
-      ((ComputableInPolyTime.optionSome enc).comp hvalue) (ComputableInPolyTime.const none)
-    exact computable.optionElimWithInput (ComputableInPolyTime.const none) hbody
+        (encProd encBits enc) encBits :=
+      (by polytime : ComputableInPolyTime Prod.snd (encProd encBits enc) enc).of_enc_eq
+        fun _ => rfl
+    exact computable.optionElimWithInput (by polytime)
+      (ComputableInPolyTime.ite_decide (hbits.decide_eq' (by polytime)) (by polytime) (by polytime))
 
 /-- Make an existing total decoder strict by checking the complete encoded word. -/
 @[expose] def ofDecoder (D : Decoder enc) : PartialDecoder enc :=
@@ -99,12 +98,11 @@ round trip; arbitrary malformed candidate outputs are checked before acceptance.
     ((ComputableInPolyTime.optionSome enc).comp D.computableInPolyTime)
 
 /-- Use a total decoder of optional values without requiring an inhabitant of the value type.
-The added `true` bit is the existing `encOption` tag and is not part of the scalar layout. -/
-@[expose] def ofOptionDecoder (D : Decoder (encOption enc)) : PartialDecoder enc :=
+The added `true` bit is the existing `encSilentOption` tag and is not part of the scalar layout. -/
+@[expose] def ofOptionDecoder (D : Decoder (encSilentOption enc)) : PartialDecoder enc :=
   checked (fun word => D.decode (true :: word))
-    (fun value => by simpa only [encOption_some] using D.decode_enc (some value))
-    (D.computableInPolyTime.comp
-      (ComputableInPolyTime.bitsCons (ComputableInPolyTime.const true) ComputableInPolyTime.id'))
+    (fun value => by simpa only [encSilentOption_some] using D.decode_enc (some value))
+    (D.computableInPolyTime.comp (by polytime))
 
 /-- The unit word is the empty word; every nonempty word is rejected. -/
 @[expose] def unit : PartialDecoder encUnit :=
@@ -118,17 +116,17 @@ The added `true` bit is the existing `encOption` tag and is not part of the scal
 
 /-- Decode a framed first field followed by the second field, retaining scalar order. -/
 @[expose] def pair (left : PartialDecoder enc) (right : PartialDecoder enc') :
-    PartialDecoder (encPair enc enc') :=
+    PartialDecoder (encProd enc enc') :=
   checked
-    (fun word => (left.decode (unframe word)).elim none fun a =>
-      (right.decode (dropFrame word)).map fun b => (a, b))
+    (fun word => (left.decode (undelimit word)).elim none fun a =>
+      (right.decode (dropDelimited word)).map fun b => (a, b))
     (fun value => by
-      simp [unframe_frame_append, dropFrame_frame_append])
+      simp [undelimit_delimit_append, dropDelimited_delimit_append])
     (by
       have hleft := left.computable.comp
-        Internal.DecoderWords.unframe_degree.computableInPolyTime
+        Internal.DecoderWords.undelimit_degree.computableInPolyTime
       have hright := right.computable.comp
-        Internal.DecoderWords.dropFrame_degree.computableInPolyTime
+        Internal.DecoderWords.dropDelimited_degree.computableInPolyTime
       exact hleft.optionPair hright)
 
 /-- Decode the existing one-bit sum tag and the selected scalar payload. -/
@@ -139,25 +137,17 @@ The added `true` bit is the existing `encOption` tag and is not part of the scal
       else (left.decode word.tail).map Sum.inl)
     (fun value => by cases value <;> simp)
     (by
-      have hleft := left.computable.comp Internal.DecoderWords.tail_degree.computableInPolyTime
-      have hright := right.computable.comp Internal.DecoderWords.tail_degree.computableInPolyTime
-      have hl := hleft.optionMapWithInput (f := fun (_ : List Bool) (a : α) => Sum.inl (β := β) a)
-        ((ComputableInPolyTime.sumInl enc enc').comp (ComputableInPolyTime.snd encBits enc))
-      have hr := hright.optionMapWithInput (f := fun (_ : List Bool) (b : β) => Sum.inr (α := α) b)
-        ((ComputableInPolyTime.sumInr enc enc').comp (ComputableInPolyTime.snd encBits enc'))
-      exact Internal.DecoderWords.bool_degree.computableInPolyTime.ite hr hl)
+      have _ := left.computable
+      have _ := right.computable
+      have _ := Internal.DecoderWords.tail_degree.computableInPolyTime
+      have _ := Internal.DecoderWords.bool_degree.computableInPolyTime
+      polytime)
 
 private theorem optionToList_computable (encoding : α ↪ List Bool) :
-    ComputableInPolyTime (fun value : Option α => value.toList) (encOption encoding)
+    ComputableInPolyTime (fun value : Option α => value.toList) (encSilentOption encoding)
       (encList encoding) := by
-  have h := (ComputableInPolyTime.id' (encIn := encOption encoding)).optionElimWithInput
-    (body := fun (_ : Option α) (value : α) => [value])
-    (ComputableInPolyTime.const ([] : List α))
-    (ComputableInPolyTime.cons' (ComputableInPolyTime.snd (encOption encoding) encoding)
-      (ComputableInPolyTime.const []))
-  convert h using 1
-  funext value
-  cases value <;> rfl
+  option_match_to_elim
+  polytime
 
 /-- Decode every framed element with the supplied scalar codec and check the complete list
 word. Empty element types are supported, and malformed final frames are rejected. -/
@@ -168,13 +158,10 @@ word. Empty element types are supported, and malformed final frames are rejected
       rw [frames_encList, List.flatMap_map]
       simp)
     (by
-      have hflat : ComputableInPolyTime
-          (fun word => (frames word).flatMap fun bits => (D.decode bits).toList)
-          encBits (encList enc) :=
-        ComputableInPolyTime.flatMapWithInput computableInDegree_frames.computableInPolyTime
-          ((optionToList_computable enc).comp
-            (D.computable.comp (ComputableInPolyTime.snd encBits encBits)))
-      exact (ComputableInPolyTime.optionSome (encList enc)).comp hflat)
+      have _ := computableInDegree_frames.computableInPolyTime
+      have _ := optionToList_computable enc
+      have _ := D.computable
+      polytime)
 
 end PartialDecoder
 end Turing.MultiTapeTM

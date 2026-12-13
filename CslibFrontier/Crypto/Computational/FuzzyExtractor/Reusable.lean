@@ -8,10 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PMFSwap
 
@@ -110,6 +113,9 @@ at least `1 - δ - 1 / q ^ k`.
 * `Cslib.Crypto.FuzzyExtractor.weakReuseAdvantage_commonMatrixFuzzyExtractor_le`: a step bounding
   the weak-reuse advantage of each adversary by two decisional LWE advantages of explicit
   reductions.
+* `Cslib.Crypto.FuzzyExtractor.weakReuseAdvantage_commonMatrixFuzzyExtractor_uniform_eq_zero`:
+  exact zero weak-reuse advantage for `commonMatrixFuzzyExtractor` on the uniform source for
+  every `[NeZero q]` and arbitrary `WeakReuseAdversary`.
 * `Cslib.Crypto.FuzzyExtractor.strongReuseAdvantage_commonMatrixStrongAttack_ge`: relative to
   `DecoderCorrectWithError decode 0 δ` (#6040), the Section 3.3 attack has strong-reuse advantage
   at least `1 - δ - 1 / q ^ k`.
@@ -175,9 +181,7 @@ within the bound is kept unchanged, and an out-of-range shift is replaced by `0`
 theorem hammingNorm_clampShift_le {m q : ℕ} (t : ℕ) (δ : Fin m → ZMod q) :
     hammingNorm (clampShift t δ) ≤ t := by
   unfold clampShift
-  split_ifs with h
-  · exact h
-  · simp
+  split_ifs with h <;> simp [*]
 
 /-- A shift whose Hamming weight is already at most `t` is unchanged by `clampShift`. -/
 theorem clampShift_of_le {m q : ℕ} {t : ℕ} {δ : Fin m → ZMod q} (h : hammingNorm δ ≤ t) :
@@ -326,10 +330,16 @@ variable {PP : Type} {m q : ℕ} {Key Helper : Type}
 
 /-- Embed a single-enrollment distinguisher `D : Key → Helper → Experiment` as a weak-reusability
 adversary that makes no shift query and saves the challenge helper string `p*`. -/
-def WeakReuseAdversary.ofDistinguisher (D : Key → Helper → Experiment) :
+@[expose] def WeakReuseAdversary.ofDistinguisher (D : Key → Helper → Experiment) :
     WeakReuseAdversary PP m q Key Helper Helper where
   query _ pStar := pure pStar
   guess pStar r := D r pStar
+
+/-- Embedding a single-enrollment distinguisher makes zero oracle queries. -/
+@[simp] theorem isQueryBounded_ofDistinguisher (D : Key → Helper → Experiment)
+    (pp : PP) (pStar : Helper) :
+    ((WeakReuseAdversary.ofDistinguisher (m := m) (q := q) D).query pp pStar).IsQueryBounded 0 :=
+  OracleComp.IsCostBounded.pure pStar 0
 
 /-- For a parameter-independent fuzzy extractor `fe₀` and any setup law `setup`, the
 weak-reusability advantage of `WeakReuseAdversary.ofDistinguisher D` equals
@@ -341,17 +351,11 @@ weak-reusability advantage of `WeakReuseAdversary.ofDistinguisher D` equals
     (W : PMF (Fin m → ZMod q)) (t : ℕ) (D : Key → Helper → Experiment) :
     weakReuseAdvantage setup (fun _ => fe₀) W t (WeakReuseAdversary.ofDistinguisher D) =
       fe₀.securityAdvantage W D := by
-  have hreal : weakReuseRealGame setup (fun _ => fe₀) W t
-      (WeakReuseAdversary.ofDistinguisher D) = fe₀.realGame W D := by
-    simp [weakReuseRealGame, FuzzyExtractor.realGame, Game.withSetup, weakReuseRealExperiment,
-      FuzzyExtractor.realExperiment, WeakReuseAdversary.ofDistinguisher,
-      ProbComp.eval_bind, PMF.bind_const]
-  have hideal : weakReuseIdealGame setup (fun _ => fe₀) W t
-      (WeakReuseAdversary.ofDistinguisher D) = fe₀.idealGame W D := by
-    simp [weakReuseIdealGame, FuzzyExtractor.idealGame, Game.withSetup, weakReuseIdealExperiment,
-      FuzzyExtractor.idealExperiment, WeakReuseAdversary.ofDistinguisher,
-      ProbComp.eval_bind, PMF.bind_const]
-  simp [weakReuseAdvantage, FuzzyExtractor.securityAdvantage, hreal, hideal]
+  simp [weakReuseAdvantage, FuzzyExtractor.securityAdvantage,
+    weakReuseRealGame, FuzzyExtractor.realGame, weakReuseIdealGame, FuzzyExtractor.idealGame,
+    Game.withSetup, weakReuseRealExperiment, FuzzyExtractor.realExperiment,
+    weakReuseIdealExperiment, FuzzyExtractor.idealExperiment,
+    WeakReuseAdversary.ofDistinguisher, ProbComp.eval_bind, PMF.bind_const]
 
 end Relations
 
@@ -420,10 +424,9 @@ theorem setupCorrect_commonMatrixFuzzyExtractor_of_decoderCorrectWithError
       (commonMatrixFuzzyExtractor m k l q decode) t δ := by
   intro w w' hdis
   rw [hammingDist_comm, hammingDist_eq_hammingNorm, neg_add_eq_sub] at hdis
-  rw [← ENNReal.coe_le_coe]
-  simp only [pmf_norm, Game.failProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    setupReproduceGame, FuzzyExtractor.reproduceGame, FuzzyExtractor.reproduceCheck,
-    commonMatrixFuzzyExtractor, ProbComp.eval_uniform, add_sub_assoc]
+  rw [Game.failProbability_le_iff_apply_false_le]
+  simp only [pmf_norm, setupReproduceGame, FuzzyExtractor.reproduceGame,
+    FuzzyExtractor.reproduceCheck, commonMatrixFuzzyExtractor, ProbComp.eval_uniform, add_sub_assoc]
   pmf_hoist (PMF.uniformOfFintype (Fin (k + l) → ZMod q))
   refine PMF.bind_apply_le_on_support _ fun s _ => ?_
   exact uniform_bind_decode_bind_apply_false_le_of_failProbability_le decode s (w - w') _
@@ -458,10 +461,8 @@ private theorem eval_commonMatrix_query_eq
       return (A.mulVec s + w) + A.mulVec s' + clampShift t δ) := by
   simp only [weakReuseOracle, commonMatrixFuzzyExtractor, ProbComp.eval_bind, ProbComp.eval_pure,
     ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
-  rw [← Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addLeft s)]
-  congr 1 with s' : 1
+  relabel_uniform ← (fun s' => s + s') with s'
   congr 1
-  change A.mulVec (s + s') + (w + clampShift t δ) = A.mulVec s + w + A.mulVec s' + clampShift t δ
   rw [Matrix.mulVec_add]
   abel
 
@@ -561,6 +562,22 @@ theorem weakReuseAdvantage_commonMatrixFuzzyExtractor_le {σ : Type}
   rw [weakReuseAdvantage_commonMatrixFuzzyExtractor_eq]
   exact securityAdvantage_lweFuzzyExtractor_le decode W (commonMatrixSimulator t adv)
 
+/-- On the uniform source `PMF.uniformOfFintype (Fin m → ZMod q)`, every weak-reusability adversary
+has advantage `0` against `commonMatrixFuzzyExtractor`, for every `[NeZero q]`, shift bound `t`,
+and decoder `decode`. -/
+theorem weakReuseAdvantage_commonMatrixFuzzyExtractor_uniform_eq_zero {σ : Type}
+    (decode : Matrix (Fin m) (Fin (k + l)) (ZMod q) → (Fin m → ZMod q) →
+      ProbComp (Option (Fin (k + l) → ZMod q)))
+    (t : ℕ)
+    (adv : WeakReuseAdversary (Matrix (Fin m) (Fin (k + l)) (ZMod q)) m q
+      (Fin k → ZMod q) (Fin m → ZMod q) σ) :
+    weakReuseAdvantage (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
+      (commonMatrixFuzzyExtractor m k l q decode)
+      (PMF.uniformOfFintype (Fin m → ZMod q)) t adv = 0 := by
+  rw [weakReuseAdvantage_commonMatrixFuzzyExtractor_eq]
+  exact securityAdvantage_eq_zero_of_realDistribution_eq
+    (realDistribution_lweFuzzyExtractor_uniform m k l q decode) _
+
 /-! ### Section 3.3 (p. 10): Non-strong-reusability of common-matrix FMR -/
 
 omit [NeZero q] in
@@ -577,14 +594,14 @@ theorem commonMatrix_recover_key_of_zero_shift
         fun i => sStar (Fin.castAdd l i) := by
   constructor
   · rw [add_sub_add_right_eq_sub, ← Matrix.mulVec_sub]
-  · ext i
+  · ext
     simp
 
 /-- The 1-query strong-reusability attacker against `commonMatrixFuzzyExtractor`
 ([AponChoEldefrawyKatz2017], Section 3.3, p. 10): it queries shift `δ = 0`, receives
 `(c₁, r₁)`, runs `decode A (c* - c₁)` to recover `Δs = s* - s₁`, saves the candidate key
 `(Δs)_{1..k} + r₁` (or `0` if decoding fails), and checks whether the challenge key equals it. -/
-noncomputable def commonMatrixStrongAttack
+@[expose] noncomputable def commonMatrixStrongAttack
     (decode : Matrix (Fin m) (Fin (k + l)) (ZMod q) → (Fin m → ZMod q) →
       ProbComp (Option (Fin (k + l) → ZMod q))) :
     StrongReuseAdversary (Matrix (Fin m) (Fin (k + l)) (ZMod q)) m q
@@ -596,6 +613,17 @@ noncomputable def commonMatrixStrongAttack
       | some ds => (fun i => ds (Fin.castAdd l i)) + r₁
       | none => 0
   guess recovered r := return decide (r = recovered)
+
+omit [NeZero q] in
+/-- `commonMatrixStrongAttack decode` makes at most `1` oracle query on every path. -/
+theorem isQueryBounded_commonMatrixStrongAttack
+    (decode : Matrix (Fin m) (Fin (k + l)) (ZMod q) → (Fin m → ZMod q) →
+      ProbComp (Option (Fin (k + l) → ZMod q)))
+    (A : Matrix (Fin m) (Fin (k + l)) (ZMod q)) (cStar : Fin m → ZMod q) :
+    ((commonMatrixStrongAttack decode).query A cStar).IsQueryBounded 1 :=
+  (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Fin m → ZMod q =>
+    (Fin m → ZMod q) × (Fin k → ZMod q)) 0).bind_zero_right fun _ =>
+    ProbOracleComp.isCostBounded_sample_bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-- Decoder-relative step for the Section 3.3 attack ([AponChoEldefrawyKatz2017], p. 10):
 relative to a caller-supplied decoder that fails with probability at most `δ` on error `0` over a
@@ -612,24 +640,23 @@ theorem failProbability_strongReuseRealGame_commonMatrixStrongAttack_le
     Game.failProbability (strongReuseRealGame
       (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
       (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode)) ≤ δ := by
-  rw [← ENNReal.coe_le_coe]
-  simp only [pmf_norm, Game.failProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    strongReuseRealGame, Game.withSetup, strongReuseRealExperiment, commonMatrixFuzzyExtractor,
-    commonMatrixStrongAttack, strongReuseOracle, ProbOracleComp.run_bind, ProbOracleComp.run_query,
-    ProbOracleComp.run_sample, ProbOracleComp.run_pure, clampShift_zero, add_zero,
-    ProbComp.eval_uniform]
+  rw [Game.failProbability_le_iff_apply_false_le]
+  simp only [pmf_norm, strongReuseRealGame, Game.withSetup, strongReuseRealExperiment,
+    commonMatrixFuzzyExtractor, commonMatrixStrongAttack, strongReuseOracle,
+    ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_sample,
+    ProbOracleComp.run_pure, clampShift_zero, add_zero, ProbComp.eval_uniform]
   pmf_hoist W
   refine PMF.bind_apply_le_on_support _ fun w _ => ?_
   pmf_hoist (PMF.uniformOfFintype (Fin (k + l) → ZMod q))
   refine PMF.bind_apply_le_on_support _ fun sStar _ =>
     PMF.bind_apply_le_on_support _ fun s₁ _ => ?_
-  have hsub : ∀ A : Matrix (Fin m) (Fin (k + l)) (ZMod q),
-      (A.mulVec sStar + w) - (A.mulVec s₁ + w) = A.mulVec (sStar - s₁) + 0 := fun A => by
+  have hsub (A : Matrix (Fin m) (Fin (k + l)) (ZMod q)) :
+      (A.mulVec sStar + w) - (A.mulVec s₁ + w) = A.mulVec (sStar - s₁) + 0 := by
     rw [add_zero, (commonMatrix_recover_key_of_zero_shift A sStar s₁ w).1]
   simp only [hsub]
-  refine uniform_bind_decode_bind_apply_false_le_of_failProbability_le decode (sStar - s₁) 0 _
-    (fun A => ?_) (hdec (sStar - s₁) 0 (by simp))
-  simp only [(commonMatrix_recover_key_of_zero_shift A sStar s₁ w).2, decide_true]
+  exact uniform_bind_decode_bind_apply_false_le_of_failProbability_le decode (sStar - s₁) 0 _
+    (fun _ => by simp [funext_iff])
+    (hdec (sStar - s₁) 0 (by simp))
 
 /-- In the ideal strong-reusability game against `commonMatrixFuzzyExtractor`, the attack
 `commonMatrixStrongAttack decode` outputs `true` with probability exactly `1 / q ^ k`: the uniform
@@ -667,10 +694,12 @@ theorem strongReuseAdvantage_commonMatrixStrongAttack_ge
     1 - (δ : ℝ) - 1 / (q : ℝ) ^ k ≤
       strongReuseAdvantage (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
         (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode) := by
-  have hfail := failProbability_strongReuseRealGame_commonMatrixStrongAttack_le hdec W t
-  have hsum := Game.succProbability_add_failProbability (strongReuseRealGame
-    (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
-    (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode))
+  set real := strongReuseRealGame (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
+    (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode)
+  have hsum : (Game.succProbability real : ℝ) + (Game.failProbability real : ℝ) = 1 := by
+    exact_mod_cast Game.succProbability_add_failProbability real
+  have hfail : (Game.failProbability real : ℝ) ≤ δ := by
+    exact_mod_cast failProbability_strongReuseRealGame_commonMatrixStrongAttack_le hdec W t
   have hideal : (Game.succProbability (strongReuseIdealGame
       (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
       (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode)) : ℝ) =
@@ -678,17 +707,6 @@ theorem strongReuseAdvantage_commonMatrixStrongAttack_ge
     rw [Game.coe_succProbability, strongReuseIdealGame_commonMatrixStrongAttack_apply_true]
     simp [ENNReal.toReal_inv]
   rw [strongReuseAdvantage, Game.coe_advantage, hideal]
-  have hsumR : (Game.succProbability (strongReuseRealGame
-      (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
-      (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode)) : ℝ) +
-      (Game.failProbability (strongReuseRealGame
-      (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
-      (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode)) : ℝ) =
-      1 := by exact_mod_cast hsum
-  have hfailR : (Game.failProbability (strongReuseRealGame
-      (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
-      (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode)) : ℝ) ≤
-      δ := by exact_mod_cast hfail
   exact le_trans (by linarith) (le_abs_self _)
 
 end CommonMatrix

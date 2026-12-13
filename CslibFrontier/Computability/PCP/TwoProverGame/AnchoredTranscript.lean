@@ -22,6 +22,10 @@ This is the conditional independence used in the proof of
 pp. 14–15. The winning event depends only on the rest of the transcript, so the
 independence survives conditioning on the checked wins.
 
+## Main definitions
+
+* `swapInfo`: exchange the players in the checked questions and noisy messages.
+
 ## Main results
 
 * `map_trial_restTranscriptLaw`: the remaining transcript uses only the selected question pair.
@@ -52,6 +56,17 @@ local notation "Free" => {i : Fin n // i ∉ C}
 local notation "Info" => Revealed (Option X) (Option Y) C
 local notation "Rest" => Shared (Option X) (Option Y) A B C
 local notation "Transcript" => ((Info × (C → A × B)) × (Free → PairQ))
+
+/-- Exchange the players in the checked questions and noisy messages. -/
+@[expose] def swapInfo : Revealed X Y C ≃ Revealed Y X C where
+  toFun t := ⟨Prod.swap ∘ t.questions, Sum.swap ∘ t.halves⟩
+  invFun t := ⟨Prod.swap ∘ t.questions, Sum.swap ∘ t.halves⟩
+  left_inv t := by
+    rcases t with ⟨qs, ms⟩
+    exact congrArg (Revealed.mk qs) (funext fun i => Sum.swap_swap (ms i))
+  right_inv t := by
+    rcases t with ⟨qs, ms⟩
+    exact congrArg (Revealed.mk qs) (funext fun i => Sum.swap_swap (ms i))
 
 /-- Keep the checked questions and answers and the messages at all other unchecked trials. -/
 @[expose] def restTranscript (j : Free) (r : Transcript) : Rest j :=
@@ -180,7 +195,9 @@ the retained information. -/
   (questionsGivenRest G α C j t q).bind (checkedAnswerLaw C S)
 
 omit [Fintype A] [Fintype B] in
-private theorem questionsGivenRest_omit (j : Free) (t : Info) (q : PairQ) :
+/-- Omitting the selected message and setting the selected question pair is equivalent
+to replacing just that coordinate in the product of conditional question laws. -/
+theorem questionsGivenRest_omit (j : Free) (t : Info) (q : PairQ) :
     questionsGivenRest G α C j (omitMessage C j t) q =
       (pi (Function.update (fun i => pairGiven G α C i t) j (PMF.pure q))).map t.combine := by
   have hk : Function.update (fun i => pairGiven G α C i (restoreMessage C j (omitMessage C j t)))
@@ -194,6 +211,46 @@ private theorem questionsGivenRest_omit (j : Free) (t : Info) (q : PairQ) :
   dsimp only
   rw [hk]
   congr 1
+
+/-- Reassemble the checked and free parts of a full question tuple. -/
+@[expose] def appendQuestions {Q : Type*} (checked : C → Q) (free : Free → Q) : Fin n → Q :=
+  (Equiv.piEquivPiSubtypeProd (· ∈ C) fun _ => Q).symm (checked, free)
+
+omit [Fintype X] [Fintype Y] in
+/-- Applying a function to a completed question tuple applies it to both parts. -/
+theorem project_combine {Q : Type*} (f : PairQ → Q) (t : Info) (u : Free → PairQ) :
+    f ∘ t.combine u = appendQuestions C (f ∘ t.questions) (f ∘ u) := by
+  funext i
+  by_cases hi : i ∈ C <;>
+    simp [appendQuestions, Revealed.combine, Equiv.piEquivPiSubtypeProd_symm_apply, hi]
+
+omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
+/-- Projecting a completed question tuple projects the checked questions and each free factor. -/
+theorem map_pi_combine {U : Type*} [Finite U] [Finite PairQ] (f : PairQ → U)
+    (t : Info) (p : Free → PMF PairQ) :
+    ((pi p).map t.combine).map (fun q => f ∘ q) =
+      (pi fun i => (p i).map f).map (appendQuestions C (f ∘ t.questions)) := by
+  have h : (fun q => f ∘ q) ∘ t.combine =
+      appendQuestions C (f ∘ t.questions) ∘ (fun q : Free → PairQ => f ∘ q) :=
+    funext (project_combine C f t)
+  rw [PMF.map_comp, h, ← PMF.map_comp]
+  have hp := pi_map p (fun _ => f)
+  change _ = (pi p).map (fun q => f ∘ q) at hp
+  rw [← hp]
+
+omit [Fintype X] [Fintype Y] [Fintype A] [Fintype B] in
+/-- Projection also commutes with setting the selected coordinate to a fixed question. -/
+theorem map_pi_update_combine {U : Type*} [Finite U] [Finite PairQ] (f : PairQ → U)
+    (t : Info) (p : Free → PMF PairQ) (j : Free) (z : PairQ) :
+    ((pi (Function.update p j (PMF.pure z))).map t.combine).map (fun q => f ∘ q) =
+      (pi (Function.update (fun i => (p i).map f) j (PMF.pure (f z)))).map
+        (appendQuestions C (f ∘ t.questions)) := by
+  rw [map_pi_combine]
+  have hu : (fun i => (Function.update p j (PMF.pure z) i).map f) =
+      Function.update (fun i => (p i).map f) j (PMF.pure (f z)) := by
+    funext i
+    rw [Function.apply_update (fun _ => PMF.map f), PMF.pure_map]
+  rw [hu]
 
 omit [Fintype A] [Fintype B] in
 /-- Each retained message in a supported observation is itself possible under the prior. -/
@@ -221,25 +278,18 @@ theorem map_restKernel_eq_bind (S : RepeatedStrategy) (j : Free) (q : PairQ) :
     have hq : Prod.snd ∘ Function.update u j (Sum.inl none, q) =
         Function.update (Prod.snd ∘ u) j q := by
       funext i
-      by_cases hi : i = j
-      · subst i
-        simp only [Function.comp_apply, Function.update_self]
-      · simp only [Function.comp_apply, Function.update_of_ne hi]
+      by_cases hi : i = j <;> simp [hi, Function.update_of_ne]
     have hcombine :
         (Revealed.mk checked (Prod.fst ∘ Function.update u j (Sum.inl none, q))).combine
           (Prod.snd ∘ Function.update u j (Sum.inl none, q)) =
         (Revealed.mk checked (Prod.fst ∘ u)).combine (Function.update (Prod.snd ∘ u) j q) := by
       rw [hq]
-      unfold Revealed.combine
       rfl
     simp only [completeTranscript, PMF.map_comp, Function.comp_def, restTranscript,
-      Shared.ofRevealed.eq_1, restQuestions, finish, omitMessage]
-    simp only [Function.comp_def] at hcombine
+      Shared.ofRevealed.eq_1, restQuestions, finish, omitMessage] at hcombine ⊢
     rw [hcombine]
-    congr 1
-    funext v
-    congr 2
-    funext i
+    congr 1 with v : 1
+    congr 2 with i : 1
     simp only [Function.update_of_ne i.property]
   calc
     _ = (pi fun _ : C => (G.anchored α).questions).bind (fun checked =>
@@ -293,10 +343,8 @@ private theorem conditionalSnd_filter_forget {U V R : Type*} (prior : PMF U)
   rw [hF]
   have hp : (prior.map forget) (forget x) ≠ 0 := by
     obtain ⟨⟨y, r⟩, hyr, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-    have hJr : (y, r) ∈ J.support := by
-      rw [PMF.support_filter] at hyr
-      exact hyr.2
-    have hmass := (PMF.mem_support_iff _ _).mp hJr
+    rw [PMF.support_filter] at hyr
+    have hmass := (PMF.mem_support_iff _ _).mp hyr.2
     dsimp only [J] at hmass
     rw [bind_map_prodMk_apply] at hmass
     exact ne_of_gt ((pos_iff_ne_zero.mpr (left_ne_zero_of_mul hmass)).trans_le
@@ -311,15 +359,12 @@ private theorem conditionalSnd_filter_forget {U V R : Type*} (prior : PMF U)
   rw [PMF.filter_apply, PMF.filter_apply, ← PMF.toOuterMeasure_apply,
     ← PMF.toOuterMeasure_apply, hmass]
   by_cases hr : r ∈ E
-  · have hr₀ : (x, r) ∈ S₀ := hr
-    have hr₁ : (forget x, r) ∈ S₁ := hr
-    rw [Set.indicator_of_mem hr₀, Set.indicator_of_mem hr₁]
+  · rw [Set.indicator_of_mem (show (x, r) ∈ S₀ from hr),
+      Set.indicator_of_mem (show (forget x, r) ∈ S₁ from hr)]
     dsimp only [J, J']
     rw [bind_map_prodMk_apply, bind_map_prodMk_apply]
     ac_rfl
-  · have hr₀ : (x, r) ∉ S₀ := hr
-    have hr₁ : (forget x, r) ∉ S₁ := hr
-    rw [Set.indicator_of_notMem hr₀, Set.indicator_of_notMem hr₁, zero_mul, mul_zero, mul_zero]
+  · simp [S₀, S₁, Set.indicator_of_notMem, hr]
 
 /-- After conditioning on the checked wins, the remaining transcript given the selected pair
 and its noisy message has the same law as when given the pair alone. -/

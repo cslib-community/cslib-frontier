@@ -12,7 +12,9 @@ public import CslibFrontier.Probability.Collision
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Small-bias distributions and the XOR lemma
@@ -106,17 +108,14 @@ theorem bias_eq_one_sub_two_mul (X : PMF (ι → Bool)) (S : Finset ι) :
   congr!
 
 /-- A bias lies in `[-1, 1]`. -/
-theorem abs_bias_le_one (X : PMF (ι → Bool)) (S : Finset ι) : |bias X S| ≤ 1 := by
-  rw [bias, ← sum_toReal X]
-  refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun x _ => ?_)
-  rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, chi_eq_signVal_parityOn]
-  cases parityOn S x <;> simp
+theorem abs_bias_le_one (X : PMF (ι → Bool)) (S : Finset ι) : |bias X S| ≤ 1 :=
+  abs_sum_toReal_mul_le_of_support X fun x _ => by
+    rw [chi_eq_signVal_parityOn]; cases parityOn S x <;> simp
 
 /-- A point mass has the bias of its point: the value of the character there. -/
 @[simp]
-theorem bias_pure (x : ι → Bool) (S : Finset ι) : bias (PMF.pure x) S = chi ℝ S x := by
-  rw [bias, sum_eq_single x (fun y _ hy => by simp [PMF.pure_apply, hy]) (by simp)]
-  simp
+theorem bias_pure (x : ι → Bool) (S : Finset ι) : bias (PMF.pure x) S = chi ℝ S x :=
+  sum_pure_toReal_mul (mem_univ x) (chi ℝ S)
 
 /-- The bias of the image of a distribution is the expectation of the character of the image. -/
 theorem bias_map {α : Type*} [Fintype α] (X : PMF α) (g : α → ι → Bool) (S : Finset ι) :
@@ -126,9 +125,8 @@ theorem bias_map {α : Type*} [Fintype α] (X : PMF α) (g : α → ι → Bool)
 /-- The bias of a sample space `g`, with a uniformly random seed, is the average of the character
 over the seeds. -/
 theorem bias_uniformOfFintype_map {σ : Type*} [Fintype σ] [Nonempty σ] (g : σ → ι → Bool)
-    (S : Finset ι) : bias ((PMF.uniformOfFintype σ).map g) S = 𝔼 s, chi ℝ S (g s) := by
-  rw [bias_map, Fintype.expect_eq_sum_div_card, sum_div]
-  simp [div_eq_inv_mul]
+    (S : Finset ι) : bias ((PMF.uniformOfFintype σ).map g) S = 𝔼 s, chi ℝ S (g s) :=
+  Probability.PMF.sum_uniformOfFintype_map_mul g (chi ℝ S)
 
 /-- The uniform distribution has bias zero at every nonempty set. -/
 theorem bias_uniformOfFintype (S : Finset ι) :
@@ -140,19 +138,12 @@ theorem bias_uniformOfFintype (S : Finset ι) :
 collision probability. -/
 theorem sum_bias_sq (X : PMF (ι → Bool)) :
     ∑ S, bias X S ^ 2 = 2 ^ Fintype.card ι * collisionProbability X := by
-  have h (S : Finset ι) : bias X S ^ 2 =
-      ∑ x, ∑ y, (X x).toReal * (X y).toReal * (chi ℝ S x * chi ℝ S y) := by
-    rw [bias, sq, sum_mul_sum]
-    exact sum_congr rfl fun x _ => sum_congr rfl fun y _ => by ring
   calc ∑ S, bias X S ^ 2
       = ∑ x, ∑ y, (X x).toReal * (X y).toReal * ∑ S, chi ℝ S x * chi ℝ S y := by
-        simp only [h, mul_sum]
-        rw [sum_comm]
-        exact sum_congr rfl fun x _ => sum_comm
+        sum_ring [bias, sq]
     _ = 2 ^ Fintype.card ι * collisionProbability X := by
-        simp only [sum_chi_mul_chi, mul_ite, mul_zero, sum_ite_eq, mem_univ, ite_true,
-          collisionProbability_eq_sum, mul_sum]
-        exact sum_congr rfl fun x _ => by ring
+        sum_ring [sum_chi_mul_chi, mul_ite, mul_zero, sum_ite_eq, mem_univ, ite_true,
+          collisionProbability_eq_sum]
 
 omit [DecidableEq ι] in
 /-- The cube on `n` coordinates has `2 ^ n - 1` nonempty sets of coordinates, the sets that carry

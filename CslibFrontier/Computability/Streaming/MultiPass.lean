@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Communication.Randomized
 public import CslibFrontier.Computability.Streaming.Basic
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 
 /-!
 # Multi-pass streaming algorithms give protocols
@@ -165,12 +165,10 @@ variable {σ α β : Type*} (A : Algorithm σ α β)
 /-- In one pass, `A.toMultiPass` reaches the states that `A` reaches. -/
 theorem reachable_toMultiPass (m : ℕ) : A.toMultiPass.reachable 1 m = A.reachable m := by
   ext q
-  constructor
-  · rintro ⟨s, hs, k, hk, t, ht, rfl⟩
-    obtain rfl : k = 0 := by omega
-    exact ⟨t, ht.length_le.trans hs, rfl⟩
-  · rintro ⟨s, hs, rfl⟩
-    exact ⟨s, hs, 0, one_pos, s, List.prefix_rfl, rfl⟩
+  refine ⟨?_, fun ⟨s, hs, hq⟩ => ⟨s, hs, 0, one_pos, s, List.prefix_rfl, hq⟩⟩
+  rintro ⟨s, hs, k, hk, t, ht, rfl⟩
+  obtain rfl : k = 0 := by omega
+  exact ⟨t, ht.length_le.trans hs, rfl⟩
 
 /-- `A.toMultiPass` uses `b` bits of memory in one pass exactly when `A` does. -/
 theorem spaceLE_toMultiPass_iff {m b : ℕ} : A.toMultiPass.SpaceLE 1 m b ↔ A.SpaceLE m b := by
@@ -272,9 +270,9 @@ theorem ecomplexityFun_le_of_spaceLE {p m b : ℕ} (hp : 0 < p) (hA : A.SpaceLE 
     (f : X → Y → Bool) (hf : ∀ x y, d (A.run p (u x ++ v y)) = f x y) :
     Protocol.ecomplexityFun f ≤ (2 * p - 1) * b + 1 := by
   obtain ⟨enc, henc⟩ := hA
-  have := Protocol.ecomplexityFun_le_depth (p := A.toProtocol p m b enc u v d)
-    (funext₂ fun x y => (A.run_toProtocol hp henc u v d (hm x y)).trans (hf x y))
-  exact this.trans (by exact_mod_cast A.depth_toProtocol_le hp m b enc u v d)
+  exact (Protocol.ecomplexityFun_le_depth (p := A.toProtocol p m b enc u v d)
+    (funext₂ fun x y => (A.run_toProtocol hp henc u v d (hm x y)).trans (hf x y))).trans
+    (by exact_mod_cast A.depth_toProtocol_le hp m b enc u v d)
 
 /-! ### Randomized multi-pass algorithms -/
 
@@ -289,6 +287,35 @@ of length at most `m`. -/
 @[expose] def Randomized.SpaceLE (μ : Randomized σ α β) (p m b : ℕ) : Prop :=
   ∀ A ∈ μ.support, A.SpaceLE p m b
 
+/-- The probability that the multi-pass algorithm drawn from `μ` gives an answer after `p` passes
+on the stream `s` that is not related to `s` by `R`. -/
+@[expose] noncomputable def Randomized.errorProb (μ : Randomized σ α β) (p : ℕ)
+    (R : List α → β → Prop) (s : List α) : ℝ :=
+  (μ.toOuterMeasure {A | ¬R s (A.run p s)}).toReal
+
+/-- `μ` answers `R` after `p` passes with error at most `ε` on streams of length at most `m`. -/
+@[expose] def Randomized.Solves (μ : Randomized σ α β) (p : ℕ) (ε : ℝ)
+    (R : List α → β → Prop) (m : ℕ) : Prop :=
+  ∀ s : List α, s.length ≤ m → μ.errorProb p R s ≤ ε
+
+/-- Pushing a one-pass randomized algorithm through `Algorithm.toMultiPass` preserves its space
+bound for `1` pass. -/
+theorem Randomized.spaceLE_map_toMultiPass {μ : Streaming.Randomized σ α β} {m b : ℕ}
+    (hμ : μ.SpaceLE m b) : Randomized.SpaceLE (μ.map Algorithm.toMultiPass) 1 m b := by
+  intro B hB
+  obtain ⟨A, hA, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hB
+  exact A.spaceLE_toMultiPass_iff.2 (hμ A hA)
+
+/-- Pushing a one-pass randomized algorithm through `Algorithm.toMultiPass` preserves its `Solves`
+guarantee for `1` pass. -/
+theorem Randomized.solves_map_toMultiPass {μ : Streaming.Randomized σ α β} {ε : ℝ}
+    {R : List α → β → Prop} {m : ℕ} (hμ : μ.Solves ε R m) :
+    Randomized.Solves (μ.map Algorithm.toMultiPass) 1 ε R m := by
+  intro s hs
+  unfold Randomized.errorProb
+  rw [PMF.toOuterMeasure_map_apply]
+  exact hμ s hs
+
 /-- **Multi-pass streaming space bounds communication** (public coins): if, for $p \ge 1$, a
 randomized `p`-pass streaming algorithm `μ` whose algorithms use at most `b` bits of memory on
 streams of length at most `m` decides `f x y` with error `ε` from its answer on `u x ++ v y`, which
@@ -301,21 +328,16 @@ theorem Randomized.ecomplexityFun_le_of_spaceLE (μ : Randomized σ α β) {p m 
   classical
   let P : MultiPass σ α β → Protocol X Y Bool := fun A =>
     if h : A.SpaceLE p m b then A.toProtocol p m b h.choose u v d else Protocol.output false
-  refine (PublicCoin.ecomplexity_le_depth (μ := μ.map P) fun x _ y _ => ?_).trans ?_
-  · refine le_trans ?_ (hf x y)
-    unfold PublicCoin.errorProb
-    rw [PMF.toOuterMeasure_map_apply]
-    refine ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
-      (PMF.toOuterMeasure_mono _ ?_)
-    rintro A ⟨hA, hsupp⟩
-    have hs := hμ A hsupp
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, P, dite_eq_left hs] at hA ⊢
-    rwa [A.run_toProtocol hp hs.choose_spec u v d (hm x y), eq_comm] at hA
-  · refine PublicCoin.depth_le_iff.2 fun q hq => ?_
-    rw [PMF.support_map] at hq
-    obtain ⟨A, hA, rfl⟩ := hq
-    simp only [P, dite_eq_left (hμ A hA)]
-    exact_mod_cast A.depth_toProtocol_le hp m b _ u v d
+  refine (PublicCoin.ecomplexity_le_depth (μ := μ.map P) fun x _ y _ => ?_).trans
+    (Probability.PMF.maxCost_map_le_of_le Protocol.depth P μ fun A hA => by
+      simp only [P, dite_eq_left (hμ A hA)]
+      exact A.depth_toProtocol_le hp m b _ u v d)
+  rw [PublicCoin.errorProb, Probability.PMF.errorProb, PMF.toOuterMeasure_map_apply]
+  refine (Probability.PMF.toOuterMeasure_toReal_mono_on_support _ fun A hsupp hA => ?_).trans
+    (hf x y)
+  have hs := hμ A hsupp
+  simp only [Set.mem_preimage, Set.mem_ofPred_eq, P, dite_eq_left hs] at hA ⊢
+  rwa [A.run_toProtocol hp hs.choose_spec u v d (hm x y), eq_comm] at hA
 
 end MultiPass
 

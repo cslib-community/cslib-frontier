@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Moore
 public import Mathlib.RingTheory.Trace.Defs
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Foundations.FieldTheory.Finite.ReducedMonomial
-import Mathlib.Algebra.CharP.Lemmas
-import Mathlib.FieldTheory.Finite.Polynomial
 import Mathlib.FieldTheory.Finite.Trace
-import Mathlib.LinearAlgebra.Matrix.Block
 
 /-!
 # Products of Moore determinants of independent subspaces
@@ -47,7 +45,7 @@ and a reduced polynomial with a nonzero coefficient is a nonzero function
 * [E. Ben-Sasson, S. Kopparty, *Affine dispersers from subspace polynomials*][BenSassonKopparty2012]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.AffineDisperser
 
@@ -89,7 +87,7 @@ private theorem kills_of_eq_add (hp : CoeffPattern n d a) (hkd : k < d) {τ : Fi
     push_cast
     ring
   rw [this]
-  exact coeffPattern_neg_eq_zero hp (by omega) (by have := m.2; omega)
+  exact coeffPattern_neg_eq_zero hp (by omega) (by have := m.isLt; omega)
 
 /-- The choice `(b, n - d + 1, …, n - d + k - 1)` [BenSassonKopparty2012, Claim 6.2, first
 case]. -/
@@ -102,8 +100,7 @@ private theorem exists_tau_one (hp : CoeffPattern n d a) (hk : 2 ≤ k) (hkd : k
   refine ⟨fun l => if (l : ℕ) = 0 then (b : ZMod n) else ((n - d + l : ℕ) : ZMod n),
     ⟨fun l => ?_, fun l m hml => ?_⟩, fun c hc1 hc => ?_, fun ρ hρ1 hρn => ?_⟩
   · by_cases hl : (l : ℕ) = 0
-    · simp only [hl, ↓reduceIte, Nat.cast_zero, sub_zero]
-      exact hb
+    · simpa only [hl, ↓reduceIte, Nat.cast_zero, sub_zero] using hb
     · simp only [hl, ↓reduceIte]
       rw [← Nat.cast_sub (by omega), show n - d + l - l = n - d by omega]
       exact hp.lead
@@ -111,7 +108,7 @@ private theorem exists_tau_one (hp : CoeffPattern n d a) (hk : 2 ≤ k) (hkd : k
     have hl : (l : ℕ) ≠ 0 := by omega
     simp only [hl, ↓reduceIte]
     rw [← Nat.cast_sub (by omega), show n - d + l - m = n - d + (l - m) by omega]
-    exact hp.canonical _ (by omega) (by have := l.2; omega)
+    exact hp.canonical _ (by omega) (by have := l.isLt; omega)
   · refine kills_of_eq_add hp hkd ⟨0, by omega⟩ hc1 hc ?_
     simp
   · refine kills_of_eq_add hp hkd ⟨min (k - 1) (ρ - (n - d) - 1), by omega⟩
@@ -132,29 +129,21 @@ private theorem exists_tau_window (hp : CoeffPattern n d a) (hk : 2 ≤ k) (hkd 
   by_cases hℓ0 : a ℓ ≠ 0
   · obtain ⟨τ, hτ, hkill, -⟩ := exists_tau_one hp hk hkd hℓ0
     refine ⟨τ, hτ, fun ρ hρ1 hρ2 => ?_⟩
-    have := hkill (ρ - ℓ) (by omega) (by omega)
-    rwa [show ℓ + (ρ - ℓ) = ρ by omega] at this
+    simpa only [show ℓ + (ρ - ℓ) = ρ by omega] using hkill (ρ - ℓ) (by omega) (by omega)
   push Not at hℓ0
   have hℓlt : ℓ < n - d := lt_of_le_of_ne hℓ fun h => hp.lead (h ▸ hℓ0)
   -- `jh`: the last nonzero coefficient below `ℓ`
-  set jh := Nat.findGreatest (fun j => a (j : ZMod n) ≠ 0) ℓ with hjh
-  have hjh_ne : a jh ≠ 0 :=
-    Nat.findGreatest_spec (P := fun j => a (j : ZMod n) ≠ 0) (Nat.zero_le ℓ)
+  obtain ⟨jh, -, hjh_le, hjh_ne, hjh_max⟩ :=
+    Nat.exists_greatest_between (P := fun j => a (j : ZMod n) ≠ 0) (Nat.zero_le ℓ)
       (by simpa using hp.zero_ne)
-  have hjh_lt : jh < ℓ := lt_of_le_of_ne (Nat.findGreatest_le ℓ) fun h => hjh_ne (h ▸ hℓ0)
-  have hjh_max : ∀ j, jh < j → j ≤ ℓ → a j = 0 := fun j h1 h2 => by
-    by_contra h
-    exact absurd (Nat.le_findGreatest h2 h) (not_le.2 h1)
+  have hjh_lt : jh < ℓ := lt_of_le_of_ne hjh_le fun h => hjh_ne (h ▸ hℓ0)
   -- `js`: the first nonzero coefficient above `ℓ`
-  have hex : ∃ j, ℓ < j ∧ a (j : ZMod n) ≠ 0 := ⟨n - d, hℓlt, hp.lead⟩
-  set js := Nat.find hex with hjs
-  have hjs_spec : ℓ < js ∧ a js ≠ 0 := Nat.find_spec hex
-  have hjs_le : js ≤ n - d := Nat.find_min' hex ⟨hℓlt, hp.lead⟩
-  have hgap : ∀ j, jh < j → j < js → a j = 0 := fun j h1 h2 => by
-    rcases le_or_gt j ℓ with h | h
-    · exact hjh_max j h1 h
-    · by_contra hne
-      exact Nat.find_min hex h2 ⟨h, hne⟩
+  obtain ⟨js, hjs_gt, hjs_le, hjs_ne, hjs_min⟩ :=
+    Nat.exists_least_between (P := fun j => a (j : ZMod n) ≠ 0) hℓlt hp.lead
+  have hjs_spec : ℓ < js ∧ a js ≠ 0 := ⟨hjs_gt, hjs_ne⟩
+  have hgap : ∀ j, jh < j → j < js → a j = 0 := fun j h1 h2 =>
+    (le_or_gt j ℓ).elim (fun h => not_not.mp (hjh_max j h1 h))
+      fun h => not_not.mp (hjs_min j h h2)
   -- the gap is shorter than `d - 1` [BenSassonKopparty2012, Lemma 3.10]
   have hjs_bound : js ≤ jh + d - 1 := by
     obtain ⟨c, hc, hne⟩ := hp.gap (jh + 1) (by omega) (by omega)
@@ -165,8 +154,7 @@ private theorem exists_tau_window (hp : CoeffPattern n d a) (hk : 2 ≤ k) (hkd 
       else if (l : ℕ) ≤ s then ((jh + l : ℕ) : ZMod n) else ((n - d + l : ℕ) : ZMod n),
     ⟨fun l => ?_, fun l m hml => ?_⟩, fun ρ hρ1 hρ2 => ?_⟩
   · by_cases hl0 : (l : ℕ) = 0
-    · simp only [hl0, ↓reduceIte, Nat.cast_zero, sub_zero]
-      exact hjs_spec.2
+    · simpa only [hl0, ↓reduceIte, Nat.cast_zero, sub_zero] using hjs_spec.2
     · by_cases hls : (l : ℕ) ≤ s
       · simp only [hl0, hls, ↓reduceIte]
         rw [← Nat.cast_sub (by omega), show jh + l - l = jh by omega]
@@ -182,7 +170,7 @@ private theorem exists_tau_window (hp : CoeffPattern n d a) (hk : 2 ≤ k) (hkd 
       exact hgap _ (by omega) (by omega)
     · simp only [hl0, hls, ↓reduceIte]
       rw [← Nat.cast_sub (by omega), show n - d + l - m = n - d + (l - m) by omega]
-      exact hp.canonical _ (by omega) (by have := l.2; omega)
+      exact hp.canonical _ (by omega) (by have := l.isLt; omega)
   · by_cases hρs : ρ ≤ jh + s + (d - k)
     · -- a row placed in the gap
       refine kills_of_eq_add hp hkd ⟨min s (ρ - jh - 1), by omega⟩
@@ -217,7 +205,7 @@ private theorem exists_tau {ι : Type*} [Fintype ι] (a : ι → ZMod n → F) (
   have hℓT : ℓ T = ∑ i, δ i := by
     simp only [ℓ]
     rw [← Fin.sum_univ_eq_sum_range δ' T]
-    have : ∀ q : Fin T, δ' q = if e q ≠ i₁ then δ (e q) else 0 := fun q => by simp [δ', q.2]
+    have : ∀ q : Fin T, δ' q = if e q ≠ i₁ then δ (e q) else 0 := fun q => by simp [δ', q.isLt]
     simp_rw [this]
     rw [Equiv.sum_comp e (fun i => if i ≠ i₁ then δ i else 0), ← Finset.sum_filter,
       Finset.filter_ne', Finset.add_sum_erase _ _ (Finset.mem_univ i₁)]
@@ -232,8 +220,7 @@ private theorem exists_tau {ι : Type*} [Fintype ι] (a : ι → ZMod n → F) (
       obtain ⟨τ, hτ, h1, h2⟩ := exists_tau_one (hp i) (hk i) (hkd i) h0
       refine ⟨τ, hτ, fun _ ρ hρ1 hρn hρ => ?_, fun h => absurd rfl h⟩
       rcases hρ with hρ | hρ
-      · have := h1 ρ hρ1 hρ
-        rwa [zero_add] at this
+      · simpa only [zero_add] using h1 ρ hρ1 hρ
       · exact h2 ρ hρ hρn
     · by_cases hℓ : ℓ (e.symm i) ≤ n - d i₁
       · obtain ⟨τ, hτ, hkill⟩ := exists_tau_window (hp i) (hk i) (hkd i)
@@ -252,32 +239,21 @@ private theorem exists_tau {ι : Type*} [Fintype ι] (a : ι → ZMod n → F) (
   push Not at hr
   obtain ⟨hrδ, hrd⟩ := hr
   have hdn := (hp i₁).le
-  have hex : ∃ p, ρ.val ≤ ℓ (p + 1) := ⟨T, by rw [hℓsucc, hℓT]; simp only [δ] at hsum ⊢; omega⟩
-  set p := Nat.find hex
-  have hp1 : ρ.val ≤ ℓ (p + 1) := Nat.find_spec hex
-  have hp0 : ℓ p < ρ.val := by
-    rcases Nat.eq_zero_or_pos p with h | h
-    · rw [h]
-      simp only [ℓ, Finset.range_zero, Finset.sum_empty, add_zero]
-      exact hrδ
-    · have := Nat.find_min hex (show p - 1 < p by omega)
-      rw [show p - 1 + 1 = p by omega] at this
-      omega
+  obtain ⟨p, -, -, hp0, hp1⟩ := Nat.exists_not_and_succ (P := fun p => ρ.val ≤ ℓ p)
+    (Nat.zero_le (T + 1)) (by simpa [ℓ] using Nat.not_le_of_gt hrδ)
+    (by
+      rw [hℓsucc, hℓT]
+      simp only [δ] at hsum ⊢
+      omega)
   have hδ' : 0 < δ' p := by
     rw [hℓsucc] at hp1
     omega
-  have hpT : p < T := by
-    by_contra h
-    simp [δ', h] at hδ'
-  have hi : e ⟨p, hpT⟩ ≠ i₁ := by
-    intro h
-    simp [δ', hpT, h] at hδ'
+  have hpT : p < T := by by_contra h; simp [δ', h] at hδ'
+  have hi : e ⟨p, hpT⟩ ≠ i₁ := fun h => by simp [δ', hpT, h] at hδ'
   have hδ'i : δ' p = δ (e ⟨p, hpT⟩) := by simp [δ', hpT, hi]
   have hsymm : ((e.symm (e ⟨p, hpT⟩) : Fin T) : ℕ) = p := by rw [e.symm_apply_apply]
   refine ⟨e ⟨p, hpT⟩, hτw _ hi (by rw [hsymm]; omega) ρ.val (by rw [hsymm]; omega) ?_⟩
-  rw [hsymm]
-  rw [hℓsucc, hδ'i] at hp1
-  exact hp1
+  rwa [hsymm, ← hδ'i, ← hℓsucc]
 
 omit [NeZero n] in
 private theorem permanent_eq_zero_of_kills {τ : Fin k → ZMod n} {ρ : ZMod n} (h : Kills a τ ρ) :
@@ -394,11 +370,8 @@ theorem exists_trace_mul_prod_det_mooreMatrix_ne_zero {ι : Type*} [Fintype ι] 
     exact mul_ne_zero hμ
       (Finset.prod_ne_zero_iff.2 fun i _ => permanent_ne_zero_of_isTriangular (hτ i))
   · intro ρ hρ hρ0
-    have hρ' : (ρ : ZMod n) ≠ 0 := by
-      intro h
-      have := congrArg ZMod.val h
-      rw [ZMod.val_cast_of_lt (Finset.mem_range.1 hρ), ZMod.val_zero] at this
-      exact hρ0 this
+    have hρ' : (ρ : ZMod n) ≠ 0 := fun h =>
+      hρ0 (Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff ρ n).1 h) (Finset.mem_range.1 hρ))
     obtain ⟨i, hi⟩ := hkill _ hρ'
     refine mul_eq_zero_of_right _ (Finset.prod_eq_zero (Finset.mem_univ i) ?_)
     rw [show P i (fun l => τ i l - (ρ : ZMod n)) = 0 from permanent_eq_zero_of_kills hi]

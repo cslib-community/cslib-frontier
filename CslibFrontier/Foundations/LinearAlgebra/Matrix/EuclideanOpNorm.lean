@@ -11,9 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.Analysis.InnerProductSpace.LinearMap
 import Mathlib.Analysis.Real.Sqrt
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Euclidean operator-norm bounds for real matrices
@@ -43,6 +42,8 @@ Bilinear operator-norm characterization, Schur's test, and entry bounds for the 
   rectangle-sum bounds for arbitrary finite rectangular matrices.
 * `Matrix.abs_entry_le_norm_toEuclideanCLM`: every entry magnitude is at most
   `‖Matrix.toEuclideanCLM (𝕜 := ℝ) A‖`.
+* `Matrix.opNorm_toEuclideanCLM_mask_le`: masking rows and columns of a matrix by predicates
+  does not increase its Euclidean operator norm.
 -/
 
 public section
@@ -69,23 +70,18 @@ open Finset
 
 theorem norm_absVec_le {κ : Type*} [Fintype κ] {u : EuclideanSpace ℝ κ} (hu : ‖u‖ ≤ 1) :
     ‖absVec u‖ ≤ 1 := by
-  rw [EuclideanSpace.norm_le_one_iff_sum_sq_le_one]
-  simp only [absVec_apply, sq_abs]
-  exact (EuclideanSpace.norm_le_one_iff_sum_sq_le_one u).1 hu
+  rw [EuclideanSpace.norm_le_one_iff_sum_sq_le_one] at hu ⊢
+  simpa only [absVec_apply, sq_abs] using hu
 
 theorem inner_toEuclideanCLM_le_absVec {κ : Type*} [Fintype κ] [DecidableEq κ]
     {Γ : Matrix κ κ ℝ} (hnonneg : ∀ x y, 0 ≤ Γ x y) (u v : EuclideanSpace ℝ κ) :
     inner ℝ u (Matrix.toEuclideanCLM (𝕜 := ℝ) Γ v) ≤
       inner ℝ (absVec u) (Matrix.toEuclideanCLM (𝕜 := ℝ) Γ (absVec v)) := by
-  rw [Matrix.inner_toEuclideanCLM, Matrix.inner_toEuclideanCLM]
-  simp only [dotProduct, Matrix.mulVec, mul_sum, absVec_apply]
+  simp only [Matrix.inner_toEuclideanCLM, dotProduct, Matrix.mulVec, mul_sum, absVec_apply]
   refine sum_le_sum fun x _ => sum_le_sum fun y _ => ?_
-  have heq : u.ofLp x * (Γ x y * v.ofLp y) = Γ x y * (u.ofLp x * v.ofLp y) := by ring
-  have heqPos : |u.ofLp x| * (Γ x y * |v.ofLp y|) = Γ x y * (|u.ofLp x| * |v.ofLp y|) := by ring
-  rw [heq, heqPos]
-  refine mul_le_mul_of_nonneg_left ?_ (hnonneg x y)
-  rw [← abs_mul]
-  exact le_abs_self _
+  calc u.ofLp x * (Γ x y * v.ofLp y) = Γ x y * (u.ofLp x * v.ofLp y) := by ring
+    _ ≤ Γ x y * |u.ofLp x * v.ofLp y| := mul_le_mul_of_nonneg_left (le_abs_self _) (hnonneg x y)
+    _ = |u.ofLp x| * (Γ x y * |v.ofLp y|) := by rw [abs_mul]; ring
 
 /-- Operator norm bound from bilinear evaluations on vectors of norm at most `1`. -/
 theorem opNorm_toEuclideanCLM_le_of_inner {κ : Type*} [Fintype κ] [DecidableEq κ]
@@ -114,10 +110,7 @@ private theorem sum_abs_mul_sq_le_of_row_le {κ : Type*} [Fintype κ]
   rw [Fintype.sum_prod_type]
   calc ∑ x, ∑ y, (√(|A x y|) * |u.ofLp x|) ^ 2
       = ∑ x, u.ofLp x ^ 2 * ∑ y, |A x y| := by
-          refine sum_congr rfl fun x _ => ?_
-          rw [mul_sum]
-          refine sum_congr rfl fun y _ => ?_
-          rw [mul_pow, Real.sq_sqrt (abs_nonneg _), sq_abs, mul_comm]
+          sum_ring [mul_pow, Real.sq_sqrt (abs_nonneg _), sq_abs]
     _ ≤ ∑ x, u.ofLp x ^ 2 * R :=
           sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hrow x) (sq_nonneg _)
     _ = (∑ x, u.ofLp x ^ 2) * R := (sum_mul _ _ _).symm
@@ -143,12 +136,11 @@ theorem opNorm_toEuclideanCLM_le_sqrt {κ : Type*} [Fintype κ] [DecidableEq κ]
     (fun p => √(|A p.1 p.2|) * |u.ofLp p.1|) (fun p => √(|A p.1 p.2|) * |v.ofLp p.2|)
   have hterm : (∑ x, ∑ y, |A x y| * (|u.ofLp x| * |v.ofLp y|)) =
       ∑ p : κ × κ, (√(|A p.1 p.2|) * |u.ofLp p.1|) * (√(|A p.1 p.2|) * |v.ofLp p.2|) := by
-    rw [Fintype.sum_prod_type]
-    refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-    calc |A x y| * (|u.ofLp x| * |v.ofLp y|)
-        = (√(|A x y|) * √(|A x y|)) * (|u.ofLp x| * |v.ofLp y|) := by
-            rw [Real.mul_self_sqrt (abs_nonneg _)]
-      _ = (√(|A x y|) * |u.ofLp x|) * (√(|A x y|) * |v.ofLp y|) := by ring
+    have hsqrt (x y : κ) :
+        (√(|A x y|) * |u.ofLp x|) * (√(|A x y|) * |v.ofLp y|) =
+          |A x y| * (|u.ofLp x| * |v.ofLp y|) := by
+      rw [mul_mul_mul_comm, Real.mul_self_sqrt (abs_nonneg _)]
+    sum_ring [Fintype.sum_prod_type, hsqrt]
   have hlhs : ∑ p : κ × κ, (√(|A p.1 p.2|) * |u.ofLp p.1|) ^ 2 ≤ R :=
     sum_abs_mul_sq_le_of_row_le A hR hrow hu
   have hrhs : ∑ p : κ × κ, (√(|A p.1 p.2|) * |v.ofLp p.2|) ^ 2 ≤ C := by
@@ -170,15 +162,33 @@ theorem opNorm_toEuclideanCLM_le_sqrt {κ : Type*} [Fintype κ] [DecidableEq κ]
 theorem abs_entry_le_norm_toEuclideanCLM {κ : Type*} [Fintype κ] [DecidableEq κ]
     (A : Matrix κ κ ℝ) (x y : κ) :
     |A x y| ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) A‖ := by
-  set ex : EuclideanSpace ℝ κ := EuclideanSpace.single x 1
-  set ey : EuclideanSpace ℝ κ := EuclideanSpace.single y 1
-  have hex : ‖ex‖ = 1 := by simp [ex, PiLp.norm_single]
-  have hey : ‖ey‖ = 1 := by simp [ey, PiLp.norm_single]
-  have hxy : inner ℝ ex (Matrix.toEuclideanCLM (𝕜 := ℝ) A ey) = A x y := by
-    rw [Matrix.inner_toEuclideanCLM]
-    simp [ex, ey, dotProduct, Matrix.mulVec]
-  rw [← hxy]
-  exact abs_inner_toEuclideanCLM_le_opNorm A hex.le hey.le
+  have h := abs_inner_toEuclideanCLM_le_opNorm A (u := EuclideanSpace.single x 1)
+    (v := EuclideanSpace.single y 1) (by simp [PiLp.norm_single]) (by simp [PiLp.norm_single])
+  simpa [Matrix.inner_toEuclideanCLM, dotProduct, Matrix.mulVec] using h
+
+/-- Row-column masking does not increase the Euclidean operator norm of a real matrix. -/
+theorem opNorm_toEuclideanCLM_mask_le {κ : Type*} [Fintype κ] [DecidableEq κ]
+    (p q : κ → Prop) [DecidablePred p] [DecidablePred q] (A : Matrix κ κ ℝ) :
+    ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (Matrix.of fun x y => if p x ∧ q y then A x y else 0)‖ ≤
+      ‖Matrix.toEuclideanCLM (𝕜 := ℝ) A‖ := by
+  refine opNorm_toEuclideanCLM_le_of_inner _ (norm_nonneg _) fun u v hu hv => ?_
+  let u' : EuclideanSpace ℝ κ := WithLp.toLp 2 fun x => if p x then u.ofLp x else 0
+  let v' : EuclideanSpace ℝ κ := WithLp.toLp 2 fun y => if q y then v.ofLp y else 0
+  have hu' : ‖u'‖ ≤ 1 := by
+    rw [EuclideanSpace.norm_le_one_iff_sum_sq_le_one] at hu ⊢
+    exact (Finset.sum_le_sum fun x _ => by by_cases hx : p x <;> simp [u', hx, sq_nonneg]).trans hu
+  have hv' : ‖v'‖ ≤ 1 := by
+    rw [EuclideanSpace.norm_le_one_iff_sum_sq_le_one] at hv ⊢
+    exact (Finset.sum_le_sum fun y _ => by by_cases hy : q y <;> simp [v', hy, sq_nonneg]).trans hv
+  have heq : inner ℝ u (Matrix.toEuclideanCLM (𝕜 := ℝ)
+        (Matrix.of fun x y => if p x ∧ q y then A x y else 0) v) =
+      inner ℝ u' (Matrix.toEuclideanCLM (𝕜 := ℝ) A v') := by
+    simp only [Matrix.inner_toEuclideanCLM, dotProduct, Matrix.mulVec, Matrix.of_apply, mul_sum,
+      u', v']
+    exact Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => by
+      by_cases hx : p x <;> by_cases hy : q y <;> simp [hx, hy]
+  rw [heq]
+  exact (le_abs_self _).trans (abs_inner_toEuclideanCLM_le_opNorm A hu' hv')
 
 /-- Cauchy–Schwarz for a finite real matrix bilinear form. Extracted from Samuel Schlesinger's
 Forster proof, and shared by the operator-norm and Hadamard-matrix bounds. -/

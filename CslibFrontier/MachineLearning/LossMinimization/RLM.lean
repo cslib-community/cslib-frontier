@@ -111,10 +111,9 @@ the regularizer are continuous on `K`, some rule minimizes the regularized empir
 theorem exists_isRLM {ℓ : E → Z → ℝ} {R : E → ℝ} {K : Set E} (hK : IsCompact K)
     (hne : K.Nonempty) (hℓ : ∀ z, ContinuousOn (fun w => ℓ w z) K) (hR : ContinuousOn R K)
     (m : ℕ) : ∃ A : (Fin m → Z) → E, IsRLM ℓ R K A := by
-  have h : ∀ S : Fin m → Z, ∃ w ∈ K, IsMinOn (fun w => empiricalRisk ℓ S w + R w) K w :=
-    fun S => hK.exists_isMinOn hne ((continuousOn_empiricalRisk fun i => hℓ (S i)).add hR)
-  choose A hAK hAmin using h
-  exact ⟨A, ⟨hAK, hAmin⟩⟩
+  choose A hAK hAmin using fun S : Fin m → Z =>
+    hK.exists_isMinOn hne ((continuousOn_empiricalRisk fun i => hℓ (S i)).add hR)
+  exact ⟨A, hAK, hAmin⟩
 
 end Existence
 
@@ -152,18 +151,12 @@ theorem exists_isRLM_tikhonov [ProperSpace E] {ℓ : E → Z → ℝ} {K : Set E
     have hev : ∀ᶠ w in cocompact E ⊓ Filter.principal K, f w₀ ≤ f w := by
       rw [eventually_inf_principal]
       filter_upwards [tendsto_norm_cocompact_atTop.eventually_ge_atTop ρ₀] with w hw hwK
-      have h1 : 1 ≤ ‖w‖ := by
-        have := div_nonneg (abs_nonneg (f w₀ - min c 0)) hr.le
-        linarith
-      have h2 : |f w₀ - min c 0| ≤ r * ‖w‖ := by
-        have : |f w₀ - min c 0| / r ≤ ‖w‖ := by linarith
-        rwa [div_le_iff₀ hr, mul_comm] at this
+      have h1 : 1 ≤ ‖w‖ := by linarith [div_nonneg (abs_nonneg (f w₀ - min c 0)) hr.le]
+      have h2 : |f w₀ - min c 0| ≤ r * ‖w‖ :=
+        (div_le_iff₀ hr).mp (by linarith) |>.trans_eq (mul_comm _ _)
       have h3 : r * ‖w‖ ≤ r * ‖w‖ ^ 2 :=
-        calc r * ‖w‖ = r * ‖w‖ * 1 := by ring
-          _ ≤ r * ‖w‖ * ‖w‖ := mul_le_mul_of_nonneg_left h1 (by positivity)
-          _ = r * ‖w‖ ^ 2 := by ring
-      have := hlow w hwK
-      linarith [le_abs_self (f w₀ - min c 0)]
+        mul_le_mul_of_nonneg_left (le_self_pow₀ h1 two_ne_zero) hr.le
+      linarith [hlow w hwK, le_abs_self (f w₀ - min c 0)]
     exact hf.exists_isMinOn' hK hw₀ hev
   choose A hAK hAmin using h
   exact ⟨A, ⟨hAK, hAmin⟩⟩
@@ -192,20 +185,14 @@ theorem IsRLM.mul_norm_sub_sq_le {ℓ : E → Z → ℝ} {R : E → ℝ} {K : Se
   have hv := hA.mem (Function.update S i z')
   -- Both regularized empirical risks are `σ`-strongly convex, so both minimizers have quadratic
   -- growth.
-  have hstrong : ∀ T : Fin m → Z, StrongConvexOn K σ fun w => empiricalRisk ℓ T w + R w :=
-    fun T => by
-      have h := hR.add_convexOn (convexOn_empiricalRisk hR.1 fun j => hconv (T j))
-      rw [add_comm] at h
-      exact h
+  have hstrong (T : Fin m → Z) : StrongConvexOn K σ fun w => empiricalRisk ℓ T w + R w := by
+    simpa only [Pi.add_def, add_comm] using
+      Cslib.ForMathlib.StrongConvexOn.add_convexOn hR
+        (convexOn_empiricalRisk hR.1 fun j => hconv (T j))
   have h₁ := (hstrong S).add_le_of_isMinOn hu (hA.isMinOn S) hv
   have h₂ := (hstrong (Function.update S i z')).add_le_of_isMinOn hv (hA.isMinOn _) hu
-  rw [norm_sub_rev, empiricalRisk_update, empiricalRisk_update] at h₂
-  have h : σ * ‖A (Function.update S i z') - A S‖ ^ 2 ≤
-      ((ℓ (A S) z' - ℓ (A S) (S i)) -
-        (ℓ (A (Function.update S i z')) z' - ℓ (A (Function.update S i z')) (S i))) / m := by
-    rw [sub_div]
-    linarith
-  rw [le_div_iff₀ hm] at h
+  rw [norm_sub_rev, empiricalRisk_update, empiricalRisk_update, sub_div, sub_div] at h₂
+  rw [mul_right_comm, ← le_div_iff₀ hm, add_div, sub_div, sub_div]
   linarith
 
 /-- **RLM rules with a strongly convex regularizer are stable** (compare
@@ -230,11 +217,11 @@ theorem IsRLM.norm_sub_le {ℓ : E → Z → ℝ} {R : E → ℝ} {K : Set E} {m
   generalize ‖A (Function.update S i z') - A S‖ = d at hgrowth hlip₁ hlip₂ hd0 ⊢
   -- The change in the two losses is at most `2 ρ d`.
   have key : σ * m * d ^ 2 ≤ 2 * ρ * d := by linarith
-  rcases hd0.eq_or_lt with hd | hd
-  · rw [← hd]
-    positivity
+  rcases hd0.eq_or_lt with rfl | hd
+  · positivity
   · rw [le_div_iff₀ (by positivity)]
-    nlinarith
+    have hmul : d * (σ * m) * d = σ * m * d ^ 2 := by ring
+    exact le_of_mul_le_mul_right (by linarith) hd
 
 /-- **RLM rules with a strongly convex regularizer are uniformly stable**: under the hypotheses of
 `Cslib.MachineLearning.IsRLM.norm_sub_le`, replacing one of `m` examples changes the loss of the
@@ -252,14 +239,16 @@ theorem IsRLM.sub_le {ℓ : E → Z → ℝ} {R : E → ℝ} {K : Set E} {m : �
     _ ≤ ρ * (2 * ρ / (σ * m)) := by gcongr
     _ = 2 * ρ ^ 2 / (σ * m) := by ring
 
-/-- RLM rules with a `σ`-strongly convex regularizer and convex `ρ`-Lipschitz losses are
-replace-one stable with rate `2ρ² / (σ m)`. -/
+/-- RLM rules with a `σ`-strongly convex regularizer and convex `ρ`-Lipschitz losses on `m > 0`
+examples are replace-one stable with rate `2ρ² / (σ m)`. -/
 theorem IsRLM.isReplaceOneStable [MeasurableSpace Z] {ℓ : E → Z → ℝ} {R : E → ℝ} {K : Set E}
-    {m : ℕ} {A : (Fin m → Z) → E} (hA : IsRLM ℓ R K A) {σ : ℝ} (hσ : 0 < σ)
+    {m : ℕ} (hm : 0 < m) {A : (Fin m → Z) → E} (hA : IsRLM ℓ R K A) {σ : ℝ} (hσ : 0 < σ)
     (hR : StrongConvexOn K σ R) (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z) {ρ : NNReal}
     (hlip : ∀ z, LipschitzOnWith ρ (fun w => ℓ w z) K) :
     IsReplaceOneStable ℓ A (2 * ρ ^ 2 / (σ * m)) :=
-  isReplaceOneStable_of_forall_le (by positivity) (hA.sub_le hσ hR hconv hlip)
+  isReplaceOneStable_of_forall_le
+    (div_nonneg (by positivity) (mul_pos hσ (Nat.cast_pos.2 hm)).le)
+    (hA.sub_le hσ hR hconv hlip)
 
 end Stability
 
@@ -281,10 +270,7 @@ theorem IsRLM.integral_empiricalRisk_le [MeasurableSpace Z] {ℓ : E → Z → �
       ∫ S, (empiricalRisk ℓ S w + R w) ∂(Measure.pi fun _ : Fin m => D) :=
     integral_mono (integrable_empiricalRisk_comp ℓ _ A hint')
       ((integrable_empiricalRisk_comp ℓ _ (fun _ => w) hwint').add (integrable_const _))
-      fun S => by
-        have := hA.le S hw
-        have := hR _ (hA.mem S)
-        linarith
+      fun S => by linarith [hA.le S hw, hR _ (hA.mem S)]
   rwa [integral_add (integrable_empiricalRisk_comp ℓ _ (fun _ => w) hwint') (integrable_const _),
     integral_empiricalRisk ℓ D hm w hwint, integral_const, probReal_univ, one_smul] at hemp
 
@@ -311,20 +297,26 @@ section Tikhonov
 variable [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
 /-- **Tikhonov RLM is stable** [ShalevShwartzBenDavid2014, Corollary 13.6]: for the regularizer
-`r‖w‖²` with `r > 0` on a convex set `K` and convex `ρ`-Lipschitz losses, an RLM rule on `m`
+`r‖w‖²` with `r > 0` on `K` and convex `ρ`-Lipschitz losses, an RLM rule on `m > 0`
 examples is replace-one stable with rate `ρ² / (r m)`. This is half the rate `2ρ² / (r m)` of the
 source, which follows by `Cslib.MachineLearning.IsReplaceOneStable.mono`. -/
 theorem IsRLM.isReplaceOneStable_tikhonov [MeasurableSpace Z] {ℓ : E → Z → ℝ} {K : Set E}
-    {m : ℕ} {r : ℝ} {A : (Fin m → Z) → E} (hA : IsRLM ℓ (fun w => r * ‖w‖ ^ 2) K A)
-    (hK : Convex ℝ K) (hr : 0 < r) (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z) {ρ : NNReal}
+    {m : ℕ} (hm : 0 < m) {r : ℝ} {A : (Fin m → Z) → E}
+    (hA : IsRLM ℓ (fun w => r * ‖w‖ ^ 2) K A) (hr : 0 < r)
+    (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z) {ρ : NNReal}
     (hlip : ∀ z, LipschitzOnWith ρ (fun w => ℓ w z) K) :
     IsReplaceOneStable ℓ A (ρ ^ 2 / (r * m)) := by
-  have h := hA.isReplaceOneStable (by positivity) (strongConvexOn_mul_norm_sq hK r) hconv hlip
+  rw [isReplaceOneStable_iff]
+  intro D _
+  obtain ⟨z⟩ := nonempty_of_isProbabilityMeasure D
+  have h := (isReplaceOneStable_iff _ _ _).mp
+    (hA.isReplaceOneStable hm (by positivity) (strongConvexOn_mul_norm_sq (hconv z).1 r) hconv hlip)
+    D
   convert h using 1
   field_simp
 
 /-- **The oracle inequality for Tikhonov RLM** [ShalevShwartzBenDavid2014, Corollary 13.8]: for
-the regularizer `r‖w‖²` with `r > 0` on a convex set `K`, convex `ρ`-Lipschitz losses and `m > 0`
+the regularizer `r‖w‖²` with `r > 0` on `K`, convex `ρ`-Lipschitz losses and `m > 0`
 i.i.d. examples from `D`, every `w ∈ K` with `D`-integrable loss satisfies
 `𝔼_S [L_D(A S)] ≤ L_D(w) + r‖w‖² + 2ρ² / (r m)`.
 
@@ -334,7 +326,7 @@ integrability hypotheses are those of
 `Cslib.MachineLearning.integral_trueRisk_sub_empiricalRisk`. -/
 theorem IsRLM.integral_trueRisk_le_tikhonov [MeasurableSpace Z] {ℓ : E → Z → ℝ} {K : Set E}
     {m : ℕ} {r : ℝ} {A : (Fin m → Z) → E} (hA : IsRLM ℓ (fun w => r * ‖w‖ ^ 2) K A)
-    (hK : Convex ℝ K) (hr : 0 < r) (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z) {ρ : NNReal}
+    (hr : 0 < r) (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z) {ρ : NNReal}
     (hlip : ∀ z, LipschitzOnWith ρ (fun w => ℓ w z) K) (D : Measure Z) [IsProbabilityMeasure D]
     (hm : 0 < m)
     (hint : Integrable (fun p : (Fin m → Z) × Z => ℓ (A p.1) p.2)
@@ -344,14 +336,14 @@ theorem IsRLM.integral_trueRisk_le_tikhonov [MeasurableSpace Z] {ℓ : E → Z �
     ∫ S, trueRisk ℓ D (A S) ∂(Measure.pi fun _ : Fin m => D) ≤
       trueRisk ℓ D w + r * ‖w‖ ^ 2 + 2 * ρ ^ 2 / (r * m) := by
   have h := hA.integral_trueRisk_le (fun _ _ => by positivity)
-    (hA.isReplaceOneStable_tikhonov hK hr hconv hlip) D hm hint hint' hw hwint
+    (hA.isReplaceOneStable_tikhonov hm hr hconv hlip) D hm hint hint' hw hwint
   have hle : ρ ^ 2 / (r * m) ≤ 2 * ρ ^ 2 / (r * m) := by
     gcongr
     linarith [sq_nonneg (ρ : ℝ)]
   linarith
 
 /-- **Convex-Lipschitz-bounded problems** [ShalevShwartzBenDavid2014, Corollary 13.9]: for
-convex `ρ`-Lipschitz losses on a convex set `K` with `ρ > 0`, a bound `B > 0`, `m > 0` i.i.d.
+convex `ρ`-Lipschitz losses on `K` with `ρ > 0`, a bound `B > 0`, `m > 0` i.i.d.
 examples from `D` and the regularization weight `r = √(2ρ² / (B² m))`, Tikhonov RLM satisfies
 `𝔼_S [L_D(A S)] ≤ L_D(w) + ρ B √(8 / m)` for every `w ∈ K` with `‖w‖ ≤ B` and integrable loss.
 The source states this against `min_{w ∈ H} L_D(w)`; the form here holds for every comparator, so
@@ -360,7 +352,7 @@ with the rate `ρ² / (r m)` of `IsRLM.isReplaceOneStable_tikhonov` instead, the
 `r = ρ / (B √m)` gives the smaller excess `2 ρ B / √m`. -/
 theorem IsRLM.integral_trueRisk_le_add_sqrt [MeasurableSpace Z] {ℓ : E → Z → ℝ} {K : Set E}
     {m : ℕ} {r : ℝ} {A : (Fin m → Z) → E} (hA : IsRLM ℓ (fun w => r * ‖w‖ ^ 2) K A)
-    (hK : Convex ℝ K) (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z) {ρ : NNReal}
+    (hconv : ∀ z, ConvexOn ℝ K fun w => ℓ w z) {ρ : NNReal}
     (hlip : ∀ z, LipschitzOnWith ρ (fun w => ℓ w z) K) {B : ℝ} (hρ : 0 < (ρ : ℝ)) (hB : 0 < B)
     (hr : r = √(2 * (ρ : ℝ) ^ 2 / (B ^ 2 * m))) (D : Measure Z) [IsProbabilityMeasure D]
     (hm : 0 < m)
@@ -381,12 +373,12 @@ theorem IsRLM.integral_trueRisk_le_add_sqrt [MeasurableSpace Z] {ℓ : E → Z �
     rw [Real.sq_sqrt (by positivity)]
     field_simp
   have h := hA.integral_trueRisk_le (fun _ _ => by positivity)
-    (hA.isReplaceOneStable_tikhonov hK hr0 hconv hlip) D hm hint hint' hw hwint
+    (hA.isReplaceOneStable_tikhonov hm hr0 hconv hlip) D hm hint hint' hw hwint
   -- `r‖w‖² ≤ r B²`, `ρ² / (r m) = r B² / 2` and `ρ B t = 2 r B²`.
   have hw2 : r * ‖w‖ ^ 2 ≤ r * B ^ 2 := by gcongr
   have hstab : (ρ : ℝ) ^ 2 / (r * m) = r * B ^ 2 / 2 := by
     rw [div_eq_iff (by positivity)]
-    nlinarith
+    linear_combination -hr2 / 2
   have hρt : (ρ : ℝ) * t = 2 * B * r := by
     have hsq : ((ρ : ℝ) * t) ^ 2 = (2 * B * r) ^ 2 := by
       have : ((ρ : ℝ) * t) ^ 2 * m = (2 * B * r) ^ 2 * m := by

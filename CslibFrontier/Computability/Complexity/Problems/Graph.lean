@@ -56,6 +56,7 @@ This module holds the tools these problems share:
 
 * `Cslib.Complexity.Graph`, `Cslib.Complexity.encGraph`, `Cslib.Complexity.Graph.toSimpleGraph`,
   `Cslib.Complexity.Graph.induced`.
+* `Cslib.Complexity.encEdgeList`: edge lists as framed lists of binary pairs.
 * `Cslib.Complexity.Graph.adjBool`: executable adjacency.
 * `Cslib.Complexity.Graph.verifySubset`: the verifier of a vertex subset problem.
 * `Cslib.Complexity.Graph.distinctVertices`, `Cslib.Complexity.Graph.vertexEquiv`: the declared
@@ -105,9 +106,12 @@ structure Graph where
 /-- Graphs encoded by framed lists of binary vertex labels and binary edge pairs. -/
 enc_structure encGraph : Graph where
   vertices : (encList encNat),
-  edges : (encList (encPair encNat encNat))
+  edges : (encList (encProd encNat encNat))
 
 attribute [fun_prop] encGraph_vertices_polyTime encGraph_edges_polyTime encGraph_mk_polyTime
+
+/-- Edge lists, such as the edges of a `Graph`, as framed lists of binary pairs. -/
+abbrev encEdgeList : List (ℕ × ℕ) ↪ List Bool := encList (encProd encNat encNat)
 
 /-- The simple graph of an edge list: two distinct vertices are adjacent when an edge joins them,
 in either direction. -/
@@ -144,7 +148,7 @@ theorem length_vertices_le_encGraph (G : Graph) : G.vertices.length ≤ (encGrap
 theorem length_vertices_add_length_edges_le_encGraph (G : Graph) :
     G.vertices.length + G.edges.length ≤ (encGraph G).length := by
   have h₁ := length_le_length_encList encNat G.vertices
-  have h₂ := length_le_length_encList (encPair encNat encNat) G.edges
+  have h₂ := length_le_length_encList (encProd encNat encNat) G.edges
   enc_len [encGraph_apply]
 
 /-- The declared vertices of `G` without repetitions, in the order of their first occurrences. -/
@@ -221,7 +225,7 @@ instance instDecidableRelInducedAdj (G : Graph) : DecidableRel G.induced.Adj := 
 @[fun_prop]
 theorem computableInPolyTime_adjBool :
     ComputableInPolyTime (fun p : (Graph × ℕ) × ℕ => p.1.1.adjBool p.1.2 p.2)
-      (encPair (encPair encGraph encNat) encNat) encBool := by
+      (encProd (encProd encGraph encNat) encNat) encBool := by
   unfold adjBool
   fun_prop
 
@@ -251,7 +255,7 @@ theorem exists_subtype_pairwise_iff {G : Graph} {P : ℕ → ℕ → Prop} {m : 
   constructor
   · rintro ⟨S, hS, rfl⟩
     refine ⟨S.map (.subtype _),
-      fun v hv => by obtain ⟨u, _, rfl⟩ := Finset.mem_map.1 hv; exact u.2,
+      fun v hv => by obtain ⟨u, _, rfl⟩ := Finset.mem_map.1 hv; exact u.property,
       ?_, Finset.card_map _⟩
     intro u hu v hv huv
     rw [Finset.mem_coe, Finset.mem_map] at hu hv
@@ -270,9 +274,10 @@ theorem exists_subtype_pairwise_iff {G : Graph} {P : ℕ → ℕ → Prop} {m : 
 relation agrees with `rel` on distinct vertices. -/
 theorem isVerifier_verifySubset {rel : Graph → ℕ → ℕ → Bool} {P : Graph → ℕ → ℕ → Prop}
     (hrel : ∀ G u v, u ≠ v → (rel G u v = true ↔ P G u v)) :
-    IsVerifier (encPair encGraph encNat) Polynomial.X (verifySubset rel)
-      {x | ∃ S : Finset {v // v ∈ x.1.vertices},
-        (S : Set {v // v ∈ x.1.vertices}).Pairwise (fun u v => P x.1 u v) ∧ S.card = x.2} := by
+    ∀ a, a ∈ {x | ∃ S : Finset {v // v ∈ x.1.vertices},
+        (S : Set {v // v ∈ x.1.vertices}).Pairwise (fun u v => P x.1 u v) ∧ S.card = x.2} ↔
+          ∃ w : List Bool, w.length = Polynomial.X.eval ((encProd encGraph encNat) a).length ∧
+          (verifySubset rel) (a, w) = true := by
   have hset :
       {x : Graph × ℕ | ∃ S : Finset {v // v ∈ x.1.vertices},
         (S : Set {v // v ∈ x.1.vertices}).Pairwise (fun u v => P x.1 u v) ∧ S.card = x.2} =
@@ -298,9 +303,9 @@ theorem isVerifier_verifySubset {rel : Graph → ℕ → ℕ → Bool} {P : Grap
 @[fun_prop]
 theorem computableInPolyTime_verifySubset {rel : Graph → ℕ → ℕ → Bool}
     (hrel : ComputableInPolyTime (fun p : (Graph × ℕ) × ℕ => rel p.1.1 p.1.2 p.2)
-      (encPair (encPair encGraph encNat) encNat) encBool) :
+      (encProd (encProd encGraph encNat) encNat) encBool) :
     ComputableInPolyTime (verifySubset rel)
-      (encPair (encPair encGraph encNat) encBits) encBool := by
+      (encProd (encProd encGraph encNat) encBits) encBool := by
   refine computableInPolyTime_subsetVerifier (encγ := encNat)
     (by fun_prop) (bool_and' ?_ ?_)
   · exact ((length_list_binary encNat).comp (snd _ _)).decide_eq' (by fun_prop)
@@ -308,8 +313,8 @@ theorem computableInPolyTime_verifySubset {rel : Graph → ℕ → ℕ → Bool}
     apply allWithInput ((snd _ _).comp (fst _ _))
     have hproj : ComputableInPolyTime
         (fun p : (((Graph × ℕ) × List ℕ) × ℕ) × ℕ => ((p.1.1.1.1, p.1.2), p.2))
-        (encPair (encPair (encPair (encPair encGraph encNat) (encList encNat)) encNat) encNat)
-        (encPair (encPair encGraph encNat) encNat) := by fun_prop
+        (encProd (encProd (encProd (encProd encGraph encNat) (encList encNat)) encNat) encNat)
+        (encProd (encProd encGraph encNat) encNat) := by fun_prop
     exact bool_or.comp ((by fun_prop : ComputableInPolyTime _ _ encBool).prod (hrel.comp hproj))
 
 end Graph
@@ -428,8 +433,9 @@ certificates of length `n ^ 2` for instances of encoded length `n`, as long as `
 theorem isVerifier_verifyOrdering {α : Type} {enc : α ↪ List Bool} {V : α → List ℕ}
     {check : α → List ℕ → Bool} {P : α → List ℕ → Prop}
     (hV : ∀ a, (V a).length ≤ (enc a).length) (hcheck : ∀ a p, check a p = true ↔ P a p) :
-    IsVerifier enc (Polynomial.X ^ 2) (verifyOrdering V check)
-      {a | ∃ p, p.Nodup ∧ (∀ v, v ∈ p ↔ v ∈ V a) ∧ P a p} := by
+    ∀ x, x ∈ {a | ∃ p, p.Nodup ∧ (∀ v, v ∈ p ↔ v ∈ V a) ∧ P a p} ↔
+      ∃ w : List Bool, w.length = (Polynomial.X ^ 2).eval (enc x).length ∧ (verifyOrdering V check)
+      (x, w) = true := by
   intro a
   simp only [Set.mem_ofPred_eq, Polynomial.eval_pow, Polynomial.eval_X, verifyOrdering,
     Bool.and_eq_true, enumeratesBool_eq_true_iff, hcheck]
@@ -444,7 +450,7 @@ theorem isVerifier_verifyOrdering {α : Type} {enc : α ↪ List Bool} {V : α �
 @[fun_prop]
 theorem computableInPolyTime_enumeratesBool :
     ComputableInPolyTime (fun x : List ℕ × List ℕ => enumeratesBool x.1 x.2)
-      (encPair (encList encNat) (encList encNat)) encBool := by
+      (encProd (encList encNat) (encList encNat)) encBool := by
   unfold enumeratesBool
   fun_prop
 
@@ -452,16 +458,16 @@ theorem computableInPolyTime_enumeratesBool :
 @[fun_prop]
 theorem computableInPolyTime_decodeVertexList :
     ComputableInPolyTime (fun x : List ℕ × List Bool => decodeVertexList x.1 x.2)
-      (encPair (encList encNat) encBits) (encList encNat) := by
+      (encProd (encList encNat) encBits) (encList encNat) := by
   have hn : ComputableInPolyTime (fun x : List ℕ × List Bool => x.1.dedup.length)
-      (encPair (encList encNat) encBits) encUnary := by
+      (encProd (encList encNat) encBits) encUnary := by
     simp only [← List.card_toFinset, ← length_selectDistinct_replicate]
     have := bitsReplicate true
     exact (length_list encNat).comp (by fun_prop)
   have hblock : ComputableInPolyTime
       (fun q : (List ℕ × List Bool) × ℕ =>
         (List.range q.1.1.length).countP fun c => q.1.2.getD (q.1.1.length * q.2 + c) false)
-      (encPair (encPair (encList encNat) encBits) encUnary) encUnary := by
+      (encProd (encProd (encList encNat) encBits) encUnary) encUnary := by
     fun_prop
   unfold decodeVertexList
   fun_prop
@@ -472,8 +478,8 @@ theorem computableInPolyTime_verifyOrdering {α : Type} {enc : α ↪ List Bool}
     {V : α → List ℕ} {check : α → List ℕ → Bool}
     (hV : ComputableInPolyTime V enc (encList encNat))
     (hcheck : ComputableInPolyTime (fun q : α × List ℕ => check q.1 q.2)
-      (encPair enc (encList encNat)) encBool) :
-    ComputableInPolyTime (verifyOrdering V check) (encPair enc encBits) encBool := by
+      (encProd enc (encList encNat)) encBool) :
+    ComputableInPolyTime (verifyOrdering V check) (encProd enc encBits) encBool := by
   fun_prop [verifyOrdering]
 
 end Graph

@@ -80,7 +80,7 @@ example : colorOf ⟨[5, 7], []⟩ ([5, 7].map fun v => v + 1) 7 = 8 :=
 
 -- Compositional `fun_prop` synthesis for colors read from computed lists.
 example : ComputableInPolyTime (fun p : (Graph × List ℕ) × ℕ => colorOf p.1.1 p.1.2 0)
-    (encPair (encPair encGraph (encList encNat)) encNat) encNat := by
+    (encProd (encProd encGraph (encList encNat)) encNat) encNat := by
   fun_prop
 
 -- Global `fun_prop` synthesis for `encChromaticNumber` projections and constructor.
@@ -93,7 +93,7 @@ example : ComputableInPolyTime (fun x : ChromaticNumberInstance => x.colors)
   fun_prop
 
 example : ComputableInPolyTime (fun p : Graph × ℕ => (⟨p.1, p.2⟩ : ChromaticNumberInstance))
-    (encPair encGraph encNat) encChromaticNumber := by
+    (encProd encGraph encNat) encChromaticNumber := by
   fun_prop
 
 end CslibFrontierTests.ChromaticNumber

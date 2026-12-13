@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.PopulationCount
 public import CslibFrontier.Computability.Circuit.Balanced
 public import CslibFrontier.Computability.Circuit.SatCount
 public import CslibFrontier.Computability.Complexity.Problems.SAT
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.BitString.Weight
 import Mathlib.Algebra.BigOperators.Fin
 import CslibFrontier.Computability.Circuit.Boolean.Simps
@@ -28,7 +29,10 @@ cutoff. It has at most `478 * (literal occurrences + clauses + 1)` gates. This b
 the formula's actual occurrence count: a variable-count bound requires a density hypothesis.
 
 Variable references outside the declared range read false. This convention makes the compiler
-total; for well-formed instances all references are below the declared variable count.
+total; for well-formed instances all references are below the declared variable count. See
+`Cslib.Logic.PL.MaxSAT` (`CslibFrontier.Logics.Propositional.MaxSAT`) for the underlying
+propositional weighted partial MaxSAT definition, bridged in
+`CslibFrontier.Computability.Complexity.FineGrained.MaxSAT.Histogram`.
 
 ## Main results
 
@@ -48,40 +52,54 @@ namespace Cslib.Complexity.MaxSAT
 
 open Cslib.Logic.PL Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
 
-/-- The declared variable count and the list of clauses. -/
-abbrev Instance := ℕ × CNF ℕ
+/-- A MAX-SAT instance: its declared Boolean variable count and list of clauses. -/
+@[ext]
+structure Instance where
+  /-- Number of declared Boolean variables (`0, …, numVars - 1`). -/
+  numVars : ℕ
+  /-- Clause list counted with multiplicity. -/
+  clauses : CNF ℕ
+  deriving DecidableEq, Repr
 
 /-- Unary declared input count followed by the usual binary-indexed formula encoding. -/
-def encInstance : Instance ↪ List Bool := encPair encUnary encCNF
+enc_structure encInstance : Instance where
+  numVars : encUnary, clauses : encCNF
 
-/-- A threshold query supplies the instance and a unary score cutoff. -/
-abbrev Query := Instance × ℕ
+/-- A threshold query supplies a MAX-SAT instance and a unary score cutoff. -/
+@[ext]
+structure Query where
+  /-- Underlying MAX-SAT instance. -/
+  inst : Instance
+  /-- Requested minimum number of satisfied clauses. -/
+  cutoff : ℕ
+  deriving DecidableEq, Repr
 
-/-- Encoding of a complete threshold-count query. -/
-def encQuery : Query ↪ List Bool := encPair encInstance encUnary
+/-- Encoding of a complete threshold-count query: framed `encInstance` followed by unary cutoff. -/
+enc_structure encQuery : Query where
+  inst : encInstance, cutoff : encUnary
 
 /-- Read an assignment on declared variables; undeclared references default to false. -/
 def assignment (n : ℕ) (x : BitString n) (v : ℕ) : Bool :=
   if hv : v < n then x ⟨v, hv⟩ else false
 
 /-- Number of satisfied clauses, with the original list multiplicities. -/
-def score (F : Instance) (x : BitString F.1) : ℕ :=
-  F.2.countP (Clause.eval (assignment F.1 x))
+def score (F : Instance) (x : BitString F.numVars) : ℕ :=
+  F.clauses.countP (Clause.eval (assignment F.numVars x))
 
 /-- Number of assignments satisfying at least the cutoff many clauses. -/
 def thresholdCount (F : Instance) (q : ℕ) : ℕ :=
-  (Finset.univ.filter (fun x : BitString F.1 => q ≤ score F x)).card
+  (Finset.univ.filter (fun x : BitString F.numVars => q ≤ score F x)).card
 
 /-- Structural formula size used in the exponent: literal occurrences plus clauses. -/
-def workSize (F : Instance) : ℕ := F.2.vars.length + F.2.length
+def workSize (F : Instance) : ℕ := F.clauses.vars.length + F.clauses.length
 
 /-- The score never exceeds the number of clauses. -/
-theorem score_le (F : Instance) (x : BitString F.1) : score F x ≤ F.2.length :=
+theorem score_le (F : Instance) (x : BitString F.numVars) : score F x ≤ F.clauses.length :=
   List.countP_le_length
 
 /-- A positive threshold count is precisely the existence of a qualifying assignment. -/
 theorem thresholdCount_pos_iff (F : Instance) (q : ℕ) :
-    0 < thresholdCount F q ↔ ∃ x : BitString F.1, q ≤ score F x := by
+    0 < thresholdCount F q ↔ ∃ x : BitString F.numVars, q ≤ score F x := by
   simp [thresholdCount, Finset.card_pos, Finset.filter_nonempty_iff]
 
 /-- A declared literal needs at most one gate, including the default for invalid references. -/
@@ -99,6 +117,7 @@ def literalCircuit (n : ℕ) (l : Literal ℕ) : Circuit signature n 1 :=
   split_ifs <;> cases b <;> simp_all [interpretation]
 
 /-- A single literal costs at most one gate. -/
+@[circuit_bound]
 theorem size_literalCircuit_le (n : ℕ) (l : Literal ℕ) : (literalCircuit n l).size ≤ 1 := by
   unfold literalCircuit
   split_ifs <;> simp
@@ -114,20 +133,12 @@ def clauseCircuit (n : ℕ) (c : Clause ℕ) : Circuit signature n 1 :=
 /-- The clause compiler returns its disjunction, including false for an empty clause. -/
 @[simp] theorem eval_clauseCircuit (n : ℕ) (c : Clause ℕ) (x : BitString n) :
     (clauseCircuit n c).eval interpretation x 0 = Clause.eval (assignment n x) c := by
-  have h := List.balancedFold_hom (fun C : Circuit signature n 1 => C.eval interpretation x 0)
-    (op' := (· || ·)) (op := fun C D => clauseJoin.comp (C.append D))
-    (e := Circuit.oneGate (.const false) Fin.elim0) (f := id)
+  rw [clauseCircuit, Circuit.balanced, List.balancedFold_hom
+    (fun C : Circuit signature n 1 => C.eval interpretation x 0) (op' := (· || ·))
     (fun C D => by
       simp only [circuit_simps, clauseJoin]
-      rfl)
-    (c.map (literalCircuit n))
-  change (clauseCircuit n c).eval interpretation x 0 = _ at h
-  rw [h]
-  change (c.map (literalCircuit n)).balancedFold (· || ·) false
-    (fun C => C.eval interpretation x 0) = _
-  rw [List.balancedFold_eq_foldr]
+      rfl), List.balancedFold_eq_foldr]
   simp only [List.map_map, Function.comp_def, eval_literalCircuit]
-  clear h
   induction c with
   | nil => rfl
   | cons l c ih =>
@@ -137,57 +148,45 @@ def clauseCircuit (n : ℕ) (c : Clause ℕ) : Circuit signature n 1 :=
 /-- A balanced clause uses at most two gates per literal and one empty-clause fallback. -/
 theorem size_clauseCircuit_le (n : ℕ) (c : Clause ℕ) :
     (clauseCircuit n c).size ≤ 2 * c.length + 1 := by
-  have hsum : ((c.map (literalCircuit n)).map Circuit.size).sum ≤ c.length := by
-    calc _ ≤ (c.map (fun _ => 1)).sum := by
-          rw [List.map_map]
-          exact List.sum_le_sum (fun l _ => size_literalCircuit_le n l)
-      _ = c.length := by simp
-  have h := Circuit.size_balanced_le clauseJoin
-    (Circuit.oneGate (σ := signature) (n := n) (.const false) Fin.elim0)
-    (c.map (literalCircuit n))
-  simp only [clauseJoin, Circuit.size_oneGate, List.length_map, Nat.mul_one] at h
-  exact h.trans (by omega)
+  circuit_bound [clauseCircuit, clauseJoin]
 
 /-- Compute all clause values on the original declared inputs. -/
-def scoreCircuit (F : Instance) : Circuit signature F.1 F.2.length :=
-  Circuit.pi (fun i => clauseCircuit F.1 F.2[i])
+def scoreCircuit (F : Instance) : Circuit signature F.numVars F.clauses.length :=
+  Circuit.pi (fun i => clauseCircuit F.numVars F.clauses[i])
 
 /-- The clause-value word has exactly the formula's score as its Hamming weight. -/
-theorem weight_eval_scoreCircuit (F : Instance) (x : BitString F.1) :
+theorem weight_eval_scoreCircuit (F : Instance) (x : BitString F.numVars) :
     BitString.weight ((scoreCircuit F).eval interpretation x) = score F x := by
   rw [← BitString.count_true_ofFn]
   simp only [scoreCircuit, Circuit.eval_pi, eval_clauseCircuit]
-  have he : List.ofFn (fun i : Fin F.2.length => Clause.eval (assignment F.1 x) F.2[i]) =
-      F.2.map (Clause.eval (assignment F.1 x)) := by
-    apply List.ext_getElem (by simp)
-    intro i hi hj
-    simp
+  have he : List.ofFn (fun i : Fin F.clauses.length =>
+      Clause.eval (assignment F.numVars x) F.clauses[i]) =
+      F.clauses.map (Clause.eval (assignment F.numVars x)) :=
+    List.ext_getElem (by simp) fun _ _ _ => by simp
   rw [he, List.count_eq_countP]
   simp [score, List.countP_map, Function.comp_def]
 
 /-- All clause values together have linear gate count. -/
 @[circuit_bound]
 theorem size_scoreCircuit_le (F : Instance) :
-    (scoreCircuit F).size ≤ 2 * F.2.vars.length + F.2.length := by
+    (scoreCircuit F).size ≤ 2 * F.clauses.vars.length + F.clauses.length := by
   rw [scoreCircuit, Circuit.size_pi]
-  calc _ ≤ ∑ i : Fin F.2.length, (2 * F.2[i].length + 1) :=
+  calc _ ≤ ∑ i : Fin F.clauses.length, (2 * F.clauses[i].length + 1) :=
       Finset.sum_le_sum (fun _ _ => size_clauseCircuit_le _ _)
-    _ = 2 * F.2.vars.length + F.2.length := by
-      have he : (∑ i : Fin F.2.length, F.2[i].length) = (F.2.map List.length).sum := by
+    _ = 2 * F.clauses.vars.length + F.clauses.length := by
+      have he : (∑ i : Fin F.clauses.length, F.clauses[i].length) =
+          (F.clauses.map List.length).sum := by
         rw [← List.sum_ofFn]
-        congr 1
-        apply List.ext_getElem (by simp)
-        intro i hi hj
-        simp
+        exact congrArg List.sum (List.ext_getElem (by simp) fun _ _ _ => by simp)
       simp only [CNF.length_vars, Finset.sum_add_distrib, ← Finset.mul_sum, he,
         Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, Nat.mul_one]
 
 /-- The full threshold circuit, with no fresh guessed inputs. -/
-def thresholdCircuit (F : Instance) (q : ℕ) : Circuit signature F.1 1 :=
-  (linearThresholdCircuit F.2.length q).comp (scoreCircuit F)
+def thresholdCircuit (F : Instance) (q : ℕ) : Circuit signature F.numVars 1 :=
+  (linearThresholdCircuit F.clauses.length q).comp (scoreCircuit F)
 
 /-- Threshold compilation accepts exactly the assignments whose score meets the cutoff. -/
-@[simp] theorem eval_thresholdCircuit (F : Instance) (q : ℕ) (x : BitString F.1) :
+@[simp] theorem eval_thresholdCircuit (F : Instance) (q : ℕ) (x : BitString F.numVars) :
     (thresholdCircuit F q).eval interpretation x 0 = decide (q ≤ score F x) := by
   rw [thresholdCircuit, Circuit.eval_comp, eval_linearThresholdCircuit]
   change decide (q ≤ BitString.weight ((scoreCircuit F).eval interpretation x)) = _
@@ -205,7 +204,7 @@ theorem size_thresholdCircuit_le (F : Instance) (q : ℕ) :
 
 /-- On width-`k` formulas, the structural size is at most `(k+1)` times the clause count. -/
 theorem workSize_le_of_width (k : ℕ) (F : Instance)
-    (h : ∀ c ∈ F.2, c.length ≤ k) : workSize F ≤ (k + 1) * F.2.length := by
+    (h : ∀ c ∈ F.clauses, c.length ≤ k) : workSize F ≤ (k + 1) * F.clauses.length := by
   have := CNF.length_vars_le_mul_length h
   dsimp only [workSize]
   nlinarith

@@ -4,11 +4,21 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Computability.Complexity.Classes.Alternation.GuessVerify
+import CslibFrontier.Computability.Complexity.Classes.Alternation.LogSpaceGame
 import CslibFrontier.Computability.Complexity.Classes.Alternation.NP
 import CslibFrontier.Computability.Complexity.Classes.Alternation.Savitch
+import CslibFrontier.Computability.Complexity.Classes.Alternation.SavitchEndpoints
+import CslibFrontier.Computability.Complexity.Classes.Alternation.SavitchTime
+import CslibFrontier.Computability.Complexity.Classes.Alternation.TimeInSpace
 import CslibFrontier.Computability.Complexity.Classes.Alternation.TQBF
+import CslibFrontier.Computability.Complexity.Classes.Constructible.Space
+import CslibFrontier.Computability.Complexity.Classes.Constructible.UnaryClock
+import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic.Polynomial
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
 /-!
 # Tests: alternating machines and `AP = PSPACE`
@@ -19,7 +29,13 @@ which puts `Set.univ` and `∅` in `AP` with explicit machines, and their games 
 lost. Two game verifiers, one won by the existential player's first move and one lost to the
 universal player's, put `Set.univ` and `∅` in `AP` through the guess-then-verify machine.
 Single-bit moves on concrete predicates, rounds of quantifiers on a concrete formula, and
-Savitch's midpoint game on a two-word graph.
+Savitch's midpoint game on a two-word graph, and the endpoints of its plays: the midpoint of the
+last level with each half, and the endpoint machine on the same moves, with two levels of the
+same half, so that the last one is found and not the first. `Set.univ` and `∅`, in
+nondeterministic polynomial space through `P`, are midpoint games won and lost on every instance.
+With both endpoints missing, the leaf test of the midpoint game is the edge test of the initial
+and accepting codes, and the reduction of `NSPACE s ⊆ ATIME ((n + s n) ^ 2)` to a quadratic-time
+leaf test applies to the time-constructible `s n = n`.
 -/
 
 namespace CslibFrontierTests.Alternation
@@ -47,7 +63,7 @@ private theorem next_emitMove (u b : Bool) (input : List Bool) :
 /-- Every list of one move halts. -/
 private theorem runsInTime_emitMove (u : Bool) (input : List Bool) :
     (emitMove u).toPTM.toNTM.RunsInTime input 1 := by
-  refine MultiTapeATM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
+  refine (emitMove u).toPTM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
   obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp hlen
   exact (next_emitMove u b input).1
 
@@ -91,7 +107,7 @@ example (a : List Bool) (u : Bool) :
     ¬(emitMove true).AcceptsWithin 1 ((emitMove true).toPTM.toNTM.initCfg a) ∧
     (Set.univ : Set (List Bool)) ∈ PSPACE encBits ∧
     (∃ (p : Polynomial ℕ) (V : List Bool × List Bool → Bool),
-      MultiTapeTM.ComputableInPolyTime V (MultiTapeTM.encPair encBits encBits)
+      MultiTapeTM.ComputableInPolyTime V (MultiTapeTM.encProd encBits encBits)
         MultiTapeTM.encBool ∧ IsGameVerifier encBits p V (∅ : Set (List Bool))) ∧
     (emitMove u).HaltsWithin 1 ((emitMove u).toPTM.toNTM.initCfg a) :=
   have huniv : (Set.univ : Set (List Bool)) ∈ AP encBits :=
@@ -160,13 +176,13 @@ private def firstMove (x : List Bool × List Bool) : Bool := x.2.getD 0 false
 private def secondMove (x : List Bool × List Bool) : Bool := x.2.getD 1 false
 
 private theorem computableInPolyTime_firstMove :
-    MultiTapeTM.ComputableInPolyTime firstMove (MultiTapeTM.encPair encBits encBits)
+    MultiTapeTM.ComputableInPolyTime firstMove (MultiTapeTM.encProd encBits encBits)
       MultiTapeTM.encBool := by
   unfold firstMove
   fun_prop
 
 private theorem computableInPolyTime_secondMove :
-    MultiTapeTM.ComputableInPolyTime secondMove (MultiTapeTM.encPair encBits encBits)
+    MultiTapeTM.ComputableInPolyTime secondMove (MultiTapeTM.encProd encBits encBits)
       MultiTapeTM.encBool := by
   unfold secondMove
   fun_prop
@@ -196,7 +212,7 @@ example :
     ((Set.univ : Set (List Bool)) ∈ AP encBits ∧ (∅ : Set (List Bool)) ∈ AP encBits) ∧
     ((∅ : Set (List Bool)) ∈ PSPACE encBits ∧ (Set.univ : Set (List Bool)) ∈ PSPACE encBits) ∧
     ∃ (p : Polynomial ℕ) (V : List Bool × List Bool → Bool),
-      MultiTapeTM.ComputableInPolyTime V (MultiTapeTM.encPair encBits encBits)
+      MultiTapeTM.ComputableInPolyTime V (MultiTapeTM.encProd encBits encBits)
         MultiTapeTM.encBool ∧ IsGameVerifier encBits p V (Set.univ : Set (List Bool)) :=
   have huniv_pspace : (Set.univ : Set (List Bool)) ∈ PSPACE encBits :=
     AP_eq_PSPACE ▸ isGameVerifier_firstMove.mem_AP computableInPolyTime_firstMove
@@ -265,9 +281,166 @@ example : ¬Alternation true (List.replicate (2 * ((1 + 1) * 1)) 1)
   rw [Cslib.Reachability.alternation_midpointGame_iff]
   decide
 
+/-! ### The endpoints of a play -/
+
+/-- Moves of two levels at width `1`: midpoint `[true]` with half `true`, then midpoint `[false]`
+with half `false`. -/
+private def twoHalves : List Bool := [true, false, false, true, false, true, true, false]
+
+/-- Moves of two levels at width `1` whose halves are both `true`: midpoints `[true]`, then
+`[false]`. -/
+private def bothTrue : List Bool := [true, false, false, true, false, false, false, true]
+
+/-- Each endpoint comes from the last level with its half. -/
+example : Cslib.Reachability.lastMidpoint 1 2 twoHalves true = some [true] ∧
+    Cslib.Reachability.lastMidpoint 1 2 twoHalves false = some [false] := by
+  decide
+
+/-- With both halves `true`, the left endpoint is the midpoint of the second level, and the right
+endpoint stays the initial one. -/
+example : Cslib.Reachability.lastMidpoint 1 2 bothTrue true = some [false] ∧
+    Cslib.Reachability.lastMidpoint 1 2 bothTrue false = none := by
+  decide
+
+/-- The endpoint machine on `twoHalves`: the encoded options `some [true]` and `some [false]`. -/
+example : Cslib.Reachability.endpointWord true (1, 2, twoHalves) = [true, true] ∧
+    Cslib.Reachability.endpointWord false (1, 2, twoHalves) = [true, false] := by
+  simp [twoHalves, Cslib.Reachability.endpointWord, Cslib.Reachability.levelMarks,
+    Cslib.Reachability.endpointZip]
+
+/-- The endpoint machine on `bothTrue`: the encoded options `some [false]` and `none`. -/
+example : Cslib.Reachability.endpointWord true (1, 2, bothTrue) = [true, false] ∧
+    Cslib.Reachability.endpointWord false (1, 2, bothTrue) = [] := by
+  simp [bothTrue, Cslib.Reachability.endpointWord, Cslib.Reachability.levelMarks,
+    Cslib.Reachability.endpointZip]
+
+/-- The play of `twoHalves` from `[false]` to `[true]` ends at `[true]` and `[false]`, which are
+neither equal nor an edge. -/
+example : Cslib.Reachability.midpointGame oneEdge 1 2 [false] [true] twoHalves = false := by
+  rw [Cslib.Reachability.midpointGame_eq_reach_lastMidpoint]
+  decide
+
 /-- Trailing moves do not change a game that reads only its first move. -/
 example : Alternation true ([1] ++ [1, 1]) (fun z => z.take 1 = [true]) :=
   (alternation_append_iff fun z => by
     simp only [List.sum_cons, List.sum_nil, List.take_take]; rfl).mpr ⟨[true], rfl, rfl⟩
+
+/-! ### Nondeterministic space as a midpoint game -/
+
+/-- Problems in `P` are in `NSPACE (· ^ j)` for some `j`. -/
+private theorem exists_mem_NSPACE_of_mem_P {α : Type} {enc : α ↪ List Bool} {A : Set α}
+    (h : A ∈ P enc) : ∃ j, A ∈ NSPACE enc (· ^ j) :=
+  mem_NPSPACE_iff_exists_mem_NSPACE.mp (PSPACE_subset_NPSPACE (P_subset_PSPACE h))
+
+/-- `Set.univ`, in `NSPACE (· ^ j)` through `P`, is a midpoint game that the existential player
+wins on every instance, at every width above the bound. -/
+example {α : Type} (enc : α ↪ List Bool) : ∃ (j k : ℕ) (State : Type) (_ : Finite State)
+    (ntm : MultiTapeNTM k Bool State) (K : ℕ), ∀ a w,
+      K * ((enc a).length + (enc a).length ^ j + 1) ≤ w →
+        Alternation true (List.replicate (2 * ((2 * w + 2 + 1) * (2 * w + 2))) 1) fun z =>
+          Reachability.midpointGame ntm.codeEdge (2 * w + 2) (2 * w + 2)
+            (MultiTapeNTM.viewCode w (ntm.initView (enc a))) (MultiTapeNTM.acceptCode w) z =
+              true := by
+  obtain ⟨j, hj⟩ := exists_mem_NSPACE_of_mem_P (enc := enc) (A := Set.univ)
+    ⟨fun _ => true, MultiTapeTM.ComputableInPolyTime.const _, fun _ => by simp⟩
+  obtain ⟨k, State, hfin, ntm, K, h⟩ := exists_midpointGame_of_mem_NSPACE hj
+  exact ⟨j, k, State, hfin, ntm, K, fun a w hw => (h a w hw).mp (Set.mem_univ a)⟩
+
+/-- `∅`, in `NSPACE (· ^ j)` through `P`, is a midpoint game that the existential player loses on
+every instance, at every width above the bound. -/
+example {α : Type} (enc : α ↪ List Bool) : ∃ (j k : ℕ) (State : Type) (_ : Finite State)
+    (ntm : MultiTapeNTM k Bool State) (K : ℕ), ∀ a w,
+      K * ((enc a).length + (enc a).length ^ j + 1) ≤ w →
+        ¬Alternation true (List.replicate (2 * ((2 * w + 2 + 1) * (2 * w + 2))) 1) fun z =>
+          Reachability.midpointGame ntm.codeEdge (2 * w + 2) (2 * w + 2)
+            (MultiTapeNTM.viewCode w (ntm.initView (enc a))) (MultiTapeNTM.acceptCode w) z =
+              true := by
+  obtain ⟨j, hj⟩ := exists_mem_NSPACE_of_mem_P (enc := enc) (A := ∅)
+    ⟨fun _ => false, MultiTapeTM.ComputableInPolyTime.const _, fun _ => by simp⟩
+  obtain ⟨k, State, hfin, ntm, K, h⟩ := exists_midpointGame_of_mem_NSPACE hj
+  exact ⟨j, k, State, hfin, ntm, K, fun a w hw => (h a w hw).not.mp (Set.notMem_empty a)⟩
+
+/-! ### Nondeterministic space in alternating time -/
+
+section MidpointLeaf
+
+open Turing.MultiTapeTM
+
+/-- With both endpoints missing, the leaf test of the midpoint game is the edge test of the code of
+the initial view and the accepting code. -/
+example {k : ℕ} {State : Type} [Finite State] (ntm : MultiTapeNTM k Bool State) (w : ℕ)
+    (input : List Bool) :
+    ntm.midpointLeaf w input none none =
+      Reachability.reach ntm.codeEdge (2 * w + 2) 0
+        (MultiTapeNTM.viewCode w (ntm.initView input)) (MultiTapeNTM.acceptCode w) :=
+  rfl
+
+/-- The hypothesis on `s` is satisfiable: `s n = n` is time-constructible, so `NSPACE n` is in
+`ATIME ((n + n) ^ 2)`. -/
+example {α : Type} (enc : α ↪ List Bool) :
+    NSPACE enc (fun n => n) ⊆ ATIME enc fun n => (n + n) ^ 2 :=
+  NSPACE_subset_ATIME_sq_of_timeConstructible timeConstructible_id
+
+end MidpointLeaf
+
+section ALEqP
+
+open Turing.MultiTapeTM
+
+/-- The words starting with `true`. -/
+private def StartsTrue : Set (List Bool) := {w | w.headD false = true}
+
+/-- `StartsTrue` is neither empty nor everything. -/
+example : [true] ∈ StartsTrue ∧ [] ∉ StartsTrue := by
+  simp [StartsTrue]
+
+/-- **Nonvacuity**: `StartsTrue` is in `P`, so an alternating machine decides it within space
+`c * (log₂ n + 1)`, every branch halting. -/
+example : ∃ (k : ℕ) (State : Type) (_ : Finite State) (atm : Turing.MultiTapeATM k Bool State)
+    (c : ℕ), atm.DecidesInSpace encBits StartsTrue fun w => c * (Nat.log2 w.length + 1) :=
+  P_subset_AL (show StartsTrue ∈ P encBits from
+    ⟨fun w => w.headD false, by fun_prop, fun _ => Iff.rfl⟩)
+
+/-- The hypotheses of the space-constructible form of `DTIME(2 ^ O(s)) ⊆ ASPACE(s)` hold at
+`s n = n` and at the sharp edge `s n = ⌊log₂ n⌋`. -/
+example (c : ℕ) :
+    DTIME encBits (fun n => 2 ^ (c * n)) ⊆ ASPACE encBits (fun n => n) ∧
+    DTIME encBits (fun n => 2 ^ (c * Nat.log2 n)) ⊆ ASPACE encBits Nat.log2 :=
+  ⟨DTIME_two_pow_mul_subset_ASPACE_of_spaceConstructible spaceConstructible_id Nat.log2_le_self c,
+   DTIME_two_pow_mul_subset_ASPACE_of_spaceConstructible spaceConstructible_log2
+     (fun _ => le_rfl) c⟩
+
+end ALEqP
+
+section AlternatingTimeGames
+
+open Turing.MultiTapeTM
+
+private theorem le_of_const (a : List Bool) :
+    (encBits a).length + 2 + (encBits a).length ≤ 3 * ((encBits a).length + 1) + 3 := by
+  omega
+
+private theorem le_of_pair (a z : List Bool) (hz : z.length = 2) :
+    (encProd encBits encBits (a, z)).length ≤ 3 * ((encBits a).length + 1) + 3 := by
+  rw [length_encProd]
+  simp only [encBits_apply, hz]
+  omega
+
+/-- A game of two moves that the existential player always wins is in `ATIME (n + 1)`. -/
+example : (Set.univ : Set (List Bool)) ∈ ATIME encBits fun n => n + 1 :=
+  mem_ATIME_of_alternation (L := fun _ => 2) (V := fun _ => true) (C := 3)
+    (ComputableInO.const 2) (ComputableInO.const true)
+    (fun _ => iff_of_true (Set.mem_univ _) (alternation_const.mpr rfl))
+    le_of_const fun a z hz => le_of_pair a z hz
+
+/-- A game of two moves that the existential player always loses is in `ATIME (n + 1)`. -/
+example : (∅ : Set (List Bool)) ∈ ATIME encBits fun n => n + 1 :=
+  mem_ATIME_of_alternation (L := fun _ => 2) (V := fun _ => false) (C := 3)
+    (ComputableInO.const 2) (ComputableInO.const false)
+    (fun a => iff_of_false (Set.notMem_empty a) fun h => Bool.false_ne_true
+      (alternation_const.mp h))
+    le_of_const fun a z hz => le_of_pair a z hz
+
+end AlternatingTimeGames
 
 end CslibFrontierTests.Alternation

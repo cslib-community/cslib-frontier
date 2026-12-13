@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Communication.Partition
 public import CslibFrontier.Computability.Communication.Protocol
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Communication.Announce
+import CslibFrontier.Foundations.Data.Nat.Clog
 
 /-!
 # Monochromatic tilings give protocols: the Aho–Ullman–Yannakakis bound
@@ -79,9 +80,8 @@ private theorem eq_of_mem_rowMeets_colMeets {S : Finset (Fin p.size)} {k j : Fin
 private theorem card_rowMeets_add_card_colMeets_le {S : Finset (Fin p.size)} (k : Fin p.size) :
     #(p.rowMeets S k) + #(p.colMeets S k) ≤ #S + 1 := by
   classical
-  have hinter : p.rowMeets S k ∩ p.colMeets S k ⊆ {k} := fun j hj => by
-    rw [mem_inter] at hj
-    exact mem_singleton.mpr (p.eq_of_mem_rowMeets_colMeets hj.1 hj.2)
+  have hinter : p.rowMeets S k ∩ p.colMeets S k ⊆ {k} := fun _ hj =>
+    mem_singleton.mpr (p.eq_of_mem_rowMeets_colMeets (mem_inter.mp hj).1 (mem_inter.mp hj).2)
   have hunion : p.rowMeets S k ∪ p.colMeets S k ⊆ S :=
     union_subset (filter_subset _ _) (filter_subset _ _)
   have := card_union_add_card_inter (p.rowMeets S k) (p.colMeets S k)
@@ -201,9 +201,8 @@ theorem ecomplexityFun_le_eight_mul_log_tilingNumber_sq {X Y Z : Type*} [Finite 
   rcases Nat.lt_or_ge t 2 with ht | ht
   · simp [Nat.clog_of_right_le_one (by omega : t ≤ 1)]
   have hL : 1 ≤ Nat.log 2 t := Nat.log_pos one_lt_two ht
-  have hlt := Nat.lt_pow_succ_log_self one_lt_two t
-  have h1 : Nat.clog 2 (t + 1) ≤ Nat.log 2 t + 1 := Nat.clog_le_of_le_pow hlt
-  have h0 : Nat.clog 2 t ≤ Nat.log 2 t + 1 := Nat.clog_le_of_le_pow hlt.le
+  have h1 := Nat.clog_two_succ_le_log_succ t
+  have h0 := (Nat.clog_mono_right 2 (Nat.le_succ t)).trans h1
   calc 2 * Nat.clog 2 t * Nat.clog 2 (t + 1)
       ≤ 2 * (Nat.log 2 t + 1) * (Nat.log 2 t + 1) := by gcongr
     _ ≤ 2 * (2 * Nat.log 2 t) * (2 * Nat.log 2 t) := by gcongr <;> omega

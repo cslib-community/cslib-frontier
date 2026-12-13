@@ -7,9 +7,11 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.TreeEval.Ary.CookMertz
 public import CslibFrontier.Computability.TreeEval.Reader.Defs
 public import Mathlib.FieldTheory.Finite.Basic
 public import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Data.Nat.ResidueSum
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 
@@ -65,9 +67,7 @@ section Cast
   rw [negMod, ZMod.natCast_mod, ZMod.natCast_sub_mod_eq_neg]
 
 @[simp] theorem cast_powMod (a n : ℕ) : ((powMod p a n : ℕ) : ZMod p) = (a : ZMod p) ^ n := by
-  induction n with
-  | zero => simp [powMod]
-  | succ n ih => simp [powMod, ih, pow_succ]
+  induction n <;> simp [powMod, pow_succ, *]
 
 @[simp] theorem cast_chi [NeZero p] (b : Bool) (x : ℕ) :
     ((chi p b x : ℕ) : ZMod p) = if b then (x : ZMod p) else 1 - x := by
@@ -79,10 +79,7 @@ private theorem addMod_lt (hp : 0 < p) (a b : ℕ) : addMod p a b < p := Nat.mod
 variable [Fact p.Prime]
 
 @[simp] theorem cast_sgnVal (neg : Bool) : ((sgnVal p neg : ℕ) : ZMod p) = Iter.sgn neg := by
-  cases neg
-  · simp [sgnVal, Iter.sgn]
-  · have := (Fact.out : p.Prime).one_lt
-    simp [sgnVal, Iter.sgn, Nat.cast_sub this.le]
+  cases neg <;> simp [sgnVal, Iter.sgn, Nat.cast_sub (Fact.out : p.Prime).one_lt.le]
 
 /-- The unit of round `j` casts to the unit `Iter.zmodUnit p j`, for `j < p - 1`. -/
 theorem cast_unitVal {j : ℕ} (hj : j < p - 1) :
@@ -98,7 +95,7 @@ theorem cast_unitInv_eq {j : ℕ} (hj : j < p - 1) :
 /-! ### Registers -/
 
 /-- The registers read as field elements: element `i` of register `r`, or `0`. -/
-def Regs.toState (p ℓ : ℕ) (R : Regs) : TreeEval.State (ZMod p) ℓ :=
+def Regs.toState (p ℓ : ℕ) (R : Regs) : Ary.State (ZMod p) 2 ℓ :=
   fun r i => ((R.get r).getD i 0 : ZMod p)
 
 /-- Registers of length `ℓ` holding residues below `p`. -/
@@ -115,7 +112,7 @@ private theorem Regs.get_set_of_ne (R : Regs) {r r' : Fin 3} (h : r' ≠ r) (l :
 private theorem Regs.get_set (R : Regs) (r r' : Fin 3) (l : List ℕ) :
     (R.set r l).get r' = if r' = r then l else R.get r' := by
   split_ifs with h
-  · subst h; exact R.get_set_self _ _
+  · exact h ▸ R.get_set_self _ _
   · exact R.get_set_of_ne h l
 
 variable {ℓ : ℕ}
@@ -138,21 +135,19 @@ theorem modifyAt_addMod_wf (hp : 0 < p) {acc : List ℕ} (hacc : ∀ v ∈ acc, 
   · exact addMod_lt hp _ _
 
 theorem toState_scale (R : Regs) (r : Fin 3) (a : ℕ) :
-    (R.scale p r a).toState p ℓ = scale r (a : ZMod p) (R.toState p ℓ) := by
+    (R.scale p r a).toState p ℓ = Ary.scale r (a : ZMod p) (R.toState p ℓ) := by
   funext r' i
   by_cases h : r' = r
   · subst h
-    simp only [Regs.toState, Regs.scale, TreeEval.scale, Regs.get_set_self, Function.update_self,
+    simp only [Regs.toState, Regs.scale, Ary.scale, Regs.get_set_self, Function.update_self,
       Pi.smul_apply, smul_eq_mul, List.getD_eq_getElem?_getD, List.getElem?_map]
     rcases h' : (R.get r')[i.val]? with _ | v <;> simp [mulMod]
-  · simp [Regs.toState, Regs.scale, TreeEval.scale, Regs.get_set_of_ne _ h, h]
+  · simp [Regs.toState, Regs.scale, Ary.scale, Regs.get_set_of_ne _ h, h]
 
 omit [Fact p.Prime] in
 theorem Regs.WF.scale (hp : 0 < p) {R : Regs} (hR : R.WF p ℓ) (r : Fin 3) (a : ℕ) :
     (R.scale p r a).WF p ℓ :=
-  hR.set (by simp [(hR r).1]) fun v hv => by
-    obtain ⟨w, -, rfl⟩ := List.mem_map.mp hv
-    exact mulMod_lt hp _ _
+  hR.set (by simp [(hR r).1]) <| List.forall_mem_map.2 fun _ _ => mulMod_lt hp _ _
 
 theorem toState_set_modifyAt (R : Regs) (t : Fin 3) (i : Fin ℓ) (hlen : (R.get t).length = ℓ)
     (g : ℕ → ℕ) :
@@ -178,9 +173,7 @@ theorem Regs.WF.set_modifyAt (hp : 0 < p) {R : Regs} (hR : R.WF p ℓ) (t : Fin 
 omit [Fact p.Prime] in
 theorem Regs.WF.subtractSums (hp : 0 < p) {R : Regs} (hR : R.WF p ℓ) (c : ℕ) (t : Fin 3)
     (acc : List ℕ) : (subtractSums p c t acc R).WF p ℓ :=
-  hR.set (by simp [(hR t).1]) fun v hv => by
-    obtain ⟨i, -, rfl⟩ := List.mem_map.mp hv
-    exact addMod_lt hp _ _
+  hR.set (by simp [(hR t).1]) <| List.forall_mem_map.2 fun _ _ => addMod_lt hp _ _
 
 theorem toState_subtractSums (R : Regs) (c : ℕ) (t : Fin 3) (acc : List ℕ)
     (hlen : (R.get t).length = ℓ) :
@@ -200,10 +193,9 @@ theorem toState_subtractSums (R : Regs) (c : ℕ) (t : Fin 3) (acc : List ℕ)
 private theorem cast_foldl_mulMod (F : ℕ → ℕ) (n : ℕ) :
     (((List.range n).foldl (fun a j => mulMod p a (F j)) (1 % p) : ℕ) : ZMod p) =
       ∏ j ∈ Finset.range n, (F j : ZMod p) := by
-  induction n with
-  | zero => simp
-  | succ n ih => rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      cast_mulMod, ih, Finset.prod_range_succ]
+  simp only [mulMod, Nat.foldl_mul_mod, Nat.one_mul, ZMod.natCast_mod, Nat.cast_list_prod,
+    List.map_map]
+  rfl
 
 /-- The weight casts to the product of `x` or `1 - x` over the low bits of `k`, times the same
 over its high bits for `y`. -/
@@ -232,13 +224,11 @@ theorem cubeEquiv_symm_apply (k : Fin (2 ^ (ℓ + ℓ))) :
       finTwoEquiv x = (k : ℕ).testBit n := by
     rw [Nat.testBit_eq_decide_div_mod_eq, ← hx]
     fin_cases x <;> rfl
-  rcases ι with j | j
-  · simp only [cubeEquiv, Equiv.symm_trans_apply, Equiv.arrowCongr_symm, Equiv.symm_symm,
-      Equiv.arrowCongr_apply, Function.comp_apply, Sum.elim_inl, lowBits]
-    exact key j _ (by simp [finFunctionFinEquiv_symm_apply_val])
-  · simp only [cubeEquiv, Equiv.symm_trans_apply, Equiv.arrowCongr_symm, Equiv.symm_symm,
-      Equiv.arrowCongr_apply, Function.comp_apply, Sum.elim_inr, highBits]
-    exact key (ℓ + j) _ (by simp [finFunctionFinEquiv_symm_apply_val, Nat.add_comm])
+  rcases ι with j | j <;>
+    simp only [cubeEquiv, Equiv.symm_trans_apply, Equiv.arrowCongr_symm, Equiv.symm_symm,
+      Equiv.arrowCongr_apply, Function.comp_apply, Sum.elim_inl, Sum.elim_inr, lowBits, highBits]
+  · exact key j _ (by simp [finFunctionFinEquiv_symm_apply_val])
+  · exact key (ℓ + j) _ (by simp [finFunctionFinEquiv_symm_apply_val, Nat.add_comm])
 
 omit [Fact p.Prime] in
 theorem four_pow_eq (ℓ : ℕ) : 4 ^ ℓ = 2 ^ (ℓ + ℓ) := by rw [← two_mul, pow_mul]; norm_num
@@ -251,17 +241,21 @@ private theorem sum_cube {M : Type*} [AddCommMonoid M] (G : (Fin ℓ ⊕ Fin ℓ
   exact Finset.sum_congr rfl fun k _ => by rw [cubeEquiv_symm_apply]
 
 /-- **The multilinear extension of an output bit as a sum over the table indices.** -/
-theorem eval_gatePoly_eq_sum (f : Gate ℓ) (i : Fin ℓ)
-    (X Y : Fin ℓ → ZMod p) :
-    eval (Sum.elim X Y) (gatePoly f i) = ∑ k ∈ Finset.range (4 ^ ℓ),
-      bitVal (ZMod p) (f (lowBits ℓ k) (highBits ℓ k) i) *
-        ((∏ j : Fin ℓ, if lowBits ℓ k j then X j else 1 - X j) *
-          ∏ j : Fin ℓ, if highBits ℓ k j then Y j else 1 - Y j) := by
-  rw [gatePoly, multilinearExtension, map_sum]
-  simp only [map_mul, eval_C, eval_indicatorPoly_apply, Fintype.prod_sum_type, Sum.elim_inl,
-    Sum.elim_inr]
-  rw [sum_cube (fun a => bitVal (ZMod p) (f (a ∘ Sum.inl) (a ∘ Sum.inr) i) *
-    ((∏ j, if a (Sum.inl j) then X j else 1 - X j) * ∏ j, if a (Sum.inr j) then Y j else 1 - Y j))]
+theorem eval_gatePoly_eq_sum (f : Ary.Gate 2 ℓ) (i : Fin ℓ)
+    (Z : Fin 2 → Fin ℓ → ZMod p) :
+    eval (fun q => Z q.1 q.2) (Ary.gatePoly f i) = ∑ k ∈ Finset.range (4 ^ ℓ),
+      bitVal (ZMod p) (f ![lowBits ℓ k, highBits ℓ k] i) *
+        ((∏ j : Fin ℓ, if lowBits ℓ k j then Z 0 j else 1 - Z 0 j) *
+          ∏ j : Fin ℓ, if highBits ℓ k j then Z 1 j else 1 - Z 1 j) := by
+  let e := Equiv.arrowCongr
+    ((Equiv.boolProdEquivSum (Fin ℓ)).symm.trans (finTwoEquiv.symm.prodCongr (Equiv.refl (Fin ℓ))))
+    (Equiv.refl Bool)
+  rw [Ary.gatePoly, multilinearExtension, map_sum, ← e.sum_comp, sum_cube]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  have hin : (fun j m => e (Sum.elim (lowBits ℓ k) (highBits ℓ k)) (j, m)) =
+      ![lowBits ℓ k, highBits ℓ k] := funext (Fin.forall_fin_two.mpr ⟨rfl, rfl⟩)
+  simp only [map_mul, eval_C, eval_indicatorPoly_apply, Fintype.prod_prod_type, Fin.prod_univ_two,
+    hin]
   rfl
 
 end Cast

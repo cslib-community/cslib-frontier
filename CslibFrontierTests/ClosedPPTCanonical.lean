@@ -50,14 +50,14 @@ example : mark [] = [true] ∧ mark [false, true] = [false, true, true] := ⟨rf
 noncomputable def retainedBit (word : List Bool) : ProbComp (List Bool × Bool) :=
   (fun bit => (word, bit)) <$> ProbComp.uniform Bool
 
-theorem retainedBit_isPPTOn : IsPPTOn encBits (encPair encBits encBool) retainedBit :=
+theorem retainedBit_isPPTOn : IsPPTOn encBits (encProd encBits encBool) retainedBit :=
   (isPPTOn_uniform_bool encBits).pair ComputableInPolyTime.id'
 
 /-- A plain computed guard selects sampling or an input-correlated pure result. -/
 noncomputable def selected (word : List Bool) : ProbComp (List Bool × Bool) :=
   if word.headD false then retainedBit word else pure (word, false)
 
-example : IsPPTOn encBits (encPair encBits encBool) selected :=
+example : IsPPTOn encBits (encProd encBits encBool) selected :=
   IsPPTOn.cond (by fun_prop) retainedBit_isPPTOn
     (ComputableInPolyTime.id'.prod (.const false)).isPPTOn
 
@@ -74,9 +74,9 @@ example (word : List Bool) :
 noncomputable def sampledStep (word : List Bool) (state : Bool) : ProbComp Bool :=
   if word.headD false then ProbComp.uniform Bool else pure state
 
-theorem sampledStep_isPPTOn : IsPPTOn (encPair encBits encBool) encBool
+theorem sampledStep_isPPTOn : IsPPTOn (encProd encBits encBool) encBool
     (fun pair => sampledStep pair.1 pair.2) :=
-  IsPPTOn.cond (by fun_prop) (isPPTOn_uniform_bool (encPair encBits encBool))
+  IsPPTOn.cond (by fun_prop) (isPPTOn_uniform_bool (encProd encBits encBool))
     (ComputableInPolyTime.snd encBits encBool).isPPTOn
 
 noncomputable def sampledLoop (word : List Bool) : ProbComp Bool :=
@@ -109,7 +109,7 @@ def parameterized (n : ℕ) (word : List Bool) : ProbComp (List Bool) :=
 
 theorem parameterized_isPPT : IsPPT encBits parameterized := by
   have hparameter : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate p.1 true)
-      (encPair encUnary encBits) encBits :=
+      (encProd encUnary encBits) encBits :=
     (ComputableInPolyTime.fst encUnary encBits).of_enc_eq (fun _ => rfl)
   exact (ComputableInPolyTime.bitsAppend hparameter
     (ComputableInPolyTime.snd encUnary encBits)).isPPTOn
@@ -130,7 +130,7 @@ def pairedTraverse (bits : List Bool) (word : List Bool) : ProbComp (List (List 
   bits.mapM (fun bit => pure (word, bit))
 
 example (bits : List Bool) :
-    IsPPTOn encBits (encList (encPair encBits encBool)) (pairedTraverse bits) :=
+    IsPPTOn encBits (encList (encProd encBits encBool)) (pairedTraverse bits) :=
   IsPPTOn.mapMWith (ComputableInPolyTime.id'.isPPTOn) (ComputableInPolyTime.const bits)
 
 example (word : List Bool) : pairedTraverse [] word = pure [] := rfl

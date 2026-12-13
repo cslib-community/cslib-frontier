@@ -116,28 +116,6 @@ example :
     ¬ prvIndValid gateScheme (SideInfo.circ gateScheme) ⟨⟨false, [true]⟩, ⟨true, [false]⟩⟩ := by
   decide
 
-example {σ : Type} (k : ℕ) (S : PrvSimulator Unit) (A : PrvIndAdversary Bool σ) :
-    prvIndAdvantage gateScheme unitSideInfo k A ≤
-      2 * prvSimAdvantage gateScheme unitSideInfo k S (prvIndToSim gateScheme unitSideInfo A) :=
-  prvIndAdvantage_le_two_mul_prvSimAdvantage_prvIndToSim _ _ unitSideInfo_compatible k S A
-
-example {σ : Type} (k : ℕ) (B : PrvSimAdversary Bool σ) :
-    prvSimAdvantage gateScheme unitSideInfo k (prvSimFromInverter gateScheme k evInvertUnit) B ≤
-      prvIndAdvantage gateScheme unitSideInfo k
-        (prvSimToInd gateScheme unitSideInfo evInvertUnit B) :=
-  prvSimAdvantage_prvSimFromInverter_le _ _ unitSideInfo_compatible unitSideInfo_isEvInverter k B
-
-example {σ : Type} (k : ℕ) (S : ObvSimulator Unit) (A : ObvIndAdversary Bool σ) :
-    obvIndAdvantage gateScheme unitSideInfo k A ≤
-      2 * obvSimAdvantage gateScheme unitSideInfo k S (obvIndToSim gateScheme unitSideInfo A) :=
-  obvIndAdvantage_le_two_mul_obvSimAdvantage_obvIndToSim _ _ unitSideInfo_compatible k S A
-
-example {σ : Type} (k : ℕ) (B : ObvSimAdversary Bool σ) :
-    obvSimAdvantage gateScheme unitSideInfo k (obvSimFromInverter gateScheme k invertUnit) B ≤
-      obvIndAdvantage gateScheme unitSideInfo k
-        (obvSimToInd gateScheme unitSideInfo invertUnit B) :=
-  obvSimAdvantage_obvSimFromInverter_le _ _ unitSideInfo_compatible unitSideInfo_isInverter k B
-
 /-! ### `prv.sim` with one simulator for every adversary -/
 
 section Universal
@@ -156,7 +134,7 @@ theorem prvSimSecureUniversal_identityScheme :
   refine ⟨identitySim, ?_, fun σ encσ B _ => ?_⟩
   · have h : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ =>
         (⟨[], p.2.1, List.replicate p.2.1.length false⟩ : PrvView))
-        (encPair encUnary (encPair encBits encUnary)) encPrvView := by
+        (encProd encUnary (encProd encBits encUnary)) encPrvView := by
       polytime
     exact h.isPPTOn.congr fun ⟨_, _, _⟩ => rfl
   · refine negligible_of_eventually_le negligible_zero (Filter.Eventually.of_forall fun k => ?_)
@@ -196,11 +174,11 @@ noncomputable def bitGuesser : ℕ → PrvSimAdversary ℕ (List Bool) := fun _ 
     guess := fun w V => pure ((V.getD ⟨[], [], []⟩).input.getD 0 false == w.getD 0 false) }
 
 theorem isPPT_bitGuesser :
-    TwoStage.IsPPT encUnit (encQuery ℕ encUnary) (encOption encPrvView) encBool encBits
+    TwoStage.IsPPT encUnit (encQuery ℕ encUnary) (encSilentOption encPrvView) encBool encBits
       bitGuesser where
   choose := by
     have h : ComputableInPolyTime (fun p : (ℕ × Unit) × List Bool => ((⟨1, p.2⟩ : Query ℕ), p.2))
-        (encPair (encPair encUnary encUnit) encBits) (encPair (encQuery ℕ encUnary) encBits) := by
+        (encProd (encProd encUnary encUnit) encBits) (encProd (encQuery ℕ encUnary) encBits) := by
       polytime
     refine (IsPPTOn.of_seeded (count := fun _ : ℕ × Unit => 1) (.const 1) h).congr fun x => ?_
     simp only [bitGuesser, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
@@ -208,10 +186,10 @@ theorem isPPT_bitGuesser :
   guess := by
     have hX : ComputableInPolyTime (fun p : ℕ × List Bool × Option PrvView =>
         (p.2.2.getD ⟨[], [], []⟩).input.getD 0 false)
-        (encPair encUnary (encPair encBits (encOption encPrvView))) encBool := by
+        (encProd encUnary (encProd encBits (encSilentOption encPrvView))) encBool := by
       fun_prop
     have hw : ComputableInPolyTime (fun p : ℕ × List Bool × Option PrvView => p.2.1.getD 0 false)
-        (encPair encUnary (encPair encBits (encOption encPrvView))) encBool := by
+        (encProd encUnary (encProd encBits (encSilentOption encPrvView))) encBool := by
       fun_prop
     exact ((ComputableInPolyTime.of_finite fun q : Bool × Bool => q.1 == q.2).comp
       (hX.prod hw)).isPPTOn.congr fun ⟨_, _, _⟩ => rfl
@@ -260,6 +238,9 @@ theorem not_prvSimSecureUniversal_leakyScheme :
 
 end Universal
 
+section
+set_option linter.hashCommand false
+
 /--
 info: 'CslibFrontierTests.Crypto.GarblingScheme.unitSideInfo_isEvInverter' depends on axioms:
 [propext, Quot.sound]
@@ -270,5 +251,7 @@ info: 'CslibFrontierTests.Crypto.GarblingScheme.unitSideInfo_isEvInverter' depen
 /-- info: 'Cslib.Crypto.Garbling.SideInfo.circ_isInverter' does not depend on any axioms -/
 #guard_msgs in
 #print axioms SideInfo.circ_isInverter
+
+end
 
 end CslibFrontierTests.Crypto.GarblingScheme

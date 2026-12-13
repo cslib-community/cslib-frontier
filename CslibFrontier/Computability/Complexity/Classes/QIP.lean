@@ -17,7 +17,12 @@ public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 A uniform verifier exchanges a quantum message register with a prover whose private
 quantum workspace can have any finite width. On yes-instances there exists a prover
 strategy accepted with probability at least 2/3. On no-instances every prover strategy
-is accepted with probability at most 1/3 [Watrous2008, §VI.1].
+is accepted with probability at most 1/3 [Watrous2008, §VI.1]. The number of messages is any
+polynomially bounded function of the input length, as in the source's `QIP = ⋃_m QIP(m)`; the
+classes `QIP(m)` with a fixed number of messages are not defined here.
+
+This file provides definitions only. `QMA ⊆ QIP` is `Cslib.Complexity.QMA_subset_QIP` in
+`CslibFrontier/Computability/Complexity/Classes/QIP/QMA.lean`.
 
 ## Main definitions
 

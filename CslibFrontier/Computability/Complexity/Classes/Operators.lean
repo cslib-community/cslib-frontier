@@ -26,7 +26,7 @@ polynomial `p` of the length of the encoded instance [Schöning][Schoening1989],
   error (`Cslib.Complexity.DecidesWithBoundedError`): at least two thirds of the random strings
   `r` give the right answer.
 
-The problems of `C` are about pairs encoded by `encPair enc encBits`, so the polynomials of `C`
+The problems of `C` are about pairs encoded by `encProd enc encBits`, so the polynomials of `C`
 are polynomials of the length of the encoded pair, while `p` is a polynomial of the length of the
 encoded instance. Every string counted by an operator has length `p (enc a).length`; problems of
 `C` may say anything about other pairs.
@@ -110,7 +110,7 @@ theorem compl_mem_BPOp (hC : ∀ L' ∈ C, L'ᶜ ∈ C) (hL : L ∈ BPOp enc C) 
 
 /-- **`BP·P = BPP`**: deciding with bounded error by a polynomial-time verifier is deciding with
 bounded error by membership in a problem in `P`. -/
-theorem BPOp_P : BPOp enc (P (encPair enc encBits)) = BPP enc := by
+theorem BPOp_P : BPOp enc (P (encProd enc encBits)) = BPP enc := by
   classical
   ext L
   constructor

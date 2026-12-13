@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PCP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import Mathlib.Data.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -37,6 +35,8 @@ in the soundness argument, never by the polynomial-time verifier.
   by `Turing.MultiTapeTM.ComputableInPolyTime.bitsEnumList_of_le_mul_log`.
 * `PCPVerifier.isPolyTime_queryTable`: the complete address table is computable in polynomial
   time under the logarithmic coin bound.
+* `PCPVerifier.isPolyTime_answers`: extracting compact query-table answers from a proof string is
+  polynomial-time under the logarithmic coin bound.
 * `PCPVerifier.isPolyTime_tableWordVerdict`, `PCPVerifier.isPolyTime_tableVerifier`: uniform
   efficiency, including malformed tables.
 * `PCPVerifier.mem_queryTable`: the table records every address queried on a valid random word.
@@ -74,27 +74,32 @@ def tableVerifier (input : α × List Bool) : Bool :=
 
 variable {V} {enc : α ↪ List Bool} {c : ℕ}
 
-private theorem coins_unary (hV : V.PolyTime enc)
-    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
-    ComputableInPolyTime V.coins enc encUnary :=
-  .binary_to_unary_bounded hV.coins (by fun_prop) hcoins
-
 /-- Enumerating all `V.coins a`-bit random words is polynomial-time under a logarithmic coin
 bound. -/
 theorem isPolyTime_enumCoins (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     ComputableInPolyTime (fun a => BitString.enumList (V.coins a))
       enc (encList encBits) :=
-  ComputableInPolyTime.bitsEnumList_of_le_mul_log (coins_unary hV hcoins) hcoins
+  ComputableInPolyTime.bitsEnumList_of_le_mul_log hV.coins hcoins
 
 /-- The complete address table charges every enumerated word and binary address. -/
 theorem isPolyTime_queryTable (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     ComputableInPolyTime V.queryTable enc (encList encNat) := by
-  have he := isPolyTime_enumCoins hV hcoins
-  have hq := hV.queries
-  unfold queryTable
-  fun_prop
+  have _ := isPolyTime_enumCoins hV hcoins
+  have _ := hV.queries
+  polytime [queryTable]
+
+/-- Extracting the compact table `answers proof (V.queryTable a)` from `(a, proof)` is
+polynomial-time under a logarithmic coin bound, using capped binary lookup on `proof`. -/
+theorem isPolyTime_answers (hV : V.PolyTime enc)
+    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
+    ComputableInPolyTime (fun p : α × List Bool => answers p.2 (V.queryTable p.1))
+      (encProd enc encBits) encBits := by
+  exact ComputableInPolyTime.mapToBitsWithInput (f := fun (p : α × List Bool) q => p.2.getD q false)
+    ((isPolyTime_queryTable hV hcoins).comp (.fst _ _))
+    (ComputableInPolyTime.listGetD_binary (encA := encBool) (encL := encBits) false
+      (by polytime) (by polytime))
 
 /-- Evaluating `V.verdict` on a candidate table `(a, table)` and a random word `word` using
 first-occurrence lookup in `V.queryTable a` is polynomial-time under a logarithmic coin bound. -/
@@ -104,30 +109,16 @@ theorem isPolyTime_tableWordVerdict (hV : V.PolyTime enc)
       (fun x : (α × List Bool) × List Bool =>
         V.verdict ((x.1.1, x.2), (V.queries (x.1.1, x.2)).map fun address =>
           x.1.2.getD ((V.queryTable x.1.1).idxOf address) false))
-      (encPair (encPair enc encBits) encBits) encBool := by
-  have hq := hV.queries
-  have hv := hV.verdict
-  have ht := isPolyTime_queryTable hV hcoins
-  have hinput := ComputableInPolyTime.fst (encPair enc encBits) encBits
-  have hword := ComputableInPolyTime.snd (encPair enc encBits) encBits
-  have hqueries := hq.comp (hinput.fst'.prod hword)
-  have htable := ht.comp hinput.fst'
-  have hproof := hinput.snd'
-  have houter := ComputableInPolyTime.fst (encPair (encPair enc encBits) encBits) encNat
-  have haddress := ComputableInPolyTime.snd (encPair (encPair enc encBits) encBits) encNat
-  have hlookup := (ComputableInPolyTime.bitsGetD false).comp
-    ((hproof.comp houter).prod ((ComputableInPolyTime.idxOf encNat).comp
-      ((htable.comp houter).prod haddress)))
-  have hanswers := ComputableInPolyTime.listToBits.comp
-    (ComputableInPolyTime.mapWithInput
-      (f := fun input address => input.1.2.getD (List.idxOf address (V.queryTable input.1.1)) false)
-      hqueries (by simpa only [Function.comp_def] using hlookup))
-  exact hv.comp ((hinput.fst'.prod hword).prod hanswers)
+      (encProd (encProd enc encBits) encBits) encBool := by
+  have _ := isPolyTime_queryTable hV hcoins
+  have _ := hV.verdict
+  have _ := hV.queries
+  polytime
 
 /-- Exhaustive verification is polynomial time for every table, including short inputs. -/
 theorem isPolyTime_tableVerifier (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
-    ComputableInPolyTime V.tableVerifier (encPair enc encBits) encBool :=
+    ComputableInPolyTime V.tableVerifier (encProd enc encBits) encBool :=
   ComputableInPolyTime.allWithInput
     ((isPolyTime_enumCoins hV hcoins).comp (ComputableInPolyTime.fst enc encBits))
     (isPolyTime_tableWordVerdict hV hcoins)
@@ -147,9 +138,9 @@ theorem verdict_answers_queryTable_append (a : α) (proof padding word : List Bo
       V.accepts a proof word := by
   unfold accepts answers
   congr 2
-  refine List.map_congr_left fun address haddress => ?_
-  have hmem := mem_queryTable hword haddress
-  simp [List.getD_eq_getElem?_getD, List.getElem?_append_left, List.idxOf_lt_length_iff.2 hmem]
+  exact List.map_congr_left fun address haddress => by
+    simp [List.getD_eq_getElem?_getD, List.getElem?_append_left,
+      List.idxOf_lt_length_iff.2 (mem_queryTable hword haddress)]
 
 /-- A genuine proof supplies a consistent table; trailing padding is never read. -/
 theorem tableVerifier_complete (a : α) (proof padding : List Bool)
@@ -175,10 +166,9 @@ theorem accepts_proofOfTable (a : α) (table word : List Bool)
         table.getD ((V.queryTable a).idxOf address) false) := by
   unfold accepts answers
   congr 2
-  refine List.map_congr_left fun address haddress => ?_
-  have hmem := mem_queryTable hword haddress
-  have hbound : address < (V.queryTable a).sum + 1 := Nat.lt_succ_of_le (List.le_sum_of_mem hmem)
-  simp [proofOfTable, List.getD_eq_getElem?_getD, hbound]
+  exact List.map_congr_left fun address haddress => by
+    simp [proofOfTable, List.getD_eq_getElem?_getD,
+      Nat.lt_succ_of_le (List.le_sum_of_mem (mem_queryTable hword haddress))]
 
 /-- Every table, including malformed or short certificates, is the restriction of a finite proof.
 The expanded proof is only a mathematical witness; its length need not be polynomial. -/
@@ -195,27 +185,22 @@ non-members witnesses `A ∈ NP enc` under a logarithmic coin bound. -/
 theorem mem_NP_of_tableCheck {A : Set α} {check : α × List Bool → Bool}
     (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
-    (hcheck : ComputableInPolyTime check (encPair enc encBits) encBool)
+    (hcheck : ComputableInPolyTime check (encProd enc encBits) encBool)
     (hcomplete : ∀ a ∈ A, ∃ proof, ∀ padding,
       check (a, answers proof (V.queryTable a) ++ padding) = true)
     (hsound : ∀ a table, check (a, table) = true → a ∈ A) :
     A ∈ NP enc := by
-  obtain ⟨p, hlength⟩ :=
-    (isPolyTime_queryTable hV hcoins).polyBounded_length.exists_polynomial
-  have hbound (a : α) : (V.queryTable a).length ≤ p.eval (enc a).length :=
-    (length_le_length_encList encNat (V.queryTable a)).trans (hlength a)
-  refine ⟨p, check, hcheck, fun a => ?_⟩
-  constructor
-  · intro ha
-    obtain ⟨proof, hproof⟩ := hcomplete a ha
-    let table := answers proof (V.queryTable a)
-    refine ⟨table ++ List.replicate (p.eval (enc a).length - table.length) false, ?_, hproof _⟩
-    have htable : table.length ≤ p.eval (enc a).length := by
-      simpa [table, answers] using hbound a
-    simp only [List.length_append, List.length_replicate]
-    lia
-  · rintro ⟨table, _, htable⟩
-    exact hsound a table htable
+  obtain ⟨p, hlength⟩ := (isPolyTime_queryTable hV hcoins).polyBounded_length.exists_polynomial
+  refine mem_NP.2 ⟨p, check, hcheck, fun a => ⟨fun ha => ?_,
+    fun ⟨table, _, htable⟩ => hsound a table htable⟩⟩
+  obtain ⟨proof, hproof⟩ := hcomplete a ha
+  let table := answers proof (V.queryTable a)
+  refine ⟨table ++ List.replicate (p.eval (enc a).length - table.length) false, ?_, hproof _⟩
+  have htable : table.length ≤ p.eval (enc a).length := by
+    simpa [table, answers] using
+      (length_le_length_encList encNat (V.queryTable a)).trans (hlength a)
+  simp only [List.length_append, List.length_replicate]
+  lia
 
 end Cslib.Complexity.PCPVerifier
 

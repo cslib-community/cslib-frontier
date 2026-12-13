@@ -55,7 +55,8 @@ becomes the dot product `⬝ᵥ` over `Negacyclic R n` (`Negacyclic.ofCoeffs_inn
 * `Cslib.negacyclicMul_comm`, `Cslib.rotMatrix_negacyclicMul`, `Cslib.negacyclicMul_assoc`:
   commutativity, multiplicativity of `rotMatrix` and associativity over a commutative ring.
 * `Cslib.abs_negacyclicMul_le`, `Cslib.abs_negacyclicMul_le_sum_abs_mul`,
-  `Cslib.abs_innerPoly_le`: `ℓ_∞` and `ℓ₁`-`ℓ_∞` coefficient bounds over `ℤ`.
+  `Cslib.sum_sq_negacyclicMul_le`, `Cslib.abs_innerPoly_le`: `ℓ_∞`, `ℓ₁`-`ℓ_∞`, and `ℓ₁`-`ℓ₂`
+  coefficient bounds over `ℤ`.
 * `Cslib.Negacyclic.instCommRing`, `Cslib.Negacyclic.instAlgebra`: the commutative `R`-algebra
   structure, with `Negacyclic.coeffs_mul` and `Negacyclic.coeffs_one`.
 * `Cslib.Negacyclic.ofCoeffs_innerPoly`: `innerPoly` is the dot product over `Negacyclic R n`.
@@ -184,30 +185,23 @@ theorem negacyclicMul_smul {n : ℕ} {R : Type*} [CommRing R] (r : R) (a b : Fin
 theorem sum_negacyclicMul {n : ℕ} {R : Type*} [Ring R] {ι : Type*} (s : Finset ι)
     (f : ι → Fin n → R) (b : Fin n → R) :
     negacyclicMul (∑ i ∈ s, f i) b = ∑ i ∈ s, negacyclicMul (f i) b := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert i s hi ih =>
-    rw [Finset.sum_insert hi, add_negacyclicMul, ih, Finset.sum_insert hi]
+  exact map_sum (⟨⟨fun a => negacyclicMul a b, zero_negacyclicMul b⟩,
+    fun x y => add_negacyclicMul x y b⟩ : (Fin n → R) →+ (Fin n → R)) f s
 
 /-- Negacyclic multiplication distributes over finite sums on the right. -/
 theorem negacyclicMul_sum {n : ℕ} {R : Type*} [Ring R] {ι : Type*} (s : Finset ι)
     (a : Fin n → R) (f : ι → Fin n → R) :
     negacyclicMul a (∑ i ∈ s, f i) = ∑ i ∈ s, negacyclicMul a (f i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert i s hi ih =>
-    rw [Finset.sum_insert hi, negacyclicMul_add, ih, Finset.sum_insert hi]
+  exact map_sum (⟨⟨negacyclicMul a, negacyclicMul_zero a⟩,
+    negacyclicMul_add a⟩ : (Fin n → R) →+ (Fin n → R)) f s
 
 /-- Negacyclic multiplication commutes with ring homomorphisms applied to coefficients. -/
 theorem map_negacyclicMul {n : ℕ} {R S : Type*} [Ring R] [Ring S] (f : R →+* S)
     (a b : Fin n → R) :
     f ∘ negacyclicMul a b = negacyclicMul (f ∘ a) (f ∘ b) := by
   funext i
-  have h := RingHom.map_mulVec f (rotMatrix a) b i
-  rw [map_rotMatrix] at h
-  exact h
+  simpa only [Function.comp_apply, map_rotMatrix, rotMatrix_mulVec] using
+    RingHom.map_mulVec f (rotMatrix a) b i
 
 /-! ### Commutativity and associativity -/
 
@@ -257,8 +251,7 @@ theorem negacyclicMul_comm {n : ℕ} {R : Type*} [CommRing R] (a b : Fin n → R
   rw [← (negacyclicSwapEquiv i).sum_comp]
   refine Finset.sum_congr rfl fun j _ => ?_
   simp only [negacyclicSwapEquiv_apply, rotMatrix_apply_eq_negacyclicSwap,
-    negacyclicSwap_involutive i j]
-  rw [negacyclicSwap_val]
+    negacyclicSwap_involutive i j, negacyclicSwap_val]
   split_ifs <;> first | omega | ring
 
 /-- Cyclic index addition `(l + k) mod n` on `Fin n`. -/
@@ -324,22 +317,14 @@ is the matrix product `rotMatrix a * rotMatrix b`. -/
 theorem rotMatrix_negacyclicMul {n : ℕ} {R : Type*} [CommRing R] (a b : Fin n → R) :
     rotMatrix (negacyclicMul a b) = rotMatrix a * rotMatrix b := by
   ext i k
-  simp only [Matrix.mul_apply]
-  rw [← (cyclicShiftEquiv k).sum_comp]
-  rw [rotMatrix_apply_eq_cyclicSub (negacyclicMul a b) i k]
+  rw [Matrix.mul_apply, ← (cyclicShiftEquiv k).sum_comp,
+    rotMatrix_apply_eq_cyclicSub (negacyclicMul a b) i k]
   simp only [negacyclicMul, Matrix.mulVec, dotProduct, ← Finset.sum_neg_distrib]
-  by_cases hik : k.val ≤ i.val
-  · simp only [hik, ↓reduceIte]
+  by_cases hik : k.val ≤ i.val <;> simp only [hik, ↓reduceIte]
+  all_goals
     refine Finset.sum_congr rfl fun l _ => ?_
     simp only [cyclicShiftEquiv_apply, rotMatrix_apply_eq_cyclicSub, cyclicSub_cyclicAdd,
-      cyclicSub_cyclicAdd_eq]
-    rw [cyclicSub_val, cyclicAdd_val]
-    split_ifs <;> first | omega | ring
-  · simp only [hik, ↓reduceIte]
-    refine Finset.sum_congr rfl fun l _ => ?_
-    simp only [cyclicShiftEquiv_apply, rotMatrix_apply_eq_cyclicSub, cyclicSub_cyclicAdd,
-      cyclicSub_cyclicAdd_eq]
-    rw [cyclicSub_val, cyclicAdd_val]
+      cyclicSub_cyclicAdd_eq, cyclicSub_val, cyclicAdd_val]
     split_ifs <;> first | omega | ring
 
 /-- **Associativity of negacyclic polynomial multiplication**: `(a * b) * c = a * (b * c)` in
@@ -354,11 +339,10 @@ theorem negacyclicMul_assoc {n : ℕ} {R : Type*} [CommRing R] (a b c : Fin n �
 /-- Entrywise absolute-value bound for `rotMatrix` over `ℤ`. -/
 theorem abs_rotMatrix_le {n α : ℕ} {a : Fin n → ℤ} (ha : ∀ i, |a i| ≤ α) (i j : Fin n) :
     |rotMatrix a i j| ≤ α := by
-  simp only [rotMatrix, Matrix.of_apply]
-  split_ifs with h
-  · exact ha ⟨i.val - j.val, by omega⟩
-  · rw [abs_neg]
-    exact ha ⟨n + i.val - j.val, by omega⟩
+  rw [rotMatrix_apply_eq_negacyclicSwap]
+  split_ifs
+  · exact ha _
+  · simpa only [abs_neg] using ha _
 
 /-- **Infinity-norm bound for negacyclic multiplication**: if `‖a‖_∞ ≤ α` and `‖b‖_∞ ≤ β`, then
 every coefficient of `negacyclicMul a b` has absolute value at most `n * α * β`. -/
@@ -396,6 +380,58 @@ theorem abs_negacyclicMul_le_sum_abs_mul {n β : ℕ} {a b : Fin n → ℤ} (hb 
       rw [abs_mul]
       exact mul_le_mul_of_nonneg_left (hb j) (abs_nonneg _)
     _ = (∑ j, |a j|) * β := by rw [← Finset.sum_mul, sum_abs_rotMatrix_apply]
+
+/-- **`ℓ₁`-`ℓ₂` squared-norm bound for negacyclic multiplication**:
+`‖negacyclicMul a b‖₂² ≤ ‖a‖₁² · ‖b‖₂²` over `ℤ`. -/
+theorem sum_sq_negacyclicMul_le {n : ℕ} (a b : Fin n → ℤ) :
+    (∑ i : Fin n, negacyclicMul a b i ^ 2) ≤ (∑ j, |a j|) ^ 2 * ∑ j, b j ^ 2 := by
+  have hcol (j : Fin n) : ∑ i : Fin n, |rotMatrix a i j| = ∑ k, |a k| :=
+    calc ∑ i : Fin n, |rotMatrix a i j|
+        = ∑ i : Fin n, |a ((cyclicShiftEquiv j).symm i)| :=
+          Finset.sum_congr rfl fun i _ => by
+            rw [rotMatrix_apply_eq_cyclicSub]
+            split_ifs <;> simp only [abs_neg, cyclicShiftEquiv, Equiv.coe_fn_symm_mk]
+      _ = ∑ k, |a k| := (cyclicShiftEquiv j).symm.sum_comp fun k => |a k|
+  have hrow (i : Fin n) :
+      negacyclicMul a b i ^ 2 ≤ (∑ k, |a k|) * ∑ j, |rotMatrix a i j| * b j ^ 2 := by
+    have habs : |negacyclicMul a b i| ≤ ∑ j, |rotMatrix a i j| * |b j| :=
+      calc |negacyclicMul a b i|
+          = |∑ j : Fin n, rotMatrix a i j * b j| := rfl
+        _ ≤ ∑ j : Fin n, |rotMatrix a i j * b j| := Finset.abs_sum_le_sum_abs _ _
+        _ = ∑ j : Fin n, |rotMatrix a i j| * |b j| :=
+            Finset.sum_congr rfl fun j _ => abs_mul _ _
+    have hsq : negacyclicMul a b i ^ 2 ≤ (∑ j, |rotMatrix a i j| * |b j|) ^ 2 := by
+      rw [← sq_abs]
+      exact pow_le_pow_left₀ (abs_nonneg _) habs 2
+    have hcs : 0 ≤ ∑ j : Fin n, ∑ k : Fin n,
+        |rotMatrix a i j| * |rotMatrix a i k| * (|b j| - |b k|) ^ 2 :=
+      Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => by positivity
+    have hterm (j k : Fin n) :
+        |rotMatrix a i j| * |rotMatrix a i k| * (|b j| - |b k|) ^ 2 =
+          (|rotMatrix a i j| * b j ^ 2) * |rotMatrix a i k| +
+          |rotMatrix a i j| * (|rotMatrix a i k| * b k ^ 2) -
+          (2 * (|rotMatrix a i j| * |b j|)) * (|rotMatrix a i k| * |b k|) := by
+      rw [sub_sq, sq_abs, sq_abs]
+      ring
+    have hexp :
+        (∑ j : Fin n, ∑ k : Fin n,
+          |rotMatrix a i j| * |rotMatrix a i k| * (|b j| - |b k|) ^ 2) =
+        2 * ((∑ j, |rotMatrix a i j|) * (∑ j, |rotMatrix a i j| * b j ^ 2) -
+          (∑ j, |rotMatrix a i j| * |b j|) ^ 2) := by
+      simp_rw [hterm, Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.mul_sum,
+        ← Finset.sum_mul, ← Finset.mul_sum]
+      ring
+    rw [sum_abs_rotMatrix_apply] at hexp
+    omega
+  calc ∑ i : Fin n, negacyclicMul a b i ^ 2
+      ≤ ∑ i : Fin n, (∑ k, |a k|) * ∑ j, |rotMatrix a i j| * b j ^ 2 :=
+        Finset.sum_le_sum fun i _ => hrow i
+    _ = (∑ k, |a k|) * ∑ j, (∑ i, |rotMatrix a i j|) * b j ^ 2 := by
+        rw [← Finset.mul_sum, Finset.sum_comm]
+        simp_rw [Finset.sum_mul]
+    _ = (∑ k, |a k|) ^ 2 * ∑ j, b j ^ 2 := by
+        simp_rw [hcol, ← Finset.mul_sum]
+        ring
 
 /-! ### Inner products of coefficient-vector tuples -/
 
@@ -568,10 +604,8 @@ theorem ofCoeffs_negacyclicMul (a b : Fin n → R) :
 /-- The negacyclic matrix of the constant polynomial `1` is the identity matrix. -/
 @[simp] theorem rotMatrix_coeffs_one : rotMatrix (1 : Negacyclic R n).coeffs = 1 := by
   ext i j
-  have := i.isLt
-  have := j.isLt
   simp only [rotMatrix, Matrix.of_apply, coeffs_one, Matrix.one_apply, Fin.ext_iff]
-  split_ifs <;> first | rfl | (exfalso; omega) | simp
+  split_ifs <;> first | rfl | omega | simp
 
 /-- Multiplying by the coefficients of the constant polynomial `1` is the identity. -/
 @[simp] theorem one_negacyclicMul (a : Fin n → R) :

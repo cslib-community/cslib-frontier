@@ -10,10 +10,11 @@ module
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Union
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
 # Largeness of the restriction property
@@ -53,17 +54,13 @@ private theorem prob_constant_restriction {n : ℕ} (ρ : PartialAssignment (Fin
   let S : Finset (BitString n) := univ.filter (ρ.Agrees ·)
   have hS : S.card = 2 ^ ρ.free.card := by
     rw [← PartialAssignment.card_filter_outside_eq ρ]
-    congr 1
-    ext x
-    simp only [S, mem_filter, mem_univ, true_and]
-    constructor
-    · intro hx
-      funext i
-      cases hi : ρ i with
-      | none => simp [PartialAssignment.outside, hi]
-      | some b => simp [PartialAssignment.outside, hi, hx i b hi]
-    · intro hx i b hi
-      simpa [PartialAssignment.outside, hi] using congrFun hx i
+    congr 1 with x
+    simp only [S, mem_filter, mem_univ, true_and, funext_iff, PartialAssignment.outside,
+      PartialAssignment.mem_free]
+    refine ⟨fun hx i => ?_, fun hx i b hi => by simpa [hi] using hx i⟩
+    cases hi : ρ i
+    · simp
+    · simp [hx i _ hi]
   let c (b : Bool) : S → Bool := fun _ => b
   have hset : {f : BitString n → Bool | ∃ b : Bool, ∀ x, ρ.Agrees x → f x = b} =
       S.restrict ⁻¹' (({c false} : Set (S → Bool)) ∪ ({c true} : Set (S → Bool))) := by
@@ -115,19 +112,12 @@ theorem prob_exists_constant_restriction_le (n k : ℕ) :
 
 private theorem eventually_four_mul_le (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ n : ℕ in atTop, 4 * n ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊ := by
-  have hlog : 0 < Real.log 2 := Real.log_pos (by norm_num)
-  have h := (tendsto_exp_mul_div_rpow_atTop (1 / ε) (Real.log 2) hlog).comp
-    ((tendsto_rpow_atTop hε).comp tendsto_natCast_atTop_atTop)
-  filter_upwards [h.eventually_ge_atTop 4, eventually_gt_atTop (0 : ℕ)] with n hn hn₀
-  have hpos : 0 < (n : ℝ) := by exact_mod_cast hn₀
-  change 4 ≤ Real.exp (Real.log 2 * (n : ℝ) ^ ε) / ((n : ℝ) ^ ε) ^ (1 / ε) at hn
-  rw [← Real.rpow_mul hpos.le, mul_one_div_cancel hε.ne', Real.rpow_one] at hn
-  have hle : (4 : ℝ) * n ≤ (2 : ℝ) ^ ⌈(n : ℝ) ^ ε⌉₊ := calc
-    _ ≤ Real.exp (Real.log 2 * (n : ℝ) ^ ε) := (le_div_iff₀ hpos).mp hn
-    _ = (2 : ℝ) ^ ((n : ℝ) ^ ε) := (Real.rpow_def_of_pos (by norm_num) _).symm
-    _ ≤ _ := by
-      rw [← Real.rpow_natCast]
-      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (Nat.le_ceil _)
+  filter_upwards [tendsto_natCast_atTop_atTop.eventually
+      (Real.eventually_mul_rpow_le_rpow_rpow 4 1 one_lt_two one_pos hε)] with n hn
+  rw [Real.rpow_one, one_mul] at hn
+  have hle : (4 : ℝ) * n ≤ (2 : ℝ) ^ ⌈(n : ℝ) ^ ε⌉₊ := hn.trans <| by
+    rw [← Real.rpow_natCast]
+    exact Real.rpow_le_rpow_of_exponent_le one_le_two (Nat.le_ceil _)
   exact_mod_cast hle
 
 /-- Arora–Barak, 2007 web draft, Chapter 22, Exercise §2. For every fixed `0 < ε < 1`,
@@ -155,24 +145,19 @@ theorem tendsto_prob_no_constant_restriction (ε : ℝ) (hε : ε ∈ Set.Ioo (0
           norm_num
     · simpa using (tendsto_pow_atTop_nhds_zero_of_lt_one
         (show (0 : ℝ) ≤ 1 / 4 by norm_num) (by norm_num)).const_mul 2
-  have hgood := (tendsto_const_nhds (x := (1 : ℝ))).sub hbad
-  rw [sub_zero] at hgood
-  refine hgood.congr fun n => ?_
-  have hset : (bad n)ᶜ = {f | ∀ ρ : PartialAssignment (Fin n),
-      (ρ.support.card : ℝ) ≤ n - (n : ℝ) ^ ε →
-      ¬ ∃ b : Bool, ∀ x, ρ.Agrees x → f x = b} := by
-    ext f
-    simp only [bad, Set.mem_compl_iff, Set.mem_ofPred_eq, not_exists, not_and, Nat.ceil_le]
+  simpa only [sub_zero] using ((tendsto_const_nhds (x := (1 : ℝ))).sub hbad).congr fun n => by
     have hcard (ρ : PartialAssignment (Fin n)) :
-        (ρ.free.card : ℝ) + ρ.support.card = n := by
-      exact_mod_cast (show ρ.free.card + ρ.support.card = n by
-        rw [← ρ.compl_free, card_add_card_compl, Fintype.card_fin])
-    exact forall_congr' fun ρ => by
-      rw [show ((n : ℝ) ^ ε ≤ ρ.free.card) ↔
-        (ρ.support.card : ℝ) ≤ n - (n : ℝ) ^ ε by constructor <;> intro h <;> linarith [hcard ρ]]
-  rw [← hset]
-  have h := Probability.PMF.toOuterMeasure_toReal_add_compl
-    (PMF.uniformOfFintype (BitString n → Bool)) (bad n)
-  linarith
+        (ρ.free.card : ℝ) = n - ρ.support.card :=
+      eq_sub_of_add_eq <| by
+        exact_mod_cast (ρ.compl_free ▸ card_add_card_compl ρ.free).trans (Fintype.card_fin n)
+    have hset : (bad n)ᶜ = {f | ∀ ρ : PartialAssignment (Fin n),
+        (ρ.support.card : ℝ) ≤ n - (n : ℝ) ^ ε →
+        ¬ ∃ b : Bool, ∀ x, ρ.Agrees x → f x = b} := by
+      ext f
+      simp only [bad, Set.mem_compl_iff, Set.mem_ofPred_eq, not_exists, not_and, Nat.ceil_le,
+        hcard, le_sub_comm]
+    rw [← hset]
+    linarith [Probability.PMF.toOuterMeasure_toReal_add_compl
+      (PMF.uniformOfFintype (BitString n → Bool)) (bad n)]
 
 end Cslib.Circuits.Boolean

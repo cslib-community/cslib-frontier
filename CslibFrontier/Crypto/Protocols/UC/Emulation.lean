@@ -23,11 +23,12 @@ that for every set of corrupted parties `C` and every environment `Z` making at 
 the environment, as in [Canetti2020]. `UC.RealizesWithin π F g ε` is emulation of the ideal
 protocol of the functionality `F`.
 
-The simulator is chosen after the adversary but before the corruption set and the environment, so
-one simulator serves every environment. Emulation is reflexive with zero error
-(`UC.EmulatesWithin.refl`) and transitive (`UC.EmulatesWithin.trans`): the simulators compose and
-the errors add, the second error being evaluated at the budget `g₁₂.comp (X + pA)` of the
-intermediate simulator, which requires that error to be monotone in the adversary's budget.
+The simulator is chosen after the adversary and before the environment, so one simulator serves
+every environment. Like every `ExecAdversary`, it is a family `S κ C` that receives the static
+corruption set `C`, as in static-corruption UC. Emulation is reflexive with zero error
+(`UC.EmulatesWithin.refl`) and transitive (`UC.EmulatesWithin.trans`): the simulators compose,
+the intermediate simulator's polynomial budget is normalized to `g₁₂.comp (X + pA)`, and the errors
+add directly via `UC.advantage_triangle` with no monotonicity premise on the second error.
 
 Budgets count calls (`Cslib.Crypto.Protocols.UC.Machine.IsBounded`); they bound interaction, not
 running time.
@@ -90,8 +91,9 @@ have unbounded complexity. It differs from the source as follows.
   variant that Section 4.4 says gives a weaker guarantee, a simulator of unlimited computational
   power; here its call budget is at most `g` at `κ + pA κ`, where Definition 15 bounds its running
   time by `g(pA)`.
-* Corruptions are static: the corrupted set `C` is fixed before the execution and quantified after
-  the simulator, as with the non-adaptive corruptions of Section 7.1.1, p. 74.
+* Corruptions are static: the corrupted set `C` is fixed before the execution; the simulator is
+  chosen before `C` is quantified but, as an `ExecAdversary`, receives `C` as an argument, as with
+  the non-adaptive corruptions of Section 7.1.1, p. 74.
 * Environments are not identity-bounded (Canetti's `ξ = {0,1}*`), and the bound holds at every `κ`
   and for auxiliary inputs `z` of every length, where Definition 15 asks for it at large enough `k`
   and for inputs of length `pE(k)`.
@@ -119,7 +121,15 @@ under it. -/
         ∀ (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (pZ : Polynomial ℕ),
           Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool), advantage π φ A S C Z κ z ≤ ε pA pZ κ
 
-/-- Concrete UC realization: protocol `π` emulates the ideal protocol of the functionality `F`. -/
+/-- Concrete UC realization: protocol `π` emulates the ideal protocol of `F` with simulator call
+overhead `g` and distinguishing error `ε`. This is UC realization of [Canetti2020] (ePrint revision
+of February 11, 2020), Definition 20, p. 58, with `EmulatesWithin` in place of Definition 9's UC
+emulation (see `EmulatesWithin` for the concrete call-budget and error bounds and the differences
+from Definition 15), and without Definition 20's further requirement that `π` be
+subroutine-respecting. Like `EmulatesWithin`, it is novel to this library: it is not
+source-identical, and no implication to or from Definitions 15 or 20 is established here. It implies
+`Realizes` whenever every `ε pA pZ` is negligible (`EmulatesWithin.emulates`), and is plausible for
+the same reasons (`RealizesWithin.compose_trans`, `not_realizesWithin_fcom`). -/
 abbrev RealizesWithin (π : Protocol n In Out NetQ NetR)
     (F : IdealFunctionality n In Out BackQ BackR)
     (g : Polynomial ℕ) (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) : Prop :=
@@ -141,26 +151,27 @@ theorem refl (π : Protocol n In Out NetQ NetR) : EmulatesWithin π π Polynomia
   fun _ _ A pA hA => ⟨A, pA, hA, SimPolyBound.refl pA, fun C Z _ _ κ z => by simp⟩
 
 /-- Transitivity of concrete UC emulation. If `π₁` emulates `π₂` with overhead `g₁₂` and error
-`ε₁₂`, and `π₂` emulates `π₃` with overhead `g₂₃` and error `ε₂₃` monotone in the adversary's
-budget, then `π₁` emulates `π₃`: the simulator for `π₂`'s simulator is a simulator for the original
-adversary, and the errors add, the second at the intermediate simulator's budget bound. -/
+`ε₁₂`, and `π₂` emulates `π₃` with overhead `g₂₃` and error `ε₂₃`, then `π₁` emulates `π₃`:
+normalizing the intermediate simulator's budget to `g₁₂.comp (X + pA)` avoids any monotonicity
+hypothesis on `ε₂₃` and adds the distinguishing errors directly via `UC.advantage_triangle`. -/
 theorem trans {π₁ : Protocol n In Out NetQ₁ NetR₁} {π₂ : Protocol n In Out NetQ₂ NetR₂}
     {π₃ : Protocol n In Out NetQ₃ NetR₃} {g₁₂ g₂₃ : Polynomial ℕ}
     {ε₁₂ ε₂₃ : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (h₁₂ : EmulatesWithin π₁ π₂ g₁₂ ε₁₂) (h₂₃ : EmulatesWithin π₂ π₃ g₂₃ ε₂₃)
-    (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε₂₃ p pZ κ ≤ ε₂₃ p' pZ κ) :
+    (h₁₂ : EmulatesWithin π₁ π₂ g₁₂ ε₁₂) (h₂₃ : EmulatesWithin π₂ π₃ g₂₃ ε₂₃) :
     EmulatesWithin π₁ π₃ (g₂₃.comp (Polynomial.X + g₁₂))
       (fun pA pZ κ => ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ) := by
   intro AdvQ AdvR A pA hA
   obtain ⟨S₂, pS₂, hS₂, hS₂g, hadv₁₂⟩ := h₁₂ AdvQ AdvR A pA hA
-  obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ := h₂₃ AdvQ AdvR S₂ pS₂ hS₂
-  refine ⟨S₃, pS₃, hS₃, hS₂g.trans hS₃g, fun C Z pZ hZ κ z => ?_⟩
-  calc advantage π₁ π₃ A S₃ C Z κ z
-      ≤ advantage π₁ π₂ A S₂ C Z κ z + advantage π₂ π₃ S₂ S₃ C Z κ z :=
-        advantage_triangle π₁ π₂ π₃ A S₂ S₃ C Z κ z
-    _ ≤ ε₁₂ pA pZ κ + ε₂₃ (g₁₂.comp (Polynomial.X + pA)) pZ κ :=
-        add_le_add (hadv₁₂ C Z pZ hZ κ z)
-          ((hadv₂₃ C Z pZ hZ κ z).trans (hmono _ _ pZ κ hS₂g.le_eval_comp))
+  let pMid : Polynomial ℕ := g₁₂.comp (Polynomial.X + pA)
+  obtain ⟨S₃, pS₃, hS₃, hS₃g, hadv₂₃⟩ :=
+    h₂₃ AdvQ AdvR S₂ pMid (hS₂.mono hS₂g.le_eval_comp)
+  have hbound : SimPolyBound (g₂₃.comp (Polynomial.X + g₁₂)) pA pS₃ :=
+    SimPolyBound.trans (fun κ => by
+      simp only [pMid, Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl])
+      hS₃g
+  refine ⟨S₃, pS₃, hS₃, hbound, fun C Z pZ hZ κ z =>
+    (advantage_triangle π₁ π₂ π₃ A S₂ S₃ C Z κ z).trans
+      (add_le_add (hadv₁₂ C Z pZ hZ κ z) (hadv₂₃ C Z pZ hZ κ z))⟩
 
 end EmulatesWithin
 
@@ -186,8 +197,8 @@ or from Definition 9 is established here.
 It follows from `EmulatesWithin` with negligible errors (`EmulatesWithin.emulates`). It is
 plausible as a statistical, call-bounded notion of emulation: it is reflexive and transitive
 (`Emulates.refl`, `Emulates.trans`) and closed under composition (`Emulates.compose`), and by
-`not_realizes_fcom` no plain one-message commitment scheme with nontrivial completeness realizes
-`fcom` under it. -/
+`not_realizes_fcom` no plain one-message commitment scheme with polynomial-call-bounded
+verification and nontrivial completeness realizes `fcom` under it. -/
 @[expose] def Emulates (π : Protocol n In Out NetQ₁ NetR₁) (φ : Protocol n In Out NetQ₂ NetR₂) :
     Prop :=
   ∀ (AdvQ AdvR : Type) (A : ExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR)

@@ -12,7 +12,9 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformSubset
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # The Domain Separation Lemma for the ideal cipher
@@ -102,6 +104,59 @@ with `f μ = f μ'` whose sampled domains, or whose sampled ranges, intersect. -
 @[expose] def DomainOverlap (f : U → V) (dom : QueryDomains U X) : Prop :=
   ∃ μ μ', μ ≠ μ' ∧ f μ = f μ' ∧
     (((dom μ).1 ∩ (dom μ').1).Nonempty ∨ ((dom μ).2 ∩ (dom μ').2).Nonempty)
+
+omit [DecidableEq U] [Fintype U] [DecidableEq V] [Fintype V] [Fintype X] [Nonempty X] in
+/-- Enlarging every key's recorded domain and range preserves `DomainOverlap`. -/
+private theorem DomainOverlap.mono {f : U → V} {dom₁ dom₂ : QueryDomains U X}
+    (h : DomainOverlap f dom₁)
+    (hsub : ∀ μ, (dom₁ μ).1 ⊆ (dom₂ μ).1 ∧ (dom₁ μ).2 ⊆ (dom₂ μ).2) :
+    DomainOverlap f dom₂ :=
+  let ⟨μ₁, μ₂, hne, hf, hov⟩ := h
+  ⟨μ₁, μ₂, hne, hf, hov.imp
+    (·.mono (Finset.inter_subset_inter (hsub μ₁).1 (hsub μ₂).1))
+    (·.mono (Finset.inter_subset_inter (hsub μ₁).2 (hsub μ₂).2))⟩
+
+omit [Fintype U] [DecidableEq V] [Fintype V] [Fintype X] [Nonempty X] in
+/-- Inserting a pair `e` into key `μ₀`'s domain and range creates a `DomainOverlap` iff either an
+overlap already existed or another key `μ' ≠ μ₀` in the same `f`-fiber already contains `e.1` in
+its domain or `e.2` in its range. -/
+private theorem domainOverlap_insert_iff {f : U → V} {dom : QueryDomains U X} {μ₀ : U} {e : X × X} :
+    DomainOverlap f (Function.update dom μ₀ (insert e.1 (dom μ₀).1, insert e.2 (dom μ₀).2)) ↔
+      DomainOverlap f dom ∨
+        ∃ μ', μ' ≠ μ₀ ∧ f μ' = f μ₀ ∧ (e.1 ∈ (dom μ').1 ∨ e.2 ∈ (dom μ').2) := by
+  have hstep {a : X} {s t : Finset X} (h : (insert a s ∩ t).Nonempty) :
+      a ∈ t ∨ (s ∩ t).Nonempty := by
+    obtain ⟨z, hz⟩ := h
+    rw [Finset.mem_inter, Finset.mem_insert] at hz
+    exact hz.1.imp (fun (h : z = a) => h ▸ hz.2) fun hs => ⟨z, Finset.mem_inter.mpr ⟨hs, hz.2⟩⟩
+  have hpair {μ' : U} (hne' : μ' ≠ μ₀) (hf' : f μ' = f μ₀)
+      (hov' : (insert e.1 (dom μ₀).1 ∩ (dom μ').1).Nonempty ∨
+        (insert e.2 (dom μ₀).2 ∩ (dom μ').2).Nonempty) :
+      DomainOverlap f dom ∨
+        ∃ μ', μ' ≠ μ₀ ∧ f μ' = f μ₀ ∧ (e.1 ∈ (dom μ').1 ∨ e.2 ∈ (dom μ').2) :=
+    hov'.elim
+      (fun h => (hstep h).elim (fun hx => Or.inr ⟨μ', hne', hf', Or.inl hx⟩)
+        (fun hx => Or.inl ⟨μ₀, μ', hne'.symm, hf'.symm, Or.inl hx⟩))
+      (fun h => (hstep h).elim (fun hy => Or.inr ⟨μ', hne', hf', Or.inr hy⟩)
+        (fun hy => Or.inl ⟨μ₀, μ', hne'.symm, hf'.symm, Or.inr hy⟩))
+  constructor
+  · rintro ⟨μ₁, μ₂, hne, hf, hov⟩
+    rcases eq_or_ne μ₁ μ₀ with rfl | h1
+    · rw [Function.update_self, Function.update_of_ne hne.symm] at hov
+      exact hpair hne.symm hf.symm hov
+    · rcases eq_or_ne μ₂ μ₀ with rfl | h2
+      · rw [Function.update_self, Function.update_of_ne h1, Finset.inter_comm (dom μ₁).1,
+          Finset.inter_comm (dom μ₁).2] at hov
+        exact hpair h1 hf hov
+      · rw [Function.update_of_ne h1, Function.update_of_ne h2] at hov
+        exact Or.inl ⟨μ₁, μ₂, hne, hf, hov⟩
+  · rintro (h | ⟨μ', hne, hf, hx | hy⟩)
+    · exact h.mono fun μ => by
+        by_cases hμ : μ = μ₀ <;> simp [hμ, Finset.subset_insert]
+    · exact ⟨μ₀, μ', hne.symm, hf.symm, Or.inl ⟨e.1, Finset.mem_inter.mpr
+        ⟨by simp, by simpa [Function.update_of_ne hne] using hx⟩⟩⟩
+    · exact ⟨μ₀, μ', hne.symm, hf.symm, Or.inr ⟨e.2, Finset.mem_inter.mpr
+        ⟨by simp, by simpa [Function.update_of_ne hne] using hy⟩⟩⟩
 
 omit [DecidableEq U] [Fintype U] in
 /-- Experiment 0 (the coalesced experiment) of Attack Game 4.5: sample independent uniform
@@ -196,21 +251,38 @@ private lemma recordQueryDomain_of_cacheDomains_mem {uCache : U → Cache X}
     (hmem : PermQuery.toCacheEntry ⟨q.2, a⟩ ∈ uCache q.1) :
     recordQueryDomain (fun μ => cacheDomains (uCache μ)) q a =
       fun μ => cacheDomains (uCache μ) := by
-  ext μ z
-  · by_cases hμ : μ = q.1
-    · subst hμ
-      simp only [recordQueryDomain, Function.update_self, Finset.mem_insert,
-        or_iff_right_iff_imp]
-      rintro rfl
-      exact mem_cacheDomains_fst.mpr ⟨_, hmem⟩
-    · simp [recordQueryDomain, hμ]
-  · by_cases hμ : μ = q.1
-    · subst hμ
-      simp only [recordQueryDomain, Function.update_self, Finset.mem_insert,
-        or_iff_right_iff_imp]
-      rintro rfl
-      exact mem_cacheDomains_snd.mpr ⟨_, hmem⟩
-    · simp [recordQueryDomain, hμ]
+  ext μ z <;> rcases eq_or_ne μ q.1 with rfl | hμ
+  · simp only [recordQueryDomain, Function.update_self, Finset.mem_insert, or_iff_right_iff_imp]
+    rintro rfl
+    exact mem_cacheDomains_fst.mpr ⟨_, hmem⟩
+  · simp [recordQueryDomain, hμ]
+  · simp only [recordQueryDomain, Function.update_self, Finset.mem_insert, or_iff_right_iff_imp]
+    rintro rfl
+    exact mem_cacheDomains_snd.mpr ⟨_, hmem⟩
+  · simp [recordQueryDomain, hμ]
+
+omit [Fintype U] [DecidableEq V] [Fintype V] in
+/-- Any supported transition `(a, u')` of `IdealCipher.answer q uCache` on a partial bijection
+updates the per-key cache domains via `recordQueryDomain`. -/
+private lemma cacheDomains_of_mem_support_answer {q : IdealCipher.Query U X}
+    {uCache : U → Cache X} (hcache : ∀ μ, IsPartialBijection (uCache μ))
+    {a : X} {u' : U → Cache X} (hmem : (a, u') ∈ (IdealCipher.answer q uCache).support) :
+    (fun μ => cacheDomains (u' μ)) =
+      recordQueryDomain (fun μ => cacheDomains (uCache μ)) q a := by
+  cases hhit : cachedAnswer (uCache q.1) q.2 with
+  | some b₀ =>
+    rw [answer_eq_pure_of_cachedAnswer_eq_some hhit, PMF.mem_support_pure_iff,
+      Prod.mk.injEq] at hmem
+    rcases hmem with ⟨rfl, rfl⟩
+    exact (recordQueryDomain_of_cacheDomains_mem
+      (toCacheEntry_mem_of_cachedAnswer_eq_some hhit)).symm
+  | none =>
+    rw [answer_eq_map_of_cachedAnswer_eq_none hhit
+      ((hcache q.1).freshAnswers_nonempty hhit), PMF.mem_support_map_iff] at hmem
+    obtain ⟨_, _, heq'⟩ := hmem
+    rcases Prod.mk.inj heq' with ⟨rfl, rfl⟩
+    funext μ
+    by_cases hμ : μ = q.1 <;> simp [recordQueryDomain, cacheDomains_cons, hμ]
 
 omit [DecidableEq U] [Fintype V] [DecidableEq X] [Fintype X] [Nonempty X] in
 /-- The pooled cache of all keys `μ` in the fiber `f⁻¹(ν)`. -/
@@ -227,9 +299,7 @@ private lemma agreesWith_fiberCache_iff {f : U → V} {uCache : U → Cache X} {
     {π : Equiv.Perm X} :
     AgreesWith (fiberCache f uCache ν) π ↔ ∀ μ, f μ = ν → AgreesWith (uCache μ) π := by
   simp only [AgreesWith, mem_fiberCache_iff]
-  constructor
-  · intro h μ hμ e he; exact h e ⟨μ, hμ, he⟩
-  · rintro h e ⟨μ, hμ, he⟩; exact h μ hμ e he
+  exact ⟨fun h μ hμ e he => h e ⟨μ, hμ, he⟩, fun h e ⟨μ, hμ, he⟩ => h μ hμ e he⟩
 
 omit [DecidableEq U] [Fintype V] [Fintype X] [Nonempty X] in
 /-- The recorded domain and range of a pooled cache are the unions over the fiber. -/
@@ -266,15 +336,9 @@ private lemma freshAnswers_fiber_subset {f : U → V} {uCache : U → Cache X}
     {μ : U} {q : PermQuery X} :
     freshAnswers (fiberCache f uCache (f μ)) q ⊆ freshAnswers (uCache μ) q := by
   intro a ha
-  cases q with
-  | forward x =>
-    rw [freshAnswers, mem_unusedRange_iff, invLookup_eq_none_iff] at ha ⊢
-    intro e he
-    exact ha e (mem_fiberCache_iff.mpr ⟨μ, rfl, he⟩)
-  | inverse y =>
-    rw [freshAnswers, mem_unusedDomain_iff, lookup_eq_none_iff] at ha ⊢
-    intro e he
-    exact ha e (mem_fiberCache_iff.mpr ⟨μ, rfl, he⟩)
+  cases q <;> simp only [freshAnswers, mem_unusedRange_iff, invLookup_eq_none_iff,
+    mem_unusedDomain_iff, lookup_eq_none_iff] at ha ⊢ <;>
+    exact fun e he => ha e (mem_fiberCache_iff.mpr ⟨μ, rfl, he⟩)
 
 omit [Fintype V] [DecidableEq X] [Fintype X] [Nonempty X] in
 /-- Recording an entry under the key `μ` adds it to the pooled cache of the fiber of `f μ` and
@@ -314,9 +378,9 @@ private lemma isPartialBijection_fiber_update {f : U → V} {uCache : U → Cach
       (fiberCache f (Function.update uCache μ (PermQuery.toCacheEntry ⟨q, a⟩ :: uCache μ)) ν) := by
   have h : IsPartialBijection (Function.update (fiberCache f uCache) (f μ)
       (PermQuery.toCacheEntry ⟨q, a⟩ :: fiberCache f uCache (f μ)) ν) := by
-    by_cases hν : ν = f μ
-    · rw [hν, Function.update_self]
-      exact (hbij (f μ)).cons_toCacheEntry hq ha
+    rcases eq_or_ne ν (f μ) with rfl | hν
+    · rw [Function.update_self]
+      exact (hbij _).cons_toCacheEntry hq ha
     · rw [Function.update_of_ne hν]
       exact hbij ν
   obtain ⟨π, hπ⟩ := h
@@ -328,12 +392,12 @@ private lemma complete_fiber_update_eq {f : U → V} {uCache : U → Cache X}
     IdealCipher.complete (fiberCache f (Function.update uCache μ (e :: uCache μ))) =
       IdealCipher.complete
         (Function.update (fiberCache f uCache) (f μ) (e :: fiberCache f uCache (f μ))) := by
-  have hext (ν : V) : extPerms (fiberCache f (Function.update uCache μ (e :: uCache μ)) ν) =
-      extPerms
-        (Function.update (fiberCache f uCache) (f μ) (e :: fiberCache f uCache (f μ)) ν) := by
+  simp only [IdealCipher.complete]
+  congr 1
+  funext ν
+  exact RandomPermutation.complete_eq_of_extPerms_eq <| by
     ext π
     simp only [mem_extPerms_iff, AgreesWith, mem_fiberCache_update_iff]
-  simp only [IdealCipher.complete, RandomPermutation.complete, hext]
 
 /-! ### The coupled handlers of Game 1 and Game 2 -/
 
@@ -393,39 +457,31 @@ private lemma game1Step_preserve_isPartialBijection {f : U → V} (q : IdealCiph
     (hmem : (a, st') ∈ (withBadFlag (game1Step f) q st).support)
     (ν : V) : IsPartialBijection (fiberCache f st'.1 ν) := by
   simp only [withBadFlag, PMF.mem_support_map_iff] at hmem
-  obtain ⟨⟨a', u', b'⟩, hmem', heq⟩ := hmem
-  cases heq
-  change IsPartialBijection (fiberCache f u' ν)
-  dsimp only [game1Step] at hmem'
+  obtain ⟨⟨a', u', b'⟩, hmem', rfl, rfl⟩ := hmem
+  dsimp only [game1Step] at hmem' ⊢
   cases hqu : cachedAnswer (st.1 q.1) q.2 with
   | some b =>
-    rw [hqu] at hmem'
-    simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
-    rcases hmem' with ⟨_, rfl, _⟩
-    exact hst ν
+    simp only [hqu, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
+    exact hmem'.2.1 ▸ hst ν
   | none =>
     rw [hqu] at hmem'
     cases hqv : cachedAnswer (fiberCache f st.1 (f q.1)) q.2 with
     | some b =>
-      rw [hqv] at hmem'
-      simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
-      rcases hmem' with ⟨_, rfl, _⟩
-      exact hst ν
+      simp only [hqv, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
+      exact hmem'.2.1 ▸ hst ν
     | none =>
-      rw [hqv] at hmem'
       have hv_ne := (hst (f q.1)).freshAnswers_nonempty hqv
       have hu_ne : (freshAnswers (st.1 q.1) q.2).Nonempty :=
         hv_ne.mono freshAnswers_fiber_subset
-      simp only [hu_ne, ↓reduceDIte, PMF.mem_support_bind_iff] at hmem'
+      simp only [hqv, hu_ne, ↓reduceDIte, PMF.mem_support_bind_iff] at hmem'
       obtain ⟨c, _, hc⟩ := hmem'
       by_cases hcS : c ∈ freshAnswers (fiberCache f st.1 (f q.1)) q.2
       · simp only [hcS, ↓reduceIte, PMF.mem_support_pure_iff, Prod.mk.injEq] at hc
-        rcases hc with ⟨_, rfl, _⟩
+        obtain ⟨-, rfl, -⟩ := hc
         exact isPartialBijection_fiber_update hst hqv hcS ν
-      · simp only [hcS, ↓reduceIte, hv_ne, ↓reduceDIte, PMF.mem_support_map_iff] at hc
-        obtain ⟨c', hc', heq'⟩ := hc
-        rw [PMF.mem_support_uniformOfFinset_iff] at hc'
-        rcases Prod.mk.inj heq' with ⟨_, rfl, _⟩
+      · simp only [hcS, ↓reduceIte, hv_ne, ↓reduceDIte, PMF.mem_support_map_iff,
+          PMF.mem_support_uniformOfFinset_iff, Prod.mk.injEq] at hc
+        obtain ⟨c', hc', -, rfl, -⟩ := hc
         exact isPartialBijection_fiber_update hst hqv hc' ν
 
 private lemma game1Step_simulate {f : U → V} (q : IdealCipher.Query U X)
@@ -435,50 +491,28 @@ private lemma game1Step_simulate {f : U → V} (q : IdealCipher.Query U X)
         (fun (a, st') => (IdealCipher.complete (fiberCache f st'.1)).map (a, ·)) =
       (IdealCipher.complete (fiberCache f st.1)).bind
         (fun P => (fun x => (x, P)) <$> PMF.pure (evalPerm (P (f q.1)) q.2)) := by
-  have hdrop : (withBadFlag (game1Step f) q st).bind
-        (fun (a, st') => (IdealCipher.complete (fiberCache f st'.1)).map (a, ·)) =
-      (game1Step f q st.1).bind
-        (fun (a, u', _) => (IdealCipher.complete (fiberCache f u')).map (a, ·)) := by
-    simp only [withBadFlag, PMF.bind_map, Function.comp_def]
-    rfl
-  rw [hdrop]
-  have hanswer_eq : (game1Step f q st.1).bind
-        (fun (a, u', _) => (IdealCipher.complete (fiberCache f u')).map (a, ·)) =
-      (IdealCipher.answer (f q.1, q.2) (fiberCache f st.1)).bind
-        (fun (a, v') => (IdealCipher.complete v').map (a, ·)) := by
-    dsimp only [game1Step]
-    cases hqu : cachedAnswer (st.1 q.1) q.2 with
+  refine Eq.trans ?_ (IdealCipher.answer_complete (f q.1, q.2) (fiberCache f st.1) hst)
+  simp only [withBadFlag, PMF.bind_map, Function.comp_def]
+  dsimp only [game1Step]
+  cases hqu : cachedAnswer (st.1 q.1) q.2 with
+  | some a =>
+    simp [answer_eq_pure_of_cachedAnswer_eq_some (q := (f q.1, q.2))
+      (cachedAnswer_fiber_of_uCache hst hqu)]
+  | none =>
+    cases hqv : cachedAnswer (fiberCache f st.1 (f q.1)) q.2 with
     | some a =>
-      rw [answer_eq_pure_of_cachedAnswer_eq_some (q := (f q.1, q.2))
-        (cachedAnswer_fiber_of_uCache hst hqu), PMF.pure_bind, PMF.pure_bind]
+      simp [answer_eq_pure_of_cachedAnswer_eq_some (q := (f q.1, q.2)) hqv]
     | none =>
-      cases hqv : cachedAnswer (fiberCache f st.1 (f q.1)) q.2 with
-      | some a =>
-        rw [answer_eq_pure_of_cachedAnswer_eq_some (q := (f q.1, q.2)) hqv, PMF.pure_bind,
-          PMF.pure_bind]
-      | none =>
-        have hv_ne := (hst (f q.1)).freshAnswers_nonempty hqv
-        have hu_ne : (freshAnswers (st.1 q.1) q.2).Nonempty :=
-          hv_ne.mono freshAnswers_fiber_subset
-        simp only [hu_ne, ↓reduceDIte]
-        refine (?_ : _ = ((PMF.uniformOfFinset _ hu_ne).bind fun a =>
-            if a ∈ freshAnswers (fiberCache f st.1 (f q.1)) q.2 then PMF.pure a
-            else PMF.uniformOfFinset _ hv_ne).bind fun a =>
-              (IdealCipher.complete (Function.update (fiberCache f st.1) (f q.1)
-                (PermQuery.toCacheEntry ⟨q.2, a⟩ :: fiberCache f st.1 (f q.1)))).map
-                  (a, ·)).trans ?_
-        · simp only [PMF.bind_bind]
-          refine congr_arg _ (funext fun a => ?_)
-          by_cases ha : a ∈ freshAnswers (fiberCache f st.1 (f q.1)) q.2
-          · simp [ha, complete_fiber_update_eq]
-          · simp only [ha, ↓reduceIte, hv_ne, ↓reduceDIte, PMF.bind_map]
-            refine congr_arg _ (funext fun a' => ?_)
-            simp only [Function.comp_def, complete_fiber_update_eq]
-        · rw [Probability.PMF.unifOn_rehash_eq freshAnswers_fiber_subset hu_ne hv_ne,
-            answer_eq_map_of_cachedAnswer_eq_none (q := (f q.1, q.2)) hqv hv_ne, PMF.bind_map]
-          rfl
-  rw [hanswer_eq]
-  exact IdealCipher.answer_complete (f q.1, q.2) (fiberCache f st.1) hst
+      have hv_ne := (hst (f q.1)).freshAnswers_nonempty hqv
+      have hu_ne : (freshAnswers (st.1 q.1) q.2).Nonempty :=
+        hv_ne.mono freshAnswers_fiber_subset
+      simp only [hu_ne, ↓reduceDIte]
+      rw [answer_eq_map_of_cachedAnswer_eq_none (q := (f q.1, q.2)) hqv hv_ne, PMF.bind_map,
+        Function.comp_def, ← Probability.PMF.unifOn_rehash_eq freshAnswers_fiber_subset hu_ne hv_ne]
+      simp only [PMF.bind_bind]
+      refine congr_arg _ (funext fun a => ?_)
+      by_cases ha : a ∈ freshAnswers (fiberCache f st.1 (f q.1)) q.2 <;>
+        simp [ha, hv_ne, PMF.bind_map, Function.comp_def, complete_fiber_update_eq]
 
 private lemma coalescedExperiment_eq_game1 (f : U → V)
     (A : ProbOracleComp (IdealCipher.Spec U X) α) :
@@ -489,38 +523,28 @@ private lemma coalescedExperiment_eq_game1 (f : U → V)
   have hsim := runWith_simulation_of_invariant (withBadFlag (game1Step f)) target
     (fun st => IdealCipher.complete (fiberCache f st.1))
     (fun st => ∀ ν, IsPartialBijection (fiberCache f st.1 ν))
-    (fun q st hst a st' hmem => game1Step_preserve_isPartialBijection q st hst a st' hmem)
-    (fun q st hst => by
-      simpa [target] using game1Step_simulate q st hst)
+    game1Step_preserve_isPartialBijection
+    (fun q st hst => by simpa [target] using game1Step_simulate q st hst)
     A (fun _ => [], false)
     (fun ν => ⟨1, agreesWith_fiberCache_iff.mpr fun μ _ => agreesWith_nil 1⟩)
-  have hfiber_nil : fiberCache f (fun _ : U => ([] : Cache X)) = fun _ => [] := by
-    funext ν
-    simp [fiberCache]
+  have hfiber_nil : fiberCache f (fun _ : U => ([] : Cache X)) = fun _ => [] :=
+    funext fun ν => by simp [fiberCache]
   have hfst := congrArg (PMF.map Prod.fst) hsim
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def] at hfst
-  have hlhs : ((runWith (withBadFlag (game1Step f)) A (fun _ => [], false)).bind fun x =>
-      (IdealCipher.complete (fiberCache f x.2.1)).map (fun _ => x.1)) =
-      (runWith (withBadFlag (game1Step f)) A (fun _ => [], false)).map Prod.fst := by
-    change ((runWith (withBadFlag (game1Step f)) A (fun _ => [], false)).bind fun x =>
-      (IdealCipher.complete (fiberCache f x.2.1)).map (Function.const _ x.1)) = _
-    simp only [PMF.map_const]
-    rfl
-  rw [hlhs, hfiber_nil, IdealCipher.complete_nil] at hfst
-  rw [coalescedExperiment, hfst]
-  refine congr_arg _ (funext fun P => ?_)
+  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_map_const,
+    hfiber_nil, IdealCipher.complete_nil] at hfst
+  rw [coalescedExperiment]
+  refine Eq.trans (congrArg _ (funext fun P => ?_)) hfst.symm
   dsimp only [target]
-  rw [ProbOracleComp.runWith_readOnly, PMF.map_comp]
-  exact (PMF.map_id _).symm
+  rw [ProbOracleComp.runWith_readOnly]
+  exact (PMF.map_map_eq_self _ fun _ => rfl).symm
 
 /-! ### Game 2 simulates the split experiment -/
 
 omit [Fintype V] in
 private lemma game2Step_map_fst (f : U → V) (q : IdealCipher.Query U X)
     (uCache : U → Cache X) :
-    (game2Step f q uCache).map (Prod.map id Prod.fst) = IdealCipher.answer q uCache := by
-  simp only [game2Step, PMF.map_comp, Function.comp_def, Prod.map_apply, id_eq]
-  exact PMF.map_id _
+    (game2Step f q uCache).map (Prod.map id Prod.fst) = IdealCipher.answer q uCache :=
+  PMF.map_map_eq_self _ fun ⟨_, _⟩ => rfl
 
 omit [Fintype V] in
 private lemma game2_map_fst (f : U → V) (A : ProbOracleComp (IdealCipher.Spec U X) α) :
@@ -544,62 +568,23 @@ private lemma splitExperiment_eq_answer (A : ProbOracleComp (IdealCipher.Spec U 
     (fun uCache => ∀ μ, IsPartialBijection (uCache μ))
     IdealCipher.answer_preserve_isPartialBijection
     (fun q uCache hcache => by
-      have hcomp := IdealCipher.answer_complete q uCache hcache
-      have hcomp' := congrArg (PMF.map fun (a, πFam) =>
-          (a, (πFam, recordQueryDomain (fun μ => cacheDomains (uCache μ)) q a))) hcomp
-      rw [PMF.map_bind] at hcomp'
-      simp only [PMF.map_comp, Function.comp_def] at hcomp'
-      have hlhs : (IdealCipher.answer q uCache).bind (fun (a, u') =>
-          ((IdealCipher.complete u').map (·, fun μ => cacheDomains (u' μ))).map (a, ·)) =
-          (IdealCipher.answer q uCache).bind (fun (a, u') =>
-            (IdealCipher.complete u').map (fun πFam =>
-              (a, (πFam, recordQueryDomain (fun μ => cacheDomains (uCache μ)) q a)))) := by
-        apply Probability.PMF.bind_congr_on_support
-        rintro ⟨a, u'⟩ hmem
-        have hdom : (fun μ => cacheDomains (u' μ)) =
-            recordQueryDomain (fun μ => cacheDomains (uCache μ)) q a := by
-          cases hhit : cachedAnswer (uCache q.1) q.2 with
-          | some b₀ =>
-            rw [answer_eq_pure_of_cachedAnswer_eq_some hhit, PMF.mem_support_pure_iff,
-              Prod.mk.injEq] at hmem
-            rcases hmem with ⟨rfl, rfl⟩
-            exact (recordQueryDomain_of_cacheDomains_mem
-              (toCacheEntry_mem_of_cachedAnswer_eq_some hhit)).symm
-          | none =>
-            rw [answer_eq_map_of_cachedAnswer_eq_none hhit
-              ((hcache q.1).freshAnswers_nonempty hhit), PMF.mem_support_map_iff] at hmem
-            obtain ⟨b', _, heq'⟩ := hmem
-            rcases Prod.mk.inj heq' with ⟨rfl, rfl⟩
-            funext μ
-            by_cases hμ : μ = q.1
-            · rw [hμ]
-              simp [recordQueryDomain, cacheDomains_cons]
-            · simp [recordQueryDomain, hμ]
-        simp only [PMF.map_comp, Function.comp_def, hdom]
-      have hrhs : (IdealCipher.answer q uCache).bind (fun (a, u') =>
-          (IdealCipher.complete u').map (fun πFam =>
-            (a, (πFam, recordQueryDomain (fun μ => cacheDomains (uCache μ)) q a)))) =
-          ((IdealCipher.complete uCache).map (·, fun μ => cacheDomains (uCache μ))).bind
-            (target q) :=
-        hcomp'.trans (by simp [target, PMF.map_bind, Function.comp_def])
-      exact hlhs.trans hrhs)
+      have hcomp := congrArg (PMF.map fun (a, πFam) =>
+        (a, (πFam, recordQueryDomain (fun μ => cacheDomains (uCache μ)) q a)))
+        (IdealCipher.answer_complete q uCache hcache)
+      simp only [PMF.map_bind, PMF.monad_map_eq_map, PMF.map_comp, PMF.pure_map,
+        Function.comp_def] at hcomp
+      simp only [target, PMF.bind_map, Function.comp_def]
+      rw [← hcomp]
+      refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, u'⟩ hmem => ?_
+      simp [PMF.map_comp, Function.comp_def, cacheDomains_of_mem_support_answer hcache hmem])
     A (fun _ => []) (fun _ => isPartialBijection_nil)
-  have hfst := congrArg (PMF.map fun (a, πFam, dom) => (a, dom)) hsim
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def] at hfst
-  have hlhs : ((runWith IdealCipher.answer A fun x => []).bind fun x =>
-      (IdealCipher.complete x.2).map (fun _ => (x.1, fun μ => cacheDomains (x.2 μ)))) =
-      (runWith IdealCipher.answer A (fun _ => [])).map
-        (fun (a, uCache) => (a, fun μ => cacheDomains (uCache μ))) := by
-    change ((runWith IdealCipher.answer A fun x => []).bind fun x =>
-      (IdealCipher.complete x.2).map
-        (Function.const _ (x.1, fun μ => cacheDomains (x.2 μ)))) = _
-    simp only [PMF.map_const]
-    rfl
-  have hdrop' : ∀ πFam : U → Equiv.Perm X,
+  have hfst := congrArg (PMF.map fun (a, _, dom) => (a, dom)) hsim
+  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_map_const,
+    IdealCipher.complete_nil] at hfst
+  have hdrop' (πFam : U → Equiv.Perm X) :
       (runWith target A (πFam, fun _ => (∅, ∅))).map (fun (a, _, dom) => (a, dom)) =
-        runWith (splitPermStep πFam) A (fun _ => (∅, ∅)) := fun πFam =>
-    runWith_map_state_of_invariant target (splitPermStep πFam) (fun (_, dom) => dom)
-      (fun st => st.1 = πFam)
+        runWith (splitPermStep πFam) A (fun _ => (∅, ∅)) :=
+    runWith_map_state_of_invariant target (splitPermStep πFam) Prod.snd (fun st => st.1 = πFam)
       (fun q ⟨π', dom⟩ hπ a ⟨π'', dom'⟩ hmem => by
         simp only [target, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
         exact hmem.2.1 ▸ hπ)
@@ -607,10 +592,10 @@ private lemma splitExperiment_eq_answer (A : ProbOracleComp (IdealCipher.Spec U 
         subst hπ
         simp [target, splitPermStep, PMF.pure_map])
       A (πFam, fun _ => (∅, ∅)) rfl
-  rw [hlhs, IdealCipher.complete_nil] at hfst
-  rw [hfst, splitExperiment]
+  rw [splitExperiment]
+  refine hfst.trans ?_
   simp only [PMF.bind_map, Function.comp_def]
-  exact congr_arg _ (funext hdrop')
+  exact congrArg _ (funext hdrop')
 
 /-! ### Games 1 and 2 agree until the flag, which in Game 2 is the overlap event -/
 
@@ -626,38 +611,19 @@ private lemma identicalUntilBad_game1_game2 (f : U → V) :
   | none =>
     cases hqv : cachedAnswer (fiberCache f uCache (f q.1)) q.2 with
     | some b =>
-      have h1 : (PMF.pure (b, (uCache, true))) (a, (uCache', false)) = 0 := by
-        simp [PMF.pure_apply]
-      have h2 : (PMF.map (fun x => (x.1, x.2, true)) (IdealCipher.answer q uCache))
-          (a, (uCache', false)) = 0 := by
-        rw [PMF.map_apply]
-        simp
-      simp [h1, h2]
+      simp [PMF.pure_apply, PMF.map_apply]
     | none =>
       by_cases hu_ne : (freshAnswers (uCache q.1) q.2).Nonempty
       · rw [answer_eq_map_of_cachedAnswer_eq_none hqu hu_ne]
         simp only [hu_ne, ↓reduceDIte, PMF.map_comp, Function.comp_def, PMF.bind_apply,
-          tsum_fintype]
-        rw [PMF.map_apply, tsum_fintype]
+          PMF.map_apply, tsum_fintype]
         refine Finset.sum_congr rfl fun c _ => ?_
         by_cases hc : c ∈ freshAnswers (fiberCache f uCache (f q.1)) q.2
         · simp [hc]
-        · have hlhs : (if hSᵥ : (freshAnswers (fiberCache f uCache (f q.1)) q.2).Nonempty then
-              PMF.map (fun a' => (a', Function.update uCache q.1
-                (PermQuery.toCacheEntry ⟨q.2, a'⟩ :: uCache q.1), true))
-                (PMF.uniformOfFinset (freshAnswers (fiberCache f uCache (f q.1)) q.2) hSᵥ)
-            else
-              PMF.map (fun a' => (a', Function.update uCache q.1
-                (PermQuery.toCacheEntry ⟨q.2, a'⟩ :: uCache q.1), true))
-                (PMF.uniformOfFintype X)) (a, (uCache', false)) = 0 := by
-            split_ifs <;> simp [PMF.map_apply]
-          simp [hc, hlhs]
-      · have hzero : (freshAnswers (fiberCache f uCache (f q.1)) q.2) = ∅ := by
-          rw [Finset.eq_empty_iff_forall_notMem]
-          intro c hc
-          exact hu_ne ⟨c, freshAnswers_fiber_subset hc⟩
-        simp only [hu_ne, ↓reduceDIte, PMF.map_apply]
-        simp [hzero]
+        · simp [hc, apply_dite (DFunLike.coe · (a, uCache', false)), PMF.map_apply]
+      · have hzero : (freshAnswers (fiberCache f uCache (f q.1)) q.2) = ∅ :=
+          Finset.eq_empty_iff_forall_notMem.2 fun c hc => hu_ne ⟨c, freshAnswers_fiber_subset hc⟩
+        simp [hu_ne, hzero, PMF.map_apply]
 
 omit [Fintype V] in
 private lemma game2_bad_iff_domainOverlap_inv (f : U → V) (q : IdealCipher.Query U X)
@@ -669,93 +635,39 @@ private lemma game2_bad_iff_domainOverlap_inv (f : U → V) (q : IdealCipher.Que
     (∀ μ, IsPartialBijection (st'.1 μ)) ∧
       (FlagBad st' ↔ DomainOverlap f (fun μ => cacheDomains (st'.1 μ))) := by
   simp only [withBadFlag, game2Step, PMF.mem_support_map_iff] at hmem
-  obtain ⟨⟨a₁, u₁, b₁⟩, ⟨⟨a₂, u₂⟩, hans, h2⟩, h1⟩ := hmem
-  cases h2; cases h1
-  have hmem_ans : (a₂, u₂) ∈ (IdealCipher.answer q st.1).support := hans
+  obtain ⟨⟨a₁, u₁, b₁⟩, ⟨⟨a₂, u₂⟩, hmem_ans, rfl, rfl, rfl⟩, rfl, rfl⟩ := hmem
   rcases hst with ⟨hbij, hiff⟩
   refine ⟨IdealCipher.answer_preserve_isPartialBijection q st.1 hbij a₂ u₂ hmem_ans, ?_⟩
+  dsimp only [Prod.map, id_eq]
+  rw [cacheDomains_of_mem_support_answer hbij hmem_ans]
   cases hhit : cachedAnswer (st.1 q.1) q.2 with
   | some b₀ =>
-    rw [answer_eq_pure_of_cachedAnswer_eq_some hhit, PMF.mem_support_pure_iff,
+    simp only [answer_eq_pure_of_cachedAnswer_eq_some hhit, PMF.mem_support_pure_iff,
       Prod.mk.injEq] at hmem_ans
     rcases hmem_ans with ⟨rfl, rfl⟩
+    rw [recordQueryDomain_of_cacheDomains_mem (toCacheEntry_mem_of_cachedAnswer_eq_some hhit)]
     simpa [FlagBad] using hiff
   | none =>
     have hne := (hbij q.1).freshAnswers_nonempty hhit
-    rw [answer_eq_map_of_cachedAnswer_eq_none hhit hne, PMF.mem_support_map_iff] at hmem_ans
-    obtain ⟨c, hc_mem, heq⟩ := hmem_ans
-    rw [PMF.mem_support_uniformOfFinset_iff] at hc_mem
-    rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
-    by_cases hprev : st.2 = true
-    · have hsub (μ : U) : (cacheDomains (st.1 μ)).1 ⊆ (cacheDomains (Function.update st.1 q.1
-            (PermQuery.toCacheEntry ⟨q.2, c⟩ :: st.1 q.1) μ)).1 ∧
-          (cacheDomains (st.1 μ)).2 ⊆ (cacheDomains (Function.update st.1 q.1
-            (PermQuery.toCacheEntry ⟨q.2, c⟩ :: st.1 q.1) μ)).2 := by
-        by_cases hμ : μ = q.1
-        · rw [hμ, Function.update_self, cacheDomains_cons]
-          exact ⟨Finset.subset_insert _ _, Finset.subset_insert _ _⟩
-        · rw [Function.update_of_ne hμ]
-          exact ⟨subset_rfl, subset_rfl⟩
-      obtain ⟨μ₁, μ₂, hne, hf, hov⟩ := hiff.mp hprev
-      have hdom_new : DomainOverlap f (fun μ => cacheDomains
-          (Function.update st.1 q.1 (PermQuery.toCacheEntry ⟨q.2, c⟩ :: st.1 q.1) μ)) :=
-        ⟨μ₁, μ₂, hne, hf, hov.imp
-          (·.mono (Finset.inter_subset_inter (hsub μ₁).1 (hsub μ₂).1))
-          (·.mono (Finset.inter_subset_inter (hsub μ₁).2 (hsub μ₂).2))⟩
-      simp [FlagBad, hprev, hdom_new]
-    · have hno_old : ¬DomainOverlap f (fun μ => cacheDomains (st.1 μ)) :=
-        fun h => hprev (hiff.mpr h)
-      simp only [FlagBad, Prod.map, id_eq, Bool.eq_false_iff.mpr hprev, Bool.false_or,
-        ↓reduceIte]
-      rw [decide_eq_true_eq, cachedAnswer_ne_none_or_not_mem_freshAnswers_iff,
-        mem_cacheDomains_fiberCache.1, mem_cacheDomains_fiberCache.2]
-      have hfresh := lookup_and_invLookup_toCacheEntry_eq_none hhit hc_mem
-      have hx₀ : (PermQuery.toCacheEntry ⟨q.2, c⟩).1 ∉ (cacheDomains (st.1 q.1)).1 :=
-        fun h => mem_cacheDomains_fst_iff.mp h hfresh.1
-      have hy₀ : (PermQuery.toCacheEntry ⟨q.2, c⟩).2 ∉ (cacheDomains (st.1 q.1)).2 :=
-        fun h => mem_cacheDomains_snd_iff.mp h hfresh.2
-      generalize PermQuery.toCacheEntry ⟨q.2, c⟩ = e at hx₀ hy₀ ⊢
-      constructor
-      · rintro (⟨μ', hμ', hx⟩ | ⟨μ', hμ', hy⟩)
-        · have hne : q.1 ≠ μ' := by rintro rfl; exact hx₀ hx
-          refine ⟨q.1, μ', hne, hμ'.symm, Or.inl ⟨e.1, Finset.mem_inter.mpr ⟨?_, ?_⟩⟩⟩
-          · simp [cacheDomains_cons]
-          · simpa [Function.update_of_ne hne.symm] using hx
-        · have hne : q.1 ≠ μ' := by rintro rfl; exact hy₀ hy
-          refine ⟨q.1, μ', hne, hμ'.symm, Or.inr ⟨e.2, Finset.mem_inter.mpr ⟨?_, ?_⟩⟩⟩
-          · simp [cacheDomains_cons]
-          · simpa [Function.update_of_ne hne.symm] using hy
-      · rintro ⟨μ₁, μ₂, hne, hf, hov⟩
-        -- An overlap between the new cache of `q.1` and the cache of another key `μ'` of its
-        -- fiber is either at the new entry, or an overlap that existed before.
-        have hstep (μ' : U) (hne' : μ' ≠ q.1) (hf' : f μ' = f q.1)
-            (hov' : (insert e.1 (cacheDomains (st.1 q.1)).1 ∩ (cacheDomains (st.1 μ')).1).Nonempty ∨
-              (insert e.2 (cacheDomains (st.1 q.1)).2 ∩ (cacheDomains (st.1 μ')).2).Nonempty) :
-            (∃ μ, f μ = f q.1 ∧ e.1 ∈ (cacheDomains (st.1 μ)).1) ∨
-              ∃ μ, f μ = f q.1 ∧ e.2 ∈ (cacheDomains (st.1 μ)).2 := by
-          rcases hov' with ⟨x, hx⟩ | ⟨y, hy⟩
-          · rw [Finset.mem_inter, Finset.mem_insert] at hx
-            rcases hx with ⟨rfl | hx_old, hxμ'⟩
-            · exact Or.inl ⟨μ', hf', hxμ'⟩
-            · exact (hno_old ⟨q.1, μ', hne'.symm, hf'.symm,
-                Or.inl ⟨x, Finset.mem_inter.mpr ⟨hx_old, hxμ'⟩⟩⟩).elim
-          · rw [Finset.mem_inter, Finset.mem_insert] at hy
-            rcases hy with ⟨rfl | hy_old, hyμ'⟩
-            · exact Or.inr ⟨μ', hf', hyμ'⟩
-            · exact (hno_old ⟨q.1, μ', hne'.symm, hf'.symm,
-                Or.inr ⟨y, Finset.mem_inter.mpr ⟨hy_old, hyμ'⟩⟩⟩).elim
-        dsimp only at hov
-        by_cases h1 : μ₁ = q.1
-        · have h2 : μ₂ ≠ q.1 := by rw [← h1]; exact hne.symm
-          rw [h1, Function.update_self, cacheDomains_cons, Function.update_of_ne h2] at hov
-          exact hstep μ₂ h2 (by rw [← h1]; exact hf.symm) hov
-        · by_cases h2 : μ₂ = q.1
-          · rw [h2, Function.update_self, cacheDomains_cons, Function.update_of_ne h1,
-              Finset.inter_comm (cacheDomains (st.1 μ₁)).1,
-              Finset.inter_comm (cacheDomains (st.1 μ₁)).2] at hov
-            exact hstep μ₁ h1 (by rw [← h2]; exact hf) hov
-          · rw [Function.update_of_ne h1, Function.update_of_ne h2] at hov
-            exact (hno_old ⟨μ₁, μ₂, hne, hf, hov⟩).elim
+    simp only [answer_eq_map_of_cachedAnswer_eq_none hhit hne, PMF.mem_support_map_iff,
+      PMF.mem_support_uniformOfFinset_iff, Prod.mk.injEq] at hmem_ans
+    obtain ⟨c, hc_mem, rfl, rfl⟩ := hmem_ans
+    have hfresh := lookup_and_invLookup_toCacheEntry_eq_none hhit hc_mem
+    have hx₀ : (PermQuery.toCacheEntry ⟨q.2, c⟩).1 ∉ (cacheDomains (st.1 q.1)).1 :=
+      fun h => mem_cacheDomains_fst_iff.mp h hfresh.1
+    have hy₀ : (PermQuery.toCacheEntry ⟨q.2, c⟩).2 ∉ (cacheDomains (st.1 q.1)).2 :=
+      fun h => mem_cacheDomains_snd_iff.mp h hfresh.2
+    simp only [FlagBad, Bool.or_eq_true, ↓reduceIte, decide_eq_true_eq,
+      recordQueryDomain, domainOverlap_insert_iff, hiff,
+      cachedAnswer_ne_none_or_not_mem_freshAnswers_iff,
+      mem_cacheDomains_fiberCache.1, mem_cacheDomains_fiberCache.2]
+    refine or_congr_right ⟨?_, ?_⟩
+    · rintro (⟨μ', hμ', hx⟩ | ⟨μ', hμ', hy⟩)
+      · exact ⟨μ', fun h => hx₀ (h ▸ hx), hμ', Or.inl hx⟩
+      · exact ⟨μ', fun h => hy₀ (h ▸ hy), hμ', Or.inr hy⟩
+    · rintro ⟨μ', _, hμ', hx | hy⟩
+      · exact Or.inl ⟨μ', hμ', hx⟩
+      · exact Or.inr ⟨μ', hμ', hy⟩
 
 /-! ### Theorem 4.15 (Domain Separation Lemma) -/
 
@@ -773,7 +685,7 @@ private lemma game2_bad_eq_failureProb (f : U → V)
     exact ProbOracleComp.runWith_invariant (withBadFlag (game2Step f))
       (fun st => (∀ μ, IsPartialBijection (st.1 μ)) ∧
         (FlagBad st ↔ DomainOverlap f (fun μ => cacheDomains (st.1 μ))))
-      (fun q st hst a st' h => game2_bad_iff_domainOverlap_inv f q st hst a st' h)
+      (game2_bad_iff_domainOverlap_inv f)
       A (fun _ => [], false)
       ⟨fun _ => isPartialBijection_nil, by simp [FlagBad, DomainOverlap, cacheDomains]⟩
       a st' hmem
@@ -782,29 +694,11 @@ private lemma game2_bad_eq_failureProb (f : U → V)
           {x | FlagBad x.2} =
         (runWith (withBadFlag (game2Step f)) A (fun _ => [], false)).toOuterMeasure
           {x | DomainOverlap f (fun μ => cacheDomains (x.2.1 μ))} := by
-    rw [← PMF.toOuterMeasure_apply_inter_support
-        (s := {x : α × ((U → Cache X) × Bool) | FlagBad x.2}),
-      ← PMF.toOuterMeasure_apply_inter_support (s := {x : α × ((U → Cache X) × Bool) |
-        DomainOverlap f (fun μ => cacheDomains (x.2.1 μ))})]
-    congr 1
-    ext x
-    simp only [Set.mem_inter_iff, Set.mem_ofPred_eq]
-    exact and_congr_left fun hmem => (hinv x hmem).2
-  rw [hcongr]
-  have hmap1 :
-      (runWith (withBadFlag (game2Step f)) A (fun _ => [], false)).toOuterMeasure
-          {x | DomainOverlap f (fun μ => cacheDomains (x.2.1 μ))} =
-        (runWith IdealCipher.answer A (fun _ => [])).toOuterMeasure
-          {x | DomainOverlap f (fun μ => cacheDomains (x.2 μ))} := by
-    rw [← game2_map_fst f A, PMF.toOuterMeasure_map_apply]
-    rfl
-  have hmap2 :
-      (runWith IdealCipher.answer A (fun _ => [])).toOuterMeasure
-          {x | DomainOverlap f (fun μ => cacheDomains (x.2 μ))} =
-        (splitExperiment A).toOuterMeasure {x | DomainOverlap f x.2} := by
-    rw [← splitExperiment_eq_answer A, PMF.toOuterMeasure_map_apply]
-    rfl
-  exact hmap1.trans hmap2
+    exact PMF.toOuterMeasure_apply_eq_of_inter_support_eq _
+      (Set.ext fun x => and_congr_left fun hmem => (hinv x hmem).2)
+  rw [hcongr, ← splitExperiment_eq_answer A, PMF.toOuterMeasure_map_apply,
+    ← game2_map_fst f A, PMF.toOuterMeasure_map_apply]
+  rfl
 
 omit [DecidableEq V] in
 /-- **Domain Separation Lemma** ([BonehShoup2023], Theorem 4.15, p. 161). For every function
@@ -817,21 +711,14 @@ theorem coalescedExperiment_closeTo_splitExperiment (f : U → V)
     CloseTo (coalescedExperiment f A) ((splitExperiment A).map Prod.fst)
       ((splitExperiment A).toOuterMeasure {x | DomainOverlap f x.2}) := by
   classical
-  have hclose := (identicalUntilBad_game1_game2 (U := U) (V := V) (X := X) f).closeTo_run A
-    (fun _ => [], false)
-  have hclose_fst := hclose.map Prod.fst
+  have hclose_fst := ((identicalUntilBad_game1_game2 (U := U) (V := V) (X := X) f).closeTo_run A
+    (fun _ => [], false)).map Prod.fst
   rw [← coalescedExperiment_eq_game1 f A] at hclose_fst
   have hsplit_fst :
       (runWith (withBadFlag (game2Step f)) A (fun _ => [], false)).map Prod.fst =
         (splitExperiment A).map Prod.fst := by
-    rw [← splitExperiment_eq_answer A, ← game2_map_fst f A]
-    simp [PMF.map_comp, Function.comp_def]
-  rw [hsplit_fst] at hclose_fst
-  have hbad : (runWith (withBadFlag (game1Step f)) A (fun _ => [], false)).toOuterMeasure
-      {x | FlagBad x.2} = (splitExperiment A).toOuterMeasure {x | DomainOverlap f x.2} := by
-    rw [(identicalUntilBad_game1_game2 (U := U) (V := V) (X := X) f).bad_eq A
-      (fun _ => [], false)]
-    exact game2_bad_eq_failureProb f A
-  simpa only [hbad] using hclose_fst
+    simp [← splitExperiment_eq_answer A, ← game2_map_fst f A, PMF.map_comp, Function.comp_def]
+  rwa [hsplit_fst, (identicalUntilBad_game1_game2 (U := U) (V := V) (X := X) f).bad_eq A
+    (fun _ => [], false), game2_bad_eq_failureProb f A] at hclose_fst
 
 end Cslib.IdealCipher

@@ -62,6 +62,8 @@ messages are the extra messages and the values on the edges of the frontier
 * `Cslib.Circuits.Frontier.Sweep.ncard_le_mul_transitionCount`: the charging argument, for any
   two thresholds that bound the two sides of every message class.
 * `Cslib.Circuits.Frontier.Sweep.ncard_le`: the frontier counting lemma.
+* `Cslib.Circuits.Frontier.Sweep.ncard_le_sum_of_projection_bound`: one-boundary counting bound
+  for a sample with bounded projection fibers.
 -/
 
 @[expose] public section
@@ -161,7 +163,7 @@ theorem one_le_ncard_futureSide [Finite ι] [Finite U] {x : ι → U} (hx : x �
 /-- At the start nothing is revealed, so there is at most one revealed part. -/
 private theorem ncard_pastSide_zero_le (x : ι → U) : (P.pastSide 0 x).ncard ≤ 1 := by
   have : Subsingleton (P.revealed 0 → U) :=
-    ⟨fun a b => funext fun i => absurd i.2 (by simp [P.revealed_zero])⟩
+    ⟨fun a b => funext fun i => absurd i.property (by simp [P.revealed_zero])⟩
   exact (ncard_le_one (toFinite _)).mpr fun a _ b _ => Subsingleton.elim a b
 
 /-- At the end everything is revealed and every input of `S` is a peer, so the revealed parts
@@ -179,6 +181,93 @@ revealed parts. -/
 private noncomputable def chargeTime (K : ℕ) (x : ι → U) : ℕ :=
   sInf {t | K ≤ (P.pastSide t x).ncard}
 
+private theorem chargeTime_spec {K : ℕ} (hK1 : 1 < K) (hK : K ≤ S.ncard)
+    {x : ι → U} (hx : x ∈ S) :
+    0 < P.chargeTime K x ∧ P.chargeTime K x ≤ P.length ∧
+      K ≤ (P.pastSide (P.chargeTime K x) x).ncard := by
+  have h : P.length ∈ {t | K ≤ (P.pastSide t x).ncard} := by
+    simpa [P.ncard_pastSide_length hx] using hK
+  have hmem : K ≤ (P.pastSide (P.chargeTime K x) x).ncard := Nat.sInf_mem ⟨_, h⟩
+  refine ⟨Nat.pos_of_ne_zero fun h0 => ?_, Nat.sInf_le h, hmem⟩
+  have := h0 ▸ hmem
+  have := P.ncard_pastSide_zero_le x
+  omega
+
+/-- **One-boundary counting bound for a sample with bounded projection fibers** (original).
+For a sample `T ⊆ S` inside a `K`-rectangle-free target swept by `P` (`0 < P.length`), choose for
+each positive time `1 ≤ t ≤ P.length` a leg `leg t ≤ t`: either an earlier revealed cut
+`P.revealed (leg t)` (`leg t < t`) or the complementary unrevealed cut `(P.revealed t)ᶜ`
+(`leg t = t`). If every restriction of `T` to that side has at most `L t` completions in `T`, then
+`|T| ≤ (K - 1) · ∑_{1 ≤ t ≤ P.length} L t · |P.message (leg t) '' T|`.
+
+Unlike `Sweep.ncard_le`, each summand pays only one message alphabet rather than a pair of adjacent
+messages, and `P.revealed` need not be monotone—for instance, ordering the cuts of a rooted carving
+tree in postorder puts both children earlier than their parent, allowing each junction to select
+either child or its outgoing complement. -/
+theorem ncard_le_sum_of_projection_bound [Finite ι] [Finite U] {K : ℕ} (hL : 0 < P.length)
+    (hS : RectangleFree S K) {T : Set (ι → U)} (hT : T ⊆ S) (leg L : ℕ → ℕ)
+    (hleg : ∀ t, 1 ≤ t → t ≤ P.length → leg t ≤ t)
+    (hproj : ∀ t, 1 ≤ t → t ≤ P.length → ∀ x ∈ T,
+      {y ∈ T | EqOn y x (if leg t = t then (P.revealed t)ᶜ else P.revealed (leg t))}.ncard
+        ≤ L t) :
+    T.ncard ≤ (K - 1) * ∑ t ∈ (Finset.range (P.length + 1)).erase 0,
+      L t * (P.message (leg t) '' T).ncard := by
+  rcases T.eq_empty_or_nonempty with rfl | ⟨x₀, hx₀⟩
+  · simp
+  have hK1 : 1 < K := hS.one_lt ⟨x₀, hT hx₀⟩
+  by_cases hK : K ≤ S.ncard
+  · classical
+    let A (t : ℕ) := {x ∈ T | P.chargeTime K x = t}
+    have hsum : T.ncard = ∑ t ∈ (Finset.range (P.length + 1)).erase 0, (A t).ncard :=
+      ncard_eq_sum_ncard_fiberwise (f := P.chargeTime K) (toFinite T) fun x hx =>
+        let ⟨hpos, hle, _⟩ := P.chargeTime_spec hK1 hK (hT hx)
+        Finset.mem_erase.mpr ⟨hpos.ne', Finset.mem_range.mpr (Nat.lt_succ_of_le hle)⟩
+    rw [hsum, Finset.mul_sum]
+    refine Finset.sum_le_sum fun t ht => ?_
+    have ht1 : 1 ≤ t := Nat.pos_of_ne_zero (Finset.mem_erase.mp ht).1
+    have ht' : t ≤ P.length := Nat.le_of_lt_succ (Finset.mem_range.mp (Finset.mem_erase.mp ht).2)
+    let X := if leg t = t then (P.revealed t)ᶜ else P.revealed (leg t)
+    rw [← mul_assoc, mul_comm (K - 1)]
+    refine (ncard_le_mul_ncard_image (toFinite (A t)) (P.message (leg t))
+      (L t * (K - 1)) ?_).trans (Nat.mul_le_mul_left _ (ncard_le_ncard
+        (image_mono fun _ ⟨hx, _⟩ => hx) ((toFinite T).image _)))
+    rintro _ ⟨x, ⟨hx, htime⟩, rfl⟩
+    let B := {y ∈ A t | P.message (leg t) y = P.message (leg t) x}
+    have hsmall : (X.domRestrict '' P.peers (leg t) x).ncard < K := by
+      by_cases he : leg t = t
+      · have hX : X = (P.revealed t)ᶜ := by simp only [X, he, ite_true]
+        obtain ⟨_, _, hlarge⟩ := P.chargeTime_spec hK1 hK (hT hx)
+        rw [htime] at hlarge
+        have h := (P.pastSide_lt_or_futureSide_lt hS t x).resolve_left
+          fun h => not_lt_of_ge hlarge (encard_lt_coe_iff_finite_ncard_lt.mp h).2
+        rw [he]
+        exact hX.symm ▸ (encard_lt_coe_iff_finite_ncard_lt.mp h).2
+      · have hX : X = P.revealed (leg t) := by simp only [X, he, ite_false]
+        have hlt : leg t < P.chargeTime K x :=
+          htime.symm ▸ lt_of_le_of_ne (hleg t ht1 ht') he
+        exact hX.symm ▸
+          not_le.mp (Nat.notMem_of_lt_sInf (s := {u | K ≤ (P.pastSide u x).ncard}) hlt)
+    have hsub : B ⊆ P.peers (leg t) x := fun _ ⟨⟨hyT, _⟩, hymsg⟩ => ⟨hT hyT, hymsg⟩
+    refine (ncard_le_mul_ncard_image (toFinite B) X.domRestrict (L t) ?_).trans
+      (Nat.mul_le_mul_left _ ((ncard_le_ncard (image_mono hsub)).trans (by omega)))
+    rintro _ ⟨y, ⟨⟨hyT, _⟩, _⟩, rfl⟩
+    refine le_trans ?_ (hproj t ht1 ht' y hyT)
+    exact ncard_le_ncard fun _ ⟨⟨⟨hzT, _⟩, _⟩, hz⟩ => ⟨hzT, domRestrict_eq_domRestrict_iff.mp hz⟩
+  · have h1 : 1 ∈ (Finset.range (P.length + 1)).erase 0 :=
+      Finset.mem_erase.mpr ⟨one_ne_zero, Finset.mem_range.mpr (Nat.lt_succ_of_le hL)⟩
+    have hTle : T.ncard ≤ K - 1 :=
+      (ncard_le_ncard hT (toFinite S)).trans (Nat.le_sub_one_of_lt (not_le.mp hK))
+    have hL1 : 1 ≤ L 1 := by
+      refine le_trans ?_ (hproj 1 le_rfl hL x₀ hx₀)
+      exact (ncard_pos (toFinite _)).mpr ⟨x₀, hx₀, eqOn_refl _ _⟩
+    have hm1 : 1 ≤ (P.message (leg 1) '' T).ncard :=
+      (ncard_pos (toFinite _)).mpr ⟨_, x₀, hx₀, rfl⟩
+    calc T.ncard ≤ (K - 1) * (1 * 1) := by omega
+      _ ≤ (K - 1) * (L 1 * (P.message (leg 1) '' T).ncard) :=
+          Nat.mul_le_mul_left _ (Nat.mul_le_mul hL1 hm1)
+      _ ≤ _ := Nat.mul_le_mul_left _ (Finset.single_le_sum
+          (f := fun t => L t * (P.message (leg t) '' T).ncard) (fun _ _ => Nat.zero_le _) h1)
+
 /-- **The charging argument.** If at every time up to the end each input of `S` has fewer than
 `KL` distinct revealed parts or fewer than `KR` distinct unrevealed parts among its peers, then
 `|S| ≤ (KL - 1) (KR - 1) · #transitions`, provided `1 < KL ≤ |S|`. -/
@@ -187,19 +276,15 @@ theorem ncard_le_mul_transitionCount [Finite ι] [Finite U] {KL KR : ℕ} (hKL :
       (P.pastSide t x).ncard < KL ∨ (P.futureSide t x).ncard < KR) :
     S.ncard ≤ (KL - 1) * (KR - 1) * P.transitionCount := by
   -- The charge time is well defined, positive, and at most the length of the sweep.
-  have hlength : ∀ x ∈ S, P.length ∈ {t | KL ≤ (P.pastSide t x).ncard} := fun x hx => by
-    simpa [P.ncard_pastSide_length hx] using hK
+  have hpos : ∀ x ∈ S, 0 < P.chargeTime KL x := fun x hx => (P.chargeTime_spec hKL hK hx).1
+  have hle_length : ∀ x ∈ S, P.chargeTime KL x ≤ P.length := fun x hx =>
+    let ⟨_, hle, _⟩ := P.chargeTime_spec hKL hK hx
+    hle
   have hcharged : ∀ x ∈ S, KL ≤ (P.pastSide (P.chargeTime KL x) x).ncard := fun x hx =>
-    Nat.sInf_mem ⟨_, hlength x hx⟩
+    let ⟨_, _, hch⟩ := P.chargeTime_spec hKL hK hx
+    hch
   have hbefore : ∀ x, ∀ t < P.chargeTime KL x, (P.pastSide t x).ncard < KL := fun x t ht =>
     not_le.mp (Nat.notMem_of_lt_sInf (s := {t | KL ≤ (P.pastSide t x).ncard}) ht)
-  have hle_length : ∀ x ∈ S, P.chargeTime KL x ≤ P.length := fun x hx =>
-    Nat.sInf_le (hlength x hx)
-  have hpos : ∀ x ∈ S, 0 < P.chargeTime KL x := fun x hx => by
-    refine Nat.pos_of_ne_zero fun h0 => ?_
-    have := h0 ▸ hcharged x hx
-    have := P.ncard_pastSide_zero_le x
-    omega
   -- Each input is charged to the step `t` whose completion charges it: `chargeTime = t + 1`.
   set step : (ι → U) → ℕ := fun x => P.chargeTime KL x - 1
   -- An input charged at step `t` is determined by its transition, its part revealed by time
@@ -208,12 +293,10 @@ theorem ncard_le_mul_transitionCount [Finite ι] [Finite U] {KL KR : ℕ} (hKL :
       (KL - 1) * (KR - 1) := by
     intro t τ
     rcases eq_empty_or_nonempty {y ∈ {y ∈ S | step y = t} | P.transition t y = τ} with h | h
-    · rw [h, ncard_empty]
-      exact Nat.zero_le _
+    · rw [h, ncard_empty]; exact Nat.zero_le _
     obtain ⟨x, ⟨hxS, hxt : P.chargeTime KL x - 1 = t⟩, hxτ⟩ := h
     have hxcharge : P.chargeTime KL x = t + 1 := by have := hpos x hxS; omega
-    have hpast : (P.pastSide t x).ncard ≤ KL - 1 := by
-      have := hbefore x t (by omega); omega
+    have hpast : (P.pastSide t x).ncard ≤ KL - 1 := by have := hbefore x t (by omega); omega
     have hfuture : (P.futureSide (t + 1) x).ncard ≤ KR - 1 := by
       have := hxcharge ▸ hcharged x hxS
       rcases hsides (t + 1) (hxcharge ▸ hle_length x hxS) x hxS with h | h <;> omega
@@ -227,25 +310,20 @@ theorem ncard_le_mul_transitionCount [Finite ι] [Finite U] {KL KR : ℕ} (hKL :
             simp only [transition, Prod.mk.injEq] at hyx
             exact ⟨⟨y, ⟨hyS, hyx.1⟩, rfl⟩, ⟨y, ⟨hyS, hyx.2.1⟩, rfl⟩⟩
           · rintro y ⟨-, hyτ⟩ y' ⟨-, hy'τ⟩ hyy'
-            simp only [Prod.mk.injEq, domRestrict_eq_domRestrict_iff] at hyy'
-            have hnew : EqOn y y' (P.newly t) := by
-              have h := hyτ.trans hy'τ.symm
-              simp only [transition, Prod.mk.injEq, domRestrict_eq_domRestrict_iff] at h
-              exact h.2.2
+            have h := hyτ.trans hy'τ.symm
+            simp only [transition, Prod.mk.injEq, domRestrict_eq_domRestrict_iff] at h hyy'
             funext i
             by_cases h₁ : i ∈ P.revealed t
             · exact hyy'.1 h₁
             by_cases h₂ : i ∈ P.revealed (t + 1)
-            · exact hnew ⟨h₂, h₁⟩
-            · exact hyy'.2 h₂
+            exacts [h.2.2 ⟨h₂, h₁⟩, hyy'.2 h₂]
       _ = (P.pastSide t x).ncard * (P.futureSide (t + 1) x).ncard := ncard_prod
       _ ≤ (KL - 1) * (KR - 1) := Nat.mul_le_mul hpast hfuture
   -- Sum over the steps.
   calc S.ncard
       = ∑ t ∈ Finset.range P.length, {y ∈ S | step y = t}.ncard :=
         ncard_eq_sum_ncard_fiberwise (toFinite S) fun x hx => by
-          have := hle_length x hx
-          have := hpos x hx
+          have := hle_length x hx; have := hpos x hx
           simp only [Finset.coe_range, mem_Iio, step]
           omega
     _ ≤ ∑ t ∈ Finset.range P.length, (KL - 1) * (KR - 1) * (P.transition t '' S).ncard := by

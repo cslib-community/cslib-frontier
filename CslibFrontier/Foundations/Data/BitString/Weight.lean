@@ -47,6 +47,7 @@ words of weight at most `e` form a Hamming ball of size `B(n, e) = ∑ j ∈ ran
 * `Cslib.BitString.weight_le`, `Cslib.BitString.weight_le_length`: the weight is at most the number
   of coordinates.
 * `Cslib.BitString.monotone_weight`: the weight is monotone.
+* `Cslib.BitString.weight_comp_equiv`: relabelling the coordinates preserves the weight.
 * `Cslib.BitString.card_weightLayer`: there are `n.choose k` strings of `n` bits of weight `k`.
 * `Cslib.BitString.card_filter_weight_le`, `Cslib.BitString.card_filter_weight_le_eq_ballSize`: the
   exact binomial-sum size of a Hamming ball.
@@ -116,6 +117,18 @@ theorem monotone_weight : Monotone (weight : (ι → Bool) → ℕ) := fun x y h
     have hxi : x i = true := (mem_filter.1 hi).2
     exact mem_filter.2 ⟨mem_univ i, le_antisymm (Bool.le_true _) (hxi ▸ hxy i)⟩
 
+/-- Comparable Boolean vectors with equal weights are equal. -/
+theorem eq_of_le_of_weight_eq {x y : ι → Bool} (hxy : x ≤ y)
+    (hw : weight x = weight y) : x = y := by
+  have hsub : univ.filter (fun i => x i = true) ⊆ univ.filter (fun i => y i = true) := by
+    intro i hi
+    have hxi : x i = true := (mem_filter.1 hi).2
+    exact mem_filter.2 ⟨mem_univ i, le_antisymm (Bool.le_true _) (hxi ▸ hxy i)⟩
+  have heq := eq_of_subset_of_card_le hsub hw.ge
+  funext i
+  apply Bool.eq_iff_iff.mpr
+  simpa only [mem_filter, mem_univ, true_and] using (Finset.ext_iff.mp heq i)
+
 /-- The weight of a vector on `ι ⊕ κ` glued from `x` and `y` is the sum of their weights. -/
 @[simp] theorem weight_sum_elim {κ : Type*} [Fintype κ] (x : ι → Bool) (y : κ → Bool) :
     weight (Sum.elim x y) = weight x + weight y := by
@@ -125,6 +138,11 @@ theorem monotone_weight : Monotone (weight : (ι → Bool) → ℕ) := fun x y h
 theorem weight_cons_succ {q : ℕ} (z : Fin (q + 1) → Bool) :
     weight z = (z 0).toNat + weight (fun i : Fin q => z i.succ) := by
   simp only [weight_eq_sum_toNat, Fin.sum_univ_succ]
+
+/-- Appending a bit at the end of a word adds it to the Hamming weight. -/
+theorem weight_snoc {q : ℕ} (x : Fin q → Bool) (b : Bool) :
+    weight (Fin.snoc x b : Fin (q + 1) → Bool) = weight x + b.toNat := by
+  simp only [weight_eq_sum_toNat, Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last]
 
 /-- The number of `true` entries in `List.ofFn x` is the weight of `x`. Use this for explicit
 rewrites; Mathlib's `List.count_ofFn` is the `simp` lemma for counts over `List.ofFn`. -/
@@ -154,6 +172,16 @@ theorem weight_update_false [DecidableEq ι] {x : ι → Bool} {i : ι} (hi : x 
     · simp [hj]
   rw [weight, he, weight]
   exact card_erase_add_one (by simp [hi])
+
+/-- The number of true bits outside `i` is the weight of the string with bit `i` cleared. -/
+theorem card_filter_erase_eq_weight_update_false [DecidableEq ι] (i : ι) (x : ι → Bool) :
+    #{j ∈ univ.erase i | x j = true} = weight (Function.update x i false) := by
+  rw [weight]
+  congr 1
+  ext j
+  by_cases hj : j = i
+  · subst hj; simp
+  · simp [hj]
 
 /-- The words `ι → Bool` of weight `r` number `|ι|.choose r`: they are the indicators of the
 `r`-element sets of coordinates. -/
@@ -234,6 +262,12 @@ theorem weight_comp_le {κ : Type*} [Fintype κ] (x : ι → Bool) {f : κ → �
   exact Fintype.card_le_of_injective
     (fun i : {i : κ // (x ∘ f) i = true} => (⟨f i, i.property⟩ : {j : ι // x j = true}))
     (fun _ _ h => Subtype.ext (hf (congrArg Subtype.val h)))
+
+/-- Relabelling the coordinates along a bijection preserves the weight. -/
+theorem weight_comp_equiv {κ : Type*} [Fintype κ] (x : ι → Bool) (e : κ ≃ ι) :
+    weight (x ∘ e) = weight x := by
+  simp only [weight_eq_sum_toNat]
+  exact Equiv.sum_comp e fun i => (x i).toNat
 
 /-- A finite family of words of weight at most `e` attains at most the Hamming-ball size.
 The map need not be injective, and the radius may exceed the number of coordinates. -/

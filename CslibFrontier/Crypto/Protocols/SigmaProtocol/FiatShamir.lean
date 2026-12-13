@@ -11,11 +11,16 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ForkingReduction
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.Forking
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Languages.Probabilistic.Presample
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Fiat–Shamir signatures
@@ -85,7 +90,13 @@ efficiency claim (#5293). The forger has explicit coins, so the reduction can re
 ## Step toward Theorem 19.16
 
 * `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_eufCmaGame_le`: the concrete
-  random-oracle bound (19.21) for one instance.
+  random-oracle bound (19.21) for one instance with an exact `SpecialHVZK` simulator.
+* `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_eufCmaGame_le_fork_of_closeTo`:
+  forking-event bound prior to witness extraction, bounding `eufCmaGame` by any upper bound on
+  the fork probability of `FiatShamir.forkingProgram`.
+* `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_eufCmaGame_le_of_closeTo`: the concrete
+  bound (19.21) targeting any simulator whose simulated conversations are within `δsim` of the
+  `SpecialHVZK` simulator (`CloseTo`).
 
 ## References
 
@@ -129,18 +140,17 @@ relation, every honest signature verifies. -/
 theorem fiatShamir_correct {P : SigmaProtocol X Y T C Z} {keyGen : PMF (X × Y)}
     {R : X → Y → Prop} (hP : P.Complete R) (hkey : ∀ key ∈ keyGen.support, R key.1 key.2) :
     (fiatShamir hashPoint P keyGen).Correct := by
-  intro keys hkeys m coins hcoins cache signed hsigned verified hverified
-  obtain ⟨key, hmem, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hkeys
-  simp only [fiatShamir, interpret_map, interpret_query, StateT.run_map,
-    PMF.monad_map_eq_map, PMF.mem_support_map_iff] at hsigned hverified
-  obtain ⟨r, hr, rfl⟩ := hsigned
-  obtain ⟨r', hr', rfl⟩ := hverified
-  have hlookup := lookup_of_mem_support_oracle hr
-  change r' ∈ (oracle C (hashPoint (m, coins.1)) r.2).support at hr'
-  rw [oracle] at hr'
-  rw [memoize_of_some _ _ _ _ hlookup, PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff] at hr'
-  subst hr'
-  exact hP.accepts_of_mem_support_commit (hkey key hmem) hcoins r.1
+  intro _ hkeys m coins hcoins _ _ hsigned _ hverified
+  supp_cases hkeys [fiatShamir] with ⟨key, hmem, rfl⟩
+  supp_cases hsigned [fiatShamir, interpret_map, interpret_query, StateT.run_map] with
+    ⟨⟨c, cache₁⟩, hr, rfl⟩
+  supp_cases hverified [fiatShamir, interpret_map, interpret_query, StateT.run_map] with
+    ⟨r', hr', rfl⟩
+  dsimp only [oracle, StateT.run] at hr
+  change r' ∈ (oracle C (hashPoint (m, coins.1)) cache₁).support at hr'
+  supp_cases hr'
+    [oracle, memoize_of_some _ _ _ _ (RandomOracle.mem_support_memoize_lookup _ _ hr).1]
+  exact hP.accepts_of_mem_support_commit (hkey key hmem) hcoins c
 
 /-! ### The reduction -/
 
@@ -201,9 +211,6 @@ end FiatShamir
 
 /-! ### Game hops -/
 
-/-- The oracle table and the signed messages. -/
-private abbrev GameState (M Query C : Type) := List (Query × C) × List M
-
 /-- The EUF-CMA experiment for Fiat–Shamir signatures, with the final verification unfolded. -/
 private theorem eufCmaGame_fiatShamir (P : SigmaProtocol X Y T C Z) (keyGen : PMF (X × Y))
     (A : Forger Y M (T × Z) Query C) :
@@ -214,8 +221,8 @@ private theorem eufCmaGame_fiatShamir (P : SigmaProtocol X Y T C Z) (keyGen : PM
   simp only [eufCmaGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   rw [show (fiatShamir hashPoint P keyGen).keyGen = keyGen.map fun key => (key.2, key) from rfl,
     PMF.bind_map]
-  refine congrArg keyGen.bind (funext fun key => congrArg A.coins.bind (funext fun s => ?_))
-  refine congrArg (PMF.bind _) (funext fun forged => ?_)
+  refine congrArg keyGen.bind (funext fun key => congrArg A.coins.bind (funext fun s =>
+    congrArg (PMF.bind _) (funext fun _ => ?_)))
   simp only [fiatShamir, ForkingReduction.finishGame, FiatShamir.check, interpret_map,
     interpret_query, StateT.run_map, PMF.monad_map_eq_map, PMF.bind_map]
   rfl
@@ -230,11 +237,11 @@ private theorem handler_fiatShamir_eq_lazyProgramHandler (P : SigmaProtocol X Y 
         (fun m ts c signed => ((ts.1, P.respond key.1 key.2 ts.2 c), m :: signed)) := by
   funext q ⟨cache, signed⟩
   cases q with
-  | inl m =>
+  | inl _ =>
     simp only [pmf_norm, handler, fiatShamir, RandomOracle.lazyProgramHandler, ↓reduceDIte,
       interpret_map, interpret_query, StateT.run_map, oracle]
     rfl
-  | inr x =>
+  | inr _ =>
     simp only [pmf_norm, handler, RandomOracle.lazyProgramHandler, oracle]
     exact (PMF.bind_pure_comp _ _).symm
 
@@ -252,14 +259,13 @@ private theorem overwriteProgramHandler_eq_gameHandler [Nonempty T] [Nonempty Z]
         ForkingReduction.gameHandler (FiatShamir.signer hashPoint) v q st := by
   funext q ⟨cache, signed⟩
   cases q with
-  | inl m =>
+  | inl _ =>
     simp only [pmf_norm, RandomOracle.overwriteProgramHandler, ↓reduceDIte,
       ForkingReduction.gameHandler, FiatShamir.signer, ForkingReduction.recordGame,
       simulateConversation, hzk.transcript_eq key.1 key.2 hkey, SigmaProtocol.transcript]
     rw [PMF.bind_comm]
-  | inr x =>
-    simp only [RandomOracle.overwriteProgramHandler, ForkingReduction.gameHandler, PMF.bind_const,
-      oracle]
+  | inr _ => simp only [RandomOracle.overwriteProgramHandler, ForkingReduction.gameHandler,
+      PMF.bind_const, oracle]
 
 /-! ### The reduction simulates the game -/
 
@@ -274,8 +280,7 @@ theorem rejectsProgrammed [Nonempty T] [Nonempty Z] (P : SigmaProtocol X Y T C Z
   simp only [signer, Option.some.injEq, Prod.mk.injEq] at hr
   obtain ⟨rfl, -, rfl⟩ := hr
   simp only [check, EmbeddingLike.apply_eq_iff_eq, Prod.mk.injEq] at hpt ⊢
-  obtain ⟨rfl, -⟩ := hpt
-  simp [hl]
+  simp [hpt.1 ▸ hl]
 
 variable [Nonempty T] [Nonempty Z]
 
@@ -298,23 +303,20 @@ private theorem run_bind_finishGame_le {P : SigmaProtocol X Y T C Z} {keyGen : P
       (fun _ h _ => Bool.noConfusion h) (fun _ => P.commit key.1 key.2)
       (fun m ts => hashPoint (m, ts.1))
       (fun m ts c signed => ((ts.1, P.respond key.1 key.2 ts.2 c), m :: signed))
-      (fun m _ q => RandomOracle.map_comp_apply_le_of_injective
-        (fun _ _ h => (Prod.mk.inj (hashPoint.injective h)).2) hcommit q)
-      ((hA key.2 c).1.of_le fun q => by cases q <;> rfl)
-      (hA.isQueryBounded key.2 c) [] []
+      (fun _ _ => RandomOracle.map_comp_apply_le_of_injective
+        (fun _ _ h => (Prod.mk.inj (hashPoint.injective h)).2) hcommit)
+      ((hA key.2 c).1.of_le fun q => by cases q <;> rfl) (hA.isQueryBounded key.2 c) [] []
   rw [handler_fiatShamir_eq_lazyProgramHandler]
   have hle := (hclose.bind_left (ForkingReduction.finishGame (check hashPoint P key.2))) {true}
   simp only [PMF.toOuterMeasure_apply_singleton, List.length_nil, zero_add] at hle
   refine hle.trans_eq ?_
-  rw [overwriteProgramHandler_eq_gameHandler hashPoint hzk hkey]
-  have hpre := (hA.isQueryBounded key.2 c).run_interpret_presample
-    (simulateConversation simulate key.2) (signer hashPoint).fallback
-    (ForkingReduction.gameHandler (signer hashPoint)) ([], [])
-  rw [← hpre, PMF.bind_bind]
-  refine congrArg (· + (Qs * (Qs + Qro) : ℕ) * δ) ?_
-  refine congrArg (fun p : PMF Bool => p true) (congrArg (PMF.bind _) (funext fun trs => ?_))
-  rw [PMF.bind_map, forkingProgram, ForkingReduction.map_run_program]
-  rfl
+  rw [overwriteProgramHandler_eq_gameHandler hashPoint hzk hkey,
+    ← (hA.isQueryBounded key.2 c).run_interpret_presample (simulateConversation simulate key.2)
+      (signer hashPoint).fallback (ForkingReduction.gameHandler (signer hashPoint)) ([], []),
+    PMF.bind_bind]
+  refine congrArg (· + (Qs * (Qs + Qro) : ℕ) * δ) <| congrArg (fun p : PMF Bool => p true) <|
+    congrArg (PMF.bind _) <| funext fun _ => ?_
+  rw [PMF.bind_map, forkingProgram, ForkingReduction.map_run_program]; rfl
 
 variable [DecidableEq C]
 
@@ -346,19 +348,105 @@ private theorem fork_le_oneWayGame {P : SigmaProtocol X Y T C Z}
       (first := coins simulate A (Qs + Qro) key.2) (signer hashPoint)
       (fun s => check hashPoint P s.1) (fun _ => rejectsProgrammed hashPoint P _)
       (fun s => A.forge s.1 s.2.1) (fun s => s.2.2) hresult
-    simp only [coins, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hs
-    obtain ⟨c, -, trs, -, rfl⟩ := hs
+    supp_cases hs [coins]
     have ht : outcome.commitment = outcome'.commitment :=
       congrArg Prod.snd (hashPoint.injective hpt)
-    have hR := hsound key hkey outcome.commitment outcome.challenge outcome.response
-      outcome'.challenge outcome'.response hne hv (by rw [ht]; exact hv')
-    simp [hR]
+    simp [hsound key hkey outcome.commitment outcome.challenge outcome.response
+      outcome'.challenge outcome'.response hne hv (by rwa [ht])]
 
 end FiatShamir
 
-open FiatShamir in
-open scoped NNReal in
+section
+
+open FiatShamir
+open scoped ENNReal NNReal
+
+/-- Concrete forking-event bound for `succProbability_eufCmaGame_le_of_closeTo` prior to witness
+extraction: any `ℝ≥0∞` upper bound `succ ≠ ⊤` on the fork probability of
+`FiatShamir.forkingProgram` bounds `eufCmaGame` with the same simulation and commitment errors. -/
+theorem succProbability_eufCmaGame_le_fork_of_closeTo [Nonempty T] [Nonempty Z] [DecidableEq C]
+    {P : SigmaProtocol X Y T C Z} {keyGen : PMF (X × Y)} {R : X → Y → Prop}
+    {simulate simulate' : Y → C → PMF (T × Z)} {δ δsim : ℝ≥0}
+    (hkey : ∀ key ∈ keyGen.support, R key.1 key.2)
+    (hzk : P.SpecialHVZK R simulate)
+    (hclose : ∀ key ∈ keyGen.support,
+      CloseTo (simulateConversation simulate key.2) (simulateConversation simulate' key.2)
+        (δsim : ℝ≥0∞))
+    (hcommit : ∀ key ∈ keyGen.support, ∀ t, (P.commit key.1 key.2).map Prod.fst t ≤ δ)
+    (A : Forger Y M (T × Z) Query C) {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro)
+    {succ : ℝ≥0∞} (hsucc : succ ≠ ⊤)
+    (hfork : (Forking.fork (keyGen.bind fun key => coins simulate' A (Qs + Qro) key.2)
+      (forkingAlgorithm (Classical.arbitrary C) (Qro + 1)
+        (forkingProgram hashPoint P A))).map Option.isSome true ≤ succ) :
+    (Game.succProbability (eufCmaGame (fiatShamir hashPoint P keyGen) A) : ℝ) ≤
+      Qs * (Qs + Qro) * δ + (Qs + Qro) * δsim + (Qro + 1) / Fintype.card C +
+        √((Qro + 1) * succ.toReal) := by
+  classical
+  set first := keyGen.bind fun key => coins simulate' A (Qs + Qro) key.2 with hfirst
+  let err₁ : ENNReal := (Qs * (Qs + Qro) : ℕ) * (δ : ENNReal)
+  let err₂ : ENNReal := (Qs + Qro : ℕ) * (δsim : ENNReal)
+  have hA' : eufCmaGame (fiatShamir hashPoint P keyGen) A true ≤
+      first.bind (fun s => ((interpret countingUniform (forkingProgram hashPoint P A s)).run 0).map
+        fun ((_, outcome), _) => outcome.won) true + (err₁ + err₂) := by
+    rw [eufCmaGame_fiatShamir hashPoint, hfirst]
+    simp only [coins, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
+    refine Probability.PMF.bind_apply_le_add_const_on_support _ _ fun key hkey' =>
+      Probability.PMF.bind_apply_le_add_const_on_support _ _ fun c _ => ?_
+    have hrun := run_bind_finishGame_le hashPoint (keyGen := keyGen) hzk (hkey key hkey')
+      (hcommit key hkey') A hA c
+    have hsim := (((hclose key hkey').iid (Qs + Qro)).map List.ofFn).bind_left
+      (fun trs => ((interpret countingUniform
+        (forkingProgram hashPoint P A (key.2, c, trs))).run 0).map
+        fun ((_, outcome), _) => outcome.won) {true}
+    simp only [PMF.toOuterMeasure_apply_singleton] at hsim
+    calc
+      ((interpret (handler (fiatShamir hashPoint P keyGen) key) (A.forge key.2 c)).run ([],
+          [])).bind (ForkingReduction.finishGame (check hashPoint P key.2)) true ≤
+        ((PMF.iid (simulateConversation simulate key.2) (Qs + Qro)).map List.ofFn).bind (fun trs =>
+          ((interpret countingUniform (forkingProgram hashPoint P A (key.2, c, trs))).run 0).map
+            fun ((_, outcome), _) => outcome.won) true + err₁ := hrun
+      _ ≤ (((PMF.iid (simulateConversation simulate' key.2) (Qs + Qro)).map List.ofFn).bind
+            (fun trs => ((interpret countingUniform
+              (forkingProgram hashPoint P A (key.2, c, trs))).run 0).map
+              fun ((_, outcome), _) => outcome.won) true + err₂) + err₁ :=
+        add_le_add_left hsim err₁
+      _ = _ := by rw [add_assoc, add_comm err₂ err₁]
+  have h := ForkingReduction.toReal_le_add_sqrt_fork_of_le first (signer hashPoint)
+    (fun s => check hashPoint P s.1) (fun _ => rejectsProgrammed hashPoint P _)
+    (fun s => A.forge s.1 s.2.1) (fun s => s.2.2) (fun s => (hA s.1 s.2.1).2) (by finiteness) hA'
+    hfork hsucc
+  dsimp only [err₁, err₂] at h
+  ennreal_to_real at h
+  rw [Game.coe_succProbability]
+  push_cast at h ⊢
+  linarith
+
+/-- Concrete bound (19.21) for one Sigma protocol, key generator and forger, targeting an alternate
+simulator `simulate'` whose simulated conversations are within `δsim` in statistical distance
+(`CloseTo`) of the exact `SpecialHVZK` simulator `simulate`. A step toward [BonehShoup2023],
+Theorem 19.16, not the cited result (proved via [BellareNeven2006], Lemma 1). Replacing `simulate`
+by `simulate'` adds `(Qs + Qro) · δsim` outside the square-root forking term. -/
+theorem succProbability_eufCmaGame_le_of_closeTo [Nonempty T] [Nonempty Z] [DecidableEq C]
+    {P : SigmaProtocol X Y T C Z} {keyGen : PMF (X × Y)} {R : X → Y → Prop}
+    [∀ x y, Decidable (R x y)] {extract : Y → T → C → Z → C → Z → X}
+    {simulate simulate' : Y → C → PMF (T × Z)} {δ δsim : ℝ≥0}
+    (hkey : ∀ key ∈ keyGen.support, R key.1 key.2) (hsound : P.SpecialSoundOn keyGen R extract)
+    (hzk : P.SpecialHVZK R simulate)
+    (hclose : ∀ key ∈ keyGen.support,
+      CloseTo (simulateConversation simulate key.2) (simulateConversation simulate' key.2)
+        (δsim : ℝ≥0∞))
+    (hcommit : ∀ key ∈ keyGen.support, ∀ t, (P.commit key.1 key.2).map Prod.fst t ≤ δ)
+    (fallback : X) (A : Forger Y M (T × Z) Query C)
+    {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :
+    (Game.succProbability (eufCmaGame (fiatShamir hashPoint P keyGen) A) : ℝ) ≤
+      Qs * (Qs + Qro) * δ + (Qs + Qro) * δsim + (Qro + 1) / Fintype.card C +
+        √((Qro + 1) * Game.succProbability
+          (oneWayGame keyGen R (reduction hashPoint P simulate' extract fallback A Qs Qro))) := by
+  simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal] using
+    succProbability_eufCmaGame_le_fork_of_closeTo hashPoint hkey hzk hclose hcommit A hA
+      (PMF.apply_ne_top _ _) (fork_le_oneWayGame (P := P) hashPoint hsound simulate' fallback A
+        Qs Qro)
+
 /-- Concrete bound (19.21) for one Sigma protocol, key generator and forger, a step toward
 [BonehShoup2023], Theorem 19.16, not the cited result (proved via [BellareNeven2006], Lemma 1).
 Let the Sigma protocol be special sound on the generated keys with extractor `extract`, special
@@ -388,26 +476,10 @@ theorem succProbability_eufCmaGame_le [Nonempty T] [Nonempty Z] [DecidableEq C]
       Qs * (Qs + Qro) * δ + (Qro + 1) / Fintype.card C +
         √((Qro + 1) * Game.succProbability
           (oneWayGame keyGen R (reduction hashPoint P simulate extract fallback A Qs Qro))) := by
-  classical
-  set first := keyGen.bind fun key => coins simulate A (Qs + Qro) key.2 with hfirst
-  have hA' : eufCmaGame (fiatShamir hashPoint P keyGen) A true ≤
-      first.bind (fun s => ((interpret countingUniform (forkingProgram hashPoint P A s)).run 0).map
-        fun ((_, outcome), _) => outcome.won) true + (Qs * (Qs + Qro) : ℕ) * (δ : ENNReal) := by
-    rw [(eufCmaGame_fiatShamir hashPoint), hfirst]
-    simp only [coins, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-      PMF.pure_bind]
-    refine Probability.PMF.bind_apply_le_add_const_on_support _ _ fun key hkey' =>
-      Probability.PMF.bind_apply_le_add_const_on_support _ _ fun c _ => ?_
-    exact (run_bind_finishGame_le hashPoint) hzk (hkey key hkey') (hcommit key hkey') A hA c
-  have h := ForkingReduction.toReal_le_add_sqrt_fork_of_le first (signer hashPoint)
-    (fun s => check hashPoint P s.1) (fun _ => rejectsProgrammed hashPoint P _)
-    (fun s => A.forge s.1 s.2.1) (fun s => s.2.2) (fun s => (hA s.1 s.2.1).2)
-    (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.coe_ne_top) hA'
-    ((fork_le_oneWayGame (P := P) hashPoint) hsound simulate fallback A Qs Qro)
-    (PMF.apply_ne_top _ _)
-  simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal]
-  rw [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.coe_toReal] at h
-  push_cast at h ⊢
-  linarith
+  simpa only [NNReal.coe_zero, mul_zero, add_zero] using
+    succProbability_eufCmaGame_le_of_closeTo hashPoint hkey hsound hzk
+      (fun _ _ => CloseTo.refl _) hcommit fallback A hA
+
+end
 
 end Cslib.Crypto.Protocols.SigmaProtocol

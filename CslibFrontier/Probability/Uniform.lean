@@ -34,6 +34,7 @@ branch at `5ff69ca`.
 * `Cslib.Probability.card_mul_card_filter_eq_of_shift`,
   `Cslib.Probability.dens_filter_eq_of_shift`: translations force equal fibers.
 * `Cslib.Probability.PMF.uniformOfFintype_map_of_shift`,
+  `Cslib.Probability.PMF.uniformOfFintype_map_of_mul_shift`,
   `Cslib.Probability.PMF.uniformOfFintype_map_addHom`,
   `Cslib.Probability.PMF.uniformOfFintype_map_monoidHom`: uniformity from translations, in
   particular for surjective homomorphisms.
@@ -136,6 +137,14 @@ theorem uniformOfFintype_bind_add_left {β : Type*} (c : G) (f : G → PMF β) :
   conv_rhs => rw [← uniformOfFintype_map_add_left c, PMF.bind_map]
   rfl
 
+/-- A continuation that sees both a uniformly shifted value and its offset can instead sample the
+shifted value uniformly and recover the offset. -/
+theorem uniformOfFintype_bind_add_offset {β : Type*} (value : G) (f : G → G → PMF β) :
+    ((PMF.uniformOfFintype G).bind fun offset => f (value + offset) offset) =
+      (PMF.uniformOfFintype G).bind fun t => f t (-value + t) := by
+  conv_rhs => rw [← uniformOfFintype_bind_add_left value]
+  simp only [neg_add_cancel_left]
+
 end Mask
 
 /-- A uniform function read through an injection is uniform. -/
@@ -165,14 +174,24 @@ theorem uniformOfFintype_map_addHom {G H : Type*} [AddGroup G] [AddGroup H]
   obtain ⟨g, rfl⟩ := hf c
   exact ⟨Equiv.addRight g, fun a => f.map_add a g⟩
 
+/-- **Uniformity from multiplicative shifts**: if every right translate `f * c` of a function
+`f : ι → G` into a finite group is `f ∘ e` for a permutation `e` of `ι`, then `f` sends uniform
+inputs to uniform outputs. -/
+theorem uniformOfFintype_map_of_mul_shift {ι G : Type*}
+    [Fintype ι] [Nonempty ι] [Group G] [Fintype G] {f : ι → G}
+    (hf : ∀ c : G, ∃ e : Equiv.Perm ι, ∀ i, f (e i) = f i * c) :
+    (PMF.uniformOfFintype ι).map f = PMF.uniformOfFintype G := by
+  rw [← uniformOfFintype_map_equiv (Additive.toMul : Additive G ≃ G),
+    ← uniformOfFintype_map_of_shift (f := Additive.ofMul ∘ f) fun c => hf c.toMul, PMF.map_comp]
+  rfl
+
 /-- A surjective homomorphism of finite groups sends uniform inputs to uniform outputs. -/
 theorem uniformOfFintype_map_monoidHom {G H : Type*} [Group G] [Group H]
     [Fintype G] [Fintype H] (f : G →* H) (hf : Function.Surjective f) :
-    (PMF.uniformOfFintype G).map f = PMF.uniformOfFintype H := by
-  rw [← uniformOfFintype_map_equiv (Additive.toMul : Additive G ≃ G), PMF.map_comp,
-    ← uniformOfFintype_map_equiv (Additive.toMul : Additive H ≃ H),
-    ← uniformOfFintype_map_addHom (MonoidHom.toAdditive f) hf, PMF.map_comp]
-  rfl
+    (PMF.uniformOfFintype G).map f = PMF.uniformOfFintype H :=
+  uniformOfFintype_map_of_mul_shift fun c => by
+    obtain ⟨g, rfl⟩ := hf c
+    exact ⟨Equiv.mulRight g, fun a => f.map_mul a g⟩
 
 private theorem sumPair_surjective_of_mem_notMem {ι G : Type*}
     [AddCommGroup G] (s t : Finset ι) {i : ι}

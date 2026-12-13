@@ -4,15 +4,17 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
 import CslibFrontier.Computability.MCSP.AntiChecker.Efficient
+import CslibFrontier.Computability.MCSP.AntiChecker.Generator
+import CslibFrontier.Computability.MCSP.AntiChecker.Oracle.PolyTime
 import CslibFrontier.Computability.MCSP.Magnification.AntiChecker
 
 /-!
-# Tests for the efficient anti-checker and the Gap-MCSP oracle circuits
+# Tests for efficient anti-checkers, anti-checker oracles, and the generator
 
-OPS Lemma 4.1 is instantiated at a fixed `β` under `NP ⊆ P/poly`. The oracle circuits for
-Gap-MCSP accept a concrete yes-instance at `n = 1` and apply, for all large `n`, at the thresholds
-of OPS Lemma 4.1.
+Covers OPS Lemma 4.1, Gap-MCSP oracle circuits, contradictory vs. empty oracle queries, and the
+anti-checker generator under `P/poly` and empty oracles.
 -/
 
 namespace CslibFrontierTests.AntiCheckerEfficient
@@ -71,5 +73,71 @@ example {β : ℝ} (hβ : 0 < β) :
     exists_oracleCircuit_gapMCSP (s₁ := fun n => ⌊(2 : ℝ) ^ (β * n) / (10 * n)⌋₊)
       (s₂ := fun n => ⌊(2 : ℝ) ^ (β * n)⌋₊) hn
   exact ⟨E, hsize, hyes, hno⟩
+
+section OracleAndGenerator
+
+-- Contradictory samples at one input are a yes-query at power `1` and threshold `0`.
+example (n s : ℕ) (x : BitString n) :
+    encQuery (Query.ofSamples n s 1 0 [(x, false), (x, true)]) ∈ antiCheckerOracle := by
+  by_contra h
+  obtain ⟨g, -, hg⟩ := encQuery_ofSamples_one_zero_notMem_antiCheckerOracle_iff.1 h
+  have h0 := hg (x, false) (by simp)
+  have h1 := hg (x, true) (by simp)
+  simp_all
+
+-- No samples are a no-query at power `1` and threshold `0` for circuits with one gate.
+example (n : ℕ) : encQuery (Query.ofSamples n 1 1 0 []) ∉ antiCheckerOracle :=
+  encQuery_ofSamples_one_zero_notMem_antiCheckerOracle_iff.2
+    ⟨fun _ => true, mem_computableFunctions_iff_complexity_le.2 (complexity_const true).le,
+      by simp⟩
+
+-- Under `NP ⊆ P/poly`, a `P/poly` language agreeing with the anti-checker oracle is a threshold
+-- oracle for the greedy at every positive power.
+open scoped Classical in
+example (hNP : NP encBits ⊆ PPolyOn encBits) (n s ℓ : ℕ) (hℓ : 0 < ℓ) :
+    ∃ O ∈ PPoly, IsThresholdOracle (validCertificates n s) (certificateFunction n s) ℓ
+      (fun P u => decide (encQuery (Query.ofSamples n s ℓ u P) ∈ O)) := by
+  obtain ⟨O, hO, h⟩ := exists_mem_PPoly_agrees_antiCheckerOracle hNP
+  exact ⟨O, hO, isThresholdOracle_of_eq_true_iff hℓ fun P u => by
+    rw [decide_eq_true_iff]
+    exact h _⟩
+
+-- A query with one sample on three inputs has `2 (3 + 2 + 4 + 5) + 4 + (4 · 3 + 5) = 49` bits.
+example (P : List (BitString 3 × Bool)) (hP : P.length = 1) :
+    (encQuery (Query.ofSamples 3 2 4 5 P)).length = 49 := by
+  rw [length_encQuery_ofSamples, hP]
+
+-- Under `NP ⊆ P/poly`, the generator with a `P/poly` oracle builds an anti-checker.
+example (hNP : NP encBits ⊆ PPolyOn encBits) {n : ℕ} (hn : 0 < n) (s : ℕ) :
+    ∃ O ∈ PPoly, ∀ f : BooleanFunction n,
+      n * s + complexity interpretation (single (strictMajority n)) <
+          complexity interpretation (single f) →
+        IsAntiChecker (computableFunctions n s) f
+          {x | x ∈ (samplesOf ((generator n s (antiCheckerPower n s) (antiCheckerRounds n s)).eval
+            (oracleInterpretation O) (MCSP.truthTable n f))).map Prod.fst} := by
+  obtain ⟨O, hO, h⟩ := exists_mem_PPoly_agrees_antiCheckerOracle hNP
+  exact ⟨O, hO, fun f hf => isAntiChecker_samplesOf_generator hn h hf⟩
+
+-- Under the empty oracle no query is accepted, so one round picks the default input.
+example (n s ℓ : ℕ) (f : BooleanFunction n) :
+    samplesOf ((generator n s ℓ 1).eval (oracleInterpretation 0) (MCSP.truthTable n f)) =
+      [(default, f default)] := by
+  have hnone : ∀ P u, queryOracle (0 : Language Bool) n s ℓ P u = false := fun P u => by
+    rw [Bool.eq_false_iff, ne_eq, queryOracle_eq_true_iff]
+    exact Language.notMem_zero _
+  have hfind : (BitString.enum n).find? (fun _ => false) = none := List.find?_eq_none.2 (by simp)
+  rw [samplesOf_eval_generator]
+  simp [greedy, AntiChecker.step, AntiChecker.select, hnone, hfind]
+
+example (s ℓ : ℕ) : (generator 1 s ℓ 2).size = 36 ∧
+    (generator 1 s ℓ 2).program.cost OracleOp.queryWeight = 4 := by
+  constructor <;> norm_num [size_generator, cost_generator]
+
+/-- Non-vacuity of the Gap-MCSP locality bound at `s₁ n = n`, `n = 100`: each oracle gate reads
+strictly fewer than `2 ^ 100` bits. -/
+example : 5000 * (100 * 100 + 2 + 2 * 100 * (100 + 2)) ^ 5 < 2 ^ 100 := by
+  norm_num
+
+end OracleAndGenerator
 
 end CslibFrontierTests.AntiCheckerEfficient

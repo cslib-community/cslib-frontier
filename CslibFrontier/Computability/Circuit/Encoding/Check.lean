@@ -7,12 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.Encoding
+public import CslibFrontier.Computability.Circuit.Encoding.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Checking circuit gate codes
@@ -45,8 +43,8 @@ open Turing.MultiTapeTM
 Boolean test: every entry has the arity of its operation and reads only inputs and earlier
 gates. -/
 def codeCheck (σ : Signature) (n : ℕ) (gates : List (σ.Op × List ℕ)) : Bool :=
-  gates.zipIdx.all fun g =>
-    decide (g.1.2.length = σ.Arity g.1.1) && g.1.2.all (· < n + g.2)
+  gates.zipIdx.all fun ((op, args), idx) =>
+    decide (args.length = σ.Arity op) && args.all (· < n + idx)
 
 private theorem all_zipIdx_eq_true_iff {σ : Signature} {n : ℕ} (k : ℕ)
     (gates : List (σ.Op × List ℕ)) :
@@ -69,21 +67,12 @@ open ComputableInPolyTime
 /-- Gate validation is polynomial-time in the full encoded input, for unary input count and
 binary wire indices, when computing an operation's binary arity is polynomial-time. No bound
 on the numeric arity is required: comparison uses the actual argument-list length. -/
-theorem computableInPolyTime_codeCheck {σ : Signature} {eOp : σ.Op ↪ List Bool}
+protected theorem computableInPolyTime_codeCheck {σ : Signature} {eOp : σ.Op ↪ List Bool}
     (harity : ComputableInPolyTime σ.Arity eOp encNat)
     {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {gates : γ → List (σ.Op × List ℕ)}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hgates : ComputableInPolyTime gates encIn (encList (Circuit.encGate eOp))) :
     ComputableInPolyTime (fun a => codeCheck σ (n a) (gates a)) encIn encBool := by
-  have hbound : ComputableInPolyTime (fun p : (γ × ((σ.Op × List ℕ) × ℕ)) × ℕ =>
-      decide (p.2 < n p.1.1 + p.1.2.2))
-      (encPair (encPair encIn (encPair (Circuit.encGate eOp) encUnary)) encNat) encBool :=
-    binary_lt' (snd _ _) (unary_to_binary.comp (by fun_prop))
-  have hzip : ComputableInPolyTime (fun a => (gates a).zipIdx)
-      encIn (encList (encPair (Circuit.encGate eOp) encUnary)) := by fun_prop
-  unfold codeCheck
-  exact allWithInput hzip (bool_and'
-    (decide_eq' (unary_to_binary.comp (by fun_prop)) (harity.comp (by fun_prop)))
-    (allWithInput (by fun_prop) hbound))
+  polytime [codeCheck]
 
 end Cslib.Circuits

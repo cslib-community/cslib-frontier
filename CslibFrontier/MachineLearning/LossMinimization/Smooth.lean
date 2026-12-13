@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.LossMinimization.RLM
 public import Mathlib.Analysis.Calculus.FDeriv.Basic
 import CslibFrontier.Foundations.Analysis.Calculus.LipschitzDeriv
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.MeasureTheory.Integral.Prod
 
@@ -77,18 +78,13 @@ private theorem smooth_gap_arith {s β d p q X Y : ℝ} (hβ : 0 ≤ β) (hs : 4
     (hY : Y ≤ q * d + β / 2 * d ^ 2) : s * X ≤ 5 / 2 * (p ^ 2 + q ^ 2) := by
   rcases hd.eq_or_lt with h0 | hpos
   · subst h0
-    have : X ≤ 0 := by simpa using hX
-    nlinarith
+    nlinarith [show X ≤ 0 by simpa using hX]
   -- Dividing the growth inequality by `d > 0` gives `(s - β) d ≤ p + q`, hence `3 s d ≤ 4 (p + q)`.
-  have hlin : (s - β) * d ≤ p + q := by
-    have : ((s - β) * d) * d ≤ (p + q) * d := by nlinarith
-    exact le_of_mul_le_mul_right this hpos
+  have hlin : (s - β) * d ≤ p + q := le_of_mul_le_mul_right (by nlinarith) hpos
   have ht : 3 * (s * d) ≤ 4 * (p + q) := by nlinarith
   -- `s X ≤ p (s d) + (s d)² / 8`, and `s d ≤ 4 (p + q) / 3`.
   have hsX : s * X ≤ p * (s * d) + (s * d) ^ 2 / 8 := by
-    have h1 : s * X ≤ s * (p * d + β / 2 * d ^ 2) := by
-      have : 0 ≤ s := by linarith
-      exact mul_le_mul_of_nonneg_left hX this
+    have h1 : s * X ≤ s * (p * d + β / 2 * d ^ 2) := mul_le_mul_of_nonneg_left hX (by linarith)
     have h2 : s * (β / 2 * d ^ 2) ≤ (s * d) ^ 2 / 8 := by
       have : 0 ≤ s * d ^ 2 * (s - 4 * β) :=
         mul_nonneg (mul_nonneg (by linarith) (sq_nonneg d)) (by linarith)
@@ -96,9 +92,7 @@ private theorem smooth_gap_arith {s β d p q X Y : ℝ} (hβ : 0 ≤ β) (hs : 4
     nlinarith
   have hst : 0 ≤ s * d := by nlinarith
   have h3 : p * (3 * (s * d)) ≤ p * (4 * (p + q)) := mul_le_mul_of_nonneg_left ht hp
-  have h4 : (3 * (s * d)) ^ 2 ≤ (4 * (p + q)) ^ 2 := by
-    have : 0 ≤ 3 * (s * d) := by linarith
-    exact pow_le_pow_left₀ this ht 2
+  have h4 : (3 * (s * d)) ^ 2 ≤ (4 * (p + q)) ^ 2 := pow_le_pow_left₀ (by linarith) ht 2
   nlinarith [sq_nonneg (p - q), sq_nonneg p, sq_nonneg q]
 
 section Smooth
@@ -136,8 +130,8 @@ theorem IsRLM.mul_sub_le_of_lipschitzWith_fderiv {ℓ : E → Z → ℝ} {R : E 
   have hX := hstep (S i) (A S) (A (Function.update S i z'))
   have hY := hstep z' (A (Function.update S i z')) (A S)
   rw [norm_sub_rev] at hY
-  have h := smooth_gap_arith (s := σ * m) β.2 hβ (norm_nonneg _) (Real.sqrt_nonneg _) hgrowth hX
-    hY
+  have h := smooth_gap_arith (s := σ * m) β.property hβ (norm_nonneg _) (Real.sqrt_nonneg _)
+    hgrowth hX hY
   rw [Real.sq_sqrt (by have := hnonneg (A S) (S i); positivity),
     Real.sq_sqrt (by have := hnonneg (A (Function.update S i z')) z'; positivity)] at h
   linarith
@@ -154,9 +148,8 @@ theorem IsRLM.sub_le_of_lipschitzWith_fderiv {ℓ : E → Z → ℝ} {R : E → 
     (z' : Z) :
     ℓ (A (Function.update S i z')) (S i) - ℓ (A S) (S i) ≤
       5 * β / (σ * m) * (ℓ (A S) (S i) + ℓ (A (Function.update S i z')) z') := by
-  have hm : (0 : ℝ) < m := by exact_mod_cast i.pos
   have h := hA.mul_sub_le_of_lipschitzWith_fderiv hR hconv hdiff hsmooth hnonneg hβ S i z'
-  rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
+  rw [div_mul_eq_mul_div, le_div_iff₀ (by cast_nlinarith [i.pos])]
   linarith
 
 variable [MeasurableSpace Z]
@@ -178,7 +171,6 @@ theorem IsRLM.replaceOneGap_le_of_lipschitzWith_fderiv {ℓ : E → Z → ℝ} {
   rw [replaceOneGap_def, integral_empiricalRisk_comp ℓ _ A hint', Finset.mul_expect]
   refine Finset.expect_le_expect fun i _ => ?_
   set μ := Measure.pi fun _ : Fin m => D
-  have hm : (0 : ℝ) < m := by exact_mod_cast i.pos
   have hc : 0 ≤ 5 * (β : ℝ) / (σ * m) := by positivity
   -- Both `ℓ(A S, z_i)` and `ℓ(A S⁽ⁱ⁾, z')` have expectation `𝔼 [ℓ(A S, z_i)]`.
   have hold_int : Integrable (fun p : (Fin m → Z) × Z => ℓ (A p.1) (p.1 i)) (μ.prod D) :=
@@ -282,9 +274,7 @@ theorem IsRLM.integral_trueRisk_le_add_of_lipschitzWith_fderiv {ℓ : E → Z �
     (hint' : ∀ i, Integrable (fun S => ℓ (A S) (S i)) (Measure.pi fun _ : Fin m => D))
     {w : E} (hw : w ∈ K) (hwB : ‖w‖ ≤ B) (hwint : Integrable (ℓ w) D) :
     ∫ S, trueRisk ℓ D (A S) ∂(Measure.pi fun _ : Fin m => D) ≤ trueRisk ℓ D w + ε := by
-  have hm' : (0 : ℝ) < m := by exact_mod_cast hm
   have hr0 : 0 < r := by rw [hr]; positivity
-  have hB2 : B ^ 2 ≠ 0 := by positivity
   -- `r m ≥ 50 β / ε`, so `2β ≤ r m` and `5β / (r m) ≤ ε / 10`.
   have hrm : 50 * (β : ℝ) ≤ ε * (r * m) := by
     have h1 : 150 * (β : ℝ) * B ^ 2 ≤ ε ^ 2 * m := by
@@ -296,9 +286,9 @@ theorem IsRLM.integral_trueRisk_le_add_of_lipschitzWith_fderiv {ℓ : E → Z �
     nlinarith [pow_pos hB 2]
   have hβ : 2 * (β : ℝ) ≤ r * m := by
     have : 0 ≤ (1 - ε) * (r * m) := mul_nonneg (by linarith) (by positivity)
-    nlinarith [β.2]
+    nlinarith [β.property]
   have hc : 5 * (β : ℝ) / (r * m) ≤ ε / 10 := by
-    rw [div_le_div_iff₀ (by positivity) (by norm_num)]
+    rw [div_le_div_iff₀ (by cast_nlinarith) (by norm_num)]
     linarith
   set μ := Measure.pi fun _ : Fin m => D
   have hgap := hA.replaceOneGap_le_tikhonov_of_lipschitzWith_fderiv hK hr0 hconv hdiff hsmooth
@@ -326,10 +316,8 @@ theorem IsRLM.integral_trueRisk_le_add_of_lipschitzWith_fderiv {ℓ : E → Z �
   have hrw : r * ‖w‖ ^ 2 ≤ ε / 3 := by
     calc r * ‖w‖ ^ 2 ≤ r * B ^ 2 := by gcongr
       _ = ε / 3 := by rw [hr]; field_simp
-  have hcE : 5 * (β : ℝ) / (r * m) * ∫ S, empiricalRisk ℓ S (A S) ∂μ ≤ ε / 10 := by
-    calc 5 * (β : ℝ) / (r * m) * ∫ S, empiricalRisk ℓ S (A S) ∂μ ≤ ε / 10 * 1 :=
-          mul_le_mul hc hfit hfit0 (by positivity)
-      _ = ε / 10 := mul_one _
+  have hcE : 5 * (β : ℝ) / (r * m) * ∫ S, empiricalRisk ℓ S (A S) ∂μ ≤ ε / 10 :=
+    (mul_le_mul hc hfit hfit0 (by linarith)).trans_eq (mul_one _)
   linarith
 
 end Tikhonov

@@ -22,6 +22,7 @@ finite-dimensional purification comparison used in
 
 ## Main results
 
+* `exists_purification`: every density matrix admits a canonical unit purification via `CFC.sqrt`.
 * `exists_localUnitary_of_partialTraceRight_eq`: exact local alignment for equal left reductions.
 * `exists_localUnitary_inner_eq_rootFidelity`: a local unitary attains the root fidelity.
 * `inner_localUnitary_re_le_rootFidelity`: every local unitary obeys the fidelity upper bound.
@@ -63,8 +64,8 @@ omit [DecidableEq ι] [DecidableEq κ] in
 theorem inner_eq_trace_coefficients (ψ φ : EuclideanSpace ℂ (ι × κ)) :
     inner ℂ ψ φ = ((coefficients ψ)ᴴ * coefficients φ).trace := by
   simp only [EuclideanSpace.inner_eq_star_dotProduct, dotProduct, Pi.star_apply, Matrix.trace,
-    Fintype.sum_prod_type, Matrix.diag_apply, Matrix.mul_apply, conjTranspose_apply, coefficients]
-  simp only [mul_comm]
+    Fintype.sum_prod_type, Matrix.diag_apply, Matrix.mul_apply, conjTranspose_apply, coefficients,
+    mul_comm]
   rw [Finset.sum_comm]
 
 /-- Two purifications with equal left marginal can be aligned by a unitary on the right. -/
@@ -73,22 +74,39 @@ theorem exists_localUnitary_of_partialTraceRight_eq (ψ φ : EuclideanSpace ℂ 
     ∃ U ∈ unitaryGroup κ ℂ,
       WithLp.toLp 2 (((1 : Matrix ι ι ℂ) ⊗ₖ U) *ᵥ ψ.ofLp) = φ := by
   simp only [partialTraceRight_pureState_eq_coefficients] at h
-  have hGram : ((coefficients ψ)ᴴ)ᴴ * (coefficients ψ)ᴴ =
-      ((coefficients φ)ᴴ)ᴴ * (coefficients φ)ᴴ := by
-    simpa only [conjTranspose_conjTranspose] using h
-  obtain ⟨V, hV, he⟩ :=
-    exists_unitary_mul_eq_of_conjTranspose_mul_eq (coefficients ψ)ᴴ (coefficients φ)ᴴ hGram
-  have hUV : Vᴴᵀ ∈ unitaryGroup κ ℂ := by
-    rw [transpose_mem_unitaryGroup_iff, mem_unitaryGroup_iff, star_eq_conjTranspose,
+  obtain ⟨V, hV, he⟩ := exists_unitary_mul_eq_of_conjTranspose_mul_eq (coefficients ψ)ᴴ
+    (coefficients φ)ᴴ (by simpa only [conjTranspose_conjTranspose] using h)
+  refine ⟨Vᴴᵀ, ?_, ?_⟩
+  · rw [transpose_mem_unitaryGroup_iff, mem_unitaryGroup_iff, star_eq_conjTranspose,
       conjTranspose_conjTranspose]
-    exact (mem_unitaryGroup_iff').mp hV
-  refine ⟨Vᴴᵀ, hUV, ?_⟩
-  have ha := congrArg Matrix.conjTranspose he
-  simp only [conjTranspose_mul, conjTranspose_conjTranspose] at ha
-  have hcoeff := coefficients_one_kronecker (ι := ι) Vᴴᵀ ψ
-  rw [transpose_transpose, ha] at hcoeff
-  ext ⟨i, k⟩
-  exact congrFun (congrFun hcoeff i) k
+    exact mem_unitaryGroup_iff'.mp hV
+  · have ha := congrArg Matrix.conjTranspose he
+    simp only [conjTranspose_mul, conjTranspose_conjTranspose] at ha
+    have hcoeff := coefficients_one_kronecker (ι := ι) Vᴴᵀ ψ
+    rw [transpose_transpose, ha] at hcoeff
+    ext ⟨i, k⟩
+    exact congrFun (congrFun hcoeff i) k
+
+omit [DecidableEq ι] in
+/-- Canonical purification of a density matrix `ρ` on `ℂ^ι` into a unit vector on `ℂ^{ι × ι}`
+whose right partial trace recovers `ρ`, built from the positive square root `CFC.sqrt ρ`. -/
+theorem exists_purification {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
+    ∃ ψ : EuclideanSpace ℂ (ι × ι), ‖ψ‖ = 1 ∧ partialTraceRight (pureState ψ) = ρ := by
+  classical
+  let S : Matrix ι ι ℂ := CFC.sqrt ρ
+  have hS_herm : Sᴴ = S := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg ρ)).isHermitian.eq
+  have hS_sq : S * S = ρ := CFC.sqrt_mul_sqrt_self ρ hρ.posSemidef.nonneg
+  let ψ : EuclideanSpace ℂ (ι × ι) := WithLp.toLp 2 fun p => S p.1 p.2
+  have hptr : partialTraceRight (pureState ψ) = ρ := by
+    rw [partialTraceRight_pureState_eq_coefficients]
+    change S * Sᴴ = ρ
+    rw [hS_herm, hS_sq]
+  have hnorm : ‖ψ‖ = 1 := by
+    have htr : ((‖ψ‖ ^ 2 : ℝ) : ℂ) = 1 := by
+      rw [← trace_pureState, ← trace_partialTraceRight, hptr, hρ.trace_eq_one]
+    exact (pow_left_inj₀ (norm_nonneg _) zero_le_one two_ne_zero).mp
+      (by simpa only [one_pow] using Complex.ofReal_eq_one.mp htr)
+  exact ⟨ψ, hnorm, hptr⟩
 
 /-- Root fidelity, the trace norm of the product of the positive square roots.
 This convention leaves fidelity unsquared. -/
@@ -166,17 +184,18 @@ theorem exists_localUnitary_norm_sub_sq_eq (ψ φ : EuclideanSpace ℂ (ι × κ
           (partialTraceRight (pureState φ))) := by
   obtain ⟨U, hU, hoverlap⟩ := exists_localUnitary_inner_re_eq_rootFidelity ψ φ
   have h1 : (1 : Matrix ι ι ℂ) ⊗ₖ U ∈ unitaryGroup (ι × κ) ℂ := by
-    rw [mem_unitaryGroup_iff', star_eq_conjTranspose, conjTranspose_kronecker,
-      conjTranspose_one, ← mul_kronecker_mul, Matrix.one_mul,
-      show Uᴴ * U = 1 from (mem_unitaryGroup_iff').mp hU, one_kronecker_one]
+    rw [mem_unitaryGroup_iff', star_eq_conjTranspose, conjTranspose_kronecker, conjTranspose_one,
+      ← mul_kronecker_mul, Matrix.one_mul, show Uᴴ * U = 1 from mem_unitaryGroup_iff'.mp hU,
+      one_kronecker_one]
   have hn : ‖(WithLp.toLp 2 (((1 : Matrix ι ι ℂ) ⊗ₖ U) *ᵥ ψ.ofLp) :
       EuclideanSpace ℂ (ι × κ))‖ = ‖ψ‖ :=
     (mem_unitaryGroup_iff_forall_norm_toEuclideanCLM _).mp h1 ψ
   refine ⟨U, hU, ?_⟩
-  have hr : RCLike.re (inner ℂ
-      (WithLp.toLp 2 (((1 : Matrix ι ι ℂ) ⊗ₖ U) *ᵥ ψ.ofLp)) φ) = _ := hoverlap
-  rw [norm_sub_sq (𝕜 := ℂ), hn, hψ, hφ, hr]
-  change (1 : ℝ) ^ 2 - 2 * _ + 1 ^ 2 = _
+  have hoverlap' :
+      RCLike.re (inner ℂ (WithLp.toLp 2 (((1 : Matrix ι ι ℂ) ⊗ₖ U) *ᵥ ψ.ofLp)) φ) =
+        rootFidelity (partialTraceRight (pureState ψ)) (partialTraceRight (pureState φ)) :=
+    hoverlap
+  rw [norm_sub_sq (𝕜 := ℂ), hn, hψ, hφ, hoverlap']
   ring
 
 end Cslib.Quantum

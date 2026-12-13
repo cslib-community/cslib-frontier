@@ -13,10 +13,11 @@ public import CslibFrontier.Probability.Product
 import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Computability.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Approximate native sampling of structured module matrices
@@ -45,45 +46,37 @@ namespace Cslib.Crypto
 open Turing.MultiTapeTM Probability ProbComp Interactive
 open scoped ENNReal
 
-private abbrev Params := ((ℕ × ℕ) × ℕ) × ℕ × ℕ
-private abbrev Coefficients := List (List (List ℕ))
+/-- Private parameter bundle for approximate module-matrix sampling: matrix dimensions, ring
+degree, fair-bit sampling width, and binary modulus. -/
+private structure Params where
+  /-- Matrix row count `d` (unary `encUnary`). -/
+  rows : ℕ
+  /-- Matrix column count `k` (unary `encUnary`). -/
+  cols : ℕ
+  /-- Polynomial ring degree `n` (unary `encUnary`). -/
+  degree : ℕ
+  /-- Fair-bit width per coefficient draw (unary `encUnary`). -/
+  width : ℕ
+  /-- Binary modulus `q` (`encNat`). -/
+  modulus : ℕ
 
-private def inputEncoding : Params ↪ List Bool :=
-  encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encUnary encNat)
+/-- Private flat encoding of `Params`: framed unary `rows`, `cols`, `degree`, and `width`,
+followed by binary `encNat` `modulus`. -/
+private enc_structure encParams : Params where
+  rows : encUnary,
+  cols : encUnary,
+  degree : encUnary,
+  width : encUnary,
+  modulus : encNat
+
+private abbrev Coefficients := List (List (List ℕ))
 
 private noncomputable def sampledWord
     (expand : ((((ℕ × ℕ) × ℕ) × ℕ) × Coefficients) → List Bool)
     (a : Params) : ProbComp (List Bool) :=
-  (fun coefficients => expand ((a.1, a.2.2), coefficients)) <$>
-    OracleComp.replicate a.1.1.1 (OracleComp.replicate a.1.1.2
-      (OracleComp.replicate a.1.2 (sampleModNat a.2.1 a.2.2)))
-
-private theorem sampledWord_ppt
-    (expand : ((((ℕ × ℕ) × ℕ) × ℕ) × Coefficients) → List Bool)
-    (hexpand : ComputableInPolyTime expand
-      (encPair (encPair (encPair (encPair encUnary encUnary) encUnary) encNat)
-        (encList (encList (encList encNat)))) encBits) :
-    IsPPTOn inputEncoding encBits (sampledWord expand) := by
-  have h := isPPTOn_sampleModNat
-    (show ComputableInPolyTime (fun a : Params => a.2.1) inputEncoding encUnary by
-      unfold inputEncoding; fun_prop)
-    (show ComputableInPolyTime (fun a : Params => a.2.2) inputEncoding encNat by
-      unfold inputEncoding; fun_prop)
-  have hr := ((h.replicate
-      (show ComputableInPolyTime (fun a : Params => a.1.2) inputEncoding encUnary by
-        unfold inputEncoding; fun_prop)).replicate
-      (show ComputableInPolyTime (fun a : Params => a.1.1.2) inputEncoding encUnary by
-        unfold inputEncoding; fun_prop)).replicate
-      (show ComputableInPolyTime (fun a : Params => a.1.1.1) inputEncoding encUnary by
-        unfold inputEncoding; fun_prop)
-  exact hr.map_with (hexpand.comp (by unfold inputEncoding; fun_prop))
-
-private theorem eval_modNat_residue (width q : ℕ) :
-    eval (sampleModNat width q) =
-      (eval ((Nat.cast : ℕ → ZMod q) <$> sampleModNat width q)).map ZMod.val := by
-  rw [eval_map, eval_sampleModNat, PMF.map_comp, PMF.map_comp]
-  congr 1 with i : 1
-  simp only [Function.comp_apply, ZMod.val_natCast, Nat.mod_mod]
+  (fun coefficients => expand ((((a.rows, a.cols), a.degree), a.modulus), coefficients)) <$>
+    OracleComp.replicate a.rows (OracleComp.replicate a.cols
+      (OracleComp.replicate a.degree (sampleModNat a.width a.modulus)))
 
 /-- Drawing every coefficient of a `d × k` module matrix with the bounded modular sampler gives
 the canonical residues of a matrix whose coefficients are independent sampler outputs read in
@@ -94,9 +87,8 @@ theorem eval_sampleModNat_coefficients (d k n width q : ℕ) [NeZero q] :
       (PMF.pi fun _ : Fin d => PMF.pi fun _ : Fin k => PMF.pi fun _ : Fin n =>
         (eval (sampleModNat width q)).map (Nat.cast : ℕ → ZMod q)).map
           (fun A => List.ofFn fun i => List.ofFn fun j => List.ofFn fun l => (A i j l).val) := by
-  have h := eval_replicateFin_map
-    (eval_replicateFin_map (eval_replicateFin_map (eval_modNat_residue width q) n) k) d
-  simpa only [eval_replicateFin, eval_map] using h
+  simpa only [eval_replicateFin, eval_map] using eval_replicateFin_map
+    (eval_replicateFin_map (eval_replicateFin_map (eval_sampleModNat_eq_map_val width q) n) k) d
 
 /-- The coefficientwise sampler law is within `d * k * n * q / 2 ^ width` of a uniform `d × k`
 module matrix. -/
@@ -107,8 +99,7 @@ theorem closeTo_uniform_pi_sampleModNat (d k n width q : ℕ) [NeZero q] :
       ((d : ℝ≥0∞) * k * n * q / 2 ^ width) := by
   have h := (((closeTo_uniform_sampleModNat width q).iid n).iid k).iid d
   simp only [PMF.iid_eq_pi, PMF.pi_uniformOfFintype] at h
-  rw [show (d : ℝ≥0∞) * k * n * q / 2 ^ width = d * (k * (n * (q / 2 ^ width))) by
-    simp only [mul_div_assoc, mul_assoc]]
+  simp only [mul_div_assoc, mul_assoc]
   exact h
 
 /-- At `q.size + precision` fair bits per coefficient, the coefficientwise sampler law is within
@@ -137,7 +128,7 @@ is treated as an independent draw. The same total program also handles modulus z
 theorem exists_isPPTOn_approximateEncodedModuleMatrix :
     ∃ sample : (((ℕ × ℕ) × ℕ) × ℕ × ℕ) → ProbComp (List Bool),
       IsPPTOn
-        (encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encUnary encNat))
+        (encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encUnary encNat))
         encBits sample ∧
       ∀ (d k n width q : ℕ) (hq : 0 < q),
         letI : NeZero q := ⟨hq.ne'⟩
@@ -151,10 +142,17 @@ theorem exists_isPPTOn_approximateEncodedModuleMatrix :
           (eval (sample (((d, k), n), width, q)))
           ((d : ℝ≥0∞) * k * n * q / 2 ^ width) := by
   obtain ⟨expand, hnative, hexpand⟩ := exists_computableInPolyTime_encodeModuleMatrix
-  refine ⟨sampledWord expand, sampledWord_ppt expand hnative, ?_⟩
+  have _ : IsPPTOn encParams encNat (fun a : Params => sampleModNat a.width a.modulus) :=
+    isPPTOn_sampleModNat (by fun_prop) (by fun_prop)
+  have hstruct : IsPPTOn encParams encBits (sampledWord expand) := by
+    realize_ppt [sampledWord]
+  refine ⟨fun (((d, k), n), width, q) => sampledWord expand ⟨d, k, n, width, q⟩,
+    hstruct.preprocess
+      (prepare := fun (((d, k), n), width, q) => (⟨d, k, n, width, q⟩ : Params)) (by realize_ppt),
+    ?_⟩
   intro d k n width q hq
   let : NeZero q := ⟨hq.ne'⟩
-  have hlaw : eval (sampledWord expand (((d, k), n), width, q)) =
+  have hlaw : eval (sampledWord expand ⟨d, k, n, width, q⟩) =
       (PMF.pi fun _ : Fin d => PMF.pi fun _ : Fin k => PMF.pi fun _ : Fin n =>
         (eval (sampleModNat width q)).map (Nat.cast : ℕ → ZMod q)).map
           ModuleSIS.encodeMatrix := by
@@ -171,7 +169,7 @@ length does not charge the numerical value of the modulus as a unary input. -/
 theorem exists_isPPTOn_sampleEncodedModuleMatrixWithPrecision :
     ∃ sample : (((ℕ × ℕ) × ℕ) × ℕ × ℕ) → ProbComp (List Bool),
       IsPPTOn
-        (encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encUnary encNat))
+        (encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encUnary encNat))
         encBits sample ∧
       ∀ (d k n precision q : ℕ) (hq : 0 < q),
         letI : NeZero q := ⟨hq.ne'⟩
@@ -185,14 +183,11 @@ theorem exists_isPPTOn_sampleEncodedModuleMatrixWithPrecision :
           (eval (sample (((d, k), n), precision, q)))
           ((d : ℝ≥0∞) * k * n / 2 ^ precision) := by
   obtain ⟨sample, hppt, hlaw⟩ := exists_isPPTOn_approximateEncodedModuleMatrix
-  refine ⟨fun a => sample (a.1, a.2.2.size + a.2.1, a.2.2), hppt.preprocess ?_, ?_⟩
-  · fun_prop
-  · intro d k n precision q hq
-    let : NeZero q := ⟨hq.ne'⟩
-    obtain ⟨heq, -⟩ := hlaw d k n (q.size + precision) q hq
-    refine ⟨heq, ?_⟩
-    rw [heq]
-    exact (closeTo_uniform_pi_sampleModNat_precision d k n precision q).map
-      ModuleSIS.encodeMatrix
+  refine ⟨fun a => sample (a.1, a.2.2.size + a.2.1, a.2.2), by realize_ppt,
+    fun d k n precision q hq => ?_⟩
+  let : NeZero q := ⟨hq.ne'⟩
+  obtain ⟨heq, -⟩ := hlaw d k n (q.size + precision) q hq
+  exact ⟨heq, heq ▸ (closeTo_uniform_pi_sampleModNat_precision d k n precision q).map
+    ModuleSIS.encodeMatrix⟩
 
 end Cslib.Crypto

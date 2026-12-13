@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -35,6 +35,7 @@ writes the experiment's law as an event of the logged run.
   `Signer.ofSign`, `Signer.restrict`, `Signer.oneTime`, `Signer.indexed` and `Signer.counter`.
 * `Cslib.Crypto.forgeExperiment`: the forgery experiment for a key generator, signing policy,
   verifier and freshness test.
+* `Cslib.Crypto.oneTimeForgeExperiment`: the fresh-pair game with one signing response.
 * `Cslib.Crypto.freshMessage`, `Cslib.Crypto.freshPair`: the existential and strong freshness
   tests.
 
@@ -134,11 +135,34 @@ def freshPair [DecidableEq M] [DecidableEq Sig] (m : M) (σ : Sig) (log : List (
     Bool :=
   decide ((m, σ) ∉ log)
 
+/-- The fresh-pair MAC experiment with one signing response ([BonehShoup2023], Attack Game
+6.1 restricted as in Section 7.6). The forger chooses its query and saves private state, then
+receives the tag before producing its candidate. This works for probabilistic programs and their
+distribution semantics. -/
+def oneTimeForgeExperiment {P : Type → Type} [Monad P] [DecidableEq M] [DecidableEq Sig]
+    {σ : Type} (keyGen : P SK) (sign : SK → M → P Sig) (verify : SK → M → Sig → Bool)
+    (choose : P (M × σ)) (guess : σ → Sig → P (M × Sig)) : P Bool := do
+  let sk ← keyGen
+  let (m, state) ← choose
+  let t ← sign sk m
+  let (m', t') ← guess state t
+  return freshPair m' t' [(m, t)] && verify sk m' t'
+
 /-- A message that was never signed is not part of any answered pair. -/
 theorem freshPair_of_freshMessage [DecidableEq M] [DecidableEq Sig] {m : M} {σ : Sig}
     {log : List (M × Sig)} (h : freshMessage m σ log = true) : freshPair m σ log = true := by
   simp only [freshMessage, freshPair, decide_eq_true_eq] at h ⊢
   exact fun hmem => h (List.mem_map_of_mem hmem)
+
+/-- If every logged signature on the message equals the candidate signature, both freshness tests
+agree. -/
+theorem freshPair_eq_freshMessage_of_log [DecidableEq M] [DecidableEq Sig] {m : M} {σ : Sig}
+    {log : List (M × Sig)} (h : ∀ τ, (m, τ) ∈ log → τ = σ) :
+    freshPair m σ log = freshMessage m σ log := by
+  simp only [freshPair, freshMessage, decide_eq_decide]
+  refine ⟨fun hpair hmsg => ?_, fun hmsg hpair => hmsg (List.mem_map_of_mem hpair)⟩
+  obtain ⟨⟨m', τ⟩, hmem, rfl⟩ := List.mem_map.mp hmsg
+  exact hpair (h τ hmem ▸ hmem)
 
 /-- The law of the forgery experiment, as an event of the logged run. -/
 theorem eval_forgeExperiment_eq {PK SK M Sig : Type} [Inhabited Sig]
@@ -162,14 +186,10 @@ theorem succProbability_forgeExperiment_mono {fresh fresh' : M → Sig → List 
     (A : PK → ProbOracleComp (fun _ : M => Sig) (M × Sig)) :
     Experiment.succProbability (forgeExperiment keyGen signer verify fresh A) ≤
       Experiment.succProbability (forgeExperiment keyGen signer verify fresh' A) := by
-  apply Game.succProbability_mono
-  simp only [forgeExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine PMF.bind_apply_mono_on_support _ _ fun ⟨pk, sk⟩ _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun ⟨⟨m, σ⟩, log⟩ _ => ?_
-  dsimp only
-  cases hfresh : fresh m σ log
-  · simp
-  · simp only [h _ _ _ hfresh, le_refl]
+  simp only [Experiment.succProbability, forgeExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
+  refine Game.succProbability_bind_mono_on_support _ fun ⟨pk, sk⟩ _ =>
+    Game.succProbability_bind_mono_on_support _ fun ⟨⟨m, σ⟩, log⟩ _ => ?_
+  cases hfresh : fresh m σ log <;> simp [Game.succProbability, hfresh, @h m σ log]
 
 /-- **Strong unforgeability implies existential unforgeability**: a forger succeeds at least as
 often in the strong experiment as in the existential one. -/
@@ -192,21 +212,14 @@ theorem forgeExperiment_freshPair_eq_freshMessage_of_unique [DecidableEq M] [Dec
     ProbComp.eval (forgeExperiment keyGen signer verify freshPair A) =
       ProbComp.eval (forgeExperiment keyGen signer verify freshMessage A) := by
   simp only [forgeExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨m, σ⟩, log⟩ hout => ?_
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys =>
+    PMF.bind_congr_on_support _ _ _ fun ⟨⟨m, σ⟩, log⟩ hout => ?_
   have hlog := ProbOracleComp.forall_mem_runLogWith
     (P := fun p => ∀ τ, verify pk sk p.1 τ = true → p.2 = τ)
     (fun log q program h r hr τ hv => hunique _ hkeys q τ hv log program h r hr) (A pk) hout
-  dsimp only
   cases hv : verify pk sk m σ
   · rfl
-  · simp only [Bool.true_and, freshPair, freshMessage]
-    congr 1
-    refine decide_eq_decide.mpr ⟨?_, fun hmsg hpair => hmsg (List.mem_map_of_mem hpair)⟩
-    intro hpair hmsg
-    obtain ⟨⟨m', σ'⟩, hmem, rfl⟩ := List.mem_map.mp hmsg
-    rw [← hlog _ hmem σ hv] at hpair
-    exact hpair hmem
+  · rw [freshPair_eq_freshMessage_of_log fun τ hmem => hlog (m, τ) hmem σ hv]
 
 /-- **Unique signatures**: when every signature that the policy produces verifies and each
 message has at most one valid signature, a strong forgery is an existential one, so the two

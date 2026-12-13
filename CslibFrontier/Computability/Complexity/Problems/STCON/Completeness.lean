@@ -77,7 +77,7 @@ theorem logSpaceReducible_of_mem_NL {α : Type} {enc : α ↪ List Bool} {A : Se
   obtain ⟨k, State, _, ntm, c, h⟩ := hA
   let := Fintype.ofFinite State
   refine ⟨fun a => configurationInstance ntm c (enc a),
-    (computableInLogSpace_configurationInstance ntm c).comp (computableInLogSpace_frame enc),
+    (computableInLogSpace_configurationInstance ntm c).comp (computableInLogSpace_delimit enc),
     fun a => ?_⟩
   exact ((h.1 a).2).trans (configurationInstance_mem_iff ntm c (h.1 a).1).symm
 

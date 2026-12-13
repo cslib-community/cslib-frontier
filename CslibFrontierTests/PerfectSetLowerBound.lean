@@ -28,7 +28,7 @@ def test (x : List Bool × List Bool) : Bool :=
   x.1.getD 0 false || x.2.getD 0 false || (x.1.getD 1 false && x.2.getD 1 false)
 
 theorem computableInPolyTime_test :
-    ComputableInPolyTime test (encPair encBits encBits) encBool :=
+    ComputableInPolyTime test (encProd encBits encBits) encBool :=
   have h₁ (i : ℕ) := ComputableInPolyTime.bitsGetDWithInput
     (ComputableInPolyTime.fst encBits encBits) (ComputableInPolyTime.const (encOut := encUnary) i)
     false
@@ -62,7 +62,7 @@ theorem card_S_middle : #(certifiedSet encBits 2 0 test [false, true]) = 3 := by
 /-- One verifier for the whole family: complete on `[true]` (`4 ≤ 4`), sound on
 `[false, false]` (`2 · 2 ≤ 4`), and unconstrained on `[false, true]` (`2 < 3 < 4`). -/
 example : ∃ (p q : Polynomial ℕ) (V : List Bool × List Bool → Bool),
-    ComputableInPolyTime V (encPair encBits encBits) encBool ∧
+    ComputableInPolyTime V (encProd encBits encBits) encBool ∧
     (∀ r : Fin (p.eval (encBits [true]).length) → Bool,
       ∃ y : Fin (q.eval (encBits [true]).length) → Bool,
         V ([true], List.ofFn r ++ List.ofFn y) = true) ∧

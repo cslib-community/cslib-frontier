@@ -8,16 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
-public import CslibFrontier.Crypto.Game.Hybrid
 public import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Product
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # The Naor–Reingold pseudorandom function from Decisional Diffie–Hellman
@@ -53,19 +49,15 @@ Following Boneh–Shoup Exercises 10.4, 10.8, 10.11, and 4.18, we formalize:
      $|\iota|$ rerandomized pairs, proving `multiDDHRerandomizeLaw_real`,
      `multiDDHRerandomizeLaw_random`, and the quantitative bound `advantage_multiDDH_le`
      ($\le \mathrm{DDHadv}[B] + 1 / q$).
-3. **Naor–Reingold PRF prefix hybrids and distributional security bound (`naorReingoldRealGame`,
-   `naorReingoldIdealGame`, `naorReingoldHybridGame`)**:
-   - The adaptive oracle experiments `naorReingoldRealGame`, `naorReingoldIdealGame`, and the
-     depth-$k$ prefix hybrids `naorReingoldHybridGame` ($0 \le k \le n$), with exact endpoint
-     identities `naorReingoldHybridGame_zero` and `naorReingoldHybridGame_self`.
-   - The distributional single-level DDH distinguisher `naorReingoldLevelDDHDistinguisher`
-     (which samples the $2^k$-entry prefix table `BitString k`) and adjacent-hop bound
-     `advantage_naorReingoldHybridGame_succ_le`, and the exact $n$-hybrid sum bound
-     `advantage_naorReingold_le_sum` for arbitrary typed adversaries at one group. These are
-     concrete bounds through PMF distinguishers with no efficiency certificate. Asymptotic security
-     under `F.DDH` (`DDH.negligible_naorReingoldProbGame`) goes through a different, certified
-     lazy-sampling reduction in `NaorReingold.Security`; the `PseudorandomFunction` bridge is in
-     `NaorReingold.PRF`.
+3. **Naor–Reingold PRF prefix-hybrid evaluators and Multi-DDH table identities
+   (`naorReingoldHybridEval`, `naorReingoldTableEval`)**:
+   - The depth-$k$ prefix-hybrid evaluator `naorReingoldHybridEval` and child-table evaluator
+     `naorReingoldTableEval`, together with the distributional Multi-DDH tuple identities
+     `multiDDHRealTupleLaw_bind_naorReingoldTableEval` and
+     `multiDDHRandomTupleLaw_bind_naorReingoldTableEval`.
+   - Certified lazy-sampling DDH security (`DDH.negligible_naorReingoldProbGame`, via
+     `naorReingoldToDDHDistinguisher`) lives in `NaorReingold.Security`, and the
+     `PseudorandomFunction` bridge lives in `NaorReingold.PRF`.
 
 ## Main definitions
 
@@ -85,10 +77,9 @@ Following Boneh–Shoup Exercises 10.4, 10.8, 10.11, and 4.18, we formalize:
   `Cslib.Crypto.PrimeOrderGroupFamily.multiDDHRandomTupleLaw`,
   `Cslib.Crypto.PrimeOrderGroupFamily.multiDDHRerandomizeLaw`:
   $n = 1$ Multi-DDH (I) distributions and rerandomization (Boneh–Shoup Exercise 10.11).
-* `Cslib.Crypto.PrimeOrderGroupFamily.naorReingoldRealGame`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.naorReingoldIdealGame`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.naorReingoldHybridGame`:
-  real, ideal, and prefix-hybrid adaptive PRF experiments.
+* `Cslib.Crypto.PrimeOrderGroupFamily.naorReingoldHybridEval`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.naorReingoldTableEval`:
+  prefix-hybrid and level-table evaluators consumed by `NaorReingold.Security`.
 
 ## Main results
 
@@ -102,12 +93,10 @@ Following Boneh–Shoup Exercises 10.4, 10.8, 10.11, and 4.18, we formalize:
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_multiDDH_le`:
   $n = 1$ Multi-DDH (I) reduction to DDH, sampling $|\iota|$ rerandomized pairs
   (Boneh–Shoup Exercise 10.11).
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_naorReingoldHybridGame_succ_le`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_naorReingold_le_sum`:
-  distributional prefix-hybrid bounds for the Naor–Reingold PRF against the explicit
-  $2^k$-pair PMF distinguisher `naorReingoldLevelDDHDistinguisher` (Boneh–Shoup Exercise 10.4(b);
-  Naor–Reingold Theorem 4.1); see `NaorReingold.Security` and `NaorReingold.PRF` for the
-  lazy-sampling `IsOraclePPT` reduction and `PseudorandomFunction` bridge.
+* `Cslib.Crypto.PrimeOrderGroupFamily.multiDDHRealTupleLaw_bind_naorReingoldTableEval`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.multiDDHRandomTupleLaw_bind_naorReingoldTableEval`:
+  distributional Multi-DDH level-transition identities used by the certified lazy-sampling
+  reduction in `NaorReingold.Security` and `NaorReingold.PRF`.
 
 ## References
 
@@ -123,7 +112,6 @@ Following Boneh–Shoup Exercises 10.4, 10.8, 10.11, and 4.18, we formalize:
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
 open Probability Turing.MultiTapeTM
-open scoped ENNReal NNReal
 
 variable (F : PrimeOrderGroupFamily)
 
@@ -289,9 +277,8 @@ theorem naorReingoldWordEval_eq_encode (d : F.Desc) {n : ℕ} (α₀ : ℕ)
   rw [naorReingoldWordEval, F.smul_encode, naorReingoldProdNat_cast, naorReingoldEval,
     naorReingoldExp]
   congr 2
-  have hzip : (List.ofFn α).zip (List.ofFn x) = List.ofFn (fun i : Fin n => (α i, x i)) := by
-    refine List.ext_getElem (by simp) fun i h₁ h₂ => ?_
-    simp
+  have hzip : (List.ofFn α).zip (List.ofFn x) = List.ofFn (fun i : Fin n => (α i, x i)) :=
+    List.ext_getElem (by simp) fun _ _ _ => by simp
   rw [hzip, List.map_ofFn, Fin.prod_univ_def, List.prod_ofFn]
   rfl
 
@@ -300,102 +287,41 @@ theorem naorReingoldWordEval_eq_encode (d : F.Desc) {n : ℕ} (α₀ : ℕ)
 theorem computableInPolyTime_naorReingoldProdNat :
     ComputableInPolyTime
       (fun input : ℕ × List (ℕ × Bool) => naorReingoldProdNat input.1 input.2)
-      (encPair encNat (encList (encPair encNat encBool))) encNat := by
-  unfold naorReingoldProdNat
+      (encProd encNat (encList (encProd encNat encBool))) encNat := by
   refine ComputableInPolyTime.foldlWith_of_bounded_growth
-    (encA := encPair encNat encBool) (encL := encList (encPair encNat encBool))
+    (encA := encProd encNat encBool) (encL := encList (encProd encNat encBool))
     (encB := encNat) (encP := encBool)
     (par := fun _ => false) (list := Prod.snd) (init := Prod.fst)
     (step := fun _ e p => if p.2 then e * p.1 else e)
-    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-    (growth := fun input => (encList (encPair encNat encBool) input.2).length)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (growth := fun input => (encList (encProd encNat encBool) input.2).length)
     (ComputableInPolyTime.snd _ _).polyBounded_length ?_
   intro input state value hmem
-  have hval : value.1.size ≤ (encList (encPair encNat encBool) input.2).length := by
-    rw [← Nat.size_eq_bits_len, ← encNat_apply]
-    have h1 : (encNat value.1).length ≤ (encPair encNat encBool value).length := by
-      enc_len
-    exact h1.trans (length_le_encList_of_mem (encPair encNat encBool) hmem)
   rcases value with ⟨v, _ | _⟩
   · simp
   · simp only [↓reduceIte, encNat_apply, Nat.size_eq_bits_len]
-    exact (Nat.size_mul_le state v).trans (Nat.add_le_add_left hval _)
+    refine (Nat.size_mul_le state v).trans (Nat.add_le_add_left ?_ _)
+    rw [← Nat.size_eq_bits_len, ← encNat_apply]
+    exact (by enc_len : (encNat v).length ≤ (encProd encNat encBool (v, true)).length).trans
+      (length_le_encList_of_mem (encProd encNat encBool) hmem)
+
+attribute [local fun_prop] ComputableInPolyTime.bitsToList
 
 /-- `naorReingoldWordSuffix` is computable in polynomial time. -/
 theorem computableInPolyTime_naorReingoldWordSuffix :
     ComputableInPolyTime
       (fun input : F.Desc × List Bool × List ℕ × List Bool =>
         F.naorReingoldWordSuffix input.1 input.2.1 input.2.2.1 input.2.2.2)
-      (encPair F.encDesc (encPair encBits (encPair (encList encNat) encBits))) encBits := by
-  have hd : ComputableInPolyTime
-      (fun input : F.Desc × List Bool × List ℕ × List Bool => input.1)
-      (encPair F.encDesc (encPair encBits (encPair (encList encNat) encBits))) F.encDesc := by
-    fun_prop
-  have hu : ComputableInPolyTime
-      (fun input : F.Desc × List Bool × List ℕ × List Bool => input.2.1)
-      (encPair F.encDesc (encPair encBits (encPair (encList encNat) encBits))) encBits := by
-    fun_prop
-  have hαs : ComputableInPolyTime
-      (fun input : F.Desc × List Bool × List ℕ × List Bool => input.2.2.1)
-      (encPair F.encDesc (encPair encBits (encPair (encList encNat) encBits)))
-      (encList encNat) := by
-    fun_prop
-  have hxs : ComputableInPolyTime
-      (fun input : F.Desc × List Bool × List ℕ × List Bool => input.2.2.2)
-      (encPair F.encDesc (encPair encBits (encPair (encList encNat) encBits)))
-      (encList encBool) :=
-    ComputableInPolyTime.bitsToList.comp (by fun_prop)
-  have hzip : ComputableInPolyTime
-      (fun input : F.Desc × List Bool × List ℕ × List Bool => input.2.2.1.zip input.2.2.2)
-      (encPair F.encDesc (encPair encBits (encPair (encList encNat) encBits)))
-      (encList (encPair encNat encBool)) :=
-    (ComputableInPolyTime.zip encNat encBool).comp (hαs.prod hxs)
-  have hprod : ComputableInPolyTime
-      (fun input : F.Desc × List Bool × List ℕ × List Bool =>
-        naorReingoldProdNat 1 (input.2.2.1.zip input.2.2.2))
-      (encPair F.encDesc (encPair encBits (encPair (encList encNat) encBits))) encNat :=
-    computableInPolyTime_naorReingoldProdNat.comp
-      ((ComputableInPolyTime.const 1).prod hzip)
-  exact F.computableInPolyTime_smul.comp (hd.prod (hprod.prod hu))
+      (encProd F.encDesc (encProd encBits (encProd (encList encNat) encBits))) encBits := by
+  realize_ppt [naorReingoldWordSuffix]
 
 /-- `naorReingoldWordEval` is computable in polynomial time. -/
 theorem computableInPolyTime_naorReingoldWordEval :
     ComputableInPolyTime
       (fun input : F.Desc × ℕ × List ℕ × List Bool =>
         F.naorReingoldWordEval input.1 input.2.1 input.2.2.1 input.2.2.2)
-      (encPair F.encDesc (encPair encNat (encPair (encList encNat) encBits))) encBits := by
-  have hd : ComputableInPolyTime
-      (fun input : F.Desc × ℕ × List ℕ × List Bool => input.1)
-      (encPair F.encDesc (encPair encNat (encPair (encList encNat) encBits))) F.encDesc := by
-    fun_prop
-  have hα₀ : ComputableInPolyTime
-      (fun input : F.Desc × ℕ × List ℕ × List Bool => input.2.1)
-      (encPair F.encDesc (encPair encNat (encPair (encList encNat) encBits))) encNat := by
-    fun_prop
-  have hαs : ComputableInPolyTime
-      (fun input : F.Desc × ℕ × List ℕ × List Bool => input.2.2.1)
-      (encPair F.encDesc (encPair encNat (encPair (encList encNat) encBits))) (encList encNat) := by
-    fun_prop
-  have hxs : ComputableInPolyTime
-      (fun input : F.Desc × ℕ × List ℕ × List Bool => input.2.2.2)
-      (encPair F.encDesc (encPair encNat (encPair (encList encNat) encBits)))
-      (encList encBool) :=
-    ComputableInPolyTime.bitsToList.comp (by fun_prop)
-  have hzip : ComputableInPolyTime
-      (fun input : F.Desc × ℕ × List ℕ × List Bool => input.2.2.1.zip input.2.2.2)
-      (encPair F.encDesc (encPair encNat (encPair (encList encNat) encBits)))
-      (encList (encPair encNat encBool)) :=
-    (ComputableInPolyTime.zip encNat encBool).comp (hαs.prod hxs)
-  have hprod : ComputableInPolyTime
-      (fun input : F.Desc × ℕ × List ℕ × List Bool =>
-        naorReingoldProdNat input.2.1 (input.2.2.1.zip input.2.2.2))
-      (encPair F.encDesc (encPair encNat (encPair (encList encNat) encBits))) encNat :=
-    computableInPolyTime_naorReingoldProdNat.comp (hα₀.prod hzip)
-  have hgen : ComputableInPolyTime
-      (fun input : F.Desc × ℕ × List ℕ × List Bool => F.encode input.1 (F.generator input.1))
-      (encPair F.encDesc (encPair encNat (encPair (encList encNat) encBits))) encBits :=
-    F.computableInPolyTime_generator.comp hd
-  exact F.computableInPolyTime_smul.comp (hd.prod (hprod.prod hgen))
+      (encProd F.encDesc (encProd encNat (encProd (encList encNat) encBits))) encBits := by
+  realize_ppt [naorReingoldWordEval]
 
 /-! ### Naor–Reingold PRF prefix hybrids and security reduction (Exercise 10.4(b)) -/
 
@@ -403,7 +329,7 @@ theorem computableInPolyTime_naorReingoldWordEval :
 -/
 def naorReingoldSuffixExp (d : F.Desc) {n : ℕ} (k : ℕ)
     (α : Fin n → ZMod (F.order d)) (x : BitString n) : ZMod (F.order d) :=
-  ∏ i : Fin n, if k ≤ i.1 ∧ x i then α i else 1
+  ∏ i : Fin n, if k ≤ i.val ∧ x i then α i else 1
 
 @[simp]
 theorem naorReingoldSuffixExp_zero (d : F.Desc) {n : ℕ}
@@ -414,9 +340,8 @@ theorem naorReingoldSuffixExp_zero (d : F.Desc) {n : ℕ}
 @[simp]
 theorem naorReingoldSuffixExp_self (d : F.Desc) {n : ℕ}
     (α : Fin n → ZMod (F.order d)) (x : BitString n) :
-    F.naorReingoldSuffixExp d n α x = 1 := by
-  refine Finset.prod_eq_one fun i _ => ?_
-  simp [Nat.not_le.mpr i.isLt]
+    F.naorReingoldSuffixExp d n α x = 1 :=
+  Finset.prod_eq_one fun i _ => by simp [Nat.not_le.mpr i.isLt]
 
 /-- Splitting `naorReingoldSuffixExp` at depth `k < n` into the `k`-th bit factor and the depth
 `k + 1` suffix. -/
@@ -432,25 +357,17 @@ theorem naorReingoldSuffixExp_eq_mul_succ (d : F.Desc) {n k : ℕ} (hk : k < n)
     rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ (⟨k, hk⟩ : Fin n))]
     simp only [Nat.add_one_le_iff, lt_self_iff_false, false_and, ↓reduceIte, one_mul]
     refine Finset.prod_congr rfl fun i hi => ?_
-    have hne : i.1 ≠ k := by
-      intro heq
-      exact (Finset.mem_erase.mp hi).1 (Fin.ext heq)
-    by_cases hlt : k < i.1
-    · simp [hlt, Nat.le_of_lt hlt]
-    · have hnotle : ¬k ≤ i.1 := fun hle => hlt (Nat.lt_of_le_of_ne hle hne.symm)
-      simp [hlt, hnotle]
+    have hne : i.val ≠ k := Fin.val_ne_of_ne (Finset.mem_erase.mp hi).1
+    by_cases hlt : k < i.val <;> simp [hlt, show k ≤ i.val ↔ k < i.val by omega]
 
 /-- Updating `α` at `⟨k, hk⟩` does not affect `naorReingoldSuffixExp` at depth `k + 1`. -/
 theorem naorReingoldSuffixExp_succ_update (d : F.Desc) {n k : ℕ} (hk : k < n)
     (α : Fin n → ZMod (F.order d)) (a : ZMod (F.order d)) (x : BitString n) :
     F.naorReingoldSuffixExp d (k + 1) (Function.update α ⟨k, hk⟩ a) x =
       F.naorReingoldSuffixExp d (k + 1) α x := by
-  unfold naorReingoldSuffixExp
   refine Finset.prod_congr rfl fun i _ => ?_
-  by_cases h : k + 1 ≤ i.1
-  · have hne : i ≠ ⟨k, hk⟩ := by
-      fin_index
-    simp [hne]
+  by_cases h : k + 1 ≤ i.val
+  · simp [show i ≠ ⟨k, hk⟩ by fin_index]
   · simp [h]
 
 /-- Hybrid function at depth `k`: look up the `k`-bit prefix in `B : BitString k → ZMod (F.order d)`
@@ -459,86 +376,6 @@ def naorReingoldHybridEval (d : F.Desc) {n : ℕ} (k : ℕ)
     (B : BitString k → ZMod (F.order d)) (α : Fin n → ZMod (F.order d)) (x : BitString n) :
     F.Carrier d :=
   (B (BitString.zeroExtend (d' := k) x) * F.naorReingoldSuffixExp d k α x) • F.generator d
-
-/-- Run an adaptive oracle distinguisher `adv` against a deterministic function
-`fn : BitString n → F.Carrier d`. -/
-noncomputable def naorReingoldEvalWithFn (d : F.Desc) (n : ℕ)
-    (adv : OracleComp (fun _ : BitString n => F.Carrier d) Bool)
-    (fn : BitString n → F.Carrier d) : PMF Bool :=
-  OracleComp.interpret (fun x => PMF.pure (fn x)) adv
-
-/-- The real Naor–Reingold PRF experiment at group `d` and input length `n`
-([BonehShoup2023], Section 10.11, Exercise 10.4, p. 424). -/
-noncomputable def naorReingoldRealGame (d : F.Desc) (n : ℕ)
-    (adv : OracleComp (fun _ : BitString n => F.Carrier d) Bool) : Game := do
-  let α₀ ← PMF.uniformOfFintype (ZMod (F.order d))
-  let α ← PMF.uniformOfFintype (Fin n → ZMod (F.order d))
-  F.naorReingoldEvalWithFn d n adv (F.naorReingoldEval d α₀ α)
-
-/-- The ideal random-function experiment at group `d` and input length `n`: a uniformly random
-function `BitString n → F.Carrier d` represented via
-`B ← PMF.uniformOfFintype (BitString n → ZMod (F.order d))` and the bijection `β ↦ β • g`. -/
-noncomputable def naorReingoldIdealGame (d : F.Desc) (n : ℕ)
-    (adv : OracleComp (fun _ : BitString n => F.Carrier d) Bool) : Game := do
-  let B ← PMF.uniformOfFintype (BitString n → ZMod (F.order d))
-  F.naorReingoldEvalWithFn d n adv (fun x => B x • F.generator d)
-
-/-- The depth-`k` Naor–Reingold prefix-hybrid experiment ($0 \le k \le n$): queries share a
-uniform random function `B : BitString k → ZMod (F.order d)` on `k`-bit prefixes and evaluate the
-remaining suffix bits with `α : Fin n → ZMod (F.order d)`
-([BonehShoup2023], Exercise 10.4 & Exercise 4.18). -/
-noncomputable def naorReingoldHybridGame (d : F.Desc) (n k : ℕ)
-    (adv : OracleComp (fun _ : BitString n => F.Carrier d) Bool) : Game := do
-  let B ← PMF.uniformOfFintype (BitString k → ZMod (F.order d))
-  let α ← PMF.uniformOfFintype (Fin n → ZMod (F.order d))
-  F.naorReingoldEvalWithFn d n adv (F.naorReingoldHybridEval d k B α)
-
-/-- At depth `0`, `naorReingoldHybridGame` is the real Naor–Reingold PRF experiment. -/
-@[simp]
-theorem naorReingoldHybridGame_zero (d : F.Desc) (n : ℕ)
-    (adv : OracleComp (fun _ : BitString n => F.Carrier d) Bool) :
-    F.naorReingoldHybridGame d n 0 adv = F.naorReingoldRealGame d n adv := by
-  let e : ZMod (F.order d) ≃ (BitString 0 → ZMod (F.order d)) :=
-    (Equiv.funUnique (BitString 0) (ZMod (F.order d))).symm
-  simp only [naorReingoldHybridGame, naorReingoldRealGame, PMF.monad_bind_eq_bind]
-  rw [← PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
-  congr 1 with α₀ : 1
-  dsimp only [Function.comp_apply]
-  congr 1 with α : 1
-  congr 1 with x : 1
-  simp [naorReingoldHybridEval, naorReingoldEval, e]
-
-/-- At depth `n`, `naorReingoldHybridGame` is the ideal random-function experiment. -/
-@[simp]
-theorem naorReingoldHybridGame_self (d : F.Desc) (n : ℕ)
-    (adv : OracleComp (fun _ : BitString n => F.Carrier d) Bool) :
-    F.naorReingoldHybridGame d n n adv = F.naorReingoldIdealGame d n adv := by
-  simp only [naorReingoldHybridGame, naorReingoldIdealGame, PMF.monad_bind_eq_bind]
-  congr 1 with B : 1
-  have hfn (α : Fin n → ZMod (F.order d)) :
-      F.naorReingoldHybridEval d n B α = fun x => B x • F.generator d := by
-    funext x
-    simp [naorReingoldHybridEval]
-  simp_rw [hfn, PMF.bind_const]
-
-private def boolProdEquiv (α : Type*) : (α × α) ≃ (Bool → α) where
-  toFun p b := if b then p.2 else p.1
-  invFun f := (f false, f true)
-  left_inv p := by simp
-  right_inv f := by funext b; cases b <;> rfl
-
-private def prefixTableEquiv (α : Type*) (k : ℕ) :
-    (BitString k → α × α) ≃ (BitString (k + 1) → α) :=
-  ((Equiv.piCongrRight fun _ : BitString k => boolProdEquiv α).trans
-    (Equiv.curry (BitString k) Bool α).symm).trans
-    (Equiv.arrowCongr
-      ((Fin.snocEquiv fun _ : Fin (k + 1) => Bool).symm.trans (Equiv.prodComm _ _)).symm
-      (Equiv.refl α))
-
-private theorem prefixTableEquiv_apply {α : Type*} (k : ℕ) (T : BitString k → α × α)
-    (p : BitString (k + 1)) :
-    prefixTableEquiv α k T p = if p (Fin.last k) then (T (Fin.init p)).2 else (T (Fin.init p)).1 :=
-  rfl
 
 /-- Evaluating the level-`k` child table `T : BitString k → F.Carrier d × F.Carrier d` followed by
 the depth-`(k + 1)` suffix exponent product. -/
@@ -549,39 +386,19 @@ def naorReingoldTableEval (d : F.Desc) {n : ℕ} (k : ℕ) (hk : k < n)
     if x ⟨k, hk⟩ then (T (BitString.zeroExtend (d' := k) x)).2
     else (T (BitString.zeroExtend (d' := k) x)).1
 
-/-- Level-`k` Multi-DDH test induced by a Naor–Reingold PRF adversary `adv`: draw suffix exponents
-`α ← PMF.uniformOfFintype (Fin n → ZMod (F.order d))` and run `adv` against
-`naorReingoldTableEval`. -/
-noncomputable def naorReingoldLevelTest (d : F.Desc) {n : ℕ} (k : ℕ) (hk : k < n)
-    (adv : OracleComp (fun _ : BitString n => F.Carrier d) Bool)
-    (_u : F.Carrier d) (T : BitString k → F.Carrier d × F.Carrier d) : PMF Bool := do
-  let α ← PMF.uniformOfFintype (Fin n → ZMod (F.order d))
-  F.naorReingoldEvalWithFn d n adv (F.naorReingoldTableEval d k hk T α)
-
-/-- Single-level DDH distinguisher at depth `k < n`: given a candidate DDH triple `(u, v, w)`,
-rerandomize it into a `BitString k`-indexed family via `multiDDHRerandomizeLaw` and run
-`naorReingoldLevelTest`. -/
-noncomputable def naorReingoldLevelDDHDistinguisher (d : F.Desc) {n : ℕ} (k : ℕ) (hk : k < n)
-    (adv : OracleComp (fun _ : BitString n => F.Carrier d) Bool)
-    (t : F.Carrier d × F.Carrier d × F.Carrier d) : PMF Bool :=
-  let (u, v, w) := t
-  (F.multiDDHRerandomizeLaw d (BitString k) u v w).bind
-    (F.naorReingoldLevelTest d k hk adv u)
-
-/-- Under `multiDDHRealTupleLaw`, `naorReingoldLevelTest` reproduces `naorReingoldHybridGame` at
-depth `k`. -/
-theorem multiDDHRealTupleLaw_naorReingoldLevelTest (d : F.Desc) {n : ℕ} (k : ℕ) (hk : k < n)
-    (adv : OracleComp (fun _ : BitString n => F.Carrier d) Bool) :
+/-- Distributional equivalence for the real Multi-DDH tuple law composed with
+`naorReingoldTableEval` and any oracle continuation `f`, matching depth `k`. -/
+theorem multiDDHRealTupleLaw_bind_naorReingoldTableEval {β : Type} (d : F.Desc) {n : ℕ}
+    (k : ℕ) (hk : k < n) (f : (BitString n → F.Carrier d) → PMF β) :
     ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α_k =>
-      (F.multiDDHRealTupleLaw d (BitString k) α_k).bind
-        (F.naorReingoldLevelTest d k hk adv (α_k • F.generator d))) =
-      F.naorReingoldHybridGame d n k adv := by
-  unfold naorReingoldLevelTest
-  simp only [multiDDHRealTupleLaw, naorReingoldHybridGame, PMF.monad_bind_eq_bind, PMF.bind_map,
-    Function.comp_def]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))
-    (PMF.uniformOfFintype (BitString k → ZMod (F.order d)))]
-  congr 1 with B : 1
+      (F.multiDDHRealTupleLaw d (BitString k) α_k).bind fun T =>
+        (PMF.uniformOfFintype (Fin n → ZMod (F.order d))).bind fun α =>
+          f (F.naorReingoldTableEval d k hk T α)) =
+      (PMF.uniformOfFintype (BitString k → ZMod (F.order d))).bind fun B =>
+        (PMF.uniformOfFintype (Fin n → ZMod (F.order d))).bind fun α =>
+          f (F.naorReingoldHybridEval d k B α) := by
+  simp only [multiDDHRealTupleLaw, pmf_norm]
+  pmf_swap with B
   have hfn (α_k : ZMod (F.order d)) (α : Fin n → ZMod (F.order d)) :
       F.naorReingoldTableEval d k hk
         (fun i => (B i • F.generator d, (α_k * B i) • F.generator d)) α =
@@ -591,101 +408,40 @@ theorem multiDDHRealTupleLaw_naorReingoldLevelTest (d : F.Desc) {n : ℕ} (k : �
       F.naorReingoldSuffixExp_eq_mul_succ d hk (Function.update α ⟨k, hk⟩ α_k) x,
       F.naorReingoldSuffixExp_succ_update d hk α α_k x]
     simp only [Function.update_self]
-    rcases Bool.eq_false_or_eq_true (x ⟨k, hk⟩) with hxk | hxk
-    · simp only [hxk, ↓reduceIte, smul_smul]
-      exact congrArg (· • F.generator d) (by ring)
-    · simp [hxk, smul_smul, mul_comm]
+    cases x ⟨k, hk⟩ <;> simp [smul_smul, mul_comm, mul_left_comm]
   simp_rw [hfn]
   symm
   exact PMF.bind_uniformOfFintype_update (⟨k, hk⟩ : Fin n) _
 
-/-- Under `multiDDHRandomTupleLaw`, `naorReingoldLevelTest` reproduces `naorReingoldHybridGame` at
-depth `k + 1`. -/
-theorem multiDDHRandomTupleLaw_naorReingoldLevelTest (d : F.Desc) {n : ℕ} (k : ℕ) (hk : k < n)
-    (adv : OracleComp (fun _ : BitString n => F.Carrier d) Bool) :
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α_k =>
-      (F.multiDDHRandomTupleLaw d (BitString k)).bind
-        (F.naorReingoldLevelTest d k hk adv (α_k • F.generator d))) =
-      F.naorReingoldHybridGame d n (k + 1) adv := by
-  unfold naorReingoldLevelTest
-  rw [PMF.bind_const]
-  simp only [multiDDHRandomTupleLaw, naorReingoldHybridGame, PMF.monad_bind_eq_bind, PMF.bind_map,
-    Function.comp_def]
-  rw [← PMF.uniformOfFintype_map_equiv (prefixTableEquiv (ZMod (F.order d)) k), PMF.bind_map]
-  congr 1 with B : 1
-  dsimp only [Function.comp_apply]
-  congr 1 with α : 1
-  congr 1 with x : 1
-  rw [naorReingoldTableEval, naorReingoldHybridEval]
-  have hpref : prefixTableEquiv (ZMod (F.order d)) k B (BitString.zeroExtend (d' := k + 1) x) =
-      if x ⟨k, hk⟩ then (B (BitString.zeroExtend (d' := k) x)).2
-      else (B (BitString.zeroExtend (d' := k) x)).1 := by
-    rw [prefixTableEquiv_apply, BitString.init_zeroExtend_succ,
+/-- Distributional equivalence for the random Multi-DDH tuple law composed with
+`naorReingoldTableEval` and any oracle continuation `f`, matching depth `k + 1`. -/
+theorem multiDDHRandomTupleLaw_bind_naorReingoldTableEval {β : Type} (d : F.Desc) {n : ℕ}
+    (k : ℕ) (hk : k < n) (f : (BitString n → F.Carrier d) → PMF β) :
+    ((F.multiDDHRandomTupleLaw d (BitString k)).bind fun T =>
+      (PMF.uniformOfFintype (Fin n → ZMod (F.order d))).bind fun α =>
+        f (F.naorReingoldTableEval d k hk T α)) =
+      (PMF.uniformOfFintype (BitString (k + 1) → ZMod (F.order d))).bind fun B =>
+        (PMF.uniformOfFintype (Fin n → ZMod (F.order d))).bind fun α =>
+          f (F.naorReingoldHybridEval d (k + 1) B α) := by
+  simp only [multiDDHRandomTupleLaw]
+  relabel_uniform (fun (T : BitString k → ZMod (F.order d) × ZMod (F.order d))
+      (p : BitString (k + 1)) =>
+    if p (Fin.last k) then (T (Fin.init p)).2 else (T (Fin.init p)).1) with B
+  · intro T₁ T₂ h
+    funext s
+    have hf := congrFun h (Fin.snoc s false)
+    have ht := congrFun h (Fin.snoc s true)
+    simp only [Fin.snoc_last, Bool.false_eq_true, ↓reduceIte, Fin.init_snoc] at hf ht
+    exact Prod.ext hf ht
+  · simp only [Fintype.card_pi, Fintype.card_prod, Finset.prod_const, Finset.card_univ, ← sq,
+      ← pow_mul]
+    congr 1
+    simp [pow_succ']
+  · congr 1 with α : 1
+    refine congrArg f (funext fun x => ?_)
+    rw [naorReingoldTableEval, naorReingoldHybridEval, BitString.init_zeroExtend_succ,
       BitString.last_zeroExtend_succ hk]
-  rw [hpref]
-  rcases Bool.eq_false_or_eq_true (x ⟨k, hk⟩) with hxk | hxk <;>
-    simp [hxk, smul_smul, mul_comm]
-
-/-- **Single-level Naor–Reingold prefix-hybrid bound**: for every `k < n`, the advantage between
-`naorReingoldHybridGame` at depth `k` and depth `k + 1` is at most the DDH distinguishing advantage
-of `naorReingoldLevelDDHDistinguisher d k hk adv` plus `(F.order d)⁻¹`. -/
-theorem advantage_naorReingoldHybridGame_succ_le (d : F.Desc) {n : ℕ} (k : ℕ) (hk : k < n)
-    (adv : OracleComp (fun _ : BitString n => F.Carrier d) Bool) :
-    Game.advantage (F.naorReingoldHybridGame d n k adv)
-      (F.naorReingoldHybridGame d n (k + 1) adv) ≤
-    Game.advantage
-      ((F.ddhRealTupleLaw d).bind (F.naorReingoldLevelDDHDistinguisher d k hk adv))
-      ((F.ddhRandomTupleLaw d).bind (F.naorReingoldLevelDDHDistinguisher d k hk adv)) +
-      (F.order d : ℝ≥0)⁻¹ := by
-  rw [← F.multiDDHRealTupleLaw_naorReingoldLevelTest d k hk adv,
-    ← F.multiDDHRandomTupleLaw_naorReingoldLevelTest d k hk adv]
-  exact F.advantage_multiDDH_le d (BitString k) (F.naorReingoldLevelTest d k hk adv)
-
-/-- Total- parameterized level DDH distinguisher (returning `PMF.pure false` when `k ≥ n`). -/
-noncomputable def naorReingoldHopDDHDistinguisher (d : F.Desc) (n k : ℕ)
-    (adv : OracleComp (fun _ : BitString n => F.Carrier d) Bool)
-    (t : F.Carrier d × F.Carrier d × F.Carrier d) : PMF Bool :=
-  if hk : k < n then F.naorReingoldLevelDDHDistinguisher d k hk adv t else PMF.pure false
-
-/-- **Naor–Reingold PRF distributional prefix-hybrid bound (`∑ k < n` bound,
-[BonehShoup2023], Exercise 10.4; [NaorReingold2004], Theorem 4.1)**: the distinguishing advantage
-between `naorReingoldRealGame` and `naorReingoldIdealGame` is bounded by the sum over
-`k ∈ Finset.range n` of the DDH distinguishing advantages of the explicit `2^k`-pair PMF
-distinguisher `naorReingoldLevelDDHDistinguisher` (`naorReingoldHopDDHDistinguisher`) plus
-`n * (F.order d)⁻¹`. This is a concrete bound for every typed adversary at one group; the
-distinguishers have no efficiency certificate. Security under `F.DDH` is
-`DDH.negligible_naorReingoldProbGame`, through the certified reduction
-`naorReingoldToDDHDistinguisher`. -/
-theorem advantage_naorReingold_le_sum (d : F.Desc) (n : ℕ)
-    (adv : OracleComp (fun _ : BitString n => F.Carrier d) Bool) :
-    Game.advantage (F.naorReingoldRealGame d n adv) (F.naorReingoldIdealGame d n adv) ≤
-      (∑ k ∈ Finset.range n,
-        Game.advantage
-          ((F.ddhRealTupleLaw d).bind (F.naorReingoldHopDDHDistinguisher d n k adv))
-          ((F.ddhRandomTupleLaw d).bind (F.naorReingoldHopDDHDistinguisher d n k adv))) +
-        n * (F.order d : ℝ≥0)⁻¹ := by
-  rw [← F.naorReingoldHybridGame_zero d n adv, ← F.naorReingoldHybridGame_self d n adv]
-  refine (Game.advantage_hybrid_le_sum (F.naorReingoldHybridGame d n · adv) n).trans ?_
-  have hsum :
-      (∑ k ∈ Finset.range n,
-        (Game.advantage
-          ((F.ddhRealTupleLaw d).bind (F.naorReingoldHopDDHDistinguisher d n k adv))
-          ((F.ddhRandomTupleLaw d).bind (F.naorReingoldHopDDHDistinguisher d n k adv)) +
-          (F.order d : ℝ≥0)⁻¹)) =
-      (∑ k ∈ Finset.range n,
-        Game.advantage
-          ((F.ddhRealTupleLaw d).bind (F.naorReingoldHopDDHDistinguisher d n k adv))
-          ((F.ddhRandomTupleLaw d).bind (F.naorReingoldHopDDHDistinguisher d n k adv))) +
-        n * (F.order d : ℝ≥0)⁻¹ := by
-    rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-  rw [← hsum]
-  refine Finset.sum_le_sum fun k hk => ?_
-  have hlt : k < n := Finset.mem_range.mp hk
-  have heq : F.naorReingoldHopDDHDistinguisher d n k adv =
-      F.naorReingoldLevelDDHDistinguisher d k hlt adv := by
-    funext t
-    simp [naorReingoldHopDDHDistinguisher, hlt]
-  rw [heq]
-  exact F.advantage_naorReingoldHybridGame_succ_le d k hlt adv
+    rcases Bool.eq_false_or_eq_true (x ⟨k, hk⟩) with hxk | hxk <;>
+      simp [hxk, smul_smul, mul_comm]
 
 end Cslib.Crypto.PrimeOrderGroupFamily

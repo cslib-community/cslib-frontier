@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Nechiporuk
 public import CslibFrontier.Foundations.Data.BitString.Block
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Group.Action.Defs
+import CslibFrontier.Foundations.Data.BitString.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Nat.Bitwise
 
 /-!
 # Nechiporuk's bound for element distinctness
@@ -56,26 +53,20 @@ variable {m k t : ℕ}
 
 namespace ElementDistinctness
 
-/-- `t` bits naming a position `j < 2 ^ t`. -/
-private def tag (t j : ℕ) : Fin t → Bool :=
-  fun b => j.testBit b
+/-- The `t` bits naming a position `j < 2 ^ t`. -/
+private def tag (hm : m ≤ 2 ^ t) (j : Fin m) : Fin t → Bool :=
+  (BitString.equivFin t).symm (Fin.castLE hm j)
 
-private theorem tag_injective (hm : m ≤ 2 ^ t) : Function.Injective fun j : Fin m => tag t j := by
-  intro i j h
-  refine Fin.ext (Nat.eq_of_testBit_eq fun b => ?_)
-  by_cases hb : b < t
-  · exact congrFun h ⟨b, hb⟩
-  · have hbt : 2 ^ t ≤ 2 ^ b := Nat.pow_le_pow_right (by decide) (by omega)
-    rw [Nat.testBit_eq_false_of_lt (i.isLt.trans_le (hm.trans hbt)),
-      Nat.testBit_eq_false_of_lt (j.isLt.trans_le (hm.trans hbt))]
+private theorem tag_injective (hm : m ≤ 2 ^ t) : Function.Injective (tag hm) :=
+  fun _ _ h => Fin.castLE_injective hm ((BitString.equivFin t).symm.injective h)
 
 /-- The assignment giving block `j` the value `(j, w j)`. -/
-private def tagged (w : Fin m → Fin t → Bool) : BitString (m * (t + t)) :=
-  fun p => Fin.append (tag t (finProdFinEquiv.symm p).1) (w (finProdFinEquiv.symm p).1)
+private def tagged (hm : m ≤ 2 ^ t) (w : Fin m → Fin t → Bool) : BitString (m * (t + t)) :=
+  fun p => Fin.append (tag hm (finProdFinEquiv.symm p).1) (w (finProdFinEquiv.symm p).1)
     (finProdFinEquiv.symm p).2
 
-private theorem block_tagged (w : Fin m → Fin t → Bool) (j : Fin m) :
-    block (tagged w) j = Fin.append (tag t j) (w j) := by
+private theorem block_tagged (hm : m ≤ 2 ^ t) (w : Fin m → Fin t → Bool) (j : Fin m) :
+    block (tagged hm w) j = Fin.append (tag hm j) (w j) := by
   funext b
   simp [block, tagged]
 
@@ -95,19 +86,17 @@ theorem two_pow_le_card_subfunctions_elementDistinctness (hm : m ≤ 2 ^ t) (i :
   let w (u : {j // j ≠ i} → Fin t → Bool) : Fin m → Fin t → Bool :=
     fun j => if h : j = i then fun _ => false else u ⟨j, h⟩
   let val (u : {j // j ≠ i} → Fin t → Bool) (j : Fin m) : Fin (t + t) → Bool :=
-    Fin.append (tag t j) (w u j)
+    Fin.append (tag hm j) (w u j)
   have htag {u u' : {j // j ≠ i} → Fin t → Bool} {j j' : Fin m} (h : val u j = val u' j') :
       j = j' :=
     tag_injective hm (funext fun c => by simpa [val] using congrFun h (Fin.castAdd t c))
   let g (u : {j // j ≠ i} → Fin t → Bool) : BooleanFunction (m * (t + t)) :=
-    fun x => elementDistinctness m (t + t) ((blockBits (t + t) i).piecewise x (tagged (w u)))
+    fun x => elementDistinctness m (t + t) ((blockBits (t + t) i).piecewise x (tagged hm (w u)))
   have hg (u : {j // j ≠ i} → Fin t → Bool) (x : BitString (m * (t + t))) :
       g u x = decide (Function.Injective fun j => if j = i then block x j else val u j) := by
-    have h : block ((blockBits (t + t) i).piecewise x (tagged (w u))) =
-        fun j => if j = i then block x j else val u j := by
-      funext j
-      rw [block_piecewise, block_tagged]
-    simp only [g, elementDistinctness, h]
+    simp only [g, elementDistinctness]
+    exact congrArg (fun f => decide (Function.Injective f))
+      (funext fun j => by rw [block_piecewise, block_tagged])
   have hinj : Set.InjOn g (univ : Finset ({j // j ≠ i} → Fin t → Bool)) := by
     intro u _ u' _ huu
     by_contra hne
@@ -115,11 +104,9 @@ theorem two_pow_le_card_subfunctions_elementDistinctness (hm : m ≤ 2 ^ t) (i :
     -- The value of block `j` under `u` is not the value of any other block under `u'`.
     have key (l : Fin m) (hl : l ≠ i) (h : val u j = val u' l) : False := by
       obtain rfl := htag h
-      refine hj (funext fun c => ?_)
-      have hc := congrFun h (Fin.natAdd t c)
-      simp only [val] at hc
-      rw [Fin.append_right, Fin.append_right] at hc
-      simpa [w, j.2] using hc
+      exact hj (funext fun c => by
+        simpa only [val, Fin.append_right, w, j.property, ↓reduceDIte] using
+          congrFun h (Fin.natAdd t c))
     -- An input whose block `i` repeats block `j` of the first assignment.
     let x : BitString (m * (t + t)) := fun p => val u j (finProdFinEquiv.symm p).2
     have hx : ∀ l, block x l = val u j := fun l => funext fun b => by
@@ -127,23 +114,21 @@ theorem two_pow_le_card_subfunctions_elementDistinctness (hm : m ≤ 2 ^ t) (i :
     have h₁ : g u x = false := by
       rw [hg, decide_eq_false_iff_not]
       intro h
-      exact j.2 (@h i j (by simp [hx, val, w, j.2])).symm
+      exact j.property (@h i j (by simp [hx, val, w, j.property])).symm
     have h₂ : g u' x = true := by
       rw [hg, decide_eq_true_iff]
       intro l₁ l₂ h
       by_cases h₁ : l₁ = i <;> by_cases h₂ : l₂ = i
       · exact h₁.trans h₂.symm
-      · simp only [h₁, h₂, ↓reduceIte, hx] at h
-        exact (key l₂ h₂ h).elim
-      · simp only [h₁, h₂, ↓reduceIte, hx] at h
-        exact (key l₁ h₁ h.symm).elim
-      · simpa [h₁, h₂] using htag (u := u') (u' := u') (by simpa [h₁, h₂] using h)
+      · exact (key l₂ h₂ (by simpa [h₁, h₂, hx] using h)).elim
+      · exact (key l₁ h₁ (by simpa [h₁, h₂, hx] using h.symm)).elim
+      · exact htag (u := u') (u' := u') (by simpa [h₁, h₂] using h)
     exact absurd (congrFun huu x) (by rw [h₁, h₂]; decide)
   have hcard : Fintype.card ({j // j ≠ i} → Fin t → Bool) = 2 ^ (t * (m - 1)) := by
     rw [Fintype.card_fun, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
       Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_unique, pow_mul]
   rw [← hcard, ← card_univ]
-  exact card_le_card_of_injOn g (fun u _ => mem_subfunctions.2 ⟨tagged (w u), rfl⟩) hinj
+  exact card_le_card_of_injOn g (fun u _ => mem_subfunctions.2 ⟨tagged hm (w u), rfl⟩) hinj
 
 /-- **Nechiporuk's bound for element distinctness.** For `m ≤ 2 ^ t`, a formula over a basis of
 fan-in at most two deciding whether `m` blocks of `2 t` bits are pairwise different has leaf size

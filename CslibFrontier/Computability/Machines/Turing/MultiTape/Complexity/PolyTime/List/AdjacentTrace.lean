@@ -11,8 +11,8 @@ public import CslibFrontier.Algorithms.Lean.Sort.AdjacentTrace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Plain native cost of stable adjacent trace generation
@@ -39,41 +39,32 @@ enc_structure encResult : Result where
 
 private theorem insert_polyTime :
     ComputableInPolyTime (fun p : Result × ℕ => insert p.2 p.1)
-      (encPair encResult encNat) encResult := by
-  have ha := ComputableInPolyTime.snd encResult encNat
-  have hk : ComputableInPolyTime (fun p : Result × ℕ => p.1.sortedKeys)
-      (encPair encResult encNat) (encList encNat) := by fun_prop
-  have hp : ComputableInPolyTime
-      (fun p : (Result × ℕ) × ℕ => decide (p.2 < p.1.2))
-      (encPair (encPair encResult encNat) encNat) encBool := by fun_prop
-  have ht := ComputableInPolyTime.takeWhileWithInput (pred := fun p b => decide (b < p.2)) hk hp
-  have hd := ComputableInPolyTime.dropWhileWithInput (pred := fun p b => decide (b < p.2)) hk hp
-  have ho : ComputableInPolyTime
+      (encProd encResult encNat) encResult := by
+  have _ : ComputableInPolyTime
       (fun p : Result × ℕ => List.orderedInsert (· ≤ ·) p.2 p.1.sortedKeys)
-      (encPair encResult encNat) (encList encNat) := by
-    convert ComputableInPolyTime.listAppend' ht (ComputableInPolyTime.cons' ha hd) using 1
-    funext p
-    simp [List.orderedInsert_eq_take_drop]
-  have hn : ComputableInPolyTime
-      (fun p : Result × ℕ => (p.1.sortedKeys.takeWhile (fun b => b<p.2)).length)
-      (encPair encResult encNat) encUnary := by fun_prop
-  have hru := ComputableInPolyTime.range.comp hn
-  have hnew : ComputableInPolyTime
-      (fun p : Result × ℕ => List.range (p.1.sortedKeys.takeWhile (fun b => b<p.2)).length)
-      (encPair encResult encNat) (encList encNat) := by
-    convert (ComputableInPolyTime.mapWithInput (f := fun (_ : Result × ℕ) (n : ℕ) => n) hru
-        (ComputableInPolyTime.unary_to_binary.comp
-          (ComputableInPolyTime.snd (encPair encResult encNat) encUnary))) using 1
-    funext p
-    simp
-  have hold : ComputableInPolyTime
+      (encProd encResult encNat) (encList encNat) :=
+    (by polytime : ComputableInPolyTime
+      (fun p : Result × ℕ => p.1.sortedKeys.takeWhile (fun b => decide (b < p.2)) ++
+        p.2 :: p.1.sortedKeys.dropWhile (fun b => decide (b < p.2)))
+      (encProd encResult encNat) (encList encNat)).of_enc_eq fun p => by
+      simp [List.orderedInsert_eq_take_drop]
+  have _ : ComputableInPolyTime
+      (fun p : Result × ℕ => List.range (p.1.sortedKeys.takeWhile (fun b => b < p.2)).length)
+      (encProd encResult encNat) (encList encNat) := by
+    simpa only [List.map_id'] using
+      ComputableInPolyTime.mapWithInput (f := fun (_ : Result × ℕ) (n : ℕ) => n)
+        (by polytime : ComputableInPolyTime
+          (fun p : Result × ℕ => List.range (p.1.sortedKeys.takeWhile (fun b => b < p.2)).length)
+          (encProd encResult encNat) (encList encUnary))
+        (by polytime)
+  have _ : ComputableInPolyTime
       (fun p : Result × ℕ => p.1.requests.map Nat.succ)
-      (encPair encResult encNat) (encList encNat) := by
-    apply ComputableInPolyTime.mapWithInput (by fun_prop)
+      (encProd encResult encNat) (encList encNat) := by
     simpa only [Nat.succ_eq_add_one] using
-      (ComputableInPolyTime.binary_add' (ComputableInPolyTime.snd _ _)
-        (ComputableInPolyTime.const 1))
-  exact encResult_mk_polyTime ho (ComputableInPolyTime.listAppend' hold hnew)
+      (by polytime : ComputableInPolyTime
+        (fun p : Result × ℕ => p.1.requests.map (· + 1))
+        (encProd encResult encNat) (encList encNat))
+  polytime [insert]
 
 private def budget (keys : List ℕ) : ℕ :=
   16 * ((encList encNat keys).length+1)^3
@@ -88,9 +79,9 @@ private theorem prefix_size (keys consumed : List ℕ) (hp : consumed <+: keys.r
   have hmass : (encList encNat (compute consumed.reverse).sortedKeys).length ≤ S := by
     rw [hc.1]
     have hperm := (List.perm_insertionSort (· ≤ ·) consumed.reverse).flatMap_right
-      (Turing.MultiTapeTM.frame ∘ encNat)
+      (Cslib.Encoding.delimit ∘ encNat)
     change ((consumed.reverse.insertionSort (· ≤ ·)).flatMap
-      (Turing.MultiTapeTM.frame ∘ encNat)).length ≤ S
+      (Cslib.Encoding.delimit ∘ encNat)).length ≤ S
     rw [hperm.length_eq]
     apply length_encList_sublist encNat
     simpa only [List.reverse_reverse] using hp.sublist.reverse
@@ -108,19 +99,13 @@ private theorem prefix_size (keys consumed : List ℕ) (hp : consumed <+: keys.r
     have hs := Nat.size_le_self j
     simp only [List.length_reverse] at hv
     omega
-  have hrequests := length_encList_le encNat (compute consumed.reverse).requests hwidth
-  have hrequests' : (encList encNat (compute consumed.reverse).requests).length ≤
+  have hrequests : (encList encNat (compute consumed.reverse).requests).length ≤
       (S*S)*(2*S+1) :=
-    hrequests.trans ((Nat.mul_le_mul_right _ hcount).trans
+    (length_encList_le encNat _ hwidth).trans ((Nat.mul_le_mul_right _ hcount).trans
       (Nat.mul_le_mul (Nat.mul_le_mul hPS hPS) (by omega)))
-  rw [encResult_apply, encResultFields, length_encPair]
+  rw [encResult_apply, encResultFields, length_encProd]
   change 2*(encList encNat (compute consumed.reverse).sortedKeys).length+1+
-    (encList encNat (compute consumed.reverse).requests).length ≤ budget keys
-  apply (Nat.add_le_add_right (Nat.add_le_add_right
-    (Nat.mul_le_mul_left 2 hmass) 1) _).trans
-  apply (Nat.add_le_add_left hrequests' _).trans
-  dsimp [budget]
-  change 2*S+1+S*S*(2*S+1) ≤ 16*(S+1)^3
+    (encList encNat (compute consumed.reverse).requests).length ≤ 16*(S+1)^3
   nlinarith [Nat.zero_le (S*S*S), Nat.zero_le (S*S)]
 
 /-- Generate the actual stable trace on EVERY binary key list in plain polynomial time.
@@ -128,18 +113,14 @@ The actual list length clocks the fold/scans/ranges; reachable key mass, quadrat
 count and linear index width prove the accumulator bound internally. -/
 theorem computableInPolyTime_compute :
     ComputableInPolyTime compute (encList encNat) encResult := by
-  have hr : ComputableInPolyTime (fun keys : List ℕ => keys.reverse)
-      (encList encNat) (encList encNat) :=
-    ComputableInPolyTime.listReverseWithInput ComputableInPolyTime.id'
-  have hb : PolyBounded (fun keys : List ℕ => (encList encNat keys).length) budget :=
-    (PolyBounded.const 16).mul ((PolyBounded.self.add (.const 1)).pow 3)
-  exact (ComputableInPolyTime.foldl_spec hr (ComputableInPolyTime.const (⟨[], []⟩ : Result))
+  exact (ComputableInPolyTime.foldl_spec (by polytime)
+    (ComputableInPolyTime.const (⟨[], []⟩ : Result))
     insert_polyTime
     (fun _ consumed state => state=consumed.foldl (fun r a => insert a r) ⟨[], []⟩)
     (fun _ => rfl)
     (fun _ consumed state value _ hs => by
       simp only [hs, List.foldl_append, List.foldl_cons, List.foldl_nil])
-    hb (fun keys consumed state hp hs => by
+    (size := budget) (by growth_poly) (fun keys consumed state hp hs => by
       rw [hs]
       simpa only [compute, List.reverse_reverse] using prefix_size keys consumed hp)).1
 

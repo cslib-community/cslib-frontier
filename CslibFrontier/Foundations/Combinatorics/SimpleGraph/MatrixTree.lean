@@ -32,8 +32,8 @@ Both are the case of all weights `1` of the **weighted matrix-tree theorem**
 spanning trees `T ≤ G`.
 
 The proof is the standard one by the Cauchy–Binet formula. Write `N'` for the oriented incidence
-matrix `SimpleGraph.orientedIncMatrix G` with the row of `r` deleted. Then the reduced weighted
-Laplacian is `N' * diagonal w * N'ᵀ`
+matrix `Cslib.ForMathlib.SimpleGraph.orientedIncMatrix G` with the row of `r` deleted. Then the
+reduced weighted Laplacian is `N' * diagonal w * N'ᵀ`
 (`SimpleGraph.orientedIncMatrix_map_mul_diagonal_mul_transpose`), and its determinant is the sum
 over the sets `S` of `|V| - 1` edges of `det (N'_S) ^ 2 * ∏ e ∈ S, w e`, by
 `Matrix.det_mul_eq_sum_powersetCard_of_equiv`. For any family `g` of edges indexed by the vertices
@@ -82,7 +82,7 @@ The directed analogue, Tutte's matrix-tree theorem for arborescences, is in
 
 public section
 
-open Matrix Set.powersetCard
+open Matrix Set.powersetCard Cslib.ForMathlib.SimpleGraph
 
 namespace SimpleGraph
 
@@ -99,7 +99,7 @@ theorem fromEdgeSet_range_adj {ι : Type*} (g : ι → G.edgeSet) {a b : V} :
   · rintro ⟨k, hk⟩
     refine ⟨⟨k, hk⟩, fun hab => ?_⟩
     subst hab
-    exact G.not_isDiag_of_mem_edgeSet (hk ▸ (g k).2) (Sym2.mk_isDiag_iff.mpr rfl)
+    exact G.not_isDiag_of_mem_edgeSet (hk ▸ (g k).property) (Sym2.mk_isDiag_iff.mpr rfl)
 
 /-- In a connected graph, a vertex `v ≠ r` has a neighbour one step closer to `r`. -/
 private theorem exists_adj_dist_add_one {H : SimpleGraph V} (hH : H.Connected) {r v : V}
@@ -122,7 +122,7 @@ variable [Fintype V] [DecidableEq V]
 then the minor of the oriented incidence matrix on the rows `v ≠ r` and the columns `g` vanishes. -/
 theorem det_orientedIncMatrix_submatrix_eq_zero {r w : V} (g : {v // v ≠ r} → G.edgeSet)
     (hw : ¬ (fromEdgeSet (Set.range fun k => (g k : Sym2 V))).Reachable r w) :
-    (G.orientedIncMatrix.submatrix Subtype.val g).det = 0 := by
+    ((orientedIncMatrix G).submatrix Subtype.val g).det = 0 := by
   classical
   set H := fromEdgeSet (Set.range fun k => (g k : Sym2 V))
   have hwr : w ≠ r := fun h => hw (h ▸ Reachable.refl _)
@@ -134,52 +134,44 @@ theorem det_orientedIncMatrix_submatrix_eq_zero {r w : V} (g : {v // v ≠ r} �
   · ext k
     simp only [vecMul, dotProduct, submatrix_apply, Pi.zero_apply]
     have hs := Fintype.sum_eq_add_sum_subtype_ne
-      (fun v => (if H.Reachable w v then (1 : ℤ) else 0) * G.orientedIncMatrix v (g k)) r
+      (fun v => (if H.Reachable w v then (1 : ℤ) else 0) * orientedIncMatrix G v (g k)) r
     simp only [hw', ite_false, zero_mul, zero_add] at hs
     rw [← hs, sum_mul_orientedIncMatrix]
     have hadj : H.Adj (g k : Sym2 V).out.1 (g k : Sym2 V).out.2 :=
       (fromEdgeSet_range_adj g).2 ⟨k, (Sym2.mk_fst_out_snd_out _).symm⟩
     have : H.Reachable w (g k : Sym2 V).out.1 ↔ H.Reachable w (g k : Sym2 V).out.2 :=
       ⟨fun h => h.trans hadj.reachable, fun h => h.trans hadj.symm.reachable⟩
-    by_cases h1 : H.Reachable w (g k : Sym2 V).out.1
-    · simp [h1, this.1 h1]
-    · simp [h1, mt this.2 h1]
+    simp [this]
 
 /-- If the edges of a family `g` indexed by the vertices other than `r` form a connected spanning
 subgraph, then the square of the minor of the oriented incidence matrix on the rows `v ≠ r` and
 the columns `g` is `1`. -/
 theorem det_orientedIncMatrix_submatrix_sq_eq_one {r : V} (g : {v // v ≠ r} → G.edgeSet)
     (hc : (fromEdgeSet (Set.range fun k => (g k : Sym2 V))).Connected) :
-    (G.orientedIncMatrix.submatrix Subtype.val g).det ^ 2 = 1 := by
+    ((orientedIncMatrix G).submatrix Subtype.val g).det ^ 2 = 1 := by
   classical
   set H := fromEdgeSet (Set.range fun k => (g k : Sym2 V))
   have hpar : ∀ v : {v // v ≠ r}, ∃ u, H.Adj v u ∧ H.dist u r + 1 = H.dist v r :=
-    fun v => exists_adj_dist_add_one hc v.2
+    fun v => exists_adj_dist_add_one hc v.property
   choose par hparadj hpardist using hpar
   have hk : ∀ v : {v // v ≠ r}, ∃ k, (g k : Sym2 V) = s((v : V), par v) :=
     fun v => (fromEdgeSet_range_adj g).1 (hparadj v)
   choose p hp using hk
   have hpinj : Function.Injective p := by
     intro v w hvw
-    have h := (hp v).symm.trans (hvw ▸ hp w)
-    rw [Sym2.eq_iff] at h
-    rcases h with ⟨h1, -⟩ | ⟨h1, h2⟩
+    rcases Sym2.eq_iff.1 ((hp v).symm.trans (hvw ▸ hp w)) with ⟨h1, -⟩ | ⟨h1, h2⟩
     · exact Subtype.ext h1
-    · have h3 := hpardist v
-      have h4 := hpardist w
-      rw [h2] at h3
-      rw [← h1] at h4
-      omega
+    · grind [hpardist v, hpardist w]
   obtain ⟨π, hπ⟩ : ∃ π : Equiv.Perm {v // v ≠ r}, ⇑π = p :=
     ⟨Equiv.ofBijective p (Finite.injective_iff_bijective.mp hpinj), rfl⟩
-  have hdet := det_permute' π (G.orientedIncMatrix.submatrix Subtype.val g)
+  have hdet := det_permute' π ((orientedIncMatrix G).submatrix Subtype.val g)
   rw [submatrix_submatrix, Function.comp_id, Int.cast_id] at hdet
   have hmem : ∀ v : {v // v ≠ r}, ∀ u : V, u ∈ (g (p v) : Sym2 V) ↔ u = v ∨ u = par v := by
     intro v u
     rw [hp v, Sym2.mem_iff]
-  have htri : (G.orientedIncMatrix.submatrix Subtype.val (g ∘ π)).det =
-      ∏ v : {v // v ≠ r}, G.orientedIncMatrix v (g (p v)) := by
-    refine (det_eq_prod_diag_of_weight (G.orientedIncMatrix.submatrix Subtype.val (g ∘ π))
+  have htri : ((orientedIncMatrix G).submatrix Subtype.val (g ∘ π)).det =
+      ∏ v : {v // v ≠ r}, orientedIncMatrix G v (g (p v)) := by
+    refine (det_eq_prod_diag_of_weight ((orientedIncMatrix G).submatrix Subtype.val (g ∘ π))
       (fun u => H.dist (u : V) r) ?_).trans ?_
     · intro u v huv hne
       simp only [submatrix_apply, Function.comp_apply, hπ] at hne
@@ -192,23 +184,18 @@ theorem det_orientedIncMatrix_submatrix_sq_eq_one {r : V} (g : {v // v ≠ r} �
         have := hpardist v
         omega
     · simp [hπ]
-  have hdiag : ∀ v : {v // v ≠ r}, G.orientedIncMatrix v (g (p v)) ^ 2 = 1 := by
-    intro v
-    rw [sq, orientedIncMatrix_mul_self, ite_eq_left_iff.mpr
-      (fun h => absurd ((hmem v v).2 (Or.inl rfl)) h)]
-  have hsign : ((Equiv.Perm.sign π : ℤˣ) : ℤ) ^ 2 = 1 := by
-    rcases Int.units_eq_one_or (Equiv.Perm.sign π) with h | h <;> simp [h]
-  calc (G.orientedIncMatrix.submatrix Subtype.val g).det ^ 2
-      = (G.orientedIncMatrix.submatrix Subtype.val (g ∘ π)).det ^ 2 := by
-        rw [hdet, mul_pow, hsign, one_mul]
+  calc ((orientedIncMatrix G).submatrix Subtype.val g).det ^ 2
+      = ((orientedIncMatrix G).submatrix Subtype.val (g ∘ π)).det ^ 2 := by
+        rw [hdet, mul_pow, ← Units.val_pow_eq_pow_val, Int.units_sq, Units.val_one, one_mul]
     _ = 1 := by
         rw [htri, ← Finset.prod_pow]
-        simp [hdiag]
+        refine Finset.prod_eq_one fun v _ => ?_
+        rw [sq, orientedIncMatrix_mul_self, ite_eq_left ((hmem v v).2 (Or.inl rfl))]
 
 /-- The square of the minor of the oriented incidence matrix on the rows `v ≠ r` and the columns
 `g` is `1` if the edges chosen by `g` form a connected spanning subgraph, and `0` otherwise. -/
 theorem det_orientedIncMatrix_submatrix_sq {r : V} (g : {v // v ≠ r} → G.edgeSet) :
-    (G.orientedIncMatrix.submatrix Subtype.val g).det ^ 2 =
+    ((orientedIncMatrix G).submatrix Subtype.val g).det ^ 2 =
       if (fromEdgeSet (Set.range fun k => (g k : Sym2 V))).Connected then 1 else 0 := by
   split_ifs with hc
   · exact det_orientedIncMatrix_submatrix_sq_eq_one g hc
@@ -224,8 +211,8 @@ variable [DecidableRel G.Adj]
 incidence matrix with the row of `r` deleted. -/
 theorem lapMatrix_submatrix_eq_mul_transpose (r : V) :
     (G.lapMatrix ℤ).submatrix (Subtype.val : {v // v ≠ r} → V) Subtype.val =
-      G.orientedIncMatrix.submatrix (Subtype.val : {v // v ≠ r} → V) id *
-        (G.orientedIncMatrix.submatrix (Subtype.val : {v // v ≠ r} → V) id)ᵀ := by
+      (orientedIncMatrix G).submatrix (Subtype.val : {v // v ≠ r} → V) id *
+        ((orientedIncMatrix G).submatrix (Subtype.val : {v // v ≠ r} → V) id)ᵀ := by
   rw [← orientedIncMatrix_mul_transpose, submatrix_mul _ _ _ _ _ Function.bijective_id]
   rfl
 
@@ -237,7 +224,7 @@ private theorem edgeSet_fromEdgeSet_image (s : Set G.edgeSet) :
   ext x
   simp only [Set.mem_sdiff, Sym2.mem_diagSet, and_iff_left_iff_imp]
   rintro ⟨y, -, rfl⟩
-  exact G.not_isDiag_of_mem_edgeSet y.2
+  exact G.not_isDiag_of_mem_edgeSet y.property
 
 omit [DecidableEq V] [DecidableRel G.Adj] in
 /-- On a vertex type with `m + 1` elements, the sets of `m` edges of `G` that form a connected
@@ -245,45 +232,36 @@ spanning subgraph correspond to the spanning trees of `G`. -/
 private theorem bijective_spanningTree {m : ℕ} (hm : Fintype.card V = m + 1) :
     ∃ h : ∀ s : {s : Set.powersetCard G.edgeSet m //
         (fromEdgeSet (Subtype.val '' (s : Set G.edgeSet))).Connected},
-        fromEdgeSet (Subtype.val '' (s.1 : Set G.edgeSet)) ≤ G ∧
-          (fromEdgeSet (Subtype.val '' (s.1 : Set G.edgeSet))).IsTree,
+        fromEdgeSet (Subtype.val '' (s.val : Set G.edgeSet)) ≤ G ∧
+          (fromEdgeSet (Subtype.val '' (s.val : Set G.edgeSet))).IsTree,
       Function.Bijective fun s => (⟨_, h s⟩ : {T : SimpleGraph V // T ≤ G ∧ T.IsTree}) := by
   classical
   refine ⟨fun s => ⟨?_, ?_⟩, fun s t hst => ?_, fun T => ?_⟩
   · rw [← edgeSet_subset_edgeSet, edgeSet_fromEdgeSet_image]
     rintro _ ⟨y, -, rfl⟩
-    exact y.2
+    exact y.property
   · rw [isTree_iff_connected_and_card, edgeSet_fromEdgeSet_image, Nat.card_coe_set_eq,
       Set.ncard_image_of_injective _ Subtype.val_injective, ncard_eq, Nat.card_eq_fintype_card, hm]
-    exact ⟨s.2, rfl⟩
+    exact ⟨s.property, rfl⟩
   · have h2 := congrArg SimpleGraph.edgeSet (congrArg Subtype.val hst)
     simp only [edgeSet_fromEdgeSet_image] at h2
     have h3 := Set.image_injective.mpr Subtype.val_injective h2
     exact Subtype.ext (Subtype.ext (SetLike.coe_injective h3))
   · obtain ⟨T, hle, htree⟩ := T
-    let S : Finset G.edgeSet := Finset.univ.filter fun x => (x : Sym2 V) ∈ T.edgeSet
-    have himage : Subtype.val '' (S : Set G.edgeSet) = T.edgeSet := by
-      ext x
-      simp only [S, Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_image,
-        Set.mem_ofPred_eq]
-      constructor
-      · rintro ⟨y, hy, rfl⟩
-        exact hy
-      · intro hx
-        exact ⟨⟨x, edgeSet_subset_edgeSet.2 hle hx⟩, hx, rfl⟩
+    let S : Finset G.edgeSet := (Subtype.val ⁻¹' T.edgeSet).toFinset
+    have hT : fromEdgeSet (Subtype.val '' (S : Set G.edgeSet)) = T := by
+      rw [← edgeSet_inj, edgeSet_fromEdgeSet_image, Set.coe_toFinset, Subtype.image_preimage_coe,
+        Set.inter_eq_right.2 (edgeSet_subset_edgeSet.2 hle)]
     have hScard : S.card = m := by
       have := (isTree_iff_connected_and_card.1 htree).2
-      rw [Nat.card_coe_set_eq, ← himage, Set.ncard_image_of_injective _ Subtype.val_injective,
-        Set.ncard_coe_finset, Nat.card_eq_fintype_card, hm] at this
+      rw [← hT, edgeSet_fromEdgeSet_image, Nat.card_coe_set_eq,
+        Set.ncard_image_of_injective _ Subtype.val_injective, Set.ncard_coe_finset,
+        Nat.card_eq_fintype_card, hm] at this
       omega
-    have hT : fromEdgeSet (Subtype.val '' (S : Set G.edgeSet)) = T := by
-      rw [← edgeSet_inj, edgeSet_fromEdgeSet_image]
-      exact himage
-    refine ⟨⟨⟨S, hScard⟩, ?_⟩, ?_⟩
-    · change (fromEdgeSet (Subtype.val '' (S : Set G.edgeSet))).Connected
-      rw [hT]
-      exact htree.connected
-    · exact Subtype.ext hT
+    refine ⟨⟨⟨S, hScard⟩, ?_⟩, Subtype.ext hT⟩
+    change (fromEdgeSet (Subtype.val '' (S : Set G.edgeSet))).Connected
+    rw [hT]
+    exact htree.connected
 
 /-- **The weighted matrix-tree theorem** [Kirchhoff1847]. For edge weights `w : Sym2 V → R` in a
 commutative ring and every vertex `r` of a finite simple graph `G`, the determinant of the reduced
@@ -303,7 +281,7 @@ theorem det_laplacian_weightedAdjMatrix_submatrix_eq_finsum_isTree {R : Type*} [
   have hcardV : Fintype.card V = m + 1 := by
     rw [← Fintype.card_congr (Equiv.optionSubtypeNe r), Fintype.card_option]
   set N : Matrix {v // v ≠ r} G.edgeSet R :=
-    (G.orientedIncMatrix.map (Int.cast : ℤ → R)).submatrix Subtype.val id with hN
+    ((orientedIncMatrix G).map (Int.cast : ℤ → R)).submatrix Subtype.val id with hN
   have hfac : (G.weightedAdjMatrix w).laplacian.submatrix (Subtype.val : {v // v ≠ r} → V)
       Subtype.val = (N * diagonal fun x : G.edgeSet => w x) * Nᵀ := by
     rw [← orientedIncMatrix_map_mul_diagonal_mul_transpose,
@@ -323,21 +301,15 @@ theorem det_laplacian_weightedAdjMatrix_submatrix_eq_finsum_isTree {R : Type*} [
       ext i k
       simp only [submatrix_apply, mul_diagonal, id]
     have hcast : (N.submatrix id g).det =
-        ((G.orientedIncMatrix.submatrix Subtype.val g).det : R) := by
-      rw [show N.submatrix id g = (G.orientedIncMatrix.submatrix Subtype.val g).map
-          (Int.castRingHom R) from rfl, ← RingHom.mapMatrix_apply, ← RingHom.map_det, eq_intCast]
+        (((orientedIncMatrix G).submatrix Subtype.val g).det : R) :=
+      (Int.cast_det _).symm
     have hinj : Function.Injective fun k => ((g k : G.edgeSet) : Sym2 V) :=
       Subtype.val_injective.comp ((ofFinEmbEquiv.symm s).injective.comp e.injective)
     have hr : Set.range (fun k => ((g k : G.edgeSet) : Sym2 V)) =
         Subtype.val '' (s : Set G.edgeSet) := by
-      ext x
-      simp only [g, Set.mem_range, Function.comp_apply, Set.mem_image]
-      constructor
-      · rintro ⟨k, rfl⟩
-        exact ⟨_, (mem_range_ofFinEmbEquiv_symm_iff_mem s _).1 ⟨e k, rfl⟩, rfl⟩
-      · rintro ⟨y, hy, rfl⟩
-        obtain ⟨j, hj⟩ := (mem_range_ofFinEmbEquiv_symm_iff_mem s y).2 hy
-        exact ⟨e.symm j, by simp [hj]⟩
+      rw [show (fun k => ((g k : G.edgeSet) : Sym2 V)) = Subtype.val ∘ ofFinEmbEquiv.symm s ∘ e
+        from rfl, Set.range_comp, EquivLike.range_comp]
+      exact congrArg _ (Set.ext (mem_range_ofFinEmbEquiv_symm_iff_mem s))
     rw [← transpose_submatrix, det_transpose, hdiag, det_mul, det_diagonal, hcast,
       mul_right_comm, ← sq, ← Int.cast_pow, det_orientedIncMatrix_submatrix_sq]
     simp only [hr]
@@ -398,8 +370,8 @@ theorem natCard_isTree_eq_card_pow [Nonempty V] :
   classical
   obtain ⟨r⟩ := ‹Nonempty V›
   set n := Fintype.card V with hn
-  have hn0 : 0 < n := Fintype.card_pos
-  have hn' : (n : ℚ) ≠ 0 := by exact_mod_cast hn0.ne'
+  have hn0 : 1 ≤ n := Fintype.card_pos
+  have hn' : (n : ℚ) ≠ 0 := by positivity
   have hm : Fintype.card {v // v ≠ r} = n - 1 := by
     rw [Fintype.card_subtype_compl, Fintype.card_subtype_eq]
   have hcard : Nat.card {T : SimpleGraph V // T.IsTree} =
@@ -413,27 +385,17 @@ theorem natCard_isTree_eq_card_pow [Nonempty V] :
       Subtype.val = (n : ℚ) • (1 + replicateCol Unit (-(n : ℚ)⁻¹ • u) * replicateRow Unit u) := by
     rw [← vecMulVec_eq]
     ext i j
-    by_cases hij : i = j
-    · subst hij
-      have hn1 : 1 ≤ n := hn0
-      simp only [ne_eq, lapMatrix, degMatrix, ← completeGraph_eq_top, complete_graph_degree,
-        adjMatrix_top, submatrix_apply, Matrix.sub_apply, diagonal_apply_eq, of_apply,
-        ↓reduceIte, sub_zero, neg_smul, neg_vecMulVec, smul_vecMulVec, Matrix.smul_apply,
-        Matrix.add_apply, one_apply_eq, Matrix.neg_apply, vecMulVec_apply, mul_one, smul_eq_mul,
-        u]
-      rw [← hn, Nat.cast_sub hn1]
-      field_simp
-      ring
-    · have hij' : (i : V) ≠ j := fun h => hij (Subtype.ext h)
-      simp [lapMatrix, degMatrix, u, vecMulVec_apply, hn', hij, hij']
+    rcases eq_or_ne i j with rfl | hij
+    · simp [lapMatrix, degMatrix, ← completeGraph_eq_top, u, vecMulVec_apply, ← hn,
+        Nat.cast_sub hn0, mul_add, hn', sub_eq_add_neg]
+    · simp [lapMatrix, degMatrix, u, vecMulVec_apply, hn', hij, Subtype.coe_ne_coe.2 hij]
   rw [hsub, det_smul, det_one_add_replicateCol_mul_replicateRow, hm]
   simp only [u, dotProduct, Pi.smul_apply, smul_eq_mul, mul_one, Finset.sum_const,
     Finset.card_univ, hm, nsmul_eq_mul]
   rcases Nat.lt_or_ge n 2 with h2 | h2
-  · have h1 : n = 1 := by omega
-    rw [h1]
+  · rw [show n = 1 by omega]
     norm_num
-  · obtain ⟨k, hk⟩ : ∃ k, n = k + 2 := ⟨n - 2, by omega⟩
+  · obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le' h2
     rw [hk]
     push_cast
     field_simp

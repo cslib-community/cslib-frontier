@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid.PolyTime
 public import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native runtime of the encrypted-link reduction
@@ -42,12 +40,12 @@ namespace Cslib.Crypto.Homomorphic.Scheme
 open Probability Turing.MultiTapeTM
 
 variable {E : Scheme}
-  (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
-  (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+  (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
+  (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   {test : ℕ → (List (List Bool) × List (List (List Bool))) → ProbComp Bool}
   (htest : IsPPTOn
-    (encPair encUnary (encPair (encList encBits) (encList (encList encBits)))) encBool
+    (encProd encUnary (encProd (encList encBits) (encList (encList encBits)))) encBool
     (fun p => test p.1 p.2))
   {α : Type} {input : α ↪ List Bool}
 
@@ -61,31 +59,10 @@ theorem isPPTOn_chooseLinkAt {n beforeCount afterCount bitIndex : α → ℕ}
     (hafter : ComputableInPolyTime afterCount input encUnary)
     (hindex : ComputableInPolyTime bitIndex input encUnary)
     (hpk : ComputableInPolyTime challengePk input encBits) :
-    IsPPTOn input (encPair (encPair encBool encBool) encBits)
+    IsPPTOn input (encProd (encProd encBool encBool) encBits)
       (fun a => E.chooseLinkAt (n a) (beforeCount a) (afterCount a) (bitIndex a)
         (challengePk a)) := by
-  have hkey := hkeyGen.preprocess hn
-  have hfront := hkey.replicate hbefore
-  have hback := hkey.replicate hafter
-  unfold chooseLinkAt
-  apply hfront.bind_with
-  apply (hkey.preprocess (ComputableInPolyTime.fst _ _)).bind_with
-  apply (hback.preprocess (ComputableInPolyTime.fst _ _).fst').bind_with
-  have hstate : ComputableInPolyTime
-      (fun p : ((α × List (List Bool × List Bool)) × (List Bool × List Bool)) ×
-        List (List Bool × List Bool) =>
-        (true, p.1.1.2, p.1.2, challengePk p.1.1.1, p.2, bitIndex p.1.1.1))
-      (encPair (encPair (encPair input (encList (encPair encBits encBits)))
-        (encPair encBits encBits)) (encList (encPair encBits encBits))) encLinkState := by
-    unfold encLinkState
-    fun_prop
-  apply IsPPTOn.ite
-  · polytime
-  · apply ComputableInPolyTime.isPPTOn
-    apply ComputableInPolyTime.prod
-    · fun_prop
-    · exact hstate.of_enc_eq fun _ => rfl
-  · ppt
+  realize_ppt [chooseLinkAt, activeLinkState]
 
 include hencrypt htest in
 /-- The guessing stage is native strict PPT on every saved string, including malformed ones. -/
@@ -96,45 +73,7 @@ theorem isPPTOn_guessLink {n : α → ℕ} {state challengeCiphertext : α → L
     (hchallenge : ComputableInPolyTime challengeCiphertext input encBits) :
     IsPPTOn input encBool
       (fun a => E.guessLink test (n a) (state a) (challengeCiphertext a)) := by
-  have hcontext := linkStateDecoder.computableInPolyTime.comp hstate
-  dsimp only [encLinkState] at hcontext
-  have hbefore := hcontext.snd'.fst'
-  have hpredecessor := hcontext.snd'.snd'.fst'
-  have hpk := hcontext.snd'.snd'.snd'.fst'
-  have hafter := hcontext.snd'.snd'.snd'.snd'.fst'
-  have hindex := hcontext.snd'.snd'.snd'.snd'.snd'
-  have htarget := hpk.prod ((ComputableInPolyTime.bitsReplicate false).comp
-    (ComputableInPolyTime.length_bits.comp hpredecessor.snd'))
-  have hlinks := isPPTOn_spliceEncryptedKeyLink hencrypt hn hbefore
-    hpredecessor htarget hafter hindex hchallenge
-  have hpublic : ComputableInPolyTime
-      (fun a => ((linkStateDecoder.decode (state a)).2.1 ++
-        (linkStateDecoder.decode (state a)).2.2.1 ::
-        ((linkStateDecoder.decode (state a)).2.2.2.1,
-          List.replicate (linkStateDecoder.decode (state a)).2.2.1.2.length false) ::
-        (linkStateDecoder.decode (state a)).2.2.2.2.1).map Prod.fst)
-      input (encList encBits) := by
-    have hlist : ComputableInPolyTime
-        (fun a => (linkStateDecoder.decode (state a)).2.1 ++
-          (linkStateDecoder.decode (state a)).2.2.1 ::
-          ((linkStateDecoder.decode (state a)).2.2.2.1,
-            List.replicate (linkStateDecoder.decode (state a)).2.2.1.2.length false) ::
-          (linkStateDecoder.decode (state a)).2.2.2.2.1)
-        input (encList (encPair encBits encBits)) :=
-      (ComputableInPolyTime.listAppend (encPair encBits encBits)).comp
-        (hbefore.prod (ComputableInPolyTime.cons' hpredecessor
-          (ComputableInPolyTime.cons' htarget hafter)))
-    exact (ComputableInPolyTime.map
-      (ComputableInPolyTime.fst encBits encBits)).comp hlist
-  unfold guessLink
-  have hcond := hcontext.fst'
-  apply IsPPTOn.cond hcond
-  · apply hlinks.bind_with
-    exact htest.preprocess
-      ((hn.comp (ComputableInPolyTime.fst _ _)).prod
-        ((hpublic.comp (ComputableInPolyTime.fst _ _)).prod
-          (ComputableInPolyTime.snd _ _)))
-  · ppt
+  realize_ppt [guessLink]
 
 include hkeyGen hencrypt htest
 
@@ -144,28 +83,13 @@ theorem isPPT_linkAdversaryAt {beforeCount afterCount bitIndex : ℕ → ℕ}
     (hafter : ComputableInPolyTime afterCount encUnary encUnary)
     (hindex : ComputableInPolyTime bitIndex encUnary encUnary) :
     (E.linkAdversaryAt beforeCount afterCount bitIndex test).IsPPT := by
-  constructor
-  · change IsPPTOn (encPair encUnary encBits) (encPair (encPair encBool encBool) encBits)
-      (fun p => E.chooseLinkAt p.1 (beforeCount p.1) (afterCount p.1) (bitIndex p.1) p.2)
-    apply isPPTOn_chooseLinkAt hkeyGen <;> fun_prop
-  · exact isPPTOn_guessLink hencrypt htest (by fun_prop) (by fun_prop) (by fun_prop)
+  constructor <;> realize_ppt [linkAdversaryAt]
 
 /-- Uniform dyadic link and bit selection remains strict PPT, including rejected padding. -/
 theorem isPPT_linkAdversary {depth capacity : ℕ → ℕ}
     (hdepth : ComputableInPolyTime depth encUnary encUnary)
     (hcapacity : ComputableInPolyTime capacity encUnary encUnary) :
     (E.linkAdversary depth capacity test).IsPPT := by
-  constructor
-  · change IsPPTOn (encPair encUnary encBits) (encPair (encPair encBool encBool) encBits)
-      (fun p => (E.linkAdversary depth capacity test).choose p.1 p.2)
-    have hchoose : IsPPTOn
-        (encPair (encPair (encPair encUnary encBits) encUnary) encUnary)
-        (encPair (encPair encBool encBool) encBits)
-        (fun p : ((ℕ × List Bool) × ℕ) × ℕ => E.chooseLinkAt p.1.1.1
-          (depth p.1.1.1 - p.1.2 - 1) p.1.2 p.2 p.1.1.2) := by
-      apply isPPTOn_chooseLinkAt hkeyGen <;> fun_prop
-    dsimp only [linkAdversary]
-    ppt
-  · exact isPPTOn_guessLink hencrypt htest (by fun_prop) (by fun_prop) (by fun_prop)
+  constructor <;> realize_ppt [linkAdversary]
 
 end Cslib.Crypto.Homomorphic.Scheme

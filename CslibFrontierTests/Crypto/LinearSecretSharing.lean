@@ -1,35 +1,30 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear
-public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Privacy
-public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Privacy
+import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fin.VecNotation
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.LinearComposition
+import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical
 
 /-!
-# Monotone Span Programs and Linear Secret Sharing: Checked Instances
+# Linear, Composed, and Hierarchical Secret Sharing Tests
 
-An ordinary `module` client of `CslibFrontier.Computability.Circuit.SpanProgram.Basic` and
-`CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linear` ([BonehShoup2023], Section
-22.5.2, pp. 978–982), checking:
-
-* Example 22.3 on `Fin 4` over `ZMod 5` recognizing `AccessStructure.ofSets {{0, 1, 2}, {0, 2, 3}}`,
-  its explicit row-weight witness (`sum_dotProduct_linearShare_eq_secret`), `PerfectlyCorrect`,
-  `ViewIndist`, and additive/scalar linearity.
-* Necessity and boundary probes for every added or weakened hypothesis: `P.Accepts s` for
-  reconstruction and additive reconstruction, `¬ P.Accepts s` and
-  `Q ∈ SourceClass.translationInvariant (LinearKey P)` for privacy, non-uniformity of
-  unauthorized views when `P.matrix` has duplicate rows, `tailDim = 0`,
-  `Party = Fin 0`, and a `ZMod 4` counterexample showing `[Field F]` cannot be relaxed to
-  `[CommRing F]`.
+Consolidated concrete monotone span program, formula composition, and hierarchical
+secret-sharing tests.
 -/
 
-public section
+set_option linter.privateModule false
+
+section
 
 namespace CslibFrontierTests.LinearSecretSharing
 
@@ -50,7 +45,7 @@ def example22_3 : MonotoneSpanProgram (ZMod 5) (Fin 4) where
 
 theorem example22_3_accepts_012 : example22_3.Accepts {0, 1, 2} := by
   rw [MonotoneSpanProgram.accepts_iff_exists_vecMul]
-  let w : (i : ({0, 1, 2} : Finset (Fin 4))) → Fin (example22_3.rowDim i.1) → ZMod 5 :=
+  let w : (i : ({0, 1, 2} : Finset (Fin 4))) → Fin (example22_3.rowDim i.val) → ZMod 5 :=
     fun i => match i with
       | ⟨0, _⟩ => ![1, 0]
       | ⟨1, _⟩ => ![1]
@@ -61,7 +56,7 @@ theorem example22_3_accepts_012 : example22_3.Accepts {0, 1, 2} := by
 
 theorem example22_3_accepts_023 : example22_3.Accepts {0, 2, 3} := by
   rw [MonotoneSpanProgram.accepts_iff_exists_vecMul]
-  let w : (i : ({0, 2, 3} : Finset (Fin 4))) → Fin (example22_3.rowDim i.1) → ZMod 5 :=
+  let w : (i : ({0, 2, 3} : Finset (Fin 4))) → Fin (example22_3.rowDim i.val) → ZMod 5 :=
     fun i => match i with
       | ⟨0, _⟩ => ![0, 1]
       | ⟨2, _⟩ => ![0, 1]
@@ -132,12 +127,12 @@ example :
 
 /-- Explicit row-weight recombination (`sum_dotProduct_linearShare_eq_secret`) on `{0, 1, 2}`. -/
 example (k : LinearKey example22_3) (secret : ZMod 5) :
-    let w : (i : ({0, 1, 2} : Finset (Fin 4))) → Fin (example22_3.rowDim i.1) → ZMod 5 :=
+    let w : (i : ({0, 1, 2} : Finset (Fin 4))) → Fin (example22_3.rowDim i.val) → ZMod 5 :=
       fun i => match i with
         | ⟨0, _⟩ => ![1, 0]
         | ⟨1, _⟩ => ![1]
         | ⟨2, _⟩ => ![1, 0]
-    ∑ i : ({0, 1, 2} : Finset (Fin 4)), dotProduct (w i) (linearShare example22_3 k secret i.1) =
+    ∑ i : ({0, 1, 2} : Finset (Fin 4)), dotProduct (w i) (linearShare example22_3 k secret i.val) =
       secret := by
   refine sum_dotProduct_linearShare_eq_secret example22_3 k secret _ ?_
   ext j
@@ -149,7 +144,8 @@ example (k₁ k₂ : LinearKey example22_3) (secret₁ secret₂ c : ZMod 5) :
     example22_3Scheme.reconstruct {0, 1, 2}
         (example22_3Scheme.view {0, 1, 2} k₁ secret₁) = secret₁ ∧
       linearReconstruct example22_3 {0, 2, 3}
-        (fun i => linearShare example22_3 k₁ secret₁ i.1 + linearShare example22_3 k₂ secret₂ i.1) =
+        (fun i => linearShare example22_3 k₁ secret₁ i.val +
+            linearShare example22_3 k₂ secret₂ i.val) =
         secret₁ + secret₂ ∧
       linearShare example22_3 (c • k₁) (c * secret₁) 0 =
         c • linearShare example22_3 k₁ secret₁ 0 :=
@@ -160,7 +156,7 @@ example (k₁ k₂ : LinearKey example22_3) (secret₁ secret₂ c : ZMod 5) :
 /-- Probe 1 (`hs : P.Accepts s` in `linearReconstruct_linearShare`): on unauthorized `{0, 2}`,
 `linearReconstruct` outputs `0 ≠ 1`. -/
 example (k : LinearKey example22_3) :
-    linearReconstruct example22_3 {0, 2} (fun i => linearShare example22_3 k 1 i.1) ≠ 1 := by
+    linearReconstruct example22_3 {0, 2} (fun i => linearShare example22_3 k 1 i.val) ≠ 1 := by
   classical
   simp [linearReconstruct, example22_3_not_accepts_02]
 
@@ -168,7 +164,7 @@ example (k : LinearKey example22_3) :
 reconstructing the sum of sharings of `1` and `2` outputs `0 ≠ 3`. -/
 example (k₁ k₂ : LinearKey example22_3) :
     linearReconstruct example22_3 {0, 2}
-      (fun i => linearShare example22_3 k₁ 1 i.1 + linearShare example22_3 k₂ 2 i.1) ≠ 3 := by
+      (fun i => linearShare example22_3 k₁ 1 i.val + linearShare example22_3 k₂ 2 i.val) ≠ 3 := by
   classical
   simp only [linearReconstruct, example22_3_not_accepts_02, ↓reduceDIte, ne_eq]
   decide
@@ -188,7 +184,7 @@ example :
     rw [AccessScheme.viewDist, AccessStructure.viewDistOf, PMF.map_comp]
     have hconst :
         (example22_3Scheme.reconstruct {0, 1, 2} ∘ fun k (i : ({0, 1, 2} : Finset (Fin 4))) =>
-            example22_3Scheme.share k m i.1) =
+            example22_3Scheme.share k m i.val) =
           Function.const (LinearKey example22_3) m := by
       funext k
       exact example22_3Scheme.correct k m {0, 1, 2} example22_3_accepts_012
@@ -220,16 +216,16 @@ example :
         (linearShare probe4Program) {0} 1 := by
   intro h
   have hne :
-      (fun i : ({0} : Finset (Fin 1)) => linearShare probe4Program 0 0 i.1) ≠
-        fun i : ({0} : Finset (Fin 1)) => linearShare probe4Program 0 1 i.1 := by
+      (fun i : ({0} : Finset (Fin 1)) => linearShare probe4Program 0 0 i.val) ≠
+        fun i : ({0} : Finset (Fin 1)) => linearShare probe4Program 0 1 i.val := by
     intro heq
     have hval := congrFun (congrFun heq ⟨0, by simp⟩) ⟨0, by simp [probe4Program]⟩
     dsimp only [linearShare, probe4Program] at hval
     revert hval
     decide
   have h0 := congrArg
-    (fun p : PMF ((i : ({0} : Finset (Fin 1))) → LinearShare probe4Program i.1) =>
-      p (fun i : ({0} : Finset (Fin 1)) => linearShare probe4Program 0 0 i.1)) h
+    (fun p : PMF ((i : ({0} : Finset (Fin 1))) → LinearShare probe4Program i.val) =>
+      p (fun i : ({0} : Finset (Fin 1)) => linearShare probe4Program 0 0 i.val)) h
   simp only [AccessStructure.viewDistOf, PMF.pure_map, PMF.pure_apply, hne] at h0
   norm_num at h0
 
@@ -244,10 +240,10 @@ def probe5DupProgram : MonotoneSpanProgram (ZMod 5) (Fin 1) where
 example :
     (linearUniformAccessScheme probe5DupProgram).viewDist
         (uniformOfFintype (LinearKey probe5DupProgram)) {0} 0 ≠
-      uniformOfFintype ((i : ({0} : Finset (Fin 1))) → LinearShare probe5DupProgram i.1) := by
+      uniformOfFintype ((i : ({0} : Finset (Fin 1))) → LinearShare probe5DupProgram i.val) := by
   intro h
-  let bad : (i : ({0} : Finset (Fin 1))) → LinearShare probe5DupProgram i.1 :=
-    fun _ r => (r.1 : ZMod 5)
+  let bad : (i : ({0} : Finset (Fin 1))) → LinearShare probe5DupProgram i.val :=
+    fun _ r => (r.val : ZMod 5)
   have h0 := congrArg (fun p : PMF _ => p bad) h
   have hLHS :
       (linearUniformAccessScheme probe5DupProgram).viewDist
@@ -255,7 +251,7 @@ example :
     simp only [AccessScheme.viewDist, AccessStructure.viewDistOf, linearUniformAccessScheme,
       AccessScheme.monoSources, linearAccessScheme, PMF.map_apply, tsum_eq_zero_iff]
     intro r
-    by_cases hbad : (fun i : ({0} : Finset (Fin 1)) => linearShare probe5DupProgram r 0 i.1) = bad
+    by_cases hbad : (fun i : ({0} : Finset (Fin 1)) => linearShare probe5DupProgram r 0 i.val) = bad
     · have h0' := congrFun (congrFun hbad ⟨0, by simp⟩) ⟨0, by simp [probe5DupProgram]⟩
       have h1' := congrFun (congrFun hbad ⟨0, by simp⟩) ⟨1, by simp [probe5DupProgram]⟩
       simp only [linearShare, probe5DupProgram, bad, Matrix.cons_val_zero] at h0' h1'
@@ -272,7 +268,7 @@ example :
       exact absurd h01 (by decide)
     · simp [Ne.symm hbad]
   have hRHS :
-      (uniformOfFintype ((i : ({0} : Finset (Fin 1))) → LinearShare probe5DupProgram i.1))
+      (uniformOfFintype ((i : ({0} : Finset (Fin 1))) → LinearShare probe5DupProgram i.val))
         bad ≠ 0 := by
     simp [uniformOfFintype_apply]
   exact hRHS (h0.symm.trans hLHS)
@@ -322,3 +318,253 @@ example :
     decide
 
 end CslibFrontierTests.LinearSecretSharing
+
+end
+
+section
+
+namespace CslibFrontierTests.Crypto.LinearComposition
+
+open Cslib.Circuits
+open Cslib.Circuits.Boolean
+open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Probability.PMF
+
+local instance : Fact (Nat.Prime 2) := ⟨by decide⟩
+local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
+
+/- ### AND-composition block marginals vs joint `{0, 1}` recovery over `ZMod 5` -/
+
+private abbrev leftPartyMSP : MonotoneSpanProgram (ZMod 5) (Fin 2) :=
+  MonotoneSpanProgram.singleton (ZMod 5) 0
+
+private abbrev rightPartyMSP : MonotoneSpanProgram (ZMod 5) (Fin 2) :=
+  MonotoneSpanProgram.singleton (ZMod 5) 1
+
+private theorem andPair_marginals_secret_indep :
+    ((linearUniformAccessScheme (leftPartyMSP.and rightPartyMSP)).viewDist
+        (uniformOfFintype _) {0, 1} 0).map
+        (fun v (i : ({0, 1} : Finset (Fin 2))) r₁ =>
+          v i (Fin.castAdd (rightPartyMSP.rowDim i.val) r₁)) =
+      ((linearUniformAccessScheme (leftPartyMSP.and rightPartyMSP)).viewDist
+        (uniformOfFintype _) {0, 1} 4).map
+        (fun v (i : ({0, 1} : Finset (Fin 2))) r₁ =>
+          v i (Fin.castAdd (rightPartyMSP.rowDim i.val) r₁)) ∧
+    ((linearUniformAccessScheme (leftPartyMSP.and rightPartyMSP)).viewDist
+        (uniformOfFintype _) {0, 1} 0).map
+        (fun v (i : ({0, 1} : Finset (Fin 2))) r₂ =>
+          v i (Fin.natAdd (leftPartyMSP.rowDim i.val) r₂)) =
+      ((linearUniformAccessScheme (leftPartyMSP.and rightPartyMSP)).viewDist
+        (uniformOfFintype _) {0, 1} 4).map
+        (fun v (i : ({0, 1} : Finset (Fin 2))) r₂ =>
+          v i (Fin.natAdd (leftPartyMSP.rowDim i.val) r₂)) := by
+  refine ⟨?_, ?_⟩
+  · rw [viewDist_linearUniform_and_fst leftPartyMSP rightPartyMSP {0, 1} 0,
+      viewDist_linearUniform_and_fst leftPartyMSP rightPartyMSP {0, 1} 4]
+  · rw [viewDist_linearUniform_and_snd leftPartyMSP rightPartyMSP {0, 1} 0,
+      viewDist_linearUniform_and_snd leftPartyMSP rightPartyMSP {0, 1} 4]
+
+private theorem andPair_viewDist_01_ne :
+    (linearUniformAccessScheme (leftPartyMSP.and rightPartyMSP)).viewDist
+        (uniformOfFintype _) {0, 1} 0 ≠
+      (linearUniformAccessScheme (leftPartyMSP.and rightPartyMSP)).viewDist
+        (uniformOfFintype _) {0, 1} 4 := by
+  let w := MonotoneSpanProgram.recombWeightsAnd leftPartyMSP rightPartyMSP
+    (MonotoneSpanProgram.recombWeightsSingleton (ZMod 5) 0 {0, 1})
+    (MonotoneSpanProgram.recombWeightsSingleton (ZMod 5) 1 {0, 1})
+  have hw :
+      ∑ i : ({0, 1} : Finset (Fin 2)),
+          Matrix.vecMul (w i) ((leftPartyMSP.and rightPartyMSP).matrix i.val) =
+        (leftPartyMSP.and rightPartyMSP).target :=
+    MonotoneSpanProgram.sum_vecMul_recombWeightsAnd leftPartyMSP rightPartyMSP _ _
+      (MonotoneSpanProgram.sum_vecMul_recombWeightsSingleton 0 (by decide))
+      (MonotoneSpanProgram.sum_vecMul_recombWeightsSingleton 1 (by decide))
+  let comb : ((i : ({0, 1} : Finset (Fin 2))) →
+      LinearShare (leftPartyMSP.and rightPartyMSP) i.val) → ZMod 5 :=
+    fun v => ∑ i : ({0, 1} : Finset (Fin 2)), dotProduct (w i) (v i)
+  have heval (m : ZMod 5) :
+      ((linearUniformAccessScheme (leftPartyMSP.and rightPartyMSP)).viewDist
+          (uniformOfFintype _) {0, 1} m).map comb = PMF.pure m := by
+    rw [AccessScheme.viewDist, AccessStructure.viewDistOf, PMF.map_comp, map_eq_pure_iff]
+    intro k _
+    exact sum_dotProduct_linearShare_eq_secret (leftPartyMSP.and rightPartyMSP) k m w hw
+  exact ne_of_map_eq_pure (heval 0) (heval 4) (by decide)
+
+/- ### Non-read-once formula `(x₀ ∧ x₁) ∨ (x₀ ∧ x₂)` over `ZMod 2` -/
+
+private def sharedPartyFormula : PosFormula 3 :=
+  .or (.and (.var 0) (.var 1)) (.and (.var 0) (.var 2))
+
+private theorem sharedParty_authorized_02 :
+    sharedPartyFormula.accessStructure.authorized {0, 2} := by
+  rw [PosFormula.authorized_accessStructure_iff]
+  decide
+
+private theorem sharedParty_reconstruct_concrete :
+    let v : (i : ({0, 2} : Finset (Fin 3))) →
+        LinearShare (posFormulaMSP (ZMod 2) sharedPartyFormula) i.val :=
+      fun i => match i with
+        | ⟨0, _⟩ => ![0, 1]
+        | ⟨2, _⟩ => ![0]
+    sharedPartyFormula.reconstruct (ZMod 2) {0, 2} v =
+        BenalohLeichter.reconstruct sharedPartyFormula {0, 2}
+          (fun i => (posFormulaPartyShareEquiv (ZMod 2) sharedPartyFormula i.val).symm (v i)) ∧
+      sharedPartyFormula.reconstruct (ZMod 2) {0, 2} v = 1 := by
+  intro v
+  refine ⟨reconstruct_posFormulaMSP_eq_benalohLeichter (ZMod 2) sharedPartyFormula
+    sharedParty_authorized_02 v, ?_⟩
+  decide
+
+private theorem and_unauthorized_reconstruct_ne_benalohLeichter :
+    let φ : PosFormula 2 := .and (.var 0) (.var 1)
+    let v : (i : ({0} : Finset (Fin 2))) → LinearShare (posFormulaMSP (ZMod 2) φ) i.val :=
+      fun i => match i with
+        | ⟨0, _⟩ => ![1]
+    ¬ φ.accessStructure.authorized {0} ∧
+      φ.reconstruct (ZMod 2) {0} v = 1 ∧
+      BenalohLeichter.reconstruct φ {0}
+        (fun i => (posFormulaPartyShareEquiv (ZMod 2) φ i.val).symm (v i)) = 0 := by
+  intro φ v
+  refine ⟨?_, ?_, ?_⟩
+  · rw [PosFormula.authorized_accessStructure_iff]
+    decide
+  · decide
+  · simp only [φ, BenalohLeichter.reconstruct, BenalohLeichter.reconstruct?]
+    decide
+
+end CslibFrontierTests.Crypto.LinearComposition
+
+end
+
+section
+
+namespace CslibFrontierTests.Crypto.HierarchicalSecretSharing
+
+open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.Protocols.SecretSharing.Hierarchical
+open Cslib.Probability
+open scoped Matrix
+
+local instance instFactPrime7 : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+/-- Five-party evaluation points over `ZMod 7`: two level-0 parties (`0, 1`) and three level-1
+parties (`2, 3, 4`). -/
+def pt7 : Fin 5 → ZMod 7 := ![1, 3, 4, 5, 6]
+
+/-- Five-party hierarchy levels: parties `0, 1` at level `0`, parties `2, 3, 4` at level `1`. -/
+def lvl5 : Fin 5 → ℕ := ![0, 0, 1, 1, 1]
+
+/-- Sample quadratic coefficient vector `[4, 2, 5]` (secret `4`) over `ZMod 7`. -/
+def coeff7 : Fin 3 → ZMod 7 := ![4, 2, 5]
+
+/-- Embedding selecting 2 level-0 parties `{0, 1}` and 1 level-1 party `{2}` (`det ≠ 0`). -/
+def idx21 : Fin 3 ↪ Fin 5 :=
+  ⟨![0, 1, 2], by decide⟩
+
+/-- Embedding selecting 1 level-0 party `{0}` and 2 level-1 parties `{2, 3}`. -/
+def idx12 : Fin 3 ↪ Fin 5 :=
+  ⟨![0, 2, 3], by decide⟩
+
+/-- Embedding selecting 3 level-1 parties `{2, 3, 4}` (violates Pólya at `r = 0`). -/
+def idx03 : Fin 3 ↪ Fin 5 :=
+  ⟨![2, 3, 4], by decide⟩
+
+/-- Executable checks over `ZMod 7` and `ZMod 2`: `PolyaSatisfied`, Birkhoff determinants (`(1, 2)`
+at coincident points over `ZMod 2`, `(2, 3)` non-collapse vs `(1, 3)` collapse over `ZMod 2`,
+`(2, 3)` and `(1, 3)` over `ZMod 7`, midpoint singularity `x₀ = 1, x₁ = 3, x₂ = 2` mod `7`), and
+direct share evaluation. -/
+theorem birkhoff_executable_witnesses :
+    PolyaSatisfied 3 lvl5 {0, 1, 2} ∧
+    PolyaSatisfied 3 lvl5 {0, 2, 3} ∧
+    ¬ PolyaSatisfied 3 lvl5 {2, 3, 4} ∧
+    ¬ PolyaSatisfied 3 ![0, 2, 2] ({0, 1, 2} : Finset (Fin 3)) ∧
+    (birkhoffMatrix 2 (![0, 0] : Fin 2 → ZMod 2) ![0, 1]).det = 1 ∧
+    (birkhoffMatrix 3 (![0, 1, 0] : Fin 3 → ZMod 2) ![0, 0, 1]).det = 1 ∧
+    (birkhoffMatrix 3 (![0, 0, 1] : Fin 3 → ZMod 2) ![0, 1, 1]).det = 0 ∧
+    (birkhoffMatrix 3 (pt7 ∘ idx21) (lvl5 ∘ idx21)).det = 1 ∧
+    (birkhoffMatrix 3 (pt7 ∘ idx12) (lvl5 ∘ idx12)).det = 2 ∧
+    (birkhoffMatrix 3 (pt7 ∘ idx03) (lvl5 ∘ idx03)).det = 0 ∧
+    (birkhoffMatrix 3 (![1, 3, 2] : Fin 3 → ZMod 7) ![0, 0, 1]).det = 0 ∧
+    (birkhoffMatrix 3 (pt7 ∘ idx21) (lvl5 ∘ idx21) *ᵥ coeff7) = ![4, 6, 0] := by
+  decide
+
+/-- Full `MonotoneSpanProgram` / `AccessScheme` reconstruction, exact `PMF` secret-independence,
+and zero mutual information over `ZMod 7`: `(2, 3)` and `(1, 3)` coalitions are accepted and
+reconstruct `secret = 4`, while the all-level-1 coalition `{2, 3, 4}` (size `3 = k`) is rejected
+with identical views for secrets `4` and `6` and `mutualInfo = 0`. -/
+theorem birkhoff_zmod7_reconstruct_and_privacy :
+    (birkhoffMSP 2 pt7 lvl5).Accepts (Finset.univ.image idx21) ∧
+    (birkhoffMSP 2 pt7 lvl5).Accepts (Finset.univ.image idx12) ∧
+    linearReconstruct (birkhoffMSP 2 pt7 lvl5) (Finset.univ.image idx21)
+      (fun i => linearShare (birkhoffMSP 2 pt7 lvl5) ![2, 5] 4 i.val) = 4 ∧
+    linearReconstruct (birkhoffMSP 2 pt7 lvl5) (Finset.univ.image idx12)
+      (fun i => linearShare (birkhoffMSP 2 pt7 lvl5) ![2, 5] 4 i.val) = 4 ∧
+    ((birkhoffMatrix 3 (pt7 ∘ idx21) (lvl5 ∘ idx21))⁻¹ *ᵥ
+      fun i => birkhoffShare
+        ((Polynomial.degreeLTEquiv (ZMod 7) 3).symm coeff7 : Polynomial (ZMod 7))
+        (pt7 (idx21 i)) (lvl5 (idx21 i))) 0 = 4 ∧
+    ¬ (birkhoffMSP 2 pt7 lvl5).Accepts ({2, 3, 4} : Finset (Fin 5)) ∧
+    AccessStructure.viewDistOf (PMF.uniformOfFintype (Fin 2 → ZMod 7))
+      (linearShare (birkhoffMSP 2 pt7 lvl5)) ({2, 3, 4} : Finset (Fin 5)) 4 =
+    AccessStructure.viewDistOf (PMF.uniformOfFintype (Fin 2 → ZMod 7))
+      (linearShare (birkhoffMSP 2 pt7 lvl5)) ({2, 3, 4} : Finset (Fin 5)) 6 ∧
+    PMF.mutualInfo (jointSecretView (PMF.uniformOfFintype (Fin 2 → ZMod 7))
+      (linearUniformAccessScheme (birkhoffMSP 2 pt7 lvl5)).share ({2, 3, 4} : Finset (Fin 5))
+      (PMF.uniformOfFintype (ZMod 7))) = 0 := by
+  have hacc21 : (birkhoffMSP 2 pt7 lvl5).Accepts (Finset.univ.image idx21) :=
+    accepts_birkhoffMSP_of_isUnit_det idx21 (isUnit_iff_ne_zero.mpr (by decide))
+  have hacc12 : (birkhoffMSP 2 pt7 lvl5).Accepts (Finset.univ.image idx12) :=
+    accepts_birkhoffMSP_of_isUnit_det idx12 (isUnit_iff_ne_zero.mpr (by decide))
+  have hno0 : ¬ (birkhoffMSP 2 pt7 lvl5).Accepts ({2, 3, 4} : Finset (Fin 5)) :=
+    not_accepts_birkhoffMSP_of_no_level_zero fun i hi => by
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hi
+      rcases hi with rfl | rfl | rfl <;> decide
+  have hdeg :
+      ((Polynomial.degreeLTEquiv (ZMod 7) 3).symm coeff7 : Polynomial (ZMod 7)).degree < (3 : ℕ) :=
+    Polynomial.mem_degreeLT.mp ((Polynomial.degreeLTEquiv (ZMod 7) 3).symm coeff7).property
+  have hrec0 :
+      ((birkhoffMatrix 3 (pt7 ∘ idx21) (lvl5 ∘ idx21))⁻¹ *ᵥ
+        fun i => birkhoffShare
+          ((Polynomial.degreeLTEquiv (ZMod 7) 3).symm coeff7 : Polynomial (ZMod 7))
+          (pt7 (idx21 i)) (lvl5 (idx21 i))) 0 = 4 := by
+    refine (inv_mulVec_birkhoffShare_zero (pt := pt7 ∘ idx21) (level := lvl5 ∘ idx21)
+      (isUnit_iff_ne_zero.mpr (by decide)) hdeg).trans ?_
+    rw [← Polynomial.coeff_zero_eq_eval_zero]
+    change (Polynomial.degreeLTEquiv (ZMod 7) 3
+      ((Polynomial.degreeLTEquiv (ZMod 7) 3).symm coeff7)) 0 = 4
+    rw [(Polynomial.degreeLTEquiv (ZMod 7) 3).apply_symm_apply]
+    decide
+  have hunif : PMF.uniformOfFintype (Fin 2 → ZMod 7) ∈
+      SourceClass.translationInvariant (LinearKey (birkhoffMSP 2 pt7 lvl5)) :=
+    SourceClass.uniformOfFintype_mem_translationInvariant _
+  exact ⟨hacc21, hacc12, linearReconstruct_linearShare _ _ _ hacc21,
+    linearReconstruct_linearShare _ _ _ hacc12, hrec0, hno0,
+    linearView_eq_of_not_accepts _ hunif hno0 4 6,
+    (linearUniformAccessScheme (birkhoffMSP 2 pt7 lvl5)).mutualInfo_view_eq_zero
+      (Set.mem_singleton _) hno0 (PMF.uniformOfFintype (ZMod 7))⟩
+
+/-- Non-field `[CommRing]` `(1, 2)` Birkhoff recovery over `ZMod 6`: `birkhoffMatrix` is
+unimodular (`det = 1`) and `inv_mulVec_birkhoffShare_zero` recovers `secret = 5`. -/
+theorem birkhoff_zmod6_commRing_recovery :
+    (birkhoffMatrix 2 (![2, 5] : Fin 2 → ZMod 6) ![0, 1]).det = 1 ∧
+    ((birkhoffMatrix 2 (![2, 5] : Fin 2 → ZMod 6) ![0, 1])⁻¹ *ᵥ
+      fun i => birkhoffShare
+        ((Polynomial.degreeLTEquiv (ZMod 6) 2).symm ![5, 4] : Polynomial (ZMod 6))
+        ((![2, 5] : Fin 2 → ZMod 6) i) ((![0, 1] : Fin 2 → ℕ) i)) 0 = 5 := by
+  have hdet6 : (birkhoffMatrix 2 (![2, 5] : Fin 2 → ZMod 6) ![0, 1]).det = 1 := by decide
+  have hunit6 : IsUnit (birkhoffMatrix 2 (![2, 5] : Fin 2 → ZMod 6) ![0, 1]).det :=
+    hdet6 ▸ isUnit_one
+  have hdeg6 :
+      ((Polynomial.degreeLTEquiv (ZMod 6) 2).symm ![5, 4] : Polynomial (ZMod 6)).degree <
+        ((2 : ℕ) : WithBot ℕ) :=
+    Polynomial.mem_degreeLT.mp ((Polynomial.degreeLTEquiv (ZMod 6) 2).symm ![5, 4]).property
+  refine ⟨hdet6, (inv_mulVec_birkhoffShare_zero hunit6 hdeg6).trans ?_⟩
+  rw [← Polynomial.coeff_zero_eq_eval_zero]
+  change (Polynomial.degreeLTEquiv (ZMod 6) 2
+    ((Polynomial.degreeLTEquiv (ZMod 6) 2).symm ![5, 4])) 0 = 5
+  rw [(Polynomial.degreeLTEquiv (ZMod 6) 2).apply_symm_apply]
+  decide
+
+end CslibFrontierTests.Crypto.HierarchicalSecretSharing
+
+end

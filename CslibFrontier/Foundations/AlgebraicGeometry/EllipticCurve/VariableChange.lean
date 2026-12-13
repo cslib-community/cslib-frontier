@@ -73,14 +73,11 @@ private lemma variableChange_polynomialY (C : VariableChange F) (W : Weierstrass
       (C.u : F)⁻¹ ^ 3 *
         W.toAffine.polynomialY.evalEval (C.u ^ 2 * x + C.r)
           (C.u ^ 3 * y + C.u ^ 2 * C.s * x + C.t) := by
-  simp only [Affine.evalEval_polynomialY]
-  change 2 * y + (C • W).a₁ * x + (C • W).a₃ =
-    (C.u : F)⁻¹ ^ 3 * (2 * (C.u ^ 3 * y + C.u ^ 2 * C.s * x + C.t) +
-      W.a₁ * (C.u ^ 2 * x + C.r) + W.a₃)
-  simp only [variableChange_a₁, variableChange_a₃, Units.val_inv_eq_inv_val]
   have hu : (C.u : F) ≠ 0 := C.u.ne_zero
-  field_simp
-  ring
+  simp only [Affine.evalEval_polynomialY]
+  dsimp only [WeierstrassCurve.toAffine]
+  simp only [variableChange_a₁, variableChange_a₃, Units.val_inv_eq_inv_val]
+  field_simp; ring
 
 private lemma variableChange_polynomialX (C : VariableChange F) (W : WeierstrassCurve F)
     (x y : F) :
@@ -90,16 +87,11 @@ private lemma variableChange_polynomialX (C : VariableChange F) (W : Weierstrass
             (C.u ^ 3 * y + C.u ^ 2 * C.s * x + C.t) +
           C.s * W.toAffine.polynomialY.evalEval (C.u ^ 2 * x + C.r)
             (C.u ^ 3 * y + C.u ^ 2 * C.s * x + C.t)) := by
-  simp only [Affine.evalEval_polynomialX, Affine.evalEval_polynomialY]
-  change (C • W).a₁ * y - (3 * x ^ 2 + 2 * (C • W).a₂ * x + (C • W).a₄) =
-    (C.u : F)⁻¹ ^ 4 * ((W.a₁ * (C.u ^ 3 * y + C.u ^ 2 * C.s * x + C.t) -
-      (3 * (C.u ^ 2 * x + C.r) ^ 2 + 2 * W.a₂ * (C.u ^ 2 * x + C.r) + W.a₄)) +
-      C.s * (2 * (C.u ^ 3 * y + C.u ^ 2 * C.s * x + C.t) +
-        W.a₁ * (C.u ^ 2 * x + C.r) + W.a₃))
-  simp only [variableChange_a₁, variableChange_a₂, variableChange_a₄, Units.val_inv_eq_inv_val]
   have hu : (C.u : F) ≠ 0 := C.u.ne_zero
-  field_simp
-  ring
+  simp only [Affine.evalEval_polynomialX, Affine.evalEval_polynomialY]
+  dsimp only [WeierstrassCurve.toAffine]
+  simp only [variableChange_a₁, variableChange_a₂, variableChange_a₄, Units.val_inv_eq_inv_val]
+  field_simp; ring
 
 /-- An affine point `(x, y)` is nonsingular on `C • W` if and only if
 `(C.u ^ 2 * x + C.r, C.u ^ 3 * y + C.u ^ 2 * C.s * x + C.t)` is nonsingular on `W`. -/
@@ -118,12 +110,10 @@ theorem variableChange_nonsingular_iff (C : VariableChange F) (W : WeierstrassCu
 private lemma variableChange_negY (C : VariableChange F) (W : WeierstrassCurve F) (x y : F) :
     C.u ^ 3 * (C • W).toAffine.negY x y + C.u ^ 2 * C.s * x + C.t =
       W.toAffine.negY (C.u ^ 2 * x + C.r) (C.u ^ 3 * y + C.u ^ 2 * C.s * x + C.t) := by
-  change C.u ^ 3 * (-y - (C • W).a₁ * x - (C • W).a₃) + C.u ^ 2 * C.s * x + C.t =
-    -(C.u ^ 3 * y + C.u ^ 2 * C.s * x + C.t) - W.a₁ * (C.u ^ 2 * x + C.r) - W.a₃
-  simp only [variableChange_a₁, variableChange_a₃, Units.val_inv_eq_inv_val]
   have hu : (C.u : F) ≠ 0 := C.u.ne_zero
-  field_simp
-  ring
+  dsimp only [Affine.negY, WeierstrassCurve.toAffine]
+  simp only [variableChange_a₁, variableChange_a₃, Units.val_inv_eq_inv_val]
+  field_simp; ring
 
 private lemma variableChange_eq_and_negY_iff (C : VariableChange F) (W : WeierstrassCurve F)
     (x₁ x₂ y₁ y₂ : F) :
@@ -162,82 +152,91 @@ private lemma variableChange_slope [DecidableEq F] (C : VariableChange F) (W : W
     rw [Affine.slope_of_Y_ne_eq_evalEval rfl hy, Affine.slope_of_Y_ne_eq_evalEval rfl hy',
       variableChange_polynomialX, variableChange_polynomialY, Units.val_inv_eq_inv_val]
     have hpy : W.toAffine.polynomialY.evalEval (C.u ^ 2 * x₁ + C.r)
-        (C.u ^ 3 * y₁ + C.u ^ 2 * C.s * x₁ + C.t) ≠ 0 := by
-      rw [Affine.evalEval_polynomialY]
-      intro h0
-      apply hy'
-      change C.u ^ 3 * y₁ + C.u ^ 2 * C.s * x₁ + C.t =
-        -(C.u ^ 3 * y₁ + C.u ^ 2 * C.s * x₁ + C.t) - W.a₁ * (C.u ^ 2 * x₁ + C.r) - W.a₃
-      change 2 * (C.u ^ 3 * y₁ + C.u ^ 2 * C.s * x₁ + C.t) +
-        W.a₁ * (C.u ^ 2 * x₁ + C.r) + W.a₃ = 0 at h0
+        (C.u ^ 3 * y₁ + C.u ^ 2 * C.s * x₁ + C.t) ≠ 0 := fun h0 => hy' <| by
+      rw [Affine.evalEval_polynomialY] at h0
+      dsimp only [Affine.negY, WeierstrassCurve.toAffine] at h0 ⊢
       linear_combination h0
-    generalize W.toAffine.polynomialX.evalEval _ _ = px
-    generalize W.toAffine.polynomialY.evalEval _ _ = py at hpy ⊢
-    field_simp
-    ring
+    generalize W.toAffine.polynomialX.evalEval _ _ = px,
+      W.toAffine.polynomialY.evalEval _ _ = py at hpy ⊢
+    field_simp; ring
   · have hx' : (C.u : F) ^ 2 * x₁ + C.r ≠ C.u ^ 2 * x₂ + C.r :=
       fun h ↦ hx (mul_left_cancel₀ (pow_ne_zero 2 hu) (add_right_cancel h))
-    rw [Affine.slope_of_X_ne hx, Affine.slope_of_X_ne hx', Units.val_inv_eq_inv_val]
-    have hd1 : x₁ - x₂ ≠ 0 := sub_ne_zero_of_ne hx
-    have hsub : (↑C.u ^ 2 * x₁ + C.r) - (↑C.u ^ 2 * x₂ + C.r) = ↑C.u ^ 2 * (x₁ - x₂) := by ring
-    rw [hsub]
-    field_simp
-    ring
+    rw [Affine.slope_of_X_ne hx, Affine.slope_of_X_ne hx', Units.val_inv_eq_inv_val,
+      show (↑C.u ^ 2 * x₁ + C.r) - (↑C.u ^ 2 * x₂ + C.r) = ↑C.u ^ 2 * (x₁ - x₂) by ring]
+    have := sub_ne_zero_of_ne hx
+    field_simp; ring
+
+private abbrev variableChangePointToFun (C : VariableChange F) (W : WeierstrassCurve F) :
+    (C • W).toAffine.Point → W.toAffine.Point
+  | 0 => 0
+  | .some x y h =>
+    .some (C.u ^ 2 * x + C.r) (C.u ^ 3 * y + C.u ^ 2 * C.s * x + C.t)
+      ((variableChange_nonsingular_iff C W x y).mp h)
+
+private abbrev variableChangePointInvFun (C : VariableChange F) (W : WeierstrassCurve F) :
+    W.toAffine.Point → (C • W).toAffine.Point
+  | 0 => 0
+  | .some x y h =>
+    .some (C.u⁻¹ ^ 2 * (x - C.r))
+      (C.u⁻¹ ^ 3 * (y - C.u ^ 2 * C.s * (C.u⁻¹ ^ 2 * (x - C.r)) - C.t))
+      ((variableChange_nonsingular_iff C W _ _).mpr <| by
+        have hu : (C.u : F) ≠ 0 := C.u.ne_zero
+        simp only [Units.val_inv_eq_inv_val]
+        convert h using 2 <;> field_simp <;> ring)
+
+private theorem variableChangePointEquiv_left_inv (C : VariableChange F) (W : WeierstrassCurve F) :
+    Function.LeftInverse (variableChangePointInvFun C W) (variableChangePointToFun C W) := by
+  rintro (_ | ⟨x, y, h⟩)
+  · rfl
+  · simp only [variableChangePointInvFun, Affine.Point.some.injEq, Units.val_inv_eq_inv_val]
+    have hu : (C.u : F) ≠ 0 := C.u.ne_zero
+    constructor <;> field_simp <;> ring
+
+private theorem variableChangePointEquiv_right_inv (C : VariableChange F) (W : WeierstrassCurve F) :
+    Function.RightInverse (variableChangePointInvFun C W) (variableChangePointToFun C W) := by
+  rintro (_ | ⟨x, y, h⟩)
+  · rfl
+  · simp only [variableChangePointToFun, Affine.Point.some.injEq, Units.val_inv_eq_inv_val]
+    have hu : (C.u : F) ≠ 0 := C.u.ne_zero
+    constructor <;> field_simp <;> ring
+
+private theorem variableChangePointEquiv_map_add [DecidableEq F] (C : VariableChange F)
+    (W : WeierstrassCurve F) (P Q : (C • W).toAffine.Point) :
+    variableChangePointToFun C W (P + Q) =
+      variableChangePointToFun C W P + variableChangePointToFun C W Q := by
+  rcases P with _ | ⟨x₁, y₁, h₁⟩ <;> rcases Q with _ | ⟨x₂, y₂, h₂⟩
+  · rfl
+  · rfl
+  · rfl
+  · have hu : (C.u : F) ≠ 0 := C.u.ne_zero
+    by_cases hxy : x₁ = x₂ ∧ y₁ = (C • W).toAffine.negY x₂ y₂
+    · rcases hxy with ⟨rfl, hy⟩
+      rw [Affine.Point.add_of_Y_eq rfl hy]
+      have hy' : C.u ^ 3 * y₁ + C.u ^ 2 * C.s * x₁ + C.t =
+          W.toAffine.negY (C.u ^ 2 * x₁ + C.r) (C.u ^ 3 * y₂ + C.u ^ 2 * C.s * x₁ + C.t) := by
+        rw [hy, variableChange_negY]
+      exact (Affine.Point.add_of_Y_eq rfl hy').symm
+    · have hxy' := mt (variableChange_eq_and_negY_iff C W x₁ x₂ y₁ y₂).mp hxy
+      rw [Affine.Point.add_some hxy, Affine.Point.add_some hxy']
+      simp only [variableChangePointToFun, Affine.Point.some.injEq]
+      rw [variableChange_slope C W h₁.1 h₂.1 hxy]
+      simp only [Affine.addX, Affine.addY, Affine.negAddY, Affine.negY]
+      change (↑C.u ^ 2 * ((↑C.u⁻¹ * (W.toAffine.slope _ _ _ _ - C.s)) ^ 2 +
+          (C • W).a₁ * (↑C.u⁻¹ * (W.toAffine.slope _ _ _ _ - C.s)) -
+          (C • W).a₂ - x₁ - x₂) + C.r = _) ∧ _
+      simp only [variableChange_a₁, variableChange_a₂, variableChange_a₃,
+        Units.val_inv_eq_inv_val]
+      constructor <;> field_simp <;> ring
 
 /-- The additive group equivalence `(C • W).toAffine.Point ≃+ W.toAffine.Point` sending
 `(x, y) ↦ (C.u ^ 2 * x + C.r, C.u ^ 3 * y + C.u ^ 2 * C.s * x + C.t)` and `0 ↦ 0`. -/
 def variableChangePointEquiv [DecidableEq F] (C : VariableChange F) (W : WeierstrassCurve F) :
     (C • W).toAffine.Point ≃+ W.toAffine.Point where
-  toFun
-    | 0 => 0
-    | .some x y h =>
-      .some (C.u ^ 2 * x + C.r) (C.u ^ 3 * y + C.u ^ 2 * C.s * x + C.t)
-        ((variableChange_nonsingular_iff C W x y).mp h)
-  invFun
-    | 0 => 0
-    | .some x y h =>
-      .some (C.u⁻¹ ^ 2 * (x - C.r))
-        (C.u⁻¹ ^ 3 * (y - C.u ^ 2 * C.s * (C.u⁻¹ ^ 2 * (x - C.r)) - C.t))
-        ((variableChange_nonsingular_iff C W _ _).mpr <| by
-          have hu : (C.u : F) ≠ 0 := C.u.ne_zero
-          simp only [Units.val_inv_eq_inv_val]
-          convert h using 2 <;> field_simp <;> ring)
-  left_inv := by
-    rintro (_ | ⟨x, y, h⟩)
-    · rfl
-    · simp only [Affine.Point.some.injEq, Units.val_inv_eq_inv_val]
-      have hu : (C.u : F) ≠ 0 := C.u.ne_zero
-      constructor <;> field_simp <;> ring
-  right_inv := by
-    rintro (_ | ⟨x, y, h⟩)
-    · rfl
-    · simp only [Affine.Point.some.injEq, Units.val_inv_eq_inv_val]
-      have hu : (C.u : F) ≠ 0 := C.u.ne_zero
-      constructor <;> field_simp <;> ring
-  map_add' := by
-    rintro (_ | ⟨x₁, y₁, h₁⟩) (_ | ⟨x₂, y₂, h₂⟩)
-    · rfl
-    · rfl
-    · rfl
-    · have hu : (C.u : F) ≠ 0 := C.u.ne_zero
-      by_cases hxy : x₁ = x₂ ∧ y₁ = (C • W).toAffine.negY x₂ y₂
-      · rcases hxy with ⟨rfl, hy⟩
-        rw [Affine.Point.add_of_Y_eq rfl hy]
-        have hy' : C.u ^ 3 * y₁ + C.u ^ 2 * C.s * x₁ + C.t =
-            W.toAffine.negY (C.u ^ 2 * x₁ + C.r) (C.u ^ 3 * y₂ + C.u ^ 2 * C.s * x₁ + C.t) := by
-          rw [hy, variableChange_negY]
-        exact (Affine.Point.add_of_Y_eq rfl hy').symm
-      · have hxy' := mt (variableChange_eq_and_negY_iff C W x₁ x₂ y₁ y₂).mp hxy
-        rw [Affine.Point.add_some hxy, Affine.Point.add_some hxy']
-        simp only [Affine.Point.some.injEq]
-        rw [variableChange_slope C W h₁.1 h₂.1 hxy]
-        simp only [Affine.addX, Affine.addY, Affine.negAddY, Affine.negY]
-        change (↑C.u ^ 2 * ((↑C.u⁻¹ * (W.toAffine.slope _ _ _ _ - C.s)) ^ 2 +
-            (C • W).a₁ * (↑C.u⁻¹ * (W.toAffine.slope _ _ _ _ - C.s)) -
-            (C • W).a₂ - x₁ - x₂) + C.r = _) ∧ _
-        simp only [variableChange_a₁, variableChange_a₂, variableChange_a₃,
-          Units.val_inv_eq_inv_val]
-        constructor <;> field_simp <;> ring
+  toFun := variableChangePointToFun C W
+  invFun := variableChangePointInvFun C W
+  left_inv := variableChangePointEquiv_left_inv C W
+  right_inv := variableChangePointEquiv_right_inv C W
+  map_add' := variableChangePointEquiv_map_add C W
 
 /-- Explicit coordinate formula for `WeierstrassCurve.variableChangePointEquiv` on affine
 points. -/

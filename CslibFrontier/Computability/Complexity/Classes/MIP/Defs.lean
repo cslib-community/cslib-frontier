@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Probabilistic.Oracle.SingleOracle
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Multiprover interactive proofs (`MIP₂` and `MIP`)
@@ -25,7 +26,7 @@ to prover $i$, only prover $i$ sees $m$ and updates its internal state, while ev
 $j \ne i$ keeps its state unchanged (`Cslib.Complexity.Prover.independent`,
 `Cslib.Complexity.Prover.independent_state_eq_of_ne`).
 
-A verifier with prover index type `ι` is a program `α → WordOracleComp ι Bool`, realized with a
+A verifier with prover index type `ι` is a program `α → FunctionOracleComp ι Bool`, realized with a
 strict polynomial clock against every stateful oracle (`Cslib.Probability.IsOraclePPTOn`). Each
 external call `ProbOracleComp.query (i, message)` addresses one named prover `i : ι`. The classes
 `Cslib.Complexity.MIP₂` (two non-communicating provers, `Fin 2`) and `Cslib.Complexity.MIP`
@@ -110,11 +111,11 @@ theorem independent_state_eq_of_ne (P : ι → Prover Unit) (q : ι × List Bool
 /-- Projecting the joint state of `independent P` onto coordinate `i₀` commutes with running a
 program that only queries prover `i₀`. -/
 theorem run_singleOracle_independent (P : ι → Prover Unit) (i₀ : ι)
-    (p : WordOracleComp Unit α) (s : ∀ i, (P i).State) :
-    ((independent P).run (WordOracleComp.singleOracle i₀ p) s).map
+    (p : FunctionOracleComp Unit α) (s : ∀ i, (P i).State) :
+    ((independent P).run (FunctionOracleComp.singleOracle i₀ p) s).map
       (Prod.map id (fun s' => s' i₀)) =
       (P i₀).run p (s i₀) := by
-  rw [Prover.run, WordOracleComp.run_interpret_singleOracle, Prover.run]
+  rw [Prover.run, FunctionOracleComp.run_interpret_singleOracle, Prover.run]
   apply ProbOracleComp.runWith_map_state
     (fun q : Unit × List Bool => (independent P).respond (i₀, q.2))
     (P i₀).respond (fun s' => s' i₀) ?_ p s
@@ -124,23 +125,17 @@ theorem run_singleOracle_independent (P : ι → Prover Unit) (i₀ : ι)
       (fun x => (x.1, Function.update state i₀ x.2))).map
         (fun x => (x.1, x.2 i₀)) =
     ((P i₀).respond ((), msg)).run (state i₀)
-  rw [PMF.map_comp]
-  convert PMF.map_id (((P i₀).respond ((), msg)).run (state i₀)) using 1
-  congr 1
-  funext x
-  simp only [Function.comp_apply, Function.update_self, Prod.eta, id_eq]
+  exact PMF.map_map_eq_self _ fun _ => by simp only [Function.update_self, Prod.eta]
 
 /-- A single-channel verifier routed to prover `i₀` has the exact same acceptance probability
 against `independent P` as the original verifier against `P i₀`. -/
 theorem acceptProb_singleOracle_independent (P : ι → Prover Unit) (i₀ : ι)
-    (p : WordOracleComp Unit Bool) :
-    acceptProb (WordOracleComp.singleOracle i₀ p) (independent P) =
+    (p : FunctionOracleComp Unit Bool) :
+    acceptProb (FunctionOracleComp.singleOracle i₀ p) (independent P) =
       acceptProb p (P i₀) := by
   have h := congrArg (PMF.map Prod.fst)
     (run_singleOracle_independent P i₀ p (independent P).init)
-  have hcomp : Prod.fst ∘ Prod.map (id : Bool → Bool) (fun s' : (independent P).State => s' i₀) =
-      Prod.fst := rfl
-  simp only [PMF.map_comp, hcomp] at h
+  simp only [PMF.map_comp, Function.comp_def, Prod.map_fst, id_eq] at h
   exact congrFun (congrArg DFunLike.coe h) true
 
 end Prover
@@ -152,7 +147,7 @@ over prover index type `ι` when on every member of `A` some independent prover 
 with probability at least `c`, and on every non-member no independent prover family is accepted
 with probability more than `s` [Babai, Fortnow and Lund][BabaiFortnowLund1991],
 [Arora and Barak, Section 8.5][AroraBarak09]. -/
-structure IsMultiproverProof (verifier : α → WordOracleComp ι Bool) (A : Set α)
+structure IsMultiproverProof (verifier : α → FunctionOracleComp ι Bool) (A : Set α)
     (completeness soundness : ℝ≥0∞) : Prop where
   /-- On every member of `A`, some family of non-communicating provers is accepted with
   probability at least `completeness`. -/
@@ -165,7 +160,7 @@ structure IsMultiproverProof (verifier : α → WordOracleComp ι Bool) (A : Set
 
 namespace IsMultiproverProof
 
-variable {verifier : α → WordOracleComp ι Bool} {A : Set α} {B : Set β} {c c' s s' : ℝ≥0∞}
+variable {verifier : α → FunctionOracleComp ι Bool} {A : Set α} {B : Set β} {c c' s s' : ℝ≥0∞}
 
 theorem mono (h : IsMultiproverProof verifier A c s) (hc : c' ≤ c) (hs : s ≤ s') :
     IsMultiproverProof verifier A c' s' where
@@ -175,7 +170,7 @@ theorem mono (h : IsMultiproverProof verifier A c s) (hc : c' ≤ c) (hs : s ≤
   sound a ha P := (h.sound a ha P).trans hs
 
 /-- Pull a multiprover interactive proof back along a reduction. -/
-theorem comp {verifier : β → WordOracleComp ι Bool} (h : IsMultiproverProof verifier B c s)
+theorem comp {verifier : β → FunctionOracleComp ι Bool} (h : IsMultiproverProof verifier B c s)
     {f : α → β} (hf : ∀ a, a ∈ A ↔ f a ∈ B) :
     IsMultiproverProof (fun a => verifier (f a)) A c s where
   complete a ha := h.complete (f a) ((hf a).1 ha)
@@ -186,13 +181,12 @@ end IsMultiproverProof
 /-- Embedding a single-prover interactive proof on channel `i₀ : ι` yields a multiprover
 interactive proof with the same completeness and soundness. -/
 theorem IsInteractiveProof.isMultiproverProof_singleOracle (i₀ : ι)
-    {verifier : α → WordOracleComp Unit Bool} {A : Set α} {c s : ℝ≥0∞}
+    {verifier : α → FunctionOracleComp Unit Bool} {A : Set α} {c s : ℝ≥0∞}
     (h : IsInteractiveProof verifier A c s) :
-    IsMultiproverProof (fun a => WordOracleComp.singleOracle i₀ (verifier a)) A c s where
+    IsMultiproverProof (fun a => FunctionOracleComp.singleOracle i₀ (verifier a)) A c s where
   complete a ha := by
     obtain ⟨P₀, hP₀⟩ := h.complete a ha
-    refine ⟨fun _ => P₀, ?_⟩
-    rwa [Prover.acceptProb_singleOracle_independent]
+    exact ⟨fun _ => P₀, by rwa [Prover.acceptProb_singleOracle_independent]⟩
   sound a ha P := by
     rw [Prover.acceptProb_singleOracle_independent]
     exact h.sound a ha (P i₀)
@@ -202,7 +196,7 @@ the problems with a two-prover interactive proof (`Fin 2`) whose verifier is str
 (`Cslib.Probability.IsOraclePPTOn`), with completeness `2 / 3` and soundness `1 / 3`
 [Babai, Fortnow and Lund][BabaiFortnowLund1991]. -/
 def MIP₂ (enc : α ↪ List Bool) : Set (Set α) :=
-  {A : Set α | ∃ verifier : α → WordOracleComp (Fin 2) Bool,
+  {A : Set α | ∃ verifier : α → FunctionOracleComp (Fin 2) Bool,
     IsOraclePPTOn enc encBool verifier ∧
     IsMultiproverProof verifier A (2 / 3) (1 / 3)}
 
@@ -213,7 +207,7 @@ verifier is strict oracle PPT, with completeness `2 / 3` and soundness `1 / 3`
 [Babai, Fortnow and Lund][BabaiFortnowLund1991],
 [Arora and Barak, Section 8.5][AroraBarak09]. -/
 def MIP (enc : α ↪ List Bool) : Set (Set α) :=
-  {A : Set α | ∃ (p : ℕ) (verifier : α → WordOracleComp (Fin p) Bool),
+  {A : Set α | ∃ (p : ℕ) (verifier : α → FunctionOracleComp (Fin p) Bool),
     IsOraclePPTOn enc encBool verifier ∧
     IsMultiproverProof verifier A (2 / 3) (1 / 3)}
 
@@ -223,23 +217,21 @@ def MIP (enc : α ↪ List Bool) : Set (Set α) :=
 theorem PolyTimeReducible.mem_MIP₂ {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {A : Set α} {B : Set β} (hred : PolyTimeReducible encA encB A B) (hB : B ∈ MIP₂ encB) :
     A ∈ MIP₂ encA := by
-  obtain ⟨f, hf, hAB⟩ := hred
-  obtain ⟨V, hV, hproof⟩ := hB
+  rcases hred, hB with ⟨⟨f, hf, hAB⟩, ⟨V, hV, hproof⟩⟩
   exact ⟨fun a => V (f a), hV.preprocess hf, hproof.comp hAB⟩
 
 /-- **`MIP` is closed under polynomial-time reductions.** -/
 theorem PolyTimeReducible.mem_MIP {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {A : Set α} {B : Set β} (hred : PolyTimeReducible encA encB A B) (hB : B ∈ MIP encB) :
     A ∈ MIP encA := by
-  obtain ⟨f, hf, hAB⟩ := hred
-  obtain ⟨p, V, hV, hproof⟩ := hB
+  rcases hred, hB with ⟨⟨f, hf, hAB⟩, ⟨p, V, hV, hproof⟩⟩
   exact ⟨p, fun a => V (f a), hV.preprocess hf, hproof.comp hAB⟩
 
 /-- **`IP ⊆ MIP₂`**: a single-prover interactive proof uses the first of two provers (`0 : Fin 2`)
 and ignores the second. -/
 theorem IP_subset_MIP₂ (enc : α ↪ List Bool) : IP enc ⊆ MIP₂ enc := by
   rintro A ⟨V, hV, hA⟩
-  exact ⟨fun a => WordOracleComp.singleOracle (0 : Fin 2) (V a),
+  exact ⟨fun a => FunctionOracleComp.singleOracle (0 : Fin 2) (V a),
     hV.singleOracle 0, hA.isMultiproverProof_singleOracle 0⟩
 
 /-- **`MIP₂ ⊆ MIP`**: a two-prover interactive proof is a `p`-prover interactive proof with

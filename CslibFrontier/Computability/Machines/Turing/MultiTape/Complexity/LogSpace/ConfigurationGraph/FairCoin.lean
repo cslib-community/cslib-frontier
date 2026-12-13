@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Routines
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Correctness
+import CslibFrontier.Tactic.Space
 
 /-!
 # Fair-coin transition counts on compact configuration IDs
@@ -100,15 +101,12 @@ theorem coinCountWithSymbol_budget (machine : MultiTapePTM k Bool State)
     (hn : ComputableInSpace n enc encNat S)
     (hu : ComputableInSpace u enc encNat S)
     (hv : ComputableInSpace v enc encNat S)
-    (hs : ComputableInSpace symbol enc (encOption encBool) S)
-    (hin : (fun a => (enc a).length) ≼ S) :
+    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S) :
     ComputableInSpace (fun a => coinCountWithSymbol machine (B a) (n a) (u a) (v a) (symbol a))
-      enc encNat S :=
-  budget_natAdd
-    (budget_finite Bool.toNat
-      (edgeWithSymbol_budget (machine.withCoin false).toTM.toMultiTapeNTM hB hn hu hv hs hin))
-    (budget_finite Bool.toNat
-      (edgeWithSymbol_budget (machine.withCoin true).toTM.toMultiTapeNTM hB hn hu hv hs hin))
+      enc encNat S := by
+  have := edgeWithSymbol_budget (machine.withCoin false).toTM.toMultiTapeNTM hB hn hu hv hs
+  have := edgeWithSymbol_budget (machine.withCoin true).toTM.toMultiTapeNTM hB hn hu hv hs
+  space [coinCountWithSymbol]
 
 /-- Zeroing the halted rows preserves the same native space budget. -/
 theorem liveCoinCountWithSymbol_budget (machine : MultiTapePTM k Bool State)
@@ -116,16 +114,12 @@ theorem liveCoinCountWithSymbol_budget (machine : MultiTapePTM k Bool State)
     (hn : ComputableInSpace n enc encNat S)
     (hu : ComputableInSpace u enc encNat S)
     (hv : ComputableInSpace v enc encNat S)
-    (hs : ComputableInSpace symbol enc (encOption encBool) S)
-    (hin : (fun a => (enc a).length) ≼ S) :
+    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S) :
     ComputableInSpace
       (fun a => liveCoinCountWithSymbol machine (B a) (n a) (u a) (v a) (symbol a))
       enc encNat S := by
-  have hc : ComputableInSpace (fun a => readRegisters (k := k) (B a) (u a) .control)
-      enc encNat S :=
-    budget_comp_linear (component_inSpace (Register.control : Register k)) (budget_prod hB hu)
-  simpa only [liveCoinCountWithSymbol, decide_eq_true_eq] using
-    budget_ite (budget_natEq hc (budget_const (stateCode (none : Option State)) hin))
-      (budget_const 0 hin) (coinCountWithSymbol_budget machine hB hn hu hv hs hin)
+  have := readRegisters_budget (k := k) hB hu .control
+  have := coinCountWithSymbol_budget machine hB hn hu hv hs
+  space [liveCoinCountWithSymbol]
 
 end Turing.MultiTapePTM.ConfigurationGraph

@@ -132,7 +132,7 @@ theorem cex_parity_len_zero :
   · intro σ B
     have heq : ProbComp.eval (Cipher.oneTimeExperiment E (pure ()) (fun _ _ => true) B false) =
         ProbComp.eval (Cipher.oneTimeExperiment E (pure ()) (fun _ _ => true) B true) := rfl
-    rw [Experiment.advantage, Game.advantage, heq, nndist_self]
+    rw [Experiment.advantage, Game.advantage, heq, nnDist_self]
 
 /-- Shows `hvalid` is needed in `parityAdvantage_eq_half_mul_advantage_parityReduction`:
 even at `L = 1`, when `valid` rejects all pairs, the identity cipher gives `Parityadv = 1/2` while
@@ -152,7 +152,7 @@ theorem cex_parity_invalid :
   have heq : ProbComp.eval (Cipher.oneTimeExperiment E (pure ()) (fun _ _ => false) B false) =
       ProbComp.eval (Cipher.oneTimeExperiment E (pure ()) (fun _ _ => false) B true) := by
     simp only [Cipher.oneTimeExperiment, lrExperiment, Bool.false_eq_true, ↓reduceIte]
-  rw [Experiment.advantage, Game.advantage, heq, nndist_self]
+  rw [Experiment.advantage, Game.advantage, heq, nnDist_self]
 
 private theorem parityWordAdvantage_msgLen_zero (keyLen : ℕ → ℕ)
     (encryptSym : ℕ → List Bool → List Bool → ProbComp (List Bool)) (n : ℕ) :
@@ -212,7 +212,7 @@ theorem cex_parityWord_not_negligible (keyLen : ℕ → ℕ) :
     DEMOneTimeKeyINDCPAOn (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n)
         encBits keyLen (otpKeyWordEncrypt keyLen) ∧
       ComputableInPolyTime msgLen encUnary encUnary ∧
-      IsPPTOn (encPair encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct) ∧
+      IsPPTOn (encProd encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct) ∧
       ¬ Negligible (parityWordAdvantage msgLen keyLen (otpKeyWordEncrypt keyLen) A) := by
   intro msgLen A
   refine ⟨(demOneTimeKeyINDCPA_otpKeyWordEncrypt keyLen).demOneTimeKeyINDCPAOn ?_, ?_, ?_, ?_⟩
@@ -254,7 +254,7 @@ theorem demOneTimeKeyINDCPAOn_leakyOtpEncrypt :
 /-- Theorem 2.8 applies to `leakyOtpEncrypt`: every uniform strict PPT parity predictor has
 negligible advantage on its `(n + 1)`-bit messages. -/
 example {A : ℕ → List Bool → ProbComp Bool}
-    (hA : IsPPTOn (encPair encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct)) :
+    (hA : IsPPTOn (encProd encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct)) :
     Negligible (parityWordAdvantage (fun n => n + 1) (fun n => n + 1) leakyOtpEncrypt A) :=
   demOneTimeKeyINDCPAOn_leakyOtpEncrypt.negligible_parityWordAdvantage (by fun_prop)
     (fun n => Nat.le_add_left 1 n) hA

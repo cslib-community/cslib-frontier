@@ -11,20 +11,20 @@ module
 -- vendored: this is `Universal/Compose.lean` of that branch, moved out of `Universal` at the branch
 -- author's request (#2179) so that composition depends on the universal machine; `eBit` is in
 -- `Universal/Bit.lean` and two halting lemmas are in `HaltsAt.lean`
+-- vendored: `computableInTimeAndSpace_compose` returns plain `ComputableInTimeAndSpace` (#862)
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Foundations.Data.List.Countdown
 import Mathlib.Basic.Countable.Defs
-import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Composition within small space
@@ -40,8 +40,8 @@ and counting down its emitted symbols to the one needed.
 * `Turing.MultiTapeTM.ComputableInTimeAndSpace.comp_space`: composition within small space.
 * `Turing.MultiTapeTM.ComputableInTimeAndSpace.comp_logSpace`: logarithmic space is closed under
   composition.
-* `Turing.MultiTapeTM.Universal.computableTidily_compose`: the composition, on descriptions, as a
-  multi-pass fold.
+* `Turing.MultiTapeTM.Universal.computableInTimeAndSpace_compose`: the composition, on descriptions,
+  as a multi-pass fold.
 -/
 
 namespace Turing.MultiTapeTM
@@ -163,26 +163,32 @@ inner machine `f`, and the countdown over the symbols emitted by `f` to the one 
 head of `g`. -/
 public abbrev Ctl := ((Desc × SCfg) × (Desc × SCfg)) × (ℕ × ℕ)
 
+/-- The configuration of the inner machine `f` in the composition control state. -/
+public abbrev Ctl.innerCfg (c : Ctl) : SCfg := c.1.2.2
+
 /-- The symbol under the input head of `g`, once `f` has halted. -/
 @[expose] public def gSym (c : Ctl) : Option ℕ :=
-  if c.1.1.2.inputPos = 0 ∨ c.2.1 ≠ 0 then none else some c.2.2
+  let (((_, cg), _), (k, cur)) := c
+  if cg.inputPos = 0 ∨ k ≠ 0 then none else some cur
 
 /-- A step of the composition, with `sym` under the input head of `f`: a step of `f`, counting
 down its emitted symbol, or, once `f` has halted, a step of `g`, restarting `f`. -/
 @[expose] public def cstep (c : Ctl) (sym : Option ℕ) : Ctl :=
-  if c.1.2.2.state.isNone then
-    (((c.1.1.1, (stepWith c.1.1.1 c.1.1.2 (gSym c)).1), (c.1.2.1, init c.1.2.1)),
-      ((stepWith c.1.1.1 c.1.1.2 (gSym c)).1.inputPos, 0))
+  let (((dg, cg), (df, cf)), count) := c
+  if cf.state.isNone then
+    let (cg', _) := stepWith dg cg (gSym c)
+    (((dg, cg'), (df, init df)), (cg'.inputPos, 0))
   else
-    ((c.1.1, (c.1.2.1, (stepWith c.1.2.1 c.1.2.2 sym).1)),
-      emitScan c.2 (stepWith c.1.2.1 c.1.2.2 sym).2)
+    let (cf', emitted) := stepWith df cf sym
+    (((dg, cg), (df, cf')), emitScan count emitted)
 
 /-- A bit as a symbol, decoded. -/
 @[expose] public def decodeBit (o : Option ℕ) : List Bool := o.elim [] fun n => [decide (n ≠ 0)]
 
 /-- What a step of the composition emits: the bit emitted by `g`, if any. -/
 @[expose] public def gEmit (c : Ctl) : List Bool :=
-  if c.1.2.2.state.isNone then decodeBit (stepWith c.1.1.1 c.1.1.2 (gSym c)).2 else []
+  let (((dg, cg), (_, cf)), _) := c
+  if cf.state.isNone then decodeBit (stepWith dg cg (gSym c)).2 else []
 
 /-- The initial control state. -/
 @[expose] public def ctl₀ (dg df : Desc) : Ctl := (((dg, init dg), (df, init df)), (1, 0))
@@ -209,10 +215,10 @@ lemma gSym_halted
 `uf` steps with the output `y`. -/
 public theorem iterate_cstep (hhalt : ∀ r, (run df x r).state = none ↔ uf ≤ r)
     (hy : ((List.range uf).map fun j => (step df x (run df x j)).2.toList).flatten = y) (q r : ℕ)
-    (hr : r ≤ uf) : (fun c => cstep c (inputSymbol x c.1.2.2.inputPos))^[q * (uf + 1) + r]
+    (hr : r ≤ uf) : (fun c => cstep c (inputSymbol x c.innerCfg.inputPos))^[q * (uf + 1) + r]
       (ctl₀ dg df) = (((dg, run dg y q), (df, run df x r)),
         emitCount df x ((run dg y q).inputPos) r) := by
-  set G := fun c : Ctl => cstep c (inputSymbol x c.1.2.2.inputPos)
+  set G := fun c : Ctl => cstep c (inputSymbol x c.innerCfg.inputPos)
   have hinner (q : ℕ) (h₀ : G^[q * (uf + 1)] (ctl₀ dg df) =
       (((dg, run dg y q), (df, run df x 0)), emitCount df x ((run dg y q).inputPos) 0)) :
       ∀ r ≤ uf, G^[q * (uf + 1) + r] (ctl₀ dg df) =
@@ -243,7 +249,7 @@ emits, once `f` has halted. -/
 public theorem gEmit_iterate (hhalt : ∀ r, (run df x r).state = none ↔ uf ≤ r)
     (hy : ((List.range uf).map fun j => (step df x (run df x j)).2.toList).flatten = y) (q r : ℕ)
     (hr : r ≤ uf) :
-    gEmit ((fun c => cstep c (inputSymbol x c.1.2.2.inputPos))^[q * (uf + 1) + r] (ctl₀ dg df)) =
+    gEmit ((fun c => cstep c (inputSymbol x c.innerCfg.inputPos))^[q * (uf + 1) + r] (ctl₀ dg df)) =
       if r = uf then decodeBit (step dg y (run dg y q)).2 else [] := by
   rw [iterate_cstep dg df x y uf hhalt hy q r hr, gEmit]
   have hh : (run df x r).state.isNone = true ↔ r = uf := by
@@ -258,7 +264,7 @@ public theorem gEmit_iterate (hhalt : ∀ r, (run df x r).state = none ↔ uf �
 public theorem flatten_gEmit (hhalt : ∀ r, (run df x r).state = none ↔ uf ≤ r)
     (hy : ((List.range uf).map fun j => (step df x (run df x j)).2.toList).flatten = y) (ug : ℕ) :
     ((List.range (ug * (uf + 1))).map fun i =>
-      gEmit ((fun c => cstep c (inputSymbol x c.1.2.2.inputPos))^[i] (ctl₀ dg df))).flatten =
+      gEmit ((fun c => cstep c (inputSymbol x c.innerCfg.inputPos))^[i] (ctl₀ dg df))).flatten =
       (simulate dg y ug).1.map (fun n => decide (n ≠ 0)) := by
   rw [simulate_eq, List.map_flatten, List.map_map]
   induction ug with
@@ -270,7 +276,8 @@ public theorem flatten_gEmit (hhalt : ∀ r, (run df x r).state = none ↔ uf �
     congr 1
     rw [List.range_succ, List.map_append, List.flatten_append]
     have hz : ((List.range uf).map ((fun i => gEmit ((fun c => cstep c
-        (inputSymbol x c.1.2.2.inputPos))^[i] (ctl₀ dg df))) ∘ (ug * (uf + 1) + ·))).flatten = [] :=
+        (inputSymbol x c.innerCfg.inputPos))^[i] (ctl₀ dg df))) ∘
+          (ug * (uf + 1) + ·))).flatten = [] :=
       List.flatten_eq_nil_iff.mpr fun l hl => by
         obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hl
         rw [Function.comp_apply, gEmit_iterate dg df x y uf hhalt hy ug r
@@ -291,16 +298,20 @@ end Semantics
 public abbrev CSt := Ctl × (ℕ × ℕ)
 
 /-- A round: one bit of the countdown. -/
-@[expose] public def cNext (p : CSt × Bool) : CSt := (p.1.1, bitScan p.1.2 p.2)
+@[expose] public def cNext (p : CSt × Bool) : CSt :=
+  let ((ctl, count), b) := p
+  (ctl, bitScan count b)
 
 /-- The symbol under the input head of `f`, at the end of a pass. -/
 @[expose] public def xSym (s : CSt) : Option ℕ :=
-  if s.1.1.2.2.inputPos = 0 ∨ s.2.1 ≠ 0 then none else some s.2.2
+  let (ctl, (k, cur)) := s
+  if ctl.innerCfg.inputPos = 0 ∨ k ≠ 0 then none else some cur
 
 /-- The end of a pass: a step of the composition, and the countdown reset to the new input head
 of `f`. -/
 @[expose] public def cEnd (s : CSt) : CSt :=
-  (cstep s.1 (xSym s), ((cstep s.1 (xSym s)).1.2.2.inputPos, 0))
+  let ctl' := cstep s.1 (xSym s)
+  (ctl', (ctl'.innerCfg.inputPos, 0))
 
 /-- The initial state. -/
 @[expose] public def cInit (dg df : Desc) : CSt := (ctl₀ dg df, (1, 0))
@@ -312,18 +323,16 @@ lemma streamState_cNext (s : CSt) (l : List Bool) (j : ℕ) :
 /-- **The passes** are the steps of the composition. -/
 public theorem passState_cInit (dg df : Desc) (w : List Bool) (i : ℕ) :
     passState (cInit dg df) cNext cEnd w i =
-      ((fun c => cstep c (inputSymbol (w.map eBit) c.1.2.2.inputPos))^[i] (ctl₀ dg df),
-        (((fun c => cstep c (inputSymbol (w.map eBit) c.1.2.2.inputPos))^[i]
-          (ctl₀ dg df)).1.2.2.inputPos, 0)) := by
+      ((fun c => cstep c (inputSymbol (w.map eBit) c.innerCfg.inputPos))^[i] (ctl₀ dg df),
+        (((fun c => cstep c (inputSymbol (w.map eBit) c.innerCfg.inputPos))^[i]
+          (ctl₀ dg df)).innerCfg.inputPos, 0)) := by
   induction i with
   | zero => rfl
   | succ i ih =>
     rw [passState, ih, streamState_cNext, List.take_length, cEnd, Function.iterate_succ_apply']
-    have : xSym (((fun c => cstep c (inputSymbol (w.map eBit) c.1.2.2.inputPos))^[i]
-        (ctl₀ dg df)), w.foldl bitScan ((((fun c => cstep c (inputSymbol (w.map eBit)
-          c.1.2.2.inputPos))^[i] (ctl₀ dg df)).1.2.2.inputPos, 0))) =
-        inputSymbol (w.map eBit) (((fun c => cstep c (inputSymbol (w.map eBit)
-          c.1.2.2.inputPos))^[i] (ctl₀ dg df)).1.2.2.inputPos) := by
+    set c := (fun c => cstep c (inputSymbol (w.map eBit) c.innerCfg.inputPos))^[i] (ctl₀ dg df)
+    have : xSym (c, w.foldl bitScan (c.innerCfg.inputPos, 0)) =
+        inputSymbol (w.map eBit) c.innerCfg.inputPos := by
       rw [inputSymbol_bitScan]
       rfl
     rw [this]
@@ -332,10 +341,10 @@ public theorem passState_cInit (dg df : Desc) (w : List Bool) (i : ℕ) :
 
 /-- The encoding of control states. -/
 public abbrev eCtl : Ctl ↪ List Bool :=
-  encPair (encPair (encPair eDesc eCfg) (encPair eDesc eCfg)) (encPair encNat encUnary)
+  encProd (encProd (encProd eDesc eCfg) (encProd eDesc eCfg)) (encProd encNat encUnary)
 
 /-- The encoding of states of the fold. -/
-public abbrev eCSt : CSt ↪ List Bool := encPair eCtl (encPair encNat encUnary)
+public abbrev eCSt : CSt ↪ List Bool := encProd eCtl (encProd encNat encUnary)
 
 open ComputableInO
 
@@ -364,15 +373,16 @@ lemma countSym_inO {α : Type} {enc : α ↪ List Bool} {p k cur : α → ℕ} {
     (hcur : ComputableInO cur enc encUnary T S) :
     ComputableInO (fun a => if p a = 0 ∨ k a ≠ 0 then none else some (cur a)) enc eSym
       (fun a => T a + (enc a).length) fun a => S a + (enc a).length := by
-  have hor := (ComputableInDegree.of_finite (encIn := encPair encBool encBool)
+  have hor := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encBool) fun b : Bool × Bool => b.1 || !b.2).inO_one.comp_linear
       ((ComputableInO.natIsZero.comp_linear hp).prod
         (ComputableInO.natIsZero.comp_linear hk))
   refine (((hor.ite (const none) ((ComputableInDegree.optionSome (enc₁ := encUnary)
     (enc := eSym)).inO_one.comp_linear hcur)).of_enc_eq fun a => ?_)).mono 4 (fun a => ?_)
     fun a => ?_
-  · simp only [Function.comp_apply]
-    split_ifs <;> simp_all
+  · clear hp hk hcur hor
+    simp only [Function.comp_apply]
+    by_cases h1 : p a = 0 <;> by_cases h2 : k a = 0 <;> simp [h1, h2]
   all_goals
     simp only [Function.comp_apply]
     split_ifs <;> omega
@@ -380,16 +390,12 @@ lemma countSym_inO {α : Type} {enc : α ↪ List Bool} {p k cur : α → ℕ} {
 /-- The time of a step, in the length of its context. -/
 public lemma wTime_le' (c : WCtx) : wTime c ≤ 2 * ((eWCtx c).length + 1) ^ 3 := by
   have ht := length_le_length_encList eTape c.1.2.workTapes
-  have hd := length_le_length_encList (encPair eKey eAct) c.1.1.table
+  have hd := length_le_length_encList (encProd eKey eAct) c.1.1.table
   have hl : c.1.2.workTapes.length + c.1.1.table.length + 1 ≤ (eWCtx c).length + 1 := by
-    simp only [length_encPair, eCfg_apply, eDesc_apply] at ht hd ⊢
-    omega
-  have hdesc : (eDesc c.1.1).length + 1 ≤ (eWCtx c).length + 1 := by
-    simp only [length_encPair]
-    omega
+    enc_len [eCfg_apply, eDesc_apply] at ht hd ⊢
+  have hdesc : (eDesc c.1.1).length + 1 ≤ (eWCtx c).length + 1 := by enc_len
   have hpos : (encNat c.1.2.inputPos).length + 1 ≤ (eWCtx c).length + 1 := by
-    simp only [length_encPair, eCfg_apply]
-    omega
+    enc_len [eCfg_apply]
   have hproduct := Nat.mul_le_mul_right ((eWCtx c).length + 1) (Nat.mul_le_mul hl hdesc)
   have hdigits := Nat.pow_le_pow_left hpos 2
   have hsquare : ((eWCtx c).length + 1) ^ 2 ≤ ((eWCtx c).length + 1) ^ 3 :=
@@ -404,16 +410,16 @@ public lemma wTime_le' (c : WCtx) : wTime c ≤ 2 * ((eWCtx c).length + 1) ^ 3 :
 with the symbol found by a countdown `(k, cur)` that is also read off the state. The bounds hold
 when the description, configuration and current symbol together fit in the state. -/
 private lemma stepCount_inO {dc : CSt → Desc × SCfg} {k cur : CSt → ℕ}
-    (hdc : ComputableInO dc eCSt (encPair eDesc eCfg) (fun s => (eCSt s).length)
+    (hdc : ComputableInO dc eCSt (encProd eDesc eCfg) (fun s => (eCSt s).length)
       fun s => (eCSt s).length)
     (hk : ComputableInO k eCSt encNat (fun s => (eCSt s).length) fun s => (eCSt s).length)
     (hcur : ComputableInO cur eCSt encUnary (fun s => (eCSt s).length)
       fun s => (eCSt s).length)
-    (hlen : ∀ s, 2 * (encPair eDesc eCfg (dc s)).length + cur s + 1 ≤ (eCSt s).length) :
+    (hlen : ∀ s, 2 * (encProd eDesc eCfg (dc s)).length + cur s + 1 ≤ (eCSt s).length) :
     ComputableInO
       (fun s => stepWith (dc s).1 (dc s).2
         (if (dc s).2.inputPos = 0 ∨ k s ≠ 0 then none else some (cur s)))
-      eCSt (encPair eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3)
+      eCSt (encProd eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3)
       fun s => (eCSt s).length + 1 := by
   have hsym := countSym_inO (inputPos_inO hdc.snd') hk hcur
   -- bridge for #862: tidy client of the plain `stepWith_inO`
@@ -426,8 +432,7 @@ private lemma stepCount_inO {dc : CSt → Desc × SCfg} {k cur : CSt → ℕ}
         simp only [sym]
         split_ifs <;> simp
       have := hlen s
-      simp only [length_encPair] at hsym this ⊢
-      omega
+      enc_len at hsym this ⊢
     have hcube := Nat.pow_le_pow_left (Nat.add_le_add_right hctx 1) 3
     have hL : (eCSt s).length + 1 ≤ ((eCSt s).length + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
     have h8 : ((eCSt s).length + 1 + 1) ^ 3 ≤ 8 * ((eCSt s).length + 1) ^ 3 := by
@@ -440,34 +445,31 @@ private lemma stepCount_inO {dc : CSt → Desc × SCfg} {k cur : CSt → ℕ}
 /-- A step of `g`, with the symbol found by the countdown. -/
 public lemma stepG_inO :
     ComputableInO (fun s : CSt => stepWith s.1.1.1.1 s.1.1.1.2 (gSym s.1))
-    eCSt (encPair eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
-  have hc := fst eCtl (encPair encNat encUnary)
-  refine stepCount_inO hc.fst'.fst' hc.snd'.fst' hc.snd'.snd' fun s => ?_
-  simp only [length_encPair, encUnary_apply, List.length_replicate]
-  omega
+    eCSt (encProd eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
+  have hc := fst eCtl (encProd encNat encUnary)
+  refine stepCount_inO hc.fst'.fst' hc.snd'.fst' hc.snd'.snd' fun ⟨⟨_, _, _⟩, _, _⟩ => ?_
+  enc_len
 
 /-- A step of `f`, with the symbol found by the countdown over the input. -/
 public lemma stepF_inO : ComputableInO (fun s : CSt => stepWith s.1.1.2.1 s.1.1.2.2 (xSym s))
-    eCSt (encPair eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
-  have hn := snd eCtl (encPair encNat encUnary)
-  refine stepCount_inO (fst eCtl (encPair encNat encUnary)).fst'.snd' hn.fst' hn.snd' fun s => ?_
-  simp only [length_encPair, encUnary_apply, List.length_replicate]
-  omega
+    eCSt (encProd eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
+  have hn := snd eCtl (encProd encNat encUnary)
+  refine stepCount_inO (fst eCtl (encProd encNat encUnary)).fst'.snd' hn.fst' hn.snd'
+    fun ⟨⟨_, _, _⟩, _, _⟩ => ?_
+  enc_len
 
 /-- The `g` branch of a step of the composition: a step of `g`, restarting `f`. -/
 lemma gBranch_inO : ComputableInO (fun s : CSt =>
     (((s.1.1.1.1, (stepWith s.1.1.1.1 s.1.1.1.2 (gSym s.1)).1), (s.1.1.2.1, init s.1.1.2.1)),
       ((stepWith s.1.1.1.1 s.1.1.1.2 (gSym s.1)).1.inputPos, 0))) eCSt eCtl
     (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
-  have hc := fst eCtl (encPair encNat encUnary)
+  have hc := fst eCtl (encProd encNat encUnary)
   have hdf := hc.fst'.snd'.fst'
   have hcg := stepG_inO.fst'
   refine (((hc.fst'.fst'.fst'.prod hcg).prod (hdf.prod (init_inO.comp hdf))).prod
     ((inputPos_inO hcg).prod (const (encMid := encUnary) 0))).mono 100 (fun s => ?_) fun s => ?_
   all_goals
-    have hd : (eDesc s.1.1.2.1).length ≤ (eCSt s).length := by
-      simp only [length_encPair]
-      omega
+    have hd : (eDesc s.1.1.2.1).length ≤ (eCSt s).length := by enc_len
     have h₁ := Nat.pow_le_pow_left (Nat.add_le_add_right hd 1) 2
     have h₂ : ((eCSt s).length + 1) ^ 2 ≤ ((eCSt s).length + 1) ^ 3 :=
       Nat.pow_le_pow_right (by omega) (by omega)
@@ -487,7 +489,7 @@ lemma fBranch_inO : ComputableInO (fun s : CSt =>
     ((s.1.1.1, (s.1.1.2.1, (stepWith s.1.1.2.1 s.1.1.2.2 (xSym s)).1)),
       emitScan s.1.2 (stepWith s.1.1.2.1 s.1.1.2.2 (xSym s)).2)) eCSt eCtl
     (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
-  have hc := fst eCtl (encPair encNat encUnary)
+  have hc := fst eCtl (encProd encNat encUnary)
   have ho := stepF_inO.snd'
   have hk := hc.snd'.fst'
   have hcur := hc.snd'.snd'
@@ -502,12 +504,12 @@ lemma fBranch_inO : ComputableInO (fun s : CSt =>
     (hk.prod hcur)
   refine ((((hc.fst'.fst').prod (hc.fst'.snd'.fst'.prod stepF_inO.fst')).prod hnew).of_enc_eq
     fun s => ?_).mono 100 (fun s => ?_) fun s => ?_
-  · simp only [Function.comp_apply, emitScan_eq]
-    split_ifs <;> simp_all
+  · clear hc ho hk hcur hsome hn hk1 hsum hnew
+    simp only [Function.comp_apply, emitScan_eq]
+    by_cases h1 : (stepWith s.1.1.2.1 s.1.1.2.2 (xSym s)).2.isSome = true <;>
+      by_cases h2 : s.1.2.1 = 1 <;> simp [h1, h2]
   all_goals
-    have hkL : (encNat s.1.2.1).length ≤ (eCSt s).length := by
-      simp only [length_encPair]
-      omega
+    have hkL : (encNat s.1.2.1).length ≤ (eCSt s).length := by enc_len
     have h1 : (encNat 1).length = 1 := rfl
     have h₁ := Nat.pow_le_pow_left (Nat.add_le_add_right hkL 1) 2
     have h₂ : ((eCSt s).length + 1) ^ 2 ≤ ((eCSt s).length + 1) ^ 3 :=
@@ -520,8 +522,8 @@ lemma fBranch_inO : ComputableInO (fun s : CSt =>
       have h₃ : ((eCSt s).length + 1) * (2 * ((eCSt s).length + 1)) =
           2 * ((eCSt s).length + 1) ^ 2 := by ring
       omega
-    have hp : (encPair encNat encNat (s.1.2.1, 1)).length = 2 * (encNat s.1.2.1).length + 2 := by
-      simp only [length_encPair, h1]
+    have hp : (encProd encNat encNat (s.1.2.1, 1)).length = 2 * (encNat s.1.2.1).length + 2 := by
+      simp only [length_encProd, h1]
     dsimp only [eCSt] at *
     rw [hp] at *
     simp only [h1] at *
@@ -530,7 +532,7 @@ lemma fBranch_inO : ComputableInO (fun s : CSt =>
 /-- A step of the composition at the end of a pass. -/
 lemma cstep_inO : ComputableInO (fun s : CSt => cstep s.1 (xSym s)) eCSt eCtl
     (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
-  have hcf := (fst eCtl (encPair encNat encUnary)).fst'.snd'.snd'
+  have hcf := (fst eCtl (encProd encNat encUnary)).fst'.snd'.snd'
   refine (((halted_inO hcf).ite gBranch_inO fBranch_inO).of_enc_eq (g := fun s : CSt =>
     cstep s.1 (xSym s)) fun s => ?_).mono 3 (fun s => ?_) fun s => ?_
   · simp only [cstep]
@@ -550,7 +552,7 @@ public lemma cEnd_inO : ComputableInO cEnd eCSt eCSt
 /-- **What a pass emits.** -/
 public lemma cEmit_inO : ComputableInO (fun s : CSt => gEmit s.1) eCSt encBits
     (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
-  have hcf := (fst eCtl (encPair encNat encUnary)).fst'.snd'.snd'
+  have hcf := (fst eCtl (encProd encNat encUnary)).fst'.snd'.snd'
   have ho := stepG_inO.snd'
   have hsome := (ComputableInDegree.isSome encUnary).inO_one.comp_linear ho
   have hn := (ComputableInDegree.getD (enc₁ := encUnary) (enc := eSym) 0).inO_one.comp_linear
@@ -565,9 +567,16 @@ public lemma cEmit_inO : ComputableInO (fun s : CSt => gEmit s.1) eCSt encBits
       [decide ((stepWith s.1.1.1.1 s.1.1.1.2 (gSym s.1)).2.getD 0 ≠ 0)]) fun _ => rfl
   refine (((halted_inO hcf).ite (hsome.ite hb (const [])) (const [])).of_enc_eq
     fun s => ?_).mono 100 (fun s => ?_) fun s => ?_
-  · simp only [gEmit, decodeBit, Function.comp_apply]
-    split_ifs <;> simp_all
-    cases h : (stepWith s.1.1.1.1 s.1.1.1.2 (gSym s.1)).2 <;> simp_all
+  · clear hcf ho hsome hn hz hb
+    simp only [gEmit, decodeBit, Function.comp_apply]
+    by_cases h1 : s.1.1.2.2.state.isNone = true
+    · simp only [h1, ↓reduceIte]
+      have ho (o : Option ℕ) :
+          o.elim [] (fun n => [decide (n ≠ 0)]) =
+            if o.isSome = true then [decide (o.getD 0 ≠ 0)] else [] := by
+        cases o <;> rfl
+      exact congrArg encBits (ho _)
+    · simp [h1]
   all_goals
     have hL : (eCSt s).length + 1 ≤ ((eCSt s).length + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
     dsimp only [eCSt] at *
@@ -578,16 +587,16 @@ public lemma cCont_inO : ComputableInO (fun s : CSt => s.1.1.1.2.state.isSome) e
     (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 :=
   (((ComputableInDegree.isSome encUnary).inO_one.comp_linear
     -- bridge for #862: tidy client of the plain `state_inO`
-    (state_inO.comp_linear (fst eCtl (encPair encNat encUnary)).fst'.fst'.snd'))).mono 1
+    (state_inO.comp_linear (fst eCtl (encProd encNat encUnary)).fst'.fst'.snd'))).mono 1
     (fun s => by
       have hL : (eCSt s).length + 1 ≤ ((eCSt s).length + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
       dsimp only [eCSt] at *
       omega) fun s => by dsimp only [eCSt]; omega
 
 /-- **A round**: one bit of the countdown over the input. -/
-public lemma cNext_inO : ComputableInO cNext (encPair eCSt encBool) eCSt
-    (fun p => ((encPair eCSt encBool p).length + 1) ^ 2)
-    fun p => (encPair eCSt encBool p).length + 1 := by
+public lemma cNext_inO : ComputableInO cNext (encProd eCSt encBool) eCSt
+    (fun p => ((encProd eCSt encBool p).length + 1) ^ 2)
+    fun p => (encProd eCSt encBool p).length + 1 := by
   have hs := fst eCSt encBool
   have hb := snd eCSt encBool
   have hk := hs.snd'.fst'
@@ -597,17 +606,15 @@ public lemma cNext_inO : ComputableInO cNext (encPair eCSt encBool) eCSt
     eBit).inO_one.comp_linear hb
   refine ((hs.fst'.prod ((ComputableInO.natPred.comp hk).prod (hk1.ite hbit hcur))).of_enc_eq
     (g := cNext) fun p => ?_).mono 100 (fun p => ?_) fun p => ?_
-  · simp only [cNext, bitScan, Function.comp_apply]
-    split_ifs <;> simp_all
+  · clear hs hb hk hcur hk1 hbit
+    simp only [cNext, bitScan, Function.comp_apply]
+    by_cases h1 : p.1.2.1 = 1 <;> simp [h1]
   all_goals
-    have hk : (encNat p.1.2.1).length ≤ (encPair eCSt encBool p).length := by
-      simp only [length_encPair]
-      omega
+    have hk : (encNat p.1.2.1).length ≤ (encProd eCSt encBool p).length := by enc_len
     have h1 : (encNat 1).length = 1 := rfl
-    have h2 : (encPair encNat encNat (p.1.2.1, 1)).length ≤
-        2 * (encPair eCSt encBool p).length + 2 := by
-      simp only [length_encPair, h1]
-      omega
+    have h2 : (encProd encNat encNat (p.1.2.1, 1)).length ≤
+        2 * (encProd eCSt encBool p).length + 2 := by
+      enc_len [h1]
     dsimp only [Function.comp_apply]
     try simp only [h1]
     split_ifs <;> nlinarith
@@ -659,41 +666,15 @@ public lemma length_eCSt_le (dg df : Desc) (w : List Bool) (y : List ℕ) (uf ug
   have h₁ := length_encNat_mono (hk.trans hp)
   have h₂ := length_encNat_mono (hkx.trans hpf)
   simp only [emitCount] at hk hfound h₁ ⊢
-  simp only [length_encPair, encUnary_apply, List.length_replicate, composeSpace, descLen,
-    List.length_map, x] at *
-  omega
+  enc_len [Ctl.innerCfg, composeSpace, descLen, List.length_map, x] at *
 
 /-! ### The composition as a fold -/
 
-/-- The time of the composition, simplified. -/
-lemma compose_time (c N L E Q : ℕ) (hE : E ≤ L) (hQ : 1 ≤ Q) :
-    c * (N + E + Q * (N + (N + 1) * (9 * (L + 1) ^ 3 + L + 1)))
-      ≤ 20 * c * (Q * (N + 1) ^ 2 * (L + 1) ^ 3) := by
-  have hA : 1 ≤ (L + 1) ^ 3 := Nat.one_le_pow _ _ (by omega)
-  have h₃ : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
-  rw [Nat.mul_assoc 20, Nat.mul_left_comm 20 c]
-  refine Nat.mul_le_mul_left c ?_
-  set Y := (L + 1) ^ 3
-  set Z := (N + 1) ^ 2 * Y
-  have hN : N + 1 ≤ (N + 1) ^ 2 := Nat.le_self_pow (by norm_num) _
-  have hz₁ : (N + 1) * Y ≤ Z := Nat.mul_le_mul_right _ hN
-  have hz₂ : N + 1 ≤ (N + 1) * Y := Nat.le_mul_of_pos_right _ hA
-  have hz₃ : Y ≤ (N + 1) * Y := Nat.le_mul_of_pos_left _ (by omega)
-  have hz₄ : Z ≤ Q * Z := Nat.le_mul_of_pos_left _ hQ
-  have h₅ : N + (N + 1) * (9 * Y + L + 1) ≤ 11 * Z := by
-    have := Nat.mul_le_mul_left (N + 1) (show 9 * Y + L + 1 ≤ 10 * Y by omega)
-    rw [show (N + 1) * (10 * Y) = 10 * ((N + 1) * Y) by ring] at this
-    omega
-  calc _ ≤ N + Y + Q * (11 * Z) := by gcongr; omega
-    _ = N + Y + 11 * (Q * Z) := by ring
-    _ ≤ 20 * (Q * Z) := by omega
-    _ = 20 * (Q * (N + 1) ^ 2 * Y) := by ring
-
 /-- **The composition, on given descriptions.** If the machine described by `df` halts on the
 bits of every input after `uf` steps with the symbols `y`, which are bits, and the machine
-described by `dg` halts on `y` after `ug` steps with the encoded value of `h`, then `h` is tidily
+described by `dg` halts on `y` after `ug` steps with the encoded value of `h`, then `h` is
 computable in space linear in `composeSpace`. -/
-public theorem computableTidily_compose {α γ : Type} {encIn : α ↪ List Bool}
+public theorem computableInTimeAndSpace_compose {α γ : Type} {encIn : α ↪ List Bool}
     {encOut : γ ↪ List Bool} (h : α → γ) (dg df : Desc) (y : α → List ℕ) (uf ug : α → ℕ)
     (hhaltf : ∀ a r, (run df ((encIn a).map eBit) r).state = none ↔ uf a ≤ r)
     (hy : ∀ a, ((List.range (uf a)).map fun j => (step df ((encIn a).map eBit)
@@ -701,7 +682,7 @@ public theorem computableTidily_compose {α γ : Type} {encIn : α ↪ List Bool
     (hbits : ∀ a, ∀ n ∈ y a, n ≤ 1)
     (hhaltg : ∀ a q, (run dg (y a) q).state = none ↔ ug a ≤ q) (hug : ∀ a, 0 < ug a)
     (hout : ∀ a, encOut (h a) = (simulate dg (y a) (ug a)).1.map fun n => decide (n ≠ 0)) :
-    ∃ c, ComputableTidilyInTimeAndSpace h encIn encOut
+    ∃ c, ComputableInTimeAndSpace h encIn encOut
       (fun a => c * (ug a * (uf a + 1) * ((encIn a).length + 1) ^ 2 *
         (composeSpace dg df ((encIn a).map eBit) (y a) (uf a) (ug a) + 1) ^ 3))
       (fun a => c * (composeSpace dg df ((encIn a).map eBit) (y a) (uf a) (ug a) + 1)) := by
@@ -713,13 +694,17 @@ public theorem computableTidily_compose {α γ : Type} {encIn : α ↪ List Bool
         (bitTr.events (encIn a)) j)).length ≤ L a := by
     rw [bitTr_events]
     exact length_eCSt_le dg df (encIn a) (y a) (uf a) (ug a) (hhaltf a) (hy a) (hbits a) hi j
+  have hFinal (a : α) :
+      (eCSt (passState (cInit dg df) cNext cEnd (bitTr.events (encIn a))
+        (ug a * (uf a + 1) - 1 + 1))).length ≤ L a :=
+    hL a (Nat.sub_add_cancel (hpos a)).le 0
   have hinit : ComputableInO (fun _ : α => cInit dg df) encIn eCSt
       (fun a => (encIn a).length) fun _ => 0 := by
     obtain ⟨c₀, hc₀⟩ := computableInTimeAndSpace_of_const (encIn := encIn) (encOut := eCSt)
       (cInit dg df)
     exact .of_bounds hc₀ (2 * c₀ + 2 + (eCSt (cInit dg df)).length)
       (fun a => by nlinarith) (fun _ => Nat.zero_le _) (fun a => by simp)
-  refine Exists.elim (ComputableTidilyInTimeAndSpace.multiPassFold_translate bitTr
+  refine Exists.elim (ComputableInTimeAndSpace.multiPassFold_translate bitTr
     (encQ := encUnit) hinit cNext_inO cEmit_inO cEnd_inO cCont_inO
     (ComputableInO.const (encMid := encUnit) ())
     (passes := fun a => ug a * (uf a + 1) - 1) (g := h) (encOut := encOut) ?_ ?_
@@ -746,7 +731,7 @@ public theorem computableTidily_compose {α γ : Type} {encIn : α ↪ List Bool
   case refine_3 =>
     rintro a i hi j -
     have := hL a (show i ≤ ug a * (uf a + 1) by omega) j
-    rw [length_encPair, encBool_apply, List.length_singleton]
+    rw [length_encProd, encBool_apply, List.length_singleton]
     generalize (eCSt _).length = n at this ⊢
     have h₁ := Nat.pow_le_pow_left (show 2 * n + 1 + 1 + 1 ≤ 3 * (L a + 1) by omega) 2
     have h₂ : (L a + 1) ^ 2 ≤ (L a + 1) ^ 3 := Nat.pow_le_pow_right (by omega) (by omega)
@@ -754,9 +739,7 @@ public theorem computableTidily_compose {α γ : Type} {encIn : α ↪ List Bool
   case refine_4 =>
     rintro a i hi j -
     have := hL a (show i ≤ ug a * (uf a + 1) by omega) j
-    rw [length_encPair, encBool_apply, List.length_singleton]
-    dsimp only
-    omega
+    enc_len at this ⊢
   case refine_5 =>
     intro a i hi
     have h₁ := hL a (show i ≤ ug a * (uf a + 1) by omega) (bitTr.events (encIn a)).length
@@ -764,7 +747,6 @@ public theorem computableTidily_compose {α γ : Type} {encIn : α ↪ List Bool
         ≤ L a := hL a (show i + 1 ≤ ug a * (uf a + 1) by have := hpos a; omega) 0
     have h₃ := Nat.pow_le_pow_left (Nat.add_le_add_right h₁ 1) 3
     have h₄ := Nat.pow_le_pow_left (Nat.add_le_add_right h₂ 1) 3
-    refine (Nat.add_le_add (Nat.add_le_add h₃ h₃) h₄).trans ?_
     omega
   case refine_6 =>
     intro a i hi
@@ -776,22 +758,27 @@ public theorem computableTidily_compose {α γ : Type} {encIn : α ↪ List Bool
     rintro a i hi j -
     exact hL a (show i ≤ ug a * (uf a + 1) by omega) j
   case refine_8 =>
-    intro a
-    exact hL a (show ug a * (uf a + 1) - 1 + 1 ≤ ug a * (uf a + 1) by have := hpos a; omega) 0
-  refine ⟨20 * c, hc.mono (fun a => ?_) fun a => ?_⟩
+    exact hFinal
+  refine ⟨40 * c, hc.mono (fun a => ?_) fun a => ?_⟩
   all_goals
-    have hE : (eCSt (passState (cInit dg df) cNext cEnd (bitTr.events (encIn a))
-        (ug a * (uf a + 1) - 1 + 1))).length ≤ L a :=
-      hL a (show ug a * (uf a + 1) - 1 + 1 ≤ ug a * (uf a + 1) by have := hpos a; omega) 0
-    have hP : ug a * (uf a + 1) - 1 + 1 = ug a * (uf a + 1) := by have := hpos a; omega
+    have hE := hFinal a
     generalize (eCSt (passState (cInit dg df) cNext cEnd (bitTr.events (encIn a))
       (ug a * (uf a + 1) - 1 + 1))).length = E at hE ⊢
-  · change _ ≤ 20 * c * (ug a * (uf a + 1) * ((encIn a).length + 1) ^ 2 * (L a + 1) ^ 3)
-    rw [hP]
-    exact compose_time c (encIn a).length (L a) E (ug a * (uf a + 1)) hE (hpos a)
-  · change _ ≤ 20 * c * (L a + 1)
-    rw [show 20 * c * (L a + 1) = c * (20 * (L a + 1)) by ring]
-    exact Nat.mul_le_mul_left c (by omega)
+  · let Q := ug a * (uf a + 1)
+    let N := (encIn a).length
+    change _ ≤ 40 * c * (Q * (N + 1) ^ 2 * (L a + 1) ^ 3)
+    have hQ : Q + 1 ≤ 2 * Q := by have : 1 ≤ Q := hpos a; lia
+    have hE' : E ≤ (E + 1) ^ 3 := (Nat.le_succ _).trans (Nat.le_self_pow (by decide) _)
+    calc
+      _ ≤ _ := Nat.mul_le_mul_left c (Nat.add_le_add_right (by lia) _)
+      _ ≤ 20 * c * ((Q + 1) * (N + 1) ^ 2 * (L a + 1) ^ 3) :=
+        final_time c N Q (L a) 0 E (Nat.zero_le _) hE
+      _ ≤ 20 * c * (2 * Q * (N + 1) ^ 2 * (L a + 1) ^ 3) :=
+        Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hQ))
+      _ = _ := by rw [show (40 : ℕ) = 20 * 2 by rfl]; ac_rfl
+  · change _ ≤ 40 * c * (L a + 1)
+    rw [Nat.mul_assoc 40, Nat.mul_left_comm 40 c]
+    exact Nat.mul_le_mul_left c (by lia)
 
 /-! ### Machines -/
 
@@ -821,8 +808,7 @@ public lemma cfgSpace_desc_le (x : List Bool) {s : ℕ} (hs : tm.RunsInSpace x s
   have hS : simSpace (desc eS eBit tm) (x.map eBit) t ≤ s :=
     (simSpace_desc eS eBit tm x t).trans_le (RunsInSpace.space_le hs t)
   have : (desc eS eBit tm).tapes ≤ descLen (desc eS eBit tm) := by
-    simp only [descLen, eDesc_apply, length_encPair, encUnary_apply, List.length_replicate]
-    omega
+    enc_len [descLen, eDesc_apply]
   simp only [cfgSpace, List.length_map]
   nlinarith
 
@@ -879,7 +865,8 @@ public theorem ComputableInTimeAndSpace.comp_space {α β γ : Type} {encIn : α
   set dg := desc ⟨eg, heg⟩ eBit tmg
   choose uf huf_le huf using fun a => exists_haltsAt_of_runsInTime (htmf a).2.1
   choose ug hug_le hug using fun a => exists_haltsAt_of_runsInTime (htmg (f a)).2.1
-  obtain ⟨c, hc⟩ := computableTidily_compose (encIn := encIn) (encOut := encOut) (g ∘ f) dg df
+  obtain ⟨c, hc⟩ := computableInTimeAndSpace_compose (encIn := encIn) (encOut := encOut)
+    (g ∘ f) dg df
     (fun a => (encMid (f a)).map eBit) uf ug
     (fun a => run_desc_halted _ tmf (encIn a) (huf a))
     (fun a => (congrArg Prod.fst (simulate_eq df _ (uf a))).symm.trans
@@ -905,24 +892,13 @@ public theorem ComputableInTimeAndSpace.comp_space {α β γ : Type} {encIn : α
     have := composeSpace_le (descLen dg) (descLen df) _ _ _ _ _ _ _ _ hg hf
     simp only [composeSpace, List.length_map] at this ⊢
     omega
-  refine ⟨c * K ^ 3, (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace hc).mono
+  refine ⟨c * K ^ 3, hc.mono
     (fun a => ?_) fun a => ?_⟩
   · exact final_time_le c K _ _ _ _ _ (Nat.mul_le_mul (by have := hug_le a; omega)
       (by have := huf_le a; omega)) (hK a)
   · exact final_space_le c K _ _ (hK a)
 
-/-- The binary length of a power. -/
-lemma length_encNat_pow_le (n d : ℕ) : (encNat (n ^ d)).length ≤ d * (encNat n).length + 1 := by
-  simp only [encNat_apply]
-  rw [Nat.size_eq_bits_len, Nat.size_eq_bits_len]
-  refine Nat.size_le.mpr ?_
-  calc n ^ d < (2 ^ n.size) ^ d + 1 :=
-        Nat.lt_succ_of_le (Nat.pow_le_pow_left (Nat.lt_size_self n).le d)
-    _ ≤ 2 ^ (d * n.size + 1) := by
-      rw [show d * n.size + 1 = n.size * d + 1 by ring, pow_succ, ← pow_mul]
-      have := Nat.one_le_two_pow (n := n.size * d)
-      omega
-
+-- vendored: `length_encNat_pow_le` is the shared lemma of `Internal/BinarySizeFacts`
 lemma log_time_le (c M A N S ℓ : ℕ) (h : S + 1 ≤ M * ℓ) :
     c * (A * (N + 1) ^ 2 * (S + 1) ^ 3) ≤ c * M ^ 3 * (A * (N + 1) ^ 2 * ℓ ^ 3) := by
   have h₁ := Nat.pow_le_pow_left h 3

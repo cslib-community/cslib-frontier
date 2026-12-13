@@ -8,7 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.OneWay.Weak
+import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 
@@ -105,64 +109,50 @@ theorem succProbability_inversionGame_succ_le (f : List Bool → List Bool) (adv
         Game.succProbability (ProbComp.eval (inversionGame f (tailInverter adversary) n)) := by
   have h : ProbComp.eval (inversionGame (easyHalf f) adversary (n + 1)) true ≤
       2⁻¹ + 2⁻¹ * ProbComp.eval (inversionGame f (tailInverter adversary) n) true := by
-    simp only [inversionGame, inversionExperiment, tailInverter, ProbComp.eval_bind,
-      ProbComp.eval_pure, ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList_succ,
-      PMF.bind_bind, PMF.bind_map]
-    rw [PMF.bind_apply, tsum_bool]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
-    rw [add_comm]
+    simp only [inversionGame, inversionExperiment, tailInverter, BitString.eval_sampleList,
+      BitString.uniformList_succ, pmf_norm]
+    rw [PMF.uniformOfFintype_bool_bind_apply]
     gcongr
     · exact mul_le_of_le_one_right' (PMF.coe_le_one _ _)
     · refine PMF.bind_apply_mono_on_support _ _ fun x _ => ?_
-      simp only [Function.comp_apply, easyHalf_false_cons]
+      simp only [easyHalf_false_cons]
       refine PMF.bind_apply_mono_on_support _ _ fun z _ => ?_
       by_cases hz : easyHalf f z = false :: f x
-      · rw [Function.comp_apply, easyHalf_eq_false_cons hz, beq_self_eq_true, PMF.pure_apply_self]
+      · rw [easyHalf_eq_false_cons hz, beq_self_eq_true, PMF.pure_apply_self]
         exact PMF.coe_le_one _ _
       · rw [beq_false_of_ne hz]
         simp
-  have hfin : 2⁻¹ * ProbComp.eval (inversionGame f (tailInverter adversary) n) true ≠ ∞ :=
-    ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _)
-  have hreal := ENNReal.toReal_mono (ENNReal.add_ne_top.2 ⟨by simp, hfin⟩) h
-  rw [ENNReal.toReal_add (by simp) hfin, ENNReal.toReal_mul,
-    ENNReal.toReal_inv] at hreal
-  simpa [Game.coe_succProbability] using hreal
+  ennreal_to_real at h
+  simpa [Game.coe_succProbability] using h
 
 /-- Returning the challenge inverts `easyHalf f` with probability at least one half at every
 positive length. -/
 theorem half_le_succProbability_inversionGame_id (f : List Bool → List Bool) (n : ℕ) :
     1 / 2 ≤ Game.succProbability
       (ProbComp.eval (inversionGame (easyHalf f) (fun _ image => pure image) (n + 1))) := by
-  have h : (2⁻¹ : ℝ≥0∞) ≤
-      ProbComp.eval (inversionGame (easyHalf f) (fun _ image => pure image) (n + 1)) true := by
-    simp only [inversionGame, inversionExperiment, ProbComp.eval_bind, ProbComp.eval_pure,
-      BitString.eval_sampleList, BitString.uniformList_succ, PMF.bind_bind, PMF.bind_map]
-    rw [PMF.bind_apply, tsum_bool]
-    simp [PMF.uniformOfFintype_apply]
-  calc (1 / 2 : ℝ≥0) = (2⁻¹ : ℝ≥0∞).toNNReal := by simp [ENNReal.toNNReal_ofNat]
-    _ ≤ _ := ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) h
+  refine Game.le_succProbability_iff_le_apply_true.mpr ?_
+  simp only [inversionGame, inversionExperiment, BitString.eval_sampleList,
+    BitString.uniformList_succ, pmf_norm]
+  simp
 
 /-- `easyHalf f` is weakly one-way when `f` is one-way: every efficient inverter fails with
 probability strictly greater than `1/4` from some length on. -/
 theorem weakOneWay {f : List Bool → List Bool} (hf : OneWay f) : WeakOneWay (easyHalf f) := by
-  refine ⟨Polynomial.C 4, fun _ => by simp, ⟨computableInPolyTime_easyHalf hf.polyTime, ?_⟩⟩
-  intro adversary ha
-  obtain ⟨m, hm⟩ := eventually_atTop.1
-    (hf.weakOneWayAt_half.weak _ (isPPT_tailInverter ha))
+  refine ⟨Polynomial.C 4, fun _ => by simp, ⟨computableInPolyTime_easyHalf hf.polyTime,
+    fun adversary ha => ?_⟩⟩
+  obtain ⟨m, hm⟩ := eventually_atTop.1 (hf.weakOneWayAt_half.weak _ (isPPT_tailInverter ha))
   filter_upwards [eventually_ge_atTop (m + 1)] with N hN
   obtain ⟨n, rfl⟩ : ∃ n, N = n + 1 := ⟨N - 1, by omega⟩
-  have hsmall := hm n (by omega)
   simp only [Polynomial.eval_C, Nat.cast_ofNat]
-  linarith [succProbability_inversionGame_succ_le f adversary n]
+  linarith [hm n (by omega), succProbability_inversionGame_succ_le f adversary n]
 
 /-- `easyHalf f` is not one-way, for every `f`: returning the challenge succeeds with probability
 at least one half. -/
 theorem not_oneWay (f : List Bool → List Bool) : ¬ OneWay (easyHalf f) := fun hf => by
   obtain ⟨m, hm⟩ := (negligible_iff _).1
     (hf.inversion_negligible (fun _ image => pure image) (by ppt)) 0 (1 / 2) (by norm_num)
-  have := hm (m + 1) (by omega)
-  rw [pow_zero, one_mul] at this
-  exact (half_le_succProbability_inversionGame_id f m).not_gt this
+  exact (half_le_succProbability_inversionGame_id f m).not_gt
+    (by simpa only [pow_zero, one_mul] using hm (m + 1) (by omega))
 
 end OneWayEasyHalf
 

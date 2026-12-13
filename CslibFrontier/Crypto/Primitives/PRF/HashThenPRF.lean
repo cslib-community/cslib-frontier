@@ -13,14 +13,16 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Through
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Composition of a pseudorandom function with a universal hash function
@@ -36,16 +38,13 @@ PRF advantage of any adaptive adversary `A` against `hashThenPRF H F` by the PRF
 (`Cslib.Probability.IsUniversalHash`) and `A` makes at most `Q` queries on every path,
 `Cslib.Crypto.PRF.advantage_hashThenPRF_le` bounds that second term by `Q.choose 2 * ε`.
 
-These bounds are steps toward [BonehShoup2023], Theorem 7.7, not the cited result. This module
-stays at the finite query-bound level without running-time certificates:
-`hashReduction` and `idealQueries` carry query-count / output-length certificates
-(`Cslib.Crypto.PRF.isQueryBounded_hashReduction`,
-`Cslib.Crypto.PRF.length_le_of_mem_support_idealQueries`), not `IsPPT` or `IsOraclePPT`
-certificates, and `IsUniversalHash` is an `ε`-bounded UHF for one fixed instance (the `ε`-UHF of
-Definition 7.2) rather than a computational UHF. No asymptotic negligible-advantage theorem is
-proved here: these are concrete, finite-type bounds, `hashReduction` has no efficiency witness
-yet, and the asymptotic Theorem 7.7 with that witness is owned by
-[#5790](https://github.com/cslib-community/cslib-frontier/issues/5790).
+These finite-type bounds give query-count and output-length guarantees through
+`Cslib.Crypto.PRF.isQueryBounded_hashReduction` and
+`Cslib.Crypto.PRF.length_le_of_mem_support_idealQueries`. `IsUniversalHash` supplies a collision
+bound at one instance. The computational form of Theorem 7.7, with strict PPT certificates and
+negligible advantage, is `Cslib.Crypto.PRF.hashThenPRFWord_indistinguishable` in
+`CslibFrontier/Crypto/Computational/PseudorandomFunction/HashThenPRF.lean`. The word-to-finite
+law equivalence is `Cslib.Crypto.PRF.interpret_hashThenPRFWordReduction_eq_hashReduction`.
 
 Conversely, `Cslib.Crypto.PRF.toOuterMeasure_collision_le_advantage_collisionDistinguisher`
 formalizes the observation of Section 7.3 (p. 263) that two distinct messages colliding with
@@ -63,6 +62,7 @@ advantage at least `δ - 1 / |Z|` against `hashThenPRF H F`.
 
 * `Cslib.Crypto.PRF.isQueryBounded_hashReduction`: `B_F` preserves query budgets.
 * `Cslib.Crypto.PRF.length_le_of_mem_support_idealQueries`: `B'_H` outputs at most `Q` messages.
+* `Cslib.Crypto.PRF.eval_run_hashReduction`: run-level law of `B_F` for an arbitrary oracle.
 * `Cslib.Crypto.PRF.eval_realExperiment_hashThenPRF`: Game 0 is the real experiment of `B_F`, a
   step toward `(7.21)`.
 * `Cslib.Crypto.PRF.advantage_idealExperiment_hashReduction_le`: Game 1 to Game 2, `(7.22)`.
@@ -114,9 +114,8 @@ noncomputable def hashReduction [Fintype K₁] [Nonempty K₁] (H : K₁ → M �
 /-- `B_F` makes one query per query of `A`. -/
 theorem isQueryBounded_hashReduction [Fintype K₁] [Nonempty K₁] (H : K₁ → M → Y)
     {A : Adversary M Z} {Q : ℕ} (hQ : A.IsQueryBounded Q) :
-    (hashReduction H A).IsQueryBounded Q := by
-  rw [hashReduction, ← Nat.zero_add Q]
-  exact (ProbOracleComp.IsQueryBounded.sample (ProbComp.uniform K₁)).bind fun k =>
+    (hashReduction H A).IsQueryBounded Q :=
+  ProbOracleComp.isCostBounded_sample_bind fun k =>
     hQ.simulate fun m => ProbOracleComp.IsQueryBounded.query (H k m)
 
 /-- The adversary `B'_H` named in (7.20) (p. 263) and constructed in Game 2 (p. 264) of
@@ -133,14 +132,10 @@ theorem length_le_of_mem_support_idealQueries [DecidableEq M] [Fintype Z] [Nonem
     (hms : ms ∈ (ProbComp.eval (idealQueries A)).support) : ms.length ≤ Q := by
   rw [idealQueries, ProbComp.eval_map, PMF.mem_support_map_iff] at hms
   rcases hms with ⟨⟨r, cache⟩, hmem, rfl⟩
-  rw [ProbOracleComp.eval_runState] at hmem
-  have hmem' : (r, cache) ∈ (ProbOracleComp.runWith
-      (memoize fun _ : M => PMF.uniformOfFintype Z) A []).support := by
-    simpa only [ProbComp.eval_memoize, ProbComp.eval_uniform] using hmem
-  have hbounds := (RandomOracle.memoize_cache_bounds_prob
-    (fun _ : M => PMF.uniformOfFintype Z) A (fun _ => 0) Q 0 hQ
-    (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => le_rfl) A) [] cache r hmem').1
-  simpa only [List.length_map, List.length_nil, Nat.zero_add] using hbounds
+  simp only [ProbOracleComp.eval_runState, ProbComp.eval_memoize, ProbComp.eval_uniform] at hmem
+  simpa only [List.length_map, List.length_nil, Nat.zero_add] using
+    (RandomOracle.memoize_cache_bounds_prob (fun _ : M => PMF.uniformOfFintype Z) A (fun _ => 0) Q 0
+      hQ (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => le_rfl) A) [] cache r hmem).1
 
 /-- Law of `idealQueries A` in terms of `ProbOracleComp.runWith (memoize _)`. -/
 private theorem eval_idealQueries [DecidableEq M] [Fintype Z] [Nonempty Z] (A : Adversary M Z) :
@@ -157,13 +152,19 @@ theorem eval_realExperiment_hashThenPRF [Fintype K₁] [Nonempty K₁] [Fintype 
     (H : K₁ → M → Y) (F : K₂ → Y → Z) (A : Adversary M Z) :
     ProbComp.eval (realExperiment (hashThenPRF H F) A) =
       ProbComp.eval (realExperiment F (hashReduction H A)) := by
-  rw [eval_realExperiment, eval_realExperiment, hashReduction, ← PMF.uniformOfFintype_prod,
-    PMF.bind_bind]
-  simp only [PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_comm]
-  refine congrArg ((PMF.uniformOfFintype K₂).bind) (funext fun k₂ => ?_)
-  simp only [interp_norm, pmf_norm, ProbComp.eval_uniform, ProbOracleComp.interpret_simulate,
-    hashThenPRF]
+  simp only [eval_realExperiment, hashReduction, interp_norm, pmf_norm, ProbComp.eval_uniform,
+    ProbOracleComp.interpret_simulate, hashThenPRF]
+  relabel_uniform (Equiv.prodComm _ _)
+
+/-- Evaluating a run of `hashReduction H A` samples a uniform hash key and answers `A` with the
+hashed queries forwarded to the underlying oracle `O`. -/
+theorem eval_run_hashReduction [Fintype K₁] [Nonempty K₁] (H : K₁ → M → Y) (A : Adversary M Z)
+    (O : Y → ProbComp Z) :
+    ProbComp.eval ((hashReduction H A).run O) =
+      (PMF.uniformOfFintype K₁).bind fun k => ProbComp.eval (A.run fun m => O (H k m)) := by
+  simp only [hashReduction, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    ProbOracleComp.run_simulate, ProbOracleComp.run_query, ProbComp.eval_bind,
+    ProbComp.eval_uniform]
 
 /-- The ideal experiment of `B_F` evaluated via `RandomOracle.answer` on the simulated program. -/
 private theorem eval_idealExperiment_hashReduction [Fintype K₁] [Nonempty K₁] [Fintype Y]
@@ -192,11 +193,7 @@ private theorem eval_multiQueryExperiment_idealQueries_true [Fintype K₁] [None
   rw [PMF.bind_comm, PMF.bind_apply]
   refine tsum_congr fun k => congrArg (PMF.uniformOfFintype K₁ k * ·) ?_
   rw [Probability.PMF.bind_pure_decide_apply_true]
-  refine congrArg
-    (fun s => (ProbOracleComp.runWith (memoize fun _ : M => PMF.uniformOfFintype Z) A
-      []).toOuterMeasure s)
-    (Set.ext fun x => ?_)
-  exact (RandomOracle.hasImageCollision_iff (H k) x.2).symm
+  exact congrArg _ (Set.ext fun x => (RandomOracle.hasImageCollision_iff (H k) x.2).symm)
 
 /-- Equation (7.22) ([BonehShoup2023], Version 0.6, Section 7.3, p. 264), Games 1 and 2: against
 a uniform function, hashing the queries first changes the adversary's output only when two
@@ -209,14 +206,9 @@ theorem advantage_idealExperiment_hashReduction_le [Fintype K₁] [Nonempty K₁
       ProbComp.eval (UHF.multiQueryExperiment H (idealQueries A)) true := by
   rw [Game.advantage_comm, ← Game.closeTo_iff_coe_advantage_le,
     eval_idealExperiment_eq_runWith_memoize, eval_idealExperiment_hashReduction,
-    eval_multiQueryExperiment_idealQueries_true]
-  have hconst : (ProbOracleComp.runWith
-      (memoize fun _ : M => PMF.uniformOfFintype Z) A []).map Prod.fst =
-      (PMF.uniformOfFintype K₁).bind fun _ =>
-        (ProbOracleComp.runWith
-          (memoize fun _ : M => PMF.uniformOfFintype Z) A []).map Prod.fst :=
-    (PMF.bind_const _ _).symm
-  rw [hconst]
+    eval_multiQueryExperiment_idealQueries_true,
+    ← PMF.bind_const (PMF.uniformOfFintype K₁) ((ProbOracleComp.runWith
+      (memoize fun _ : M => PMF.uniformOfFintype Z) A []).map Prod.fst)]
   exact Probability.CloseTo.bind_right_tsum (PMF.uniformOfFintype K₁) fun k _ =>
     RandomOracle.closeTo_runWith_memoize_simulate_query (H k) (PMF.uniformOfFintype Z) A
 
@@ -224,32 +216,24 @@ theorem advantage_idealExperiment_hashReduction_le [Fintype K₁] [Nonempty K₁
 (Version 0.6, Section 7.3, pp. 262–263), not the cited result: for every `H`, `F`, and adversary
 `A`, the distinguishing advantage against `hashThenPRF H F` is bounded by the advantage of
 `hashReduction H A` against `F` plus the probability that `idealQueries A` wins the multi-query
-UHF game against `H`. In the book `B_F` and `B'_H` are elementary wrappers around `A`, and the
-theorem concludes that the composition is a secure PRF; nothing here certifies `hashReduction` as
-efficient, and the asymptotic theorem is open (#5790). -/
+UHF game against `H`. This finite result counts oracle queries. The computational form is
+`Cslib.Crypto.PRF.hashThenPRFWord_indistinguishable`. -/
 theorem advantage_hashThenPRF_le_add_multiQuery [Fintype K₁] [Nonempty K₁] [Fintype K₂]
     [Nonempty K₂] [Fintype M] [DecidableEq M] [Fintype Y] [DecidableEq Y] [Fintype Z]
     [Nonempty Z] (H : K₁ → M → Y) (F : K₂ → Y → Z) (A : Adversary M Z) :
     (advantage (hashThenPRF H F) A : ℝ≥0∞) ≤
       advantage F (hashReduction H A) +
         ProbComp.eval (UHF.multiQueryExperiment H (idealQueries A)) true := by
-  have htri : advantage (hashThenPRF H F) A ≤
-      advantage F (hashReduction H A) +
-        Game.advantage (ProbComp.eval (idealExperiment (hashReduction H A)))
-          (ProbComp.eval (idealExperiment A)) := by
-    rw [advantage, eval_realExperiment_hashThenPRF]
-    exact Game.advantage_triangle _ (ProbComp.eval (idealExperiment (hashReduction H A))) _
-  refine (ENNReal.coe_le_coe.mpr htri).trans ?_
-  rw [ENNReal.coe_add]
-  exact add_le_add le_rfl (advantage_idealExperiment_hashReduction_le H A)
+  refine (ENNReal.coe_le_coe.mpr ?_).trans
+    (ENNReal.coe_add _ _ ▸ add_le_add le_rfl (advantage_idealExperiment_hashReduction_le H A))
+  rw [advantage, eval_realExperiment_hashThenPRF]
+  exact Game.advantage_triangle _ (ProbComp.eval (idealExperiment (hashReduction H A))) _
 
 /-- Concrete bound for finite types and an `ε`-bounded UHF, a step toward [BonehShoup2023],
 Theorem 7.7 (Version 0.6, Section 7.3, p. 262), not the cited result: for an adversary making at
 most `Q` queries, `advantage (hashThenPRF H F) A ≤ advantage F (hashReduction H A) + C(Q, 2) · ε`.
-Theorem 7.7 assumes only a computational UHF, uses efficient wrappers and concludes that the
-composition is a secure PRF; here the hash is `ε`-bounded for one fixed instance, with any `ε`
-(Definition 7.2 calls it statistical only when `ε` is negligible), `hashReduction` has no
-efficiency certificate, and the asymptotic theorem is open (#5790). -/
+This finite result assumes an `ε` collision bound at one instance and counts oracle queries.
+The computational form is `Cslib.Crypto.PRF.hashThenPRFWord_indistinguishable`. -/
 theorem advantage_hashThenPRF_le [Fintype K₁] [Nonempty K₁] [Fintype K₂] [Nonempty K₂]
     [Fintype M] [DecidableEq M] [Fintype Y] [DecidableEq Y] [Fintype Z] [Nonempty Z]
     {H : K₁ → M → Y} {ε : ℝ≥0∞} (hH : IsUniversalHash (PMF.uniformOfFintype K₁) H ε)
@@ -271,10 +255,9 @@ def collisionDistinguisher [DecidableEq Z] (m₀ m₁ : M) : ProbOracleComp (fun
 /-- `collisionDistinguisher m₀ m₁` makes at most two external queries. -/
 theorem isQueryBounded_collisionDistinguisher [DecidableEq Z] (m₀ m₁ : M) :
     (collisionDistinguisher (Z := Z) m₀ m₁).IsQueryBounded 2 := by
-  rw [collisionDistinguisher]
-  exact ((ProbOracleComp.IsQueryBounded.query m₀).bind fun _ =>
-    (ProbOracleComp.IsQueryBounded.query m₁).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  unfold collisionDistinguisher
+  refine ProbOracleComp.isCostBounded_query_bind fun _ => ?_
+  exact ProbOracleComp.isCostBounded_query_bind fun _ => .pure _ 0
 
 /-- Output distribution of `collisionDistinguisher m₀ m₁` in the real experiment against
 `hashThenPRF H F`. -/
@@ -307,26 +290,7 @@ theorem toOuterMeasure_collision_le_advantage_collisionDistinguisher [Fintype K�
       ProbComp.eval (idealExperiment (collisionDistinguisher (Z := Z) m₀ m₁)) true =
         (Fintype.card Z : ℝ≥0∞)⁻¹ := by
     rw [eval_idealExperiment_collisionDistinguisher]
-    let e : Bool ↪ M :=
-      ⟨fun b => bif b then m₀ else m₁,
-        fun a b hab => by
-          cases a <;> cases b <;> first | rfl | exact absurd hab hm | exact absurd hab hm.symm⟩
-    have hmap : ((PMF.uniformOfFintype (M → Z)).bind fun f =>
-        PMF.pure (decide (f m₀ = f m₁))) =
-        ((PMF.uniformOfFintype (Bool → Z)).bind fun g =>
-          PMF.pure (decide (g true = g false))) := by
-      rw [← Probability.PMF.uniformOfFintype_pi_map_comp_embedding e, PMF.bind_map]
-      rfl
-    have hpair : ((PMF.uniformOfFintype (Bool → Z)).bind fun g =>
-        PMF.pure (decide (g true = g false))) =
-        (PMF.uniformOfFintype (Z × Z)).bind fun p => PMF.pure (decide (p.1 = p.2)) := by
-      rw [← Probability.PMF.uniformOfFintype_map_equiv
-        ((Equiv.boolArrowEquivProd Z).trans (Equiv.prodComm Z Z)), PMF.bind_map]
-      rfl
-    rw [hmap, hpair, ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-    refine Probability.PMF.bind_apply_of_forall _ fun z₀ => ?_
-    simpa only [PMF.bind_map, Function.comp_def] using
-      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true z₀
+    exact Probability.PMF.eval_uniformOfFintype_pi_eq_pair hm
   have hreal : (PMF.uniformOfFintype K₁).toOuterMeasure {k | H k m₀ = H k m₁} ≤
       ProbComp.eval (realExperiment (hashThenPRF H F) (collisionDistinguisher m₀ m₁)) true := by
     rw [eval_realExperiment_collisionDistinguisher, Probability.PMF.bind_pure_decide_apply_true,
@@ -337,7 +301,7 @@ theorem toOuterMeasure_collision_le_advantage_collisionDistinguisher [Fintype K�
     (game2 := ProbComp.eval (idealExperiment (collisionDistinguisher (Z := Z) m₀ m₁)))).mpr
     le_rfl {true}
   simp only [PMF.toOuterMeasure_apply_singleton] at hclose
-  rw [add_comm] at hclose
-  exact hreal.trans (hclose.trans (by rw [hideal]))
+  rw [hideal, add_comm] at hclose
+  exact hreal.trans hclose
 
 end Cslib.Crypto.PRF

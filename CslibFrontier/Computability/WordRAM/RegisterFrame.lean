@@ -38,14 +38,16 @@ namespace Cslib.WordRAM
 renaming sends to `i`. -/
 theorem Code.preserves_rename_of_forall {B : Basis} {r s : ℕ} {f : Fin r → Fin s} {i : Fin s}
     {c : Code B r} (h : ∀ j, f j = i → c.Preserves j) : (c.rename f).Preserves i := by
-  induction c with
+  induction c using Code.induct with
+  | skip => trivial
   | op o =>
-    cases o <;> simp only [Code.rename, Code.Preserves, Op.rename, Op.dest,
-      ne_eq, Option.some.injEq, reduceCtorEq, not_false_eq_true] at h ⊢ <;>
+    cases o <;> simp only [Code.rename, Cslib.Program.Code.map, GenericOp.rename, Sum.map_inl,
+      Code.Preserves, Op.rename, Op.dest, ne_eq, Option.some.injEq, reduceCtorEq,
+      not_false_eq_true] at h ⊢ <;>
       exact fun hd => h _ hd rfl
   | seq a b iha ihb => exact ⟨iha fun j hj => (h j hj).1, ihb fun j hj => (h j hj).2⟩
   | branch cond pos neg ihp ihn => exact ⟨ihp fun j hj => (h j hj).1, ihn fun j hj => (h j hj).2⟩
-  | loop cond body ih => exact ih h
+  | loop cond body ih | loopUntil cond body ih => exact ih h
   | rand dst src => exact fun hd => h dst hd rfl
 
 /-- An injectively embedded routine preserves the corresponding embedded register. -/

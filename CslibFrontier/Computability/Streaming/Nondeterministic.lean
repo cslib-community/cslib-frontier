@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.Nondeterministic.CoverNumber
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Data.List.Infix
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Nondeterministic multi-pass streaming algorithms give covers
@@ -164,12 +165,9 @@ theorem mem_passes_iff_exists_chain {s t : List α} {k : ℕ} {q : σ} :
       obtain ⟨r, hr, hq⟩ := A.mem_pass_append.1 hq
       obtain ⟨st, mid, h0, hk, hchain⟩ := ih.1 hq₀
       refine ⟨Function.update st (k + 1) q, Function.update mid k r, ?_, by simp, fun j hj => ?_⟩
-      · rw [Function.update_of_ne (by omega)]
-        exact h0
+      · update_simp using h0
       · rcases (Nat.lt_succ_iff.1 hj).lt_or_eq with hj | rfl
-        · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-            Function.update_of_ne (by omega)]
-          exact hchain j hj
+        · update_simp using hchain j hj
         · rw [Function.update_of_ne (by omega), Function.update_self, Function.update_self, hk]
           exact ⟨hr, hq⟩
     · rintro ⟨st, mid, h0, rfl, hchain⟩
@@ -256,8 +254,7 @@ theorem ecomplexityFun_le_of_spaceLE {p m b : ℕ} (hp : 0 < p) (hA : A.SpaceLE 
         | zero => rw [start_zero]; rfl
         | succ j ih =>
           rw [start_succ A _ _ _ _ _ _ (by omega : j < n), A.mem_passes_succ]
-          refine ⟨_, ih (by omega), A.mem_pass_append.2 ⟨_, hx ⟨j, by omega⟩, ?_⟩⟩
-          exact hy ⟨j, by omega⟩
+          exact ⟨_, ih (by omega), A.mem_pass_append.2 ⟨_, hx ⟨j, by omega⟩, hy ⟨j, by omega⟩⟩⟩
       refine (hf x y).2 ⟨A.output q, ⟨q, A.mem_passes_succ.2 ⟨_, key n le_rfl,
         A.mem_pass_append.2 ⟨_, hx (Fin.last n), hq⟩⟩, rfl⟩, hqz⟩
     · -- Completeness: the boundary states of an accepting computation form a guess.
@@ -280,10 +277,10 @@ theorem ecomplexityFun_le_of_spaceLE {p m b : ℕ} (hp : 0 < p) (hA : A.SpaceLE 
           exact hst' j (by omega)
       refine ⟨w, fun k => ?_, fun k => ?_, q, ?_, hqz⟩
       · change dec (enc (mid k)) ∈ _
-        rw [hmid k k.2, hstart k k.2]
-        exact (hchain k k.2).1
+        rw [hmid k k.isLt, hstart k k.isLt]
+        exact (hchain k k.isLt).1
       · change dec (enc (st (k + 1))) ∈ A.pass (v y) (dec (enc (mid k)))
-        rw [hst' k k.2, hmid k (by omega)]
+        rw [hst' k k.isLt, hmid k (by omega)]
         exact (hchain k (by omega)).2
       · change q ∈ A.pass (v y) (dec (enc (mid n)))
         rw [hmid n (by omega), ← hst]

@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.CHSH
 public import CslibFrontier.Computability.PCP.TwoProverGame.Commuting
 public import CslibFrontier.Foundations.Quantum.Bell
-public import CslibFrontier.Foundations.Quantum.Pauli
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
+import CslibFrontier.Foundations.Quantum.Algebra.Involution
+import CslibFrontier.Foundations.Quantum.Pauli
 
 /-!
 # Tsirelson's bound for the CHSH game
@@ -75,7 +77,7 @@ covers every POVM directly.
   strategies*][CleveHoyerTonerWatrous2004]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP
 
@@ -88,18 +90,9 @@ variable {X Y ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [Decidab
 
 /-- The **correlation** `⟨ψ|A_x ⊗ B_y|ψ⟩` of a strategy with binary answers on questions `(x, y)`,
 where `A_x` and `B_y` are the observables `E_false - E_true` of the two measurements. -/
+@[expose]
 noncomputable def correlation (S : QuantumStrategy X Y Bool Bool ι κ) (x : X) (y : Y) : ℝ :=
   (star S.state.ofLp ⬝ᵥ (((S.alice x).observable ⊗ₖ (S.bob y).observable) *ᵥ S.state.ofLp)).re
-
-private theorem sub_kronecker {l m n p : Type*} (A₁ A₂ : Matrix l m ℂ) (B : Matrix n p ℂ) :
-    (A₁ - A₂) ⊗ₖ B = A₁ ⊗ₖ B - A₂ ⊗ₖ B := by
-  ext ⟨i, k⟩ ⟨j, l⟩
-  exact sub_mul _ _ _
-
-private theorem kronecker_sub {l m n p : Type*} (A : Matrix l m ℂ) (B₁ B₂ : Matrix n p ℂ) :
-    A ⊗ₖ (B₁ - B₂) = A ⊗ₖ B₁ - A ⊗ₖ B₂ := by
-  ext ⟨i, k⟩ ⟨j, l⟩
-  exact mul_sub _ _ _
 
 /-- The correlation is `Pr[a = b] - Pr[a ≠ b]`. -/
 theorem correlation_eq (S : QuantumStrategy X Y Bool Bool ι κ) (x : X) (y : Y) :
@@ -113,8 +106,7 @@ theorem correlation_eq (S : QuantumStrategy X Y Bool Bool ι κ) (x : X) (y : Y)
 theorem correlation_toCommuting (S : QuantumStrategy X Y Bool Bool ι κ) (x : X) (y : Y) :
     S.toCommuting.correlation x y = S.correlation x y := by
   rw [CommutingStrategy.correlation_eq, correlation_eq]
-  simp only [prob_toCommuting, prob_eq]
-  ring
+  simp only [prob_toCommuting, prob_eq]; ring
 
 /-- **Tsirelson's inequality** [Cirel'son][Cirelson1980]: the CHSH expression of the correlations
 of any quantum strategy with binary answers is at most `2√2`. It is the inequality for the
@@ -158,42 +150,50 @@ on question `1`. -/
 noncomputable def chshBobObservable (y : Bool) : Matrix Bool Bool ℂ :=
   ((√2 / 2 : ℝ) : ℂ) • bif y then pauliZ - pauliX else pauliZ + pauliX
 
+theorem chshAliceObservable_apply (x a b : Bool) :
+    chshAliceObservable x a b =
+      bif x then (if a = !b then 1 else 0) else (if a = b then (if a then -1 else 1) else 0) := by
+  cases x
+  · simp [chshAliceObservable]
+  · simp [chshAliceObservable]
+
+theorem chshAliceObservable_anticommute :
+    chshAliceObservable false * chshAliceObservable true =
+      -(chshAliceObservable true * chshAliceObservable false) := by
+  rw [chshAliceObservable, chshAliceObservable]
+  exact pauliZ_mul_pauliX
+
+theorem chshBobObservable_eq (y : Bool) :
+    chshBobObservable y =
+      ((√2 / 2 : ℝ) : ℂ) •
+        bif y then chshAliceObservable false - chshAliceObservable true
+        else chshAliceObservable false + chshAliceObservable true := by
+  rfl
+
 theorem isHermitian_chshAliceObservable (x : Bool) : (chshAliceObservable x).IsHermitian := by
   cases x
-  · exact pauliZ_isHermitian
-  · exact pauliX_isHermitian
+  exacts [pauliZ_isHermitian, pauliX_isHermitian]
 
 theorem chshAliceObservable_mul_self (x : Bool) :
     chshAliceObservable x * chshAliceObservable x = 1 := by
   cases x
-  · exact pauliZ_mul_self
-  · exact pauliX_mul_self
+  exacts [pauliZ_mul_self, pauliX_mul_self]
 
 theorem isHermitian_chshBobObservable (y : Bool) : (chshBobObservable y).IsHermitian := by
   have hc : IsSelfAdjoint ((√2 / 2 : ℝ) : ℂ) := Complex.conj_ofReal _
   cases y
-  · exact (pauliZ_isHermitian.add pauliX_isHermitian).smul hc
-  · exact (pauliZ_isHermitian.sub pauliX_isHermitian).smul hc
-
-private theorem sqrt_two_div_two_mul_self :
-    ((√2 / 2 : ℝ) : ℂ) * ((√2 / 2 : ℝ) : ℂ) = 2⁻¹ := by
-  rw [← Complex.ofReal_mul, div_mul_div_comm, Real.mul_self_sqrt zero_le_two]
-  norm_num
+  exacts [(pauliZ_isHermitian.add pauliX_isHermitian).smul hc,
+    (pauliZ_isHermitian.sub pauliX_isHermitian).smul hc]
 
 theorem chshBobObservable_mul_self (y : Bool) :
-    chshBobObservable y * chshBobObservable y = 1 := by
-  cases y
-  · rw [chshBobObservable, Bool.cond_false, smul_mul_smul_comm, add_mul, mul_add, mul_add,
-      pauliZ_mul_self, pauliX_mul_self, pauliZ_mul_pauliX, sqrt_two_div_two_mul_self]
-    module
-  · rw [chshBobObservable, Bool.cond_true, smul_mul_smul_comm, sub_mul, mul_sub, mul_sub,
-      pauliZ_mul_self, pauliX_mul_self, pauliZ_mul_pauliX, sqrt_two_div_two_mul_self]
-    module
+    chshBobObservable y * chshBobObservable y = 1 :=
+  normalized_add_sub_mul_self_of_anticommute pauliZ_mul_self pauliX_mul_self
+    (by rw [pauliZ_mul_pauliX, neg_neg]) y
 
 /-- The **optimal CHSH strategy** [Cleve, Høyer, Toner, Watrous, §3.1][CleveHoyerTonerWatrous2004]:
 the EPR pair `(|00⟩ + |11⟩)/√2` (`Cslib.Quantum.bell`), with Alice measuring `Z` or `X` and Bob
 measuring `(Z ± X)/√2`. These are the measurements at angles `0, π/4` and `±π/8` of the source. -/
-noncomputable def chshEPR : QuantumStrategy Bool Bool Bool Bool Bool Bool where
+@[expose] noncomputable def chshEPR : QuantumStrategy Bool Bool Bool Bool Bool Bool where
   state := bell
   norm_state := norm_bell
   alice x := POVM.ofObservable (chshAliceObservable x) (isHermitian_chshAliceObservable x)
@@ -205,16 +205,14 @@ noncomputable def chshEPR : QuantumStrategy Bool Bool Bool Bool Bool Bool where
 `-√2/2`. -/
 theorem correlation_chshEPR (x y : Bool) :
     chshEPR.correlation x y = bif x && y then -(√2 / 2) else √2 / 2 := by
-  have hA : (chshEPR.alice x).observable = chshAliceObservable x :=
-    POVM.observable_ofObservable _ (isHermitian_chshAliceObservable x)
-      (chshAliceObservable_mul_self x)
-  have hB : (chshEPR.bob y).observable = chshBobObservable y :=
+  rw [QuantumStrategy.correlation]
+  dsimp only [chshEPR]
+  rw [POVM.observable_ofObservable _ (isHermitian_chshAliceObservable x)
+      (chshAliceObservable_mul_self x),
     POVM.observable_ofObservable _ (isHermitian_chshBobObservable y)
-      (chshBobObservable_mul_self y)
-  have hS : chshEPR.state = maxEntangled Bool := bell_eq_maxEntangled
-  rw [QuantumStrategy.correlation, hA, hB, hS, star_maxEntangled_dotProduct_kronecker_mulVec]
-  cases x <;> cases y <;>
-    simp [chshAliceObservable, chshBobObservable]
+      (chshBobObservable_mul_self y),
+    bell_eq_maxEntangled, star_maxEntangled_dotProduct_kronecker_mulVec]
+  cases x <;> cases y <;> simp [chshAliceObservable, chshBobObservable]
 
 /-- The EPR strategy wins CHSH with probability `cos²(π/8)`. -/
 theorem quantumWinProb_chsh_chshEPR : chsh.quantumWinProb chshEPR = Real.cos (π / 8) ^ 2 := by

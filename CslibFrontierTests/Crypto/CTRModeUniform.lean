@@ -55,6 +55,23 @@ example : ctrWordKeystream xorFamily 2 [true, false] [false, false] 2 =
     [true, false, false, false] := by
   decide
 
+/-- `ctrWordEncrypt` and `ctrWordDecrypt` unfold definitionally to `ivStreamEncrypt` and
+`ivStreamDecrypt` in a `module` client. -/
+example (family : List Bool → List Bool → List Bool) :
+    ctrWordEncrypt family = ivStreamEncrypt (ctrWordKeystream family) ∧
+      ctrWordDecrypt family = ivStreamDecrypt (ctrWordKeystream family) :=
+  ⟨rfl, rfl⟩
+
+/-- `ctrWordDecrypt` rejects an empty ciphertext by kernel reduction when `n = 1`. -/
+example (family : List Bool → List Bool → List Bool) (k : List Bool) :
+    ctrWordDecrypt family 1 k [] = none :=
+  rfl
+
+/-- `ctrWordDecrypt` kernel-reduces on concrete inputs. -/
+example : ctrWordDecrypt xorFamily 2 [true, false]
+    [false, false, false, true, false, true] = some [true, true, false, true] := by
+  decide
+
 /-- Decryption inverts encryption on whole-block messages. -/
 example {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (ctrWordEncrypt xorFamily 2 [true, false]
@@ -80,21 +97,21 @@ public def oneBlockAdversary : OracleDistinguisher :=
   fun n _ =>
     (fun reply => reply.drop n == List.replicate n false) <$>
       (List.take (2 * n) <$> ProbOracleComp.query
-        ((), encPair encBits encBits (List.replicate n false, List.replicate n true)))
+        ((), encProd encBits encBits (List.replicate n false, List.replicate n true)))
 
 /-- The one-query adversary is uniform strict oracle PPT. -/
 public theorem isOraclePPT_oneBlockAdversary : IsOraclePPT encBool oneBlockAdversary := by
   have hrequest : ComputableInPolyTime
       (fun p : ℕ × List Bool =>
-        encPair encBits encBits (List.replicate p.1 false, List.replicate p.1 true))
-      (encPair encUnary encBits) encBits := by
+        encProd encBits encBits (List.replicate p.1 false, List.replicate p.1 true))
+      (encProd encUnary encBits) encBits := by
     polytime
   have hlimit : ComputableInPolyTime (fun p : ℕ × List Bool => 2 * p.1)
-      (encPair encUnary encBits) encUnary := by
+      (encProd encUnary encBits) encUnary := by
     polytime
   have hout : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => p.2.drop p.1.1 == List.replicate p.1.1 false)
-      (encPair (encPair encUnary encBits) encBits) encBool := by
+      (encProd (encProd encUnary encBits) encBits) encBool := by
     polytime
   unfold oneBlockAdversary
   exact ((IsOraclePPTOn.query_take () hrequest hlimit).map_with hout).isOraclePPT

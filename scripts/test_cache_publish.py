@@ -34,10 +34,10 @@ class WorkflowContractTests(unittest.TestCase):
         text = (REPO / ".github/workflows/lean_action_ci.yml").read_text()
         lean = text.split("  lean-checks:\n", 1)[1].split("\n  ci-checks:\n", 1)[0]
         build = lean.split('      - name: "lake build"', 1)[1].split("      - name:", 1)[0]
-        save = lean.split("      - name: Save .lake to the Actions cache", 1)[1].split(
+        save = lean.split("      - name: Save .lake/build to the Actions cache", 1)[1].split(
             "      - name:", 1)[0]
         stage_at = lean.index("      - name: Stage cache publication")
-        save_at = lean.index("      - name: Save .lake to the Actions cache")
+        save_at = lean.index("      - name: Save .lake/build to the Actions cache")
         upload_at = lean.index("      - name: Hand off staged files to the enabled publishers")
         self.assertIn("id: build", build)
         self.assertLess(stage_at, save_at)
@@ -55,8 +55,10 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn("steps.test.", save)
         self.assertNotIn("steps.lint.", save)
         action = "uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25"
-        self.assertEqual(lean.count(action), 1)
-        self.assertIn("path: ./.lake", save)
+        # The other save is the once-per-pins `.lake/packages` entry (#9913).
+        self.assertEqual(lean.count(action), 2)
+        self.assertIn(action, save)
+        self.assertIn("path: ./.lake/build\n", save)
         self.assertIn("key: ${{ steps.lake-cache.outputs.cache-primary-key }}", save)
         self.assertNotIn("RETAIN_PUBLICATION_ARCHIVES", text)
 
@@ -426,6 +428,19 @@ name = "CslibFrontierTests"
                                             for path in retained})
             self.assertEqual(reports[0]["archives_before"]["count"], 0)
             self.assertEqual(reports[1]["archives_before"]["count"], 2)
+
+            # Recover the original publication into an empty cache, with no local build.
+            handoff = module("cache_handoff", REPO / "scripts/cache_handoff.py")
+            shutil.rmtree(root / ".lake/build")
+            output = Path(temporary) / "job-env"
+            handoff.unstage_publication(root, destination, data["revision"],
+                                        {**env, "GITHUB_ENV": str(output)})
+            cache = Path(output.read_text().strip().removeprefix("LAKE_CACHE_DIR="))
+            self.assertEqual(len(list(cache.rglob("*.ltar"))), 2)
+            build = subprocess.run(["lake", "build", "CslibFrontier", "CslibFrontierTests"],
+                                   cwd=root, env={**env, "LAKE_CACHE_DIR": str(cache)}, check=True,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            self.assertIn("Unpacked CslibFrontierTests", build.stdout)
 
 
 class StagePhaseTests(unittest.TestCase):

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Germs
 public import CslibFrontier.Foundations.Geometry.Polygonal.PlateauShear
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.CutTransport
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.Positivity
 
@@ -48,39 +49,15 @@ The route constructor is total at all widths and its endpoint equations are actu
 
 private theorem shear_embedding {G : Graph} {D : PolygonalDrawing G} (hD : D.IsEmbedding)
     (h : ℝ) {r : ℝ} (hr : 0 < r) (d : ℝ) : (D.plateauShear h r d).IsEmbedding := by
-  have hinter {α β t : ℝ} (hα : 0 ≤ α) (hαβ : α < β) (hβ : β ≤ 1)
-      (ht : t ∈ Set.Icc 0 1) : AffineMap.lineMap α β t ∈ Set.Icc (0 : ℝ) 1 := by
-    have hm := lineMap_mem_segment ℝ α β ht
-    rw [segment_eq_Icc hαβ.le] at hm
-    exact ⟨hα.trans hm.1, hm.2.trans hβ⟩
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · intro u hu v hv heq
-    exact hD.vertices_injective hu hv ((Polygonal.plateauShear h r d).injective heq)
-  · intro e
-    exact (hD.simple e).plateauShear h r d
-  · intro e i t ht v hv heq
-    obtain ⟨j, α, β, hα, hαβ, hβ, hparam⟩ := Route.eval_plateauShear hr (D.route e) d i
-    have hdata := hparam t ht
-    have heq' : (D.route e).eval j (AffineMap.lineMap α β t) = D.vertex v :=
-      (Polygonal.plateauShear h r d).injective (hdata.1.symm.trans heq)
-    obtain ⟨b, he, hb⟩ := hD.vertex_contacts e j _ (hinter hα hαβ hβ ht) v hv heq'
-    exact ⟨b, (hdata.2 b).mpr he, hb⟩
-  · intro e f hef i j s t hs ht heq
-    obtain ⟨k, α, β, hα, hαβ, hβ, he⟩ := Route.eval_plateauShear hr (D.route e) d i
-    obtain ⟨l, γ, δ, hγ, hγδ, hδ, hf⟩ := Route.eval_plateauShear hr (D.route f) d j
-    have heq' := (Polygonal.plateauShear h r d).injective
-      ((he s hs).1.symm.trans (heq.trans (hf t ht).1))
-    obtain ⟨b, c, hb, hc, hbc⟩ := hD.edge_contacts e f hef k l _ _
-      (hinter hα hαβ hβ hs) (hinter hγ hγδ hδ ht) heq'
-    exact ⟨b, c, ((he s hs).2 b).mpr hb, ((hf t ht).2 c).mpr hc, hbc⟩
+  refine hD.of_route_map (Polygonal.plateauShear h r d).injective (fun _ => rfl)
+    (fun e => (hD.simple e).plateauShear h r d) ?_
+  exact fun e i => Route.eval_plateauShear hr (D.route e) d i
 
 private theorem declared_dart {G : Graph} (hG : G.incidenceVertices ⊆ G.vertices)
     (d : Dart G) : d.vertex ∈ G.vertices := by
-  have hends : ∀ edge ∈ G.edges, edge.1 ∈ G.vertices ∧ edge.2 ∈ G.vertices := by
-    intro edge he
-    constructor <;> apply hG <;>
-      exact List.mem_flatMap.mpr ⟨edge, he, by simp⟩
-  exact Graph.edgeEndpoint_mem G hends d.1.isLt d.2
+  exact Graph.edgeEndpoint_mem G (fun edge he =>
+    ⟨hG (List.mem_flatMap.mpr ⟨edge, he, by simp⟩),
+      hG (List.mem_flatMap.mpr ⟨edge, he, by simp⟩)⟩) d.1.isLt d.2
 
 private theorem separate_width {G : Graph} (D : PolygonalDrawing G) (v : ℕ)
     (hsep : ∀ w ∈ G.vertices, w ≠ v → (D.vertex w).im ≠ (D.vertex v).im) :
@@ -132,9 +109,7 @@ theorem IsEmbedding.exists_horizontal_vertex_transport {G : Graph} {D : Polygona
         r < |(D.vertex w).im - (D.vertex v).im| := by
     by_cases he : w = v
     · subst w
-      left
-      simp only [sub_self, abs_zero]
-      positivity
+      exact Or.inl (by simp [div_pos hr zero_lt_two])
     · exact Or.inr (hgap w hw he)
   refine ⟨r, hr, fun d => ?_⟩
   have hg (x : Dart G) : ∃ c : ℝ, 0 < c ∧
@@ -144,25 +119,18 @@ theorem IsEmbedding.exists_horizontal_vertex_transport {G : Graph} {D : Polygona
     exact hflat x.vertex (declared_dart hG x)
   have hd (x : Dart G) : (D.plateauShear (D.vertex v).im r d).direction x = D.direction x := by
     obtain ⟨c, hc, heq⟩ := hg x
-    simp only [direction, heq, Complex.real_smul, Complex.arg_real_mul _ hc]
-  refine ⟨shear_embedding hD _ hr d, ?_, hg, ?_, ?_, ?_⟩
-  · intro w hw
-    change Polygonal.plateauShear (D.vertex v).im r d (D.vertex w) = _
-    by_cases he : w = v
-    · subst w
-      rw [ite_eq_left rfl]
-      apply Polygonal.plateauShear_apply_inner hr d
-      rcases hflat v hv with hh | hh
-      · exact hh.le
-      · simp only [sub_self, abs_zero] at hh
-        exact False.elim (not_lt_of_ge hr.le hh)
-    · rw [ite_eq_right he]
-      exact Polygonal.plateauShear_apply_outer hr d (hgap w hw he).le
-  · intro x y z _ _ _ _ _
-    rw [hd x, hd y, hd z]
-  · intro e
-    exact (Route.segments_plateauShear (D.route e) _ r d).2
-  · intro e he
-    exact Route.plateauShear_eq_self hr d he
+    simp only [direction, heq, Complex.real_smul, Complex.arg_ofReal_mul hc _]
+  refine ⟨shear_embedding hD _ hr d, fun w hw => ?_, hg,
+    fun x y z _ _ _ _ _ => by rw [hd x, hd y, hd z],
+    fun e => (Route.segments_plateauShear (D.route e) _ r d).2,
+    fun _ => Route.plateauShear_eq_self hr d⟩
+  change Polygonal.plateauShear (D.vertex v).im r d (D.vertex w) = _
+  by_cases he : w = v
+  · subst w
+    let _ := hv
+    rw [ite_eq_left rfl]
+    exact Polygonal.plateauShear_apply_inner hr d (by simpa using (div_pos hr zero_lt_two).le)
+  · rw [ite_eq_right he]
+    exact Polygonal.plateauShear_apply_outer hr d (hgap w hw he).le
 
 end Cslib.Complexity.Graph.PolygonalDrawing

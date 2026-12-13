@@ -9,9 +9,12 @@ module
 
 public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
 public import CslibFrontier.Foundations.Data.Nat.ResidueSum
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
@@ -45,6 +48,8 @@ context. Neither `R` nor `Q` needs to be polynomial.
 * `Cslib.Complexity.CountingSimulation.modSum_eq_sum_mod`: the streamed sum is the sum of the terms
   modulo the modulus.
 * `Cslib.Complexity.CountingSimulation.exists_computableInO_modSum`: its time and space bounds.
+* `Cslib.Complexity.CountingSimulation.computableInPolySpace_modSum`: polynomial-space closure
+  for terms computable in polynomial space.
 -/
 
 public section
@@ -55,16 +60,18 @@ open Turing.MultiTapeTM Cslib.GenericRAM
 
 variable {C : Type}
 
-/-- One round of the streamed sum at index `p.1`, with context `p.2.1` and accumulator `p.2.2`:
+/-- One round of the streamed sum at index `i`, with context `c` and accumulator `acc`:
 below the number of terms, add the term and reduce modulo the modulus; otherwise leave the state
 unchanged. -/
 def modSumStep (r : C × ℕ → ℕ) (modulus count : C → ℕ) (p : ℕ × (C × ℕ)) : C × ℕ :=
-  if p.1 < count p.2.1 then (p.2.1, (p.2.2 + r (p.2.1, p.1)) % modulus p.2.1) else p.2
+  let ⟨i, c, acc⟩ := p
+  if i < count c then (c, (acc + r (c, i)) % modulus c) else (c, acc)
 
 /-- The terms `r (c, 0)`, …, `r (c, count c - 1)` summed one at a time from zero, reducing modulo
 `modulus c` after each addition, by a streaming fold over a binary index. -/
 def modSum (r : C × ℕ → ℕ) (modulus count : C → ℕ) (c : C) : ℕ :=
-  (IndexFold.run (modSumStep r modulus count) (count c) (c, 0)).2.2
+  let ⟨_, _, acc⟩ := IndexFold.run (modSumStep r modulus count) (count c) (c, 0)
+  acc
 
 variable {r : C × ℕ → ℕ} {modulus count : C → ℕ}
 
@@ -83,17 +90,43 @@ theorem run_modSumStep {c : C} {j : ℕ} (hj : j ≤ count c) :
 /-- **The streamed sum is the sum modulo the modulus.** -/
 theorem modSum_eq_sum_mod (r : C × ℕ → ℕ) (modulus count : C → ℕ) (c : C) :
     modSum r modulus count c = (∑ i ∈ Finset.range (count c), r (c, i)) % modulus c := by
-  have h := Nat.foldl_range_add_mod (fun i => r (c, i)) (modulus c) 0 (count c)
-  rw [Nat.zero_mod, Nat.zero_add] at h
-  rw [modSum, run_modSumStep le_rfl, h]
+  rw [modSum, run_modSumStep le_rfl]
+  simpa using Nat.foldl_range_add_mod (fun i => r (c, i)) (modulus c) 0 (count c)
 
 private theorem foldl_add_mod_lt {f : ℕ → ℕ} {m : ℕ} (hm : 0 < m) (j : ℕ) :
     (List.range j).foldl (fun acc i => (acc + f i) % m) 0 < m := by
   cases j with
   | zero => exact hm
-  | succ j =>
-    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    exact Nat.mod_lt _ hm
+  | succ j => simpa [List.range_succ] using Nat.mod_lt _ hm
+
+/-- Binary-counted modular accumulation preserves polynomial space, even when an individual
+term takes superpolynomial time. The accumulator holds a single residue between calls. -/
+theorem computableInPolySpace_modSum {encC : C ↪ List Bool}
+    (hmodulus : ComputableInPolyTime modulus encC encNat)
+    (hcount : ComputableInPolyTime count encC encNat)
+    (hterm : ComputableInPolySpace r (encProd encC encNat) encNat)
+    (hpos : ∀ c, 0 < modulus c) :
+    ComputableInPolySpace (modSum r modulus count) encC encNat := by
+  classical
+  rcases isEmpty_or_nonempty C with he | h
+  · exact (ComputableInPolySpace.of_polyTime (ComputableInPolyTime.const 0)).congr
+      fun c => (he.false c).elim
+  let := Classical.inhabited_of_nonempty h
+  let step (c : C) (i acc : ℕ) := (acc + r (c, i)) % modulus c
+  have hstep : ComputableInPolySpace (fun p : C × ℕ × ℕ => step p.1 p.2.1 p.2.2)
+      (encProd encC (encProd encNat encNat)) encNat :=
+    (ComputableInPolySpace.of_polyTime ComputableInPolyTime.binary_mod).comp
+      (((ComputableInPolySpace.of_polyTime ComputableInPolyTime.binary_add).comp
+        ((ComputableInPolySpace.of_polyTime (by polytime)).prod
+          (hterm.comp (.of_polyTime (by polytime))))).prod (.of_polyTime (by polytime)))
+  obtain ⟨hfold, hvalue⟩ := ComputableInPolySpace.natFold_spec hcount
+    (.of_polyTime (ComputableInPolyTime.const 0)) hstep
+    (fun c k acc => acc = (∑ i ∈ Finset.range k, r (c, i)) % modulus c)
+    (fun _ => by simp) (fun c k acc _ h => by
+      simp only [step, h, Finset.sum_range_succ, Nat.mod_add_mod])
+    hmodulus.polyBounded_length (fun c k acc _ h =>
+      length_encNat_mono (h ▸ Nat.mod_lt _ (hpos c)).le)
+  exact hfold.congr fun c => (hvalue c).trans (modSum_eq_sum_mod ..).symm
 
 /-- **Resource bound of the streamed sum.** Suppose the number of terms and the modulus are
 computable in polynomial time, the modulus is positive, every summed term lies below it, and a
@@ -104,7 +137,7 @@ the workspace holds one binary index, the context and an accumulator below the m
 theorem exists_computableInO_modSum {encC : C ↪ List Bool}
     (hmodulus : ComputableInPolyTime modulus encC encNat)
     (hcount : ComputableInPolyTime count encC encNat)
-    (cr : NativeCertificate r (encPair encC encNat) encNat)
+    (cr : NativeCertificate r (encProd encC encNat) encNat)
     (hpos : ∀ c, 0 < modulus c) (hr : ∀ c i, i < count c → r (c, i) < modulus c)
     (R Q : C → ℕ) (hR : ∀ c i, i < count c → cr.time (c, i) ≤ R c)
     (hQ : ∀ c i, i < count c → cr.space (c, i) ≤ Q c) :
@@ -113,62 +146,46 @@ theorem exists_computableInO_modSum {encC : C ↪ List Bool}
       (fun c => a * ((encC c).length + 1) ^ d + Q c) := by
   -- The polynomial-time pieces of a round.
   have htest : ComputableInPolyTime (fun p : ℕ × (C × ℕ) => decide (p.1 < count p.2.1))
-      (encPair encNat (encPair encC encNat)) encBool := by fun_prop
-  have hctx : ComputableInPolyTime (fun p : ℕ × (C × ℕ) => p.2.1)
-      (encPair encNat (encPair encC encNat)) encC := by fun_prop
-  have hacc : ComputableInPolyTime (fun p : ℕ × (C × ℕ) => p.2.2)
-      (encPair encNat (encPair encC encNat)) encNat := by fun_prop
-  have hswap : ComputableInPolyTime (fun p : ℕ × (C × ℕ) => (p.2.1, p.1))
-      (encPair encNat (encPair encC encNat)) (encPair encC encNat) := by fun_prop
-  have hmod : ComputableInPolyTime (fun p : ℕ × (C × ℕ) => modulus p.2.1)
-      (encPair encNat (encPair encC encNat)) encNat := by fun_prop
+      (encProd encNat (encProd encC encNat)) encBool := by fun_prop
   have hno : ComputableInPolyTime (fun p : ℕ × (C × ℕ) => p.2)
-      (encPair encNat (encPair encC encNat)) (encPair encC encNat) := by fun_prop
-  have hadd : ComputableInPolyTime (fun q : ℕ × ℕ × ℕ => (q.1 + q.2.1) % q.2.2)
-      (encPair encNat (encPair encNat encNat)) encNat := by
-    exact ComputableInPolyTime.binary_mod' (by fun_prop) (by fun_prop)
-  have hinit : ComputableInPolyTime (fun c : C => (c, 0)) encC (encPair encC encNat) := by
+      (encProd encNat (encProd encC encNat)) (encProd encC encNat) := by fun_prop
+  have hswap : ComputableInPolyTime (fun p : ℕ × (C × ℕ) => (p.2.1, p.1))
+      (encProd encNat (encProd encC encNat)) (encProd encC encNat) := by fun_prop
+  have hpost : ComputableInPolyTime
+      (fun q : (C × ℕ) × ℕ => (q.1.1, (q.1.2 + q.2) % modulus q.1.1))
+      (encProd (encProd encC encNat) encNat) (encProd encC encNat) := by polytime
+  have hinit : ComputableInPolyTime (fun c : C => (c, 0)) encC (encProd encC encNat) := by
     fun_prop
-  -- The round: a test, then either the addition or nothing.
+  -- The round: a test, then either evaluate `r` and update the accumulator, or keep the state.
   let yes : NativeCertificate
       (fun p : ℕ × (C × ℕ) => (p.2.1, (p.2.2 + r (p.2.1, p.1)) % modulus p.2.1))
-      (encPair encNat (encPair encC encNat)) (encPair encC encNat) :=
-    (NativeCertificate.ofPolyTime hctx).prod
-      ((NativeCertificate.ofPolyTime hadd).comp
-        ((NativeCertificate.ofPolyTime hacc).prod
-          ((cr.comp (NativeCertificate.ofPolyTime hswap)).prod
-            (NativeCertificate.ofPolyTime hmod))))
+      (encProd encNat (encProd encC encNat)) (encProd encC encNat) :=
+    (NativeCertificate.ofPolyTime hpost).comp
+      ((NativeCertificate.ofPolyTime hno).prod (cr.comp (NativeCertificate.ofPolyTime hswap)))
   let cstep : NativeCertificate (modSumStep r modulus count)
-      (encPair encNat (encPair encC encNat)) (encPair encC encNat) :=
+      (encProd encNat (encProd encC encNat)) (encProd encC encNat) :=
     (NativeCertificate.branch (NativeCertificate.ofPolyTime htest) yes
       (NativeCertificate.ofPolyTime hno)).congr fun p => by
         simp only [modSumStep, decide_eq_true_eq]
   -- Monotone polynomial bounds of the pieces.
   obtain ⟨pT, hpT, mT, bT⟩ := exists_mono_poly_cert htest
-  obtain ⟨pC, hpC, mC, bC⟩ := exists_mono_poly_cert hctx
-  obtain ⟨pA, hpA, mA, bA⟩ := exists_mono_poly_cert hacc
-  obtain ⟨pW, hpW, mW, bW⟩ := exists_mono_poly_cert hswap
-  obtain ⟨pM, hpM, mM, bM⟩ := exists_mono_poly_cert hmod
   obtain ⟨pN, hpN, mN, bN⟩ := exists_mono_poly_cert hno
-  obtain ⟨pD, hpD, mD, bD⟩ := exists_mono_poly_cert hadd
+  obtain ⟨pW, hpW, mW, bW⟩ := exists_mono_poly_cert hswap
+  obtain ⟨pP, hpP, mP, bP⟩ := exists_mono_poly_cert hpost
   obtain ⟨pI, hpI, -, bI⟩ := exists_mono_poly_cert hinit
   obtain ⟨pK, hpK, -, bK⟩ := exists_mono_poly_cert hcount
   -- Sizes: the context, the modulus and the number of terms.
   set L : C → ℕ := fun c => (encC c).length with hL
   set lm : C → ℕ := fun c => (encNat (modulus c)).length with hlm
   set lk : C → ℕ := fun c => (encNat (count c)).length with hlk
-  have hLp : PolyBounded L L := PolyBounded.self
-  have hlmp : PolyBounded L lm := hmodulus.polyBounded_length
-  have hlkp : PolyBounded L lk := hcount.polyBounded_length
   -- A state `(j, (c, acc))` with `j ≤ count c` and `acc < modulus c` has length at most `S c`; the
-  -- input of the addition has length at most `S' c`; the accumulator pair at most `B c`.
+  -- input of `hpost` has length at most `S' c`; the accumulator pair at most `B c`.
   let S : C → ℕ := fun c => 2 * lk c + 2 * L c + lm c + 2
-  let S' : C → ℕ := fun c => 5 * lm c + 2
+  let S' : C → ℕ := fun c => 4 * L c + 3 * lm c + 3
   let B : C → ℕ := fun c => 2 * L c + 1 + lm c
-  let U : C → ℕ := fun c => pT (S c) + pC (S c) + pA (S c) + pW (S c) + pM (S c) + pD (S' c) +
-    pN (S c)
+  let U : C → ℕ := fun c => pT (S c) + pN (S c) + pW (S c) + pP (S' c)
   have hstate (c : C) (j : ℕ) (hj : j ≤ count c) :
-      (encPair encNat (encPair encC encNat)
+      (encProd encNat (encProd encC encNat)
         (IndexFold.run (modSumStep r modulus count) j (c, 0))).length ≤ S c := by
     rw [run_modSumStep hj]
     have hacc := length_encNat_mono (foldl_add_mod_lt (f := fun i => r (c, i)) (hpos c) j).le
@@ -184,30 +201,24 @@ theorem exists_computableInO_modSum {encC : C ↪ List Bool}
     simp only [cstep, yes, NativeCertificate.congr, NativeCertificate.branch_time,
       NativeCertificate.branch_space, NativeCertificate.prod_time, NativeCertificate.prod_space,
       NativeCertificate.comp_time, NativeCertificate.comp_space, Function.comp_apply]
-    have h1 := (bT (j, (c, acc))).imp (·.trans (mT hs)) (·.trans (mT hs))
+    have hT := (bT (j, (c, acc))).imp (·.trans (mT hs)) (·.trans (mT hs))
+    have hN := (bN (j, (c, acc))).imp (·.trans (mN hs)) (·.trans (mN hs))
     split_ifs with hlt
     · have hjc : j < count c := of_decide_eq_true hlt
-      have hacc_lt : acc < modulus c := foldl_add_mod_lt (hpos c) j
-      have hrj := hr c j hjc
-      have hq : (encPair encNat (encPair encNat encNat)
-          (acc, r (c, j), modulus c)).length ≤ S' c := by
-        have := length_encNat_mono hacc_lt.le
-        have := length_encNat_mono hrj.le
-        enc_len [S', lm] at *
-      have h2 := (bC (j, (c, acc))).imp (·.trans (mC hs)) (·.trans (mC hs))
-      have h3 := (bA (j, (c, acc))).imp (·.trans (mA hs)) (·.trans (mA hs))
-      have h4 := (bW (j, (c, acc))).imp (·.trans (mW hs)) (·.trans (mW hs))
-      have h5 := (bM (j, (c, acc))).imp (·.trans (mM hs)) (·.trans (mM hs))
-      have h6 := (bD (acc, r (c, j), modulus c)).imp (·.trans (mD hq)) (·.trans (mD hq))
-      have h7 := hR c j hjc
-      have h8 := hQ c j hjc
+      have hq : (encProd (encProd encC encNat) encNat ((c, acc), r (c, j))).length ≤ S' c := by
+        have ha := length_encNat_mono (show acc < modulus c from foldl_add_mod_lt (hpos c) j).le
+        have := length_encNat_mono (hr c j hjc).le
+        enc_len [S', L, lm] at *
+      have hW := (bW (j, (c, acc))).imp (·.trans (mW hs)) (·.trans (mW hs))
+      have hP := (bP ((c, acc), r (c, j))).imp (·.trans (mP hq)) (·.trans (mP hq))
+      have := hR c j hjc
+      have := hQ c j hjc
       simp only [U]
       omega
-    · have h2 := (bN (j, (c, acc))).imp (·.trans (mN hs)) (·.trans (mN hs))
-      simp only [U]
+    · simp only [U]
       omega
   have hacc_len (c : C) (j : ℕ) (hj : j ≤ count c) :
-      (encPair encC encNat (IndexFold.run (modSumStep r modulus count) j (c, 0)).2).length ≤
+      (encProd encC encNat (IndexFold.run (modSumStep r modulus count) j (c, 0)).2).length ≤
         B c := by
     rw [run_modSumStep hj]
     have := length_encNat_mono (foldl_add_mod_lt (f := fun i => r (c, i)) (hpos c) j).le
@@ -216,24 +227,19 @@ theorem exists_computableInO_modSum {encC : C ↪ List Bool}
     (NativeCertificate.ofPolyTime hinit) cstep (fun c => U c + R c) (fun c => U c + Q c) B
     (fun c j hj => (hround c j hj).1) (fun c j hj => (hround c j hj).2) hacc_len
   have hout := (ComputableInO.snd encC encNat).comp_linear
-    ((ComputableInO.snd encNat (encPair encC encNat)).comp_linear hrun)
+    ((ComputableInO.snd encNat (encProd encC encNat)).comp_linear hrun)
   -- Collect the polynomial overhead.
   let V : C → ℕ := fun c => pK (L c) + (L c + pI (L c)) + 2 * (2 * lk c + 1 + B c) +
     2 * (lk c + 1) ^ 2 + (lk c + 1) + lk c + U c
-  have hSp : PolyBounded L S := by growth_poly
-  have hS'p : PolyBounded L S' := ((PolyBounded.const 5).mul hlmp).add (PolyBounded.const 2)
-  have hBp : PolyBounded L B := by growth_poly
-  have hUp : PolyBounded L U := by growth_poly
   have hVp : PolyBounded L V := by growth_poly
   obtain ⟨a, d, hV⟩ := hVp.exists_le
   refine ⟨a, d, (hout.mono_le (fun c => ?_) fun c => ?_).of_enc_eq fun c => rfl⟩
   · have hK := (bK c).1
     have hI := (bI c).1
     have hVc := hV c
-    have hone : 1 ≤ count c + 1 := by omega
-    have hmul : V c + R c ≤ (count c + 1) * (V c + R c) := Nat.le_mul_of_pos_left _ hone
+    have hmul := Nat.le_mul_of_pos_left (V c + R c) (Nat.succ_pos (count c))
     have hmono : (count c + 1) * (V c + R c) ≤ (count c + 1) * (a * (L c + 1) ^ d + R c) :=
-      Nat.mul_le_mul_left _ (by omega)
+      Nat.mul_le_mul_left _ (Nat.add_le_add_right hVc _)
     simp only [V, L, lk] at hK hI hVc hmul hmono ⊢
     nlinarith
   · have hK := (bK c).2

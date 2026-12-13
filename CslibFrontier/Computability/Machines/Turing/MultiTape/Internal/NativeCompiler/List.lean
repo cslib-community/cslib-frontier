@@ -53,46 +53,45 @@ variable {Value : Type u}
 /-- Retained standard-list tail, dropping exactly the first framed occurrence when present. -/
 @[expose] def listTailCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler List.tail (encList encValue) (encList encValue) :=
-  (dropFrameDecoder.ofInputEq (fun list => encList encValue list) fun _ => rfl).ofOutputEq
-    fun list => by cases list <;> simp [dropFrame, encList_cons, dropFrame_frame_append]
+  (dropDelimitedDecoder.ofInputEq (fun list => encList encValue list) fun _ => rfl).ofOutputEq
+    fun list => by cases list <;> simp [encList_cons, dropDelimited_delimit_append]
 
 /-- Retained standard-list constructor, framing the new head and appending the encoded tail. -/
 @[expose] def listConsCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (fun input : Value × List Value => input.1 :: input.2)
-      (encPair encValue (encList encValue)) (encList encValue) := by
+      (encProd encValue (encList encValue)) (encList encValue) :=
   let head := first encValue (encList encValue)
   let tail := second encValue (encList encValue)
   let framedHead := (encodeFrame encValue).comp head
   let rawTail : NativeCompiler (fun input : Value × List Value => encList encValue input.2)
-      (encPair encValue (encList encValue)) encBits :=
-    tail.ofOutputEq (g := fun input => encList encValue input.2) fun _ => by
-      simp only [encBits_apply]
-  exact (append framedHead rawTail).ofOutputEq fun input => by
+      (encProd encValue (encList encValue)) encBits :=
+    tail.ofOutputEq (g := fun input => encList encValue input.2) fun _ => rfl
+  (append framedHead rawTail).ofOutputEq fun input => by
     simp only [encList_cons, encBits_apply]
 
 /-- Retained standard-list append. Both encoded lists are emitted once, without another framing
 layer around either list. -/
 @[expose] def listAppendCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (fun input : List Value × List Value => input.1 ++ input.2)
-      (encPair (encList encValue) (encList encValue)) (encList encValue) := by
+      (encProd (encList encValue) (encList encValue)) (encList encValue) :=
   let left : NativeCompiler (fun input : List Value × List Value => encList encValue input.1)
-      (encPair (encList encValue) (encList encValue)) encBits :=
+      (encProd (encList encValue) (encList encValue)) encBits :=
     (first (encList encValue) (encList encValue)).ofOutputEq
-      (g := fun input => encList encValue input.1) fun _ => by simp only [encBits_apply]
+      (g := fun input => encList encValue input.1) fun _ => rfl
   let right : NativeCompiler (fun input : List Value × List Value => encList encValue input.2)
-      (encPair (encList encValue) (encList encValue)) encBits :=
+      (encProd (encList encValue) (encList encValue)) encBits :=
     (second (encList encValue) (encList encValue)).ofOutputEq
-      (g := fun input => encList encValue input.2) fun _ => by simp only [encBits_apply]
-  exact (append left right).ofOutputEq fun input => by
+      (g := fun input => encList encValue input.2) fun _ => rfl
+  (append left right).ofOutputEq fun input => by
     simp only [encList_append, encBits_apply]
 
 /-- Retained conversion of an option to its zero-or-one-element standard list. -/
 @[expose] def optionToListCompiler (encValue : Value ↪ List Bool) :
-    NativeCompiler Option.toList (encOption encValue) (encList encValue) := by
+    NativeCompiler Option.toList (encSilentOption encValue) (encList encValue) :=
   let present := optionIsSomeTest encValue
   let singleton := (encodeFrame encBits).comp (optionPayload encValue)
-  let empty := const (encOption encValue) encBits []
-  exact (ite present singleton empty).ofOutputEq fun value => by
+  let empty := const (encSilentOption encValue) encBits []
+  (ite present singleton empty).ofOutputEq fun value => by
     cases value <;> simp [encList_cons, encBits_apply]
 
 /-- State for binary-indexed access: the remaining index and an optional prior selection. -/
@@ -114,11 +113,7 @@ private theorem foldl_listGetNatNext_found (remaining : ℕ) (value : Value)
       (remaining, some value) = (remaining, some value) := by
   induction list with
   | nil => rfl
-  | cons element list ih =>
-      rw [List.foldl_cons]
-      rw [show listGetNatNext ((remaining, some value), element) =
-        (remaining, some value) by simp [listGetNatNext]]
-      exact ih
+  | cons element list ih => exact ih
 
 private theorem listGetNatFinish_foldl (default : Value) (index : ℕ) : ∀ list : List Value,
     listGetNatFinish default
@@ -129,10 +124,7 @@ private theorem listGetNatFinish_foldl (default : Value) (index : ℕ) : ∀ lis
       cases index with
       | zero =>
           rw [List.foldl_cons]
-          rw [show listGetNatNext ((0, none), element) = (0, some element) by
-            simp [listGetNatNext]]
-          rw [foldl_listGetNatNext_found]
-          rfl
+          exact congrArg (listGetNatFinish default) (foldl_listGetNatNext_found 0 element list)
       | succ index =>
           simpa [listGetNatNext, listGetNatFinish] using
             listGetNatFinish_foldl default index list
@@ -152,10 +144,7 @@ private theorem listGetNatOption_foldl (index : ℕ) : ∀ list : List Value,
       cases index with
       | zero =>
           rw [List.foldl_cons]
-          rw [show listGetNatNext ((0, none), element) = (0, some element) by
-            simp [listGetNatNext]]
-          rw [foldl_listGetNatNext_found]
-          rfl
+          exact congrArg Prod.snd (foldl_listGetNatNext_found 0 element list)
       | succ index => simpa [listGetNatNext] using listGetNatOption_foldl index list
 
 /-- The completed countdown scan also implements optional list access without a sentinel. -/
@@ -166,40 +155,43 @@ theorem listGetNatOption_streamState (list : List Value) (index : ℕ) :
 /-- Retained per-occurrence state callback for binary-indexed list access. -/
 @[expose] def listGetNatNextCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler listGetNatNext
-      (encPair (encPair encNat (encOption encValue)) encValue)
-      (encPair encNat (encOption encValue)) := by
-  let encState := encPair encNat (encOption encValue)
-  let encInput := encPair encState encValue
+      (encProd (encProd encNat (encSilentOption encValue)) encValue)
+      (encProd encNat (encSilentOption encValue)) :=
+  let encState := encProd encNat (encSilentOption encValue)
+  let encInput := encProd encState encValue
   let state := first encState encValue
   let element := second encState encValue
-  let remaining := (first encNat (encOption encValue)).comp state
-  let selected := (second encNat (encOption encValue)).comp state
+  let remaining := (first encNat (encSilentOption encValue)).comp state
+  let selected := (second encNat (encSilentOption encValue)).comp state
   let alreadySelected := (optionIsSomeTest encValue).comp selected
   let atIndex := natIsZeroTest.comp remaining
   let select := (const encInput encNat 0).pair ((optionSome encValue).comp element)
   let decrement := (natPred.comp remaining).pair
-    (const encInput (encOption encValue) none)
-  refine (ite alreadySelected state (ite atIndex select decrement)).ofOutputEq ?_
-  rintro ⟨⟨remaining, selected⟩, element⟩
-  cases selected <;> cases remaining <;> simp [listGetNatNext, encState]
+    (const encInput (encSilentOption encValue) none)
+  (ite alreadySelected state (ite atIndex select decrement)).ofOutputEq
+    fun input => by
+      rcases input with ⟨⟨remaining, selected⟩, element⟩
+      cases selected <;> cases remaining <;> simp [listGetNatNext, encState]
 
 /-- A list scan emits no per-occurrence output; selection remains in the stream state. -/
 @[expose] def listGetNatEmitCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (Function.const (ListGetNatState Value × Value) ())
-      (encPair (encPair encNat (encOption encValue)) encValue) encUnit :=
-  const (encPair (encPair encNat (encOption encValue)) encValue) encUnit ()
+      (encProd (encProd encNat (encSilentOption encValue)) encValue) encUnit :=
+  const (encProd (encProd encNat (encSilentOption encValue)) encValue) encUnit ()
 
 /-- Retained final selection/default callback. -/
 @[expose] def listGetNatFinishCompiler (default : Value)
     (encValue : Value ↪ List Bool) :
-    NativeCompiler (listGetNatFinish default) (encPair encNat (encOption encValue)) encValue :=
-  (optionGetD default encValue).comp (second encNat (encOption encValue))
+    NativeCompiler (listGetNatFinish default) (encProd encNat (encSilentOption encValue))
+      encValue :=
+  (optionGetD default encValue).comp (second encNat (encSilentOption encValue))
 
 /-- Retained final optional selection callback, with `none` marking an out-of-range index. -/
 @[expose] def listGetNatOptionFinishCompiler
     (encValue : Value ↪ List Bool) :
-    NativeCompiler Prod.snd (encPair encNat (encOption encValue)) (encOption encValue) :=
-  second encNat (encOption encValue)
+    NativeCompiler Prod.snd (encProd encNat (encSilentOption encValue))
+      (encSilentOption encValue) :=
+  second encNat (encSilentOption encValue)
 
 /-- Explicit peak lifted-callback workspace over the actual list scan. -/
 @[expose] def listGetNatSMax (default : Value)
@@ -235,7 +227,7 @@ theorem listGetNatOption_streamState (list : List Value) (index : ℕ) :
   max
     ((Finset.range (input.2.length + 1)).sup fun j =>
       if hj : j ≤ input.2.length then
-        ((encPair encNat (encOption encValue))
+        ((encProd encNat (encSilentOption encValue))
           (streamState input.1 listGetNatNext input.2 j)).length
       else 0)
     ((Finset.range input.2.length).sup fun j =>
@@ -248,46 +240,19 @@ theorem listGetNatOption_streamState (list : List Value) (index : ℕ) :
       (fun input : ListGetNatState Value × List Value =>
         listGetNatFinish default
           (streamState input.1 listGetNatNext input.2 input.2.length))
-      (encPair (encPair encNat (encOption encValue)) (encList encValue)) encValue := by
+      (encProd (encProd encNat (encSilentOption encValue)) (encList encValue)) encValue :=
   let nextCompiler := listGetNatNextCompiler encValue
   let emitCompiler := listGetNatEmitCompiler encValue
   let finishCompiler := listGetNatFinishCompiler default encValue
-  apply streamFoldPair nextCompiler emitCompiler finishCompiler
-    (sMax := listGetNatSMax default encValue) (lMax := listGetNatLMax encValue)
-  · intro input
-    simp only [encUnit_apply, streamEmit_const_nil, List.nil_append]
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        let pair := (streamState input.1 listGetNatNext input.2 j, input.2[j])
-        inputFromWordWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            emitCompiler pair +
-          onWordsWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            (streamFramedNext nextCompiler) pair
-        else 0)
-      (Finset.mem_range.mpr hj)
-    simpa only [listGetNatSMax, nextCompiler, emitCompiler, finishCompiler, hj, dite_true]
-      using hsup
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range (input.2.length + 1))
-      (f := fun j => if hj : j ≤ input.2.length then
-        ((encPair encNat (encOption encValue))
-          (streamState input.1 listGetNatNext input.2 j)).length else 0)
-      (Finset.mem_range.mpr (by omega : j < input.2.length + 1))
-    refine Nat.le_trans ?_ (Nat.le_max_left _ _)
-    simpa only [hj, dite_true] using hsup
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        (encValue input.2[j]).length else 0)
-      (Finset.mem_range.mpr hj)
-    refine Nat.le_trans ?_ (Nat.le_max_right _ _)
-    simpa only [hj, dite_true] using hsup
+  streamFoldPair nextCompiler emitCompiler finishCompiler
+    (fun _ => by simp only [encUnit_apply, streamEmit_const_nil, List.nil_append])
+    (listGetNatSMax default encValue) (listGetNatLMax encValue)
+    (fun _ j hj =>
+      Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl))
+    (fun _ j hj => le_max_of_le_left <|
+      Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj]))
+    (fun _ j hj =>
+      le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj])))
 
 /-- Retained binary-countdown scan returning `none` exactly for an out-of-range index. -/
 @[expose] def listGetNatOptionStreamCompiler
@@ -295,71 +260,44 @@ theorem listGetNatOption_streamState (list : List Value) (index : ℕ) :
     NativeCompiler
       (fun input : ListGetNatState Value × List Value =>
         (streamState input.1 listGetNatNext input.2 input.2.length).2)
-      (encPair (encPair encNat (encOption encValue)) (encList encValue))
-      (encOption encValue) := by
+      (encProd (encProd encNat (encSilentOption encValue)) (encList encValue))
+      (encSilentOption encValue) :=
   let nextCompiler := listGetNatNextCompiler encValue
   let emitCompiler := listGetNatEmitCompiler encValue
   let finishCompiler := listGetNatOptionFinishCompiler encValue
-  apply streamFoldPair nextCompiler emitCompiler finishCompiler
-    (sMax := listGetNatOptionSMax encValue) (lMax := listGetNatLMax encValue)
-  · intro input
-    simp only [encUnit_apply, streamEmit_const_nil, List.nil_append]
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        let pair := (streamState input.1 listGetNatNext input.2 j, input.2[j])
-        inputFromWordWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            emitCompiler pair +
-          onWordsWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            (streamFramedNext nextCompiler) pair
-        else 0)
-      (Finset.mem_range.mpr hj)
-    simpa only [listGetNatOptionSMax, nextCompiler, emitCompiler, finishCompiler, hj, dite_true]
-      using hsup
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range (input.2.length + 1))
-      (f := fun j => if hj : j ≤ input.2.length then
-        ((encPair encNat (encOption encValue))
-          (streamState input.1 listGetNatNext input.2 j)).length else 0)
-      (Finset.mem_range.mpr (by omega : j < input.2.length + 1))
-    refine Nat.le_trans ?_ (Nat.le_max_left _ _)
-    simpa only [hj, dite_true] using hsup
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        (encValue input.2[j]).length else 0)
-      (Finset.mem_range.mpr hj)
-    refine Nat.le_trans ?_ (Nat.le_max_right _ _)
-    simpa only [hj, dite_true] using hsup
+  streamFoldPair nextCompiler emitCompiler finishCompiler
+    (fun _ => by simp only [encUnit_apply, streamEmit_const_nil, List.nil_append])
+    (listGetNatOptionSMax encValue) (listGetNatLMax encValue)
+    (fun _ j hj =>
+      Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl))
+    (fun _ j hj => le_max_of_le_left <|
+      Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj]))
+    (fun _ j hj =>
+      le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj])))
 
 /-- Retained marshalling from `(list, binary index)` to countdown stream state. -/
 @[expose] def listGetNatMarshalCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (fun input : List Value × ℕ => ((input.2, none), input.1))
-      (encPair (encList encValue) encNat)
-      (encPair (encPair encNat (encOption encValue)) (encList encValue)) := by
-  let encInput := encPair (encList encValue) encNat
+      (encProd (encList encValue) encNat)
+      (encProd (encProd encNat (encSilentOption encValue)) (encList encValue)) :=
+  let encInput := encProd (encList encValue) encNat
   let list := first (encList encValue) encNat
   let index := second (encList encValue) encNat
-  exact (index.pair (const encInput (encOption encValue) none)).pair list
+  (index.pair (const encInput (encSilentOption encValue) none)).pair list
 
 /-- Optional binary-indexed standard-list access, including marshalling and every scanned entry. -/
 @[expose] def listGet?NatCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (fun input : List Value × ℕ => input.1[input.2]?)
-      (encPair (encList encValue) encNat) (encOption encValue) :=
+      (encProd (encList encValue) encNat) (encSilentOption encValue) :=
   ((listGetNatOptionStreamCompiler encValue).comp
     (listGetNatMarshalCompiler encValue)).ofOutputEq fun input =>
-      congrArg (encOption encValue) (listGetNatOption_streamState input.1 input.2).symm
+      congrArg (encSilentOption encValue) (listGetNatOption_streamState input.1 input.2).symm
 
 /-- Total binary-indexed standard-list access, including marshalling and every scanned entry. -/
 @[expose] def listGetDNatCompiler (default : Value)
     (encValue : Value ↪ List Bool) :
     NativeCompiler (fun input : List Value × ℕ => input.1.getD input.2 default)
-      (encPair (encList encValue) encNat) encValue :=
+      (encProd (encList encValue) encNat) encValue :=
   ((listGetNatStreamCompiler default encValue).comp
     (listGetNatMarshalCompiler encValue)).ofOutputEq fun input =>
       congrArg encValue (listGetNatFinish_streamState default input.1 input.2).symm
@@ -371,7 +309,7 @@ theorem time_listGetDNatCompiler (default : Value) (encValue : Value ↪ List Bo
     (listGetDNatCompiler default encValue).time input =
       (listGetNatMarshalCompiler encValue).time input +
         (listGetNatStreamCompiler default encValue).time ((input.2, none), input.1) +
-        4 * ((encPair (encPair encNat (encOption encValue)) (encList encValue))
+        4 * ((encProd (encProd encNat (encSilentOption encValue)) (encList encValue))
           ((input.2, none), input.1)).length + 9 :=
   rfl
 
@@ -403,7 +341,7 @@ variable {Input : Type u} {Output : Type v} {mapValue : Input → Output}
 
 /-- Map keeps no semantic state between framed list elements. -/
 @[expose] def listMapNextCompiler (encInput : Input ↪ List Bool) :
-    NativeCompiler Prod.fst (encPair encUnit encInput) encUnit :=
+    NativeCompiler Prod.fst (encProd encUnit encInput) encUnit :=
   first encUnit encInput
 
 /-- Apply and frame the named element compiler for one list-map occurrence. -/
@@ -411,7 +349,7 @@ variable {Input : Type u} {Output : Type v} {mapValue : Input → Output}
     (encOutput : Output ↪ List Bool)
     (compiler : NativeCompiler mapValue encInput encOutput) :
     NativeCompiler (fun input : Unit × Input => mapValue input.2)
-      (encPair encUnit encInput) (encFramed encOutput) :=
+      (encProd encUnit encInput) (encDelimited encOutput) :=
   (framedValue encOutput).comp (compiler.comp (second encUnit encInput))
 
 /-- List-map finalization emits no additional bits. -/
@@ -448,52 +386,28 @@ variable {Input : Type u} {Output : Type v} {mapValue : Input → Output}
     (encOutput : Output ↪ List Bool)
     (compiler : NativeCompiler mapValue encInput encOutput) :
     NativeCompiler (fun input : Unit × List Input => input.2.map mapValue)
-      (encPair encUnit (encList encInput)) (encList encOutput) := by
+      (encProd encUnit (encList encInput)) (encList encOutput) :=
   let nextCompiler := listMapNextCompiler encInput
   let emitCompiler := listMapEmitCompiler encInput encOutput compiler
   let finishCompiler := listMapFinishCompiler
-  apply streamFoldPair nextCompiler emitCompiler finishCompiler
-    (sMax := listMapSMax encInput encOutput compiler) (lMax := listMapLMax encInput)
-  · intro input
-    induction input.2 with
-    | nil => rfl
-    | cons element list ih =>
-        simpa [streamEmit, encFramed_apply, encList_cons] using ih
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        let pair := (streamState input.1 Prod.fst input.2 j, input.2[j])
-        inputFromWordWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            emitCompiler pair +
-          onWordsWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            (streamFramedNext nextCompiler) pair
-        else 0)
-      (Finset.mem_range.mpr hj)
-    simpa only [listMapSMax, nextCompiler, emitCompiler, finishCompiler, hj, dite_true]
-      using hsup
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range (input.2.length + 1))
-      (f := fun j => if _hj : j ≤ input.2.length then (encUnit ()).length else 0)
-      (Finset.mem_range.mpr (by omega : j < input.2.length + 1))
-    refine Nat.le_trans ?_ (Nat.le_max_left _ _)
-    simpa only [hj, dite_true] using hsup
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        (encInput input.2[j]).length else 0)
-      (Finset.mem_range.mpr hj)
-    refine Nat.le_trans ?_ (Nat.le_max_right _ _)
-    simpa only [hj, dite_true] using hsup
+  streamFoldPair nextCompiler emitCompiler finishCompiler
+    (fun input => by
+      induction input.2 with
+      | nil => rfl
+      | cons element list ih =>
+          simpa [streamEmit, encDelimited_apply, encList_cons] using ih)
+    (listMapSMax encInput encOutput compiler) (listMapLMax encInput)
+    (fun _ j hj =>
+      Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl))
+    (fun _ j hj => le_max_of_le_left <|
+      Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj]))
+    (fun _ j hj =>
+      le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj])))
 
 /-- Retained marshalling from a standard list to the unit-state stream layout. -/
 @[expose] def listMapMarshalCompiler (encInput : Input ↪ List Bool) :
     NativeCompiler (fun input : List Input => ((), input)) (encList encInput)
-      (encPair encUnit (encList encInput)) :=
+      (encProd encUnit (encList encInput)) :=
   (const (encList encInput) encUnit ()).pair (identity (encList encInput))
 
 /-- Retained standard-list map, including marshalling and every element callback. -/
@@ -532,21 +446,21 @@ variable {Left : Type u} {Right : Type v} {Zipped : Type w}
 @[expose] def listZipWithLeftNextCompiler
     (encLeft : Left ↪ List Bool) (encRight : Right ↪ List Bool) :
     NativeCompiler (fun input : List Right × Left => input.1.tail)
-      (encPair (encList encRight) encLeft) (encList encRight) :=
+      (encProd (encList encRight) encLeft) (encList encRight) :=
   (listTailCompiler encRight).comp (first (encList encRight) encLeft)
 
 /-- Apply and frame the named zip callback for one left-list occurrence. -/
 @[expose] def listZipWithLeftEmitCompiler (default : Right)
     (encLeft : Left ↪ List Bool) (encRight : Right ↪ List Bool)
     (encZipped : Zipped ↪ List Bool)
-    (compiler : NativeCompiler zipValue (encPair encLeft encRight) encZipped) :
+    (compiler : NativeCompiler zipValue (encProd encLeft encRight) encZipped) :
     NativeCompiler
       (fun input : List Right × Left => zipValue (input.2, input.1.headD default))
-      (encPair (encList encRight) encLeft) (encFramed encZipped) := by
+      (encProd (encList encRight) encLeft) (encDelimited encZipped) :=
   let rights := first (encList encRight) encLeft
   let left := second (encList encRight) encLeft
   let right := (listHeadD default encRight).comp rights
-  exact (framedValue encZipped).comp (compiler.comp (left.pair right))
+  (framedValue encZipped).comp (compiler.comp (left.pair right))
 
 /-- Left-length zip finalization emits no additional bits. -/
 @[expose] def listZipWithLeftFinishCompiler (encRight : Right ↪ List Bool) :
@@ -558,7 +472,7 @@ variable {Left : Type u} {Right : Type v} {Zipped : Type w}
 @[expose] def listZipWithLeftSMax (default : Right)
     (encLeft : Left ↪ List Bool) (encRight : Right ↪ List Bool)
     (encZipped : Zipped ↪ List Bool)
-    (compiler : NativeCompiler zipValue (encPair encLeft encRight) encZipped)
+    (compiler : NativeCompiler zipValue (encProd encLeft encRight) encZipped)
     (input : List Right × List Left) : ℕ :=
   let nextCompiler := listZipWithLeftNextCompiler encLeft encRight
   let emitCompiler := listZipWithLeftEmitCompiler default encLeft encRight encZipped compiler
@@ -587,69 +501,41 @@ variable {Left : Type u} {Right : Type v} {Zipped : Type w}
 @[expose] def listZipWithLeftStreamCompiler (default : Right)
     (encLeft : Left ↪ List Bool) (encRight : Right ↪ List Bool)
     (encZipped : Zipped ↪ List Bool)
-    (compiler : NativeCompiler zipValue (encPair encLeft encRight) encZipped) :
+    (compiler : NativeCompiler zipValue (encProd encLeft encRight) encZipped) :
     NativeCompiler (fun input : List Right × List Left =>
       listZipWithLeft default zipValue input.2 input.1)
-      (encPair (encList encRight) (encList encLeft)) (encList encZipped) := by
+      (encProd (encList encRight) (encList encLeft)) (encList encZipped) :=
   let nextCompiler := listZipWithLeftNextCompiler encLeft encRight
   let emitCompiler := listZipWithLeftEmitCompiler default encLeft encRight encZipped compiler
   let finishCompiler := listZipWithLeftFinishCompiler encRight
-  apply streamFoldPair nextCompiler emitCompiler finishCompiler
-    (sMax := listZipWithLeftSMax default encLeft encRight encZipped compiler)
-    (lMax := listZipWithLeftLMax encLeft encRight)
-  · rintro ⟨rights, lefts⟩
-    induction lefts generalizing rights with
-    | nil => rfl
-    | cons left lefts ih =>
-        cases rights <;>
-          simp [streamEmit, listZipWithLeft, encFramed_apply, encList_cons, ih]
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        let pair :=
-          (streamState input.1 (fun pair : List Right × Left => pair.1.tail) input.2 j,
-            input.2[j])
-        inputFromWordWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            emitCompiler pair +
-          onWordsWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            (streamFramedNext nextCompiler) pair
-        else 0)
-      (Finset.mem_range.mpr hj)
-    simpa only [listZipWithLeftSMax, nextCompiler, emitCompiler, finishCompiler, hj,
-      dite_true] using hsup
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range (input.2.length + 1))
-      (f := fun j => if hj : j ≤ input.2.length then
-        (encList encRight
-          (streamState input.1 (fun pair : List Right × Left => pair.1.tail) input.2 j)).length
-        else 0)
-      (Finset.mem_range.mpr (by omega : j < input.2.length + 1))
-    refine Nat.le_trans ?_ (Nat.le_max_left _ _)
-    simpa only [hj, dite_true] using hsup
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        (encLeft input.2[j]).length else 0)
-      (Finset.mem_range.mpr hj)
-    refine Nat.le_trans ?_ (Nat.le_max_right _ _)
-    simpa only [hj, dite_true] using hsup
+  streamFoldPair nextCompiler emitCompiler finishCompiler
+    (fun input => by
+      rcases input with ⟨rights, lefts⟩
+      induction lefts generalizing rights with
+      | nil => rfl
+      | cons left lefts ih =>
+          cases rights <;>
+            simp [streamEmit, listZipWithLeft, encDelimited_apply, encList_cons, ih])
+    (listZipWithLeftSMax default encLeft encRight encZipped compiler)
+    (listZipWithLeftLMax encLeft encRight)
+    (fun _ j hj =>
+      Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl))
+    (fun _ j hj => le_max_of_le_left <|
+      Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj]))
+    (fun _ j hj =>
+      le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj])))
 
 /-- Retained left-length zip, including the charged input reordering pass. -/
 @[expose] def listZipWithLeftCompiler (default : Right)
     (encLeft : Left ↪ List Bool) (encRight : Right ↪ List Bool)
     (encZipped : Zipped ↪ List Bool)
-    (compiler : NativeCompiler zipValue (encPair encLeft encRight) encZipped) :
+    (compiler : NativeCompiler zipValue (encProd encLeft encRight) encZipped) :
     NativeCompiler (fun input : List Left × List Right =>
       listZipWithLeft default zipValue input.1 input.2)
-      (encPair (encList encLeft) (encList encRight)) (encList encZipped) := by
+      (encProd (encList encLeft) (encList encRight)) (encList encZipped) :=
   let lefts := first (encList encLeft) (encList encRight)
   let rights := second (encList encLeft) (encList encRight)
-  exact ((listZipWithLeftStreamCompiler default encLeft encRight encZipped compiler).comp
+  ((listZipWithLeftStreamCompiler default encLeft encRight encZipped compiler).comp
     (rights.pair lefts)).ofOutputEq fun _ => rfl
 
 /-! ### Unary-indexed replacement -/
@@ -672,22 +558,20 @@ abbrev ListReplaceState (Value : Type u) := ℕ × (Bool × Value)
 /-- Once replacement is complete, the stream emits each remaining element unchanged. -/
 theorem streamEmit_listReplace_done (encValue : Value ↪ List Bool)
     (remaining : ℕ) (replacement : Value) (list : List Value) :
-    streamEmit listReplaceNext (fun input => frame (encValue (listReplaceEmit input)))
+    streamEmit listReplaceNext (fun input => delimit (encValue (listReplaceEmit input)))
       (remaining, true, replacement) list = encList encValue list := by
   induction list with
   | nil => rfl
   | cons element list ih =>
-      have hemit : listReplaceEmit ((remaining, true, replacement), element) = element := by
-        simp [listReplaceEmit]
-      have hnext : listReplaceNext ((remaining, true, replacement), element) =
-          (remaining, true, replacement) := by
-        simp [listReplaceNext]
-      rw [streamEmit, hemit, hnext, ih, encList_cons]
+      rw [streamEmit]
+      change delimit (encValue element) ++
+          streamEmit listReplaceNext _ (remaining, true, replacement) list = _
+      rw [ih, encList_cons]
 
 /-- The replacement stream agrees with `List.modify`; an out-of-range index changes nothing. -/
 theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : Value) :
     ∀ (index : ℕ) (list : List Value),
-      streamEmit listReplaceNext (fun input => frame (encValue (listReplaceEmit input)))
+      streamEmit listReplaceNext (fun input => delimit (encValue (listReplaceEmit input)))
           (index, false, replacement) list =
         encList encValue (list.modify index fun _ => replacement) := by
   intro index list
@@ -696,35 +580,28 @@ theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : V
   | cons element list ih =>
       cases index with
       | zero =>
-          have hemit : listReplaceEmit ((0, false, replacement), element) = replacement := by
-            simp [listReplaceEmit]
-          have hnext : listReplaceNext ((0, false, replacement), element) =
-              (0, true, replacement) := by
-            simp [listReplaceNext]
-          have hmodify : (element :: list).modify 0 (fun _ => replacement) =
-              replacement :: list := rfl
-          rw [streamEmit, hemit, hnext,
-            streamEmit_listReplace_done encValue 0 replacement list, hmodify, encList_cons]
+          rw [streamEmit]
+          change delimit (encValue replacement) ++
+              streamEmit listReplaceNext _ (0, true, replacement) list =
+            encList encValue (replacement :: list)
+          rw [streamEmit_listReplace_done, encList_cons]
       | succ index =>
-          have hemit : listReplaceEmit ((index + 1, false, replacement), element) = element := by
-            simp [listReplaceEmit]
-          have hnext : listReplaceNext ((index + 1, false, replacement), element) =
-              (index, false, replacement) := by
-            simp [listReplaceNext]
-          have hmodify : (element :: list).modify (index + 1) (fun _ => replacement) =
-              element :: list.modify index (fun _ => replacement) := rfl
-          rw [streamEmit, hemit, hnext, ih index, hmodify, encList_cons]
+          rw [streamEmit]
+          change delimit (encValue element) ++
+              streamEmit listReplaceNext _ (index, false, replacement) list =
+            encList encValue (element :: list.modify index fun _ => replacement)
+          rw [ih index, encList_cons]
 
 /-- Retained per-occurrence state update for unary-indexed replacement. -/
 @[expose] def listReplaceNextCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler listReplaceNext
-      (encPair (encPair encUnary (encPair encBool encValue)) encValue)
-      (encPair encUnary (encPair encBool encValue)) := by
-  let encState := encPair encUnary (encPair encBool encValue)
-  let encInput := encPair encState encValue
+      (encProd (encProd encUnary (encProd encBool encValue)) encValue)
+      (encProd encUnary (encProd encBool encValue)) :=
+  let encState := encProd encUnary (encProd encBool encValue)
+  let encInput := encProd encState encValue
   let state := first encState encValue
-  let remaining := (first encUnary (encPair encBool encValue)).comp state
-  let tail := (second encUnary (encPair encBool encValue)).comp state
+  let remaining := (first encUnary (encProd encBool encValue)).comp state
+  let tail := (second encUnary (encProd encBool encValue)).comp state
   let done := (first encBool encValue).comp tail
   let replacement := (second encBool encValue).comp tail
   let doneTest := boolToTest.comp done
@@ -733,32 +610,34 @@ theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : V
     ((const encInput encBool true).pair replacement)
   let countdown := (unaryPred.comp remaining).pair
     ((const encInput encBool false).pair replacement)
-  refine (ite doneTest state (ite atIndex completed countdown)).ofOutputEq ?_
-  rintro ⟨⟨remaining, done, replacement⟩, element⟩
-  cases done <;> cases remaining <;> simp [listReplaceNext, encState]
+  (ite doneTest state (ite atIndex completed countdown)).ofOutputEq
+    fun input => by
+      rcases input with ⟨⟨remaining, done, replacement⟩, _⟩
+      cases done <;> cases remaining <;> simp [listReplaceNext, encState]
 
 /-- Retained per-occurrence emitter for unary-indexed replacement. -/
 @[expose] def listReplaceEmitCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler listReplaceEmit
-      (encPair (encPair encUnary (encPair encBool encValue)) encValue) encValue := by
-  let encState := encPair encUnary (encPair encBool encValue)
+      (encProd (encProd encUnary (encProd encBool encValue)) encValue) encValue :=
+  let encState := encProd encUnary (encProd encBool encValue)
   let state := first encState encValue
   let element := second encState encValue
-  let remaining := (first encUnary (encPair encBool encValue)).comp state
-  let tail := (second encUnary (encPair encBool encValue)).comp state
+  let remaining := (first encUnary (encProd encBool encValue)).comp state
+  let tail := (second encUnary (encProd encBool encValue)).comp state
   let done := (first encBool encValue).comp tail
   let replacement := (second encBool encValue).comp tail
   let doneTest := boolToTest.comp done
   let atIndex := unaryIsZeroTest.comp remaining
-  refine (ite doneTest element (ite atIndex replacement element)).ofOutputEq ?_
-  rintro ⟨⟨remaining, done, replacement⟩, element⟩
-  cases done <;> cases remaining <;> simp [listReplaceEmit]
+  (ite doneTest element (ite atIndex replacement element)).ofOutputEq
+    fun input => by
+      rcases input with ⟨⟨remaining, done, replacement⟩, element⟩
+      cases done <;> cases remaining <;> simp [listReplaceEmit]
 
 /-- Replacement finalization emits no extra bits. -/
 @[expose] def listReplaceFinishCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler (Function.const (ListReplaceState Value) ([] : List Bool))
-      (encPair encUnary (encPair encBool encValue)) encBits :=
-  const (encPair encUnary (encPair encBool encValue)) encBits []
+      (encProd encUnary (encProd encBool encValue)) encBits :=
+  const (encProd encUnary (encProd encBool encValue)) encBits []
 
 /-- Explicit peak lifted-callback workspace over the actual replacement scan. -/
 @[expose] def listReplaceSMax (encValue : Value ↪ List Bool)
@@ -780,7 +659,7 @@ theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : V
   max
     ((Finset.range (input.2.length + 1)).sup fun j =>
       if hj : j ≤ input.2.length then
-        ((encPair encUnary (encPair encBool encValue))
+        ((encProd encUnary (encProd encBool encValue))
           (streamState input.1 listReplaceNext input.2 j)).length else 0)
     ((Finset.range input.2.length).sup fun j =>
       if hj : j < input.2.length then (encValue input.2[j]).length else 0)
@@ -790,77 +669,52 @@ theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : V
     NativeCompiler
       (fun ((index, done, replacement), list) =>
         if done then list else list.modify index fun _ => replacement)
-      (encPair (encPair encUnary (encPair encBool encValue)) (encList encValue))
-      (encList encValue) := by
+      (encProd (encProd encUnary (encProd encBool encValue)) (encList encValue))
+      (encList encValue) :=
   let nextCompiler := listReplaceNextCompiler encValue
   let emitCompiler := (framedValue encValue).comp (listReplaceEmitCompiler encValue)
   let finishCompiler := listReplaceFinishCompiler encValue
-  apply streamFoldPair nextCompiler emitCompiler finishCompiler
-    (sMax := listReplaceSMax encValue) (lMax := listReplaceLMax encValue)
-  · rintro ⟨⟨index, done, replacement⟩, list⟩
-    cases done with
-    | false =>
-        change encList encValue (list.modify index fun _ => replacement) =
-          streamEmit listReplaceNext (fun input => frame (encValue (listReplaceEmit input)))
-            (index, false, replacement) list ++ []
-        rw [streamEmit_listReplace, List.append_nil]
-    | true =>
-        change encList encValue list =
-          streamEmit listReplaceNext (fun input => frame (encValue (listReplaceEmit input)))
-            (index, true, replacement) list ++ []
-        rw [streamEmit_listReplace_done, List.append_nil]
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        let pair := (streamState input.1 listReplaceNext input.2 j, input.2[j])
-        inputFromWordWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            emitCompiler pair +
-          onWordsWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            (streamFramedNext nextCompiler) pair
-        else 0)
-      (Finset.mem_range.mpr hj)
-    simpa only [listReplaceSMax, nextCompiler, emitCompiler, finishCompiler, hj, dite_true]
-      using hsup
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range (input.2.length + 1))
-      (f := fun j => if hj : j ≤ input.2.length then
-        ((encPair encUnary (encPair encBool encValue))
-          (streamState input.1 listReplaceNext input.2 j)).length else 0)
-      (Finset.mem_range.mpr (by omega : j < input.2.length + 1))
-    refine Nat.le_trans ?_ (Nat.le_max_left _ _)
-    simpa only [hj, dite_true] using hsup
-  · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        (encValue input.2[j]).length else 0)
-      (Finset.mem_range.mpr hj)
-    refine Nat.le_trans ?_ (Nat.le_max_right _ _)
-    simpa only [hj, dite_true] using hsup
+  streamFoldPair nextCompiler emitCompiler finishCompiler
+    (fun input => by
+      rcases input with ⟨⟨index, done, replacement⟩, list⟩
+      cases done with
+      | false =>
+          change encList encValue (list.modify index fun _ => replacement) =
+            streamEmit listReplaceNext (fun input => delimit (encValue (listReplaceEmit input)))
+              (index, false, replacement) list ++ []
+          rw [streamEmit_listReplace, List.append_nil]
+      | true =>
+          change encList encValue list =
+            streamEmit listReplaceNext (fun input => delimit (encValue (listReplaceEmit input)))
+              (index, true, replacement) list ++ []
+          rw [streamEmit_listReplace_done, List.append_nil])
+    (listReplaceSMax encValue) (listReplaceLMax encValue)
+    (fun _ j hj =>
+      Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl))
+    (fun _ j hj => le_max_of_le_left <|
+      Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj]))
+    (fun _ j hj =>
+      le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj])))
 
 /-- Retained marshalling from `(list, unary index, replacement)` to replacement stream state. -/
 @[expose] def listReplaceMarshalCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler
       (fun (list, index, replacement) => ((index, false, replacement), list))
-      (encPair (encList encValue) (encPair encUnary encValue))
-      (encPair (encPair encUnary (encPair encBool encValue)) (encList encValue)) := by
-  let encInput := encPair (encList encValue) (encPair encUnary encValue)
-  let list := first (encList encValue) (encPair encUnary encValue)
-  let tail := second (encList encValue) (encPair encUnary encValue)
+      (encProd (encList encValue) (encProd encUnary encValue))
+      (encProd (encProd encUnary (encProd encBool encValue)) (encList encValue)) :=
+  let encInput := encProd (encList encValue) (encProd encUnary encValue)
+  let list := first (encList encValue) (encProd encUnary encValue)
+  let tail := second (encList encValue) (encProd encUnary encValue)
   let index := (first encUnary encValue).comp tail
   let replacement := (second encUnary encValue).comp tail
   let state := index.pair ((const encInput encBool false).pair replacement)
-  exact state.pair list
+  state.pair list
 
 /-- Unary-indexed replacement, including marshalling and a full charged list scan. -/
 @[expose] def listReplaceUnaryCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler
       (fun (list, index, replacement) => list.modify index fun _ => replacement)
-      (encPair (encList encValue) (encPair encUnary encValue)) (encList encValue) :=
+      (encProd (encList encValue) (encProd encUnary encValue)) (encList encValue) :=
   ((listReplaceStreamCompiler encValue).comp
     (listReplaceMarshalCompiler encValue)).ofOutputEq fun _ => rfl
 

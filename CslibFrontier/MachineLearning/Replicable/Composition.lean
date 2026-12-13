@@ -10,12 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.MachineLearning.Replicable.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.IID.Event
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -29,8 +26,9 @@ algorithms:
   marginal output distribution and the disagreement probability.
 * **Two-stage adaptive composition** (`Algorithm.seqPair`, `Algorithm.seqBind`): running `A₁` on
   the first `m₁` samples with seed `r₁`, then choosing a second algorithm `run₂ a` from its output
-  and running it on `m₂` fresh samples with an independent shared seed `r₂ ~ seed₂`, sums the
-  replicability parameters (`ρ₁ + ρ₂`).
+  and running it on `m₂` fresh samples with an independent shared seed `r₂ ~ seed₂`, satisfies the
+  exact diagonal-weighted disagreement identity (`Algorithm.disagreeProb_seqPair_eq`) and sums
+  uniform replicability parameters (`ρ₁ + ρ₂`).
 * **`k`-fold block composition** (`Algorithm.pi`, `Algorithm.replicate`): running `k` replicable
   algorithms on disjoint blocks of `m` samples with independent shared seeds sums their
   replicability parameters (`∑ j, ρ j`, or `k * ρ` for `replicate`), and its marginal is the
@@ -54,9 +52,10 @@ algorithms:
   `iid`.
 * `Cslib.MachineLearning.Replicable.IsReplicableFor.pad`,
   `Cslib.MachineLearning.Replicable.IsAccurateFor.pad`: padding invariance.
-* `Cslib.MachineLearning.Replicable.IsReplicableFor.seqPair`,
-  `Cslib.MachineLearning.Replicable.IsReplicableFor.seqBind`: additive replicability under
-  two-stage adaptive composition.
+* `Cslib.MachineLearning.Replicable.Algorithm.disagreeProb_seqPair_eq`,
+  `Cslib.MachineLearning.Replicable.IsReplicableFor.seqPair`,
+  `Cslib.MachineLearning.Replicable.IsReplicableFor.seqBind`: exact diagonal-weighted
+  disagreement law and additive replicability under two-stage adaptive composition.
 * `Cslib.MachineLearning.Replicable.Algorithm.marginal_replicate`: the marginal of `k` independent
   repetitions is `Probability.PMF.iid (A.marginal D) k`.
 * `Cslib.MachineLearning.Replicable.IsReplicableFor.pi`,
@@ -128,9 +127,7 @@ theorem iid_map_castLE (D : PMF X) {m m' : ℕ} (h : m ≤ m') :
     (Probability.PMF.iid D m').map (fun S i => S (Fin.castLE h i)) = Probability.PMF.iid D m := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
   have hsub : (fun S : Fin (m + k) → X => fun i => S (Fin.castLE h i)) =
-      Prod.fst ∘ splitSample m k := by
-    ext S i
-    rfl
+      Prod.fst ∘ splitSample m k := rfl
   rw [hsub, ← PMF.map_comp, iid_map_splitSample, PMF.map_bind]
   simp only [PMF.map_comp, Function.comp_def]
   change (Probability.PMF.iid D m).bind (fun S₁ => (Probability.PMF.iid D k).map
@@ -148,9 +145,8 @@ theorem iid_map_block (D : PMF X) (k m : ℕ) :
   rw [Probability.PMF.map_equiv_apply, Probability.PMF.iid_apply, Probability.PMF.iid_apply]
   have hprod :
       ∏ p : Fin (k * m), D ((BitString.blocksEquiv (α := X) (m := k) (k := m)).symm B p) =
-        ∏ jl : Fin k × Fin m, D (B jl.1 jl.2) := by
-    refine Fintype.prod_equiv finProdFinEquiv.symm _ _ fun p => ?_
-    rfl
+        ∏ jl : Fin k × Fin m, D (B jl.1 jl.2) :=
+    Fintype.prod_equiv finProdFinEquiv.symm _ _ fun _ => rfl
   rw [hprod, Fintype.prod_prod_type]
   refine Finset.prod_congr rfl fun j _ => ?_
   rw [Probability.PMF.iid_apply]
@@ -182,30 +178,30 @@ variable {X : Type u} {Ω : Type v} {α : Type w} {γ : Type z}
   seed := A.seed
   run S r := A.run (fun i => S (Fin.castLE h i)) r
 
+/-- The paired output draws the shared seed, then two independent single executions given it. -/
+private theorem pairedOutput_eq_seed_bind {m : ℕ} (A : Algorithm X Ω α m) (D : PMF X) :
+    A.pairedOutput D = A.seed.bind fun r =>
+      ((Probability.PMF.iid D m).bind fun S => A.run S r).bind fun y₁ =>
+        ((Probability.PMF.iid D m).bind fun S => A.run S r).map fun y₂ => (y₁, y₂) := by
+  simp only [pairedOutput, pmf_norm]
+  pmf_swap
+
+/-- Given the seed, a single execution of `A.pad h` has the law of a single execution of `A`. -/
+private theorem iid_bind_run_pad {m m' : ℕ} (A : Algorithm X Ω α m) (h : m ≤ m') (D : PMF X)
+    (r : Ω) : ((Probability.PMF.iid D m').bind fun S => (A.pad h).run S r) =
+      (Probability.PMF.iid D m).bind fun S => A.run S r := by
+  rw [← iid_map_castLE D h, PMF.bind_map]
+  rfl
+
 theorem marginal_pad {m m' : ℕ} (A : Algorithm X Ω α m) (h : m ≤ m') (D : PMF X) :
     (A.pad h).marginal D = A.marginal D := by
   rw [marginal_eq_seed_bind, marginal_eq_seed_bind]
-  refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-  dsimp only [pad]
-  exact (PMF.bind_map (Probability.PMF.iid D m') (fun S i => S (Fin.castLE h i))
-    (fun S => A.run S r)).symm.trans (by rw [iid_map_castLE D h])
+  exact congrArg A.seed.bind (funext (iid_bind_run_pad A h D))
 
 theorem disagreeProb_pad {m m' : ℕ} (A : Algorithm X Ω α m) (h : m ≤ m') (D : PMF X) :
     (A.pad h).disagreeProb D = A.disagreeProb D := by
-  simp only [disagreeProb]
-  refine congrArg
-    (fun law : PMF (α × α) => (law.toOuterMeasure {p : α × α | p.1 ≠ p.2}).toReal) ?_
-  simp only [pairedOutput, pad]
-  refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-  have h1 :
-      (Probability.PMF.iid D m').bind (fun S₁ => (Probability.PMF.iid D m').bind fun S₂ =>
-        (A.run (fun i => S₁ (Fin.castLE h i)) r).bind fun y₁ =>
-          (A.run (fun i => S₂ (Fin.castLE h i)) r).map fun y₂ => (y₁, y₂)) =
-      ((Probability.PMF.iid D m').map (fun S i => S (Fin.castLE h i))).bind fun S₁ =>
-        ((Probability.PMF.iid D m').map (fun S i => S (Fin.castLE h i))).bind fun S₂ =>
-          (A.run S₁ r).bind fun y₁ => (A.run S₂ r).map fun y₂ => (y₁, y₂) := by
-    simp only [PMF.bind_map, Function.comp_def]
-  rw [h1, iid_map_castLE D h]
+  simp only [disagreeProb, pairedOutput_eq_seed_bind, iid_bind_run_pad]
+  rfl
 
 /-- Two-stage adaptive sequential composition outputting both results `(a, b)`:
 run `A₁` on the first `m₁` samples with seed `r₁`, then run `run₂ a` on the remaining `m₂`
@@ -231,11 +227,12 @@ private theorem pairedOutput_seqPair {Ω₁ Ω₂ : Type*} {m₁ m₂ : ℕ}
     (run₂ : α → (Fin m₂ → X) → Ω₂ → PMF γ) (D : PMF X) :
     (A₁.seqPair seed₂ run₂).pairedOutput D =
       (A₁.pairedOutput D).bind fun aa =>
-        seed₂.bind fun r₂ =>
+        (seed₂.bind fun r₂ =>
           (Probability.PMF.iid D m₂).bind fun S₁' =>
             (Probability.PMF.iid D m₂).bind fun S₂' =>
               (run₂ aa.1 S₁' r₂).bind fun b₁ =>
-                (run₂ aa.2 S₂' r₂).map fun b₂ => ((aa.1, b₁), (aa.2, b₂)) := by
+                (run₂ aa.2 S₂' r₂).map fun b₂ => (b₁, b₂)).map
+          fun bb => ((aa.1, bb.1), (aa.2, bb.2)) := by
   simp only [pairedOutput, seqPair, pmf_norm]
   have hS₁ (r₁ : Ω₁) (r₂ : Ω₂) :=
     iid_bind_splitSample D m₁ m₂ fun S₁pre S₁' =>
@@ -253,6 +250,46 @@ private theorem pairedOutput_seqPair {Ω₁ Ω₂ : Type*} {m₁ m₂ : ℕ}
   simp_rw [hS₁, hS₂]
   pmf_swap
 
+/-- Original exact disagreement law for two-stage adaptive composition (`seqPair`): the
+disagreement probability equals the first-stage disagreement probability plus the sum over common
+first-stage outputs `a` of the diagonal paired-output mass `(A₁.pairedOutput D (a, a)).toReal`
+weighted by the continuation's disagreement probability. The second-stage seed is shared between
+the two executions and independent of the first seed and both first samples. Because zero-mass
+diagonal entries contribute zero without conditioning, the identity holds over arbitrary output
+types and applies recursively to nested `seqPair` transcripts. -/
+theorem disagreeProb_seqPair_eq {Ω₁ Ω₂ : Type*} {m₁ m₂ : ℕ}
+    (A₁ : Algorithm X Ω₁ α m₁) (seed₂ : PMF Ω₂)
+    (run₂ : α → (Fin m₂ → X) → Ω₂ → PMF γ) (D : PMF X) :
+    (A₁.seqPair seed₂ run₂).disagreeProb D = A₁.disagreeProb D +
+      ∑' a, (A₁.pairedOutput D (a, a)).toReal *
+        (Algorithm.mk seed₂ (run₂ a)).disagreeProb D := by
+  classical
+  let p := A₁.pairedOutput D
+  let q := (A₁.seqPair seed₂ run₂).pairedOutput D
+  let err (a : α) := ((Algorithm.mk seed₂ (run₂ a)).pairedOutput D).toOuterMeasure {u | u.1 ≠ u.2}
+  let extra (u : α × α) := if u.1 = u.2 then p u * err u.1 else 0
+  have hdiag : (∑' u, extra u) = ∑' a, p (a, a) * err a := by
+    rw [tsum_prod']
+    exact tsum_congr fun a => tsum_ite_eq' a fun b => p (a, b) * err a
+  have hmass : q.toOuterMeasure {u | u.1 ≠ u.2} =
+      p.toOuterMeasure {u | u.1 ≠ u.2} + ∑' a, p (a, a) * err a := by
+    dsimp only [q]
+    rw [pairedOutput_seqPair, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_apply,
+      ← hdiag, ← tsum_add]
+    refine tsum_congr fun ⟨a, b⟩ => ?_
+    rw [PMF.toOuterMeasure_map_apply]
+    by_cases h : a = b
+    · subst b
+      simp [Set.preimage, extra, err, p, pairedOutput]
+    · have hone (μ : PMF (γ × γ)) : μ.toOuterMeasure Set.univ = 1 :=
+        (μ.toOuterMeasure_apply_eq_one_iff Set.univ).2 (Set.subset_univ _)
+      simp [Set.preimage, extra, h, p, hone]
+  have hfin : (∑' a, p (a, a) * err a) ≠ ⊤ :=
+    ne_top_of_le_ne_top (Probability.PMF.toOuterMeasure_ne_top q {u | u.1 ≠ u.2})
+      (le_add_self.trans_eq hmass.symm)
+  ennreal_to_real at hmass
+  exact hmass
+
 theorem disagreeProb_seqPair_le {Ω₁ Ω₂ : Type*} {m₁ m₂ : ℕ}
     (A₁ : Algorithm X Ω₁ α m₁) (seed₂ : PMF Ω₂)
     (run₂ : α → (Fin m₂ → X) → Ω₂ → PMF γ) (D : PMF X) {ρ₂ : ℝ} (hρ₂ : 0 ≤ ρ₂)
@@ -262,21 +299,8 @@ theorem disagreeProb_seqPair_le {Ω₁ Ω₂ : Type*} {m₁ m₂ : ℕ}
   refine (Probability.PMF.toOuterMeasure_bind_failure_toReal_le _ _ {aa | aa.1 = aa.2}
     {p : (α × γ) × (α × γ) | p.1 ≠ p.2} hρ₂ ?_).trans ?_
   · rintro ⟨a₁, a₂⟩ _ (rfl : a₁ = a₂)
-    have hmap :
-        (seed₂.bind fun r₂ => (Probability.PMF.iid D m₂).bind fun S₁' =>
-          (Probability.PMF.iid D m₂).bind fun S₂' =>
-            (run₂ a₁ S₁' r₂).bind fun b₁ =>
-              (run₂ a₁ S₂' r₂).map fun b₂ => ((a₁, b₁), (a₁, b₂))) =
-        ((Algorithm.mk seed₂ (run₂ a₁)).pairedOutput D).map
-          (fun bb => ((a₁, bb.1), (a₁, bb.2))) := by
-      simp only [pairedOutput, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    rw [hmap, PMF.toOuterMeasure_map_apply]
-    have hpre : (fun bb : γ × γ => ((a₁, bb.1), (a₁, bb.2))) ⁻¹'
-        {p : (α × γ) × (α × γ) | p.1 ≠ p.2} = {bb : γ × γ | bb.1 ≠ bb.2} := by
-      ext ⟨b₁, b₂⟩
-      simp
-    rw [hpre]
-    exact h₂ a₁
+    rw [PMF.toOuterMeasure_map_apply]
+    simpa [Set.preimage, disagreeProb, pairedOutput] using h₂ a₁
   · simp only [Set.compl_ofPred, disagreeProb]
     exact le_rfl
 
@@ -311,103 +335,25 @@ theorem pairedOutput_pi {k m : ℕ} (A : Fin k → Algorithm X Ω α m) (D : PMF
     (pi A).pairedOutput D =
       (PMF.piFin fun j => (A j).pairedOutput D).map
         (fun v => (fun j => (v j).1, fun j => (v j).2)) := by
-  have hsplit (f : (Fin k → Fin m → X) → PMF ((Fin k → α) × (Fin k → α))) :
-      (Probability.PMF.iid D (k * m)).bind
-        (fun S => f (BitString.block (α := X) (m := k) (k := m) S)) =
-        (PMF.piFin fun _ : Fin k => Probability.PMF.iid D m).bind f := by
-    have hm := (PMF.bind_map (Probability.PMF.iid D (k * m))
-      (BitString.block (α := X) (m := k) (k := m)) f).symm
-    dsimp only [Function.comp_def] at hm
-    rw [hm, iid_map_block, PMF.piFin_const]
-  simp only [pairedOutput, pi]
-  calc (PMF.piFin fun j => (A j).seed).bind (fun rs =>
-        (Probability.PMF.iid D (k * m)).bind fun S₁ =>
-          (Probability.PMF.iid D (k * m)).bind fun S₂ =>
-            (PMF.piFin fun j =>
-                (A j).run (BitString.block (m := k) (k := m) S₁ j) (rs j)).bind fun y₁ =>
-              (PMF.piFin fun j =>
-                (A j).run (BitString.block (m := k) (k := m) S₂ j) (rs j)).map fun y₂ => (y₁, y₂))
-      = (PMF.piFin fun j => (A j).seed).bind (fun rs =>
-          (PMF.piFin fun _ : Fin k => Probability.PMF.iid D m).bind fun B₁ =>
-            (PMF.piFin fun _ : Fin k => Probability.PMF.iid D m).bind fun B₂ =>
-              (PMF.piFin fun j =>
-                ((A j).run (B₁ j) (rs j)).bind fun a =>
-                  ((A j).run (B₂ j) (rs j)).map fun b => (a, b)).map
-                (fun v => (fun j => (v j).1, fun j => (v j).2))) := by
-        refine PMF.bind_congr_on_support _ _ _ fun rs _ => ?_
-        rw [hsplit (fun B₁ =>
-          (Probability.PMF.iid D (k * m)).bind fun S₂ =>
-            (PMF.piFin fun j => (A j).run (B₁ j) (rs j)).bind fun y₁ =>
-              (PMF.piFin fun j =>
-                (A j).run (BitString.block (m := k) (k := m) S₂ j) (rs j)).map fun y₂ =>
-                  (y₁, y₂))]
-        refine PMF.bind_congr_on_support _ _ _ fun B₁ _ => ?_
-        rw [hsplit (fun B₂ =>
-          (PMF.piFin fun j => (A j).run (B₁ j) (rs j)).bind fun y₁ =>
-            (PMF.piFin fun j => (A j).run (B₂ j) (rs j)).map fun y₂ => (y₁, y₂))]
-        refine PMF.bind_congr_on_support _ _ _ fun B₂ _ => ?_
-        exact PMF.piFin_pair (fun j => (A j).run (B₁ j) (rs j))
-          (fun j => (A j).run (B₂ j) (rs j))
-    _ = ((PMF.piFin fun j => (A j).seed).bind (fun rs =>
-          (PMF.piFin fun _ : Fin k => Probability.PMF.iid D m).bind fun B₁ =>
-            (PMF.piFin fun _ : Fin k => Probability.PMF.iid D m).bind fun B₂ =>
-              PMF.piFin fun j =>
-                ((A j).run (B₁ j) (rs j)).bind fun a =>
-                  ((A j).run (B₂ j) (rs j)).map fun b => (a, b))).map
-          (fun v => (fun j => (v j).1, fun j => (v j).2)) := by
-        simp only [← PMF.map_bind]
-    _ = (PMF.piFin fun j => (A j).pairedOutput D).map
-          (fun v => (fun j => (v j).1, fun j => (v j).2)) := by
-        refine congrArg (PMF.map _) ?_
-        have hB₂ (rs : Fin k → Ω) (B₁ : Fin k → Fin m → X) :
-            ((PMF.piFin fun _ : Fin k => Probability.PMF.iid D m).bind fun B₂ =>
-              PMF.piFin fun j =>
-                ((A j).run (B₁ j) (rs j)).bind fun a =>
-                  ((A j).run (B₂ j) (rs j)).map fun b => (a, b)) =
-            PMF.piFin fun j =>
-              (Probability.PMF.iid D m).bind fun S₂ =>
-                ((A j).run (B₁ j) (rs j)).bind fun a =>
-                  ((A j).run S₂ (rs j)).map fun b => (a, b) :=
-          PMF.piFin_bind (fun _ : Fin k => Probability.PMF.iid D m) (fun j S₂ =>
-            ((A j).run (B₁ j) (rs j)).bind fun a => ((A j).run S₂ (rs j)).map fun b => (a, b))
-        simp_rw [hB₂]
-        have hB₁ (rs : Fin k → Ω) :
-            ((PMF.piFin fun _ : Fin k => Probability.PMF.iid D m).bind fun B₁ =>
-              PMF.piFin fun j =>
-                (Probability.PMF.iid D m).bind fun S₂ =>
-                  ((A j).run (B₁ j) (rs j)).bind fun a =>
-                    ((A j).run S₂ (rs j)).map fun b => (a, b)) =
-            PMF.piFin fun j =>
-              (Probability.PMF.iid D m).bind fun S₁ =>
-                (Probability.PMF.iid D m).bind fun S₂ =>
-                  ((A j).run S₁ (rs j)).bind fun a =>
-                    ((A j).run S₂ (rs j)).map fun b => (a, b) :=
-          PMF.piFin_bind (fun _ : Fin k => Probability.PMF.iid D m) (fun j S₁ =>
-            (Probability.PMF.iid D m).bind fun S₂ =>
-              ((A j).run S₁ (rs j)).bind fun a => ((A j).run S₂ (rs j)).map fun b => (a, b))
-        simp_rw [hB₁]
-        exact PMF.piFin_bind (fun j => (A j).seed) (fun j rj =>
-          (Probability.PMF.iid D m).bind fun S₁ =>
-            (Probability.PMF.iid D m).bind fun S₂ =>
-              ((A j).run S₁ rj).bind fun a =>
-                ((A j).run S₂ rj).map fun b => (a, b))
+  have hblocks (r : Fin k → Ω) := iid_bind_piFin_block D k m fun j S => (A j).run S (r j)
+  rw [pairedOutput_eq_seed_bind]
+  simp only [pi, hblocks, PMF.piFin_pair, ← PMF.map_bind]
+  rw [PMF.piFin_bind (fun j => (A j).seed) fun j r =>
+    ((Probability.PMF.iid D m).bind fun S => (A j).run S r).bind fun y₁ =>
+      ((Probability.PMF.iid D m).bind fun S => (A j).run S r).map fun y₂ => (y₁, y₂)]
+  simp only [pairedOutput_eq_seed_bind]
 
 theorem disagreeProb_pi_le {k m : ℕ} (A : Fin k → Algorithm X Ω α m) (D : PMF X) :
     (pi A).disagreeProb D ≤ ∑ j : Fin k, (A j).disagreeProb D := by
   rw [disagreeProb, pairedOutput_pi, PMF.toOuterMeasure_map_apply]
-  have hpre : (fun v : Fin k → α × α => (fun j => (v j).1, fun j => (v j).2)) ⁻¹'
-      {p | p.1 ≠ p.2} = {v : Fin k → α × α | ∃ j, (v j).1 ≠ (v j).2} := by
-    ext v
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, ne_eq, funext_iff, not_forall]
-  rw [hpre]
-  exact PMF.toOuterMeasure_toReal_piFin_exists_le (fun j => (A j).pairedOutput D)
-    fun _ => {p : α × α | p.1 ≠ p.2}
+  simpa only [disagreeProb, Set.preimage, Set.mem_ofPred_eq, ne_eq, funext_iff, not_forall] using
+    PMF.toOuterMeasure_toReal_piFin_exists_le (fun j => (A j).pairedOutput D)
+      fun _ => {p : α × α | p.1 ≠ p.2}
 
 theorem disagreeProb_replicate_le {k m : ℕ} (A : Algorithm X Ω α m) (D : PMF X) :
     (replicate A k).disagreeProb D ≤ k * A.disagreeProb D := by
-  have h := disagreeProb_pi_le (fun _ : Fin k => A) D
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at h
-  exact h
+  simpa only [replicate, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using
+    disagreeProb_pi_le (fun _ : Fin k => A) D
 
 end Algorithm
 
@@ -417,15 +363,13 @@ variable {X : Type u} {Ω : Type v} {α : Type w} {γ : Type z}
 
 theorem IsReplicableFor.pad {m m' : ℕ} {A : Algorithm X Ω α m} {𝒟 : Set (PMF X)} {ρ : ℝ}
     (h : IsReplicableFor A 𝒟 ρ) (hm : m ≤ m') :
-    IsReplicableFor (A.pad hm) 𝒟 ρ := fun D hD => by
-  rw [Algorithm.disagreeProb_pad]
-  exact h D hD
+    IsReplicableFor (A.pad hm) 𝒟 ρ := fun D hD =>
+  (Algorithm.disagreeProb_pad A hm D).symm ▸ h D hD
 
 theorem IsAccurateFor.pad {m m' : ℕ} {A : Algorithm X Ω α m} {𝒟 : Set (PMF X)}
     {good : PMF X → Set α} {β : ℝ} (h : IsAccurateFor A 𝒟 good β) (hm : m ≤ m') :
-    IsAccurateFor (A.pad hm) 𝒟 good β := fun D hD => by
-  rw [Algorithm.marginal_pad]
-  exact h D hD
+    IsAccurateFor (A.pad hm) 𝒟 good β := fun D hD =>
+  (Algorithm.marginal_pad A hm D).symm ▸ h D hD
 
 theorem IsReplicableFor.seqPair {Ω₁ Ω₂ : Type*} {m₁ m₂ : ℕ}
     {A₁ : Algorithm X Ω₁ α m₁} {seed₂ : PMF Ω₂} {run₂ : α → (Fin m₂ → X) → Ω₂ → PMF γ}

@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.MonotoneCircuitValue
 public import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness
 public import CslibFrontier.Computability.Circuit.Monotone.DualRail
+import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Doubled
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # The monotone circuit value problem is `P`-complete
@@ -60,7 +62,7 @@ its decider rather than by translating the given circuit directly.
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 6.7][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.MonotoneCircuitValue
 
@@ -70,7 +72,7 @@ open Turing MultiTapeTM Circuits Circuits.Boolean ComputableInSpace CircuitValue
 
 /-- The operation of the gate translating a De Morgan operation positively (`b = true`) or
 negatively, read in the De Morgan basis. -/
-def dualOp (b : Bool) : Boolean.Op → Boolean.Op
+private def dualOp (b : Bool) : Boolean.Op → Boolean.Op
   | .const c => .const (if b then c else !c)
   | .not => .or
   | .and => if b then .and else .or
@@ -78,7 +80,7 @@ def dualOp (b : Bool) : Boolean.Op → Boolean.Op
 
 /-- The gate translating a De Morgan gate positively (`b = true`) or negatively
 (`Cslib.Circuits.Monotone.dualGates`), read in the De Morgan basis. -/
-def dualGateDM (b : Bool) (g : Boolean.Op × List ℕ) : Boolean.Op × List ℕ :=
+private def dualGateDM (b : Bool) (g : Boolean.Op × List ℕ) : Boolean.Op × List ℕ :=
   (dualOp b g.1, if decide (Boolean.signature.Arity g.1 = 0) then []
     else if decide (g.1 = .not) then
       [Monotone.railWire (!b) (g.2.getD 0 0), Monotone.railWire (!b) (g.2.getD 0 0)]
@@ -94,36 +96,19 @@ section
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
 /-- Computing a rail wire `Monotone.railWire c w` preserves a space budget. -/
-private theorem railWire_inSpace (c : Bool) (hin : (fun x => (encIn x).length) ≼ Bs)
+private theorem railWire_inSpace (c : Bool)
     {w : α → ℕ} (hw : ComputableInSpace w encIn encNat Bs) :
-    ComputableInSpace (fun x => Monotone.railWire c (w x)) encIn encNat Bs :=
-  (budget_natAdd (budget_natMul (budget_const (encB := encNat) 2 hin) hw)
-    (budget_const (encB := encNat) (if c then 1 else 2) hin)).of_enc_eq fun _ => rfl
+    ComputableInSpace (fun x => Monotone.railWire c (w x)) encIn encNat Bs := by
+  space [Monotone.railWire]
 
 /-- **The translated gates within a budget**, from a gate within the budget. -/
 private theorem dualGateDM_inSpace (b : Bool) {g : α → Boolean.Op × List ℕ}
-    (hg : ComputableInSpace g encIn encGate Bs) (hin : (fun x => (encIn x).length) ≼ Bs) :
+    (hg : ComputableInSpace g encIn encGate Bs) :
     ComputableInSpace (fun x => dualGateDM b (g x)) encIn encGate Bs := by
-  have hop := fst' hg
-  have hargs := snd' hg
-  have ha := budget_headD 0 hargs
-  have hb := budget_headD 0 (budget_tail hargs)
-  have hrail (c : Bool) {w : α → ℕ} (hw : ComputableInSpace w encIn encNat Bs) :=
-    railWire_inSpace c hin hw
-  have hnil := budget_const (encB := encList encNat) ([] : List ℕ) hin
-  have hcons {a : α → ℕ} {L : α → List ℕ} (ha : ComputableInSpace a encIn encNat Bs)
-      (hL : ComputableInSpace L encIn (encList encNat) Bs) :=
-    budget_cons ha hL
-  have hargs' := budget_ite
-    (budget_finite (encC := encBool) (fun op => decide (Boolean.signature.Arity op = 0)) hop) hnil
-    (budget_ite (budget_finite (encC := encBool) (fun op : Boolean.Op => decide (op = .not)) hop)
-      (hcons (hrail (!b) ha) (hcons (hrail (!b) ha) hnil))
-      (hcons (hrail b ha) (hcons (hrail b hb) hnil)))
-  refine (budget_prod (budget_finite (encC := encOp) (dualOp b) hop) hargs').of_enc_eq
-    fun x => ?_
   have h₀ (l : List ℕ) : l.getD 0 0 = l.headD 0 := by cases l <;> rfl
   have h₁ (l : List ℕ) : l.getD 1 0 = l.tail.headD 0 := by rcases l with _ | ⟨_, _ | _⟩ <;> rfl
-  simp only [dualGateDM, h₀, h₁]
+  simp only [dualGateDM, Monotone.railWire, h₀, h₁]
+  space
 
 end
 
@@ -137,10 +122,11 @@ variable {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
 /-- **The instance of the monotone circuit value problem** for the input `w`: the dual-rail
 translation of the tableau circuit of `tm` for `timeBound C d |w|` steps on inputs of length
 `|w|`, with the dual-rail inputs of `w`. -/
-noncomputable def dualTableauInstance (w : List Bool) :
-    Σ n, Circuit Monotone.signature n 1 × BitString n :=
-  ⟨2 * w.length + 1, Monotone.dualRail (Tableau.circuit tm w.length (timeBound C d w.length)),
-    Monotone.railBitString fun i => w[i]⟩
+@[expose] noncomputable def dualTableauInstance (w : List Bool) :
+    MonotoneCircuitValueInstance where
+  arity := 2 * w.length + 1
+  circuit := Monotone.dualRail (Tableau.circuit tm w.length (timeBound C d w.length))
+  input := Monotone.railBitString fun i => w[i]
 
 /-- The dual-rail instance is a yes-instance exactly when the tableau instance is. -/
 theorem mem_dualTableauInstance_iff (w : List Bool) :
@@ -151,20 +137,20 @@ theorem mem_dualTableauInstance_iff (w : List Bool) :
   rw [Monotone.eval_dualRail]
 
 /-- The two translated gates of gate `j` of the tableau, as the writer emits them. -/
-noncomputable def dualChunk (n j : ℕ) : List Bool :=
-  doubled (doubled (frame
+private noncomputable def dualChunk (n j : ℕ) : List Bool :=
+  doubled (doubled (delimit
     (encGate (dualGateDM true (Tableau.gateCode tm n (timeBound C d n) j))))) ++
-    doubled (doubled (frame
+    doubled (doubled (delimit
       (encGate (dualGateDM false (Tableau.gateCode tm n (timeBound C d n) j)))))
 
 /-- **The writer of the dual-rail instances.** -/
-noncomputable def dualSpec : WriterSpec where
+private noncomputable def dualSpec : WriterSpec where
   countUnit := List.replicate 8 true
   countEnd := [true, true, true, true, true, false]
   numChunks n := Tableau.numGates k State (timeBound C d n)
   chunk := dualChunk tm C d
   trailer n := [true, false] ++
-    doubled (frame (encNat (Monotone.railWire true
+    doubled (delimit (encNat (Monotone.railWire true
       (Tableau.outWire k State n (timeBound C d n))))) ++
       [false, true]
   copyBit b := [b, !b]
@@ -184,17 +170,17 @@ private theorem encMonotoneCircuitValue_dualTableauInstance (w : List Bool) :
     encMonotoneCircuitValue (dualTableauInstance tm C d w) = (dualSpec tm C d).output w := by
   rw [encMonotoneCircuitValue_apply, encCircuitValue_apply]
   simp only [toDeMorgan, dualTableauInstance, Circuit.code_mapOp, Monotone.code_dualRail,
-    Tableau.code_circuit, Tableau.gates, encPair_apply, encUnary_apply, encBits_apply,
+    Tableau.code_circuit, Tableau.gates, encProd_apply, encUnary_apply, encBits_apply,
     Monotone.ofFn_railBitString, List.map_cons, List.map_nil, encList_cons, encList_nil,
-    List.append_nil, frame_eq_doubled, doubled_append]
+    List.append_nil, delimit_eq_doubled, doubled_append]
   have hw : List.ofFn (fun i : Fin w.length => w[i]) = w := List.ofFn_getElem
   rw [hw]
   rw [doubled_doubled_replicate, flatten_replicate_two_mul_add_one]
   have hcode (gs : List (Boolean.Op × List ℕ)) :
       doubled (doubled (encList encGate
         ((Monotone.dualCode gs).map fun g => (Monotone.toDeMorgan g.1, g.2)))) =
-        (gs.map fun g => doubled (doubled (frame (encGate (dualGateDM true g)))) ++
-          doubled (doubled (frame (encGate (dualGateDM false g))))).flatten := by
+        (gs.map fun g => doubled (doubled (delimit (encGate (dualGateDM true g)))) ++
+          doubled (doubled (delimit (encGate (dualGateDM false g))))).flatten := by
     induction gs with
     | nil => rfl
     | cons g gs ih =>
@@ -211,62 +197,50 @@ private theorem encMonotoneCircuitValue_dualTableauInstance (w : List Bool) :
     [true, true, true, true, true, false] ++
     ((List.range (Tableau.numGates k State (timeBound C d w.length))).map
       fun i => dualChunk tm C d w.length i).flatten ++
-    ([true, false] ++ doubled (frame (encNat (Monotone.railWire true
+    ([true, false] ++ doubled (delimit (encNat (Monotone.railWire true
       (Tableau.outWire k State w.length (timeBound C d w.length))))) ++ [false, true]) ++
     w.flatMap (fun b => [b, !b])
-  simp [dualChunk, frame_eq_doubled, doubled_append, Monotone.railBits, List.append_assoc]
+  simp [dualChunk, delimit_eq_doubled, doubled_append, Monotone.railBits, List.append_assoc]
 
 section Space
 
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-  (hin : (fun x => (encIn x).length) ≼ Bs)
-include hin
-
-private theorem dualChunkGates_inSpace {g : α → Boolean.Op × List ℕ}
-    (hg : ComputableInSpace g encIn encGate Bs) :
-    ComputableInSpace (fun x =>
-      doubled (doubled (frame (encGate (dualGateDM true (g x))))) ++
-        doubled (doubled (frame (encGate (dualGateDM false (g x)))))) encIn encBits Bs := by
-  have hrail (b : Bool) := budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-    (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-      (budget_comp_linear (ComputableInSpace.frame encGate) (dualGateDM_inSpace b hg hin)))
-  refine ((hrail true).append (hrail false)
-    (g := fun x => doubled (doubled (frame (encGate (dualGateDM true (g x))))) ++
-      doubled (doubled (frame (encGate (dualGateDM false (g x))))))
-    (encD := encBits) ?_).weaken (.add (.refl _) (.refl _))
-  intro x
-  dsimp only [encBits_apply]
 
 private theorem dualChunk_inSpace {n j : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs)
     (hj : ComputableInSpace j encIn encNat Bs) :
     ComputableInSpace (fun x => dualChunk tm C d (n x) (j x)) encIn encBits Bs := by
-  have hg := Tableau.gateCode_inSpace tm hn (timeBound_inSpace C d hin hn) hin hj
-  exact dualChunkGates_inSpace hin hg
+  have hg := Tableau.gateCode_inSpace tm hn (timeBound_inSpace C d hn) hj
+  have hrail (b : Bool) := budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
+    (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
+      (budget_comp_linear (ComputableInSpace.delimit encGate) (dualGateDM_inSpace b hg)))
+  have := hrail true
+  have := hrail false
+  space [dualChunk]
 
 private theorem dualTrailer_inSpace {n : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) :
     ComputableInSpace (fun x => (dualSpec tm C d).trailer (n x)) encIn encBits Bs :=
-  trailerWire_inSpace hin [false, true] (railWire_inSpace true hin
-    (Tableau.outWire_inSpace (k := k) (State := State) (timeBound_inSpace C d hin hn) hin hn))
+  trailerWire_inSpace [false, true] (railWire_inSpace true
+    (Tableau.outWire_inSpace (k := k) (State := State) (timeBound_inSpace C d hn) hn))
 
 end Space
 
 /-- The dual-rail tableau instances are computable in logarithmic space from framed inputs. -/
 theorem computableInLogSpace_dualTableauInstance :
-    ComputableInLogSpace (dualTableauInstance tm C d) (encFramed encBits)
+    ComputableInLogSpace (dualTableauInstance tm C d) (encDelimited encBits)
       encMonotoneCircuitValue := by
   have hin : (fun p => (WriterSpec.encStepIn p).length) ≼ fun p => wBudget p.1 :=
     .of_le_linear 2 0 fun p => by
-      simp only [length_encPair, encBool_apply, wBudget]
+      simp only [length_encProd, encBool_apply, wBudget]
       enc_len [encNat_apply, zero_add, add_zero, Order.add_one_le_iff]
   have hs := (ComputableInSpace.fst encNat3 encBool).weaken hin
   have hn := fst' (snd' hs)
   have hi := snd' (snd' hs)
   exact (dualSpec tm C d).computableInLogSpace
     (encMonotoneCircuitValue_dualTableauInstance tm C d)
-    (numGates_inSpace (k := k) (State := State) hin (timeBound_inSpace C d hin hn))
-    (dualChunk_inSpace tm C d hin hn hi) (dualTrailer_inSpace tm C d hin hn)
+    (numGates_inSpace (k := k) (State := State) (timeBound_inSpace C d hn))
+    (dualChunk_inSpace tm C d hn hi) (dualTrailer_inSpace tm C d hn)
     (polynomiallyBounded_numGates_timeBound (k := k) (State := State) C d)
 
 end Instance
@@ -281,7 +255,7 @@ theorem logSpaceReducible_of_mem_P {α : Type} {enc : α ↪ List Bool} {A : Set
   classical
   obtain ⟨C, d, htle⟩ := polynomiallyBounded_iff_le.mp ht
   refine ⟨fun a => dualTableauInstance tm C d (enc a),
-    (computableInLogSpace_dualTableauInstance tm C d).comp (computableInLogSpace_frame enc),
+    (computableInLogSpace_dualTableauInstance tm C d).comp (computableInLogSpace_delimit enc),
     fun a => ?_⟩
   rw [mem_dualTableauInstance_iff, hAf a, mem_CircuitValue]
   simp only [tableauInstance]

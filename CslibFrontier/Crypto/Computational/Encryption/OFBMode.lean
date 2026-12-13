@@ -11,25 +11,33 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
-import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.ENNRealToReal
 /-!
-# CPA Security of Output Feedback (OFB) Mode
+# Output feedback (OFB) mode with a random IV: typed random-function and keyed bounds
 
 Output Feedback mode ([KatzLindell2020], Section 3.6.3, Figure 3.8) encrypts a message of `k`
 blocks under a block function `f` and a uniform initialization vector `iv` by adding the keystream
-`f iv, f (f iv), …` to the message blocks. [KatzLindell2020] (Section 3.6.3, p. 92) states that
-OFB mode is CPA-secure whenever `f` is a pseudorandom function; this file proves a concrete
-version of that statement.
+`f iv, f (f iv), …` to the message blocks. [KatzLindell2020] (Section 3.6.3, p. 92, following the
+proof of Theorem 3.33, p. 93) and [BonehShoup2023] (Exercise 5.15(b), p. 212) state that OFB mode
+is CPA-secure whenever `f` is a pseudorandom function.
+
+This file proves the concrete finite-instance typed steps toward that result, not the asymptotic
+theorem: the real-PRF correspondence and oracle-call bound for `ofbReduction`, the random-function
+chain-collision bound `K (K + ℓ) / 2 ^ n` (`advantage_idealExperiment_ofbReduction_le`), and the
+concrete keyed PRF bound (`advantage_ofbCpaGame_le`). The reductions here are typed
+`ProbOracleComp` programs that bound oracle queries without a running-time certificate (tracked in
+#5293 section 2). The word-level cipher, the certified oracle-PPT distinguisher
+`ofbToPrfDistinguisher`, and the asymptotic theorem
+`Cslib.Crypto.PseudorandomFunction.indcpa_ofbWordEncrypt` are in
+`CslibFrontier/Crypto/Computational/Encryption/OFBMode/Uniform.lean`, which reuses
+`advantage_idealExperiment_ofbReduction_le`.
 
 The security notion is the left-or-right multiple-encryption experiment of [KatzLindell2020],
 Definition 3.22, using the shared block-mode query/cost/ideal-experiment interface
 (`BlockModeQuery`, `BlockModeAdversary`, `blockModeSelect`, `blockModeBlocks`, `blockModeCost`,
-`blockModeIdealExperiment`) from `RandomFunctionHybrid.lean`. By [KatzLindell2020], Theorem 3.23,
-this is equivalent to CPA security.
+`blockModeIdealExperiment`) from `RandomFunctionHybrid.lean`, with the concrete finite-type PRF
+experiments of `Cslib.Crypto.PRF` ([BonehShoup2023], Chapter 4). By [KatzLindell2020], Theorem
+3.23, this is equivalent to CPA security.
 
 The proof follows the template of [KatzLindell2020], Theorem 3.33 (CTR mode):
 1. The OFB experiment is the real PRF experiment for a reduction that encrypts with its oracle
@@ -41,14 +49,7 @@ The proof follows the template of [KatzLindell2020], Theorem 3.33 (CTR mode):
    `K (K + ℓ) / 2 ^ n` when the queries ask at most `K` blocks in total and at most `ℓ` blocks
    each (`advantage_idealExperiment_ofbReduction_le`).
 3. Fresh uniform ciphertexts do not depend on the challenge bit, so the hybrids and the two PRF
-   advantages give the final bound (`advantage_ofbCpaGame_le`).
-
-The PRF experiments are the concrete ones of `Cslib.Crypto.PRF` ([BonehShoup2023], Chapter 4). The
-reductions here are typed `ProbOracleComp` programs without an efficiency certificate. The uniform
-statement, with a certified word-level reduction and the asymptotic theorem
-`PseudorandomFunction.indcpa_ofbWordEncrypt`, is in
-`CslibFrontier/Crypto/Computational/Encryption/OFBMode/Uniform.lean`, which reuses
-`advantage_idealExperiment_ofbReduction_le`.
+   advantages give the concrete keyed bound (`advantage_ofbCpaGame_le`).
 
 ## Main definitions
 
@@ -66,15 +67,18 @@ statement, with a certified word-level reduction and the asymptotic theorem
   reduction's view is within `K (K + ℓ) / 2 ^ n` of `blockModeIdealExperiment`.
 * `Cslib.Crypto.advantage_ofbCpaGame_randomFunction_le`: OFB mode with a uniform random function has
   left-or-right advantage at most `2 K (K + ℓ) / 2 ^ n`.
-* `Cslib.Crypto.advantage_ofbCpaGame_le`: OFB mode with a keyed function `F` has left-or-right
-  advantage at most the PRF advantages of two reductions plus `2 K (K + ℓ) / 2 ^ n`.
+
+## Steps toward OFB CPA security
+
+* `Cslib.Crypto.advantage_ofbCpaGame_le`: concrete finite-instance keyed PRF bound for OFB mode.
 
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
   Section 3.6.3 (Figure 3.8, p. 92), Definition 3.22 (p. 74), Theorem 3.23 (p. 75) and
   Theorem 3.33 (p. 93).
-* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Chapter 4.
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
+  Chapter 4 and Exercise 5.15(b) (p. 212).
 -/
 public section
 namespace Cslib.Crypto
@@ -151,9 +155,7 @@ theorem ofbCpaGame_eq_realExperiment {Key : Type} [Fintype Key] [Nonempty Key]
 theorem isQueryBounded_ofbChainQueries (x : BitString n) (k : ℕ) :
     ProbOracleComp.IsQueryBounded (ofbChainQueries x k) k := by
   induction k generalizing x with
-  | zero =>
-    simp only [ofbChainQueries]
-    exact OracleComp.IsCostBounded.pure _ _
+  | zero => exact OracleComp.IsCostBounded.pure [] 0
   | succ k ih =>
     simp only [ofbChainQueries]
     exact OracleComp.IsCostBounded.mono
@@ -190,8 +192,7 @@ private theorem length_chainCache (c : List (BitString n × BitString n)) (x : B
   induction us generalizing c x with
   | nil => simp [chainCache]
   | cons u us ih =>
-    simp only [chainCache, ih, List.length_cons]
-    omega
+    simp only [chainCache, ih, List.length_cons]; omega
 
 private theorem not_goodChain_of_chainFlag (c : List (BitString n × BitString n))
     (x : BitString n) (us : List (BitString n)) (h : chainFlag c x us = true) :
@@ -242,85 +243,26 @@ private theorem length_of_mem_support_freshQuery (ℓ : ℕ) (b : Bool) (q : Blo
     x.2.1.length = s.1.length + blockModeBlocks ℓ q := by
   rw [runWith_freshStep_ofbQueryProgram, PMF.support_map] at hx
   obtain ⟨⟨iv, us⟩, hp, rfl⟩ := hx
-  have hlen : us.length = blockModeBlocks ℓ q := length_snd_of_mem_support_uniformDraws hp
-  simp only [length_chainCache, hlen]
+  simp only [length_chainCache, length_snd_of_mem_support_uniformDraws hp]
 
 /-- One encryption under fresh sampling raises the flag with probability at most
-`k (t + k) / 2 ^ n`, where `k` is the number of blocks and `t` the size of the table. -/
+`(k t + k.choose 2) / 2 ^ n`, where `k` is the number of blocks and `t` the size of the table. -/
 private theorem toOuterMeasure_bad_freshQuery_le (ℓ : ℕ) (b : Bool) (q : BlockModeQuery n)
     (s : FlagState n) (hs : ¬s.2 = true) :
     (ProbOracleComp.runWith freshStep (ofbQueryProgram ℓ b q) s).toOuterMeasure
         {x | x.2.2 = true} ≤
-      ((blockModeBlocks ℓ q * (s.1.length + blockModeBlocks ℓ q) : ℕ) : ℝ≥0∞) *
+      ((blockModeBlocks ℓ q * s.1.length + (blockModeBlocks ℓ q).choose 2 : ℕ) : ℝ≥0∞) *
         ((2 : ℝ≥0∞) ^ n)⁻¹ := by
   rw [runWith_freshStep_ofbQueryProgram, PMF.toOuterMeasure_map_apply]
   have hbad := toOuterMeasure_badChain_le (List.replicate (blockModeBlocks ℓ q) (0 : BitString n))
     (s.1.map Prod.fst)
   simp only [List.length_replicate, List.length_map] at hbad
-  refine le_trans (PMF.toOuterMeasure_mono _ ?_) (hbad.trans (by
-    gcongr
-    rw [Nat.mul_add, Nat.choose_two_right]
-    gcongr
-    exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ _))))
+  refine le_trans (PMF.toOuterMeasure_mono _ ?_) hbad
   rintro ⟨iv, us⟩ ⟨hflag, hp⟩
-  have hlen : us.length = blockModeBlocks ℓ q := length_snd_of_mem_support_uniformDraws hp
-  have hs' : s.2 = false := by simpa using hs
-  have hflag' : chainFlag s.1 iv us = true := by simpa [hs'] using hflag
-  have h := not_goodChain_of_chainFlag s.1 iv us hflag'
-  rw [hlen] at h
-  exact h
+  exact length_snd_of_mem_support_uniformDraws hp ▸
+    not_goodChain_of_chainFlag s.1 iv us (by simpa [hs] using hflag)
 
-/-- The flag is raised with probability at most `K (K + ℓ) / 2 ^ n` when the queries ask at most
-`K` blocks in total and at most `ℓ` blocks each. -/
-private theorem toOuterMeasure_bad_fresh_le (ℓ : ℕ) (b : Bool) {adversary : BlockModeAdversary n}
-    {K : ℕ} (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K) :
-    (ProbOracleComp.runWith freshStep (ofbReduction ℓ b adversary) ([], false)).toOuterMeasure
-        {x | x.2.2 = true} ≤
-      ((K * (K + ℓ) : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-  rw [ofbReduction, blockModeReduction, ProbOracleComp.runWith_simulate,
-    ProbOracleComp.runWith_eq_run_interpret]
-  refine (OracleComp.toOuterMeasure_bad_le_two_budgets
-    (handler := sumHandler (fun i => StateT.lift (ProbComp.unifOracle i))
-      fun q => ProbOracleComp.runWith freshStep (ofbQueryProgram ℓ b q))
-    (bad := fun s : FlagState n => s.2 = true) (blockModeCost ℓ) (fun _ => 0)
-    (fun s => ((s.1.length + ℓ : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹) (fun _ => 0)
-    ((2 : ℝ≥0∞) ^ n)⁻¹ 0 0 0 ?_ ?_ ?_ h
-    (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) adversary)
-    (s := ([], false)) (by simp)).trans (le_of_eq ?_)
-  · intro q s hs
-    cases q with
-    | inl i =>
-      exact (PMF.toOuterMeasure_lift_eq_zero (bad := fun s : FlagState n => s.2 = true)
-        (ProbComp.unifOracle i) s hs).trans_le zero_le
-    | inr q =>
-      calc (ProbOracleComp.runWith freshStep (ofbQueryProgram ℓ b q) s).toOuterMeasure
-            {x | x.2.2 = true}
-          ≤ ((blockModeBlocks ℓ q * (s.1.length + blockModeBlocks ℓ q) : ℕ) : ℝ≥0∞) *
-              ((2 : ℝ≥0∞) ^ n)⁻¹ :=
-            toOuterMeasure_bad_freshQuery_le ℓ b q s hs
-        _ ≤ (blockModeBlocks ℓ q : ℝ≥0∞) *
-              (((s.1.length + ℓ : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹) := by
-            rw [Nat.cast_mul, mul_assoc]
-            refine mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right ?_ zero_le) zero_le
-            exact Nat.cast_le.2 (Nat.add_le_add_left (blockModeBlocks_le ℓ q) _)
-        _ = _ := by simp [blockModeCost]
-  · intro q s _ x hx _
-    cases q with
-    | inl i =>
-      rw [PMF.snd_eq_of_mem_support_lift hx]
-      exact le_add_right (le_add_right le_rfl)
-    | inr q =>
-      have hlen := length_of_mem_support_freshQuery ℓ b q s hx
-      simp only [hlen, blockModeCost, Sum.elim_inr]
-      refine le_of_eq ?_
-      push_cast
-      ring
-  · intro q s _ x _ _
-    exact zero_le
-  · simp only [List.length_nil, Nat.cast_mul, Nat.cast_add, Nat.cast_zero]
-    ring
-
-/-! ### Section 4: Security of OFB Mode -/
+/-! ### Section 4: Concrete OFB Mode Bounds -/
 
 /-- **The reduction against a uniform random function.** If the queries of `adversary` ask at
 most `K` blocks in total, then with a uniform random function the output of the reduction
@@ -332,15 +274,19 @@ theorem advantage_idealExperiment_ofbReduction_le (ℓ : ℕ) (b : Bool)
     (Game.advantage (ProbComp.eval (PRF.idealExperiment (ofbReduction ℓ b adversary)))
         (ProbComp.eval (blockModeIdealExperiment ℓ adversary)) : ℝ) ≤
       (K : ℝ) * (K + ℓ) / 2 ^ n := by
-  have hfresh := freshGame_eq_blockModeIdealExperiment ofbChainQueries ℓ b adversary
-    fun q iv s => by
+  have hle := advantage_idealExperiment_blockModeReduction_le ofbChainQueries ℓ b
+    (fun q iv s => by
       rw [runWith_freshStep_ofbChainQueries, PMF.map_comp]
-      exact PMF.map_id _
-  rw [ofbReduction, ← hfresh]
-  refine (advantage_idealExperiment_freshStep_le _).trans ?_
-  have hbad := toOuterMeasure_bad_fresh_le ℓ b h
-  ennreal_to_real at hbad
-  exact hbad.trans_eq (by push_cast; ring)
+      exact PMF.map_id _)
+    (toOuterMeasure_bad_freshQuery_le ℓ b)
+    (fun q s a t f hx =>
+      (length_of_mem_support_freshQuery ℓ b q s (x := (a, t, f)) hx).le) h
+  refine hle.trans (div_le_div_of_nonneg_right ?_ (by positivity))
+  have hch : K.choose 2 ≤ K * (K + ℓ) := by
+    rw [Nat.choose_two_right]
+    exact (Nat.div_le_self _ _).trans
+      (Nat.mul_le_mul_left K ((Nat.sub_le K 1).trans (Nat.le_add_right K ℓ)))
+  exact_mod_cast hch
 
 /-- **OFB mode with a uniform random function** ([KatzLindell2020], Section 3.6.3). If the
 queries of `adversary` ask at most `K` blocks in total and at most `ℓ` blocks each, its
@@ -351,22 +297,24 @@ theorem advantage_ofbCpaGame_randomFunction_le (ℓ : ℕ) {adversary : BlockMod
     (Game.advantage (ofbCpaGame (fun f : BitString n → BitString n => f) ℓ false adversary)
         (ofbCpaGame (fun f : BitString n → BitString n => f) ℓ true adversary) : ℝ) ≤
       2 * ((K : ℝ) * (K + ℓ) / 2 ^ n) := by
-  have e : ∀ b, ofbCpaGame (fun f : BitString n → BitString n => f) ℓ b adversary =
-      ProbComp.eval (PRF.idealExperiment (ofbReduction ℓ b adversary)) := fun b => by
-    rw [ofbCpaGame_eq_realExperiment]
-    rfl
-  rw [e, e]
-  have h₀ := advantage_idealExperiment_ofbReduction_le ℓ false h
-  have h₁ := advantage_idealExperiment_ofbReduction_le ℓ true h
-  refine (advantage_le_two _ (ProbComp.eval (blockModeIdealExperiment ℓ adversary)) _).trans ?_
-  linarith
+  rw [ofbCpaGame_eq_realExperiment, ofbCpaGame_eq_realExperiment]
+  refine (advantage_le_two (ProbComp.eval (PRF.idealExperiment _))
+    (ProbComp.eval (blockModeIdealExperiment ℓ adversary))
+    (ProbComp.eval (PRF.idealExperiment _))).trans ?_
+  linarith [advantage_idealExperiment_ofbReduction_le ℓ false h,
+    advantage_idealExperiment_ofbReduction_le ℓ true h]
 
-/-- **OFB mode is CPA-secure for a pseudorandom function** ([KatzLindell2020], Section 3.6.3,
-following the proof of Theorem 3.33). If the queries of `adversary` ask at most `K` blocks in
-total and at most `ℓ` blocks each, its left-or-right advantage against OFB mode with the keyed
-function `F` is at most the PRF advantages of the reductions `ofbReduction ℓ false adversary` and
-`ofbReduction ℓ true adversary`, each making at most `K` oracle calls
-(`isQueryBounded_ofbReduction`), plus `2 K (K + ℓ) / 2 ^ n`. -/
+/-- **Concrete finite-instance keyed PRF step toward OFB CPA security ([KatzLindell2020],
+Section 3.6.3, p. 92, following the proof of Theorem 3.33; [BonehShoup2023], Exercise 5.15(b)),
+not the asymptotic theorem** (typed reduction bounding oracle queries without a running-time
+certificate, tracked in #5293 section 2; see
+`Cslib.Crypto.PseudorandomFunction.indcpa_ofbWordEncrypt` in
+`CslibFrontier/Crypto/Computational/Encryption/OFBMode/Uniform.lean` for the certified uniform
+theorem). If the queries of `adversary` ask at most `K` blocks in total and at most `ℓ` blocks
+each, its left-or-right advantage against OFB mode with the keyed function `F` is at most the PRF
+advantages of the reductions `ofbReduction ℓ false adversary` and `ofbReduction ℓ true adversary`,
+each making at most `K` oracle calls (`isQueryBounded_ofbReduction`), plus
+`2 K (K + ℓ) / 2 ^ n`. -/
 theorem advantage_ofbCpaGame_le {Key : Type} [Fintype Key] [Nonempty Key]
     (F : Key → BitString n → BitString n) (ℓ : ℕ) {adversary : BlockModeAdversary n} {K : ℕ}
     (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K) :
@@ -374,12 +322,11 @@ theorem advantage_ofbCpaGame_le {Key : Type} [Fintype Key] [Nonempty Key]
       PRF.advantage F (ofbReduction ℓ false adversary) +
         PRF.advantage F (ofbReduction ℓ true adversary) + 2 * ((K : ℝ) * (K + ℓ) / 2 ^ n) := by
   rw [ofbCpaGame_eq_realExperiment, ofbCpaGame_eq_realExperiment]
-  have h₀ := advantage_idealExperiment_ofbReduction_le ℓ false h
-  have h₁ := advantage_idealExperiment_ofbReduction_le ℓ true h
   refine (advantage_le_four _
     (ProbComp.eval (PRF.idealExperiment (ofbReduction ℓ false adversary)))
     (ProbComp.eval (blockModeIdealExperiment ℓ adversary))
     (ProbComp.eval (PRF.idealExperiment (ofbReduction ℓ true adversary))) _).trans ?_
-  linarith
+  linarith [advantage_idealExperiment_ofbReduction_le ℓ false h,
+    advantage_idealExperiment_ofbReduction_le ℓ true h]
 
 end Cslib.Crypto

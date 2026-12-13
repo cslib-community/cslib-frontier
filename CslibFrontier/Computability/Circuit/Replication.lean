@@ -24,6 +24,8 @@ the constant family: it preserves sharing between the outputs of each copy, and 
 gate count and arbitrary weighted cost exactly.
 Keeping a positive initial batch requires only input and output wiring. The resulting minimum
 cost is monotone even at zero copies, where a separate empty circuit suffices.
+A family on shared inputs can also be concatenated at the sum of its members' complexities,
+preserving sharing between the output coordinates of each member.
 
 ## Main definitions
 
@@ -43,6 +45,8 @@ cost is monotone even at zero copies, where a separate empty circuit suffices.
   `Cslib.Circuits.Circuit.cost_program_parallelFamily`: blockwise semantics and additive cost.
 * `Cslib.Circuits.Circuit.eval_replicate`,
   `Cslib.Circuits.Circuit.cost_program_replicate`: exact replication semantics and cost.
+* `Cslib.Circuits.complexity_sharedFamily_le`: concatenate multi-output functions on shared
+  inputs at the sum of their complexities.
 * `Cslib.Circuits.ecomplexityFrom_directProduct_le`: the naive replication upper bound.
 * `Cslib.Circuits.ecomplexityFrom_directProduct_mono`,
   `Cslib.Circuits.complexity_directProduct_mono`: monotonicity in the number of copies.
@@ -232,6 +236,38 @@ theorem Computes.takeDirectProductPrefix {small large : ℕ} {c : Circuit σ (la
 
 end Circuit
 
+/-- Concatenating multi-output functions on shared inputs costs at most the sum of their
+complexities. Sharing between the output coordinates of each member is preserved. -/
+theorem complexity_sharedFamily_le {I : Interpretation σ U} [I.IsComplete]
+    (f : Fin k → (Fin n → U) → Fin m → U) :
+    complexity I (fun x => BitString.blocksEquiv.symm (fun j => f j x)) ≤
+      ∑ j, complexity I (f j) := by
+  classical
+  choose cs hcs hsize using fun j : Fin k =>
+    exists_computes_size_eq_complexity (I := I) (f := f j)
+  let c : Circuit σ n (k * m) :=
+    (Circuit.parallelFamily cs).comp
+      (Circuit.wiring σ fun a => (finProdFinEquiv.symm a).2)
+  have hc : c.Computes I
+      (fun x => BitString.blocksEquiv.symm (fun j => f j x)) := by
+    intro x
+    funext a
+    obtain ⟨⟨j, a⟩, rfl⟩ := finProdFinEquiv.surjective a
+    change ((Circuit.parallelFamily cs).comp _).eval I x _ = _
+    rw [Circuit.eval_comp]
+    change (Circuit.parallelFamily cs).eval I
+        (fun b => x (finProdFinEquiv.symm b).2) (finProdFinEquiv (j, a)) = _
+    rw [Circuit.eval_parallelFamily_apply]
+    have hblock : BitString.block
+        (fun b : Fin (k * n) => x (finProdFinEquiv.symm b).2) j = x := by
+      funext b
+      simp only [BitString.block_apply, Equiv.symm_apply_apply]
+    rw [hblock, hcs j]
+    simp only [BitString.blocksEquiv_symm_apply, Equiv.symm_apply_apply]
+  refine (complexity_le_of_computes c hc).trans_eq ?_
+  simp only [c, Circuit.size_comp, Circuit.size_wiring, Circuit.size_parallelFamily, hsize,
+    Nat.zero_add]
+
 variable {I : Interpretation σ U} {cost : σ.Op → ℕ} {f : (Fin n → U) → U}
 
 /-- Zero copies have zero weighted complexity, even for a function with no circuit. -/
@@ -271,19 +307,15 @@ theorem ecomplexityFrom_directProduct_comp_wiring_le {p : ℕ} (select : Fin n �
     ecomplexityFrom I cost (directProduct (fun x => f (x ∘ select)) k) id ≤
       ecomplexityFrom I cost (directProduct f k) id := by
   refine le_ecomplexityFrom_iff.mpr fun c hc => ?_
-  change c.Computes I (directProduct f k) at hc
-  let wiring := Circuit.wiring σ fun i : Fin (k * n) =>
-    finProdFinEquiv ((finProdFinEquiv.symm i).1, select (finProdFinEquiv.symm i).2)
-  have h : (c.comp wiring).ComputesFrom I (directProduct (fun x => f (x ∘ select)) k) id := by
-    intro x
-    rw [Circuit.eval_comp, hc]
-    funext j
-    apply congrArg f
-    funext i
-    simp only [BitString.block, wiring, Circuit.eval_wiring, Function.comp_apply,
-      Equiv.symm_apply_apply, id_eq]
-  exact (ecomplexityFrom_le_of_computesFrom _ h).trans_eq
+  refine (ecomplexityFrom_le_of_computesFrom (c.comp <| Circuit.wiring σ fun i : Fin (k * n) =>
+    finProdFinEquiv ((finProdFinEquiv.symm i).1, select (finProdFinEquiv.symm i).2))
+    fun x => ?_).trans_eq
     (by rw [Circuit.cost_program_comp, Circuit.cost_program_wiring, Nat.zero_add])
+  change c.Computes I (directProduct f k) at hc
+  change (c.comp _).eval I x = _
+  rw [Circuit.eval_comp, hc]
+  exact funext fun j => congrArg f <| funext fun i => by
+    simp only [BitString.block, Circuit.eval_wiring, Function.comp_apply, Equiv.symm_apply_apply]
 
 /-- Minimum direct-product size is monotone in the number of copies, including zero copies. -/
 theorem complexity_directProduct_mono [I.IsComplete] {small large : ℕ} (hle : small ≤ large) :
@@ -293,8 +325,8 @@ theorem complexity_directProduct_mono [I.IsComplete] {small large : ℕ} (hle : 
       fun _ => funext fun i => i.elim0).trans (by simp)
   obtain ⟨c, hc, hsize⟩ :=
     exists_computes_size_eq_complexity (I := I) (f := directProduct f large)
-  refine (complexity_le_of_computes _ (hc.takeDirectProductPrefix hsmall hle)).trans_eq ?_
-  simp [Circuit.takeDirectProductPrefix, hsize]
+  exact (complexity_le_of_computes _ (hc.takeDirectProductPrefix hsmall hle)).trans_eq
+    (by simp [Circuit.takeDirectProductPrefix, hsize])
 
 /-- One copy costs no more than a single-output implementation. -/
 theorem complexity_directProduct_one_le [I.IsComplete] :

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.RunsWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Tidy
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.SuccPow
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
@@ -38,7 +39,7 @@ variable {Operation α β : Type} [DecidableEq Operation]
 /-- A machine computing the encoded program as a clean phase within time `c * 2 ^ (d * n)` is a
 certificate. -/
 private theorem of_computesTidily [Finite Operation] {k : ℕ} {Control : Type} [Finite Control]
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     (machine : Turing.MultiTapePTM k Bool Control Operation) (c d : ℕ) {time : α → ℕ}
     (htime : ∀ a, time a ≤ c * 2 ^ (d * (input a).length))
     (h : ∀ a, machine.ComputesTidily (input a) (time a) (output <$> program a)) :
@@ -51,28 +52,21 @@ end IsOracleExpTimeOn
 variable {Operation α β γ : Type} [DecidableEq Operation]
   {input : α ↪ List Bool} {middle : β ↪ List Bool} {output : γ ↪ List Bool}
 
-/-- `n + 1 ≤ 2 ^ n`, raised to the power `d`. -/
-private theorem succ_pow_le_two_pow_mul (n d : ℕ) : (n + 1) ^ d ≤ 2 ^ (d * n) := by
-  rw [Nat.pow_mul']
-  exact Nat.pow_le_pow_left Nat.lt_two_pow_self d
-
 /-- **A polynomial clock is an exponential clock.** The clean realization of a strict oracle PPT
 certificate keeps its result once it halts, so its polynomial clock can be raised to
 `c * 2 ^ (d * n)`. -/
-theorem IsOraclePPTOn.isOracleExpTimeOn {program : α → WordOracleComp Operation γ}
+theorem IsOraclePPTOn.isOracleExpTimeOn {program : α → FunctionOracleComp Operation γ}
     (h : IsOraclePPTOn input output program) : IsOracleExpTimeOn input output program := by
   obtain ⟨hops, k, Control, hfinite, machine, c, d, hmachine⟩ := h.oraclePhase
   exact IsOracleExpTimeOn.of_computesTidily machine c d
-    (fun a => Nat.mul_le_mul_left c (succ_pow_le_two_pow_mul _ d)) hmachine
+    (fun a => Nat.mul_le_mul_left c (Nat.succ_pow_le_two_pow_mul _ d)) hmachine
 
 /-- Arithmetic for `preprocess_exp`: the two phases and the charged intermediate word fit in one
 exponential clock. -/
 private theorem preprocess_exp_bound (C c₂ d₂ X : ℕ) (hX : 1 ≤ X) :
     5 * (C * (X + 1)) + c₂ * (C * (X + 1) + 1) ^ d₂ + 9 ≤
       (5 * (2 * C) + c₂ * (2 * C + 1) ^ d₂ + 9) * X ^ (d₂ + 1) := by
-  have hX1 : X ≤ X ^ (d₂ + 1) := by
-    calc X = X ^ 1 := (pow_one X).symm
-      _ ≤ X ^ (d₂ + 1) := Nat.pow_le_pow_right hX (by omega)
+  have hX1 : X ≤ X ^ (d₂ + 1) := Nat.le_self_pow (by omega) X
   have hXd : X ^ d₂ ≤ X ^ (d₂ + 1) := Nat.pow_le_pow_right hX (by omega)
   have h1 : 1 ≤ X ^ (d₂ + 1) := Nat.one_le_pow _ _ hX
   have hpow : (C * (X + 1) + 1) ^ d₂ ≤ (2 * C + 1) ^ d₂ * X ^ (d₂ + 1) := by
@@ -81,8 +75,7 @@ private theorem preprocess_exp_bound (C c₂ d₂ X : ℕ) (hX : 1 ≤ X) :
       _ = (2 * C + 1) ^ d₂ * X ^ d₂ := Nat.mul_pow _ _ _
       _ ≤ (2 * C + 1) ^ d₂ * X ^ (d₂ + 1) := Nat.mul_le_mul_left _ hXd
   have hlin : 5 * (C * (X + 1)) ≤ 5 * (2 * C) * X ^ (d₂ + 1) := by
-    have := Nat.mul_le_mul_left (2 * C) hX1
-    nlinarith
+    nlinarith [Nat.mul_le_mul_left (2 * C) hX1]
   have hc : c₂ * (C * (X + 1) + 1) ^ d₂ ≤ c₂ * (2 * C + 1) ^ d₂ * X ^ (d₂ + 1) := by
     rw [Nat.mul_assoc]
     exact Nat.mul_le_mul_left _ hpow
@@ -92,7 +85,7 @@ private theorem preprocess_exp_bound (C c₂ d₂ X : ℕ) (hX : 1 ≤ X) :
 computable within time `O(2 ^ (d * n))` and `program` is strict oracle PPT on the prepared
 instances, the composite is realized within time `2 ^ O(n)`. The prepared word may be
 exponentially long; the polynomial clock of `program` is then exponential in `n`. -/
-theorem IsOraclePPTOn.preprocess_exp {program : β → WordOracleComp Operation γ}
+theorem IsOraclePPTOn.preprocess_exp {program : β → FunctionOracleComp Operation γ}
     {prepare : α → β} {S : α → ℕ} {d : ℕ}
     (hprogram : IsOraclePPTOn middle output program)
     (hprepare : ComputableInO prepare input middle (fun a => 2 ^ (d * (input a).length)) S) :
@@ -105,7 +98,7 @@ theorem IsOraclePPTOn.preprocess_exp {program : β → WordOracleComp Operation 
   have hsource (a : α) : source.ComputesTidily (input a) (firstTime a)
       (pure (middle (prepare a))) :=
     ComputesTidily.of_deterministic (htm a)
-  let continuation : List Bool → WordOracleComp Operation (List Bool) :=
+  let continuation : List Bool → FunctionOracleComp Operation (List Bool) :=
     Function.extend middle (fun b => output <$> program b) (fun _ => pure [])
   have hcontinuation (b : β) : continuation (middle b) = output <$> program b :=
     middle.injective.extend_apply _ _ b

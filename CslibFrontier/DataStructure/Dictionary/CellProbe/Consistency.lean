@@ -17,10 +17,10 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SumRing
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Choose.Central
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -49,17 +49,21 @@ hold.
 
 * `IsQualified`, `IsCappedConsistent`, `MetaTree.IsGoodSeg`: probe-capped qualification,
   consistency, and good child-segment predicates.
-* `candidateQueryDeleteInsertOps`, `HardKeyValSeed`: candidate segment simulations and
-  global-value seeds.
+* `candidateQueryDeleteInsertOps`, `candidateDeleteInsertOps`, `HardKeyValSeed`,
+  `modeStride`, `modeHorizon`, `modeDist`, `HardKeyValSeed.modeOps`,
+  `HardKeyValSeed.modeCandidateOps`: candidate segment simulations, global-value seeds, and
+  mode-parametric (`withQueries : Bool`) hard sequences.
 
 ## Main results
 
 * `MetaTree.isQualified_elemSlice_of_isGoodSeg`, `IsQualified.isCappedConsistent`,
   `MetaTree.quarter_fanout_le_sum_prob_isGoodSeg`: qualification, consistency, and Claim 4.1.
-* `insertQueryDeleteDist_eq_bind_keyVals`, `map_ops_uniformOfFintype_hardKeyValSeed`: global-value
-  reparametrization of `insertQueryDeleteDist`.
-* `div_pow_le_choose`, `logb_choose_sub_logb_choose_sub_le`,
-  `quarter_mul_logb_le_logb_powersetCard_sub_nbr`: binomial log estimates and Claim 4.6.
+* `insertQueryDeleteDist_eq_bind_keyVals`, `insertDeleteDist_eq_bind_keyVals`,
+  `map_ops_uniformOfFintype_hardKeyValSeed`, `map_modeOps_uniformOfFintype_hardKeyValSeed`,
+  `HardKeyValSeed.run_take_modeOps_fst`, `HardKeyValSeed.windowDict_eq_ite`,
+  `HardKeyValSeed.decodeDict_memAt_modeOps`, `HardKeyValSeed.activeKeys_add`, `dom_ite_eq`:
+  global-value reparametrization and decoded prefix-state characterizations of
+  `insertQueryDeleteDist` and `insertDeleteDist`.
 
 ## References
 
@@ -73,7 +77,8 @@ namespace Cslib.DataStructure.Dictionary.CellProbe
 
 open Cslib.CellProbe Cslib.DataStructure Cslib.DataStructure.Dictionary
 open Cslib.Probability
-open Finset (orderSubset orderSubset_apply image_orderSubset embSetPermEquiv
+open Finset (orderSubset orderSubset_apply image_orderSubset
+  orderSubset_eq_of_embSetPermEquiv_fst embSetPermEquiv
   embSetPermEquiv_symm_apply embSetPermEquiv_fst)
 open scoped BigOperators ENNReal
 
@@ -128,11 +133,7 @@ theorem IsQualified.isCappedConsistent {D : IndexedScheme Op Result cells w} {st
   refine ⟨?_, hcardA, hcardB⟩
   have hsub : (S_A ∩ S_B).filter (fun j => C_A j ≠ C_B j) ⊆
       S_A.filter (fun j => C_A j ≠ C_end j) ∪ S_B.filter (fun j => C_B j ≠ C_end j) :=
-    fun j hj => by
-      rw [Finset.mem_filter, Finset.mem_inter] at hj; obtain ⟨⟨hjA, hjB⟩, hne⟩ := hj
-      rw [Finset.mem_union, Finset.mem_filter, Finset.mem_filter]
-      exact if hAe : C_A j = C_end j then Or.inr ⟨hjB, fun hBe => hne (hAe.trans hBe.symm)⟩
-        else Or.inl ⟨hjA, hAe⟩
+    fun j hj => by simp only [Finset.mem_filter, Finset.mem_inter, Finset.mem_union] at hj ⊢; grind
   have hle : (((S_A ∩ S_B).filter (fun j => C_A j ≠ C_B j)).card : ℝ) ≤
       ((S_A.filter (fun j => C_A j ≠ C_end j)).card : ℝ) +
       ((S_B.filter (fun j => C_B j ≠ C_end j)).card : ℝ) := by
@@ -220,15 +221,14 @@ theorem sum_prob_not_isGoodSeg_le {Ω : Type*} [Fintype Ω]
     have hmul : (γ * m / 2) * (∑ i, ∑ ω, (p ω).toReal * badInd ω i) ≤ 2 * ((γ / 100) * (m * F)) :=
       calc (γ * m / 2) * (∑ i, ∑ ω, (p ω).toReal * badInd ω i)
           = ∑ ω, (p ω).toReal * (∑ i, (γ * m / 2) * badInd ω i) := by
-              rw [Finset.mul_sum]; simp_rw [Finset.mul_sum, mul_left_comm (γ * m / 2)]
-              exact Finset.sum_comm
+              sum_ring
         _ ≤ ∑ ω, (p ω).toReal * (2 * (T.nodeCost D initLen stride (opsOf ω) ℓ b : ℝ)) := by
               refine Finset.sum_le_sum fun ω _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
               exact (Finset.sum_le_sum fun i _ => hpt (Nat.cast_nonneg _)).trans
                 (by exact_mod_cast (T.sum_card_segProbedCells_inter_badCells_le_two_mul_nodeCost
                   D initLen stride (opsOf ω) ℓ b))
         _ = 2 * (∑ ω, (p ω).toReal * (T.nodeCost D initLen stride (opsOf ω) ℓ b : ℝ)) := by
-              rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun _ _ => by ring
+              sum_ring
         _ ≤ 2 * ((γ / 100) * (m * F)) := by rw [← hblock]; linarith
     have hpos : 0 < γ * m / 2 := by positivity
     nlinarith
@@ -236,8 +236,7 @@ theorem sum_prob_not_isGoodSeg_le {Ω : Type*} [Fintype Ω]
     have hmul : (m * t) * (∑ i, ∑ ω, (p ω).toReal * probeInd ω i) ≤ (1 / 16) * (m * F) * t :=
       calc (m * t) * (∑ i, ∑ ω, (p ω).toReal * probeInd ω i)
           = ∑ ω, (p ω).toReal * (∑ i, (m * t) * probeInd ω i) := by
-              rw [Finset.mul_sum]; simp_rw [Finset.mul_sum, mul_left_comm (m * t)]
-              exact Finset.sum_comm
+              sum_ring
         _ ≤ ∑ ω, (p ω).toReal * (T.nodeProbes D initLen stride (opsOf ω) (ℓ + 1) b : ℝ) := by
               refine Finset.sum_le_sum fun ω _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
               exact (Finset.sum_le_sum fun i _ => hpt (Nat.cast_nonneg _)).trans
@@ -249,8 +248,7 @@ theorem sum_prob_not_isGoodSeg_le {Ω : Type*} [Fintype Ω]
   calc (∑ i : Fin (T.fanout (ℓ + 1)), ∑ ω, (p ω).toReal *
         (if T.IsGoodSeg D initLen stride (opsOf ω) γ t ℓ b i then (0 : ℝ) else 1))
       ≤ ∑ i, ∑ ω, (p ω).toReal * (badInd ω i + probeInd ω i) :=
-          Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun ω _ =>
-            mul_le_mul_of_nonneg_left (hind_le ω i) ENNReal.toReal_nonneg
+          by gcongr with i _ ω _; exact hind_le ω i
     _ = (∑ i, ∑ ω, (p ω).toReal * badInd ω i) + (∑ i, ∑ ω, (p ω).toReal * probeInd ω i) := by
           simp_rw [mul_add, Finset.sum_add_distrib]
     _ ≤ (41 / 400) * F := by linarith
@@ -272,12 +270,8 @@ theorem quarter_fanout_le_sum_prob_isGoodSeg {Ω : Type*} [Fintype Ω]
           (if T.IsGoodSeg D initLen stride (opsOf ω) γ t ℓ b i then (1 : ℝ) else 0) := by
   set halfSet := Finset.univ.filter fun i : Fin (T.fanout (ℓ + 1)) => i.val < T.fanout (ℓ + 1) / 2
   obtain ⟨q, hq⟩ := T.even_fanout (ℓ + 1) (Nat.le_add_left 1 ℓ)
-  have hhalf_card : halfSet.card = T.fanout (ℓ + 1) / 2 := by
-    refine (Finset.card_bij (s := halfSet) (t := Finset.range (T.fanout (ℓ + 1) / 2))
-      (fun i _ => i.val) (fun _ hi => Finset.mem_range.mpr (Finset.mem_filter.mp hi).2)
-      (fun _ _ _ _ h => Fin.ext h) fun r hr => ?_).trans (Finset.card_range _)
-    exact ⟨⟨r, by have := Finset.mem_range.mp hr; omega⟩,
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.mem_range.mp hr⟩, rfl⟩
+  have hhalf_card : halfSet.card = T.fanout (ℓ + 1) / 2 :=
+    Fin.card_filter_val_lt.trans (min_eq_right (Nat.div_le_self _ _))
   have hhalf_real : (halfSet.card : ℝ) = (T.fanout (ℓ + 1) : ℝ) / 2 := by
     rw [hhalf_card, hq, Nat.mul_div_cancel_left q (by omega)]; push_cast; ring
   have hbad_half : (∑ i ∈ halfSet, ∑ ω, (p ω).toReal *
@@ -458,20 +452,54 @@ theorem insertDeleteDist_eq_bind_keyVals {U V n : ℕ} (hU : 2 * n ≤ U) (hV : 
 @[expose] def HardKeyValSeed.permKeyEmb {U V n : ℕ} (s : HardKeyValSeed U V n) :
     Fin (2 * n) ↪ Fin U := (liftDelPerm s.delPerm).toEmbedding.trans s.keys
 
+/-- Coordinates of a global-value seed in deletion order. The embedding can be permuted
+independently of the deletion permutation and the global value assignment. -/
+@[expose] def HardKeyValSeed.permKeyEquiv (U V n : ℕ) :
+    HardKeyValSeed U V n ≃ ((Fin (2 * n) ↪ Fin U) × Equiv.Perm (Fin n)) × (Fin U → Fin V) where
+  toFun s := ((s.permKeyEmb, s.delPerm), s.kv)
+  invFun := fun ⟨⟨pk, d⟩, kv⟩ => ⟨(liftDelPerm d.symm).toEmbedding.trans pk, kv, d⟩
+  left_inv s := by ext m <;> simp [HardKeyValSeed.permKeyEmb, ← liftDelPerm_symm]
+  right_inv := fun ⟨⟨_, _⟩, _⟩ => by ext m <;> simp [HardKeyValSeed.permKeyEmb, ← liftDelPerm_symm]
+
 noncomputable instance (U V n : ℕ) : Fintype (HardKeyValSeed U V n) :=
-  Fintype.ofEquiv
-    (((Fin (2 * n) ↪ Fin U) × Equiv.Perm (Fin n)) × (Fin U → Fin V))
-    (Equiv.symm (show HardKeyValSeed U V n ≃
-        ((Fin (2 * n) ↪ Fin U) × Equiv.Perm (Fin n)) × (Fin U → Fin V) from
-      { toFun := fun s => ((s.permKeyEmb, s.delPerm), s.kv)
-        invFun := fun ⟨⟨pk, d⟩, kv⟩ => ⟨(liftDelPerm d.symm).toEmbedding.trans pk, kv, d⟩
-        left_inv := fun s => by ext m <;> simp [HardKeyValSeed.permKeyEmb, ← liftDelPerm_symm]
-        right_inv := fun ⟨⟨_, _⟩, _⟩ => by
-          ext m <;> simp [HardKeyValSeed.permKeyEmb, ← liftDelPerm_symm] }))
+  Fintype.ofEquiv _ (HardKeyValSeed.permKeyEquiv U V n).symm
+
+/-- Elementary-step stride per meta-operation: `3` (`[query, delete, insert]`) when
+`withQueries = true`, and `2` (`[delete, insert]`) when `withQueries = false`. -/
+@[expose] def modeStride (withQueries : Bool) : ℕ :=
+  if withQueries then 3 else 2
+
+/-- Correctness horizon `n + modeStride withQueries * n` (`4 * n` vs. `3 * n`). -/
+@[expose] def modeHorizon (withQueries : Bool) (n : ℕ) : ℕ :=
+  n + modeStride withQueries * n
+
+/-- Mode-parametric hard operational sequence distribution (`insertQueryDeleteDist` vs.
+`insertDeleteDist`). -/
+@[expose] noncomputable def modeDist (withQueries : Bool) (U V n : ℕ) (hU : 2 * n ≤ U)
+    (hV : 1 ≤ V) : PMF (List (Dynamic.Op U)) :=
+  if withQueries then insertQueryDeleteDist U V n hU hV else insertDeleteDist U V n hU hV
+
+@[simp]
+theorem modeDist_true (U V n : ℕ) (hU : 2 * n ≤ U) (hV : 1 ≤ V) :
+    modeDist true U V n hU hV = insertQueryDeleteDist U V n hU hV := by rfl
+
+@[simp]
+theorem modeDist_false (U V n : ℕ) (hU : 2 * n ≤ U) (hV : 1 ≤ V) :
+    modeDist false U V n hU hV = insertDeleteDist U V n hU hV := by rfl
 
 /-- Full `4 * n`-operation `[query, delete, insert]` sequence generated by `s`. -/
 @[expose] def HardKeyValSeed.ops {U V n : ℕ} (s : HardKeyValSeed U V n) : List (Dynamic.Op U) :=
   insertQueryDeleteSeq s.keys (fun idx => s.kv (s.keys idx)) s.delPerm
+
+/-- Full `3 * n`-operation `[delete, insert]` update-only sequence generated by `s`. -/
+@[expose] def HardKeyValSeed.updateOps {U V n : ℕ} (s : HardKeyValSeed U V n) :
+    List (Dynamic.Op U) :=
+  insertDeleteSeq s.keys (fun idx => s.kv (s.keys idx)) s.delPerm
+
+/-- Mode-parametric full sequence generated by `s` (`s.ops` vs. `s.updateOps`). -/
+@[expose] def HardKeyValSeed.modeOps {U V n : ℕ} (withQueries : Bool) (s : HardKeyValSeed U V n) :
+    List (Dynamic.Op U) :=
+  if withQueries then s.ops else s.updateOps
 
 /-- Active size-`n` key set `K` before meta-operation `t₀ ≤ n`. -/
 @[expose] def HardKeyValSeed.activeKeys {U V n : ℕ} (s : HardKeyValSeed U V n)
@@ -495,10 +523,39 @@ noncomputable def HardKeyValSeed.candidateOps {U V n : ℕ} (s : HardKeyValSeed 
       (orderSubset B hB (embSetPermEquiv (Fin U) m
         (segInsertedKeys s.keys t₀ m ht)).2) s.kv := by rfl
 
-/-- Dictionary state reached after `n` initial insertions and `t ≤ n` meta-operations of `s.ops`. -/
-theorem HardKeyValSeed.run_take_ops_fst {U V n t : ℕ} (s : HardKeyValSeed U V n) (ht : t ≤ n) :
-    ((Dynamic.spec U V n).run (Dictionary.empty U) (s.ops.take (n + 3 * t))).1 =
-      (windowDict s.permKeyEmb (fun idx => s.kv (s.permKeyEmb idx)) t ht).1 := by
+/-- Candidate `[delete, insert]` segment sequence for candidate set `B` (`B.card = m`). -/
+noncomputable def HardKeyValSeed.candidateUpdateOps {U V n : ℕ} (s : HardKeyValSeed U V n)
+    (t₀ m : ℕ) (ht : t₀ + m ≤ n) (B : Finset (Fin U)) (hB : B.card = m) : List (Dynamic.Op U) :=
+  candidateDeleteInsertOps (segDeletedKeys s.keys s.delPerm t₀ m ht)
+    (orderSubset B hB (embSetPermEquiv (Fin U) m (segInsertedKeys s.keys t₀ m ht)).2) s.kv
+
+theorem HardKeyValSeed.candidateUpdateOps_eq {U V n : ℕ} (s : HardKeyValSeed U V n)
+    (t₀ m : ℕ) (ht : t₀ + m ≤ n) (B : Finset (Fin U)) (hB : B.card = m) :
+    s.candidateUpdateOps t₀ m ht B hB =
+      candidateDeleteInsertOps (segDeletedKeys s.keys s.delPerm t₀ m ht)
+        (orderSubset B hB (embSetPermEquiv (Fin U) m (segInsertedKeys s.keys t₀ m ht)).2) s.kv := by
+  rfl
+
+/-- Mode-parametric candidate segment sequence for candidate set `B` (`B.card = m`). -/
+noncomputable def HardKeyValSeed.modeCandidateOps {U V n : ℕ} (withQueries : Bool)
+    (s : HardKeyValSeed U V n) (t₀ m : ℕ) (ht : t₀ + m ≤ n) (B : Finset (Fin U))
+    (hB : B.card = m) : List (Dynamic.Op U) :=
+  if withQueries then s.candidateOps t₀ m ht B hB else s.candidateUpdateOps t₀ m ht B hB
+
+theorem HardKeyValSeed.modeCandidateOps_eq {U V n : ℕ} (withQueries : Bool)
+    (s : HardKeyValSeed U V n) (t₀ m : ℕ) (ht : t₀ + m ≤ n) (B : Finset (Fin U))
+    (hB : B.card = m) :
+    s.modeCandidateOps withQueries t₀ m ht B hB =
+      if withQueries then s.candidateOps t₀ m ht B hB else s.candidateUpdateOps t₀ m ht B hB := by
+  rfl
+
+/-- Dictionary state reached after `n` initial insertions and `t ≤ n` meta-operations of
+`s.modeOps withQueries`. -/
+theorem HardKeyValSeed.run_take_modeOps_fst (withQueries : Bool) {U V n t : ℕ}
+    (s : HardKeyValSeed U V n) (ht : t ≤ n) :
+    ((Dynamic.spec U V n).run (Dictionary.empty U)
+        ((s.modeOps withQueries).take (n + modeStride withQueries * t))).1 =
+      (windowDict s.permKeyEmb (fun idx => s.kv (s.permKeyEmb idx)) t ht).val := by
   set vals := fun idx => s.kv (s.keys idx); set pvals := fun idx => s.kv (s.permKeyEmb idx)
   have hinit : ((Dynamic.spec U V n).run (Dictionary.empty U) (initInsertSeq s.keys vals)).1 =
       ((Dynamic.spec U V n).run (Dictionary.empty U) (initInsertSeq s.permKeyEmb pvals)).1 := by
@@ -513,33 +570,197 @@ theorem HardKeyValSeed.run_take_ops_fst {U V n t : ℕ} (s : HardKeyValSeed U V 
     · push Not at hex
       rw [dictOfEmb_apply_eq_none _ _ hex,
         dictOfEmb_apply_eq_none _ _ fun k => by rw [hemb]; exact hex _]
-  have hmeta (j : Fin n) : queryDeleteInsertMetaOp s.keys vals s.delPerm j =
-      queryDeleteInsertMetaOp s.permKeyEmb pvals (Equiv.refl (Fin n)) j := by
-    simp [queryDeleteInsertMetaOp, vals, pvals, HardKeyValSeed.permKeyEmb]
-  have hrhs :=
-    (validHistory_and_run_take_insertQueryDeleteSeq s.permKeyEmb pvals (Equiv.refl (Fin n)) ht).2
-  rw [take_insertQueryDeleteSeq, StateTransitionSpec.run_append, activeWindowDict_refl] at hrhs
-  rw [HardKeyValSeed.ops, take_insertQueryDeleteSeq, StateTransitionSpec.run_append]
-  dsimp only at hrhs ⊢
-  rw [hinit, List.flatMap_congr fun j _ => hmeta j]; exact hrhs
+  cases withQueries
+  · have hmeta (j : Fin n) : deleteInsertMetaOp s.keys vals s.delPerm j =
+        deleteInsertMetaOp s.permKeyEmb pvals (Equiv.refl (Fin n)) j := by
+      simp [deleteInsertMetaOp, vals, pvals, HardKeyValSeed.permKeyEmb]
+    have hrhs :=
+      (validHistory_and_run_take_insertDeleteSeq s.permKeyEmb pvals (Equiv.refl (Fin n)) ht).2
+    rw [take_insertDeleteSeq, StateTransitionSpec.run_append, activeWindowDict_refl] at hrhs
+    simp only [modeOps, Bool.false_eq_true, ↓reduceIte, modeStride]
+    rw [updateOps, take_insertDeleteSeq, StateTransitionSpec.run_append]
+    dsimp only at hrhs ⊢
+    rw [hinit, List.flatMap_congr fun j _ => hmeta j]; exact hrhs
+  · have hmeta (j : Fin n) : queryDeleteInsertMetaOp s.keys vals s.delPerm j =
+        queryDeleteInsertMetaOp s.permKeyEmb pvals (Equiv.refl (Fin n)) j := by
+      simp [queryDeleteInsertMetaOp, vals, pvals, HardKeyValSeed.permKeyEmb]
+    have hrhs :=
+      (validHistory_and_run_take_insertQueryDeleteSeq s.permKeyEmb pvals (Equiv.refl (Fin n)) ht).2
+    rw [take_insertQueryDeleteSeq, StateTransitionSpec.run_append, activeWindowDict_refl] at hrhs
+    simp only [modeOps, ↓reduceIte, modeStride]
+    rw [ops, take_insertQueryDeleteSeq, StateTransitionSpec.run_append]
+    dsimp only at hrhs ⊢
+    rw [hinit, List.flatMap_congr fun j _ => hmeta j]; exact hrhs
+
+/-- Dictionary state reached after `n` initial insertions and `t ≤ n` meta-operations of `s.ops`. -/
+theorem HardKeyValSeed.run_take_ops_fst {U V n t : ℕ} (s : HardKeyValSeed U V n) (ht : t ≤ n) :
+    ((Dynamic.spec U V n).run (Dictionary.empty U) (s.ops.take (n + 3 * t))).1 =
+      (windowDict s.permKeyEmb (fun idx => s.kv (s.permKeyEmb idx)) t ht).val :=
+  s.run_take_modeOps_fst true ht
+
+/-- Any prefix `n + modeStride withQueries * t` (`t ≤ n`) of `s.modeOps withQueries` is admissible
+under `Dynamic.spec U V n`. -/
+theorem HardKeyValSeed.validHistory_take_modeOps (withQueries : Bool) {U V n t : ℕ}
+    (s : HardKeyValSeed U V n) (ht : t ≤ n) :
+    (Dynamic.spec U V n).ValidHistory (Dictionary.empty U)
+      ((s.modeOps withQueries).take (n + modeStride withQueries * t)) := by
+  cases withQueries
+  · exact (validHistory_and_run_take_insertDeleteSeq s.keys (fun idx => s.kv (s.keys idx))
+      s.delPerm ht).1
+  · exact (validHistory_and_run_take_insertQueryDeleteSeq s.keys (fun idx => s.kv (s.keys idx))
+      s.delPerm ht).1
+
+private theorem HardKeyValSeed.length_modeOps (withQueries : Bool) {U V n : ℕ}
+    (s : HardKeyValSeed U V n) :
+    (s.modeOps withQueries).length = modeHorizon withQueries n := by
+  cases withQueries
+  · simp [modeOps, updateOps, modeHorizon, modeStride, length_insertDeleteSeq]; ring
+  · simp [modeOps, HardKeyValSeed.ops, modeHorizon, modeStride, length_insertQueryDeleteSeq]; ring
+
+/-- Length of the `t`-meta-operation prefix of `s.modeOps withQueries` for `t ≤ n`. -/
+theorem HardKeyValSeed.length_take_modeOps (withQueries : Bool) {U V n t : ℕ}
+    (s : HardKeyValSeed U V n) (ht : t ≤ n) :
+    ((s.modeOps withQueries).take (n + modeStride withQueries * t)).length =
+      n + modeStride withQueries * t := by
+  rw [List.length_take, s.length_modeOps, Nat.min_eq_left]
+  exact Nat.add_le_add_left (Nat.mul_le_mul_left _ ht) n
+
+open Classical in
+/-- Domain of an indicator dictionary `u ↦ if u ∈ S then some (kv u).val else none` is `S`. -/
+theorem dom_ite_eq {U V : ℕ} (S : Finset (Fin U)) (kv : Fin U → Fin V) :
+    Dictionary.dom (fun u => if u ∈ S then some (kv u).val else none) = S :=
+  Finset.ext fun u => by by_cases hu : u ∈ S <;> simp [hu]
+
+open Classical in
+/-- Pointwise indicator form of `windowDict` for a `HardKeyValSeed`. -/
+theorem HardKeyValSeed.windowDict_eq_ite {U V n t : ℕ} (s : HardKeyValSeed U V n)
+    (ht : t ≤ n) :
+    (windowDict s.permKeyEmb (fun idx => s.kv (s.permKeyEmb idx)) t ht).val =
+      fun u => if u ∈ s.activeKeys t ht then some (s.kv u).val else none := by
+  rw [windowDict_coe]; funext u; split_ifs with hu
+  · obtain ⟨k, _, rfl⟩ := Finset.mem_map.mp hu
+    rw [dictOfEmb_apply_self, windowVals_apply, windowEmb_apply]
+  · exact dictOfEmb_apply_eq_none _ _ fun k heq =>
+      hu (Finset.mem_map.mpr ⟨k, Finset.mem_univ k, heq⟩)
+
+open Classical in
+/-- Decoded dictionary at meta-step `t ≤ n` of `s.modeOps withQueries`. -/
+theorem HardKeyValSeed.decodeDict_memAt_modeOps (withQueries : Bool) {U V n t cells w : ℕ}
+    {D_det : IndexedScheme (Dynamic.Op U) Dynamic.Op.Result cells w}
+    (hcorr : ∀ ops ∈ validHistoriesUpTo U V n (modeHorizon withQueries n + 1),
+      (D_det.runSeq ops).1 = ((Dynamic.spec U V n).run (Dictionary.empty U) ops).2)
+    (s : HardKeyValSeed U V n) (ht : t ≤ n) :
+    decodeDict D_det (n + modeStride withQueries * t)
+        (memAt D_det (s.modeOps withQueries) (n + modeStride withQueries * t)) =
+      fun u => if u ∈ s.activeKeys t ht then some (s.kv u).val else none := by
+  have hlen := s.length_take_modeOps withQueries ht
+  have hdec := decodeDict_runSeq_eq hcorr (s.validHistory_take_modeOps withQueries ht)
+    (by rw [hlen]; exact Nat.add_le_add_left (Nat.mul_le_mul_left _ ht) n)
+  rw [hlen] at hdec
+  exact hdec.trans ((s.run_take_modeOps_fst withQueries ht).trans (s.windowDict_eq_ite ht))
+
+/-- Advancing the active window by `m` meta-operations deletes `segDeletedKeys` and inserts
+`insertedSet`. -/
+theorem HardKeyValSeed.activeKeys_add {U V n t₀ m : ℕ} (s : HardKeyValSeed U V n)
+    (ht₀ : t₀ + m ≤ n) :
+    s.activeKeys (t₀ + m) ht₀ =
+      (s.activeKeys t₀ (by omega) \
+        Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht₀)) ∪
+      s.insertedSet t₀ m ht₀ := by
+  have hdel (r : Fin m) : segDeletedKeys s.keys s.delPerm t₀ m ht₀ r =
+      s.permKeyEmb ⟨t₀ + r.val, by omega⟩ := by
+    simp only [segDeletedKeys_apply, HardKeyValSeed.permKeyEmb, Function.Embedding.trans_apply,
+      Equiv.coe_toEmbedding]
+    rw [liftDelPerm_apply_lt s.delPerm (by omega)]
+  have hins (r : Fin m) : segInsertedKeys s.keys t₀ m ht₀ r =
+      s.permKeyEmb ⟨n + t₀ + r.val, by omega⟩ := by
+    simp only [segInsertedKeys_apply, HardKeyValSeed.permKeyEmb, Function.Embedding.trans_apply,
+      Equiv.coe_toEmbedding]
+    rw [liftDelPerm_apply_ge s.delPerm (by omega) (by omega)]
+    exact congrArg s.keys (Fin.ext (by dsimp; omega))
+  ext u
+  simp only [HardKeyValSeed.activeKeys, HardKeyValSeed.insertedSet, Finset.mem_map,
+    Finset.mem_union, Finset.mem_sdiff, Finset.mem_image, Finset.mem_univ, true_and,
+    windowEmb_apply, hdel, hins]
+  constructor
+  · rintro ⟨k, rfl⟩
+    by_cases hk : k.val < n - m
+    · refine Or.inl ⟨⟨⟨m + k.val, by omega⟩, congrArg s.permKeyEmb (Fin.ext (by dsimp; omega))⟩,
+        fun ⟨r, hr⟩ => by
+          have := congrArg Fin.val (s.permKeyEmb.injective hr); dsimp at this; omega⟩
+    · exact Or.inr ⟨⟨k.val - (n - m), by omega⟩,
+        congrArg s.permKeyEmb (Fin.ext (by dsimp; omega))⟩
+  · rintro (⟨⟨k, rfl⟩, hnotD⟩ | ⟨r, rfl⟩)
+    · have hge : m ≤ k.val := by
+        by_contra hlt; exact hnotD ⟨⟨k.val, by omega⟩, congrArg s.permKeyEmb (Fin.ext rfl)⟩
+      exact ⟨⟨k.val - m, by omega⟩, congrArg s.permKeyEmb (Fin.ext (by dsimp; omega))⟩
+    · exact ⟨⟨n - m + r.val, by omega⟩, congrArg s.permKeyEmb (Fin.ext (by dsimp; omega))⟩
+
+/-- Segment slice `[t₀, t₀ + m)` of `s.modeOps withQueries` equals `s.modeCandidateOps` on the true
+inserted key set `s.insertedSet t₀ m ht`. -/
+theorem HardKeyValSeed.elemSlice_modeOps_eq_trueCandidate (withQueries : Bool) {U V n t₀ m : ℕ}
+    (s : HardKeyValSeed U V n) (ht : t₀ + m ≤ n) :
+    elemSlice n (modeStride withQueries) (s.modeOps withQueries) t₀ (t₀ + m) =
+      s.modeCandidateOps withQueries t₀ m ht (s.insertedSet t₀ m ht)
+        (by simp [HardKeyValSeed.insertedSet,
+          Finset.card_image_of_injective _ (segInsertedKeys s.keys t₀ m ht).injective]) := by
+  have hcard : (s.insertedSet t₀ m ht).card = m := by
+    simp [HardKeyValSeed.insertedSet,
+      Finset.card_image_of_injective _ (segInsertedKeys s.keys t₀ m ht).injective]
+  have hord : orderSubset (s.insertedSet t₀ m ht) hcard
+      (embSetPermEquiv (Fin U) m (segInsertedKeys s.keys t₀ m ht)).2 =
+      segInsertedKeys s.keys t₀ m ht :=
+    orderSubset_eq_of_embSetPermEquiv_fst
+      (Subtype.ext (embSetPermEquiv_fst m (segInsertedKeys s.keys t₀ m ht)))
+  cases withQueries
+  · simp only [modeStride, Bool.false_eq_true, ↓reduceIte, modeOps, modeCandidateOps,
+      candidateUpdateOps, hord]
+    exact elemSlice_insertDeleteSeq_eq_candidate s.keys s.kv s.delPerm ht
+  · simp only [modeStride, ↓reduceIte, modeOps, HardKeyValSeed.ops, modeCandidateOps,
+      HardKeyValSeed.candidateOps_eq, hord]
+    exact elemSlice_insertQueryDeleteSeq_eq_candidate s.keys s.kv s.delPerm ht
+
+private theorem map_seedSeq_uniformOfFintype_hardKeyValSeed {U V n : ℕ}
+    (hU : 2 * n ≤ U) (hV : 1 ≤ V)
+    (seq : (Fin (2 * n) ↪ Fin U) → (Fin (2 * n) → Fin V) →
+      Equiv.Perm (Fin n) → List (Dynamic.Op U)) {dist : PMF (List (Dynamic.Op U))}
+    (hdist : letI : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
+      letI : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
+      dist = (PMF.uniformOfFintype (Fin (2 * n) ↪ Fin U)).bind fun keys =>
+        (PMF.uniformOfFintype (Fin U → Fin V)).bind fun kv =>
+          (PMF.uniformOfFintype (Equiv.Perm (Fin n))).map fun delPerm =>
+            seq keys (fun idx => kv (keys idx)) delPerm) :
+    letI : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩, 1⟩⟩
+    (PMF.uniformOfFintype (HardKeyValSeed U V n)).map
+      (fun s => seq s.keys (fun idx => s.kv (s.keys idx)) s.delPerm) = dist := by
+  let _ : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
+  let _ : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
+  let _ : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩, 1⟩⟩
+  let e : ((Fin (2 * n) ↪ Fin U) × (Fin U → Fin V) × Equiv.Perm (Fin n)) ≃
+      HardKeyValSeed U V n :=
+    ⟨fun ⟨k, kv, d⟩ => ⟨k, kv, d⟩, fun s => (s.keys, s.kv, s.delPerm),
+      fun ⟨_, _, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
+  rw [hdist]
+  relabel_uniform e
 
 /-- Pushing `PMF.uniformOfFintype (HardKeyValSeed U V n)` forward by `HardKeyValSeed.ops` recovers
 `insertQueryDeleteDist U V n hU hV`. -/
 theorem map_ops_uniformOfFintype_hardKeyValSeed {U V n : ℕ} (hU : 2 * n ≤ U) (hV : 1 ≤ V) :
     letI : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩, 1⟩⟩
     (PMF.uniformOfFintype (HardKeyValSeed U V n)).map HardKeyValSeed.ops =
-      insertQueryDeleteDist U V n hU hV := by
-  let _ : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
-  let _ : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
-  let _ : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩, 1⟩⟩
-  let e : (((Fin (2 * n) ↪ Fin U) × (Fin U → Fin V)) × Equiv.Perm (Fin n)) ≃
-      HardKeyValSeed U V n :=
-    ⟨fun ⟨⟨k, kv⟩, d⟩ => ⟨k, kv, d⟩, fun s => ((s.keys, s.kv), s.delPerm),
-      fun ⟨⟨_, _⟩, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
-  rw [insertQueryDeleteDist_eq_bind_keyVals hU hV, ← PMF.uniformOfFintype_map_equiv e,
-    _root_.PMF.map_comp, ← PMF.uniformOfFintype_prod, _root_.PMF.map_bind,
-    ← PMF.uniformOfFintype_prod, _root_.PMF.bind_bind]
-  congr 1 with keys; congr 1 with kv
-  simp [_root_.PMF.map_comp, Function.comp_def, e, HardKeyValSeed.ops]
+      insertQueryDeleteDist U V n hU hV :=
+  map_seedSeq_uniformOfFintype_hardKeyValSeed hU hV _ (insertQueryDeleteDist_eq_bind_keyVals hU hV)
+
+/-- Pushing `PMF.uniformOfFintype (HardKeyValSeed U V n)` forward by `HardKeyValSeed.modeOps`
+recovers `modeDist withQueries U V n hU hV`. -/
+theorem map_modeOps_uniformOfFintype_hardKeyValSeed (withQueries : Bool) {U V n : ℕ}
+    (hU : 2 * n ≤ U) (hV : 1 ≤ V) :
+    letI : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩, 1⟩⟩
+    (PMF.uniformOfFintype (HardKeyValSeed U V n)).map (HardKeyValSeed.modeOps withQueries) =
+      modeDist withQueries U V n hU hV := by
+  cases withQueries
+  · exact map_seedSeq_uniformOfFintype_hardKeyValSeed hU hV _
+      (insertDeleteDist_eq_bind_keyVals hU hV)
+  · exact map_ops_uniformOfFintype_hardKeyValSeed hU hV
 
 end Cslib.DataStructure.Dictionary.CellProbe

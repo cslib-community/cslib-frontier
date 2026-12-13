@@ -20,9 +20,11 @@ throughout the source run; scalar calls must satisfy their implementations' head
 The target starts with a represented source state, so input preparation is not charged here.
 
 `Scalars.runs_compile` preserves the complete represented state with constant overhead per
-source instruction. `Scalars.executes_compile` includes the final halt and retains the represented
-final state. The target halt returns zero; the machine's data and heap remain in the final state.
-These are forward simulation results, not a correspondence between source and target faults.
+source instruction. `Scalars.executes_compile_of_repr` includes the final halt from any
+represented state, and `Scalars.executes_compile` specializes it to `encodeState`; both retain the
+represented final state. The target halt returns zero; the machine's data and heap remain in the
+final state. These are forward simulation results, not a correspondence between source and target
+faults.
 -/
 
 public section
@@ -31,20 +33,18 @@ namespace Cslib.PointerMachine.WordRAM.Scalars
 
 variable {M : Model} {L : Layout} (S : Scalars M L)
 
+private theorem le_foldr_max {α : Type*} (f : α → ℕ) {l : List α} {x : α} (hx : x ∈ l) :
+    f x ≤ l.foldr (fun y acc => max (f y) acc) 1 := by
+  simpa only [List.foldr_map, Function.comp_def] using
+    List.le_max_of_le' 1 (List.mem_map.mpr ⟨x, hx, rfl⟩) (le_refl (f x))
+
 private theorem blockSize_bound {code : List (Instr M L)} {i : Instr M L} (hi : i ∈ code) :
-    (S.effect i).size + 2 ≤ S.blockSize code := by
-  have h := List.le_max_of_le' 1
-    (List.mem_map.mpr ⟨i, hi, rfl⟩ :
-      (S.effect i).size + 2 ∈ code.map (fun j => (S.effect j).size + 2))
-    (le_refl ((S.effect i).size + 2))
-  simpa only [blockSize, List.foldr_map, Function.comp_def] using h
+    (S.effect i).size + 2 ≤ S.blockSize code :=
+  le_foldr_max (fun j => (S.effect j).size + 2) hi
 
 private theorem overhead_bound {code : List (Instr M L)} {i : Instr M L} (hi : i ∈ code) :
-    S.effectTime i + 2 ≤ S.overhead code := by
-  have h := List.le_max_of_le' 1
-    (List.mem_map.mpr ⟨i, hi, rfl⟩ : S.effectTime i + 2 ∈ code.map (fun j => S.effectTime j + 2))
-    (le_refl (S.effectTime i + 2))
-  simpa only [overhead, List.foldr_map, Function.comp_def] using h
+    S.effectTime i + 2 ≤ S.overhead code :=
+  le_foldr_max (fun j => S.effectTime j + 2) hi
 
 private theorem length_block {code : List (Instr M L)} {i : Instr M L} (hi : i ∈ code) (pc : ℕ) :
     (S.block (S.blockSize code) pc i).length = S.blockSize code := by
@@ -60,14 +60,14 @@ private theorem contains_raw {code : List (Instr M L)} {pc : ℕ} {i : Instr M L
     (S.compile code).Contains (S.blockSize code * pc) (S.rawBlock (S.blockSize code) pc i) := by
   have hstart := Cslib.WordRAM.Program.Contains.self (S.compile code)
   change (S.compile code).Contains 0
-    (Cslib.WordRAM.Program.compileBlocks (S.block (S.blockSize code)) 0 code) at hstart
+    (Cslib.Program.compileBlocks (S.block (S.blockSize code)) 0 code) at hstart
   have h := hstart.block (fun pc _ hi => S.length_block hi pc) hi
   simpa only [Nat.zero_add] using h.append_left
 
 /-- The compiled program occupies a fixed number of target slots per source instruction. -/
 theorem length_compile (code : List (Instr M L)) :
     (S.compile code).length = S.blockSize code * code.length :=
-  Cslib.WordRAM.Program.length_compileBlocks (fun pc _ hi => S.length_block hi pc) 0
+  Cslib.Program.length_compileBlocks (fun pc _ hi => S.length_block hi pc) 0
 
 private theorem branch_jump_runs {w pc yes no : ℕ}
     {p : Cslib.WordRAM.Program .standard (regCount L)}
@@ -102,25 +102,18 @@ private theorem step_compile {w : ℕ} {code : List (Instr M L)}
   have hcost := S.overhead_bound (List.mem_of_getElem? hi)
   cases i with
   | halt => exact (hne rfl).elim
-  | goto t =>
-    simp only [rawBlock] at hc
-    have hr := he.runs hc.append_left
-    refine ⟨z, n + 1, by omega, hr.tail _ _ _ _ ?_, hz.with_pc _⟩
-    exact Cslib.WordRAM.step_jump
-      (by simpa only [Cslib.WordRAM.Code.length_assemble, Instr.next] using hc.append_right.head)
   | ifPtrEq a b t =>
     simp only [rawBlock] at hc
-    have hr := he.runs hc.append_left
     obtain ⟨m, hm, hmrun⟩ := branch_jump_runs (w := w) (z := z)
       (by simpa only [Cslib.WordRAM.Code.length_assemble] using hc.append_right)
     have hcond : (Cslib.WordRAM.Cond.eq (ptrReg L a) (ptrReg L b)).Holds z ↔ x.ptr a = x.ptr b := by
       simp only [Cslib.WordRAM.Cond.holds_eq, hz.ptr, Instr.effect]
       exact ptrWord_injective.eq_iff
     refine ⟨z, n + m, by omega, ?_, hz.with_pc _⟩
-    simpa only [Instr.next, hcond, mul_ite] using hr.trans hmrun
+    simpa only [Instr.next, Instr.nextWith, decide_eq_true_eq, hcond, mul_ite] using
+      (he.runs hc.append_left).trans hmrun
   | ifTest p a b t =>
     simp only [rawBlock] at hc
-    have hr := he.runs hc.append_left
     obtain ⟨m, hm, hmrun⟩ := branch_jump_runs (w := w) (z := z)
       (by simpa only [Cslib.WordRAM.Code.length_assemble] using hc.append_right)
     have hcond : (Cslib.WordRAM.Cond.lt (zeroReg L) (valueReg L)).Holds z ↔
@@ -128,13 +121,12 @@ private theorem step_compile {w : ℕ} {code : List (Instr M L)}
       simp only [Cslib.WordRAM.Cond.holds_lt, hz.zero, ht]
       cases M.evalTest p (x.data a) (x.data b) <;> simp
     refine ⟨z, n + m, by omega, ?_, hz.with_pc _⟩
-    simpa only [Instr.next, hcond, mul_ite] using hr.trans hmrun
+    simpa only [Instr.next, hcond, mul_ite] using (he.runs hc.append_left).trans hmrun
   | _ =>
     simp only [rawBlock] at hc
-    have hr := he.runs hc.append_left
-    refine ⟨z, n + 1, by omega, hr.tail _ _ _ _ ?_, hz.with_pc _⟩
+    refine ⟨z, n + 1, by omega, (he.runs hc.append_left).tail _ _ _ _ ?_, hz.with_pc _⟩
     exact Cslib.WordRAM.step_jump
-        (by simpa only [Cslib.WordRAM.Code.length_assemble, Instr.next] using hc.append_right.head)
+      (by simpa only [Cslib.WordRAM.Code.length_assemble, Instr.next] using hc.append_right.head)
 
 /-- Compile a run from represented input, preserving the complete final state. The overhead is
 constant for a fixed source program and scalar implementation. Fitting words are required at
@@ -160,6 +152,31 @@ theorem runs_compile {w n : ℕ} {code : List (Instr M L)} {x x' : State M L}
     exact ⟨z', k + l, by simpa only [Nat.mul_succ] using Nat.add_le_add hk hl,
       hrun.trans hlast, hz'r⟩
 
+/-- A successful source execution from any represented state yields a target run ending at a
+represented final state and then halting with zero. The bound includes that halt. -/
+theorem executes_compile_of_repr {w time : ℕ} {code : List (Instr M L)} {x x' : State M L}
+    {y : Cslib.WordRAM.Data (regCount L)} (hv : x.Valid) (hy : Repr S.encode x y)
+    (he : Executes code x x' time)
+    (hfit : ∀ z m, Runs code x z m → m < time → Fits S.encode w z)
+    (hsafe : ∀ z m, Runs code x z m → m + 1 < time →
+      ∀ i, code[z.pc]? = some i → S.Safe w z i) :
+    ∃ z k, k + 1 ≤ S.overhead code * time ∧
+      Cslib.WordRAM.Runs w (S.compile code) ⟨S.blockSize code * x.pc, y⟩
+        ⟨S.blockSize code * x'.pc, z⟩ k ∧ Repr S.encode x' z ∧
+      Cslib.WordRAM.step w (S.compile code) ⟨S.blockSize code * x'.pc, z⟩ = .halt 0 := by
+  obtain ⟨n, hr, hh, rfl⟩ := he
+  obtain ⟨z, k, hk, hrun, hzr⟩ := S.runs_compile hv hy hr
+    (fun z m hz hm => hfit z m hz (by omega))
+    (fun z m hz hm => hsafe z m hz (by omega))
+  have hcost := S.overhead_bound (List.mem_of_getElem? hh)
+  have hhalt := (S.contains_raw hh).head
+  refine ⟨z, k, ?_, hrun, hzr, ?_⟩
+  · simp only [Nat.mul_succ]
+    simp only [effectTime] at hcost
+    omega
+  · simpa only [hzr.zero] using
+      (Cslib.WordRAM.step_halt (w := w) (s := ⟨S.blockSize code * x'.pc, z⟩) hhalt)
+
 /-- A successful source execution yields a target run ending at a represented final state and
 then halting with zero. The bound includes that halt. The target starts with the canonical
 `encodeState` representation; constructing this preencoded input is not charged here. -/
@@ -171,18 +188,7 @@ theorem executes_compile {w time : ℕ} {code : List (Instr M L)} {x x' : State 
     ∃ z k, k + 1 ≤ S.overhead code * time ∧
       Cslib.WordRAM.Runs w (S.compile code) ⟨S.blockSize code * x.pc, encodeState S.encode x⟩
         ⟨S.blockSize code * x'.pc, z⟩ k ∧ Repr S.encode x' z ∧
-      Cslib.WordRAM.step w (S.compile code) ⟨S.blockSize code * x'.pc, z⟩ = .halt 0 := by
-  obtain ⟨n, hr, hh, rfl⟩ := he
-  obtain ⟨z, k, hk, hrun, hzr⟩ := S.runs_compile hv (repr_encodeState S.encode x) hr
-    (fun z m hz hm => hfit z m hz (by omega))
-    (fun z m hz hm => hsafe z m hz (by omega))
-  have hcost := S.overhead_bound (List.mem_of_getElem? hh)
-  have hhalt := (S.contains_raw hh).head
-  refine ⟨z, k, ?_, hrun, hzr, ?_⟩
-  · simp only [Nat.mul_succ]
-    simp only [effectTime] at hcost
-    omega
-  · simpa only [hzr.zero] using
-      (Cslib.WordRAM.step_halt (w := w) (s := ⟨S.blockSize code * x'.pc, z⟩) hhalt)
+      Cslib.WordRAM.step w (S.compile code) ⟨S.blockSize code * x'.pc, z⟩ = .halt 0 :=
+  S.executes_compile_of_repr hv (repr_encodeState S.encode x) he hfit hsafe
 
 end Cslib.PointerMachine.WordRAM.Scalars

@@ -24,6 +24,8 @@ as a code of layers has a depth with costs bounded by summing the costs of the l
 
 ## Main results
 
+* `Cslib.Circuits.Program.isCodeFrom_flatMap_range`: well-formedness of a constant-length
+  `flatMap` of gate blocks over `List.range`.
 * `Cslib.Circuits.evalCode_layer`: the values of a layer.
 * `Cslib.Circuits.le_of_mem_evalCode_depth_layer`: depths after a layer.
 * `Cslib.Circuits.Circuit.isCodeFrom_code`, `Cslib.Circuits.Circuit.toNat_outputs_lt`: the code
@@ -54,6 +56,27 @@ theorem Program.isCodeFrom_of_forall {n k : ℕ} {gates : List (σ.Op × List �
   Program.isCodeFrom_of_getElem fun _ hj =>
     let ⟨h₁, h₂⟩ := h _ (List.getElem_mem hj)
     ⟨h₁, fun i hi => (h₂ i hi).trans_le (Nat.le_add_right _ _)⟩
+
+/-- A `flatMap` over `List.range m` of constant-length gate blocks `f i`, each well-formed from
+offset `k + i * K`, is a code from offset `k`. -/
+theorem Program.isCodeFrom_flatMap_range {n m k K : ℕ} {f : ℕ → List (σ.Op × List ℕ)}
+    (hlen : ∀ i < m, (f i).length = K)
+    (hok : ∀ i < m, Program.IsCodeFrom σ n (k + i * K) (f i)) :
+    Program.IsCodeFrom σ n k ((List.range m).flatMap f) := by
+  induction m with
+  | zero =>
+    rw [List.range_zero, List.flatMap_nil]
+    exact Program.isCodeFrom_nil k
+  | succ m ih =>
+    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, Program.isCodeFrom_append]
+    have hpref_len : ((List.range m).flatMap f).length = m * K := by
+      rw [List.length_flatMap,
+        List.map_congr_left fun i hi => hlen i (Nat.lt_succ_of_lt (List.mem_range.mp hi))]
+      simp [List.map_const', List.sum_replicate]
+    refine ⟨ih (fun i hi => hlen i (Nat.lt_succ_of_lt hi))
+      (fun i hi => hok i (Nat.lt_succ_of_lt hi)), ?_⟩
+    rw [hpref_len]
+    exact hok m (Nat.lt_succ_self m)
 
 /-- **Evaluating a layer.** When every gate of `gates` reads only wires below the length of `x`,
 evaluating `gates` from `x` appends the value of each gate on the wires of `x`. -/
@@ -86,18 +109,12 @@ theorem le_of_mem_evalCode_depth_layer (cost : σ.Op → ℕ) (x : List ℕ)
   rcases List.mem_append.1 hv with hv | hv
   · exact (hx v hv).trans (Nat.le_add_right _ _)
   · obtain ⟨g, hg, rfl⟩ := List.mem_map.1 hv
-    have hargs : ∀ a : Fin (σ.Arity g.1),
-        g.2[a.val]?.elim 0 (x.getD · 0) ≤ (fun _ => D) a + 0 := fun a => by
-      rcases ha : g.2[a.val]? with _ | i
-      · exact Nat.zero_le _
-      · exact hx _ (List.getD_mem 0 (h g hg i (List.mem_of_getElem? ha)))
-    have := depthInterpretation_le_add cost g.1 hargs
-    simp only [depthInterpretation, Nat.add_zero] at this ⊢
-    have hfold : Fin.foldl (σ.Arity g.1) (fun depth k => max depth D) 0 ≤ D := by
-      rw [Fin.foldl_max_eq_max_sup]
-      exact max_le (Nat.zero_le _) (Finset.sup_le fun _ _ => le_rfl)
-    have := hc g hg
-    omega
+    rw [depthInterpretation, Fin.foldl_max_eq_max_sup]
+    apply Nat.add_le_add _ (hc g hg)
+    refine max_le (Nat.zero_le _) (Finset.sup_le fun a _ => ?_)
+    rcases ha : g.2[a.val]? with _ | i
+    · exact Nat.zero_le _
+    · exact hx _ (List.getD_mem 0 (h g hg i (List.mem_of_getElem? ha)))
 
 /-- The gate list of a circuit is a code from its inputs. -/
 theorem Circuit.isCodeFrom_code (c : Circuit σ n m) : Program.IsCodeFrom σ n 0 c.code.1 :=

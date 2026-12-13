@@ -30,10 +30,13 @@ adversary whose view is independent of a uniform secret guesses it with probabil
 
 * `Cslib.Probability.PMF.bind_pure_decide_apply_true`,
   `Cslib.Probability.PMF.bind_pure_decide_eq_apply_true`,
-  `Cslib.Probability.PMF.map_decide_eq_apply_true`: predicate and point-equality acceptance
-  probabilities.
+  `Cslib.Probability.PMF.map_decide_eq_apply_true`,
+  `Cslib.Probability.PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true`: predicate,
+  point-equality, and two-point acceptance probabilities.
 * `Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true`: a uniform draw equals a
   fixed point with probability `(Fintype.card α)⁻¹`.
+* `Cslib.Probability.PMF.map_fst_apply_true_eq_card_mul_uniform_guess`: the exact loss from
+  guessing the index of a successful outcome.
 * `Cslib.Probability.PMF.uniformOfFintype_bind_pure_apply_true_le`: a test accepting at most one
   value accepts a uniform draw with probability at most `(Fintype.card α)⁻¹`.
 * `Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton`: a uniform draw lands
@@ -75,6 +78,17 @@ theorem map_decide_eq_apply_true (μ : PMF β) (a : β) :
 
 end Point
 
+/-- Testing two independent draws `p` and `q` for equality with `(a, b)` accepts with
+probability `p a * q b`. -/
+theorem bind_bind_pure_decide_eq_and_decide_eq_apply_true {α β : Type*} [DecidableEq α]
+    [DecidableEq β] (p : PMF α) (q : PMF β) (a : α) (b : β) :
+    (p.bind fun x => q.bind fun y => PMF.pure (decide (x = a) && decide (y = b))) true =
+      p a * q b := by
+  rw [PMF.bind_apply, tsum_eq_single a]
+  · simp only [decide_true, Bool.true_and, bind_pure_decide_eq_apply_true']
+  · intro x hx
+    simp [hx, PMF.bind_const]
+
 variable {α : Type*} [Fintype α] [Nonempty α]
 
 /-- A uniform draw from `α` equals a fixed `a` with probability `(Fintype.card α)⁻¹`. -/
@@ -82,6 +96,21 @@ theorem uniformOfFintype_bind_decide_eq_apply_true [DecidableEq α] (a : α) :
     ((uniformOfFintype α).bind fun x => PMF.pure (decide (a = x))) true =
       (Fintype.card α : ℝ≥0∞)⁻¹ := by
   rw [bind_pure_decide_eq_apply_true, uniformOfFintype_apply]
+
+/-- Guess the recorded index of a successful outcome with an independent uniform draw.
+The success probability without the guess is the cardinality times that of the matched event. -/
+theorem map_fst_apply_true_eq_card_mul_uniform_guess [DecidableEq α] (μ : PMF (Bool × α)) :
+    (μ.map Prod.fst) true = (Fintype.card α : ℝ≥0∞) * ((uniformOfFintype α).bind
+      fun j => μ.map fun p => p.1 && decide (p.2 = j)) true := by
+  simp only [← PMF.bind_pure_comp, Function.comp_def]
+  rw [PMF.bind_comm, PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
+  refine tsum_congr fun ⟨b, i⟩ => ?_
+  cases b
+  · simp
+  · simp only [Bool.true_and, uniformOfFintype_bind_decide_eq_apply_true,
+      PMF.pure_apply_self, mul_one]
+    rw [mul_left_comm, ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+      (ENNReal.natCast_ne_top _), mul_one]
 
 /-- A Boolean test that accepts at most one value accepts a uniform draw from `α` with
 probability at most `(Fintype.card α)⁻¹`. -/

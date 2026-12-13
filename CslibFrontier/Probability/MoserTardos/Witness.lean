@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Logic.Function.DependsOn
+import CslibFrontier.Foundations.Data.Finset.SumSubadd
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Tactic.FieldSimp
@@ -372,9 +373,7 @@ theorem check_witness (A : ι → Set (∀ v, α v))
     have h0 : depthUses vbl {(i, 0)} (i, 0) v = 0 := by
       unfold depthUses
       rw [card_eq_zero, filter_eq_empty_iff]
-      intro q hq hlt
-      rw [mem_singleton.1 hq] at hlt
-      exact lt_irrefl _ hlt.1
+      exact fun q hq hlt => by rw [mem_singleton.1 hq] at hlt; exact lt_irrefl _ hlt.1
     simp only [current, uses, List.filter_nil, List.length_nil]
     rw [witness, witnessRel_nil, h0]
   | append_singleton w j ih =>
@@ -405,14 +404,13 @@ private theorem properRel_push {R : ι → ι → Prop} [DecidableRel R] [Decida
 /-- Witness structures for a symmetric relation `R` are `R`-proper. -/
 theorem proper_witnessRel (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι]
     (hRs : ∀ {i j}, R i j → R j i) (i : ι) (w : List ι) : ProperRel R (witnessRel R i w) := by
-  unfold witnessRel
   induction w using List.reverseRecOn with
   | nil =>
     intro p hp q hq hpq
-    rw [List.foldl_nil, mem_singleton] at hp hq
-    exact absurd (hp.trans hq.symm) hpq
+    rw [witnessRel_nil, mem_singleton] at hp hq
+    exact (hpq (hp.trans hq.symm)).elim
   | append_singleton w j ih =>
-    rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [witnessRel_append_singleton]
     exact properRel_push hRs ih
 
 /-- Witness structures are proper, in the level-independence sense of `Proper`
@@ -464,13 +462,10 @@ private theorem labelCount_pushRel_ne {R : ι → ι → Prop} [DecidableRel R] 
 private theorem labelCount_witnessRel {R : ι → ι → Prop} [DecidableRel R] [DecidableEq ι]
     (hRr : ∀ i, R i i) (i : ι) (w : List ι) :
     labelCount i (witnessRel R i w) = w.count i + 1 := by
-  unfold witnessRel
   induction w using List.reverseRecOn with
-  | nil =>
-    simp only [List.foldl_nil, List.count_nil, zero_add, labelCount]
-    rw [filter_singleton, ite_eq_left rfl, card_singleton]
+  | nil => simp [witnessRel_nil, labelCount, filter_singleton]
   | append_singleton w j ih =>
-    rw [List.foldl_append, List.foldl_cons, List.foldl_nil, List.count_append]
+    rw [witnessRel_append_singleton, List.count_append]
     by_cases hj : j = i
     · subst hj
       rw [labelCount_pushRel_self hRr (by omega), ih, List.count_singleton_self]
@@ -549,25 +544,21 @@ structure RootedRel (R : ι → ι → Prop) (i : ι) (S : Finset (ι × ℕ)) :
 theorem exists_of_levelRel_ne_zero {R : ι → ι → Prop} [DecidableRel R] {j : ι}
     {S : Finset (ι × ℕ)} (h : levelRel R j S ≠ 0) :
     ∃ q ∈ S, q.2 + 1 = levelRel R j S ∧ R q.1 j := by
-  have hne : (S.filter fun p => R p.1 j).Nonempty := by
-    by_contra hc
-    rw [not_nonempty_iff_eq_empty] at hc
-    exact h (by rw [levelRel, hc, sup_empty]; rfl)
+  have hne : (S.filter fun p => R p.1 j).Nonempty :=
+    ne_empty_iff_nonempty.1 fun hc => h (by rw [levelRel, hc, sup_empty]; rfl)
   obtain ⟨q, hq, he⟩ := exists_mem_eq_sup _ hne fun p : ι × ℕ => p.2 + 1
   rw [mem_filter] at hq
   exact ⟨q, hq.1, he.symm, hq.2⟩
 
 theorem rooted_witnessRel (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι]
     (i : ι) (w : List ι) : RootedRel R i (witnessRel R i w) := by
-  unfold witnessRel
   induction w using List.reverseRecOn with
   | nil =>
-    refine ⟨by simp, fun p hp _ => by simpa using hp, fun p hp hp0 => ?_⟩
-    rw [List.foldl_nil, mem_singleton] at hp
-    exact absurd (by rw [hp]) hp0
+    rw [witnessRel_nil]
+    exact ⟨mem_singleton_self _, fun _ hp _ => mem_singleton.1 hp,
+      fun p hp hp0 => (hp0 (congrArg Prod.snd (mem_singleton.1 hp))).elim⟩
   | append_singleton w j ih =>
-    rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
-    unfold pushRel
+    rw [witnessRel_append_singleton, pushRel]
     split_ifs with h0
     · exact ih
     refine ⟨mem_insert_of_mem ih.root, fun p hp hp0 => ?_, fun p hp hp0 => ?_⟩
@@ -575,24 +566,16 @@ theorem rooted_witnessRel (R : ι → ι → Prop) [DecidableRel R] [DecidableEq
       · exact absurd hp0 h0
       · exact ih.zero p hp hp0
     · rcases mem_insert.1 hp with rfl | hp
-      · obtain ⟨q, hq, he, ha⟩ := exists_of_levelRel_ne_zero h0
-        exact ⟨q, mem_insert_of_mem hq, he, ha⟩
-      · obtain ⟨q, hq, he, ha⟩ := ih.parent p hp hp0
-        exact ⟨q, mem_insert_of_mem hq, he, ha⟩
+      · exact (exists_of_levelRel_ne_zero h0).imp fun q h => ⟨mem_insert_of_mem h.1, h.2⟩
+      · exact (ih.parent p hp hp0).imp fun q h => ⟨mem_insert_of_mem h.1, h.2⟩
 
 theorem witnessRel_le (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι] (i : ι) (w : List ι) :
     ∀ p ∈ witnessRel R i w, p.2 ≤ w.length := by
-  unfold witnessRel
   induction w using List.reverseRecOn with
-  | nil =>
-    intro p hp
-    rw [List.foldl_nil, mem_singleton] at hp
-    rw [hp, List.length_nil]
+  | nil => simp [witnessRel_nil]
   | append_singleton w j ih =>
-    rw [List.foldl_append, List.foldl_cons, List.foldl_nil, List.length_append,
-      List.length_singleton]
+    rw [witnessRel_append_singleton, pushRel, List.length_append, List.length_singleton]
     intro p hp
-    unfold pushRel at hp
     split_ifs at hp
     · exact (ih p hp).trans (Nat.le_succ _)
     · rcases mem_insert.1 hp with rfl | hp
@@ -627,15 +610,12 @@ theorem mem_shapesRel (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι]
       simp only [mem_union, mem_image, lvl, mem_filter, hS']
       constructor
       · rintro (h | ⟨j, ⟨q, ⟨hq, hq2⟩, rfl⟩, rfl⟩)
-        · exact h.1
-        · rw [← hq2]
-          exact hq
+        exacts [h.1, hq2 ▸ hq]
       · intro hp
+        have := hH p hp
         by_cases h : p.2 ≤ H
         · exact Or.inl ⟨hp, h⟩
-        · refine Or.inr ⟨p.1, ⟨p, ⟨hp, by have := hH p hp; omega⟩, rfl⟩, ?_⟩
-          have := hH p hp
-          exact Prod.ext rfl (show H + 1 = p.2 by omega)
+        · exact Or.inr ⟨p.1, ⟨p, ⟨hp, by omega⟩, rfl⟩, Prod.ext rfl (show H + 1 = p.2 by omega)⟩
 
 /-- Given a reflexive, symmetric relation `R` and any tail-closed predicate `P` on logs, the
 steps labelled `i` of a log `w` of length at most `H` yield `w.count i` distinct `R`-proper
@@ -651,23 +631,18 @@ theorem exists_witnessesRel (R : ι → ι → Prop) [DecidableRel R] [Decidable
         (∀ S ∈ W, labelCount i S ≤ w.count i) ∧
         ∀ S ∈ W, S ∈ shapesRel R i H ∧ ProperRel R S ∧
           ∃ u : List ι, S = witnessRel R i u ∧ P (i :: u) by
-    obtain ⟨W, hcard, -, hW⟩ := h w hw hl
-    exact ⟨W, hcard, hW⟩
+    exact (h w hw hl).imp fun W h => ⟨h.1, h.2.2⟩
   intro w
   induction w with
   | nil => exact fun _ _ => ⟨∅, by simp, by simp, by simp⟩
   | cons j w ih =>
     intro h hl
-    have hl' : w.length ≤ H := by
-      simp only [List.length_cons] at hl
-      omega
+    have hl' : w.length ≤ H := (Nat.le_succ _).trans hl
     obtain ⟨W, hcard, hlab, hsub⟩ := ih (hP_tail j w h) hl'
     by_cases hj : j = i
     · subst hj
       have hnew : witnessRel R j w ∉ W := fun hm => by
-        have := hlab _ hm
-        rw [labelCount_witnessRel hRr] at this
-        omega
+        have := hlab _ hm; rw [labelCount_witnessRel hRr] at this; omega
       refine ⟨insert (witnessRel R j w) W, ?_, fun S hS => ?_, fun S hS => ?_⟩
       · rw [card_insert_of_notMem hnew, hcard, List.count_cons_self]
       · rw [List.count_cons_self]
@@ -681,8 +656,7 @@ theorem exists_witnessesRel (R : ι → ι → Prop) [DecidableRel R] [Decidable
         · exact hsub S hS
     · refine ⟨W, ?_, fun S hS => ?_, hsub⟩
       · rw [hcard, List.count_cons_of_ne hj]
-      · rw [List.count_cons_of_ne hj]
-        exact hlab S hS
+      · rw [List.count_cons_of_ne hj]; exact hlab S hS
 
 /-- **Witness structures of a log.** If `w` is a valid log on `T` of length at most `H`, there
 are `w.count i` distinct structures in `shapes vbl i H`, all proper and passing their checks on
@@ -703,10 +677,6 @@ theorem exists_witnesses [DecidableEq V] [DecidableEq ι] [Fintype ι] (vbl : ι
 end Shapes
 
 section Counting
-
-private theorem mem_nbrRel_self (R : ι → ι → Prop) [DecidableRel R] [Fintype ι]
-    (hRr : ∀ i, R i i) (B : ι) : B ∈ nbrRel R {B} :=
-  mem_filter.2 ⟨mem_univ _, B, mem_singleton_self B, hRr B⟩
 
 private theorem nbrRel_insert (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι] [Fintype ι]
     (C : ι) (I : Finset ι) :
@@ -732,18 +702,6 @@ private theorem prod_nbrRel_le (R : ι → ι → Prop) [DecidableRel R] [Fintyp
     exact (prod_union_le_mul hf).trans (mul_le_mul_of_nonneg_left ih
       (prod_nonneg fun i _ => zero_le_one.trans (hf i)))
 
-private theorem sum_biUnion_le_of_nonneg {κ β : Type*} [DecidableEq β] (s : Finset κ)
-    (t : κ → Finset β) {f : β → ℝ} (hf : ∀ b, 0 ≤ f b) :
-    ∑ b ∈ s.biUnion t, f b ≤ ∑ a ∈ s, ∑ b ∈ t a, f b := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [biUnion_insert, sum_insert ha]
-    have h := sum_union_inter (s₁ := t a) (s₂ := s.biUnion t) (f := f)
-    have h0 : 0 ≤ ∑ b ∈ t a ∩ s.biUnion t, f b := sum_nonneg fun b _ => hf b
-    linarith
-
 private theorem lvl_union_image [DecidableEq ι] {S : Finset (ι × ℕ)} {H : ℕ}
     (hS : ∀ p ∈ S, p.2 ≤ H) (J : Finset ι) :
     lvl (S ∪ J.image fun j => (j, H + 1)) (H + 1) = J := by
@@ -751,19 +709,15 @@ private theorem lvl_union_image [DecidableEq ι] {S : Finset (ι × ℕ)} {H : �
   simp only [lvl, mem_image, mem_filter, mem_union]
   constructor
   · rintro ⟨p, ⟨hp | ⟨j', hj', rfl⟩, hp2⟩, rfl⟩
-    · have := hS p hp
-      omega
+    · have := hS p hp; omega
     · exact hj'
-  · intro hj
-    exact ⟨(j, H + 1), ⟨Or.inr ⟨j, hj, rfl⟩, rfl⟩, rfl⟩
+  · exact fun hj => ⟨(j, H + 1), ⟨Or.inr ⟨j, hj, rfl⟩, rfl⟩, rfl⟩
 
 private theorem disjoint_image_level [DecidableEq ι] {S : Finset (ι × ℕ)} {H : ℕ}
-    (hS : ∀ p ∈ S, p.2 ≤ H) (J : Finset ι) : Disjoint S (J.image fun j => (j, H + 1)) := by
-  rw [Finset.disjoint_left]
-  intro p hp hq
-  obtain ⟨j, -, rfl⟩ := mem_image.1 hq
-  have := hS _ hp
-  omega
+    (hS : ∀ p ∈ S, p.2 ≤ H) (J : Finset ι) : Disjoint S (J.image fun j => (j, H + 1)) :=
+  Finset.disjoint_left.2 fun p hp hq => by
+    obtain ⟨j, -, rfl⟩ := mem_image.1 hq
+    have := hS _ hp; omega
 
 /-- `∏ B ∈ Γ⁺ C, (1 - x B)⁻¹`, the weight charged to a label `C` on the deepest level. -/
 private noncomputable def zfRel (R : ι → ι → Prop) [DecidableRel R] [Fintype ι]
@@ -771,11 +725,8 @@ private noncomputable def zfRel (R : ι → ι → Prop) [DecidableRel R] [Finty
   ∏ B ∈ nbrRel R {C}, (1 - x B)⁻¹
 
 private theorem one_le_inv_one_sub {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1) (B : ι) :
-    1 ≤ (1 - x B)⁻¹ := by
-  have h0 := (hx B).1
-  have h1 := (hx B).2
-  rw [one_le_inv₀ (by linarith)]
-  linarith
+    1 ≤ (1 - x B)⁻¹ :=
+  (one_le_inv₀ (sub_pos.2 (hx B).2)).2 (sub_le_self _ (hx B).1)
 
 private theorem one_le_zfRel (R : ι → ι → Prop) [DecidableRel R] [Fintype ι]
     {x : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1) (C : ι) : 1 ≤ zfRel R x C :=
@@ -786,9 +737,7 @@ private theorem one_add_le_inv (R : ι → ι → Prop) [DecidableRel R] [Fintyp
     (hyz : ∀ B, y B * zfRel R x B ≤ x B / (1 - x B)) (B : ι) :
     1 + y B * zfRel R x B ≤ (1 - x B)⁻¹ := by
   have h1 := (hx B).2
-  have : 1 + x B / (1 - x B) = (1 - x B)⁻¹ := by
-    field_simp
-    ring
+  have : 1 + x B / (1 - x B) = (1 - x B)⁻¹ := by field_simp; ring
   linarith [hyz B]
 
 /-- The generating-function induction behind [MoserTardos2010, Section 3, Section 6]: charging
@@ -809,7 +758,7 @@ private theorem sum_shapesRel_le (R : ι → ι → Prop) [DecidableRel R] [Deci
         0 ≤ (∏ p ∈ S, y p.1) * ∏ C ∈ lvl S l, zfRel R x C :=
       fun S l => mul_nonneg (prod_nonneg fun p _ => hy _)
         (prod_nonneg fun C _ => zero_le_one.trans (one_le_zfRel R hx C))
-    refine (sum_biUnion_le_of_nonneg _ _ fun S => hnn S (H + 1)).trans ?_
+    refine (sum_biUnion_le_of_nonneg _ _ fun S _ => hnn S (H + 1)).trans ?_
     refine (sum_le_sum fun S _ => sum_image_le_of_nonneg fun S _ => hnn S (H + 1)).trans ?_
     refine le_trans (sum_le_sum fun S hS => ?_) (sum_shapesRel_le R hx hy hyz i H)
     have hle := le_of_mem_shapesRel hS
@@ -841,10 +790,7 @@ private def nbhdRel (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι] [
 private theorem nbrRel_singleton (R : ι → ι → Prop) [DecidableRel R] [DecidableEq ι] [Fintype ι]
     (hRr : ∀ i, R i i) (B : ι) : nbrRel R {B} = insert B (nbhdRel R B) := by
   ext C
-  by_cases h : C = B
-  · subst h
-    simp [nbrRel, nbhdRel, hRr]
-  · simp [nbrRel, nbhdRel, h]
+  by_cases h : C = B <;> simp [nbrRel, nbhdRel, h, hRr]
 
 private theorem mul_zfRel_le (R : ι → ι → Prop) [DecidableRel R] [Fintype ι]
     (hRr : ∀ i, R i i) {x y : ι → ℝ} (hx : ∀ i, x i ∈ Set.Ico 0 1) (Γ : ι → Finset ι)
@@ -853,9 +799,7 @@ private theorem mul_zfRel_le (R : ι → ι → Prop) [DecidableRel R] [Fintype 
     y B * zfRel R x B ≤ x B / (1 - x B) := by
   classical
   have hpos : ∀ C, 0 < 1 - x C := fun C => by linarith [(hx C).2]
-  have hsub : nbhdRel R B ⊆ Γ B := fun C hC => by
-    simp only [nbhdRel, mem_filter, mem_univ, true_and] at hC
-    exact hΓ B C hC.1 hC.2
+  have hsub : nbhdRel R B ⊆ Γ B := fun C hC => (mem_filter.1 hC).2.elim (hΓ B C)
   have hΓle : ∏ C ∈ Γ B, (1 - x C) ≤ ∏ C ∈ nbhdRel R B, (1 - x C) :=
     prod_le_prod_of_subset_of_le_one₀ hsub (fun C _ => (hpos C).le)
       fun C _ _ => by linarith [(hx C).1]

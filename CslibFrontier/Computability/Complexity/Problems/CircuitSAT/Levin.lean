@@ -12,9 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Relation
 public import CslibFrontier.Computability.Complexity.Reduction.Levin
 import CslibFrontier.Computability.Complexity.CookLevin.Levin
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -67,12 +65,11 @@ noncomputable def npRelation : NPRelation (encCircuit 1) :=
 
 theorem isWitness_npRelation_iff {c : Σ n, Circuit signature n 1} {w : List Bool} :
     npRelation.IsWitness c w ↔ w.length = (encCircuit 1 c).length ∧ verifier (c, w) = true := by
-  rw [NPRelation.isWitness_iff]
-  simp [npRelation]
+  simp [NPRelation.isWitness_iff, npRelation]
 
 /-- The language of the NP relation of `CircuitSAT` is `CircuitSAT`. -/
 theorem language_npRelation : npRelation.language = CircuitSAT :=
-  npRelation.language_eq_of_isVerifier isVerifier
+  npRelation.language_eq_of_forall_mem_iff isVerifier
 
 end CircuitSAT
 
@@ -137,25 +134,13 @@ theorem isWitness_ofCircuitWitness {φ : CNF ℕ} {w : List Bool}
 
 /-- The forward witness map is polynomial-time. -/
 theorem computableInPolyTime_toCircuitWitness :
-    ComputableInPolyTime toCircuitWitness (encPair encCNF encBits) encBits := by
-  have hn : ComputableInPolyTime (fun x : CNF ℕ × List Bool => x.1.vars.length)
-      (encPair encCNF encBits) encUnary :=
-    (length_list _).comp (computableInPolyTime_vars.comp (fst _ _))
-  have hu : ComputableInPolyTime (fun x : CNF ℕ × List Bool => x.2.take x.1.vars.length)
-      (encPair encCNF encBits) encBits :=
-    bitsTakeWithInput (snd _ _) hn
-  have hcirc := (encoding_comp computableInPolyTime_toCircuit).comp (fst encCNF encBits)
-  have hL : ComputableInPolyTime
-      (fun x : CNF ℕ × List Bool =>
-        (encCircuit 1 (toCircuit x.1)).length - (x.2.take x.1.vars.length).length)
-      (encPair encCNF encBits) encUnary := by
-    fun_prop
-  unfold toCircuitWitness List.rightpad
-  exact hu.bitsAppend ((bitsReplicate false).comp hL)
+    ComputableInPolyTime toCircuitWitness (encProd encCNF encBits) encBits := by
+  have _ := computableInPolyTime_toCircuit
+  polytime [toCircuitWitness, List.rightpad]
 
 /-- The backward witness map is polynomial-time. -/
 theorem computableInPolyTime_ofCircuitWitness :
-    ComputableInPolyTime ofCircuitWitness (encPair encCNF encBits) encBits := by
+    ComputableInPolyTime ofCircuitWitness (encProd encCNF encBits) encBits := by
   fun_prop [ofCircuitWitness]
 
 /-- **SAT Levin-reduces to circuit satisfiability.** The instance map is `toCircuit`; both

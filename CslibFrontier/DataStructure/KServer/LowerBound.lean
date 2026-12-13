@@ -8,22 +8,25 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.KServer.Basic
+public import Mathlib.Data.Finset.Powerset
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Fintype.EquivFin
+import Mathlib.Data.Fintype.Lattice
+import Mathlib.Data.Nat.Choose.Basic
 
 /-!
-# Deterministic lower bound `k` for the `k`-server problem
+# Deterministic lower bound `k / (k - h + 1)` for the `k`-server problem
 
-This file proves the deterministic lower bound of [Manasse, McGeoch and Sleator, *Competitive
-algorithms for server problems*][ManasseMcGeochSleator1990] (Theorem 6 with `h = k`, and
-Corollary 7): on any metric space with at least `k + 1` points, no deterministic online `k`-server
-algorithm is `c`-competitive for any `c < k`, whatever the additive constant. More generally no
-rational ratio `p / q < k` is achievable (`exists_ratio_violation`). The argument follows the
-source proof: a lazy online algorithm, its nemesis request sequence, and an ensemble of offline
-algorithms whose average cost is a `1 / k` fraction of the online cost. The source theorem also
-compares against `h < k` offline servers, giving `k / (k - h + 1)`; that case is not formalized.
-See also [Borodin and El-Yaniv, *Online Computation and Competitive Analysis*, Chapter
-10][BorodinElYaniv1998].
+This file proves Theorem 6 of [Manasse, McGeoch and Sleator, *Competitive algorithms for server
+problems*][ManasseMcGeochSleator1990] (and Corollary 7): on any metric space with at least `k + 1`
+points, no deterministic online `k`-server algorithm can achieve a competitive ratio smaller than
+`k / (k - h + 1)` against an offline adversary with `1 ≤ h ≤ k` servers, regardless of the
+additive constant (`exists_ratio_violation_kh`, `not_competitive_kh_of_lt`,
+`not_isCompetitiveAnyInit_kh_of_lt`). When `h = k`, this specializes to the ratio `k`
+(`exists_ratio_violation`, `not_isCompetitiveFrom_of_lt`, `not_isCompetitive_of_lt`,
+`not_isCompetitiveAnyInit_of_lt`). See also [Borodin and El-Yaniv, *Online Computation and
+Competitive Analysis*, Chapter 10][BorodinElYaniv1998].
 
 ## Proof structure
 
@@ -34,11 +37,13 @@ See also [Borodin and El-Yaniv, *Online Computation and Competitive Analysis*, C
    `z`). The adversary always requests the unique point of `S` not covered by the lazy simulation.
    The simulation then pays exactly the length of the request path, and at least `1` per request
    (`lazy_costFrom_ge`).
-3. **Shadow schedules (`shadowStates`, `exists_shadow_le`).** For each initial server position
-   there is an offline schedule that keeps exactly that point of `S` uncovered after the first
-   request. When it must serve its hole it moves the server sitting on the previous request.
-   Summed over the `k` holes, these schedules pay the path length once, plus the initial distances
-   to `z` (`sum_holeCost`). So the cheapest pays at most a `1 / k` fraction.
+3. **The `C(k, h - 1)` shadow ensemble (`shadowStates`, `shadowSet`, `shadowHCost`).** For each
+   `h`-element subset `C ⊆ S` containing the previous request `q`, `shadowStates` from an injective
+   enumeration of `C` stays on `C` when a request hits `C` and otherwise moves the server at `q` to
+   the new request `r` (`shadowStates_spec_set`). Summing step costs over `shadowSet S h q` yields
+   `C(k - 1, h - 1) * pathLen M q rs` (`sum_shadowHCost`), so from any `h`-server start `t₀` some
+   valid schedule costs at most `(C(k - 1, h - 1) / C(k, h - 1)) * pathLen = ((k - h + 1) / k) *
+   pathLen` plus an initial transition constant (`exists_shadowH_le`).
 
 ## Main definitions
 
@@ -48,11 +53,13 @@ See also [Borodin and El-Yaniv, *Online Computation and Competitive Analysis*, C
 ## Main results
 
 * `cost_lazify_le`: the lazy simulation never costs more than the original strategy.
-* `exists_shadow_le`: some shadow schedule costs at most a `1 / k` fraction of the request path
-  plus the initial distances to `z`.
-* `exists_ratio_violation`: no rational ratio `p / q < k` with any additive constant.
-* `not_isCompetitiveFrom_of_lt`, `not_isCompetitive_of_lt`, `not_isCompetitiveAnyInit_of_lt`:
-  no integer ratio `c < k`.
+* `exists_shadowH_le`: some `h`-server shadow schedule costs at most a `(k - h + 1) / k` fraction
+  of the request path plus an initial transition constant.
+* `exists_ratio_violation_kh`, `exists_ratio_violation`: no rational ratio `p / q < k / (k - h + 1)`
+  (and `p / q < k` when `h = k`) with any additive constant.
+* `not_competitive_kh_of_lt`, `not_isCompetitiveAnyInit_kh_of_lt`,
+  `not_isCompetitiveFrom_of_lt`, `not_isCompetitive_of_lt`, `not_isCompetitiveAnyInit_of_lt`:
+  no integer ratio `c < k / (k - h + 1)` (and `c < k` when `h = k`).
 
 ## References
 
@@ -76,7 +83,7 @@ if `r` is covered, otherwise move the server whose label covers `r` in `a`. -/
 noncomputable def lazyNext (c a : Fin k → α) (r : α) : Fin k → α :=
   open Classical in
   if ∃ i, c i = r then c
-  else if h : ∃ j, a j = r then Function.update c (Classical.choose h) r else c
+  else Function.extend a (fun j => Function.update c j r) (fun _ => c) r
 
 private theorem moveCost_update_add_le (c a : Fin k → α) (j : Fin k) (r : α) (hj : a j = r) :
     moveCost M c (Function.update c j r) + moveCost M (Function.update c j r) a ≤
@@ -94,12 +101,10 @@ theorem lazyNext_spec (c a : Fin k → α) (r : α) (ha : ∃ j, a j = r) :
     (∃ i, lazyNext c a r i = r) ∧
       (lazyNext c a r = c ∨ ∃ j, a j = r ∧ lazyNext c a r = Function.update c j r) := by
   classical
-  unfold lazyNext
   by_cases hc : ∃ i, c i = r
-  · simp only [hc, ↓reduceIte, true_or, and_true]
-  · simp only [hc, ↓reduceIte, ha, ↓reduceDIte]
-    refine ⟨⟨Classical.choose ha, Function.update_self _ _ _⟩, Or.inr ⟨_, Classical.choose_spec ha,
-      rfl⟩⟩
+  · simp only [lazyNext, hc, ↓reduceIte, true_or, and_true]
+  · simp only [lazyNext, hc, ↓reduceIte, Function.extend_def, ha, ↓reduceDIte]
+    exact ⟨⟨_, Function.update_self ..⟩, Or.inr ⟨_, Classical.choose_spec ha, rfl⟩⟩
 
 /-- One lazy step costs no more than following the simulated strategy, measured with the
 distance between the two configurations as a potential. -/
@@ -108,12 +113,9 @@ theorem moveCost_lazyNext_add_le (c a a' : Fin k → α) (r : α) (ha : ∃ j, a
       moveCost M c a + moveCost M a a' := by
   have htri := moveCost_triangle M c a a'
   rcases (lazyNext_spec c a' r ha).2 with h | ⟨j, hj, h⟩
-  · rw [h, moveCost_self]
-    omega
-  · rw [h]
-    classical
-    have := moveCost_update_add_le M c a' j r hj
-    omega
+  · rw [h, moveCost_self]; omega
+  · have := moveCost_update_add_le M c a' j r hj
+    rw [h]; omega
 
 /-- Lazy normalization of an online strategy: simulate `A` and move at most one server per
 request, only when the request is uncovered. -/
@@ -146,9 +148,8 @@ private theorem costFrom_lazify_le (A : DetStrategy (problem M k)) (m : A.Mem) (
 theorem cost_lazify_le (A : DetStrategy (problem M k)) (s₀ : Fin k → α) (reqs : List α) :
     (lazify M A).cost s₀ reqs ≤ A.cost s₀ reqs := by
   rw [(lazify M A).cost_eq_costFrom trivial, A.cost_eq_costFrom trivial]
-  have h := costFrom_lazify_le M A (A.init s₀) (A.valid_init trivial).1 s₀ reqs
-  rw [(A.valid_init (P := problem M k) trivial).2, moveCost_self, Nat.add_zero] at h
-  exact h
+  simpa [lazify, (A.valid_init (P := problem M k) trivial).2, moveCost_self] using
+    costFrom_lazify_le M A (A.init s₀) (A.valid_init trivial).1 s₀ reqs
 
 /-! ### Offline shadow schedules -/
 
@@ -168,10 +169,21 @@ def shadowStates (s : Fin k → α) (q : α) : List α → List (Fin k → α)
     let s' := if ∃ i, s i = r then s else relocate s q r
     s' :: shadowStates s' r rs
 
-/-- Cost of the shadow schedule whose uncovered point is `h`, after previous request `q`. -/
-def holeCost (h q : α) : List α → Nat
+/-- The `C(k, h - 1)` subsets of `S` of cardinality `h` that contain the active request `q`. -/
+def shadowSet (S : Finset α) (h : Nat) (q : α) : Finset (Finset α) :=
+  (S.powersetCard h).filter (q ∈ ·)
+
+/-- One set-level shadow transition from `C` (covering `q`) upon request `r`: stay if `r ∈ C`,
+otherwise replace `q` by `r`. -/
+private def shadowStepSet (C : Finset α) (q r : α) : Finset α :=
+  if r ∈ C then C else insert r (C.erase q)
+
+/-- Total cost of the `h`-server shadow schedule on `C` after previous request `q`. -/
+def shadowHCost (C : Finset α) (q : α) : List α → Nat
   | [] => 0
-  | r :: rs => if r = h then M.dist q r + holeCost q r rs else holeCost h r rs
+  | r :: rs =>
+    if r ∈ C then shadowHCost (shadowStepSet C q r) r rs
+    else M.dist q r + shadowHCost (shadowStepSet C q r) r rs
 
 /-- Length of the path `q, r₁, r₂, …`. -/
 def pathLen (q : α) : List α → Nat
@@ -182,18 +194,14 @@ private theorem moveCost_relocate {s : Fin k → α} (hs : Function.Injective s)
     (hq : ∃ i, s i = q) : moveCost M s (relocate s q r) = M.dist q r := by
   obtain ⟨i, rfl⟩ := hq
   unfold moveCost relocate
-  rw [Fintype.sum_eq_single i]
-  · simp only [↓reduceIte]
-  · intro j hj
-    have : s j ≠ s i := fun h => hj (hs h)
-    simp only [this, ↓reduceIte, M.dist_self]
+  refine (Fintype.sum_eq_single i fun j hj => ?_).trans (by simp only [↓reduceIte])
+  rw [ite_eq_right fun h => hj (hs h), M.dist_self]
 
 private theorem relocate_injective {s : Fin k → α} (hs : Function.Injective s) {q r : α}
     (hr : ∀ i, s i ≠ r) : Function.Injective (relocate s q r) := by
   intro i j hij
   unfold relocate at hij
-  by_cases hi : s i = q <;> by_cases hj : s j = q <;>
-    simp only [hi, hj, ↓reduceIte] at hij
+  split_ifs at hij with hi hj hj
   · exact hs (hi.trans hj.symm)
   · exact absurd hij.symm (hr j)
   · exact absurd hij (hr i)
@@ -205,137 +213,207 @@ private theorem mem_range_relocate_iff {s : Fin k → α} {q r x : α} (hq : ∃
   unfold relocate
   constructor
   · rintro ⟨i, hi⟩
-    by_cases h : s i = q
-    · simp only [h, ↓reduceIte] at hi
-      exact Or.inl hi.symm
-    · simp only [h, ↓reduceIte] at hi
-      exact Or.inr ⟨hi ▸ h, i, hi⟩
+    split_ifs at hi with h
+    · exact Or.inl hi.symm
+    · exact Or.inr ⟨hi ▸ h, i, hi⟩
   · rintro (rfl | ⟨hxq, i, rfl⟩)
-    · exact ⟨i₀, by simp only [hi₀, ↓reduceIte]⟩
-    · exact ⟨i, by simp only [hxq, ↓reduceIte]⟩
+    · exact ⟨i₀, ite_eq_left hi₀⟩
+    · exact ⟨i, ite_eq_right hxq⟩
 
-/-- If `s` covers exactly `S \ {h}` with distinct servers, and the previous request `q` lies in
-`S \ {h}`, then the shadow schedule is valid on requests from `S` and costs `holeCost h q rs`. -/
-theorem shadowStates_spec (S : Finset α) {rs : List α} (hrs : ∀ r ∈ rs, r ∈ S) :
-    ∀ {s : Fin k → α} {h q : α}, Function.Injective s →
-      (∀ x, (∃ i, s i = x) ↔ x ∈ S ∧ x ≠ h) → q ∈ S → q ≠ h →
-      (problem M k).ValidSchedule s rs (shadowStates s q rs) ∧
-        (problem M k).scheduleCost s rs (shadowStates s q rs) = holeCost M h q rs := by
+/-- Every `h`-server injective configuration covering `C` executes `shadowStates` validly with
+cost `shadowHCost M C q rs`. -/
+theorem shadowStates_spec_set {h : Nat} {rs : List α} :
+    ∀ {s : Fin h → α} {C : Finset α} {q : α}, Function.Injective s →
+      (∀ x, (∃ i, s i = x) ↔ x ∈ C) → q ∈ C →
+      (problem M h).ValidSchedule s rs (shadowStates s q rs) ∧
+        (problem M h).scheduleCost s rs (shadowStates s q rs) = shadowHCost M C q rs := by
   induction rs with
-  | nil => intro s h q _ _ _ _; exact ⟨trivial, rfl⟩
+  | nil => intro s C q _ _ _; exact ⟨trivial, rfl⟩
   | cons r rs ih =>
-    intro s h q hs hrange hqS hqh
-    have hrS := hrs r List.mem_cons_self
-    have hrs' : ∀ x ∈ rs, x ∈ S := fun x hx => hrs x (List.mem_cons_of_mem r hx)
-    have hq : ∃ i, s i = q := (hrange q).2 ⟨hqS, hqh⟩
-    by_cases hrh : r = h
-    · subst hrh
-      have hcov : ¬ ∃ i, s i = r := fun hc => ((hrange r).1 hc).2 rfl
-      have hnot : ∀ i, s i ≠ r := fun i hi => hcov ⟨i, hi⟩
-      have hinj := relocate_injective hs (q := q) hnot
-      have hrange' : ∀ x, (∃ i, relocate s q r i = x) ↔ x ∈ S ∧ x ≠ q := by
-        intro x
-        rw [mem_range_relocate_iff hq, hrange x]
-        constructor
-        · rintro (rfl | ⟨hxq, hxS, _⟩)
-          · exact ⟨hrS, Ne.symm hqh⟩
-          · exact ⟨hxS, hxq⟩
-        · rintro ⟨hxS, hxq⟩
-          by_cases hxr : x = r
-          · exact Or.inl hxr
-          · exact Or.inr ⟨hxq, hxS, hxr⟩
-      obtain ⟨hv, hc⟩ := ih hrs' hinj hrange' hrS (Ne.symm hqh)
-      simp only [shadowStates, hcov, ↓reduceIte, holeCost]
-      refine ⟨⟨(mem_range_relocate_iff hq).2 (Or.inl rfl), hv⟩, ?_⟩
-      change moveCost M s (relocate s q r) + _ = _
-      rw [moveCost_relocate M hs hq, hc]
-    · have hcov : ∃ i, s i = r := (hrange r).2 ⟨hrS, hrh⟩
-      obtain ⟨hv, hc⟩ := ih hrs' hs hrange hrS hrh
-      simp only [shadowStates, hcov, ↓reduceIte, holeCost, hrh]
+    intro s C q hs hrange hqC
+    have hq : ∃ i, s i = q := (hrange q).2 hqC
+    by_cases hrC : r ∈ C
+    · have hcov : ∃ i, s i = r := (hrange r).2 hrC
+      obtain ⟨hv, hc⟩ := ih hs hrange hrC
+      simp only [shadowStates, hcov, ↓reduceIte, shadowHCost, shadowStepSet, hrC]
       refine ⟨⟨hcov, hv⟩, ?_⟩
       change moveCost M s s + _ = _
       rw [moveCost_self, hc, Nat.zero_add]
+    · have hcov : ¬ ∃ i, s i = r := fun hc => hrC ((hrange r).1 hc)
+      have hnot : ∀ i, s i ≠ r := fun i hi => hcov ⟨i, hi⟩
+      have hinj := relocate_injective hs (q := q) hnot
+      have hrange' : ∀ x, (∃ i, relocate s q r i = x) ↔ x ∈ insert r (C.erase q) := fun x => by
+        rw [mem_range_relocate_iff hq, Finset.mem_insert, Finset.mem_erase, hrange x]
+      obtain ⟨hv, hc⟩ := ih hinj hrange' (Finset.mem_insert_self r (C.erase q))
+      simp only [shadowStates, hcov, ↓reduceIte, shadowHCost, shadowStepSet, hrC]
+      refine ⟨⟨(mem_range_relocate_iff hq).2 (Or.inl rfl), hv⟩, ?_⟩
+      change moveCost M s (relocate s q r) + _ = _
+      rw [moveCost_relocate M hs hq, hc]
 
-/-- Summing the shadow costs over all holes gives the path length. -/
-theorem sum_holeCost (S : Finset α) {rs : List α} (hrs : ∀ r ∈ rs, r ∈ S) :
-    ∀ {q : α}, q ∈ S → ∑ h ∈ S.erase q, holeCost M h q rs = pathLen M q rs := by
+private theorem card_shadowSet {T : Finset α} {h : Nat} {q : α} (hq : q ∈ T) (hh : 1 ≤ h) :
+    (shadowSet T h q).card = (T.card - 1).choose (h - 1) := by
+  simpa [shadowSet] using
+    Finset.card_filter_powersetCard_subset {q} T h (by simpa using hq) (by simpa using hh)
+
+private theorem shadowStepSet_mem {S : Finset α} {h : Nat} {q r : α} (hrS : r ∈ S)
+    {C : Finset α} (hC : C ∈ shadowSet S h q) :
+    shadowStepSet C q r ∈ shadowSet S h r := by
+  simp only [shadowSet, Finset.mem_filter, Finset.mem_powersetCard] at hC ⊢
+  unfold shadowStepSet
+  split_ifs with hrC
+  · exact ⟨hC.1, hrC⟩
+  · refine ⟨⟨Finset.insert_subset_iff.2 ⟨hrS, (Finset.erase_subset q C).trans hC.1.1⟩, ?_⟩,
+      Finset.mem_insert_self r _⟩
+    have hqnr : r ∉ C.erase q := fun hmem => hrC (Finset.erase_subset q C hmem)
+    rw [Finset.card_insert_of_notMem hqnr, Finset.card_erase_add_one hC.2, hC.1.2]
+
+private theorem shadowStepSet_involutive {S : Finset α} {h : Nat} {q r : α}
+    {C : Finset α} (hC : C ∈ shadowSet S h q) :
+    shadowStepSet (shadowStepSet C q r) r q = C := by
+  have hqC : q ∈ C := (Finset.mem_filter.1 hC).2
+  by_cases hrC : r ∈ C
+  · simp only [shadowStepSet, hrC, hqC, ↓reduceIte]
+  · have hqr : q ≠ r := fun h => hrC (h ▸ hqC)
+    have hqnr : r ∉ C.erase q := fun hmem => hrC (Finset.erase_subset q C hmem)
+    have hq_not_mem : q ∉ insert r (C.erase q) := fun hmem => by
+      rcases Finset.mem_insert.1 hmem with rfl | hmem
+      · exact hqr rfl
+      · exact (Finset.mem_erase.1 hmem).1 rfl
+    simp only [shadowStepSet, hrC, hq_not_mem, ↓reduceIte, Finset.erase_insert hqnr,
+      Finset.insert_erase hqC]
+
+/-- Exact combinatorial step sum: summing `shadowHCost` over all `h`-subsets of the `(k + 1)`-point
+set `S` containing `q` gives `C(k - 1, h - 1) * pathLen M q rs`. -/
+theorem sum_shadowHCost (S : Finset α) (hS : S.card = k + 1) {h : Nat} (hh1 : 1 ≤ h)
+    {rs : List α} (hrs : ∀ r ∈ rs, r ∈ S) :
+    ∀ {q : α}, q ∈ S →
+      ∑ C ∈ shadowSet S h q, shadowHCost M C q rs = (k - 1).choose (h - 1) * pathLen M q rs := by
   induction rs with
-  | nil => intro q _; exact Finset.sum_eq_zero fun _ _ => rfl
+  | nil => intro q _; simp only [shadowHCost, pathLen, Nat.mul_zero, Finset.sum_const_zero]
   | cons r rs ih =>
     intro q hqS
     have hrS := hrs r List.mem_cons_self
     have ih' := ih (fun x hx => hrs x (List.mem_cons_of_mem r hx)) hrS
-    simp only [holeCost, pathLen]
-    by_cases hrq : r = q
-    · subst hrq
-      have hsum : ∀ h ∈ S.erase r, (if r = h then M.dist r r + holeCost M r r rs
-          else holeCost M h r rs) = holeCost M h r rs := fun h hh => by
-        have hne : r ≠ h := fun hrh => (Finset.ne_of_mem_erase hh) hrh.symm
-        simp only [hne, ↓reduceIte]
-      rw [Finset.sum_congr rfl hsum, ih', M.dist_self r, Nat.zero_add]
-    · have hr : r ∈ S.erase q := Finset.mem_erase.2 ⟨hrq, hrS⟩
-      have hq : q ∈ S.erase r := Finset.mem_erase.2 ⟨Ne.symm hrq, hqS⟩
-      rw [← Finset.add_sum_erase _ _ hr, ite_eq_left rfl, ← ih',
-        ← Finset.add_sum_erase _ _ hq, Finset.erase_right_comm, Nat.add_assoc]
-      congr 2
-      refine Finset.sum_congr rfl fun h hh => ?_
-      have hne : r ≠ h := fun hrh =>
-        (Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hh)) hrh.symm
-      simp only [hne, ↓reduceIte]
+    have hstep_sum :
+        ∑ C ∈ shadowSet S h q, shadowHCost M (shadowStepSet C q r) r rs =
+          ∑ C' ∈ shadowSet S h r, shadowHCost M C' r rs := by
+      refine Finset.sum_nbij' (fun C => shadowStepSet C q r) (fun C' => shadowStepSet C' r q)
+        (fun _ hC => shadowStepSet_mem hrS hC) (fun _ hC' => shadowStepSet_mem hqS hC')
+        (fun _ hC => shadowStepSet_involutive hC) (fun _ hC' => shadowStepSet_involutive hC')
+        fun _ _ => rfl
+    have hsplit :
+        ∑ C ∈ shadowSet S h q, shadowHCost M C q (r :: rs) =
+          (∑ C ∈ shadowSet S h q, if r ∈ C then 0 else M.dist q r) +
+            ∑ C ∈ shadowSet S h q, shadowHCost M (shadowStepSet C q r) r rs := by
+      rw [← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun C _ => ?_
+      simp only [shadowHCost]
+      split_ifs <;> omega
+    rw [hsplit, hstep_sum, ih']
+    have hfirst :
+        ∑ C ∈ shadowSet S h q, (if r ∈ C then 0 else M.dist q r) =
+          (k - 1).choose (h - 1) * M.dist q r := by
+      by_cases hrq : r = q
+      · subst hrq
+        have hzero : ∀ C ∈ shadowSet S h r, (if r ∈ C then 0 else M.dist r r) = 0 := fun C hC =>
+          ite_eq_left (Finset.mem_filter.1 hC).2
+        rw [Finset.sum_congr rfl hzero, Finset.sum_const_zero, M.dist_self, Nat.mul_zero]
+      · have hfilt : (shadowSet S h q).filter (r ∉ ·) = shadowSet (S.erase r) h q := by
+          ext C
+          simp only [shadowSet, Finset.mem_filter, Finset.mem_powersetCard, Finset.subset_erase]
+          tauto
+        have hsum_ite :
+            ∑ C ∈ shadowSet S h q, (if r ∈ C then 0 else M.dist q r) =
+              ((shadowSet S h q).filter (r ∉ ·)).card * M.dist q r := by
+          rw [Finset.sum_ite, Finset.sum_const_zero, Nat.zero_add, Finset.sum_const, smul_eq_mul]
+        rw [hsum_ite, hfilt, card_shadowSet (Finset.mem_erase.2 ⟨Ne.symm hrq, hqS⟩) hh1,
+          Finset.card_erase_of_mem hrS, hS]
+        rfl
+    rw [hfirst, pathLen, Nat.mul_add]
 
 private theorem card_insert_image {s₀ : Fin k → α} (hs₀ : Function.Injective s₀) {z : α}
     (hz : ∀ i, s₀ i ≠ z) : (insert z (Finset.univ.image s₀)).card = k + 1 := by
-  have hzim : z ∉ Finset.univ.image s₀ := fun h => by
-    obtain ⟨i, _, hi⟩ := Finset.mem_image.1 h
-    exact hz i hi
-  rw [Finset.card_insert_of_notMem hzim, Finset.card_image_of_injective _ hs₀,
+  rw [Finset.card_insert_of_notMem (by simpa using hz), Finset.card_image_of_injective _ hs₀,
     Finset.card_univ, Fintype.card_fin]
 
 private theorem range_iff_insert_image {s₀ : Fin k → α} {z : α} (hz : ∀ i, s₀ i ≠ z) (x : α) :
     (∃ i, s₀ i = x) ↔ x ∈ insert z (Finset.univ.image s₀) ∧ x ≠ z := by
-  constructor
-  · rintro ⟨i, rfl⟩
-    exact ⟨Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (Finset.mem_univ i)), hz i⟩
-  · rintro ⟨hxS, hxz⟩
-    rcases Finset.mem_insert.1 hxS with h | h
-    · exact absurd h hxz
-    · obtain ⟨i, _, hi⟩ := Finset.mem_image.1 h
-      exact ⟨i, hi⟩
+  simp only [Finset.mem_insert, Finset.mem_image, Finset.mem_univ, true_and]
+  grind
 
-/-- Averaging over the `k` shadow schedules: if the first request is the extra point `z` and all
-later requests lie in the `(k + 1)`-point set, some valid offline schedule costs at most a `1 / k`
-fraction of the request path plus the initial distances to `z`. -/
-theorem exists_shadow_le {s₀ : Fin k → α} (hs₀ : Function.Injective s₀) {z : α}
-    (hz : ∀ i, s₀ i ≠ z) (hk : 0 < k) {rest : List α}
-    (hrest : ∀ r ∈ rest, r ∈ insert z (Finset.univ.image s₀)) :
-    ∃ offStates, (problem M k).ValidSchedule s₀ (z :: rest) offStates ∧
-      k * (problem M k).scheduleCost s₀ (z :: rest) offStates ≤
-        (∑ i, M.dist (s₀ i) z) + pathLen M z rest := by
+private noncomputable def shadowConfig {h : Nat} (C : Finset α) (hC : C.card = h) :
+    Fin h → α :=
+  fun j => ((C.equivFinOfCardEq hC).symm j).val
+
+omit [DecidableEq α] in
+private theorem shadowConfig_spec {h : Nat} {C : Finset α} (hC : C.card = h) :
+    Function.Injective (shadowConfig C hC) ∧
+      ∀ x, (∃ j, shadowConfig C hC j = x) ↔ x ∈ C := by
+  refine ⟨Subtype.val_injective.comp (C.equivFinOfCardEq hC).symm.injective, fun x => ?_⟩
+  constructor
+  · rintro ⟨j, rfl⟩
+    exact ((C.equivFinOfCardEq hC).symm j).property
+  · intro hx
+    refine ⟨C.equivFinOfCardEq hC ⟨x, hx⟩, ?_⟩
+    simp only [shadowConfig, Equiv.symm_apply_apply]
+
+omit [DecidableEq α] in
+private theorem moveCost_le_dist_sum {h : Nat} (t₀ s₁ : Fin h → α) {S : Finset α} (z : α)
+    (hs₁_inj : Function.Injective s₁) (hs₁S : ∀ j, s₁ j ∈ S) :
+    moveCost M t₀ s₁ ≤ (∑ j : Fin h, M.dist (t₀ j) z) + ∑ x ∈ S, M.dist z x := by
+  classical
+  calc
+    moveCost M t₀ s₁ ≤ ∑ j : Fin h, (M.dist (t₀ j) z + M.dist z (s₁ j)) :=
+      Finset.sum_le_sum fun j _ => M.dist_triangle _ _ _
+    _ = (∑ j : Fin h, M.dist (t₀ j) z) + ∑ j : Fin h, M.dist z (s₁ j) := Finset.sum_add_distrib
+    _ ≤ (∑ j : Fin h, M.dist (t₀ j) z) + ∑ x ∈ S, M.dist z x := by
+      refine Nat.add_le_add_left ?_ _
+      rw [← Finset.sum_image (f := fun x => M.dist z x) (g := s₁) fun _ _ _ _ h => hs₁_inj h]
+      exact Finset.sum_le_sum_of_subset (Finset.image_subset_iff.2 fun j _ => hs₁S j)
+
+/-- Averaging over the `C(k, h - 1)` shadow schedules: from any `h`-server start `t₀`, on
+`z :: rest` with requests in `S = insert z (image s₀)`, some valid offline `h`-server schedule
+satisfies `C(k, h - 1) * cost ≤ C(k, h - 1) * initBound + C(k - 1, h - 1) * pathLen M z rest`. -/
+theorem exists_shadowH_le {s₀ : Fin k → α} (hs₀ : Function.Injective s₀) {z : α}
+    (hz : ∀ i, s₀ i ≠ z) {h : Nat} (hh1 : 1 ≤ h) (hhk : h ≤ k) (t₀ : Fin h → α)
+    {rest : List α} (hrest : ∀ r ∈ rest, r ∈ insert z (Finset.univ.image s₀)) :
+    ∃ offStates, (problem M h).ValidSchedule t₀ (z :: rest) offStates ∧
+      k.choose (h - 1) * (problem M h).scheduleCost t₀ (z :: rest) offStates ≤
+        k.choose (h - 1) *
+            ((∑ j : Fin h, M.dist (t₀ j) z) +
+              ∑ x ∈ insert z (Finset.univ.image s₀), M.dist z x) +
+          (k - 1).choose (h - 1) * pathLen M z rest := by
   set S := insert z (Finset.univ.image s₀)
+  have hS := card_insert_image hs₀ hz
   have hzS : z ∈ S := Finset.mem_insert_self _ _
-  have hreq : ∀ r ∈ z :: rest, r ∈ S := by grind
-  have hspec := fun i => shadowStates_spec M S hreq hs₀ (range_iff_insert_image hz)
-    ((range_iff_insert_image hz (s₀ i)).1 ⟨i, rfl⟩).1 (hz i)
-  have hsum : ∑ i, holeCost M z (s₀ i) (z :: rest) =
-      (∑ i, M.dist (s₀ i) z) + pathLen M z rest := by
-    have hh : ∀ i, holeCost M z (s₀ i) (z :: rest) =
-        M.dist (s₀ i) z + holeCost M (s₀ i) z rest :=
-      fun i => by simp only [holeCost, ↓reduceIte]
-    simp only [hh, Finset.sum_add_distrib]
-    congr 1
-    have herase : S.erase z = Finset.univ.image s₀ := by
-      refine Finset.erase_insert fun h => ?_
-      obtain ⟨i, _, hi⟩ := Finset.mem_image.1 h
-      exact hz i hi
-    rw [← sum_holeCost M S hrest hzS, herase, Finset.sum_image fun i _ j _ h => hs₀ h]
-  obtain ⟨i, _, hi⟩ := Finset.exists_min_image Finset.univ
-    (fun i => holeCost M z (s₀ i) (z :: rest)) ⟨⟨0, hk⟩, Finset.mem_univ _⟩
-  refine ⟨shadowStates s₀ (s₀ i) (z :: rest), (hspec i).1, ?_⟩
-  rw [(hspec i).2, ← hsum]
-  calc k * holeCost M z (s₀ i) (z :: rest)
-      = ∑ _j : Fin k, holeCost M z (s₀ i) (z :: rest) := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-    _ ≤ _ := Finset.sum_le_sum fun j _ => hi j (Finset.mem_univ j)
+  have hcard : (shadowSet S h z).card = k.choose (h - 1) := by
+    rw [card_shadowSet hzS hh1, hS, Nat.add_sub_cancel]
+  have hpos : 0 < (shadowSet S h z).card := by
+    rw [hcard]
+    exact Nat.choose_pos (by omega)
+  obtain ⟨C₀, hC₀mem, hC₀min⟩ :=
+    Finset.exists_min_image (shadowSet S h z) (fun C => shadowHCost M C z rest)
+      (Finset.card_pos.1 hpos)
+  have hC₀ : C₀ ⊆ S ∧ C₀.card = h ∧ z ∈ C₀ := by
+    simpa only [shadowSet, Finset.mem_filter, Finset.mem_powersetCard, and_assoc] using hC₀mem
+  obtain ⟨hinj, hrange⟩ := shadowConfig_spec hC₀.2.1
+  set s₁ := shadowConfig C₀ hC₀.2.1
+  obtain ⟨hv, hc⟩ := shadowStates_spec_set M (rs := rest) hinj hrange hC₀.2.2
+  refine ⟨s₁ :: shadowStates s₁ z rest, ⟨(hrange z).2 hC₀.2.2, hv⟩, ?_⟩
+  change k.choose (h - 1) * (moveCost M t₀ s₁ + (problem M h).scheduleCost s₁ rest _) ≤ _
+  rw [hc, Nat.mul_add]
+  have hinit := Nat.mul_le_mul_left (k.choose (h - 1))
+    (moveCost_le_dist_sum M t₀ s₁ z hinj fun j => hC₀.1 ((hrange (s₁ j)).1 ⟨j, rfl⟩))
+  have havg : k.choose (h - 1) * shadowHCost M C₀ z rest ≤
+      (k - 1).choose (h - 1) * pathLen M z rest := by
+    rw [← sum_shadowHCost M S hS hh1 hrest hzS, ← hcard]
+    calc
+      (shadowSet S h z).card * shadowHCost M C₀ z rest
+        = ∑ _C ∈ shadowSet S h z, shadowHCost M C₀ z rest := by
+          rw [Finset.sum_const, smul_eq_mul]
+      _ ≤ ∑ C ∈ shadowSet S h z, shadowHCost M C z rest :=
+          Finset.sum_le_sum fun C hC => hC₀min C hC
+  exact Nat.add_le_add hinit havg
 
 end Shadow
 
@@ -367,13 +445,12 @@ private theorem uncovered_unique {S : Finset α} (hS : S.card = k + 1) {c : Fin 
     obtain ⟨i, _, rfl⟩ := Finset.mem_image.1 hz
     exact Finset.mem_erase.2 ⟨hyc i, Finset.mem_erase.2 ⟨hxc i, hcS i⟩⟩
   have h1 := Finset.card_le_card hsub
-  have h2 : 0 < (S.erase x).card :=
-    Finset.card_pos.2 ⟨y, Finset.mem_erase.2 ⟨Ne.symm hxy, hy⟩⟩
-  rw [Finset.card_erase_of_mem hx, hS] at h2
-  rw [Finset.card_image_of_injective _ hc, Finset.card_univ, Fintype.card_fin,
-    Finset.card_erase_of_mem (Finset.mem_erase.2 ⟨Ne.symm hxy, hy⟩), Finset.card_erase_of_mem hx,
-    hS] at h1
-  omega
+  rw [Finset.card_image_of_injective _ hc, Finset.card_univ, Fintype.card_fin] at h1
+  have h2 : ((S.erase x).erase y).card + 1 + 1 = k + 1 := by
+    rw [Finset.card_erase_add_one (Finset.mem_erase.2 ⟨Ne.symm hxy, hy⟩),
+      Finset.card_erase_add_one hx, hS]
+  exact Nat.not_succ_le_self (k + 1)
+    ((Nat.add_le_add_right (Nat.add_le_add_right h1 1) 1).trans_eq h2)
 
 /-- One step of the lazy simulation on the uncovered request: the configuration stays injective
 inside `S`, and the cost is the distance from the request to the next uncovered point. -/
@@ -386,39 +463,30 @@ private theorem lazy_uncovered_step {S : Finset α} (hS : S.card = k + 1) (x₀ 
       r ≠ uncovered S x₀ c' := by
   intro r c'
   obtain ⟨hrS, hrc⟩ := uncovered_spec hS x₀ c
-  rcases (lazyNext_spec c a r ha).2 with h | ⟨j, _, h⟩
-  · exact absurd ((lazyNext_spec c a r ha).1) (by rw [h]; exact fun ⟨i, hi⟩ => hrc i hi)
-  · have hc' : c' = Function.update c j r := h
+  rcases (lazyNext_spec c a r ha).2 with h | ⟨j, _, hc'⟩
+  · exact (lazyNext_spec c a r ha).1.elim fun i hi =>
+      False.elim (hrc i ((congrFun h i).symm.trans hi))
+  · change c' = Function.update c j r at hc'
     have hinj : Function.Injective c' := by
-      rw [hc']
       intro i₁ i₂ hi
-      by_cases h₁ : i₁ = j <;> by_cases h₂ : i₂ = j
-      · rw [h₁, h₂]
-      · rw [h₁, Function.update_self, Function.update_of_ne h₂] at hi
-        exact absurd hi.symm (hrc i₂)
-      · rw [h₂, Function.update_self, Function.update_of_ne h₁] at hi
-        exact absurd hi (hrc i₁)
-      · rw [Function.update_of_ne h₁, Function.update_of_ne h₂] at hi
-        exact hc hi
-    have hc'S : ∀ i, c' i ∈ S := by
-      intro i
-      rw [hc']
-      by_cases hi : i = j
-      · rw [hi, Function.update_self]; exact hrS
-      · rw [Function.update_of_ne hi]; exact hcS i
+      simp only [hc', Function.update_apply] at hi
+      split_ifs at hi with h₁ h₂ h₂
+      · exact h₁.trans h₂.symm
+      · exact absurd hi.symm (hrc i₂)
+      · exact absurd hi (hrc i₁)
+      · exact hc hi
+    have hc'S : ∀ i, c' i ∈ S := fun i => by
+      rw [hc', Function.update_apply]
+      split_ifs
+      exacts [hrS, hcS i]
     obtain ⟨hr'S, hr'c⟩ := uncovered_spec hS x₀ c'
     have hcj : uncovered S x₀ c' = c j := by
       refine uncovered_unique hS hinj hc'S hr'S (hcS j) hr'c fun i hi => ?_
-      rw [hc'] at hi
-      by_cases hij : i = j
-      · rw [hij, Function.update_self] at hi
-        exact hrc j hi.symm
-      · rw [Function.update_of_ne hij] at hi
-        exact hij (hc hi)
-    refine ⟨hinj, hc'S, ?_, ?_⟩
-    · rw [hcj, hc', moveCost_update, M.dist_comm]
-    · rw [hcj]
-      exact fun h => hrc j h.symm
+      rw [hc', Function.update_apply] at hi
+      split_ifs at hi with hij
+      exacts [hrc j hi.symm, hij (hc hi)]
+    refine ⟨hinj, hc'S, ?_, hcj ▸ fun h => hrc j h.symm⟩
+    rw [hcj, hc', moveCost_update, M.dist_comm]
 
 /-- Against the uncovered-point adversary, the lazy simulation pays the request path length, and
 at least `1` per request. -/
@@ -438,11 +506,9 @@ private theorem lazy_costFrom_ge {S : Finset α} (hS : S.card = k + 1) (x₀ : �
     set r := uncovered S x₀ c
     have hstep := A.valid_step r hm
     set c' := lazyNext c (A.project (A.step m r)) r
-    obtain ⟨hinj, hc'S, hcost, hne⟩ := lazy_uncovered_step M hS x₀ hc hcS hstep.2
-    change moveCost M c c' = M.dist r (uncovered S x₀ c') at hcost
-    change r ≠ uncovered S x₀ c' at hne
-    change Function.Injective c' at hinj
-    change ∀ i, c' i ∈ S at hc'S
+    obtain ⟨hinj, hc'S, hcost, hne⟩ : Function.Injective c' ∧ (∀ i, c' i ∈ S) ∧
+        moveCost M c c' = M.dist r (uncovered S x₀ c') ∧ r ≠ uncovered S x₀ c' :=
+      lazy_uncovered_step M hS x₀ hc hcS hstep.2
     obtain ⟨ih1, ih2⟩ := ih (A.step m r) c' hstep.1 hinj hc'S
     have hpos := M.dist_pos_of_ne hne
     change pathLen M r ((lazify M A).adaptiveRequestsFrom (uncovered S x₀) (A.step m r, c') n) ≤
@@ -461,64 +527,127 @@ private theorem lazy_costFrom_ge {S : Finset α} (hS : S.card = k + 1) (x₀ : �
 
 /-! ### The lower bound -/
 
-/-- **Manasse–McGeoch–Sleator lower bound, rational form.** Let `s₀` place the `k` servers on
-distinct points and let `z` be a further point. For every deterministic online strategy `A`,
-every rational ratio `p / q < k` and every additive constant `b`, some request sequence and valid
-offline schedule from `s₀` satisfy `p * OPT + b < q * cost_A`. -/
-theorem exists_ratio_violation {s₀ : Fin k → α} (hs₀ : Function.Injective s₀) {z : α}
-    (hz : ∀ i, s₀ i ≠ z) (A : DetStrategy (problem M k)) {p q : Nat} (hpq : p < k * q)
-    (b : Nat) :
-    ∃ reqs offStates, (problem M k).ValidSchedule s₀ reqs offStates ∧
-      p * (problem M k).scheduleCost s₀ reqs offStates + b < q * A.cost s₀ reqs := by
+/-- **Manasse–McGeoch–Sleator lower bound, general `(k, h)` rational form**
+([ManasseMcGeochSleator1990], Section 5, Theorem 6, pp. 220–222; Corollary 7, p. 222). Let `s₀`
+place the `k` online servers on distinct points and let `z` be a further point. For every
+`1 ≤ h ≤ k`, every offline initial configuration `t₀`, every deterministic online `k`-server
+strategy `A`, every rational ratio `p / q < k / (k - h + 1)`, and every additive constant `b`, some
+request sequence and valid `h`-server offline schedule from `t₀` satisfy
+`p * OPT_h + b < q * cost_A`.
+
+Source deviations: the paper states Theorem 6 as an exact ratio bound on a sequence of prefixes
+with one offline `h`-server algorithm choosing its initial configuration, whereas here we formalize
+the competitive-factor consequence of p. 222 directly (for every `p / q < k / (k - h + 1)`, additive
+constant `b`, and arbitrary fixed initial offline configuration `t₀`), take distinct online initial
+positions `hs₀` explicitly rather than WLOG, and state distances using `NatMetric` (integer
+distances). -/
+theorem exists_ratio_violation_kh {s₀ : Fin k → α} (hs₀ : Function.Injective s₀) {z : α}
+    (hz : ∀ i, s₀ i ≠ z) {h : Nat} (hh1 : 1 ≤ h) (hhk : h ≤ k) (t₀ : Fin h → α)
+    (A : DetStrategy (problem M k)) {p q : Nat} (hpq : p * (k - h + 1) < k * q) (b : Nat) :
+    ∃ reqs offStates, (problem M h).ValidSchedule t₀ reqs offStates ∧
+      p * (problem M h).scheduleCost t₀ reqs offStates + b < q * A.cost s₀ reqs := by
   classical
-  have hk : 0 < k := Nat.pos_of_ne_zero fun h => by subst h; omega
+  have hk : 0 < k := Nat.lt_of_lt_of_le hh1 hhk
+  have hqpos : 0 < q := Nat.pos_of_ne_zero fun hq0 => by subst hq0; omega
   set S := insert z (Finset.univ.image s₀)
   have hS := card_insert_image hs₀ hz
   have hs₀S : ∀ i, s₀ i ∈ S := fun i => ((range_iff_insert_image hz (s₀ i)).1 ⟨i, rfl⟩).1
   have hu : uncovered S z s₀ = z := by
     obtain ⟨h1, h2⟩ := uncovered_spec hS z s₀
     exact uncovered_unique hS hs₀ hs₀S h1 (Finset.mem_insert_self _ _) h2 hz
-  set I := ∑ i, M.dist (s₀ i) z
-  set n := p * (b + q * I) + b
-  set reqs := (lazify M A).adaptiveRequests (uncovered S z) s₀ (n + 1) with hreqs
+  set N := k.choose (h - 1)
+  set K := (k - 1).choose (h - 1)
+  have hNpos : 0 < N := Nat.choose_pos (by omega)
+  have hbinom : K * k = N * (k - h + 1) := by
+    have hmul := Nat.choose_mul_succ_eq (k - 1) (h - 1)
+    have hk1 : k - 1 + 1 = k := by omega
+    have hkh : k - (h - 1) = k - h + 1 := by omega
+    rwa [hk1, hkh] at hmul
+  set I := (∑ j : Fin h, M.dist (t₀ j) z) + ∑ x ∈ S, M.dist z x
+  set D := N * (k - h + 1)
+  set n := p * (k * q * (N * I) + D * b) + b
+  set reqs := (lazify M A).adaptiveRequests (uncovered S z) s₀ (n + 1)
   have hmem : ∀ r ∈ reqs, r ∈ S := fun r hr =>
     (lazify M A).mem_adaptiveRequests (Q := (· ∈ S))
       (fun {_} _ => (uncovered_spec hS z _).1) trivial hr
-  have hhead : reqs = z :: reqs.tail := by
-    change uncovered S z s₀ :: _ = _
-    rw [hu]
-    rfl
-  obtain ⟨off, hv, hoff⟩ := exists_shadow_le M hs₀ hz hk (rest := reqs.tail)
+  have hhead : reqs = z :: reqs.tail := congrArg (· :: reqs.tail) hu
+  obtain ⟨off, hv, hoff⟩ := exists_shadowH_le M hs₀ hz hh1 hhk t₀ (rest := reqs.tail)
     fun r hr => hmem r (List.mem_of_mem_tail hr)
   rw [← hhead] at hv hoff
   obtain ⟨h1, h2⟩ := lazy_costFrom_ge M hS z A (n + 1) (A.init s₀) s₀
     (A.valid_init trivial).1 hs₀ hs₀S
-  have hL : (lazify M A).cost s₀ reqs =
-      (lazify M A).costFrom (A.init s₀, s₀) reqs := (lazify M A).cost_eq_costFrom trivial reqs
   rw [hu] at h1
-  change pathLen M z reqs.tail ≤ (lazify M A).costFrom (A.init s₀, s₀) reqs at h1
-  change n + 1 ≤ (lazify M A).costFrom (A.init s₀, s₀) reqs at h2
-  have hA := cost_lazify_le M A s₀ reqs
-  rw [hL] at hA
+  have hA := ((lazify M A).cost_eq_costFrom trivial reqs).symm.trans_le (cost_lazify_le M A s₀ reqs)
   refine ⟨reqs, off, hv, ?_⟩
-  set O := (problem M k).scheduleCost s₀ reqs off
+  set O := (problem M h).scheduleCost t₀ reqs off
   set C := A.cost s₀ reqs
-  have hpath : pathLen M z reqs.tail ≤ C := by omega
-  have hn : n + 1 ≤ C := by omega
-  have hO : k * O ≤ I + C := by omega
-  have hqO : k * q * O ≤ q * I + q * C := by
-    calc k * q * O = q * (k * O) := by rw [Nat.mul_comm k q, Nat.mul_assoc]
-      _ ≤ q * (I + C) := Nat.mul_le_mul_left q hO
-      _ = q * I + q * C := Nat.mul_add q I C
-  have hpO : (p + 1) * O ≤ k * q * O := Nat.mul_le_mul_right O hpq
+  have hO : N * O ≤ N * I + K * C := hoff.trans (Nat.add_le_add_left (Nat.mul_le_mul_left K
+    (h1.trans hA)) _)
+  have hqO : k * q * (N * O) ≤ k * q * (N * I) + D * (q * C) := by
+    have hmul := Nat.mul_le_mul_left (k * q) hO
+    rw [Nat.mul_add] at hmul
+    refine hmul.trans_eq ?_
+    congr 1
+    calc
+      k * q * (K * C) = (K * k) * (q * C) := by
+        rw [Nat.mul_assoc, Nat.mul_left_comm q K C, ← Nat.mul_assoc, Nat.mul_comm k K]
+      _ = D * (q * C) := by rw [hbinom]
+  have hpO : (p * (k - h + 1) + 1) * (N * O) ≤ k * q * (N * O) :=
+    Nat.mul_le_mul_right (N * O) hpq
   by_contra hcon
-  have hcon' : q * C ≤ p * O + b := by omega
-  rw [Nat.add_one_mul] at hpO
-  have hOb : O ≤ b + q * I := by omega
-  have : p * O ≤ p * (b + q * I) := Nat.mul_le_mul_left p hOb
-  have hq : 0 < q := Nat.pos_of_ne_zero fun h => by rw [h, Nat.mul_zero] at hpq; omega
-  have hqC : C ≤ q * C := Nat.le_mul_of_pos_left C hq
+  have hqC : q * C ≤ p * O + b := Nat.le_of_not_lt hcon
+  have hD : D * (q * C) ≤ D * (p * O + b) := Nat.mul_le_mul_left D hqC
+  have hNO : N * O ≤ k * q * (N * I) + D * b := by
+    have h1' : (p * (k - h + 1) + 1) * (N * O) = p * (D * O) + N * O := by
+      rw [Nat.add_mul, Nat.one_mul, Nat.mul_assoc p (k - h + 1) (N * O),
+        Nat.mul_left_comm (k - h + 1) N O, ← Nat.mul_assoc N (k - h + 1) O]
+    have h2' : D * (p * O + b) = p * (D * O) + D * b := by
+      rw [Nat.mul_add, Nat.mul_left_comm D p O]
+    omega
+  have hO_le : O ≤ k * q * (N * I) + D * b := (Nat.le_mul_of_pos_left O hNpos).trans hNO
+  have hn_le : n + 1 ≤ C := h2.trans hA
+  have hqn : n + 1 ≤ q * C := hn_le.trans (Nat.le_mul_of_pos_left C hqpos)
+  have hp_le : p * O ≤ p * (k * q * (N * I) + D * b) := Nat.mul_le_mul_left p hO_le
   omega
+
+/-- From `k` distinct initial positions avoiding some further point, no deterministic online
+`k`-server strategy achieves competitive ratio `c` against `h` offline servers (`1 ≤ h ≤ k`) when
+`c * (k - h + 1) < k`, whatever the additive constant `b`. -/
+theorem not_competitive_kh_of_lt {s₀ : Fin k → α} (hs₀ : Function.Injective s₀) {z : α}
+    (hz : ∀ i, s₀ i ≠ z) {h : Nat} (hh1 : 1 ≤ h) (hhk : h ≤ k) (t₀ : Fin h → α)
+    (A : DetStrategy (problem M k)) {c : Nat} (hc : c * (k - h + 1) < k) (b : Nat) :
+    ¬ ∀ reqs offStates, (problem M h).ValidSchedule t₀ reqs offStates →
+      A.cost s₀ reqs ≤ c * (problem M h).scheduleCost t₀ reqs offStates + b := by
+  intro hcomp
+  obtain ⟨reqs, off, hv, hlt⟩ := exists_ratio_violation_kh M hs₀ hz hh1 hhk t₀ A (p := c) (q := 1)
+    (by simpa only [Nat.mul_one] using hc) b
+  exact Nat.not_le_of_gt (by simpa only [Nat.one_mul] using hlt) (hcomp reqs off hv)
+
+/-- On any metric with `k + 1` distinct points, no deterministic online `k`-server strategy
+achieves competitive ratio `c` against `h` offline servers (`1 ≤ h ≤ k`) across arbitrary initial
+configurations when `c * (k - h + 1) < k`. -/
+theorem not_isCompetitiveAnyInit_kh_of_lt {s : Fin (k + 1) → α} (hs : Function.Injective s)
+    {h : Nat} (hh1 : 1 ≤ h) (hhk : h ≤ k) (A : DetStrategy (problem M k)) {c : Nat}
+    (hc : c * (k - h + 1) < k) (b : Nat) :
+    ¬ ∀ s₀ t₀ reqs offStates, (problem M h).ValidSchedule t₀ reqs offStates →
+      A.cost s₀ reqs ≤ c * (problem M h).scheduleCost t₀ reqs offStates + b := by
+  intro hcomp
+  refine not_competitive_kh_of_lt M (s₀ := s ∘ Fin.castSucc) (hs.comp (Fin.castSucc_injective k))
+    (z := s (Fin.last k)) (fun i hi => (Fin.castSucc_lt_last i).ne (hs hi)) hh1 hhk
+    (fun j => s (Fin.castLE (Nat.le_succ_of_le hhk) j)) A hc b ?_
+  exact hcomp _ _
+
+/-- **Manasse–McGeoch–Sleator lower bound, rational form (`h = k`).** Let `s₀` place the `k`
+servers on distinct points and let `z` be a further point. For every deterministic online strategy
+`A`, every rational ratio `p / q < k` and every additive constant `b`, some request sequence and
+valid offline schedule from `s₀` satisfy `p * OPT + b < q * cost_A`. -/
+theorem exists_ratio_violation {s₀ : Fin k → α} (hs₀ : Function.Injective s₀) {z : α}
+    (hz : ∀ i, s₀ i ≠ z) (A : DetStrategy (problem M k)) {p q : Nat} (hpq : p < k * q)
+    (b : Nat) :
+    ∃ reqs offStates, (problem M k).ValidSchedule s₀ reqs offStates ∧
+      p * (problem M k).scheduleCost s₀ reqs offStates + b < q * A.cost s₀ reqs :=
+  exists_ratio_violation_kh M hs₀ hz (by rcases k with _ | k <;> omega) le_rfl s₀ A
+    (by rw [Nat.sub_self, Nat.zero_add, Nat.mul_one]; exact hpq) b
 
 /-- **Manasse–McGeoch–Sleator lower bound.** From `k` distinct initial positions avoiding some
 further point, no deterministic online `k`-server strategy is `(c, b)`-competitive for `c < k`. -/
@@ -526,10 +655,8 @@ theorem not_isCompetitiveFrom_of_lt {s₀ : Fin k → α} (hs₀ : Function.Inje
     (hz : ∀ i, s₀ i ≠ z) (A : DetStrategy (problem M k)) {c : Nat} (hc : c < k) (b : Nat) :
     ¬ A.IsCompetitiveFrom s₀ c b := by
   intro h
-  obtain ⟨reqs, offStates, hv, hlt⟩ :=
-    exists_ratio_violation M hs₀ hz A (p := c) (q := 1) (by omega) b
-  have := h reqs offStates hv
-  omega
+  obtain ⟨reqs, off, hv, hlt⟩ := exists_ratio_violation M hs₀ hz A (p := c) (q := 1) (by omega) b
+  exact Nat.not_le_of_gt (by simpa only [one_mul] using hlt) (h reqs off hv)
 
 /-- On any metric with `k + 1` distinct points, no deterministic online `k`-server strategy is
 `(c, b)`-competitive for `c < k`. -/

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateReplyBounds
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerPoint
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerQuery
+import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.RawControllerNeed
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.FirstHalt
 
 /-!
@@ -31,27 +32,6 @@ namespace Turing.MultiTapePTM.BlockComputation.ConcreteSupplier
 open Cslib.TreeEval.Ary Cslib.TreeEval.Ary.Packed
 open QueryReplay
 
-private theorem need_call {p d r : ℕ} [Fact p.Prime]
-    (S : Cslib.TreeEval.Ary.State (ZMod p) d r) (stack : List (Iter.Frame (ZMod p) d))
-    (c : ZMod p) (target : Fin (d + 1)) :
-    RawController.need p d r (RawController.ofCfg ⟨S, stack, .call c target⟩) =
-      some (0, (Iter.path stack).map Fin.val, [], 0) := by
-  have hv := RawController.validBank_ofRegs (Fact.out : p.Prime).two_le S
-  simp only [RawController.need, RawController.ofCfg, hv, ↓reduceIte,
-    RawController.needCore, RawController.ofMode, RawController.path_ofFrame]
-
-private theorem need_ret {p d r : ℕ} [Fact p.Prime]
-    (S : Cslib.TreeEval.Ary.State (ZMod p) d r) (fr : Iter.Frame (ZMod p) d)
-    (stack : List (Iter.Frame (ZMod p) d))
-    (hu : fr.undo = false) (hc : ¬fr.child.val + 1 < d) :
-    RawController.need p d r (RawController.ofCfg ⟨S, fr :: stack, .ret⟩) =
-      some (1, (Iter.path stack).map Fin.val,
-        RawController.point d r fr.target.val (RawController.ofRegs S), 0) := by
-  have hv := RawController.validBank_ofRegs (Fact.out : p.Prime).two_le S
-  simp only [RawController.need, RawController.ofCfg, hv, ↓reduceIte,
-    RawController.needCore, RawController.ofMode, List.map_cons, RawController.ofFrame,
-    hu, hc, decide_false, Bool.false_or, Bool.false_eq_true, RawController.path_ofFrame]
-
 /-- One uniform allowance covers both immediate node replies and routed gate computations. -/
 @[expose] noncomputable def replySpace (k s : ℕ) (Q : Type)
     (N b σ q m alphabet limit p d r : ℕ) : ℕ :=
@@ -67,8 +47,8 @@ theorem exists_first_reply_correct {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
     (h : Fin (2 ^ m) ↪ ZMod p) (hh : ∀ a, h a = (a.val : ZMod p))
     (cfg : Iter.Cfg (ZMod p) (k * 3 + 1) r) (req : RawController.Need)
     (hneed : RawController.need p (k * 3 + 1) r (RawController.ofCfg cfg) = some req) :
-    let ctx : Context := (w.length, b, σ, q, m, 2 ^ m, (2 ^ m) ^ ((k * 3 + 1) * r))
-    let actual := start M e (ctx, (p, k * 3 + 1, r), req)
+    let ctx : Context := ⟨w.length, b, σ, q, m, 2 ^ m, (2 ^ m) ^ ((k * 3 + 1) * r)⟩
+    let actual := start M e ⟨ctx, ⟨p, k * 3 + 1, r⟩, req⟩
     ∃ U,
       (∀ t < U, (GateReply.machine M e).halted
         ((GateReply.machine M e).runFrom w actual t) = false) ∧
@@ -83,28 +63,21 @@ theorem exists_first_reply_correct {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
           ((2 ^ m) ^ ((k * 3 + 1) * r)) p (k * 3 + 1) r := by
   classical
   let limit := (2 ^ m) ^ ((k * 3 + 1) * r)
-  let ctx : Context := (w.length, b, σ, q, m, 2 ^ m, limit)
+  let ctx : Context := ⟨w.length, b, σ, q, m, 2 ^ m, limit⟩
   change ∃ U, _
   rcases cfg with ⟨S, stack, mode⟩
   cases mode with
   | call c target =>
-    rw [need_call] at hneed
+    rw [need_ofCfg_call] at hneed
     cases hneed
-    refine ⟨0, ?_, ?_, ?_, ?_⟩
-    · intro t ht
-      omega
-    · rfl
-    · change RawController.ReplyCorrect _ _ _ ⟨S, stack, .call c target⟩
-        (NodeReply.reply M e ((σ, q, (Iter.path stack).map Fin.val), (limit, m, r)))
-      exact NodeReply.reply_correct_call M e w b σ limit hcapacity hb _
+    refine ⟨0, fun t ht => by omega, rfl, ?_, fun t ht => ?_⟩
+    · exact NodeReply.reply_correct_call M e w b σ limit hcapacity hb _
         ⟨S, stack, .call c target⟩ c target rfl
-    · intro t ht
-      have htzero : t = 0 := by omega
-      subst t
+    · obtain rfl : t = 0 := by omega
       have hbound := node_reply_encoding_le M e limit b σ q
         ((Iter.path stack).map Fin.val) hcapacity hb hsp
       change (RawController.encReply (NodeReply.reply M e
-        ((σ, q, (Iter.path stack).map Fin.val), (limit, m, r)))).length + 1 ≤ _
+        ⟨⟨σ, q, (Iter.path stack).map Fin.val⟩, ⟨limit, m, r⟩⟩)).length + 1 ≤ _
       dsimp only [replySpace]
       omega
   | ret =>
@@ -115,7 +88,7 @@ theorem exists_first_reply_correct {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
         RawController.needCore] at hneed
     | cons fr stack =>
       by_cases hguard : fr.undo = false ∧ ¬fr.child.val + 1 < k * 3 + 1
-      · rw [need_ret S fr stack hguard.1 hguard.2] at hneed
+      · rw [need_ofCfg_ret S fr stack hguard.1 hguard.2] at hneed
         cases hneed
         rw [RawController.point_ofRegs]
         obtain ⟨T, values, hhalt, hans, hvalues, hsize⟩ :=
@@ -127,10 +100,10 @@ theorem exists_first_reply_correct {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
         refine ⟨U, hpre, hU, ?_, ?_⟩
         · change RawController.ReplyCorrect _ _ _ ⟨S, fr :: stack, .ret⟩
             (GateReply.answer ((GateReply.machine M e).runFrom w
-              (GateReply.initial M e ((σ, q, (Iter.path stack).map Fin.val),
-                ((⟨w.length, b, 0, 0, m, 0, r * m⟩, (p, 2 ^ m, (k * 3 + 1) * r),
+              (GateReply.initial M e ⟨⟨σ, q, (Iter.path stack).map Fin.val⟩,
+                ⟨⟨⟨w.length, b, 0, 0, m, 0, r * m⟩, ⟨p, 2 ^ m, (k * 3 + 1) * r⟩,
                   List.ofFn (fun a => p + (Cslib.BitString.blocksEquiv.symm
-                    (fun j => S (Cslib.TreeEval.Ary.reg fr.target j)) a).val), limit), r))) U))
+                    (fun j => S (Cslib.TreeEval.Ary.reg fr.target j)) a).val), limit⟩, r⟩⟩) U))
           rw [hstate]
           simp only [RawController.ReplyCorrect, hguard]
           rw [hans]
@@ -146,18 +119,7 @@ theorem exists_first_reply_correct {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
             (Cslib.BitString.blocksEquiv.symm
               (fun j => S (Cslib.TreeEval.Ary.reg fr.target j)))
             (Fact.out : p.Prime).pos
-          change (GateReply.encState ((GateReply.machine M e).runFrom w
-            (GateReply.initial M e ((σ, q, (Iter.path stack).map Fin.val),
-              ((⟨w.length, b, 0, 0, m, 0, r * m⟩, (p, 2 ^ m, (k * 3 + 1) * r),
-                List.ofFn (fun a => p + (Cslib.BitString.blocksEquiv.symm
-                  (fun j => S (Cslib.TreeEval.Ary.reg fr.target j)) a).val), limit), r))) t)).length
-              ≤ _
-          apply hlocal.trans
-          change GateReply.allowance k s Q
-            (gateArgs (ctx, (p, k * 3 + 1, r), (1, (Iter.path stack).map Fin.val,
-              List.ofFn (fun a => p + (Cslib.BitString.blocksEquiv.symm
-                (fun j => S (Cslib.TreeEval.Ary.reg fr.target j)) a).val), 0))) ≤ _
-          exact huniform.trans (by dsimp only [replySpace, limit]; omega)
+          exact hlocal.trans (huniform.trans (by dsimp only [replySpace, limit]; omega))
       · have hv := RawController.validBank_ofRegs (Fact.out : p.Prime).two_le S
         simp_all [RawController.need, RawController.ofCfg, RawController.ofMode,
           RawController.needCore, RawController.ofFrame]

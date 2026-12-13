@@ -44,6 +44,8 @@ prime-order group family, are in `CslibFrontier.Crypto.Computational.DiscreteLog
 
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.Params.pointOrZero`: the evaluation points with
   `0` added, indexed by `Option Party`.
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.combine`: Lagrange-at-zero linear combination of
+  module elements across a coalition `s : Finset Party`.
 
 ## Main results
 
@@ -55,6 +57,9 @@ prime-order group family, are in `CslibFrontier.Crypto.Computational.DiscreteLog
   of the shares, acting on a module.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.sum_lagrangeWeightAtZero_smul_share_smul`:
   linearity of the secret, acting on a module.
+* `Cslib.Crypto.Protocols.SecretSharing.Shamir.combine_update_add`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.combine_update_ne`: single-coordinate additive
+  shift and strict change under nonzero perturbation.
 
 ## References
 
@@ -75,14 +80,12 @@ theorem Polynomial.lagrangeWeightAtZero_eq_eval_basis {F ι : Type*} [Field F] [
     [DecidableEq ι] (x : ι → F) (i : ι) :
     Polynomial.lagrangeWeightAtZero x i = (Lagrange.basis univ x i).eval 0 := by
   -- `lagrangeWeightAtZero` is not exposed: read it off the reconstruction of a unit share vector.
-  have h := Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero x (Pi.single i 1)
-  rw [Fintype.sum_eq_single i (fun j hj => by simp [hj]), Pi.single_eq_same, one_mul] at h
+  have h := Polynomial.reconstruct_single x i 1
+  rw [one_mul] at h
+  have hbasis : Lagrange.interpolate univ x (Pi.single i (1 : F)) = Lagrange.basis univ x i := by
+    simp [Lagrange.interpolate_apply, Pi.single_apply, apply_ite, ite_mul]
   rw [← h, Polynomial.reconstruct, _root_.Polynomial.constantCoeff_apply,
-    _root_.Polynomial.coeff_zero_eq_eval_zero]
-  have : Lagrange.interpolate univ x (Pi.single i (1 : F)) = Lagrange.basis univ x i := by
-    rw [Lagrange.interpolate_apply, sum_eq_single i (fun j _ hj => by simp [hj]) (by simp)]
-    simp
-  rw [← this]
+    _root_.Polynomial.coeff_zero_eq_eval_zero, ← hbasis]
   congr!
 
 variable {F Party : Type*} [Field F] [Fintype Party]
@@ -132,10 +135,8 @@ theorem share_eq_eval_basis_mul_add_sum (params : Params F Party) (r : Randomnes
       r).trans_le ?_
     rw [card_insertNone]
     exact_mod_cast Nat.succ_le_succ hL
-  have h := Lagrange.eval_eq_sum_eval_basis_mul_eval
+  simpa [share, sum_insertNone] using Lagrange.eval_eq_sum_eval_basis_mul_eval
     (params.pointOrZero_injective.injOn (s := ↑(insertNone L))) hdeg (params.point i)
-  rw [sum_insertNone] at h
-  simpa [share] using h
 
 /-- **Linearity of the shares, acting on a module**: `share_eq_eval_basis_mul_add_sum` applied to
 an element `h` of a module over the field. This is the identity behind Corollary 22.2 of
@@ -164,8 +165,51 @@ theorem sum_lagrangeWeightAtZero_smul_share_smul {M : Type*} [AddCommMonoid M] [
       share params r a i • h = a • h := by
   have := reconstruct_share_eq_secret params r a hs
   rw [reconstruct, Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero] at this
-  conv_rhs => rw [← this]
-  rw [sum_smul]
-  exact sum_congr rfl fun i _ => by rw [mul_smul, smul_comm]
+  exact (sum_congr rfl fun i _ => by rw [smul_comm, ← mul_smul]).trans
+    (by rw [← sum_smul, this])
+
+/-- Combine module elements `partials : Party → M` over coalition `s : Finset Party` using
+Shamir's Lagrange interpolation weights at `0` (`Polynomial.lagrangeWeightAtZero`), written
+additively ("interpolation in the exponent"). -/
+@[expose] noncomputable def combine {M : Type*} [AddCommMonoid M] [Module F M]
+    (params : Params F Party) (s : Finset Party) (partials : Party → M) : M :=
+  ∑ i : s, Polynomial.lagrangeWeightAtZero (fun i : s => params.point i) i • partials i
+
+/-- Updating one coordinate `j ∈ s` in `partials` by `+ δ` shifts `combine params s partials` by
+`lagrangeWeightAtZero ... ⟨j, hj⟩ • δ`. -/
+theorem combine_update_add {M : Type*} [AddCommMonoid M] [Module F M]
+    (params : Params F Party) (s : Finset Party) (partials : Party → M) {j : Party}
+    (hj : j ∈ s) (δ : M) :
+    combine params s (Function.update partials j (partials j + δ)) =
+      combine params s partials +
+        Polynomial.lagrangeWeightAtZero (fun i : s => params.point i) ⟨j, hj⟩ • δ := by
+  have hupd (i : s) :
+      Polynomial.lagrangeWeightAtZero (fun k : s => params.point k) i •
+          Function.update partials j (partials j + δ) i.val =
+        Polynomial.lagrangeWeightAtZero (fun k : s => params.point k) i • partials i.val +
+          if i = ⟨j, hj⟩ then
+            Polynomial.lagrangeWeightAtZero (fun k : s => params.point k) ⟨j, hj⟩ • δ
+          else 0 := by
+    by_cases hii : i = ⟨j, hj⟩
+    · subst hii
+      simp [smul_add]
+    · simp [Function.update_of_ne (fun h => hii (Subtype.ext h)), hii]
+  simp only [combine, hupd, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+
+/-- Modifying any single coordinate `j ∈ s` of `partials` by `δ ≠ 0` over `[Field F] [Module F M]`
+strictly alters `combine params s partials`, because every Lagrange weight at `0` on `s` is
+nonzero. -/
+theorem combine_update_ne {M : Type*} [AddCommGroup M] [Module F M]
+    (params : Params F Party) (s : Finset Party) (partials : Party → M) {j : Party}
+    (hj : j ∈ s) {δ : M} (hδ : δ ≠ 0) :
+    combine params s (Function.update partials j (partials j + δ)) ≠
+      combine params s partials := by
+  rw [combine_update_add params s partials hj δ]
+  intro heq
+  have hnz : Polynomial.lagrangeWeightAtZero (fun i : s => params.point i) ⟨j, hj⟩ ≠ 0 :=
+    Polynomial.lagrangeWeightAtZero_ne_zero
+      (fun a b h => Subtype.ext (params.point_injective h))
+      (fun i => params.point_nonzero i.val) ⟨j, hj⟩
+  exact (smul_eq_zero.mp (add_eq_left.mp heq)).elim hnz hδ
 
 end Cslib.Crypto.Protocols.SecretSharing.Shamir

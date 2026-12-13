@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Composing multiplicative bounds on discrete distributions
@@ -16,8 +17,10 @@ public import CslibFrontier.Probability.PMF.Map
 
 * `Cslib.Probability.PMF.mul_map_apply_le`: deterministic maps preserve lower density bounds.
 * `Cslib.Probability.PMF.bind_apply_le_mul_of_le_mul`,
-  `Cslib.Probability.PMF.mul_bind_apply_le_of_mul_le`: density bounds multiply under sequential
-  sampling, including when the second distribution depends on the first result.
+  `Cslib.Probability.PMF.mul_bind_apply_le_of_mul_le`,
+  `Cslib.Probability.PMF.mul_bind_apply_le`: density bounds multiply under sequential sampling,
+  including when the second distribution depends on the first result or only one outcome is
+  compared.
 * `Cslib.Probability.PMF.bind_apply_le_mul_bind_apply_add_on_support`,
   `Cslib.Probability.PMF.bind_apply_le_mul_bind_apply_add`,
   `Cslib.Probability.PMF.bind_apply_le_mul_bind_apply_on_support`,
@@ -61,14 +64,7 @@ theorem bind_apply_le_mul_bind_apply_add_on_support (p : PMF α) {f g : α → P
     {b : β} (h : ∀ a ∈ p.support, f a b ≤ c * g a b + ε) :
     p.bind f b ≤ c * p.bind g b + ε := by
   simp only [PMF.bind_apply]
-  calc ∑' a, p a * f a b ≤ ∑' a, (c * (p a * g a b) + p a * ε) := tsum_le_tsum fun a => by
-        by_cases ha : a ∈ p.support
-        · calc p a * f a b ≤ p a * (c * g a b + ε) := mul_le_mul' le_rfl (h a ha)
-            _ = c * (p a * g a b) + p a * ε := by rw [mul_add, mul_left_comm]
-        · rw [PMF.mem_support_iff, not_not] at ha
-          simp [ha]
-    _ = c * ∑' a, p a * g a b + ε := by
-        rw [tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, p.tsum_coe, one_mul]
+  exact (tsum_mul_mono_support p h).trans_eq (tsum_mul_affine p (fun a => g a b) c ε)
 
 /-- A bound by `c` times another continuation plus a constant `ε`, at one outcome, survives the
 same initial draw: the constant is averaged against a probability distribution, so it is not
@@ -100,5 +96,14 @@ theorem mul_bind_apply_le_of_mul_le {p q : PMF α} {f g : α → PMF β} {c d : 
   calc
     c * d * (q a * g a b) = (c * q a) * (d * g a b) := by ac_rfl
     _ ≤ p a * f a b := mul_le_mul' (hp a) (hf a b)
+
+/-- A lower density factor `c` on every continuation at one outcome `b` survives the same initial
+draw `p`. Unlike `mul_bind_apply_le_of_mul_le`, the continuations are compared only at `b`. -/
+theorem mul_bind_apply_le (p : PMF α) {f g : α → PMF β} {c : ℝ≥0∞} {b : β}
+    (h : ∀ a, c * f a b ≤ g a b) : c * p.bind f b ≤ p.bind g b := by
+  rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
+  refine tsum_le_tsum fun a => ?_
+  rw [mul_left_comm]
+  exact mul_le_mul_of_nonneg_left (h a) zero_le
 
 end Cslib.Probability.PMF

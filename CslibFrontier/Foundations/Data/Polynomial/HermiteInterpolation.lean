@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Polynomial.Taylor
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.RingTheory.PowerSeries.Inverse
 public import Mathlib.RingTheory.PowerSeries.Trunc
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import Mathlib.RingTheory.Polynomial.Basic
 
@@ -27,10 +28,10 @@ whose nodes have unit differences:
 * uniqueness: a polynomial of degree less than `∑ i ∈ s, J i` divisible by every `(X - t i) ^ J i`
   is zero (`Polynomial.eq_zero_of_forall_X_sub_C_pow_dvd`);
 * the Chinese-remainder form: such a polynomial is `p = ∑ i ∈ s, E_i * r_i`, where the Hermite
-  basis polynomial `E_i = ∏_{j ≠ i} ((X - t j) / (t i - t j)) ^ J j` (`Polynomial.hermiteBasis`) is
-  `1` at `t i` and vanishes to order `J j` at the other nodes, and `r_i` is the truncation below
-  order `J i` of the local quotient `p / E_i` at `t i`
-  (`Polynomial.eq_sum_hermiteBasis_mul_of_dvd`). The local quotient is taken in the scaled
+  basis polynomial `E_i = ∏_{j ≠ i} ((X - t j) / (t i - t j)) ^ J j`
+  (`Cslib.ForMathlib.Polynomial.hermiteBasis`) is `1` at `t i` and vanishes to order `J j` at the
+  other nodes, and `r_i` is the truncation below order `J i` of the local quotient `p / E_i` at
+  `t i` (`Polynomial.eq_sum_hermiteBasis_mul_of_dvd`). The local quotient is taken in the scaled
   coordinate `T = t i + α z` for a unit `α` (`Polynomial.hermiteQuotient`), so `r_i` depends only on
   the first `J i` coefficients of `p (t i + α z)`
   (`Polynomial.eq_sum_hermiteBasis_mul_hermiteQuotient`,
@@ -40,10 +41,10 @@ For a uniform multiplicity `J` at `Q` nodes `t : Fin Q → R`, the order-`J` Tay
 family of coefficients `(Polynomial.taylor (t i) p).coeff j = [z ^ j] p (t i + z)`, for `i < Q`
 and `j < J` (`Polynomial.taylorJet`), and uniqueness specializes to
 `Polynomial.eq_zero_of_taylorJet_eq_zero`. For integer nodes, the integer confluent Vandermonde
-matrix `Polynomial.hermiteMatrix` maps the coefficient vector to the jet, it is nonsingular when the
-nodes are distinct, and Cramer's rule expresses each coefficient through two determinants
-(`Polynomial.det_hermiteMatrix_mul_coeff`). Over a `ℚ`-algebra this recovers every coefficient,
-and in particular the value at `0`, as a rational combination of the jet
+matrix `Cslib.ForMathlib.Polynomial.hermiteMatrix` maps the coefficient vector to the jet, it is
+nonsingular when the nodes are distinct, and Cramer's rule expresses each coefficient through two
+determinants (`Polynomial.det_hermiteMatrix_mul_coeff`). Over a `ℚ`-algebra this recovers every
+coefficient, and in particular the value at `0`, as a rational combination of the jet
 (`Polynomial.eval_zero_eq_of_taylorJet`).
 
 The coefficient of `X ^ u` is indexed by `c : Fin Q × Fin J` with `u = finProdFinEquiv c`, so the
@@ -60,10 +61,12 @@ is the case of multiplicity `1`.
 
 ## Main definitions
 
-* `Polynomial.hermiteBasis`: the Hermite basis polynomial `E_i` of node-varying multiplicities.
+* `Cslib.ForMathlib.Polynomial.hermiteBasis`: the Hermite basis polynomial `E_i` of node-varying
+  multiplicities.
 * `Polynomial.hermiteQuotient`: the truncated local quotient `(P / E_i (t i + α z)) mod z ^ J i`.
 * `Polynomial.taylorJet`: the order-`J` Taylor jet at `Q` nodes, as a linear map.
-* `Polynomial.hermiteMatrix`: the integer confluent Vandermonde matrix of integer nodes.
+* `Cslib.ForMathlib.Polynomial.hermiteMatrix`: the integer confluent Vandermonde matrix of integer
+  nodes.
 
 ## Main results
 
@@ -113,18 +116,16 @@ theorem X_sub_C_pow_dvd_iff_taylor_coeff {r : R} {n : ℕ} {p : R[X]} :
 /-- `(X - r) ^ n` divides `p` exactly when `z ^ n` divides `p (r + α z)`, for a unit `α`. -/
 theorem X_sub_C_pow_dvd_iff_X_pow_dvd_comp (α : Rˣ) {r : R} {n : ℕ} {p : R[X]} :
     (X - C r) ^ n ∣ p ↔ X ^ n ∣ p.comp (C r + C (α : R) * X) := by
-  have hσ : (C r + C (α : R) * X).comp (C (↑α⁻¹ : R) * (X - C r)) = X := by
-    simp only [add_comp, C_comp, mul_comp, X_comp]
-    rw [← mul_assoc, ← C_mul, Units.mul_inv, C_1, one_mul, add_sub_cancel]
-  have hτ : (X - C r).comp (C r + C (α : R) * X) = C (α : R) * X := by
-    simp only [sub_comp, X_comp, C_comp, add_sub_cancel_left]
   constructor
   · rintro ⟨q, rfl⟩
-    rw [mul_comp, pow_comp, hτ, mul_pow, mul_comm (C _ ^ n), mul_assoc]
+    rw [mul_comp, pow_comp, sub_comp, X_comp, C_comp, add_sub_cancel_left, mul_pow,
+      mul_comm (C _ ^ n), mul_assoc]
     exact dvd_mul_right _ _
   · rintro ⟨q, hq⟩
     have hp : p = (p.comp (C r + C (α : R) * X)).comp (C (↑α⁻¹ : R) * (X - C r)) := by
-      rw [comp_assoc, hσ, comp_X]
+      rw [comp_assoc]
+      simp only [add_comp, C_comp, mul_comp, X_comp, ← mul_assoc, ← C_mul, Units.mul_inv, C_1,
+        one_mul, add_sub_cancel, comp_X]
     rw [hp, hq, mul_comp, pow_comp, X_comp, mul_pow, mul_comm (C _ ^ n), mul_assoc]
     exact dvd_mul_right _ _
 
@@ -144,7 +145,15 @@ theorem eq_zero_of_forall_X_sub_C_pow_dvd (ht : (s : Set ι).Pairwise fun i j =>
   simpa only [(monic_X_sub_C _).natDegree_pow, natDegree_X_sub_C, mul_one] using
     (natDegree_lt_iff_degree_lt h0).mpr hp
 
-variable [DecidableEq ι]
+end Multiplicities
+
+end Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
+
+open _root_.Polynomial Finset
+
+variable {R : Type*} [CommRing R] {ι : Type*} [DecidableEq ι]
 
 /-- The *Hermite basis polynomial* of node `i`,
 `E_i = ∏_{j ∈ s, j ≠ i} ((X - t j) / (t i - t j)) ^ J j`, dividing by `Ring.inverse`. At nodes with
@@ -153,6 +162,18 @@ every other node `t k` (`X_sub_C_pow_dvd_hermiteBasis`). With every `J j = 1` it
 basis polynomial. -/
 noncomputable def hermiteBasis (s : Finset ι) (t : ι → R) (J : ι → ℕ) (i : ι) : R[X] :=
   ∏ j ∈ s.erase i, (C (Ring.inverse (t i - t j)) * (X - C (t j))) ^ J j
+
+end Cslib.ForMathlib.Polynomial
+
+namespace Polynomial
+
+open Finset Matrix Cslib.ForMathlib.Polynomial
+
+variable {R : Type*} [CommRing R] {Q J : ℕ}
+
+section Multiplicities
+
+variable {ι : Type*} {s : Finset ι} {t : ι → R} {J : ι → ℕ} [DecidableEq ι]
 
 theorem eval_hermiteBasis (s : Finset ι) (t : ι → R) (J : ι → ℕ) (i : ι) (x : R) :
     (hermiteBasis s t J i).eval x =
@@ -175,11 +196,8 @@ theorem X_sub_C_pow_dvd_hermiteBasis {i k : ι} (hk : k ∈ s) (hki : k ≠ i) :
   rw [mul_pow]
 
 theorem natDegree_hermiteBasis_le (s : Finset ι) (t : ι → R) (J : ι → ℕ) (i : ι) :
-    (hermiteBasis s t J i).natDegree ≤ ∑ j ∈ s.erase i, J j := by
-  refine (natDegree_prod_le _ _).trans (Finset.sum_le_sum fun j _ => natDegree_pow_le.trans ?_)
-  calc J j * (C (Ring.inverse (t i - t j)) * (X - C (t j))).natDegree ≤ J j * 1 :=
-        Nat.mul_le_mul_left _ ((natDegree_C_mul_le _ _).trans (natDegree_X_sub_C_le _))
-    _ = J j := mul_one _
+    (hermiteBasis s t J i).natDegree ≤ ∑ j ∈ s.erase i, J j :=
+  (natDegree_prod_le _ _).trans (Finset.sum_le_sum fun j _ => by nat_degree)
 
 /-- The Hermite basis commutes with ring homomorphisms, at nodes with unit differences. -/
 theorem map_hermiteBasis {S : Type*} [CommRing S] (f : R →+* S)
@@ -207,12 +225,10 @@ theorem eq_sum_hermiteBasis_mul_of_dvd (ht : (s : Set ι).Pairwise fun i j => Is
     by_cases hri : r i = 0
     · rw [hri, mul_zero, degree_zero]
       exact WithBot.bot_lt_coe _
-    refine degree_le_natDegree.trans_lt ?_
-    rw [← Finset.add_sum_erase s J hi, Nat.cast_lt]
-    have hri' := (natDegree_lt_iff_degree_lt hri).mpr (hr i hi)
-    have hE := natDegree_hermiteBasis_le s t J i
-    have hmul := natDegree_mul_le (p := hermiteBasis s t J i) (q := r i)
-    omega
+    rw [← Finset.add_sum_erase s J hi]
+    have := (natDegree_lt_iff_degree_lt hri).mpr (hr i hi)
+    have := natDegree_hermiteBasis_le s t J i
+    nat_degree
   · rw [← Finset.add_sum_erase s _ hk, ← sub_sub]
     exact dvd_sub (hdvd k hk) (Finset.dvd_sum fun i hi =>
       (X_sub_C_pow_dvd_hermiteBasis hk (Finset.ne_of_mem_erase hi).symm).mul_right _)
@@ -293,21 +309,15 @@ theorem eq_sum_hermiteBasis_mul_hermiteQuotient
     p = ∑ i ∈ s, hermiteBasis s t J i *
       (hermiteQuotient s t J α i (p.comp (C (t i) + C (α : R) * X))).comp
         (C (↑α⁻¹ : R) * (X - C (t i))) := by
-  have hτσ : ∀ r : R, (C (↑α⁻¹ : R) * (X - C r)).comp (C r + C (α : R) * X) = X := fun r => by
-    simp only [mul_comp, sub_comp, C_comp, X_comp, add_sub_cancel_left]
-    rw [← mul_assoc, ← C_mul, Units.inv_mul, C_1, one_mul]
   refine eq_sum_hermiteBasis_mul_of_dvd ht hp _ (fun i _ => ?_) fun i hi => ?_
   · set q := hermiteQuotient s t J α i (p.comp (C (t i) + C (α : R) * X))
     by_cases hq : q = 0
-    · rw [hq, zero_comp, degree_zero]
-      exact WithBot.bot_lt_coe _
-    refine (degree_le_natDegree.trans (Nat.cast_le.mpr natDegree_comp_le)).trans_lt ?_
-    have hlin : (C (↑α⁻¹ : R) * (X - C (t i))).natDegree ≤ 1 :=
-      (natDegree_C_mul_le _ _).trans (natDegree_X_sub_C_le _)
-    refine lt_of_le_of_lt (Nat.cast_le.mpr ((Nat.mul_le_mul_left _ hlin).trans (mul_one _).le)) ?_
-    exact Nat.cast_lt.mpr
-      ((natDegree_lt_iff_degree_lt hq).mpr (degree_hermiteQuotient_lt _ _ _ _ _ _))
-  · rw [X_sub_C_pow_dvd_iff_X_pow_dvd_comp α, sub_comp, mul_comp, comp_assoc, hτσ, comp_X]
+    · simp [hq]
+    have := (natDegree_lt_iff_degree_lt hq).mpr (degree_hermiteQuotient_lt _ _ _ _ _ _)
+    nat_degree
+  · rw [X_sub_C_pow_dvd_iff_X_pow_dvd_comp α, sub_comp, mul_comp, comp_assoc]
+    simp only [mul_comp, sub_comp, C_comp, X_comp, add_sub_cancel_left, ← mul_assoc, ← C_mul,
+      Units.inv_mul, C_1, one_mul, comp_X]
     exact X_pow_dvd_sub_mul_hermiteQuotient ht _ hi _
 
 /-- **Hermite reconstruction of a value (D.9).** Under the hypotheses of
@@ -355,6 +365,14 @@ theorem eq_of_taylorJet_eq {t : Fin Q → R} (ht : Pairwise fun i j => IsUnit (t
 
 /-! ### The Hermite matrix and reconstruction -/
 
+end Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
+
+open Matrix
+
+variable {Q J : ℕ}
+
 /-- The integer confluent Vandermonde (Hermite) matrix of the nodes `t`: the entry in row `(i, j)`
 and column `c` is `(u choose j) * t i ^ (u - j)` with `u = finProdFinEquiv c`, the coefficient of
 `z ^ j` in `(t i + z) ^ u`. -/
@@ -365,6 +383,14 @@ theorem hermiteMatrix_apply (t : Fin Q → ℤ) (r c : Fin Q × Fin J) :
     hermiteMatrix t J r c =
       ((finProdFinEquiv c : ℕ).choose r.2 : ℤ) * t r.1 ^ ((finProdFinEquiv c : ℕ) - r.2) :=
   rfl
+
+end Cslib.ForMathlib.Polynomial
+
+namespace Polynomial
+
+open Finset Matrix Cslib.ForMathlib.Polynomial
+
+variable {R : Type*} [CommRing R] {Q J : ℕ}
 
 /-- **The Hermite matrix maps coefficients to the jet.** For `p` of degree less than `Q * J`, the
 Hermite matrix applied to the vector of coefficients of `X ^ (finProdFinEquiv c)` is the order-`J`
@@ -384,9 +410,8 @@ theorem hermiteMatrix_mulVec (t : Fin Q → ℤ) {p : R[X]} (hp : p.degree < ↑
 theorem det_hermiteMatrix_ne_zero {t : Fin Q → ℤ} (ht : Function.Injective t) :
     (hermiteMatrix t J).det ≠ 0 := by
   intro h0
-  have h0' : ((hermiteMatrix t J).map (Int.cast : ℤ → ℚ)).det = 0 := by
-    rw [← Int.cast_det, h0, Int.cast_zero]
-  obtain ⟨v, hv, hV⟩ := exists_mulVec_eq_zero_iff.mpr h0'
+  obtain ⟨v, hv, hV⟩ := exists_mulVec_eq_zero_iff.mpr
+    (show ((hermiteMatrix t J).map (Int.cast : ℤ → ℚ)).det = 0 by rw [← Int.cast_det, h0]; rfl)
   -- the polynomial whose coefficient of `X ^ (finProdFinEquiv c)` is `v c`
   set p : ℚ[X] := ((degreeLTEquiv ℚ (Q * J)).symm (v ∘ finProdFinEquiv.symm) : ℚ[X])
   have hcoeff : (fun c => p.coeff (finProdFinEquiv c)) = v := _root_.funext fun c => by
@@ -394,14 +419,12 @@ theorem det_hermiteMatrix_ne_zero {t : Fin Q → ℤ} (ht : Function.Injective t
       (finProdFinEquiv c)
     rwa [Function.comp_apply, Equiv.symm_apply_apply] at this
   have hp : p.degree < ↑(Q * J) :=
-    mem_degreeLT.mp ((degreeLTEquiv ℚ (Q * J)).symm (v ∘ finProdFinEquiv.symm)).2
+    mem_degreeLT.mp ((degreeLTEquiv ℚ (Q * J)).symm (v ∘ finProdFinEquiv.symm)).property
   have hunit : Pairwise fun i j => IsUnit ((t i : ℚ) - t j) := fun i j hij =>
     isUnit_iff_ne_zero.mpr (sub_ne_zero.mpr (by exact_mod_cast ht.ne hij))
   have hjet := hermiteMatrix_mulVec t hp
   rw [hcoeff, hV] at hjet
-  refine hv ?_
-  rw [← hcoeff, eq_zero_of_taylorJet_eq_zero hunit hp hjet.symm]
-  rfl
+  exact hv (hcoeff ▸ by rw [eq_zero_of_taylorJet_eq_zero hunit hp hjet.symm]; rfl)
 
 /-- **Cramer's rule for confluent Hermite interpolation**, over any commutative ring: for `p` of
 degree less than `Q * J`, the determinant of the Hermite matrix times the coefficient of

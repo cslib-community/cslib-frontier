@@ -16,17 +16,12 @@ public import CslibFrontier.Computability.Complexity.AcceptCount
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Probability.BitString.AffineHash.Word
 public import CslibFrontier.Probability.ApproximateCounting.Relative
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
 import CslibFrontier.Computability.Probabilistic.AffineHash
-import CslibFrontier.Foundations.Data.BitString.Block
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
@@ -35,9 +30,10 @@ import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
 import CslibFrontier.Computability.Complexity.Classes.PH.SipserLautemann
 import CslibFrontier.Computability.Complexity.Reduction.Turing
-import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Probability.BitString.AffineHash
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Stockmeyer's approximate counting with an `NP` oracle
@@ -204,7 +200,7 @@ def hashQueryVerifier (x : HashQuery α × List Bool) : Bool :=
 
 /-- The hashed lower-bound verifier is polynomial-time. -/
 theorem computableInPolyTime_hashQueryVerifier :
-    ComputableInPolyTime R.hashQueryVerifier (encPair (encHashQuery α enc) encBits) encBool := by
+    ComputableInPolyTime R.hashQueryVerifier (encProd (encHashQuery α enc) encBits) encBool := by
   have hR := R.computableInPolyTime_verifier
   unfold hashQueryVerifier
   fun_prop
@@ -242,7 +238,7 @@ private theorem hashQueryVerifier_eq_true_iff (Q : HashQuery α) (e : List Bool)
     hashZero_eq_true_iff, witnessSet, mem_filter, mem_univ, true_and]
   refine and_congr ⟨fun h i => ?_, fun h i hi => ?_⟩ Iff.rfl
   · rw [← listRow_eq_ofFn]
-    exact h i i.2
+    exact h i i.isLt
   · rw [listRow_eq_ofFn (count := Q.copies) _ ⟨i, hi⟩]
     exact h ⟨i, hi⟩
 
@@ -284,7 +280,7 @@ def sieveVerifier (x : HashQuery α × List Bool) : Bool :=
 
 /-- The sieve verifier is polynomial-time. -/
 theorem computableInPolyTime_sieveVerifier :
-    ComputableInPolyTime R.sieveVerifier (encPair (encHashQuery α enc) encBits) encBool := by
+    ComputableInPolyTime R.sieveVerifier (encProd (encHashQuery α enc) encBits) encBool := by
   have hR := R.computableInPolyTime_verifier
   unfold sieveVerifier
   fun_prop
@@ -312,7 +308,7 @@ private theorem sieveVerifier_eq_true_iff (Q : HashQuery α) (e : List Bool) :
     List.nodup_ofFn]
   refine and_congr ⟨fun h i => ?_, fun h i hi => ?_⟩
     (Function.Injective.of_comp_iff List.ofFn_injective _)
-  · have := h i i.2
+  · have := h i i.isLt
     rwa [listRow_eq_ofFn (count := Q.copies), hashZero_eq_true_iff, ofList_ofFn] at this
   · rw [listRow_eq_ofFn (count := Q.copies) _ ⟨i, hi⟩, hashZero_eq_true_iff, ofList_ofFn]
     exact h ⟨i, hi⟩
@@ -343,7 +339,7 @@ theorem mem_sieveQuery_language_iff (Q : HashQuery α) :
       exact Nat.add_sub_cancel' (R.copies_mul_le Q)
     · refine (R.sieveVerifier_eq_true_iff Q _).2 ?_
       rw [ofList_ofFn_append, ← blocksEquiv_apply, Equiv.apply_symm_apply]
-      exact ⟨fun i => (F.equivFin.symm (Fin.castLE hcard i)).2, hx⟩
+      exact ⟨fun i => (F.equivFin.symm (Fin.castLE hcard i)).property, hx⟩
 
 end NPRelation
 
@@ -513,9 +509,9 @@ private theorem estimator_ofFn (a : α) (r : BitString (randomLength R q (enc a)
       intro i
       have hidx : i.val + trials R q (enc a).length * j <
           (tupleLength R q (enc a).length + 1) * trials R q (enc a).length :=
-        (finProdFinEquiv ((⟨j, hj⟩ : Fin (_ + 1)), i)).2
+        (finProdFinEquiv ((⟨j, hj⟩ : Fin (_ + 1)), i)).isLt
       have hdiv : (i.val + trials R q (enc a).length * j) / trials R q (enc a).length = j := by
-        rw [Nat.add_mul_div_left _ _ hT, Nat.div_eq_of_lt i.2, zero_add]
+        rw [Nat.add_mul_div_left _ _ hT, Nat.div_eq_of_lt i.isLt, zero_add]
       have hseed : List.ofFn (seeds R q (enc a).length r ⟨j, hj⟩ i) =
           listRow (seedLength R q (enc a).length) (i.val + trials R q (enc a).length * j)
             (List.ofFn r) := by
@@ -550,8 +546,7 @@ private theorem card_witnessSet_pow_le (a : α) :
   have : #(R.witnessSet a) ≤ 2 ^ R.certLength.eval (enc a).length := by
     simpa only [BitString.card] using card_le_univ (R.witnessSet a)
   calc #(R.witnessSet a) ^ copies q (enc a).length
-      ≤ (2 ^ R.certLength.eval (enc a).length) ^ copies q (enc a).length :=
-        Nat.pow_le_pow_left this _
+      ≤ (2 ^ R.certLength.eval (enc a).length) ^ copies q (enc a).length := by gcongr
     _ = 2 ^ tupleLength R q (enc a).length := by rw [← pow_mul, mul_comm]
 
 /-- **The estimator is accurate with high probability**: for a positive precision `q(n)`, the
@@ -593,109 +588,51 @@ private theorem eval_randomLengthPoly (n : ℕ) :
     (randomLengthPoly R q).eval n = randomLength R q n := by
   simp [randomLengthPoly]
 
-private theorem unary_of_eval {f : ℕ → ℕ} (P : Polynomial ℕ) (h : ∀ n, P.eval n = f n) :
-    ComputableInPolyTime f encUnary encUnary := by
-  rw [show f = P.eval from funext fun n => (h n).symm]
-  exact ComputableInPolyTime.unary_eval P
-
-private theorem unary_copies : ComputableInPolyTime (copies q) encUnary encUnary :=
-  unary_of_eval (Polynomial.C 7 * q) fun n => by simp
-
-private theorem unary_tupleLength :
-    ComputableInPolyTime (tupleLength R q) encUnary encUnary :=
-  unary_of_eval (Polynomial.C 7 * q * R.certLength) fun n => by simp
-
-private theorem unary_majority : ComputableInPolyTime (majority R q) encUnary encUnary :=
-  unary_of_eval (Polynomial.C 6 * (Polynomial.C 7 * q * R.certLength + 1 + (Polynomial.X + 2)))
-    fun n => by simp
-
-private theorem unary_trials : ComputableInPolyTime (trials R q) encUnary encUnary :=
-  unary_of_eval (Polynomial.C 2 * (Polynomial.C 6 *
-    (Polynomial.C 7 * q * R.certLength + 1 + (Polynomial.X + 2)))) fun n => by simp
-
-private theorem unary_seedLength : ComputableInPolyTime (seedLength R q) encUnary encUnary :=
-  unary_of_eval ((Polynomial.C 7 * q * R.certLength) * (Polynomial.C 7 * q * R.certLength) +
-    Polynomial.C 7 * q * R.certLength) fun n => by simp
+/-- The `k`-th root of `16` times Stockmeyer's estimate from polynomial-time levels `D` is
+computable in polynomial time. -/
+private theorem computableInPolyTime_nthRoot_estimate {β : Type} {encB : β ↪ List Bool}
+    {M k : β → ℕ} {D : β × ℕ → Bool} (hM : ComputableInPolyTime M encB encUnary)
+    (hk : ComputableInPolyTime k encB encUnary)
+    (hD : ComputableInPolyTime D (encProd encB encUnary) encBool) :
+    ComputableInPolyTime (fun b => Nat.nthRoot (k b)
+      (16 * Probability.ApproximateCounting.estimate (M b) fun j => D (b, j) = true))
+      encB encNat := by
+  have hfind := ComputableInPolyTime.findGreatest (predicate := fun b j => D (b, j) = true) hM
+    (hD.of_enc_eq fun _ => by simp only [Bool.decide_eq_true])
+  polytime [Probability.ApproximateCounting.estimate]
 
 /-- The estimate from the answers is computable in polynomial time. -/
 private theorem computableInPolyTime_estimateOf :
     ComputableInPolyTime (fun x : α × List Bool => estimateOf R q x.1 x.2)
-      (encPair enc encBits) encNat := by
-  have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encPair enc encBits) encUnary := by fun_prop
-  have hM : ComputableInPolyTime (fun x : α × List Bool => tupleLength R q (enc x.1).length)
-      (encPair enc encBits) encUnary := (unary_tupleLength R q).comp hn
-  have hk : ComputableInPolyTime (fun x : α × List Bool => copies q (enc x.1).length)
-      (encPair enc encBits) encUnary := (unary_copies q).comp hn
-  have hyes : ComputableInPolyTime
-      (fun p : (α × List Bool) × ℕ => levelYes R q p.1.1 p.1.2 p.2)
-      (encPair (encPair enc encBits) encUnary) encBool := by
-    have hn' : ComputableInPolyTime (fun p : (α × List Bool) × ℕ => (enc p.1.1).length)
-        (encPair (encPair enc encBits) encUnary) encUnary := hn.comp (.fst _ _)
-    have hmaj : ComputableInPolyTime
-        (fun p : (α × List Bool) × ℕ => majority R q (enc p.1.1).length)
-        (encPair (encPair enc encBits) encUnary) encUnary := (unary_majority R q).comp hn'
-    have htr : ComputableInPolyTime (fun p : (α × List Bool) × ℕ => trials R q (enc p.1.1).length)
-        (encPair (encPair enc encBits) encUnary) encUnary := (unary_trials R q).comp hn'
-    have hrow : ComputableInPolyTime (fun p : (α × List Bool) × ℕ =>
-        listRow (trials R q (enc p.1.1).length) p.2 p.1.2)
-        (encPair (encPair enc encBits) encUnary) encBits :=
-      ComputableInPolyTime.bitsRowWithInput htr (.snd _ _) ((ComputableInPolyTime.snd _ _).comp
-        (.fst _ _))
-    unfold levelYes
-    exact ComputableInPolyTime.unary_lt' hmaj
-      (ComputableInPolyTime.bitsCountWithInput hrow (.const true))
-  have hfind := ComputableInPolyTime.findGreatest
-    (predicate := fun x j => levelYes R q x.1 x.2 j = true) hM
-    (hyes.of_enc_eq fun _ => by simp only [Bool.decide_eq_true])
-  have hzero : ComputableInPolyTime (fun x : α × List Bool => levelYes R q x.1 x.2 0)
-      (encPair enc encBits) encBool :=
-    hyes.comp (ComputableInPolyTime.id'.prod (.const 0))
-  have hest : ComputableInPolyTime (fun x : α × List Bool =>
-      Probability.ApproximateCounting.estimate (tupleLength R q (enc x.1).length)
-        fun j => levelYes R q x.1 x.2 j = true) (encPair enc encBits) encNat := by
-    unfold Probability.ApproximateCounting.estimate
-    exact hzero.ite' (ComputableInPolyTime.binary_pow' (.const 2) hfind) (.const 0)
+      (encProd enc encBits) encNat := by
   unfold estimateOf
-  exact ComputableInPolyTime.binary_nthRoot' hk
-    (ComputableInPolyTime.binary_mul' (.const 16) hest)
+  exact computableInPolyTime_nthRoot_estimate
+    (D := fun p : (α × List Bool) × ℕ => levelYes R q p.1.1 p.1.2 p.2)
+    (by polytime [tupleLength, copies]) (by polytime [copies]) (by
+      unfold levelYes
+      exact ComputableInPolyTime.unary_lt' (by polytime [majority, tupleLength, copies])
+        (ComputableInPolyTime.bitsCountWithInput
+          (ComputableInPolyTime.bitsRowWithInput
+            (by polytime [trials, majority, tupleLength, copies]) (by polytime) (by polytime))
+          (.const true)))
 
 /-- The queries are computable in polynomial time. -/
 private theorem computableInPolyTime_query :
     ComputableInPolyTime (fun p : (α × List Bool) × ℕ => query R q p.1 p.2)
-      (encPair (encPair enc encBits) encUnary) (encHashQuery α enc) := by
-  have hn : ComputableInPolyTime (fun p : (α × List Bool) × ℕ => (enc p.1.1).length)
-      (encPair (encPair enc encBits) encUnary) encUnary := by fun_prop
-  have hk := (unary_copies q).comp hn
-  have htr := (unary_trials R q).comp hn
-  have hK := (unary_seedLength R q).comp hn
-  have hlevel : ComputableInPolyTime (fun p : (α × List Bool) × ℕ =>
-      p.2 / trials R q (enc p.1.1).length) (encPair (encPair enc encBits) encUnary) encUnary :=
-    ComputableInPolyTime.unary_div' (.snd _ _) htr
-  have hseed : ComputableInPolyTime (fun p : (α × List Bool) × ℕ =>
-      listRow (seedLength R q (enc p.1.1).length) p.2 p.1.2)
-      (encPair (encPair enc encBits) encUnary) encBits :=
-    ComputableInPolyTime.bitsRowWithInput hK (.snd _ _)
-      ((ComputableInPolyTime.snd _ _).comp (.fst _ _))
-  have hinst : ComputableInPolyTime (fun p : (α × List Bool) × ℕ => p.1.1)
-      (encPair (encPair enc encBits) encUnary) enc :=
-    (ComputableInPolyTime.fst _ _).comp (.fst _ _)
-  unfold query
-  exact encHashQuery_mk_polyTime α enc hinst hk hlevel hseed
+      (encProd (encProd enc encBits) encUnary) (encHashQuery α enc) :=
+  encHashQuery_mk_polyTime α enc (by polytime) (by polytime [copies])
+    (by polytime [trials, majority, tupleLength, copies])
+    (by polytime [seedLength, tupleLength, copies])
 
 private theorem computableInPolyTime_queryCount : ComputableInPolyTime (fun x : α × List Bool =>
     (tupleLength R q (enc x.1).length + 1) * trials R q (enc x.1).length)
-    (encPair enc encBits) encUnary := by
-  have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encPair enc encBits) encUnary := by fun_prop
-  exact (unary_of_eval ((Polynomial.C 7 * q * R.certLength + 1) * (Polynomial.C 2 *
-    (Polynomial.C 6 * (Polynomial.C 7 * q * R.certLength + 1 + (Polynomial.X + 2)))))
-      (f := fun n => (tupleLength R q n + 1) * trials R q n) fun n => by simp).comp hn
+    (encProd enc encBits) encUnary := by
+  polytime [tupleLength, trials, majority, copies]
 
 /-- **Stockmeyer's estimator is computable in polynomial time with a `SAT` oracle**: each query
 is reduced to `SAT` by the Cook–Levin theorem and asked as an encoded formula. -/
 theorem computableInPolyTimeWithOracle_estimator :
-    ComputableInPolyTimeWithOracle (encCNF '' SAT) (estimator R q) (encPair enc encBits)
+    ComputableInPolyTimeWithOracle (encCNF '' SAT) (estimator R q) (encProd enc encBits)
       encNat := by
   classical
   obtain ⟨g, hg, hgL⟩ := CookLevin.SAT_npHard (encHashQuery α enc) R.hashQuery.language
@@ -703,15 +640,12 @@ theorem computableInPolyTimeWithOracle_estimator :
   have hcount := computableInPolyTime_queryCount R q
   have hwords : ComputableInPolyTime (fun x : α × List Bool =>
       (List.range ((tupleLength R q (enc x.1).length + 1) * trials R q (enc x.1).length)).map
-        fun idx => encCNF (g (query R q x idx))) (encPair enc encBits) (encList encBits) :=
+        fun idx => encCNF (g (query R q x idx))) (encProd enc encBits) (encList encBits) :=
     ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hcount)
       (hg.encoding_comp.comp (computableInPolyTime_query R q))
   have hmem := (computableInPolyTimeWithOracle_map_mem (encCNF '' SAT)).preprocess hwords
-  have hpost : ComputableInPolyTime (fun p : (α × List Bool) × List Bool =>
-      estimateOf R q p.1.1 p.2) (encPair (encPair enc encBits) encBits) encNat :=
-    (computableInPolyTime_estimateOf R q).comp
-      (((ComputableInPolyTime.fst _ _).comp (.fst _ _)).prod (.snd _ _))
-  have h := hmem.map_with (g := fun x ans => estimateOf R q x.1 ans) hpost
+  have _ := computableInPolyTime_estimateOf R q
+  have h := hmem.map_with (g := fun x ans => estimateOf R q x.1 ans) (by polytime)
   convert h using 2 with x
   simp only [estimator, answers, List.map_map]
   congr 2
@@ -722,17 +656,15 @@ theorem computableInPolyTimeWithOracle_estimator :
 queries are then decided in polynomial time. -/
 theorem computableInPolyTime_estimator_of_NP_subset_P
     (h : ∀ {β : Type} (encB : β ↪ List Bool), NP encB ⊆ P encB) :
-    ComputableInPolyTime (estimator R q) (encPair enc encBits) encNat := by
+    ComputableInPolyTime (estimator R q) (encProd enc encBits) encNat := by
   classical
   obtain ⟨d, hd, hdL⟩ := h _ R.hashQuery.language_mem_NP
-  have hans : ComputableInPolyTime (fun x : α × List Bool =>
-      (List.range ((tupleLength R q (enc x.1).length + 1) * trials R q (enc x.1).length)).map
-        fun idx => d (query R q x idx)) (encPair enc encBits) encBits :=
-    ComputableInPolyTime.listToBits.comp (ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.range.comp (computableInPolyTime_queryCount R q))
-      (hd.comp (computableInPolyTime_query R q)))
-  refine ((computableInPolyTime_estimateOf R q).comp
-    ((ComputableInPolyTime.fst _ _).prod hans)).of_enc_eq
+  have := computableInPolyTime_query R q
+  have := computableInPolyTime_estimateOf R q
+  refine (show ComputableInPolyTime (fun x : α × List Bool =>
+      estimateOf R q x.1 ((List.range
+        ((tupleLength R q (enc x.1).length + 1) * trials R q (enc x.1).length)).map
+        fun idx => d (query R q x idx))) (encProd enc encBits) encNat by polytime).of_enc_eq
     fun x => ?_
   simp only [estimator, answers]
   congr 3
@@ -790,13 +722,9 @@ private noncomputable def trialSeedPoly : Polynomial ℕ :=
 
 private theorem le_eval_trialSeedPoly (a : α) (j : ℕ) :
     j * tupleLength R q (enc a).length + j ≤
-      (trialSeedPoly R q).eval (encPair enc encUnary (a, j)).length := by
-  have hn : (enc a).length ≤ (encPair enc encUnary (a, j)).length := by
-    simp only [length_encPair]
-    omega
-  have hj : j ≤ (encPair enc encUnary (a, j)).length := by
-    simp only [length_encPair, encUnary_apply, List.length_replicate]
-    omega
+      (trialSeedPoly R q).eval (encProd enc encUnary (a, j)).length := by
+  have hn : (enc a).length ≤ (encProd enc encUnary (a, j)).length := by enc_len
+  have hj : j ≤ (encProd enc encUnary (a, j)).length := by enc_len
   have hM := Polynomial.eval_mono (Polynomial.C 7 * q * R.certLength) hn
   simp only [Polynomial.eval_mul, Polynomial.eval_C] at hM
   simp only [trialSeedPoly, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X,
@@ -815,25 +743,21 @@ private noncomputable def levelTrial (x : (α × ℕ) × List Bool) : Bool :=
 private def levelLanguage : Set (α × ℕ) :=
   {x | Alternation true ([SipserLautemann.witnessPoly (trialSeedPoly R q),
       SipserLautemann.seedPoly (trialSeedPoly R q)].map
-        fun p => p.eval (encPair enc encUnary x).length)
-    fun w => SipserLautemann.verifier (encPair enc encUnary) (trialSeedPoly R q)
+        fun p => p.eval (encProd enc encUnary x).length)
+    fun w => SipserLautemann.verifier (encProd enc encUnary) (trialSeedPoly R q)
       (levelTrial R q) (x, w) = true}
 
 /-- **Under `NP ⊆ P` the levels are decided in polynomial time**: the trials are then decided in
 polynomial time, so the level language is in `Σ₂`, which collapses to `P`. -/
 private theorem levelLanguage_mem_P
     (h : ∀ {β : Type} (encB : β ↪ List Bool), NP encB ⊆ P encB) :
-    levelLanguage R q ∈ P (encPair enc encUnary) := by
+    levelLanguage R q ∈ P (encProd enc encUnary) := by
   classical
   obtain ⟨d, hd, hdL⟩ := h _ R.hashQuery.language_mem_NP
-  have hn : ComputableInPolyTime (fun x : (α × ℕ) × List Bool => (enc x.1.1).length)
-      (encPair (encPair enc encUnary) encBits) encUnary := by fun_prop
   have hQ : ComputableInPolyTime (fun x : (α × ℕ) × List Bool =>
       (⟨x.1.1, copies q (enc x.1.1).length, x.1.2, x.2⟩ : HashQuery α))
-      (encPair (encPair enc encUnary) encBits) (encHashQuery α enc) :=
-    encHashQuery_mk_polyTime α enc ((ComputableInPolyTime.fst _ _).comp (.fst _ _))
-      ((unary_copies q).comp hn) ((ComputableInPolyTime.snd _ _).comp (.fst _ _)) (.snd _ _)
-  have hV : ComputableInPolyTime (levelTrial R q) (encPair (encPair enc encUnary) encBits)
+      (encProd (encProd enc encUnary) encBits) (encHashQuery α enc) := by polytime
+  have hV : ComputableInPolyTime (levelTrial R q) (encProd (encProd enc encUnary) encBits)
       encBool :=
     (hd.comp hQ).of_enc_eq fun x => by
       simp only [levelTrial, Function.comp_apply, hdL, Bool.decide_eq_true]
@@ -854,17 +778,17 @@ private theorem answersCorrect_levelLanguage (a : α) :
       simp only [levelTrial, decide_eq_true_eq, R.mem_hashQuery_language_iff]
       rfl
   have hh : ∀ j, Probability.IsPairwiseIndependentHash fun
-      (s : BitString ((trialSeedPoly R q).eval (encPair enc encUnary (a, j)).length))
+      (s : BitString ((trialSeedPoly R q).eval (encProd enc encUnary (a, j)).length))
       (x : Fin (copies q (enc a).length) → BitString (R.certLength.eval (enc a).length)) =>
       levelHash (tupleLength R q (enc a).length) _ j s (blocksEquiv.symm x) := fun j =>
     (isPairwiseIndependentHash_levelHash (le_eval_trialSeedPoly R q a j)).comp
       blocksEquiv.symm.injective
   have hsplit : ∀ j,
-      #{s : BitString ((trialSeedPoly R q).eval (encPair enc encUnary (a, j)).length) |
+      #{s : BitString ((trialSeedPoly R q).eval (encProd enc encUnary (a, j)).length) |
         levelTrial R q ((a, j), List.ofFn s) = true} +
-      #{s : BitString ((trialSeedPoly R q).eval (encPair enc encUnary (a, j)).length) |
+      #{s : BitString ((trialSeedPoly R q).eval (encProd enc encUnary (a, j)).length) |
         levelTrial R q ((a, j), List.ofFn s) = false} =
-      2 ^ (trialSeedPoly R q).eval (encPair enc encUnary (a, j)).length := fun j => by
+      2 ^ (trialSeedPoly R q).eval (encProd enc encUnary (a, j)).length := fun j => by
     rw [← BitString.card, ← card_univ, ← card_filter_add_card_filter_not
       (s := univ) fun s => levelTrial R q ((a, j), List.ofFn s) = true]
     simp only [Bool.not_eq_true]
@@ -874,9 +798,9 @@ private theorem answersCorrect_levelLanguage (a : α) :
     have hb := (hh j).four_mul_card_filter_notMem_image_le (S := S)
       (by rwa [BitString.card]) 0
     rw [BitString.card] at hb
-    have he : #{s : BitString ((trialSeedPoly R q).eval (encPair enc encUnary (a, j)).length) |
+    have he : #{s : BitString ((trialSeedPoly R q).eval (encProd enc encUnary (a, j)).length) |
         levelTrial R q ((a, j), List.ofFn s) = false} =
-        #{s : BitString ((trialSeedPoly R q).eval (encPair enc encUnary (a, j)).length) |
+        #{s : BitString ((trialSeedPoly R q).eval (encProd enc encUnary (a, j)).length) |
           0 ∉ S.image fun x =>
             levelHash (tupleLength R q (enc a).length) _ j s (blocksEquiv.symm x)} :=
       congrArg Finset.card (filter_congr fun s _ => by rw [← Bool.not_eq_true, htrial])
@@ -888,9 +812,9 @@ private theorem answersCorrect_levelLanguage (a : α) :
     refine SipserLautemann.not_alternation_verifier_of_rejects ?_
     have hb := (hh j).four_mul_card_filter_mem_image_le (S := S) (by rwa [BitString.card]) 0
     rw [BitString.card] at hb
-    have he : #{s : BitString ((trialSeedPoly R q).eval (encPair enc encUnary (a, j)).length) |
+    have he : #{s : BitString ((trialSeedPoly R q).eval (encProd enc encUnary (a, j)).length) |
         levelTrial R q ((a, j), List.ofFn s) = true} =
-        #{s : BitString ((trialSeedPoly R q).eval (encPair enc encUnary (a, j)).length) |
+        #{s : BitString ((trialSeedPoly R q).eval (encProd enc encUnary (a, j)).length) |
           0 ∈ S.image fun x =>
             levelHash (tupleLength R q (enc a).length) _ j s (blocksEquiv.symm x)} :=
       congrArg Finset.card (filter_congr fun s _ => htrial j s)
@@ -904,9 +828,9 @@ private theorem answersCorrect_levelLanguage (a : α) :
   · -- level `0`: every hash value is `0`, so every trial accepts
     refine SipserLautemann.alternation_verifier_of_accepts ?_
     obtain ⟨x, hx⟩ : S.Nonempty := card_pos.1 (hS ▸ hc)
-    have hall : #{s : BitString ((trialSeedPoly R q).eval (encPair enc encUnary (a, 0)).length) |
+    have hall : #{s : BitString ((trialSeedPoly R q).eval (encProd enc encUnary (a, 0)).length) |
         levelTrial R q ((a, 0), List.ofFn s) = true} =
-        2 ^ (trialSeedPoly R q).eval (encPair enc encUnary (a, 0)).length := by
+        2 ^ (trialSeedPoly R q).eval (encProd enc encUnary (a, 0)).length := by
       rw [← BitString.card, ← card_univ]
       exact congrArg Finset.card (filter_true_of_mem fun s _ =>
         (htrial 0 s).2 (mem_image.2 ⟨x, hx, Subsingleton.elim _ _⟩))
@@ -953,7 +877,7 @@ oracle is the set of encoded satisfiable formulas, and the estimate is a natural
 theorem exists_approxCount_SAT {f : α → ℕ} (hf : f ∈ SharpP enc) (q : Polynomial ℕ)
     (hq : ∀ n, q.eval n ≠ 0) :
     ∃ (ℓ : Polynomial ℕ) (E : α × List Bool → ℕ),
-      ComputableInPolyTimeWithOracle (encCNF '' SAT) E (encPair enc encBits) encNat ∧
+      ComputableInPolyTimeWithOracle (encCNF '' SAT) E (encProd enc encBits) encNat ∧
       ∀ a, dens {r : BitString (ℓ.eval (enc a).length) |
         (f a : ℚ) / q.eval (enc a).length < |(E (a, List.ofFn r) : ℚ) - f a|} ≤
         (2 ^ (enc a).length)⁻¹ := by
@@ -1005,7 +929,7 @@ theorem exists_approx_of_NP_subset_P
     (h : ∀ {β : Type} (encB : β ↪ List Bool), NP encB ⊆ P encB) {f : α → ℕ}
     (hf : f ∈ SharpP enc) {ε : ℚ} (hε : 0 < ε) :
     ∃ (ℓ : Polynomial ℕ) (A : α × List Bool → ℕ),
-      ComputableInPolyTime A (encPair enc encBits) encNat ∧
+      ComputableInPolyTime A (encProd enc encBits) encNat ∧
       ∀ a, 2 / 3 ≤ dens {r : BitString (ℓ.eval (enc a).length) |
         (1 - ε) * f a ≤ A (a, List.ofFn r) ∧ (1 - ε) * A (a, List.ofFn r) ≤ f a} := by
   obtain ⟨p, V, hV, hfV⟩ := hf
@@ -1048,18 +972,7 @@ theorem exists_deterministic_approxCount_of_NP_subset_P
   refine ⟨fun a => Nat.nthRoot (copies q (enc a).length)
     (16 * Probability.ApproximateCounting.estimate (tupleLength R q (enc a).length)
       fun j => D (a, j) = true), ?_, fun a => ?_⟩
-  · have hn : ComputableInPolyTime (fun a : α => (enc a).length) enc encUnary := by fun_prop
-    have hfind := ComputableInPolyTime.findGreatest (predicate := fun a j => D (a, j) = true)
-      ((unary_tupleLength R q).comp hn) (hD.of_enc_eq fun _ => by simp only [Bool.decide_eq_true])
-    have hzero : ComputableInPolyTime (fun a : α => D (a, 0)) enc encBool :=
-      hD.comp (ComputableInPolyTime.id'.prod (.const 0))
-    have hest : ComputableInPolyTime (fun a : α =>
-        Probability.ApproximateCounting.estimate (tupleLength R q (enc a).length)
-          fun j => D (a, j) = true) enc encNat := by
-      unfold Probability.ApproximateCounting.estimate
-      exact hzero.ite' (ComputableInPolyTime.binary_pow' (.const 2) hfind) (.const 0)
-    exact ComputableInPolyTime.binary_nthRoot' ((unary_copies q).comp hn)
-      (ComputableInPolyTime.binary_mul' (.const 16) hest)
+  · exact computableInPolyTime_nthRoot_estimate (by polytime) (by polytime) hD
   · rw [hfV a, ← R.card_witnessSet a]
     exact le_and_mul_le_nthRoot_estimate R q a (hq _) fun j => (hDL (a, j)).symm
 
@@ -1103,7 +1016,7 @@ into `#P` by `searchCount_mem_SharpP` and approximated by `SharpP.exists_approxC
 theorem exists_approxCount_SAT {R : α → List Bool → Prop} (hR : R ∈ FNP enc)
     (q : Polynomial ℕ) (hq : ∀ n, q.eval n ≠ 0) :
     ∃ (ℓ : Polynomial ℕ) (E : α × List Bool → ℕ),
-      ComputableInPolyTimeWithOracle (encCNF '' SAT) E (encPair enc encBits) encNat ∧
+      ComputableInPolyTimeWithOracle (encCNF '' SAT) E (encProd enc encBits) encNat ∧
       ∀ a, dens {r : BitString (ℓ.eval (enc a).length) |
         (searchCount R a : ℚ) / q.eval (enc a).length <
           |(E (a, List.ofFn r) : ℚ) - searchCount R a|} ≤ (2 ^ (enc a).length)⁻¹ :=
@@ -1127,7 +1040,7 @@ theorem FNP.exists_approxCount_of_npHard {enc : α ↪ List Bool} {R : α → Li
     (hR : R ∈ FNP enc) (hS : NPHard enc (searchDomain R)) (q : Polynomial ℕ)
     (hq : ∀ n, q.eval n ≠ 0) :
     ∃ (ℓ : Polynomial ℕ) (E : α × List Bool → ℕ),
-      ComputableInPolyTimeWithOracle (enc '' searchDomain R) E (encPair enc encBits) encNat ∧
+      ComputableInPolyTimeWithOracle (enc '' searchDomain R) E (encProd enc encBits) encNat ∧
       ∀ a, dens {r : BitString (ℓ.eval (enc a).length) |
         (searchCount R a : ℚ) / q.eval (enc a).length <
           |(E (a, List.ofFn r) : ℚ) - searchCount R a|} ≤ (2 ^ (enc a).length)⁻¹ := by

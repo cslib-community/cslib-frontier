@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Hybrids
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
-import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Challenge
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Correctness
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Lazy
@@ -19,7 +18,8 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Represented
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # ROM IND-CCA security of `FO^⊥`
@@ -213,18 +213,12 @@ omit [DecidableEq M] in
 theorem eagerBotHandler_eq_romEagerHandler (S : Scheme PK SK M R CT K) (G : M → R)
     (H : Bool × M × CT → K) (pk : PK) (sk : SK) (cStar : CT) :
     S.eagerBotHandler G H pk sk cStar = romEagerHandler G H (S.botDecaps pk sk) cStar := by
-  have hd (c : CT) : PMF.pure (S.decapsBot G (fun mc => H (false, mc)) pk sk c) =
-      OracleComp.interpret
-        (OracleComp.sumHandler (fun m => PMF.pure (G m)) (fun x => PMF.pure (H x)))
-        (S.botDecaps pk sk c) := by
-    simp only [botDecaps, interpret_decapsBotM, OracleComp.interpret_query]
-    change _ = S.decapsBotM (m := PMF) (pure ∘ G) (pure ∘ fun mc => H (false, mc)) pk sk c
-    rw [decapsBotM_pure]
-    rfl
   funext q
   refine Eq.trans ?_ (dispatch_eq_interpret_romProgram _ _ cStar q)
-  simp only [eagerBotHandler, hd]
-  rfl
+  simp only [eagerBotHandler, botDecaps, interpret_decapsBotM, OracleComp.interpret_query,
+    OracleComp.sumHandler, Function.comp_def]
+  exact congrArg (ROQuery.dispatch _ _ · cStar q)
+    (funext fun c => (S.decapsBotM_pure (m := PMF) G (fun mc => H (false, mc)) pk sk c).symm)
 
 /-- `roIndCcaBotGame` is the ROM IND-CCA experiment of `FO^⊥`. -/
 @[simp] theorem romIndCcaExperiment_bot (S : Scheme PK SK M R CT K)
@@ -295,20 +289,16 @@ private theorem eagerBotHandler_coupledH (S : Scheme PK SK M R CT K) (G : M → 
     S.eagerBotHandler G (S.coupledH G Hq Hraw pk sk) pk sk cStar q =
       S.eagerCoupledBotHandler G Hq Hraw pk sk cStar q := by
   cases q with
-  | G m => rfl
-  | H x => rfl
+  | G _ | H _ => rfl
   | decaps c =>
     simp only [eagerBotHandler, eagerCoupledBotHandler, decapsBot_eq, ROQuery.dispatch]
     by_cases hc : c = cStar
     · simp [hc]
-    · simp only [hc, ↓reduceIte]
-      cases hd : decT S.pke G pk sk c with
-      | none => rfl
+    · cases hd : decT S.pke G pk sk c with
+      | none => simp [hc]
       | some m' =>
-        have henc := encT_of_decT_eq_some hd
-        have hdec := dec_of_decT_eq_some hd
-        simp only [encT] at henc
-        simp [coupledH, henc, hdec]
+        have henc : S.pke.encDet pk m' (G m') = c := encT_of_decT_eq_some hd
+        simp [hc, coupledH, henc, dec_of_decT_eq_some hd]
 
 /-- **Re-indexing the random oracle `H` of `FO^⊥`**: `eagerCoupledBotGame` and
 `eagerIndCcaBotGame` have the exact same output distribution. -/
@@ -320,15 +310,8 @@ theorem eagerCoupledBotGame_eq_eagerIndCcaBotGame [Fintype M] [Finite R] [Fintyp
     PMF.pure_bind]
   congr 1 with ⟨pk, sk⟩ : 1
   congr 1 with G : 1
-  symm
-  rw [S.bind_keyTable_coupledH G pk sk]
-  congr 1 with Hq : 1
-  congr 1 with Hraw : 1
-  congr 1 with mStar : 1
-  congr 1 with kRand : 1
-  congr 1
-  funext q
-  exact S.eagerBotHandler_coupledH G Hq Hraw pk sk _ q
+  rw [eq_comm, S.bind_keyTable_coupledH G pk sk]
+  simp only [fun Hq Hraw cStar => funext (S.eagerBotHandler_coupledH G Hq Hraw pk sk cStar)]
 
 /-- Decapsulation filter of `cachedCoupledBotGame`: decrypts `c` under `sk` to `m'` and accepts
 only when `m'` is already cached in `gCache` with a coin `r'` satisfying `Enc(pk, m'; r') = c`. -/
@@ -373,14 +356,12 @@ private theorem closeTo_coupledCache_cachedCoupledBotHandler (S : Scheme PK SK M
     S.eval_coupledLazyOracle_map_coupledCache]
   simp only [interpret_coupledProgram]
   cases q with
-  | G m => exact (CloseTo.refl _).mono zero_le
-  | H x => exact (CloseTo.refl _).mono zero_le
+  | G _ | H _ => exact (CloseTo.refl _).mono zero_le
   | decaps c =>
     simp only [ROQuery.dCost, Nat.cast_one, one_mul]
     dsimp only [eagerCoupledBotHandler, ROQuery.dispatch]
     by_cases hc : c = cStar
-    · simp only [hc, ↓reduceIte]
-      exact (CloseTo.refl _).mono zero_le
+    · simpa only [hc, ↓reduceIte] using (CloseTo.refl _).mono zero_le
     simp only [hc, ↓reduceIte, cachedCoupledBotCheck, decT_eq]
     cases hdec : S.pke.dec sk c with
     | none => exact (CloseTo.refl _).mono zero_le
@@ -406,14 +387,9 @@ private theorem closeTo_coupledCache_cachedCoupledBotHandler (S : Scheme PK SK M
             rw [RandomOracle.complete, PMF.pi_map_eval]
             simp only [SimState.coupledCache, RandomOracle.Cache.sum_inl, RandomOracle.ofList,
               hlook, Option.elim_none]
-          have hmeas : (RandomOracle.complete S.coupledDistribution st.coupledCache).toOuterMeasure
-              {T | S.pke.encDet pk m' (T (.inl (.inl m'))) = c} =
-              (ProbComp.eval S.pke.sampleCoins).toOuterMeasure {r | S.pke.encDet pk m' r = c} := by
-            rw [← hmap, PMF.toOuterMeasure_map_apply]
-            rfl
-          rw [hmeas]
-          exact (ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _)
-            (by positivity)).mpr (hγ pk sk hpk m' c)
+          refine le_of_eq_of_le ?_ ((ENNReal.le_ofReal_iff_toReal_le
+            (PMF.toOuterMeasure_ne_top _ _) (by positivity)).mpr (hγ pk sk hpk m' c))
+          rw [← hmap, PMF.toOuterMeasure_map_apply]; rfl
 
 /-- Running a decapsulation-bounded program under the handler of `cachedCoupledBotGame` is within
 `d · 2^{-γ}` of completing the three caches into tables `G`, `Hraw` and `Hq` and running it under
@@ -435,7 +411,9 @@ private theorem closeTo_run_cachedCoupledBotHandler_eager (S : Scheme PK SK M R 
               (RandomOracle.ofList st.hqCache)).bind fun Hq =>
             OracleComp.interpret (S.eagerCoupledBotHandler G Hq Hraw pk sk cStar) prog)
       (d * ENNReal.ofReal ((2 : ℝ) ^ (-γ))) := by
-  have h := OracleComp.closeTo_run_interpret_simulation_readOnly ROQuery.dCost
+  rw [OracleComp.map_run_interpret ProbComp.isMonadHom_eval, ← RandomOracle.bind_complete_sum,
+    ← RandomOracle.bind_complete_sum]
+  exact OracleComp.closeTo_run_interpret_simulation_readOnly ROQuery.dCost
     (fun q s => ProbComp.eval
       (S.coupledFilterHandler (cachedCoupledBotCheck S.pke pk sk) pk sk cStar q s))
     (fun (T : (q : (M ⊕ (Bool × M × CT)) ⊕ CT) → CoupledSpec M R CT K q) =>
@@ -444,9 +422,6 @@ private theorem closeTo_run_cachedCoupledBotHandler_eager (S : Scheme PK SK M R 
     (fun st => RandomOracle.complete S.coupledDistribution st.coupledCache)
     (ENNReal.ofReal ((2 : ℝ) ^ (-γ)))
     (S.closeTo_coupledCache_cachedCoupledBotHandler hγ hpk cStar) prog hd st
-  rw [OracleComp.map_run_interpret ProbComp.isMonadHom_eval, ← RandomOracle.bind_complete_sum,
-    ← RandomOracle.bind_complete_sum]
-  exact h
 
 /-- **Lazy and `γ`-spreadness CVO hop for `FO^⊥`** ([HofheinzHoevelmannsKiltz2017], §3.1):
 replacing `eagerCoupledBotGame` (where decapsulation evaluates `decT` on the full table `G`) by
@@ -457,99 +432,16 @@ theorem closeTo_cachedCoupledBotGame_eagerCoupledBotGame
     (hq : ROFullQueryBounds A qG qH qD) {γ : ℝ} (hγ : S.pke.GammaSpread γ) (b : Bool) :
     CloseTo (ProbComp.eval (S.cachedCoupledBotGame A b)) (S.eagerCoupledBotGame A b)
       (qD * ENNReal.ofReal ((2 : ℝ) ^ (-γ))) := by
-  set ε := (qD : ℝ≥0∞) * ENNReal.ofReal ((2 : ℝ) ^ (-γ))
-  have hconst {α : Type} (μ : PMF α) : ∑' a, μ a * ε = ε := by
-    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  have hL : ProbComp.eval (S.cachedCoupledBotGame A b) =
-      (ProbComp.eval S.pke.keyGen).bind fun keys =>
-      (ProbComp.eval S.sampleMsg).bind fun mStar =>
-      (ProbComp.eval S.pke.sampleCoins).bind fun rStar =>
-      (ProbComp.eval S.sampleKey).bind fun kRand =>
-        let cStar := S.pke.encDet keys.1 mStar rStar
-        (ProbComp.eval ((OracleComp.interpret
-          (S.coupledFilterHandler (cachedCoupledBotCheck S.pke keys.1 keys.2) keys.1 keys.2 cStar)
-          (OracleComp.query (spec := ROResp (M := M) (CT := CT) R K)
-            (ROQuery.H (false, mStar, cStar)) >>= fun k =>
-              A ⟨keys.1, cStar, if b then kRand else k⟩)).run
-          { gCache := [(mStar, rStar)] })).map Prod.fst := by
-    dsimp only [cachedCoupledBotGame, coupledFilterGame]
-    simp only [pmf_norm]
-    congr 1 with ⟨pk, sk⟩ : 1
-    congr 1 with mStar : 1
-    congr 1 with rStar : 1
-    set cStar := S.pke.encDet pk mStar rStar
-    have hP (kRand : K) :
-        (ProbComp.eval ((OracleComp.interpret
-          (S.coupledFilterHandler (cachedCoupledBotCheck S.pke pk sk) pk sk cStar)
-          (OracleComp.query (spec := ROResp (M := M) (CT := CT) R K)
-            (ROQuery.H (false, mStar, cStar)) >>= fun k =>
-              A ⟨pk, cStar, if b then kRand else k⟩)).run
-          { gCache := [(mStar, rStar)] })).map Prod.fst =
-        (ProbComp.eval ((S.coupledHashH pk sk (false, mStar, cStar)).run
-          { gCache := [(mStar, rStar)] })).bind (fun z =>
-          (ProbComp.eval ((OracleComp.interpret
-            (S.coupledFilterHandler (cachedCoupledBotCheck S.pke pk sk) pk sk cStar)
-            (A ⟨pk, cStar, if b then kRand else z.1⟩)).run z.2)).bind fun a => PMF.pure a.1) := by
-      rw [OracleComp.run_interpret_bind, OracleComp.run_interpret_query]
-      simp only [pmf_norm]
-      rfl
-    rw [PMF.bind_comm]
-    simp only [← hP]
-  have hR : S.eagerCoupledBotGame A b =
-      (ProbComp.eval S.pke.keyGen).bind fun keys =>
-      (ProbComp.eval S.sampleMsg).bind fun mStar =>
-      (ProbComp.eval S.pke.sampleCoins).bind fun rStar =>
-      (ProbComp.eval S.sampleKey).bind fun kRand =>
-        let cStar := S.pke.encDet keys.1 mStar rStar
-        (RandomOracle.complete (fun _ => ProbComp.eval S.pke.sampleCoins)
-            (RandomOracle.ofList [(mStar, rStar)])).bind fun G =>
-          (RandomOracle.complete (fun _ => ProbComp.eval S.sampleKey)
-              (RandomOracle.ofList ([] : List ((Bool × M × CT) × K)))).bind fun Hraw =>
-            (RandomOracle.complete (fun _ => ProbComp.eval S.sampleKey)
-                (RandomOracle.ofList ([] : List (CT × K)))).bind fun Hq =>
-              OracleComp.interpret (S.eagerCoupledBotHandler G Hq Hraw keys.1 keys.2 cStar)
-                (OracleComp.query (spec := ROResp (M := M) (CT := CT) R K)
-                  (ROQuery.H (false, mStar, cStar)) >>= fun k =>
-                    A ⟨keys.1, cStar, if b then kRand else k⟩) := by
-    dsimp only [eagerCoupledBotGame]
-    simp only [RandomOracle.complete_ofList_singleton,
-      RandomOracle.ofList_nil, RandomOracle.complete_empty, OracleComp.interpret_bind,
-      OracleComp.interpret_query, eagerCoupledBotHandler, pmf_norm, encT, ROQuery.dispatch]
-    congr 1 with ⟨pk, sk⟩ : 1
-    dsimp only
-    pmf_hoist (ProbComp.eval S.sampleMsg)
-    congr 1 with mStar : 1
-    refine Eq.symm (Eq.trans ?_
-      (bind_pi_update (fun _ : M => ProbComp.eval S.pke.sampleCoins) mStar
-        (fun rStar G =>
-          (S.keyTable CT).bind fun Hq =>
-          (S.keyTable (Bool × M × CT)).bind
-            fun Hraw =>
-          (ProbComp.eval S.sampleKey).bind fun kRand =>
-            OracleComp.interpret
-              (S.eagerCoupledBotHandler G Hq Hraw pk sk (S.pke.encDet pk mStar rStar))
-              (A ⟨pk, S.pke.encDet pk mStar rStar, if b then kRand else
-                S.coupledH G Hq Hraw pk sk (false, mStar, S.pke.encDet pk mStar rStar)⟩))))
-    congr 1 with rStar : 1
-    unfold keyTable
-    pmf_swap
-  rw [hL, hR]
-  refine (CloseTo.bind_right_tsum _ (err := fun _ => ε) fun keys hkeys => ?_).mono
-    (le_of_eq (hconst _))
-  refine (CloseTo.bind_right_tsum _ (err := fun _ => ε) fun mStar _ => ?_).mono
-    (le_of_eq (hconst _))
-  refine (CloseTo.bind_right_tsum _ (err := fun _ => ε) fun rStar _ => ?_).mono
-    (le_of_eq (hconst _))
-  refine (CloseTo.bind_right_tsum _ (err := fun _ => ε) fun kRand _ => ?_).mono
-    (le_of_eq (hconst _))
-  set cStar := S.pke.encDet keys.1 mStar rStar
+  rw [cachedCoupledBotGame, eval_coupledFilterGame_eq_bind_query]
+  simp only [eagerCoupledBotGame, pmf_norm]
+  rw [S.eagerCoupled_eq_bind_complete_query S.eagerCoupledBotHandler (fun _ _ _ _ _ _ _ => rfl) A b]
+  peel_binds keys mStar rStar kRand
   have hd : OracleComp.IsCostBounded ROQuery.dCost
       (OracleComp.query (spec := ROResp (M := M) (CT := CT) R K)
-        (ROQuery.H (false, mStar, cStar)) >>= fun k =>
-          A ⟨keys.1, cStar, if b then kRand else k⟩) qD :=
-    OracleComp.IsCostBounded.liftBind (ROQuery.H (false, mStar, cStar)) _ qD fun k =>
-      hq.2 ⟨keys.1, cStar, if b then kRand else k⟩
-  exact S.closeTo_run_cachedCoupledBotHandler_eager hγ hkeys cStar _ hd _
+        (ROQuery.H (false, mStar, S.pke.encDet keys.1 mStar rStar)) >>= fun k =>
+          A ⟨keys.1, S.pke.encDet keys.1 mStar rStar, if b then kRand else k⟩) qD :=
+    OracleComp.IsCostBounded.liftBind _ _ qD fun k => hq.2 _
+  exact S.closeTo_run_cachedCoupledBotHandler_eager hγ keys_mem _ _ hd _
 
 end CompleteBot
 
@@ -591,9 +483,8 @@ private theorem simBotCheck_eq_true_iff (P : ExplicitCoinPKE PK SK M R CT) (pk :
   simp only [simBotCheck, List.any_eq_true, Prod.exists]
   constructor
   · rintro ⟨m, _, -, h⟩
-    cases hlook : L.lookup m with
-    | none => simp [hlook] at h
-    | some r => exact ⟨m, r, hlook, by simpa [hlook] using h⟩
+    cases hlook : L.lookup m <;> simp only [hlook, Bool.false_eq_true, decide_eq_true_eq] at h
+    exact ⟨m, _, hlook, h⟩
   · rintro ⟨m, r, hlook, henc⟩
     obtain ⟨l₁, l₂, hlist, -⟩ := List.lookup_eq_some_iff.mp hlook
     exact ⟨m, r, by simp [hlist], by simp [hlook, henc]⟩
@@ -643,12 +534,10 @@ private theorem simBotCheck_ens (S : Scheme PK SK M R CT K) (pk : PK) (mStar : M
   simp only [simBotCheck_eq_true_iff, lookup_ens]
   constructor
   · rintro ⟨m, r, hlook, henc⟩
-    by_cases hm : m = mStar
-    · subst hm
-      simp only [↓reduceIte, Option.some.injEq] at hlook
+    rcases eq_or_ne m mStar with rfl | hm
+    · simp only [↓reduceIte, Option.some.injEq] at hlook
       exact absurd (hlook ▸ henc).symm hc
-    · simp only [hm, ↓reduceIte] at hlook
-      exact ⟨m, r, hlook, henc⟩
+    · exact ⟨m, r, by simpa only [hm, ↓reduceIte] using hlook, henc⟩
   · rintro ⟨m, r, hlook, henc⟩
     have hm : m ≠ mStar := by
       rintro rfl
@@ -678,27 +567,11 @@ theorem advantage_eagerIndCcaBotGame_simBotGame_le [Fintype M] [Nonempty M] [Fin
     (hδ : S.pke.DeltaCorrect δ) (hγ : S.pke.GammaSpread γ) (b : Bool) :
     (Game.advantage (S.eagerIndCcaBotGame A b) (ProbComp.eval (S.simBotGame A b)) : ℝ) ≤
       ((qG + qH + 1 : ℕ) : ℝ) * δ + qD * (2 : ℝ) ^ (-γ) := by
-  have hclose := (S.closeTo_cachedCoupledBotGame_eagerCoupledBotGame A hq hγ b).symm
-  rw [eagerCoupledBotGame_eq_eagerIndCcaBotGame] at hclose
-  have hadv₁ : (Game.advantage (S.eagerIndCcaBotGame A b)
-      (ProbComp.eval (S.cachedCoupledBotGame A b)) : ℝ≥0∞) ≤
-      (qD : ℝ≥0∞) * ENNReal.ofReal ((2 : ℝ) ^ (-γ)) :=
-    Game.closeTo_iff_coe_advantage_le.mp hclose
-  have htop : ((qD : ℝ≥0∞) * ENNReal.ofReal ((2 : ℝ) ^ (-γ))) ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.ofReal_ne_top
-  have h₁ : (Game.advantage (S.eagerIndCcaBotGame A b)
-      (ProbComp.eval (S.cachedCoupledBotGame A b)) : ℝ) ≤ qD * (2 : ℝ) ^ (-γ) := by
-    have hr := ENNReal.toReal_mono htop hadv₁
-    rwa [ENNReal.coe_toReal, ENNReal.toReal_mul, ENNReal.toReal_natCast,
-      ENNReal.toReal_ofReal (Real.rpow_nonneg (by norm_num) _)] at hr
-  have h₂ := S.advantage_cachedCoupledBotGame_simBotGame_le A hq.1 hδ b
-  calc (Game.advantage (S.eagerIndCcaBotGame A b) (ProbComp.eval (S.simBotGame A b)) : ℝ)
-      ≤ Game.advantage (S.eagerIndCcaBotGame A b) (ProbComp.eval (S.cachedCoupledBotGame A b)) +
-          Game.advantage (ProbComp.eval (S.cachedCoupledBotGame A b))
-            (ProbComp.eval (S.simBotGame A b)) := by
-        exact_mod_cast Game.advantage_triangle _ _ _
-    _ ≤ qD * (2 : ℝ) ^ (-γ) + ((qG + qH + 1 : ℕ) : ℝ) * δ := add_le_add h₁ h₂
-    _ = ((qG + qH + 1 : ℕ) : ℝ) * δ + qD * (2 : ℝ) ^ (-γ) := add_comm _ _
+  have h₁ := Game.closeTo_iff_coe_advantage_le.mp <|
+    (S.eagerCoupledBotGame_eq_eagerIndCcaBotGame A b ▸
+      S.closeTo_cachedCoupledBotGame_eagerCoupledBotGame A hq hγ b).symm
+  ennreal_to_real at h₁
+  game_trans using [h₁, S.advantage_cachedCoupledBotGame_simBotGame_le A hq.1 hδ b]
 
 /-- The concrete ROM IND-CCA bound for `FO^⊥ = U^⊥ ∘ T` over one fixed scheme, the step at each
 parameter of `WordPKE.INDCPA.romINDCCABot`; it is not the bound of
@@ -743,30 +616,13 @@ theorem indCcaBotAdvantage_le [Fintype M] [Nonempty M] [Finite R] [Finite CT] [F
         2 * ((qG + qH + qD) * (2 : ℝ) ^ (-γ)) := by
   have : Fintype CT := Fintype.ofFinite CT
   have hδ0 : 0 ≤ δ := ENNReal.toReal_nonneg.trans hδ
-  set e : ℝ := 2 * (((qG + qH + 1 : ℕ) : ℝ) * δ + qD * (2 : ℝ) ^ (-γ)) +
-    2 * (((qG : ℝ) + qH) * (2 : ℝ) ^ (-γ)) with he
-  have he0 : 0 ≤ e := by positivity
-  have hcoin (ω : A.Coins) :
-      (Experiment.advantage (S.roIndCcaBotGame (A.run ω) false)
-          (S.roIndCcaBotGame (A.run ω) true) : ℝ) ≤
-        e + 2 * Pr[S.simFilterOwExperiment (simBotCheck S.pke) (A.run ω)] := by
-    have hF := S.advantage_eagerIndCcaBotGame_simBotGame_le (A.run ω) (hq ω) hδ hγ false
-    have hT := S.advantage_eagerIndCcaBotGame_simBotGame_le (A.run ω) (hq ω) hδ hγ true
-    have hsim := S.advantage_simBotGame_le (A.run ω) (hq ω).1 hγ
-    simp only [Experiment.advantage, eval_roIndCcaBotGame_eq_eagerIndCcaBotGame]
-    calc _ ≤ _ := Game.advantage_four_le (S.eagerIndCcaBotGame (A.run ω))
-          (fun b => ProbComp.eval (S.simBotGame (A.run ω) b)) hF hsim hT
-      _ = _ := by rw [he]; ring
-  have hmix := A.advantage_play_le S.roIndCcaBotGame (S.simFilterOwExperiment (simBotCheck S.pke))
-    he0 hcoin
-  have how := S.succProbability_simFilterOwExperiment_le (simBotCheck S.pke) A
-    (fun ω => (hq ω).1) hmsg
-  have hcard : (0 : ℝ) < Fintype.card M := by exact_mod_cast Fintype.card_pos
-  calc (S.indCcaBotAdvantage A : ℝ)
-      ≤ e + 2 * ((S.pke.cpaAdvantage (S.romBotCpaReduction A) : ℝ) +
-          ((qG : ℝ) + qH) / Fintype.card M) := by
-        rw [indCcaBotAdvantage, romBotCpaReduction]; linarith
-    _ = _ := by rw [he]; field_simp; ring
+  refine (S.indCcaAdvantage_le_of_simFilter S.roIndCcaBotGame
+    (fun B b => ProbComp.eval (S.simBotGame B b)) (simBotCheck S.pke) A (fun ω => (hq ω).1) hmsg
+    (fun ω b => S.eval_roIndCcaBotGame_eq_eagerIndCcaBotGame (A.run ω) b ▸
+      S.advantage_eagerIndCcaBotGame_simBotGame_le (A.run ω) (hq ω) hδ hγ b)
+    (fun ω => (S.advantage_simBotGame_le (A.run ω) (hq ω).1 hγ).trans_eq (add_comm _ _))
+    (by positivity)).trans_eq ?_
+  rw [romBotCpaReduction]; ring
 
 end Scheme
 

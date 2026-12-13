@@ -76,9 +76,8 @@ theorem ofSTCON_mem_iff (I : STCONInstance) : ofSTCON I ∈ StronglyConnected �
   have hmono : Relation.ReflTransGen (ofSTCON I).Adj I.s I.t :=
     Relation.ReflTransGen.mono (fun x y (hxy : I.adj x y = true) => by
       simp [DigraphInstance.Adj, ofSTCON, hxy]) _ _ h
-  refine (Relation.ReflTransGen.single ?_).trans (hmono.tail ?_)
-  · simp [DigraphInstance.Adj, ofSTCON]
-  · simp [DigraphInstance.Adj, ofSTCON]
+  refine (Relation.ReflTransGen.single ?_).trans (hmono.tail ?_) <;>
+    simp [DigraphInstance.Adj, ofSTCON]
 
 /-! ### The writer -/
 
@@ -122,97 +121,65 @@ private theorem entry_eq (a b : Fin (ofSTCON I).n) : (ofSTCON I).adj a b = entry
   by_cases hbs : b = I.s <;> by_cases hat : a = I.t <;>
     simp [ofSTCON, entry, Fin.ext_iff, ha, hb, hbs, hat]
 
+/-- Two `lt` instructions at `l` and `l + 1` comparing registers `r₁` and `r₂` branch to `eq` when
+their values agree and to `neq` otherwise. -/
+private theorem reachesOut_eq_branch {l r₁ r₂ neq eq : ℕ}
+    (h₁ : writer.instr l = lt (reg r₁) (reg r₂) neq (l + 1))
+    (h₂ : writer.instr (l + 1) = lt (reg r₂) (reg r₁) neq eq)
+    {regs : List ℕ} (hb : ∀ z ∈ regs, z ≤ B) :
+    writer.ReachesOut I.encode (writer.Active B) ⟨l, regs⟩
+      ⟨if regs.getD r₁ 0 = regs.getD r₂ 0 then eq else neq, regs⟩ [] := by
+  refine ReachesOut.lt h₁ hb ?_
+  rcases lt_trichotomy (regs.getD r₁ 0) (regs.getD r₂ 0) with hlt | heq | hgt
+  · simpa only [eval_reg, hlt, hlt.ne, ↓reduceIte] using ReachesOut.refl _
+  · simp only [eval_reg, heq, lt_irrefl, ↓reduceIte]
+    simpa only [eval_reg, heq, lt_irrefl, ↓reduceIte] using ReachesOut.lt h₂ hb (ReachesOut.refl _)
+  · simp only [eval_reg, asymm hgt, hgt.ne', ↓reduceIte]
+    refine ReachesOut.lt h₂ hb ?_
+    simpa only [eval_reg, hgt, ↓reduceIte] using ReachesOut.refl _
+
 /-- Writing the entry `(u, v)` of the matrix. -/
 private theorem reachesOut_entry (hB : I.n ≤ B) {u v : ℕ} (hu : u < I.n) (hv : v < I.n) :
     writer.ReachesOut I.encode (writer.Active B)
-      (17, [I.n, I.s, I.t, u, v]) (16, [I.n, I.s, I.t, u, v]) [entry I u v] := by
-  have hs := I.s.isLt
-  have ht := I.t.isLt
+      ⟨17, [I.n, I.s, I.t, u, v]⟩ ⟨16, [I.n, I.s, I.t, u, v]⟩ [entry I u v] := by
   have hb : ∀ z ∈ [I.n, (I.s : ℕ), (I.t : ℕ), u, v], z ≤ B :=
-    I.regs_le hB (by omega) (by omega)
-  have hone : writer.ReachesOut I.encode (writer.Active B) (23, [I.n, I.s, I.t, u, v])
-      (16, [I.n, I.s, I.t, u, v]) [true] :=
+    I.regs_le hB (hu.le.trans hB) (hv.le.trans hB)
+  have hone : writer.ReachesOut I.encode (writer.Active B) ⟨23, [I.n, I.s, I.t, u, v]⟩
+      ⟨16, [I.n, I.s, I.t, u, v]⟩ [true] :=
     ReachesOut.emit (show writer.instr 23 = _ from rfl) hb (ReachesOut.refl _)
-  -- the column is `s`, or the row is `t`, or the entry of the instance is read
-  refine ReachesOut.lt (show writer.instr 17 = _ from rfl) hb ?_
-  simp only [eval_reg, List.getD_cons_zero, List.getD_cons_succ]
+  have h17 := reachesOut_eq_branch I (l := 17) (r₁ := 4) (r₂ := 1) (neq := 19) (eq := 23) rfl rfl hb
+  have h19 := reachesOut_eq_branch I (l := 19) (r₁ := 3) (r₂ := 2) (neq := 21) (eq := 23) rfl rfl hb
+  simp only [List.getD_cons_zero, List.getD_cons_succ] at h17 h19
   by_cases hvs : v = I.s
-  · subst hvs
-    simp only [lt_irrefl, ↓reduceIte]
-    refine ReachesOut.lt (show writer.instr 18 = _ from rfl) hb ?_
-    simp only [eval_reg, List.getD_cons_zero, List.getD_cons_succ, lt_irrefl, ↓reduceIte]
-    simpa [entry] using hone
-  have hto19 : ∀ {out}, writer.ReachesOut I.encode (writer.Active B) (19, [I.n, I.s, I.t, u, v])
-      (16, [I.n, I.s, I.t, u, v]) out →
-      writer.ReachesOut I.encode (writer.Active B)
-        (if v < I.s then 19 else 18, [I.n, I.s, I.t, u, v]) (16, [I.n, I.s, I.t, u, v]) out := by
-    intro out h
-    split_ifs with h'
-    · exact h
-    · refine ReachesOut.lt (show writer.instr 18 = _ from rfl) hb ?_
-      simp only [eval_reg, List.getD_cons_zero, List.getD_cons_succ,
-        show (I.s : ℕ) < v by omega, ↓reduceIte]
-      exact h
-  refine hto19 (ReachesOut.lt (show writer.instr 19 = _ from rfl) hb ?_)
-  simp only [eval_reg, List.getD_cons_zero, List.getD_cons_succ]
-  by_cases hut : u = I.t
-  · subst hut
-    simp only [lt_irrefl, ↓reduceIte]
-    refine ReachesOut.lt (show writer.instr 20 = _ from rfl) hb ?_
-    simp only [eval_reg, List.getD_cons_zero, List.getD_cons_succ, lt_irrefl, ↓reduceIte]
-    simpa [entry] using hone
-  have hread : writer.ReachesOut I.encode (writer.Active B) (21, [I.n, I.s, I.t, u, v])
-      (16, [I.n, I.s, I.t, u, v]) [entry I u v] := by
-    refine ReachesOut.read (show writer.instr 21 = _ from rfl) hb ?_
-    simp only [eval_add, eval_mul, eval_reg, eval_const, List.getD_cons_zero,
-      List.getD_cons_succ, I.getElem?_encode_matrix hu hv]
-    have he : entry I u v = I.adj ⟨u, hu⟩ ⟨v, hv⟩ := by
-      simp [entry, hvs, hut, hu, hv]
-    rw [he]
-    cases I.adj ⟨u, hu⟩ ⟨v, hv⟩
-    · exact ReachesOut.emit (show writer.instr 22 = _ from rfl) hb (ReachesOut.refl _)
-    · exact hone
-  split_ifs with h'
-  · exact hread
-  · refine ReachesOut.lt (show writer.instr 20 = _ from rfl) hb ?_
-    simp only [eval_reg, List.getD_cons_zero, List.getD_cons_succ,
-      show (I.t : ℕ) < u by omega, ↓reduceIte]
-    exact hread
+  · rw [ite_eq_left hvs] at h17
+    simpa [entry, hvs] using h17.trans hone
+  · rw [ite_eq_right hvs] at h17
+    refine h17.trans ?_
+    by_cases hut : u = I.t
+    · rw [ite_eq_left hut] at h19
+      simpa [entry, hut] using h19.trans hone
+    · rw [ite_eq_right hut] at h19
+      refine h19.trans (ReachesOut.read (show writer.instr 21 = _ from rfl) hb ?_)
+      simp only [eval_add, eval_mul, eval_reg, eval_const, List.getD_cons_zero,
+        List.getD_cons_succ, I.getElem?_encode_matrix hu hv, entry, hvs, hut, hu, hv, or_self,
+        and_self, ↓reduceIte, ↓reduceDIte]
+      cases I.adj ⟨u, hu⟩ ⟨v, hv⟩
+      · exact ReachesOut.emit (show writer.instr 22 = _ from rfl) hb (ReachesOut.refl _)
+      · exact hone
 
 /-- **The matrix row by row**, by the nested loops at labels `11` and `14`. -/
 private theorem reachesOut_rows (hB : I.n ≤ B) {i₀ : ℕ} (hi₀ : i₀ ≤ I.n) :
     ∃ regs, writer.ReachesOut I.encode (writer.Active B)
-      (11, [I.n, I.s, I.t, i₀, 0]) (24, regs)
+      ⟨11, [I.n, I.s, I.t, i₀, 0]⟩ ⟨24, regs⟩
       ((List.range I.n).flatMap fun u => (List.range I.n).map (entry I u)) ∧
       ∀ x ∈ regs, x ≤ B := by
-  have hs := I.s.isLt
-  have ht := I.t.isLt
-  have hreg : ∀ {u v : ℕ}, u ≤ I.n → v ≤ I.n → ∀ z ∈ [I.n, (I.s : ℕ), (I.t : ℕ), u, v], z ≤ B :=
-    fun hu hv => I.regs_le hB (hu.trans hB) (hv.trans hB)
-  have hcode₁ : writer.CodeAt 11 (forCode 11 3 (reg 0) 14 24) := codeAt_of_prefix ⟨_, rfl⟩
-  have hcode₂ : writer.CodeAt 14 (forCode 14 4 (reg 0) 17 13) := codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨regs, hreach, x, rfl, -, hx⟩ := reachesOut_forCode (w := I.encode) (N := I.n)
-    (o := fun u => (List.range I.n).map (entry I u)) hcode₁
-    (fun u regs => ∃ x, regs = [I.n, I.s, I.t, u, x] ∧ u ≤ I.n ∧ x ≤ I.n) hB
-    (by
-      rintro u regs ⟨x, rfl, hu, hx⟩
-      exact ⟨rfl, rfl, by simp, hreg hu hx⟩)
-    (by
-      rintro u hu regs ⟨x, rfl, -, hx⟩
-      obtain ⟨regs', hreach, rfl, -⟩ := reachesOut_forCode (w := I.encode) (N := I.n)
-        (o := fun v => [entry I u v]) hcode₂
-        (fun v regs => regs = [I.n, I.s, I.t, u, v] ∧ v ≤ I.n) hB
-        (by
-          rintro v regs ⟨rfl, hv⟩
-          exact ⟨rfl, rfl, by simp, hreg hu.le hv⟩)
-        (by
-          rintro v hv regs ⟨rfl, -⟩
-          exact ⟨_, reachesOut_entry I hB hu hv, rfl, hreg hu.le hv.le, by simp, by omega⟩)
-        [I.n, I.s, I.t, u, x] (hreg hu.le hx) ⟨by simp, by omega⟩
-      refine ⟨_, ?_, rfl, hreg hu.le le_rfl, I.n, by simp, by omega, le_rfl⟩
-      rwa [← List.map_eq_flatMap] at hreach)
-    [I.n, I.s, I.t, i₀, 0] (hreg hi₀ (Nat.zero_le _)) ⟨0, by simp, by omega, by omega⟩
-  exact ⟨_, hreach, hreg le_rfl hx⟩
+  simpa only [List.map_eq_flatMap] using reachesOut_nestedForCode
+    (fun u v => [I.n, I.s, I.t, u, v]) (fun u v => [entry I u v])
+    (codeAt_of_prefix ⟨_, rfl⟩) (codeAt_of_prefix ⟨_, rfl⟩)
+    (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl) (fun _ _ => rfl)
+    (fun hu hv => I.regs_le hB (hu.trans hB) (hv.trans hB))
+    (fun u hu v hv => reachesOut_entry I hB hu hv)
+    (I.regs_le hB (hi₀.trans hB) (Nat.zero_le _))
 
 /-- **The digraph is computed in logarithmic space** from the encoded instance. -/
 theorem computableInLogSpace_ofSTCON : ComputableInLogSpace ofSTCON encSTCON encDigraph := by
@@ -220,31 +187,19 @@ theorem computableInLogSpace_ofSTCON : ComputableInLogSpace ofSTCON encSTCON enc
   simp only [encSTCON_apply, pow_one]
   have hlen := I.length_encode
   have hB : I.n ≤ I.encode.length + 1 := by omega
-  have hs := I.s.isLt
-  have ht := I.t.isLt
   have hreg : ∀ {u : ℕ}, u ≤ I.n →
       ∀ z ∈ [I.n, (I.s : ℕ), (I.t : ℕ), u, 0], z ≤ I.encode.length + 1 :=
-    fun hu => I.regs_le hB (by omega) (Nat.zero_le _)
+    fun hu => I.regs_le hB (hu.trans hB) (Nat.zero_le _)
   -- the unary header `1^n`
-  have hcode : writer.CodeAt 6 (forCode 6 3 (reg 0) 9 10) := codeAt_of_prefix ⟨_, rfl⟩
-  obtain ⟨regs₁, hones, rfl, -⟩ := reachesOut_forCode (w := I.encode) (N := I.n)
-    (o := fun _ => [true]) hcode
-    (fun u regs => regs = [I.n, I.s, I.t, u, 0] ∧ u ≤ I.n) hB
-    (by
-      rintro u regs ⟨rfl, hu⟩
-      exact ⟨rfl, rfl, by simp, hreg hu⟩)
-    (by
-      rintro u hu regs ⟨rfl, -⟩
-      exact ⟨_, ReachesOut.emit (show writer.instr 9 = _ from rfl) (hreg hu.le)
-        (ReachesOut.refl _), rfl, hreg hu.le, by simp, by omega⟩)
-    [I.n, I.s, I.t, 0, 0] (hreg (Nat.zero_le _)) ⟨by simp, by omega⟩
-  rw [List.flatMap_def, List.map_const', List.length_range,
-    List.flatten_replicate_singleton] at hones
+  have hones := reachesOut_forCode_emit (w := I.encode) (N := I.n)
+    (fun u => [I.n, I.s, I.t, u, 0]) (codeAt_of_prefix ⟨_, rfl⟩)
+    (show writer.instr 9 = _ from rfl) (fun _ => rfl) (fun _ _ => rfl) (fun _ => rfl)
+    (fun hu => hreg hu) (hreg (Nat.zero_le _))
   obtain ⟨regs, hrows, hregs⟩ := reachesOut_rows I hB (i₀ := I.n) le_rfl
   have hchain := (I.reachesOut_headerCode (P := writer) (codeAt_of_prefix ⟨_, rfl⟩) hB
     (rest := [0, 0]) (by simp)).trans (hones.trans (ReachesOut.emit
       (show writer.instr 10 = _ from rfl) (hreg le_rfl) hrows))
-  refine ⟨(24, regs), _, [], hchain, rfl, ?_, hregs⟩
+  refine ⟨⟨24, regs⟩, _, [], hchain, rfl, ?_, hregs⟩
   rw [encDigraph_apply, DigraphInstance.encode,
     adjacencyMatrix_eq_flatMap _ (entry I) (entry_eq I)]
   simp [ofSTCON]

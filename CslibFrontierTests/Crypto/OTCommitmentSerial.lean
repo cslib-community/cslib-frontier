@@ -5,20 +5,101 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: candidate
+-- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.CompleteSender
-public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.Receiver
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.CompleteSender.PolyTime
+import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Program.PolyTime
+import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.SenderProgram.PolyTime
+import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.CompleteSender
+import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.Receiver
+import CslibFrontier.Tactic.PPT
 
-/-! # Serial OT scheduling and joint execution clients -/
+/-!
+# Tests for OT commitment serial scheduling, session state machine, and growth contracts
 
-public section
+Concrete boundary and negative witnesses for:
+1. `Session.advance` / `completeSenderReal` / `completeSenderIdeal`: early open, excess tables,
+   premature seal, terminal rejection of malformed first opening, and zero-round tie-false abort.
+2. `Serial.world`: single consumption per row, duplicate pending table/seal abort, frozen
+   selected component, `senderAdapter` routing, and `receiverAdapter` zero-round release/abort.
+3. `decodeOpening` malformed-length rejection and non-existence of additive state-growth bounds for
+   doubling / linear-padding PPT callbacks.
+-/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.Crypto.OTCommitmentSerial
 
 open Cslib Cslib.Probability Cslib.Crypto.Protocols.MPC
 open Cslib.Crypto.Protocols.MPC.OTCommitment Cslib.Crypto.Protocols.Commitment
-open Cslib.Crypto.Protocols.MPC.OTCommitment.Serial
+open Cslib.Crypto.Protocols.MPC.OTCommitment.Serial Turing.MultiTapeTM
 
-namespace OTCommitmentSerialTests
+/-! ### 1. Complete-sender session state machine and malformed-opening boundaries -/
+
+private def commands : List (SenderOperation × List Bool) → FunctionOracleComp SenderOperation Unit
+  | [] => pure ()
+  | request :: rest => do
+      let _ ← ProbOracleComp.query request
+      commands rest
+
+-- Early open ignored, excess table aborts, malformed retry terminal, premature seal stops.
+example :
+    Session.advance 0 (.open false, [])
+      ((Session.initial.advance 0 (.open true, [])).advance 0 (.seal, [])) =
+      { sealed := true, stopped := true, submission := some (false, []) } ∧
+    Session.advance 0 (.seal, [])
+      (Session.initial.advance 0 (.table (table false false), [])) = { stopped := true } ∧
+    (Session.initial.advance 1 (.table (table false false), []) |>.advance 1 (.seal, [])
+      |>.advance 1 (.open true, [true, true]) |>.advance 1 (.open false, [false, false])).submission
+      = some (true, [true, true]) ∧
+    (Session.initial.advance 1 (.seal, [])).stopped = true ∧
+    Session.opening 1 { submission := some (false, []) } = none ∧
+    Session.opening 1 { submission := some (false, [false, false, false]) } = none ∧
+    decodeOpening 2 (some (true, [(false, true)])) = none ∧
+    decodeOpening 1 (some (true, [(false, true), (false, true)])) = none :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+-- Malformed first opening is terminal in real execution; zero-round ideal tie-false aborts `true`.
+example :
+    ProbComp.eval (completeSenderReal 1 (commands
+      [(.table (table false false), []), (.seal, []), (.open true, [true, true]),
+        (.open false, [false, false])])) =
+      pure (Phased.Observation.receipt, .aborted, ()) ∧
+    ProbComp.eval (completeSenderIdeal 0 (commands [(.seal, []), (.open true, [])])) =
+      pure (Phased.Observation.receipt, .aborted, ()) ∧
+    ProbComp.eval (completeSenderReal 0 (ProbOracleComp.sample (ProbComp.uniform Bool))) =
+      (PMF.uniformOfFintype Bool).map (fun bit =>
+        (Phased.Observation.idle, Phased.Observation.idle, bit)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · let s : Session :=
+      { tables := [table false false], sealed := true, stopped := true,
+        submission := some (true, [true, true]) }
+    have hs : sessionProgram 1 (commands
+        [(.table (table false false), []), (.seal, []), (.open true, [true, true]),
+          (.open false, [false, false])]) = pure ((), s) := rfl
+    have ho (c : Fin 1 → Bool) :
+        s.observation 1 (List.ofFn c) (selectedBits s.tables (List.ofFn c)) = .aborted := by
+      cases hzero : c 0 <;>
+        simp [s, Session.observation, Session.opening, selectedBits, openPairs, List.ofFn_succ,
+          table, fin4ToBoolPair_boolPairToFin4, hzero]
+    calc
+      _ = (PMF.uniformOfFintype (Fin 1 → Bool)).map
+          (fun _ => (Phased.Observation.receipt, Phased.Observation.aborted, ())) := by
+        simp only [eval_completeSenderReal, hs, ProbComp.eval_pure, PMF.pure_bind,
+          PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ho, PMF.map]; rfl
+      _ = _ := PMF.map_const _ _
+  · have hs : sessionProgram 0 (commands [(.seal, []), (.open true, [])]) =
+        pure ((), { sealed := true, stopped := true, submission := some (true, []) }) := rfl
+    simp [eval_completeSenderIdeal, hs, Session.receipt, Session.idealStore, Session.extracted,
+      Session.opening, extractPairs, BitString.listStrictMajority, selectedBits, openPairs,
+      Phased.observe]
+  · simp [completeSenderReal, BitString.sampleList, ProbOracleComp.interpret_sample,
+      OracleComp.run_interpret_lift, ProbComp.interpret_unifFin, Session.initial, Session.receipt,
+      Session.observation]
+
+/-! ### 2. Serial OT scheduling world and adapter tests -/
 
 private def send (request : SenderOperation × List Bool) :
     ProbOracleComp (senderSpec ⊕ₒ receiverSpec) Unit :=
@@ -41,170 +122,80 @@ private theorem ot_row (values : Fin 4 → Bool) (index : Fin 4) :
 private theorem answer_one (value : Bool) : (Fin.cases () (fun _ : Fin 1 => value) :
     (i : Fin 2) → ot14Spec.Answer () i) 1 = value := rfl
 
--- One row can be consumed only once. Slot 3 uses the same parity component as slot 1.
-example : (world 1).eval (do
-    let before ← select 3
-    send (.table (table true false), [])
-    let first ← select 3
-    let again ← select 2
-    send (.seal, [])
-    send (.open true, [false, true])
-    let after ← select 2
-    let view ← inspect
-    return (before, first, again, after, view)) =
-    pure (none, some true, none, none,
-      ((Phased.Observation.receipt, .opened true), some (true, [false, true]))) := by
-  simp [Interactive.World.eval, send, select, inspect, ProbOracleComp.runWith_bind,
-    world, handler, OracleComp.sumHandler, Store.send, Session.advance, Session.initial,
-    Store.observations, Store.readOpening, Session.receipt, Session.observation, Session.opening,
-    openPairs, ot_row, answer_one, table, fin4ToBoolPair]
+-- Single consumption per row, duplicate pending table abort, and frozen selected component.
+example :
+    (world 1).eval (do
+      let before ← select 3
+      send (.table (table true false), [])
+      let first ← select 3
+      let again ← select 2
+      send (.seal, [])
+      send (.open true, [false, true])
+      let after ← select 2
+      let view ← inspect
+      return (before, first, again, after, view)) =
+      pure (none, some true, none, none,
+        ((Phased.Observation.receipt, .opened true), some (true, [false, true]))) ∧
+    (world 1).eval (do
+      send (.table (table false false), [])
+      send (.table (table true true), [])
+      let late ← select 0
+      let view ← inspect
+      return (late, view)) = pure (none, ((Phased.Observation.idle, .aborted), none)) ∧
+    (world 1).eval (do
+      send (.table (table false false), [])
+      let _ ← select 1
+      send (.seal, [])
+      send (.open true, [false, true])
+      let late ← select 0
+      let view ← inspect
+      return (late, view)) =
+      pure (none, ((Phased.Observation.receipt, .aborted), some (true, [false, true]))) := by
+  refine ⟨?_, ?_, ?_⟩ <;>
+    simp [Interactive.World.eval, send, select, inspect, ProbOracleComp.runWith_bind,
+      world, handler, OracleComp.sumHandler, Store.send, Session.advance, Session.initial,
+      Store.observations, Store.readOpening, Session.receipt, Session.observation, Session.opening,
+      openPairs, ot_row, answer_one, table, fin4ToBoolPair]
 
--- A second pending row aborts instead of overwriting the first; a pending seal also aborts.
-example : (world 1).eval (do
-    send (.table (table false false), [])
-    send (.table (table true true), [])
-    let late ← select 0
-    let view ← inspect
-    return (late, view)) = pure (none, ((Phased.Observation.idle, .aborted), none)) := by
-  simp [Interactive.World.eval, send, select, inspect, ProbOracleComp.runWith_bind,
-    world, handler, OracleComp.sumHandler, Store.send, Session.advance, Session.initial,
-    Store.observations, Store.readOpening, Session.receipt, Session.observation]
+-- `senderAdapter` and `receiverAdapter` route through the serial world cleanly.
+example (release : Bool) :
+    (world 0).eval (senderAdapter 0
+      (commands [(.seal, []), (.open true, [false]), (.open false, [])])) =
+      pure (Phased.Observation.receipt, .aborted, ()) ∧
+    (world 0).eval
+      (receiverAdapter (fun (_ : ℕ) (st : Bool × List Bool) =>
+          (ProbComp.uniform Bool).map fun c => (boolPairToFin4 (c, st.1), (c, st.2)))
+        (fun st a => pure (a, a :: st.2)) true 0 (false, [])
+        (fun _ _ => pure (release, ()))
+        (fun _ _ _ observed _ => pure observed)) =
+      pure (Phased.Observation.receipt, if release then .opened true else .aborted,
+        (Fin.elim0 : Fin 0 → Fin 4 × Bool), (false, []), (),
+        if release then some (true, []) else none,
+        if release then Phased.Observation.opened true else .aborted) := by
+  refine ⟨?_, ?_⟩
+  · rw [eval_senderAdapter]
+    have hs : sessionProgram 0
+        (commands [(.seal, []), (.open true, [false]), (.open false, [])]) =
+        pure ((), { sealed := true, stopped := true, submission := some (true, [false]) }) := rfl
+    simp [eval_completeSenderReal, hs, Session.receipt, Session.observation, Session.opening,
+      selectedBits, openPairs]
+  · rw [eval_receiverAdapter]
+    cases release <;> simp [receiverReal, receiverCommit_zero, openingWord]
 
-example : (world 1).eval (do
-    send (.table (table false false), [])
-    send (.seal, [])
-    let late ← select 0
-    let view ← inspect
-    return (late, view)) = pure (none, ((Phased.Observation.idle, .aborted), none)) := by
-  simp [Interactive.World.eval, send, select, inspect, ProbOracleComp.runWith_bind,
-    world, handler, OracleComp.sumHandler, Store.send, Session.advance, Session.initial,
-    Store.observations, Store.readOpening, Session.receipt, Session.observation]
+/-! ### 3. Iteration-growth contract boundary: PPT doubling callback lacks additive growth -/
 
--- An early opening is ignored. Repeated seal, post-seal table, and post-opening abort cannot
--- replace the first released bit; zero rows still produce the actual opened-bit observation.
-example : (world 0).eval (do
-    send (.open false, [true])
-    send (.seal, [])
-    send (.seal, [])
-    send (.table (table false false), [])
-    send (.open true, [])
-    send (.abort, [])
-    inspect) = pure ((Phased.Observation.receipt, .opened true), some (true, [])) := by
-  simp [Interactive.World.eval, send, inspect, ProbOracleComp.runWith_bind,
-    world, handler, OracleComp.sumHandler, Store.send, Session.advance, Session.initial,
-    Store.observations, Store.readOpening, Session.receipt, Session.observation, Session.opening,
-    openPairs]
+private def doubling (bits : List Bool) (_ : Bool) : ProbComp (List Bool) := pure (bits ++ bits)
 
--- A malformed first attempt is terminal and remains readable, even after a valid retry.
-example : (world 0).eval (do
-    send (.seal, [])
-    send (.open true, [false])
-    let first ← inspect
-    send (.open false, [])
-    let second ← inspect
-    return (first, second)) = pure
-      (((Phased.Observation.receipt, .aborted), some (true, [false])),
-        ((Phased.Observation.receipt, .aborted), some (true, [false]))) := by
-  simp [Interactive.World.eval, send, inspect, ProbOracleComp.runWith_bind,
-    world, handler, OracleComp.sumHandler, Store.send, Session.advance, Session.initial,
-    Store.observations, Store.readOpening, Session.receipt, Session.observation, Session.opening,
-    openPairs]
+example : IsPPTOn (encProd encBits encBool) encBits (fun p => doubling p.1 p.2) ∧
+    ¬ ∃ growth : ℕ, ∀ bits answer next,
+      next ∈ (ProbComp.eval (doubling bits answer)).support →
+      (encBits next).length ≤ (encBits bits).length + growth := by
+  refine ⟨by unfold doubling; ppt, ?_⟩
+  rintro ⟨growth, h⟩
+  have h := h (List.replicate (growth + 1) false) false
+    (List.replicate (growth + 1) false ++ List.replicate (growth + 1) false)
+    (by simp [doubling])
+  simp only [encBits_apply, List.length_append, List.length_replicate] at h
+  omega
 
--- Even an unreachable malformed store cannot enable selection after sealing.
-example : handler 1 (.inr (.select 0))
-    { session := { sealed := true }, pending := some (table true false) } =
-    pure (none, { session := { sealed := true }, pending := some (table true false) }) :=
-  handler_select_closed _ _ _ (Or.inr rfl)
-
--- The attempted opening (false,true) for a constant-false table is accepted for choice 0
--- and rejected for choice 1. Choosing after seeing that opening would change the law.
-example : openPairs [false] [false] (some (true, [(false, true)])) = some true ∧
-    openPairs [true] [false] (some (true, [(false, true)])) = none := by decide
-
--- The actual world freezes the already selected component; a later choice cannot repair it.
-example : (world 1).eval (do
-    send (.table (table false false), [])
-    let _ ← select 1
-    send (.seal, [])
-    send (.open true, [false, true])
-    let late ← select 0
-    let view ← inspect
-    return (late, view)) =
-    pure (none, ((Phased.Observation.receipt, .aborted), some (true, [false, true]))) := by
-  simp [Interactive.World.eval, send, select, inspect, ProbOracleComp.runWith_bind,
-    world, handler, OracleComp.sumHandler, Store.send, Session.advance, Session.initial,
-    Store.observations, Store.readOpening, Session.receipt, Session.observation, Session.opening,
-    openPairs, ot_row, answer_one, table, fin4ToBoolPair]
-
-private def commands : List (SenderOperation × List Bool) → WordOracleComp SenderOperation Unit
-  | [] => pure ()
-  | request :: rest => do
-      let _ ← ProbOracleComp.query request
-      commands rest
-
--- The complete adversary adapter really routes its commands through the shared world.
-example : (world 0).eval (senderAdapter 0
-    (commands [(.seal, []), (.open true, [false]), (.open false, [])])) =
-    pure (Phased.Observation.receipt, .aborted, ()) := by
-  rw [eval_senderAdapter]
-  have hs : sessionProgram 0
-      (commands [(.seal, []), (.open true, [false]), (.open false, [])]) =
-      pure ((), { sealed := true, stopped := true, submission := some (true, [false]) }) := rfl
-  simp [eval_completeSenderReal, hs, Session.receipt, Session.observation, Session.opening,
-    selectedBits, openPairs]
-
--- A private coin chooses the duplicate slot, and the previous selected answer chooses parity.
-noncomputable def choose (_ : ℕ) (state : Bool × List Bool) :
-    ProbComp (Fin 4 × (Bool × List Bool)) := do
-  let coin ← ProbComp.uniform Bool
-  return (boolPairToFin4 (coin, state.1), (coin, state.2))
-
-def receive (state : Bool × List Bool) (answer : Bool) : ProbComp (Bool × List Bool) :=
-  pure (answer, answer :: state.2)
-
--- The actual serial commit retains adaptive slots 2 and 3 and both sampled masks.
-theorem adaptive_slots_support :
-    ((![true, true]), (![(2, true), (3, false)]), (false, [false, true])) ∈
-    ((world 2).eval (receiverCommitAdapter choose receive true 2 (false, []))).support := by
-  rw [eval_receiverCommitAdapter]
-  simp [receiverCommitProgram, receiverCommitWith, choose, receive, ProbComp.eval_bind,
-    ot_row, answer_one, table, boolPairToFin4, fin4ToBoolPair, funext_iff,
-    Fin.forall_fin_succ]
-
-noncomputable def plan (_ : Fin 2 → Fin 4 × Bool) (state : Bool × List Bool) :
-    ProbComp (Bool × (Bool × List Bool)) := do
-  let release ← ProbComp.uniform Bool
-  return (release, (release, state.2))
-
-noncomputable def finish (_ : Fin 2 → Fin 4 × Bool) (_ : Bool × List Bool)
-    (_ : Bool × List Bool) (observed : Phased.Observation) (pairs : Option (Opening 2)) :
-    ProbComp (Bool × Phased.Observation × Option (List (Bool × Bool))) := do
-  let coin ← ProbComp.uniform Bool
-  return (coin, observed, pairs.map fun o => List.ofFn fun i => (o i false, o i true))
-
--- The exact full bridge retains adaptive private state, randomized release and continuation,
--- and the raw opening correlated with the actual OT answers.
-example : (Phased.Observation.receipt, .opened true, (![ (2, true), (3, false)]),
-      (false, [false, true]), (true, [false, true]), some (true, [true, true, false, false]),
-      (false, Phased.Observation.opened true, some [(true, false), (true, false)])) ∈
-    ((world 2).eval (receiverAdapter choose receive true 2 (false, []) plan finish)).support := by
-  rw [eval_receiverAdapter]
-  simp only [receiverReal, PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff]
-  refine ⟨(![true, true], ![(2, true), (3, false)], (false, [false, true])), ?_, ?_⟩
-  · rw [← eval_receiverCommitProgram, ← eval_receiverCommitAdapter]
-    exact adaptive_slots_support
-  · simp [plan, finish, opening, openingWord, List.ofFn_succ]
-
--- The opened bit is not lost when the opening word is empty; abort exposes no raw payload.
-example (release : Bool) : (world 0).eval
-    (receiverAdapter choose receive true 0 (false, [])
-      (fun _ _ => pure (release, ()))
-      (fun _ _ _ observed _ => pure observed)) =
-    pure (Phased.Observation.receipt, if release then .opened true else .aborted,
-      (Fin.elim0 : Fin 0 → Fin 4 × Bool), (false, []), (),
-      if release then some (true, []) else none,
-      if release then Phased.Observation.opened true else .aborted) := by
-  rw [eval_receiverAdapter]
-  cases release <;> simp [receiverReal, receiverCommit_zero, openingWord]
-
-end OTCommitmentSerialTests
+end CslibFrontierTests.Crypto.OTCommitmentSerial

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.LWE.Basic
 public import CslibFrontier.Crypto.Computational.SIS.Module
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Decision Module-LWE
@@ -84,9 +85,7 @@ uniform (see `DecisionModuleLWEWith`).
 encoded sample), so a typed distinguisher is a word-level distinguisher run on its input's words
 (`IsPPTOn.exists_bool_factor`). The converse direction of `decisionModuleLWEWith_iff_encoded`
 therefore replaces the typed distinguisher by that word-level one outright, with no congruence
-argument for the games. This factoring was written by the Jetski readability worker `rerand` on the
-branch `readability/rerand-modulelwe-factor` (commit `cada1603`) and is carried over here to
-explicit secret and error laws.
+argument for the games.
 
 ## References
 
@@ -142,7 +141,7 @@ theorem ofCoeffs_comp_sample {m d n q : ℕ}
 and the framed list of natural residue coefficients of `b`. -/
 def encodeSample {m d n q : ℕ}
     (pair : Matrix (Fin m) (Fin d) (Fin n → ZMod q) × (Fin m → Fin n → ZMod q)) : List Bool :=
-  encPair encBits (encList encNat)
+  encProd encBits (encList encNat)
     (ModuleSIS.encodeMatrix pair.1,
       List.ofFn fun c : Fin (m * n) => (flattenPolyVec pair.2 c).val)
 
@@ -232,9 +231,8 @@ theorem realGame_eq_uniform_bind (secretLaw : PMF (Fin d → Fin n → ZMod q))
       (PMF.uniformOfFintype (Matrix (Fin m) (Fin d) (Fin n → ZMod q))).bind fun A =>
         secretLaw.bind fun s => errorLaw.bind fun e =>
           ProbComp.eval (distinguisher A (sample A s e)) := by
-  simp only [realGame, eval_realExperiment, PMF.monad_bind_eq_bind]
-  rw [PMF.bind_comm (PMF.uniformOfFintype _) secretLaw]
-  exact congrArg _ (funext fun s => PMF.bind_comm _ _ _)
+  simp only [realGame, eval_realExperiment, pmf_norm]
+  pmf_swap
 
 /-- The random game draws one uniform pair. -/
 theorem randomGame_eq
@@ -245,7 +243,7 @@ theorem randomGame_eq
         (Matrix (Fin m) (Fin d) (Fin n → ZMod q) × (Fin m → Fin n → ZMod q))).bind fun p =>
           ProbComp.eval (distinguisher p.1 p.2) := by
   rw [← Cslib.Probability.PMF.uniformOfFintype_prod]
-  simp only [randomGame, eval_randomExperiment, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  simp only [randomGame, eval_randomExperiment, pmf_norm]
 
 /-! ### Module-LWE is LWE over the negacyclic ring -/
 
@@ -375,13 +373,13 @@ variable (m d n q) [∀ κ, NeZero (q κ)]
 the encoded pair `(A, b)` (`encInput_apply`). Its sample part is the word `realEnsemble` and
 `uniformEnsemble` sample. -/
 def encInput : Input m d n q ↪ List Bool :=
-  (⟨Input.words, Input.words_injective⟩ : Input m d n q ↪ _).trans (encPair encUnary encBits)
+  (⟨Input.words, Input.words_injective⟩ : Input m d n q ↪ _).trans (encProd encUnary encBits)
 
 /-- The decision Module-LWE input layout. -/
 theorem encInput_apply (x : Input m d n q) :
     encInput m d n q x =
-      frame (encUnary x.secParam) ++ encodeSample (x.matrix, x.target) := by
-  simp [encInput, Input.words, encPair, encBits]
+      delimit (encUnary x.secParam) ++ encodeSample (x.matrix, x.target) := by
+  simp [encInput, Input.words, encProd, encBits]
 
 /-- A decision Module-LWE distinguisher: given the security parameter `κ`, a module matrix `A`
 and a vector `b` of the shape, degree and modulus at `κ`, it outputs a bit.
@@ -412,17 +410,15 @@ theorem distinguishingGame_realEnsemble
     distinguishingGame (realEnsemble m d n q secret error κ) (W κ) =
       realGame (secret κ) (error κ) (Distinguisher.ofWords W κ) := by
   simp only [distinguishingGame_eq_bind, realEnsemble, sampleLaw, realGame, eval_realExperiment,
-    Distinguisher.ofWords, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map,
-    PMF.pure_bind, PMF.bind_bind, Function.comp_def]
-  congr 1 with s
-  rw [PMF.bind_comm]
+    Distinguisher.ofWords, pmf_norm]
+  pmf_swap
 
 /-- A word-level distinguisher on the encoded uniform sample runs the random game. -/
 theorem distinguishingGame_uniformEnsemble (W : Crypto.Distinguisher) (κ : ℕ) :
     distinguishingGame (uniformEnsemble m d n q κ) (W κ) =
       randomGame (Distinguisher.ofWords (m := m) (d := d) (n := n) (q := q) W κ) := by
   simp only [distinguishingGame_eq_bind, uniformEnsemble, randomGame_eq, Distinguisher.ofWords,
-    PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
+    pmf_norm]
 
 end ModuleLWE
 
@@ -506,7 +502,7 @@ theorem decisionModuleLWEWith_iff_encoded (m d n q : ℕ → ℕ) [∀ κ, NeZer
     simpa only [ModuleLWE.distinguishingGame_realEnsemble,
       ModuleLWE.distinguishingGame_uniformEnsemble] using h _ hD
   · intro h D hD
-    obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encPair encUnary encBits)
+    obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor (words := encProd encUnary encBits)
       (toWords := ModuleLWE.Input.words) fun _ => rfl
     let W' : Distinguisher := fun κ word => W (κ, word)
     obtain rfl : D = ModuleLWE.Distinguisher.ofWords W' :=

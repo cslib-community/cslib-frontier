@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Dijkstra.ListInstance
-public import CslibFrontier.Computability.WordRAM.Time
+public import CslibFrontier.Algorithms.WordRAM.CSR
 
 /-!
 # Dijkstra's algorithm on the word RAM with adjacency lists: statements
@@ -34,14 +34,17 @@ the distances from the source, with `0` for an unreachable vertex and `d + 1` fo
 * `Cslib.Algorithms.Dijkstra.ListInstance.outAddr`: the output address of a vertex.
 * `Cslib.Algorithms.WordRAM.Dijkstra.encodeDist`: a distance as a word.
 * `Cslib.Algorithms.WordRAM.Dijkstra.decodeDist`: the distance a word encodes.
-* `Cslib.Algorithms.WordRAM.Dijkstra.LogLinearSpec`: a flat program computes every distance from
-  the source within `K (m + 1) (⌊log₂ n⌋ + 1)` instructions.
+* `Cslib.Algorithms.WordRAM.Dijkstra.ShortestPathSpec`: a flat program computes every distance
+  from the source within a per-instance step bound `bound G`.
+* `Cslib.Algorithms.WordRAM.Dijkstra.LogLinearSpec`: `ShortestPathSpec` instantiated with
+  `K (m + 1) (⌊log₂ n⌋ + 1)` instructions.
 * `Cslib.Algorithms.WordRAM.Dijkstra.LogLinearStatement`: some program meets `LogLinearSpec`.
 
 ## Main results
 
 * `Cslib.Algorithms.WordRAM.Dijkstra.decodeDist_encodeDist`: decoding inverts the encoding of
   distances.
+* `Cslib.Algorithms.WordRAM.Dijkstra.ShortestPathSpec.mono`: monotonicity in the step bound.
 
 ## References
 
@@ -59,16 +62,14 @@ variable (G : ListInstance)
 /-- The offset of the adjacency list of vertex `u` in the edge array: the number of edges out of
 the vertices below `u`. The offset of `n` is the number `m` of edges. -/
 def offset (u : ℕ) : ℕ :=
-  (((List.finRange G.n).take u).map fun x => (G.adj x).length).sum
+  Cslib.Algorithms.WordRAM.CSR.offset G.n G.adj u
 
 /-- The input words: `n`, the source, the offsets of the vertices `0, …, n`, and then the edges of
 the lists `adj 0, …, adj (n - 1)` in order, each as its target and its weight. Edge `j` in this
 order has its target at word `n + 3 + 2 j` and its weight at word `n + 4 + 2 j`, and the edges
 out of `u` are those with `offset u ≤ j < offset (u + 1)`. -/
 def encode : List ℕ :=
-  G.n :: (G.source : ℕ) ::
-    ((List.range (G.n + 1)).map G.offset ++
-      (List.finRange G.n).flatMap fun u => (G.adj u).flatMap fun e => [(e.1 : ℕ), e.2])
+  Cslib.Algorithms.WordRAM.CSR.encode G.n G.source G.adj id
 
 /-- The output address of vertex `v`: the `n` cells just past the input, which has `n + 2 m + 3`
 words and so ends at address `n + 2 m + 3`. -/
@@ -99,17 +100,30 @@ theorem decodeDist_encodeDist (d : ℕ∞) : decodeDist (encodeDist d) = d := by
   | top => simp [decodeDist, encodeDist]
   | coe d => simp [decodeDist, encodeDist]
 
-/-- **Shortest paths in `O((m + 1) log n)` time.** At every word size `w` that holds
-`8 (n + m + 2) (W + 2)`, where `m` is the number of edges and `W` the largest weight, the flat
-program `p`, started on the input words of an adjacency-list instance, halts within
-`K (m + 1) (⌊log₂ n⌋ + 1)` instructions, the final `halt` included, and its memory then holds at
+/-- **Single-source shortest-path program specification with step bound `bound`.** At every word
+size `w` that holds `8 (n + m + 2) (W + 2)`, where `m` is the number of edges and `W` the largest
+weight, the flat program `p`, started on the input words of an adjacency-list instance `G`, halts
+within `bound G` instructions, the final `halt` included, and its memory then holds at
 `G.outAddr v` the encoded distance from the source to `v`, for every vertex `v`. The register
 value returned by `halt` is not part of the result. -/
-def LogLinearSpec {r : ℕ} (p : Program .exact r) (K : ℕ) : Prop :=
+def ShortestPathSpec {r : ℕ} (p : Program .exact r) (bound : ListInstance → ℕ) : Prop :=
   ∀ (G : ListInstance) (w : ℕ), Fits w (8 * (G.n + G.m + 2) * (G.maxWeight + 2)) →
     ∃ t steps, Runs w p (.init G.encode) t steps ∧ (∃ v, step w p t = .halt v) ∧
-      steps + 1 ≤ K * (G.m + 1) * (Nat.log 2 G.n + 1) ∧
+      steps + 1 ≤ bound G ∧
       ∀ v : Fin G.n, t.data.mem (G.outAddr v) = encodeDist (G.dist G.source v)
+
+/-- Relaxing the per-instance step bound preserves `ShortestPathSpec`. -/
+theorem ShortestPathSpec.mono {r : ℕ} {p : Program .exact r}
+    {bound₁ bound₂ : ListInstance → ℕ}
+    (h : ShortestPathSpec p bound₁) (hle : ∀ G, bound₁ G ≤ bound₂ G) :
+    ShortestPathSpec p bound₂ := fun G w hw =>
+  let ⟨t, steps, hr, hh, hst, hd⟩ := h G w hw
+  ⟨t, steps, hr, hh, hst.trans (hle G), hd⟩
+
+/-- **Shortest paths in `O((m + 1) log n)` time.** Instantiation of `ShortestPathSpec` with the
+binary-heap Dijkstra step bound `K (m + 1) (⌊log₂ n⌋ + 1)`. -/
+abbrev LogLinearSpec {r : ℕ} (p : Program .exact r) (K : ℕ) : Prop :=
+  ShortestPathSpec p fun G => K * (G.m + 1) * (Nat.log 2 G.n + 1)
 
 /-- **Log-linear main theorem (statement).** Some word-RAM program over the exact basis computes
 all shortest-path distances from the source of a weighted directed graph with `n` vertices and

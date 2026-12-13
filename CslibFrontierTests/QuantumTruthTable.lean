@@ -61,7 +61,7 @@ private theorem uniformEmptyQuery_accepts (x a : List Bool) :
   simp only [Circuit.ofPhaseCodes, List.filterMap_nil, Circuit.eval_nil, Circuit.run,
     embedState_ket]
   let n := 2 * x.length + 1 + a.length
-  let z := inputState n (encPair encBits encBits (x, a))
+  let z := inputState n (encProd encBits encBits (x, a))
   have hglue :
       glue (Fin.castLEEmb (Nat.le_add_right n 1)) z (fun _ => false) =
         Fin.append z (fun _ : Fin 1 => false) := by

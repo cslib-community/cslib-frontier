@@ -1,6 +1,6 @@
 # Prove deterministic resource bounds
 
-Use plain `Turing.MultiTapeTM.ComputableInPolyTime` for public polynomial-time claims. Its definition supplies a finite native machine with independently polynomially bounded time and workspace, measured against encoded input length. Each Lean block is a **contextual excerpt** from the current source, requiring its linked original file; these are not newly compiled standalone examples. The excerpts are by Samuel Schlesinger, under the source repository's Apache 2.0 license. [cslib-frontier][complexitylib]
+Use plain `Turing.MultiTapeTM.ComputableInPolyTime` for public polynomial-time claims. Its definition supplies a finite native machine with independently polynomially bounded time and workspace, measured against encoded input length. Build or destructure a certificate with `⟨t, s, ht, hs, h⟩`. For a certificate `hf`, the field `hf.exists_bounds` gives the underlying existential. To rewrite a goal in those terms, use `Turing.MultiTapeTM.computableInPolyTime_def`. Each Lean block is a **contextual excerpt** from the current source, requiring its linked original file; these are not newly compiled standalone examples. The excerpts are by Samuel Schlesinger, under the source repository's Apache 2.0 license. [cslib-frontier][complexitylib]
 
 ## Compose a certified function
 
@@ -15,9 +15,9 @@ The input obligation in this excerpt is a polynomial-time certificate for `routi
 <!-- excerpt: deterministic-compose -->
 ```lean
 example (routine : ℕ × ℕ → ℕ)
-    (hroutine : ComputableInPolyTime routine (encPair encNat encNat) encNat) :
+    (hroutine : ComputableInPolyTime routine (encProd encNat encNat) encNat) :
     ComputableInPolyTime (fun p : ℕ × ℕ => routine (p.2, p.1))
-      (encPair encNat encNat) encNat := by polytime
+      (encProd encNat encNat) encNat := by polytime
 ```
 
 Prove certificates for opaque subroutines, then let `fun_prop` compose registered rules or use `polytime` for the richer certificate search. For an explicit `ComputableInDegree … 1 1` contract, import `CslibFrontier.Tactic.Degree` and use `degree`; the [degree workflow](../design-and-assurance/automation.md#preserve-explicit-polynomial-degrees) gives the complete checked client and its limits.
@@ -32,9 +32,10 @@ The [automation reference](../design-and-assurance/automation.md) explains regis
 
 For binary sign-magnitude integers, import
 `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary`.
-The plain `ComputableInPolyTime.intBin_*` rules (sign and magnitude, ring operations,
-comparisons, list sums and products, unary powers) compose through `fun_prop`; `intBin_pow'` accepts computed
-base and unary exponent certificates. The complete
+The plain `ComputableInPolyTime.intBin_*` rules (sign and magnitude, binary and unary natural casts,
+ring operations, comparisons, list sums and products, unary powers) compose through `fun_prop`;
+`intBin_pow'` accepts computed base and unary exponent certificates, and `intBin_signMagnitude'`
+assembles a computed sign and binary magnitude. The complete
 [IntBinary client](../../CslibFrontierTests/RationalHitting/IntBinary.lean) checks composed ring operations, products, powers,
 magnitudes and signs. A binary exponent has a different output-size obligation: do not replace
 the unary exponent encoding merely to make a goal match.
@@ -43,8 +44,10 @@ For rational numbers `ℚ` encoded as `(q.num, q.den)` under
 `Turing.MultiTapeTM.encRat` ([Encodings/Rat.lean](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Rat.lean)),
 import
 `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat`
-for `ComputableInPolyTime.rat_num`, `rat_den`, `rat_intCast`, `rat_divInt`, `rat_neg`, `rat_inv`,
-`rat_add`, `rat_sub`, `rat_mul`, `rat_div`, `rat_lt`, and `rat_le`.
+for `ComputableInPolyTime.rat_num`, `rat_den`, `rat_intCast`, `rat_natCast`, `rat_divInt`,
+`rat_neg`, `rat_inv`, `rat_add`, `rat_sub`, `rat_mul`, `rat_div`, `rat_pow`, `rat_isZero`,
+`rat_eq`, `rat_lt`, `rat_le`, `rat_floor`, and their primed `fun_prop` composition rules
+([PolyTimeRat client](../../CslibFrontierTests/PolyTimeRat.lean)).
 
 For a padded integer dot product, import
 [PolyTime/Int/DotProduct.lean](../../CslibFrontier/Computability/PolyTime/Int/DotProduct.lean)
@@ -98,7 +101,7 @@ Unused elements of a longer `right` are ignored, and retained outputs keep their
 
 Supply one joint certificate for `(p, a, b?) ↦ f p a b?`, with the parameter, left element
 and optional right element encoded together. Both cost rules require `Inhabited` for the
-right-element and output types. They also require a bound on **every encoded output prefix**:
+right-element type. They also require a bound on **every encoded output prefix**:
 the result of `zipFold f p (left.take i) right` for every `i`, not only the final list.
 Keep the parameter and element encodings explicit when applying the rule.
 
@@ -176,7 +179,7 @@ For a fold with a captured parameter and a known bound on reachable states, use
 `ComputableInPolyTime.foldlWith` from
 [`PolyTime/Fold.lean`](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Fold.lean).
 Certify the step jointly on `(parameter, accumulator, element)` with encoding
-`encPair (encPair encP encB) encA`; separate certificates for each fixed parameter do not
+`encProd (encProd encP encB) encA`; separate certificates for each fixed parameter do not
 supply this uniform callback. Then bound the encoded accumulator after every consumed prefix.
 The size bound may depend on the original input and need only be polynomially bounded, not
 computable. In
@@ -189,26 +192,28 @@ this plain fold certificate directly. Existing concrete clients are in
 [`Crypto/NaorYungUOWHF.lean`](../../CslibFrontierTests/Crypto/NaorYungUOWHF.lean); check them with
 `scripts/build.sh CslibFrontierTests.Crypto.NaorYungUOWHF`.
 
-To charge estimator and branch evaluations explicitly or package the Turing-machine transfer once,
-use [Algorithms/Lean/PessimisticEstimator.lean](../../CslibFrontier/Algorithms/Lean/PessimisticEstimator.lean)
-and [Computability/PolyTime/PessimisticEstimator.lean](../../CslibFrontier/Computability/PolyTime/PessimisticEstimator.lean).
-`CostedGreedy` runs binary greedy rounds in `TimeM ℕ`, proving agreement with `greedy` (`ret_runM`)
-together with `runM_spec` and `runM_spec_of_add_le` (`2 * branchBound r + 2 * estBound r + compareCost`
-ticks per round); `CostedProductDerandomizer` extends this to general finite product distributions
-`PMF.pi p` (`derandomizeM_spec`, via `PMF.condExpect` in
-[Product/ConditionalExpectation.lean](../../CslibFrontier/Probability/Product/ConditionalExpectation.lean)).
-On multi-tape Turing machines, `PolyTimeGreedyInput` (`computableInPolyTime_run`,
-`computableInPolyTime_run_nat`, `run_polyTime_spec`) discharges `foldlWithInput_of_bounded_growth`
-from polynomial-time `rounds`, `init`, `branch` (on `encBranchInput`), `estimate`, order comparison
-on estimator values `M` (`hle`, supplied automatically for binary `ℕ` by
-`computableInPolyTime_run_nat`), and an additive per-round encoded-state growth bound. Weighted
-`MaxCut` instantiates both layers in
-[MaxCut/Derandomized.lean](../../CslibFrontier/Algorithms/Lean/MaxCut/Derandomized.lean) and
+To package the Turing-machine transfer once across rounds, use `PolyTimeGreedyInput` in
+[Computability/PolyTime/PessimisticEstimator.lean](../../CslibFrontier/Computability/PolyTime/PessimisticEstimator.lean).
+`computableInPolyTime_run`, `computableInPolyTime_run_nat` and `run_polyTime_spec` discharge
+`foldlWithInput_of_bounded_growth` from polynomial-time `rounds`, `init`, `branch` (on
+`encBranchInput`), `estimate`, order comparison on estimator values `M` (`hle`, supplied
+automatically for binary `ℕ` by `computableInPolyTime_run_nat`), and an additive per-round
+encoded-state growth bound; `PolyTimeChoiceGreedyInput` (`computableInPolyTime_run`, `run_spec`,
+`run_polyTime_spec`) extends the same transfer to variable-length per-round candidate lists
+`choices x r : List A` (`encChoiceInput`). Weighted `MaxCut` instantiates the greedy construction in
+[MaxCut/Derandomized.lean](../../CslibFrontier/Algorithms/Lean/MaxCut/Derandomized.lean),
+`PolyTimeGreedyInput` in
 [Problems/MaxCut/Derandomized.lean](../../CslibFrontier/Computability/Complexity/Problems/MaxCut/Derandomized.lean),
-proving the deterministic `1 / 2`-approximation `cutWeight_le_two_mul_derandomizedCutSide`, the
-`(distinctVertices edges).length * (2 * edges.length + 3)` `TimeM` bound (`derandomizedCutM_spec`),
-and `computableInPolyTime_derandomizedCut`; see
-[FairBitRejectionAndCondExp.lean](../../CslibFrontierTests/FairBitRejectionAndCondExp.lean).
+and an explicit `O(|V| |E| + |V|)` word-RAM implementation (`maxCutCode_spec`,
+`maxCutProgram_spec`) in [WordRAM/MaxCut.lean](../../CslibFrontier/Algorithms/WordRAM/MaxCut.lean),
+proving the deterministic `1 / 2`-approximation `cutWeight_le_two_mul_derandomizedCutSide` and
+`computableInPolyTime_derandomizedCut`; see
+[FairBitRejectionAndCondExp.lean](../../CslibFrontierTests/FairBitRejectionAndCondExp.lean). For
+conditional expectations over general finite product distributions `PMF.pi p`, use `PMF.condExpect`
+in
+[Product/ConditionalExpectation.lean](../../CslibFrontier/Probability/Product/ConditionalExpectation.lean)
+together with the pure coordinate-fixing combinator `ProductDerandomizer` (`derandomize_spec`) in
+[Algorithms/Lean/PessimisticEstimator.lean](../../CslibFrontier/Algorithms/Lean/PessimisticEstimator.lean).
 
 When the averaging argument uses only `k`-wise independence, you can search a small sample
 space instead of fixing bits one by one. For satisfiability,
@@ -317,7 +322,7 @@ Start with a logspace certificate for the callback; the client composes it with 
 /-- A supplied logspace certificate composes with the registered rules. -/
 example (f : List Bool → Bool) (hf : ComputableInLogSpace f encBits encBool) :
     ComputableInLogSpace (fun p : List Bool × List Bool => [f (p.1 ++ p.2), f p.2])
-      (encPair encBits encBits) (encList encBool) := by
+      (encProd encBits encBits) (encList encBool) := by
   fun_prop
 ```
 
@@ -361,14 +366,14 @@ example : {w : List Bool | w.headD false = true} ∈ NP encBits :=
   P_subset_NP startsTrue_mem_P
 ```
 
-For NP, additionally supply a verifier and a polynomial certificate-length condition. In this API `IsVerifier` requires the witness length to **equal** the polynomial evaluated at encoded input length; use [IsVerifier.of_padding](../../CslibFrontier/Computability/Complexity/Classes/NP.lean) when adapting a bounded-witness presentation. The client reuses the library's Clique theorem:
+For NP, additionally supply a verifier and a polynomial certificate-length condition. `NP` is defined as the projection of a polynomially balanced witness set in P ([mem_NP_iff_polyBalanced](../../CslibFrontier/Computability/Complexity/Classes/NP.lean)); `mem_NP` gives the verifier form, which requires the certificate length to **equal** the polynomial evaluated at encoded input length; use [mem_iff_exists_certificate_of_padding](../../CslibFrontier/Computability/Complexity/Classes/NP.lean) when adapting a bounded-witness presentation. The client reuses the library's Clique theorem:
 
 <!-- excerpt: deterministic-np -->
 ```lean
 /-- For NP, the verifier also needs a proved certificate bound: here exactly the encoded
 instance length, represented by the polynomial `X`. -/
 theorem clique_mem_NP : Clique ∈ NP encCliqueInstance :=
-  ⟨Polynomial.X, Clique.verifier, by fun_prop, Clique.isVerifier⟩
+  mem_NP.2 ⟨Polynomial.X, Clique.verifier, by fun_prop, Clique.isVerifier⟩
 ```
 
 **Result:** the first example supplies P membership and then NP membership by inclusion; the second supplies Clique's NP membership using the existing verifier and its exact witness-length theorem. These are applications of the library's class interfaces.

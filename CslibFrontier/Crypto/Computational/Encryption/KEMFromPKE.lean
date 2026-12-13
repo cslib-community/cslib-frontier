@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Key encapsulation from public-key encryption
@@ -74,20 +75,11 @@ open Probability Turing.MultiTapeTM
 @[fun_prop] theorem isPPTOn_encryptKeyEncaps {keyLen : ℕ → ℕ}
     {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
-    (hencrypt : IsPPTOn (encPair encUnary (encPair encBits encBits)) encBits
+    (hencrypt : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun p => encrypt p.1 p.2.1 p.2.2)) :
-    IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+    IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p => encryptKeyEncaps keyLen encrypt p.1 p.2) := by
-  let E0 := encPair encUnary encBits
-  let E1 := encPair E0 encBits
-  let hp1 := ComputableInPolyTime.fst encUnary encBits
-  let hq1 := ComputableInPolyTime.fst E0 encBits
-  let hq2 := ComputableInPolyTime.snd E0 encBits
-  let hr1 := ComputableInPolyTime.fst E1 encBits
-  let hr2 := ComputableInPolyTime.snd E1 encBits
-  exact ((hkeyLen.comp' hp1).sampleList).bind_with
-    ((hencrypt.preprocess (hq1.fst'.prod (hq1.snd'.prod hq2))).bind_with
-      ((hq2.comp' hr1).prod hr2).isPPTOn)
+  ppt [encryptKeyEncaps]
 
 /-- The original total decryptor recovers every supported encapsulated key when it correctly
 decrypts supported encryptions of words of length `keyLen n`. -/
@@ -99,10 +91,7 @@ theorem decrypt_encryptKeyEncaps {keyLen : ℕ → ℕ}
       c ∈ (ProbComp.eval (encrypt n pk m)).support → decrypt n sk c = m)
     (h : (k, ct) ∈ (ProbComp.eval (encryptKeyEncaps keyLen encrypt n pk)).support) :
     decrypt n sk ct = k := by
-  simp only [encryptKeyEncaps, ProbComp.eval_bind, ProbComp.eval_pure,
-    BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-  obtain ⟨k', hk, ct', hct, heq⟩ := h
-  cases heq
+  supp_cases h [encryptKeyEncaps, BitString.eval_sampleList] with ⟨k', hk, ct', hct, rfl, rfl⟩
   exact hcorrect _ _ (BitString.length_of_mem_support_uniformList hk) hct
 
 /-- The common chosen-message stage of the CPA and CCA reductions: sample two independent
@@ -111,7 +100,7 @@ keys of equal length and retain the public key together with the first key. -/
     (n : ℕ) (pk : List Bool) : ProbComp ((List Bool × List Bool) × List Bool) := do
   let k₀ ← BitString.sampleList (keyLen n)
   let k₁ ← BitString.sampleList (keyLen n)
-  return ((k₀, k₁), encPair encBits encBits (pk, k₀))
+  return ((k₀, k₁), encProd encBits encBits (pk, k₀))
 
 /-- Reduce KEM distinguishing to word chosen-message encryption: choose independent keys
 `k₀, k₁`, store `(pk, k₀)`, and give the distinguisher `(pk, (k₀, ct))` after encryption. -/
@@ -120,38 +109,23 @@ keys of equal length and retain the public key together with the first key. -/
   choose := kemToPKEChoose keyLen
   guess n state ct :=
     distinguisher n
-      (encPair encBits (encPair encBits encBits) (unframe state, (dropFrame state, ct)))
+      (encProd encBits (encProd encBits encBits) (undelimit state, (dropDelimited state, ct)))
 
 /-- The shared two-key sampler has a native strict-PPT certificate when its key-length
 schedule is computable in polynomial time in unary. -/
 @[fun_prop] theorem isPPTOn_kemToPKEChoose {keyLen : ℕ → ℕ}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
-    IsPPTOn (encPair encUnary encBits) (encPair (encPair encBits encBits) encBits)
+    IsPPTOn (encProd encUnary encBits) (encProd (encProd encBits encBits) encBits)
       (fun p => kemToPKEChoose keyLen p.1 p.2) := by
-  let E0 := encPair encUnary encBits
-  let E1 := encPair E0 encBits
-  let hp1 := ComputableInPolyTime.fst encUnary encBits
-  let hq1 := ComputableInPolyTime.fst E0 encBits
-  let hq2 := ComputableInPolyTime.snd E0 encBits
-  let hr1 := ComputableInPolyTime.fst E1 encBits
-  let hr2 := ComputableInPolyTime.snd E1 encBits
-  exact ((hkeyLen.comp' hp1).sampleList).bind_with
-    (((hkeyLen.comp' hq1.fst').sampleList).bind_with
-      (((hq2.comp' hr1).prod hr2).prod
-        (((hq1.snd'.comp' hr1).prod (hq2.comp' hr1)).encoding_comp)).isPPTOn)
+  ppt [kemToPKEChoose]
 
 /-- The KEM-to-PKE reduction is native uniform strict PPT, including its saved public key and
 symmetric key, when the distinguisher and the unary key-length schedule are. -/
 theorem isPPT_kemToPKEAdversary {keyLen : ℕ → ℕ} {distinguisher : Distinguisher}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hdist : IsPPT encBool distinguisher) :
-    (kemToPKEAdversary keyLen distinguisher).IsPPT := by
-  refine ⟨isPPTOn_kemToPKEChoose hkeyLen, ?_⟩
-  let hg1 := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
-  let hg2 := ComputableInPolyTime.snd encUnary (encPair encBits encBits)
-  exact hdist.on.preprocess
-    (hg1.prod (((ComputableInPolyTime.unframe.comp' hg2.fst').prod
-      ((ComputableInPolyTime.dropFrame.comp' hg2.fst').prod hg2.snd')).encoding_comp))
+    (kemToPKEAdversary keyLen distinguisher).IsPPT :=
+  ⟨isPPTOn_kemToPKEChoose hkeyLen, by ppt [kemToPKEAdversary]⟩
 
 private theorem eval_gameOn_kemToPKEAdversary (keyLen : ℕ → ℕ)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
@@ -165,10 +139,10 @@ private theorem eval_gameOn_kemToPKEAdversary (keyLen : ℕ → ℕ)
         let k₁ ← BitString.uniformList (keyLen n)
         let ct ← ProbComp.eval (encrypt n keys.1 (if bit then k₁ else k₀))
         ProbComp.eval (distinguisher n
-          (encPair encBits (encPair encBits encBits) (keys.1, (k₀, ct))))) := by
+          (encProd encBits (encProd encBits encBits) (keys.1, (k₀, ct))))) := by
   simp only [pmf_norm, gameOn, kemToPKEAdversary, kemToPKEChoose, BitString.eval_sampleList,
-    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, encPair_apply, encBits_apply,
-    unframe_frame_append, dropFrame_frame_append, apply_ite ProbComp.eval]
+    ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, encProd_apply, encBits_apply,
+    undelimit_delimit_append, dropDelimited_delimit_append, apply_ite ProbComp.eval]
   congr 1 with keys : 1
   refine PMF.bind_congr_on_support _ _ _ fun k₀ hk₀ => ?_
   refine PMF.bind_congr_on_support _ _ _ fun k₁ hk₁ => ?_
@@ -200,10 +174,7 @@ theorem eval_gameOn_kemToPKEAdversary_true (keyLen : ℕ → ℕ)
   rw [eval_gameOn_kemToPKEAdversary]
   simp only [pmf_norm, kemIdealGame, kemIdealGameWith, kemRealGameWith, encryptKeyEncaps,
     BitString.eval_sampleList, ↓reduceIte]
-  congr 1 with keys : 1
-  rw [PMF.bind_comm]
-  congr 1 with k : 1
-  rw [PMF.bind_comm]
+  pmf_swap
 
 /-- Exact loss-one reduction for the encrypted-key KEM: a step toward [BonehShoup2023],
 Exercise 11.9(e), not the cited result, which is the asymptotic statement whose premise is

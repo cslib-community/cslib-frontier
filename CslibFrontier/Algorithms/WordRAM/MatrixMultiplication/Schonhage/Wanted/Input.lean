@@ -7,12 +7,13 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Exec
-public import CslibFrontier.Foundations.Data.List.RowMajor
+public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Setup
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Exec
+import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.GetD
 
 /-!
-# Ordinary initialized wanted-position inputs
+# Ordinary initialized wanted-position inputs and flat runs
 
 ## Main definitions
 
@@ -24,11 +25,16 @@ import Mathlib.Data.List.GetD
 * `Wanted.input_fits`: the original header, length and coordinate words fit the admitted width.
 * `Wanted.input_word`: initialized memory contains each original coordinate at its actual address.
 * `Wanted.exec_input`: the fixed program computes the grouped arrays from actual `State.init`.
+* `Wanted.runs`: one actual initialized native run returns grouped query codes, their
+  original-position permutation and exact tile spans; halt is charged on that same run.
+* `Wanted.bounded_reachable`: every initialized reachable prefix has fitting data words.
 
 No powers, valid masks, tile keys, offsets, query codes or permutation words occur in the input.
+The returned unsigned pointer of `runs` names the code array, and the complete original input and
+outside memory are preserved.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted
 
@@ -37,13 +43,13 @@ open Cslib.Algorithms.MatrixMultiplication.Schonhage
 
 /-- Four unsigned scalar headers followed by each row/column pair in original list order.
 The standard `State.init` length word precedes this payload at address zero. -/
-def input {N : ℕ} (L m : ℕ) (qs : List (Fin N × Fin N)) : List ℕ :=
+@[expose] def input {N : ℕ} (L m : ℕ) (qs : List (Fin N × Fin N)) : List ℕ :=
   [L, m, N, qs.length] ++ (List.finRange qs.length).flatMap (fun i =>
     List.ofFn (fun s : Fin 2 => if s = 0 then (qs.get i).1.val else (qs.get i).2.val))
 
 /-- Ordinary input positions extended by zero outside the supplied list. This is a
 mathematical view of original words, not a query-code or layout certificate. -/
-def inputPairs {N : ℕ} (qs : List (Fin N × Fin N)) (i : ℕ) : ℕ × ℕ :=
+@[expose] def inputPairs {N : ℕ} (qs : List (Fin N × Fin N)) (i : ℕ) : ℕ × ℕ :=
   if hi : i < qs.length then ((qs.get ⟨i, hi⟩).1.val, (qs.get ⟨i, hi⟩).2.val) else (0, 0)
 
 /-- Every in-range position is exactly its original pair. -/
@@ -61,10 +67,8 @@ theorem input_length {N : ℕ} (L m : ℕ) (qs : List (Fin N × Fin N)) :
 
 /-- Both original coordinates are below the original matrix dimension. -/
 theorem inputPairs_lt {N : ℕ} (qs : List (Fin N × Fin N)) (i : ℕ) (hi : i < qs.length) :
-    (inputPairs qs i).1 < N ∧ (inputPairs qs i).2 < N := by
-  have he := inputPairs_get qs ⟨i, hi⟩
-  rw [he]
-  exact ⟨(qs.get ⟨i, hi⟩).1.isLt, (qs.get ⟨i, hi⟩).2.isLt⟩
+    (inputPairs qs i).1 < N ∧ (inputPairs qs i).2 < N :=
+  inputPairs_get qs ⟨i, hi⟩ ▸ ⟨(qs.get ⟨i, hi⟩).1.isLt, (qs.get ⟨i, hi⟩).2.isLt⟩
 
 /-- The exact initialized row/column word, with address calculations in original list order. -/
 theorem input_word {N : ℕ} (L m : ℕ) (qs : List (Fin N × Fin N)) (i : Fin qs.length)
@@ -84,27 +88,26 @@ theorem input_word {N : ℕ} (L m : ℕ) (qs : List (Fin N × Fin N)) (i : Fin q
 theorem input_fits {w L m N : ℕ} (hm : m ≤ L) (qs : List (Fin N × Fin N))
     (hfit : Fits w (wordBudget L m N qs.length)) : InputFits w (input L m qs) := by
   have hl := local_fits hfit
-  have hend := memoryLimit_eq L m N qs.length
-  have h2 := Nat.zero_le (2 ^ L)
-  have h10 := Nat.zero_le (10 ^ L)
+  have := memoryLimit_eq L m N qs.length
+  have := Nat.zero_le (2 ^ L)
+  have := Nat.zero_le (10 ^ L)
   have hfN : Fits w N := hl.of_le (by omega)
-  refine ⟨?_, ?_⟩
-  · have hi := input_length L m qs
-    apply hl.of_le
-    unfold inputLimit at hi
-    omega
-  · intro v hv
-    simp only [input, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hv
-    rcases hv with (rfl | rfl | rfl | rfl) | hv
-    · exact hl.of_le (by omega)
-    · exact hl.of_le (by omega)
-    · exact hfN
-    · exact hl.of_le (by omega)
-    · obtain ⟨i, _, hv⟩ := List.mem_flatMap.mp hv
-      obtain ⟨s, rfl⟩ := List.mem_ofFn.mp hv
-      split
-      · exact hfN.of_le (qs.get i).1.isLt.le
-      · exact hfN.of_le (qs.get i).2.isLt.le
+  refine ⟨hl.of_le (by
+      have := input_length L m qs
+      unfold inputLimit at this
+      omega),
+    fun v hv => ?_⟩
+  simp only [input, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hv
+  rcases hv with (rfl | rfl | rfl | rfl) | hv
+  · exact hl.of_le (by omega)
+  · exact hl.of_le (by omega)
+  · exact hfN
+  · exact hl.of_le (by omega)
+  · obtain ⟨i, _, hv⟩ := List.mem_flatMap.mp hv
+    obtain ⟨s, rfl⟩ := List.mem_ofFn.mp hv
+    split
+    · exact hfN.of_le (qs.get i).1.isLt.le
+    · exact hfN.of_le (qs.get i).2.isLt.le
 
 /-- Complete execution from the actual initialized list, with guaranteed input fit and a
 bounded returned state. All auxiliary tables, counts, offsets and codes are computed natively. -/
@@ -127,22 +130,50 @@ theorem exec_input {w L m N : ℕ} (hm : m ≤ L) (qs : List (Fin N × Fin N))
         y.mem a = (State.init (input L m qs) : State 96).data.mem a) := by
   have hfitInput := input_fits hm qs hfit
   let x : Data 96 := (State.init (input L m qs)).data
-  have hL : x.mem 1 = L := by simp [x, State.init, Data.init, input]
-  have hM : x.mem 2 = m := by simp [x, State.init, Data.init, input]
-  have hN : x.mem 3 = N := by simp [x, State.init, Data.init, input]
-  have hQ : x.mem 4 = qs.length := by simp [x, State.init, Data.init, input]
-  have hwords (i : ℕ) (hi : i < qs.length) :
-      x.mem (5 + 2 * i) = (inputPairs qs i).1 ∧
-        x.mem (5 + 2 * i + 1) = (inputPairs qs i).2 := by
-    have hr := input_word L m qs ⟨i, hi⟩ 0
-    have hc := input_word L m qs ⟨i, hi⟩ 1
-    rw [inputPairs_get qs ⟨i, hi⟩]
-    simpa only [Fin.val_zero, Fin.val_one, Nat.add_zero,
-      ↓reduceIte, Fin.isValue, Fin.reduceEq] using And.intro hr hc
-  obtain ⟨y, he, hp, hv, ho, hlast, hf⟩ := exec_program hm (inputPairs qs)
-    (inputPairs_lt qs) x hL hM hN hQ hwords hfit
-  refine ⟨hfitInput, y, he, hp, he.bounded (Data.Bounded.init hfitInput), ?_, ho, hlast, hf⟩
-  intro i
-  simpa only [inputPairs_get] using hv i.val i.isLt
+  obtain ⟨y, he, hp, hv, ho, hlast, hf⟩ := exec_program hm (inputPairs qs) (inputPairs_lt qs) x
+    (by simp [x, State.init, Data.init, input]) (by simp [x, State.init, Data.init, input])
+    (by simp [x, State.init, Data.init, input]) (by simp [x, State.init, Data.init, input])
+    (fun i hi => by
+      rw [inputPairs_get qs ⟨i, hi⟩]
+      simpa only [Fin.val_zero, Fin.val_one, Nat.add_zero, ↓reduceIte, Fin.isValue, Fin.reduceEq]
+        using And.intro (input_word L m qs ⟨i, hi⟩ 0) (input_word L m qs ⟨i, hi⟩ 1)) hfit
+  exact ⟨hfitInput, y, he, hp, he.bounded (Data.Bounded.init hfitInput),
+    fun i => by simpa only [inputPairs_get] using hv i.val i.isLt, ho, hlast, hf⟩
+
+/-! ### Initialized flat runs -/
+
+/-- Actual initialized standard WordRAM runs, with the same final memory carrying all
+answers, a charged halt, and the readonly-input/outside frame. -/
+theorem runs {w L m N : ℕ} (hm : m ≤ L) (qs : List (Fin N × Fin N))
+    (hfit : Fits w (wordBudget L m N qs.length)) :
+    InputFits w (input L m qs) ∧
+    ∃ y n, n ≤ timeBound L m N qs.length ∧
+      Runs w (program.program codes) (State.init (input L m qs)) ⟨program.size, y⟩ n ∧
+      Executes w (program.program codes) (State.init (input L m qs))
+        (codeAddress L m N qs.length) (n + 1) ∧ y.Bounded w ∧
+      (∀ i : Fin qs.length,
+        y.mem (codeAddress L m N qs.length +
+            CountingSort.position (tileKey L m N ∘ inputPairs qs) qs.length i.val) =
+            (PrunedQuery.queryIndex
+              (outStrOfPos (MaskTable.layout hm) (qs.get i).1 (qs.get i).2)).val ∧
+          y.mem (originalAddress L m N qs.length +
+            CountingSort.position (tileKey L m N ∘ inputPairs qs) qs.length i.val) = i.val) ∧
+      (∀ t ≤ numBands L m N ^ 2, y.mem (offsetAddress L m N qs.length + t) =
+        Nat.count (fun k => (tileKey L m N ∘ inputPairs qs) k < t) qs.length) ∧
+      y.mem (offsetAddress L m N qs.length + numBands L m N ^ 2) = qs.length ∧
+      (∀ a, a < inputLimit qs.length ∨ memoryLimit L m N qs.length ≤ a →
+        y.mem a = (State.init (input L m qs) : State 96).data.mem a) := by
+  obtain ⟨hi, y, ⟨n, hn, he⟩, hp, hb, hv, ho, ht, hf⟩ := exec_input hm qs hfit
+  refine ⟨hi, y, n, hn, ?_, ?_, hb, hv, ho, ht, hf⟩
+  · simpa only [Nat.zero_add, State.init] using he.runs (pc := 0)
+      (p := program.program codes) (Program.Contains.self _).append_left
+  · simpa only [hp.codes, State.init] using he.executes codes
+
+/-- Ordinary initialized native safety holds at every reachable prefix, including the
+parameter, table, count and scatter stages, from the same original-input fit guarantee. -/
+theorem bounded_reachable {w L m N n : ℕ} (hm : m ≤ L) (qs : List (Fin N × Fin N))
+    (hfit : Fits w (wordBudget L m N qs.length)) {y : State 96}
+    (hy : Runs w (program.program codes) (State.init (input L m qs)) y n) :
+    y.data.Bounded w := hy.bounded_init (input_fits hm qs hfit)
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted
