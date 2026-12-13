@@ -13,16 +13,22 @@ public import Mathlib.RingTheory.Algebraic.Defs
 public import Mathlib.RingTheory.AlgebraicIndependent.Defs
 public import Mathlib.RingTheory.Ideal.Height
 import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
-import Mathlib.Algebra.Ring.Hom.InjSurj
 import Mathlib.RingTheory.KrullDimension.Polynomial
-import Mathlib.RingTheory.KrullDimension.Field
 
 /-!
 # Height of a full-dimensional polynomial image ideal
 
-When all coordinates except one are algebraically independent, localizing in
-these coordinates sends the relation ideal to a prime ideal in a univariate
-polynomial ring over a field. Its height is therefore at most one.
+With one coordinate set aside, the remaining independent coordinates form the
+coefficient ring for a univariate presentation. Localization at a minimal prime
+of that ring bounds the height by one. If the outputs algebraically span a
+polynomial ring in one fewer variable, transcendence degree gives equality.
+
+## Main results
+
+* `MvPolynomial.height_ker_aeval_le_one_of_independent_compl` bounds the height
+  of the relation ideal for any nontrivial target ring.
+* `MvPolynomial.height_ker_aeval_eq_one_of_spanning` gives height one for
+  `h + 1` algebraically spanning outputs in `h` variables over a domain.
 
 ## References
 
@@ -32,32 +38,29 @@ polynomial ring over a field. Its height is therefore at most one.
 
 public section
 
-open scoped nonZeroDivisors
-
 namespace Polynomial
 
 attribute [local instance] Polynomial.algebra in
-/-- A prime ideal in a univariate polynomial ring that contains no nonzero
-constant has height at most one. -/
-private theorem height_le_one_of_constants {R : Type*} [CommRing R]
-    (p : Ideal (Polynomial R)) [p.IsPrime] (hc : ∀ r, C r ∈ p → r = 0) : p.height ≤ 1 := by
-  let f := (Ideal.Quotient.mk p).comp (C : R →+* Polynomial R)
-  have hinj : Function.Injective f := (injective_iff_map_eq_zero f).mpr fun r hr =>
-    hc r (Ideal.Quotient.eq_zero_iff_mem.mp hr)
-  have : IsDomain R := Function.Injective.isDomain f hinj
-  let M := (nonZeroDivisors R).map (C : R →+* Polynomial R)
-  let A := Polynomial (FractionRing R)
-  have : IsLocalization M A := Polynomial.isLocalization (nonZeroDivisors R) (FractionRing R)
+/-- An ideal of a univariate polynomial ring over a nontrivial ring that
+contains no nonzero constant has height at most one. -/
+private theorem height_le_one_of_constants {R : Type*} [CommRing R] [Nontrivial R]
+    (p : Ideal (Polynomial R)) (hc : ∀ r, C r ∈ p → r = 0) : p.height ≤ 1 := by
+  obtain ⟨q, hq⟩ := Ideal.nonempty_minimalPrimes (bot_ne_top : (⊥ : Ideal R) ≠ ⊤)
+  have := hq.isPrime
+  let M := q.primeCompl.map (C : R →+* Polynomial R)
+  let A := Polynomial (Localization.AtPrime q)
+  have : IsLocalization M A := Polynomial.isLocalization q.primeCompl (Localization.AtPrime q)
   have hd : Disjoint (M : Set (Polynomial R)) (p : Set (Polynomial R)) := by
     rw [Set.disjoint_left]
     rintro _ ⟨r, hr, rfl⟩ hp
-    exact nonZeroDivisors.ne_zero hr (hc r hp)
-  have h := IsLocalization.height_map_of_disjoint (S := A) M p hd
-  have hprime := IsLocalization.isPrime_of_isPrime_disjoint M A p ‹p.IsPrime› hd
-  have hle := Ideal.height_le_ringKrullDim_of_isPrime
-    (I := p.map (algebraMap (Polynomial R) A))
-  rw [h] at hle
-  simpa [A, ringKrullDim_eq_zero_of_field] using hle
+    exact hr (hc r hp ▸ q.zero_mem)
+  have hne := (IsLocalization.map_algebraMap_ne_top_iff_disjoint M A p).mpr hd
+  have hle := (Ideal.height_le_ringKrullDim_of_ne_top hne).trans Polynomial.ringKrullDim_le
+  rw [IsLocalization.AtPrime.ringKrullDim_eq_height q, Ideal.height_eq_zero_iff.mpr hq] at hle
+  let J := p.map (algebraMap (Polynomial R) A)
+  refine (Ideal.height_mono (show p ≤ J.under (Polynomial R) from Ideal.le_comap_map)).trans ?_
+  rw [IsLocalization.height_under M]
+  simpa [J] using hle
 
 end Polynomial
 
@@ -69,7 +72,7 @@ variable {K : Type*} [CommRing K] {ι : Type*}
 
 /-- If omitting one coordinate leaves an algebraically independent family,
 the relation ideal has height at most one. -/
-theorem height_ker_aeval_le_one_of_independent_compl {B : Type*} [CommRing B] [IsDomain B]
+theorem height_ker_aeval_le_one_of_independent_compl {B : Type*} [CommRing B] [Nontrivial B]
     [Algebra K B] (Y : ι → B) (i : ι)
     (hi : AlgebraicIndependent K (fun j : {j // j ≠ i} => Y j)) :
     (RingHom.ker (aeval (R := K) Y).toRingHom).height ≤ 1 := by
@@ -79,7 +82,6 @@ theorem height_ker_aeval_le_one_of_independent_compl {B : Type*} [CommRing B] [I
     hi.mvPolynomialOptionEquivPolynomialAdjoin
   let φ := Polynomial.aeval (R := A) (Y i)
   let p := RingHom.ker φ.toRingHom
-  have : p.IsPrime := RingHom.ker_isPrime φ.toRingHom
   have hp := Polynomial.height_le_one_of_constants p (fun r hr => by
     change φ (Polynomial.C r) = 0 at hr
     rw [Polynomial.aeval_C] at hr
@@ -122,10 +124,8 @@ private theorem exists_independent_compl_of_spanning {h : ℕ}
   have ht : t.card = h := (Finset.card_image_of_injective _ hinj).trans (by simpa using hcard)
   obtain ⟨i, hi⟩ := Finset.card_eq_one.mp (show tᶜ.card = 1 by simp [Finset.card_compl, ht])
   have hmem (j : {j // j ≠ i}) : (j : Fin (h + 1)) ∈ t := by
-    by_contra hno
-    have hji := Finset.mem_compl.mpr hno
-    rw [hi, Finset.mem_singleton] at hji
-    exact j.property hji
+    rw [← Finset.notMem_compl, hi, Finset.mem_singleton]
+    exact j.property
   choose g _ hg using (fun j : {j // j ≠ i} => Finset.mem_image.mp (hmem j))
   have he (j : {j // j ≠ i}) : (g j).val = Y j := (hf _).symm.trans (congrArg Y (hg j))
   have hgi : Function.Injective g := fun a b hab =>
