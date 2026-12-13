@@ -404,6 +404,20 @@ private theorem isPrefixFreeOraclePPT_guardedReductionWith {seed : ℕ → ProbC
   exact isPrefixFreeOn_guardedOracleRun (valid n) (targetValid n) (encode n key)
     (outLen n) (targetOutLen n) (A n []) (finish n key) oracle hinvalid hwidth result hrun
 
+/-- The output-preserving guarded reduction is uniform strict `IsOraclePPT`. -/
+theorem isOraclePPT_guardedReduction {seed : ℕ → ProbComp (List Bool)}
+    {valid : ℕ → List Bool → Bool} {encode : ℕ → List Bool → List Bool → List Bool}
+    {outLen : ℕ → ℕ} {A : OracleDistinguisher}
+    (hseed : IsPPTOn encUnary encBits seed)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
+    (hencode : ComputableInPolyTime (fun p => encode p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) encBits)
+    (houtLen : ComputableInPolyTime outLen encUnary encUnary)
+    (hA : IsOraclePPT encBool A) :
+    IsOraclePPT encBool (guardedReduction seed valid encode outLen A) :=
+  isOraclePPT_guardedReductionWith (finish := fun _ _ => Prod.fst)
+    hseed hvalid hencode houtLen (by fun_prop) hA
+
 /-- The output-preserving guarded reduction is strict oracle PPT and prefix-free. -/
 theorem isPrefixFreeOraclePPT_guardedReduction {seed : ℕ → ProbComp (List Bool)}
     {valid : ℕ → List Bool → Bool} {encode : ℕ → List Bool → List Bool → List Bool}
@@ -552,6 +566,20 @@ theorem isPrefixFreeOraclePPT_guardedConflictDistinguisher
   exact computableInPolyTime_hasPrefixConflict
     (input := encProd encGuardedCaller (encProd encBool (encMemoCache encBits encBits)))
     (encode := fun p => encode p.1.secParam p.1.key) (by polytime) (by polytime)
+
+/-- The guarded conflict distinguisher is uniform strict `IsOraclePPT`. -/
+theorem isOraclePPT_guardedConflictDistinguisher {seed : ℕ → ProbComp (List Bool)}
+    {valid : ℕ → List Bool → Bool} {encode : ℕ → List Bool → List Bool → List Bool}
+    {outLen : ℕ → ℕ} {A : OracleDistinguisher}
+    (hseed : IsPPTOn encUnary encBits seed)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
+    (hencode : ComputableInPolyTime (fun p => encode p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) encBits)
+    (houtLen : ComputableInPolyTime outLen encUnary encUnary)
+    (hA : IsOraclePPT encBool A) :
+    IsOraclePPT encBool (guardedConflictDistinguisher seed valid encode outLen A) :=
+  (isPrefixFreeOraclePPT_guardedConflictDistinguisher hseed hvalid hencode houtLen hA
+    (fun _ _ => true) (fun _ => 0)).1
 
 private theorem GuardedBad.mono {encode : List Bool → List Bool} {cache next : ReplyCache}
     (h : GuardedBad encode cache) (hsub : cache ⊆ next) : GuardedBad encode next := by
