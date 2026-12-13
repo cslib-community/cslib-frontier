@@ -28,7 +28,6 @@ import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.SubexpLowness
 import CslibFrontier.Computability.Complexity.Classes.Time.Subexp
-import CslibFrontier.Computability.Complexity.Reduction
 
 /-!
 # The Kabanets–Impagliazzo derandomization-implies-circuit-lower-bounds theorem
