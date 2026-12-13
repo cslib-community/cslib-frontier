@@ -7,10 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SpanningSector
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierSector
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Spectrum
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SpanningSector
 
 /-!
 # The exterior value at a fixed spectral placement
@@ -20,6 +20,19 @@ spectral prices per copy. Spanning supplies give a nonempty supremum. Without an
 sector, the real supremum takes its default value. The number
 of entries bounds the spectral point, and the binomial dimensions bound its logarithm
 linearly in the number of copies [OpenAI2026HamiltonianPermanent, Section 8].
+
+## Main definitions
+
+* `SupplierSectorIndex` records a nonzero sector and its positive copy count.
+* `supplierExteriorValue` takes the supremum of `SupplierSectorIndex.score`.
+
+## Main results
+
+* `isLUB_supplierExteriorValue` and `supplierExteriorValue_shift` give the least upper bound
+  and common bias shift for spanning families.
+* `supplierExteriorValue_mono_bias` and `dist_supplierExteriorValue_le` give monotonicity and a
+  Lipschitz bound in the bias, including families with no sectors.
+* `supplierExteriorValue_mono` compares spanning families at nonnegative rates.
 
 ## References
 
@@ -35,10 +48,11 @@ namespace Cslib.PartyTensor
 
 variable {K E : Type*} [Field K] [AddCommGroup E] [Module K E] [FiniteDimensional K E] {n : ℕ}
 
-/-- A choice of coordinates on the top exterior power. -/
+/-- Coordinates on the top exterior power, normalized at degree zero. -/
 @[expose] noncomputable def topVolume (K E : Type*) [Field K] [AddCommGroup E] [Module K E]
     [FiniteDimensional K E] : ⋀[K]^(finrank K E) E ≃ₗ[K] K :=
-  LinearEquiv.ofFinrankEq _ _ (by simp)
+  if h : finrank K E = 0 then h.symm ▸ exteriorPower.zeroEquiv K E
+  else LinearEquiv.ofFinrankEq _ _ (by simp)
 
 /-- A nonzero fixed-degree sector at a positive number of copies. -/
 structure SupplierSectorIndex (A : Fin n → Submodule K E) where
@@ -83,10 +97,35 @@ theorem score_shift (F : SpectralPoint K (Fin n)) (r : ℝ) (θ : Fin n → ℝ)
   field_simp [Nat.ne_of_gt w.copies_pos]
   ring
 
-private theorem log_tensor_le [Nonempty (Fin n)] (F : SpectralPoint K (Fin n)) :
+private theorem price_bounds (F : SpectralPoint K (Fin n)) :
+    1 ≤ F w.tensor ∧
     Real.log (F w.tensor) ≤ ∑ i, (w.copies * finrank K (A i) : ℕ) * Real.log 2 := by
+  obtain rfl | hn := eq_or_ne n 0
+  · have hd : finrank K (Fin w.copies → E) = 0 := by
+      simpa [Module.finrank_pi_fintype] using w.sum_degree.symm
+    have he : AntisymmRel (· ≤ ·) w.tensor 1 := by
+      apply antisymmRel_of_equiv (fun i => Fin.elim0 i)
+      intro x
+      let V := Fin w.copies → E
+      let G := fun j : ℕ => ⋀[K]^j V
+      change topVolume K V (DirectSum.decompose G 1 (finrank K V)) = 1
+      change finrank K V = 0 at hd
+      rw [topVolume, dite_eq_left hd]
+      suffices ∀ d (h : d = 0), (h.symm ▸ exteriorPower.zeroEquiv K V : ⋀[K]^d V ≃ₗ[K] K)
+          (DirectSum.decompose G 1 d) = 1 from this _ hd
+      rintro _ rfl
+      refine (congrArg (exteriorPower.zeroEquiv K V) ?_).trans
+        (exteriorPower.zeroEquiv_ιMulti (Fin.elim0 : Fin 0 → V))
+      apply Subtype.ext
+      rw [DirectSum.decompose_of_mem_same G (SetLike.one_mem_graded G),
+        exteriorPower.ιMulti_apply_coe, ExteriorAlgebra.ιMulti_zero_apply]
+    have hf : F w.tensor = 1 := (F.toUpperFunctional.congr he).trans F.map_one
+    simp [hf]
+  have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp (Nat.pos_of_ne_zero hn)
   obtain ⟨x, hx⟩ := w.nonzero
-  have hpos : 0 < F w.tensor := zero_lt_one.trans_le (F.toUpperFunctional.one_le hx)
+  have hone : 1 ≤ F w.tensor := F.toUpperFunctional.one_le hx
+  refine ⟨hone, ?_⟩
+  have hpos := zero_lt_one.trans_le hone
   have hcard (i) : 0 < Fintype.card (w.tensor.Index i) := Fintype.card_pos_iff.mpr ⟨x i⟩
   have hle := Real.log_le_log hpos (F.toUpperFunctional.le_card w.tensor)
   rw [Fintype.card_pi, Nat.cast_prod,
@@ -98,15 +137,11 @@ private theorem log_tensor_le [Nonempty (Fin n)] (F : SpectralPoint K (Fin n)) :
     exact_mod_cast Nat.choose_le_two_pow _ _
   simpa only [Real.log_pow] using Real.log_le_log hc hu
 
-/-- The number of entries bounds the score uniformly in the number of copies.
-An empty placement has rate zero. -/
-theorem score_le (F : SpectralPoint K (Fin n)) {r : ℝ} (hr : 0 ≤ r) (h0 : n = 0 → r = 0)
+/-- The number of entries bounds the score uniformly in the number of copies. -/
+theorem score_le (F : SpectralPoint K (Fin n)) {r : ℝ} (hr : 0 ≤ r)
     (θ : Fin n → ℝ) : w.score F r θ ≤
       ∑ i, (r * Real.log 2 + |θ i|) * finrank K (A i) := by
-  obtain rfl | hn := eq_or_ne n 0
-  · simp [score, h0 rfl]
-  have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp (Nat.pos_of_ne_zero hn)
-  have hprice := mul_le_mul_of_nonneg_left (w.log_tensor_le F) hr
+  have hprice := mul_le_mul_of_nonneg_left (w.price_bounds F).2 hr
   have hcredit := Finset.sum_le_sum (s := (univ : Finset (Fin n))) fun i _ =>
     mul_le_mul (le_abs_self (θ i)) (show (w.degree i : ℝ) ≤ w.copies * (finrank K (A i) : ℝ)
       by exact_mod_cast w.degree_le i) (Nat.cast_nonneg _) (abs_nonneg _)
@@ -128,62 +163,54 @@ that placement as parameters [OpenAI2026HamiltonianPermanent, Equation (8.1)]. -
 
 variable (A : Fin n → Submodule K E) (F : SpectralPoint K (Fin n)) {r : ℝ}
 
-private theorem bddAbove_sectorScores (h0 : n = 0 → r = 0) (θ : Fin n → ℝ) :
+private theorem bddAbove_sectorScores (θ : Fin n → ℝ) :
     BddAbove (Set.range fun w : SupplierSectorIndex A => w.score F r θ) := by
   refine ⟨_, Set.forall_mem_range.mpr (fun w => le_trans ?_
-    (w.score_le F (abs_nonneg r) (fun h => by rw [h0 h, abs_zero]) θ))⟩
-  by_cases hn : n = 0
-  · simp [h0 hn]
-  have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp (Nat.pos_of_ne_zero hn)
-  obtain ⟨x, hx⟩ := w.nonzero
-  change w.tensor.entry x ≠ 0 at hx
+    (w.score_le F (abs_nonneg r) θ))⟩
   exact div_le_div_of_nonneg_right (add_le_add_left (mul_le_mul_of_nonneg_right
-    (le_abs_self r) (Real.log_nonneg (F.toUpperFunctional.one_le hx))) _) (Nat.cast_nonneg _)
+    (le_abs_self r) (Real.log_nonneg (w.price_bounds F).1)) _) (Nat.cast_nonneg _)
 
 /-- For spanning suppliers the real value is a least upper bound of the actual sector scores. -/
-theorem isLUB_supplierExteriorValue (hA : ⨆ i, A i = ⊤) (h0 : n = 0 → r = 0)
+theorem isLUB_supplierExteriorValue (hA : ⨆ i, A i = ⊤)
     (θ : Fin n → ℝ) : IsLUB (Set.range fun w : SupplierSectorIndex A => w.score F r θ)
       (supplierExteriorValue A F r θ) := by
   have := SupplierSectorIndex.nonempty_of_spanning hA
-  exact isLUB_csSup (Set.range_nonempty _) (bddAbove_sectorScores A F h0 θ)
+  exact isLUB_csSup (Set.range_nonempty _) (bddAbove_sectorScores A F θ)
 
 /-- Every nonzero sector gives a lower bound on the value. -/
 theorem SupplierSectorIndex.score_le_value (w : SupplierSectorIndex A)
-    (h0 : n = 0 → r = 0) (θ : Fin n → ℝ) : w.score F r θ ≤ supplierExteriorValue A F r θ :=
-  le_ciSup (bddAbove_sectorScores A F h0 θ) w
+    (θ : Fin n → ℝ) : w.score F r θ ≤ supplierExteriorValue A F r θ :=
+  le_ciSup (bddAbove_sectorScores A F θ) w
 
 /-- Increasing the bias at any subset of sites can only increase the exterior value. -/
-theorem supplierExteriorValue_mono_bias (hA : ⨆ i, A i = ⊤) (h0 : n = 0 → r = 0)
+theorem supplierExteriorValue_mono_bias
     {θ θ' : Fin n → ℝ} (hθ : θ ≤ θ') :
     supplierExteriorValue A F r θ ≤ supplierExteriorValue A F r θ' := by
-  have := SupplierSectorIndex.nonempty_of_spanning hA
-  apply ciSup_le
-  intro w
-  refine le_trans ?_ (w.score_le_value A F h0 θ')
+  refine ciSup_mono (bddAbove_sectorScores A F θ') fun w => ?_
   apply div_le_div_of_nonneg_right _ (Nat.cast_nonneg _)
   exact add_le_add le_rfl (Finset.sum_le_sum fun i _ =>
     mul_le_mul_of_nonneg_right (hθ i) (Nat.cast_nonneg _))
 
+private theorem shift_of_nonempty [Nonempty (SupplierSectorIndex A)]
+    (θ : Fin n → ℝ) (t : ℝ) :
+    supplierExteriorValue A F r (fun i => θ i + t) =
+      supplierExteriorValue A F r θ + t * finrank K E := by
+  simp only [supplierExteriorValue, SupplierSectorIndex.score_shift]
+  exact ((OrderIso.addRight (t * finrank K E)).map_ciSup
+    (bddAbove_sectorScores A F (r := r) θ)).symm
+
 /-- Shifting all the biases by the same amount adds that amount times the target dimension. -/
-theorem supplierExteriorValue_shift (hA : ⨆ i, A i = ⊤) (h0 : n = 0 → r = 0)
+theorem supplierExteriorValue_shift (hA : ⨆ i, A i = ⊤)
     (θ : Fin n → ℝ) (t : ℝ) :
     supplierExteriorValue A F r (fun i => θ i + t) =
       supplierExteriorValue A F r θ + t * finrank K E := by
   have := SupplierSectorIndex.nonempty_of_spanning hA
-  apply le_antisymm
-  · refine ciSup_le fun w => ?_
-    rw [w.score_shift]
-    exact add_le_add (w.score_le_value A F h0 θ) le_rfl
-  · apply le_sub_iff_add_le.mp
-    apply ciSup_le
-    intro w
-    rw [le_sub_iff_add_le, ← w.score_shift]
-    exact w.score_le_value A F h0 _
+  exact shift_of_nonempty A F θ t
 
 /-- Enlarging subspaces preserves each nonzero sector and can only increase its spectral
 price. Taking the supremum gives monotonicity for the exterior value. -/
 theorem supplierExteriorValue_mono (B : Fin n → Submodule K E) (hAB : ∀ i, A i ≤ B i)
-    (hA : ⨆ i, A i = ⊤) (hr : 0 ≤ r) (h0 : n = 0 → r = 0) (θ : Fin n → ℝ) :
+    (hA : ⨆ i, A i = ⊤) (hr : 0 ≤ r) (θ : Fin n → ℝ) :
     supplierExteriorValue A F r θ ≤ supplierExteriorValue B F r θ := by
   have := SupplierSectorIndex.nonempty_of_spanning hA
   apply ciSup_le
@@ -194,26 +221,26 @@ theorem supplierExteriorValue_mono (B : Fin n → Submodule K E) (hAB : ∀ i, A
   change w.tensor.entry x ≠ 0 at hx
   obtain ⟨_, hnz⟩ := (CoveredBy.single hle).exists_entry_ne_zero hx
   let v : SupplierSectorIndex B := ⟨w.copies, w.copies_pos, w.degree, hnz⟩
-  refine le_trans ?_ (v.score_le_value B F h0 θ)
+  refine le_trans ?_ (v.score_le_value B F θ)
   apply div_le_div_of_nonneg_right _ (Nat.cast_nonneg w.copies)
   apply add_le_add _ le_rfl
   change r * Real.log (F w.tensor) ≤ r * Real.log (F T)
-  by_cases hn : n = 0
-  · simp [h0 hn]
-  have : Nonempty (Fin n) := Fin.pos_iff_nonempty.mp (by omega)
   exact mul_le_mul_of_nonneg_left (Real.log_le_log
-    (zero_lt_one.trans_le (F.toUpperFunctional.one_le hx)) (F.monotone hle)) hr
+    (zero_lt_one.trans_le (w.price_bounds F).1) (F.monotone hle)) hr
 
 /-- At a fixed placement the exterior value changes by at most the target dimension
 times the largest change in bias. -/
-theorem dist_supplierExteriorValue_le (hA : ⨆ i, A i = ⊤) (h0 : n = 0 → r = 0)
+theorem dist_supplierExteriorValue_le
     (θ θ' : Fin n → ℝ) :
     dist (supplierExteriorValue A F r θ) (supplierExteriorValue A F r θ') ≤
       dist θ θ' * finrank K E := by
+  cases isEmpty_or_nonempty (SupplierSectorIndex A)
+  · simp only [supplierExteriorValue, Real.iSup_of_isEmpty, dist_self]
+    positivity
   have bound (a b : Fin n → ℝ) : supplierExteriorValue A F r a ≤
       supplierExteriorValue A F r b + dist a b * finrank K E := by
-    rw [← supplierExteriorValue_shift A F hA h0]
-    apply supplierExteriorValue_mono_bias A F hA h0
+    rw [← shift_of_nonempty A F]
+    apply supplierExteriorValue_mono_bias A F
     intro i
     have h := dist_le_pi_dist a b i
     rw [Real.dist_eq] at h
