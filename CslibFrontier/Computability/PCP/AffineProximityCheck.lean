@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.AffineConstraintComposition
 public import CslibFrontier.Computability.PCP.VanishingReedSolomonCheck
+public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
@@ -176,6 +177,7 @@ variable {F Seed κLabel κQuotient : Type} [Field F] [DecidableEq F]
 /-- Run the labeling and vanishing checks at one seed, rejecting as soon as either fails.
 On acceptance, read the labeling word at the affine query locations and the comparison word
 at the shared address, then check the constraint. -/
+@[expose]
 noncomputable def affineProximityOracleCheck {k : ℕ}
     (constraint : MvPolynomial (Fin (k + 1)) F) (scale offset : Fin k → F)
     (H : Finset F) (point : Seed → F)
@@ -254,6 +256,7 @@ theorem isQueryBounded_affineProximityOracleCheck {k : ℕ}
 
 /-- Sample one fair-bit tape. The labeling verifier, quotient verifier, and address decoder
 receive prefixes of lengths `rLabel`, `rQuotient`, and `l`, respectively. -/
+@[expose]
 noncomputable def affineProximityRandomCheck {k : ℕ}
     (constraint : MvPolynomial (Fin (k + 1)) F) (scale offset : Fin k → F)
     (H : Finset F) (rLabel rQuotient l : ℕ) (point : List Bool → F)
@@ -271,17 +274,22 @@ theorem isCostBounded_affineProximityRandomCheck {k : ℕ}
     (H : Finset F) (rLabel rQuotient l : ℕ) (point : List Bool → F)
     (checkLabeling : List Bool → OracleComp ((fun _ : F => F) ⊕ₒ labelSpec) Bool)
     (checkQuotient : List Bool → OracleComp ((fun _ : F => F) ⊕ₒ quotientSpec) Bool)
-    {qLabel qQuotient : ℕ} (hlabel : ∀ seed, (checkLabeling seed).IsQueryBounded qLabel)
-    (hquotient : ∀ seed, (checkQuotient seed).IsQueryBounded qQuotient)
+    {qLabel qQuotient : ℕ}
+    (hlabel : ∀ seed, seed.length = rLabel → (checkLabeling seed).IsQueryBounded qLabel)
+    (hquotient : ∀ seed, seed.length = rQuotient → (checkQuotient seed).IsQueryBounded qQuotient)
     (coinPrice : ℕ → ℕ) (queryPrice : ℕ) :
     IsCostBounded (Sum.elim coinPrice (fun _ => queryPrice))
       (affineProximityRandomCheck constraint scale offset H rLabel rQuotient l point
         checkLabeling checkQuotient)
       (max rLabel (max rQuotient l) * coinPrice 1 + (qLabel + qQuotient + k + 3) * queryPrice) :=
   ProbOracleComp.isCostBounded_sampleList_bind_liftRight (max rLabel (max rQuotient l))
-    (fun tape _ => isQueryBounded_affineProximityOracleCheck constraint scale offset H
+    (fun tape hlen => isQueryBounded_affineProximityOracleCheck constraint scale offset H
       (point ∘ List.take l) (checkLabeling ∘ List.take rLabel) (checkQuotient ∘ List.take rQuotient)
-      tape (hlabel (tape.take rLabel)) (hquotient (tape.take rQuotient))) coinPrice queryPrice
+      tape
+      (hlabel (tape.take rLabel) (by rw [List.length_take, hlen, min_eq_left (le_max_left ..)]))
+      (hquotient (tape.take rQuotient) (by
+        rw [List.length_take, hlen, min_eq_left ((le_max_left ..).trans (le_max_right ..))])))
+    coinPrice queryPrice
 
 /-- With deterministic replies, the randomized program has the law of the semantic
 check on a uniform tape of the longest prefix length. -/

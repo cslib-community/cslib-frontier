@@ -9,13 +9,11 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2.BranchingProgram
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2.Compression
-public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.CostLambda
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
+import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.CostLambda
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
-import CslibFrontier.Foundations.Data.Nat.IntermediateValue
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -317,7 +315,9 @@ theorem eventually_lt_innerSize_u2_nondeterministic {p B_pair : ℝ} (hp : 0 < p
     (hSK.isLittleO_log.logb 2).const_mul_left (3 + A)
   have herr_o := ((hdef_o.add hK_o).add hV_o).add
     (isLittleO_const_id_atTop (15 + |C₀| + 3 * ξ)).natCast_atTop
-  filter_upwards [herr_o.eventually_le_mul (show 0 < A * ε' / 2 by positivity),
+  filter_upwards [
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul herr_o
+      (show 0 < A * ε' / 2 by positivity),
     hSK.eventually_rectangleFree, eventually_card_mul_sq_le_ncard hSK,
     eventually_ge_atTop 1] with n herr hfreen hbign hn1
   intro k σ I Acc c hU2 hdec
@@ -418,8 +418,12 @@ theorem eventually_agreement_le_u2 {p B_pair : ℝ} (hp : 0 < p) (hBp : 0 < B_pa
     (isLittleO_const_id_atTop (15 + |C₀| + 3 * ξ)).natCast_atTop
   have hsmall_o : (fun n : ℕ => 2 + 2 * Real.logb 2 (K' n)) =o[atTop] fun n => (n : ℝ) :=
     (isLittleO_const_id_atTop _).natCast_atTop.add (hK'_logb.const_mul_left 2)
-  filter_upwards [hbias, herr_o.eventually_le_mul (show 0 < A * ε' / 2 by positivity),
-    hsmall_o.eventually_le_mul (by norm_num : (0 : ℝ) < 1 / 2), eventually_ge_atTop 1] with
+  filter_upwards [hbias,
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul herr_o
+      (show 0 < A * ε' / 2 by positivity),
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul hsmall_o
+      (by norm_num : (0 : ℝ) < 1 / 2),
+    eventually_ge_atTop 1] with
     n hbiasn herr hsmalln hn1
   intro σ I Acc c hU2 hsize
   have hsize' : (c.innerSize : ℝ) ≤ (L_u2 - ε') * n :=
@@ -556,7 +560,8 @@ theorem eventually_abs_correlation_quadForm_le_u2 {p B_pair c γ : ℝ} (hp : 0 
     (isLittleO_log_affine (by positivity) (by norm_num)).const_mul_left _
   have herr_o := (he.norm_left.add hV_o).add
     (isLittleO_const_id_atTop (|C₀| + 3 * ξ + 3 / 2)).natCast_atTop
-  filter_upwards [hQ, herr_o.eventually_le_mul (show 0 < Δ / 2 by positivity),
+  filter_upwards [hQ,
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul herr_o (show 0 < Δ / 2 by positivity),
     eventually_ge_atTop 1] with n hQn herr hn1
   intro σ I Acc C hU2 hsize
   have he_le : e n ≤ ‖e n‖ := Real.le_norm_self (e n)
