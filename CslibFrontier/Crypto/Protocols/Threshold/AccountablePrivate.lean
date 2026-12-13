@@ -9,795 +9,733 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Signature.Scheme
-public import CslibFrontier.Crypto.Game.Experiment
-public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
-public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
-public import CslibFrontier.Languages.Probabilistic.Vector
-import CslibFrontier.Crypto.Game.Order
+public import CslibFrontier.Crypto.Protocols.Threshold.Signature
+public import CslibFrontier.Languages.Probabilistic.SampleEach
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Accountable and Private Threshold Signatures
 
-This module formalizes **Accountable Threshold Signatures (`ATS`)** and **Private Threshold
-Signatures (`PTS`)** from [BonehShoup2023], Section 22.2.5 ("Accountability versus privacy",
-printed pp. 938–943 / PDF pp. 952–957):
+This module builds **Accountable Threshold Signatures (`ATS`)** and **Private Threshold Signatures
+(`PTS`)** from [BonehShoup2023], Version 0.6, Section 22.2.5 ("Accountability versus privacy",
+printed pp. 938–943 / PDF pp. 952–957) directly on top of
+`Cslib.Crypto.Protocols.Threshold.Signature.Scheme` (Definition 22.3, with separate verification
+key `VK` and combiner public key `PKC`):
 
-* **Threshold signature schemes (`ThresholdScheme`)**: non-interactive threshold signing over
-  `Fin n` parties and a monotone `AccessStructure (Fin n)` (specializing to `(t, n)` threshold via
-  `AccessStructure.threshold (Fin n) t`), with probabilistic `keyGen`, `shareSign`, `combine`,
-  deterministic `verify`, coalition execution `signCoalition`, `Correct`, and static-corruption
-  threshold unforgeability (`unforgeExperiment`).
+* **Coalition signing (`Scheme.signCoalition`)**: runs `ProbComp.sampleEach` across a coalition
+  `J : Finset Party` and combines the resulting shares via `S.combine pkc m`.
 * **Accountable threshold signatures (`AccountableScheme`, Definition 22.8)**: extends
-  `ThresholdScheme` with a deterministic tracing algorithm `trace : PK → M → Sig →
-  Option (Finset (Fin n))`, `TraceSound`, `TraceCorrect`, and `TraceSubsetCorrect`.
-* **Victim-framing security (Attack Game 22.3 and Definition 22.9)**: `victimFramingExperiment`
-  (single statically chosen victim `v`, corrupting `Finset.univ.erase v` and giving the adversary a
-  partial-signing oracle for `v`) and `multiVictimFramingExperiment` (arbitrary static corrupt
-  coalition `corrupt`, winning if `trace` blames an uncorrupted party `v ∉ corrupt` who never
-  signed `m`), with explicit reduction `toVictimFraming` and asymptotic
-  `AccountableFamily.VictimFramingSecure` / `AccountableFamily.Accountable`.
-* **Private threshold signatures (Attack Game 22.4 and Definition 22.10)**: `ptsExperiment`
-  compares threshold signing `T` (`b = false`) against a regular non-threshold signature scheme
-  `S₁ : Signature.Scheme PK SK₁ M Sig` (`b = true`) for a public-only adversary `PTSAdversary`
-  issuing coalition-signing queries `(m, S)` (no secret shares, corruption, or partial-signing
-  oracle), with asymptotic `ThresholdFamily.Private` quantifying `∃ SK₁ S₁`.
+  `Signature.Scheme` with a deterministic public tracing algorithm `trace : VK → M → Sig →
+  Option (Finset Party)`, together with `TraceSound`, `TraceCorrect` (on `J.card = T.threshold`,
+  matching Definition 22.8), and `TraceSubsetCorrect` (generalizing to `T.threshold ≤ J.card`).
+* **Victim-framing security (Attack Game 22.3 and Definition 22.9)**: two-stage probabilistic
+  `VictimFramingAdversary` (choosing `(victim, st)` at setup and receiving `(vk, pkc)` and all
+  keys outside `victim`), `victimFramingExperiment`, `multiVictimFramingExperiment`, exact
+  embedding `VictimFramingAdversary.toStaticForger`, uniform randomized victim-guessing reduction
+  `toVictimFraming`, concrete `Fintype.card Party`-factor reductions from both multi-victim framing
+  and gap-secure threshold unforgeability (`thresholdEufCmaExperiment`, Attack Game 22.9 / Remark
+  22.17) to single-victim framing, and asymptotic `VictimFramingSecure`.
+* **Private threshold signatures (Attack Game 22.4 and Definition 22.10, fixed-parameter form)**:
+  public-only `PTSAdversary` receiving only `vk` (never `pkc`), `Scheme.ptsExperiment` comparing
+  `S` against a regular non-threshold `Cslib.Crypto.Signature.Scheme VK SK₁ M Sig`,
+  `Scheme.ptsAdvantage`, `Scheme.regularOfCoalitionIndep` (keeping `pkc` inside `S₁`'s secret key),
+  fixed-parameter asymptotic `Scheme.FixedParamsPrivate`, and an **original** quantitative
+  `≥ 3 / 4` accountability-vs.-privacy separation (`traceSubsetAdversary`,
+  `ptsAdvantage_traceSubsetAdversary_ge`, `not_fixedParamsPrivate_of_coalition_pair`,
+  `not_fixedParamsPrivate_of_threshold`).
 
 ## Scope
 
-This module models the typed program-level syntax, attack games, asymptotic definitions, and generic
-structural reductions/separations of [BonehShoup2023], Section 22.2.5 (Definitions 22.8–22.10,
-printed pp. 939–942 / PDF pp. 953–956), noting the following deviations from the source text:
+This module models the typed program-level syntax, attack games, concrete reductions, asymptotic
+predicates, and original accountability-vs.-privacy separations of [BonehShoup2023], Version 0.6,
+Section 22.2.5 (Definitions 22.8–22.10, Attack Games 22.3–22.4; printed pp. 938–943 / PDF
+pp. 952–957), noting the following deviations from the source text:
 
-* `ThresholdScheme` omits the separate combiner public key `pkc` (Definition 22.3, p. 930 / PDF
-  p. 944) and fixes `(n, access)` in the scheme type rather than letting the Attack Game 22.4
-  adversary choose `(N, t)` before key generation (`ThresholdFamily.Private` likewise fixes
-  `(parties k, (scheme k).access)` per security parameter `k`).
-* `unforgeExperiment` (Attack Game 22.1, p. 935 / PDF p. 949) provides per-party `(i, m)`
-  partial-signing queries with quorum freshness `¬ authorized (corrupt ∪ queriedHonestParties)`,
-  whereas Attack Game 22.1 returns all `N` partial signatures per message `m_j` with `m ∉ {m_j}`.
-* `TraceCorrect` quantifies over all authorized coalitions `S` (including non-minimal supersets),
-  whereas Definition 22.8 quantifies over `t`-element subsets `J`; `TraceSubsetCorrect` relaxes
-  exact recovery to tracing an authorized sub-coalition `S' ⊆ S`.
-* `AccountableFamily.Accountable` bundles `TraceCorrect ∧ TraceSound` with `Unforgeable` and
-  `VictimFramingSecure` over caller-supplied `(AdmUnf, AdmFrame)` rather than a fixed efficient
-  adversary class (`Definition 22.9` is negligible `ATSadv` for efficient adversaries).
-
-No framing-secure ATS construction (such as [BonehShoup2023], Section 22.2.1's per-party signed tag
-or Section 22.2.6's BLS-ATS), interactive signing protocol, or `IsPPT`/`IsOraclePPT` efficiency
-certificate is included here; these are tracked under issue `#5684`.
+* Inheriting `Signature.Scheme` fixes `(Party, threshold)` in the scheme type rather than letting
+  adversaries choose `(N, t)` at setup. In particular, `Scheme.FixedParamsPrivate` compares each
+  security parameter `κ` against a `κ`-indexed regular scheme `S₁ κ`, so it models fixed-parameter
+  coalition hiding (dropping Definition 22.10's `(N, t)`-hiding requirement, which is why
+  unanimous `t = N` coexistence `FixedParamsPrivate.of_unanimous` holds even when `vk` reveals
+  `N`). Refuting `FixedParamsPrivate` is therefore strictly stronger than refuting `(N, t)`-hiding
+  PTS privacy at any fixed schedule `(N(κ), t(κ))`.
+* `AccountableScheme.TraceSound` requires `T.threshold ≤ J.card` (allowing traced coalitions of
+  size `≥ t` rather than exact size `t`), and `TraceSubsetCorrect` generalizes `TraceCorrect` from
+  `J.card = T.threshold` to `T.threshold ≤ J.card`.
+* The concrete randomized victim-guessing bounds `succProbability_multiVictimFraming_le_card_mul`,
+  `succProbability_thresholdEufCma_le_multiVictim`, and
+  `succProbability_thresholdEufCma_le_card_mul` are intermediate concrete reduction steps connecting
+  Attack Game 22.9 (`thresholdEufCmaExperiment`) and multi-victim framing to Attack Game 22.3
+  (`victimFramingExperiment`); no open-`Admissible` asymptotic closure theorem is stated here, and
+  `IsOraclePPT` efficiency certificates for `toVictimFraming` are tracked in `#5293` / `#5684`.
+* The quantitative `≥ 3 / 4` ATS-vs.-PTS separation (`ptsAdvantage_traceSubsetAdversary_ge`,
+  `not_fixedParamsPrivate_of_coalition_pair`, `not_fixedParamsPrivate_of_threshold`) is original
+  (formalizing the informal tension between accountability and privacy discussed in
+  [BonehShoup2023], Section 22.2.5).
+* No framing-secure ATS construction (such as [BonehShoup2023], Section 22.2.1's per-party signed
+  tag or Section 22.2.6's BLS-ATS) or interactive signing protocol is included here (`#5684`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Threshold.ThresholdScheme`, `ThresholdScheme.signCoalition`,
-  `ThresholdScheme.Correct`, `ThresholdScheme.unforgeExperiment`: threshold signature schemes and
-  unforgeability.
-* `Cslib.Crypto.Protocols.Threshold.AccountableScheme`, `AccountableScheme.TraceSound`,
-  `AccountableScheme.TraceCorrect`, `AccountableScheme.TraceSubsetCorrect`: accountable threshold
-  signature schemes ([BonehShoup2023], Definition 22.8).
-* `Cslib.Crypto.Protocols.Threshold.AccountableScheme.VictimFramingAdversary`,
-  `AccountableScheme.victimFramingExperiment`, `AccountableScheme.multiVictimFramingExperiment`,
-  `AccountableScheme.toVictimFraming`: Attack Game 22.3 and explicit multi-to-single victim
-  reduction.
-* `Cslib.Crypto.Protocols.Threshold.PTSAdversary`, `ThresholdScheme.ptsExperiment`,
-  `ThresholdScheme.ptsAdvantage`: Attack Game 22.4 against a regular `Signature.Scheme`.
-* `Cslib.Crypto.Protocols.Threshold.ThresholdFamily`,
-  `Cslib.Crypto.Protocols.Threshold.AccountableFamily`,
-  `AccountableFamily.VictimFramingSecure`, `AccountableFamily.Accountable`,
-  `ThresholdFamily.Private`: asymptotic security definitions ([BonehShoup2023], Definitions 22.9
-  and 22.10).
+* `Cslib.Crypto.Protocols.Threshold.Signature.Scheme.signCoalition`: honest coalition signing
+  producing `Option Sig` via `S.combine pkc m`.
+* `Cslib.Crypto.Protocols.Threshold.Signature.AccountableScheme`,
+  `AccountableScheme.TraceSound`, `AccountableScheme.TraceCorrect`,
+  `AccountableScheme.TraceSubsetCorrect`: accountable threshold signature schemes
+  ([BonehShoup2023], Definition 22.8).
+* `Cslib.Crypto.Protocols.Threshold.Signature.VictimFramingAdversary`,
+  `victimFramingExperiment`, `multiVictimFramingExperiment`, `toVictimFraming`,
+  `VictimFramingSecure`: Attack Game 22.3, uniform randomized victim-guessing reduction, and
+  asymptotic victim-framing security ([BonehShoup2023], Definition 22.9).
+* `Cslib.Crypto.Protocols.Threshold.Signature.PTSAdversary`, `Scheme.ptsExperiment`,
+  `Scheme.ptsAdvantage`, `Scheme.regularOfCoalitionIndep`, `Scheme.FixedParamsPrivate`: Attack
+  Game 22.4 and fixed-parameter PTS privacy against a regular `Signature.Scheme` (after
+  [BonehShoup2023], Definition 22.10).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Threshold.AccountableScheme.eval_multiVictimFraming_toCorrupt`,
-  `AccountableScheme.succProbability_multiVictimFraming_le_sum`,
-  `AccountableScheme.exists_succProbability_multiVictimFraming_le`: concrete equivalence and sum /
-  `1 / n` reduction from multi-victim to single-victim framing.
-* `Cslib.Crypto.Protocols.Threshold.AccountableScheme.succProbability_unforge_le_multiVictim`,
-  `AccountableScheme.succProbability_unforge_le_sum`,
-  `AccountableScheme.exists_succProbability_unforge_le_card_mul`,
-  `AccountableFamily.unforgeable_of_victimFraming`: under `TraceSound`, victim-framing security
-  reduces static-corruption unforgeability.
-* `Cslib.Crypto.Protocols.Threshold.ThresholdScheme.ptsAdvantage_regularOfCoalitionIndep_eq_zero`,
-  `ThresholdFamily.Private.of_coalitionIndep`, `ThresholdFamily.Private.of_all`: coalition-
-  independent signing and `t = n` schemes satisfy Attack Game 22.4 / `PTS` with advantage `0`.
-* `Cslib.Crypto.Protocols.Threshold.AccountableScheme.ptsAdvantage_traceSubsetAdversary_ge`,
-  `AccountableFamily.not_private_of_coalition_pair`,
-  `AccountableFamily.not_private_of_threshold`: **accountability vs. privacy separation**: any
-  nontrivial `TraceSubsetCorrect` ATS (`1 ≤ t < n`) admits a 2-query public distinguisher
-  `traceSubsetAdversary` achieving advantage `≥ 3 / 4` against every regular `Signature.Scheme`,
-  refuting `ThresholdFamily.Private`.
+* `Cslib.Crypto.Protocols.Threshold.Signature.eval_multiVictimFraming_toStaticForger`: exact
+  distribution preservation when embedding `VictimFramingAdversary` into `StaticForger`.
+* `Cslib.Crypto.Protocols.Threshold.Signature.succProbability_multiVictimFraming_le_card_mul`,
+  `succProbability_thresholdEufCma_le_multiVictim`,
+  `succProbability_thresholdEufCma_le_card_mul`: concrete uniform randomized victim-guessing
+  reduction steps from multi-victim framing and gap-secure threshold unforgeability (Attack Game
+  22.9) to Attack Game 22.3 under `TraceSound`.
+* `Cslib.Crypto.Protocols.Threshold.Signature.Scheme.ptsAdvantage_regularOfCoalitionIndep_eq_zero`,
+  `Scheme.FixedParamsPrivate.of_coalitionIndep`, `Scheme.FixedParamsPrivate.of_unanimous`:
+  coalition-independent signing and unanimous `t = N` schemes achieve exact advantage `0` in
+  fixed-parameter Attack Game 22.4.
+* `AccountableScheme.ptsAdvantage_traceSubsetAdversary_ge`,
+  `AccountableScheme.not_fixedParamsPrivate_of_coalition_pair`,
+  `AccountableScheme.not_fixedParamsPrivate_of_threshold`: original quantitative accountability vs.
+  privacy separation (`ptsAdvantage ≥ 3 / 4` against every regular `Signature.Scheme`).
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 22.2.1, Definition 22.3 (p. 930 / PDF p. 944), Attack Game 22.1 (p. 935 / PDF p. 949),
-  and Section 22.2.5 (Definitions 22.8–22.10, Attack Games 22.3–22.4; printed pp. 938–943 /
-  PDF pp. 952–957).
+  Section 22.2.1, Definition 22.3 (printed p. 930 / PDF p. 944), Section 22.2.5 (Definitions
+  22.8–22.10, Attack Games 22.3–22.4; printed pp. 938–943 / PDF pp. 952–957), and Section 22.6.1
+  (Attack Game 22.9 / Remark 22.17; printed pp. 988–990 / PDF pp. 1002–1004).
 -/
 
 public section
 
-namespace Cslib.Crypto.Protocols.Threshold
+namespace Cslib.Crypto.Protocols.Threshold.Signature
 
-open Cslib.Crypto Cslib.Crypto.Protocols.SecretSharing Cslib.Probability
+open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
-section BaseScheme
+section CoalitionSigning
 
-/-- A non-interactive threshold signature scheme over `n` parties (`Fin n`) with monotone
-`access : AccessStructure (Fin n)`, public keys `PK`, per-party secret shares `SK`, messages `M`,
-partial signatures `PartSig`, and combined signatures `Sig` ([BonehShoup2023], Sections 22.2.1
-and 22.2.5; omits the separate combiner key `pkc` of Definition 22.3). -/
-structure ThresholdScheme (n : ℕ) (PK SK M PartSig Sig : Type) where
-  /-- Monotone access structure specifying authorized signing coalitions (e.g.
-  `AccessStructure.threshold (Fin n) t`). -/
-  access : AccessStructure (Fin n)
-  /-- Key generation sampling `(pk, sk)` where `sk i` is party `i`'s secret share. -/
-  keyGen : ProbComp (PK × (Fin n → SK))
-  /-- Partial signing algorithm invoked by a single party on its secret share and message. -/
-  shareSign : SK → M → ProbComp PartSig
-  /-- Combiner taking `pk`, `m`, coalition `S`, and its partial signatures to `some σ` or
-  `none`. -/
-  combine : PK → M → (S : Finset (Fin n)) → ((i : S) → PartSig) → ProbComp (Option Sig)
-  /-- Deterministic verification predicate on `(pk, m, σ)`. -/
-  verify : PK → M → Sig → Bool
+variable {Party VK PKC SK M Share Sig : Type}
 
-namespace ThresholdScheme
+/-- Honest coalition signing: every party in `J` independently runs `S.signShare (sk i) m` via
+`ProbComp.sampleEach`, and `S.combine pkc m` combines the resulting partial share map, returning
+`some sig` on `.signature sig` and `none` on `.blame _`. -/
+@[expose] noncomputable def Scheme.signCoalition [DecidableEq Party]
+    (S : Scheme Party VK PKC SK M Share Sig)
+    (pkc : PKC) (sk : Party → SK) (J : Finset Party) (m : M) : ProbComp (Option Sig) := do
+  let shares ← ProbComp.sampleEach (ι := J) fun i => S.signShare (sk i.val) m
+  let shareMap : Party → Option Share := fun i =>
+    if hi : i ∈ J then some (shares ⟨i, hi⟩) else none
+  return match S.combine pkc m shareMap with
+  | .signature sig => some sig
+  | .blame _ => none
 
-variable {n : ℕ} {PK SK M PartSig Sig : Type}
+/-- Under `Scheme.Correct`, every output in the support of `S.signCoalition pkc sk J m` for a
+coalition `J` of size at least `S.threshold` is `some sig` accepted by `S.verify vk m`. -/
+theorem Scheme.mem_support_signCoalition_of_correct [DecidableEq Party]
+    {S : Scheme Party VK PKC SK M Share Sig} (hcorr : S.Correct)
+    {vk : VK} {pkc : PKC} {sk : Party → SK}
+    (hkeys : (vk, pkc, sk) ∈ (ProbComp.eval S.keyGen).support)
+    {J : Finset Party} (hJ : S.threshold ≤ J.card) (m : M)
+    {optSig : Option Sig} (hopt : optSig ∈ (ProbComp.eval (S.signCoalition pkc sk J m)).support) :
+    ∃ sig, optSig = some sig ∧ S.verify vk m sig = true := by
+  simp only [Scheme.signCoalition] at hopt
+  supp_cases hopt with ⟨shares, hshares, rfl⟩
+  rw [ProbComp.mem_support_sampleEach_iff] at hshares
+  obtain ⟨sig, hcomb, hver⟩ := hcorr vk pkc sk m J
+    (fun i => if hi : i ∈ J then some (shares ⟨i, hi⟩) else none) hkeys hJ
+    (fun i hi => ⟨shares ⟨i, hi⟩, hshares ⟨i, hi⟩, by simp [hi]⟩)
+    (fun i hi => by simp [hi])
+  exact ⟨sig, by simp [hcomb], hver⟩
 
-/-- Honest coalition signing: every party in `S` generates a partial signature on `m` with fresh
-coins, and `combine` produces the resulting signature (or `none`). -/
-@[expose] def signCoalition (T : ThresholdScheme n PK SK M PartSig Sig)
-    (pk : PK) (sk : Fin n → SK) (S : Finset (Fin n)) (m : M) : ProbComp (Option Sig) := do
-  let shares ← OracleComp.piRestrict (α := fun _ => PartSig) S
-    (fun i => T.shareSign (sk i.val) m)
-  T.combine pk m S shares
-
-/-- Threshold correctness: for every supported `(pk, sk)`, authorized coalition `S`, and message
-`m`, every output of `signCoalition` succeeds (`some σ`) and is accepted by `verify`. -/
-@[expose] def Correct (T : ThresholdScheme n PK SK M PartSig Sig) : Prop :=
-  ∀ pk sk, (pk, sk) ∈ (ProbComp.eval T.keyGen).support →
-    ∀ S, T.access.authorized S → ∀ m,
-      ∀ optSig ∈ (ProbComp.eval (T.signCoalition pk sk S m)).support,
-        ∃ σ, optSig = some σ ∧ T.verify pk m σ = true
-
-/-- A static-corruption adversary choosing a corrupted subset `corrupt` of parties and interacting
-with a partial-signing oracle for `(i, m)` before outputting a candidate forgery `(m, σ)`. -/
-structure CorruptAdversary (n : ℕ) (PK SK M PartSig Sig : Type) where
-  /-- Statically corrupted coalition of parties. -/
-  corrupt : Finset (Fin n)
-  /-- Adversarial program receiving `pk`, the corrupted parties' shares, and oracle access to
-  partial signing, outputting `(m, σ)`. -/
-  run : PK → ((i : corrupt) → SK) →
-    ProbOracleComp (fun _ : Fin n × M => Option PartSig) (M × Sig)
-
-/-- Partial-signing oracle for static corruption `corrupt`: refuses queries inside `corrupt` with
-`none` and returns `some <$> T.shareSign (sk i) m` for uncorrupted `i ∉ corrupt`. -/
-@[expose] def corruptSigningOracle (T : ThresholdScheme n PK SK M PartSig Sig)
-    (sk : Fin n → SK) (corrupt : Finset (Fin n)) (q : Fin n × M) : ProbComp (Option PartSig) :=
-  if q.fst ∈ corrupt then pure none else some <$> T.shareSign (sk q.fst) q.snd
-
-/-- Uncorrupted parties that were queried for a partial signature on `m` in `log`. -/
-@[expose] def queriedHonestParties [DecidableEq M] (corrupt : Finset (Fin n)) (m : M)
-    (log : List ((Fin n × M) × Option PartSig)) : Finset (Fin n) :=
-  Finset.univ.filter fun i => i ∉ corrupt ∧ (i, m) ∈ log.map Prod.fst
-
-/-- Winning condition for static-corruption threshold unforgeability: `σ` verifies on `m`, and
-`corrupt ∪ queriedHonestParties corrupt m log` is still unauthorized. -/
-@[expose] def unforgeWin (T : ThresholdScheme n PK SK M PartSig Sig)
-    [DecidablePred T.access.authorized] [DecidableEq M]
-    (corrupt : Finset (Fin n)) (pk : PK) (m : M) (σ : Sig)
-    (log : List ((Fin n × M) × Option PartSig)) : Bool :=
-  T.verify pk m σ &&
-    decide (¬ T.access.authorized (corrupt ∪ queriedHonestParties corrupt m log))
-
-/-- Static-corruption threshold unforgeability experiment (modeled after [BonehShoup2023],
-Attack Game 22.1, p. 935 / PDF p. 949, using per-party `(i, m)` partial-signing queries and quorum
-freshness): returns `false` if `corrupt` is authorized; otherwise samples keys, runs `A` against
-`corruptSigningOracle`, and evaluates `unforgeWin`. -/
-@[expose] def unforgeExperiment (T : ThresholdScheme n PK SK M PartSig Sig)
-    [DecidablePred T.access.authorized] [DecidableEq M]
-    (A : CorruptAdversary n PK SK M PartSig Sig) : Experiment :=
-  if T.access.authorized A.corrupt then
-    pure false
-  else do
-    let (pk, sk) ← T.keyGen
-    let ((m, σ), log) ←
-      (A.run pk (fun i => sk i.val)).runLog (corruptSigningOracle T sk A.corrupt)
-    return unforgeWin T A.corrupt pk m σ log
-
-end ThresholdScheme
-
-end BaseScheme
+end CoalitionSigning
 
 section Accountable
 
-/-- An **Accountable Threshold Signature (`ATS`)** scheme ([BonehShoup2023], Definition 22.8,
-printed p. 939 / PDF p. 953): a threshold signature scheme equipped with a deterministic
-algorithm `trace pk m σ` returning an identified signing coalition or `none`. -/
-structure AccountableScheme (n : ℕ) (PK SK M PartSig Sig : Type)
-    extends ThresholdScheme n PK SK M PartSig Sig where
-  /-- Deterministic tracing algorithm identifying the signing coalition for `(pk, m, σ)`. -/
-  trace : PK → M → Sig → Option (Finset (Fin n))
+/-- An **Accountable Threshold Signature (`ATS`)** scheme ([BonehShoup2023], Version 0.6,
+Definition 22.8, printed pp. 939–940 / PDF pp. 953–954): extends `Signature.Scheme` with a
+deterministic public tracing algorithm `trace vk m sig` returning an identified signing coalition
+or `none`. -/
+structure AccountableScheme (Party VK PKC SK M Share Sig : Type)
+    extends Scheme Party VK PKC SK M Share Sig where
+  /-- Deterministic public tracing algorithm identifying the signing coalition for
+  `(vk, m, sig)`. -/
+  trace : VK → M → Sig → Option (Finset Party)
 
-namespace AccountableScheme
+variable {Party VK PKC SK M Share Sig τ : Type}
 
-variable {n : ℕ} {PK SK M PartSig Sig : Type}
+/-- Trace soundness ([BonehShoup2023], Version 0.6, Definition 22.8, printed p. 939 / PDF p. 953,
+relaxing exact size `t` to `T.threshold ≤ J.card`): under every supported key triple `(vk, pkc,
+sk)`, every verifying signature traces to `some J` with at least `T.threshold` parties. -/
+@[expose] def AccountableScheme.TraceSound
+    (T : AccountableScheme Party VK PKC SK M Share Sig) : Prop :=
+  ∀ vk pkc sk, (vk, pkc, sk) ∈ (ProbComp.eval T.keyGen).support →
+    ∀ m sig, T.verify vk m sig = true →
+      ∃ J, T.trace vk m sig = some J ∧ T.threshold ≤ J.card
 
-/-- Trace soundness ([BonehShoup2023], Definition 22.8, p. 939 / PDF p. 953): under every
-supported `pk`, every verifying signature traces to `some S` for an authorized coalition `S`. -/
-@[expose] def TraceSound (T : AccountableScheme n PK SK M PartSig Sig) : Prop :=
-  ∀ pk sk, (pk, sk) ∈ (ProbComp.eval T.keyGen).support →
-    ∀ m σ, T.verify pk m σ = true →
-      ∃ S, T.trace pk m σ = some S ∧ T.access.authorized S
+/-- Exact trace correctness ([BonehShoup2023], Version 0.6, Definition 22.8, printed pp. 939–940 /
+PDF pp. 953–954): honestly signing `m` with any `T.threshold`-element coalition `J` produces
+`some sig` that verifies and traces to `some J`. -/
+@[expose] def AccountableScheme.TraceCorrect [DecidableEq Party]
+    (T : AccountableScheme Party VK PKC SK M Share Sig) : Prop :=
+  ∀ vk pkc sk, (vk, pkc, sk) ∈ (ProbComp.eval T.keyGen).support →
+    ∀ J : Finset Party, J.card = T.threshold → ∀ m,
+      ∀ optSig ∈ (ProbComp.eval (T.signCoalition pkc sk J m)).support,
+        ∃ sig, optSig = some sig ∧ T.verify vk m sig = true ∧ T.trace vk m sig = some J
 
-/-- Exact trace correctness (stronger superset form of [BonehShoup2023], Definition 22.8,
-pp. 939–940 / PDF pp. 953–954): honestly signing `m` with any authorized coalition `S` produces
-`some σ` that verifies and traces to `some S`. -/
-@[expose] def TraceCorrect (T : AccountableScheme n PK SK M PartSig Sig) : Prop :=
-  ∀ pk sk, (pk, sk) ∈ (ProbComp.eval T.keyGen).support →
-    ∀ S, T.access.authorized S → ∀ m,
-      ∀ optSig ∈ (ProbComp.eval (T.signCoalition pk sk S m)).support,
-        ∃ σ, optSig = some σ ∧ T.verify pk m σ = true ∧ T.trace pk m σ = some S
+/-- Subset trace correctness (superset generalization matching `Scheme.Correct`): honestly signing
+`m` with any coalition `J` of size at least `T.threshold` produces `some sig` that verifies and
+traces to a sub-coalition `J' ⊆ J` of size at least `T.threshold`. When `J.card = T.threshold`,
+this forces `J' = J` (recovering `TraceCorrect`). -/
+@[expose] def AccountableScheme.TraceSubsetCorrect [DecidableEq Party]
+    (T : AccountableScheme Party VK PKC SK M Share Sig) : Prop :=
+  ∀ vk pkc sk, (vk, pkc, sk) ∈ (ProbComp.eval T.keyGen).support →
+    ∀ J : Finset Party, T.threshold ≤ J.card → ∀ m,
+      ∀ optSig ∈ (ProbComp.eval (T.signCoalition pkc sk J m)).support,
+        ∃ sig J', optSig = some sig ∧ T.verify vk m sig = true ∧
+          T.trace vk m sig = some J' ∧ T.threshold ≤ J'.card ∧ J' ⊆ J
 
-/-- Subset trace correctness: honestly signing `m` with authorized `S` produces `some σ` that
-verifies and traces to an authorized sub-coalition `S' ⊆ S`. -/
-@[expose] def TraceSubsetCorrect (T : AccountableScheme n PK SK M PartSig Sig) : Prop :=
-  ∀ pk sk, (pk, sk) ∈ (ProbComp.eval T.keyGen).support →
-    ∀ S, T.access.authorized S → ∀ m,
-      ∀ optSig ∈ (ProbComp.eval (T.signCoalition pk sk S m)).support,
-        ∃ σ S', optSig = some σ ∧ T.verify pk m σ = true ∧
-          T.trace pk m σ = some S' ∧ T.access.authorized S' ∧ S' ⊆ S
+/-- Two-stage adversary for **Attack Game 22.3 (ATS victim-framing game)** ([BonehShoup2023],
+Version 0.6, §22.2.5, printed p. 940 / PDF p. 954): Stage 1 (`choose`) probabilistically selects
+the target honest party `victim` and state `st`; Stage 2 (`forge`) receives `st`, `vk`, `pkc`, and
+all secret shares except `victim`'s (`corruptKeys (Finset.univ.erase victim) sk`), queries a
+partial-signing oracle for `victim`, and outputs `(m, sig)`. -/
+structure VictimFramingAdversary (Party VK PKC SK M Share Sig τ : Type) where
+  /-- Stage 1: probabilistically select the target honest victim and internal state. -/
+  choose : ProbComp (Party × τ)
+  /-- Stage 2: given `st`, `vk`, `pkc`, all shares outside `victim`, and `victim`'s partial-signing
+  oracle, output `(m, sig)`. -/
+  forge : τ → VK → PKC → (Party → Option SK) →
+    ProbOracleComp (fun _ : M => Share) (M × Sig)
 
-/-- An adversary for the single-victim framing game ([BonehShoup2023], Attack Game 22.3, p. 940 /
-PDF p. 954): chooses a static target `victim : Fin n`, corrupts `{i // i ≠ victim}`,
-queries a partial-signing oracle for `victim`, and outputs `(m, σ)`. -/
-structure VictimFramingAdversary (n : ℕ) (PK SK M PartSig Sig : Type) where
-  /-- Honest party targeted for framing. -/
-  victim : Fin n
-  /-- Adversarial program given `pk`, all keys outside `victim`, and `victim`'s partial-signing
-  oracle. -/
-  run : PK → ({i : Fin n // i ≠ victim} → SK) →
-    ProbOracleComp (fun _ : M => PartSig) (M × Sig)
-
-/-- Winning condition of Attack Game 22.3 (single victim): `σ` verifies on `m`, `victim` lies in
-the traced coalition `S`, and `m` was never queried to `victim`'s partial-signing oracle. -/
-@[expose] def victimFramingWin (T : AccountableScheme n PK SK M PartSig Sig) [DecidableEq M]
-    (victim : Fin n) (pk : PK) (m : M) (σ : Sig) (log : List (M × PartSig)) : Bool :=
-  T.verify pk m σ &&
-    (match T.trace pk m σ with
-    | some S => decide (victim ∈ S)
+/-- Winning condition of Attack Game 22.3 (single victim): `sig` verifies under `vk` on `m`,
+`victim` lies in the traced coalition `J`, and `m` was never queried to `victim`'s partial-signing
+oracle. -/
+@[expose] def victimFramingWin [DecidableEq Party] [DecidableEq M]
+    (T : AccountableScheme Party VK PKC SK M Share Sig)
+    (victim : Party) (vk : VK) (m : M) (sig : Sig) (log : List (M × Share)) : Bool :=
+  T.verify vk m sig &&
+    (match T.trace vk m sig with
+    | some J => decide (victim ∈ J)
     | none => false) &&
     decide (m ∉ log.map Prod.fst)
 
-/-- **Attack Game 22.3 (Victim-framing game)** ([BonehShoup2023], Section 22.2.5, p. 940 / PDF
-p. 954): sample keys, give the adversary `pk` and all secret shares except `sk A.victim`, allow
-adaptive partial-signing queries for `A.victim`, and accept when `(m, σ)` verifies, traces to a
-coalition containing `A.victim`, and `m` was never queried. -/
-@[expose] def victimFramingExperiment (T : AccountableScheme n PK SK M PartSig Sig)
-    [DecidableEq M] (A : VictimFramingAdversary n PK SK M PartSig Sig) : Experiment := do
-  let (pk, sk) ← T.keyGen
-  let ((m, σ), log) ←
-    (A.run pk (fun i => sk i.val)).runLog (fun m => T.shareSign (sk A.victim) m)
-  return victimFramingWin T A.victim pk m σ log
+/-- **Attack Game 22.3 (ATS victim-framing game)** ([BonehShoup2023], Version 0.6, §22.2.5,
+printed p. 940 / PDF p. 954, with fixed `(Party, threshold)`): Stage 1 selects `(victim, st)`,
+key generation samples `(vk, pkc, sk)`, Stage 2 receives `(st, vk, pkc)` and all secret shares
+except `sk victim` with adaptive signing-share queries for `victim`, and accepts when
+`victimFramingWin` holds. -/
+@[expose] def victimFramingExperiment [Fintype Party] [DecidableEq Party] [DecidableEq M]
+    (T : AccountableScheme Party VK PKC SK M Share Sig)
+    (A : VictimFramingAdversary Party VK PKC SK M Share Sig τ) : Experiment := do
+  let (victim, st) ← A.choose
+  let (vk, pkc, sk) ← T.keyGen
+  let ((m, sig), log) ←
+    (A.forge st vk pkc (corruptKeys (Finset.univ.erase victim) sk)).runLog
+      (fun m => T.signShare (sk victim) m)
+  return victimFramingWin T victim vk m sig log
 
-/-- Winning condition of the general corrupt-coalition framing game: `σ` verifies on `m` and
-`trace pk m σ` returns `some S` containing some uncorrupted `v ∉ corrupt` who never signed `m`. -/
-@[expose] def multiVictimFramingWin (T : AccountableScheme n PK SK M PartSig Sig) [DecidableEq M]
-    (corrupt : Finset (Fin n)) (pk : PK) (m : M) (σ : Sig)
-    (log : List ((Fin n × M) × Option PartSig)) : Bool :=
-  T.verify pk m σ &&
-    match T.trace pk m σ with
-    | some S => decide (∃ v ∈ S, v ∉ corrupt ∧ (v, m) ∉ log.map Prod.fst)
+/-- Winning condition of the general corrupt-coalition framing game: `sig` verifies on `m` and
+`trace vk m sig` returns `some J` containing some uncorrupted party `v ∉ corrupt` who was never
+queried on `m`. -/
+@[expose] def multiVictimFramingWin [DecidableEq Party] [DecidableEq M]
+    (T : AccountableScheme Party VK PKC SK M Share Sig)
+    (corrupt : Finset Party) (vk : VK) (m : M) (sig : Sig)
+    (log : List ((Party × M) × Option Share)) : Bool :=
+  T.verify vk m sig &&
+    match T.trace vk m sig with
+    | some J => decide (∃ v ∈ J, v ∉ corrupt ∧ (v, m) ∉ log.map Prod.fst)
     | none => false
 
-/-- General corrupt-coalition framing experiment: unlike `unforgeExperiment`, `A.corrupt` is
-unrestricted (may even be authorized, e.g. `n - 1` parties framing a single honest party). -/
-@[expose] def multiVictimFramingExperiment (T : AccountableScheme n PK SK M PartSig Sig)
-    [DecidableEq M] (A : ThresholdScheme.CorruptAdversary n PK SK M PartSig Sig) : Experiment := do
-  let (pk, sk) ← T.keyGen
-  let ((m, σ), log) ←
-    (A.run pk (fun i => sk i.val)).runLog
-      (ThresholdScheme.corruptSigningOracle T.toThresholdScheme sk A.corrupt)
-  return multiVictimFramingWin T A.corrupt pk m σ log
+/-- General corrupt-coalition framing experiment for any `StaticForger`: unlike
+`thresholdEufCmaExperiment`, `corrupt` is unrestricted (may have size `≥ T.threshold`, e.g.
+`N - 1` parties framing a single honest party). -/
+@[expose] def multiVictimFramingExperiment [DecidableEq Party] [DecidableEq M]
+    (T : AccountableScheme Party VK PKC SK M Share Sig)
+    (A : StaticForger Party VK PKC SK M Share Sig τ) : Experiment := do
+  let (corrupt, st) ← A.choose
+  let (vk, pkc, sk) ← T.keyGen
+  let ((m, sig), log) ←
+    (A.forge st vk pkc (corruptKeys corrupt sk)).runLogWith
+      (signingSharePolicy T.toScheme corrupt sk)
+  return multiVictimFramingWin T corrupt vk m sig log
 
-/-- Embed a single-victim framing adversary into `CorruptAdversary` by corrupting
-`Finset.univ.erase A.victim` and forwarding queries for `A.victim`. -/
-@[expose] def VictimFramingAdversary.toCorrupt [Inhabited PartSig]
-    (A : VictimFramingAdversary n PK SK M PartSig Sig) :
-    ThresholdScheme.CorruptAdversary n PK SK M PartSig Sig where
-  corrupt := Finset.univ.erase A.victim
-  run pk corruptKeys :=
+/-- Embed a single-victim framing adversary into `StaticForger` by corrupting
+`Finset.univ.erase victim` and forwarding queries for `victim`. -/
+@[expose] def VictimFramingAdversary.toStaticForger [Fintype Party] [DecidableEq Party]
+    [Inhabited Share]
+    (A : VictimFramingAdversary Party VK PKC SK M Share Sig τ) :
+    StaticForger Party VK PKC SK M Share Sig (Party × τ) where
+  choose := (fun (v, st) => (Finset.univ.erase v, (v, st))) <$> A.choose
+  forge := fun (v, st) vk pkc corruptK =>
     ProbOracleComp.simulate
-      (fun m => (fun opt => opt.getD default) <$> ProbOracleComp.query (A.victim, m))
-      (A.run pk fun i =>
-        corruptKeys ⟨i.val, Finset.mem_erase.mpr ⟨i.property, Finset.mem_univ _⟩⟩)
+      (fun m => (fun opt => opt.getD default) <$> ProbOracleComp.query (v, m))
+      (A.forge st vk pkc corruptK)
 
-/-- Reduce a general corrupt-coalition adversary `A` to a single-victim framing adversary targeting
-an uncorrupted party `v ∉ A.corrupt`, simulating queries to `i ∉ A.corrupt ∪ {v}` locally. -/
-@[expose] def toVictimFraming (T : ThresholdScheme n PK SK M PartSig Sig)
-    (A : ThresholdScheme.CorruptAdversary n PK SK M PartSig Sig)
-    (v : Fin n) (hv : v ∉ A.corrupt) :
-    VictimFramingAdversary n PK SK M PartSig Sig where
-  victim := v
-  run pk otherKeys :=
+/-- Uniform randomized victim-guessing reduction (following the victim-guessing technique of
+[BonehShoup2023], Version 0.6, §22.2.5, p. 940): runs `A.choose`, guesses `v ← ProbComp.uniform
+Party` uniformly at setup, masks `otherKeys` to `corrupt`, answers queries to `i ∈ corrupt` with
+`none`, forwards queries to `v` to `v`'s oracle, and simulates all remaining honest parties locally
+using `otherKeys`. -/
+@[expose] noncomputable def toVictimFraming [Fintype Party] [Nonempty Party] [DecidableEq Party]
+    (S : Scheme Party VK PKC SK M Share Sig)
+    (A : StaticForger Party VK PKC SK M Share Sig τ) :
+    VictimFramingAdversary Party VK PKC SK M Share Sig (Finset Party × τ × Party) where
+  choose := do
+    let (corrupt, st) ← A.choose
+    let v ← ProbComp.uniform Party
+    return (v, (corrupt, st, v))
+  forge := fun (corrupt, st, v) vk pkc otherKeys =>
     ProbOracleComp.simulate
-      (fun q : Fin n × M =>
-        if q.fst ∈ A.corrupt then pure none
-        else if h : q.fst = v then
-          some <$> ProbOracleComp.query q.snd
-        else
-          some <$> ProbOracleComp.sample (T.shareSign (otherKeys ⟨q.fst, h⟩) q.snd))
-      (A.run pk fun i => otherKeys ⟨i.val, fun heq => hv (heq ▸ i.property)⟩)
+      (fun (i, m) =>
+        if i ∈ corrupt then pure none
+        else if i = v then some <$> ProbOracleComp.query m
+        else match otherKeys i with
+          | some ski => some <$> ProbOracleComp.sample (S.signShare ski m)
+          | none => pure none)
+      (A.forge st vk pkc fun i => if i ∈ corrupt then otherKeys i else none)
 
-private theorem eval_runLog_toCorrupt [Inhabited PartSig] (victim : Fin n)
-    (T_victim : M → ProbComp PartSig)
-    (oracle : Fin n × M → ProbComp (Option PartSig))
-    (horacle : ∀ m, ProbComp.eval (oracle (victim, m)) = ProbComp.eval (some <$> T_victim m))
-    {α : Type} (prog : ProbOracleComp (fun _ : M => PartSig) α) :
+private theorem eval_runLogWith_toStaticForger [Fintype Party] [DecidableEq Party]
+    [Inhabited Share] (S : Scheme Party VK PKC SK M Share Sig)
+    (sk : Party → SK) (victim : Party)
+    {α : Type} (prog : ProbOracleComp (fun _ : M => Share) α) :
     ProbComp.eval
       ((ProbOracleComp.simulate
         (fun m => (fun opt => opt.getD default) <$> ProbOracleComp.query (victim, m))
-        prog).runLog oracle) =
-    (ProbComp.eval (prog.runLog T_victim)).map
+        prog).runLogWith (signingSharePolicy S (Finset.univ.erase victim) sk)) =
+    (ProbComp.eval (prog.runLog fun m => S.signShare (sk victim) m)).map
       (fun res => (res.fst, res.snd.map fun e => ((victim, e.fst), some e.snd))) := by
-  let rep : List (M × PartSig) → List ((Fin n × M) × Option PartSig) :=
+  let rep : List (M × Share) → List ((Party × M) × Option Share) :=
     List.map fun e => ((victim, e.fst), some e.snd)
-  let oVictim : (q : M) → StateT (List (M × PartSig)) PMF PartSig :=
-    fun m s => ProbComp.eval ((fun r => (r, s ++ [(m, r)])) <$> T_victim m)
+  let oVictim : (q : M) → StateT (List (M × Share)) PMF Share :=
+    fun m s => ProbComp.eval ((fun r => (r, s ++ [(m, r)])) <$> S.signShare (sk victim) m)
   let oMulti :
-      (q : Fin n × M) → StateT (List ((Fin n × M) × Option PartSig)) PMF (Option PartSig) :=
-    fun q s => ProbComp.eval ((fun r => (r, s ++ [(q, r)])) <$> oracle q)
-  let oMulti' : (q : M) → StateT (List ((Fin n × M) × Option PartSig)) PMF PartSig :=
+      (q : Party × M) → StateT (List ((Party × M) × Option Share)) PMF (Option Share) :=
+    fun q s => ProbComp.eval
+      (ProbOracleComp.logOracle (signingSharePolicy S (Finset.univ.erase victim) sk) q s)
+  let oMulti' : (q : M) → StateT (List ((Party × M) × Option Share)) PMF Share :=
     fun m s => ProbOracleComp.runWith oMulti
       ((fun opt => opt.getD default) <$> ProbOracleComp.query (victim, m)) s
   have hsim := ProbOracleComp.runWith_simulate oMulti
     (fun m => (fun opt => opt.getD default) <$> ProbOracleComp.query (victim, m)) prog []
   have hmap := ProbOracleComp.runWith_map_state oVictim oMulti' rep (fun m s => by
     simp only [oVictim, oMulti', oMulti, rep, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query, ProbComp.eval_map, PMF.map_comp, Function.comp_def,
-      Prod.map, id_eq, horacle m, List.map_append, List.map_cons, List.map_nil,
-      Option.getD_some]) prog []
+      ProbOracleComp.runWith_query, ProbOracleComp.logOracle, signingSharePolicy,
+      Finset.mem_erase, ne_eq, not_true_eq_false, false_and, not_false_eq_true, ↓reduceIte,
+      ProbComp.eval_map, PMF.map_comp, Function.comp_def, Prod.map, id_eq, List.map_append,
+      List.map_cons, List.map_nil, Option.getD_some]) prog []
   change ProbComp.eval (((ProbOracleComp.simulate _ prog).runState _).run []) =
     (ProbComp.eval ((prog.runState _).run [])).map _
   rw [ProbOracleComp.eval_runState, ProbOracleComp.eval_runState]
   exact hsim.trans hmap.symm
 
-/-- Embedding `A : VictimFramingAdversary` into `CorruptAdversary` preserves the exact distribution
-of Attack Game 22.3. -/
-theorem eval_multiVictimFraming_toCorrupt [Inhabited PartSig]
-    (T : AccountableScheme n PK SK M PartSig Sig) [DecidableEq M]
-    (A : VictimFramingAdversary n PK SK M PartSig Sig) :
-    ProbComp.eval (multiVictimFramingExperiment T A.toCorrupt) =
+/-- Embedding `A : VictimFramingAdversary` into `StaticForger` preserves the exact distribution of
+Attack Game 22.3. -/
+theorem eval_multiVictimFraming_toStaticForger [Fintype Party] [DecidableEq Party] [DecidableEq M]
+    [Inhabited Share] (T : AccountableScheme Party VK PKC SK M Share Sig)
+    (A : VictimFramingAdversary Party VK PKC SK M Share Sig τ) :
+    ProbComp.eval (multiVictimFramingExperiment T A.toStaticForger) =
       ProbComp.eval (victimFramingExperiment T A) := by
   simp only [multiVictimFramingExperiment, victimFramingExperiment,
-    VictimFramingAdversary.toCorrupt, ProbComp.eval_bind]
-  refine congrArg _ (funext fun ⟨pk, sk⟩ => ?_)
-  have hrun := eval_runLog_toCorrupt A.victim (fun m => T.shareSign (sk A.victim) m)
-    (T.toThresholdScheme.corruptSigningOracle sk (Finset.univ.erase A.victim))
-    (fun m => by simp [ThresholdScheme.corruptSigningOracle, Finset.mem_erase])
-    (A.run pk fun i =>
-      (fun j : Finset.univ.erase A.victim => sk j.val)
-        ⟨i.val, Finset.mem_erase.mpr ⟨i.property, Finset.mem_univ _⟩⟩)
+    VictimFramingAdversary.toStaticForger, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map]
+  refine congrArg _ (funext fun ⟨victim, st⟩ => ?_)
+  dsimp only [Function.comp_def]
+  refine congrArg _ (funext fun ⟨vk, pkc, sk⟩ => ?_)
+  have hrun := eval_runLogWith_toStaticForger T.toScheme sk victim
+    (A.forge st vk pkc (corruptKeys (Finset.univ.erase victim) sk))
   change (ProbComp.eval _ >>= fun res => ProbComp.eval (pure _)) =
     (ProbComp.eval _ >>= fun res => ProbComp.eval (pure _))
   simp only [Probability.PMF.monad_bind_eq_bind]
   rw [hrun, PMF.bind_map]
-  refine congrArg _ (funext fun ⟨⟨m, σ⟩, log⟩ => ?_)
+  refine congrArg _ (funext fun ⟨⟨m, sig⟩, log⟩ => ?_)
   simp only [Function.comp_def, ProbComp.eval_pure, multiVictimFramingWin, victimFramingWin]
   congr 1
-  cases T.verify pk m σ
+  cases T.verify vk m sig
   · simp
-  · cases T.trace pk m σ
+  · cases T.trace vk m sig
     · simp
-    · rename_i S
+    · rename_i J
       simp only [Bool.true_and]
       refine Bool.eq_iff_iff.mpr ?_
-      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      simp only [Bool.and_eq_true, decide_eq_true_eq, List.mem_map,
+        Finset.mem_erase, Finset.mem_univ, and_true, not_not]
       constructor
-      · rintro ⟨v, hvS, hvnot, hvm⟩
-        have hveq : v = A.victim := by
-          by_contra hne
-          exact hvnot (Finset.mem_erase.mpr ⟨hne, Finset.mem_univ _⟩)
-        subst hveq
-        refine ⟨hvS, fun hmem => hvm ?_⟩
-        obtain ⟨⟨m', psig⟩, hmem', hm⟩ := List.mem_map.mp hmem
-        dsimp only at hm
-        subst hm
-        exact List.mem_map.mpr
-          ⟨((A.victim, m'), some psig), List.mem_map.mpr ⟨(m', psig), hmem', rfl⟩, rfl⟩
-      · rintro ⟨hvS, hm⟩
-        refine ⟨A.victim, hvS, by simp, fun hmem => hm ?_⟩
-        obtain ⟨⟨⟨i, m'⟩, opt⟩, hmem', heq⟩ := List.mem_map.mp hmem
-        obtain ⟨⟨m'', psig⟩, hmem'', hpair⟩ := List.mem_map.mp hmem'
-        dsimp only at hpair heq
-        refine List.mem_map.mpr ⟨(m'', psig), hmem'', ?_⟩
-        rw [← (Prod.mk.inj heq).right, ← (Prod.mk.inj (Prod.mk.inj hpair).left).right]
+      · rintro ⟨v, hvJ, rfl, hvm⟩
+        exact ⟨hvJ, fun ⟨⟨m', sh⟩, hmem, hm⟩ => hvm ⟨((v, m'), some sh),
+          ⟨(m', sh), hmem, rfl⟩, by simpa using hm⟩⟩
+      · rintro ⟨hvJ, hm⟩
+        refine ⟨victim, hvJ, rfl, fun ⟨⟨⟨i, m'⟩, opt⟩, ⟨⟨m'', sh⟩, hmem, hpair⟩, heq⟩ => ?_⟩
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Prod.mk.inj hpair).left
+        exact hm ⟨(m'', sh), hmem, (Prod.mk.inj heq).right⟩
 
 /-- Project a multi-party signing log onto the queries directed at `v` that returned `some`. -/
-private def filterVictimLog (v : Fin n)
-    (log : List ((Fin n × M) × Option PartSig)) : List (M × PartSig) :=
+private def filterVictimLog [DecidableEq Party] (v : Party)
+    (log : List ((Party × M) × Option Share)) : List (M × Share) :=
   log.filterMap fun entry =>
     if entry.fst.fst = v then
-      entry.snd.map fun psig => (entry.fst.snd, psig)
+      entry.snd.map fun sh => (entry.fst.snd, sh)
     else none
 
-private theorem mem_map_filterVictimLog_of_notMem
-    (v : Fin n) (corrupt : Finset (Fin n)) (hv : v ∉ corrupt)
-    (T : ThresholdScheme n PK SK M PartSig Sig) (sk : Fin n → SK)
-    {α : Type} (prog : ProbOracleComp (fun _ : Fin n × M => Option PartSig) α)
-    (res : α × List ((Fin n × M) × Option PartSig))
-    (hres : res ∈ (ProbComp.eval (prog.runLog (T.corruptSigningOracle sk corrupt))).support)
+private theorem mem_map_filterVictimLog_of_notMem [DecidableEq Party]
+    (v : Party) (corrupt : Finset Party) (hv : v ∉ corrupt)
+    (S : Scheme Party VK PKC SK M Share Sig) (sk : Party → SK)
+    {α : Type} (prog : ProbOracleComp (fun _ : Party × M => Option Share) α)
+    (res : α × List ((Party × M) × Option Share))
+    (hres : res ∈ (ProbComp.eval (prog.runLogWith (signingSharePolicy S corrupt sk))).support)
     (m : M) :
     m ∈ (filterVictimLog v res.snd).map Prod.fst ↔ (v, m) ∈ res.snd.map Prod.fst := by
-  have hlog : ∀ entry ∈ res.snd, entry.fst.fst = v → entry.snd.isSome = true := by
-    intro entry hentry heqv
-    rw [← ProbOracleComp.runLogWith_some] at hres
-    exact ProbOracleComp.forall_mem_runLogWith
-      (O := fun _ q => some (T.corruptSigningOracle sk corrupt q))
-      (P := fun p : (Fin n × M) × Option PartSig => p.fst.fst = v → p.snd.isSome = true)
-      (fun _ q _ h r hr heq => by
-        obtain rfl := Option.some.inj h
-        dsimp only [ThresholdScheme.corruptSigningOracle] at hr
-        rw [heq, ite_eq_right hv, ProbComp.eval_map, PMF.mem_support_map_iff] at hr
-        obtain ⟨_, _, rfl⟩ := hr
-        rfl)
-      prog hres entry hentry heqv
   simp only [List.mem_map, filterVictimLog, List.mem_filterMap]
   constructor
-  · rintro ⟨⟨m', psig⟩, ⟨⟨⟨i, m''⟩, opt⟩, hentry, hfilt⟩, (rfl : m' = m)⟩
-    by_cases hiv : i = v
-    · simp only [hiv, ↓reduceIte, Option.map_eq_some_iff] at hfilt
-      obtain ⟨p, -, hpm⟩ := hfilt
-      exact ⟨((i, m''), opt), hentry,
-        by simp [hiv, (Prod.mk.inj hpm).left]⟩
-    · simp [hiv] at hfilt
+  · rintro ⟨⟨m', sh⟩, ⟨⟨⟨i, m''⟩, opt⟩, hentry, hfilt⟩, rfl⟩
+    split_ifs at hfilt with hiv
+    obtain ⟨_, -, hpm⟩ := Option.map_eq_some_iff.mp hfilt
+    exact ⟨((i, m''), opt), hentry, Prod.ext hiv (Prod.mk.inj hpm).left⟩
   · rintro ⟨⟨⟨i, m''⟩, opt⟩, hentry, heq⟩
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-    have hsome := hlog ((i, m''), opt) hentry rfl
+    have hsome : opt.isSome = true := ProbOracleComp.forall_mem_runLogWith
+      (P := fun p : (Party × M) × Option Share => p.fst.fst = i → p.snd.isSome = true)
+      (fun _ ⟨j, qm⟩ _ h _ hr heq => by
+        simp only [signingSharePolicy] at h
+        rw [show j = i from heq, ite_eq_left hv] at h
+        obtain rfl := Option.some.inj h
+        supp_cases hr
+        rfl) prog hres ((i, m''), opt) hentry rfl
     cases opt with
     | none => simp at hsome
-    | some psig => exact ⟨(m'', psig), ⟨((i, m''), some psig), hentry, by simp⟩, rfl⟩
+    | some sh => exact ⟨(m'', sh), ⟨((i, m''), some sh), hentry, by simp⟩, rfl⟩
 
-private theorem eval_runLog_toVictimFraming (T : ThresholdScheme n PK SK M PartSig Sig)
-    (corrupt : Finset (Fin n)) (sk : Fin n → SK) (v : Fin n) (hv : v ∉ corrupt)
-    {α : Type} (prog : ProbOracleComp (fun _ : Fin n × M => Option PartSig) α) :
-    (ProbComp.eval (prog.runLog (T.corruptSigningOracle sk corrupt))).map
+private theorem eval_runLogWith_toVictimFraming [Fintype Party] [DecidableEq Party]
+    (S : Scheme Party VK PKC SK M Share Sig)
+    (corrupt : Finset Party) (sk : Party → SK) (v : Party) (hv : v ∉ corrupt)
+    {α : Type} (prog : ProbOracleComp (fun _ : Party × M => Option Share) α) :
+    (ProbComp.eval (prog.runLogWith (signingSharePolicy S corrupt sk))).map
       (fun res => (res.fst, filterVictimLog v res.snd)) =
     ProbComp.eval
       ((ProbOracleComp.simulate
-        (fun q : Fin n × M =>
-          if q.fst ∈ corrupt then pure none
-          else if _ : q.fst = v then
-            some <$> ProbOracleComp.query q.snd
-          else
-            some <$> ProbOracleComp.sample (T.shareSign (sk q.fst) q.snd))
-        prog).runLog (fun m => T.shareSign (sk v) m)) := by
-  let oMulti : (q : Fin n × M) → StateT (List ((Fin n × M) × Option PartSig)) PMF
-      (Option PartSig) :=
-    fun q s => ProbComp.eval ((fun r => (r, s ++ [(q, r)])) <$> T.corruptSigningOracle sk corrupt q)
-  let oVictim : (q : M) → StateT (List (M × PartSig)) PMF PartSig :=
-    fun m s => ProbComp.eval ((fun r => (r, s ++ [(m, r)])) <$> T.shareSign (sk v) m)
-  let handler : (q : Fin n × M) → ProbOracleComp (fun _ : M => PartSig) (Option PartSig) :=
-    fun q =>
-      if q.fst ∈ corrupt then pure none
-      else if _ : q.fst = v then some <$> ProbOracleComp.query q.snd
-      else some <$> ProbOracleComp.sample (T.shareSign (sk q.fst) q.snd)
-  have hsim := ProbOracleComp.runWith_simulate oVictim handler prog []
+        (fun (i, m) =>
+          if i ∈ corrupt then pure none
+          else if i = v then some <$> ProbOracleComp.query m
+          else match corruptKeys (Finset.univ.erase v) sk i with
+            | some ski => some <$> ProbOracleComp.sample (S.signShare ski m)
+            | none => pure none)
+        prog).runLog (fun m => S.signShare (sk v) m)) := by
+  let oMulti q s := ProbComp.eval (ProbOracleComp.logOracle (signingSharePolicy S corrupt sk) q s)
+  let oVictim m s := ProbComp.eval ((fun r => (r, s ++ [(m, r)])) <$> S.signShare (sk v) m)
+  let handler : (q : Party × M) → ProbOracleComp (fun _ : M => Share) (Option Share) :=
+    fun (i, m) => if i ∈ corrupt then pure none else if i = v then some <$> ProbOracleComp.query m
+      else match corruptKeys (Finset.univ.erase v) sk i with
+        | some ski => some <$> ProbOracleComp.sample (S.signShare ski m)
+        | none => pure none
   have hmap := ProbOracleComp.runWith_map_state oMulti
-    (fun q s => ProbOracleComp.runWith oVictim (handler q) s) (filterVictimLog v) (fun q s => by
-      rcases q with ⟨i, m⟩
-      dsimp only [oMulti, handler, ThresholdScheme.corruptSigningOracle]
+    (fun q s => ProbOracleComp.runWith oVictim (handler q) s) (filterVictimLog v)
+    (fun ⟨i, m⟩ s => by
+      dsimp only [oMulti, handler, ProbOracleComp.logOracle, signingSharePolicy]
       by_cases hic : i ∈ corrupt
-      · have hine : i ≠ v := fun heq => hv (heq ▸ hic)
-        simp [hic, filterVictimLog, List.filterMap_append, hine, ProbComp.eval_pure]
+      · simp [hic, ProbComp.eval_pure, default]
       · by_cases hiv : i = v
         · subst hiv
           simp [hic, filterVictimLog, List.filterMap_append, oVictim, ProbComp.eval_map,
             PMF.map_comp, Function.comp_def, ProbOracleComp.runWith_map,
             ProbOracleComp.runWith_query]
-        · simp [hic, hiv, filterVictimLog, List.filterMap_append, ProbComp.eval_map,
+        · simp [hic, hiv, corruptKeys, filterVictimLog, List.filterMap_append, ProbComp.eval_map,
             PMF.map_comp, Function.comp_def, ProbOracleComp.runWith_map,
             ProbOracleComp.runWith_sample]) prog []
-  change (ProbComp.eval ((prog.runState _).run [])).map _ =
-    ProbComp.eval (((ProbOracleComp.simulate _ prog).runState _).run [])
-  rw [ProbOracleComp.eval_runState, ProbOracleComp.eval_runState]
-  exact hmap.trans hsim.symm
+  simp only [ProbOracleComp.runLogWith, ProbOracleComp.runLog, ProbOracleComp.eval_runState]
+  exact hmap.trans (ProbOracleComp.runWith_simulate oVictim handler prog []).symm
 
-/-- The success probability in `multiVictimFramingExperiment` is bounded by the sum over all
-uncorrupted parties `v ∉ A.corrupt` of `victimFramingExperiment` for `toVictimFraming`. -/
-theorem succProbability_multiVictimFraming_le_sum
-    (T : AccountableScheme n PK SK M PartSig Sig)
-    [DecidableEq M] (A : ThresholdScheme.CorruptAdversary n PK SK M PartSig Sig) :
-    Experiment.succProbability (multiVictimFramingExperiment T A) ≤
-      ∑ v : { v : Fin n // v ∉ A.corrupt },
-        Experiment.succProbability
-          (victimFramingExperiment T (toVictimFraming T.toThresholdScheme A v.val v.property)) := by
-  classical
+private theorem multiVictim_fixed_le_sum [Fintype Party] [Nonempty Party] [DecidableEq Party]
+    [DecidableEq M] (T : AccountableScheme Party VK PKC SK M Share Sig)
+    (A : StaticForger Party VK PKC SK M Share Sig τ) (corrupt : Finset Party) (st : τ) :
+    (ProbComp.eval (do
+      let (vk, pkc, sk) ← T.keyGen
+      let ((m, sig), log) ←
+        (A.forge st vk pkc (corruptKeys corrupt sk)).runLogWith
+          (signingSharePolicy T.toScheme corrupt sk)
+      return multiVictimFramingWin T corrupt vk m sig log)) true ≤
+    ∑ v : Party,
+      (ProbComp.eval (do
+        let (vk, pkc, sk) ← T.keyGen
+        let ((m, sig), log) ←
+          ((toVictimFraming T.toScheme A).forge (corrupt, st, v) vk pkc
+            (corruptKeys (Finset.univ.erase v) sk)).runLog (fun m => T.signShare (sk v) m)
+        return victimFramingWin T v vk m sig log)) true := by
   let joint := do
     let keys ← T.keyGen
-    let res ← (A.run keys.fst fun i => keys.snd i.val).runLog
-      (T.toThresholdScheme.corruptSigningOracle keys.snd A.corrupt)
+    let res ← (A.forge st keys.fst keys.snd.fst (corruptKeys corrupt keys.snd.snd)).runLogWith
+      (signingSharePolicy T.toScheme corrupt keys.snd.snd)
     return (keys, res)
-  let E : ((PK × (Fin n → SK)) × ((M × Sig) × List ((Fin n × M) × Option PartSig))) → Bool :=
-    fun ⟨⟨pk, _⟩, ⟨m, σ⟩, log⟩ => multiVictimFramingWin T A.corrupt pk m σ log
-  let F : { v : Fin n // v ∉ A.corrupt } →
-      ((PK × (Fin n → SK)) × ((M × Sig) × List ((Fin n × M) × Option PartSig))) → Bool :=
-    fun v ⟨⟨pk, _⟩, ⟨m, σ⟩, log⟩ => victimFramingWin T v.val pk m σ (filterVictimLog v.val log)
-  have hunion : (ProbComp.eval (multiVictimFramingExperiment T A)) true ≤
-      ∑ v : { v : Fin n // v ∉ A.corrupt },
-        (ProbComp.eval
-          (victimFramingExperiment T (toVictimFraming T.toThresholdScheme A v.val v.property)))
-          true := by
-    have hmap := Cslib.Probability.PMF.map_true_le_sum (ProbComp.eval joint) Finset.univ
-      (E := E) (F := F) (fun ⟨⟨pk, sk⟩, ⟨m, σ⟩, log⟩ hsupp hx => by
-        simp only [joint, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-          PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
-        obtain ⟨⟨pk', sk'⟩, _, res, hres, h1, h2⟩ := hsupp
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj h1
-        subst h2
-        simp only [E, multiVictimFramingWin, Bool.and_eq_true] at hx
-        rcases hx with ⟨hver, htr⟩
-        cases htr_eq : T.trace pk m σ with
-        | none => simp [htr_eq] at htr
-        | some S =>
-          simp only [htr_eq, decide_eq_true_eq] at htr
-          obtain ⟨v, hvS, hvnot, hvm⟩ := htr
-          have hmem := (mem_map_filterVictimLog_of_notMem v A.corrupt hvnot T.toThresholdScheme
-            sk (A.run pk fun i => sk i.val) ((m, σ), log) hres m).not.mpr hvm
-          exact ⟨⟨v, hvnot⟩, Finset.mem_univ _, by
-            simp only [F, victimFramingWin, hver, htr_eq, hvS, Bool.true_and, decide_true,
-              decide_eq_true_eq]; exact hmem⟩)
-    rw [show (ProbComp.eval (multiVictimFramingExperiment T A)) true =
-        ((ProbComp.eval joint).map E) true by
-      simp [multiVictimFramingExperiment, joint, E, ProbComp.eval_bind,
-        PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]]
-    refine hmap.trans_eq (Finset.sum_congr rfl fun v _ => ?_)
-    simp only [joint, F, victimFramingExperiment, toVictimFraming, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-    rw [PMF.bind_apply, PMF.bind_apply]
-    refine tsum_congr fun ⟨pk, sk⟩ => congrArg _ ?_
-    rw [← eval_runLog_toVictimFraming T.toThresholdScheme A.corrupt sk v.val v.property,
-      PMF.bind_map]
-    rfl
-  have hne : ∀ v ∈ (Finset.univ : Finset { v : Fin n // v ∉ A.corrupt }),
-      (ProbComp.eval
-        (victimFramingExperiment T (toVictimFraming T.toThresholdScheme A v.val v.property))) true ≠
-        ∞ := fun v _ => PMF.apply_ne_top _ _
-  simpa only [Experiment.succProbability, Game.succProbability, ENNReal.toNNReal_sum hne] using
-    ENNReal.toNNReal_mono (ENNReal.sum_ne_top.mpr hne) hunion
+  have hmap := Cslib.Probability.PMF.map_true_le_sum (ProbComp.eval joint)
+    (Finset.univ.filter (· ∉ corrupt))
+    (E := fun ⟨⟨vk, _, _⟩, ⟨m, sig⟩, log⟩ => multiVictimFramingWin T corrupt vk m sig log)
+    (F := fun v ⟨⟨vk, _, _⟩, ⟨m, sig⟩, log⟩ =>
+      victimFramingWin T v vk m sig (filterVictimLog v log))
+    (fun ⟨⟨vk, pkc, sk⟩, ⟨m, sig⟩, log⟩ hsupp hx => by
+      simp only [joint] at hsupp
+      supp_cases hsupp with ⟨_, _, _, hres, rfl, rfl⟩
+      simp only [multiVictimFramingWin, Bool.and_eq_true] at hx
+      rcases htr_eq : T.trace vk m sig with _ | J
+      · simp [htr_eq] at hx
+      · simp only [htr_eq, decide_eq_true_eq] at hx
+        obtain ⟨hver, v, hvJ, hvnot, hvm⟩ := hx
+        have hmem := (mem_map_filterVictimLog_of_notMem v corrupt hvnot T.toScheme sk
+          (A.forge st vk pkc (corruptKeys corrupt sk)) ((m, sig), log) hres m).not.mpr hvm
+        exact ⟨v, Finset.mem_filter.mpr ⟨Finset.mem_univ v, hvnot⟩, by
+          simp [victimFramingWin, hver, htr_eq, hvJ, hmem]⟩)
+  refine (show _ = ((ProbComp.eval joint).map
+      fun ⟨⟨vk, _, _⟩, ⟨m, sig⟩, log⟩ => multiVictimFramingWin T corrupt vk m sig log) true by
+    simp [joint, ProbComp.eval_bind, PMF.map, Function.comp_def, PMF.bind_bind]).trans_le
+      (hmap.trans ((le_of_eq (Finset.sum_congr rfl fun v hv => ?_)).trans
+        (Finset.sum_le_sum_of_subset (Finset.subset_univ _))))
+  have hvnot : v ∉ corrupt := (Finset.mem_filter.mp hv).right
+  simp only [joint, toVictimFraming, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
+    Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+  rw [PMF.bind_apply, PMF.bind_apply]
+  refine tsum_congr fun ⟨vk, pkc, sk⟩ => congrArg _ ?_
+  have hkeys : (fun i =>
+      if i ∈ corrupt then corruptKeys (Finset.univ.erase v) sk i else none) =
+      corruptKeys corrupt sk := funext fun i => by
+    by_cases hic : i ∈ corrupt
+    · simp [corruptKeys, hic, show i ≠ v from fun h => hvnot (h ▸ hic)]
+    · simp [corruptKeys, hic]
+  rw [hkeys, ← eval_runLogWith_toVictimFraming T.toScheme corrupt sk v hvnot, PMF.bind_map]
+  rfl
 
-/-- Some single-victim adversary `toVictimFraming` targeting an uncorrupted `v ∉ A.corrupt` achieves
-at least `1 / n` of the multi-victim framing probability (or `A.corrupt = Finset.univ` and the
-probability is `0`). -/
-theorem exists_succProbability_multiVictimFraming_le
-    (T : AccountableScheme n PK SK M PartSig Sig) [DecidableEq M]
-    (A : ThresholdScheme.CorruptAdversary n PK SK M PartSig Sig) :
-    ((∀ v : Fin n, v ∈ A.corrupt) ∧
-      Experiment.succProbability (multiVictimFramingExperiment T A) = 0) ∨
-    ∃ (v : Fin n) (hv : v ∉ A.corrupt),
-      Experiment.succProbability (multiVictimFramingExperiment T A) ≤
-        (n : ℝ≥0) * Experiment.succProbability
-          (victimFramingExperiment T (toVictimFraming T.toThresholdScheme A v hv)) := by
-  by_cases hall : ∃ v : Fin n, v ∉ A.corrupt
-  · right
-    obtain ⟨v₀, hv₀⟩ := hall
-    let S : Finset { v : Fin n // v ∉ A.corrupt } := Finset.univ
-    let f : { v : Fin n // v ∉ A.corrupt } → ℝ≥0 := fun v =>
-      Experiment.succProbability
-        (victimFramingExperiment T (toVictimFraming T.toThresholdScheme A v.val v.property))
-    obtain ⟨v, _, hvmax⟩ := Finset.exists_max_image S f ⟨⟨v₀, hv₀⟩, Finset.mem_univ _⟩
-    refine ⟨v.val, v.property, ?_⟩
-    calc Experiment.succProbability (multiVictimFramingExperiment T A)
-        ≤ ∑ u : { v : Fin n // v ∉ A.corrupt }, f u := succProbability_multiVictimFraming_le_sum T A
-      _ ≤ ∑ _ ∈ S, f v := Finset.sum_le_sum fun u hu => hvmax u hu
-      _ = (Fintype.card { v : Fin n // v ∉ A.corrupt } : ℝ≥0) * f v := by
-          simp [S, Finset.sum_const, nsmul_eq_mul]
-      _ ≤ (n : ℝ≥0) * f v := by
-          gcongr
-          exact (Fintype.card_subtype_le _).trans_eq (Fintype.card_fin n)
-  · left
-    push Not at hall
-    have : IsEmpty { v : Fin n // v ∉ A.corrupt } := ⟨fun ⟨v, hv⟩ => hv (hall v)⟩
-    have hle := succProbability_multiVictimFraming_le_sum T A
-    simp only [Finset.univ_eq_empty, Finset.sum_empty] at hle
-    exact ⟨hall, le_antisymm hle bot_le⟩
+/-- Concrete uniform randomized victim-guessing reduction step (after [BonehShoup2023], Version 0.6,
+§22.2.5, p. 940): the multi-victim framing probability of any `StaticForger` `A` is at most
+`Fintype.card Party` times the single-victim framing probability of `toVictimFraming T.toScheme A`.
+-/
+theorem succProbability_multiVictimFraming_le_card_mul [Fintype Party] [Nonempty Party]
+    [DecidableEq Party] [DecidableEq M]
+    (T : AccountableScheme Party VK PKC SK M Share Sig)
+    (A : StaticForger Party VK PKC SK M Share Sig τ) :
+    (multiVictimFramingExperiment T A).succProbability ≤
+      (Fintype.card Party : ℝ≥0) *
+        (victimFramingExperiment T (toVictimFraming T.toScheme A)).succProbability := by
+  let N : ℕ := Fintype.card Party
+  have hmass : (ProbComp.eval (multiVictimFramingExperiment T A)) true ≤
+      (N : ℝ≥0∞) * (ProbComp.eval (victimFramingExperiment T (toVictimFraming T.toScheme A)))
+        true := by
+    simp only [multiVictimFramingExperiment, victimFramingExperiment, toVictimFraming,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
+    refine tsum_le_tsum fun ⟨corrupt, st⟩ => ?_
+    rw [← mul_assoc, mul_comm (N : ℝ≥0∞), mul_assoc]
+    gcongr
+    rw [ProbComp.eval_uniform, PMF.bind_apply (PMF.uniformOfFintype Party), tsum_fintype]
+    simp only [PMF.uniformOfFintype_apply, ← Finset.mul_sum, ← mul_assoc, N,
+      ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+        (ENNReal.natCast_ne_top _), one_mul]
+    simpa only [toVictimFraming, ProbComp.eval_bind, ProbComp.eval_pure] using
+      multiVictim_fixed_le_sum T A corrupt st
+  ennreal_to_nnreal [Experiment.succProbability, Game.succProbability] using hmass
 
-/-- Under `TraceSound`, static-corruption threshold unforgeability (`Attack Game 22.1`) reduces
-with factor `1` to the general corrupt-coalition framing game (`Attack Game 22.3`). -/
-theorem succProbability_unforge_le_multiVictim (T : AccountableScheme n PK SK M PartSig Sig)
-    [DecidablePred T.access.authorized] [DecidableEq M] (hsound : T.TraceSound)
-    (A : ThresholdScheme.CorruptAdversary n PK SK M PartSig Sig) :
-    Experiment.succProbability (T.toThresholdScheme.unforgeExperiment A) ≤
-      Experiment.succProbability (multiVictimFramingExperiment T A) := by
-  by_cases hcorrupt : T.access.authorized A.corrupt
-  · rw [ThresholdScheme.unforgeExperiment, ite_eq_left hcorrupt]
-    simp [Experiment.succProbability, Game.succProbability, ProbComp.eval_pure]
-  · apply Game.succProbability_mono
-    simp only [ThresholdScheme.unforgeExperiment, ite_eq_right hcorrupt,
-      multiVictimFramingExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
-    refine PMF.bind_apply_mono_on_support _ _ fun ⟨pk, sk⟩ hkeys => ?_
-    refine PMF.bind_apply_mono_on_support _ _ fun ⟨⟨m, σ⟩, log⟩ _ => ?_
-    simp only [ThresholdScheme.unforgeWin, multiVictimFramingWin, PMF.pure_apply,
-      eq_comm (a := true)]
-    split_ifs with h₁ h₂ h₂
-    · exact le_rfl
-    · exfalso
-      apply h₂
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h₁
-      rw [Bool.and_eq_true]
-      refine ⟨h₁.left, ?_⟩
-      obtain ⟨S, htr, hS⟩ := hsound pk sk hkeys m σ h₁.left
-      rw [htr]
-      simp only [decide_eq_true_eq]
-      by_contra hnone
-      push Not at hnone
-      apply h₁.right
-      have hsub : S ⊆ A.corrupt ∪ ThresholdScheme.queriedHonestParties A.corrupt m log := by
-        intro v hvS
-        by_cases hvc : v ∈ A.corrupt
-        · exact Finset.mem_union_left _ hvc
-        · refine Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ v, hvc, ?_⟩)
-          exact hnone v hvS hvc
-      exact T.access.mono hsub hS
-    · exact zero_le_one
-    · exact le_rfl
+/-- Concrete reduction step: under `TraceSound`, gap-secure threshold unforgeability
+(`thresholdEufCmaExperiment`, [BonehShoup2023], Attack Game 22.9 / Remark 22.17) reduces with
+factor `1` to the general corrupt-coalition framing game (`multiVictimFramingExperiment`). -/
+theorem succProbability_thresholdEufCma_le_multiVictim [DecidableEq Party] [DecidableEq M]
+    (T : AccountableScheme Party VK PKC SK M Share Sig) (hsound : T.TraceSound)
+    (A : StaticForger Party VK PKC SK M Share Sig τ) :
+    (thresholdEufCmaExperiment T.toScheme A).succProbability ≤
+      (multiVictimFramingExperiment T A).succProbability := by
+  simp only [thresholdEufCmaExperiment, unforgeableExperimentOn, multiVictimFramingExperiment,
+    Experiment.succProbability, ProbComp.eval_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun ⟨corrupt, st⟩ _ =>
+    Game.succProbability_bind_mono_on_support _ fun ⟨vk, pkc, sk⟩ hkeys =>
+      Game.succProbability_bind_mono_on_support _ fun ⟨⟨m, sig⟩, log⟩ _ => ?_
+  simp only [ProbComp.eval_pure, Game.succProbability, PMF.pure_apply, eq_comm (a := true)]
+  split_ifs with h₁ h₂ h₂
+  · exact le_rfl
+  · exfalso
+    apply h₂
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h₁
+    obtain ⟨⟨_, hfresh⟩, hver⟩ := h₁
+    obtain ⟨J, htr, hJcard⟩ := hsound vk pkc sk hkeys m sig hver
+    simp only [multiVictimFramingWin, hver, htr, Bool.true_and, decide_eq_true_eq]
+    by_contra hnone
+    push Not at hnone
+    have hsub : J ⊆ corrupt ∪ queriedHonestParties corrupt m log := by
+      intro v hvJ
+      by_cases hvc : v ∈ corrupt
+      · exact Finset.mem_union_left _ hvc
+      · refine Finset.mem_union_right _ ?_
+        obtain ⟨⟨⟨i, m'⟩, opt⟩, hentry, heq⟩ := List.mem_map.mp (hnone v hvJ hvc)
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+        simp only [queriedHonestParties, List.mem_toFinset, List.mem_filterMap]
+        exact ⟨((i, m'), opt), hentry, by simp [hvc]⟩
+    finset_card [freshThresholdMsg]
+  · exact zero_le_one
+  · exact le_rfl
 
-/-- Under `TraceSound`, static-corruption unforgeability is bounded by the sum of single-victim
-framing probabilities over `toVictimFraming` for uncorrupted `v ∉ A.corrupt`. -/
-theorem succProbability_unforge_le_sum (T : AccountableScheme n PK SK M PartSig Sig)
-    [DecidablePred T.access.authorized] [DecidableEq M] (hsound : T.TraceSound)
-    (A : ThresholdScheme.CorruptAdversary n PK SK M PartSig Sig) :
-    Experiment.succProbability (T.toThresholdScheme.unforgeExperiment A) ≤
-      ∑ v : { v : Fin n // v ∉ A.corrupt },
-        Experiment.succProbability
-          (victimFramingExperiment T (toVictimFraming T.toThresholdScheme A v.val v.property)) :=
-  (succProbability_unforge_le_multiVictim T hsound A).trans
-    (succProbability_multiVictimFraming_le_sum T A)
+/-- Concrete uniform randomized victim-guessing reduction step: under `TraceSound`, gap-secure
+threshold unforgeability (`thresholdEufCmaExperiment`, Attack Game 22.9) is bounded by
+`Fintype.card Party` times the single-victim framing probability (`victimFramingExperiment`, Attack
+Game 22.3) of `toVictimFraming T.toScheme A`. -/
+theorem succProbability_thresholdEufCma_le_card_mul [Fintype Party] [Nonempty Party]
+    [DecidableEq Party] [DecidableEq M]
+    (T : AccountableScheme Party VK PKC SK M Share Sig) (hsound : T.TraceSound)
+    (A : StaticForger Party VK PKC SK M Share Sig τ) :
+    (thresholdEufCmaExperiment T.toScheme A).succProbability ≤
+      (Fintype.card Party : ℝ≥0) *
+        (victimFramingExperiment T (toVictimFraming T.toScheme A)).succProbability :=
+  (succProbability_thresholdEufCma_le_multiVictim T hsound A).trans
+    (succProbability_multiVictimFraming_le_card_mul T A)
 
-/-- Under `TraceSound`, any threshold unforgeability adversary `A` either achieves probability `0`
-(when `A.corrupt = Finset.univ`) or yields an uncorrupted `v ∉ A.corrupt` whose explicit
-`toVictimFraming` witness bounds `1 / n` of `A`'s unforgeability success probability. -/
-theorem exists_succProbability_unforge_le_card_mul (T : AccountableScheme n PK SK M PartSig Sig)
-    [DecidablePred T.access.authorized] [DecidableEq M] (hsound : T.TraceSound)
-    (A : ThresholdScheme.CorruptAdversary n PK SK M PartSig Sig) :
-    ((∀ v : Fin n, v ∈ A.corrupt) ∧
-      Experiment.succProbability (T.toThresholdScheme.unforgeExperiment A) = 0) ∨
-    ∃ (v : Fin n) (hv : v ∉ A.corrupt),
-      Experiment.succProbability (T.toThresholdScheme.unforgeExperiment A) ≤
-        (n : ℝ≥0) * Experiment.succProbability
-          (victimFramingExperiment T (toVictimFraming T.toThresholdScheme A v hv)) := by
-  have h1 := succProbability_unforge_le_multiVictim T hsound A
-  rcases exists_succProbability_multiVictimFraming_le T A with ⟨hall, hzero⟩ | ⟨v, hv, hbound⟩
-  · exact Or.inl ⟨hall, le_antisymm (h1.trans_eq hzero) bot_le⟩
-  · exact Or.inr ⟨v, hv, h1.trans hbound⟩
+/-- Asymptotic **ATS victim-framing security** ([BonehShoup2023], Version 0.6, §22.2.5, Attack Game
+22.3 and Definition 22.9, printed p. 940 / PDF p. 954) against an admissibility class `Admissible`.
 
-end AccountableScheme
+Deviations from [BonehShoup2023] Definition 22.9: `(Party κ, (T κ).threshold)` is fixed per
+security parameter rather than adversary-chosen `(N, t)`; `(Party, VK, PKC, SK, M, Share, Sig)` are
+arbitrary types without fixed polynomial-time encodings or efficiency certificates; `Admissible` is
+an open caller-supplied predicate matching Definition 22.9 only when instantiated with efficient
+adversaries (cited headlines cannot leave `Admissible` open); and `0 < (T κ).threshold ≤
+Fintype.card (Party κ)` is not enforced. -/
+@[expose] def VictimFramingSecure
+    {Party VK PKC SK M Share Sig : ℕ → Type}
+    [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (Party κ)] [∀ κ, DecidableEq (M κ)]
+    (T : (κ : ℕ) → AccountableScheme (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ))
+    (Admissible : ∀ {τ : ℕ → Type},
+      ((κ : ℕ) → VictimFramingAdversary (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ)
+        (Sig κ) (τ κ)) →
+      Prop) : Prop :=
+  ∀ {τ : ℕ → Type},
+    Game.Indistinguishable
+      (fun (A : (κ : ℕ) → VictimFramingAdversary (Party κ) (VK κ) (PKC κ) (SK κ) (M κ)
+          (Share κ) (Sig κ) (τ κ))
+        κ => ProbComp.eval (victimFramingExperiment (T κ) (A κ)))
+      (fun _ _ => PMF.pure false)
+      Admissible
 
 end Accountable
 
 section Private
 
-/-- A public-only adversary for **Attack Game 22.4** ([BonehShoup2023], Section 22.2.5.2,
-printed pp. 941–942 / PDF pp. 955–956): receives only the public key `pk` (no secret shares, no
-corruption, and no partial-signing oracle) and queries `(m, S)` for a coalition signature. -/
-abbrev PTSAdversary (n : ℕ) (PK M Sig : Type) : Type :=
-  PK → ProbOracleComp (fun _ : M × Finset (Fin n) => Option Sig) Bool
+variable {Party VK PKC SK SK₁ M Share Sig : Type}
 
-namespace ThresholdScheme
+/-- Public-only adversary for **Attack Game 22.4** ([BonehShoup2023], Version 0.6, §22.2.5.2,
+printed pp. 941–942 / PDF pp. 955–956, for fixed `(Party, threshold)`): receives only the public
+verification key `vk` (not the combiner key `pkc`, secret shares, or a partial-signing oracle) and
+queries `(m, J)` for a coalition signature. -/
+abbrev PTSAdversary (Party VK M Sig : Type) : Type :=
+  VK → ProbOracleComp (fun _ : M × Finset Party => Option Sig) Bool
 
-variable {n : ℕ} {PK SK SK₁ M PartSig Sig : Type}
-
-/-- **Attack Game 22.4 (Private threshold signature security)** ([BonehShoup2023], Section
-22.2.5.2, printed pp. 941–942 / PDF pp. 955–956, for fixed `(n, access)`):
-when `b = false`, sample `(pk, sk) ← T.keyGen` and answer authorized `(m, S)` queries with
-`T.signCoalition pk sk S m`; when `b = true`, sample `(pk₁, sk₁) ← S₁.keyGen` and answer authorized
-`(m, S)` queries with the regular signature scheme `some <$> S₁.sign sk₁ m` (and unauthorized `S`
-with `pure none`). -/
-@[expose] def ptsExperiment (T : ThresholdScheme n PK SK M PartSig Sig)
-    [DecidablePred T.access.authorized] (S₁ : Signature.Scheme PK SK₁ M Sig)
-    (A : PTSAdversary n PK M Sig) (b : Bool) : Experiment :=
+/-- **Attack Game 22.4 (Private threshold signature security)** ([BonehShoup2023], Version 0.6,
+§22.2.5.2, printed pp. 941–942 / PDF pp. 955–956, for fixed `(Party, threshold)`): when
+`b = false`, sample `(vk, pkc, sk) ← S.keyGen`, hand only `vk` to `A` (keeping `pkc` internal to
+the combiner), and answer `(m, J)` queries with `S.signCoalition pkc sk J m` whenever
+`S.threshold ≤ J.card` (and `pure none` otherwise); when `b = true`, sample
+`(vk₁, sk₁) ← S₁.keyGen`, hand `vk₁` to `A`, and answer `(m, J)` queries with
+`some <$> S₁.sign sk₁ m` whenever `S.threshold ≤ J.card` (and `pure none` otherwise). -/
+@[expose] noncomputable def Scheme.ptsExperiment [DecidableEq Party]
+    (S : Scheme Party VK PKC SK M Share Sig) (S₁ : Cslib.Crypto.Signature.Scheme VK SK₁ M Sig)
+    (A : PTSAdversary Party VK M Sig) (b : Bool) : Experiment :=
   if b then do
-    let (pk₁, sk₁) ← S₁.keyGen
-    (A pk₁).run fun (m, S) =>
-      if T.access.authorized S then some <$> S₁.sign sk₁ m else pure none
+    let (vk₁, sk₁) ← S₁.keyGen
+    (A vk₁).run fun (m, J) =>
+      if S.threshold ≤ J.card then some <$> S₁.sign sk₁ m else pure none
   else do
-    let (pk, sk) ← T.keyGen
-    (A pk).run fun (m, S) =>
-      if T.access.authorized S then T.signCoalition pk sk S m else pure none
+    let (vk, pkc, sk) ← S.keyGen
+    (A vk).run fun (m, J) =>
+      if S.threshold ≤ J.card then S.signCoalition pkc sk J m else pure none
 
-/-- Distinguishing advantage `|Pr[W₀] - Pr[W₁]|` of `A` between `T` and `S₁` in Attack Game
-22.4. -/
-@[expose] noncomputable def ptsAdvantage (T : ThresholdScheme n PK SK M PartSig Sig)
-    [DecidablePred T.access.authorized] (S₁ : Signature.Scheme PK SK₁ M Sig)
-    (A : PTSAdversary n PK M Sig) : ℝ≥0 :=
-  Experiment.advantage (T.ptsExperiment S₁ A false) (T.ptsExperiment S₁ A true)
+/-- Distinguishing advantage `|Pr[W₀] - Pr[W₁]|` of `A` between `S` and `S₁` in Attack Game 22.4.
+-/
+@[expose] noncomputable def Scheme.ptsAdvantage [DecidableEq Party]
+    (S : Scheme Party VK PKC SK M Share Sig) (S₁ : Cslib.Crypto.Signature.Scheme VK SK₁ M Sig)
+    (A : PTSAdversary Party VK M Sig) : ℝ≥0 :=
+  Experiment.advantage (S.ptsExperiment S₁ A false) (S.ptsExperiment S₁ A true)
 
-/-- Regular non-threshold signature scheme derived from a coalition-independent `ThresholdScheme`
-by signing with `Finset.univ`. -/
-@[expose] def regularOfCoalitionIndep [Inhabited Sig]
-    (T : ThresholdScheme n PK SK M PartSig Sig) :
-    Signature.Scheme PK (PK × (Fin n → SK)) M Sig where
-  keyGen := (fun ⟨pk, sk⟩ => (pk, (pk, sk))) <$> T.keyGen
-  sign k m := (fun opt => opt.getD default) <$> T.signCoalition k.fst k.snd Finset.univ m
-  verify := T.verify
+/-- Regular non-threshold signature scheme derived from a coalition-independent `Scheme` by keeping
+`(pkc, sk)` inside the regular secret key and signing with `Finset.univ`. -/
+@[expose] noncomputable def Scheme.regularOfCoalitionIndep [Fintype Party] [DecidableEq Party]
+    [Inhabited Sig] (S : Scheme Party VK PKC SK M Share Sig) :
+    Cslib.Crypto.Signature.Scheme VK (PKC × (Party → SK)) M Sig where
+  keyGen := (fun ⟨vk, pkc, sk⟩ => (vk, (pkc, sk))) <$> S.keyGen
+  sign k m := (fun opt => opt.getD default) <$> S.signCoalition k.fst k.snd Finset.univ m
+  verify := S.verify
 
-/-- **Coalition-independent signing implies perfect PTS privacy**: if `T.Correct` and
-`T.signCoalition pk sk S m` has the same distribution for all authorized coalitions `S`, then
-`T.regularOfCoalitionIndep` achieves exact advantage `0` in Attack Game 22.4 for every adversary
-`A`. -/
-theorem ptsAdvantage_regularOfCoalitionIndep_eq_zero [Inhabited Sig]
-    (T : ThresholdScheme n PK SK M PartSig Sig) [DecidablePred T.access.authorized]
-    (hcorr : T.Correct)
-    (hindep : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval T.keyGen).support →
-      ∀ S₀ S₁, T.access.authorized S₀ → T.access.authorized S₁ → ∀ m,
-        ProbComp.eval (T.signCoalition pk sk S₀ m) = ProbComp.eval (T.signCoalition pk sk S₁ m))
-    (A : PTSAdversary n PK M Sig) :
-    T.ptsAdvantage T.regularOfCoalitionIndep A = 0 := by
-  have heq : ProbComp.eval (T.ptsExperiment T.regularOfCoalitionIndep A false) =
-      ProbComp.eval (T.ptsExperiment T.regularOfCoalitionIndep A true) := by
-    simp only [ptsExperiment, regularOfCoalitionIndep, Bool.false_eq_true, ↓reduceIte,
-      ProbComp.eval_bind, ProbComp.eval_map]
-    rw [PMF.bind_map]
+/-- Coalition-independent signing implies exact advantage `0` in fixed-parameter Attack Game 22.4:
+if `S.Correct` and `S.signCoalition pkc sk J m` has the same distribution for all coalitions `J` of
+size at least `S.threshold`, then `S.regularOfCoalitionIndep` achieves advantage `0` against every
+public-only adversary `A`. -/
+theorem Scheme.ptsAdvantage_regularOfCoalitionIndep_eq_zero [Fintype Party] [DecidableEq Party]
+    [Inhabited Sig] (S : Scheme Party VK PKC SK M Share Sig) (hcorr : S.Correct)
+    (hindep : ∀ vk pkc sk, (vk, pkc, sk) ∈ (ProbComp.eval S.keyGen).support →
+      ∀ J₀ J₁ : Finset Party, S.threshold ≤ J₀.card → S.threshold ≤ J₁.card → ∀ m,
+        ProbComp.eval (S.signCoalition pkc sk J₀ m) = ProbComp.eval (S.signCoalition pkc sk J₁ m))
+    (A : PTSAdversary Party VK M Sig) :
+    S.ptsAdvantage S.regularOfCoalitionIndep A = 0 := by
+  have heq : ProbComp.eval (S.ptsExperiment S.regularOfCoalitionIndep A false) =
+      ProbComp.eval (S.ptsExperiment S.regularOfCoalitionIndep A true) := by
+    simp only [Scheme.ptsExperiment, Scheme.regularOfCoalitionIndep, Bool.false_eq_true, ↓reduceIte,
+      ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map]
     dsimp only [Function.comp_def]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
+    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨vk, pkc, sk⟩ hkeys => ?_
     rw [ProbOracleComp.eval_run, ProbOracleComp.eval_run]
     congr 1
     funext q
     cases q with
     | inl _ => rfl
     | inr c =>
-      rcases c with ⟨m, S⟩
+      rcases c with ⟨m, J⟩
       dsimp only [OracleComp.sumHandler]
-      by_cases hauth : T.access.authorized S
-      · have huniv : T.access.authorized Finset.univ := T.access.mono (Finset.subset_univ S) hauth
+      by_cases hauth : S.threshold ≤ J.card
+      · have huniv : S.threshold ≤ (Finset.univ : Finset Party).card :=
+          hauth.trans (Finset.card_le_univ J)
         simp only [hauth, ↓reduceIte, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
-        rw [hindep pk sk hkeys S Finset.univ hauth huniv m]
+        rw [hindep vk pkc sk hkeys J Finset.univ hauth huniv m]
         symm
-        calc (ProbComp.eval (T.signCoalition pk sk Finset.univ m)).map
+        calc (ProbComp.eval (S.signCoalition pkc sk Finset.univ m)).map
               (fun x => some (x.getD default))
-            = (ProbComp.eval (T.signCoalition pk sk Finset.univ m)).map id := by
+            = (ProbComp.eval (S.signCoalition pkc sk Finset.univ m)).map id := by
               refine PMF.map_congr_on_support _ _ _ fun opt hopt => ?_
-              obtain ⟨σ, rfl, -⟩ := hcorr pk sk hkeys Finset.univ huniv m opt hopt
+              obtain ⟨sig, rfl, -⟩ := S.mem_support_signCoalition_of_correct hcorr hkeys huniv m
+                hopt
               rfl
-          _ = ProbComp.eval (T.signCoalition pk sk Finset.univ m) := PMF.map_id _
+          _ = ProbComp.eval (S.signCoalition pkc sk Finset.univ m) := PMF.map_id _
       · simp only [hauth, ↓reduceIte]
-  simp [ptsAdvantage, Experiment.advantage, heq]
+  simp [Scheme.ptsAdvantage, Experiment.advantage, heq]
 
-end ThresholdScheme
-
-namespace AccountableScheme
-
-variable {n : ℕ} {PK SK SK₁ M PartSig Sig : Type}
-
-/-- Predicate tested by `traceSubsetAdversary`: `optSig = some σ` traces under `(pk, m)` to an
-authorized sub-coalition `S' ⊆ S`. -/
-@[expose] def checkTraceSubset (T : AccountableScheme n PK SK M PartSig Sig)
-    [DecidablePred T.access.authorized] (pk : PK) (m : M) (S : Finset (Fin n)) :
-    Option Sig → Bool
-  | some σ =>
-      match T.trace pk m σ with
-      | some S' => decide (T.access.authorized S' ∧ S' ⊆ S)
+/-- Predicate tested by `traceSubsetAdversary`: `optSig = some sig` traces under `(vk, m)` to a
+sub-coalition `J' ⊆ J` of size at least `T.threshold`. -/
+@[expose] def AccountableScheme.checkTraceSubset [DecidableEq Party]
+    (T : AccountableScheme Party VK PKC SK M Share Sig)
+    (vk : VK) (m : M) (J : Finset Party) : Option Sig → Bool
+  | some sig =>
+      match T.trace vk m sig with
+      | some J' => decide (T.threshold ≤ J'.card ∧ J' ⊆ J)
       | none => false
   | none => false
 
-/-- Explicit 2-query Attack Game 22.4 distinguisher against any `TraceSubsetCorrect`
-`AccountableScheme`: given authorized coalitions `S₀, S₁` with unauthorized intersection, queries
-`(m, S₀)` and `(m, S₁)` and checks that both replies trace inside their respective queried
+/-- Explicit 2-query Attack Game 22.4 distinguisher against an `AccountableScheme`: given
+coalitions `J₀, J₁` of size at least `T.threshold` whose intersection has size `< T.threshold`,
+queries `(m, J₀)` and `(m, J₁)` and checks that both replies trace inside their respective queried
 coalitions. -/
-@[expose] def traceSubsetAdversary (T : AccountableScheme n PK SK M PartSig Sig)
-    [DecidablePred T.access.authorized] (S₀ S₁ : Finset (Fin n)) (m : M) :
-    PTSAdversary n PK M Sig :=
-  fun pk => do
-    let sig₀ ← ProbOracleComp.query (spec := fun _ : M × Finset (Fin n) => Option Sig) (m, S₀)
-    let sig₁ ← ProbOracleComp.query (spec := fun _ : M × Finset (Fin n) => Option Sig) (m, S₁)
-    return checkTraceSubset T pk m S₀ sig₀ && checkTraceSubset T pk m S₁ sig₁
+@[expose] def AccountableScheme.traceSubsetAdversary [DecidableEq Party]
+    (T : AccountableScheme Party VK PKC SK M Share Sig)
+    (J₀ J₁ : Finset Party) (m : M) : PTSAdversary Party VK M Sig :=
+  fun vk => do
+    let sig₀ ← ProbOracleComp.query (spec := fun _ : M × Finset Party => Option Sig) (m, J₀)
+    let sig₁ ← ProbOracleComp.query (spec := fun _ : M × Finset Party => Option Sig) (m, J₁)
+    return T.checkTraceSubset vk m J₀ sig₀ && T.checkTraceSubset vk m J₁ sig₁
 
 private theorem bind_and_le_quarter_of_disjoint {α : Type*} (μ : PMF α) {p₀ p₁ : α → Bool}
     (hdisj : ∀ a, p₀ a = true → p₁ a = false) :
@@ -808,358 +746,240 @@ private theorem bind_and_le_quarter_of_disjoint {α : Type*} (μ : PMF α) {p₀
     refine tsum_congr fun a => ?_
     rw [mul_assoc]
     congr 1
-    cases hp : p₀ a
-    · simp [PMF.pure_apply]
-    · simp [PMF.bind_apply, PMF.pure_apply]
+    cases hp : p₀ a <;> simp [PMF.bind_apply, PMF.pure_apply]
   have hsum_le : (μ.map p₀) true + (μ.map p₁) true ≤ 1 := by
     have hm := Cslib.Probability.PMF.map_true_mono μ (E := p₀)
       (F := fun a => !p₁ a) fun a _ h => by simp [hdisj a h]
     rw [Cslib.Probability.PMF.map_not_true] at hm
     exact add_le_of_le_tsub_right_of_le (PMF.coe_le_one _ _) hm
-  have hreal : (((μ.map p₀) true).toNNReal : ℝ) * (((μ.map p₁) true).toNNReal : ℝ) ≤ 1 / 4 := by
-    have hxy : (((μ.map p₀) true).toNNReal : ℝ) + (((μ.map p₁) true).toNNReal : ℝ) ≤ 1 := by
-      have hnn := ENNReal.toNNReal_mono ENNReal.one_ne_top hsum_le
-      rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-        ENNReal.toNNReal_one] at hnn
-      exact_mod_cast hnn
-    have hx0 : 0 ≤ (((μ.map p₀) true).toNNReal : ℝ) := NNReal.coe_nonneg _
-    have hy0 : 0 ≤ (((μ.map p₁) true).toNNReal : ℝ) := NNReal.coe_nonneg _
-    nlinarith [sq_nonneg ((((μ.map p₀) true).toNNReal : ℝ) - (((μ.map p₁) true).toNNReal : ℝ))]
-  rw [heq_mul, ← ENNReal.coe_toNNReal (PMF.apply_ne_top (μ.map p₀) true),
-    ← ENNReal.coe_toNNReal (PMF.apply_ne_top (μ.map p₁) true), ← ENNReal.coe_mul]
-  exact ENNReal.coe_le_coe.mpr (by exact_mod_cast hreal)
+  rw [heq_mul]
+  ennreal_to_nnreal at hsum_le ⊢
+  set x : ℝ := (((μ.map p₀) true).toNNReal : ℝ)
+  set y : ℝ := (((μ.map p₁) true).toNNReal : ℝ)
+  have hxy : x + y ≤ 1 := by exact_mod_cast hsum_le
+  exact_mod_cast (by nlinarith [sq_nonneg (x - y), NNReal.coe_nonneg ((μ.map p₀) true).toNNReal,
+    NNReal.coe_nonneg ((μ.map p₁) true).toNNReal] : x * y ≤ 1 / 4)
 
-/-- **Accountability vs. Privacy Separation (`TraceSubsetCorrect` vs. Attack Game 22.4)**: if
-`S₀` and `S₁` are authorized coalitions whose intersection `S₀ ∩ S₁` is unauthorized, then the
-2-query distinguisher `traceSubsetAdversary` distinguishes `T` from every regular signature scheme
-`S₁_reg` with advantage at least `3 / 4` (since `T` passes both trace checks with probability `1`,
-while any regular scheme draws both signatures from the same distribution on disjoint events,
-yielding success probability at most `1 / 4`). -/
-theorem ptsAdvantage_traceSubsetAdversary_ge (T : AccountableScheme n PK SK M PartSig Sig)
-    [DecidablePred T.access.authorized] (hsub : T.TraceSubsetCorrect)
-    {S₀ S₁ : Finset (Fin n)} (h₀ : T.access.authorized S₀) (h₁ : T.access.authorized S₁)
-    (hinter : ¬ T.access.authorized (S₀ ∩ S₁)) (m : M)
-    (S₁_reg : Signature.Scheme PK SK₁ M Sig) :
-    (3 / 4 : ℝ≥0) ≤
-      T.toThresholdScheme.ptsAdvantage S₁_reg (traceSubsetAdversary T S₀ S₁ m) := by
-  let A := traceSubsetAdversary T S₀ S₁ m
+private theorem ptsAdvantage_traceSubsetAdversary_ge_of_pair [DecidableEq Party]
+    (T : AccountableScheme Party VK PKC SK M Share Sig)
+    {J₀ J₁ : Finset Party} (h₀ : T.threshold ≤ J₀.card) (h₁ : T.threshold ≤ J₁.card)
+    (hinter : (J₀ ∩ J₁).card < T.threshold) (m : M)
+    (htr₀ : ∀ vk pkc sk, (vk, pkc, sk) ∈ (ProbComp.eval T.keyGen).support →
+      ∀ optSig ∈ (ProbComp.eval (T.signCoalition pkc sk J₀ m)).support,
+        ∃ sig J', optSig = some sig ∧ T.trace vk m sig = some J' ∧
+          T.threshold ≤ J'.card ∧ J' ⊆ J₀)
+    (htr₁ : ∀ vk pkc sk, (vk, pkc, sk) ∈ (ProbComp.eval T.keyGen).support →
+      ∀ optSig ∈ (ProbComp.eval (T.signCoalition pkc sk J₁ m)).support,
+        ∃ sig J', optSig = some sig ∧ T.trace vk m sig = some J' ∧
+          T.threshold ≤ J'.card ∧ J' ⊆ J₁)
+    (S₁_reg : Cslib.Crypto.Signature.Scheme VK SK₁ M Sig) :
+    (3 / 4 : ℝ≥0) ≤ T.toScheme.ptsAdvantage S₁_reg (T.traceSubsetAdversary J₀ J₁ m) := by
+  let A := T.traceSubsetAdversary J₀ J₁ m
   have hfalse :
-      ProbComp.eval (T.toThresholdScheme.ptsExperiment S₁_reg A false) = PMF.pure true := by
-    simp only [ThresholdScheme.ptsExperiment, A, traceSubsetAdversary, Bool.false_eq_true,
+      ProbComp.eval (T.toScheme.ptsExperiment S₁_reg A false) = PMF.pure true := by
+    simp only [Scheme.ptsExperiment, A, AccountableScheme.traceSubsetAdversary, Bool.false_eq_true,
       ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure,
       ProbComp.eval_bind, h₀, h₁]
-    rw [← PMF.bind_const (ProbComp.eval T.keyGen) (PMF.pure true)]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
-    rw [← PMF.bind_const (ProbComp.eval (T.signCoalition pk sk S₀ m)) (PMF.pure true)]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun opt₀ hopt₀ => ?_
-    obtain ⟨σ₀, S₀', rfl, -, htr₀, hS₀, hsub₀⟩ := hsub pk sk hkeys S₀ h₀ m opt₀ hopt₀
-    rw [← PMF.bind_const (ProbComp.eval (T.signCoalition pk sk S₁ m)) (PMF.pure true)]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun opt₁ hopt₁ => ?_
-    obtain ⟨σ₁, S₁', rfl, -, htr₁, hS₁, hsub₁⟩ := hsub pk sk hkeys S₁ h₁ m opt₁ hopt₁
-    simp [checkTraceSubset, htr₀, hS₀, hsub₀, htr₁, hS₁, hsub₁, ProbComp.eval_pure]
-  have htrue_le : Experiment.succProbability (T.toThresholdScheme.ptsExperiment S₁_reg A true) ≤
-      (1 / 4 : ℝ≥0) := by
-    have hdisj (pk₁ : PK) (σ : Sig) :
-        checkTraceSubset T pk₁ m S₀ (some σ) = true →
-          checkTraceSubset T pk₁ m S₁ (some σ) = false := by
+    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun ⟨vk, pkc, sk⟩ hkeys =>
+      (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun opt₀ hopt₀ => by
+        obtain ⟨sig₀, J₀', rfl, htr₀', hJ₀, hsub₀⟩ := htr₀ vk pkc sk hkeys opt₀ hopt₀
+        refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun opt₁ hopt₁ => by
+          obtain ⟨sig₁, J₁', rfl, htr₁', hJ₁, hsub₁⟩ := htr₁ vk pkc sk hkeys opt₁ hopt₁
+          simp [AccountableScheme.checkTraceSubset, htr₀', hJ₀, hsub₀, htr₁', hJ₁, hsub₁,
+            ProbComp.eval_pure]).trans (by simp)).trans (by simp)).trans (by simp)
+  have htrue_le : (T.toScheme.ptsExperiment S₁_reg A true).succProbability ≤ (1 / 4 : ℝ≥0) := by
+    have hdisj (vk₁ : VK) (sig : Sig) :
+        T.checkTraceSubset vk₁ m J₀ (some sig) = true →
+          T.checkTraceSubset vk₁ m J₁ (some sig) = false := by
       intro hp0
       by_contra hp1
-      simp only [Bool.not_eq_false, checkTraceSubset] at hp0 hp1
-      cases htr : T.trace pk₁ m σ with
-      | none => simp [htr] at hp0
-      | some S' =>
-        simp only [htr, decide_eq_true_eq] at hp0 hp1
-        exact hinter (T.access.mono (Finset.subset_inter hp0.right hp1.right) hp0.left)
-    have hmass : (ProbComp.eval (T.toThresholdScheme.ptsExperiment S₁_reg A true)) true ≤
+      cases htr : T.trace vk₁ m sig <;>
+        simp [AccountableScheme.checkTraceSubset, htr] at hp0 hp1
+      finset_card
+    have hmass : (ProbComp.eval (T.toScheme.ptsExperiment S₁_reg A true)) true ≤
         ((1 / 4 : ℝ≥0) : ℝ≥0∞) := by
-      simp only [ThresholdScheme.ptsExperiment, A, traceSubsetAdversary, ↓reduceIte,
+      simp only [Scheme.ptsExperiment, A, AccountableScheme.traceSubsetAdversary, ↓reduceIte,
         ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure,
         ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, h₀, h₁, PMF.bind_map,
         Function.comp_def]
-      exact Cslib.Probability.PMF.bind_apply_le_on_support _ fun ⟨pk₁, sk₁⟩ _ =>
-        bind_and_le_quarter_of_disjoint (ProbComp.eval (S₁_reg.sign sk₁ m)) (hdisj pk₁)
-    simpa only [Experiment.succProbability, Game.succProbability, ENNReal.toNNReal_coe] using
-      ENNReal.toNNReal_mono ENNReal.coe_ne_top hmass
-  have hfalse1 :
-      Experiment.succProbability (T.toThresholdScheme.ptsExperiment S₁_reg A false) = 1 := by
-    simp [Experiment.succProbability, Game.succProbability, hfalse]
-  have hreal : (3 / 4 : ℝ) ≤ (T.toThresholdScheme.ptsAdvantage S₁_reg A : ℝ) := by
-    rw [ThresholdScheme.ptsAdvantage, Experiment.coe_advantage,
-      show Pr[T.toThresholdScheme.ptsExperiment S₁_reg A false] =
-        (Experiment.succProbability
-          (T.toThresholdScheme.ptsExperiment S₁_reg A false) : ℝ) from rfl,
-      show Pr[T.toThresholdScheme.ptsExperiment S₁_reg A true] =
-        (Experiment.succProbability
-          (T.toThresholdScheme.ptsExperiment S₁_reg A true) : ℝ) from rfl,
-      hfalse1, NNReal.coe_one]
-    have hle : (Experiment.succProbability (T.toThresholdScheme.ptsExperiment S₁_reg A true) : ℝ) ≤
-        1 / 4 := by exact_mod_cast htrue_le
+      exact Cslib.Probability.PMF.bind_apply_le_on_support _ fun ⟨vk₁, sk₁⟩ _ =>
+        bind_and_le_quarter_of_disjoint (ProbComp.eval (S₁_reg.sign sk₁ m)) (hdisj vk₁)
+    ennreal_to_nnreal [Experiment.succProbability, Game.succProbability] using hmass
+  have hreal : (3 / 4 : ℝ) ≤ (T.toScheme.ptsAdvantage S₁_reg A : ℝ) := by
+    rw [Scheme.ptsAdvantage, Experiment.coe_advantage, ← Experiment.coe_succProbability,
+      ← Experiment.coe_succProbability]
+    have hle : ((T.toScheme.ptsExperiment S₁_reg A true).succProbability : ℝ) ≤ 1 / 4 := by
+      exact_mod_cast htrue_le
+    simp only [Experiment.succProbability, Game.succProbability, hfalse, PMF.pure_apply_self,
+      ENNReal.toNNReal_one, NNReal.coe_one] at hle ⊢
     rw [abs_of_nonneg (by linarith)]
     linarith
   exact_mod_cast hreal
 
-/-- Construct two `t`-element subsets `S₀, S₁ ⊆ Fin n` whose intersection has size `t - 1` when
+/-- **Original quantitative Accountability vs. Privacy Separation (`TraceSubsetCorrect` vs. Attack
+Game 22.4)**: if `J₀` and `J₁` have size at least `T.threshold` while `(J₀ ∩ J₁).card <
+T.threshold`, then the 2-query distinguisher `T.traceSubsetAdversary J₀ J₁ m` distinguishes `T`
+from every regular signature scheme `S₁_reg` with advantage at least `3 / 4` (formalizing the
+informal accountability-vs.-privacy tension of [BonehShoup2023], Section 22.2.5). -/
+theorem AccountableScheme.ptsAdvantage_traceSubsetAdversary_ge [DecidableEq Party]
+    (T : AccountableScheme Party VK PKC SK M Share Sig) (hsub : T.TraceSubsetCorrect)
+    {J₀ J₁ : Finset Party} (h₀ : T.threshold ≤ J₀.card) (h₁ : T.threshold ≤ J₁.card)
+    (hinter : (J₀ ∩ J₁).card < T.threshold) (m : M)
+    (S₁_reg : Cslib.Crypto.Signature.Scheme VK SK₁ M Sig) :
+    (3 / 4 : ℝ≥0) ≤ T.toScheme.ptsAdvantage S₁_reg (T.traceSubsetAdversary J₀ J₁ m) :=
+  ptsAdvantage_traceSubsetAdversary_ge_of_pair T h₀ h₁ hinter m
+    (fun vk pkc sk hkeys opt hopt => by
+      obtain ⟨sig, J', h1, -, h3, h4, h5⟩ := hsub vk pkc sk hkeys J₀ h₀ m opt hopt
+      exact ⟨sig, J', h1, h3, h4, h5⟩)
+    (fun vk pkc sk hkeys opt hopt => by
+      obtain ⟨sig, J', h1, -, h3, h4, h5⟩ := hsub vk pkc sk hkeys J₁ h₁ m opt hopt
+      exact ⟨sig, J', h1, h3, h4, h5⟩)
+    S₁_reg
+
+/-- Construct two `t`-element subsets `J₀, J₁ ⊆ Fin n` whose intersection has size `t - 1` when
 `1 ≤ t < n`. -/
-@[expose] def thresholdDisjointPair (n t : ℕ) (ht₁ : 1 ≤ t) (htn : t < n) :
+@[expose] def AccountableScheme.thresholdDisjointPair (n t : ℕ) (ht₁ : 1 ≤ t) (htn : t < n) :
     Finset (Fin n) × Finset (Fin n) :=
-  let S₀ : Finset (Fin n) := Finset.Iio ⟨t, htn⟩
-  let S₁ : Finset (Fin n) := insert ⟨t, htn⟩ (S₀.erase ⟨0, by omega⟩)
-  (S₀, S₁)
+  let J₀ : Finset (Fin n) := Finset.Iio ⟨t, htn⟩
+  let J₁ : Finset (Fin n) := insert ⟨t, htn⟩ (J₀.erase ⟨0, by omega⟩)
+  (J₀, J₁)
 
 private theorem thresholdDisjointPair_spec (n t : ℕ) (ht₁ : 1 ≤ t) (htn : t < n) :
-    let (S₀, S₁) := thresholdDisjointPair n t ht₁ htn
-    S₀.card = t ∧ S₁.card = t ∧ (S₀ ∩ S₁).card < t := by
-  dsimp only [thresholdDisjointPair]
+    let (J₀, J₁) := AccountableScheme.thresholdDisjointPair n t ht₁ htn
+    J₀.card = t ∧ J₁.card = t ∧ (J₀ ∩ J₁).card < t := by
+  dsimp only [AccountableScheme.thresholdDisjointPair]
   set i₀ : Fin n := ⟨0, by omega⟩
   set it : Fin n := ⟨t, htn⟩
-  set S₀ : Finset (Fin n) := Finset.Iio it
-  have hi0 : i₀ ∈ S₀ := Finset.mem_Iio.mpr (by simpa [Fin.lt_def, i₀, it])
-  have hit : it ∉ S₀.erase i₀ := fun h => (Finset.mem_Iio.mp (Finset.mem_erase.mp h).right).ne rfl
-  have hS0 : S₀.card = t := Fin.card_Iio it
-  have hS1 : (insert it (S₀.erase i₀)).card = t := by
-    rw [Finset.card_insert_of_notMem hit, Finset.card_erase_of_mem hi0, hS0]
-    omega
-  have hinter : (S₀ ∩ insert it (S₀.erase i₀)).card < t := by
-    have hsub : S₀ ∩ insert it (S₀.erase i₀) ⊆ S₀.erase i₀ := fun x hx => by
-      rcases Finset.mem_inter.mp hx with ⟨hx0, hx1⟩
-      rcases Finset.mem_insert.mp hx1 with rfl | hxer
-      · exact absurd (Finset.mem_Iio.mp hx0) (lt_irrefl it)
-      · exact hxer
-    have hle := (Finset.card_le_card hsub).trans_eq (by rw [Finset.card_erase_of_mem hi0, hS0])
-    omega
-  exact ⟨hS0, hS1, hinter⟩
+  set J₀ : Finset (Fin n) := Finset.Iio it
+  have hi0 : i₀ ∈ J₀ := Finset.mem_Iio.mpr (by simpa [Fin.lt_def, i₀, it])
+  have hit : it ∉ J₀ := fun h => (Finset.mem_Iio.mp h).ne rfl
+  have hJ0 : J₀.card = t := Fin.card_Iio it
+  exact ⟨hJ0, by finset_card, by finset_card⟩
 
-end AccountableScheme
+/-- Fixed-parameter **Private Threshold Signature (`PTS`) security** (fixed-`(Party κ, threshold)`
+coalition-hiding form of [BonehShoup2023], Version 0.6, Attack Game 22.4 and Definition 22.10,
+printed pp. 941–942 / PDF pp. 955–956): there exists a `κ`-indexed regular signature scheme `S₁`
+such that no admissible public-only adversary distinguishes `S κ` from `S₁ κ` in `ptsExperiment`.
 
-end Private
-
-section Asymptotic
-
-/-- A security-parameter-indexed family of threshold signature schemes. -/
-structure ThresholdFamily where
-  /-- Number of parties at security parameter `k`. -/
-  parties : ℕ → ℕ
-  /-- Public key type at security parameter `k`. -/
-  PK : ℕ → Type
-  /-- Secret share type at security parameter `k`. -/
-  SK : ℕ → Type
-  /-- Message type at security parameter `k`. -/
-  M : ℕ → Type
-  /-- Partial signature type at security parameter `k`. -/
-  PartSig : ℕ → Type
-  /-- Signature type at security parameter `k`. -/
-  Sig : ℕ → Type
-  /-- Scheme at security parameter `k`. -/
-  scheme : ∀ k, ThresholdScheme (parties k) (PK k) (SK k) (M k) (PartSig k) (Sig k)
-  /-- Decidable authorization at each security parameter. -/
-  [decAuth : ∀ k, DecidablePred (scheme k).access.authorized]
-  /-- Decidable message equality at each security parameter. -/
-  [decM : ∀ k, DecidableEq (M k)]
-
-attribute [instance] ThresholdFamily.decAuth ThresholdFamily.decM
-
-/-- A security-parameter-indexed family of accountable threshold signature schemes extending
-`ThresholdFamily` with a per-parameter tracing algorithm `trace`. -/
-structure AccountableFamily extends ThresholdFamily where
-  /-- Deterministic tracing algorithm at security parameter `k`. -/
-  trace : ∀ k, PK k → M k → Sig k → Option (Finset (Fin (parties k)))
-
-/-- Assemble the `AccountableScheme` at security parameter `k`. -/
-@[expose, reducible] def AccountableFamily.accScheme (F : AccountableFamily) (k : ℕ) :
-    AccountableScheme (F.parties k) (F.PK k) (F.SK k) (F.M k) (F.PartSig k) (F.Sig k) where
-  toThresholdScheme := F.scheme k
-  trace := F.trace k
-
-namespace ThresholdFamily
-
-/-- Static-corruption threshold unforgeability of a `ThresholdFamily` against an adversary class
-`Adm` ([BonehShoup2023], Attack Game 22.1, p. 935 / PDF p. 949, with per-party queries and quorum
-freshness). -/
-@[expose] def Unforgeable (F : ThresholdFamily)
-    (Adm : (∀ k, ThresholdScheme.CorruptAdversary (F.parties k) (F.PK k) (F.SK k)
-      (F.M k) (F.PartSig k) (F.Sig k)) → Prop) : Prop :=
-  Game.Indistinguishable
-    (fun A k => ProbComp.eval ((F.scheme k).unforgeExperiment (A k)))
-    (fun _ _ => PMF.pure false) Adm
-
-/-- **Private Threshold Signature (`PTS`) security** ([BonehShoup2023], Attack Game 22.4 and
-Definition 22.10, printed pp. 941–942 / PDF pp. 955–956, with fixed `(parties k, access)` per
-security parameter): there exists a regular non-threshold signature scheme `S₁` such that no
-admissible public-only adversary `A` distinguishes `F.scheme k` from `S₁ k` in `ptsExperiment`. -/
-@[expose] def Private (F : ThresholdFamily)
-    (Adm : (∀ k, PTSAdversary (F.parties k) (F.PK k) (F.M k) (F.Sig k)) → Prop) : Prop :=
+Deviation from [BonehShoup2023] Definition 22.10: fixing `(Party κ, (S κ).threshold)` per security
+parameter with a `κ`-indexed `S₁ κ` drops Definition 22.10's `(N, t)`-hiding requirement — only
+the signing coalition `J` is hidden, not `(N, t)`. Consequently, unanimous `t = N` coexistence
+(`of_unanimous`) holds even if `vk` reveals `N`, while any refutation of `FixedParamsPrivate`
+rules out full `(N, t)`-hiding PTS privacy as well. -/
+@[expose] def Scheme.FixedParamsPrivate
+    {Party VK PKC SK M Share Sig : ℕ → Type} [∀ κ, DecidableEq (Party κ)]
+    (S : (κ : ℕ) → Scheme (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ))
+    (Admissible : ((κ : ℕ) → PTSAdversary (Party κ) (VK κ) (M κ) (Sig κ)) → Prop) : Prop :=
   ∃ (SK₁ : ℕ → Type)
-    (S₁ : ∀ k, Signature.Scheme (F.PK k) (SK₁ k) (F.M k) (F.Sig k)),
+    (S₁ : ∀ κ, Cslib.Crypto.Signature.Scheme (VK κ) (SK₁ κ) (M κ) (Sig κ)),
     Game.Indistinguishable
-      (fun A k => ProbComp.eval ((F.scheme k).ptsExperiment (S₁ k) (A k) false))
-      (fun A k => ProbComp.eval ((F.scheme k).ptsExperiment (S₁ k) (A k) true)) Adm
+      (fun A κ => ProbComp.eval ((S κ).ptsExperiment (S₁ κ) (A κ) false))
+      (fun A κ => ProbComp.eval ((S κ).ptsExperiment (S₁ κ) (A κ) true)) Admissible
 
-/-- Coalition-independent signing distributions (with correctness) imply `Private` against every
-adversary class `Adm`. -/
-theorem Private.of_coalitionIndep {F : ThresholdFamily} [∀ k, Inhabited (F.Sig k)]
-    (hcorr : ∀ k, (F.scheme k).Correct)
-    (hindep : ∀ k pk sk, (pk, sk) ∈ (ProbComp.eval (F.scheme k).keyGen).support →
-      ∀ S₀ S₁, (F.scheme k).access.authorized S₀ → (F.scheme k).access.authorized S₁ → ∀ m,
-        ProbComp.eval ((F.scheme k).signCoalition pk sk S₀ m) =
-          ProbComp.eval ((F.scheme k).signCoalition pk sk S₁ m))
-    (Adm : (∀ k, PTSAdversary (F.parties k) (F.PK k) (F.M k) (F.Sig k)) → Prop) :
-    F.Private Adm := by
-  refine ⟨fun k => F.PK k × (Fin (F.parties k) → F.SK k),
-    fun k => (F.scheme k).regularOfCoalitionIndep, fun A _ => ?_⟩
-  have h0 : ∀ k, Game.advantage
-      (ProbComp.eval ((F.scheme k).ptsExperiment (F.scheme k).regularOfCoalitionIndep (A k) false))
-      (ProbComp.eval ((F.scheme k).ptsExperiment (F.scheme k).regularOfCoalitionIndep (A k) true)) =
-      0 := fun k =>
-    (F.scheme k).ptsAdvantage_regularOfCoalitionIndep_eq_zero (hcorr k) (hindep k) (A k)
+/-- Coalition-independent signing distributions (with `Scheme.Correct`) imply `FixedParamsPrivate`
+against every adversary class `Admissible`. -/
+theorem Scheme.FixedParamsPrivate.of_coalitionIndep
+    {Party VK PKC SK M Share Sig : ℕ → Type}
+    [∀ κ, Finite (Party κ)] [∀ κ, DecidableEq (Party κ)] [∀ κ, Inhabited (Sig κ)]
+    {S : (κ : ℕ) → Scheme (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ)}
+    (hcorr : ∀ κ, (S κ).Correct)
+    (hindep : ∀ κ vk pkc sk, (vk, pkc, sk) ∈ (ProbComp.eval (S κ).keyGen).support →
+      ∀ J₀ J₁ : Finset (Party κ), (S κ).threshold ≤ J₀.card → (S κ).threshold ≤ J₁.card → ∀ m,
+        ProbComp.eval ((S κ).signCoalition pkc sk J₀ m) =
+          ProbComp.eval ((S κ).signCoalition pkc sk J₁ m))
+    (Admissible : ((κ : ℕ) → PTSAdversary (Party κ) (VK κ) (M κ) (Sig κ)) → Prop) :
+    Scheme.FixedParamsPrivate S Admissible := by
+  have : ∀ κ, Fintype (Party κ) := fun κ => Fintype.ofFinite (Party κ)
+  refine ⟨fun κ => PKC κ × (Party κ → SK κ), fun κ => (S κ).regularOfCoalitionIndep, fun A _ => ?_⟩
+  have h0 : ∀ κ, Game.advantage
+      (ProbComp.eval ((S κ).ptsExperiment (S κ).regularOfCoalitionIndep (A κ) false))
+      (ProbComp.eval ((S κ).ptsExperiment (S κ).regularOfCoalitionIndep (A κ) true)) = 0 :=
+    fun κ => (S κ).ptsAdvantage_regularOfCoalitionIndep_eq_zero (hcorr κ) (hindep κ) (A κ)
   simp only [h0]
   exact negligible_zero
 
-/-- Edge case `AccessStructure.all` (`t = n`): when only `Finset.univ` is authorized and `F` is
-`Correct`, `F` satisfies `Private Adm` for every adversary class `Adm`. -/
-theorem Private.of_all {F : ThresholdFamily} [∀ k, Inhabited (F.Sig k)]
-    (hcorr : ∀ k, (F.scheme k).Correct)
-    (hall : ∀ k, (F.scheme k).access = AccessStructure.all (Fin (F.parties k)))
-    (Adm : (∀ k, PTSAdversary (F.parties k) (F.PK k) (F.M k) (F.Sig k)) → Prop) :
-    F.Private Adm := by
-  apply Private.of_coalitionIndep hcorr
-  intro k pk sk _ S₀ S₁ h₀ h₁ m
-  rw [hall k] at h₀ h₁
-  rw [(AccessStructure.all_authorized_iff_eq_univ S₀).mp h₀,
-    (AccessStructure.all_authorized_iff_eq_univ S₁).mp h₁]
+/-- Unanimous `t = N` edge case: when `(S κ).threshold = Fintype.card (Party κ)` so only
+`Finset.univ` is authorized, any correct scheme family satisfies `FixedParamsPrivate Admissible`
+(coalition-hiding privacy for fixed `(Party κ, threshold)`; note this does not assert
+`(N, t)`-hiding if `vk` reveals `N`). -/
+theorem Scheme.FixedParamsPrivate.of_unanimous
+    {Party VK PKC SK M Share Sig : ℕ → Type}
+    [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (Party κ)] [∀ κ, Inhabited (Sig κ)]
+    {S : (κ : ℕ) → Scheme (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ)}
+    (hcorr : ∀ κ, (S κ).Correct)
+    (huniv : ∀ κ, (S κ).threshold = Fintype.card (Party κ))
+    (Admissible : ((κ : ℕ) → PTSAdversary (Party κ) (VK κ) (M κ) (Sig κ)) → Prop) :
+    Scheme.FixedParamsPrivate S Admissible := by
+  apply Scheme.FixedParamsPrivate.of_coalitionIndep hcorr
+  intro κ vk pkc sk _ J₀ J₁ h₀ h₁ m
+  have h0' : J₀ = Finset.univ := Finset.eq_univ_of_card J₀
+    (Nat.le_antisymm (Finset.card_le_univ J₀) (huniv κ ▸ h₀))
+  have h1' : J₁ = Finset.univ := Finset.eq_univ_of_card J₁
+    (Nat.le_antisymm (Finset.card_le_univ J₁) (huniv κ ▸ h₁))
+  rw [h0', h1']
 
-end ThresholdFamily
-
-namespace AccountableFamily
-
-/-- Victim-framing security of an `AccountableFamily` in Attack Game 22.3 ([BonehShoup2023],
-Section 22.2.5, printed p. 940 / PDF p. 954) against an adversary class `Adm`. -/
-@[expose] def VictimFramingSecure (F : AccountableFamily)
-    (Adm : (∀ k, AccountableScheme.VictimFramingAdversary (F.parties k) (F.PK k) (F.SK k)
-      (F.M k) (F.PartSig k) (F.Sig k)) → Prop) : Prop :=
-  Game.Indistinguishable
-    (fun A k => ProbComp.eval (AccountableScheme.victimFramingExperiment (F.accScheme k) (A k)))
-    (fun _ _ => PMF.pure false) Adm
-
-/-- **Accountable Threshold Signature (`ATS`) security** ([BonehShoup2023], Definition 22.9,
-p. 940 / PDF p. 954): trace correctness, trace soundness, threshold unforgeability, and
-victim-framing security against caller-supplied adversary classes `(AdmUnf, AdmFrame)`. -/
-@[expose] def Accountable (F : AccountableFamily)
-    (AdmUnf : (∀ k, ThresholdScheme.CorruptAdversary (F.parties k) (F.PK k) (F.SK k)
-      (F.M k) (F.PartSig k) (F.Sig k)) → Prop)
-    (AdmFrame : (∀ k, AccountableScheme.VictimFramingAdversary (F.parties k) (F.PK k) (F.SK k)
-      (F.M k) (F.PartSig k) (F.Sig k)) → Prop) : Prop :=
-  (∀ k, (F.accScheme k).TraceCorrect ∧ (F.accScheme k).TraceSound) ∧
-    F.toThresholdFamily.Unforgeable AdmUnf ∧ F.VictimFramingSecure AdmFrame
-
-/-- Reduction step ([BonehShoup2023], Section 22.2.5): under `TraceSound` and polynomially
-bounded `parties`, victim-framing security against `AdmFrame` implies threshold unforgeability
-against `AdmUnf` whenever `AdmFrame` admits replacing `A` by `toVictimFraming` at an uncorrupted
-party `v` (with a dummy framing adversary when `A` corrupts all parties). -/
-theorem unforgeable_of_victimFraming {F : AccountableFamily}
-    (hsound : ∀ k, (F.accScheme k).TraceSound)
-    (hpos : ∀ k, 0 < F.parties k)
-    (hM : ∀ k, Nonempty (F.M k)) (hSig : ∀ k, Nonempty (F.Sig k))
-    {AdmUnf : (∀ k, ThresholdScheme.CorruptAdversary (F.parties k) (F.PK k) (F.SK k)
-      (F.M k) (F.PartSig k) (F.Sig k)) → Prop}
-    {AdmFrame : (∀ k, AccountableScheme.VictimFramingAdversary (F.parties k) (F.PK k) (F.SK k)
-      (F.M k) (F.PartSig k) (F.Sig k)) → Prop}
-    (hclosed : ∀ A, AdmUnf A →
-      ∀ B : (∀ k, AccountableScheme.VictimFramingAdversary (F.parties k) (F.PK k) (F.SK k)
-        (F.M k) (F.PartSig k) (F.Sig k)),
-      (∀ k, (∀ v : Fin (F.parties k), v ∈ (A k).corrupt) ∨
-        ∃ (v : Fin (F.parties k)) (hv : v ∉ (A k).corrupt),
-          B k = AccountableScheme.toVictimFraming (F.scheme k) (A k) v hv) →
-      AdmFrame B)
-    (hpoly : PolynomiallyBounded F.parties)
-    (hsec : F.VictimFramingSecure AdmFrame) :
-    F.toThresholdFamily.Unforgeable AdmUnf := by
-  intro A hAadm
-  classical
-  have hex : ∀ k, ∃ B : AccountableScheme.VictimFramingAdversary (F.parties k) (F.PK k) (F.SK k)
-      (F.M k) (F.PartSig k) (F.Sig k),
-      ((∀ v : Fin (F.parties k), v ∈ (A k).corrupt) ∨
-        ∃ (v : Fin (F.parties k)) (hv : v ∉ (A k).corrupt),
-          B = AccountableScheme.toVictimFraming (F.scheme k) (A k) v hv) ∧
-      Experiment.succProbability ((F.toThresholdFamily.scheme k).unforgeExperiment (A k)) ≤
-        (F.parties k : ℝ≥0) *
-          Experiment.succProbability
-            (AccountableScheme.victimFramingExperiment (F.accScheme k) B) := by
-    intro k
-    have hk := (F.accScheme k).exists_succProbability_unforge_le_card_mul (hsound k) (A k)
-    rcases hk with ⟨hall, h0⟩ | ⟨v, hv, hle⟩
-    · refine ⟨⟨⟨0, hpos k⟩,
-        fun _ _ => pure (Classical.choice (hM k), Classical.choice (hSig k))⟩,
-        Or.inl hall, ?_⟩
-      change Experiment.succProbability ((F.accScheme k).toThresholdScheme.unforgeExperiment _) ≤ _
-      rw [h0]
-      positivity
-    · exact ⟨AccountableScheme.toVictimFraming (F.scheme k) (A k) v hv,
-        Or.inr ⟨v, hv, rfl⟩, hle⟩
-  choose B hBspec hB using hex
-  have hneg := hsec.negligible_succProbability B (hclosed A hAadm B hBspec)
-  have hmul : Negligible (fun k => (F.parties k : ℝ≥0) *
-      Game.succProbability (ProbComp.eval
-        (AccountableScheme.victimFramingExperiment (F.accScheme k) (B k)))) := by
-    simpa only [mul_comm] using Negligible.polynomiallyBounded_mul hneg hpoly
-  refine negligible_of_le hmul fun k => ?_
-  simpa only [Game.advantage_pure_false, Experiment.succProbability] using hB k
-
-/-- **Accountability vs. Privacy Separation (`AccountableFamily`)**: given explicit authorized
-coalitions `S₀ k, S₁ k` with unauthorized intersection and `m k`, any adversary class `Adm`
-admitting the 2-query distinguisher `traceSubsetAdversary (F.accScheme k) (S₀ k) (S₁ k) (m k)`
-refutes `F.toThresholdFamily.Private Adm`. -/
-theorem not_private_of_coalition_pair {F : AccountableFamily}
-    {Adm : (∀ k, PTSAdversary (F.parties k) (F.PK k) (F.M k) (F.Sig k)) → Prop}
-    (hsub : ∀ k, (F.accScheme k).TraceSubsetCorrect)
-    (S₀ S₁ : ∀ k, Finset (Fin (F.parties k)))
-    (h₀ : ∀ k, (F.scheme k).access.authorized (S₀ k))
-    (h₁ : ∀ k, (F.scheme k).access.authorized (S₁ k))
-    (hinter : ∀ k, ¬ (F.scheme k).access.authorized (S₀ k ∩ S₁ k))
-    (m : ∀ k, F.M k)
-    (hadm : Adm fun k =>
-      AccountableScheme.traceSubsetAdversary (F.accScheme k) (S₀ k) (S₁ k) (m k)) :
-    ¬ F.toThresholdFamily.Private Adm := by
+/-- **Original quantitative Accountability vs. Privacy Separation (general coalition pair)**: given
+explicit coalitions `J₀ κ, J₁ κ` of size at least `(T κ).threshold` with `(J₀ κ ∩ J₁ κ).card <
+(T κ).threshold` and messages `m κ`, any `TraceSubsetCorrect` family refutes `FixedParamsPrivate`
+against every `Admissible` class admitting `traceSubsetAdversary`. -/
+theorem AccountableScheme.not_fixedParamsPrivate_of_coalition_pair
+    {Party VK PKC SK M Share Sig : ℕ → Type} [∀ κ, DecidableEq (Party κ)]
+    {T : (κ : ℕ) → AccountableScheme (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ)}
+    {Admissible : ((κ : ℕ) → PTSAdversary (Party κ) (VK κ) (M κ) (Sig κ)) → Prop}
+    (hsub : ∀ κ, (T κ).TraceSubsetCorrect)
+    (J₀ J₁ : ∀ κ, Finset (Party κ))
+    (h₀ : ∀ κ, (T κ).threshold ≤ (J₀ κ).card)
+    (h₁ : ∀ κ, (T κ).threshold ≤ (J₁ κ).card)
+    (hinter : ∀ κ, (J₀ κ ∩ J₁ κ).card < (T κ).threshold)
+    (m : ∀ κ, M κ)
+    (hadm : Admissible fun κ => (T κ).traceSubsetAdversary (J₀ κ) (J₁ κ) (m κ)) :
+    ¬ Scheme.FixedParamsPrivate (fun κ => (T κ).toScheme) Admissible := by
   rintro ⟨SK₁, S₁_reg, hind⟩
-  have hneg := hind
-    (fun k => AccountableScheme.traceSubsetAdversary (F.accScheme k) (S₀ k) (S₁ k) (m k)) hadm
-  have hge : ∀ k, (3 / 4 : ℝ≥0) ≤ Game.advantage
-      (ProbComp.eval ((F.scheme k).ptsExperiment (S₁_reg k)
-        (AccountableScheme.traceSubsetAdversary (F.accScheme k) (S₀ k) (S₁ k) (m k)) false))
-      (ProbComp.eval ((F.scheme k).ptsExperiment (S₁_reg k)
-        (AccountableScheme.traceSubsetAdversary (F.accScheme k) (S₀ k) (S₁ k) (m k)) true)) :=
-    fun k => (F.accScheme k).ptsAdvantage_traceSubsetAdversary_ge (hsub k)
-      (h₀ k) (h₁ k) (hinter k) (m k) (S₁_reg k)
+  have hneg := hind (fun κ => (T κ).traceSubsetAdversary (J₀ κ) (J₁ κ) (m κ)) hadm
+  have hge : ∀ κ, (3 / 4 : ℝ≥0) ≤ Game.advantage
+      (ProbComp.eval ((T κ).toScheme.ptsExperiment (S₁_reg κ)
+        ((T κ).traceSubsetAdversary (J₀ κ) (J₁ κ) (m κ)) false))
+      (ProbComp.eval ((T κ).toScheme.ptsExperiment (S₁_reg κ)
+        ((T κ).traceSubsetAdversary (J₀ κ) (J₁ κ) (m κ)) true)) :=
+    fun κ => (T κ).ptsAdvantage_traceSubsetAdversary_ge (hsub κ) (h₀ κ) (h₁ κ) (hinter κ)
+      (m κ) (S₁_reg κ)
   exact not_negligible_const (by norm_num : (3 / 4 : ℝ≥0) ≠ 0) (negligible_of_le hneg hge)
 
-/-- **Accountability vs. Privacy Separation for `(t, n)` threshold access (`1 ≤ t k < parties k`)**:
-every adversary class `Adm` admitting the explicit 2-query `traceSubsetAdversary` on the canonical
-overlapping `t`-coalition pair `thresholdDisjointPair` refutes `F.toThresholdFamily.Private Adm`. -/
-theorem not_private_of_threshold {F : AccountableFamily}
-    {Adm : (∀ k, PTSAdversary (F.parties k) (F.PK k) (F.M k) (F.Sig k)) → Prop}
-    (t : ℕ → ℕ) (ht₁ : ∀ k, 1 ≤ t k) (htn : ∀ k, t k < F.parties k)
-    (hthr : ∀ k, (F.scheme k).access = AccessStructure.threshold (Fin (F.parties k)) (t k))
-    (hsub : ∀ k, (F.accScheme k).TraceSubsetCorrect) (m : ∀ k, F.M k)
-    (hadm : Adm fun k =>
-      let pair := AccountableScheme.thresholdDisjointPair (F.parties k) (t k) (ht₁ k) (htn k)
-      AccountableScheme.traceSubsetAdversary (F.accScheme k) pair.fst pair.snd (m k)) :
-    ¬ F.toThresholdFamily.Private Adm := by
-  let S₀ (k : ℕ) :=
-    (AccountableScheme.thresholdDisjointPair (F.parties k) (t k) (ht₁ k) (htn k)).fst
-  let S₁ (k : ℕ) :=
-    (AccountableScheme.thresholdDisjointPair (F.parties k) (t k) (ht₁ k) (htn k)).snd
-  have hspec (k : ℕ) :=
-    AccountableScheme.thresholdDisjointPair_spec (F.parties k) (t k) (ht₁ k) (htn k)
-  exact not_private_of_coalition_pair hsub S₀ S₁
-    (fun k => by rw [hthr k, AccessStructure.threshold_authorized_iff]; exact (hspec k).left.ge)
-    (fun k => by
-      rw [hthr k, AccessStructure.threshold_authorized_iff]; exact (hspec k).right.left.ge)
-    (fun k => by
-      rw [hthr k, AccessStructure.threshold_authorized_iff]
-      exact not_le_of_gt (hspec k).right.right)
-    m hadm
+/-- **Original quantitative Accountability vs. Privacy Separation for `(t, n)` threshold schemes
+(`1 ≤ t κ < n κ`)**: any `TraceCorrect` family (matching [BonehShoup2023], Definition 22.8 on
+exact `t`-element coalitions) refutes `FixedParamsPrivate` against every `Admissible` class
+admitting the 2-query `traceSubsetAdversary` on the canonical pair `thresholdDisjointPair`. -/
+theorem AccountableScheme.not_fixedParamsPrivate_of_threshold
+    {n : ℕ → ℕ} {VK PKC SK M Share Sig : ℕ → Type}
+    {T : (κ : ℕ) → AccountableScheme (Fin (n κ)) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ)}
+    {Admissible : ((κ : ℕ) → PTSAdversary (Fin (n κ)) (VK κ) (M κ) (Sig κ)) → Prop}
+    (ht₁ : ∀ κ, 1 ≤ (T κ).threshold) (htn : ∀ κ, (T κ).threshold < n κ)
+    (hcorr : ∀ κ, (T κ).TraceCorrect) (m : ∀ κ, M κ)
+    (hadm : Admissible fun κ =>
+      let pair := AccountableScheme.thresholdDisjointPair (n κ) (T κ).threshold (ht₁ κ) (htn κ)
+      (T κ).traceSubsetAdversary pair.fst pair.snd (m κ)) :
+    ¬ Scheme.FixedParamsPrivate (fun κ => (T κ).toScheme) Admissible := by
+  rintro ⟨SK₁, S₁_reg, hind⟩
+  let A (κ : ℕ) :=
+    let pair := AccountableScheme.thresholdDisjointPair (n κ) (T κ).threshold (ht₁ κ) (htn κ)
+    (T κ).traceSubsetAdversary pair.fst pair.snd (m κ)
+  have hneg := hind A hadm
+  have hge : ∀ κ, (3 / 4 : ℝ≥0) ≤ Game.advantage
+      (ProbComp.eval ((T κ).toScheme.ptsExperiment (S₁_reg κ) (A κ) false))
+      (ProbComp.eval ((T κ).toScheme.ptsExperiment (S₁_reg κ) (A κ) true)) := by
+    intro κ
+    have hspec := thresholdDisjointPair_spec (n κ) (T κ).threshold (ht₁ κ) (htn κ)
+    exact ptsAdvantage_traceSubsetAdversary_ge_of_pair (T κ) hspec.left.ge hspec.right.left.ge
+      hspec.right.right (m κ)
+      (fun vk pkc sk hkeys opt hopt => by
+        obtain ⟨sig, h1, -, h3⟩ := hcorr κ vk pkc sk hkeys _ hspec.left (m κ) opt hopt
+        exact ⟨sig, _, h1, h3, hspec.left.ge, Finset.Subset.rfl⟩)
+      (fun vk pkc sk hkeys opt hopt => by
+        obtain ⟨sig, h1, -, h3⟩ := hcorr κ vk pkc sk hkeys _ hspec.right.left (m κ) opt hopt
+        exact ⟨sig, _, h1, h3, hspec.right.left.ge, Finset.Subset.rfl⟩)
+      (S₁_reg κ)
+  exact not_negligible_const (by norm_num : (3 / 4 : ℝ≥0) ≠ 0) (negligible_of_le hneg hge)
 
-end AccountableFamily
+end Private
 
-end Asymptotic
-
-end Cslib.Crypto.Protocols.Threshold
+end Cslib.Crypto.Protocols.Threshold.Signature
