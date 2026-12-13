@@ -320,12 +320,14 @@ private theorem eval_bumpAt_sub_ite {r n j : ℕ} (hr : 1 ≤ r) (m : ℕ) :
     ring
 
 /-- Pointwise approximation error of `leftBumpPoly r n Γ w` on the Chebyshev nodes `1 - 2 * j / n`
-(`j ≤ n`): when `1 ≤ Γ`, `16 * Γ ≤ n`, `1 ≤ r`, and `|w m| ≤ 1` for `m < Γ`, the approximation
+(`j ≤ n`): when `16 * Γ ≤ n`, `1 ≤ r`, and `|w m| ≤ 1` for `m < Γ`, the approximation
 error from `if j < Γ then w j else 0` is at most `60 * n * Γ / r ^ 2`. -/
-public theorem leftBumpPoly_error_le {n Γ r j : ℕ} {w : ℕ → ℝ} (hΓ : 1 ≤ Γ) (hΓn : 16 * Γ ≤ n)
+public theorem leftBumpPoly_error_le {n Γ r j : ℕ} {w : ℕ → ℝ} (hΓn : 16 * Γ ≤ n)
     (hr : 1 ≤ r) (hw : ∀ m < Γ, |w m| ≤ 1) (hjn : j ≤ n) :
     |(leftBumpPoly r n Γ w).eval (1 - 2 * (j : ℝ) / (n : ℝ)) - (if j < Γ then w j else 0)| ≤
       60 * (n : ℝ) * (Γ : ℝ) / (r : ℝ) ^ 2 := by
+  rcases Nat.eq_zero_or_pos Γ with rfl | hΓ
+  · simp [leftBumpPoly]
   have hdiff : (leftBumpPoly r n Γ w).eval (1 - 2 * (j : ℝ) / (n : ℝ)) -
       (if j < Γ then w j else 0) =
       ∑ m ∈ range Γ, w m * ((if m = j then 0 else fejerKernel r (gridAngle n j - gridAngle n m)) +

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree
-public import CslibFrontier.Computability.QueryComplexity.PaturiSymmetric.Basic
+import CslibFrontier.Computability.QueryComplexity.PaturiSymmetric.Basic
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
@@ -230,7 +230,9 @@ public theorem paturi_approxDegree_lower_bound {n : ℕ} {f : BooleanFunction n}
   have hcore := Polynomial.mul_mul_sq_le_of_deriv_at_interior hq_deg
     (by linarith : 0 ≤ 1 - 2 * (ε : ℝ))
     (by linarith [ε.coe_nonneg] : 1 - 2 * (ε : ℝ) ≤ 1 + (ε : ℝ)) hB hξ_mem
-    (by rw [hderiv_eq]; exact hjump)
+    (by
+      rw [hderiv_eq]
+      exact hjump)
   linarith only [hcore]
 
 /-! ### Section 3: Fejér-Bump Upper Bound and Tight Characterization -/
@@ -287,8 +289,8 @@ private theorem fejerBump_approx {n r : ℕ} {a : ℕ → Bool}
     ((leftBumpPoly r n Γ wL).eval (1 - 2 * (j : ℝ) / (n : ℝ)) - (if j < Γ then wL j else 0))
     ((leftBumpPoly r n Γ wR).eval (1 - 2 * ((n - j : ℕ) : ℝ) / (n : ℝ)) -
       (if n - j < Γ then wR (n - j) else 0)),
-    leftBumpPoly_error_le hΓ hΓn hr hwL hjn,
-    leftBumpPoly_error_le hΓ hΓn hr hwR (by omega : n - j ≤ n),
+    leftBumpPoly_error_le hΓn hr hwL hjn,
+    leftBumpPoly_error_le hΓn hr hwR (by omega : n - j ≤ n),
     show 60 * (n : ℝ) * (Γ : ℝ) / (r : ℝ) ^ 2 + 60 * (n : ℝ) * (Γ : ℝ) / (r : ℝ) ^ 2 =
       120 * (n : ℝ) * (Γ : ℝ) / (r : ℝ) ^ 2 by ring]
 
