@@ -8,8 +8,12 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodCoordinates
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodNormalization
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredLocalUnitary
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPriorTraceDeviation
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNormalizationWeights
 import CslibFrontier.Computability.PCP.TwoProverGame.Tsirelson
 -- The steering fixture computes the internal `checkedAlice` and `checkedBob` effects.
 import all CslibFrontier.Computability.PCP.TwoProverGame.AveragedAnswerStates
@@ -1202,7 +1206,7 @@ example :
     have hmiss (i : Fin 1) (t' : _) (u : Option Bool) : 0 ≤ winningAnchorMiss P none i t' u := by
       unfold winningAnchorMiss
       split <;> norm_num
-    unfold taggedPairAnchorMissMass taggedPairScore
+    unfold taggedPairAnchorMissMass taggedPairScore taggedPairCoordinateScore taggedPairRestScore
     apply sum_pos' (fun i _ => sum_nonneg fun q _ => mul_nonneg ENNReal.toReal_nonneg
       (sum_nonneg fun r' _ => mul_nonneg ENNReal.toReal_nonneg (hmiss _ _ _)))
     refine ⟨0, mem_univ _, ?_⟩
@@ -1218,3 +1222,215 @@ example :
       simp [Q, r, PMF.pure_map, winningAnchorMiss, hm]
   exact ⟨hpos Prod.snd (Sum.inl ∘ Prod.fst) (by decide),
     hpos Prod.fst (Sum.inr ∘ Prod.snd) (by decide)⟩
+
+/-- The fixed-right-tag estimate acts on Alice's original two-dimensional local system
+and allows division by the alignment scale at anchor rate one half. -/
+example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
+    (Fin 2 → Bool) (Fin 2 → Bool) (Fin 2) (Fin 3)) :
+    let C : Finset (Fin 2) := {0}
+    let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+    let T := transcriptLaw acceptingGame half C S
+    let W := winsOnChecked acceptingGame half C
+    ∃ hW : ∃ z ∈ W, z ∈ T.support,
+      let Q := T.filter W hW
+      let Label := Cslib.PCP.ParallelRepetition.Revealed (Option Bool) (Option Bool) C ×
+        ((C → Bool) × (C → Bool))
+      ∃ V : Fin 1 → Label → Option Bool → Matrix (Fin 2) (Fin 2) ℂ,
+        (∀ i t x, V i t x ∈ Matrix.unitaryGroup (Fin 2) ℂ) ∧
+        taggedPairScore C acceptingGame half Q Prod.fst (fun _ => Sum.inr none) e
+          (fun i label x =>
+            let (t, a, b) := label
+            let v u := checkedVectorGivenAlice acceptingGame half C S (e i) t u a b
+            localUnitaryErrorSq (V i label x) (v none) (v x)) ≤
+          anchoredAlignmentBound half 1 4 1 / ((half : ℝ) * anchoredAlignmentScale half) := by
+  dsimp only
+  let C : Finset (Fin 2) := {0}
+  let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+  let T := transcriptLaw acceptingGame half C S
+  let W := winsOnChecked acceptingGame half C
+  have hW : ∃ z ∈ W, z ∈ T.support := by
+    rw [show W = Set.univ from acceptingGame_winsOnChecked]
+    obtain ⟨z, hz⟩ := T.support_nonempty
+    exact ⟨z, Set.mem_univ _, hz⟩
+  obtain ⟨V, hV, hbound⟩ :=
+    exists_alice_anchorLocalUnitary_le C acceptingGame half S e hW
+  refine ⟨hW, V, hV, ?_⟩
+  have hp : 0 < (half : ℝ) * anchoredAlignmentScale half := by
+    norm_num [anchoredAlignmentScale, half]
+  rw [le_div_iff₀ hp, mul_comm]
+  have hc : Fintype.card (({0} : Finset (Fin 2)) → Bool × Bool) = 4 := by decide
+  have hmass : (transcriptLaw acceptingGame half C S).toOuterMeasure
+      (winsOnChecked acceptingGame half C) = 1 := by
+    rw [acceptingGame_winsOnChecked, PMF.toOuterMeasure_apply,
+      Set.indicator_univ, PMF.tsum_coe]
+  simpa only [C, hc, hmass, ENNReal.toReal_one] using hbound
+
+private theorem acceptingGame_win_supported
+    (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
+      (Fin 2 → Bool) (Fin 2 → Bool) (Fin 2) (Fin 3)) :
+    ∃ z ∈ winsOnChecked acceptingGame half ({0} : Finset (Fin 2)),
+      z ∈ (transcriptLaw acceptingGame half ({0} : Finset (Fin 2)) S).support := by
+  rw [acceptingGame_winsOnChecked]
+  obtain ⟨z, hz⟩ := (transcriptLaw acceptingGame half ({0} : Finset (Fin 2)) S).support_nonempty
+  exact ⟨z, Set.mem_univ _, hz⟩
+
+private theorem acceptingGame_win_mass
+    (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
+      (Fin 2 → Bool) (Fin 2 → Bool) (Fin 2) (Fin 3)) :
+    (transcriptLaw acceptingGame half ({0} : Finset (Fin 2)) S).toOuterMeasure
+      (winsOnChecked acceptingGame half ({0} : Finset (Fin 2))) = 1 := by
+  rw [acceptingGame_winsOnChecked, PMF.toOuterMeasure_apply, Set.indicator_univ, PMF.tsum_coe]
+
+private theorem zero_mem_of_uniform_failure_lt_one (good : Finset (Fin 1))
+    (h : ((Cslib.Probability.PMF.uniformOfFintype (Fin 1)).toOuterMeasure
+      {i | i ∉ good}).toReal < 1) :
+    (0 : Fin 1) ∈ good := by
+  by_contra hn
+  have he : {i : Fin 1 | i ∉ good} = Set.univ := by
+    ext i
+    have hi : i = 0 := Subsingleton.elim _ _
+    simp [hi, hn]
+  rw [he] at h
+  have hm : ((Cslib.Probability.PMF.uniformOfFintype (Fin 1)).toOuterMeasure Set.univ) = 1 :=
+    ((Cslib.Probability.PMF.uniformOfFintype (Fin 1)).toOuterMeasure_apply_eq_one_iff
+      Set.univ).mpr (Set.subset_univ _)
+  rw [hm, ENNReal.toReal_one] at h
+  exact (lt_irrefl _ h)
+
+/-- With a failure bound below one, the sole unchecked coordinate admits all three
+unitary choices on the original, unequal-dimensional local systems. -/
+example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
+    (Fin 2 → Bool) (Fin 2 → Bool) (Fin 2) (Fin 3)) {τ : ℝ} (hτ : 0 < τ)
+    (hsmall : (2 + (half : ℝ)) * anchoredAlignmentBound half 1 4 1 <
+      (half : ℝ) * anchoredAlignmentScale half * τ ^ 2) :
+    let C : Finset (Fin 2) := {0}
+    let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+    let Q := (transcriptLaw acceptingGame half C S).filter
+      (winsOnChecked acceptingGame half C) (acceptingGame_win_supported S)
+    let Label := Cslib.PCP.ParallelRepetition.Revealed (Option Bool) (Option Bool) C ×
+      ((C → Bool) × (C → Bool))
+    let vA (i : Fin 1) (label : Label) (x : Option Bool) :=
+      let (t, a, b) := label
+      checkedVectorGivenAlice acceptingGame half C S (e i) t x a b
+    let vB (i : Fin 1) (label : Label) (y : Option Bool) :=
+      let (t, a, b) := label
+      checkedVectorGivenBob acceptingGame half C S (e i) (omitMessage C (e i) t)
+        (t.halves (e i)) y a b
+    ∃ (VA : Fin 1 → Label → Option Bool → Matrix (Fin 2) (Fin 2) ℂ)
+      (VB VAB : Fin 1 → Label → Option Bool → Matrix (Fin 3) (Fin 3) ℂ),
+      (∀ i t x, VA i t x ∈ Matrix.unitaryGroup (Fin 2) ℂ) ∧
+      (∀ i t y, VB i t y ∈ Matrix.unitaryGroup (Fin 3) ℂ) ∧
+      (∀ i t y, VAB i t y ∈ Matrix.unitaryGroup (Fin 3) ℂ) ∧
+      taggedPairCoordinateScore C acceptingGame half Q Prod.fst (fun _ => Sum.inr none) e
+        (fun j t x => localUnitaryError (VA j t x) (vA j t none) (vA j t x)) 0 ≤ τ ∧
+      taggedPairCoordinateScore C acceptingGame half Q Prod.snd (fun _ => Sum.inl none) e
+        (fun j t y => localUnitaryError (VB j t y) (vB j t none) (vB j t y)) 0 ≤ τ ∧
+      taggedPairCoordinateScore C acceptingGame half Q Prod.snd (Sum.inl ∘ Prod.fst) e
+        (fun j t y => localUnitaryError (VAB j t y) (vB j t y) (vB j t none)) 0 ≤ τ := by
+  classical
+  dsimp only
+  let C : Finset (Fin 2) := {0}
+  let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+  have hα : 0 < (half : ℝ) := by norm_num [half]
+  obtain ⟨VA, VB, VAB, good, hVA, hVB, hVAB, hprob, hmean⟩ :=
+    exists_good_alignment_coordinates C acceptingGame half S e
+      (acceptingGame_win_supported S) hα hτ
+  have hgood : (0 : Fin 1) ∈ good := by
+    have hc : Fintype.card (({0} : Finset (Fin 2)) → Bool × Bool) = 4 := by decide
+    have hdenom : 0 < (half : ℝ) * anchoredAlignmentScale half * τ ^ 2 := by
+      unfold anchoredAlignmentScale
+      positivity
+    simp only [anchorAlignmentFailureBound, C, hc, acceptingGame_win_mass, ENNReal.toReal_one,
+      Nat.cast_one, one_mul] at hprob
+    exact zero_mem_of_uniform_failure_lt_one good (hprob.trans_lt ((div_lt_one hdenom).mpr hsmall))
+  exact ⟨VA, VB, VAB, hVA, hVB, hVAB, hmean 0 hgood⟩
+
+open Finset in
+/-- The ordinary and noisy ratio estimates use the actual winning law of a two-copy
+accepting game with one checked coordinate and unequal local dimensions. -/
+example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
+    (Fin 2 → Bool) (Fin 2 → Bool) (Fin 2) (Fin 3)) :
+    let C : Finset (Fin 2) := {0}
+    let w := (half : ℝ) ^ 2 / 2
+    let ε₁ := Real.sqrt ((1 : ℝ) * Real.log (1 / 1) / 2)
+    let ε₂ := Real.sqrt ((1 : ℝ) * Real.log (4 / 1) / 2)
+    let B := (2 * w + 1 / 2) * ε₁ + 2 * ((1 + w) * (2 * ε₁ + ε₂))
+    w * (∑ j : {i : Fin 2 // i ∉ C}, restNormalizationRatioLoss acceptingGame half C S j) ≤ B ∧
+      w * ((half : ℝ) * ∑ j : {i : Fin 2 // i ∉ C},
+        leftNoisyNormalizationRatioLoss acceptingGame half C S j) ≤ ((half : ℝ) + 1) * B := by
+  intro C w ε₁ ε₂ B
+  have hcard : Fintype.card {i : Fin 2 // i ∉ ({0} : Finset (Fin 2))} = 1 := by decide
+  have hanswers : Fintype.card (({0} : Finset (Fin 2)) → Bool × Bool) = 4 := by decide
+  constructor
+  · have h := sum_restNormalizationRatioLoss_le acceptingGame half C S
+      (acceptingGame_win_supported S)
+    simpa only [C, B, w, ε₁, ε₂, hcard, hanswers, acceptingGame_win_mass,
+      ENNReal.toReal_one, Nat.cast_one,
+      Nat.cast_ofNat, one_mul] using h
+  · have h := sum_leftNoisyNormalizationRatioLoss_le acceptingGame half C S
+      (acceptingGame_win_supported S)
+    simpa only [C, B, w, ε₁, ε₂, hcard, hanswers, acceptingGame_win_mass,
+      ENNReal.toReal_one, Nat.cast_one,
+      Nat.cast_ofNat, one_mul] using h
+
+/-- The sole unchecked coordinate satisfies the alignment and conditional normalization
+estimates together when their combined failure bound is below one. -/
+example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
+    (Fin 2 → Bool) (Fin 2 → Bool) (Fin 2) (Fin 3)) {τ η : ℝ} (hτ : 0 < τ) (hη : 0 < η)
+    (hsmall : anchorAlignmentFailureBound half 1 4 1 τ +
+      anchorNormalizationFailureBound half 1 4 1 η < 1) :
+    let C : Finset (Fin 2) := {0}
+    let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+    let Q := (transcriptLaw acceptingGame half C S).filter (winsOnChecked acceptingGame half C)
+      (acceptingGame_win_supported S)
+    let Label := Cslib.PCP.ParallelRepetition.Revealed (Option Bool) (Option Bool) C ×
+      ((C → Bool) × (C → Bool))
+    ∃ (VA : Fin 1 → Label → Option Bool → Matrix (Fin 2) (Fin 2) ℂ)
+      (VB VAB : Fin 1 → Label → Option Bool → Matrix (Fin 3) (Fin 3) ℂ),
+      (∀ i t x, VA i t x ∈ Matrix.unitaryGroup (Fin 2) ℂ) ∧
+      (∀ i t y, VB i t y ∈ Matrix.unitaryGroup (Fin 3) ℂ) ∧
+      (∀ i t y, VAB i t y ∈ Matrix.unitaryGroup (Fin 3) ℂ) ∧
+      AnchorAlignmentAt C acceptingGame half S Q e VA VB VAB 0 τ ∧
+        AnchorNormalizationAt C acceptingGame half S (e 0) 1 η := by
+  intro C e Q Label
+  have hα : 0 < (half : ℝ) := by norm_num [half]
+  obtain ⟨VA, VB, VAB, good, hVA, hVB, hVAB, hprob, hgood⟩ :=
+    exists_good_alignment_normalization_coordinates C acceptingGame half S e
+      (acceptingGame_win_supported S) hα hτ hη
+  have hc : Fintype.card (({0} : Finset (Fin 2)) → Bool × Bool) = 4 := by decide
+  simp only [C, hc, acceptingGame_win_mass, ENNReal.toReal_one] at hprob
+  have h0 := zero_mem_of_uniform_failure_lt_one good (hprob.trans_lt hsmall)
+  refine ⟨VA, VB, VAB, hVA, hVB, hVAB, (hgood 0 h0).1, ?_⟩
+  simpa only [C, acceptingGame_win_mass, ENNReal.toReal_one] using (hgood 0 h0).2
+
+/-- The common good coordinate supplies a supported two-anchor draw for the alignment scores. -/
+example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
+    (Fin 2 → Bool) (Fin 2 → Bool) (Fin 2) (Fin 3))
+    {τ η ξ : ℝ} (hτ : 0 < τ) (hη : 0 < η) (hξ : 0 < ξ)
+    (hsmall : anchorAlignmentFailureBound half 1 4 1 τ +
+      anchorNormalizationFailureBound half 1 4 1 η + anchorRestFailureBound half 1 4 1 ξ < 1) :
+    let C : Finset (Fin 2) := {0}
+    let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+    let Label := Cslib.PCP.ParallelRepetition.Revealed (Option Bool) (Option Bool) C ×
+      ((C → Bool) × (C → Bool))
+    let K := restKernel acceptingGame half C S (e 0) (none, none)
+    let W := winsOnRest acceptingGame half C (e 0)
+    ∃ (VA : Fin 1 → Label → Option Bool → Matrix (Fin 2) (Fin 2) ℂ)
+      (VB VAB : Fin 1 → Label → Option Bool → Matrix (Fin 3) (Fin 3) ℂ),
+      (∀ i t x, VA i t x ∈ Matrix.unitaryGroup (Fin 2) ℂ) ∧
+      (∀ i t y, VB i t y ∈ Matrix.unitaryGroup (Fin 3) ℂ) ∧
+      (∀ i t y, VAB i t y ∈ Matrix.unitaryGroup (Fin 3) ℂ) ∧
+      AnchorNormalizationAt C acceptingGame half S (e 0) 1 η ∧
+        ∃ hwin : ∃ r ∈ W, r ∈ K.support,
+          AnchorAlignmentOnRestAt C acceptingGame half S (e 0) (VA 0) (VB 0) (VAB 0)
+            (K.filter W hwin) (τ + 2 * ξ) := by
+  intro C e Label K W
+  have hα : 0 < (half : ℝ) := by norm_num [half]
+  obtain ⟨VA, VB, VAB, good, hVA, hVB, hVAB, hprob, hgood⟩ :=
+    exists_good_conditioned_alignment_coordinates C acceptingGame half S e
+      (acceptingGame_win_supported S) hα hτ hη hξ
+  have hc : Fintype.card (({0} : Finset (Fin 2)) → Bool × Bool) = 4 := by decide
+  simp only [C, hc, acceptingGame_win_mass, ENNReal.toReal_one] at hprob
+  have h0 := zero_mem_of_uniform_failure_lt_one good (hprob.trans_lt hsmall)
+  refine ⟨VA, VB, VAB, hVA, hVB, hVAB, ?_, (hgood 0 h0).2⟩
+  simpa only [C, acceptingGame_win_mass, ENNReal.toReal_one] using (hgood 0 h0).1
