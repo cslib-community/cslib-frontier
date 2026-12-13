@@ -47,8 +47,8 @@ indistinguishability and simulation notions are in
 * `Cslib.Crypto.Garbling.PrvIndAdversary`, `Cslib.Crypto.Garbling.prvIndExperiment`,
   `Cslib.Crypto.Garbling.prvIndAdvantage`: the game `PrvInd` and its advantage.
 * `Cslib.Crypto.Garbling.PrvSimAdversary`, `Cslib.Crypto.Garbling.PrvSimulator`,
-  `Cslib.Crypto.Garbling.prvSimExperiment`, `Cslib.Crypto.Garbling.prvSimAdvantage`: the game
-  `PrvSim`.
+  `Cslib.Crypto.Garbling.prvSimExperiment`, `Cslib.Crypto.Garbling.prvSimGame`,
+  `Cslib.Crypto.Garbling.prvSimAdvantage`: the game `PrvSim`.
 * `Cslib.Crypto.Garbling.obvIndExperiment`, `Cslib.Crypto.Garbling.obvIndAdvantage`,
   `Cslib.Crypto.Garbling.obvSimExperiment`, `Cslib.Crypto.Garbling.obvSimAdvantage`: the games
   `ObvInd` and `ObvSim`.
@@ -129,9 +129,11 @@ def prvIndValid (G : Scheme Fn) (Φ : SideInfo Fn Λ) (pair : MessagePair (Query
     G.ev pair.msg₀.fn pair.msg₀.input = G.ev pair.msg₁.fn pair.msg₁.input
 
 instance [DecidableEq Λ] (G : Scheme Fn) (Φ : SideInfo Fn Λ) (pair : MessagePair (Query Fn)) :
-    Decidable (prvIndValid G Φ pair) := by
-  unfold prvIndValid
-  infer_instance
+    Decidable (prvIndValid G Φ pair) :=
+  inferInstanceAs (Decidable (Φ.phi pair.msg₀.fn = Φ.phi pair.msg₁.fn ∧
+    pair.msg₀.input.length = G.inLen pair.msg₀.fn ∧
+    pair.msg₁.input.length = G.inLen pair.msg₀.fn ∧
+    G.ev pair.msg₀.fn pair.msg₀.input = G.ev pair.msg₁.fn pair.msg₁.input))
 
 /-- Experiment `b` of the game `PrvInd`, [BellareHoangRogaway2012], Section 3.4: on a valid pair,
 hand the adversary the real view of the query selected by `b`; otherwise hand it `⊥`. -/
@@ -172,6 +174,12 @@ noncomputable def prvSimExperiment (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : �
   else
     B.guess st none
 
+/-- Concrete `prv.sim` distinguishing game (`b = false` simulated, `b = true` real) for a
+garbling scheme `G`, side information `Φ`, and simulator `S`. -/
+noncomputable def prvSimGame (G : Scheme Fn) (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ)
+    (b : Bool) (B : ℕ → PrvSimAdversary Fn σ) (n : ℕ) : Game :=
+  ProbComp.eval (prvSimExperiment G Φ n (S n) (B n) b)
+
 /-- The `prv.sim` advantage of an adversary against a simulator: the distinguishing advantage
 between the two experiments of `PrvSim`. -/
 noncomputable def prvSimAdvantage (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ) (S : PrvSimulator Λ)
@@ -192,9 +200,10 @@ def obvIndValid (G : Scheme Fn) (Φ : SideInfo Fn Λ) (pair : MessagePair (Query
     pair.msg₁.input.length = G.inLen pair.msg₀.fn
 
 instance [DecidableEq Λ] (G : Scheme Fn) (Φ : SideInfo Fn Λ) (pair : MessagePair (Query Fn)) :
-    Decidable (obvIndValid G Φ pair) := by
-  unfold obvIndValid
-  infer_instance
+    Decidable (obvIndValid G Φ pair) :=
+  inferInstanceAs (Decidable (Φ.phi pair.msg₀.fn = Φ.phi pair.msg₁.fn ∧
+    pair.msg₀.input.length = G.inLen pair.msg₀.fn ∧
+    pair.msg₁.input.length = G.inLen pair.msg₀.fn))
 
 /-- Experiment `b` of the game `ObvInd`, [BellareHoangRogaway2012], Section 3.5: on a valid pair,
 hand the adversary the real view `(F, X)` of the query selected by `b`, withholding `d`;

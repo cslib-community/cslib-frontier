@@ -9,20 +9,17 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2.BranchingProgram
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2.Compression
-public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.CostLambda
 public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
+import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.CostLambda
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Foundations.Data.Nat.Card
-import CslibFrontier.Foundations.Data.Nat.IntermediateValue
-import Mathlib.Analysis.SpecificLimits.Basic
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Parametric and unconditional `4.6362 n` `U₂` circuit lower bounds
+# Parametric and unconditional `4.6377 n` `U₂` circuit lower bounds
 
 Combines the saturated `U₂` compression (`Basis.U2.Compression`), the `3`-state pair-compressed
 branching program (`Basis.U2.BranchingProgram`), the `7/8` cubic matching theorem
@@ -31,7 +28,7 @@ branching program (`Basis.U2.BranchingProgram`), the `7/8` cubic matching theore
 
 1. **Parametric `U₂` frontier reductions** from any `U2CubicPairBound p B_pair` for nondeterministic
    (`∀ k`), worst-case, average-case (`RectangleBias`), and quadratic-form correlation models.
-2. **Unconditional `(4.6362 - ε) n` (`46362 / 10000`) `U₂` circuit lower bounds** across
+2. **Unconditional `(4.6377 - ε) n` (`46377 / 10000`) `U₂` circuit lower bounds** across
    nondeterministic, worst-case, and average-case circuits over every `U₂` basis
    (`Interpretation.IsU2`), with specializations to `Boolean.DeMorgan` and `Boolean`.
 
@@ -40,7 +37,7 @@ the `Boolean` specialization is the library's `AND`/`OR`/`NOT` basis, with const
 "Unconditional" refers to the proved numerical layout bound: the worst-case and average-case
 reductions still require `DenseRectangleFree` and `RectangleBias` witnesses, respectively.
 
-The `U₂` pair-compressed `4.6362 n` frontier lower bounds and parametric `U2CubicPairBound`
+The `U₂` pair-compressed `4.6377 n` frontier lower bounds and parametric `U2CubicPairBound`
 reductions are original to this library.
 
 ## Main results
@@ -50,14 +47,14 @@ reductions are original to this library.
   `Cslib.Circuits.Frontier.eventually_agreement_le_u2`,
   `Cslib.Circuits.Frontier.eventually_abs_correlation_quadForm_le_u2`: parametric `U₂`
   nondeterministic, worst-case, average-case, and quadratic-form correlation reductions.
-* `Cslib.Circuits.Frontier.eventually_46362_div_10000_sub_mul_lt_innerSize_u2_nondeterministic`,
-  `Cslib.Circuits.Frontier.eventually_46362_div_10000_sub_mul_lt_innerSize_u2`,
-  `Cslib.Circuits.Frontier.eventually_46362_div_10000_sub_mul_lt_innerSize_deMorgan`,
-  `Cslib.Circuits.Frontier.eventually_46362_div_10000_sub_mul_lt_innerSize_boolean`: unconditional
-  `(4.6362 - ε) n` nondeterministic and worst-case `U₂`, De Morgan, and Boolean lower bounds.
-* `Cslib.Circuits.Frontier.eventually_agreement_le_u2_46362`,
-  `Cslib.Circuits.Frontier.eventually_agreement_le_deMorgan_46362`,
-  `Cslib.Circuits.Frontier.eventually_agreement_le_boolean_46362`: unconditional `(4.6362 - ε) n`
+* `Cslib.Circuits.Frontier.eventually_46377_div_10000_sub_mul_lt_innerSize_u2_nondeterministic`,
+  `Cslib.Circuits.Frontier.eventually_46377_div_10000_sub_mul_lt_innerSize_u2`,
+  `Cslib.Circuits.Frontier.eventually_46377_div_10000_sub_mul_lt_innerSize_deMorgan`,
+  `Cslib.Circuits.Frontier.eventually_46377_div_10000_sub_mul_lt_innerSize_boolean`: unconditional
+  `(4.6377 - ε) n` nondeterministic and worst-case `U₂`, De Morgan, and Boolean lower bounds.
+* `Cslib.Circuits.Frontier.eventually_agreement_le_u2_46377`,
+  `Cslib.Circuits.Frontier.eventually_agreement_le_deMorgan_46377`,
+  `Cslib.Circuits.Frontier.eventually_agreement_le_boolean_46377`: unconditional `(4.6377 - ε) n`
   average-case `U₂`, De Morgan, and Boolean lower bounds.
 -/
 
@@ -104,7 +101,7 @@ private theorem exists_u2PairData_of_u2CubicPairBound {p B_pair : ℝ} (_hp : 0 
   have hA_sub : 0 ≤ A - δ_dirty := by linarith
   let C₀ : ℝ := 3 * (max 1 N₀ : ℝ) + |A| + 1
   refine ⟨C₀, fun {n k σ I} hU2 Acc c => ?_⟩
-  obtain ⟨Q, dirty, hsat, hdirty_sub, hgt1⟩ := exists_u2_saturated c hU2 (fun _ => Acc)
+  obtain ⟨Q, dirty, hsat, -, hgt1⟩ := exists_u2_saturated c hU2 (fun _ => Acc)
   set R := (hiddenNetwork c I fun _ => Acc).read.ncard
   have hfan : c.FanInAtMost 2 := hU2.fanInAtMost_two c
   have hR_le : R ≤ c.innerSize + 1 := by
@@ -139,16 +136,11 @@ private theorem exists_u2PairData_of_u2CubicPairBound {p B_pair : ℝ} (_hp : 0 
         _ ≤ 3 * Nat.card Q.blocks := Nat.mul_le_mul_left 3 (ncard_le_card P)
         _ ≤ 3 * max 1 N₀ := Nat.mul_le_mul_left 3 hsmall
     rw [hact0, ncard_empty, Nat.cast_zero, mul_zero, sub_zero]
-    have hcutR : ((Q.quotient.edgeCut P).ncard : ℝ) ≤ 3 * (max 1 N₀ : ℝ) := by
-      exact_mod_cast hcut_le
-    have hRR : (R : ℝ) ≤ c.innerSize + 1 := by exact_mod_cast hR_le
-    have hs0 : (0 : ℝ) ≤ c.innerSize := Nat.cast_nonneg _
     have hxi0 : 0 ≤ ξ * Nat.card (Vertex c) := by positivity
     have hlow : -A ≤ A * c.innerSize - (A - δ_dirty) * R := by
-      have hm := mul_le_mul_of_nonneg_left hRR hA_sub
-      nlinarith
+      cast_nlinarith [Nat.cast_nonneg (α := ℝ) c.innerSize]
     dsimp only [C₀]
-    linarith [le_abs_self A]
+    cast_linarith [le_abs_self A]
   · have htwo : 1 < Nat.card Q.blocks := (le_max_left 1 N₀).trans_lt hlarge
     have hN_lt : N₀ < Nat.card Q.blocks := (le_max_right 1 N₀).trans_lt hlarge
     obtain ⟨hclean3, hread_cnt, hdirty_cnt⟩ := hgt1 htwo
@@ -164,34 +156,15 @@ private theorem exists_u2PairData_of_u2CubicPairBound {p B_pair : ℝ} (_hp : 0 
       fun e he => ⟨hclean3 _ (Q.quotient.src e).property he.2.1,
           hclean3 _ (Q.quotient.tgt e).property he.2.2⟩
     have hdrop_le : M_full.ncard ≤ M_clean.ncard + dirty.card := by
-      have := Fintype.ofFinite (Edge c)
-      let M_drop : Set Q.external := M_full \ M_clean
-      have hwit : ∀ e ∈ M_drop, ∃ b : dirty,
-          (⟨b.val, hdirty_sub b.property⟩ : Q.blocks) = Q.quotient.src e ∨
-            (⟨b.val, hdirty_sub b.property⟩ : Q.blocks) = Q.quotient.tgt e := by
-        rintro e ⟨heM, hnot⟩
-        by_cases hs : (Q.quotient.src e).val ∈ dirty
-        · exact ⟨⟨(Q.quotient.src e).val, hs⟩, Or.inl rfl⟩
-        · have ht : (Q.quotient.tgt e).val ∈ dirty :=
-            by_contra fun ht => hnot ⟨heM, hs, ht⟩
-          exact ⟨⟨(Q.quotient.tgt e).val, ht⟩, Or.inr rfl⟩
-      choose b_of hb_end using fun e : M_drop => hwit e.val e.property
-      have hinj : Function.Injective b_of := by
-        intro e₁ e₂ heq
-        have hBeq : (⟨(b_of e₁).val, hdirty_sub (b_of e₁).property⟩ : Q.blocks) =
-            ⟨(b_of e₂).val, hdirty_sub (b_of e₂).property⟩ := by rw [heq]
-        by_contra hne
-        have hmem₁ : (⟨(b_of e₁).val, hdirty_sub (b_of e₁).property⟩ : Q.blocks) ∈
-            ({Q.quotient.src e₁.val, Q.quotient.tgt e₁.val} : Set Q.blocks) := by
-          rcases hb_end e₁ with h | h <;> simp [h]
-        have hmem₂ : (⟨(b_of e₁).val, hdirty_sub (b_of e₁).property⟩ : Q.blocks) ∈
-            ({Q.quotient.src e₂.val, Q.quotient.tgt e₂.val} : Set Q.blocks) := by
-          rw [hBeq]; rcases hb_end e₂ with h | h <;> simp [h]
-        exact disjoint_left.mp (hM_full e₁.property.1 e₂.property.1 fun h => hne (Subtype.ext h))
-          hmem₁ hmem₂
-      have hcard_drop : (M_full \ M_clean).ncard ≤ dirty.card := by
-        have h1 := Nat.card_le_card_of_injective b_of hinj
-        rwa [Nat.card_coe_set_eq, Nat.card_eq_finsetCard] at h1
+      let D : Set Q.blocks := {v | v.val ∈ dirty}
+      have hD : D.ncard ≤ dirty.card := by
+        rw [← ncard_coe_finset]
+        exact ncard_le_ncard_of_injOn Subtype.val (fun _ hv => hv) Subtype.val_injective.injOn
+      have hsub : M_full \ M_clean ⊆ M_full ∩ Q.quotient.touching D :=
+        fun _ ⟨he, hn⟩ => ⟨he, by_contra fun h => hn ⟨he, mt Or.inl h, mt Or.inr h⟩⟩
+      have hdrop := (ncard_le_ncard hsub).trans
+        ((Q.quotient.ncard_matching_touching_le Q.quotient_loopless hM_full D).trans
+          ((min_le_left _ _).trans hD))
       have hpart := ncard_sdiff_add_ncard_of_subset (fun _ he => he.1 : M_clean ⊆ M_full)
       omega
     obtain ⟨score, pairLay, hσ⟩ := hN₀ Q.blocks Q.external Q.quotient Q.quotient_loopless
@@ -200,23 +173,19 @@ private theorem exists_u2PairData_of_u2CubicPairBound {p B_pair : ℝ} (_hp : 0 
       fun s_idx => ?_⟩
     dsimp only
     refine (hσ s_idx).trans ?_
-    have hcovR : 7 * (Nat.card Q.blocks : ℝ) ≤ 16 * (M_full.ncard : ℝ) := by exact_mod_cast hcov_nat
-    have hdropR : (M_full.ncard : ℝ) ≤ (M_clean.ncard : ℝ) + (dirty.card : ℝ) := by
-      exact_mod_cast hdrop_le
-    have hreadR : (Nat.card Q.blocks : ℝ) + 2 * R ≤ 2 * c.innerSize := by exact_mod_cast hread_cnt
     have hdirtyR : (Nat.card Q.blocks : ℝ) + 2 * (dirty.card : ℝ) ≤ 2 * c.innerSize + 2 := by
       exact_mod_cast hdirty_cnt
     have hblkR : (Nat.card Q.blocks : ℝ) ≤ Nat.card (Vertex c) := by exact_mod_cast hblk_le_V
     set h : ℝ := (Nat.card Q.blocks : ℝ)
     set m : ℝ := (M_clean.ncard : ℝ)
     set d : ℝ := (dirty.card : ℝ)
-    have hm_lo : (7 / 16) * h - d ≤ m := by linarith
+    have hm_lo : (7 / 16) * h - d ≤ m := by cast_linarith
     have hcost_eq : (h - 2 * m) * p + m * B_pair = h * p - m * δ_dirty := by
       dsimp only [δ_dirty]; ring
     have hm_mul := mul_le_mul_of_nonneg_right hm_lo hδ0
     have hp_id : p - (7 / 16) * δ_dirty = A / 2 := by
       dsimp only [A, δ_dirty]; ring
-    have hterm1 := mul_le_mul_of_nonneg_left (show h ≤ 2 * c.innerSize - 2 * R by linarith)
+    have hterm1 := mul_le_mul_of_nonneg_left (show h ≤ 2 * c.innerSize - 2 * R by cast_linarith)
       (by linarith : 0 ≤ (A - δ_dirty) / 2)
     have hterm2 := mul_le_mul_of_nonneg_left hdirtyR (by linarith : 0 ≤ δ_dirty / 2)
     have hxi_le : ξ * h ≤ ξ * Nat.card (Vertex c) := mul_le_mul_of_nonneg_left hblkR hξ.le
@@ -262,8 +231,7 @@ private lemma u2_vertex_bounds {n m : ℕ} {σ : Signature.{v}} {I : Interpretat
   have hV_le : (Nat.card (Vertex c) : ℝ) ≤ 4 * M * n + 3 := by
     have h1 : Nat.card (Vertex c) ≤ 2 * 2 * c.innerSize + 3 * 1 :=
       card_vertex_le (hU2.fanInAtMost_two c)
-    have h2 : (Nat.card (Vertex c) : ℝ) ≤ 4 * c.innerSize + 3 := by exact_mod_cast h1
-    linarith
+    cast_linarith
   have hxiV : ξ * Nat.card (Vertex c) ≤ (μ₀ / 8) * n + 3 * ξ := by
     have h1 := mul_le_mul_of_nonneg_left hV_le hξ.le
     have h2 : ξ * (4 * M) ≤ μ₀ / 8 := by
@@ -347,7 +315,9 @@ theorem eventually_lt_innerSize_u2_nondeterministic {p B_pair : ℝ} (hp : 0 < p
     (hSK.isLittleO_log.logb 2).const_mul_left (3 + A)
   have herr_o := ((hdef_o.add hK_o).add hV_o).add
     (isLittleO_const_id_atTop (15 + |C₀| + 3 * ξ)).natCast_atTop
-  filter_upwards [herr_o.eventually_le_mul (show 0 < A * ε' / 2 by positivity),
+  filter_upwards [
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul herr_o
+      (show 0 < A * ε' / 2 by positivity),
     hSK.eventually_rectangleFree, eventually_card_mul_sq_le_ncard hSK,
     eventually_ge_atTop 1] with n herr hfreen hbign hn1
   intro k σ I Acc c hU2 hdec
@@ -393,8 +363,7 @@ theorem eventually_lt_innerSize_u2_nondeterministic {p B_pair : ℝ} (hp : 0 < p
     (show ((S n).ncard : ℝ) ≤ _ by exact_mod_cast hrect_bp).trans hmul_bp
   have hlogS : Real.logb 2 (S n).ncard ≤
       max 0 B_sup + 15 + 3 * Real.logb 2 (K n) + 7 * Real.logb 2 (Nat.card (Vertex c)) := by
-    have := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) hS_pos hS_le_rpow
-    rwa [Real.logb_rpow (by norm_num) (by norm_num)] at this
+    real_log [Real.logb, hS_le_rpow]
   have hpos_margin : 0 < A * ε' * n := by
     have : (1 : ℝ) ≤ n := by exact_mod_cast hn1
     positivity
@@ -449,8 +418,12 @@ theorem eventually_agreement_le_u2 {p B_pair : ℝ} (hp : 0 < p) (hBp : 0 < B_pa
     (isLittleO_const_id_atTop (15 + |C₀| + 3 * ξ)).natCast_atTop
   have hsmall_o : (fun n : ℕ => 2 + 2 * Real.logb 2 (K' n)) =o[atTop] fun n => (n : ℝ) :=
     (isLittleO_const_id_atTop _).natCast_atTop.add (hK'_logb.const_mul_left 2)
-  filter_upwards [hbias, herr_o.eventually_le_mul (show 0 < A * ε' / 2 by positivity),
-    hsmall_o.eventually_le_mul (by norm_num : (0 : ℝ) < 1 / 2), eventually_ge_atTop 1] with
+  filter_upwards [hbias,
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul herr_o
+      (show 0 < A * ε' / 2 by positivity),
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul hsmall_o
+      (by norm_num : (0 : ℝ) < 1 / 2),
+    eventually_ge_atTop 1] with
     n hbiasn herr hsmalln hn1
   intro σ I Acc c hU2 hsize
   have hsize' : (c.innerSize : ℝ) ≤ (L_u2 - ε') * n :=
@@ -461,7 +434,7 @@ theorem eventually_agreement_le_u2 {p B_pair : ℝ} (hp : 0 < p) (hBp : 0 < B_pa
   have hb : 0 ≤ b n := hS.nonneg (by
     rw [Nat.card_eq_fintype_card (α := Fin n), Fintype.card_fin,
       Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool]
-    exact le_pow_half_of_logb one_lt_two (by omega) (by push_cast; linarith))
+    exact le_pow_half_of_logb one_lt_two (by omega) (by cast_linarith))
   by_cases hu : K' n ≤ Nat.card Bool ^ (network c I fun _ => Acc).readᶜ.ncard
   · have hunr := agreement_le_of_unread I Acc c hS hb (by omega) hu
     rw [Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool, Nat.cast_ofNat] at hunr
@@ -587,15 +560,14 @@ theorem eventually_abs_correlation_quadForm_le_u2 {p B_pair c γ : ℝ} (hp : 0 
     (isLittleO_log_affine (by positivity) (by norm_num)).const_mul_left _
   have herr_o := (he.norm_left.add hV_o).add
     (isLittleO_const_id_atTop (|C₀| + 3 * ξ + 3 / 2)).natCast_atTop
-  filter_upwards [hQ, herr_o.eventually_le_mul (show 0 < Δ / 2 by positivity),
+  filter_upwards [hQ,
+    Cslib.ForMathlib.Asymptotics.IsLittleO.eventually_le_mul herr_o (show 0 < Δ / 2 by positivity),
     eventually_ge_atTop 1] with n hQn herr hn1
   intro σ I Acc C hU2 hsize
   have he_le : e n ≤ ‖e n‖ := Real.le_norm_self (e n)
   have hΔn : 0 ≤ Δ * n := by positivity
   apply abs_le_of_sq_le_sq _ (by positivity)
-  have hsq_rhs : ((2 : ℝ) ^ (-γ * n)) ^ 2 = (2 : ℝ) ^ (-(2 * γ) * n) := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-    push_cast; ring_nf
+  have hsq_rhs : ((2 : ℝ) ^ (-γ * n)) ^ 2 = (2 : ℝ) ^ (-(2 * γ) * n) := by real_log
   rw [hsq_rhs]
   set N₁ := network C I fun _ => Acc
   have hcompl : (N₁.readᶜ.ncard : ℝ) + N₁.read.ncard = n := by
@@ -603,9 +575,7 @@ theorem eventually_abs_correlation_quadForm_le_u2 {p B_pair c γ : ℝ} (hp : 0 
       Fintype.card_fin]
   have hhalf_le : ((n / 2 : ℕ) : ℝ) ≤ (n : ℝ) / 2 := Nat.cast_div_le
   have hhalf_ge : (n : ℝ) / 2 - 1 / 2 ≤ ((n / 2 : ℕ) : ℝ) := by
-    have : (n : ℝ) ≤ 2 * ((n / 2 : ℕ) : ℝ) + 1 := by
-      exact_mod_cast (show n ≤ 2 * (n / 2) + 1 by omega)
-    linarith
+    cast_linarith [show n ≤ 2 * (n / 2) + 1 by omega]
   by_cases hd : θ * n ≤ N₁.readᶜ.ncard
   · refine (sq_correlation_quadForm_le_of_unread I Acc C (Q n) hQn
       (k := min N₁.readᶜ.ncard (n / 2)) (min_le_right _ _) (min_le_left _ _)).trans
@@ -648,108 +618,107 @@ theorem eventually_abs_correlation_quadForm_le_u2 {p B_pair c γ : ℝ} (hp : 0 
       dsimp only [B_sup]
       linarith only [h1, h2, hbal_n, hC0]
     have hΔ_eq : Δ * n = θ * n - 2 * γ * n := by dsimp only [Δ]; ring
-    have hn0 : ((n + 0 : ℕ) : ℝ) = n := by push_cast; ring
-    linarith only [hB_le, hxiV, hnatlog, herr, he_le, hΔn, hΔ_eq, hn0]
+    cast_linarith [hB_le, hxiV, hnatlog, herr, he_le, hΔn, hΔ_eq]
 
 
-/-! ### Unconditional `4.6362 n` `U₂` circuit lower bounds -/
+/-! ### Unconditional `4.6377 n` `U₂` circuit lower bounds -/
 
 private theorem u2_dirty_le_A_gaussian :
-    2 * Gaussian.gaussianCoefficient - 271212 / 1000000 ≤
-      (7 / 8) * (271212 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient) := by
+    2 * Gaussian.gaussianCoefficient - 271031 / 1000000 ≤
+      (7 / 8) * (271031 / 1000000) + (1 / 8) * (2 * Gaussian.gaussianCoefficient) := by
   linarith [Gaussian.two_mul_gaussianCoefficient_le]
 
-/-- **Unconditional `(4.6362 - ε) n` `U₂` nondeterministic frontier lower bound.** For every dense
+/-- **Unconditional `(4.6377 - ε) n` `U₂` nondeterministic frontier lower bound.** For every dense
 `K_n`-rectangle-free family `S_n ⊆ Bool^n` and every `ε > 0`, eventually every nondeterministic
 circuit with any number `k` of witness inputs over any `U₂` basis deciding `S_n` has more than
-`(46362 / 10000 - ε) n` inner gates. -/
-theorem eventually_46362_div_10000_sub_mul_lt_innerSize_u2_nondeterministic
+`(46377 / 10000 - ε) n` inner gates. -/
+theorem eventually_46377_div_10000_sub_mul_lt_innerSize_u2_nondeterministic
     {S : ∀ n, Set (Fin n → Bool)} {K : ℕ → ℕ} (hSK : DenseRectangleFree S K)
     {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∀ (k : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool) (Acc : Set Bool)
       (c : Circuit σ (n + k) 1), I.IsU2 → c.NondeterministicDecides I Acc (S n) →
-        (46362 / 10000 - ε) * n < c.innerSize :=
+        (46377 / 10000 - ε) * n < c.innerSize :=
   (eventually_lt_innerSize_u2_nondeterministic.{v} Gaussian.gaussianCoefficient_pos (by norm_num)
-    Gaussian.le_two_mul_gaussianCoefficient Gaussian.u2CubicPairBound_gaussian
+    (by linarith [Gaussian.le_two_mul_gaussianCoefficient]) Gaussian.u2CubicPairBound_gaussian
     u2_dirty_le_A_gaussian hSK hε).mono fun n hn k σ I Acc c hU2 hdec =>
-      (mul_le_mul_of_nonneg_right (by linarith [Gaussian.u2CircuitCoefficient_ge_46362])
+      (mul_le_mul_of_nonneg_right (by linarith [Gaussian.u2CircuitCoefficient_ge_46377])
         n.cast_nonneg).trans_lt (hn k σ I Acc c hU2 hdec)
 
-/-- **Unconditional `(4.6362 - ε) n` `U₂` worst-case frontier lower bound.** For every dense
+/-- **Unconditional `(4.6377 - ε) n` `U₂` worst-case frontier lower bound.** For every dense
 `K_n`-rectangle-free family `S_n ⊆ Bool^n` and every `ε > 0`, eventually every circuit over any `U₂`
-basis deciding `S_n` has more than `(46362 / 10000 - ε) n` inner gates. -/
-theorem eventually_46362_div_10000_sub_mul_lt_innerSize_u2
+basis deciding `S_n` has more than `(46377 / 10000 - ε) n` inner gates. -/
+theorem eventually_46377_div_10000_sub_mul_lt_innerSize_u2
     {S : ∀ n, Set (Fin n → Bool)} {K : ℕ → ℕ} (hSK : DenseRectangleFree S K)
     {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ Bool) (Acc : Set Bool)
       (c : Circuit σ n 1), I.IsU2 → c.Decides I Acc (S n) →
-        (46362 / 10000 - ε) * n < c.innerSize :=
-  (eventually_46362_div_10000_sub_mul_lt_innerSize_u2_nondeterministic.{v} hSK hε).mono
+        (46377 / 10000 - ε) * n < c.innerSize :=
+  (eventually_46377_div_10000_sub_mul_lt_innerSize_u2_nondeterministic.{v} hSK hε).mono
     fun _ hn σ I Acc c hU2 hdec => hn 0 σ I Acc c hU2 hdec.nondeterministicDecides
 
-/-- **Unconditional `(4.6362 - ε) n` De Morgan circuit lower bound.** -/
-theorem eventually_46362_div_10000_sub_mul_lt_innerSize_deMorgan
+/-- **Unconditional `(4.6377 - ε) n` De Morgan circuit lower bound.** -/
+theorem eventually_46377_div_10000_sub_mul_lt_innerSize_deMorgan
     {S : ∀ n, Set (Fin n → Bool)} {K : ℕ → ℕ} (hSK : DenseRectangleFree S K)
     {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∀ (Acc : Set Bool) (c : Circuit Boolean.DeMorgan.signature n 1),
       c.Decides Boolean.DeMorgan.interpretation Acc (S n) →
-        (46362 / 10000 - ε) * n < c.innerSize :=
-  (eventually_46362_div_10000_sub_mul_lt_innerSize_u2.{0} hSK hε).mono fun _ hn Acc c hdec =>
+        (46377 / 10000 - ε) * n < c.innerSize :=
+  (eventually_46377_div_10000_sub_mul_lt_innerSize_u2.{0} hSK hε).mono fun _ hn Acc c hdec =>
     hn _ Boolean.DeMorgan.interpretation Acc c Boolean.DeMorgan.isU2 hdec
 
-/-- **Unconditional `(4.6362 - ε) n` Boolean circuit lower bound** (De Morgan with constants). -/
-theorem eventually_46362_div_10000_sub_mul_lt_innerSize_boolean
+/-- **Unconditional `(4.6377 - ε) n` Boolean circuit lower bound** (De Morgan with constants). -/
+theorem eventually_46377_div_10000_sub_mul_lt_innerSize_boolean
     {S : ∀ n, Set (Fin n → Bool)} {K : ℕ → ℕ} (hSK : DenseRectangleFree S K)
     {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∀ (Acc : Set Bool) (c : Circuit Boolean.signature n 1),
       c.Decides Boolean.interpretation Acc (S n) →
-        (46362 / 10000 - ε) * n < c.innerSize :=
-  (eventually_46362_div_10000_sub_mul_lt_innerSize_u2.{0} hSK hε).mono fun _ hn Acc c hdec =>
+        (46377 / 10000 - ε) * n < c.innerSize :=
+  (eventually_46377_div_10000_sub_mul_lt_innerSize_u2.{0} hSK hε).mono fun _ hn Acc c hdec =>
     hn _ Boolean.interpretation Acc c Boolean.isU2 hdec
 
-/-- **Unconditional `(4.6362 - ε) n` `U₂` average-case frontier lower bound.** Below
-`(46362 / 10000 - ε) n` inner gates, every circuit over any `U₂` basis agrees with a family `S_n`
+/-- **Unconditional `(4.6377 - ε) n` `U₂` average-case frontier lower bound.** Below
+`(46377 / 10000 - ε) n` inner gates, every circuit over any `U₂` basis agrees with a family `S_n`
 of rectangle bias `b_n` (`log K_n = o(n)`) on at most `1 / 2 + b_n + exp (-γ n)` of inputs. -/
-theorem eventually_agreement_le_u2_46362
+theorem eventually_agreement_le_u2_46377
     {S : ∀ n, Set (Fin n → Bool)} {K : ℕ → ℕ} {b : ℕ → ℝ}
     (hbias : ∀ᶠ n in atTop, RectangleBias (S n) (K n) (b n))
     (hK : (fun n => Real.log (K n)) =o[atTop] fun n => (n : ℝ))
     {ε : ℝ} (hε : 0 < ε) :
     ∃ γ > 0, ∀ᶠ n in atTop, ∀ (σ : Signature.{v}) (I : Interpretation σ Bool) (Acc : Set Bool)
-      (c : Circuit σ n 1), I.IsU2 → (c.innerSize : ℝ) ≤ (46362 / 10000 - ε) * n →
+      (c : Circuit σ n 1), I.IsU2 → (c.innerSize : ℝ) ≤ (46377 / 10000 - ε) * n →
         agreement (S n) {x | c.eval I x 0 ∈ Acc} ≤ 1 / 2 + b n + Real.exp (-(γ * n)) :=
   (eventually_agreement_le_u2.{v} Gaussian.gaussianCoefficient_pos (by norm_num)
-    Gaussian.le_two_mul_gaussianCoefficient Gaussian.u2CubicPairBound_gaussian
+    (by linarith [Gaussian.le_two_mul_gaussianCoefficient]) Gaussian.u2CubicPairBound_gaussian
     u2_dirty_le_A_gaussian hbias hK hε).imp fun _ ⟨hγ, hev⟩ => ⟨hγ, hev.mono
       fun n hn σ I Acc c hU2 hsize => hn σ I Acc c hU2 (hsize.trans
-        (mul_le_mul_of_nonneg_right (by linarith [Gaussian.u2CircuitCoefficient_ge_46362])
+        (mul_le_mul_of_nonneg_right (by linarith [Gaussian.u2CircuitCoefficient_ge_46377])
           n.cast_nonneg))⟩
 
-/-- **Unconditional `(4.6362 - ε) n` De Morgan average-case lower bound.** -/
-theorem eventually_agreement_le_deMorgan_46362
+/-- **Unconditional `(4.6377 - ε) n` De Morgan average-case lower bound.** -/
+theorem eventually_agreement_le_deMorgan_46377
     {S : ∀ n, Set (Fin n → Bool)} {K : ℕ → ℕ} {b : ℕ → ℝ}
     (hbias : ∀ᶠ n in atTop, RectangleBias (S n) (K n) (b n))
     (hK : (fun n => Real.log (K n)) =o[atTop] fun n => (n : ℝ))
     {ε : ℝ} (hε : 0 < ε) :
     ∃ γ > 0, ∀ᶠ n in atTop, ∀ (Acc : Set Bool) (c : Circuit Boolean.DeMorgan.signature n 1),
-      (c.innerSize : ℝ) ≤ (46362 / 10000 - ε) * n →
+      (c.innerSize : ℝ) ≤ (46377 / 10000 - ε) * n →
         agreement (S n) {x | c.eval Boolean.DeMorgan.interpretation x 0 ∈ Acc} ≤
           1 / 2 + b n + Real.exp (-(γ * n)) :=
-  (eventually_agreement_le_u2_46362.{0} hbias hK hε).imp fun _ ⟨hγ, hev⟩ =>
+  (eventually_agreement_le_u2_46377.{0} hbias hK hε).imp fun _ ⟨hγ, hev⟩ =>
     ⟨hγ, hev.mono fun _ hn Acc c hsize =>
       hn _ Boolean.DeMorgan.interpretation Acc c Boolean.DeMorgan.isU2 hsize⟩
 
-/-- **Unconditional `(4.6362 - ε) n` Boolean average-case lower bound.** -/
-theorem eventually_agreement_le_boolean_46362
+/-- **Unconditional `(4.6377 - ε) n` Boolean average-case lower bound.** -/
+theorem eventually_agreement_le_boolean_46377
     {S : ∀ n, Set (Fin n → Bool)} {K : ℕ → ℕ} {b : ℕ → ℝ}
     (hbias : ∀ᶠ n in atTop, RectangleBias (S n) (K n) (b n))
     (hK : (fun n => Real.log (K n)) =o[atTop] fun n => (n : ℝ))
     {ε : ℝ} (hε : 0 < ε) :
     ∃ γ > 0, ∀ᶠ n in atTop, ∀ (Acc : Set Bool) (c : Circuit Boolean.signature n 1),
-      (c.innerSize : ℝ) ≤ (46362 / 10000 - ε) * n →
+      (c.innerSize : ℝ) ≤ (46377 / 10000 - ε) * n →
         agreement (S n) {x | c.eval Boolean.interpretation x 0 ∈ Acc} ≤
           1 / 2 + b n + Real.exp (-(γ * n)) :=
-  (eventually_agreement_le_u2_46362.{0} hbias hK hε).imp fun _ ⟨hγ, hev⟩ =>
+  (eventually_agreement_le_u2_46377.{0} hbias hK hε).imp fun _ ⟨hγ, hev⟩ =>
     ⟨hγ, hev.mono fun _ hn Acc c hsize =>
       hn _ Boolean.interpretation Acc c Boolean.isU2 hsize⟩
 

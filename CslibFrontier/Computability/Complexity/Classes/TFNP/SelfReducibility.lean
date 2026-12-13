@@ -99,7 +99,7 @@ some function computable in polynomial time relative to the oracle language
 instance that has one and `none` on the others. -/
 @[expose] def SearchSelfReducible (enc : α ↪ List Bool) (R : α → List Bool → Prop) : Prop :=
   ∃ f : α → Option (List Bool),
-    ComputableInPolyTimeWithOracle (enc '' searchDomain R) f enc (encOption encBits) ∧
+    ComputableInPolyTimeWithOracle (enc '' searchDomain R) f enc (encSilentOption encBits) ∧
       SolvesSearch R f
 
 /-- A search problem in `FPSearch` is self-reducible, by a solver that makes no request. -/

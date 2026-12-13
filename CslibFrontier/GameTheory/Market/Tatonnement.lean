@@ -10,12 +10,12 @@ module
 public import CslibFrontier.GameTheory.Market.GrossSubstitutes
 public import Mathlib.Analysis.Convex.Function
 import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import Mathlib.Topology.Algebra.Monoid
@@ -754,9 +754,8 @@ noncomputable def tatonnementMu (n : ℕ) (η δ : ℝ) : ℝ :=
 private theorem pow_one_add_div_six_lt {n : ℕ} (hn : 1 ≤ n) {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) :
     (1 + ε / (6 * (n : ℝ))) ^ (n - 1) < 1 + ε / 3 := by
   have hn_pos : (0 : ℝ) < n := Nat.cast_pos.2 hn
-  have hn1 : (1 : ℝ) ≤ n := Nat.one_le_cast.2 hn
   set x := ε / (6 * (n : ℝ))
-  have hx_le : x ≤ 1 / 6 := (div_le_div_iff₀ (by positivity) (by positivity)).2 (by linarith)
+  have hx_le : x ≤ 1 / 6 := (div_le_div_iff₀ (by positivity) (by positivity)).2 (by cast_linarith)
   have hnx : ((n - 1 : ℕ) : ℝ) * x < ε / 6 :=
     (mul_lt_mul_of_pos_right (Nat.cast_lt.2 (Nat.sub_lt hn one_pos)) (by positivity)).trans_eq
       (by dsimp only [x]; field_simp [hn_pos.ne'])
@@ -1151,8 +1150,7 @@ theorem exists_le_tatonnementIter_sep_lt [Nonempty G] {Z : (G → ℝ) → G →
       have := hdrop (tatonnementIter Z η δ p₀ m)
         fun h => not_lt_of_ge (hnone m (by omega) h.1) h.2
       rw [tatonnementIter_succ]
-      push_cast
-      linarith [ih (by omega)]
+      cast_linarith [ih (by omega)]
   have hpot0_le : pot p₀ ≤ n := by
     refine (sum_le_sum (g := fun _ => (1 : ℝ)) fun g _ => ?_).trans_eq (by simp [n])
     have := hpStar g
@@ -1306,9 +1304,8 @@ theorem exists_weakApproxEquilibrium_of_wgs_oracle [Nonempty G]
   have hη1 : η ≤ 1 := by dsimp only [η]; linarith
   obtain ⟨hray', hu_nn', hd', hZ'_eq, hsup', hH', hW', hWGS', hcont'⟩ :=
     E.unitRescale_wgs_transfer hW hray hu_nn hd hZ_eq hH hWalras hWGS hcont
-  have hp0_box : (fun _ : G => (1 : ℝ)) ∈ tatonnementBox G η := fun g => by
-    have : (1 : ℝ) ≤ Fintype.card G := by exact_mod_cast Fintype.card_pos
-    exact ⟨(div_le_one (by positivity)).2 (by linarith), le_rfl⟩
+  have hp0_box : (fun _ : G => (1 : ℝ)) ∈ tatonnementBox G η := fun g =>
+    ⟨(div_le_one (by positivity)).2 (by cast_linarith [Fintype.card_pos (α := G), hη1]), le_rfl⟩
   obtain ⟨k, hk_le, -, hk_approx⟩ :=
     exists_le_tatonnementIter_isWeakApproxEquilibrium hray' hu_nn' hd' hZ'_eq hsup'
       hH' hW' hWGS' hcont' hη0 hη1 hη0 hη1 hp0_box

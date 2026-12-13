@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.PACLearning.UniformConvergence
+import CslibFrontier.Tactic.LinarithCast
 
 /-! # The uniform convergence property and learnability by every ERM
 
@@ -79,19 +80,17 @@ Corollary 4.4]: an `ε / 2`-representative sample makes every ERM `ε`-optimal, 
 convergence threshold at accuracy `ε / 2` and confidence `δ` serves every ERM. -/
 theorem HasUniformConvergence.isERMLearnable {C : ConceptClass α β} {𝒟 : Set (Measure (α × β))}
     (h : HasUniformConvergence C 𝒟) : IsERMLearnable C 𝒟 := by
-  intro ε δ
-  have hε0 : (0 : ℝ) < ε.val := by exact_mod_cast ε.property.1
-  have hε1 : (ε.val : ℝ) < 1 := by exact_mod_cast ε.property.2
-  obtain ⟨m₀, hm₀⟩ := h (ε.val / 2) δ.val (by positivity) (by linarith)
-    (by exact_mod_cast δ.property.1) (by exact_mod_cast δ.property.2)
+  rintro ⟨ε, hε0, hε1⟩ ⟨δ, hδ0, hδ1⟩
+  obtain ⟨m₀, hm₀⟩ := h (ε / 2) δ (by cast_linarith) (by cast_linarith)
+    (by exact_mod_cast hδ0) (by exact_mod_cast hδ1)
   refine ⟨m₀, fun m hm A hA D _ hD => ?_⟩
-  calc Measure.pi (fun _ : Fin m => D) {S | optimalError D C + ↑ε.val < error D (A S)}
-      ≤ Measure.pi (fun _ : Fin m => D) {S | ¬ IsRepresentative D C (ε.val / 2) S} := by
+  calc Measure.pi (fun _ : Fin m => D) {S | optimalError D C + ↑ε < error D (A S)}
+      ≤ Measure.pi (fun _ : Fin m => D) {S | ¬ IsRepresentative D C (ε / 2) S} := by
         refine measure_mono fun S hS hrep => ?_
         have := hrep.error_le_optimalError_add hA
         rw [ENNReal.ofReal_coe_nnreal] at this
         exact (not_le.2 hS) this
-    _ ≤ ↑δ.val := by simpa only [ENNReal.ofReal_coe_nnreal] using hm₀ m hm D hD
+    _ ≤ ↑δ := by simpa only [ENNReal.ofReal_coe_nnreal] using hm₀ m hm D hD
 
 /-- **Learnability by every ERM implies PAC learnability**: at the threshold sample size, an ERM
 exists when `C` is nonempty, and any learner works when `C` is empty, because the optimal error of

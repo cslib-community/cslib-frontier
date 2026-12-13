@@ -184,8 +184,9 @@ end IsAlternatingVerifier
 
 /-- With one existential block, an alternating verifier is a verifier in the sense of `NP`. -/
 theorem isAlternatingVerifier_true_singleton {p : Polynomial ℕ} :
-    IsAlternatingVerifier enc true [p] V A ↔ IsVerifier enc p V A := by
-  simp only [IsAlternatingVerifier, IsVerifier, List.map_cons, List.map_nil,
+    IsAlternatingVerifier enc true [p] V A ↔ (∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true) := by
+  simp only [IsAlternatingVerifier, List.map_cons, List.map_nil,
     alternation_singleton_true]
 
 /-! ### The levels of the hierarchy -/
@@ -242,6 +243,7 @@ theorem SigmaP_zero_eq_PiP_zero : SigmaP 0 enc = PiP 0 enc := by
 /-- **`Σ₁ = NP`.** -/
 theorem SigmaP_one : SigmaP 1 enc = NP enc := by
   ext A
+  rw [mem_NP]
   constructor
   · rintro ⟨ps, V, hk, hV, h⟩
     obtain ⟨p, rfl⟩ := List.length_eq_one_iff.1 hk

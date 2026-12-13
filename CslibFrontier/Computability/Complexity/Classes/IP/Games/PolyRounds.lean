@@ -9,14 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games.PolyRounds
 public import CslibFrontier.Computability.Complexity.Classes.IP.Games.GoldwasserSipser
-
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Private-coin games with polynomially many rounds and `IP[k(n)] ⊆ AM[k(n) + 2]`
@@ -87,11 +80,6 @@ namespace Cslib.Complexity
 open Finset Turing.MultiTapeTM GameShape
 
 variable {α : Type}
-
-private theorem computableInPolyTime_unaryOdd {γ : Type} {encIn : γ ↪ List Bool}
-    {k : γ → ℕ} (hk : ComputableInPolyTime k encIn encUnary) :
-    ComputableInPolyTime (fun x => decide (k x % 2 = 1)) encIn encBool := by
-  fun_prop
 
 namespace Emulation
 
@@ -315,7 +303,7 @@ theorem AMPolyGameClass_subset_IPPolyGameClass {enc : α ↪ List Bool} (π : �
   rintro A ⟨g, V, hg, hgp, hV, hA⟩
   refine ⟨g, fun n => transcriptLength (g n),
     fun x => x.2.1.drop x.2.2.2.length, fun x => V (x.1, x.2.2), hg,
-    hgp, computableInPolyTime_transcriptLength hgp, by fun_prop, hV.comp (by fun_prop), fun a => ?_⟩
+    hgp, computableInPolyTime_transcriptLength hgp, by polytime, by polytime, fun a => ?_⟩
   set n := (enc a).length
   dsimp only
   rw [bestCount_reveal (g n) (fun t => V (a, t)) rfl,
@@ -357,15 +345,7 @@ private theorem computableInPolyTime_appendMsgDec {enc : α ↪ List Bool}
     (hmsg : ComputableInPolyTime msg (encMsgInput enc) encBits)
     (hdec : ComputableInPolyTime dec (encDecInput enc) encBool) :
     ComputableInPolyTime (fun x => dec (x.1, x.2.1, x.2.2 ++ BitString.listRow (L x) 0
-      (msg (x.1, x.2.1, j x, x.2.2)))) (encDecInput enc) encBool :=
-  have ha : ComputableInPolyTime (fun x : α × List Bool × List Bool => x.1)
-      (encDecInput enc) enc := .fst _ _
-  have hc : ComputableInPolyTime (fun x : α × List Bool × List Bool => x.2.1)
-      (encDecInput enc) encBits := (ComputableInPolyTime.snd _ _).fst'
-  have ht : ComputableInPolyTime (fun x : α × List Bool × List Bool => x.2.2)
-      (encDecInput enc) encBits := (ComputableInPolyTime.snd _ _).snd'
-  hdec.comp (ha.prod (hc.prod (ht.bitsAppend
-    (hL.bitsRowWithInput (.const 0) (hmsg.comp (ha.prod (hc.prod (hj.prod ht))))))))
+      (msg (x.1, x.2.1, j x, x.2.2)))) (encDecInput enc) encBool := by polytime
 
 /-- For constant `q`, dropping the trailing verifier move gives `IP[2 * q + 1] = IP[2 * q]`. -/
 theorem IPk_two_mul_add_one_eq {enc : α ↪ List Bool} (q : ℕ) :
@@ -379,12 +359,7 @@ theorem IPk_two_mul_add_one_eq {enc : α ↪ List Bool} (q : ℕ) :
     subst hv; obtain rfl : Gnil = [] := List.map_eq_nil_iff.1 hnil
     refine ⟨G', ρ, msg,
       fun x => dec (x.1, x.2.1, x.2.2 ++ BitString.listRow (L.eval (enc x.1).length) 0
-        (msg (x.1, x.2.1, G'.length, x.2.2))), hG', hmsg,
-      computableInPolyTime_appendMsgDec
-        ((ComputableInPolyTime.unary_eval L).comp
-          ((ComputableInPolyTime.encoding_length enc).comp (.fst _ _)))
-        (.const G'.length) hmsg hdec,
-      fun a => ?_⟩
+        (msg (x.1, x.2.1, G'.length, x.2.2))), hG', hmsg, by polytime, fun a => ?_⟩
     have hlenG : (evalShape G' (enc a).length).length = G'.length := by simp [evalShape]
     have hha := hA a
     dsimp only [countAt] at hha ⊢
@@ -428,12 +403,7 @@ private def truncShape (g₀ : ℕ → GameShape) (n : ℕ) : GameShape :=
 
 private theorem computableInPolyTime_truncShape {g₀ : ℕ → GameShape}
     (hgp₀ : ComputableInPolyTime g₀ encUnary encGameShape) :
-    ComputableInPolyTime (truncShape g₀) encUnary encGameShape :=
-  have hlen : ComputableInPolyTime (fun n => (g₀ n).length) encUnary encUnary :=
-    (ComputableInPolyTime.length_list (encProd encGamePlayer encUnary)).comp hgp₀
-  ((computableInPolyTime_unaryOdd hlen).ite
-    (ComputableInPolyTime.listTakeWithInput hgp₀ (hlen.unary_sub' (.const 1))) hgp₀).of_enc_eq
-    fun n => by simp only [truncShape, decide_eq_true_eq]
+    ComputableInPolyTime (truncShape g₀) encUnary encGameShape := by polytime [truncShape]
 
 private def truncDec (enc : α ↪ List Bool) (g₀ : ℕ → GameShape)
     (msg₀ : α × List Bool × ℕ × List Bool → List Bool)
@@ -450,18 +420,16 @@ private theorem computableInPolyTime_truncDec {enc : α ↪ List Bool} {g₀ : �
     (hmsg₀ : ComputableInPolyTime msg₀ (encMsgInput enc) encBits)
     (hdec₀ : ComputableInPolyTime dec₀ (encDecInput enc) encBool) :
     ComputableInPolyTime (truncDec enc g₀ msg₀ dec₀) (encDecInput enc) encBool := by
-  have hg₀n := hgp₀.comp ((ComputableInPolyTime.encoding_length enc).comp
-    (.fst enc (encProd encBits encBits)))
-  have hlen := (ComputableInPolyTime.length_list (encProd encGamePlayer encUnary)).comp hg₀n
-  have hsub := hlen.unary_sub' (.const 1)
+  have hg₀n := hgp₀.comp (by polytime : ComputableInPolyTime
+    (fun x : α × List Bool × List Bool => (enc x.1).length) (encDecInput enc) encUnary)
+  have hsub := ((ComputableInPolyTime.length_list _).comp hg₀n).unary_sub' (.const 1)
   have hlast : ComputableInPolyTime (fun x : α × List Bool × List Bool =>
       ((g₀ (enc x.1).length).getLastD (.verifier, 0)).2) (encDecInput enc) encUnary :=
     (ComputableInPolyTime.listGetDWithInput hg₀n hsub (.verifier, 0)).snd'.of_enc_eq fun x =>
         congrArg encUnary <| by
           rw [List.getLastD_eq_getLast?, List.getLast?_eq_getElem?]; rfl
-  exact ((computableInPolyTime_unaryOdd hlen).ite
-    (computableInPolyTime_appendMsgDec hlast hsub hmsg₀ hdec₀) hdec₀).of_enc_eq fun x => by
-    simp only [truncDec, decide_eq_true_eq, Function.comp_apply]
+  have _ := computableInPolyTime_appendMsgDec hlast hsub hmsg₀ hdec₀
+  polytime [truncDec]
 
 private def gsC (g₁ : ℕ → GameShape) (n : ℕ) : ℕ := verifierMoves (g₁ n) + 1
 
@@ -521,65 +489,60 @@ private def gsVAM (enc : α ↪ List Bool) (g₀ : ℕ → GameShape) (ρ₀ : �
       gsR (truncShape g₀) ρ₀ (enc x.1).length)
     [] x.2
 
+@[local fun_prop]
 private theorem computableInPolyTime_gsC {g₁ : ℕ → GameShape}
     (hg₁ : ComputableInPolyTime g₁ encUnary encGameShape) :
     ComputableInPolyTime (gsC g₁) encUnary encUnary := by
   have := computableInPolyTime_verifierMoves hg₁; unfold gsC; fun_prop
 
+@[local fun_prop]
 private theorem computableInPolyTime_gsW {g₁ : ℕ → GameShape} {ρ₀ : ℕ → ℕ}
     (hg₁ : ComputableInPolyTime g₁ encUnary encGameShape)
     (hρ : ComputableInPolyTime ρ₀ encUnary encUnary) :
     ComputableInPolyTime (gsW g₁ ρ₀) encUnary encUnary := by
   have := computableInPolyTime_transcriptLength hg₁; unfold gsW; fun_prop
 
+@[local fun_prop]
 private theorem computableInPolyTime_gsR {g₁ : ℕ → GameShape} {ρ₀ : ℕ → ℕ}
     (hg₁ : ComputableInPolyTime g₁ encUnary encGameShape)
     (hρ : ComputableInPolyTime ρ₀ encUnary encUnary) :
-    ComputableInPolyTime (gsR g₁ ρ₀) encUnary encUnary := by
-  have := computableInPolyTime_gsC hg₁; have := computableInPolyTime_gsW hg₁ hρ
-  unfold gsR; fun_prop
+    ComputableInPolyTime (gsR g₁ ρ₀) encUnary encUnary := by polytime [gsR]
 
+@[local fun_prop]
 private theorem computableInPolyTime_gsB {g₁ : ℕ → GameShape} {ρ₀ : ℕ → ℕ}
     (hg₁ : ComputableInPolyTime g₁ encUnary encGameShape)
     (hρ : ComputableInPolyTime ρ₀ encUnary encUnary) :
-    ComputableInPolyTime (gsB g₁ ρ₀) encUnary encUnary := by
-  have := computableInPolyTime_gsR hg₁ hρ; have := computableInPolyTime_gsW hg₁ hρ
-  unfold gsB; fun_prop
+    ComputableInPolyTime (gsB g₁ ρ₀) encUnary encUnary := by polytime [gsB]
 
+@[local fun_prop]
 private theorem computableInPolyTime_gsZ {g₁ : ℕ → GameShape} {ρ₀ : ℕ → ℕ}
     (hg₁ : ComputableInPolyTime g₁ encUnary encGameShape)
     (hρ : ComputableInPolyTime ρ₀ encUnary encUnary) :
-    ComputableInPolyTime (gsZ g₁ ρ₀) encUnary encUnary := by
-  have := computableInPolyTime_gsC hg₁; have := computableInPolyTime_gsB hg₁ hρ
-  unfold gsZ; fun_prop
+    ComputableInPolyTime (gsZ g₁ ρ₀) encUnary encUnary := by polytime [gsZ]
 
+@[local fun_prop]
 private theorem computableInPolyTime_gsK {g₁ : ℕ → GameShape} {ρ₀ : ℕ → ℕ}
     (hg₁ : ComputableInPolyTime g₁ encUnary encGameShape)
     (hρ : ComputableInPolyTime ρ₀ encUnary encUnary) :
-    ComputableInPolyTime (gsK g₁ ρ₀) encUnary encUnary := by
-  have := computableInPolyTime_gsC hg₁; have := computableInPolyTime_gsB hg₁ hρ
-  unfold gsK Emulation.threshold; fun_prop
+    ComputableInPolyTime (gsK g₁ ρ₀) encUnary encUnary := by polytime [gsK, Emulation.threshold]
 
+@[local fun_prop]
 private theorem computableInPolyTime_gsRep {g₁ : ℕ → GameShape} {ρ₀ : ℕ → ℕ}
     (hg₁ : ComputableInPolyTime g₁ encUnary encGameShape)
     (hρ : ComputableInPolyTime ρ₀ encUnary encUnary) :
     ComputableInPolyTime (gsRep g₁ ρ₀) encUnary encGameShape := by
-  have := computableInPolyTime_gsR hg₁ hρ
-  have := computableInPolyTime_repeatShape this hg₁
-  unfold gsRep; fun_prop
+  have _ := computableInPolyTime_repeatShape (computableInPolyTime_gsR hg₁ hρ) hg₁
+  polytime [gsRep]
 
 private theorem computableInPolyTime_gsAM {g₀ : ℕ → GameShape} {ρ₀ : ℕ → ℕ}
     (hgp₀ : ComputableInPolyTime g₀ encUnary encGameShape)
     (hρ : ComputableInPolyTime ρ₀ encUnary encUnary) :
     ComputableInPolyTime (gsAM g₀ ρ₀) encUnary encGameShape := by
   have hg₁ := computableInPolyTime_truncShape hgp₀
-  have hbase := computableInPolyTime_mergeProver
+  have _ := computableInPolyTime_mergeProver
     (computableInPolyTime_shape (computableInPolyTime_gsB hg₁ hρ)
       (computableInPolyTime_gsZ hg₁ hρ) (computableInPolyTime_gsRep hg₁ hρ))
-  exact ((computableInPolyTime_unaryOdd (by fun_prop :
-      ComputableInPolyTime (fun n => (g₀ n).length) encUnary encUnary)).ite
-    (ComputableInPolyTime.listAppend' hbase (ComputableInPolyTime.const [(.verifier, 0)]))
-    hbase).of_enc_eq fun n => by simp [gsAM]
+  polytime [gsAM]
 
 private theorem computableInPolyTime_gsReveal {enc : α ↪ List Bool}
     {g₁ : ℕ → GameShape} {ρ₀ R : ℕ → ℕ}
@@ -593,29 +556,22 @@ private theorem computableInPolyTime_gsReveal {enc : α ↪ List Bool}
     (hq : ComputableInPolyTime q (encProd enc encBits) encBits) :
     ComputableInPolyTime (fun x : α × List Bool => gsReveal enc g₁ ρ₀ msg₀ dec₁ R x.1 (q x))
       (encProd enc encBits) encBool := by
-  have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encProd enc encBits) encUnary := (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
-  have haM : ComputableInPolyTime (fun y : α × List Bool × ℕ × List Bool => y.1)
-      (encMsgInput enc) enc := .fst _ _
-  have hnM := (ComputableInPolyTime.encoding_length enc).comp haM
   have hmsgRep : ComputableInPolyTime
       (fun y : α × List Bool × ℕ × List Bool => gsMsgRep enc g₁ ρ₀ msg₀ R y.1 y.2.1 y.2.2.1 y.2.2.2)
       (encMsgInput enc) encBits :=
-    (computableInPolyTime_repeatMsg haM ((ComputableInPolyTime.snd _ _).fst')
-      (hg₁.comp hnM) (hR.comp hnM) (hρ.comp hnM)
-      ((ComputableInPolyTime.snd _ _).snd'.fst') ((ComputableInPolyTime.snd _ _).snd'.snd')
-      hmsg₀).of_enc_eq fun _ => rfl
-  have haD : ComputableInPolyTime (fun y : α × List Bool × List Bool => y.1)
-      (encDecInput enc) enc := .fst _ _
-  have hnD := (ComputableInPolyTime.encoding_length enc).comp haD
+    (computableInPolyTime_repeatMsg (by polytime) (by polytime) (by polytime) (by polytime)
+      (by polytime) (by polytime) (by polytime) hmsg₀).of_enc_eq fun _ => rfl
   have hdecRep : ComputableInPolyTime
       (fun y : α × List Bool × List Bool => gsDecRep enc g₁ ρ₀ dec₁ R y.1 y.2.1 y.2.2)
       (encDecInput enc) encBool :=
-    (computableInPolyTime_repeatDec haD ((ComputableInPolyTime.snd _ _).fst')
-      (hg₁.comp hnD) (hR.comp hnD) (hρ.comp hnD)
-      ((ComputableInPolyTime.snd _ _).snd') hdec₁).of_enc_eq fun _ => rfl
-  have hgrepx := computableInPolyTime_repeatShape (hR.comp hn) (hg₁.comp hn)
-  exact computableInPolyTime_revealPayoff (.fst _ _) hgrepx
+    (computableInPolyTime_repeatDec (by polytime) (by polytime) (by polytime) (by polytime)
+      (by polytime) (by polytime) hdec₁).of_enc_eq fun _ => rfl
+  have hgrepx := computableInPolyTime_repeatShape
+    (by polytime : ComputableInPolyTime (fun x : α × List Bool => R (enc x.1).length)
+      (encProd enc encBits) encUnary)
+    (by polytime : ComputableInPolyTime (fun x : α × List Bool => g₁ (enc x.1).length)
+      (encProd enc encBits) encGameShape)
+  exact computableInPolyTime_revealPayoff (by polytime) hgrepx
     (computableInPolyTime_transcriptLength hgrepx) hmsgRep hdecRep hq
 
 private theorem computableInPolyTime_gsVAM {enc : α ↪ List Bool} {g₀ : ℕ → GameShape}
@@ -629,14 +585,9 @@ private theorem computableInPolyTime_gsVAM {enc : α ↪ List Bool} {g₀ : ℕ 
   have hg₁ := computableInPolyTime_truncShape hgp₀
   have hdec₁ := computableInPolyTime_truncDec hgp₀ hmsg₀ hdec₀
   have hR := computableInPolyTime_gsR hg₁ hρ
-  have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encProd enc encBits) encUnary := (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
-  exact computableInPolyTime_check ((computableInPolyTime_gsB hg₁ hρ).comp hn)
-    ((computableInPolyTime_gsZ hg₁ hρ).comp hn) ((computableInPolyTime_gsK hg₁ hρ).comp hn)
-    ((computableInPolyTime_gsRep hg₁ hρ).comp hn)
+  exact computableInPolyTime_check (by polytime) (by polytime) (by polytime) (by polytime)
     (fun {q} hq => computableInPolyTime_gsReveal hg₁ hρ hR hmsg₀ hdec₁ hq)
-    (((hR.comp hn).unary_mul' (hρ.comp hn)).unary_sub' (hR.comp hn))
-    (.const []) (.snd _ _)
+    (by polytime) (by polytime) (by polytime)
 
 private theorem truncShape_map_fst {g₀ : ℕ → GameShape} {k : ℕ → ℕ}
     (hg₀ : ∀ n, (g₀ n).map Prod.fst = GamePlayer.alternating .verifier (k n)) (n : ℕ) :

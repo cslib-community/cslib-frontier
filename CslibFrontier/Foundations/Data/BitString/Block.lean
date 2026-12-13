@@ -11,6 +11,7 @@ public import Cslib.Foundations.Data.BitString
 public import Mathlib.Data.Finset.Piecewise
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Logic.Equiv.Fin.Basic
+import Mathlib.Data.List.OfFn
 
 /-!
 # Blocks of bit strings and finite tuples

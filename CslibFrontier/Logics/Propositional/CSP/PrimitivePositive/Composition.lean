@@ -45,6 +45,50 @@ This also covers nullary constraints. -/
   correct a := by
     simp [booleanRelation, eval, Constraint.eval, List.map_ofFn, Function.comp_def]
 
+private theorem conj_wellFormed (g : PPGadget arity sem R) (h : PPGadget arity sem S) :
+    (g.body.relabel (Sum.map id (Fin.castAdd h.numAux)) ++
+      h.body.relabel (Sum.map id (Fin.natAdd g.numAux))).WellFormed arity := by
+  intro c hc
+  rcases List.mem_append.mp hc with hc | hc
+  · exact g.wellFormed.relabel _ c hc
+  · exact h.wellFormed.relabel _ c hc
+
+private theorem conj_correct (g : PPGadget arity sem R) (h : PPGadget arity sem S)
+    (a : Fin n → Bool) :
+    a ∈ R ∩ S ↔
+      ∃ b : Fin (g.numAux + h.numAux) → Bool,
+        (g.body.relabel (Sum.map id (Fin.castAdd h.numAux)) ++
+          h.body.relabel (Sum.map id (Fin.natAdd g.numAux))).eval sem (Sum.elim a b) = true := by
+  change (a ∈ R ∧ a ∈ S) ↔ _
+  rw [g.correct, h.correct]
+  simp only [eval, List.all_append, Bool.and_eq_true]
+  change ((∃ b, g.body.eval sem (Sum.elim a b) = true) ∧
+    (∃ c, h.body.eval sem (Sum.elim a c) = true)) ↔ ∃ b,
+      (g.body.relabel (Sum.map id (Fin.castAdd h.numAux))).eval sem
+        (Sum.elim a b) = true ∧
+      (h.body.relabel (Sum.map id (Fin.natAdd g.numAux))).eval sem
+        (Sum.elim a b) = true
+  simp only [eval_relabel]
+  constructor
+  · rintro ⟨⟨b, hb⟩, ⟨c, hc⟩⟩
+    refine ⟨Fin.addCases b c, ?_, ?_⟩
+    · convert hb using 2
+      funext v
+      cases v <;> simp
+    · convert hc using 2
+      funext v
+      cases v <;> simp
+  · rintro ⟨b, hb, hc⟩
+    constructor
+    · refine ⟨fun i => b (i.castAdd h.numAux), ?_⟩
+      convert hb using 2
+      funext v
+      cases v <;> rfl
+    · refine ⟨fun i => b (i.natAdd g.numAux), ?_⟩
+      convert hc using 2
+      funext v
+      cases v <;> rfl
+
 /-- Conjoin two gadgets on the same free ports. Each occurrence gets its own auxiliary block,
 even when the two operands are the same gadget. Body order is left then right. -/
 @[expose] def conj (g : PPGadget arity sem R) (h : PPGadget arity sem S) :
@@ -52,41 +96,8 @@ even when the two operands are the same gadget. Body order is left then right. -
   numAux := g.numAux + h.numAux
   body := g.body.relabel (Sum.map id (Fin.castAdd h.numAux)) ++
     h.body.relabel (Sum.map id (Fin.natAdd g.numAux))
-  wellFormed := by
-    intro c hc
-    rcases List.mem_append.mp hc with hc | hc
-    · exact g.wellFormed.relabel _ c hc
-    · exact h.wellFormed.relabel _ c hc
-  correct a := by
-    change (a ∈ R ∧ a ∈ S) ↔ _
-    rw [g.correct, h.correct]
-    simp only [eval, List.all_append, Bool.and_eq_true]
-    change ((∃ b, g.body.eval sem (Sum.elim a b) = true) ∧
-      (∃ c, h.body.eval sem (Sum.elim a c) = true)) ↔ ∃ b,
-        (g.body.relabel (Sum.map id (Fin.castAdd h.numAux))).eval sem
-          (Sum.elim a b) = true ∧
-        (h.body.relabel (Sum.map id (Fin.natAdd g.numAux))).eval sem
-          (Sum.elim a b) = true
-    simp only [eval_relabel]
-    constructor
-    · rintro ⟨⟨b, hb⟩, ⟨c, hc⟩⟩
-      refine ⟨Fin.addCases b c, ?_, ?_⟩
-      · convert hb using 2
-        funext v
-        cases v <;> simp
-      · convert hc using 2
-        funext v
-        cases v <;> simp
-    · rintro ⟨b, hb, hc⟩
-      constructor
-      · refine ⟨fun i => b (i.castAdd h.numAux), ?_⟩
-        convert hb using 2
-        funext v
-        cases v <;> rfl
-      · refine ⟨fun i => b (i.natAdd g.numAux), ?_⟩
-        convert hc using 2
-        funext v
-        cases v <;> rfl
+  wellFormed := by exact g.conj_wellFormed h
+  correct a := by exact g.conj_correct h a
 
 /-- Conjunction keeps every constraint of both operands, in their original order. -/
 @[simp] theorem length_conj_body (g : PPGadget arity sem R) (h : PPGadget arity sem S) :

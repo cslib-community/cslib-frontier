@@ -50,7 +50,7 @@ structure FixedRotationInput where
 
 /-- Framed existing binary graph, then a framed list of optional framed binary dart words. -/
 enc_structure encFixedRotationInput : FixedRotationInput where
-  graph : encGraph, orders : (encList (encOption (encList encNat)))
+  graph : encGraph, orders : (encList (encSilentOption (encList encNat)))
 
 /-- All binary dart indices at a vertex, in edge/end order. The scan uses the actual edge count. -/
 @[expose] def fiber (G : Graph) (v : ℕ) : List ℕ :=

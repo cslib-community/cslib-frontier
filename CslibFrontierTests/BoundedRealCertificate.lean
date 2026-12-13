@@ -5,35 +5,23 @@ Authors: Matthew Doty
 -/
 
 module
--- upstream: local-only (tests of the bounded-real certificates)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.LinearAlgebra.BoundedRealCertificate
+import CslibFrontier.Algorithms.LinearAlgebra.BoxGainCertificate
+import CslibFrontier.Algorithms.LinearAlgebra.CascadeInstability
+import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
+import CslibFrontier.Foundations.Analysis.ODE.AcyclicStability
 
-/-! # Tests for bounded-real certificates and multichannel gain witnesses
+/-!
+# Bounded-real, box-gain, and cascade-instability LTI certificate tests
 
-A `module` client: every acceptance and rejection is closed by `decide +kernel`, and the real
-statements come from the public soundness theorems.
-
-* **Operator norm against entry bounds.** `H(s) = (s + 1)⁻¹ [[1, -1], [1, 1]]`, realized with
-  `A = -I`, `C = I`, `D = 0`. Each entry has gain `1 / √(1 + ω²) ≤ 1`, attained at `ω = 0`, so the
-  per-entry checks of `FrequencyCertificate` give at best `‖H‖² ≤ Σ |Hᵢⱼ|² ≤ 4`. Since
-  `H(i ω)ᴴ H(i ω) = 2 / (1 + ω²) I`, the true peak is `‖H‖∞² = 2`, and a bounded-real certificate
-  with `P = I` proves `‖H(i ω)‖ ≤ √2` for all `ω` (a singular, tight `LDLᵀ` witness). A
-  multichannel witness at `ω = 0` refutes every `γ² < 2`, here `γ² = 199/100`.
-* **A combined excitation.** `H(s) = (s + 1)⁻¹ [[1, 1], [1, 1]]`: each input alone has
-  `‖H(i ω) eⱼ‖² = 2 / (1 + ω²) ≤ 2`, so no single-input witness refutes `‖H‖∞² ≤ 3`, but driving
-  both inputs in phase gives `‖H(0) (1, 1)‖² = 8 > 3 ‖(1, 1)‖²`. In antiphase, `(1, -1)`, or in
-  quadrature, `(1, i)`, the witness fails: the relative phase matters.
-* **A nonsymmetric storage matrix.** The recomputed rows for `P = [[1, 2], [0, 1]]` have the
-  lower-left block `-Bᵀ P`, which differs from `-(P B)ᵀ`.
-* **Small gain.** `G₁ = 1 / (s + 1)` with `γ₁² = 1` and `G₂ = 2 / (s + 3)` with `γ₂² = 4/9`,
-  both certified tightly; with `σ = -7/5`, `σ² γ₁² γ₂² = 196/225 < 1`, so the feedback loop is
-  internally stable.
-* **SISO witnesses lift.** The `violated` verdict of an entry check on the first model becomes an
-  accepted multichannel witness.
+Consolidated kernel-checked positive and negative certificate tests for `RatLTI` bounded-real,
+box-gain, and cascade-instability checkers.
 -/
 
 set_option linter.privateModule false
+namespace CslibFrontierTests.Merged.BoundedRealCertificate
 
 namespace CslibFrontierTests.BoundedRealCertificate
 
@@ -148,3 +136,158 @@ example : (g₁.toSystem.feedback g₂.toSystem (-7 / 5 : ℚ)
   refine BoundedRealCert.feedback_isHurwitz g₁_check g₂_check (by norm_num) _
 
 end CslibFrontierTests.BoundedRealCertificate
+
+end CslibFrontierTests.Merged.BoundedRealCertificate
+
+namespace CslibFrontierTests.Merged.BoxGainCertificate
+
+namespace CslibFrontierTests.BoxGainCertificate
+
+open Polynomial Complex Cslib.LinearAlgebra.BoxGain
+
+/-- The constant `X = 2`. -/
+def X2 : ParPoly := [⟨[], [2]⟩]
+
+/-- The empty `Y`. -/
+def Y0 : ParPoly := []
+
+/-- The box `t ∈ [0, 1]` with no variables. -/
+def box1 : BoxSpec where
+  m := 1
+  at0 := [0]
+  at1 := [1]
+  vars := []
+
+/-- One weight for the term of `X`, none for `Y`. -/
+def W1 : List Weights := [⟨[1], []⟩]
+
+/-- The piece `[0, ∞)` with `λ = κ = 1/4`, `μ = β = κ' = 1`, the slack `eps` and the modes
+`modes`. -/
+def piece (eps : List ℚ) (modes : List Mode) : PieceCert where
+  lo := 0
+  hi := none
+  ref := 0
+  lam := [1 / 4]
+  mu := [1]
+  beta := [1]
+  kap := [1 / 4]
+  kapY := [1]
+  eps := eps
+  mode := modes
+
+/-- The split box: `nonpos` on `[0, 1/2]`, `apriori` on `[1/2, 1]`. -/
+def splitTree : BoxTree (List PieceCert) :=
+  .split 0 (1 / 2) (.leaf [piece [] [.nonpos]]) (.leaf [piece [] [.apriori]])
+
+/-- **The split check**, through the modes `nonpos` and `apriori`. -/
+theorem split_check : boxCheck box1 X2 Y0 1 0 W1 splitTree = true := by decide +kernel
+
+/-- The bound that `split_check` certifies. -/
+theorem split_sound {t : ℕ → ℝ} (ht : ∀ i < box1.m, 0 ≤ t i ∧ t i ≤ 1) (ω : ℝ) :
+    ((1 : ℚ) : ℝ) * normSq (Y0.eval (box1.val t) ((ω : ℂ) * I)) <
+      normSq (X2.eval (box1.val t) ((ω : ℂ) * I)) :=
+  boxCheck_sound split_check ht (by push_cast; positivity)
+
+/-- **A missing mode is `lowerBound`**, whose sign check `Ch + ε C₀ = -1 + 1 = 0` is the zero
+polynomial, which `nonnegOn` rejects. -/
+theorem missing_mode_rejected :
+    boxCheck box1 X2 Y0 1 0 W1 (.leaf [piece [1 / 4] []]) = false := by decide +kernel
+
+/-- The same cell in mode `nonpos` is accepted without a split. -/
+theorem nonpos_accepted :
+    boxCheck box1 X2 Y0 1 0 W1 (.leaf [piece [] [.nonpos]]) = true := by decide +kernel
+
+/-- `coversFrom` stops at the first unbounded piece: a tail after it is not inspected. -/
+theorem coversFrom_tail :
+    coversFrom 0 [piece [] [.nonpos], { piece [] [.nonpos] with lo := 5 }] = true := by
+  decide +kernel
+
+/-- A variable index beyond `vars` reads as the coordinate `0` with shift `0`. -/
+theorem val_undeclared (t : ℕ → ℝ) : box1.val t 3 = t 0 := by
+  simp [BoxSpec.val, box1]
+
+/-- A coordinate beyond `at0` and `at1` has both endpoints `0`. -/
+theorem val_missing_endpoints (t : ℕ → ℝ) :
+    BoxSpec.val { box1 with vars := [⟨1, 0⟩] } t 0 = 0 := by
+  simp [BoxSpec.val, box1]
+
+end CslibFrontierTests.BoxGainCertificate
+
+end CslibFrontierTests.Merged.BoxGainCertificate
+
+namespace CslibFrontierTests.Merged.CascadeInstability
+
+namespace CslibFrontierTests.CascadeInstability
+
+open Filter Matrix Mathlib.Tactic.Matrix Cslib.LinearAlgebra
+
+/-- The stable lag `ẋ = -x + u`, `y = x`. -/
+def lag : RatLTI 1 1 1 := ⟨[[-1]], [[1]], [[1]], [[0]]⟩
+
+/-- The negative-resistance oscillator `A = !![0, 1; -1, 1]`, driven in its second state, with
+output `x₁`. -/
+def osc : RatLTI 2 1 1 := ⟨[[0, 1], [-1, 1]], [[0], [1]], [[1, 0]], [[0]]⟩
+
+/-- The oscillator's `P`, negative definite. -/
+def Posc : List (List ℚ) := [[-38/13, 16/13], [16/13, -30/13]]
+
+/-- Rate `1/4`, `x₀ = (1, 0)` of energy `-38/13`, residual `1`. -/
+def certOsc : InstabilityCert := ⟨1/4, [1, 0], ⟨[[1], [0, 1]], [1, 1]⟩⟩
+
+theorem certOsc_ok : certOsc.check 2 osc.A Posc = true := by decide +kernel
+
+/-! ### The oscillator upstream -/
+
+/-- **The padded certificate is accepted for the cascade**, by the padding theorem. -/
+theorem padded_ok :
+    (certOsc.padUpstream 2 1).check 3 (osc.series lag).A
+      (InstabilityCert.padUpstreamRows 2 1 Posc) = true :=
+  InstabilityCert.check_padUpstream lag certOsc_ok
+
+/-- **The cascade's model has an unbounded trajectory**, from the padded certificate. -/
+theorem upstream_unbounded :
+    Tendsto (fun t : ℝ => ‖WithLp.toLp 2 (NormedSpace.exp
+      (t • (ofLists 3 3 (osc.series lag).A).map ((↑) : ℚ → ℝ)) *ᵥ
+        (fun i => ((ofList 3 (certOsc.padUpstream 2 1).x₀ i : ℚ) : ℝ)))‖) atTop atTop :=
+  InstabilityCert.tendsto_norm_of_check padded_ok
+    (by norm_num [certOsc, InstabilityCert.padUpstream])
+
+/-! ### The oscillator downstream -/
+
+/-- **The cascade is not Lyapunov stable**, from the oscillator's certificate alone. -/
+theorem downstream_not_isLyapunovStable :
+    ¬(toEuclideanCLM (𝕜 := ℝ) (lag.toSystem.series osc.toSystem).A).IsLyapunovStable := fun hs =>
+  InstabilityCert.not_isLyapunovStable_of_check certOsc_ok (by norm_num [certOsc])
+    (LTISystem.isLyapunovStable_of_series hs).2
+
+/-- **The oscillator's growth bound holds for the cascade** from `(0, x₀)`. -/
+theorem downstream_growth {t : ℝ} (ht : 0 ≤ t) :
+    Real.sqrt (-((fun i => ((ofList 2 certOsc.x₀ i : ℚ) : ℝ)) ⬝ᵥ
+        (ofLists 2 2 Posc).map ((↑) : ℚ → ℝ) *ᵥ (fun i => ((ofList 2 certOsc.x₀ i : ℚ) : ℝ))) /
+        ‖toEuclideanCLM (𝕜 := ℝ) ((ofLists 2 2 Posc).map ((↑) : ℚ → ℝ))‖) *
+        Real.exp (certOsc.rate * t) ≤
+      ‖WithLp.toLp 2 (NormedSpace.exp (t • (lag.toSystem.series osc.toSystem).A) *ᵥ
+        Sum.elim 0 (fun i => ((ofList 2 certOsc.x₀ i : ℚ) : ℝ)))‖ :=
+  InstabilityCert.sqrt_mul_exp_le_norm_series_right lag certOsc_ok ht
+
+/-- The rows of `diag(0, P)` for the cascade with the oscillator downstream. -/
+def PdiagDown : List (List ℚ) := [[0, 0, 0], [0, -38/13, 16/13], [0, 16/13, -30/13]]
+
+/-- The cascade's state matrix is `[[-1, 0, 0], [0, 0, 1], [1, -1, 1]]`: the coupling is
+`K = (0, 1)ᵀ`. -/
+example : (lag.series osc).A = [[-1, 0, 0], [0, 0, 1], [1, -1, 1]] := by
+  decide +kernel
+
+/-- **Padding the downstream certificate fails**: no certificate of rate `1/4` is accepted for
+the cascade with `diag(0, P)`, because the residual form is `-47/13` at `(1, 0, -1)`. -/
+theorem downstream_padding_rejected :
+    ¬∃ c : InstabilityCert, c.rate = 1/4 ∧ c.check 3 (lag.series osc).A PdiagDown = true :=
+  InstabilityCert.not_exists_check_of_quadForm_neg (v := [1, 0, -1]) (by decide +kernel)
+
+/-- The residual form at the rejection witness is exactly `-47/13`. -/
+example : quadForm 3 (lyapunovResidual 3 (shiftRows 3 (1/4) (lag.series osc).A) PdiagDown)
+    [1, 0, -1] = -47/13 := by decide +kernel
+
+end CslibFrontierTests.CascadeInstability
+
+end CslibFrontierTests.Merged.CascadeInstability

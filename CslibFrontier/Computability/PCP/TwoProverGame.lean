@@ -126,7 +126,7 @@ common random string `r` drawn from `ρ` win with probability at most the value.
 theorem winProb_shared_le_value [Nonempty A] [Nonempty B] {R : Type*} (ρ : PMF R)
     (ha : X → R → A) (hb : Y → R → B) :
     ((ρ.bind fun r => G.questions.map fun q => (q, ha q.1 r, hb q.2 r)).toOuterMeasure
-        {z | G.accepts z.1.1 z.1.2 z.2.1 z.2.2}).toReal ≤ G.value := by
+        {((x, y), (a, b)) : (X × Y) × (A × B) | G.accepts x y a b}).toReal ≤ G.value := by
   refine ENNReal.toReal_le_of_le_ofReal G.value_nonneg ?_
   rw [PMF.toOuterMeasure_bind_apply]
   refine Cslib.Probability.PMF.tsum_mul_le_of_forall_le ρ fun r => ?_

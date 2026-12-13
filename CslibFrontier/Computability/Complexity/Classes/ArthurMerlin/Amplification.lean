@@ -15,11 +15,9 @@ public import CslibFrontier.Foundations.Data.BitString.WordCount
 
 import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.RoundCollapse
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Error reduction for MA and AM, `MA ⊆ AM`, `MA ⊆ SBP` and existential quantification in `AM`
@@ -365,11 +363,8 @@ theorem MA_subset_SBP : MA enc ⊆ SBP enc := by
   set P : Polynomial ℕ := 12 * (q + 2) * p with hP
   have hf : (fun a => acceptCount W a ((q + P).eval (enc a).length)) ∈ SharpP enc :=
     ⟨q + P, W, (computableInPolyTime_merlinArthurRepeat hV _ _ _), fun _ => rfl⟩
-  have hd : ComputableInPolyTime (fun a => 2 ^ P.eval (enc a).length) enc encNat :=
-    ComputableInPolyTime.binary_two_pow.comp
-      ((ComputableInPolyTime.unary_eval P).comp (.encoding_length enc))
   refine ⟨_, SharpP.mul_mem (SharpP.natCast_mem 4) hf, fun a => 3 * 2 ^ P.eval (enc a).length,
-    ((ComputableInPolyTime.const 3).binary_mul' hd), fun a => ?_⟩
+    by fun_prop, fun a => ?_⟩
   change (a ∈ A → 3 * 2 ^ P.eval (enc a).length ≤
       4 * acceptCount W a ((q + P).eval (enc a).length)) ∧
     (a ∉ A → 2 * (4 * acceptCount W a ((q + P).eval (enc a).length)) <

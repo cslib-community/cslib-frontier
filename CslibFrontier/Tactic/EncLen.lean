@@ -60,7 +60,8 @@ elab_rules : tactic
     let args := (args.map (·.getElems)).getD #[]
     try
       evalTactic (← `(tactic| simp only [length_encProd, length_delimit, encUnary_apply,
-        List.length_replicate, encBits_apply, encBool_apply, encOption_none, encOption_some,
+        List.length_replicate, encBits_apply, encBool_apply, encSilentOption_none,
+          encSilentOption_some,
         encSum_inl, encSum_inr, encList_nil, encList_cons, List.length_nil, List.length_cons,
         List.length_append, $args,*] $[$loc]?))
     catch ex =>

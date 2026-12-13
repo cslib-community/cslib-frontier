@@ -11,6 +11,7 @@ public import Cslib.Computability.QueryComplexity.Measures
 public import CslibFrontier.Foundations.Data.BitString.KLimit
 public import CslibFrontier.Logics.Propositional.DNF
 import CslibFrontier.Foundations.Data.BitString.Agree
+import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Logics.Propositional.DNF.LiteralSets
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -105,17 +106,14 @@ private theorem exists_mem_div_le_card_filter {α β : Type*}
   obtain ⟨b₀, hb₀, -⟩ := hcov a₀ ha₀
   have hBne : B.Nonempty := ⟨b₀, hb₀⟩
   have hMpos : 0 < M := lt_of_lt_of_le (by exact_mod_cast hBne.card_pos) hBM
-  by_contra! hall
   have hcover : (#A : ℝ) ≤ ∑ b ∈ B, (#{a ∈ A | P b a} : ℝ) := by
     have hsub : A ⊆ B.biUnion fun b => {a ∈ A | P b a} := fun a ha => by
       obtain ⟨b, hb, hba⟩ := hcov a ha
       exact mem_biUnion.mpr ⟨b, hb, mem_filter.mpr ⟨ha, hba⟩⟩
     exact_mod_cast (card_le_card hsub).trans card_biUnion_le
-  have hlt := hcover.trans_lt (sum_lt_sum_of_nonempty hBne hall)
-  rw [sum_const, nsmul_eq_mul] at hlt
   have hle : (#B : ℝ) * (#A / M) ≤ #A :=
     (mul_le_mul_of_nonneg_right hBM (by positivity)).trans_eq (mul_div_cancel₀ _ hMpos.ne')
-  linarith
+  exact exists_le_of_card_mul_le_sum hBne (hle.trans hcover)
 
 /-- Lower bound on sensitive pairs leaving `S'` when every point in `S'` has sensitivity at least
 `s`. -/

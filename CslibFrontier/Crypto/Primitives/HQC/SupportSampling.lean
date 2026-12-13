@@ -190,7 +190,7 @@ theorem sampleCandidate_mem_Ico {width n offset r : ℕ} (h : offset < n)
   rw [eval_sampleCandidate, PMF.mem_support_map_iff] at hr
   obtain ⟨u, _, rfl⟩ := hr
   have := Nat.mul_div_lt_of_lt (M := 2 ^ width) (d := n - offset)
-    (by positivity) (by omega) u.isLt
+    (by omega) u.isLt
   exact mem_Ico.mpr ⟨Nat.le_add_right _ _, by omega⟩
 
 /-- The actual finite-bit sampler always returns exactly the requested number of positions. -/
@@ -219,7 +219,7 @@ theorem supportFromWords_mem_powersetCard {width n count : ℕ} (h : count ≤ n
     resolveSupport_mem_powersetCard (n := n) (offset := 0) _ fun j => by
       have hj := j.isLt.trans_le h
       have := Nat.mul_div_lt_of_lt (M := 2 ^ width) (d := n - j.val)
-        (by positivity) (by omega) (words j).isLt
+        (by omega) (words j).isLt
       exact ⟨by simp, by omega⟩
 
 /-- At full weight every word array produces the entire support. -/

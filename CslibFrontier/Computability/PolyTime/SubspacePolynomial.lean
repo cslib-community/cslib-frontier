@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.BinaryField
 public import CslibFrontier.Foundations.FieldTheory.Finite.LinearizedPolynomial
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.OfFn
 
 /-!
@@ -38,27 +39,56 @@ private def subspaceEvalStep (table : List (List (List Bool))) (words : List (Li
   let pivot := words.headD []
   words.tail.map fun word => fieldMul table word (BitString.listXor table.length [word, pivot])
 
+private theorem length_subspaceEvalStep (table : List (List (List Bool)))
+    (words : List (List Bool)) : (subspaceEvalStep table words).length = words.length - 1 := by
+  simp [subspaceEvalStep]
+
+private theorem length_of_mem_subspaceEvalStep (table : List (List (List Bool)))
+    {words : List (List Bool)} {word : List Bool} (hword : word ∈ subspaceEvalStep table words) :
+    word.length = table.length := by
+  simp only [subspaceEvalStep, List.mem_map] at hword
+  obtain ⟨_, _, rfl⟩ := hword
+  exact length_fieldMul _ _ _
+
 /-- Evaluate the subspace polynomial of the supplied generators at the supplied points, in order.
 All inputs and outputs are binary coordinate words, with multiplication supplied by `table`. -/
 def subspaceEvalWords (table : List (List (List Bool))) (vectors points : List (List Bool)) :
     List (List Bool) :=
   (subspaceEvalStep table)^[vectors.length] (vectors ++ points)
 
-open ComputableInPolyTime in
+/-- Subspace evaluation returns one word per supplied point, even for arbitrary words. -/
+theorem length_subspaceEvalWords (table : List (List (List Bool)))
+    (vectors points : List (List Bool)) :
+    (subspaceEvalWords table vectors points).length = points.length := by
+  have h (rounds : ℕ) (words : List (List Bool)) :
+      ((subspaceEvalStep table)^[rounds] words).length = words.length - rounds := by
+    induction rounds with
+    | zero => rfl
+    | succ rounds ih =>
+      rw [Function.iterate_succ_apply', length_subspaceEvalStep, ih]
+      omega
+  rw [subspaceEvalWords, h, List.length_append, Nat.add_sub_cancel_left]
+
+/-- Each evaluation word is bounded by the table width and the original point-word bound.
+The point-word bound covers the zero-generator case. -/
+theorem length_le_of_mem_subspaceEvalWords (table : List (List (List Bool)))
+    (vectors points : List (List Bool)) {width : ℕ} {word : List Bool}
+    (hpoints : ∀ p ∈ points, p.length ≤ width)
+    (hword : word ∈ subspaceEvalWords table vectors points) :
+    word.length ≤ max table.length width := by
+  unfold subspaceEvalWords at hword
+  cases vectors with
+  | nil => exact (hpoints word hword).trans (Nat.le_max_right _ _)
+  | cons v vs =>
+    rw [List.length_cons, Function.iterate_succ_apply'] at hword
+    rw [length_of_mem_subspaceEvalStep table hword]
+    exact Nat.le_max_left _ _
+
 private theorem computableInPolyTime_subspaceEvalStep :
     ComputableInPolyTime
       (fun p : List (List (List Bool)) × List (List Bool) => subspaceEvalStep p.1 p.2)
       (encProd encTable (encList encBits)) (encList encBits) := by
-  let encState := encProd encTable (encList encBits)
-  have hinput := fst encState encBits
-  have htable := (fst encTable (encList encBits)).comp hinput
-  have hpivot := (headD (encA := encBits) []).comp
-    ((snd encTable (encList encBits)).comp hinput)
-  have hword := snd encState encBits
-  have hwords := cons' hword (cons' hpivot (const []))
-  have hxor := bitsXorWithInput ((length_list (encList encBits)).comp htable) hwords
-  exact mapWith (computableInPolyTime_fieldMul' htable hword hxor) id'
-    ((listTail encBits).comp (snd encTable (encList encBits)))
+  polytime [subspaceEvalStep]
 
 open ComputableInPolyTime in
 /-- Subspace polynomial evaluation is polynomial time uniformly in the supplied table and
@@ -75,25 +105,20 @@ theorem computableInPolyTime_subspaceEvalWords {α : Type} {encIn : α ↪ List 
     listAppend' hvectors hpoints
   let size := fun x => (encList encBits (initial x)).length +
     (initial x).length * (2 * (table x).length + 1)
-  have hwidth := ((length_list (encList encBits)).comp htable).polyBounded
-  have hrows := ((length_list encBits).comp hinitial).polyBounded
-  have hsize : PolyBounded (fun x => (encIn x).length) size :=
-    hinitial.polyBounded_length.add
-      (hrows.mul ((PolyBounded.const 2).mul hwidth |>.add (PolyBounded.const 1)))
   refine (iterateWith_spec htable ((length_list encBits).comp hvectors) hinitial
     computableInPolyTime_subspaceEvalStep (fun x _ state =>
       state.length ≤ (initial x).length ∧ (encList encBits state).length ≤ size x)
-    (fun x => ⟨le_rfl, Nat.le_add_right _ _⟩) ?_ hsize (fun _ _ _ _ h => h.2)).1
+    (fun x => ⟨le_rfl, Nat.le_add_right _ _⟩) ?_ (size := size) (by growth_poly)
+    (fun _ _ _ _ h => h.2)).1
   intro x _ state _ hstate
   have hrows' : (subspaceEvalStep (table x) state).length ≤ (initial x).length := by
-    simpa only [subspaceEvalStep, List.length_map, List.length_tail] using
+    simpa only [length_subspaceEvalStep] using
       (Nat.sub_le state.length 1).trans hstate.1
   refine ⟨hrows', ?_⟩
   have hwordSize : ∀ word ∈ subspaceEvalStep (table x) state, (encBits word).length ≤
       (table x).length := by
-    simp only [subspaceEvalStep, List.mem_map]
-    rintro _ ⟨_, _, rfl⟩
-    exact (length_fieldMul _ _ _).le
+    intro word hword
+    exact (length_of_mem_subspaceEvalStep (table x) hword).le
   have henc := length_encList_le encBits _ hwordSize
   exact henc.trans ((Nat.mul_le_mul_right _ hrows').trans (Nat.le_add_left _ _))
 

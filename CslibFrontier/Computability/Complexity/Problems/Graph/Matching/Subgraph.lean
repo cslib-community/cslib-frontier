@@ -89,7 +89,7 @@ theorem card_positions (M : G.induced.Subgraph) : (positions M).card = M.edgeSet
     exact Sym2.mk_eq_mk_iff.mp hh
   have hsurj : Function.Surjective f := by
     rintro ⟨e, he⟩
-    induction e using Sym2.ind with | h u w =>
+    induction e using Sym2.ind with | mk u w =>
       obtain ⟨i, hi, hie⟩ := exists_getD_edgeList_of_adj (M.adj_sub he)
       refine ⟨⟨i, mem_positions.mpr ⟨hi, ?_⟩⟩, ?_⟩
       · rcases hie with hie | hie

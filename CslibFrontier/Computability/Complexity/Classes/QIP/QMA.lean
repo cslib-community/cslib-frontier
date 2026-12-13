@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.QIP
 public import CslibFrontier.Computability.Complexity.Classes.QMA
 import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Polar
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # `QMA ⊆ QIP`
@@ -101,9 +100,9 @@ private def verifierWireEmb (n w m : ℕ) : Fin m ↪ Fin (m + w) where
 
 private theorem wellFormed_relabel_gateCode {m N : ℕ} (e : Fin m ↪ Fin N) (ρ : ℕ → ℕ)
     (hρ : ∀ i : Fin m, ρ i = (e i : ℕ)) {g : GateCode} (hg : g.WellFormed m) :
-    (PhaseGateCode.relabel ρ (false, g)).WellFormed N := by
+    (PhaseGateCode.relabel ρ ⟨false, g⟩).WellFormed N := by
   rw [← PhaseGateCode.isSome_toPlacedGate?_iff,
-    PhaseGateCode.toPlacedGate?_relabel e ρ hρ (c := (false, g)) hg, Option.isSome_map,
+    PhaseGateCode.toPlacedGate?_relabel e ρ hρ (c := ⟨false, g⟩) hg, Option.isSome_map,
     PhaseGateCode.isSome_toPlacedGate?_iff]
   exact hg
 
@@ -113,56 +112,52 @@ qubit `0` of `V` is a witness qubit, now qubit `V.width 0`, and a final swap ret
 `0`. -/
 private def verifierFinalTurn (V : UniformVerifierFamily) (n : ℕ) : List PhaseGateCode :=
   (V.gates n).map (fun g =>
-    PhaseGateCode.relabel (verifierWireMap n (V.witnessLength n) (V.width n)) (false, g)) ++
+    PhaseGateCode.relabel (verifierWireMap n (V.witnessLength n) (V.width n)) ⟨false, g⟩) ++
     if (n == 0) && decide (0 < V.witnessLength n) then
-      (GateCode.swapCodes (V.width n)).map fun g => (false, g)
+      (GateCode.swapCodes (V.width n)).map fun g => ⟨false, g⟩
     else []
 
 private theorem computableInPolyTime_verifierFinalTurn (V : UniformVerifierFamily) :
     ComputableInPolyTime (verifierFinalTurn V) encUnary (encList encPhaseGateCode) := by
-  have hw := V.computableInPolyTime_width
-  have hwl := V.computableInPolyTime_witnessLength
+  have _ := V.computableInPolyTime_width
+  have _ := V.computableInPolyTime_witnessLength
   have hgates := V.computableInPolyTime_gates
   have hwire : ComputableInPolyTime
       (fun p : ℕ × ℕ => verifierWireMap p.1 (V.witnessLength p.1) (V.width p.1) p.2)
-      (encProd encUnary encUnary) encUnary := by
-    unfold verifierWireMap
-    fun_prop
+      (encProd encUnary encUnary) encUnary := by polytime [verifierWireMap]
   have hrel : ComputableInPolyTime
       (fun p : ℕ × GateCode =>
         PhaseGateCode.relabel
-          (verifierWireMap p.1 (V.witnessLength p.1) (V.width p.1)) (false, p.2))
+          (verifierWireMap p.1 (V.witnessLength p.1) (V.width p.1)) ⟨false, p.2⟩)
       (encProd encUnary encGateCode) encPhaseGateCode := by
-    have hcs : ComputableInPolyTime
+    have hpt : ComputableInPolyTime (fun p : ℕ × GateCode => (p.1, p.2.target))
+        (encProd encUnary encGateCode) (encProd encUnary encUnary) := by fun_prop
+    have _ : ComputableInPolyTime
         (fun p : ℕ × GateCode =>
-          (GateCode.controls p.2).map (verifierWireMap p.1 (V.witnessLength p.1) (V.width p.1)))
-        (encProd encUnary encGateCode) (encList encUnary) := by
-      refine ComputableInPolyTime.mapWith hwire
-        (ComputableInPolyTime.fst encUnary encGateCode) ?_
-      fun_prop
-    have ht : ComputableInPolyTime
+          verifierWireMap p.1 (V.witnessLength p.1) (V.width p.1) p.2.target)
+        (encProd encUnary encGateCode) encUnary :=
+      hwire.comp hpt
+    have _ : ComputableInPolyTime
         (fun p : ℕ × GateCode =>
-          verifierWireMap p.1 (V.witnessLength p.1) (V.width p.1) (GateCode.target p.2))
-        (encProd encUnary encGateCode) encUnary := by
-      refine hwire.comp ((ComputableInPolyTime.fst encUnary encGateCode).prod ?_)
-      fun_prop
-    simpa only [PhaseGateCode.relabel] using
-      (ComputableInPolyTime.const false).prod
-        (((ComputableInPolyTime.snd encUnary encGateCode).fst').prod (ht.prod hcs))
-  have hmain : ComputableInPolyTime
+          p.2.controls.map (verifierWireMap p.1 (V.witnessLength p.1) (V.width p.1)))
+        (encProd encUnary encGateCode) (encList encUnary) :=
+      ComputableInPolyTime.mapWith hwire
+        (ComputableInPolyTime.fst encUnary encGateCode) (by fun_prop)
+    dsimp only [PhaseGateCode.relabel, GateCode.relabel]
+    fun_prop
+  have _ : ComputableInPolyTime
       (fun n => (V.gates n).map fun g =>
-        PhaseGateCode.relabel (verifierWireMap n (V.witnessLength n) (V.width n)) (false, g))
+        PhaseGateCode.relabel (verifierWireMap n (V.witnessLength n) (V.width n)) ⟨false, g⟩)
       encUnary (encList encPhaseGateCode) :=
     ComputableInPolyTime.mapWithInput hgates hrel
-  have hswap : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun n => if (n == 0) && decide (0 < V.witnessLength n) then
-        (GateCode.swapCodes (V.width n)).map fun g => (false, g)
+        (GateCode.swapCodes (V.width n)).map fun g => ⟨false, g⟩
       else [])
       encUnary (encList encPhaseGateCode) := by
     simp only [GateCode.swapCodes, GateCode.swapWireCodes, List.map_cons, List.map_nil]
-    fun_prop
-  unfold verifierFinalTurn
-  exact (ComputableInPolyTime.listAppend encPhaseGateCode).comp (hmain.prod hswap)
+    polytime
+  polytime [verifierFinalTurn]
 
 /-- **A `QMA` verifier family as a one-message interactive verifier.** The only exchange has an
 empty verifier turn, after which the prover sends the witness in the message register. The final
@@ -433,11 +428,11 @@ private theorem measureProb_verifierFinalTurn (V : UniformVerifierFamily) (x : L
     (embedState (V.witnessQubits n) (inputState m x) ψ)
   have hmain : Circuit.ofPhaseCodes (m + w)
       ((V.gates n).map fun g =>
-        PhaseGateCode.relabel (verifierWireMap n w m) (false, g)) =
+        PhaseGateCode.relabel (verifierWireMap n w m) ⟨false, g⟩) =
       (Circuit.ofCodes m (V.gates n)).mapWires e := by
     have hmap : ((V.gates n).map fun g =>
-        PhaseGateCode.relabel (verifierWireMap n w m) (false, g)) =
-        ((V.gates n).map fun g => (false, g)).map
+        PhaseGateCode.relabel (verifierWireMap n w m) ⟨false, g⟩) =
+        ((V.gates n).map fun g => ⟨false, g⟩).map
           (PhaseGateCode.relabel (verifierWireMap n w m)) := by
       simp [List.map_map, Function.comp_def]
     rw [hmap, Circuit.ofPhaseCodes_map_relabel e (verifierWireMap n w m) (fun _ => rfl)

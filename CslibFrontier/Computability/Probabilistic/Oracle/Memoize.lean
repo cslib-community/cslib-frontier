@@ -106,7 +106,7 @@ cached occurrence. The inhabitant of `Value` is never returned. -/
 theorem IsOraclePPTOn.memoize {Operation α Key Value : Type} [DecidableEq Operation]
     [Finite Operation] [BEq Key] [LawfulBEq Key] [Nonempty Value] {input : α ↪ List Bool}
     {keyEncoding : Key ↪ List Bool} {valueEncoding : Value ↪ List Bool}
-    {compute : α → Key → WordOracleComp Operation Value} {query : α → Key}
+    {compute : α → Key → FunctionOracleComp Operation Value} {query : α → Key}
     {cache : α → List (Key × Value)}
     (hcompute : IsOraclePPTOn input valueEncoding (fun a => compute a (query a)))
     (hquery : ComputableInPolyTime query input keyEncoding)
@@ -116,7 +116,7 @@ theorem IsOraclePPTOn.memoize {Operation α Key Value : Type} [DecidableEq Opera
       (fun a => memoize (compute a) (query a) (cache a)) := by
   let found (a : α) := (cache a).find? (fun entry => query a == entry.1)
   have hfound : ComputableInPolyTime found input
-      (encOption (encProd keyEncoding valueEncoding)) := by fun_prop
+      (encSilentOption (encProd keyEncoding valueEncoding)) := by fun_prop
   have hhit : ComputableInPolyTime
       (fun a => (((found a).getD (query a, Classical.arbitrary Value)).2, cache a)) input
       (encProd valueEncoding (encList (encProd keyEncoding valueEncoding))) := by fun_prop

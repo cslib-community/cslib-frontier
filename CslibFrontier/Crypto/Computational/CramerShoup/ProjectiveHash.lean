@@ -525,6 +525,93 @@ theorem uniform_projHash2_fiber_any_le (d : F.Desc)
     rw [hsingle, List.length_cons, Nat.cast_add, Nat.cast_one, ENNReal.add_div, one_div, add_comm]
     exact add_le_add_left (ih fun q' hmem => hq q' (List.mem_cons_of_mem _ hmem)) _
 
+private abbrev projHash2ToFun (d : F.Desc) (α β γ β' γ' ρ ρ' : ZMod (F.order d)) :
+    (ZMod (F.order d) × ZMod (F.order d)) × (ZMod (F.order d) × ZMod (F.order d)) →
+      (ZMod (F.order d) × ZMod (F.order d)) × (ZMod (F.order d) × ZMod (F.order d)) :=
+  fun ((σ₁, τ₁), (σ₂, τ₂)) =>
+    ((σ₁ + α * τ₁, σ₂ + α * τ₂),
+      (β * (σ₁ + ρ * σ₂) + γ * (τ₁ + ρ * τ₂),
+        β' * (σ₁ + ρ' * σ₂) + γ' * (τ₁ + ρ' * τ₂)))
+
+private abbrev projHash2InvFun (d : F.Desc) (α β γ β' γ' ρ ρ' : ZMod (F.order d)) :
+    (ZMod (F.order d) × ZMod (F.order d)) × (ZMod (F.order d) × ZMod (F.order d)) →
+      (ZMod (F.order d) × ZMod (F.order d)) × (ZMod (F.order d) × ZMod (F.order d)) :=
+  fun ((δ₁, δ₂), (z, z')) =>
+    let ξ := (γ - α * β)⁻¹ * (z - β * (δ₁ + ρ * δ₂))
+    let ξ' := (γ' - α * β')⁻¹ * (z' - β' * (δ₁ + ρ' * δ₂))
+    let τ₂ := (ρ' - ρ)⁻¹ * (ξ' - ξ)
+    let τ₁ := ξ - ρ * τ₂
+    ((δ₁ - α * τ₁, τ₁), (δ₂ - α * τ₂, τ₂))
+
+private theorem projHash2Equiv_left_inv (d : F.Desc) {α β γ β' γ' ρ ρ' : ZMod (F.order d)}
+    (hγ : γ ≠ α * β) (hγ' : γ' ≠ α * β') (hρ : ρ' ≠ ρ)
+    (p : (ZMod (F.order d) × ZMod (F.order d)) × (ZMod (F.order d) × ZMod (F.order d))) :
+    projHash2InvFun F d α β γ β' γ' ρ ρ' (projHash2ToFun F d α β γ β' γ' ρ ρ' p) = p := by
+  obtain ⟨⟨σ₁, τ₁⟩, σ₂, τ₂⟩ := p
+  have hne : γ - α * β ≠ 0 := sub_ne_zero.mpr hγ
+  have hne' : γ' - α * β' ≠ 0 := sub_ne_zero.mpr hγ'
+  have hneρ : ρ' - ρ ≠ 0 := sub_ne_zero.mpr hρ
+  have hξ :
+      (γ - α * β)⁻¹ *
+        (β * (σ₁ + ρ * σ₂) + γ * (τ₁ + ρ * τ₂) -
+          β * (σ₁ + α * τ₁ + ρ * (σ₂ + α * τ₂))) =
+      τ₁ + ρ * τ₂ := by
+    have hsub :
+        β * (σ₁ + ρ * σ₂) + γ * (τ₁ + ρ * τ₂) -
+          β * (σ₁ + α * τ₁ + ρ * (σ₂ + α * τ₂)) =
+        (γ - α * β) * (τ₁ + ρ * τ₂) := by ring
+    rw [hsub, inv_mul_cancel_left₀ hne]
+  have hξ' :
+      (γ' - α * β')⁻¹ *
+        (β' * (σ₁ + ρ' * σ₂) + γ' * (τ₁ + ρ' * τ₂) -
+          β' * (σ₁ + α * τ₁ + ρ' * (σ₂ + α * τ₂))) =
+      τ₁ + ρ' * τ₂ := by
+    have hsub :
+        β' * (σ₁ + ρ' * σ₂) + γ' * (τ₁ + ρ' * τ₂) -
+          β' * (σ₁ + α * τ₁ + ρ' * (σ₂ + α * τ₂)) =
+        (γ' - α * β') * (τ₁ + ρ' * τ₂) := by ring
+    rw [hsub, inv_mul_cancel_left₀ hne']
+  have hτ₂ : (ρ' - ρ)⁻¹ * ((τ₁ + ρ' * τ₂) - (τ₁ + ρ * τ₂)) = τ₂ := by
+    have hsub : (τ₁ + ρ' * τ₂) - (τ₁ + ρ * τ₂) = (ρ' - ρ) * τ₂ := by ring
+    rw [hsub, inv_mul_cancel_left₀ hneρ]
+  ext <;> dsimp only [projHash2InvFun, projHash2ToFun] <;> rw [hξ, hξ', hτ₂] <;> ring
+
+private theorem projHash2Equiv_right_inv (d : F.Desc) {α β γ β' γ' ρ ρ' : ZMod (F.order d)}
+    (hγ : γ ≠ α * β) (hγ' : γ' ≠ α * β') (hρ : ρ' ≠ ρ)
+    (q : (ZMod (F.order d) × ZMod (F.order d)) × (ZMod (F.order d) × ZMod (F.order d))) :
+    projHash2ToFun F d α β γ β' γ' ρ ρ' (projHash2InvFun F d α β γ β' γ' ρ ρ' q) = q := by
+  obtain ⟨⟨δ₁, δ₂⟩, z, z'⟩ := q
+  have hne : γ - α * β ≠ 0 := sub_ne_zero.mpr hγ
+  have hne' : γ' - α * β' ≠ 0 := sub_ne_zero.mpr hγ'
+  have hneρ : ρ' - ρ ≠ 0 := sub_ne_zero.mpr hρ
+  dsimp only [projHash2ToFun, projHash2InvFun]
+  set ξ := (γ - α * β)⁻¹ * (z - β * (δ₁ + ρ * δ₂))
+  set ξ' := (γ' - α * β')⁻¹ * (z' - β' * (δ₁ + ρ' * δ₂))
+  set τ₂ := (ρ' - ρ)⁻¹ * (ξ' - ξ)
+  ext
+  · ring
+  · ring
+  · have hlin :
+        β * (δ₁ - α * (ξ - ρ * τ₂) + ρ * (δ₂ - α * τ₂)) + γ * (ξ - ρ * τ₂ + ρ * τ₂) =
+          β * (δ₁ + ρ * δ₂) + (γ - α * β) * ξ := by ring
+    rw [hlin]
+    dsimp only [ξ]
+    rw [mul_inv_cancel_left₀ hne]
+    ring
+  · have hτ : ξ - ρ * τ₂ + ρ' * τ₂ = ξ' := by
+      have hlin : ξ - ρ * τ₂ + ρ' * τ₂ = ξ + (ρ' - ρ) * τ₂ := by ring
+      rw [hlin]
+      dsimp only [τ₂]
+      rw [mul_inv_cancel_left₀ hneρ]
+      ring
+    have hlin :
+        β' * (δ₁ - α * (ξ - ρ * τ₂) + ρ' * (δ₂ - α * τ₂)) + γ' * (ξ - ρ * τ₂ + ρ' * τ₂) =
+          β' * (δ₁ + ρ' * δ₂) + (γ' - α * β') * (ξ - ρ * τ₂ + ρ' * τ₂) := by ring
+    rw [hlin, hτ]
+    dsimp only [ξ']
+    rw [mul_inv_cancel_left₀ hne']
+    ring
+
 /-- Explicit 4-tuple linear equivalence
 `(σ₁, τ₁, σ₂, τ₂) ↦ ((σ₁ + α * τ₁, σ₂ + α * τ₂), (z, z'))`
 on `(ZMod (F.order d) × ZMod (F.order d)) × (ZMod (F.order d) × ZMod (F.order d))` when
@@ -543,67 +630,8 @@ def projHash2Equiv (d : F.Desc) {α β γ β' γ' ρ ρ' : ZMod (F.order d)}
     let τ₂ := (ρ' - ρ)⁻¹ * (ξ' - ξ)
     let τ₁ := ξ - ρ * τ₂
     ((δ₁ - α * τ₁, τ₁), (δ₂ - α * τ₂, τ₂))
-  left_inv p := by
-    obtain ⟨⟨σ₁, τ₁⟩, σ₂, τ₂⟩ := p
-    have hne : γ - α * β ≠ 0 := sub_ne_zero.mpr hγ
-    have hne' : γ' - α * β' ≠ 0 := sub_ne_zero.mpr hγ'
-    have hneρ : ρ' - ρ ≠ 0 := sub_ne_zero.mpr hρ
-    have hξ :
-        (γ - α * β)⁻¹ *
-          (β * (σ₁ + ρ * σ₂) + γ * (τ₁ + ρ * τ₂) -
-            β * (σ₁ + α * τ₁ + ρ * (σ₂ + α * τ₂))) =
-        τ₁ + ρ * τ₂ := by
-      have hsub :
-          β * (σ₁ + ρ * σ₂) + γ * (τ₁ + ρ * τ₂) -
-            β * (σ₁ + α * τ₁ + ρ * (σ₂ + α * τ₂)) =
-          (γ - α * β) * (τ₁ + ρ * τ₂) := by ring
-      rw [hsub, inv_mul_cancel_left₀ hne]
-    have hξ' :
-        (γ' - α * β')⁻¹ *
-          (β' * (σ₁ + ρ' * σ₂) + γ' * (τ₁ + ρ' * τ₂) -
-            β' * (σ₁ + α * τ₁ + ρ' * (σ₂ + α * τ₂))) =
-        τ₁ + ρ' * τ₂ := by
-      have hsub :
-          β' * (σ₁ + ρ' * σ₂) + γ' * (τ₁ + ρ' * τ₂) -
-            β' * (σ₁ + α * τ₁ + ρ' * (σ₂ + α * τ₂)) =
-          (γ' - α * β') * (τ₁ + ρ' * τ₂) := by ring
-      rw [hsub, inv_mul_cancel_left₀ hne']
-    have hτ₂ : (ρ' - ρ)⁻¹ * ((τ₁ + ρ' * τ₂) - (τ₁ + ρ * τ₂)) = τ₂ := by
-      have hsub : (τ₁ + ρ' * τ₂) - (τ₁ + ρ * τ₂) = (ρ' - ρ) * τ₂ := by ring
-      rw [hsub, inv_mul_cancel_left₀ hneρ]
-    ext <;> dsimp only <;> rw [hξ, hξ', hτ₂] <;> ring
-  right_inv q := by
-    obtain ⟨⟨δ₁, δ₂⟩, z, z'⟩ := q
-    have hne : γ - α * β ≠ 0 := sub_ne_zero.mpr hγ
-    have hne' : γ' - α * β' ≠ 0 := sub_ne_zero.mpr hγ'
-    have hneρ : ρ' - ρ ≠ 0 := sub_ne_zero.mpr hρ
-    dsimp only
-    set ξ := (γ - α * β)⁻¹ * (z - β * (δ₁ + ρ * δ₂))
-    set ξ' := (γ' - α * β')⁻¹ * (z' - β' * (δ₁ + ρ' * δ₂))
-    set τ₂ := (ρ' - ρ)⁻¹ * (ξ' - ξ)
-    ext
-    · ring
-    · ring
-    · have hlin :
-          β * (δ₁ - α * (ξ - ρ * τ₂) + ρ * (δ₂ - α * τ₂)) + γ * (ξ - ρ * τ₂ + ρ * τ₂) =
-            β * (δ₁ + ρ * δ₂) + (γ - α * β) * ξ := by ring
-      rw [hlin]
-      dsimp only [ξ]
-      rw [mul_inv_cancel_left₀ hne]
-      ring
-    · have hτ : ξ - ρ * τ₂ + ρ' * τ₂ = ξ' := by
-        have hlin : ξ - ρ * τ₂ + ρ' * τ₂ = ξ + (ρ' - ρ) * τ₂ := by ring
-        rw [hlin]
-        dsimp only [τ₂]
-        rw [mul_inv_cancel_left₀ hneρ]
-        ring
-      have hlin :
-          β' * (δ₁ - α * (ξ - ρ * τ₂) + ρ' * (δ₂ - α * τ₂)) + γ' * (ξ - ρ * τ₂ + ρ' * τ₂) =
-            β' * (δ₁ + ρ' * δ₂) + (γ' - α * β') * (ξ - ρ * τ₂ + ρ' * τ₂) := by ring
-      rw [hlin, hτ]
-      dsimp only [ξ']
-      rw [mul_inv_cancel_left₀ hne']
-      ring
+  left_inv p := by exact projHash2Equiv_left_inv F d hγ hγ' hρ p
+  right_inv q := by exact projHash2Equiv_right_inv F d hγ hγ' hρ q
 
 /-- **Lemma 12.7 (`universal₂` projective hash 4-tuple bijection)**
 ([BonehShoup2023], Section 12.5.2, printed pp. 487–488): for any non-DH triples `γ ≠ α * β` and

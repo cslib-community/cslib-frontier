@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization
 public import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
-import CslibFrontier.Computability.Complexity.Classes.BPP
 
 /-!
 # `P = BPP` from exponential worst-case circuit lower bounds
@@ -39,6 +38,8 @@ variant is not formalized here.
 
 ## Main results
 
+* `Cslib.Complexity.PromiseBPP_subset_PromiseP_of_eventually_two_pow_le_complexity`:
+  `PromiseBPP ⊆ PromiseP` from exponential worst-case hardness in `E`.
 * `Cslib.Complexity.BPP_subset_P_of_eventually_two_pow_le_complexity`: `BPP ⊆ P` from
   exponential worst-case hardness in `E`.
 * `Cslib.Complexity.P_eq_BPP_of_eventually_two_pow_le_complexity`: **`P = BPP` from exponential
@@ -59,6 +60,23 @@ public section
 namespace Cslib.Complexity
 
 open Filter Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean Cslib.HardnessEncoding
+
+/-- **`PromiseBPP ⊆ PromiseP` from exponential worst-case hardness in `E`**
+[ImpagliazzoWigderson1997], [SudanTrevisanVadhan2001]. If some problem `L` in `E` has slices that
+need De Morgan circuits of size `2 ^ (γ n)` at all large lengths `n`, for some `γ > 0`, then
+every promise problem in `PromiseBPP enc` is in `PromiseP enc`, for every encoding `enc` of
+instances. (Note: instances with `γ ≥ 1` are vacuous because every `n`-bit Boolean function has
+De Morgan circuit size `O(2 ^ n / n)`; the non-vacuous regime is `0 < γ < 1`.) -/
+theorem PromiseBPP_subset_PromiseP_of_eventually_two_pow_le_complexity {L : Language Bool}
+    (hL : (L : Set (List Bool)) ∈ E encBits) {γ : ℝ} (hγ : 0 < γ)
+    (hard : ∀ᶠ n : ℕ in atTop,
+      (2 : ℝ) ^ (γ * n) ≤ complexity interpretation (single (L.slice n)))
+    {α : Type} (enc : α ↪ List Bool) : PromiseBPP enc ⊆ PromiseP enc :=
+  PromiseBPP_subset_PromiseP_of_isAverageCaseHard
+    (HardnessEncoding.encodedLanguage_mem_E hL (blockFactor γ))
+    (c := hardnessDivisor γ) (by unfold hardnessDivisor; positivity)
+    (by simpa only [slice_encodedLanguage] using eventually_isAverageCaseHard_encodedSlice hγ hard)
+    enc
 
 /-- **`BPP ⊆ P` from exponential worst-case hardness in `E`.** If some problem `L` in `E` has
 slices that need De Morgan circuits of size `2 ^ (γ n)` at all large lengths `n`, for some

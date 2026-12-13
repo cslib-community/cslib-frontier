@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.PublicKeyHash
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 
 /-!
 # Representative and commitment address overlap in the signed ML-DSA game
@@ -90,25 +90,22 @@ theorem QuantumSigningForger.matchingRepresentative_le (C : QuantumSigningForger
         decide (Keccak.bytesToBitsLE pk ≠ y ∧ H.h256.readBytes pk 64 = H.h256.read y 64)) +
         (2 ^ 512 : ℝ≥0)⁻¹ := by
   intro run
-  apply ENNReal.coe_le_coe.mp
-  simp only [Game.succProbability, ENNReal.coe_add, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    ENNReal.coe_inv (pow_ne_zero 512 (two_ne_zero : (2 : ℝ≥0) ≠ 0)), ENNReal.coe_pow,
-    ENNReal.coe_ofNat]
-  dsimp only [run]
-  refine le_trans ?_ (add_le_add le_rfl (uniformPrefixes_publicKeyPrefix_le base s ha hb))
-  apply PMF.bind_apply_le_add_on_support
-  intro H _
+  refine le_trans ?_ (add_le_add le_rfl (Game.succProbability_le_iff_apply_true_le.mpr <| by
+    simpa only [ENNReal.coe_inv (pow_ne_zero 512 (two_ne_zero : (2 : ℝ≥0) ≠ 0)), ENNReal.coe_pow,
+      ENNReal.coe_ofNat] using uniformPrefixes_publicKeyPrefix_le base s ha hb))
+  refine Game.succProbability_bind_le_add_on_support _ fun H _ => ?_
   unfold Xofs.keyExperiment
-  apply PMF.bind_apply_le_add_on_support
-  intro seed _
+  refine Game.succProbability_bind_le_add_on_support _ fun seed _ => ?_
   cases H.keyGen s seed with
-  | none => simp
+  | none => simp [Game.succProbability]
   | some keys =>
     by_cases eq : H.h256.readBytes keys.publicKey 64 = keys.publicKey.take 64
-    · simp only [eq, decide_true, PMF.pure_apply_self]
-      exact (PMF.coe_le_one _ _).trans (le_add_self)
-    · simp only [eq, decide_false, PMF.pure_apply_of_ne false true (by decide), add_zero]
-      refine le_of_eq (congrArg (fun f => (C.transcript H s keys).map f true) (funext fun z => ?_))
+    · simp only [eq, decide_true, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+      exact (Game.succProbability_le_one _).trans le_add_self
+    · simp only [eq, decide_false, Game.succProbability,
+        PMF.pure_apply_of_ne false true (by decide), ENNReal.toNNReal_zero, add_zero]
+      refine le_of_eq (congrArg (fun f => ((C.transcript H s keys).map f true).toNNReal)
+        (funext fun z => ?_))
       cases h : H.matchingRepresentativeInput keys.publicKey z.2 with
       | none => rfl
       | some y =>

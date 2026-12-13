@@ -12,8 +12,9 @@ public import CslibFrontier.DataStructure.BTree.WordRAM.Loops
 import CslibFrontier.DataStructure.BTree.WordRAM.LeafInsert
 import CslibFrontier.DataStructure.BTree.WordRAM.SplitChild
 import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Proactive Top-Down Non-Full Insertion Loop (`insertLoop`)
@@ -122,14 +123,12 @@ private theorem insertDescendAfterSplit_spec {w base capNodes t u slot c cnt₁ 
       else
         y.mem = x.mem ∧ y.regs rCur = cnt₁ - 1 ∧ y.regs rActive = x.regs rActive) := by
   have hau_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
-  have hna : base + u * (6 * t) + 1 + 1 = nodeAddr base t u := by
-    simp only [nodeAddr, nodeStride]; omega
+  have hna := nodeAddr_eq_add base t u
   have hks : x.mem (nodeAddr base t u + 2 + slot) = keyAt base t x.mem u slot := rfl
   have h2t : nodeAddr base t u + t + t + 1 = nodeAddr base t u + (2 * t + 1) := by omega
   apply WP.exists_execWithin
   refine WP.bounded hbdd ?_
-  wram_exec [insertDescendAfterSplit, overwriteValCode, ho, hbase, hdeg, hstride, hcur, hslot_reg,
-    hchild, hcnt, hkey, hval, hna, hks, h2t]
+  wram_exec * [insertDescendAfterSplit, overwriteValCode, hna, hks, h2t]
   all_goals refine fun hb => ⟨by omega, hb, ?_⟩
   all_goals wram_simp [ho, hbase, hdeg, hstride, hkey, hval, hcnt, Data.set_mem, Data.write_mem]
   · have hb_lo := base_lt_nodeAddr base t u (2 * t + 1 + slot)
@@ -185,8 +184,8 @@ private theorem insertDescendOrLeaf_int_spec
   have hnkc : z.mem (nodeAddr base t c + 1) = numKeys base t mem₀ c := by rw [hmz]; rfl
   apply WP.exists_execWithin
   refine WP.bounded hbz ?_
-  wram_exec [insertDescendOrLeaf, hreg, hzz, hoz, hbaz, hdz, hstz, hslz, hsrcz, hsub2, h4t, hna_c,
-    hlfz, hcidz, hnkc, h2t]
+  wram_exec * [insertDescendOrLeaf, hreg, hzz, hoz, hbaz, hdz, hstz, hslz, hsrcz, hsub2, h4t, hna_c,
+    h2t]
   · wram_call (splitChildCode_spec (capNodes := capNodes) (c := c) ht hu_lt_cnt hc_lt_cnt huc
       hcap_cnt1 hnonfull hslot_le) [hreg] with z₂ ⟨hbz₂, hmem₂, hmod₂, hz₂, ho₂, hb₂, hd₂, hst₂,
         hk₂, hv₂, hact₂, hcur₂, hsl₂, hch₂, -, hcnt₂⟩
@@ -226,8 +225,7 @@ private theorem insertDescendOrLeaf_leaf_spec
   have hau_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
   have hsub2 : nodeAddr base t u + 2 - 1 - 1 = nodeAddr base t u := by omega
   have hlfz : z.mem (nodeAddr base t u) = 1 := hmz ▸ hlf1
-  apply WP.exists_execWithin
-  wram_exec [insertDescendOrLeaf, hreg, hzz, hoz, hsrcz, hsub2, hlfz]
+  wram_exec * [insertDescendOrLeaf, hreg, hzz, hoz, hsrcz, hsub2]
   wram_call (leafInsertCode_spec (capNodes := capNodes) ht hu_cap hnonfull hslot_le) [hreg]
     with y ⟨-, hym, hmod, hby, hdy, hzy, hacty⟩
   case hbdd => wram_bounded <;> fits
@@ -240,7 +238,7 @@ private theorem insertDescendOrLeaf_leaf_spec
 `rTmp1` and `rTmp2` beforehand. -/
 private theorem insertBranch_of_not_hit {w base capNodes t u m slot k T : ℕ} {mem₀ : ℕ → ℕ}
     {x₂ : Data 20} {P : Data 20 → Prop}
-    (ht : 2 ≤ t) (hu_cap : u < capNodes) (hm_le : m ≤ 2 * t - 2) (hslot : slot ≤ m)
+    (ht : 2 ≤ t) (hu_cap : u < capNodes) (hm_le : m ≤ 2 * t - 2) (_ : slot ≤ m)
     (hfit : Fits w (base + arenaWords t capNodes))
     (hb₂ : x₂.Bounded w) (hmem₂ : x₂.mem = mem₀)
     (hk₂ : x₂.regs rKey = k) (hnk₂ : x₂.regs rNumK = m)
@@ -251,15 +249,13 @@ private theorem insertBranch_of_not_hit {w base capNodes t u m slot k T : ℕ} {
       ∃ y, ExecWithin w insertDescendOrLeaf z y T ∧ P y) :
     ∃ y, ExecWithin w insertBranch x₂ y (T + 7) ∧ P y := by
   have hau_le := nodeAddr_add_le_arena (base := base) hu_cap (o := 6 * t) le_rfl
-  have hks : x₂.mem (nodeAddr base t u + 2 + slot) = keyAt base t mem₀ u slot := by
-    rw [hmem₂]; rfl
+  have hks : x₂.mem (nodeAddr base t u + 2 + slot) = keyAt base t mem₀ u slot := congrFun hmem₂ _
   have := hks ▸ hb₂.2 _
-  have : Fits w (nodeAddr base t u + 2 + slot) := hfit.of_le (by omega)
-  apply WP.exists_execWithin
-  wram_exec [insertBranch, hnk₂, hsrc₂, hslot₂, hk₂, hks]
+  have : Fits w (nodeAddr base t u + 2 + slot) := by fits
+  wram_exec * [insertBranch, hks]
   all_goals
-    exact WP.of_spec (hbody _ (by wram_bounded) hmem₂ (fun _ _ _ => by wram_simp))
-      fun _ hP => ⟨by omega, hP⟩
+    wram_call (hbody _ (by wram_bounded) hmem₂ (fun _ _ _ => by wram_simp)) with y hP
+    exact ⟨by omega, hP⟩
 
 /-- The memory effect of inserting `(k, v)` below node `u` of height `l`, allocating the nodes
 `cnt, …, cnt' - 1`: everything `insertLoop_spec` states about the memory, except the bound on
@@ -306,7 +302,7 @@ private theorem InsertEffect.overwrite {l base t capNodes u cnt k v slot : ℕ} 
   have hm := hv.numKeys_le
   have hst : nodeStride t = 6 * t := rfl
   have hout : ∀ a, a ≠ nodeAddr base t u + (2 * t + 1) + slot →
-      memOverwriteVal base t u slot v mem a = mem a := fun _ h => Function.update_of_ne h _ _
+      memOverwriteVal base t u slot v mem a = mem a := fun _ _ => by update_simp [memOverwriteVal]
   exact InsertEffect.of_node hu_cap hcnt (fun a ha => hout a (by omega)) hv' hs'
     (hout _ (by omega)).ge hset'.subset htr'
 
@@ -419,8 +415,7 @@ private theorem insertLoop_spec_aux {l w base capNodes t u cnt k v : ℕ} {x : D
           ∃ y, ExecWithin w insertBranch x₂ y 15 ∧ y.Bounded w ∧
             y.mem = memOverwriteVal base t u slot v x.mem ∧ y.regs rZero = 0 ∧
             y.regs rBase = base ∧ y.regs rDeg = t ∧ y.regs rActive = 0 := by
-        apply WP.exists_execWithin
-        wram_exec [insertBranch, hnk₂, hsrc₂, hslot₂, hk₂, hks, hhit.1]
+        wram_exec * [insertBranch, hhit.1]
         wram_call (overwriteValCode_spec (capNodes := capNodes) ht hu_cap)
           with y ⟨hby, hym, -, hzy, hby_reg, hdy, hacty⟩
         case hbdd => wram_bounded; fits
