@@ -407,9 +407,9 @@ private theorem boolSemiring_ωScottContinuous_mul (a : BoolSemiring) :
 
 noncomputable instance : OmegaContinuousSemiring BoolSemiring where
   zero_le _ := bot_le
-  add_ωScottContinuous := boolSemiring_add_ωScottContinuous
-  mul_ωScottContinuous := boolSemiring_mul_ωScottContinuous
-  ωScottContinuous_mul := boolSemiring_ωScottContinuous_mul
+  add_ωScottContinuous := by exact boolSemiring_add_ωScottContinuous
+  mul_ωScottContinuous := by exact boolSemiring_mul_ωScottContinuous
+  ωScottContinuous_mul := by exact boolSemiring_ωScottContinuous_mul
 
 theorem scalarStar_enat_one : scalarStar (1 : ℕ∞) = ⊤ := by
   refine top_le_iff.mp (ENat.iSup_natCast ▸ iSup_le fun n => ?_)
@@ -1168,8 +1168,7 @@ private theorem IsNormalized.muNil_sq {Q : Type*} [Fintype Q] [DecidableEq Q]
   rw [sq, Matrix.mul_apply, Matrix.zero_apply]
   refine Finset.sum_eq_zero fun k _ => ?_
   by_cases hk : k = i
-  · subst hk
-    rw [h.nil_only_init_final p i (Or.inr h.init_ne_final), MulZeroClass.zero_mul]
+  · rw [hk, h.nil_only_init_final p i (Or.inr h.init_ne_final), MulZeroClass.zero_mul]
   · rw [h.nil_only_init_final k q (Or.inl hk), MulZeroClass.mul_zero]
 
 private theorem IsNormalized.mu_mul_muNil {Q : Type*} [Fintype Q] [DecidableEq Q]
@@ -1223,7 +1222,6 @@ theorem IsNormalized.series_ne_nil {Q : Type*} [Fintype Q] [DecidableEq Q]
     | nil => rfl
     | cons b u ih =>
       rw [Rep.tail, Rep.tail, h.elimEps_mu b, ih]
-      rfl
   rw [series_eq_elimEps, Rep.series, Rep.tail, h.elimEps_mu a, htail]
   have hlam : r.elimEps.lam = r.lam + r.lam ᵥ* r.muNil := by
     dsimp only [elimEps]
