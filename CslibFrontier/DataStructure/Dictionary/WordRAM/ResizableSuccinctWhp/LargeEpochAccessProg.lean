@@ -595,7 +595,7 @@ def fastFeistelReconProg : ℕ × (ℕ × ℕ) → Memory.Prog ℕ
 
 private theorem recon_qLim_facts {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
     bWhp fl.N ≤ w0Whp fl.U ∧ w0Whp fl.U - bWhp fl.N = quotBitsWhp fl.U fl.N ∧
-    w0Whp fl.U - bWhp fl.N < fl.w := by
+    w0Whp fl.U - bWhp fl.N < fl.w ∧ 2 ^ quotBitsWhp fl.U fl.N < fl.U := by
   have hbw_w0 : bWhp fl.N ≤ w0Whp fl.U := (bWhp_le_keyBits hv.N_le_U).trans (le_max_right 1 _)
   have hk_pos : 1 ≤ keyBits fl.U :=
     (by decide : 1 ≤ Nat.clog 2 4).trans (Nat.clog_mono_right 2 (by
@@ -610,13 +610,17 @@ private theorem recon_qLim_facts {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Va
     have := log_ge_mul_ell hv.thresh_le
     unfold bWhp
     omega
-  refine ⟨hbw_w0, hw0_eq ▸ rfl, by omega⟩
+  have hq_pow : 2 ^ quotBitsWhp fl.U fl.N < fl.U := by
+    by_contra hle
+    have hcl : keyBits fl.U ≤ quotBitsWhp fl.U fl.N := Nat.clog_le_of_le_pow (not_lt.mp hle)
+    omega
+  refine ⟨hbw_w0, hw0_eq ▸ rfl, by omega, hq_pow⟩
 
 /-- Read-only `Memory.FramedTriple` for `fastFeistelReconProg` (`cost ≤ 10 + 2 * dTab * (cTab + 2)`,
 `S = ∅`). -/
 theorem fastFeistelReconProg_framedTriple {fl : FastEpochLayout} {w bkt q_val : ℕ}
     {θ_bkt : BktSeed fl.c fl.U fl.N} {s : Memory.State} (hr : FastLayoutReady w fl s)
-    (hq_lt : q_val < 2 ^ quotBitsWhp fl.U fl.N) (hq_U : q_val < fl.U)
+    (hq_lt : q_val < 2 ^ quotBitsWhp fl.U fl.N)
     (hrep : BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U)
       (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt s.mem) :
     Memory.FramedTriple w s (fastFeistelReconProg (fl.pBase, (bkt, q_val)))
@@ -624,7 +628,7 @@ theorem fastFeistelReconProg_framedTriple {fl : FastEpochLayout} {w bkt q_val : 
         r = feistelReconstruct (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) bkt q_val ∧ t = s := by
   have hl := loadHashStaticCtxProg_framedTriple (isFp := 0) hr
   simp only [↓reduceIte] at hl
-  obtain ⟨hbw_w0, hqLim_eq, hqLim_lt⟩ := recon_qLim_facts hr.1
+  obtain ⟨hbw_w0, hqLim_eq, hqLim_lt, hq_pow⟩ := recon_qLim_facts hr.1
   obtain ⟨hw0, _, _, _, _, _, _, _, _, hfr_bkt, _⟩ := hr.1.hash_bounds
   have hw_fl : 0 < fl.w := hr.1.w_eq ▸ hr.1.io_valid.hw
   have hrec : Memory.FramedTriple w s
@@ -634,7 +638,7 @@ theorem fastFeistelReconProg_framedTriple {fl : FastEpochLayout} {w bkt q_val : 
           t = s := by
     rw [hr.1.w_eq]
     exact feistelReconBoundedProg_framedTriple (L := fl.bktHashLayout)
-      hw_fl hw0 hq_U rfl hrep hfr_bkt (bkt := bkt)
+      hw_fl hw0 (hq_lt.trans hq_pow) rfl hrep hfr_bkt (bkt := bkt)
   have hsh : q_val < 1 <<< (w0Whp fl.U - bWhp fl.N) := by
     rw [hqLim_eq, Nat.shiftLeft_eq, one_mul]
     exact hq_lt
@@ -665,7 +669,7 @@ theorem realizesBounded_fastFeistelRecon :
     | (rw [Nat.shiftLeft_eq, one_mul]
        exact Nat.pow_lt_pow_right (by decide) (by omega))
     | omega
-    | (have ⟨hbw_w0, hqLim_eq, hqLim_lt⟩ := recon_qLim_facts hr.1
+    | (have ⟨hbw_w0, hqLim_eq, hqLim_lt, _⟩ := recon_qLim_facts hr.1
        have hq_sh : q_val < 1 <<< (w0Whp fl.U - bWhp fl.N) := by assumption
        rw [Nat.shiftLeft_eq, one_mul, hqLim_eq] at hq_sh
        obtain ⟨_, hw0_le, _, hbw_w, _⟩ := hr.1.hash_bounds
@@ -745,15 +749,14 @@ private theorem stage1RedGenProg_ft {U w w₀ R : ℕ} {α : Fin (2 ^ (w₀ - 1)
       (BitPackedDoubleTabulation.stage1RedGenProg
         (BitPackedDoubleTabulation.mkHashParams 0 w₀ R 0 0 0 0, (base, u.val))) 1 ∅
       fun r t => r = (Cslib.Probability.multiplyShiftReduced U w₀ R α u).val ∧ t = s := by
-  have hs1 : Memory.FramedTriple w s
-      (BitPackedDoubleTabulation.stage1RedGenProg
-        (BitPackedDoubleTabulation.mkHashParams 0 w₀ R 0 0 0 0, (base, u.val))) 1 ∅
-      fun _ t => t = s := by
-    unfold BitPackedDoubleTabulation.stage1RedGenProg
-    exact Memory.FramedTriple.read_bind hb (Memory.FramedTriple.pure (c := 0) rfl)
-  have hrl := framedTriple_iff_realization.mp hs1
-  exact Memory.FramedTriple.of_readOnly hrl.1 hrl.2.2.2
-    (BitPackedDoubleTabulation.clientResult_stage1RedGenProg hw₀ hα u) hrl.2.1
+  unfold BitPackedDoubleTabulation.stage1RedGenProg
+  refine Memory.FramedTriple.read_bind hb (Memory.FramedTriple.pure (c := 0) ⟨?_, rfl⟩)
+  simp only [BitPackedDoubleTabulation.hpMaskM_mk, BitPackedDoubleTabulation.hpMaskHalf_mk,
+    BitPackedDoubleTabulation.hpHalfM_mk, BitPackedDoubleTabulation.hpMaskRem_mk,
+    BitPackedDoubleTabulation.hpMaskTop_mk, BitPackedDoubleTabulation.hpTwoHalfM_mk,
+    BitPackedDoubleTabulation.hpShiftR_mk]
+  exact (congrArg (Cslib.Probability.oddMulModWord w₀ · u.val >>> (w₀ - R)) hα).trans
+    (Cslib.Probability.oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀ α u)
 
 /-- Guarded Stage-1 reduced key `fpReducedKey c U N θ_fp u` from `(pBase, u_val)` (`cost ≤ 5`,
 `S = ∅`, `¬ReadsWidth`). -/
