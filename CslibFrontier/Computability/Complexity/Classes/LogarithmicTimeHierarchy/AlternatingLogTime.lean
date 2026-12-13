@@ -3994,7 +3994,9 @@ private theorem findMax_doubling {k : ℕ} {State : Type} {M : RandomAccessAltMa
   have h01 : DetExRun M w 1 M.initCfg
       (findMaxCfg embed tTarget (.checkOne bFirst) (tapeBits 1 1) 0 (fun _ => none) 0 1) :=
     DetRun.single false M w
-      (by rw [show M.initCfg.state = M.q₀ from rfl, hfm.q₀_eq, hfm.kind_embed]) fun b => by
+      (by
+        rw [show M.initCfg.state = M.q₀ from rfl, hfm.q₀_eq]
+        exact hfm.kind_embed _) fun b => by
       rw [findMax_initCfg_eq hfm, findMax_next_eq hfm,
         show (findMaxCfg embed tTarget .checkZero (fun _ => none) 0
           (fun _ => none) 0 0).indexAddr = 0 from rfl,
