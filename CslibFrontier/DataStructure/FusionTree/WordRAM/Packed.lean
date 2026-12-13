@@ -89,7 +89,7 @@ theorem packedDifference_field {b n q i : ℕ} (s : ℕ → ℕ)
     packedDifference b n s q / 2 ^ ((b + 1) * i) % 2 ^ (b + 1) =
       2 ^ b + s i - q := by
   rw [packedDifference_eq s hq, pow_mul]
-  refine packRadix_field (Nat.two_pow_pos _) _ (fun j hj => ?_) hi
+  refine packRadix_field _ (fun j hj => ?_) hi
   have := hs j hj
   rw [pow_succ]; omega
 

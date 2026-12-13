@@ -39,7 +39,7 @@ open Cslib.Crypto.Protocols.SecretSharing.Shamir.Pedersen
 open scoped NNReal
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 private def key23 : schnorrGroups.PedersenKey :=
   ⟨d23, (3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23⟩
@@ -124,7 +124,7 @@ example : singletonScheme.StatisticalHiding (fun _ => PMF.pure ()) := by
     simp only [CommitmentScheme.hidingGame, CommitmentScheme.hidingForKey, singletonScheme,
       PMF.monad_bind_eq_bind, PMF.pure_bind]
     congr 1 with choice : 1
-    by_cases hvalid : choice.1.1 = [] ∧ choice.1.2 = []
+    by_cases hvalid : choice.msg₀ = [] ∧ choice.msg₁ = []
     · rcases hvalid with ⟨h1, h2⟩
       simp [h1, h2]
     · simp [hvalid]

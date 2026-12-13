@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.UtilityGame.Basic
 public import CslibFrontier.GameTheory.UtilityGame.CompetitiveFacilityLocation
+public import CslibFrontier.GameTheory.UtilityGame.ElasticRouting
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -16,9 +17,9 @@ import Mathlib.Tactic.NormNum
 /-!
 # Checked instances and boundary witnesses for utility games and facility location
 
-Module-isolated client tests exercising `CslibFrontier.GameTheory.UtilityGame.Basic` and
-`CslibFrontier.GameTheory.UtilityGame.CompetitiveFacilityLocation` without unfolding unexposed
-definitions:
+Module-isolated client tests exercising `CslibFrontier.GameTheory.UtilityGame.Basic`,
+`CslibFrontier.GameTheory.UtilityGame.CompetitiveFacilityLocation`, and
+`CslibFrontier.GameTheory.UtilityGame.ElasticRouting` without unfolding unexposed definitions:
 
 1. **Bertrand competition / co-location boundary (`bertrandTieGame`):** two providers open at the
    same shared zero-cost location (`s = fun _ => ()`), driving `secondPrice` and both providers'
@@ -36,6 +37,10 @@ definitions:
    `Monotone` and refuting `PoA ≤ 2` (`V_f(![false, false]) = 1` at a pure Nash equilibrium vs.
    `V_f(![true, true]) = 10 > 2 * 1`), while still satisfying Exercise 19.17(b)'s
    `V_f(o) ≤ 2 * V_f(s) + F` (`10 ≤ 2 * 1 + 9 = 11`).
+5. **Elastic atomic selfish routing (`ElasticRoutingGame.nonMonotoneWitness`, `twoEdgeRouting`):**
+   downstream `module` clients decide `usesEdge` via `instDecidableUsesEdge` and evaluate
+   `setLoad`, `profileLoad`, `socialValue`, `utility`, `toUtilityGame`, `toCostGame`, and
+   `potential` through the public API without `import all`.
 -/
 
 public section
@@ -314,5 +319,231 @@ example :
         ![true, true]⟩
     · rw [hval]; norm_num
     · rw [hval, hval]; norm_num
+
+/-! ### 5. Elastic atomic selfish routing (`ElasticRoutingGame`) module-isolated API -/
+
+/-- Two-player, two-edge elastic routing game where `true` routes on edge `0` and `false` routes on
+edge `1`. -/
+def twoEdgeRouting : ElasticRoutingGame (Fin 2) (fun _ => Bool) (Fin 2) where
+  resources _ b := if b then {0} else {1}
+  delay _ k := (k : ℝ)
+  tolerance _ := 3
+
+/-- Downstream `module` clients can decide `G.usesEdge e x` without `import all` for both
+`ElasticRoutingGame.nonMonotoneWitness` and a multi-edge game. -/
+example :
+    ElasticRoutingGame.nonMonotoneWitness.usesEdge () ⟨0, some ()⟩ ∧
+    ¬ ElasticRoutingGame.nonMonotoneWitness.usesEdge () ⟨0, none⟩ ∧
+    twoEdgeRouting.usesEdge 0 ⟨0, some true⟩ ∧
+    ¬ twoEdgeRouting.usesEdge 1 ⟨0, some true⟩ ∧
+    ¬ twoEdgeRouting.usesEdge 0 ⟨1, none⟩ := by
+  refine ⟨by decide, by decide, by decide, by decide, by decide⟩
+
+/-- Module-isolated evaluation of `setLoad`, `profileLoad`, and `socialValue` on
+`ElasticRoutingGame.nonMonotoneWitness`. -/
+example :
+    ElasticRoutingGame.nonMonotoneWitness.setLoad ∅ () = 0 ∧
+    ElasticRoutingGame.nonMonotoneWitness.setLoad {⟨0, none⟩} () = 0 ∧
+    ElasticRoutingGame.nonMonotoneWitness.setLoad {⟨0, some ()⟩, ⟨1, some ()⟩} () = 2 ∧
+    ElasticRoutingGame.nonMonotoneWitness.profileLoad ![some (), none] () = 1 ∧
+    ElasticRoutingGame.nonMonotoneWitness.profileLoad ![some (), some ()] () = 2 ∧
+    ElasticRoutingGame.nonMonotoneWitness.socialValue ∅ = 0 ∧
+    ElasticRoutingGame.nonMonotoneWitness.socialValue {⟨0, some ()⟩, ⟨1, some ()⟩} = 0 := by
+  let s₁ : Fin 2 → Option Unit := ![some (), none]
+  let s₂ : Fin 2 → Option Unit := ![some (), some ()]
+  have hs1_0 : s₁ 0 = some () := rfl
+  have hs1_1 : s₁ 1 = none := rfl
+  have hs2_0 : s₂ 0 = some () := rfl
+  have hs2_1 : s₂ 1 = some () := rfl
+  have hnot : (⟨0, some ()⟩ : Σ _ : Fin 2, Option Unit) ∉ ({⟨1, some ()⟩} : Finset _) := by
+    decide
+  have hne : (⟨0, some ()⟩ : Σ _ : Fin 2, Option Unit) ≠ ⟨1, some ()⟩ := by decide
+  have hset2 :
+      ElasticRoutingGame.nonMonotoneWitness.setLoad {⟨0, some ()⟩, ⟨1, some ()⟩} () = 2 := by
+    rw [ElasticRoutingGame.nonMonotoneWitness.setLoad_insert hnot,
+      ElasticRoutingGame.setLoad_singleton]
+    simp only [ElasticRoutingGame.usesEdge_some, ElasticRoutingGame.nonMonotoneWitness,
+      Finset.mem_singleton, eq_self, ↓reduceIte]
+  have hload1 : ElasticRoutingGame.nonMonotoneWitness.profileLoad s₁ () = 1 := by
+    rw [ElasticRoutingGame.profileLoad_def, Finset.card_filter, Fin.sum_univ_two]
+    simp only [hs1_0, hs1_1, ElasticRoutingGame.usesEdge_some, ElasticRoutingGame.usesEdge_none,
+      ElasticRoutingGame.nonMonotoneWitness, Finset.mem_singleton, eq_self, ↓reduceIte, add_zero]
+  have hload2 : ElasticRoutingGame.nonMonotoneWitness.profileLoad s₂ () = 2 := by
+    rw [ElasticRoutingGame.profileLoad_def, Finset.card_filter, Fin.sum_univ_two]
+    simp only [hs2_0, hs2_1, ElasticRoutingGame.usesEdge_some,
+      ElasticRoutingGame.nonMonotoneWitness, Finset.mem_singleton, eq_self, ↓reduceIte]
+  refine ⟨ElasticRoutingGame.nonMonotoneWitness.setLoad_empty (), ?_, hset2, hload1, hload2,
+    ElasticRoutingGame.nonMonotoneWitness.socialValue_empty, ?_⟩
+  · rw [ElasticRoutingGame.setLoad_singleton]
+    simp only [ElasticRoutingGame.usesEdge_none, ↓reduceIte]
+  · rw [ElasticRoutingGame.socialValue_def, Fintype.sum_unique,
+      show (default : Unit) = () from rfl, hset2, Finset.sum_pair hne]
+    simp only [Option.elim_some, ElasticRoutingGame.nonMonotoneWitness]
+    norm_num
+
+/-- Module-isolated evaluation of `utility`, `toUtilityGame`, and `toCostGame` on
+`ElasticRoutingGame.nonMonotoneWitness`. -/
+example :
+    ElasticRoutingGame.nonMonotoneWitness.utility 0 ![some (), none] = 1 ∧
+    ElasticRoutingGame.nonMonotoneWitness.utility 1 ![some (), none] = 0 ∧
+    ElasticRoutingGame.nonMonotoneWitness.toUtilityGame.profileValue ![some (), none] = 1 ∧
+    ElasticRoutingGame.nonMonotoneWitness.toCostGame.cost 0 ![some (), none] = -1 ∧
+    ElasticRoutingGame.nonMonotoneWitness.toCostGame.socialCost ![some (), none] = -1 := by
+  let s₁ : Fin 2 → Option Unit := ![some (), none]
+  have hs1_0 : s₁ 0 = some () := rfl
+  have hs1_1 : s₁ 1 = none := rfl
+  have hload1 : ElasticRoutingGame.nonMonotoneWitness.profileLoad s₁ () = 1 := by
+    rw [ElasticRoutingGame.profileLoad_def, Finset.card_filter, Fin.sum_univ_two]
+    simp only [hs1_0, hs1_1, ElasticRoutingGame.usesEdge_some, ElasticRoutingGame.usesEdge_none,
+      ElasticRoutingGame.nonMonotoneWitness, Finset.mem_singleton, eq_self, ↓reduceIte, add_zero]
+  have hres0 : ElasticRoutingGame.nonMonotoneWitness.resources 0 () = {()} := rfl
+  have hu1_0 : ElasticRoutingGame.nonMonotoneWitness.utility 0 s₁ = 1 := by
+    rw [ElasticRoutingGame.nonMonotoneWitness.utility_of_eq_some hs1_0, hres0,
+      Finset.sum_singleton, hload1]
+    norm_num [ElasticRoutingGame.nonMonotoneWitness]
+  have hu1_1 : ElasticRoutingGame.nonMonotoneWitness.utility 1 s₁ = 0 :=
+    ElasticRoutingGame.nonMonotoneWitness.utility_of_eq_none hs1_1
+  have hprof1 : ElasticRoutingGame.nonMonotoneWitness.toUtilityGame.profileValue s₁ = 1 := by
+    rw [ElasticRoutingGame.toUtilityGame_profileValue, ElasticRoutingGame.socialValue_def,
+      sum_profileSet, Fin.sum_univ_two, Fintype.sum_unique,
+      show (default : Unit) = () from rfl, ElasticRoutingGame.setLoad_profileSet, hload1,
+      hs1_0, hs1_1, Option.elim_some, Option.elim_none]
+    norm_num [ElasticRoutingGame.nonMonotoneWitness]
+  refine ⟨hu1_0, hu1_1, hprof1, ?_, ?_⟩
+  · rw [ElasticRoutingGame.toCostGame_cost, hu1_0]
+  · rw [CostGame.socialCost, Fin.sum_univ_two, ElasticRoutingGame.toCostGame_cost,
+      ElasticRoutingGame.toCostGame_cost, hu1_0, hu1_1]
+    norm_num
+
+/-- Module-isolated evaluation of `potential` and `toCostGame.IsPureNash` on
+`ElasticRoutingGame.nonMonotoneWitness`. -/
+example :
+    ElasticRoutingGame.nonMonotoneWitness.potential ![some (), none] = -1 ∧
+    ElasticRoutingGame.nonMonotoneWitness.potential ![some (), some ()] = -1 ∧
+    ElasticRoutingGame.nonMonotoneWitness.toCostGame.IsPureNash ![some (), some ()] := by
+  let s₁ : Fin 2 → Option Unit := ![some (), none]
+  let s₂ : Fin 2 → Option Unit := ![some (), some ()]
+  have hs1_0 : s₁ 0 = some () := rfl
+  have hs1_1 : s₁ 1 = none := rfl
+  have hs2_0 : s₂ 0 = some () := rfl
+  have hs2_1 : s₂ 1 = some () := rfl
+  have hload1 : ElasticRoutingGame.nonMonotoneWitness.profileLoad s₁ () = 1 := by
+    rw [ElasticRoutingGame.profileLoad_def, Finset.card_filter, Fin.sum_univ_two]
+    simp only [hs1_0, hs1_1, ElasticRoutingGame.usesEdge_some, ElasticRoutingGame.usesEdge_none,
+      ElasticRoutingGame.nonMonotoneWitness, Finset.mem_singleton, eq_self, ↓reduceIte, add_zero]
+  have hload2 : ElasticRoutingGame.nonMonotoneWitness.profileLoad s₂ () = 2 := by
+    rw [ElasticRoutingGame.profileLoad_def, Finset.card_filter, Fin.sum_univ_two]
+    simp only [hs2_0, hs2_1, ElasticRoutingGame.usesEdge_some,
+      ElasticRoutingGame.nonMonotoneWitness, Finset.mem_singleton, eq_self, ↓reduceIte]
+  have hres : ∀ i : Fin 2, ElasticRoutingGame.nonMonotoneWitness.resources i () = {()} :=
+    fun _ => rfl
+  have hu2_0 : ElasticRoutingGame.nonMonotoneWitness.utility 0 s₂ = 0 := by
+    rw [ElasticRoutingGame.nonMonotoneWitness.utility_of_eq_some hs2_0, hres 0,
+      Finset.sum_singleton, hload2]
+    norm_num [ElasticRoutingGame.nonMonotoneWitness]
+  have hu2_1 : ElasticRoutingGame.nonMonotoneWitness.utility 1 s₂ = 0 := by
+    rw [ElasticRoutingGame.nonMonotoneWitness.utility_of_eq_some hs2_1, hres 1,
+      Finset.sum_singleton, hload2]
+    norm_num [ElasticRoutingGame.nonMonotoneWitness]
+  have hpot1 : ElasticRoutingGame.nonMonotoneWitness.potential s₁ = -1 := by
+    rw [ElasticRoutingGame.potential_def, Fintype.sum_unique,
+      show (default : Unit) = () from rfl, hload1, Finset.sum_range_one, Fin.sum_univ_two,
+      hs1_0, hs1_1, Option.elim_some, Option.elim_none]
+    norm_num [ElasticRoutingGame.nonMonotoneWitness]
+  have hpot2 : ElasticRoutingGame.nonMonotoneWitness.potential s₂ = -1 := by
+    rw [ElasticRoutingGame.potential_def, Fintype.sum_unique,
+      show (default : Unit) = () from rfl, hload2, show Finset.range 2 = {0, 1} from rfl,
+      Finset.sum_pair (by decide), Fin.sum_univ_two, hs2_0, hs2_1, Option.elim_some,
+      Option.elim_some]
+    norm_num [ElasticRoutingGame.nonMonotoneWitness]
+  refine ⟨hpot1, hpot2, ?_⟩
+  · rw [ElasticRoutingGame.nonMonotoneWitness.toCostGame_eq, isPureNash_toCostGame_iff]
+    intro i a
+    cases a with
+    | none =>
+      simp only [ElasticRoutingGame.toUtilityGame_utility, ElasticRoutingGame.utility_of_eq_none,
+        Function.update_self]
+      rcases eq_or_ne i 0 with rfl | hne
+      · rw [hu2_0]
+      · have hi1 : i = 1 := by omega
+        subst hi1
+        rw [hu2_1]
+    | some u =>
+      rcases u with ⟨⟩
+      have heq : Function.update s₂ i (some ()) = s₂ := by
+        funext k
+        rcases eq_or_ne k i with rfl | hki
+        · rw [Function.update_self]
+          fin_cases k <;> rfl
+        · rw [Function.update_of_ne hki]
+      rw [heq]
+
+/-- Module-isolated evaluation, `profileLoad_update`, `IsValid`, and `IsExactPotential` checks on
+`twoEdgeRouting`. -/
+example :
+    twoEdgeRouting.toUtilityGame.IsValid ∧
+    twoEdgeRouting.profileLoad ![some true, some false] 0 = 1 ∧
+    twoEdgeRouting.profileLoad ![some false, some false] 0 = 0 ∧
+    twoEdgeRouting.utility 0 ![some true, some false] = 2 ∧
+    twoEdgeRouting.toUtilityGame.profileValue ![some true, some false] = 4 ∧
+    twoEdgeRouting.toCostGame.cost 0 ![some true, some false] = -2 ∧
+    twoEdgeRouting.potential ![some true, some false] = -4 ∧
+    twoEdgeRouting.toCostGame.cost 0 ![some false, some false] -
+      twoEdgeRouting.toCostGame.cost 0 ![some true, some false] =
+      twoEdgeRouting.potential ![some false, some false] -
+        twoEdgeRouting.potential ![some true, some false] := by
+  let s : Fin 2 → Option Bool := ![some true, some false]
+  have hs0 : s 0 = some true := rfl
+  have hs1 : s 1 = some false := rfl
+  have h01 : (0 : Fin 2) ≠ 1 := by decide
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  have hvalid : twoEdgeRouting.toUtilityGame.IsValid :=
+    twoEdgeRouting.isValid_toUtilityGame (fun _ a _ b _ hab => Nat.cast_le.mpr hab)
+      (fun _ k _ => by
+        simp only [twoEdgeRouting, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat]
+        linarith)
+  have hload0 : twoEdgeRouting.profileLoad s 0 = 1 := by
+    rw [ElasticRoutingGame.profileLoad_def, Finset.card_filter, Fin.sum_univ_two]
+    simp only [hs0, hs1, ElasticRoutingGame.usesEdge_some, twoEdgeRouting, Bool.false_eq_true,
+      ↓reduceIte, Finset.mem_singleton, eq_self, h01, add_zero]
+  have hload1 : twoEdgeRouting.profileLoad s 1 = 1 := by
+    rw [ElasticRoutingGame.profileLoad_def, Finset.card_filter, Fin.sum_univ_two]
+    simp only [hs0, hs1, ElasticRoutingGame.usesEdge_some, twoEdgeRouting, Bool.false_eq_true,
+      ↓reduceIte, Finset.mem_singleton, eq_self, h10, zero_add]
+  have hupd : Function.update s 0 (some false) = ![some false, some false] := by
+    funext k
+    rcases eq_or_ne k 0 with rfl | hne
+    · rw [Function.update_self]; rfl
+    · rw [Function.update_of_ne hne]
+      have hk1 : k = 1 := by omega
+      subst hk1
+      rfl
+  have hres0 : twoEdgeRouting.resources 0 true = {0} := rfl
+  have hres0' : twoEdgeRouting.resources 0 false = {1} := rfl
+  have hload0' : twoEdgeRouting.profileLoad ![some false, some false] 0 = 0 := by
+    have h := twoEdgeRouting.profileLoad_update s 0 (some false) 0
+    rw [hupd, hload0] at h
+    simp only [hs0, ElasticRoutingGame.usesEdge_some, hres0, hres0', Finset.mem_singleton,
+      eq_self, h01, ↓reduceIte] at h
+    omega
+  have hu0 : twoEdgeRouting.utility 0 s = 2 := by
+    rw [twoEdgeRouting.utility_of_eq_some hs0, hres0, Finset.sum_singleton, hload0]
+    norm_num [twoEdgeRouting]
+  have hprof : twoEdgeRouting.toUtilityGame.profileValue s = 4 := by
+    rw [twoEdgeRouting.toUtilityGame_profileValue, twoEdgeRouting.socialValue_def,
+      sum_profileSet, Fin.sum_univ_two, Fin.sum_univ_two]
+    simp only [ElasticRoutingGame.setLoad_profileSet]
+    rw [hload0, hload1, hs0, hs1, Option.elim_some, Option.elim_some]
+    norm_num [twoEdgeRouting]
+  have hcost0 : twoEdgeRouting.toCostGame.cost 0 s = -2 := by
+    rw [twoEdgeRouting.toCostGame_cost, hu0]
+  have hpot : twoEdgeRouting.potential s = -4 := by
+    rw [twoEdgeRouting.potential_def, Fin.sum_univ_two, hload0, hload1]
+    simp only [Finset.sum_range_one, Fin.sum_univ_two]
+    rw [hs0, hs1, Option.elim_some, Option.elim_some]
+    norm_num [twoEdgeRouting]
+  have hexact := twoEdgeRouting.isExactPotential_potential s 0 (some false)
+  rw [hupd] at hexact
+  exact ⟨hvalid, hload0, hload0', hu0, hprof, hcost0, hpot, hexact⟩
 
 end CslibFrontierTests.GameTheory.UtilityGame

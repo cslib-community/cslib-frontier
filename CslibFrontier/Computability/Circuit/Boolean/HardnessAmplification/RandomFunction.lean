@@ -29,15 +29,13 @@ inputs (`exists_forall_complexity_le_card_agree_lt`).
 The proof is the counting argument the exercise asks for. A fixed `g` agrees with a uniformly
 random `f` on a binomially distributed number of inputs, so by Hoeffding's inequality at most a
 `exp (-2 · 2 ^ n / S ^ 2)` fraction of the functions `f` agree with `g` on at least
-`2 ^ n / 2 + 2 ^ n / S` inputs (`card_filter_add_le_card_agree_le`). At most
+`2 ^ n / 2 + 2 ^ n / S` inputs (`Cslib.BitString.card_filter_add_le_card_agree_le`). At most
 `2 ^ O(S log (n + S))` functions have circuit complexity at most `S`
 (`card_computableFunctions_le_two_pow`), and with `S ≈ 2 ^ (n / 10)` the union bound over them
 leaves a function that none of them approximates.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.card_filter_add_le_card_agree_le`: Hoeffding's inequality for the
-  agreement of a uniformly random function with a fixed one.
 * `Cslib.Circuits.Boolean.exists_forall_complexity_le_card_agree_lt`: Arora and Barak,
   Exercise 16.3.
 
@@ -52,39 +50,6 @@ public section
 namespace Cslib.Circuits.Boolean
 
 open Finset Real
-
-variable {n : ℕ}
-
-/-- **Agreement with a random function concentrates.** For a fixed `g` and `t ≥ 0`, at most an
-`exp (-2 t² / 2 ^ n)` fraction of the functions `f` on `n` bits agree with `g` on at least
-`2 ^ n / 2 + t` inputs. The agreement count is that of the false coordinates of `f xor g`, a
-uniformly random bit string of length `2 ^ n`, so this is Hoeffding's inequality
-(`Cslib.BitString.card_filter_le_card_filter_sub_half_le`). -/
-theorem card_filter_add_le_card_agree_le (g : BooleanFunction n) {t : ℝ} (ht : 0 ≤ t) :
-    (#{f : BooleanFunction n | (2 : ℝ) ^ n / 2 + t ≤ #{x | g x = f x}} : ℝ) ≤
-      2 ^ 2 ^ n * exp (-(2 * t ^ 2 / 2 ^ n)) := by
-  have h := BitString.card_filter_le_card_filter_sub_half_le (ι := BitString n) univ false ht
-  let e : BooleanFunction n ≃ BooleanFunction n :=
-    { toFun := fun f x => f x ^^ g x
-      invFun := fun f x => f x ^^ g x
-      left_inv := fun f => by funext x; simp
-      right_inv := fun f => by funext x; simp }
-  have hagree (f : BooleanFunction n) :
-      #{x | g x = f x} = #{x ∈ (univ : Finset (BitString n)) | e f x = false} := by
-    refine congrArg _ (filter_congr fun x _ => ?_)
-    change g x = f x ↔ (f x ^^ g x) = false
-    cases f x <;> cases g x <;> simp
-  have hcard : #{f : BooleanFunction n | (2 : ℝ) ^ n / 2 + t ≤ #{x | g x = f x}} =
-      #{y : BitString n → Bool |
-        t ≤ (#{x ∈ (univ : Finset (BitString n)) | y x = false} : ℝ) -
-          #(univ : Finset (BitString n)) / 2} := by
-    refine card_equiv e fun f => ?_
-    simp only [mem_filter, mem_univ, true_and, hagree, card_univ, BitString, Fintype.card_fun,
-      Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-    constructor <;> intro h <;> linarith
-  rw [hcard]
-  simpa only [card_univ, BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Nat.cast_pow, Nat.cast_ofNat] using h
 
 /-- The arithmetic of the union bound: for `16 ≤ S`, `9 S ^ 4 < 2 (S - 1) ^ 10`. -/
 private theorem nine_mul_pow_four_lt {S : ℕ} (hS : 16 ≤ S) : 9 * S ^ 4 < 2 * (S - 1) ^ 10 := by
@@ -176,7 +141,9 @@ theorem exists_forall_complexity_le_card_agree_lt {n : ℕ} (hn : 400 ≤ n) :
           (#{f : BooleanFunction n | (2 : ℝ) ^ n / 2 + t ≤ #{x | g x = f x}} : ℝ) := by
           exact_mod_cast hU
       _ ≤ ∑ _g ∈ hfin.toFinset, (2 : ℝ) ^ 2 ^ n * exp (-(2 * t ^ 2 / 2 ^ n)) :=
-          sum_le_sum fun g _ => card_filter_add_le_card_agree_le g ht
+          sum_le_sum fun g _ => by
+            simpa only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+              Nat.cast_pow, Nat.cast_ofNat] using BitString.card_filter_add_le_card_agree_le g ht
       _ = ((computableFunctions n S).ncard : ℝ) * (2 ^ 2 ^ n * exp (-(2 * t ^ 2 / 2 ^ n))) := by
           rw [sum_const, nsmul_eq_mul, Set.ncard_eq_toFinset_card _ hfin]
       _ ≤ (2 : ℝ) ^ L * (2 ^ 2 ^ n * exp (-(2 * t ^ 2 / 2 ^ n))) := by

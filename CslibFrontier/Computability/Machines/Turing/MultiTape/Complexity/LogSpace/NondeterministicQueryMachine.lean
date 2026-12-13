@@ -398,18 +398,18 @@ theorem step_withChoice (choice : Bool) (s : σ) :
 
 /-- The deterministic input scan fetches exactly the abstract query answer. -/
 theorem streamState_passNext (choice : Bool) (s : σ) :
-    MultiTapeTM.streamState ((s, 0, none) : QueryMachine.Simulation.PassState σ)
+    MultiTapeTM.streamState (⟨s, 0, none⟩ : QueryMachine.Simulation.PassState σ)
       (QueryMachine.Simulation.passNext (M.withChoice choice)) input input.length =
-      (s, input.length, M.read input s) :=
+      ⟨s, input.length, M.read input s⟩ :=
   QueryMachine.Simulation.streamState_passNext_length _ _ _
 
 /-- The end of a deterministic pass performs the selected nondeterministic abstract step and
 resets the position counter and fetched answer. -/
 theorem passEnd_streamState (choice : Bool) (s : σ) :
     QueryMachine.Simulation.passEnd (M.withChoice choice)
-      (MultiTapeTM.streamState ((s, 0, none) : QueryMachine.Simulation.PassState σ)
+      (MultiTapeTM.streamState (⟨s, 0, none⟩ : QueryMachine.Simulation.PassState σ)
         (QueryMachine.Simulation.passNext (M.withChoice choice)) input input.length) =
-      (M.step input s choice, 0, none) := by
+      ⟨M.step input s choice, 0, none⟩ := by
   rw [M.streamState_passNext input choice s]
   rfl
 
@@ -479,7 +479,7 @@ This estimate is independent of the number of passes and of all earlier choices.
 theorem length_passState_le {σ : Type} {encS : σ ↪ List Bool}
     {s : σ} {j S c : ℕ} (hstate : (encS s).length ≤ c * S)
     (hlog : Nat.log2 input.length + 1 ≤ S) (hj : j ≤ input.length) (answer : Option Bool) :
-    (QueryMachine.Simulation.encPass encS (s, j, answer)).length ≤ (2 * c + 6) * S := by
+    (QueryMachine.Simulation.encPass encS ⟨s, j, answer⟩).length ≤ (2 * c + 6) * S := by
   have hcounter := (length_encNat_le_log2 hj).trans hlog
   have hpositive : 1 ≤ S := (Nat.le_add_left _ _).trans hlog
   refine (QueryMachine.Simulation.length_encPass_le encS _).trans ?_
@@ -492,7 +492,7 @@ theorem length_scanState_le {σ : Type} {encS : σ ↪ List Bool}
     (hstate : ∀ s, M.Reachable input s → (encS s).length ≤ c * S)
     (hlog : Nat.log2 input.length + 1 ≤ S) (choices : List Bool) {j : ℕ}
     (hj : j ≤ input.length) (answer : Option Bool) :
-    (QueryMachine.Simulation.encPass encS (M.run input choices, j, answer)).length ≤
+    (QueryMachine.Simulation.encPass encS ⟨M.run input choices, j, answer⟩).length ≤
       (2 * c + 6) * S :=
   length_passState_le input (hstate _ ⟨choices, rfl⟩) hlog hj answer
 

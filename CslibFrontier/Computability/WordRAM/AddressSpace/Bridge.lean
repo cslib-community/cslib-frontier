@@ -30,7 +30,7 @@ models:
 3. **Single-address-space resizable bridge**: `Cslib.WordRAM.AddressSpace.liftRCode` maps structured
    `Cslib.WordRAM.Resizable.RCode` programs with unchanged instruction count onto
    `Cslib.WordRAM.AddressSpace.singleResizableSig`.
-   `Cslib.WordRAM.AddressSpace.rDemonicExec_to_codeExecPeak` transports `rand`-free `RDemonicExec`
+   `Cslib.WordRAM.AddressSpace.rDemonicExec_to_codeExecPeak` transports `RDemonicExec`
    derivations (assuming `Data.Bounded w (ofRData w x)`, without requiring `Fits w x.frontier`)
    directly into `CodeExecPeak` at the identical step bound and peak frontier bound while preserving
    `Data.Bounded w`; `Cslib.WordRAM.AddressSpace.codeExecPeak_to_rDemonicExec` translates in reverse
@@ -118,7 +118,8 @@ theorem push?_iff_demonicGrow {t t' : AddressSpace}
   | .load d a => .load d t a
   | .store a s => .store t ht a s
 
-private theorem cond_holds_congr_mem (c : Cond r) (regs : Fin r → ℕ) (mem : ℕ → ℕ) :
+/-- Register-only `Cond.Holds` evaluation is independent of the backing memory function. -/
+theorem cond_holds_congr_mem (c : Cond r) (regs : Fin r → ℕ) (mem : ℕ → ℕ) :
     c.Holds ⟨regs, fun _ => 0⟩ ↔ c.Holds ⟨regs, mem⟩ := by
   cases c <;> rfl
 
@@ -482,6 +483,11 @@ theorem executes_iff_demonicHalts {w v b outVal : ℕ} {p : WordRAM.Program B r}
 @[expose] def ofRData (w : ℕ) (x : Resizable.RData r) : Data Unit r :=
   ⟨x.regs, fun _ => ⟨w, x.frontier, x.mem⟩⟩
 
+/-- Transport `Resizable.RData.Bounded w` across the single-address-space embedding `ofRData`. -/
+theorem ofRData_bounded {w : ℕ} {x : Resizable.RData r} (hx : x.Bounded w) :
+    (ofRData w x).Bounded w :=
+  ⟨hx.regs_fits, fun () => ⟨fun a _ => hx.mem_fits a, fun _ => hx.zero_above⟩⟩
+
 /-- Project `Data Unit r` back to `Cslib.WordRAM.Resizable.RData r`, dropping the address space
 width. -/
 @[expose] def toRData (x : Data Unit r) : Resizable.RData r :=
@@ -508,11 +514,24 @@ width. -/
 theorem size_liftRCode (c : Resizable.RCode B r) : (liftRCode c).size = c.size := by
   induction c <;> simp_all [liftRCode, Cslib.Program.Code.size]
 
+/-- Translating a structured resizable program preserves whether it reads the CPU register width. -/
+@[simp]
+theorem readsWidth_liftRCode (c : Resizable.RCode B r) :
+    (liftRCode c).ReadsWidth ↔ c.ReadsWidth := by
+  induction c with
+  | op o =>
+    cases o <;> simp [liftRCode, liftResizableOp, liftSingleOp, Code.ReadsWidth, Atom.ReadsWidth,
+      Op.ReadsWidth, Resizable.RCode.ReadsWidth, WordRAM.Op.ReadsWidth]
+  | _ => simp_all [liftRCode, Code.ReadsWidth, Atom.ReadsWidth, Op.ReadsWidth,
+      Resizable.RCode.ReadsWidth, or_and_right, exists_or]
+
 private theorem ofRData_setAddressSpace (w : ℕ) (x : Resizable.RData r) (f : ℕ) (m : ℕ → ℕ) :
     (ofRData w x).setAddressSpace () ⟨w, f, m⟩ = ofRData w ⟨x.regs, m, f⟩ :=
   Data.ext rfl (funext fun () => rfl)
 
-private theorem ofRData_toRData {w : ℕ} {x : Data Unit r} (hw : (x.addressSpaces ()).width = w) :
+/-- Embedding `toRData x` back at width `w` recovers `x` whenever its address space has width `w`.
+-/
+theorem ofRData_toRData {w : ℕ} {x : Data Unit r} (hw : (x.addressSpaces ()).width = w) :
     ofRData w (toRData x) = x :=
   Data.ext rfl (funext fun () => AddressSpace.ext hw.symm rfl rfl)
 
@@ -548,6 +567,23 @@ theorem liftResizableOp_eval {w : ℕ} {o : WordRAM.Op B r} {x : Resizable.RData
         ofRData_setAddressSpace w x x.frontier _
     · simp [Op.eval, liftResizableOp, liftSingleOp, Resizable.evalResizable, ofRData,
         AddressSpace.write?, ha]
+
+/-- Specialization of `liftResizableOp_eval` for `w`-bounded embedded states `ofRData w x`. -/
+theorem liftResizableOp_eval_bounded {w : ℕ} {o : WordRAM.Op B r} {x : Resizable.RData r}
+    (hx : (ofRData w x).Bounded w) :
+    (liftResizableOp o).eval w (ofRData w x) =
+      (Resizable.evalResizable w o x).map (ofRData w) :=
+  liftResizableOp_eval (match o with
+    | .load _ _ => fun ha => (hx.2 ()).1 _ ha
+    | .store _ s => fun _ => hx.1 s
+    | .const .. | .copy .. | .alu .. => trivial)
+
+/-- Evaluating `Op.shrink` on `ofRData w x` clears and drops the top word when `1 ≤ x.frontier`. -/
+theorem eval_shrink_ofRData {w : ℕ} {x : Resizable.RData r} (hpos : 1 ≤ x.frontier) :
+    (Op.shrink (σ := singleResizableSig) (B := B) (r := r) () rfl).eval w (ofRData w x) =
+      some (ofRData w ⟨x.regs, clear x.mem (x.frontier - 1) 1, x.frontier - 1⟩) := by
+  simpa [Op.eval, ofRData, AddressSpace.pop?, hpos, clear_succ, clear_zero] using
+    ofRData_setAddressSpace w x (x.frontier - 1) (Function.update x.mem (x.frontier - 1) 0)
 
 private theorem liftResizableOp_eval_eq_some {w : ℕ} {o : WordRAM.Op B r} {x y : Data Unit r}
     (hz : ∀ a, (x.addressSpaces ()).frontier ≤ a → (x.addressSpaces ()).mem a = 0)
@@ -592,13 +628,13 @@ private theorem rDemonicExec_join {w L_peak n₂ : ℕ} {c₂ : Resizable.RCode 
   exact (ih₂ _ hq hby).mono
     (fun _ _ ⟨hz, hzw, hp₂, hbz⟩ => ⟨hz, hzw, Nat.max_le.mpr ⟨hp₁, hp₂⟩, hbz⟩) le_rfl
 
-/-- Transport a `rand`-free `Cslib.WordRAM.Resizable.RDemonicExec` derivation into `CodeExecPeak`
+/-- Transport any `Cslib.WordRAM.Resizable.RDemonicExec` derivation into `CodeExecPeak`
 on `singleResizableSig` with the identical step bound and peak frontier bound, preserving
 `y.Bounded w`. Compose with `CodeExecPeak.program_halts` to obtain `DemonicHaltsPeak`. Requires
 `(ofRData w x).Bounded w`, without assuming `Fits w x.frontier`. -/
 theorem rDemonicExec_to_codeExecPeak {w L_peak n : ℕ} {c : Resizable.RCode B r}
     {x : Resizable.RData r} {post : Resizable.RData r → Prop}
-    (hrf : c.IsRandFree) (hx : (ofRData w x).Bounded w)
+    (hx : (ofRData w x).Bounded w)
     (h : Resizable.RDemonicExec w L_peak c x n post) :
     CodeExecPeak w (liftRCode c) (ofRData w x)
       (fun y peak =>
@@ -607,11 +643,7 @@ theorem rDemonicExec_to_codeExecPeak {w L_peak n : ℕ} {c : Resizable.RCode B r
   induction h with
   | skip hL hp => exact .skip ⟨hp, rfl, hL, hx⟩
   | @op o x y _ hL he hp =>
-    have he' := (liftResizableOp_eval (w := w) (o := o) (x := x)
-      (match o with
-      | .load _ a => fun ha => (hx.2 ()).1 _ ha
-      | .store _ s => fun _ => hx.1 s
-      | .const .. | .copy .. | .alu .. => trivial)).trans (congrArg (Option.map (ofRData w)) he)
+    have he' := (liftResizableOp_eval_bounded hx).trans (congrArg (Option.map (ofRData w)) he)
     exact .op he' ⟨hp, rfl, hL, Op.eval_bounded hx he'⟩
   | @grow dst x _ hL hfit hp =>
     refine .grow hfit fun v t' hpush => ?_
@@ -626,27 +658,22 @@ theorem rDemonicExec_to_codeExecPeak {w L_peak n : ℕ} {c : Resizable.RCode B r
       · simpa [ofRData, Data.set, Data.setAddressSpace, Function.update_of_ne hid] using hx.1 i
     · simpa [Data.set, Data.setAddressSpace] using hbt
   | @shrink x _ hL hpos hp =>
-    have he' : (Op.shrink (σ := singleResizableSig) (B := B) (r := r) () rfl).eval w
-        (ofRData w x) =
-        some (ofRData w ⟨x.regs, clear x.mem (x.frontier - 1) 1, x.frontier - 1⟩) := by
-      simpa [Op.eval, ofRData, AddressSpace.pop?, hpos, clear_succ, clear_zero] using
-        ofRData_setAddressSpace w x (x.frontier - 1) (Function.update x.mem (x.frontier - 1) 0)
+    have he' := eval_shrink_ofRData (B := B) (w := w) hpos
     exact .op he' ⟨hp, rfl, hL, Op.eval_bounded hx he'⟩
-  | rand => exact hrf.elim
   | seq _ _ ih₁ ih₂ =>
-    exact (ih₁ hrf.1 hx).seq (rDemonicExec_join fun y hy hby => ih₂ y hy hrf.2 hby)
+    exact (ih₁ hx).seq (rDemonicExec_join fun y hy hby => ih₂ y hy hby)
   | branch_pos hc _ ih =>
-    exact .branch_pos ((cond_holds_congr_mem ..).mpr hc) (ih hrf.1 hx)
+    exact .branch_pos ((cond_holds_congr_mem ..).mpr hc) (ih hx)
   | branch_neg hc _ ih =>
-    exact .branch_neg (mt (cond_holds_congr_mem ..).mp hc) (ih hrf.2 hx)
+    exact .branch_neg (mt (cond_holds_congr_mem ..).mp hc) (ih hx)
   | loop_exit hL hc hp =>
     exact .loop_exit (mt (cond_holds_congr_mem ..).mp hc) ⟨hp, rfl, hL, hx⟩
   | @loop_iter cond body _ _ _ _ P hc _ _ ihb ihl =>
     refine (CodeExecPeak.loop_iter
       (post := fun y peak => P (toRData y) ∧ (y.addressSpaces ()).width = w ∧ peak () ≤ L_peak ∧
         y.Bounded w)
-      ((cond_holds_congr_mem cond _ _).mpr hc) (ihb hrf hx)
-      (rDemonicExec_join (c₂ := .loop cond body) fun y hy hby => ihl y hy hrf hby)).mono
+      ((cond_holds_congr_mem cond _ _).mpr hc) (ihb hx)
+      (rDemonicExec_join (c₂ := .loop cond body) fun y hy hby => ihl y hy hby)).mono
       (fun _ _ h => h) (by omega)
   | loopUntil_exit hL hc hp =>
     exact .loopUntil_exit ((cond_holds_congr_mem ..).mpr hc) ⟨hp, rfl, hL, hx⟩
@@ -654,11 +681,11 @@ theorem rDemonicExec_to_codeExecPeak {w L_peak n : ℕ} {c : Resizable.RCode B r
     refine (CodeExecPeak.loopUntil_iter
       (post := fun y peak => P (toRData y) ∧ (y.addressSpaces ()).width = w ∧ peak () ≤ L_peak ∧
         y.Bounded w)
-      (mt (cond_holds_congr_mem cond _ _).mp hc) (ihb hrf hx)
-      (rDemonicExec_join (c₂ := .loopUntil cond body) fun y hy hby => ihl y hy hrf hby)).mono
+      (mt (cond_holds_congr_mem cond _ _).mp hc) (ihb hx)
+      (rDemonicExec_join (c₂ := .loopUntil cond body) fun y hy hby => ihl y hy hby)).mono
       (fun _ _ h => h) (by omega)
   | mono _ hT hPQ ih =>
-    exact (ih hrf hx).mono (fun _ _ ⟨hp, hw, hpk, hby⟩ => ⟨hPQ _ hp, hw, hpk, hby⟩) hT
+    exact (ih hx).mono (fun _ _ ⟨hp, hw, hpk, hby⟩ => ⟨hPQ _ hp, hw, hpk, hby⟩) hT
 
 private theorem codeExecPeak_join {w L_peak n₂ : ℕ} {c₂ : Resizable.RCode B r}
     {mid post : Data Unit r → (Unit → ℕ) → Prop}
@@ -789,8 +816,7 @@ private theorem codeExecPeak_to_rDemonicExec_aux {w L_peak n : ℕ} {c₀ : Code
 `Cslib.WordRAM.Resizable.RDemonicExec` with identical step bound and peak frontier bound `L_peak`,
 preserving zeroed cells at or above the final frontier. Requires address space cell width `w`,
 zeroed cells at or above the initial frontier, and the peak bound `hpeak` (which may assume width
-`w` and zeroed cells at or above the post-state frontier), with no `Fits` or
-`Resizable.RCode.IsRandFree` hypothesis. -/
+`w` and zeroed cells at or above the post-state frontier), with no `Fits` hypothesis. -/
 theorem codeExecPeak_to_rDemonicExec {w L_peak n : ℕ} {c : Resizable.RCode B r}
     {x : Data Unit r} {post : Data Unit r → (Unit → ℕ) → Prop}
     (hw : (x.addressSpaces ()).width = w)

@@ -258,7 +258,7 @@ private theorem isOraclePPT_simSomeDistinguisher :
       (ComputableInPolyTime.const 2)
   have hpost : IsOraclePPTOn (encProd (encProd encUnary encBits) encBits) encBool
       (fun p : (ℕ × List Bool) × List Bool =>
-        (pure (decide (p.2 = [false, true])) : WordOracleComp Unit Bool)) := by
+        (pure (decide (p.2 = [false, true])) : FunctionOracleComp Unit Bool)) := by
     have hf : ComputableInPolyTime
         (fun p : (ℕ × List Bool) × List Bool => decide (p.2 = [false, true]))
         (encProd (encProd encUnary encBits) encBits) encBool :=

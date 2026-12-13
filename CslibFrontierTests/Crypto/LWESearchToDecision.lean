@@ -10,6 +10,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRD
+import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRDPolyTime
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Polynomial.SpecificDegree
 import Mathlib.Tactic.ComputeDegree
@@ -236,6 +237,46 @@ theorem searchToDecisionWord_posGapDistinguisher (N width : ℕ) :
     0 (fun _ => posGapDistinguisher) N width
   rwa [posGapDistinguisher_advantage] at h
 
+/-- Nonvacuity witness for `PrimeDecisionLWE`: for fixed dimension `n = 1`, sample count `m = 1`,
+modulus `q = 2`, and zero noise, `posGapDistinguisher` achieves constant advantage `1 / 4`. -/
+theorem not_primeDecisionLWE_const :
+    ¬ PrimeDecisionLWE (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) := by
+  intro hdec
+  have hD : IsPPT encBool (fun _ => posGapDistinguisher) :=
+    (ComputableInPolyTime.decide_or
+      ((ComputableInPolyTime.snd encUnary encBits).decide_eq'
+        (ComputableInPolyTime.const (encMatrix 1 2 2 (Matrix.of ![![0, 0]]))))
+      ((ComputableInPolyTime.snd encUnary encBits).decide_eq'
+        (ComputableInPolyTime.const (encMatrix 1 2 2 (Matrix.of ![![0, 1]]))))).isPPTOn
+  have hneg := hdec (fun _ => posGapDistinguisher) hD
+  have hadv (κ : ℕ) :
+      Game.advantage
+        (distinguishingGame
+          (realEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) κ)
+          posGapDistinguisher)
+        (distinguishingGame
+          (uniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) κ)
+          posGapDistinguisher) = (4⁻¹ : ℝ≥0) := by
+    apply NNReal.coe_injective
+    change (Game.advantage
+      (distinguishingGame
+        (realEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => pure 0) 0)
+        posGapDistinguisher)
+      (distinguishingGame
+        (uniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) 0)
+        posGapDistinguisher) : ℝ) = ((4⁻¹ : ℝ≥0) : ℝ)
+    rw [posGapDistinguisher_advantage]
+    norm_num
+  have heq : (fun κ => Game.advantage
+        (distinguishingGame
+          (realEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) κ)
+          posGapDistinguisher)
+        (distinguishingGame
+          (uniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) κ)
+          posGapDistinguisher)) = fun _ => (4⁻¹ : ℝ≥0) := funext hadv
+  rw [heq] at hneg
+  exact not_negligible_const (by norm_num) hneg
+
 /-- Nonvacuity witness for `PrimeSearchLWE`: for fixed dimension `n = 1` and modulus `q = 2`,
 guessing the constant zero secret vector succeeds with probability `1 / 2`. -/
 theorem not_primeSearchLWE_const :
@@ -305,5 +346,32 @@ example :
    fun _ _ huv => frdMatrix_sub_isUnit irreducible_X_sq_add_X_add_one
       natDegree_X_sq_add_X_add_one huv,
    frdMatrix_zero⟩
+
+/-- Concrete executable FRD evaluation and Fermat+Hensel inversion over `ZMod (2 ^ w)`:
+for `n = 2`, `f = X ^ 2 + X + 1`, `w = 4` (tag `[false, true]`, yielding the non-diagonal
+companion matrix `[[0, 1], [1, 1]]` whose inverse over `ZMod 16` is `[[15, 1], [1, 0]]`), and
+for `n = 3`, `f = X ^ 3 + X + 1`, `w = 3` (tag `[true, false, true]` over `ZMod 8`):
+`H * frdInvWord H = 1` as exact binary matrix words, and `w = 0` yields the empty word. -/
+private def frd2H : List Bool :=
+  frdMatrixWord 2 4 [true, true] [false, true]
+
+private def frd2Id : List Bool :=
+  Cslib.Matrix.buildBinary 2 2 4 fun i j => if i == j then 1 else 0
+
+private def frd3H : List Bool :=
+  frdMatrixWord 3 3 [true, true, false] [true, false, true]
+
+private def frd3Id : List Bool :=
+  Cslib.Matrix.buildBinary 3 3 3 fun i j => if i == j then 1 else 0
+
+example :
+    frd2H ≠ frd2Id ∧
+    frd2H.length = 2 * 2 * 4 ∧
+    Cslib.Matrix.mulBinary 2 2 2 4 frd2H (frdInvWord 2 4 frd2H) = frd2Id ∧
+    Cslib.Matrix.mulBinary 2 2 2 4 (frdInvWord 2 4 frd2H) frd2H = frd2Id ∧
+    frd3H ≠ frd3Id ∧
+    Cslib.Matrix.mulBinary 3 3 3 3 frd3H (frdInvWord 3 3 frd3H) = frd3Id ∧
+    frdInvWord 2 0 [] = [] := by
+  decide
 
 end CslibFrontierTests.Crypto.Merged.LWETrapdoorFRD

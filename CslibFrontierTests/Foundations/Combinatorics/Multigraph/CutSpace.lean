@@ -92,18 +92,41 @@ private def k4 : {p : Fin 4 × Fin 4 // p.1 < p.2} → Sym2 (Fin 4) := fun p => 
 
 /-- The balanced sets of `K₄` are its pairs, and four edges leave each pair, so `e(K₄) ≥ 4`. -/
 private theorem four_le_minBalancedCut_k4 : 4 ≤ Multigraph.minBalancedCut k4 :=
-  (Multigraph.le_minBalancedCut_iff k4 (by decide)).2 (by decide)
+  (Multigraph.le_minBalancedCut_iff k4).2 fun S hne h1 h2 =>
+    Nat.cast_le.2 (by
+      revert S hne h1 h2
+      decide)
 
 /-- Three edges leave a single vertex, fewer than `e(K₄)`, so the dichotomy applies. -/
 example : 3 * #({0} : Finset (Fin 4)) < Fintype.card (Fin 4) :=
   Multigraph.three_mul_card_lt_of_card_edgeCut_lt
-    (lt_of_lt_of_le (by decide) four_le_minBalancedCut_k4) (by decide)
+    (lt_of_lt_of_le (Nat.cast_lt.2 (by decide)) four_le_minBalancedCut_k4) (by decide)
 
 /-- The two-thirds hypothesis is needed: three edges leave a set of three vertices, fewer than
 `e(K₄)`, yet that set has more than a third of the vertices. -/
-example : #(Multigraph.edgeCut k4 {0, 1, 2}) < Multigraph.minBalancedCut k4 ∧
+example : (#(Multigraph.edgeCut k4 {0, 1, 2}) : ℕ∞) < Multigraph.minBalancedCut k4 ∧
     ¬ 3 * #({0, 1, 2} : Finset (Fin 4)) < Fintype.card (Fin 4) :=
-  ⟨lt_of_lt_of_le (by decide) four_le_minBalancedCut_k4, by decide⟩
+  ⟨lt_of_lt_of_le (Nat.cast_lt.2 (by decide)) four_le_minBalancedCut_k4, by decide⟩
+
+/-! ### Degenerate `minBalancedCut` boundaries (`|V| ≤ 1` vs. disconnected `|V| = 2`) -/
+
+/-- On `Fin 0` and `Fin 1`, no nonempty balanced vertex subset exists, so `minBalancedCut = ⊤`,
+distinct from the edgeless 2-vertex multigraph where `minBalancedCut = 0`. -/
+example :
+    Multigraph.minBalancedCut (fun e : Empty => (e.elim : Sym2 (Fin 0))) = ⊤ ∧
+    Multigraph.minBalancedCut (fun _ : Unit => s((0 : Fin 1), 0)) = ⊤ ∧
+    Multigraph.minBalancedCut (fun e : Empty => (e.elim : Sym2 (Fin 2))) = 0 ∧
+    (42 : ℕ∞) ≤ Multigraph.minBalancedCut (fun _ : Unit => s((0 : Fin 1), 0)) := by
+  refine ⟨(Multigraph.minBalancedCut_eq_top_iff _).2 (by decide),
+    (Multigraph.minBalancedCut_eq_top_iff _).2 (by decide), ?_, ?_⟩
+  · refine le_antisymm ?_ bot_le
+    exact (Multigraph.minBalancedCut_le_card_edgeCut _ (S := {0}) (by decide) (by decide)
+      (by decide)).trans_eq (by simp [Finset.eq_empty_of_isEmpty])
+  · refine (Multigraph.le_minBalancedCut_iff _).2 fun S hSne h1 h2 => ?_
+    have hcard : #S ≤ 1 := (Finset.card_le_univ S).trans_eq (Fintype.card_fin 1)
+    have hpos : 0 < #S := hSne.card_pos
+    rw [Fintype.card_fin] at h2
+    omega
 
 end CslibFrontierTests.Foundations.Multigraph.CutSpace
 
@@ -147,7 +170,7 @@ example :
     intro S hne hne_univ
     revert S hne hne_univ
     decide
-  refine ⟨hbr, ?_, two_pow_cycleRank_mul_card_cycleSpace hbr.connected Finset.univ⟩
+  refine ⟨hbr, ?_, two_pow_cycleRank_mul_card_cycleSpace Finset.univ⟩
   have hcomp : ∀ v : Fin 2, compOf ends Finset.univ v = {v} := fun v => by
     ext w
     simp only [mem_compOf, Finset.mem_singleton]
@@ -160,7 +183,7 @@ example :
   have h1 : numComponents ends Finset.univ = 2 := by
     rw [numComponents, components, show compOf ends Finset.univ = fun v => {v} from funext hcomp]
     decide
-  simp [cycleRank, h1]
+  simp [cycleRank, numComponents_empty hbr.connected, h1]
 
 /-- Boundary witness for `compOf_insert_eq_of_not_mem_compOf`: works without `e ∉ F` or `a ≠ b`,
 including inserting a self-loop `s(0, 0)` or an edge already in `F`. -/
@@ -235,7 +258,59 @@ example :
     rw [Finset.inter_univ]
     exact (Finset.card_le_card hsub).trans (by simp)
   exact ⟨hW, lt_three_mul_cycleRank_of_bridgeless hbr hW hshat,
-    two_pow_cycleRank_mul_card_cycleSpace hbr.connected Finset.univ⟩
+    two_pow_cycleRank_mul_card_cycleSpace Finset.univ⟩
+
+/-- Disconnected and empty-vertex `cycleRank` boundary witnesses: `V = Empty` has `cycleRank = 0`,
+and `Fin 3` with two parallel edges `s(0, 1)` (`numComponents ends ∅ = 2`) has
+`cycleRank ends {0} = 1` and `2 ^ 1 * #(cycleSpace ends {0}) = #(cycleSpace ends ∅)`. -/
+example :
+    let ends0 : Empty → Sym2 Empty := Empty.elim
+    let ends : Fin 2 → Sym2 (Fin 3) := fun _ => s(0, 1)
+    cycleRank ends0 ∅ = 0 ∧
+    cycleRank ends {0} = 1 ∧
+    2 ^ cycleRank ends {0} * (cycleSpace ends {0}).card = (cycleSpace ends ∅).card := by
+  intro ends0 ends
+  have hcomp_eq : ∀ F : Finset (Fin 2), (1 : Fin 2) ∉ F →
+      numComponents ends F = 2 := fun F hF => by
+    have hno2 : ∀ w : Fin 3, ¬ (graphWithout ends F).Adj 2 w := by
+      rintro w ⟨_, _, -, h⟩
+      fin_cases w <;> exact absurd h (by decide)
+    have h2 : compOf ends F 2 = {2} := by
+      ext w
+      simp only [mem_compOf, Finset.mem_singleton]
+      exact ⟨fun ⟨p⟩ => by cases p with | nil => rfl | cons hadj _ => exact absurd hadj (hno2 _),
+        fun h => h ▸ SimpleGraph.Reachable.refl _⟩
+    have hadj01 : (graphWithout ends F).Adj 0 1 := ⟨by decide, 1, hF, rfl⟩
+    have h01 : compOf ends F 0 = {0, 1} := by
+      ext w
+      simp only [mem_compOf, Finset.mem_insert, Finset.mem_singleton]
+      refine ⟨fun h => ?_, fun h => ?_⟩
+      · by_contra hw
+        have hw2 : w = 2 := by fin_cases w <;> simp_all
+        obtain ⟨p⟩ := (hw2 ▸ h).symm
+        cases p with | cons hadj _ => exact hno2 _ hadj
+      · rcases h with rfl | rfl
+        exacts [SimpleGraph.Reachable.refl _, hadj01.reachable]
+    have h1 : compOf ends F 1 = {0, 1} :=
+      (compOf_eq_of_mem (mem_compOf.2 hadj01.reachable)).trans h01
+    have hcomp : compOf ends F = fun v : Fin 3 => if v = 2 then {2} else {0, 1} := by
+      funext v; fin_cases v <;> simp [h01, h1, h2]
+    rw [numComponents, components, hcomp]
+    decide
+  refine ⟨by simp [cycleRank, numComponents, components], ?_,
+    two_pow_cycleRank_mul_card_cycleSpace {0}⟩
+  simp [cycleRank, hcomp_eq ∅ (by decide), hcomp_eq {0} (by decide)]
+
+/-- Infinite edge set witness: `numComponents_le_card_add_one` holds on `E = ℕ` without
+`[Finite E]`. -/
+example :
+    let ends : ℕ → Sym2 Bool := fun _ => s(false, true)
+    numComponents ends ({0, 1} : Finset ℕ) ≤ ({0, 1} : Finset ℕ).card + 1 := by
+  refine numComponents_le_card_add_one (V := Bool) (E := ℕ) ?_ {0, 1}
+  refine (SimpleGraph.connected_iff_exists_forall_reachable _).2 ⟨false, fun v => ?_⟩
+  cases v
+  · exact SimpleGraph.Reachable.refl false
+  · exact SimpleGraph.Adj.reachable (toSimpleGraph_adj.2 ⟨Bool.false_ne_true, 0, rfl⟩)
 
 end CslibFrontierTests.Foundations.Combinatorics.Multigraph.BridgeCycleRank
 

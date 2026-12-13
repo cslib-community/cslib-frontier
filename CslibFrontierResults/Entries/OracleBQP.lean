@@ -20,9 +20,9 @@ register_result "bbbv-oracle-np-not-in-bqp" where
   topic := "quantum complexity"
   sources := [
     { paper := BBBV1997,
-      theorem := "Theorem 3.3, Corollary 3.4, and oracle separation NP^A ⊄ BQP^A",
-      locator := "SIAM Journal on Computing 26(5), pp. 1510–1523 (1997), \
-        DOI 10.1137/S0097539796300933" }
+      theorem := "Section 3.1, Theorem 3.3, Corollary 3.4, and oracle separation NP^A ⊄ BQP^A \
+        (cf. Theorem 3.5)",
+      locator := "arXiv:quant-ph/9701001v1 (1 Jan 1997, SHA-256 7ade70e3), §3.1 pp. 7–9" }
   ]
   theorems := [
     Cslib.Complexity.exists_NPWithOracle_not_subset_BQPWithOracle,
@@ -32,8 +32,14 @@ register_result "bbbv-oracle-np-not-in-bqp" where
   corollaries := [
     Cslib.Quantum.sum_sq_languageAcceptProb_plant_sub_le
   ]
-  review := .recorded
-  reviewNote := "Not yet checked against the primary source by a non-author."
+  review := .agentReviewed
+  reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
+    (not human review) against the open-access preprint arXiv:quant-ph/9701001v1 \
+    (https://arxiv.org/pdf/quant-ph/9701001.pdf, 1 Jan 1997 / ms. 12 Dec 1996, 18 pp., SHA-256 \
+    7ade70e3, §3.1 Theorem 3.1 p. 7, Definition 3.2 p. 7, Theorem 3.3 pp. 7–8, Corollary 3.4 \
+    p. 8, Theorem 3.5 pp. 8–9). Checked all three primary theorems, \
+    sum_sq_languageAcceptProb_plant_sub_le, and BQPWithOracle; published SIAM J. Comput. \
+    26(5):1510–1523 (1997) pagination was not inspected."
   scope := "Unconditional on bit strings (encBits) in the uniform polynomial-time oracle \
     quantum circuit model (UniformOracleCircuitFamily with 10* query framing). Proves the \
     L² hybrid acceptance-probability bound ∑_y (p_y - p_∅)² ≤ 4 T² \

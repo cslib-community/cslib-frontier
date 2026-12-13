@@ -112,4 +112,15 @@ example : 1 - (2 ^ 1 : ℝ≥0∞)⁻¹ ≤
       {S | Maximal (⊤ : SimpleGraph (Fin 3)).IsIndepSet (S : Set (Fin 3))} :=
   one_sub_le_toOuterMeasure_maximal_lubyMIS (⊤ : SimpleGraph (Fin 3)) (m := 2) (by decide) 1
 
+/-- Non-vacuous high-probability failure bound on a nonempty graph (`Fin 3`), where the RHS is
+the finite bound `3⁻¹ < ⊤`. -/
+example :
+    (ProbComp.eval
+        (lubyMIS (⊤ : SimpleGraph (Fin 3))
+          ((1 + 2) * Nat.clog 2 (Fintype.card (Fin 3)) + 1))).toOuterMeasure
+      {S | ¬ Maximal (⊤ : SimpleGraph (Fin 3)).IsIndepSet (S : Set (Fin 3))} ≤
+        ((Fintype.card (Fin 3) : ℝ≥0∞) ^ 1)⁻¹ ∧
+      ((Fintype.card (Fin 3) : ℝ≥0∞) ^ 1)⁻¹ = (3 : ℝ≥0∞)⁻¹ :=
+  ⟨toOuterMeasure_not_maximal_lubyMIS_le_inv_pow (⊤ : SimpleGraph (Fin 3)) 1, by simp⟩
+
 end CslibFrontierTests.Algorithms.Lean.LubyMIS
