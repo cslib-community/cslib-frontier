@@ -13,7 +13,8 @@ public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Interactive.Security.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
@@ -55,14 +56,8 @@ uniform strict-PPT word reduction `reduceSearchToDecisionWord` using approximate
 
 ## Main definitions
 
-* `Cslib.Crypto.PrimeLWE.PrimeDecisionLWE`: asymptotic prime-modulus decision-LWE computational
-  indistinguishability notion (`ComputationallyIndistinguishable` on encoded real vs. uniform
-  ensembles).
-* `Cslib.Crypto.PrimeLWE.PrimeSearchLWE`: uniform-secret negligible-success search-LWE assumption,
-  novel to this library relative to `[Regev2009]` Section 2 (`LWE_{p,χ}`, p. 15).
-* `Cslib.Crypto.PrimeLWE.decodeZModRows`, `Cslib.Crypto.PrimeLWE.encodeNatRows`,
-  `Cslib.Crypto.PrimeLWE.unflattenRows`, `Cslib.Crypto.PrimeLWE.shiftRerandomizeRows`,
-  `Cslib.Crypto.PrimeLWE.argmaxGuess`: computable residue-matrix codecs and argmax selection.
+* `Cslib.Crypto.PrimeLWE.unflattenRows`, `Cslib.Crypto.PrimeLWE.shiftRerandomizeRows`,
+  `Cslib.Crypto.PrimeLWE.argmaxGuess`: computable residue-matrix transforms and argmax selection.
 * `Cslib.Crypto.PrimeLWE.reduceSearchToDecisionWord`: computable search-to-decision reduction
   using `ProbComp.sampleModNat`.
 
@@ -109,61 +104,7 @@ namespace Cslib.Crypto.PrimeLWE
 open Probability Turing.MultiTapeTM Filter
 open scoped ENNReal NNReal
 
-/-! ### Asymptotic prime-modulus LWE definitions -/
-
-/-- Asymptotic prime-modulus decision LWE ([Regev2009], Section 2, p. 15; Section 4, Lemma 4.1,
-p. 30): the encoded real and uniform matrix ensembles are computationally indistinguishable against
-uniform strict PPT distinguishers. -/
-@[expose]
-def PrimeDecisionLWE (n m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
-    (noise : (κ : ℕ) → PMF (ZMod (q κ))) : Prop :=
-  ComputationallyIndistinguishable (realEnsemble n m q noise) (uniformEnsemble n m q)
-
-/-- Asymptotic prime-modulus search LWE at sample schedule `m`, novel to this library relative to
-`[Regev2009]` Section 2 (`A_{s,χ}` and `LWE_{p,χ}`, p. 15, May 2, 2009 author PDF).
-
-Deviations from Regev's definition:
-1. Draws the secret `s` uniformly at random from `Fin (n κ) → ZMod (q κ)` instead of quantifying
-   over every `s ∈ ℤ_p^n`;
-2. Requires every solver's success probability to be `Negligible` rather than ruling out algorithms
-   succeeding with probability exponentially close to `1`;
-3. Fixes prime modulus `q κ` (`Fact (Nat.Prime (q κ))`), sample count `m κ` (so a single-schedule
-   instance only constrains solvers receiving `m κ` samples, whereas Regev's solver draws
-   polynomially many samples as needed), arbitrary noise law `noise κ`, and uniform classical
-   strict PPT solvers (`IsPPT encBits`).
-
-Relation and plausibility: at a single schedule `m`, `PrimeSearchLWE n m q noise` only rules out
-uniform strict PPT solvers using `m κ` samples (with negligible success on a uniform secret), and is
-meaningful only when `m κ`, `n κ`, `q κ`, and `noise κ` make secret recovery nondegenerate (for
-example, `m κ = 0` holds whenever `n κ` grows even for zero noise, since without samples a uniform
-secret is guessed with probability `q κ ^ (-n κ)` while zero-noise `LWE_{p,χ}` is broken by
-Gaussian elimination). Quantified over all unary polynomial-time sample schedules `M` (as assumed by
-`primeDecisionLWE_of_primeSearchLWE`), the family is stronger than Regev's uniform-PPT §2 definition
-for well-posed parameter and noise regimes: it rules out every uniform strict PPT solver using
-polynomially many samples with non-negligible success, while random self-reducibility over `s` and
-success amplification for the converse are standard in lattice cryptography and not proved in this
-library; it is plausible for standard nondegenerate prime-modulus LWE regimes (such as discrete
-Gaussian noise with prime `2 ≤ q ≤ poly(n)` `[Regev2009]`). -/
-@[expose]
-def PrimeSearchLWE (n m q : ℕ → ℕ) [∀ κ, Fact (Nat.Prime (q κ))]
-    (noise : (κ : ℕ) → PMF (ZMod (q κ))) : Prop :=
-  ∀ adversary : ℕ → List Bool → ProbComp (List Bool),
-    IsPPT encBits adversary →
-      Negligible fun κ =>
-        Game.succProbability (searchGame (n κ) (m κ) (q κ) (noise κ) (adversary κ))
-
-/-! ### Computable residue-matrix codecs, trial transforms, and argmax -/
-
-/-- Decode a framed binary matrix word into rows of residues reduced modulo `q`. -/
-@[expose]
-def decodeZModRows (q : ℕ) (word : List Bool) : List (List ℕ) :=
-  (frames word).map fun r => (frames r).map fun w => (decodeIntBin w % (q : ℤ)).toNat
-
-/-- Encode rows of canonical residue naturals using the same binary-integer framing as
-`encMatrix`. -/
-@[expose]
-def encodeNatRows (rows : List (List ℕ)) : List Bool :=
-  encList (encList encIntBin) (rows.map fun row => row.map Int.ofNat)
+/-! ### Computable residue-matrix trial transforms and argmax -/
 
 /-- Group a flat list of residues into `m` rows of length `cols`. -/
 @[expose]
@@ -239,21 +180,6 @@ noncomputable def reduceSearchToDecisionWord (κ n m q N width : ℕ)
   reduceSearchToDecisionRows κ n m q N width adversary (decodeZModRows q word)
 
 /-! ### Polynomial-time certificates -/
-
-@[local fun_prop]
-private theorem poly_decodeZModRows :
-    ComputableInPolyTime (fun p : ℕ × List Bool => decodeZModRows p.fst p.snd)
-      (encProd encUnary encBits) (encList (encList encNat)) := by
-  realize_ppt [decodeZModRows]
-
-@[local fun_prop]
-private theorem poly_encodeNatRows :
-    ComputableInPolyTime encodeNatRows (encList (encList encNat)) encBits :=
-  (by
-    have _ : ComputableInPolyTime Int.ofNat encNat encIntBin := ComputableInPolyTime.intBin_natCast
-    realize_ppt : ComputableInPolyTime
-      (fun rows : List (List ℕ) => rows.map (List.map Int.ofNat))
-      (encList (encList encNat)) (encList (encList encIntBin))).encoding_comp
 
 private theorem foldl_argmax_le (counts : List ℕ) (cU q : ℕ) :
     ∀ (l : List ℕ) (init : ℕ), init ≤ q → (∀ g ∈ l, g ≤ q) →
@@ -1103,7 +1029,10 @@ private theorem searchGame_exact_false_le {n m q : ℕ} [Fact (Nat.Prime q)]
     · by_cases hg : g = s j <;> simpa [p, estimatorLaw, hg] using hnot (some (j, g))
   have hE (o : Option (Fin n × ZMod q)) :
       (μ.toOuterMeasure (E o)).toReal ≤ 2 * Real.exp (-(N * |pR - pU| ^ 2) / 8) := by
-    have h := Probability.PMF.iid_bool_count_far_le (N := N) (estimatorLaw noise D s o)
+    rcases Nat.eq_zero_or_pos N with rfl | hN
+    · simp only [Nat.cast_zero, zero_mul, neg_zero, zero_div, Real.exp_zero, mul_one]
+      linarith [PMF.toOuterMeasure_toReal_le_one μ (E o)]
+    have h := Probability.PMF.iid_bool_count_far_le (N := N) hN (estimatorLaw noise D s o)
       (ε := N * |pR - pU| / 4) (by positivity)
     change ((PMF.pi fun _ : Fin N => estimatorLaw noise D s o).toOuterMeasure
       {x | N * |pR - pU| / 4 ≤ |(trueCount x : ℝ) - N * p o|}).toReal ≤ _ at h
@@ -1112,9 +1041,8 @@ private theorem searchGame_exact_false_le {n m q : ℕ} [Fact (Nat.Prime q)]
       PMF.toOuterMeasure_map_apply] at h
     refine h.trans_eq ?_
     congr 2
-    rcases eq_or_ne (N : ℝ) 0 with hN | hN
-    · simp [hN]
-    · field_simp; ring
+    have hN0 : (N : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hN.ne'
+    field_simp; ring
   calc (μ.toOuterMeasure _).toReal
       ≤ (μ.toOuterMeasure (⋃ o ∈ Finset.univ, E o)).toReal := PMF.toOuterMeasure_toReal_mono μ hpre
     _ ≤ ∑ o, (μ.toOuterMeasure (E o)).toReal :=

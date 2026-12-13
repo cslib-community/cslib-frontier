@@ -7,20 +7,14 @@ Authors: Abdulrahman Diaa, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicali
-import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicali.Asymptotics
 import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicaliFamily
 import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicaliRecursiveFamily
 import CslibFrontier.Crypto.Protocols.PIR.Computational.LWEFamily
-import CslibFrontier.Crypto.Protocols.PIR.Computational.Paillier
 import CslibFrontier.Crypto.Protocols.PIR.Computational.PaillierFamily
-import CslibFrontier.Crypto.Protocols.PIR.Computational.Partitioned
 import CslibFrontier.Crypto.Protocols.PIR.Computational.PartitionedSecurity
 import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Concrete
-import CslibFrontier.Crypto.Protocols.PIR.SingleServer
 import CslibFrontier.Init
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PPT
@@ -181,28 +175,27 @@ example :
     isEfficient_gmMatrixFamily (GoldwasserMicali.isPPTOn_blumKeyGen hgen) hs⟩
 
 /-- Non-vacuity of adaptive chosen-index privacy over the growing index types
-`Fin (recursiveSide m a n ^ (2 * m))`: a uniform strict-PPT adversary choosing the first and the
-last index, which are distinct for every `n ≥ 1`. -/
+`Fin (recursiveSide m a n ^ (2 * m))`: a uniform strict-PPT adversary choosing `some` of the first
+and the last index (never abstaining and distinct for every `n ≥ 1`). -/
 example (m a : ℕ) (hm : 1 ≤ m) :
     ∃ A : ChosenIndexAdversaryFamily (fun n => Fin (recursiveSide m a n ^ (2 * m))),
       A.IsPPT (fun n => encFinNat (recursiveSide m a n ^ (2 * m))) ∧
       ∀ n, 1 ≤ n → ∀ c ∈ (ProbComp.eval (A.choose n)).support,
-        let ((i₀, i₁), _) := c
-        i₀ ≠ i₁ := by
+        ∃ i₀ i₁ st, c = some ((i₀, i₁), st) ∧ i₀ ≠ i₁ := by
   have hpos : ∀ n, 0 < recursiveSide m a n ^ (2 * m) := fun n =>
     Nat.pow_pos (Nat.pow_pos (Nat.succ_pos n))
-  refine ⟨{ choose := fun n => pure ((⟨0, hpos n⟩,
-              ⟨recursiveSide m a n ^ (2 * m) - 1, Nat.sub_lt (hpos n) Nat.one_pos⟩), [])
+  refine ⟨{ choose := fun n => pure (some ((⟨0, hpos n⟩,
+              ⟨recursiveSide m a n ^ (2 * m) - 1, Nat.sub_lt (hpos n) Nat.one_pos⟩), []))
             guess := fun _ _ q => pure (q.headD false) }, ⟨?_, ?_⟩, ?_⟩
   · unfold Encryption.encChoiceOut
-    have hpure : ∀ n, ((fun ((i₀, i₁), st) =>
+    have hpure : ∀ n, ((Option.map fun ((i₀, i₁), st) =>
           ((encFinNat (recursiveSide m a n ^ (2 * m)) i₀,
             encFinNat (recursiveSide m a n ^ (2 * m)) i₁), st)) <$>
-        (pure ((⟨0, hpos n⟩, ⟨recursiveSide m a n ^ (2 * m) - 1,
-          Nat.sub_lt (hpos n) Nat.one_pos⟩), []) :
-          ProbComp ((Fin (recursiveSide m a n ^ (2 * m)) ×
-            Fin (recursiveSide m a n ^ (2 * m))) × List Bool))) =
-        pure ((encNat 0, encNat (recursiveSide m a n ^ (2 * m) - 1)), []) := fun _ => rfl
+        (pure (some ((⟨0, hpos n⟩, ⟨recursiveSide m a n ^ (2 * m) - 1,
+          Nat.sub_lt (hpos n) Nat.one_pos⟩), [])) :
+          ProbComp (Option ((Fin (recursiveSide m a n ^ (2 * m)) ×
+            Fin (recursiveSide m a n ^ (2 * m))) × List Bool)))) =
+        pure (some ((encNat 0, encNat (recursiveSide m a n ^ (2 * m) - 1)), [])) := fun _ => rfl
     simp only [hpure]
     have _ := computableInPolyTime_recursiveSide m a
     realize_ppt
@@ -211,6 +204,7 @@ example (m a : ℕ) (hm : 1 ≤ m) :
   · intro n hn c hc
     simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hc
     subst hc
+    refine ⟨_, _, _, rfl, ?_⟩
     simp only [ne_eq, Fin.mk.injEq]
     have h2 : 2 ≤ recursiveSide m a n := by
       unfold recursiveSide

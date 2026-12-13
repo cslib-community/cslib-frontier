@@ -35,10 +35,12 @@ polynomial.
 
 ## Main results
 
-* `MvPolynomial.homogeneousComponent_mul_eq_zero`, `MvPolynomial.homogeneousComponent_mul`: the
-  product `r * q` starts where `q` does, with the constant coefficient of `r` as a factor.
-* `MvPolynomial.homogeneousComponent_pderiv`, `MvPolynomial.homogeneousComponent_iteratedPDeriv`:
-  homogeneous components of partial derivatives.
+* `MvPolynomial.homogeneousComponent_mul_eq_zero`,
+  `Cslib.ForMathlib.MvPolynomial.homogeneousComponent_mul`: the product `r * q` starts where `q`
+  does, with the constant coefficient of `r` as a factor.
+* `Cslib.ForMathlib.MvPolynomial.homogeneousComponent_pderiv`,
+  `MvPolynomial.homogeneousComponent_iteratedPDeriv`: homogeneous components of partial
+  derivatives.
 * `MvPolynomial.linearIndependent_of_homogeneousComponent`: polynomials with linearly independent
   lowest components are linearly independent.
 * `MvPolynomial.aeval_mul_left_of_isHomogeneous`, `MvPolynomial.pow_dvd_aeval_mul_left`: scaling
@@ -53,6 +55,8 @@ polynomial.
   when `P` is homogeneous of degree `r`.
 * `MvPolynomial.homogeneousComponent_prod_one_add`: degree-`k` component of `∏ j, (1 + g j)` for
   degree-`1` homogeneous polynomials `g j`.
+* `MvPolynomial.homogeneousComponent_totalDegree_ne_zero`: the top-degree homogeneous component of
+  a nonzero polynomial is nonzero.
 -/
 
 public section
@@ -163,6 +167,16 @@ theorem homogeneousComponent_mul_eq_zero {q : MvPolynomial σ R} {e : ℕ}
   have hsum := Finset.mem_antidiagonal.1 hx
   rw [hq x.2 (by omega), mul_zero]
 
+end CommSemiring
+
+end MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
+
+variable {σ R : Type*} [CommSemiring R]
+
 /-- If the homogeneous components of `q` of degree less than `e` vanish, the component of degree
 `e` of `r * q` is the constant coefficient of `r` times the component of degree `e` of `q`. -/
 theorem homogeneousComponent_mul {q : MvPolynomial σ R} {e : ℕ}
@@ -188,6 +202,16 @@ theorem homogeneousComponent_pderiv (j : ℕ) (i : σ) (q : MvPolynomial σ R) :
   simp only [add_left_inj]
   split_ifs <;> simp
 
+end Cslib.ForMathlib.MvPolynomial
+
+namespace MvPolynomial
+
+variable {σ R : Type*}
+
+section CommSemiring
+
+variable [CommSemiring R]
+
 /-- The component of degree `j` of an iterated partial derivative of order `k` is the iterated
 partial derivative of the component of degree `j + k`. -/
 theorem homogeneousComponent_iteratedPDeriv {k : ℕ} (α : Fin k → σ) (j : ℕ)
@@ -197,8 +221,8 @@ theorem homogeneousComponent_iteratedPDeriv {k : ℕ} (α : Fin k → σ) (j : �
   induction k generalizing j with
   | zero => rfl
   | succ k ih =>
-    rw [iteratedPDeriv_succ_apply, homogeneousComponent_pderiv, ih, iteratedPDeriv_succ_apply,
-      add_right_comm, add_assoc]
+    rw [iteratedPDeriv_succ_apply, Cslib.ForMathlib.MvPolynomial.homogeneousComponent_pderiv, ih,
+      iteratedPDeriv_succ_apply, add_right_comm, add_assoc]
 
 /-- An iterated partial derivative of order greater than `m` kills a homogeneous polynomial of
 degree `m`. -/
@@ -312,5 +336,18 @@ theorem linearIndependent_of_homogeneousComponent [CommRing R] {ι : Type*}
   have h0 := linearIndependent_iff'.1 hF t _ h' i₀ (Finset.mem_filter.1 hi₀).1
   rw [ite_eq_left rfl] at h0
   exact (Finset.mem_filter.1 hi₀).2 h0
+
+/-- The top-degree homogeneous component of a nonzero polynomial is nonzero. -/
+theorem homogeneousComponent_totalDegree_ne_zero {σ R : Type*} [CommSemiring R]
+    {P : MvPolynomial σ R} (hP : P ≠ 0) :
+    homogeneousComponent P.totalDegree P ≠ 0 := by
+  classical
+  obtain ⟨u, hu, hu_sup⟩ := Finset.exists_mem_eq_sup P.support (support_nonempty.mpr hP)
+    fun v => v.sum fun _ e => e
+  intro h0
+  have hc : (homogeneousComponent P.totalDegree P).coeff u = 0 := by simp [h0]
+  rw [coeff_homogeneousComponent,
+    ite_eq_left (show u.degree = P.totalDegree from hu_sup.symm)] at hc
+  exact mem_support_iff.mp hu hc
 
 end MvPolynomial

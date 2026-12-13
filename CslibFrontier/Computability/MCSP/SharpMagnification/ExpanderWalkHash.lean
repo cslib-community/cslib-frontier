@@ -20,33 +20,40 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Expander-Walk Linear Hash and Full CLY22 `2n + O(n / log log n)` Magnification
+# Expander-walk linear hash and steps after CLY22
 
-This module completes the unconditional construction of CLY22's linear
-`2n + O(n / log log n)`-size `exp(-Ω(log² n / log log n))`-almost-universal `B₂` hash family
-(Chen, Li, and Yang, CCC 2022, ECCC TR22-086, Constructions 4–5 and Theorems 1.1 & 3.9), and
-instantiates the sharp hardness magnification bridges in `SharpMagnification.lean` without any
-abstract hash hypothesis:
+Fixed-`n` steps after Chen, Li, and Yang, CCC 2022, ECCC TR22-086 (Constructions 4–5 and
+Theorems 1.1, 3.9, 4.1, and 4.5). These are not those theorems: the seed type is an arbitrary
+finite nonempty type, and the asymptotic magnification statements stay open (#14011).
 
-1. **Expander-walk linear hash `Hexpw` (`exists_expanderWalkHashB2`, CLY22 Lemma 3.5):**
+1. **Expander-walk linear hash (`exists_expanderWalkHashB2`, after CLY22 Lemma 3.5):**
+   A step after CLY22 (not that theorem). The seed type is an arbitrary finite nonempty type,
+   the family is not proved explicit, and the output length is fixed (#14011).
    Combining an AGHP `1/10`-biased powering space
    (`Cslib.BitString.exists_isSmallBias_uniformOfFintype_map`) with a walk on the lazy `16`-regular
    shear-translation expander `(Cslib.RotationMap.shearTranslation (2 ^ w)).lazy` yields an
    `AlmostUniversalHashB2 n ℓ (n * ℓ + 1) ((1 - 1 / 20480) ^ ℓ)` family.
-2. **Composed sharp hash (`exists_sharpAlmostUniversalHashB2`,
-   `exists_sharpAlmostUniversalHashB2_logSq`):**
+2. **Composed hash (`exists_sharpAlmostUniversalHashB2`,
+   `exists_sharpAlmostUniversalHashB2_logSq`), after CLY22 Theorem 3.9:**
+   A step after CLY22 (not that theorem). The seed type is an arbitrary finite nonempty type,
+   the family is not proved explicit, and each statement is for a fixed `n` (#14011).
    Composing `exists_moderateHashB2` (`HighGirthDetector.lean`) with `exists_expanderWalkHashB2`
-   via `AlmostUniversalHashB2.comp` yields, for all `n ≥ 2 ^ 128` and `ℓ = L ^ 2 / (64 * LL)`
-   (`L = Nat.log 2 n`, `LL = Nat.log 2 L`), a linear `AlmostUniversalHashB2 n ℓ` family of `B₂`
-   circuit size at most `2 * n + n / (32 * LL) + 1` and collision probability at most
-   `3 * Real.exp (-ℓ / 20480)`.
-3. **Unconditional sharp magnification (`exists_hard_hashedImage_of_hard_probabilisticB2_sharp`,
-   `exists_hard_hashedObstruction_of_isB2Obstruction_sharp`):**
-   Direct instantiations of `SharpMagnification.lean`'s contrapositive magnification theorems at the
-   unconditional `2n + O(n / log log n)` circuit-size threshold. Non-trivial instantiation on a
-   sparse language such as `MCSP[s(m)]` requires sparsity `S` satisfying
-   `S * (3 * Real.exp (-ℓ / 20480)) < 1` (i.e., `s(m) = o(m ^ 2 / log ^ 2 m)` rather than
-   `mcspSquare`).
+   via `AlmostUniversalHashB2.comp` yields, for all `n ≥ 2 ^ 128` and
+   `1 ≤ ℓ ≤ clyLogSqOutputLength n` (`L = Nat.log 2 n`, `LL = Nat.log 2 L`), an
+   `AlmostUniversalHashB2 n ℓ` family of `B₂` circuit size
+   `2 * n + 2 * (n / L ^ 2) * ℓ + 1` and collision probability at most
+   `3 * Real.exp (-ℓ / 20480)`. At `ℓ = clyLogSqOutputLength n` the size is at most
+   `2 * n + n / (32 * LL) + 1`. The base collision factor is strictly less than `1` for every
+   `n ≥ 2 ^ 4157` (`clyCollisionFactor_lt_one`).
+3. **Magnification steps (`exists_hard_hashedImage_of_hard_probabilisticB2_sharp`,
+   `exists_hard_hashedObstruction_of_isB2Obstruction_sharp`,
+   `gapMCSP_sharp_magnification_of_subquadratic`):**
+   A step after CLY22 (not that theorem). Fixed-`n` and fixed-`m` instantiations of the
+   contrapositive bridges in `SharpMagnification.lean`. The seed type is an arbitrary finite
+   nonempty type, the hash is not proved explicit, and the asymptotic magnification statements
+   stay open (#14011). `gapMCSP_sharp_error_lt_one_of_subquadratic` shows the one-sided error is
+   strictly below `1` for `m ≥ 2 ^ 17` and
+   `s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2)`.
 
 ## References
 
@@ -61,6 +68,78 @@ namespace Cslib.MCSP.SharpMagnification
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.BitString Cslib.RotationMap Cslib.Probability
 open Cslib.MCSP.Restrictions Finset
 open scoped NNReal
+
+section CollisionFactor
+
+open Real
+
+-- `2 ^ 4157` is past the default `exponentiation.threshold` of 256.
+-- The option ends with this section.
+set_option exponentiation.threshold 4160
+
+/-!
+`3 * exp(-ℓ / 20480) < 1` when `ℓ ≥ 22500`, because `20480 * log 3 < 22500`.
+The comparison is Mathlib's decimal bound `log_three_lt_d9`.
+-/
+
+/-- Output length `ℓ = L ^ 2 / (64 * LL)` of the CLY22 log-squared `B₂` hash, where
+`L = Nat.log 2 n` and `LL = Nat.log 2 L`. For `n < 4`, `LL = 0` and the quotient is `0`. -/
+abbrev clyLogSqOutputLength (n : ℕ) : ℕ :=
+  (Nat.log 2 n) ^ 2 / (64 * Nat.log 2 (Nat.log 2 n))
+
+private theorem three_mul_exp_neg_lt_one_of_ge {ℓ : ℕ} (hℓ : 22500 ≤ ℓ) :
+    3 * exp (-(ℓ : ℝ) / 20480) < 1 := by
+  have hlog : log 3 < (ℓ : ℝ) / 20480 :=
+    (log_three_lt_d9.trans (by norm_num : (1.0986122888 : ℝ) < (22500 : ℝ) / 20480)).trans_le
+      (div_le_div_of_nonneg_right (Nat.cast_le.mpr hℓ) (by norm_num))
+  rw [neg_div, exp_neg, ← div_eq_mul_inv, div_lt_one (exp_pos _)]
+  exact (log_lt_iff_lt_exp (by norm_num)).mp hlog
+
+private theorem le_22500_of_log_band {L a M : ℕ} (ha : 0 < a) (hpowLo : 2 ^ a ≤ L)
+    (hpowHi : L < 2 ^ (a + 1)) (hM : M ≤ L) (hMsq : 22500 * (64 * a) ≤ M ^ 2) :
+    22500 ≤ L ^ 2 / (64 * Nat.log 2 L) := by
+  rw [Nat.log_eq_of_pow_le_of_lt_pow hpowLo hpowHi]
+  exact (Nat.le_div_iff_mul_le (by omega)).mpr (hMsq.trans (Nat.pow_le_pow_left hM 2))
+
+private theorem mul_1440000_le_pow (k : ℕ) (hk : 13 ≤ k) : 1440000 * k ≤ 2 ^ (2 * k) := by
+  induction k, hk using Nat.le_induction with
+  | base => decide
+  | succ k _ ih =>
+    rw [Nat.mul_succ, show 2 * (k + 1) = 2 * k + 2 by omega, pow_add]
+    have h26 : 2 ^ 26 ≤ 2 ^ (2 * k) := Nat.pow_le_pow_right (by decide) (by omega)
+    have : 1440000 ≤ 3 * 2 ^ 26 := by decide
+    omega
+
+private theorem le_22500_sq_div_log {L : ℕ} (hlo : 4157 ≤ L) :
+    22500 ≤ L ^ 2 / (64 * Nat.log 2 L) := by
+  by_cases h8192 : L < 8192
+  · exact le_22500_of_log_band (a := 12) (M := 4157) (by decide)
+      (by nat_log) (by nat_log) hlo (by decide)
+  · let k := Nat.log 2 L
+    have hk : 13 ≤ k := by nat_log
+    have hpow : 2 ^ k ≤ L := by nat_log
+    have hsq : 2 ^ (2 * k) ≤ L ^ 2 := by
+      calc
+        2 ^ (2 * k) = 2 ^ (k * 2) := by ring
+        _ = (2 ^ k) ^ 2 := Nat.pow_mul 2 k 2
+        _ ≤ L ^ 2 := Nat.pow_le_pow_left hpow 2
+    have hden : 22500 * (64 * k) ≤ L ^ 2 := by
+      calc
+        22500 * (64 * k) = 1440000 * k := by ring
+        _ ≤ 2 ^ (2 * k) := mul_1440000_le_pow k hk
+        _ ≤ L ^ 2 := hsq
+    exact (Nat.le_div_iff_mul_le (by omega)).mpr hden
+
+private theorem log_band_of_nonvacuous {n : ℕ} (hn : 2 ^ 4157 ≤ n) :
+    4157 ≤ Nat.log 2 n := by nat_log
+
+/-- For every `n ≥ 2 ^ 4157` the base collision bound `3 * exp(-ℓ / 20480)` is strictly
+less than `1`, where `ℓ = clyLogSqOutputLength n`. -/
+theorem clyCollisionFactor_lt_one {n : ℕ} (hn : 2 ^ 4157 ≤ n) :
+    3 * exp (-(clyLogSqOutputLength n : ℝ) / 20480) < 1 :=
+  three_mul_exp_neg_lt_one_of_ge (le_22500_sq_div_log (log_band_of_nonvacuous hn))
+
+end CollisionFactor
 
 section ExpanderWalkHash
 
@@ -190,8 +269,11 @@ private theorem expanderWalk_coll_div_le {n w ℓ : ℕ} [NeZero (2 ^ w)] (hℓ 
   exact hwalk.trans hpow_le
 
 open Classical in
-/-- CLY22 Construction 4 & Lemma 3.5: expander-walk linear almost-universal hash family of `B₂`
-circuit size at most `n * ℓ + 1` and collision probability at most `(1 - 1 / 20480) ^ ℓ`. -/
+/-- A step after CLY22 (not that theorem).
+An expander-walk linear almost-universal hash family of `B₂` circuit size at most `n * ℓ + 1`
+and collision probability at most `(1 - 1 / 20480) ^ ℓ`, after Construction 4 and Lemma 3.5.
+The seed type is an arbitrary finite nonempty type, the family is not proved explicit, and the
+output length is fixed. Polylog seed length stays open (#14011). -/
 theorem exists_expanderWalkHashB2 (n ℓ : ℕ) (hℓ : 1 ≤ ℓ) :
     Nonempty (AlmostUniversalHashB2 n ℓ (n * ℓ + 1)
       ⟨(1 - (1 : ℝ) / 20480) ^ ℓ, pow_nonneg (by norm_num) ℓ⟩) := by
@@ -225,8 +307,10 @@ end ExpanderWalkHash
 
 section ComposedSharpHash
 
-/-- Non-asymptotic composition of `exists_moderateHashB2` and `exists_expanderWalkHashB2`
-(CLY22 Theorem 3.9). -/
+/-- A step after CLY22 (not that theorem).
+Non-asymptotic composition of `exists_moderateHashB2` and `exists_expanderWalkHashB2`.
+The seed type is an arbitrary finite nonempty type, the family is not proved explicit, and
+the parameters are fixed. Polylog seed length and the asymptotic statement stay open (#14011). -/
 theorem exists_sharpAlmostUniversalHashB2_of_params {n m b d g r ℓ : ℕ}
     (hn : 1 ≤ n) (hb : 1 ≤ b) (hbn : b ≤ n)
     (hg : 3 ≤ g) (hEdm : n ≤ d * m / 2)
@@ -267,7 +351,7 @@ private theorem four_mul_log_pow_four_le {n : ℕ} (hn : 2 ^ 128 ≤ n) :
   nat_log
 
 private theorem sharp_r_le_half {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
-    (hℓ_ub : ℓ ≤ (Nat.log 2 n) ^ 2 / (64 * Nat.log 2 (Nat.log 2 n))) :
+    (hℓ_ub : ℓ ≤ clyLogSqOutputLength n) :
     2 * ℓ * (Nat.log 2 n) ^ 2 ≤ n / 2 := by
   set L := Nat.log 2 n
   set LL := Nat.log 2 L
@@ -329,7 +413,7 @@ private theorem sharp_ball_bound {n : ℕ} (hn : 2 ^ 128 ≤ n) :
   exact hpow_g.trans hm_pow
 
 private theorem sharp_alpha_ell_bounds {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
-    (hℓ_ub : ℓ ≤ (Nat.log 2 n) ^ 2 / (64 * Nat.log 2 (Nat.log 2 n))) :
+    (hℓ_ub : ℓ ≤ clyLogSqOutputLength n) :
     let L := Nat.log 2 n
     let LL := Nat.log 2 L
     let α := (L / (8 * LL) + 3 - 1) / 2
@@ -379,7 +463,7 @@ private theorem real_exp_div_le_two_pow (ℓ : ℕ) : Real.exp ((ℓ : ℝ) / 20
     _ ≤ (2 : ℝ) ^ ℓ := pow_le_pow_left₀ (Real.exp_pos _).le hexp1 ℓ
 
 private theorem sharp_error_term1_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
-    (hℓ_ub : ℓ ≤ (Nat.log 2 n) ^ 2 / (64 * Nat.log 2 (Nat.log 2 n))) :
+    (hℓ_ub : ℓ ≤ clyLogSqOutputLength n) :
     let L := Nat.log 2 n
     let LL := Nat.log 2 L
     let g := L / (8 * LL) + 3
@@ -410,7 +494,7 @@ private theorem sharp_error_term1_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
   exact one_div_le_one_div_of_le (Real.exp_pos _) ((real_exp_div_le_two_pow ℓ).trans hpow_choose)
 
 private theorem sharp_error_terms_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
-    (hℓ_ub : ℓ ≤ (Nat.log 2 n) ^ 2 / (64 * Nat.log 2 (Nat.log 2 n))) :
+    (hℓ_ub : ℓ ≤ clyLogSqOutputLength n) :
     let L := Nat.log 2 n
     let LL := Nat.log 2 L
     let m := n / L ^ 2
@@ -448,14 +532,14 @@ private theorem sharp_error_terms_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
   have ht1 := sharp_error_term1_le hn hℓ_ub
   linarith
 
-open Classical in
-/-- **CLY22 Theorem 3.9 (explicit `2n + o(n)` almost-universal `B₂` hash family):**
-for every `n ≥ 2 ^ 128` and output length `1 ≤ ℓ ≤ L ^ 2 / (64 * LL)` (where `L = Nat.log 2 n`
-and `LL = Nat.log 2 L`), there exists an unconditional `AlmostUniversalHashB2` family of `B₂`
-circuit size `2 * n + 2 * (n / L ^ 2) * ℓ + 1` and collision probability
-`3 * Real.exp (-ℓ / 20480)`. -/
+/-- A step after CLY22 (not that theorem).
+For every fixed `n ≥ 2 ^ 128` and output length `1 ≤ ℓ ≤ clyLogSqOutputLength n`, there is an
+`AlmostUniversalHashB2` family of `B₂` circuit size `2 * n + 2 * (n / L ^ 2) * ℓ + 1` and
+collision probability `3 * Real.exp (-ℓ / 20480)`, where `L = Nat.log 2 n`. The seed type is
+an arbitrary finite nonempty type and the family is not proved explicit. Polylog seed length,
+explicitness, and the asymptotic statement stay open (#14011). -/
 theorem exists_sharpAlmostUniversalHashB2 {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n) (hℓ : 1 ≤ ℓ)
-    (hℓ_ub : ℓ ≤ (Nat.log 2 n) ^ 2 / (64 * Nat.log 2 (Nat.log 2 n))) :
+    (hℓ_ub : ℓ ≤ clyLogSqOutputLength n) :
     Nonempty (AlmostUniversalHashB2 n ℓ (2 * n + 2 * (n / (Nat.log 2 n) ^ 2) * ℓ + 1)
       ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) := by
   let L := Nat.log 2 n
@@ -487,24 +571,32 @@ theorem exists_sharpAlmostUniversalHashB2 {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n) (h�
     dsimp only [m, b]; ring
   exact ⟨H.weaken hsize_eq.le (NNReal.coe_le_coe.mp (sharp_error_terms_le hn hℓ_ub))⟩
 
-/-- **CLY22 Theorem 1.1 instantiation at `ℓ = L ^ 2 / (64 * LL)`:**
-unconditional linear `AlmostUniversalHashB2` family of `B₂` circuit size at most
-`2 * n + n / (32 * LL) + 1` and super-polynomially small collision probability
-`3 * Real.exp (-ℓ / 20480)`. -/
-theorem exists_sharpAlmostUniversalHashB2_logSq {n : ℕ} (hn : 2 ^ 128 ≤ n) :
+set_option exponentiation.threshold 4160 in
+/-- A step after CLY22 (not that theorem).
+For `n ≥ 2 ^ 4157` there is an `AlmostUniversalHashB2` family of `B₂` circuit size at most
+`2 * n + n / (32 * LL) + 1` and collision probability at most `3 * Real.exp (-ℓ / 20480)`,
+where `ℓ = clyLogSqOutputLength n`. On this range that probability is strictly less than `1`.
+The seed type is an arbitrary finite nonempty type, the family is not proved explicit, and
+the statement is for a fixed `n`. Polylog seed length, explicitness, and the asymptotic
+statement stay open (#14011). -/
+theorem exists_sharpAlmostUniversalHashB2_logSq {n : ℕ} (hn : 2 ^ 4157 ≤ n) :
     let L : ℕ := Nat.log 2 n
     let LL : ℕ := Nat.log 2 L
-    let ℓ : ℕ := L ^ 2 / (64 * LL)
-    Nonempty (AlmostUniversalHashB2 n ℓ (2 * n + n / (32 * LL) + 1)
-      ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) := by
+    let ℓ : ℕ := clyLogSqOutputLength n
+    3 * Real.exp (-(ℓ : ℝ) / 20480) < 1 ∧
+      Nonempty (AlmostUniversalHashB2 n ℓ (2 * n + n / (32 * LL) + 1)
+        ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) := by
   intro L LL ℓ
-  obtain ⟨hL, hLL, hlin, _, _⟩ := log_params_le hn
+  refine ⟨clyCollisionFactor_lt_one hn, ?_⟩
+  have hn128 : 2 ^ 128 ≤ n :=
+    (Nat.pow_le_pow_right (by decide : 0 < 2) (by decide : (128 : ℕ) ≤ 4157)).trans hn
+  obtain ⟨hL, hLL, hlin, _, _⟩ := log_params_le hn128
   change 128 ≤ L at hL; change 7 ≤ LL at hLL; change 7 * LL + 15 ≤ L at hlin
   have hℓ_pos : 1 ≤ ℓ := by
-    dsimp only [ℓ]
+    change 1 ≤ L ^ 2 / (64 * LL)
     rw [Nat.le_div_iff_mul_le (by omega)]
     nlinarith
-  obtain ⟨H⟩ := exists_sharpAlmostUniversalHashB2 hn hℓ_pos le_rfl
+  obtain ⟨H⟩ := exists_sharpAlmostUniversalHashB2 hn128 hℓ_pos le_rfl
   have hsize : 2 * n + 2 * (n / L ^ 2) * ℓ + 1 ≤ 2 * n + n / (32 * LL) + 1 := by
     have hq1 : (n / L ^ 2) * L ^ 2 ≤ n := Nat.div_mul_le_self n (L ^ 2)
     have hq2 : ℓ * (64 * LL) ≤ L ^ 2 := Nat.div_mul_le_self (L ^ 2) (64 * LL)
@@ -522,48 +614,51 @@ end ComposedSharpHash
 
 section UnconditionalMagnification
 
-/-- **Unconditional CLY22 Theorem 4.1 contrapositive core at `2n + n / (32 * log log n) + 1`:**
-if a `S`-sparse function `f : BitString n → Bool` (`n ≥ 2 ^ 128`) has no `ProbabilisticB2Circuit`
-of size `2 * n + n / (32 * LL) + 1 + sizeD` with one-sided error `≤ S * (3 * exp (-ℓ / 20480))`,
-then some `ℓ`-bit hashed image of `f` requires De Morgan circuits of size strictly greater than
-`sizeD`. -/
-theorem exists_hard_hashedImage_of_hard_probabilisticB2_sharp {n sizeD S : ℕ} (hn : 2 ^ 128 ≤ n)
+/-- A step after CLY22 (not that theorem).
+For `n ≥ 2 ^ 4157`, if an `S`-sparse `f : BitString n → Bool` has no `ProbabilisticB2Circuit`
+of size `2 * n + n / (32 * LL) + 1 + sizeD` with one-sided error at most
+`S * (3 * exp (-ℓ / 20480))` at `ℓ = clyLogSqOutputLength n`, then some `ℓ`-bit hashed image
+of `f` requires De Morgan circuits of size greater than `sizeD`. The seed type is an arbitrary
+finite nonempty type, the hash is not proved explicit, and the statement is for a fixed `n`.
+The asymptotic magnification theorem stays open (#14011). Callers still have to keep the error
+allowance strictly below `1`; `clyCollisionFactor_lt_one` does this for `S = 1`. -/
+theorem exists_hard_hashedImage_of_hard_probabilisticB2_sharp {n sizeD S : ℕ} (hn : 2 ^ 4157 ≤ n)
     {f : BitString n → Bool} (hSparse : (acceptingTables f).card ≤ S)
     (hHard :
       let L : ℕ := Nat.log 2 n
       let LL : ℕ := Nat.log 2 L
-      let ℓ : ℕ := L ^ 2 / (64 * LL)
+      let ℓ : ℕ := clyLogSqOutputLength n
       ∀ P : ProbabilisticB2Circuit n (2 * n + n / (32 * LL) + 1 + sizeD),
         ¬ ComputesWithOneSidedError P f ((S : ℝ) * (3 * Real.exp (-(ℓ : ℝ) / 20480)))) :
     let L : ℕ := Nat.log 2 n
     let LL : ℕ := Nat.log 2 L
-    let ℓ : ℕ := L ^ 2 / (64 * LL)
+    let ℓ : ℕ := clyLogSqOutputLength n
     ∃ (H : AlmostUniversalHashB2 n ℓ (2 * n + n / (32 * LL) + 1)
         ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) (v : H.seed),
       sizeD < complexity Boolean.interpretation (single (hashedImage f H v)) := by
   intro L LL ℓ
-  obtain ⟨H⟩ := exists_sharpAlmostUniversalHashB2_logSq hn
+  obtain ⟨_, ⟨H⟩⟩ := exists_sharpAlmostUniversalHashB2_logSq hn
   obtain ⟨v, hv⟩ := exists_seed_deMorgan_complexity_gt_of_hard_probabilisticB2 H hSparse hHard
   exact ⟨H, v, hv⟩
 
-/-- **Unconditional CLY22 Theorem 4.5 explicit-obstruction bootstrapping:**
-any `IsB2Obstruction (2 * n + n / (32 * LL) + 1 + sizeD) S target` (`n ≥ 2 ^ 128`) with
-`|S| * (|S| - 1) * (3 * exp (-ℓ / 20480)) < 1` forces an `ℓ`-bit hashed obstruction target of
-`B₂` and De Morgan circuit complexity strictly greater than `sizeD`. -/
-theorem exists_hard_hashedObstruction_of_isB2Obstruction_sharp {n sizeD : ℕ} (hn : 2 ^ 128 ≤ n)
+/-- A step after CLY22 (not that theorem).
+For `n ≥ 2 ^ 4157`, an `IsB2Obstruction` of this hash size whose set `S` satisfies
+`|S| * (|S| - 1) * (3 * exp (-ℓ / 20480)) < 1` at `ℓ = clyLogSqOutputLength n` forces an
+`ℓ`-bit hashed obstruction target of `B₂` and De Morgan circuit complexity greater than
+`sizeD`. The seed type is an arbitrary finite nonempty type, the hash is not proved explicit,
+and the statement is for a fixed `n`. The asymptotic magnification theorem stays open (#14011). -/
+theorem exists_hard_hashedObstruction_of_isB2Obstruction_sharp {n sizeD : ℕ} (hn : 2 ^ 4157 ≤ n)
     {S : Finset (BitString n)} {target : BitString n → Bool}
     (hObs :
       let L : ℕ := Nat.log 2 n
       let LL : ℕ := Nat.log 2 L
       IsB2Obstruction (2 * n + n / (32 * LL) + 1 + sizeD) S target)
     (hEps :
-      let L : ℕ := Nat.log 2 n
-      let LL : ℕ := Nat.log 2 L
-      let ℓ : ℕ := L ^ 2 / (64 * LL)
+      let ℓ : ℕ := clyLogSqOutputLength n
       ((S.card * (S.card - 1) : ℕ) : ℝ) * (3 * Real.exp (-(ℓ : ℝ) / 20480)) < 1) :
     let L : ℕ := Nat.log 2 n
     let LL : ℕ := Nat.log 2 L
-    let ℓ : ℕ := L ^ 2 / (64 * LL)
+    let ℓ : ℕ := clyLogSqOutputLength n
     ∃ (H : AlmostUniversalHashB2 n ℓ (2 * n + n / (32 * LL) + 1)
         ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) (v : H.seed),
       sizeD < complexity (fullInterpretation (k := 2))
@@ -571,9 +666,152 @@ theorem exists_hard_hashedObstruction_of_isB2Obstruction_sharp {n sizeD : ℕ} (
       sizeD < complexity Boolean.interpretation
         (single (hashedObstructionTarget S target H v)) := by
   intro L LL ℓ
-  obtain ⟨H⟩ := exists_sharpAlmostUniversalHashB2_logSq hn
+  obtain ⟨_, ⟨H⟩⟩ := exists_sharpAlmostUniversalHashB2_logSq hn
   obtain ⟨v, hB2, hDM⟩ := exists_seed_hashedObstruction_hard H hObs hEps
   exact ⟨H, v, hB2, hDM⟩
+
+/-- Sufficient arithmetic condition for the CLY22 sharp-hash union bound
+`2 ^ B * (3 * Real.exp (-ℓ / 20480))` to be strictly less than `1`: whenever
+`20480 * (B + 2) ≤ ℓ`, `2 ^ B * 3 < 2 ^ (B + 2) ≤ exp (B + 2) ≤ exp (ℓ / 20480)`. -/
+theorem sharpHash_two_pow_mul_error_lt_one {B ℓ : ℕ} (h : 20480 * (B + 2) ≤ ℓ) :
+    ((2 ^ B : ℕ) : ℝ) * (3 * Real.exp (-(ℓ : ℝ) / 20480)) < 1 := by
+  have h2e : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
+  have hpow : (2 : ℝ) ^ (B + 2) ≤ Real.exp ((B + 2 : ℕ) : ℝ) := by
+    calc (2 : ℝ) ^ (B + 2)
+        ≤ (Real.exp 1) ^ (B + 2) := pow_le_pow_left₀ (by norm_num) h2e (B + 2)
+      _ = Real.exp ((B + 2 : ℕ) : ℝ) := by rw [← Real.exp_natCast_mul, mul_one]
+  have h3lt : ((2 ^ B : ℕ) : ℝ) * 3 < (2 : ℝ) ^ (B + 2) := by
+    push_cast
+    rw [pow_add]
+    have hpos : (0 : ℝ) < (2 : ℝ) ^ B := by positivity
+    linarith
+  have hexp_le : Real.exp ((B + 2 : ℕ) : ℝ) ≤ Real.exp ((ℓ : ℝ) / 20480) := by
+    apply Real.exp_le_exp.mpr
+    rw [le_div_iff₀ (by norm_num : (0 : ℝ) < 20480)]
+    have hmul : (B + 2) * 20480 ≤ ℓ := by linarith
+    exact_mod_cast hmul
+  have hlt : ((2 ^ B : ℕ) : ℝ) * 3 < Real.exp ((ℓ : ℝ) / 20480) :=
+    h3lt.trans_le (hpow.trans hexp_le)
+  have hrew : ((2 ^ B : ℕ) : ℝ) * (3 * Real.exp (-(ℓ : ℝ) / 20480)) =
+      (((2 ^ B : ℕ) : ℝ) * 3) / Real.exp ((ℓ : ℝ) / 20480) := by
+    rw [neg_div, Real.exp_neg]
+    ring
+  rw [hrew, div_lt_one (Real.exp_pos _)]
+  exact hlt
+
+private theorem pow23_mul_sq_le_two_pow_sub_one :
+    ∀ k : ℕ, 17 ≤ k → 2 ^ 23 * k ^ 2 ≤ 2 ^ (2 * k - 1)
+  | 0, hk => by omega
+  | k + 1, hk => by
+    by_cases hk17 : k + 1 = 17
+    · rw [hk17]
+      norm_num
+    · have ih := pow23_mul_sq_le_two_pow_sub_one k (by omega)
+      have hpow : 2 ^ (2 * (k + 1) - 1) = 4 * 2 ^ (2 * k - 1) := by
+        rw [show 2 * (k + 1) - 1 = (2 * k - 1) + 2 by omega, pow_add]
+        ring
+      rw [hpow]
+      nlinarith
+
+/-- In the sub-quadratic regime `2 ^ 17 ≤ m` and `s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2)`,
+the `GapMCSP` one-sided error threshold
+`2 ^ computableFunctionsLogBound m (s₂ m) * (3 * Real.exp (-ℓ / 20480))` at
+`ℓ = m ^ 2 / (64 * Nat.log 2 m)` is strictly less than `1`. -/
+theorem gapMCSP_sharp_error_lt_one_of_subquadratic {s₂ : ℕ → ℕ} {m : ℕ}
+    (hm : 2 ^ 17 ≤ m) (hs : s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2)) :
+    let LL : ℕ := Nat.log 2 m
+    let ℓ : ℕ := m ^ 2 / (64 * LL)
+    ((2 ^ computableFunctionsLogBound m (s₂ m) : ℕ) : ℝ) *
+      (3 * Real.exp (-(ℓ : ℝ) / 20480)) < 1 := by
+  intro LL ℓ
+  apply sharpHash_two_pow_mul_error_lt_one
+  have hLL : 17 ≤ LL := by nat_log
+  have h2LL : 2 ^ LL ≤ m := by nat_log
+  have hmlt : m < 2 ^ (LL + 1) := by nat_log
+  have hs_mul : s₂ m * (2 ^ 24 * LL ^ 2) ≤ m ^ 2 :=
+    (Nat.mul_le_mul_right _ hs).trans (Nat.div_mul_le_self _ _)
+  have hs_le_div : 4 * s₂ m ≤ m ^ 2 := by nlinarith [show 4 ≤ 2 ^ 24 * LL ^ 2 by nlinarith]
+  have hsum_le : m + s₂ m + 1 ≤ m ^ 2 := by nlinarith
+  have hmsq_le : m ^ 2 ≤ 2 ^ (2 * LL + 2) := by
+    calc m ^ 2
+        ≤ (2 ^ (LL + 1)) ^ 2 := Nat.pow_le_pow_left hmlt.le 2
+      _ = 2 ^ (2 * LL + 2) := by rw [← pow_mul]; congr 1; ring
+  have hclog : Nat.clog 2 (m + s₂ m + 1) ≤ 2 * LL + 2 := by
+    calc Nat.clog 2 (m + s₂ m + 1)
+        ≤ Nat.clog 2 (2 ^ (2 * LL + 2)) := Nat.clog_mono_right 2 (hsum_le.trans hmsq_le)
+      _ = 2 * LL + 2 := Nat.clog_pow 2 (2 * LL + 2) (by decide)
+  have hB_le : computableFunctionsLogBound m (s₂ m) ≤ (s₂ m + 1) * (5 * LL) := by
+    rw [computableFunctionsLogBound]
+    exact Nat.mul_le_mul_left _ (by omega)
+  have hpow2LL : 2 ^ (2 * LL) ≤ m ^ 2 := by
+    calc 2 ^ (2 * LL) = (2 ^ LL) ^ 2 := by rw [← pow_mul, mul_comm]
+      _ ≤ m ^ 2 := Nat.pow_le_pow_left h2LL 2
+  have h23 := pow23_mul_sq_le_two_pow_sub_one LL hLL
+  have hhalf : 2 * 2 ^ (2 * LL - 1) = 2 ^ (2 * LL) := by
+    rw [← pow_succ']
+    congr 1
+    omega
+  have hterm2 : 64 * LL * 20480 * (5 * LL + 2) ≤ 2 ^ 23 * LL ^ 2 := by nlinarith
+  have hprod : 20480 * (computableFunctionsLogBound m (s₂ m) + 2) * (64 * LL) ≤ m ^ 2 := by
+    have h1 : 20480 * (computableFunctionsLogBound m (s₂ m) + 2) * (64 * LL) ≤
+        64 * 20480 * 5 * LL ^ 2 * s₂ m + 64 * LL * 20480 * (5 * LL + 2) := by
+      have hmul := Nat.mul_le_mul_left 20480 (Nat.add_le_add_right hB_le 2)
+      have hmul2 := Nat.mul_le_mul_right (64 * LL) hmul
+      linarith
+    have h2 : 2 * (64 * 20480 * 5 * LL ^ 2 * s₂ m) ≤ m ^ 2 := by
+      have : 2 * (64 * 20480 * 5) ≤ 2 ^ 24 := by norm_num
+      nlinarith
+    linarith
+  exact (Nat.le_div_iff_mul_le (by omega : 0 < 64 * LL)).mpr hprod
+
+set_option exponentiation.threshold 4160 in
+/-- A step after CLY22 (not that theorem).
+For a fixed `m ≥ 2 ^ 17` and any sub-quadratic cutoff
+`s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2)`, the one-sided error threshold is strictly less
+than `1`, and if no `ProbabilisticB2Circuit` of size
+`2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD` computes a `GapMCSP.noSet s₂`-rejecting `F` within
+that error, then some hashed slice requires De Morgan circuits larger than `sizeD`. The seed
+type is an arbitrary finite nonempty type and the hash is not proved explicit. The asymptotic
+magnification theorem stays open (#14011). -/
+theorem gapMCSP_sharp_magnification_of_subquadratic {s₂ : ℕ → ℕ} {m sizeD : ℕ}
+    (hm : 2 ^ 17 ≤ m) (hs : s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2))
+    {F : BitString (2 ^ m) → Bool}
+    (hNo : ∀ T : BitString (2 ^ m), List.ofFn T ∈ GapMCSP.noSet s₂ → F T = false)
+    (hHard :
+      let LL : ℕ := Nat.log 2 m
+      let ℓ : ℕ := m ^ 2 / (64 * LL)
+      ∀ P : ProbabilisticB2Circuit (2 ^ m) (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD),
+        ¬ ComputesWithOneSidedError P F
+          (((2 ^ computableFunctionsLogBound m (s₂ m) : ℕ) : ℝ) *
+            (3 * Real.exp (-(ℓ : ℝ) / 20480)))) :
+    let LL : ℕ := Nat.log 2 m
+    let ℓ : ℕ := m ^ 2 / (64 * LL)
+    ((2 ^ computableFunctionsLogBound m (s₂ m) : ℕ) : ℝ) *
+        (3 * Real.exp (-(ℓ : ℝ) / 20480)) < 1 ∧
+      ∃ (H : AlmostUniversalHashB2 (2 ^ m) ℓ (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1)
+          ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) (v : H.seed),
+        sizeD < complexity Boolean.interpretation (single (hashedImage F H v)) := by
+  have hm4157 : 4157 ≤ m := le_trans (by decide : 4157 ≤ 2 ^ 17) hm
+  have hn : 2 ^ 4157 ≤ 2 ^ m := Nat.pow_le_pow_right (by decide) hm4157
+  have hlog : Nat.log 2 (2 ^ m) = m := Nat.log_pow (by decide : 1 < 2) m
+  refine ⟨gapMCSP_sharp_error_lt_one_of_subquadratic hm hs, ?_⟩
+  have helper : ∀ (L : ℕ), L = Nat.log 2 (2 ^ m) →
+      (let LL : ℕ := Nat.log 2 L
+       let ℓ : ℕ := L ^ 2 / (64 * LL)
+       ∀ P : ProbabilisticB2Circuit (2 ^ m) (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD),
+         ¬ ComputesWithOneSidedError P F
+           (((2 ^ computableFunctionsLogBound m (s₂ m) : ℕ) : ℝ) *
+             (3 * Real.exp (-(ℓ : ℝ) / 20480)))) →
+      (let LL : ℕ := Nat.log 2 L
+       let ℓ : ℕ := L ^ 2 / (64 * LL)
+       ∃ (H : AlmostUniversalHashB2 (2 ^ m) ℓ (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1)
+           ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) (v : H.seed),
+         sizeD < complexity Boolean.interpretation (single (hashedImage F H v))) := by
+    intro L hL hHardL
+    subst hL
+    exact exists_hard_hashedImage_of_hard_probabilisticB2_sharp hn
+      (card_accepting_le_of_rejects_noSet hNo) hHardL
+  exact helper m hlog.symm hHard
 
 end UnconditionalMagnification
 

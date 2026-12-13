@@ -214,7 +214,7 @@ theorem baseError_le_dimensionInductionError {m ε δ γ r : ℝ} {k : ℕ}
 /-- The factor from averaging restricted losses is absorbed by the ambient dimension. -/
 theorem mul_expect_inductionLossTerm_le {X : Type*} [Fintype X] [Nonempty X]
     {m M ε δ γ r : ℝ} {e f g : X → ℝ}
-    (hm : 0 < m) (hmM : m ≤ M) (hε : 0 ≤ ε) (hδ : 0 ≤ δ) (hγ : 0 ≤ γ) (hr : 0 ≤ r)
+    (hm : 0 < m) (hmM : m ≤ M) (hδ : 0 ≤ δ) (hr : 0 ≤ r)
     (he : ∀ x, 0 ≤ e x) (hf : ∀ x, 0 ≤ f x) (hg : ∀ x, 0 ≤ g x)
     (h₁ : m * (𝔼 x, e x) ≤ M * ε) (h₂ : 𝔼 x, f x ≤ δ)
     (h₃ : m * (𝔼 x, g x) ≤ M * γ) :
@@ -222,11 +222,11 @@ theorem mul_expect_inductionLossTerm_le {X : Type*} [Fintype X] [Nonempty X]
       M * inductionLossTerm ε δ γ r := by
   have hδ' : m * (𝔼 x, f x) ≤ M * δ :=
     (mul_le_mul_of_nonneg_left h₂ hm.le).trans (mul_le_mul_of_nonneg_right hmM hδ)
-  have hlp {u : X → ℝ} {c : ℝ} (hu : ∀ x, 0 ≤ u x) (hc : 0 ≤ c) (h : m * (𝔼 x, u x) ≤ M * c) :=
-    Fintype.mul_expect_rpow_le_of_mul_expect_le hu hm hmM hc (p := 1 / 128) (by norm_num)
+  have hlp {u : X → ℝ} {c : ℝ} (hu : ∀ x, 0 ≤ u x) (h : m * (𝔼 x, u x) ≤ M * c) :=
+    Fintype.mul_expect_rpow_le_of_mul_expect_le hu hm hmM (p := 1 / 128) (by norm_num)
       (by norm_num) h
   simp only [inductionLossTerm, expect_add_distrib, Fintype.expect_const]
-  linarith only [hlp he hε h₁, hlp hf hδ hδ', hlp hg hγ h₃,
+  linarith only [hlp he h₁, hlp hf hδ', hlp hg h₃,
     mul_le_mul_of_nonneg_right hmM (Real.rpow_nonneg hr (1 / 128 : ℝ))]
 
 /-- One recurrence step with the pasting threshold chosen for the ambient dimension. -/

@@ -155,8 +155,8 @@ private theorem dropTickVerifyAdv_isPPT :
       simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
         ProbOracleComp.simulate_pure, WordInterface.lowerQuery, WordInterface.net,
         map_eq_bind_pure_comp, Function.comp_def, bind_assoc, pure_bind]
-      have hmb : ∀ {α β γ : Type} (f : β → γ) (p : WordOracleComp Unit α) (g : α → β),
-          @bind (WordOracleComp Unit) PFunctor.FreeM.instMonad.toBind _ _ p
+      have hmb : ∀ {α β γ : Type} (f : β → γ) (p : FunctionOracleComp Unit α) (g : α → β),
+          @bind (FunctionOracleComp Unit) PFunctor.FreeM.instMonad.toBind _ _ p
             (fun x => pure (f (g x))) =
           f <$> (p >>= fun x => pure (g x)) := fun f p g => by simp
       exact hmb (fun result : JucPlainRoutedR × PUnit =>
@@ -228,8 +228,8 @@ private theorem verifyRoundEnv_isPPT :
         (fun e => List.take e.replyBound <$> ProbOracleComp.query (iE.channel q, iE.request q)) :=
     fun q => IsOraclePPTOn.query_take (iE.channel q) (.const (iE.request q)) hlim
   have seq : ∀ {γ : Type} {encOut : γ ↪ List Bool}
-      (p₁ : EnvParam → WordOracleComp iE.Channel (List Bool))
-      (p₂ : EnvParam → WordOracleComp iE.Channel γ),
+      (p₁ : EnvParam → FunctionOracleComp iE.Channel (List Bool))
+      (p₂ : EnvParam → FunctionOracleComp iE.Channel γ),
       IsOraclePPTOn encEnvParam encBits p₁ → IsOraclePPTOn encEnvParam encOut p₂ →
       IsOraclePPTOn encEnvParam encOut (fun e => p₁ e >>= fun _ => p₂ e) :=
     fun _ p₂ h₁ h₂ => h₁.bind_with (second := fun e _ => p₂ e) (h₂.preprocess (.fst _ _))

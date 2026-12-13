@@ -246,7 +246,7 @@ example (μ : PMF ℕ) (ν : PMF Bool) (ξ : PMF (Fin 2))
 
 /-- Peeling and one-step independent swapping across `Game.runStatelessOracle` stages. -/
 example (o₁ o₂ : List Bool → List Bool)
-    (prog₁ : WordOracleComp Unit ℕ) (prog₂ : WordOracleComp Unit Bool)
+    (prog₁ : FunctionOracleComp Unit ℕ) (prog₂ : FunctionOracleComp Unit Bool)
     (f g : ℕ → Bool → Game) (ε : ℝ≥0)
     (h : ∀ out₁ ∈ (ProbComp.eval
       ((prog₁.runState fun req (s : Unit) => pure (o₁ req.2, s)).run ())).support,
@@ -441,6 +441,21 @@ error: game_trans: expected a `Game.advantage`, `Encryption.advantage`, `Game.su
 #guard_msgs in
 example (n : ℕ) : n ≤ n := by
   game_trans [n]
+
+section UniversePoly
+universe u v
+
+-- Universe-polymorphic `peel_binds` across distinct universes `u ≠ v`.
+example {A : Type u} {B : Type v} (μ : PMF A) (ν : PMF B)
+    (f g : A → B → Game) (ε : ℝ≥0)
+    (h : ∀ a ∈ μ.support, ∀ b ∈ ν.support, Game.advantage (f a b) (g a b) ≤ ε) :
+    Game.advantage
+      (μ.bind fun a => ν.bind fun b => f a b)
+      (ν.bind fun b => μ.bind fun a => g a b) ≤ ε := by
+  peel_binds a b
+  exact h a a_mem b b_mem
+
+end UniversePoly
 
 end CslibFrontierTests.GameHopTactic
 end

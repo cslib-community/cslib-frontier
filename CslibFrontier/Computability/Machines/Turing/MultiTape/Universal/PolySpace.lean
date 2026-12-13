@@ -684,7 +684,9 @@ private lemma length_boundsAt_le {j s : ℕ} (hsp : j = 0 ∨ simSpace d x j ≤
   rw [length_boundsAt] at hlen
   exact hlen.trans (Nat.mul_le_mul (tapes_le d) (by omega))
 
-private lemma length_eSpaceLoopState_iterate_le (i : Desc × List ℕ × ℕ × ℕ) (k : ℕ) :
+/-- Every iterate of `spaceLoopStep` from `spaceLoopInit i` has encoded length bounded by
+`1200 * ((eInS i).length + 1) ^ 2`. -/
+theorem length_eSpaceLoopState_iterate_le (i : Desc × List ℕ × ℕ × ℕ) (k : ℕ) :
     (eSpaceLoopState (spaceLoopStep^[k] (spaceLoopInit i))).length ≤
       1200 * ((eInS i).length + 1) ^ 2 := by
   rcases i with ⟨d, x, t, s⟩

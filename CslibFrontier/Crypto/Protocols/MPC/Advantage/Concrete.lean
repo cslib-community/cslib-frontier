@@ -36,6 +36,7 @@ security statements over `jointIdealGame` and `jointRealGame`, keeping `Game.Con
 
 * `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivateProper_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.indistinguishableWithin_of_forall_idealJoint_eq`,
   `Cslib.Crypto.Protocols.MPC.inputIndistinguishableWithin_of_perfectSemiHonestPrivate`,
   `Cslib.Crypto.Protocols.MPC.inputIndistinguishableWithin_of_perfectSemiHonestPrivateProper`:
   concrete `0`-error `Game.IndistinguishableWithin` lifts for joint simulation and real-vs-real
@@ -151,5 +152,30 @@ theorem inputIndistinguishableWithin_of_perfectSemiHonestPrivateProper
     Game.IndistinguishableWithin (jointRealGame proto W I x₀) (jointRealGame proto W I x₁)
       Within (fun _ _ => 0) :=
   jointReal_eq_of_ideal_eq (hpriv I hI x₀) (hpriv I hI x₁) hx hf
+
+/-- Pointwise `0`-error `Game.IndistinguishableWithin` lift for a parameter-indexed family of
+protocols whose `idealJoint` and `realJoint` distributions agree at every security parameter
+`n` (`#5293`). -/
+theorem indistinguishableWithin_of_forall_idealJoint_eq
+    {m : ℕ → ℕ} {spec : ℕ → MultiOracleSpec} {sc : ∀ n, Schedule (m n) (spec n)}
+    {In Coins Out : ∀ n, Fin (m n) → Type}
+    {proto : ∀ n, Protocol (m n) (spec n) (sc n) (In n) (Coins n) (Out n)}
+    {W : ∀ n, MultiOracleWorld (spec n)} {f : ∀ n, Functionality (m n) (In n) (Out n)}
+    {I : ∀ n, Finset (Fin (m n))}
+    {S : ∀ n, CoalitionSimulator (sc n) (In n) (Coins n) (Out n) (I n)}
+    {x : ∀ n, (i : Fin (m n)) → In n i}
+    (heq : ∀ n, ProbComp.eval (idealJoint (f n) (I n) (S n) (x n)) =
+      (proto n).realJoint (W n) (I n) (x n))
+    {Resource : Type*}
+    (Within : ℕ → Resource →
+      (∀ n, JointDistinguisher (sc n) (In n) (Coins n) (Out n) (I n)) → Prop) :
+    Game.IndistinguishableWithin
+      (fun D n => jointIdealGame (f n) (I n) (S n) (x n) (D n) n)
+      (fun D n => jointRealGame (proto n) (W n) (I n) (x n) (D n) n)
+      Within (fun _ _ => 0) :=
+  fun n _ D _ => by
+    dsimp only [jointIdealGame, jointRealGame]
+    rw [ProbComp.eval_bind, heq n]
+    exact (Game.advantage_self _).le
 
 end Cslib.Crypto.Protocols.MPC

@@ -946,7 +946,7 @@ structure CCAADAdversary (Party : Type) [Fintype Party] [DecidableEq Party] wher
   chooseCorrupt : ℕ → ProbComp (Finset Party)
   /-- Adaptive distinguishing phase with encryption and partial-decryption oracle access. -/
   attack : ℕ → KeyView Party (List Bool) (List Bool) (List Bool) →
-    WordOracleComp ThresholdCCAOp Bool
+    FunctionOracleComp ThresholdCCAOp Bool
 
 /-- Uniform strict PPT admissibility for `CCAADAdversary`. -/
 structure CCAADAdversary.IsPPT (adversary : CCAADAdversary Party) : Prop where
@@ -1276,7 +1276,7 @@ structure WordRobustnessAdversary (Party : Type) [Fintype Party] [DecidableEq Pa
   /-- Adaptive phase receiving `(n, view)` with partial decryption oracle access (`Unit` channel)
   for uncorrupted parties. -/
   attack : ℕ → KeyView Party (List Bool) (List Bool) (List Bool) →
-    WordOracleComp Unit (RobustnessOut Party (List Bool) (List Bool) (List Bool))
+    FunctionOracleComp Unit (RobustnessOut Party (List Bool) (List Bool) (List Bool))
 
 /-- Uniform strict PPT admissibility for `WordRobustnessAdversary`. -/
 structure WordRobustnessAdversary.IsPPT (adversary : WordRobustnessAdversary Party) : Prop where
@@ -1361,7 +1361,7 @@ decoding each `wordShareOracle`-framed `(partyWord, c, d)` query into a typed `(
 private theorem eval_wordShareOracle_eq_typed [FinEnum Party]
     (E : WordScheme Party) (keys : KeyMaterial Party (List Bool) (List Bool) (List Bool))
     (corrupt : Finset Party)
-    (program : WordOracleComp Unit (RobustnessOut Party (List Bool) (List Bool) (List Bool))) :
+    (program : FunctionOracleComp Unit (RobustnessOut Party (List Bool) (List Bool) (List Bool))) :
     (ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (wordShareOracle E keys corrupt)) program).run ())).map Prod.fst =

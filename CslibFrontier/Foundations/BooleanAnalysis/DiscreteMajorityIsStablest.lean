@@ -987,11 +987,7 @@ theorem discreteMajorityIsStablest_balanced_poly {ι : Type*} [Fintype ι] [Deci
         fun x => 4 * (f x * noiseOp ρ f x) - 2 * f x - 2 * noiseOp ρ f x + 1 := by
       funext x; ring
     rw [hstep, expect_add_distrib, expect_sub_distrib, expect_sub_distrib,
-      ← mul_expect, ← mul_expect, ← mul_expect, Fintype.expect_const]
-    have hET : (𝔼 x, noiseOp ρ f x) = 𝔼 x, f x := by
-      rw [← fourierCoeff_empty (f := noiseOp ρ f), fourierCoeff_noiseOp, Finset.card_empty,
-        pow_zero, one_mul, fourierCoeff_empty]
-    rw [hET, hmean_f]
+      ← mul_expect, ← mul_expect, ← mul_expect, Fintype.expect_const, expect_noiseOp, hmean_f]
     ring
   -- Use the balanced `2η` boundary-regularization shift.
   set B := discreteBorellConst ρ * (1 / 4) * (τ / 4) ^ ((1 - ρ) / (1 + ρ))

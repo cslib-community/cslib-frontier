@@ -130,7 +130,7 @@ theorem isTweakUnique_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary V
   (redGadget hash).isTweakUnique_prvSimReduction Subtype.val B k
 
 /-- Library infrastructure (no cited result): on any logged execution of
-`prvSimReduction hash B k []` against a stateful word oracle, the adversary's choice `(q, st)`
+`prvSimReduction hash B k []` against a stateful function oracle, the adversary's choice `(q, st)`
 determines the request trace length: `8` requests per non-XOR gate of `q.fn` when `q` is valid and
 `8 * q.fn.val.q ≤ 2 ^ k`, and `0` otherwise. -/
 theorem exists_of_mem_support_runWith_prvSimReduction {σ State : Type}
@@ -230,7 +230,7 @@ private theorem run_buildView_eq (hash : List Bool → List Bool → List Bool) 
       O (CCR.keyOnlyEmbed _ _ (reductionQuery C fullInterpretation
         (slotTweak C.topology (freeCircuit f) k) (BitString.ofList f.val.n x) A p))
     ProbOracleComp.run ((redGadget hash).buildView k f.val x coins)
-        ((CCR.codec k).wordOracle fun q => pure (O q)) =
+        ((CCR.codec k).functionOracle fun q => pure (O q)) =
       pure (viewWord k C.topology (freeCircuit f)
         (FreeXOR.reductionView C.topology (fun key t => CCR.atLevel hash k (key, false) t)
           (slotTweak C.topology (freeCircuit f) k)

@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Distributed.Byzantine.RecursiveOralMes
 public import CslibFrontier.Computability.Distributed.ByzantineGraph.Basic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.VertexConnectivity
 import CslibFrontier.Algorithms.Lean.MaxFlow.Menger
-import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Vertex-separator impossibility and synchronous Boolean consensus on graphs
@@ -28,7 +27,8 @@ characterization (`exists_solvesByzantineAgreement_of_le_iff`,
 * When `3t < |P|` and `G` is `(2t + 1)`-vertex-connected, `purifiedOM` adapts disjoint-path
   purification (after [Dolev][Dolev1982], §2 Theorem 1, p. 19) to relay simulated trees of
   `Cslib.Distributed.Byzantine.om` ([Lamport, Shostak and Pease][LamportShostakPease1982]) across
-  paths supplied by Menger's theorem (`SimpleGraph.IsVertexConnected`; [Diestel2025],
+  paths supplied by Menger's theorem (`Cslib.ForMathlib.SimpleGraph.IsVertexConnected`;
+  [Diestel2025],
   Theorem 3.3.6 (i); [Menger1927]).
 * When `2 ≤ |P| ≤ 3t` or `G` is not `(2t + 1)`-vertex-connected, impossibility follows from the
   node and separator covering bounds ([Fischer, Lynch and Merritt][FischerLynchMerritt1985],
@@ -80,7 +80,7 @@ resulting frozen tree is faithful in the sense of `Byzantine.omResolve_eq_of_not
 `Byzantine.om`, processes transmit full simulated trees each round (`Msg` is unbounded, as the
 model allows). Menger's global vertex-connectivity theorem
 (`isVertexConnected_iff_forall_exists_injective_internallyDisjoint`) supplies
-`DisjointPaths G (2 * t + 1)` from `G.IsVertexConnected (2 * t + 1)`, completing the exact
+`DisjointPaths G (2 * t + 1)` from `IsVertexConnected G (2 * t + 1)`, completing the exact
 equivalence `exists_solvesByzantineAgreement_iff`.
 
 ## Main definitions
@@ -107,11 +107,11 @@ equivalence `exists_solvesByzantineAgreement_iff`.
   solves Byzantine agreement against `t` faults among `|P| > 3t` processes in any
   `R ≥ (t + 1) * epochLen P` rounds.
 * `Cslib.Distributed.ByzantineGraph.isVertexConnected_iff_card_gt_and_nonempty_disjointPaths`:
-  Menger bridge between `G.IsVertexConnected k` and `DisjointPaths G k`.
+  Menger bridge between `IsVertexConnected G k` and `DisjointPaths G k`.
 * `Cslib.Distributed.ByzantineGraph.exists_solvesByzantineAgreement_of_le_iff`,
   `Cslib.Distributed.ByzantineGraph.exists_solvesByzantineAgreement_iff`: Byzantine agreement
   against `t` faults on `G` is solvable iff `|P| ≤ 1` or `3t < |P|` and
-  `G.IsVertexConnected (2 * t + 1)`.
+  `IsVertexConnected G (2 * t + 1)`.
 
 ## References
 
@@ -131,6 +131,7 @@ public section
 namespace Cslib.Distributed.ByzantineGraph
 
 open Cslib.BitString
+open Cslib.ForMathlib.SimpleGraph (IsVertexConnected)
 
 /-! ### Connectivity impossibility via two-sheeted cross-wired coverings -/
 
@@ -189,7 +190,9 @@ private theorem exists_split_card_le {C : Finset P} {t : ℕ} (hcard : C.card �
   · exact ⟨C, ∅, Finset.Subset.refl C, Finset.empty_subset _, Finset.subset_union_left, ht,
       Nat.zero_le t⟩
   · obtain ⟨C₁, hC₁sub, hC₁card⟩ := Finset.exists_subset_card_eq (Nat.le_of_not_le ht)
-    exact ⟨C₁, C \ C₁, hC₁sub, Finset.sdiff_subset, by finset_card, hC₁card.le, by finset_card⟩
+    have hcard_sdiff := Finset.card_sdiff_of_subset hC₁sub
+    exact ⟨C₁, C \ C₁, hC₁sub, Finset.sdiff_subset,
+      (Finset.union_sdiff_of_subset hC₁sub).superset, hC₁card.le, by omega⟩
 
 /-- **Vertex-separator impossibility bound for synchronous Boolean consensus**
 ([Fischer, Lynch and Merritt][FischerLynchMerritt1985], Theorem 1, §3, p. 61; connectivity proof in
@@ -245,7 +248,7 @@ on `|P| ≥ 2` processes, combining the separator lower bound
 a separator of size at most `2t` with the node bound `not_solvesByzantineAgreement` (§3.1,
 pp. 61–62) when `2 ≤ |P| ≤ 2t + 1`. -/
 theorem not_solvesByzantineAgreement_of_not_isVertexConnected [Fintype P] {t R : ℕ}
-    (h2 : 2 ≤ Fintype.card P) (hconn : ¬ G.IsVertexConnected (2 * t + 1)) :
+    (h2 : 2 ≤ Fintype.card P) (hconn : ¬ IsVertexConnected G (2 * t + 1)) :
     ¬ π.SolvesByzantineAgreement t R := by
   rw [SimpleGraph.isVertexConnected_iff_forall_isVertexSeparator,
     ENat.card_eq_coe_fintype_card] at hconn
@@ -298,6 +301,12 @@ structure PurifiedOMState (P : Type*) where
   /-- Current epoch's forwarding buffer (`List P → List P → Bool`), indexed by `w.support.tail`. -/
   buf : List P → List P → Bool
 
+/-- Forwarding buffer exposed by `s` at physical epoch step `step`: at `step = 0`, processes
+broadcast `s.omTree` rather than `s.buf`. -/
+@[expose] def PurifiedOMState.activeBuf {P : Type*} (s : PurifiedOMState P) (step : ℕ) :
+    List P → List P → Bool :=
+  if step = 0 then fun _ => s.omTree else s.buf
+
 /-- Synchronous `OM(t)` simulated on `G` along `2t + 1` pairwise internally vertex-disjoint paths
 ([Dolev1982]; [LamportShostakPease1982]).
 
@@ -315,13 +324,12 @@ Each virtual round `v` of `Cslib.Distributed.Byzantine.om` runs across an epoch 
     [DecidableRel G.Adj] (t : ℕ) (routes : DisjointPaths G (2 * t + 1)) :
     GraphProtocol G (PurifiedOMState P) (List P → List P → Bool) where
   init _ b := { omTree := fun _ => b, buf := fun _ _ => b }
-  send r _ s _ _ :=
-    if r % epochLen P = 0 then fun _ => s.omTree else s.buf
+  send r _ s _ _ := s.activeBuf (r % epochLen P)
   update r i s msg :=
     let L := epochLen P
     let v := r / L
     let step := r % L
-    let cur : List P → List P → Bool := if step = 0 then fun _ => s.omTree else s.buf
+    let cur : List P → List P → Bool := s.activeBuf step
     let nextBuf : List P → List P → Bool := fun
       | [], τ => cur [] τ
       | j :: w, τ =>
@@ -370,21 +378,15 @@ private theorem purifiedOM_state_succ_omTree (r : ℕ) (i : P) :
 
 private theorem purifiedOM_state_succ_buf_nil (r : ℕ) (i : P) :
     ((purifiedOM t routes).state F adv x (r + 1) i).buf [] =
-      (if r % epochLen P = 0 then
-        fun _ => ((purifiedOM t routes).state F adv x r i).omTree
-      else ((purifiedOM t routes).state F adv x r i).buf) [] := rfl
+      (((purifiedOM t routes).state F adv x r i).activeBuf (r % epochLen P)) [] := rfl
 
 private theorem purifiedOM_state_succ_buf_cons (r : ℕ) (i j : P) (w τ : List P) :
     ((purifiedOM t routes).state F adv x (r + 1) i).buf (j :: w) τ =
-      let cur := if r % epochLen P = 0 then
-        fun _ => ((purifiedOM t routes).state F adv x r i).omTree
-      else ((purifiedOM t routes).state F adv x r i).buf
+      let cur := ((purifiedOM t routes).state F adv x r i).activeBuf (r % epochLen P)
       if w.length = r % epochLen P then
         if hji : G.Adj j i then
           (if j ∈ F then adv r j i hji
-           else if r % epochLen P = 0 then
-             fun _ => ((purifiedOM t routes).state F adv x r j).omTree
-           else ((purifiedOM t routes).state F adv x r j).buf) w τ
+           else ((purifiedOM t routes).state F adv x r j).activeBuf (r % epochLen P)) w τ
         else cur (j :: w) τ
       else cur (j :: w) τ := rfl
 
@@ -407,24 +409,20 @@ private theorem purifiedOM_omTree_epoch_offset (v : ℕ) (i : P) :
     exact purifiedOM_omTree_epoch_offset v i hs'
 
 private def curBuf (v s : ℕ) (i : P) : List P → List P → Bool :=
-  if s = 0 then fun _ => ((purifiedOM t routes).state F adv x (v * epochLen P) i).omTree
-  else ((purifiedOM t routes).state F adv x (v * epochLen P + s) i).buf
+  ((purifiedOM t routes).state F adv x (v * epochLen P + s) i).activeBuf s
 
 private theorem curBuf_succ {v s : ℕ} (i : P) :
     curBuf routes F adv x v (s + 1) i =
       ((purifiedOM t routes).state F adv x ((v * epochLen P + s) + 1) i).buf := by
-  unfold curBuf
+  unfold curBuf PurifiedOMState.activeBuf
   rw [ite_eq_right (Nat.succ_ne_zero s), ← Nat.add_assoc]
 
 /-- The buffer `purifiedOM` reads at step `s < epochLen P` of epoch `v` is `curBuf v s`. -/
 private theorem cur_eq_curBuf {v s : ℕ} (hs : s < epochLen P) (i : P) :
-    (if (v * epochLen P + s) % epochLen P = 0 then
-        fun _ => ((purifiedOM t routes).state F adv x (v * epochLen P + s) i).omTree
-      else ((purifiedOM t routes).state F adv x (v * epochLen P + s) i).buf) =
+    ((purifiedOM t routes).state F adv x (v * epochLen P + s) i).activeBuf
+        ((v * epochLen P + s) % epochLen P) =
       curBuf routes F adv x v s i := by
-  unfold curBuf
-  rw [epoch_add_mod hs]
-  by_cases hs0 : s = 0 <;> simp only [hs0, ↓reduceIte, add_zero]
+  rw [curBuf, epoch_add_mod hs]
 
 private theorem curBuf_succ_nil {v s : ℕ} (hs : s < epochLen P) (i : P) :
     curBuf routes F adv x v (s + 1) i [] = curBuf routes F adv x v s i [] := by
@@ -497,7 +495,7 @@ private theorem purifiedOM_omTree_epoch_succ (hF : F.card ≤ t) (v : ℕ) {i u 
   have hdiv := epoch_add_div (v := v) hpred_lt
   have hbuf : curBuf routes F adv x v (epochLen P) i =
       ((purifiedOM t routes).state F adv x ((v + 1) * epochLen P) i).buf := by
-    rw [curBuf, ite_eq_right (by omega), Nat.add_mul, one_mul]
+    rw [curBuf, PurifiedOMState.activeBuf, ite_eq_right (by omega), Nat.add_mul, one_mul]
   conv_lhs => rw [hr_eq]
   rw [purifiedOM_state_succ_omTree, hmod, hdiv, ite_eq_left (by omega)]
   dsimp only
@@ -593,13 +591,14 @@ theorem solvesByzantineAgreement_purifiedOM {P : Type*} [Fintype P] [DecidableEq
 
 /-! ### Menger bridge and synchronous Boolean consensus characterization -/
 
-/-- Bridge between `SimpleGraph.IsVertexConnected k` and `DisjointPaths G k` via Menger's global
+/-- Bridge between `Cslib.ForMathlib.SimpleGraph.IsVertexConnected k` and `DisjointPaths G k` via
+Menger's global
 vertex-connectivity theorem (`isVertexConnected_iff_forall_exists_injective_internallyDisjoint`;
 [Diestel2025], Theorem 3.3.6 (i); [Menger1927]): a finite simple graph `G` is `k`-vertex-connected
 if and only if `k < |P|` and `DisjointPaths G k` is nonempty. -/
 theorem isVertexConnected_iff_card_gt_and_nonempty_disjointPaths {P : Type*} [Fintype P]
     (G : SimpleGraph P) (k : ℕ) :
-    G.IsVertexConnected k ↔ k < Fintype.card P ∧ Nonempty (DisjointPaths G k) := by
+    IsVertexConnected G k ↔ k < Fintype.card P ∧ Nonempty (DisjointPaths G k) := by
   constructor
   · intro hconn
     obtain ⟨hcard, hpaths⟩ :=
@@ -616,7 +615,7 @@ theorem isVertexConnected_iff_card_gt_and_nonempty_disjointPaths {P : Type*} [Fi
 private theorem card_le_one_or_of_solvesByzantineAgreement {P S M : Type*} [Fintype P]
     [DecidableEq P] {G : SimpleGraph P} {t R : ℕ} {π : GraphProtocol G S M}
     (h : π.SolvesByzantineAgreement t R) :
-    Fintype.card P ≤ 1 ∨ (3 * t < Fintype.card P ∧ G.IsVertexConnected (2 * t + 1)) :=
+    Fintype.card P ≤ 1 ∨ (3 * t < Fintype.card P ∧ IsVertexConnected G (2 * t + 1)) :=
   or_iff_not_imp_left.mpr fun _ =>
     ⟨by_contra fun _ => π.not_solvesByzantineAgreement (by omega) (by omega) h,
       by_contra fun hconn =>
@@ -674,7 +673,7 @@ fewer than `(t + 1) * epochLen P` rounds suffice on a specific graph is not addr
 theorem exists_solvesByzantineAgreement_of_le_iff.{u} {P : Type u} [Fintype P] [DecidableEq P]
     (G : SimpleGraph P) (t : ℕ) {R : ℕ} (hR : (t + 1) * epochLen P ≤ R) :
     (∃ (S M : Type u) (π : GraphProtocol G S M), π.SolvesByzantineAgreement t R) ↔
-      Fintype.card P ≤ 1 ∨ (3 * t < Fintype.card P ∧ G.IsVertexConnected (2 * t + 1)) := by
+      Fintype.card P ≤ 1 ∨ (3 * t < Fintype.card P ∧ IsVertexConnected G (2 * t + 1)) := by
   constructor
   · rintro ⟨_, _, _, h⟩
     exact card_le_one_or_of_solvesByzantineAgreement h
@@ -700,7 +699,7 @@ and the node and separator bounds exclude `2 ≤ |P| ≤ 3t` and graphs of conne
 theorem exists_solvesByzantineAgreement_iff.{u} {P : Type u} [Fintype P] [DecidableEq P]
     (G : SimpleGraph P) (t : ℕ) :
     (∃ (S M : Type u) (R : ℕ) (π : GraphProtocol G S M), π.SolvesByzantineAgreement t R) ↔
-      Fintype.card P ≤ 1 ∨ (3 * t < Fintype.card P ∧ G.IsVertexConnected (2 * t + 1)) :=
+      Fintype.card P ≤ 1 ∨ (3 * t < Fintype.card P ∧ IsVertexConnected G (2 * t + 1)) :=
   ⟨fun ⟨_, _, _, _, h⟩ => card_le_one_or_of_solvesByzantineAgreement h, fun h =>
     let ⟨S, M, π, hsol⟩ := (exists_solvesByzantineAgreement_of_le_iff G t le_rfl).mpr h
     ⟨S, M, (t + 1) * epochLen P, π, hsol⟩⟩

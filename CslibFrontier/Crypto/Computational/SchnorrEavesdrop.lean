@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Computability.Interactive.Security.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -24,9 +23,9 @@ In an eavesdropping attack on an identification scheme ([BonehShoup2023], Sectio
 Game 18.2), the adversary first overhears `Q n` honest conversations between the prover and the
 verifier for the public key `u = α • g` before attempting impersonation. For an idealized simulator
 that samples `ZMod q` uniformly, special HVZK makes simulated conversations identically distributed
-to honest ones ([BonehShoup2023], Theorems 19.3 and 19.5;
-`schnorr_eavesdropAttack_eq_directAttack_ideal` in
-`CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrIdentification`).
+to honest ones ([BonehShoup2023], Theorems 19.3 and 19.5; via `eavesdropAttack_eq_directAttack` in
+`CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification` with `schnorr_specialHVZK` and
+`mem_support_schnorrKeyGen`).
 
 In the uniform strict-PPT model, fair-coin machines with a fixed polynomial clock cannot sample
 `ZMod q` exactly when the prime group order `q` is not a power of two. Instead, exponent sampling
@@ -203,7 +202,7 @@ variable (F) in
 sample a uniform commitment exponent `r : ZMod (F.order d)` and a uniform `m`-bit challenge `c`,
 and output the encoded commitment `r • g`, the challenge `c`, and the binary response
 `(r + c * α).val.bits`. -/
-noncomputable def schnorrHonestTranscript (d : F.Desc) (α : ZMod (F.order d)) (m : ℕ) :
+@[expose] noncomputable def schnorrHonestTranscript (d : F.Desc) (α : ZMod (F.order d)) (m : ℕ) :
     PMF (List Bool × List Bool × List Bool) := do
   let r ← PMF.uniformOfFintype (ZMod (F.order d))
   let c ← BitString.uniformList m
@@ -214,7 +213,8 @@ variable (F) in
 /-- A strict-PPT honest Schnorr conversation at security parameter `n` with an `m`-bit challenge:
 sample the commitment exponent `r` with `F.sampleExp n d` and the challenge `c` with
 `BitString.sampleList m`, and output `(encode (r • g), c, ((r + ofBits c * α) % q).bits)`. -/
-noncomputable def schnorrRealTranscript (n : ℕ) (d : F.Desc) (α : ZMod (F.order d)) (m : ℕ) :
+@[expose] noncomputable def schnorrRealTranscript (n : ℕ) (d : F.Desc)
+    (α : ZMod (F.order d)) (m : ℕ) :
     ProbComp (List Bool × List Bool × List Bool) := do
   let r ← F.sampleExp n d
   let c ← BitString.sampleList m
@@ -226,7 +226,8 @@ variable (F) in
 challenge ([BonehShoup2023], Example 19.3 and Theorem 19.3): sample a uniform `m`-bit challenge `c`
 and run `F.schnorrSimulateWord ((n, d), u, c)` on the encoded public key `u` to obtain `(t, z)`,
 returning `(t, c, z)` without using the secret key. -/
-noncomputable def schnorrSimulatedTranscript (n : ℕ) (d : F.Desc) (u : List Bool) (m : ℕ) :
+@[expose] noncomputable def schnorrSimulatedTranscript (n : ℕ) (d : F.Desc)
+    (u : List Bool) (m : ℕ) :
     ProbComp (List Bool × List Bool × List Bool) := do
   let c ← BitString.sampleList m
   let tz ← F.schnorrSimulateWord ((n, d), u, c)
@@ -394,7 +395,7 @@ private noncomputable def schnorrEavesdropGame (setup : ℕ → PMF F.Desc) (k Q
 /-- Turn an eavesdropping adversary into a direct impersonator ([BonehShoup2023], Theorem 19.3 and
 Figure 19.2): before committing, simulate `Q n` conversations on the public key using
 `schnorrSimulatedTranscript`. -/
-noncomputable def SchnorrEavesdropAdversary.toDirect (k Q : ℕ → ℕ)
+@[expose] noncomputable def SchnorrEavesdropAdversary.toDirect (k Q : ℕ → ℕ)
     (A : F.SchnorrEavesdropAdversary) : F.SchnorrImpersonator where
   commit n := fun (d, u) => do
     let views ← OracleComp.replicate (Q n) (F.schnorrSimulatedTranscript n d u (k n))
@@ -512,7 +513,7 @@ variable (F) in
 /-- Executable `ProbComp Bool` direct impersonation experiment at group description `d`: sample
 the key pair with `schnorrSigKeyGen n d`, run `A.commit`, sample `c ← BitString.sampleList (k n)`,
 run `A.respond`, and check acceptance with `encodeSchnorrVerify`. -/
-noncomputable def schnorrDirectProbExperiment (k : ℕ → ℕ) (A : F.SchnorrImpersonator)
+@[expose] noncomputable def schnorrDirectProbExperiment (k : ℕ → ℕ) (A : F.SchnorrImpersonator)
     (n : ℕ) (d : F.Desc) : ProbComp Bool := do
   let (pk, _) ← F.schnorrSigKeyGen n d
   let ts ← A.commit n (d, pk)
@@ -605,7 +606,7 @@ variable (F) in
 `(pk, sk) ← schnorrSigKeyGen n d`, generate `Q n` honest transcripts with `schnorrRealTranscript`,
 run `A.commit`, sample `c ← BitString.sampleList (k n)`, run `A.respond`, and verify with
 `encodeSchnorrVerify`. -/
-noncomputable def schnorrEavesdropProbExperiment (k Q : ℕ → ℕ)
+@[expose] noncomputable def schnorrEavesdropProbExperiment (k Q : ℕ → ℕ)
     (A : F.SchnorrEavesdropAdversary) (n : ℕ) (d : F.Desc) : ProbComp Bool := do
   let (pk, sk) ← F.schnorrSigKeyGen n d
   let views ← OracleComp.replicate (Q n)
@@ -682,7 +683,7 @@ every polynomial-time conversation count `Q` and every uniform strict PPT eavesd
 `A`, the success probability is negligible. The source's adversary chooses how many conversations
 to request; quantifying over every polynomial-time count `Q` covers an adversary that requests at
 most `Q n` of them. -/
-def IsProbEavesdropSecure (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ) : Prop :=
+@[expose] def IsProbEavesdropSecure (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ) : Prop :=
   ∀ (Q : ℕ → ℕ), ComputableInPolyTime Q encUnary encUnary →
     ∀ (A : F.SchnorrEavesdropAdversary), A.IsPPT →
       Negligible fun n => Game.succProbability (F.schnorrEavesdropProbGame setup k Q A n)

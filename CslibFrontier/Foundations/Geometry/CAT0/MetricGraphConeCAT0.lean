@@ -14,14 +14,10 @@ public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Metric
 public import Mathlib.Combinatorics.SimpleGraph.Paths
 
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Basic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Geodesic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.NearVertex
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
-import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -259,7 +255,7 @@ private lemma dist_compVertex {V : Type u} [Finite V] (G : SimpleGraph V)
          (SimpleGraph.MetricGraph.vertex v) =
       ((G.edist u.val v.val).toNat : ℝ) * ℓ := by
   rw [SimpleGraph.MetricGraph.dist_vertex]
-  change SimpleGraph.vertexDist (compGraph G c) (fun _ => ℓ) u v = _
+  change (SimpleGraph.vertexDist (compGraph G c) (fun _ => ℓ) u v).toReal = _
   have hw0 : ∀ ⦃a b : compVert G c⦄, (compGraph G c).Adj a b → 0 ≤ (fun _ => ℓ) s(a, b) :=
     fun _ _ _ => hℓ.le
   have hrG : G.Reachable u.val v.val :=
@@ -273,13 +269,12 @@ private lemma dist_compVertex {V : Type u} [Finite V] (G : SimpleGraph V)
     rfl
   refine le_antisymm ?_ ?_
   · let p' := liftCompWalk u.property v.property p
-    calc SimpleGraph.vertexDist (compGraph G c) (fun _ => ℓ) u v
-        ≤ SimpleGraph.walkLength (fun _ => ℓ) p' := SimpleGraph.vertexDist_le hw0 p'
-      _ = (p'.length : ℝ) * ℓ := walkLength_const ℓ p'
-      _ = ((G.edist u.val v.val).toNat : ℝ) * ℓ := by rw [liftCompWalk_length, hptoNat]
+    refine ENNReal.toReal_le_of_le_ofReal (mul_nonneg (Nat.cast_nonneg _) hℓ.le) ?_
+    exact (SimpleGraph.vertexDist_le p').trans_eq <| by
+      rw [walkLength_const, liftCompWalk_length, hptoNat]
   · obtain ⟨q, -, hq⟩ := SimpleGraph.exists_isPath_walkLength_eq_vertexDist
       (G := compGraph G c) (w := fun _ => ℓ) hw0 ((compGraph_connected G c) u v)
-    rw [← hq, walkLength_const]
+    rw [← hq, ENNReal.toReal_ofReal (SimpleGraph.walkLength_nonneg _ hw0 q), walkLength_const]
     let emb : compGraph G c ↪g G := SimpleGraph.Embedding.induce _
     have hed : G.edist u.val v.val ≤ ((q.map emb.toHom).length : ℕ∞) :=
       SimpleGraph.edist_le (q.map emb.toHom)
@@ -753,7 +748,7 @@ private noncomputable def torusPseudoMetric {C : ℝ} (hC : 0 < C) :
 private lemma ell_le_uniform_vertexDist_of_ne {U : Type u} [Finite U]
     {W : SimpleGraph.WeightedGraph U} {ℓ : ℝ} (hw : W.weight = fun _ => ℓ)
     {u v : U} (hne : u ≠ v) :
-    ℓ ≤ SimpleGraph.vertexDist W.graph W.weight u v := by
+    ENNReal.ofReal ℓ ≤ SimpleGraph.vertexDist W.graph W.weight u v := by
   obtain ⟨p, -, hp⟩ := SimpleGraph.exists_isPath_walkLength_eq_vertexDist W.weight_nonneg
     (W.connected u v)
   rw [← hp, hw, walkLength_const]
@@ -762,19 +757,20 @@ private lemma ell_le_uniform_vertexDist_of_ne {U : Type u} [Finite U]
   | cons hadj q =>
     have hℓ0 : 0 ≤ ℓ := by simpa only [hw] using W.weight_nonneg hadj
     rw [SimpleGraph.Walk.length_cons, Nat.cast_add, Nat.cast_one]
-    nlinarith [hℓ0, Nat.cast_nonneg (α := ℝ) q.length]
+    exact ENNReal.ofReal_le_ofReal (by nlinarith [hℓ0, Nat.cast_nonneg (α := ℝ) q.length])
 
 private lemma uniform_vertexDist_adj {U : Type u} [Finite U] {W : SimpleGraph.WeightedGraph U}
     {ℓ : ℝ} (hw : W.weight = fun _ => ℓ) {u v : U} (hadj : W.graph.Adj u v) :
-    SimpleGraph.vertexDist W.graph W.weight u v = ℓ :=
-  le_antisymm ((SimpleGraph.vertexDist_adj_le W.weight_nonneg hadj).trans_eq (by rw [hw]))
+    SimpleGraph.vertexDist W.graph W.weight u v = ENNReal.ofReal ℓ :=
+  le_antisymm ((SimpleGraph.vertexDist_adj_le hadj).trans_eq (by rw [hw]))
     (ell_le_uniform_vertexDist_of_ne hw hadj.ne)
 
 private lemma uniform_dist_edgePoint_same {U : Type u} [Finite U] {W : SimpleGraph.WeightedGraph U}
     {ℓ : ℝ} (hw : W.weight = fun _ => ℓ) (d : W.graph.Dart) (s t : unitInterval) :
     dist (SimpleGraph.MetricGraph.edgePoint d s : SimpleGraph.MetricGraph W)
          (SimpleGraph.MetricGraph.edgePoint d t) = ℓ * |(s : ℝ) - t| := by
-  have hd : SimpleGraph.vertexDist W.graph W.weight d.fst d.snd = W.weight d.edge := by
+  have hd : SimpleGraph.vertexDist W.graph W.weight d.fst d.snd =
+      ENNReal.ofReal (W.weight d.edge) := by
     rw [uniform_vertexDist_adj hw d.adj, hw]
   rw [SimpleGraph.MetricGraph.dist_edgePoint_eq_direct_of_vertexDist_eq hd, hw]
 
@@ -783,43 +779,30 @@ private noncomputable def cutCap (ℓ : ℝ) : ℝ :=
 
 private noncomputable def cutVertDist {U : Type u} {W : SimpleGraph.WeightedGraph U}
     (ℓ : ℝ) (d : W.graph.Dart) (v : U) : ℝ :=
-  @ite ℝ ((W.graph.deleteEdges {d.edge}).Reachable d.fst v) (Classical.propDecidable _)
-    (min (cutCap ℓ)
-      (SimpleGraph.vertexDist (W.graph.deleteEdges {d.edge}) (fun _ => ℓ) d.fst v))
-    (cutCap ℓ)
+  (min (ENNReal.ofReal (cutCap ℓ))
+    (SimpleGraph.vertexDist (W.graph.deleteEdges {d.edge}) (fun _ => ℓ) d.fst v)).toReal
 
 private lemma cutVertDist_nonneg {U : Type u} {W : SimpleGraph.WeightedGraph U}
-    {ℓ : ℝ} (hℓ : 0 < ℓ) (d : W.graph.Dart) (v : U) : 0 ≤ cutVertDist ℓ d v := by
-  have hM : 0 ≤ cutCap ℓ := (by positivity : 0 ≤ 2 * ℓ).trans (le_max_right _ _)
-  unfold cutVertDist
-  by_cases hr : (W.graph.deleteEdges {d.edge}).Reachable d.fst v
-  · rw [ite_eq_left hr]
-    exact le_min hM (SimpleGraph.vertexDist_nonneg (fun _ _ _ => hℓ.le) _ _)
-  · rw [ite_eq_right hr]
-    exact hM
+    (ℓ : ℝ) (d : W.graph.Dart) (v : U) : 0 ≤ cutVertDist ℓ d v :=
+  ENNReal.toReal_nonneg
 
 private lemma cutVertDist_le_cap {U : Type u} {W : SimpleGraph.WeightedGraph U}
-    (ℓ : ℝ) (d : W.graph.Dart) (v : U) : cutVertDist ℓ d v ≤ cutCap ℓ := by
-  unfold cutVertDist
-  by_cases hr : (W.graph.deleteEdges {d.edge}).Reachable d.fst v
-  · rw [ite_eq_left hr]
-    exact min_le_left _ _
-  · rw [ite_eq_right hr]
+    {ℓ : ℝ} (hℓ : 0 < ℓ) (d : W.graph.Dart) (v : U) : cutVertDist ℓ d v ≤ cutCap ℓ :=
+  ENNReal.toReal_le_of_le_ofReal ((by positivity : 0 ≤ 2 * ℓ).trans (le_max_right _ _))
+    (min_le_left _ _)
 
 private lemma cutVertDist_fst {U : Type u} {W : SimpleGraph.WeightedGraph U}
-    {ℓ : ℝ} (hℓ : 0 < ℓ) (d : W.graph.Dart) : cutVertDist ℓ d d.fst = 0 := by
-  have hM : 0 ≤ cutCap ℓ := (by positivity : 0 ≤ 2 * ℓ).trans (le_max_right _ _)
-  unfold cutVertDist
-  rw [ite_eq_left .rfl, SimpleGraph.vertexDist_self (fun _ _ _ => hℓ.le), min_eq_right hM]
+    (ℓ : ℝ) (d : W.graph.Dart) : cutVertDist ℓ d d.fst = 0 := by
+  simp [cutVertDist]
 
 private lemma cutVertDist_snd {U : Type u} [Finite U] {W : SimpleGraph.WeightedGraph U}
     {ℓ : ℝ} (hℓ : 0 < ℓ)
     (hgirth : ∀ (u : U) (p : W.graph.Walk u u), p.IsCycle → 2 * Real.pi ≤ (p.length : ℝ) * ℓ)
     (d : W.graph.Dart) : cutVertDist ℓ d d.snd = cutCap ℓ := by
+  have hM : 0 ≤ cutCap ℓ := (by positivity : 0 ≤ 2 * ℓ).trans (le_max_right _ _)
   unfold cutVertDist
   by_cases hr : (W.graph.deleteEdges {d.edge}).Reachable d.fst d.snd
-  · rw [ite_eq_left hr]
-    obtain ⟨q, hqp, hqlen⟩ := SimpleGraph.exists_isPath_walkLength_eq_vertexDist
+  · obtain ⟨q, hqp, hqlen⟩ := SimpleGraph.exists_isPath_walkLength_eq_vertexDist
       (G := W.graph.deleteEdges {d.edge}) (w := fun _ => ℓ) (fun _ _ _ => hℓ.le) hr
     rw [← hqlen, walkLength_const]
     let hle := W.graph.deleteEdges_le {d.edge}
@@ -842,38 +825,35 @@ private lemma cutVertDist_snd {U : Type u} [Finite U] {W : SimpleGraph.WeightedG
       linarith
     have hge2 : 2 * ℓ ≤ (q.length : ℝ) * ℓ :=
       mul_le_mul_of_nonneg_right (by exact_mod_cast (show 2 ≤ q.length by omega)) hℓ.le
-    exact min_eq_left (max_le hge1 hge2)
-  · exact ite_eq_right hr
+    have hcap : cutCap ℓ ≤ (q.length : ℝ) * ℓ := max_le hge1 hge2
+    rw [min_eq_left (ENNReal.ofReal_le_ofReal hcap), ENNReal.toReal_ofReal hM]
+  · rw [(SimpleGraph.vertexDist_eq_top_iff d.fst d.snd).mpr hr, min_eq_left le_top,
+      ENNReal.toReal_ofReal hM]
 
-private lemma ell_le_cutVertDist_of_ne {U : Type u} [Finite U] {W : SimpleGraph.WeightedGraph U}
+private lemma ell_le_cutVertDist_of_ne {U : Type u} {W : SimpleGraph.WeightedGraph U}
     {ℓ : ℝ} (hℓ : 0 < ℓ) (d : W.graph.Dart) {v : U} (hv : v ≠ d.fst) :
     ℓ ≤ cutVertDist ℓ d v := by
   have hM : ℓ ≤ cutCap ℓ := (by linarith : ℓ ≤ 2 * ℓ).trans (le_max_right _ _)
-  unfold cutVertDist
-  by_cases hr : (W.graph.deleteEdges {d.edge}).Reachable d.fst v
-  · rw [ite_eq_left hr]
-    refine le_min hM ?_
-    obtain ⟨q, -, hq⟩ := SimpleGraph.exists_isPath_walkLength_eq_vertexDist
-      (G := W.graph.deleteEdges {d.edge}) (w := fun _ => ℓ) (fun _ _ _ => hℓ.le) hr
-    rw [← hq, walkLength_const]
-    cases q with
-    | nil => exact absurd rfl hv
-    | cons _ q' =>
-      rw [SimpleGraph.Walk.length_cons, Nat.cast_add, Nat.cast_one]
-      nlinarith [Nat.cast_nonneg (α := ℝ) q'.length]
-  · rw [ite_eq_right hr]
-    exact hM
+  have hne : min (ENNReal.ofReal (cutCap ℓ))
+      (SimpleGraph.vertexDist (W.graph.deleteEdges {d.edge}) (fun _ => ℓ) d.fst v) ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.ofReal_ne_top (min_le_left _ _)
+  refine (ENNReal.ofReal_le_iff_le_toReal hne).mp
+    (le_min (ENNReal.ofReal_le_ofReal hM) (SimpleGraph.le_vertexDist_iff.2 fun q => ?_))
+  rw [walkLength_const]
+  cases q with
+  | nil => exact absurd rfl hv
+  | cons _ q' =>
+    rw [SimpleGraph.Walk.length_cons, Nat.cast_add, Nat.cast_one]
+    exact ENNReal.ofReal_le_ofReal (by nlinarith [Nat.cast_nonneg (α := ℝ) q'.length])
 
-private lemma cutVertDist_adj_fst {U : Type u} [Finite U] {W : SimpleGraph.WeightedGraph U}
+private lemma cutVertDist_adj_fst {U : Type u} {W : SimpleGraph.WeightedGraph U}
     {ℓ : ℝ} (hℓ : 0 < ℓ) (d : W.graph.Dart) {v : U} (hadj : W.graph.Adj d.fst v)
     (hne : s(d.fst, v) ≠ d.edge) : cutVertDist ℓ d v = ℓ := by
   refine le_antisymm ?_ (ell_le_cutVertDist_of_ne hℓ d hadj.ne.symm)
   have hadj' : (W.graph.deleteEdges {d.edge}).Adj d.fst v :=
     SimpleGraph.deleteEdges_adj.mpr ⟨hadj, Set.notMem_singleton_iff.mpr hne⟩
-  unfold cutVertDist
-  rw [ite_eq_left hadj'.reachable]
-  exact (min_le_right (cutCap ℓ) _).trans
-    (SimpleGraph.vertexDist_adj_le (w := fun _ => ℓ) (fun _ _ _ => hℓ.le) hadj')
+  exact ENNReal.toReal_le_of_le_ofReal hℓ.le
+    ((min_le_right _ _).trans (SimpleGraph.vertexDist_adj_le hadj'))
 
 private lemma abs_cutVertDist_sub_le {U : Type u} {W : SimpleGraph.WeightedGraph U}
     {ℓ : ℝ} (hℓ : 0 < ℓ) (d : W.graph.Dart) {u v : U} (hadj : W.graph.Adj u v)
@@ -883,20 +863,27 @@ private lemma abs_cutVertDist_sub_le {U : Type u} {W : SimpleGraph.WeightedGraph
   have hstep : ∀ {a b : U}, (W.graph.deleteEdges {d.edge}).Adj a b →
       cutVertDist ℓ d a ≤ cutVertDist ℓ d b + ℓ := by
     intro a b hab
-    by_cases hrb : (W.graph.deleteEdges {d.edge}).Reachable d.fst b
-    · have hra : (W.graph.deleteEdges {d.edge}).Reachable d.fst a := hrb.trans hab.symm.reachable
-      unfold cutVertDist
-      rw [ite_eq_left hra, ite_eq_left hrb]
-      have htri := SimpleGraph.vertexDist_triangle (w := fun _ => ℓ) (fun _ _ _ => hℓ.le)
-        hrb hab.symm.reachable
-      have hba := SimpleGraph.vertexDist_adj_le (w := fun _ => ℓ) (fun _ _ _ => hℓ.le) hab.symm
-      let vda := SimpleGraph.vertexDist (W.graph.deleteEdges {d.edge}) (fun _ => ℓ) d.fst a
-      let vdb := SimpleGraph.vertexDist (W.graph.deleteEdges {d.edge}) (fun _ => ℓ) d.fst b
-      rcases min_choice (cutCap ℓ) vdb with hm | hm <;> rw [hm]
-      · exact (min_le_left (cutCap ℓ) vda).trans (by linarith)
-      · exact (min_le_right (cutCap ℓ) vda).trans (by linarith)
-    · have hb_eq : cutVertDist ℓ d b = cutCap ℓ := ite_eq_right hrb
-      linarith [cutVertDist_le_cap ℓ d a]
+    have hle : min (ENNReal.ofReal (cutCap ℓ))
+          (SimpleGraph.vertexDist (W.graph.deleteEdges {d.edge}) (fun _ => ℓ) d.fst a) ≤
+        min (ENNReal.ofReal (cutCap ℓ))
+          (SimpleGraph.vertexDist (W.graph.deleteEdges {d.edge}) (fun _ => ℓ) d.fst b) +
+          ENNReal.ofReal ℓ := by
+      rw [min_add]
+      refine le_min ((min_le_left _ _).trans le_self_add) ?_
+      exact (min_le_right _ _).trans
+        (SimpleGraph.vertexDist_triangle.trans
+          (add_le_add le_rfl (SimpleGraph.vertexDist_adj_le hab.symm)))
+    have hne_b : min (ENNReal.ofReal (cutCap ℓ))
+        (SimpleGraph.vertexDist (W.graph.deleteEdges {d.edge}) (fun _ => ℓ) d.fst b) ≠ ⊤ :=
+      ne_top_of_le_ne_top ENNReal.ofReal_ne_top (min_le_left _ _)
+    calc cutVertDist ℓ d a
+        ≤ (min (ENNReal.ofReal (cutCap ℓ))
+            (SimpleGraph.vertexDist (W.graph.deleteEdges {d.edge}) (fun _ => ℓ) d.fst b) +
+            ENNReal.ofReal ℓ).toReal :=
+          ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hne_b, ENNReal.ofReal_ne_top⟩) hle
+      _ = cutVertDist ℓ d b + ℓ := by
+          rw [ENNReal.toReal_add hne_b ENNReal.ofReal_ne_top, ENNReal.toReal_ofReal hℓ.le]
+          rfl
   exact abs_sub_le_iff.mpr ⟨by linarith [hstep hadj'], by linarith [hstep hadj'.symm]⟩
 
 private noncomputable def slitBranch (ℓ : ℝ) (t : unitInterval) (u : ℝ) : ℝ :=
@@ -923,7 +910,7 @@ private lemma slitCoordEdge_zero {U : Type u} [Finite U] {W : SimpleGraph.Weight
   · subst h1
     rw [ite_eq_left rfl]
     unfold slitBranch
-    rw [Set.Icc.coe_zero, ite_eq_left t.property.1, sub_zero, cutVertDist_fst hℓ, add_zero]
+    rw [Set.Icc.coe_zero, ite_eq_left t.property.1, sub_zero, cutVertDist_fst, add_zero]
   · rw [ite_eq_right h1]
     by_cases h2 : d' = d.symm
     · subst h2
@@ -951,7 +938,7 @@ private lemma slitCoordEdge_one {U : Type u} [Finite U] {W : SimpleGraph.Weighte
     by_cases h2 : d' = d.symm
     · subst h2
       rw [ite_eq_left rfl, Set.Icc.coe_one, sub_self, show d.symm.snd = d.fst from rfl,
-        cutVertDist_fst hℓ, add_zero]
+        cutVertDist_fst, add_zero]
       unfold slitBranch
       rw [ite_eq_left t.property.1, sub_zero]
     · rw [ite_eq_right h2, Set.Icc.coe_one]
@@ -1061,8 +1048,8 @@ private lemma slitCoord_bounds_and_zero_vertex {U : Type u} [Finite U]
         (SimpleGraph.MetricGraph.vertex v : SimpleGraph.MetricGraph W) =
           SimpleGraph.MetricGraph.edgePoint d t) := by
   rw [slitCoord_vertex]
-  have hg0 := cutVertDist_nonneg hℓ d v
-  have hgM := cutVertDist_le_cap ℓ d v
+  have hg0 := cutVertDist_nonneg ℓ d v
+  have hgM := cutVertDist_le_cap hℓ d v
   have htl0 : 0 ≤ (t : ℝ) * ℓ := mul_nonneg t.property.1 hℓ.le
   refine ⟨by linarith, by nlinarith, ?_⟩
   constructor
@@ -1076,7 +1063,7 @@ private lemma slitCoord_bounds_and_zero_vertex {U : Type u} [Finite U]
   · intro hzv
     rcases (SimpleGraph.MetricGraph.edgePoint_eq_vertex_iff.mp hzv.symm) with
       ⟨rfl, rfl⟩ | ⟨rfl, _⟩
-    · rw [Set.Icc.coe_zero, zero_mul, cutVertDist_fst hℓ, add_zero]
+    · rw [Set.Icc.coe_zero, zero_mul, cutVertDist_fst, add_zero]
     · exact absurd ht1 (lt_irrefl 1)
 
 private lemma slitCoord_bounds_and_zero_edge_ne {U : Type u} [Finite U]
@@ -1091,10 +1078,10 @@ private lemma slitCoord_bounds_and_zero_edge_ne {U : Type u} [Finite U]
           SimpleGraph.MetricGraph.edgePoint d t) := by
   rw [slitCoord_edgePoint_of_edge_ne hℓ hgirth he t ht1 s]
   have ht0 : 0 ≤ (t : ℝ) := t.property.1
-  have hg1_0 := cutVertDist_nonneg hℓ d d'.fst
-  have hg2_0 := cutVertDist_nonneg hℓ d d'.snd
-  have hg1_M := cutVertDist_le_cap ℓ d d'.fst
-  have hg2_M := cutVertDist_le_cap ℓ d d'.snd
+  have hg1_0 := cutVertDist_nonneg ℓ d d'.fst
+  have hg2_0 := cutVertDist_nonneg ℓ d d'.snd
+  have hg1_M := cutVertDist_le_cap hℓ d d'.fst
+  have hg2_M := cutVertDist_le_cap hℓ d d'.snd
   have hpos : 0 < (1 - (s : ℝ)) * ((t : ℝ) * ℓ + cutVertDist ℓ d d'.fst) +
       (s : ℝ) * ((t : ℝ) * ℓ + cutVertDist ℓ d d'.snd) := by
     by_cases hf : d'.fst = d.fst
@@ -1386,9 +1373,10 @@ private lemma eq_edgePoint_sub_or_add_of_dist_eq {U : Type u} [Finite U]
       SimpleGraph.MetricGraph W) (SimpleGraph.MetricGraph.vertex u) := by
     intro u
     rw [SimpleGraph.MetricGraph.dist_edgePoint_vertex, hw]
-    have hvd1 := SimpleGraph.vertexDist_nonneg W.weight_nonneg d.fst u
-    have hvd2 := SimpleGraph.vertexDist_nonneg W.weight_nonneg d.snd u
-    rw [hw] at hvd1 hvd2
+    have hvd1 : 0 ≤ (SimpleGraph.vertexDist W.graph (fun _ => ℓ) d.fst u).toReal :=
+      ENNReal.toReal_nonneg
+    have hvd2 : 0 ≤ (SimpleGraph.vertexDist W.graph (fun _ => ℓ) d.snd u).toReal :=
+      ENNReal.toReal_nonneg
     exact lt_min (by linarith) (by linarith)
   induction q using SimpleGraph.MetricGraph.ind with
   | vertex u =>
@@ -1493,7 +1481,8 @@ private lemma exists_dart_of_geodesic_vertex {U : Type u} [Finite U]
           (SimpleGraph.MetricGraph.vertex u) := by
     intro u hu
     rw [hdγ, SimpleGraph.MetricGraph.dist_vertex]
-    exact hε_lt.trans_le (ell_le_uniform_vertexDist_of_ne hw hu.symm)
+    exact hε_lt.trans_le ((ENNReal.ofReal_le_iff_le_toReal (W.vertexDist_ne_top _ _)).mp
+      (ell_le_uniform_vertexDist_of_ne hw hu.symm))
   rcases SimpleGraph.MetricGraph.eq_vertex_or_edgePoint_of_dist_vertex_lt hlt with
     heq | ⟨d, t, hf, ht0, _, hγ_eq, hd⟩
   · exfalso
@@ -1548,7 +1537,7 @@ private lemma mem_interval_of_diverging_vertex {U : Type u} [Finite U]
     rw [SimpleGraph.MetricGraph.edgePoint_zero, hf2]
   have hval1 : slitCoord hℓ hgirth d₂ 0 zero_lt_one (γ₁ ε) = ε := by
     rw [hγ1_eq, slitCoord_edgePoint_of_edge_ne hℓ hgirth hne_edge 0 zero_lt_one t₁,
-      Set.Icc.coe_zero, zero_mul, zero_add, hf1, ← hf2, cutVertDist_fst hℓ, mul_zero, zero_add]
+      Set.Icc.coe_zero, zero_mul, zero_add, hf1, ← hf2, cutVertDist_fst, mul_zero, zero_add]
     have hadj_fst : W.graph.Adj d₂.fst d₁.snd := hf2.trans hf1.symm ▸ d₁.adj
     have hne_sym : s(d₂.fst, d₁.snd) ≠ d₂.edge := by
       have : s(d₂.fst, d₁.snd) = d₁.edge := by

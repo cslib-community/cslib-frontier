@@ -66,8 +66,9 @@ abbrev encStatelessHandlerCall {Caller Operation : Type} (input : Caller ↪ Lis
 /-- Open stateful substitution when `State` is finite, requiring no state bound, invariant, or
 reply-length bound. -/
 theorem IsOraclePPTOn.run_interpret_preprocess_open_of_finite [Finite State]
-    {program : α → WordOracleComp Operation β}
-    {handler : Caller → Operation × List Bool → State → WordOracleComp External (List Bool × State)}
+    {program : α → FunctionOracleComp Operation β}
+    {handler : Caller → Operation × List Bool → State → FunctionOracleComp External
+        (List Bool × State)}
     {prepare : Caller → α} {initial : Caller → State}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
@@ -88,7 +89,7 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_finite [Finite State]
 /-- Closed `ProbComp` stateful substitution when `State` is finite, requiring no state bound,
 invariant, or reply-length bound. -/
 theorem IsOraclePPTOn.run_interpret_preprocess_of_finite [Finite State]
-    {program : α → WordOracleComp Operation β}
+    {program : α → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → State → ProbComp (List Bool × State)}
     {prepare : Caller → α} {initial : Caller → State}
     (hprogram : IsOraclePPTOn source output program)
@@ -109,8 +110,8 @@ theorem IsOraclePPTOn.run_interpret_preprocess_of_finite [Finite State]
 /-- Stateless open substitution via `OracleComp.interpret` without a user-supplied reply-length
 bound: the handler's own `IsOraclePPTOn` certificate bounds replies along every execution. -/
 theorem IsOraclePPTOn.interpret_preprocess_open
-    {program : α → WordOracleComp Operation β}
-    {handler : Caller → Operation × List Bool → WordOracleComp External (List Bool)}
+    {program : α → FunctionOracleComp Operation β}
+    {handler : Caller → Operation × List Bool → FunctionOracleComp External (List Bool)}
     {prepare : Caller → α}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
@@ -137,8 +138,8 @@ theorem IsOraclePPTOn.interpret_preprocess_open
 /-- Stateless open substitution via `ProbOracleComp.simulate` without a user-supplied reply-length
 bound. -/
 theorem IsOraclePPTOn.isOraclePPTOn_simulate
-    {program : α → WordOracleComp Operation β}
-    {handler : Caller → Operation × List Bool → WordOracleComp External (List Bool)}
+    {program : α → FunctionOracleComp Operation β}
+    {handler : Caller → Operation × List Bool → FunctionOracleComp External (List Bool)}
     {prepare : Caller → α}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
@@ -151,8 +152,9 @@ theorem IsOraclePPTOn.isOraclePPTOn_simulate
 
 /-- Parameterized `IsOraclePPTOn.run_interpret_preprocess_open_of_finite`. -/
 theorem IsOraclePPT.run_interpret_preprocess_open_of_finite [Finite State]
-    {program : ℕ → List Bool → WordOracleComp Operation β}
-    {handler : Caller → Operation × List Bool → State → WordOracleComp External (List Bool × State)}
+    {program : ℕ → List Bool → FunctionOracleComp Operation β}
+    {handler : Caller → Operation × List Bool → State → FunctionOracleComp External
+        (List Bool × State)}
     {prepare : Caller → ℕ × List Bool} {initial : Caller → State}
     (hprogram : IsOraclePPT output program)
     (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))
@@ -168,7 +170,7 @@ theorem IsOraclePPT.run_interpret_preprocess_open_of_finite [Finite State]
 
 /-- Parameterized `IsOraclePPTOn.run_interpret_preprocess_of_finite`. -/
 theorem IsOraclePPT.run_interpret_preprocess_of_finite [Finite State]
-    {program : ℕ → List Bool → WordOracleComp Operation β}
+    {program : ℕ → List Bool → FunctionOracleComp Operation β}
     {handler : Caller → Operation × List Bool → State → ProbComp (List Bool × State)}
     {prepare : Caller → ℕ × List Bool} {initial : Caller → State}
     (hprogram : IsOraclePPT output program)
@@ -184,8 +186,8 @@ theorem IsOraclePPT.run_interpret_preprocess_of_finite [Finite State]
 
 /-- Parameterized `IsOraclePPTOn.interpret_preprocess_open`. -/
 theorem IsOraclePPT.interpret_preprocess_open
-    {program : ℕ → List Bool → WordOracleComp Operation β}
-    {handler : Caller → Operation × List Bool → WordOracleComp External (List Bool)}
+    {program : ℕ → List Bool → FunctionOracleComp Operation β}
+    {handler : Caller → Operation × List Bool → FunctionOracleComp External (List Bool)}
     {prepare : Caller → ℕ × List Bool}
     (hprogram : IsOraclePPT output program)
     (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))
@@ -198,8 +200,8 @@ theorem IsOraclePPT.interpret_preprocess_open
 
 /-- Parameterized `IsOraclePPTOn.isOraclePPTOn_simulate`. -/
 theorem IsOraclePPT.isOraclePPTOn_simulate
-    {program : ℕ → List Bool → WordOracleComp Operation β}
-    {handler : Caller → Operation × List Bool → WordOracleComp External (List Bool)}
+    {program : ℕ → List Bool → FunctionOracleComp Operation β}
+    {handler : Caller → Operation × List Bool → FunctionOracleComp External (List Bool)}
     {prepare : Caller → ℕ × List Bool}
     (hprogram : IsOraclePPT output program)
     (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))
