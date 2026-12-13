@@ -504,32 +504,16 @@ theorem columnPieces_after (ks : List Nat) (xs : List A)
     simp only [columnPieces, List.flatMap_cons, ColumnPiece.after, List.cons_append,
       List.nil_append, columnPieces_after _ tail (by simpa using hf') hd']
   | (k + 1) :: ks, a :: tail =>
-    have hmin (j : Nat) (hj : j ∈ ks) : 1 ≤ j := by
-      have := (List.pairwise_cons.mp hd).1 j hj
-      omega
-    obtain ⟨hf', hd'⟩ :=
-      offsets (fun j hj => hf j (List.mem_cons_of_mem _ hj)) (List.pairwise_cons.mp hd).2 hmin
-    have h₁ : ∀ j ∈ k :: ks.map (· - 1), j + 1 < tail.length := by
-      intro j hj
-      rcases List.mem_cons.mp hj with h | hj
-      · subst j
-        have := hf (k + 1) (by simp)
-        simp only [List.length_cons] at this
-        omega
-      · simpa using hf' j hj
-    have h₂ : (k :: ks.map (· - 1)).Pairwise (fun j l => j + 1 < l) := by
-      refine List.pairwise_cons.mpr ⟨?_, hd'⟩
-      intro j hj
-      obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hj
-      have := (List.pairwise_cons.mp hd).1 l hl
-      omega
-    have h₃ : ∀ j ∈ (k + 1) :: ks, 1 ≤ j := by
+    have hmin : ∀ j ∈ (k + 1) :: ks, 1 ≤ j := by
       intro j hj
       rcases List.mem_cons.mp hj with rfl | hj
       · omega
-      · exact hmin j hj
-    rw [route_keep_offset _ _ _ h₃]
+      · have := (List.pairwise_cons.mp hd).1 j hj
+        omega
+    obtain ⟨hf', hd'⟩ := offsets hf hd hmin
+    simp only [List.length_cons, List.map_cons, Nat.add_sub_cancel] at hf' hd'
+    rw [route_keep_offset _ _ _ hmin]
     simp only [columnPieces, List.flatMap_cons, ColumnPiece.after, List.cons_append,
-      List.nil_append, List.map_cons, Nat.add_sub_cancel, columnPieces_after _ tail h₁ h₂]
+      List.nil_append, List.map_cons, Nat.add_sub_cancel, columnPieces_after _ tail hf' hd']
 
 end Cslib.Complexity.Plesnik.Layout

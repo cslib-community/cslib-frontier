@@ -22,9 +22,20 @@ import Mathlib.Tactic.Ring
 # Grid placement of the Plesník relay column pieces
 
 Pack one-lane XOR and two-lane crossing patches from bottom to top. Each lane has height 20.
-Columns use width 45 with two units of clearance for the relay vertices. The routes of
-different pieces are disjoint and the collection fits a rectangle with linear sides.
-The contact lemmas cover the relay arms, bridges, column turns and clause caps.
+Columns use width 45 with two units of clearance for the relay vertices.
+
+## Main definitions
+
+* `column` and `columnLane` locate each piece in the swap schedule and relay array.
+* `placedTile` and `placedClause` draw the patches and the opened clause caps.
+* `relayArm`, `relayBridge`, `relayTurn`, `clauseArm`, `clauseBridge` and `clauseTurn`
+  connect their terminals.
+
+## Main results
+
+* `column_ports` identifies the lane orders at both sides of each column.
+* `placedTile_planar` and `placedTile_fits` certify the placement and linear side lengths.
+* The contact lemmas identify the permitted intersections of tile and connector supports.
 -/
 
 public section
@@ -605,6 +616,17 @@ theorem relayTurn_bounds {j lanes : ℕ} {down : Bool} (hlen : 0 < lanes)
   obtain ⟨hx, hy⟩ := support_subset_rectangle inside hp
   exact ⟨hx, by cases down <;> exact hy⟩
 
+/-- All listed turn points stay between the two relay gaps and within the turn's height range. -/
+theorem relayTurn_point_bounds {j lanes : ℕ} {down : Bool} (hlen : 0 < lanes)
+    {p : Point} (hp : p ∈ relayTurn j lanes down) :
+    (47 * (j : ℤ) + 46 ≤ p.1 ∧ p.1 ≤ 47 * (j : ℤ) + 93) ∧
+      (if down then -1 ≤ p.2 ∧ p.2 ≤ 8 else
+        20 * (lanes : ℤ) - 9 ≤ p.2 ∧ p.2 ≤ 20 * (lanes : ℤ)) := by
+  have h := relayTurn_bounds hlen (show realPoint p ∈ support (relayTurn j lanes down) from
+    Or.inl ⟨p, hp, rfl⟩)
+  cases down <;> simp only [Bool.false_eq_true, ite_false, ite_true, realPoint] at h ⊢ <;>
+    exact_mod_cast h
+
 private theorem relayTurn_shape {j lanes : ℕ} {down : Bool} {p : ℝ × ℝ}
     (hp : p ∈ support (relayTurn j lanes down)) :
     p.1 = 47 * (j : ℝ) + 46 ∨ p.1 = 47 * (j : ℝ) + 93 ∨
@@ -849,7 +871,7 @@ private theorem clauseBridge_support {c : ℕ} {p : ℝ × ℝ} (hp : p ∈ supp
 /-- The cap's full support lies in its allocated band, to the west of the relay array. -/
 theorem placedClause_band (c : ℕ) {r : Route} (hr : r ∈ (placedClause c).routes)
     {p : ℝ × ℝ} (hp : p ∈ support r) :
-    60 * (c : ℝ) + 8 ≤ p.2 ∧ p.2 ≤ 60 * (c : ℝ) + 51 := by
+    (-5 ≤ p.1 ∧ p.1 ≤ -1) ∧ 60 * (c : ℝ) + 8 ≤ p.2 ∧ p.2 ≤ 60 * (c : ℝ) + 51 := by
   simp only [placedClause, Graph.OrthogonalDrawing.translate] at hr
   obtain ⟨r₀, hr₀, rfl⟩ := List.mem_map.mp hr
   let o : Point := (-5, 60 * (c : ℤ))
@@ -862,9 +884,10 @@ theorem placedClause_band (c : ℕ) {r : Route} (hr : r ∈ (placedClause c).rou
     simp only [Set.mem_prod, Set.mem_Icc, realPoint]
     exact ⟨⟨by exact_mod_cast hx.1, by exact_mod_cast hx.2.1⟩,
       ⟨by exact_mod_cast hl, by exact_mod_cast hu⟩⟩
-  obtain ⟨_, ⟨hl, hu⟩⟩ := support_subset_rectangle bounds hq
-  simp only [Prod.snd_add, realPoint, o, Int.cast_mul, Int.cast_ofNat, Int.cast_natCast]
-  exact ⟨by linarith, by linarith⟩
+  obtain ⟨⟨hleft, hright⟩, ⟨hl, hu⟩⟩ := support_subset_rectangle bounds hq
+  simp only [Prod.fst_add, Prod.snd_add, realPoint, o, Int.cast_mul, Int.cast_ofNat,
+    Int.cast_natCast, Int.cast_neg]
+  exact ⟨⟨by linarith, by linarith⟩, by linarith, by linarith⟩
 
 /-- A clause connector meets the clause caps only at its two endpoints. -/
 theorem clauseBridge_cap_contact {a c : ℕ} {r : Route} (hr : r ∈ (placedClause c).routes)
@@ -872,7 +895,7 @@ theorem clauseBridge_cap_contact {a c : ℕ} {r : Route} (hr : r ∈ (placedClau
     (c = a ∧ p = realPoint (-1, laneHeight (3 * a + 2) true)) ∨
       (c = a + 1 ∧ p = realPoint (-1, laneHeight (3 * (a + 1)) false)) := by
   obtain ⟨hx, hlo, hhi⟩ := clauseBridge_support hp
-  obtain ⟨hmin, hmax⟩ := placedClause_band c hr hq
+  obtain ⟨_, hmin, hmax⟩ := placedClause_band c hr hq
   have hc : a ≤ c ∧ c ≤ a + 1 := by
     constructor <;> by_contra! h
     · cast_linarith
@@ -951,7 +974,7 @@ theorem clauseTurn_support {last : ℕ} {p : ℝ × ℝ}
   · exact Or.inr (Or.inl (by simpa [Orthogonal.segment, realPoint] using (mem_vertical.mp hpe).1))
 
 /-- The transfer above the last clause misses every relay tile. -/
-theorem clauseTurn_disjoint_tile (F : Formula n) (nonempty : 0 < F.length)
+theorem clauseTurn_disjoint_tile (F : Formula n)
     (j : Fin (columns F)) (i : Fin (column F j).length) {r : Route}
     (hr : r ∈ (placedTile F j i).routes) :
     Disjoint (support (clauseTurn (F.length - 1))) (support r) := by
@@ -970,6 +993,7 @@ theorem clauseTurn_disjoint_tile (F : Formula n) (nonempty : 0 < F.length)
     rw [← columnLane_succ] at h
     have hpos := before_pos ((column F j)[i.val])
     have hstep := columnLane_succ F j i
+    have nonempty : 0 < F.length := by omega
     have hbound : 20 * columnLane F j (i.val + 1) - 1 < 60 * F.length := by omega
     have hbound' : ((20 * columnLane F j (i.val + 1) - 1 : ℕ) : ℝ) <
         60 * F.length := by exact_mod_cast hbound
@@ -977,55 +1001,49 @@ theorem clauseTurn_disjoint_tile (F : Formula n) (nonempty : 0 < F.length)
     linarith
 
 /-- A route in any clause cap can meet the turn only at the exit of the last clause. -/
-theorem clauseTurn_cap_contact {last c : ℕ} (hc : c ≤ last)
+theorem clauseTurn_cap_contact {last c : ℕ}
     {r : Route} (hr : r ∈ (placedClause c).routes) {p : ℝ × ℝ}
     (hp : p ∈ support (clauseTurn last)) (hq : p ∈ support r) :
     c = last ∧ p = realPoint ((clauseTurn last).headD (0, 0)) := by
-  obtain ⟨shape, _, hlo, _⟩ := clauseTurn_support hp
-  have hhi := (placedClause_band c hr hq).2
-  have hc' : (c : ℝ) ≤ last := by exact_mod_cast hc
-  have hcEq : c = last := by
-    exact_mod_cast (show (c : ℝ) = last by linarith)
+  obtain ⟨shape, _, hlo, htop⟩ := clauseTurn_support hp
+  obtain ⟨⟨_, hright⟩, hbottom, hhi⟩ := placedClause_band c hr hq
+  have hc : c = last := by
+    apply le_antisymm
+    · by_contra! h
+      cast_linarith
+    · by_contra! h
+      cast_linarith
   subst c
-  have hy : p.2 = 60 * (last : ℝ) + 51 := by linarith
+  have hy : p.2 = 60 * (last : ℝ) + 51 := hhi.antisymm hlo
   have hx : p.1 = -1 := by
     rcases shape with hx | hx | hy'
     · exact hx
-    · exfalso
-      simp only [placedClause, Graph.OrthogonalDrawing.translate] at hr
-      obtain ⟨r₀, hr₀, rfl⟩ := List.mem_map.mp hr
-      obtain ⟨q, hq₀, rfl⟩ := support_translate (-5, 60 * (last : ℤ)) r₀ ▸ hq
-      have hbound (z : Point) (hz : z ∈ r₀) :
-          realPoint z ∈ Set.Icc (0 : ℝ) 4 ×ˢ Set.Icc (0 : ℝ) 59 := by
-        obtain ⟨h1, h2, h3, h4⟩ := ThreeOr.capDrawing_planar.2.2 r₀ hr₀ z hz
-        simp only [Set.mem_prod, Set.mem_Icc, realPoint]
-        exact ⟨⟨by exact_mod_cast h1, by exact_mod_cast h2⟩,
-          ⟨by exact_mod_cast h3, by exact_mod_cast h4⟩⟩
-      have hqhi := (support_subset_rectangle hbound hq₀).1.2
-      norm_num [realPoint] at hx
-      linarith
+    · linarith
     · linarith
   exact ⟨rfl, Prod.ext (by simpa [clauseTurn, realPoint] using hx)
     (by simpa [clauseTurn, realPoint] using hy)⟩
 
 /-- The upper transfer meets the clause arms only at the exit port of the last clause. -/
-theorem clauseTurn_clauseArm_contact {last c : ℕ} (hc : c ≤ last) {literal : Fin 3}
+theorem clauseTurn_clauseArm_contact {last c : ℕ} {literal : Fin 3}
     {upper : Bool} {p : ℝ × ℝ}
     (hp : p ∈ support (clauseTurn last)) (hq : p ∈ support (clauseArm c literal upper)) :
     c = last ∧ literal.val = 2 ∧ upper = true ∧
       p = realPoint ((clauseTurn last).headD (0, 0)) := by
-  obtain ⟨shape, _, low, _⟩ := clauseTurn_support hp
+  obtain ⟨shape, _, low, high⟩ := clauseTurn_support hp
   rw [clauseArm, support_pair, Orthogonal.segment] at hq
   have hseg : p.2 = (laneHeight (3 * c + literal.val) upper : ℝ) ∧ -1 ≤ p.1 ∧ p.1 ≤ 0 := by
     simpa [realPoint, mem_horizontal] using hq
-  have hlast : 60 * last + 51 ≤ laneHeight (3 * c + literal.val) upper := by
-    rw [hseg.1] at low
-    exact_mod_cast low
+  rw [hseg.1] at low high
+  have hlo : 60 * last + 51 ≤ laneHeight (3 * c + literal.val) upper := by exact_mod_cast low
+  have hhi : laneHeight (3 * c + literal.val) upper ≤ 60 * last + 60 := by exact_mod_cast high
   have hterminal : c = last ∧ literal.val = 2 ∧ upper = true := by
     have h := literal.isLt
-    cases upper <;> simp [laneHeight] at hlast ⊢ <;> omega
+    cases upper <;> simp [laneHeight] at hlo hhi ⊢ <;> omega
   obtain ⟨rfl, hl, hu⟩ := hterminal
-  have hy : p.2 = 60 * (c : ℝ) + 51 := by simp [hseg.1, laneHeight, hl, hu]; ring
+  have hy : p.2 = 60 * (c : ℝ) + 51 := by
+    rw [hseg.1, hl, hu]
+    simp only [laneHeight, ite_true, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
+    ring
   have hx : p.1 = -1 := by
     rcases shape with hx | hx | ht
     · exact hx
@@ -1036,24 +1054,27 @@ theorem clauseTurn_clauseArm_contact {last c : ℕ} (hc : c ≤ last) {literal :
 
 /-- The upper transfer reaches a relay arm only at the upper vertex of the top relay
 pair in the first column. -/
-theorem clauseTurn_relayArm_contact {last j lane : ℕ} (hlane : lane < 3 * (last + 1))
+theorem clauseTurn_relayArm_contact {last j lane : ℕ}
     {upper east : Bool} {p : ℝ × ℝ}
     (hp : p ∈ support (clauseTurn last)) (hq : p ∈ support (relayArm j lane upper east)) :
     j = 0 ∧ lane = 3 * last + 2 ∧ upper = true ∧
       p = realPoint ((clauseTurn last).getLastD (0, 0)) := by
-  obtain ⟨shape, ⟨_, xhi⟩, low, _⟩ := clauseTurn_support hp
+  obtain ⟨shape, ⟨_, xhi⟩, low, high⟩ := clauseTurn_support hp
   obtain ⟨hxlo, _, hy⟩ := relayArm_bounds hq
   have hj : j = 0 := by
     by_contra hne
     have jpos : (1 : ℝ) ≤ j := by exact_mod_cast (Nat.one_le_iff_ne_zero.mpr hne)
     cases east <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hxlo <;> linarith
-  have hlast : 60 * last + 51 ≤ laneHeight lane upper := by
-    rw [hy] at low
-    exact_mod_cast low
+  rw [hy] at low high
+  have hlo : 60 * last + 51 ≤ laneHeight lane upper := by exact_mod_cast low
+  have hhi : laneHeight lane upper ≤ 60 * last + 60 := by exact_mod_cast high
   have hterminal : lane = 3 * last + 2 ∧ upper = true := by
-    cases upper <;> simp [laneHeight] at hlast ⊢ <;> omega
+    cases upper <;> simp [laneHeight] at hlo hhi ⊢ <;> omega
   obtain ⟨rfl, rfl⟩ := hterminal
-  have hy' : p.2 = 60 * (last : ℝ) + 51 := by simp [hy, laneHeight]; ring
+  have hy' : p.2 = 60 * (last : ℝ) + 51 := by
+    rw [hy]
+    simp only [laneHeight, ite_true, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
+    ring
   have hx : p.1 = 46 := by
     have hj' : (0 : ℝ) ≤ j := by positivity
     rcases shape with hx | hx | ht
