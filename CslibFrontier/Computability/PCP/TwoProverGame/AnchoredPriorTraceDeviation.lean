@@ -391,7 +391,6 @@ theorem rightTaggedPairAnchorTraceNormSq_le (Q : PMF Transcript) (e : Fin m ≃ 
   exact rightTaggedPairComparisonScore_le C G α Q e _ _ (by norm_num : (0 : ℝ) ≤ 2)
     (fun _ _ _ => sq_nonneg _) (fun _ _ _ => traceNorm_sub_sq_le _ _ _)
 
-
 /-- The selected question and restored label occur together under the winning law. -/
 @[expose] def WinningQuestionSupported {L : Type*} (P : PMF (L × (Fin m → U)))
     (i : Fin m) (t : L) (u : U) : Prop :=
