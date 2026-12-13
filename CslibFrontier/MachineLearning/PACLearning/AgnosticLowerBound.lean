@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.MachineLearning.PACLearning.AgnosticLogLowerBound
 public import CslibFrontier.MachineLearning.PACLearning.RealizableLogLowerBound
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.MachineLearning.PACLearning.VCLowerBound
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.Minimax.Assouad
