@@ -88,7 +88,6 @@ public section
 namespace Cslib.PCP
 
 open Matrix Quantum Finset Real
-open Finset Real
 open Cslib.BitString (signVal)
 open scoped Kronecker
 

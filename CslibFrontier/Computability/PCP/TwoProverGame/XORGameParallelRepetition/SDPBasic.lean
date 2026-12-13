@@ -342,34 +342,34 @@ theorem exists_balanced_sdpDual [Fintype X] [Fintype Y]
   have hz_mat : sdpDualMat (0 : Matrix X Y ℝ) 0 0 = 0 := by
     ext p q
     cases p <;> cases q <;> simp [sdpDualMat]
-  rcases hA_nn.eq_or_lt with hA0 | hA_pos
-  · exact ⟨0, 0, by rw [sdpDualFeasible, hW_zero (Or.inl hA0.symm), hz_mat]; exact .zero,
-      by simp [ht_nn], by simp [ht_nn]⟩
-  · rcases hB_nn.eq_or_lt with hB0 | hB_pos
-    · exact ⟨0, 0, by rw [sdpDualFeasible, hW_zero (Or.inr hB0.symm), hz_mat]; exact .zero,
-        by simp [ht_nn], by simp [ht_nn]⟩
-    · let c : ℝ := √(B / A)
-      have hc : 0 < c := Real.sqrt_pos.mpr (div_pos hB_pos hA_pos)
-      have hbal (U V : ℝ) (hU : 0 ≤ U) (hV : 0 < V) : √(U / V) * V = √(U * V) := by
-        calc √(U / V) * V = (√U / √V) * (√V * √V) := by
-              rw [Real.sqrt_div hU, Real.mul_self_sqrt hV.le]
-          _ = √U * √V := by
-              rw [← mul_assoc, div_mul_cancel₀ _ (Real.sqrt_pos.mpr hV).ne']
-          _ = √(U * V) := (Real.sqrt_mul hU V).symm
-      refine ⟨c • a, c⁻¹ • b, h.rescale hc, ?_, ?_⟩
-      · simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum]
-        change c * A ≤ t
-        rw [show c * A = √(A * B) by simpa [c, mul_comm A B] using hbal B A hB_nn hA_pos,
-          Real.sqrt_le_left ht_nn]
-        nlinarith [sq_nonneg (A - B)]
-      · simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum]
-        change c⁻¹ * B ≤ t
-        rw [show c⁻¹ * B = √(A * B) by
-              rw [show c⁻¹ = √(A / B) by
-                simp [c, Real.sqrt_div hB_nn, inv_div, Real.sqrt_div hA_nn]]
-              exact hbal A B hA_nn hB_pos,
-          Real.sqrt_le_left ht_nn]
-        nlinarith [sq_nonneg (A - B)]
+  by_cases h0 : A = 0 ∨ B = 0
+  · refine ⟨0, 0, ?_, by simp [ht_nn], by simp [ht_nn]⟩
+    rw [sdpDualFeasible, hW_zero h0, hz_mat]
+    exact Matrix.PosSemidef.zero
+  · have hA_pos : 0 < A := lt_of_le_of_ne hA_nn fun h => h0 (Or.inl h.symm)
+    have hB_pos : 0 < B := lt_of_le_of_ne hB_nn fun h => h0 (Or.inr h.symm)
+    let c : ℝ := √(B / A)
+    have hc : 0 < c := Real.sqrt_pos.mpr (div_pos hB_pos hA_pos)
+    have hbal (U V : ℝ) (hU : 0 ≤ U) (hV : 0 < V) : √(U / V) * V = √(U * V) := by
+      calc √(U / V) * V = (√U / √V) * (√V * √V) := by
+            rw [Real.sqrt_div hU, Real.mul_self_sqrt hV.le]
+        _ = √U * √V := by
+            rw [← mul_assoc, div_mul_cancel₀ _ (Real.sqrt_pos.mpr hV).ne']
+        _ = √(U * V) := (Real.sqrt_mul hU V).symm
+    refine ⟨c • a, c⁻¹ • b, h.rescale hc, ?_, ?_⟩
+    · simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum]
+      change c * A ≤ t
+      rw [show c * A = √(A * B) by simpa [c, mul_comm A B] using hbal B A hB_nn hA_pos,
+        Real.sqrt_le_left ht_nn]
+      nlinarith [sq_nonneg (A - B)]
+    · simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum]
+      change c⁻¹ * B ≤ t
+      rw [show c⁻¹ * B = √(A * B) by
+            rw [show c⁻¹ = √(A / B) by
+              simp [c, Real.sqrt_div hB_nn, inv_div, Real.sqrt_div hA_nn]]
+            exact hbal A B hA_nn hB_pos,
+        Real.sqrt_le_left ht_nn]
+      nlinarith [sq_nonneg (A - B)]
 
 variable [Fintype X] [Fintype Y]
 
@@ -405,8 +405,7 @@ private theorem continuous_bilinear_sphere (W : Matrix X Y ℝ) :
         (continuous_subtypeVal.comp ((continuous_apply x).comp continuous_fst))
         (continuous_subtypeVal.comp ((continuous_apply y).comp continuous_snd))
 
-/-- If `X ⊕ Y` is empty, `bilinearOpt W` vanishes. -/
-theorem bilinearOpt_eq_zero_of_isEmpty {X Y : Type*} [Fintype X] [Fintype Y]
+private theorem bilinearOpt_eq_zero_of_isEmpty {X Y : Type*} [Fintype X] [Fintype Y]
     (h : IsEmpty (X ⊕ Y)) (W : Matrix X Y ℝ) : bilinearOpt W = 0 := by
   let Sph := Metric.sphere (0 : EuclideanSpace ℝ (Fin (Fintype.card (X ⊕ Y)))) 1
   have : Nonempty ((X → Sph) × (Y → Sph)) :=

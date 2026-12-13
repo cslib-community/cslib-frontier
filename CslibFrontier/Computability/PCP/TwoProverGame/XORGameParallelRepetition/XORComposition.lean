@@ -43,7 +43,7 @@ namespace Cslib.PCP
 
 open Matrix Quantum Finset Real
 open Cslib.BitString (signVal signVal_xor)
-open scoped Kronecker MatrixOrder ComplexOrder
+open scoped Kronecker
 
 namespace TwoProverGame
 
@@ -447,12 +447,12 @@ theorem xorBias_xorPow {X Y : Type*} [Finite X] [Finite Y]
     let eX : (Fin k → X) × X ≃ (Fin (k + 1) → X) :=
       { toFun := fun p => Fin.snoc p.1 p.2
         invFun := fun f => (Fin.init f, f (Fin.last k))
-        left_inv := fun ⟨xs, x⟩ => Prod.ext (by ext i; simp) (by simp)
+        left_inv := fun ⟨xs, x⟩ => Prod.ext (funext fun i => by simp) (by simp)
         right_inv := fun f => Fin.snoc_init_self f }
     let eY : (Fin k → Y) × Y ≃ (Fin (k + 1) → Y) :=
       { toFun := fun q => Fin.snoc q.1 q.2
         invFun := fun g => (Fin.init g, g (Fin.last k))
-        left_inv := fun ⟨ys, y⟩ => Prod.ext (by ext i; simp) (by simp)
+        left_inv := fun ⟨ys, y⟩ => Prod.ext (funext fun i => by simp) (by simp)
         right_inv := fun g => Fin.snoc_init_self g }
     have heX : (⇑eX : (Fin k → X) × X → Fin (k + 1) → X) = fun p => Fin.snoc p.1 p.2 := rfl
     have heY : (⇑eY : (Fin k → Y) × Y → Fin (k + 1) → Y) = fun q => Fin.snoc q.1 q.2 := rfl
