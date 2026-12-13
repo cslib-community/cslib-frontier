@@ -20,7 +20,7 @@ and `RandomAccessAltMachine` execution and halted-state lemmas (`next_of_halted`
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AltLogTime
 
-open Cslib Cslib.Complexity Turing.MultiTapeTM
+open Cslib Cslib.BitString Cslib.Complexity Turing.MultiTapeTM
 
 /-- `readIndexBits` stops at the first blank (`none`) cell and `indexAddr` decodes the
 little-endian prefix (ignoring non-blank symbols after a blank gap or at negative indices). -/
@@ -102,25 +102,24 @@ example :
   · rw [foldCmp_eq_compare]; decide
   · exact tapeBits_lsbValue_snoc [true, false] true
 
-private def testGuessMachine : RandomAccessAltMachine 1 (Fin 4) where
-  q₀ := 0
-  kind
-    | 0 | 1 => .existential
-    | 2 => .accept
-    | 3 => .reject
-  tr q _ is ws b := match q with
-    | 0 => { nextState := 1, indexWrite := is, indexDir := 0,
-             workWrite := fun _ => some b, workDir := fun _ => 0 }
-    | 1 => { nextState := match ws 0 with | some true => 2 | _ => 3,
-             indexWrite := is, indexDir := 0, workWrite := ws, workDir := fun _ => 0 }
-    | q => { nextState := q, indexWrite := is, indexDir := 0,
-             workWrite := ws, workDir := fun _ => 0 }
-
 /-- Concrete `GuessRun.of_spec`, `GuessRun.seq_spec`, and `DetRun.single` composition witness. -/
 example :
-    testGuessMachine.RunsInTimeAndAlt [] 2 0 ∧
-    testGuessMachine.AcceptsWithin [] 2 testGuessMachine.initCfg := by
-  let M := testGuessMachine
+    let M : RandomAccessAltMachine 1 (Fin 4) :=
+      { q₀ := 0
+        kind
+          | 0 | 1 => .existential
+          | 2 => .accept
+          | 3 => .reject
+        tr q _ is ws b := match q with
+          | 0 => { nextState := 1, indexWrite := is, indexDir := 0,
+                   workWrite := fun _ => some b, workDir := fun _ => 0 }
+          | 1 => { nextState := match ws 0 with | some true => 2 | _ => 3,
+                   indexWrite := is, indexDir := 0, workWrite := ws, workDir := fun _ => 0 }
+          | q => { nextState := q, indexWrite := is, indexDir := 0,
+                   workWrite := ws, workDir := fun _ => 0 } }
+    M.RunsInTimeAndAlt [] 2 0 ∧
+    M.AcceptsWithin [] 2 M.initCfg := by
+  intro M
   let cfgFwd (bs : List Bool) : RandomAccessAltCfg 1 (Fin 4) :=
     match bs with
     | [] => M.initCfg
@@ -139,7 +138,7 @@ example :
     · intro bs b hbs
       have hnil : bs = [] := List.length_eq_zero_iff.mp (Nat.lt_one_iff.mp hbs)
       subst hnil
-      simp only [List.nil_append, RandomAccessAltMachine.next, M, testGuessMachine, cfgFwd,
+      simp only [List.nil_append, RandomAccessAltMachine.next, M, cfgFwd,
         RandomAccessAltMachine.initCfg, SignType.coe_zero, add_zero, Function.update_eq_self]
       congr 1; funext _ z; by_cases hz : z = 0
       · subst hz; simp only [Function.update_self, eq_self, ↓reduceIte]
@@ -149,14 +148,14 @@ example :
       · simp only [List.length_nil] at hbs; omega
       · refine DetRun.single false M [] rfl fun _ => ?_
         cases b
-        · simp only [RandomAccessAltMachine.next, M, testGuessMachine, cfgFwd, cfgEnd,
+        · simp only [RandomAccessAltMachine.next, M, cfgFwd, cfgEnd,
             lsbValue_singleton, Bool.toNat_false, ↓reduceIte, eq_self,
             show decide (0 ≠ 0) = false from rfl,
             SignType.coe_zero, add_zero, Function.update_eq_self]
           congr 1; funext _ z; by_cases hz : z = 0
           · subst hz; simp only [Function.update_self, eq_self, ↓reduceIte]
           · rw [Function.update_of_ne hz, ite_eq_right hz]
-        · simp only [RandomAccessAltMachine.next, M, testGuessMachine, cfgFwd, cfgEnd,
+        · simp only [RandomAccessAltMachine.next, M, cfgFwd, cfgEnd,
             lsbValue_singleton, Bool.toNat_true, ↓reduceIte, eq_self, eq_false Nat.one_ne_zero,
             show decide (1 ≠ 0) = true from rfl,
             SignType.coe_zero, add_zero, Function.update_eq_self]
@@ -172,7 +171,7 @@ example :
       · rw [hv1]; decide
   have hseq := hgr.seq_spec (P := fun v => v = 1) (T := 2) (rem := 0) (alt := 0) le_rfl
     fun v hv => by
-      have hlt : v = 0 ∨ v = 1 := by simpa only [pow_one] using Nat.lt_succ_iff_lt_or_eq.mp hv
+      have hlt : v = 0 ∨ v = 1 := by omega
       rcases hlt with rfl | rfl
       · refine ⟨fun coins hc => ?_, ?_⟩
         · rw [List.length_eq_zero_iff.mp hc]
@@ -185,30 +184,27 @@ example :
   exact ⟨hseq.1, hseq.2.mpr
     (by simp only [Bool.false_eq_true, ↓reduceIte]; exact ⟨1, by decide, rfl⟩)⟩
 
-private def testFindMax (b0 b10 b11 : Bool) : RandomAccessAltMachine 1 (FindMaxSt ⊕ Bool) where
-  q₀ := .inl .checkZero
-  kind
-    | .inl _ => .existential
-    | .inr true => .accept
-    | .inr false => .reject
-  tr q ib is ws _ := match q with
-    | .inl q' => findMaxAction b0 b10 b11 0 Sum.inl (.inr true) (.inr false) (.inr true) q' ib is ws
-    | .inr b => { nextState := .inr b, indexWrite := is, indexDir := 0,
-                  workWrite := ws, workDir := fun _ => 0 }
-
 /-- Concrete `FindMaxSpec` dispatch (`findMax_short` and `findMax_prefix` + `finish_halt`). -/
 example :
-    (testFindMax false false true).RunsInTimeAndAlt [false] 2 0 ∧
-    ¬ (testFindMax false false true).AcceptsWithin [false] 2
-      (testFindMax false false true).initCfg ∧
-    (testFindMax false false true).AcceptsWithin [true, false, true] 16
-      (testFindMax false false true).initCfg := by
-  have hfm : FindMaxSpec (testFindMax false false true) false false true 0 Sum.inl
-      (.inr true) (.inr false) (.inr true) :=
+    let M : RandomAccessAltMachine 1 (FindMaxSt ⊕ Bool) :=
+      { q₀ := .inl .checkZero
+        kind
+          | .inl _ => .existential
+          | .inr true => .accept
+          | .inr false => .reject
+        tr q ib is ws _ := match q with
+          | .inl q' => findMaxAction false false true 0 Sum.inl (.inr true) (.inr false)
+              (.inr true) q' ib is ws
+          | .inr b => { nextState := .inr b, indexWrite := is, indexDir := 0,
+                        workWrite := ws, workDir := fun _ => 0 } }
+    M.RunsInTimeAndAlt [false] 2 0 ∧
+    ¬ M.AcceptsWithin [false] 2 M.initCfg ∧
+    M.AcceptsWithin [true, false, true] 16 M.initCfg := by
+  intro M
+  have hfm : FindMaxSpec M false false true 0 Sum.inl (.inr true) (.inr false) (.inr true) :=
     ⟨rfl, fun _ => rfl, rfl, rfl, fun _ _ _ _ _ => rfl⟩
   obtain ⟨hrunsS, haccS⟩ := findMax_short hfm (w := [false]) (Ttot := 2) le_rfl (by decide)
-  have hpre : DetExRun (testFindMax false false true) [true, false, true] 16
-      (testFindMax false false true).initCfg
+  have hpre : DetExRun M [true, false, true] 16 M.initCfg
       (findMaxExitCfg (.inr true) 0 (Nat.size ([true, false, true].length - 1)) 3 16) := by
     have h16 : 6 * Nat.size ([true, false, true].length - 1) + 4 = 16 := by decide
     have h := findMax_prefix hfm (w := [true, false, true]) (by decide)
@@ -216,6 +212,6 @@ example :
     rw [h16] at h
     exact h
   have hf := hpre.finish_halt le_rfl (Or.inl rfl) ⟨fun _ => trivial, fun _ => rfl⟩
-  exact ⟨hrunsS, fun h => by cases (haccS.mp h), hf.2.mpr trivial⟩
+  exact ⟨hrunsS, fun h => Bool.false_ne_true (haccS.mp h), hf.2.mpr trivial⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AltLogTime
