@@ -53,7 +53,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 
-private def swapTailReadProg :
+/-- Read both tail coordinates and owner entries before swapping `(t₁, t₂)`. -/
+@[expose] def swapTailReadProg :
     BlockPoolLayout × (ℕ × ℕ) → Memory.Prog (ℕ × (ℕ × (ℕ × (ℕ × (ℕ × ℕ)))))
   | (L, (t₁, t₂)) => do
     let b₁ ← rdTailOwnerProg (L, 2 * t₁)
@@ -67,7 +68,7 @@ private def swapTailReadProg :
     pure (b₁, (rk₁, (b₂, (rk₂, (ep₁ * L.K + t₁ % L.K, ep₂ * L.K + t₂ % L.K)))))
 
 /-- Swap two live tail-slot coordinates `(t₁, t₂)` in `tailRingReg` and `tailOwnerReg`. -/
-def swapTailCoordsProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog (ℕ × (ℕ × ℕ))
+@[expose] def swapTailCoordsProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog (ℕ × (ℕ × ℕ))
   | (L, (t₁, t₂)) => do
     if t₁ = t₂ then
       pure (0, (0, 0))
@@ -423,7 +424,7 @@ theorem realizesBounded_swapTailCoords :
        omega)
 
 /-- Remove index `idx` from `unresStack` via swap-with-last (`cost ≤ 14`). -/
-def unresRemoveAtProg : BlockPoolLayout × ℕ → Memory.Prog Unit
+@[expose] def unresRemoveAtProg : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, idx) => do
     let ulen ← Memory.read (L.hdrBase + 1)
     let lastIdx := ulen - 1
@@ -500,7 +501,7 @@ theorem realizesBounded_unresRemoveAt :
     omega
 
 /-- Push tail-block ID `tb` back onto `freeTbStack` (`cost ≤ 6`). -/
-def freeTbProg : BlockPoolLayout × ℕ → Memory.Prog Unit
+@[expose] def freeTbProg : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, tb) => do
     let ft ← Memory.read (L.hdrBase + 3)
     wrTailRingIdxProg (L, (6 * L.M * L.K + 2 * ft, tb))
@@ -591,7 +592,8 @@ theorem realizesBounded_freeTb :
     unfold Fits at *
     omega
 
-private def prepPopT2Prog : BlockPoolLayout × ℕ → Memory.Prog ℕ
+/-- Read the global tail-slot coordinate to swap with the bucket-back coordinate. -/
+@[expose] def prepPopT2Prog : BlockPoolLayout × ℕ → Memory.Prog ℕ
   | (L, nSide) =>
     let bFull := nSide / L.K
     let rem := nSide % L.K
@@ -603,7 +605,7 @@ private def prepPopT2Prog : BlockPoolLayout × ℕ → Memory.Prog ℕ
       pure (tb * L.K + (L.K - 1))
 
 /-- Compile `bp.prepPopBktBack b` into Word-RAM metadata operations (`cost ≤ 56`). -/
-def prepPopBktBackMetaProg : BlockPoolLayout × ℕ → Memory.Prog (ℕ × (ℕ × ℕ))
+@[expose] def prepPopBktBackMetaProg : BlockPoolLayout × ℕ → Memory.Prog (ℕ × (ℕ × ℕ))
   | (L, b) => do
     let nSide ← Memory.read (L.hdrBase + 0)
     let r_b ← rdBktMetaProg (L, L.bktStride * b + 1)
@@ -898,7 +900,7 @@ theorem realizesBounded_prepPopBktBackMeta :
        omega)
 
 /-- Compile `bp.commitPopBktBack b` into Word-RAM metadata operations (`cost ≤ 32`). -/
-def commitPopBktBackMetaProg : BlockPoolLayout × ℕ → Memory.Prog Unit
+@[expose] def commitPopBktBackMetaProg : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, b) => do
     let nSide ← Memory.read (L.hdrBase + 0)
     let r_b ← rdBktMetaProg (L, L.bktStride * b + 1)
@@ -918,7 +920,7 @@ def commitPopBktBackMetaProg : BlockPoolLayout × ℕ → Memory.Prog Unit
 @[expose] def CommitPopBktBackMetaPre (w : ℕ) : BlockPoolLayout × ℕ → Memory.State → Prop
   | (L, b), s =>
     ∃ bp : BlockPoolState, L.Valid w ∧ L.inFrontier s.frontier ∧ BlockPoolRep L bp s.mem ∧
-      bp.Balanced ∧ b < L.M ∧ 0 < bp.bktCount b ∧ bp.toPhys b (bp.bktCount b - 1) = bp.nSide - 1
+      bp.Balanced ∧ b < L.M ∧ 0 < bp.bktCount b
 
 private theorem commitPop_liveTail_back {bp : BlockPoolState} (b t' : ℕ)
     (ht : (bp.commitPopBktBack b).LiveTail t') : bp.LiveTail t' := by
@@ -1404,7 +1406,7 @@ theorem realizesBounded_commitPopBktBackMeta :
   all_goals
     rcases d with ⟨L, b⟩
     dsimp only at *
-    obtain ⟨bp, hval, hfr, hrep, hbal, hb, hcnt, _⟩ := h
+    obtain ⟨bp, hval, hfr, hrep, hbal, hb, hcnt⟩ := h
     have hK := hrep.K_eq
     have hpf := commitPop_pre_facts hrep hbal hb hcnt
     have : Fits w bp.bFull := (Nat.div_le_self bp.nSide bp.K).trans_lt (hval.hwEq ▸ hrep.nSide_fits)

@@ -35,15 +35,13 @@ and use only the moving player's question and the remaining transcript. The Alic
 construction uses the Bob-first ordering, so her local action is on the second factor.
 
 The error uses `NormedSpace.normalize`: a nonzero vector becomes a unit vector and zero
-stays zero. The support term accounts for using the identity when either endpoint is
-missing. At strictly positive anchor rate `α`, divide by `anchoredAlignmentScale α`
-in the sampled-tag bound and by `(α : ℝ) * anchoredAlignmentScale α` in the fixed-tag
-bound. The unequal-dimension anchoring test checks
-the latter division at `α = 1/2`.
+stays zero. The support term accounts for missing-support observations in the bound. At
+strictly positive anchor rate `α`, divide by `anchoredAlignmentScale α` in the sampled-tag
+bound and by `(α : ℝ) * anchoredAlignmentScale α` in the fixed-tag bound.
 
 The bounds sum squared errors over coordinates. Good-coordinate probabilities and
 asymptotic rates require further steps, as do the normalization-weight comparison and
-the strategy for the repetition theorem.
+the strategy for the repetition theorem (#6149).
 
 ## Main definitions
 
@@ -83,12 +81,14 @@ local notation "Transcript" => ((Info × (C → A × B)) × (Free → PairQ))
 local notation "RepeatedStrategy" => QuantumStrategy (Fin n → Option X) (Fin n → Option Y)
   (Fin n → A) (Fin n → B) ι κ
 
+omit [DecidableEq κ] in
 /-- Distance after normalizing the branches and acting on the second tensor factor. -/
 @[expose] noncomputable def localUnitaryError (V : Matrix κ κ ℂ)
     (v u : EuclideanSpace ℂ (ι × κ)) : ℝ :=
   ‖WithLp.toLp 2 (((1 : Matrix ι ι ℂ) ⊗ₖ V) *ᵥ (NormedSpace.normalize v).ofLp) -
     NormedSpace.normalize u‖
 
+omit [DecidableEq κ] in
 /-- Squared alignment error of two normalized noisy branches. -/
 @[expose] noncomputable def localUnitaryErrorSq (V : Matrix κ κ ℂ)
     (v u : EuclideanSpace ℂ (ι × κ)) : ℝ :=
@@ -129,14 +129,14 @@ private theorem exists_taggedPairLocalUnitary_le [Fintype U] [DecidableEq U]
         ‖NormedSpace.normalize (v i t u)‖ = 1 ∧
         quantumMarginalGivenMap (conditionalSnd P t) (fun z => ρ (t, z)) (fun z => z i) u =
           partialTraceRight (pureState (NormedSpace.normalize (v i t u))))
-    {w B M : ℝ} (hw : 0 ≤ w)
-    (hB : w * taggedPairAnchorTraceNormSq C G α Q read tag anchor e ρ ≤ B)
+    {w bound M : ℝ} (hw : 0 ≤ w)
+    (hB : w * taggedPairAnchorTraceNormSq C G α Q read tag anchor e ρ ≤ bound)
     (hM : w * taggedPairAnchorMissMass C G α Q read tag anchor e ≤ M) :
     ∃ V : Fin m → Label → U → Matrix κ κ ℂ,
       (∀ i t u, V i t u ∈ unitaryGroup κ ℂ) ∧
       w * taggedPairScore C G α Q read tag e
         (fun i t u => localUnitaryErrorSq (V i t u) (v i t u) (v i t anchor)) ≤
-        Real.sqrt (m * w * B) + 4 * M := by
+        Real.sqrt (m * w * bound) + 4 * M := by
   classical
   let P := Q.map (questionTranscriptProjection C read e)
   let stateAt (i : Fin m) (t : Label) (u : U) :=
@@ -164,7 +164,6 @@ private theorem exists_taggedPairLocalUnitary_le [Fintype U] [DecidableEq U]
     (fun i t u => 4 * winningAnchorMiss P anchor i t u) hw hscore hB ?_⟩
   rw [taggedPairScore_mul, mul_left_comm w]
   exact mul_le_mul_of_nonneg_left hM (by norm_num)
-
 
 /-- Scale used to state the summed alignment bounds without dividing by the anchor rate. -/
 @[expose] noncomputable def anchoredAlignmentScale (α : I) : ℝ :=
@@ -324,7 +323,6 @@ theorem exists_alice_taggedLocalUnitary_le
   exact checkedVectorGivenAlice_purifies_winningMarginal G α C S e hs t a b (hbranch t a b)
     i x ht hx
 
-
 /-- Reversing alignment exchanges the branches and takes the adjoint of the unitary. -/
 theorem localUnitaryErrorSq_conjTranspose {V : Matrix κ κ ℂ} (hV : V ∈ unitaryGroup κ ℂ)
     (v u : EuclideanSpace ℂ (ι × κ)) :
@@ -354,23 +352,18 @@ private theorem exists_fixedAnchorLocalUnitary_le
     (hsel : ∀ f : Fin m → Label → U → ℝ, (∀ i t u, 0 ≤ f i t u) →
       (α : ℝ) * taggedPairScore C G α Q read (fun _ => msg) e f ≤
         taggedPairScore C G α Q read tag e f)
-    {B : ℝ}
+    {bound : ℝ}
     (h : ∃ V : Fin m → Label → U → Matrix κ κ ℂ,
       (∀ i t u, V i t u ∈ unitaryGroup κ ℂ) ∧
       anchoredAlignmentScale α * taggedPairScore C G α Q read tag e
-        (fun i t u => localUnitaryErrorSq (V i t u) (v i t u) (v i t anchor)) ≤ B) :
+        (fun i t u => localUnitaryErrorSq (V i t u) (v i t u) (v i t anchor)) ≤ bound) :
     ∃ V : Fin m → Label → U → Matrix κ κ ℂ,
       (∀ i t u, V i t u ∈ unitaryGroup κ ℂ) ∧
       ((α : ℝ) * anchoredAlignmentScale α) *
         taggedPairScore C G α Q read (fun _ => msg) e
-          (fun i t u => localUnitaryErrorSq (V i t u) (v i t anchor) (v i t u)) ≤ B := by
+          (fun i t u => localUnitaryErrorSq (V i t u) (v i t anchor) (v i t u)) ≤ bound := by
   obtain ⟨V, hV, hbound⟩ := h
-  refine ⟨fun i t u => (V i t u)ᴴ, ?_, ?_⟩
-  · intro i t u
-    change (V i t u)ᴴ ∈ unitaryGroup κ ℂ
-    rw [mem_unitaryGroup_iff, star_eq_conjTranspose, conjTranspose_conjTranspose,
-      ← star_eq_conjTranspose]
-    exact mem_unitaryGroup_iff'.mp (hV i t u)
+  refine ⟨fun i t u => (V i t u)ᴴ, fun i t u => Unitary.star_mem (hV i t u), ?_⟩
   · simp only [localUnitaryErrorSq_conjTranspose (hV _ _ _)]
     rw [mul_comm (α : ℝ), mul_assoc]
     have hscale : 0 ≤ anchoredAlignmentScale α := by

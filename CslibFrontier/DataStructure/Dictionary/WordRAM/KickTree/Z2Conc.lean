@@ -1321,39 +1321,39 @@ private theorem toOuterMeasure_sPrefMaxLoad_gt_le_of_keyBits {c U n_max : ℕ}
       #{u ∈ Z_pot | facOfSeed0 hs5 s0 u = f.val ∧ cLoc01Seed hs5 s0 s1 u = cl.val} ≤
         6 * cubbySize n_max
   have hZ_le : ∀ s0 s1, P01 s0 s1 → #Z_pot ≤ 8 * n_max := fun s0 s1 hp =>
-    (card_le_mul_nMax_of_cubbyLoad_le hth hs5 s0 s1 Z_pot hp).trans (by omega)
+    (card_le_mul_nMax_of_cubbyLoad_le hth s0 s1 Z_pot hp).trans (by omega)
   let Bad2 (s0 s1 : SingleKickSeed c U n_max)
       (h : {x : Fin (2 ^ SuccinctWhp.w0Whp U) // x ∈ Z_pot.image (fun u =>
-        (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩ :
+        (⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩ :
           Fin (2 ^ SuccinctWhp.w0Whp U)))} → Fin (cubbySize n_max)) : Prop :=
     ∃ (f : Fin (SuccinctWhp.numBucketsWhp n_max)) (cl : Fin (cubbiesPerFac n_max))
       (s : Fin (cubbySize n_max)),
       z2CapKick c n_max < #{u ∈ Z_pot.attach | facOfSeed0 hs5 s0 u.val = f.val ∧
         cLoc01Seed hs5 s0 s1 u.val = cl.val ∧
         (uSlotOf n_max u.val ^^^ (h ⟨⟨inPre01Seed hs5 s0 s1 u.val,
-          inPre01Seed_lt hth hkey hs5 s0 s1 u.val⟩,
+          inPre01Seed_lt hth hkey s0 s1 u.val⟩,
           Finset.mem_image_of_mem _ u.property⟩).val) = s.val}
   refine (MeasureTheory.measure_mono fun θ h => ?_).trans
-    (toOuterMeasure_seed2_of_bot_dens_le hth hkey hs5 hk_le (fun _ _ => Z_pot) P01 hZ_le Bad2
+    (toOuterMeasure_seed2_of_bot_dens_le hth hkey hk_le (fun _ _ => Z_pot) P01 hZ_le Bad2
       (fun s0 s1 hp {Bot₂} _ H hh_ind _ => ?_))
   · obtain ⟨hcub, f, cl, r, hgt⟩ := h
     let s := (intraNREquiv c U n_max θ (f.val ||| (cl.val <<< SuccinctWhp.bWhp n_max))).symm r
     have hr : r = intraNREquiv c U n_max θ (f.val ||| (cl.val <<< SuccinctWhp.bWhp n_max)) s :=
       (Equiv.apply_symm_apply _ _).symm
     refine ⟨fun f' cl' => ?_, f, cl, s, ?_⟩
-    · rw [← cubbyLoad_eq_fac0_cLoc01 hth hs5 θ Z_pot f' cl']
+    · rw [← cubbyLoad_eq_fac0_cLoc01 hth θ Z_pot f' cl']
       exact hcub f' cl'
-    · rw [hr, sPrefLoad_intraNREquiv_eq hth hkey hs5 θ Z_pot f cl s] at hgt
+    · rw [hr, sPrefLoad_intraNREquiv_eq hth hkey θ Z_pot f cl s] at hgt
       exact hgt
-  · have hinj_pre := (inPre01Seed_disj_and_inj hth hkey hs5 s0 s1).2
+  · have hinj_pre := (inPre01Seed_disj_and_inj hth hkey s0 s1).2
     have hinj_u : ∀ u₁ ∈ Z_pot, ∀ u₂ ∈ Z_pot,
-        (⟨inPre01Seed hs5 s0 s1 u₁, inPre01Seed_lt hth hkey hs5 s0 s1 u₁⟩ :
+        (⟨inPre01Seed hs5 s0 s1 u₁, inPre01Seed_lt hth hkey s0 s1 u₁⟩ :
           Fin (2 ^ SuccinctWhp.w0Whp U)) =
-          ⟨inPre01Seed hs5 s0 s1 u₂, inPre01Seed_lt hth hkey hs5 s0 s1 u₂⟩ →
+          ⟨inPre01Seed hs5 s0 s1 u₂, inPre01Seed_lt hth hkey s0 s1 u₂⟩ →
         uSlotOf n_max u₁ = uSlotOf n_max u₂ → u₁ = u₂ := fun u₁ _ u₂ _ h1 h2 =>
       hinj_pre u₁ u₂ h1 h2
     convert sPrefMaxLoad_bot_dens_le hth Z_pot (facOfSeed0 hs5 s0) (cLoc01Seed hs5 s0 s1) hp
-      (fun u => ⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey hs5 s0 s1 u⟩)
+      (fun u => ⟨inPre01Seed hs5 s0 s1 u, inPre01Seed_lt hth hkey s0 s1 u⟩)
       hinj_u _ (fun u hu => Finset.mem_image_of_mem _ hu) H hh_ind
 
 /-- **High-probability `sPref` max-load bound (`≤ z2CapKick c n_max`)**: conditioned on

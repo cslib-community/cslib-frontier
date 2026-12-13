@@ -58,11 +58,15 @@ recovers `x` exactly whenever the predictor is always correct on the modulus (`e
 and a challenge residue; `RSAPredictor.IsPPT` reads `encRSAInput`, like `RSAInverter.IsPPT`, and
 writes a bit.
 
-[KatzLindell2020], Theorem 12.31 (locator not verified), states that the least significant bit is
-hard-core for RSA whenever RSA is hard: under `RSAOneWay gen`, every PPT predictor has negligible
-`Game.guessingAdvantage` in `rsaLSBGame gen`. Its proof must handle predictors that are only
-noticeably better than a fair guess; that reconstruction is not formalized here, and the theorem is
-not stated as an assumption either, since a premise would stand in for its proof (#5578).
+[GoldwasserBellare2008], Section 2.4.1 Definition 2.50 (p. 34) and Section 2.4.3 Theorem 2.56 and
+Corollary 2.57 (p. 36, citing Alexi, Chor, Goldreich, and Schnorr), state that the least
+significant bit is a hard-core predicate for RSA whenever RSA is one-way (stated there on
+`(ZMod N)ˣ` under the Section 2.3.2 strong one-wayness RSA assumption, p. 27, with
+expected-polynomial-time inversion in Theorem 2.56): under `RSAOneWay gen`, every PPT predictor
+has negligible `Game.guessingAdvantage` in `rsaLSBGame gen`. Its proof must handle predictors that
+are only noticeably better than a fair guess; that reconstruction is not formalized here, and the
+theorem is not stated as an assumption either, since a premise would stand in for its proof
+(#5578).
 `RSAOneWay.not_frequently_alwaysCorrect_lsbPredictor` establishes only the noiseless consequence
 (`isPPT_lsbInverter` plus `succProbability_rsaInversionGame_lsbInverter`) for predictors that are
 always correct on every residue modulo `N`.
@@ -72,9 +76,20 @@ strings, so it cannot express a predicate of a uniform residue under generated R
 
 ## References
 
-* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020],
-  Section 12.5.3, pp. 443–445 (Theorem 12.31 and the noiseless doubling inversion; locator not
-  verified).
+* [S. Goldwasser, M. Bellare, *Lecture Notes on Cryptography*][GoldwasserBellare2008],
+  Section 2.3.2, p. 27 (RSA one-wayness assumption), Section 2.4.1, Definition 2.50, p. 34
+  (hard-core predicates for one-way function collections), and Section 2.4.3, Theorem 2.56 and
+  Corollary 2.57, p. 36 (least significant bit of RSA is hard-core under RSA one-wayness, citing
+  Alexi, Chor, Goldreich, and Schnorr).
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
+  Section 12.11, Exercise 12.21, pp. 519–520 (exact doubling-query binary search for RSA via the
+  half predicate on `ℤ_n`, bridged through `lsbRecover` and `lsbInverter` in
+  `CslibFrontier.Crypto.Computational.RSAHalfPredicate`).
+* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], context only:
+  Section 12.5.3 ("CPA-Secure Encryption without Random Oracles", pp. 443–446; section title and
+  page range confirmed from the authors' 3rd-edition TOC; internal theorem and subsection page
+  locators in the closed-access body text are not asserted here; open RSA LSB formalization
+  tracked in #5578).
 -/
 
 public section

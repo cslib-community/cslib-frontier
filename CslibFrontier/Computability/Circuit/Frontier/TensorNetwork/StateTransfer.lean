@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -19,12 +19,18 @@ Contracting it against a terminal table multiplies that table by the answer on t
 fresh input. Chaining transitions then realizes a tensor power using just one terminal
 network, even when the state is as large as a fresh input.
 
+## Main definitions
+
+* `OpenBitNetwork.chainValue` evaluates a chain of transitions against a terminal network
+  from an initial state, leaving all step inputs open.
+
 ## Main results
 
 * `OpenBitNetwork.exists_contract_pair` connects two trivalent networks along a shared
-  bit index and counts the resulting wires exactly.
+  bit index and counts the resulting wires and vertices exactly.
+* `OpenBitNetwork.exists_chainValue` leaves all step inputs open for later contraction.
 * `OpenBitNetwork.exists_tensorPower_of_state_transfer` chains transitions and pins an
-  initial state of value `1` to build a trivalent realization of the `t`-fold tensor
+  initial state of value `1` to build a trivalent realization of a tensor
   power with exact volume accounting.
 * `OpenBitNetwork.minTrivalentVolume_le_of_state_transfer` bounds the joint volume from
   the one-step identity. Read backwards, a joint volume lower bound charges each step
@@ -48,6 +54,7 @@ public theorem exists_contract_pair {J : Type} [Finite I] [Finite J]
     ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
       (M : OpenBitNetwork R (I ⊕ J) U G), M.Trivalent ∧
         M.volume + Nat.card S = A.volume + B.volume ∧
+        M.size + 2 * Nat.card S = A.size + B.size ∧
         ∀ x, M.contraction x = ∑ z : S → Bool,
           A.contraction (Sum.elim z (x ∘ Sum.inl)) *
           B.contraction (Sum.elim z (x ∘ Sum.inr)) := by
@@ -67,9 +74,13 @@ public theorem exists_contract_pair {J : Type} [Finite I] [Finite J]
   have ht := @Bool.rec (fun b => (N b).Trivalent) hA hB
   let e := (Equiv.sumSumSumComm S S I J).trans (Equiv.sumEquivSigmaBool (S ⊕ I) (S ⊕ J))
   refine ⟨_, _, inferInstance, inferInstance, inferInstance, (disjointUnion N).connect e,
-    Trivalent.connect _ _ (trivalent_disjointUnion N ht), ?_, fun x => ?_⟩
+    Trivalent.connect _ _ (trivalent_disjointUnion N ht), ?_, ?_, fun x => ?_⟩
   · rw [volume_connect, volume_disjointUnion, Fintype.sum_bool]
     exact add_comm B.volume A.volume
+  · simp only [size, Nat.card_sum, Nat.card_sigma, Fintype.sum_bool]
+    change Nat.card W + Nat.card V + (Nat.card I + Nat.card J) + 2 * Nat.card S =
+      Nat.card V + (Nat.card S + Nat.card I) + (Nat.card W + (Nat.card S + Nat.card J))
+    omega
   · rw [contraction_connect]
     refine Finset.sum_congr rfl fun z _ => ?_
     rw [contraction_disjointUnion, Fintype.prod_bool, mul_comm]
@@ -98,38 +109,86 @@ section Transfer
 
 variable [Finite I]
     (A : OpenBitNetwork R (S ⊕ S ⊕ I) V E) (B : OpenBitNetwork R S W F)
-    (hA : A.Trivalent) (hB : B.Trivalent) (f : (I → Bool) → R)
-    (step : ∀ z x, (∑ y : S → Bool, A.contraction (Sum.elim y (Sum.elim z x)) *
-      B.contraction y) = B.contraction z * f x)
+    (hA : A.Trivalent) (hB : B.Trivalent)
 
-include hA hB step in
+/-- Evaluate a chain of `t` transitions against `B` starting from an arbitrary initial state,
+leaving all step inputs open. -/
+@[expose] public def chainValue {R S I V E W F : Type*} [CommSemiring R]
+    [Fintype S] [DecidableEq S] [Fintype V] [Fintype E] [DecidableEq E]
+    [Fintype W] [Fintype F] [DecidableEq F] [Finite I]
+    (A : OpenBitNetwork R (S ⊕ S ⊕ I) V E) (B : OpenBitNetwork R S W F) :
+    (t : ℕ) → (S → Bool) → (Fin t → I → Bool) → R
+  | 0, z, _ => B.contraction z
+  | t + 1, z, x => ∑ y : S → Bool, A.contraction (Sum.elim y (Sum.elim z (x 0))) *
+      chainValue A B t y (fun j => x j.succ)
+
+include hA hB in
 private theorem exists_chain (t : ℕ) :
     ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
       (M : OpenBitNetwork R (S ⊕ Fin t × I) U G), M.Trivalent ∧
         M.volume + t * Nat.card S = t * A.volume + B.volume ∧
-        ∀ u, M.contraction u = B.contraction (u ∘ Sum.inl) *
-          ∏ j : Fin t, f (fun i => u (.inr (j, i))) := by
+        ∀ u, M.contraction u = chainValue A B t (u ∘ Sum.inl)
+          (fun j i => u (.inr (j, i))) := by
   classical
   induction t with
   | zero =>
     obtain ⟨M, hm, hv, hc⟩ := B.exists_reindex hB (Equiv.sumEmpty S (Fin 0 × I))
     refine ⟨_, _, inferInstance, inferInstance, inferInstance, M, hm, by simpa using hv, ?_⟩
     intro u
-    simp only [Fin.prod_univ_zero, mul_one]
     exact hc u
   | succ t ih =>
     obtain ⟨_, _, _, _, _, M, hm, hv, hc⟩ := ih
-    obtain ⟨_, _, _, _, _, N, hn, hw, hd⟩ := exists_contract_pair A M hA hm
+    obtain ⟨_, _, _, _, _, N, hn, hw, _, hd⟩ := exists_contract_pair A M hA hm
     obtain ⟨P, hp, he, hg⟩ := N.exists_reindex hn (prependEquiv S I t).symm
     refine ⟨_, _, inferInstance, inferInstance, inferInstance, P, hp, ?_, fun u => ?_⟩
     · rw [he, Nat.succ_mul, Nat.succ_mul]
       lia
-    · rw [hg, hd, Fin.prod_univ_succ, ← mul_assoc, ← step, Finset.sum_mul]
+    · rw [hg, hd, chainValue]
       refine Finset.sum_congr rfl fun y _ => ?_
-      rw [hc, mul_assoc]
+      rw [hc]
       refine congrArg₂ (· * ·) (congrArg A.contraction ?_) rfl
       funext i
       rcases i with (s | s | i) <;> rfl
+
+include hA hB in
+/-- Compile a chain while keeping all step inputs visible. Only the initial state is pinned. -/
+public theorem exists_chainValue (z : S → Bool) (t : ℕ) :
+    ∃ (U G : Type) (_ : Fintype U) (_ : Fintype G) (_ : DecidableEq G)
+      (N : OpenBitNetwork R (Fin t × I) U G), N.Trivalent ∧
+        N.volume + (t + 1) * Nat.card S = t * A.volume + B.volume ∧
+        ∀ u, N.contraction u = chainValue A B t z (fun j i => u (j, i)) := by
+  classical
+  obtain ⟨_, _, _, _, _, M, hm, hv, hc⟩ := exists_chain A B hA hB t
+  let e : Fin t × I ↪ S ⊕ Fin t × I := ⟨Sum.inr, Sum.inr_injective⟩
+  let fill := Sum.elim z (fun _ : Fin t × I => false)
+  obtain ⟨N, _, _, hn, _, hd⟩ := M.exists_pin hm e fill
+  have hpin (u : Fin t × I → Bool) : Function.extend e u fill = Sum.elim z u := by
+    funext i
+    cases i with
+    | inl s => exact Function.extend_apply' _ _ _ (by simp [e])
+    | inr i => exact e.injective.extend_apply u fill i
+  have hvol : N.volume + Nat.card S = M.volume := by
+    simp only [volume, Nat.card_sum]
+    lia
+  refine ⟨_, _, inferInstance, inferInstance, inferInstance, N, hn, ?_, fun u => ?_⟩
+  · rw [Nat.succ_mul]
+    lia
+  · rw [hd, hpin, hc]
+    rfl
+
+variable (f : (I → Bool) → R)
+    (step : ∀ z x, (∑ y : S → Bool, A.contraction (Sum.elim y (Sum.elim z x)) *
+      B.contraction y) = B.contraction z * f x)
+
+include step in
+private theorem chainValue_eq (t : ℕ) (z : S → Bool) (x : Fin t → I → Bool) :
+    chainValue A B t z x = B.contraction z * ∏ j, f (x j) := by
+  induction t generalizing z with
+  | zero => simp [chainValue]
+  | succ t ih =>
+    rw [chainValue, Fin.prod_univ_succ, ← mul_assoc, ← step, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun y _ => ?_
+    rw [ih, mul_assoc]
 
 include hA hB step in
 /-- A transition has three groups of exterior bits, in order the successor state, incoming
@@ -143,26 +202,9 @@ public theorem exists_tensorPower_of_state_transfer
       (N : OpenBitNetwork R (Fin t × I) U G), N.Trivalent ∧
         N.volume + (t + 1) * Nat.card S = t * A.volume + B.volume ∧
         ∀ u, N.contraction u = ∏ j : Fin t, f (fun i => u (j, i)) := by
-  classical
-  obtain ⟨_, _, _, _, _, M, hm, hv, hc⟩ := exists_chain A B hA hB f step t
-  let e : Fin t × I ↪ S ⊕ Fin t × I := ⟨Sum.inr, Sum.inr_injective⟩
-  let fill := Sum.elim z (fun _ : Fin t × I => false)
-  obtain ⟨N, _, _, hn, _, hd⟩ := M.exists_pin hm e fill
-  have hpin (u : Fin t × I → Bool) : Function.extend e u fill = Sum.elim z u := by
-    funext i
-    cases i with
-    | inl s => exact Function.extend_apply' _ _ _ (by simp [e])
-    | inr i => exact e.injective.extend_apply u fill i
-  have hN (u) : N.contraction u = ∏ j : Fin t, f (fun i => u (j, i)) := by
-    rw [hd, hpin, hc]
-    change B.contraction z * _ = _
-    simp [hz]
-  have hvol : N.volume + Nat.card S = M.volume := by
-    simp only [volume, Nat.card_sum]
-    lia
-  refine ⟨_, _, inferInstance, inferInstance, inferInstance, N, hn, ?_, hN⟩
-  rw [Nat.succ_mul]
-  lia
+  obtain ⟨_, _, _, _, _, N, hn, hv, hc⟩ := exists_chainValue A B hA hB z t
+  refine ⟨_, _, inferInstance, inferInstance, inferInstance, N, hn, hv, fun u => ?_⟩
+  rw [hc, chainValue_eq A B f step, hz, one_mul]
 
 end Transfer
 

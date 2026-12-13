@@ -189,7 +189,7 @@ registers. -/
 /-- The verifier with a final NOT gate on qubit `0`, complementing its acceptance probability. -/
 @[expose] def appendNot : UniformQuantifiedVerifier k where
   width := V.width
-  gates n := V.gates n ++ [(false, ⟨false, 0, []⟩)]
+  gates n := V.gates n ++ [⟨false, ⟨false, 0, []⟩⟩]
   computableInPolyTime_width := V.computableInPolyTime_width
   computableInPolyTime_gates := by
     have _ := V.computableInPolyTime_gates
@@ -218,9 +218,9 @@ registers. -/
   have hfinal : IsDensityMatrix final := V.isDensityMatrix_finalDensity x states
   have hmat :
       (Circuit.ofPhaseCodes (V.width x.length)
-        (V.gates x.length ++ [(false, ⟨false, 0, []⟩)])).matrix.val = g.matrix.val * U.val := by
+        (V.gates x.length ++ [⟨false, ⟨false, 0, []⟩⟩])).matrix.val = g.matrix.val * U.val := by
     have hcodes :
-        Circuit.ofPhaseCodes (V.width x.length) (V.gates x.length ++ [(false, ⟨false, 0, []⟩)]) =
+        Circuit.ofPhaseCodes (V.width x.length) (V.gates x.length ++ [⟨false, ⟨false, 0, []⟩⟩]) =
           Circuit.ofPhaseCodes (V.width x.length) (V.gates x.length) ++ [g] := by
       simp [Circuit.ofPhaseCodes, PhaseGateCode.toPlacedGate?, hg]
     rw [hcodes, Circuit.matrix_append]
@@ -392,10 +392,10 @@ private theorem wellFormed_relabel_insertGap {m cut shift : ℕ} {c : PhaseGateC
     · obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hmem
       exact hflt (h.2.2 w (List.mem_cons_of_mem _ hw))
   match c, hc with
-  | (false, ⟨true, t, []⟩), ⟨ht, rfl⟩ => exact ⟨hflt ht, rfl⟩
-  | (false, ⟨true, _, _ :: _⟩), ⟨_, hnil⟩ => exact absurd hnil (List.cons_ne_nil _ _)
-  | (false, ⟨false, _, _⟩), h => exact hlist h
-  | (true, ⟨_, _, _⟩), h => exact hlist h
+  | ⟨false, ⟨true, t, []⟩⟩, ⟨ht, rfl⟩ => exact ⟨hflt ht, rfl⟩
+  | ⟨false, ⟨true, _, _ :: _⟩⟩, ⟨_, hnil⟩ => exact absurd hnil (List.cons_ne_nil _ _)
+  | ⟨false, ⟨false, _, _⟩⟩, h => exact hlist h
+  | ⟨true, ⟨_, _, _⟩⟩, h => exact hlist h
 
 private theorem computableInPolyTime_relabel_insertGap {cut shift : ℕ → ℕ}
     {gates : ℕ → List PhaseGateCode}

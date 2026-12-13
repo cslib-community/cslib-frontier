@@ -7,12 +7,12 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackBaseProg
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackPromoteProg
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaAppend
 import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 
 /-!
-# Concrete End-to-End Tests for `LargeBlockPoolProg` and `FallbackBaseProg`
+# Tests for `LargeBlockPoolProg`, `FallbackBaseProg`, `FallbackSwapProg`, `FallbackPromoteProg`
 
 Reuses `appendTestLayout` and `appendTestLayout_valid` from
 `ResizableSuccinctWhpLargeBlockPoolMetaAppend` together with `runNativeBounded` from
@@ -27,6 +27,14 @@ Reuses `appendTestLayout` and `appendTestLayout_valid` from
    `runNativeBounded realizesBounded_bpReadAt`, plus direct `FallbackBaseProg` checks
    (`fullBlocks = 1`, `fbOwnerOfProg` full-block and tail branches, native `ExecBounded 14`
    `fbScanProg` hit, scan miss `⟨0, 0, 0⟩`, and post-state sentinel `2450 ↦ 99` preservation).
+4. Direct `FallbackSwapProg` checks (`fbTestMem` & `swapTestMem`): `fbFindHeavyBktLoopProg`
+   (`tailLen = 64 < M * K = 128` via existential `hex`), `fbFindMatchLoopProg`, native
+   `ExecBounded 14` (`¬Code.ReadsWidth`) `fbSwapTailSlotsProg` with memory mutation `y.mem ≠ x.mem`,
+   `fbSwapRangeProg`, and post-state sentinel `2450 ↦ 99` preservation.
+5. Direct `FallbackPromoteProg` checks (`fbTestS` & `promoS`): `fbPromoteOneBlockProg_noop_spec`
+   short-tail no-op (`tailLen = 1 < 128`), `fbPromoteOneBlockProg_spec` promotion (`fullBlocks`
+   `0 → 1`, `tailLen` `128 → 64`), native `ExecBounded 14` (`¬Code.ReadsWidth`)
+   `fbPromoteOneBlockProg` (`y.mem ≠ x.mem`), and sentinel `2450 ↦ 99`.
 -/
 
 set_option linter.privateModule false
@@ -38,6 +46,7 @@ open Cslib.WordRAM.Realization
 open Cslib.DataStructure
 open Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
+open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 open CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPoolMetaAppend
@@ -408,5 +417,347 @@ example :
     · exact absurd (congrArg Prod.fst (hpair0.symm.trans (hp0 ▸ hpair))) (by decide)
     · exact False.elim ((by decide : (0 : ℕ) ≠ 56)
         ((hq0 res.pos (hns ▸ hlt) hp0).symm.trans (congrArg Prod.fst hpair)))
+
+private def swapTestMeta : ℕ → ℕ :=
+  writePacked appendTestLayout.tailOwnerBase 11 14 fbTestMem 2 1
+
+private def swapTestMem : ℕ → ℕ :=
+  writePair 2300 8 4 14 swapTestMeta 65 77 5
+
+private def swapTestS : Memory.State := ⟨swapTestMem, 2500⟩
+
+private theorem swapTestMem_facts :
+    let ot := (extractFallback testSysL.mp swapTestMem).ownerTail
+    Memory.WellFormed 14 swapTestS ∧ swapTestMem 2450 = 99 ∧ ot 0 = 0 ∧ ot 1 = 1 ∧
+    testSysL.io.StateInvWithSlack swapTestMem 66 0 ∧
+    slotIoPairAt testSysL.io swapTestMem 0 = (55, 9) ∧
+    slotIoPairAt testSysL.io swapTestMem 65 = (77, 5) := by
+  obtain ⟨hwf, h2450, hns, hfb1, hio65, _, how64, hpair0, _⟩ := fbTestMem_facts
+  have h112 : packedWords 128 (8 + 4) 14 = 112 := by decide
+  have htail_end : 682 + packedWords 2048 11 14 ≤ 2294 := by decide
+  have hio_out : ∀ a, a < 2300 ∨ 2412 ≤ a → swapTestMem a = swapTestMeta a := fun a ha =>
+    writePair_outside (n := 128) (by decide) (by decide) swapTestMeta (by omega)
+  have htail_out : ∀ a, a < 682 ∨ 2294 ≤ a → swapTestMeta a = fbTestMem a := fun a ha =>
+    writePacked_outside (by decide) fbTestMem (N := 2048) (by decide) 1 (by
+      simp only [appendTestLayout]
+      omega)
+  have hp0_m : slotIoPairAt testSysL.io swapTestMeta 0 = (55, 9) := ((testSysL.io.congr_of_outside
+    (by decide) hio65 fun a ha => htail_out a (Or.inr (by
+      simp only [testSysL, SlotIoLayout.ownedSet, directSlotIo, PageArenaLayout.itemSet,
+        Set.mem_Ico, ↓reduceIte] at ha
+      omega))).2 0 (hns.symm ▸ by decide)).trans hpair0
+  have hot_eq : ∀ i < 4, (extractFallback testSysL.mp swapTestMem).ownerTail i =
+      testSysL.mp.rdTailOwnerBkt swapTestMeta i := fun i hi =>
+    (ite_eq_left (h := inferInstance) (e := 0) (by omega : i < 8 * 2 * 64)).trans
+      (readPacked_congr (N := 2048) (by decide) (fun a ha => hio_out a (Or.inl (by
+        simp only [testSysL, appendTestLayout] at ha
+        omega))) (by omega))
+  have hot0_fb : testSysL.mp.rdTailOwnerBkt fbTestMem 0 = 0 := by
+    rw [FallbackState.owner, hfb1] at how64
+    change (if 64 < 1 * 64 then _ else
+      if 0 < 8 * 2 * 64 then testSysL.mp.rdTailOwnerBkt fbTestMem 0 else 0) = 0 at how64
+    rwa [ite_eq_right (by decide), ite_eq_left (by decide)] at how64
+  refine ⟨wellFormed_writePair (cfg := ⟨2300, 8, 4, 14⟩) (s := ⟨swapTestMeta, 2500⟩) (d := 65)
+    (q := 77) (v := 5) ⟨by decide, writePacked_lt_two_pow (base := appendTestLayout.tailOwnerBase)
+      (k := 11) (w := 14) (mem := fbTestMem) (by decide) hwf.mem_fits 2 1⟩ (by decide) (by decide),
+    (hio_out 2450 (Or.inr (by decide))).trans ((htail_out 2450 (Or.inr (by decide))).trans h2450),
+    (hot_eq 0 (by decide)).trans
+      ((readPacked_writePacked_of_ne (by decide) fbTestMem (by decide : 0 ≠ 2) 1).trans hot0_fb),
+    (hot_eq 1 (by decide)).trans (readPacked_writePacked_self _ _ _ _ _ (by decide)),
+    (ite_eq_left (rfl : testSysL.io.usePaged = 0)).mpr (by decide),
+    Prod.ext ((pairQuotAt_writePair_of_ne (by decide) swapTestMeta (by decide : 0 ≠ 65)).trans
+      (congrArg Prod.fst hp0_m)) ((pairValAt_writePair_of_ne (by decide) swapTestMeta
+        (by decide : 0 ≠ 65)).trans (congrArg Prod.snd hp0_m)),
+    Prod.ext (pairQuotAt_writePair_self (by decide) swapTestMeta (by decide))
+      (pairValAt_writePair_self swapTestMeta (by decide))⟩
+
+/-- Concrete witness for `fbFindHeavyBktLoopProg` on `fbTestMem` (`tailLen = 64 < M * K = 128`,
+exercising the generalized existential `hex` hypothesis) with post-state sentinel `2450 ↦ 99`. -/
+example :
+    (Memory.spec 14).clientResult fbTestS (fbFindHeavyBktLoopProg (testSysL.mp, 64)) = 0 ∧
+    ((Memory.spec 14).clientState fbTestS (fbFindHeavyBktLoopProg (testSysL.mp, 64))).mem 2450 =
+      99 := by
+  have htail_end : 682 + packedWords 2048 11 14 ≤ 2294 := by decide
+  have h682 : appendTestLayout.blkBase + packedWords 8 11 14 = 682 := by decide
+  have hot : ∀ i < 64, (extractFallback testSysL.mp fbTestS.mem).ownerTail i = 0 := fun i hi => by
+    have hlt := wordOffset_add_one_lt_packedWords (N := 2048) (k := 11) (w := 14) (idx := 2 * i)
+      (by decide) (by omega)
+    have hz : ∀ a, 682 ≤ a → a < 2300 → fbTestMem a = 0 := fun a h1 h2 => by
+      rw [fbTestMem, writePair_outside (n := 128) (by decide) (by decide) fbTestMeta fun ⟨h, _⟩ =>
+          absurd h (not_le_of_gt h2), fbTestMeta, writePacked_outside (by decide) fbTestBase
+          (N := 8) (by decide) 1 fun ⟨_, h⟩ => absurd (h682 ▸ h) (not_lt_of_ge h1),
+        fbTestBase, ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
+    change (if i < 8 * 2 * 64 then readPacked 682 11 14 fbTestMem (2 * i) else 0) = 0
+    rw [ite_eq_left (by omega)]
+    exact readPacked_zero (hz _ (Nat.le_add_right _ _) (by omega)) (hz _ (by omega) (by omega))
+  have hfh := fbFindHeavyBktLoop_spec (mp := testSysL.mp) (w := 14) (tailLen := 64)
+    (s₀ := fbTestS) valid_testSysL.mp_valid (inFrontier_testSysL (fr := 2500) (by decide)).1
+    (by decide) ⟨0, by decide, (Finset.filter_true_of_mem fun i hi => hot i
+      (Finset.mem_range.mp hi)).symm ▸ (by decide : testSysL.mp.K ≤ (Finset.range 64).card)⟩
+  obtain ⟨i, hi⟩ := Finset.card_pos.mp (Nat.lt_of_lt_of_le (by decide) hfh.post.2.2)
+  exact ⟨(Finset.mem_filter.mp hi).2.symm.trans (hot i (Finset.mem_range.mp
+    (Finset.mem_filter.mp hi).1)), (congrArg (·.mem 2450) hfh.post.1).trans fbTestMem_facts.2.1⟩
+
+/-- Concrete witness for `fbFindMatchLoopProg`, native `ExecBounded 14` (`¬Code.ReadsWidth`)
+`fbSwapTailSlotsProg` with memory mutation `y.mem ≠ x.mem`, `fbSwapRangeProg`, and post-state
+sentinel `2450 ↦ 99` preservation across all three programs. -/
+example :
+    let matchArgs : FbFindMatchArgs := ⟨testSysL.mp, 2, 1, 0⟩
+    let swapArgs : FbSwapTailArgs := ⟨testSysL, 64, 0, 1⟩
+    let rangeArgs : FbSwapRangeArgs := ⟨testSysL, 0, 65, 1⟩
+    let sR := (Memory.spec 14).clientState swapTestS (fbSwapRangeProg rangeArgs)
+    (Memory.spec 14).clientResult swapTestS (fbFindMatchLoopProg matchArgs) = 1 ∧
+    ((Memory.spec 14).clientState swapTestS (fbFindMatchLoopProg matchArgs)).mem 2450 = 99 ∧
+    slotIoPairAt testSysL.io sR.mem 0 = (77, 5) ∧
+    slotIoPairAt testSysL.io sR.mem 65 = (55, 9) ∧
+    sR.mem 2450 = 99 ∧
+    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 30 → Fin r) (x y : Data r),
+      ¬c.ReadsWidth ∧ x.mem = swapTestMem ∧ x.regs fr = 2500 ∧
+      x.regs ∘ src = WordEncoding.encode (α := FbSwapTailArgs) swapArgs ∧
+      ExecBounded 14 (y.regs fr) c x y
+        (C * (memoryCost (fbSwapTailSlotsProg swapArgs) (memoryState fr x) + 1)) ∧
+      (extractFallback testSysL.mp y.mem).ownerTail 0 = 1 ∧
+      (extractFallback testSysL.mp y.mem).ownerTail 1 = 0 ∧
+      slotIoPairAt testSysL.io y.mem 64 = (77, 5) ∧
+      y.mem ≠ x.mem ∧ y.mem 2450 = 99 := by
+  obtain ⟨hwf, h2450, hot0, hot1, hio66, hp0, hp65⟩ := swapTestMem_facts
+  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
+  have h2450_out : 2450 ∉ testSysL.mp.tailOwnerReg ∪ testSysL.io.ownedSet := fun h =>
+    let ⟨_, _, _, _, _, hts⟩ := testSysL.mp.reg_sub_fp
+    absurd ((inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt (h.imp (hts ·) id)) (by decide)
+  have hfm := fbFindMatchLoop_spec (args := ⟨testSysL.mp, 2, 1, 0⟩) (s₀ := swapTestS)
+    valid_testSysL.mp_valid hfr.1 (by decide) ⟨1, by decide, by decide, hot1⟩
+  obtain ⟨hfm_s, _, hfm_lt, hfm_eq⟩ := hfm.post
+  have hrng := fbSwapRangeProg_spec (args := ⟨testSysL, 0, 65, 1⟩) (s₀ := swapTestS)
+    hwf valid_testSysL hfr hio66 (by decide) (by decide) (Or.inr (Or.inl (by decide)))
+  obtain ⟨_, _, _, _, hrng_arr, _⟩ := hrng.post
+  let swapArgs : FbSwapTailArgs := ⟨testSysL, 64, 0, 1⟩
+  have hsw := fbSwapTailSlotsProg_spec (args := swapArgs) (s₀ := swapTestS)
+    hwf valid_testSysL hfr hio66 (by decide) (by decide) (by decide) (by decide)
+  obtain ⟨_, _, _, hsw_fb, _, hsw_arr, _⟩ := hsw.post
+  have hfits : ∀ i, Fits 14 (WordEncoding.encode (α := FbSwapTailArgs) swapArgs i) :=
+    fun i => by fin_cases i <;> decide
+  obtain ⟨r, C, c, fr, src, _, x, y, hnw, _, hxmem, hxfr, hsrc, _, hy, hym, _⟩ :=
+    runNativeBounded realizesBounded_fbSwapTailSlots (w := 14) (fr := 2500) (d := swapArgs)
+      (xMem := swapTestMem) (by decide) hwf.mem_fits hfits ⟨valid_testSysL, hfr⟩ hsw.validHistory
+  have hst := (congrArg Memory.State.mem hym).trans (congrArg
+    (fun st => ((Memory.spec 14).clientState st (fbSwapTailSlotsProg swapArgs)).mem)
+    (Memory.State.ext hxmem hxfr : memoryState fr x = swapTestS))
+  have hy_ot (i : ℕ) : (extractFallback testSysL.mp y.mem).ownerTail i =
+      (extractFallback testSysL.mp swapTestMem).ownerTail (Equiv.swap 0 1 i) :=
+    (congrArg (fun m => (extractFallback testSysL.mp m).ownerTail i) hst).trans
+      ((congrArg (fun fb => fb.ownerTail i) hsw_fb).trans (PhysSwap.apply_eq_swap ⟨0, 1⟩ _ i))
+  have hy_ot0 := (hy_ot 0).trans ((congrArg _ (Equiv.swap_apply_left 0 1)).trans hot1)
+  exact ⟨(Nat.eq_or_lt_of_le (Nat.lt_succ_iff.mp hfm_lt)).resolve_right fun h0 =>
+      (by decide : (0 : ℕ) ≠ 1) (hot0.symm.trans ((Nat.lt_one_iff.mp h0) ▸ hfm_eq)),
+    (congrArg (fun st => st.mem 2450) hfm_s).trans h2450,
+    (hrng_arr 0 (by decide)).trans hp65, (hrng_arr 65 (by decide)).trans hp0,
+    (hrng.modifies.2 2450 (by decide) fun h => h2450_out (Or.inr h)).trans h2450,
+    r, C, c, fr, src, x, y, hnw, hxmem, hxfr, hsrc, hy, hy_ot0,
+    (hy_ot 1).trans ((congrArg _ (Equiv.swap_apply_right 0 1)).trans hot0),
+    (congrArg (fun m => slotIoPairAt testSysL.io m 64) hst).trans ((hsw_arr 64 (by decide)).trans
+      ((PhysSwap.apply_eq_swap ⟨64, 65⟩ _ 64).trans ((Equiv.swap_apply_left 64 65).symm ▸ hp65))),
+    fun heq => (by decide : (1 : ℕ) ≠ 0) (hy_ot0.symm.trans ((congrArg (fun m =>
+      (extractFallback testSysL.mp m).ownerTail 0) (heq.trans hxmem)).trans hot0)),
+    (congrArg (fun m => m 2450) hst).trans
+      ((hsw.modifies.2 2450 (by decide) h2450_out).trans h2450)⟩
+
+private def promoBase : ℕ → ℕ :=
+  fun a => if a = 2450 then 99 else if a = 0 then 128 else 0
+
+private def writeSeqPairs : ℕ → (ℕ → ℕ) → (ℕ → ℕ)
+  | 0, m => m
+  | n + 1, m => writePair 2300 8 4 14 (writeSeqPairs n m) n n 1
+
+private theorem writeSeqPairs_outside {n a : ℕ} (hn : n ≤ 128) (m : ℕ → ℕ)
+    (ha : a < 2300 ∨ 2412 ≤ a) : writeSeqPairs n m a = m a := by
+  induction n with
+  | zero => rfl
+  | succ k ih =>
+    have hpk : packedWords 128 (8 + 4) 14 = 112 := by decide
+    exact (writePair_outside (n := 128) (by decide) (by omega) _ (by omega)).trans (ih (by omega))
+
+private theorem writeSeqPairs_wf {n : ℕ} {m : ℕ → ℕ} (hwf : Memory.WellFormed 14 ⟨m, 2500⟩) :
+    Memory.WellFormed 14 ⟨writeSeqPairs n m, 2500⟩ := by
+  induction n with
+  | zero => exact hwf
+  | succ k ih => exact wellFormed_writePair (cfg := ⟨2300, 8, 4, 14⟩) ih (by decide) (by decide)
+
+private theorem writeSeqPairs_pair {n p : ℕ} (hn : n ≤ 128) (hp : p < n) (m : ℕ → ℕ) :
+    pairQuotAt 2300 8 4 14 (writeSeqPairs n m) p = p ∧
+    pairValAt 2300 8 4 14 (writeSeqPairs n m) p = 1 := by
+  induction n with
+  | zero => omega
+  | succ k ih =>
+    rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hp) with rfl | hlt
+    · exact ⟨pairQuotAt_writePair_self (by decide) _ (by omega),
+        pairValAt_writePair_self _ (by decide)⟩
+    · have ⟨hq, hv⟩ := ih (by omega) hlt
+      exact ⟨(pairQuotAt_writePair_of_ne (by decide) _ (Nat.ne_of_lt hlt)).trans hq,
+        (pairValAt_writePair_of_ne (by decide) _ (Nat.ne_of_lt hlt)).trans hv⟩
+
+@[irreducible]
+private def promoMem : ℕ → ℕ := writeSeqPairs 128 promoBase
+
+private abbrev promoS : Memory.State := ⟨promoMem, 2500⟩
+
+private theorem promoS_facts :
+    let fb := extractFallback testSysL.mp promoMem
+    Memory.WellFormed 14 promoS ∧ promoMem 2450 = 99 ∧ fb.nSide = 128 ∧
+    fb.fullBlocks = 0 ∧ fb.ValidWith 128 ∧ testSysL.io.StateInvWithSlack promoMem 128 0 ∧
+    (∀ p < 128, fb.owner p = 0) ∧
+    (∀ p < 128, slotIoPairAt testSysL.io promoMem p = (p, 1)) := by
+  have hout : ∀ a, a < 2300 ∨ 2412 ≤ a → promoMem a = promoBase a := fun a ha => by
+    unfold promoMem
+    exact writeSeqPairs_outside le_rfl promoBase ha
+  have hns : (extractFallback testSysL.mp promoMem).nSide = 128 :=
+    ((show ∀ m, (extractFallback testSysL.mp m).nSide = m 0 from fun _ => rfl) promoMem).trans
+      ((hout 0 (by decide)).trans (by decide))
+  have hfb0 : (extractFallback testSysL.mp promoMem).fullBlocks = 0 :=
+    ((show ∀ m, (extractFallback testSysL.mp m).fullBlocks = m 1 from fun _ => rfl)
+      promoMem).trans ((hout 1 (by decide)).trans (by decide))
+  obtain ⟨htoBase, hptr, hw14, h8mk⟩ : testSysL.mp.tailOwnerBase = 682 ∧
+      testSysL.mp.ptrBits = 11 ∧ testSysL.mp.w = 14 ∧ 8 * testSysL.mp.M * testSysL.mp.K = 1024 := by
+    decide
+  have hot_def : ∀ m t, t < 1024 → (extractFallback testSysL.mp m).ownerTail t =
+      readPacked testSysL.mp.tailOwnerBase testSysL.mp.ptrBits testSysL.mp.w m (2 * t) :=
+    fun _ t ht => ite_eq_left (h8mk ▸ ht)
+  have hot0 : ∀ t < 128, (extractFallback testSysL.mp promoMem).ownerTail t = 0 := fun t ht => by
+    have hlt := wordOffset_add_one_lt_packedWords (N := 16 * 2 * 64) (k := 11) (w := 14)
+      (by decide) (by omega : 2 * t < 16 * 2 * 64)
+    unfold packedWords at hlt
+    have hm0 := hout (682 + wordOffset 11 14 (2 * t)) (Or.inl (by omega))
+    have hm1 := hout (682 + wordOffset 11 14 (2 * t) + 1) (Or.inl (by omega))
+    dsimp only [promoBase] at hm0 hm1
+    rw [ite_eq_right (by omega), ite_eq_right (by omega)] at hm0 hm1
+    exact (hot_def promoMem t (by omega)).trans (by
+      rw [htoBase, hptr, hw14]
+      exact readPacked_zero hm0 hm1)
+  have how : ∀ p < 128, (extractFallback testSysL.mp promoMem).owner p = 0 := fun p hp => by
+    simp only [FallbackState.owner, hfb0, show (extractFallback testSysL.mp promoMem).K = 64
+      from rfl, Nat.zero_mul, Nat.not_lt_zero, ↓reduceIte, Nat.sub_zero]
+    exact hot0 p (hns ▸ hp)
+  have hpr : ∀ p < 128, slotIoPairAt testSysL.io promoMem p = (p, 1) := fun p hp => by
+    unfold promoMem
+    simp only [slotIoPairAt, testSysL, directSlotIo, ↓reduceIte, arenaPairAt]
+    exact Prod.ext (writeSeqPairs_pair le_rfl hp promoBase).1
+      (writeSeqPairs_pair le_rfl hp promoBase).2
+  have hwfPromo : Memory.WellFormed 14 promoS := by
+    dsimp only [promoS]
+    unfold promoMem
+    refine writeSeqPairs_wf ⟨by decide, fun a => ?_⟩
+    dsimp only [promoBase]
+    split_ifs <;> decide
+  exact ⟨hwfPromo, hout 2450 (by decide), hns, hfb0,
+    ⟨by simpa only [hfb0, Nat.zero_mul] using Nat.zero_le _,
+      by
+        simp only [FallbackState.tailLen, hns, hfb0, Nat.zero_mul, Nat.sub_zero]
+        exact le_rfl,
+      fun _ hb => absurd (hfb0 ▸ hb) (Nat.not_lt_zero _),
+      fun t ht => (hot0 t (by
+        simpa only [FallbackState.tailLen, hns, hfb0, Nat.zero_mul, Nat.sub_zero] using ht)).symm ▸
+        by decide⟩,
+    by simpa only [testSysL, SlotIoLayout.StateInvWithSlack, directSlotIo, ↓reduceIte]
+      using (by decide : 128 + 0 ≤ 128),
+    how, hpr⟩
+
+open Cslib.DataStructure.Dictionary.FeistelQuotient in
+private theorem promoS_poolRefines :
+    let fb := extractFallback testSysL.mp promoMem
+    PoolItemsRefines 256 16 1 (fun _ => 0) 128 fb.owner (slotIoPairAt testSysL.io promoMem)
+      (fun u => if u.val % 2 = 0 then some ⟨1, by decide⟩ else none) := by
+  obtain ⟨_, _, _, _, _, _, how, hpr⟩ := promoS_facts
+  have hbk0 : ∀ u : ℕ, feistelBucket 1 (fun _ => 0) u = u % 2 := fun u => by
+    simp only [feistelBucket, keyLow, Nat.zero_mod, Nat.zero_xor, Nat.pow_one]
+  refine ⟨fun p hp => by
+      rw [how p hp, hpr p hp]
+      dsimp only
+      refine ⟨by decide, ⟨2 * p, by omega⟩, (hbk0 (2 * p)).trans (by omega), ?_⟩
+      simp only [keyQuotient, Nat.pow_one]
+      exact Nat.mul_div_right p (by decide),
+    fun p₁ hp₁ p₂ hp₂ _ hq => by
+      rw [hpr p₁ hp₁, hpr p₂ hp₂] at hq
+      exact hq,
+    fun u v => ?_⟩
+  constructor
+  · intro huv
+    split_ifs at huv with hu0
+    obtain rfl := Option.some.inj huv
+    exact ⟨u.val / 2, by omega, (how _ (by omega)).trans ((hbk0 u.val).trans hu0).symm,
+      (congrArg Prod.fst (hpr _ (by omega))).trans (by simp only [keyQuotient, Nat.pow_one]),
+      congrArg Prod.snd (hpr _ (by omega))⟩
+  · rintro ⟨p, hp, hbk, hq, hv⟩
+    rw [how p hp, hbk0] at hbk
+    rw [hpr p hp] at hq hv
+    rw [ite_eq_left (hbk.symm : u.val % 2 = 0), Option.some.injEq]
+    dsimp only at hv
+    exact Fin.ext hv
+
+/-- Short-tail no-op check (`tailLen = 1 < 128`). -/
+example :
+    (Memory.spec 14).clientState fbTestS (fbPromoteOneBlockProg testSysL) = fbTestS := by
+  obtain ⟨_, _, hns0, hfb0, _, _, _, _⟩ := fbTestMem_facts
+  have htl0 : (extractFallback testSysL.mp fbTestMem).tailLen = 1 := by
+    simp only [FallbackState.tailLen, hns0, hfb0]
+    decide
+  exact (fbPromoteOneBlockProg_noop_spec (w := 14) (s₀ := fbTestS)
+    (inFrontier_testSysL (fr := 2500) (by decide)).1 (by
+      dsimp only [fbTestS]
+      rw [htl0]
+      decide)).post.2
+
+/-- Concrete promotion witness for `fbPromoteOneBlockProg_spec` (`fullBlocks` `0 → 1`, `tailLen`
+`128 → 64`), native `ExecBounded 14` (`¬Code.ReadsWidth`) `fbPromoteOneBlockProg` mutating memory
+(`y.mem ≠ x.mem`), and sentinel `2450 ↦ 99` preservation. -/
+example :
+    let sPro := (Memory.spec 14).clientState promoS (fbPromoteOneBlockProg testSysL)
+    (extractFallback testSysL.mp sPro.mem).fullBlocks = 1 ∧
+    (extractFallback testSysL.mp sPro.mem).tailLen = 64 ∧ sPro.mem 2450 = 99 ∧
+    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 27 → Fin r) (x y : Data r),
+      ¬c.ReadsWidth ∧ x.mem = promoMem ∧ x.regs fr = 2500 ∧
+      x.regs ∘ src = WordEncoding.encode testSysL ∧
+      ExecBounded 14 (y.regs fr) c x y
+        (C * (memoryCost (fbPromoteOneBlockProg testSysL) (memoryState fr x) + 1)) ∧
+      (extractFallback testSysL.mp y.mem).fullBlocks = 1 ∧ y.mem ≠ x.mem ∧ y.mem 2450 = 99 := by
+  have hfr := inFrontier_testSysL (fr := 2500) (by decide)
+  obtain ⟨hwf, h2450, hns, hfb, hval, hio, _⟩ := promoS_facts
+  have htl : (extractFallback testSysL.mp promoMem).tailLen = 128 := by
+    simp only [FallbackState.tailLen, hns, hfb]
+    decide
+  have hpro := fbPromoteOneBlockProg_spec (s₀ := promoS) hwf valid_testSysL hfr hval
+    (by decide) (by
+      rw [hfb]
+      decide) (hns.symm ▸ hio) (hns.symm ▸ promoS_poolRefines)
+    (by
+      rw [htl]
+      decide)
+  obtain ⟨_, _, _, _, hfb', htl', _⟩ := hpro.post
+  have hfb1 : (extractFallback testSysL.mp
+      ((Memory.spec 14).clientState promoS (fbPromoteOneBlockProg testSysL)).mem).fullBlocks = 1 :=
+    hfb'.trans (congrArg (· + 1) hfb)
+  have htl1 : (extractFallback testSysL.mp
+      ((Memory.spec 14).clientState promoS (fbPromoteOneBlockProg testSysL)).mem).tailLen = 64 :=
+    htl'.trans (by
+      rw [htl]
+      decide)
+  have h2450Out : 2450 ∉ testSysL.OwnsAddr := fun h =>
+    absurd ((inFrontier_testSysL (fr := 2412) le_rfl).mem_owned_lt h) (by decide)
+  obtain ⟨r, C, c, fr, src, _, x, y, hnw, _, hxm, hxf, hsrc, _, hy, hmemEq, _⟩ :=
+    runNativeBounded realizesBounded_fbPromoteOneBlock (w := 14) (fr := 2500) (d := testSysL)
+      (xMem := promoMem) (by decide) hwf.mem_fits (fun i => by fin_cases i <;> decide)
+      ⟨valid_testSysL, hfr⟩ hpro.validHistory
+  have hym : y.mem =
+      ((Memory.spec 14).clientState promoS (fbPromoteOneBlockProg testSysL)).mem :=
+    (congrArg Memory.State.mem hmemEq).trans (congrArg (fun st =>
+      ((Memory.spec 14).clientState st (fbPromoteOneBlockProg testSysL)).mem)
+      (Memory.State.ext hxm hxf))
+  have hne : y.mem ≠ x.mem := fun h => (by decide : (1 : ℕ) ≠ 0)
+    (hfb1.symm.trans ((congrArg (fun m => (extractFallback testSysL.mp m).fullBlocks)
+      (hym.symm.trans (h.trans hxm))).trans hfb))
+  exact ⟨hfb1, htl1, (hpro.modifies.2 2450 (by decide) h2450Out).trans h2450,
+    r, C, c, fr, src, x, y, hnw, hxm, hxf, hsrc, hy,
+    (congrArg (fun m => (extractFallback testSysL.mp m).fullBlocks) hym).trans hfb1, hne,
+    (congrArg (fun m => m 2450) hym).trans
+      ((hpro.modifies.2 2450 (by decide) h2450Out).trans h2450)⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeBlockPool

@@ -419,43 +419,40 @@ private theorem cast_andreevBlockSum_eq_card_filter (b m : ℕ) (S : Finset (Fin
   refine sum_congr rfl fun j _ => sum_congr rfl fun t _ => ?_
   cases w (andreevBlockVar b m j t) <;> simp
 
-/-- **Hoeffding tail bound for `andreevBlockSum`**: at most a
+/-- **Hoeffding tail bound for `andreevBlockSum`**: for nonempty `S` and `0 < m`, at most a
 `2 * exp (-(2 * t ^ 2 / (#S * m)))` fraction of inputs `w` have `|t_S(w) - #S * m / 2| ≥ t`. -/
 theorem card_filter_le_abs_andreevBlockSum_sub_half (b m : ℕ) (S : Finset (Fin b))
-    {t : ℝ} (ht : 0 ≤ t) :
+    (hS : S.Nonempty) (hm : 0 < m) {t : ℝ} (ht : 0 ≤ t) :
     (#{w : BitString (2 ^ b + b * m) |
       t ≤ |(andreevBlockSum b m S w : ℝ) - (#S * m : ℝ) / 2|} : ℝ) ≤
       2 * 2 ^ (2 ^ b + b * m) * exp (-(2 * t ^ 2 / (#S * m))) := by
-  rcases (andreevBlockSupport m S).eq_empty_or_nonempty with hempty | hne
-  · have hSm : #S * m = 0 := by rw [← card_andreevBlockSupport m S, hempty, card_empty]
-    rw [show (#S * m : ℝ) = 0 by exact_mod_cast hSm]
-    simp only [div_zero, neg_zero, exp_zero, mul_one]
-    exact_mod_cast ((card_le_univ _).trans_eq BitString.card).trans
-      (Nat.le_mul_of_pos_left _ two_pos)
-  · simpa [cast_andreevBlockSum_eq_card_filter, card_andreevBlockSupport, Fintype.card_fin,
-      Nat.cast_mul] using
-      Cslib.BitString.card_filter_le_abs_card_filter_sub_half_le (andreevBlockSupport m S) hne ht
+  have hne : (andreevBlockSupport m S).Nonempty :=
+    card_pos.mp <| (card_andreevBlockSupport m S).symm ▸ Nat.mul_pos hS.card_pos hm
+  simpa [cast_andreevBlockSum_eq_card_filter, card_andreevBlockSupport, Fintype.card_fin,
+    Nat.cast_mul] using
+    Cslib.BitString.card_filter_le_abs_card_filter_sub_half_le (andreevBlockSupport m S) hne ht
 
-/-- Uniform Hoeffding tail bound for `andreevBlockSum` with denominator `b * m` in the exponent,
-valid for all `S : Finset (Fin b)` (including `S = ∅` or `m = 0`). -/
-theorem card_filter_le_abs_andreevBlockSum_sub_half_bm (b m : ℕ) (S : Finset (Fin b))
-    {t : ℝ} (ht : 0 ≤ t) :
+/-- Uniform Hoeffding tail bound for `andreevBlockSum` with positive denominator `b * m` in the
+exponent (`0 < b`, `0 < m`), valid for all `S : Finset (Fin b)` (including `S = ∅`). -/
+theorem card_filter_le_abs_andreevBlockSum_sub_half_bm (b m : ℕ) (hb : 0 < b) (hm : 0 < m)
+    (S : Finset (Fin b)) {t : ℝ} (ht : 0 ≤ t) :
     (#{w : BitString (2 ^ b + b * m) |
       t ≤ |(andreevBlockSum b m S w : ℝ) - (#S * m : ℝ) / 2|} : ℝ) ≤
       2 * 2 ^ (2 ^ b + b * m) * exp (-(2 * t ^ 2 / (b * m : ℝ))) := by
-  rcases eq_or_lt_of_le (by positivity : (0 : ℝ) ≤ (#S * m : ℝ)) with hSm | hSm_pos
+  have _ : 0 < b * m := Nat.mul_pos hb hm
+  rcases S.eq_empty_or_nonempty with rfl | hS
   · rcases eq_or_lt_of_le ht with rfl | ht_pos
     · simp only [sq, mul_zero, zero_div, neg_zero, exp_zero, mul_one]
       exact_mod_cast ((card_le_univ _).trans_eq BitString.card).trans
         (Nat.le_mul_of_pos_left _ two_pos)
-    · have hempty : andreevBlockSupport m S = ∅ :=
-        card_eq_zero.mp ((card_andreevBlockSupport m S).trans (mod_cast hSm.symm))
-      have hempty_filter : #{w : BitString (2 ^ b + b * m) |
-          t ≤ |(andreevBlockSum b m S w : ℝ) - (#S * m : ℝ) / 2|} = 0 :=
+    · have hempty : #{w : BitString (2 ^ b + b * m) |
+          t ≤ |(andreevBlockSum b m ∅ w : ℝ) - (#(∅ : Finset (Fin b)) * m : ℝ) / 2|} = 0 :=
         card_eq_zero.mpr <| filter_eq_empty_iff.mpr fun _ _ => by
-          simp [cast_andreevBlockSum_eq_card_filter, hempty, ← hSm, not_le.mpr ht_pos]
-      rw [hempty_filter, Nat.cast_zero]; positivity
-  · refine (card_filter_le_abs_andreevBlockSum_sub_half b m S ht).trans <|
+          simp [andreevBlockSum, not_le.mpr ht_pos]
+      rw [hempty, Nat.cast_zero]
+      positivity
+  · have hSm_pos : (0 : ℝ) < (#S * m : ℝ) := by exact_mod_cast Nat.mul_pos hS.card_pos hm
+    refine (card_filter_le_abs_andreevBlockSum_sub_half b m S hS hm ht).trans <|
       mul_le_mul_of_nonneg_left (exp_le_exp.mpr (neg_le_neg_iff.mpr <|
         div_le_div_of_nonneg_left (by positivity) hSm_pos ?_)) (by positivity)
     exact_mod_cast Nat.mul_le_mul_right m ((card_le_univ S).trans_eq (Fintype.card_fin b))

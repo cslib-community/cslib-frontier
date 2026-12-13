@@ -12,7 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.B
 public import CslibFrontier.Foundations.Data.Nat.IterLog
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Eval
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Driver
-import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Components
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Compaction
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.BaseOps
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.Subperm
@@ -150,6 +150,17 @@ instance : WordEncoding SolveHRemResult := ⟨2, encSolveHRemResult⟩
 
 /-! ## Private Helper Records and Combinatorial Lemmas -/
 
+private structure EvalDTLoopState where
+  idx : ℕ
+  fcLen : ℕ
+  deriving DecidableEq
+
+private word_enc_structure encEvalDTLoopState : EvalDTLoopState where
+  idx : wordWords,
+  fcLen : wordWords
+
+private instance : WordEncoding EvalDTLoopState := ⟨2, encEvalDTLoopState⟩
+
 private structure CompMetaArgs where
   compMetaBase : ℕ
   liftMetaBase : ℕ
@@ -198,17 +209,6 @@ private word_enc_structure encEvalAndLiftArgs : EvalAndLiftArgs where
   fcLen : wordWords
 
 private instance : WordEncoding EvalAndLiftArgs := ⟨7, encEvalAndLiftArgs⟩
-
-private structure EvalDTLoopState where
-  idx : ℕ
-  fcLen : ℕ
-  deriving DecidableEq
-
-private word_enc_structure encEvalDTLoopState : EvalDTLoopState where
-  idx : wordWords,
-  fcLen : wordWords
-
-private instance : WordEncoding EvalDTLoopState := ⟨2, encEvalDTLoopState⟩
 
 private theorem sum_verts_sub_one_take_le {n : ℕ} (rounds : List (PartitionRoundWitness n))
     (hinter : ∀ i : Fin rounds.length,
@@ -429,6 +429,22 @@ private def pr02EvalDTLoopStepSafe (w : ℕ) (p : EvalDTLoopArgs × EvalDTLoopSt
   evalAndLiftDTCompSafe w
     ⟨env.tableBase, cm.numVerts, cm.numEdges, cm.edgeBase, cm.liftBase, env.fcBase, st.fcLen⟩ s₁
 
+private abbrev EvalDTLoopInv (w r0 n : ℕ) (rounds : List (PartitionRoundWitness n))
+    (fcBase : ℕ) (s₀ : Memory.State) (k : ℕ) (st : EvalDTLoopState) (t : Memory.State) : Prop :=
+  st.idx = k ∧
+  st.fcLen ≤ ((rounds.take k).map fun r => r.verts.card - 1).sum ∧
+  t.frontier ≤ s₀.frontier + 5 * ((rounds.take k).map fun r => r.compLocal.length).sum +
+    ((rounds.take k).map fun r => r.compLocal.length).sum * r0 ∧
+  Memory.WellFormed w t ∧
+  ∃ F_comps : List (List (IndexedEdge n)),
+    ∃ (_ : F_comps.length = k),
+      F_comps.flatten.length = st.fcLen ∧
+      HoldsIndexedEdges fcBase F_comps.flatten t.mem ∧
+      ∀ i (hi : i < k) (hir : i < rounds.length),
+        (F_comps[i]'(by omega)).Subperm (rounds[i]'hir).compGlobal ∧
+        IsMinSpanningForest ((rounds[i]'hir).compGlobal.map IndexedEdge.toWeighted)
+          ((F_comps[i]'(by omega)).map IndexedEdge.toWeighted)
+
 private theorem realizes_pr02EvalDTLoopStep : Realizes .exact
     pr02EvalDTLoopStep
     (appendWords (WordEncoding.encode (α := EvalDTLoopArgs))
@@ -519,20 +535,6 @@ theorem pr02EvalDTLoop_spec {w r0 tableFrontier n m' : ℕ}
       fun i => ⟨hrounds_meta.lift_injective i, hrounds_meta.compGlobal_verts i,
         hrounds_meta.inter_prev_card_le_one i⟩).trans (optDepthMN_mono_m hes'_len)
   let S : Set ℕ := Set.Ico fcBase (fcBase + 4 * n)
-  let inv (k : ℕ) (st : EvalDTLoopState) (t : Memory.State) : Prop :=
-    st.idx = k ∧
-    st.fcLen ≤ ((rounds.take k).map fun r => r.verts.card - 1).sum ∧
-    t.frontier ≤ s.frontier + 5 * ((rounds.take k).map fun r => r.compLocal.length).sum +
-      ((rounds.take k).map fun r => r.compLocal.length).sum * r0 ∧
-    Memory.WellFormed w t ∧
-    ∃ F_comps : List (List (IndexedEdge n)),
-      ∃ (hF_len : F_comps.length = k),
-        F_comps.flatten.length = st.fcLen ∧
-        HoldsIndexedEdges fcBase F_comps.flatten t.mem ∧
-        ∀ i (hi : i < k) (hir : i < rounds.length),
-          (F_comps[i]'(by omega)).Subperm (rounds[i]'hir).compGlobal ∧
-          IsMinSpanningForest ((rounds[i]'hir).compGlobal.map IndexedEdge.toWeighted)
-            ((F_comps[i]'(by omega)).map IndexedEdge.toWeighted)
   let pot (k : ℕ) : ℕ :=
     25 * ((rounds.drop k).map fun r => r.compLocal.length).sum +
       15 * ((rounds.drop k).map fun r =>
@@ -540,11 +542,12 @@ theorem pr02EvalDTLoop_spec {w r0 tableFrontier n m' : ℕ}
   obtain ⟨hsafe_it, hit⟩ := Memory.FramedTriple.iterate_potential (w := w)
       (body := pr02EvalDTLoopStep) (safe := pr02EvalDTLoopStepSafe)
       (d := ⟨rounds.length, tableBase, compMetaBase, liftMetaBase, fcBase⟩) (S := S) (B := 20)
-      (n := rounds.length) (a₀ := ⟨0, 0⟩) (Q := inv rounds.length) pot inv
+      (n := rounds.length) (a₀ := ⟨0, 0⟩) (Q := EvalDTLoopInv w r0 n rounds fcBase s rounds.length)
+      pot (EvalDTLoopInv w r0 n rounds fcBase s)
       ⟨rfl, by simp, by simp, hwf, [], rfl, rfl, by simp [HoldsIndexedEdges],
         fun _ hi => absurd hi (Nat.not_lt_zero _)⟩
-      (fun k hk st t ⟨hidx, hfc_le, ht_fr, htwf, F_comps, hF_len, hF_flat, hF_holds, hF_msf⟩
-        hmod => by
+      (fun k hk st t hinv hmod => by
+        obtain ⟨hidx, hfc_le, ht_fr, htwf, F_comps, hF_len, hF_flat, hF_holds, hF_msf⟩ := hinv
         rcases st with ⟨idx, fcLen⟩
         dsimp only at hidx hfc_le hF_flat ⊢
         subst idx
@@ -561,10 +564,10 @@ theorem pr02EvalDTLoop_spec {w r0 tableFrontier n m' : ℕ}
         set lb := t.mem (liftMetaBase + k)
         have hsum_succ (f : PartitionRoundWitness n → ℕ) :
             ((rounds.take (k + 1)).map f).sum = ((rounds.take k).map f).sum + f r := by
-          rw [List.take_succ_eq_append_getElem hk, List.map_append, List.sum_append]; simp [r]
-        have hsum_take1 :=
-          sum_verts_sub_one_take_le rounds hrounds_meta.inter_prev_card_le_one (k := k + 1)
-            (by omega)
+          rw [List.take_succ_eq_append_getElem hk, List.map_append, List.sum_append]
+          simp [r]
+        have hsum_take1 := sum_verts_sub_one_take_le rounds hrounds_meta.inter_prev_card_le_one
+          (k := k + 1) (by omega)
         have hsum_take1_eq := hsum_succ fun x => x.verts.card - 1
         have hsum_edges1 : ((rounds.take k).map fun x => x.compLocal.length).sum +
             r.compLocal.length ≤ (rounds.map fun x => x.compLocal.length).sum := hsum_succ _ ▸
@@ -588,25 +591,31 @@ theorem pr02EvalDTLoop_spec {w r0 tableFrontier n m' : ℕ}
         obtain ⟨fcLen', t', _, _, hev_ft, hm, hfcl_le, hfcl_ub, _, _, hs'_fr, hwf', F_k, hFk_len,
           hFk_sub, hFk_holds, hFk_msf⟩ := hev_ft.exists_eq
         refine ⟨⟨h16, by dsimp only; fits, hsafe_rc,
-            by dsimp only; rw [hres_rc, hst_rc]; exact hsafe_ev⟩, _, ?_, by
-          framed_triple [pr02EvalDTLoopStep]
-          dsimp only [inv]
-          refine ⟨rfl, by omega, by rw [hsum_succ, Nat.add_mul]; omega, hwf', F_comps ++ [F_k],
-            by simp [hF_len],
-            by rw [List.flatten_concat, List.length_append, hF_flat, hFk_len]; omega, ?_,
-            fun i hi hir => ?_⟩
-          · rw [List.flatten_concat]
-            exact holdsIndexedEdges_append
-              (hF_holds.congr fun a ha ha2 => hm.2 a (by omega)
-                (by rw [hF_flat] at ha2; simp only [Set.mem_Ico]; omega))
-              (hF_flat ▸ hFk_holds)
-          · rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hik | rfl
-            · rw [List.getElem_append_left (by omega)]; exact hF_msf i hik hir
-            · rw [List.getElem_append_right (by omega)]; simpa [hF_len] using ⟨hFk_sub, hFk_msf⟩⟩
-        dsimp only [pot, r]
-        rw [List.drop_eq_getElem_cons hk, List.map_cons, List.map_cons, List.sum_cons,
-          List.sum_cons]
-        omega)
+            by dsimp only; rw [hres_rc, hst_rc]; exact hsafe_ev⟩,
+          25 * r.compLocal.length +
+            15 * optDepth (edgeEnds (r.compLocal.map IndexedEdge.toWeighted)) + 20,
+          by
+            dsimp only [pot, r]
+            rw [List.drop_eq_getElem_cons hk, List.map_cons, List.map_cons,
+              List.sum_cons, List.sum_cons]
+            omega, ?_⟩
+        framed_triple [pr02EvalDTLoopStep]
+        dsimp only [EvalDTLoopInv]
+        refine ⟨rfl, by rw [hsum_take1_eq]; omega, by rw [hsum_succ, Nat.add_mul]; omega, hwf',
+          F_comps ++ [F_k], by simp [hF_len],
+          by
+            rw [List.flatten_concat, List.length_append, hF_flat, hFk_len]
+            omega,
+          by
+            rw [List.flatten_concat]
+            exact holdsIndexedEdges_append (hF_holds.congr fun a ha ha2 => hm.2 a (by omega)
+              (by rw [hF_flat] at ha2; simp only [Set.mem_Ico]; omega)) (hF_flat ▸ hFk_holds),
+          fun i hi hir => ?_⟩
+        rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hik | rfl
+        · rw [List.getElem_append_left (by omega)]
+          exact hF_msf i hik hir
+        · rw [List.getElem_append_right (by omega)]
+          simpa [hF_len] using ⟨hFk_sub, hFk_msf⟩)
       fun _ _ h _ => h
   have hsum_le : (rounds.map fun r => r.verts.card - 1).sum ≤ n := by
     simpa using sum_verts_sub_one_take_le rounds hrounds_meta.inter_prev_card_le_one le_rfl
@@ -618,7 +627,8 @@ theorem pr02EvalDTLoop_spec {w r0 tableFrontier n m' : ℕ}
   · rw [List.take_length] at hfc_le hs'_fr
     exact ⟨hfc_le.trans hsum_le, hm.1, by stride_omega, hwf', F_comps, hF_len, hF_flat, hF_holds,
       fun i => hF_msf i.val i.isLt i.isLt⟩
-  · simp only [pot, List.drop_zero]; omega
+  · simp only [pot, List.drop_zero]
+    omega
 
 /-! ## Remainder-Graph Contraction and MSF Solver (`pr02SolveHRemProg`) -/
 
@@ -752,38 +762,46 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
     exact Memory.FramedTriple.pure ⟨by simpa using hrem_lt, by simp, Nat.zero_le _, le_rfl,
       by omega, hwf, [], rfl, fun _ hi => by simp at hi, List.Subperm.refl _,
       ⟨⟨List.Subperm.refl _, isAcyclic_nil, rfl⟩, fun _ _ => Nat.zero_le _⟩⟩
-  · -- Stage 1: retag `H_rem` with list indices as edge identifiers.
+  · -- Stage 1: retag, contract onto conglomerate labels, and compact active conglomerates.
     obtain ⟨rb, s₁, h_rb, h_s1, h1, hmod1, hrb_eq, hs1_fr, hwf1, hholds1⟩ :=
       (retagIndexedProg_spec h16 hwf hrem_holds hrem_lt (by fits)).exists_eq
-    -- Stage 2: contract endpoints onto conglomerate labels.
     obtain ⟨ceb, s₂, h_ceb, h_s2, h2, hmod2, hceb_eq, hs2_fr, hwf2, H_conglom, hHcon_len,
       hholds2, hHcon_entries⟩ :=
       (contractEdgesProg_spec (n' := nConglom) (compFn := fun u => (conglomFn u).val) h16 hwf1
         hholds1 (by simp [hrb_eq, hs1_fr])
         (fun u => (hmod1.2 _ (by omega) (Set.notMem_empty _)).trans (hconglom_mem u))
         (by omega) (fun e _ => ⟨(conglomFn e.u).isLt, (conglomFn e.v).isLt⟩)
-        (by
-          simp only [hs1_fr, List.length_mapIdx]
-          fits)).exists_eq
+        (by simp only [hs1_fr, List.length_mapIdx]; fits)).exists_eq
     simp only [List.length_mapIdx] at h_ceb h_s2 h2 hceb_eq hs2_fr hHcon_len hHcon_entries
     have hHc : H_conglom = H_rem.mapIdx fun i e =>
-        (⟨conglomFn e.u, conglomFn e.v, e.weight, i⟩ : IndexedEdge nConglom) := by
-      refine List.ext_getElem (by simp [hHcon_len]) fun i hi _ => ?_
-      obtain ⟨hu, hv, hw, hid⟩ := hHcon_entries i (by omega) hi
-      simp only [List.getElem_mapIdx] at hu hv hw hid ⊢
-      cases hce : H_conglom[i]
-      simp only [hce, IndexedEdge.mk.injEq] at hu hv hw hid ⊢
-      exact ⟨Fin.ext hu, Fin.ext hv, hw, hid⟩
-    -- Stage 3: compact the conglomerate labels to the active ones.
+        (⟨conglomFn e.u, conglomFn e.v, e.weight, i⟩ : IndexedEdge nConglom) :=
+      List.ext_getElem (by simp [hHcon_len]) fun i hi _ => by
+        obtain ⟨hu, hv, hw, hid⟩ := hHcon_entries i (by omega) hi
+        simp only [List.getElem_mapIdx] at hu hv hw hid ⊢
+        cases hce : H_conglom[i]
+        simp only [hce, IndexedEdge.mk.injEq] at hu hv hw hid ⊢
+        exact ⟨Fin.ext hu, Fin.ext hv, hw, hid⟩
     obtain ⟨cr, s₃, -, -, h3, hmod3, _, hcr1_eq, hcr2_le, hs3_fr, hwf3, lift_a, H_a, hlift_a_inj,
-      hHa_len, hholds3, _, hHa_cov, hHa_lift⟩ :=
+      hHa_len, hholds3, _, hHa_cov, hHa_lift0⟩ :=
       (compactVerticesProg_spec h16 hwf2 hholds2 (by rw [hceb_eq, hs2_fr, hHcon_len])
         (by rw [hs2_fr, hs1_fr, hHcon_len]; fits)).exists_eq
     rw [hHcon_len] at h3 hs3_fr hHa_len
+    have hHa_lift := hHa_lift0.trans hHc
+    have hprep_ft : Memory.FramedTriple w s (pr02SolveHRemPrep d)
+        (32 * H_rem.length + 3 * nConglom + 4) ∅ fun r t => r = cr ∧ t = s₃ := by
+      unfold pr02SolveHRemPrep
+      dsimp only [d]
+      framed_triple
+    obtain ⟨cr', s₃', hres_prep, hst_prep, hprep, -, hcr_eq, hs3_eq⟩ := hprep_ft.exists_eq
+    rw [hcr_eq] at hres_prep hprep
+    rw [hs3_eq] at hst_prep hprep
+    have hmod_prep : Memory.Modifies ∅ s s₃ := hmod1.trans (hmod2.trans hmod3)
+    have hcr_end : cr.edgeBase + 4 * H_rem.length ≤ s₃.frontier := by rw [hcr1_eq, hs3_fr]
+    have hs3_fr' : s₃.frontier = s.frontier + 12 * H_rem.length + nConglom := by omega
     have hsrc : ∀ e ∈ H_a, ∃ hi : e.id < H_rem.length,
         conglomFn H_rem[e.id].u = lift_a e.u ∧ conglomFn H_rem[e.id].v = lift_a e.v ∧
           H_rem[e.id].weight = e.weight := fun e he => by
-      obtain ⟨i, hi, hie⟩ := List.mem_mapIdx.mp (hHc ▸ hHa_lift ▸ List.mem_map_of_mem he)
+      obtain ⟨i, hi, hie⟩ := List.mem_mapIdx.mp (hHa_lift ▸ List.mem_map_of_mem he)
       obtain ⟨hu, hv, hw, rfl⟩ := IndexedEdge.mk.inj hie
       exact ⟨hi, hu, hv, hw⟩
     have hna_mul : cr.numVertices * r0 ≤ n' :=
@@ -800,20 +818,22 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
     have hfit4 : Fits w (s₃.frontier + (21 * H_rem.length + 8 * cr.numVertices +
         76 * H_rem.length * Nat.iterClogBeta ((2 * H_rem.length) / cr.numVertices)
           cr.numVertices + 3)) := by
-      rw [hs3_fr, hs2_fr, hs1_fr, Nat.mul_assoc 76]
+      rw [hs3_fr', Nat.mul_assoc 76]
       fits
-    -- Stage 4: solve the dense contracted graph.
+    -- Stage 2: solve the dense contracted graph.
     obtain ⟨dr, s₄, h_dr, h_s4, h4, hmod4, -, -, hdr_fr_ed, hs4_fr, hwf4, msf_a, hmsfa_len,
       hmsfa_holds, hmsfa_sub, hmsfa_msf⟩ :=
-      (denseCaseProg_spec h16 hwf3 hholds3 (by rw [hcr1_eq, hs3_fr, hHa_len])
+      (denseCaseProg_spec h16 hwf3 hholds3 (by rw [hHa_len]; exact hcr_end)
         (by rw [hHa_len]; exact hfit4)).exists_eq
     rw [hHa_len] at h_dr h_s4 h4 hs4_fr
-    rw [hs3_fr, hs2_fr, hs1_fr, Nat.mul_assoc 76] at hs4_fr
-    have hmod14 := ((hmod1.trans hmod2).trans hmod3).trans hmod4
-    have hmsfa_src : ∀ e ∈ msf_a, e.id < H_rem.length := fun e he =>
-      (hsrc e (hmsfa_sub.subset he)).1
-    have hdr_le : dr.numEdges ≤ H_rem.length := by have := hmsfa_sub.length_le; omega
-    -- Stage 5: lift the selected edges back to `H_rem`.
+    rw [hs3_fr', Nat.mul_assoc 76] at hs4_fr
+    have hmod14 := hmod_prep.trans hmod4
+    have hmsfa_src : ∀ e ∈ msf_a, e.id < H_rem.length :=
+      fun e he => (hsrc e (hmsfa_sub.subset he)).1
+    have hdr_le : dr.numEdges ≤ H_rem.length := by
+      have := hmsfa_sub.length_le
+      omega
+    -- Stage 3: lift the selected edges back to `H_rem`.
     obtain ⟨lb, s₅, -, -, h5, -, hlb_eq, hs5_fr, hwf5, hlift_holds⟩ :=
       (liftHRemProg_spec h16 hwf4
         (hrem_holds.congr fun a _ ha => hmod14.2 a (ha.trans_le hrem_lt) (Set.notMem_empty _))
@@ -821,53 +841,47 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
         (by rw [hmsfa_len]; fits)).exists_eq
     rw [hmsfa_len] at h5 hs5_fr
     let H_lift := msf_a.pmap (fun e he => H_rem[e.id]'(hmsfa_src e he)) fun _ he => he
-    let byId : IndexedEdge cr.numVertices → IndexedEdge n' := fun e =>
-      H_rem.getD e.id (H_rem[0]'(by omega))
+    let byId : IndexedEdge cr.numVertices → IndexedEdge n' :=
+      fun e => H_rem.getD e.id (H_rem[0]'(Nat.pos_of_ne_zero hm0))
     have hlift_map : H_lift = msf_a.map byId := List.ext_getElem (by simp [H_lift]) fun i hi _ => by
       simp [H_lift, byId, List.getD_eq_getElem?_getD, hmsfa_src _ (List.getElem_mem _)]
-    have hHlift_sub : H_lift.Subperm H_rem := by
-      have hrem_map : H_a.map byId = H_rem :=
-        List.ext_getElem (by simp [hHa_len]) fun i hi hi' => by
-          have h := List.getElem_of_eq (hHa_lift.trans hHc) (i := i) (by simpa using hi)
-          simp only [List.getElem_map, List.getElem_mapIdx, IndexedEdge.mk.injEq] at h
-          simp [byId, List.getD_eq_getElem?_getD, h.2.2.2, hi']
-      exact hlift_map ▸ hrem_map ▸ List.subperm_map byId hmsfa_sub
-    have hHlift_msf : IsMinSpanningForest
-        (contractEdgeList conglomFn (H_rem.map IndexedEdge.toWeighted))
-        (contractEdgeList conglomFn (H_lift.map IndexedEdge.toWeighted)) := by
-      have hcon_es_eq : contractEdgeList conglomFn (H_rem.map IndexedEdge.toWeighted) =
-          H_conglom.map IndexedEdge.toWeighted := by
-        rw [hHc]; exact List.ext_getElem (by simp [contractEdgeList]) fun i _ _ => by
-          simp [contractEdgeList, contractEdge, IndexedEdge.toWeighted]
-      have hcon_lift_eq : contractEdgeList conglomFn (H_lift.map IndexedEdge.toWeighted) =
-          contractEdgeList lift_a (msf_a.map IndexedEdge.toWeighted) := by
-        rw [hlift_map]; simp only [contractEdgeList, List.map_map]
-        refine List.map_congr_left fun e he => ?_
-        obtain ⟨hi, hu, hv, hw⟩ := hsrc e (hmsfa_sub.subset he)
-        simp [byId, List.getD_eq_getElem?_getD, hi, contractEdge, IndexedEdge.toWeighted,
-          hu, hv, hw]
-      exact hcon_es_eq ▸ hcon_lift_eq ▸ compactVertices_isMinSpanningForest hlift_a_inj hHa_lift
-        hmsfa_msf
+    have hHlift_sub : H_lift.Subperm H_rem := hlift_map ▸
+      (List.ext_getElem (by simp [hHa_len]) fun i hi hi' => by
+        have h := List.getElem_of_eq hHa_lift (i := i) (by simpa using hi)
+        simp only [List.getElem_map, List.getElem_mapIdx, IndexedEdge.mk.injEq] at h
+        simp [byId, List.getD_eq_getElem?_getD, h.2.2.2, hi'] : H_a.map byId = H_rem) ▸
+      List.subperm_map byId hmsfa_sub
+    have hcon_es_eq : contractEdgeList conglomFn (H_rem.map IndexedEdge.toWeighted) =
+        (H_rem.mapIdx fun i e =>
+          (⟨conglomFn e.u, conglomFn e.v, e.weight, i⟩ : IndexedEdge nConglom)).map
+          IndexedEdge.toWeighted := List.ext_getElem (by simp [contractEdgeList]) fun _ _ _ => by
+      simp [contractEdgeList, contractEdge, IndexedEdge.toWeighted]
+    have hcon_lift_eq : contractEdgeList conglomFn (H_lift.map IndexedEdge.toWeighted) =
+        contractEdgeList lift_a (msf_a.map IndexedEdge.toWeighted) := by
+      rw [hlift_map]
+      simp only [contractEdgeList, List.map_map]
+      refine List.map_congr_left fun e he => ?_
+      obtain ⟨hi, hu, hv, hw⟩ := hsrc e (hmsfa_sub.subset he)
+      simp [byId, List.getD_eq_getElem?_getD, hi, contractEdge, IndexedEdge.toWeighted, hu, hv, hw]
+    have hHlift_msf := hcon_es_eq ▸ hcon_lift_eq ▸
+      compactVertices_isMinSpanningForest hlift_a_inj hHa_lift hmsfa_msf
     have hmul_dr : dr.numEdges * r0 ≤ n' :=
       hmsfa_len ▸ (Nat.mul_le_mul_right r0 (by simpa using hmsfa_msf.1.2.1.length_le)).trans hna_mul
-    -- Program glue: compose the three-stage preparation and the two remaining stages.
-    have hprep : Memory.FramedTriple w s (pr02SolveHRemPrep d)
-        (32 * H_rem.length + 3 * nConglom + 4) ∅ fun r' t' => r' = cr ∧ t' = s₃ := by
-      unfold pr02SolveHRemPrep
-      framed_triple
-    obtain ⟨_, _, hres_prep, hst_prep, -, -, rfl, rfl⟩ := hprep.exists_eq
     refine ⟨⟨h16, fun h => absurd h hm0, fun _ => ?_⟩, ?_⟩
     · unfold pr02SolveHRemNonEmptySafe pr02SolveHRemPrepSafe retagIndexedProgSafe liftHRemProgSafe
       dsimp only [d]
-      rw [hres_prep, hst_prep, h_rb, h_s1, h_ceb, h_s2, h_dr, h_s4]
-      refine ⟨h16, ⟨h16, ⟨h16, hrem_lt, by fits⟩, by fits, fun j hj => ?_,
+      rw [hres_prep, hst_prep, h_dr, h_s4, h_rb, h_s1, h_ceb, h_s2]
+      refine ⟨h16, ⟨h16, ⟨h16, hrem_lt, by fits⟩, by fits, fun j hj => by
+          obtain ⟨hu, hv⟩ := hholds1.endpoints_lt j (by simpa using hj)
+          omega,
         by rw [hceb_eq, hs2_fr], by fits, hHcon_len ▸ hholds2.endpoints_lt⟩,
-        h16, by rw [hcr1_eq, hs3_fr], hfit4, hHa_len ▸ hholds3.endpoints_lt,
+        h16, hcr_end, hfit4, hHa_len ▸ hholds3.endpoints_lt,
         h16, hdr_fr_ed, fun k hk => ?_, by fits⟩
-      · obtain ⟨hu, hv⟩ := hholds1.endpoints_lt j (by simpa using hj)
-        omega
-      · rw [(hmsfa_holds k (by omega)).2.2.2]
-        have := hmod14.1; have := hmsfa_src msf_a[k] (List.getElem_mem (by omega)); omega
+      rw [(hmsfa_holds k (by omega)).2.2.2]
+      have := hmod14.1
+      have := hmsfa_src msf_a[k] (List.getElem_mem (by omega))
+      omega
+    clear hprep_ft
     simp only [pr02SolveHRemProg, hm0, ↓reduceIte, pr02SolveHRemNonEmpty]
     framed_triple
     · exact ⟨by dsimp only; omega, hmul_dr, hdr_le, by have := hmod14.1; omega, by omega, hwf5,
