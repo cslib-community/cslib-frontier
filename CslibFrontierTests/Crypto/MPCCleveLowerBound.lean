@@ -990,8 +990,8 @@ private theorem isPPT_multiXor4Scheme : multiXor4Scheme.IsPPT := by
 /-- Checked 4-party (`n = 2t`, `t = 2`) broadcast XOR `MultiBitSelectionScheme 4` witness: proves
 `IsPPT`, `IsEpsConsistent (1 / 2)`, PPT preservation `isPPT_twoPartyOfMulti` under `halfSide 4`,
 quantitative partition bias `≥ (1 - 1 / 2) / (4 * 4 + 1) = 1 / 34`, and asymptotic impossibility
-`¬ multiXor4Scheme.IsCoalitionSecure 2` via `cleve_multiparty_two_t_impossibility` and
-`cleve_multiparty_half_impossibility` across the `module` boundary. -/
+`¬ multiXor4Scheme.IsCoalitionSecure 2` via `cleve_multiparty_two_t_impossibility` (which reduces
+to `cleve_multiparty_half_impossibility`) across the `module` boundary. -/
 example (n : ℕ) :
     let side := halfSide 4
     have h0 : side 0 = 0 := by decide

@@ -9,16 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.CleveComputational.Basic
-public import CslibFrontier.Crypto.Protocols.MPC.CleveLowerBound
+public import CslibFrontier.Languages.Probabilistic.Vector
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Crypto.Protocols.MPC.CleveMultiparty
-import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -546,7 +545,9 @@ theorem cleve_twoParty_bias_lower_bound (S : BitSelectionScheme) (n : ℕ) :
 
 /-- Cleve's Two-Party Coin-Flipping Impossibility Theorem ([Cleve1986], Section 2.2, Theorem,
 pp. 365–367): no uniform strict PPT `ε`-consistent (`ε > 0`) two-party bit-selection scheme is
-computationally secure against uniform PPT fail-stop adversaries with polynomial-length advice. -/
+computationally secure (`BitSelectionScheme.IsSecure`, which quantifies over all uniform strict PPT
+faulty parties with polynomial-length advice). The impossibility is witnessed by the explicit
+fail-stop strategies `cleveFaultyA` and `cleveFaultyB`. -/
 theorem cleve_twoParty_impossibility (S : BitSelectionScheme) (hPPT : S.IsPPT) {ε : ℝ}
     (hε : 0 < ε) (hcons : S.IsEpsConsistent ε) : ¬ S.IsSecure := by
   intro hsec
@@ -729,35 +730,6 @@ honest party on the opposite side. -/
 
 /-! ### PPT certification and operational equivalence of `twoPartyOfMulti` -/
 
-private theorem isPPTOn_dpi {α : Type} {input : α ↪ List Bool} :
-    ∀ {m : ℕ} {Val : Fin m → Type} {enc : ∀ i, Val i ↪ List Bool}
-      {f : ∀ i, α → ProbComp (Val i)},
-      (∀ i, IsPPTOn input (enc i) (f i)) →
-      IsPPTOn input (encDPi enc) (fun a => OracleComp.pi fun i => f i a)
-  | 0, _, enc, _, _ => by
-    have hconst : ComputableInPolyTime (fun _ : α => fun i : Fin 0 => i.elim0)
-        input (encDPi enc) := ComputableInPolyTime.const _
-    exact hconst.isPPTOn.congr fun a => by simp [OracleComp.pi_zero]
-  | k + 1, Val, enc, f, hf => by
-    have hhd := hf 0
-    have htl := isPPTOn_dpi (fun j : Fin k => hf j.succ)
-    have hcons : ComputableInPolyTime
-        (fun p : Val 0 × (∀ j : Fin k, Val j.succ) => Fin.cons p.1 p.2)
-        (encProd (enc 0) (encDPi fun j => enc j.succ)) (encDPi enc) := by
-      refine ComputableInPolyTime.dpi fun i => ?_
-      cases i using Fin.cases with
-      | zero => exact ComputableInPolyTime.fst (enc 0) _
-      | succ j =>
-        exact (ComputableInPolyTime.dpi_apply (fun l => enc l.succ) j).comp
-          (ComputableInPolyTime.snd (enc 0) _)
-    have hdo : IsPPTOn input (encDPi enc) (fun a => do
-        let hd ← f 0 a
-        let tl ← OracleComp.pi fun j => f j.succ a
-        pure ((fun p : Val 0 × (∀ j : Fin k, Val j.succ) => Fin.cons p.1 p.2) (hd, tl))) := by
-      realize_ppt
-    exact hdo.congr fun a => by
-      simp [OracleComp.pi_succ, ProbComp.eval_bind, ProbComp.eval_map]
-
 private theorem isPPTOn_coalitionInit {m : ℕ} (P : Fin m → InteractiveParty)
     (hP : ∀ i, (P i).IsPPT) (side : Fin m → Fin 2) (c : Fin 2) :
     IsPPTOn encUnary (encDPi fun i : {i : Fin m // side i = c} => (P i.val).encState)
@@ -773,7 +745,7 @@ private theorem isPPTOn_coalitionInit {m : ℕ} (P : Fin m → InteractiveParty)
       (fun n => OracleComp.pi (α := Val) fun i : Fin m =>
         if h : side i = c then (fun s _ => s) <$> (P i).init n
         else pure fun hb => (h hb).elim) := by
-    refine isPPTOn_dpi fun i => ?_
+    refine IsPPTOn.dpi fun i => ?_
     by_cases h : side i = c
     · simp only [h, ↓reduceDIte]
       have hmap : ComputableInPolyTime (fun s : (P i).State => (fun _ : side i = c => s))
@@ -1010,41 +982,15 @@ private def mergeStates {m : ℕ} (P : Fin m → InteractiveParty) (side : Fin m
       (∀ i : {i : Fin m // side i = 1}, (P i.val).State)) (i : Fin m) : (P i).State :=
   if h : side i = 0 then pair.1 ⟨i, h⟩ else pair.2 ⟨i, by omega⟩
 
-private theorem eval_pi_eq_coalitionInit_bind :
-    ∀ {m : ℕ} (P : Fin m → InteractiveParty) (side : Fin m → Fin 2) (n : ℕ),
-      ProbComp.eval (OracleComp.pi fun i : Fin m => (P i).init n) =
-        ((ProbComp.eval (coalitionInit P side 0 n)).bind fun st₀ =>
-          (ProbComp.eval (coalitionInit P side 1 n)).map (st₀, ·)).map (mergeStates P side)
-  | 0, P, side, n => by
-    simp only [coalitionInit, OracleComp.pi_zero, ProbComp.eval_map, ProbComp.eval_pure,
-      PMF.pure_map, PMF.pure_bind]
-    exact congrArg PMF.pure (funext fun i : Fin 0 => i.elim0)
-  | k + 1, P, side, n => by
-    have ih := eval_pi_eq_coalitionInit_bind (fun j : Fin k => P j.succ) (fun j => side j.succ) n
-    simp only [coalitionInit, ProbComp.eval_map, PMF.bind_map, PMF.map_comp,
-      Function.comp_def] at ih ⊢
-    have hside0 : side 0 = 0 ∨ side 0 = 1 := by omega
-    rcases hside0 with hs0 | hs0
-    · have h01 : (0 : Fin 2) ≠ 1 := by decide
-      simp only [OracleComp.pi_succ, hs0, h01, ↓reduceDIte]
-      rw [ProbComp.eval_bind]
-      simp_rw [ProbComp.eval_map]
-      rw [ih]
-      pmf_swap with a c₀ c₁
-      refine congrArg PMF.pure (funext fun i => ?_)
-      cases i using Fin.cases with
-      | zero => simp [mergeStates, hs0]
-      | succ j => simp [mergeStates]
-    · have h10 : (1 : Fin 2) ≠ 0 := by decide
-      simp only [OracleComp.pi_succ, hs0, h10, ↓reduceDIte]
-      rw [ProbComp.eval_bind]
-      simp_rw [ProbComp.eval_map]
-      rw [ih]
-      pmf_swap with c₀ a c₁
-      refine congrArg PMF.pure (funext fun i => ?_)
-      cases i using Fin.cases with
-      | zero => simp [mergeStates, hs0, h10]
-      | succ j => simp [mergeStates]
+private theorem eval_pi_eq_coalitionInit_bind {m : ℕ} (P : Fin m → InteractiveParty)
+    (side : Fin m → Fin 2) (n : ℕ) :
+    ProbComp.eval (OracleComp.pi fun i : Fin m => (P i).init n) =
+      ((ProbComp.eval (coalitionInit P side 0 n)).bind fun st₀ =>
+        (ProbComp.eval (coalitionInit P side 1 n)).map (st₀, ·)).map (mergeStates P side) := by
+  rw [eval_pi_eq_coalition_bind (fun i => (P i).init n) side]
+  simp only [coalitionInit, ProbComp.eval_map, PMF.bind_map, PMF.map_bind, PMF.map_comp,
+    Function.comp_def]
+  rfl
 
 private theorem mergeStates_execRounds_twoPartyOfMulti {m : ℕ} (M : MultiBitSelectionScheme m)
     (side : Fin m → Fin 2) (rep₀ : Fin m) (hrep₀ : side rep₀ = 0)
@@ -1180,27 +1126,18 @@ theorem cleve_multiparty_half_impossibility {m : ℕ} (hm : 2 ≤ m) (M : MultiB
     omega
   have hrep₁ : halfSide m rep₁ = 1 := by simp [halfSide, rep₁]
   let S := twoPartyOfMulti M (halfSide m) rep₀ hrep₀ rep₁ hrep₁
-  have hcard0 : (Finset.univ.filter fun i : Fin m => halfSide m i = 0).card ≤ (m + 1) / 2 := by
-    have heq : (Finset.univ.filter fun i : Fin m => halfSide m i = 0) =
-        Finset.univ.filter fun i : Fin m => (i : ℕ) < (m + 1) / 2 := by
-      ext i
-      simp [halfSide]
-    rw [heq, Fin.card_filter_val_lt_of_le (n := m) (m := (m + 1) / 2) (by omega)]
-  have hcard1 : (Finset.univ.filter fun i : Fin m => halfSide m i = 1).card ≤ (m + 1) / 2 := by
-    have heq : (Finset.univ.filter fun i : Fin m => halfSide m i = 1) =
-        Finset.univ.filter fun i : Fin m => (m + 1) / 2 ≤ (i : ℕ) := by
-      ext i
-      simp [halfSide, not_lt]
-    rw [heq, Cslib.ForMathlib.Fin.card_filter_le_val (n := m) ((m + 1) / 2)]
-    omega
+  have hcard (c : Fin 2) :
+      (Finset.univ.filter fun i : Fin m => halfSide m i = c).card ≤ (m + 1) / 2 := by
+    rw [card_halfSide_filter]
+    split_ifs <;> omega
   have hS_cons : S.IsEpsConsistent ε := fun n => by
     rw [honestRun_twoPartyOfMulti_agree M (halfSide m) rep₀ hrep₀ rep₁ hrep₁ n]
     exact hcons n rep₀ rep₁
   have hS_sec : S.IsSecure := by
     intro F hF B hB
     rcases hsec (halfSide m) rep₀ hrep₀ rep₁ hrep₁ F hF B hB with ⟨hA, hB'⟩
-    obtain ⟨fA, hfA, hbA⟩ := hA hcard0
-    obtain ⟨fB, hfB, hbB⟩ := hB' hcard1
+    obtain ⟨fA, hfA, hbA⟩ := hA (hcard 0)
+    obtain ⟨fB, hfB, hbB⟩ := hB' (hcard 1)
     refine ⟨fun n => fA n + fB n, hfA.add hfB, fun n adv hadv => ⟨?_, ?_⟩⟩
     · exact (hbA n adv hadv).trans (by
         rw [NNReal.coe_add]

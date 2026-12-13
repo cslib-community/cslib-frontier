@@ -69,8 +69,8 @@ register_result "cleve-multiparty-coin-flip-lower-bound" where
     corruptions) to lift the two-party fail-stop bias bound to multiparty schedules."
 
 register_result "cleve-computational-coin-flip-impossibility" where
-  title := "Cleve's computational impossibility for two-party and multiparty fail-stop coin \
-    flipping"
+  title := "Cleve's computational impossibility of two-party and multiparty coin flipping against \
+    PPT faulty processors"
   topic := "cryptography"
   sources := [
     { paper := Cleve1986,
@@ -94,11 +94,18 @@ register_result "cleve-computational-coin-flip-impossibility" where
     directly from S.IsPPT (isPPT_cleveFaultyA, isPPT_cleveFaultyB in Basic.lean), quantitative \
     bias bounds (cleve_twoParty_bias_lower_bound, cleve_multiparty_partition_bias), and \
     asymptotic impossibility (cleve_twoParty_impossibility, cleve_multiparty_half_impossibility, \
-    cleve_multiparty_two_t_impossibility). Simplifications relative to Cleve (STOC '86, \
-    cleve1986.pdf, pp. 364–369): (a) computational security is quantified over uniform strict PPT \
-    fail-stop adversaries with polynomial-length non-uniform advice (matching the non-uniform \
-    step/trigger choice of Cleve's proof via AbortAdvice of encoded length 2·target + 5) rather \
-    than non-uniform Boolean circuits; (b) in MultiBitSelectionScheme m, the party count m and \
-    per-round schedule roundSteps are fixed across security parameters rather than growing \
-    polynomially as s(n) and c(n), yielding denominator 4·r(n)·|roundSteps| + 1 instead of \
-    4·r(n)·s(n)·c(n) + 1."
+    cleve_multiparty_two_t_impossibility). Security (BitSelectionScheme.IsSecure, \
+    MultiBitSelectionScheme.IsCoalitionSecure) quantifies over all uniform strict PPT faulty \
+    parties with polynomial-length advice, matching Cleve's security against arbitrary \
+    polynomial-time faulty processors (Sections 2.1 and 3.1); the impossibility is witnessed by \
+    the explicit fail-stop strategies cleveFaultyA and cleveFaultyB. Simplifications relative to \
+    Cleve (STOC '86, cleve1986.pdf, pp. 364–369): (a) honest parties (BitSelectionScheme.IsPPT, \
+    MultiBitSelectionScheme.IsPPT) and faulty parties are uniform strict PPT interactive \
+    machines, with honest parties additionally satisfying polynomially bounded additive per-step \
+    state and message growth (state_growth, comm_growth), and faulty parties receive \
+    polynomial-length non-uniform advice (realizing the non-uniform step/trigger choice of \
+    Cleve's proof via AbortAdvice of encoded length 2·target + 5), whereas Cleve models both \
+    honest and faulty processors as non-uniform poly(n)-size circuit families (pp. 365, 367); \
+    (b) in MultiBitSelectionScheme m, the party count m and per-round schedule roundSteps are \
+    fixed across security parameters rather than growing polynomially as s(n) and c(n), yielding \
+    denominator 4·r(n)·|roundSteps| + 1 instead of 4·r(n)·s(n)·c(n) + 1."
