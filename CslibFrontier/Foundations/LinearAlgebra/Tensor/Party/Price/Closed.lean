@@ -7,11 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Weighted
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
 import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.LinearAlgebra.Dimension.Constructions
 public import Mathlib.Algebra.MvPolynomial.Eval
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 /-!
 # Price sublevels are Zariski closed
@@ -23,13 +21,11 @@ every price sublevel is Zariski closed: if every polynomial in the entries that 
 
 The proof is the paper's. For every `h ≥ 1`, the `h`-th power of `U` lies in the span of the
 `h`-th powers of the arrays in `S`: a linear functional vanishing on that span is a polynomial in
-the entries vanishing on `S` (`Cslib.PartyTensor.pow_mem_span`). The entries of a power are
-monomials of degree `h`, so the span has dimension at most `(h + 1)^G` for `G` entries
-(`Cslib.PartyTensor.finrank_span_pow_le`). Writing the power of `U` as a combination of at most
-that many powers of arrays in `S`, the sum rule gives
+the entries vanishing on `S`. The entries of a power are
+monomials of degree `h`, so the span has dimension at most `(h + 1)^G` for `G` entries. Writing
+the power as a combination of that many powers of arrays in `S`, the sum rule gives
 `h · price U ≤ h b + r(z) G log (h + 1)`, and `h → ∞`. Scaling a tensor by a nonzero constant
-does not change its price; here the scalars are absorbed by restrictions
-(`Cslib.PartyTensor.withEntry_mul_le`).
+does not change its price; here the scalars are absorbed by restrictions.
 
 The weighted price sublevels of [OpenAI2026HamiltonianPermanent, Lemma 11.1] are Zariski closed
 too (`Cslib.PartyTensor.PricedSpace.weightedPrice_le_of_vanish`): each sector array is a polynomial
@@ -53,28 +49,26 @@ open Finset Filter Topology
 
 namespace Cslib.PartyTensor
 
-variable {K : Type*} [Field K] {I : Type} [Fintype I] [DecidableEq I]
+variable {K : Type*} [Field K] {I : Type}
 
 /-- The entries of the `h`-th power of a tensor with the array `v`. -/
 private def powArr (t : PartyTensor K I) (h : ℕ) (v : (∀ p, t.Index p) → K) :
     (∀ p, Fin h → t.Index p) → K :=
   fun x => ∏ e, v fun p => x p e
 
-omit [Fintype I] [DecidableEq I] in
 private theorem pow_withEntry_entry (t : PartyTensor K I) (h : ℕ) (v : (∀ p, t.Index p) → K) :
     ((t.withEntry v) ^ h).entry = powArr t h v :=
   rfl
 
 /-- A tensor times a constant is a restriction of the tensor. -/
-private theorem withEntry_mul_le [Nonempty I] (s : PartyTensor K I) (c : K)
-    (v : (∀ p, s.Index p) → K) :
+private theorem withEntry_mul_le [Fintype I] [DecidableEq I] [Nonempty I]
+    (s : PartyTensor K I) (c : K) (v : (∀ p, s.Index p) → K) :
     s.withEntry (fun x => c * v x) ≤ s.withEntry v := by
   obtain ⟨p₀⟩ := ‹Nonempty I›
   refine le_of_map (fun p _ => if p = p₀ then c else 1) (fun _ a => a) fun x => ?_
   rw [prod_ite_eq' univ p₀ (fun _ => c), ite_eq_left (mem_univ _)]
   rfl
 
-omit [Fintype I] [DecidableEq I] in
 /-- **Powers of a point of the Zariski closure.** If every polynomial vanishing on `S` vanishes
 at `U`, the `h`-th power of `U` lies in the span of the `h`-th powers of the arrays in `S`. -/
 private theorem pow_mem_span [Finite I] (t : PartyTensor K I) (h : ℕ)
@@ -84,7 +78,7 @@ private theorem pow_mem_span [Finite I] (t : PartyTensor K I) (h : ℕ)
       (∀ v ∈ S, MvPolynomial.eval v F = 0) → MvPolynomial.eval U F = 0) :
     powArr t h U ∈ Submodule.span K (powArr t h '' S) := by
   classical
-  have := Fintype.ofFinite I
+  let := Fintype.ofFinite I
   by_contra hnot
   obtain ⟨f, hf, hmap⟩ := Submodule.exists_dual_map_eq_bot_of_notMem hnot inferInstance
   let F : MvPolynomial (∀ p, t.Index p) K := ∑ x : (∀ p, Fin h → t.Index p),
@@ -94,16 +88,13 @@ private theorem pow_mem_span [Finite I] (t : PartyTensor K I) (h : ℕ)
     simp only [F, map_sum, map_mul, MvPolynomial.eval_C, map_prod, MvPolynomial.eval_X, powArr,
       smul_eq_mul]
     exact sum_congr rfl fun x _ => mul_comm _ _
-  refine hf ?_
+  apply hf
   rw [← heval]
   refine hU F fun v hv => ?_
-  rw [heval]
-  have hmem : powArr t h v ∈ Submodule.span K (powArr t h '' S) :=
-    Submodule.subset_span ⟨v, hv, rfl⟩
-  have h' : f (powArr t h v) ∈ Submodule.map f (Submodule.span K (powArr t h '' S)) :=
-    Submodule.mem_map_of_mem hmem
-  rw [hmap] at h'
-  exact (Submodule.mem_bot K).1 h'
+  rw [heval, ← Submodule.mem_bot K, ← hmap]
+  exact Submodule.mem_map_of_mem (Submodule.subset_span ⟨v, hv, rfl⟩)
+
+variable [Fintype I] [DecidableEq I]
 
 /-- **The powers span few dimensions:** at most `(h + 1)^G` for `G` entries, since the entries of
 an `h`-th power are monomials of degree `h`. -/
@@ -123,7 +114,7 @@ private theorem finrank_span_pow_le (t : PartyTensor K I) (h : ℕ) (S : Set ((�
     funext x
     simp only [Ψ, LinearMap.funLeft_apply, powArr, cnt]
     rw [← Finset.prod_fiberwise' univ (fun e : Fin h => fun p => x p e) v]
-    exact prod_congr rfl fun g _ => by rw [prod_const]
+    simp only [prod_const]
   calc Module.finrank K (Submodule.span K (powArr t h '' S))
       ≤ Module.finrank K (LinearMap.range Ψ) := Submodule.finrank_mono hrange
     _ ≤ Module.finrank K (((∀ p, t.Index p) → Fin (h + 1)) → K) := LinearMap.finrank_range_le Ψ
@@ -153,30 +144,25 @@ private theorem mul_price_le_of_vanish (z : I → X) (t : PartyTensor K I)
     rw [← hspan, finrank_span_set_eq_card hli, Set.toFinset_card] at hdim
     exact_mod_cast hdim
   -- the power of `U` as a combination of powers of arrays in `S`
-  have hmem : powArr t h U ∈ Submodule.span K (Set.range ((↑) : T → _)) := by
-    rw [Subtype.range_coe, hspan]
-    exact pow_mem_span t h S hU
+  have hmem := pow_mem_span t h S hU
+  rw [← hspan, ← Subtype.range_coe (s := T)] at hmem
   obtain ⟨c, hc⟩ := (Submodule.mem_span_range_iff_exists_fun K).1 hmem
-  choose v hvS hv using fun τ : T => hTS τ.property
   let e := (Fintype.equivFin T).symm
-  have hcov : ((t.withEntry U) ^ h).CoveredBy fun i => (t.withEntry (v (e i))) ^ h := by
-    refine coveredBy_iff.2 ⟨fun τ (x : ∀ p, Fin h → t.Index p) => c (e τ) * powArr t h (v (e τ)) x,
-      fun (x : ∀ p, Fin h → t.Index p) => ?_, fun τ => ?_⟩
-    · have hx := congrFun hc x
-      simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] at hx
-      change powArr t h U x = ∑ τ, c (e τ) * powArr t h (v (e τ)) x
-      rw [← hx, ← Equiv.sum_comp e]
-      exact sum_congr rfl fun τ _ => by rw [hv (e τ)]
-    · exact withEntry_mul_le ((t.withEntry U) ^ h) (c (e τ)) (powArr t h (v (e τ)))
+  choose v hvS hv using fun i => hTS (e i).property
+  have hcov : ((t.withEntry U) ^ h).CoveredBy fun i => (t.withEntry (v i)) ^ h := by
+    refine coveredBy_iff.2 ⟨fun i x => c (e i) * powArr t h (v i) x,
+      fun (x : ∀ p, Fin h → t.Index p) => ?_, fun i => ?_⟩
+    · change powArr t h U x = ∑ i, c (e i) * powArr t h (v i) x
+      rw [← Equiv.sum_comp e] at hc
+      simpa only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, hv] using (congrFun hc x).symm
+    · exact withEntry_mul_le ((t.withEntry U) ^ h) (c (e i)) (powArr t h (v i))
   obtain ⟨y, hy⟩ := hUne
   have hsy : ((t.withEntry U) ^ h).entry (fun p _ => y p) ≠ 0 := by
-    rw [pow_withEntry_entry]
-    simp only [powArr, prod_const]
-    exact pow_ne_zero _ hy
+    simpa [pow_withEntry_entry, powArr] using pow_ne_zero h hy
   have hb (k : Fin (Fintype.card T)) :
-      (∀ x, ((t.withEntry (v (e k))) ^ h).entry x = 0) ∨
-        P.price z ((t.withEntry (v (e k))) ^ h) ≤ h * b := by
-    by_cases hne : ∃ y, v (e k) y ≠ 0
+      (∀ x, ((t.withEntry (v k)) ^ h).entry x = 0) ∨
+        P.price z ((t.withEntry (v k)) ^ h) ≤ h * b := by
+    by_cases hne : ∃ y, v k y ≠ 0
     · right
       rw [P.price_pow]
       exact mul_le_mul_of_nonneg_left (hS _ (hvS _) hne) (Nat.cast_nonneg _)
@@ -220,8 +206,7 @@ theorem price_le_of_vanish (z : I → X) (t : PartyTensor K I) (S : Set ((∀ p,
     refine tendsto_const_nhds.add ((hlog.const_mul _).congr fun h => ?_)
     simp only [Function.comp_apply, pow_one, one_mul]
     ring_nf
-  rw [mul_zero, add_zero] at hlim
-  exact ge_of_tendsto hlim (eventually_atTop.2 ⟨1, fun h hh => hbound h hh⟩)
+  simpa using ge_of_tendsto hlim (eventually_atTop.2 ⟨1, fun h hh => hbound h hh⟩)
 
 open scoped Classical in
 /-- The array of a sector of the `h`-th power, as a function of the array `v`. -/
