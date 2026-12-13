@@ -233,13 +233,12 @@ private theorem measureProb_isApproxKthSmallestRelaxed_ge {ι V W α : Type*}
   exact h.trans (measureProb_mono _ fun p hp =>
     mem_filter.mpr ⟨mem_univ p, (mem_filter.mp hp).2.relaxed⟩)
 
-private theorem kthSmallest_one_third_of_le {n k : ℕ} {Δ B : ℝ} (hkn : k ≤ n) (hΔ : 0 ≤ Δ)
+private theorem kthSmallest_one_third_of_le {n k : ℕ} {Δ B : ℝ} (hΔ : 0 ≤ Δ)
     (h : (1 - 2 * √((1 / 3 : ℝ) * (1 - 1 / 3))) *
         (√((n : ℝ) / Δ) + √((k : ℝ) * (n - k)) / Δ) ≤ B) :
-    √((n : ℝ) / Δ) + √((k : ℝ) * (n - k)) / Δ ≤ 18 * B := by
-  have : 0 ≤ (k : ℝ) * (n - k) :=
-    mul_nonneg (Nat.cast_nonneg k) (sub_nonneg.mpr (Nat.cast_le.mpr hkn))
-  exact le_eighteen_mul_of_one_sub_mul_le (by positivity) h
+    √((n : ℝ) / Δ) + √((k : ℝ) * (n - k)) / Δ ≤ 18 * B :=
+  le_eighteen_mul_of_one_sub_mul_le
+    (add_nonneg (Real.sqrt_nonneg _) (div_nonneg (Real.sqrt_nonneg _) hΔ)) h
 
 /-- Bounded-error (`ε = 1 / 3`) form of Theorem 1.5 ([NayakWu1999]) for `IsApproxKthSmallest`:
 `√(|ι| / Δ) + √(k (|ι| - k)) / Δ ≤ 576 T`. -/
@@ -253,7 +252,7 @@ theorem kthSmallest_lower_bound {ι V W α : Type*}
       measureProb (runValue step U ψ₀ X T)
         (univ.filter fun p => IsApproxKthSmallest X k Δ (out p)))) :
     √((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ ≤ 576 * T :=
-  (kthSmallest_one_third_of_le hkn (by linarith only [hΔ_lo])
+  (kthSmallest_one_third_of_le (by linarith only [hΔ_lo])
     (one_sub_mul_kthSmallest_le step U hψ₀ T out hk1 hkn hΔ_lo hΔ_hi
       (fun X => measureProb_isApproxKthSmallestRelaxed_ge step U ψ₀ T out X (hgood X))
       (by norm_num))).trans_eq (by ring)
@@ -272,7 +271,7 @@ theorem kthSmallest_involution_lower_bound {ι V W α : Type*}
       measureProb (runValue step U ψ₀ X T)
         (univ.filter fun p => IsApproxKthSmallest X k Δ (out p)))) :
     √((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ ≤ 288 * T :=
-  (kthSmallest_one_third_of_le hkn (by linarith only [hΔ_lo])
+  (kthSmallest_one_third_of_le (by linarith only [hΔ_lo])
     (one_sub_mul_kthSmallest_le_of_involution step U hψ₀ T out a₀ a₁ ha hR hk1 hkn hΔ_lo
       hΔ_hi (fun X hX => measureProb_isApproxKthSmallestRelaxed_ge step U ψ₀ T out X (hgood X hX))
       (by norm_num))).trans_eq (by ring)
@@ -323,7 +322,7 @@ theorem kthSmallest_index_lower_bound {ι V W α : Type*}
       measureProb (runValue step U ψ₀ X T)
         (univ.filter fun p => IsApproxKthSmallest X k Δ (X (idx p))))) :
     √((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ ≤ 576 * ((T : ℝ) + 1) :=
-  (kthSmallest_one_third_of_le hkn (by linarith only [hΔ_lo])
+  (kthSmallest_one_third_of_le (by linarith only [hΔ_lo])
     (one_sub_mul_kthSmallest_index_le step v₀ read a₀ a₁ ha hread₀ hread₁ U hψ₀ T idx
       hk1 hkn hΔ_lo hΔ_hi (fun X hX => measureProb_isApproxKthSmallestRelaxed_ge step U ψ₀ T
         (fun p => X (idx p)) X (hgood X hX)) (by norm_num))).trans_eq (by ring)

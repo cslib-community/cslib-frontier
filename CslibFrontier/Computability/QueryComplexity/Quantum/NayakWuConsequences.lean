@@ -123,9 +123,8 @@ private theorem approxCount_disjoint_step {n : ℕ} {W : Type*} [Fintype W]
         abs_sub_comm (out p) (t : ℝ) ▸ abs_sub_le (t : ℝ) (out p) k'
       linarith [(mem_filter.mp hp).2, (mem_filter.mp hp').2]
     have hmono := measureProb_mono (run U ψ₀ y T) hdisj
-    have hy' : 1 - ε ≤ measureProb (run U ψ₀ y T) S' := by simpa [S', hy] using h y
     rw [measureProb_compl, norm_run, hψ₀, one_pow] at hmono
-    linarith
+    linarith [(by simpa [S', hy] using h y : 1 - ε ≤ measureProb (run U ψ₀ y T) S')]
 
 /-- **Core step of Theorem 1.11** ([NayakWu1999]): for `0 < Δ` and `d = ⌈2Δ⌉₊` with either
 `t + d ≤ n` or `d ≤ t`, any `T`-query algorithm approximating `weight x` within `< Δ` with error
