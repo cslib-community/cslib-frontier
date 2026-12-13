@@ -212,6 +212,16 @@ theorem negacyclicRevFinEquiv_val_ne_zero {d : ℕ} {i : Fin d} (h0 : i.val ≠ 
     (negacyclicRevFinEquiv d i).val = d - i.val := by
   simp [negacyclicRevFinEquiv, h0]
 
+/-- `negacyclicRevFinEquiv d` is an involution. -/
+theorem negacyclicRevFinEquiv_involutive (d : ℕ) :
+    Function.Involutive (negacyclicRevFinEquiv d) := by
+  exact (negacyclicRevFinEquiv d).left_inv
+
+/-- `negacyclicRevFinEquiv d` is its own inverse. -/
+@[simp] theorem negacyclicRevFinEquiv_symm (d : ℕ) :
+    (negacyclicRevFinEquiv d).symm = negacyclicRevFinEquiv d := by
+  rfl
+
 /-- Evaluating `(negacyclicRev a).coeffs` at `negacyclicRevFinEquiv d i` yields `a i` for `i = 0`
 and `-a i` for `i ≠ 0`. -/
 theorem coeffs_negacyclicRev_revFin {R : Type*} [Ring R] {d : ℕ} (a : Fin d → R) (i : Fin d) :
