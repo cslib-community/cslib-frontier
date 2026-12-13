@@ -52,9 +52,9 @@ those components:
      corrupt coalition (`corrupt.length ≤ threshold - 1`) in polynomial time to `threshold - 1`
      parties, samples random scalar shares, and computes all `n` honest verification keys
      in the exponent via `F.lagrangeCombine` from `(0, u)` and those `threshold - 1` shares.
-   * `Cslib.Crypto.ThresholdElGamal.map_restrict_fill_uniform`: algebraic simulation identity and
-     exact uniformity (via `Shamir.uniformOfFintype_map_restrict_share`) proving the real keygen
-     view and simulated view are identically distributed.
+   * `Cslib.Crypto.ThresholdElGamal.map_restrict_fill_uniform`: exact uniformity (via
+     `Shamir.uniformOfFintype_map_restrict_share`) of the restricted Shamir share vector proving
+     the real keygen view and simulated view are identically distributed.
 3. **Reduction to `DDH`, threshold break boundary, and fixed-group non-vacuity:**
    * `Cslib.Crypto.ThresholdElGamal.thresholdElGamalCPAGameOn`,
      `Cslib.Crypto.ThresholdElGamal.thresholdToDDHDistinguisher`: ideal-exponent threshold

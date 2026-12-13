@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.RealizePPT
 # Deterministic coalition extension for threshold reductions
 
 Static-corruption threshold reductions pad a corrupted party list `corrupt` of size at most `t`
-most `t` (with indices `< N`) to exact size `t` by appending the first `t - corrupt.length`
+(with indices `< N`) to exact size `t` by appending the first `t - corrupt.length`
 uncorrupted indices from `List.range N`.
 
 ## Main definitions
