@@ -169,7 +169,7 @@ theorem IsGramSchmidtRows.of_isSizeStep {G : Vector (Vector ℚ m) n} {B C : Vec
   exact fun j => (hG j).trans (congrFun h.gramSchmidt_eq.symm j)
 
 /-- `μᵢⱼ = ⟨b*ⱼ, bᵢ⟩ / ‖b*ⱼ‖²`, computed from the Gram–Schmidt rows `G`. -/
-def gsCoeff (G : Vector (Vector ℚ m) n) (B : Vector (Vector ℤ m) n) (i j : Fin n) : ℚ :=
+@[expose] def gsCoeff (G : Vector (Vector ℚ m) n) (B : Vector (Vector ℤ m) n) (i j : Fin n) : ℚ :=
   projCoeff (fun k : Fin m => G[j][k]) (fun k : Fin m => (B[i][k] : ℚ))
 
 theorem IsGramSchmidtRows.cast_gsCoeff {G : Vector (Vector ℚ m) n} {B : Vector (Vector ℤ m) n}
@@ -181,7 +181,7 @@ theorem IsGramSchmidtRows.cast_gsCoeff {G : Vector (Vector ℚ m) n} {B : Vector
 /-! ### Size reduction -/
 
 /-- Replace row `i` by `bᵢ - r bⱼ`. -/
-def subRow (B : Vector (Vector ℤ m) n) (i j : Fin n) (r : ℤ) : Vector (Vector ℤ m) n :=
+@[expose] def subRow (B : Vector (Vector ℤ m) n) (i j : Fin n) (r : ℤ) : Vector (Vector ℤ m) n :=
   B.set i (Vector.ofFn fun k => B[i][k] - r * B[j][k])
 
 theorem rows_subRow (B : Vector (Vector ℤ m) n) (i j : Fin n) (r : ℤ) :
@@ -198,7 +198,7 @@ theorem realRows_subRow (B : Vector (Vector ℤ m) n) (i j : Fin n) (r : ℤ) :
 
 /-- One size-reduction step `bᵢ ← bᵢ - ⌊μᵢⱼ⌉ bⱼ` ([LenstraLenstraLovasz1982], (1.18)), performed
 unconditionally (the source performs it only when `|μᵢⱼ| > 1/2`). -/
-def reduceStep (G : Vector (Vector ℚ m) n) (B : Vector (Vector ℤ m) n) (i j : Fin n) :
+@[expose] def reduceStep (G : Vector (Vector ℚ m) n) (B : Vector (Vector ℤ m) n) (i j : Fin n) :
     Vector (Vector ℤ m) n :=
   subRow B i j (round (gsCoeff G B i j))
 
@@ -233,7 +233,7 @@ theorem gramSchmidtCoeff_reduceStep_of_lt (G : Vector (Vector ℚ m) n) (B : Vec
 
 /-- Size-reduce row `i` against rows `t - 1, …, 0`, in this order, using the Gram–Schmidt rows
 `G` (which size reduction does not change). -/
-def reduceRow (G : Vector (Vector ℚ m) n) (i : Fin n) :
+@[expose] def reduceRow (G : Vector (Vector ℚ m) n) (i : Fin n) :
     ℕ → Vector (Vector ℤ m) n → Vector (Vector ℤ m) n
   | 0, B => B
   | t + 1, B => if h : t < n then reduceRow G i t (reduceStep G B i ⟨t, h⟩) else B
@@ -331,7 +331,7 @@ theorem IsGramSchmidtRows.exchangeCondQ_iff {G : Vector (Vector ℚ m) n} {B : V
   exact_mod_cast Iff.rfl
 
 /-- Swap rows `i` and `j`. -/
-def swapRows (B : Vector (Vector ℤ m) n) (i j : Fin n) : Vector (Vector ℤ m) n :=
+@[expose] def swapRows (B : Vector (Vector ℤ m) n) (i j : Fin n) : Vector (Vector ℤ m) n :=
   B.swap i j
 
 theorem realRows_swapRows (B : Vector (Vector ℤ m) n) (i j : Fin n) :
@@ -347,7 +347,7 @@ theorem span_rows_swapRows (B : Vector (Vector ℤ m) n) (i j : Fin n) :
 
 /-- The first `k` vectors are reduced: size reduced in rows `< k` and the exchange condition at
 consecutive pairs below `k`. -/
-def PrefixReduced {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] (δ : ℝ)
+@[expose] def PrefixReduced {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] (δ : ℝ)
     (b : Fin n → E) (k : ℕ) : Prop :=
   (∀ i j : Fin n, (i : ℕ) < k → j < i → |gramSchmidtCoeff ℝ b i j| ≤ 1 / 2) ∧
     ∀ i j : Fin n, (j : ℕ) < k → (j : ℕ) = i + 1 → ExchangeCondAt δ b i j
@@ -406,7 +406,7 @@ end Prefix
 it computes the Gram–Schmidt rows, achieves `|μₖ,ₖ₋₁| ≤ 1/2` (1.18), and then either swaps
 `bₖ₋₁, bₖ` and steps back (Case 1, when (1.5) fails at `(k - 1, k)`) or size-reduces the rest of
 row `k` (1.21) and advances (Case 2). Each round costs `O(n² m)` rational operations. -/
-def lllLoop (δ : ℚ) : ℕ → Vector (Vector ℤ m) n → ℕ → Vector (Vector ℤ m) n
+@[expose] def lllLoop (δ : ℚ) : ℕ → Vector (Vector ℤ m) n → ℕ → Vector (Vector ℤ m) n
   | 0, B, _ => B
   | fuel + 1, B, k =>
     if hk : k < n then
@@ -517,7 +517,7 @@ theorem lllLoop_spec {δ : ℚ} (hδ0 : 0 < δ) : ∀ (fuel : ℕ) (B : Vector (
 /-! ### The algorithm -/
 
 /-- `B = ∑ᵢ ‖bᵢ‖²`, a bound on the squared length of every input vector. -/
-def sqNormSum (B : Vector (Vector ℤ m) n) : ℕ :=
+@[expose] def sqNormSum (B : Vector (Vector ℤ m) n) : ℕ :=
   (∑ i, dotProduct (rows B i) (rows B i)).toNat
 
 theorem norm_sq_realRows_le (B : Vector (Vector ℤ m) n) (i : Fin n) :
@@ -530,7 +530,7 @@ theorem norm_sq_realRows_le (B : Vector (Vector ℤ m) n) (i : Fin n) :
 
 /-- The number of exchange steps allowed by the potential argument: `3 (⌊log₂ B⌋ + 1) · n(n-1)/2`
 bounds `log_{4/3} B^{n(n-1)/2}`. -/
-def swapBudget (n B : ℕ) : ℕ :=
+@[expose] def swapBudget (n B : ℕ) : ℕ :=
   3 * (Nat.log 2 B + 1) * (n * (n - 1) / 2)
 
 /-- The number of exchange steps per doubling of the potential allowed for the parameter `δ`:
@@ -614,7 +614,7 @@ theorem span_lllWith (δ : ℚ) (B : Vector (Vector ℤ m) n) :
 
 /-- The LLL algorithm ([LenstraLenstraLovasz1982], (1.15)–(1.21)) with `δ = 3/4` on the rows of
 an integer matrix, run for at most `n + 2 (swapBudget n B + 1)` rounds. -/
-def lll (B : Vector (Vector ℤ m) n) : Vector (Vector ℤ m) n :=
+@[expose] def lll (B : Vector (Vector ℤ m) n) : Vector (Vector ℤ m) n :=
   lllLoop (3 / 4) (n + 2 * (swapBudget n (sqNormSum B) + 1)) B 0
 
 theorem lll_eq_lllWith (B : Vector (Vector ℤ m) n) : lll B = lllWith (3 / 4) B := by
