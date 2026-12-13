@@ -77,11 +77,9 @@ theorem column_ports (F : Formula n) (j : Fin (columns F)) :
   have hj : j.val < (scheduleLayers F).length := j.isLt
   have hget : (scheduleLayers F)[j.val]?.getD [] = (scheduleLayers F)[j.val] := by
     simp only [List.getElem?_eq_getElem hj, Option.getD_some]
-  have hs := layer_valid (grouped_perm F).symm (List.getElem_mem hj)
+  have hs := (layer_valid (grouped_perm F).symm (List.getElem_mem hj)).2
   refine ⟨columnPieces_before _ _, ?_⟩
-  have hlen : (orderAt F j.val).length = (occurrences F).length :=
-    (route_perm _ _).length_eq
-  rw [column, hget, columnPieces_after _ _ (by rw [hlen]; exact hs.1) hs.2]
+  rw [column, hget, columnPieces_after _ _ hs]
   simp only [orderAt, List.take_succ_eq_append_getElem hj, List.flatten_append,
     List.flatten_cons, List.flatten_nil, List.append_nil, route_append]
 
@@ -396,10 +394,8 @@ private theorem relayArm_gap {j k lane : ℕ} {upper east : Bool} {p : ℝ × �
   obtain ⟨hl, hr, _⟩ := relayArm_bounds hp
   by_contra hne
   rcases lt_or_gt_of_ne hne with h | h
-  · have h' : (j : ℝ) + 1 ≤ k := by exact_mod_cast (Nat.succ_le_of_lt h)
-    cases east <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hl <;> linarith
-  · have h' : (k : ℝ) + 1 ≤ j := by exact_mod_cast (Nat.succ_le_of_lt h)
-    cases east <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hr <;> linarith
+  · cases east <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hl <;> cast_linarith
+  · cases east <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hr <;> cast_linarith
 
 private theorem laneHeight_inj {a b : ℕ} {u v : Bool}
     (h : laneHeight a u = laneHeight b v) : a = b ∧ u = v := by
@@ -417,17 +413,10 @@ theorem relayArm_tile_contact (F : Formula n) (j lane : ℕ) (upper east : Bool)
   obtain ⟨⟨hkl, hkr⟩, _⟩ := placedTile_support_bounds F k i hr ht
   obtain ⟨hal, har, hay⟩ := relayArm_bounds ha
   have hk : k.val = j + (if east then 1 else 0) := by
-    cases east
-    · simp only [Bool.false_eq_true, ite_false, Nat.add_zero] at hal har ⊢
-      by_contra hne
-      rcases lt_or_gt_of_ne hne with h | h
-      · cast_linarith
-      · cast_linarith
-    · simp only [ite_true] at hal har ⊢
-      by_contra hne
-      rcases lt_or_gt_of_ne hne with h | h
-      · cast_linarith
-      · cast_linarith
+    by_contra hne
+    rcases lt_or_gt_of_ne hne with h | h <;> cases east <;>
+      simp only [Bool.false_eq_true, ite_false, ite_true, Nat.add_zero] at h hal har <;>
+      cast_linarith
   have hk' : (k.val : ℝ) = (j : ℝ) + ((if east then 1 else 0 : ℕ) : ℝ) := by
     exact_mod_cast hk
   have hx : p.1 = (47 * j + if east then 47 else 45 : ℝ) := by
@@ -609,7 +598,7 @@ theorem relayTurn_bounds {j lanes : ℕ} {down : Bool} (hlen : 0 < lanes)
     simp only [relayTurn, List.mem_cons, List.not_mem_nil, or_false] at hq
     rcases hq with rfl | rfl | rfl | rfl <;> cases down <;>
       simp only [turnLane, turnHeight, relayPoint, realPoint, Int.cast_add, Int.cast_mul,
-        Int.cast_ofNat, Int.cast_natCast, Int.cast_one, Int.cast_neg, Int.cast_one, Nat.cast_add,
+        Int.cast_ofNat, Int.cast_natCast, Int.cast_neg, Int.cast_one, Nat.cast_add,
         Nat.cast_one, Bool.false_eq_true, ite_false, ite_true, Bool.not_false, Bool.not_true,
         turnTop_laneHeight hlen, Set.mem_prod, Set.mem_Icc] <;>
       norm_num [laneHeight] <;> linarith
@@ -720,13 +709,20 @@ theorem relayTurn_disjoint_bridge (j k lanes lane : ℕ) (down : Bool) (hl : lan
 
 /-- A turn and a horizontal arm can meet only at one of the turn's two relay vertices. -/
 theorem relayTurn_arm_contact {j k lanes lane : ℕ} {down upper east : Bool}
-    (hl : lane < lanes) {p : ℝ × ℝ}
+    (hlen : 0 < lanes) {p : ℝ × ℝ}
     (hp : p ∈ support (relayTurn j lanes down)) (hq : p ∈ support (relayArm k lane upper east)) :
     (k = j ∨ k = j + 1) ∧ lane = (if down then 0 else lanes - 1) ∧ upper = !down ∧
       p = realPoint (relayPoint k lane upper) := by
-  have hlen : 0 < lanes := by omega
   obtain ⟨_, hturn⟩ := relayTurn_bounds hlen hp
   obtain ⟨_, _, hy⟩ := relayArm_bounds hq
+  have hl : lane < lanes := by
+    have hle : (laneHeight lane upper : ℝ) ≤ 20 * lanes := by
+      cases down
+      · exact hy ▸ hturn.2
+      · have hhi : p.2 ≤ 8 := hturn.2
+        cast_linarith [Nat.one_le_of_lt hlen]
+    have hbound : laneHeight lane upper ≤ 20 * lanes := by exact_mod_cast hle
+    cases upper <;> simp [laneHeight] at hbound <;> omega
   have hlow : (8 : ℝ) ≤ laneHeight lane upper := by
     exact_mod_cast (show 8 ≤ laneHeight lane upper by cases upper <;> simp [laneHeight])
   have hhigh : (laneHeight lane upper : ℝ) ≤ laneHeight (lanes - 1) true := by
@@ -776,16 +772,11 @@ theorem clauseArm_valid (c : ℕ) (literal : Fin 3) (upper : Bool) :
   apply pair_valid
   simp [AxisAligned]
 
-private theorem clauseArm_translate (c : ℕ) (literal : Fin 3) (upper : Bool) :
-    clauseArm c literal upper =
-      translate (-5, 60 * (c : ℤ))
-        [ThreeOr.capPin literal upper, ThreeOr.capPin literal upper + (1, 0)] := by
-  have h : (laneHeight (3 * c + literal.val) upper : ℤ) =
-      (laneHeight literal.val upper : ℤ) + 60 * (c : ℤ) := by
-    simp only [laneHeight, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
-    ring
-  have hpin : ThreeOr.capPin literal upper = (4, (laneHeight literal.val upper : ℤ)) := rfl
-  simp [clauseArm, translate, hpin, Prod.mk_add_mk, h]
+private theorem clauseArm_support {c : ℕ} {literal : Fin 3} {upper : Bool} {p : ℝ × ℝ}
+    (hp : p ∈ support (clauseArm c literal upper)) :
+    p.2 = (laneHeight (3 * c + literal.val) upper : ℝ) ∧ -1 ≤ p.1 ∧ p.1 ≤ 0 := by
+  rw [clauseArm, support_pair] at hp
+  simpa [Orthogonal.segment, realPoint, mem_horizontal] using hp
 
 /-- Translate a clause cap into its three lanes to the left of the relay columns. -/
 @[expose] def placedClause (c : ℕ) : Graph.OrthogonalDrawing :=
@@ -796,27 +787,41 @@ theorem placedClause_planar (c : ℕ) :
     Graph.IsPlanarOrthogonalDrawing ThreeOr.capGraph (placedClause c) :=
   ThreeOr.capDrawing_planar.1.translate (-5, 60 * c)
 
-/-- The arm leaves its own clause cap only at the selected bypass vertex. -/
-theorem clauseArm_cap_contact (c : ℕ) (literal : Fin 3) (upper : Bool) {r : Route}
-    (hr : r ∈ (placedClause c).routes) {p : ℝ × ℝ}
-    (hp : p ∈ support r) (ha : p ∈ support (clauseArm c literal upper)) :
-    p = realPoint (-1, (laneHeight (3 * c + literal.val) upper : ℤ)) := by
+/-- The cap's full support lies in its allocated band, to the west of the relay array. -/
+theorem placedClause_band (c : ℕ) {r : Route} (hr : r ∈ (placedClause c).routes)
+    {p : ℝ × ℝ} (hp : p ∈ support r) :
+    (-5 ≤ p.1 ∧ p.1 ≤ -1) ∧ 60 * (c : ℝ) + 8 ≤ p.2 ∧ p.2 ≤ 60 * (c : ℝ) + 51 := by
   simp only [placedClause, Graph.OrthogonalDrawing.translate] at hr
   obtain ⟨r₀, hr₀, rfl⟩ := List.mem_map.mp hr
   let o : Point := (-5, 60 * (c : ℤ))
   change p ∈ support (translate o r₀) at hp
   obtain ⟨q, hq, rfl⟩ := support_translate o r₀ ▸ hp
-  rw [clauseArm_translate] at ha
-  have h : q ∈ Orthogonal.segment (ThreeOr.capPin literal upper)
-      (ThreeOr.capPin literal upper + (1, 0)) := by
-    rw [← support_pair]
-    exact (mem_support_translate_iff _ _ q).mp ha
-  have hq' := ThreeOr.capDrawing_attachment_contact literal upper hr₀ hq h
-  change q + realPoint o = _
-  rw [hq', ← realPoint_add]
-  apply congrArg realPoint
-  have hhead := congrArg List.head? (clauseArm_translate c literal upper)
-  exact Option.some.inj hhead.symm
+  have bounds (z : Point) (hz : z ∈ r₀) :
+      realPoint z ∈ Set.Icc (0 : ℝ) 4 ×ˢ Set.Icc (8 : ℝ) 51 := by
+    have hx := (ThreeOr.capDrawing_planar.2.2 r₀ hr₀ z hz)
+    obtain ⟨hl, hu⟩ := ThreeOr.capDrawing_route_heights r₀ hr₀ z hz
+    simp only [Set.mem_prod, Set.mem_Icc, realPoint]
+    exact ⟨⟨by exact_mod_cast hx.1, by exact_mod_cast hx.2.1⟩,
+      ⟨by exact_mod_cast hl, by exact_mod_cast hu⟩⟩
+  obtain ⟨⟨hleft, hright⟩, ⟨hl, hu⟩⟩ := support_subset_rectangle bounds hq
+  simp only [Prod.fst_add, Prod.snd_add, realPoint, o, Int.cast_mul, Int.cast_ofNat,
+    Int.cast_natCast, Int.cast_neg]
+  exact ⟨⟨by linarith, by linarith⟩, by linarith, by linarith⟩
+
+/-- An arm can meet a clause cap only at the corresponding terminal of its own clause. -/
+theorem clauseArm_cap_contact {a c : ℕ} (literal : Fin 3) (upper : Bool) {r : Route}
+    (hr : r ∈ (placedClause c).routes) {p : ℝ × ℝ}
+    (hp : p ∈ support r) (ha : p ∈ support (clauseArm a literal upper)) :
+    a = c ∧ p = realPoint (-1, (laneHeight (3 * a + literal.val) upper : ℤ)) := by
+  obtain ⟨hy, hleft, _⟩ := clauseArm_support ha
+  obtain ⟨⟨_, hright⟩, hmin, hmax⟩ := placedClause_band c hr hp
+  rw [hy] at hmin hmax
+  have hlo : 60 * c + 8 ≤ laneHeight (3 * a + literal.val) upper := by exact_mod_cast hmin
+  have hhi : laneHeight (3 * a + literal.val) upper ≤ 60 * c + 51 := by exact_mod_cast hmax
+  have hindex : a = c := by
+    have h := literal.isLt
+    cases upper <;> simp [laneHeight] at hlo hhi <;> omega
+  exact ⟨hindex, Prod.ext (by simpa [realPoint] using hright.antisymm hleft) hy⟩
 
 /-- An arm from a clause reaches only the first column, at the port for its own lane. -/
 theorem clauseArm_tile_contact (F : Formula n) (c : Fin F.length) (literal : Fin 3) (upper : Bool)
@@ -828,10 +833,7 @@ theorem clauseArm_tile_contact (F : Formula n) (c : Fin F.length) (literal : Fin
         ((column F k)[i.val].before)[l.val]? = some (c, literal)) ∧
       p = realPoint (0, laneHeight (3 * c.val + literal.val) upper) := by
   obtain ⟨⟨hxl, _⟩, _⟩ := placedTile_support_bounds F k i hr ht
-  rw [clauseArm, support_pair, Orthogonal.segment] at ha
-  simp only [realPoint, Int.cast_neg, Int.cast_one, Int.cast_zero, Int.cast_natCast] at ha
-  obtain ⟨hy, _, hx⟩ := mem_horizontal.mp ha
-  have hx' : p.1 ≤ 0 := hx.trans (by norm_num)
+  obtain ⟨hy, _, hx⟩ := clauseArm_support ha
   have hk : k.val = 0 := by
     by_contra hne
     cast_linarith [Nat.one_le_iff_ne_zero.mpr hne]
@@ -867,27 +869,6 @@ private theorem clauseBridge_support {c : ℕ} {p : ℝ × ℝ} (hp : p ∈ supp
   obtain ⟨hlo, hhi⟩ := clauseBridge_heights c
   simpa [realPoint, mem_vertical, hlo, hhi, show
     60 * (c : ℝ) + 51 ≤ 60 * (c : ℝ) + 68 by linarith] using hp
-
-/-- The cap's full support lies in its allocated band, to the west of the relay array. -/
-theorem placedClause_band (c : ℕ) {r : Route} (hr : r ∈ (placedClause c).routes)
-    {p : ℝ × ℝ} (hp : p ∈ support r) :
-    (-5 ≤ p.1 ∧ p.1 ≤ -1) ∧ 60 * (c : ℝ) + 8 ≤ p.2 ∧ p.2 ≤ 60 * (c : ℝ) + 51 := by
-  simp only [placedClause, Graph.OrthogonalDrawing.translate] at hr
-  obtain ⟨r₀, hr₀, rfl⟩ := List.mem_map.mp hr
-  let o : Point := (-5, 60 * (c : ℤ))
-  change p ∈ support (translate o r₀) at hp
-  obtain ⟨q, hq, rfl⟩ := support_translate o r₀ ▸ hp
-  have bounds (z : Point) (hz : z ∈ r₀) :
-      realPoint z ∈ Set.Icc (0 : ℝ) 4 ×ˢ Set.Icc (8 : ℝ) 51 := by
-    have hx := (ThreeOr.capDrawing_planar.2.2 r₀ hr₀ z hz)
-    obtain ⟨hl, hu⟩ := ThreeOr.capDrawing_route_heights r₀ hr₀ z hz
-    simp only [Set.mem_prod, Set.mem_Icc, realPoint]
-    exact ⟨⟨by exact_mod_cast hx.1, by exact_mod_cast hx.2.1⟩,
-      ⟨by exact_mod_cast hl, by exact_mod_cast hu⟩⟩
-  obtain ⟨⟨hleft, hright⟩, ⟨hl, hu⟩⟩ := support_subset_rectangle bounds hq
-  simp only [Prod.fst_add, Prod.snd_add, realPoint, o, Int.cast_mul, Int.cast_ofNat,
-    Int.cast_natCast, Int.cast_neg]
-  exact ⟨⟨by linarith, by linarith⟩, by linarith, by linarith⟩
 
 /-- A clause connector meets the clause caps only at its two endpoints. -/
 theorem clauseBridge_cap_contact {a c : ℕ} {r : Route} (hr : r ∈ (placedClause c).routes)
@@ -925,9 +906,7 @@ theorem clauseBridge_arm_contact {a c : ℕ} {literal : Fin 3} {upper : Bool}
       (c = a + 1 ∧ literal.val = 0 ∧ upper = false)) ∧
       p = realPoint (-1, laneHeight (3 * c + literal.val) upper) := by
   obtain ⟨hx, hlo, hhi⟩ := clauseBridge_support hp
-  rw [clauseArm, support_pair, Orthogonal.segment] at hq
-  simp only [realPoint, Int.cast_natCast, Int.cast_neg, Int.cast_one, Int.cast_zero] at hq
-  have hy := (mem_horizontal.mp hq).1
+  have hy := (clauseArm_support hq).1
   rw [hy] at hlo hhi
   have ha : 60 * a + 51 ≤ laneHeight (3 * c + literal.val) upper := by exact_mod_cast hlo
   have hb : laneHeight (3 * c + literal.val) upper ≤ 60 * a + 68 := by exact_mod_cast hhi
@@ -1030,9 +1009,7 @@ theorem clauseTurn_clauseArm_contact {last c : ℕ} {literal : Fin 3}
     c = last ∧ literal.val = 2 ∧ upper = true ∧
       p = realPoint ((clauseTurn last).headD (0, 0)) := by
   obtain ⟨shape, _, low, high⟩ := clauseTurn_support hp
-  rw [clauseArm, support_pair, Orthogonal.segment] at hq
-  have hseg : p.2 = (laneHeight (3 * c + literal.val) upper : ℝ) ∧ -1 ≤ p.1 ∧ p.1 ≤ 0 := by
-    simpa [realPoint, mem_horizontal] using hq
+  have hseg := clauseArm_support hq
   rw [hseg.1] at low high
   have hlo : 60 * last + 51 ≤ laneHeight (3 * c + literal.val) upper := by exact_mod_cast low
   have hhi : laneHeight (3 * c + literal.val) upper ≤ 60 * last + 60 := by exact_mod_cast high
@@ -1063,8 +1040,8 @@ theorem clauseTurn_relayArm_contact {last j lane : ℕ}
   obtain ⟨hxlo, _, hy⟩ := relayArm_bounds hq
   have hj : j = 0 := by
     by_contra hne
-    have jpos : (1 : ℝ) ≤ j := by exact_mod_cast (Nat.one_le_iff_ne_zero.mpr hne)
-    cases east <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hxlo <;> linarith
+    cases east <;> simp only [Bool.false_eq_true, ite_false, ite_true] at hxlo <;>
+      cast_linarith [Nat.one_le_iff_ne_zero.mpr hne]
   rw [hy] at low high
   have hlo : 60 * last + 51 ≤ laneHeight lane upper := by exact_mod_cast low
   have hhi : laneHeight lane upper ≤ 60 * last + 60 := by exact_mod_cast high

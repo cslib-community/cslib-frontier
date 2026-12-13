@@ -64,7 +64,8 @@ theorem orderAt_length (F : Formula n) (k : Nat) : (orderAt F k).length = 3 * F.
 
 theorem relay_count (F : Formula n) : (relayNames F).length = columns F * (3 * F.length) := by
   have row (j) : (serpent F j).length = 3 * F.length := by
-    dsimp [serpent];split <;> simp [orderAt_length]
+    unfold serpent
+    split <;> simp [orderAt_length]
   simp [relayNames, List.length_flatMap, row, List.map_const']
 
 /-- Branch labels for the clause, relay, variable and spare stations of the routed graph. -/

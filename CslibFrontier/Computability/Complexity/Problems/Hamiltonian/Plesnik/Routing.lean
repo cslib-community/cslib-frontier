@@ -437,72 +437,42 @@ theorem columnPieces_before (ks : List Nat) (xs : List A) :
   | [], _ | 0 :: _, [] | 0 :: _, [_] | (_ + 1) :: _, [] =>
     simp [columnPieces, ColumnPiece.before, List.flatMap_map]
 
-private theorem offsets {ks : List Nat} {b n : Nat}
-    (hfit : ∀ k ∈ ks, k + 1 < n)
-    (hpair : ks.Pairwise (fun k l => k + 1 < l))
-    (hmin : ∀ k ∈ ks, b ≤ k) :
-    (∀ k ∈ ks.map (· - b), k + 1 < n - b) ∧
-      (ks.map (· - b)).Pairwise (fun k l => k + 1 < l) := by
-  constructor
-  · intro k hk
-    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hk
-    have h₁ := hfit j hj
-    have h₂ := hmin j hj
-    omega
-  · rw [List.pairwise_map, List.pairwise_iff_getElem]
-    intro i j hi hj hij
-    have h := (List.pairwise_iff_getElem.mp hpair) i j hi hj hij
-    have h₁ := hmin _ (List.getElem_mem hi)
-    have h₂ := hmin _ (List.getElem_mem hj)
-    omega
+private theorem pairwise_sub_offsets {ks : List Nat} {b : Nat}
+    (hpair : ks.Pairwise (fun k l => k + 1 < l)) (hmin : ∀ k ∈ ks, b ≤ k) :
+    (ks.map (· - b)).Pairwise (fun k l => k + 1 < l) := by
+  rw [List.pairwise_map, List.pairwise_iff_getElem]
+  intro i j hi hj hij
+  have h := (List.pairwise_iff_getElem.mp hpair) i j hi hj hij
+  have h₁ := hmin _ (List.getElem_mem hi)
+  have h₂ := hmin _ (List.getElem_mem hj)
+  omega
 
-private theorem route_keep_offset (ks : List Nat) (a : A) (xs : List A)
-    (hmin : ∀ k ∈ ks, 1 ≤ k) :
-    route ks (a :: xs) = a :: route (ks.map (· - 1)) xs := by
-  have heq : (ks.map (· - 1)).map (· + 1) = ks := by
-    rw [List.map_map]
-    conv_rhs => rw [← List.map_id ks]
-    apply List.map_congr_left
-    intro k hk
-    have h := hmin k hk
-    change k - 1 + 1 = k
-    omega
-  rw [← route_keep, heq]
+private theorem map_shift_cancel {ks : List Nat} {b : Nat} (hmin : ∀ k ∈ ks, b ≤ k) :
+    (ks.map (· - b)).map (· + b) = ks := by
+  rw [List.map_map]
+  conv_rhs => rw [← List.map_id ks]
+  exact List.map_congr_left fun k hk => Nat.sub_add_cancel (hmin k hk)
 
-/-- For a layer of disjoint in-range swaps, reading the pieces' exits implements the layer. -/
+/-- Reading the exits of a column's pieces performs the listed disjoint swaps.
+A swap past the end of the lane list has no effect. -/
 theorem columnPieces_after (ks : List Nat) (xs : List A)
-    (hf : ∀ k ∈ ks, k + 1 < xs.length)
     (hd : ks.Pairwise (fun k l => k + 1 < l)) :
     (columnPieces ks xs).flatMap ColumnPiece.after = route ks xs := by
   match ks, xs with
   | [], xs => simp [columnPieces, ColumnPiece.after, List.flatMap_map, route]
   | k :: ks, [] =>
-    have := hf k (by simp)
-    simp at this
-  | 0 :: ks, [a] =>
-    have := hf 0 (by simp)
-    simp at this
+    rw [List.perm_nil.mp (route_perm (k :: ks) [])]
+    cases k <;> rfl
+  | 0 :: ks, [a] => exact (List.perm_singleton.mp (route_perm (0 :: ks) [a])).symm
   | 0 :: ks, a :: b :: tail =>
-    have hmin (k : Nat) (hk : k ∈ ks) : 2 ≤ k := (List.pairwise_cons.mp hd).1 k hk
-    obtain ⟨hf', hd'⟩ :=
-      offsets (fun k hk => hf k (List.mem_cons_of_mem _ hk)) (List.pairwise_cons.mp hd).2 hmin
-    have h₁ : ∀ k ∈ ks, 1 ≤ k := fun k hk => Nat.le_trans (by decide) (hmin k hk)
-    have h₂ : ∀ k ∈ ks.map (· - 1), 1 ≤ k := by
-      intro k hk
-      obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hk
-      have := hmin j hj
-      omega
-    have hoffset : ((ks.map (· - 1)).map (· - 1)) = ks.map (· - 2) := by
-      rw [List.map_map]
-      apply List.map_congr_left
-      intro k _
-      change k - 1 - 1 = k - 2
-      omega
+    obtain ⟨hmin, hpair⟩ := List.pairwise_cons.mp hd
+    have hs : ((ks.map (· - 2)).map (· + 1)).map (· + 1) = ks := by
+      simpa only [List.map_map, Function.comp_def, Nat.add_assoc] using map_shift_cancel hmin
     change (columnPieces (0 :: ks) (a :: b :: tail)).flatMap ColumnPiece.after =
       route ks (b :: a :: tail)
-    rw [route_keep_offset _ _ _ h₁, route_keep_offset _ _ _ h₂, hoffset]
+    conv_rhs => rw [← hs, route_keep, route_keep]
     simp only [columnPieces, List.flatMap_cons, ColumnPiece.after, List.cons_append,
-      List.nil_append, columnPieces_after _ tail (by simpa using hf') hd']
+      List.nil_append, columnPieces_after _ tail (pairwise_sub_offsets hpair hmin)]
   | (k + 1) :: ks, a :: tail =>
     have hmin : ∀ j ∈ (k + 1) :: ks, 1 ≤ j := by
       intro j hj
@@ -510,10 +480,10 @@ theorem columnPieces_after (ks : List Nat) (xs : List A)
       · omega
       · have := (List.pairwise_cons.mp hd).1 j hj
         omega
-    obtain ⟨hf', hd'⟩ := offsets hf hd hmin
-    simp only [List.length_cons, List.map_cons, Nat.add_sub_cancel] at hf' hd'
-    rw [route_keep_offset _ _ _ hmin]
+    have hd' := pairwise_sub_offsets hd hmin
+    simp only [List.map_cons, Nat.add_sub_cancel] at hd'
+    conv_rhs => rw [← map_shift_cancel hmin, route_keep]
     simp only [columnPieces, List.flatMap_cons, ColumnPiece.after, List.cons_append,
-      List.nil_append, List.map_cons, Nat.add_sub_cancel, columnPieces_after _ tail hf' hd']
+      List.nil_append, List.map_cons, Nat.add_sub_cancel, columnPieces_after _ tail hd']
 
 end Cslib.Complexity.Plesnik.Layout
