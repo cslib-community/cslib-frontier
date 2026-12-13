@@ -16,8 +16,7 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Concrete security for static-corruption threshold ElGamal
 
-This module
--- upstream: candidate lifts the asymptotic `DDH → INDCPAOn` reduction in
+This module lifts the asymptotic `DDH → INDCPAOn` reduction in
 `CslibFrontier.Crypto.Computational.ThresholdElGamal.Security` to explicit finite-control
 `(tapes, states, steps, ε)` concrete bounds, proves the `< 1` threshold-slack regime, recovers
 the asymptotic `INDCPAOn` / `INDCPA` theorems from finite-control DDH hypotheses, and certifies
@@ -80,13 +79,12 @@ theorem thresholdElGamalConcreteSlack_lt_one {t n : ℕ} (ht : 4 * t < 2 ^ n) :
   rw [heq]
   exact mul_natCast_div_two_pow_lt_one ht
 
-/-- When `4 * t < 2 ^ n` and `2 * ε n < 1 - thresholdElGamalConcreteSlack t n`, the full concrete
-threshold ElGamal advantage bound `thresholdElGamalConcreteError ε t n` is strictly below `1`. -/
+/-- When `2 * ε n < 1 - thresholdElGamalConcreteSlack t n`, the full concrete threshold ElGamal
+advantage bound `thresholdElGamalConcreteError ε t n` is strictly below `1`. -/
 theorem thresholdElGamalConcreteError_lt_one {ε : ℕ → ℝ≥0} {t n : ℕ}
-    (ht : 4 * t < 2 ^ n) (hε : 2 * ε n < 1 - thresholdElGamalConcreteSlack t n) :
-    thresholdElGamalConcreteError ε t n < 1 := by
-  have hsl : thresholdElGamalConcreteSlack t n < 1 := thresholdElGamalConcreteSlack_lt_one ht
-  exact lt_tsub_iff_right.mp hε
+    (hε : 2 * ε n < 1 - thresholdElGamalConcreteSlack t n) :
+    thresholdElGamalConcreteError ε t n < 1 :=
+  lt_tsub_iff_right.mp hε
 
 private theorem slack_four_hop_eq {t n : ℕ} (ht1 : 1 ≤ t) :
     ((t + 1 : ℕ) : ℝ≥0) / 2 ^ n + thresholdElGamalIdealSlack t n +

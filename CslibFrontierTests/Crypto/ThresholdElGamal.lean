@@ -185,7 +185,7 @@ example :
       ThresholdElGamal.thresholdElGamalConcreteError (fun _ => (1 : ℝ≥0) / 8) 2 4 < 1 := by
   refine ⟨ThresholdElGamal.thresholdElGamalIdealSlack_lt_one (by decide),
     ThresholdElGamal.thresholdElGamalConcreteSlack_lt_one (by decide),
-    ThresholdElGamal.thresholdElGamalConcreteError_lt_one (by decide) ?_⟩
+    ThresholdElGamal.thresholdElGamalConcreteError_lt_one ?_⟩
   simp only [ThresholdElGamal.thresholdElGamalConcreteSlack]
   rw [← NNReal.coe_lt_coe]
   push_cast
