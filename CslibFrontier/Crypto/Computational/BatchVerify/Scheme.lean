@@ -261,14 +261,13 @@ variable (F : DecodablePrimeOrderGroupFamily)
 @[expose] def batchSchnorrCheck (d : F.Desc) (entries : List WordSchnorrBatchEntry)
     (cs : List (List Bool)) (ws : List ℕ) : Bool :=
   let items := (entries.zip cs).zip ws
-  let zSum := items.foldl (fun acc item =>
-    (acc + item.2 * ofBits ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).2) %
-      F.order d) 0
-  let rhsSum := items.foldl (fun acc item =>
-    let sigR := ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1
-    if F.isElem (d, item.1.1.pk) && F.isElem (d, sigR) then
-      F.add (d, acc, F.add (d, F.smul (d, item.2, sigR),
-        F.smul (d, (item.2 * ofBits item.1.2) % F.order d, item.1.1.pk)))
+  let zSum := items.foldl (fun acc ((e, _), w) =>
+    (acc + w * ofBits ((Decoder.bits.pair Decoder.bits).decode e.sig).2) % F.order d) 0
+  let rhsSum := items.foldl (fun acc ((e, c), w) =>
+    let sigR := ((Decoder.bits.pair Decoder.bits).decode e.sig).1
+    if F.isElem (d, e.pk) && F.isElem (d, sigR) then
+      F.add (d, acc, F.add (d, F.smul (d, w, sigR),
+        F.smul (d, (w * ofBits c) % F.order d, e.pk)))
     else acc) (F.encode d 0)
   decide (cs.length = entries.length) && decide (ws.length = entries.length) &&
     entries.all (fun e => F.isElem (d, e.pk) &&
@@ -294,35 +293,35 @@ theorem computableInPolyTime_batchSchnorrCheck :
   let encItem := encProd (encProd encWordSchnorrBatchEntry encBits) encNat
   have hzFold : ComputableInPolyTime
       (fun p : F.Desc × List ((WordSchnorrBatchEntry × List Bool) × ℕ) =>
-        p.2.foldl (fun acc item =>
-          (acc + item.2 * ofBits ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).2) %
+        p.2.foldl (fun acc ((e, _), w) =>
+          (acc + w * ofBits ((Decoder.bits.pair Decoder.bits).decode e.sig).2) %
             F.order p.1) 0)
       (encProd F.encDesc (encList encItem)) encNat :=
     ComputableInPolyTime.foldlWith_nat_le (encIn := encProd F.encDesc (encList encItem))
       (encA := encItem) (encP := F.encDesc) (par := Prod.fst) (list := Prod.snd)
       (init := fun _ => 0) (bound := fun p => F.order p.1)
-      (step := fun d acc item =>
-        (acc + item.2 * ofBits ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).2) %
-          F.order d)
+      (step := fun d acc ((e, _), w) =>
+        (acc + w * ofBits ((Decoder.bits.pair Decoder.bits).decode e.sig).2) % F.order d)
       (.fst _ _) (.snd _ _) (.const 0) (by realize_ppt) (by realize_ppt)
       (fun _ => Nat.zero_le _) fun p _ _ _ _ => Nat.le_of_lt (Nat.mod_lt _ (F.prime_order p.1).pos)
   have hrhsFold : ComputableInPolyTime
       (fun p : F.Desc × List ((WordSchnorrBatchEntry × List Bool) × ℕ) =>
-        p.2.foldl (fun acc item =>
-          if F.isElem (p.1, item.1.1.pk) &&
-              F.isElem (p.1, ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1) then
+        p.2.foldl (fun acc ((e, c), w) =>
+          if F.isElem (p.1, e.pk) &&
+              F.isElem (p.1, ((Decoder.bits.pair Decoder.bits).decode e.sig).1) then
             F.add (p.1, acc, F.add (p.1,
-              F.smul (p.1, item.2, ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1),
-              F.smul (p.1, (item.2 * ofBits item.1.2) % F.order p.1, item.1.1.pk)))
+              F.smul (p.1, w, ((Decoder.bits.pair Decoder.bits).decode e.sig).1),
+              F.smul (p.1, (w * ofBits c) % F.order p.1, e.pk)))
           else acc) (F.encode p.1 0))
       (encProd F.encDesc (encList encItem)) encBits := by
     refine computableInPolyTime_groupFold F.toPrimeOrderGroupFamily encItem
-      (fun d item => F.isElem (d, item.1.1.pk) &&
-        F.isElem (d, ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1))
-      (fun d item => F.add (d,
-        F.smul (d, item.2, ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1),
-        F.smul (d, (item.2 * ofBits item.1.2) % F.order d, item.1.1.pk)))
-      (by realize_ppt) (by realize_ppt) fun d item hc => ?_
+      (fun d ((e, _), _) => F.isElem (d, e.pk) &&
+        F.isElem (d, ((Decoder.bits.pair Decoder.bits).decode e.sig).1))
+      (fun d ((e, c), w) => F.add (d,
+        F.smul (d, w, ((Decoder.bits.pair Decoder.bits).decode e.sig).1),
+        F.smul (d, (w * ofBits c) % F.order d, e.pk)))
+      (by realize_ppt) (by realize_ppt) fun d ((e, c), w) hc => ?_
+    dsimp only at hc ⊢
     simp only [Bool.and_eq_true] at hc
     obtain ⟨u, _, hu⟩ := F.exists_decode_eq_some_of_isElem hc.1
     obtain ⟨rP, _, hR⟩ := F.exists_decode_eq_some_of_isElem hc.2
@@ -467,8 +466,8 @@ theorem batchSchnorrCheck_iff_batchVerifySchnorr (d : F.Desc)
     rintro item hmem
     obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hmem
     simpa [items, List.getElem_zip] using hElem ⟨i, hlen ▸ hi⟩
-  have hz : ((items.foldl (fun acc item =>
-      (acc + item.2 * ofBits ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).2) %
+  have hz : ((items.foldl (fun acc ((e, _), w) =>
+      (acc + w * ofBits ((Decoder.bits.pair Decoder.bits).decode e.sig).2) %
         F.order d) 0 : ℕ) : ZMod (F.order d)) =
       ∑ i : Fin entries.length, (ws[i.cast hws.symm] : ZMod (F.order d)) *
         (ofBits ((Decoder.bits.pair Decoder.bits).decode entries[i].sig).2 :
@@ -476,15 +475,14 @@ theorem batchSchnorrCheck_iff_batchVerifySchnorr (d : F.Desc)
     rw [foldl_zSum_mod, Nat.cast_zero, zero_add]
     exact Fintype.sum_equiv (Fin.castOrderIso hlen).toEquiv _ _ fun i => by
       simp [items, List.getElem_zip]
-  let elemFn : ((WordSchnorrBatchEntry × List Bool) × ℕ) → F.Carrier d := fun item =>
-    (item.2 : ZMod (F.order d)) •
-      (F.decode d ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1).getD 0 +
-      ((item.2 * ofBits item.1.2 : ℕ) : ZMod (F.order d)) • (F.decode d item.1.1.pk).getD 0
-  have hrhs : items.foldl (fun acc item =>
-        let sigR := ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1
-        if F.isElem (d, item.1.1.pk) && F.isElem (d, sigR) then
-          F.add (d, acc, F.add (d, F.smul (d, item.2, sigR),
-            F.smul (d, (item.2 * ofBits item.1.2) % F.order d, item.1.1.pk)))
+  let elemFn : ((WordSchnorrBatchEntry × List Bool) × ℕ) → F.Carrier d := fun ((e, c), w) =>
+    (w : ZMod (F.order d)) • (F.decode d ((Decoder.bits.pair Decoder.bits).decode e.sig).1).getD 0 +
+      ((w * ofBits c : ℕ) : ZMod (F.order d)) • (F.decode d e.pk).getD 0
+  have hrhs : items.foldl (fun acc ((e, c), w) =>
+        let sigR := ((Decoder.bits.pair Decoder.bits).decode e.sig).1
+        if F.isElem (d, e.pk) && F.isElem (d, sigR) then
+          F.add (d, acc, F.add (d, F.smul (d, w, sigR),
+            F.smul (d, (w * ofBits c) % F.order d, e.pk)))
         else acc) (F.encode d 0) =
       F.encode d ((∑ i : Fin entries.length, (ws[i.cast hws.symm] : ZMod (F.order d)) • RFn i) +
         ∑ i : Fin entries.length, ((ws[i.cast hws.symm] : ZMod (F.order d)) *

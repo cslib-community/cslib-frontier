@@ -17,11 +17,12 @@ import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 import CslibFrontier.Computability.Probabilistic.BoundedUniform
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -104,23 +105,11 @@ open scoped ENNReal NNReal
 
 /-! ### Shared PMF, logging, and batch-to-single reduction helpers -/
 
-private theorem pmf_bind_le_mul_add {α β : Type*} (μ : PMF α) (f g : α → PMF β) (b : β)
-    (C ε : ℝ≥0∞) (h : ∀ a ∈ μ.support, f a b ≤ C * g a b + ε) :
-    (μ.bind f) b ≤ C * (μ.bind g) b + ε := by
-  simp only [PMF.bind_apply]
-  exact (PMF.tsum_mul_mono_support μ h).trans_eq (PMF.tsum_mul_affine μ (fun a => g a b) C ε)
-
 private theorem succProbability_le_of_pmf_le {g₁ g₂ : Game} {C ε : ℝ≥0}
     (h : g₁ true ≤ (C : ℝ≥0∞) * g₂ true + (ε : ℝ≥0∞)) :
     Game.succProbability g₁ ≤ C * Game.succProbability g₂ + ε := by
-  have hlt₁ : g₁ true ≠ ⊤ := ((PMF.coe_le_one g₁ true).trans_lt ENNReal.one_lt_top).ne
-  have hlt₂ : g₂ true ≠ ⊤ := ((PMF.coe_le_one g₂ true).trans_lt ENNReal.one_lt_top).ne
-  have h' : (Game.succProbability g₁ : ℝ≥0∞) ≤
-      ((C * Game.succProbability g₂ + ε : ℝ≥0) : ℝ≥0∞) := by
-    simp only [Game.succProbability, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_toNNReal hlt₁,
-      ENNReal.coe_toNNReal hlt₂]
-    exact h
-  exact ENNReal.coe_le_coe.mp h'
+  rw [Game.succProbability_le_iff_apply_true_le]
+  simpa only [ENNReal.coe_add, ENNReal.coe_mul, Game.coe_succProbability_ennreal] using h
 
 private theorem half_div_nat_le_eval_sampleUniformInterval {m B i : ℕ}
     (hB : m ≤ B) (hi : i < m) :
@@ -424,10 +413,10 @@ private theorem batchCore_le_wordEufCma {Entry SK Digest : Type}
         (wordEufCmaGame digestEnc scheme
           (fun pk => forger pk >>= queryAndPickEntry default msg sig key)) true + ε := by
   rw [wordEufCmaGame_batchToSingle]
-  refine pmf_bind_le_mul_add _ _ _ _ _ _ fun keys hkeys => ?_
-  refine pmf_bind_le_mul_add _ _ _ _ _ _ fun ⟨entries, pairs, cache⟩ hent => ?_
+  refine PMF.bind_apply_le_mul_bind_apply_add_on_support _ fun keys hkeys => ?_
+  refine PMF.bind_apply_le_mul_bind_apply_add_on_support _ fun ⟨entries, pairs, cache⟩ hent => ?_
   have hlenBound := hbound keys hkeys entries (pairs, cache) hent
-  refine pmf_bind_le_mul_add _ _ _ _ _ _ fun ⟨ds, cache'⟩ hds => ?_
+  refine PMF.bind_apply_le_mul_bind_apply_add_on_support _ fun ⟨ds, cache'⟩ hds => ?_
   obtain ⟨hdsLen, hlookup⟩ := list_mapM_oracle_lookup (entries.map key) hds
   have hdsLen' : ds.length = entries.length := by simpa using hdsLen
   by_cases hextra : extraCond keys.1 entries = true
