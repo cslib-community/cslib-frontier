@@ -456,8 +456,16 @@ private theorem ne_nil_of_mem_support_answer {pq : PermQuery Block} {cache : Cac
     {a : Block} {c' : Cache Block}
     (h : (a, c') ∈ (RandomPermutation.answer pq cache).support) : c' ≠ [] := by
   rintro rfl
-  cases pq <;> simp only [RandomPermutation.answer] at h <;> split at h <;>
-    (try split_ifs at h) <;> simp_all
+  -- a hit leaves the cache as it is (and the empty cache has no hit); a miss records an entry
+  rcases hq : RandomPermutation.cachedAnswer cache pq with _ | b
+  · by_cases hne : (RandomPermutation.freshAnswers cache pq).Nonempty
+    · rw [RandomPermutation.answer_of_cachedAnswer_eq_none hq hne] at h
+      simp at h
+    · rw [RandomPermutation.answer_of_cachedAnswer_eq_none_of_not_nonempty hq hne] at h
+      simp at h
+  · rw [RandomPermutation.answer_of_cachedAnswer_eq_some hq] at h
+    obtain ⟨-, rfl⟩ := Prod.mk.inj (PMF.mem_support_pure_iff _ _ |>.1 h)
+    cases pq <;> simp [RandomPermutation.cachedAnswer, RandomPermutation.invLookup] at hq
 
 /-- A query of the lazy ideal cipher leaves its key's cache nonempty and changes no other. -/
 private theorem mem_support_idealCipher_answer {q : IdealCipher.Query (Block × Block) Block}
