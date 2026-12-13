@@ -51,8 +51,8 @@ cslib-community/cslib-frontier#10482 milestone 5 concerns transfer functions.
 ## References
 
 * [DesoerKuh1969], Ch. 5, §4 (p. 207): the natural frequencies of the lossless parallel LC
-  circuit are `± j ω₀`, and "the zero-input response of a lossless circuit is in sustained
-  oscillation". The general statement and its proof here are not taken from a source.
+  circuit are `± j ω₀`, and its zero-input response is a sustained oscillation. The general
+  statement and its proof here are not taken from a source.
 -/
 
 public section
@@ -113,7 +113,9 @@ private theorem pencil_comp_neg (hc : c.isLC = true) (r j : Fin c.size) :
   · simp only [rowSign, colSign, hr, ↓reduceIte, eEntry, fEntry, map_zero, zero_mul]
     split_ifs with h1 h2 <;> simp only [map_zero, map_neg, map_one] <;> first | omega | ring
   · have hb : (r : ℕ) - c.nodes < c.branches.length := by
-      have := r.is_lt; simp only [Netlist.size] at this; omega
+      have hr_lt := r.is_lt
+      simp only [Netlist.size] at hr_lt
+      omega
     have hmem : c.branch (r - c.nodes) ∈ c.branches := by
       rw [show r.val - c.nodes = (⟨_, hb⟩ : Fin c.branches.length).val from rfl, branch_eq]
       exact List.get_mem _ _
@@ -134,11 +136,8 @@ private theorem pencil_comp_neg (hc : c.isLC = true) (r j : Fin c.size) :
 
 private theorem prod_sign {ι : Type*} (s : Finset ι) (f : ι → ℚ)
     (hf : ∀ i, f i = 1 ∨ f i = -1) : ∏ i ∈ s, f i = 1 ∨ ∏ i ∈ s, f i = -1 := by
-  induction s using Finset.cons_induction with
-  | empty => simp
-  | cons a s ha ih =>
-    rw [Finset.prod_cons]
-    rcases hf a with h | h <;> rcases ih with h' | h' <;> simp [h, h']
+  rw [← sq_eq_one_iff, ← Finset.prod_pow]
+  exact Finset.prod_eq_one fun i _ => sq_eq_one_iff.2 (hf i)
 
 /-- **The characteristic polynomial of a lossless netlist is even or odd**:
 `χ (-s) = χ (s)` or `χ (-s) = -χ (s)`. -/
@@ -155,11 +154,13 @@ theorem charPoly_comp_neg (hc : c.isLC = true) :
   rw [hdet, hmap, Matrix.det_mul, Matrix.det_mul, Matrix.det_diagonal, Matrix.det_diagonal,
     ← map_prod, ← map_prod, ← charPoly]
   have h1 := prod_sign Finset.univ (fun r : Fin c.size => rowSign c r) fun r => by
-    unfold rowSign; split_ifs
-    · right; rfl
+    unfold rowSign
+    split_ifs
+    · exact Or.inr rfl
     · split <;> simp
   have h2 := prod_sign Finset.univ (fun j : Fin c.size => colSign c j) fun j => by
-    unfold colSign; split_ifs <;> simp
+    unfold colSign
+    split_ifs <;> simp
   rcases h1 with h1 | h1 <;> rcases h2 with h2 | h2 <;> simp [h1, h2]
 
 /-- **The degree has the parity of the multiplicity of the mode at `0`.** For a lossless netlist
@@ -168,32 +169,23 @@ with `χ ≠ 0`, the multiplicity of the root `0` of `χ` has the parity of its 
 theorem rootMultiplicity_zero_mod_two (hc : c.isLC = true) (h0 : c.charPoly ≠ 0) :
     c.charPoly.rootMultiplicity 0 % 2 = c.charPoly.natDegree % 2 := by
   rw [rootMultiplicity_eq_natTrailingDegree']
-  have key : ∀ n, c.charPoly.coeff n ≠ 0 →
-      (c.charPoly.comp (-X) = c.charPoly ↔ Even n) := by
-    intro n hn
-    have hcoef : (c.charPoly.comp (-X)).coeff n = (-1) ^ n * c.charPoly.coeff n := by
-      rw [show (-X : ℚ[X]) = C (-1) * X by simp, comp_C_mul_X_coeff, mul_comm]
-    rcases charPoly_comp_neg hc with h | h <;> rw [h] at hcoef
-    · simp only [h, true_iff]
-      by_contra hodd
-      rw [Nat.not_even_iff_odd] at hodd
-      rw [hodd.neg_one_pow] at hcoef
-      exact hn (by linarith)
-    · constructor
-      · intro h'
-        rw [h'] at h
-        have h2 : (2 : ℚ[X]) * c.charPoly = 0 := by linear_combination h
-        exact absurd ((mul_eq_zero.1 h2).resolve_left two_ne_zero) h0
-      · intro he
-        rw [coeff_neg, he.neg_one_pow] at hcoef
-        exact absurd (by linarith : c.charPoly.coeff n = 0) hn
-  have hlead := key _ (mt leadingCoeff_eq_zero.1 h0)
-  have htrail := key _ (mt trailingCoeff_eq_zero.1 h0)
-  rw [hlead] at htrail
-  rcases Nat.even_or_odd c.charPoly.natDegree with he | ho
-  · rw [Nat.even_iff.1 he, Nat.even_iff.1 (htrail.1 he)]
-  · have : ¬ Even c.charPoly.natTrailingDegree := fun h' => Nat.not_even_iff_odd.2 ho (htrail.2 h')
-    rw [Nat.odd_iff.1 ho, Nat.odd_iff.1 (Nat.not_even_iff_odd.1 this)]
+  have hcoef (n : ℕ) : (c.charPoly.comp (-X)).coeff n = (-1) ^ n * c.charPoly.coeff n := by
+    rw [show (-X : ℚ[X]) = C (-1) * X by simp, comp_C_mul_X_coeff, mul_comm]
+  have hsign (s : ℚ) (hs : ∀ n, (c.charPoly.comp (-X)).coeff n = s * c.charPoly.coeff n)
+      {n : ℕ} (hn : c.charPoly.coeff n ≠ 0) : (-1 : ℚ) ^ n = s :=
+    mul_right_cancel₀ hn ((hcoef n).symm.trans (hs n))
+  have htrail := mt trailingCoeff_eq_zero.1 h0
+  have hlead := mt leadingCoeff_eq_zero.1 h0
+  have heq : (-1 : ℚ) ^ c.charPoly.natTrailingDegree = (-1 : ℚ) ^ c.charPoly.natDegree := by
+    rcases charPoly_comp_neg hc with h | h
+    · exact (hsign 1 (by simp [h]) htrail).trans (hsign 1 (by simp [h]) hlead).symm
+    · exact (hsign (-1) (by simp [h]) htrail).trans (hsign (-1) (by simp [h]) hlead).symm
+  rcases Nat.even_or_odd c.charPoly.natTrailingDegree with ht | ht <;>
+    rcases Nat.even_or_odd c.charPoly.natDegree with hd | hd
+  · rw [Nat.even_iff.1 ht, Nat.even_iff.1 hd]
+  · norm_num [ht.neg_one_pow, hd.neg_one_pow] at heq
+  · norm_num [ht.neg_one_pow, hd.neg_one_pow] at heq
+  · rw [Nat.odd_iff.1 ht, Nat.odd_iff.1 hd]
 
 /-! ### Natural frequencies on the imaginary axis -/
 
@@ -207,8 +199,8 @@ private theorem pencilAt_apply (s : ℂ) (r j : Fin c.size) :
     AlgHom.coe_toRingHom, map_sub, map_mul, aeval_C, aeval_X, eq_ratCast]
   ring
 
-private theorem det_pencilAt (s : ℂ) : (pencilAt c s).det = aeval s c.charPoly := by
-  rw [charPoly, pencilAt, ← RingHom.map_det]; rfl
+private theorem det_pencilAt (s : ℂ) : (pencilAt c s).det = aeval s c.charPoly :=
+  ((aeval s : ℚ[X] →ₐ[ℚ] ℂ).toRingHom.map_det c.pencil).symm
 
 /-- The KCL rows of `(s E - F) z`. -/
 private theorem pencilAt_mulVec_castAdd (s : ℂ) (φ : Fin c.nodes → ℂ)
@@ -245,43 +237,33 @@ private theorem pencilAt_mulVec_natAdd (s : ℂ) (φ : Fin c.nodes → ℂ)
 private theorem re_mul_conj_of_row (hc : c.isLC = true) {s : ℂ} {φ : Fin c.nodes → ℂ}
     {i : Fin c.branches.length → ℂ} (b : Fin c.branches.length)
     (hrow : (pencilAt c s *ᵥ Fin.append φ i) (Fin.natAdd _ b) = 0) :
-    (c.branchVoltage φ b * conj (i b)).re =
-      s.re * (((c.branches.get b).elem.inductance : ℝ) * ‖i b‖ ^ 2 +
-        ((c.branches.get b).elem.capacitance : ℝ) * ‖c.branchVoltage φ b‖ ^ 2) ∧
-    0 ≤ ((c.branches.get b).elem.inductance : ℝ) * ‖i b‖ ^ 2 +
-        ((c.branches.get b).elem.capacitance : ℝ) * ‖c.branchVoltage φ b‖ ^ 2 ∧
-    (((c.branches.get b).elem.inductance : ℝ) * ‖i b‖ ^ 2 +
-        ((c.branches.get b).elem.capacitance : ℝ) * ‖c.branchVoltage φ b‖ ^ 2 = 0 →
-      i b = 0 ∧ c.branchVoltage φ b = 0) := by
+    let w := ((c.branches.get b).elem.inductance : ℝ) * ‖i b‖ ^ 2 +
+      ((c.branches.get b).elem.capacitance : ℝ) * ‖c.branchVoltage φ b‖ ^ 2
+    (c.branchVoltage φ b * conj (i b)).re = s.re * w ∧
+      0 ≤ w ∧ (w = 0 → i b = 0 ∧ c.branchVoltage φ b = 0) := by
   rw [pencilAt_mulVec_natAdd] at hrow
   have hl := List.all_eq_true.1 hc _ (List.get_mem c.branches b)
-  generalize (c.branches.get b).elem = e at hrow hl ⊢
-  cases e <;> simp only [Element.isLC, Bool.false_eq_true, decide_eq_true_eq] at hl <;>
-    simp only [Element.stamp, Element.inductance, Element.capacitance, Rat.cast_zero,
-      zero_mul, add_zero, zero_add, Rat.cast_one, one_mul] at hrow ⊢
+  cases he : (c.branches.get b).elem <;>
+    simp only [he, Element.isLC, Bool.false_eq_true, decide_eq_true_eq] at hl <;>
+    simp only [he, Element.stamp, Element.inductance, Element.capacitance, Rat.cast_zero,
+      Rat.cast_one, zero_mul, one_mul, add_zero, zero_add] at hrow ⊢
   · rename_i C
     have hi : i b = s * (C : ℂ) * c.branchVoltage φ b := by linear_combination -hrow
-    refine ⟨?_, by positivity, fun hb => ?_⟩
-    · rw [hi]
-      simp only [map_mul, map_ratCast, mul_re, mul_im, conj_re, conj_im, ratCast_re, ratCast_im,
-        Complex.sq_norm, normSq_apply]
+    refine ⟨?_, by positivity, fun hb => by simp_all [hl.ne']⟩
+    have hc_eq : c.branchVoltage φ b * conj (i b) =
+        conj s * C * (‖c.branchVoltage φ b‖ ^ 2 : ℝ) := by
+      rw [hi]
+      simp only [map_mul, map_ratCast, ofReal_pow, ← Complex.mul_conj']
       ring
-    · have hv : c.branchVoltage φ b = 0 := by
-        have : ‖c.branchVoltage φ b‖ ^ 2 = 0 :=
-          (mul_eq_zero.1 hb).resolve_left (by exact_mod_cast hl.ne')
-        simpa using this
-      exact ⟨by rw [hi, hv, mul_zero], hv⟩
+    simp [hc_eq, -ofReal_pow, mul_assoc]
   · rename_i L
     have hv : c.branchVoltage φ b = s * (L : ℂ) * i b := by linear_combination -hrow
-    refine ⟨?_, by positivity, fun hb => ?_⟩
-    · rw [hv]
-      simp only [mul_re, mul_im, ratCast_re, ratCast_im, conj_re, conj_im, Complex.sq_norm,
-        normSq_apply]
+    refine ⟨?_, by positivity, fun hb => by simp_all [hl.ne']⟩
+    have hl_eq : c.branchVoltage φ b * conj (i b) = s * L * (‖i b‖ ^ 2 : ℝ) := by
+      rw [hv]
+      simp only [ofReal_pow, ← Complex.mul_conj']
       ring
-    · have hi : i b = 0 := by
-        have : ‖i b‖ ^ 2 = 0 := (mul_eq_zero.1 hb).resolve_left (by exact_mod_cast hl.ne')
-        simpa using this
-      exact ⟨hi, by rw [hv, hi, mul_zero]⟩
+    simp [hl_eq, -ofReal_pow, mul_assoc]
 
 /-- Off the imaginary axis, a kernel vector of `s E - F` of a lossless netlist has all branch
 voltages and currents `0`: by Tellegen's theorem with the conjugate currents,
@@ -290,44 +272,32 @@ private theorem branch_eq_zero_of_kernel (hc : c.isLC = true) {s : ℂ} (hre : s
     {φ : Fin c.nodes → ℂ} {i : Fin c.branches.length → ℂ}
     (hM : pencilAt c s *ᵥ Fin.append φ i = 0) (b : Fin c.branches.length) :
     i b = 0 ∧ c.branchVoltage φ b = 0 := by
-  have hrow := fun b : Fin c.branches.length => congrFun hM (Fin.natAdd _ b)
   have hT := c.sum_branchVoltage_mul_eq_zero φ (fun b => conj (i b)) fun k => by
     have := congrArg conj ((pencilAt_mulVec_castAdd s φ i k).symm.trans (congrFun hM _))
     simpa only [map_sum, map_mul, map_ratCast, map_zero, Pi.zero_apply] using this
-  have hsum := congrArg Complex.re hT
-  rw [Complex.re_sum, Complex.zero_re] at hsum
-  have H := fun b => re_mul_conj_of_row hc b (hrow b)
+  have hsum := (Complex.re_sum _ _).symm.trans ((congrArg Complex.re hT).trans Complex.zero_re)
+  have H := fun b => re_mul_conj_of_row hc b (congrFun hM (Fin.natAdd _ b))
   simp only [fun b => (H b).1, ← Finset.mul_sum] at hsum
-  have hnn : ∀ b ∈ Finset.univ, 0 ≤ ((c.branches.get b).elem.inductance : ℝ) * ‖i b‖ ^ 2 +
-      ((c.branches.get b).elem.capacitance : ℝ) * ‖c.branchVoltage φ b‖ ^ 2 := fun b _ => by
-    obtain ⟨-, h, -⟩ := H b
-    exact h
   obtain ⟨-, -, hzero⟩ := H b
-  exact hzero ((Finset.sum_eq_zero_iff_of_nonneg hnn).1
+  refine hzero ((Finset.sum_eq_zero_iff_of_nonneg fun b' _ => ?_).1
     ((mul_eq_zero.1 hsum).resolve_left hre) b (Finset.mem_univ _))
+  obtain ⟨-, hnn, -⟩ := H b'
+  exact hnn
 
 /-- A nonzero vector whose branch voltages and currents vanish is a kernel vector of `s E - F` at
 every `s`, so the characteristic polynomial of a lossless netlist is then `0`. -/
 private theorem charPoly_eq_zero_of_branch_eq_zero (hc : c.isLC = true) {φ : Fin c.nodes → ℂ}
     {i : Fin c.branches.length → ℂ} (hz : Fin.append φ i ≠ 0)
     (hzero : ∀ b, i b = 0 ∧ c.branchVoltage φ b = 0) : c.charPoly = 0 := by
-  have hall : ∀ t : ℂ, aeval t c.charPoly = 0 := by
-    intro t
-    rw [← det_pencilAt]
-    refine Matrix.exists_mulVec_eq_zero_iff.1 ⟨_, hz, funext fun r => ?_⟩
-    refine Fin.addCases (fun k => ?_) (fun b => ?_) r
-    · rw [pencilAt_mulVec_castAdd]
-      simp [fun b => (hzero b).1]
-    · rw [pencilAt_mulVec_natAdd, (hzero b).1, (hzero b).2]
-      have hl := List.all_eq_true.1 hc _ (List.get_mem c.branches b)
-      generalize (c.branches.get b).elem = e at hl
-      cases e <;> simp only [Element.isLC, Bool.false_eq_true] at hl <;>
-        simp [Element.stamp]
-  have hmap : c.charPoly.map (algebraMap ℚ ℂ) = 0 :=
-    eq_zero_of_infinite_isRoot _ (by
-      refine Set.infinite_univ.mono fun t _ => ?_
-      simp only [Set.mem_ofPred_eq, IsRoot, eval_map_algebraMap, hall])
-  exact (Polynomial.map_eq_zero_iff (algebraMap ℚ ℂ).injective).1 hmap
+  refine Polynomial.funext fun q => (algebraMap ℚ ℂ).injective ?_
+  rw [eval_zero, map_zero, ← aeval_algebraMap_apply_eq_algebraMap_eval, ← det_pencilAt]
+  refine Matrix.exists_mulVec_eq_zero_iff.1
+    ⟨_, hz, funext (Fin.addCases (fun k => ?_) fun b => ?_)⟩
+  · rw [pencilAt_mulVec_castAdd]
+    simp [fun b => (hzero b).1]
+  · rw [pencilAt_mulVec_natAdd, (hzero b).1, (hzero b).2]
+    have hl := List.all_eq_true.1 hc _ (List.get_mem c.branches b)
+    cases he : (c.branches.get b).elem <;> simp_all [Element.isLC, Element.stamp]
 
 /-- **The natural frequencies of a lossless network lie on the imaginary axis.** If the
 characteristic polynomial of a lossless netlist is not identically zero, each of its roots `s`
@@ -342,47 +312,79 @@ theorem re_eq_zero_of_aeval_charPoly (hc : c.isLC = true) (h0 : c.charPoly ≠ 0
 
 /-! ### Witnesses -/
 
-/-- `χ (t)` as the determinant of the rational matrix `t E - F`. -/
-private theorem eval_charPoly (c : Netlist) (t : ℚ) :
-    c.charPoly.eval t =
-      (Matrix.of fun r j : Fin c.size => t * c.eEntry r j - c.fEntry r j).det := by
-  rw [charPoly, ← coe_evalRingHom, RingHom.map_det]
-  refine congrArg Matrix.det (Matrix.ext fun r j => ?_)
-  simp only [RingHom.mapMatrix_apply, Matrix.map_apply, pencil, coe_evalRingHom,
-    eval_sub, eval_mul, eval_C, eval_X, Matrix.of_apply]
+/-- For a netlist of size `3`, `charPoly` is the `3 × 3` determinant of its pencil. -/
+private theorem charPoly_of_size_three (c : Netlist) (h : c.size = 3) :
+    c.charPoly = (Matrix.of fun r j : Fin 3 => c.pencil (r.cast h.symm) (j.cast h.symm)).det := by
+  rw [charPoly, ← Matrix.det_reindex_self (finCongr h) c.pencil]
+  rfl
+
+/-- Characteristic polynomial of two non-controlled branches in parallel between node `1` and
+ground. -/
+private theorem charPoly_two_branch {e₁ e₂ : Element} (h₁ : e₁.stamp.fC = 0)
+    (h₂ : e₂.stamp.fC = 0) :
+    (⟨1, 0, [⟨1, 0, e₁⟩, ⟨1, 0, e₂⟩]⟩ : Netlist).charPoly =
+      -((C e₁.stamp.eV * X - C e₁.stamp.fV) * (C e₂.stamp.eI * X - C e₂.stamp.fI) +
+        (C e₂.stamp.eV * X - C e₂.stamp.fV) * (C e₁.stamp.eI * X - C e₁.stamp.fI)) := by
+  rw [charPoly_of_size_three _ rfl, Matrix.det_fin_three]
+  simp only [Matrix.of_apply, Fin.isValue, Fin.val_cast, Fin.val_zero, Fin.val_one, Fin.val_two,
+    pencil, eEntry, fEntry, branch, List.getD_cons_zero, List.getD_cons_succ, Branch.incidence,
+    vrow, crow]
+  norm_num [h₁, h₂]
   ring
 
-/-- A `1 H` inductor and a `1 F` capacitor in parallel (a tank): `χ (1) = -2` (checked below), and
-`χ (0) = -1`, so `χ ≠ 0` and every natural frequency lies on the imaginary axis. -/
-private example {s : ℂ}
-    (hs : aeval s (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .capacitor 1⟩]⟩ : Netlist).charPoly = 0) :
-    s.re = 0 := by
-  have h :
-      (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .capacitor 1⟩]⟩ : Netlist).charPoly.eval 0 = -1 := by
-    rw [eval_charPoly]
-    erw [Matrix.det_fin_three]
-    decide +kernel
-  exact re_eq_zero_of_aeval_charPoly (by decide) (fun h0 => by rw [h0] at h; simp at h) hs
-
-/-- The tank's `χ (1) = -2`, the value quoted above. -/
+/-- A `1 H` inductor and a `1 F` capacitor in parallel (a tank): `χ (s) = -(1 + s²)` (so
+`χ (0) = -1`, `χ (1) = -2`, and `±i` are nonzero roots), and every root has zero real part. -/
 private example :
-    (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .capacitor 1⟩]⟩ : Netlist).charPoly.eval 1 = -2 := by
-  rw [eval_charPoly]
-  erw [Matrix.det_fin_three]
-  decide +kernel
+    let tank : Netlist := ⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .capacitor 1⟩]⟩
+    tank.charPoly = -(1 + X ^ 2) ∧ aeval Complex.I tank.charPoly = 0 ∧
+      ∀ s : ℂ, aeval s tank.charPoly = 0 → s.re = 0 := by
+  have hχ : (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .capacitor 1⟩]⟩ : Netlist).charPoly =
+      -(1 + X ^ 2) := by
+    rw [charPoly_two_branch rfl rfl]
+    simp only [Element.stamp, map_zero, map_one]
+    ring
+  have hne : (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .capacitor 1⟩]⟩ : Netlist).charPoly ≠ 0 := by
+    intro h0
+    have hev := congrArg (eval 0) (h0.symm.trans hχ)
+    norm_num at hev
+  exact ⟨hχ, by simp [hχ], fun s hs => re_eq_zero_of_aeval_charPoly (by decide) hne hs⟩
 
-/-- Two `1 H` inductors in parallel (an inductor-only loop): `χ (0) = 0` and `χ (1) = 2`
-(`χ = 2 s`, odd), a natural frequency at `0` with `χ ≠ 0`. "An LC network has even order" is
-false. -/
+/-- Two `1 H` inductors in parallel (an inductor-only loop): `χ (s) = 2 s`, of odd degree `1`
+with a simple root at `0`, exercising `rootMultiplicity_zero_mod_two` and refuting "an LC network
+has even order". -/
 private example :
-    (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .inductor 1⟩]⟩ : Netlist).charPoly.eval 0 = 0 ∧
-      (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .inductor 1⟩]⟩ : Netlist).charPoly.eval 1 = 2 := by
-  rw [eval_charPoly, eval_charPoly]
-  constructor
-  · erw [Matrix.det_fin_three]
-    decide +kernel
-  · erw [Matrix.det_fin_three]
-    decide +kernel
+    let loop : Netlist := ⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .inductor 1⟩]⟩
+    loop.charPoly = 2 * X ∧ loop.charPoly.natDegree = 1 ∧
+      loop.charPoly.rootMultiplicity 0 % 2 = loop.charPoly.natDegree % 2 := by
+  have hχ : (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .inductor 1⟩]⟩ : Netlist).charPoly = 2 * X := by
+    rw [charPoly_two_branch rfl rfl]
+    simp only [Element.stamp, map_zero, map_one]
+    ring
+  have hdeg :
+      (⟨1, 0, [⟨1, 0, .inductor 1⟩, ⟨1, 0, .inductor 1⟩]⟩ : Netlist).charPoly.natDegree = 1 := by
+    rw [hχ]
+    compute_degree!
+  exact ⟨hχ, hdeg, rootMultiplicity_zero_mod_two (by decide) fun h0 => by simp [h0] at hdeg⟩
+
+/-- Hypothesis sharpness: an ungrounded node in a lossless netlist gives `χ = 0` (so `s = 1` is a
+root off the imaginary axis), and a parallel `1 Ω`–`1 F` network has `χ (s) = -(1 + s)` (neither
+even nor odd, with root `s = -1` off the imaginary axis). -/
+private example :
+    let flt : Netlist := ⟨2, 0, [⟨1, 0, .inductor 1⟩]⟩
+    let rc : Netlist := ⟨1, 0, [⟨1, 0, .resistor 1⟩, ⟨1, 0, .capacitor 1⟩]⟩
+    (flt.isLC = true ∧ flt.charPoly = 0 ∧ aeval (1 : ℂ) flt.charPoly = 0) ∧
+      (rc.charPoly = -(1 + X) ∧ aeval (-1 : ℂ) rc.charPoly = 0) := by
+  have hflt : (⟨2, 0, [⟨1, 0, .inductor 1⟩]⟩ : Netlist).charPoly = 0 := by
+    rw [charPoly_of_size_three _ rfl, Matrix.det_fin_three]
+    simp only [Matrix.of_apply, Fin.isValue, Fin.val_cast, Fin.val_zero, Fin.val_one, Fin.val_two,
+      pencil, eEntry, fEntry, branch, Branch.incidence, Element.stamp, vrow, crow]
+    norm_num
+  have hrc : (⟨1, 0, [⟨1, 0, .resistor 1⟩, ⟨1, 0, .capacitor 1⟩]⟩ : Netlist).charPoly =
+      -(1 + X) := by
+    rw [charPoly_two_branch rfl rfl]
+    simp only [Element.stamp, map_zero, map_one, map_neg]
+    ring
+  exact ⟨⟨by decide, hflt, by simp [hflt]⟩, hrc, by simp [hrc]⟩
 
 end Netlist
 
