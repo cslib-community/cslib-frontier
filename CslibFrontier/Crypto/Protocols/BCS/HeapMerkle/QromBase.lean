@@ -28,10 +28,10 @@ to arbitrary leaf counts (no power-of-two requirement):
    applies `Cslib.Crypto.QROM.qrom_merkle_binding_bound` for sub-normalized initial states
    (`‖A.init‖ ≤ 1`).
 2. **Compressed-database bad event (`heapBcsBadDB`)**: defines the unordered bad event for
-   per-round unpadded heap extraction, proves two-channel stability via `bcsForbiddenDigests` and
-   `bcsBadColl_update_iff_of_avoid`, derives the global bound `norm_projTwoDB_heapBcsBadDB_le`
-   (scaled by `‖A.init‖`), and establishes full-transcript `doomed` persistence off `heapBcsBadDB`
-   via `doomed_of_validFSChain`.
+   per-round unpadded heap extraction, derives the global two-channel stability bound
+   `norm_projTwoDB_heapBcsBadDB_le` (scaled by `‖A.init‖`) via `norm_projTwoDB_bcsBadDBWith_le`, and
+   establishes full-transcript `doomed` persistence off `heapBcsBadDB` via
+   `doomed_of_validFSChain`.
 
 An inline private example checks non-vacuity (`0 < LHS ≤ RHS < 1`) of
 `qrom_heapMerkle_binding_bound` at odd `n = 3` (mixed leaf depths `1` and `2`), `lam = 12`, and
@@ -175,26 +175,6 @@ private theorem heapBcsExtractTable_update_eq_of_avoid (decSym : List Bool → S
       toBits D_MT q₀ y₀ rt hrt hch) ⟨heapPos n idx.val, heapPos_lt_two_pow n idx.val⟩
   · simp only [hlt, ↓reduceIte]
 
-private theorem heapBcsExtractTranscript_update_eq_of_avoid (sizes : Fin r → ℕ)
-    (decSym : List Bool → Sym) (defaultSym : Sym) (toBits : ι_MT → List Bool)
-    (D_MT : OracleDB ι_MT (BitString σ)) (q₀ : ι_MT) (y₀ : BitString σ)
-    (rts : List (List Bool)) (chals : List Chal)
-    (hrts : ∀ rt ∈ rts, List.ofFn y₀ ≠ rt)
-    (hch : ∀ p ∈ dbToTrace toBits (Function.update D_MT q₀ none),
-      List.ofFn y₀ ≠ undelimit p.1 ∧ List.ofFn y₀ ≠ dropDelimited p.1) :
-    heapBcsExtractTranscript sizes decSym defaultSym d
-        (dbToTrace toBits (Function.update D_MT q₀ (some y₀))) rts chals =
-      heapBcsExtractTranscript sizes decSym defaultSym d
-        (dbToTrace toBits (Function.update D_MT q₀ none)) rts chals := by
-  refine List.ext_getElem (by simp only [heapBcsExtractTranscript, List.length_mapIdx])
-    fun i hi _ => ?_
-  simp only [heapBcsExtractTranscript, List.getElem_mapIdx, List.getElem_zip]
-  have hmem : rts[i]'(by
-      simp only [heapBcsExtractTranscript, List.length_mapIdx, List.length_zip] at hi; omega) ∈
-      rts := List.getElem_mem _
-  rw [heapBcsExtractTable_update_eq_of_avoid decSym defaultSym toBits D_MT q₀ y₀ d _ _
-    (hrts _ hmem) hch]
-
 /-- Single Fiat–Shamir slot round-by-round escape predicate for per-round unpadded heap sizes
 `sizes`. -/
 @[expose] def heapBcsBadFSAt (sizes : Fin r → ℕ) (decSym : List Bool → Sym)
@@ -228,130 +208,6 @@ heap sizes `sizes`. -/
     (Ds : OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) : Prop :=
   bcsBadColl toBits Ds.1 ∨ heapBcsBadFS sizes decSym defaultSym toBits fsDecode doomed goodStep Ds
 
-omit [DecidableEq ι_FS] in
-private theorem heapBcsBadDB_stable_MT (sizes : Fin r → ℕ) (decSym : List Bool → Sym)
-    (defaultSym : Sym) (toBits : ι_MT → List Bool) (fsDecode : ι_FS → BCSFSQuery Stmt Chal)
-    (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
-    (goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop)
-    (t_MT t_FS : ℕ) (q₀ : ι_MT) (D_MT : OracleDB ι_MT (BitString σ)) (D_FS : OracleDB ι_FS Chal)
-    (h1 : (dbSupport D_MT).card ≤ t_MT) (h2 : (dbSupport D_FS).card ≤ t_FS) :
-    ∃ F : Finset (BitString σ), (F.card : ℝ) ≤ 3 * (t_MT : ℝ) + (r : ℝ) * (t_FS : ℝ) ∧
-      ((∀ d₀, (∀ y ∈ F, d₀ ≠ some y) → ¬ heapBcsBadDB sizes decSym defaultSym toBits fsDecode
-          doomed goodStep (Function.update D_MT q₀ d₀, D_FS)) ∨
-       (∀ d₀, (∀ y ∈ F, d₀ ≠ some y) → heapBcsBadDB sizes decSym defaultSym toBits fsDecode
-          doomed goodStep (Function.update D_MT q₀ d₀, D_FS))) := by
-  let D₀ := Function.update D_MT q₀ none
-  let forb := bcsForbiddenDigests r (dbToTrace toBits D₀, dbToFsTrace fsDecode D_FS)
-  let F : Finset (BitString σ) := (forb.map (BitString.ofList σ)).toFinset
-  have hsub : dbSupport D₀ ⊆ dbSupport D_MT := fun q hq => by
-    rw [dbSupport, mem_filter] at hq ⊢
-    by_cases hqq : q = q₀
-    · subst hqq
-      simp only [D₀, Function.update_self, ne_eq, not_true_eq_false, and_false] at hq
-    · simp only [D₀, Function.update_of_ne hqq] at hq
-      exact ⟨mem_univ _, hq.2⟩
-  have hFcard : (F.card : ℝ) ≤ 3 * (t_MT : ℝ) + (r : ℝ) * (t_FS : ℝ) := by
-    have hn : F.card ≤ 3 * t_MT + r * t_FS :=
-      (List.toFinset_card_le _).trans ((List.length_map _).le.trans
-        ((length_bcsForbiddenDigests_le r _).trans (by
-          rw [length_dbToTrace, length_dbToFsTrace]
-          exact Nat.add_le_add (Nat.mul_le_mul_left 3 ((card_le_card hsub).trans h1))
-            (Nat.mul_le_mul_left r h2))))
-    exact_mod_cast hn
-  have hiff : ∀ d₀, (∀ y ∈ F, d₀ ≠ some y) →
-      (heapBcsBadDB sizes decSym defaultSym toBits fsDecode doomed goodStep
-          (Function.update D_MT q₀ d₀, D_FS) ↔
-        heapBcsBadDB sizes decSym defaultSym toBits fsDecode doomed goodStep (D₀, D_FS)) := by
-    rintro (_ | y₀) hav
-    · exact Iff.rfl
-    · have hnot : List.ofFn y₀ ∉ forb := fun hm => hav y₀ (List.mem_toFinset.mpr
-        (List.mem_map.mpr ⟨_, hm, BitString.ofList_ofFn y₀⟩)) rfl
-      obtain ⟨hcoll, hch, hfs⟩ := mem_bcsForbiddenDigests_not_elim hnot
-      refine or_congr (bcsBadColl_update_iff_of_avoid toBits D_MT q₀ y₀ hcoll)
-        (exists_congr fun z => exists_congr fun c => and_congr_right fun hDz => ?_)
-      unfold heapBcsBadFSAt
-      rcases hdec : fsDecode z with ⟨x, rts, prev⟩
-      dsimp only
-      refine exists_congr fun hl1 => exists_congr fun hl2 => and_congr_right fun _ => ?_
-      have hrts : ∀ rt ∈ rts, List.ofFn y₀ ≠ rt := fun rt hrt heq =>
-        hfs (List.mem_flatMap.mpr ⟨((x, rts, prev), c),
-          (mem_dbToFsTrace_iff _ _ _).mpr ⟨z, c, hDz, by rw [hdec]⟩, by
-            dsimp only
-            rwa [List.take_of_length_le hl2, heq]⟩)
-      rw [heapBcsExtractTranscript_update_eq_of_avoid sizes decSym defaultSym toBits D_MT q₀ y₀
-          rts.dropLast prev (fun u hu => hrts u (List.dropLast_subset _ hu)) hch,
-        heapBcsExtractTable_update_eq_of_avoid decSym defaultSym toBits D_MT q₀ y₀ d _ _
-          (hrts _ (List.getLast_mem _)) hch]
-  refine ⟨F, hFcard, ?_⟩
-  by_cases hb : heapBcsBadDB sizes decSym defaultSym toBits fsDecode doomed goodStep (D₀, D_FS)
-  · exact Or.inr fun d₀ hav => (hiff d₀ hav).mpr hb
-  · exact Or.inl fun d₀ hav h => hb ((hiff d₀ hav).mp h)
-
-open Classical in
-omit [DecidableEq ι_MT] [Fintype ι_FS] in
-private theorem heapBcsBadDB_stable_FS [Fintype Chal] (sizes : Fin r → ℕ)
-    (decSym : List Bool → Sym) (defaultSym : Sym) (toBits : ι_MT → List Bool)
-    (fsDecode : ι_FS → BCSFSQuery Stmt Chal)
-    (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
-    (goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop)
-    {ε : ℝ} (hε0 : 0 ≤ ε)
-    (hε : ∀ x pref π, doomed x pref →
-      ((univ.filter fun c : Chal => ¬ goodStep x pref π c).card : ℝ) ≤
-        ε * (Fintype.card Chal : ℝ))
-    (z₀ : ι_FS) (D_MT : OracleDB ι_MT (BitString σ)) (D_FS : OracleDB ι_FS Chal) :
-    ∃ F : Finset Chal, (F.card : ℝ) ≤ ε * (Fintype.card Chal : ℝ) ∧
-      ((∀ d₀, (∀ c ∈ F, d₀ ≠ some c) → ¬ heapBcsBadDB sizes decSym defaultSym toBits fsDecode
-          doomed goodStep (D_MT, Function.update D_FS z₀ d₀)) ∨
-       (∀ d₀, (∀ c ∈ F, d₀ ≠ some c) → heapBcsBadDB sizes decSym defaultSym toBits fsDecode
-          doomed goodStep (D_MT, Function.update D_FS z₀ d₀))) := by
-  let D₀ := Function.update D_FS z₀ none
-  have hzero_le : ((∅ : Finset Chal).card : ℝ) ≤ ε * (Fintype.card Chal : ℝ) := by
-    simp only [card_empty, Nat.cast_zero]; positivity
-  by_cases hb : heapBcsBadDB sizes decSym defaultSym toBits fsDecode doomed goodStep (D_MT, D₀)
-  · refine ⟨∅, hzero_le, Or.inr fun d₀ _ => ?_⟩
-    rcases hb with hc | ⟨z, c, hDz, hat⟩
-    · exact Or.inl hc
-    · have hz : z ≠ z₀ := fun h => by
-        subst h
-        simp only [D₀, Function.update_self] at hDz
-        cases hDz
-      simp only [D₀, Function.update_of_ne hz] at hDz
-      exact Or.inr ⟨z, c, by dsimp only; rwa [Function.update_of_ne hz], hat⟩
-  · have hother : ∀ {z c d₀}, z ≠ z₀ → Function.update D_FS z₀ d₀ z = some c →
-        heapBcsBadFSAt sizes decSym defaultSym toBits fsDecode doomed goodStep D_MT z c → False :=
-      fun hz hDz hat => hb (Or.inr ⟨_, _, by
-        dsimp only [D₀]; rwa [Function.update_of_ne hz, ← Function.update_of_ne hz _ D_FS], hat⟩)
-    rcases hdec : fsDecode z₀ with ⟨x, rts, prev⟩
-    let tr := dbToTrace toBits D_MT
-    let pref := heapBcsExtractTranscript sizes decSym defaultSym d tr rts.dropLast prev
-    by_cases hcond : 0 < rts.length ∧ rts.length ≤ r ∧ prev.length + 1 = rts.length ∧ doomed x pref
-    · rcases hcond with ⟨hl1, hl2, -, hdm⟩
-      let π := heapBcsExtractTable decSym defaultSym tr d (sizes ⟨rts.length - 1, by omega⟩)
-        (rts.getLast (List.ne_nil_of_length_pos hl1))
-      refine ⟨univ.filter fun c : Chal => ¬ goodStep x pref π c, hε x pref π hdm,
-        Or.inl fun d₀ hav hbad => ?_⟩
-      rcases hbad with hc | ⟨z, c, hDz, hat⟩
-      · exact hb (Or.inl hc)
-      · by_cases hz : z = z₀
-        · subst hz
-          simp only [Function.update_self] at hDz
-          unfold heapBcsBadFSAt at hat
-          rw [hdec] at hat
-          rcases hat with ⟨_, _, _, _, hng⟩
-          exact hav c (mem_filter.mpr ⟨mem_univ _, hng⟩) hDz
-        · exact hother hz hDz hat
-    · refine ⟨∅, hzero_le, Or.inl fun d₀ _ hbad => ?_⟩
-      rcases hbad with hc | ⟨z, c, hDz, hat⟩
-      · exact hb (Or.inl hc)
-      · by_cases hz : z = z₀
-        · subst hz
-          unfold heapBcsBadFSAt at hat
-          rw [hdec] at hat
-          rcases hat with ⟨hl1, hl2, hpl, hdm, _⟩
-          exact hcond ⟨hl1, hl2, hpl, hdm⟩
-        · exact hother hz hDz hat
-
-open Classical in
 /-- Global two-channel compressed-oracle stability bound for `heapBcsBadDB` (original adaptation of
 `norm_projTwoDB_bcsBadDB_le` to unpadded per-round heap sizes, after [CMS2019] and [Zhandry2019],
 locators not verified): after `k` interleaved queries, `‖projTwoDB heapBcsBadDB (compTwoRun A k)‖`
@@ -362,6 +218,8 @@ theorem norm_projTwoDB_heapBcsBadDB_le [Fintype Chal] [DecidableEq Chal] [AddCom
     (fsDecode : ι_FS → BCSFSQuery Stmt Chal)
     (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
     (goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop)
+    [∀ x pref π, DecidablePred (goodStep x pref π)]
+    [DecidablePred (heapBcsBadDB (σ := σ) sizes decSym defaultSym toBits fsDecode doomed goodStep)]
     {ε : ℝ} (hε0 : 0 ≤ ε)
     (hε : ∀ x pref π, doomed x pref →
       ((univ.filter fun c : Chal => ¬ goodStep x pref π c).card : ℝ) ≤
@@ -372,22 +230,30 @@ theorem norm_projTwoDB_heapBcsBadDB_le [Fintype Chal] [DecidableEq Chal] [AddCom
       ((schedCountChan1 A.sched k : ℝ) *
           Real.sqrt (6 * (3 * (schedCountChan1 A.sched k : ℝ) +
             (r : ℝ) * (schedCountChan2 A.sched k : ℝ)) / (2 : ℝ) ^ σ) +
-        (schedCountChan2 A.sched k : ℝ) * Real.sqrt (6 * ε)) * ‖A.init‖ := by
-  let Q₁ := schedCountChan1 A.sched k
-  let Q₂ := schedCountChan2 A.sched k
-  have hmain := norm_projTwoDB_compTwoRun_le (bitStringQromRange σ) R_FS
-    (heapBcsBadDB sizes decSym defaultSym toBits fsDecode doomed goodStep)
-    (by rintro (⟨_, _, _, hD, _, _⟩ | ⟨_, _, hD, _⟩) <;> cases hD)
-    A k (3 * (Q₁ : ℝ) + (r : ℝ) * (Q₂ : ℝ)) (ε * (Fintype.card Chal : ℝ))
-    (heapBcsBadDB_stable_MT sizes decSym defaultSym toBits fsDecode doomed goodStep Q₁ Q₂)
-    (fun z₀ D₁ D₂ _ _ => heapBcsBadDB_stable_FS sizes decSym defaultSym toBits fsDecode doomed
-      goodStep hε0 hε z₀ D₁ D₂)
-  have hc1 : (Fintype.card (BitString σ) : ℝ) = (2 : ℝ) ^ σ := by
-    rw [Cslib.BitString.card, Nat.cast_pow, Nat.cast_ofNat]
-  have hc2 : (0 : ℝ) < (Fintype.card Chal : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-  rw [hc1, show 6 * (ε * (Fintype.card Chal : ℝ)) / (Fintype.card Chal : ℝ) = 6 * ε by
-    field_simp [hc2.ne']] at hmain
-  exact hmain
+        (schedCountChan2 A.sched k : ℝ) * Real.sqrt (6 * ε)) * ‖A.init‖ :=
+  norm_projTwoDB_bcsBadDBWith_le (r := r)
+    (Bad := heapBcsBadDB sizes decSym defaultSym toBits fsDecode doomed goodStep) R_FS
+    (fun i tr rt => heapBcsExtractTable decSym defaultSym tr d
+      (if hi : i < r then sizes ⟨i, hi⟩ else 0) rt)
+    toBits fsDecode doomed goodStep
+    (fun _ D_MT q₀ y₀ rt hrt hch =>
+      heapBcsExtractTable_update_eq_of_avoid decSym defaultSym toBits D_MT q₀ y₀ d _ rt hrt hch)
+    (fun _ => or_congr_right (exists_congr fun z => exists_congr fun _ =>
+      and_congr_right fun _ => by
+        unfold heapBcsBadFSAt bcsBadFSAtWith heapBcsExtractTranscript
+        rcases fsDecode z with ⟨x, rts, prev⟩
+        dsimp only
+        have hlast (h1 : 0 < rts.length) :
+            rts.getLastD [] = rts.getLast (List.ne_nil_of_length_pos h1) := by
+          rw [List.getLastD_eq_getLast?, List.getLast?_eq_some_getLast, Option.getD_some]
+        constructor
+        · rintro ⟨h1, h2, hpl, hdm, hng⟩
+          refine ⟨h1, h2, hpl, hdm, ?_⟩
+          simpa only [show rts.length - 1 < r by omega, ↓reduceDIte, hlast h1] using hng
+        · rintro ⟨h1, h2, hpl, hdm, hng⟩
+          refine ⟨h1, h2, hpl, hdm, ?_⟩
+          simpa only [show rts.length - 1 < r by omega, ↓reduceDIte, hlast h1] using hng))
+    hε0 hε A k
 
 omit [DecidableEq ι_MT] [Fintype ι_FS] [DecidableEq ι_FS] in
 /-- If `¬ heapBcsBadDB` and all `r` Fiat–Shamir slots are recorded in `D_FS`, then the full
@@ -448,11 +314,6 @@ private noncomputable def heapBindAlg : QuantumOracleAlg HeapBindDom (BitString 
   init := ket (Sum.inl false, 0, ())
   unitary _ := LinearIsometry.id
 
-private theorem expect_univ_pos_of_pos {γ : Type*} {inst : Fintype γ} {f : γ → ℝ}
-    (hnn : ∀ g, 0 ≤ f g) (g₀ : γ) (h0 : 0 < f g₀) :
-    0 < (@Finset.univ γ inst).expect f :=
-  Finset.expect_pos' (fun g _ => hnn g) ⟨g₀, @Finset.mem_univ γ inst g₀, h0⟩
-
 -- Non-vacuity witness for `qrom_heapMerkle_binding_bound` at odd `n = 3` (not a power of two;
 -- mixed leaf depths `heapDepth 3 0 = 1` and `heapDepth 3 1 = 2`), `lam = 12`, `q = 2`:
 -- `0 < LHS ≤ RHS < 1`.
@@ -497,7 +358,8 @@ private example :
     (fun _ => [d0]) (fun _ => [d0]) (fun _ => hleaf false) (fun _ => hleaf true) hnode 2
   refine ⟨hnotpow, by decide, by decide, ?_, hle, ?_⟩
   · dsimp only [lhs]
-    refine expect_univ_pos_of_pos (fun _ => measureProb_nonneg _ _) (fun _ => 0) ?_
+    refine Finset.expect_pos' (fun _ _ => measureProb_nonneg _ _)
+      ⟨fun _ => 0, @Finset.mem_univ _ _ _, ?_⟩
     have hrun : heapBindAlg.runAt addStep (fun _ => 0) 2 = ket (Sum.inl false, 0, ()) := by
       simp only [QuantumOracleAlg.runAt, runValue, heapBindAlg, LinearIsometry.id_apply,
         valueOracle_addStep_ket, add_zero]

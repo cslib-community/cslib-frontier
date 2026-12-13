@@ -7,10 +7,10 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.QromBase
+public import CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.ROM
 public import CslibFrontier.Crypto.Quantum.QROM.BcsQrom
+import CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.QromBase
 import CslibFrontier.Foundations.Data.BitString.List
-import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -168,8 +168,8 @@ theorem heapBcsVerifyFromAcc_eq_heapBcsVerify (iop : PublicCoinIOP r d Stmt Wit 
     (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
     (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
     (mtEnc : List Bool → ι_MT) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
-    (hK : ∀ a cs, (iop.queries (stmt a) cs).length ≤ K)
-    (H₁ : ι_MT → BitString σ) (H₂ : ι_FS → Chal) (a : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W) :
+    (H₁ : ι_MT → BitString σ) (H₂ : ι_FS → Chal) (a : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W)
+    (hK : (iop.queries (stmt a) (bcsTrueChals stmt prf fsEnc H₂ a)).length ≤ K) :
     heapBcsVerifyFromAcc iop sizes stmt prf a (bcsTrueChals stmt prf fsEnc H₂ a)
         (bcsTrueMt (K := K) (heapRemapIOP iop sizes hsz) encSym stmt prf mtEnc fsEnc H₁ H₂ a) =
       heapBcsVerify iop sizes (fun _ b => List.ofFn (H₁ (mtEnc b))) [] encSym
@@ -181,7 +181,7 @@ theorem heapBcsVerifyFromAcc_eq_heapBcsVerify (iop : PublicCoinIOP r d Stmt Wit 
   rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
   set cs := bcsChallenge (chainedFS (H₂ ∘ fsEnc)) (stmt a) (prf a).roots
   set pairs := (iop.queries (stmt a) cs).zip (prf a).openings
-  have hleK : pairs.length ≤ K := (List.length_zip ▸ Nat.min_le_left _ _).trans (hK a cs)
+  have hleK : pairs.length ≤ K := (List.length_zip ▸ Nat.min_le_left _ _).trans hK
   have hdigOf : ∀ {i : ℕ} (hi : i < pairs.length) {j : Fin r} {idx : Fin (2 ^ d)}
       {val : Sym} {path : List (List Bool)},
       pairs[i] = ((j, idx), ⟨val, path⟩) → ∀ (hlt : idx.val < sizes j),
@@ -224,55 +224,6 @@ theorem heapBcsVerifyFromAcc_eq_heapBcsVerify (iop : PublicCoinIOP r d Stmt Wit 
       rw [← hrt, merkleRootOfPath_eq_merkleInputAt _ _ _ hplen]
       exact hdigOf hi hpair hlt⟩
 
-private theorem heapAug_opening_valid [Fintype ι_MT]
-    (iop' : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
-    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
-    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
-    (toBits : ι_MT → List Bool) (mtEnc : List Bool → ι_MT)
-    (hmt_leaf : ∀ v : Sym, toBits (mtEnc (encSym v)) = encSym v)
-    (hmt_node : d ≠ 0 → ∀ l₁ l₂ : List Bool, l₁.length = σ → l₂.length = σ →
-      toBits (mtEnc (encProd encBits encBits (l₁, l₂))) = encProd encBits encBits (l₁, l₂))
-    (a : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W) (cs : Fin r → Chal)
-    (mt_acc : Fin (K * (d + 1)) → BitString σ) (D_MT : OracleDB ι_MT (BitString σ))
-    (hmt : ∀ m, bcsMtStepActive iop' stmt prf a cs m →
-      D_MT (mtEnc (bcsMtStepInput iop' encSym stmt prf a cs mt_acc m)) = some (mt_acc m))
-    {i dp : ℕ} (hi : i < ((iop'.queries (stmt a) cs).zip (prf a).openings).length) (hiK : i < K)
-    (hdp : dp ≤ d) {j : Fin r} {pos : Fin (2 ^ d)} {val : Sym} {path : List (List Bool)}
-    (hget : ((iop'.queries (stmt a) cs).zip (prf a).openings)[i]? = some ((j, pos), ⟨val, path⟩))
-    (hpos : pos.val < 2 ^ dp) (hplen : path.length = dp)
-    (hsibs : ∀ s ∈ path, s.length = ((prf a).roots j).length)
-    (hrt : List.ofFn (mt_acc ⟨i * (d + 1) + dp, bcsMtIdx_lt hiK (Nat.lt_succ_of_le hdp)⟩) =
-      (prf a).roots j) :
-    let hLoc : List Bool → List Bool := fun b =>
-      match D_MT (mtEnc b) with | some y => List.ofFn y | none => []
-    merkleVerify (fun _ => hLoc) [] dp ((prf a).roots j) pos.val (encSym val) path = true ∧
-      PathQueriedInTrace (fun _ => hLoc) [] (dbToTrace toBits D_MT) pos.val (encSym val) path := by
-  intro hLoc
-  have hDm (lvl : ℕ) (hlvl : lvl < d + 1) :=
-    hmt ⟨i * (d + 1) + lvl, bcsMtIdx_lt hiK hlvl⟩
-      (by simpa only [bcsMtStepActive, bcsMtIdx_div i hlvl] using hi)
-  have hlevels := bcsMtStepInput_eq_merkleInputAt iop' encSym stmt prf a cs mt_acc hLoc hiK hget
-    (fun lvl hlvl => by simp only [hLoc, hDm lvl hlvl])
-  refine ⟨merkleVerify_eq_true_iff.mpr ⟨hplen, hpos, hsibs, by
-    rw [merkleRootOfPath_eq_merkleInputAt hLoc (encSym val) pos.val hplen,
-      ← (hlevels dp (Nat.lt_succ_of_le hdp)).2, hrt]⟩, fun q hq => ?_⟩
-  rw [show path = path.take dp by rw [← hplen, List.take_length]] at hq
-  obtain ⟨l, hl, rfl⟩ := (merkleInputs_take_eq_merkleInputAt hLoc (encSym val) pos.val path dp
-    hplen.ge).2 q hq
-  have hl' : l < d + 1 := Nat.lt_succ_of_le (hl.trans hdp)
-  obtain ⟨hin, hdig⟩ := hlevels l hl'
-  refine (mem_dbToTrace_iff toBits D_MT _).mpr ⟨_, _, hin ▸ hDm l hl', Prod.ext ?_ hdig⟩
-  cases l with
-  | zero => exact hmt_leaf val
-  | succ t =>
-    have hnode : (hLoc (merkleInputAt hLoc (encSym val) pos.val path t)).length = σ := by
-      rw [← (hlevels t (Nat.lt_of_succ_lt hl')).2, List.length_ofFn]
-    have hsib : (path.getD t []).length = σ := by
-      rw [List.getD_eq_getElem path [] (by omega), hsibs _ (List.getElem_mem _), ← hrt,
-        List.length_ofFn]
-    simp only [merkleInputAt]
-    split_ifs <;> exact hmt_node (by omega) _ _ (by assumption) (by assumption)
-
 private theorem heapAug_haccept_iop [Fintype ι_MT]
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ) (hsz : ∀ j, sizes j ≤ 2 ^ d)
     {encSym : Sym → List Bool} {decSym : List Bool → Sym}
@@ -310,7 +261,7 @@ private theorem heapAug_haccept_iop [Fintype ι_MT]
   have hiK : i < K := hi.trans_le ((List.length_zip ▸ Nat.min_le_left _ _).trans (hK a cs))
   have hi' : i < (((heapRemapIOP iop sizes hsz).queries (stmt a) cs).zip (prf a).openings).length :=
     by simpa only [heapRemapIOP, List.length_zip, List.length_map] using hi
-  obtain ⟨hver, hpath⟩ := heapAug_opening_valid (heapRemapIOP iop sizes hsz) encSym stmt prf toBits
+  obtain ⟨hver, hpath⟩ := bcsAug_opening_valid (heapRemapIOP iop sizes hsz) encSym stmt prf toBits
     mtEnc hmt_leaf hmt_node a cs mt_acc D_MT hmt hi' hiK (heapDepth_le_of_le_two_pow hlt (hsz j))
     (remap_zip_getElem? iop sizes hsz _ _ _ hi hpair hlt) (heapPos_lt_two_pow _ _) hplen hsibs hrt
   exact ⟨heapMerkleVerify_eq_true_iff.mpr ⟨hlt, hver⟩, hpath⟩
@@ -325,7 +276,6 @@ variable {r d σ K : ℕ} {Stmt Wit Sym Chal : Type} {ι_MT ι_FS W : Type*}
 variable [Fintype ι_MT] [DecidableEq ι_MT] [Fintype ι_FS] [DecidableEq ι_FS]
 variable [Fintype Chal] [AddCommGroup Chal] [Fintype W]
 
-open Classical in
 private theorem heap_aug_target_le [DecidableEq Chal]
     (R_FS : QromRange Chal) (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (sizes : Fin r → ℕ) (hsz : ∀ j, sizes j ≤ 2 ^ d)
@@ -336,13 +286,14 @@ private theorem heap_aug_target_le [DecidableEq Chal]
     (fsDecode : ι_FS → BCSFSQuery Stmt Chal) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
     {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
+    [∀ x pref π, DecidablePred (goodStep x pref π)]
     {ε : ℝ} (hε0 : 0 ≤ ε)
     (hε : ∀ x pref π, doomed x pref →
       ((univ.filter fun c : Chal => ¬ goodStep x pref π c).card : ℝ) ≤
         ε * (Fintype.card Chal : ℝ))
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W) (hinit : ‖A.init‖ ≤ 1)
     (Target : TwoAdvReg ι_MT (BitString σ) ι_FS Chal (BcsAugWork r d σ K ι_MT ι_FS Chal W) ×
-      (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) → Prop)
+      (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) → Prop) [DecidablePred Target]
     (hnoWin : ∀ e D_MT D_FS, Target (e, (D_MT, D_FS)) →
       ¬ heapBcsBadDB sizes decSym defaultSym toBits fsDecode doomed goodStep (D_MT, D_FS) →
       (∀ j : Fin r, D_FS (bcsFsQuerySlot stmt prf fsEnc (bcsAugOrig e) (bcsAugChals e) j) =
@@ -359,6 +310,7 @@ private theorem heap_aug_target_le [DecidableEq Chal]
       (Q_MT' * Real.sqrt (6 * (3 * Q_MT' + (r : ℝ) * Q_FS') / (2 : ℝ) ^ σ) +
         Q_FS' * Real.sqrt (6 * ε)) ^ 2 +
         2 * (r : ℝ) / (Fintype.card Chal : ℝ) + 2 * ((K * (d + 1) : ℕ) : ℝ) / (2 : ℝ) ^ σ := by
+  classical
   intro A_aug Q_MT' Q_FS'
   let iop' := heapRemapIOP iop sizes hsz
   have hinitA : ‖A_aug.init‖ ≤ 1 := by rwa [norm_bcsVerifyAugment_init]
@@ -421,17 +373,19 @@ theorem heapBcsQrom_joint_accept_marginal [DecidableEq Chal]
   exact and_congr_right fun _ => by
     change heapBcsVerifyFromAcc iop sizes stmt prf a (bcsTrueChals stmt prf fsEnc H.2 a)
       (bcsTrueMt (K := K) iop' encSym stmt prf mtEnc fsEnc H.1 H.2 a) = true ↔ _
-    rw [heapBcsVerifyFromAcc_eq_heapBcsVerify iop sizes hsz encSym stmt prf mtEnc fsEnc hK H.1 H.2]
+    rw [heapBcsVerifyFromAcc_eq_heapBcsVerify iop sizes hsz encSym stmt prf mtEnc fsEnc H.1 H.2 a
+      (hK a _)]
 
-open Classical in
 /-- Original explicit-constant adaptive QROM soundness bound (tight form) for `heapBcsVerify` over
 arbitrary per-round heap sizes `sizes j ≤ 2 ^ d` (no power-of-two requirement), adapting [CMS2019]
 (locator not verified) from `IOPRoundByRoundSoundness` for sub-normalized two-channel adversaries
 (`‖A.init‖ ≤ 1`) with a fixed deterministic channel schedule. -/
 theorem heapBcs_qrom_soundness (R_FS : QromRange Chal)
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} (sizes : Fin r → ℕ) (hsz : ∀ j, sizes j ≤ 2 ^ d)
-    {lang : Set Stmt} {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
+    {lang : Set Stmt} [DecidablePred (· ∈ lang)]
+    {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
+    [∀ x pref π, DecidablePred (goodStep x pref π)]
     (hrbr : IOPRoundByRoundSoundness iop lang doomed goodStep) {ε : ℝ} (hε0 : 0 ≤ ε)
     (hε : ∀ x ∉ lang, ∀ (pref : List (OracleTable d Sym × Chal)) (π : OracleTable d Sym),
       doomed x pref →
@@ -461,6 +415,7 @@ theorem heapBcs_qrom_soundness (R_FS : QromRange Chal)
       (Q_MT' * Real.sqrt (6 * (3 * Q_MT' + (r : ℝ) * Q_FS') / (2 : ℝ) ^ σ) +
         Q_FS' * Real.sqrt (6 * ε)) ^ 2 +
         2 * (r : ℝ) / (Fintype.card Chal : ℝ) + 2 * ((K * (d + 1) : ℕ) : ℝ) / (2 : ℝ) ^ σ := by
+  classical
   by_cases hne : Nonempty (TwoAdvReg ι_MT (BitString σ) ι_FS Chal W)
   · obtain ⟨⟨⟨x₁₀, _⟩, ⟨x₂₀, _⟩, w₀⟩⟩ := hne
     dsimp only
@@ -475,7 +430,7 @@ theorem heapBcs_qrom_soundness (R_FS : QromRange Chal)
     · have hj := heapBcsQrom_joint_accept_marginal (K := K) x₁₀ x₂₀ w₀ iop sizes hsz encSym stmt
         prf mtEnc fsEnc hK A (fun a => stmt a ∉ lang)
       rw [heapBcsQromExtractorState, bcsQromExtractorState] at hj
-      exact hj.symm.trans (congrArg (measureProb _) (Finset.ext fun _ => by simp only [mem_filter]))
+      exact hj.symm
     · have hfree := traceCollisionFree_dbToTrace_of_not_bcsBadColl toBits
         (fun hc => hno (Or.inl hc))
       have hiop := heapAug_haccept_iop iop sizes hsz hdec defaultSym stmt prf toBits mtEnc hmt_leaf
@@ -496,14 +451,15 @@ theorem heapBcs_qrom_soundness (R_FS : QromRange Chal)
     simp only [hzero, Finset.expect_const_zero]
     positivity
 
-open Classical in
 /-- Expanded polynomial form of `heapBcs_qrom_soundness` (via `cms_sq_expand`): original
 explicit-constant adaptive QROM soundness bound for `heapBcsVerify` over arbitrary per-round heap
 sizes `sizes j ≤ 2 ^ d`, adapting [CMS2019] (locator not verified). -/
 theorem heapBcs_qrom_soundness_expanded (R_FS : QromRange Chal)
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} (sizes : Fin r → ℕ) (hsz : ∀ j, sizes j ≤ 2 ^ d)
-    {lang : Set Stmt} {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
+    {lang : Set Stmt} [DecidablePred (· ∈ lang)]
+    {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
+    [∀ x pref π, DecidablePred (goodStep x pref π)]
     (hrbr : IOPRoundByRoundSoundness iop lang doomed goodStep) {ε : ℝ} (hε0 : 0 ≤ ε)
     (hε : ∀ x ∉ lang, ∀ (pref : List (OracleTable d Sym × Chal)) (π : OracleTable d Sym),
       doomed x pref →
@@ -538,7 +494,6 @@ theorem heapBcs_qrom_soundness_expanded (R_FS : QromRange Chal)
   linarith [cms_sq_expand (σ := σ) (schedCountChan1 A.sched A.sched.length + K * (d + 1))
     (schedCountChan2 A.sched A.sched.length + r) r hε0]
 
-open Classical in
 /-- Original deterministic-extraction round-by-round specialization of adaptive straight-line
 online QROM knowledge soundness (tight form) for `heapBcsVerify` over arbitrary per-round heap
 sizes `sizes j ≤ 2 ^ d` (zero rewinding), adapting [CMS2019] (locator not verified). Assumes
@@ -549,9 +504,11 @@ extraction-failure bound for `heapBcsExtractWitness`. -/
 theorem heapBcs_qrom_deterministic_rbr_knowledge_soundness [DecidableEq Chal]
     (R_FS : QromRange Chal) (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} (sizes : Fin r → ℕ) (hsz : ∀ j, sizes j ≤ 2 ^ d)
-    {rel : Stmt → Wit → Prop} {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
+    {rel : Stmt → Wit → Prop} [∀ x, DecidablePred (rel x)]
+    {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
     {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
+    [∀ x pref π, DecidablePred (goodStep x pref π)]
     (hks : IOPDeterministicRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
     {ε : ℝ}
     (hε : ∀ (x : Stmt) (pref : List (OracleTable d Sym × Chal)) (π : OracleTable d Sym),
@@ -587,12 +544,12 @@ theorem heapBcs_qrom_deterministic_rbr_knowledge_soundness [DecidableEq Chal]
         measureProb (A.runAt H.1 H.2 A.sched.length) (univ.filter fun a =>
           heapBcsVerify iop sizes (fun _ b => List.ofFn (H.1 (mtEnc b))) [] encSym
             (chainedFS (H.2 ∘ fsEnc)) (stmt a) (prf a) = true)) ∧
-    measureProb ψ_ext (univ.filter fun ⟨e, D_MT, _⟩ =>
+    measureProb ψ_ext (univ.filter (Function.uncurry fun e => Function.uncurry fun D_MT _ =>
         heapBcsVerifyFromAcc iop sizes stmt prf (bcsAugOrig e) (bcsAugChals e)
           (bcsAugMt e) = true ∧
         ¬ rel (stmt (bcsAugOrig e))
           (heapBcsExtractWitness sizes iopExtract decSym defaultSym (dbToTrace toBits D_MT)
-            (stmt (bcsAugOrig e)) (prf (bcsAugOrig e)).roots)) ≤
+            (stmt (bcsAugOrig e)) (prf (bcsAugOrig e)).roots))) ≤
       (Q_MT' * Real.sqrt (6 * (3 * Q_MT' + (r : ℝ) * Q_FS') / (2 : ℝ) ^ σ) +
         Q_FS' * Real.sqrt (6 * ε)) ^ 2 +
         2 * (r : ℝ) / (Fintype.card Chal : ℝ) + 2 * ((K * (d + 1) : ℕ) : ℝ) / (2 : ℝ) ^ σ := by
@@ -611,13 +568,12 @@ theorem heapBcs_qrom_deterministic_rbr_knowledge_soundness [DecidableEq Chal]
       (A.runAt H.1 H.2 A.sched.length) (fun e => P (bcsAugOrig e))
   · simpa only [true_and] using heapBcsQrom_joint_accept_marginal (K := K) x₁₀ x₂₀ w₀ iop sizes hsz
       encSym stmt prf mtEnc fsEnc hK A (fun _ => True)
-  · dsimp only
-    rw [heapBcsQromExtractorState, bcsQromExtractorState]
-    have hle := heap_aug_target_le (K := K) R_FS x₁₀ x₂₀ w₀ iop sizes hsz encSym decSym defaultSym
+  · rw [heapBcsQromExtractorState, bcsQromExtractorState]
+    exact heap_aug_target_le (K := K) R_FS x₁₀ x₂₀ w₀ iop sizes hsz encSym decSym defaultSym
       stmt prf toBits mtEnc fsDecode fsEnc hε0 hε A hinit
-      (fun ⟨e, D_MT, _⟩ =>
-        heapBcsVerifyFromAcc iop sizes stmt prf (bcsAugOrig e) (bcsAugChals e) (bcsAugMt e) =
-            true ∧
+      (Function.uncurry fun e => Function.uncurry fun D_MT _ =>
+        heapBcsVerifyFromAcc iop sizes stmt prf (bcsAugOrig e) (bcsAugChals e)
+            (bcsAugMt e) = true ∧
           ¬ rel (stmt (bcsAugOrig e))
             (heapBcsExtractWitness sizes iopExtract decSym defaultSym (dbToTrace toBits D_MT)
               (stmt (bcsAugOrig e)) (prf (bcsAugOrig e)).roots))
@@ -631,8 +587,6 @@ theorem heapBcs_qrom_deterministic_rbr_knowledge_soundness [DecidableEq Chal]
           (fun j => hfs_inv (bcsAugOrig e) j (bcsAugChals e))
           (hks.init_doomed _) hks.step_doomed
         exact hnrel (hks.extract_of_doomed _ _ _ hdm hiop)
-    exact (le_of_eq (congrArg (measureProb _) (Finset.ext fun ⟨_, _, _⟩ => by
-      simp only [mem_filter]))).trans hle
 
 end HeapQromMain
 
@@ -666,6 +620,12 @@ private theorem heapWit_hmt_node (_ : (3 : ℕ) ≠ 0) (l₁ l₂ : List Bool)
     simp only [heapWitToBits, BitString.ofFn_ofList h1, BitString.ofFn_ofList h2]⟩
 
 private def heapWitRel (x w : Bool) : Prop := x = true ∧ w = true
+
+private local instance (x : Bool) : DecidablePred (heapWitRel x) :=
+  fun w => inferInstanceAs (Decidable (x = true ∧ w = true))
+
+private local instance : DecidablePred (· ∈ ({x : Bool | ∃ w, heapWitRel x w} : Set Bool)) :=
+  fun x => inferInstanceAs (Decidable (∃ w, heapWitRel x w))
 
 private def heapWitIop : PublicCoinIOP 2 3 Bool Bool Bool (BitString 12) where
   proveRound _ _ _ _ _ := true
@@ -759,15 +719,9 @@ private theorem heapWit_rhs_lt_one :
   norm_num at hexp ⊢
   linarith
 
-private theorem expect_univ_pos_of_pos {γ : Type*} {inst : Fintype γ} {f : γ → ℝ}
-    (hnn : ∀ g, 0 ≤ f g) (g₀ : γ) (h0 : 0 < f g₀) :
-    0 < (@Finset.univ γ inst).expect f :=
-  Finset.expect_pos' (fun g _ => hnn g) ⟨g₀, @Finset.mem_univ γ inst g₀, h0⟩
-
 -- Non-vacuity witness for `heapBcs_qrom_soundness` (`r = 2`, `sizes = ![3, 5]`, `d = 3`,
 -- `K = 2`, `σ = 16`, `Q_MT = Q_FS = 1`, `ε = 1 / 4096`): mixed depths `1` and `3`, and
 -- `0 < LHS ≤ RHS < 1`.
-open Classical in
 private example :
     let lang : Set Bool := {x | ∃ w, heapWitRel x w}
     let lhs := 𝔼 H : (HeapWitMT → BitString 16) × (HeapWitFS → BitString 12),
@@ -794,7 +748,8 @@ private example :
     heapWitFsDecode heapWitFsEnc heapWit_hfs_inv heapWit_hmt_leaf heapWit_hmt_node
     (fun _ _ => le_rfl) heapWitAlg heapWitAlg_norm_init.le
   refine ⟨by decide, by decide, ?_, ?_, by rw [heapWit_card_chal]; exact heapWit_rhs_lt_one⟩
-  · refine expect_univ_pos_of_pos (fun _ => measureProb_nonneg _ _) (fun _ => 0, fun _ => 0) ?_
+  · refine Finset.expect_pos' (fun _ _ => measureProb_nonneg _ _)
+      ⟨(fun _ => 0, fun _ => 0), @Finset.mem_univ _ _ _, ?_⟩
     have huniv :
         (univ.filter fun _ : TwoAdvReg HeapWitMT (BitString 16) HeapWitFS (BitString 12) Unit =>
           false ∉ ({x : Bool | ∃ w, heapWitRel x w} : Set Bool) ∧
@@ -809,9 +764,7 @@ private example :
     simp only [show schedCountChan1 heapWitAlg.sched heapWitAlg.sched.length = 1 from rfl,
       show schedCountChan2 heapWitAlg.sched heapWitAlg.sched.length = 1 from rfl,
       Nat.cast_ofNat] at hb
-    refine (le_of_eq ?_).trans hb
-    exact Finset.expect_congr (Finset.ext fun _ => by simp only [mem_univ]) fun _ _ =>
-      congrArg (measureProb _) (Finset.ext fun _ => by simp only [mem_filter, mem_univ, true_and])
+    exact hb
 
 @[instance_reducible]
 private noncomputable def heapWitExtFintype :
@@ -830,7 +783,6 @@ attribute [local instance] heapWitExtFintype
 -- Non-vacuity witness for `heapBcs_qrom_deterministic_rbr_knowledge_soundness` (`r = 2`,
 -- `sizes = ![3, 5]`, `d = 3`, `K = 2`, `σ = 16`, `Q_MT = Q_FS = 1`): `∃ x w, heapWitRel x w`,
 -- `0 < pAcc`, and `0 < pFail ≤ rhs < 1`.
-open Classical in
 private example :
     let ψ_ext := heapBcsQromExtractorState (K := 2) (Sum.inl false : HeapWitMT)
       (⟨0, Fin.elim0⟩ : HeapWitFS) () heapWitIop heapWitSizes heapWit_hsz (fun b => [b])
@@ -838,12 +790,13 @@ private example :
     let pAcc := measureProb ψ_ext (univ.filter fun p =>
       heapBcsVerifyFromAcc heapWitIop heapWitSizes (fun _ => false) (fun _ => heapWitPrf)
         (bcsAugOrig p.1) (bcsAugChals p.1) (bcsAugMt p.1) = true)
-    let pFail := measureProb ψ_ext (univ.filter fun ⟨e, D_MT, _⟩ =>
-      heapBcsVerifyFromAcc heapWitIop heapWitSizes (fun _ => false) (fun _ => heapWitPrf)
-          (bcsAugOrig e) (bcsAugChals e) (bcsAugMt e) = true ∧
-        ¬ heapWitRel false
-          (heapBcsExtractWitness heapWitSizes heapWitExtract (fun l => l.headD false) false
-            (dbToTrace heapWitToBits D_MT) false heapWitPrf.roots))
+    let pFail := measureProb ψ_ext (univ.filter (Function.uncurry fun e =>
+      Function.uncurry fun D_MT _ =>
+        heapBcsVerifyFromAcc heapWitIop heapWitSizes (fun _ => false) (fun _ => heapWitPrf)
+            (bcsAugOrig e) (bcsAugChals e) (bcsAugMt e) = true ∧
+          ¬ heapWitRel false
+            (heapBcsExtractWitness heapWitSizes heapWitExtract (fun l => l.headD false) false
+              (dbToTrace heapWitToBits D_MT) false heapWitPrf.roots)))
     let rhs :=
       (((1 + 2 * (3 + 1) : ℕ) : ℝ) *
           Real.sqrt (6 * (3 * ((1 + 2 * (3 + 1) : ℕ) : ℝ) +
@@ -868,7 +821,8 @@ private example :
         (univ.filter fun _ =>
           heapBcsVerify heapWitIop heapWitSizes (fun _ b => List.ofFn (H.1 (heapWitMtEnc b))) []
             (fun b => [b]) (chainedFS (H.2 ∘ heapWitFsEnc)) false heapWitPrf = true) := by
-    refine expect_univ_pos_of_pos (fun _ => measureProb_nonneg _ _) (fun _ => 0, fun _ => 0) ?_
+    refine Finset.expect_pos' (fun _ _ => measureProb_nonneg _ _)
+      ⟨(fun _ => 0, fun _ => 0), @Finset.mem_univ _ _ _, ?_⟩
     have huniv :
         (univ.filter fun _ : TwoAdvReg HeapWitMT (BitString 16) HeapWitFS (BitString 12) Unit =>
           heapBcsVerify heapWitIop heapWitSizes (fun _ _ => List.ofFn (0 : BitString 16)) []
@@ -878,15 +832,10 @@ private example :
     dsimp only
     rw [huniv, measureProb_univ, heapWitAlg.norm_runAt, heapWitAlg_norm_init, one_pow]
     exact zero_lt_one
-  have hacc_pos : 0 < pAcc := by
-    refine lt_of_lt_of_eq hreal_pos (Eq.trans ?_ (hacc_eq.symm.trans
-      (congrArg (measureProb _) (Finset.ext fun _ => by
-        simp only [mem_filter, mem_univ, true_and]))))
-    exact Finset.expect_congr (Finset.ext fun _ => by simp only [mem_univ]) fun _ _ =>
-      congrArg (measureProb _) (Finset.ext fun _ => by simp only [mem_filter, mem_univ, true_and])
+  have hacc_pos : 0 < pAcc := hreal_pos.trans_eq hacc_eq.symm
   have hfail_eq : pFail = pAcc :=
     congrArg (measureProb ψ_ext) (Finset.ext fun ⟨_, _, _⟩ => by
-      simp only [mem_filter, mem_univ, true_and]
+      simp only [mem_filter, mem_univ, true_and, Function.uncurry_apply_pair]
       exact and_iff_left fun ⟨h, _⟩ => by cases h)
   refine ⟨⟨true, true, rfl, rfl⟩, hacc_pos, hfail_eq ▸ hacc_pos, ?_, by
     dsimp only [rhs]
@@ -896,8 +845,7 @@ private example :
   simp only [show schedCountChan1 heapWitAlg.sched heapWitAlg.sched.length = 1 from rfl,
     show schedCountChan2 heapWitAlg.sched heapWitAlg.sched.length = 1 from rfl,
     Nat.cast_ofNat] at hfail_le
-  exact (le_of_eq (congrArg (measureProb _) (Finset.ext fun ⟨_, _, _⟩ => by
-    simp only [mem_filter, mem_univ, true_and]))).trans hfail_le
+  exact hfail_le
 
 end NonVacuity
 

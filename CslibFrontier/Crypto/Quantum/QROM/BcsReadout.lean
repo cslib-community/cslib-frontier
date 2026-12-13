@@ -284,12 +284,12 @@ private theorem stdTwoRun_support_of_runAt_support
   · exact absurd rfl hnz
 
 omit [DecidableEq Chal] in
-open Classical in
 private theorem bcs_readout_norm_phi_le
-    (accept : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop)
+    (accept : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop) [DecidablePred accept]
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W) (hinit : ‖A.init‖ ≤ 1) (k : ℕ) :
     ‖projOutcomes (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W × _ => accept p.1)
       (stdTwoRun A k)‖ ≤ 1 := by
+  classical
   calc ‖projOutcomes (fun p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W × _ => accept p.1)
         (stdTwoRun A k)‖
       ≤ ‖stdTwoRun A k‖ := norm_projOutcomes_le _ _
@@ -297,11 +297,10 @@ private theorem bcs_readout_norm_phi_le
         rw [stdTwoRun_eq_decompBoth_compTwoRun, LinearIsometryEquiv.norm_map, norm_compTwoRun]
     _ ≤ 1 := hinit
 
-open Classical in
 private theorem bcs_readout_target_le_decomp_acc
-    (accept : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop)
+    (accept : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop) [DecidablePred accept]
     (Target : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
-      (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) → Prop)
+      (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) → Prop) [DecidablePred Target]
     (htarget_acc : ∀ a Ds, Target (a, Ds) → accept a)
     (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W) (k : ℕ)
     (p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
@@ -322,14 +321,13 @@ private theorem bcs_readout_target_le_decomp_acc
   · simp only [hT, htarget_acc a Ds hT, ↓reduceIte, le_rfl]
   · simp only [hT, ↓reduceIte, norm_zero, norm_nonneg]
 
-open Classical in
 /-- Generic two-channel compressed-oracle readout covering bound: if every `Target` outcome implies
 `accept`, and no `Target` outcome can simultaneously avoid `Bad` and match all `r` Fiat–Shamir
 readout slots and all active `q_V` Merkle readout slots, then `measureProb (compTwoRun A k)` on
 `Target` is at most `B ^ 2 + 2 * r / |Chal| + 2 * q_V / 2 ^ σ` whenever
 `‖projTwoDB Bad (compTwoRun A k)‖ ≤ B` and `A` records the readout slots on `accept`. -/
 theorem twoChannel_readout_measureProb_le
-    (Bad : OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal → Prop) {B : ℝ}
+    (Bad : OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal → Prop) [DecidablePred Bad] {B : ℝ}
     (accept : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Prop)
     (fsSlot : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Fin r → ι_FS)
     (chals : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Fin r → Chal)
@@ -342,7 +340,7 @@ theorem twoChannel_readout_measureProb_le
       (∀ j : Fin r, H₂ (fsSlot a j) = chals a j) ∧
       (∀ m : Fin q_V, mtActive a m → H₁ (mtSlot a m) = mtVal a m))
     (Target : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
-      (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) → Prop)
+      (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal) → Prop) [DecidablePred Target]
     (htarget_acc : ∀ a Ds, Target (a, Ds) → accept a)
     (htarget_bad : ∀ a D_MT D_FS, Target (a, (D_MT, D_FS)) →
       ¬ Bad (D_MT, D_FS) →
@@ -350,6 +348,7 @@ theorem twoChannel_readout_measureProb_le
       (∀ m : Fin q_V, mtActive a m → D_MT (mtSlot a m) = some (mtVal a m)) → False) :
     measureProb (compTwoRun A k) (univ.filter Target) ≤
       B ^ 2 + 2 * (r : ℝ) / (Fintype.card Chal : ℝ) + 2 * (q_V : ℝ) / (2 : ℝ) ^ σ := by
+  classical
   let E_fs (j : Fin r) (p : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W ×
       (OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal)) : Prop :=
     True ∧ p.snd.snd (fsSlot p.1 j) ≠ some (chals p.1 j)
