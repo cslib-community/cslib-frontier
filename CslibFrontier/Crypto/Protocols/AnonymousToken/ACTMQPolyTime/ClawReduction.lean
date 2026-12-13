@@ -73,7 +73,7 @@ variable {M' : Type} {encM' : M' ↪ List Bool} (D : Decoder encM') (S : WordSig
 embeds `payload.message` via `embedWord`, queries the claw oracle at `(mWord, payload.opening)` with
 `sigBound`-truncation, and records verified distinct-target `WordClawClaim`s. -/
 private def clawReductionHandlerWord (n : ℕ) (keys : List Bool) (req : Unit × List Bool)
-    (acc : ClawStateAcc) : WordOracleComp Unit (List Bool × ClawStateAcc) :=
+    (acc : ClawStateAcc) : FunctionOracleComp Unit (List Bool × ClawStateAcc) :=
   let (spk, paramWord) := wordPairDecoder.decode keys
   let payload := (payloadDecoderOf D).decode req.2
   let mWord := embedWord paramWord payload.message
@@ -91,7 +91,7 @@ private def clawReductionHandlerWord (n : ℕ) (keys : List Bool) (req : Unit ×
 
 /-- Execution phase of `clawReductionWord`, running `B` under `clawReductionHandlerWord`. -/
 private def clawReductionRunWord (B : WordExtractedForgerOf M') (n : ℕ) (keys : List Bool) :
-    WordOracleComp Unit (Token M' (List Bool) (List Bool) × ClawStateAcc) :=
+    FunctionOracleComp Unit (Token M' (List Bool) (List Bool) × ClawStateAcc) :=
   (OracleComp.interpret
     (OracleComp.sumHandler
       (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))

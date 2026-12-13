@@ -10,7 +10,8 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Crypto.Protocols.PIR.Computational.Family
+import CslibFrontier.Crypto.Protocols.PIR.Computational.Nonuniform
+import CslibFrontier.Crypto.Protocols.PIR.Computational.TwoParam
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
 
@@ -22,7 +23,8 @@ Unconditional joint non-vacuity witnesses for `SingleServerCPIR` and `SingleServ
 `Fin ((n + 1) ^ 2)` databases under binary index encodings), negative correctness check, and
 concrete index-leaking refutations (`not_isCompPrivate_leakIndex`,
 `not_isChosenIndexPrivate_leakIndex`, and empty-`n = 0`-fiber growing-family refutations
-`not_isCompPrivate_leakIndexFamily`, `not_isChosenIndexPrivate_leakIndexFamily`) linked from
+`not_isCompPrivate_leakIndexFamily`, `not_isChosenIndexPrivate_leakIndexFamily`, and the
+nonuniform `not_isNonuniformPrivate_leakIndexFamily`) linked from
 `manual/programs-crypto-and-probability/assumptions.md`, using plain module imports (no
 `import all`).
 -/
@@ -31,6 +33,7 @@ set_option linter.privateModule false
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.PIR.Computational
+open scoped Encryption
 
 /-- Trivial whole-database download protocol viewed as a `SingleServerCPIR (Fin n) Bool`. -/
 private def trivialDownloadCPIR (n : ℕ) : SingleServerCPIR (Fin n) Bool where
@@ -138,8 +141,10 @@ example :
     let encIdx : ∀ n, Fin ((n + 1) ^ 2) ↪ List Bool := fun _ => Fin.valEmbedding.trans encNat
     let A : ChosenIndexAdversaryFamily (fun n => Fin ((n + 1) ^ 2)) :=
       { choose := fun n =>
-          pure (some ((⟨0, by positivity⟩, ⟨(n + 1) ^ 2 - 1, Nat.sub_lt (by positivity) one_pos⟩),
-            []))
+          pure (some
+            { msg₀ := ⟨0, by positivity⟩
+              msg₁ := ⟨(n + 1) ^ 2 - 1, Nat.sub_lt (by positivity) one_pos⟩
+              state := [] })
         guess := fun _ _ q => pure (q.headD false) }
     F.IsCorrect ∧ F.HasCommBound (fun n => (n + 1) ^ 2) ∧ F.IsCompPrivate encIdx ∧
       F.IsChosenIndexPrivate encIdx ∧
@@ -171,12 +176,16 @@ example :
       realize_ppt
     have _ : ComputableInPolyTime (fun n : ℕ => encNat ((n + 1) ^ 2 - 1)) encUnary encBits :=
       hval.encoding_comp
-    unfold Encryption.encChoiceOut
     dsimp only [A]
-    have hpure : ∀ n, ((Option.map fun ((a, b), st) => ((encIdx n a, encIdx n b), st)) <$>
-        (pure (some ((⟨0, by positivity⟩, ⟨(n + 1) ^ 2 - 1, Nat.sub_lt (by positivity) one_pos⟩),
-          [])) : ProbComp (Option ((Fin ((n + 1) ^ 2) × Fin ((n + 1) ^ 2)) × List Bool)))) =
-        pure (some ((encNat 0, encNat ((n + 1) ^ 2 - 1)), [])) := fun _ => rfl
+    have hpure : ∀ n, ((Option.map fun c =>
+          ({ msg₀ := encIdx n c.msg₀, msg₁ := encIdx n c.msg₁, state := c.state } :
+            Encryption.ChoiceOut (List Bool))) <$>
+        (pure (some
+          { msg₀ := ⟨0, by positivity⟩
+            msg₁ := ⟨(n + 1) ^ 2 - 1, Nat.sub_lt (by positivity) one_pos⟩
+            state := [] }) : ProbComp (Option (Encryption.ChoiceOut (Fin ((n + 1) ^ 2)))))) =
+        pure (some { msg₀ := encNat 0, msg₁ := encNat ((n + 1) ^ 2 - 1), state := [] }) :=
+      fun _ => rfl
     simp only [hpure]
     realize_ppt
   · unfold Encryption.encGuessInput
@@ -210,11 +219,11 @@ private theorem not_isChosenIndexPrivate_leakIndex :
     ¬ leakIndexCPIR.IsChosenIndexPrivate (encFinEnum (Fin 2)) := by
   intro hpriv
   let A : ChosenIndexAdversary (Fin 2) :=
-    { choose := fun _ => pure ((0, 1), [])
+    { choose := fun _ => pure { msg₀ := 0, msg₁ := 1, state := [] }
       guess := fun _ _ q => pure (q.headD false) }
   have hA : A.IsPPT (encFinEnum (Fin 2)) := by
     refine ⟨?_, ?_⟩
-    · unfold Encryption.encChoiceOut; dsimp only [A]; realize_ppt
+    · dsimp only [A]; realize_ppt
     · unfold Encryption.encGuessInput; dsimp only [A]; realize_ppt
   have hneg := hpriv A hA
   have h0 (n : ℕ) : ProbComp.eval (leakIndexCPIR.chosenIndexGame A false n) = PMF.pure false := by
@@ -282,14 +291,17 @@ private theorem not_isChosenIndexPrivate_leakIndexFamily :
   intro hpriv
   let A : ChosenIndexAdversaryFamily (fun n => Fin (n ^ 2)) :=
     { choose := fun n =>
-        pure (if h : 2 ≤ n then some ((⟨0, by nlinarith⟩, ⟨1, by nlinarith⟩), []) else none)
+        pure (if h : 2 ≤ n then
+          some { msg₀ := ⟨0, by nlinarith⟩, msg₁ := ⟨1, by nlinarith⟩, state := [] } else none)
       guess := fun _ _ q => pure (q.headD false) }
   have hA : A.IsPPT (fun n => encFinNat (n ^ 2)) := by
     refine ⟨?_, ?_⟩
-    · unfold Encryption.encChoiceOut
-      have hpure : ∀ n, ((Option.map fun ((a, b), st) =>
-          ((encFinNat (n ^ 2) a, encFinNat (n ^ 2) b), st)) <$> A.choose n) =
-          pure (if decide (2 ≤ n) then some ((encNat 0, encNat 1), []) else none) := by
+    · have hpure : ∀ n, ((Option.map fun c =>
+          ({ msg₀ := encFinNat (n ^ 2) c.msg₀
+             msg₁ := encFinNat (n ^ 2) c.msg₁
+             state := c.state } : Encryption.ChoiceOut (List Bool))) <$> A.choose n) =
+          pure (if decide (2 ≤ n) then
+            some { msg₀ := encNat 0, msg₁ := encNat 1, state := [] } else none) := by
         intro n
         dsimp only [A]
         by_cases h : 2 ≤ n <;> simp [h, encFinNat]
@@ -308,6 +320,40 @@ private theorem not_isChosenIndexPrivate_leakIndexFamily :
   dsimp only
   rw [h0, h1, Game.advantage_comm, Game.advantage_pure_false]
   simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+
+/-- Negative privacy witness for `SingleServerCPIRFamily.IsNonuniformPrivate` (#13761): the
+index-leaking `leakIndexCPIRFamily` is not even uniformly private
+(`not_isCompPrivate_leakIndexFamily`), and nonuniform privacy implies uniform privacy. -/
+private theorem not_isNonuniformPrivate_leakIndexFamily :
+    ¬ leakIndexCPIRFamily.IsNonuniformPrivate (fun n => encFinNat (n ^ 2)) := fun h =>
+  not_isCompPrivate_leakIndexFamily h.isCompPrivate
+
+/-- Insecure two-parameter protocol leaking whether the target index is nonzero. -/
+private def leakIndexTwoParam : SingleServerCPIRTwoParam where
+  query _ _ i := pure ([], [decide (i.val ≠ 0)])
+  answer _ _ x _ := List.ofFn x
+  reconstruct _ _ i _ ans := ans.getD i.val false
+
+/-- External-`module` unfolding witness for `SingleServerCPIRTwoParam.run_eq`: `leakIndexTwoParam`
+satisfies `IsCorrect` directly without `import all`. -/
+private example : leakIndexTwoParam.IsCorrect := fun κ N x i => by
+  simp [SingleServerCPIRTwoParam.run_eq, leakIndexTwoParam, pmf_norm, List.getD_eq_getElem?_getD]
+
+/-- Negative privacy witness for `SingleServerCPIRTwoParam.IsCompPrivate` (#13761): restricting
+`leakIndexTwoParam` to the unary polynomial-time schedule `n ↦ n ^ 2` gives `leakIndexCPIRFamily`
+definitionally, discharging via `not_isCompPrivate_leakIndexFamily`. -/
+private theorem not_isCompPrivate_leakIndexTwoParam : ¬ leakIndexTwoParam.IsCompPrivate :=
+  fun hpriv => not_isCompPrivate_leakIndexFamily (hpriv (fun n => n ^ 2) (by realize_ppt))
+
+/-- Negative privacy witness for `SingleServerCPIRTwoParam.IsChosenIndexPrivate` (#13761). -/
+private theorem not_isChosenIndexPrivate_leakIndexTwoParam :
+    ¬ leakIndexTwoParam.IsChosenIndexPrivate := fun h =>
+  not_isCompPrivate_leakIndexTwoParam h.isCompPrivate
+
+/-- Negative privacy witness for `SingleServerCPIRTwoParam.IsNonuniformPrivate` (#13761). -/
+private theorem not_isNonuniformPrivate_leakIndexTwoParam :
+    ¬ leakIndexTwoParam.IsNonuniformPrivate := fun h =>
+  not_isCompPrivate_leakIndexTwoParam h.isCompPrivate
 
 /-- Negative correctness check: a protocol that ignores the answer and always outputs `false` is
 not `IsCorrect` on non-empty databases. -/

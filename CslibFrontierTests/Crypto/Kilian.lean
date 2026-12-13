@@ -789,7 +789,7 @@ example {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
       kilianVerify_kilianRespond (hacc [true] [true] headTrueRel_witness) key (hH.length_eq key) hρs
     simpa only [hok] using hrun.2.2
 
--- Non-vacuous `exists_micaliCSProof_of_npRelation` client on `headTrueRel` and `SAT.npRelation`.
+-- Non-vacuous `exists_micaliCSProof_of_npRelation` client on `headTrueRel`.
 example :
     ∃ (V : PCPVerifier (List Bool)) (compile : List Bool × List Bool → List Bool),
       V.PolyTime encBits ∧
@@ -801,6 +801,29 @@ example :
   refine ⟨V, compile, hV, hcompile, hcomplete [true] [true] headTrueRel_witness, fun table => ?_⟩
   by_contra htrue
   exact headTrueRel_not_mem_false ((hmem [false]).mpr ⟨table, by simpa using htrue⟩)
+
+-- Non-vacuous `exists_micaliCSProof_of_npRelation` client on `SAT.npRelation` with a concrete
+-- satisfiable formula (`x₀`) and an unsatisfiable formula (empty clause).
+example :
+    let φSat : CNF ℕ := [[(0, true)]]
+    let wSat : List Bool := SAT.padCertificate φSat [true]
+    let φUnsat : CNF ℕ := [[]]
+    ∃ (V : PCPVerifier (CNF ℕ)) (compile : CNF ℕ × List Bool → List Bool),
+      V.PolyTime encCNF ∧
+      ComputableInPolyTime compile (encProd encCNF encBits) encBits ∧
+      V.tableVerifier (φSat, compile (φSat, wSat)) = true ∧
+      (∀ σ m, micaliHonestGame V φSat (compile (φSat, wSat)) σ m = PMF.pure true) ∧
+      (∀ table, V.tableVerifier (φUnsat, table) = false) := by
+  have hw : SAT.npRelation.IsWitness [[(0, true)]] (SAT.padCertificate [[(0, true)]] [true]) :=
+    SAT.isWitness_npRelation_iff.2 ⟨SAT.length_padCertificate (by decide), by decide⟩
+  have hunsat : ([[]] : CNF ℕ) ∉ SAT.npRelation.language := by
+    rw [SAT.language_npRelation]
+    rintro ⟨σ, hσ⟩
+    simp at hσ
+  obtain ⟨V, compile, _, _, hV, _, _, hcompile, hmem, hacc, hcomplete, -, -⟩ :=
+    exists_micaliCSProof_of_npRelation SAT.npRelation
+  exact ⟨V, compile, hV, hcompile, hacc _ _ hw, hcomplete _ _ hw,
+    fun table => Bool.eq_false_iff.mpr fun htrue => hunsat ((hmem [[]]).mpr ⟨table, htrue⟩)⟩
 
 end CslibFrontierTests.Crypto.KilianNP
 

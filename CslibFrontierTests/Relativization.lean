@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BakerGillSolovay
 import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
@@ -16,6 +19,8 @@ oracle classes, the unary length language, clocked oracle machines, the diagonal
 Baker–Gill–Solovay separation, oracles in polynomial space, the words of `TQBF`, the collapse and
 oracle monotonicity. -/
 
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.Relativization
 
 open Cslib Cslib.Complexity Cslib.Logic.PL Turing Turing.MultiTapeTM
@@ -23,7 +28,7 @@ open Cslib Cslib.Complexity Cslib.Logic.PL Turing Turing.MultiTapeTM
 /-! ### Adaptive requests -/
 
 /-- Ask `[true]`; on a positive answer, also ask `[false]`. -/
-def adaptive : WordQueryComp Unit Bool := do
+private def adaptive : WordQueryComp Unit Bool := do
   let reply ← OracleComp.query ((), [true])
   if reply = [true] then
     let second ← OracleComp.query ((), [false])
@@ -135,7 +140,7 @@ example : ∃ (A : Set (List Bool)) (L : Set (List Bool)), L ∈ NPWithOracle A 
 /-! ### The diagonal oracle -/
 
 /-- At length `n`, ask whether `0ⁿ` is in the oracle. -/
-def zeros (n : ℕ) : WordQueryComp Unit Bool :=
+private def zeros (n : ℕ) : WordQueryComp Unit Bool :=
   (fun reply => decide (reply = [true])) <$> OracleComp.query ((), List.replicate n false)
 
 /-- One request per length is fewer than `2 ^ n` from `n = 1` on, so some oracle defeats `zeros`
@@ -181,17 +186,11 @@ example : TQBF.isCode [true, true] = false := by
 collapses `NP` to `P` relative to `encQBF '' TQBF`, and places `TQBF` in `P` relative to it. -/
 example :
     (encQBF .top ∈ encQBF '' TQBF ∧ encQBF .bot ∉ encQBF '' TQBF) ∧
-    encQBF '' TQBF ∈ NPWithOracle (encQBF '' TQBF) encBits ∧
+    PWithOracle (encQBF '' TQBF) encBits = NPWithOracle (encQBF '' TQBF) encBits ∧
     TQBF ∈ PWithOracle (encQBF '' TQBF) encQBF :=
   ⟨⟨⟨_, top_mem_TQBF, rfl⟩, fun h => bot_notMem_TQBF (encQBF.injective.mem_set_image.mp h)⟩,
-   PWithOracle_image_TQBF_eq_NPWithOracle encBits ▸ mem_PWithOracle_self _,
+   PWithOracle_image_TQBF_eq_NPWithOracle encBits,
    PSPACE_subset_PWithOracle image_TQBF_pspaceHard encQBF TQBF_mem_PSPACE⟩
-
-/-- The theorem of Baker, Gill and Solovay: the oracles of the collapse and of the separation. -/
-example : (∃ A : Set (List Bool), unaryLengthLanguage A ∈ PWithOracle A encBits) ∧
-    ∃ B : Set (List Bool), PWithOracle B encBits ≠ NPWithOracle B encBits := by
-  obtain ⟨⟨A, hA⟩, hB⟩ := baker_gill_solovay
-  exact ⟨⟨A, hA ▸ unaryLengthLanguage_mem_NPWithOracle A⟩, hB⟩
 
 /-! ### Oracle monotonicity -/
 

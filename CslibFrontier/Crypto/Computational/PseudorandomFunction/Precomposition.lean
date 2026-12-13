@@ -25,6 +25,8 @@ ideal oracle rekeys the memo table, preserving the answers to repeated queries.
 ## Main results
 
 * `Cslib.Crypto.PseudorandomFunctionOn.precompose_injective`: security over a general word domain.
+* `Cslib.Crypto.PseudorandomFunctionOn.restrict`: domain restriction to an efficiently recognized
+  subdomain.
 * `Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFreeEncoding`:
   deterministic prefix-free encoding composition.
 * `Cslib.Crypto.PseudorandomFunctionOn.toBitwise`: Theorem 6.10 ([BonehShoup2023], Version 0.6,
@@ -45,7 +47,7 @@ open Cslib.Encoding (encProd)
 
 private def reduction (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool)
     (A : OracleDistinguisher) : OracleDistinguisher := fun n aux =>
-  ProbOracleComp.simulate (precomposeWordOracleQuery (valid n) (encode n) id) (A n aux)
+  ProbOracleComp.simulate (precomposeFunctionOracleQuery (valid n) (encode n) id) (A n aux)
 
 private theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool}
@@ -63,7 +65,7 @@ private theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
       (fun p : (ℕ × List Bool) × (Unit × List Bool) => ((), encode p.1.1 p.2.2))
       requestInput (encProd encUnit encBits) :=
     (ComputableInPolyTime.const ()).prod (hencode.comp hInput)
-  simpa only [reduction, precomposeWordOracleQuery, id_map'] using
+  simpa only [reduction, precomposeFunctionOracleQuery, id_map'] using
     (hA.on.simulate_guardedQueries (hvalid.comp hInput) hEncoded).isOraclePPT
 
 private theorem precompose {Admissible : OracleDistinguisher → Prop}
@@ -115,6 +117,18 @@ theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.precompose_injective
     (fun n query h => (ht n query h).trans h.symm) hi
     (fun _ => isOraclePPT_reduction hvalid hencode)
 
+/-- Restricting a secure word PRF to an efficiently recognized subdomain preserves
+pseudorandomness. -/
+theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.restrict
+    {valid targetValid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
+    {F : List Bool → List Bool → List Bool}
+    (hF : PseudorandomFunctionOn targetValid outLen F)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
+    (hsub : ∀ n query, valid n query = true → targetValid n query = true) :
+    PseudorandomFunctionOn valid outLen F :=
+  hF.precompose_injective (encode := fun _ query => query) hvalid
+    (ComputableInPolyTime.snd encUnary encBits) hsub (fun _ => Function.injective_id.injOn)
+
 /-- Prefix-free precomposition with an efficiently recognized forwarding domain. The guard
 allows all valid source queries. The target domain decides final validity for forwarded queries,
 so rejection at the target returns the same empty reply as rejection at the source. Only valid
@@ -138,7 +152,7 @@ theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFr
     refine ⟨isOraclePPT_reduction hguard hencode hA, ?_⟩
     intro n oracle _ _ result hr x hx hxValid y hy hyValid hne hpre
     have hQueries := ProbOracleComp.queriesSatisfy_simulate
-      (fun request => queriesSatisfy_precomposeWordOracleQuery
+      (fun request => queriesSatisfy_precomposeFunctionOracleQuery
         (valid := guard n) (encode := encode n) (read := id)
         (P := fun word => ∃ input, guard n input = true ∧ encode n input = word)
         (fun h => ⟨request.2, h, rfl⟩)) (A n [])
@@ -196,30 +210,33 @@ theorem positiveBlockDomain_spec {width : ℕ → ℕ} {valid : ℕ → List Boo
     (word : List Bool) : Bool :=
   decide (0 < blockWidth n ∧ word.length ≤ blockWidth n * maxBlocks n)
 
-private theorem boundedBlockWordValid_pad10star {blockWidth maxBlocks : ℕ → ℕ} {n : ℕ}
+private theorem nonemptyBlockWordValid_pad10star {blockWidth maxBlocks : ℕ → ℕ} {n : ℕ}
     {word : List Bool} (hword : boundedBitWordValid blockWidth maxBlocks n word = true) :
-    boundedBlockWordValid blockWidth (fun n => maxBlocks n + 1) n
+    nonemptyBlockWordValid blockWidth (fun n => maxBlocks n + 1) n
       (BitString.pad10star (blockWidth n) word) = true := by
   obtain ⟨hpos, hlen⟩ := of_decide_eq_true hword
-  refine boundedBlockWordValid_spec.mpr ⟨BitString.dvd_length_pad10star hpos word, ?_⟩
-  rw [BitString.length_pad10star hpos]
-  exact Nat.mul_le_mul_right _ (Nat.succ_le_succ (Nat.div_le_of_le_mul hlen))
+  refine nonemptyBlockWordValid_spec.mpr ⟨?_, BitString.dvd_length_pad10star hpos word, ?_⟩
+  · rw [BitString.length_pad10star hpos]
+    exact Nat.mul_pos (Nat.succ_pos _) hpos
+  · rw [BitString.length_pad10star hpos]
+    exact Nat.mul_le_mul_right _ (Nat.succ_le_succ (Nat.div_le_of_le_mul hlen))
 
 /-- Theorem 6.10 ([BonehShoup2023], v0.6, §6.8, printed pp. 239–240) for concatenated bit
-blocks. With positive block width, a secure PRF on aligned words of up to `maxBlocks n + 1`
-blocks yields a secure PRF on arbitrary bit words of length at most `blockWidth n * maxBlocks n`.
-The block width and limit use unary inputs and outputs. At a parameter with zero block width
-the derived game rejects all queries. The encoding uses the delimiter padding from the source. -/
+blocks. With positive block width, a secure PRF on nonempty aligned words of up to
+`maxBlocks n + 1` blocks yields a secure PRF on arbitrary bit words of length at most
+`blockWidth n * maxBlocks n`. The block width and limit use unary inputs and outputs. At a
+parameter with zero block width the derived game rejects all queries. The encoding uses the
+delimiter padding from the source. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.toBitwise {blockWidth maxBlocks outLen : ℕ → ℕ}
     {F : List Bool → List Bool → List Bool}
     (hF : PseudorandomFunctionOn
-      (boundedBlockWordValid blockWidth (fun n => maxBlocks n + 1)) outLen F)
+      (nonemptyBlockWordValid blockWidth (fun n => maxBlocks n + 1)) outLen F)
     (hblock : ComputableInPolyTime blockWidth encUnary encUnary)
     (hblocks : ComputableInPolyTime maxBlocks encUnary encUnary) :
     PseudorandomFunctionOn (boundedBitWordValid blockWidth maxBlocks) outLen
       (fun key word => F key (BitString.pad10star (blockWidth key.length) word)) := by
   refine hF.precompose_injective ?_ ?_
-    (fun _ _ hword => boundedBlockWordValid_pad10star hword)
+    (fun _ _ hword => nonemptyBlockWordValid_pad10star hword)
     (fun n => (BitString.pad10star_injective (blockWidth n)).injOn)
   · realize_ppt [boundedBitWordValid]
   · realize_ppt [BitString.pad10star]

@@ -885,7 +885,7 @@ theorem mem_FPAUS_of_exact_polyTime_count (R : SelfReducible enc W) {count : α 
 `sampleUniformIntervalRetry s.countVal fuel` via private coins. -/
 noncomputable def conditionalWalkOracleStep (R : SelfReducible enc W)
     (countProg : α → WordQueryComp Unit ℕ) (fuel : ℕ)
-    (s : ConditionalWalkState α) : WordOracleComp Unit (ConditionalWalkState α) :=
+    (s : ConditionalWalkState α) : FunctionOracleComp Unit (ConditionalWalkState α) :=
   if s.active && decide (0 < s.countVal) then do
     let c₁ ← OracleComp.interpret ProbOracleComp.query (countProg (R.child s.node true))
     let ro ← ProbOracleComp.sample (sampleUniformIntervalRetry s.countVal fuel)
@@ -896,7 +896,7 @@ noncomputable def conditionalWalkOracleStep (R : SelfReducible enc W)
 iterates `conditionalWalkOracleStep` for `R.len x` steps with per-step budget `q + R.len x`. -/
 noncomputable def boundedConditionalOracleSample (R : SelfReducible enc W)
     (countProg : α → WordQueryComp Unit ℕ) (x : α) (q : ℕ) :
-    WordOracleComp Unit (Option (List Bool)) := do
+    FunctionOracleComp Unit (Option (List Bool)) := do
   let c ← OracleComp.interpret ProbOracleComp.query (countProg x)
   let fuel := q + R.len x
   R.finishConditionalWalk <$>
@@ -1057,13 +1057,13 @@ theorem isOraclePPTOn_boundedConditionalOracleSample (R : SelfReducible enc W)
 
 /-- **Exact oracle counting gives a strict oracle-PPT almost-uniform sampler.** Whenever `count`
 computes `(W ·).card` in polynomial time relative to `A` (`ComputableInPolyTimeWithOracle A`),
-there is a `WordOracleComp Unit` sampler that is `IsOraclePPTOn` and whose evaluation against
+there is a `FunctionOracleComp Unit` sampler that is `IsOraclePPTOn` and whose evaluation against
 `languageOracle A` lies within total-variation distance `(1 / 2) ^ q` of `uniformWitness (W x)`. -/
 theorem exists_oraclePPTSampler_of_oracle_count (R : SelfReducible enc W) (A : Set (List Bool))
     {count : α → ℕ}
     (hcount_oracle : ComputableInPolyTimeWithOracle A count enc encNat)
     (hcount_eq : ∀ x, count x = (W x).card) :
-    ∃ sampler : α → ℕ → WordOracleComp Unit (Option (List Bool)),
+    ∃ sampler : α → ℕ → FunctionOracleComp Unit (Option (List Bool)),
       IsOraclePPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry sampler) ∧
       ∀ x q, CloseTo
         (OracleComp.interpret

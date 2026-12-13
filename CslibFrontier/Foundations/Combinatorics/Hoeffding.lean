@@ -51,6 +51,8 @@ strings of `exp (s ∑ i, a i (x i - 1 / 2))` factors over the coordinates, and 
 * `Cslib.BitString.sum_exp_mul_card_filter_sub_half`: the exponential moment of a bit count.
 * `Cslib.BitString.card_filter_le_card_filter_sub_half_le`: the one-sided tail bound for a bit
   count.
+* `Cslib.BitString.card_filter_add_le_card_agree_le`: Hoeffding's inequality for agreement with a
+  fixed Boolean function.
 * `Cslib.BitString.card_filter_le_abs_card_filter_sub_half_le`: Hoeffding's inequality for a bit
   count.
 
@@ -97,8 +99,7 @@ theorem card_filter_expect_add_le_le {f : (ι → Bool) → ℝ} {c : ι → ℝ
     (hc : 0 < ∑ i, c i ^ 2) {t : ℝ} (ht : 0 ≤ t) :
     (#{x : ι → Bool | (𝔼 y, f y) + t ≤ f x} : ℝ) ≤
       2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / ∑ i, c i ^ 2)) := by
-  have _ := hc
-  have h := hf.pi_ge_mean_add (fun _ => Probability.PMF.uniformOfFintype Bool) ht
+  have h := hf.pi_ge_mean_add (fun _ => Probability.PMF.uniformOfFintype Bool) hc ht
   rw [Probability.PMF.sum_pi_uniformOfFintype_toReal_mul] at h
   simp only [neg_mul, neg_div] at h
   simpa only [Fintype.card_bool, Nat.cast_ofNat] using
@@ -132,9 +133,8 @@ theorem card_filter_le_sum_mul_sub_half_le (a : ι → ℝ) (ha : 0 < ∑ i, a i
     {t : ℝ} (ht : 0 ≤ t) :
     (#{x : ι → Bool | t ≤ ∑ i, a i * (((x i).toNat : ℝ) - 1 / 2)} : ℝ) ≤
       2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / ∑ i, a i ^ 2)) := by
-  have _ := ha
   have h := (hasBoundedDifferences_sum_mul_sub_half a).pi_ge_mean_add
-    (fun _ => Probability.PMF.uniformOfFintype Bool) ht
+    (fun _ => Probability.PMF.uniformOfFintype Bool) (by simpa only [sq_abs] using ha) ht
   rw [sum_pi_uniform_mul_sum_mul_sub_half, zero_add] at h
   simp only [sq_abs, neg_mul, neg_div] at h
   simpa only [Fintype.card_bool, Nat.cast_ofNat] using
@@ -146,11 +146,10 @@ theorem card_filter_le_abs_sum_mul_sub_half_le_of_abs_le (a c : ι → ℝ)
     (hc : ∀ i, |a i| ≤ c i) (hc_pos : 0 < ∑ i, c i ^ 2) {t : ℝ} (ht : 0 ≤ t) :
     (#{x : ι → Bool | t ≤ |∑ i, a i * (((x i).toNat : ℝ) - 1 / 2)|} : ℝ) ≤
       2 * 2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / ∑ i, c i ^ 2)) := by
-  have _ := hc_pos
   have hdiff : Probability.HasBoundedDifferences
       (fun x : ι → Bool => ∑ i, a i * (((x i).toNat : ℝ) - 1 / 2)) c :=
     fun x i b => (hasBoundedDifferences_sum_mul_sub_half a x i b).trans (hc i)
-  have h := hdiff.pi_abs_sub_mean_ge (fun _ => Probability.PMF.uniformOfFintype Bool) ht
+  have h := hdiff.pi_abs_sub_mean_ge (fun _ => Probability.PMF.uniformOfFintype Bool) hc_pos ht
   rw [sum_pi_uniform_mul_sum_mul_sub_half] at h
   simp only [sub_zero, neg_mul, neg_div] at h
   have hcard := Probability.PMF.card_filter_pi_le_of_toOuterMeasure_le _ h
@@ -238,5 +237,34 @@ theorem card_filter_le_abs_card_filter_sub_half_le (R : Finset ι) (hR : R.Nonem
   simpa only [← card_filter_sub_half_eq_sum R true, sum_sq_signed_indicator R true] using
     card_filter_le_abs_sum_mul_sub_half_le (signedIndicator R true)
       (by rw [sum_sq_signed_indicator]; exact Nat.cast_pos.mpr hR.card_pos) ht
+
+/-- **Agreement with a random Boolean function concentrates.** For a fixed `g : ι → Bool` on a
+nonempty finite domain `ι` and `t ≥ 0`, at most an `exp (-2 t² / |ι|)` fraction of the functions
+`f : ι → Bool` agree with `g` on at least `|ι| / 2 + t` inputs. The agreement count is that of the
+false coordinates of `f xor g`, a uniformly random bit string of length `|ι|`, so this is
+Hoeffding's inequality (`card_filter_le_card_filter_sub_half_le`). -/
+theorem card_filter_add_le_card_agree_le [Nonempty ι] (g : ι → Bool) {t : ℝ} (ht : 0 ≤ t) :
+    (#{f : ι → Bool | (Fintype.card ι : ℝ) / 2 + t ≤ #{x | g x = f x}} : ℝ) ≤
+      2 ^ Fintype.card ι * exp (-(2 * t ^ 2 / Fintype.card ι)) := by
+  have h := card_filter_le_card_filter_sub_half_le (ι := ι) univ univ_nonempty false ht
+  let e : (ι → Bool) ≃ (ι → Bool) :=
+    { toFun := fun f x => f x ^^ g x
+      invFun := fun f x => f x ^^ g x
+      left_inv := fun f => by funext x; simp
+      right_inv := fun f => by funext x; simp }
+  have hagree (f : ι → Bool) :
+      #{x | g x = f x} = #{x ∈ (univ : Finset ι) | e f x = false} := by
+    refine congrArg _ (filter_congr fun x _ => ?_)
+    change g x = f x ↔ (f x ^^ g x) = false
+    cases f x <;> cases g x <;> simp
+  have hcard : #{f : ι → Bool | (Fintype.card ι : ℝ) / 2 + t ≤ #{x | g x = f x}} =
+      #{y : ι → Bool |
+        t ≤ (#{x ∈ (univ : Finset ι) | y x = false} : ℝ) - #(univ : Finset ι) / 2} := by
+    refine card_equiv e fun f => ?_
+    rw [mem_filter, mem_filter]
+    simp only [mem_univ, true_and, hagree, card_univ]
+    constructor <;> intro h <;> linarith
+  rw [hcard]
+  simpa only [card_univ] using h
 
 end Cslib.BitString

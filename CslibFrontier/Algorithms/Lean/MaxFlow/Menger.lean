@@ -31,7 +31,7 @@ decomposition (`Cslib.Algorithms.Lean.MaxFlow.Network.Flow.exists_flowPaths`). P
 notions (`Digraph.IsDipath`, `Digraph.ArcDisjoint`, `Digraph.InternallyDisjoint`,
 `Digraph.IsArcCut`, `Digraph.IsVertexCut`, `Digraph.outArcs`, `Cslib.Multidigraph.IsDipath`,
 `Cslib.Multidigraph.IsArcCut`, `Cslib.Multidigraph.outArcs`, `SimpleGraph.IsVertexSeparator`,
-`SimpleGraph.InternallyDisjoint`, `SimpleGraph.IsVertexConnected`) live in
+`SimpleGraph.InternallyDisjoint`, `Cslib.ForMathlib.SimpleGraph.IsVertexConnected`) live in
 `CslibFrontier.Foundations.Combinatorics`.
 
 ## Main results
@@ -75,6 +75,8 @@ and executable connectivity solvers are not covered here.
 public section
 
 namespace Cslib.Algorithms.Lean.MaxFlow
+
+open Cslib.ForMathlib.SimpleGraph (IsSeparator IsVertexConnected)
 
 section PathLemmas
 
@@ -866,7 +868,7 @@ theorem exists_internallyDisjoint_iff_forall_isVertexSeparator [Finite V] (G : S
 /-! ### Undirected `A`–`B` Menger -/
 
 private theorem isSeparator_simpleGraph_iff_toDigraph {G : SimpleGraph V} {A B Y : Set V} :
-    G.IsSeparator A B Y ↔ (toDigraph G).IsSeparator A B Y := by
+    IsSeparator G A B Y ↔ (toDigraph G).IsSeparator A B Y := by
   rw [SimpleGraph.isSeparator_iff_forall_isPath]
   exact ⟨fun h _ ha _ hb _ hp => by
       obtain ⟨w, hw, rfl⟩ := exists_walk_of_isDipath hp; exact h ha hb w hw,
@@ -885,7 +887,7 @@ theorem exists_disjoint_walk_eq_isSeparator [Finite V] (G : SimpleGraph V) (A B 
     ∃ (m : ℕ) (a b : Fin m → V) (W : ∀ i, G.Walk (a i) (b i)),
       (∀ i, a i ∈ A) ∧ (∀ i, b i ∈ B) ∧ (∀ i, (W i).IsPath) ∧
       (Pairwise fun i j => (W i).support.Disjoint (W j).support) ∧
-      ∃ Y : Finset V, G.IsSeparator A B ↑Y ∧ Y.card = m := by
+      ∃ Y : Finset V, IsSeparator G A B ↑Y ∧ Y.card = m := by
   obtain ⟨m, P, hP, hdisj, Y, hY, hYm⟩ :=
     exists_vertexDisjoint_eq_isSeparator (toDigraph G) A B
   choose a ha b hb hPi using hP
@@ -903,7 +905,7 @@ theorem exists_disjoint_walk_iff_forall_isSeparator [Finite V] (G : SimpleGraph 
     (∃ (a b : Fin k → V) (W : ∀ i, G.Walk (a i) (b i)),
         (∀ i, a i ∈ A) ∧ (∀ i, b i ∈ B) ∧ (∀ i, (W i).IsPath) ∧
         Pairwise fun i j => (W i).support.Disjoint (W j).support) ↔
-      ∀ Y : Finset V, G.IsSeparator A B ↑Y → k ≤ Y.card := by
+      ∀ Y : Finset V, IsSeparator G A B ↑Y → k ≤ Y.card := by
   constructor
   · rintro ⟨a, b, W, ha, hb, -, hdisj⟩ Y hY
     exact card_le_card_of_disjoint_of_isSeparator ha hb W hdisj hY
@@ -921,7 +923,7 @@ any two surviving sets of at least `k` vertices are joined by `k` vertex-disjoin
 paths in the induced graph. The endpoint convention is that of
 `exists_disjoint_walk_iff_forall_isSeparator`. -/
 theorem exists_disjoint_walk_induce_compl_of_isVertexConnected [Finite V]
-    {G : SimpleGraph V} {k : ℕ} {Z : Finset V} (hG : G.IsVertexConnected (k + Z.card))
+    {G : SimpleGraph V} {k : ℕ} {Z : Finset V} (hG : IsVertexConnected G (k + Z.card))
     (A B : Finset ((↑Z : Set V)ᶜ : Set V)) (hA : k ≤ A.card) (hB : k ≤ B.card) :
     ∃ (a b : Fin k → ((↑Z : Set V)ᶜ : Set V))
       (W : ∀ i, (G.induce (↑Z : Set V)ᶜ).Walk (a i) (b i)),
@@ -963,7 +965,7 @@ theorem exists_disjoint_walk_induce_compl_of_isVertexConnected [Finite V]
 starts can be joined to two distinct surviving finishes by vertex-disjoint paths. The two
 paths determine which start is paired with which finish. -/
 theorem exists_two_disjoint_walk_induce_compl_of_isVertexConnected [Finite V]
-    {G : SimpleGraph V} {Z : Finset V} (hG : G.IsVertexConnected (2 + Z.card))
+    {G : SimpleGraph V} {Z : Finset V} (hG : IsVertexConnected G (2 + Z.card))
     {a b c d : ((↑Z : Set V)ᶜ : Set V)} (hab : a ≠ b) (hcd : c ≠ d) :
     let H := G.induce (↑Z : Set V)ᶜ
     ∃ c' d', (c' = c ∧ d' = d ∨ c' = d ∧ d' = c) ∧
@@ -1053,7 +1055,7 @@ distinct vertices is joined by `k` distinct pairwise internally disjoint paths. 
 condition prevents repeating the single-edge path `[u, v]` when `u` and `v` are adjacent.) -/
 theorem isVertexConnected_iff_forall_exists_injective_internallyDisjoint [Finite V]
     (G : SimpleGraph V) (k : ℕ) :
-    G.IsVertexConnected k ↔
+    IsVertexConnected G k ↔
       (k : ℕ∞) < ENat.card V ∧
         ∀ ⦃u v : V⦄, u ≠ v → ∃ W : Fin k → G.Walk u v,
           Function.Injective W ∧ (∀ i, (W i).IsPath) ∧ SimpleGraph.InternallyDisjoint W := by
@@ -1128,7 +1130,7 @@ vertex type with at least two vertices, `G` is `k`-vertex-connected iff every pa
 vertices is joined by `k` distinct pairwise internally disjoint paths. -/
 theorem isVertexConnected_iff_of_nontrivial [Finite V] [Nontrivial V] (G : SimpleGraph V)
     (k : ℕ) :
-    G.IsVertexConnected k ↔
+    IsVertexConnected G k ↔
       ∀ ⦃u v : V⦄, u ≠ v → ∃ W : Fin k → G.Walk u v,
         Function.Injective W ∧ (∀ i, (W i).IsPath) ∧ SimpleGraph.InternallyDisjoint W := by
   refine ⟨fun h => (isVertexConnected_iff_forall_exists_injective_internallyDisjoint G k).mp h |>.2,
@@ -1138,7 +1140,7 @@ theorem isVertexConnected_iff_of_nontrivial [Finite V] [Nontrivial V] (G : Simpl
 simple graph is `k`-vertex-connected iff `|V| > k` and every pair of distinct vertices has a
 `k`-element `Finset` of pairwise internally disjoint paths. -/
 theorem isVertexConnected_iff_forall_exists_finset [Finite V] (G : SimpleGraph V) (k : ℕ) :
-    G.IsVertexConnected k ↔
+    IsVertexConnected G k ↔
       (k : ℕ∞) < ENat.card V ∧
         ∀ ⦃u v : V⦄, u ≠ v → ∃ P : Finset (G.Walk u v), P.card = k ∧
           (∀ w ∈ P, w.IsPath) ∧ (P : Set (G.Walk u v)).Pairwise
@@ -1149,7 +1151,7 @@ theorem isVertexConnected_iff_forall_exists_finset [Finite V] (G : SimpleGraph V
 /-- Every finite `k`-vertex-connected simple graph is `k`-edge-connected (`κ(G) ≤ λ(G)`,
 [Diestel2025], Proposition 1.4.2). -/
 theorem isEdgeConnected_of_isVertexConnected [Finite V] {G : SimpleGraph V} {k : ℕ}
-    (h : G.IsVertexConnected k) : G.IsEdgeConnected k := by
+    (h : IsVertexConnected G k) : G.IsEdgeConnected k := by
   rw [isEdgeConnected_iff_forall_ne_exists_injective_edgeDisjoint]
   obtain ⟨-, hpaths⟩ :=
     (isVertexConnected_iff_forall_exists_injective_internallyDisjoint G k).mp h

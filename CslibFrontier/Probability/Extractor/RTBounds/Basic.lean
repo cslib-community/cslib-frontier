@@ -13,18 +13,18 @@ public import CslibFrontier.Probability.PMF.Coin
 public import CslibFrontier.Probability.Product
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Exp
+public import Mathlib.Data.Finset.Density
 public import Mathlib.Topology.UnitInterval
 import CslibFrontier.Foundations.BooleanAnalysis.KhintchineKahane
+import CslibFrontier.Foundations.Data.Finset.PaleyZygmund
 import CslibFrontier.Foundations.Data.Nat.Choose
+import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Probability.Divergence.Pi
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Variance
 import CslibFrontier.Probability.Product.Estimator
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -44,18 +44,33 @@ lower bounds [RadhakrishnanTaShma2000]:
 * Symmetrized Bernoulli Khintchine lower bound (`symmetrize_bernoulli_khintchine`), via
   `Cslib.BitString.sum_sq_le_two_mul_expect_abs_sum_mul_signVal_sq`, and heavy/light square-root
   lower bound (`heavy_light_sqrt_lower`).
-* Exponential upper bound on the hypergeometric binomial ratio `C(M, t) / C(M - D, t)`
-  (`choose_div_choose_le_exp`).
+* Exponential and power upper bounds on the hypergeometric binomial ratio `C(M, t) / C(M - D, t)`
+  (`choose_div_choose_le_exp`, `choose_div_choose_odd_le_exp`, `choose_div_choose_le_pow_of_sub`).
+* Biased-coin under-half-mean Chernoff tail (`bernoulli_card_lt_half_mean_prob`), Rademacher
+  fourth-moment Paley–Zygmund lower tail (`rademacher_one_sided_tail_ge`), and subset-bounded
+  sign-split `ℓ₁` bound (`sum_abs_le_three_mul_of_subset_sum_le`).
+
+## Main definitions
+
+* `Cslib.Probability.RTBounds.halfMeanCoin`: Bernoulli parameter `2 * K / |Input|`.
 
 ## Main results
 
 * `Cslib.Probability.RTBounds.sum_pi_coin_bitVal_mean`,
-  `Cslib.Probability.RTBounds.sum_pi_coin_bitVal_var`: biased-coin expectation and variance of
-  weighted `bitVal` sums.
+  `Cslib.Probability.RTBounds.sum_pi_coin_bitVal_var`,
+  `Cslib.Probability.RTBounds.halfMeanCoin_mul_card`,
+  `Cslib.Probability.RTBounds.bernoulli_card_lt_half_mean_prob`: biased-coin expectation,
+  variance, and under-half-mean subset tail.
 * `Cslib.Probability.RTBounds.kl_pi_coin_uniform`: tilted-coin KL divergence upper bound.
+* `Cslib.Probability.RTBounds.rademacher_one_sided_tail_ge`: Rademacher fourth-moment
+  Paley–Zygmund one-sided tail bound.
+* `Cslib.Probability.RTBounds.sum_abs_le_three_mul_of_subset_sum_le`: `ℓ₁` bound from
+  bounded large-subset sums.
 * `Cslib.Probability.RTBounds.symmetrize_bernoulli_khintchine`,
   `Cslib.Probability.RTBounds.heavy_light_sqrt_lower`: Bernoulli deviation lower bounds.
-* `Cslib.Probability.RTBounds.choose_div_choose_le_exp`: exponential bound on
+* `Cslib.Probability.RTBounds.choose_div_choose_le_exp`,
+  `Cslib.Probability.RTBounds.choose_div_choose_odd_le_exp`,
+  `Cslib.Probability.RTBounds.choose_div_choose_le_pow_of_sub`: exponential and power bounds on
   `C(M, t) / C(M - D, t)`.
 
 ## References
@@ -604,6 +619,254 @@ lemma choose_div_choose_le_exp {M D t : ℕ} (hDM : 2 * D ≤ M) (htM : 2 * t �
         _ ≤ Real.exp (16 * (D : ℝ) * t / M) :=
             Real.exp_le_exp.mpr ((le_div_iff₀ hMposR).mpr (by cast_nlinarith))
 
+/-- Step from `t - 1` to `t` for the hypergeometric ratio `C(M, t) / C(M - D, t)` in the odd
+half-range `2 * (t - 1) < M < 2 * t`, yielding `C(M, t) / C(M - D, t) ≤ exp (9 * D)`. -/
+lemma choose_div_choose_odd_le_exp {M D t : ℕ} (hDM : 2 * D ≤ M)
+    (ht_gt : M < 2 * t) (ht0_lt : 2 * (t - 1) < M) :
+    (Nat.choose M t : ℝ) / (Nat.choose (M - D) t : ℝ) ≤ Real.exp (9 * (D : ℝ)) := by
+  set d := t - 1
+  have ht_eq : t = d + 1 := by omega
+  have hM_eq : M = 2 * d + 1 := by omega
+  have hsymM : Nat.choose M (d + 1) = Nat.choose M d := by
+    rw [← Nat.choose_symm (by omega : d + 1 ≤ M), show M - (d + 1) = d by omega]
+  have hden0 : (0 : ℝ) < Nat.choose (M - D) d := by
+    exact_mod_cast Nat.choose_pos (by omega : d ≤ M - D)
+  have hden1 : (0 : ℝ) < Nat.choose (M - D) (d + 1) := by
+    exact_mod_cast Nat.choose_pos (by omega : d + 1 ≤ M - D)
+  have hrem1 : (1 : ℝ) ≤ ((d + 1 - D : ℕ) : ℝ) := by
+    exact_mod_cast (by omega : 1 ≤ d + 1 - D)
+  have hpasMD : (Nat.choose (M - D) d : ℝ) / (Nat.choose (M - D) (d + 1) : ℝ) =
+      (d + 1 : ℝ) / ((d + 1 - D : ℕ) : ℝ) := by
+    rw [div_eq_div_iff hden1.ne' (by linarith)]
+    have h := Nat.choose_succ_right_eq (M - D) d
+    rw [show M - D - d = d + 1 - D by omega, mul_comm ((M - D).choose (d + 1))] at h
+    exact_mod_cast h.symm
+  have hratio : (Nat.choose M t : ℝ) / (Nat.choose (M - D) t : ℝ) =
+      ((d + 1 : ℝ) / ((d + 1 - D : ℕ) : ℝ)) *
+        ((Nat.choose M d : ℝ) / (Nat.choose (M - D) d : ℝ)) := by
+    rw [ht_eq, hsymM, ← hpasMD, mul_comm ((Nat.choose (M - D) d : ℝ) / _),
+      div_mul_div_cancel₀ hden0.ne']
+  have hstep : (d + 1 : ℝ) / ((d + 1 - D : ℕ) : ℝ) ≤ Real.exp D := by
+    refine le_trans ?_ (by simpa only [add_comm] using Real.add_one_le_exp (D : ℝ))
+    rw [div_le_iff₀ (by linarith)]
+    have hsub : ((d + 1 - D : ℕ) : ℝ) = (d : ℝ) + 1 - D := by
+      rw [Nat.cast_sub (by omega)]
+      push_cast
+      ring
+    have hDnn : (0 : ℝ) ≤ D := Nat.cast_nonneg _
+    nlinarith
+  have hexp2 : (Nat.choose M d : ℝ) / (Nat.choose (M - D) d : ℝ) ≤ Real.exp (8 * D) := by
+    refine (choose_div_choose_le_exp hDM (by omega : 2 * d ≤ M)).trans (Real.exp_le_exp.mpr ?_)
+    have hMpos : (0 : ℝ) < M := by cast_linarith
+    rw [div_le_iff₀ hMpos]
+    have hDnn : (0 : ℝ) ≤ D := Nat.cast_nonneg _
+    cast_nlinarith [show 2 * d ≤ M by omega]
+  rw [hratio]
+  calc ((d + 1 : ℝ) / ((d + 1 - D : ℕ) : ℝ)) *
+          ((Nat.choose M d : ℝ) / (Nat.choose (M - D) d : ℝ))
+      ≤ Real.exp D * Real.exp (8 * D) :=
+        mul_le_mul hstep hexp2 (by positivity) (Real.exp_pos _).le
+    _ = Real.exp (9 * (D : ℝ)) := by
+        rw [← Real.exp_add]
+        congr 1
+        ring
+
+/-- Power upper bound on the hypergeometric ratio `C(M, t) / C(M - D, t)` via binomial symmetry
+`C(M - D, t) * C(M, D) = C(M - t, D) * C(M, t)` and `Nat.pow_mul_choose_le_choose_mul_pow`
+([RadhakrishnanTaShma2000, App. A, pp. 15–16]): for `D + t ≤ M`,
+`C(M, t) / C(M - D, t) ≤ (M / (M - t + 1 - D)) ^ D`. -/
+lemma choose_div_choose_le_pow_of_sub {M D t : ℕ} (hDtM : D + t ≤ M) :
+    (Nat.choose M t : ℝ) / (Nat.choose (M - D) t : ℝ) ≤
+      ((M : ℝ) / ((M - t + 1 - D : ℕ) : ℝ)) ^ D := by
+  rcases Nat.eq_zero_or_pos D with rfl | hD
+  · simp only [Nat.sub_zero, pow_zero]
+    exact div_self_le_one _
+  · have h1 := Nat.choose_mul (n := M) (k := t + D) (s := t) (Nat.le_add_right t D)
+    have h2 := Nat.choose_mul (n := M) (k := t + D) (s := D) (Nat.le_add_left D t)
+    rw [Nat.add_sub_cancel_left] at h1
+    rw [Nat.add_sub_cancel, ← Nat.choose_symm_add] at h2
+    have hsym : M.choose t * (M - t).choose D = M.choose D * (M - D).choose t := h1.symm.trans h2
+    have hpow : (M - t + 1 - D) ^ D * M.choose D ≤ (M - t).choose D * M ^ D :=
+      (Nat.pow_mul_choose_le_choose_mul_pow (d := M - t) (m := M) (s := D) (Nat.sub_le M t)).trans
+        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega : M + 1 - D ≤ M) D))
+    have hnat : (M - t + 1 - D) ^ D * M.choose t ≤ (M - D).choose t * M ^ D := by
+      refine Nat.le_of_mul_le_mul_right ?_ (Nat.choose_pos (by omega : D ≤ M - t))
+      calc (M - t + 1 - D) ^ D * M.choose t * (M - t).choose D
+          = (M - t + 1 - D) ^ D * (M.choose t * (M - t).choose D) := by ring
+        _ = (M - t + 1 - D) ^ D * M.choose D * (M - D).choose t := by
+            rw [hsym]
+            ring
+        _ ≤ (M - t).choose D * M ^ D * (M - D).choose t := Nat.mul_le_mul_right _ hpow
+        _ = (M - D).choose t * M ^ D * (M - t).choose D := by ring
+    have hden_ch : (0 : ℝ) < (M - D).choose t := by exact_mod_cast Nat.choose_pos (by omega)
+    have hden_sub : (0 : ℝ) < ((M - t + 1 - D : ℕ) : ℝ) := by
+      exact_mod_cast (by omega : 0 < M - t + 1 - D)
+    rw [div_pow, div_le_div_iff₀ hden_ch (pow_pos hden_sub D)]
+    exact_mod_cast (by simpa only [mul_comm] using hnat :
+      M.choose t * (M - t + 1 - D) ^ D ≤ M ^ D * (M - D).choose t)
+
 end BinomialRatio
+
+section DiscreteTailAndSubset
+
+/-- Bernoulli probability `2 * K / |Input|` yielding expected subset size `2 * K` and
+`p ≤ 1 / 2` when `4 * K ≤ |Input|`. -/
+@[expose] noncomputable def halfMeanCoin (Input : Type*) [Fintype Input] {K : ℕ}
+    (hK : 1 ≤ K) (hKN : 4 * K ≤ Fintype.card Input) : unitInterval :=
+  ⟨(2 * (K : ℝ)) / Fintype.card Input,
+    ⟨by positivity, (div_le_one (by cast_linarith)).mpr (by cast_linarith)⟩⟩
+
+/-- Scaling identity `((halfMeanCoin Input hK hKN : ℝ) * |Input|) = 2 * K`. -/
+lemma halfMeanCoin_mul_card {Input : Type*} [Fintype Input] {K : ℕ}
+    (hK : 1 ≤ K) (hKN : 4 * K ≤ Fintype.card Input) :
+    ((halfMeanCoin Input hK hKN : unitInterval) : ℝ) * Fintype.card Input = 2 * K := by
+  have hNpos : (0 : ℝ) < Fintype.card Input := by cast_linarith
+  exact div_mul_cancel₀ _ hNpos.ne'
+
+/-- Under `Bernoulli(2 * K / |Input|)^|Input|`, an exponential Chernoff (MGF at `t = log 2`)
+bound controls the under-half-mean probability:
+`Pr[#{x | f x = true} < K] ≤ (2 / Real.exp 1) ^ K`. -/
+lemma bernoulli_card_lt_half_mean_prob (Input : Type*) [Fintype Input] [DecidableEq Input]
+    {K : ℕ} (hK : 1 ≤ K) (hKN : 4 * K ≤ Fintype.card Input) :
+    let p := halfMeanCoin Input hK hKN
+    ∑ f : Input → Bool, ((PMF.pi fun _ : Input => PMF.coin p) f).toReal *
+        (if (Finset.univ.filter fun x => f x = true).card < K then (1 : ℝ) else 0) ≤
+      (2 / Real.exp 1) ^ K := by
+  intro p
+  set π := PMF.pi fun _ : Input => PMF.coin p
+  have hpN := halfMeanCoin_mul_card hK hKN
+  let g : Input → Bool → ℝ := fun _ b => if b = true then 1 / 2 else 1
+  have hpt (f : Input → Bool) :
+      (if (Finset.univ.filter fun x => f x = true).card < K then (1 : ℝ) else 0) ≤
+        (2 : ℝ) ^ K * ∏ x : Input, g x (f x) := by
+    have hprod : ∏ x : Input, g x (f x) =
+        (1 / 2 : ℝ) ^ (Finset.univ.filter fun x => f x = true).card := by
+      simp only [g, Finset.prod_ite, Finset.prod_const_one, mul_one, Finset.prod_const]
+    rw [hprod]
+    split_ifs with hlt
+    · have hpow : (1 / 2 : ℝ) ^ K ≤ (1 / 2 : ℝ) ^ (Finset.univ.filter fun x => f x = true).card :=
+        pow_le_pow_of_le_one (by norm_num) (by norm_num) hlt.le
+      calc (1 : ℝ) = (2 : ℝ) ^ K * (1 / 2 : ℝ) ^ K := by
+            rw [← mul_pow]
+            norm_num
+        _ ≤ (2 : ℝ) ^ K * (1 / 2 : ℝ) ^ (Finset.univ.filter fun x => f x = true).card :=
+          mul_le_mul_of_nonneg_left hpow (by positivity)
+    · positivity
+  have hmgf : ∑ f : Input → Bool, (π f).toReal * ∏ x : Input, g x (f x) ≤
+      Real.exp (-(K : ℝ)) := by
+    rw [sum_pi_mul_prod]
+    have hcoord (x : Input) :
+        ∑ b : Bool, (PMF.coin p b).toReal * g x b = 1 - (p : ℝ) / 2 := by
+      rw [Fintype.sum_bool]
+      simp only [g, PMF.coin_apply_toReal, Bool.false_eq_true, ↓reduceIte]
+      ring
+    simp_rw [hcoord, Finset.prod_const, Finset.card_univ]
+    have hone : 1 - (p : ℝ) / 2 ≤ Real.exp (-(p : ℝ) / 2) := by
+      linarith [Real.add_one_le_exp (-(p : ℝ) / 2)]
+    refine (pow_le_pow_left₀ (by linarith [p.property.2]) hone _).trans_eq ?_
+    rw [← Real.exp_natCast_mul]
+    congr 1
+    linarith
+  calc ∑ f : Input → Bool, (π f).toReal *
+          (if (Finset.univ.filter fun x => f x = true).card < K then (1 : ℝ) else 0)
+      ≤ ∑ f : Input → Bool, (π f).toReal * ((2 : ℝ) ^ K * ∏ x : Input, g x (f x)) :=
+        Finset.sum_le_sum fun f _ => mul_le_mul_of_nonneg_left (hpt f) ENNReal.toReal_nonneg
+    _ = (2 : ℝ) ^ K * ∑ f : Input → Bool, (π f).toReal * ∏ x : Input, g x (f x) := by
+        rw [Finset.mul_sum]
+        exact Finset.sum_congr rfl fun f _ => by ring
+    _ ≤ (2 : ℝ) ^ K * Real.exp (-(K : ℝ)) := mul_le_mul_of_nonneg_left hmgf (by positivity)
+    _ = (2 / Real.exp 1) ^ K := by
+        rw [div_pow, div_eq_mul_inv, ← Real.exp_natCast_mul, mul_one, ← Real.exp_neg]
+
+/-- For any real vector `w : α → ℝ` with `8 * ε ^ 2 ≤ ∑ y, w y ^ 2` (`0 < ε`), a uniformly random
+sign vector `r : α → Bool` satisfies `2 * ε < ∑ y, w y * signVal (r y)` with probability at
+least `1 / 24`. -/
+lemma rademacher_one_sided_tail_ge {α : Type*} [Fintype α] [DecidableEq α]
+    (w : α → ℝ) {ε : ℝ} (hε0 : 0 < ε) (hV : 8 * ε ^ 2 ≤ ∑ y : α, w y ^ 2) :
+    (1 / 24 : ℝ) ≤
+      (Finset.univ.filter fun r : α → Bool => 2 * ε < ∑ y : α, w y * signVal (r y)).dens := by
+  let Y : (α → Bool) → ℝ := fun r => ∑ y, w y * signVal (r y)
+  have hm2 : 𝔼 r : α → Bool, Y r ^ 2 = ∑ y, w y ^ 2 := expect_sq_sum_mul_signVal w
+  have hm4 : 𝔼 r : α → Bool, Y r ^ 4 ≤ 3 * (𝔼 r : α → Bool, Y r ^ 2) ^ 2 := by
+    rw [hm2]; exact expect_sum_mul_signVal_pow_four_le w
+  have hVpos : 0 < 𝔼 r : α → Bool, Y r ^ 2 := hm2 ▸ lt_of_lt_of_le (by positivity) hV
+  have hpz := Fintype.sq_one_sub_sq_le_mul_dens_of_expect_pow_four_le hm4 hVpos
+    (t := 1 / Real.sqrt 2) (by positivity)
+    ((div_le_one (Real.sqrt_pos.mpr (by norm_num))).mpr (Real.one_le_sqrt.mpr (by norm_num)))
+  rw [hm2, div_pow, one_pow, Real.sq_sqrt (by norm_num)] at hpz
+  set Gpos := Finset.univ.filter fun r : α → Bool => 2 * ε < Y r
+  set Gneg := Finset.univ.filter fun r : α → Bool => Y r < -(2 * ε)
+  have h2ε_le : 2 * ε ≤ 1 / Real.sqrt 2 * Real.sqrt (∑ y, w y ^ 2) :=
+    (Real.le_sqrt_of_sq_le (by nlinarith : (2 * ε) ^ 2 ≤ 1 / 2 * ∑ y, w y ^ 2)).trans_eq
+      (by rw [Real.sqrt_mul (by norm_num), one_div, Real.sqrt_inv, ← one_div])
+  have hsub : Finset.univ.filter (fun r : α → Bool =>
+      1 / Real.sqrt 2 * Real.sqrt (∑ y, w y ^ 2) < |Y r|) ⊆ Gpos ∪ Gneg := by
+    intro r hr
+    rcases lt_abs.mp (h2ε_le.trans_lt (Finset.mem_filter.mp hr).2) with hpos | hneg
+    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpos⟩)
+    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by linarith⟩)
+  have hsym : (Gneg.dens : ℝ) = (Gpos.dens : ℝ) := by
+    have hneg_eq (r : α → Bool) : Y (fun y => !(r y)) = -Y r := by
+      simp only [Y, signVal_not, mul_neg, Finset.sum_neg_distrib]
+    have hcomp := (Fintype.expect_comp_not (M := ℝ)
+      fun r : α → Bool => if 2 * ε < Y r then (1 : ℝ) else 0).symm
+    simp only [hneg_eq, lt_neg, Fintype.expect_boole] at hcomp
+    simpa only [Gpos, Gneg, Fintype.expect_boole] using hcomp.symm
+  have hle : (1 / 12 : ℝ) ≤ (Gpos.dens : ℝ) + (Gneg.dens : ℝ) := by
+    have h1 := (NNRat.cast_le (K := ℝ)).mpr
+      ((Finset.dens_le_dens hsub).trans (Finset.dens_union_le Gpos Gneg))
+    have h2 : (1 / 12 : ℝ) ≤ ((Finset.univ.filter fun r : α → Bool =>
+        1 / Real.sqrt 2 * Real.sqrt (∑ y, w y ^ 2) < |Y r|).dens : ℝ) := by linarith
+    exact h2.trans (h1.trans_eq (NNRat.cast_add _ _))
+  linarith
+
+/-- If every subset `A` of size at least `K` (`2 * K ≤ |α|`) satisfies
+`|∑ x ∈ A, u x| ≤ B * A.card`, then `∑ x : α, |u x| ≤ 3 * B * |α|`. -/
+lemma sum_abs_le_three_mul_of_subset_sum_le {α : Type*} [Fintype α] {u : α → ℝ} {K : ℕ}
+    {B : ℝ} (hKN : 2 * K ≤ Fintype.card α)
+    (hsum : ∀ A : Finset α, K ≤ A.card → |∑ x ∈ A, u x| ≤ B * A.card) :
+    ∑ x : α, |u x| ≤ 3 * B * Fintype.card α := by
+  classical
+  rcases Nat.eq_zero_or_pos (Fintype.card α) with hcard0 | hpos
+  · have hu : (Finset.univ : Finset α) = ∅ :=
+      Finset.card_eq_zero.mp (by simpa only [Finset.card_univ] using hcard0)
+    simp only [hu, Finset.sum_empty, hcard0, Nat.cast_zero, mul_zero, le_refl]
+  have hall := hsum Finset.univ (by simp only [Finset.card_univ]; omega)
+  simp only [Finset.card_univ] at hall
+  have hB : 0 ≤ B := by
+    have hN1 : (1 : ℝ) ≤ Fintype.card α := by cast_linarith
+    nlinarith [abs_nonneg (∑ x : α, u x)]
+  set P := Finset.univ.filter fun x : α => 0 ≤ u x
+  set Q := Finset.univ.filter fun x : α => ¬0 ≤ u x
+  have hPQ_card : P.card + Q.card = Fintype.card α := by
+    rw [Finset.card_filter_add_card_filter_not, Finset.card_univ]
+  set Spos := ∑ x ∈ P, u x
+  set Sneg := ∑ x ∈ Q, (-u x)
+  have hSneg_nn : 0 ≤ Sneg := Finset.sum_nonneg fun x hx => by
+    have := not_le.mp (Finset.mem_filter.mp hx).2; linarith
+  have habs_sum : ∑ x : α, |u x| = Spos + Sneg := by
+    have hsplit := Finset.sum_filter_add_sum_filter_not Finset.univ
+      (fun x : α => 0 ≤ u x) (fun x => |u x|)
+    have h1 : ∑ x ∈ P, |u x| = Spos :=
+      Finset.sum_congr rfl fun x hx => abs_of_nonneg (Finset.mem_filter.mp hx).2
+    have h2 : ∑ x ∈ Q, |u x| = Sneg :=
+      Finset.sum_congr rfl fun x hx => abs_of_neg (not_le.mp (Finset.mem_filter.mp hx).2)
+    linarith
+  have hdiff_sum : ∑ x : α, u x = Spos - Sneg := by
+    have hsplit := Finset.sum_filter_add_sum_filter_not Finset.univ (fun x : α => 0 ≤ u x) u
+    have hneg : ∑ x ∈ Q, u x = -Sneg := by simp only [Sneg, Finset.sum_neg_distrib, neg_neg]
+    linarith
+  rw [hdiff_sum] at hall
+  have hall_b := abs_le.mp hall
+  by_cases hP : K ≤ P.card
+  · have hPb := (abs_le.mp (hsum P hP)).2
+    cast_nlinarith [Finset.card_le_univ P]
+  · have hQ : K ≤ Q.card := by omega
+    have hQb := hsum Q hQ
+    rw [show ∑ x ∈ Q, u x = -Sneg by simp only [Sneg, Finset.sum_neg_distrib, neg_neg],
+      abs_neg, abs_of_nonneg hSneg_nn] at hQb
+    cast_nlinarith [Finset.card_le_univ Q]
+
+end DiscreteTailAndSubset
 
 end Cslib.Probability.RTBounds

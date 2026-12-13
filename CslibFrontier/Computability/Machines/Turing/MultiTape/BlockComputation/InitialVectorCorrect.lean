@@ -29,7 +29,7 @@ variable {k s : ℕ} {Q : Type}
 theorem values_of_capacity (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
     (limit m r : ℕ) (hcapacity : r ≤ limit.size) :
     values M e ⟨limit, m, r⟩ =
-      List.ofFn (fun j : Fin r => InitialChunk.chunk M e (m, j)) := by
+      List.ofFn (fun j : Fin r => InitialChunk.chunk M e ⟨m, j⟩) := by
   rw [values_eq_ofFn, Nat.min_eq_left hcapacity]
 
 /-- The full paid leaf vector is exactly the existing packed initial view. -/

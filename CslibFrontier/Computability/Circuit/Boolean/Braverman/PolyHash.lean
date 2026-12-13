@@ -21,6 +21,7 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Probability.HashFamily.Polynomial
 import CslibFrontier.Probability.KWiseIndependent.Polynomial
 import CslibFrontier.Probability.PMF
@@ -60,8 +61,10 @@ under [#895](https://github.com/cslib-community/cslib-frontier/issues/895), M3):
 
 * `Cslib.Circuits.Boolean.Braverman.computableInPolyTime_ac0Independence`,
   `Cslib.Circuits.Boolean.Braverman.computableInPolyTime_ac0FieldWidth`,
+  `Cslib.Circuits.Boolean.Braverman.computableInPolyTime_ac0FieldTable`,
   `Cslib.Circuits.Boolean.Braverman.computableInPolyTime_seedCoeffs'`,
-  `Cslib.Circuits.Boolean.Braverman.computableInPolyTime_polyHashBits'`: native polynomial-time
+  `Cslib.Circuits.Boolean.Braverman.computableInPolyTime_polyHashBits'`,
+  `Cslib.Circuits.Boolean.Braverman.computableInPolyTime_polyHashPRG`: native polynomial-time
   computability of Braverman's parameter maps, seed slicing, and polynomial-hash evaluation.
 * `Cslib.Circuits.Boolean.Braverman.polyHashBits_fools`: `1 / 12`-fooling of `AC⁰` circuits by
   `polyHashBits` over uniform `k * w`-bit seeds.
@@ -190,6 +193,43 @@ theorem computableInPolyTime_polyHashBits' {α : Type} {encIn : α ↪ List Bool
     ComputableInPolyTime (fun a => polyHashBits (tab a) (m a) (w a) (cs a)) encIn encBits := by
   have _ := computableInPolyTime_bits_unary
   polytime [polyHashBits]
+
+private theorem pow_ac0FieldWidth_le (m : ℕ) : 2 ^ ac0FieldWidth m ≤ 2 * m + 4 := by
+  rcases le_total (Nat.clog 2 (m + 1)) 2 with h | h
+  · rw [ac0FieldWidth, max_eq_right h]
+    omega
+  · rw [ac0FieldWidth, max_eq_left h]
+    exact (Nat.two_pow_clog_two_le (m + 1)).trans (by omega)
+
+/-- Native polynomial-time computability of `fieldTable (ac0FieldWidth m)` from unary `m`. -/
+theorem computableInPolyTime_ac0FieldTable :
+    ComputableInPolyTime (fun m : ℕ => fieldTable (ac0FieldWidth m)) encUnary encTable :=
+  computableInPolyTime_fieldTable computableInPolyTime_ac0FieldWidth
+    (by growth_poly [pow_ac0FieldWidth_le])
+
+/-- End-to-end native polynomial-time computability of the Braverman PRG from unary output
+length `p.1` and seed bits `p.2`, closing the `fieldTable` table parameter. -/
+theorem computableInPolyTime_polyHashPRG (d Δ : ℕ) :
+    ComputableInPolyTime
+      (fun p : ℕ × List Bool =>
+        polyHashBits (fieldTable (ac0FieldWidth p.1)) p.1 (ac0FieldWidth p.1)
+          (seedCoeffs (ac0Independence d Δ p.1) (ac0FieldWidth p.1) p.2))
+      (encProd encUnary encBits) encBits := by
+  have _ := computableInPolyTime_ac0FieldTable
+  have hw : ComputableInPolyTime (fun p : ℕ × List Bool => ac0FieldWidth p.1)
+      (encProd encUnary encBits) encUnary := by
+    have _ := computableInPolyTime_ac0FieldWidth
+    polytime
+  have _ := computableInPolyTime_ac0Independence d Δ
+  exact computableInPolyTime_polyHashBits' (by polytime) (by polytime) hw
+    (computableInPolyTime_seedCoeffs' (by polytime) hw (by polytime))
+
+/-- Upper bound on the PRG independence parameter `ac0Independence d Δ m`: at most
+`(64 * ac0ParamQ d m) ^ ((2 * Δ + 3) * (Δ + 7) + 1)`, polynomial in `log₂ m` for fixed
+`(d, Δ)`. -/
+theorem ac0Independence_le (d Δ m : ℕ) :
+    ac0Independence d Δ m ≤ (64 * ac0ParamQ d m) ^ ((2 * Δ + 3) * (Δ + 7) + 1) :=
+  independence_le (le_trans (by decide) (le_max_right _ _)) Δ
 
 private theorem ofList_polyHashBits_eq_polynomialHash {m k w : ℕ} (hw0 : w ≠ 0)
     (hm_lt_2w : m < 2 ^ w) (seed : BitString (k * w)) :

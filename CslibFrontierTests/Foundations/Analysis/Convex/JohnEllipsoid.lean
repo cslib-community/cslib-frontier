@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Analysis.Convex.JohnEllipsoid
-import Mathlib.Algebra.Order.Star.Real
+import Mathlib.Algebra.Order.Star.Real -- shake: keep (StarOrderedRing ℝ for PosDef.one)
 
 /-! # Concrete witnesses for Loewner–John ellipsoid and trace-leverage theorems -/
 
@@ -94,17 +94,39 @@ example :
       (by rw [hG, det_one]; exact isUnit_one)
   · simpa using exists_johnProb_leverageScore_le (by omega : 0 < 2) φ hspan
 
-/-- Polymorphic `leverageScore_convexComb_le` exercised over `ι = Bool` (not `Fin d`). -/
+/-- Polymorphic `leverageScore_convexComb_le` exercised over `ι = Bool` with non-uniform weights
+`μ = (3, 1)` mixed with uniform `ν₀ = (1, 1)` at `ε = 1 / 2`: at `x = false`, the leverage score
+strictly increases from `1 / 3` to `1 / 2` (violating an unscaled bound) while staying below
+`(1 - 1 / 2)⁻¹ * (1 / 3) = 2 / 3`. -/
 example :
     let φ : Bool → Bool → ℝ := fun b => Pi.single b 1
-    let με := (1 - (1 / 2 : ℝ)) • (fun _ : Bool => (1 : ℝ)) + (1 / 2 : ℝ) • (fun _ => 1)
-    (gramMatrix φ με).PosDef ∧
-      leverageScore φ με true ≤ (1 - (1 / 2 : ℝ))⁻¹ * leverageScore φ (fun _ => 1) true := by
-  intro φ
-  have hG : gramMatrix φ (fun _ => 1) = 1 := by
+    let μ : Bool → ℝ := fun b => if b then 1 else 3
+    let με := (1 - (1 / 2 : ℝ)) • μ + (1 / 2 : ℝ) • (fun _ => 1)
+    leverageScore φ μ false = 1 / 3 ∧
+      leverageScore φ με false = 1 / 2 ∧
+      (gramMatrix φ με).PosDef ∧
+      leverageScore φ με false ≤ (1 - (1 / 2 : ℝ))⁻¹ * leverageScore φ μ false := by
+  intro φ μ με
+  have hdiag (w : Bool → ℝ) : gramMatrix φ w = diagonal w := by
     ext i j
     cases i <;> cases j <;> simp [gramMatrix_apply, φ]
-  exact leverageScore_convexComb_le φ (fun _ => zero_le_one) (hG ▸ PosDef.one)
-    (by norm_num) (by norm_num) true
+  have hlev (w : Bool → ℝ) (hw : ∀ b, w b ≠ 0) : leverageScore φ w false = (w false)⁻¹ := by
+    have hinv : (diagonal w)⁻¹ = diagonal (fun b => (w b)⁻¹) :=
+      Matrix.inv_eq_right_inv <| by
+        rw [diagonal_mul_diagonal]
+        ext i j
+        cases i <;> cases j <;> simp [hw]
+    simp [leverageScore, hdiag, hinv, φ]
+  have hG : (gramMatrix φ μ).PosDef :=
+    gramMatrix_posDef_of_spanning φ (fun b => by cases b <;> norm_num [μ]) fun v hv =>
+      funext fun b => by simpa [φ, dotProduct_single] using hv b
+  have hμ_val : leverageScore φ μ false = 1 / 3 := by
+    rw [hlev μ (fun b => by cases b <;> norm_num [μ])]
+    norm_num [μ]
+  have hμε_val : leverageScore φ με false = 1 / 2 := by
+    rw [hlev με (fun b => by cases b <;> norm_num [με, μ])]
+    norm_num [με, μ]
+  exact ⟨hμ_val, hμε_val,
+    leverageScore_convexComb_le φ (fun _ => zero_le_one) hG (by norm_num) (by norm_num) false⟩
 
 end CslibFrontierTests.JohnEllipsoid

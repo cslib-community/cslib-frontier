@@ -11,10 +11,8 @@ public import CslibFrontier.Probability.OptimalStopping.Prophet
 public import Mathlib.Analysis.SpecialFunctions.Exponential
 import CslibFrontier.Probability.PMF.TailQuantile
 import CslibFrontier.Probability.PMF.Bind
-import Mathlib.Probability.ProbabilityMassFunction.Constructions
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.SupportTsum
-import Mathlib.Algebra.Ring.GeomSum
 
 /-!
 # The i.i.d. prophet inequality with one randomized threshold
@@ -226,15 +224,15 @@ private theorem geom_identity {p r : ℝ≥0∞} (h : p + r = 1) (n : ℕ) :
   rw [mul_comm p, ← Finset.sum_range_reflect]
   exact hgeom
 
-/-- **The i.i.d. prophet inequality with one randomized threshold.** If `tieRule τ`, with a
-tie-breaking coin, accepts each of `n` i.i.d. values with probability `1/n`, it collects at
+/-- **The i.i.d. prophet inequality with one randomized threshold.** If `n ≥ 1` and `tieRule τ`,
+with a tie-breaking coin, accepts each of `n` i.i.d. values with probability `1/n`, it collects at
 least `1 - (1 - 1/n)ⁿ` of the prophet's expected reward. -/
-theorem one_sub_pow_mul_expectedMax_le {n : ℕ} (μ : PMF ℝ≥0) (τ : ℝ≥0) (coin : PMF Bool)
+theorem one_sub_pow_mul_expectedMax_le {n : ℕ} (hn : 1 ≤ n) (μ : PMF ℝ≥0) (τ : ℝ≥0)
+    (coin : PMF Bool)
     (hacc : (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = true} = (n : ℝ≥0∞)⁻¹) :
     (1 - (1 - (n : ℝ≥0∞)⁻¹) ^ n) * expectedMax (List.replicate n μ) ≤
       tieExpectedReward τ coin (List.replicate n μ) := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp
+  have hn0 : n ≠ 0 := by omega
   set ν := withCoin coin μ with hν
   set p := ν.toOuterMeasure {o | tieAccept τ o = true} with hp_def
   set r := ν.toOuterMeasure {o | tieAccept τ o = false} with hr_def
@@ -246,13 +244,14 @@ theorem one_sub_pow_mul_expectedMax_le {n : ℕ} (μ : PMF ℝ≥0) (τ : ℝ≥
     rw [hp_def, toOuterMeasure_eq_tsum_bool, hr', ← tsum_add, ← ν.tsum_coe]
     refine tsum_congr fun o => ?_
     cases tieAccept τ o <;> simp
-  have hpne : p ≠ ⊤ := by rw [hacc]; exact ENNReal.inv_ne_top.mpr (by exact_mod_cast hn.ne')
+  have hpne : p ≠ ⊤ := by rw [hacc]; exact ENNReal.inv_ne_top.mpr (by exact_mod_cast hn0)
   have hr : r = 1 - (n : ℝ≥0∞)⁻¹ := by
     rw [← hacc]; exact ENNReal.eq_sub_of_add_eq hpne (by rw [add_comm]; exact hpr)
   have hA : A = τ * p + B := tsum_withCoin_mul_ite_tieAccept τ coin μ
+  have hnp : (n : ℝ≥0∞) * p = 1 := by
+    rw [hacc]
+    exact ENNReal.mul_inv_cancel (by exact_mod_cast hn0) (by simp)
   have hM : expectedMax (List.replicate n μ) ≤ n * A := by
-    have hnp : (n : ℝ≥0∞) * p = 1 :=
-      by rw [hacc]; exact ENNReal.mul_inv_cancel (by exact_mod_cast hn.ne') (by simp)
     calc expectedMax (List.replicate n μ) ≤ τ + n * B := expectedMax_replicate_le τ μ n
       _ = n * A := by
         rw [hA]
@@ -262,11 +261,9 @@ theorem one_sub_pow_mul_expectedMax_le {n : ℕ} (μ : PMF ℝ≥0) (τ : ℝ≥
     ENNReal.sub_eq_of_eq_add (ENNReal.pow_ne_top (ne_top_of_le_ne_top ENNReal.one_ne_top
       (by rw [← hpr]; exact le_add_self))) (geom_identity hpr n).symm
   rw [tieExpectedReward_replicate, ← hr, hgeom]
-  have hnp : p * (n : ℝ≥0∞) = 1 := by
-    rw [hacc]; exact ENNReal.inv_mul_cancel (by exact_mod_cast hn.ne') (by simp)
   calc p * (∑ i ∈ Finset.range n, r ^ i) * expectedMax (List.replicate n μ)
       ≤ p * (∑ i ∈ Finset.range n, r ^ i) * (n * A) := by gcongr
-    _ = (p * n) * (A * ∑ i ∈ Finset.range n, r ^ i) := by ring
+    _ = (n * p) * (A * ∑ i ∈ Finset.range n, r ^ i) := by ring
     _ = A * ∑ i ∈ Finset.range n, r ^ i := by rw [hnp, one_mul]
 
 private theorem ofReal_one_sub_exp_le {n : ℕ} (hn : 0 < n) :
@@ -283,17 +280,17 @@ private theorem ofReal_one_sub_exp_le {n : ℕ} (hn : 0 < n) :
   have := Real.one_sub_div_pow_le_exp_neg (n := n) (t := 1) (by exact_mod_cast hn)
   linarith
 
-/-- **The i.i.d. prophet inequality, `1 - 1/e` form.** -/
-theorem ofReal_one_sub_exp_mul_expectedMax_le {n : ℕ} (μ : PMF ℝ≥0) (τ : ℝ≥0) (coin : PMF Bool)
+/-- **The i.i.d. prophet inequality, `1 - 1/e` form** (for `n ≥ 1` arrivals). -/
+theorem ofReal_one_sub_exp_mul_expectedMax_le {n : ℕ} (hn : 1 ≤ n) (μ : PMF ℝ≥0) (τ : ℝ≥0)
+    (coin : PMF Bool)
     (hacc : (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = true} = (n : ℝ≥0∞)⁻¹) :
     ENNReal.ofReal (1 - Real.exp (-1)) * expectedMax (List.replicate n μ) ≤
       tieExpectedReward τ coin (List.replicate n μ) := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp [expectedMax, listMax]
   calc ENNReal.ofReal (1 - Real.exp (-1)) * expectedMax (List.replicate n μ)
       ≤ (1 - (1 - (n : ℝ≥0∞)⁻¹) ^ n) * expectedMax (List.replicate n μ) := by
-        gcongr; exact ofReal_one_sub_exp_le hn
-    _ ≤ _ := one_sub_pow_mul_expectedMax_le μ τ coin hacc
+        gcongr
+        exact ofReal_one_sub_exp_le hn
+    _ ≤ _ := one_sub_pow_mul_expectedMax_le hn μ τ coin hacc
 
 /-- Every acceptance probability `q ∈ (0, 1]` is attained by a threshold with a tie-breaking
 coin. -/
@@ -320,20 +317,19 @@ theorem exists_tieAccept_eq (μ : PMF ℝ≥0) {q : ℝ≥0∞} (hq : 0 < q) (hq
   · rw [toOuterMeasure_tieAccept, PMF.ofFintype_apply, Bool.cond_true,
       ENNReal.div_mul_cancel h0 (PMF.apply_ne_top _ _), add_tsub_cancel_of_le hgt]
 
-/-- **The i.i.d. prophet inequality**: for `n` i.i.d. values, some threshold with a tie-breaking
-coin collects at least `1 - (1 - 1/n)ⁿ ≥ 1 - 1/e` of the prophet's expected reward. -/
-theorem exists_one_sub_pow_mul_expectedMax_le (μ : PMF ℝ≥0) (n : ℕ) :
+/-- **The i.i.d. prophet inequality**: for `n ≥ 1` i.i.d. values, some threshold with a
+tie-breaking coin collects at least `1 - (1 - 1/n)ⁿ ≥ 1 - 1/e` of the prophet's expected
+reward. -/
+theorem exists_one_sub_pow_mul_expectedMax_le (μ : PMF ℝ≥0) {n : ℕ} (hn : 1 ≤ n) :
     ∃ (τ : ℝ≥0) (coin : PMF Bool),
       (1 - (1 - (n : ℝ≥0∞)⁻¹) ^ n) * expectedMax (List.replicate n μ) ≤
         tieExpectedReward τ coin (List.replicate n μ) ∧
       ENNReal.ofReal (1 - Real.exp (-1)) * expectedMax (List.replicate n μ) ≤
         tieExpectedReward τ coin (List.replicate n μ) := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact ⟨0, PMF.pure false, by simp [expectedMax, listMax]⟩
   obtain ⟨τ, coin, h⟩ := exists_tieAccept_eq μ (q := (n : ℝ≥0∞)⁻¹) (by simp)
     (ENNReal.inv_le_one.mpr (by exact_mod_cast hn))
-  exact ⟨τ, coin, one_sub_pow_mul_expectedMax_le μ τ coin h,
-    ofReal_one_sub_exp_mul_expectedMax_le μ τ coin h⟩
+  exact ⟨τ, coin, one_sub_pow_mul_expectedMax_le hn μ τ coin h,
+    ofReal_one_sub_exp_mul_expectedMax_le hn μ τ coin h⟩
 
 private theorem tsum_tiePayoff_le_valueFrom (τ : ℝ≥0) (coin : PMF Bool) :
     ∀ (laws : List (PMF ℝ≥0)) (past : List ℝ≥0),
@@ -365,14 +361,15 @@ theorem tieExpectedReward_le_valueFrom (τ : ℝ≥0) (coin : PMF Bool) (laws : 
   simp only [payoff_tieRule]
   exact tsum_tiePayoff_le_valueFrom τ coin laws []
 
-/-- **The optimal gambler on i.i.d. values** collects at least `1 - (1 - 1/n)ⁿ ≥ 1 - 1/e` of the
-prophet's expected reward. -/
-theorem one_sub_pow_mul_expectedMax_le_expectedReward_optimalRule (μ : PMF ℝ≥0) (n : ℕ) :
+/-- **The optimal gambler on `n ≥ 1` i.i.d. values** collects at least `1 - (1 - 1/n)ⁿ ≥ 1 - 1/e`
+of the prophet's expected reward. -/
+theorem one_sub_pow_mul_expectedMax_le_expectedReward_optimalRule (μ : PMF ℝ≥0) {n : ℕ}
+    (hn : 1 ≤ n) :
     (1 - (1 - (n : ℝ≥0∞)⁻¹) ^ n) * expectedMax (List.replicate n μ) ≤
         expectedReward (optimalRule reward (List.replicate n μ)) (List.replicate n μ) ∧
       ENNReal.ofReal (1 - Real.exp (-1)) * expectedMax (List.replicate n μ) ≤
         expectedReward (optimalRule reward (List.replicate n μ)) (List.replicate n μ) := by
-  obtain ⟨τ, coin, h₁, h₂⟩ := exists_one_sub_pow_mul_expectedMax_le μ n
+  obtain ⟨τ, coin, h₁, h₂⟩ := exists_one_sub_pow_mul_expectedMax_le μ hn
   rw [expectedReward, tsum_payoff_optimalRule]
   exact ⟨h₁.trans (tieExpectedReward_le_valueFrom τ coin _),
     h₂.trans (tieExpectedReward_le_valueFrom τ coin _)⟩

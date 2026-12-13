@@ -401,7 +401,7 @@ theorem isOraclePPT_prvSimReduction_of_guard
     (guard : ℕ → Query Fn → Prop) [∀ k q, Decidable (guard k q)]
     (hguard : ComputableInPolyTime (fun p : (ℕ × List Bool) × (Query Fn × σ) =>
       decide (guard p.1.1 p.2.1)) (encPrvChosen encFn encσ) encBool)
-    (cont : ℕ → Query Fn → σ → Probability.WordOracleComp Unit Bool)
+    (cont : ℕ → Query Fn → σ → Probability.FunctionOracleComp Unit Bool)
     (hcont : Probability.IsOraclePPTOn (encPrvChosen encFn encσ) encBool
       (fun p => cont p.1.1 p.2.1 p.2.2)) :
     Probability.IsOraclePPT encBool (fun k _ => do
@@ -424,7 +424,7 @@ theorem isOraclePPT_prvSimReduction_of_bounded
     (hn : ComputableInPolyTime n encFn encUnary)
     (hq : ComputableInPolyTime q encFn encUnary)
     (hlen : ComputableInPolyTime coinLen (encProd encUnary encFn) encUnary)
-    (cont : ℕ → Query Fn → σ → List Bool → Probability.WordOracleComp Unit Bool)
+    (cont : ℕ → Query Fn → σ → List Bool → Probability.FunctionOracleComp Unit Bool)
     (hcont : Probability.IsOraclePPTOn (encProd (encPrvChosen encFn encσ) encBits) encBool
       (fun p => cont p.1.1.1 p.1.2.1 p.1.2.2 p.2)) :
     Probability.IsOraclePPT encBool (fun k _ => do
@@ -437,10 +437,10 @@ theorem isOraclePPT_prvSimReduction_of_bounded
   have := hB.guess
   realize_ppt
 
-/-- Library construction (no cited definition): one word-oracle step querying `req` and appending
-the reply truncated to `len` bits. -/
+/-- Library construction (no cited definition): one function-oracle step querying `req` and
+appending the reply truncated to `len` bits. -/
 @[expose] noncomputable def replyStepWord (len : ℕ) (req : List Bool) (rs : List (List Bool)) :
-    Probability.WordOracleComp Unit (List (List Bool)) :=
+    Probability.FunctionOracleComp Unit (List (List Bool)) :=
   (fun reply => rs ++ [reply]) <$> (List.take len <$> ProbOracleComp.query
     (spec := fun _ : Unit × List Bool => List Bool) ((), req))
 
@@ -465,7 +465,7 @@ theorem length_le_of_mem_support_replyStepWord {len : ℕ} {req : List Bool}
     List.sum_cons, List.sum_nil, List.length_take]
 
 /-- Library infrastructure (no cited result): iterating `replyStepWord len (req ·.length)` from
-`[]` for `c` steps against a pure-answering word oracle collects `(List.range c).map` of the
+`[]` for `c` steps against a pure-answering function oracle collects `(List.range c).map` of the
 replies truncated to `len` bits. -/
 theorem run_iterate_replyStepWord (len c : ℕ) (req : ℕ → List Bool)
     (O : Unit × List Bool → ProbComp (List Bool)) (ans : ℕ → List Bool)
