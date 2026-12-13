@@ -9,22 +9,14 @@ module
 
 public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Scheme
 public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
-public import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.StatisticalDistance.Product
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Computational and Statistical Security of Word-Level Naor–Pinkas OPE
@@ -378,10 +370,7 @@ private theorem closeTo_project_replicate_sampleExp (F : PrimeOrderGroupFamily) 
   have hunif : PMF.uniformOfFintype (I → ZMod (F.order d)) =
       (PMF.uniformOfFintype (Fin I.card → ZMod (F.order d))).map
         (fun g (i : I) => g (e.symm i)) := by
-    let eqv : (Fin I.card → ZMod (F.order d)) ≃ (I → ZMod (F.order d)) :=
-      Equiv.arrowCongr e (Equiv.refl _)
-    have h := PMF.uniformOfFintype_map_equiv eqv
-    exact h.symm
+    relabel_uniform (Equiv.arrowCongr e (Equiv.refl (ZMod (F.order d))))
   rw [hcast, hunif]
   exact (closeTo_iid_sampleExp F n d I.card).map _
 
@@ -399,15 +388,7 @@ private theorem map_swap_uniform_prod {I : Type*} [Fintype I] [DecidableEq I]
       left_inv := fun ⟨v, u⟩ => Prod.ext (funext fun i => by cases h : b i <;> simp [h])
         (funext fun i => by cases h : b i <;> simp [h])
       right_inv := fun f => funext fun i => by cases h : b i <;> simp [h] }
-  have hpair : ((PMF.uniformOfFintype (I → G)).bind fun v =>
-      (PMF.uniformOfFintype (I → G)).map fun u (i : I) =>
-        if b i then (u i, v i) else (v i, u i)) =
-      (PMF.uniformOfFintype ((I → G) × (I → G))).map e := by
-    rw [← PMF.uniformOfFintype_prod, PMF.map_bind]
-    congr 1; funext v
-    rw [PMF.map_comp]
-    rfl
-  rw [hpair, PMF.uniformOfFintype_map_equiv]
+  relabel_uniform e
 
 private theorem opeChaffTable_restrict_eq_bind (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     {k α : ℕ} {pts : List ℕ} (I : Finset (Fin pts.length)) :
@@ -487,15 +468,7 @@ theorem closeTo_opeChaffTable_restrict_uniform (F : PrimeOrderGroupFamily) (n : 
     calc _ = (ProbComp.eval (BitString.sampleList pts.length)).bind fun bits =>
           (PMF.uniformOfFintype (I → ZMod q)).bind fun v =>
             (PMF.uniformOfFintype (I → ZMod q)).map fun u => combine v u bits := by
-          have h1 (v : I → ZMod q) :
-              ((PMF.uniformOfFintype (I → ZMod q)).bind fun u =>
-                (ProbComp.eval (BitString.sampleList pts.length)).map (combine v u)) =
-              (ProbComp.eval (BitString.sampleList pts.length)).bind fun bits =>
-                (PMF.uniformOfFintype (I → ZMod q)).map fun u => combine v u bits := by
-            simp only [← PMF.bind_pure_comp]
-            exact PMF.bind_comm _ _ _
-          simp only [h1]
-          exact PMF.bind_comm _ _ _
+          pmf_swap
       _ = (ProbComp.eval (BitString.sampleList pts.length)).bind fun _ =>
           PMF.uniformOfFintype (I → ZMod q × ZMod q) :=
           congrArg _ (funext fun bits =>
@@ -638,23 +611,23 @@ theorem opeChaffTable_full_ne_of_ne (F : PrimeOrderGroupFamily) (n : ℕ) (d : F
   obtain ⟨r1, hr1z, hin1⟩ :=
     opeChaffTable_const_mem_support F n d (k := k) (α₁ := α₁) (pts := pts)
   intro heq
-  rw [← heq, PMF.mem_support_map_iff] at hin1
-  obtain ⟨⟨bits, tbl⟩, hsupp, htbl_eq⟩ := hin1
-  unfold opeReceiverPrepare at hsupp
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hsupp
-  obtain ⟨sTail, hsTail, chaff, hchaff, bits', hbits', hpair⟩ := hsupp
+  rw [← heq] at hin1
+  supp_cases hin1 [opeReceiverPrepare] with
+    ⟨_, ⟨sTail, hsTail, chaff, hchaff, bits', hbits', rfl⟩, htbl⟩
+  change opeBuildChaffPairs q α₀ sTail pts chaff bits' =
+    List.replicate pts.length (r1 % q, r1 % q) at htbl
   have hsLen : sTail.length = k := by
-    rw [ProbComp.eval_replicate_iid, PMF.mem_support_map_iff] at hsTail
-    obtain ⟨v, _, rfl⟩ := hsTail; simp
+    rw [ProbComp.eval_replicate_iid] at hsTail
+    supp_cases hsTail with ⟨v, _, rfl⟩
+    simp
   have hcLen : chaff.length = pts.length := by
-    rw [ProbComp.eval_replicate_iid, PMF.mem_support_map_iff] at hchaff
-    obtain ⟨v, _, rfl⟩ := hchaff; simp
+    rw [ProbComp.eval_replicate_iid] at hchaff
+    supp_cases hchaff with ⟨v, _, rfl⟩
+    simp
   have hbLen : bits'.length = pts.length := by
-    rw [BitString.eval_sampleList, BitString.uniformList, PMF.mem_support_map_iff] at hbits'
-    obtain ⟨v, _, rfl⟩ := hbits'; simp
-  have htbl : opeBuildChaffPairs q α₀ sTail pts chaff bits' =
-      List.replicate pts.length (r1 % q, r1 % q) := (congrArg Prod.snd hpair).symm.trans htbl_eq
+    rw [BitString.eval_sampleList, BitString.uniformList] at hbits'
+    supp_cases hbits' with ⟨v, _, rfl⟩
+    simp
   let S₀ := opePolyOfList q (α₀ :: sTail)
   have hS₀deg : S₀.degree < pts.length :=
     Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr
@@ -711,9 +684,7 @@ theorem closeTo_opeExpReceiverKeys_uniform (F : PrimeOrderGroupFamily) (n : ℕ)
       (fun r => List.ofFn fun i => F.encode d (r i • F.generator d)) =
       (PMF.uniformOfFintype (Fin bits.length → ZMod (F.order d))).map
         (fun r => List.ofFn fun i => F.encode d ((e r i) • F.generator d)) := by
-    change _ = (PMF.uniformOfFintype _).map
-      ((fun r => List.ofFn fun i => F.encode d (r i • F.generator d)) ∘ e)
-    rw [← PMF.map_comp, PMF.uniformOfFintype_map_equiv]
+    relabel_uniform ← e
   rw [hunif]
   refine closeTo_replicate_sampleExp_list F n d bits.length _ _ fun recvCoins hlen => ?_
   unfold opeExpReceiverKeys
@@ -850,24 +821,15 @@ every uniform strict-PPT `OPEExpSenderAdversary` has negligible advantage betwee
 private def opeExpEmbedDDHPairs (F : PrimeOrderGroupFamily) (d : F.Desc)
     (ch : OPEExpSenderChoice) (rTail tChosen : List ℕ)
     (ddhWords : List (List Bool × List Bool)) : List OPEExpOTPair :=
-  let q := F.order d
   let gW := F.encode d (F.generator d)
-  let pairs := opeBuildChaffPairs q ch.secret ch.sTail ch.pts ch.chaff ch.bits
-  let evalPairs := opeSenderEvalPairs q ch.pCoeffs rTail ch.pts pairs
-  ((evalPairs.zip (ch.bits.zip ch.recvCoins)).zip (tChosen.zip ddhWords)).map fun row =>
-    let q0 := row.1.1.1
-    let q1 := row.1.1.2
-    let b := row.1.2.1
-    let r := row.1.2.2
-    let tC := row.2.1
-    let vW := row.2.2.1
-    let wW := row.2.2.2
-    let qC := if b then q1 else q0
-    let qU := if b then q0 else q1
-    let ctC := opeExpEncryptBranch F d (F.smul (d, r, gW)) qC tC
-    let ctU : OPEExpOTCiphertext :=
-      ⟨vW, F.add (d, F.smul (d, qU, gW), F.wordSub d wW (F.smul (d, r, vW)))⟩
-    if b then ⟨ctU, ctC⟩ else ⟨ctC, ctU⟩
+  let pairs := opeBuildChaffPairs (F.order d) ch.secret ch.sTail ch.pts ch.chaff ch.bits
+  let evalPairs := opeSenderEvalPairs (F.order d) ch.pCoeffs rTail ch.pts pairs
+  ((evalPairs.zip (ch.bits.zip ch.recvCoins)).zip (tChosen.zip ddhWords)).map
+    fun (((q0, q1), (b, r)), (tC, (vW, wW))) =>
+      let ctC := opeExpEncryptBranch F d (F.smul (d, r, gW)) (if b then q1 else q0) tC
+      let ctU : OPEExpOTCiphertext :=
+        ⟨vW, F.add (d, F.smul (d, if b then q0 else q1, gW), F.wordSub d wW (F.smul (d, r, vW)))⟩
+      if b then ⟨ctU, ctC⟩ else ⟨ctC, ctU⟩
 
 /-- Reduction from plain-model exponent-domain OPE sender privacy to single-secret Multi-DDH (I):
 given `(u, [(v₀, w₀), …, (v_{m-1}, w_{m-1})])`, encrypts each chosen branch honestly and embeds
@@ -891,6 +853,13 @@ noncomputable def opeExpToDDHDistinguisher (F : PrimeOrderGroupFamily)
     (dP k dR m : ℕ → ℕ) (A : OPEExpSenderAdversary F) : F.DDHDistinguisher :=
   F.singleSecretMultiDDHToDDHDistinguisher m (opeExpToSingleSecretMultiDDH F dP k dR m A)
 
+attribute [local fun_prop]
+  Cslib.Crypto.PrimeOrderGroupFamily.encSingleSecretMultiDDHInput_secParam_polyTime
+  Cslib.Crypto.PrimeOrderGroupFamily.encSingleSecretMultiDDHInput_groupParameters_polyTime
+  Cslib.Crypto.PrimeOrderGroupFamily.encSingleSecretMultiDDHInput_leftPublic_polyTime
+  Cslib.Crypto.PrimeOrderGroupFamily.encSingleSecretMultiDDHInput_pairs_polyTime
+
+@[local fun_prop]
 private theorem computableInPolyTime_opeExpValid {dP k m : ℕ → ℕ}
     (hdP : ComputableInPolyTime dP encUnary encUnary)
     (hk : ComputableInPolyTime k encUnary encUnary)
@@ -900,148 +869,23 @@ private theorem computableInPolyTime_opeExpValid {dP k m : ℕ → ℕ}
     (hch : ComputableInPolyTime ch enc encOPEExpSenderChoice) :
     ComputableInPolyTime (fun a => OPEExpValid (dP (n a)) (k (n a)) (m (n a)) (ch a)) enc
       encBool := by
-  unfold OPEExpValid
-  have h1 : ComputableInPolyTime (fun a => decide ((ch a).pCoeffs.length ≤ dP (n a) + 1)) enc
-      encBool := ComputableInPolyTime.unary_le'
-    ((ComputableInPolyTime.length_list encNat).comp (encOPEExpSenderChoice_pCoeffs_polyTime hch))
-    (ComputableInPolyTime.unary_add' (hdP.comp hn) (.const 1))
-  have h2 : ComputableInPolyTime (fun a => decide ((ch a).sTail.length ≤ k (n a))) enc encBool :=
-    ComputableInPolyTime.unary_le'
-      ((ComputableInPolyTime.length_list encNat).comp (encOPEExpSenderChoice_sTail_polyTime hch))
-      (hk.comp hn)
-  have h3 : ComputableInPolyTime (fun a => decide ((ch a).pts.length = m (n a))) enc encBool :=
-    ComputableInPolyTime.unary_decide_eq
-      ((ComputableInPolyTime.length_list encNat).comp (encOPEExpSenderChoice_pts_polyTime hch))
-      (hm.comp hn)
-  have h4 : ComputableInPolyTime (fun a => decide ((ch a).chaff.length = m (n a))) enc encBool :=
-    ComputableInPolyTime.unary_decide_eq
-      ((ComputableInPolyTime.length_list encNat).comp (encOPEExpSenderChoice_chaff_polyTime hch))
-      (hm.comp hn)
-  have h5 : ComputableInPolyTime (fun a => decide ((ch a).bits.length = m (n a))) enc encBool :=
-    ComputableInPolyTime.unary_decide_eq
-      ((ComputableInPolyTime.length_list encBool).comp (encOPEExpSenderChoice_bits_polyTime hch))
-      (hm.comp hn)
-  have h6 : ComputableInPolyTime (fun a => decide ((ch a).recvCoins.length = m (n a))) enc
-      encBool := ComputableInPolyTime.unary_decide_eq
-    ((ComputableInPolyTime.length_list encNat).comp (encOPEExpSenderChoice_recvCoins_polyTime hch))
-    (hm.comp hn)
-  exact ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.bool_and'
-        (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and' h1 h2) h3) h4) h5) h6
+  have hbits : ComputableInPolyTime (fun a => (ch a).bits) enc encBits :=
+    ComputableInPolyTime.listToBits.comp (by realize_ppt)
+  realize_ppt [OPEExpValid]
 
-private theorem computableInPolyTime_opeExpEmbedZip (F : PrimeOrderGroupFamily) :
-    let E0 := encProd (encProd (encProd F.encSingleSecretMultiDDHInput encOPEExpSenderChoice)
-      (encList encNat)) (encList encNat)
+@[local fun_prop]
+private theorem computableInPolyTime_opeExpEmbedDDHPairs {F : PrimeOrderGroupFamily} {α : Type}
+    {enc : α ↪ List Bool} {d : α → F.Desc} {ch : α → OPEExpSenderChoice}
+    {rTail tChosen : α → List ℕ} {ddhWords : α → List (List Bool × List Bool)}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hch : ComputableInPolyTime ch enc encOPEExpSenderChoice)
+    (hr : ComputableInPolyTime rTail enc (encList encNat))
+    (ht : ComputableInPolyTime tChosen enc (encList encNat))
+    (hw : ComputableInPolyTime ddhWords enc (encList (encProd encBits encBits))) :
     ComputableInPolyTime
-      (fun p : (((F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ) × List ℕ) =>
-        let pairs := opeBuildChaffPairs (F.order p.1.1.1.groupParameters) p.1.1.2.secret
-          p.1.1.2.sTail p.1.1.2.pts p.1.1.2.chaff p.1.1.2.bits
-        let evalPairs := opeSenderEvalPairs (F.order p.1.1.1.groupParameters) p.1.1.2.pCoeffs
-          p.1.2 p.1.1.2.pts pairs
-        let ddhWords := p.1.1.1.pairs.map fun q =>
-          (F.encode p.1.1.1.groupParameters q.1, F.encode p.1.1.1.groupParameters q.2)
-        (evalPairs.zip (p.1.1.2.bits.zip p.1.1.2.recvCoins)).zip (p.2.zip ddhWords))
-      E0 (encList (encProd (encProd (encProd encNat encNat) (encProd encBool encNat))
-        (encProd encNat (encProd encBits encBits)))) := by
-  intro E0
-  have hx : ComputableInPolyTime
-      (fun p : (((F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ) × List ℕ) =>
-        p.1.1.1) E0 F.encSingleSecretMultiDDHInput := by fun_prop
-  have hd : ComputableInPolyTime
-      (fun p : (((F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ) × List ℕ) =>
-        p.1.1.1.groupParameters) E0 F.encDesc :=
-    F.encSingleSecretMultiDDHInput_groupParameters_polyTime hx
-  have hch : ComputableInPolyTime
-      (fun p : (((F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ) × List ℕ) =>
-        p.1.1.2) E0 encOPEExpSenderChoice := by fun_prop
-  have hpairs := computableInPolyTime_opeBuildChaffPairs hd
-    (encOPEExpSenderChoice_secret_polyTime hch) (encOPEExpSenderChoice_sTail_polyTime hch)
-    (encOPEExpSenderChoice_pts_polyTime hch) (encOPEExpSenderChoice_chaff_polyTime hch)
-    (encOPEExpSenderChoice_bits_polyTime hch)
-  have heval := computableInPolyTime_opeSenderEvalPairs hd
-    (encOPEExpSenderChoice_pCoeffs_polyTime hch)
-    (by fun_prop : ComputableInPolyTime
-      (fun p : (((F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ) × List ℕ) =>
-        p.1.2) E0 (encList encNat))
-    (encOPEExpSenderChoice_pts_polyTime hch) hpairs
-  have hddh : ComputableInPolyTime
-      (fun p : (((F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ) × List ℕ) =>
-        p.1.1.1.pairs.map fun q =>
-          (F.encode p.1.1.1.groupParameters q.1, F.encode p.1.1.1.groupParameters q.2))
-      E0 (encList (encProd encBits encBits)) :=
-    .of_enc_eq (F.encSingleSecretMultiDDHInput_pairs_polyTime hx) fun p =>
-      (F.encList_encCarrierPair p.1.1.1.groupParameters p.1.1.1.pairs).symm
-  have htC : ComputableInPolyTime
-      (fun p : (((F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ) × List ℕ) => p.2)
-      E0 (encList encNat) := by fun_prop
-  exact (ComputableInPolyTime.zip (encProd (encProd encNat encNat) (encProd encBool encNat))
-    (encProd encNat (encProd encBits encBits))).comp
-    (((ComputableInPolyTime.zip (encProd encNat encNat) (encProd encBool encNat)).comp
-      (heval.prod ((ComputableInPolyTime.zip encBool encNat).comp
-        ((encOPEExpSenderChoice_bits_polyTime hch).prod
-          (encOPEExpSenderChoice_recvCoins_polyTime hch))))).prod
-      ((ComputableInPolyTime.zip encNat (encProd encBits encBits)).comp (htC.prod hddh)))
-
-private theorem computableInPolyTime_opeExpEmbedDDHPairs (F : PrimeOrderGroupFamily) :
-    let E0 := encProd (encProd (encProd F.encSingleSecretMultiDDHInput encOPEExpSenderChoice)
-      (encList encNat)) (encList encNat)
-    ComputableInPolyTime
-      (fun p : (((F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ) × List ℕ) =>
-        opeExpEmbedDDHPairs F p.1.1.1.groupParameters p.1.1.2 p.1.2 p.2
-          (p.1.1.1.pairs.map fun q =>
-            (F.encode p.1.1.1.groupParameters q.1, F.encode p.1.1.1.groupParameters q.2)))
-      E0 (encList encOPEExpOTPair) := by
-  intro E0
-  unfold opeExpEmbedDDHPairs
-  refine ComputableInPolyTime.mapWithInput (computableInPolyTime_opeExpEmbedZip F) ?_
-  let E := encProd E0 (encProd (encProd (encProd encNat encNat) (encProd encBool encNat))
-    (encProd encNat (encProd encBits encBits)))
-  have hx' : ComputableInPolyTime
-      (fun q : ((((F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ) × List ℕ) ×
-        (((ℕ × ℕ) × (Bool × ℕ)) × (ℕ × (List Bool × List Bool)))) => q.1.1.1.1)
-      E F.encSingleSecretMultiDDHInput := by fun_prop
-  have hd' := F.encSingleSecretMultiDDHInput_groupParameters_polyTime hx'
-  have hg' := F.computableInPolyTime_encode_generator hd'
-  have hb : ComputableInPolyTime
-      (fun q : ((((F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ) × List ℕ) ×
-        (((ℕ × ℕ) × (Bool × ℕ)) × (ℕ × (List Bool × List Bool)))) => q.2.1.2.1)
-      E encBool := by fun_prop
-  have hr : ComputableInPolyTime
-      (fun q : ((((F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ) × List ℕ) ×
-        (((ℕ × ℕ) × (Bool × ℕ)) × (ℕ × (List Bool × List Bool)))) => q.2.1.2.2)
-      E encNat := by fun_prop
-  have htC : ComputableInPolyTime
-      (fun q : ((((F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ) × List ℕ) ×
-        (((ℕ × ℕ) × (Bool × ℕ)) × (ℕ × (List Bool × List Bool)))) => q.2.2.1)
-      E encNat := by fun_prop
-  have hvW : ComputableInPolyTime
-      (fun q : ((((F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ) × List ℕ) ×
-        (((ℕ × ℕ) × (Bool × ℕ)) × (ℕ × (List Bool × List Bool)))) => q.2.2.2.1)
-      E encBits := by fun_prop
-  have hwW : ComputableInPolyTime
-      (fun q : ((((F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ) × List ℕ) ×
-        (((ℕ × ℕ) × (Bool × ℕ)) × (ℕ × (List Bool × List Bool)))) => q.2.2.2.2)
-      E encBits := by fun_prop
-  have hqC := ComputableInPolyTime.ite' hb
-    (by fun_prop : ComputableInPolyTime (fun q : _ × (((ℕ × ℕ) × (Bool × ℕ)) × _) => q.2.1.1.2)
-      E encNat)
-    (by fun_prop : ComputableInPolyTime (fun q : _ × (((ℕ × ℕ) × (Bool × ℕ)) × _) => q.2.1.1.1)
-      E encNat)
-  have hqU := ComputableInPolyTime.ite' hb
-    (by fun_prop : ComputableInPolyTime (fun q : _ × (((ℕ × ℕ) × (Bool × ℕ)) × _) => q.2.1.1.1)
-      E encNat)
-    (by fun_prop : ComputableInPolyTime (fun q : _ × (((ℕ × ℕ) × (Bool × ℕ)) × _) => q.2.1.1.2)
-      E encNat)
-  have hctC := encOPEExpOTCiphertext_mk_polyTime
-    (F.computableInPolyTime_smul_comp hd' htC hg')
-    (F.computableInPolyTime_add_comp hd' (F.computableInPolyTime_smul_comp hd' hqC hg')
-      (F.computableInPolyTime_smul_comp hd' htC (F.computableInPolyTime_smul_comp hd' hr hg')))
-  have hctU := encOPEExpOTCiphertext_mk_polyTime hvW
-    (F.computableInPolyTime_add_comp hd' (F.computableInPolyTime_smul_comp hd' hqU hg')
-      (F.computableInPolyTime_wordSub hd' hwW (F.computableInPolyTime_smul_comp hd' hr hvW)))
-  exact ComputableInPolyTime.ite' hb
-    (encOPEExpOTPair_mk_polyTime hctU hctC) (encOPEExpOTPair_mk_polyTime hctC hctU)
+      (fun a => opeExpEmbedDDHPairs F (d a) (ch a) (rTail a) (tChosen a) (ddhWords a))
+      enc (encList encOPEExpOTPair) := by
+  realize_ppt [opeExpEmbedDDHPairs, opeExpEncryptBranch]
 
 /-- `opeExpToSingleSecretMultiDDH` is uniform strict PPT whenever the parameter schedules are
 computable in polynomial time (in unary) and `A.IsPPT`. -/
@@ -1052,55 +896,23 @@ theorem isPPT_opeExpToSingleSecretMultiDDH (F : PrimeOrderGroupFamily) {dP k dR 
     (hm : ComputableInPolyTime m encUnary encUnary)
     {A : OPEExpSenderAdversary F} (hA : A.IsPPT) :
     (opeExpToSingleSecretMultiDDH F dP k dR m A).IsPPT := by
+  obtain ⟨hchoose, hguess⟩ := hA
+  have hguess' : IsPPTOn
+      (encProd encUnary (encProd F.encDesc
+        (encProd encBits (encProd encBits (encList encOPEExpOTPair)))))
+      encBool (fun p => A.guess p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) :=
+    hguess.preprocess
+      (prepare := fun p : ℕ × F.Desc × List Bool × List Bool × List OPEExpOTPair =>
+        ⟨p.1, p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2⟩)
+      (by realize_ppt)
+  have hddh : ComputableInPolyTime
+      (fun x : F.SingleSecretMultiDDHInput =>
+        x.pairs.map fun q => (F.encode x.groupParameters q.1, F.encode x.groupParameters q.2))
+      F.encSingleSecretMultiDDHInput (encList (encProd encBits encBits)) :=
+    .of_enc_eq (F.encSingleSecretMultiDDHInput_pairs_polyTime (by realize_ppt)) fun x =>
+      (F.encList_encCarrierPair x.groupParameters x.pairs).symm
   rw [PrimeOrderGroupFamily.SingleSecretMultiDDHDistinguisher.isPPT_iff]
-  unfold opeExpToSingleSecretMultiDDH
-  have hchoose : IsPPTOn F.encSingleSecretMultiDDHInput encOPEExpSenderChoice
-      (fun x => A.choose x.secParam x.groupParameters) :=
-    hA.1.preprocess
-      ((F.encSingleSecretMultiDDHInput_secParam_polyTime (by fun_prop)).prod
-        (F.encSingleSecretMultiDDHInput_groupParameters_polyTime (by fun_prop)))
-  let E1 := encProd F.encSingleSecretMultiDDHInput encOPEExpSenderChoice
-  have hx1 : ComputableInPolyTime
-      (fun p : F.SingleSecretMultiDDHInput × OPEExpSenderChoice => p.1)
-      E1 F.encSingleSecretMultiDDHInput := by fun_prop
-  have hn1 := F.encSingleSecretMultiDDHInput_secParam_polyTime hx1
-  have hd1 := F.encSingleSecretMultiDDHInput_groupParameters_polyTime hx1
-  have hvalid : ComputableInPolyTime
-      (fun p : F.SingleSecretMultiDDHInput × OPEExpSenderChoice =>
-        OPEExpValid (dP p.1.secParam) (k p.1.secParam) (m p.1.secParam) p.2) E1 encBool :=
-    computableInPolyTime_opeExpValid hdP hk hm hn1 (by fun_prop)
-  have hrTail : IsPPTOn E1 (encList encNat)
-      (fun p => OracleComp.replicate (dR p.1.secParam)
-        (F.sampleExp p.1.secParam p.1.groupParameters)) :=
-    (F.isPPTOn_sampleExp hn1 hd1).replicate (hdR.comp hn1)
-  let E2 := encProd E1 (encList encNat)
-  have hx2 : ComputableInPolyTime
-      (fun p : (F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ => p.1.1)
-      E2 F.encSingleSecretMultiDDHInput := by fun_prop
-  have hn2 := F.encSingleSecretMultiDDHInput_secParam_polyTime hx2
-  have hd2 := F.encSingleSecretMultiDDHInput_groupParameters_polyTime hx2
-  have htChosen : IsPPTOn E2 (encList encNat)
-      (fun p => OracleComp.replicate (m p.1.1.secParam)
-        (F.sampleExp p.1.1.secParam p.1.1.groupParameters)) :=
-    (F.isPPTOn_sampleExp hn2 hd2).replicate (hm.comp hn2)
-  let E3 := encProd E2 (encList encNat)
-  have hx3 : ComputableInPolyTime
-      (fun p : ((F.SingleSecretMultiDDHInput × OPEExpSenderChoice) × List ℕ) × List ℕ => p.1.1.1)
-      E3 F.encSingleSecretMultiDDHInput := by fun_prop
-  have hguess : IsPPTOn E3 encBool
-      (fun p => A.guess p.1.1.1.secParam p.1.1.1.groupParameters p.1.1.2.state
-        (F.encode p.1.1.1.groupParameters p.1.1.1.leftPublic)
-        (opeExpEmbedDDHPairs F p.1.1.1.groupParameters p.1.1.2 p.1.2 p.2
-          (p.1.1.1.pairs.map fun q =>
-            (F.encode p.1.1.1.groupParameters q.1, F.encode p.1.1.1.groupParameters q.2)))) :=
-    hA.2.preprocess (encOPEExpSenderGuessIn_mk_polyTime F
-      (F.encSingleSecretMultiDDHInput_secParam_polyTime hx3)
-      (F.encSingleSecretMultiDDHInput_groupParameters_polyTime hx3)
-      (by fun_prop) (F.encSingleSecretMultiDDHInput_leftPublic_polyTime hx3)
-      (computableInPolyTime_opeExpEmbedDDHPairs F))
-  exact hchoose.bind_pair (IsPPTOn.cond hvalid
-    (hrTail.bind_pair (htChosen.bind_pair hguess))
-    (ComputableInPolyTime.const false).isPPTOn)
+  realize_ppt [opeExpToSingleSecretMultiDDH]
 
 /-- `opeExpToDDHDistinguisher` is uniform strict PPT whenever `dP, k, dR, m` are computable in
 polynomial time (in unary) and `A.IsPPT`. -/
@@ -1166,10 +978,7 @@ private theorem replicate_pair_split_by_bits {α : Type*} (μ : PMF α) (bits : 
     cases b
     · exact PMF.map_id _
     · simp only [↓reduceIte]
-      rw [PMF.map_bind]
-      simp only [PMF.map_comp, Function.comp_def, Prod.swap_prod_mk]
-      simp only [← PMF.bind_pure_comp]
-      exact PMF.bind_comm _ _ _
+      pmf_swap
   have hpi := PMF.piFin_pair (fun _ : Fin bits.length => μ) (fun _ : Fin bits.length => μ)
   have hmap := congrArg (PMF.map fun (p : (Fin bits.length → α) × (Fin bits.length → α)) =>
     List.ofFn fun i : Fin bits.length => if bits[i] then (p.2 i, p.1 i) else (p.1 i, p.2 i)) hpi
@@ -1197,31 +1006,17 @@ private theorem replicate_triple_split {α : Type*} (μ : PMF α) (m : ℕ) :
   | zero => simp [PMF.iid]
   | succ m ih =>
     simp only [PMF.iid, pmf_norm, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ]
-    congr 1; funext a0
-    rw [PMF.bind_comm (PMF.iid μ m) μ]
-    congr 1; funext b0
-    have hinner (fb : Fin m → α) :
-        ((PMF.iid μ m).bind fun fa => μ.bind fun c0 => (PMF.iid μ m).map fun fc =>
-          (a0, b0, c0) :: List.ofFn fun i : Fin m => (fa i, fb i, fc i)) =
-        μ.bind fun c0 => (PMF.iid μ m).bind fun fa => (PMF.iid μ m).map fun fc =>
-          (a0, b0, c0) :: List.ofFn fun i : Fin m => (fa i, fb i, fc i) :=
-      PMF.bind_comm _ _ _
-    have hswap : ((PMF.iid μ m).bind fun fa =>
-        (PMF.iid μ m).bind fun fb =>
-          μ.bind fun c0 => (PMF.iid μ m).map fun fc =>
-            (a0, b0, c0) :: List.ofFn fun i : Fin m => (fa i, fb i, fc i)) =
-        μ.bind fun c0 =>
-          ((PMF.iid μ m).bind fun fa =>
-            (PMF.iid μ m).bind fun fb =>
-              (PMF.iid μ m).map fun fc =>
-                List.ofFn fun i : Fin m => (fa i, fb i, fc i)).map ((a0, b0, c0) :: ·) := by
-      rw [PMF.bind_comm (PMF.iid μ m) (PMF.iid μ m)]
-      simp only [hinner]
-      rw [PMF.bind_comm (PMF.iid μ m) μ]
-      congr 1; funext c0
-      rw [PMF.bind_comm (PMF.iid μ m) (PMF.iid μ m)]
-      simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    simp only [hswap, ← ih, PMF.map_comp, Function.comp_def]
+    have hstep : ((PMF.iid (μ.bind fun a => μ.bind fun b => μ.bind fun c => PMF.pure (a, b, c))
+        m).map List.ofFn) =
+        (PMF.iid μ m).bind fun fa => (PMF.iid μ m).bind fun fb =>
+          (PMF.iid μ m).map fun fc => List.ofFn fun i : Fin m => (fa i, fb i, fc i) := ih
+    calc _ = μ.bind fun a0 => μ.bind fun b0 => μ.bind fun c0 =>
+          ((PMF.iid (μ.bind fun a => μ.bind fun b => μ.bind fun c => PMF.pure (a, b, c))
+              m).map List.ofFn).map ((a0, b0, c0) :: ·) := by
+          simp only [pmf_norm]
+      _ = _ := by
+          rw [hstep]
+          pmf_swap
 
 private theorem opeExpReal_eq_split (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     {dP k dR m : ℕ} {ch : OPEExpSenderChoice} (hv : OPEExpValid dP k m ch = true) :
@@ -1255,8 +1050,7 @@ private theorem opeExpReal_eq_split (F : PrimeOrderGroupFamily) (n : ℕ) (d : F
     have h0 := replicate_pair_split_by_bits (ProbComp.eval (F.sampleExp n d)) ch.bits
     subst hbits
     rw [h0]
-    simp only [← PMF.bind_pure_comp]
-    exact PMF.bind_comm _ _ _
+    pmf_swap
   have hmap_rep : ∀ (rTail : List ℕ),
       ((PMF.map List.ofFn (PMF.iid ((ProbComp.eval (F.sampleExp n d)).bind fun t0 =>
         (ProbComp.eval (F.sampleExp n d)).bind fun t1 => PMF.pure (t0, t1)) m)).bind fun rands =>
@@ -1280,13 +1074,9 @@ private theorem opeExpReal_eq_split (F : PrimeOrderGroupFamily) (n : ℕ) (d : F
     rw [hrep]
     simp only [pmf_norm]
     rfl
-  simp only [PMF.pure_map, hmap_rep]
-  rw [PMF.bind_comm ((PMF.iid (ProbComp.eval (F.sampleExp n d)) dR).map List.ofFn)]
-  simp only [PMF.bind_map, Function.comp_def]
-  congr 1; funext tU
-  congr 1; funext rTail
-  congr 1; funext tC
-  refine Prod.ext rfl ?_
+  simp only [PMF.pure_map, hmap_rep, PMF.bind_map, Function.comp_def]
+  pmf_swap with tU rTail tC
+  refine congrArg PMF.pure (Prod.ext rfl ?_)
   have heq := opeExpEmbed_real_eq F d hv (List.ofFn rTail) (a : ZMod (F.order d))
     (fun i => (tU i : ZMod (F.order d)))
     (List.ofFn tC) (List.ofFn tU) (by simp) (by simp) (fun i => by simp)
@@ -1310,6 +1100,13 @@ private theorem closeTo_opeExpReal_multiDDHReal (F : PrimeOrderGroupFamily) (n :
               (F.encode d (a • F.generator d),
                 opeExpEmbedDDHPairs F d ch rTail tChosen ddhWords)
     CloseTo realLaw multiLaw ((((1 + m : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+  let cont (a : ZMod (F.order d)) (tU : Fin m → ZMod (F.order d)) :
+      PMF (List Bool × List OPEExpOTPair) :=
+    (ProbComp.eval (OracleComp.replicate dR (F.sampleExp n d))).bind fun rTail =>
+      (ProbComp.eval (OracleComp.replicate m (F.sampleExp n d))).map fun tCList =>
+        let ddhWords := List.ofFn fun i : Fin m =>
+          (F.encode d (tU i • F.generator d), F.encode d ((a * tU i) • F.generator d))
+        (F.encode d (a • F.generator d), opeExpEmbedDDHPairs F d ch rTail tCList ddhWords)
   dsimp only
   have hmulti_eq :
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
@@ -1320,40 +1117,19 @@ private theorem closeTo_opeExpReal_multiDDHReal (F : PrimeOrderGroupFamily) (n :
               (F.encode d (a • F.generator d),
                 opeExpEmbedDDHPairs F d ch rTail tChosen ddhWords)) =
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-        (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).bind fun tU =>
-          (ProbComp.eval (OracleComp.replicate dR (F.sampleExp n d))).bind fun rTail =>
-            (ProbComp.eval (OracleComp.replicate m (F.sampleExp n d))).map fun tCList =>
-              let ddhWords := List.ofFn fun i : Fin m =>
-                (F.encode d (tU i • F.generator d), F.encode d ((a * tU i) • F.generator d))
-              (F.encode d (a • F.generator d),
-                opeExpEmbedDDHPairs F d ch rTail tCList ddhWords) := by
-    congr 1; funext a
+        (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).bind fun tU => cont a tU := by
+    peel_binds a
     rw [PrimeOrderGroupFamily.multiDDHRealTupleLaw, PMF.bind_map]
-    congr 1; funext tU
-    simp [List.map_ofFn, Function.comp_def]
+    peel_binds tU
+    simp [cont, List.map_ofFn, Function.comp_def]
   rw [opeExpReal_eq_split F n d hv, hmulti_eq]
-  have h1 := ((F.closeTo_uniform_sampleExp n d).symm).bind_left fun a =>
+  game_trans [(PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
     ((ProbComp.eval (OracleComp.replicate m (F.sampleExp n d))).map fun tUList (i : Fin m) =>
-      (tUList.getD i.val 0 : ZMod (F.order d))).bind fun tU =>
-      (ProbComp.eval (OracleComp.replicate dR (F.sampleExp n d))).bind fun rTail =>
-        (ProbComp.eval (OracleComp.replicate m (F.sampleExp n d))).map fun tCList =>
-          let ddhWords := List.ofFn fun i : Fin m =>
-            (F.encode d (tU i • F.generator d), F.encode d ((a * tU i) • F.generator d))
-          (F.encode d (a • F.generator d),
-            opeExpEmbedDDHPairs F d ch rTail tCList ddhWords)
-  have h2 := CloseTo.bind_right (PMF.uniformOfFintype (ZMod (F.order d))) fun a _ =>
-    (closeTo_replicate_sampleExp F n d m).bind_left fun tU =>
-      (ProbComp.eval (OracleComp.replicate dR (F.sampleExp n d))).bind fun rTail =>
-        (ProbComp.eval (OracleComp.replicate m (F.sampleExp n d))).map fun tCList =>
-          let ddhWords := List.ofFn fun i : Fin m =>
-            (F.encode d (tU i • F.generator d), F.encode d ((a * tU i) • F.generator d))
-          (F.encode d (a • F.generator d),
-            opeExpEmbedDDHPairs F d ch rTail tCList ddhWords)
-  have hsum : (((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + (((m : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞)) =
-      ((((1 + m : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    rw [← ENNReal.coe_add, ← add_div]
-    congr 1; push_cast; ring
-  exact hsum ▸ (h1.trans h2)
+      (tUList.getD i.val 0 : ZMod (F.order d))).bind fun tU => cont a tU]
+  · exact (F.closeTo_uniform_sampleExp n d).symm.bind_left _
+  · peel_binds a
+    exact (closeTo_replicate_sampleExp F n d m).bind_left (cont a)
+  · exact le_of_eq (by rw [← ENNReal.coe_add, ← add_div]; congr 1; push_cast; ring)
 
 private def opeExpBuildFrom (F : PrimeOrderGroupFamily) (d : F.Desc) {m : ℕ}
     (bits : List Bool) (recvCoins : List ℕ) (hbits : bits.length = m)
@@ -1395,36 +1171,26 @@ private theorem opeExpMultiRand_eq_otHybrid (F : PrimeOrderGroupFamily) (n : ℕ
   obtain ⟨_, _, hpts, hchaff, hbits, hcoins⟩ := opeExpValid_iff.mp hv
   let q := F.order d
   dsimp only
-  congr 1
-  funext a
+  peel_binds a
   rw [PrimeOrderGroupFamily.multiDDHRandomTupleLaw, PMF.bind_map]
   unfold opeOTHybridReceiverView opeSenderRespond
   simp only [pmf_norm, ProbComp.eval_replicate_iid]
-  rw [PMF.bind_comm (PMF.uniformOfFintype _) (PMF.iid (ProbComp.eval (F.sampleExp n d)) dR)]
-  congr 1
-  funext rTail
-  simp only [← PMF.bind_pure_comp]
-  rw [PMF.bind_comm (PMF.uniformOfFintype _) (PMF.iid (ProbComp.eval (F.sampleExp n d)) m)]
-  congr 1
-  funext tC
-  let splitE : (Fin m → ZMod q) × (Fin m → ZMod q) ≃ (Fin m → ZMod q × ZMod q) :=
-    { toFun := fun p i => (p.1 i, p.2 i), invFun := fun f => (fun i => (f i).1, fun i => (f i).2)
-      left_inv := fun _ => rfl, right_inv := fun _ => rfl }
-  rw [← PMF.uniformOfFintype_map_equiv splitE, PMF.bind_map, ← PMF.uniformOfFintype_prod,
-    PMF.bind_bind]
-  congr 1
-  funext tU
-  rw [PMF.bind_map]
+  pmf_swap with rTail tC
   let pairs := opeBuildChaffPairs (F.order d) ch.secret ch.sTail ch.pts ch.chaff ch.bits
   let evalPairs := opeSenderEvalPairs (F.order d) ch.pCoeffs (List.ofFn rTail) ch.pts pairs
-  let shift : (Fin m → ZMod (F.order d)) ≃ (Fin m → ZMod (F.order d)) :=
-    Equiv.piCongrRight fun i =>
-      let ev := evalPairs[i.val]'(by
-        simp [evalPairs, opeSenderEvalPairs, pairs, opeBuildChaffPairs, hpts, hchaff, hbits])
-      Equiv.addRight ((ch.recvCoins[i.val]'(by omega) : ZMod (F.order d)) * tU i -
-        if ch.bits[i.val]'(by omega) then ev.1 else ev.2)
-  conv_lhs => rw [← PMF.uniformOfFintype_map_equiv shift, PMF.bind_map]
-  refine congrArg _ (funext fun z => congrArg PMF.pure (Prod.ext rfl ?_))
+  let shiftAt (i : Fin m) (tv : ZMod q) : ZMod q :=
+    let ev := evalPairs[i.val]'(by
+      simp [evalPairs, opeSenderEvalPairs, pairs, opeBuildChaffPairs, hpts, hchaff, hbits])
+    (ch.recvCoins[i.val]'(by omega) : ZMod q) * tv -
+      if ch.bits[i.val]'(by omega) then ev.1 else ev.2
+  let combE : (Fin m → ZMod q) × (Fin m → ZMod q) ≃ (Fin m → ZMod q × ZMod q) :=
+    { toFun := fun p i => (p.1 i, p.2 i + shiftAt i (p.1 i))
+      invFun := fun f => (fun i => (f i).1, fun i => (f i).2 - shiftAt i (f i).1)
+      left_inv := fun ⟨tU, zU⟩ => Prod.ext rfl (funext fun i => add_sub_cancel_right _ _)
+      right_inv := fun f => funext fun i => Prod.ext rfl (sub_add_cancel _ _) }
+  relabel_uniform ← combE with p
+  rcases p with ⟨tU, z⟩
+  refine congrArg PMF.pure (Prod.ext rfl ?_)
   unfold opeExpEmbedDDHPairs opeExpBuildFrom
   refine List.ext_getElem (by simp [opeSenderEvalPairs, opeBuildChaffPairs, hpts, hchaff, hbits,
     hcoins]) fun i hi₁ hi₂ => ?_
@@ -1439,7 +1205,7 @@ private theorem opeExpMultiRand_eq_otHybrid (F : PrimeOrderGroupFamily) (n : ℕ
     ring
   simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn, opeExpEncryptBranch,
     F.smul_encode, F.add_encode, F.wordSub_encode, hsel, List.getD_eq_getElem?_getD,
-    shift, Equiv.piCongrRight_apply, Pi.map_apply, Equiv.coe_addRight, splitE, Equiv.coe_fn_mk]
+    combE, shiftAt, Equiv.coe_fn_mk]
   rw [List.getElem?_eq_getElem (by rw [List.length_map, hpts]; exact hi), Option.getD_some,
     List.getElem_map]
   cases hb : ch.bits[i]'(by omega) <;>
@@ -1517,32 +1283,27 @@ private theorem closeTo_opeExpIdeal_unif (F : PrimeOrderGroupFamily) (n : ℕ) (
   let q := F.order d
   let bld := opeExpBuildFrom F d ch.bits ch.recvCoins hbits hcoins
   let simQ := ProbComp.eval (opeSimEvalView F n d dR ch.pts (opePolyEvalNat q ch.pCoeffs ch.secret))
+  let sampA := (ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod q)
+  let sampM := (PMF.iid (ProbComp.eval (F.sampleExp n d)) m).map fun v (i : Fin m) => (v i : ZMod q)
   dsimp only
   rw [opeExpIdeal_eq_simEval F n d hv]
-  have ha := (F.closeTo_uniform_sampleExp n d).bind_left fun a =>
-    simQ.bind fun qChosen =>
+  game_trans [
+    sampA.bind fun a => simQ.bind fun qChosen =>
       (PMF.iid (ProbComp.eval (F.sampleExp n d)) m).bind fun tC =>
         (PMF.uniformOfFintype (Fin m → ZMod q)).bind fun tU =>
-          (PMF.uniformOfFintype (Fin m → ZMod q)).map fun zU => bld a qChosen tC tU zU
-  have htU := CloseTo.bind_right
-    ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod q)) fun a _ =>
-    CloseTo.bind_right simQ fun qChosen _ =>
-      CloseTo.bind_right (PMF.iid (ProbComp.eval (F.sampleExp n d)) m) fun tC _ =>
-        (closeTo_iid_sampleExp F n d m).symm.bind_left fun tU =>
-          (PMF.uniformOfFintype (Fin m → ZMod q)).map fun zU => bld a qChosen tC tU zU
-  have hzU := CloseTo.bind_right
-    ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod q)) fun a _ =>
-    CloseTo.bind_right simQ fun qChosen _ =>
-      CloseTo.bind_right (PMF.iid (ProbComp.eval (F.sampleExp n d)) m) fun tC _ =>
-        CloseTo.bind_right ((PMF.iid (ProbComp.eval (F.sampleExp n d)) m).map fun v (i : Fin m) =>
-            (v i : ZMod q)) fun tU _ =>
-          (closeTo_iid_sampleExp F n d m).symm.map fun zU => bld a qChosen tC tU zU
-  have hsum : (((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + (((m : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞)) +
-      (((m : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) =
-      ((((1 + 2 * m : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    rw [← ENNReal.coe_add, ← ENNReal.coe_add, ← add_div, ← add_div]
-    congr 1; push_cast; ring
-  exact hsum ▸ ((ha.trans htU).trans hzU)
+          (PMF.uniformOfFintype (Fin m → ZMod q)).map fun zU => bld a qChosen tC tU zU,
+    sampA.bind fun a => simQ.bind fun qChosen =>
+      (PMF.iid (ProbComp.eval (F.sampleExp n d)) m).bind fun tC =>
+        sampM.bind fun tU =>
+          (PMF.uniformOfFintype (Fin m → ZMod q)).map fun zU => bld a qChosen tC tU zU]
+  · exact (F.closeTo_uniform_sampleExp n d).bind_left _
+  · peel_binds a qChosen tC
+    exact (closeTo_iid_sampleExp F n d m).symm.bind_left _
+  · peel_binds a qChosen tC tU
+    exact (closeTo_iid_sampleExp F n d m).symm.map _
+  · exact le_of_eq (by
+      rw [← ENNReal.coe_add, ← ENNReal.coe_add, ← add_div, ← add_div]
+      congr 1; push_cast; ring)
 
 private theorem closeTo_multiDDHRandom_opeExpIdeal (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     {dP k dR m : ℕ} {ch : OPEExpSenderChoice} (hv : OPEExpValid dP k m ch = true)
@@ -1641,12 +1402,7 @@ private theorem multiDDH_comm_choose (F : PrimeOrderGroupFamily) (d : F.Desc)
       (ProbComp.eval (A.choose n d)).bind fun ch =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
           (tupleLaw a).bind fun tuple => body a tuple ch := by
-    have hinner (a : ZMod (F.order d)) :
-        ((tupleLaw a).bind fun tuple => (ProbComp.eval (A.choose n d)).bind (body a tuple)) =
-        (ProbComp.eval (A.choose n d)).bind fun ch =>
-          (tupleLaw a).bind fun tuple => body a tuple ch := PMF.bind_comm _ _ _
-    simp only [hinner]
-    exact PMF.bind_comm _ _ _
+    pmf_swap
   rw [hstep, hcomm]
   congr 1; funext ch
   dsimp only [body]
@@ -1663,9 +1419,10 @@ private theorem advantage_opeExpReal_multiDDHReal_le (F : PrimeOrderGroupFamily)
             ProbComp.eval (opeExpToSingleSecretMultiDDH F dP k dR m A n d (a • F.generator d)
               (List.ofFn tuple))) ≤
       (((1 + m n : ℕ) : ℝ≥0) / 2 ^ n) := by
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+  unfold opeExpSenderRealGame
+  peel_binds d
   rw [multiDDH_comm_choose F d dP k dR m A n (fun a => F.multiDDHRealTupleLaw d (Fin (m n)) a)]
-  refine Game.advantage_bind_le_nnreal (ProbComp.eval (A.choose n d)) _ _ fun ch => ?_
+  peel_binds ch
   by_cases hv : OPEExpValid (dP n) (k n) (m n) ch = true
   · simp only [hv, ↓reduceIte]
     have hre : (do
@@ -1691,8 +1448,8 @@ private theorem advantage_opeExpReal_multiDDHReal_le (F : PrimeOrderGroupFamily)
   · simp [hv]
 
 private theorem advantage_multiDDHRand_opeExpIdeal_le (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (dP k dR m : ℕ → ℕ) (hdeg : ∀ n, dP n * k n ≤ dR n)
-    (A : OPEExpSenderAdversary F) (n : ℕ) :
+    (setup : ℕ → PMF F.Desc) (dP k dR m : ℕ → ℕ)
+    (A : OPEExpSenderAdversary F) (n : ℕ) (hdeg : dP n * k n ≤ dR n) :
     Game.advantage
       ((setup n).bind fun d =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
@@ -1701,9 +1458,10 @@ private theorem advantage_multiDDHRand_opeExpIdeal_le (F : PrimeOrderGroupFamily
               (List.ofFn tuple)))
       (opeExpSenderIdealGame F setup dP k dR m A n) ≤
       (((1 + 2 * m n + 2 * dR n : ℕ) : ℝ≥0) / 2 ^ n) := by
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+  unfold opeExpSenderIdealGame
+  peel_binds d
   rw [multiDDH_comm_choose F d dP k dR m A n (fun _ => F.multiDDHRandomTupleLaw d (Fin (m n)))]
-  refine Game.advantage_bind_le_nnreal (ProbComp.eval (A.choose n d)) _ _ fun ch => ?_
+  peel_binds ch
   by_cases hv : OPEExpValid (dP n) (k n) (m n) ch = true
   · simp only [hv, ↓reduceIte]
     have hid : (do
@@ -1727,7 +1485,7 @@ private theorem advantage_multiDDHRand_opeExpIdeal_le (F : PrimeOrderGroupFamily
     change Game.advantage _ _ ≤ _
     rw [hid]
     exact ENNReal.coe_le_coe.mp (Game.coe_advantage_bind_le_of_closeTo
-      (closeTo_multiDDHRandom_opeExpIdeal F n d hv (hdeg n))
+      (closeTo_multiDDHRandom_opeExpIdeal F n d hv hdeg)
       (fun res => ProbComp.eval (A.guess n d ch.state res.1 res.2)))
   · simp [hv]
 
@@ -1737,7 +1495,7 @@ advantage between `opeExpSenderRealGame` and `opeExpSenderIdealGame` is bounded 
 advantage of `opeExpToDDHDistinguisher` plus the expected inverse group order and sampling loss
 `(2 + 7 * m n + 2 * dR n) / 2 ^ n`. -/
 theorem advantage_opeExpSenderPrivacy_le (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
-    (dP k dR m : ℕ → ℕ) (hdeg : ∀ n, dP n * k n ≤ dR n) (A : OPEExpSenderAdversary F) (n : ℕ) :
+    (dP k dR m : ℕ → ℕ) (A : OPEExpSenderAdversary F) (n : ℕ) (hdeg : dP n * k n ≤ dR n) :
     Game.advantage (opeExpSenderRealGame F setup dP k dR m A n)
       (opeExpSenderIdealGame F setup dP k dR m A n) ≤
     Game.advantage
@@ -1750,7 +1508,7 @@ theorem advantage_opeExpSenderPrivacy_le (F : PrimeOrderGroupFamily) (setup : �
   let mRand : Game := F.singleSecretMultiDDHRandomGame setup m D n
   have h1 := advantage_opeExpReal_multiDDHReal_le F setup dP k dR m A n
   have h2 := F.advantage_singleSecretMultiDDHGame_le setup m D n
-  have h3 := advantage_multiDDHRand_opeExpIdeal_le F setup dP k dR m hdeg A n
+  have h3 := advantage_multiDDHRand_opeExpIdeal_le F setup dP k dR m A n hdeg
   have hmReal : mReal = (setup n).bind fun d =>
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
         (F.multiDDHRealTupleLaw d (Fin (m n)) a).bind fun tuple =>
@@ -1763,12 +1521,9 @@ theorem advantage_opeExpSenderPrivacy_le (F : PrimeOrderGroupFamily) (setup : �
     simp only [mRand, PrimeOrderGroupFamily.singleSecretMultiDDHRandomGame, pmf_norm]
   rw [← hmReal] at h1
   rw [← hmRand] at h3
-  have htri := (Game.advantage_triangle _ mReal _).trans
-    (add_le_add h1 ((Game.advantage_triangle mReal mRand _).trans (add_le_add h2 h3)))
-  refine htri.trans_eq ?_
+  game_trans [mReal, mRand] using [h1, h2, h3]
   dsimp only [opeExpToDDHDistinguisher, D]
-  push_cast
-  ring
+  exact le_of_eq (by push_cast; ring)
 
 /-- **Plain-model exponent-domain Naor–Pinkas OPE sender privacy under
 `PrimeOrderGroupFamily.DDH`:** for any setup law satisfying `F.DDH setup` and any polynomial-time
@@ -1794,7 +1549,7 @@ theorem DDH.opeExpSenderPrivacy {F : PrimeOrderGroupFamily} {setup : ℕ → PMF
         (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
         (2 + 7 * (m n : ℝ≥0) + 2 * (dR n : ℝ≥0)) / 2 ^ n := fun n => by
     simpa [Nat.cast_add, Nat.cast_mul] using
-      advantage_opeExpSenderPrivacy_le F setup dP k dR m hdeg A n
+      advantage_opeExpSenderPrivacy_le F setup dP k dR m A n (hdeg n)
   negligible using hbound
 
 end Cslib.Crypto.ObliviousPolyEval

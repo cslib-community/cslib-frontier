@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Security
 public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
@@ -195,29 +193,12 @@ noncomputable def opeZeroBranchTest (F : PrimeOrderGroupFamily) : OPEExpSenderAd
 theorem isPPT_opeZeroBranchTest (F : PrimeOrderGroupFamily) : (opeZeroBranchTest F).IsPPT := by
   rw [OPEExpSenderAdversary.isPPT_iff]
   constructor
-  · exact (ComputableInPolyTime.const opeZeroBranchChoice).isPPTOn
-  · refine (ComputableInPolyTime.isPPTOn (f := fun x : OPEExpSenderGuessIn F =>
-      decide (x.senderKey = F.encode x.desc 0) &&
-        decide ((x.ctPairs.headD emptyOTPair).branch1.body = F.encode x.desc (F.generator x.desc)))
-      ?_).congr fun _ => rfl
-    have hdesc : ComputableInPolyTime (fun x : OPEExpSenderGuessIn F => x.desc)
-        (encOPEExpSenderGuessIn F) F.encDesc := by fun_prop
-    have hkey : ComputableInPolyTime (fun x : OPEExpSenderGuessIn F => x.senderKey)
-        (encOPEExpSenderGuessIn F) encBits := by fun_prop
-    have hct : ComputableInPolyTime (fun x : OPEExpSenderGuessIn F => x.ctPairs)
-        (encOPEExpSenderGuessIn F) (encList encOPEExpOTPair) := by fun_prop
-    have hhead := ComputableInPolyTime.listHeadDWithInput hct (.const emptyOTPair)
-    have hbody : ComputableInPolyTime
-        (fun x : OPEExpSenderGuessIn F => (x.ctPairs.headD emptyOTPair).branch1.body)
-        (encOPEExpSenderGuessIn F) encBits :=
-      encOPEExpOTCiphertext_body_polyTime (encOPEExpOTPair_branch1_polyTime hhead)
-    have h0 : ComputableInPolyTime (fun x : OPEExpSenderGuessIn F => F.encode x.desc 0)
-        (encOPEExpSenderGuessIn F) encBits := by fun_prop
-    have hg : ComputableInPolyTime
-        (fun x : OPEExpSenderGuessIn F => F.encode x.desc (F.generator x.desc))
-        (encOPEExpSenderGuessIn F) encBits :=
-      F.computableInPolyTime_encode_generator hdesc
-    fun_prop
+  · ppt [opeZeroBranchTest]
+  · have hhead : ComputableInPolyTime
+        (fun x : OPEExpSenderGuessIn F => x.ctPairs.headD emptyOTPair)
+        (encOPEExpSenderGuessIn F) encOPEExpOTPair :=
+      ComputableInPolyTime.listHeadDWithInput (by polytime) (.const emptyOTPair)
+    ppt [opeZeroBranchTest]
 
 private theorem eval_opeExpSenderRealGame_zeroBranchTest (F : PrimeOrderGroupFamily) (d : F.Desc)
     (n : ℕ) :

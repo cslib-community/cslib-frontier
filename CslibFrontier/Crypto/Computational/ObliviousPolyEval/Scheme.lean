@@ -13,18 +13,9 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Protocols.ObliviousPolyEval
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-Level Naor–Pinkas Oblivious Polynomial Evaluation (OPE)
@@ -222,24 +213,20 @@ theorem computableInPolyTime_opePolyEvalNat {F : PrimeOrderGroupFamily} {α : Ty
     (hcoeffs : ComputableInPolyTime coeffs enc (encList encNat))
     (hx : ComputableInPolyTime x enc encNat) :
     ComputableInPolyTime (fun a => opePolyEvalNat (F.order (d a)) (coeffs a) (x a)) enc encNat := by
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-    F.computableInPolyTime_order.comp hd
+  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by realize_ppt
   let E := encProd (encProd (encProd encNat encNat) (encProd encNat encNat)) encNat
   let step : (ℕ × ℕ) → (ℕ × ℕ) → ℕ → (ℕ × ℕ) :=
     fun par st c => ((st.1 + c * st.2) % par.1, (st.2 * par.2) % par.1)
   have hstep : ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ => step p.1.1 p.1.2 p.2)
       E (encProd encNat encNat) := by
-    dsimp only [step]
-    refine (ComputableInPolyTime.binary_mod' ?_ (by fun_prop)).prod
-      (ComputableInPolyTime.binary_mod' ?_ (by fun_prop)) <;> fun_prop
+    realize_ppt [step]
   have hfold : ComputableInPolyTime
       (fun a => (coeffs a).foldl (step (F.order (d a), x a)) (0, 1 % F.order (d a)))
       enc (encProd encNat encNat) := by
     refine ComputableInPolyTime.foldlWith_inv (encA := encNat) (encB := encProd encNat encNat)
       (encL := encList encNat) (encP := encProd encNat encNat) (step := step)
-      (hq.prod hx) hcoeffs
-      ((ComputableInPolyTime.const 0).prod (ComputableInPolyTime.binary_mod' (.const 1) hq))
+      (by realize_ppt) hcoeffs (by realize_ppt)
       hstep (fun a st => st.1 ≤ F.order (d a) ∧ st.2 ≤ F.order (d a))
       (fun a => ⟨Nat.zero_le _,
         (Nat.mod_le _ _).trans (Nat.le_of_lt (F.prime_order (d a)).one_lt)⟩)
@@ -255,7 +242,7 @@ theorem computableInPolyTime_opePolyEvalNat {F : PrimeOrderGroupFamily} {α : Ty
         have hl1 := length_encNat_mono h1
         have hl2 := length_encNat_mono h2
         omega
-  exact (ComputableInPolyTime.fst encNat encNat).comp hfold
+  realize_ppt [opePolyEvalNat]
 
 /-- Word-level bivariate evaluation `Q(x, y) = R(x) + P(y) mod q` with `R(X) = X * tail(rTail)`. -/
 @[expose] def opeEvalPointNat (q : ℕ) (pCoeffs rTail : List ℕ) (x y : ℕ) : ℕ :=
@@ -278,13 +265,7 @@ theorem computableInPolyTime_opeEvalPointNat {F : PrimeOrderGroupFamily} {α : T
     (hx : ComputableInPolyTime x enc encNat) (hy : ComputableInPolyTime y enc encNat) :
     ComputableInPolyTime
       (fun a => opeEvalPointNat (F.order (d a)) (pCoeffs a) (rTail a) (x a) (y a)) enc encNat := by
-  unfold opeEvalPointNat
-  have h0R : ComputableInPolyTime (fun a => (0 : ℕ) :: rTail a) enc (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp ((ComputableInPolyTime.const 0).prod hR)
-  have h1 := computableInPolyTime_opePolyEvalNat hd h0R hx
-  have h2 := computableInPolyTime_opePolyEvalNat hd hP hy
-  exact ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' h1 h2)
-    (F.computableInPolyTime_order.comp hd)
+  realize_ppt [opeEvalPointNat]
 
 /-- Word-level Lagrange interpolation at `0` modulo `q`, reusing
 `PrimeOrderGroupFamily.lagrangeWeightNat`. -/
@@ -353,10 +334,8 @@ theorem computableInPolyTime_opeInterpolateZeroNat {F : PrimeOrderGroupFamily} {
       (fun a => opeInterpolateZeroNat (F.order (d a)) (pts a) (vals a)) enc encNat := by
   unfold opeInterpolateZeroNat
   have hzip : ComputableInPolyTime (fun a => (pts a).zip (vals a)) enc
-      (encList (encProd encNat encNat)) :=
-    (ComputableInPolyTime.zip encNat encNat).comp (hpts.prod hvals)
-  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat :=
-    F.computableInPolyTime_order.comp hd
+      (encList (encProd encNat encNat)) := by realize_ppt
+  have hq : ComputableInPolyTime (fun a => F.order (d a)) enc encNat := by realize_ppt
   let E := encProd (encProd (encProd F.encDesc (encList encNat)) encNat) (encProd encNat encNat)
   let step : (F.Desc × List ℕ) → ℕ → (ℕ × ℕ) → ℕ :=
     fun par acc p =>
@@ -364,18 +343,7 @@ theorem computableInPolyTime_opeInterpolateZeroNat {F : PrimeOrderGroupFamily} {
         F.order par.1
   have hstep : ComputableInPolyTime
       (fun p : ((F.Desc × List ℕ) × ℕ) × (ℕ × ℕ) => step p.1.1 p.1.2 p.2) E encNat := by
-    dsimp only [step]
-    have hq' : ComputableInPolyTime
-        (fun p : ((F.Desc × List ℕ) × ℕ) × (ℕ × ℕ) => F.order p.1.1.1) E encNat :=
-      F.computableInPolyTime_order.comp (by fun_prop)
-    have hw : ComputableInPolyTime
-        (fun p : ((F.Desc × List ℕ) × ℕ) × (ℕ × ℕ) =>
-          PrimeOrderGroupFamily.lagrangeWeightNat (F.order p.1.1.1) p.1.1.2 p.2.1 0) E encNat :=
-      PrimeOrderGroupFamily.computableInPolyTime_lagrangeWeightNat (F := F)
-        (by fun_prop) (by fun_prop) (by fun_prop) (.const 0)
-    exact ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_add' (by fun_prop)
-        (ComputableInPolyTime.binary_mul' hw (by fun_prop))) hq'
+    realize_ppt [step]
   exact ComputableInPolyTime.foldlWith_nat_le (step := step) (hd.prod hpts) hzip (.const 0) hq
     hstep (fun _ => Nat.zero_le _) fun a _ _ _ _ => (Nat.mod_lt _ (F.prime_order (d a)).pos).le
 
@@ -407,30 +375,7 @@ theorem computableInPolyTime_opeBuildChaffPairs {F : PrimeOrderGroupFamily} {α 
     ComputableInPolyTime
       (fun a => opeBuildChaffPairs (F.order (d a)) (sec a) (sTail a) (pts a) (chaff a) (bits a))
       enc encOPENatPairs := by
-  unfold opeBuildChaffPairs
-  have hrows : ComputableInPolyTime
-      (fun a => (pts a).zip ((chaff a).zip (bits a))) enc
-      (encList (encProd encNat (encProd encNat encBool))) :=
-    (ComputableInPolyTime.zip encNat (encProd encNat encBool)).comp
-      (hpts.prod ((ComputableInPolyTime.zip encNat encBool).comp (hchaff.prod hbits)))
-  have hS : ComputableInPolyTime (fun a => sec a :: sTail a) enc (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp (hsec.prod hsTail)
-  let E := encProd enc (encProd encNat (encProd encNat encBool))
-  refine ComputableInPolyTime.mapWithInput hrows ?_
-  have hd' : ComputableInPolyTime (fun p : α × (ℕ × (ℕ × Bool)) => d p.1) E F.encDesc :=
-    hd.comp (by fun_prop)
-  have hS' : ComputableInPolyTime (fun p : α × (ℕ × (ℕ × Bool)) => sec p.1 :: sTail p.1) E
-      (encList encNat) := hS.comp (by fun_prop)
-  have hReal : ComputableInPolyTime
-      (fun p : α × (ℕ × (ℕ × Bool)) => opePolyEvalNat (F.order (d p.1)) (sec p.1 :: sTail p.1)
-        p.2.1) E encNat :=
-    computableInPolyTime_opePolyEvalNat hd' hS' (by fun_prop)
-  have hChaff : ComputableInPolyTime
-      (fun p : α × (ℕ × (ℕ × Bool)) => p.2.2.1 % F.order (d p.1)) E encNat :=
-    ComputableInPolyTime.binary_mod' (by fun_prop) (F.computableInPolyTime_order.comp hd')
-  have hb : ComputableInPolyTime (fun p : α × (ℕ × (ℕ × Bool)) => p.2.2.2) E encBool := by fun_prop
-  exact (ComputableInPolyTime.ite' hb (hChaff.prod hReal) (hReal.prod hChaff)).of_enc_eq
-    fun ⟨_, _, _, _⟩ => rfl
+  realize_ppt [opeBuildChaffPairs]
 
 /-- Input record for `opeReceiverPrepare`. -/
 structure OPEReceiverPrepIn (F : PrimeOrderGroupFamily) where
@@ -467,39 +412,7 @@ bits `bits`, returning `(bits, chaffPairs)`. -/
 theorem isPPTOn_opeReceiverPrepare (F : PrimeOrderGroupFamily) :
     IsPPTOn (encOPEReceiverPrepIn F) (encProd encBits encOPENatPairs)
       (fun x => opeReceiverPrepare F x.secParam x.desc x.curveDeg x.secret x.pts) := by
-  unfold opeReceiverPrepare
-  have h1 : IsPPTOn (encOPEReceiverPrepIn F) (encList encNat)
-      (fun x => OracleComp.replicate x.curveDeg (F.sampleExp x.secParam x.desc)) :=
-    (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).replicate (by fun_prop)
-  let E1 := encProd (encOPEReceiverPrepIn F) (encList encNat)
-  have hlen1 : ComputableInPolyTime (fun p : OPEReceiverPrepIn F × List ℕ => p.1.pts.length)
-      E1 encUnary := (ComputableInPolyTime.length_list encNat).comp (by fun_prop)
-  have h2 : IsPPTOn E1 (encList encNat)
-      (fun p => OracleComp.replicate p.1.pts.length (F.sampleExp p.1.secParam p.1.desc)) :=
-    (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).replicate hlen1
-  let E2 := encProd E1 (encList encNat)
-  have hlen2 : ComputableInPolyTime
-      (fun p : (OPEReceiverPrepIn F × List ℕ) × List ℕ => p.1.1.pts.length) E2 encUnary :=
-    (ComputableInPolyTime.length_list encNat).comp (by fun_prop)
-  have h3 : IsPPTOn E2 encBits
-      (fun p => BitString.sampleList p.1.1.pts.length) := hlen2.sampleList
-  let E3 := encProd E2 encBits
-  have hbitsList : ComputableInPolyTime
-      (fun p : ((OPEReceiverPrepIn F × List ℕ) × List ℕ) × List Bool => p.2)
-      E3 (encList encBool) := ComputableInPolyTime.bitsToList.comp (by fun_prop)
-  have hbuild : ComputableInPolyTime
-      (fun p : ((OPEReceiverPrepIn F × List ℕ) × List ℕ) × List Bool =>
-        (p.2, opeBuildChaffPairs (F.order p.1.1.1.desc) p.1.1.1.secret p.1.1.2 p.1.1.1.pts
-          p.1.2 p.2))
-      E3 (encProd encBits (encList (encProd encNat encNat))) :=
-    (by fun_prop : ComputableInPolyTime
-        (fun p : ((OPEReceiverPrepIn F × List ℕ) × List ℕ) × List Bool => p.2) E3 encBits).prod
-      (computableInPolyTime_opeBuildChaffPairs (by fun_prop) (by fun_prop) (by fun_prop)
-        (by fun_prop) (by fun_prop) hbitsList)
-  exact (h1.bind_pair (h2.bind_pair (h3.map_with
-    (f := fun q b => (b, opeBuildChaffPairs (F.order q.1.1.desc) q.1.1.secret q.1.2 q.1.1.pts
-      q.2 b)) hbuild))).congr fun x => by
-    simp [map_eq_bind_pure_comp]
+  realize_ppt [opeReceiverPrepare]
 
 /-- Evaluate `Q(xᵢ, y_{i,0})` and `Q(xᵢ, y_{i,1})` across all rows of `pairs`. -/
 @[expose] def opeSenderEvalPairs (q : ℕ) (pCoeffs rTail pts : List ℕ)
@@ -521,22 +434,7 @@ theorem computableInPolyTime_opeSenderEvalPairs {F : PrimeOrderGroupFamily} {α 
     ComputableInPolyTime
       (fun a => opeSenderEvalPairs (F.order (d a)) (pCoeffs a) (rTail a) (pts a) (pairs a))
       enc encOPENatPairs := by
-  unfold opeSenderEvalPairs
-  have hrows : ComputableInPolyTime (fun a => (pts a).zip (pairs a)) enc
-      (encList (encProd encNat (encProd encNat encNat))) :=
-    (ComputableInPolyTime.zip encNat (encProd encNat encNat)).comp (hpts.prod hpairs)
-  refine ComputableInPolyTime.mapWithInput hrows ?_
-  have hd' := hd.comp (ComputableInPolyTime.fst enc (encProd encNat (encProd encNat encNat)))
-  have hP' := hP.comp (ComputableInPolyTime.fst enc (encProd encNat (encProd encNat encNat)))
-  have hR' := hR.comp (ComputableInPolyTime.fst enc (encProd encNat (encProd encNat encNat)))
-  have hstep : ComputableInPolyTime
-      (fun p : α × (ℕ × (ℕ × ℕ)) =>
-        (opeEvalPointNat (F.order (d p.1)) (pCoeffs p.1) (rTail p.1) p.2.1 p.2.2.1,
-         opeEvalPointNat (F.order (d p.1)) (pCoeffs p.1) (rTail p.1) p.2.1 p.2.2.2))
-      (encProd enc (encProd encNat (encProd encNat encNat))) (encProd encNat encNat) :=
-    (computableInPolyTime_opeEvalPointNat hd' hP' hR' (by fun_prop) (by fun_prop)).prod
-      (computableInPolyTime_opeEvalPointNat hd' hP' hR' (by fun_prop) (by fun_prop))
-  exact hstep.of_enc_eq fun ⟨_, _, _, _⟩ => rfl
+  realize_ppt [opeSenderEvalPairs]
 
 /-- Input record for `opeSenderRespond`. -/
 structure OPESenderRespIn (F : PrimeOrderGroupFamily) where
@@ -574,20 +472,7 @@ evaluate `Q` on every chaff pair. -/
 theorem isPPTOn_opeSenderRespond (F : PrimeOrderGroupFamily) :
     IsPPTOn (encOPESenderRespIn F) encOPENatPairs
       (fun x => opeSenderRespond F x.secParam x.desc x.maskDeg x.pCoeffs x.pts x.pairs) := by
-  unfold opeSenderRespond
-  have hmask : IsPPTOn (encOPESenderRespIn F) (encList encNat)
-      (fun x => OracleComp.replicate x.maskDeg (F.sampleExp x.secParam x.desc)) :=
-    (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).replicate (by fun_prop)
-  have hpost : ComputableInPolyTime
-      (fun p : OPESenderRespIn F × List ℕ =>
-        opeSenderEvalPairs (F.order p.1.desc) p.1.pCoeffs p.2 p.1.pts p.1.pairs)
-      (encProd (encOPESenderRespIn F) (encList encNat)) encOPENatPairs :=
-    computableInPolyTime_opeSenderEvalPairs (by fun_prop) (by fun_prop) (by fun_prop)
-      (by fun_prop) (by fun_prop)
-  exact (hmask.map_with
-    (f := fun x rTail => opeSenderEvalPairs (F.order x.desc) x.pCoeffs rTail x.pts x.pairs)
-    hpost).congr fun x => by
-    simp [map_eq_bind_pure_comp]
+  realize_ppt [opeSenderRespond]
 
 /-- Ideal 1-out-of-2 batch OT selection: given choice bits `bits` and sender evaluation pairs
 `evalPairs`, select `p.2` when `b = true` and `p.1` when `b = false`. -/
@@ -601,13 +486,7 @@ theorem computableInPolyTime_opeSelectOT {α : Type} {enc : α ↪ List Bool}
     (hbits : ComputableInPolyTime bits enc (encList encBool))
     (hpairs : ComputableInPolyTime evalPairs enc encOPENatPairs) :
     ComputableInPolyTime (fun a => opeSelectOT (bits a) (evalPairs a)) enc (encList encNat) := by
-  unfold opeSelectOT
-  have hzip := (ComputableInPolyTime.zip encBool (encProd encNat encNat)).comp (hbits.prod hpairs)
-  have hstep : ComputableInPolyTime
-      (fun p : α × (Bool × (ℕ × ℕ)) => if p.2.1 then p.2.2.2 else p.2.2.1)
-      (encProd enc (encProd encBool (encProd encNat encNat))) encNat :=
-    ComputableInPolyTime.ite' (by fun_prop) (by fun_prop) (by fun_prop)
-  exact ComputableInPolyTime.mapWithInput hzip (hstep.of_enc_eq fun ⟨_, _, _, _⟩ => rfl)
+  realize_ppt [opeSelectOT]
 
 /-- Input record for the keyless OT-hybrid sender-privacy simulator `opeSimEvalView`. -/
 structure OPESimViewIn (F : PrimeOrderGroupFamily) where
@@ -642,32 +521,7 @@ tail coefficients via `F.sampleExp n d` and evaluates `y + X * tail(uTail)` on `
 theorem isPPTOn_opeSimEvalView (F : PrimeOrderGroupFamily) :
     IsPPTOn (encOPESimViewIn F) (encList encNat)
       (fun x => opeSimEvalView F x.secParam x.desc x.maskDeg x.pts x.evalVal) := by
-  unfold opeSimEvalView
-  have hmask : IsPPTOn (encOPESimViewIn F) (encList encNat)
-      (fun x => OracleComp.replicate x.maskDeg (F.sampleExp x.secParam x.desc)) :=
-    (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).replicate (by fun_prop)
-  let E := encProd (encOPESimViewIn F) (encList encNat)
-  have hmap : ComputableInPolyTime
-      (fun p : OPESimViewIn F × List ℕ =>
-        p.1.pts.map fun x => opePolyEvalNat (F.order p.1.desc) (p.1.evalVal :: p.2) x)
-      E (encList encNat) := by
-    refine ComputableInPolyTime.mapWithInput (by fun_prop) ?_
-    have hcoeff : ComputableInPolyTime
-        (fun q : (OPESimViewIn F × List ℕ) × ℕ => q.1.1.evalVal :: q.1.2)
-        (encProd E encNat) (encList encNat) :=
-      (ComputableInPolyTime.cons encNat).comp
-        ((by fun_prop : ComputableInPolyTime
-            (fun q : (OPESimViewIn F × List ℕ) × ℕ => q.1.1.evalVal) (encProd E encNat) encNat).prod
-          (by fun_prop))
-    exact (computableInPolyTime_opePolyEvalNat (by fun_prop) hcoeff (by fun_prop) :
-      ComputableInPolyTime
-        (fun q : (OPESimViewIn F × List ℕ) × ℕ =>
-          opePolyEvalNat (F.order q.1.1.desc) (q.1.1.evalVal :: q.1.2) q.2)
-        (encProd E encNat) encNat)
-  exact (hmask.map_with
-    (f := fun x uTail =>
-      x.pts.map fun pt => opePolyEvalNat (F.order x.desc) (x.evalVal :: uTail) pt)
-    hmap).congr fun x => by simp [map_eq_bind_pure_comp]
+  realize_ppt [opeSimEvalView]
 
 /-! ### Algebraic correspondence and completeness of scalar OT-hybrid OPE -/
 
@@ -813,16 +667,7 @@ theorem computableInPolyTime_opeExpReceiverKeys {F : PrimeOrderGroupFamily} {α 
     ComputableInPolyTime
       (fun a => opeExpReceiverKeys F (d a) (uWord a) (bits a) (recvCoins a)) enc
       (encList encBits) := by
-  unfold opeExpReceiverKeys
-  have hzip := (ComputableInPolyTime.zip encBool encNat).comp (hbits.prod hcoins)
-  refine ComputableInPolyTime.mapWithInput hzip ?_
-  have hd' := hd.comp (ComputableInPolyTime.fst enc (encProd encBool encNat))
-  have hu' := hu.comp (ComputableInPolyTime.fst enc (encProd encBool encNat))
-  have hg' := F.computableInPolyTime_encode_generator hd'
-  have hv := F.computableInPolyTime_smul_comp hd'
-    (by fun_prop : ComputableInPolyTime (fun p : α × (Bool × ℕ) => p.2.2)
-      (encProd enc (encProd encBool encNat)) encNat) hg'
-  exact ComputableInPolyTime.ite' (by fun_prop) (F.computableInPolyTime_wordSub hd' hu' hv) hv
+  realize_ppt [opeExpReceiverKeys]
 
 /-- Word-level ElGamal encryption of scalar `val • g` under branch public key `pkWord` with
 randomness `t`. -/
@@ -875,45 +720,7 @@ theorem computableInPolyTime_opeExpSenderReplyWithCoins {F : PrimeOrderGroupFami
       (fun a => opeExpSenderReplyWithCoins F (d a) (pCoeffs a) (rTail a) (pts a) (pairs a)
         (uWord a) (pk0s a) (randPairs a))
       enc (encList encOPEExpOTPair) := by
-  unfold opeExpSenderReplyWithCoins
-  have heval := computableInPolyTime_opeSenderEvalPairs hd hP hR hpts hpairs
-  have hzip := (ComputableInPolyTime.zip (encProd encNat encNat)
-    (encProd encBits (encProd encNat encNat))).comp
-    (heval.prod ((ComputableInPolyTime.zip encBits (encProd encNat encNat)).comp
-      (hpk0s.prod hrand)))
-  refine ComputableInPolyTime.mapWithInput hzip ?_
-  let E := encProd enc (encProd (encProd encNat encNat) (encProd encBits (encProd encNat encNat)))
-  have hd' : ComputableInPolyTime (fun p : α × ((ℕ × ℕ) × (List Bool × (ℕ × ℕ))) => d p.1)
-      E F.encDesc := hd.comp (by fun_prop)
-  have hu' : ComputableInPolyTime
-      (fun p : α × ((ℕ × ℕ) × (List Bool × (ℕ × ℕ))) => uWord p.1) E encBits :=
-    hu.comp (by fun_prop)
-  have hg' := F.computableInPolyTime_encode_generator hd'
-  have hpk1 : ComputableInPolyTime
-      (fun p : α × ((ℕ × ℕ) × (List Bool × (ℕ × ℕ))) =>
-        F.wordSub (d p.1) (uWord p.1) p.2.2.1) E encBits :=
-    F.computableInPolyTime_wordSub hd' hu' (by fun_prop)
-  have hct0 : ComputableInPolyTime
-      (fun p : α × ((ℕ × ℕ) × (List Bool × (ℕ × ℕ))) =>
-        opeExpEncryptBranch F (d p.1) p.2.2.1 p.2.1.1 p.2.2.2.1)
-      E encOPEExpOTCiphertext := by
-    unfold opeExpEncryptBranch
-    exact encOPEExpOTCiphertext_mk_polyTime
-      (F.computableInPolyTime_smul_comp hd' (by fun_prop) hg')
-      (F.computableInPolyTime_add_comp hd'
-        (F.computableInPolyTime_smul_comp hd' (by fun_prop) hg')
-        (F.computableInPolyTime_smul_comp hd' (by fun_prop) (by fun_prop)))
-  have hct1 : ComputableInPolyTime
-      (fun p : α × ((ℕ × ℕ) × (List Bool × (ℕ × ℕ))) => opeExpEncryptBranch F (d p.1)
-        (F.wordSub (d p.1) (uWord p.1) p.2.2.1) p.2.1.2 p.2.2.2.2)
-      E encOPEExpOTCiphertext := by
-    unfold opeExpEncryptBranch
-    exact encOPEExpOTCiphertext_mk_polyTime
-      (F.computableInPolyTime_smul_comp hd' (by fun_prop) hg')
-      (F.computableInPolyTime_add_comp hd'
-        (F.computableInPolyTime_smul_comp hd' (by fun_prop) hg')
-        (F.computableInPolyTime_smul_comp hd' (by fun_prop) hpk1))
-  exact (encOPEExpOTPair_mk_polyTime hct0 hct1).of_enc_eq fun ⟨_, ⟨_, _⟩, _, _, _⟩ => rfl
+  realize_ppt [opeExpSenderReplyWithCoins, opeExpEncryptBranch]
 
 /-- Input record for `opeExpSenderReply`. -/
 structure OPEExpSenderReplyIn (F : PrimeOrderGroupFamily) where
@@ -963,41 +770,7 @@ theorem isPPTOn_opeExpSenderReply (F : PrimeOrderGroupFamily) :
     IsPPTOn (encOPEExpSenderReplyIn F) (encList encOPEExpOTPair)
       (fun x => opeExpSenderReply F x.secParam x.desc x.maskDeg x.pCoeffs x.pts x.pairs
         x.senderKey x.recvKeys) := by
-  unfold opeExpSenderReply
-  have hmask : IsPPTOn (encOPEExpSenderReplyIn F) (encList encNat)
-      (fun x => OracleComp.replicate x.maskDeg (F.sampleExp x.secParam x.desc)) :=
-    (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).replicate (by fun_prop)
-  let E1 := encProd (encOPEExpSenderReplyIn F) (encList encNat)
-  have hpairOne : IsPPTOn E1 (encProd encNat encNat)
-      (fun p => do
-        let t0 ← F.sampleExp p.1.secParam p.1.desc
-        let t1 ← F.sampleExp p.1.secParam p.1.desc
-        return (t0, t1)) := by
-    have h0 : IsPPTOn E1 encNat (fun p => F.sampleExp p.1.secParam p.1.desc) :=
-      F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-    have h1 : IsPPTOn (encProd E1 encNat) encNat (fun p => F.sampleExp p.1.1.secParam p.1.1.desc) :=
-      F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-    exact (h0.bind_pair (h1.map_with (f := fun q t1 => (q.2, t1)) (by fun_prop))).congr fun p => by
-      simp [map_eq_bind_pure_comp]
-  have hlen : ComputableInPolyTime (fun p : OPEExpSenderReplyIn F × List ℕ => p.1.pts.length)
-      E1 encUnary := (ComputableInPolyTime.length_list encNat).comp (by fun_prop)
-  have hrand : IsPPTOn E1 (encList (encProd encNat encNat))
-      (fun p => OracleComp.replicate p.1.pts.length (do
-        let t0 ← F.sampleExp p.1.secParam p.1.desc
-        let t1 ← F.sampleExp p.1.secParam p.1.desc
-        return (t0, t1))) := hpairOne.replicate hlen
-  let E2 := encProd E1 (encList (encProd encNat encNat))
-  have hpost : ComputableInPolyTime
-      (fun p : (OPEExpSenderReplyIn F × List ℕ) × List (ℕ × ℕ) =>
-        opeExpSenderReplyWithCoins F p.1.1.desc p.1.1.pCoeffs p.1.2 p.1.1.pts p.1.1.pairs
-          p.1.1.senderKey p.1.1.recvKeys p.2)
-      E2 (encList encOPEExpOTPair) :=
-    computableInPolyTime_opeExpSenderReplyWithCoins (by fun_prop) (by fun_prop) (by fun_prop)
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  exact (hmask.bind_pair (hrand.map_with
-    (f := fun q randPairs => opeExpSenderReplyWithCoins F q.1.desc q.1.pCoeffs q.2 q.1.pts
-      q.1.pairs q.1.senderKey q.1.recvKeys randPairs) hpost)).congr fun x => by
-    simp [map_eq_bind_pure_comp]
+  realize_ppt [opeExpSenderReply]
 
 /-- Receiver decrypts its chosen branch `bᵢ` of each ciphertext pair using `rᵢ`. -/
 @[expose] def opeExpDecryptSelected (F : PrimeOrderGroupFamily) (d : F.Desc) (bits : List Bool)
@@ -1018,24 +791,7 @@ theorem computableInPolyTime_opeExpDecryptSelected {F : PrimeOrderGroupFamily} {
     ComputableInPolyTime
       (fun a => opeExpDecryptSelected F (d a) (bits a) (recvCoins a) (ctPairs a)) enc
       (encList encBits) := by
-  unfold opeExpDecryptSelected
-  have hzip := (ComputableInPolyTime.zip (encProd encBool encNat) encOPEExpOTPair).comp
-    (((ComputableInPolyTime.zip encBool encNat).comp (hbits.prod hcoins)).prod hcts)
-  refine ComputableInPolyTime.mapWithInput hzip ?_
-  let E := encProd enc (encProd (encProd encBool encNat) encOPEExpOTPair)
-  have hd' : ComputableInPolyTime (fun p : α × ((Bool × ℕ) × OPEExpOTPair) => d p.1)
-      E F.encDesc := hd.comp (by fun_prop)
-  have hct : ComputableInPolyTime
-      (fun p : α × ((Bool × ℕ) × OPEExpOTPair) =>
-        if p.2.1.1 then p.2.2.branch1 else p.2.2.branch0)
-      E encOPEExpOTCiphertext :=
-    ComputableInPolyTime.ite' (by fun_prop) (by fun_prop) (by fun_prop)
-  have hr : ComputableInPolyTime (fun p : α × ((Bool × ℕ) × OPEExpOTPair) => p.2.1.2)
-      E encNat := by fun_prop
-  unfold opeExpDecryptBranch
-  exact (F.computableInPolyTime_wordSub hd' (encOPEExpOTCiphertext_body_polyTime hct)
-    (F.computableInPolyTime_smul_comp hd' hr
-      (encOPEExpOTCiphertext_ephem_polyTime hct))).of_enc_eq fun ⟨_, ⟨_, _⟩, _⟩ => rfl
+  realize_ppt [opeExpDecryptSelected, opeExpDecryptBranch]
 
 /-- Receiver exponent-domain reconstruction via `F.lagrangeCombine d 0`. -/
 @[expose] def opeExpReceiverReconstruct (F : PrimeOrderGroupFamily) (d : F.Desc)
@@ -1157,126 +913,12 @@ F.encode d (P(α) • g)`, simulates all `m` branch-ciphertext pairs. -/
     return (tC, (tU, zU)))
   return opeExpSimCiphertextsWithCoins F d pts targetElem bits recvCoins uTail randTriples
 
-private theorem computableInPolyTime_opeExpSimZip (F : PrimeOrderGroupFamily) :
-    ComputableInPolyTime
-      (fun p : (OPEExpSimIn F × List ℕ) × List (ℕ × (ℕ × ℕ)) =>
-        (p.1.1.pts.zip (p.1.1.bits.zip p.1.1.recvCoins)).zip p.2)
-      (encProd (encProd (encOPEExpSimIn F) (encList encNat))
-        (encList (encProd encNat (encProd encNat encNat))))
-      (encList (encProd (encProd encNat (encProd encBool encNat))
-        (encProd encNat (encProd encNat encNat)))) := by
-  let E0 := encProd (encProd (encOPEExpSimIn F) (encList encNat))
-    (encList (encProd encNat (encProd encNat encNat)))
-  have hpts' : ComputableInPolyTime
-      (fun p : (OPEExpSimIn F × List ℕ) × List (ℕ × (ℕ × ℕ)) => p.1.1.pts) E0
-      (encList encNat) := by fun_prop
-  have hbits' : ComputableInPolyTime
-      (fun p : (OPEExpSimIn F × List ℕ) × List (ℕ × (ℕ × ℕ)) => p.1.1.bits) E0
-      (encList encBool) := by fun_prop
-  have hcoins' : ComputableInPolyTime
-      (fun p : (OPEExpSimIn F × List ℕ) × List (ℕ × (ℕ × ℕ)) => p.1.1.recvCoins) E0
-      (encList encNat) := by fun_prop
-  have htri' : ComputableInPolyTime
-      (fun p : (OPEExpSimIn F × List ℕ) × List (ℕ × (ℕ × ℕ)) => p.2) E0
-      (encList (encProd encNat (encProd encNat encNat))) := by fun_prop
-  exact (ComputableInPolyTime.zip (encProd encNat (encProd encBool encNat))
-    (encProd encNat (encProd encNat encNat))).comp
-    (((ComputableInPolyTime.zip encNat (encProd encBool encNat)).comp
-      (hpts'.prod ((ComputableInPolyTime.zip encBool encNat).comp
-        (hbits'.prod hcoins')))).prod htri')
-
-private theorem computableInPolyTime_opeExpSimCiphertextsWithCoins (F : PrimeOrderGroupFamily) :
-    ComputableInPolyTime
-      (fun p : (OPEExpSimIn F × List ℕ) × List (ℕ × (ℕ × ℕ)) =>
-        opeExpSimCiphertextsWithCoins F p.1.1.desc p.1.1.pts p.1.1.targetElem p.1.1.bits
-          p.1.1.recvCoins p.1.2 p.2)
-      (encProd (encProd (encOPEExpSimIn F) (encList encNat))
-        (encList (encProd encNat (encProd encNat encNat))))
-      (encList encOPEExpOTPair) := by
-  unfold opeExpSimCiphertextsWithCoins
-  let E0 := encProd (encProd (encOPEExpSimIn F) (encList encNat))
-    (encList (encProd encNat (encProd encNat encNat)))
-  refine ComputableInPolyTime.mapWithInput (computableInPolyTime_opeExpSimZip F) ?_
-  let E := encProd E0 (encProd (encProd encNat (encProd encBool encNat))
-    (encProd encNat (encProd encNat encNat)))
-  have hd' : ComputableInPolyTime
-      (fun q : ((OPEExpSimIn F × List ℕ) × List (ℕ × (ℕ × ℕ))) ×
-        ((ℕ × (Bool × ℕ)) × (ℕ × (ℕ × ℕ))) => q.1.1.1.desc) E F.encDesc := by fun_prop
-  have hg' := F.computableInPolyTime_encode_generator hd'
-  have h0u : ComputableInPolyTime
-      (fun q : ((OPEExpSimIn F × List ℕ) × List (ℕ × (ℕ × ℕ))) ×
-        ((ℕ × (Bool × ℕ)) × (ℕ × (ℕ × ℕ))) => (0 : ℕ) :: q.1.1.2) E (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp ((ComputableInPolyTime.const 0).prod (by fun_prop))
-  have hev : ComputableInPolyTime
-      (fun q : ((OPEExpSimIn F × List ℕ) × List (ℕ × (ℕ × ℕ))) ×
-        ((ℕ × (Bool × ℕ)) × (ℕ × (ℕ × ℕ))) =>
-        opePolyEvalNat (F.order q.1.1.1.desc) (0 :: q.1.1.2) q.2.1.1) E encNat :=
-    computableInPolyTime_opePolyEvalNat hd' h0u (by fun_prop)
-  have htarget : ComputableInPolyTime
-      (fun q : ((OPEExpSimIn F × List ℕ) × List (ℕ × (ℕ × ℕ))) ×
-        ((ℕ × (Bool × ℕ)) × (ℕ × (ℕ × ℕ))) => q.1.1.1.targetElem) E encBits := by fun_prop
-  have hhC := F.computableInPolyTime_add_comp hd' htarget
-    (F.computableInPolyTime_smul_comp hd' hev hg')
-  have hpkC := F.computableInPolyTime_smul_comp hd'
-    (by fun_prop : ComputableInPolyTime
-      (fun q : ((OPEExpSimIn F × List ℕ) × List (ℕ × (ℕ × ℕ))) ×
-        ((ℕ × (Bool × ℕ)) × (ℕ × (ℕ × ℕ))) => q.2.1.2.2) E encNat) hg'
-  have htC : ComputableInPolyTime
-      (fun q : ((OPEExpSimIn F × List ℕ) × List (ℕ × (ℕ × ℕ))) ×
-        ((ℕ × (Bool × ℕ)) × (ℕ × (ℕ × ℕ))) => q.2.2.1) E encNat := by fun_prop
-  have htU : ComputableInPolyTime
-      (fun q : ((OPEExpSimIn F × List ℕ) × List (ℕ × (ℕ × ℕ))) ×
-        ((ℕ × (Bool × ℕ)) × (ℕ × (ℕ × ℕ))) => q.2.2.2.1) E encNat := by fun_prop
-  have hzU : ComputableInPolyTime
-      (fun q : ((OPEExpSimIn F × List ℕ) × List (ℕ × (ℕ × ℕ))) ×
-        ((ℕ × (Bool × ℕ)) × (ℕ × (ℕ × ℕ))) => q.2.2.2.2) E encNat := by fun_prop
-  have hctC := encOPEExpOTCiphertext_mk_polyTime
-    (F.computableInPolyTime_smul_comp hd' htC hg')
-    (F.computableInPolyTime_add_comp hd' hhC (F.computableInPolyTime_smul_comp hd' htC hpkC))
-  have hctU := encOPEExpOTCiphertext_mk_polyTime
-    (F.computableInPolyTime_smul_comp hd' htU hg')
-    (F.computableInPolyTime_smul_comp hd' hzU hg')
-  have hb : ComputableInPolyTime
-      (fun q : ((OPEExpSimIn F × List ℕ) × List (ℕ × (ℕ × ℕ))) ×
-        ((ℕ × (Bool × ℕ)) × (ℕ × (ℕ × ℕ))) => q.2.1.2.1) E encBool := by fun_prop
-  exact (ComputableInPolyTime.ite' hb
-    (encOPEExpOTPair_mk_polyTime hctU hctC) (encOPEExpOTPair_mk_polyTime hctC hctU)).of_enc_eq
-    fun ⟨_, ⟨_, _, _⟩, _, _, _⟩ => rfl
-
 /-- `opeExpSimCiphertexts` is uniform strict PPT on `encOPEExpSimIn`. -/
 @[program_certificate]
 theorem isPPTOn_opeExpSimCiphertexts (F : PrimeOrderGroupFamily) :
     IsPPTOn (encOPEExpSimIn F) (encList encOPEExpOTPair)
       (fun x => opeExpSimCiphertexts F x.secParam x.desc x.maskDeg x.pts x.targetElem x.bits
         x.recvCoins) := by
-  unfold opeExpSimCiphertexts
-  have hmask : IsPPTOn (encOPEExpSimIn F) (encList encNat)
-      (fun x => OracleComp.replicate x.maskDeg (F.sampleExp x.secParam x.desc)) :=
-    (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).replicate (by fun_prop)
-  let E1 := encProd (encOPEExpSimIn F) (encList encNat)
-  have htriple : IsPPTOn E1 (encProd encNat (encProd encNat encNat))
-      (fun p => do
-        let tC ← F.sampleExp p.1.secParam p.1.desc
-        let tU ← F.sampleExp p.1.secParam p.1.desc
-        let zU ← F.sampleExp p.1.secParam p.1.desc
-        return (tC, (tU, zU))) := by
-    have h0 : IsPPTOn E1 encNat (fun p => F.sampleExp p.1.secParam p.1.desc) :=
-      F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-    have h1 : IsPPTOn (encProd E1 encNat) encNat (fun p => F.sampleExp p.1.1.secParam p.1.1.desc) :=
-      F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-    have h2 : IsPPTOn (encProd (encProd E1 encNat) encNat) encNat
-        (fun p => F.sampleExp p.1.1.1.secParam p.1.1.1.desc) :=
-      F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
-    exact (h0.bind_pair (h1.bind_pair (h2.map_with (f := fun q zU => (q.1.2, (q.2, zU)))
-      (by fun_prop)))).congr fun p => by
-      simp [map_eq_bind_pure_comp]
-  have hlen : ComputableInPolyTime (fun p : OPEExpSimIn F × List ℕ => p.1.pts.length)
-      E1 encUnary := (ComputableInPolyTime.length_list encNat).comp (by fun_prop)
-  have hrand := htriple.replicate hlen
-  exact (hmask.bind_pair (hrand.map_with
-    (f := fun q randTriples => opeExpSimCiphertextsWithCoins F q.1.desc q.1.pts q.1.targetElem
-      q.1.bits q.1.recvCoins q.2 randTriples)
-    (computableInPolyTime_opeExpSimCiphertextsWithCoins F))).congr fun x => by
-    simp [map_eq_bind_pure_comp]
+  realize_ppt [opeExpSimCiphertexts, opeExpSimCiphertextsWithCoins]
 
 end Cslib.Crypto.ObliviousPolyEval
