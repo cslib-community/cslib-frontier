@@ -10,23 +10,32 @@ module
 public import CslibFrontier.Probability.MarkovChain.RotationOrbit
 public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.Divergence
+import Mathlib.Algebra.Order.Antidiag.FinsuppEquiv
+import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
 # Entropies of the walk on rotation orbits
 
-**[OpenAI2026HamiltonianPermanent, proof of Lemma 6.3].** The orbit of a uniform word has entropy
+This step toward [OpenAI2026HamiltonianPermanent, Lemma 6.3] for #8623 compares two laws.
+The orbit of a uniform word has entropy
 at least `p log₂ n - log₂ p`, since an orbit contains at most `p` words
-(`Cslib.RotationOrbit.entropy_orbitLaw_ge`). A word reachable in `t` lazy steps of the walk on
-words is determined by the numbers `c_i` of updates in each coordinate, `∑ c_i ≤ t`, and by the
-letters reached in each coordinate within `c_i` lazy steps of `G`. There are at most `2^{t+p}`
-such count vectors and `(D + 1)^t` letters, so a step of the averaged lazy walk on orbits has
-entropy at most `t + p + t log₂ (D + 1)` (`Cslib.RotationOrbit.entropy_cesaro_le`). Counting
+(`Cslib.RotationOrbit.entropy_orbitLaw_ge`). A word reachable in `T` lazy steps of the walk on
+words is determined by the numbers `c_i` of updates in each coordinate, `∑ c_i ≤ T`, and by the
+letters reached in each coordinate within `c_i` lazy steps of `G`. There are at most `2^{T+p}`
+such count vectors and `(D + 1)^T` letters, so a step of the averaged lazy walk on orbits has
+entropy at most `T + p + T log₂ (D + 1)` (`Cslib.RotationOrbit.entropy_cesaro_le`). Counting
 updates per coordinate instead of ordering them avoids a factor `log p`.
+
+## Main definitions
+
+`MarkovChain.cesaro` averages positive powers of an arbitrary chain. The orbit bound applies
+this construction to the lazy walk. `RotationOrbit.orbitLaw` projects the uniform word law.
 
 ## Main results
 
 * `Cslib.RotationOrbit.entropy_orbitLaw_ge` and `Cslib.RotationOrbit.entropy_cesaro_le`.
-* `Cslib.RotationOrbit.cesaro_isStationary` and `Cslib.RotationOrbit.cesaro_apply`.
+* `Cslib.Probability.MarkovChain.IsStationary.cesaro` and
+  `Cslib.Probability.MarkovChain.cesaro_apply`.
 
 ## References
 
@@ -38,42 +47,68 @@ public section
 
 open Finset Cslib.Probability Cslib.Probability.MarkovChain
 
+namespace Cslib.Probability.MarkovChain
+
+/-- The time average of the first `T` powers of the chain, starting at power one. -/
+@[expose] noncomputable def cesaro {β : Type*} (K : MarkovChain β) (T : ℕ) [NeZero T] :
+    MarkovChain β :=
+  ⟨fun v => (PMF.uniformOfFintype (Fin T)).bind fun j => (K ^ (j.val + 1)) v⟩
+
+/-- Every stationary law stays stationary under uniform averaging of positive powers. -/
+theorem IsStationary.cesaro {β : Type*} {K : MarkovChain β} {μ : PMF β} (hK : K.IsStationary μ)
+    (T : ℕ) [NeZero T] : (K.cesaro T).IsStationary μ := by
+  change μ.bind (fun v => (PMF.uniformOfFintype (Fin T)).bind fun j => (K ^ (j.val + 1)) v) = μ
+  rw [PMF.bind_comm]
+  have : ∀ j : Fin T, μ.bind (fun v => (K ^ (j.val + 1)) v) = μ := fun j =>
+    (hK.pow (j.val + 1))
+  simp only [this, PMF.bind_const]
+
+/-- The averaged transition probability as a real number. -/
+theorem cesaro_apply {β : Type*} (K : MarkovChain β) (T : ℕ) [NeZero T] (v w : β) :
+    (cesaro K T v w).toReal = (∑ j : Fin T, ((K ^ (j.val + 1)) v w).toReal) / T := by
+  change (((PMF.uniformOfFintype (Fin T)).bind fun j => (K ^ (j.val + 1)) v) w).toReal = _
+  rw [PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum (fun j _ => ENNReal.mul_ne_top
+    (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)), Finset.sum_div]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [ENNReal.toReal_mul, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, Fintype.card_fin]
+  simp only [ENNReal.toReal_natCast]
+  ring
+
+end Cslib.Probability.MarkovChain
+
 namespace Cslib.RotationOrbit
 
-variable {p : ℕ} [NeZero p] {A : Type} [Fintype A] [DecidableEq A] [Nonempty A]
+variable {p : ℕ} {A : Type}
+
+section Uniform
+
+variable [NeZero p] [Fintype A]
 
 /-- The orbit of a uniform word. -/
 noncomputable abbrev orbitLaw (p : ℕ) [NeZero p] (A : Type) [Fintype A] [Nonempty A] :
     PMF (Orbit p A) :=
   (PMF.uniformOfFintype (Fin p → A)).map mk
 
-omit [DecidableEq A] [Nonempty A] in
 open scoped Classical in
 /-- An orbit contains at most `p` words. -/
 private theorem card_fiber_le (v : Orbit p A) :
     (univ.filter fun x : Fin p → A => mk x = v).card ≤ p := by
-  classical
-  calc (univ.filter fun x : Fin p → A => mk x = v).card
-      ≤ (univ.image fun k : Fin p => rotW k (Quotient.out v)).card := by
+  obtain ⟨x₀, rfl⟩ := exists_mk v
+  calc (univ.filter fun x : Fin p → A => mk x = mk x₀).card
+      ≤ (univ.image fun k : Fin p => rotW k x₀).card := by
         refine Finset.card_le_card fun x hx => ?_
         simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx
-        have hv : mk (Quotient.out v) = mk x := by
-          rw [hx]; exact Quotient.out_eq v
-        obtain ⟨k, hk⟩ := mk_eq_mk_iff.1 hv
+        obtain ⟨k, hk⟩ := mk_eq_mk_iff.1 hx.symm
         exact Finset.mem_image.2 ⟨k, Finset.mem_univ _, hk.symm⟩
     _ ≤ p := Finset.card_image_le.trans (by simp)
 
-omit [DecidableEq A] in
 /-- **The entropy of the orbit of a uniform word** is at least `p log₂ |A| - log₂ p`. -/
-theorem entropy_orbitLaw_ge :
+theorem entropy_orbitLaw_ge [Nonempty A] :
     p * Real.logb 2 (Fintype.card A) - Real.logb 2 p ≤ PMF.entropy (orbitLaw p A) := by
   classical
   set N := (Fintype.card (Fin p → A) : ℝ)
-  have hN : 0 < N := by
-    have : 0 < Fintype.card (Fin p → A) := Fintype.card_pos
-    change (0 : ℝ) < (Fintype.card (Fin p → A) : ℝ)
-    exact_mod_cast this
-  have hp : (0 : ℝ) < p := by exact_mod_cast Nat.pos_of_ne_zero (NeZero.ne p)
+  have hN : 0 < N := Nat.cast_pos.mpr Fintype.card_pos
+  have hp : (0 : ℝ) < p := Nat.cast_pos.mpr (NeZero.pos p)
   have hmass : ∀ v, ((orbitLaw p A) v).toReal ≤ p / N := fun v => by
     rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum (fun _ _ => by
       split_ifs <;> simp)]
@@ -111,18 +146,21 @@ theorem entropy_orbitLaw_ge :
     rw [Real.logb_pow]
   linarith
 
+end Uniform
+
 /-! ### Counting reachable words -/
+
+variable {Dg : Type} [Fintype Dg] (G : RotationMap A Dg)
 
 section Reach
 
-variable {Dg : Type} [Fintype Dg] [Nonempty Dg] (G : RotationMap A Dg)
+variable [DecidableEq A]
 
 /-- The letters reachable from `a` in at most `k` lazy steps of `G`. -/
 private def GR (a : A) : ℕ → Finset A
   | 0 => {a}
   | k + 1 => GR a k ∪ (GR a k).biUnion fun b => univ.image (G.neighbor b)
 
-omit [Fintype A] [Nonempty A] [Nonempty Dg] in
 private theorem card_GR_le (a : A) : ∀ k, (GR G a k).card ≤ (Fintype.card Dg + 1) ^ k
   | 0 => by simp [GR]
   | k + 1 => by
@@ -137,12 +175,9 @@ private theorem card_GR_le (a : A) : ∀ k, (GR G a k).card ≤ (Fintype.card Dg
       _ ≤ (Fintype.card Dg + 1) ^ k * (Fintype.card Dg + 1) := Nat.mul_le_mul_right _ ih
       _ = _ := by ring
 
-omit [Fintype A] [Nonempty A] [Nonempty Dg] in
 private theorem neighbor_mem_GR {a b : A} {k : ℕ} (hb : b ∈ GR G a k) (d : Dg) :
     G.neighbor b d ∈ GR G a (k + 1) :=
   Finset.mem_union_right _ (Finset.mem_biUnion.2 ⟨b, hb, Finset.mem_image.2 ⟨d, by simp, rfl⟩⟩)
-
-end Reach
 
 /-- The count vectors of total at most `j`. -/
 private def tuples (p j : ℕ) : Finset (Fin p → ℕ) :=
@@ -155,58 +190,30 @@ private theorem mem_tuples {p j : ℕ} {c : Fin p → ℕ} : c ∈ tuples p j �
   have := Finset.single_le_sum (f := c) (fun i _ => Nat.zero_le _) (Finset.mem_univ i)
   omega
 
-private theorem sum_range_two_pow_le (j : ℕ) : ∑ t ∈ range (j + 1), 2 ^ (j - t) ≤ 2 ^ (j + 1) := by
-  have hr := Finset.sum_range_reflect (fun u => 2 ^ u) (j + 1)
-  simp only [Nat.add_sub_cancel] at hr
-  rw [hr]
-  have : ∀ n, ∑ u ∈ range n, 2 ^ u < 2 ^ n := by
-    intro n
-    induction n with
-    | zero => simp
-    | succ n ih => rw [Finset.sum_range_succ, pow_succ]; omega
-  exact (this (j + 1)).le
-
-/-- **Count vectors**: there are at most `2^{j+p}` vectors of `p` natural numbers with total at
-most `j`. -/
-private theorem card_tuples_le : ∀ p j : ℕ, (tuples p j).card ≤ 2 ^ (j + p)
-  | 0, j => by
-    calc (tuples 0 j).card ≤ (univ : Finset (Fin 0 → ℕ)).card := Finset.card_le_univ _
-      _ = 1 := by simp
-      _ ≤ _ := Nat.one_le_two_pow
-  | p + 1, j => by
-    have hsub : tuples (p + 1) j ⊆ (range (j + 1)).biUnion fun t =>
-        (tuples p (j - t)).map ⟨Fin.cons t, Fin.cons_right_injective (α := fun _ => ℕ) t⟩ := by
-      intro c hc
-      rw [mem_tuples, Fin.sum_univ_succ] at hc
-      refine Finset.mem_biUnion.2 ⟨c 0, Finset.mem_range.2 (by omega), Finset.mem_map.2
-        ⟨Fin.tail c, mem_tuples.2 ?_, Fin.cons_self_tail c⟩⟩
-      simp only [Fin.tail]
-      omega
-    calc (tuples (p + 1) j).card
-        ≤ ∑ t ∈ range (j + 1), (tuples p (j - t)).card := by
-          refine (Finset.card_le_card hsub).trans (Finset.card_biUnion_le.trans ?_)
-          exact Finset.sum_le_sum fun t _ => by rw [Finset.card_map]
-      _ ≤ ∑ t ∈ range (j + 1), 2 ^ (j - t) * 2 ^ p :=
-          Finset.sum_le_sum fun t _ => by rw [← pow_add]; exact card_tuples_le p (j - t)
-      _ = (∑ t ∈ range (j + 1), 2 ^ (j - t)) * 2 ^ p := by rw [Finset.sum_mul]
-      _ ≤ 2 ^ (j + 1) * 2 ^ p := Nat.mul_le_mul_right _ (sum_range_two_pow_le j)
-      _ = 2 ^ (j + (p + 1)) := by rw [← pow_add]; ring_nf
-
-section Reach
-
-variable {Dg : Type} [Fintype Dg] [Nonempty Dg] (G : RotationMap A Dg)
+/-- Add the unused budget as one more coordinate and count weak compositions. -/
+private theorem card_tuples_le (p j : ℕ) : (tuples p j).card ≤ 2 ^ (j + p) := by
+  let f (c : Fin p → ℕ) : Fin (p + 1) →₀ ℕ :=
+    Finsupp.equivFunOnFinite.symm (Fin.cons (j - ∑ i, c i) c)
+  refine le_trans ?_ (b := ((univ : Finset (Fin (p + 1))).finsuppAntidiag j).card) ?_
+  · refine Finset.card_le_card_of_injOn f (fun c hc => ?_) ?_
+    · exact mem_finsuppAntidiag.mpr ⟨by
+        simp [f, Fin.sum_univ_succ, Nat.sub_add_cancel (mem_tuples.mp hc)], subset_univ _⟩
+    · intro a _ b _ h
+      funext i
+      simpa [f] using DFunLike.congr_fun h i.succ
+  · rw [card_finsuppAntidiag_nat_eq_choose, card_univ, Fintype.card_fin,
+      show p + 1 + j - 1 = j + p by omega]
+    exact Nat.choose_le_two_pow _ _
 
 /-- The words reachable from `x` in at most `j` lazy steps: at most `c i` updates in coordinate
 `i`, with `∑ c ≤ j`. -/
 private def Reach (x : Fin p → A) (j : ℕ) : Finset (Fin p → A) :=
   (tuples p j).biUnion fun c => Fintype.piFinset fun i => GR G (x i) (c i)
 
-omit [NeZero p] [Fintype A] [Nonempty A] [Nonempty Dg] in
 private theorem mem_Reach {x y : Fin p → A} {j : ℕ} :
     y ∈ Reach G x j ↔ ∃ c : Fin p → ℕ, ∑ i, c i ≤ j ∧ ∀ i, y i ∈ GR G (x i) (c i) := by
   simp only [Reach, Finset.mem_biUnion, Fintype.mem_piFinset, mem_tuples]
 
-omit [NeZero p] [Fintype A] [Nonempty A] [Nonempty Dg] in
 /-- **The number of reachable words.** -/
 private theorem card_Reach_le (x : Fin p → A) (j : ℕ) :
     (Reach G x j).card ≤ 2 ^ (j + p) * (Fintype.card Dg + 1) ^ j := by
@@ -223,7 +230,6 @@ private theorem card_Reach_le (x : Fin p → A) (j : ℕ) :
     _ = (tuples p j).card * (Fintype.card Dg + 1) ^ j := by rw [Finset.sum_const, smul_eq_mul]
     _ ≤ _ := Nat.mul_le_mul_right _ (card_tuples_le p j)
 
-omit [NeZero p] [Fintype A] [Nonempty A] [Nonempty Dg] in
 private theorem update_mem_Reach {x y : Fin p → A} {j : ℕ} (hy : y ∈ Reach G x j)
     (i : Fin p) (d : Dg) :
     Function.update y i (G.neighbor (y i) d) ∈ Reach G x (j + 1) := by
@@ -237,100 +243,54 @@ private theorem update_mem_Reach {x y : Fin p → A} {j : ℕ} (hy : y ∈ Reach
     · subst hk; simp only [Function.update_self]; exact neighbor_mem_GR G (hy k) d
     · simp only [Function.update_of_ne hk]; exact hy k
 
-end Reach
-
 /-! ### Steps of the averaged lazy walk -/
 
-section Steps
-
-variable {Dg : Type} [Fintype Dg] [Nonempty Dg] (G : RotationMap A Dg)
-
-omit [NeZero p] [Fintype A] [Nonempty A] [Nonempty Dg] in
 private theorem Reach_mono_le (x : Fin p → A) {a b : ℕ} (hab : a ≤ b) : Reach G x a ⊆ Reach G x b :=
   fun y hy => by
     obtain ⟨c, hc, hy⟩ := (mem_Reach G).1 hy
     exact (mem_Reach G).2 ⟨c, hc.trans hab, hy⟩
 
-omit [Fintype A] [Nonempty A] in
-/-- **Lazy steps of the walk on words stay among the reachable words.** -/
-private theorem lazy_pow_ne_zero (x : Fin p → A) :
-    ∀ j (y : Fin p → A), ((wordWalk (p := p) G).lazy ^ j) x y ≠ 0 → y ∈ Reach G x j
+private theorem mem_Reach_of_lazy_pow [NeZero p] [Nonempty Dg] (x : Fin p → A) :
+    ∀ j (y : Fin p → A), y ∈ (((wordWalk G).lazy ^ j) x).support → y ∈ Reach G x j
   | 0, y, hy => by
-    rw [pow_zero, MarkovChain.one_apply] at hy
-    have : y = x := by
-      by_contra h
-      exact hy (PMF.pure_apply_of_ne _ _ h)
-    subst this
+    rw [pow_zero, MarkovChain.one_apply, PMF.mem_support_pure_iff] at hy
+    subst y
     exact (mem_Reach G).2 ⟨0, by simp, fun i => by simp [GR]⟩
   | j + 1, y, hy => by
-    rw [MarkovChain.pow_succ_apply, PMF.bind_apply] at hy
-    obtain ⟨z, hz⟩ : ∃ z, ((wordWalk G).lazy ^ j) x z * (wordWalk G).lazy z y ≠ 0 := by
-      by_contra h
-      push Not at h
-      exact hy (tsum_eq_zero_iff.2 h)
-    obtain ⟨hz1, hz2⟩ := mul_ne_zero_iff.1 hz
-    have hzR := lazy_pow_ne_zero x j z hz1
-    rw [MarkovChain.lazy_apply_eq] at hz2
-    by_cases hw : (wordWalk G) z y = 0
-    · rw [hw, mul_zero, zero_add] at hz2
-      have : y = z := by
-        by_contra h
-        exact hz2 (by rw [PMF.pure_apply_of_ne _ _ h, mul_zero])
-      subst this
-      exact Reach_mono_le G x (Nat.le_succ j) hzR
-    · rw [RotationMap.randomWalk_apply_eq_map] at hw
-      obtain ⟨⟨i, d⟩, -, hq⟩ := (PMF.mem_support_map_iff _ _ _).1 ((PMF.mem_support_iff _ _).2 hw)
-      rw [wordRot_neighbor] at hq
-      subst hq
-      exact update_mem_Reach G hzR i d
+    rw [MarkovChain.pow_succ_apply, PMF.mem_support_bind_iff] at hy
+    obtain ⟨z, hz, hy⟩ := hy
+    have hr := mem_Reach_of_lazy_pow x j z hz
+    by_cases h : z = y
+    · exact h ▸ Reach_mono_le G x (Nat.le_succ j) hr
+    rw [PMF.mem_support_iff, MarkovChain.lazy_apply_of_ne _ h, mul_ne_zero_iff] at hy
+    have hw := (PMF.mem_support_iff _ _).mpr hy.2
+    rw [RotationMap.randomWalk_apply_eq_map, PMF.mem_support_map_iff] at hw
+    obtain ⟨⟨i, d⟩, -, rfl⟩ := hw
+    rw [wordRot_neighbor]
+    exact update_mem_Reach G hr i d
 
-/-- The time average of the first `T` powers of the lazy version of a chain. -/
-@[expose] noncomputable def cesaro {β : Type*} (K : MarkovChain β) (T : ℕ) [NeZero T] :
-    MarkovChain β :=
-  ⟨fun v => (PMF.uniformOfFintype (Fin T)).bind fun j => (K.lazy ^ (j.val + 1)) v⟩
+end Reach
 
-theorem cesaro_isStationary {β : Type*} {K : MarkovChain β} {μ : PMF β} (hK : K.IsStationary μ)
-    (T : ℕ) [NeZero T] : (cesaro K T).IsStationary μ := by
-  change μ.bind (fun v => (PMF.uniformOfFintype (Fin T)).bind fun j => (K.lazy ^ (j.val + 1)) v) = μ
-  rw [PMF.bind_comm]
-  have : ∀ j : Fin T, μ.bind (fun v => (K.lazy ^ (j.val + 1)) v) = μ := fun j =>
-    (hK.lazy.pow (j.val + 1))
-  simp only [this, PMF.bind_const]
+variable [NeZero p] [Nonempty Dg]
 
-theorem cesaro_apply {β : Type*} (K : MarkovChain β) (T : ℕ) [NeZero T] (v w : β) :
-    (cesaro K T v w).toReal = (∑ j : Fin T, ((K.lazy ^ (j.val + 1)) v w).toReal) / T := by
-  change (((PMF.uniformOfFintype (Fin T)).bind fun j => (K.lazy ^ (j.val + 1)) v) w).toReal = _
-  rw [PMF.bind_apply, tsum_fintype, ENNReal.toReal_sum (fun j _ => ENNReal.mul_ne_top
-    (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)), Finset.sum_div]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [ENNReal.toReal_mul, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, Fintype.card_fin]
-  simp only [ENNReal.toReal_natCast]
-  ring
-
-omit [Fintype A] [DecidableEq A] [Nonempty A] in
 /-- **A step of the averaged lazy walk on orbits has small entropy**: at most
 `T + p + T log₂ (D + 1)` bits. -/
 theorem entropy_cesaro_le [Finite A] (T : ℕ) [NeZero T] (v : Orbit p A) :
-    PMF.entropy (cesaro (orbitWalk p G) T v) ≤
+    PMF.entropy ((orbitWalk p G).lazy.cesaro T v) ≤
       (T + p) + T * Real.logb 2 (Fintype.card Dg + 1) := by
   classical
   have := Fintype.ofFinite A
   obtain ⟨x, rfl⟩ := exists_mk v
-  have hsupp : ∀ w, cesaro (orbitWalk p G) T (mk x) w ≠ 0 → w ∈ (Reach G x T).image mk := by
+  have hsupp : ∀ w, (orbitWalk p G).lazy.cesaro T (mk x) w ≠ 0 → w ∈ (Reach G x T).image mk := by
     intro w hw
-    change ((PMF.uniformOfFintype (Fin T)).bind fun j =>
-      ((orbitWalk p G).lazy ^ (j.val + 1)) (mk x)) w ≠ 0 at hw
-    rw [PMF.bind_apply] at hw
-    obtain ⟨j, hj⟩ : ∃ j : Fin T, (PMF.uniformOfFintype (Fin T)) j *
-        ((orbitWalk p G).lazy ^ (j.val + 1)) (mk x) w ≠ 0 := by
-      by_contra h
-      push Not at h
-      exact hw (tsum_eq_zero_iff.2 h)
-    have hj2 := (mul_ne_zero_iff.1 hj).2
-    rw [((orbitWalk_mk G).lazy.pow (j.val + 1)) x] at hj2
-    obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 ((PMF.mem_support_iff _ _).2 hj2)
+    have hm := (PMF.mem_support_iff _ _).mpr hw
+    change w ∈ ((PMF.uniformOfFintype (Fin T)).bind fun j =>
+      ((orbitWalk p G).lazy ^ (j.val + 1)) (mk x)).support at hm
+    obtain ⟨j, -, hj⟩ := (PMF.mem_support_bind_iff _ _ _).mp hm
+    rw [((orbitWalk_mk G).lazy.pow (j.val + 1)) x, PMF.mem_support_map_iff] at hj
+    obtain ⟨y, hy, rfl⟩ := hj
     exact Finset.mem_image_of_mem _ (Reach_mono_le G x (by omega)
-      (lazy_pow_ne_zero G x _ y ((PMF.mem_support_iff _ _).1 hy)))
+      (mem_Reach_of_lazy_pow G x _ y hy))
   refine (PMF.entropy_le_logb_card_of_support_subset _ (s := (Reach G x T).image mk)
     (fun {w} hw => hsupp w hw)).trans ?_
   have hc : ((Reach G x T).image mk).card ≤ 2 ^ (T + p) * (Fintype.card Dg + 1) ^ T :=
@@ -347,7 +307,5 @@ theorem entropy_cesaro_le [Finite A] (T : ℕ) [NeZero T] (v : Orbit p A) :
           Real.logb_self_eq_one (by norm_num)]
         push_cast
         ring
-
-end Steps
 
 end Cslib.RotationOrbit
