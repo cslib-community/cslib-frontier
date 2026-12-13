@@ -244,12 +244,12 @@ private theorem rMultiRel_congr_mem {r cap base w₁ w₂ : ℕ} (hw₂ : 0 < w�
 
 /-- Per-source-step instruction dilation of deterministic `compileRCode`. -/
 abbrev rDetStepFactor (C w₁ w₂ maxBits : ℕ) : ℕ :=
-  if w₁ ≤ w₂ then rSingleStepFactor else multiStepFactor C maxBits
+  if w₁ ≤ w₂ then rSingleStepFactor else rMultiStepFactor C maxBits
 
 /-- Per-call runtime-dispatch, lane I/O, and canonical register-clearing overhead of
 `adjustRSubroutineCode`. -/
 abbrev rDetBodyOverhead (r C w₁ w₂ k_in k_out : ℕ) : ℕ :=
-  detBodyOverhead r C w₁ w₂ + ioOverhead (3 * C) k_in k_out + rBidirRegs r C
+  rBidirOverhead r C w₁ w₂ + ioOverhead (3 * C) k_in k_out + rBidirRegs r C
 
 /-- Instruction count of the fixed-parameter `(base, w₁)` initialization prefix writing `base`,
 `w₁`, logical frontier `0`, and packed `initParams` (scales as `Θ(log base + log w₁)`). -/
@@ -258,7 +258,7 @@ abbrev rDetInitPrefixSteps (r C k_init base w₁ : ℕ) : ℕ :=
 
 /-- Additive initialization instruction overhead of `adjustRSubroutineCode`. -/
 abbrev rDetInitOverhead (r C k_init base w₁ w₂ : ℕ) : ℕ :=
-  rDetInitPrefixSteps r C k_init base w₁ + detBodyOverhead r C w₁ w₂ + rBidirRegs r C
+  rDetInitPrefixSteps r C k_init base w₁ + rBidirOverhead r C w₁ w₂ + rBidirRegs r C
 
 private def liftBidirR {r C : ℕ} (c : Code .exact (bidirRegs r C)) :
     RCode .exact (rBidirRegs r C) :=
@@ -607,7 +607,8 @@ theorem rDetInit_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     (by simpa using hfit₀')
   have hcomp := compileRCode_exec (isExact := isExact) (C := C) (base := base)
     (S_peak := cert.spaceBound s₀) hw₂ hC hfit₀ hub hru (by simpa using hyExec)
-  have hstrong := (hpre.seq_eq (hcomp.post_frontier_le.seq fun v ⟨⟨_, hs', hvb, hvr, hvm⟩, hvfr⟩ =>
+  have hstrong := (hpre.seq_eq (hcomp.post_frontier_le.seq
+    fun v ⟨⟨_, hs', hvb, hvr, _, hvm⟩, hvfr⟩ =>
     clearNonKept_exec [] hw₂ hvb hvfr (hs' ▸ hvr)
       (fun a ha => (hvm a ha).trans (congrFun hmu a)) (fun _ h => nomatch h))).mono
     (T₂ := rDetStepFactor C w₁ w₂ (rMaxConstBits P.initCode) * cert.initTime +
@@ -682,7 +683,7 @@ theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     (S_peak := cert.peakSpaceBound s o) hw₂ hC hfit hub hru (by simpa using hex)
   let n' := rDetStepFactor C w₁ w₂ (rMaxConstBits P.code) * n +
     rDetBodyOverhead r_ds C w₁ w₂ inRegs.length outRegs.length
-  have hstrong := (h1.seq_eq (h2.post_frontier_le.seq fun v ⟨⟨_, ht', hvb, hvr, hvm⟩, hvfr⟩ => by
+  have hstrong := (h1.seq_eq (h2.post_frontier_le.seq fun v ⟨⟨_, ht', hvb, hvr, _, hvm⟩, hvfr⟩ => by
     rw [ht'] at hvr
     obtain ⟨qD, hqD, hqDb, hqDm, hqDr, hqOut, _⟩ := unpackSelectedRegs_exec hw₂ outRegs
       (hvb.1.comap _) (rData_comap_castAdd r_ds C v ▸ hvr.data_rel)

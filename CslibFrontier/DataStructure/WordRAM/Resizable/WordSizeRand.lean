@@ -100,11 +100,11 @@ universe u v z
 
 /-- Per-source-step expected instruction dilation of `compileRCodeRand`. -/
 abbrev rRandStepFactor (C a w₁ w₂ maxBits : ℕ) : ℕ :=
-  if w₁ ≤ w₂ then rSingleStepFactor else randMultiStepFactor C a maxBits
+  if w₁ ≤ w₂ then rSingleStepFactor else rRandMultiStepFactor C a maxBits
 
 /-- Per-call additive expected overhead of flat `(compileRCodeRand isExact C a c).program out`. -/
 abbrev rRandBodyOverhead (r C a w₁ w₂ : ℕ) : ℕ :=
-  (if w₁ ≤ w₂ then randBidirOverhead r C a else 2) + 1
+  rBidirOverhead r (oversampleCap C a) w₁ w₂ + 1
 
 /-- Decode the logical resizable machine state held inside `RData (rRandBidirRegs r C a)`. -/
 abbrev rRandDecode (r C a base w₁ w₂ : ℕ) (z : RData (rRandBidirRegs r C a)) : RData r :=

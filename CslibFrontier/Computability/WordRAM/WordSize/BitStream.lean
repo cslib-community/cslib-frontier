@@ -598,6 +598,40 @@ theorem packedMem_zero {base S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {mem : ℕ �
     have hlt : bit / w₂ < packedWords S w₁ w₂ := (Nat.div_lt_iff_lt_mul hw₂).mpr hhi
     simp [readBit_eq_testBit hw₂, hz _ (Nat.le_add_right _ _) (Nat.add_lt_add_left hlt base)]
 
+/-- Pack the first `k` `w₁`-bit words of `srcMem` into `[base, base + packedWords S w₁ w₂)`,
+retaining `bgMem` outside that range. -/
+@[expose] def packMemPrefix (base S w₁ w₂ : ℕ) (srcMem bgMem : ℕ → ℕ) : ℕ → ℕ → ℕ
+  | 0 => fun a => if base ≤ a ∧ a < base + packedWords S w₁ w₂ then 0 else bgMem a
+  | k + 1 => writeWord base w₁ w₂ (packMemPrefix base S w₁ w₂ srcMem bgMem k) k (srcMem k)
+
+/-- Packing the first `k ≤ S` `w₁`-bit words of `srcMem` yields a valid `PackedMem` image zeroed
+on `[k, S)`, keeps all `w₂`-bit memory words bounded, and preserves `bgMem` outside
+`[base, base + packedWords S w₁ w₂)`. -/
+theorem packMemPrefix_spec {base S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {srcMem bgMem : ℕ → ℕ}
+    (hsrc : ∀ i < S, Fits w₁ (srcMem i)) (hbg : ∀ a, Fits w₂ (bgMem a)) :
+    ∀ k ≤ S,
+      PackedMem base S w₁ w₂ (fun i => if i < k then srcMem i else 0)
+          (packMemPrefix base S w₁ w₂ srcMem bgMem k) ∧
+        (∀ a, Fits w₂ (packMemPrefix base S w₁ w₂ srcMem bgMem k a)) ∧
+        (∀ a, a < base ∨ base + packedWords S w₁ w₂ ≤ a →
+          packMemPrefix base S w₁ w₂ srcMem bgMem k a = bgMem a)
+  | 0, _ =>
+    ⟨packedMem_zero hw₂ fun a h1 h2 => by simp [packMemPrefix, h1, h2],
+      fun a => by dsimp only [packMemPrefix]; split_ifs; exacts [fits_zero w₂, hbg a],
+      fun a ha => by dsimp only [packMemPrefix]; rw [ite_eq_right_iff]; intro h; omega⟩
+  | k + 1, hk => by
+    obtain ⟨hp, hb, hout⟩ := packMemPrefix_spec (base := base) hw₂ hsrc hbg k (by omega)
+    have hupd : Function.update (fun i => if i < k then srcMem i else 0) k (srcMem k) =
+        fun i => if i < k + 1 then srcMem i else 0 := funext fun i => by
+      by_cases hik : i = k
+      · subst hik
+        simp
+      · rw [Function.update_of_ne hik]
+        split_ifs <;> first | rfl | omega
+    exact ⟨hupd ▸ hp.write hw₂ hk (hsrc k hk),
+      fun a => writeWord_lt_two_pow hw₂ k (srcMem k) (hb a),
+      fun a ha => (writeWord_outside hw₂ _ hk _ ha).trans (hout a ha)⟩
+
 /-! ## Section 4: Guarded tight two-word slice programs (`Code .exact 10`) -/
 
 private theorem maskSetupCode_execBounded {bOff k w₂ L : ℕ} {x : Data 10}
