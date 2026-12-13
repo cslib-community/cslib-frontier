@@ -195,6 +195,7 @@ public import CslibFrontier.GameTheory.LoadBalancing.IdlePadding
 public import CslibFrontier.DataStructure.ListUpdate.LowerBound
 public import CslibFrontier.Foundations.Data.Polynomial.TaperedHermite
 public import CslibFrontier.Foundations.Geometry.ArcStar
+public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.TreewidthLB.RegularDAG
 public import CslibFrontier.Algorithms.LinearAlgebra.BlockDiagonalCertificate
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andreev
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.NDivisionApproximation
@@ -3671,6 +3672,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Unate
 public import CslibFrontier.Foundations.Data.Finset.PowerSum
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
 public import CslibFrontier.Computability.Kolmogorov.MKtP.Locality
+public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.TreewidthLB.SubgraphMonotonicity
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryRotation
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.CrossoverLayoutChecks
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Products
@@ -10408,6 +10410,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Nested
 public import CslibFrontier.Foundations.Probability.Gaussian.Quadrant
 public import CslibFrontier.Computability.TreeEval.Ary.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula
+public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.TreewidthLB.RegularBridgelessLB
 public import CslibFrontier.Foundations.Data.ZMod.ModulusSwitch
 public import CslibFrontier.Computability.LogSpaceDerandomization.StochasticAtom
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
