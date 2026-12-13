@@ -7,12 +7,12 @@ Authors: Karn Seth, Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound.IndPoly
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound.OrbitAvg
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Degrees
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Data.Fintype.CardEmbedding
 
 /-!
 # Bivariate Polynomiality of Orbit Averages on Canonical Two-Block Functions

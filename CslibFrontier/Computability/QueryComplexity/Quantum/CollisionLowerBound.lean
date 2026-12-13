@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound.IndPoly
-public import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound.OrbitAvg
-public import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound.BivariatePoly
+import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound.OrbitAvg
+import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound.BivariatePoly
 public import Cslib.Probability.PMF
 public import Cslib.Probability.StatisticalDistance
 import CslibFrontier.Foundations.Analysis.InteriorEhlichZeller
@@ -20,7 +20,6 @@ import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Topology.Algebra.Polynomial
 
 /-!
@@ -45,11 +44,33 @@ witness (`0` vs. `3 / 4`, `Cslib.Quantum.collision_tv_dist_oneToOne`,
 ## Main results
 
 * `Cslib.Quantum.isTwoToOne_card_image`: twice the image size of a `2`-to-`1` function equals `n`.
-* `Cslib.Quantum.collision_isIndPoly_lower_bound`: `n ≤ 9600 * d ^ 3` for `IsIndPolyMap d P`.
+* `Cslib.Quantum.collision_isIndPoly_lower_bound`: `n ≤ 9600 * d ^ 3` for `IsIndPolyMap d P`
+  [AaronsonShi2004], [Kutin2005].
 * `Cslib.Quantum.collision_query_lower_bound`,
-  `Cslib.Quantum.collision_query_lower_bound_measureOut`: `n ≤ 76800 * T ^ 3` query bounds.
+  `Cslib.Quantum.collision_query_lower_bound_measureOut`: `n ≤ 76800 * T ^ 3` query bounds
+  [Aaronson2002Collision], [AaronsonShi2004], [Kutin2005].
 * `Cslib.Quantum.collision_tv_dist_oneToOne`, `Cslib.Quantum.collision_tv_dist_twoToOne`: exact
-  `k = 2` statistical distance (`0` vs. `3 / 4`).
+  `k = 2` statistical distance (`0` vs. `3 / 4`) [Aaronson2002Collision], [SahaiVadhan2003].
+
+## Scope
+
+This module proves the black-box quantum value-query lower bound (`n ≤ 76800 * T ^ 3`) for
+distinguishing `2`-to-`1` from `1`-to-`1` functions `Fin n → Fin n` and the exact `k = 2` total
+variation separation (`0` vs. `3 / 4`) witnessing the `StatisticalDifference (2 / 3) (1 / 3)`
+promise reduction. It does not formalize the full relativized Turing-machine diagonalization
+yielding a recursive oracle `A` with `SZK^A ⊄ BQP^A`.
+
+## References
+
+* [S. Aaronson, *Quantum Lower Bound for the Collision Problem*][Aaronson2002Collision].
+* [S. Aaronson, Y. Shi, *Quantum Lower Bounds for the Collision and the Element Distinctness
+  Problems*][AaronsonShi2004].
+* [S. Kutin, *Quantum Lower Bound for the Collision Problem with Small Range*][Kutin2005].
+* [R. Beals, H. Buhrman, R. Cleve, M. Mosca, R. de Wolf, *Quantum Lower Bounds by
+  Polynomials*][BealsBuhrmanCleveMoscaDeWolf2001].
+* [N. Nisan, M. Szegedy, *On the Degree of Boolean Functions as Real
+  Polynomials*][NisanSzegedy1994].
+* [A. Sahai, S. Vadhan, *A Complete Problem for Statistical Zero Knowledge*][SahaiVadhan2003].
 -/
 
 public section
@@ -235,6 +256,12 @@ private theorem le_mul_cube_of_bivariate_gap {n d s mstar : ℕ} {Q : MvPolynomi
     nlinarith
 
 /-! ### Main theorems: polynomial and quantum query `Ω(n^{1/3})` lower bounds for Collision -/
+
+private theorem isTwoToOne_twoBlockFun {n m : ℕ} (hmn : m ≤ n) (hd₁ : 2 ∣ m) (hd₂ : 2 ∣ (n - m)) :
+    IsTwoToOne (twoBlockFun n m 2 2 hmn) := by
+  intro y
+  rw [card_fiber_twoBlockFun (by norm_num) (by norm_num) hmn hd₁ hd₂]
+  split_ifs <;> simp
 
 private theorem collision_isIndPoly_pos_deg {n d : ℕ} (hd2_n : 2 ∣ n)
     {P : (Fin n → Fin n) → ℝ} (hP_poly : IsIndPolyMap d P) {a b : ℝ} (hab : a + 1 / 3 ≤ b)

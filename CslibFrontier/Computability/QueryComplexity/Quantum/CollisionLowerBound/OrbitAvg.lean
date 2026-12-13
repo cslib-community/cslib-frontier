@@ -7,9 +7,17 @@ Authors: Karn Seth, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound.IndPoly
+public import CslibFrontier.Init
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Basic.Real.Basic
+public import Mathlib.Data.Fintype.CardEmbedding
+public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
-import Mathlib.Data.Fintype.CardEmbedding
+import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
 # Permutation-Orbit Averaging and Canonical Two-Block Functions
@@ -26,13 +34,11 @@ two-block oracle `twoBlockFun` together with its fiber-size formulas and block-s
 
 ## Main results
 
-* `Cslib.Quantum.orbitAvg_mem_Icc`, `Cslib.Quantum.orbitAvg_comp_perm`: `[0, 1]` bounds and
-  orbit invariance of `orbitAvg`.
+* `Cslib.Quantum.orbitAvg_mem_Icc`: `[0, 1]` bounds of `orbitAvg`.
 * `Cslib.Quantum.orbitAvg_indicator_embedding`: descending-factorial evaluation of `orbitAvg` on
   indicator products.
-* `Cslib.Quantum.card_fiber_twoBlockFun`, `Cslib.Quantum.isOneToOne_twoBlockFun`,
-  `Cslib.Quantum.isTwoToOne_twoBlockFun`: fiber cardinalities and `1`-to-`1` / `2`-to-`1`
-  witnesses for `twoBlockFun`.
+* `Cslib.Quantum.card_fiber_twoBlockFun`, `Cslib.Quantum.isOneToOne_twoBlockFun`: fiber
+  cardinalities and `1`-to-`1` witness for `twoBlockFun`.
 * `Cslib.Quantum.orbitAvg_twoBlockFun_bridge`: equivalence of `(m₁, 2, 1)` and
   `(n - m₁, 1, 2)` two-block orbits.
 -/
@@ -86,7 +92,7 @@ theorem orbitAvg_mem_Icc {n : ℕ} (f₀ : Fin n → Fin n) (P : (Fin n → Fin 
     orbitAvg_le_of_forall f₀ P fun _ _ => (hP _).2⟩
 
 /-- `orbitAvg` is invariant under pre- and post-composing `f₀` by permutations of `Fin n`. -/
-theorem orbitAvg_comp_perm {n : ℕ} (f₀ : Fin n → Fin n)
+private theorem orbitAvg_comp_perm {n : ℕ} (f₀ : Fin n → Fin n)
     (π₀ σ₀ : Equiv.Perm (Fin n)) (P : (Fin n → Fin n) → ℝ) :
     orbitAvg (σ₀ ∘ f₀ ∘ π₀) P = orbitAvg f₀ P := by
   unfold orbitAvg
@@ -313,7 +319,7 @@ theorem orbitAvg_indicator_embedding {n k b : ℕ} (hk : k ≤ n) (hb : b ≤ n)
 
 /-- Canonical two-block function on `Fin n` mapping `[0, m)` `r₁`-to-`1` onto `[0, m / r₁)` and
 `[m, n)` `r₂`-to-`1` onto `[m / r₁, m / r₁ + (n - m) / r₂)`. -/
-@[expose] def twoBlockFun (n m r₁ r₂ : ℕ) (hmn : m ≤ n) (x : Fin n) : Fin n :=
+def twoBlockFun (n m r₁ r₂ : ℕ) (hmn : m ≤ n) (x : Fin n) : Fin n :=
   if hx : (x : ℕ) < m then
     ⟨(x : ℕ) / r₁, lt_of_le_of_lt (Nat.div_le_self _ _) (lt_of_lt_of_le hx hmn)⟩
   else
@@ -322,16 +328,6 @@ theorem orbitAvg_indicator_embedding {n k b : ℕ} (hk : k ≤ n) (hb : b ≤ n)
       have h2 : ((x : ℕ) - m) / r₂ < n - m :=
         lt_of_le_of_lt (Nat.div_le_self _ _) (by omega)
       omega⟩
-
-private theorem div_eq_iff_mem_block {k q r : ℕ} (hr : 0 < r) :
-    k / r = q ↔ q * r ≤ k ∧ k < q * r + r := by
-  constructor
-  · rintro rfl
-    exact ⟨Nat.div_mul_le_self k r, Nat.lt_div_mul_add hr⟩
-  · rintro ⟨hle, hlt⟩
-    have h1 : q ≤ k / r := (Nat.le_div_iff_mul_le hr).2 hle
-    have h2 : k / r < q + 1 := (Nat.div_lt_iff_lt_mul hr).2 (by linarith)
-    omega
 
 private theorem card_filter_eq_of_range {n r base : ℕ} {p : Fin n → Prop} [DecidablePred p]
     (hb : base + r ≤ n) (hp : ∀ x : Fin n, p x ↔ base ≤ (x : ℕ) ∧ (x : ℕ) < base + r) :
@@ -363,18 +359,17 @@ theorem card_fiber_twoBlockFun {n m r₁ r₂ : ℕ} (hr₁ : 0 < r₁) (hr₂ :
   have hm_eq : (m / r₁) * r₁ = m := Nat.div_mul_cancel hd₁
   have hnm_eq : ((n - m) / r₂) * r₂ = n - m := Nat.div_mul_cancel hd₂
   split_ifs with hy₁ hy₂
-  · refine card_filter_eq_of_range (base := (y : ℕ) * r₁) (r := r₁) ?_ fun x => ?_
-    · have hle : ((y : ℕ) + 1) * r₁ ≤ (m / r₁) * r₁ := Nat.mul_le_mul_right r₁ hy₁
+  · have hblock : (y : ℕ) * r₁ + r₁ ≤ m := by
+      have hle : ((y : ℕ) + 1) * r₁ ≤ (m / r₁) * r₁ := Nat.mul_le_mul_right r₁ hy₁
       nlinarith
+    refine card_filter_eq_of_range (base := (y : ℕ) * r₁) (r := r₁) (by omega) fun x => ?_
     · by_cases hx : (x : ℕ) < m
       · simp only [twoBlockFun, hx, ↓reduceDIte, Fin.ext_iff]
-        exact div_eq_iff_mem_block hr₁
+        rw [Nat.div_eq_iff hr₁]
+        omega
       · have hle : m / r₁ ≤ (twoBlockFun n m r₁ r₂ hmn x : ℕ) := by
           simp only [twoBlockFun, hx, ↓reduceDIte]
           exact Nat.le_add_right _ _
-        have hblock : (y : ℕ) * r₁ + r₁ ≤ m := by
-          have hle' : ((y : ℕ) + 1) * r₁ ≤ (m / r₁) * r₁ := Nat.mul_le_mul_right r₁ hy₁
-          nlinarith
         constructor
         · intro heq
           exfalso
@@ -403,7 +398,7 @@ theorem card_fiber_twoBlockFun {n m r₁ r₂ : ℕ} (hr₁ : 0 < r₁) (hr₂ :
         omega
     · simp only [twoBlockFun, hx, ↓reduceDIte, Fin.ext_iff]
       have hiff : a₁ + ((x : ℕ) - m) / r₂ = (y : ℕ) ↔ ((x : ℕ) - m) / r₂ = q := by omega
-      rw [hiff, div_eq_iff_mem_block hr₂]
+      rw [hiff, Nat.div_eq_iff hr₂]
       omega
   · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
     intro x _
@@ -430,13 +425,6 @@ theorem isOneToOne_twoBlockFun {n m : ℕ} (hmn : m ≤ n) :
       omega
   intro x₁ x₂ h
   simpa [hid] using h
-
-/-- When `2 ∣ m` and `2 ∣ (n - m)`, `twoBlockFun n m 2 2 hmn` is `2`-to-`1`. -/
-theorem isTwoToOne_twoBlockFun {n m : ℕ} (hmn : m ≤ n) (hd₁ : 2 ∣ m) (hd₂ : 2 ∣ (n - m)) :
-    IsTwoToOne (twoBlockFun n m 2 2 hmn) := by
-  intro y
-  rw [card_fiber_twoBlockFun (by norm_num) (by norm_num) hmn hd₁ hd₂]
-  split_ifs <;> simp
 
 private def blockSwapFun (n a b : ℕ) (hab : a + b ≤ n) (x : Fin n) : Fin n :=
   if hx₁ : (x : ℕ) < a then ⟨(x : ℕ) + b, by omega⟩
