@@ -37,10 +37,11 @@ register_result "impagliazzo-paturi-saks-parity-wire-bound" where
   corollaries := [
     Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.parity_wire_bound
   ]
-  review := .recorded
-  reviewNote := "Awaiting independent non-author PR source check against ImpagliazzoPaturiSaks1997 \
-    §3 Corollary 2 (p. 697), author-hosted journal PDF; a non-author agent check made during \
-    authoring is to be posted on the PR; not human review."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by rev-ext-16282-f57dea at \
+    c25225d51834eba2acf374b46240f48a15589f14 against ImpagliazzoPaturiSaks1997 \
+    §3 Corollary 2 (p. 697), author-hosted journal PDF; not human review: \
+    https://github.com/cslib-community/cslib-frontier/pull/16282#issuecomment-7670349534"
   scope := "For every weighted threshold circuit c over WeightedThreshold.signature on n bits with \
     c.depth ≤ d computing parity n, and every integer K ≥ 1 with c.wireCount ≤ n * K, proves \
     n ^ 2 ≤ (6 * K ^ 2) ^ (3 ^ (d - 1) - 1); the same bound for leveled circuits with all \
@@ -64,9 +65,11 @@ register_result "impagliazzo-paturi-saks-theorem-1" where
   theorems := [
     Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.LeveledCircuit.exists_constOn_output
   ]
-  review := .recorded
-  reviewNote := "Awaiting independent non-author PR source check against ImpagliazzoPaturiSaks1997 \
-    §3 Theorem 1 (pp. 696–697); not human review."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by rev-ext-16282-f57dea at \
+    c25225d51834eba2acf374b46240f48a15589f14 against ImpagliazzoPaturiSaks1997 \
+    §3 Theorem 1 (pp. 696–697), author-hosted journal PDF; not human review: \
+    https://github.com/cslib-community/cslib-frontier/pull/16282#issuecomment-7670349534"
   scope := "For a leveled threshold circuit C over any linearly ordered additive group, of depth \
     at most d, and a subcube (ρ, F) with C.wires F ≤ |F| * k for an integer k ≥ 1, some \
     refinement (ρ', F') makes the output constant with |F| ≤ depthFactor d k * (2 |F'| + 1), \
@@ -88,9 +91,11 @@ register_result "impagliazzo-paturi-saks-main-lemma" where
     Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.main_lemma,
     Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.exists_restriction_dependsOn_atMostOne
   ]
-  review := .recorded
-  reviewNote := "Awaiting independent non-author PR source check against ImpagliazzoPaturiSaks1997 \
-    §3 Lemma 3.1 (p. 697) and §5 (pp. 699–703); not human review."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by rev-ext-16282-f57dea at \
+    c25225d51834eba2acf374b46240f48a15589f14 against ImpagliazzoPaturiSaks1997 \
+    §3 Lemma 3.1 (p. 697) and §5 (pp. 699–703), author-hosted journal PDF; not human review: \
+    https://github.com/cslib-community/cslib-frontier/pull/16282#issuecomment-7670349534"
   scope := "For m generalized monotone functions f i on n bits (x ↦ f i (x + β i) \
     monotone) whose supports S i satisfy Σ |S i| ≤ n k for an integer k ≥ 1, some restriction \
     leaves at least n / (4k² + 2) variables free and makes every f i depend on at most one free \
@@ -110,9 +115,11 @@ register_result "impagliazzo-paturi-saks-ordering-lemma" where
     Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.exists_cut,
     Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.exists_isConstAfter
   ]
-  review := .recorded
-  reviewNote := "Awaiting independent non-author PR source check against ImpagliazzoPaturiSaks1997 \
-    §2 Lemma 2.1 and Corollary 1 (p. 696); not human review."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by rev-ext-16282-f57dea at \
+    c25225d51834eba2acf374b46240f48a15589f14 against ImpagliazzoPaturiSaks1997 \
+    §2 Lemma 2.1 and Corollary 1 (p. 696), author-hosted journal PDF; not human review: \
+    https://github.com/cslib-community/cslib-frontier/pull/16282#issuecomment-7670349534"
   scope := "For a nonconstant f with orientation β (x ↦ f (x + β) monotone) and positions \
     pos : Fin n → ℕ below N, some cut 1 ≤ j ≤ N makes f false whenever the variables before j \
     agree with β and true whenever the variables from j - 1 on agree with the complement of β \
@@ -131,9 +138,11 @@ register_result "impagliazzo-paturi-saks-lemma-5-2" where
   theorems := [
     Cslib.Circuits.Boolean.ImpagliazzoPaturiSaks.lemma_5_2
   ]
-  review := .recorded
-  reviewNote := "Awaiting independent non-author PR source check against ImpagliazzoPaturiSaks1997 \
-    §5 Lemma 5.2 (pp. 701–703); not human review."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by rev-ext-16282-f57dea at \
+    c25225d51834eba2acf374b46240f48a15589f14 against ImpagliazzoPaturiSaks1997 \
+    §5 Lemma 5.2 (pp. 701–703), author-hosted journal PDF; not human review: \
+    https://github.com/cslib-community/cslib-frontier/pull/16282#issuecomment-7670349534"
   scope := "For the random restriction process A(L) written as weighted outcomes (outcomes S with \
     weight L), every gate h and every q : ℕ → ℕ satisfy L · E[1{h nonconstant} · q(free support \
     of h)] ≤ E[q(free support of h + 1)], as an inequality of weighted sums. Deviations: \
