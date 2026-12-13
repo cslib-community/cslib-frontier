@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
-import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Push
 
 /-!
 # The larger half of a finset under a Boolean test

@@ -8,11 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Agreement
-public import CslibFrontier.Computability.Circuit.Boolean.Spira
+import CslibFrontier.Computability.Circuit.Boolean.Spira
+import CslibFrontier.Computability.Circuit.Boolean.Memorize
+import CslibFrontier.Computability.Circuit.Formula.DepthBind
 import CslibFrontier.Computability.Circuit.Formula.RestrictionCount
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 import CslibFrontier.Foundations.Combinatorics.HalvingCover
-import Mathlib.Tactic
+import Mathlib.Algebra.Order.BigOperators.Group.List
+import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.Linarith
 
 /-!
 # Agreement on two instances
@@ -152,7 +156,7 @@ For `b = true` it is `⋀_w (H(x, w) ∨ EQ_w(x))`; for `b = false` it is the du
 `⋁_w (H(w, x) ∧ ¬EQ_w(x))`, written with negations. -/
 private def coverFormula (H : Formula signature (2 * n)) (i : Fin 2) (b : Bool)
     (ws : List (BitString n)) : Formula signature n :=
-  negIf (!b) (andList (ws.map fun w => (negIf (!b) (restrict H i w)).or (eqFormula w)))
+  negIf (!b) (andList (ws.map fun w => (negIf (!b) (restrict H i w)).or (minterm w)))
 
 /-- **The covering formula computes `f`** ([ChukhinKulikovMihajlinSmal2026], proof of
 Theorem 1.5): if `f` is `b` on every `w ∈ ws`, and every input where `f` is `!b` has some
@@ -165,7 +169,7 @@ private theorem computesPartial_coverFormula {H : Formula signature (2 * n)}
     (coverFormula H i b ws).ComputesPartial f := by
   intro x c hx
   simp only [coverFormula, eval_negIf, eval_andList, List.all_map, Function.comp_def, eval_or,
-    eval_restrict, eval_eqFormula]
+    eval_restrict, eval_minterm]
   by_cases hc : c = b
   · subst hc
     have hall : (ws.all fun w => ((!c ^^ H.eval interpretation (place i x w)) ||
@@ -198,25 +202,23 @@ private theorem depthWith_coverFormula_le (H : Formula signature (2 * n)) (i : F
       max (H.depthWith binaryCost) (Nat.clog 2 n) + 1 + Nat.clog 2 ws.length := by
   rw [coverFormula, depthWith_negIf]
   simpa using depthWith_binaryCost_andList_le (d := max (H.depthWith binaryCost) (Nat.clog 2 n) + 1)
-    (l := ws.map fun w => (negIf (!b) (restrict H i w)).or (eqFormula w)) (by
+    (l := ws.map fun w => (negIf (!b) (restrict H i w)).or (minterm w)) (by
       simp only [List.mem_map]
       rintro _ ⟨w, -, rfl⟩
       simp only [depthWith_or, depthWith_negIf, binaryCost_or]
       have := depthWith_restrict_le H i w
-      have := depthWith_eqFormula_le w
+      have := depthWith_binaryCost_minterm_le w
       omega)
 
 private theorem leafSize_coverFormula_le (H : Formula signature (2 * n)) (i : Fin 2) (b : Bool)
     (ws : List (BitString n)) :
     (coverFormula H i b ws).leafSize ≤ ws.length * (H.leafSize + n) := by
-  rw [coverFormula, leafSize_negIf]
-  refine (leafSize_andList_le _).trans ?_
+  rw [coverFormula, leafSize_negIf, leafSize_andList]
   refine (List.sum_le_length_nsmul _ (H.leafSize + n) fun L hL => ?_).trans (by simp)
   simp only [List.map_map, List.mem_map, Function.comp_apply] at hL
   obtain ⟨w, -, rfl⟩ := hL
-  simp only [leafSize_or, leafSize_negIf]
+  simp only [leafSize_or, leafSize_negIf, leafSize_minterm]
   have := leafSize_restrict_le H i w
-  have := leafSize_eqFormula_le w
   omega
 
 /-- If `H` reads no bit of block `j ≠ i`, then `H` with block `j` fixed computes `f` on block
@@ -373,34 +375,33 @@ theorem exists_computesPartial_of_agreement_two
     rw [pow_succ]
     have := Nat.one_le_two_pow (n := e)
     omega
+  have hfinish (i j : Fin 2) (b : Bool) (S S' : Finset (BitString n))
+      (hS : ∀ x, f x = some (!b) → x ∈ S) (hS' : ∀ w ∈ S', f w = some b)
+      {e : ℕ} (hr : (reps S (key H i)).card ≤ 2 ^ e ∧ (reps S (key H i)).card + 1 ≤ 2 ^ n)
+      (he : e + 1 ≤ ℓ) (ws : List (BitString n))
+      (hws : ∀ w ∈ ws, w ∈ reps S' (key H j))
+      (hlen : ws.length ≤ Nat.clog 2 ((reps S (key H i)).card + 1))
+      (hcov : ∀ r ∈ reps S (key H i), ∃ w ∈ ws, key H i r w = !b) :
+      ∃ G : Formula signature n, G.ComputesPartial f ∧
+        G.depthWith binaryCost ≤ d + Nat.clog 2 n + 1 ∧ G.leafSize ≤ 2 * n * ℓ := by
+    have hb := hclog hr he
+    obtain ⟨hd, hl⟩ := bounds_of_le hℓ (hlen.trans hb.1) (hlen.trans hb.2)
+    refine ⟨coverFormula H i b ws, computesPartial_coverFormula hH i
+      (fun w hw => hS' w (reps_subset _ _ (hws w hw))) fun x hx => ?_,
+      (depthWith_coverFormula_le H i b ws).trans hd,
+      (leafSize_coverFormula_le H i b ws).trans hl⟩
+    obtain ⟨r, hr, hkey⟩ := exists_mem_reps S (key H i) (hS x hx)
+    obtain ⟨w, hw, hrw⟩ := hcov r hr
+    exact ⟨w, hw, (congrFun hkey w).symm.trans hrw⟩
   rcases Finset.exists_cover_zero_or_one (fun x y => H.eval interpretation (place 0 x y)) R C with
     ⟨cs, hcs, hlen, hcov⟩ | ⟨rs, hrs, hlen, hcov⟩
   · -- Some columns `v₁, …, v_t ∈ f⁻¹(1)` cover `f⁻¹(0)` with zeros.
-    have hb := hclog hR (by omega)
-    obtain ⟨hd, hl⟩ := bounds_of_le hℓ (hlen.trans hb.1) (hlen.trans hb.2)
-    refine ⟨coverFormula H 0 true cs, computesPartial_coverFormula hH 0
-      (fun w hw => (Finset.mem_filter.1 (reps_subset _ _ (hcs w hw))).2) fun x hx => ?_,
-      (depthWith_coverFormula_le H 0 true cs).trans hd,
-      (leafSize_coverFormula_le H 0 true cs).trans hl⟩
-    obtain ⟨r, hr, hkey⟩ := exists_mem_reps F0 (key H 0) (Finset.mem_filter.2 ⟨Finset.mem_univ _,
-      hx⟩)
-    obtain ⟨c, hc, hrc⟩ := hcov r hr
-    exact ⟨c, hc, by simpa [key, hrc] using (congrFun hkey c).symm⟩
+    exact hfinish 0 1 true F0 F1 (fun _ hx => Finset.mem_filter.2 ⟨Finset.mem_univ _, hx⟩)
+      (fun _ hw => (Finset.mem_filter.1 hw).2) hR (by omega) cs hcs hlen hcov
   · -- Some rows `u₁, …, u_t ∈ f⁻¹(0)` cover `f⁻¹(1)` with ones.
-    have hb := hclog hC (by omega)
-    obtain ⟨hd, hl⟩ := bounds_of_le hℓ (hlen.trans hb.1) (hlen.trans hb.2)
-    refine ⟨coverFormula H 1 false rs, computesPartial_coverFormula hH 1
-      (fun w hw => (Finset.mem_filter.1 (reps_subset _ _ (hrs w hw))).2) fun y hy => ?_,
-      (depthWith_coverFormula_le H 1 false rs).trans hd,
-      (leafSize_coverFormula_le H 1 false rs).trans hl⟩
-    obtain ⟨c, hc, hkey⟩ := exists_mem_reps F1 (key H 1) (Finset.mem_filter.2 ⟨Finset.mem_univ _,
-      hy⟩)
-    obtain ⟨r, hr, hrc⟩ := hcov c hc
-    refine ⟨r, hr, ?_⟩
-    have := congrFun hkey r
-    simp only [key, place_swap] at this
-    rw [place_swap, ← this]
-    exact hrc
+    exact hfinish 1 0 false F1 F0 (fun _ hy => Finset.mem_filter.2 ⟨Finset.mem_univ _, hy⟩)
+      (fun _ hw => (Finset.mem_filter.1 hw).2) hC (by omega) rs hrs hlen fun c hc => by
+        simpa [key, place_swap] using hcov c hc
 
 /-- **[ChukhinKulikovMihajlinSmal2026], Theorem 1.5, depth.** If `|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`,
 then `D(f) ≤ D(Agr₂(f)) + ⌈log₂ n⌉ + 1`. -/

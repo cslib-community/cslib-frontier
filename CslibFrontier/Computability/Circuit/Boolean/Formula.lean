@@ -363,12 +363,6 @@ theorem depth_minterm_le (z : BitString n) : (minterm z).depth ≤ 1 + Nat.clog 
     (fun _ => le_rfl)
   simpa [minterm] using h
 
-/-- A minterm has binary-gate depth at most `⌈log₂ n⌉`. -/
-theorem depthWith_binaryCost_minterm_le (z : BitString n) :
-    (minterm z).depthWith binaryCost ≤ Nat.clog 2 n := by
-  simpa [minterm] using depthWith_binaryCost_andList_le (d := 0)
-    (l := (List.finRange n).map (literal z)) (by simp)
-
 /-- Every Boolean function has a De Morgan formula: its disjunctive normal form, the balanced
 disjunction of the minterms of the strings where it is true. -/
 theorem exists_computes (f : BooleanFunction n) :

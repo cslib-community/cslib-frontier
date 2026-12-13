@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Computability.Communication.Protocol
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.Finset.Half
-import Mathlib.Tactic
+import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Tactic.Linarith
 
 /-!
 # Dense restrictions and the diagonal walk
@@ -59,6 +60,32 @@ namespace Protocol
 
 variable {U Z : Type*}
 
+/-- One branching step of the diagonal walk: pick the majority branch of `send` on `S`, recurse
+into `cond b p₁ p₀`, and lift the run and depth bounds back to the parent protocol `p`. -/
+private theorem diagonal_step {t : ℕ} {p p₀ p₁ : Protocol U U Z} {S : Finset U}
+    (send : U → Bool)
+    (hrun : ∀ b x y, send x = b → send y = b → p.run x y = (cond b p₁ p₀).run x y)
+    (hdepth : p.depth = max p₀.depth p₁.depth + 1)
+    (ih : ∀ b, ∃ X ⊆ S.filter (send · = b), (S.filter (send · = b)).card ≤ 2 ^ t * X.card ∧
+      ∃ q : Protocol U U Z, (∀ x ∈ X, ∀ y ∈ X, q.run x y = (cond b p₁ p₀).run x y) ∧
+        (q.depth = 0 ∨ q.depth + t ≤ (cond b p₁ p₀).depth)) :
+    ∃ X ⊆ S, S.card ≤ 2 ^ (t + 1) * X.card ∧
+      ∃ q : Protocol U U Z, (∀ x ∈ X, ∀ y ∈ X, q.run x y = p.run x y) ∧
+        (q.depth = 0 ∨ q.depth + (t + 1) ≤ p.depth) := by
+  obtain ⟨b, hb⟩ := S.exists_card_le_two_mul_card_filter send
+  obtain ⟨X, hXS, hX, q, hq, hd⟩ := ih b
+  refine ⟨X, hXS.trans (Finset.filter_subset _ _), ?_, q, fun x hx y hy => ?_, ?_⟩
+  · rw [pow_succ]
+    nlinarith
+  · rw [hq x hx y hy,
+      hrun b x y (Finset.mem_filter.1 (hXS hx)).2 (Finset.mem_filter.1 (hXS hy)).2]
+  · rcases hd with hd | hd
+    · exact .inl hd
+    · refine .inr ?_
+      have h₀ := le_max_left p₀.depth p₁.depth
+      have h₁ := le_max_right p₀.depth p₁.depth
+      cases b <;> simp only [Bool.cond_true, Bool.cond_false] at hd <;> omega
+
 /-- **The diagonal walk.** For a protocol `p` with both players' inputs in `U`, a finite set `S`
 and `t` steps, some `X ⊆ S` with `|S| ≤ 2 ^ t |X|` and some protocol `q` answer like `p` on
 `X × X`. Either `q` is a leaf, or `p` spent `t` bits to reach it. -/
@@ -70,36 +97,12 @@ theorem exists_diagonal_subprotocol :
   | t + 1, .output z, S => ⟨S, subset_rfl, by
       have := Nat.one_le_two_pow (n := t + 1)
       nlinarith, .output z, fun _ _ _ _ => rfl, .inl rfl⟩
-  | t + 1, .alice send p₀ p₁, S => by
-    obtain ⟨b, hb⟩ := S.exists_card_le_two_mul_card_filter send
-    obtain ⟨X, hXS, hX, q, hq, hd⟩ :=
-      exists_diagonal_subprotocol t (cond b p₁ p₀) (S.filter (send · = b))
-    refine ⟨X, hXS.trans (Finset.filter_subset _ _), ?_, q, fun x hx y hy => ?_, ?_⟩
-    · rw [pow_succ]
-      nlinarith
-    · rw [hq x hx y hy, run_alice, (Finset.mem_filter.1 (hXS hx)).2]
-      cases b <;> rfl
-    · rcases hd with hd | hd
-      · exact .inl hd
-      · refine .inr ?_
-        have h₀ := le_max_left p₀.depth p₁.depth
-        have h₁ := le_max_right p₀.depth p₁.depth
-        cases b <;> simp only [Bool.cond_true, Bool.cond_false, depth_alice] at hd ⊢ <;> omega
-  | t + 1, .bob send p₀ p₁, S => by
-    obtain ⟨b, hb⟩ := S.exists_card_le_two_mul_card_filter send
-    obtain ⟨X, hXS, hX, q, hq, hd⟩ :=
-      exists_diagonal_subprotocol t (cond b p₁ p₀) (S.filter (send · = b))
-    refine ⟨X, hXS.trans (Finset.filter_subset _ _), ?_, q, fun x hx y hy => ?_, ?_⟩
-    · rw [pow_succ]
-      nlinarith
-    · rw [hq x hx y hy, run_bob, (Finset.mem_filter.1 (hXS hy)).2]
-      cases b <;> rfl
-    · rcases hd with hd | hd
-      · exact .inl hd
-      · refine .inr ?_
-        have h₀ := le_max_left p₀.depth p₁.depth
-        have h₁ := le_max_right p₀.depth p₁.depth
-        cases b <;> simp only [Bool.cond_true, Bool.cond_false, depth_bob] at hd ⊢ <;> omega
+  | t + 1, .alice send p₀ p₁, S =>
+    diagonal_step send (fun b x y hx _ => by rw [run_alice, hx]; cases b <;> rfl)
+      (depth_alice ..) fun b => exists_diagonal_subprotocol t (cond b p₁ p₀) _
+  | t + 1, .bob send p₀ p₁, S =>
+    diagonal_step send (fun b x y _ hy => by rw [run_bob, hy]; cases b <;> rfl)
+      (depth_bob ..) fun b => exists_diagonal_subprotocol t (cond b p₁ p₀) _
 
 /-- **Dense lower bounds lift.** If every `X` with `|U| ≤ 2 ^ t |X|` has `CC(R, X × X) ≥ d`, for
 some `d > 0`, then `CC(R) ≥ t + d`: a protocol for `R` is followed for `t` steps on the diagonal,

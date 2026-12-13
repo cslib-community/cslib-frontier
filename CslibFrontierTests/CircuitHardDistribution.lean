@@ -4,10 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Circuit.Boolean.HardDistribution
-import Mathlib.Tactic
+import Mathlib.Tactic.NormNum
 
 /-! The hard-distribution steps of Lemma 6.3 of submission 865 on a function that needs them. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.CircuitHardDistribution
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Formula
@@ -45,8 +50,7 @@ predicts with accuracy one under every distribution: it computes the first bit i
 example : ∃ G : Formula signature 2, G.Computes interpretation (fun x => x 0) ∧
     G.depthWith binaryCost ≤ 0 + 18 + 3 * Nat.clog 2 2 :=
   exists_computes_of_forall_exists_accuracy_ge _ 0 fun ν => ⟨.input 0, by simp, by
-    have := Cslib.Probability.PMF.sum_toReal ν
-    simp only [accuracy, eval_input, ite_true, mul_one]
-    linarith⟩
+    simp only [accuracy, eval_input, ite_true, mul_one, Cslib.Probability.PMF.sum_toReal]
+    norm_num⟩
 
 end CslibFrontierTests.CircuitHardDistribution

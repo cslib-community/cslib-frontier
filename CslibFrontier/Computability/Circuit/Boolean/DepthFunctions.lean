@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
 public import Mathlib.Data.Fintype.Pi
-import Mathlib.Tactic
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Tactic.Linarith
 
 /-!
 # Counting the functions of shallow formulas

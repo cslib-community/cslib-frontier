@@ -11,7 +11,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula
 public import CslibFrontier.Computability.Communication.DenseRestriction
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Block
-import Mathlib.Tactic
+import Mathlib.Tactic.Push
+import Mathlib.Tactic.Tauto
 
 /-!
 # Protocols for dense restrictions as formulas with auxiliary variables

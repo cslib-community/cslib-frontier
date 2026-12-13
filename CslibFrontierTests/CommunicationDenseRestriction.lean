@@ -4,10 +4,14 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Communication.DenseRestriction
-import Mathlib.Tactic
 
 /-! The diagonal walk and Lemma 6.7 of submission 865 on small instances. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.CommunicationDenseRestriction
 open Cslib Cslib.Communication

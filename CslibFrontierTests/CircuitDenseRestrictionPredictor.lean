@@ -4,10 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Circuit.Boolean.DenseRestrictionPredictor
-import Mathlib.Tactic
+import Mathlib.Tactic.FinCases
 
 /-! Lemma 6.2 of submission 865 on a one-row instance. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.CircuitDenseRestrictionPredictor
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Communication

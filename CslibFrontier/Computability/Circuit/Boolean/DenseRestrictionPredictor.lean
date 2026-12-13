@@ -9,9 +9,12 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormula
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Computability.Circuit.Formula.DepthBind
 import CslibFrontier.Probability.Product.Resample
-import CslibFrontier.Probability.PMF
-import Mathlib.Tactic
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
 
 /-!
 # Predicting `g` from a protocol for a dense restriction

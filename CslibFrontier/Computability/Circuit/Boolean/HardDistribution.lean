@@ -9,11 +9,14 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.DenseRestrictionPredictor
 public import CslibFrontier.Computability.Circuit.Boolean.MajorityFormula
-public import CslibFrontier.Computability.Circuit.Boolean.Memorize
+import CslibFrontier.Computability.Circuit.Boolean.Memorize
 public import CslibFrontier.Computability.Circuit.Boolean.DepthFunctions
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Tactic
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Push
+import Mathlib.Tactic.Ring
 
 /-!
 # Hard distributions for shallow formulas
@@ -96,28 +99,27 @@ theorem exists_computes_of_forall_exists_accuracy_ge (g : BooleanFunction n) (d 
   let I := {F : Formula signature n // F.depthWith binaryCost ≤ d}
   have : Nonempty I := ⟨⟨.const false, by simp⟩⟩
   obtain ⟨μ, -, hμ⟩ := exists_forall_toOuterMeasure_le (I := I) (J := BitString n)
-    (fun F x => F.1.eval interpretation x ≠ g x) (ε := 7 / 16) fun ν => by
+    (fun F x => F.val.eval interpretation x ≠ g x) (ε := 7 / 16) fun ν => by
       obtain ⟨F, hd, hacc⟩ := h ν
       exact ⟨⟨F, hd⟩, by have := accuracy_add_toOuterMeasure_ne ν g F; linarith⟩
   -- Push the distribution forward to the finitely many computed functions.
-  set Λ := μ.map fun F : I => F.1.eval interpretation
-  let H : (BitString n → Bool) → Formula signature n := fun f =>
-    if hf : ∃ F : I, F.1.eval interpretation = f then hf.choose.1 else .const false
+  set Λ := μ.map fun F : I => F.val.eval interpretation
+  let H : (BitString n → Bool) → Formula signature n :=
+    Function.extend (fun F : I => F.val.eval interpretation) Subtype.val (fun _ => .const false)
   have hH (f : BitString n → Bool) : (H f).depthWith binaryCost ≤ d := by
-    simp only [H]
+    simp only [H, Function.extend_def]
     split_ifs with hf
-    · exact hf.choose.2
+    · exact hf.choose.property
     · simp
   have hHeval (f : BitString n → Bool) (hf : Λ f ≠ 0) : (H f).eval interpretation = f := by
     have hmem : f ∈ Λ.support := hf
     rw [PMF.support_map] at hmem
     obtain ⟨F, -, hF⟩ := hmem
-    have hex : ∃ F : I, F.1.eval interpretation = f := ⟨F, hF⟩
-    simp only [H]
-    rw [dite_eq_left_of_eq_true (eq_true hex)]
+    have hex : ∃ F : I, F.val.eval interpretation = f := ⟨F, hF⟩
+    simp only [H, Function.extend_def, dite_eq_left_of_eq_true (eq_true hex)]
     exact hex.choose_spec
   obtain ⟨G, hG, hd⟩ := exists_eq_of_forall_sum_ne_le (w := fun f => (Λ f).toReal)
-    (fun _ => ENNReal.toReal_nonneg) (sum_toReal Λ) hH Finset.univ g (ε := 1 / 16) (by norm_num)
+    (fun _ => ENNReal.toReal_nonneg) (sum_toReal Λ) hH Finset.univ g (ε := 1 / 16)
     (fun x _ => by
       calc ∑ f with (H f).eval interpretation x ≠ g x, (Λ f).toReal
           = ∑ f, if f ∈ {f : BitString n → Bool | f x ≠ g x} then (Λ f).toReal else 0 := by
@@ -127,11 +129,13 @@ theorem exists_computes_of_forall_exists_accuracy_ge (g : BooleanFunction n) (d 
             · simp [hf]
             · simp [hHeval f hf]
         _ = (Λ.toOuterMeasure {f : BitString n → Bool | f x ≠ g x}).toReal := by
-            convert (toOuterMeasure_apply_toReal Λ _).symm
+            rw [toOuterMeasure_apply_toReal]
+            refine Finset.sum_congr rfl fun f _ => ?_
+            by_cases hf : f x ≠ g x <;> simp [hf]
         _ ≤ 1 / 2 - 1 / 16 := by
             rw [PMF.toOuterMeasure_map_apply]
-            have : (fun F : I => F.1.eval interpretation) ⁻¹' {f | f x ≠ g x} =
-                {F : I | F.1.eval interpretation x ≠ g x} := rfl
+            have : (fun F : I => F.val.eval interpretation) ⁻¹' {f | f x ≠ g x} =
+                {F : I | F.val.eval interpretation x ≠ g x} := rfl
             rw [this]
             linarith [hμ x])
     (m₁ := 5) (m₂ := Nat.clog 2 n) (by norm_num)

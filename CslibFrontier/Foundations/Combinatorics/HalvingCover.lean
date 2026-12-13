@@ -11,7 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Log
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.Tactic
+import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import Mathlib.Tactic.Push
 
 /-!
 # Covering a Boolean matrix by halving
@@ -102,8 +103,8 @@ theorem exists_cover_zero_or_one (M : α → β → Bool) (R : Finset α) (C : F
         (sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
           (r := fun a c => M a c = true)).symm
       have hlt : ∑ _a ∈ R, #C < ∑ a ∈ R, 2 * #{c ∈ C | M a c = true} := by
-        rw [sum_const, smul_eq_mul, ← mul_sum, ← hsum, mul_sum]
-        calc #R * #C = ∑ _c ∈ C, #R := by rw [sum_const, smul_eq_mul, mul_comm]
+        rw [sum_const, nsmul_eq_mul, Nat.cast_id, ← mul_sum, ← hsum, mul_sum]
+        calc #R * #C = ∑ _c ∈ C, #R := by rw [sum_const, nsmul_eq_mul, Nat.cast_id, mul_comm]
           _ < ∑ c ∈ C, 2 * #{a ∈ R | M a c = true} := sum_lt_sum_of_nonempty hC hones
       obtain ⟨a, ha, h⟩ := exists_lt_of_sum_lt hlt
       exact ⟨a, ha, h⟩

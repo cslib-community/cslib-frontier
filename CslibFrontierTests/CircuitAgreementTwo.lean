@@ -4,11 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Circuit.Boolean.AgreementTwo
 import CslibFrontier.Foundations.Combinatorics.HalvingCover
-import Mathlib.Tactic
 
 /-! Theorem 1.5 of submission 865 and the halving cover, on small examples. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.CircuitAgreementTwo
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean
