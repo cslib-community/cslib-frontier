@@ -65,7 +65,6 @@ theorem GapThreeSAT_mem_PromiseP_of_approx {A : CNF ℕ → List ℕ} {ρ s : �
     GapThreeSAT s ∈ PromiseP encCNF := by
   obtain ⟨a, b, hb, hsq, hqρ⟩ := exists_nat_div_nat_btwn (lt_of_le_of_lt hs0 hs) hs
   set u : CNF ℕ → ℕ := fun φ => φ.countUnsat fun v => decide (v ∈ A φ)
-  have hu (φ : CNF ℕ) : (u φ : ℝ) ≤ φ.length := by exact_mod_cast CNF.countUnsat_le_length _ φ
   /- The decider compares the satisfied clauses `|φ| - u φ` with `(a / b) · |φ|`,
   cleared of denominators and subtractions. -/
   have hiff (φ : CNF ℕ) :

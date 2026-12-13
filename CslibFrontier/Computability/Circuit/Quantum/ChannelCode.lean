@@ -91,7 +91,7 @@ open scoped ComplexOrder
 
 /-- The list of qubit wires touched by a phase gate code. -/
 @[expose] def PhaseGateCode.qubits (g : PhaseGateCode) : List ℕ :=
-  g.2.qubits
+  g.gate.qubits
 
 /-! ### General channel operations and real channel steps -/
 

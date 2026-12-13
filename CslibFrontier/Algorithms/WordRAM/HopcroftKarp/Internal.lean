@@ -118,6 +118,18 @@ theorem DistMem.vset {inst : SparseInstance} {bOff : ℕ}
 def clearAt (baseReg lenReg : Fin 34) : Code .standard 34 :=
   .seq (ram[ addr ← baseReg; limit ← baseReg + lenReg ]) (zeroFill addr limit zero one)
 
+/-- `clearAt` never reads the machine word width (`Op.wordWidth`). -/
+theorem not_readsWidth_clearAt (baseReg lenReg : Fin 34) :
+    ¬ (clearAt baseReg lenReg).ReadsWidth := by
+  simp [clearAt, zeroFill, Code.ReadsWidth, Op.ReadsWidth, Op.bin]
+
+/-- `clearAt` writes no register below `29`. -/
+theorem clearAt_preserves (baseReg lenReg i : Fin 34) (hi : i.val < 29) :
+    (clearAt baseReg lenReg).Preserves i := by
+  simp only [clearAt, zeroFill, Code.Preserves, Op.dest, Op.bin, ne_eq, Option.some.injEq,
+    Fin.ext_iff, reduceCtorEq, not_false_eq_true, true_and, addr, limit]
+  omega
+
 theorem exec_clearAt {w base len : ℕ} (baseReg lenReg : Fin 34)
     (hb_lt : baseReg.val < 29) (hl_lt : lenReg.val < 29) (x : Data 34)
     (h0 : x.regs zero = 0) (h1 : x.regs one = 1)

@@ -30,7 +30,7 @@ Concrete positive, negative, and boundary witnesses exercising every headline th
 * 4-linear Real/Integer Convolution-3SUM (`realThreeArrayConv3Sum4Linear`, `realConv3Sum4Linear`).
 * Even `k`-linear (`realEvenKSum`, `k = 4`) and odd `(2k - 2)`-linear (`realOddKSum`, `k = 5`)
   Real `k`-SUM, plus `n = 0` / `n = 1` boundary checks across all six decision trees
-  (`rEven ≥ 2` for `realEvenKSum`, `rOdd ≥ 1` for `realOddKSum`).
+  (`rEven ≥ 2` for `realEvenKSum`, all `rOdd` for `realOddKSum`).
 -/
 
 public section
@@ -338,7 +338,7 @@ theorem witness_realOddKSum :
       (32 * (2 : ℝ) ^ 2 + 24) * (2 : ℝ) ^ ((2 * (2 : ℕ) + 1 : ℝ) / 2) *
         Real.sqrt (Real.logb 2 ((2 : ℝ) + 2)) := by
   intro A B
-  refine ⟨?_, ?_, countQueries_realOddKSum_le (r := 2) (n := 2) (by omega) A⟩
+  refine ⟨?_, ?_, countQueries_realOddKSum_le (r := 2) (n := 2) A⟩
   · rw [eval_realOddKSum (r := 2) (n := 2) (by omega) A]
     refine ⟨fun _ => 0, ?_⟩
     change ∑ t : Fin 5, A t 0 = 0
@@ -354,8 +354,8 @@ theorem witness_realOddKSum :
 /-- Boundary witness exercising the `n = 0` and `n = 1` query bounds across all six 3SUM,
 Convolution-3SUM, and `k`-SUM decision trees (`realThreeSetSum4Linear`, `realThreeSum4Linear`,
 `realThreeArrayConv3Sum4Linear`, `realConv3Sum4Linear`, `realEvenKSum` for all `rEven ≥ 2`,
-and `realOddKSum` for all `rOdd ≥ 1`). -/
-theorem witness_small_n_boundaries (rEven rOdd : ℕ) (hrEven : 2 ≤ rEven) (hrOdd : 1 ≤ rOdd)
+and `realOddKSum` for all `rOdd`). -/
+theorem witness_small_n_boundaries (rEven rOdd : ℕ) (hrEven : 2 ≤ rEven)
     (A0 B0 C0 : Fin 0 → ℝ) (A1 B1 C1 : Fin 1 → ℝ)
     (E0 : Fin (2 * rEven) → Fin 0 → ℝ) (E1 : Fin (2 * rEven) → Fin 1 → ℝ)
     (O0 : Fin (2 * rOdd + 1) → Fin 0 → ℝ) (O1 : Fin (2 * rOdd + 1) → Fin 1 → ℝ) :
@@ -384,7 +384,7 @@ theorem witness_small_n_boundaries (rEven rOdd : ℕ) (hrEven : 2 ≤ rEven) (hr
   have h0ac := countQueries_realThreeArrayConv3Sum4Linear_le A0 B0 C0
   have h0c := countQueries_realConv3Sum4Linear_le A0
   have h0e := countQueries_realEvenKSum_le hrEven E0
-  have h0o := countQueries_realOddKSum_le hrOdd O0
+  have h0o := countQueries_realOddKSum_le O0
   have hexp_ne : (2 * (rOdd : ℝ) + 1) / 2 ≠ 0 := by
     have : (0 : ℝ) ≤ rOdd := Nat.cast_nonneg rOdd
     linarith
@@ -403,6 +403,43 @@ theorem witness_small_n_boundaries (rEven rOdd : ℕ) (hrEven : 2 ≤ rEven) (hr
     by simpa only [Nat.cast_one] using countQueries_realThreeArrayConv3Sum4Linear_le A1 B1 C1,
     by simpa only [Nat.cast_one] using countQueries_realConv3Sum4Linear_le A1,
     by simpa only [one_pow, mul_one] using countQueries_realEvenKSum_le hrEven E1,
-    by simpa only [Nat.cast_one] using countQueries_realOddKSum_le hrOdd O1⟩
+    by simpa only [Nat.cast_one] using countQueries_realOddKSum_le O1⟩
+
+/-- Non-vacuous check for `realizableLexPerms` over `ℤ`. -/
+example (q : LinearQuery 2 1) :
+    Equiv.refl (Fin 1) ∈ realizableLexPerms ℤ (fun _ : Fin 1 => q) := by
+  refine mem_realizableLexPerms.mpr ⟨0, ?_⟩
+  apply Equiv.ext
+  intro a
+  exact Subsingleton.elim _ _
+
+/-- Non-vacuous computability check for `zaslavskyCount`. -/
+example : zaslavskyCount 2 2 = 9 := by decide
+
+/-- Non-vacuous check for `countQueries_realOddKSum_le` at `r = 0`. -/
+example (A0 : Fin 1 → Fin 2 → ℝ) :
+    ((realOddKSum 0 2).countQueries (honestLinearOracle (concatK A0)) : ℝ) ≤
+      (32 * (0 : ℝ) ^ 2 + 24) * (2 : ℝ) ^ ((2 * (0 : ℕ) + 1 : ℝ) / 2) *
+        Real.sqrt (Real.logb 2 ((2 : ℝ) + 2)) := by
+  simpa using countQueries_realOddKSum_le (r := 0) (n := 2) A0
+
+/-- Non-vacuous check for `@[expose]` and general-oracle `weakenLinear`. -/
+example (q : LinearQuery 2 1) :
+    (weakenLinear (Nat.le_succ 1) (LinearSignQuery.askM q)).eval
+      (fun | .ask _ => Ordering.lt) = Ordering.lt ∧
+    (weakenLinear (Nat.le_succ 1) (LinearSignQuery.askM q)).countQueries
+      (fun | .ask _ => Ordering.lt) = 1 := by
+  refine ⟨?_, ?_⟩
+  · rw [eval_weakenLinear_oracle]
+    rfl
+  · rw [countQueries_weakenLinear_oracle]
+    rfl
+
+/-- Transparency check that `@[expose] weakenLinear` unfolds on `LinearSignQuery.askM`. -/
+example (q : LinearQuery 2 1) :
+    weakenLinear (Nat.le_succ 1) (LinearSignQuery.askM q) =
+      LinearSignQuery.askM (q.weaken (Nat.le_succ 1)) := by
+  unfold weakenLinear
+  rfl
 
 end CslibFrontierTests.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree
