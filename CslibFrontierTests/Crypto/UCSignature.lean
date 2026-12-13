@@ -398,12 +398,17 @@ example (κ : ℕ) (z : List Bool) :
     eval_exec_fsig_sigForgerEnv forceAcceptSim freshForger κ z]
   simp [Game.advantage, Game.succProbability]
 
-/-- `1:1` query upper bound for `ucForger` on a `1`-query environment and unconditional
-`0`-error concrete UC signature bound when signer `0 ∈ C`. -/
+/-- `1:1` query upper bound for `ucForger` on an input-reading environment (issuing `1` query on
+`z = []` and `2` queries on nonempty `z`, exercising support-scoped `isQueryBounded_ucForger`) and
+unconditional `0`-error concrete UC signature bound when signer `0 ∈ C`. -/
 example (κ : ℕ) (pk : List Bool) :
     let Z1 : Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
         (RoutedNetR SigOutput Unit) :=
-      fun _ _ => queryParty (0 : Fin 2) .keyGen >>= fun _ => pure true
+      fun _ z => match z with
+        | [] => queryParty (0 : Fin 2) .keyGen >>= fun _ => pure true
+        | _ :: _ =>
+          queryParty (0 : Fin 2) .keyGen >>= fun _ =>
+            queryParty (0 : Fin 2) .keyGen >>= fun _ => pure true
     (ucForger echoScheme ∅ Z1 (fun _ => pure []) κ pk).IsQueryBounded 1 ∧
     Game.advantage
       (Computational.sampled (exec (sigProtocol echoScheme) (dummyAdversary 2 _ _) {0}
@@ -412,13 +417,15 @@ example (κ : ℕ) (pk : List Bool) :
         (compSim (sigSim echoScheme) (dummyAdversary 2 _ _)) {0}
         (sigForgerEnv freshForger)) (fun _ => pure []) κ) ≤ 0 := by
   intro Z1
-  refine ⟨isQueryBounded_ucForger echoScheme ∅ Z1 (fun _ => pure []) κ 1 pk fun _ =>
-      ((ProbOracleComp.IsQueryBounded.query _).bind (m := 0) fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega),
+  refine ⟨isQueryBounded_ucForger echoScheme ∅ Z1 (fun _ => pure []) κ 1 pk fun z hz => ?_,
     ?_⟩
-  simpa using sig_corrupt_indistinguishableWithin echoScheme (dummyAdversary 2 _ _)
-    (C := {0}) (by decide) (fun _ (_ : Unit) _ => True) κ ()
-    (sigForgerEnv freshForger, fun _ => pure []) trivial
+  · have hz' : z = [] := by simpa [ProbComp.eval_pure] using hz
+    subst hz'
+    exact ((ProbOracleComp.IsQueryBounded.query _).bind (m := 0) fun _ =>
+      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  · simpa using sig_corrupt_indistinguishableWithin echoScheme (dummyAdversary 2 _ _)
+      (C := {0}) (by decide) (fun _ (_ : Unit) _ => True) κ ()
+      (sigForgerEnv freshForger, fun _ => pure []) trivial
 
 end Cslib.Crypto.Protocols.UC.SignatureConverseTests
 

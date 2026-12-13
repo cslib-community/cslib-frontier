@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Reduction
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 /-!
 # Concrete Query-Bounded Security for UC Symmetric Authenticated Encryption
@@ -102,18 +103,21 @@ private theorem aeReductionHandler_isQueryBounded_one (n ctB : ℕ)
         exact OracleComp.IsCostBounded.pure _ 1
 
 /-- `1:1` query upper bound: if `absorbAdversary ∅ A Z κ z` makes at most `q` UC queries
-for every `z`, then `ucToAEAdversary ctBound A Z draw κ []` makes at most `q` primitive AE
-queries. -/
+for every `z ∈ (draw κ).eval.support`, then `ucToAEAdversary ctBound A Z draw κ aux` makes at
+most `q` primitive AE queries. -/
 theorem isQueryBounded_ucToAEAdversary {Q R : Type} (ctBound : ℕ → ℕ)
     (A : ExecAdversary 2 AEInput AEOutput AENetQ AENetR Q R)
     (Z : Environment 2 AEInput AEOutput Q R) (draw : Computational.Sampler)
-    (κ q : ℕ) (hZ : ∀ z, (absorbAdversary ∅ A Z κ z).IsQueryBounded q) :
-    (ucToAEAdversary ctBound A Z draw κ []).IsQueryBounded q := by
+    (κ q : ℕ) (aux : List Bool)
+    (hZ : ∀ z ∈ (draw κ).eval.support, (absorbAdversary ∅ A Z κ z).IsQueryBounded q) :
+    (ucToAEAdversary ctBound A Z draw κ aux).IsQueryBounded q := by
   dsimp only [ucToAEAdversary]
-  refine ProbOracleComp.isCostBounded_sample_bind fun z => ?_
+  rw [← Nat.zero_add q]
+  refine (ProbOracleComp.IsQueryBounded.sample _).bind_on_support fun z hz => ?_
+  rw [ProbOracleComp.support_sample] at hz
   exact (ProbOracleComp.IsCostBounded.run_interpret (cost := fun _ => 1) (cost' := fun _ => 1)
     (aeReductionHandler_isQueryBounded_one κ (ctBound κ))
-    (aeExecWire.isQueryBounded_lowerWith (aeReplyCap ctBound κ) (hZ z)) {}).bind_pure
+    (aeExecWire.isQueryBounded_lowerWith (aeReplyCap ctBound κ) (hZ z hz)) {}).bind_pure
 
 /-! ### Query-bounded concrete UC realizations -/
 
@@ -122,12 +126,13 @@ theorem isQueryBounded_ucToAEAdversary {Q R : Type} (ctBound : ℕ → ℕ)
     (A : ExecAdversary 2 AEInput AEOutput AENetQ AENetR Q R)
     (C : Finset (Fin 2)) (κ q : ℕ)
     (tester : Environment 2 AEInput AEOutput Q R × Computational.Sampler) : Prop :=
-  C = ∅ → ∀ z, (absorbAdversary ∅ A tester.1 κ z).IsQueryBounded q
+  C = ∅ → ∀ z ∈ (tester.2 κ).eval.support, (absorbAdversary ∅ A tester.1 κ z).IsQueryBounded q
 
 /-- **`Game.IndistinguishableWithin` transfer for UC Symmetric AE (`1:1` query map `q ↦ q`):**
 from query-bounded real/ideal AE security (`Game.WithinQueries`), any `(A, Z, draw)` whose
-absorbed execution `absorbAdversary ∅ A Z κ z` makes at most `q` UC queries has UC distinguishing
-advantage at most `εQ κ q` when `C = ∅` and `0` when `C.Nonempty`. -/
+absorbed execution `absorbAdversary ∅ A Z κ z` makes at most `q` UC queries for every
+`z ∈ (draw κ).eval.support` has UC distinguishing advantage at most `εQ κ q` when `C = ∅` and
+`0` when `C.Nonempty`. -/
 theorem uc_ae_indistinguishableWithin_of_queryWithin {Q R : Type} {E : SymmetricCipher}
     {εQ : ℕ → ℕ → ℝ≥0}
     (hAE : Game.IndistinguishableWithin
@@ -156,6 +161,6 @@ theorem uc_ae_indistinguishableWithin_of_queryWithin {Q R : Type} {E : Symmetric
     obtain ⟨ctBound, -, hct⟩ := E.exists_ciphertext_length_bound_of_length_eq
     rw [advantage_uc_ae_eq_realIdealAE E ctBound hct A tester.1 tester.2 κ]
     exact hAE κ q (ucToAEAdversary ctBound A tester.1 tester.2)
-      (isQueryBounded_ucToAEAdversary ctBound A tester.1 tester.2 κ q (hZ rfl))
+      (isQueryBounded_ucToAEAdversary ctBound A tester.1 tester.2 κ q [] (hZ rfl))
 
 end Cslib.Crypto.Protocols.UC

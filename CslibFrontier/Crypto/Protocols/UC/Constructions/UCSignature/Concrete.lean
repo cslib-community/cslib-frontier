@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Conver
 import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 /-!
 # Query-Preservation and Corrupt-Signer Bounds for UC Signatures (`sigProtocol` ↔ `EUFCMA`)
@@ -23,7 +24,7 @@ bound in this library's static-corruption, single-session, pull-based word-port 
 
 * `isQueryBounded_ucForger`: `1:1` signing-query upper bound (`q ↦ q`) from any UC
   environment to `ucForger`.
-* `sigForgerEnv_isQueryBounded`: exact `3 * q + 6` UC-query bound for `sigForgerEnv forger` from a
+* `sigForgerEnv_isQueryBounded`: `3 * q + 6` UC-query upper bound for `sigForgerEnv forger` from a
   `q`-signing-query `Forger` (`3` queries for key generation, `3` per signing query through
   `sigForgerSignHandler`, and `3` for verification).
 * `sig_corrupt_indistinguishableWithin`: unconditional `0`-advantage `Game.IndistinguishableWithin`
@@ -32,7 +33,7 @@ bound in this library's static-corruption, single-session, pull-based word-port 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.isQueryBounded_ucForger`: `1:1` query upper bound for `ucForger`.
-* `Cslib.Crypto.Protocols.UC.sigForgerEnv_isQueryBounded`: `3 * q + 6` UC-query bound for
+* `Cslib.Crypto.Protocols.UC.sigForgerEnv_isQueryBounded`: `3 * q + 6` UC-query upper bound for
   `sigForgerEnv`.
 * `Cslib.Crypto.Protocols.UC.sig_corrupt_indistinguishableWithin`: unconditional `0`-error
   `Game.IndistinguishableWithin` bound for corrupt signer `0 ∈ C`.
@@ -90,17 +91,20 @@ private theorem sigHybrid_isBounded_one (κ : ℕ) (C : Finset (Fin 2)) :
       | some v => exact (OracleComp.IsCostBounded.query _).bind_pure
 
 /-- `1:1` query upper bound for `ucForger`: whenever `Z κ z` makes at most `q` UC queries
-for every `z`, `ucForger S C Z draw κ pk` makes at most `q` signing queries. -/
+for every `z ∈ (draw κ).eval.support`, `ucForger S C Z draw κ pk` makes at most `q` signing
+queries. -/
 theorem isQueryBounded_ucForger (S : WordSignatureScheme) (C : Finset (Fin 2))
     (Z : Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
       (RoutedNetR SigOutput Unit))
     (draw : Computational.Sampler) (κ q : ℕ) (pk : List Bool)
-    (hZ : ∀ z, (Z κ z).IsQueryBounded q) :
+    (hZ : ∀ z ∈ (draw κ).eval.support, (Z κ z).IsQueryBounded q) :
     (ucForger S C Z draw κ pk).IsQueryBounded q := by
   dsimp only [ucForger]
-  refine ProbOracleComp.isCostBounded_sample_bind fun z => ?_
+  rw [← Nat.zero_add q]
+  refine (ProbOracleComp.IsQueryBounded.sample _).bind_on_support fun z hz => ?_
+  rw [ProbOracleComp.support_sample] at hz
   have hlink := Machine.isExtQueryBounded_link
-    (isBounded_routeCorrupt C (sigHybrid_isBounded_one κ C)).isExtQueryBounded (hZ z)
+    (isBounded_routeCorrupt C (sigHybrid_isBounded_one κ C)).isExtQueryBounded (hZ z hz)
   have hrun := Machine.isExtQueryBounded_runFrom
     (sigForgeMachine_isExtQueryBounded_one S pk) hlink {}
   simpa only [Nat.one_mul] using hrun.bind_pure
@@ -113,7 +117,7 @@ private theorem sigForgerSignHandler_isQueryBounded_three (req : Unit × List Bo
       ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>
         OracleComp.IsCostBounded.pure _ 0
 
-/-- Exact `3 * q + 6` query bound for `sigForgerEnv forger`: key generation uses `3` UC
+/-- `3 * q + 6` query upper bound for `sigForgerEnv forger`: key generation uses `3` UC
 queries, each signing query translates via `sigForgerSignHandler` into `3` UC queries, and final
 verification uses `3` UC queries. -/
 theorem sigForgerEnv_isQueryBounded (forger : Forger) (κ q : ℕ)
@@ -140,7 +144,7 @@ theorem sigForgerEnv_isQueryBounded (forger : Forger) (κ q : ℕ)
             sigForgerSignHandler) (forger κ pk)).run []).IsQueryBounded (3 * q) :=
         ProbOracleComp.IsCostBounded.run_interpret (cost := fun _ => 3) (cost' := fun _ => 1)
           sigForgerSignHandler_isQueryBounded_three hmul []
-      refine ((hloop.bind (m := 3) fun out => ?_)).mono (Nat.le_refl _)
+      refine hloop.bind (m := 3) fun out => ?_
       split_ifs
       · exact OracleComp.IsCostBounded.pure _ 3
       · exact ProbOracleComp.isCostBounded_query_bind (cost := fun _ => 1) fun _ =>

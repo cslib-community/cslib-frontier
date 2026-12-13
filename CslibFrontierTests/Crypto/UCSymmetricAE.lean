@@ -484,20 +484,20 @@ private theorem distinguishEnv_isQueryBounded (κ : ℕ) (z : List Bool) :
       OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono (by omega)
 
 /-- Applying `uc_ae_indistinguishableWithin_of_queryWithin` on `C = ∅` with the evaluated
-`2`-query tester `distinguishEnv` gives a `2`-query `ucToAEAdversary` and refutes
-`1 / 2`-security for `taggedCipher`. -/
-example :
+`2`-query tester `distinguishEnv` gives a `2`-query `ucToAEAdversary` for arbitrary `aux` and
+refutes `1 / 2`-security for `taggedCipher`. -/
+example (aux : List Bool) :
     (ucToAEAdversary (fun n => n + 1) (dummyAdversary 2 _ _) distinguishEnv
-      (fun _ => pure []) 2 []).IsQueryBounded 2 ∧
+      (fun _ => pure []) 2 aux).IsQueryBounded 2 ∧
     ¬ Game.IndistinguishableWithin
       (fun adversary n => ProbComp.eval (taggedCipher.aeRealGame adversary n))
       (fun adversary n => ProbComp.eval (taggedCipher.aeIdealGame adversary n))
       (Game.WithinQueries (α := Bool)) (fun _ _ => (1 / 2 : NNReal)) := by
-  have hqA : ∀ z,
+  have hqA : ∀ z ∈ (ProbComp.eval (pure [] : ProbComp (List Bool))).support,
       (absorbAdversary ∅ (dummyAdversary 2 _ _) distinguishEnv 2 z).IsQueryBounded 2 :=
-    fun z => by simpa only [absorbAdversary_dummy] using distinguishEnv_isQueryBounded 2 z
+    fun z _ => by simpa only [absorbAdversary_dummy] using distinguishEnv_isQueryBounded 2 z
   refine ⟨isQueryBounded_ucToAEAdversary (fun n => n + 1) (dummyAdversary 2 _ _)
-      distinguishEnv (fun _ => pure []) 2 2 hqA, fun hAE => ?_⟩
+      distinguishEnv (fun _ => pure []) 2 2 aux hqA, fun hAE => ?_⟩
   have huc := uc_ae_indistinguishableWithin_of_queryWithin hAE (dummyAdversary 2 _ _) ∅
     2 2 (distinguishEnv, fun _ => pure []) (fun _ => hqA)
   dsimp only at huc
