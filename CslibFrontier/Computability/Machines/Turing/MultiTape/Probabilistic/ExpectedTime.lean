@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.HaltedReplay
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nondeterministic
 import CslibFrontier.Probability.PMF.Event
 
 /-!

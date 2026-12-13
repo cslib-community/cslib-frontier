@@ -65,12 +65,24 @@ theorem binary_div' {α : Type} {input : α ↪ List Bool} {left right : α → 
     ComputableInPolyTime (fun a => left a / right a) input encNat :=
   binary_div.comp (hleft.prod hright)
 
-/-- Remainder of computed binary values. Applied explicitly so unary remainder proof search
-does not select the binary encoding. -/
+attribute [program_certificate]
+  ComputableInPolyTime.binary_add' ComputableInPolyTime.binary_sub'
+
+/-- Remainder of computed binary values. Registered in `certificateExt` for `polytime` without
+`@[fun_prop]` so unary `HMod.hMod` proof search in `fun_prop` remains unambiguous. -/
 theorem binary_mod' {α : Type} {input : α ↪ List Bool} {left right : α → ℕ}
     (hleft : ComputableInPolyTime left input encNat)
     (hright : ComputableInPolyTime right input encNat) :
     ComputableInPolyTime (fun a => left a % right a) input encNat :=
   binary_mod.comp (hleft.prod hright)
+
+open Lean Meta Elab Command in
+local elab "register_binary_mod_certificate" : command => do
+  let key ← liftTermElabM do
+    forallTelescope (← getConstInfo ``binary_mod').type fun _ conclusion =>
+      Cslib.Tactic.efficiencyKey conclusion
+  Cslib.Tactic.certificateExt.add (key, ``binary_mod', #[]) .global
+
+register_binary_mod_certificate
 
 end Turing.MultiTapeTM.ComputableInPolyTime

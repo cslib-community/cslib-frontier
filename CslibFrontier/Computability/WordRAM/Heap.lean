@@ -131,9 +131,9 @@ def array (base n : ℕ) (values : Fin n → ℕ) : HeapAssertion where
 def sep (P Q : HeapAssertion) : HeapAssertion where
   footprint := P.footprint ∪ Q.footprint
   holds m := Disjoint P.footprint Q.footprint ∧ P.holds m ∧ Q.holds m
-  supported h hm := ⟨hm.1,
-    P.supported (fun a ha => h a (Finset.mem_union_left _ ha)) hm.2.1,
-    Q.supported (fun a ha => h a (Finset.mem_union_right _ ha)) hm.2.2⟩
+  supported h := fun ⟨hd, hP, hQ⟩ => ⟨hd,
+    P.supported (fun a ha => h a (Finset.mem_union_left _ ha)) hP,
+    Q.supported (fun a ha => h a (Finset.mem_union_right _ ha)) hQ⟩
 
 /-- Separating conjunction can be reordered. -/
 theorem sep_comm (P Q : HeapAssertion) (m : ℕ → ℕ) :

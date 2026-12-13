@@ -228,7 +228,7 @@ private lemma eatingInv_init {n : ℕ} (p : Profile n) : EatingInv p (initEating
   row_sum _ := by simp [initEatingState]
   col_sum _ := by simp [initEatingState]
   elapsed_nonneg := le_rfl
-  envyFree _ _ := SDDominates.refl _ _
+  envyFree _ _ := SocialChoice.SDDominates.refl _ _
   exhaust_le _ h := by simp [initEatingState] at h
   trade_order _ _ _ h := by simp [initEatingState] at h
 
@@ -279,8 +279,9 @@ private lemma eatingInv_step {n : ℕ} (p : Profile n) {s : EatingState n} (hinv
         s.alloc a + fun o => if o = favObject p s.rem h a then dt else 0 :=
       funext fun o => by simp [halloc_eq, eq_comm, dt]
     rw [hrow i, hrow j]
-    exact (hinv.envyFree i j).add <| (sdDominates_single_iff (p i) _ _ hdt_pos).mpr <|
-      favObject_rank_le p s.rem h i _ (favObject_rem_pos p s.rem h j)
+    exact (hinv.envyFree i j).add <| (SocialChoice.sdDominates_single_iff _ _ _ hdt_pos).mpr <|
+      (SocialChoice.Ranking.ofPerm_prefers (p i)).not.mpr <| not_lt.mpr <|
+        favObject_rank_le p s.rem h i _ (favObject_rem_pos p s.rem h j)
   · intro o ho
     by_cases hpos : 0 < s.rem o
     · rw [hexh_new o hpos ho, hel_eq]
@@ -737,16 +738,18 @@ from `3/4` to `1/2 + 1/3 = 5/6` by misreporting `0 > 1 > 2 > …`. -/
 theorem not_isSDStrategyProof_probabilisticSerial {n : ℕ} (hn : 3 ≤ n) :
     ¬ IsSDStrategyProof (probabilisticSerial (n := n)) := by
   intro hsp
-  have hdom := hsp (psManipProfile hn) ⟨2, by omega⟩ (Equiv.refl (Fin n)) ⟨1, by omega⟩
+  have hdom := hsp (psManipProfile hn) ⟨2, by omega⟩ (Equiv.refl (Fin n)) ⟨0, by omega⟩
   have hiic : Finset.Iic (⟨1, by omega⟩ : Fin n) =
       {⟨0, by omega⟩, ⟨1, by omega⟩} := by
     ext r
     simp only [Finset.mem_Iic, Finset.mem_insert, Finset.mem_singleton, Fin.le_def, Fin.ext_iff]
     omega
   have hsum (x : Fin n → ℝ) :
-      upperContourSum (psManipProfile hn ⟨2, by omega⟩) x ⟨1, by omega⟩ =
-        x ⟨1, by omega⟩ + x ⟨0, by omega⟩ := by
-    rw [upperContourSum, hiic, Finset.sum_pair (by simp [Fin.ext_iff]),
+      SocialChoice.upperMass (SocialChoice.Ranking.ofPerm (psManipProfile hn ⟨2, by omega⟩)) x
+        ⟨0, by omega⟩ = x ⟨1, by omega⟩ + x ⟨0, by omega⟩ := by
+    have hobj : (⟨0, by omega⟩ : Fin n) = psManipProfile hn ⟨2, by omega⟩ ⟨1, by omega⟩ := by
+      simp [psManip_eq_swap01 hn ⟨2, by omega⟩ rfl]
+    rw [hobj, SocialChoice.upperMass_ofPerm_apply, hiic, Finset.sum_pair (by simp [Fin.ext_iff]),
       psManip_eq_swap01 hn ⟨2, by omega⟩ rfl]
     simp
   rw [hsum, hsum] at hdom

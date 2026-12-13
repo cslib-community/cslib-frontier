@@ -7,16 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.CriticalPath
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Median
 public import CslibFrontier.Computability.Circuit.Frontier.Network
 public import CslibFrontier.Computability.Circuit.InnerSize
-import CslibFrontier.Computability.Circuit.Program
-import CslibFrontier.Foundations.Data.Set.Card
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Fintype.Sum
 
 /-!
 # Post-layout Steiner hypergraph compiler for bounded-fan-in circuits
@@ -68,8 +63,9 @@ at most once:
   `Cslib.Circuits.Frontier.Hypergraph.card_hyperNode_le`: `|LiveGate c| ≤ c.multiarySize` and
   `|HyperNode c| ≤ c.multiarySize + 1`.
 * `Cslib.Circuits.Frontier.Hypergraph.two_le_card_hyperEdge_gate`,
-  `Cslib.Circuits.Frontier.Hypergraph.sum_card_hyperEdge_le`: structural hypergraph invariants under
-  `c.FanInAtMost r`.
+  `Cslib.Circuits.Frontier.Hypergraph.sum_card_hyperEdge_le_sum_arity`,
+  `Cslib.Circuits.Frontier.Hypergraph.sum_card_hyperEdge_le`: structural hypergraph invariants
+  (arity-sum pin bound and uniform bound under `c.FanInAtMost r`).
 * `Cslib.Circuits.Frontier.Hypergraph.width_hyperNetwork`,
   `Cslib.Circuits.Frontier.Hypergraph.maxDegreeLE_hyperNetwork`,
   `Cslib.Circuits.Frontier.Hypergraph.ncard_readAt_hyperNetwork_le`,
@@ -88,21 +84,6 @@ variable {σ : Signature} {n : ℕ}
 
 /-! ### Multiary root reduction through unary and nullary gates -/
 
-/-- Topological rank of a wire: `0` on inputs and `k + 1` on gate `k`. -/
-def wireRank {g : ℕ} : Wire n g → ℕ
-  | .input _ => 0
-  | .gate k => (k : ℕ) + 1
-
-/-- Every wire read by gate `k` has strictly smaller `wireRank` than `.gate k`. -/
-theorem wireRank_arg_lt {g : ℕ} (p : Program σ n g) (k : Fin g)
-    (a : Fin (σ.Arity (p.lines k).op)) :
-    wireRank ((p.lines k).wires a) < wireRank (.gate k : Wire n g) := by
-  cases hw : (p.lines k).wires a with
-  | input _ => simp [wireRank]
-  | gate j =>
-    simp only [wireRank]
-    exact Nat.add_lt_add_right (p.lt_of_lines_wires_eq_gate k a j hw) 1
-
 /-- Follow unary chains back from any wire `w` to the unique input `.inl i` or multiary gate
 `.inr k` (`arity ≥ 2`) on which `w` depends, or `none` if `w` reduces to a nullary constant. -/
 def rootSignal (c : Circuit σ n 1) : Wire n c.size → Option (Fin n ⊕ Fin c.size)
@@ -111,11 +92,11 @@ def rootSignal (c : Circuit σ n 1) : Wire n c.size → Option (Fin n ⊕ Fin c.
     if 2 ≤ σ.Arity (c.program.lines k).op then
       some (.inr k)
     else if h0 : 0 < σ.Arity (c.program.lines k).op then
-      have := wireRank_arg_lt c.program k ⟨0, h0⟩
       rootSignal c ((c.program.lines k).wires ⟨0, h0⟩)
     else
       none
-termination_by w => wireRank w
+termination_by w => w.rank
+decreasing_by exact c.program.rank_lt_of_lines_eq k rfl ⟨0, h0⟩
 
 private theorem rootSignal_inr_induction (c : Circuit σ n 1)
     {P : Wire n c.size → Fin c.size → Prop}
@@ -142,12 +123,12 @@ theorem rootSignal_mem_multiaryGates (c : Circuit σ n 1) :
       rootSignal c w = some (.inr k) → k ∈ c.program.multiaryGates :=
   rootSignal_inr_induction c (fun _ h2 => Program.mem_multiaryGates.mpr h2) fun _ _ _ h => h
 
-/-- If `rootSignal c w = some (.inr k)`, then `k + 1 ≤ wireRank w`. -/
+/-- If `rootSignal c w = some (.inr k)`, then `k + 1 ≤ w.rank`. -/
 theorem rootSignal_gate_rank_le (c : Circuit σ n 1) :
     ∀ (w : Wire n c.size) {k : Fin c.size},
-      rootSignal c w = some (.inr k) → (k : ℕ) + 1 ≤ wireRank w :=
+      rootSignal c w = some (.inr k) → (k : ℕ) + 1 ≤ w.rank :=
   rootSignal_inr_induction c (fun _ _ => le_rfl) fun g h0 _ h =>
-    h.trans (wireRank_arg_lt c.program g ⟨0, h0⟩).le
+    h.trans (c.program.rank_lt_of_lines_eq g rfl ⟨0, h0⟩).le
 
 /-- Evaluate any wire `w` from a valuation `ρ` of inputs and multiary gates by evaluating only
 the nullary and unary gates along the chain to `rootSignal c w`. -/
@@ -159,9 +140,9 @@ def evalFromRoots {U : Type*} (c : Circuit σ n 1) (I : Interpretation σ U)
       ρ (.inr k)
     else
       I (c.program.lines k).op fun a =>
-        have := wireRank_arg_lt c.program k a
         evalFromRoots c I ρ ((c.program.lines k).wires a)
-termination_by w => wireRank w
+termination_by w => w.rank
+decreasing_by exact c.program.rank_lt_of_lines_eq k rfl a
 
 /-- `evalFromRoots c I ρ w` depends on `ρ` only at the single root `rootSignal c w` (if any). -/
 theorem evalFromRoots_congr {U : Type*} (c : Circuit σ n 1) (I : Interpretation σ U)
@@ -367,7 +348,7 @@ theorem two_le_card_hyperEdge_gate (c : Circuit σ n 1) (g : LiveGate c) :
     have hmem' : (.inl g' : HyperNode c) ∈ hyperEdge c (.inr g) :=
       mem_hyperEdge_iff.mpr (Or.inr ⟨a, harg⟩)
     have hlt : (g.val : ℕ) + 1 < (k : ℕ) + 1 :=
-      (rootSignal_gate_rank_le c _ harg).trans_lt (wireRank_arg_lt c.program k a)
+      (rootSignal_gate_rank_le c _ harg).trans_lt (c.program.rank_lt_of_lines_eq k rfl a)
     have hne : (.inl g : HyperNode c) ≠ .inl g' := by
       intro h
       have heq : (g.val : ℕ) = (k : ℕ) :=
@@ -383,16 +364,14 @@ theorem card_signals_at_output_le (c : Circuit σ n 1) :
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, mem_hyperEdge_iff, NodeInEdge] at hw₁ hw₂
   exact signalRoot_injective (Option.some.inj (hw₁.symm.trans hw₂))
 
-/-- At a live gate `.inl g` in a circuit with `c.FanInAtMost r`, at most `r` argument signals
-(other than `.inr g` itself) and at most `r + 1` total live signals are incident. -/
-theorem card_arg_signals_at_gate_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAtMost r)
+private theorem card_arg_signals_at_gate_le_arity {c : Circuit σ n 1}
     (g : LiveGate c) :
     (Finset.univ.filter fun w : LiveSignal c =>
       ∃ a : Fin (σ.Arity (c.program.lines g.val).op),
-        rootSignal c ((c.program.lines g.val).wires a) = some (signalRoot w)).card ≤ r := by
+        rootSignal c ((c.program.lines g.val).wires a) = some (signalRoot w)).card ≤
+      σ.Arity (c.program.lines g.val).op := by
   classical
   let m := σ.Arity (c.program.lines g.val).op
-  have hm : m ≤ r := Program.fanInAtMost_iff.mp hfan g.val
   let fiber : Fin m → Finset (LiveSignal c) := fun a =>
     Finset.univ.filter fun w =>
       rootSignal c ((c.program.lines g.val).wires a) = some (signalRoot w)
@@ -405,12 +384,11 @@ theorem card_arg_signals_at_gate_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.Fan
     _ ≤ ∑ a : Fin m, (fiber a).card := Finset.card_biUnion_le
     _ ≤ ∑ _a : Fin m, 1 := Finset.sum_le_sum fun a _ => hfiber_le a
     _ = m := by simp [m]
-    _ ≤ r := hm
 
-theorem card_signals_at_gate_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAtMost r)
+private theorem card_signals_at_gate_le_arity {c : Circuit σ n 1}
     (g : LiveGate c) :
     (Finset.univ.filter fun w : LiveSignal c => (.inl g : HyperNode c) ∈ hyperEdge c w).card ≤
-      r + 1 := by
+      σ.Arity (c.program.lines g.val).op + 1 := by
   classical
   let S : Finset (LiveSignal c) := Finset.univ.filter fun w : LiveSignal c =>
     ∃ a : Fin (σ.Arity (c.program.lines g.val).op),
@@ -425,7 +403,24 @@ theorem card_signals_at_gate_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAt
   calc (Finset.univ.filter fun w : LiveSignal c => (.inl g : HyperNode c) ∈ hyperEdge c w).card
       ≤ (insert (.inr g) S).card := Finset.card_le_card hsub
     _ ≤ S.card + 1 := Finset.card_insert_le _ _
-    _ ≤ r + 1 := Nat.add_le_add_right (card_arg_signals_at_gate_le hfan g) 1
+    _ ≤ σ.Arity (c.program.lines g.val).op + 1 :=
+      Nat.add_le_add_right (card_arg_signals_at_gate_le_arity g) 1
+
+/-- At a live gate `.inl g` in a circuit with `c.FanInAtMost r`, at most `r` argument signals
+(other than `.inr g` itself) and at most `r + 1` total live signals are incident. -/
+theorem card_arg_signals_at_gate_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAtMost r)
+    (g : LiveGate c) :
+    (Finset.univ.filter fun w : LiveSignal c =>
+      ∃ a : Fin (σ.Arity (c.program.lines g.val).op),
+        rootSignal c ((c.program.lines g.val).wires a) = some (signalRoot w)).card ≤ r :=
+  (card_arg_signals_at_gate_le_arity g).trans (Program.fanInAtMost_iff.mp hfan g.val)
+
+theorem card_signals_at_gate_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAtMost r)
+    (g : LiveGate c) :
+    (Finset.univ.filter fun w : LiveSignal c => (.inl g : HyperNode c) ∈ hyperEdge c w).card ≤
+      r + 1 :=
+  (card_signals_at_gate_le_arity g).trans
+    (Nat.add_le_add_right (Program.fanInAtMost_iff.mp hfan g.val) 1)
 
 theorem card_signals_at_node_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAtMost r)
     (u : HyperNode c) :
@@ -435,9 +430,11 @@ theorem card_signals_at_node_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAt
   · exact (card_signals_at_output_le c).trans (Nat.le_add_left 1 r)
 
 /-- Total pin count (sum of hyperedge sizes) across all live signals is at most
-`(r + 1) |LiveGate c| + 1`. -/
-theorem sum_card_hyperEdge_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAtMost r) :
-    ∑ w : LiveSignal c, (hyperEdge c w).card ≤ (r + 1) * Fintype.card (LiveGate c) + 1 := by
+`∑ g : LiveGate c, (arity g + 1) + 1`: each live gate supplies one producer pin and at most its
+own arity in distinct argument signals, and the output vertex supplies at most one pin. -/
+theorem sum_card_hyperEdge_le_sum_arity (c : Circuit σ n 1) :
+    ∑ w : LiveSignal c, (hyperEdge c w).card ≤
+      (∑ g : LiveGate c, (σ.Arity (c.program.lines g.val).op + 1)) + 1 := by
   classical
   have hswap : ∑ w : LiveSignal c, (hyperEdge c w).card =
       ∑ u : HyperNode c, (Finset.univ.filter fun w : LiveSignal c => u ∈ hyperEdge c w).card := by
@@ -450,7 +447,15 @@ theorem sum_card_hyperEdge_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAtMo
   rw [hswap, Fintype.sum_sum_type, Finset.univ_unique (α := Unit), PUnit.default_eq_unit,
     Finset.sum_singleton]
   refine Nat.add_le_add ?_ (card_signals_at_output_le c)
-  calc _ ≤ ∑ _g : LiveGate c, (r + 1) := Finset.sum_le_sum fun g _ => card_signals_at_gate_le hfan g
+  exact Finset.sum_le_sum fun g _ => card_signals_at_gate_le_arity g
+
+/-- Total pin count (sum of hyperedge sizes) across all live signals is at most
+`(r + 1) |LiveGate c| + 1`. -/
+theorem sum_card_hyperEdge_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAtMost r) :
+    ∑ w : LiveSignal c, (hyperEdge c w).card ≤ (r + 1) * Fintype.card (LiveGate c) + 1 := by
+  refine (sum_card_hyperEdge_le_sum_arity c).trans (Nat.add_le_add_right ?_ 1)
+  calc _ ≤ ∑ _g : LiveGate c, (r + 1) :=
+        Finset.sum_le_sum fun g _ => Nat.add_le_add_right (Program.fanInAtMost_iff.mp hfan g.val) 1
     _ = (r + 1) * Fintype.card (LiveGate c) := by simp [Nat.mul_comm]
 
 /-! ### Signal cuts and hypergraph layout width -/
@@ -888,8 +893,9 @@ theorem satisfies_iff_eq_traceSteinerVal {U : Type*} (c : Circuit σ n 1) (I : I
         rcases w with i | k
         · exact hval_inp i (.inl g) hw
         · have hlt : (k.val : ℕ) < m := by
-            have := (rootSignal_gate_rank_le c _ hr).trans_lt (wireRank_arg_lt c.program g.val a)
-            simp only [wireRank] at this
+            have := (rootSignal_gate_rank_le c _ hr).trans_lt
+              (c.program.rank_lt_of_lines_eq g.val rfl a)
+            simp only [Wire.rank_gate] at this
             omega
           exact ih k.val hlt k rfl (.inl g) hw
     have hval_true (w : LiveSignal c) (u : HyperNode c) (hu : u ∈ hyperEdge c w) :

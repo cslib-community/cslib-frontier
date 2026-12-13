@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TutteBerge
+import CslibFrontier.Foundations.Data.Finset.CardCover
+import CslibFrontier.Foundations.Data.Finset.Involution
 import CslibFrontier.Foundations.Data.Nat.Card
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Card
-import Mathlib.Tactic.Linarith
 
 /-!
 # `7/8` vertex-coverage matchings in `3`-regular simple graphs
@@ -112,23 +113,14 @@ theorem exists_isMatching_mul_eight_ge {V : Type*} [Finite V] (H : SimpleGraph V
       obtain ⟨w₁, -, rfl⟩ := hp₁
       obtain ⟨w₂, -, heq⟩ := hp₂
       exact (Prod.mk.inj heq).1.symm
-  let idx : V ≃ Fin (Fintype.card V) := Fintype.equivFin V
   have hint_even (c : OddC) : Even (intPairs c).card := by
-    let F_lt := (intPairs c).filter fun p => idx p.1 < idx p.2
-    let F_gt := (intPairs c).filter fun p => ¬idx p.1 < idx p.2
-    have hsplit : (intPairs c).card = F_lt.card + F_gt.card :=
-      (Finset.card_filter_add_card_filter_not _).symm
-    have hbij : F_lt.card = F_gt.card := by
-      refine Finset.card_bij (fun p _ => p.swap) (fun p hp => ?_)
-        (fun p₁ _ p₂ _ h => Prod.swap_injective h) (fun p hp => ?_)
-      · simp only [F_lt, F_gt, intPairs, Finset.mem_filter, Finset.mem_product] at hp ⊢
-        exact ⟨⟨⟨hp.1.1.2, hp.1.1.1⟩, hp.1.2.symm⟩, fun hlt => lt_asymm hp.2 hlt⟩
-      · simp only [F_lt, F_gt, intPairs, Finset.mem_filter, Finset.mem_product] at hp ⊢
-        have hne : idx p.2 ≠ idx p.1 := fun h => hp.1.2.ne (idx.injective h.symm)
-        refine ⟨p.swap, ⟨⟨⟨hp.1.1.2, hp.1.1.1⟩, hp.1.2.symm⟩, ?_⟩, Prod.swap_swap p⟩
-        exact lt_of_le_of_ne (not_lt.mp hp.2) hne
-    rw [hsplit, hbij]
-    exact ⟨F_gt.card, rfl⟩
+    refine Finset.even_card_of_involution Prod.swap ?_ (fun p _ => Prod.swap_swap p) ?_
+    · rintro ⟨v, w⟩ hp
+      simp only [intPairs, Finset.mem_filter, Finset.mem_product] at hp ⊢
+      exact ⟨⟨hp.1.2, hp.1.1⟩, hp.2.symm⟩
+    · rintro ⟨v, w⟩ hp heq
+      simp only [intPairs, Finset.mem_filter] at hp
+      exact hp.2.ne (congrArg Prod.snd heq)
   have hint_le (c : OddC) : (intPairs c).card ≤ (S c).card * (S c).card - (S c).card := by
     have hsub : intPairs c ⊆ (S c).offDiag := fun p hp => by
       simp only [intPairs, Finset.mem_filter, Finset.mem_product, Finset.mem_offDiag] at hp ⊢
@@ -148,19 +140,15 @@ theorem exists_isMatching_mul_eight_ge {V : Type*} [Finite V] (H : SimpleGraph V
     have hbi_disj : ((Finset.univ : Finset OddC) : Set OddC).PairwiseDisjoint cutPairs :=
       fun c₁ _ c₂ _ hne => Finset.disjoint_filter_filter
         (Finset.disjoint_product.2 (Or.inl (hS_pairwise trivial trivial hne)))
-    let allFromU : Finset (V × V) :=
-      Ufin.biUnion fun u => (H.neighborFinset u).map
-        ⟨fun v => (v, u), fun _ _ h => Prod.mk.inj h |>.1⟩
-    have hsub : Finset.univ.biUnion cutPairs ⊆ allFromU := by
-      intro ⟨v, u⟩ hp
-      simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, cutPairs, Finset.mem_filter,
-        Finset.mem_product] at hp
-      obtain ⟨c, ⟨_, hu⟩, hadj⟩ := hp
-      simp only [allFromU, Finset.mem_biUnion, Finset.mem_map, mem_neighborFinset]
-      exact ⟨u, hu, v, hadj.symm, rfl⟩
     rw [← Finset.card_biUnion hbi_disj, ← hUcard]
-    refine (Finset.card_le_card hsub).trans (Finset.card_biUnion_le.trans ?_)
-    simp [h3fin, mul_comm]
+    refine (Finset.card_le_card_mul_of_forall_exists (t := Ufin)
+      (fun u => (H.neighborFinset u).map ⟨fun v => (v, u), fun _ _ h => (Prod.mk.inj h).1⟩)
+      (fun ⟨v, u⟩ hp => by
+        simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, cutPairs, Finset.mem_filter,
+          Finset.mem_product] at hp
+        obtain ⟨c, ⟨_, hu⟩, hadj⟩ := hp
+        exact ⟨u, hu, Finset.mem_map.2 ⟨v, (mem_neighborFinset ..).2 hadj.symm, rfl⟩⟩)
+      fun u _ => by simp [h3fin]).trans_eq (Nat.mul_comm _ _)
   have hvert_tot : U.ncard + ∑ c : OddC, (S c).card ≤ Nat.card V := by
     rw [← hUcard, ← Finset.card_biUnion fun c₁ _ c₂ _ hne => hS_pairwise trivial trivial hne,
       ← Finset.card_union_of_disjoint ((Finset.disjoint_biUnion_right _ _ _).2 fun c _ =>

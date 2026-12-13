@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Collisions
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Layered.MinIsolation
 
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Tactic.Ring
 
 /-!
@@ -82,12 +83,11 @@ private theorem card_equal_constrained_minima_le
     · rw [← hqeq, hweight seed q]
       exact isMinOn_iff.mp hpmin q (hmem.mp hq)
   by_cases h : (paths u).Nonempty ∧ (paths v).Nonempty
-  · refine le_trans (card_le_card ?_) (card_tyingSeeds_le code (by omega) hk hmax
-      column h.1 h.2 (col u) (col v) (hcol u hu) (hcol v hv))
-    intro seed hseed
-    obtain ⟨p, hp, q, hq, hpmin, hqmin, heq⟩ := (mem_filter.mp hseed).2
-    exact mem_filter.mpr ⟨mem_univ _, (hmin seed h.1 hp hpmin).trans
-      (heq.trans (hmin seed h.2 hq hqmin).symm)⟩
+  · refine le_trans (card_filter_le_card_filter fun seed _ hseed => ?_)
+      (card_tyingSeeds_le code (by omega) hk hmax column h.1 h.2 (col u) (col v) (hcol u hu)
+        (hcol v hv))
+    obtain ⟨p, hp, q, hq, hpmin, hqmin, heq⟩ := hseed
+    exact (hmin seed h.1 hp hpmin).trans (heq.trans (hmin seed h.2 hq hqmin).symm)
   · refine (card_le_card (t := ∅) fun seed hs => ?_).trans (by simp)
     obtain ⟨p, hp, q, hq, _⟩ := (mem_filter.mp hs).2
     exact (h ⟨⟨p, hmem.mpr hp⟩, q, hmem.mpr hq⟩).elim
@@ -149,35 +149,29 @@ theorem card_nonisolatingSeeds_le [Fintype W]
       exact (card_equal_constrained_minima_le Prod.snd code hk hmax (hlayer _) (hlayer _)).trans
         (Nat.pow_le_pow_right (by decide) (Nat.sub_le_sub_left (hd x y ht.2) ℓ))
     · simp [events, ht]
-  have hcover : (univ.filter fun seed => ¬G.IsMinIsolating (weight seed)) ⊆
-      univ.biUnion events := by
-    intro seed hseed
-    by_contra hout
-    apply (mem_filter.mp hseed).2
-    apply G.isMinIsolating_of_separated (weight seed)
-    intro a b hab
-    have h : a.1.val + 1 < b.1.val := by simpa only [hlayer] using hab
-    have hk := mem_Icc.mp (dominantLayer_spec a b h).1
-    refine ⟨dominantLayer a b h, by rw [hlayer]; omega, by rw [hlayer]; omega, ?_⟩
-    intro u v hu hv hne p q hp hq hpmin hqmin heq
-    have huv : u.2 ≠ v.2 := fun hcol =>
-      hne (Prod.ext (Fin.ext ((hlayer u).symm.trans (hu.trans (hv.symm.trans (hlayer v))))) hcol)
-    have ht : a.1.val + 1 < b.1.val ∧ u.2 ≠ v.2 := ⟨h, huv⟩
-    have hue : dominantVertex a b h u.2 = u :=
-      Prod.ext (Fin.ext (hu.symm.trans (hlayer u))) rfl
-    have hve : dominantVertex a b h v.2 = v :=
-      Prod.ext (Fin.ext (hv.symm.trans (hlayer v))) rfl
-    apply hout
-    refine mem_biUnion.mpr ⟨((a, b), (u.2, v.2)), mem_univ _, ?_⟩
-    simp only [events, dite_eq_left ht, hue, hve]
-    exact mem_filter.mpr ⟨mem_univ _, p, hp, q, hq, hpmin, hqmin, heq⟩
-  calc
-    _ ≤ (univ.biUnion events).card := card_le_card hcover
-    _ ≤ ∑ t, (events t).card := card_biUnion_le
-    _ ≤ ∑ _ : (Vertex × Vertex) × (W × W), 2 ^ (ℓ - d) := sum_le_sum fun t _ => hevent t
-    _ = _ := by
-      simp only [sum_const, card_univ, Fintype.card_prod, Fintype.card_fin, smul_eq_mul]
-      ring
+  refine (card_le_card_mul_of_forall_exists (t := univ) events (fun seed hseed => ?_)
+    fun t _ => hevent t).trans_eq (by
+      simp only [card_univ, Fintype.card_prod, Fintype.card_fin]
+      ring)
+  by_contra hout
+  apply (mem_filter.mp hseed).2
+  apply G.isMinIsolating_of_separated (weight seed)
+  intro a b hab
+  have h : a.1.val + 1 < b.1.val := by simpa only [hlayer] using hab
+  have hk := mem_Icc.mp (dominantLayer_spec a b h).1
+  refine ⟨dominantLayer a b h, by rw [hlayer]; omega, by rw [hlayer]; omega, ?_⟩
+  intro u v hu hv hne p q hp hq hpmin hqmin heq
+  have huv : u.2 ≠ v.2 := fun hcol =>
+    hne (Prod.ext (Fin.ext ((hlayer u).symm.trans (hu.trans (hv.symm.trans (hlayer v))))) hcol)
+  have ht : a.1.val + 1 < b.1.val ∧ u.2 ≠ v.2 := ⟨h, huv⟩
+  have hue : dominantVertex a b h u.2 = u :=
+    Prod.ext (Fin.ext (hu.symm.trans (hlayer u))) rfl
+  have hve : dominantVertex a b h v.2 = v :=
+    Prod.ext (Fin.ext (hv.symm.trans (hlayer v))) rfl
+  apply hout
+  refine ⟨((a, b), (u.2, v.2)), mem_univ _, ?_⟩
+  simp only [events, dite_eq_left ht, hue, hve]
+  exact mem_filter.mpr ⟨mem_univ _, p, hp, q, hq, hpmin, hqmin, heq⟩
 
 /-- A seed min-isolates the graph whenever the collision sum is smaller than the seed space. -/
 theorem exists_minIsolating_seed [Fintype W]

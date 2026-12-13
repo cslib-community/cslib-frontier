@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.MixedStrategy
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Convex.Combination
 import Mathlib.Analysis.Convex.Topology
 import Mathlib.Analysis.LocallyConvex.Separation
@@ -318,10 +319,7 @@ private theorem roundPrice_sub_eq_linear (f : (Fin n → Bool) → Bool) (P : (F
   have hbid (i : Fin n) (w : Fin n → Bool) :
       agentBid f P S i w = c0 i + (c1 i - c0 i) * boolEmbed w i := by
     cases hw : w i <;> simp [agentBid, agentKnowledge, c0, c1, boolEmbed, hw]
-  simp only [roundPrice_apply, L, LinearMap.coe_mk, AddHom.coe_mk, Pi.sub_apply, hbid,
-    ← sub_div, ← sum_sub_distrib]
-  congr 1
-  exact sum_congr rfl fun i _ => by ring
+  sum_ring [roundPrice_apply, L, LinearMap.coe_mk, AddHom.coe_mk, Pi.sub_apply, hbid]
 
 private theorem finrank_vectorSpan_succ_lt {f : (Fin n → Bool) → Bool} {P : (Fin n → Bool) → ℝ}
     {x : Fin n → Bool} {k : ℕ} (hx : x ∈ commonKnowledge f P x k)
@@ -489,10 +487,8 @@ theorem eq_condExpect_and_agentBid_of_roundPrice_const (hn : 0 < n)
     calc ∑ i : Fin n, ∑ y ∈ S, P y * (agentBid f P S i y - p) ^ 2
         = ∑ i : Fin n, ∑ y ∈ S, P y * (agentBid f P S i y - p) * (fv y - p) :=
           sum_congr rfl fun i _ => hsq i
-      _ = ∑ y ∈ S, ∑ i : Fin n, P y * (agentBid f P S i y - p) * (fv y - p) := sum_comm
       _ = ∑ y ∈ S, P y * (∑ i : Fin n, (agentBid f P S i y - p)) * (fv y - p) := by
-          refine sum_congr rfl fun y _ => ?_
-          rw [mul_sum, sum_mul]
+          sum_ring
       _ = 0 := by
           refine sum_eq_zero fun y hy => ?_
           have hpy : ∑ i : Fin n, agentBid f P S i y = (n : ℝ) * p := by
@@ -650,16 +646,7 @@ theorem eq_of_mem_eqSet_of_isWeightedThreshold (hn : 0 < n) {f : (Fin n → Bool
   have hlin (T : Finset (Fin n → Bool)) :
       ∑ y ∈ T, P y * (w₀ + ∑ i : Fin n, w i * (if y i then 1 else 0)) =
         w₀ * (∑ y ∈ T, P y) + ∑ i : Fin n, w i * ∑ y ∈ T, P y * (if y i then 1 else 0) := by
-    calc ∑ y ∈ T, P y * (w₀ + ∑ i : Fin n, w i * (if y i then 1 else 0))
-        = (∑ y ∈ T, P y * w₀) +
-            ∑ y ∈ T, ∑ i : Fin n, P y * (w i * (if y i then 1 else 0)) := by
-          simp only [mul_add, sum_add_distrib, mul_sum]
-      _ = w₀ * (∑ y ∈ T, P y) + ∑ i : Fin n, w i * ∑ y ∈ T, P y * (if y i then 1 else 0) := by
-          rw [← sum_mul, mul_comm _ w₀, sum_comm]
-          congr 1
-          refine sum_congr rfl fun i _ => ?_
-          rw [mul_sum]
-          exact sum_congr rfl fun y _ => by ring
+    sum_ring
   have hge : M₁ ≤ w₀ * M₁ + ∑ i : Fin n, w i * X₁ i := by
     have hsum_ge : ∑ y ∈ S₁, P y * 1 ≤
         ∑ y ∈ S₁, P y * (w₀ + ∑ i : Fin n, w i * (if y i then 1 else 0)) :=
@@ -1342,10 +1329,8 @@ private theorem sum_carryWeight_split {m : ℕ} (g : (Fin (2 * (m + 2)) → Bool
       (1 / 2 : ℝ) * ∑ y : Fin (2 * (m + 1)) → Bool, carryWeight (m + 1) y *
         (g (consPair false true y) + g (consPair true false y)) := by
     rw [sum_splitPair]
-    simp only [consPair_zero, consPair_one, tailPair_consPair, ne_eq, not_true_eq_false,
-      ↓reduceIte, Bool.false_eq_true, not_false_eq_true, Bool.true_eq_false, sum_const_zero,
-      zero_add, add_zero, mul_sum, ← sum_add_distrib]
-    exact sum_congr rfl fun y _ => by ring
+    sum_ring [consPair_zero, consPair_one, tailPair_consPair, ne_eq, not_true_eq_false, ↓reduceIte,
+      Bool.false_eq_true, not_false_eq_true, Bool.true_eq_false]
   rw [hrec]
   ring
 

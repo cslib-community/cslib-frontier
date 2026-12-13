@@ -15,6 +15,8 @@ import Cslib.Computability.Circuit.Boolean.Complexity
 import CslibFrontier.Computability.Circuit.MapOp
 import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Simulation
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Local classes of pure oracle circuits
@@ -212,18 +214,12 @@ theorem exists_circuit_of_forall_notMem {O L : Language Bool} {d : ℕ} (hd : 1 
 `O(1/ε)` levels. -/
 private theorem le_two_pow_of_rpow_le {n k : ℕ} {ε : ℝ} (hn : 1 ≤ n) (hε : 0 < ε)
     (hk : (n : ℝ) ^ ε ≤ 4 ^ k) : n ≤ 2 ^ (k * ⌈2 / ε⌉₊) := by
-  have h2 : (2 : ℝ) ≤ ε * ⌈2 / ε⌉₊ := by
-    rw [mul_comm, ← div_le_iff₀ hε]
-    exact Nat.le_ceil _
-  have : (n : ℝ) ^ 2 ≤ (2 ^ (k * ⌈2 / ε⌉₊)) ^ 2 :=
-    calc (n : ℝ) ^ 2 = (n : ℝ) ^ (2 : ℝ) := (Real.rpow_two _).symm
-      _ ≤ (n : ℝ) ^ (ε * ⌈2 / ε⌉₊) := Real.rpow_le_rpow_of_exponent_le (Nat.one_le_cast.2 hn) h2
-      _ = ((n : ℝ) ^ ε) ^ ⌈2 / ε⌉₊ := by rw [Real.rpow_mul (Nat.cast_nonneg _), Real.rpow_natCast]
-      _ ≤ (4 ^ k) ^ ⌈2 / ε⌉₊ := pow_le_pow_left₀ (by positivity) hk _
-      _ = _ := by
-        rw [show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul, ← pow_mul, ← pow_mul]
-        ring
-  exact_mod_cast (pow_le_pow_iff_left₀ (by positivity) (by positivity) two_ne_zero).1 this
+  have hn1 : (1 : ℝ) ≤ n := Nat.one_le_cast.2 hn
+  have h2 : (2 : ℝ) ≤ ε * ⌈2 / ε⌉₊ := ((div_le_iff₀ hε).mp (Nat.le_ceil _)).trans_eq (mul_comm _ _)
+  have hle : (n : ℝ) ≤ 2 ^ (k * ⌈2 / ε⌉₊) := by
+    real_log [hk, mul_le_mul_of_nonneg_right h2 (Real.log_nonneg hn1),
+      show (0 : ℝ) ≤ ⌈2 / ε⌉₊ by positivity]
+  exact_mod_cast hle
 
 /-- **Block circuits of a suitable height.** Let the functions `g r` be answered bit by bit by the
 oracle on queries of at most `s 2 ^ r` bits, and computed without oracle gates by circuits `E r`.
@@ -347,14 +343,12 @@ theorem exists_pureCircuit_of_blocks {O : Language Bool} {s K : ℕ} {m q : ℕ 
       linarith
     have := mul_le_mul_of_nonneg_left h (show (0 : ℝ) ≤ s + 1 by positivity)
     rw [hT]
-    push_cast
-    linarith
+    cast_linarith
   have hdepth : (((T + 1) * (D + 1) + K : ℕ) : ℝ) ≤ ((3 * (s + 1) + 1) * (D + 1) + K : ℕ) / ε := by
     rw [le_div_iff₀ hε]
     have h₁ := mul_le_mul_of_nonneg_right hTε (show (0 : ℝ) ≤ D + 1 by positivity)
     have h₂ := mul_le_of_le_one_right (Nat.cast_nonneg (α := ℝ) K) hε1.le
-    push_cast
-    linarith
+    cast_linarith
   refine ⟨Nat.le_floor (le_trans (Nat.cast_le.2 ?_) hdepth),
     ((K * (2 * T + 3) * (P + 2 * w * (s + 1)) + R OracleOp.arity : ℕ) : ℝ), Nat.cast_nonneg _,
     fun n v Φ hn build => ?_⟩
@@ -387,8 +381,7 @@ theorem exists_pureCircuit_of_blocks {O : Language Bool} {s K : ℕ} {m q : ℕ 
     refine (mul_le_mul_of_nonneg_right h₁ (by positivity)).trans (le_trans ?_
       (mul_le_mul_of_nonneg_right h₃ hn0.le))
     rw [Nat.cast_mul _ (2 * w * (s + 1))]
-    push_cast at h₂ ⊢
-    linarith [mul_le_mul_of_nonneg_left hM (N.cast_nonneg : (0 : ℝ) ≤ N),
+    cast_linarith [mul_le_mul_of_nonneg_left hM (N.cast_nonneg : (0 : ℝ) ≤ N),
       mul_le_mul_of_nonneg_left h₂ (show (0 : ℝ) ≤ 2 * w * (s + 1) by positivity)]
   · refine (Program.queryArityAtMost_iff_cost_eq_zero _ _).2 (Nat.le_zero.1 ?_)
     refine (hcc _ (fun _ => ite_eq_left (Nat.zero_le _)) 0 fun r hr => (hBr r hr).2.2.2.le).trans ?_

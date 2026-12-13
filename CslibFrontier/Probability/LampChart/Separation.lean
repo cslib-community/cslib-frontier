@@ -70,7 +70,7 @@ private theorem sqrt_expect_sq_le_sum {Ω κ : Type*} [Fintype Ω] (K : Finset �
     refine ⟨add_nonneg (Real.sqrt_nonneg _) (Finset.sum_nonneg fun _ _ => Real.sqrt_nonneg _), ?_⟩
     have h := Fintype.expect_add_sq_le (X := f k) (Y := fun ω => ∑ j ∈ K, f j ω)
       (a := 1) (b := 1) (A := 1) zero_le_one zero_le_one (Real.sqrt_nonneg _)
-      (Finset.sum_nonneg fun _ _ => Real.sqrt_nonneg _) zero_le_one
+      (Finset.sum_nonneg fun _ _ => Real.sqrt_nonneg _)
       (by rw [Real.sq_sqrt (Finset.expect_nonneg fun _ _ => sq_nonneg _), mul_one])
       (by simpa only [mul_one] using (Real.sqrt_le_iff.mp ih).2)
     simpa only [one_mul, mul_one] using h
@@ -165,7 +165,7 @@ private theorem Rw_update_eq (w : Batch n r a) (k : Fin (r a)) (i : Fin n) (ℓ 
   · rw [Function.update_self]
     simp only [Rw, Rb, lt_self_iff_false, ↓reduceIte, Function.update_self, hθ]
     funext k'
-    simp only [readRep, rk]
+    simp only [readRep, Report.read_apply, rk]
     by_cases hk : k' = k
     · subst hk; simp
     · simp [hk]

@@ -9,23 +9,24 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SumsetCorrelationBreaker
-import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import CslibFrontier.Probability.Extractor.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Foundations.Data.BitString.Block
+import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Probability.Conditioning.Observation
-import CslibFrontier.Probability.Extractor.TwoSource
 import CslibFrontier.Probability.MinEntropy.ChainRule
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Alternating extraction and polynomial `𝔽₂`-linear correlation breakers
@@ -177,10 +178,7 @@ theorem dist_strongExtractor_nearUniform_seed_add_le
       (PY.bind fun y => (PMF.uniformOfFintype (BitString m)).map fun u => (y, u)).map e := by
     simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, e, Equiv.coe_fn_mk]
     refine congrArg (PY.bind ·) (funext fun y => ?_)
-    have hshift : ((PMF.uniformOfFintype (BitString m)).map fun u => (y, u + shift y)) =
-        ((PMF.uniformOfFintype (BitString m)).map (Equiv.addRight (shift y))).map (y, ·) :=
-      (PMF.map_comp _ _ _).symm
-    rw [hshift, PMF.uniformOfFintype_map_equiv]
+    relabel_uniform (fun u => u + shift y)
   rw [hL, hR]
   exact (dist_map_le _ _ e).trans
     (dist_strongExtractor_nearUniform_seed_le hext hPX PY seed)
@@ -215,10 +213,8 @@ theorem dist_strongExtractor_weakSeed_le
         refine Finset.sum_le_sum fun s _ => ?_
         rw [← mul_assoc]
         refine mul_le_mul_of_nonneg_right ?_ dist_nonneg
-        rw [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-        have hmul : (Fintype.card Seed : ℝ) * (2 : ℝ) ^ (-kSeed) * (Fintype.card Seed : ℝ)⁻¹ =
-            (2 : ℝ) ^ (-kSeed) := by field_simp
-        rw [hmul]
+        rw [PMF.uniformOfFintype_apply_toReal, mul_right_comm, mul_inv_cancel₀ (by positivity),
+          one_mul]
         exact (le_minEntropy_iff _).mp hseed s
     _ = ((Fintype.card Seed : ℝ) * (2 : ℝ) ^ (-kSeed)) *
           ∑ s : Seed, ((PMF.uniformOfFintype Seed) s).toReal *
@@ -233,62 +229,6 @@ end ImperfectSeed
 /-! ### 2. Conditional-independence engine (`CondState`) -/
 
 section CondEngine
-
-/-- Support-preserving uniform-lifting: refines
-`exists_dist_le_and_le_minEntropy_map_of_dist_uniform` so that `A'.support ⊆ A.support`. -/
-private theorem exists_support_subset_lift_uniform {α β : Type*}
-    [Fintype α] [Fintype β] [Nonempty β]
-    (A : PMF α) (f : α → β) {γ : ℝ} (hγ1 : γ < 1)
-    (hdist : dist (A.map f) (PMF.uniformOfFintype β) ≤ γ) :
-    ∃ A' : PMF α, A'.support ⊆ A.support ∧ dist A A' ≤ γ ∧
-      Real.logb 2 (Fintype.card β) + Real.logb 2 (1 - γ) ≤ minEntropy (A'.map f) := by
-  classical
-  let Sub := {a : α // a ∈ A.support}
-  have hsum : ∑ a : Sub, A a.val = 1 := by
-    have htsum : ∑' a : α, A a = 1 := A.tsum_coe
-    rw [tsum_fintype] at htsum
-    rw [← htsum]
-    have hfilter : ∑ a : Sub, A a.val = ∑ a ∈ Finset.univ.filter (fun x => x ∈ A.support), A a := by
-      rw [← Finset.sum_coe_sort (Finset.univ.filter fun x => x ∈ A.support)]
-      exact Fintype.sum_equiv (Equiv.subtypeEquivRight fun x => by simp) _ _ fun _ => rfl
-    rw [hfilter]
-    refine Finset.sum_subset (Finset.filter_subset _ _) fun x _ hx => ?_
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx
-    exact (A.apply_eq_zero_iff x).mpr hx
-  let Asub : PMF Sub := PMF.ofFintype (fun a => A a.val) hsum
-  have hval : Asub.map Subtype.val = A := by
-    ext a
-    rw [PMF.map_apply]
-    by_cases ha : a ∈ A.support
-    · rw [tsum_eq_single ⟨a, ha⟩]
-      · simp [Asub]
-      · intro b hb
-        have hne : a ≠ b.val := fun h => hb (Subtype.ext h.symm)
-        simp [hne]
-    · rw [(A.apply_eq_zero_iff a).mpr ha]
-      have hzero : ∀ b : Sub, (if a = b.val then Asub b else 0) = 0 := fun b => by
-        have hne : a ≠ b.val := fun h => ha (h ▸ b.property)
-        simp [hne]
-      simp [hzero]
-  have hdist_sub : dist (Asub.map (f ∘ Subtype.val)) (PMF.uniformOfFintype β) ≤ γ := by
-    have hcomp : Asub.map (f ∘ Subtype.val) = (Asub.map Subtype.val).map f := by
-      rw [PMF.map_comp]
-    rw [hcomp, hval]
-    exact hdist
-  obtain ⟨Asub', hd, hmin⟩ :=
-    exists_dist_le_and_le_minEntropy_map_of_dist_uniform Asub (f ∘ Subtype.val) hγ1 hdist_sub
-  refine ⟨Asub'.map Subtype.val, ?_, ?_, ?_⟩
-  · intro a ha
-    rw [PMF.mem_support_map_iff] at ha
-    obtain ⟨b, -, rfl⟩ := ha
-    exact b.property
-  · calc dist A (Asub'.map Subtype.val)
-        = dist (Asub.map Subtype.val) (Asub'.map Subtype.val) := by rw [hval]
-      _ ≤ dist Asub Asub' := dist_map_le Asub Asub' Subtype.val
-      _ ≤ γ := hd
-  · have hcomp : (Asub'.map Subtype.val).map f = Asub'.map (f ∘ Subtype.val) := by
-      rw [PMF.map_comp]
-    rwa [hcomp]
 
 /-- A conditioned product state `(μ, PX, PY)` together with a high-probability good transcript set
 `good` whose complement has probability at most `bad`. -/
@@ -345,51 +285,10 @@ private noncomputable def seedErrX {α β T Seed : Type} [Fintype T] [Fintype Se
     (S : CondState α β T) (seed : T → α → Seed) : ℝ :=
   S.swap.seedErrY seed
 
-private theorem seedErrY_nonneg {α β T Seed : Type} [Fintype T] [Fintype Seed] [Nonempty Seed]
-    (S : CondState α β T) (seed : T → β → Seed) : 0 ≤ S.seedErrY seed :=
-  Finset.sum_nonneg fun _ _ => by
-    split_ifs
-    · exact mul_nonneg ENNReal.toReal_nonneg dist_nonneg
-    · exact le_rfl
-
-private theorem seedErrY_equiv {α β T Seed1 Seed2 : Type}
-    [Fintype T] [Fintype Seed1] [Nonempty Seed1] [Fintype Seed2] [Nonempty Seed2]
-    (S : CondState α β T) (seed : T → β → Seed1) (e : Seed1 ≃ Seed2) :
-    S.seedErrY (fun τ y => e (seed τ y)) = S.seedErrY seed := by
-  classical
-  refine Finset.sum_congr rfl fun τ _ => ?_
-  split_ifs
-  · congr 1
-    have hmap : (S.PY τ).map (fun y => e (seed τ y)) = ((S.PY τ).map (seed τ)).map e :=
-      (PMF.map_comp _ _ _).symm
-    rw [hmap, ← PMF.uniformOfFintype_map_equiv e]
-    exact le_antisymm (dist_map_le _ _ e) (by
-      have hback := dist_map_le (((S.PY τ).map (seed τ)).map e)
-        ((PMF.uniformOfFintype Seed1).map e) e.symm
-      simpa only [PMF.map_comp, ← Function.comp_assoc, Equiv.symm_comp_self,
-        Function.id_comp, PMF.map_id] using hback)
-  · rfl
-
-private theorem seedErrY_fst_le {α β T A B : Type}
-    [Fintype T] [Fintype A] [Nonempty A] [Fintype B] [Nonempty B]
-    (S : CondState α β T) (f : T → β → A) (g : T → β → B) :
-    S.seedErrY f ≤ S.seedErrY (fun τ y => (f τ y, g τ y)) := by
-  classical
-  refine Finset.sum_le_sum fun τ _ => ?_
-  split_ifs
-  · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-    have hm : (S.PY τ).map (f τ) = ((S.PY τ).map fun y => (f τ y, g τ y)).map Prod.fst := by
-      rw [PMF.map_comp]; rfl
-    rw [hm, ← uniformOfFintype_prod_map_fst (α := A) (β := B)]
-    exact dist_map_le _ _ Prod.fst
-  · exact le_rfl
-
 private theorem swap_joint {α β T : Type} (S : CondState α β T) :
     S.swap.joint = S.joint.map fun ⟨τ, x, y⟩ => (τ, (y, x)) := by
-  simp only [swap, joint, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  refine congrArg (S.μ.bind ·) (funext fun τ => ?_)
-  simp only [PMF.map, Function.comp_def]
-  exact PMF.bind_comm (S.PY τ) (S.PX τ) _
+  dsimp only [swap, joint]
+  pmf_swap
 
 /-- Initial unconditioned state on `Unit`. -/
 private noncomputable def init {α β : Type} (PX₀ : PMF α) (PY₀ : PMF β) :
@@ -406,6 +305,70 @@ private theorem init_joint {α β : Type} (PX₀ : PMF α) (PY₀ : PMF β) :
   simp only [init, joint, realJoint, PMF.pure_bind]
 
 open Classical in
+private theorem condY_hbad {α β T L : Type} [Finite T] [Fintype L]
+    (S : CondState α β T) (leak : T → β → L) {δ : ℝ} (hδ : 0 ≤ δ) :
+    let μ' : PMF (T × L) :=
+      S.μ.bind fun τ => (((S.PY τ).map fun y => (leak τ y, y)).map Prod.fst).map (τ, ·)
+    let good' : Set (T × L) := {p | p.1 ∈ S.good ∧
+      δ / Fintype.card L ≤ ((((S.PY p.1).map fun y => (leak p.1 y, y)).map Prod.fst) p.2).toReal}
+    (μ'.toOuterMeasure good'ᶜ).toReal ≤ S.bad + δ := by
+  let _ : Fintype T := Fintype.ofFinite T
+  intro μ' good'
+  let ν (τ : T) : PMF L := ((S.PY τ).map fun y => (leak τ y, y)).map Prod.fst
+  rw [toOuterMeasure_apply_toReal, Fintype.sum_prod_type]
+  have hpt (τ : T) (ℓ : L) :
+      (if (τ, ℓ) ∈ good'ᶜ then (μ' (τ, ℓ)).toReal else 0) ≤
+      (S.μ τ).toReal * ((ν τ) ℓ).toReal * (if τ ∈ S.goodᶜ then (1 : ℝ) else 0) +
+      (S.μ τ).toReal *
+        (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0) := by
+    have happ : (μ' (τ, ℓ)).toReal = (S.μ τ).toReal * ((ν τ) ℓ).toReal := by
+      dsimp only [μ', ν]
+      rw [bind_map_prodMk_apply, ENNReal.toReal_mul]
+    rw [happ]
+    by_cases hG : τ ∈ S.good
+    · by_cases hL : δ / Fintype.card L ≤ ((ν τ) ℓ).toReal
+      · have hnot : (τ, ℓ) ∉ good'ᶜ := fun h => h ⟨hG, hL⟩
+        have hnotlt : ¬ ((ν τ) ℓ).toReal < δ / Fintype.card L := not_lt.mpr hL
+        have hnotG : τ ∉ S.goodᶜ := not_not.mpr hG
+        simp [hnot, hnotlt, hnotG]
+      · have hmem : (τ, ℓ) ∈ good'ᶜ := fun h => hL h.2
+        have hlt : ((ν τ) ℓ).toReal < δ / Fintype.card L := not_le.mp hL
+        have hnotG : τ ∉ S.goodᶜ := not_not.mpr hG
+        simp [hmem, hlt, hnotG]
+    · have hmem : (τ, ℓ) ∈ good'ᶜ := fun h => hG h.1
+      have hmemG : τ ∈ S.goodᶜ := hG
+      simp only [hmem, hmemG, ↓reduceIte, mul_one]
+      have hnn : 0 ≤ (S.μ τ).toReal *
+          (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0) := by
+        split_ifs <;> positivity
+      linarith
+  refine (Finset.sum_le_sum fun τ _ => Finset.sum_le_sum fun ℓ _ => by convert hpt τ ℓ).trans ?_
+  have hsum1 (τ : T) :
+      (∑ ℓ : L, ((S.μ τ).toReal * ((ν τ) ℓ).toReal * (if τ ∈ S.goodᶜ then (1 : ℝ) else 0) +
+        (S.μ τ).toReal *
+          (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0))) =
+      (if τ ∈ S.goodᶜ then (S.μ τ).toReal else 0) +
+      (S.μ τ).toReal *
+        ((ν τ).toOuterMeasure {ℓ | ((ν τ) ℓ).toReal < δ / Fintype.card L}).toReal := by
+    rw [Finset.sum_add_distrib, ← Finset.sum_mul, ← Finset.mul_sum, PMF.sum_toReal, mul_one,
+      ← Finset.mul_sum, toOuterMeasure_apply_toReal]
+    congr 1
+    by_cases h : τ ∈ S.goodᶜ <;> simp [h]
+  calc ∑ τ : T, ∑ ℓ : L,
+          ((S.μ τ).toReal * ((ν τ) ℓ).toReal * (if τ ∈ S.goodᶜ then (1 : ℝ) else 0) +
+           (S.μ τ).toReal *
+             (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0))
+      = (∑ τ : T, if τ ∈ S.goodᶜ then (S.μ τ).toReal else 0) +
+        (∑ τ : T, (S.μ τ).toReal *
+          ((ν τ).toOuterMeasure {ℓ | ((ν τ) ℓ).toReal < δ / Fintype.card L}).toReal) := by
+        simp_rw [hsum1, Finset.sum_add_distrib]
+    _ ≤ S.bad + δ := by
+        refine add_le_add (le_trans ?_ S.hbad)
+          (PMF.sum_toReal_mul_le_of_support S.μ fun τ _ => toOuterMeasure_badLeak_le (ν τ) hδ)
+        rw [toOuterMeasure_apply_toReal]
+        exact Finset.sum_le_sum fun _ _ => by convert le_rfl
+
+open Classical in
 /-- Condition the `Y`-side on a deterministic leakage `leak : T → β → L`. -/
 private noncomputable def condY {α β T L : Type} [Fintype T] [Fintype L]
     (S : CondState α β T) (leak : T → β → L) {δ : ℝ} (hδ : 0 ≤ δ) :
@@ -416,69 +379,7 @@ private noncomputable def condY {α β T L : Type} [Fintype T] [Fintype L]
   good := {p | p.1 ∈ S.good ∧
     δ / Fintype.card L ≤ ((((S.PY p.1).map fun y => (leak p.1 y, y)).map Prod.fst) p.2).toReal}
   bad := S.bad + δ
-  hbad := by
-    classical
-    let ν (τ : T) : PMF L := ((S.PY τ).map fun y => (leak τ y, y)).map Prod.fst
-    rw [toOuterMeasure_apply_toReal, Fintype.sum_prod_type]
-    have hpt (τ : T) (ℓ : L) :
-        (if (τ, ℓ) ∈ ({p : T × L | p.1 ∈ S.good ∧ δ / Fintype.card L ≤ ((ν p.1) p.2).toReal})ᶜ
-          then ((S.μ.bind fun t => (ν t).map (t, ·)) (τ, ℓ)).toReal else 0) ≤
-        (S.μ τ).toReal * ((ν τ) ℓ).toReal * (if τ ∈ S.goodᶜ then (1 : ℝ) else 0) +
-        (S.μ τ).toReal *
-          (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0) := by
-      have happ : ((S.μ.bind fun t => (ν t).map (t, ·)) (τ, ℓ)).toReal =
-          (S.μ τ).toReal * ((ν τ) ℓ).toReal := by
-        rw [bind_map_prodMk_apply, ENNReal.toReal_mul]
-      rw [happ]
-      by_cases hG : τ ∈ S.good
-      · by_cases hL : δ / Fintype.card L ≤ ((ν τ) ℓ).toReal
-        · have hnot : (τ, ℓ) ∉ ({p : T × L | p.1 ∈ S.good ∧
-              δ / Fintype.card L ≤ ((ν p.1) p.2).toReal})ᶜ := fun h => h ⟨hG, hL⟩
-          have hnotlt : ¬ ((ν τ) ℓ).toReal < δ / Fintype.card L := not_lt.mpr hL
-          have hnotG : τ ∉ S.goodᶜ := not_not.mpr hG
-          simp [hnot, hnotlt, hnotG]
-        · have hmem : (τ, ℓ) ∈ ({p : T × L | p.1 ∈ S.good ∧
-              δ / Fintype.card L ≤ ((ν p.1) p.2).toReal})ᶜ := fun h => hL h.2
-          have hlt : ((ν τ) ℓ).toReal < δ / Fintype.card L := not_le.mp hL
-          have hnotG : τ ∉ S.goodᶜ := not_not.mpr hG
-          simp [hmem, hlt, hnotG]
-      · have hmem : (τ, ℓ) ∈ ({p : T × L | p.1 ∈ S.good ∧
-            δ / Fintype.card L ≤ ((ν p.1) p.2).toReal})ᶜ := fun h => hG h.1
-        have hmemG : τ ∈ S.goodᶜ := hG
-        simp only [hmem, hmemG, ↓reduceIte, mul_one]
-        have hnn : 0 ≤ (S.μ τ).toReal *
-            (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0) := by
-          split_ifs <;> positivity
-        linarith
-    refine (Finset.sum_le_sum fun τ _ => Finset.sum_le_sum fun ℓ _ => by convert hpt τ ℓ).trans ?_
-    have hsum1 (τ : T) :
-        (∑ ℓ : L, ((S.μ τ).toReal * ((ν τ) ℓ).toReal * (if τ ∈ S.goodᶜ then (1 : ℝ) else 0) +
-          (S.μ τ).toReal *
-            (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0))) =
-        (if τ ∈ S.goodᶜ then (S.μ τ).toReal else 0) +
-        (S.μ τ).toReal *
-          ((ν τ).toOuterMeasure {ℓ | ((ν τ) ℓ).toReal < δ / Fintype.card L}).toReal := by
-      rw [Finset.sum_add_distrib, ← Finset.sum_mul, ← Finset.mul_sum, PMF.sum_toReal, mul_one,
-        ← Finset.mul_sum, toOuterMeasure_apply_toReal]
-      congr 1
-      by_cases h : τ ∈ S.goodᶜ <;> simp [h]
-    calc ∑ τ : T, ∑ ℓ : L,
-            ((S.μ τ).toReal * ((ν τ) ℓ).toReal * (if τ ∈ S.goodᶜ then (1 : ℝ) else 0) +
-             (S.μ τ).toReal *
-               (if ((ν τ) ℓ).toReal < δ / Fintype.card L then ((ν τ) ℓ).toReal else 0))
-        = (∑ τ : T, if τ ∈ S.goodᶜ then (S.μ τ).toReal else 0) +
-          (∑ τ : T, (S.μ τ).toReal *
-            ((ν τ).toOuterMeasure {ℓ | ((ν τ) ℓ).toReal < δ / Fintype.card L}).toReal) := by
-          simp_rw [hsum1, Finset.sum_add_distrib]
-      _ ≤ (S.μ.toOuterMeasure S.goodᶜ).toReal + ∑ τ : T, (S.μ τ).toReal * δ := by
-          refine add_le_add ?_ (Finset.sum_le_sum fun τ _ => ?_)
-          · rw [toOuterMeasure_apply_toReal]
-            exact Finset.sum_le_sum fun τ _ => by convert le_rfl
-          · exact mul_le_mul_of_nonneg_left (toOuterMeasure_badLeak_le (ν τ) hδ)
-              ENNReal.toReal_nonneg
-      _ ≤ S.bad + δ := by
-          rw [← Finset.sum_mul, PMF.sum_toReal, one_mul]
-          linarith [S.hbad]
+  hbad := condY_hbad S leak hδ
 
 private theorem condY_joint {α β T L : Type} [Fintype T] [Fintype L]
     (S : CondState α β T) (leak : T → β → L) {δ : ℝ} (hδ : 0 ≤ δ) :
@@ -493,14 +394,12 @@ private theorem condY_joint {α β T L : Type} [Fintype T] [Fintype L]
       (S.PX τ).bind fun x =>
         ((J.map Prod.fst).bind fun ℓ => (conditionalSnd J ℓ).map (ℓ, ·)).map
           fun ⟨ℓ, y⟩ => ((τ, ℓ), (x, y)) := by
-    rw [PMF.bind_comm]
-    refine congrArg ((S.PX τ).bind ·) (funext fun x => ?_)
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+    pmf_swap
   have hrhs :
       (S.PX τ).bind (fun x => J.map fun ⟨ℓ, y⟩ => ((τ, ℓ), (x, y))) =
       (S.PX τ).bind fun x => (S.PY τ).map fun y => ((τ, leak τ y), (x, y)) := by
-    refine congrArg ((S.PX τ).bind ·) (funext fun x => ?_)
-    simp only [J, PMF.map_comp, Function.comp_def]
+    dsimp only [J]
+    pmf_swap
   calc _ = (J.map Prod.fst).bind fun ℓ =>
           (S.PX τ).bind fun x => (conditionalSnd J ℓ).map fun y => ((τ, ℓ), (x, y)) := by
         simp only [PMF.bind_map, Function.comp_def, J]
@@ -794,17 +693,13 @@ private theorem extractX_dist_le {α β T Seed Obs : Type} {nX m : ℕ}
   let f : T × (β × BitString m) → Obs × BitString m := fun ⟨τ, y, z⟩ => (obsOut τ y, z)
   have hL : (S.joint.map fun ⟨τ, x, y⟩ => (obsOut τ y, ext (projX x) (seed τ y) + shift τ y)) =
       (S.μ.bind fun τ => (P τ).map (τ, ·)).map f := by
-    simp only [joint, P, f, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    refine congrArg (S.μ.bind ·) (funext fun τ => ?_)
-    simp only [PMF.map, Function.comp_def]
-    exact PMF.bind_comm (S.PX τ) (S.PY τ) _
+    dsimp only [joint, P, f]
+    pmf_swap
   have hR : ((S.joint.map fun ⟨τ, _, y⟩ => obsOut τ y).bind fun o =>
         (PMF.uniformOfFintype (BitString m)).map fun u => (o, u)) =
       (S.μ.bind fun τ => (Q τ).map (τ, ·)).map f := by
-    simp only [joint, Q, f, PMF.map_bind, PMF.bind_bind, PMF.bind_map, PMF.map_comp,
-      Function.comp_def]
-    refine congrArg (S.μ.bind ·) (funext fun τ => ?_)
-    exact PMF.bind_const (S.PX τ) _
+    dsimp only [joint, Q, f]
+    pmf_swap
   rw [hL, hR]
   refine (dist_map_le _ _ f).trans ?_
   rw [dist_bind_pair]
@@ -812,169 +707,6 @@ private theorem extractX_dist_le {α β T Seed Obs : Type} {nX m : ℕ}
     fun _ => dist_le_one _ _
   have hgood := extractX_good_sum S projX hε hext hX seed shift
   linarith [S.hbad]
-
-/-- **Seed readout**: if `seed : T → β → Output` has `S.seedErrY seed ≤ η`, then
-`(obs τ x, seed τ y)` is within `S.bad + η` of `(obs τ x, U)` because `PX τ` and `PY τ` are
-conditionally independent. -/
-private theorem seedErrY_dist_le {α β T Output Obs : Type}
-    [Fintype T] [Finite α] [Fintype Output] [Nonempty Output] [Fintype Obs]
-    (S : CondState α β T) (seed : T → β → Output) (obsOut : T → α → Obs) :
-    dist
-      (S.joint.map fun ⟨τ, x, y⟩ => (obsOut τ x, seed τ y))
-      ((S.joint.map fun ⟨τ, x, _⟩ => obsOut τ x).bind fun o =>
-        (PMF.uniformOfFintype Output).map fun u => (o, u)) ≤
-      S.bad + S.seedErrY seed := by
-  classical
-  let _ := Fintype.ofFinite α
-  let P (τ : T) : PMF (α × Output) :=
-    (S.PX τ).bind fun x => ((S.PY τ).map (seed τ)).map (x, ·)
-  let Q (τ : T) : PMF (α × Output) :=
-    (S.PX τ).bind fun x => (PMF.uniformOfFintype Output).map (x, ·)
-  let f : T × (α × Output) → Obs × Output := fun ⟨τ, x, z⟩ => (obsOut τ x, z)
-  have hL : (S.joint.map fun ⟨τ, x, y⟩ => (obsOut τ x, seed τ y)) =
-      (S.μ.bind fun τ => (P τ).map (τ, ·)).map f := by
-    simp only [joint, P, f, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  have hR : ((S.joint.map fun ⟨τ, x, _⟩ => obsOut τ x).bind fun o =>
-        (PMF.uniformOfFintype Output).map fun u => (o, u)) =
-      (S.μ.bind fun τ => (Q τ).map (τ, ·)).map f := by
-    simp only [joint, Q, f, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-    refine congrArg (S.μ.bind ·) (funext fun τ => congrArg ((S.PX τ).bind ·) (funext fun x => ?_))
-    exact PMF.bind_const (S.PY τ) _
-  rw [hL, hR]
-  refine (dist_map_le _ _ f).trans ?_
-  rw [dist_bind_pair]
-  have hPQ (τ : T) :
-      dist (P τ) (Q τ) = dist ((S.PY τ).map (seed τ)) (PMF.uniformOfFintype Output) := by
-    rw [dist_bind_pair, ← Finset.sum_mul, PMF.sum_toReal, one_mul]
-  simp_rw [hPQ]
-  exact (sum_mul_le_compl_add S.μ S.good _ fun _ => dist_le_one _ _).trans
-    (add_le_add S.hbad le_rfl)
-
-/-- **Support-preserving uniform-lifting on `CondState`**:
-if `(g τ y, f τ y)` has `S.seedErrY ≤ η` on `BitString d1 × BitString m1`, there is a nearby state
-`S'` with the same `μ, PX`, support `(S'.PY τ).support ⊆ (S.PY τ).support`, `dist S.joint S'.joint
-≤ η`, `S'.bad = S.bad + 2 * η`, `S'.seedErrY g ≤ 2 * η`, and exact min-entropy `m1 - 1` on
-`(S'.PY τ).map (f τ)` for every `τ ∈ S'.good`. -/
-private theorem liftY_pair {α β T : Type} {d1 m1 : ℕ} [Fintype α] [Fintype β] [Fintype T]
-    (S : CondState α β T) (g : T → β → BitString d1) (f : T → β → BitString m1)
-    {η : ℝ} (hη : S.seedErrY (fun τ y => (g τ y, f τ y)) ≤ η) :
-    ∃ S' : CondState α β T,
-      S'.μ = S.μ ∧ S'.PX = S.PX ∧ S'.good ⊆ S.good ∧
-      S'.bad = S.bad + 2 * η ∧
-      (∀ τ, (S'.PY τ).support ⊆ (S.PY τ).support) ∧
-      dist S.joint S'.joint ≤ η ∧
-      S'.seedErrY g ≤ 2 * η ∧
-      (∀ τ ∈ S'.good, (m1 : ℝ) - 1 ≤ minEntropy ((S'.PY τ).map (f τ))) := by
-  classical
-  let e (τ : T) : ℝ :=
-    dist ((S.PY τ).map fun y => (g τ y, f τ y))
-      (PMF.uniformOfFintype (BitString d1 × BitString m1))
-  let good' : Set T := {τ | τ ∈ S.good ∧ e τ ≤ 1 / 2}
-  have he_snd (τ : T) : dist ((S.PY τ).map (f τ)) (PMF.uniformOfFintype (BitString m1)) ≤ e τ := by
-    have hm : (S.PY τ).map (f τ) = ((S.PY τ).map fun y => (g τ y, f τ y)).map Prod.snd := by
-      rw [PMF.map_comp]; rfl
-    rw [hm, ← uniformOfFintype_prod_map_snd (α := BitString d1) (β := BitString m1)]
-    exact dist_map_le _ _ Prod.snd
-  have he_fst (τ : T) : dist ((S.PY τ).map (g τ)) (PMF.uniformOfFintype (BitString d1)) ≤ e τ := by
-    have hm : (S.PY τ).map (g τ) = ((S.PY τ).map fun y => (g τ y, f τ y)).map Prod.fst := by
-      rw [PMF.map_comp]; rfl
-    rw [hm, ← uniformOfFintype_prod_map_fst (α := BitString d1) (β := BitString m1)]
-    exact dist_map_le _ _ Prod.fst
-  have hlifted (τ : T) :
-      ∃ q : PMF β, q.support ⊆ (S.PY τ).support ∧
-        (τ ∈ good' → dist (S.PY τ) q ≤ e τ ∧ (m1 : ℝ) - 1 ≤ minEntropy (q.map (f τ))) ∧
-        (τ ∉ good' → q = S.PY τ) := by
-    by_cases hG : τ ∈ good'
-    · have he_lt : e τ < 1 := lt_of_le_of_lt hG.2 (by norm_num)
-      obtain ⟨q, hsupp, hd, hmin⟩ :=
-        exists_support_subset_lift_uniform (S.PY τ) (f τ) he_lt (he_snd τ)
-      refine ⟨q, hsupp, fun _ => ⟨hd, ?_⟩, fun h => absurd hG h⟩
-      have hcard : Real.logb 2 (Fintype.card (BitString m1)) = (m1 : ℝ) := by
-        simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
-          Nat.cast_ofNat, Real.logb_two_pow]
-      have hlog_ge : (-1 : ℝ) ≤ Real.logb 2 (1 - e τ) := by
-        have hhalf : Real.logb 2 (2 : ℝ)⁻¹ = -1 := by
-          rw [Real.logb_inv, Real.logb_self_eq_one (by norm_num)]
-        rw [← hhalf]
-        exact Real.logb_le_logb_of_le one_lt_two (by norm_num) (by linarith [hG.2])
-      linarith
-    · exact ⟨S.PY τ, Set.Subset.rfl, fun h => absurd h hG, fun _ => rfl⟩
-  choose PY' hsupp' hgood' hbad_eq using hlifted
-  have hbad' : (S.μ.toOuterMeasure good'ᶜ).toReal ≤ S.bad + 2 * η := by
-    rw [toOuterMeasure_apply_toReal]
-    have hpt (τ : T) :
-        (if τ ∈ good'ᶜ then (S.μ τ).toReal else 0) ≤
-        (if τ ∈ S.goodᶜ then (S.μ τ).toReal else 0) +
-        2 * (if τ ∈ S.good then (S.μ τ).toReal * e τ else 0) := by
-      by_cases hG : τ ∈ S.good
-      · by_cases he : e τ ≤ 1 / 2
-        · have hnot : τ ∉ good'ᶜ := fun h => h ⟨hG, he⟩
-          have hnotG : τ ∉ S.goodᶜ := not_not.mpr hG
-          simp only [hnot, hnotG, hG, ↓reduceIte, zero_add]
-          exact mul_nonneg zero_le_two (mul_nonneg ENNReal.toReal_nonneg dist_nonneg)
-        · have hmem : τ ∈ good'ᶜ := fun h => he h.2
-          have hnotG : τ ∉ S.goodᶜ := not_not.mpr hG
-          have hgt : 1 / 2 < e τ := not_le.mp he
-          simp only [hmem, hnotG, hG, ↓reduceIte, zero_add]
-          nlinarith [ENNReal.toReal_nonneg (a := S.μ τ)]
-      · have hmem : τ ∈ good'ᶜ := fun h => hG h.1
-        have hmemG : τ ∈ S.goodᶜ := hG
-        simp [hmem, hmemG, hG]
-    refine (Finset.sum_le_sum fun τ _ => by convert hpt τ).trans ?_
-    rw [Finset.sum_add_distrib, ← Finset.mul_sum]
-    have h1 : (∑ τ : T, if τ ∈ S.goodᶜ then (S.μ τ).toReal else 0) =
-        (S.μ.toOuterMeasure S.goodᶜ).toReal := by
-      rw [toOuterMeasure_apply_toReal]
-      exact Finset.sum_congr rfl fun τ _ => by convert rfl
-    have h2 : (∑ τ : T, if τ ∈ S.good then (S.μ τ).toReal * e τ else 0) =
-        S.seedErrY (fun τ y => (g τ y, f τ y)) :=
-      Finset.sum_congr rfl fun τ _ => by convert rfl
-    rw [h1, h2]
-    linarith [S.hbad, hη]
-  let S' : CondState α β T := ⟨S.μ, S.PX, PY', good', S.bad + 2 * η, hbad'⟩
-  refine ⟨S', rfl, rfl, fun _ h => h.1, rfl, hsupp', ?_, ?_, fun τ hτ => (hgood' τ hτ).2⟩
-  · have hj (P : T → PMF β) :
-        (S.μ.bind fun τ => (S.PX τ).bind fun x => (P τ).map fun y => (τ, (x, y))) =
-        S.μ.bind fun τ => ((S.PX τ).bind fun x => (P τ).map fun y => (x, y)).map (τ, ·) := by
-      refine congrArg (S.μ.bind ·) (funext fun τ => ?_)
-      simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    change dist (S.μ.bind fun τ => (S.PX τ).bind fun x => (S.PY τ).map fun y => (τ, (x, y)))
-        (S.μ.bind fun τ => (S.PX τ).bind fun x => (PY' τ).map fun y => (τ, (x, y))) ≤ η
-    rw [hj S.PY, hj PY', dist_bind_pair]
-    have hinner (τ : T) :
-        dist ((S.PX τ).bind fun x => (S.PY τ).map fun y => (x, y))
-          ((S.PX τ).bind fun x => (PY' τ).map fun y => (x, y)) = dist (S.PY τ) (PY' τ) := by
-      rw [dist_bind_pair, ← Finset.sum_mul, PMF.sum_toReal, one_mul]
-    simp_rw [hinner]
-    calc ∑ τ : T, (S.μ τ).toReal * dist (S.PY τ) (PY' τ)
-        ≤ S.seedErrY (fun τ y => (g τ y, f τ y)) := by
-          refine Finset.sum_le_sum fun τ _ => ?_
-          by_cases hG : τ ∈ good'
-          · simp only [hG.1, ↓reduceIte]
-            exact mul_le_mul_of_nonneg_left (hgood' τ hG).1 ENNReal.toReal_nonneg
-          · rw [hbad_eq τ hG, dist_self, mul_zero]
-            split_ifs
-            · exact mul_nonneg ENNReal.toReal_nonneg dist_nonneg
-            · exact le_rfl
-      _ ≤ η := hη
-  · calc S'.seedErrY g
-        ≤ ∑ τ : T, 2 * (if τ ∈ S.good then (S.μ τ).toReal * e τ else 0) := by
-          refine Finset.sum_le_sum fun τ _ => ?_
-          by_cases hG : τ ∈ good'
-          · simp only [S', hG, hG.1, ↓reduceIte]
-            have htri := dist_triangle ((PY' τ).map (g τ)) ((S.PY τ).map (g τ))
-              (PMF.uniformOfFintype (BitString d1))
-            have h1 : dist ((PY' τ).map (g τ)) ((S.PY τ).map (g τ)) ≤ e τ := by
-              rw [dist_comm]
-              exact (dist_map_le _ _ (g τ)).trans (hgood' τ hG).1
-            have h2 := he_fst τ
-            nlinarith [ENNReal.toReal_nonneg (a := S.μ τ)]
-          · simp only [S', hG, ↓reduceIte]
-            split_ifs
-            · exact mul_nonneg zero_le_two (mul_nonneg ENNReal.toReal_nonneg dist_nonneg)
-            · norm_num
-      _ = 2 * S.seedErrY (fun τ y => (g τ y, f τ y)) := (Finset.mul_sum ..).symm
-      _ ≤ 2 * η := by linarith
 
 end CondState
 
@@ -1264,9 +996,9 @@ private theorem altExt_round_state {α β LShiftX LShiftY : Type} {nX nY d1 d2 r
       ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [CondState.condX_joint, CondState.condY_joint, hJ]
       simp only [CondState.realJoint, PMF.map_bind, PMF.map_comp, Function.comp_def, obs2]
-    · have hb2 : S2.bad = S.bad + δ + δ := rfl
-      rw [hb2]; push_cast at hbad ⊢; linarith
-    · push_cast; linarith
+    · change S.bad + δ + δ ≤ _
+      cast_linarith
+    · cast_linarith
     · intro τ2 hG hS
       have h1 := CondState.condX_minEntropy_X S1 leakX hδ projX
         (fun τ1 hG1 hS1 => CondState.condY_minEntropy_X S leakY hδ.le projX hminX hG1 hS1) hG hS
@@ -1395,8 +1127,7 @@ theorem dist_altExt_lookAhead_le {nX nY d1 d2 r : ℕ}
       congrArg (PY.map ·) (funext fun ⟨⟨y, y'⟩, ⟨s0, s0'⟩⟩ => rfl)))
   rw [hL, hR] at hstep
   refine hstep.trans ?_
-  push_cast at hbad herr ⊢
-  linarith
+  cast_linarith
 
 /-- **Sumset alternating-extraction look-ahead theorem**:
 when `ext1` and `ext2` are `𝔽₂`-linear strong extractors (`IsLinearStrongExtractor`), running
@@ -1445,9 +1176,11 @@ theorem dist_altExt_sumset_lookAhead_le {n d1 d2 : ℕ}
     rw [hL, hR]
     exact (dist_map_le _ _ e).trans hη0
   have hA' : k1 ≤ roundBudget kA 0 d2 k (Real.logb 2 (Fintype.card (BitString d1))) δ := by
-    rw [roundBudget, BitString.logb_card]; push_cast at hA_ent ⊢; linarith
+    rw [roundBudget, BitString.logb_card]
+    cast_linarith
   have hB' : k2 ≤ roundBudget kB 0 d1 k (Real.logb 2 (Fintype.card (BitString d2))) δ := by
-    rw [roundBudget, BitString.logb_card]; push_cast at hB_ent ⊢; linarith
+    rw [roundBudget, BitString.logb_card]
+    cast_linarith
   obtain ⟨T, hFT, S, obs, curS, histR, _, hJ, hbad, herr, hminX, _, hsupp⟩ :=
     altExt_round_state (LShiftX := BitString d2) (LShiftY := BitString d1) (r := 0)
       hε1 hε2 hδ hδ1 hext1.1 hext2.1 A JB id Prod.fst
@@ -1497,8 +1230,7 @@ theorem dist_altExt_sumset_lookAhead_le {n d1 d2 : ℕ}
     simpa only [PMF.map_bind, PMF.map_comp, Function.comp_def] using hfst
   rw [hL, hR] at hstep
   refine hstep.trans ?_
-  push_cast at hbad herr ⊢
-  linarith
+  cast_linarith
 
 end AltExt
 
@@ -1529,16 +1261,8 @@ theorem isLinearWeakSeedCB_vander {t ℓ : ℕ} (hℓ : ℓ ≠ 0) (ht : t + 1 �
   let evalB (b : BitString ((t + 1) * ℓ)) (a : BinaryField ℓ) : BinaryField ℓ :=
     ∑ i : Fin (t + 1), (BinaryField.equivBits hℓ).symm (BitString.block b i) * a ^ i.val
   refine ⟨fun y α b₁ b₂ => ?_, ?_⟩
-  · unfold vanderCB
-    have hadd : evalB (b₁ + b₂) ((BinaryField.equivBits hℓ).symm α) =
-        evalB b₁ ((BinaryField.equivBits hℓ).symm α) +
-        evalB b₂ ((BinaryField.equivBits hℓ).symm α) := by
-      simp only [evalB, ← Finset.sum_add_distrib, ← add_mul, ← map_add]
-      rfl
-    change BinaryField.equivBits hℓ (evalB (b₁ + b₂) ((BinaryField.equivBits hℓ).symm α)) ⬝ᵥ y =
-      BinaryField.equivBits hℓ (evalB b₁ ((BinaryField.equivBits hℓ).symm α)) ⬝ᵥ y +
-      BinaryField.equivBits hℓ (evalB b₂ ((BinaryField.equivBits hℓ).symm α)) ⬝ᵥ y
-    rw [hadd, map_add, add_dotProduct]
+  · simp only [vanderCB, ← add_dotProduct, ← map_add, ← Finset.sum_add_distrib, ← add_mul]
+    rfl
   intro r hr α α' hα' B J hB hJ
   let a₀ : BinaryField ℓ := (BinaryField.equivBits hℓ).symm α
   let a' : Fin r → BinaryField ℓ := fun j => (BinaryField.equivBits hℓ).symm (α' j)
@@ -1549,22 +1273,13 @@ theorem isLinearWeakSeedCB_vander {t ℓ : ℕ} (hℓ : ℓ ≠ 0) (ht : t + 1 �
   have hS₀_sub : S₀ ⊆ U := fun x hx => by
     obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp hx
     exact Finset.mem_erase.mpr ⟨ha'_ne j, Finset.mem_univ _⟩
-  have hS₀_card : S₀.card ≤ t := (Finset.card_image_le.trans (by simp)).trans hr
-  have hU_card : t ≤ U.card := by
-    have hcard : Fintype.card (BinaryField ℓ) = 2 ^ ℓ := BinaryField.card hℓ
-    have hU : U.card = Fintype.card (BinaryField ℓ) - 1 := by simp [U, Finset.card_erase_of_mem]
-    omega
+  have hS₀_card : S₀.card ≤ t := by finset_card
   have hdiff_card : t - S₀.card ≤ (U \ S₀).card := by
-    rw [Finset.card_sdiff_of_subset hS₀_sub]; omega
+    finset_card [BinaryField.card hℓ]
   obtain ⟨extra, hextra_sub, hextra_card⟩ := Finset.exists_subset_card_eq hdiff_card
   let pts : Finset (BinaryField ℓ) := S₀ ∪ extra
-  have hpts_card : pts.card = t := by
-    rw [Finset.card_union_of_disjoint (Finset.disjoint_sdiff.mono_right hextra_sub), hextra_card]
-    omega
-  have ha₀_notMem : a₀ ∉ pts := fun hm => by
-    rcases Finset.mem_union.mp hm with h | h
-    · exact (Finset.mem_erase.mp (hS₀_sub h)).1 rfl
-    · exact (Finset.mem_erase.mp (Finset.mem_sdiff.mp (hextra_sub h)).1).1 rfl
+  have hpts_card : pts.card = t := by finset_card
+  have ha₀_notMem : a₀ ∉ pts := by finset_card
   have ha'_mem (j : Fin r) : a' j ∈ pts :=
     Finset.mem_union_left _ (Finset.mem_image_of_mem a' (Finset.mem_univ j))
   let Leak := pts → BinaryField ℓ
@@ -1594,9 +1309,8 @@ theorem isLinearWeakSeedCB_vander {t ℓ : ℕ} (hℓ : ℓ ≠ 0) (ht : t + 1 �
         B.bind fun b => J.map fun yy => (u, fun j => vanderCB t ℓ hℓ b (yy.2 j) (α' j))) =
       μ.bind Q := by
     conv_lhs => rw [← hrec]
-    rw [PMF.bind_comm]
-    simp only [Q, PMF.bind_bind]
-    exact congrArg (μ.bind ·) (funext fun _ => PMF.bind_comm _ _ _)
+    dsimp only [Q]
+    pmf_swap
   rw [hLHS, hRHS]
   let G : Set Leak := {rest | δ / Fintype.card Leak ≤ (μ rest).toReal}
   have hGc : Gᶜ = {rest | (μ rest).toReal < δ / Fintype.card Leak} := by ext; simp [G, not_le]
@@ -1638,23 +1352,23 @@ theorem isLinearWeakSeedCB_vander {t ℓ : ℕ} (hℓ : ℓ ≠ 0) (ht : t + 1 �
       (hB_id ▸ hB) hrest
     rwa [PMF.map_id, hlog_leak] at hchain
   let tamper (j : Fin r) : BitString ℓ := BinaryField.equivBits hℓ (rest ⟨a' j, ha'_mem j⟩)
+  have hvander_tamper {b} (hb : b ∈ (conditionalSnd JB rest).support) (y' : Fin r → BitString ℓ) :
+      (fun j => vanderCB t ℓ hℓ b (y' j) (α' j)) = fun j => tamper j ⬝ᵥ y' j :=
+    funext fun j => by
+      have hrestj := congrFun (hfix b hb) ⟨a' j, ha'_mem j⟩
+      simp only [vanderCB, evalB, tamper, leak, a'] at hrestj ⊢
+      rw [hrestj]
   have hP_eq : P rest = (conditionalSnd JB rest).bind fun b =>
       J.map fun ⟨y, y'⟩ =>
         (BinaryField.equivBits hℓ (evalB b a₀) ⬝ᵥ y, fun j => tamper j ⬝ᵥ y' j) :=
-    PMF.bind_congr_on_support _ _ _ fun b hb => congrArg (J.map ·) (funext fun ⟨y, y'⟩ =>
-      Prod.ext rfl (funext fun j => by
-        have hrestj := congrFun (hfix b hb) ⟨a' j, ha'_mem j⟩
-        simp only [vanderCB, evalB, tamper, leak, a'] at hrestj ⊢
-        rw [hrestj]))
+    PMF.bind_congr_on_support _ _ _ fun b hb => congrArg (J.map ·)
+      (funext fun ⟨_, y'⟩ => Prod.ext rfl (hvander_tamper hb y'))
   have hQ_eq : Q rest = (PMF.uniformOfFintype Bool).bind fun u =>
       (conditionalSnd JB rest).bind fun _ =>
         J.map fun ⟨_, y'⟩ => (u, fun j => tamper j ⬝ᵥ y' j) :=
-    congrArg ((PMF.uniformOfFintype Bool).bind ·) (funext fun u =>
-      PMF.bind_congr_on_support _ _ _ fun b hb => congrArg (J.map ·) (funext fun ⟨_, y'⟩ =>
-        Prod.ext rfl (funext fun j => by
-          have hrestj := congrFun (hfix b hb) ⟨a' j, ha'_mem j⟩
-          simp only [vanderCB, evalB, tamper, leak, a'] at hrestj ⊢
-          rw [hrestj])))
+    congrArg ((PMF.uniformOfFintype Bool).bind ·) (funext fun _ =>
+      PMF.bind_congr_on_support _ _ _ fun b hb => congrArg (J.map ·)
+        (funext fun ⟨_, y'⟩ => Prod.ext rfl (hvander_tamper hb y')))
   rw [hP_eq, hQ_eq]
   refine (dist_dotProduct_fiber_le _ J _ tamper hkα hJ).trans_eq ?_
   congr 2; push_cast; ring

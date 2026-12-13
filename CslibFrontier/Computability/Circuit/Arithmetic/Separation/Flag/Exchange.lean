@@ -7,29 +7,313 @@ Authors: Anthropic
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Transversal
+public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Len
+public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Tactic.SumRing
 
 /-!
-# Vectors and matrices of rank one over `F₂`
+# Quadrangles, transversal matrices, and rank-one exchange over `F₂`
 
-Linear algebra for the step "Rank one" of the proof of Theorem thm:alt in *VP ≠ VNP over every
-field* [AnthropicVPVNP2026] (module
-`Nc.Flag.Exchange`). The matrix `u xᵀ` is `vecMulVec u x`. For nonzero `u₁x₁ᵀ` and `u₂x₂ᵀ`, the
-matrices `W`, `u₁x₁ᵀ`, `u₂x₂ᵀ` are transversal if and only if `u₁`, `u₂` are independent modulo
-the column space of `W` and `x₁`, `x₂` modulo its row space (`Flag.transversal_vec_iff`).
-`Flag.connect` joins any two vectors outside a subspace of codimension at least `2` by steps
-`x ↦ x + y` with `x`, `y` independent modulo the subspace.
+Linear algebra over `F₂` for the steps "Flat or contracting" and "Rank one" of Theorem `thm:alt`:
+quadrangle defects and frames (`Flag.defect`, `Flag.X`, `Flag.MD`, `Flag.BB`), transversal families
+of matrices characterized as `p · dg(S_k) · q` (`Flag.transversal_iff`), and rank-one matrices
+`u xᵀ` with connectivity of vectors outside a subspace of codimension at least `2` (`Flag.connect`).
 
 ## Main definitions
 
+* `Flag.Mt`, `Flag.nn`, `Flag.defect`, `Flag.X`, `Flag.MD`, `Flag.BB`: quadrangle defects and
+  frames.
+* `Flag.colSpace`, `Flag.rowSpace`, `Flag.Transversal`: transversal matrices over `F₂`.
 * `Flag.Indep2`: independence of two vectors modulo a subspace.
 
 ## Main results
 
-* `Flag.transversal_vec_iff`, `Flag.connect`.
+* `Flag.sum_defect`, `Flag.sum_all_defect`, `Flag.X_union`, `Flag.exists_X`.
+* `Flag.transversal_iff`: transversal matrices are simultaneously diagonalizable by `(p, q)`.
+* `Flag.transversal_vec_iff`, `Flag.connect`: rank-one transversality and subspace-complement
+  connectivity.
+
+## References
+
+* [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
+  modules `Nc.Flag.Para`, `Nc.Flag.Transversal`, and `Nc.Flag.Exchange`
 -/
+
+/-! ## Quadrangles and frames -/
+
+public section
+
+open Finset Matrix
+
+namespace Cslib.Circuits.Arithmetic.Separation.Flag
+
+variable {m : ℕ}
+
+/-- Square matrices over F₂. -/
+abbrev Mt (m : ℕ) := Matrix (Fin m) (Fin m) F2
+
+variable {w : Mt m → Mt m → ℝ}
+
+theorem madd_self (M : Mt m) : M + M = 0 := by
+  ext
+  exact CharTwo.add_self_eq_zero _
+
+/-- The squared sides minus the squared diagonals of the quadrangle a, a+M, a+M+N, a+N. -/
+@[expose] def defect (w : Mt m → Mt m → ℝ) (a M N : Mt m) : ℝ :=
+  w a (a + M) ^ 2 + w (a + M) (a + M + N) ^ 2 + w (a + M + N) (a + N) ^ 2 + w a (a + N) ^ 2 -
+    (w a (a + M + N) ^ 2 + w (a + M) (a + N) ^ 2)
+
+/-- The squared distance n_a(M) from `a` to `a + M`. -/
+@[expose] def nn (w : Mt m → Mt m → ℝ) (a M : Mt m) : ℝ := w a (a + M) ^ 2
+
+theorem sum_defect (hw : ∀ a b, w a b = w b a) (M N : Mt m) :
+    ∑ a, defect w a M N = 2 * (∑ a, nn w a M + ∑ a, nn w a N - ∑ a, nn w a (M + N)) := by
+  have h1 : ∑ a, w (a + M) (a + M + N) ^ 2 = ∑ a, nn w a N :=
+    Equiv.sum_comp (Equiv.addRight M) (fun a => nn w a N)
+  have h2 : ∑ a, w (a + M + N) (a + N) ^ 2 = ∑ a, nn w a M := by
+    rw [← Equiv.sum_comp (Equiv.addRight N) (fun a => nn w a M)]
+    refine sum_congr rfl fun a _ => ?_
+    change w (a + M + N) (a + N) ^ 2 = w (a + N) (a + N + M) ^ 2
+    rw [hw, add_right_comm]
+  have h3 : ∑ a, w (a + M) (a + N) ^ 2 = ∑ a, nn w a (M + N) := by
+    rw [← Equiv.sum_comp (Equiv.addRight M) (fun a => nn w a (M + N))]
+    refine sum_congr rfl fun a _ => ?_
+    change w (a + M) (a + N) ^ 2 = w (a + M) (a + M + (M + N)) ^ 2
+    rw [add_assoc, ← add_assoc M M N, madd_self, zero_add]
+  have h4 : ∑ a, w a (a + M + N) ^ 2 = ∑ a, nn w a (M + N) :=
+    sum_congr rfl fun a _ => by rw [nn, add_assoc]
+  unfold defect
+  simp only [sum_sub_distrib, sum_add_distrib, h1, h2, h3, h4]
+  change ∑ a, nn w a M + _ + _ + ∑ a, nn w a N - _ = _
+  ring
+
+/-- The matrix of a set of indices in a frame. -/
+@[expose] def X (p q : GLM (Fin m)) (S : Finset (Fin m)) : Mt m := (p : Mt m) * dg S * (q : Mt m)
+
+theorem X_one (S : Finset (Fin m)) : X 1 1 S = dg S := by
+  simp [X]
+
+theorem X_empty (p q : GLM (Fin m)) : X p q ∅ = 0 := by
+  simp [X, dg_empty]
+
+theorem X_union (p q : GLM (Fin m)) {S T : Finset (Fin m)} (h : Disjoint S T) :
+    X p q (S ∪ T) = X p q S + X p q T := by
+  rw [X, dg_union h, Matrix.mul_add, Matrix.add_mul]; rfl
+
+/-- Every matrix is diagonal with entries 0 and 1 in some frame. -/
+theorem exists_factor (M : Mt m) :
+    ∃ (p q : GLM (Fin m)) (S : Finset (Fin m)), M = (p : Mt m) * dg S * (q : Mt m) := by
+  obtain ⟨L, L', D, hM⟩ := Matrix.Pivot.exists_list_transvec_mul_diagonal_mul_list_transvec M
+  have hu (L : List (TransvectionStruct (Fin m) F2)) :
+      ∃ u : GLM (Fin m), (u : Mt m) = (L.map TransvectionStruct.toMatrix).prod := by
+    induction L with
+    | nil => exact ⟨1, by simp⟩
+    | cons t L ih =>
+      obtain ⟨u, hu⟩ := ih
+      exact ⟨⟨t.toMatrix, t.inv.toMatrix, t.mul_inv, t.inv_mul⟩ * u,
+        by rw [Units.val_mul, hu, List.map_cons, List.prod_cons]⟩
+  obtain ⟨u, hu1⟩ := hu L
+  obtain ⟨v, hv1⟩ := hu L'
+  refine ⟨u, v, univ.filter fun i => D i ≠ 0, ?_⟩
+  have hD : Matrix.diagonal D = dg (univ.filter fun i => D i ≠ 0) :=
+    congrArg Matrix.diagonal (funext fun i => by
+      simpa using (by decide : ∀ a : F2, a = if a ≠ 0 then 1 else 0) (D i))
+  rw [hM, hu1, hv1, hD]
+
+theorem exists_X (M : Mt m) : ∃ (p q : GLM (Fin m)) (S : Finset (Fin m)),
+    M = X p q S := exists_factor M
+
+/-- The sum of |a, a + p·E·q|² over all a and all invertible p, q. -/
+@[expose] noncomputable def MD (w : Mt m → Mt m → ℝ) (E : Mt m) : ℝ :=
+  ∑ a, DM (fun M => w a (a + M)) E
+
+theorem MD_eq (S : Finset (Fin m)) : MD w (dg S) =
+    ∑ p : GLM (Fin m), ∑ q : GLM (Fin m), ∑ a, nn w a (X p q S) := by
+  sum_ring [MD, DM, nn, X]
+
+/-- The defects of the quadrangles with sides W = X p q S and W' = X p q T, added over all frames
+and all a. -/
+theorem sum_all_defect (hw : ∀ a b, w a b = w b a) {S T : Finset (Fin m)} (h : Disjoint S T) :
+    ∑ p : GLM (Fin m), ∑ q : GLM (Fin m), ∑ a, defect w a (X p q S) (X p q T) =
+      2 * (MD w (dg S) + MD w (dg T) - MD w (dg (S ∪ T))) := by
+  sum_ring [sum_defect hw, MD_eq, X_union _ _ h]
+
+/-- The scalar product B_a(M, N) = ½(n_a(M+N) − n_a(M) − n_a(N)). -/
+@[expose] noncomputable def BB (w : Mt m → Mt m → ℝ) (a M N : Mt m) : ℝ :=
+    (nn w a (M + N) - nn w a M - nn w a N) / 2
+
+theorem BB_comm (a M N : Mt m) : BB w a M N = BB w a N M := by
+  unfold BB
+  rw [add_comm]; ring
+
+theorem add_cancel_left (M N : Mt m) : M + (M + N) = N := by
+  rw [← add_assoc, madd_self, zero_add]
+
+end Cslib.Circuits.Arithmetic.Separation.Flag
+
+end
+
+/-! ## Transversal matrices -/
+
+public section
+
+open Finset Matrix Submodule
+
+namespace Cslib.Circuits.Arithmetic.Separation.Flag
+
+variable {m : ℕ}
+
+/-- The column space of a matrix. -/
+@[expose] def colSpace (W : Mt m) : Submodule F2 (Fin m → F2) := span F2 (Set.range W.col)
+
+/-- The row space of a matrix. -/
+@[expose] def rowSpace (W : Mt m) : Submodule F2 (Fin m → F2) := span F2 (Set.range W.row)
+
+/-- "We call W₁, W₂, … transversal if both their column spaces and their row spaces are
+independent." -/
+@[expose] def Transversal {ι : Type} (W : ι → Mt m) : Prop :=
+  iSupIndep (fun k => colSpace (W k)) ∧ iSupIndep fun k => rowSpace (W k)
+
+theorem rowSpace_eq (W : Mt m) : rowSpace W = colSpace Wᵀ := by
+  rw [rowSpace, colSpace, Matrix.col_transpose]
+
+/-- The transpose of an invertible matrix: Mathlib's `transposeMulEquiv`, unwrapped from the
+opposite group. -/
+@[expose] def trU (p : GLM (Fin m)) : GLM (Fin m) :=
+  MulOpposite.unop (Matrix.GeneralLinearGroup.transposeMulEquiv (Fin m) p)
+
+theorem X_transpose (p q : GLM (Fin m)) (S : Finset (Fin m)) : (X p q S)ᵀ = X (trU q) (trU p) S :=
+    by
+  rw [X, X, Matrix.transpose_mul, Matrix.transpose_mul, dg, Matrix.diagonal_transpose,
+      Matrix.mul_assoc]
+  rfl
+
+theorem X_apply (p q : GLM (Fin m)) (S : Finset (Fin m)) (a b : Fin m) :
+    X p q S a b = ∑ i ∈ S, (p : Mt m) a i * (q : Mt m) i b := by
+  rw [X, Matrix.mul_apply, ← Finset.sum_filter_add_sum_filter_not univ (· ∈ S),
+    Finset.filter_mem_eq_inter, Finset.univ_inter,
+    Finset.sum_eq_zero (s := univ.filter fun i => i ∉ S), add_zero]
+  · exact Finset.sum_congr rfl fun i hi => by rw [dg, Matrix.mul_diagonal, ite_eq_left hi, mul_one]
+  · exact fun i hi => by
+      rw [dg, Matrix.mul_diagonal, ite_eq_right (Finset.mem_filter.1 hi).2, mul_zero, zero_mul]
+
+theorem linearIndependent_col (p : GLM (Fin m)) : LinearIndependent F2 (p : Mt m).col :=
+  Matrix.linearIndependent_col_iff_isUnit.2 p.isUnit
+
+/-- The column space of p·dg(S)·q is spanned by the columns of p in S. -/
+theorem colSpace_X (p q : GLM (Fin m)) (S : Finset (Fin m)) :
+    colSpace (X p q S) = span F2 ((p : Mt m).col '' S) := by
+  refine le_antisymm (span_le.2 ?_) (span_le.2 ?_)
+  · rintro _ ⟨b, rfl⟩
+    have h : (X p q S).col b = ∑ i ∈ S, (q : Mt m) i b • (p : Mt m).col i :=
+      funext fun a => by simp [Matrix.col, X_apply, mul_comm]
+    rw [h]
+    exact sum_mem fun i hi => smul_mem _ _ (subset_span (Set.mem_image_of_mem _ hi))
+  · rintro _ ⟨i, hi, rfl⟩
+    have h : (p : Mt m).col i = ∑ b, ((q⁻¹ : GLM (Fin m)) : Mt m) b i • (X p q S).col b :=
+      funext fun a => by
+        have h1 : (X p q S * ((q⁻¹ : GLM (Fin m)) : Mt m)) a i = (p : Mt m) a i := by
+          rw [X, Units.mul_inv_cancel_right, dg, Matrix.mul_diagonal,
+            ite_eq_left (Finset.mem_coe.1 hi), mul_one]
+        simp only [Matrix.col, Matrix.transpose_apply, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
+        rw [← h1, Matrix.mul_apply]
+        exact Finset.sum_congr rfl fun b _ => mul_comm _ _
+    rw [SetLike.mem_coe, h]
+    exact sum_mem fun b _ => smul_mem _ _ (subset_span (Set.mem_range_self b))
+
+theorem iSupIndep_colSpace {ι : Type} (p q : GLM (Fin m)) (S : ι → Finset (Fin m))
+    (hd : ∀ k l, k ≠ l → Disjoint (S k) (S l)) : iSupIndep fun k => colSpace (X p q (S k)) := by
+  intro k
+  simp only [colSpace_X]
+  refine Disjoint.mono_right (iSup₂_le fun j hj => span_mono (Set.image_mono
+      (Set.subset_iUnion₂ (s := fun j (_ : j ≠ k) => (S j : Set (Fin m))) j hj)))
+    ((linearIndependent_col p).disjoint_span_image ?_)
+  exact Set.disjoint_iUnion₂_right.2 fun j hj => Finset.disjoint_coe.2 (hd k j hj.symm)
+
+/-- Linearly independent vectors are columns, at given places, of an invertible matrix. -/
+theorem exists_glm_col {α : Type} (v : α → Fin m → F2) (hv : LinearIndependent F2 v) (ε : α → Fin m)
+    (hε : ε.Injective) : ∃ P : GLM (Fin m), ∀ k, (P : Mt m).col (ε k) = v k := by
+  classical
+  have hs := hv.linearIndepOn_id
+  let b := Module.Basis.extend hs
+  have : Fintype (hs.extend (Set.subset_univ _)) := FiniteDimensional.fintypeBasisIndex b
+  let e₀ := Fintype.equivFinOfCardEq (by
+    rw [← Module.finrank_eq_card_basis b, Module.finrank_fin_fun] :
+      Fintype.card (hs.extend (Set.subset_univ _)) = m)
+  let u : α → hs.extend (Set.subset_univ _) := fun k => ⟨v k, hs.subset_extend _ ⟨k, rfl⟩⟩
+  have : Finite α := Finite.of_injective ε hε
+  obtain ⟨σ, hσ⟩ := Equiv.Perm.exists_extending_pair (fun k => e₀ (u k)) ε
+    (fun _ _ h => hv.injective (congrArg Subtype.val (e₀.injective h))) hε
+  let c : Module.Basis (Fin m) F2 (Fin m → F2) := b.reindex (e₀.trans σ)
+  refine ⟨(Matrix.linearIndependent_col_iff_isUnit.1 c.linearIndependent).unit, fun k => ?_⟩
+  change c (ε k) = v k
+  rw [Module.Basis.reindex_apply, Equiv.symm_trans_apply,
+    (Equiv.symm_apply_eq σ).2 (hσ k).symm, e₀.symm_apply_apply]
+  exact Module.Basis.extend_apply_self hs _
+
+/-- Linearly independent vectors are rows, at given places, of an invertible matrix. -/
+theorem exists_glm_row {α : Type} (v : α → Fin m → F2) (hv : LinearIndependent F2 v) (ε : α → Fin m)
+    (hε : ε.Injective) : ∃ Q : GLM (Fin m), ∀ k, (Q : Mt m).row (ε k) = v k := by
+  obtain ⟨P, hP⟩ := exists_glm_col v hv ε hε
+  exact ⟨trU P, hP⟩
+
+theorem linearIndependent_sigma {ι : Type} {W : ι → Mt m} (h : iSupIndep fun k => colSpace (W k))
+    (p q : ι → GLM (Fin m)) (S : ι → Finset (Fin m)) (hW : ∀ k, W k = X (p k) (q k) (S k)) :
+    LinearIndependent F2 fun x : Σ k, S k => (p x.1 : Mt m).col x.2 := by
+  have hle (k : ι) : span F2 (Set.range fun i : S k => (p k : Mt m).col i) ≤ colSpace (W k) := by
+    rw [hW k, colSpace_X]
+    exact span_mono fun _ ⟨i, hi⟩ => hi ▸ Set.mem_image_of_mem _ i.property
+  refine linearIndependent_iUnion_finite (f := fun k (i : S k) => (p k : Mt m).col i)
+    (fun k => (linearIndependent_col (p k)).comp _ Subtype.val_injective) fun k _ _ hk =>
+    (h k).mono (hle k) (iSup₂_le fun j hj =>
+      le_iSup₂_of_le (f := fun j (_ : j ≠ k) => colSpace (W j)) j (fun e => hk (e ▸ hj)) (hle j))
+
+/-- Matrices are transversal if and only if in some frame (p, q) they are diagonal, with entries 0
+and 1 and with
+disjoint supports. -/
+theorem transversal_iff {ι : Type} [Finite ι] (W : ι → Mt m) :
+    Transversal W ↔ ∃ (p q : GLM (Fin m)) (S : ι → Finset (Fin m)),
+      (∀ k l, k ≠ l → Disjoint (S k) (S l)) ∧ ∀ k, W k = X p q (S k) := by
+  classical
+  have := Fintype.ofFinite ι
+  constructor
+  · rintro ⟨hc, hr⟩
+    choose p q S hW using fun k => exists_X (W k)
+    have hv := linearIndependent_sigma hc p q S hW
+    have hv' : LinearIndependent F2 fun x : Σ k, S k => (q x.1 : Mt m).row x.2 := by
+      simp only [rowSpace_eq] at hr
+      exact linearIndependent_sigma hr (fun k => trU (q k)) (fun k => trU (p k)) S
+        fun k => by rw [hW k, X_transpose]
+    obtain ⟨ε⟩ := Function.Embedding.nonempty_of_card_le (α := Σ k, S k) (β := Fin m)
+      (by simpa only [Module.finrank_fin_fun, Fintype.card_fin] using hv.fintype_card_le_finrank)
+    obtain ⟨P, hP⟩ := exists_glm_col _ hv ε ε.injective
+    obtain ⟨Q, hQ⟩ := exists_glm_row _ hv' ε ε.injective
+    refine ⟨P, Q, fun k => univ.image fun i : S k => ε ⟨k, i⟩, fun k l hkl =>
+      Finset.disjoint_left.2 fun _ hx hx' => ?_, fun k => ?_⟩
+    · obtain ⟨_, -, rfl⟩ := Finset.mem_image.1 hx
+      obtain ⟨_, -, hj⟩ := Finset.mem_image.1 hx'
+      exact hkl (congrArg Sigma.fst (ε.injective hj)).symm
+    · ext a b
+      rw [hW k, X_apply, X_apply, Finset.sum_image fun _ _ _ _ h => by simpa using ε.injective h,
+        ← Finset.sum_coe_sort (S k)]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      have h1 := congrFun (hP ⟨k, i⟩) a
+      have h2 := congrFun (hQ ⟨k, i⟩) b
+      simp only [Matrix.col, Matrix.row, Matrix.transpose_apply] at h1 h2
+      rw [h1, h2]
+  · rintro ⟨p, q, S, hd, hW⟩
+    have e : W = fun k => X p q (S k) := funext hW
+    subst e
+    exact ⟨iSupIndep_colSpace p q S hd, by
+      simp only [rowSpace_eq, X_transpose]
+      exact iSupIndep_colSpace _ _ S hd⟩
+
+end Cslib.Circuits.Arithmetic.Separation.Flag
+
+end
+
+/-! ## Rank-one matrices and exchange -/
 
 public section
 
@@ -262,3 +546,5 @@ theorem row_ne_zero (q : GLM (Fin m)) (i : Fin m) : (q : Mt m).row i ≠ 0 :=
   (Matrix.linearIndependent_row_iff_isUnit.2 q.isUnit).ne_zero i
 
 end Cslib.Circuits.Arithmetic.Separation.Flag
+
+end

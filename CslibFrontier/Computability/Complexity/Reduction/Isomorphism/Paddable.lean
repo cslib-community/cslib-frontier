@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.SchroederBernstein
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Paddable languages
@@ -135,16 +133,10 @@ theorem polyTimeInvertibleLengthIncreasingOneOneReducible (hA : Paddable encA A)
   obtain ⟨c, d, hcd⟩ := hunpad.polyBounded_length.exists_le
   let k : β → ℕ := fun b => c * ((encB b).length + 1) ^ d
   let w : β → List Bool := fun b => delimit (encB b) ++ List.replicate (k b) true
-  have hk : ComputableInPolyTime k encB encUnary := by
-    dsimp only [k]
-    fun_prop
-  have hw : ComputableInPolyTime w encB encBits :=
-    ComputableInPolyTime.bitsAppend
-      (ComputableInPolyTime.delimit.comp (ComputableInPolyTime.id'.of_enc_eq fun _ => rfl))
-      (hk.of_enc_eq fun _ => rfl)
+  have hw : ComputableInPolyTime w encB encBits := by polytime [w, k]
   refine ⟨fun b => pad (r b) (w b),
-    ⟨fun a => D.decode (undelimit (unpad a)), hpad.comp (hr.prod hw),
-      D.computableInPolyTime.comp (ComputableInPolyTime.undelimit.comp hunpad),
+    ⟨fun a => D.decode (undelimit (unpad a)), by polytime,
+      D.computableInPolyTime.comp (by polytime),
       fun b => by simp only [hdec, w, undelimit_delimit_append, D.decode_enc], fun b => ?_⟩,
     fun b => (hrBA b).trans (hmem (r b) (w b)).symm⟩
   dsimp only
@@ -174,9 +166,7 @@ theorem PolyTimeIsomorphic.paddable (h : PolyTimeIsomorphic encA encB A B)
     (hB : Paddable encB B) : Paddable encA A := by
   obtain ⟨e, ⟨he, hsymm⟩, hAB⟩ := h
   obtain ⟨pad, unpad, hpad, hunpad, hdec, hmem⟩ := hB
-  refine ⟨fun a y => e.symm (pad (e a) y), fun a => unpad (e a), ?_, hunpad.comp he, ?_, ?_⟩
-  · exact hsymm.comp (hpad.comp ((he.comp (ComputableInPolyTime.fst encA encBits)).prod
-      (ComputableInPolyTime.snd encA encBits)))
+  refine ⟨fun a y => e.symm (pad (e a) y), fun a => unpad (e a), by polytime, by polytime, ?_, ?_⟩
   · exact fun a y => by simp only [Equiv.apply_symm_apply, hdec]
   · exact fun a y => by rw [hAB, Equiv.apply_symm_apply, hmem, hAB]
 
@@ -222,12 +212,9 @@ and re-encode it. -/
 theorem Paddable.preimage_decode (hA : Paddable encA A) (D : Decoder encA) :
     Paddable encBits (D.decode ⁻¹' A) := by
   obtain ⟨pad, unpad, hpad, hunpad, hdec, hmem⟩ := hA
-  have henc : ComputableInPolyTime (fun a => encA a) encA encBits :=
-    ComputableInPolyTime.id'.of_enc_eq fun _ => rfl
-  refine ⟨fun w y => encA (pad (D.decode w) y), fun w => unpad (D.decode w), ?_,
-    hunpad.comp D.computableInPolyTime, ?_, ?_⟩
-  · exact henc.comp (hpad.comp ((D.computableInPolyTime.comp
-      (ComputableInPolyTime.fst encBits encBits)).prod (ComputableInPolyTime.snd encBits encBits)))
+  have _ := D.computableInPolyTime
+  refine ⟨fun w y => encA (pad (D.decode w) y), fun w => unpad (D.decode w), by polytime,
+    by polytime, ?_, ?_⟩
   · exact fun w y => by simp only [D.decode_enc, hdec]
   · exact fun w y => by simp only [Set.mem_preimage, D.decode_enc, hmem]
 

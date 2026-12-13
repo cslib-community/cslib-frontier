@@ -184,6 +184,7 @@ section Realize
 
 variable {n : ℕ} [Fact (2 ≤ n)]
 
+/-- Every canonical ordered universe (`2 ≤ n`) has nonzero size. -/
 instance instNeZeroOfFactTwoLe : NeZero n :=
   ⟨Nat.ne_of_gt (Nat.zero_lt_of_lt (Fact.out : 2 ≤ n))⟩
 
@@ -191,9 +192,15 @@ instance instNeZeroOfFactTwoLe : NeZero n :=
 abbrev maxFin (n : ℕ) [Fact (2 ≤ n)] : Fin n :=
   ⟨n - 1, NumericFunction.index_lt Fact.out .max⟩
 
+/-- Every element of `Fin n` is at most `maxFin n`. -/
+theorem le_maxFin (y : Fin n) : y ≤ maxFin n :=
+  Nat.le_sub_one_of_lt y.isLt
+
 theorem zero_ne_maxFin : (0 : Fin n) ≠ maxFin n := by
   have := (Fact.out : 2 ≤ n)
-  exact Fin.ne_of_val_ne (by dsimp [maxFin]; omega)
+  exact Fin.ne_of_val_ne (by
+    dsimp [maxFin]
+    omega)
 
 @[simp, fo_realize]
 theorem realize_varEq (a b : α) (v : α → Fin n) :
@@ -249,24 +256,21 @@ the canonical ordered image `I.toDomainInterpretation.map _ M`. -/
 noncomputable def tupleEquiv (I : FullTupleInterpretation L L' k) (hk : 0 < k)
     {hI : I.toDomainInterpretation.Admissible} (M : Ordered.Structure L) :
     letI := I.tupleStructure M
-    (Fin k → Fin M.size) ≃[L'] I.toDomainInterpretation.map hI M := by
+    (Fin k → Fin M.size) ≃[L'] I.toDomainInterpretation.map hI M :=
   letI := I.tupleStructure M
-  have hI_eq : hI = I.admissible_toDomainInterpretation hk := Subsingleton.elim _ _
-  subst hI_eq
-  let hc : (I.toDomainInterpretation.map (I.admissible_toDomainInterpretation hk) M).size =
-      M.size ^ k :=
+  let hc : (I.toDomainInterpretation.map hI M).size = M.size ^ k :=
     I.card_toDomainInterpretation M
-  let e : (Fin k → Fin M.size) ≃
-      Fin (I.toDomainInterpretation.map (I.admissible_toDomainInterpretation hk) M).size :=
+  let e : (Fin k → Fin M.size) ≃ Fin (I.toDomainInterpretation.map hI M).size :=
     lexEquiv.trans (finCongr hc.symm)
-  refine { e with map_fun' := fun f _ => isEmptyElim f, map_rel' := ?_ }
-  intro r R u
-  rw [I.relMap_map_toDomainInterpretation hk R (e.toFun ∘ u)]
-  change (I.rel R).Realize (fun p => lexEquiv.symm ((Fin.cast hc ∘ (e.toFun ∘ u)) p.1) p.2) ↔
-    (I.rel R).Realize (fun p => u p.1 p.2)
-  refine iff_of_eq (congrArg (I.rel R).Realize (funext fun ⟨a, j⟩ => ?_))
-  change lexEquiv.symm (lexEquiv (u a)) j = u a j
-  exact congrFun (lexEquiv.symm_apply_apply (u a)) j
+  { e with
+    map_fun' := fun f _ => isEmptyElim f
+    map_rel' := fun {r} R u => by
+      rw [I.relMap_map_toDomainInterpretation hk R (e.toFun ∘ u)]
+      change (I.rel R).Realize (fun p => lexEquiv.symm ((Fin.cast hc ∘ (e.toFun ∘ u)) p.1) p.2) ↔
+        (I.rel R).Realize (fun p => u p.1 p.2)
+      refine iff_of_eq (congrArg (I.rel R).Realize (funext fun ⟨a, j⟩ => ?_))
+      change lexEquiv.symm (lexEquiv (u a)) j = u a j
+      exact congrFun (lexEquiv.symm_apply_apply (u a)) j }
 
 /-- On `tupleStructure`, `ofQFProjection q` realizes each relation symbol `R` via `(q R).toFormula`.
 -/
@@ -291,6 +295,20 @@ theorem mem_of_isoClosed {S : Set (CategoryTheory.Bundled L'.Structure)} (hS : I
   have hfin : Finite (CategoryTheory.Bundled.of (c := L'.Structure) (Fin k → Fin M.size)) :=
     inferInstanceAs (Finite (Fin k → Fin M.size))
   exact @hS _ _ hfin (I.tupleEquiv hk M)
+
+/-- Membership of `I.toDomainInterpretation.map hI M` in an ordered query `Q` characterized by an
+isomorphism-closed class `S` is equivalent to membership of `(Fin k → Fin M.size)` equipped with
+`I.tupleStructure M`. -/
+theorem mem_query_iff_tupleStructure {S : Set (CategoryTheory.Bundled L'.Structure)}
+    (hS : IsoClosed S) {Q : Query L'}
+    (hQ : ∀ N : Ordered.Structure L',
+      N ∈ Q ↔ CategoryTheory.Bundled.of (c := L'.Structure) N ∈ S)
+    (I : FullTupleInterpretation L L' k) (hk : 0 < k)
+    {hI : I.toDomainInterpretation.Admissible} (M : Ordered.Structure L) :
+    I.toDomainInterpretation.map hI M ∈ Q ↔
+      (letI := I.tupleStructure M;
+        CategoryTheory.Bundled.of (c := L'.Structure) (Fin k → Fin M.size) ∈ S) :=
+  (hQ _).trans (I.mem_of_isoClosed hS hk M).symm
 
 end FullTupleInterpretation
 

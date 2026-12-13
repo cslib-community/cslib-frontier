@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Evaluating the GGM tree
@@ -139,11 +141,7 @@ theorem computableInPolyTime_selectChild {α : Type} {input : α ↪ List Bool}
     (hbit : ComputableInPolyTime bit input encBool) :
     ComputableInPolyTime (fun a => selectChild (width a) (expansion a) (bit a))
       input encBits := by
-  unfold selectChild
-  exact hbit.ite
-    (ComputableInPolyTime.bitsTakeWithInput
-      (ComputableInPolyTime.bitsDropWithInput hexpansion hwidth) hwidth)
-    (ComputableInPolyTime.bitsTakeWithInput hexpansion hwidth)
+  polytime [selectChild]
 
 /-- Computing one child invokes the certified generator and slices its output. -/
 @[fun_prop]
@@ -160,14 +158,11 @@ theorem computableInPolyTime_eval {generator : List Bool → List Bool}
     (hgenerator : ComputableInPolyTime generator encBits encBits) :
     ComputableInPolyTime (fun pair : List Bool × List Bool => eval generator pair.1 pair.2)
       (encProd encBits encBits) encBits := by
-  unfold eval
   exact ComputableInPolyTime.foldl' (encA := encBool) (encL := encBits) (encB := encBits)
-    (ComputableInPolyTime.snd encBits encBits)
-    (ComputableInPolyTime.fst encBits encBits)
-    (computableInPolyTime_child hgenerator)
+    (by polytime) (by polytime) (computableInPolyTime_child hgenerator)
     (B := fun pair : List Bool × List Bool => (encProd encBits encBits pair).length)
     PolyBounded.self fun pair i _ => by
-      simp only [encBits_apply, length_encProd]
-      exact (length_eval_le generator pair.1 (pair.2.take i)).trans (by omega)
+      have := length_eval_le generator pair.1 (pair.2.take i)
+      enc_len [eval] at this ⊢
 
 end Cslib.Crypto.GGM

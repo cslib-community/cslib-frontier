@@ -10,10 +10,8 @@ module
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SentinelRelative
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.GateClosure
-import Mathlib.Algebra.Order.Group.MinMax
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Relative comparison through saturation and exact sentinel coupling
@@ -173,19 +171,15 @@ theorem iterate_root_bound {A : ℝ} (hA : 0 ≤ A)
         hfirst hsecond hloss hcount (by intros; norm_num)
         (by intros; simp [uncompressedRow, clippedError])
         (by simp [prefixErrorBudget]) y hy
-      have hzero (D : Finset ι) : sentinelFirst D 0 (0 : ι → Fin 2 → ℝ) = 0 :=
-        funext fun _ => funext fun _ => by simp [sentinelFirst]
       dsimp only at ha hb
-      rw [hzero] at hb
+      rw [sentinelFirst_zero_zero] at hb
       have hs := (iterate_sentinelState_stability_of_clippedError_le
         (ρ := ρ) (L := L) (z := z) (loss := loss) m
         (by dsimp only [L]; linarith) hK (fun i hi => hK.trans_le (hKn i hi))
         hfirst hε hεlt herr).2 m (le_refl m)
       have hq : |firstRank s K modified.defaultValue modified.row -
           firstRank s K modifiedReference.defaultValue modifiedReference.row| ≤ c * E :=
-        (abs_max_sub_max_le_max _ _ _ _).trans (max_le hs.1
-          (abs_kthLargest_sub_kthLargest_le hK (mul_nonneg hc0 hE0)
-            (fun y hy => hs.2 y hy 0)))
+        abs_firstRank_sub_firstRank_le hs.1 (fun y hy => hs.2 y hy 0)
       unfold stateRootError
       rw [ha, hb]
       calc

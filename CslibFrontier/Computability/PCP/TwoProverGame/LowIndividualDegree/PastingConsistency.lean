@@ -159,7 +159,7 @@ noncomputable def transcriptLineStrategy (k : ℕ) (φ : AlgState A)
   (sliceLineStrategy φ M B hComm).sequential k hM
 
 variable [TopologicalSpace A] [ContinuousFunctionalCalculus ℝ A IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ A] [StarModule ℂ A] [SelfAdjointDecompose A]
+  [StarModule ℂ A] [SelfAdjointDecompose A]
 
 /-- The probability of mismatch at the intersection of the isolated slice and line.
 The failure outcome on Alice's side does not count as a mismatch. -/

@@ -54,7 +54,7 @@ public section
 
 namespace Cslib.PartyTensor
 
-variable {K : Type} [CommSemiring K] {I J : Type} [Fintype I] [DecidableEq I] [Fintype J]
+variable {K : Type*} [CommSemiring K] {I J : Type} [Fintype I] [DecidableEq I] [Fintype J]
   [DecidableEq J]
 
 /-- Tensors whose index sets correspond to one another, leg by leg, with equal entries are
