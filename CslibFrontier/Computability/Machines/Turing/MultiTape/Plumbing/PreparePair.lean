@@ -9,9 +9,13 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
 import Cslib.Foundations.Data.Fin.Tuple
 import Mathlib.Data.Fin.Tuple.Embedding
+import Mathlib.Basic.Finite.Sum
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 
 /-!

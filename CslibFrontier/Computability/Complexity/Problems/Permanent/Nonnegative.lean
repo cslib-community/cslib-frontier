@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Permanent.Search
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Counting
 import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
-import CslibFrontier.Foundations.Data.Matrix.Permanent.ZeroOne
+import CslibFrontier.Foundations.Data.Matrix.Permanent
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import Mathlib.Data.Set.Finite.List
@@ -100,7 +100,8 @@ theorem intPermanent_ne_zero_iff_zeroOnePermanent_supportTable {A : List (List â
     cases h : A[i][j.val]? with
     | none => exact le_rfl
     | some x => exact hA _ (List.getElem_mem _) x (List.mem_of_getElem? h)
-  rw [ZeroOnePermanent, boolTableMatrix_supportTable, Matrix.permanent_submatrix_equiv,
+  rw [ZeroOnePermanent, boolTableMatrix_supportTable,
+    Cslib.ForMathlib.Matrix.permanent_submatrix_equiv,
     IntPermanent, Matrix.permanent_ne_zero_iff_of_nonneg hM,
     Matrix.permanent_ne_zero_iff_of_nonneg fun _ _ => Nat.zero_le _]
   simp only [Matrix.map_apply]

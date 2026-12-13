@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Uniform constraint subsampling and the `2 δ m` optimality loss for `Max-CSP`
@@ -156,22 +157,14 @@ theorem card_pow_two_mul_exp_le_eta {D : Type*} [Fintype D] [Nonempty D]
     (hs : (n : ℝ) * Real.log (Fintype.card D) + Real.log (2 / η) ≤ 2 * (s : ℝ) * δ ^ 2) :
     (Fintype.card D : ℝ) ^ n * 2 * Real.exp (-2 * (s : ℝ) * δ ^ 2) ≤ η := by
   have hc : (0 : ℝ) < Fintype.card D := Nat.cast_pos.mpr Fintype.card_pos
-  rw [show (Fintype.card D : ℝ) ^ n * 2 * Real.exp (-2 * (s : ℝ) * δ ^ 2) =
-      η * ((Fintype.card D : ℝ) ^ n * (2 / η) * Real.exp (-2 * (s : ℝ) * δ ^ 2)) by field_simp,
-    ← Real.rpow_natCast, Real.rpow_def_of_pos hc, mul_comm (Real.log _),
-    ← Real.exp_log (div_pos zero_lt_two hη), ← Real.exp_add, ← Real.exp_add]
-  exact mul_le_of_le_one_right hη.le (Real.exp_le_one_iff.mpr (by linarith))
+  real_log [hs]
 
 /-- Boolean specialization: when `0 < η` and `(n + 1) * log 2 + log (1 / η) ≤ 2 * s * δ ^ 2`,
 `2 ^ (n + 1) * exp (-2 * s * δ ^ 2) ≤ η`. -/
 theorem two_pow_succ_mul_exp_le_eta {n s : ℕ} {δ η : ℝ} (hη : 0 < η)
     (hs : (n + 1 : ℝ) * Real.log 2 + Real.log (1 / η) ≤ 2 * (s : ℝ) * δ ^ 2) :
     2 ^ (n + 1) * Real.exp (-2 * (s : ℝ) * δ ^ 2) ≤ η := by
-  simpa only [Fintype.card_bool, Nat.cast_ofNat, pow_succ, mul_assoc] using
-    card_pow_two_mul_exp_le_eta (D := Bool) hη (by
-      rw [Fintype.card_bool, Nat.cast_ofNat, show (2 : ℝ) / η = 2 * (1 / η) by ring,
-        Real.log_mul two_ne_zero (one_div_pos.mpr hη).ne']
-      linarith)
+  real_log [hs]
 
 end MaxCSP
 
@@ -612,12 +605,7 @@ theorem exists_boolean_sample_approx (sem : Rel → List Bool → Bool)
       δ * (F.constraints.length : ℝ) ≤
         |(F.constraints.length : ℝ) / (s : ℝ) * ((F.sample ω).score sem x : ℝ) -
           (F.score sem x : ℝ)|}
-  have htwo_pow : (2 : ℝ) ^ (F.numVars + 1) = Real.exp ((F.numVars + 1 : ℝ) * Real.log 2) := by
-    have hcast : ((F.numVars + 1 : ℕ) : ℝ) = (F.numVars + 1 : ℝ) := by push_cast; rfl
-    rw [← hcast, Real.exp_natCast_mul, Real.exp_log (by norm_num : (0 : ℝ) < 2)]
-  have hlt_one : 2 ^ (F.numVars + 1) * Real.exp (-2 * (s : ℝ) * δ ^ 2) < 1 := by
-    rw [htwo_pow, ← Real.exp_add, Real.exp_lt_one_iff]
-    linarith
+  have hlt_one : 2 ^ (F.numVars + 1) * Real.exp (-2 * (s : ℝ) * δ ^ 2) < 1 := by real_log [hs]
   have hbad_le := F.boolean_exists_sample_score_abs_sub_ge_le sem hm s hδ
   have hsum := toOuterMeasure_toReal_add_compl (F.samplePMF hm s) bad
   have hpos : 0 < ((F.samplePMF hm s).toOuterMeasure badᶜ).toReal := by linarith

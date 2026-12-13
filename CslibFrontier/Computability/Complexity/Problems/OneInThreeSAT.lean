@@ -56,8 +56,9 @@ namespace OneSAT
 def verifier (x : CNF ℕ × List Bool) : Bool := x.1.evalOne (SAT.assignment x.1 x.2)
 
 /-- The standard SAT certificates also represent every exact-one satisfying assignment. -/
-theorem isVerifier : IsVerifier encCNF Polynomial.X verifier OneSAT := by
-  refine IsVerifier.of_padding (fun φ w _ h => ⟨_, h⟩) fun φ ⟨τ, hτ⟩ => ?_
+theorem isVerifier : ∀ a, a ∈ OneSAT ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encCNF a).length ∧ verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun φ w _ h => ⟨_, h⟩) fun φ ⟨τ, hτ⟩ => ?_
   exact ⟨φ.vars.map τ, by simpa using SAT.length_vars_le φ, fun k =>
     (CNF.evalOne_congr fun _ hv => SAT.assignment_vars_map_append φ τ _ hv).trans hτ⟩
 
@@ -89,7 +90,7 @@ theorem computableInPolyTime_verifier :
 
 /-- Exact-one satisfiability belongs to NP. -/
 theorem mem_NP : OneSAT ∈ NP encCNF :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 /-- Check that all literal polarities are positive. -/
 def positiveCheck (φ : CNF ℕ) : Bool := φ.all fun c => c.all Prod.snd
@@ -98,6 +99,13 @@ def positiveCheck (φ : CNF ℕ) : Bool := φ.all fun c => c.all Prod.snd
 theorem positiveCheck_iff (φ : CNF ℕ) :
     positiveCheck φ = true ↔ ∀ c ∈ φ, ∀ l ∈ c, l.2 = true := by
   simp [positiveCheck]
+
+/-- Under positive literals, the true literal occurrences of a clause are its true variables. -/
+theorem countP_eval_eq {σ : ℕ → Bool} {c : Clause ℕ} (hpos : ∀ l ∈ c, l.2 = true) :
+    c.countP (Literal.eval σ) = (c.map Prod.fst).countP σ := by
+  rw [List.countP_map]
+  refine List.countP_congr fun l hl => ?_
+  simp [Literal.eval, hpos l hl]
 
 /-- Check for three distinct variable positions without any restriction on the input length. -/
 def exactClauseCheck (c : Clause ℕ) : Bool :=

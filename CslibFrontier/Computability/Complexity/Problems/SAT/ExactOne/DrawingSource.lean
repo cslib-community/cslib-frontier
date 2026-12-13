@@ -77,7 +77,7 @@ theorem exteriorRoute_wireLength {G : Graph} {d : Graph.OrthogonalDrawing}
     (hd : Graph.IsPlanarOrthogonalDrawing G d) {i : ℕ} (hi : i < G.edges.length)
     {k radius : ℕ} (hr : radius < k) :
     wireLength (exteriorRoute k radius G d i) + radius =
-      k * wireLength (d.2.getD i []) := by
+      k * wireLength (d.routes.getD i []) := by
   rw [← wireLength_sourceRoute G d i]
   exact wireLength_cutStart (sourceRoute_regular hd hi).1 (sourceRoute_length_ge_two hd hi) hr
 
@@ -85,7 +85,7 @@ theorem exteriorRoute_wireLength {G : Graph} {d : Graph.OrthogonalDrawing}
 theorem exteriorRoute_segmentCount (k radius : ℕ) (G : Graph) (d : Graph.OrthogonalDrawing)
     (i : ℕ) :
     (exteriorRoute k radius G d i).consecutivePairs.length =
-      (d.2.getD i []).consecutivePairs.length := by
+      (d.routes.getD i []).consecutivePairs.length := by
   rw [exteriorRoute, consecutivePairs_length_cutStart, consecutivePairs_length_sourceRoute]
 
 /-- The exterior route meets its own closed clause box only at the designated port. -/

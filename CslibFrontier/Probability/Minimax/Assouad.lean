@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Flip
 public import CslibFrontier.Probability.Minimax.LeCam
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
 
@@ -245,20 +246,14 @@ theorem assouad_randomized_exists_ge [Fintype T] (P : (ι → Bool) → PMF X)
   refine assouad_exists_ge P
     (coordLoss := fun i (q : PMF T) v => ∑ t : T, (q t).toReal * coordLoss i t v)
     (loss := fun (q : PMF T) v => ∑ t : T, (q t).toReal * loss t v)
-    (fun i q v => Finset.sum_nonneg fun t _ => mul_nonneg ENNReal.toReal_nonneg (hcoord_nn i t v))
+    (fun i q v => sum_toReal_mul_nonneg q fun t _ => hcoord_nn i t v)
     (fun q v => ?_) (fun i q v => ?_) est
   · rw [Finset.sum_comm]
     refine Finset.sum_le_sum fun t _ => ?_
     rw [← Finset.mul_sum]
     exact mul_le_mul_of_nonneg_left (hsum_le t v) ENNReal.toReal_nonneg
-  · rw [← Finset.sum_add_distrib]
-    calc sep = ∑ t : T, (q t).toReal * sep := by
-          rw [← Finset.sum_mul, sum_toReal, one_mul]
-      _ ≤ ∑ t : T, ((q t).toReal * coordLoss i t v +
-            (q t).toReal * coordLoss i t (Function.update v i (!v i))) := by
-          refine Finset.sum_le_sum fun t _ => ?_
-          rw [← mul_add]
-          exact mul_le_mul_of_nonneg_left (hsep i t v) ENNReal.toReal_nonneg
+  · simpa only [mul_add, Finset.sum_add_distrib] using
+      le_sum_toReal_mul_of_support q fun t _ => hsep i t v
 
 /-- **Uniform edge-distance Assouad bound**: if `dist (P v) (P (update v i (!v i))) ≤ τ` along every
 hypercube edge (`0 ≤ sep`), then some `v` incurs expected loss `≥ |ι| · (sep / 2) · (1 - τ)`. -/

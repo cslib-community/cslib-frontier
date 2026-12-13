@@ -12,6 +12,8 @@ import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.PMF.RealExpect
 public import CslibFrontier.Probability.Conditioning
 import CslibFrontier.Probability.StatisticalDistance
 import Mathlib.Algebra.Order.Chebyshev
@@ -72,18 +74,14 @@ variable {α : Type*} [Fintype α]
 theorem sum_mul_log_div_le_log_of_le {p q : PMF α} {c : ℝ} (hc : 0 < c)
     (h : ∀ a, (p a).toReal ≤ (q a).toReal / c) :
     ∑ a, (p a).toReal * Real.log ((p a).toReal / (q a).toReal) ≤ Real.log (1 / c) := by
-  calc ∑ a, (p a).toReal * Real.log ((p a).toReal / (q a).toReal)
-      ≤ ∑ a, (p a).toReal * Real.log (1 / c) := by
-        refine sum_le_sum fun a _ => ?_
-        have hp := ENNReal.toReal_nonneg (a := p a)
-        rcases hp.eq_or_lt with hp0 | hp0
-        · simp [← hp0]
-        have ha := (le_div_iff₀ hc).1 (h a)
-        have hq : 0 < (q a).toReal := by nlinarith
-        refine mul_le_mul_of_nonneg_left (Real.log_le_log (div_pos hp0 hq) ?_) hp
-        rw [div_le_div_iff₀ hq hc, one_mul]
-        linarith
-    _ = Real.log (1 / c) := by rw [← sum_mul, sum_toReal, one_mul]
+  refine sum_toReal_mul_le_of_support p fun a ha => ?_
+  have hp0 : 0 < (p a).toReal :=
+    ENNReal.toReal_pos ((p.mem_support_iff a).mp ha) (PMF.apply_ne_top _ _)
+  have ha' := (le_div_iff₀ hc).1 (h a)
+  have hq : 0 < (q a).toReal := by nlinarith
+  refine Real.log_le_log (div_pos hp0 hq) ?_
+  rw [div_le_div_iff₀ hq hc, one_mul]
+  linarith
 
 section Product
 
@@ -149,17 +147,9 @@ noncomputable def sideJoint (μ : PMF T) (J : T → PMF ((∀ i, β i) × V)) :
 
 omit [Fintype ι] [∀ i, Fintype (β i)] [Fintype T] [Fintype V] in
 theorem sideJoint_apply (μ : PMF T) (J : T → PMF ((∀ i, β i) × V)) (t : T) (v : V)
-    (u : ∀ i, β i) : (sideJoint μ J) ((t, v), u) = μ t * (J t) (u, v) := by
-  classical
-  rw [sideJoint, PMF.bind_apply, tsum_eq_single t]
-  · rw [PMF.map_apply, tsum_eq_single (u, v)]
-    · simp
-    · exact fun x hx => ite_eq_right fun h =>
-        hx (Prod.ext (congrArg Prod.snd h).symm (congrArg (·.2) (congrArg Prod.fst h)).symm)
-  · intro t' ht'
-    rw [PMF.map_apply]
-    refine mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun x => ite_eq_right fun h => ?_)
-    exact absurd (congrArg (·.1) (congrArg Prod.fst h)) (Ne.symm ht')
+    (u : ∀ i, β i) : (sideJoint μ J) ((t, v), u) = μ t * (J t) (u, v) :=
+  bind_map_apply_eq_of_unique μ rfl fun _ _ _ _ h =>
+    ⟨congrArg (·.1.1) h, Prod.ext (congrArg Prod.snd h) (congrArg (·.1.2) h)⟩
 
 /-- The pairs `(u, v)` that complete `(t, v)` to an outcome in `W`. -/
 def sliceEvent (W : Set ((T × V) × (∀ i, β i))) (t : T) (v : V) : Set ((∀ i, β i) × V) :=

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.TreeEval.Ary.CookMertz
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Foundations.Data.BitString.Prefix
-public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension.UnitSum
+public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension
 
 /-!
 # Packed gate extensions for Cook–Mertz

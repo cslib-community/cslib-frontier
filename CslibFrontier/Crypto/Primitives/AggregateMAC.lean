@@ -27,7 +27,10 @@ and an aggregate tag for a batch `Fin n → Entry K M` is the sum of individual 
 additive commutative group `T`. Here the underlying MAC is idealized as a uniform random function
 `Entry K M → T`, and an adversary `A : ((q : queries) → T) → Forgery K M T` submits a forgery
 as a deterministic function of the oracle transcript on a static (non-adaptive) query set
-`queries : Finset (Entry K M)`.
+`queries : Finset (Entry K M)` (full adaptive/computational aggregate-MAC EUF-CMA reductions and
+concrete query-bounded reductions are tracked in #5293, #640, and #4088; see
+`CslibFrontier.Crypto.Computational.AggregateMAC.Security` for a restricted signing-only PRF
+step).
 
 ## Main definitions
 
@@ -67,10 +70,12 @@ Supporting algebraic and interface lemmas:
 
 This module models algebraic correctness, single-point coprime resampling, unconditional ideal
 random-function forgery probabilities for static query sets (joint and transcript-conditioned),
-and characteristic-two cancellation attacks. Interactive adaptive `ProbOracleComp` oracle queries,
-computational EUF-CMA reductions from pseudorandom functions or base MACs, multi-user key
-generation and corruption, and existential-freshness `≤ (Fintype.card T)⁻¹` bounds are out of
-scope. No `references.bib` entry is added here and no section or theorem locators are cited.
+and characteristic-two cancellation attacks. Restricted signing-only adaptive `ProbOracleComp`
+PRF reductions live in `CslibFrontier.Crypto.Computational.AggregateMAC.Security`; full
+computational EUF-CMA reductions from arbitrary base MACs with adaptive key corruption and
+polynomially varying senders, concrete query-bounded reductions, and existential-freshness
+`≤ (Fintype.card T)⁻¹` bounds remain open (#5293, #640, #4088). No `references.bib` entry is
+added here and no section or theorem locators are cited.
 
 ## References
 

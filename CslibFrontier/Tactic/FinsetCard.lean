@@ -26,14 +26,17 @@ bounds (`Finset.map`, `Finset.image`), and pigeonhole witness goals (`∃ x ∈ 
 `finset_card` decides this quantifier-free Boolean Algebra with Presburger Arithmetic (BAPA)
 fragment over each carrier type `α` present in the goal and hypotheses:
 
-1. Optional bracket arguments `finset_card [d₁, h₁, …]` unfold named definitions `d₁` in the goal
-   and relevant hypotheses, rewrite with quantified `=`/`↔` lemmas, and add proof hints `h₁`.
+1. Optional bracket arguments `finset_card [d₁, s₁, h₁, …]` unfold named definitions `d₁` in the
+   goal and relevant hypotheses, rewrite with quantified `=`/`↔` lemmas, scope the Venn atoms of a
+   carrier to explicit `Finset` expressions `s₁` (avoiding the 5-atom cap and large-context blowup
+   by treating compound or `let`-bound `s₁` as single atoms), and add proof hints `h₁`.
 2. Existential nonemptiness and pigeonhole targets (`S.Nonempty`, `∃ x ∈ S, x ∉ T`,
    `∃ x, x ∈ S`, and `∃ x, x ∉ T` under `[Fintype α]`) reduce to strict positivity of the
    corresponding `Finset.card`.
-3. Pre-pass size bridges record `(S.map emb).card = S.card`, `(S.image f).card ≤ S.card`, and
-   `Fintype.card (Fin n) = n`, connecting multiple carrier types when an embedding maps between
-   them.
+3. Pre-pass size bridges record `(S.map emb).card = S.card`, `(S.image f).card = S.card` when
+   `Function.Injective f` is in context (else `(S.image f).card ≤ S.card`), and
+   `Fintype.card (Fin n) = n`, connecting multiple carrier types when an embedding or function maps
+   between them.
 4. For each carrier type `α`, atomic finsets are collected up to a hard cap (`maxAtoms = 5`, at
    most `32` Venn cells; points involved only in `∈`/`∉` without `≠` or `{·}`/`insert`/`erase`
    contribute zero-atom nonemptiness bounds instead of Venn atoms). Every compound Boolean
@@ -575,10 +578,17 @@ private def mkFinsetListExpr (α : Expr) (u : Level) (atoms : List Expr) : Expr 
 
 /-- Parse a `Finset α` expression into `(se : SetExpr, eqProof? : Option Expr)` where `eqProof?`
 proves `rawS = se.denote U atoms` (`none` means definitionally equal). When `allowNewAtoms` is
-`false`, refuses to allocate new atoms. -/
+`false`, refuses to allocate new atoms. When `matchAtomsFirst` is `true`, matches explicit scoped
+atoms before peeking `let` bindings or splitting Boolean operations. -/
 private partial def parseSetExpr (α : Expr) (u : Level) (decEq : Expr) (fintype? : Option Expr)
-    (allowNewAtoms : Bool) (atomsRef : IO.Ref (Array Expr)) (s : Expr) :
+    (allowNewAtoms : Bool) (atomsRef : IO.Ref (Array Expr)) (s : Expr)
+    (matchAtomsFirst : Bool := false) :
     MetaM (Option (FinsetCard.SetExpr × Option Expr)) := do
+  if matchAtomsFirst then
+    let atoms ← atomsRef.get
+    for i in [:atoms.size] do
+      if atoms[i]! == s || (← withReducible (isDefEq atoms[i]! s)) then
+        return some (.atom i, none)
   let sPeel ← peekFinsetLet s
   let sClean := sPeel.cleanupAnnotations
   let fn := sClean.getAppFn
@@ -595,8 +605,10 @@ private partial def parseSetExpr (α : Expr) (u : Level) (decEq : Expr) (fintype
   let parseBinOp (ctor : FinsetCard.SetExpr → FinsetCard.SetExpr → FinsetCard.SetExpr)
       (instName thmName : Name) : MetaM (Option (FinsetCard.SetExpr × Option Expr)) := do
     let rawInst := args[1]!; let s₁ := args[2]!; let s₂ := args[3]!
-    let some (e₁, p₁?) ← parseSetExpr α u decEq fintype? allowNewAtoms atomsRef s₁ | return none
-    let some (e₂, p₂?) ← parseSetExpr α u decEq fintype? allowNewAtoms atomsRef s₂ | return none
+    let some (e₁, p₁?) ← parseSetExpr α u decEq fintype? allowNewAtoms atomsRef s₁ matchAtomsFirst
+      | return none
+    let some (e₂, p₂?) ← parseSetExpr α u decEq fintype? allowNewAtoms atomsRef s₂ matchAtomsFirst
+      | return none
     if p₁?.isNone && p₂?.isNone &&
         (← isDefEq rawInst (mkApp2 (mkConst instName [u]) α decEq)) then
       return some (ctor e₁ e₂, none)
@@ -615,7 +627,8 @@ private partial def parseSetExpr (α : Expr) (u : Level) (decEq : Expr) (fintype
   if fn.isConstOf ``Compl.compl && args.size == 3 then
     if let some ft := fintype? then
       let s₁ := args[2]!
-      let some (e₁, p₁?) ← parseSetExpr α u decEq fintype? allowNewAtoms atomsRef s₁ | return none
+      let some (e₁, p₁?) ← parseSetExpr α u decEq fintype? allowNewAtoms atomsRef s₁ matchAtomsFirst
+        | return none
       let baArgs := args[1]!.appArg!.getAppArgs
       if baArgs.size == 3 then
         let p₁ ← match p₁? with | some p => pure p | none => mkEqRefl s₁
@@ -625,8 +638,11 @@ private partial def parseSetExpr (α : Expr) (u : Level) (decEq : Expr) (fintype
   if fn.isConstOf ``Insert.insert && args.size == 5 then
     let rawInsInst := args[2]!; let x := args[3]!; let s₁ := args[4]!
     let sing := mkSingletonFinset α u x
-    let some (eSing, _) ← parseSetExpr α u decEq fintype? allowNewAtoms atomsRef sing | return none
-    let some (e₁, p₁?) ← parseSetExpr α u decEq fintype? allowNewAtoms atomsRef s₁ | return none
+    let some (eSing, _) ←
+        parseSetExpr α u decEq fintype? allowNewAtoms atomsRef sing matchAtomsFirst
+      | return none
+    let some (e₁, p₁?) ← parseSetExpr α u decEq fintype? allowNewAtoms atomsRef s₁ matchAtomsFirst
+      | return none
     let d₁ := if rawInsInst.getAppNumArgs ≥ 2 then rawInsInst.appArg! else decEq
     let p₁ ← match p₁? with | some p => pure p | none => mkEqRefl s₁
     let pf ← mkAppOptM ``FinsetCard.insert_eq_union_of_eq
@@ -635,8 +651,11 @@ private partial def parseSetExpr (α : Expr) (u : Level) (decEq : Expr) (fintype
   if fn.isConstOf ``Finset.erase && args.size == 4 then
     let d₁ := args[1]!; let s₁ := args[2]!; let x := args[3]!
     let sing := mkSingletonFinset α u x
-    let some (eSing, _) ← parseSetExpr α u decEq fintype? allowNewAtoms atomsRef sing | return none
-    let some (e₁, p₁?) ← parseSetExpr α u decEq fintype? allowNewAtoms atomsRef s₁ | return none
+    let some (eSing, _) ←
+        parseSetExpr α u decEq fintype? allowNewAtoms atomsRef sing matchAtomsFirst
+      | return none
+    let some (e₁, p₁?) ← parseSetExpr α u decEq fintype? allowNewAtoms atomsRef s₁ matchAtomsFirst
+      | return none
     let p₁ ← match p₁? with | some p => pure p | none => mkEqRefl s₁
     let pf ← mkAppOptM ``FinsetCard.erase_eq_sdiff_of_eq
       #[some α, some d₁, some decEq, some s₁, none, some x, some p₁]
@@ -685,9 +704,15 @@ private partial def scanSetExprForMapImg (s : Expr)
   else if sFn.isConstOf ``Finset.image && sArgs.size == 5 then
     let αSrc := sArgs[0]!; let αDst := sArgs[1]!
     let uSrc := sFn.constLevels![0]!; let uDst := sFn.constLevels![1]!
-    let src := sArgs[4]!
-    let pf := mkApp5 (mkConst ``Finset.card_image_le sFn.constLevels!)
-      αSrc αDst src sArgs[3]! sArgs[2]!
+    let decDst := sArgs[2]!; let f := sArgs[3]!; let src := sArgs[4]!
+    let injTy ← mkAppOptM ``Function.Injective #[some αSrc, some αDst, some f]
+    let pf := match ← findExactLocal? injTy with
+      | some hinj =>
+        mkApp6 (mkConst ``Finset.card_image_of_injective sFn.constLevels!)
+          αSrc αDst f decDst src hinj
+      | none =>
+        mkApp5 (mkConst ``Finset.card_image_le sFn.constLevels!)
+          αSrc αDst src f decDst
     let cur ← mapImgRef.get
     unless cur.any (fun (x, _) => x == sPeel) do
       mapImgRef.set (cur.push (sPeel, pf))
@@ -968,8 +993,8 @@ private partial def collectGoalFinsets (α goalTy : Expr) : MetaM (Array Expr) :
   go goalTy
   accRef.get
 
-/-- Check whether carrier `α` appears directly in `goalTy` (as `Finset α`, `Fintype.card α`, or
-point equality/membership on `α`). -/
+/-- Check whether carrier `α` appears directly in `goalTy` (as `Finset α`, `Finset.card`,
+`Finset.Nonempty`, `Fintype.card α`, or point equality/membership on `α`). -/
 private partial def carrierInGoal (α goalTy : Expr) : MetaM Bool := do
   let foundRef ← IO.mkRef false
   let checkCand (cand : Expr) : MetaM Unit := do
@@ -983,7 +1008,8 @@ private partial def carrierInGoal (α goalTy : Expr) : MetaM Bool := do
     let args := ec.getAppArgs
     if fn.isConstOf ``Finset && args.size == 1 then
       checkCand args[0]!
-    else if fn.isConstOf ``Fintype.card && args.size == 2 then
+    else if (fn.isConstOf ``Finset.card || fn.isConstOf ``Finset.Nonempty ||
+        fn.isConstOf ``Fintype.card) && args.size == 2 then
       checkCand args[0]!
     else if (fn.isConstOf ``Eq || fn.isConstOf ``Ne) && args.size == 3 then
       checkCand args[0]!
@@ -999,8 +1025,10 @@ private partial def carrierInGoal (α goalTy : Expr) : MetaM Bool := do
   foundRef.get
 
 /-- Process one `CarrierData` and return all derived arithmetic `Hypothesis` facts for `omega`
-(plus `atoms.size` for diagnostics). -/
-private def buildCarrierFacts (cd : CarrierData) (goalBeforeContra : Expr) :
+(plus `atoms.size` for diagnostics). When `scopedAtoms` is non-empty, restricts the Venn atoms of
+carrier `α` exclusively to those expressions. -/
+private def buildCarrierFacts (cd : CarrierData) (goalBeforeContra : Expr)
+    (scopedAtoms : Array Expr := #[]) :
     MetaM (Array Hypothesis × ℕ) := do
   let α := cd.α
   let u := cd.u
@@ -1009,23 +1037,44 @@ private def buildCarrierFacts (cd : CarrierData) (goalBeforeContra : Expr) :
     (mkApp (mkConst ``Classical.typeDecidableEq [u.succ]) α)
   let finsetTy := mkApp (mkConst ``Finset [u]) α
   let sdiffInst := mkApp2 (mkConst ``Finset.instSDiff [u]) α decEq
+  let isScoped := !scopedAtoms.isEmpty
+
+  let mut initScoped : Array Expr := #[]
+  for s in scopedAtoms do
+    let sc := s.cleanupAnnotations
+    let fn := sc.getAppFn; let args := sc.getAppArgs
+    if (fn.isConstOf ``EmptyCollection.emptyCollection || fn.isConstOf ``Bot.bot) &&
+        args.size == 2 then
+      continue
+    if fn.isConstOf ``Finset.univ && args.size == 2 && fintype?.isSome then
+      continue
+    if !(← initScoped.anyM fun a => pure (a == s) <||> withReducible (isDefEq a s)) then
+      initScoped := initScoped.push s
 
   let atomPtsRef ← IO.mkRef (#[] : Array Expr)
-  for s in cd.cardTerms do collectExplicitSingletonPts α s atomPtsRef
-  for r in cd.setRels do
-    let (s, t) := match r with
-      | .subset a b _ | .disjoint a b _ | .notDisjoint a b _ | .eq a b _ | .ne a b _ => (a, b)
-    collectExplicitSingletonPts α s atomPtsRef
-    collectExplicitSingletonPts α t atomPtsRef
-  let hasMemFact := cd.pointFacts.any fun
-    | .mem .. | .notMem .. => true
-    | .ne .. => false
-  let hasFinsetOrUniv := !cd.cardTerms.isEmpty || !cd.setRels.isEmpty ||
-    !cd.fintypeCards.isEmpty || hasMemFact
-  if hasFinsetOrUniv then
-    for pf in cd.pointFacts do
-      if let .ne x y _ := pf then
-        atomPtsRef.modify (fun a => pushUniqueExpr (pushUniqueExpr a x) y)
+  if isScoped then
+    for s in initScoped do
+      let sc := (← peekFinsetLet s).cleanupAnnotations
+      let fn := sc.getAppFn; let args := sc.getAppArgs
+      if fn.isConstOf ``Singleton.singleton && args.size == 4 then
+        if ← withReducible (isDefEq args[0]! α) then
+          atomPtsRef.modify (pushUniqueExpr · args[3]!)
+  else
+    for s in cd.cardTerms do collectExplicitSingletonPts α s atomPtsRef
+    for r in cd.setRels do
+      let (s, t) := match r with
+        | .subset a b _ | .disjoint a b _ | .notDisjoint a b _ | .eq a b _ | .ne a b _ => (a, b)
+      collectExplicitSingletonPts α s atomPtsRef
+      collectExplicitSingletonPts α t atomPtsRef
+    let hasMemFact := cd.pointFacts.any fun
+      | .mem .. | .notMem .. => true
+      | .ne .. => false
+    let hasFinsetOrUniv := !cd.cardTerms.isEmpty || !cd.setRels.isEmpty ||
+      !cd.fintypeCards.isEmpty || hasMemFact
+    if hasFinsetOrUniv then
+      for pf in cd.pointFacts do
+        if let .ne x y _ := pf then
+          atomPtsRef.modify (fun a => pushUniqueExpr (pushUniqueExpr a x) y)
   let atomPts ← atomPtsRef.get
 
   let mut cardTerms := cd.cardTerms
@@ -1099,17 +1148,17 @@ private def buildCarrierFacts (cd : CarrierData) (goalBeforeContra : Expr) :
   if cardTerms.isEmpty && setRels.isEmpty && cd.fintypeCards.isEmpty then
     return (outFacts, 0)
 
-  let parseAll (allowNew : Bool) (ref : IO.Ref (Array Expr)) :
+  let parseAll (allowNew matchFirst : Bool) (ref : IO.Ref (Array Expr)) :
       MetaM (Array (Expr × FinsetCard.SetExpr × Option Expr) × Array ParsedRel) := do
     let mut pCards : Array (Expr × FinsetCard.SetExpr × Option Expr) := #[]
     for s in cardTerms do
-      if let some (se, eqPf?) ← parseSetExpr α u decEq fintype? allowNew ref s then
+      if let some (se, eqPf?) ← parseSetExpr α u decEq fintype? allowNew ref s matchFirst then
         pCards := pCards.push (s, se, eqPf?)
     let mut pRels : Array ParsedRel := #[]
     let parseBin (k : ℕ) (s t pf : Expr) (acc : Array ParsedRel) : MetaM (Array ParsedRel) := do
       if let (some (e₁, p₁?), some (e₂, p₂?)) ← (return (
-          ← parseSetExpr α u decEq fintype? allowNew ref s,
-          ← parseSetExpr α u decEq fintype? allowNew ref t)) then
+          ← parseSetExpr α u decEq fintype? allowNew ref s matchFirst,
+          ← parseSetExpr α u decEq fintype? allowNew ref t matchFirst)) then
         return acc.push ⟨k, e₁, e₂, pf, p₁?, p₂?, s, t⟩
       return acc
     for r in setRels do
@@ -1121,62 +1170,75 @@ private def buildCarrierFacts (cd : CarrierData) (goalBeforeContra : Expr) :
       | .ne s t pf => pRels ← parseBin 4 s t pf pRels
     return (pCards, pRels)
 
-  let atomsRef ← IO.mkRef (#[] : Array Expr)
-  let (pc0, pr0) ← parseAll true atomsRef
-  let mut parsedCards := pc0
-  let mut parsedRels := pr0
+  let atomsRef ← IO.mkRef (if isScoped then initScoped else #[])
+  let mut parsedCards : Array (Expr × FinsetCard.SetExpr × Option Expr) := #[]
+  let mut parsedRels : Array ParsedRel := #[]
+  if isScoped then
+    if initScoped.size > maxAtoms then
+      throwError "finset_card: carrier '{α}' has {initScoped.size} explicit atomic finsets \
+        (limit: {maxAtoms}): {initScoped.toList}."
+    let (pc, pr) ← parseAll false true atomsRef
+    parsedCards := pc
+    parsedRels := pr
+  else
+    let (pc0, pr0) ← parseAll true false atomsRef
+    parsedCards := pc0
+    parsedRels := pr0
 
-  -- When unrelated outer hypotheses push `atoms` past `maxAtoms`, focus on the goal's connected
-  -- component of ≤ `maxAtoms` atomic finsets, or skip carriers absent from the goal.
-  if (← atomsRef.get).size > maxAtoms then
-    let goalSets ← collectGoalFinsets α goalBeforeContra
-    let focusRef ← IO.mkRef (#[] : Array Expr)
-    for gs in goalSets do
-      let _ ← parseSetExpr α u decEq fintype? true focusRef gs
-    let seedSize := (← focusRef.get).size
-    if 0 < seedSize && seedSize ≤ maxAtoms then
-      for _ in [:2] do
-        for r in setRels do
-          let (s, t) := match r with
-            | .subset a b _ | .disjoint a b _ | .notDisjoint a b _ | .eq a b _ | .ne a b _ => (a, b)
-          let cur ← focusRef.get
-          let rRef ← IO.mkRef (#[] : Array Expr)
-          let _ ← parseSetExpr α u decEq fintype? true rRef s
-          let _ ← parseSetExpr α u decEq fintype? true rRef t
-          let rAtoms ← rRef.get
-          let overlaps ← rAtoms.anyM fun ra =>
-            cur.anyM fun ca => pure (ca == ra) <||> withReducible (isDefEq ca ra)
-          if overlaps then
-            let tmpRef ← IO.mkRef cur
-            for ra in rAtoms do
-              let _ ← parseSetExpr α u decEq fintype? true tmpRef ra
-            if (← tmpRef.get).size ≤ maxAtoms then
-              focusRef.set (← tmpRef.get)
-      atomsRef.set (← focusRef.get)
-      let (pc, pr) ← parseAll false atomsRef
-      parsedCards := pc
-      parsedRels := pr
-    else if seedSize == 0 && !(← carrierInGoal α goalBeforeContra) then
-      return (outFacts, 0)
+    -- When unrelated outer hypotheses push `atoms` past `maxAtoms`, focus on the goal's connected
+    -- component of ≤ `maxAtoms` atomic finsets, or skip carriers absent from the goal.
+    if (← atomsRef.get).size > maxAtoms then
+      let goalSets ← collectGoalFinsets α goalBeforeContra
+      let focusRef ← IO.mkRef (#[] : Array Expr)
+      for gs in goalSets do
+        let _ ← parseSetExpr α u decEq fintype? true focusRef gs
+      let seedSize := (← focusRef.get).size
+      if 0 < seedSize && seedSize ≤ maxAtoms then
+        for _ in [:2] do
+          for r in setRels do
+            let (s, t) := match r with
+              | .subset a b _ | .disjoint a b _ | .notDisjoint a b _ | .eq a b _ | .ne a b _ =>
+                (a, b)
+            let cur ← focusRef.get
+            let rRef ← IO.mkRef (#[] : Array Expr)
+            let _ ← parseSetExpr α u decEq fintype? true rRef s
+            let _ ← parseSetExpr α u decEq fintype? true rRef t
+            let rAtoms ← rRef.get
+            let overlaps ← rAtoms.anyM fun ra =>
+              cur.anyM fun ca => pure (ca == ra) <||> withReducible (isDefEq ca ra)
+            if overlaps then
+              let tmpRef ← IO.mkRef cur
+              for ra in rAtoms do
+                let _ ← parseSetExpr α u decEq fintype? true tmpRef ra
+              if (← tmpRef.get).size ≤ maxAtoms then
+                focusRef.set (← tmpRef.get)
+        atomsRef.set (← focusRef.get)
+        let (pc, pr) ← parseAll false false atomsRef
+        parsedCards := pc
+        parsedRels := pr
+      else if seedSize == 0 && !(← carrierInGoal α goalBeforeContra) then
+        return (outFacts, 0)
 
   let atoms ← atomsRef.get
   if atoms.size > maxAtoms then
     throwError "finset_card: carrier '{α}' has {atoms.size} atomic finsets (limit: {maxAtoms}): \
-      {atoms.toList}. Bound or combine intermediate sets before calling `finset_card`."
+      {atoms.toList}. Scope the active atoms with `finset_card [s₁, s₂, ...]` or combine \
+      intermediate sets."
 
   -- Harvest zero-new-atom `Finset.filter` constraints among `atoms`
   for i in [:atoms.size] do
-    let ai := atoms[i]!.cleanupAnnotations
+    let ai := (← peekFinsetLet atoms[i]!).cleanupAnnotations
     if ai.isAppOfArity ``Finset.filter 4 then
       let fArgs := ai.getAppArgs
       let p₁ := fArgs[1]!; let d₁ := fArgs[2]!; let base₁ := fArgs[3]!
       if !base₁.cleanupAnnotations.isAppOfArity ``Finset.univ 2 then
-        if let some (eBase, pBase?) ← parseSetExpr α u decEq fintype? false atomsRef base₁ then
+        if let some (eBase, pBase?) ←
+            parseSetExpr α u decEq fintype? false atomsRef base₁ isScoped then
           let subPf := mkApp4 (mkConst ``Finset.filter_subset [u]) α p₁ d₁ base₁
-          parsedRels := parsedRels.push ⟨0, .atom i, eBase, subPf, none, pBase?, atoms[i]!, base₁⟩
+          parsedRels := parsedRels.push ⟨0, .atom i, eBase, subPf, none, pBase?, ai, base₁⟩
       let fib₁? ← matchFiberPred? α p₁
       for j in [i + 1 : atoms.size] do
-        let aj := atoms[j]!.cleanupAnnotations
+        let aj := (← peekFinsetLet atoms[j]!).cleanupAnnotations
         if aj.isAppOfArity ``Finset.filter 4 then
           let gArgs := aj.getAppArgs
           let p₂ := gArgs[1]!; let d₂ := gArgs[2]!; let base₂ := gArgs[3]!
@@ -1185,19 +1247,20 @@ private def buildCarrierFacts (cd : CarrierData) (goalBeforeContra : Expr) :
           let isNeg₂₁ ← if isNeg₁₂ then pure false else withLocalDeclD `x α (fun x =>
             withReducible do isDefEq (p₁.beta #[x]) (mkApp (mkConst ``Not) (p₂.beta #[x])))
           if isNeg₁₂ || isNeg₂₁ then
-            let (idxA, idxB, sA, sB, predP, decP, decNotP) :=
-              if isNeg₁₂ then (i, j, base₁, base₂, p₁, d₁, d₂)
-              else (j, i, base₂, base₁, p₂, d₂, d₁)
+            let (idxA, idxB, sA, sB, predP, decP, decNotP, aA, aB) :=
+              if isNeg₁₂ then (i, j, base₁, base₂, p₁, d₁, d₂, ai, aj)
+              else (j, i, base₂, base₁, p₂, d₂, d₁, aj, ai)
             let disjPf ← mkAppOptM ``Finset.disjoint_filter_filter_not
               #[some α, some sA, some sB, some predP, some decP, some decNotP]
             parsedRels := parsedRels.push
-              ⟨1, .atom idxA, .atom idxB, disjPf, none, none, atoms[idxA]!, atoms[idxB]!⟩
+              ⟨1, .atom idxA, .atom idxB, disjPf, none, none, aA, aB⟩
             if sA == sB then
-              if let some (eBase, pBase?) ← parseSetExpr α u decEq fintype? false atomsRef sA then
+              if let some (eBase, pBase?) ←
+                  parseSetExpr α u decEq fintype? false atomsRef sA isScoped then
                 let partPf ← mkAppOptM ``Finset.filter_union_filter_not_eq
                   #[some α, some predP, some decP, some decEq, some decNotP, some sA]
                 let lhs := mkApp4 (mkConst ``Max.max [u]) finsetTy
-                  (mkApp2 (mkConst ``Finset.instMax [u]) α decEq) atoms[idxA]! atoms[idxB]!
+                  (mkApp2 (mkConst ``Finset.instMax [u]) α decEq) aA aB
                 parsedRels := parsedRels.push
                   ⟨3, .union (.atom idxA) (.atom idxB), eBase, partPf, none, pBase?, lhs, sA⟩
           else if let some (β₁, fn₁, v₁) := fib₁? then
@@ -1208,20 +1271,20 @@ private def buildCarrierFacts (cd : CarrierData) (goalBeforeContra : Expr) :
                     #[some α, some β₁, some base₁, some base₂, some fn₁, some v₁, some v₂,
                       some d₁, some d₂, some hne]
                   parsedRels := parsedRels.push
-                    ⟨1, .atom i, .atom j, disjPf, none, none, atoms[i]!, atoms[j]!⟩
+                    ⟨1, .atom i, .atom j, disjPf, none, none, ai, aj⟩
                   if base₁ == base₂ && β₁.cleanupAnnotations.isConstOf ``Bool then
                     let v₁c := v₁.cleanupAnnotations; let v₂c := v₂.cleanupAnnotations
                     let isTF := v₁c.isConstOf ``Bool.true && v₂c.isConstOf ``Bool.false
                     let isFT := v₁c.isConstOf ``Bool.false && v₂c.isConstOf ``Bool.true
                     if isTF || isFT then
                       if let some (eB, pB?) ←
-                          parseSetExpr α u decEq fintype? false atomsRef base₁ then
-                        let (idxT, idxF, dT, dF) :=
-                          if isTF then (i, j, d₁, d₂) else (j, i, d₂, d₁)
+                          parseSetExpr α u decEq fintype? false atomsRef base₁ isScoped then
+                        let (idxT, idxF, dT, dF, aT, aF) :=
+                          if isTF then (i, j, d₁, d₂, ai, aj) else (j, i, d₂, d₁, aj, ai)
                         let partPf ← mkAppOptM ``FinsetCard.filter_eq_true_union_filter_eq_false
                           #[some α, some decEq, some base₁, some fn₁, some dT, some dF]
                         let lhs := mkApp4 (mkConst ``Max.max [u]) finsetTy
-                          (mkApp2 (mkConst ``Finset.instMax [u]) α decEq) atoms[idxT]! atoms[idxF]!
+                          (mkApp2 (mkConst ``Finset.instMax [u]) α decEq) aT aF
                         parsedRels := parsedRels.push
                           ⟨3, .union (.atom idxT) (.atom idxF), eB, partPf, none, pB?, lhs, base₁⟩
 
@@ -1290,16 +1353,19 @@ private def buildCarrierFacts (cd : CarrierData) (goalBeforeContra : Expr) :
 
 /-- Parse optional `finset_card [x₁, x₂, …]` bracket arguments into:
 1. global `def`/`abbrev` names to delta-expand,
-2. rewrite `simpLemma` syntax items (for quantified `=`/`↔` lemmas), and
-3. concrete proof terms to assert as local hypotheses. -/
+2. rewrite `simpLemma` syntax items (for quantified `=`/`↔` lemmas),
+3. concrete proof terms to assert as local hypotheses, and
+4. explicit `Finset` atom terms `(s, α, u)` scoping the Venn decomposition of carrier `α`. -/
 private def classifyArgs (rawArgs : Array Term) :
-    TacticM (NameSet × Array (TSyntax `Lean.Parser.Tactic.simpLemma) × Array Hypothesis) :=
+    TacticM (NameSet × Array (TSyntax `Lean.Parser.Tactic.simpLemma) ×
+      Array Hypothesis × Array (Expr × Expr × Level)) :=
   withMainContext do
   let mut defs : NameSet := {}
   let mut rwLemmas : Array (TSyntax `Lean.Parser.Tactic.simpLemma) := #[]
   let mut extraHyps : Array Hypothesis := #[]
+  let mut scopedAtoms : Array (Expr × Expr × Level) := #[]
   for stx in rawArgs do
-    if stx.raw.isIdent then
+    if stx.raw.isIdent && ((← getLCtx).findFromUserName? stx.raw.getId).isNone then
       let name? ← try some <$> realizeGlobalConstNoOverload stx catch _ => pure none
       if let some name := name? then
         if let some info := (← getEnv).find? name then
@@ -1312,29 +1378,55 @@ private def classifyArgs (rawArgs : Array Term) :
               let sl ← `(Lean.Parser.Tactic.simpLemma| $stx:term)
               rwLemmas := rwLemmas.push sl
               continue
-    let e ← elabTerm stx none
+    let saved ← saveState
+    let e ← try
+      withoutRecover do
+        let e0 ← elabTerm stx none
+        Term.synthesizeSyntheticMVarsNoPostponing
+        if (← instantiateMVars (← inferType e0)).isMVar then
+          throwError "finset_card: could not infer type of '{stx}'"
+        pure e0
+    catch origErr =>
+      saved.restore
+      let u ← mkFreshLevelMVar
+      let α ← mkFreshExprMVar (some (mkSort u.succ))
+      try
+        withoutRecover do
+          let e1 ← elabTerm stx (some (mkApp (mkConst ``Finset [u]) α))
+          Term.synthesizeSyntheticMVarsNoPostponing
+          if (← instantiateMVars α).isMVar then
+            throwError "finset_card: ambiguous carrier type for '{stx}'"
+          pure e1
+      catch _ =>
+        saved.restore
+        throw origErr
     let ty ← instantiateMVars (← inferType e)
     if ← isProp ty then
-      let tyWhnf ← whnfD ty
-      if tyWhnf.isForall then
-        let body ← forallTelescope ty fun _ b => pure b.cleanupAnnotations
-        if body.isAppOfArity ``Eq 3 || body.isAppOfArity ``Iff 2 then
-          let sl ← `(Lean.Parser.Tactic.simpLemma| $stx:term)
-          rwLemmas := rwLemmas.push sl
-          continue
+      if !ty.cleanupAnnotations.isAppOf ``Function.Injective then
+        let tyWhnf ← whnfD ty
+        if tyWhnf.isForall then
+          let body ← forallTelescope ty fun _ b => pure b.cleanupAnnotations
+          if body.isAppOfArity ``Eq 3 || body.isAppOfArity ``Iff 2 then
+            let sl ← `(Lean.Parser.Tactic.simpLemma| $stx:term)
+            rwLemmas := rwLemmas.push sl
+            continue
       extraHyps := extraHyps.push { userName := `h_hint, type := ty, value := e }
+    else if let some (α, u) := finsetCarrier? (← whnfR ty) then
+      scopedAtoms := scopedAtoms.push (e, α, u)
     else
-      throwError "finset_card: expected a definition to unfold or a proof term, got '{stx}' of \
-        type{indentExpr ty}"
-  return (defs, rwLemmas, extraHyps)
+      throwError "finset_card: expected a definition to unfold, a `Finset` atom, or a proof term, \
+        got '{stx}' of type{indentExpr ty}"
+  return (defs, rwLemmas, extraHyps, scopedAtoms)
 
 /-- Prove a quantifier-free `Finset` cardinality, quorum-intersection, set-relation (`⊆`, `=`,
 `≠`, `Disjoint`, `Finset.Nonempty`), membership (`∈`, `∉`), or pigeonhole (`∃ x ∈ S, x ∉ F`) goal
 by Venn-region decomposition (up to 5 atomic finsets per carrier type) followed by `omega`.
 
 * `finset_card` inspects the goal and all local hypotheses across every carrier type `α`.
-* `finset_card [d₁, h₁, …]` additionally unfolds named definitions `d₁`, rewrites with quantified
-  `=`/`↔` lemmas, and supplies extra proof terms `h₁` (such as product bounds or list-nodup
+* `finset_card [d₁, s₁, h₁, …]` additionally unfolds named definitions `d₁`, rewrites with
+  quantified `=`/`↔` lemmas, scopes a carrier's Venn atoms to explicit `Finset` expressions `s₁`
+  (avoiding large-context blowup and allowing compound expressions as single atoms), and supplies
+  extra proof terms `h₁` (such as injectivity witnesses, product bounds, or list-nodup
   cardinalities). -/
 syntax (name := finsetCard) "finset_card" (" [" term,* "]")? : tactic
 
@@ -1344,7 +1436,8 @@ elab_rules : tactic
     recordExtraModUse (isMeta := false) `Init.Omega
     recordExtraModUse (isMeta := false) `CslibFrontier.Tactic.FinsetCard
     let rawArgs := (args.map (·.getElems)).getD #[]
-    let (unfoldDefs, rwLemmas, extraHyps) ← classifyArgs rawArgs
+    let (unfoldDefs, rwLemmas, extraHyps, rawScopedAtoms) ← classifyArgs rawArgs
+    let mut scopedAtoms := rawScopedAtoms
 
     if !extraHyps.isEmpty then
       let g ← getMainGoal
@@ -1367,7 +1460,7 @@ elab_rules : tactic
 
     if !unfoldDefs.isEmpty then
       let g ← getMainGoal
-      let g ← g.withContext do
+      let (g, expandedScoped) ← g.withContext do
         let mentionsDef (e : Expr) : Bool :=
           (e.find? fun t => match t.constName? with
             | some n => unfoldDefs.contains n | none => false).isSome
@@ -1380,7 +1473,11 @@ elab_rules : tactic
           unless mentionsDef ty && (← isProp ty) do return acc
           return acc.push { userName := d.userName, type := ← expand ty, value := d.toExpr }
         let (_, g) ← g.assertHypotheses unfoldedHyps
-        return g
+        let expandedScoped ← scopedAtoms.mapM fun (s, α, u) => do
+          let s' ← if mentionsDef s then expand s else pure s
+          return (s', α, u)
+        return (g, expandedScoped)
+      scopedAtoms := expandedScoped
       replaceMainGoal [g]
 
     let origGoal ← getMainGoal
@@ -1398,6 +1495,10 @@ elab_rules : tactic
         if d.isImplementationDetail then continue
         if ← isProp d.type then
           harvestHyp d.type d.toExpr carriersRef mapImgRef
+      for (s, α, u) in scopedAtoms do
+        let (cs, _) ← findOrInsertCarrier (← carriersRef.get) α u
+        carriersRef.set cs
+        scanSetExprForMapImg s carriersRef mapImgRef
 
       let mut derivedFacts : Array Hypothesis := #[]
 
@@ -1408,6 +1509,13 @@ elab_rules : tactic
       let carriers ← carriersRef.get
       let mut activeCarriers := 0
       for cd in carriers do
+        let mut cdScoped : Array Expr := #[]
+        for (s, sα, _) in scopedAtoms do
+          if ← withReducible (isDefEq cd.α sα) then
+            cdScoped := cdScoped.push s
+        if !scopedAtoms.isEmpty && cdScoped.isEmpty &&
+            !(← carrierInGoal cd.α goalBeforeContra) then
+          continue
         let αc := cd.α.cleanupAnnotations
         if αc.isAppOfArity ``Fin 1 then
           let n := αc.appArg!
@@ -1416,21 +1524,21 @@ elab_rules : tactic
             { userName := `h_card_fin, type := ← inferType pf, value := pf }
           let hasFinsetAct := !cd.cardTerms.isEmpty || !cd.setRels.isEmpty ||
             cd.pointFacts.any fun | .mem .. | .notMem .. => true | .ne .. => false
-          if hasFinsetAct || !cd.fintypeCards.isEmpty ||
+          if hasFinsetAct || !cd.fintypeCards.isEmpty || !cdScoped.isEmpty ||
               (!cd.pointFacts.isEmpty && (← carrierInGoal cd.α goalBeforeContra)) then
             let fc := (← inferType pf).getAppArgs[1]!
             let ft := fc.appArg!
             let cd' := if cd.fintypeCards.any (fun (x, _) => x == fc) then cd
               else { cd with fintypeCards := cd.fintypeCards.push (fc, ft) }
-            let (facts, _) ← buildCarrierFacts cd' goalBeforeContra
+            let (facts, _) ← buildCarrierFacts cd' goalBeforeContra cdScoped
             derivedFacts := derivedFacts ++ facts
             activeCarriers := activeCarriers + 1
           else
             activeCarriers := activeCarriers + 1
         else
           if !cd.cardTerms.isEmpty || !cd.setRels.isEmpty || !cd.fintypeCards.isEmpty ||
-              !cd.pointFacts.isEmpty then
-            let (facts, _) ← buildCarrierFacts cd goalBeforeContra
+              !cd.pointFacts.isEmpty || !cdScoped.isEmpty then
+            let (facts, _) ← buildCarrierFacts cd goalBeforeContra cdScoped
             if !facts.isEmpty then
               derivedFacts := derivedFacts ++ facts
               activeCarriers := activeCarriers + 1
@@ -1446,7 +1554,8 @@ elab_rules : tactic
     Cslib.Tactic.withFailureNote
       m!"finset_card reduced {totalCarriers} finite-set carrier(s) to Venn-region cardinalities, \
         and `omega` could not close the resulting Presburger goal:{indentD origGoal}\n\
-        Supply opaque definitions or nonlinear bounds with `finset_card [def_or_hint]`." do
+        Supply opaque definitions, explicit `Finset` atoms, or nonlinear bounds with \
+        `finset_card [arg₁, …]`." do
       evalTactic (← `(tactic| omega))
 
 end Cslib.Tactic.FinsetCard

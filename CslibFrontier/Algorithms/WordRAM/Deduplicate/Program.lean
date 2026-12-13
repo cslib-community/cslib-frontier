@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Deduplicate.Count
 import CslibFrontier.Computability.WordRAM.MemoryView
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Complete native adjacent deduplication and multiplicity arrays
@@ -68,49 +68,45 @@ theorem exec {w s base : ℕ} (xs : List ℕ) (x : Data 16)
       Modifies (Block.mk base (2 * xs.length)).footprint x.mem y.mem := by
   let n := xs.length
   let I (y : Data 16) : Prop :=
-    y.regs len = n ∧ y.regs src = s ∧ y.regs keys = base ∧
-    y.regs counts = base + n ∧ y.regs one = 1 ∧ y.regs idx ≤ n ∧
-    Block.HoldsList s xs y.mem ∧
+    y.regs idx ≤ n ∧ Block.HoldsList s xs y.mem ∧
     Modifies (Block.mk base (2 * n)).footprint x.mem y.mem ∧
     ∃ rs, RunEncoding (xs.take (y.regs idx)) rs ∧ y.regs out = rs.length ∧
       Block.HoldsList base (rs.map Prod.fst) y.mem ∧
       Block.HoldsList (base + n) (rs.map Prod.snd) y.mem ∧
       ∀ p ∈ rs, ∀ v ∈ xs.drop (y.regs idx), p.1 < v
-  have hbody (y : Data 16) (hy : I y) (hcond : (Cond.lt idx len).Holds y) :
-      ∃ z T, ExecWithin w body y z T ∧ I z ∧
-        T + 2 + 29 * (n - z.regs idx) ≤ 29 * (n - y.regs idx) := by
-    obtain ⟨hyn, hys, hyk, hyc, hyo, hiy, hym, hyf, rs, hrs, hyout, hyrk, hyrc, hrlt⟩ := hy
-    have hi : y.regs idx < xs.length := by simpa only [Cond.holds_lt, hyn] using hcond
-    have htail := hsorted.sublist (List.drop_sublist (y.regs idx) xs)
+  simp_rw [exists_and_left]
+  wram_exec [code]
+  wram_loop_potential I potential (fun y => 29 * (n - y.regs idx)) [hn]
+  · exact ⟨Nat.zero_le n, hmem, Modifies.refl _ _, [], ⟨by simp, by simp, by simp [expand]⟩, rfl,
+      Block.holdsList_nil _ _, Block.holdsList_nil _ _, by simp⟩
+  · rintro v m ⟨hiy, hym, hyf, rs, hrs, hyout, hyrk, hyrc, hrlt⟩ hi
+    have htail := hsorted.sublist (List.drop_sublist (v idx) xs)
     rw [List.drop_eq_getElem_cons hi] at htail
-    obtain ⟨c, rest, hcp, heq, hrest⟩ := first_run xs[y.regs idx] (xs.drop (y.regs idx + 1)) htail
-    have hdrop : xs.drop (y.regs idx) = List.replicate c xs[y.regs idx] ++ rest := by
+    obtain ⟨c, rest, hcp, heq, hrest⟩ := first_run xs[v idx] (xs.drop (v idx + 1)) htail
+    have hdrop : xs.drop (v idx) = List.replicate c xs[v idx] ++ rest := by
       rw [List.drop_eq_getElem_cons hi, heq]
     have hlen := congrArg List.length hdrop
     simp only [List.length_drop, List.length_append, List.length_replicate] at hlen
-    have hstop : y.regs idx + c ≤ n := by omega
-    have hdrop' : xs.drop (y.regs idx + c) = rest := by
+    have hstop : v idx + c ≤ n := by omega
+    have hdrop' : xs.drop (v idx + c) = rest := by
       rw [← List.drop_drop, hdrop]
       exact List.drop_left' (by simp)
-    have htake : xs.take (y.regs idx + c) =
-        xs.take (y.regs idx) ++ List.replicate c xs[y.regs idx] := by
+    have htake : xs.take (v idx + c) = xs.take (v idx) ++ List.replicate c xs[v idx] := by
       rw [List.take_add, hdrop, List.take_left' (by simp)]
-    have hrun (j : ℕ) (hlo : y.regs idx ≤ j) (hhi : j < y.regs idx + c) :
-        y.mem (s + j) = xs[y.regs idx] := by
+    have hrun (j : ℕ) (hlo : v idx ≤ j) (hhi : j < v idx + c) : m (s + j) = xs[v idx] := by
       rw [hym.get j (by omega)]
-      have hh : (xs.drop (y.regs idx))[j - y.regs idx]'(by simp only [List.length_drop]; omega) =
-          xs[y.regs idx] := by
-        simp [hdrop, show j - y.regs idx < c from by omega]
-      simpa only [List.getElem_drop, show y.regs idx + (j - y.regs idx) = j from by omega] using hh
-    have hnext (hlt : y.regs idx + c < n) :
-        y.mem (s + (y.regs idx + c)) ≠ xs[y.regs idx] := by
+      have hh : (xs.drop (v idx))[j - v idx]'(by simp only [List.length_drop]; omega) =
+          xs[v idx] := by
+        simp [hdrop, show j - v idx < c from by omega]
+      simpa only [List.getElem_drop, show v idx + (j - v idx) = j from by omega] using hh
+    have hnext (hlt : v idx + c < n) : m (s + (v idx + c)) ≠ xs[v idx] := by
       rw [hym.get _ hlt]
       refine (hrest _ ?_).ne'
       rw [← hdrop', List.drop_eq_getElem_cons hlt]
       exact List.mem_cons_self
-    have hrl : rs.length ≤ y.regs idx := by
+    have hrl : rs.length ≤ v idx := by
       simpa only [hrs.reconstruct, List.length_take_of_le hiy] using length_le_expand hrs.positive
-    have hrs' : RunEncoding (xs.take (y.regs idx + c)) (rs ++ [(xs[y.regs idx], c)]) := by
+    have hrs' : RunEncoding (xs.take (v idx + c)) (rs ++ [(xs[v idx], c)]) := by
       refine ⟨?_, ?_, ?_⟩
       · exact fun p hp => (List.mem_append.mp hp).elim (hrs.positive p)
           fun hp => (List.mem_singleton.mp hp) ▸ hcp
@@ -118,54 +114,40 @@ theorem exec {w s base : ℕ} (xs : List ℕ) (x : Data 16)
         rcases List.mem_singleton.mp hq with rfl
         exact hrlt p hp _ (List.drop_eq_getElem_cons hi ▸ List.mem_cons_self)
       · rw [expand_append, expand_singleton, hrs.reconstruct, htake]
-    rw [exists_comm]
-    refine ⟨8 * c + 19, WP.exists_execWithin ?_⟩
     unfold body flush
-    wram_exec * [hym.get _ hi]
-    wram_call (Count.exec (stop := y.regs idx + c) (k := xs[y.regs idx])) [hrun, hnext]
+    wram_exec * [hs, hym.get _ hi]
+    wram_call (Count.exec (stop := v idx + c) (k := xs[v idx])) [hn, hs, hrun, hnext]
       with u ⟨hui, huc, hum⟩
-    have hum' : u.mem = y.mem := by simpa only [Data.set_mem] using hum
+    have hum' : u.mem = m := by wram_simp at hum; exact hum
     have huc' : u.regs count = c := by omega
-    wram_exec *
-    dsimp only [I]
+    wram_exec * [hk, hc, hyout]
     wram_simp * [hum', List.length_append, List.length_singleton]
-    have hzf : Modifies (Block.mk base (2 * n)).footprint y.mem
-        (Function.update (Function.update y.mem (base + rs.length) xs[y.regs idx])
+    have hzf : Modifies (Block.mk base (2 * n)).footprint m
+        (Function.update (Function.update m (base + rs.length) xs[v idx])
           (base + n + rs.length) c) := by
       intro a hnot
       have ha : ¬(base ≤ a ∧ a < base + 2 * n) := by
         simpa only [Block.mem_footprint, Block.Owns] using hnot
       rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
     refine ⟨⟨hstop, by ram_keep hym using hzf,
-      fun a ha => (hzf a ha).trans (hyf a ha), rs ++ [(xs[y.regs idx], c)], hrs',
+      fun a ha => (hzf a ha).trans (hyf a ha), rs ++ [(xs[v idx], c)], hrs',
       by simp, ?_, ?_, ?_⟩, by omega⟩
     · rw [List.map_append, List.map_cons, List.map_nil]
-      have hkr := hyrk.append_one xs[y.regs idx]
+      have hkr := hyrk.append_one xs[v idx]
       rw [List.length_map] at hkr
       ram_keep hkr
     · rw [List.map_append, List.map_cons, List.map_nil]
       have hcr : Block.HoldsList (base + n) (rs.map Prod.snd)
-          (Function.update y.mem (base + rs.length) xs[y.regs idx]) := by ram_keep hyrc
+          (Function.update m (base + rs.length) xs[v idx]) := by ram_keep hyrc
       simpa only [List.length_map] using hcr.append_one c
-    · intro p hp v hv
+    · intro p hp v' hv
       rw [hdrop'] at hv
       rcases List.mem_append.mp hp with hp | hp
-      · exact hrlt p hp v (hdrop ▸ List.mem_append_right _ hv)
-      · exact (List.mem_singleton.mp hp) ▸ hrest v hv
-  let x₀ := ((x.set one 1).set idx 0).set out 0
-  have hx₀ : I x₀ := by
-    refine ⟨by regs_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
-      by simp +decide [x₀], hmem, Modifies.refl _ _, [], ⟨by simp, by simp, ?_⟩, by simp [x₀],
-      Block.holdsList_nil _ _, Block.holdsList_nil _ _, by simp⟩
-    simp +decide [x₀, expand]
-  obtain ⟨y, he, hy, hcond⟩ := ExecWithin.loop_potential I
-    (fun y => 29 * (n - y.regs idx)) hbody hx₀
-  obtain ⟨hyn, _, _, _, _, hiy, hym, hyf, rs, hrs, hyout, hyrk, hyrc, _⟩ := hy
-  have hend : y.regs idx = xs.length := by simp only [Cond.holds_lt, hyn] at hcond; omega
-  have hinit : ExecWithin (B := .standard) w (ram[ one ← #1; idx ← #0; out ← #0 ]) x x₀ 3 := by
-    wram_exec
-  refine ⟨y, rs, ?_, by simpa only [hend, List.take_length] using hrs,
-    hyout, hyrk, hyrc, hym, hyf⟩
-  exact (hinit.seq he).mono (by simp +decide [x₀, n]; omega)
+      · exact hrlt p hp v' (hdrop ▸ List.mem_append_right _ hv)
+      · exact (List.mem_singleton.mp hp) ▸ hrest v' hv
+  · rintro v m ⟨hiy, hym, hyf, rs, hrs, hyout, hyrk, hyrc, -⟩ hcond
+    have hend : v idx = xs.length := by omega
+    exact ⟨by omega, rs, by simpa only [hend, List.take_length] using hrs,
+      hyout, hyrk, hyrc, hym, hyf⟩
 
 end Cslib.Algorithms.WordRAM.Deduplicate

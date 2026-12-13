@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
+import CslibFrontier.Tactic.DecideParse
 import CslibFrontier.Languages.Electrical.NetlistCertificate
 import CslibFrontier.Languages.Electrical.PortImmittance
 import CslibFrontier.Languages.Electrical.SeriesBranch
@@ -185,8 +185,8 @@ abbrev ladderParsed : ParsedNetlist where
   branchNames := ["V1".toList, "R1".toList, "C1".toList, "R2".toList, "C2".toList, "RL".toList]
 
 /-- **The reading of `ladderText`.** -/
-theorem ladderText_parse : parse ladderText = .ok ladderParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem ladderText_parse : parse ladderText = .ok ladderParsed := by
+  decide_parse
 
 /-- The certificate of `ladderText`. -/
 def ladderCert : NetlistCert where

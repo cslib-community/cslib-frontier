@@ -34,6 +34,8 @@ multiplied by `y ^ (n + 1)`.
 * `Real.one_sub_pow_le_one_div_one_add_mul`: `(1 - p) ^ n ≤ 1 / (1 + n * p)` for `0 ≤ p ≤ 1`.
 * `Real.pow_add_mul_sub_le_pow`: `y ^ (n + 1) + (n + 1) * y ^ n * (x - y) ≤ x ^ (n + 1)` for
   `0 ≤ x` and `0 ≤ y`.
+* `Real.two_pow_mul_pow_le`: `2 ^ (k + 1) * B ^ (B * (k + 1)) ≤ (B + 1) ^ (B * (k + 1))` for
+  `1 ≤ B`.
 -/
 
 public section
@@ -74,5 +76,17 @@ theorem pow_add_mul_sub_le_pow {x y : ℝ} (hx : 0 ≤ x) (hy : 0 ≤ y) (n : �
           field_simp
           ring
       _ ≤ x ^ (n + 1) := hb
+
+/-- Exponential form of Bernoulli's inequality:
+`2 ^ (k + 1) * B ^ (B * (k + 1)) ≤ (B + 1) ^ (B * (k + 1))` for every `1 ≤ B`. -/
+theorem two_pow_mul_pow_le {B : ℕ} (hB : 1 ≤ B) (k : ℕ) :
+    (2 : ℝ) ^ (k + 1) * (B : ℝ) ^ (B * (k + 1)) ≤ ((B : ℝ) + 1) ^ (B * (k + 1)) := by
+  have hBpos : (0 : ℝ) < B := by exact_mod_cast hB
+  have h1 : 2 * (B : ℝ) ^ B ≤ ((B : ℝ) + 1) ^ B := by
+    have := one_add_mul_le_pow (a := (1 / B : ℝ)) (by linarith [one_div_pos.mpr hBpos]) B
+    rwa [mul_one_div_cancel hBpos.ne', one_add_one_eq_two, one_add_div hBpos.ne', div_pow,
+      le_div_iff₀ (by positivity)] at this
+  rw [pow_mul, pow_mul, ← mul_pow]
+  exact pow_le_pow_left₀ (by positivity) h1 _
 
 end Real

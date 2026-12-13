@@ -11,8 +11,8 @@ public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Traceback
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.TracebackPath
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Augment
 import CslibFrontier.Computability.WordRAM.RegisterFrame
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Applying a shortest exchange path directly from the predecessor table
@@ -55,9 +55,7 @@ private theorem apply_chain {w : ℕ} (b : Block) (p : List (Fin b.length))
   have hi : Function.Injective low := Fin.castAdd_injective 6 2
   have hj : Function.Injective bank := by decide +kernel
   let a := x.set 1 (x.regs 7)
-  have hstart : Fits w (x.regs 7) := hout.of_le (by omega)
-  have init : Exec w (.op (.copy 1 7) : Code .standard 8) x a 1 := by
-    wram_exec [a, hstart]
+  have init : Exec w (.op (.copy 1 7) : Code .standard 8) x a 1 := Exec.copy
   have aout : (a.comap low).regs 1 = x.regs 7 := by simp [a, low, Data.comap, Data.set]
   have abase : (a.comap low).regs 0 = x.regs 0 := by simp [a, low, Data.comap, Data.set]
   obtain ⟨t, ht, path, endpos, unit, tf⟩ := traceback_exec p (a.comap low)
@@ -136,7 +134,7 @@ theorem tracebackAugment_exec_of_predecessors {w : ℕ} (b : Block)
   have hlen : p.length ≤ b.length := by simpa using hnd.length_le_card
   have hr : p.reverse.length = p.length := List.length_reverse
   obtain ⟨z, run, bits, stored, frame⟩ := apply_chain b p.reverse I x (by simpa using hnd) hc hb hm
-    (hout.of_le (by omega)) hbit hsep (fun a ha h => hdisj a ha (by omega))
+    (by fits) hbit hsep (fun a ha h => hdisj a ha (by omega))
   obtain ⟨_, hind, hcard⟩ := hshort.augment hIV
   exact ⟨p, z, hshort, hlen, hc, stored, by simpa only [hr] using run,
     by simpa using bits, hind, hcard, by simpa only [hr] using frame⟩

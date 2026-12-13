@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Josh Liebow-Feeser
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Classes.RangeAvoidance
@@ -39,7 +40,8 @@ register_result "korten-range-avoidance-tfsigma2p" where
     totality by dual weak pigeonhole counting (2^n < 2^m); and RangeAvoidance_mem_TFSigma2P \
     proves Observation 1 (Empty ∈ TFΣ₂^P) with a verifier ruling out every input of the circuit's \
     declared input width by reading the prefix of the padded universal word of polynomial length, \
-    using no randomness or extra premises. APEPP is defined by polynomial-time search reduction \
-    to RangeAvoidance; the uniform stretching-family compilation bridge with exact widths and \
-    explicit polynomial size bounds lives in RangeAvoidance.Uniform, and Korten Section 3.1's \
-    Hard Truth Table reduction lives in RangeAvoidance.HardTruthTable."
+    using no randomness or extra premises. APEPP is defined as the TFSigma2P search problems \
+    polynomial-time search-reducible to RangeAvoidance (Section 2, printed p. 8); the uniform \
+    stretching-family compilation bridge with exact widths and explicit polynomial size bounds \
+    lives in RangeAvoidance.Uniform, and Korten Section 3.1's Hard Truth Table reduction lives \
+    in RangeAvoidance.HardTruthTable."

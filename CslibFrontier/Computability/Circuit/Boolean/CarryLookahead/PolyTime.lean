@@ -11,11 +11,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.CarryLookahead
 public import CslibFrontier.Computability.Circuit.Boolean.CodeTemplate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native generation of carry-lookahead circuit codes
@@ -97,6 +94,7 @@ private theorem propagateCode_eq (k distance : ℕ) (i : Fin k) :
   rw [hw] at h
   exact h
 
+@[local fun_prop]
 private theorem generateCode_polyTime {α : Type} {enc : α ↪ List Bool}
     {k distance i : α → ℕ} (hk : ComputableInPolyTime k enc encNat)
     (hd : ComputableInPolyTime distance enc encNat)
@@ -112,6 +110,7 @@ private theorem generateCode_polyTime {α : Type} {enc : α ↪ List Bool}
     unfold neighbourIndex
     fun_prop
 
+@[local fun_prop]
 private theorem propagateCode_polyTime {α : Type} {enc : α ↪ List Bool}
     {k distance i : α → ℕ} (hk : ComputableInPolyTime k enc encNat)
     (hd : ComputableInPolyTime distance enc encNat)
@@ -153,22 +152,10 @@ theorem stepCode_eq (k distance : ℕ) : stepCode k distance = (step k distance)
 theorem computableInPolyTime_stepCode {α : Type} {enc : α ↪ List Bool}
     {k distance : α → ℕ} (hk : ComputableInPolyTime k enc encUnary)
     (hd : ComputableInPolyTime distance enc encNat) :
-    ComputableInPolyTime (fun a => stepCode (k a) (distance a)) enc encCode := by
-  have hk' := unary_to_binary.comp hk
-  have hn : ComputableInPolyTime (fun a => k a + k a) enc encNat := by fun_prop
-  have hg : ComputableInPolyTime
-      (fun p : α × ℕ => generateCode (k p.1) (distance p.1) p.2)
-      (encProd enc encUnary) encCode :=
-    generateCode_polyTime (hk'.comp (fst _ _)) (hd.comp (fst _ _))
-      (unary_to_binary.comp (snd _ _))
-  have hp : ComputableInPolyTime
-      (fun p : α × ℕ => propagateCode (k p.1) (distance p.1) p.2)
-      (encProd enc encUnary) encCode :=
-    propagateCode_polyTime (hk'.comp (fst _ _)) (hd.comp (fst _ _))
-      (unary_to_binary.comp (snd _ _))
-  exact computableInPolyTime_appendCode hn
-    (computableInPolyTime_bundleCode hn (const 2) (mapWithInput (range.comp hk) hg))
-    (computableInPolyTime_bundleCode hn (const 1) (mapWithInput (range.comp hk) hp))
+    ComputableInPolyTime (fun a => stepCode (k a) (distance a)) enc encCode :=
+  computableInPolyTime_appendCode (by polytime)
+    (computableInPolyTime_bundleCode (by polytime) (const 2) (by polytime))
+    (computableInPolyTime_bundleCode (by polytime) (const 1) (by polytime))
 
 /-- Generate any number of doubling rounds from unary width and round count. The native loop
 keeps the accumulated code and unary round counter, with polynomial intermediate encoded length. -/
@@ -181,24 +168,18 @@ theorem computableInPolyTime_scan :
     (state.1 + 1, compCode (k + k) (stepCode k (2 ^ state.1)) state.2)
   have hn : ComputableInPolyTime
       (fun p : ℕ × (ℕ × (List (Op × List ℕ) × List ℕ)) => next p.1 p.2)
-      (encProd encUnary stateEnc) stateEnc := by
-    have hk := fst encUnary stateEnc
-    have ht := (snd encUnary stateEnc).fst'
-    have hc := (snd encUnary stateEnc).snd'
-    have hd := binary_two_pow.comp ht
-    have hk' := unary_to_binary.comp hk
-    have ht' : ComputableInPolyTime
-        (fun p : ℕ × (ℕ × (List (Op × List ℕ) × List ℕ)) => p.2.1 + 1)
-        (encProd encUnary stateEnc) encUnary := by fun_prop
-    exact ht'.prod (computableInPolyTime_compCode
-      (by fun_prop) (computableInPolyTime_stepCode hk hd) hc)
+      (encProd encUnary stateEnc) stateEnc :=
+    (by polytime : ComputableInPolyTime
+      (fun p : ℕ × (ℕ × (List (Op × List ℕ) × List ℕ)) => p.2.1 + 1) _ encUnary).prod
+      (computableInPolyTime_compCode (by polytime)
+        (computableInPolyTime_stepCode (by polytime) (by polytime)) (by polytime))
   have hi : ComputableInPolyTime (fun p : ℕ × ℕ => init p.1)
       (encProd encUnary encUnary) stateEnc := by
-    have hr := unary_to_binary.map.comp
-      (range.comp (show ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + p.1)
-        (encProd encUnary encUnary) encUnary from by fun_prop))
-    simpa only [Function.comp_def, List.map_id_fun', id_eq, init] using
-      (const (encOut := encUnary) 0).prod ((const (encOut := encList encGate) []).prod hr)
+    have _ : ComputableInPolyTime (fun p : ℕ × ℕ => List.range (p.1 + p.1))
+        (encProd encUnary encUnary) (encList encNat) :=
+      (unary_to_binary.map.comp
+        (g := fun p : ℕ × ℕ => List.range (p.1 + p.1)) (by polytime)).of_enc_eq fun _ => by simp
+    polytime [init]
   have heq (k t : ℕ) : (next k)^[t] (init k) = (t, (scan k t).code) := by
     induction t with
     | zero => simp [init, scan]
@@ -274,21 +255,12 @@ private theorem initialCode_eq (w : ℕ) : initialCode w = (initial w).code := b
 /-- Native generation of the complete initial carry row from unary width. -/
 theorem computableInPolyTime_initial :
     ComputableInPolyTime (fun w => (initial w).code) encUnary encCode := by
-  have hg : ComputableInPolyTime (fun p : ℕ × ℕ => initialGenerateCode p.1 p.2)
-      (encProd encUnary encUnary) encCode := by
-    unfold initialGenerateCode
-    fun_prop
-  have hp : ComputableInPolyTime (fun p : ℕ × ℕ => initialPropagateCode p.1 p.2)
-      (encProd encUnary encUnary) encCode := by
-    unfold initialPropagateCode
-    fun_prop
-  have hn : ComputableInPolyTime (fun w : ℕ => w + w + 1) encUnary encNat := by fun_prop
-  have hr : ComputableInPolyTime (fun w : ℕ => List.range (w + 1))
-      encUnary (encList encUnary) := by fun_prop
   simpa only [← initialCode_eq, initialCode] using
-    computableInPolyTime_appendCode hn
-      (computableInPolyTime_bundleCode hn (const 1) (mapWithInput hr hg))
-      (computableInPolyTime_bundleCode hn (const 1) (mapWithInput hr hp))
+    computableInPolyTime_appendCode (by polytime)
+      (computableInPolyTime_bundleCode (by polytime) (const 1)
+        (by polytime [initialGenerateCode]))
+      (computableInPolyTime_bundleCode (by polytime) (const 1)
+        (by polytime [initialPropagateCode]))
 
 /-- Native generation of all the input carries from unary word width. -/
 theorem computableInPolyTime_carries :
@@ -393,15 +365,6 @@ theorem computableInPolyTime_carryLookahead :
 and one hardwired carry gate. -/
 theorem computableInPolyTime_carryLookaheadAdd :
     ComputableInPolyTime (fun w => (carryLookaheadAdd w).code) encUnary encCode := by
-  have hn : ComputableInPolyTime (fun w : ℕ => w + w) encUnary encUnary := by fun_prop
-  have hn' := unary_to_binary.comp hn
-  have hi := CarryLookahead.computableInPolyTime_identityCode.comp hn
-  have hz : ComputableInPolyTime
-      (fun w => (Circuit.oneGate (σ := signature) (n := w + w) (.const false) Fin.elim0).code)
-      encUnary encCode := by
-    have h : ComputableInPolyTime (fun w : ℕ => ([(Op.const false, [])], [w + w]))
-        encUnary encCode := (const [(Op.const false, [])]).prod (hn'.cons' (const []))
-    exact h
   have ho : ComputableInPolyTime
       (fun w => (Circuit.wiring signature (fun i : Fin w => i.castSucc)).code)
       encUnary encCode := by
@@ -409,12 +372,20 @@ theorem computableInPolyTime_carryLookaheadAdd :
         ([], List.range w) := by
       simpa using Circuit.code_wiring_eq_map (σ := signature)
         (f := fun i : Fin w => i.castSucc) (g := id) fun _ => rfl
-    have h := (const (encOut := encList encGate) []).prod (unary_to_binary.map.comp range)
-    simpa only [he, Function.comp_def, List.map_id_fun', id_eq] using h
-  have h := computableInPolyTime_compCode hn' ho
-    (computableInPolyTime_compCode hn' computableInPolyTime_carryLookahead
-      (computableInPolyTime_appendCode hn' hi hz))
-  simpa only [Function.comp_def, appendCode_code, compCode_code, carryLookaheadAdd] using h
+    simpa only [he, Function.comp_def, List.map_id_fun', id_eq] using
+      (const (encOut := encList encGate) []).prod (unary_to_binary.map.comp range)
+  have hz : ComputableInPolyTime
+      (fun w => (Circuit.oneGate (σ := signature) (n := w + w) (.const false) Fin.elim0).code)
+      encUnary encCode :=
+    (by polytime : ComputableInPolyTime (fun w : ℕ => ([(Op.const false, [])], [w + w]))
+      encUnary encCode)
+  simpa only [Function.comp_def, appendCode_code, compCode_code, carryLookaheadAdd] using
+    computableInPolyTime_compCode (n := fun w : ℕ => w + w) (by polytime) ho
+      (computableInPolyTime_compCode (n := fun w : ℕ => w + w) (by polytime)
+        computableInPolyTime_carryLookahead
+        (computableInPolyTime_appendCode (n := fun w : ℕ => w + w) (by polytime)
+          (CarryLookahead.computableInPolyTime_identityCode.comp
+            (g := fun w : ℕ => w + w) (by polytime)) hz))
 
 /-- Generate the complete carry-save finishing code, including its repeated zero output wires. -/
 theorem computableInPolyTime_carryLookaheadFinish :

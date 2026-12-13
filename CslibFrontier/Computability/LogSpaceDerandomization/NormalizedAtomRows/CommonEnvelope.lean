@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.SecondEnvelope
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.FiniteEnvelope
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FourthMoment
 
 /-!
 # Common deterministic envelopes of the actual two-signal prefixes

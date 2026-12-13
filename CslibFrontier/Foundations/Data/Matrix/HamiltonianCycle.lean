@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Anthropic, PBC. All rights reserved.
+Copyright (c) 2026 Anthropic, PBC, Vincent Liew. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Anthropic, PBC, Christian Reitwiessner
+Authors: Anthropic, PBC, Christian Reitwiessner, Vincent Liew
 -/
 
 module
@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.GroupTheory.Perm.Cycle.Basic
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 public import Mathlib.Logic.Equiv.Fin.Rotate
+import CslibFrontier.Foundations.GroupTheory.Perm.InsertAfter
 import Mathlib.GroupTheory.Perm.Cycle.Concrete
 
 /-!
@@ -27,6 +28,7 @@ in which it visits them from `0` on (`hamiltonianCycleSum_eq_sum_orders`).
 ## Main definitions
 
 * `Matrix.hamiltonianCycleSum`: the Hamiltonian cycle sum.
+* `Matrix.splitVertex`: the matrix with vertex `a` split along a forced arc of weight `1`.
 
 ## Main results
 
@@ -34,10 +36,13 @@ in which it visits them from `0` on (`hamiltonianCycleSum_eq_sum_orders`).
   homomorphisms.
 * `Matrix.hamiltonianCycleSum_submatrix_equiv`: invariance under renaming the indices.
 * `Matrix.hamiltonianCycleSum_eq_sum_orders`: the sum over the orders that start at `0`.
+* `Matrix.hamiltonianCycleSum_splitVertex`: splitting a vertex keeps the Hamiltonian cycle sum.
 
 ## References
 
 * [Claude, *VP ≠ VNP over every field*][AnthropicVPVNP2026]
+* [Anonymous, *A Monotone 2-CNF with an Exponential Lower Bound for Syntactically Multilinear
+  Circuits*, Section 11][Anonymous2026MonotoneCNF]
 -/
 
 public section
@@ -151,5 +156,75 @@ theorem hamiltonianCycleSum_eq_sum_orders (M : Matrix (Fin (k + 1)) (Fin (k + 1)
     exact Finset.prod_congr rfl fun i _ => by rw [cycleOf_apply]
 
 end Orders
+
+end Matrix
+
+namespace Matrix
+
+section SplitVertex
+
+open Equiv Equiv.Perm.Insertion Finset
+
+variable {α : Type*} [Fintype α] [DecidableEq α] {R : Type*} [CommSemiring R]
+
+/-- Split vertex `a` of the arc weights `M` along a forced arc `a → none` of weight `1`: the new
+vertex `none` takes over the arcs leaving `a`, and `a` keeps only the forced arc. -/
+@[expose] def splitVertex (M : Matrix α α R) (a : α) : Matrix (Option α) (Option α) R
+  | some i, some j => if i = a then 0 else M i j
+  | some i, none => if i = a then 1 else 0
+  | none, some j => M a j
+  | none, none => 0
+
+/-- A permutation is one cycle through all of a type when every two elements are in the same
+cycle. -/
+private theorem isCycleOn_univ_iff {β : Type*} (f : Perm β) :
+    f.IsCycleOn Set.univ ↔ ∀ x y, f.SameCycle x y :=
+  ⟨fun h x y => h.2 (Set.mem_univ x) (Set.mem_univ y),
+    fun h => ⟨Set.bijOn_univ.2 f.bijective, fun x _ y _ => h x y⟩⟩
+
+omit [Fintype α] in
+/-- Inserting the new vertex after `a` keeps a permutation one cycle through all vertices. -/
+private theorem isCycleOn_insertAfter_iff [Finite α] (a : α) (σ : Perm α) :
+    (insertAfter σ a).IsCycleOn Set.univ ↔ σ.IsCycleOn Set.univ := by
+  rw [isCycleOn_univ_iff, isCycleOn_univ_iff]
+  exact ⟨fun h x y => (sameCycle_iff σ a (some x) (some y)).1 (h _ _),
+    fun h u v => (sameCycle_iff σ a u v).2 (h _ _)⟩
+
+/-- The weight of `insertAfter σ a` in the split graph is the weight of `σ`. -/
+private theorem prod_splitVertex_insertAfter (M : Matrix α α R) (a : α) (σ : Perm α) :
+    ∏ o, splitVertex M a o (insertAfter σ a o) = ∏ i, M i (σ i) := by
+  rw [Fintype.prod_option, insertAfter_none, Fintype.prod_eq_mul_prod_compl a,
+    Fintype.prod_eq_mul_prod_compl a, insertAfter_at]
+  simp only [splitVertex, ite_true, one_mul]
+  congr 1
+  refine Finset.prod_congr rfl fun i hi => ?_
+  have hi : i ≠ a := by simpa using hi
+  rw [insertAfter_other σ a i hi]
+  simp [hi]
+
+/-- **Splitting a vertex keeps the Hamiltonian cycle sum.** -/
+theorem hamiltonianCycleSum_splitVertex (M : Matrix α α R) (a : α) :
+    (splitVertex M a).hamiltonianCycleSum = M.hamiltonianCycleSum := by
+  classical
+  unfold hamiltonianCycleSum
+  symm
+  refine Finset.sum_bij_ne_zero (fun σ _ _ => insertAfter σ a) (fun σ hσ _ => ?_)
+    (fun σ _ _ τ _ _ h => by simpa using congrArg removeNone h) (fun τ hτ hne => ?_)
+    (fun σ _ _ => (prod_splitVertex_insertAfter M a σ).symm)
+  · simpa [isCycleOn_insertAfter_iff] using hσ
+  · -- a cycle of nonzero weight takes the forced arc out of `a`, so it is an insertion
+    have hfor : τ (some a) = none := by
+      by_contra hne'
+      obtain ⟨j, hj⟩ := Option.ne_none_iff_exists'.1 hne'
+      exact hne (Finset.prod_eq_zero (Finset.mem_univ (some a)) (by simp [hj, splitVertex]))
+    have hins := insertAfter_removeNone τ a hfor
+    refine ⟨removeNone τ, ?_, ?_, hins⟩
+    · have hτc : τ.IsCycleOn Set.univ := by simpa using hτ
+      rw [← hins, isCycleOn_insertAfter_iff] at hτc
+      simpa using hτc
+    · rw [(prod_splitVertex_insertAfter M a _).symm, hins]
+      exact hne
+
+end SplitVertex
 
 end Matrix

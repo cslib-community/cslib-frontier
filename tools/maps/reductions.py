@@ -62,16 +62,68 @@ _NEXT_TOP_LEVEL_RE = re.compile(
     r"enc_structure|namespace|section|end|open|variable|universe|attribute|set_option|#)\b)"
 )
 
-_THM_HEADER_RE = re.compile(
-    r"^(?:@\[[^\]]+\]\s*)*(?:public\s+)?(?:noncomputable\s+)?(theorem|def)\s+"
-    r"([A-Za-z_][A-Za-z0-9_.']*)((?:(?!:=)[\s\S]){0,420}?):\s*((?:(?!:=|\bwhere\b)[\s\S]){1,360}?)(?::=|\bwhere\b)",
+_THM_HEAD_RE = re.compile(
+    r"^(?:@\[[^\]\n]+\][ \t]*)*(?:public[ \t]+)?(?:noncomputable[ \t]+)?(theorem|def)[ \t]+"
+    r"([A-Za-z_][A-Za-z0-9_.']*)",
     re.MULTILINE,
 )
+_THM_END_RE = re.compile(r":=|\bwhere\b")
 _ENC_START_RE = re.compile(r"^enc_structure\s+([A-Za-z_][A-Za-z0-9_.']*)", re.MULTILINE)
 _STRUCT_DEF_RE = re.compile(
     r"^structure\s+([A-Za-z0-9_']+)[^\n]*\bwhere\b\n((?:(?:[ \t]+.*|)\n)*?)(?=^(?:deriving|end|section|namespace|/--|@|public|private|def|abbrev|theorem|structure|enc_structure|\Z))",
     re.MULTILINE,
 )
+
+
+def _iter_thm_headers(text: str):
+    """Yield `(start, name_start, end, kind, name, params, dtype)` for top-level headers in O(n) time."""
+    n = len(text)
+    pos = 0
+    cached_end: re.Match[str] | None = None
+    end_exhausted = False
+    cached_colon = -2
+    while pos < n:
+        m = _THM_HEAD_RE.search(text, pos)
+        if m is None:
+            return
+        p = m.end()
+        if not end_exhausted and (cached_end is None or cached_end.start() < p):
+            cached_end = _THM_END_RE.search(text, p)
+            if cached_end is None:
+                end_exhausted = True
+        if end_exhausted or cached_end is None:
+            return
+        end_start = cached_end.start()
+        end_end = cached_end.end()
+        if cached_colon != -1 and cached_colon < p:
+            cached_colon = text.find(":", p)
+        if cached_colon < 0 or cached_colon >= end_start or cached_colon > p + 420:
+            pos = p
+            continue
+        limit = min(p + 421, end_start)
+        c = cached_colon
+        matched = False
+        while c >= 0 and c < limit:
+            ws_end = c + 1
+            while ws_end < end_start and text[ws_end].isspace():
+                ws_end += 1
+            dtype_len = end_start - ws_end
+            if 1 <= dtype_len <= 360:
+                yield (
+                    m.start(),
+                    m.start(2),
+                    end_end,
+                    m.group(1),
+                    m.group(2),
+                    text[p:c],
+                    text[ws_end:end_start],
+                )
+                pos = end_end
+                matched = True
+                break
+            c = text.find(":", c + 1, limit)
+        if not matched:
+            pos = p
 
 # Generic bare encoding identifiers that should always carry their enclosing namespace.
 _BARE_ENC_NAMES = frozenset({"enc", "encoding"})
@@ -449,20 +501,19 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
             if not has_comp:
                 continue
 
-            for tm in _THM_HEADER_RE.finditer(text):
+            for tm_start, tm_name_start, tm_end, dkind, dname, dparams, dtype in _iter_thm_headers(text):
                 # Skip private declarations.
-                line_start = text.rfind("\n", 0, tm.start()) + 1
-                if "private " in text[line_start:tm.start() + 20]:
+                line_start = text.rfind("\n", 0, tm_start) + 1
+                if "private " in text[line_start:tm_start + 20]:
                     continue
-                dkind, dname, dparams, dtype = tm.groups()
                 dtype_flat = re.sub(r"\s+", " ", dtype).strip()
                 # Skip conditional implications (`→` in conclusion or reduction hypothesis in params).
                 if " → " in dtype_flat or " ↔ " in dtype_flat:
                     continue
                 if any(k in dparams for k in ("Hard", "Complete", "Reducible", "Reduction", "⊆")):
                     continue
-                lno = lidx.line_at(tm.start(2))
-                ns = lidx.namespace_at(tm.start())
+                lno = lidx.line_at(tm_name_start)
+                ns = lidx.namespace_at(tm_start)
 
                 def _qualify_sig_enc(e: str) -> str:
                     ec = _clean_enc(e)
@@ -501,7 +552,7 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
                     # Inspect the immediately following proof snippet (≤ 420 chars), bounded at the
                     # start of the next top-level declaration so adjacent theorems cannot leak in.
                     if not is_complete:
-                        proof_snip = text[tm.end(): tm.end() + 420]
+                        proof_snip = text[tm_end: tm_end + 420]
                         stop = _NEXT_TOP_LEVEL_RE.search(proof_snip)
                         if stop:
                             proof_snip = proof_snip[:stop.start()]

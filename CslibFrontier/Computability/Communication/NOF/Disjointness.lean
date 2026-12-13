@@ -1,0 +1,596 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Communication.NOF.DisjPattern
+import CslibFrontier.Computability.Communication.PatternMatrix
+import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
+import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
+
+/-!
+# Multiparty number-on-forehead set disjointness lower bounds
+
+In the `k`-party *number-on-forehead* (NOF) set disjointness problem (`NOF.disjointness k N`), each
+of the `k` players holds a subset of `Fin N` encoded as a bit string `x i : Fin N → Bool`, and the
+players want to decide whether the `k` sets have empty common intersection (`∀ t, ∃ i, x i t =
+false`), the negation of `NOF.intersect k N` (`∃ t, ∀ i, x i t = true`)
+[Chattopadhyay and Ada][ChattopadhyayAda2008], [Lee and Shraibman][LeeShraibman2009].
+
+This module proves unconditional `Ω_k(N ^ (1 / (k + 1)))` randomized NOF communication complexity
+lower bounds for `NOF.disjointness k N` for every `k ≥ 2`, breaking the classical `O(log N)`
+barrier for `k ≥ 3` players:
+
+1. **Nisan–Szegedy dual polynomial for `OR_n` (`exists_dualPoly_orBool`):** chains
+   `QueryComplexity.one_sub_two_mul_mul_blockSensitivity_le_of_mem_lowDegree` (`NisanSzegedy.lean`)
+   on `orBool n` (`blockSensitivity ≥ n`) with Hahn–Banach separation on
+   `BitString.lowDegree ℝ (Fin n) d` to obtain a pure high-degree (`> d`) dual polynomial `ψ` with
+   `∑ z, |ψ z| = 1` and correlation `> 2 / 3` whenever `6 * d ^ 2 < n`.
+2. **The `(r + 1)`-party disjointness pattern tensor (`NOF.DisjInput`, `NOF.disjExtract`):**
+   embeds `orBool n ∘ disjExtract` as an exact subfunction of
+   `NOF.intersect (r + 1) (n * m ^ r)` (`exists_embed_intersect_eq_orBool`), where player `0` holds
+   `n` blocks of `m ^ r` bits and each of the remaining `r` players holds one coordinate in `Fin m`
+   per block, encoded as a coordinate hyperplane indicator.
+3. **Multiparty cube-norm & Chernoff bound (`NOF.abs_sum_cylinderIntersection_disjPattern_le`):**
+   lifts any degree-`d` dual polynomial `ψ` to `Φ x = 2 ^ n * ψ (disjExtract x)` and evaluates the
+   `2 ^ (r + 1)`-corner BNS–Chung–Raz cube expectation (`NOF.pow_expect_mul_prod_le`):
+   - Whenever fewer than `d` blocks have a pointer collision between `a` and `b`, the expectation
+     over player `0`'s input vanishes identically by orthogonality to degree `< d`.
+   - Whenever `B ≥ d` blocks collide, conditioning on the bad blocks factors the expectation over
+     the `2 ^ r` distinct pointers on the good blocks, giving `≤ (2 ^ (2 ^ (r + 1))) ^ B`.
+   - An exponential moment (Chernoff) bound over the `n` independent blocks yields cube expectation
+     at most `(1 / 4) ^ d` whenever `n * r * 12 * 2 ^ (2 ^ (r + 1)) ≤ d * m`.
+4. **Unconditional `Ω_k(N ^ (1 / (k + 1)))` NOF disjointness lower bounds:**
+   via `ViewProtocol.PublicCoin.generalized_discrepancy_bound` (`ViewProtocol.Discrepancy`) and
+   `NOF.PublicCoin.ecomplexityFun_comap_le` (`NOF.Protocol`):
+   - `NOF.PublicCoin.disjPattern_lower_bound`: general dual-to-NOF lifting theorem.
+   - `NOF.PublicCoin.disjointness_lower_bound_quarter`: explicit `1 / 4`-error bound
+     `d / 2 ^ r - 3 ≤ ecomplexityFun (1 / 4) (disjointness (r + 1) (n * m ^ r))` for
+     `6 * d ^ 2 < n` and `n * r * 12 * 2 ^ (2 ^ (r + 1)) ≤ d * m`.
+   - `NOF.PublicCoin.disjointness_lower_bound_one_third`,
+     `NOF.PublicCoin.disjointness_poly_lower_bound`: amplified `1 / 3`-error polynomial lower bound
+     `N ≤ B_k * (c + 1) ^ (k + 1)` for every `k ≥ 2` and every `N : ℕ`.
+   - `NOF.PublicCoin.disjointness_superpolylog`: for every `k ≥ 2` and every `p : ℕ`,
+     `(Nat.log 2 N) ^ p < NOF.PublicCoin.ecomplexityFun (1 / 3) (NOF.disjointness k N)` for all
+     sufficiently large `N`.
+
+## Main definitions
+
+* `Cslib.Communication.NOF.intersect`, `Cslib.Communication.NOF.disjointness`: `k`-party NOF set
+  intersection and set disjointness on `Fin N`.
+* `Cslib.Communication.NOF.DisjInput`, `Cslib.Communication.NOF.disjExtract`: the `(r + 1)`-party
+  disjointness pattern-tensor input space and projection map.
+
+## Main results
+
+* `Cslib.Communication.NOF.PublicCoin.ecomplexityFun_disjointness_eq_intersect`,
+  `Cslib.Communication.NOF.PublicCoin.ecomplexityFun_disjointness_mono`: negation invariance and
+  universe monotonicity for NOF disjointness.
+* `Cslib.Communication.NOF.PublicCoin.disjPattern_lower_bound`: general dual-to-NOF lifting on the
+  disjointness pattern tensor.
+* `Cslib.Communication.NOF.PublicCoin.disjointness_lower_bound_quarter`,
+  `Cslib.Communication.NOF.PublicCoin.disjointness_lower_bound_one_third`,
+  `Cslib.Communication.NOF.PublicCoin.disjointness_poly_lower_bound`,
+  `Cslib.Communication.NOF.PublicCoin.disjointness_superpolylog`: unconditional
+  `Ω_k(N ^ (1 / (k + 1)))` and super-polylogarithmic lower bounds for `k`-party NOF set
+  disjointness [Chattopadhyay and Ada][ChattopadhyayAda2008],
+  [Lee and Shraibman][LeeShraibman2009].
+
+## References
+
+* [A. Chattopadhyay and A. Ada, *Multiparty Communication Complexity of
+  Disjointness*][ChattopadhyayAda2008]
+* [T. Lee and A. Shraibman, *Disjointness is Hard in the Multiparty Number-on-the-Forehead
+  Model*][LeeShraibman2009]
+* [N. Nisan and M. Szegedy, *On the degree of Boolean functions as real
+  polynomials*][NisanSzegedy1994]
+* [L. Babai, N. Nisan and M. Szegedy, *Multiparty protocols, pseudorandom generators for logspace,
+  and time-space trade-offs*][BabaiNisanSzegedy1992]
+-/
+
+public section
+
+namespace Cslib.Communication.NOF
+
+open Finset Function BitString Probability QueryComplexity
+open scoped BigOperators
+
+/-! ### Multiparty NOF set disjointness and protocol reductions -/
+
+/-- `k`-party set intersection on `Fin N`: `true` iff all `k` players hold `true` at some common
+coordinate `t : Fin N`. -/
+@[expose]
+def intersect (k N : ℕ) (x : Fin k → Fin N → Bool) : Bool :=
+  decide (∃ t : Fin N, ∀ i : Fin k, x i t = true)
+
+/-- `k`-party set disjointness on `Fin N` [Chattopadhyay and Ada][ChattopadhyayAda2008],
+[Lee and Shraibman][LeeShraibman2009]: `true` iff no coordinate `t : Fin N` is set by all `k`
+players. -/
+@[expose]
+def disjointness (k N : ℕ) (x : Fin k → Fin N → Bool) : Bool :=
+  !(intersect k N x)
+
+/-- `disjointness k N` and `intersect k N` have identical public-coin NOF complexity. -/
+theorem PublicCoin.ecomplexityFun_disjointness_eq_intersect (ε : ℝ) (k N : ℕ) :
+    PublicCoin.ecomplexityFun ε (disjointness k N) =
+      PublicCoin.ecomplexityFun ε (intersect k N) :=
+  ViewProtocol.PublicCoin.ecomplexityFun_not view ε (intersect k N)
+
+/-- Universe monotonicity: for every `k` and `N₁ ≤ N₂`, `disjointness k N₁` reduces to
+`disjointness k N₂`. -/
+theorem PublicCoin.ecomplexityFun_disjointness_mono (ε : ℝ) {k N₁ N₂ : ℕ}
+    (hN : N₁ ≤ N₂) :
+    PublicCoin.ecomplexityFun ε (disjointness k N₁) ≤
+      PublicCoin.ecomplexityFun ε (disjointness k N₂) := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · let f₂ : (Fin 0 → Fin N₂ → Bool) → Bool :=
+      fun x => if N₁ = 0 ∧ N₂ ≠ 0 then !(disjointness 0 N₂ x) else disjointness 0 N₂ x
+    have hf₂ :
+        PublicCoin.ecomplexityFun ε f₂ = PublicCoin.ecomplexityFun ε (disjointness 0 N₂) := by
+      by_cases h : N₁ = 0 ∧ N₂ ≠ 0
+      · simpa only [f₂, ite_eq_left h] using
+          ViewProtocol.PublicCoin.ecomplexityFun_not view ε (disjointness 0 N₂)
+      · simp only [f₂, ite_eq_right h]
+    let emb0 : ∀ _ : Fin 0, (Fin N₁ → Bool) → (Fin N₂ → Bool) := fun i => i.elim0
+    have heq :
+        (fun x : Fin 0 → Fin N₁ → Bool => f₂ (fun i => emb0 i (x i))) = disjointness 0 N₁ := by
+      funext x
+      have hf2eq : (fun i : Fin 0 => emb0 i (x i)) = fun i => i.elim0 := funext fun i => i.elim0
+      rw [hf2eq]
+      by_cases h1 : N₁ = 0
+      · subst h1
+        by_cases h2 : N₂ = 0
+        · subst h2
+          simp [f₂, disjointness, intersect]
+        · have h2e : ∃ _ : Fin N₂, True := ⟨⟨0, Nat.pos_of_ne_zero h2⟩, trivial⟩
+          simp [f₂, h2, disjointness, intersect, h2e]
+      · have h1e : ∃ _ : Fin N₁, True := ⟨⟨0, Nat.pos_of_ne_zero h1⟩, trivial⟩
+        have h2e : ∃ _ : Fin N₂, True := ⟨⟨0, by omega⟩, trivial⟩
+        simp [f₂, h1, disjointness, intersect, h1e, h2e]
+    rw [← hf₂, ← heq]
+    exact PublicCoin.ecomplexityFun_comap_le ε f₂ emb0
+  · let emb : ∀ _ : Fin k, (Fin N₁ → Bool) → (Fin N₂ → Bool) :=
+      fun _ v t => if ht : t.val < N₁ then v ⟨t.val, ht⟩ else false
+    have heq : (fun x : Fin k → Fin N₁ → Bool => disjointness k N₂ (fun i => emb i (x i))) =
+        disjointness k N₁ := by
+      funext x
+      simp only [disjointness, intersect]
+      congr 1
+      apply decide_eq_decide.mpr
+      constructor
+      · rintro ⟨t, ht⟩
+        by_cases hlt : t.val < N₁
+        · exact ⟨⟨t.val, hlt⟩, fun i => by simpa [emb, hlt] using ht i⟩
+        · have h0 := ht ⟨0, by omega⟩
+          simp [emb, hlt] at h0
+      · rintro ⟨t, ht⟩
+        refine ⟨⟨t.val, lt_of_lt_of_le t.isLt hN⟩, fun i => ?_⟩
+        simp [emb, t.isLt, ht i]
+    rw [← heq]
+    exact PublicCoin.ecomplexityFun_comap_le ε (disjointness k N₂) emb
+
+/-! ### Nisan–Szegedy dual polynomial for `OR_n` -/
+
+/-- The `n`-bit Boolean `OR` function. -/
+private def orBool (n : ℕ) (z : BitString n) : Bool :=
+  decide (∃ r : Fin n, z r = true)
+
+/-- `orBool n` has block sensitivity at least `n` (at the all-`false` string, every singleton
+coordinate is a sensitive block). -/
+private theorem le_blockSensitivity_orBool (n : ℕ) :
+    n ≤ blockSensitivity (orBool n) := by
+  let x₀ : BitString n := fun _ => false
+  let F : Finset (Block n) := Finset.univ.image fun r : Fin n => ({r} : Finset (Fin n))
+  have hF_mem : F ∈ sensitiveFamilies (orBool n) x₀ := by
+    rw [mem_sensitiveFamilies]
+    refine ⟨?_, ?_⟩
+    · intro B hB
+      obtain ⟨r, _, rfl⟩ := mem_image.mp hB
+      change orBool n (flipBlock {r} x₀) ≠ orBool n x₀
+      have h0 : orBool n x₀ = false := by simp [orBool, x₀]
+      have h1 : orBool n (flipBlock {r} x₀) = true := by
+        rw [orBool, decide_eq_true_iff]
+        exact ⟨r, by simp [flipBlock_apply_of_mem, x₀]⟩
+      rw [h0, h1]
+      decide
+    · intro B₁ hB₁ B₂ hB₂ hne
+      obtain ⟨r₁, _, rfl⟩ := mem_image.mp hB₁
+      obtain ⟨r₂, _, rfl⟩ := mem_image.mp hB₂
+      have hr : r₁ ≠ r₂ := fun h => hne (congrArg _ h)
+      exact Finset.disjoint_singleton.mpr hr
+  have hF_card : #F = n := by
+    rw [card_image_of_injective _ (fun _ _ h => Finset.singleton_injective h), card_univ,
+      Fintype.card_fin]
+  calc n = #F := hF_card.symm
+    _ ≤ blockSensitivityAt (orBool n) x₀ := Finset.le_sup (f := Finset.card) hF_mem
+    _ ≤ blockSensitivity (orBool n) :=
+        Finset.le_sup (f := blockSensitivityAt (orBool n)) (mem_univ x₀)
+
+/-- **Nisan–Szegedy dual polynomial for `OR_n`**: whenever `6 * d ^ 2 < n`, there exists a dual
+polynomial `ψ : (Fin n → Bool) → ℝ` orthogonal to all degree-`≤ d` characters, with `∑ z, |ψ z| = 1`
+and `2 / 3 < ∑ z, ψ z * signVal (orBool n z)`. -/
+private theorem exists_dualPoly_orBool {n d : ℕ} (hnd : 6 * d ^ 2 < n) :
+    ∃ ψ : (Fin n → Bool) → ℝ,
+      (∀ S : Finset (Fin n), #S ≤ d → fourierCoeff ψ S = 0) ∧
+      (∑ z, |ψ z| = 1) ∧
+      (2 / 3 : ℝ) < ∑ z, ψ z * signVal (orBool n z) := by
+  have hnot : ¬ Communication.IsApproxByDegree d (2 / 3 : ℝ) (orBool n) := by
+    rintro ⟨p, hp, hperr⟩
+    let q : BitString n → ℝ := fun z => (1 - p z) / 2
+    have hq_mem : q ∈ lowDegree ℝ (Fin n) d := by
+      have h2 := Submodule.smul_mem (lowDegree ℝ (Fin n) d) (1 / 2 : ℝ) (one_sub_mem_lowDegree hp)
+      convert h2 using 1
+      funext z
+      simp only [q, Pi.smul_apply, Pi.sub_apply, Pi.one_apply, smul_eq_mul]
+      ring
+    have hq_err : ∀ z, |q z - bitVal ℝ (orBool n z)| ≤ (1 / 3 : ℝ) := fun z => by
+      have hdiff : q z - bitVal ℝ (orBool n z) = (signVal (orBool n z) - p z) / 2 := by
+        cases orBool n z
+        · simp [q]
+        · simp [q]
+          ring
+      rw [hdiff, abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+      linarith [hperr z]
+    have hns := one_sub_two_mul_mul_blockSensitivity_le_of_mem_lowDegree hq_mem hq_err
+    have hbs := le_blockSensitivity_orBool n
+    cast_linarith
+  obtain ⟨ψ, hdual, hcorr⟩ :=
+    Communication.exists_isDualPoly_of_not_isApproxByDegree (by norm_num) hnot
+  exact ⟨ψ, hdual.orth, hdual.l1_eq_one, hcorr⟩
+
+/-! ### Dual-to-NOF lifting and multiparty NOF disjointness lower bounds -/
+
+/-- **General dual-to-NOF lifting theorem on the `(r + 1)`-party disjointness pattern tensor**:
+if `f : (Fin n → Bool) → Bool` admits a degree-`d` dual polynomial
+(`∀ #S < d, fourierCoeff ψ S = 0`, `∑ z, |ψ z| = 1`, `γ ≤ ∑ z, ψ z * signVal (f z)`) and
+`n * r * 12 * 2 ^ (2 ^ (r + 1)) ≤ d * m`, then every `(r + 1)`-party public-coin NOF protocol of
+depth at most `c` computing `f ∘ disjExtract` with error at most `ε` (`2 * ε ≤ γ`) satisfies
+`(γ - 2 * ε) ^ (2 ^ (r + 1)) * 4 ^ d ≤ 2 ^ (c * 2 ^ (r + 1))`. -/
+theorem PublicCoin.disjPattern_lower_bound {r n m d c : ℕ}
+    (hn : 1 ≤ n) (hm : 1 ≤ m)
+    (hm_ge : n * r * 12 * 2 ^ (2 ^ (r + 1)) ≤ d * m)
+    {γ ε : ℝ} (hγε : 2 * ε ≤ γ)
+    (f : (Fin n → Bool) → Bool) (ψ : (Fin n → Bool) → ℝ)
+    (horth : ∀ S : Finset (Fin n), #S < d → fourierCoeff ψ S = 0)
+    (hl1 : ∑ z, |ψ z| = 1)
+    (hcorr_ψ : γ ≤ ∑ z, ψ z * signVal (f z))
+    {μ : PublicCoin (DisjInput r n m) Bool}
+    (hsol : μ.Solves ε (fun x b => f (disjExtract x) = b) Set.univ)
+    (hdepth : μ.depth ≤ c) :
+    (γ - 2 * ε) ^ (2 ^ (r + 1)) * (4 : ℝ) ^ d ≤ (2 : ℝ) ^ (c * 2 ^ (r + 1)) := by
+  classical
+  have _ := hn
+  let Φ : (∀ i, DisjInput r n m i) → ℝ := fun x => (2 : ℝ) ^ n * ψ (disjExtract x)
+  have hcard_pos : (0 : ℝ) < (Fintype.card (∀ i, DisjInput r n m i) : ℝ) := by
+    have : Nonempty (∀ i, DisjInput r n m i) :=
+      ⟨Fin.cases (motive := DisjInput r n m) (fun _ _ => false) (fun _ _ => ⟨0, by omega⟩)⟩
+    exact Nat.cast_pos.mpr Fintype.card_pos
+  have hnorm_eq : ∑ x : ∀ i, DisjInput r n m i, |Φ x| =
+      (Fintype.card (∀ i, DisjInput r n m i) : ℝ) := by
+    have h1 : 𝔼 x : ∀ i, DisjInput r n m i, |Φ x| = 1 := by
+      have h3 : (𝔼 x : ∀ i, DisjInput r n m i, |Φ x|) =
+          𝔼 x : ∀ i, DisjInput r n m i, (2 : ℝ) ^ n * |ψ (disjExtract x)| :=
+        Finset.expect_congr rfl fun x _ => by
+          simp only [Φ, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < (2 : ℝ) ^ n)]
+      rw [h3, expect_disjExtract hm (fun z => (2 : ℝ) ^ n * |ψ z|),
+        Fintype.expect_eq_sum_div_card, ← Finset.mul_sum, hl1, mul_one]
+      simp
+    rw [Fintype.expect_eq_sum_div_card] at h1
+    exact (div_eq_iff hcard_pos.ne').mp h1 |>.trans (one_mul _)
+  have hnorm_pos : 0 < ∑ x, |Φ x| := hnorm_eq.symm ▸ hcard_pos
+  have hcorr : γ * (∑ x, |Φ x|) ≤ ∑ x, Φ x * signVal (f (disjExtract x)) := by
+    have h1 : 𝔼 x : ∀ i, DisjInput r n m i, Φ x * signVal (f (disjExtract x)) =
+        ∑ z, ψ z * signVal (f z) := by
+      rw [expect_disjExtract hm (fun z => (2 : ℝ) ^ n * ψ z * signVal (f z)),
+        Fintype.expect_eq_sum_div_card]
+      have hcard : (Fintype.card (Fin n → Bool) : ℝ) = (2 : ℝ) ^ n := by simp
+      rw [hcard, div_eq_iff (by positivity), Finset.sum_mul]
+      exact Finset.sum_congr rfl fun z _ => by ring
+    rw [Fintype.expect_eq_sum_div_card] at h1
+    rw [(div_eq_iff hcard_pos.ne').mp h1, hnorm_eq]
+    exact mul_le_mul_of_nonneg_right hcorr_ψ hcard_pos.le
+  set D : ℝ := ((1 / 4 : ℝ) ^ d) ^ ((2 ^ (r + 1) : ℝ)⁻¹)
+  have hD_nn : 0 ≤ D := Real.rpow_nonneg (by positivity) _
+  have hD_pow : D ^ (2 ^ (r + 1)) = (1 / 4 : ℝ) ^ d := by
+    rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]
+    have hcast : ((2 ^ (r + 1) : ℕ) : ℝ) = (2 : ℝ) ^ (r + 1) := by norm_cast
+    rw [hcast, inv_mul_cancel₀ (by positivity), Real.rpow_one]
+  have hcyl : ∀ φ : ∀ i, View (DisjInput r n m) i → Bool,
+      |∑ x with x ∈ cylinderIntersection φ, Φ x| ≤ D * (∑ x, |Φ x|) := fun φ => by
+    have hbound :
+        (|(∑ x with x ∈ cylinderIntersection φ, Φ x) /
+          (Fintype.card (∀ i, DisjInput r n m i) : ℝ)|) ^ (2 ^ (r + 1)) ≤ D ^ (2 ^ (r + 1)) := by
+      rw [hD_pow]
+      exact abs_sum_cylinderIntersection_disjPattern_le hm hm_ge ψ horth hl1 φ
+    have habs_le := le_of_pow_le_pow_left₀ (by positivity : 2 ^ (r + 1) ≠ 0) hD_nn hbound
+    rw [abs_div, abs_of_pos hcard_pos, div_le_iff₀ hcard_pos] at habs_le
+    rwa [hnorm_eq]
+  have hpow_gd := pow_le_pow_left₀ (by linarith : 0 ≤ γ - 2 * ε)
+    (ViewProtocol.PublicCoin.generalized_discrepancy_bound Φ hnorm_pos hcorr hcyl hsol hdepth)
+    (2 ^ (r + 1))
+  rw [mul_pow, hD_pow, ← pow_mul] at hpow_gd
+  have hmul := mul_le_mul_of_nonneg_right hpow_gd (by positivity : (0 : ℝ) ≤ (4 : ℝ) ^ d)
+  have hcancel : (1 / 4 : ℝ) ^ d * (4 : ℝ) ^ d = 1 := by
+    rw [← mul_pow]
+    norm_num
+  rwa [mul_assoc, hcancel, mul_one] at hmul
+
+/-- Exact embedding of `orBool n ∘ disjExtract` into `intersect (r + 1) (n * m ^ r)`. -/
+private theorem exists_embed_intersect_eq_orBool (r n m : ℕ) :
+    ∃ emb : ∀ i : Fin (r + 1), DisjInput r n m i → (Fin (n * m ^ r) → Bool),
+      ∀ x : ∀ i, DisjInput r n m i,
+        intersect (r + 1) (n * m ^ r) (fun i => emb i (x i)) = orBool n (disjExtract x) := by
+  have hcard : Fintype.card (Fin n × (Fin r → Fin m)) = n * m ^ r := by
+    simp [Fintype.card_prod]
+  let e : Fin (n * m ^ r) ≃ Fin n × (Fin r → Fin m) := (Fintype.equivFinOfCardEq hcard).symm
+  let emb : ∀ i : Fin (r + 1), DisjInput r n m i → (Fin (n * m ^ r) → Bool) :=
+    Fin.cases
+      (fun x₀ t => x₀ (e t).1 (e t).2)
+      (fun p v t => decide ((e t).2 p = v (e t).1))
+  refine ⟨emb, fun x => ?_⟩
+  simp only [intersect, orBool]
+  apply decide_eq_decide.mpr
+  constructor
+  · rintro ⟨t, ht⟩
+    refine ⟨(e t).1, ?_⟩
+    have h0 : x 0 (e t).1 (e t).2 = true := ht 0
+    have hvec : (e t).2 = fun p : Fin r => x p.succ (e t).1 := by
+      funext p
+      have hp := ht p.succ
+      simpa [emb] using hp
+    simpa [disjExtract, hvec] using h0
+  · rintro ⟨b, hb⟩
+    refine ⟨e.symm (b, fun p => x p.succ b), fun i => ?_⟩
+    induction i using Fin.cases with
+    | zero => simpa [emb, disjExtract] using hb
+    | succ p => simp [emb]
+
+/-- **Explicit `1 / 4`-error multiparty NOF set disjointness lower bound**
+[Chattopadhyay and Ada][ChattopadhyayAda2008], [Lee and Shraibman][LeeShraibman2009]:
+for every `r ≥ 1` (`k = r + 1 ≥ 2` players) and `d : ℕ`, setting `n = 6 * d ^ 2 + 1` and
+`m = 12 * r * 2 ^ (2 ^ (r + 1)) * (6 * d + 1)`, every public-coin `(r + 1)`-party NOF protocol of
+depth at most `c` computing `disjointness (r + 1) (n * m ^ r)` with error at most `1 / 4` satisfies
+`d / 2 ^ r ≤ c + 3`. -/
+theorem PublicCoin.disjointness_lower_bound_quarter (r d : ℕ) (hr : 1 ≤ r) :
+    let n := 6 * d ^ 2 + 1
+    let m := 12 * r * 2 ^ (2 ^ (r + 1)) * (6 * d + 1)
+    ((d / 2 ^ r - 3 : ℕ) : ℕ∞) ≤
+      PublicCoin.ecomplexityFun (1 / 4) (disjointness (r + 1) (n * m ^ r)) := by
+  intro n m
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · simp
+  rw [PublicCoin.ecomplexityFun_disjointness_eq_intersect]
+  obtain ⟨emb, hemb⟩ := exists_embed_intersect_eq_orBool r n m
+  have hred :
+      PublicCoin.ecomplexityFun (1 / 4)
+          (fun x : ∀ i, DisjInput r n m i => orBool n (disjExtract x)) ≤
+        PublicCoin.ecomplexityFun (1 / 4) (intersect (r + 1) (n * m ^ r)) := by
+    have hfun : (fun x : ∀ i, DisjInput r n m i => orBool n (disjExtract x)) =
+        fun x => intersect (r + 1) (n * m ^ r) (fun i => emb i (x i)) :=
+      funext fun x => (hemb x).symm
+    rw [hfun]
+    exact PublicCoin.ecomplexityFun_comap_le (1 / 4) (intersect (r + 1) (n * m ^ r)) emb
+  refine le_trans ?_ hred
+  change ((d / 2 ^ r - 3 : ℕ) : ℕ∞) ≤
+    PublicCoin.ecomplexity (1 / 4) (fun x b => orBool n (disjExtract x) = b) Set.univ
+  rw [ViewProtocol.PublicCoin.le_ecomplexity_iff]
+  intro μ hsol
+  by_cases hfin : μ.depth = ⊤
+  · simp [hfin]
+  · obtain ⟨c, hc⟩ := ENat.ne_top_iff_exists.mp hfin
+    rw [← hc, Nat.cast_le]
+    obtain ⟨ψ, horth, hl1, hcorr⟩ := exists_dualPoly_orBool (n := n) (d := d) (by omega)
+    have hm_ge : n * r * 12 * 2 ^ (2 ^ (r + 1)) ≤ (d + 1) * m := by
+      have h1 : n ≤ (d + 1) * (6 * d + 1) := by
+        dsimp only [n]
+        nlinarith
+      have h2 :
+          n * (12 * r * 2 ^ (2 ^ (r + 1))) ≤
+            (d + 1) * (6 * d + 1) * (12 * r * 2 ^ (2 ^ (r + 1))) :=
+        Nat.mul_le_mul_right _ h1
+      linarith [
+        show n * r * 12 * 2 ^ (2 ^ (r + 1)) = n * (12 * r * 2 ^ (2 ^ (r + 1))) by ring,
+        show (d + 1) * m = (d + 1) * (6 * d + 1) * (12 * r * 2 ^ (2 ^ (r + 1))) by
+          simp only [m]
+          ring]
+    have hm_pos : 1 ≤ m := by
+      have : 0 < 12 * r * 2 ^ (2 ^ (r + 1)) * (6 * d + 1) := by positivity
+      exact this
+    have hlb := PublicCoin.disjPattern_lower_bound (d := d + 1) (by omega) hm_pos hm_ge
+      (γ := 2 / 3) (ε := 1 / 4) (by norm_num) (orBool n) ψ
+      (fun S hS => horth S (Nat.lt_succ_iff.mp hS)) hl1 hcorr.le hsol (by rw [hc])
+    -- `(1 / 6) ^ (2 ^ (r + 1)) * 4 ^ (d + 1) ≤ 2 ^ (c * 2 ^ (r + 1))`.
+    -- Since `6 ≤ 8 = 2 ^ 3`, `4 ^ (d + 1) ≤ 2 ^ ((c + 3) * 2 ^ (r + 1))`.
+    have hpow2 : (2 : ℝ) ^ (2 * (d + 1)) ≤ (2 : ℝ) ^ ((c + 3) * 2 ^ (r + 1)) := by
+      have h6le8 : (6 : ℝ) ^ (2 ^ (r + 1)) ≤ (8 : ℝ) ^ (2 ^ (r + 1)) :=
+        pow_le_pow_left₀ (by norm_num) (by norm_num) _
+      have hmul := mul_le_mul_of_nonneg_left hlb
+        (pow_nonneg (by norm_num : (0 : ℝ) ≤ 6) (2 ^ (r + 1)))
+      have hlhs :
+          (6 : ℝ) ^ (2 ^ (r + 1)) *
+              ((2 / 3 - 2 * (1 / 4 : ℝ)) ^ (2 ^ (r + 1)) * (4 : ℝ) ^ (d + 1)) =
+            (4 : ℝ) ^ (d + 1) := by
+        rw [← mul_assoc, ← mul_pow]
+        norm_num
+      have hrhs : (6 : ℝ) ^ (2 ^ (r + 1)) * (2 : ℝ) ^ (c * 2 ^ (r + 1)) ≤
+          (2 : ℝ) ^ ((c + 3) * 2 ^ (r + 1)) := by
+        calc _ ≤ (8 : ℝ) ^ (2 ^ (r + 1)) * (2 : ℝ) ^ (c * 2 ^ (r + 1)) :=
+              mul_le_mul_of_nonneg_right h6le8 (by positivity)
+          _ = (2 : ℝ) ^ (3 * 2 ^ (r + 1)) * (2 : ℝ) ^ (c * 2 ^ (r + 1)) := by
+              rw [show (8 : ℝ) = (2 : ℝ) ^ 3 by norm_num, ← pow_mul]
+          _ = (2 : ℝ) ^ ((c + 3) * 2 ^ (r + 1)) := by
+              rw [← pow_add]
+              congr 1
+              ring
+      have h4eq : (4 : ℝ) ^ (d + 1) = (2 : ℝ) ^ (2 * (d + 1)) := by
+        rw [show (4 : ℝ) = (2 : ℝ) ^ 2 by norm_num, ← pow_mul]
+      linarith
+    have hnat : 2 ^ (2 * (d + 1)) ≤ 2 ^ ((c + 3) * 2 ^ (r + 1)) := by exact_mod_cast hpow2
+    have hexp : 2 * (d + 1) ≤ (c + 3) * 2 ^ (r + 1) :=
+      (Nat.pow_le_pow_iff_right (by omega : 1 < 2)).mp hnat
+    have hdiv : d ≤ (c + 3) * 2 ^ r := by
+      have hpow : 2 ^ (r + 1) = 2 * 2 ^ r := by rw [pow_succ, mul_comm]
+      rw [hpow] at hexp
+      nlinarith
+    have hq : d / 2 ^ r ≤ c + 3 := Nat.div_le_of_le_mul (by linarith [mul_comm (c + 3) (2 ^ r)])
+    omega
+
+/-- **Explicit `1 / 3`-error multiparty NOF set disjointness lower bound** (amplified via
+`ViewProtocol.PublicCoin.ecomplexity_le_two_mul_mul` with `24` repetitions):
+`d / 2 ^ r - 3 ≤ 24 * ecomplexityFun (1 / 3) (disjointness (r + 1) (n * m ^ r))`. -/
+theorem PublicCoin.disjointness_lower_bound_one_third (r d : ℕ) (hr : 1 ≤ r) :
+    let n := 6 * d ^ 2 + 1
+    let m := 12 * r * 2 ^ (2 ^ (r + 1)) * (6 * d + 1)
+    ((d / 2 ^ r - 3 : ℕ) : ℕ∞) ≤
+      24 * PublicCoin.ecomplexityFun (1 / 3) (disjointness (r + 1) (n * m ^ r)) := by
+  intro n m
+  have h1 := PublicCoin.disjointness_lower_bound_quarter r d hr
+  have h2 : PublicCoin.ecomplexityFun (1 / 4) (disjointness (r + 1) (n * m ^ r)) ≤
+      PublicCoin.ecomplexityFun ((8 / 9) ^ 12) (disjointness (r + 1) (n * m ^ r)) := by
+    change PublicCoin.ecomplexity (1 / 4)
+        (fun x b => disjointness (r + 1) (n * m ^ r) x = b) Set.univ ≤
+      PublicCoin.ecomplexity ((8 / 9) ^ 12)
+        (fun x b => disjointness (r + 1) (n * m ^ r) x = b) Set.univ
+    rw [ViewProtocol.PublicCoin.le_ecomplexity_iff]
+    intro μ hsol
+    exact ViewProtocol.PublicCoin.ecomplexity_le_depth
+      (hsol.mono (by norm_num : ((8 / 9 : ℝ) ^ 12) ≤ 1 / 4) Set.Subset.rfl)
+  have h3 := ViewProtocol.PublicCoin.ecomplexity_le_two_mul_mul (view := view)
+    (f := disjointness (r + 1) (n * m ^ r)) (A := Set.univ) (by norm_num : (1 / 3 : ℝ) ≤ 1 / 2) 12
+  rw [show (4 : ℝ) * (1 / 3) * (1 - 1 / 3) = 8 / 9 by norm_num] at h3
+  have h3' : PublicCoin.ecomplexityFun ((8 / 9) ^ 12) (disjointness (r + 1) (n * m ^ r)) ≤
+      24 * PublicCoin.ecomplexityFun (1 / 3) (disjointness (r + 1) (n * m ^ r)) := by
+    simpa only [show (2 : ℕ∞) * (12 : ℕ) = 24 from rfl] using h3
+  exact h1.trans (h2.trans h3')
+
+/-- **Unconditional `Ω_k(N ^ (1 / (k + 1)))` polynomial lower bound for `k`-party NOF set
+disjointness** [Chattopadhyay and Ada][ChattopadhyayAda2008],
+[Lee and Shraibman][LeeShraibman2009]: for every `k ≥ 2`, there is a constant `B > 0` depending
+only on `k` such that for every `N : ℕ` and every `1 / 3`-error public-coin `k`-party NOF protocol
+of depth at most `c` computing `disjointness k N`, `N ≤ B * (c + 1) ^ (k + 1)`. -/
+theorem PublicCoin.disjointness_poly_lower_bound (k : ℕ) (hk : 2 ≤ k) :
+    ∃ B : ℕ, 0 < B ∧ ∀ (N c : ℕ),
+      PublicCoin.ecomplexityFun (1 / 3) (disjointness k N) ≤ c →
+      N ≤ B * (c + 1) ^ (k + 1) := by
+  obtain ⟨r, rfl⟩ : ∃ r, k = r + 1 := ⟨k - 1, by omega⟩
+  have hr : 1 ≤ r := by omega
+  set K : ℕ := 12 * r * 2 ^ (2 ^ (r + 1))
+  let sz : ℕ → ℕ := fun d => (6 * d ^ 2 + 1) * (K * (6 * d + 1)) ^ r
+  -- For any `d`, `sz (d + 1) ≤ 7 * (7 * K) ^ r * (d + 1) ^ (r + 2)`.
+  have hsz_le (d : ℕ) : sz (d + 1) ≤ 7 * (7 * K) ^ r * (d + 1) ^ (r + 2) := by
+    have hsq : 1 ≤ (d + 1) ^ 2 := Nat.one_le_pow 2 (d + 1) (by omega)
+    have h1 : 6 * (d + 1) ^ 2 + 1 ≤ 7 * (d + 1) ^ 2 := by omega
+    have h2 : K * (6 * (d + 1) + 1) ≤ (7 * K) * (d + 1) := by nlinarith
+    have h3 : (K * (6 * (d + 1) + 1)) ^ r ≤ ((7 * K) * (d + 1)) ^ r := Nat.pow_le_pow_left h2 r
+    calc sz (d + 1) ≤ (7 * (d + 1) ^ 2) * ((7 * K) * (d + 1)) ^ r := Nat.mul_le_mul h1 h3
+      _ = 7 * (7 * K) ^ r * ((d + 1) ^ 2 * (d + 1) ^ r) := by rw [mul_pow]; ring
+      _ = 7 * (7 * K) ^ r * (d + 1) ^ (r + 2) := by rw [← pow_add, add_comm 2 r]
+  -- Choose `B := 7 * (7 * K) ^ r * (30 * 2 ^ r) ^ (r + 2)`.
+  set B : ℕ := 7 * (7 * K) ^ r * (30 * 2 ^ r) ^ (r + 2)
+  have hK_pos : 0 < K := by positivity
+  have hB_pos : 0 < B := by positivity
+  refine ⟨B, hB_pos, fun N c hc => ?_⟩
+  -- Let `d` be the largest natural number with `sz d ≤ N` (or `d = 0` if `N < sz 1`).
+  have hex_gt : ∃ t : ℕ, N < sz t := by
+    refine ⟨N + 1, ?_⟩
+    have hK1 : 1 ≤ (K * (6 * (N + 1) + 1)) ^ r := Nat.one_le_pow r _ (by positivity)
+    have h1 : N < 6 * (N + 1) ^ 2 + 1 := by nlinarith
+    calc N < 6 * (N + 1) ^ 2 + 1 := h1
+      _ ≤ (6 * (N + 1) ^ 2 + 1) * (K * (6 * (N + 1) + 1)) ^ r :=
+        Nat.le_mul_of_pos_right _ hK1
+  let t₀ := Nat.find hex_gt
+  have ht₀ : N < sz t₀ := Nat.find_spec hex_gt
+  rcases Nat.eq_zero_or_pos t₀ with h0 | hpos
+  · -- `N < sz 0 = K ^ r ≤ B ≤ B * (c + 1) ^ (r + 2)`.
+    have hN0 : N < sz 0 := h0 ▸ ht₀
+    have hsz0 : sz 0 ≤ 7 * (7 * K) ^ r := by
+      have : K ^ r ≤ (7 * K) ^ r := Nat.pow_le_pow_left (by omega) r
+      simp only [sz, Nat.zero_pow (by omega : 0 < 2), mul_zero, zero_add, one_mul, mul_one]
+      omega
+    have h1 : 7 * (7 * K) ^ r ≤ B := Nat.le_mul_of_pos_right _ (by positivity)
+    have h2 : B ≤ B * (c + 1) ^ (r + 1 + 1) := Nat.le_mul_of_pos_right _ (by positivity)
+    omega
+  · set d := t₀ - 1
+    have hd_lt : d < t₀ := by omega
+    have hsz_d : sz d ≤ N := not_lt.mp (Nat.find_min hex_gt hd_lt)
+    have hN_lt : N < sz (d + 1) := by rwa [show d + 1 = t₀ by omega]
+    -- Show `d + 1 ≤ 30 * 2 ^ r * (c + 1)`.
+    have hd_bound : d + 1 ≤ 30 * 2 ^ r * (c + 1) := by
+      have hlb := PublicCoin.disjointness_lower_bound_one_third r d hr
+      have hmono := PublicCoin.ecomplexityFun_disjointness_mono (1 / 3) (k := r + 1) hsz_d
+      have hcomb : ((d / 2 ^ r - 3 : ℕ) : ℕ∞) ≤ 24 * (c : ℕ∞) :=
+        hlb.trans (mul_le_mul_right (hmono.trans hc) 24)
+      have hnat : d / 2 ^ r - 3 ≤ 24 * c := by
+        have : ((d / 2 ^ r - 3 : ℕ) : ℕ∞) ≤ ((24 * c : ℕ) : ℕ∞) := by
+          simpa only [Nat.cast_mul, Nat.cast_ofNat] using hcomb
+        exact Nat.cast_le.mp this
+      have hdiv_le : d / 2 ^ r ≤ 24 * c + 3 := by omega
+      have hlt_mul : d < 2 ^ r * (d / 2 ^ r + 1) := Nat.lt_mul_div_succ d (by positivity)
+      have h2r : 1 ≤ 2 ^ r := Nat.one_le_pow r 2 (by omega)
+      nlinarith
+    have hN_le : N ≤ 7 * (7 * K) ^ r * (d + 1) ^ (r + 2) := (le_of_lt hN_lt).trans (hsz_le d)
+    have hpow_d : (d + 1) ^ (r + 2) ≤ (30 * 2 ^ r * (c + 1)) ^ (r + 2) :=
+      Nat.pow_le_pow_left hd_bound (r + 2)
+    rw [mul_pow] at hpow_d
+    calc N ≤ 7 * (7 * K) ^ r * (d + 1) ^ (r + 2) := hN_le
+      _ ≤ 7 * (7 * K) ^ r * ((30 * 2 ^ r) ^ (r + 2) * (c + 1) ^ (r + 2)) :=
+          Nat.mul_le_mul_left _ hpow_d
+      _ = B * (c + 1) ^ (r + 1 + 1) := by ring
+
+/-- **Super-polylogarithmic `k`-party NOF set disjointness lower bound**: for every `k ≥ 2` and
+every exponent `p : ℕ`, there exists `N₀` such that for all `N ≥ N₀`,
+`(Nat.log 2 N) ^ p < NOF.PublicCoin.ecomplexityFun (1 / 3) (NOF.disjointness k N)`. -/
+theorem PublicCoin.disjointness_superpolylog (k p : ℕ) (hk : 2 ≤ k) :
+    ∃ N₀ : ℕ, ∀ N ≥ N₀,
+      ((Nat.log 2 N ^ p : ℕ) : ℕ∞) < PublicCoin.ecomplexityFun (1 / 3) (disjointness k N) := by
+  obtain ⟨B, _, hB⟩ := PublicCoin.disjointness_poly_lower_bound k hk
+  -- Elementary bound: `∀ K C, ∃ T, ∀ t ≥ T, C * t ^ K < 2 ^ t`.
+  have hpow : ∀ K C : ℕ, ∃ T : ℕ, ∀ t ≥ T, C * t ^ K < 2 ^ t := by
+    intro K C
+    refine ⟨(K + 1) * (C * (K + 1) ^ K + 1), fun t ht => ?_⟩
+    set q := t / (K + 1)
+    have hq_ge : C * (K + 1) ^ K + 1 ≤ q := (Nat.le_div_iff_mul_le (Nat.succ_pos K)).2 (by
+      simpa [mul_comm] using ht)
+    have ht_lt : t < (K + 1) * (q + 1) := Nat.lt_mul_div_succ t (Nat.succ_pos K)
+    calc C * t ^ K
+        ≤ C * ((K + 1) * (q + 1)) ^ K :=
+          Nat.mul_le_mul_left C (Nat.pow_le_pow_left ht_lt.le K)
+      _ = C * (K + 1) ^ K * (q + 1) ^ K := by rw [mul_pow, mul_assoc]
+      _ < (q + 1) * (q + 1) ^ K :=
+          Nat.mul_lt_mul_of_pos_right (by omega) (Nat.pow_pos (Nat.succ_pos q))
+      _ = (q + 1) ^ (K + 1) := by rw [pow_succ']
+      _ ≤ (2 ^ q) ^ (K + 1) := Nat.pow_le_pow_left (Nat.lt_two_pow_self (n := q)) (K + 1)
+      _ = 2 ^ (q * (K + 1)) := (pow_mul 2 q (K + 1)).symm
+      _ ≤ 2 ^ t := Nat.pow_le_pow_right (by decide) (Nat.div_mul_le_self t (K + 1))
+  obtain ⟨T, hT⟩ := hpow (p * (k + 1)) (B * 2 ^ (k + 1))
+  refine ⟨2 ^ max T 1, fun N hN => ?_⟩
+  by_contra hle
+  push Not at hle
+  have hbound := hB N (Nat.log 2 N ^ p) hle
+  set t := Nat.log 2 N
+  have ht_ge : max T 1 ≤ t := by
+    have h1 := Nat.log_mono_right (b := 2) hN
+    rwa [Nat.log_pow (by omega : 1 < 2)] at h1
+  have h2t_le : 2 ^ t ≤ N := Nat.pow_log_le_self 2 (by
+    have : 1 ≤ 2 ^ max T 1 := Nat.one_le_pow _ 2 (by omega)
+    omega)
+  have ht_pos : 1 ≤ t := le_trans (le_max_right _ _) ht_ge
+  have htp_pos : 1 ≤ t ^ p := Nat.one_le_pow p t ht_pos
+  have hpoly : B * (t ^ p + 1) ^ (k + 1) ≤ B * 2 ^ (k + 1) * t ^ (p * (k + 1)) := by
+    have h1 : t ^ p + 1 ≤ 2 * t ^ p := by omega
+    have h2 : (t ^ p + 1) ^ (k + 1) ≤ (2 * t ^ p) ^ (k + 1) := Nat.pow_le_pow_left h1 (k + 1)
+    rw [mul_pow, ← pow_mul] at h2
+    calc B * (t ^ p + 1) ^ (k + 1) ≤ B * (2 ^ (k + 1) * t ^ (p * (k + 1))) :=
+          Nat.mul_le_mul_left B h2
+      _ = B * 2 ^ (k + 1) * t ^ (p * (k + 1)) := by ring
+  have hlt := hT t (le_trans (le_max_left _ _) ht_ge)
+  omega
+
+end Cslib.Communication.NOF

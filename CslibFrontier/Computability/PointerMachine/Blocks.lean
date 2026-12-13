@@ -64,7 +64,10 @@ private theorem relocated_step {code : List (Instr M L)}
       | contradiction
       | (cases h
          simp only [step, shift, hi, Instr.relocate, Instr.effect, Instr.next,
-           State.setPtr, State.setData, State.modify, State.deref, Option.elim, Nat.add_assoc])
+           Instr.nextWith, State.setPtr, State.setData, State.modify, State.deref, Option.elim,
+           Nat.add_assoc])
+    case ifPtrEq.refl r₁ r₂ label =>
+      by_cases hptr : x.ptr r₁ = x.ptr r₂ <;> simp [hptr]
     all_goals split <;> simp_all only
 
 /-- A halting block runs inside any prefix and suffix, with the same instruction count.

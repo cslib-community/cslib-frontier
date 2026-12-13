@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EdgeSubgraph
 public import CslibFrontier.GameTheory.Cooperative.MoulinCostSharing
 public import Mathlib.Combinatorics.SimpleGraph.VertexCover
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Perm
@@ -589,9 +590,7 @@ private theorem vcBiEdges_disjoint_vcMatchEdges (m k : ℕ) (π : Equiv.Perm (Fi
   obtain ⟨⟨i₁, r⟩, _, rfl⟩ := Finset.mem_image.1 hbi
   obtain ⟨i₂, _, heq⟩ := Finset.mem_image.1 hmat
   have hj : Fin.natAdd k i₂ = Fin.castAdd m r := π.injective (bipartiteEdge_eq_iff.1 heq).2
-  have hval := congrArg Fin.val hj
-  simp only [Fin.val_natAdd, Fin.val_castAdd] at hval
-  omega
+  fin_index
 
 /-- Shared exact-cost lemma for bipartite edge coalitions `S` on `Fin m ⊕ R` where every edge has
 a left endpoint (`Sum.inl`) and `S` contains a matching `i ↦ {inl i, inr (w i)}` for an injective
@@ -650,10 +649,7 @@ private theorem vcSlice_cost (m k : ℕ) (π : Equiv.Perm (Fin (k + m))) :
       · obtain ⟨i, _, rfl⟩ := Finset.mem_image.1 hmat
         exact ⟨i, Sym2.mem_mk_left _ _⟩)
     (fun i => π (Fin.natAdd k i))
-    (fun i₁ i₂ h => Fin.ext (by
-      have hval := congrArg Fin.val (π.injective h)
-      simp only [Fin.val_natAdd] at hval
-      omega))
+    (π.injective.comp (Fin.natAdd_injective _ _))
     (fun i => ⟨Or.inl ⟨rfl, rfl⟩,
       Finset.mem_union_right _ (Finset.mem_image_of_mem _ (Finset.mem_univ i))⟩)
 
@@ -708,9 +704,8 @@ private theorem vcTightBiEdge_ne_matchEdge {m k : ℕ} (i₁ i₂ : Fin m) (r : 
   have hs := congrArg Subtype.val h
   simp only [vcTightBiEdge, vcTightMatchEdge, Sym2.eq_iff] at hs
   rcases hs with ⟨_, hj⟩ | ⟨hbad, _⟩
-  · have hval := congrArg Fin.val (Sum.inr.inj hj)
-    simp only [Fin.val_castAdd, Fin.val_natAdd] at hval
-    omega
+  · have := Sum.inr.inj hj
+    fin_index
   · cases hbad
 
 /-- The bipartite edges of `vcTightGraph m k` connecting `Fin m` to the `k` hub vertices. -/
@@ -775,10 +770,7 @@ theorem vcTightGraph_cost_univ (m k : ℕ) :
       · obtain ⟨i, _, rfl⟩ := Finset.mem_image.1 hmat
         exact ⟨i, Sym2.mem_mk_left _ _⟩)
     (Fin.natAdd k)
-    (fun i₁ i₂ h => Fin.ext (by
-      have hval := congrArg Fin.val h
-      simp only [Fin.val_natAdd] at hval
-      omega))
+    (Fin.natAdd_injective _ _)
     (fun i => ⟨Or.inr rfl, Finset.mem_univ _⟩)
 
 private theorem vcTightGraph_deg_inl (m k : ℕ) (i : Fin m) :
@@ -829,9 +821,7 @@ private theorem vcTightGraph_deg_inr_castAdd (m k : ℕ) (r : Fin k) :
         exact ⟨i, rfl⟩
       · obtain ⟨i, _, rfl⟩ := Finset.mem_image.1 hmat
         simp only [vcTightMatchEdge, Sym2.mem_iff, reduceCtorEq, Sum.inr.injEq, false_or] at hmem
-        have hval := congrArg Fin.val hmem
-        simp only [Fin.val_castAdd, Fin.val_natAdd] at hval
-        omega
+        fin_index
     · rintro ⟨i, rfl⟩
       exact Sym2.mem_mk_right _ _
   rw [incidentDegree, hinc,
@@ -851,14 +841,10 @@ private theorem vcTightGraph_deg_inr_natAdd (m k : ℕ) (i : Fin m) :
       rcases Finset.mem_union.1 heU with hbi | hmat
       · obtain ⟨⟨i', r⟩, _, rfl⟩ := Finset.mem_image.1 hbi
         simp only [vcTightBiEdge, Sym2.mem_iff, reduceCtorEq, Sum.inr.injEq, false_or] at hmem
-        have hval := congrArg Fin.val hmem
-        simp only [Fin.val_natAdd, Fin.val_castAdd] at hval
-        omega
+        fin_index
       · obtain ⟨i', _, rfl⟩ := Finset.mem_image.1 hmat
         simp only [vcTightMatchEdge, Sym2.mem_iff, reduceCtorEq, Sum.inr.injEq, false_or] at hmem
-        have hval := congrArg Fin.val hmem
-        simp only [Fin.val_natAdd] at hval
-        have hi : i = i' := Fin.ext (by omega)
+        have hi : i = i' := by fin_index
         subst hi
         rfl
     · rintro rfl
@@ -937,17 +923,7 @@ private theorem starIndex_last (m k : ℕ) (i : Fin m) :
 
 private theorem starIndex_injective (m k : ℕ) (i : Fin m) :
     Function.Injective (starIndex m k i) := by
-  intro r₁ r₂ h
-  unfold starIndex at h
-  split_ifs at h with h₁ h₂ h₂
-  · exact Fin.ext (by simpa using congrArg Fin.val h)
-  · have hval := congrArg Fin.val h
-    simp only [Fin.val_castAdd, Fin.val_natAdd] at hval
-    omega
-  · have hval := congrArg Fin.val h
-    simp only [Fin.val_natAdd, Fin.val_castAdd] at hval
-    omega
-  · exact Fin.ext (by omega)
+  fin_index [starIndex]
 
 /-- The `(k + 1)`-edge star centered at `inl i` inside `vcSlice m k π`. -/
 private def vcStar (m k : ℕ) (π : Equiv.Perm (Fin (k + m))) (i : Fin m) :

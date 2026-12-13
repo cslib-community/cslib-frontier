@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorPrecision
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.ConditionalWalk
 public import Mathlib.Analysis.SpecificLimits.Normed
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -199,15 +200,12 @@ theorem scheduled_child_cost_le_of_rate_le {A a a' b c₁ u u' : ℝ} (hA : 0 �
   have hloss : (M : ℝ) - lastBudget M d c h ≤ d + c * (1 + (h.natAbs : ℝ)) := by
     have : lastBudget M d c h ≤ M := Nat.sub_le _ _
     exact_mod_cast budget_loss_le M d c h
-  rw [scaleMajorant, ← Real.rpow_add (by norm_num), ← Real.rpow_add (by norm_num)]
-  refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
   have hdiv := (div_le_div_iff_of_pos_right (show (0 : ℝ) < 16 * c by positivity)).2 hloss
   have heq : ((d : ℝ) + c * (1 + (h.natAbs : ℝ))) / (16 * c) =
       (d : ℝ) / (16 * c) + (1 + (h.natAbs : ℝ)) / 16 := by field_simp
   have : (0 : ℝ) ≤ h.natAbs := Nat.cast_nonneg _
   rw [heq] at hdiv
-  rw [show |(h : ℝ)| = h.natAbs by simp]
-  linarith
+  real_log [scaleMajorant, hdiv, show |(h : ℝ)| = h.natAbs by simp]
 
 /-- The actual last child budget leaves at least one eighth of scale decay in fourth-moment
 norm. `K = 16*c` is explicit; the source may be retained or broadened. -/
@@ -248,9 +246,8 @@ theorem scheduled_binNormCost_error_le {A a a' b c₁ u u' C E : ℝ} (hA : 0 �
 
 private theorem scaleMajorant_natCast (n : ℕ) :
     scaleMajorant (n : ℤ) = ((2 : ℝ) ^ (-(1 : ℝ) / 8)) ^ n := by
-  rw [scaleMajorant, Int.natAbs_natCast, ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-  congr 1
-  ring
+  rw [scaleMajorant, Int.natAbs_natCast]
+  real_log
 
 /-- The scale budget is summable on the full two-sided integer grid, independently of the
 finite set of bins present in a hierarchy. -/

@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Arborescences
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.BEST
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time Eulerian-circuit counting via the BEST theorem
@@ -206,16 +205,11 @@ theorem computableInPolyTime_activeVertices :
 theorem computableInPolyTime_eulerianCircuitCount :
     ComputableInPolyTime (fun p : Graph × ℕ => p.1.eulerianCircuitCount p.2)
       (encProd encGraph encNat) encNat := by
+  have _ : ComputableInPolyTime (fun p : Graph × ℕ => p.1.validArcs.getD p.2 (0, 0))
+      (encProd encGraph encNat) (encProd encNat encNat) :=
+    ComputableInPolyTime.listGetD_binary (encA := encProd encNat encNat) (0, 0)
+      (by polytime) (by polytime)
   dsimp only [eulerianCircuitCount]
-  have hlt : ComputableInPolyTime (fun p : Graph × ℕ => decide (p.2 < p.1.validArcs.length))
-      (encProd encGraph encNat) encBool :=
-    ComputableInPolyTime.binary_lt' (by fun_prop)
-      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-  have hr : ComputableInPolyTime (fun p : Graph × ℕ => (p.1.validArcs.getD p.2 (0, 0)).1)
-      (encProd encGraph encNat) encNat :=
-    (ComputableInPolyTime.fst encNat encNat).comp
-      (ComputableInPolyTime.listGetD_binary (encA := encProd encNat encNat) (0, 0)
-        (by fun_prop) (by fun_prop))
   fun_prop
 
 /-- The number of Eulerian circuits starting with arc `eIdx` in the multidigraph

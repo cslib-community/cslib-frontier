@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.StatisticalDistance.Coupling
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Optimal couplings
@@ -77,11 +78,8 @@ theorem CoupledWithin.dist_bind_le [Finite α] [Fintype β] {μ ν : PMF α} {ε
   have hD0 : 0 ≤ D := by
     obtain ⟨a, -⟩ := ω.support_nonempty
     simpa using hD a.1 a.1
-  have hpair (g : α × α → α) :
-      (ω.bind fun p => (K (g p)).map (p, ·)).map Prod.snd = ω.bind (K ∘ g) := by
-    rw [PMF.map_bind]
-    exact congrArg ω.bind (funext fun p => (PMF.map_comp _ _ _).trans (PMF.map_id _))
-  rw [PMF.bind_map, PMF.bind_map, ← hpair Prod.fst, ← hpair Prod.snd]
+  rw [PMF.bind_map, PMF.bind_map, ← map_snd_bind_pair ω (K ∘ Prod.fst),
+    ← map_snd_bind_pair ω (K ∘ Prod.snd)]
   refine (dist_map_le _ _ _).trans ?_
   rw [dist_bind_pair]
   calc ∑ p, (ω p).toReal * dist (K p.1) (K p.2)

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Algebra.Module.ZMod
 import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -42,7 +42,9 @@ sender that adds `d v` to its response.
   `Cslib.Crypto.uniformOfFintype_bind_smul_add`. Interactive protocol executions, `F′(k, x)`,
   random-oracle games for `H` and `H'`, that `F′` is a PRF under CDH (Exercise 11.3, p. 458),
   that a wrong output in `OPRF2` is uniform in `Y` when `H'` is a random oracle, and receiver
-  security under one-more Diffie–Hellman (pp. 455–456) are not formalized here.
+  security under one-more Diffie–Hellman (pp. 455–456) are not formalized here (deliberate
+  algebraic model boundary; interactive ROM security reductions are tracked in #640, #5293, and
+  #4088).
 * **Invertible blinding exponents without primality.** Because `ρ` is typed in `(ZMod q)ˣ`,
   correctness (`maskedUnblind_smul_maskedBlind_add`, `maskedUnblind_smul_maskedBlind`), the general
   invariance `uniformOfFintype_bind_units_smul_smul`, the `OPRF2` message law
@@ -195,9 +197,7 @@ theorem uniformOfFintype_bind_maskedUnblind_add {g : G}
         f (τ • g) (k • h + ρ • d (τ • g)) := by
   simp only [maskedUnblind_smul_maskedBlind_add, fun ρ =>
     uniformOfFintype_bind_maskedBlind hg ρ h fun v => f v (k • h + ρ⁻¹ • d v)]
-  rw [PMF.bind_comm]
-  exact congrArg _ (funext fun τ => PMF.uniformOfFintype_bind_equiv (Equiv.inv (ZMod q)ˣ)
-    fun ρ => f (τ • g) (k • h + ρ • d (τ • g)))
+  relabel_uniform ((Equiv.prodComm _ _).trans (Equiv.prodCongr (.refl _) (Equiv.inv (ZMod q)ˣ)))
 
 /-- Joint law of the receiver's message and unblinded group element against a deviating `OPRF2`
 sender in a prime-order group ([BonehShoup2023], Section 11.6.3, p. 456): when `q` is prime, `g`

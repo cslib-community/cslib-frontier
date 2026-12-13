@@ -7,8 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffEncoding
+public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoff
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffEncoding
 import Mathlib.Tactic.NormNum
 
 /-!
