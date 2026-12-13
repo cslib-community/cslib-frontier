@@ -187,8 +187,8 @@ some wire numbered below `j`. -/
   ∃ k, r.2 k ≠ a (τ.wires r.1 k) ∧ (τ.wires r.1 k).toNat < j
 
 instance {τ : Circuit.Topology n m s} (a : Wire n s → Bool) (j : ℕ) (r : Row τ) :
-    Decidable (IsHidden a j r) := by
-  unfold IsHidden; infer_instance
+    Decidable (IsHidden a j r) :=
+  inferInstanceAs (Decidable (∃ k, r.2 k ≠ a (τ.wires r.1 k) ∧ (τ.wires r.1 k).toNat < j))
 
 /-- Argument slot `k` of row `r` is a target of step `j` when it reads the inactive colour, for
 the active colours `a`, of wire `j`. -/
@@ -197,8 +197,8 @@ the active colours `a`, of wire `j`. -/
   r.2 k ≠ a (τ.wires r.1 k) ∧ (τ.wires r.1 k).toNat = j
 
 instance {τ : Circuit.Topology n m s} (a : Wire n s → Bool) (j : ℕ) (r : Row τ)
-    (k : Fin (τ.arity r.1)) : Decidable (IsTarget a j r k) := by
-  unfold IsTarget; infer_instance
+    (k : Fin (τ.arity r.1)) : Decidable (IsTarget a j r k) :=
+  inferInstanceAs (Decidable (r.2 k ≠ a (τ.wires r.1 k) ∧ (τ.wires r.1 k).toNat = j))
 
 /-- Hybrid view `j` with oracle `O`: rows hidden below wire `j` are taken from `R`; in the other
 rows, the mask term of each target slot of step `j` is the oracle's answer. -/
