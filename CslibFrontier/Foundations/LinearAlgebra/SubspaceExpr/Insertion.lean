@@ -17,7 +17,10 @@ import Mathlib.Tactic.Ring
 /-!
 # Insertion along a column curve
 
-[OpenAI2026HamiltonianPermanent, Lemma 9.4]. Inserting events `H_1, …, H_N` (subspace
+This polynomial-curve step toward [OpenAI2026HamiltonianPermanent, Lemma 9.4] assumes
+an abstract `DimCalculus`. Constructing the calculus from suppliers remains open under #8623.
+
+Inserting events `H_1, …, H_N` (subspace
 expressions in `X`) one at a time into thresholds `D_1 ⊇ ⋯ ⊇ D_m` (with `D_0 = X`) updates
 `D_j ↦ D_j + (H ∩ D_{j-1})` (`Cslib.SubspaceExpr.insertStep`, Equation (9.6)). For a polynomial
 curve `v(t) = ∑_h t^h c_h` in `K^m` with retained coefficients `e_j = c_{h_j}`, each earlier
@@ -28,7 +31,7 @@ dimension at least that of the thresholds along the retained coefficients, up to
 (`Cslib.SubspaceExpr.DimCalculus.insertion`).
 
 The paper allows a rational curve regular at zero and parameters in any nonempty principal open
-set; here the curve is polynomial and the parameters avoid a finite set and each other, which is
+set. Here the curve is polynomial and the parameters avoid a finite set and each other, which is
 what a Vandermonde curve needs.
 
 ## Main definitions
@@ -81,7 +84,7 @@ theorem eval_prevThr_zero (L : Fin m → PPExpr K J Unit) (j : Fin m) (hj : (j :
     (S : J → Submodule K M) : (prevThr L j).eval S = ⊤ := by
   simp only [prevThr, hj, dite_true, PPExpr.eval_top]
 
-theorem prevThr_succ (L : Fin m → PPExpr K J Unit) (j : Fin m) (hj : (j : ℕ) ≠ 0) :
+private theorem prevThr_succ (L : Fin m → PPExpr K J Unit) (j : Fin m) (hj : (j : ℕ) ≠ 0) :
     prevThr L j = L ⟨j - 1, by omega⟩ := by
   simp only [prevThr, hj, dite_false]
 
@@ -97,13 +100,14 @@ theorem nested_insertStep {L : Fin m → PPExpr K J Unit} (hL : Nested L) (H : P
   intro j N _ _ S
   rw [eval_insertStep]
   by_cases hj : (j : ℕ) = 0
-  · rw [eval_prevThr_zero (insertStep L H) j hj]; exact le_top
+  · rw [eval_prevThr_zero (insertStep L H) j hj]
+    exact le_top
   · rw [prevThr_succ (insertStep L H) j hj, eval_insertStep, prevThr_succ L j hj]
     have h1 := hL j N S
     rw [prevThr_succ L j hj] at h1
     exact sup_le (le_sup_of_le_left h1) (le_sup_of_le_left inf_le_right)
 
-theorem nested_zero : Nested (fun _ : Fin m => (PPExpr.zero Unit : PPExpr K J Unit)) := by
+private theorem nested_zero : Nested (fun _ : Fin m => (PPExpr.zero Unit : PPExpr K J Unit)) := by
   intro j N _ _ S
   rw [PPExpr.eval_zero]
   exact bot_le
@@ -116,14 +120,21 @@ theorem nested_thresholds : ∀ {N : ℕ} (H : Fin N → PPExpr K J Unit),
 /-- Nested thresholds decrease: `D_j ⊆ D_i` for `i ≤ j`. -/
 theorem Nested.le {L : Fin m → PPExpr K J Unit} (hL : Nested L) {i j : Fin m} (hij : i ≤ j) :
     (L j).Le (L i) := by
-  obtain ⟨k, hk⟩ : ∃ k, (j : ℕ) = i + k := ⟨j - i, by have := Fin.le_iff_val_le_val.mp hij; omega⟩
+  obtain ⟨k, hk⟩ : ∃ k, (j : ℕ) = i + k := Nat.exists_eq_add_of_le hij
   induction k generalizing j with
-  | zero => have : j = i := Fin.ext (by omega); subst this; exact PPExpr.Le.refl _
+  | zero =>
+    obtain rfl : j = i := Fin.ext (by omega)
+    exact PPExpr.Le.refl _
   | succ k ih =>
     have hj0 : (j : ℕ) ≠ 0 := by omega
     have h1 := hL j
     rw [prevThr_succ _ j hj0] at h1
-    exact h1.trans (ih (by rw [Fin.le_iff_val_le_val]; simp; omega) (by simp; omega))
+    refine h1.trans (ih ?_ ?_)
+    · apply Fin.le_iff_val_le_val.mpr
+      simp
+      omega
+    · simp
+      omega
 
 /-! ### The curve -/
 
@@ -233,7 +244,8 @@ private theorem le_stepCol_zero (U : PPExpr K J (Fin m)) (L : Fin m → PPExpr K
   refine ⟨u, hu, Sum.elim (fun _ => 0) (Sum.elim (fun j => a j ()) fun j => b j ()), ?_, ?_⟩
   · rintro (_ | j | j)
     · exact (Hl.eval S).zero_mem
-    · rw [Sum.elim_inr, Sum.elim_inl, ← memOne_iff]; exact ha j
+    · rw [Sum.elim_inr, Sum.elim_inl, ← memOne_iff]
+      exact ha j
     · rw [Sum.elim_inr, Sum.elim_inr, ← memOne_iff, stepFam, Sum.elim_inr, Sum.elim_inr,
         PPExpr.eval_inf]
       exact hb j
@@ -316,20 +328,24 @@ private theorem stepCol_le (hc : ∀ h, d < h → c h = 0) (hle : ∀ j, hidx j 
     · rw [PPExpr.MemOne]
       have : (fun _ : Unit => x0 + ∑ j, sc j • y j) =
           (fun _ : Unit => x0) + ∑ j, sc j • fun _ : Unit => y j := by
-        funext u; simp [Finset.sum_apply]
+        funext u
+        simp [Finset.sum_apply]
       rw [this]
       exact add_mem (hx (Sum.inl ())) (sum_mem fun j _ => Submodule.smul_mem _ _ (hyH j))
-    · funext r; simp
+    · funext r
+      simp
   · rw [PPExpr.MemOne]
     have : (fun _ : Unit => l i - ∑ j, (sc j * β j i) • y j) =
         (fun _ : Unit => l i) - ∑ j, (sc j * β j i) • fun _ : Unit => y j := by
-      funext u; simp [Finset.sum_apply]
+      funext u
+      simp [Finset.sum_apply]
     rw [this]
     refine sub_mem (hx (Sum.inr (Sum.inl i))) (sum_mem fun j _ => ?_)
     by_cases hji : j ≤ i
-    · rw [hβ0 j i hji, mul_zero, zero_smul]; exact zero_mem _
+    · rw [hβ0 j i hji, mul_zero, zero_smul]
+      exact zero_mem _
     · push Not at hji
-      have hj0 : (j : ℕ) ≠ 0 := by have := Fin.lt_def.mp hji; omega
+      have hj0 : (j : ℕ) ≠ 0 := by omega
       have hmem := hyP j
       rw [prevThr_succ L j hj0] at hmem
       refine Submodule.smul_mem _ _ (hL.le ?_ N S hmem)
@@ -360,8 +376,10 @@ private theorem regroup_le (U : PPExpr K J (Fin m)) {N : ℕ} (H : Fin (N + 1) �
   obtain ⟨u, hu, xl, hxl, rfl⟩ := hu'
   refine ⟨u, hu, Fin.snoc x (xl ()), fun k => ?_, ?_⟩
   · refine Fin.lastCases ?_ (fun k => ?_) k
-    · rw [Fin.snoc_last]; exact hxl ()
-    · rw [Fin.snoc_castSucc]; exact hx k
+    · rw [Fin.snoc_last]
+      exact hxl ()
+    · rw [Fin.snoc_castSucc]
+      exact hx k
   · funext r
     simp only [Pi.add_apply, Finset.sum_apply, Fin.sum_univ_castSucc, Fin.snoc_castSucc,
       Fin.snoc_last, Fintype.sum_unique]
@@ -386,7 +404,7 @@ private theorem thresholds_zero_le (U : PPExpr K J (Fin m)) (H : Fin 0 → PPExp
 
 private theorem insertion_of_truncated [Infinite K] (D : DimCalculus K J) (hc : ∀ h, d < h →
     c h = 0)
-    (hle : ∀ j, hidx j ≤ d) (hret : Retained c hidx) {ι : Type} [Finite ι] :
+    (hle : ∀ j, hidx j ≤ d) (hret : Retained c hidx) {ι : Type*} [Finite ι] :
     ∀ (N : ℕ) (U : ι → PPExpr K J (Fin m)) (H : ι → Fin N → PPExpr K J Unit) (ε : ℝ), 0 < ε →
       ∀ A : Finset K, ∃ t : Fin N → K, Function.Injective t ∧ (∀ k, t k ∉ A) ∧ ∀ i,
         D.dim (PPExpr.addImg (U i) (thresholds (H i)) fun j => c (hidx j)) - ε ≤
@@ -424,7 +442,8 @@ private theorem insertion_of_truncated [Infinite K] (D : DimCalculus K J) (hc : 
       rintro ⟨b, hb⟩
       exact ht'A b (hb ▸ Finset.mem_insert_self tN A)
     · refine Fin.lastCases ?_ (fun k => ?_) k
-      · rw [Fin.snoc_last]; exact htNA
+      · rw [Fin.snoc_last]
+        exact htNA
       · rw [Fin.snoc_castSucc]
         exact fun h => ht'A k (Finset.mem_insert_of_mem h)
     · have h1 := D.dim_mono (le_stepCol_zero (c := c) (d := d) (hidx := hidx) (U i) (L i) (Hl i))
@@ -442,13 +461,14 @@ private theorem insertion_of_truncated [Infinite K] (D : DimCalculus K J) (hc : 
           D.dim ((B i).image (PPExpr.rowMat (stepCol c d hidx tN))) := rfl
       linarith
 
-/-- **Insertion along a curve** [OpenAI2026HamiltonianPermanent, Lemma 9.4]: for a polynomial
+/-- The polynomial-curve step toward [OpenAI2026HamiltonianPermanent, Lemma 9.4] under
+#8623 assumes an abstract dimension calculus. For a polynomial
 curve `v(t) = ∑_{h ≤ d} t^h c_h` with retained coefficients `e_j = c_{h_j}`, finitely many tests
 `(U_i, H_i)`, `ε > 0` and a finite set `A`, some pairwise distinct parameters outside `A` satisfy
 `dim_*(U_i + ∑_k v(t_k) H_{i,k}) ≥ dim_*(U_i + ∑_j e_j D_{i,j}) - ε` for every test, where `D_i`
 are the thresholds of inserting `H_{i,1}, …, H_{i,N}` in order. -/
 theorem DimCalculus.insertion [Infinite K] (D : DimCalculus K J)
-    (hle : ∀ j, hidx j ≤ d) (hret : Retained c hidx) {ι : Type} [Finite ι] :
+    (hle : ∀ j, hidx j ≤ d) (hret : Retained c hidx) {ι : Type*} [Finite ι] :
     ∀ (N : ℕ) (U : ι → PPExpr K J (Fin m)) (H : ι → Fin N → PPExpr K J Unit) (ε : ℝ), 0 < ε →
       ∀ A : Finset K, ∃ t : Fin N → K, Function.Injective t ∧ (∀ k, t k ∉ A) ∧ ∀ i,
         D.dim (PPExpr.addImg (U i) (thresholds (H i)) fun j => c (hidx j)) - ε ≤
