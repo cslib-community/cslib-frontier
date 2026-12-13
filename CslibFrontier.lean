@@ -10796,6 +10796,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC.Concr
 public import CslibFrontier.Logics.FirstOrder.Atom
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.CartierParameter
 public import CslibFrontier.Crypto.Primitives.LanguageTheoretic
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierProductSectors
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.CounterChart
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.Defs
