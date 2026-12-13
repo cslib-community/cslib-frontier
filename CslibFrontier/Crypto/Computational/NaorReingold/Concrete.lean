@@ -23,7 +23,7 @@ import CslibFrontier.Tactic.RealizePPT
 # Concrete Security and Overhead Bounds for the Naor–Reingold PRF
 
 Quantitative `(t, q, ε)` DDH-to-Naor–Reingold PRF security bounds, native `MultiTapePTM`
-overhead bounds on `ComputesOracleInTime` / `ComputesOracleInTimeOn`, finite-control
+overhead bounds on `ComputesOracleInTime` / `ComputesInTimeOn`, finite-control
 `Game.IndistinguishableWithin` reductions with asymptotic recovery, non-vacuous `< 1` parameter
 regimes, and certified `IsOraclePPT` sharpness / necessity witnesses complementing
 `CslibFrontier.Crypto.Computational.NaorReingold.Security` and
@@ -1689,7 +1689,7 @@ theorem negligible_naorReingoldHashedProbGame_of_controlWithin {setup : ℕ → 
     hbound_poly hdesc_poly hdesc hbound hq0 hq hneg hadversary
 
 /-- **Asymptotic recovery for `naorReingoldSeededPRF`:** recovers `PseudorandomFunction` from
-concrete `WithinTimeAndQueries` PRG security and concrete `WithinDDHControl` DDH security. -/
+concrete `Game.WithinTime encBool` PRG security and concrete `WithinDDHControl` DDH security. -/
 theorem pseudorandomFunction_naorReingoldSeeded_of_concrete {desc : ℕ → F.Desc}
     {bound : F.Desc → ℕ} {expWidth targetLen : ℕ → ℕ} {expand : List Bool → List Bool}
     {εPRG : ℕ → ℕ → NNReal} {εDDH : ℕ → ControlTime.ControlProfile → NNReal}
