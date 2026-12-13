@@ -226,35 +226,24 @@ private theorem neg_three_halves_rate_mul_le {m b N : ℕ} {r : ℝ} (hr : 0 ≤
   ring_nf at h ⊢
   exact h
 
-private theorem witness_error_of_exponent_bounds {b c l : ℕ} {y e₁ e₂ : ℝ}
-    (q₁ q₂ : ℕ) (hinv : -(l : ℝ) ≤ y - (b + c : ℝ))
-    (h₁ : e₁ ≤ (y - (b + c : ℝ)) * Real.log 2)
-    (h₂ : e₂ ≤ (y - (b + c : ℝ)) * Real.log 2)
-    (hcount : 2 + q₁ + q₂ ≤ 2 ^ c) :
-    (2 ^ l : ℝ)⁻¹ + 2 ^ b *
-      (q₁ * Real.exp e₁ + (2 ^ l)⁻¹ + q₂ * Real.exp e₂) ≤ (2 : ℝ) ^ y := by
-  let A := (2 : ℝ) ^ (y - (b + c : ℝ))
+private theorem witness_error_single_of_exponent_bounds {b l : ℕ} {y e : ℝ}
+    (hinv : -(l : ℝ) ≤ y - (b + 2 : ℝ))
+    (he : e ≤ (y - (b + 2 : ℝ)) * Real.log 2) :
+    (2 ^ l : ℝ)⁻¹ + 2 ^ b * (2 * Real.exp e + (2 ^ l)⁻¹) ≤ (2 : ℝ) ^ y := by
+  let A := (2 : ℝ) ^ (y - (b + 2 : ℝ))
   have ha : (2 ^ l : ℝ)⁻¹ ≤ A := inv_two_pow_le_rpow hinv
-  have h₁' : Real.exp e₁ ≤ A := by
-    change Real.exp e₁ ≤ (2 : ℝ) ^ (y - (b + c : ℝ))
+  have he' : Real.exp e ≤ A := by
+    change Real.exp e ≤ (2 : ℝ) ^ (y - (b + 2 : ℝ))
     rw [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2), Real.exp_le_exp]
-    simpa [mul_comm] using h₁
-  have h₂' : Real.exp e₂ ≤ A := by
-    change Real.exp e₂ ≤ (2 : ℝ) ^ (y - (b + c : ℝ))
-    rw [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2), Real.exp_le_exp]
-    simpa [mul_comm] using h₂
-  have htop := inv_two_pow_le_mul b l
-  have he : A * (2 ^ b * 2 ^ c) = (2 : ℝ) ^ y := two_rpow_shift_mul b c y
-  have hcount' : (2 + q₁ + q₂ : ℝ) ≤ 2 ^ c := by exact_mod_cast hcount
+    simpa [mul_comm] using he
+  have htop : (2 ^ l : ℝ)⁻¹ ≤ 2 ^ b * (2 ^ l : ℝ)⁻¹ := inv_two_pow_le_mul b l
+  have hpow : A * (2 ^ b * 2 ^ 2) = (2 : ℝ) ^ y := two_rpow_shift_mul b 2 y
   calc
     _ ≤ 2 ^ b * (2 ^ l : ℝ)⁻¹ + 2 ^ b *
-        (q₁ * Real.exp e₁ + (2 ^ l)⁻¹ + q₂ * Real.exp e₂) := by gcongr
-    _ ≤ 2 ^ b * ((2 + q₁ + q₂ : ℝ) * A) := by
-      have h₁'' := mul_le_mul_of_nonneg_left h₁' (Nat.cast_nonneg q₁)
-      have h₂'' := mul_le_mul_of_nonneg_left h₂' (Nat.cast_nonneg q₂)
-      nlinarith only [ha, h₁'', h₂'', show 0 ≤ (2 : ℝ) ^ b by positivity]
-    _ ≤ 2 ^ b * (2 ^ c * A) := by gcongr
-    _ = (2 : ℝ) ^ y := by rw [← he]; ring
+        (2 * Real.exp e + (2 ^ l)⁻¹) := by gcongr
+    _ ≤ 2 ^ b * (4 * A) := by
+      nlinarith only [ha, he', show 0 ≤ (2 : ℝ) ^ b by positivity]
+    _ = (2 : ℝ) ^ y := by rw [← hpow]; ring
 
 private theorem witness_error {m b N l : ℕ} {γ : ℝ} (hγ : 0 < γ) (hγ' : γ ≤ 1 / 4)
     (hl : m * γ ≤ 2 * (l : ℝ)) (hm : 2 * (b + 2 : ℝ) ≤ γ ^ 2 * m)
@@ -271,15 +260,38 @@ private theorem witness_error {m b N l : ℕ} {γ : ℝ} (hγ : 0 < γ) (hγ' : 
     linarith only [hm, hy, hl, mul_le_mul_of_nonneg_right hγ' (show 0 ≤ γ * m by positivity)]
   have hb : -2 * m * γ ^ 2 ≤ (y - (b + 2 : ℝ)) * Real.log 2 := by
     linarith only [hy, hm, self_le_mul_log_two hz]
-  simpa [y] using witness_error_of_exponent_bounds (b := b) (c := 2) (y := y) 2 0 ha hb hb
-    (by norm_num)
+  simpa [y] using witness_error_single_of_exponent_bounds (b := b) (y := y) ha hb
 
-private theorem witness_error_single_of_exponent_bounds {b l : ℕ} {y e : ℝ}
-    (hinv : -(l : ℝ) ≤ y - (b + 2 : ℝ))
-    (he : e ≤ (y - (b + 2 : ℝ)) * Real.log 2) :
-    (2 ^ l : ℝ)⁻¹ + 2 ^ b * (2 * Real.exp e + (2 ^ l)⁻¹) ≤ (2 : ℝ) ^ y := by
-  simpa using witness_error_of_exponent_bounds (b := b) (c := 2) (y := y) 2 0 hinv he he
-    (by norm_num)
+private theorem witness_error_linear_rate {m b N l : ℕ} {γ : ℝ} (hγ : 0 < γ)
+    (hγ' : γ ≤ 1 / 3000000) (hl : m * γ ≤ 2 * (l : ℝ))
+    (hm : 2 * (b + 2 : ℝ) ≤ γ ^ 2 * m)
+    (hbal : 2 * (b + 2 : ℝ) ≤ (1 / 100000000 : ℝ) ^ 2 * m)
+    (hN : (N : ℝ) ≤ 3 / 2 * ((2 : ℝ) ^ b * m)) :
+    let y := -((γ / 10000000000) / 2 ^ b) * N
+    (2 ^ l : ℝ)⁻¹ + 2 ^ b * (2 * Real.exp (-(l : ℝ) / 2) + (2 ^ l)⁻¹) ≤
+        (2 : ℝ) ^ y ∧
+      (2 ^ l : ℝ)⁻¹ + 2 ^ b *
+        (2 * Real.exp (-2 * m * (1 / 100000000 : ℝ) ^ 2) + (2 ^ l)⁻¹) ≤
+          (2 : ℝ) ^ y := by
+  intro y
+  have hy' := neg_three_halves_rate_mul_le (b := b) (r := γ / 10000000000)
+    (show 0 ≤ γ / 10000000000 by positivity) hN
+  have hy : -(γ * m / 5000000000) ≤ y :=
+    le_trans (by nlinarith only [mul_nonneg hγ.le (Nat.cast_nonneg m)]) hy'
+  have hz : y - ((b : ℝ) + 2) ≤ 0 := by
+    dsimp only [y]
+    rw [neg_mul]
+    exact sub_nonpos.mpr (le_trans (neg_nonpos.mpr (by positivity)) (by positivity))
+  have hscale := mul_le_mul_of_nonneg_right hγ' (show 0 ≤ γ * m by positivity)
+  have hsparse : 5 * (b + 2 : ℝ) ≤ γ * m := by nlinarith only [hm, hscale]
+  have hinv : -(l : ℝ) ≤ y - (b + 2 : ℝ) := by linarith
+  have hlog := self_le_mul_log_two hz
+  have hs : -(l : ℝ) / 2 ≤ (y - (b + 2 : ℝ)) * Real.log 2 := by linarith
+  have hb : -2 * m * (1 / 100000000 : ℝ) ^ 2 ≤
+      (y - (b + 2 : ℝ)) * Real.log 2 := by
+    nlinarith
+  exact ⟨witness_error_single_of_exponent_bounds hinv hs,
+    witness_error_single_of_exponent_bounds hinv hb⟩
 
 private theorem eventually_witness_cut {d : ℕ} (hd : 1 ≤ d) (K : ℕ) :
     ∀ᶠ n : ℕ in atTop, ∀ (k w a s : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
@@ -396,22 +408,23 @@ private theorem eventually_witness_rows_best {d b : ℕ} (hd : 1 ≤ d) (K : ℕ
             δ * 2 ^ N →
         let A := |correlation (shiftedHankelTarget m b u)
           {x | ∃ y : Fin w → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}|
-        A ≤ 2 * δ + (2 : ℝ) ^ (-(((1 / 3000000 : ℝ) / d) ^ 2 / 2 ^ b) * N) ∧
-        A ≤ 2 * δ + (2 : ℝ) ^
-          ((-((((1 / 3000000 : ℝ) / d) / 10000000000) / 2 ^ b)) * N) := by
+        A ≤ 2 * δ + min
+          ((2 : ℝ) ^ (-(((1 / 3000000 : ℝ) / d) ^ 2 / 2 ^ b) * N))
+          ((2 : ℝ) ^ ((-((((1 / 3000000 : ℝ) / d) / 10000000000) / 2 ^ b)) * N)) := by
   let γ : ℝ := (1 / 3000000) / d
   have hd' : (1 : ℝ) ≤ d := by exact_mod_cast hd
   have hγ : 0 < γ := div_pos (by norm_num) (zero_lt_one.trans_le hd')
   have he : (d : ℝ) * γ = 1 / 3000000 := by
     exact (mul_comm _ _).trans (div_mul_cancel₀ _ (by linarith : (d : ℝ) ≠ 0))
-  have hγquarter : γ ≤ 1 / 4 := by linarith only [he, mul_le_mul_of_nonneg_right hd' hγ.le]
+  have hγsmall : γ ≤ 1 / 3000000 := by
+    linarith only [he, mul_le_mul_of_nonneg_right hd' hγ.le]
+  have hγquarter : γ ≤ 1 / 4 := hγsmall.trans (by norm_num)
   obtain ⟨M, hM⟩ := eventually_atTop.1 (eventually_witness_cut.{v} hd K)
   filter_upwards [eventually_ge_atTop M, eventually_ge_atTop 100000000,
     eventually_const_le_mul 2 hγ,
     eventually_const_le_mul (2 * (b + 2 : ℝ)) (show 0 < γ ^ 2 by positivity),
-    eventually_const_le_mul (5 * (b + 2 : ℝ)) hγ,
     eventually_const_le_mul (2 * (b + 2 : ℝ)) (show 0 < (1 / 100000000 : ℝ) ^ 2 by positivity)]
-      with m hm hm' hmγ hmγ' hmsparse hmbalanced
+      with m hm hm' hmγ hmγ' hmbalanced
   intro u hu N w σ I Acc C hf hK hs δ ht
   have hδ : 0 ≤ δ := nonneg_of_mul_nonneg_left
     ((Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _).trans ht) (by positivity)
@@ -425,24 +438,8 @@ private theorem eventually_witness_rows_best {d b : ℕ} (hd : 1 ≤ d) (K : ℕ
   obtain ⟨-, hsmall', hlarge'⟩ := witness_sizes_split (b := b) hm' hlow
   have hq : 0 ≤ (2 ^ l : ℝ)⁻¹ := by positivity
   have hquadratic := witness_error hγ hγquarter hu' hmγ' hN
-  let y : ℝ := -((γ / 10000000000) / 2 ^ b) * N
-  have hy' := neg_three_halves_rate_mul_le (b := b) (r := γ / 10000000000)
-    (show 0 ≤ γ / 10000000000 by positivity) hN
-  have hy : -(γ * m / 5000000000) ≤ y := le_trans
-    (b := -(3 / 2 * ((γ / 10000000000) * m)))
-    (by nlinarith only [mul_nonneg hγ.le (Nat.cast_nonneg m)]) hy'
-  have hz : y - ((b : ℝ) + 2) ≤ 0 := by
-    unfold y
-    rw [neg_mul]
-    exact sub_nonpos.mpr (le_trans (neg_nonpos.mpr (by positivity)) (by positivity))
-  have hinv : -(l : ℝ) ≤ y - (b + 2 : ℝ) := by linarith
-  have hlog := self_le_mul_log_two hz
-  have husparse : -(l : ℝ) / 2 ≤ (y - (b + 2 : ℝ)) * Real.log 2 := by linarith
-  have hubalanced : -2 * m * (1 / 100000000 : ℝ) ^ 2 ≤
-      (y - (b + 2 : ℝ)) * Real.log 2 := by
-    nlinarith
-  have hsparseError := witness_error_single_of_exponent_bounds hinv husparse
-  have hbalancedError := witness_error_single_of_exponent_bounds hinv hubalanced
+  obtain ⟨hsparseError, hbalancedError⟩ :=
+    witness_error_linear_rate hγ hγsmall hu' hmγ' hmbalanced hN
   let A := Compiler.hiddenNetwork c I fun _ => Acc
   have hg := witness_gap (w := 1) (l := l) (r := 2 ^ b * (2 * l)) (by
     have hh := Nat.mul_le_mul_right (2 * l) hB
@@ -450,37 +447,32 @@ private theorem eventually_witness_rows_best {d b : ℕ} (hd : 1 ≤ d) (K : ℕ
   have hg' := witness_gap (w := 1) (l := l) (r := 2 ^ b * l) (by
     have hh := Nat.mul_le_mul_right l hB
     omega)
-  have hehalf : -((l + l : ℕ) : ℝ) / 4 = -(l : ℝ) / 2 := by
-    push_cast
-    ring
+  have hehalf : -((l + l : ℕ) : ℝ) / 4 = -(l : ℝ) / 2 := by push_cast; ring
+  have hunread (T : Set (Fin N → Bool)) (R : Set (Fin N))
+      (hdep : DependsOn (· ∈ T) R) (hR : 5 * l * 2 ^ b ≤ (Fin.castAdd k ⁻¹' R)ᶜ.ncard) :
+      |correlation (shiftedHankelTarget m b u) T| ≤
+          (2 : ℝ) ^ (-(((1 / 3000000 : ℝ) / d) ^ 2 / 2 ^ b) * N) ∧
+        |correlation (shiftedHankelTarget m b u) T| ≤
+          (2 : ℝ) ^ ((-((((1 / 3000000 : ℝ) / d) / 10000000000) / 2 ^ b)) * N) := by
+    have H := abs_correlation_shiftedHankelTarget_le_of_dependsOn_unread
+      (m := m) (b := b) (u := u) hdep hγ.le hq (2 * l) l _ hhalf hR hsmall
+        (by simpa using hg)
+    have H' := abs_correlation_shiftedHankelTarget_le_of_dependsOn_unread_mul
+      (m := m) (b := b) (u := u) hdep hq l l _ hhalf hR hsmall' (by simpa using hg')
+    exact ⟨H.trans hquadratic, H'.trans (by rw [hehalf]; simpa [N, l, γ] using hsparseError)⟩
   rcases correlation_or_cycleRank_of_witnessTail c I Acc hfan (shiftedHankelTarget m b u) d hd ht
     with hbias | hcycle
   · have hdep : DependsOn (fun x : Fin N → Bool => x ∈ (∅ : Set _)) ∅ := fun _ _ _ => rfl
-    have H := abs_correlation_shiftedHankelTarget_le_of_dependsOn_unread
-      (m := m) (b := b) (u := u) hdep hγ.le hq (2 * l) l _ hhalf
-      (by simpa using hhalf.trans (Nat.div_le_self _ _)) hsmall (by simpa using hg)
-    have H' := abs_correlation_shiftedHankelTarget_le_of_dependsOn_unread_mul
-      (m := m) (b := b) (u := u) hdep hq l l _ hhalf
-      (by simpa using hhalf.trans (Nat.div_le_self _ _)) hsmall' (by simpa using hg')
-    exact ⟨hbias.trans ((add_le_add (H.trans hquadratic) le_rfl).trans_eq (add_comm _ _)),
-      hbias.trans ((add_le_add (H'.trans (by
-        rw [hehalf]
-        simpa [y, γ] using hsparseError)) le_rfl).trans_eq
-        (add_comm _ _))⟩
+    have H := hunread ∅ ∅ hdep (by simpa using hhalf.trans (Nat.div_le_self _ _))
+    rw [add_min]
+    exact le_min (hbias.trans ((add_le_add H.1 le_rfl).trans_eq (add_comm _ _)))
+      (hbias.trans ((add_le_add H.2 le_rfl).trans_eq (add_comm _ _)))
   by_cases hr : 5 * l * 2 ^ b ≤ (Fin.castAdd k ⁻¹' A.read)ᶜ.ncard
-  · have H := abs_correlation_shiftedHankelTarget_le_of_dependsOn_unread
-      (m := m) (b := b) (u := u) A.dependsOn_read
-      hγ.le hq (2 * l) l _ hhalf hr hsmall (by simpa using hg)
-    have H' := abs_correlation_shiftedHankelTarget_le_of_dependsOn_unread_mul
-      (m := m) (b := b) (u := u) A.dependsOn_read
-      hq l l _ hhalf hr hsmall' (by simpa using hg')
+  · have H := hunread A.accepted A.read A.dependsOn_read hr
     simp only [A, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one] at H
-    simp only [A, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one] at H'
-    exact ⟨(H.trans hquadratic).trans (le_add_of_nonneg_left (by positivity)),
-      (H'.trans (by
-        rw [hehalf]
-        simpa [y, γ] using hsparseError)).trans
-        (le_add_of_nonneg_left (by positivity))⟩
+    rw [add_min]
+    exact le_min (H.1.trans (le_add_of_nonneg_left (by positivity)))
+      (H.2.trans (le_add_of_nonneg_left (by positivity)))
   have hmB : M ≤ m * 2 ^ b := hm.trans (Nat.le_mul_of_pos_right _ (by positivity))
   rw [Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool] at htotal
   obtain ⟨L, hL, hw⟩ := hM _ hmB k w _ C.multiarySize σ I Acc c hfan hK htotal
@@ -499,48 +491,8 @@ private theorem eventually_witness_rows_best {d b : ℕ} (hd : 1 ≤ d) (K : ℕ
     (m / 2 - 3 * l - q) l hd (hlarge'.trans (Nat.cast_le.mpr hL.ge))
     (hlarge'.trans (Nat.cast_le.mpr (show m * 2 ^ b / 2 ≤ Dᶜ.ncard by omega))) ht
     (witness_gap (witness_rank_budget_split hm' hB hlow hw))
-  exact ⟨H.trans (by linarith only [hquadratic]), H'.trans (by
-    rw [add_assoc]
-    gcongr)⟩
-
-private theorem eventually_witness_rows {d b : ℕ} (hd : 1 ≤ d) (K : ℕ)
-    (hb : 600000 * d * (b + 3) ≤ 2 ^ b) :
-    ∀ᶠ m : ℕ in atTop, ∀ u : ℕ, u ≤ m →
-      let N := m * 2 ^ b + (m * b + (m + m - 1 + u))
-      ∀ (w : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool) (Acc : Set Bool)
-        (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
-        c.multiarySize ≤ K * N →
-        (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
-        ∀ δ : ℝ,
-        (∑ x : Fin N → Bool,
-          (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
-            δ * 2 ^ N →
-        |correlation (shiftedHankelTarget m b u)
-          {x | ∃ y : Fin w → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
-            2 * δ + (2 : ℝ) ^ (-(((1 / 3000000 : ℝ) / d) ^ 2 / 2 ^ b) * N) := by
-  filter_upwards [eventually_witness_rows_best hd K hb] with m hm
-  intro u hu N w σ I Acc c hf hK hs δ ht
-  exact (hm u hu w σ I Acc c hf hK hs δ ht).1
-
-private theorem eventually_witness_rows_linearDegreeRate {d b : ℕ} (hd : 1 ≤ d) (K : ℕ)
-    (hb : 600000 * d * (b + 3) ≤ 2 ^ b) :
-    ∀ᶠ m : ℕ in atTop, ∀ u : ℕ, u ≤ m →
-      let N := m * 2 ^ b + (m * b + (m + m - 1 + u))
-      ∀ (w : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool) (Acc : Set Bool)
-        (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
-        c.multiarySize ≤ K * N →
-        (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
-        ∀ δ : ℝ,
-        (∑ x : Fin N → Bool,
-          (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
-            δ * 2 ^ N →
-        |correlation (shiftedHankelTarget m b u)
-          {x | ∃ y : Fin w → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
-            2 * δ + (2 : ℝ) ^
-              ((-((((1 / 3000000 : ℝ) / d) / 10000000000) / 2 ^ b)) * N) := by
-  filter_upwards [eventually_witness_rows_best hd K hb] with m hm
-  intro u hu N w σ I Acc c hf hK hs δ ht
-  exact (hm u hu w σ I Acc c hf hK hs δ ht).2
+  rw [add_min]
+  exact le_min (H.trans (by linarith only [hquadratic])) (H'.trans (by rw [add_assoc]; gcongr))
 
 /-- Number of shift bits per row for the explicit target at witness degree `d`.
 The column count rounds `600000 d (27 + 2 ⌈log₂ d⌉)` up to a power of two for positive `d`. -/
@@ -612,59 +564,11 @@ private theorem eventually_witness_family_of_rows {d b : ℕ} (hd : b = witnessS
   simp only [Fin.cast_refl, Function.comp_id, Set.ofPred_mem_eq]
   exact hM m hM' u hu'
 
-/-- For every fixed positive `d`, on all sufficiently large visible lengths, fan-in-two
-circuits with at most `min (K N) (w + (1 + 1.80002/d) N)` binary gates have small absolute uniform
-correlation after existentially hiding any number of inputs, provided the mean of
-`choose (a - 1) d` is small. Here `a` counts accepting witnesses and subtraction saturates
-at zero. The mean vanishes for pointwise ambiguity at most `d`. The explicit target depends
-on `d`. The linear cap `K` is fixed, the hidden length `w` is arbitrary and unary gates are free. -/
-private theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le
-    {d : ℕ} (hd : 1 ≤ d) (K : ℕ) :
-    ∀ᶠ N : ℕ in atTop, ∀ (w : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
-      (Acc : Set Bool) (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
-      c.multiarySize ≤ K * N →
-      (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
-      ∀ δ : ℝ,
-      (∑ x : Fin N → Bool,
-        (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
-          δ * 2 ^ N →
-      |correlation (shiftedHankelWitnessFamily d N)
-        {x | ∃ y : Fin w → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
-        2 * δ + (2 : ℝ) ^ (-(((1 / 3000000 : ℝ) / d) ^ 2 / 2 ^ witnessShiftBits d) * N) := by
-  let b := witnessShiftBits d
-  have hb : 600000 * d * (b + 3) ≤ 2 ^ b := witnessShiftBits_budget d
-  exact eventually_witness_family_of_rows rfl K
-    (fun N => (2 : ℝ) ^ (-(((1 / 3000000 : ℝ) / d) ^ 2 / 2 ^ b) * N))
-    (eventually_witness_rows hd K hb)
-
-/-- The same explicit witness-family theorem with residual exponent linear rather than quadratic
-in `d` before accounting for the shift width. Its exact constant improves the preceding residual
-bound for `3334 ≤ d`; the two estimates are combined pointwise below. -/
-private theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le_linearDegreeRate
-    {d : ℕ} (hd : 1 ≤ d) (K : ℕ) :
-    ∀ᶠ N : ℕ in atTop, ∀ (w : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
-      (Acc : Set Bool) (c : Circuit σ (N + w) 1), c.FanInAtMost 2 →
-      c.multiarySize ≤ K * N →
-      (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N →
-      ∀ δ : ℝ,
-      (∑ x : Fin N → Bool,
-        (({y : Fin w → Bool | c.eval I (Fin.append x y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
-          δ * 2 ^ N →
-      |correlation (shiftedHankelWitnessFamily d N)
-        {x | ∃ y : Fin w → Bool, c.eval I (Fin.append x y) 0 ∈ Acc}| ≤
-        2 * δ + (2 : ℝ) ^ ((-((((1 / 3000000 : ℝ) / d) / 10000000000) /
-          2 ^ witnessShiftBits d)) * N) := by
-  let b := witnessShiftBits d
-  have hb : 600000 * d * (b + 3) ≤ 2 ^ b := witnessShiftBits_budget d
-  exact eventually_witness_family_of_rows rfl K
-    (fun N => (2 : ℝ) ^
-      ((-((((1 / 3000000 : ℝ) / d) / 10000000000) / 2 ^ b)) * N))
-    (eventually_witness_rows_linearDegreeRate hd K hb)
-
 /-- The pointwise best of the quadratic- and linear-in-`d` residual estimates for the explicit
 witness family. Thus the established small-`d` rate is retained while the asymptotic exponent
 improves from order `N / (d^3 log d)` to order `N / (d^2 log d)`. The headline endpoint uses
-the exact gate coefficient `1 + 9 / (5d)`; the internal estimates retain a harmless fixed slack. -/
+the exact gate coefficient `1 + 9 / (5d)`; the internal estimate retains a harmless fixed slack.
+The linear cap `K` is fixed, hidden length is arbitrary, and unary gates are free. -/
 theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le_best
     {d : ℕ} (hd : 1 ≤ d) (K : ℕ) :
     ∀ᶠ N : ℕ in atTop, ∀ (w : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool)
@@ -683,13 +587,16 @@ theorem eventually_abs_correlation_shiftedHankelWitnessFamily_le_best
           (2 * δ + (2 : ℝ) ^
             ((-((((1 / 3000000 : ℝ) / d) / 10000000000) /
               2 ^ witnessShiftBits d)) * N)) := by
-  filter_upwards [eventually_abs_correlation_shiftedHankelWitnessFamily_le hd K,
-    eventually_abs_correlation_shiftedHankelWitnessFamily_le_linearDegreeRate hd K]
-      with N hquadratic hlinear
+  let b := witnessShiftBits d
+  have hb : 600000 * d * (b + 3) ≤ 2 ^ b := witnessShiftBits_budget d
+  have H := eventually_witness_family_of_rows rfl K (fun N => min
+    ((2 : ℝ) ^ (-(((1 / 3000000 : ℝ) / d) ^ 2 / 2 ^ b) * N))
+    ((2 : ℝ) ^ ((-((((1 / 3000000 : ℝ) / d) / 10000000000) / 2 ^ b)) * N)))
+    (eventually_witness_rows_best hd K hb)
+  filter_upwards [H] with N hN
   intro w σ I Acc c hf hK hs δ ht
   have hs' : (d : ℝ) * ((c.multiarySize : ℝ) - w - N) ≤ 90001 / 50000 * N := by
     linarith [Nat.cast_nonneg (α := ℝ) N]
-  exact le_min (hquadratic w σ I Acc c hf hK hs' δ ht)
-    (hlinear w σ I Acc c hf hK hs' δ ht)
+  simpa only [b, add_min] using hN w σ I Acc c hf hK hs' δ ht
 
 end Cslib.Circuits.Frontier
