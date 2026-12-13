@@ -109,8 +109,6 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
 * `Cslib.Crypto.PRF.withSetup_realPRF_eq_pmac0RealWordGame`: the real inner PRF
   gives the PMAC0 game over a shared setup law.
 * `Cslib.Crypto.PRF.withSetup_idealInner_eq_realOuter`: the next hybrid over the same setup law.
-* `Cslib.Crypto.PRF.isPPTOn_pmac0RealWordGame_withSetup` and
-  `Cslib.Crypto.PRF.isPPTOn_pmac0IdealWordGame_withSetup`: strict PPT for both sampled games.
 * `Cslib.Crypto.PRF.eval_pmac0RealWordGame_congr_inner`: the real game only evaluates residues.
 * `Cslib.Crypto.PRF.eval_prfRealGame_pmac0OuterReduction`: the real outer experiment
   reproduces the lazy ideal inner experiment.
@@ -126,12 +124,12 @@ and equation (6.28), printed p. 244, and §7.3, printed pp. 263–266).
   canonical tagged words.
 * `Cslib.Crypto.PRF.advantage_pmac0DigestInner_le`: the inner switch for the real game.
 * `Cslib.Crypto.PRF.advantage_pmac0RealWordGame_le`: the pointwise two-reduction bound.
+* `Cslib.Crypto.PRF.pmac0Word_indistinguishable_withSetup_of_componentPRF`: the
+  uniform PMAC0 comparison over public setup laws with polynomially bounded descriptors.
 * `Cslib.Crypto.PRF.pmac0Word_indistinguishable`: the fair-bit PMAC0 word game's uniform
   security with deterministic parameter schedules.
 * `Cslib.Crypto.PRF.advantage_withSetup_pmac0RealWordGame_le`: the finite advantage
   bound under a shared public setup.
-* `Cslib.Crypto.PRF.pmac0Word_indistinguishable_withSetup_of_componentPRF`: the
-  sampled-setup word game from joint security of the two component PRFs.
 -/
 
 public section
@@ -877,66 +875,11 @@ and gives the empty reply to malformed words. -/
 @[expose] noncomputable def pmac0RealWordGame (p ℓ width digestWidth outWidth : ℕ → ℕ)
     (inner outer : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ) :
     ProbComp Bool := do
-  let keys ← pmac0SampleWordKeys (p n) n
+  let maskKey ← BitString.sampleList (pmac0MaskKeyWidth (p n) n)
+  let innerKey ← BitString.sampleList n
+  let outerKey ← BitString.sampleList n
   (A n []).run fun q => pure (pmac0WordEval p ℓ width digestWidth outWidth inner outer
-    ⟨n, keys.mask, keys.inner, keys.outer, q.2⟩)
-
-open Turing.MultiTapeTM in
-open Cslib.Encoding (encProd) in
-/-- The real PMAC0 experiment with sampled public setup is strict PPT when setup, parameter
-computations, both keyed evaluators and the oracle test have uniform certificates. Sampling
-takes place before the test runs; the same private keys are used on every request. -/
-theorem isPPTOn_pmac0RealWordGame_withSetup {α : Type} {enc : α ↪ List Bool}
-    {setup : ℕ → ProbComp α} (hsetup : IsPPTOn encUnary enc setup)
-    {p ℓ width digestWidth outWidth : ℕ × α → ℕ}
-    {inner outer : ℕ × α → List Bool → List Bool → List Bool}
-    (hp : ComputableInPolyTime p (encProd encUnary enc) encNat)
-    (hℓ : ComputableInPolyTime ℓ (encProd encUnary enc) encUnary)
-    (hw : ComputableInPolyTime width (encProd encUnary enc) encUnary)
-    (hd : ComputableInPolyTime digestWidth (encProd encUnary enc) encUnary)
-    (ho : ComputableInPolyTime outWidth (encProd encUnary enc) encUnary)
-    (hinner : ComputableInPolyTime (fun (input, key, query) => inner input key query)
-      (encKeyedWordInput (encProd encUnary enc)) encBits)
-    (houter : ComputableInPolyTime (fun (input, key, query) => outer input key query)
-      (encKeyedWordInput (encProd encUnary enc)) encBits)
-    {A : ℕ × α → FunctionOracleComp Unit Bool}
-    (hA : IsOraclePPTOn (encProd encUnary enc) encBool A) :
-    IsPPTOn encUnary encBool (fun n => do
-      let input ← setup n
-      pmac0RealWordGame (fun _ => p (n, input)) (fun _ => ℓ (n, input))
-        (fun _ => width (n, input)) (fun _ => digestWidth (n, input))
-        (fun _ => outWidth (n, input)) (inner (n, input)) (outer (n, input))
-        (fun _ _ => A (n, input)) n) := by
-  apply hsetup.bind_with
-  unfold pmac0RealWordGame
-  apply (isPPTOn_pmac0SampleWordKeys hp (ComputableInPolyTime.fst encUnary enc)).bind_with
-  refine hA.isPPTOn_run (operationEncoding := encUnit) (by realize_ppt) ?_
-  apply ComputableInPolyTime.isPPTOn
-  apply computableInPolyTime_pmac0WordEvalOn <;> realize_ppt
-
-open Turing.MultiTapeTM in
-open Cslib.Encoding (encProd) in
-/-- The sampled PMAC0 ideal experiment is strict PPT. Valid messages draw uniform replies
-on their first occurrence and reuse those replies thereafter. Malformed messages get the
-empty word. The validity test and unary reply width are computed from the sampled descriptor. -/
-theorem isPPTOn_pmac0IdealWordGame_withSetup {α : Type} {enc : α ↪ List Bool}
-    {setup : ℕ → ProbComp α} (hsetup : IsPPTOn encUnary enc setup)
-    {p ℓ width outWidth : ℕ × α → ℕ}
-    (hp : ComputableInPolyTime p (encProd encUnary enc) encNat)
-    (hℓ : ComputableInPolyTime ℓ (encProd encUnary enc) encUnary)
-    (hw : ComputableInPolyTime width (encProd encUnary enc) encUnary)
-    (ho : ComputableInPolyTime outWidth (encProd encUnary enc) encUnary)
-    {A : ℕ × α → FunctionOracleComp Unit Bool}
-    (hA : IsOraclePPTOn (encProd encUnary enc) encBool A) :
-    IsPPTOn encUnary encBool (fun n => do
-      let input ← setup n
-      Prod.fst <$> hashThenPRFWordIdealRun (fun _ => outWidth (n, input))
-        (fun _ => pmac0MessageWordValid (p (n, input)) (ℓ (n, input)) (width (n, input)))
-        (fun _ _ => A (n, input)) (n, [])) := by
-  apply hsetup.bind_with
-  exact (isPPTOn_runState_cachedSamplerOracle hA ComputableInPolyTime.id'
-    (computableInPolyTime_pmac0MessageWordValid hp hℓ hw) ho.sampleList).map
-    (ComputableInPolyTime.fst _ _)
+    ⟨n, maskKey, innerKey, outerKey, q.2⟩)
 
 /-- Only the digest-width prefixes of inner replies on residues affect the real PMAC0 game.
 At modulus zero there are no such residues, so every accepted word makes no inner calls. -/
@@ -949,8 +892,7 @@ theorem eval_pmac0RealWordGame_congr_inner {p ℓ width digestWidth outWidth : �
       (inner key query).take (digestWidth n) = (inner' key query).take (digestWidth n)) :
     ProbComp.eval (pmac0RealWordGame p ℓ width digestWidth outWidth inner outer A n) =
       ProbComp.eval (pmac0RealWordGame p ℓ width digestWidth outWidth inner' outer A n) := by
-  simp only [pmac0RealWordGame, pmac0SampleWordKeys, bind_assoc, pure_bind,
-    ProbComp.eval_bind, BitString.eval_sampleList]
+  simp only [pmac0RealWordGame, ProbComp.eval_bind, BitString.eval_sampleList]
   refine PMF.bind_congr_on_support _ _ _ fun maskKey _ =>
     PMF.bind_congr_on_support _ _ _ fun innerKey hkey =>
       congrArg (PMF.bind _) (funext fun outerKey => ?_)
@@ -990,8 +932,8 @@ theorem eval_hashThenPRFWordRealGame_pmac0DigestReduction
       (fun k => pmac0TaggedWordValid (p k) (ℓ k) (width k)) (pmac0MaskWordHash p ℓ width)
       inner (pmac0DigestReduction p ℓ width digestWidth outWidth outer A) n) =
       ProbComp.eval (pmac0RealWordGame p ℓ width digestWidth outWidth inner outer A n) := by
-  simp only [hashThenPRFWordRealGame, pmac0RealWordGame, pmac0SampleWordKeys, bind_assoc, pure_bind,
-    pmac0WordEval_eq_table, ProbComp.eval_bind, BitString.eval_sampleList]
+  simp only [hashThenPRFWordRealGame, pmac0RealWordGame, pmac0WordEval_eq_table,
+    ProbComp.eval_bind, BitString.eval_sampleList]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun maskKey _ =>
     Probability.PMF.bind_congr_on_support _ _ _ fun innerKey hkey => ?_
   let table : BitString (ℓ n + width n) → BitString (digestWidth n) := fun q =>
@@ -1628,11 +1570,13 @@ private theorem exists_negligible_pmac0SetupError_bound {α : ℕ → Type}
         (Nat.mul_le_mul_left _ (hℓ n input hinput)))) (Nat.cast_le.mpr (hp n input hinput))) le_rfl
   · exact ENNReal.div_le_div le_rfl (Nat.cast_le.mpr (hd n input hinput))
 
-/-- A strict setup sampler and strict oracle test give polynomial bounds on the query and block
-caps shared by all supported descriptors at each level. Support-wise lower bounds on the
-modulus and digest space then give a negligible statistical loss. -/
-private theorem exists_negligible_pmac0SetupError_bound_of_isPPTOn {α : Type} {enc : α ↪ List Bool}
-    {setup : ℕ → ProbComp α} (hsetup : IsPPTOn encUnary enc setup)
+/-- A polynomial bound on descriptor lengths and a strict oracle test give polynomial bounds
+on the query and block caps shared by the setup support at each level. Support-wise lower bounds
+on the modulus and digest space then give a negligible statistical loss. -/
+private theorem exists_negligible_pmac0SetupError_bound_of_support_length
+    {α : Type} {enc : α ↪ List Bool} {setup : ℕ → PMF α}
+    (hsetupLength : ∃ c d : ℕ, ∀ n input, input ∈ (setup n).support →
+      (enc input).length ≤ c * (n + 1) ^ d)
     {A : ℕ × α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn (encProd encUnary enc) encBool A)
     {p ℓ digestWidth : ℕ × α → ℕ}
     (hℓ : ComputableInPolyTime ℓ (encProd encUnary enc) encUnary)
@@ -1640,52 +1584,51 @@ private theorem exists_negligible_pmac0SetupError_bound_of_isPPTOn {α : Type} {
     (hpPos : ∀ n, 0 < modulusFloor n) (hdPos : ∀ n, 0 < digestFloor n)
     (hpNeg : Negligible fun n => (modulusFloor n : ℝ≥0)⁻¹)
     (hdNeg : Negligible fun n => (digestFloor n : ℝ≥0)⁻¹)
-    (hp : ∀ n input, input ∈ (setup n).eval.support → modulusFloor n ≤ p (n, input))
-    (hd : ∀ n input, input ∈ (setup n).eval.support →
+    (hp : ∀ n input, input ∈ (setup n).support → modulusFloor n ≤ p (n, input))
+    (hd : ∀ n input, input ∈ (setup n).support →
       digestFloor n ≤ Fintype.card (BitString (digestWidth (n, input)))) :
     ∃ (Q : ℕ → ℕ) (error : ℕ → ℝ≥0), Negligible error ∧
-      (∀ n input, input ∈ (setup n).eval.support → (A (n, input)).IsQueryBounded (Q n)) ∧
-      ∀ n, (∑' input, (setup n).eval input *
+      (∀ n input, input ∈ (setup n).support → (A (n, input)).IsQueryBounded (Q n)) ∧
+      ∀ n, (∑' input, setup n input *
         ((((Q n * ℓ (n, input)).choose 2 : ℕ) : ℝ≥0∞) / p (n, input) + 1 / 2 ^ n)) +
-        (∑' input, (setup n).eval input * (((Q n).choose 2 : ℕ) /
+        (∑' input, setup n input * (((Q n).choose 2 : ℕ) /
           (Fintype.card (BitString (digestWidth (n, input))) : ℝ≥0∞))) ≤ (error n : ℝ≥0∞) := by
-  obtain ⟨c, d, hsample⟩ := hsetup.length_le
+  obtain ⟨c, d, hlength⟩ := hsetupLength
   let maxLen (n : ℕ) := 2 * n + 1 + c * (n + 1) ^ d
   have hmaxLen : PolynomiallyBounded maxLen := by dsimp only [maxLen]; fun_prop
-  have hinputLen (n : ℕ) (input : α) (hs : input ∈ (setup n).eval.support) :
+  have hinputLen (n : ℕ) (input : α) (hs : input ∈ (setup n).support) :
       (encProd encUnary enc (n, input)).length ≤ maxLen n := by
     simp only [maxLen, length_encProd, encUnary_apply, List.length_replicate]
-    exact Nat.add_le_add_left
-      (by simpa only [encUnary_apply, List.length_replicate] using hsample n input hs) _
+    exact Nat.add_le_add_left (hlength n input hs) _
   obtain ⟨Q, _, hQ, hqueries⟩ := hA.exists_computable_queryBound Prod.fst hmaxLen
   obtain ⟨cℓ, dℓ, hcap⟩ := hℓ.polyBounded_length.exists_le
   let L (n : ℕ) := cℓ * (maxLen n + 1) ^ dℓ
   have hL : PolynomiallyBounded L := by dsimp only [L]; fun_prop
-  have hblock (n : ℕ) (input : α) (hs : input ∈ (setup n).eval.support) :
+  have hblock (n : ℕ) (input : α) (hs : input ∈ (setup n).support) :
       ℓ (n, input) ≤ L n := by
     simpa only [encUnary_apply, List.length_replicate] using
       (hcap (n, input)).trans (Nat.mul_le_mul_left cℓ
         (Nat.pow_le_pow_left (Nat.add_le_add_right (hinputLen n input hs) 1) dℓ))
   obtain ⟨error, herror, hbound⟩ := exists_negligible_pmac0SetupError_bound
-    (fun n => (setup n).eval) (fun n input => p (n, input)) (fun n input => ℓ (n, input))
+    setup (fun n input => p (n, input)) (fun n input => ℓ (n, input))
     (fun n input => digestWidth (n, input)) Q L modulusFloor digestFloor
     hQ hL hpPos hdPos hpNeg hdNeg hblock hp hd
   exact ⟨Q, error, herror, fun n input hs => (hqueries (n, input) (hinputLen n input hs)).1, hbound⟩
 
 /-- A randomized-setup word-model step toward [BonehShoup2023], v0.6, Theorem 6.11.
-The component PRF assumptions are over joint games with strict setup sampling. Each sampled
-descriptor controls the query domains and reply widths. Each keyed evaluator takes the level,
-the descriptor, a key and a query. The inner domain is the fixed-width encoding of residues,
-and its replies supply at least the declared digest prefix. The two PRF keys are independent
-uniform `n`-bit words.
+The component PRF assumptions are over joint games with the same public setup law. The
+encoded descriptors on its support have polynomially bounded length. Each descriptor controls
+the query domains and reply widths. Each keyed evaluator takes the level, the descriptor,
+a key and a query. The inner domain is the fixed-width encoding of residues, and its replies
+supply at least the declared digest prefix. The two PRF keys are independent uniform `n`-bit words.
 The real PMAC0 game uses the bounded fair-bit mask sampler. The lower bounds on modulus and
 digest size hold throughout the setup support. The test receives the framed unary level
-followed by the descriptor encoding.
-The complete real and ideal experiments have strict-PPT certificates in
-`isPPTOn_pmac0RealWordGame_withSetup` and `isPPTOn_pmac0IdealWordGame_withSetup`. The real
-certificate also takes a polynomial-time certificate for the inner keyed evaluator. -/
+followed by the descriptor encoding. A strict PPT sampler gives the support-length bound
+by `IsPPTOn.length_le`. -/
 theorem pmac0Word_indistinguishable_withSetup_of_componentPRF {α : Type}
-    {enc : α ↪ List Bool} {setup : ℕ → ProbComp α} (hsetup : IsPPTOn encUnary enc setup)
+    {enc : α ↪ List Bool} {setup : ℕ → PMF α}
+    (hsetupLength : ∃ c d : ℕ, ∀ n input, input ∈ (setup n).support →
+      (enc input).length ≤ c * (n + 1) ^ d)
     {p ℓ width digestWidth outWidth : ℕ × α → ℕ}
     {inner outer : ℕ × α → List Bool → List Bool → List Bool}
     (hp : ComputableInPolyTime p (encProd encUnary enc) encNat)
@@ -1695,55 +1638,55 @@ theorem pmac0Word_indistinguishable_withSetup_of_componentPRF {α : Type}
     (ho : ComputableInPolyTime outWidth (encProd encUnary enc) encUnary)
     (houter : ComputableInPolyTime (fun (input, key, query) => outer input key query)
       (encKeyedWordInput (encProd encUnary enc)) encBits)
-    (hprime : ∀ n input, input ∈ (setup n).eval.support → (p (n, input)).Prime)
-    (hfit : ∀ n input, input ∈ (setup n).eval.support → p (n, input) ≤ 2 ^ width (n, input))
-    (hreplies : ∀ n input, input ∈ (setup n).eval.support →
+    (hprime : ∀ n input, input ∈ (setup n).support → (p (n, input)).Prime)
+    (hfit : ∀ n input, input ∈ (setup n).support → p (n, input) ≤ 2 ^ width (n, input))
+    (hreplies : ∀ n input, input ∈ (setup n).support →
       ∀ key query, key.length = n → pmac0ResidueWordValid (p (n, input)) (width (n, input)) query →
         digestWidth (n, input) ≤ (inner (n, input) key query).length)
     (modulusFloor digestFloor : ℕ → ℕ)
     (hpPos : ∀ n, 0 < modulusFloor n) (hdPos : ∀ n, 0 < digestFloor n)
     (hpNeg : Negligible fun n => (modulusFloor n : ℝ≥0)⁻¹)
     (hdNeg : Negligible fun n => (digestFloor n : ℝ≥0)⁻¹)
-    (hpFloor : ∀ n input, input ∈ (setup n).eval.support → modulusFloor n ≤ p (n, input))
-    (hdFloor : ∀ n input, input ∈ (setup n).eval.support →
+    (hpFloor : ∀ n input, input ∈ (setup n).support → modulusFloor n ≤ p (n, input))
+    (hdFloor : ∀ n input, input ∈ (setup n).support →
       digestFloor n ≤ Fintype.card (BitString (digestWidth (n, input))))
     (hInnerPRF : Game.Indistinguishable
-      (fun B n => Game.withSetup (setup n).eval fun input =>
+      (fun B n => Game.withSetup (setup n) fun input =>
         prfRealGameOn (fun _ => pmac0ResidueWordValid (p (n, input)) (width (n, input)))
           (inner (n, input)) (fun _ _ => B (n, input)) n)
-      (fun B n => Game.withSetup (setup n).eval fun input =>
+      (fun B n => Game.withSetup (setup n) fun input =>
         prfIdealGameOn (fun _ => pmac0ResidueWordValid (p (n, input)) (width (n, input)))
           (fun _ => digestWidth (n, input)) (fun _ _ => B (n, input)) n)
       (IsOraclePPTOn (encProd encUnary enc) encBool))
     (hOuterPRF : Game.Indistinguishable
-      (fun C n => Game.withSetup (setup n).eval fun input =>
+      (fun C n => Game.withSetup (setup n) fun input =>
         prfRealGame (fun _ => digestWidth (n, input)) (outer (n, input))
           (fun _ _ => C (n, input)) n)
-      (fun C n => Game.withSetup (setup n).eval fun input =>
+      (fun C n => Game.withSetup (setup n) fun input =>
         prfIdealGame (fun _ => digestWidth (n, input)) (fun _ => outWidth (n, input))
           (fun _ _ => C (n, input)) n)
       (IsOraclePPTOn (encProd encUnary enc) encBool)) :
     Game.Indistinguishable
-      (fun A n => Game.withSetup (setup n).eval fun input =>
+      (fun A n => Game.withSetup (setup n) fun input =>
         pmac0RealWordGame (fun _ => p (n, input)) (fun _ => ℓ (n, input))
           (fun _ => width (n, input))
           (fun _ => digestWidth (n, input)) (fun _ => outWidth (n, input))
           (inner (n, input)) (outer (n, input))
           (fun _ _ => A (n, input)) n)
-      (fun A n => Game.withSetup (setup n).eval fun input =>
+      (fun A n => Game.withSetup (setup n) fun input =>
         Prod.fst <$> hashThenPRFWordIdealRun (fun _ => outWidth (n, input))
           (fun _ => pmac0MessageWordValid (p (n, input)) (ℓ (n, input)) (width (n, input)))
           (fun _ _ => A (n, input)) (n, []))
       (IsOraclePPTOn (encProd encUnary enc) encBool) := by
   intro A hA
   obtain ⟨Q, error, herror, hQ, hstat⟩ :=
-    exists_negligible_pmac0SetupError_bound_of_isPPTOn
-    hsetup hA hℓ modulusFloor digestFloor hpPos hdPos hpNeg hdNeg hpFloor hdFloor
+    exists_negligible_pmac0SetupError_bound_of_support_length
+    hsetupLength hA hℓ modulusFloor digestFloor hpPos hdPos hpNeg hdNeg hpFloor hdFloor
   have hB := isOraclePPTOn_pmac0InnerReductionOn (ComputableInPolyTime.fst encUnary enc)
     hp hℓ hw hd ho houter hA
   have hC := isOraclePPTOn_pmac0OuterReductionOn hp hℓ hw hd ho hA
   refine negligible_of_le (((hInnerPRF _ hB).add (hOuterPRF _ hC)).add herror) fun n => ?_
-  have hbound := advantage_withSetup_pmac0RealWordGame_le (setup n).eval n
+  have hbound := advantage_withSetup_pmac0RealWordGame_le (setup n) n
     (fun input => p (n, input)) (fun input => ℓ (n, input)) (fun input => width (n, input))
     (fun input => digestWidth (n, input)) (fun input => outWidth (n, input)) (fun _ => Q n)
     (fun input => inner (n, input)) (fun input => outer (n, input)) (fun input => A (n, input))

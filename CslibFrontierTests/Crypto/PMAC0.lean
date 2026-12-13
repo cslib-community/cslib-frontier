@@ -162,8 +162,7 @@ example (word : List Bool) :
   have hconstant (b : Bool) : (BitString.uniformList 3).map (fun _ => b) = PMF.pure b :=
     PMF.map_const _ b
   cases h : pmac0MessageWordValid 5 2 3 word <;>
-    simp [pmac0RealWordGame, pmac0SampleWordKeys, pmac0WordEval_eq_table,
-      digestProbe, h, hconstant]
+    simp [pmac0RealWordGame, pmac0WordEval_eq_table, digestProbe, h, hconstant]
 
 example (A : OracleDistinguisher) :
     ProbComp.eval (pmac0RealWordGame (fun _ => 0) (fun _ => 2) (fun _ => 3)
