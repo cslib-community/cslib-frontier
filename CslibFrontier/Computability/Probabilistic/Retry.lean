@@ -12,13 +12,8 @@ public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.Retry
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Probabilistic.Adaptive
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict PPT bounded retries
@@ -93,15 +88,9 @@ theorem IsPPTOn.retry {program : α → ProbComp β} {good : β → Bool} {fuel 
     IsPPTOn input (encSilentOption output)
       (fun a => OracleComp.retry (fun b => good b) (program a) (fuel a)) := by
   obtain ⟨c, d, hlen⟩ := hprogram.length_le
-  have hkeep : ComputableInPolyTime (fun b : β => if good b then some b else none) output
-      (encSilentOption output) := by fun_prop
-  have hstep : IsPPTOn (encProd input (encSilentOption output)) (encSilentOption output)
-      (fun pair : α × Option β => OracleComp.retryStep good (program pair.1) pair.2) :=
-    IsPPTOn.cond (by fun_prop)
-      (ComputableInPolyTime.snd input (encSilentOption output)).isPPTOn
-      ((hprogram.preprocess (ComputableInPolyTime.fst input (encSilentOption output))).map hkeep)
   have hloop := IsPPTOn.iterateWith_spec (input := input) (stateEncoding := encSilentOption output)
-    (step := fun a => OracleComp.retryStep good (program a)) hfuel (.const none) hstep
+    (step := fun a => OracleComp.retryStep good (program a)) hfuel (.const none)
+    (by realize_ppt [OracleComp.retryStep])
     (fun a _ o => ∀ b, o = some b → b ∈ (ProbComp.eval (program a)).support)
     (fun _ _ hb => nomatch hb)
     (fun a _ o _ ho _ ho' => by

@@ -4,10 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph
 
 /-! Compact graph checks: native acceptance with zero tapes on every input, empty-input
 boundaries, ternary blank gaps and erasure, absorbing rejecting output, and native routines. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.ConfigurationGraph
 
@@ -20,6 +25,15 @@ private def acceptAction : Action 0 Bool Unit :=
 private def acceptMachine : MultiTapeNTM 0 Bool Unit where
   q₀ := ()
   Tr _ _ _ a := a = acceptAction
+
+private def acceptInstruction : Instruction 0 Unit :=
+  { state := (), input := none, workTapes := Fin.elim0, action := acceptAction }
+
+example : acceptInstruction = ⟨(), none, Fin.elim0, acceptAction⟩ := by decide
+
+example : acceptInstruction ≠ { acceptInstruction with input := some true } := by decide
+
+example : Fintype.card (Instruction 0 Unit) = 54 := by decide
 
 private theorem accepts_acceptMachine (w : List Bool) : acceptMachine.Accepts w := by
   have hstep : acceptMachine.Step (acceptMachine.initCfg w)

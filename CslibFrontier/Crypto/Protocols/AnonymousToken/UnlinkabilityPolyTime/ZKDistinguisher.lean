@@ -9,23 +9,8 @@ module
 
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
--- `import all`: reads private `Encoding` query/length helpers (`isOraclePPTOn_queryProofWord`,
--- `run_queryProofWord_proofWordOracle`, `mem_support_queryProofWord_length_le`,
--- `spendStepMax`, `length_encCommitMsg_le`, `length_encProofQuery_le`).
-import all CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime.Encoding
--- `import all`: reads private `Unlinkability` simulator hybrids (`runPause`, `resumeAfterCom`,
--- `preLoopSim`, `challengeLoopSim`) for exact law equalities.
-import all CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
@@ -180,7 +165,7 @@ noncomputable def zkSpendAfterOpen {State : Type}
     (wit : SpendWit (List Bool) (List Bool) (List Bool))
     (finComp : List Bool → ProbComp (List Bool))
     (mkNext : ClientNote (List Bool) (List Bool) (List Bool) (List Bool) → List Bool → State) :
-    WordOracleComp Unit (Option State) := do
+    FunctionOracleComp Unit (Option State) := do
   let pi? ← queryProofWord proofBound n ck (.spend stmt) (.spend wit)
   match pi? with
   | none => return none
@@ -198,7 +183,7 @@ noncomputable def zkSpendAfterOpen {State : Type}
 noncomputable def chalStepAfterOpen
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ) (adv : WordUnlinkAdversary)
-    (ctx : WordChalCtx) : WordOracleComp Unit (Option WordZKChalState) :=
+    (ctx : WordChalCtx) : FunctionOracleComp Unit (Option WordZKChalState) :=
   zkSpendAfterOpen tag S bound proofBound ctx.n ctx.ck
     ⟨ctx.cs.pk, ctx.cs.ctx, ctx.cs.noteAct.nf, ctx.debit, ctx.cPrime⟩
     ⟨ctx.cs.noteAct.bal, ctx.cs.noteAct.r, ctx.cs.noteAct.ref, ctx.cs.noteAct.sig,
@@ -233,7 +218,7 @@ noncomputable def chalLoopStepBody
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ) (adv : WordUnlinkAdversary)
     (n : ℕ) (ck : List Bool) (cs : WordZKChalState) :
-    WordOracleComp Unit (Option WordZKChalState) := do
+    FunctionOracleComp Unit (Option WordZKChalState) := do
   let rawChoice ← ProbOracleComp.sample (adv.chooseChallenge n cs.j cs.st)
   if !(spendAdmissible (bound n) cs.noteAct.bal cs.noteAct.ref
         (challengeChoiceDecoder.decode rawChoice).debit &&
@@ -255,7 +240,7 @@ noncomputable def chalLoopStepWord
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ) (adv : WordUnlinkAdversary)
     (n : ℕ) (ck : List Bool) (state? : Option WordZKChalState) :
-    WordOracleComp Unit (Option WordZKChalState) :=
+    FunctionOracleComp Unit (Option WordZKChalState) :=
   match state? with
   | none => pure none
   | some cs => chalLoopStepBody Com nfGen tag S bound proofBound adv n ck cs
@@ -311,7 +296,7 @@ noncomputable def runChalLoopWord
     (Com : WordOpeningCommitment) (nfGen : ℕ → ProbComp (List Bool))
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ) (challengeSpends : ℕ → ℕ)
-    (adv : WordUnlinkAdversary) (args : WordZKChalArgs) : WordOracleComp Unit Bool := do
+    (adv : WordUnlinkAdversary) (args : WordZKChalArgs) : FunctionOracleComp Unit Bool := do
   let res? ← OracleComp.iterate (challengeSpends args.n)
     (chalLoopStepWord Com nfGen tag S bound proofBound adv args.n args.ck) (some args.init)
   match res? with
@@ -919,8 +904,8 @@ private theorem bind_zkSpendAfterOpen_congr {State : Type}
     (wit : SpendWit (List Bool) (List Bool) (List Bool))
     (finComp : List Bool → ProbComp (List Bool))
     (mkNext : ClientNote (List Bool) (List Bool) (List Bool) (List Bool) → List Bool → State)
-    (stepWord : Option State → WordOracleComp Unit (Option State))
-    (tailWord : Option State → WordOracleComp Unit Bool)
+    (stepWord : Option State → FunctionOracleComp Unit (Option State))
+    (tailWord : Option State → FunctionOracleComp Unit Bool)
     (rem' : ℕ)
     (typedCont : ClientNote (List Bool) (List Bool) (List Bool) (List Bool) → List Bool →
       ProbOracleComp (ProofSpec (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
@@ -928,7 +913,7 @@ private theorem bind_zkSpendAfterOpen_congr {State : Type}
     (hokWord : ∀ note st,
       ProbComp.eval (ProbOracleComp.run
         (OracleComp.iterate rem' stepWord (some (mkNext note st)) >>= tailWord)
-        (proofWordOracle Com tag S bound sys isReal n ck)) =
+        (proofFunctionOracle Com tag S bound sys isReal n ck)) =
       ProbComp.eval ((typedCont note st).run
         (if isReal then
           realProofOracle (Com.openingCommitment n) (tag n) (S.toScheme n) (bound n)
@@ -938,11 +923,11 @@ private theorem bind_zkSpendAfterOpen_congr {State : Type}
             (sys.prover n) ck)))
     (hrejWord : ProbComp.eval (ProbOracleComp.run
       (OracleComp.iterate rem' stepWord none >>= tailWord)
-      (proofWordOracle Com tag S bound sys isReal n ck)) = PMF.pure false) :
+      (proofFunctionOracle Com tag S bound sys isReal n ck)) = PMF.pure false) :
     ProbComp.eval (ProbOracleComp.run
       (zkSpendAfterOpen tag S bound proofBound n ck stmt wit finComp mkNext >>= fun res? =>
         OracleComp.iterate rem' stepWord res? >>= tailWord)
-      (proofWordOracle Com tag S bound sys isReal n ck)) =
+      (proofFunctionOracle Com tag S bound sys isReal n ck)) =
     PMF.bind
       (ProbComp.eval ((if isReal then
         realProofOracle (Com.openingCommitment n) (tag n) (S.toScheme n) (bound n)
@@ -972,7 +957,7 @@ private theorem bind_zkSpendAfterOpen_congr {State : Type}
     arg 1
     rw [zkSpendAfterOpen, ProbOracleComp.run_bind, ProbComp.eval_bind]
   conv_lhs => rw [PMF.bind_bind]
-  rw [run_queryProofWord_proofWordOracle Com tag S bound sys proofBound
+  rw [run_queryProofWord_proofFunctionOracle Com tag S bound sys proofBound
     hproofBoundP hproofBoundS hproofMono]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi? _ => ?_
   cases pi? with
@@ -1022,7 +1007,7 @@ private theorem run_chalLoopIterate_eq
           match res? with
           | none => return false
           | some cs => ProbOracleComp.sample (adv.guess n cs.st))
-        (proofWordOracle Com tag S bound sys isReal n ck)) =
+        (proofFunctionOracle Com tag S bound sys isReal n ck)) =
       ProbComp.eval
         ((challengeLoopOracle (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n)
           (bound n) (adv.toTyped (preRounds n) (challengeSpends n) n) ck pk ctx true
@@ -1127,7 +1112,7 @@ attribute [fun_prop] encWordPreCtx_n_polyTime encWordPreCtx_ck_polyTime
 noncomputable def preStepAfterOpen
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ) (adv : WordUnlinkAdversary)
-    (ctx : WordPreCtx) : WordOracleComp Unit (Option WordZKPreState) :=
+    (ctx : WordPreCtx) : FunctionOracleComp Unit (Option WordZKPreState) :=
   let noteSel := if ctx.cClient then ctx.ps.note1 else ctx.ps.note0
   zkSpendAfterOpen tag S bound proofBound ctx.n ctx.ck
     ⟨ctx.ps.pk, ctx.ps.ctx, noteSel.nf, ctx.debit, ctx.cPrime⟩
@@ -1162,7 +1147,7 @@ noncomputable def preLoopStepBody
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ) (adv : WordUnlinkAdversary)
     (n : ℕ) (ck : List Bool) (ps : WordZKPreState) :
-    WordOracleComp Unit (Option WordZKPreState) := do
+    FunctionOracleComp Unit (Option WordZKPreState) := do
   let rawChoice ← ProbOracleComp.sample (adv.choosePre n ps.i ps.st)
   if !spendAdmissible (bound n)
       (if (preSpendChoiceDecoder.decode rawChoice).client then ps.note1 else ps.note0).bal
@@ -1185,7 +1170,7 @@ noncomputable def preLoopStepWord
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ) (adv : WordUnlinkAdversary)
     (n : ℕ) (ck : List Bool) (state? : Option WordZKPreState) :
-    WordOracleComp Unit (Option WordZKPreState) :=
+    FunctionOracleComp Unit (Option WordZKPreState) :=
   match state? with
   | none => pure none
   | some ps => preLoopStepBody Com nfGen tag S bound proofBound adv n ck ps
@@ -1242,7 +1227,7 @@ noncomputable def runPreAndChalLoopWord
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ)
     (preRounds challengeSpends : ℕ → ℕ) (adv : WordUnlinkAdversary)
-    (args : WordZKPreArgs) : WordOracleComp Unit Bool := do
+    (args : WordZKPreArgs) : FunctionOracleComp Unit Bool := do
   let res? ← OracleComp.iterate (preRounds args.n)
     (preLoopStepWord Com nfGen tag S bound proofBound adv args.n args.ck) (some args.init)
   match res? with
@@ -1441,7 +1426,7 @@ private theorem run_preLoopIterate_eq
           | some ps =>
             runChalLoopWord Com nfGen tag S bound proofBound challengeSpends adv
               ⟨n, ck, ps.challengeState b⟩)
-        (proofWordOracle Com tag S bound sys isReal n ck)) =
+        (proofFunctionOracle Com tag S bound sys isReal n ck)) =
       ProbComp.eval
         ((preLoopOracle (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n)
           (bound n) (adv.toTyped (preRounds n) (challengeSpends n) n) ck pk ctx true b
@@ -1572,7 +1557,7 @@ noncomputable def zkAfterPi1Word
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ)
     (preRounds challengeSpends : ℕ → ℕ) (adv : WordUnlinkAdversary)
-    (u : WordZKPi1Ctx) : WordOracleComp Unit Bool := do
+    (u : WordZKPi1Ctx) : FunctionOracleComp Unit Bool := do
   let rawIss ← ProbOracleComp.sample (adv.issue u.n u.st u.c0 u.pi0 u.c1 u.pi1)
   let issResp := issueRespDecoder.decode rawIss
   if !(S.verify u.pk (tag u.n u.c0 0) issResp.s0 &&
@@ -1660,7 +1645,7 @@ noncomputable def zkAfterPi0Word
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ)
     (preRounds challengeSpends : ℕ → ℕ) (adv : WordUnlinkAdversary)
-    (u : WordZKPi0Ctx) : WordOracleComp Unit Bool := do
+    (u : WordZKPi0Ctx) : FunctionOracleComp Unit Bool := do
   let nf1 ← ProbOracleComp.sample (nfGen u.n)
   let r1 ← ProbOracleComp.sample (Com.openSample u.n)
   let c1 := Com.eval u.n u.ck (encCommitMsg ⟨nf1, u.ctx, u.t1⟩) r1
@@ -1713,7 +1698,7 @@ noncomputable def zkInnerWord
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ)
     (preRounds challengeSpends : ℕ → ℕ) (adv : WordUnlinkAdversary)
-    (n : ℕ) (ck : List Bool) (b : Bool) : WordOracleComp Unit Bool := do
+    (n : ℕ) (ck : List Bool) (b : Bool) : FunctionOracleComp Unit Bool := do
   let rawInit ← ProbOracleComp.sample (adv.init n ck)
   let initOut := initOutputDecoder.decode rawInit
   if !(0 < initOut.t0 && initOut.t0 < bound n && 0 < initOut.t1 && initOut.t1 < bound n) then
@@ -1777,7 +1762,7 @@ noncomputable def zkDistinguisherWord
     (tag : ℕ → List Bool → ℕ → List Bool) (S : WordSignatureScheme)
     (bound : ℕ → ℕ) (proofBound : ℕ → ℕ → ℕ)
     (preRounds challengeSpends : ℕ → ℕ) (adv : WordUnlinkAdversary)
-    (n : ℕ) (ck : List Bool) : WordOracleComp Unit Bool := do
+    (n : ℕ) (ck : List Bool) : FunctionOracleComp Unit Bool := do
   let b ← ProbOracleComp.sample (ProbComp.uniform Bool)
   let g ← zkInnerWord Com nfGen tag S bound proofBound preRounds challengeSpends adv n ck b
   return decide (g = b)
@@ -1871,7 +1856,7 @@ theorem eval_multiProofZKWordGame_eq
   have hck : ∀ ck,
       ProbComp.eval
         ((zkDistinguisherWord Com nfGen tag S bound proofBound preRounds challengeSpends
-          adv n ck).run (proofWordOracle Com tag S bound sys isReal n ck)) =
+          adv n ck).run (proofFunctionOracle Com tag S bound sys isReal n ck)) =
       ProbComp.eval
         ((zkDistinguisher (Com.openingCommitment n) (nfGen n) (tag n) (S.toScheme n) (bound n)
           (adv.toTyped (preRounds n) (challengeSpends n) n) ck).run
@@ -1896,7 +1881,7 @@ theorem eval_multiProofZKWordGame_eq
         ProbComp.eval_bind, PMF.bind_bind]
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nf0 _ => ?_
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r0 _ => ?_
-      rw [run_queryProofWord_proofWordOracle Com tag S bound sys proofBound
+      rw [run_queryProofWord_proofFunctionOracle Com tag S bound sys proofBound
         hproofBoundP hproofBoundS hproofMono]
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi0? _ => ?_
       cases pi0? with
@@ -1907,7 +1892,7 @@ theorem eval_multiProofZKWordGame_eq
           ProbOracleComp.run_query, ProbComp.eval_bind, PMF.bind_bind]
         refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nf1 _ => ?_
         refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r1 _ => ?_
-        rw [run_queryProofWord_proofWordOracle Com tag S bound sys proofBound
+        rw [run_queryProofWord_proofFunctionOracle Com tag S bound sys proofBound
           hproofBoundP hproofBoundS hproofMono]
         refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi1? _ => ?_
         cases pi1? with

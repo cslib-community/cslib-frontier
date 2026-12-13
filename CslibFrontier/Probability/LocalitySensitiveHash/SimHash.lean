@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Unoriented.Basic
 public import CslibFrontier.Probability.LocalitySensitiveHash.Measure
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
-import CslibFrontier.Foundations.MeasureTheory.Constructions.BorelSpace.Order
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
 
@@ -107,7 +106,7 @@ theorem measureCollisionProb_simHash_of_norm_eq_one {u v : E} (hu : ‖u‖ = 1)
     measureCollisionProb (stdGaussian E) simHash u v = 1 - Real.arccos ⟪u, v⟫ / π := by
   rw [measureCollisionProb_simHash (norm_ne_zero_iff.1 (by simp [hu]))
     (norm_ne_zero_iff.1 (by simp [hv])),
-    InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hu hv]
+    Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hu hv]
 
 /-- **SimHash under independent standard Gaussian coordinates** on `EuclideanSpace ℝ ι`. -/
 theorem measureCollisionProb_simHash_pi {ι : Type*} [Fintype ι] {u v : EuclideanSpace ℝ ι}

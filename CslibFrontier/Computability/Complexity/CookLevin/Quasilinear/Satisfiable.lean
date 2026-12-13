@@ -15,9 +15,9 @@ import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Structure
 /-!
 # The quasilinear formula is satisfiable exactly when the machine accepts
 
-The constraints of the quasilinear formula of a machine `ntm` on an input `x` can all be satisfied
-(`Layout.Sat`) exactly when `ntm` accepts `x`, as soon as `ntm` runs within fewer than `N` steps
-(`Layout.sat_iff_accepts`).
+The constraints of the quasilinear formula of a machine `ntm` that sweeps its input, on an input
+`x`, can all be satisfied (`Layout.Sat`) exactly when `ntm` accepts `x`, as soon as `ntm` runs
+within fewer than `N` steps (`Layout.sat_iff_accepts`).
 
 One direction is `accepts_of_sat`. For the other, a valid sequence of records gives an
 assignment of every variable below the fresh ones whose statements all hold
@@ -39,7 +39,7 @@ open Turing
 
 namespace Layout
 
-variable (Λ : Layout) (D : MachineData) (x : List Bool)
+variable (Λ : Layout) (D : MachineData) (X : ℕ → Option Bool)
 
 /-- The gate defining a fresh variable: gate `r % A` of constraint `r / A % MAXI` of family
 number `r / A / MAXI`, where `r` is the offset of the variable from the first fresh one. -/
@@ -48,19 +48,19 @@ private def dfnOf (v : ℕ) : Option Gate :=
     match Family.ofIndex? ((v - Λ.AUX) / Λ.A D.pairs.length / Λ.MAXI) with
     | some fam =>
       if (v - Λ.AUX) / Λ.A D.pairs.length % Λ.MAXI < Λ.count fam then
-        (Λ.famDefs D x fam ((v - Λ.AUX) / Λ.A D.pairs.length % Λ.MAXI))[
+        (Λ.famDefs D X fam ((v - Λ.AUX) / Λ.A D.pairs.length % Λ.MAXI))[
           (v - Λ.AUX) % Λ.A D.pairs.length]?
       else none
     | none => none
   else none
 
 /-- A variable below the fresh ones is defined by no gate. -/
-private theorem dfnOf_eq_none {v : ℕ} (hv : v < Λ.AUX) : Λ.dfnOf D x v = none := by
+private theorem dfnOf_eq_none {v : ℕ} (hv : v < Λ.AUX) : Λ.dfnOf D X v = none := by
   unfold dfnOf
   rw [ite_eq_right (by omega)]
 
 /-- The defining gate of a fresh variable defines it from smaller variables. -/
-private theorem dfnOf_spec (hD : D.Fits Λ) {v : ℕ} {g : Gate} (h : Λ.dfnOf D x v = some g) :
+private theorem dfnOf_spec (hD : D.Fits Λ) {v : ℕ} {g : Gate} (h : Λ.dfnOf D X v = some g) :
     g.op.IsDefining ∧ g.out = v ∧ g.a < v ∧ g.b < v ∧ g.c < v := by
   unfold dfnOf at h
   split_ifs at h with hv
@@ -68,7 +68,7 @@ private theorem dfnOf_spec (hD : D.Fits Λ) {v : ℕ} {g : Gate} (h : Λ.dfnOf D
   next fam hfam =>
     split_ifs at h with hinst
     obtain ⟨hi, hg⟩ := List.getElem?_eq_some_iff.1 h
-    have hdef := Λ.defining_famDefs D x hD hinst _ hi
+    have hdef := Λ.defining_famDefs D X hD hinst _ hi
     rw [hg] at hdef
     obtain ⟨h1, h2, h3, h4, h5⟩ := hdef
     set r := v - Λ.AUX
@@ -84,11 +84,14 @@ private theorem dfnOf_spec (hD : D.Fits Λ) {v : ℕ} {g : Gate} (h : Λ.dfnOf D
 
 /-- Every defining gate of a constraint is the defining gate of its output. -/
 private theorem dfnOf_of_mem (hD : D.Fits Λ) {fam : Family} {inst : ℕ} (hinst : inst < Λ.count fam)
-    {g : Gate} (hg : g ∈ Λ.famDefs D x fam inst) : Λ.dfnOf D x g.out = some g := by
+    {g : Gate} (hg : g ∈ Λ.famDefs D X fam inst) : Λ.dfnOf D X g.out = some g := by
+  have hfam : fam ≠ .switch := by
+    rintro rfl
+    simp [famDefs] at hg
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hg
-  have hlen := Λ.length_famDefs_le D x hD fam inst
-  have hM := Λ.count_le_MAXI fam
-  have hout := (Λ.defining_famDefs D x hD hinst i hi).2.1
+  have hlen := Λ.length_famDefs_le D X hD fam inst
+  have hM := Λ.count_le_MAXI hfam
+  have hout := (Λ.defining_famDefs D X hD hinst i hi).2.1
   rw [hout]
   have hr : Λ.vAux D.pairs.length fam inst 0 + i - Λ.AUX =
       (fam.index * Λ.MAXI + inst) * Λ.A D.pairs.length + i := by
@@ -111,34 +114,35 @@ section Machine
 variable {k : ℕ} {State : Type} [Fintype State] {ntm : MultiTapeNTM k Bool State} {κ : ℕ}
   {x : List Bool}
 
-local notation "Λ" => layoutOf k State κ x.length
+local notation "Λ" => layoutOf k State κ
 local notation "D" => machineData ntm
 
 namespace Layout
 
-/-- **A valid sequence of records gives a satisfying assignment.** -/
-theorem exists_sat_of_valid {R : ℕ → StepRecord k State}
-    (hR : StepRecord.Valid ntm x (layoutOf k State κ x.length).N R) :
-    ∃ σ : ℕ → Bool, (Λ).Sat D x σ := by
-  have hD := machineData_fits ntm κ x.length
-  obtain ⟨σ, hσ1, hσ2⟩ := exists_extension ((Λ).σ₀ x R) ((Λ).dfnOf D x) id
-    fun v g h => (Λ).dfnOf_spec D x hD h
-  have hσ : ∀ v < (Λ).AUX, σ v = (Λ).σ₀ x R v := fun v hv => hσ1 v ((Λ).dfnOf_eq_none D x hv)
+/-- **A valid sequence of records gives a satisfying assignment**, for a machine that sweeps its
+input. -/
+theorem exists_sat_of_valid (hs : ntm.SweepsInput) {R : ℕ → StepRecord k State}
+    (hR : StepRecord.Valid ntm x (layoutOf k State κ).N R) :
+    ∃ σ : ℕ → Bool, (Λ).Sat D (x[·]?) σ := by
+  have hD := machineData_fits ntm κ
+  obtain ⟨σ, hσ1, hσ2⟩ := exists_extension ((Λ).σ₀ x R) ((Λ).dfnOf D (x[·]?)) id
+    fun v g h => (Λ).dfnOf_spec D _ hD h
+  have hσ : ∀ v < (Λ).AUX, σ v = (Λ).σ₀ x R v := fun v hv => hσ1 v ((Λ).dfnOf_eq_none D _ hv)
   refine ⟨σ, fun fam inst hinst g hg => ?_⟩
-  have hdefs : ∀ g ∈ (Λ).famDefs D x fam inst, g.Holds σ := fun g hg =>
-    hσ2 _ g ((Λ).dfnOf_of_mem D x hD hinst hg)
+  have hdefs : ∀ g ∈ (Λ).famDefs D (x[·]?) fam inst, g.Holds σ := fun g hg =>
+    hσ2 _ g ((Λ).dfnOf_of_mem D _ hD hinst hg)
   rcases List.mem_append.1 hg with hg | hg
   · exact hdefs g hg
-  · exact ((Λ).forall_famCons_iff D x σ fam inst hdefs fun _ => ⟨σ_vTT hσ, σ_vFF hσ⟩).2
-      (meaning_of_valid hR hσ hinst) g hg
+  · exact ((Λ).forall_famCons_iff D _ σ fam inst hdefs fun _ => ⟨σ_vTT hσ, σ_vFF hσ⟩).2
+      (meaning_of_valid hR hσ hs hinst) g hg
 
-/-- **The quasilinear formula is satisfiable exactly when the machine accepts**, for a machine
-running within fewer than `N` steps. -/
-theorem sat_iff_accepts {T : ℕ} (hT : ntm.RunsInTime x T) (hTN : T < (Λ).N) :
-    (∃ σ : ℕ → Bool, (Λ).Sat D x σ) ↔ ntm.Accepts x :=
-  ⟨fun ⟨_, h⟩ => accepts_of_sat h, fun hacc => by
+/-- **The quasilinear formula is satisfiable exactly when the machine accepts**, for a machine that
+sweeps its input and runs within fewer than `N` steps. -/
+theorem sat_iff_accepts (hs : ntm.SweepsInput) {T : ℕ} (hT : ntm.RunsInTime x T)
+    (hTN : T < (Λ).N) : (∃ σ : ℕ → Bool, (Λ).Sat D (x[·]?) σ) ↔ ntm.Accepts x :=
+  ⟨fun ⟨_, h⟩ => accepts_of_sat hs h, fun hacc => by
     obtain ⟨R, hR⟩ := StepRecord.exists_valid_of_accepts hT hTN hacc
-    exact exists_sat_of_valid hR⟩
+    exact exists_sat_of_valid hs hR⟩
 
 end Layout
 

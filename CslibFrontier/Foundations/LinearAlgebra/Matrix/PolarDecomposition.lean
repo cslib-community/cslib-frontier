@@ -70,7 +70,7 @@ theorem exists_unitary_mul_eq_of_conjTranspose_mul_eq [Finite n] (A B : Matrix m
     rw [← hn x, hx, norm_zero]
   let L := ((LinearMap.ker f).liftQ g hk).comp f.quotKerEquivRange.symm.toLinearMap
   have hL (x) : L ⟨f x, LinearMap.mem_range_self f x⟩ = g x := by
-    simp only [L, LinearMap.comp_apply, LinearEquiv.coe_coe,
+    simp only [L, LinearMap.comp_apply, LinearEquiv.coe_toLinearMap,
       LinearMap.quotKerEquivRange_symm_apply_image]
     exact Submodule.liftQ_apply _ _ x
   let V : LinearMap.range f →ₗᵢ[ℂ] EuclideanSpace ℂ m :=
@@ -192,6 +192,11 @@ theorem traceNorm_eq_max_re_trace (A : Matrix n n ℂ) :
     simpa only [Complex.ofReal_re] using congrArg Complex.re
       (trace_conjTranspose_mul_eq_traceNorm_of_polar A U hU h)
   exact ⟨U, hU, he, fun V hV => he ▸ A.re_trace_conjTranspose_mul_le_traceNorm V hV⟩
+
+/-- The trace norm of a positive semidefinite matrix is its real trace. -/
+theorem PosSemidef.traceNorm_eq_trace_re {A : Matrix n n ℂ} (hA : A.PosSemidef) :
+    A.traceNorm = A.trace.re := by
+  rw [traceNorm, hA.isHermitian.eq, CFC.sqrt_mul_self _ hA.nonneg]
 
 private theorem traceNorm_adjoint_square (A : Matrix n n ℂ) :
     Aᴴ.traceNorm = A.traceNorm := by

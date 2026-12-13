@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Inc
 public import CslibFrontier.Logics.Propositional.CSP.Table.DeltaMatroid
 public import CslibFrontier.Logics.Propositional.CSP.Table.CyclicDifference
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Selected
+import CslibFrontier.Foundations.Data.List.SumIndicator
 
 /-!
 # Matching as minimum-defect edge CSP
@@ -104,9 +105,8 @@ theorem count_vars_matchingInstance_odd (G : Graph) (w : ℕ) :
     simp only [List.count_singleton, beq_iff_eq]
     split_ifs <;> omega
   simp only [matchingInstance, CSP.vars, List.flatMap_append, List.flatMap_map,
-    List.count_append, List.count_flatMap, Function.comp_def, hc, hp]
-  rw [← List.sum_toFinset _ G.nodup_distinctVertices, Finset.sum_ite_eq']
-  simp only [List.mem_toFinset, mem_distinctVertices]
+    List.count_append, List.count_flatMap, Function.comp_def, hc, hp,
+    List.sum_map_ite_eq_of_nodup G.nodup_distinctVertices, mem_distinctVertices]
   split_ifs <;> rfl
 
 /-- Every generated variable is an original edge position or a declared private port. -/

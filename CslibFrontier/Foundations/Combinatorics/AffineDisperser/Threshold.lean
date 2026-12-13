@@ -14,6 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
@@ -252,10 +253,8 @@ theorem isBigO_explicitThreshold :
     have h2 := Real.log_lt_log (by positivity)
       (by exact_mod_cast Nat.lt_pow_succ_log_self one_lt_two N : (N : ℝ) < 2 ^ (Nat.log 2 N + 1))
     rw [Real.log_pow] at h2
-    push_cast at h2
-    nlinarith [Real.log_two_lt_one, Real.log_pos one_lt_two]
-  have h' : ((Nat.log 2 N : ℝ) + 1) * explicitThreshold N ≤ 6 * N := by exact_mod_cast h
+    cast_nlinarith [Real.log_two_lt_one, Real.log_pos one_lt_two]
   rw [← mul_div_assoc, le_div_iff₀ hlogpos]
-  nlinarith [(Nat.cast_nonneg (explicitThreshold N) : (0 : ℝ) ≤ explicitThreshold N)]
+  cast_nlinarith
 
 end Cslib.AffineDisperser

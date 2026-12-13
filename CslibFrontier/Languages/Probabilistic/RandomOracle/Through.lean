@@ -14,7 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 
 /-!
@@ -159,12 +159,11 @@ private theorem runWith_memoizeThrough_map_fst (φ : M → Y) (dist : PMF Z)
       (ProbOracleComp.runWith (answer fun _ : Y => dist)
         (ProbOracleComp.simulate (fun m => ProbOracleComp.query (φ m)) program)
         (fun _ => none)).map Prod.fst := by
-  have h := congrArg (PMF.map Prod.fst) <|
-    ProbOracleComp.runWith_map_state (memoizeThrough φ dist)
+  simpa only [runWith_norm, pmf_norm, List.map_nil, ofList_nil] using
+    ProbOracleComp.runWith_map_fst_of_represent (memoizeThrough φ dist)
       (fun m => answer (fun _ : Y => dist) (φ m))
       (fun cache => ofList (cache.map (Prod.map φ id)))
       (fun m cache => memoizeThrough_map_ofList φ dist m cache) program []
-  simpa only [runWith_norm, pmf_norm, List.map_nil, ofList_nil] using h
 
 /-- **A lazily sampled function called through `φ`.** Replacing each query `m` of `program` by the
 query `φ m` to a lazily sampled function on `Y` changes the law of the result by at most the

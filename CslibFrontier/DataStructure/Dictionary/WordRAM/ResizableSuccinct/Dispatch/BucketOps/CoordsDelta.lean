@@ -8,16 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.MicroSearchOps
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Overflow-Free Word-Delta Evaluators, Feistel Coordinates, and Dispatch Helpers
 
 Implements `compGrowDeltaGenProg`, `compShrinkDeltaGenProg`, `compFeistelCoordsProg`, the shared
-precondition `CompQueryWithHashPre`, and internal `import all` helpers (`gmAt_prependIfIndexedProg`,
-`compDispatch_spec`) shared across the bucket-level operations.
+precondition `CompQueryWithHashPre`, and shared helpers (`gmAt_prependIfIndexedProg`,
+`compDispatch_spec`) used across the bucket-level operations.
 
 ## Main definitions
 
@@ -52,12 +51,14 @@ attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResul
 attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 /-- Found flag (`1` on hit, `0` on miss) of a bucket-search result `((found, j), phys)`. -/
 abbrev sbFound (res : (ℕ × ℕ) × ℕ) : ℕ := res.1.1
 
 /-- Feistel bucket coordinate `b` of a `compFeistelCoordsProg` result `((b, q), m)`. -/
-private abbrev fcBucket (c : (ℕ × ℕ) × ℕ) : ℕ := c.1.1
+abbrev fcBucket (c : (ℕ × ℕ) × ℕ) : ℕ := c.1.1
 
 /-! ## Section 1: Overflow-Free Word-Delta Evaluators and Feistel Coordinate Extraction -/
 
@@ -95,8 +96,7 @@ theorem clientState_compGrowDeltaGenProg (d : CompParams × ℕ) (s : Memory.Sta
 @[simp] theorem memoryCost_compGrowDeltaGenProg (d : CompParams × ℕ) (s : Memory.State) :
     memoryCost (compGrowDeltaGenProg d) s = 0 := by
   rcases d with ⟨cp, n⟩
-  simp [compGrowDeltaGenProg, memoryCost_compItemWordsGenProg,
-    runClient_state_compItemWordsGenProg]
+  prog_cost [compGrowDeltaGenProg, memoryCost_compItemWordsGenProg]
 
 /-- Precondition for `compGrowDeltaGenProg`. -/
 @[expose] def CompGrowDeltaPre (w : ℕ) : CompParams × ℕ → Memory.State → Prop
@@ -129,9 +129,8 @@ theorem realizesBounded_compGrowDeltaGen :
 theorem validProg_compGrowDeltaGen {w : ℕ} (d : CompParams × ℕ) (s : Memory.State) :
     ValidProg w 0 s (compGrowDeltaGenProg d) := by
   rcases d with ⟨cp, n⟩
-  refine validProg_bind (validProg_compItemWordsGen _ s) ?_
-  rw [clientState_compItemWordsGenProg]
-  exact validProg_bind (validProg_compItemWordsGen _ s) (validProg_pure _)
+  dsimp only [compGrowDeltaGenProg]
+  valid_prog [validProg_compItemWordsGen] with [clientState_compItemWordsGenProg]
 
 /-- Evaluate `compactedItemWords U V w N n - compactedItemWords U V w N (n - 1)` (`∈ {0, 1, 2}`)
 overflow-free in `Memory.Prog` (`¬ReadsWidth`). -/
@@ -158,8 +157,7 @@ theorem clientState_compShrinkDeltaGenProg (d : CompParams × ℕ) (s : Memory.S
 @[simp] theorem memoryCost_compShrinkDeltaGenProg (d : CompParams × ℕ) (s : Memory.State) :
     memoryCost (compShrinkDeltaGenProg d) s = 0 := by
   rcases d with ⟨cp, n⟩
-  simp [compShrinkDeltaGenProg, memoryCost_compItemWordsGenProg,
-    runClient_state_compItemWordsGenProg]
+  prog_cost [compShrinkDeltaGenProg, memoryCost_compItemWordsGenProg]
 
 /-- Precondition for `compShrinkDeltaGenProg`. -/
 @[expose] def CompShrinkDeltaPre (w : ℕ) : CompParams × ℕ → Memory.State → Prop
@@ -192,12 +190,11 @@ theorem realizesBounded_compShrinkDeltaGen :
 theorem validProg_compShrinkDeltaGen {w : ℕ} (d : CompParams × ℕ) (s : Memory.State) :
     ValidProg w 0 s (compShrinkDeltaGenProg d) := by
   rcases d with ⟨cp, n⟩
-  refine validProg_bind (validProg_compItemWordsGen _ s) ?_
-  rw [clientState_compItemWordsGenProg]
-  exact validProg_bind (validProg_compItemWordsGen _ s) (validProg_pure _)
+  dsimp only [compShrinkDeltaGenProg]
+  valid_prog [validProg_compItemWordsGen] with [clientState_compItemWordsGenProg]
 
 /-- Shared Feistel `(b, q, m)` coordinate extractor from `(u, h_q)` (`¬ReadsWidth`). -/
-def compFeistelCoordsProg : CompParams × (ℕ × ℕ) → Memory.Prog ((ℕ × ℕ) × ℕ)
+@[expose] def compFeistelCoordsProg : CompParams × (ℕ × ℕ) → Memory.Prog ((ℕ × ℕ) × ℕ)
   | (cp, (u, h_q)) => do
     let b_bits ← pure (cpBucketBits cp)
     let b_mask ← pure (cpBucketMask cp)
@@ -245,7 +242,7 @@ theorem realizesBounded_compFeistelCoords :
 theorem validProg_compFeistelCoords {w : ℕ} (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
     ValidProg w 0 s (compFeistelCoordsProg d) := by
   rcases d with ⟨cp, ⟨u, h_q⟩⟩
-  exact fun _ => trivial
+  exact validProg_pure _
 
 theorem fits_compFeistelCoords {U V w N u h_q metaBase : ℕ} {s : Memory.State}
     (hw : 0 < w) (hnU : N ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
@@ -270,7 +267,7 @@ theorem fits_compFeistelCoords {U V w N u h_q metaBase : ℕ} {s : Memory.State}
         h_q >>> cpBucketBits cp)) s
 
 
-private theorem gmAt_prependIfIndexedProg {U V w n_max h_space base b m j_new : ℕ}
+theorem gmAt_prependIfIndexedProg {U V w n_max h_space base b m j_new : ℕ}
     (hw : 0 < w) (hb : b < numBuckets n_max) (hm : m < numMicroPerBucket n_max)
     (s : Memory.State)
     (hold : lmHead n_max (lmAt base U V w n_max h_space s.mem) b m ≤ effBucketCap n_max) :
@@ -286,7 +283,7 @@ private theorem gmAt_prependIfIndexedProg {U V w n_max h_space base b m j_new : 
       (h_space := h_space) (base := base) hw hb hm hj_cap hj_n hold).2.2.2.2.1
   · rfl
 
-private theorem compDispatch_spec {metaBase itemBase U V w N m_items : ℕ}
+theorem compDispatch_spec {metaBase itemBase U V w N m_items : ℕ}
     {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {s_fix s : Memory.State}
     (henv : CompEpochEnv U V w N metaBase itemBase m_items s)
     (hfit_off : Fits w (metaBase + offCompItems U w N))

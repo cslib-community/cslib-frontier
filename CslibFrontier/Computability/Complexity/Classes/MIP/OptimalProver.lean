@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.MIP.Defs
 public import CslibFrontier.Computability.Complexity.Classes.IP.CoinFixing
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -240,9 +241,7 @@ private theorem mapM_lookup_eq [BEq α] [LawfulBEq α] (f : α → PMF β) (quer
   induction queries with
   | nil => cases hm
   | cons a rest ih =>
-    simp only [List.mapM_cons, Probability.PMF.monad_bind_eq_bind,
-      Probability.PMF.monad_pure_eq_pure, PMF.bind_map, PMF.map_bind, PMF.pure_map,
-      Function.comp_def]
+    simp only [List.mapM_cons, pmf_norm]
     rcases eq_or_ne m a with rfl | hma
     · simp only [List.lookup, beq_self_eq_true, PMF.bind_const]
       rfl
@@ -262,8 +261,7 @@ private theorem presampleTree_step (Q : Prover Unit) (L : ℕ) (queries : List (
       (presampleTree Q L queries d ys.2).map fun child => (ys.1.take L, child)
   have h1 : presampleTree Q L queries (d + 1) s =
       queries.mapM fun m' => (f m').map fun p => (m', p) := by
-    simp only [presampleTree, f, Probability.PMF.monad_bind_eq_bind, PMF.map_bind,
-      PMF.map_comp, Function.comp_def]
+    simp only [presampleTree, f, pmf_norm]
   have h2 := congrArg (PMF.map fun o : Option (List Bool × TreeStrategy d) =>
       match o with
       | some (y, child) => (y, (⟨d, child⟩ : Sigma TreeStrategy))
@@ -307,10 +305,9 @@ private theorem listPiPMF_extract [DecidableEq ι] (default : α) (μ : ι → P
     · simp [listPiPMF]
     · rw [List.erase_cons_tail (not_beq_of_ne h.symm), listPiPMF,
         ih hl_rest (List.mem_of_ne_of_mem h hi₀)]
-      simp only [listPiPMF, Probability.PMF.monad_bind_eq_bind, PMF.map_bind, PMF.map_comp,
-        Function.comp_def]
-      exact (PMF.bind_comm _ _ _).trans (congrArg _ (funext fun a₀ => congrArg _ (funext fun a =>
-        congrArg (PMF.map · _) (funext (Function.update_comm (β := fun _ => α) h a₀ a)))))
+      simp only [listPiPMF, pmf_norm]
+      pmf_swap with a₀ a
+      exact congrArg (PMF.map · _) (funext (Function.update_comm (β := fun _ => α) h a₀ a))
 
 /-- Presample an independent tuple of `Sigma TreeStrategy` across all channels `i : ι`. -/
 private noncomputable def piPresample [Fintype ι] [DecidableEq ι] (P : ι → Prover Unit) (L : ℕ)
@@ -343,13 +340,12 @@ private theorem piPresample_step [Fintype ι] [DecidableEq ι] (P : ι → Prove
       (Function.update x i₀ ⟨d' + 1, a⟩ i₀).2.step m = a.step m := by rw [Function.update_self]
   change (listPiPMF defaultTree (μ d s) (Finset.univ : Finset ι).toList).map _ = _
   rw [listPiPMF_extract defaultTree (μ d s) _ hl hi₀, hμ₀]
-  simp only [mkLayer, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def, hupd,
-    Function.update_idem]
+  simp only [mkLayer, pmf_norm, hupd, Function.update_idem]
   have hstep := congrArg (PMF.bind · fun (res : List Bool × Sigma TreeStrategy) =>
       (listPiPMF defaultTree (μ d s) ((Finset.univ : Finset ι).toList.erase i₀)).map fun f =>
         (res.1, Function.update f i₀ res.2))
     (presampleTree_step (P i₀) L queries d' (s i₀) hm)
-  simp only [PMF.bind_map, PMF.bind_bind, Function.comp_def] at hstep
+  simp only [pmf_norm] at hstep
   rw [hstep]
   congr 1 with ys : 1
   have hcongr : listPiPMF defaultTree (μ d s) ((Finset.univ : Finset ι).toList.erase i₀) =
@@ -363,7 +359,7 @@ private theorem piPresample_step [Fintype ι] [DecidableEq ι] (P : ι → Prove
     (μ (Function.update d i₀ d') (Function.update s i₀ ys.2)) (Finset.univ : Finset ι).toList).map
       fun f' => (ys.1.take L, f')
   rw [hcongr, listPiPMF_extract defaultTree _ _ hl hi₀, hμ']
-  simp only [mkLayer, PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
+  simp only [mkLayer, pmf_norm]
 
 theorem independent_respond [DecidableEq ι] (P : ι → Prover Unit) (q : ι × List Bool)
     (s : ∀ i, (P i).State) :
@@ -417,7 +413,7 @@ private theorem run_eq_bind_piPresample [Fintype ι] [DecidableEq ι]
         ((OracleComp.interpret (Prover.independent (fun _ : ι => treeProver)).respond
           (next p.1)).run p.2).map Prod.fst)
       (piPresample_step P L (BitString.shortWords L).toList d s i₀ (d i₀ - 1) hdi₀ hm)
-    simp only [PMF.bind_map, PMF.bind_bind, Function.comp_def] at hstep
+    simp only [pmf_norm] at hstep
     rw [hstep]
     simp only [StateT.run_mk, PMF.bind_map, Function.comp_def]
     congr 1 with ys : 1

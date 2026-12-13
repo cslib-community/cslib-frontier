@@ -15,9 +15,8 @@ import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -288,24 +287,20 @@ theorem exists_radius_expectedMatchingCostVec_le :
     congr 1
     have htot := Set.ncard_add_ncard_compl (G.matchedVertices M)
     rw [G.ncard_matchedVertices_eq_two_mul hloop hM, Nat.card_eq_fintype_card] at htot
-    have htotR : (2 : ℝ) * M.ncard + ((G.matchedVertices M)ᶜ.ncard : ℝ) =
-        Fintype.card V := by exact_mod_cast htot
     change ((G.matchedVertices M)ᶜ.ncard : ℝ) = _
-    linarith
+    cast_linarith
   have hsum_E : (∑ e : E, P.real (pairAnyVecEvent G M vec t e)) +
       (∑ e : E, P.real (pairBothVecEvent G M vec t e)) ≤ (M.ncard : ℝ) * (27735 / 100000) := by
     rw [← Finset.sum_add_distrib]
     refine (Finset.sum_le_sum fun e _ => hpair_e e).trans_eq ?_
     simp only [Finset.sum_ite_const_zero, nsmul_eq_mul, ← Set.ncard_coe_finset, Finset.coe_filter,
       Finset.mem_univ, true_and, Set.ofPred_mem_eq]
-  have h78R : 7 * (Fintype.card V : ℝ) ≤ 16 * (M.ncard : ℝ) := by
-    rw [Nat.card_eq_fintype_card] at h78
-    exact_mod_cast h78
+  rw [Nat.card_eq_fintype_card] at h78
   change (∑ v : V, P.real (unmatchedVecStraddleEvent G M vec t v)) +
       (∑ e : E, P.real (pairAnyVecEvent G M vec t e)) +
       (∑ e : E, P.real (pairBothVecEvent G M vec t e)) ≤ _
   unfold pairBoundCoefficient
-  linarith
+  cast_linarith
 
 end Cslib.Circuits.Frontier.Gaussian.PairBound
 

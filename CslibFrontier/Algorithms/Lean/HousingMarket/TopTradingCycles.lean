@@ -271,35 +271,45 @@ theorem mem_of_apply_mem {C : Finset (Fin n)} (ν : Allocation n)
     ν.injective.injOn).surjOn (Finset.mem_coe.2 ha)
   exact ν.injective hba ▸ hb
 
-/-- In a submarket `R` run for enough rounds, if a reallocation `ν` within `S ⊆ R` gives every
-member of `S` a house it weakly prefers to its TTC house, then `ν` agrees with TTC on `S`. -/
-private theorem eq_ttcRounds_of_le {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k)
+/-- In a submarket `R` run for enough rounds under a step rule `rounds` that removes a subset
+`select R` shrinking `R` and closed under `I.topChoice R`, if a reallocation `ν` within `S ⊆ R`
+gives every member of `S` a house it weakly prefers to `rounds k R`, then `ν` agrees with
+`rounds k R` on `S`. -/
+theorem eq_ttcRounds_of_le {select : Finset (Fin n) → Finset (Fin n)}
+    {rounds : ℕ → Finset (Fin n) → Fin n → Fin n}
+    (hcard : ∀ {R : Finset (Fin n)}, R.Nonempty → (R \ select R).card < R.card)
+    (hclosed : ∀ {R : Finset (Fin n)} {i : Fin n}, R.Nonempty → i ∈ select R →
+      I.topChoice R i ∈ select R)
+    (hmem : ∀ {k : ℕ} {R : Finset (Fin n)} {i : Fin n}, R.Nonempty → i ∈ select R →
+      rounds (k + 1) R i = I.topChoice R i)
+    (hnotMem : ∀ {k : ℕ} {R : Finset (Fin n)} {i : Fin n}, R.Nonempty → i ∉ select R →
+      rounds (k + 1) R i = rounds k (R \ select R) i)
+    {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k)
     (ν : Allocation n) (S : Finset (Fin n)) (hSR : S ⊆ R) (hS : ∀ i ∈ S, ν i ∈ S)
-    (hle : ∀ i ∈ S, I.rank i (ν i) ≤ I.rank i (I.ttcRounds k R i)) :
-    ∀ i ∈ S, ν i = I.ttcRounds k R i := by
+    (hle : ∀ i ∈ S, I.rank i (ν i) ≤ I.rank i (rounds k R i)) :
+    ∀ i ∈ S, ν i = rounds k R i := by
   induction k generalizing R S with
   | zero => simp_all
   | succ k ih =>
     intro i hi
-    have hk' := card_sdiff_cycleAgents_le (I := I) hk ⟨i, hSR hi⟩
-    set C := I.cycleAgents R
-    -- members of `S` on a cycle get their favourite remaining house
+    have hR : R.Nonempty := ⟨i, hSR hi⟩
+    have hk' : (R \ select R).card ≤ k := Nat.lt_succ_iff.1 ((hcard hR).trans_le hk)
+    set C := select R
     have hC (a : Fin n) (ha : a ∈ S) (haC : a ∈ C) : ν a = I.topChoice R a :=
-      I.rank_injective a <| le_antisymm (ttcRounds_succ_of_mem haC ▸ hle a ha)
+      I.rank_injective a <| le_antisymm (hmem hR haC ▸ hle a ha)
         (rank_topChoice_le (hSR (hS a ha)) a)
     by_cases hiC : i ∈ C
-    · rw [hC i hi hiC, ttcRounds_succ_of_mem hiC]
-    rw [ttcRounds_succ_of_notMem hiC]
-    -- so `ν` maps `S ∩ C` onto itself, and hence `S \ C` into itself
+    · rw [hC i hi hiC, hmem hR hiC]
+    rw [hnotMem hR hiC]
     have hmaps : ∀ a ∈ S ∩ C, ν a ∈ S ∩ C := fun a ha => by
       obtain ⟨haS, haC⟩ := Finset.mem_inter.1 ha
-      exact Finset.mem_inter.2 ⟨hS a haS, hC a haS haC ▸ topChoice_mem_cycleAgents haC⟩
+      exact Finset.mem_inter.2 ⟨hS a haS, hC a haS haC ▸ hclosed hR haC⟩
     refine ih hk' (S \ C) (Finset.sdiff_subset_sdiff hSR le_rfl) (fun a ha => ?_)
       (fun a ha => ?_) i (Finset.mem_sdiff.2 ⟨hi, hiC⟩)
     · obtain ⟨haS, haC⟩ := Finset.mem_sdiff.1 ha
       exact Finset.mem_sdiff.2 ⟨hS a haS, fun hνC =>
         haC (Finset.mem_inter.1 (mem_of_apply_mem ν hmaps (Finset.mem_inter.2 ⟨hS a haS, hνC⟩))).2⟩
-    · exact ttcRounds_succ_of_notMem (Finset.mem_sdiff.1 ha).2 ▸ hle a (Finset.sdiff_subset ha)
+    · exact hnotMem hR (Finset.mem_sdiff.1 ha).2 ▸ hle a (Finset.sdiff_subset ha)
 
 variable (I)
 
@@ -307,8 +317,11 @@ variable (I)
 ([RothPostlewaite1977]; [SchummerVohra2007], Theorem 10.6). -/
 theorem inStrictCore_ttc : I.InStrictCore I.ttc := by
   rintro S ⟨ν, hS, hle, i, hi, hlt⟩
-  exact lt_irrefl _
-    (ttc_apply I i ▸ eq_ttcRounds_of_le (by simp) ν S (Finset.subset_univ S) hS hle i hi ▸ hlt)
+  have heq := eq_ttcRounds_of_le (select := I.cycleAgents) (rounds := I.ttcRounds)
+    (fun hR => I.card_sdiff_cycleAgents_lt hR) (fun _ ha => topChoice_mem_cycleAgents ha)
+    (fun _ ha => ttcRounds_succ_of_mem ha) (fun _ ha => ttcRounds_succ_of_notMem ha)
+    (by simp) ν S (Finset.subset_univ S) hS hle i hi
+  exact lt_irrefl _ (ttc_apply I i ▸ heq ▸ hlt)
 
 /-- The TTC allocation is in the core ([ShapleyScarf1974]; the existence half of
 [Roughgarden2013CS364A], Lecture 9, Theorem 3.2). That theorem also claims uniqueness for this

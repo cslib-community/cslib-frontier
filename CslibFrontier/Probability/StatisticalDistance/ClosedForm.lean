@@ -9,6 +9,7 @@ module
 
 public import Cslib.Probability.StatisticalDistance
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.StatisticalDistance
 
 /-!
@@ -74,19 +75,17 @@ theorem dist_uniformOfFinset_of_card_le [Fintype α] [DecidableEq α] {A B : Fin
   classical
   have hinv : (B.card : ℝ)⁻¹ ≤ (A.card : ℝ)⁻¹ :=
     inv_anti₀ (by exact_mod_cast hA.card_pos) (by exact_mod_cast hAB)
-  have happly (s : Finset α) (hs : s.Nonempty) (a : α) :
-      (uniformOfFinset s hs a).toReal = if a ∈ s then (s.card : ℝ)⁻¹ else 0 := by
-    rw [uniformOfFinset_apply]
-    split_ifs <;> simp
   have hfilter : (Finset.univ.filter fun a =>
       (uniformOfFinset A hA a).toReal < (uniformOfFinset B hB a).toReal) = B \ A := by
     ext a
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_sdiff, happly]
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_sdiff,
+      uniformOfFinset_apply_toReal]
     by_cases haA : a ∈ A <;> by_cases haB : a ∈ B <;>
       simp [haA, haB, not_lt.mpr hinv, hB.card_pos]
   rw [dist_comm, dist_eq_sum_filter_lt, hfilter,
     Finset.sum_congr rfl fun a ha => by
-      rw [happly, happly, ite_eq_left (Finset.mem_sdiff.1 ha).1,
+      rw [uniformOfFinset_apply_toReal, uniformOfFinset_apply_toReal,
+        ite_eq_left (Finset.mem_sdiff.1 ha).1,
         ite_eq_right (Finset.mem_sdiff.1 ha).2, sub_zero],
     Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
 

@@ -10,14 +10,15 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.OPRF.DiffieHellman
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.PPT
 
 /-!
 # Word-level Diffie–Hellman OPRF protocols (`OPRF1` and `OPRF2`)
@@ -27,11 +28,10 @@ fair-coin word-level interactive algorithms for Protocols `OPRF1` and `OPRF2` of
 Section 11.6.3 (pp. 454–456, eq. (11.21) and Remark 11.3) over a
 `DecodablePrimeOrderGroupFamily`:
 
-* **Invertible blinding exponents (`sampleUnitExp`, `expToUnit`, `invExpNat`):** draws
-  `r := (m % (q - 1)) + 1` using `n + |encNat (q - 1)|` fair coins via `ProbComp.sampleModNat`,
-  yielding a guaranteed nonzero exponent `1 ≤ r < q` in `(ZMod q)ˣ` within statistical distance
-  `1 / 2 ^ n` of `PMF.uniformOfFintype (ZMod q)ˣ`, and unblinds with `BinaryGcd.modInv r q` in
-  polynomial time.
+* **Invertible blinding exponents (`expToUnit`, `invExpNat`):** reuses
+  `PrimeOrderGroupFamily.sampleNonzeroExp` to draw a guaranteed nonzero exponent `1 ≤ r < q`
+  within statistical distance `1 / 2 ^ n` of uniform units `(ZMod q)ˣ`, and unblinds with
+  `BinaryGcd.modInv r q` in polynomial time.
 * **Key generation, blinding, subgroup-validating sender evaluation, and unblinding:**
   `oprfKeyGenWord`, `oprfBlind1Word`, `oprfBlind2Word`, `oprfSenderEvalWord` (validating candidate
   group-element words via `F.isElem`, following Remark 11.3 on p. 456), `oprfUnblind1Word`, and
@@ -47,8 +47,8 @@ Section 11.6.3 (pp. 454–456, eq. (11.21) and Remark 11.3) over a
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.OPRF.expToUnit`, `Cslib.Crypto.Protocols.OPRF.sampleUnitExp`,
-  `Cslib.Crypto.Protocols.OPRF.invExpNat`: invertible unit sampling and modular inversion mod `q`.
+* `Cslib.Crypto.Protocols.OPRF.expToUnit`, `Cslib.Crypto.Protocols.OPRF.invExpNat`:
+  unit interpretation and modular inversion mod `q`.
 * `Cslib.Crypto.Protocols.OPRF.OPRFKeyPair`, `Cslib.Crypto.Protocols.OPRF.encOPRFKeyPair`,
   `Cslib.Crypto.Protocols.OPRF.OPRF1BlindState`, `Cslib.Crypto.Protocols.OPRF.encOPRF1BlindState`,
   `Cslib.Crypto.Protocols.OPRF.OPRF2BlindState`, `Cslib.Crypto.Protocols.OPRF.encOPRF2BlindState`:
@@ -60,9 +60,6 @@ Section 11.6.3 (pp. 454–456, eq. (11.21) and Remark 11.3) over a
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.OPRF.isPPTOn_sampleUnitExp`,
-  `Cslib.Crypto.Protocols.OPRF.closeTo_uniform_sampleUnitExp`: `sampleUnitExp` is uniform strict PPT
-  and within `1 / 2 ^ n` of uniform on `(ZMod (F.order d))ˣ`.
 * `Cslib.Crypto.Protocols.OPRF.isPPTOn_oprfKeyGenWord`,
   `Cslib.Crypto.Protocols.OPRF.isPPTOn_oprfBlind1Word`,
   `Cslib.Crypto.Protocols.OPRF.isPPTOn_oprfBlind2Word`,
@@ -104,123 +101,20 @@ open scoped ENNReal NNReal
     ((expToUnit q r : (ZMod q)ˣ) : ZMod q) = (r : ZMod q) := by
   simp [expToUnit, Fact.out, h]
 
-private theorem natCast_ne_zero_of_pos_lt {q r : ℕ} [Fact q.Prime] (hpos : 1 ≤ r) (hlt : r < q) :
-    (r : ZMod q) ≠ 0 := by
-  rw [Ne, ZMod.natCast_eq_zero_iff]
-  exact Nat.not_dvd_of_pos_of_lt hpos hlt
+private theorem map_expToUnit_sampleNonzeroExp (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
+    (ProbComp.eval (F.sampleNonzeroExp n d)).map (expToUnit (F.order d)) =
+      ProbComp.eval (F.sampleNonzeroExpUnit n d) := by
+  simp only [PrimeOrderGroupFamily.sampleNonzeroExpUnit, ProbComp.eval_map]
+  refine congrArg (fun f => PMF.map f (ProbComp.eval (F.sampleNonzeroExp n d))) (funext fun r => ?_)
+  by_cases h : (r : ZMod (F.order d)) = 0 <;> simp [expToUnit, F.prime_order d, h]
 
-/-- Sample an invertible exponent `r ∈ {1, ..., F.order d - 1}` via `ProbComp.sampleModNat`
-with `n + |encNat (F.order d - 1)|` fair coins, within statistical distance `1 / 2 ^ n` of uniform
-on `(ZMod (F.order d))ˣ`. -/
-@[expose] noncomputable def sampleUnitExp (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
-    ProbComp ℕ :=
-  (· + 1) <$> ProbComp.sampleModNat (n + (encNat (F.order d - 1)).length) (F.order d - 1)
-
-private theorem order_sub_one_pos (F : PrimeOrderGroupFamily) (d : F.Desc) :
-    0 < F.order d - 1 :=
-  Nat.sub_pos_of_lt (F.prime_order d).one_lt
-
-/-- Every output `r` of `sampleUnitExp F n d` satisfies `1 ≤ r ∧ r < F.order d`. -/
-theorem mem_support_sampleUnitExp {F : PrimeOrderGroupFamily} {n : ℕ} {d : F.Desc} {r : ℕ}
-    (hr : r ∈ (ProbComp.eval (sampleUnitExp F n d)).support) :
-    1 ≤ r ∧ r < F.order d := by
-  simp only [sampleUnitExp, ProbComp.eval_map, PMF.mem_support_map_iff,
-    ProbComp.eval_sampleModNat] at hr
-  obtain ⟨m, hm, rfl⟩ := hr
-  have hpos := order_sub_one_pos F d
-  obtain ⟨x, _, rfl⟩ := hm
-  exact ⟨Nat.succ_pos _, Nat.succ_lt_succ (Nat.mod_lt _ hpos) |>.trans_le
-    (Nat.sub_add_cancel (F.prime_order d).pos).le⟩
-
-/-- Every output `r` of `sampleUnitExp F n d` is invertible modulo `F.order d`. -/
-theorem natCast_ne_zero_of_mem_support_sampleUnitExp {F : PrimeOrderGroupFamily} {n : ℕ}
-    {d : F.Desc} {r : ℕ} (hr : r ∈ (ProbComp.eval (sampleUnitExp F n d)).support) :
-    (r : ZMod (F.order d)) ≠ 0 := by
-  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  obtain ⟨hpos, hlt⟩ := mem_support_sampleUnitExp hr
-  exact natCast_ne_zero_of_pos_lt hpos hlt
-
-/-- `sampleUnitExp` is uniform strict PPT whenever `n` and `d` are computable in polynomial time. -/
-@[program_certificate]
-theorem isPPTOn_sampleUnitExp {F : PrimeOrderGroupFamily} {γ : Type} {encIn : γ ↪ List Bool}
-    {n : γ → ℕ} {d : γ → F.Desc}
-    (hn : ComputableInPolyTime n encIn encUnary)
-    (hd : ComputableInPolyTime d encIn F.encDesc) :
-    IsPPTOn encIn encNat (fun a => sampleUnitExp F (n a) (d a)) := by
-  have hord1 : ComputableInPolyTime (fun a => F.order (d a) - 1) encIn encNat :=
-    (F.computableInPolyTime_order.comp hd).binary_sub' (.const 1)
-  have hwidth : ComputableInPolyTime
-      (fun a => n a + (encNat (F.order (d a) - 1)).length) encIn encUnary :=
-    hn.unary_add' ((ComputableInPolyTime.encoding_length encNat).comp hord1)
-  have hmod : IsPPTOn encIn encNat
-      (fun a => ProbComp.sampleModNat (n a + (encNat (F.order (d a) - 1)).length)
-        (F.order (d a) - 1)) :=
-    isPPTOn_sampleModNat hwidth hord1
-  exact hmod.map_with ((ComputableInPolyTime.snd encIn encNat).binary_add' (.const 1))
-
-private def zmodSubOneEquivUnit (q : ℕ) [Fact q.Prime] : ZMod (q - 1) ≃ (ZMod q)ˣ where
-  toFun z :=
-    have hlt : z.val + 1 < q := by
-      have hpos : 0 < q - 1 := Nat.sub_pos_of_lt (Fact.out (p := q.Prime)).one_lt
-      have : NeZero (q - 1) := ⟨hpos.ne'⟩
-      have := ZMod.val_lt z
-      omega
-    expToUnit q (z.val + 1)
-  invFun u := ((u : ZMod q).val - 1 : ℕ)
-  left_inv z := by
-    have hpos : 0 < q - 1 := Nat.sub_pos_of_lt (Fact.out (p := q.Prime)).one_lt
-    have : NeZero (q - 1) := ⟨hpos.ne'⟩
-    have hlt : z.val + 1 < q := by have := ZMod.val_lt z; omega
-    have hne := natCast_ne_zero_of_pos_lt (q := q) (Nat.succ_pos z.val) hlt
-    simp only [coe_expToUnit_of_ne_zero hne, ZMod.val_natCast_of_lt hlt, Nat.add_sub_cancel,
-      ZMod.natCast_zmod_val]
-  right_inv u := by
-    have hpos : 0 < q - 1 := Nat.sub_pos_of_lt (Fact.out (p := q.Prime)).one_lt
-    have : NeZero (q - 1) := ⟨hpos.ne'⟩
-    have hne : (u : ZMod q) ≠ 0 := u.ne_zero
-    have hu0 : (u : ZMod q).val ≠ 0 := fun h => hne (by
-      rw [← ZMod.natCast_zmod_val (u : ZMod q), h, Nat.cast_zero])
-    have hu1 : 1 ≤ (u : ZMod q).val := Nat.pos_of_ne_zero hu0
-    have hult : (u : ZMod q).val < q := ZMod.val_lt _
-    have hsub : (u : ZMod q).val - 1 < q - 1 := by omega
-    apply Units.ext
-    simp only [ZMod.val_natCast_of_lt hsub, Nat.sub_add_cancel hu1]
-    rw [coe_expToUnit_of_ne_zero (natCast_ne_zero_of_pos_lt hu1 hult), ZMod.natCast_zmod_val]
-
-/-- `sampleUnitExp F n d` projected via `expToUnit` is within statistical distance `1 / 2 ^ n`
-of uniform on `(ZMod (F.order d))ˣ`. -/
-theorem closeTo_uniform_sampleUnitExp (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
+private theorem closeTo_sampleNonzeroExp_expToUnit (F : PrimeOrderGroupFamily) (n : ℕ)
+    (d : F.Desc) :
     CloseTo (PMF.uniformOfFintype (ZMod (F.order d))ˣ)
-      ((ProbComp.eval (sampleUnitExp F n d)).map (expToUnit (F.order d)))
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).map (expToUnit (F.order d)))
       ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  have hpos : 0 < F.order d - 1 := order_sub_one_pos F d
-  have : NeZero (F.order d - 1) := ⟨hpos.ne'⟩
-  let w := n + (encNat (F.order d - 1)).length
-  have hbase := (Cslib.Probability.closeTo_uniform_sampleModNat w (F.order d - 1)).map
-    (zmodSubOneEquivUnit (F.order d))
-  rw [PMF.uniformOfFintype_map_equiv] at hbase
-  have hmap : ((ProbComp.eval (ProbComp.sampleModNat w (F.order d - 1))).map
-      (Nat.cast : ℕ → ZMod (F.order d - 1))).map (zmodSubOneEquivUnit (F.order d)) =
-      (ProbComp.eval (sampleUnitExp F n d)).map (expToUnit (F.order d)) := by
-    simp only [sampleUnitExp, ProbComp.eval_map, PMF.map_comp, ProbComp.eval_sampleModNat]
-    refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun x _ => ?_
-    simp only [Function.comp_apply, zmodSubOneEquivUnit, Equiv.coe_fn_mk,
-      ZMod.val_natCast_of_lt (Nat.mod_lt _ hpos)]
-  have hord_le : ((F.order d - 1 : ℕ) : ℝ) ≤ 2 ^ (encNat (F.order d - 1)).length := by
-    exact_mod_cast (by simpa only [encNat_apply, ← Nat.size_eq_bits_len] using
-      (Nat.lt_size_self (F.order d - 1)).le)
-  have hdist : (((F.order d - 1 : ℕ) : ℝ≥0∞) / 2 ^ w) ≤ ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    rw [← ENNReal.coe_natCast, ← ENNReal.coe_ofNat, ← ENNReal.coe_pow,
-      ← ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_le_coe, ← NNReal.coe_le_coe]
-    calc (((F.order d - 1 : ℕ) : ℝ) / (2 : ℝ) ^ w)
-        = (((F.order d - 1 : ℕ) : ℝ) / 2 ^ (encNat (F.order d - 1)).length) / 2 ^ n := by
-          simp only [w, Nat.add_comm n, pow_add, div_div]
-      _ ≤ 1 / 2 ^ n :=
-          div_le_div_of_nonneg_right ((div_le_one (by positivity)).mpr hord_le) (by positivity)
-      _ = ((1 / 2 ^ n : ℝ≥0) : ℝ) := by push_cast; rfl
-  rw [hmap] at hbase
-  exact hbase.mono hdist
+  rw [map_expToUnit_sampleNonzeroExp]
+  exact F.closeTo_sampleNonzeroExpUnit n d
 
 /-- Polynomial-time modular inverse of natural-number exponent `r` modulo `F.order d`. -/
 @[expose] def invExpNat (F : PrimeOrderGroupFamily) (d : F.Desc) (r : ℕ) : ℕ :=
@@ -299,18 +193,13 @@ theorem isPPTOn_oprfKeyGenWord {F : PrimeOrderGroupFamily} {γ : Type} {encIn : 
     (hn : ComputableInPolyTime n encIn encUnary)
     (hd : ComputableInPolyTime d encIn F.encDesc) :
     IsPPTOn encIn encOPRFKeyPair (fun a => oprfKeyGenWord F (n a) (d a)) := by
-  refine (F.isPPTOn_sampleExp hn hd).map_with ?_
-  have hd' := hd.comp (ComputableInPolyTime.fst encIn encNat)
-  have hk := ComputableInPolyTime.snd encIn encNat
-  exact encOPRFKeyPair_mk_polyTime hk
-    (F.computableInPolyTime_smul.comp (hd'.prod (hk.prod (F.computableInPolyTime_encode_generator
-      hd'))))
+  ppt [oprfKeyGenWord]
 
 /-- Receiver blinding step for `OPRF1` ([BonehShoup2023], Section 11.6.3, pp. 454–455): draw an
-invertible exponent `ρ ← sampleUnitExp F n d` and send `F.smul (d, ρ, hWord)`. -/
+invertible exponent `ρ ← F.sampleNonzeroExp n d` and send `F.smul (d, ρ, hWord)`. -/
 @[expose] noncomputable def oprfBlind1Word (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (hWord : List Bool) : ProbComp OPRF1BlindState :=
-  (fun ρ => ⟨ρ, F.smul (d, ρ, hWord)⟩) <$> sampleUnitExp F n d
+  (fun ρ => ⟨ρ, F.smul (d, ρ, hWord)⟩) <$> F.sampleNonzeroExp n d
 
 /-- `oprfBlind1Word` is uniform strict PPT. -/
 @[program_certificate]
@@ -320,18 +209,14 @@ theorem isPPTOn_oprfBlind1Word {F : PrimeOrderGroupFamily} {γ : Type} {encIn : 
     (hd : ComputableInPolyTime d encIn F.encDesc)
     (hh : ComputableInPolyTime hWord encIn encBits) :
     IsPPTOn encIn encOPRF1BlindState (fun a => oprfBlind1Word F (n a) (d a) (hWord a)) := by
-  refine (isPPTOn_sampleUnitExp hn hd).map_with ?_
-  have ha := ComputableInPolyTime.fst encIn encNat
-  have hρ := ComputableInPolyTime.snd encIn encNat
-  exact encOPRF1BlindState_mk_polyTime hρ
-    (F.computableInPolyTime_smul.comp ((hd.comp ha).prod (hρ.prod (hh.comp ha))))
+  ppt [oprfBlind1Word]
 
 /-- Receiver blinding step for `OPRF2` ([BonehShoup2023], Section 11.6.3, p. 456): draw
-`ρ ← sampleUnitExp F n d` and `τ ← F.sampleExp n d`, and compute
+`ρ ← F.sampleNonzeroExp n d` and `τ ← F.sampleExp n d`, and compute
 `F.add (d, F.smul (d, ρ, hWord), F.smul (d, τ, F.encode d (F.generator d)))`. -/
 @[expose] noncomputable def oprfBlind2Word (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (hWord : List Bool) : ProbComp OPRF2BlindState := do
-  let ρ ← sampleUnitExp F n d
+  let ρ ← F.sampleNonzeroExp n d
   (fun τ =>
       ⟨ρ, τ, F.add (d, F.smul (d, ρ, hWord), F.smul (d, τ, F.encode d (F.generator d)))⟩) <$>
     F.sampleExp n d
@@ -344,20 +229,7 @@ theorem isPPTOn_oprfBlind2Word {F : PrimeOrderGroupFamily} {γ : Type} {encIn : 
     (hd : ComputableInPolyTime d encIn F.encDesc)
     (hh : ComputableInPolyTime hWord encIn encBits) :
     IsPPTOn encIn encOPRF2BlindState (fun a => oprfBlind2Word F (n a) (d a) (hWord a)) := by
-  refine (isPPTOn_sampleUnitExp hn hd).bind_with ?_
-  refine (F.isPPTOn_sampleExp (hn.comp (ComputableInPolyTime.fst encIn encNat))
-    (hd.comp (ComputableInPolyTime.fst encIn encNat))).map_with ?_
-  have hρ := (ComputableInPolyTime.snd encIn encNat).comp
-    (ComputableInPolyTime.fst (encProd encIn encNat) encNat)
-  have hτ := ComputableInPolyTime.snd (encProd encIn encNat) encNat
-  have ha := (ComputableInPolyTime.fst encIn encNat).comp
-    (ComputableInPolyTime.fst (encProd encIn encNat) encNat)
-  have hd' := hd.comp ha
-  have hreq := F.computableInPolyTime_add.comp (hd'.prod
-    ((F.computableInPolyTime_smul.comp (hd'.prod (hρ.prod (hh.comp ha)))).prod
-      (F.computableInPolyTime_smul.comp (hd'.prod
-        (hτ.prod (F.computableInPolyTime_encode_generator hd'))))))
-  exact encOPRF2BlindState_mk_polyTime hρ hτ hreq
+  ppt [oprfBlind2Word]
 
 /-- Honest sender evaluation in `OPRF1` and `OPRF2` with subgroup validation
 ([BonehShoup2023], Remark 11.3, p. 456): reject candidate words outside `Set.range (F.encode d)`
@@ -373,10 +245,8 @@ with `none`, and otherwise return `some (F.smul (d, k, vWord))`. -/
     (hk : ComputableInPolyTime k encIn encNat)
     (hv : ComputableInPolyTime vWord encIn encBits) :
     ComputableInPolyTime (fun a => oprfSenderEvalWord F (d a) (k a) (vWord a))
-      encIn (encOption encBits) :=
-  (F.computableInPolyTime_isElem.comp (hd.prod hv)).ite'
-    ((ComputableInPolyTime.optionSome encBits).comp
-      (F.computableInPolyTime_smul.comp (hd.prod (hk.prod hv)))) (.const none)
+      encIn (encOption encBits) := by
+  polytime [oprfSenderEvalWord]
 
 /-- Receiver unblinding in `OPRF1`: multiply `wWord` by `invExpNat F d ρ`. -/
 @[expose] def oprfUnblind1Word (F : PrimeOrderGroupFamily) (d : F.Desc) (ρ : ℕ)
@@ -389,8 +259,8 @@ with `none`, and otherwise return `some (F.smul (d, k, vWord))`. -/
     (hd : ComputableInPolyTime d encIn F.encDesc)
     (hρ : ComputableInPolyTime ρ encIn encNat)
     (hw : ComputableInPolyTime wWord encIn encBits) :
-    ComputableInPolyTime (fun a => oprfUnblind1Word F (d a) (ρ a) (wWord a)) encIn encBits :=
-  F.computableInPolyTime_smul.comp (hd.prod ((computableInPolyTime_invExpNat hd hρ).prod hw))
+    ComputableInPolyTime (fun a => oprfUnblind1Word F (d a) (ρ a) (wWord a)) encIn encBits := by
+  polytime [oprfUnblind1Word]
 
 /-- Receiver unblinding in `OPRF2`: subtract `τ • pkWord` (implemented additively as
 `(F.order d - 1) • (τ • pkWord)`) and multiply by `invExpNat F d ρ`. -/
@@ -410,12 +280,7 @@ with `none`, and otherwise return `some (F.smul (d, k, vWord))`. -/
     (hw : ComputableInPolyTime wWord encIn encBits) :
     ComputableInPolyTime (fun a => oprfUnblind2Word F (d a) (pkWord a) (ρ a) (τ a) (wWord a))
       encIn encBits := by
-  have htauU := F.computableInPolyTime_smul.comp (hd.prod (hτ.prod hpk))
-  have hneg := F.computableInPolyTime_smul.comp
-    (hd.prod (((F.computableInPolyTime_order.comp hd).binary_sub' (.const 1)).prod htauU))
-  exact F.computableInPolyTime_smul.comp
-    (hd.prod ((computableInPolyTime_invExpNat hd hρ).prod
-      (F.computableInPolyTime_add.comp (hd.prod (hw.prod hneg)))))
+  polytime [oprfUnblind2Word]
 
 /-! ### Correctness on encoded group elements -/
 
@@ -456,7 +321,7 @@ theorem oprfUnblind1Word_eval_blind1 {F : DecodablePrimeOrderGroupFamily} {n : �
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   simp only [oprfBlind1Word, ProbComp.eval_map, PMF.mem_support_map_iff] at hst
   obtain ⟨ρ, hρsup, rfl⟩ := hst
-  have hρne := natCast_ne_zero_of_mem_support_sampleUnitExp hρsup
+  have hρne := F.toPrimeOrderGroupFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n d hρsup
   refine ⟨F.encode d ((k : ZMod (F.order d)) • (ρ : ZMod (F.order d)) • h), ?_, ?_⟩
   · simp [oprfSenderEvalWord, F.smul_encode]
   · rw [oprfUnblind1Word_encode hρne, Units.smul_def, Units.val_inv_eq_inv_val,
@@ -480,7 +345,7 @@ theorem oprfUnblind2Word_eval_blind2 {F : DecodablePrimeOrderGroupFamily} {n : �
   simp only [oprfBlind2Word, ProbComp.eval_bind, ProbComp.eval_map, PMF.mem_support_bind_iff,
     PMF.mem_support_map_iff] at hst
   obtain ⟨ρ, hρsup, τ, _, rfl⟩ := hst
-  have hρne := natCast_ne_zero_of_mem_support_sampleUnitExp hρsup
+  have hρne := F.toPrimeOrderGroupFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n d hρsup
   let ρu := expToUnit (F.order d) ρ
   have hreq : F.add (d, F.smul (d, ρ, F.encode d h),
       F.smul (d, τ, F.encode d (F.generator d))) =
@@ -508,11 +373,11 @@ theorem oprf1_receiver_blindness (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.De
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
   have hlaw (h : F.Carrier d) :
       ((ProbComp.eval (oprfBlind1Word F n d (F.encode d h))).map OPRF1BlindState.requestWord) =
-        ((ProbComp.eval (sampleUnitExp F n d)).map (expToUnit (F.order d))).map
+        ((ProbComp.eval (F.sampleNonzeroExp n d)).map (expToUnit (F.order d))).map
           fun ρ : (ZMod (F.order d))ˣ => F.encode d (ρ • h) := by
     simp only [oprfBlind1Word, ProbComp.eval_map, PMF.map_comp]
     refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun ρ hρ => ?_
-    have hρne := natCast_ne_zero_of_mem_support_sampleUnitExp hρ
+    have hρne := F.natCast_ne_zero_of_mem_sampleNonzeroExp n d hρ
     simp [F.smul_encode, Units.smul_def, coe_expToUnit_of_ne_zero hρne]
   have hid :
       ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).map
@@ -531,7 +396,7 @@ theorem oprf1_receiver_blindness (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.De
           fun ρ : (ZMod (F.order d))ˣ => F.encode d (ρ • h))
         ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
     rw [hlaw h]
-    exact ((closeTo_uniform_sampleUnitExp F n d).symm).map _
+    exact ((closeTo_sampleNonzeroExp_expToUnit F n d).symm).map _
   refine ((hc h₀).trans (by rw [hid]; exact (hc h₁).symm)).mono (le_of_eq ?_)
   norm_cast
   ring
@@ -539,7 +404,7 @@ theorem oprf1_receiver_blindness (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.De
 private theorem oprfBlind2Word_request_eq (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (h : F.Carrier d) :
     ((ProbComp.eval (oprfBlind2Word F n d (F.encode d h))).map OPRF2BlindState.requestWord) =
-      ((ProbComp.eval (sampleUnitExp F n d)).map (expToUnit (F.order d))).bind
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).map (expToUnit (F.order d))).bind
         fun ρ : (ZMod (F.order d))ˣ =>
           ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map
             fun τ => F.encode d (maskedBlind (F.generator d) ρ τ h) := by
@@ -547,7 +412,7 @@ private theorem oprfBlind2Word_request_eq (F : PrimeOrderGroupFamily) (n : ℕ) 
   simp only [oprfBlind2Word, ProbComp.eval_bind, ProbComp.eval_map, PMF.map_bind, PMF.map_comp,
     PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun ρ hρ => ?_
-  have hρne := natCast_ne_zero_of_mem_support_sampleUnitExp hρ
+  have hρne := F.natCast_ne_zero_of_mem_sampleNonzeroExp n d hρ
   congr 1 with τ
   simp [Function.comp_apply, maskedBlind, F.smul_encode, F.add_encode, Units.smul_def,
     coe_expToUnit_of_ne_zero hρne]
@@ -569,7 +434,7 @@ theorem oprf2_receiver_blindness (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.De
         ((ProbComp.eval (oprfBlind2Word F n d (F.encode d h))).map OPRF2BlindState.requestWord)
         gLaw ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
     rw [oprfBlind2Word_request_eq, ← PMF.bind_const
-      ((ProbComp.eval (sampleUnitExp F n d)).map (expToUnit (F.order d))) gLaw]
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).map (expToUnit (F.order d))) gLaw]
     refine CloseTo.bind_right _ fun ρ _ => ?_
     have hid :
         ((PMF.uniformOfFintype (ZMod (F.order d))).map
@@ -583,11 +448,11 @@ theorem oprf2_receiver_blindness (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.De
   norm_cast
   ring
 
-/-- **Joint law of `(requestWord, unblindedWord)` against a deviating `OPRF2` sender**
+/-- **Joint law of `(requestWord, unblinded)` against a deviating `OPRF2` sender**
 ([BonehShoup2023], Section 11.6.3, p. 456): when a deviating sender responds to `v` with
 `k • v + dev v` satisfying `∀ v, dev v ≠ 0`, the fair-coin receiver's message word and unblinded
-element are within statistical distance `2 / 2 ^ n` of `(F.encode d (τ • g), k • h + ρ • g)` for
-independent uniform `τ : ZMod (F.order d)` and `ρ : (ZMod (F.order d))ˣ`. -/
+group element are within statistical distance `2 / 2 ^ n` of `(F.encode d (τ • g), k • h + ρ • g)`
+for independent uniform `τ : ZMod (F.order d)` and `ρ : (ZMod (F.order d))ˣ`. -/
 theorem oprf2_deviating_sender_joint (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (k : ZMod (F.order d)) (h : F.Carrier d) (dev : F.Carrier d → F.Carrier d)
     (hdev : ∀ v, dev v ≠ 0) :
@@ -618,13 +483,13 @@ theorem oprf2_deviating_sender_joint (F : PrimeOrderGroupFamily) (n : ℕ) (d : 
               (st.maskExp : ZMod (F.order d)) h +
               dev (maskedBlind (F.generator d) (expToUnit (F.order d) st.blindExp)
                 (st.maskExp : ZMod (F.order d)) h)))) =
-      ((ProbComp.eval (sampleUnitExp F n d)).map (expToUnit (F.order d))).bind fun ρ =>
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).map (expToUnit (F.order d))).bind fun ρ =>
         ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map
           fun τ => body ρ τ := by
     simp only [oprfBlind2Word, ProbComp.eval_bind, ProbComp.eval_map, PMF.map_bind, PMF.map_comp,
       PMF.bind_map]
     refine PMF.bind_congr_on_support _ _ _ fun ρ hρ => ?_
-    have hρne := natCast_ne_zero_of_mem_support_sampleUnitExp hρ
+    have hρne := F.natCast_ne_zero_of_mem_sampleNonzeroExp n d hρ
     refine congrArg (fun f => PMF.map f (F.sampleExp n d).eval) (funext fun τ => Prod.ext ?_ rfl)
     simp [body, maskedBlind, F.smul_encode, F.add_encode, Units.smul_def,
       coe_expToUnit_of_ne_zero hρne]
@@ -640,11 +505,11 @@ theorem oprf2_deviating_sender_joint (F : PrimeOrderGroupFamily) (n : ℕ) (d : 
   have hmid : CloseTo
       ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun ρ =>
         (PMF.uniformOfFintype (ZMod (F.order d))).map fun τ => body ρ τ)
-      (((ProbComp.eval (sampleUnitExp F n d)).map (expToUnit (F.order d))).bind fun ρ =>
+      (((ProbComp.eval (F.sampleNonzeroExp n d)).map (expToUnit (F.order d))).bind fun ρ =>
         ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map
           fun τ => body ρ τ)
       ((2 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    refine ((closeTo_uniform_sampleUnitExp F n d).bind fun ρ _ =>
+    refine ((closeTo_sampleNonzeroExp_expToUnit F n d).bind fun ρ _ =>
       (F.closeTo_uniform_sampleExp n d).map (fun τ => body ρ τ)).mono (le_of_eq ?_)
     norm_cast
     ring

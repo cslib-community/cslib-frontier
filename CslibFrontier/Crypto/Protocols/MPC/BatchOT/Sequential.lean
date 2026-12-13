@@ -260,11 +260,6 @@ theorem perfectSemiHonestPrivate_seqBatchOT (k : ℕ) (M : Type) :
 
 variable {spec₂ : MultiOracleSpec} {sc₂ : Schedule 2 spec₂} {Coins₂ : Fin 2 → Type}
 
-/-- With both parties in their own slots, the slots of a coalition are the coalition. -/
-private theorem subCoalition_refl (I : Finset (Fin 2)) :
-    subCoalition (Function.Embedding.refl (Fin 2)) I = I :=
-  Finset.ext fun _ => mem_subCoalition
-
 /-- **The batched transfer over a substituted single transfer.** For every protocol `Sub` for the
 single transfer in a world `W₂` and simulators `S₂` of `Sub`, the semi-honest advantage of `D`
 against `(seqBatchOT k M).compose fun _ => Sub`, for `batchOTFunctionality k M` with the composed

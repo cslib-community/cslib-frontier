@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputToTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Composition
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Composing closed probabilistic machines through a buffered word
@@ -96,8 +97,7 @@ theorem consumer_halted (machine : MultiTapePTM k₁ Symbol State₁) (mark : Sy
       (consumerConfig mark cfg (machine.initialConfig cfg.tapes.output)))).support,
       final.tapes.state = none := by
   intro final hfinal
-  rw [runClosedConfigFrom_consumer, ProbComp.eval_map] at hfinal
-  obtain ⟨result, hresult, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal
+  supp_cases hfinal [runClosedConfigFrom_consumer] with ⟨result, hresult, rfl⟩
   exact hhalt result hresult
 
 /-- Once preparation and execution have been paid for, the continuation has its source law. -/
@@ -143,9 +143,9 @@ theorem continuation_halted (machine : MultiTapePTM k₁ Symbol State₁) (mark 
       (Sequential.start (continuation machine k₀ mark) (buffer k₁ cfg)))).support,
       final.tapes.state = none := by
   intro final hfinal
-  rw [eval_runClosedConfigFrom_continuation machine mark cfg prepareTime runTime hprepare hrun]
-    at hfinal
-  obtain ⟨result, hresult, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal
+  supp_cases hfinal
+    [eval_runClosedConfigFrom_continuation machine mark cfg prepareTime runTime hprepare hrun] with
+    ⟨result, hresult, rfl⟩
   change result.tapes.state.map Sum.inr = none
   rw [hrun result hresult]
   rfl
@@ -207,13 +207,11 @@ theorem eval_runClosedConfigFrom_comp :
   rw [eval_runClosedConfigFrom_seq _ _ _ firstTime (firstTime + 4 + secondTime)
     (by
       intro result hresult
-      rw [Composition.runClosedConfigFrom_source, ProbComp.eval_map] at hresult
-      obtain ⟨final, hfinal, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hresult
+      supp_cases hresult [Composition.runClosedConfigFrom_source] with ⟨final, hfinal, rfl⟩
       exact hfirst final hfinal)
     (by
       intro result hresult
-      rw [Composition.runClosedConfigFrom_source, ProbComp.eval_map] at hresult
-      obtain ⟨final, hfinal, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hresult
+      supp_cases hresult [Composition.runClosedConfigFrom_source] with ⟨final, hfinal, rfl⟩
       exact Composition.continuation_halted second mark final (firstTime + 4) secondTime
         (by have := hlength final hfinal; lia)
         (hsecond _ (Composition.output_mem first firstTime input final hfinal))),
@@ -247,10 +245,9 @@ theorem comp_halted :
       ((second.comp first mark).initialConfig input))).support,
       final.tapes.state = none := by
   intro final hfinal
-  rw [eval_runClosedConfigFrom_comp first second mark input firstTime secondTime hfirst hsecond]
-    at hfinal
-  obtain ⟨source, hsource, htarget⟩ := (PMF.mem_support_bind_iff _ _ _).mp hfinal
-  obtain ⟨target, hmem, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp htarget
+  supp_cases hfinal
+    [eval_runClosedConfigFrom_comp first second mark input firstTime secondTime hfirst hsecond] with
+    ⟨source, hsource, target, hmem, rfl⟩
   have hhalt := hsecond _ (Composition.output_mem first firstTime input source hsource)
     target hmem
   change (target.tapes.state.map Sum.inr).map Sum.inr = none

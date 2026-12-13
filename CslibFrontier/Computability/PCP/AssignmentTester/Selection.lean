@@ -48,15 +48,16 @@ argument so that the same construction works with mathematical and executable co
 def checks (coeff : ((Fin 2 × α) × (Fin 2 × α) ⊕ Fin 2) →
     (Fin 2 × α) × (Fin 2 × α) → Bool) :
     Fin 5 → LocalTest (Pos α) (Rand α) (Fin 6) Bool :=
-  ![(((blrTest _).map fun y ↦ .inr (.inl y)).padQueries (by decide)).comapRand Prod.fst,
+  ![(((blrTest _).map fun y ↦ .inr (.inl y)).padQueries (by decide)).comapRand
+      (fun (ω, _, _, _, _) ↦ ω),
     (((blrTest _).map fun z ↦ .inr (.inr z)).padQueries (by decide)).comapRand
-      (fun ω ↦ ω.2.1),
+      (fun (_, ω, _, _, _) ↦ ω),
     ((tensorTest _).map (Sum.elim (fun y ↦ .inr (.inl y)) fun z ↦ .inr (.inr z))).comapRand
-      (fun ω ↦ ω.2.2.1),
+      (fun (_, _, ω, _, _) ↦ ω),
     (((equationTest coeff equationRhs).map fun z ↦ .inr (.inr z)).padQueries
-      (by decide)).comapRand (fun ω ↦ ω.2.2.2.1),
+      (by decide)).comapRand (fun (_, _, _, ω, _) ↦ ω),
     (((inputTest α).map (Sum.elim .inl fun y ↦ .inr (.inl y))).padQueries
-      (by decide)).comapRand (fun ω ↦ ω.2.2.2.2)]
+      (by decide)).comapRand (fun (_, _, _, _, ω) ↦ ω)]
 
 /-- On the shared product coins, the original tester passes precisely when all padded checks pass.
 This coupling is used only in the proof; the selected tester reads just one check. -/

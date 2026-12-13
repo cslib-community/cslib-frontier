@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctChainOps
-import CslibFrontier.Tactic.Realize
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSearch
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -252,7 +253,8 @@ def insertNewGenProg
   let tot ← readTotalSlotsGenProg (d.1, nestedCallBase d.2)
   let cap ← pure (dpNMax d.1)
   if tot < cap then do
-    let j_new ← readBucketCountGenProg (d.1, nestedCallPair d.2)
+    let j_new ← gmReadBucketCountProg
+      ((dpToGmParams d.1, nestedCallBase d.2), nestedCallBucket d.2)
     pushBackSlotGenProg (((d.1, nestedCallPair d.2), insertArgQuot d.2), insertArgVal d.2)
     prependIfIndexedGenProg ((d.1, (nestedCallPair d.2, insertArgMicro d.2)), j_new)
   else
@@ -291,21 +293,14 @@ def InsertNewPre (U V w₀ n_max h_space w : ℕ)
 def InsertNewGenPre (w : ℕ)
     (d : DictParams × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) : Prop :=
   DictEnvGen w d.1 (nestedCallBase d.2) ∧
-  nestedCallBucket d.2 < numBuckets (dpNMax d.1) ∧
-  insertArgMicro d.2 < numMicroPerBucket (dpNMax d.1) ∧
-  insertArgQuot d.2 < 2 ^ quotientBits (dpU d.1) (dpNMax d.1) ∧
-  insertArgVal d.2 < 2 ^ valBits (dpV d.1) ∧
-  SlotStoreInv (dpNMax d.1)
-    (gmAt (nestedCallBase d.2) (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem) ∧
-  lmHead (dpNMax d.1)
-    (lmAt (nestedCallBase d.2) (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) s.mem)
-    (nestedCallBucket d.2) (insertArgMicro d.2) ≤ effBucketCap (dpNMax d.1)
+  InsertNewPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) w d.2 s
 
 @[simp]
 theorem insertNewGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     InsertNewGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      InsertNewPre U V w₀ n_max h_space w d s := Iff.rfl
+      InsertNewPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem realizes_insertNewGen :
     Realizes .exact insertNewGenProg
@@ -318,17 +313,17 @@ theorem realizes_insertNewGen :
     prependIfIndexedGenPre_mk, PrependIfIndexedPre, prependIfIndexedGenProg_mk,
     nestedCallBase, nestedCallBucket, nestedCallPair, insertArgQuot, insertArgVal,
     insertArgMicro] using
-    [realizes_readTotalSlotsGen, realizes_readBucketCountGen, realizes_pushBackSlotGen,
-      realizes_prependIfIndexedGen]
+    [realizes_readTotalSlotsGen, realizesBounded_gmReadBucketCount.toRealizes,
+      realizes_pushBackSlotGen, realizes_prependIfIndexedGen]
   · exact h.1
   · exact h.2.2.2.2.2.1
-  · exact h.1
+  · exact h.1.toGmEnv
   · rw [clientState_readTotalSlotsProg]; exact h.2.2.2.2.2.1
   · exact h.2.1
-  · rw [clientState_readTotalSlotsProg, clientState_readBucketCountProg]
+  · rw [clientState_readTotalSlotsProg, clientState_gmReadBucketCountProg]
     rw [clientResult_readTotalSlotsProg] at hc
     exact ⟨h.1, h.2.2.2.2.2.1, h.2.1, hc, h.2.2.2.1, h.2.2.2.2.1⟩
-  · rw [clientState_readTotalSlotsProg, clientState_readBucketCountProg]
+  · rw [clientState_readTotalSlotsProg, clientState_gmReadBucketCountProg]
     rw [clientResult_readTotalSlotsProg] at hc
     have eff := pushBackSlotProg_effect (U := U) (V := V) (w := w₀) (n_max := n_max)
       (h_space := h_space) (base := d.1.1.1.1) (b := d.1.1.1.2) (q_val := d.1.1.2)
@@ -374,15 +369,15 @@ def InsertBodyPre (U V w₀ n_max h_space w : ℕ)
 @[expose]
 def InsertBodyGenPre (w : ℕ)
     (d : DictParams × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) (s : Memory.State) : Prop :=
-  SearchMicroChainGenPre w (d.1, (insertArgQuery d.2, insertArgMicro d.2)) s ∧
-  insertArgQuot d.2 < 2 ^ quotientBits (dpU d.1) (dpNMax d.1) ∧
-  insertArgVal d.2 < 2 ^ valBits (dpV d.1)
+  DictEnvGen w d.1 (nestedCallBase d.2) ∧
+  InsertBodyPre (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) (dpHSpace d.1) w d.2 s
 
 @[simp]
 theorem insertBodyGenPre_mk (U V w₀ n_max h_space w : ℕ)
     (d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     InsertBodyGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      InsertBodyPre U V w₀ n_max h_space w d s := Iff.rfl
+      InsertBodyPre U V w₀ n_max h_space w d s :=
+  ⟨fun h => h.2, fun h => ⟨h.1.env, h⟩⟩
 
 theorem realizes_insertBodyGen :
     Realizes .exact insertBodyGenProg
@@ -390,31 +385,27 @@ theorem realizes_insertBodyGen :
       (WordEncoding.encode (α := Unit))
       InsertBodyGenPre
       (fun _ _ => 0) := by
-  realize [realizes_searchBucketGen, realizes_writeValGen, realizes_insertNewGen]
-  all_goals (
-    rcases d with ⟨dp, d⟩
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1.1
-    simpDictParamsWith [insertBodyGenPre_mk, InsertBodyPre,
-      searchMicroChainGenPre_mk, SearchMicroChainPre, searchBucketGenProg_mk,
-      insertNewGenPre_mk, InsertNewPre, insertNewGenProg_mk,
-      nestedCallBase, insertArgQuery, insertArgQuot, insertArgVal, insertArgMicro,
-      searchResFound]
-  )
+  realizeDictWith [insertBodyGenPre_mk, InsertBodyPre,
+    searchMicroChainGenPre_mk, searchBucketGenProg_mk,
+    insertNewGenPre_mk, InsertNewPre, insertNewGenProg_mk,
+    nestedCallBase, insertArgQuery, insertArgQuot, insertArgVal, insertArgMicro,
+    searchResFound] using [realizes_searchBucketGen, realizes_writeValGen, realizes_insertNewGen]
   · exact h.1
-  · exact fits_const_of_dictEnv h.1.1 (by decide)
-  · exact h.1.1
-  · obtain ⟨L, hchain, hc_lt⟩ := h.1.2.2.2.2
+  · exact fits_const_of_dictEnv h.1.env (by decide)
+  · exact h.1.env
+  · obtain ⟨L, hchain, hc_lt⟩ := h.1.chain_exists
     have hspec := (searchBucketProg_spec (d := (d.1.1, d.2))
-      h.1.1 h.1.2.1 h.1.2.2.1 h.1.2.2.2.1 hchain hc_lt).2.2
+      h.1.env h.1.bucket_lt h.1.micro_lt h.1.slotStoreInv hchain hc_lt).2.2
     dsimp only [ovfSearchFound, ovfSearchIdx] at hspec
     split_ifs at hspec with hex
     · rw [hspec.2.2.2.2]
-      exact (slotOf_lt_and_injective h.1.2.2.2.1).1 d.1.1.1.2 h.1.2.1 _ hspec.2.1
+      exact (slotOf_lt_and_injective h.1.slotStoreInv).1 d.1.1.1.2 h.1.bucket_lt _ hspec.2.1
     · omega
-  · obtain ⟨L, hchain, hc_lt⟩ := h.1.2.2.2.2
+  · obtain ⟨L, hchain, hc_lt⟩ := h.1.chain_exists
     rw [(searchBucketProg_spec (d := (d.1.1, d.2))
-      h.1.1 h.1.2.1 h.1.2.2.1 h.1.2.2.2.1 hchain hc_lt).1]
-    exact ⟨h.1.1, h.1.2.1, h.1.2.2.1, h.2.1, h.2.2, h.1.2.2.2.1, hchain.head_le_cap⟩
+      h.1.env h.1.bucket_lt h.1.micro_lt h.1.slotStoreInv hchain hc_lt).1]
+    exact ⟨h.1.env, h.1.bucket_lt, h.1.micro_lt, h.2.1, h.2.2,
+      h.1.slotStoreInv, hchain.head_le_cap⟩
 
 /-- Updating `valAt` in place at slot `slotOf b j₀` updates `B b q_target` to `some v_new`. -/
 private theorem bucketStateInv_updateVal {U V w₀ n_max h_space base b j₀ q_target v_new : ℕ}
@@ -593,24 +584,24 @@ private theorem insertNewProg_bucket_spec
       hw hb hm_lt hj_lt_n (hinv.hchains.of_lm_eq hlm_pb) hj_not
   have hs' : s' = (Memory.spec 0).clientState s₁
       (prependIfIndexedProg U V w₀ n_max h_space (((base, b), m), j_new)) := by
-    simp only [s', d, insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk, p_nMax_mk,
-      readBucketCountGenProg_mk, pushBackSlotGenProg_mk, prependIfIndexedGenProg_mk, pure_bind]
+    simp only [s', d, insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk,
+      succinct_param_simps, nestedCallBase, nestedCallBucket, nestedCallPair,
+      pushBackSlotGenProg_mk, prependIfIndexedGenProg_mk, pure_bind]
     rw [StateTransitionSpec.clientState_bind, clientState_readTotalSlotsProg,
       clientResult_readTotalSlotsProg, ite_eq_left htot, StateTransitionSpec.clientState_bind,
-      clientState_readBucketCountProg, clientResult_readBucketCountProg (base, b) s hb,
+      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg s hb,
       StateTransitionSpec.clientState_bind]
+    rfl
   have hcost_in : memoryCost (insertNewProg U V w₀ n_max h_space d) s ≤
       26 + memoryCost (pushBackSlotProg U V w₀ n_max h_space (((base, b), q_target), v_new)) s := by
-    simp only [d, insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk, p_nMax_mk,
-      readBucketCountGenProg_mk, pushBackSlotGenProg_mk, prependIfIndexedGenProg_mk,
-      nestedCallBase, nestedCallPair, insertArgQuot, insertArgVal, insertArgMicro,
-      pure_bind, ← PFunctor.FreeM.bind_eq_bind]
-    rw [memoryCost_bind, clientState_readTotalSlotsProg, clientResult_readTotalSlotsProg,
-      ite_eq_left htot, memoryCost_bind, clientState_readBucketCountProg,
-      clientResult_readBucketCountProg (base, b) s hb, memoryCost_bind]
+    prog_cost [d, insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk,
+      succinct_param_simps, pushBackSlotGenProg_mk, prependIfIndexedGenProg_mk,
+      nestedCallBase, nestedCallBucket, nestedCallPair, insertArgQuot, insertArgVal, insertArgMicro,
+      clientState_readTotalSlotsProg, clientResult_readTotalSlotsProg, ite_eq_left htot,
+      clientState_gmReadBucketCountProg, clientResult_gmReadBucketCountProg s hb, gmSliceAt_dict_eq]
     linarith [memoryCost_readTotalSlotsProg_le U V w₀ n_max h_space base s,
-      memoryCost_readBucketCountProg_le (U := U) (V := V) (w := w₀) (n_max := n_max)
-        (h_space := h_space) (base, b) s,
+      memoryCost_gmReadBucketCountProg_le
+        ((mkGmParams w₀ n_max (offGM U V w₀ n_max h_space), base), b) s,
       memoryCost_prependIfIndexedProg_le U V w₀ n_max h_space (((base, b), m), j_new) s₁]
   rw [← hs'] at hf_pr hout_pr hq_pr hv_pr hgm_pr hchains'
   simp only [← hgm_pr, ← hq_pr,

@@ -16,9 +16,10 @@ public import CslibFrontier.Crypto.Computational.Paillier.Algebra
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The decisional composite residuosity assumption
@@ -49,17 +50,30 @@ modulus and run them.
 ## Main results
 
 * `Cslib.Crypto.BalancedModulus.Desc.coprime_totient`: `gcd(N, φ(N)) = 1` for every valid
-  description ([KatzLindell2020], Claim 15.7).
+  description ([KatzLindell2020], Claim 15.7, locator not verified).
 * `Cslib.Crypto.BalancedModulus.Desc.totient_eq`: the computed totient `(p - 1) * (q - 1)` is
   `φ(N)`.
+* `Cslib.Crypto.powSelfHom_pow_totient`, `Cslib.Crypto.dcrTotientTest_eq_decide`,
+  `Cslib.Crypto.card_filter_pow_totient_eq_one`: shared totient-test equivalence and kernel
+  cardinality in `(ZMod (N ^ 2))ˣ`.
 * `Cslib.Crypto.succProbability_modulusFactoringGame_le_two_mul_advantage_dcrGame`,
   `Cslib.Crypto.DCR.modulusFactoringHard`: decisional composite residuosity hardness implies
   integer factoring hardness.
 
 ## References
 
+* [P. Paillier, *Public-Key Cryptosystems Based on Composite Degree Residuosity
+  Classes*][Paillier1999], Section 2, Definition 1 and Conjecture 1, p. 3 (author postprint).
+* [I. B. Damgård, M. J. Jurik, *A Generalisation, a Simplification and some Applications of
+  Paillier's Probabilistic Public-Key System*][DamgardJurik2001], Section 3, Conjecture 1,
+  p. 6 (PDF p. 8, BRICS RS-00-45).
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
+  Section 11.8, Exercise 11.13(b), p. 462, with computational indistinguishability in
+  Section 3.11, Attack Game 3.3 and Definition 3.4, p. 82.
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Chapter 15,
-  Section 15.3.1, Claim 15.7, and Definition 15.10.
+  Section 15.2 (textbook context; Section 15.2 title confirmed from the 3rd-edition TOC, while
+  numbered items such as Claim 15.7 and Definition 15.10 are not verified against the
+  closed-access body text).
 -/
 
 @[expose] public section
@@ -120,7 +134,8 @@ theorem Desc.totient_eq (d : Desc) : d.totient = d.modulus.totient := by
       ((Nat.coprime_primes d.property.prime_fst d.property.prime_snd).mpr d.property.fst_ne_snd),
     Nat.totient_prime d.property.prime_fst, Nat.totient_prime d.property.prime_snd]
 
-/-- **Claim 15.7** ([KatzLindell2020]) for a valid description: `gcd(N, φ(N)) = 1`. -/
+/-- **Claim 15.7** ([KatzLindell2020], locator not verified) for a valid description:
+`gcd(N, φ(N)) = 1`. -/
 theorem Desc.coprime_totient (d : Desc) : d.modulus.Coprime d.modulus.totient :=
   Paillier.coprime_totient d.property.prime_fst d.property.prime_snd
     d.property.fst_ne_snd d.property.two_lt_fst
@@ -134,25 +149,34 @@ end BalancedModulus
 
 open BalancedModulus
 
-/-- The real game of the decisional composite residuosity problem ([KatzLindell2020],
-Definition 15.10): draw `(p, q) ← setup n` and run `dcrRealExperiment` at `N = p * q`, giving the
-distinguisher `N` and the least representative of the uniform `N`-th residue modulo `N ^ 2`. -/
+/-- The real game of the decisional composite residuosity problem ([Paillier1999], Section 2,
+Definition 1 and Conjecture 1, p. 3 of the author postprint; [DamgardJurik2001], Section 3,
+Conjecture 1, p. 6 / PDF p. 8 of BRICS RS-00-45; [BonehShoup2023], Section 11.8,
+Exercise 11.13(b), p. 462): draw `(p, q) ← setup n` and run `dcrRealExperiment` at
+`N = p * q`, giving the distinguisher `N` and the least representative of the uniform `N`-th
+residue modulo `N ^ 2`. -/
 noncomputable def dcrRealGame (setup : ℕ → PMF Desc)
     (distinguisher : ℕ → ℕ × ℕ → ProbComp Bool) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => dcrRealExperiment d.modulus fun y =>
     distinguisher n (d.modulus, (y : ZMod (d.modulus ^ 2)).val)
 
-/-- The random game of the decisional composite residuosity problem ([KatzLindell2020],
-Definition 15.10): draw `(p, q) ← setup n` and run `dcrRandomExperiment` at `N = p * q`, giving
-the distinguisher `N` and the least representative of a uniform unit modulo `N ^ 2`. -/
+/-- The random game of the decisional composite residuosity problem ([Paillier1999], Section 2,
+Definition 1 and Conjecture 1, p. 3 of the author postprint; [DamgardJurik2001], Section 3,
+Conjecture 1, p. 6 / PDF p. 8 of BRICS RS-00-45; [BonehShoup2023], Section 11.8,
+Exercise 11.13(b), p. 462): draw `(p, q) ← setup n` and run `dcrRandomExperiment` at
+`N = p * q`, giving the distinguisher `N` and the least representative of a uniform unit
+modulo `N ^ 2`. -/
 noncomputable def dcrRandomGame (setup : ℕ → PMF Desc)
     (distinguisher : ℕ → ℕ × ℕ → ProbComp Bool) (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => dcrRandomExperiment d.modulus fun y =>
     distinguisher n (d.modulus, (y : ZMod (d.modulus ^ 2)).val)
 
-/-- The **decisional composite residuosity assumption** relative to a law `setup` on balanced
-moduli ([KatzLindell2020], Definition 15.10): every uniform strict PPT distinguisher, given `N`,
-has negligible advantage in telling a uniform `N`-th residue modulo `N ^ 2` from a uniform unit
+/-- The **decisional composite residuosity assumption** relative to an arbitrary law `setup` on
+balanced moduli ([Paillier1999], Section 2, Definition 1 and Conjecture 1, p. 3 of the author
+postprint; [DamgardJurik2001], Section 3, Conjecture 1, p. 6 / PDF p. 8 of BRICS RS-00-45;
+[BonehShoup2023], Section 11.8, Exercise 11.13(b), p. 462, with Section 3.11, Attack Game 3.3 and
+Definition 3.4, p. 82): every uniform strict PPT distinguisher, given `(1^n, (N, y))`, has
+negligible advantage in telling a uniform `N`-th residue modulo `N ^ 2` from a uniform unit
 modulo `N ^ 2`. -/
 def DCR (setup : ℕ → PMF Desc) : Prop :=
   Game.Indistinguishable (dcrRealGame setup) (dcrRandomGame setup) fun distinguisher =>
@@ -169,8 +193,11 @@ def dcrTotientTest (N y a b : ℕ) : Bool :=
     y ^ ((a - 1) * (b - 1)) % (if N = 0 then 1 else N ^ 2) = 1)
 
 /-- Explicit PPT reduction from decisional composite residuosity distinguishing to integer
-factoring ([KatzLindell2020], Section 15.3.1): given `(N, y)`, run the factoring algorithm `F n N`
-to obtain `(a, b)` and test whether `y ^ ((a - 1) * (b - 1)) ≡ 1 [MOD N ^ 2]`. -/
+factoring ([Paillier1999], Section 3, Lemma 2, p. 4; Theorem 1 and Lemma 5, p. 5; Theorem 3 and
+eq. (3), p. 6 of the author postprint, where Paillier tests via Carmichael's `λ(n)` while this
+reduction raises to `φ(N) = (a - 1) * (b - 1)`; cf. [KatzLindell2020], Section 15.2, locator not
+verified): given `(N, y)`, run the factoring algorithm `F n N` to obtain `(a, b)` and test whether
+`y ^ ((a - 1) * (b - 1)) ≡ 1 [MOD N ^ 2]`. -/
 def factorToDCR (F : ℕ → ℕ → ProbComp (ℕ × ℕ)) (n : ℕ) (Ny : ℕ × ℕ) : ProbComp Bool := do
   let ab ← F n Ny.1
   return dcrTotientTest Ny.1 Ny.2 ab.1 ab.2
@@ -182,23 +209,17 @@ private theorem computableInPolyTime_dcrTotientTest {α : Type} {enc : α ↪ Li
     (ha : ComputableInPolyTime a enc encNat)
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun x => dcrTotientTest (N x) (y x) (a x) (b x)) enc encBool := by
-  unfold dcrTotientTest
-  have hN_pos : ∀ x, 0 < (if N x = 0 then 1 else N x ^ 2) := fun x => by
-    split_ifs with h0
-    · omega
-    · exact pow_pos (Nat.pos_of_ne_zero h0) 2
-  have hN2 : ComputableInPolyTime (fun x => if N x = 0 then 1 else N x ^ 2) enc encNat := by
-    simp only [sq]
-    fun_prop
-  have hpow : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x => y x ^ ((a x - 1) * (b x - 1)) % (if N x = 0 then 1 else N x ^ 2)) enc encNat :=
-    ComputableInPolyTime.binary_powMod hy (by fun_prop) hN2 hN_pos
-  have hcheck : ∀ {r : α → ℕ}, ComputableInPolyTime r enc encNat →
-      ComputableInPolyTime
-        (fun x => decide (1 < a x ∧ 1 < b x ∧ a x * b x = N x ∧ r x = 1)) enc encBool := by
-    intro r hr
-    fun_prop
-  exact hcheck hpow
+    ComputableInPolyTime.binary_powMod hy (by fun_prop)
+      (by
+        simp only [sq]
+        fun_prop)
+      fun x => by
+        split_ifs with h0
+        · omega
+        · exact pow_pos (Nat.pos_of_ne_zero h0) 2
+  realize_ppt [dcrTotientTest]
 
 /-- `factorToDCR F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToDCR {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
@@ -206,24 +227,11 @@ theorem isPPTOn_factorToDCR {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
       (fun input => F input.1 input.2)) :
     IsPPTOn encModulusChallengeInput encBool
       (fun input => factorToDCR F input.1 input.2) := by
-  unfold factorToDCR
-  have htest := @computableInPolyTime_dcrTotientTest
-  refine IsPPTOn.bind_with
-    (IsPPTOn.preprocess hF (prepare := fun input : ℕ × (ℕ × ℕ) => (input.1, input.2.1))
-      (by fun_prop)) ?_
-  ppt
+  have _ := @computableInPolyTime_dcrTotientTest
+  realize_ppt [factorToDCR]
 
-private theorem val_pow_mod_sq_eq_one_iff (d : Desc) (u : (ZMod (d.modulus ^ 2))ˣ)
-    (t : ℕ) :
-    (u : ZMod (d.modulus ^ 2)).val ^ t % (d.modulus ^ 2) = 1 ↔ u ^ t = 1 := by
-  have : Fact (1 < d.modulus ^ 2) := ⟨by have := d.one_lt_modulus; nlinarith⟩
-  rw [Units.ext_iff, Units.val_pow_eq_pow_val, Units.val_one]
-  conv_rhs => rw [← ZMod.natCast_zmod_val (u : ZMod (d.modulus ^ 2)), ← Nat.cast_pow,
-    ← ZMod.natCast_mod]
-  refine ⟨fun h => by rw [h, Nat.cast_one], fun h => ?_⟩
-  simpa only [ZMod.val_natCast, Nat.mod_mod, ZMod.val_one] using congrArg ZMod.val h
-
-private theorem powSelfHom_pow_totient (N : ℕ) [NeZero N] (b : (ZMod N)ˣ) :
+/-- `powSelfHom N b` has order dividing `φ(N)`. -/
+theorem powSelfHom_pow_totient (N : ℕ) [NeZero N] (b : (ZMod N)ˣ) :
     (Paillier.powSelfHom N b) ^ N.totient = 1 := by
   rw [← map_pow, ← ZMod.card_units_eq_totient, pow_card_eq_one, map_one]
 
@@ -232,7 +240,9 @@ private theorem pow_modulus_pow_totient (N : ℕ) [NeZero N] (s : (ZMod (N ^ 2))
   rw [← Paillier.powSelfHom_unitsMap N s]
   exact powSelfHom_pow_totient N _
 
-private theorem dcrTotientTest_eq_decide (d : Desc) (u : (ZMod (d.modulus ^ 2))ˣ)
+/-- At a balanced modulus description `d`, `dcrTotientTest d.modulus u.val a b` holds iff
+`(a, b)` are nontrivial factors of `d.modulus` and `u ^ φ(d.modulus) = 1`. -/
+theorem dcrTotientTest_eq_decide (d : Desc) (u : (ZMod (d.modulus ^ 2))ˣ)
     (a b : ℕ) :
     dcrTotientTest d.modulus (u : ZMod (d.modulus ^ 2)).val a b =
       decide (1 < a ∧ 1 < b ∧ a * b = d.modulus ∧ u ^ d.modulus.totient = 1) := by
@@ -245,7 +255,8 @@ private theorem dcrTotientTest_eq_decide (d : Desc) (u : (ZMod (d.modulus ^ 2))�
       ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     · rfl
     · exact mul_comm _ _
-  rw [htot, val_pow_mod_sq_eq_one_iff]
+  have : Fact (1 < d.modulus ^ 2) := ⟨by have := d.one_lt_modulus; nlinarith⟩
+  rw [htot, val_pow_mod_eq_one_iff]
 
 /-- In `dcrRealGame`, `factorToDCR F` succeeds with the exact distribution of `modulusFactoringGame`
 on the pushed-forward modulus distribution. -/
@@ -278,26 +289,29 @@ private theorem unitsEquiv_pow_totient_eq_one_iff (d : Desc)
         Paillier.oneAddPowHom d.modulus 1 * Paillier.powSelfHom d.modulus 1
       rw [h1, map_one, map_one]
 
+/-- Exactly `|(ZMod d.modulus)ˣ|` units `y : (ZMod (d.modulus ^ 2))ˣ` satisfy
+`y ^ d.modulus.totient = 1`. -/
+theorem card_filter_pow_totient_eq_one (d : Desc) :
+    (Finset.univ.filter fun y : (ZMod (d.modulus ^ 2))ˣ =>
+      y ^ d.modulus.totient = 1).card = Fintype.card (ZMod d.modulus)ˣ := by
+  let e := Paillier.unitsEquiv d.modulus d.coprime_totient
+  rw [← Finset.card_univ]
+  refine (Finset.card_bij (fun b _ => e (1, b))
+    (fun b _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+      (unitsEquiv_pow_totient_eq_one_iff d (1, b)).mpr rfl⟩)
+    (fun _ _ _ _ h => congrArg Prod.snd (e.injective h)) fun y hy => ?_).symm
+  have hp1 : (e.symm y).1 = 1 := by
+    refine (unitsEquiv_pow_totient_eq_one_iff d (e.symm y)).mp ?_
+    rw [e.apply_symm_apply]
+    exact (Finset.mem_filter.mp hy).2
+  refine ⟨(e.symm y).2, Finset.mem_univ _, ?_⟩
+  rw [← hp1, Prod.mk.eta, e.apply_symm_apply]
+
 private theorem two_mul_card_filter_pow_totient_eq_one_le (d : Desc) :
     2 * (Finset.univ.filter (fun y : (ZMod (d.modulus ^ 2))ˣ =>
       y ^ d.modulus.totient = 1)).card ≤ Fintype.card (ZMod (d.modulus ^ 2))ˣ := by
   let e := Paillier.unitsEquiv d.modulus d.coprime_totient
-  have hcard : (Finset.univ.filter (fun y : (ZMod (d.modulus ^ 2))ˣ =>
-      y ^ d.modulus.totient = 1)).card = Fintype.card (ZMod d.modulus)ˣ := by
-    rw [← Finset.card_univ]
-    refine (Finset.card_bij (fun b _ => e (1, b))
-      (fun b _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-        (unitsEquiv_pow_totient_eq_one_iff d (1, b)).mpr rfl⟩)
-      (fun _ _ _ _ h => congrArg Prod.snd (e.injective h)) fun y hy => ?_).symm
-    have hp1 : (e.symm y).1 = 1 := by
-      apply (unitsEquiv_pow_totient_eq_one_iff d (e.symm y)).mp
-      rw [e.apply_symm_apply]
-      exact (Finset.mem_filter.mp hy).2
-    refine ⟨(e.symm y).2, Finset.mem_univ _, ?_⟩
-    calc e (1, (e.symm y).2)
-        = e ((e.symm y).1, (e.symm y).2) := by rw [hp1]
-      _ = y := by rw [Prod.mk.eta, e.apply_symm_apply]
-  rw [hcard, ← Fintype.card_congr e.toEquiv, Fintype.card_prod,
+  rw [card_filter_pow_totient_eq_one, ← Fintype.card_congr e.toEquiv, Fintype.card_prod,
     Fintype.card_congr Multiplicative.toAdd, ZMod.card]
   exact Nat.mul_le_mul_right _ d.one_lt_modulus
 
@@ -308,55 +322,12 @@ theorem two_mul_succProbability_dcrRandomGame_factorToDCR_le (setup : ℕ → PM
     2 * Game.succProbability (dcrRandomGame setup (factorToDCR F) n) ≤
       Game.succProbability
         (modulusFactoringGame (fun k => (setup k).map Desc.modulus) F n) := by
-  rw [Game.succProbability, Game.succProbability, ← ENNReal.toNNReal_ofNat 2,
-    ← ENNReal.toNNReal_mul]
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  unfold dcrRandomGame Game.withSetup dcrRandomExperiment modulusFactoringGame factorToDCR
-  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map, Function.comp_def,
-    PMF.bind_apply, PMF.pure_apply, eq_comm (a := true)]
-  rw [← ENNReal.tsum_mul_left]
-  refine tsum_le_tsum fun d => ?_
-  rw [mul_left_comm (2 : ℝ≥0∞)]
-  refine mul_le_mul_of_nonneg_left ?_ zero_le
-  -- Swap the uniform unit draw `y` and the factoring call `ab ← F n d.modulus`.
-  have hswap : (2 : ℝ≥0∞) * (∑' a : (ZMod (d.modulus ^ 2))ˣ,
-      (PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ) a *
-        ∑' ab : ℕ × ℕ, (ProbComp.eval (F n d.modulus)) ab *
-          if dcrTotientTest d.modulus (a : ZMod (d.modulus ^ 2)).val ab.1 ab.2 = true
-            then 1 else 0) =
-      ∑' ab : ℕ × ℕ, (ProbComp.eval (F n d.modulus)) ab *
-        ((2 : ℝ≥0∞) * ∑' a : (ZMod (d.modulus ^ 2))ˣ,
-          (PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ) a *
-            if dcrTotientTest d.modulus (a : ZMod (d.modulus ^ 2)).val ab.1 ab.2 = true
-              then 1 else 0) := by
-    simp_rw [← ENNReal.tsum_mul_left]
-    rw [tsum_comm]
-    refine tsum_congr fun ab => tsum_congr fun a => by ring
-  rw [hswap]
-  refine tsum_le_tsum fun ab => mul_le_mul_of_nonneg_left ?_ zero_le
-  by_cases hfac : 1 < ab.1 ∧ 1 < ab.2 ∧ ab.1 * ab.2 = d.modulus
-  · simp only [dcrTotientTest_eq_decide, hfac.1, hfac.2.1, hfac.2.2, true_and, decide_eq_true_eq,
-      and_self, ↓reduceIte]
-    rw [tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, mul_ite, mul_one, mul_zero, ← Finset.sum_filter,
-      Finset.sum_const, nsmul_eq_mul]
-    rw [← mul_assoc]
-    have hcard_le : ((2 : ℝ≥0∞) * ((Finset.univ.filter (fun y : (ZMod (d.modulus ^ 2))ˣ =>
-        y ^ d.modulus.totient = 1)).card : ℝ≥0∞)) ≤
-        (Fintype.card (ZMod (d.modulus ^ 2))ˣ : ℝ≥0∞) := by
-      exact_mod_cast two_mul_card_filter_pow_totient_eq_one_le d
-    calc (2 : ℝ≥0∞) * ((Finset.univ.filter (fun y : (ZMod (d.modulus ^ 2))ˣ =>
-          y ^ d.modulus.totient = 1)).card : ℝ≥0∞) *
-          ((Fintype.card (ZMod (d.modulus ^ 2))ˣ : ℝ≥0∞))⁻¹
-        ≤ (Fintype.card (ZMod (d.modulus ^ 2))ˣ : ℝ≥0∞) *
-          ((Fintype.card (ZMod (d.modulus ^ 2))ˣ : ℝ≥0∞))⁻¹ := by gcongr
-      _ ≤ 1 := ENNReal.mul_inv_le_one _
-  · have hf : ∀ a : (ZMod (d.modulus ^ 2))ˣ,
-        dcrTotientTest d.modulus (a : ZMod (d.modulus ^ 2)).val ab.1 ab.2 = false := fun a => by
-      rw [dcrTotientTest_eq_decide]
-      exact decide_eq_false fun h => hfac ⟨h.1, h.2.1, h.2.2.1⟩
-    simp [hf]
+  unfold dcrRandomGame Game.withSetup dcrRandomExperiment factorToDCR
+  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+  exact two_mul_succProbability_uniform_factorTest_le setup Desc.modulus F n _
+    (fun d a => a ^ d.modulus.totient = 1)
+    (fun d _ a ab => dcrTotientTest_eq_decide d a ab.1 ab.2)
+    (fun d _ => two_mul_card_filter_pow_totient_eq_one_le d)
 
 /-- The factoring success probability of `F` is at most twice the DCR distinguishing advantage of
 `factorToDCR F`. -/
@@ -366,17 +337,9 @@ theorem succProbability_modulusFactoringGame_le_two_mul_advantage_dcrGame
         (modulusFactoringGame (fun k => (setup k).map Desc.modulus) F n) ≤
       2 * Game.advantage (dcrRealGame setup (factorToDCR F) n)
         (dcrRandomGame setup (factorToDCR F) n) := by
-  have hrand := two_mul_succProbability_dcrRandomGame_factorToDCR_le setup F n
-  unfold Game.advantage
-  rw [dcrRealGame_factorToDCR, NNReal.nndist_eq]
-  set p := Game.succProbability (modulusFactoringGame (fun k => (setup k).map Desc.modulus) F n)
-  set q := Game.succProbability (dcrRandomGame setup (factorToDCR F) n)
-  have hle : q ≤ p := le_trans
-    (by simpa using mul_le_mul_of_nonneg_right (by norm_num : (1 : ℝ≥0) ≤ 2) zero_le) hrand
-  refine (NNReal.coe_le_coe.mp ?_).trans (mul_le_mul_of_nonneg_left (le_max_left _ _) zero_le)
-  rw [NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_sub hle]
-  rw [← NNReal.coe_le_coe, NNReal.coe_mul, NNReal.coe_ofNat] at hrand
-  linarith
+  rw [dcrRealGame_factorToDCR]
+  exact Game.succProbability_le_two_mul_advantage
+    (two_mul_succProbability_dcrRandomGame_factorToDCR_le setup F n)
 
 /-- **Decisional composite residuosity hardness implies integer factoring hardness**: if `setup`
 satisfies `DCR`, then factoring `N = d.modulus` is hard for

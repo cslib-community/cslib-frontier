@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Inductive
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
+meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
+meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.RecursiveParser
 
 public section
 namespace CslibFrontierTests.RecursiveInductiveEncoding

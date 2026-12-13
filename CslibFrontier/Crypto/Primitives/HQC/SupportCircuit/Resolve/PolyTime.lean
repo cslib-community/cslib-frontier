@@ -10,13 +10,10 @@ module
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Resolve
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Scan.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native generation of the descending support resolver
@@ -99,6 +96,9 @@ theorem supportScanStepCode_eq_code (bits offset count : ℕ) :
     compCode_code, compCode_code, compCode_code]
   rfl
 
+attribute [local fun_prop, local program_certificate]
+  computableInPolyTime_compCode computableInPolyTime_appendCode
+
 /-- The raw descending step is uniformly generated from unary dimensions and a binary circuit
 encoding. -/
 @[fun_prop] theorem computableInPolyTime_supportScanStepCode {α : Type}
@@ -110,34 +110,14 @@ encoding. -/
     ComputableInPolyTime
       (fun a => supportScanStepCode (bits a) (offset a) (count a) (suffix a))
       enc encCode := by
-  have hinputCount : ComputableInPolyTime
-      (fun a => (count a + 1) * bits a) enc encUnary := by fun_prop
-  have hsplitCount : ComputableInPolyTime
-      (fun a => bits a + count a * bits a) enc encUnary := by fun_prop
-  have hrange {n : α → ℕ} (hn : ComputableInPolyTime n enc encUnary) :
-      ComputableInPolyTime (fun a => List.range (n a)) enc (encList encNat) :=
-    (range.comp hn).reencodeList unary_to_binary
-  have hsuffixRange : ComputableInPolyTime
-      (fun a => (List.range (count a * bits a)).map (bits a + ·))
-      enc (encList encNat) := by
-    apply mapWithInput (encA := encUnary) (range.comp (by fun_prop))
-    have hb' := unary_to_binary.comp (hb.comp (fst enc encUnary))
-    have hi := unary_to_binary.comp (snd enc encUnary)
-    fun_prop
+  have _ := (range.comp hb).reencodeList unary_to_binary
+  have _ := (range.comp (by polytime : ComputableInPolyTime (fun a => (count a + 1) * bits a)
+    enc encUnary)).reencodeList unary_to_binary
+  have _ := (range.comp (by polytime : ComputableInPolyTime (fun a => bits a + count a * bits a)
+    enc encUnary)).reencodeList unary_to_binary
   have hscan := computableInPolyTime_collisionScanCircuit hb ho hc
   simp only [← collisionScanCode_eq_code] at hscan
-  have hleft := computableInPolyTime_compCode (unary_to_binary.comp hsplitCount)
-    ((const (encOut := encList encGate) []).prod (hrange hb))
-    ((const (encOut := encList encGate) []).prod (hrange hb))
-  have hright := computableInPolyTime_compCode (unary_to_binary.comp hsplitCount) hsuffix
-    ((const (encOut := encList encGate) []).prod hsuffixRange)
-  have hparallel := computableInPolyTime_appendCode (unary_to_binary.comp hsplitCount)
-    hleft hright
-  exact computableInPolyTime_compCode (unary_to_binary.comp hinputCount)
-    ((const (encOut := encList encGate) []).prod (hrange hinputCount))
-    (computableInPolyTime_compCode (unary_to_binary.comp hinputCount) hscan
-      (computableInPolyTime_compCode (unary_to_binary.comp hinputCount) hparallel
-        ((const (encOut := encList encGate) []).prod (hrange hsplitCount))))
+  polytime [supportScanStepCode]
 
 /-- Emit the complete descending pass. The bounded index is total on malformed raw fold inputs. -/
 @[expose] def supportScanCode (bits offset count : ℕ) : Code :=
@@ -180,16 +160,7 @@ private theorem computableInPolyTime_supportScanFoldStep :
       (fun p : (ResolveParameters × Code) × ℕ => supportScanFoldStep p.1.1 p.1.2 p.2)
       (encProd (encProd (encProd encUnary (encProd encUnary encUnary)) encCode) encNat)
         encCode := by
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd (encProd (encProd encUnary (encProd encUnary encUnary)) encCode) encNat)
-  have hb := hp.fst'.fst'.fst'
-  have ho := hp.fst'.fst'.snd'.fst'
-  have hc := hp.fst'.fst'.snd'.snd'
-  have htail := binary_min_unary' hc hp.snd'
-  have hrow := ComputableInPolyTime.unary_sub'
-    (ComputableInPolyTime.unary_add' ho hc)
-    (ComputableInPolyTime.unary_add' htail (.const 1))
-  exact computableInPolyTime_supportScanStepCode hb hrow htail hp.fst'.snd'
+  polytime [supportScanFoldStep]
 
 private def supportScanCodeBound (bits count : ℕ) : ℕ :=
   let N := count * bits

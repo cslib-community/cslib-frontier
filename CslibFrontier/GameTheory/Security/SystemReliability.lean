@@ -13,11 +13,11 @@ public import CslibFrontier.GameTheory.Strategic.Smooth
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Basic.NNReal.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Slope
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -238,7 +238,7 @@ theorem IsStandaloneOpt.le_of_ratio_lt {P : ℝ → ℝ} {V₁ C₁ V₂ C₂ : 
     (hratio : V₁ / C₁ < V₂ / C₂) : z₁ ≤ z₂ := by
   by_contra hlt
   have hcross : V₁ * C₂ < V₂ * C₁ := (div_lt_div_iff₀ hC₁ hC₂).mp hratio
-  nlinarith [NNReal.coe_lt_coe.mpr (lt_of_not_ge hlt), h₁ z₂, h₂ z₁]
+  cast_nlinarith [lt_of_not_ge hlt, h₁ z₂, h₂ z₁]
 
 /-- First-order sufficient condition for standalone optimality ([Varian2004], §3.1, p. 3): if `P`
 has antitone derivative `P'` on `[0, ∞)`, then `zStar` is a standalone optimum whenever either
@@ -640,8 +640,7 @@ theorem isPureNash_totalEffortLiabilityGame_single {xBar : ι → ℝ≥0} {iMin
       have hxle := (hOpt i).le_of_ratio_lt hSoc (hVal i) (hCost i) hVpos (hCost iMin) hratio
       have hlt := (hOpt i).lt_of_le_of_lt hConc (hVal i) hxle
         (lt_add_of_pos_right xOpt (pos_iff_ne_zero.mpr ha))
-      simp only [NNReal.coe_add] at hlt ⊢
-      linarith [mul_nonneg (hCost i).le xOpt.coe_nonneg]
+      cast_linarith [hlt, mul_nonneg (hCost i).le xOpt.coe_nonneg]
 
 end TotalEffort
 
@@ -759,7 +758,7 @@ theorem isPureNash_weakestLinkGame_iff [Nontrivial ι] {xBar : ι → ℝ≥0}
           · simpa only [Function.update_of_ne hk.symm] using inf'_le x (mem_univ k)
       have hle := hN i z
       simp only [weakestLinkGame, toCostGame, hw_upd, Function.update_self] at hle
-      nlinarith [NNReal.coe_lt_coe.mpr hgt, hCost i]) (inf'_le x (mem_univ i))
+      cast_nlinarith [hgt, hCost i]) (inf'_le x (mem_univ i))
     have hx_eq : x = fun _ => z := funext hconst
     refine ⟨z, le_inf' _ _ fun i _ => by
       by_contra hlt
@@ -913,9 +912,7 @@ private theorem weakestLink_le_inf_of_isPureNash [Fintype ι] [DecidableEq ι] [
   have hdev := hx i (xBar i)
   simp only [weakestLinkGame, toCostGame, hw_upd, Function.update_self] at hdev
   have hstrict := (hOpt i).strict_lt_of_ne hConc (hVal i) hxi_gt.ne'
-  have hc_le : R.unitCost i * (weakestLink x : ℝ) ≤ R.unitCost i * (x i : ℝ) :=
-    mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr (inf'_le x (mem_univ i))) (hCost i)
-  linarith
+  cast_nlinarith [inf'_le x (mem_univ i), hCost i]
 
 /-- **Varian's Fact 5, weakest-link direction** ([Varian2004], §5, p. 7): for nonempty finite agent
 pools `S ⊆ T`, the Pareto-dominant focal profile
@@ -1042,7 +1039,7 @@ theorem exists_eq_single_of_isPureNash_bestShotGame [Nonempty ι] {xBar : ι →
     have hle := hx j 0
     simp only [bestShotGame, toCostGame, hsup_upd, Function.update_self, NNReal.coe_zero,
       mul_zero, add_zero] at hle
-    nlinarith [NNReal.coe_pos.mpr hj_pos, hCost j]
+    cast_nlinarith [hj_pos, hCost j]
   have hk_opt : x k = xBar k := by
     by_contra hne
     have hupd : Function.update x k (xBar k) = Pi.single k (xBar k) :=
