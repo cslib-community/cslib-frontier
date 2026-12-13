@@ -94,29 +94,6 @@ theorem norm_tensorQubits {a b : ℕ} (ψ : Qubits a) (φ : Qubits b) :
   have h1 : 0 ≤ ‖ψ‖ * ‖φ‖ := mul_nonneg (norm_nonneg _) (norm_nonneg _)
   nlinarith
 
-private theorem tensorQubits_ket {a b : ℕ} (u : Fin a → Bool) (v : Fin b → Bool) :
-    tensorQubits (ket u) (ket v) = ket (Fin.append u v) := by
-  ext z
-  rw [tensorQubits_apply, ket_apply, ket_apply, ket_apply]
-  by_cases hz : z = Fin.append u v
-  · subst hz
-    have hl : Fin.append u v ∘ Fin.castAdd b = u := funext (Fin.append_left u v)
-    have hr : Fin.append u v ∘ Fin.natAdd a = v := funext (Fin.append_right u v)
-    simp [hl, hr]
-  · have hneq : z ∘ Fin.castAdd b ≠ u ∨ z ∘ Fin.natAdd a ≠ v := by
-      by_contra hboth
-      push Not at hboth
-      apply hz
-      funext k
-      refine Fin.addCases (fun i => ?_) (fun j => ?_) k
-      · rw [Fin.append_left]
-        exact congrFun hboth.1 i
-      · rw [Fin.append_right]
-        exact congrFun hboth.2 j
-    rcases hneq with h1 | h2
-    · simp [hz, h1]
-    · simp [hz, h2]
-
 /-! ### 2. Universal quantum verifier supporting both classical circuit and quantum advice -/
 
 namespace UniversalQAdv
