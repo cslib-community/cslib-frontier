@@ -21,10 +21,10 @@ advantage needs many traces. This file proves the converse for one concrete test
 trace count of a design is bracketed from both sides.
 
 **Witness.** Two secrets whose traces have, at one sample `t`, means `m₀` and `m₁` with
-`|m₀ - m₁| ≥ Δ > 0`. The attacker knows `m₀` and `m₁` (a profiled setting), takes the sample `t`
-of each of `N` independent traces, and answers the secret whose mean is nearer to the average of
-these samples, `0` on ties. The set of records on which it answers `0` is
-`Cslib.Probability.nearestMeanTest`, stated with the sum `∑ j, (f (x j) - m_b)`, which is `N`
+`|m₀ - m₁| ≥ Δ ≥ 0` (non-trivial when `Δ > 0`). The attacker knows `m₀` and `m₁` (a profiled
+setting), takes the sample `t` of each of `N` independent traces, and answers the secret whose mean
+is nearer to the average of these samples, `0` on ties. The set of records on which it answers `0`
+is `Cslib.Probability.nearestMeanTest`, stated with the sum `∑ j, (f (x j) - m_b)`, which is `N`
 times the distance of the average from `m_b`. When the noise at `t` has the same variance under
 both secrets, this is the likelihood-ratio test for the samples at `t`.
 
@@ -44,9 +44,8 @@ noise that is not Gaussian, for example noise in an interval of length `2 s`, wh
 
 **Gaussian noise.** For traces with the law of `Probability/Distinguishing`, mean vector `m_b`
 plus Gaussian noise of variance `v ≤ σ²`, independent across samples and traces, the centred
-sample at `t` is sub-Gaussian with parameter `σ²`
-(`Cslib.Probability.hasSubgaussianMGF_pi_gaussianReal_sub`), so the advantage is at least
-`1 - 2 δ` once `8 σ² ln (1 / δ) ≤ N Δ²`
+sample at `t` is sub-Gaussian with parameter `σ²`, so the advantage is at least `1 - 2 δ` once
+`8 σ² ln (1 / δ) ≤ N Δ²`
 (`Cslib.Probability.one_sub_two_mul_le_measureReal_pi_gaussianReal_nearestMeanTest_sub`).
 
 **The bracket.** With the noise variance exactly `v > 0` and the mean vectors within `a` of each
@@ -62,6 +61,9 @@ the same traces over several key hypotheses, is not covered here.
 
 ## Main results
 
+* `Cslib.Probability.nearestMeanTest`, `Cslib.Probability.mem_nearestMeanTest`,
+  `Cslib.Probability.measurableSet_nearestMeanTest`: the profiled nearest-mean test set, its
+  membership characterization, and its measurability.
 * `Cslib.Probability.measureReal_pi_compl_nearestMeanTest_le`,
   `Cslib.Probability.measureReal_pi_nearestMeanTest_le`: the error bound under each secret.
 * `Cslib.Probability.one_sub_two_mul_le_measureReal_pi_nearestMeanTest_sub`: the trace count for
@@ -78,7 +80,7 @@ namespace Cslib.Probability
 open MeasureTheory ProbabilityTheory Real
 open scoped NNReal
 
-variable {N : ℕ} {Ω : Type*} [MeasurableSpace Ω]
+variable {N : ℕ} {Ω : Type*}
 
 /-- The profiled **nearest-mean test** at an observable `f`: the records of `N` traces on which
 the average of `f` over the traces is at least as close to `m₀` as to `m₁`, that is, on which the
@@ -86,6 +88,15 @@ test answers `0`. It is written with sums, `|∑ j, (f (x j) - m₀)| ≤ |∑ j
 is `N` times the comparison of distances from the average. -/
 def nearestMeanTest (N : ℕ) (f : Ω → ℝ) (m₀ m₁ : ℝ) : Set (Fin N → Ω) :=
   {x | |∑ j, (f (x j) - m₀)| ≤ |∑ j, (f (x j) - m₁)|}
+
+/-- A trace record lies in `nearestMeanTest N f m₀ m₁` iff its summed deviation from `m₀` is at
+most its summed deviation from `m₁` in absolute value. -/
+@[simp]
+theorem mem_nearestMeanTest {f : Ω → ℝ} {m₀ m₁ : ℝ} {x : Fin N → Ω} :
+    x ∈ nearestMeanTest N f m₀ m₁ ↔ |∑ j, (f (x j) - m₀)| ≤ |∑ j, (f (x j) - m₁)| :=
+  Iff.rfl
+
+variable [MeasurableSpace Ω]
 
 /-- The nearest-mean test at a measurable observable is a measurable set. -/
 theorem measurableSet_nearestMeanTest {f : Ω → ℝ} (hf : Measurable f) (m₀ m₁ : ℝ) :
@@ -107,10 +118,6 @@ private theorem measureReal_pi_le_sum_le {μ : Fin N → Measure Ω} [∀ j, IsP
     (s := Finset.univ) (fun j _ => hsub j) hε
   simpa using h
 
-/-- The sign factor `if 0 ≤ E then 1 else -1` squares to `1`. -/
-private theorem sq_ite_one_neg_one (E : ℝ) : (if 0 ≤ E then (1 : ℝ) else -1) ^ 2 = 1 := by
-  split_ifs <;> norm_num
-
 /-- **The geometry of an error.** If `y - n E` is at least as close to `0` as `y` is, with
 `n > 0` and `|E| ≥ Δ > 0`, then `y` has moved at least `n Δ / 2` in the direction of `E`. -/
 private theorem le_ite_mul_of_abs_sub_le {y E Δ n : ℝ} (hn : 0 < n) (hΔ : 0 < Δ)
@@ -129,21 +136,23 @@ private theorem le_ite_mul_of_abs_sub_le {y E Δ n : ℝ} (hn : 0 < n) (hΔ : 0 
 
 /-- **The error bound, generic form.** Under a product law whose centred observable
 `f - m` is sub-Gaussian with parameter `c` in every trace, a nearest-mean comparison between `m`
-and another mean `m'` with `|m - m'| ≥ Δ > 0` puts `m'` at least as near with probability at
+and another mean `m'` with `|m - m'| ≥ Δ ≥ 0` puts `m'` at least as near with probability at
 most `exp (-(N Δ²) / (8 c))`. -/
 private theorem measureReal_pi_abs_sum_sub_le_le {μ : Fin N → Measure Ω}
-    [∀ j, IsProbabilityMeasure (μ j)] {f : Ω → ℝ} {m m' Δ : ℝ} {c : ℝ≥0} (hΔ : 0 < Δ)
+    [∀ j, IsProbabilityMeasure (μ j)] {f : Ω → ℝ} {m m' Δ : ℝ} {c : ℝ≥0} (hΔ : 0 ≤ Δ)
     (hw : Δ ≤ |m - m'|) (hf : ∀ j, HasSubgaussianMGF (fun ω => f ω - m) c (μ j)) :
     (Measure.pi μ).real {x | |∑ j, (f (x j) - m')| ≤ |∑ j, (f (x j) - m)|} ≤
       exp (-(N * Δ ^ 2) / (8 * c)) := by
   rcases Nat.eq_zero_or_pos N with rfl | hN
+  · simp
+  rcases hΔ.eq_or_lt with rfl | hΔ
   · simp
   set r : ℝ := if 0 ≤ m' - m then 1 else -1
   have hsub (j : Fin N) : HasSubgaussianMGF (fun ω => r * (f ω - m)) c (μ j) := by
     convert (hf j).const_mul r using 1
     ext
     change (c : ℝ) = r ^ 2 * c
-    rw [show r ^ 2 = 1 from sq_ite_one_neg_one _, one_mul]
+    rw [show r ^ 2 = 1 by dsimp only [r]; split_ifs <;> norm_num, one_mul]
   have hN' : (0 : ℝ) < N := Nat.cast_pos.2 hN
   calc (Measure.pi μ).real {x | |∑ j, (f (x j) - m')| ≤ |∑ j, (f (x j) - m)|}
       ≤ (Measure.pi μ).real {x | N * Δ / 2 ≤ ∑ j, r * (f (x j) - m)} := by
@@ -167,31 +176,30 @@ variable {μ₀ μ₁ : Fin N → Measure Ω} [∀ j, IsProbabilityMeasure (μ�
   [∀ j, IsProbabilityMeasure (μ₁ j)] {f : Ω → ℝ} {m₀ m₁ Δ : ℝ} {c : ℝ≥0}
 
 /-- **Error under secret `0`.** If the centred observable `f - m₀` is sub-Gaussian with parameter
-`c` in every trace under secret `0`, independently across traces, and `|m₀ - m₁| ≥ Δ > 0`, the
+`c` in every trace under secret `0`, independently across traces, and `|m₀ - m₁| ≥ Δ ≥ 0`, the
 nearest-mean test answers `1` with probability at most `exp (-(N Δ²) / (8 c))`. -/
-theorem measureReal_pi_compl_nearestMeanTest_le (hΔ : 0 < Δ) (hw : Δ ≤ |m₀ - m₁|)
+theorem measureReal_pi_compl_nearestMeanTest_le (hΔ : 0 ≤ Δ) (hw : Δ ≤ |m₀ - m₁|)
     (h₀ : ∀ j, HasSubgaussianMGF (fun ω => f ω - m₀) c (μ₀ j)) :
     (Measure.pi μ₀).real (nearestMeanTest N f m₀ m₁)ᶜ ≤ exp (-(N * Δ ^ 2) / (8 * c)) :=
   (measureReal_mono fun _ hx => by
-    simp only [nearestMeanTest, Set.mem_compl_iff, Set.mem_ofPred_eq, not_le] at hx ⊢
+    simp only [Set.mem_compl_iff, mem_nearestMeanTest, not_le] at hx
     exact hx.le).trans
     (measureReal_pi_abs_sum_sub_le_le hΔ hw h₀)
 
 /-- **Error under secret `1`.** If the centred observable `f - m₁` is sub-Gaussian with parameter
-`c` in every trace under secret `1`, independently across traces, and `|m₀ - m₁| ≥ Δ > 0`, the
+`c` in every trace under secret `1`, independently across traces, and `|m₀ - m₁| ≥ Δ ≥ 0`, the
 nearest-mean test answers `0` with probability at most `exp (-(N Δ²) / (8 c))`. -/
-theorem measureReal_pi_nearestMeanTest_le (hΔ : 0 < Δ) (hw : Δ ≤ |m₀ - m₁|)
+theorem measureReal_pi_nearestMeanTest_le (hΔ : 0 ≤ Δ) (hw : Δ ≤ |m₀ - m₁|)
     (h₁ : ∀ j, HasSubgaussianMGF (fun ω => f ω - m₁) c (μ₁ j)) :
     (Measure.pi μ₁).real (nearestMeanTest N f m₀ m₁) ≤ exp (-(N * Δ ^ 2) / (8 * c)) :=
   measureReal_pi_abs_sum_sub_le_le hΔ (by rwa [abs_sub_comm]) h₁
 
 /-- **Trace count for advantage `1 - 2 δ`, sub-Gaussian noise.** In the setting of
-`measureReal_pi_compl_nearestMeanTest_le` and `measureReal_pi_nearestMeanTest_le`, with `f`
-measurable and `c > 0`: once `8 c ln (1 / δ) ≤ N Δ²`, the nearest-mean test errs with
-probability at most `δ` under each secret, so its advantage is at least `1 - 2 δ`. -/
-theorem one_sub_two_mul_le_measureReal_pi_nearestMeanTest_sub (hf : Measurable f) (hc : 0 < c)
-    (hΔ : 0 < Δ) (hw : Δ ≤ |m₀ - m₁|)
-    (h₀ : ∀ j, HasSubgaussianMGF (fun ω => f ω - m₀) c (μ₀ j))
+`measureReal_pi_compl_nearestMeanTest_le` and `measureReal_pi_nearestMeanTest_le`, with `c > 0`:
+once `8 c ln (1 / δ) ≤ N Δ²`, the nearest-mean test errs with probability at most `δ` under each
+secret, so its advantage is at least `1 - 2 δ`. -/
+theorem one_sub_two_mul_le_measureReal_pi_nearestMeanTest_sub (hc : 0 < c) (hΔ : 0 ≤ Δ)
+    (hw : Δ ≤ |m₀ - m₁|) (h₀ : ∀ j, HasSubgaussianMGF (fun ω => f ω - m₀) c (μ₀ j))
     (h₁ : ∀ j, HasSubgaussianMGF (fun ω => f ω - m₁) c (μ₁ j)) {δ : ℝ} (hδ : 0 < δ)
     (hN : 8 * c * log (1 / δ) ≤ N * Δ ^ 2) :
     1 - 2 * δ ≤
@@ -204,13 +212,15 @@ theorem one_sub_two_mul_le_measureReal_pi_nearestMeanTest_sub (hf : Measurable f
     linarith
   have e₀ := measureReal_pi_compl_nearestMeanTest_le hΔ hw h₀
   have e₁ := measureReal_pi_nearestMeanTest_le (μ₁ := μ₁) hΔ hw h₁
-  rw [measureReal_compl (measurableSet_nearestMeanTest hf m₀ m₁), probReal_univ] at e₀
+  have huniv := measureReal_union_le (μ := Measure.pi μ₀)
+    (nearestMeanTest N f m₀ m₁) (nearestMeanTest N f m₀ m₁)ᶜ
+  rw [Set.union_compl_self, probReal_univ] at huniv
   linarith
 
 /-- **Gaussian noise is sub-Gaussian at every sample.** For a trace with mean vector `m` and
 Gaussian noise of variance `v ≤ σ²` independent across samples, the centred sample `x t - m t` is
 sub-Gaussian with parameter `σ²`. -/
-theorem hasSubgaussianMGF_pi_gaussianReal_sub {d : ℕ} {m : Fin d → ℝ} {v σsq : ℝ≥0}
+private theorem hasSubgaussianMGF_pi_gaussianReal_sub {d : ℕ} {m : Fin d → ℝ} {v σsq : ℝ≥0}
     (hv : v ≤ σsq) (t : Fin d) :
     HasSubgaussianMGF (fun x : Fin d → ℝ => x t - m t) σsq
       (Measure.pi fun k => gaussianReal (m k) v) := by
@@ -231,45 +241,45 @@ variable {d : ℕ} {m₀ m₁ : Fin d → ℝ} {v σsq : ℝ≥0}
 
 /-- **Trace count for advantage `1 - 2 δ`, Gaussian noise.** Let `N` independent traces of `d`
 samples be the mean vector `m_b` plus Gaussian noise of variance `v ≤ σ²`, `σ² > 0`, independent
-across samples and traces, and let the means differ by at least `Δ > 0` at the sample `t`. Once
+across samples and traces, and let the means differ by at least `Δ ≥ 0` at the sample `t`. Once
 `8 σ² ln (1 / δ) ≤ N Δ²`, the nearest-mean test at `t` has advantage at least `1 - 2 δ`. -/
 theorem one_sub_two_mul_le_measureReal_pi_gaussianReal_nearestMeanTest_sub (hσ : 0 < σsq)
-    (hv : v ≤ σsq) {t : Fin d} (hΔ : 0 < Δ) (hw : Δ ≤ |m₀ t - m₁ t|) {δ : ℝ} (hδ : 0 < δ)
+    (hv : v ≤ σsq) {t : Fin d} (hΔ : 0 ≤ Δ) (hw : Δ ≤ |m₀ t - m₁ t|) {δ : ℝ} (hδ : 0 < δ)
     (hN : 8 * σsq * log (1 / δ) ≤ N * Δ ^ 2) :
     1 - 2 * δ ≤
       (Measure.pi fun _ : Fin N => Measure.pi fun k => gaussianReal (m₀ k) v).real
           (nearestMeanTest N (fun x => x t) (m₀ t) (m₁ t)) -
         (Measure.pi fun _ : Fin N => Measure.pi fun k => gaussianReal (m₁ k) v).real
           (nearestMeanTest N (fun x => x t) (m₀ t) (m₁ t)) :=
-  one_sub_two_mul_le_measureReal_pi_nearestMeanTest_sub (measurable_pi_apply t) hσ hΔ hw
+  one_sub_two_mul_le_measureReal_pi_nearestMeanTest_sub hσ hΔ hw
     (fun _ => hasSubgaussianMGF_pi_gaussianReal_sub hv t)
     (fun _ => hasSubgaussianMGF_pi_gaussianReal_sub hv t) hδ hN
 
-/-- **The trace-count bracket for Gaussian noise.** Let `N` independent traces of `d` samples be
-the mean vector `m_b` plus Gaussian noise of variance exactly `v > 0`, independent across samples
-and traces. Let the means differ by at least `Δ > 0` at the sample `t` and by at most `a` in
-Euclidean norm, and let `0 < δ ≤ 1 / 2`. Then
-* `8 v ln (1 / δ) ≤ N Δ²` traces suffice: the nearest-mean test at `t` then has advantage at
-  least `1 - 2 δ`;
-* every measurable test with advantage at least `1 - 2 δ` needs `4 (1 - 2 δ)² v ≤ N a²`
-  (`four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub`). -/
-theorem trace_count_bracket_pi_gaussianReal (hv : 0 < v) {t : Fin d} (hΔ : 0 < Δ)
+/-- **The trace-count bracket for Gaussian noise.** Consider independent traces of `d` samples
+given by the mean vector `m_b` plus Gaussian noise of variance exactly `v > 0`, independent across
+samples and traces. Let the means differ by at least `Δ ≥ 0` at the sample `t` and by at most `a`
+in Euclidean norm, and let `0 < δ ≤ 1 / 2`. Then:
+* for every `N` with `8 v ln (1 / δ) ≤ N Δ²`, `N` traces suffice: the nearest-mean test at `t` has
+  advantage at least `1 - 2 δ`;
+* for every `N`, every measurable test on `N` traces with advantage at least `1 - 2 δ` needs
+  `4 (1 - 2 δ)² v ≤ N a²` (`four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub`). -/
+theorem trace_count_bracket_pi_gaussianReal (hv : 0 < v) {t : Fin d} (hΔ : 0 ≤ Δ)
     (hw : Δ ≤ |m₀ t - m₁ t|) {a : ℝ} (ha : ∑ k, (m₀ k - m₁ k) ^ 2 ≤ a ^ 2) {δ : ℝ} (hδ : 0 < δ)
     (hδ2 : δ ≤ 1 / 2) :
-    (8 * v * log (1 / δ) ≤ N * Δ ^ 2 →
+    (∀ N : ℕ, 8 * v * log (1 / δ) ≤ N * Δ ^ 2 →
       1 - 2 * δ ≤
         |(Measure.pi fun _ : Fin N => Measure.pi fun k => gaussianReal (m₀ k) v).real
             (nearestMeanTest N (fun x => x t) (m₀ t) (m₁ t)) -
           (Measure.pi fun _ : Fin N => Measure.pi fun k => gaussianReal (m₁ k) v).real
             (nearestMeanTest N (fun x => x t) (m₀ t) (m₁ t))|) ∧
-    ∀ A : Set (Fin N → Fin d → ℝ), MeasurableSet A →
+    ∀ (N : ℕ) (A : Set (Fin N → Fin d → ℝ)), MeasurableSet A →
       1 - 2 * δ ≤
         |(Measure.pi fun _ : Fin N => Measure.pi fun k => gaussianReal (m₀ k) v).real A -
           (Measure.pi fun _ : Fin N => Measure.pi fun k => gaussianReal (m₁ k) v).real A| →
       4 * (1 - 2 * δ) ^ 2 * v ≤ N * a ^ 2 :=
-  ⟨fun hN => (one_sub_two_mul_le_measureReal_pi_gaussianReal_nearestMeanTest_sub hv le_rfl hΔ hw
-      hδ hN).trans (le_abs_self _),
-    fun _A hA hadv => four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub
+  ⟨fun _N hN => (one_sub_two_mul_le_measureReal_pi_gaussianReal_nearestMeanTest_sub hv le_rfl hΔ
+      hw hδ hN).trans (le_abs_self _),
+    fun _N _A hA hadv => four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub
       (s₀ := fun _ => m₀) (s₁ := fun _ => m₁) hv le_rfl (fun _ => ha) hA (by linarith) hadv⟩
 
 end Cslib.Probability

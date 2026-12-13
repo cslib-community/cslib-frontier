@@ -27,6 +27,17 @@ namespace Cslib.Probability.DistinguishingWitnessTests
 open MeasureTheory ProbabilityTheory Real
 open scoped NNReal
 
+/-- A `module` client with an ordinary import can verify measurability of `nearestMeanTest` and
+decide membership on a concrete trace record (including the tie-breaking rule in favour of `0`). -/
+example :
+    MeasurableSet (nearestMeanTest 2 (id : ℝ → ℝ) 1 0) ∧
+      (![(1 : ℝ), 0] : Fin 2 → ℝ) ∈ nearestMeanTest 2 id 1 0 ∧
+      (![(0 : ℝ), 0] : Fin 2 → ℝ) ∉ nearestMeanTest 2 id 1 0 := by
+  refine ⟨measurableSet_nearestMeanTest measurable_id 1 0, ?_, ?_⟩
+  · simp [Fin.sum_univ_two]
+    norm_num
+  · simp [Fin.sum_univ_two]
+
 /-- **Bounded dither.** Scalar traces whose law under secret `b` has mean `m_b` and stays within
 `s > 0` of it: the nearest-mean test has advantage at least `1 - 2 δ` once
 `8 s² ln (1 / δ) ≤ N Δ²`. -/
@@ -34,7 +45,7 @@ example {N : ℕ} {μ₀ μ₁ : Fin N → Measure ℝ} [∀ j, IsProbabilityMea
     [∀ j, IsProbabilityMeasure (μ₁ j)] {m₀ m₁ Δ δ : ℝ} {s : ℝ≥0} (hs : 0 < s)
     (hb₀ : ∀ j, ∀ᵐ x ∂μ₀ j, x ∈ Set.Icc (m₀ - s) (m₀ + s)) (hm₀ : ∀ j, ∫ x, x ∂μ₀ j = m₀)
     (hb₁ : ∀ j, ∀ᵐ x ∂μ₁ j, x ∈ Set.Icc (m₁ - s) (m₁ + s)) (hm₁ : ∀ j, ∫ x, x ∂μ₁ j = m₁)
-    (hΔ : 0 < Δ) (hw : Δ ≤ |m₀ - m₁|) (hδ : 0 < δ) (hN : 8 * s ^ 2 * log (1 / δ) ≤ N * Δ ^ 2) :
+    (hΔ : 0 ≤ Δ) (hw : Δ ≤ |m₀ - m₁|) (hδ : 0 < δ) (hN : 8 * s ^ 2 * log (1 / δ) ≤ N * Δ ^ 2) :
     1 - 2 * δ ≤
       (Measure.pi μ₀).real (nearestMeanTest N id m₀ m₁) -
         (Measure.pi μ₁).real (nearestMeanTest N id m₀ m₁) := by
@@ -50,7 +61,7 @@ example {N : ℕ} {μ₀ μ₁ : Fin N → Measure ℝ} [∀ j, IsProbabilityMea
     have h := hasSubgaussianMGF_of_mem_Icc (X := id) aemeasurable_id hb
     rw [hc] at h
     simpa [hm] using h
-  exact one_sub_two_mul_le_measureReal_pi_nearestMeanTest_sub measurable_id (by positivity) hΔ
+  exact one_sub_two_mul_le_measureReal_pi_nearestMeanTest_sub (by positivity) hΔ
     hw (fun j => hsub (hb₀ j) (hm₀ j)) (fun j => hsub (hb₁ j) (hm₁ j)) hδ (by exact_mod_cast hN)
 
 /-- **The bracket in numbers.** Scalar traces with means `10⁻⁵` and `0` and Gaussian noise of
@@ -79,14 +90,13 @@ example {v : ℝ≥0} (hv : (v : ℝ) = 1 / 10 ^ 6) :
   have log_four_lt : log (1 / (1 / 4)) < 1.3875 := by
     rw [show (1 : ℝ) / (1 / 4) = 2 ^ 2 by norm_num, log_pow]
     linarith [log_two_lt_d9]
+  obtain ⟨hup, hlo⟩ := trace_count_bracket_pi_gaussianReal hv0 (t := 0) (by norm_num) hw ha
+    (δ := 1 / 4) (by norm_num) (by norm_num)
   refine ⟨?_, fun N A hA hadv => ?_⟩
-  · have h := (trace_count_bracket_pi_gaussianReal (N := 111000) hv0 (t := 0) (by norm_num) hw
-      ha (δ := 1 / 4) (by norm_num) (by norm_num)).1 (by rw [hv]; nlinarith [log_four_lt])
+  · have h := hup 111000 (by rw [hv]; nlinarith [log_four_lt])
     norm_num at h ⊢
     exact h
-  · have h := (trace_count_bracket_pi_gaussianReal (N := N) hv0 (t := 0) (by norm_num) hw ha
-      (δ := 1 / 4) (by norm_num) (by norm_num)).2 A hA
-      ((by norm_num : (1 : ℝ) - 2 * (1 / 4) = 1 / 2).trans_le hadv)
+  · have h := hlo N A hA ((by norm_num : (1 : ℝ) - 2 * (1 / 4) = 1 / 2).trans_le hadv)
     rw [hv] at h
     have hN : (10000 : ℝ) ≤ N := by nlinarith
     exact_mod_cast hN
