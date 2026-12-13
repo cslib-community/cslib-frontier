@@ -210,15 +210,15 @@ theorem errSum_le_of_allSpectralLe {k : ℕ} {V : Type} {lam : ℝ} (T : Tower X
     linarith [ih hprev]
 
 /-- Total seed length in bits: `log₂ |X| + ∑_{j=1}^k log₂ |D_j|`. -/
-noncomputable def seedBits [Fintype X] : {k : ℕ} → {V : Type} → Tower X k V → ℝ
+noncomputable def seedBits [Fintype X] [Nonempty X] : {k : ℕ} → {V : Type} → Tower X k V → ℝ
   | _, _, .base => Real.logb 2 (Fintype.card X)
   | _, _, @Tower.step _ _ _ D _ _ _ prev _ => prev.seedBits + Real.logb 2 (Fintype.card D)
 
-@[simp] theorem seedBits_base [Fintype X] :
+@[simp] theorem seedBits_base [Fintype X] [Nonempty X] :
     (Tower.base : Tower X 0 X).seedBits = Real.logb 2 (Fintype.card X) := by
   rfl
 
-@[simp] theorem seedBits_step [Fintype X] {k : ℕ} {V D : Type} [Fintype V] [Fintype D]
+@[simp] theorem seedBits_step [Fintype X] [Nonempty X] {k : ℕ} {V D : Type} [Fintype V] [Fintype D]
     [Nonempty D] (prev : Tower X k V) (G : RotationMap V D) :
     (prev.step G).seedBits = prev.seedBits + Real.logb 2 (Fintype.card D) := by
   rfl
@@ -227,11 +227,6 @@ noncomputable def seedBits [Fintype X] : {k : ℕ} → {V : Type} → Tower X k 
 theorem nonempty_seed [Nonempty X] : {k : ℕ} → {V : Type} → Tower X k V → Nonempty V
   | _, _, .base => inferInstance
   | _, _, @Tower.step _ _ _ _ _ _ _ prev _ => @instNonemptyProd _ _ prev.nonempty_seed inferInstance
-
-/-- Emptiness of the seed space of an INW tower when the alphabet is empty. -/
-private theorem isEmpty_seed [IsEmpty X] : {k : ℕ} → {V : Type} → Tower X k V → IsEmpty V
-  | _, _, .base => inferInstance
-  | _, _, @Tower.step _ _ _ _ _ _ _ prev _ => ⟨fun p => prev.isEmpty_seed.false p.1⟩
 
 /-- The additive seed bit formula `log₂ |X| + ∑_j log₂ |D_j|` equals `log₂ |V|`. -/
 theorem seedBits_eq_logb_card [hFX₀ : Fintype X] [Nonempty X] {k : ℕ} {V : Type} [Fintype V]
@@ -613,43 +608,30 @@ private theorem l1_genMat_sub_uniMat_le [hFX₀ : Fintype X] [Nonempty X] [Finty
           rw [Tower.errSum_step]; ring
 
 /-- **Recursive `k`-level `ℓ¹` fooling bound for the INW generator**
-[ImpagliazzoNisanWigderson1994]: for every tower `T : Tower X k V`, time-dependent transition
-function `δ`, start time `t`, and initial distribution `π` on `S`, the `ℓ¹` distance between the
-final-state distribution on `T.blocks` and on `2 ^ k` uniform letters is at most
-`√|S| * T.errSum`. -/
-theorem l1_foldlIdx_blocks_sub_le [Fintype X] [Fintype S] [DecidableEq S]
+[ImpagliazzoNisanWigderson1994]: for every tower `T : Tower X k V` over a nonempty finite
+alphabet `X`, time-dependent transition function `δ`, start time `t`, and initial distribution `π`
+on `S`, the `ℓ¹` distance between the final-state distribution on `T.blocks` and on `2 ^ k` uniform
+letters is at most `√|S| * T.errSum`. -/
+theorem l1_foldlIdx_blocks_sub_le [Fintype X] [Nonempty X] [Fintype S] [DecidableEq S]
     {k : ℕ} {V : Type} [Fintype V] (T : Tower X k V) (δ : ℕ → S → X → S) :
     ∀ (t : ℕ) (π : S → ℝ), (∀ s, 0 ≤ π s) → ∑ s, π s = 1 →
       ∑ s', |∑ s, π s * ((dens {v : V | (List.ofFn (T.blocks v)).foldlIdx δ s t = s'} : ℝ) -
         dens {u : Fin (2 ^ k) → X | (List.ofFn u).foldlIdx δ s t = s'})| ≤
         Real.sqrt (Fintype.card S) * T.errSum := by
   intro t π hπ0 hπ1
-  rcases isEmpty_or_nonempty X with hX | hX
-  · have : IsEmpty V := T.isEmpty_seed
-    have : IsEmpty (Fin (2 ^ k) → X) := ⟨fun u => hX.false (u ⟨0, by positivity⟩)⟩
-    have hnn := T.errSum_nonneg
-    simp only [dens, univ_eq_empty, filter_empty, card_empty, Nat.cast_zero, zero_div,
-      NNRat.cast_zero, sub_self, mul_zero, sum_const_zero, abs_zero]
-    positivity
-  · simpa only [genMat, uniMat, runMat, ← Fintype.expect_boole] using
-      l1_genMat_sub_uniMat_le T δ t π hπ0 hπ1
+  simpa only [genMat, uniMat, runMat, ← Fintype.expect_boole] using
+    l1_genMat_sub_uniMat_le T δ t π hπ0 hπ1
 
 /-- **The INW generator fools time-dependent transition functions** [ImpagliazzoNisanWigderson1994]:
-acceptance probabilities on `T.blocks` and on `2 ^ k` uniform symbols differ by at most
-`√|S| * T.errSum / 2`. -/
-theorem abs_dens_foldlIdx_blocks_sub_le [Fintype X] [Fintype S]
+acceptance probabilities on `T.blocks` and on `2 ^ k` uniform symbols over a nonempty finite
+alphabet `X` differ by at most `√|S| * T.errSum / 2`. -/
+theorem abs_dens_foldlIdx_blocks_sub_le [Fintype X] [Nonempty X] [Fintype S]
     {k : ℕ} {V : Type} [Fintype V] (T : Tower X k V) (δ : ℕ → S → X → S) (s₀ : S)
     (F : S → Bool) :
     |(dens {v : V | F ((List.ofFn (T.blocks v)).foldlIdx δ s₀) = true} : ℝ) -
         dens {u : Fin (2 ^ k) → X | F ((List.ofFn u).foldlIdx δ s₀) = true}| ≤
       Real.sqrt (Fintype.card S) * T.errSum / 2 := by
   classical
-  rcases isEmpty_or_nonempty X with hX | hX
-  · have : IsEmpty V := T.isEmpty_seed
-    have : IsEmpty (Fin (2 ^ k) → X) := ⟨fun u => hX.false (u ⟨0, by positivity⟩)⟩
-    simp only [dens, univ_eq_empty, filter_empty, card_empty, Nat.cast_zero, zero_div,
-      NNRat.cast_zero, sub_self, abs_zero]
-    exact div_nonneg (mul_nonneg (Real.sqrt_nonneg _) T.errSum_nonneg) zero_le_two
   have : Nonempty V := T.nonempty_seed
   have hl1 := l1_foldlIdx_blocks_sub_le T δ 0 (fun s => if s₀ = s then (1 : ℝ) else 0)
     (fun _ => ite_nonneg zero_le_one le_rfl) (by simp)
@@ -687,9 +669,10 @@ theorem abs_dens_foldlIdx_blocks_sub_le [Fintype X] [Fintype S]
   linarith
 
 /-- **The INW generator fools read-once branching programs** [ImpagliazzoNisanWigderson1994]:
-for any `ReadOnceProgram (2 ^ k) S X`, its acceptance probabilities on `T.blocks` and on `2 ^ k`
-uniform letters differ by at most `√|S| * T.errSum / 2`. -/
-theorem abs_dens_eval_blocks_sub_le [Fintype X] [Fintype S]
+for any `ReadOnceProgram (2 ^ k) S X` over a nonempty finite alphabet `X`, its acceptance
+probabilities on `T.blocks` and on `2 ^ k` uniform letters differ by at most
+`√|S| * T.errSum / 2`. -/
+theorem abs_dens_eval_blocks_sub_le [Fintype X] [Nonempty X] [Fintype S]
     {k : ℕ} {V : Type} [Fintype V] (T : Tower X k V) (P : ReadOnceProgram (2 ^ k) S X) :
     |(dens {v : V | P.eval (T.blocks v) = true} : ℝ) -
         dens {u : Fin (2 ^ k) → X | P.eval u = true}| ≤
@@ -698,9 +681,9 @@ theorem abs_dens_eval_blocks_sub_le [Fintype X] [Fintype S]
   exact abs_dens_foldlIdx_blocks_sub_le T P.stepAt P.start P.accept
 
 /-- Uniform-expansion corollary: if every level of `T` has spectral expansion at most `lam`, then
-`T.blocks` fools every `ReadOnceProgram (2 ^ k) S X` with error at most
-`(2 ^ k - 1) * lam * √|S| / 2`. -/
-theorem abs_dens_eval_blocks_sub_le_of_allSpectralLe [Fintype X] [Fintype S]
+`T.blocks` fools every `ReadOnceProgram (2 ^ k) S X` over a nonempty finite alphabet `X` with
+error at most `(2 ^ k - 1) * lam * √|S| / 2`. -/
+theorem abs_dens_eval_blocks_sub_le_of_allSpectralLe [Fintype X] [Nonempty X] [Fintype S]
     {k : ℕ} {V : Type} [Fintype V] {lam : ℝ} (T : Tower X k V) (hT : T.AllSpectralLe lam)
     (P : ReadOnceProgram (2 ^ k) S X) :
     |(dens {v : V | P.eval (T.blocks v) = true} : ℝ) -

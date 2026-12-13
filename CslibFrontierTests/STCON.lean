@@ -203,6 +203,49 @@ example (s : JustesenSeedSchedulerState) :
       encProd Cslib.Code.JustesenFamily.encFieldContext
         (SeedSchedulerMachine.encState encJustesenSourceLoopState) (s.field, s.state) := rfl
 
+-- External-`module` transparency checks: the scheduler definitions and projections unfold
+-- definitionally through ordinary public imports (no `import all`).
+example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State) (c : ℕ)
+    (setup : SeedSearchSetup) (field : Cslib.Code.JustesenFamily.FieldContext) (w : List Bool)
+    (s : JustesenSeedSchedulerState) (b : Option Bool × Bool) :
+    justesenSeedSchedulerScan ntm c =
+      justesenSourceLoop ntm c ⟨configurationJustesenSubdivisionContext ntm c [] 0, 0, 0⟩ 0 ∧
+    justesenSeedSchedulerFor ntm c setup field =
+      SeedSchedulerMachine.machine setup (justesenSeedSchedulerScan ntm c)
+        (fun request => justesenSourceLoopEntryOfRequest request field) SourceRoundLoop.reply ∧
+    (justesenSeedScheduler ntm c).init =
+      ⟨configurationFieldContext ntm c [],
+        (justesenSeedSchedulerFor ntm c (configurationSeedSearchSetup ntm c [])
+          (configurationFieldContext ntm c [])).init⟩ ∧
+    (justesenSeedScheduler ntm c).query s =
+      (justesenSeedSchedulerFor ntm c (configurationSeedSearchSetup ntm c []) s.field).query
+        s.state ∧
+    (justesenSeedScheduler ntm c).next (s, b) =
+      ⟨s.field,
+        (justesenSeedSchedulerFor ntm c (configurationSeedSearchSetup ntm c []) s.field).next
+          (s.state, b)⟩ ∧
+    (justesenSeedScheduler ntm c).halted s =
+      (justesenSeedSchedulerFor ntm c (configurationSeedSearchSetup ntm c []) s.field).halted
+        s.state ∧
+    (justesenSeedScheduler ntm c).accept s =
+      (justesenSeedSchedulerFor ntm c (configurationSeedSearchSetup ntm c []) s.field).accept
+        s.state ∧
+    (configurationJustesenSeedSchedulerEntry ntm c w).field = configurationFieldContext ntm c w ∧
+    (configurationJustesenSeedSchedulerEntry ntm c w).state =
+      (justesenSeedSchedulerFor ntm c (configurationSeedSearchSetup ntm c w)
+        (configurationFieldContext ntm c w)).init ∧
+    configurationJustesenSeedSchedulerClock ntm c w =
+      let size := (configurationSeedSearchSetup ntm c w).parameters.search
+      size.seedLimit * ((1 + size.subdivision.originalCount) *
+        (configurationJustesenSourceLoopClock ntm c w + 1)) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+example {k : ℕ} {State : Type} [Fintype State] (ntm : MultiTapeNTM k Bool State) (c : ℕ)
+    (s : JustesenSeedSchedulerState) :
+    (justesenSeedScheduler ntm c).accept s = true ↔
+      ∃ a, SeedSchedulerMachine.reply s.state = some (some a) ∧ a.reachable = true :=
+  SeedSchedulerMachine.machine_accept_iff _ _ _ _ s.state
+
 end SeedScheduler
 
 namespace SeedSchedulerMachine

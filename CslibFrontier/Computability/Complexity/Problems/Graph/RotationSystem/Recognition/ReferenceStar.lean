@@ -78,14 +78,14 @@ theorem frozen_iff_exists_subdivisionDart (I : FixedRotationInput)
     have hk : k.val = 0 ∨ k.val = 1 ∨ k.val = 2 := by have := k.isLt; omega
     rcases hk with hk | hk | hk
     · refine ⟨(i, false), Fin.ext (hev.trans (congrArg (3 * i.val + ·) hk)), ?_⟩
-      simpa only [Fin.getElem_fin, hk, List.getElem_cons_zero, Segment.frozen,
+      simpa only [Fin.getElem_fin, hk, List.getElem_cons_zero,
         Dart.vertex, Graph.edgeEndpoint, Bool.false_eq_true, ↓reduceIte,
         List.getD_eq_getElem _ _ i.isLt] using hf
     · simp only [Fin.getElem_fin, hk, List.getElem_cons_succ, List.getElem_cons_zero,
-        Segment.frozen, Bool.false_eq_true] at hf
+        Bool.false_eq_true] at hf
     · refine ⟨(i, true), Fin.ext (hev.trans (congrArg (3 * i.val + ·) hk)), ?_⟩
       simpa only [Fin.getElem_fin, hk, List.getElem_cons_succ, List.getElem_cons_zero,
-        Segment.frozen, Dart.vertex, Graph.edgeEndpoint, ↓reduceIte,
+        Dart.vertex, Graph.edgeEndpoint, ↓reduceIte,
         List.getD_eq_getElem _ _ i.isLt] using hf
   · rintro ⟨⟨i, b⟩, rfl, hf⟩
     cases b

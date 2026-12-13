@@ -19,14 +19,11 @@ register_result "berkowitz-determinant-logspace-uniform-nc2" where
   topic := "circuit complexity"
   sources := [
     { paper := Berkowitz1984,
-      theorem := "Section 3, Claims 1–2, equation (*), and Theorem 5 (Toeplitz characteristic \
-        polynomial product and logspace-uniform O(log² n)-depth determinant)",
-      locator := "Information Processing Letters 18(3):147–150 (30 March 1984), Abstract p. 147, \
-        §3 pp. 148–150" },
+      theorem := "Abstract, Section 3 Claims 1–2, equation (*), and Theorem 5",
+      locator := "IPL 18(3):147–150 (UWaterloo open scan), Abstract p. 147, §3 pp. 148–150" },
     { paper := Borodin1977,
-      theorem := "Section 3, Lemma 1 and Theorem 4 (uniform depth-S(n) circuits lie in \
-        DSPACE(S(n)))",
-      locator := "SIAM J. Comput. 6(4):733–744 (December 1977), §3 p. 738" }
+      theorem := "Section 3 Lemma 1 and Theorem 4",
+      locator := "SIAM J. Comput. 6(4):733–744 (author-hosted PDF), §3 p. 738" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.Berkowitz.berkowitz_prod_apply_zero,
@@ -43,11 +40,15 @@ register_result "berkowitz-determinant-logspace-uniform-nc2" where
     Cslib.Circuits.Boolean.Berkowitz.eval_berkowitzDetCircuit_eq,
     Cslib.Circuits.Boolean.Berkowitz.depth_berkowitzDetCircuit_le
   ]
-  review := .recorded
-  reviewNote := "Primary open-access PDFs for Berkowitz1984 (IPL 18(3):147–150, UWaterloo copy, \
-    SHA-256 c7522d07) and Borodin1977 (SIAM J. Comput. 6(4):733–744, UToronto copy, SHA-256 \
-    aa959119) inspected by author for locator recording; awaits independent non-author source \
-    check."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked all 9 theorems, 2 corollaries, and \
+    Berkowitz/LogspaceUniformNC definitions for faithfulness and non-vacuity. Verified \
+    Berkowitz1984 (https://cs.uwaterloo.ca/~r5olivei/courses/2021-winter-cs487/\
+    berkowitz-paper.pdf, SHA-256 c7522d07fbbc3b35) at Abstract (p. 147), §3 Claims 1–2 & eq. (*) \
+    (p. 148), and Thm. 5 (pp. 149–150), and Borodin1977 \
+    (http://www.cs.toronto.edu/~bor/Papers/relating-time-space-size-depth.pdf, SHA-256 \
+    aa959119ea1243a3) at §3 Lemma 1 & Thm. 4 (p. 738)."
   scope := "Over any commutative ring [CommRing K] and n : ℕ, berkowitz_prod_apply_zero and \
     berkowitz_prod_eq_charpoly prove that column 0 of ∏_{k < n} berkowitzMatrix A k equals the \
     descending coefficients of A.charpoly and that its (n, 0) entry equals (-1)^n * A.det. Using \
@@ -71,9 +72,8 @@ register_result "integer-determinant-singularity-nl-hard" where
     { paper := AllenderOgihara1996,
       theorem := "Section 1 Theorem 1 and Section 5 Theorem 14 (NL ⊆ C=L via logspace many-one \
         reduction to singular integer matrices)",
-      locator := "RAIRO - Theoretical Informatics and Applications 30(1):1–21 (1996), NUMDAM PDF \
-        (ITA_1996__30_1_1_0.pdf), §1 Thm. 1 p. 2 (PDF p. 3), §5 Thm. 14 & remark p. 12 \
-        (PDF p. 13)" }
+      locator := "RAIRO ITA 30(1):1–21 (1996), NUMDAM PDF (ITA_1996__30_1_1_0.pdf), \
+        §1 Thm. 1 p. 2 (PDF p. 3), §5 Thm. 14 & remark p. 12 (PDF p. 13)" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.Berkowitz.STCON_compl_logSpaceReducible_intMatDetZero,
@@ -83,10 +83,13 @@ register_result "integer-determinant-singularity-nl-hard" where
     Cslib.Circuits.Boolean.Berkowitz.det_stconToDetMatrix_eq,
     Cslib.Circuits.Boolean.Berkowitz.det_stconToDetMatrix_eq_zero_iff
   ]
-  review := .recorded
-  reviewNote := "Official NUMDAM PDF for AllenderOgihara1996 (ITA_1996__30_1_1_0.pdf, SHA-256 \
-    087687af) inspected by author for locator recording; textbook reference Sipser2013 is \
-    paywalled and omitted from sources; awaits independent non-author source check."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked both theorems, both corollaries, and \
+    LogSpaceReducible/intMatDetZero definitions for faithfulness and non-vacuity. Verified \
+    AllenderOgihara1996 (https://www.numdam.org/item/ITA_1996__30_1_1_0.pdf, SHA-256 \
+    087687af0e0856d8) at §1 Thm. 1 (p. 2 / PDF p. 3) and §5 Thm. 14 & NL ⊆ C=L remark \
+    (p. 12 / PDF p. 13)."
   scope := "Proves STCONᶜ ≤_L intMatDetZero and hence LogSpaceReducible enc encBits A \
     intMatDetZero for every A ∈ NL enc via the N × N (N = I.n ^ 2) rank-1 layered-DAG cofactor \
     matrix stconToDetMatrix I with entries in {-1, 0, 1} whose determinant equals the number of \

@@ -8,11 +8,11 @@ module
 -- upstream: candidate (Mathlib, entrywise powers and power-series closure of PSD matrices)
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 public import Mathlib.Analysis.RCLike.Basic
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.Topology.Algebra.InfiniteSum.Basic
 import Mathlib.Analysis.Matrix.Order
-import Mathlib.Topology.Instances.Matrix
 
 /-!
 # Analytic and Hadamard closure of positive semidefinite matrices
@@ -32,6 +32,9 @@ arbitrary (possibly infinite) index type `X`.
 * `Matrix.PosSemidef.hadamardPow`: entrywise `d`-th powers preserve `Matrix.PosSemidef`.
 * `Matrix.PosSemidef.of_hasSum_pow`: entrywise convergent power series with nonnegative real
   coefficients preserve `Matrix.PosSemidef`.
+* `Matrix.PosSemidef.kroneckerPow`: `k`-fold Kronecker powers preserve `Matrix.PosSemidef`.
+* `Matrix.PosSemidef.kroneckerPow_sub`: operator monotonicity `0 ≤ A ≤ B → A^{⊗ k} ≤ B^{⊗ k}`
+  for Kronecker powers of positive semidefinite matrices.
 
 ## References
 
@@ -41,7 +44,7 @@ arbitrary (possibly infinite) index type `X`.
 
 public section
 
-open scoped ComplexOrder
+open scoped ComplexOrder Kronecker
 
 namespace Matrix.PosSemidef
 
@@ -91,5 +94,41 @@ theorem of_hasSum_pow {ι : Type*} {K M : Matrix X X 𝕜} (hK : K.PosSemidef) {
     (Matrix.hasSum_iff.2 fun x y => by
       simpa only [Matrix.smul_apply, Matrix.of_apply] using hsum x y)
     fun n => (hK.hadamardPow (p n)).smul (ha n)
+
+/-- **Kronecker powers** of a positive semidefinite matrix are positive semidefinite. -/
+theorem kroneckerPow {A : Matrix X X 𝕜} (hA : A.PosSemidef) (k : ℕ) :
+    (Matrix.kroneckerPow A k).PosSemidef := by
+  classical
+  induction k with
+  | zero =>
+    rw [Matrix.kroneckerPow_zero]
+    exact PosSemidef.one
+  | succ k ih =>
+    rw [Matrix.kroneckerPow_succ_eq_submatrix]
+    exact (hA.kronecker ih).submatrix _
+
+/-- **Operator monotonicity of Kronecker powers**: if `A` and `B - A` are positive semidefinite,
+then `B^{⊗ k} - A^{⊗ k}` is positive semidefinite. -/
+theorem kroneckerPow_sub {A B : Matrix X X 𝕜}
+    (hA : A.PosSemidef) (hBA : (B - A).PosSemidef) (k : ℕ) :
+    (Matrix.kroneckerPow B k - Matrix.kroneckerPow A k).PosSemidef := by
+  classical
+  have hB : B.PosSemidef := by
+    simpa only [add_sub_cancel] using hA.add hBA
+  induction k with
+  | zero =>
+    simp [PosSemidef.zero]
+  | succ k ih =>
+    have hstep :
+        Matrix.kroneckerPow B (k + 1) - Matrix.kroneckerPow A (k + 1) =
+          ((B - A) ⊗ₖ Matrix.kroneckerPow B k +
+              A ⊗ₖ (Matrix.kroneckerPow B k - Matrix.kroneckerPow A k)).submatrix
+            (Fin.consEquiv fun _ => X).symm (Fin.consEquiv fun _ => X).symm := by
+      ext x y
+      simp only [Matrix.sub_apply, Matrix.add_apply, submatrix_apply, kroneckerMap_apply,
+        Matrix.kroneckerPow_apply, Fin.prod_univ_succ, Fin.consEquiv_symm_apply, Fin.tail]
+      ring
+    rw [hstep]
+    exact ((hBA.kronecker (hB.kroneckerPow k)).add (hA.kronecker ih)).submatrix _
 
 end Matrix.PosSemidef

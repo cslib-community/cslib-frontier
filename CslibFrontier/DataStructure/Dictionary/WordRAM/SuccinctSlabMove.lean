@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabPool
-import CslibFrontier.Tactic.Realize
 
 /-!
 # Slab Promotion Loop in `Memory.Prog`
@@ -131,13 +130,13 @@ def PromoteStepPre (U V w₀ n_max h_space w base b k : ℕ) (s : Memory.State) 
 def PromoteStepGenPre (w : ℕ) : (DictParams × (ℕ × ℕ)) × ℕ → Memory.State → Prop :=
   fun ((dp, (base, b)), k) s =>
   DictEnvGen w dp base ∧
-  PromoteStepInv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) base b k s ∧
-  0 < bucketBits (dpNMax dp)
+  PromoteStepPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w base b k s
 
 @[simp] theorem promoteStepGenPre_mk (U V w₀ n_max h_space w : ℕ) (d1 : ℕ × ℕ) (d2 : ℕ)
     (s : Memory.State) :
     PromoteStepGenPre w ((mkDictParams U V w₀ n_max h_space, d1), d2) s ↔
-      PromoteStepPre U V w₀ n_max h_space w d1.1 d1.2 d2 s := Iff.rfl
+      PromoteStepPre U V w₀ n_max h_space w d1.1 d1.2 d2 s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 /-- Array payload invariant at iteration `k ≤ slabSize n_max` of the slab-promotion loop. -/
 structure PromoteArrInv {α : Type*} (n_max b : ℕ) (gm₀ : ℕ → ℕ) (arr₀ : ℕ → α)
@@ -208,7 +207,7 @@ def promoteLoopProg (U V w n_max h_space : ℕ) : ((ℕ × ℕ) × ℕ) × ℕ �
 @[expose]
 def promoteSlabGenProg (d : DictParams × (ℕ × ℕ)) : Memory.Prog Unit := do
   let _ ← promoteLoopGenProg ((d, 0), dpSlabSize d.1)
-  gmPushSlabGenProg d
+  gmPushSlabProg ((dpToGmParams d.1, dictReadBase d), dictReadIdx d)
 
 /-- `Memory.Prog` operation promoting `K = slabSize n_max` tail items of bucket `b = d.2` at
 `base = d.1` (`gm (gmRIdx b) = 2 * K`) into a new full slab via `promoteLoopProg` followed by
@@ -242,8 +241,7 @@ def PromoteSlabPre (U V w₀ n_max h_space w base b : ℕ) (s : Memory.State) : 
 def PromoteSlabGenPre (w : ℕ) : DictParams × (ℕ × ℕ) → Memory.State → Prop :=
   fun (dp, (base, b)) s =>
   DictEnvGen w dp base ∧
-  PromoteSlabInv (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) base b s ∧
-  0 < bucketBits (dpNMax dp)
+  PromoteSlabPre (dpU dp) (dpV dp) (dpW dp) (dpNMax dp) (dpHSpace dp) w base b s
 
 /-- Execute promotion using only readback and individual state equations. Keeping the five
 intermediate states abstract prevents equality checking from evaluating the packed writes or
@@ -499,7 +497,7 @@ theorem realizes_promoteStepGen :
     first
     | with_reducible exact h.1
     | (obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
-       obtain ⟨hdict, hinv, hbp⟩ := h
+       obtain ⟨hdict, -, hinv, hbp⟩ := h
        dsimp only [p_U_mk, p_V_mk, p_w_mk, p_nMax_mk, p_hSpace_mk] at hinv hbp
        simp only [p_slabSizeSubOne_mk, p_slabSize_mk, p_gmTailPtrBase_mk, p_tailCap_mk,
          p_nMaxSubOne_mk, p_nMax_mk, readGMGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk,
@@ -509,10 +507,10 @@ theorem realizes_promoteStepGen :
        first
        | with_reducible assumption
        | exact ⟨hdict, htail', hinv.1, hr1, hbp⟩
-       | exact fits_of_le_globalMetaLen hdict hbp hw hnU hU hpu.le
-       | exact fits_of_le_globalMetaLen hdict hbp hw hnU hU hpt.le
-       | exact fits_of_le_max_n_one hdict hw hnU hU (hgslab.le.trans (le_max_left n_max 1))
-       | exact fits_of_le_max_n_one hdict hw hnU hU hk1))
+       | exact fits_of_le_globalMetaLen hdict hbp hpu.le
+       | exact fits_of_le_globalMetaLen hdict hbp hpt.le
+       | exact fits_of_le_max_n_one hdict (hgslab.le.trans (le_max_left n_max 1))
+       | exact fits_of_le_max_n_one hdict hk1))
 
 /-! ## Section 2: `PromoteArrInv`, `PromoteLoopInv`, and `promoteSlabProg` -/
 
@@ -780,7 +778,8 @@ theorem realizes_promoteLoopGen :
 
 @[simp] theorem promoteSlabGenPre_mk (U V w₀ n_max h_space w : ℕ) (d : ℕ × ℕ) (s : Memory.State) :
     PromoteSlabGenPre w (mkDictParams U V w₀ n_max h_space, d) s ↔
-      PromoteSlabPre U V w₀ n_max h_space w d.1 d.2 s := Iff.rfl
+      PromoteSlabPre U V w₀ n_max h_space w d.1 d.2 s :=
+  ⟨fun h => h.2, fun h => ⟨h.1, h⟩⟩
 
 theorem promoteLoopInv_zero {U V w₀ n_max h_space base b : ℕ} {s₀ : Memory.State}
     (hpre : PromoteSlabInv U V w₀ n_max h_space base b s₀) :
@@ -919,15 +918,21 @@ theorem promoteSlabProg_effect {U V w n_max h_space base b : ℕ}
     rw [Nat.add_one_mul]; have := hloopK.tot_le; omega
   have hp_lt1 : gm₁ 0 < maxFullSlabs n_max :=
     nslabs_lt_maxFullSlabs_of_mul_le hb_pos (by omega)
-  obtain ⟨hf_push, hout_push, hq_push, hv_push, hl_push, hgm_push⟩ :=
-    gmPushSlabProg_effect (U := U) (V := V) (h_space := h_space)
+  obtain ⟨hfr_push, hgm_push⟩ :=
+    gmPushSlabProg_effect (off := offGM U V w n_max h_space)
       hw hb_pos hloopK.b_lt s₁ hloopK.slab_bij hp_lt1
+  obtain ⟨hf_push, hout_push, hq_push, hv_push, hl_push, hgm_push⟩ :=
+    hfr_push.toGmFrame.effect hw hgm_push
   have hst : s' =
-      (Memory.spec 0).clientState s₁ (gmPushSlabProg U V w n_max h_space (base, b)) := by
-    simp only [s', promoteSlabProg, promoteSlabGenProg, p_slabSize_mk, promoteLoopGenProg_mk,
-      promoteLoopProg, gmPushSlabGenProg_mk]
+      (Memory.spec 0).clientState s₁
+        (gmPushSlabProg ((mkGmParams w n_max (offGM U V w n_max h_space), base), b)) := by
+    simp only [s', promoteSlabProg, promoteSlabGenProg, succinct_param_simps, promoteLoopGenProg_mk,
+      promoteLoopProg]
     rw [StateTransitionSpec.clientState_bind]
-  have hgm'_eq : gm' = gmPushSlab n_max gm₁ b := by dsimp only [gm']; rw [hst, hgm_push]
+  have hgm'_eq : gm' = gmPushSlab n_max gm₁ b := by
+    dsimp only [gm']
+    rw [hst, hgm_push]
+    rfl
   have hf_fields := gmPushSlab_fields gm₁ hloopK.b_lt
   have ⟨_, hslab2⟩ := slabBijection_gmPushSlab hloopK.b_lt hp_lt1 hloopK.slab_bij
   have htail2 := tailBijection_gmPushSlab hloopK.b_lt hloopK.tail_bij
@@ -975,9 +980,10 @@ theorem promoteSlabProg_effect {U V w n_max h_space base b : ℕ}
     fun b' hb' j hj => by
       rw [hst, hq_push, hv_push]
       exact ⟨hpres_arr hloopK.quot_inv b' hb' j hj, hpres_arr hloopK.val_inv b' hb' j hj⟩, ?_⟩
-  have hpush_cost := memoryCost_gmPushSlabProg_le U V w n_max h_space (base, b) s₁
-  simp only [s₁, promoteSlabProg, promoteSlabGenProg, p_slabSize_mk, promoteLoopGenProg_mk,
-    gmPushSlabGenProg_mk, promoteLoopProg, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
+  have hpush_cost :=
+    memoryCost_gmPushSlabProg_le ((mkGmParams w n_max (offGM U V w n_max h_space), base), b) s₁
+  simp only [s₁, promoteSlabProg, promoteSlabGenProg, succinct_param_simps, promoteLoopGenProg_mk,
+    promoteLoopProg, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
     hcost_loop] at hpush_cost ⊢
   omega
 
@@ -987,8 +993,8 @@ theorem realizes_promoteSlabGen :
       PromoteSlabGenPre
       (fun _ _ => 0) := by
   realizeDictWith [promoteSlabGenPre_mk, iterationSafe_promoteStepGenProg_mk,
-    promoteLoopGenProg_mk, gmPushSlabGenPre_mk, gmPushSlabGenProg_mk]
-    using [realizes_promoteLoopGen, realizes_gmPushSlabGen]
+    promoteLoopGenProg_mk]
+    using [realizes_promoteLoopGen, realizesBounded_gmPushSlab.toRealizes]
   · exact (iterate_promoteStepProg_spec hw h.2.2 (slabSize n_max) 0 s
       (by omega) (promoteLoopInv_zero h.2.1)).2.2 h.1
   · rcases d with ⟨base, b⟩
@@ -997,7 +1003,8 @@ theorem realizes_promoteSlabGen :
     dsimp only [GmPushSlabPre, promoteLoopProg] at *
     rw [Nat.zero_add] at hloopK
     have htot := hloopK.tot_le
-    refine ⟨h.1, hloopK.slab_bij, h.2.1.1, nslabs_lt_maxFullSlabs_of_mul_le h.2.2 ?_, h.2.2⟩
+    refine ⟨h.1.toGmEnv, hloopK.slab_bij, h.2.1.1, nslabs_lt_maxFullSlabs_of_mul_le h.2.2 ?_, h.2.2⟩
+    simp only [succinct_param_simps, gmSliceAt_dict_eq] at htot ⊢
     rw [Nat.add_one_mul]
     omega
 

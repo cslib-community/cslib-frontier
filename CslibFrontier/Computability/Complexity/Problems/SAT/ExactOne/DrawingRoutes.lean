@@ -66,7 +66,7 @@ theorem clauseGeometry_incidence_points_bounds {φ : CNF ℕ} {d : Graph.Orthogo
     ∀ q ∈ e.route, 0 ≤ q.1 ∧ q.1 ≤ 540000 ∧ 0 ≤ q.2 ∧ q.2 ≤ 540000 := by
   have hs := (clausePorts_spec hd hi).1
   obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
-  dsimp only [LocalIncidence.route]
+  dsimp only
   split_ifs with ht
   · exact collarPrefixRoute_points_bounds hs _
       (profile_prefix_incidence_points_bounds (clauseProfile c) f hf)
@@ -165,10 +165,10 @@ theorem collaredProfile_incidence_endpoints (p : ClauseProfile)
         some (collarPoint (collarReflected s)
           ((profilePrefixGeometry p).clausePosition f.clauseIndex)) := by
       rw [collarRoute_eq_map, List.head?_map, hfend.2.2.1, Option.map_some]
-    dsimp only [LocalIncidence.route]
+    dsimp only
     split_ifs <;> first | exact head_join_of_some hhead | exact hhead
   · rw [collared_variablePoint _ _ hfend.2.1]
-    dsimp only [LocalIncidence.route]
+    dsimp only
     split_ifs with ht
     · have hleft : (collarRoute (collarReflected s) f.route).getLast? =
           some (collarInnerPort (collarReflected s)
@@ -291,7 +291,8 @@ theorem collaredProfile_routes_contact (p : ClauseProfile)
   rcases List.mem_append.mp hq with hq | hq
   · split_ifs at hq with hc
     · obtain rfl := List.mem_singleton.mp hq
-      exact ⟨collarPoint (collarReflected s) ((profilePrefixGeometry p).clausePosition a.1),
+      exact ⟨collarPoint (collarReflected s)
+          ((profilePrefixGeometry p).clausePosition a.clauseIndex),
         List.mem_append_left _ (by
           simp [hc, collared_clausePoint _ _ (LocalGeometry.prefix_incidence_endpoints h hb).1]),
         hzq.trans (realPoint_collarPoint _ _).symm⟩
@@ -299,7 +300,8 @@ theorem collaredProfile_routes_contact (p : ClauseProfile)
   · split_ifs at hq with hv
     · obtain rfl := List.mem_singleton.mp hq
       have ht := profile_prefix_shared_variable_not_terminal p ha hb hab hv
-      refine ⟨collarPoint (collarReflected s) ((profilePrefixGeometry p).variablePosition a.2.1),
+      refine ⟨collarPoint (collarReflected s)
+          ((profilePrefixGeometry p).variablePosition a.variableIndex),
         List.mem_append_right _ ?_, hzq.trans (realPoint_collarPoint _ _).symm⟩
       simp only [hv, ↓reduceIte, List.mem_singleton]
       rw [collared_variablePoint _ _ (LocalGeometry.prefix_incidence_endpoints h hb).2.1,
@@ -364,10 +366,10 @@ theorem collaredProfile_other_terminal_not_mem_support (p : ClauseProfile)
       f.variableIndex) ∉ support e.route := by
   obtain ⟨a, ha, rfl⟩ := List.mem_map.mp he
   obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hf
-  have hv : b.2.1 ≠ a.2.1 := fun hv =>
+  have hv : b.variableIndex ≠ a.variableIndex := fun hv =>
     hne (profile_prefix_terminal_unique p b hb ht a ha hv ▸ rfl)
   exact collaredProfile_variable_not_mem_support p h hs (List.mem_map_of_mem ha)
-    ⟨b.2.1, profile_prefix_terminal_lt p _ ht⟩ hv
+    ⟨b.variableIndex, profile_prefix_terminal_lt p _ ht⟩ hv
 
 /-- A translated local incidence avoids the exposed endpoint of every other incidence. -/
 theorem positiveStem_other_terminal_not_mem_support {φ : CNF ℕ}

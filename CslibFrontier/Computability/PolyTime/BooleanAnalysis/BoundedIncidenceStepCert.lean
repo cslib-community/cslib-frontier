@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceSemantics
+public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceSemantics.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparsePolyCounter.Branching
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialQueries
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
@@ -67,7 +68,7 @@ globally polynomial workspace.
   §§5.3–5.4 (Proposition 5.3, pp. 37–38), and Appendix B.2–B.3 (pp. 48–50).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.SubexponentialSAT.SparsePolyCounter
 
@@ -376,15 +377,16 @@ open ComputableInPolyTime
 
 /-- Maximum unary-clamped variable-group dimension `min (2 * n') |V_{t,g}|` across `g < r_u` at a
 fixed interpolation node `t`. -/
-def maxGroupDim (n' r_u : ℕ) (vGroups_t : List (List ℕ)) : ℕ :=
+@[expose] def maxGroupDim (n' r_u : ℕ) (vGroups_t : List (List ℕ)) : ℕ :=
   ((List.range r_u).map fun g => min (2 * n') (vGroups_t.getD g []).length).foldl max 0
 
 /-- Maximum unary-clamped variable-group dimension across all nodes `t < Q_u` and groups
 `g < r_u`. -/
-def maxAllGroupDim (n' Q_u r_u : ℕ) (varGroups : List (List (List ℕ))) : ℕ :=
+@[expose] def maxAllGroupDim (n' Q_u r_u : ℕ) (varGroups : List (List (List ℕ))) : ℕ :=
   ((List.range Q_u).map fun t => maxGroupDim n' r_u (varGroups.getD t [])).foldl max 0
 
-private theorem min_length_le_maxGroupDim {n' r_u g : ℕ} {vGroups_t : List (List ℕ)}
+/-- The clamped dimension of any group `g < r_u` at a fixed node is bounded by `maxGroupDim`. -/
+theorem min_length_le_maxGroupDim {n' r_u g : ℕ} {vGroups_t : List (List ℕ)}
     (hg : g < r_u) :
     min (2 * n') (vGroups_t.getD g []).length ≤ maxGroupDim n' r_u vGroups_t :=
   List.le_max_of_mem
@@ -448,7 +450,7 @@ private theorem exists_factorTimePolySpace_groupMap {ι δ : Type} {encIn : ι �
 groups, searches each unrestricted group fiber via `BooleanMeasurements.search` (Pass 1), and when
 every fiber is nonempty streams restricted local-cube factor-jet sums via
 `CommonCountingAccum.streamGroupJetSum` and returns `some (prodJet J ℓ groupJets)` (Pass 2). -/
-def evalMeasPayload (wc : List ℤ × MeasStepCtx) : Option JetRows :=
+@[expose] def evalMeasPayload (wc : List ℤ × MeasStepCtx) : Option JetRows :=
   let (word, ctx) := wc
   let repOpts := (List.range ctx.numGroups).map fun g =>
     BooleanMeasurements.search Prod.fst Prod.snd
@@ -471,10 +473,10 @@ def evalMeasPayload (wc : List ℤ × MeasStepCtx) : Option JetRows :=
 
 /-- `measurementStepBody` factors into `evalMeasPayload` followed by optional `addJet`
 accumulation. -/
-theorem measurementStepBody_eq (inp : ((ℕ × ℕ) × List ℤ) × (MeasStepCtx × JetRows)) :
+theorem measurementStepBody_eq (inp : MeasurementFold.CallbackInput (MeasStepCtx × JetRows)) :
     measurementStepBody inp =
-      let ((_, word), (ctx, acc)) := inp
-      (evalMeasPayload (word, ctx)).elim (ctx, acc)
+      let (ctx, acc) := inp.acc
+      (evalMeasPayload (inp.values, ctx)).elim (ctx, acc)
         (fun y => (ctx, addJet ctx.jetOrder ctx.precision acc y)) := by
   unfold measurementStepBody evalMeasPayload; dsimp only; split_ifs <;> rfl
 

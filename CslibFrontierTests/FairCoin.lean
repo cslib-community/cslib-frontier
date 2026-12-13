@@ -178,7 +178,7 @@ private def symbolProgram : CounterProgram where
 
 -- The first original true bit is read from its data cell, not from a frame marker.
 example : symbolProgram.ReachesOut (delimit [true, false]) (symbolProgram.Active 2)
-    (0, [2, 0, 0]) (5, [2, 0, 2]) [] := by
+    ⟨0, [2, 0, 0]⟩ ⟨5, [2, 0, 2]⟩ [] := by
   have hcode : symbolProgram.CodeAt 0 (readSymbolCode 0 2 5 (reg 0) (reg 1)) :=
     codeAt_of_code_eq (pre := []) (post := [halt []]) rfl
   simpa [symbolCode] using reachesOut_readSymbolCode (w := [true, false])
@@ -186,7 +186,7 @@ example : symbolProgram.ReachesOut (delimit [true, false]) (symbolProgram.Active
 
 -- The second data cell is false, whose ternary code is one.
 example : symbolProgram.ReachesOut (delimit [true, false]) (symbolProgram.Active 2)
-    (0, [2, 1, 0]) (5, [2, 1, 1]) [] := by
+    ⟨0, [2, 1, 0]⟩ ⟨5, [2, 1, 1]⟩ [] := by
   have hcode : symbolProgram.CodeAt 0 (readSymbolCode 0 2 5 (reg 0) (reg 1)) :=
     codeAt_of_code_eq (pre := []) (post := [halt []]) rfl
   simpa [symbolCode] using reachesOut_readSymbolCode (w := [true, false])
@@ -194,7 +194,7 @@ example : symbolProgram.ReachesOut (delimit [true, false]) (symbolProgram.Active
 
 -- An index at the original length returns no symbol, despite the trailing frame marker.
 example : symbolProgram.ReachesOut (delimit [true, false]) (symbolProgram.Active 2)
-    (0, [2, 2, 1]) (5, [2, 2, 0]) [] := by
+    ⟨0, [2, 2, 1]⟩ ⟨5, [2, 2, 0]⟩ [] := by
   have hcode : symbolProgram.CodeAt 0 (readSymbolCode 0 2 5 (reg 0) (reg 1)) :=
     codeAt_of_code_eq (pre := []) (post := [halt []]) rfl
   simpa [symbolCode] using reachesOut_readSymbolCode (w := [true, false])
@@ -202,7 +202,7 @@ example : symbolProgram.ReachesOut (delimit [true, false]) (symbolProgram.Active
 
 -- Empty original input also returns no symbol and overwrites stale scratch data.
 example : symbolProgram.ReachesOut (delimit []) (symbolProgram.Active 2)
-    (0, [0, 0, 2]) (5, [0, 0, 0]) [] := by
+    ⟨0, [0, 0, 2]⟩ ⟨5, [0, 0, 0]⟩ [] := by
   have hcode : symbolProgram.CodeAt 0 (readSymbolCode 0 2 5 (reg 0) (reg 1)) :=
     codeAt_of_code_eq (pre := []) (post := [halt []]) rfl
   simpa [symbolCode] using reachesOut_readSymbolCode (w := [])
@@ -291,8 +291,8 @@ example (input : Bool) : vertexID 3 (running input) = source ∧
 private theorem count_program (different input : Bool) :
     (coinCountProgram (machine different) 1).ReachesOut (delimit [input])
       ((coinCountProgram (machine different) 1).Active 27)
-      (0, [1, source, target, 0])
-      (6, [1, source, target, if input then (if different then 1 else 2) else 0]) [] := by
+      ⟨0, [1, source, target, 0]⟩
+      ⟨6, [1, source, target, if input then (if different then 1 else 2) else 0]⟩ [] := by
   have hbox : vertexBound (k := 0) 3 = 27 := by decide
   have hu : source < 27 := by
     simpa only [source, hbox] using vertexID_lt (fits_three (running true) rfl)
@@ -312,17 +312,17 @@ private theorem count_program (different input : Bool) :
 -- One accepting coin on the true input: the actual framed input reaches a count of one.
 example : (coinCountProgram (machine true) 1).ReachesOut (delimit [true])
     ((coinCountProgram (machine true) 1).Active 27)
-    (0, [1, source, target, 0]) (6, [1, source, target, 1]) [] := count_program true true
+    ⟨0, [1, source, target, 0]⟩ ⟨6, [1, source, target, 1]⟩ [] := count_program true true
 
 -- Changing only that input bit to false changes the count to zero.
 example : (coinCountProgram (machine true) 1).ReachesOut (delimit [false])
     ((coinCountProgram (machine true) 1).Active 27)
-    (0, [1, source, target, 0]) (6, [1, source, target, 0]) [] := count_program true false
+    ⟨0, [1, source, target, 0]⟩ ⟨6, [1, source, target, 0]⟩ [] := count_program true false
 
 -- Coincident accepting successors retain multiplicity two in the register result.
 example : (coinCountProgram (machine false) 1).ReachesOut (delimit [true])
     ((coinCountProgram (machine false) 1).Active 27)
-    (0, [1, source, target, 0]) (6, [1, source, target, 2]) [] := count_program false true
+    ⟨0, [1, source, target, 0]⟩ ⟨6, [1, source, target, 2]⟩ [] := count_program false true
 
 -- The returned label is an actual halt of the concrete program.
 example (different : Bool) : (coinCountProgram (machine different) 1).instr 6 = halt [] := rfl
@@ -434,7 +434,7 @@ private theorem table_bits (different input : Bool) :
 private theorem initialized_run (different input : Bool) :
     ∃ regs out, (coinTableProgram (machine different) 1).ReachesOut (delimit [input])
       ((coinTableProgram (machine different) 1).Active 27)
-      (0, [0, 0, 0, 0]) (22, regs) out ∧
+      ⟨0, [0, 0, 0, 0]⟩ ⟨22, regs⟩ out ∧
       out.length = 1458 ∧ out.getD address false = input ∧
       out.getD (address + 1) false = (input && !different) := by
   obtain ⟨regs, hr, _⟩ := reachesOut_coinTableProgram (machine different) 1 [input]
@@ -446,28 +446,28 @@ private theorem initialized_run (different input : Bool) :
 -- One accepting coin, with all parameters counted or enumerated from zero registers.
 example : ∃ regs out, (coinTableProgram (machine true) 1).ReachesOut (delimit [true])
     ((coinTableProgram (machine true) 1).Active 27)
-    (0, [0, 0, 0, 0]) (22, regs) out ∧
+    ⟨0, [0, 0, 0, 0]⟩ ⟨22, regs⟩ out ∧
     out.length = 1458 ∧ out.getD address false = true ∧
     out.getD (address + 1) false = false := initialized_run true true
 
 -- Changing just the original input bit changes the same table entry to count zero.
 example : ∃ regs out, (coinTableProgram (machine true) 1).ReachesOut (delimit [false])
     ((coinTableProgram (machine true) 1).Active 27)
-    (0, [0, 0, 0, 0]) (22, regs) out ∧
+    ⟨0, [0, 0, 0, 0]⟩ ⟨22, regs⟩ out ∧
     out.length = 1458 ∧ out.getD address false = false ∧
     out.getD (address + 1) false = false := initialized_run true false
 
 -- The same entry records two when the two coin successors coincide.
 example : ∃ regs out, (coinTableProgram (machine false) 1).ReachesOut (delimit [true])
     ((coinTableProgram (machine false) 1).Active 27)
-    (0, [0, 0, 0, 0]) (22, regs) out ∧
+    ⟨0, [0, 0, 0, 0]⟩ ⟨22, regs⟩ out ∧
     out.length = 1458 ∧ out.getD address false = true ∧
     out.getD (address + 1) false = true := initialized_run false true
 
 -- Empty original input still counts its marker correctly and emits all 8 × 8 entries.
 example : ∃ regs out, (coinTableProgram (machine true) 1).ReachesOut (delimit [])
     ((coinTableProgram (machine true) 1).Active 8)
-    (0, [0, 0, 0, 0]) (22, regs) out ∧ out.length = 128 := by
+    ⟨0, [0, 0, 0, 0]⟩ ⟨22, regs⟩ out ∧ out.length = 128 := by
   obtain ⟨regs, hr, _⟩ := reachesOut_coinTableProgram (machine true) 1 []
     (S := 8) (by decide) (by decide) (by decide)
   exact ⟨regs, _, hr, by rw [length_coinTable]; decide⟩
@@ -475,7 +475,7 @@ example : ∃ regs out, (coinTableProgram (machine true) 1).ReachesOut (delimit 
 -- Exponent zero produces a one-entry ambient box, with the count scratch still bounded by two.
 example : ∃ regs out, (coinTableProgram (machine true) 0).ReachesOut (delimit [])
     ((coinTableProgram (machine true) 0).Active 2)
-    (0, [0, 0, 0, 0]) (22, regs) out ∧ out.length = 2 := by
+    ⟨0, [0, 0, 0, 0]⟩ ⟨22, regs⟩ out ∧ out.length = 2 := by
   obtain ⟨regs, hr, _⟩ := reachesOut_coinTableProgram (machine true) 0 []
     (S := 2) (by decide) (by decide) (by decide)
   exact ⟨regs, _, hr, by rw [length_coinTable]; decide⟩

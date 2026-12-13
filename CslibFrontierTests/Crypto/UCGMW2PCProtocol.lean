@@ -7,7 +7,7 @@ Authors: Karn Seth, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.ActiveSeparation
+import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
 import Mathlib.Data.ZMod.Basic
@@ -249,7 +249,94 @@ example (κ : ℕ) (m₀ m₁ : BitString 1) (r sc : Bool) :
   erw [liftMultiParty_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
   rfl
 
+section ConcreteGMW2PC
+
+open Cslib.Crypto
+open scoped NNReal
+
+private def nandCircuit : Circuit Boolean.signature (2 * 1) (2 * 1) where
+  size := 2
+  program :=
+    ((Program.empty : Program Boolean.signature (2 * 1) 0).gate
+      ⟨.and, fun j => if j = 0 then .input (finProdFinEquiv ((0 : Fin 2), (0 : Fin 1)))
+        else .input (finProdFinEquiv ((1 : Fin 2), (0 : Fin 1)))⟩).gate
+      ⟨.not, fun _ => .gate ⟨0, Nat.zero_lt_one⟩⟩
+  outputs := fun _ => .gate ⟨1, by decide⟩
+
+private theorem sharedInputState_wireInv {n k : ℕ}
+    (C_circ : Circuit Boolean.signature (2 * n) (2 * k))
+    (x : Fin 2 → BitString n) (m₀ m₁ : BitString n) (r sc : Bool) :
+    GMWState.WireInv C_circ x
+      { ctrl := { inMask := fun i => if i = 0 then some m₀ else some m₁ }
+        inputs := fun i => some (x i)
+        gateMasks := fun _ => some ⟨r, sc⟩ } where
+  input0 := rfl
+  input1 := rfl
+  mask0 := rfl
+  mask1 := rfl
+  gateDone_le := Nat.zero_le _
+  gate_xor_eq := fun _ hlt => nomatch hlt
+
+example (x : Fin 2 → BitString 1) (m₀ m₁ : BitString 1) (r sc : Bool) (i : Fin 2) :
+    let s0N : GMWState 1 nandCircuit.size :=
+      { ctrl := { inMask := fun j => if j = 0 then some m₀ else some m₁ }
+        inputs := fun j => some (x j)
+        gateMasks := fun _ => some ⟨r, sc⟩ }
+    let w₀N : Wire 2 nandCircuit.size := .input (finProdFinEquiv ((0 : Fin 2), (0 : Fin 1)))
+    let w₁N : Wire 2 nandCircuit.size := .input (finProdFinEquiv ((1 : Fin 2), (0 : Fin 1)))
+    let t₀N := xor r (s0N.wireShare0 w₀N && s0N.wireShare1 w₁N)
+    let t₁N := xor sc (s0N.wireShare1 w₀N && s0N.wireShare0 w₁N)
+    let s1N := stepFinishMulGate s0N ⟨0, Nat.zero_lt_two⟩ .and w₀N w₁N
+      (some (.delivered t₀N)) (some (.delivered t₁N))
+    let s2N := stepLocalGate nandCircuit s1N (by exact Nat.one_lt_two)
+    s2N.reconstructOutput nandCircuit i 0 = !(x 0 0 && x 1 0) := by
+  intro s0N w₀N w₁N t₀N t₁N s1N s2N
+  have h0 : s0N.WireInv nandCircuit x := sharedInputState_wireInv nandCircuit x m₀ m₁ r sc
+  have h1 : s1N.WireInv nandCircuit x :=
+    wireInv_stepFinishMulGate nandCircuit h0 Nat.zero_lt_two
+      (op := .and) (w₀ := w₀N) (w₁ := w₁N) rfl
+  have h2 : s2N.WireInv nandCircuit x :=
+    wireInv_stepLocalGate nandCircuit h1 (by exact Nat.one_lt_two)
+  rw [gmwState_reconstructOutput_eq h2 (by dsimp only [s2N, nandCircuit]; rfl) i]
+  fin_cases i <;> rfl
+
+example (x : Fin 2 → BitString 1) (m₀ m₁ : BitString 1) (r sc : Bool) (i : Fin 2) :
+    let s0A : GMWState 1 andCircuit.size :=
+      { ctrl := { inMask := fun j => if j = 0 then some m₀ else some m₁ }
+        inputs := fun j => some (x j)
+        gateMasks := fun _ => some ⟨r, sc⟩ }
+    let w₀A : Wire 2 andCircuit.size := .input (finProdFinEquiv ((0 : Fin 2), (0 : Fin 1)))
+    let w₁A : Wire 2 andCircuit.size := .input (finProdFinEquiv ((1 : Fin 2), (0 : Fin 1)))
+    let t₀A := xor r (s0A.wireShare0 w₀A && s0A.wireShare1 w₁A)
+    let t₁A := xor sc (s0A.wireShare1 w₀A && s0A.wireShare0 w₁A)
+    let s1A := stepFinishMulGate s0A andGate0 .and w₀A w₁A
+      (some (.delivered t₀A)) (some (.delivered t₁A))
+    s1A.reconstructOutput andCircuit i 0 = (x 0 0 && x 1 0) := by
+  intro s0A w₀A w₁A t₀A t₁A s1A
+  have h0 : s0A.WireInv andCircuit x := sharedInputState_wireInv andCircuit x m₀ m₁ r sc
+  have h1 : s1A.WireInv andCircuit x :=
+    wireInv_stepFinishMulGate andCircuit h0 Nat.zero_lt_one
+      (op := .and) (w₀ := w₀A) (w₁ := w₁A) rfl
+  rw [gmwState_reconstructOutput_eq h1 rfl i]
+  fin_cases i <;> rfl
+
+example (S : ExecAdversary 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
+      (SFEBackdoor 2) (SFEBackdoorReply 2) ActiveNetQ ActiveNetR)
+    (pD : Polynomial ℕ) :
+    ¬ Game.IndistinguishableWithin (ucDummyGame (gmwFotProtocol andCircuit))
+        (ucGame (fsfe (circuitFunctionality 2 1 1 andCircuit)).toProtocol S)
+        ucWithinCalls (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ EmulatesDummyWithin (gmwFotProtocol andCircuit)
+          (fsfe (circuitFunctionality 2 1 1 andCircuit)).toProtocol pD
+          (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  ⟨not_indistinguishableWithin_gmwFot_andCircuit S ⟨0, 13, le_rfl, by norm_num⟩,
+    not_emulatesDummyWithin_gmwFot_andCircuit
+      (ε := fun _ _ => (1 / 2 : ℝ≥0)) ⟨0, by norm_num⟩⟩
+
+end ConcreteGMW2PC
+
 end CslibFrontierTests.Crypto.UCGMW2PCProtocol
+
 
 /-! ## Receiver-output AND execution witnesses -/
 

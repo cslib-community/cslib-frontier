@@ -34,7 +34,7 @@ theorem length_previous_label_le (limit counter stride b : ℕ) :
     ((Assignments.labels k ⟨limit, counter, stride, Encoding.width k s b⟩).previous).length ≤
       Encoding.width k s b := by
   change (Cslib.TreeEval.Ary.Packed.AssignmentLabels.label
-    (limit, counter, stride, Encoding.width k s b, 0)).length ≤ _
+    ⟨limit, counter, stride, Encoding.width k s b, 0⟩).length ≤ _
   simp only [Cslib.TreeEval.Ary.Packed.AssignmentLabels.label, List.length_take]
   exact Nat.min_le_left _ _
 

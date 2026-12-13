@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.AffineProximityCheck
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
-public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
+import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 
 /-!
 # Word requests for the affine proximity verifier
@@ -87,7 +87,7 @@ variable (B : Basis (Fin n) (ZMod 2) F)
 /-- Run the shared-tape verifier on word channels. For a field reply, consume at most `n`
 bits and interpret missing coordinates as zero. Each proof reply is truncated to its
 supplied cap before decoding. -/
-noncomputable def affineProximityWordCheck : WordOracleComp
+noncomputable def affineProximityWordCheck : FunctionOracleComp
     (AffineProximityWordOp OpLabel OpQuotient) Bool :=
   (affineProximityOracleCodec B labelCodec quotientCodec).toWord
     (replyCap n labelCap quotientCap) (decodeReply B decodeLabel decodeQuotient)
@@ -97,8 +97,8 @@ noncomputable def affineProximityWordCheck : WordOracleComp
 /-- Replacing typed calls with word requests preserves the fair-bit and external-query
 budget of the shared-tape program on every reply path. -/
 theorem isCostBounded_affineProximityWordCheck {qLabel qQuotient : ℕ}
-    (hlabel : ∀ seed, (checkLabeling seed).IsQueryBounded qLabel)
-    (hquotient : ∀ seed, (checkQuotient seed).IsQueryBounded qQuotient)
+    (hlabel : ∀ seed, seed.length = rLabel → (checkLabeling seed).IsQueryBounded qLabel)
+    (hquotient : ∀ seed, seed.length = rQuotient → (checkQuotient seed).IsQueryBounded qQuotient)
     (coinPrice : ℕ → ℕ) (queryPrice : ℕ) :
     IsCostBounded (Sum.elim coinPrice (fun _ => queryPrice))
       (affineProximityWordCheck B labelCodec quotientCodec labelCap quotientCap
@@ -122,11 +122,11 @@ theorem eval_run_affineProximityWordCheck
     ProbComp.eval ((affineProximityWordCheck B labelCodec quotientCodec labelCap quotientCap
         decodeLabel decodeQuotient constraint scale offset H rLabel rQuotient l point
         checkLabeling checkQuotient).run
-      ((affineProximityOracleCodec B labelCodec quotientCodec).wordOracle oracle)) =
+      ((affineProximityOracleCodec B labelCodec quotientCodec).functionOracle oracle)) =
     ProbComp.eval ((affineProximityRandomCheck constraint scale offset H rLabel rQuotient l point
       checkLabeling checkQuotient).run oracle) := by
   unfold affineProximityWordCheck
-  apply OracleCodec.run_wordOracle_toWord
+  apply OracleCodec.run_functionOracle_toWord
   · rintro ((x | q) | (x | (x | q))) r _
     · exact (BinaryField.length_fieldBits B r).le
     · exact hlabelCap q r

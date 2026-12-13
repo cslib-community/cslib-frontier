@@ -979,7 +979,7 @@ public theorem closeTo_lyubashevskySignAttempts_simulate_one
     cont hcont
 
 /-- Visible signing simulation for `K ≤ 1` under an `R`-query continuation, reducing `K = 0` and
-`K = 1` to the single-attempt bridge; the `K ≥ 2` induction remains open. -/
+`K = 1` to the single-attempt bridge; the `K ≥ 2` induction remains open (#2798). -/
 public theorem closeTo_lyubashevskySignAttempts_simulate_le_one {Ω M α : Type} [DecidableEq M]
     (n m k q η γ β K R : ℕ) [Fact q.Prime] (hγ : 2 * γ < q) (hβ : β ≤ γ) (hη : k * η ≤ β)
     (hK : K ≤ 1)

@@ -26,17 +26,10 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCrossing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.Algebra.CharP.Frobenius
-import Mathlib.Algebra.CharP.Two
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Complex.LogBounds
-import Mathlib.Analysis.SpecialFunctions.Exp
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Nat.Digits.Lemmas
 import Mathlib.Data.Sym.Card
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
-import Mathlib.LinearAlgebra.Matrix.Trace
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -201,7 +194,7 @@ theorem rank_hadamardPow_charP_le_prod_digits {K α β : Type*} [Field K] {p : �
           ext i j
           simp only [Af, Matrix.map_apply, Matrix.of_apply, frobenius_def, ← pow_mul, hkq, pow_add]
         rw [hhad]
-        exact (Matrix.rank_hadamard_le _ _).trans
+        exact (Cslib.ForMathlib.Matrix.rank_hadamard_le _ _).trans
           (Nat.mul_le_mul (rank_hadamardPow_le_choose A) hih)
   by_cases hk0 : k = 0
   · subst hk0
@@ -1311,7 +1304,7 @@ theorem exists_symplectic_identity_xor_zmodTwo_rank_le (d m : ℕ) (hd : 2 ≤ d
     have h21 : 2 - 1 = 1 := rfl
     simp only [Nat.add_sub_cancel, h21, Nat.choose_one_right] at hpow_rk
     have hle : Wmat.rank ^ m ≤ (2 * d) ^ m := Nat.pow_le_pow_left hWrank m
-    exact (Matrix.rank_add_le J _).trans (by omega)
+    exact (Cslib.ForMathlib.Matrix.rank_add_le J _).trans (by omega)
 
 end Matrix
 end

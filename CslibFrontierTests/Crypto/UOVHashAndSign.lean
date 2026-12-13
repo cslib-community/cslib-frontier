@@ -587,21 +587,21 @@ private instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 
 /-! ### 1. Exact finite-field matrix singularity and 256-retry bounds -/
 
-example : singularMatrixProb (ZMod 2) 1 = 1 / 2 := by
-  rw [singularMatrixProb_eq]
+example : PMF.singularMatrixProb (ZMod 2) 1 = 1 / 2 := by
+  rw [PMF.singularMatrixProb_eq]
   have hcard : Fintype.card (ZMod 2) = 2 := ZMod.card 2
   rw [hcard, Finset.prod_range_one]
   norm_num
 
-example : singularMatrixProb (ZMod 2) 2 = 5 / 8 := by
-  rw [singularMatrixProb_eq]
+example : PMF.singularMatrixProb (ZMod 2) 2 = 5 / 8 := by
+  rw [PMF.singularMatrixProb_eq]
   have hcard : Fintype.card (ZMod 2) = 2 := ZMod.card 2
   rw [hcard, Finset.prod_range_succ, Finset.prod_range_one]
   norm_num
 
 example :
-    singularMatrixProb F256 45 ^ 256 < ((2 : ℝ)⁻¹) ^ 2046 ∧
-      singularMatrixProb F16 45 ^ 256 < ((2 : ℝ)⁻¹) ^ 1000 :=
+    PMF.singularMatrixProb F256 45 ^ 256 < ((2 : ℝ)⁻¹) ^ 2046 ∧
+      PMF.singularMatrixProb F16 45 ^ 256 < ((2 : ℝ)⁻¹) ^ 1000 :=
   ⟨f256_singularMatrixProb_pow_256_lt 45, f16_singularMatrixProb_pow_256_lt 45⟩
 
 /-! ### 2. Generic `retrySome` regressions (including `fuel = 0` and always-failing) -/
