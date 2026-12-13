@@ -35,7 +35,7 @@ For the Kuhn triangulation of the hypergrid `∏ i, [0, N i]`, see
 `CslibFrontier/Foundations/Combinatorics/Sperner/Kuhn.lean`. Here `Simplex.KuhnSimplex d N` is
 defined as a dedicated wrapper rather than reusing `Cslib.Sperner.KuhnSimplex d` directly: it
 bundles the cumulative order-simplex invariants (`mono`, `lt_N`, `tie`) and the reversed (`k.rev`)
-vertex order so `cumVertex`, `cumToBary`, and `vertex` expose total `ℕ` barycentric coordinates
+vertex order so `cumVertex`, `cumToBary`, and `vertex` expose total `ℕ` barycentric
 coordinates summing to `N` without repeating side-condition hypotheses at every call site;
 `odd_card_isRainbow` identifies `allKuhnSimplices d N` bijectively with a subfamily of
 `kuhnSimplices d (fun _ => N)` via `Fin.revPerm`. Note also that `IsSpernerColoring` enforces the
