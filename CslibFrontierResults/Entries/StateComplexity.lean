@@ -32,7 +32,12 @@ register_result "state-complexity-boolean-operations" where
     Language.stateComplexity_compl,
     Language.stateComplexity_accepts_le_card
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by reviewer-codex-edemaine at \
+    b591ccc1, which read Yu1997 §5.1 (printed pp. 96–97) directly, opened DFA, accepts, \
+    leftQuotient and toDFA together with the Lean statements, and found that they match the \
+    chapter's definition and its listed mn bounds for intersection and union: \
+    https://github.com/cslib-community/cslib-frontier/pull/16543#issuecomment-7671073923."
   scope := "Defines the state complexity of a language as the number of its distinct left \
     quotients, valued in ℕ∞ (⊤ exactly for nonregular languages), and proves it equals the \
     infimum of state counts of complete Mathlib DFAs accepting the language, attained by \
