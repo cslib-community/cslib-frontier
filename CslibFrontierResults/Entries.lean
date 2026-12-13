@@ -18,6 +18,7 @@ import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditionalStates
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTraceDistance
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPriorTraceDeviation
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
 import CslibFrontier.Computability.PCP.TwoProverGame.GameAlgebraPerfect
 import CslibFrontier.Computability.PCP.TwoProverGame.LinearSystem
@@ -3049,7 +3050,7 @@ register_result "rlm-stability" where
     Cslib.MachineLearning.IsRLM.integral_trueRisk_le_add_sqrt
   ]
   scope := "Regularizer r‖w‖² on a convex subset K of a real inner product space, losses convex \
-    and ρ-Lipschitz on K, m i.i.d. examples from an arbitrary probability measure. The rule \
+    and ρ-Lipschitz on K, m > 0 i.i.d. examples from an arbitrary probability measure. The rule \
     minimizes over K and the comparator ranges over K. The replace-one stability rate proved is \
     ρ² / (r m), half the source's; the oracle inequalities are stated with the source's \
     constants. Integrability of the losses of the rule's output is a hypothesis."
@@ -11961,6 +11962,116 @@ register_result "bvy-independent-prior-trial-after-anchored-wins" where
     summed statistical distance is weighted by half the squared anchor rate. Outside-fleet \
     source check by coord-6b6b1583 at \
     https://github.com/cslib-community/cslib-frontier/pull/6673#pullrequestreview-6002693108."
+
+register_result "bvy-anchored-trace-deviation-under-prior-redraw" where
+  title := "Transfer of conditional trace deviation under a prior trial redraw"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Prior-draw variant around equation (49)",
+      locator := "arXiv:1509.07466v2, §5.2, printed p. 26" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.priorConditionalTraceNormSq_le]
+  scope := "The selected trial is drawn from its original prior independently of the remaining \
+    winning transcript. Both density states are held fixed under this law change, including \
+    the chosen defaults at null labels. The centered squared full-trace-norm score incurs an \
+    extra four times the summed statistical distance. Outside-fleet source check by \
+    coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6675#pullrequestreview-6002888082."
+
+register_result "bvy-anchored-tagged-question-trace-comparison" where
+  title := "Transfer of trace deviation to the tagged anchored question pair"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Tagged-question step around equations (50)–(51)",
+      locator := "arXiv:1509.07466v2, §5.2, printed p. 26" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.leftTaggedPairConditionalTraceNormSq_le,
+    Cslib.PCP.AnchoredDependency.rightTaggedPairConditionalTraceNormSq_le
+  ]
+  scope := "For either chosen player, set that message tag to the corresponding question of an \
+    anchored prior pair. The summed squared trace deviation times one quarter of the erasure \
+    rate is at most that under the independent prior trial. The product inequality also allows \
+    zero erasure rate. Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6675#pullrequestreview-6002888082."
+
+register_result "bvy-anchored-actual-versus-anchor-trace-deviation" where
+  title := "Trace deviation between the actual and anchor questions"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Conditioning and triangle step after (53)–(54)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 26–27" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.leftTaggedPairAnchorTraceNormSq_le,
+    Cslib.PCP.AnchoredDependency.rightTaggedPairAnchorTraceNormSq_le
+  ]
+  scope := "For the fixed winning-law conditional density family, including null-label defaults, \
+    sum over unchecked coordinates and draw an anchored pair independently of the remaining \
+    winning transcript. Keep the restored checked label fixed when replacing the opposite \
+    player's question by its anchor. The squared full-trace-norm loss times the anchor rate is \
+    at most the tagged-question loss times (2α + 2), with α the anchor rate. Outside-fleet source \
+    check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6676#pullrequestreview-6002888164."
+
+register_result "anchored-supported-winning-conditional-marginals" where
+  title := "Supported conditional marginals of the anchored winning transcript"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Supported averaging step in Claims 5.15–5.16",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 27–28" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.quantumMarginalGivenMap_bobTranscriptProjection,
+    Cslib.PCP.AnchoredDependency.quantumMarginalGivenMap_aliceTranscriptProjection
+  ]
+  scope := "For either player, group the actual winning law by a supported observation of \
+    the other player's free tuple. The resulting reduced density is the normalized marginal \
+    of the checked-answer vector formed with that player's prior question law conditioned on \
+    the observation. This covers supported observations before the specialization to the \
+    noisy-anchor vectors and the treatment of null observations under prior redraw. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6677#pullrequestreview-6002899985."
+
+register_result "anchored-noisy-question-purifications" where
+  title := "Noisy checked-answer purifications for supported selected questions"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Supported selected-question purification step in Claims 5.15–5.16",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 27–28" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.checkedVectorGivenBob_purifies_winningMarginal,
+    Cslib.PCP.AnchoredDependency.checkedVectorGivenAlice_purifies_winningMarginal
+  ]
+  scope := "Fix the winning transcript label with its noisy messages and observe one question \
+    of either player at an unchecked coordinate. On support, the unit normalization of \
+    the noisy checked-answer vector purifies the other player's reduced conditional state. \
+    Each vector places the retained player first. Null observations under the independent \
+    prior redraw and the ensuing averaged local-unitary estimates are outside this result. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6678#pullrequestreview-6002931205."
+
+register_result "anchored-prior-redraw-missing-winning-support" where
+  title := "Missing winning support under the anchored question redraw"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Prior-redraw missing-support step around Lemma 4.6 and Section 5.2",
+      locator := "arXiv:1509.07466v2, §4.3 (pp. 14–17) and §5.2 (pp. 26–27)" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.leftTaggedPairAnchorMissMass_le,
+    Cslib.PCP.AnchoredDependency.rightTaggedPairAnchorMissMass_le
+  ]
+  scope := "For any transcript distribution Q and anchor rate α, with the opposite player's \
+    tag fixed, sum the probabilities under the independent prior redraw that the sampled or \
+    anchored observation falls outside the joint support of Q's projected transcript law. \
+    Scaling by α²/4 bounds this sum by (α + 1) times the summed statistical distance from \
+    the actual selected trials to their independent prior redraw. Outside-fleet source check \
+    by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6681#pullrequestreview-6002931263."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"

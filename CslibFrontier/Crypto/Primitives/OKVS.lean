@@ -74,8 +74,10 @@ This module formalizes five layers of linear OKVS:
 * `Cslib.Crypto.OKVS.LinearOKVS`, `Cslib.Crypto.OKVS.LinearOKVS.decode`,
   `Cslib.Crypto.OKVS.LinearOKVS.rowMatrix`: linear OKVS, decoding, and key-list row matrices.
 * `Cslib.Crypto.OKVS.encodeDist`: the randomized affine-fiber encoder.
+* `Cslib.Crypto.OKVS.rightInvOrZero`: a fixed right inverse, for encoding at random keys.
 * `Cslib.Crypto.OKVS.vandermondeOKVS`: the polynomial OKVS.
 * `Cslib.Crypto.OKVS.LinearOKVS.RowOutsideSpan`: a key's row lies outside the encoded row space.
+* `Cslib.Crypto.OKVS.LinearOKVS.HasSlack`: `RowOutsideSpan` at every unencoded key, at a fixed load.
 * `Cslib.Crypto.OKVS.PeelingOrder`, `Cslib.Crypto.OKVS.PeelingOrder.coeff`,
   `Cslib.Crypto.OKVS.PeelingOrder.peelingEncode`: back-substitution solving orders and
   deterministic peeling encoding.
@@ -94,7 +96,8 @@ This module formalizes five layers of linear OKVS:
   `Cslib.Crypto.OKVS.encodeDist_decode_eq_uniform`, `Cslib.Crypto.OKVS.encodeDist_decode_eq_prob`:
   outside the encoded row space, decoding a random encoding is uniform.
 * `Cslib.Crypto.OKVS.vandermondeOKVS_exists_rightInv`,
-  `Cslib.Crypto.OKVS.vandermondeOKVS_rowOutsideSpan`: the polynomial OKVS with slack.
+  `Cslib.Crypto.OKVS.vandermondeOKVS_rowOutsideSpan`, `Cslib.Crypto.OKVS.vandermondeOKVS_hasSlack`:
+  the polynomial OKVS with slack.
 * `Cslib.Crypto.OKVS.PeelingOrder.mulVec_peelingEncode`,
   `Cslib.Crypto.OKVS.PeelingOrder.peelable_surjective`: back-substitution solves peelable systems.
 * `Cslib.Crypto.OKVS.sparseFailProb_le_of_hasLeftPerfectMatching`,
@@ -179,6 +182,19 @@ affine fiber `{P | M *ᵥ P = v}` and attains every point of it (`mem_support_en
 noncomputable def encodeDist [Fintype R] (M : Matrix (Fin n) (Fin m) R)
     (Rinv : Matrix (Fin m) (Fin n) R) (v : Fin n → R) : PMF (Fin m → R) :=
   (PMF.uniformOfFintype (Fin m → R)).map fun u => Rinv *ᵥ v + (u - Rinv *ᵥ (M *ᵥ u))
+
+/-- A fixed right inverse of `M` when one exists, and `0` otherwise. Protocols whose encoded keys
+are themselves random, so that no right inverse can be fixed in advance, encode with
+`encodeDist M (rightInvOrZero M)`. -/
+noncomputable def rightInvOrZero (M : Matrix (Fin n) (Fin m) R) : Matrix (Fin m) (Fin n) R :=
+  open Classical in
+  if h : ∃ Rinv : Matrix (Fin m) (Fin n) R, M * Rinv = 1 then h.choose else 0
+
+/-- `rightInvOrZero M` is a right inverse of `M` whenever `M` has one. -/
+theorem mul_rightInvOrZero {M : Matrix (Fin n) (Fin m) R}
+    (h : ∃ Rinv : Matrix (Fin m) (Fin n) R, M * Rinv = 1) : M * rightInvOrZero M = 1 := by
+  rw [rightInvOrZero, dite_eq_left_of_eq_true (eq_true h)]
+  exact h.choose_spec
 
 variable [Fintype R]
 
@@ -455,6 +471,11 @@ and it makes decoding a random encoding at `x` uniform (`encodeDist_decode_eq_un
 @[expose] def RowOutsideSpan (O : LinearOKVS K F m) (keys : Fin n → K) (x : K) : Prop :=
   O.row x ∉ Submodule.span F (Set.range (O.rowMatrix keys))
 
+/-- `O` has slack at load `n`: for every `n` encoded keys, every other key has its row outside
+their span (`vandermondeOKVS_hasSlack` with `m ≥ n + 1`). -/
+@[expose] def HasSlack (O : LinearOKVS K F m) (n : ℕ) : Prop :=
+  ∀ (keys : Fin n → K) (x : K), x ∉ Set.range keys → O.RowOutsideSpan keys x
+
 /-- A vector outside the row space of `M` pairs to `1` with some kernel vector of `M`. -/
 private theorem exists_ker_dotProduct_one {M : Matrix (Fin n) (Fin m) F} {r : Fin m → F}
     (hr : r ∉ Submodule.span F (Set.range M)) :
@@ -555,6 +576,11 @@ theorem vandermondeOKVS_rowOutsideSpan {keys : Fin n → F} (hm : n + 1 ≤ m) {
       exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp)
     rw [LinearOKVS.decode_smul, hdecode, h0, mul_zero]
   · rw [LinearOKVS.decode_smul, hdecode, inv_mul_cancel₀ hpx]
+
+omit [Fintype F] in
+/-- The polynomial OKVS with `m ≥ n + 1` slots has slack at load `n`. -/
+theorem vandermondeOKVS_hasSlack (hm : n + 1 ≤ m) : (vandermondeOKVS F m).HasSlack n :=
+  fun _ _ hx => vandermondeOKVS_rowOutsideSpan hm hx
 
 end Slack
 
