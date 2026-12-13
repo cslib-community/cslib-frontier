@@ -6135,6 +6135,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.AveragedPower
 public import CslibFrontier.Computability.Complexity.Classes.QMA.Counting
 public import CslibFrontier.Crypto.Primitives.IdealCipher.PGV64.Iterated
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cutting.ComputationPieces
+public import CslibFrontier.Computability.Automata.Weighted.OmegaContinuous
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.TaggedCompiler
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.WordRAM
 public import CslibFrontier.Foundations.BooleanAnalysis.DerandomizedBLR
