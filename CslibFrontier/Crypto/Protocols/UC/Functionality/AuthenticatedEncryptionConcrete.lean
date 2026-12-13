@@ -235,7 +235,7 @@ plaintext itself even when no party is corrupted. -/
 
 /-- Two-query environment against `faeLeakyChallenge`: sender `0` offers `(0^κ, 1^κ)`, then the
 backdoor query `readPendingSend` is compared with `0^κ`. -/
-def aeConfAttack :
+@[expose] def aeConfAttack :
     Environment 2 AEChallengeInput AEOutput (RoutedNetQ 2 AEChallengeInput AEBackQ)
       (RoutedNetR AEOutput AEBackR) :=
   fun κ _ => do
@@ -377,7 +377,7 @@ theorem succWithin_aeForgeGame {Resource : Type*} (validMsg : ℕ → List Bool 
 
 /-- Two-query environment against `faeForge validMsg true`: inject `deliverRecv [] (some [true])`
 on the backdoor and poll receiver `1`. -/
-def aeForgeAttack :
+@[expose] def aeForgeAttack :
     Environment 2 AEInput AEOutput (RoutedNetQ 2 AEInput AEBackQ) (RoutedNetR AEOutput AEBackR) :=
   fun _ _ => do
     let _ ← queryAdv (.inr (.deliverRecv [] (some [true])))

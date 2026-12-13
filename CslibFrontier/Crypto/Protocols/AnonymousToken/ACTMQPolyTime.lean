@@ -166,7 +166,7 @@ private def actNoteForgerHandlerWord (sigBound : ℕ → ℕ → ℕ) (S : WordS
     (n : ℕ) (keys : List Bool) (req : Unit × List Bool)
     (accepted : List (Conservation.Request (List Bool) (List Bool) (List Bool)
       (List Bool) (List Bool))) :
-    WordOracleComp Unit
+    FunctionOracleComp Unit
       (List Bool ×
         List (Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))) :=
   Conservation.noteForgerHandlerWordOf sigBound

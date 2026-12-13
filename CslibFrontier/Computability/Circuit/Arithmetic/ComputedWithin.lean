@@ -45,6 +45,8 @@ gates for each input, hence at most a factor five (`ComputedWithin.of_isAffinePr
 * `Cslib.Circuits.Circuit.polynomial_mapOp_ringHom`: mapping the constants of a circuit maps the
   coefficients of its polynomials.
 * `Cslib.Circuits.Arithmetic.ComputedWithin.add`, `Cslib.Circuits.Arithmetic.ComputedWithin.mul`,
+  `Cslib.Circuits.Arithmetic.ComputedWithin.sum_hetero`,
+  `Cslib.Circuits.Arithmetic.ComputedWithin.prod_hetero`,
   `Cslib.Circuits.Arithmetic.ComputedWithin.sum`, `Cslib.Circuits.Arithmetic.ComputedWithin.prod`,
   `Cslib.Circuits.Arithmetic.ComputedWithin.rename`, `Cslib.Circuits.Arithmetic.ComputedWithin.map`:
   closure properties.
@@ -270,31 +272,41 @@ theorem mul (hP : ComputedWithin P s) (hQ : ComputedWithin Q t) :
     ComputedWithin (P * Q) (s + t + 1) :=
   computedWithin_gate hP hQ .mul rfl
 
-/-- A sum of polynomials computed within `s` nodes each. -/
-theorem sum {ι : Type*} (A : Finset ι) {f : ι → MvPolynomial σ K}
-    (h : ∀ i ∈ A, ComputedWithin (f i) s) :
-    ComputedWithin (∑ i ∈ A, f i) (A.card * (s + 1) + 1) := by
+/-- A sum of polynomials with heterogeneous per-summand node bounds. -/
+theorem sum_hetero {ι : Type*} (A : Finset ι) {f : ι → MvPolynomial σ K} {cost : ι → ℕ}
+    (h : ∀ i ∈ A, ComputedWithin (f i) (cost i)) :
+    ComputedWithin (∑ i ∈ A, f i) ((∑ i ∈ A, (cost i + 1)) + 1) := by
   classical
   induction A using Finset.induction_on with
   | empty => simpa using computedWithin_C (σ := σ) (0 : K)
   | insert i A hi ih =>
-    rw [Finset.sum_insert hi, Finset.card_insert_of_notMem hi]
-    refine ((h i (Finset.mem_insert_self i A)).add
-      (ih fun j hj => h j (Finset.mem_insert_of_mem hj))).mono (le_of_eq ?_)
-    ring
+    rw [Finset.sum_insert hi, Finset.sum_insert hi]
+    exact ((h i (Finset.mem_insert_self i A)).add
+      (ih fun j hj => h j (Finset.mem_insert_of_mem hj))).mono (by omega)
+
+/-- A product of polynomials with heterogeneous per-factor node bounds. -/
+theorem prod_hetero {ι : Type*} (A : Finset ι) {f : ι → MvPolynomial σ K} {cost : ι → ℕ}
+    (h : ∀ i ∈ A, ComputedWithin (f i) (cost i)) :
+    ComputedWithin (∏ i ∈ A, f i) ((∑ i ∈ A, (cost i + 1)) + 1) := by
+  classical
+  induction A using Finset.induction_on with
+  | empty => simpa using computedWithin_C (σ := σ) (1 : K)
+  | insert i A hi ih =>
+    rw [Finset.prod_insert hi, Finset.sum_insert hi]
+    exact ((h i (Finset.mem_insert_self i A)).mul
+      (ih fun j hj => h j (Finset.mem_insert_of_mem hj))).mono (by omega)
+
+/-- A sum of polynomials computed within `s` nodes each. -/
+theorem sum {ι : Type*} (A : Finset ι) {f : ι → MvPolynomial σ K}
+    (h : ∀ i ∈ A, ComputedWithin (f i) s) :
+    ComputedWithin (∑ i ∈ A, f i) (A.card * (s + 1) + 1) := by
+  simpa only [Finset.sum_const, smul_eq_mul] using sum_hetero A h
 
 /-- A product of polynomials computed within `s` nodes each. -/
 theorem prod {ι : Type*} (A : Finset ι) {f : ι → MvPolynomial σ K}
     (h : ∀ i ∈ A, ComputedWithin (f i) s) :
     ComputedWithin (∏ i ∈ A, f i) (A.card * (s + 1) + 1) := by
-  classical
-  induction A using Finset.induction_on with
-  | empty => simpa using computedWithin_C (σ := σ) (1 : K)
-  | insert i A hi ih =>
-    rw [Finset.prod_insert hi, Finset.card_insert_of_notMem hi]
-    refine ((h i (Finset.mem_insert_self i A)).mul
-      (ih fun j hj => h j (Finset.mem_insert_of_mem hj))).mono (le_of_eq ?_)
-    ring
+  simpa only [Finset.sum_const, smul_eq_mul] using prod_hetero A h
 
 /-- A polynomial computed within `s` nodes is entry `k < s` of a list in which every entry below
 `s` is a variable, a constant, or the sum or product of two earlier entries. The list holds the

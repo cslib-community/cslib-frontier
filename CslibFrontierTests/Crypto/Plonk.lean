@@ -80,7 +80,7 @@ example :
     let wBadCopy : PlonkWitness (ZMod 13) 4 :=
       { a := ![3, 2, 0, 0], b := ![4, 5, 0, 0], c := ![7, 10, 0, 0] }
     let srs := KZGSRS.setup testPairing p13 12 (2 : ZMod 13)
-    let ch : PlonkChallenges (ZMod 13) := ⟨1, 3, 3, 6⟩
+    let ch : GrandProdChallenges (ZMod 13) := ⟨1, 3, 3, 6⟩
     IsPrimitiveRoot ω 4 ∧ Function.Injective (tag (n := 4) k ω) ∧ C.σ (2, 0) ≠ (2, 0) ∧
       PlonkSat C w ∧ PlonkGateSat C wBadCopy ∧ ¬ PlonkCopySat C wBadCopy ∧
       ((X ^ 4 - 1) ∣
@@ -118,9 +118,9 @@ example :
         evalA := 0, evalB := 0, evalC := 0, evalZ := 0, evalT := 0
         evalQL := 0, evalQR := 0, evalQM := 0, evalQO := 0, evalQC := 0
         evalSσ := fun _ => 0, evalZω := 0, πζ := 0, πZω := 0 }
-    (PMF.uniformOfFintype (PlonkChallenges (ZMod 37))).toOuterMeasure
+    (PMF.uniformOfFintype (GrandProdChallenges (ZMod 37))).toOuterMeasure
         {ch | plonkPIOPVerify C k ω 0 0 0 0 0 ch = true} < 1 ∧
-      (PMF.uniformOfFintype (PlonkChallenges (ZMod 37) × (Fin 13 → ZMod 37))).toOuterMeasure
+      (PMF.uniformOfFintype (GrandProdChallenges (ZMod 37) × (Fin 13 → ZMod 37))).toOuterMeasure
         {x | plonkKZGEscape (P := testPairing) (desc := p37) (tSrs := 12) (2 : ZMod 37) C k ω
           0 0 0 (fun _ _ => 0) (fun _ _ _ => 0) (fun _ => pf0) (fun _ _ => 0) x} < 1 := by
   intro ω k C srs pf0

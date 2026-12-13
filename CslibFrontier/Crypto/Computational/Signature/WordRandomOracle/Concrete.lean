@@ -77,7 +77,7 @@ theorem succWithin_wordEufCmaGame_of_wordSufCmaGame {Digest : ℕ → Type}
     {digestEncoding : (n : ℕ) → Digest n ↪ List Bool}
     {scheme : (n : ℕ) → Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) (Digest n)}
     {Within : ℕ → Resource →
-      (ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)) → Prop}
+      (ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)) → Prop}
     {ε : ℕ → Resource → ℝ≥0}
     (hsuf : Game.SuccWithin
       (fun forger n => wordSufCmaGame (digestEncoding n) (scheme n) (forger n)) Within ε) :
@@ -94,7 +94,7 @@ theorem succWithin_wordEufCmaGame_of_wordSufCmaGame {Digest : ℕ → Type}
 signing query and `0` hash queries. -/
 @[expose] def tweakForger (replyBound : ℕ → ℕ) (msg : ℕ → List Bool)
     (tweak : ℕ → List Bool → List Bool → List Bool) :
-    ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool) :=
+    ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool) :=
   fun n pk => do
     let sig ← List.take (replyBound n) <$> ProbOracleComp.query (false, msg n)
     return (msg n, tweak n pk sig)
@@ -202,7 +202,7 @@ theorem not_succWithin_wordSufCmaGame_of_malleable {Digest : ℕ → Type}
     {scheme : (n : ℕ) → Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) (Digest n)}
     {replyBound : ℕ → ℕ} {msg : ℕ → List Bool} {tweak : ℕ → List Bool → List Bool → List Bool}
     {Within : ℕ → Resource →
-      (ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool)) → Prop}
+      (ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)) → Prop}
     {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
     (hwithin : Within n r (tweakForger replyBound msg tweak))
     (htweak : ∀ keys ∈ (scheme n).keyGen.support,

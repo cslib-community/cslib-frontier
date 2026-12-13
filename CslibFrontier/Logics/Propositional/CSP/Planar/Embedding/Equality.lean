@@ -37,7 +37,7 @@ private theorem foldFirstTwo_kernel (n a : ℕ) (x y : Fin (n + 2) ⊕ Fin a) :
       Sum.map (Fin.cases (0 : Fin (n + 1)) id) id y ↔
     Function.update id (Sum.inl (1 : Fin (n + 2))) (Sum.inl (0 : Fin (n + 2))) x =
       Function.update id (Sum.inl (1 : Fin (n + 2))) (Sum.inl (0 : Fin (n + 2))) y := by
-  rw [Function.update_id_apply_eq_iff]
+  rw [Cslib.ForMathlib.Function.update_id_apply_eq_iff]
   rcases x with x | x <;> rcases y with y | y <;> simp only [Sum.map_inl, Sum.map_inr,
     Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq, id_eq, false_and, and_false, or_false, or_self]
   change _ ↔ x = y ∨ (x = 0 ∧ y = Fin.succ 0) ∨ (x = Fin.succ 0 ∧ y = 0)

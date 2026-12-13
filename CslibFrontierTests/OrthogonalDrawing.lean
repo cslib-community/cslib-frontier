@@ -7,6 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Encoding
 import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Polygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalPath
 import CslibFrontier.Computability.Geometry.Orthogonal.Subdivision
@@ -311,24 +312,32 @@ private def fourRayGraph : Graph :=
   ⟨[0, 1, 2, 3, 4], [(0, 1), (0, 2), (0, 3), (0, 4)]⟩
 
 private def fourRayDrawing : OrthogonalDrawing :=
-  ([(0, 0), (2, 0), (0, -2), (-2, 0), (0, 2)],
-    [[(0, 0), (2, 0)], [(0, -2), (0, 0)], [(-2, 0), (0, 0)], [(0, 0), (0, 2)]])
+  ⟨[(0, 0), (2, 0), (0, -2), (-2, 0), (0, 2)],
+    [[(0, 0), (2, 0)], [(0, -2), (0, 0)], [(-2, 0), (0, 0)], [(0, 0), (0, 2)]]⟩
 
 example :
     (OrthogonalDrawing.rotationCertificate fourRayGraph fourRayDrawing).successor =
       [2, 1, 4, 3, 6, 5, 0, 7] ∧
     RotationCertificate.verifyGenusZero fourRayGraph
       (OrthogonalDrawing.rotationCertificate fourRayGraph fourRayDrawing) = true ∧
-    (OrthogonalDrawing.rotationCertificate fourRayGraph ([], [])).successor =
+    (OrthogonalDrawing.rotationCertificate fourRayGraph ⟨[], []⟩).successor =
       [0, 1, 0, 3, 0, 5, 0, 7] ∧
     RotationCertificate.verifyRotation fourRayGraph
-      (OrthogonalDrawing.rotationCertificate fourRayGraph ([], [])) = false ∧
-    (OrthogonalDrawing.rotationCertificate (⟨[], []⟩ : Graph) ([], [])).successor = [] := by
+      (OrthogonalDrawing.rotationCertificate fourRayGraph ⟨[], []⟩) = false ∧
+    (OrthogonalDrawing.rotationCertificate (⟨[], []⟩ : Graph) ⟨[], []⟩).successor = [] := by
   decide
+
+/-- `encOrthogonalDrawing` preserves the exact encoded words of the former pair encoding
+`encProd encRoute (encList encRoute)`. -/
+example (d : OrthogonalDrawing) :
+    encOrthogonalDrawing d =
+      Cslib.Encoding.encProd encRoute (Turing.MultiTapeTM.encList encRoute)
+        (d.positions, d.routes) :=
+  rfl
 
 private def oneEdge : Graph := ⟨[7, 23], [(7, 23)]⟩
 private def oneEdgeIdx : Fin oneEdge.edges.length := ⟨0, by simp [oneEdge]⟩
-private def reversedDrawing : OrthogonalDrawing := ([(0, 0), (2, 0)], [[(2, 0), (0, 0)]])
+private def reversedDrawing : OrthogonalDrawing := ⟨[(0, 0), (2, 0)], [[(2, 0), (0, 0)]]⟩
 
 private theorem validDrawing : IsPlanarOrthogonalDrawing oneEdge reversedDrawing where
   vertexCount := rfl

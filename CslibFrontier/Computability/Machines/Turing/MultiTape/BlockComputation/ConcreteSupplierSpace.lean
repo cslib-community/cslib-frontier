@@ -38,7 +38,7 @@ open QueryReplay
 /-- Uniform replay allowance: origins are binary horizon counts and the head family is fixed. -/
 @[expose] noncomputable def replaySpace (k s : ℕ) (Q : Type)
     (N b q m r : ℕ) : ℕ :=
-  2 * (SupplierChunk.encContext (m, r)).length + 1 + (Encoding.width k s b + 1) +
+  2 * (SupplierChunk.encContext ⟨m, r⟩).length + 1 + (Encoding.width k s b + 1) +
     (2 * (4 * (encNat q).length +
       Fintype.card (Option (Fin k)) * (2 * Nat.card SignType + 1) + 2) + 2 +
       1024 * (k + 1) * (b + Nat.log2 N + Nat.card (Option Q) + Nat.card OutputSummary + 1))
@@ -66,8 +66,8 @@ theorem calleeSpace_le_replaySpace {k s : ℕ} {Q : Type}
     (N b σ q m r i : ℕ) (hi : i ≤ q) :
     Interpolation.calleeSpace k s Q ⟨N, b, σ, i, m, r, r * m⟩ ≤
       replaySpace k s Q N b q m r := by
-  have hp := length_encNat_mono ((ScheduleRead.iterate_snd_le k 0 2 σ i).trans hi)
-  have hn := length_encNat_mono ((ScheduleRead.iterate_snd_le k 0 0 σ i).trans hi)
+  have hp := length_encNat_mono ((ScheduleRead.iterate_count_le k 0 2 σ i).trans hi)
+  have hn := length_encNat_mono ((ScheduleRead.iterate_count_le k 0 0 σ i).trans hi)
   have hrow := length_encPi_le (encFinite SignType) (ScheduleRead.fullrow k (σ, i))
     (bound := Nat.card SignType) (fun _ => (length_encFinite_lt _).le)
   change (encNat (ScheduleRead.read k 0 2 (σ, i))).length ≤ (encNat q).length at hp

@@ -267,6 +267,7 @@ section GreedyColoring
 variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H]
 
 /-- The finite set of indices `j ≠ i` whose operator `Q j` fails to commute with `Q i`. -/
+@[expose]
 noncomputable def conflictNeighbors {m : ℕ} (Q : Fin m → (H →L[ℂ] H)) (i : Fin m) :
     Finset (Fin m) :=
   letI := Classical.decPred fun j : Fin m => j ≠ i ∧ Q i * Q j ≠ Q j * Q i
@@ -415,7 +416,8 @@ theorem energy_nonneg (L : LayeredProjectorHamiltonian H m g) (ψ : H) : 0 ≤ L
   exact Finset.sum_nonneg fun _ _ => sq_nonneg _
 
 /-- The canonical list of projector indices belonging to layer `r`. -/
-private def layerIndices (L : LayeredProjectorHamiltonian H m g) (r : Fin g) : List (Fin m) :=
+@[expose]
+def layerIndices (L : LayeredProjectorHamiltonian H m g) (r : Fin g) : List (Fin m) :=
   (List.finRange m).filter (fun i => decide (L.layer i = r))
 
 private theorem mem_layerIndices_iff (L : LayeredProjectorHamiltonian H m g) (r : Fin g)
@@ -428,8 +430,16 @@ private theorem nodup_layerIndices (L : LayeredProjectorHamiltonian H m g) (r : 
 
 /-- Orthogonal projection onto the simultaneous ground space of layer `r`:
 `Π_r = ∏_{i : layer i = r} (I - Q_i)`. -/
+@[expose]
 noncomputable def layerProj (L : LayeredProjectorHamiltonian H m g) (r : Fin g) : H →L[ℂ] H :=
   ((L.layerIndices r).map (fun i => (1 : H →L[ℂ] H) - L.Q i)).prod
+
+/-- Defining product expansion of the layer projection `Π_r = ∏_{i : layer i = r} (I - Q_i)`. -/
+theorem layerProj_eq_prod (L : LayeredProjectorHamiltonian H m g) (r : Fin g) :
+    L.layerProj r =
+      (((List.finRange m).filter (fun i => decide (L.layer i = r))).map
+        (fun i => (1 : H →L[ℂ] H) - L.Q i)).prod := by
+  rfl
 
 private theorem layerProj_list_isIdemp (L : LayeredProjectorHamiltonian H m g) (r : Fin g) :
     ∀ A ∈ (L.layerIndices r).map (fun i => (1 : H →L[ℂ] H) - L.Q i), A * A = A := by
@@ -506,12 +516,14 @@ theorem norm_sq_one_sub_layerProj_le (L : LayeredProjectorHamiltonian H m g) (r 
 
 /-- Prefix product of the first `k` layer projections: `dlPrefix 0 = 1` and
 `dlPrefix (k + 1) = Π_k * dlPrefix k`. -/
-private noncomputable def dlPrefix (L : LayeredProjectorHamiltonian H m g) :
+@[expose]
+noncomputable def dlPrefix (L : LayeredProjectorHamiltonian H m g) :
     (k : ℕ) → k ≤ g → (H →L[ℂ] H)
   | 0, _ => 1
   | k + 1, hk => L.layerProj ⟨k, hk⟩ * L.dlPrefix k (Nat.le_of_succ_le hk)
 
 /-- The detectability lemma operator `DL(H) = Π_{g-1} ⋯ Π_1 Π_0`. -/
+@[expose]
 noncomputable def dlOp (L : LayeredProjectorHamiltonian H m g) : H →L[ℂ] H :=
   L.dlPrefix g (le_refl g)
 
@@ -910,6 +922,7 @@ end AAV16
 section GroundSubspace
 
 /-- The frustration-free ground subspace `⋂_{i : Fin m} ker(Q_i)`. -/
+@[expose]
 def groundSubspace (L : LayeredProjectorHamiltonian H m g) : Submodule ℂ H :=
   ⨅ i : Fin m, LinearMap.ker (L.Q i).toLinearMap
 
@@ -932,6 +945,7 @@ instance instHasOrthogonalProjectionGroundSubspace (L : LayeredProjectorHamilton
   Submodule.HasOrthogonalProjection.ofCompleteSpace L.groundSubspace
 
 /-- Orthogonal projection `Π_GS` onto the frustration-free ground subspace. -/
+@[expose]
 noncomputable def gsProj (L : LayeredProjectorHamiltonian H m g) : H →L[ℂ] H :=
   L.groundSubspace.starProjection
 
@@ -1134,6 +1148,29 @@ private theorem dlPrefix_eq_listProd (L : LayeredProjectorHamiltonian H m g) :
   | k + 1, hk => by
     rw [dlPrefix, dlPrefixList, List.map_cons, List.prod_cons,
       L.dlPrefix_eq_listProd k (Nat.le_of_succ_le hk)]
+
+private theorem dlPrefixList_eq_reverse_finRange (L : LayeredProjectorHamiltonian H m g) :
+    L.dlPrefixList g (le_refl g) = (List.finRange g).reverse := by
+  have haux : ∀ (k : ℕ) (hk : k ≤ g),
+      L.dlPrefixList k hk = ((List.finRange k).map (Fin.castLE hk)).reverse := by
+    intro k hk
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      rw [dlPrefixList, List.finRange_succ_last, List.map_append, List.map_singleton,
+        List.reverse_append, List.reverse_singleton, List.singleton_append, List.map_map]
+      have hcomp : (Fin.castLE hk ∘ Fin.castSucc : Fin k → Fin g) =
+          Fin.castLE (Nat.le_of_succ_le hk) := funext fun _ => rfl
+      rw [hcomp, ← ih (Nat.le_of_succ_le hk)]
+      rfl
+  rw [haux g (le_refl g)]
+  have hid : (Fin.castLE (le_refl g) : Fin g → Fin g) = id := funext fun _ => rfl
+  rw [hid, List.map_id]
+
+/-- Defining product expansion of `DL(H) = Π_{g-1} ⋯ Π_1 Π_0`. -/
+theorem dlOp_eq_prod (L : LayeredProjectorHamiltonian H m g) :
+    L.dlOp = ((List.finRange g).reverse.map L.layerProj).prod := by
+  rw [dlOp, L.dlPrefix_eq_listProd g (le_refl g), L.dlPrefixList_eq_reverse_finRange]
 
 private theorem dlPrefixList_sum (L : LayeredProjectorHamiltonian H m g) (f : Fin g → ℝ) :
     ∀ (k : ℕ) (hk : k ≤ g),

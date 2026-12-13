@@ -100,8 +100,8 @@ omit [DecidableEq V] in
 /-- An arc of a log is older than the log, so its copy differs from every copy at the log's
 current time. -/
 private theorem copy_ne_of_mem_arcs {es : Log F} {a : Arc F} (ha : a ∈ es.arcs) {c : Copy F}
-    (hc : c.2 = es.length) : a.copy ≠ c := fun he =>
-  (es.mem_arcs ha).2.ne ((congrArg Prod.snd he).trans hc)
+    (hc : c.time = es.length) : a.copy ≠ c := fun he =>
+  (es.mem_arcs ha).2.ne ((congrArg Copy.time he).trans hc)
 
 namespace Partial
 
@@ -123,10 +123,10 @@ private theorem arc_cases (_h : Partial sem f rs es e) {a : Arc F}
 private theorem new_copy (h : Partial sem f rs es e) {a : Arc F}
     (ha : a = ⟨e.input, es.length, true⟩ ∨
       ∃ o ∈ e.outputs, a = ⟨o, es.length, false⟩) :
-    a.copy = (e.input.1, es.length) := by
+    a.copy = ⟨e.input.1, es.length⟩ := by
   rcases ha with rfl | ⟨o, ho, rfl⟩
   · rfl
-  · exact Prod.ext ((mem_partners sem f _ _).mp (h.feasible o ho)).1.symm rfl
+  · exact Copy.ext ((mem_partners sem f _ _).mp (h.feasible o ho)).1.symm rfl
 
 /-- Partial scans preserve uniqueness of used positional incidences. -/
 theorem used_nodup (h : Partial sem f rs es e) : (Log.used (e :: es)).Nodup := by
@@ -177,13 +177,13 @@ theorem isFDAG (h : Partial sem f rs es e) (hF : EdgeInstance F)
       (List.mem_filter.mpr ⟨List.mem_toFinset.mp ha, by simp [hai]⟩)
       (List.mem_filter.mpr ⟨List.mem_toFinset.mp hb, by simp [hbi]⟩) he
   ordered := by
-    refine ⟨fun c hc d hd ht => ?_, ⟨Sum.elim (Log.birth (e :: es)) (fun c => 2 * c.2 + 1), ?_⟩⟩
+    refine ⟨fun c hc d hd ht => ?_, ⟨Sum.elim (Log.birth (e :: es)) (fun c => 2 * c.time + 1), ?_⟩⟩
     · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hc)
       obtain ⟨b, hb, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hd)
       rcases h.arc_cases ha with ha | ha <;> rcases h.arc_cases hb with hb | hb
       · exact h.grown.copy_unique ha hb ht
-      · exact absurd (ht.trans (congrArg Prod.snd (h.new_copy hb))) (es.mem_arcs ha).2.ne
-      · exact absurd (ht.symm.trans (congrArg Prod.snd (h.new_copy ha))) (es.mem_arcs hb).2.ne
+      · exact absurd (ht.trans (congrArg Copy.time (h.new_copy hb))) (es.mem_arcs ha).2.ne
+      · exact absurd (ht.symm.trans (congrArg Copy.time (h.new_copy ha))) (es.mem_arcs hb).2.ne
       · exact (h.new_copy ha).trans (h.new_copy hb).symm
     · rintro x y (⟨a, ha, rfl, rfl⟩ | ⟨_, -, _, -, ht, rfl, rfl⟩)
       · have hr := h.rank_arc (List.mem_toFinset.mp ha)
@@ -329,7 +329,7 @@ theorem Trace.pruned_isFDAG (h : Trace sem f m) (hF : EdgeInstance F)
     fun a ha b hb hai hc => ?_, fun a ha b hb hai hc hlt => ?_⟩
   · rcases hcase ha with rfl | ha
     · exact ⟨Log.Visited.mem_vars (h.old_visited.imp_right (List.mem_append_right _)),
-        show (m.output.1, m.older.length) ∈ m.toDAG.copies from hp.1 ▸ (ht.supported _ hic).2⟩
+        show ⟨m.output.1, m.older.length⟩ ∈ m.toDAG.copies from hp.1 ▸ (ht.supported _ hic).2⟩
     · exact ht.supported a (hsub ha)
   · rcases hcase ha with rfl | ha <;> rcases hcase hb with rfl | hb
     exacts [rfl, absurd he.symm (ho hb), absurd he (ho ha), ht.unique a (hsub ha) b (hsub hb) he]
@@ -338,7 +338,7 @@ theorem Trace.pruned_isFDAG (h : Trace sem f m) (hF : EdgeInstance F)
     · rcases hcase hb with rfl | hb
       exacts [Bool.noConfusion hbi, ht.indegree a (hsub ha) b (hsub hb) hai hbi he]
   · refine ⟨ht.ordered.1, ⟨Sum.elim (Log.birth (m.current :: m.older))
-      (fun c => 2 * c.2 + 1), ?_⟩⟩
+      (fun c => 2 * c.time + 1), ?_⟩⟩
     rintro x y (⟨a, ha, rfl, rfl⟩ | ⟨_, -, _, -, hcd, rfl, rfl⟩)
     · rcases hcase ha with rfl | ha
       · have hn : m.output.var ∉ m.current.outputs.map Occurrence.var := fun hv =>

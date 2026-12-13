@@ -479,6 +479,7 @@ jobs:
       # commit, skipping modules that `.lake` already has (scripts/cache/README.md). Skip when an
       # exact PR-base or exact `main`-revision handoff already installed the newest `main` build.
       - name: Restore build outputs from the remote cache
+        id: remote-cache
         if: >-
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
           steps.pr-handoff.outputs.restored != 'true' &&
@@ -493,6 +494,22 @@ jobs:
           COMPLEXITYLIB_CACHE_BASE_FIRST: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
           COMPLEXITYLIB_CACHE_EXTRA_URLS: ${{ vars.BUMP_CACHE_BUCKET != '' && (github.ref == 'refs/heads/bump/next' || github.event_name == 'pull_request' && github.base_ref == 'bump/next') && format('https://storage.googleapis.com/{0}', vars.BUMP_CACHE_BUCKET) || '' }}
         run: scripts/cache/get-missing.sh
+      # Only a cold hosted PR whose ordinary mirrors all missed needs this last resort.
+      # Keep GH_TOKEN out of the network cache reader. A normal miss leaves the build unchanged.
+      - name: Recover a cold PR from the main publication
+        id: pr-publication
+        if: >-
+          github.event_name == 'pull_request' && github.base_ref == 'main' &&
+          runner.environment == 'github-hosted' && steps.remote-cache.outputs.miss == 'true' &&
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          vars.DISABLE_BUILD_HANDOFF != 'true' && vars.DISABLE_BUILD_HANDOFF != '1' &&
+          vars.DISABLE_PR_BUILD_HANDOFF != 'true' && vars.DISABLE_PR_BUILD_HANDOFF != '1'
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
+          DISABLE_PR_BUILD_HANDOFF: ${{ vars.DISABLE_PR_BUILD_HANDOFF }}
+        run: python3 -B scripts/cache_handoff.py restore --pr-publication
       # The first build of `main` on new pins has no snapshot, and the commit that landed the bump
       # is a new revision, so none of its ancestors has outputs on those pins anywhere. CI on
       # `bump/next` built nearly the same sources on the same pins and published them to the bump

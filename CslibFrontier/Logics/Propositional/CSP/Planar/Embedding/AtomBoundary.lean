@@ -55,16 +55,16 @@ private theorem numVars_finBoundary (r : Rel) (n : ℕ) : (finBoundary r n).numV
 
 private theorem occurrences_finBoundary (r : Rel) (n : ℕ) :
     (finBoundary r n).occurrences =
-      (List.finRange n).map (fun i => (0, i.val, i)) ++
-        (List.finRange n).map (fun i => (1, i.val, i.rev)) := by
-  have ha : (List.finRange n).zipIdx.map (fun x => (0, x.2, x.1)) =
-      (List.finRange n).map (fun i => (0, i.val, i)) := by
+      (List.finRange n).map (fun i => ⟨0, i.val, i⟩) ++
+        (List.finRange n).map (fun i => ⟨1, i.val, i.rev⟩) := by
+  have ha : (List.finRange n).zipIdx.map (fun x => CSP.OccurrenceRecord.mk 0 x.2 x.1) =
+      (List.finRange n).map (fun i => ⟨0, i.val, i⟩) := by
     apply List.ext_getElem
     · simp
     · intro i hi hj
       simp
-  have hb : (List.finRange n).reverse.zipIdx.map (fun x => (1, x.2, x.1)) =
-      (List.finRange n).map (fun i => (1, i.val, i.rev)) := by
+  have hb : (List.finRange n).reverse.zipIdx.map (fun x => CSP.OccurrenceRecord.mk 1 x.2 x.1) =
+      (List.finRange n).map (fun i => ⟨1, i.val, i.rev⟩) := by
     apply List.ext_getElem
     · simp
     · intro i hi hj
@@ -177,7 +177,7 @@ private def finBoundaryOccurrence (r : Rel) (n : ℕ) (b : Bool) (i : Fin n) :
 
 private theorem record_finBoundaryOccurrence (r : Rel) (n : ℕ) (b : Bool) (i : Fin n) :
     (finBoundaryOccurrence r n b i).record =
-      (if b then 1 else 0, i.val, if b then i.rev else i) := by
+      ⟨if b then 1 else 0, i.val, if b then i.rev else i⟩ := by
   cases b <;> simp [finBoundaryOccurrence, CSP.Occurrence.record, CSP.Occurrence.var,
     finBoundary, probeBody, Fin.rev, Nat.sub_sub, Nat.add_comm]
 
@@ -185,26 +185,27 @@ private theorem incidenceEdgeIndex_finBoundaryOccurrence (r : Rel) (n : ℕ)
     (b : Bool) (i : Fin n) :
     incidenceEdgeIndex (finBoundaryOccurrence r n b i) = (if b then n else 0) + i.val := by
   rw [incidenceEdgeIndex, record_finBoundaryOccurrence, occurrences_finBoundary]
-  have ha : ((List.finRange n).map (fun i => (0, i.val, i))).idxOf (0, i.val, i) = i.val := by
-    rw [List.idxOf_map_injOn (List.finRange n) (fun i => (0, i.val, i))
-      (fun _ _ _ _ h => Fin.ext (congrArg (fun o => o.2.1) h)) (List.mem_finRange i),
+  have ha : ((List.finRange n).map (fun i => CSP.OccurrenceRecord.mk 0 i.val i)).idxOf
+      ⟨0, i.val, i⟩ = i.val := by
+    rw [List.idxOf_map_injOn (List.finRange n) (fun i => CSP.OccurrenceRecord.mk 0 i.val i)
+      (fun _ _ _ _ h => Fin.ext (congrArg CSP.OccurrenceRecord.pos h)) (List.mem_finRange i),
       List.idxOf_finRange]
-  have hb : ((List.finRange n).map (fun i => (1, i.val, i.rev))).idxOf (1, i.val, i.rev) =
-      i.val := by
-    rw [List.idxOf_map_injOn (List.finRange n) (fun i => (1, i.val, i.rev))
-      (fun _ _ _ _ h => Fin.ext (congrArg (fun o => o.2.1) h)) (List.mem_finRange i),
+  have hb : ((List.finRange n).map (fun i => CSP.OccurrenceRecord.mk 1 i.val i.rev)).idxOf
+      ⟨1, i.val, i.rev⟩ = i.val := by
+    rw [List.idxOf_map_injOn (List.finRange n) (fun i => CSP.OccurrenceRecord.mk 1 i.val i.rev)
+      (fun _ _ _ _ h => Fin.ext (congrArg CSP.OccurrenceRecord.pos h)) (List.mem_finRange i),
       List.idxOf_finRange]
   cases b
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    have hm : (0, i.val, i) ∈ (List.finRange n).map
-        (fun j : Fin n => ((0 : ℕ), j.val, j)) :=
+    have hm : CSP.OccurrenceRecord.mk 0 i.val i ∈
+        (List.finRange n).map (fun j : Fin n => CSP.OccurrenceRecord.mk 0 j.val j) :=
       List.mem_map.mpr ⟨i, List.mem_finRange i, rfl⟩
     rw [List.idxOf_append_of_mem hm, ha, Nat.zero_add]
   · simp only [↓reduceIte]
     rw [List.idxOf_append_of_notMem (by
       simp only [List.mem_map, not_exists, not_and]
       intro j _ he
-      exact Nat.zero_ne_one (congrArg Prod.fst he)), hb]
+      exact Nat.zero_ne_one (congrArg CSP.OccurrenceRecord.constraint he)), hb]
     simp
 
 private theorem argumentSuccessor_finBoundaryOccurrence (r : Rel) (n : ℕ)

@@ -54,6 +54,16 @@ theorem LinePaid.mono {c c' : ℝ} {ix : LineIx (Fin (HP.m + 1))} (hCb : 0 ≤ C
   obtain ⟨e, he, hp⟩ := h
   exact ⟨e, he, hp.mono (mul_le_mul_of_nonneg_right hc (payUnit_nonneg hCb))⟩
 
+open Classical in
+private theorem rootDistPow_mono_max_right {s t : Fin 3} {u a k : ℕ} {ss st : List (ZMod P)}
+    {T T' : Environment P 3 → ZMod P → ZMod P → ℝ} {e : ℝ}
+    (h : rootDistPow 4 P (rate u) (retainedMask s (side P u) (copyBase P HP) ss)
+      (retainedMask t (side P k) (copyBase P HP) st) T T' ≤ e) :
+    rootDistPow 4 P (rate u) (retainedMask s (side P u) (copyBase P HP) ss)
+      (retainedMask t (side P (max a k)) (copyBase P HP) st) T T' ≤ e :=
+  (rowNormPow_mono_terminal (mul_nonneg (Nat.cast_nonneg _) (rate_pos _).le)
+    (fun _ _ hy => retainedMask_mono (le_max_right _ _) hy) _).trans h
+
 section Paid
 
 variable {pad : ℕ} {ζ η : ℝ} (hyp : StepHyp pad ζ η p B e₀ Hz Cb M E)
@@ -69,12 +79,8 @@ private theorem linePaid_direct (hb : τ.kind ≠ .bin) {k : ℕ}
   refine ⟨_, fun m hm => ?_, pays_child hCb0 (rank_direct τ hb k) le_rfl (Nat.le_add_right k _)⟩
   have hal := allowance_pos p.A m (τ.direct k).rank k τ.frame.u
   rw [sub_self, Real.rpow_zero, one_mul]
-  refine ⟨by positivity, ?_⟩
-  have ht := (hyp.trusted m (hm.lt hyp.pos)).row (τ.direct k) (ready_direct hready hk hm)
-  -- the tables vanish off the narrower mask
-  refine le_trans ?_ ht
-  exact rowNormPow_mono_terminal (mul_nonneg (Nat.cast_nonneg _) (rate_pos _).le)
-    (fun σ y hy => retainedMask_mono (le_max_right _ _) hy) _
+  exact ⟨by positivity, rootDistPow_mono_max_right
+    ((hyp.trusted m (hm.lt hyp.pos)).row (τ.direct k) (ready_direct hready hk hm))⟩
 
 open Classical in
 /-- The negative term of a residual. -/
@@ -85,11 +91,8 @@ private theorem linePaid_neg {j : Fin (HP.m + 1)} (hj : τ.kind = .copyBin j) :
     (Nat.le_add_right τ.stage _)⟩
   have hal := allowance_pos p.A m τ.negative.rank τ.stage τ.frame.u
   rw [sub_self, Real.rpow_zero, one_mul]
-  refine ⟨by positivity, ?_⟩
-  have ht := (hyp.trusted m (hm.lt hyp.pos)).row τ.negative (ready_negative hready hm)
-  refine le_trans ?_ ht
-  exact rowNormPow_mono_terminal (mul_nonneg (Nat.cast_nonneg _) (rate_pos _).le)
-    (fun σ y hy => retainedMask_mono (le_max_right _ _) hy) _
+  exact ⟨by positivity, rootDistPow_mono_max_right
+    ((hyp.trusted m (hm.lt hyp.pos)).row τ.negative (ready_negative hready hm))⟩
 
 variable (HP) in
 omit hyp hready in
@@ -102,7 +105,6 @@ private theorem linePaid_product (hb : τ.kind ≠ .bin) {κ : RowKind (Fin (HP.
     (hκ : τ.leftKind = some κ) {k : ℕ} (hk : k ∈ binRange p.roof p.pad τ.stage) :
     LinePaid B p Cb M E τ (productConst HP * (2 * 4 ^ p.pad)) (.product k) := by
   have hCb0 := hyp.nonneg
-  let unit := payUnit p.A Cb M τ.rank τ.frame.a τ.frame.u
   have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
   have hcap := one_le_tableCap (HP := HP)
   have hK0 : (0 : ℝ) ≤ HP.K := Nat.cast_nonneg _
@@ -114,49 +116,39 @@ private theorem linePaid_product (hb : τ.kind ≠ .bin) {κ : RowKind (Fin (HP.
         ((τ.right k).truth B),
       fun m => productTable τ.stage (τ.leftFrame.Y (copyBase P HP) τ.stage)
         ((E m).row (τ.left κ)) ((E m).row (τ.right k))⟩ := by simp only [lineOf, hκ]
-  have hT (τ : RowTask P HP) : Shape τ (τ.truth B) := shape_truth B τ
-  have hu := hready.geo.stage_le_u
-  have hp₁ := pays_child (A := p.A) (M := M) (a := τ.frame.a) (k := k) (pad := p.pad) hCb0
-    (rank_left τ hκ) (le_refl τ.frame.u)
-    (mem_binRange hk).2
-  have hp₂ := pays_child (A := p.A) (M := M) (a := τ.frame.a) (k := k) (pad := p.pad) hCb0
-    (rank_right τ hb k) hu (Nat.le_add_right k _)
-  have hpay := (hp₁.add hp₂).mul (zero_le_one.trans hc1)
-  have heq : productConst HP * (4 ^ p.pad * unit + 4 ^ p.pad * unit) =
-      productConst HP * (2 * 4 ^ p.pad) * unit := by ring
-  rw [heq] at hpay
+  have hp₁ := pays_child (A := p.A) (M := M) (a := τ.frame.a) (k := k) (u := τ.frame.u)
+    (pad := p.pad) hCb0 (rank_left τ hκ) le_rfl (mem_binRange hk).2
+  have hp₂ := pays_child (A := p.A) (M := M) (a := τ.frame.a) (k := k) (u := τ.frame.u)
+    (pad := p.pad) hCb0 (rank_right τ hb k) hready.geo.stage_le_u (Nat.le_add_right k _)
   unfold LinePaid
   rw [hprod]
-  refine ⟨_, fun m hm => ?_, hpay⟩
+  refine ⟨_, fun m hm => ?_,
+    ((hp₁.add hp₂).mul (zero_le_one.trans hc1)).mono (le_of_eq (by ring))⟩
   have hal₁ := allowance_pos p.A m (τ.left κ).rank τ.stage τ.frame.u
   have hal₂ := allowance_pos p.A m (τ.right k).rank k τ.stage
   dsimp only
   rw [sub_self, Real.rpow_zero, one_mul]
   refine ⟨by positivity, ?_⟩
-  have ht₁ := (hyp.trusted m (hm.lt hyp.pos)).row (τ.left κ) (ready_left hready hκ hm.le)
-  have ht₂ := (hyp.trusted m (hm.lt hyp.pos)).row (τ.right k) (ready_right hready hk hm)
   obtain ⟨d, hd⟩ := left_detectors hκ
   have hset : (τ.left κ).detectors.isSome = true := by rw [hd]; rfl
   refine rootDistPow_productTable_le_pow (K := HP.K) (Kc := HP.incomingCap) (C := tableCap HP)
     (C' := tableCap HP) hP (by positivity) (by positivity) ?_ ?_
-    (fun σ x z => (hT (τ.left κ)).mem σ x z)
+    (fun σ x z => (shape_truth B (τ.left κ)).mem σ x z)
     (fun σ x z => ((hyp.shaped m).row (τ.left κ)).mem σ x z)
-    (fun σ z y => (hT (τ.right k)).mem σ z y)
+    (fun σ z y => (shape_truth B (τ.right k)).mem σ z y)
     (fun σ z y => ((hyp.shaped m).row (τ.right k)).mem σ z y)
-    (fun σ z _ => ?_) (fun σ z _ => ((hyp.shaped m).row (τ.left κ)).col σ z hset) ht₁ ?_
-  · refine le_trans ?_ hc4
-    unfold productConst
+    (fun σ z _ => ?_) (fun σ z _ => ((hyp.shaped m).row (τ.left κ)).col σ z hset)
+    ((hyp.trusted m (hm.lt hyp.pos)).row (τ.left κ) (ready_left hready hκ hm.le))
+    (rootDistPow_mono_max_right
+      ((hyp.trusted m (hm.lt hyp.pos)).row (τ.right k) (ready_right hready hk hm)))
+  · refine le_trans ?_ hc4; unfold productConst
     nlinarith [mul_nonneg (zero_le_one.trans hcap) hKc0]
-  · refine le_trans ?_ hc4
-    unfold productConst
+  · refine le_trans ?_ hc4; unfold productConst
     nlinarith [mul_nonneg (zero_le_one.trans hcap) hK0]
-  · refine le_trans (card_le_card fun y hy => ?_) ((hT (τ.right k)).row σ z)
+  · refine le_trans (card_le_card fun y hy => ?_) ((shape_truth B (τ.right k)).row σ z)
     obtain ⟨hy₁, hy₂⟩ := mem_filter.1 hy
     exact mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, retainedMask_mono (le_max_right _ _)
       (mem_filter.1 hy₁).2⟩, hy₂⟩
-  · refine le_trans ?_ ht₂
-    exact rowNormPow_mono_terminal (mul_nonneg (Nat.cast_nonneg _) (rate_pos _).le)
-      (fun σ y hy => retainedMask_mono (le_max_right _ _) hy) _
 
 /-- A bin of the exact matrix of the first stage. -/
 private theorem linePaid_exact {k : ℕ} (hk : k ∈ binRange p.roof p.pad τ.stage) :
@@ -221,13 +213,9 @@ private theorem linePaid_tail (hd : 2 * entryCap HP ≤ 16 ^ p.pad) :
   have hc1 : 1 ≤ tailConst HP := by
     unfold tailConst
     nlinarith [mul_nonneg (zero_le_one.trans hdom) hk0]
-  have hmem : LineIx.tail ∈ lineSet p.roof p.pad τ := by
-    rcases hk : τ.kind with _ | j | i | i | i
-    · rcases hs : τ.stage with _ | l <;> simp [lineSet, hk, hs]
-    all_goals simp [lineSet, hk]
   have hmass (x : ZMod P) : ∑ y, tailMatrix B p.roof τ x y ≤ domConst HP * HP.k := by
     calc _ ≤ ∑ y, domConst HP * τ.matrix B x y := sum_le_sum fun y _ => by
-          have h := (le_abs_self _).trans (abs_account_le hg hd E hmem x y)
+          have h := (le_abs_self _).trans (abs_account_le hg hd E (tail_mem_lineSet τ) x y)
           rw [account_tail hg, ← mul_div_assoc, div_le_div_iff_of_pos_right (rate_pos _)] at h
           exact h
       _ ≤ _ := by
@@ -253,18 +241,6 @@ private theorem linePaid_tail (hd : 2 * entryCap HP ≤ 16 ^ p.pad) :
     unfold payUnit
     exact le_mul_of_one_le_left (by positivity) hyp.one_le
 
-omit [Fact P.Prime] hyp hready in
-/-- The fourth root of the weight of a copy is Lipschitz in the maximum of the detectors. -/
-private theorem abs_detectorWeight_root_sub_le {Lκ : NNReal}
-    (hκ : LipschitzWith Lκ fun t => HP.κ t ^ (4⁻¹ : ℝ)) (U U' : ZMod P → ℝ) (i : Fin (HP.m + 1))
-    (x : ZMod P) : |detectorWeight HP.κ U i x ^ (4⁻¹ : ℝ) -
-      detectorWeight HP.κ U' i x ^ (4⁻¹ : ℝ)| ≤ Lκ * |U x - U' x| := by
-  unfold detectorWeight
-  split_ifs
-  · rw [sub_self, abs_zero]
-    positivity
-  · simpa only [Real.dist_eq] using hκ.dist_le_mul (U x) (U' x)
-
 /-- A copy of a bin of the preceding stage. -/
 private theorem linePaid_copy {Lκ : NNReal} (hκ : LipschitzWith Lκ fun t => HP.κ t ^ (4⁻¹ : ℝ))
     (hs : τ.stage ≠ 0) {k : ℕ} (hk : k ∈ binRange p.roof p.pad τ.stage) (i j : Fin (HP.m + 1)) :
@@ -272,91 +248,73 @@ private theorem linePaid_copy {Lκ : NNReal} (hκ : LipschitzWith Lκ fun t => H
       (4 ^ p.pad + Lκ * (HP.k * 4 ^ p.pad))) (.copy k i j) := by
   classical
   have hCb0 := hyp.nonneg
-  let unit := payUnit p.A Cb M τ.rank τ.frame.a τ.frame.u
-  have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
-  have hcap := one_le_tableCap (HP := HP)
-  have hK0 : (0 : ℝ) ≤ HP.K := Nat.cast_nonneg _
   have hg := hready.geo
   set l := τ.stage - 1
   have hlu : l ≤ τ.frame.u := (Nat.sub_le _ _).trans hg.stage_le_u
-  have hlk : l ≤ k + p.pad := (Nat.sub_le _ _).trans (mem_binRange hk).2
+  have hCK : 0 ≤ tableCap HP * HP.K :=
+    mul_nonneg (zero_le_one.trans one_le_tableCap) (Nat.cast_nonneg _)
   set c : ℝ := 8 * (tableCap HP * HP.K + 1)
-  have hc1 : 1 ≤ c := by
-    dsimp only [c]
-    nlinarith [mul_nonneg (zero_le_one.trans hcap) hK0]
-  -- the payments of the bin and of the detectors
-  have hp₁ := pays_child (A := p.A) (M := M) (a := τ.frame.a) (k := k) (pad := p.pad) hCb0
-    (rank_copy τ hs k i j) (le_refl τ.frame.u) (Nat.le_add_right k _)
-  let ev (m i' : ℕ) : ℝ := Cb * allowance p.A m
-    ((sourceDetector (τ.copyFrame k i j) l i').rank HP.k) l l
-  have hp₂ : Pays M (lineOffset τ.frame.a k) (HP.k * (4 ^ p.pad * unit)) fun m =>
-      ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((τ.frame.u : ℝ) - l) * ev m i' := by
-    simpa only [card_range] using
-      Pays.sum (range HP.k) fun i' hi' => pays_child (A := p.A) (M := M) (a := τ.frame.a)
-        (k := k) (pad := p.pad) hCb0
-        (rank_weight τ hs (mem_range.1 hi') (τ.copyFrame k i j)) hlu hlk
-  have hpay := (hp₁.add (hp₂.mul Lκ.coe_nonneg)).mul (zero_le_one.trans hc1)
-  have heq : c * (4 ^ p.pad * unit + Lκ * (HP.k * (4 ^ p.pad * unit))) =
-      c * (4 ^ p.pad + Lκ * (HP.k * 4 ^ p.pad)) * unit := by ring
-  rw [heq] at hpay
-  refine ⟨_, fun m hm => ?_, hpay⟩
-  have hal := allowance_pos p.A m (τ.copy k i j).rank k τ.frame.u
+  have hc1 : 1 ≤ c := by dsimp only [c]; linarith
+  have hp₁ := pays_child (A := p.A) (M := M) (a := τ.frame.a) (k := k) (u := τ.frame.u)
+    (pad := p.pad) hCb0 (rank_copy τ hs k i j) le_rfl (Nat.le_add_right k _)
+  have hp₂ := pays_sourceDetector_sum (HP := HP) (A := p.A) (M := M) (r := τ.rank) (a := τ.frame.a)
+    (k := k) (u := τ.frame.u) (l := l) (pad := p.pad) hCb0 (τ.copyFrame k i j)
+    (fun _ hi' => rank_weight τ hs hi' _) hlu ((Nat.sub_le _ _).trans (mem_binRange hk).2)
+  refine ⟨_, fun m hm => ?_,
+    ((hp₁.add (hp₂.mul Lκ.coe_nonneg)).mul (zero_le_one.trans hc1)).mono (le_of_eq (by
+      dsimp only [c]
+      ring))⟩
   have hLκ : (0 : ℝ) ≤ Lκ := Lκ.coe_nonneg
-  have hev (i' : ℕ) : 0 ≤ ev m i' :=
+  have hsum0 : 0 ≤ ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((τ.frame.u : ℝ) - l) *
+      (Cb * allowance p.A m ((sourceDetector (τ.copyFrame k i j) l i').rank HP.k) l l) :=
+    sum_nonneg fun _ _ => mul_nonneg (by positivity) (mul_nonneg hCb0 (allowance_pos _ _ _ _ _).le)
+  have hx₁ : 0 ≤ Cb * allowance p.A m (τ.copy k i j).rank k τ.frame.u :=
     mul_nonneg hCb0 (allowance_pos _ _ _ _ _).le
-  have hsum0 : 0 ≤ ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((τ.frame.u : ℝ) - l) * ev m i' :=
-    sum_nonneg fun i' _ => mul_nonneg (by positivity) (hev i')
+  have hx₂ : 0 ≤ Lκ * ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((τ.frame.u : ℝ) - l) *
+      (Cb * allowance p.A m ((sourceDetector (τ.copyFrame k i j) l i').rank HP.k) l l) :=
+    mul_nonneg hLκ hsum0
   rw [sub_self, Real.rpow_zero, one_mul]
   refine ⟨by positivity, ?_⟩
-  have ht := (hyp.trusted m (hm.lt hyp.pos)).row (τ.copy k i j) (ready_copy hready hk hm i j)
-  have hT : Shape (τ.copy k i j) ((τ.copy k i j).truth B) := shape_truth B _
+  let v (i' : ℕ) := (E m).vec (sourceDetector (τ.copyFrame k i j) l i')
+  have hmax := vertexNormPow_sourceDetector_max_le (HP := HP) (Hz := Hz) hg.base_ne hg.roof_le
+    (hg.fits.mono (Nat.sub_le _ _)) hlu (by have := hready.u_le; have := hm.le; omega)
+    (hyp.trusted m (hm.lt hyp.pos)) (τ.copyFrame k i j) (w := fun σ x =>
+      detectorWeight HP.κ (B.detMax P l HP.k) i x ^ (4⁻¹ : ℝ) -
+        detectorWeight HP.κ (maxVec v HP.k σ) i x ^ (4⁻¹ : ℝ))
+    (fun σ x => abs_detectorWeight_comp_sub_le (f := fun t => t ^ (4⁻¹ : ℝ))
+      (fun a b => by simpa only [Real.dist_eq] using hκ.dist_le_mul a b) _ _ i x)
+  have hT := shape_truth B (τ.copy k i j)
   have hT' := (hyp.shaped m).row (τ.copy k i j)
-  let v (i' : ℕ) : Environment P 3 → ZMod P → ℝ :=
-    (E m).vec (sourceDetector (τ.copyFrame k i j) l i')
-  have hmax := vertexNormPow_max_le (B := B) (P := P) (X := retainedMask τ.frame.source
-    (side P τ.frame.u) (copyBase P HP) ((i.val : ZMod P) :: τ.frame.ss))
-    (mul_nonneg hP.le (rate_pos τ.frame.u).le) hLκ (l := l) (n := HP.k) (v := v)
-    (fun σ x => abs_detectorWeight_root_sub_le hκ (B.detMax P l HP.k) (maxVec v HP.k σ) i x)
-    (fun i' _ => mul_nonneg (by positivity) (hev i')) fun i' hi' =>
-      detector_error (Hz := Hz) hg.base_ne hg.roof_le (hg.fits.mono (Nat.sub_le _ _)) hlu
-        hready.u_le hm.le (hyp.trusted m (hm.lt hyp.pos)) τ.frame.source _ hi'
   have hcopy := rootDistPow_copyTable_le (HP := HP) (i := i) (j := j) (s := τ.frame.source)
     (t := τ.frame.terminal) (ks := τ.frame.u) (kt := max τ.frame.a k) (K := HP.K) τ.frame.ss
     τ.frame.st (N := P) (u := rate τ.frame.u) (C := tableCap HP)
-    (mul_nonneg hP.le (rate_pos τ.frame.u).le)
+    (mul_nonneg (Nat.cast_nonneg _) (rate_pos τ.frame.u).le)
     (w := fun _ => detectorWeight HP.κ (B.detMax P l HP.k) i)
     (w' := fun σ => detectorWeight HP.κ (maxVec v HP.k σ) i) (T := (τ.copy k i j).truth B)
-    (T' := (E m).row (τ.copy k i j)) (fun σ x => detectorWeight_mem _ i x)
-    (fun σ x => detectorWeight_mem _ i x) hT.mem hT'.mem (fun σ x => by
+    (T' := (E m).row (τ.copy k i j)) (fun _ x => detectorWeight_mem _ i x)
+    (fun _ x => detectorWeight_mem _ i x) hT.mem hT'.mem (fun σ x => by
       refine le_trans (card_le_card fun y hy => ?_) (hT'.row σ x)
       obtain ⟨hy₁, hy₂⟩ := mem_filter.1 hy
       exact mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, retainedMask_mono (le_max_right _ _)
         (mem_filter.1 hy₁).2⟩, hy₂⟩)
-  have ht' : rootDistPow 4 P (rate τ.frame.u)
-      (retainedMask τ.frame.source (side P τ.frame.u) (copyBase P HP)
-        ((i.val : ZMod P) :: τ.frame.ss))
-      (retainedMask τ.frame.terminal (side P (max τ.frame.a k)) (copyBase P HP)
-        ((j.val : ZMod P) :: τ.frame.st)) ((τ.copy k i j).truth B) ((E m).row (τ.copy k i j)) ≤
-      (Cb * allowance p.A m (τ.copy k i j).rank k τ.frame.u) ^ 4 := by
-    refine le_trans ?_ ht
-    exact rowNormPow_mono_terminal (mul_nonneg (Nat.cast_nonneg _) (rate_pos _).le)
-      (fun σ y hy => retainedMask_mono (le_max_right _ _) hy) _
-  set x₁ := Cb * allowance p.A m (τ.copy k i j).rank k τ.frame.u
-  set x₂ := Lκ * ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((τ.frame.u : ℝ) - l) * ev m i'
-  have hx₁ : 0 ≤ x₁ := by positivity
-  have hx₂ : 0 ≤ x₂ := by positivity
-  have hpow := pow_add_pow_le hx₁ hx₂ (n := 4) (by decide)
-  have hCK : 0 ≤ tableCap HP * HP.K := mul_nonneg (zero_le_one.trans hcap) hK0
+  have ht' := rootDistPow_mono_max_right (a := τ.frame.a)
+    ((hyp.trusted m (hm.lt hyp.pos)).row (τ.copy k i j) (ready_copy hready hk hm i j))
   refine hcopy.trans ?_
-  calc _ ≤ 8 * (x₁ ^ 4 + tableCap HP * HP.K * x₂ ^ 4) :=
+  calc _ ≤ 8 * ((Cb * allowance p.A m (τ.copy k i j).rank k τ.frame.u) ^ 4 +
+        tableCap HP * HP.K * (Lκ * ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((τ.frame.u : ℝ) - l) *
+          (Cb * allowance p.A m ((sourceDetector (τ.copyFrame k i j) l i').rank HP.k) l l)) ^ 4) :=
         mul_le_mul_of_nonneg_left (add_le_add ht' (mul_le_mul_of_nonneg_left hmax hCK))
           (by norm_num)
-    _ ≤ c * (x₁ ^ 4 + x₂ ^ 4) := by
+    _ ≤ c * ((Cb * allowance p.A m (τ.copy k i j).rank k τ.frame.u) ^ 4 +
+        (Lκ * ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((τ.frame.u : ℝ) - l) *
+          (Cb * allowance p.A m ((sourceDetector (τ.copyFrame k i j) l i').rank HP.k)
+            l l)) ^ 4) := by
         dsimp only [c]
         nlinarith [pow_nonneg hx₁ 4, pow_nonneg hx₂ 4, mul_nonneg hCK (pow_nonneg hx₁ 4)]
-    _ ≤ c ^ 4 * (x₁ + x₂) ^ 4 :=
-        mul_le_mul (le_self_pow₀ hc1 (by decide)) hpow (by positivity) (by positivity)
-    _ = _ := (mul_pow c (x₁ + x₂) 4).symm
+    _ ≤ c ^ 4 * (_ + _) ^ 4 :=
+        mul_le_mul (le_self_pow₀ hc1 (by decide)) (pow_add_pow_le hx₁ hx₂ (n := 4) (by decide))
+          (by positivity) (by positivity)
+    _ = _ := (mul_pow c _ 4).symm
 
 end Paid
 
@@ -369,24 +327,11 @@ theorem exists_linePaid (pad : ℕ) (hd : 2 * entryCap HP ≤ 16 ^ pad) : ∃ c 
       ∀ ix ∈ lineSet p.roof p.pad τ, LinePaid B p Cb M E τ c ix := by
   obtain ⟨⟨Lκ, hκ⟩, -⟩ := HP.cutoff_roots HP.κ (by simp)
   have hLκ : (0 : ℝ) ≤ Lκ := Lκ.coe_nonneg
-  have hcap := one_le_tableCap (HP := HP)
-  have hK0 : (0 : ℝ) ≤ HP.K := Nat.cast_nonneg _
+  have hcap : (0 : ℝ) ≤ tableCap HP := zero_le_one.trans one_le_tableCap
   have hdom : (1 : ℝ) ≤ domConst HP := le_max_left _ _
-  have hk0 : (0 : ℝ) ≤ HP.k := Nat.cast_nonneg _
-  have hKc0 : (0 : ℝ) ≤ HP.incomingCap := Nat.cast_nonneg _
-  have h1 : 0 ≤ productConst HP * (2 * 4 ^ pad) := by
-    have : 0 ≤ productConst HP := by
-      unfold productConst
-      have := mul_nonneg (zero_le_one.trans hcap) (add_nonneg hK0 hKc0)
-      linarith
-    positivity
-  have h2 : 0 ≤ tailConst HP := by
-    unfold tailConst
-    have := mul_nonneg (zero_le_one.trans hdom) hk0
-    linarith
-  have h3 : 0 ≤ (8 * (tableCap HP * HP.K + 1)) * (4 ^ pad + Lκ * (HP.k * 4 ^ pad)) := by
-    have := mul_nonneg (zero_le_one.trans hcap) hK0
-    positivity
+  have h1 : 0 ≤ productConst HP * (2 * 4 ^ pad) := by unfold productConst; positivity
+  have h2 : 0 ≤ tailConst HP := by unfold tailConst; positivity
+  have h3 : 0 ≤ (8 * (tableCap HP * HP.K + 1)) * (4 ^ pad + Lκ * (HP.k * 4 ^ pad)) := by positivity
   have h4 : (0 : ℝ) ≤ 4 ^ pad := by positivity
   refine ⟨productConst HP * (2 * 4 ^ pad) + tailConst HP +
     (8 * (tableCap HP * HP.K + 1)) * (4 ^ pad + Lκ * (HP.k * 4 ^ pad)) + 4 * 4 ^ pad,
@@ -394,42 +339,13 @@ theorem exists_linePaid (pad : ℕ) (hd : 2 * entryCap HP ≤ 16 ^ pad) : ∃ c 
   intro ζ η P _ B e₀ Hz p Cb M E τ hyp hready ix hix
   obtain rfl := hyp.pad_eq
   have hCb0 := hyp.nonneg
-  rcases hk : τ.kind with _ | j | i | i | i
-  · rcases hs : τ.stage with _ | l
-    · simp only [lineSet, hk, hs, mem_insert, mem_image] at hix
-      rcases hix with rfl | ⟨k, hkk, rfl⟩
-      · exact (linePaid_tail hyp hready hd).mono hCb0 (by linarith)
-      · exact (linePaid_exact hyp hready (by rw [hs]; exact hkk)).mono hCb0 (by linarith)
-    · simp only [lineSet, hk, hs, mem_insert, mem_image, mem_product, mem_univ, and_true] at hix
-      rcases hix with rfl | ⟨⟨k, i, j⟩, hkk, rfl⟩
-      · exact (linePaid_tail hyp hready hd).mono hCb0 (by linarith)
-      · exact (linePaid_copy hyp hready hκ (by omega) (by rw [hs]; exact hkk)
-          i j).mono hCb0 (by linarith)
-  · have hb : τ.kind ≠ .bin := by rw [hk]; simp
-    have hκ' : τ.leftKind = some (.corr (HP.k - 1)) := by rw [RowTask.leftKind, hk]
-    simp only [lineSet, hk, mem_insert, mem_union, mem_image] at hix
-    rcases hix with rfl | rfl | ⟨k, hkk, rfl⟩ | ⟨k, hkk, rfl⟩
-    · exact (linePaid_neg hyp hready hk).mono hCb0 (by linarith)
-    · exact (linePaid_tail hyp hready hd).mono hCb0 (by linarith)
-    · exact (linePaid_direct hyp hready hb hkk).mono hCb0 (by linarith)
-    · exact (linePaid_product hyp hready hb hκ' hkk).mono hCb0 (by linarith)
-  all_goals
-    have hb : τ.kind ≠ .bin := by rw [hk]; simp
-    have hset : lineSet p.roof p.pad τ = insert .tail
-        ((binRange p.roof p.pad τ.stage).image .direct ∪
-        if τ.leftKind.isSome then (binRange p.roof p.pad τ.stage).image .product else ∅) := by
-      simp only [lineSet, hk]
-    rw [hset] at hix
-    rcases hκ' : τ.leftKind with _ | κ
-    · simp only [hκ', Option.isSome_none, Bool.false_eq_true, ↓reduceIte, union_empty, mem_insert,
-        mem_image] at hix
-      rcases hix with rfl | ⟨k, hkk, rfl⟩
-      · exact (linePaid_tail hyp hready hd).mono hCb0 (by linarith)
-      · exact (linePaid_direct hyp hready hb hkk).mono hCb0 (by linarith)
-    · simp only [hκ', Option.isSome_some, ↓reduceIte, mem_insert, mem_union, mem_image] at hix
-      rcases hix with rfl | ⟨k, hkk, rfl⟩ | ⟨k, hkk, rfl⟩
-      · exact (linePaid_tail hyp hready hd).mono hCb0 (by linarith)
-      · exact (linePaid_direct hyp hready hb hkk).mono hCb0 (by linarith)
-      · exact (linePaid_product hyp hready hb hκ' hkk).mono hCb0 (by linarith)
+  rcases mem_lineSet_cases hix with rfl | ⟨k, hk, rfl, _, _⟩ | ⟨k, hk, i, j, rfl, _, hs⟩ |
+      ⟨j, rfl, hj⟩ | ⟨k, hk, rfl, hb⟩ | ⟨k, hk, κ, rfl, hb, hκ'⟩
+  · exact (linePaid_tail hyp hready hd).mono hCb0 (by linarith)
+  · exact (linePaid_exact hyp hready hk).mono hCb0 (by linarith)
+  · exact (linePaid_copy hyp hready hκ hs hk i j).mono hCb0 (by linarith)
+  · exact (linePaid_neg hyp hready hj).mono hCb0 (by linarith)
+  · exact (linePaid_direct hyp hready hb hk).mono hCb0 (by linarith)
+  · exact (linePaid_product hyp hready hb hκ' hk).mono hCb0 (by linarith)
 
 end Matrix.HierarchyParams.H4RankEnvironment

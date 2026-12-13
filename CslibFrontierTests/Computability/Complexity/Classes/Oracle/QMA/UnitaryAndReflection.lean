@@ -70,12 +70,12 @@ example :
 
 example :
     UnitaryOracleCircuit.queryCount
-      [.gate (false, (false, 0, [])), .query ⟨false, none, [0, 1]⟩] = 1 := by
+      [.gate ⟨false, ⟨false, 0, []⟩⟩, .query ⟨false, none, [0, 1]⟩] = 1 := by
   decide
 
 example :
     UnitaryOracleCircuit.maxQueryArity
-      [.gate (false, (false, 0, [])), .query ⟨true, some 2, [0, 1]⟩] = 2 := by
+      [.gate ⟨false, ⟨false, 0, []⟩⟩, .query ⟨true, some 2, [0, 1]⟩] = 2 := by
   decide
 
 /-- Minimal witness-free unitary-oracle verifier that measures qubit `0` directly. -/
@@ -87,6 +87,25 @@ def trivialVerifier : UniformUnitaryOracleVerifierFamily where
   wellFormed ℓ := ⟨Nat.succ_pos ℓ, Nat.le_succ ℓ, fun _ h => by simp at h⟩
 
 example : (trivialVerifier.description 3).width = 4 := rfl
+
+-- Ordinary-import `decide` checks for `Decidable` well-formedness instances and
+-- `decohereWitness` width / query-count preservation `@[simp]` lemmas.
+example :
+    (⟨false, none, [0, 1]⟩ : UnitaryOracleQueryCode).WellFormed 2 ∧
+    (⟨true, some 2, [0, 1]⟩ : UnitaryOracleQueryCode).WellFormed 3 ∧
+    ¬(⟨false, some 0, [0, 1]⟩ : UnitaryOracleQueryCode).WellFormed 3 ∧
+    (UnitaryOracleGateCode.query ⟨false, none, [0, 1]⟩).WellFormed 2 ∧
+    ¬(UnitaryOracleGateCode.query ⟨false, none, [0, 0]⟩).WellFormed 2 ∧
+    (UnitaryOracleGateCode.gate ⟨false, ⟨false, 0, []⟩⟩).WellFormed 2 ∧
+    ¬(UnitaryOracleGateCode.gate ⟨false, ⟨false, 2, []⟩⟩).WellFormed 2 := by
+  decide
+
+example (n ℓ : ℕ) :
+    (trivialVerifier.decohereWitness.description ℓ).width = ℓ + 1 ∧
+    (trivialVerifier.decohereWitness.description ℓ).instructions.queryCount = 0 ∧
+    (trivialVerifier.decohereWitness.description ℓ).instructions.queryCountAt n = 0 := by
+  simp
+  simp [trivialVerifier, UnitaryOracleCircuit.queryCount, UnitaryOracleCircuit.queryCountAt]
 
 end CslibFrontierTests.OracleQMAUnitaryOracle
 
@@ -183,6 +202,30 @@ example :
       QMAWithUnitaryOracle oneQubitReflectionOracle encBits :=
   unitaryMarkedLanguage_mem_QMAWithUnitaryOracle isReflectionOracle_oneQubit
 
+-- Ordinary-import client witness (#14272): casts a concrete `ψ : Qubits 2` via
+-- `markedStateVerifier_witnessLength 2` to supply to `markedStateVerifier_acceptProb_no_of_one`,
+-- alongside boundary `width`/`queryCountAt` (`ℓ = 0`, `ℓ = 2`) and forward-only checks.
+example :
+    (markedStateVerifier.description 0).width = 1 ∧
+    (markedStateVerifier.description 2).width = 9 ∧
+    (markedStateVerifier.description 0).instructions.queryCountAt 0 = 0 ∧
+    (markedStateVerifier.description 2).instructions.queryCountAt 2 = 1 ∧
+    (markedStateVerifier.description 2).instructions.queryCountAt 1 = 0 ∧
+    (∀ q, UnitaryOracleGateCode.query q ∈ (markedStateVerifier.description 2).instructions →
+      q.inv = false) ∧
+    (let ψ : Qubits 2 := phaseState fun _ => false
+    let w : Qubits (markedStateVerifier.description 2).witnessLength :=
+      WithLp.toLp 2 fun z => ψ.ofLp (z ∘ Fin.cast (markedStateVerifier_witnessLength 2).symm)
+    markedStateVerifier.acceptProb oneQubitReflectionOracle [true, true] w = 0) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, fun _ hq => markedStateVerifier_query_inv hq, ?_⟩
+  · simp only [markedStateVerifier_width]; decide
+  · simp only [markedStateVerifier_width]; decide
+  · simp only [markedStateVerifier_queryCountAt]; decide
+  · simp only [markedStateVerifier_queryCountAt]; decide
+  · simp only [markedStateVerifier_queryCountAt]; decide
+  · exact markedStateVerifier_acceptProb_no_of_one [true, true]
+      (plantReflection_ne _ _ _ (by decide)) _
+
 end CslibFrontierTests.OracleQMAMarkedVerifier
 
 namespace CslibTests.Complexity.QMA.Separation
@@ -268,8 +311,8 @@ example : realHadamardCount [] = 0 := rfl
 
 example :
     realHadamardCount
-      [.gate (true, (false, 0, [])), .gate (false, (true, 0, [])),
-       .gate (false, (false, 0, [])), .query ⟨false, none, [0]⟩] = 3 := by
+      [.gate ⟨true, ⟨false, 0, []⟩⟩, .gate ⟨false, ⟨true, 0, []⟩⟩,
+       .gate ⟨false, ⟨false, 0, []⟩⟩, .query ⟨false, none, [0]⟩] = 3 := by
   decide
 
 /-- Minimal witness-free unitary-oracle verifier that measures qubit `0` directly. -/
@@ -336,7 +379,7 @@ example (x : List Bool) (d : ℕ) :
     (fun _ s => (s, false)) (fun _ _ => rfl) idOracle_eval x d
 
 example :
-    realHadamardCount [.query ⟨true, some 1, [0]⟩, .gate (true, (true, 0, [1]))] = 2 := by
+    realHadamardCount [.query ⟨true, some 1, [0]⟩, .gate ⟨true, ⟨true, 0, [1]⟩⟩] = 2 := by
   decide
 
 example (A : Set (List Bool)) (enc : ℕ ↪ List Bool) :
