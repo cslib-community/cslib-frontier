@@ -7,11 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.Pairing.BLS
+public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 public import CslibFrontier.Crypto.Computational.BBSPlusSig
-public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
+public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Tactic.RealizePPT
@@ -68,12 +69,6 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
   g₂ := P.G₁.generator d
   pair := P.pair d
 
-/-- A pairing family is nondegenerate at `P.G₁.generator d` in its first argument. -/
-theorem toBBSParams_nondegenerate (P : PairingGroupFamily) (d : P.G₀.Desc) :
-    ∀ u : P.G₀.Carrier d, P.pair d u (P.G₁.generator d) = 0 → u = 0 := by
-  intro u hu
-  exact P.pair_right_generator_injective d (by simpa using hu)
-
 /-- Nonzero modular representative: maps `a` with `a % q = 0` to `1`, keeping all nonzero
 residues modulo prime `q`. -/
 @[expose] def nonzeroModOrOne (q a : ℕ) : ℕ :=
@@ -88,7 +83,7 @@ residues modulo prime `q`. -/
   exact ComputableInPolyTime.ite_decide (hmod.beq (ComputableInPolyTime.const 0))
     (ComputableInPolyTime.const 1) hmod
 
-theorem nonzeroModOrOne_ne_zero (q a : ℕ) [hq : Fact q.Prime] :
+private theorem nonzeroModOrOne_ne_zero (q a : ℕ) [hq : Fact q.Prime] :
     ((nonzeroModOrOne q a : ℕ) : ZMod q) ≠ 0 := by
   have hlt : 1 < q := hq.elim.one_lt
   unfold nonzeroModOrOne
@@ -102,21 +97,11 @@ theorem nonzeroModOrOne_ne_zero (q a : ℕ) [hq : Fact q.Prime] :
       Nat.eq_zero_of_dvd_of_lt hdvd (Nat.mod_lt a (Nat.pos_of_ne_zero hq.elim.ne_zero))
     exact h (beq_iff_eq.mpr ha0)
 
-theorem nonzeroModOrOne_lt {q a : ℕ} (hq : 1 < q) : nonzeroModOrOne q a < q := by
-  unfold nonzeroModOrOne
-  split_ifs
-  · exact hq
-  · exact Nat.mod_lt a (by omega)
-
 /-! ### Canonical word encodings and partial decoders -/
 
 /-- Canonical encoding for a list of natural numbers. -/
 abbrev encNatList : List ℕ ↪ List Bool :=
   encList encNat
-
-/-- Canonical encoding for a pair of natural numbers. -/
-abbrev encNatPair : ℕ × ℕ ↪ List Bool :=
-  encProd encNat encNat
 
 /-- Canonical encoding for the three `G₀` parameter slots `(g₀Word, h₀Word, hWords)`. -/
 abbrev encGroupTriple : List Bool × List Bool × List (List Bool) ↪ List Bool :=
@@ -132,7 +117,7 @@ abbrev encSKPayload : (List Bool × List Bool × List (List Bool)) × ℕ ↪ Li
 
 /-- Canonical encoding for a BBS+ word signature `(aWord, eNat, sNat)`. -/
 abbrev encSigPayload : List Bool × ℕ × ℕ ↪ List Bool :=
-  encProd encBits encNatPair
+  encProd encBits (encProd encNat encNat)
 
 @[local fun_prop]
 private theorem computableInPolyTime_partialDecoder_decode {α β : Type}
@@ -145,18 +130,17 @@ private theorem computableInPolyTime_partialDecoder_decode {α β : Type}
 @[expose] def natListDecoder : PartialDecoder encNatList :=
   PartialDecoder.list (PartialDecoder.ofDecoder Decoder.nat)
 
-/-- Canonical strict partial decoder for `(g₀Word, h₀Word, hWords)`. -/
-@[expose] def groupTripleDecoder : PartialDecoder encGroupTriple :=
+private def groupTripleDecoder : PartialDecoder encGroupTriple :=
   PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.bits)
     (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.bits)
       (PartialDecoder.list (PartialDecoder.ofDecoder Decoder.bits)))
 
 /-- Canonical strict partial decoder for BBS+ public-key payloads. -/
-@[expose] def pkPayloadDecoder : PartialDecoder encPKPayload :=
+def pkPayloadDecoder : PartialDecoder encPKPayload :=
   PartialDecoder.pair groupTripleDecoder (PartialDecoder.ofDecoder Decoder.bits)
 
 /-- Canonical strict partial decoder for BBS+ secret-key payloads. -/
-@[expose] def skPayloadDecoder : PartialDecoder encSKPayload :=
+def skPayloadDecoder : PartialDecoder encSKPayload :=
   PartialDecoder.pair groupTripleDecoder (PartialDecoder.ofDecoder Decoder.nat)
 
 /-- Canonical strict partial decoder for BBS+ signature payloads `(aWord, (eNat, sNat))`. -/
@@ -169,7 +153,8 @@ private theorem computableInPolyTime_partialDecoder_decode {α β : Type}
 @[expose] def scalarModDecoder (q : ℕ) (w : List Bool) : Option (ZMod q) :=
   if w == encNat (ofBits w % q) then some (ofBits w : ZMod q) else none
 
-@[fun_prop] theorem computableInPolyTime_scalarModDecoder_isSome {α : Type} {enc : α ↪ List Bool}
+@[local fun_prop]
+private theorem computableInPolyTime_scalarModDecoder_isSome {α : Type} {enc : α ↪ List Bool}
     {q : α → ℕ} {w : α → List Bool} (hq : ComputableInPolyTime q enc encNat)
     (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun x => (scalarModDecoder (q x) (w x)).isSome) enc encBool := by
@@ -185,15 +170,6 @@ theorem scalarModDecoder_encNat {q : ℕ} [Fact q.Prime] (s : ZMod q) :
   simp only [scalarModDecoder, ofBits_encNat, Nat.mod_eq_of_lt hs, beq_self_eq_true, ↓reduceIte,
     ZMod.natCast_zmod_val]
 
-theorem encNat_val_of_scalarModDecoder_eq_some {q : ℕ} {w : List Bool} {s : ZMod q}
-    (h : scalarModDecoder q w = some s) : w = encNat s.val := by
-  simp only [scalarModDecoder] at h
-  split_ifs at h with heq
-  · rw [Option.some.injEq] at h
-    have hw := beq_iff_eq.mp heq
-    have hs : s.val = ofBits w % q := by rw [← h, ZMod.val_natCast]
-    simpa only [hs] using hw
-
 /-- Encode a block of `r` field scalars `m : Fin r → ZMod q` canonically as `encNatList`. -/
 @[expose] def encodeMsgVector {q r : ℕ} (m : Fin r → ZMod q) : List Bool :=
   encNatList (List.ofFn fun i => (m i).val)
@@ -204,7 +180,8 @@ theorem encNat_val_of_scalarModDecoder_eq_some {q : ℕ} {w : List Bool} {s : ZM
   | none => false
   | some xs => (xs.length == r) && xs.all (· < q)
 
-@[fun_prop] theorem computableInPolyTime_isMsgVector {α : Type} {enc : α ↪ List Bool}
+@[local fun_prop]
+private theorem computableInPolyTime_isMsgVector {α : Type} {enc : α ↪ List Bool}
     {q r : α → ℕ} {w : α → List Bool} (hq : ComputableInPolyTime q enc encNat)
     (hr : ComputableInPolyTime r enc encUnary) (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun x => isMsgVector (q x) (r x) (w x)) enc encBool := by
@@ -268,11 +245,6 @@ theorem encodeMsgVector_eq_of_decode_eq_some {q r : ℕ} {w : List Bool}
       rw [← hxs]
       exact ((natListDecoder.decode_eq_some_iff w xs).mp hdec).symm
 
-theorem isMsgVector_encodeMsgVector {q r : ℕ} [Fact q.Prime] (m : Fin r → ZMod q) :
-    isMsgVector q r (encodeMsgVector m) = true := by
-  rw [isMsgVector_eq_isSome_decodeMsgVector, decodeMsgVector_encode]
-  rfl
-
 /-! ### Bounded `G₀` linear combination helper -/
 
 /-- Encoded `G₀` linear combination `acc + ∑ i < k, ms[i] • hs[i]`. -/
@@ -298,7 +270,7 @@ theorem isMsgVector_encodeMsgVector {q r : ℕ} [Fact q.Prime] (m : Fin r → ZM
     exact computableInPolyTime_addScaledList₀ P k hd (by realize_ppt) (by realize_ppt)
       (by realize_ppt)
 
-theorem addScaledList₀_ofFn (P : PairingGroupFamily) (d : P.G₀.Desc) :
+private theorem addScaledList₀_ofFn (P : PairingGroupFamily) (d : P.G₀.Desc) :
     ∀ (k : ℕ) (acc : P.G₀.Carrier d) (m : Fin k → ZMod (P.G₀.order d))
       (h : Fin k → P.G₀.Carrier d),
       addScaledList₀ P d k (P.G₀.encode d acc)
