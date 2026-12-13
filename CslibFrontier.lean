@@ -12803,6 +12803,7 @@ public import CslibFrontier.Algorithms.Reachability.SavitchWalk
 public import CslibFrontier.Algorithms.Lean.EditDistance.LCS
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffSumBounds
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.SeededBinomialTail
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SparseDepthTwoSharpSAT.Partition
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.QueryInsert
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Tabulate
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSim
@@ -14146,6 +14147,7 @@ public import CslibFrontier.Foundations.NumberTheory.PrimeWindowBounds
 public import CslibFrontier.Computability.WordRAM.Oracle
 public import CslibFrontier.Foundations.Analysis.ODE.AcyclicStability
 public import CslibFrontier.Crypto.Primitives.ChameleonHashConcrete
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SparseDepthTwoSharpSAT.DominanceEval
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.TernaryGolay
 public import CslibFrontier.Algorithms.Lean.ZFunction.FromPrefix
 public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.Bounds
@@ -15567,6 +15569,7 @@ public import CslibFrontier.Crypto.Computational.BatchVerify.Scheme
 public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.Basic
 public import CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroBatchIOP
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SparseDepthTwoSharpSAT
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.MinBound
 public import CslibFrontier.Foundations.Data.BitString.OrderedMoments
 public import CslibFrontier.Foundations.BooleanAnalysis.Bonami
