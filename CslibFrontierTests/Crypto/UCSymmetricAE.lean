@@ -9,11 +9,8 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthenticatedEncryptionConcrete
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Tests for Ideal Symmetric AE (`fae`) and UC Realization (`aeProtocol`)
