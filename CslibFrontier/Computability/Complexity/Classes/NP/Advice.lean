@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Circuit.Boolean.Advice
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.List.GetD
 
@@ -137,10 +136,7 @@ theorem PolyTimeReducible.mem_NPPoly (h : PolyTimeReducible enc encB A B)
   let D := Decoder.list Decoder.bits
   let g : List Bool × α → List Bool × β :=
     fun x => ((D.decode x.1).getD (encB (f x.2)).length [], f x.2)
-  have hg : ComputableInPolyTime g (encProd encBits enc) (encProd encBits encB) := by
-    refine ComputableInPolyTime.prod ?_ (hf.comp (snd encBits enc))
-    exact listGetDWithInput (D.computableInPolyTime.comp (fst encBits enc))
-      ((encoding_length encB).comp (hf.comp (snd encBits enc))) []
+  have hg : ComputableInPolyTime g (encProd encBits enc) (encProd encBits encB) := by polytime [g]
   refine ⟨adv', ?_, g ⁻¹' B', PolyTimeReducible.mem_NP ⟨g, hg, fun _ => Iff.rfl⟩ hB',
     fun a => ?_⟩
   · refine PolynomiallyBounded.mono_of_le (g := fun n =>

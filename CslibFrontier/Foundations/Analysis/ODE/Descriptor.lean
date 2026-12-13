@@ -71,6 +71,9 @@ every consistent initial state (`IndexOneDecoupling.exists_isSolutionOn_Ici_iff`
 
 * `DescriptorSystem.IsEquilibrium.isSolutionOn_iff`: deviations from an equilibrium solve the
   system with `b = 0`.
+* `DescriptorSystem.IsSolutionOn.midpoint`, `DescriptorSystem.IsSolutionOn.half_sub`: the
+  half sum of two solutions solves the system, and their half difference the system with
+  `b = 0`, with the half sum and the half difference of the inputs.
 * `DescriptorSystem.IndexOneDecoupling.isSolutionOn_iff`: `z` solves `S` exactly when it is
   reconstructed from `x = Q₁' z` and the input, and `x` solves `ẋ = A x + B u + c`.
 * `DescriptorSystem.IndexOneDecoupling.isSolutionOn_reconstruct`: conversely every solution of
@@ -160,6 +163,31 @@ theorem IsEquilibrium.isSolutionOn_iff {z₀ : ι → ℝ} (h : S.IsEquilibrium 
   funext τ
   simp
 
+/-- **Midpoint of two solutions.** If `z₁` and `z₂` solve `S` with inputs `u₁` and `u₂`, then
+`(z₁ + z₂) / 2` solves `S` with input `(u₁ + u₂) / 2`. -/
+theorem IsSolutionOn.midpoint {u₁ u₂ : ℝ → m → ℝ} {z₁ z₂ : ℝ → ι → ℝ} {s : Set ℝ}
+    (h₁ : S.IsSolutionOn u₁ z₁ s) (h₂ : S.IsSolutionOn u₂ z₂ s) :
+    S.IsSolutionOn (fun t => (2⁻¹ : ℝ) • (u₁ t + u₂ t)) (fun t => (2⁻¹ : ℝ) • (z₁ t + z₂ t)) s :=
+  fun t ht => by
+    convert ((h₁ t ht).add (h₂ t ht)).const_smul (2⁻¹ : ℝ) using 1
+    · funext τ
+      simp [mulVec_smul, mulVec_add]
+    · simp only [mulVec_smul, mulVec_add, smul_add]
+      module
+
+/-- **Half difference of two solutions.** If `z₁` and `z₂` solve `S` with inputs `u₁` and `u₂`,
+then `(z₁ - z₂) / 2` solves the deviation system (`b = 0`) with input `(u₁ - u₂) / 2`. -/
+theorem IsSolutionOn.half_sub {u₁ u₂ : ℝ → m → ℝ} {z₁ z₂ : ℝ → ι → ℝ} {s : Set ℝ}
+    (h₁ : S.IsSolutionOn u₁ z₁ s) (h₂ : S.IsSolutionOn u₂ z₂ s) :
+    S.deviation.IsSolutionOn (fun t => (2⁻¹ : ℝ) • (u₁ t - u₂ t))
+      (fun t => (2⁻¹ : ℝ) • (z₁ t - z₂ t)) s :=
+  fun t ht => by
+    convert ((h₁ t ht).sub (h₂ t ht)).const_smul (2⁻¹ : ℝ) using 1
+    · funext τ
+      simp [deviation, mulVec_smul, mulVec_sub]
+    · simp only [deviation, mulVec_smul, mulVec_sub, smul_sub, add_zero]
+      module
+
 variable (S) in
 /-- An index-one decoupling of `S`: row operations `P = [P₁; P₂]` with left inverse
 `[P₁' P₂']` and a change of unknowns `z = Q₁ x + Q₂ y` with inverse `[Q₁'; Q₂']`, such that
@@ -192,8 +220,6 @@ structure IndexOneDecoupling (κ ρ : Type*) [Fintype κ] [Fintype ρ] [Decidabl
   F₂₂ : P₂ * S.F * Q₂ = 1
   P_inv : P₁' * P₁ + P₂' * P₂ = 1
   Q_inv : Q₁ * Q₁' + Q₂ * Q₂' = 1
-  Q₁'_Q₁ : Q₁' * Q₁ = 1
-  Q₁'_Q₂ : Q₁' * Q₂ = 0
 
 namespace IndexOneDecoupling
 
@@ -247,38 +273,54 @@ private theorem E_mulVec (z : ι → ℝ) : S.E *ᵥ z = (S.E * D.Q₁) *ᵥ (D.
   rw [mulVec_mulVec, ← E_eq_mul_Q₁_mul_Q₁']
 
 omit [Fintype m] in
-private theorem P₁_E : D.P₁ * S.E = D.Q₁' := by
+/-- `P₁ E = Q₁'`: the differential rows of `E` read the differential coordinates. -/
+theorem P₁_mul_E : D.P₁ * S.E = D.Q₁' := by
   rw [E_eq_mul_Q₁_mul_Q₁' (D := D), ← Matrix.mul_assoc, ← Matrix.mul_assoc, D.E₁₁,
     Matrix.one_mul]
 
 omit [Fintype m] in
-private theorem P₂_E : D.P₂ * S.E = 0 := by
+/-- `Q₁' Q₁ = 1`: `Q₁'` is a left inverse of `Q₁`. -/
+theorem Q₁'_Q₁ : D.Q₁' * D.Q₁ = 1 := by
+  rw [← P₁_mul_E]
+  exact D.E₁₁
+
+omit [Fintype m] in
+/-- `Q₁' Q₂ = 0`: `Q₁'` annihilates the algebraic unknowns `Q₂`. -/
+theorem Q₁'_Q₂ : D.Q₁' * D.Q₂ = 0 := by
+  rw [← P₁_mul_E]
+  exact D.E₁₂
+
+omit [Fintype m] in
+/-- `P₂ E = 0`: the algebraic rows of `E` vanish. -/
+theorem P₂_mul_E : D.P₂ * S.E = 0 := by
   rw [E_eq_mul_Q₁_mul_Q₁' (D := D), ← Matrix.mul_assoc, ← Matrix.mul_assoc, D.E₂₁,
     Matrix.zero_mul]
 
 omit [Fintype m] in
-private theorem P₁_F : D.P₁ * S.F = D.A * D.Q₁' := by
+/-- `P₁ F = A Q₁'`: the differential rows of `F` factor through the differential coordinates. -/
+theorem P₁_mul_F : D.P₁ * S.F = D.A * D.Q₁' := by
   rw [mul_Q_inv (D := D) (D.P₁ * S.F), D.F₁₂, Matrix.zero_mul, add_zero, A]
 
 omit [Fintype m] in
-private theorem P₂_F : D.P₂ * S.F = D.Q₂' := by
+/-- `P₂ F = Q₂'`: the algebraic rows of `F` read the algebraic coordinates. -/
+theorem P₂_mul_F : D.P₂ * S.F = D.Q₂' := by
   rw [mul_Q_inv (D := D) (D.P₂ * S.F), D.F₂₁, D.F₂₂, Matrix.zero_mul, zero_add, Matrix.one_mul]
 
 omit [Fintype m] in
 private theorem P₁_E_mulVec (z : ι → ℝ) : D.P₁ *ᵥ (S.E *ᵥ z) = D.Q₁' *ᵥ z := by
-  rw [mulVec_mulVec, P₁_E]
+  rw [mulVec_mulVec, P₁_mul_E]
 
 omit [Fintype m] in
 private theorem P₂_E_mulVec (z : ι → ℝ) : D.P₂ *ᵥ (S.E *ᵥ z) = 0 := by
-  rw [mulVec_mulVec, P₂_E, zero_mulVec]
+  rw [mulVec_mulVec, P₂_mul_E, zero_mulVec]
 
 omit [Fintype m] in
 private theorem P₁_F_mulVec (z : ι → ℝ) : D.P₁ *ᵥ (S.F *ᵥ z) = D.A *ᵥ (D.Q₁' *ᵥ z) := by
-  rw [mulVec_mulVec, mulVec_mulVec, P₁_F]
+  rw [mulVec_mulVec, mulVec_mulVec, P₁_mul_F]
 
 omit [Fintype m] in
 private theorem P₂_F_mulVec (z : ι → ℝ) : D.P₂ *ᵥ (S.F *ᵥ z) = D.Q₂' *ᵥ z := by
-  rw [mulVec_mulVec, P₂_F]
+  rw [mulVec_mulVec, P₂_mul_F]
 
 omit [Fintype m] in
 private theorem P₂_F_Q₁ (x : κ → ℝ) : D.P₂ *ᵥ (S.F *ᵥ (D.Q₁ *ᵥ x)) = 0 := by
@@ -302,7 +344,7 @@ private theorem eq_of_P (v : ι → ℝ) : v = D.P₁' *ᵥ (D.P₁ *ᵥ v) + D.
 
 private theorem P₁_rhs (z : ι → ℝ) (v : m → ℝ) :
     D.P₁ *ᵥ (S.F *ᵥ z + S.G *ᵥ v + S.b) = D.A *ᵥ (D.Q₁' *ᵥ z) + D.B *ᵥ v + D.c := by
-  simp only [mulVec_add, mulVec_mulVec, P₁_F, B, c]
+  simp only [mulVec_add, mulVec_mulVec, P₁_mul_F, B, c]
 
 /-- The differential coordinates of a reconstructed vector are the given ones. -/
 @[simp]
@@ -543,7 +585,7 @@ private theorem blocks_of_eq (P : Matrix (κ ⊕ ρ) ι ℝ) (X : Matrix ι ι �
 
 /-- An index-one decoupling from square `P` and `Q` in partitioned form: `P' P = 1`, `Q Q' = 1`,
 `P E Q = [[1, 0], [0, 0]]` and `P F Q = [[A, 0], [0, 1]]`. -/
-@[expose] def ofPartitioned (e : ι ≃ κ ⊕ ρ) (P : Matrix (κ ⊕ ρ) ι ℝ) (P' : Matrix ι (κ ⊕ ρ) ℝ)
+@[expose] def ofPartitioned (P : Matrix (κ ⊕ ρ) ι ℝ) (P' : Matrix ι (κ ⊕ ρ) ℝ)
     (Q : Matrix ι (κ ⊕ ρ) ℝ) (Q' : Matrix (κ ⊕ ρ) ι ℝ) (A : Matrix κ κ ℝ) (hP : P' * P = 1)
     (hQ : Q * Q' = 1) (hE : P * S.E * Q = fromBlocks 1 0 0 0)
     (hF : P * S.F * Q = fromBlocks A 0 0 1) : S.IndexOneDecoupling κ ρ where
@@ -564,26 +606,14 @@ private theorem blocks_of_eq (P : Matrix (κ ⊕ ρ) ι ℝ) (X : Matrix ι ι �
   F₂₂ := by obtain ⟨-, -, -, h⟩ := blocks_of_eq P S.F Q hF; exact h
   P_inv := by rw [← fromCols_mul_fromRows, fromCols_toCols, fromRows_toRows, hP]
   Q_inv := by rw [← fromCols_mul_fromRows, fromCols_toCols, fromRows_toRows, hQ]
-  Q₁'_Q₁ := by
-    have h := (mul_eq_one_comm_of_equiv e).1 hQ
-    rw [← fromRows_toRows Q', ← fromCols_toCols Q, fromRows_mul_fromCols, ← fromBlocks_one]
-      at h
-    obtain ⟨h, -, -, -⟩ := fromBlocks_inj.1 h
-    exact h
-  Q₁'_Q₂ := by
-    have h := (mul_eq_one_comm_of_equiv e).1 hQ
-    rw [← fromRows_toRows Q', ← fromCols_toCols Q, fromRows_mul_fromCols, ← fromBlocks_one]
-      at h
-    obtain ⟨-, h, -, -⟩ := fromBlocks_inj.1 h
-    exact h
 
 omit [Fintype m] in
 /-- The state matrix of `ofPartitioned` is the block `A` of `P F Q`. -/
-theorem A_ofPartitioned (e : ι ≃ κ ⊕ ρ) (P : Matrix (κ ⊕ ρ) ι ℝ) (P' : Matrix ι (κ ⊕ ρ) ℝ)
+theorem A_ofPartitioned (P : Matrix (κ ⊕ ρ) ι ℝ) (P' : Matrix ι (κ ⊕ ρ) ℝ)
     (Q : Matrix ι (κ ⊕ ρ) ℝ) (Q' : Matrix (κ ⊕ ρ) ι ℝ) (A : Matrix κ κ ℝ) (hP : P' * P = 1)
     (hQ : Q * Q' = 1) (hE : P * S.E * Q = fromBlocks 1 0 0 0)
     (hF : P * S.F * Q = fromBlocks A 0 0 1) :
-    (ofPartitioned e P P' Q Q' A hP hQ hE hF).A = A :=
+    (ofPartitioned P P' Q Q' A hP hQ hE hF).A = A :=
   (blocks_of_eq P S.F Q hF).1
 
 /-- **Decoupling in Schur form.** Let `T`, `U` be invertible transforms of the rows and of the
@@ -591,13 +621,13 @@ unknowns with `T E U = [[E₁₁, 0], [0, 0]]` and `T F U = [[F₁₁, F₁₂],
 and `F₂₂` are invertible, and let `F₂₂ K = F₂₁`. Then
 `P = [[E₁₁⁻¹, -E₁₁⁻¹ F₁₂ F₂₂⁻¹], [0, F₂₂⁻¹]] T` and `Q = U [[1, 0], [-K, 1]]` decouple `S`, with
 state matrix `E₁₁⁻¹ (F₁₁ - F₁₂ K)` (`A_ofSchur`). -/
-@[expose] noncomputable def ofSchur (e : ι ≃ κ ⊕ ρ) (T : Matrix (κ ⊕ ρ) ι ℝ)
+@[expose] noncomputable def ofSchur (T : Matrix (κ ⊕ ρ) ι ℝ)
     (Tᵢ : Matrix ι (κ ⊕ ρ) ℝ) (U : Matrix ι (κ ⊕ ρ) ℝ) (Uᵢ : Matrix (κ ⊕ ρ) ι ℝ)
     (E₁₁ F₁₁ : Matrix κ κ ℝ) (F₁₂ : Matrix κ ρ ℝ) (F₂₁ K : Matrix ρ κ ℝ) (F₂₂ : Matrix ρ ρ ℝ)
     (hT : Tᵢ * T = 1) (hU : U * Uᵢ = 1) (hE : T * S.E * U = fromBlocks E₁₁ 0 0 0)
     (hF : T * S.F * U = fromBlocks F₁₁ F₁₂ F₂₁ F₂₂) (hE₁₁ : IsUnit E₁₁.det)
     (hF₂₂ : IsUnit F₂₂.det) (hK : F₂₂ * K = F₂₁) : S.IndexOneDecoupling κ ρ :=
-  ofPartitioned e (fromBlocks E₁₁⁻¹ (-(E₁₁⁻¹ * F₁₂ * F₂₂⁻¹)) 0 F₂₂⁻¹ * T)
+  ofPartitioned (fromBlocks E₁₁⁻¹ (-(E₁₁⁻¹ * F₁₂ * F₂₂⁻¹)) 0 F₂₂⁻¹ * T)
     (Tᵢ * fromBlocks E₁₁ F₁₂ 0 F₂₂) (U * fromBlocks 1 0 (-K) 1) (fromBlocks 1 0 K 1 * Uᵢ)
     (E₁₁⁻¹ * (F₁₁ - F₁₂ * K))
     (by
@@ -635,31 +665,31 @@ state matrix `E₁₁⁻¹ (F₁₁ - F₁₂ K)` (`A_ofSchur`). -/
 
 omit [Fintype m] in
 /-- The state matrix of the Schur-form decoupling. -/
-theorem A_ofSchur (e : ι ≃ κ ⊕ ρ) (T : Matrix (κ ⊕ ρ) ι ℝ)
+theorem A_ofSchur (T : Matrix (κ ⊕ ρ) ι ℝ)
     (Tᵢ : Matrix ι (κ ⊕ ρ) ℝ) (U : Matrix ι (κ ⊕ ρ) ℝ) (Uᵢ : Matrix (κ ⊕ ρ) ι ℝ)
     (E₁₁ F₁₁ : Matrix κ κ ℝ) (F₁₂ : Matrix κ ρ ℝ) (F₂₁ K : Matrix ρ κ ℝ) (F₂₂ : Matrix ρ ρ ℝ)
     (hT : Tᵢ * T = 1) (hU : U * Uᵢ = 1) (hE : T * S.E * U = fromBlocks E₁₁ 0 0 0)
     (hF : T * S.F * U = fromBlocks F₁₁ F₁₂ F₂₁ F₂₂) (hE₁₁ : IsUnit E₁₁.det)
     (hF₂₂ : IsUnit F₂₂.det) (hK : F₂₂ * K = F₂₁) :
-    (ofSchur e T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).A =
+    (ofSchur T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).A =
       E₁₁⁻¹ * (F₁₁ - F₁₂ * K) :=
   A_ofPartitioned ..
 
 omit [Fintype m] in
 /-- The differential coordinates of the Schur-form decoupling are the first rows of `Uᵢ`. -/
-theorem Q₁'_ofSchur (e : ι ≃ κ ⊕ ρ) (T : Matrix (κ ⊕ ρ) ι ℝ)
+theorem Q₁'_ofSchur (T : Matrix (κ ⊕ ρ) ι ℝ)
     (Tᵢ : Matrix ι (κ ⊕ ρ) ℝ) (U : Matrix ι (κ ⊕ ρ) ℝ) (Uᵢ : Matrix (κ ⊕ ρ) ι ℝ)
     (E₁₁ F₁₁ : Matrix κ κ ℝ) (F₁₂ : Matrix κ ρ ℝ) (F₂₁ K : Matrix ρ κ ℝ) (F₂₂ : Matrix ρ ρ ℝ)
     (hT : Tᵢ * T = 1) (hU : U * Uᵢ = 1) (hE : T * S.E * U = fromBlocks E₁₁ 0 0 0)
     (hF : T * S.F * U = fromBlocks F₁₁ F₁₂ F₂₁ F₂₂) (hE₁₁ : IsUnit E₁₁.det)
     (hF₂₂ : IsUnit F₂₂.det) (hK : F₂₂ * K = F₂₁) :
-    (ofSchur e T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).Q₁' = Uᵢ.toRows₁ := by
+    (ofSchur T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).Q₁' = Uᵢ.toRows₁ := by
   ext i j
   simp [ofSchur, ofPartitioned, Matrix.mul_apply, Fintype.sum_sum_type, Matrix.one_apply]
 
 section Schur
 
-variable (e : ι ≃ κ ⊕ ρ) (T : Matrix (κ ⊕ ρ) ι ℝ) (Tᵢ : Matrix ι (κ ⊕ ρ) ℝ) (U : Matrix ι (κ ⊕ ρ) ℝ)
+variable (T : Matrix (κ ⊕ ρ) ι ℝ) (Tᵢ : Matrix ι (κ ⊕ ρ) ℝ) (U : Matrix ι (κ ⊕ ρ) ℝ)
   (Uᵢ : Matrix (κ ⊕ ρ) ι ℝ) (E₁₁ F₁₁ : Matrix κ κ ℝ) (F₁₂ : Matrix κ ρ ℝ) (F₂₁ K : Matrix ρ κ ℝ)
   (F₂₂ : Matrix ρ ρ ℝ) (hT : Tᵢ * T = 1) (hU : U * Uᵢ = 1)
   (hE : T * S.E * U = fromBlocks E₁₁ 0 0 0) (hF : T * S.F * U = fromBlocks F₁₁ F₁₂ F₂₁ F₂₂)
@@ -668,7 +698,7 @@ variable (e : ι ≃ κ ⊕ ρ) (T : Matrix (κ ⊕ ρ) ι ℝ) (Tᵢ : Matrix �
 omit [Fintype m] in
 /-- The differential rows of `P` in the Schur-form decoupling. -/
 theorem P₁_ofSchur :
-    (ofSchur e T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).P₁ =
+    (ofSchur T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).P₁ =
       E₁₁⁻¹ * (T.toRows₁ - F₁₂ * F₂₂⁻¹ * T.toRows₂) := by
   have h : (fromBlocks E₁₁⁻¹ (-(E₁₁⁻¹ * F₁₂ * F₂₂⁻¹)) 0 F₂₂⁻¹ * T).toRows₁ =
       fromCols E₁₁⁻¹ (-(E₁₁⁻¹ * F₁₂ * F₂₂⁻¹)) * fromRows T.toRows₁ T.toRows₂ := by
@@ -682,7 +712,7 @@ theorem P₁_ofSchur :
 omit [Fintype m] in
 /-- The algebraic rows of `P` in the Schur-form decoupling. -/
 theorem P₂_ofSchur :
-    (ofSchur e T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).P₂ =
+    (ofSchur T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).P₂ =
       F₂₂⁻¹ * T.toRows₂ := by
   ext i j
   simp [ofSchur, ofPartitioned, toRows₂_apply, Matrix.mul_apply, Fintype.sum_sum_type]
@@ -690,7 +720,7 @@ theorem P₂_ofSchur :
 omit [Fintype m] in
 /-- The differential columns of `Q` in the Schur-form decoupling. -/
 theorem Q₁_ofSchur :
-    (ofSchur e T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).Q₁ =
+    (ofSchur T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).Q₁ =
       U.toCols₁ - U.toCols₂ * K := by
   ext i j
   simp [ofSchur, ofPartitioned, toCols₁_apply, toCols₂_apply, Matrix.mul_apply,
@@ -699,7 +729,7 @@ theorem Q₁_ofSchur :
 omit [Fintype m] in
 /-- The algebraic columns of `Q` in the Schur-form decoupling. -/
 theorem Q₂_ofSchur :
-    (ofSchur e T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).Q₂ = U.toCols₂ := by
+    (ofSchur T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).Q₂ = U.toCols₂ := by
   ext i j
   simp [ofSchur, ofPartitioned, toCols₂_apply, Matrix.mul_apply, Fintype.sum_sum_type,
     Matrix.one_apply]
@@ -710,8 +740,8 @@ omit [Fintype m] in
 `B`. -/
 theorem P₂_G_B_ofSchur {W : Matrix ρ m ℝ} {B : Matrix κ m ℝ}
     (hW : F₂₂ * W = T.toRows₂ * S.G) (hB : E₁₁ * B = T.toRows₁ * S.G - F₁₂ * W) :
-    (ofSchur e T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).P₂ * S.G = W ∧
-      (ofSchur e T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).B = B := by
+    (ofSchur T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).P₂ * S.G = W ∧
+      (ofSchur T Tᵢ U Uᵢ E₁₁ F₁₁ F₁₂ F₂₁ K F₂₂ hT hU hE hF hE₁₁ hF₂₂ hK).B = B := by
   have hW' : F₂₂⁻¹ * (T.toRows₂ * S.G) = W := by
     rw [← hW, ← Matrix.mul_assoc, nonsing_inv_mul _ hF₂₂, Matrix.one_mul]
   refine ⟨by rw [P₂_ofSchur, Matrix.mul_assoc, hW'], ?_⟩

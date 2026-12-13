@@ -32,8 +32,8 @@ which both `f` and `g` are reducible. So the join is a least upper bound for `�
 * `left_le_join`, `right_le_join`: `f ≤ᵀ f ⊕ g` and `g ≤ᵀ f ⊕ g`.
 * `join_le`: if `f ≤ᵀ h` and `g ≤ᵀ h`, then `f ⊕ g ≤ᵀ h`.
 * `TuringDegree.join_mono`, `TuringDegree.join_congr`: the join respects `≤ᵀ` and `≡ᵀ`.
-* `TuringDegree.instSemilatticeSup`: Turing degrees form a join semilattice, with `⊔` given on
-  representatives by the join (`TuringDegree.sup_def`).
+* `Cslib.ForMathlib.TuringDegree.instSemilatticeSup`: Turing degrees form a join semilattice,
+  with `⊔` given on representatives by the join (`TuringDegree.sup_def`).
 
 ## Implementation notes
 
@@ -237,21 +237,29 @@ lemma sup_mk (f g : ℕ →. ℕ) :
     (toAntisymmetrization TuringReducible g) =
     toAntisymmetrization TuringReducible (f ⊕ g) := rfl
 
+end TuringDegree
+
+namespace Cslib.ForMathlib.TuringDegree
+
 instance instSemilatticeSup : SemilatticeSup TuringDegree where
-  sup := sup
+  sup := TuringDegree.sup
   le_sup_left a b := by
-    induction a using Quotient.inductionOn'
-    induction b using Quotient.inductionOn'
+    induction a using Quotient.inductionOn
+    induction b using Quotient.inductionOn
     exact left_le_join _ _
   le_sup_right a b := by
-    induction a using Quotient.inductionOn'
-    induction b using Quotient.inductionOn'
+    induction a using Quotient.inductionOn
+    induction b using Quotient.inductionOn
     exact right_le_join _ _
   sup_le {a b c} ha hb := by
-    induction a using Quotient.inductionOn'
-    induction b using Quotient.inductionOn'
-    induction c using Quotient.inductionOn'
+    induction a using Quotient.inductionOn
+    induction b using Quotient.inductionOn
+    induction c using Quotient.inductionOn
     exact join_le _ _ _ ha hb
+
+end Cslib.ForMathlib.TuringDegree
+
+namespace TuringDegree
 
 /-- The sup on Turing degrees agrees with the Turing join on representatives. -/
 @[simp]

@@ -8,7 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Foundations.Probability.BernsteinPi
-public import CslibFrontier.MachineLearning.OnlineLearning.BernsteinOnlineToBatch
+public import CslibFrontier.MachineLearning.OnlineLearning.HighProbabilityOnlineToBatch
 public import CslibFrontier.Probability.Freedman
 import CslibFrontier.Probability.PMF.Coin
 
@@ -17,8 +17,8 @@ import CslibFrontier.Probability.PMF.Coin
 
 Exercises `CslibFrontier.Probability.BennettStep`, `CslibFrontier.Probability.Freedman`,
 `CslibFrontier.Foundations.Probability.BernsteinPi`, and
-`CslibFrontier.MachineLearning.OnlineLearning.BernsteinOnlineToBatch` on concrete instances and
-subtle model boundaries:
+`CslibFrontier.MachineLearning.OnlineLearning.HighProbabilityOnlineToBatch` on concrete instances
+and subtle model boundaries:
 
 1. **Scalar Bennett–Bernstein checks**: `sq_div_two_mul_le_klFun_one_add` at `u = 3` and
    one-sided `exp_sub_one_sub_le_mul_sq` at `u = -5 ≤ 2` (`|u| > b`).
@@ -95,7 +95,8 @@ theorem adaptive_freedman_maximal_checked :
     norm_num
   refine ⟨hpv, hmass, ?_⟩
   have hfreedman := seqProcess_bernstein_maximal_ge_le fairCoinStep adaptiveMartingale
-    adaptivePredVar (b := 6) (v := 1) (ε := 3) (by norm_num) (by norm_num) (by norm_num) 2
+    adaptivePredVar (b := 6) (v := 1) (ε := 3) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) 2
     (fun k hk h _ => by
       interval_cases k
       · rw [tsum_fintype, Fintype.sum_bool]
@@ -146,7 +147,7 @@ theorem freedman_infinite_and_boundaries_checked :
     let V : ∀ k : ℕ, (Fin k → ℕ) → ℝ := fun _ _ => 0
     ((seqProcess stepNat 3).toOuterMeasure
       {h : Fin 3 → ℕ | ∃ (k : ℕ) (hk : k ≤ 3),
-        X 0 Fin.elim0 + 0 ≤ X k (Fin.take k hk h) ∧ seqPredVar V k (Fin.take k hk h) ≤ 0}).toReal ≤
+        X 0 Fin.elim0 + 0 ≤ X k (Fin.take k hk h) ∧ seqPredVar V k (Fin.take k hk h) ≤ 1}).toReal ≤
         1 ∧
     ((seqProcess stepNat 3).toOuterMeasure
       {h : Fin 3 → ℕ | ∃ (k : ℕ) (hk : k ≤ 3),
@@ -166,17 +167,17 @@ theorem freedman_infinite_and_boundaries_checked :
     simp [X]
   refine ⟨?_, ?_, ?_⟩
   · simpa using seqProcess_exists_prefix_ge_and_var_le stepNat X V
-      (b := 1) (v := 0) (ε := 0) (by norm_num) (by norm_num) (by norm_num) 3 hd1 hd2
+      (b := 1) (v := 1) (ε := 0) (by norm_num) (by norm_num) (by norm_num) (by norm_num) 3 hd1 hd2
       (fun _ _ _ _ => by simp [X]) (fun _ _ _ _ _ _ => by simp [X])
       (fun _ _ _ _ => by simp [X, V])
   · have h := seqProcess_exists_prefix_ge_and_var_le stepNat X V
-      (b := 0) (v := 1) (ε := 1) (by norm_num) (by norm_num) (by norm_num) 3 hd1 hd2
+      (b := 0) (v := 1) (ε := 1) (by norm_num) (by norm_num) (by norm_num) (by norm_num) 3 hd1 hd2
       (fun _ _ _ _ => by simp [X]) (fun _ _ _ _ _ _ => by simp [X])
       (fun _ _ _ _ => by simp [X, V])
     refine h.trans_eq (congrArg Real.exp ?_)
     norm_num
   · have h := seqProcess_exists_prefix_ge_and_var_le stepNat X V
-      (b := 2) (v := 0) (ε := 3) (by norm_num) (by norm_num) (by norm_num) 3 hd1 hd2
+      (b := 2) (v := 0) (ε := 3) (by norm_num) (by norm_num) (by norm_num) (by norm_num) 3 hd1 hd2
       (fun _ _ _ _ => by simp [X]) (fun _ _ _ _ _ _ => by simp [X])
       (fun _ _ _ _ => by simp [X, V])
     refine h.trans_eq (congrArg Real.exp ?_)
@@ -185,7 +186,7 @@ theorem freedman_infinite_and_boundaries_checked :
 /-! ### 4. Zero-variance fast-rate (`O(log (1 / δ) / T)`) Bernstein online-to-batch check -/
 
 theorem bernstein_online_to_batch_zero_var_checked {Z : Type*} [MeasurableSpace Z]
-    (D : Measure Z) [IsProbabilityMeasure D] (T : ℕ) {δ : ℝ} (hδ : 0 < δ)
+    (D : Measure Z) [IsProbabilityMeasure D] {T : ℕ} (hT : 0 < T) {δ : ℝ} (hδ : 0 < δ)
     (hδ1 : δ ≤ 1) :
     (Measure.pi fun _ : Fin T => D).real
       {_S : Fin T → Z | 2 * Real.log (1 / δ) / (3 * T) <
@@ -193,10 +194,10 @@ theorem bernstein_online_to_batch_zero_var_checked {Z : Type*} [MeasurableSpace 
           (T : ℝ)⁻¹ * ∑ _ : Fin T, (1 / 2 : ℝ)} ≤ δ := by
   let ℓ : Unit → Z → ℝ := fun _ _ => 1 / 2
   let w : Fin T → (Fin T → Z) → Unit := fun _ _ => ()
-  have h := measureReal_average_trueRisk_gt_le_bernstein (D := D) (T := T)
+  have h := measureReal_average_trueRisk_gt_le_bernstein (D := D) (T := T) hT
     (ℓ := ℓ) measurable_const (w := w) (fun _ => measurable_const)
     (fun _ _ _ _ _ => rfl) (a := 0) (b := 1)
-    (fun _ _ _ => ⟨by norm_num [ℓ], by norm_num [ℓ]⟩) (s2 := 0) le_rfl
+    (fun _ _ _ => ⟨by norm_num [ℓ], by norm_num [ℓ]⟩) (s2 := 0)
     (fun _ _ => by
       simp only [ℓ, w, trueRisk_def, integral_const, probReal_univ, smul_eq_mul, one_mul, sub_self,
         ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, le_rfl])

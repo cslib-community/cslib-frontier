@@ -8,13 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.NatLog
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fintype.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Explicit bounds for the shallow-circuit recurrence
@@ -45,35 +43,23 @@ theorem construction_size_bound {k n U V B N A D E : ℕ} (hk : 1 ≤ k)
     (hv : V ≤ 2 ^ (D * k)) (hb : B ≤ 2 ^ (E * k)) :
     1 + (n + 1) * (1 + (3 ^ U * (n + 1)) * (2 + V * (B + 2))) ≤
       2 ^ ((2 * A + 2 * N + D + E + 8) * k) := by
-  have h1 : 1 ≤ 2 ^ (0 * k) := by simp
-  have h2 : 2 ≤ 2 ^ (1 * k) := by simpa using Nat.le_self_pow (by omega) 2
-  have hn1 := Nat.add_le_two_pow_add_add_one_mul hk hn h1
-  have hB2 := Nat.add_le_two_pow_add_add_one_mul hk hb h2
-  have hU : 3 ^ U ≤ 2 ^ ((2 * A) * k) := by
-    calc
-      3 ^ U ≤ (2 ^ 2) ^ U := Nat.pow_le_pow_left (by norm_num) _
+  have : 3 ^ U ≤ 2 ^ (2 * U) := by
+    calc 3 ^ U ≤ (2 ^ 2) ^ U := Nat.pow_le_pow_left (by decide) _
       _ = 2 ^ (2 * U) := (pow_mul ..).symm
-      _ ≤ _ := Nat.pow_le_pow_right (by omega) (by nlinarith)
-  have h := Nat.add_le_two_pow_add_add_one_mul hk h1
-    (Nat.mul_le_two_pow_add_mul hn1 (Nat.add_le_two_pow_add_add_one_mul hk h1
-      (Nat.mul_le_two_pow_add_mul (Nat.mul_le_two_pow_add_mul hU hn1)
-        (Nat.add_le_two_pow_add_add_one_mul hk h2 (Nat.mul_le_two_pow_add_mul hv hB2)))))
-  exact h.trans_eq (congrArg (2 ^ ·) (by ring))
+  have : 2 * U + 2 * (N * k) + D * k + E * k + 8 ≤ (2 * A + 2 * N + D + E + 8) * k := by
+    nlinarith
+  nat_log
 
 /-- Polynomial factors in the moduli fit into the exponential envelope. -/
 theorem sum_sq_moduli_bound {r C k : ℕ} (hk : 1 ≤ k)
     (m : Fin r → ℕ) (hm : ∀ i, m i ≤ C * k) :
     ∑ i, (m i) ^ 2 ≤ 2 ^ ((r + 2 * C + 2) * k) := by
-  have hC := Nat.le_two_pow_mul C k hk
-  have hk' : k ≤ 2 ^ (1 * k) := by simpa using (Nat.lt_two_pow_self (n := k)).le
-  have hCk := Nat.mul_le_two_pow_add_mul hC hk'
-  have hsq := Nat.mul_le_two_pow_add_mul hCk hCk
-  have h := Nat.mul_le_two_pow_add_mul (Nat.le_two_pow_mul r k hk) hsq
+  have : r + 2 * C + 2 * k ≤ (r + 2 * C + 2) * k := by nlinarith
   calc
     ∑ i, (m i) ^ 2 ≤ ∑ _i : Fin r, (C * k) ^ 2 :=
       sum_le_sum fun i _ => Nat.pow_le_pow_left (hm i) 2
     _ = r * ((C * k) * (C * k)) := by simp [pow_two]
-    _ ≤ _ := h.trans_eq (congrArg (2 ^ ·) (by ring))
+    _ ≤ _ := by nat_log
 
 /-- Two blocks fit into the smaller instance used by the depth induction. -/
 theorem pair_size_bound {n d k m : ℕ} (hk : 1 ≤ k) (hn : n ≤ k ^ (d + 2))

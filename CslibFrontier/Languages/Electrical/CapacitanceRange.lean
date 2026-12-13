@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Electrical.SparseDecoupling
 import CslibFrontier.Foundations.Analysis.ODE.PolytopicLyapunov
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.GetD
 import Mathlib.LinearAlgebra.Matrix.Nondegenerate
 
@@ -617,7 +618,7 @@ theorem guarantee_of_check (h : cert.check c = true) : cert.Guarantee c := by
     rwa [← realOfRows, realOfRows_genLyapunovResidualRows, ← realOfRows_mul, hlin] at this
   have hRC : (genLyapunovResidual Â (realOfRows k k p.Q) (E₀ + (C - C₀) • Δ) cert.α).PosDef :=
     Matrix.posDef_genLyapunovResidual_of_mem_Icc hQ'.posSemidef (by exact_mod_cast hα.le)
-      ⟨by push_cast; linarith, by push_cast; linarith⟩ (hres (p.lo - C₀) (by rwa [neg_sub]))
+      ⟨by cast_linarith, by cast_linarith⟩ (hres (p.lo - C₀) (by rwa [neg_sub]))
       (hres (p.hi - C₀) (by rwa [neg_sub]))
   obtain ⟨hunit, M, hM⟩ := Matrix.exists_norm_le_exp_of_genLyapunovResidual hQ' hRC
   have hF : S.F = realOfSparse c.size c.size c.fSparse := Netlist.mna_F_eq
@@ -630,7 +631,7 @@ theorem guarantee_of_check (h : cert.check c = true) : cert.Guarantee c := by
     hblk hΔ₁₁
   obtain ⟨D, hDA, hDQ⟩ := SparseDecouplingCert.exists_decoupling_of_add hd
     (Netlist.length_capacitanceRows hb) h₁₂ h₂₁ h₂₂ (Netlist.mnaWithCapacitance_E hcap) hF
-    (by rw [hE₁₁', hΔ₁₁']; exact hunit)
+    (hE₁₁'.symm ▸ hΔ₁₁'.symm ▸ hunit)
   have hDA' : D.A = (E₀ + (C - C₀) • Δ)⁻¹ * Â := by
     rw [hDA, ← (SparseDecouplingCert.spec hd).hA, hE₁₁', hΔ₁₁']
   have heq : S.IsEquilibrium (realOfList c.size cert.z₀) :=
@@ -641,7 +642,7 @@ theorem guarantee_of_check (h : cert.check c = true) : cert.Guarantee c := by
       heq.isSolutionOn (Ici 0)
   · obtain ⟨z, hz, h0⟩ := (D.exists_isSolutionOn_Ici_iff (u := 0) continuousOn_const
       (D.reconstruct x₀ 0)).2
-      (by rw [DescriptorSystem.IndexOneDecoupling.Q₁'_mulVec_reconstruct]; rfl)
+      (congrArg (D.reconstruct · 0) (D.Q₁'_mulVec_reconstruct x₀ 0).symm)
     refine ⟨fun t j => z t (Fin.castAdd _ j), fun t b => z t (Fin.natAdd _ b), ?_, ?_⟩
     · simpa only [Netlist.IsTrajectoryOnWithCapacitance, Fin.append_castAdd_natAdd] using hz
     · rw [Fin.append_castAdd_natAdd, h0, ← hDQ]

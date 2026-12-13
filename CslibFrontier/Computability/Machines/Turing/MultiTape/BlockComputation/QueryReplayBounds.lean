@@ -62,7 +62,7 @@ theorem length_runFrom_loadView_le (M : MultiTapeTM k Bool Q) (w : List Bool)
     (encConfig ((machine M).runFrom w (loadView w.length b J v) t)).length ≤
       1024 * (k + 1) *
         (b + Nat.log2 w.length + Nat.card (Option Q) +
-          Nat.card MultiTapeNTM.ChoiceTable.OutputTrack + 1) := by
+          Nat.card OutputSummary + 1) := by
   rw [runFrom_loadView_min M w b J v t]
   let u := min t b
   let state := (machine M).runFrom w (loadView w.length b J v) u
@@ -75,14 +75,14 @@ theorem length_runFrom_loadView_le (M : MultiTapeTM k Bool Q) (w : List Bool)
     omega
   have hin : state.inputPos ≤ state.inputLength + 1 := by
     rw [hrep.inputLength, hrep.inputPos]
-    have hp := (M.runFrom (embedCfg (input := w) b J v.1 v.2) u).inputPos.isLt
+    have hp := (M.runFrom (embedCfg (input := w) b J v.control v.window) u).inputPos.isLt
     omega
   have hheads (h : Fin k) : state.heads h ≤ 3 * state.width := by
     have hdist := abs_le.mp
-      (M.workTapePos_runFrom_abs_sub_le (embedCfg (input := w) b J v.1 v.2) u h)
-    rw [hrep.heads h, hstart.heads h] at hdist
-    have hr := ZMod.val_lt (v.1.2.1 (some h))
-    rw [show (loadView w.length b J v).heads h = b + (v.1.2.1 (some h)).val from rfl] at hdist
+      (M.workTapePos_runFrom_abs_sub_le (embedCfg (input := w) b J v.control v.window) u h)
+    have h0 : (loadView w.length b J v).heads h = b + (v.control.offsets (some h)).val := rfl
+    rw [hrep.heads h, hstart.heads h, h0] at hdist
+    have hr := ZMod.val_lt (v.control.offsets (some h))
     rw [hwidth]
     dsimp only [state]
     omega
@@ -97,7 +97,7 @@ theorem length_rawResult_runFrom_loadView_le (M : MultiTapeTM k Bool Q) (w : Lis
     (b : ℕ) (J : Option (Fin k) → ℤ) (v : View k Q b) (t : ℕ) :
     (encRawResult (rawResult ((machine M).runFrom w (loadView w.length b J v) t))).length ≤
       128 * (k + 1) *
-        (b + Nat.card (Option Q) + Nat.card MultiTapeNTM.ChoiceTable.OutputTrack + 1) := by
+        (b + Nat.card (Option Q) + Nat.card OutputSummary + 1) := by
   have hb := length_encRawResult_le ((machine M).runFrom w (loadView w.length b J v) t)
     (length_cells_runFrom_loadView_le M w b J v t)
     (cells_le_two_runFrom_loadView M w b J v t)

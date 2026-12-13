@@ -7,7 +7,7 @@ Authors: Karn Seth, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.ZMod.ValMinAbs
+public import CslibFrontier.Foundations.Data.ZMod.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 

@@ -11,18 +11,10 @@ public import CslibFrontier.Crypto.Computational.Kilian.Soundness
 public import CslibFrontier.Crypto.Computational.Kilian.Succinct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.BoundedPrefix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Worst-case bounded-prefix raw verifier and raw prover soundness for Kilian's protocol
@@ -211,9 +203,7 @@ private lemma length_encKilianOpening_le_of_merkleVerify {k root : List Bool} {d
   have hpathEnc : (encList encBits o.path).length ≤ d * (2 * k.length + 1) := by
     refine (length_encList_le encBits o.path fun s hs => ?_).trans (by rw [hpathLen])
     exact (hpathBits s hs).le.trans hroot
-  simp only [encKilianOpening_apply, length_encProd, encBool_apply, List.length_singleton,
-    kilianOpeningEncBound]
-  omega
+  enc_len [encKilianOpening_apply, kilianOpeningEncBound]
 
 private lemma length_encList_opening_le_of_kilianCheck {k : List Bool} {x : α} {root ρ : List Bool}
     {answers : List (MerkleOpening Bool)}
@@ -254,8 +244,7 @@ private lemma length_encKilianResponse_le_sum {k : List Bool} {x : α} (ρs : Li
       have htail := ih resp' hlen fun ρ' a' hmem =>
         hrep ρ' a' (by simp [List.zip_cons_cons, hmem])
       dsimp only [encKilianResponse] at htail ⊢
-      simp only [encList_cons, List.length_append, length_delimit, List.map_cons, List.sum_cons]
-      omega
+      enc_len [List.map_cons, List.sum_cons]
 
 /-- **Accepted transcripts fit under `kilianRawProverCap`**: any transcript accepted by
 `kilianVerify` with `root.length ≤ k.length` has encoded pair length at most
@@ -269,8 +258,7 @@ theorem length_encKilianProverMsg_le_cap_of_kilianVerify {k : List Bool} {x : α
   obtain ⟨hlenEq, hall⟩ := hver
   have hresp := length_encKilianResponse_le_sum (V := V) (k := k) (x := x) ρs resp hlenEq
     fun ρ answers hmem => length_encList_opening_le_of_kilianCheck (hall (ρ, answers) hmem) hroot
-  simp only [length_encProd, encBits_apply, kilianRawProverCap]
-  omega
+  enc_len [kilianRawProverCap]
 
 /-- Honest prover transcripts for digest-length hash functions fit strictly under
 `kilianRawProverCap`. -/
@@ -376,63 +364,10 @@ theorem computableInPolyTime_kilianRawProverCap
     ComputableInPolyTime
       (fun ch : KilianChallengeInput α => kilianRawProverCap V ch.key ch.stmt ch.challenges)
       (encKilianChallengeInput enc) encUnary := by
-  have hk : ComputableInPolyTime (fun ch : KilianChallengeInput α => ch.key)
-      (encKilianChallengeInput enc) encBits :=
-    encKilianChallengeInput_key_polyTime enc ComputableInPolyTime.id'
-  have hkLen : ComputableInPolyTime (fun ch : KilianChallengeInput α => ch.key.length)
-      (encKilianChallengeInput enc) encUnary :=
-    ComputableInPolyTime.length_bits.comp hk
-  have hstmt : ComputableInPolyTime (fun ch : KilianChallengeInput α => ch.stmt)
-      (encKilianChallengeInput enc) enc :=
-    encKilianChallengeInput_stmt_polyTime enc ComputableInPolyTime.id'
-  have hρs : ComputableInPolyTime (fun ch : KilianChallengeInput α => ch.challenges)
-      (encKilianChallengeInput enc) (encList encBits) :=
-    encKilianChallengeInput_challenges_polyTime enc ComputableInPolyTime.id'
-  have htable := (PCPVerifier.isPolyTime_queryTable hV hcoins).comp hstmt
-  have hdepth : ComputableInPolyTime (fun ch : KilianChallengeInput α => kilianDepth V ch.stmt)
-      (encKilianChallengeInput enc) encUnary :=
-    (ComputableInPolyTime.unary_clog_const 2).comp
-      ((ComputableInPolyTime.length_list encNat).comp htable)
-  have hprefix : ComputableInPolyTime
-      (fun ch : KilianChallengeInput α => 2 * ch.key.length + 1)
-      (encKilianChallengeInput enc) encUnary :=
-    ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) hkLen)
-      (ComputableInPolyTime.const 1)
-  have hob : ComputableInPolyTime
-      (fun ch : KilianChallengeInput α =>
-        kilianOpeningEncBound ch.key.length (kilianDepth V ch.stmt))
-      (encKilianChallengeInput enc) encUnary := by
-    unfold kilianOpeningEncBound
-    exact ComputableInPolyTime.unary_add' (ComputableInPolyTime.const 3)
-      (ComputableInPolyTime.unary_mul' hdepth hprefix)
-  have hfst := ComputableInPolyTime.fst (encKilianChallengeInput enc) encBits
-  have hsnd := ComputableInPolyTime.snd (encKilianChallengeInput enc) encBits
-  have hq : ComputableInPolyTime
-      (fun p : KilianChallengeInput α × List Bool => (V.queries (p.1.stmt, p.2)).length)
-      (encProd (encKilianChallengeInput enc) encBits) encUnary :=
-    (ComputableInPolyTime.length_list encNat).comp
-      (hV.queries.comp ((hstmt.comp hfst).prod hsnd))
-  have hterm : ComputableInPolyTime
-      (fun p : KilianChallengeInput α × List Bool =>
-        2 * ((V.queries (p.1.stmt, p.2)).length *
-          (2 * kilianOpeningEncBound p.1.key.length (kilianDepth V p.1.stmt) + 1)) + 1)
-      (encProd (encKilianChallengeInput enc) encBits) encUnary := by
-    have hob' := ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2) (hob.comp hfst))
-      (ComputableInPolyTime.const 1)
-    exact ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2)
-        (ComputableInPolyTime.unary_mul' hq hob'))
-      (ComputableInPolyTime.const 1)
-  have hmap := ComputableInPolyTime.mapWithInput
-    (f := fun ch ρ =>
-      2 * ((V.queries (ch.stmt, ρ)).length *
-        (2 * kilianOpeningEncBound ch.key.length (kilianDepth V ch.stmt) + 1)) + 1)
-    hρs hterm
-  have hsum := ComputableInPolyTime.unary_sum.comp hmap
-  unfold kilianRawProverCap
-  exact ComputableInPolyTime.unary_add' hprefix hsum
+  have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
+  have _ := ComputableInPolyTime.unary_clog_const 2
+  have _ := hV.queries
+  realize_ppt [kilianRawProverCap, kilianOpeningEncBound, kilianDepth]
 
 /-- **Polynomial-time certificate for `kilianVerifyRawBounded`**: decodes and verifies the raw
 prover bitstring within polynomial time in `|(ch, rawProver)|`. -/
@@ -445,48 +380,21 @@ theorem computableInPolyTime_kilianVerifyRawBounded
     ComputableInPolyTime
       (fun p : KilianChallengeInput α × List Bool => kilianVerifyRawBounded H V p.1 p.2)
       (encProd (encKilianChallengeInput enc) encBits) encBool := by
-  have hch := ComputableInPolyTime.fst (encKilianChallengeInput enc) encBits
-  have hraw := ComputableInPolyTime.snd (encKilianChallengeInput enc) encBits
-  have hcap := (computableInPolyTime_kilianRawProverCap hV hcoins).comp hch
-  have hle : ComputableInPolyTime
-      (fun p : KilianChallengeInput α × List Bool =>
-        decide (p.2.length ≤ kilianRawProverCap V p.1.key p.1.stmt p.1.challenges))
-      (encProd (encKilianChallengeInput enc) encBits) encBool :=
-    ComputableInPolyTime.unary_le.comp
-      ((ComputableInPolyTime.length_bits.comp hraw).prod hcap)
-  have hdec := kilianProverMsgDecoder.computableInPolyTime.comp hraw
+  have _ := computableInPolyTime_kilianRawProverCap hV hcoins
+  have _ := kilianProverMsgDecoder.computableInPolyTime
   have hview : ComputableInPolyTime
       (fun p : KilianChallengeInput α × List Bool =>
         ({ key := p.1.key, stmt := p.1.stmt,
            root := (kilianProverMsgDecoder.decode p.2).1,
            challenges := p.1.challenges,
            response := (kilianProverMsgDecoder.decode p.2).2 } : KilianView α))
-      (encProd (encKilianChallengeInput enc) encBits) (encKilianView enc) := by
-    have hkey : ComputableInPolyTime (fun p : KilianChallengeInput α × List Bool => p.1.key)
-        (encProd (encKilianChallengeInput enc) encBits) encBits := by fun_prop
-    have hstmt : ComputableInPolyTime (fun p : KilianChallengeInput α × List Bool => p.1.stmt)
-        (encProd (encKilianChallengeInput enc) encBits) enc := by fun_prop
-    have hchal : ComputableInPolyTime
-        (fun p : KilianChallengeInput α × List Bool => p.1.challenges)
-        (encProd (encKilianChallengeInput enc) encBits) (encList encBits) := by fun_prop
-    have hroot : ComputableInPolyTime
-        (fun p : KilianChallengeInput α × List Bool => (kilianProverMsgDecoder.decode p.2).1)
-        (encProd (encKilianChallengeInput enc) encBits) encBits :=
-      (ComputableInPolyTime.fst encBits encKilianResponse).comp hdec
-    have hresp : ComputableInPolyTime
-        (fun p : KilianChallengeInput α × List Bool => (kilianProverMsgDecoder.decode p.2).2)
-        (encProd (encKilianChallengeInput enc) encBits) encKilianResponse :=
-      (ComputableInPolyTime.snd encBits encKilianResponse).comp hdec
-    have hclaim : ComputableInPolyTime
-        (fun p : KilianChallengeInput α × List Bool =>
-          ({ key := p.1.key, stmt := p.1.stmt,
-             root := (kilianProverMsgDecoder.decode p.2).1 } : KilianClaim α))
-        (encProd (encKilianChallengeInput enc) encBits) (encKilianClaim enc) :=
-      encKilianClaim_mk_polyTime enc hkey hstmt hroot
-    exact encKilianView_mk_polyTime enc hclaim hchal hresp
-  have hver := (computableInPolyTime_kilianVerify hH hlen hV hcoins).comp hview
-  unfold kilianVerifyRawBounded
-  exact ComputableInPolyTime.bool_and' hle hver
+      (encProd (encKilianChallengeInput enc) encBits) (encKilianView enc) :=
+    encKilianView_mk_polyTime enc
+      (encKilianClaim_mk_polyTime enc (by realize_ppt) (by realize_ppt) (by realize_ppt))
+      (by realize_ppt) (by realize_ppt)
+  have _ := (computableInPolyTime_kilianVerify hH hlen hV hcoins).comp hview
+  simp only [kilianVerifyRawBounded]
+  realize_ppt
 
 /-- **Worst-case verifier runtime and space on arbitrary unbounded raw provers (by verifier input
 length)**: there is one fixed binary `MultiTapeTM` computing `kilianVerifyRawBounded` on every
@@ -573,9 +481,7 @@ theorem computableInTimeAndSpace_kilianVerifyRawBounded_of_params
         (Nat.mul_le_mul_right _ (hn.trans (Nat.le_add_right _ _)))
     have hkey_le : ch.key.length ≤ n + (enc ch.stmt).length := hk.trans (Nat.le_add_right _ _)
     have hstmt_le : (enc ch.stmt).length ≤ n + (enc ch.stmt).length := Nat.le_add_left _ _
-    simp only [encKilianChallengeInput_apply, length_encProd, encBits_apply]
-    dsimp only [inBound]
-    omega
+    enc_len [encKilianChallengeInput_apply, inBound]
   have ht_mono :
       t (encKilianChallengeInput enc ch).length ≤ tBound (n + (enc ch.stmt).length) :=
     Nat.mul_le_mul_left ct (Nat.pow_le_pow_left (Nat.succ_le_succ hch_len) dt)
@@ -607,26 +513,17 @@ def KilianRawProver.toKilianProver (P : KilianRawProver α) : KilianProver α wh
 theorem KilianRawProver.IsPPT.toKilianProver {enc : α ↪ List Bool} {P : KilianRawProver α}
     (hP : P.IsPPT enc) :
     P.toKilianProver.IsPPT enc := by
-  refine ⟨?_, ?_⟩
-  · let f : KilianRawCommitment α → KilianCommitment α :=
-      fun cm => { stmt := cm.stmt, root := cm.rawRoot, state := cm.state }
-    have hf : ComputableInPolyTime f (encKilianRawCommitment enc) (encKilianCommitment enc) := by
-      have hstmt : ComputableInPolyTime (fun cm : KilianRawCommitment α => cm.stmt)
-          (encKilianRawCommitment enc) enc := by fun_prop
-      have hroot : ComputableInPolyTime (fun cm : KilianRawCommitment α => cm.rawRoot)
-          (encKilianRawCommitment enc) encBits := by fun_prop
-      have hstate : ComputableInPolyTime (fun cm : KilianRawCommitment α => cm.state)
-          (encKilianRawCommitment enc) encBits := by fun_prop
-      have hmsg : ComputableInPolyTime
-          (fun cm : KilianRawCommitment α =>
-            ({ stmt := cm.stmt, root := cm.rawRoot } : KilianMessage α))
-          (encKilianRawCommitment enc) (encKilianMessage enc) :=
-        encKilianMessage_mk_polyTime enc hstmt hroot
-      exact encKilianCommitment_mk_polyTime enc hmsg hstate
-    simpa only [KilianRawProver.toKilianProver, bind_pure_comp, Functor.map] using
-      (hP.commit.on.map hf).isPPT
-  · simpa only [KilianRawProver.toKilianProver, bind_pure_comp, Functor.map] using
-      hP.answer.map kilianResponseDecoder.computableInPolyTime
+  have _ := hP.commit
+  have _ := hP.answer
+  have _ := kilianResponseDecoder.computableInPolyTime
+  have _ : ComputableInPolyTime
+      (fun cm : KilianRawCommitment α =>
+        ({ stmt := cm.stmt, root := cm.rawRoot, state := cm.state } : KilianCommitment α))
+      (encKilianRawCommitment enc) (encKilianCommitment enc) :=
+    encKilianCommitment_mk_polyTime enc
+      (encKilianMessage_mk_polyTime enc (by realize_ppt) (by realize_ppt)) (by realize_ppt)
+  exact ⟨by realize_ppt [KilianRawProver.toKilianProver],
+    by realize_ppt [KilianRawProver.toKilianProver]⟩
 
 open Classical in
 /-- Soundness experiment for a raw cheating prover verified by `kilianVerifyRawBounded`. -/
@@ -664,28 +561,24 @@ theorem succProbability_kilianRawSoundnessGame_le
           return (decide (cm.stmt ∉ L) &&
             kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode rawResp)) := by
     simp [kilianSoundnessGame, KilianRawProver.toKilianProver]
-  have hle :
-      (ProbComp.eval (kilianRawSoundnessGame H V L P n)) true ≤
-        (ProbComp.eval (kilianSoundnessGame H V L P.toKilianProver n)) true := by
-    rw [hsound_eq]
-    simp only [kilianRawSoundnessGame, ProbComp.eval_bind]
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun k _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun cm _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun ρs _ => ?_
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun rawResp _ => ?_
-    have himpl :
-        (decide (cm.stmt ∉ L) && kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
-          (encProd encBits encBits (cm.rawRoot, rawResp))) = true →
-        (decide (cm.stmt ∉ L) &&
-          kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode rawResp)) =
-          true := by
-      simp only [Bool.and_eq_true, kilianVerifyRawBounded, kilianProverMsgDecoder_encProd_bits]
-      exact fun h => ⟨h.1, h.2.2⟩
-    rcases hb1 : decide (cm.stmt ∉ L) && kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
-        (encProd encBits encBits (cm.rawRoot, rawResp)) with _ | _
-    · simp [ProbComp.eval_pure]
-    · rw [himpl hb1]
-  exact ENNReal.toNNReal_mono (PMF.apply_lt_top _ _).ne hle
+  rw [hsound_eq]
+  simp only [kilianRawSoundnessGame, ProbComp.eval_bind]
+  refine Game.succProbability_bind_mono_on_support _ fun k _ =>
+    Game.succProbability_bind_mono_on_support _ fun cm _ =>
+      Game.succProbability_bind_mono_on_support _ fun ρs _ =>
+        Game.succProbability_bind_mono_on_support _ fun rawResp _ => ?_
+  have himpl :
+      (decide (cm.stmt ∉ L) && kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
+        (encProd encBits encBits (cm.rawRoot, rawResp))) = true →
+      (decide (cm.stmt ∉ L) &&
+        kilianVerify H V k cm.stmt cm.rawRoot ρs (kilianResponseDecoder.decode rawResp)) =
+        true := by
+    simp only [Bool.and_eq_true, kilianVerifyRawBounded, kilianProverMsgDecoder_encProd_bits]
+    exact fun h => ⟨h.1, h.2.2⟩
+  rcases hb1 : decide (cm.stmt ∉ L) && kilianVerifyRawBounded H V ⟨k, cm.stmt, ρs⟩
+      (encProd encBits encBits (cm.rawRoot, rawResp)) with _ | _
+  · simp [Game.succProbability, ProbComp.eval_pure]
+  · rw [himpl hb1]
 
 /-- **Computational soundness of bounded-prefix raw Kilian** under any `HashFamily`, polynomial-time
 `O(log n)`-coin PCP verifier `V`, and arbitrary uniform strict PPT raw provers. -/

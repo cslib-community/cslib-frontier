@@ -11,10 +11,9 @@ public import CslibFrontier.Computability.Circuit.Encoding.Check
 public import CslibFrontier.Computability.Complexity.Classes.MIP.Arithmetization
 public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.Certificate
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial reductions to succinct 3-CNF decoder codes
@@ -167,12 +166,7 @@ of a malformed code supplies wire zero. -/
     {x : α → Succinct3CNFInstance} {j : α → ℕ} (hx : ComputableInPolyTime x enc encSuccinct3CNF)
     (hj : ComputableInPolyTime j enc encUnary) :
     ComputableInPolyTime (fun a => (x a).addressWires (j a)) enc (encList encNat) := by
-  unfold addressWires
-  apply mapWithInput (range.comp (encSuccinct3CNF_labelBits_polyTime hx))
-  apply listGetDWithInput
-  · exact (snd _ _).comp ((encSuccinct3CNF_code_polyTime hx).comp (fst _ _))
-  · exact unary_add' (unary_mul' (hj.comp (fst _ _))
-      (unary_add' ((encSuccinct3CNF_labelBits_polyTime hx).comp (fst _ _)) (const 1))) (snd _ _)
+  polytime [addressWires]
 
 /-- The three selected sign wires are exactly those used by the typed arithmetization. -/
 theorem signWires_eq {x : Succinct3CNFInstance}

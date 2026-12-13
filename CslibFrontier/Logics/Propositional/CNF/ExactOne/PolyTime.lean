@@ -11,11 +11,8 @@ public import CslibFrontier.Logics.Propositional.CNF.ExactOne
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.Compile
 public import CslibFrontier.Logics.Propositional.CNF.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time exact-one encoding
@@ -130,9 +127,7 @@ theorem computableInPolyTime_clause (enc : V ↪ List Bool) :
     ComputableInPolyTime (fun p : ℕ × Clause V => clause p.1 p.2)
       (encProd encUnary (encClause enc)) (encCNFOver (encVariable enc)) := by
   rw [funext fun p : ℕ × Clause V => clause_eq_selected p.1 p.2]
-  refine ComputableInPolyTime.listAppend'
-    (ComputableInPolyTime.listAppend'
-      (ComputableInPolyTime.listAppend' ?_ ?_) ?_) ?_ <;> fun_prop
+  polytime
 
 /-- The ordinary clause replacements are polynomial-time under the original label encoding. -/
 @[fun_prop]
@@ -193,26 +188,17 @@ private theorem computableInPolyTime_clauseClauses (enc : V ↪ List Bool) :
     ComputableInPolyTime (fun p : ℕ × Clause V => clauseClauses p.1 p.2)
       (encProd encUnary (encList (encProd enc encBool)))
       (encList (encList (encProd (encVariable enc) encBool))) := by
-  have hzip := (ComputableInPolyTime.zipIdx (encProd enc encBool)).comp'
-    (ComputableInPolyTime.snd encUnary (encList (encProd enc encBool)))
-  exact ComputableInPolyTime.listAppend'
-    (ComputableInPolyTime.cons'
-      (ComputableInPolyTime.mapWithInput hzip (computableInPolyTime_positiveLiteral enc))
-      (ComputableInPolyTime.const []))
-    (ComputableInPolyTime.flatMapWithInput hzip (computableInPolyTime_complementBlock enc))
+  have _ := computableInPolyTime_positiveLiteral enc
+  have _ := computableInPolyTime_complementBlock enc
+  polytime [clauseClauses]
 
 /-- Eliminating all negative occurrences is native polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_formula (enc : V ↪ List Bool) :
     ComputableInPolyTime (formula (V := V))
       (encCNFOver enc) (encCNFOver (encVariable enc)) := by
-  have hswap : ComputableInPolyTime (fun p : CNF V × (Clause V × ℕ) => (p.2.2, p.2.1))
-      (encProd (encList (encList (encProd enc encBool)))
-        (encProd (encList (encProd enc encBool)) encUnary))
-      (encProd encUnary (encList (encProd enc encBool))) := by fun_prop
-  exact ComputableInPolyTime.flatMapWithInput
-    (ComputableInPolyTime.zipIdx (encList (encProd enc encBool)))
-    ((computableInPolyTime_clauseClauses enc).comp' hswap)
+  have _ := computableInPolyTime_clauseClauses enc
+  polytime [formula]
 
 end Cslib.Logic.PL.CNF.PositiveExactOne
 
@@ -239,10 +225,9 @@ theorem computableInPolyTime_rawFormula (enc : V ↪ List Bool) :
 theorem computableInPolyTime_formula [DecidableEq V] (enc : V ↪ List Bool) :
     ComputableInPolyTime (formula (V := V))
       (encCNFOver enc) (encCNFOver encNat) := by
-  have hr := (CNF.computableInPolyTime_relabel ComputableInPolyTime.unary_to_binary).comp
-    ((CNF.isPolyTime_compact (encVariable enc)).comp (computableInPolyTime_rawFormula enc))
-  have he (ψ : CNF ℕ) : ψ.relabel (fun n => n) = ψ := CNF.relabel_id ψ
   change ComputableInPolyTime (fun φ => (rawFormula φ).compact) _ _
-  simpa only [Function.comp_def, he] using hr
+  simpa only [CNF.relabel_id] using (by polytime : ComputableInPolyTime
+    (fun φ : CNF V => (rawFormula φ).compact.relabel id)
+    (encCNFOver enc) (encCNFOver encNat))
 
 end Cslib.Logic.PL.CNF.PositiveExactOneCompile

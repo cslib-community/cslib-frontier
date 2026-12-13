@@ -37,23 +37,21 @@ private noncomputable def freshSpokeOfFn {V : Type} [DecidableEq V]
     {F : CSP Symbol V} {n : ℕ} {v : Fin n → V}
     (w : Witness F (List.ofFn v)) (hv : Function.Injective v) (j : Fin n) (z : V)
     (hz : z ∉ F.vars ++ List.ofFn v) :
-    Witness (F ++ [⟨.disequality, [v j, z]⟩]) (List.ofFn (Function.update v j z)) := by
+    Witness (F ++ [⟨.disequality, [v j, z]⟩]) (List.ofFn (Function.update v j z)) :=
   let ports := List.ofFn v
   let left := ports.take j.val
   let right := ports.drop (j.val + 1)
   have hj : j.val < ports.length := by simpa only [ports, List.length_ofFn] using j.isLt
-  have hword : left ++ v j :: right = ports := by
+  have hword : left ++ v j :: right = List.ofFn v := by
     change ports.take j.val ++ v j :: ports.drop (j.val + 1) = ports
     have he : ports[j.val] = v j := by simp only [ports, List.getElem_ofFn]
     rw [← he, ← List.drop_eq_getElem_cons hj, List.take_append_drop]
-  let w' : Witness F (left ++ v j :: right) :=
-    ⟨w.certificate, by rw [hword]; exact w.accepted⟩
-  let h := w'.freshSpoke .disequality (by rw [hword]; exact List.nodup_ofFn.mpr hv)
-    (by rw [hword]; exact hz)
+  let w' : Witness F (left ++ v j :: right) := ⟨w.certificate, hword.symm ▸ w.accepted⟩
+  let h := w'.freshSpoke .disequality (hword.symm ▸ List.nodup_ofFn.mpr hv) (hword.symm ▸ hz)
   have hout : List.ofFn (Function.update v j z) = left ++ z :: right := by
     rw [← List.set_ofFn, List.set_eq_take_append_cons_drop]
     exact ite_eq_left hj
-  exact ⟨h.certificate, by rw [hout]; exact h.accepted⟩
+  ⟨h.certificate, by rw [hout]; exact h.accepted⟩
 
 private def spoke {n : ℕ} (a : Fin n → Bool) (i : Fin n) :
     CSP Symbol (Fin n ⊕ Fin (n + n)) :=
@@ -102,17 +100,18 @@ private theorem partialBody_support {n : ℕ} (a : Fin n → Bool) (k : ℕ)
 private theorem freshLabels {n : ℕ} (a : Fin n → Bool) (i : Fin n) :
     Sum.inl i ∉ (partialBody a i.val).vars ++ List.ofFn (frontier n i.val) ∧
       Sum.inr (i.natAdd n) ∉ (partialBody a i.val).vars ++ List.ofFn (frontier n i.val) := by
-  constructor <;> intro h <;> rcases List.mem_append.mp h with h | h
-  · rcases partialBody_support a i.val _ h with ⟨j, he⟩ | ⟨j, hj, he | he⟩ <;>
-      simp_all [Fin.ext_iff]; omega
-  · obtain ⟨j, hj⟩ := List.mem_ofFn.mp h
-    unfold frontier at hj
-    split_ifs at hj; simp_all [Fin.ext_iff]; omega
-  · rcases partialBody_support a i.val _ h with ⟨j, he⟩ | ⟨j, hj, he | he⟩ <;>
-      simp_all [Fin.ext_iff] <;> omega
-  · obtain ⟨j, hj⟩ := List.mem_ofFn.mp h
-    unfold frontier at hj
-    split_ifs at hj; simp_all [Fin.ext_iff]; omega
+  refine ⟨?_, ?_⟩
+  all_goals
+    intro h
+    rcases List.mem_append.mp h with h | h
+    · rcases partialBody_support a i.val _ h with ⟨_, he⟩ | ⟨_, _, he | he⟩ <;>
+        simp only [Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq, Fin.ext_iff,
+          Fin.val_natAdd, Fin.val_castAdd] at he <;> omega
+    · obtain ⟨_, hj⟩ := List.mem_ofFn.mp h
+      unfold frontier at hj
+      split_ifs at hj
+      simp only [Sum.inl.injEq, Sum.inr.injEq, Fin.ext_iff, Fin.val_natAdd, Fin.val_castAdd] at hj
+      omega
 
 private theorem partialBody_succ {n : ℕ} (a : Fin n → Bool) (i : Fin n) :
     partialBody a (i.val + 1) = partialBody a i.val ++ spoke a i := by
@@ -128,52 +127,42 @@ private theorem frontier_update {n : ℕ} (i : Fin n) :
   · have hiff : j.val < i.val + 1 ↔ j.val < i.val := by have := Fin.val_ne_of_ne h; omega
     simp [frontier, h, hiff]
 
-private noncomputable def partialWitness {n : ℕ} (a : Fin n → Bool) (k : ℕ) (hk : k ≤ n) :
-    Witness (partialBody a k) (List.ofFn (frontier n k)) := by
-  induction k with
-  | zero =>
-    have hp : frontier n 0 = fun i : Fin n => (Sum.inr (i.castAdd n) : Fin n ⊕ Fin (n + n)) := by
-      funext i
-      simp [frontier]
-    rw [hp]
-    simpa only [partialBody, List.take_zero, List.flatMap_nil] using
-      Witness.namedAtom (Rel := Symbol) .relation
-        (fun i : Fin n => (Sum.inr (i.castAdd n) : Fin n ⊕ Fin (n + n)))
-        (by intro i j he; exact Fin.castAdd_injective n n (Sum.inr.inj he))
-  | succ k ih =>
-    let i : Fin n := ⟨k, by omega⟩
-    let w : Witness (partialBody a k) (List.ofFn (frontier n k)) := ih (by omega)
+private noncomputable def partialWitness {n : ℕ} (a : Fin n → Bool) :
+    (k : ℕ) → k ≤ n → Witness (partialBody a k) (List.ofFn (frontier n k))
+  | 0, _ =>
+    let w0 := Witness.namedAtom (Rel := Symbol) .relation
+      (fun i : Fin n => (Sum.inr (i.castAdd n) : Fin n ⊕ Fin (n + n)))
+      (fun _ _ he => Fin.castAdd_injective n n (Sum.inr.inj he))
+    ⟨w0.certificate, by
+      have hp : frontier n 0 = fun i : Fin n => (Sum.inr (i.castAdd n) : Fin n ⊕ Fin (n + n)) :=
+        funext fun i => by simp [frontier]
+      simpa only [partialBody, List.take_zero, List.flatMap_nil, hp] using w0.accepted⟩
+  | k + 1, hk =>
+    let i : Fin n := ⟨k, hk⟩
+    let w := partialWitness a k (Nat.le_of_succ_le hk)
     have hinner : frontier n k i = .inr (i.castAdd n) := by simp [frontier, i]
     have hfresh := freshLabels a i
-    by_cases ha : a i = true
-    · let h := freshSpokeOfFn w (frontier_injective n k) i (Sum.inl i) hfresh.1
+    if ha : a i = true then
+      let h := freshSpokeOfFn w (frontier_injective n k) i (Sum.inl i) hfresh.1
       have hb : partialBody a (k + 1) = partialBody a k ++
           [⟨.disequality, [frontier n k i, Sum.inl i]⟩] := by
         rw [partialBody_succ a i]
         simp only [spoke, ha, ite_true, hinner]
         rfl
-      have hp : Function.update (frontier n k) i (Sum.inl i) = frontier n (k + 1) :=
-        frontier_update i
-      rw [hb, ← hp]
-      exact h
-    · let h := freshSpokeOfFn w (frontier_injective n k) i (Sum.inr (i.natAdd n)) hfresh.2
+      ⟨h.certificate, by rw [hb, ← frontier_update i]; exact h.accepted⟩
+    else
+      let h := freshSpokeOfFn w (frontier_injective n k) i (Sum.inr (i.natAdd n)) hfresh.2
       have hv : Function.Injective (Function.update (frontier n k) i
           (Sum.inr (i.natAdd n))) := by
         intro j l he
-        by_cases hj : j = i
-        · subst j
-          by_cases hl : l = i
-          · exact hl.symm
-          · rw [Function.update_self, Function.update_of_ne hl] at he
-            exact False.elim (hfresh.2 (List.mem_append_right _
-              (List.mem_ofFn.mpr ⟨l, he.symm⟩)))
-        · by_cases hl : l = i
-          · subst l
-            rw [Function.update_self, Function.update_of_ne hj] at he
-            exact False.elim (hfresh.2 (List.mem_append_right _
-              (List.mem_ofFn.mpr ⟨j, he⟩)))
-          · rw [Function.update_of_ne hj, Function.update_of_ne hl] at he
-            exact frontier_injective n k he
+        by_cases hj : j = i <;> by_cases hl : l = i
+        · exact hj.trans hl.symm
+        · rw [hj, Function.update_self, Function.update_of_ne hl] at he
+          exact (hfresh.2 (List.mem_append_right _ (List.mem_ofFn.mpr ⟨l, he.symm⟩))).elim
+        · rw [hl, Function.update_self, Function.update_of_ne hj] at he
+          exact (hfresh.2 (List.mem_append_right _ (List.mem_ofFn.mpr ⟨j, he⟩))).elim
+        · rw [Function.update_of_ne hj, Function.update_of_ne hl] at he
+          exact frontier_injective n k he
       have hz : Sum.inl i ∉ ((partialBody a k ++
           [⟨.disequality, [frontier n k i, Sum.inr (i.natAdd n)]⟩]) :
             CSP Symbol (Fin n ⊕ Fin (n + n))).vars ++
@@ -204,24 +193,18 @@ private noncomputable def partialWitness {n : ℕ} (a : Fin n → Bool) (k : ℕ
         rw [partialBody_succ a i]
         simp only [spoke, ha, hinner, List.append_assoc, List.singleton_append]
         rfl
-      rw [hb, ← hup]
-      simpa only [Function.update_self] using out
+      ⟨out.certificate, by rw [hb, ← hup]; simpa only [Function.update_self] using out.accepted⟩
 
 /-- The exact twist body, with all original and redundant auxiliary labels, has an
 internally constructed ordered numerical witness at every arity, including zero. This is
 also definitionally a `GadgetWitness (twistGadget R a)` for any relation `R`. -/
 noncomputable def twistBodyWitness {n : ℕ} (a : Fin n → Bool) :
-    Witness (twistBody a) (List.ofFn Sum.inl) := by
+    Witness (twistBody a) (List.ofFn Sum.inl) :=
   let h := partialWitness a n le_rfl
-  have htake : (List.finRange n).take n = List.finRange n :=
-    List.take_of_length_le (by simp)
-  have hp : frontier n n = Sum.inl := by
-    funext i
-    simp [frontier]
+  have hp : frontier n n = Sum.inl := funext fun i => by simp [frontier]
   have hb : partialBody a n = twistBody a := by
-    simp only [partialBody, htake]
+    simp only [partialBody, List.take_of_length_le (by simp : (List.finRange n).length ≤ n)]
     rfl
-  rw [← hb, ← hp]
-  exact h
+  ⟨h.certificate, by rw [← hb, ← hp]; exact h.accepted⟩
 
 end Cslib.Logic.PL.CSP.Normalization

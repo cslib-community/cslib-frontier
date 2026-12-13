@@ -14,6 +14,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Summing and counting over a range with a stored counter
@@ -82,30 +84,17 @@ theorem ComputableInSpace.sumWith {α : Type} {encA : α ↪ List Bool} {m : α 
     hf.comp_logSpace_context (f := fun q : CountState × α => (q.1.idx, q.2))
       (S := fun a => S a + Nat.log2 (encA a).length)
       (by fun_prop)
-      (.of_le fun q => by
-        simp only [encCountState_apply, encCountStateFields, length_encProd]; omega)
+      (.of_le fun q => by enc_len [encCountState_apply, encCountStateFields])
       fun _ => by omega
-  have hconst {β : Type} (encB : β ↪ List Bool) (b : β) :
-      ComputableInSpace (fun _ : CountState × α => b) (encProd encCountState encA) encB
-        fun q => (encCountState q.1).length + (S q.2 + Nat.log2 (encA q.2).length) :=
-    ComputableInSpace.budget_const b
-  have hbound := encCountState_bound_budget hreg
-  have hi := encCountState_idx_budget hreg
   have hstep : ComputableInSpace (sumStep f) (encProd encCountState encA)
       (encSilentOption encCountState)
-      fun q => (encCountState q.1).length + (S q.2 + Nat.log2 (encA q.2).length) :=
-    (budget_ite (budget_natLt hi hbound)
-      (budget_optionSome (encCountState_mk_budget hbound (budget_natSucc hi)
-        (budget_natAdd (encCountState_count_budget hreg)
-          hfq)))
-      (hconst _ none)).of_enc_eq fun q => by
-        unfold sumStep
-        by_cases h : q.1.idx < q.1.bound <;> simp [h]
+      fun q => (encCountState q.1).length + (S q.2 + Nat.log2 (encA q.2).length) := by
+    space [sumStep]
   have hinit : ComputableInSpace (fun a => (⟨m a, 0, 0⟩ : CountState)) encA encCountState
-      fun a => S a + Nat.log2 (encA a).length :=
-    encCountState_mk_budget (hm.mono_le fun _ => by omega)
-      (ComputableInSpace.budget_const _)
-      (ComputableInSpace.budget_const _)
+      fun a => S a + Nat.log2 (encA a).length := by
+    have _ : ComputableInSpace m encA encNat (fun a => S a + Nat.log2 (encA a).length) :=
+      hm.mono_le fun _ => Nat.le_add_right _ _
+    space
   have hloop := ComputableInSpace.loopWith (step := sumStep f)
     (B := fun a => 4 * (encNat (m a)).length + cs * (S a + 1) + 3 +
       (S a + Nat.log2 (encA a).length))
@@ -117,8 +106,7 @@ theorem ComputableInSpace.sumWith {α : Type} {encA : α ↪ List Bool} {m : α 
       have h₁ := length_encNat_mono hj
       have h₂ : (encNat (∑ i ∈ range j, f (i, a))).length ≤ cs * (S a + 1) :=
         (length_encNat_mono (sum_mono_set (fun i => f (i, a)) (range_mono hj))).trans (hcs a)
-      simp only [encCountState_apply, encCountStateFields, length_encProd]
-      omega)
+      enc_len [encCountState_apply, encCountStateFields])
   refine (encCountState_count_budget hloop).weaken ⟨4 * cm + cs + 6, fun a => ?_⟩
   dsimp only
   have hn := hmout a

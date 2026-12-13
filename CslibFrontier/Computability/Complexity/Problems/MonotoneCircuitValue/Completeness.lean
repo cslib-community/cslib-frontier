@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.DualRail
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Doubled
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # The monotone circuit value problem is `P`-complete
@@ -97,34 +98,17 @@ variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 /-- Computing a rail wire `Monotone.railWire c w` preserves a space budget. -/
 private theorem railWire_inSpace (c : Bool)
     {w : α → ℕ} (hw : ComputableInSpace w encIn encNat Bs) :
-    ComputableInSpace (fun x => Monotone.railWire c (w x)) encIn encNat Bs :=
-  (budget_natAdd (budget_natMul (budget_const (encB := encNat) 2) hw)
-    (budget_const (encB := encNat) (if c then 1 else 2))).of_enc_eq fun _ => rfl
+    ComputableInSpace (fun x => Monotone.railWire c (w x)) encIn encNat Bs := by
+  space [Monotone.railWire]
 
 /-- **The translated gates within a budget**, from a gate within the budget. -/
 private theorem dualGateDM_inSpace (b : Bool) {g : α → Boolean.Op × List ℕ}
     (hg : ComputableInSpace g encIn encGate Bs) :
     ComputableInSpace (fun x => dualGateDM b (g x)) encIn encGate Bs := by
-  have hop := fst' hg
-  have hargs := snd' hg
-  have ha := budget_headD 0 hargs
-  have hb := budget_headD 0 (budget_tail hargs)
-  have hrail (c : Bool) {w : α → ℕ} (hw : ComputableInSpace w encIn encNat Bs) :=
-    railWire_inSpace c hw
-  have hnil := budget_const (encIn := encIn) (Bs := Bs) (encB := encList encNat) ([] : List ℕ)
-  have hcons {a : α → ℕ} {L : α → List ℕ} (ha : ComputableInSpace a encIn encNat Bs)
-      (hL : ComputableInSpace L encIn (encList encNat) Bs) :=
-    budget_cons ha hL
-  have hargs' := budget_ite
-    (budget_finite (encC := encBool) (fun op => decide (Boolean.signature.Arity op = 0)) hop) hnil
-    (budget_ite (budget_finite (encC := encBool) (fun op : Boolean.Op => decide (op = .not)) hop)
-      (hcons (hrail (!b) ha) (hcons (hrail (!b) ha) hnil))
-      (hcons (hrail b ha) (hcons (hrail b hb) hnil)))
-  refine (budget_prod (budget_finite (encC := encOp) (dualOp b) hop) hargs').of_enc_eq
-    fun x => ?_
   have h₀ (l : List ℕ) : l.getD 0 0 = l.headD 0 := by cases l <;> rfl
   have h₁ (l : List ℕ) : l.getD 1 0 = l.tail.headD 0 := by rcases l with _ | ⟨_, _ | _⟩ <;> rfl
-  simp only [dualGateDM, h₀, h₁]
+  simp only [dualGateDM, Monotone.railWire, h₀, h₁]
+  space
 
 end
 
@@ -222,27 +206,17 @@ section Space
 
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
-private theorem dualChunkGates_inSpace {g : α → Boolean.Op × List ℕ}
-    (hg : ComputableInSpace g encIn encGate Bs) :
-    ComputableInSpace (fun x =>
-      doubled (doubled (delimit (encGate (dualGateDM true (g x))))) ++
-        doubled (doubled (delimit (encGate (dualGateDM false (g x)))))) encIn encBits Bs := by
-  have hrail (b : Bool) := budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-    (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-      (budget_comp_linear (ComputableInSpace.delimit encGate) (dualGateDM_inSpace b hg)))
-  refine ((hrail true).append (hrail false)
-    (g := fun x => doubled (doubled (delimit (encGate (dualGateDM true (g x))))) ++
-      doubled (doubled (delimit (encGate (dualGateDM false (g x))))))
-    (encD := encBits) ?_).weaken (.add (.refl _) (.refl _))
-  intro x
-  dsimp only [encBits_apply]
-
 private theorem dualChunk_inSpace {n j : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs)
     (hj : ComputableInSpace j encIn encNat Bs) :
     ComputableInSpace (fun x => dualChunk tm C d (n x) (j x)) encIn encBits Bs := by
   have hg := Tableau.gateCode_inSpace tm hn (timeBound_inSpace C d hn) hj
-  exact dualChunkGates_inSpace hg
+  have hrail (b : Bool) := budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
+    (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
+      (budget_comp_linear (ComputableInSpace.delimit encGate) (dualGateDM_inSpace b hg)))
+  have := hrail true
+  have := hrail false
+  space [dualChunk]
 
 private theorem dualTrailer_inSpace {n : α → ℕ}
     (hn : ComputableInSpace n encIn encNat Bs) :

@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Init
 import CslibFrontier.Languages.Probabilistic.Notation
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.Uniform.Translate
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -77,8 +76,10 @@ This module is an intermediate building block toward `#5829` covering:
   completeness (`PMF.pure true`) and exact soundness (`q⁻¹` and `(q⁻¹) ^ k`) for single and
   `k`-fold independent-challenge sacrificing.
 * `Cslib.Crypto.Protocols.MPC.Sacrifice.eval_sacrificeOpeningGame`,
-  `Cslib.Crypto.Protocols.MPC.Sacrifice.eval_sacrificeTranscriptGame_eq_sim`: exact simulation of
-  the public opened transcript `((ρ, σ), τ)` by `sacrificeTranscriptSim`.
+  `Cslib.Crypto.Protocols.MPC.Sacrifice.eval_sacrificeTranscriptGame`,
+  `Cslib.Crypto.Protocols.MPC.Sacrifice.eval_sacrificeTranscriptSim`,
+  `Cslib.Crypto.Protocols.MPC.Sacrifice.eval_sacrificeTranscriptGame_eq_sim`: exact evaluation and
+  simulation of the public opened transcript `((ρ, σ), τ)` by `sacrificeTranscriptSim`.
 * `Cslib.Crypto.Protocols.MPC.Sacrifice.sum_localSacrificeTau_eq`,
   `Cslib.Crypto.Protocols.MPC.Sacrifice.secret_authSacrificeTau_eq`,
   `Cslib.Crypto.Protocols.MPC.Sacrifice.valid_authSacrificeTau`,
@@ -142,14 +143,15 @@ theorem sacrificeTau_eq_zero_iff {q : ℕ} [Fact (Nat.Prime q)] {a b c f g h : Z
 
 /-- Single-challenge sacrificing soundness game: samples a uniform challenge `t ← $ᵗ ZMod q` and
 returns `decide (τ = 0)`. -/
-noncomputable def sacrificeCheckGame (q : ℕ) [NeZero q] (a b c f g h : ZMod q) : ProbComp Bool := do
+@[expose] noncomputable def sacrificeCheckGame (q : ℕ) [NeZero q] (a b c f g h : ZMod q) :
+    ProbComp Bool := do
   let t ← $ᵗ ZMod q
   return decide (tau t a b c f g h = 0)
 
 /-- `k`-fold parallel sacrificing game: samples `k` independent uniform challenges
 `t ← $ᵗ (Fin k → ZMod q)` against `k` auxiliary triples `(f j, g j, h j)` and accepts if and
 only if every check passes. -/
-noncomputable def sacrificeBatchCheckGame (q k : ℕ) [NeZero q]
+@[expose] noncomputable def sacrificeBatchCheckGame (q k : ℕ) [NeZero q]
     (a b c : ZMod q) (f g h : Fin k → ZMod q) : ProbComp Bool := do
   let t ← $ᵗ (Fin k → ZMod q)
   return decide (∀ j : Fin k, tau (t j) a b c (f j) (g j) (h j) = 0)
@@ -224,14 +226,14 @@ theorem probability_sacrificeBatchCheckGame_of_invalid {q k : ℕ} [Fact (Nat.Pr
 
 /-- Opened masked pair `(ρ, σ)` produced by sacrificing a uniform pair `(f, g)` against `(a, b)`
 under fixed challenge `t : ZMod q`. -/
-noncomputable def sacrificeOpeningGame (q : ℕ) [NeZero q] (a b t : ZMod q) :
+@[expose] noncomputable def sacrificeOpeningGame (q : ℕ) [NeZero q] (a b t : ZMod q) :
     ProbComp (ZMod q × ZMod q) := do
   let fg ← $ᵗ (ZMod q × ZMod q)
   return (rho t a fg.fst, b - fg.snd)
 
 /-- Full public sacrificing transcript `((ρ, σ), τ)` when `(f, g)` is sampled uniformly from
 `ZMod q × ZMod q` and `h = f * g`. -/
-noncomputable def sacrificeTranscriptGame (q : ℕ) [NeZero q] (a b c t : ZMod q) :
+@[expose] noncomputable def sacrificeTranscriptGame (q : ℕ) [NeZero q] (a b c t : ZMod q) :
     ProbComp ((ZMod q × ZMod q) × ZMod q) := do
   let fg ← $ᵗ (ZMod q × ZMod q)
   let h := fg.fst * fg.snd
@@ -239,16 +241,32 @@ noncomputable def sacrificeTranscriptGame (q : ℕ) [NeZero q] (a b c t : ZMod q
 
 /-- Input-independent simulator for the public sacrificing transcript: samples `(ρ, σ)` uniformly
 from `ZMod q × ZMod q` and outputs `((ρ, σ), 0)` without reading `(a, b, c)` or `t`. -/
-noncomputable def sacrificeTranscriptSim (q : ℕ) [NeZero q] :
+@[expose] noncomputable def sacrificeTranscriptSim (q : ℕ) [NeZero q] :
     ProbComp ((ZMod q × ZMod q) × ZMod q) := do
   let rs ← $ᵗ (ZMod q × ZMod q)
   return (rs, 0)
+
+/-- The public sacrificing transcript `sacrificeTranscriptGame` evaluates to the pushforward of
+uniform `(f, g) ← $ᵗ (ZMod q × ZMod q)` through `((rho t a f, b - g), tau t a b c f g (f * g))`.
+-/
+theorem eval_sacrificeTranscriptGame (q : ℕ) [NeZero q] (a b c t : ZMod q) :
+    ProbComp.eval (sacrificeTranscriptGame q a b c t) =
+      (PMF.uniformOfFintype (ZMod q × ZMod q)).map fun fg =>
+        ((rho t a fg.fst, b - fg.snd), tau t a b c fg.fst fg.snd (fg.fst * fg.snd)) := by
+  simp only [sacrificeTranscriptGame, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_uniform]
+
+/-- The simulated public sacrificing transcript `sacrificeTranscriptSim` evaluates to the
+pushforward of uniform `rs ← $ᵗ (ZMod q × ZMod q)` through `(rs, 0)`. -/
+theorem eval_sacrificeTranscriptSim (q : ℕ) [NeZero q] :
+    ProbComp.eval (sacrificeTranscriptSim q) =
+      (PMF.uniformOfFintype (ZMod q × ZMod q)).map fun rs => (rs, (0 : ZMod q)) := by
+  simp only [sacrificeTranscriptSim, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_uniform]
 
 /-- The opened pair `(ρ, σ)` is uniformly distributed on `ZMod q × ZMod q` for every `(a, b, t)`. -/
 theorem eval_sacrificeOpeningGame (q : ℕ) [NeZero q] (a b t : ZMod q) :
     ProbComp.eval (sacrificeOpeningGame q a b t) = PMF.uniformOfFintype (ZMod q × ZMod q) := by
   simp only [sacrificeOpeningGame, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_uniform]
-  exact PMF.uniformOfFintype_map_sub_left (G := ZMod q × ZMod q) (t * a, b)
+  relabel_uniform ((t * a, b) - ·)
 
 /-- **Perfect public transcript simulation:** for any valid triple `(a, b, c)` (`c = a * b`) and
 any fixed challenge `t : ZMod q`, the public transcript `((ρ, σ), τ)` is identically distributed to
@@ -261,9 +279,7 @@ theorem eval_sacrificeTranscriptGame_eq_sim {q : ℕ} [NeZero q]
     sacrificeTau_eq_zero_of_valid hc rfl t
   simp only [sacrificeTranscriptGame, sacrificeTranscriptSim, bind_pure_comp,
     ProbComp.eval_map, ProbComp.eval_uniform, htau]
-  rw [show (fun fg : ZMod q × ZMod q => ((rho t a fg.fst, b - fg.snd), (0 : ZMod q))) =
-      (fun rs => (rs, (0 : ZMod q))) ∘ ((t * a, b) - ·) from rfl,
-    ← PMF.map_comp, PMF.uniformOfFintype_map_sub_left (G := ZMod q × ZMod q) (t * a, b)]
+  relabel_uniform ((t * a, b) - ·)
 
 /-! ### Lifting to `m`-party additive shares and `SPDZ.AuthShare` -/
 

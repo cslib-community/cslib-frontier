@@ -7,7 +7,7 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (ordinary trisection API client)
 
-public import CslibFrontier.Foundations.Geometry.Polygonal.Trisection
+public import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitRestriction
 import CslibFrontier.Foundations.Geometry.Polygonal.CircleChord
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum

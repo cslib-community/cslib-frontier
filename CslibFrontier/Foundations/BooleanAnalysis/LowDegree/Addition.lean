@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Karn Seth
 -/
 
 module
@@ -24,12 +24,18 @@ slice spaces. The statement uses the existing function-space definition of low d
 general image-sparsification API; it does not restrict the degree of the Boolean predicates whose
 accepting sets will later be sparsified.
 
-Negating all bits is adding the all-ones word, so in characteristic two adding the value at the
-negated input to a low-degree function lowers its degree (`add_comp_not_mem_lowDegree`).
+Adding to a low-degree function its translate by any fixed shift `y` lowers the degree in
+characteristic two (`add_comp_add_mem_lowDegree`), so translating the input preserves degree
+(`comp_add_mem_lowDegree`); negating all bits is adding the all-ones word
+(`add_comp_not_mem_lowDegree`).
 
 ## Main results
 
 * `Cslib.BitString.monomial_add`: the squarefree expansion of a monomial at a sum.
+* `Cslib.BitString.add_comp_add_mem_lowDegree`: the directional discrete derivative lowers the
+  degree in characteristic two.
+* `Cslib.BitString.comp_add_mem_lowDegree`: translating the input preserves the degree in
+  characteristic two.
 * `Cslib.BitString.add_comp_not_mem_lowDegree`: adding the value at the negated input lowers the
   degree.
 * `Cslib.BitString.hasSliceDecomposition_add`: low-degree spaces satisfy the general pullback
@@ -61,30 +67,48 @@ theorem monomial_add [DecidableEq ι] (S : Finset ι) (x y : ι → Bool) :
   simp only [monomial, Pi.add_apply, Bool.add_eq_xor, bitVal_xor_of_char_two]
   exact Finset.prod_add _ _ S
 
-/-- Adding to a function of degree at most `D` its value at the negated input, the sum with the
-all-ones word, leaves degree at most `D - 1`: the monomials of top degree cancel. -/
-theorem add_comp_not_mem_lowDegree {D : ℕ} {f : (ι → Bool) → K} (hf : f ∈ lowDegree K ι D) :
-    (fun x => f x + f fun i => !x i) ∈ lowDegree K ι (D - 1) := by
+/-- **Directional discrete derivative in characteristic two**: adding to a function of degree at
+most `D` its translate by a fixed shift `y` leaves degree at most `D - 1`, as the top-degree
+monomials cancel. -/
+theorem add_comp_add_mem_lowDegree {D : ℕ} (y : ι → Bool) {f : (ι → Bool) → K}
+    (hf : f ∈ lowDegree K ι D) :
+    (fun x => f x + f (x + y)) ∈ lowDegree K ι (D - 1) := by
   classical
   refine (Submodule.span_le.2 ?_ : lowDegree K ι D ≤ (lowDegree K ι (D - 1)).comap
-    (LinearMap.id + LinearMap.funLeft K K fun (x : ι → Bool) i => !x i)) hf
+    (LinearMap.id + LinearMap.funLeft K K (· + y))) hf
   rintro _ ⟨S, hS, rfl⟩
-  have h : (fun x => monomial K S x + monomial K S fun i => !x i) =
-      ∑ T ∈ S.powerset.erase S, monomial K T := by
+  have h : (fun x => monomial K S x + monomial K S (x + y)) =
+      ∑ T ∈ S.powerset.erase S, monomial K (S \ T) y • monomial K T := by
     funext x
-    have hnot : (monomial K S fun i => !x i) = ∑ T ∈ S.powerset, monomial K T x := by
-      have hx : (fun i => !x i) = x + fun _ => true := funext fun i => by simp [Bool.add_eq_xor]
-      rw [hx, monomial_add]
-      exact sum_congr rfl fun T _ => by simp [monomial]
-    rw [hnot, Finset.sum_apply, ← add_sum_erase _ _ (mem_powerset_self S), ← add_assoc,
-      CharTwo.add_self_eq_zero, zero_add]
-  change (fun x => monomial K S x + monomial K S fun i => !x i) ∈ lowDegree K ι (D - 1)
+    rw [monomial_add, ← add_sum_erase _ _ (mem_powerset_self S), sdiff_self, Finset.bot_eq_empty,
+      monomial_empty, Pi.one_apply, mul_one, ← add_assoc, CharTwo.add_self_eq_zero, zero_add,
+      Finset.sum_apply]
+    exact sum_congr rfl fun T _ => by simp [mul_comm]
+  change (fun x => monomial K S x + monomial K S (x + y)) ∈ lowDegree K ι (D - 1)
   rw [h]
-  refine sum_mem_lowDegree _ fun T hT => monomial_mem_lowDegree ?_
+  refine sum_mem_lowDegree _ fun T hT => Submodule.smul_mem _ _ (monomial_mem_lowDegree ?_)
   obtain ⟨hne, hsub⟩ := mem_erase.1 hT
   have := card_lt_card ((mem_powerset.1 hsub).ssubset_of_ne hne)
   have : #S ≤ D := hS
   omega
+
+/-- Translating the input by `y` preserves `lowDegree K ι D` in characteristic two. -/
+theorem comp_add_mem_lowDegree {D : ℕ} (y : ι → Bool) {f : (ι → Bool) → K}
+    (hf : f ∈ lowDegree K ι D) :
+    (fun x => f (x + y)) ∈ lowDegree K ι D := by
+  have h : (fun x => f (x + y)) = f + fun x => f x + f (x + y) :=
+    funext fun x => by rw [Pi.add_apply, ← add_assoc, CharTwo.add_self_eq_zero, zero_add]
+  exact h ▸ (lowDegree K ι D).add_mem hf
+    (lowDegree_mono (Nat.sub_le D 1) (add_comp_add_mem_lowDegree y hf))
+
+/-- Adding to a function of degree at most `D` its value at the negated input, the sum with the
+all-ones word, leaves degree at most `D - 1`: the monomials of top degree cancel. -/
+theorem add_comp_not_mem_lowDegree {D : ℕ} {f : (ι → Bool) → K} (hf : f ∈ lowDegree K ι D) :
+    (fun x => f x + f fun i => !x i) ∈ lowDegree K ι (D - 1) := by
+  have h : (fun x : ι → Bool => f x + f fun i => !x i) =
+      fun x => f x + f (x + fun _ => true) :=
+    funext fun x => congrArg (f x + f ·) (funext fun i => by simp [Bool.add_eq_xor])
+  exact h ▸ add_comp_add_mem_lowDegree (fun _ => true) hf
 
 end CommRing
 

@@ -8,6 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Native gather of a consecutive interval from each row of a wire tape
@@ -49,13 +52,9 @@ private theorem source_range (L : Layout) (i : ℕ) (hi : i < count L) :
   have hc : 0 < L.columns := by
     by_contra! h
     simp [count, show L.columns = 0 by omega] at hi
-  have hr : i / L.columns < L.rows := by
-    apply (Nat.div_lt_iff_lt_mul hc).2
-    exact hi
-  have hm := Nat.mul_le_mul_left L.pitch hr.le
-  have hb := Nat.mod_lt i hc
-  simp only [sourceAt, sourceEnd, Nat.mul_comm L.rows L.pitch]
-  omega
+  have hr : i / L.columns < L.rows := (Nat.div_lt_iff_lt_mul hc).2 hi
+  simp only [sourceAt, sourceEnd]
+  stride_omega
 
 private abbrev base : Fin 12 := 0
 private abbrev pitch : Fin 12 := 1
@@ -98,17 +97,12 @@ private theorem step_exec (w : ℕ) (L : Layout) (i : ℕ) (x : Data 12) (hx : S
     ∃ y, Exec w step x y 9 ∧ State y L (i + 1) ∧
       y.mem = Function.update x.mem (L.target + i) (x.mem (sourceAt L i)) := by
   obtain ⟨hBase, hPitch, hColumns, hCount, hTarget, hIndex, hOne⟩ := hx
-  have hc : 0 < L.columns := by
-    by_contra! h
-    simp [count, show L.columns = 0 by omega] at hi
+  have hc : 0 < L.columns := Nat.pos_of_ne_zero fun h => by simp [count, h] at hi
   obtain ⟨_, hSource⟩ := source_range L i hi
-  have hf : Fits w (L.source + (L.pitch * (i / L.columns) + i % L.columns)) := hfSrc.of_le
-    hSource.le
+  dsimp only [sourceAt, sourceEnd] at hSource hfSrc
   have hrow : i / L.columns ≤ i := Nat.div_le_self _ _
   have hcol := Nat.mod_lt i hc
-  wram_exec (disch := first | omega | (apply hf.of_le; omega) |
-      (apply hfSrc.of_le; unfold sourceEnd; omega) | (apply hfDst.of_le; omega) | fits)
-    [step, op, hBase, hPitch, hColumns, hCount, hTarget, hIndex, hOne]
+  wram_exec * [step, op]
   exact ⟨⟨hBase, hPitch, hColumns, hCount, hTarget, rfl, hOne⟩, rfl⟩
 
 private theorem source_ne (L : Layout) (hSep : Separated L) {i j : ℕ}
@@ -131,21 +125,22 @@ private theorem suffix_exec (w : ℕ) (L : Layout) (n i : ℕ) (x : Data 12)
     · omega
   | succ n ih =>
     have hi : i < count L := by omega
-    have hGuard : (Cond.lt index sourceCount).Holds x := by simpa [Cond.Holds, hp, hCount]
     obtain ⟨z, hz, hzState, hzMem⟩ := step_exec w L i x hx hi hfSrc hfDst
     obtain ⟨y, hy, hImage, hFrame⟩ := ih (i + 1) z hzState (by omega)
       hzState.2.2.2.2.2.1 hzState.2.2.2.1
     refine ⟨y, ?_, ?_, ?_⟩
     · rw [show 11 * (n + 1) + 2 = 9 + (11 * n + 2) + 2 by omega]
-      exact Exec.loop_iter hGuard hz hy
+      exact Exec.loop_iter (by simpa [Cond.Holds, hp, hCount]) hz hy
     · intro j hLo hHi
       by_cases h : j = i
       · subst j
         rw [hFrame _ (.inl (by omega)), hzMem, Function.update_self]
-      · rw [hImage j (by omega) hHi, hzMem, Function.update_of_ne (source_ne L hSep hHi hi)]
+      · have := source_ne L hSep hHi hi
+        rw [hImage j (by omega) hHi, hzMem]
+        update_simp
     · intro a ha
-      have hNe : a ≠ L.target + i := by rcases ha with h | h <;> omega
-      rw [hFrame _ (ha.imp (by omega) id), hzMem, Function.update_of_ne hNe]
+      rw [hFrame _ (ha.imp (by omega) id), hzMem]
+      rcases ha with h | h <;> update_simp
 
 /-- Every designated wire is gathered in exactly eleven instructions per output plus two for
 loop exit. The gather frames every cell outside the compact destination. -/

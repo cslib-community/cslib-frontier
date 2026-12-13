@@ -16,6 +16,7 @@ import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bool
 
 /-!
@@ -163,7 +164,7 @@ private theorem uniformList_inputLength (n : ℕ) :
       BitString.uniformOfFintype_map_flatten_take (fun _ : Fin (samples n) => n) fun _ => le_rfl
   rw [inputLength, add_assoc, BitString.uniformList_add (keyBits n),
     BitString.uniformList_add (samples n * n), ← hpoints]
-  simp only [BitString.uniformList, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
+  simp only [BitString.uniformList, pmf_norm]
 
 /-- The learner obtained from an inverter `A` for the labelling map, as an output law: run `A` on
 the encoded sample and read a key from the first `keyBits n` bits of its answer. This is the
@@ -197,16 +198,14 @@ theorem learningExperiment_inconsistent_le (A : Inverter) (n : ℕ) :
           fun c => (K, x, c)
   have hleft : learningExperiment keyBits samples F A n = Q.map fun (K, x, c) =>
       (K, examples (family keyBits F n K) x, BitString.ofList (keyBits n) c) := by
-    simp only [Q, learningExperiment, labelInversion, inverterLearner, uniformExamples,
-      PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def]
+    simp only [Q, learningExperiment, labelInversion, inverterLearner, uniformExamples, pmf_norm]
   have hright : ProbComp.eval (OneWayReindex.familyInversionGame (inputLength keyBits samples)
       (labelMap keyBits samples F) A n) =
       Q.map fun (K, x, c) =>
         labelMap keyBits samples F n (c.take (inputLength keyBits samples n)) ==
           encodeSample (examples (family keyBits F n K) x) := by
-    simp only [OneWayReindex.familyInversionGame, ProbComp.eval_bind, ProbComp.eval_pure,
-      BitString.eval_sampleList, uniformList_inputLength, PMF.bind_bind, PMF.bind_map,
-      Function.comp_def, labelMap_append, Q, PMF.map_bind, PMF.map_comp, PMF.bind_const]
+    simp only [OneWayReindex.familyInversionGame, BitString.eval_sampleList,
+      uniformList_inputLength, labelMap_append, Q, pmf_norm, PMF.bind_const]
     rfl
   rw [hleft, hright, PMF.toOuterMeasure_map_apply, ← PMF.toOuterMeasure_apply_singleton,
     PMF.toOuterMeasure_map_apply]
