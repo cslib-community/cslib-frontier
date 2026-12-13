@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyRoute
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fintype.Basic
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Contraction of the physical cyclic butterfly
@@ -27,7 +26,7 @@ the original contraction over the occupied source slots.
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
-  Section 14, routing the rows][OpenAI2026HamiltonianPermanent]
+  §14.3, proof of Theorem 14.1(2), “Routing the rows” (p. 61)][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -128,7 +127,7 @@ abbrev BucketBits (occupied : Lane → S → Bool) :=
 
 /-- Physical checked arc assignments are in bijection with the bucket bits alone.
 There is no extra independent copy of the source assignment in the routed sum. -/
-noncomputable def bucketEquiv (hh : 0 < h) (mask : S → Lane) (occupied : Lane → S → Bool) :
+def bucketEquiv (hh : 0 < h) (mask : S → Lane) (occupied : Lane → S → Bool) :
     {arcs : ArcBits h S // Local hh mask occupied arcs} ≃ BucketBits occupied where
   toFun a := ⟨launchBit hh mask a.val, a.property.vacant⟩
   invFun d := ⟨routeBits mask occupied d.val, (isRouting_routeBits mask occupied d.val).local⟩
@@ -154,19 +153,24 @@ theorem bucketEquiv_apply (hh : 0 < h) (mask : S → Lane) (occupied : Lane → 
   unfold bucketEquiv
   rfl
 
+/-- The inverse routes the prescribed bucket values through the occupied slots. -/
+theorem bucketEquiv_symm_apply (hh : 0 < h) (mask : S → Lane) (occupied : Lane → S → Bool)
+    (d : BucketBits occupied) :
+    ((bucketEquiv hh mask occupied).symm d).val = routeBits mask occupied d.val := by
+  unfold bucketEquiv
+  rfl
+
 /-- The product of bucket factors, evaluated on their two physical ports, has the same
 contraction before and after routing. Each bucket may use its own factor. -/
 theorem contraction_eq {M : Type*} [AddCommMonoid M] [CommMonoid M] (hh : 0 < h) (mask : S → Lane)
     (occupied : Lane → S → Bool) [Fintype (BucketBits occupied)]
+    [Fintype {arcs : ArcBits h S // Local hh mask occupied arcs}]
     (factor : Lane → (S → Bool) → (S → Bool) → M) :
-    let e := bucketEquiv hh mask occupied
-    letI := Fintype.ofEquiv (BucketBits occupied) e.symm
     ∑ a : {arcs : ArcBits h S // Local hh mask occupied arcs},
       ∏ x : Lane, factor x (launchBit hh mask a.val x) (arrivalBit hh mask a.val x) =
     ∑ d : BucketBits occupied, ∏ x : Lane, factor x (d.val x)
       (fun s => d.val ((route (mask s) h).symm x) s) := by
   let e := bucketEquiv hh mask occupied
-  let := Fintype.ofEquiv (BucketBits occupied) e.symm
   let weight (d : BucketBits occupied) :=
     ∏ x : Lane, factor x (d.val x) (fun s => d.val ((route (mask s) h).symm x) s)
   refine Eq.trans (Finset.sum_congr rfl fun a _ => ?_) (e.sum_comp weight)
