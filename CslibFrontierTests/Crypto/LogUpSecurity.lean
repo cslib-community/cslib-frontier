@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Computational.LogUp.Security
+import CslibFrontier.Crypto.Computational.LogUp.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import Mathlib.NumberTheory.Bertrand
@@ -16,9 +16,11 @@ import Mathlib.NumberTheory.Bertrand
 # Computational security and concrete boundary tests for grand products and LogUp
 
 Exercises the word-level algorithms, interactive reductions, word verifiers, `IP` membership,
-asymptotic `Negligible` soundness bounds, Fiat–Shamir ROM bounds, and boundary counterexamples
-defined in `CslibFrontier.Crypto.Computational.LogUp.Scheme` and
-`CslibFrontier.Crypto.Computational.LogUp.Security`.
+asymptotic `Negligible` soundness bounds, Fiat–Shamir ROM bounds, concrete `Game.SuccWithin` and
+`< 1` regime bounds, adaptive multi-query ROM grinding witnesses, and boundary counterexamples
+defined in `CslibFrontier.Crypto.Computational.LogUp.Scheme`,
+`CslibFrontier.Crypto.Computational.LogUp.Security`, and
+`CslibFrontier.Crypto.Computational.LogUp.Concrete`.
 -/
 
 set_option linter.privateModule false
@@ -328,5 +330,114 @@ theorem logUp_pole_collision_boundary :
   · refine Bool.eq_false_iff.mpr fun h => ?_
     have hbad := (logUpFracCheckWord_iff hp rfl).mp h |>.1 2 (by simp)
     exact absurd (rfl : ((1 : ZMod 3) + (2 : ℕ) = 0)) hbad
+
+/-! ### Concrete `< 1` regimes, adaptive ROM sharpness, and necessity witnesses -/
+
+example : (4 : ℝ≥0) / 101 + (101 : ℝ≥0) / 2 ^ defaultCoinWidth 101 < 1 :=
+  wordError_defaultCoinWidth_lt_one (by decide) (by decide)
+
+example : ((2 + 1 : ℕ) : ℝ≥0) * ((5 : ℝ≥0) / 101) < 1 :=
+  (fsGrandProdROM_error_lt_one_iff (by decide : 0 < 101)).mpr (by decide)
+
+example :
+    Game.SuccWithin (grandProdWordGame (fun _ => defaultCoinWidth 11)
+        (fun _ => ⟨11, [1, 2], [1, 3]⟩)) (fun _ (_ : Unit) _ => True)
+      (fun _ _ => (max 2 2 : ℝ≥0) / 11 + 11 / 2 ^ defaultCoinWidth 11) := by
+  refine succWithin_grandProdWordGame _ _ _ (fun _ => by decide) (fun _ h => ?_)
+  have hne : (2 : ZMod 11) ∈ Multiset.ofList ([1, 2].map (Nat.cast : ℕ → ZMod 11)) := by decide
+  rw [h.2] at hne
+  revert hne
+  decide
+
+example :
+    Game.SuccWithin (logUpWordGame (fun _ => defaultCoinWidth 11)
+        (fun _ => ⟨11, [1, 2, 9], [1, 2, 3]⟩)) (fun _ (_ : Unit) _ => True)
+      (fun _ _ =>
+        (((([1, 2, 9].map (Nat.cast : ℕ → ZMod 11)).toFinset ∪
+          ([1, 2, 3].map (Nat.cast : ℕ → ZMod 11)).toFinset).card - 1 : ℕ) : ℝ≥0) / 11 +
+          11 / 2 ^ defaultCoinWidth 11) := by
+  refine succWithin_logUpWordGame _ _ _ (fun _ => by decide) (fun _ h => ?_)
+  have h9 := h.2 9 (by simp)
+  revert h9
+  decide
+
+section BPrimeROM
+
+local instance (n : ℕ) : Fact (Nat.Prime (bPrime n)) := ⟨bPrime_prime n⟩
+
+example :
+    Game.Indistinguishable (fsGrandProdROMGame bPrime (fun _ => 2)) (fun _ _ => PMF.pure false)
+      (fun P => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, (P n).IsQueryBounded (Q n)) := by
+  refine indistinguishable_fsGrandProdROMGame bPrime (fun _ => 2) ?_
+  have hneg : Negligible fun n => (2 : ℝ≥0) * (1 / (bPrime n : ℝ≥0)) :=
+    inv_bPrime_negligible.polynomiallyBounded_mul (PolynomiallyBounded.const 2)
+  simpa only [mul_one_div, Nat.cast_ofNat] using hneg
+
+end BPrimeROM
+
+section Prime101Concrete
+
+local instance : Fact (Nat.Prime 101) := ⟨nat_prime_101⟩
+
+example :
+    Game.succProbability (fsGrandProdROMGame (fun _ => 101) (fun _ => 1)
+        (fun _ => fsGrandProdGrindAdv 101 0) 0) = 1 / (101 : ℝ≥0) := by
+  have h := succProbability_fsGrandProdROMGame_grind 101 1 0 (by decide) (by decide) (by decide)
+  rw [h, pow_one]
+  exact tsub_tsub_cancel_of_le (div_le_self zero_le (by norm_num))
+
+example :
+    ¬ Game.SuccWithin (fsGrandProdROMGame (fun _ => 101) (fun _ => 2))
+        (fun n K P => (P n).IsQueryBounded K) (fun _ _ => 1 / (101 : ℝ≥0)) := by
+  refine not_succWithin_fsGrandProdROMGame_of_lt (q := 101) (D := 2) (Q := 3)
+    _ (by decide) (by decide) (by decide) ?_
+  have hlt : (1 : ℝ) / 101 < 1 - (1 - 1 / 101) ^ 4 := by norm_num
+  have h1 : (1 : ℝ≥0) / (101 : ℕ) ≤ 1 := div_le_self zero_le (by norm_num)
+  have h4 : (1 - (1 : ℝ≥0) / (101 : ℕ)) ^ (3 + 1) ≤ 1 := pow_le_one₀ (by positivity) tsub_le_self
+  rw [← NNReal.coe_lt_coe, NNReal.coe_sub h4, NNReal.coe_pow, NNReal.coe_sub h1]
+  simpa using hlt
+
+example :
+    Game.succProbability (fsLogUpROMGame (fun _ => 101) (fun _ => 2)
+        (fun _ => fsLogUpGrindAdv 101 0) 0) = 1 / (101 : ℝ≥0) := by
+  have h := succProbability_fsLogUpROMGame_grind 101 2 0 (by decide) (by decide) (by decide)
+  rw [h, pow_one]
+  exact tsub_tsub_cancel_of_le (div_le_self zero_le (by norm_num))
+
+example :
+    ¬ Game.SuccWithin (fsLogUpROMGame (fun _ => 101) (fun _ => 2))
+        (fun n K P => (P n).IsQueryBounded K) (fun _ _ => 1 / (101 : ℝ≥0)) := by
+  refine not_succWithin_fsLogUpROMGame_of_lt (q := 101) (S := 2) (Q := 3)
+    _ (by decide) (by decide) (by decide) ?_
+  have hlt : (1 : ℝ) / 101 < 1 - (1 - 1 / 101) ^ 4 := by norm_num
+  have h1 : (1 : ℝ≥0) / (101 : ℕ) ≤ 1 := div_le_self zero_le (by norm_num)
+  have h4 : (1 - (1 : ℝ≥0) / (101 : ℕ)) ^ (3 + 1) ≤ 1 := pow_le_one₀ (by positivity) tsub_le_self
+  rw [← NNReal.coe_lt_coe, NNReal.coe_sub h4, NNReal.coe_pow, NNReal.coe_sub h1]
+  simpa using hlt
+
+end Prime101Concrete
+
+example :
+    ¬ Game.SuccWithin (grandProdWordGame (fun _ => 0) (fun _ => ⟨3, [0, 1], [0, 2]⟩))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 1 / 2) :=
+  not_succWithin_grandProdWordGame_of_zero_coinWidth (n₀ := 0) (r₀ := ()) _ _ trivial
+    (by norm_num)
+
+example :
+    ¬ Game.SuccWithin (logUpWordGame (fun _ => 0) (fun _ => ⟨3, [1, 1], [2]⟩))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 1 / 2) :=
+  not_succWithin_logUpWordGame_of_zero_coinWidth (n₀ := 0) (r₀ := ()) _ _ trivial (by norm_num)
+
+example :
+    (2 : ℝ≥0) / 8 + (8 : ℝ≥0) / 2 ^ 7 <
+      (Complexity.acceptProb (grandProdWordVerifier 7 ⟨8, [0, 4], [0, 0]⟩)
+        (Complexity.Prover.const [])).toNNReal :=
+  (grandProdWordVerifier_composite_exceeds_prime_bound (by decide)).2
+
+example :
+    (((2 - 1 : ℕ) : ℝ≥0) / 8 + (8 : ℝ≥0) / 2 ^ 6 <
+      (Complexity.acceptProb (logUpWordVerifier 6 ⟨8, [0, 0, 4, 4], [0]⟩)
+        (Complexity.Prover.const (encNatList [4]))).toNNReal) :=
+  (logUpWordVerifier_composite_exceeds_prime_bound (by decide)).2
 
 end CslibFrontierTests.Crypto.LogUpSecurity
