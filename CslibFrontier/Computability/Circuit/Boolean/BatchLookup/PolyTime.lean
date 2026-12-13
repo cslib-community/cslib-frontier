@@ -21,8 +21,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 
 Given polynomial-time generators for the shared value router and for individual table bits,
 `batchLookupCircuit.uniform_of_router` constructs the exact code of the batched lookup circuit.
-The request count, value width and source count `2 ^ k` are supplied in unary. The key width
-is recovered by taking the base-two logarithm of the source count.
+The request count and source count `2 ^ k` are supplied in unary. Their sum determines
+the padded arity. Dividing the router output count by this positive arity recovers the
+value width. The base-two logarithm of the source count recovers the key width.
 The construction wires each request, source and padding record into the router and selects
 only the requested values from its outputs.
 
@@ -109,11 +110,11 @@ private theorem outputs_uniform {α : Type} {enc : α ↪ List Bool} {k v t pad 
   exact Circuit.computableInPolyTime_withFinUnary_val_binary (id' (encIn := _))
 
 /-- Produce all gate codes for the existing batched lookup from the shared router,
-the explicit table size and an algorithm for the actual table bits. This includes the
-power-of-two padding, all source and destination tags, constants and output references. -/
+the request and source counts and an algorithm for the table bits. The router code
+itself supplies the value width, including the case of zero output wires. -/
 theorem uniform_of_router {α : Type} {enc : α ↪ List Bool} {k v t : α → ℕ}
     (T : α → ℕ → ℕ → Bool)
-    (hv : ComputableInPolyTime v enc encUnary) (ht : ComputableInPolyTime t enc encUnary)
+    (ht : ComputableInPolyTime t enc encUnary)
     (hs : ComputableInPolyTime (fun p => 2 ^ k p) enc encUnary)
     (hT : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => T p.1.1 p.1.2 p.2)
       (encProd (encProd enc encUnary) encUnary) encBool)
@@ -128,8 +129,16 @@ theorem uniform_of_router {α : Type} {enc : α ↪ List Bool} {k v t : α → �
   have hcap : ComputableInPolyTime (fun p => BitonicSort.arity (depth (t p) (k p)))
       enc encUnary := by
     simp only [BitonicSort.arity_eq_two_pow]
-    exact binary_to_unary_bounded (by polytime) (by polytime)
-      (fun p => BitonicSort.arity_eq_two_pow _ ▸ batchOrCircuit.arity_depth_le (t p) (2 ^ k p))
+    exact unary_pow_clog_const (unary_add' ht hs) 2 2
+  have hout : ComputableInPolyTime (fun p => BitonicSort.arity (depth (t p) (k p)) * v p)
+      enc encUnary := by
+    simpa only [Function.comp_def, Circuit.code, List.length_ofFn] using
+      length_list' ((snd (encList encGate) (encList encNat)).comp hrouter)
+  have hv : ComputableInPolyTime v enc encUnary := by
+    have hpos (p : α) : 0 < BitonicSort.arity (depth (t p) (k p)) := by
+      rw [BitonicSort.arity_eq_two_pow]
+      exact Nat.two_pow_pos _
+    simpa only [Nat.mul_div_cancel_left _ (hpos _)] using unary_div' hout hcap
   have hpad := fun p => add_padding_eq_arity (t p) (k p)
   have hfeed := rows_uniform T hpad hk hv ht hcap hT
   have hn : ComputableInPolyTime (fun p => t p * k p) enc encNat := by polytime
