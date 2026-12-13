@@ -25,10 +25,11 @@ import Mathlib.Tactic.Ring
 /-!
 # Coordinate-Wise `O(r²)` Star Forking (`fiberScan` and `coordStarFork`)
 
-Probabilistic without-replacement coordinate-wise extraction primitives extending
-`CslibFrontier.Crypto.Protocols.TreeSpecialSound.Extractor`, in the style of the coordinate-wise
-special-soundness extractor of [BeullensSeiler2023] (Lemma 2.5 and Section 4; locator not verified)
-and the single-round presampling coupling of [AFK2022] (locator not verified).
+Original explicit-constant probabilistic without-replacement coordinate-wise extraction primitives
+extending `CslibFrontier.Crypto.Protocols.TreeSpecialSound.Extractor`, motivated by the
+coordinate-wise special-soundness extractor of [BeullensSeiler2023] and the single-round
+presampling coupling of [AFK2022] (no internal theorem, lemma, or section locators are attributed;
+locators not verified).
 
 Given a randomized cost-tracking sub-extractor `sub : (Fin r → C) → PMF (Option α × ℕ)`,
 `coordStarFork` outputs a 2-level `CoordStar C r α` (storing `1 + 2 * r + r * (r - 1) / 2` points
@@ -53,8 +54,10 @@ file checks `C = Fin 7`, `r = 2`, `S = Finset.univ.erase 0` (`|S| = 48`, density
 * **No protocol-specific algebra:** this module is purely combinatorial/probabilistic over an
   arbitrary finite challenge type `C`; algebraic extraction (e.g., LaBRADOR folding, random linear
   combination bounds, and binding-fork reduction) lives in downstream protocol modules.
-* **Source correspondence:** explicit-constant bounds after [BeullensSeiler2023] and [AFK2022];
-  exact theorem-number and constant locators are not verified.
+* **Source correspondence:** original explicit-constant constructions and bounds motivated by
+  [BeullensSeiler2023] and [AFK2022]; the primary sources were not inspected locally, so no internal
+  theorem, lemma, or section locators are attributed and exact constant correspondence is not
+  verified.
 
 ## Main definitions
 
@@ -104,7 +107,9 @@ open scoped BigOperators ENNReal
 @[expose] noncomputable def extExpCostE {α : Type*} (p : PMF (Option α × ℕ)) : ℝ≥0∞ :=
   ∑' r, p r * (r.2 : ℝ≥0∞)
 
-/-- Real-valued expected run count `𝔼[out.2]` of a cost-tracking extractor `PMF`. -/
+/-- Real-valued expected run count `𝔼[out.2]` of a cost-tracking extractor `PMF`. Note that
+`(extExpCostE p).toReal` evaluates to `0` when `extExpCostE p = ⊤`; all public theorems on
+`extExpCost` in this file guard finiteness via a per-branch `≠ ⊤` or hard cost-cap hypothesis. -/
 @[expose] noncomputable def extExpCost {α : Type*} (p : PMF (Option α × ℕ)) : ℝ :=
   (extExpCostE p).toReal
 
@@ -809,9 +814,9 @@ private theorem extractCoordStar_of_all {C α : Type} [DecidableEq C] {r : ℕ}
     hAll.1.left, fun i => (hm1 i).2.left, fun i => (hm2 i).2.left,
     fun i j hij => (hmc i j hij).2⟩
 
-/-- Probabilistic `O(r²)` `CoordStar` extractor (after [BeullensSeiler2023], locator not verified):
-composes a 2-neighbor coordinate scan over a 1-neighbor coordinate scan at a uniformly sampled base
-challenge `c₀ ← C^r`. -/
+/-- Original explicit-constant probabilistic `O(r²)` `CoordStar` extractor, motivated by
+[BeullensSeiler2023] (locator not verified): composes a 2-neighbor coordinate scan over a
+1-neighbor coordinate scan at a uniformly sampled base challenge `c₀ ← C^r`. -/
 noncomputable def coordStarFork {C α : Type} [Fintype C] [Nonempty C] [DecidableEq C]
     {r : ℕ} (sub : (Fin r → C) → PMF (Option α × ℕ)) :
     PMF (Option (CoordStar C r α) × ℕ) := do
@@ -910,10 +915,10 @@ theorem coordStarFork_expCost_le {C α : Type} [Fintype C] [Nonempty C] [Decidab
         push_cast
         ring
 
-/-- Coordinate-star density theorem (after [BeullensSeiler2023], Lemma 2.5; locator not verified):
-any subset `S ⊆ C^r` of density strictly greater than `3 * r / |C|` contains a valid `CoordStar`
-of `1 + 2 * r + r * (r - 1) / 2` points. Derived directly from `coordStarFork_prob_ge` and
-`coordStarFork_sound`. -/
+/-- Original explicit-constant coordinate-star density bound, motivated by [BeullensSeiler2023]
+(locator not verified): any subset `S ⊆ C^r` of density strictly greater than `3 * r / |C|`
+contains a valid `CoordStar` of `1 + 2 * r + r * (r - 1) / 2` points. Derived directly from
+`coordStarFork_prob_ge` and `coordStarFork_sound`. -/
 theorem coordStar_exists_of_density {C : Type} [Fintype C] [Nonempty C] {r : ℕ}
     (S : Finset (Fin r → C))
     (hdens : (3 * r : ℝ) / Fintype.card C < (S.card : ℝ) / Fintype.card (Fin r → C)) :
