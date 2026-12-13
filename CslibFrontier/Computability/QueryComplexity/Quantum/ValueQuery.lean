@@ -277,18 +277,17 @@ theorem addStep_ket [DecidableEq V] [AddGroup V] (a v : V) :
 
 /-- When every element of `V` has order dividing `2` (such as `BitString m`), the relative step
 `(addStep a₀).symm.trans (addStep a₁)` is an involution. -/
-theorem addStep_rel_involutive [AddCommGroup V] (h2 : ∀ v : V, v + v = 0) (a₀ a₁ : V)
+theorem addStep_rel_involutive [AddGroup V] (h2 : ∀ v : V, v + v = 0) (a₀ a₁ : V)
     (φ : EuclideanSpace ℂ V) :
     ((addStep a₀).symm.trans (addStep a₁))
       (((addStep a₀).symm.trans (addStep a₁)) φ) = φ := by
-  have hneg : ∀ x : V, -x = x := fun x => neg_eq_iff_add_eq_zero.mpr (h2 x)
   ext v
   simp only [LinearIsometryEquiv.trans_apply, addStep_apply, addStep_symm_apply]
   refine congrArg φ.ofLp ?_
-  rw [sub_eq_add_neg, sub_eq_add_neg, hneg a₁]
+  rw [sub_eq_add_neg, sub_eq_add_neg]
   calc
-    v + a₁ + a₀ + a₁ + a₀ = v + (a₁ + a₁) + (a₀ + a₀) := by abel
-    _ = v := by rw [h2 a₁, h2 a₀, add_zero, add_zero]
+    v + -a₁ + a₀ + -a₁ + a₀ = v + ((-a₁ + a₀) + (-a₁ + a₀)) := by simp only [add_assoc]
+    _ = v := by rw [h2 (-a₁ + a₀), add_zero]
 
 /-- Diagonal phase unitary on a `Bool` response qubit: `|b⟩ ↦ (-1)^{b && bit} |b⟩`.
 Specializing `valueOracle` and `runValue` to `phaseStep` on `State N W = ValueState (Fin N) Bool W`
@@ -1002,11 +1001,10 @@ private theorem liftFalse_embedFalse {ι V W : Type*} [Fintype ι] [Fintype V] [
 
 /-- **Index-to-value `(T + 1)`-query simulation**: given a `T`-query value-query algorithm
 `(U, ψ₀)` returning a query index `idx : ι × V × W → ι`, a basis state `ket v₀` and readout
-`read : V → α` such that querying `step (X i)` prepares `read v = X i` with probability `1`
+`read : V → α` such that querying `step (X i)` prepares `read v = X i` with probability `1`,
 turn it into a `(T + 1)`-query value-returning algorithm with the exact same outcome
 distribution. -/
 theorem exists_sim_index_to_value {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
-    [Nonempty ι]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (v₀ : V) (read : V → α)
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
@@ -1021,7 +1019,15 @@ theorem exists_sim_index_to_value {ι V W α : Type*} [Fintype ι] [Fintype V] [
           measureProb (runValue step U' ψ₀' X (T + 1)) (univ.filter fun q => Pred (out' q)) =
             measureProb (runValue step U ψ₀ X T) (univ.filter fun p => Pred (X (idx p))) := by
   classical
-  let i₀ : ι := Classical.arbitrary ι
+  by_cases hι : IsEmpty ι
+  · have hψ₀ : ψ₀ = 0 := by
+      ext ⟨i, _⟩
+      exact isEmptyElim i
+    refine ⟨fun _ => LinearIsometry.id, 0, fun p => isEmptyElim p.1,
+      by rw [hψ₀, norm_zero, norm_zero], fun X _ Pred _ => ?_⟩
+    rw [measureProb, measureProb, sum_eq_zero (fun q _ => isEmptyElim q.1),
+      sum_eq_zero (fun p _ => isEmptyElim p.1)]
+  obtain ⟨i₀⟩ := not_isEmpty_iff.mp hι
   let route : ValueState ι V (Bool × V × W × ι) ≃ₗᵢ[ℂ] ValueState ι V (Bool × V × W × ι) :=
     LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ (indexRoutePerm idx v₀ i₀)
   let U' : ℕ → ValueState ι V (Bool × V × W × ι) →ₗᵢ[ℂ] ValueState ι V (Bool × V × W × ι) :=
@@ -1121,7 +1127,6 @@ theorem exists_sim_index_to_value {ι V W α : Type*} [Fintype ι] [Fintype V] [
 /-- Index-to-value `(T + 1)`-query simulation specialized to a permutation oracle `permStep π` on
 two values `a₀, a₁` distinguished at `v₀ : V`. -/
 theorem exists_sim_index_to_value_perm {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
-    [Nonempty ι]
     (π : α → Equiv.Perm V) (v₀ : V) (a₀ a₁ : α) (hne : π a₀ v₀ ≠ π a₁ v₀)
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
     (ψ₀ : ValueState ι V W) (T : ℕ) (idx : ι × V × W → ι) :

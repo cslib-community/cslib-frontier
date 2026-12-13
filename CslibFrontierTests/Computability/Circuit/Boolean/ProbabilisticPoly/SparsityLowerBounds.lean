@@ -171,4 +171,16 @@ example {S : ℕ} (P : ProbPoly (ZMod 2) (Fin 4095)) (hS : P.SparsityLe S)
   norm_num at h
   omega
 
+/-- Negative-`d` boundary witness (`d = -1 ≤ 0`) for `not_exists_probPoly_andBool`. -/
+example :
+    ∃ c : ℝ, 1 ≤ c ∧ ∃ m₀ : ℕ, ∀ m ≥ m₀,
+      ∀ {S D : ℕ} {ε : ℝ} (P : ProbPoly (ZMod 2) (Fin m)),
+        (S : ℝ) ≤ (2 : ℝ) ^ ((-1 : ℝ) * (m : ℝ) / c) →
+        (D : ℝ) ≤ (m : ℝ) / c →
+        ε ≤ (2 : ℝ) ^ (-((1 : ℝ) * (m : ℝ) / c)) →
+        P.SparsityLe S →
+        P.DegreeLe D →
+        ¬ P.ComputesWithError (0 : ZMod 2) 1 (andBool m) ε :=
+  not_exists_probPoly_andBool (R := ZMod 2) (by decide) (d := -1) (e := 1) (by norm_num)
+
 end CslibFrontierTests.ProbabilisticPolySparsityLowerBounds
