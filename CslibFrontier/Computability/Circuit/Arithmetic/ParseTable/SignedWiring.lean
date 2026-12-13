@@ -19,6 +19,12 @@ numbered in consecutive pairs. The product of the corresponding signed universal
 contributes one term to the contraction. Substituting the parse table gives a polynomial
 in its parameters.
 
+## Main definitions
+
+`wordVariable` numbers the bit variables and `parseExponent` encodes a word as a monomial.
+`wiringPolynomial` sums products of the resulting coordinates. `signedContraction` replaces
+each coordinate by the signed count for that word.
+
 ## Main results
 
 * `coeff_rename_signedPolynomial` reads the universal count using the parse-table numbering.
@@ -70,12 +76,12 @@ theorem coeff_rename_signedPolynomial (x : Fin n → Bool) :
   rw [parseExponent, coeff_rename_mapDomain _ (wordVariable n).injective, coeff_polynomial]
 
 /-- Parameter polynomial for the diagram of word processors. -/
-noncomputable def wiringPolynomial (s : ℕ) (word : A → P → Fin n → Bool) :
+@[expose] noncomputable def wiringPolynomial (s : ℕ) (word : A → P → Fin n → Bool) :
     MvPolynomial (Param (n * 2) s n) ℤ :=
   ∑ a, ∏ i, coord (n * 2) s n (parseExponent (word a i))
 
 /-- Contract the signed universal counts along the wiring. -/
-def signedContraction (word : A → P → Fin n → Bool) : ℤ :=
+@[expose] def signedContraction (word : A → P → Fin n → Bool) : ℤ :=
   ∑ a, ∏ i, universalCount (List.ofFn (word a i))
 
 /-- The degree bound `L = R(2n-1)` for `R` processors. -/
