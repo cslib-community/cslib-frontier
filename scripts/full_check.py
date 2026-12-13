@@ -171,6 +171,9 @@ CI_ONLY = {
     "bump/next accepts only Lean repairs":
         "pull requests into `bump/next` only. Run `scripts/check_pin.py --bump-next-pr REF` to "
         "see it",
+    "Documentation pins (bump/next)":
+        "bump/next dispatches and repair PRs only; emits a warning when docbuild/guide lag on "
+        "pending release-day tags while `Documentation pins` stays strict everywhere else",
     "Encoding readability report":
         "merge groups and main pushes only; reports and always succeeds",
     "Projection chain report":
@@ -229,6 +232,8 @@ CI_ONLY = {
         "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_pr_names.py --pr N`",
     "Quality pass notice (advisory)":
         "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_quality_pass.py --pr N`",
+    "PR title":
+        "pull requests only; reads the pull request title through the GitHub API in `pr-notices`",
     "Unused private and pure-lemma imports (advisory)":
         "advisory; never fails the job. Run `scripts/frontier_lint.py dead-code --pure-imports --base REF` to see it",
     "Stage merge-group build outputs":

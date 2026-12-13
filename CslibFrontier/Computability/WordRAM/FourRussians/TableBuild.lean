@@ -124,20 +124,19 @@ variable {qTab : ℕ} (B : BankSpec qTab)
       (∑ t : Fin qTab, 2 ^ (B.cap Lc Lf t + 1) * 2 ^ (B.cMax * (B.cap Lc Lf t + 1))) +
     B.buildCostConst
 
-private theorem prefixSum_add_le {n : ℕ} (f : Fin n → ℕ) {a b : ℕ} (hab : a < b) (hbn : b ≤ n) :
-    (∑ s : Fin n, if s.val < a then f s else 0) + f ⟨a, hab.trans_le hbn⟩ ≤
+private theorem prefixSum_add_le {n : ℕ} (f : Fin n → ℕ) (a : Fin n) {b : ℕ} (hab : a.val < b) :
+    (∑ s : Fin n, if s.val < a.val then f s else 0) + f a ≤
       ∑ s : Fin n, if s.val < b then f s else 0 := by
-  let t : Fin n := ⟨a, hab.trans_le hbn⟩
-  have h1 := Finset.sum_erase_add Finset.univ (fun s => if s.val < a then f s else 0)
-    (Finset.mem_univ t)
+  have h1 := Finset.sum_erase_add Finset.univ (fun s => if s.val < a.val then f s else 0)
+    (Finset.mem_univ a)
   have h2 := Finset.sum_erase_add Finset.univ (fun s => if s.val < b then f s else 0)
-    (Finset.mem_univ t)
-  have hsub : ∑ s ∈ Finset.univ.erase t, (if s.val < a then f s else 0) ≤
-      ∑ s ∈ Finset.univ.erase t, (if s.val < b then f s else 0) :=
+    (Finset.mem_univ a)
+  have hsub : ∑ s ∈ Finset.univ.erase a, (if s.val < a.val then f s else 0) ≤
+      ∑ s ∈ Finset.univ.erase a, (if s.val < b then f s else 0) :=
     Finset.sum_le_sum fun s _ => by
       split_ifs <;> first | exact le_rfl | exact Nat.zero_le _ | omega
-  have hta : ¬t.val < a := Nat.lt_irrefl a
-  have htb : t.val < b := hab
+  have hta : ¬a.val < a.val := Nat.lt_irrefl a.val
+  have htb : a.val < b := hab
   simp only [hta, ↓reduceIte, add_zero] at h1
   simp only [htb, ↓reduceIte] at h2
   rw [← h1, ← h2]
@@ -145,8 +144,24 @@ private theorem prefixSum_add_le {n : ℕ} (f : Fin n → ℕ) {a b : ℕ} (hab 
 
 theorem tableOffset_add_le (Lc Lf : ℕ) (t : Fin qTab) :
     B.tableOffset Lc Lf t + 2 ^ (B.cap Lc Lf t + 1) ≤ B.tableWords Lc Lf := by
-  have h := prefixSum_add_le (fun s => 2 ^ (B.cap Lc Lf s + 1)) t.isLt le_rfl
-  simpa only [tableOffset, tableWords, Fin.eta, Fin.isLt, ↓reduceIte] using h
+  have h := prefixSum_add_le (fun s => 2 ^ (B.cap Lc Lf s + 1)) t t.isLt
+  simpa only [tableOffset, tableWords, Fin.isLt, ↓reduceIte] using h
+
+/-- Strict monotonicity of `B.tableOffset` between sub-tables `s` and `t` with `s.val < t.val`. -/
+theorem tableOffset_add_le_of_lt (Lc Lf : ℕ) {s t : Fin qTab} (hst : s.val < t.val) :
+    B.tableOffset Lc Lf s + 2 ^ (B.cap Lc Lf s + 1) ≤ B.tableOffset Lc Lf t :=
+  prefixSum_add_le (fun u => 2 ^ (B.cap Lc Lf u + 1)) s hst
+
+/-- Scratch slice size at prefix `k ≤ B.cap Lc Lf t` is bounded by `B.scrWords` and
+`B.extraWords`. -/
+theorem scrSlice_le_extraWords (Lc Lf : ℕ) {t : Fin qTab} {k : ℕ} (hk : k ≤ B.cap Lc Lf t) :
+    2 ^ (B.cMax * (k + 1)) ≤ B.scrWords Lc Lf ∧
+      B.tableWords Lc Lf + 2 ^ (B.cMax * (k + 1)) ≤ B.extraWords Lc Lf := by
+  have hle : 2 ^ (B.cMax * (k + 1)) ≤ B.scrWords Lc Lf :=
+    (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left _ (by omega))).trans
+      (Finset.le_sup (f := fun s : Fin qTab => 2 ^ (B.cMax * (B.cap Lc Lf s + 1)))
+        (Finset.mem_univ t))
+  exact ⟨hle, Nat.add_le_add_left hle _⟩
 
 theorem bank_ok (tabBase w Lc Lf : ℕ) (hfit : Fits w (tabBase + B.tableWords Lc Lf))
     (hcap : ∀ t, B.cMax * (B.cap Lc Lf t + 1) ≤ w) :
@@ -244,6 +259,11 @@ def buildBankPass1Code {qTab r : ℕ} (B : BankSpec qTab)
     have := Finset.le_sup (f := B.nRegs) (Finset.mem_univ t)
     dsimp [BankSpec.buildScr]
     omega)⟩
+
+/-- Embedding `bankEmb B t` from per-table registers into shared scratch registers is injective. -/
+theorem bankEmb_injective {qTab : ℕ} (B : BankSpec qTab) (t : Fin qTab) :
+    Function.Injective (bankEmb B t) := fun _ _ hab =>
+  Fin.ext (by simpa only [bankEmb] using congrArg Fin.val hab)
 
 private def pass2SetupCode {qTab r : ℕ} (B : BankSpec qTab)
     (env : Fin (4 * qTab + 1) → Fin r) (scr : Fin B.buildScr → Fin r)
@@ -667,11 +687,6 @@ private def bankPass2Inv {qTab r : ℕ} (B : BankSpec qTab)
   y.regs ∘ env = (B.bank tabBase w Lc Lf).env ∧
   ∀ reg, (∀ u, env u ≠ reg) → (∀ j, scr j ≠ reg) → y.regs reg = initRegs reg
 
-private theorem bankEmb_injective {qTab r : ℕ} (B : BankSpec qTab) (t : Fin qTab)
-    {scr : Fin B.buildScr → Fin r} (hscr : Function.Injective scr) :
-    Function.Injective (scr ∘ bankEmb B t) :=
-  hscr.comp fun _ _ hab => Fin.ext (by simpa [bankEmb] using congrArg Fin.val hab)
-
 private theorem pass2_setupRegs_env_reads {qTab r w tabBase Lc Lf : ℕ}
     (B : BankSpec qTab) (t : Fin qTab) (env : Fin (4 * qTab + 1) → Fin r)
     (scr : Fin B.buildScr → Fin r) (hdis_es : ∀ u j, env u ≠ scr j)
@@ -725,7 +740,7 @@ private theorem pass2_setupRegs_execBounded {qTab r w tabBase Lc Lf : ℕ}
   let rTmp := emb (Fin.natAdd (B.nRegs t) 7)
   let eTab := env ⟨4 * t.val + 0, by omega⟩
   let eEnd := env ⟨4 * qTab, by omega⟩
-  have hemb_inj := bankEmb_injective B t hscr
+  have hemb_inj := hscr.comp (bankEmb_injective B t)
   let i3 := bankEmb B t (Fin.natAdd (B.nRegs t) 3)
   let i4 := bankEmb B t (Fin.natAdd (B.nRegs t) 4)
   let uTab : Fin (4 * qTab + 1) := ⟨4 * t.val + 0, by omega⟩
@@ -799,10 +814,7 @@ private theorem pass2_step_rep_mem {qTab : ℕ} (B : BankSpec qTab) {w tabBase L
     (∀ a, a < tabBase ∨ tabBase + B.extraWords Lc Lf ≤ a → zMem a = initMem a) := by
   refine ⟨fun t' ht' k x₀ hk => ?_, fun a ha1 ha2 => ?_, fun a ha => ?_⟩
   · rcases Nat.lt_succ_iff_lt_or_eq.mp ht' with hlt | heq
-    · have hlt_off : B.tableOffset Lc Lf t' + 2 ^ (B.cap Lc Lf t' + 1) ≤
-          B.tableOffset Lc Lf ⟨m, hm⟩ := by
-        simpa only [BankSpec.tableOffset] using
-          BankSpec.prefixSum_add_le (fun s => 2 ^ (B.cap Lc Lf s + 1)) hlt hm.le
+    · have hlt_off := B.tableOffset_add_le_of_lt Lc Lf (t := ⟨m, hm⟩) hlt
       have htab_le := B.tableOffset_add_le Lc Lf ⟨m, hm⟩
       have hpi := prefixIndex_lt hk x₀.isLt
       have hpos_pow : 1 ≤ 2 ^ (B.cap Lc Lf ⟨m, hm⟩ + 1) := Nat.one_le_two_pow
@@ -854,7 +866,7 @@ private theorem buildBankPass2_step_execBounded {qTab r w tabBase Lc Lf m : ℕ}
     (hy_pres _ (fun u => (hdis_ei u).2.2.1) (fun j => (hdis_si j).2.2.1)).trans hx_lf
   have hc_lt := hcap t
   have hc2 := B.hc2
-  have hemb_inj := bankEmb_injective B t hscr
+  have hemb_inj := hscr.comp (bankEmb_injective B t)
   obtain ⟨z3, hz3, hz3_mem, hz3_scr, _, hz3_tab, hz3_k, hz3_pres⟩ :=
     pass2_setupRegs_execBounded B t env rTabBase rLc rLf rW scr hw0 (by nlinarith) hscr
       hdis_es hdis_si hy_env hy_lc hy_lf
@@ -865,9 +877,7 @@ private theorem buildBankPass2_step_execBounded {qTab r w tabBase Lc Lf m : ℕ}
     omega
   have hscr_le : tabBase + B.tableWords Lc Lf + 2 ^ (B.cMax * (B.cap Lc Lf t + 1)) ≤
       tabBase + B.extraWords Lc Lf := by
-    have : 2 ^ (B.cMax * (B.cap Lc Lf t + 1)) ≤ B.scrWords Lc Lf :=
-      Finset.le_sup (f := fun s => 2 ^ (B.cMax * (B.cap Lc Lf s + 1))) (Finset.mem_univ t)
-    dsimp only [BankSpec.extraWords]
+    have := (B.scrSlice_le_extraWords Lc Lf (t := t) le_rfl).2
     omega
   obtain ⟨yInner, hyInner, hyI_tab, _, hyI_zero, hyI_mem, _, _, _, _⟩ :=
     buildPrefixTableCode_execBounded (B.hnw t) hc2 (hprog t)
@@ -882,12 +892,7 @@ private theorem buildBankPass2_step_execBounded {qTab r w tabBase Lc Lf m : ℕ}
         omega)
       (hscr_le.trans_lt hfit_ext).le hscr_le
       (Or.inl htab_le) (fun k x₀ _ => B.hrun t k x₀) (x := xInner) hz3_scr hz3_tab
-      hz3_k (fun a ha1 _ => by
-        rw [hz3_mem]
-        have hsup : 2 ^ (B.cMax * (B.cap Lc Lf t + 1)) ≤ B.scrWords Lc Lf :=
-          Finset.le_sup (f := fun s => 2 ^ (B.cMax * (B.cap Lc Lf s + 1))) (Finset.mem_univ t)
-        dsimp only [BankSpec.extraWords] at hy_zero
-        exact hy_zero a ha1 (by omega))
+      hz3_k fun a ha1 ha2 => hz3_mem ▸ hy_zero a ha1 (ha2.trans_le hscr_le)
   let z := yInner.extend emb z3
   have hz : ExecBounded w (tabBase + B.extraWords Lc Lf)
       ((buildPrefixTableCode (B.prog t) B.cMax).rename emb) z3 z _ :=
@@ -966,10 +971,10 @@ theorem buildBankCode_execBounded {qTab r w tabBase Lc Lf : ℕ}
   have hfit_tot : Fits w (tabBase + B.tableWords Lc Lf) :=
     (Nat.add_le_add_left (Nat.le_add_right _ _) tabBase).trans_lt hfit_ext
   have hcap : ∀ t, B.cMax * (B.cap Lc Lf t + 1) < w := fun t => by
-    have hpow : 2 ^ (B.cMax * (B.cap Lc Lf t + 1)) < 2 ^ w :=
-      lt_of_le_of_lt ((Finset.le_sup (f := fun s => 2 ^ (B.cMax * (B.cap Lc Lf s + 1)))
-        (Finset.mem_univ t)).trans (Nat.le_add_left _ _))
-        (lt_of_le_of_lt (Nat.le_add_left _ _) hfit_ext)
+    have hpow : 2 ^ (B.cMax * (B.cap Lc Lf t + 1)) < 2 ^ w := by
+      have := (B.scrSlice_le_extraWords Lc Lf (t := t) le_rfl).2
+      have hfit : tabBase + B.extraWords Lc Lf < 2 ^ w := hfit_ext
+      omega
     exact (Nat.pow_lt_pow_iff_right (by omega)).mp hpow
   obtain ⟨y1, hy1, hm1, henv1, hpres1⟩ :=
     buildBankPass1_execBounded (L := tabBase + B.extraWords Lc Lf) B env rTabBase rLc rLf rW scr

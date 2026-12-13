@@ -9,19 +9,13 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContraction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DirectContraction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.PolyTime.GaloisRingSeries
 import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 import Mathlib.Data.List.GetD
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SqrtLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 
 /-!
 # The native machine of the fast contraction algorithm
@@ -211,7 +205,7 @@ theorem monicOf_modulus (m : ℕ) :
       (fun h => absurd (Finset.mem_range.mpr (by omega)) h)
       (fun h => absurd (Finset.mem_range.mpr (by omega)) h)]
     simp [add_comm]
-  rw [monicOf, length_modulus, hsum, add_assoc]
+  rw [monicOf_eq_sum, length_modulus, hsum, add_assoc]
 
 /-- **The modulus is irreducible modulo `2`**: its reduction is `Cslib.trinomial t`. -/
 theorem irreducible_modulus (m : ℕ) :
@@ -426,7 +420,7 @@ theorem decode_polyTime :
       (encProd encInput encValue) encNat := by
   have hcap := ExplicitTensorNetwork.capPrecision_polyTime.comp
     (ComputableInPolyTime.fst encInput encValue)
-  exact GaloisRingArith.computableInPolyTime_mod_two_pow
+  exact ComputableInPolyTime.binary_mod_two_pow
     (ComputableInPolyTime.listGetDWithInput (by fun_prop) (ComputableInPolyTime.const 0) 0)
     hcap.fst'
 
