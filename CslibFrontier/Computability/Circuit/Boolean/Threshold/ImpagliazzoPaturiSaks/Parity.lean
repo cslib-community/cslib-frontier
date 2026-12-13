@@ -10,7 +10,6 @@ module
 public import
     CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.LayeredBound
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwo
-public import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.Layering
 import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.WireBound
 

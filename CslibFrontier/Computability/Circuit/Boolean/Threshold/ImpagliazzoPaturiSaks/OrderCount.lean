@@ -531,10 +531,14 @@ private theorem sum_bad_eq (i b : ℕ) (hb : b + i ≤ K.card) :
 open scoped Classical in
 /-- **Core of Lemma 5.2**: over all cuts `b ≤ k - i`, all `U ⊆ K` with `|U| = i` and all orderings,
 there are at most `i · C(k, i) · n!` bad cases. -/
-theorem sum_bad_le (hf : Monotone fun x => f (x + β)) (i : ℕ) (hi : i ≤ K.card) :
+theorem sum_bad_le (hf : Monotone fun x => f (x + β)) (i : ℕ) :
     ∑ b ∈ range (K.card - i + 1), ∑ U ∈ K.powersetCard i, ∑ π : Equiv.Perm (Fin n),
       (if Bad f β ρ0 K U (firstIn (K \ U) π b) then 1 else 0)
     ≤ i * K.card.choose i * n.factorial := by
+  by_cases hi : i ≤ K.card
+  swap
+  · rw [powersetCard_eq_empty.2 (by omega)]
+    simp
   rw [Finset.sum_congr rfl (fun b hb => sum_bad_eq f β ρ0 K i b (by
     rw [mem_range] at hb
     omega))]

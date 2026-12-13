@@ -75,7 +75,7 @@ most `|F| k` and `n ≤ X |F|` before, the same with the new pair after collapsi
 
 @[simp] theorem layerIter_zero (K : ℕ) (p : ℕ × ℕ) : layerIter K 0 p = p := rfl
 
-theorem layerIter_succ (K i : ℕ) (p : ℕ × ℕ) :
+@[simp] theorem layerIter_succ (K i : ℕ) (p : ℕ × ℕ) :
     layerIter K (i + 1) p = layerIter K i (layerStep K p) := rfl
 
 /-- The second component only grows along the recursion. -/

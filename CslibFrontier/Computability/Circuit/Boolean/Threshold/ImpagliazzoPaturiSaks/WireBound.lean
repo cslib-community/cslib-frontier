@@ -65,7 +65,7 @@ variable {n : ℕ} {R : Type*} [AddCommGroup R] [LinearOrder R] [IsOrderedAddMon
 
 @[simp] theorem depthFactor_one (k : ℕ) : depthFactor 1 k = 1 := rfl
 
-theorem depthFactor_add_two (d k : ℕ) :
+@[simp] theorem depthFactor_add_two (d k : ℕ) :
     depthFactor (d + 2) k = (4 * k * k + 2) * depthFactor (d + 1) ((4 * k * k + 2) * k) := rfl
 
 /-- The bound of Theorem 1 is positive. -/

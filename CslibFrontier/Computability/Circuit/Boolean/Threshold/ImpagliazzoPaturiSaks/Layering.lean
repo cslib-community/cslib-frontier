@@ -127,7 +127,7 @@ theorem one_le_slotLevel (s : C.Slot d) : 1 ≤ C.slotLevel d s := by
     split_ifs <;> omega
 
 /-- Slots have level at most `d`. -/
-theorem slotLevel_le (hd1 : 1 ≤ d) (s : C.Slot d) : C.slotLevel d s ≤ d := by
+private theorem slotLevel_le (hd1 : 1 ≤ d) (s : C.Slot d) : C.slotLevel d s ≤ d := by
   rcases s with ⟨w, ℓ⟩
   have := ℓ.isLt
   rcases w with j | y <;> simp only [slotLevel] <;> split_ifs <;> omega
@@ -504,7 +504,7 @@ theorem parity_wire_bound_general (C : LeveledCircuit n R) (out : Fin C.N) (d : 
       rw [C.eval_layer d hc α _ s rfl (Or.inl rfl)]
       exact hpar α
     exact parity_wire_bound_of_isLayered (C.layer d c) (C.slotEquiv d s) d
-      (fun j => C.slotLevel_le d hd1 _) (C.isLayered_layer d c) ((d + 2) * K)
+      (fun j => LeveledCircuit.slotLevel_le C d hd1 _) (C.isLayered_layer d c) ((d + 2) * K)
       (Nat.mul_pos (by omega) hK) hw' hpar'
   · -- without positive elements all weights vanish and every gate is constant
     have h0 : ∀ r : R, r = 0 := by

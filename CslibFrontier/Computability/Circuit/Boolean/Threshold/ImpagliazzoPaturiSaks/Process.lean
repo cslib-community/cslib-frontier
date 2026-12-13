@@ -142,7 +142,7 @@ private theorem weighted_bad_le (hf : Monotone fun x => f (x + β)) (L : ℕ) (q
       ← Finset.mul_sum, ← Finset.sum_mul, sum_fin_mod (e + 1) M e.succ_pos ⟨c, hc⟩
         (fun b => if Bad f β ρ0 K U (firstIn (K \ U) σ b) then 1 else 0), hMc]
     ring
-  have hk2 := sum_bad_le f β ρ0 K hf (j + 1) (by omega)
+  have hk2 := sum_bad_le f β ρ0 K hf (j + 1)
   rw [← hk, show k - (j + 1) = e by omega] at hk2
   have hch : (j + 1) * k.choose (j + 1) = (e + 1) * k.choose j := by
     rw [mul_comm, Nat.choose_succ_right_eq, he, mul_comm]

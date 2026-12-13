@@ -418,7 +418,7 @@ theorem AtMostOneFree.of_lift {f : BitString n → Bool} {zk : BitString F.card}
 
 /-- A function depending only on `S` gives, after lifting, a function depending only on the
 positions of `S ∩ F`. -/
-theorem congr_lift {f : BitString n → Bool} {S : Finset (Fin n)}
+private theorem congr_lift {f : BitString n → Bool} {S : Finset (Fin n)}
     (hS : ∀ x y, (∀ j ∈ S, x j = y j) → f x = f y) (γ γ' : BitString F.card)
     (hag : ∀ j ∈ univ.filter (fun j => embed F j ∈ S), γ j = γ' j) :
     f (lift z F γ) = f (lift z F γ') := by
@@ -433,7 +433,7 @@ theorem congr_lift {f : BitString n → Bool} {S : Finset (Fin n)}
   · simp [lift, hxF]
 
 /-- The positions of `S ∩ F` are as many as the elements of `S ∩ F`. -/
-theorem card_filter_embed_mem (S : Finset (Fin n)) :
+private theorem card_filter_embed_mem (S : Finset (Fin n)) :
     (univ.filter (fun j => embed F j ∈ S)).card = (S ∩ F).card := by
   rw [← card_map (embed F)]
   congr 1
