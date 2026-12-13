@@ -8,11 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Kolmogorov.TimeBounded
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
+import CslibFrontier.Tactic.PolyTime
 import Cslib.Foundations.Data.Polynomial.Monotone
 
 /-!
@@ -164,18 +161,8 @@ theorem etimeBoundedComplexity_condUniversalTM_zero (y x : List Bool) :
 theorem computableInPolyTime_condUniversalTMProgram :
     ComputableInPolyTime (fun py : List Bool × List Bool => condUniversalTMProgram py.1 py.2)
       (encProd encBits encBits) encBits := by
-  have heq : (fun py : List Bool × List Bool => condUniversalTMProgram py.1 py.2) =
-      fun py => delimit (undelimit py.1) ++ (delimit (dropDelimited py.1) ++ py.2) := by
-    funext ⟨p, y⟩
-    simp [condUniversalTMProgram, encProd_apply]
-  rw [heq]
-  exact ComputableInPolyTime.bitsAppend
-    (ComputableInPolyTime.delimit.comp
-      (ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.fst encBits encBits)))
-    (ComputableInPolyTime.bitsAppend
-      (ComputableInPolyTime.delimit.comp
-        (ComputableInPolyTime.dropDelimited.comp (ComputableInPolyTime.fst encBits encBits)))
-      (ComputableInPolyTime.snd encBits encBits))
+  simp only [condUniversalTMProgram, encProd_apply]
+  polytime
 
 /-- Evaluating `condUniversalTMRunFor` on `(p, (y, t))` is computable in polynomial time when `t` is
 given in unary. -/
@@ -184,8 +171,7 @@ theorem computableInPolyTime_condUniversalTMRunFor :
     ComputableInPolyTime
       (fun pyt : List Bool × (List Bool × ℕ) => condUniversalTMRunFor pyt.1 pyt.2.1 pyt.2.2)
       (encProd encBits (encProd encBits encUnary)) (encSilentOption encBits) := by
-  unfold condUniversalTMRunFor
-  fun_prop
+  polytime [condUniversalTMRunFor]
 
 /-! ### Clock-preserving conditional simulation of every binary `MultiTapeTM` -/
 
@@ -395,8 +381,7 @@ theorem exists_condTimeBoundedAt_apply_le {f : List Bool → List Bool}
         condTimeBoundedAt t (f y) y ≤ c) ∧
       ∀ y : List Bool, condPlain (f y) y ≤ c := by
   have hF : ComputableInPolyTime (fun wy : List Bool × List Bool => f wy.2)
-      (encProd encBits encBits) encBits :=
-    hf.comp (ComputableInPolyTime.snd encBits encBits)
+      (encProd encBits encBits) encBits := by polytime
   obtain ⟨q, c, hq_ge, hq_mono, hbound⟩ :=
     exists_condTimeBoundedAt_le_of_computableInPolyTime hF
   have hlen (y : List Bool) : (encProd encBits encBits ([], y)).length = y.length + 1 := by
@@ -416,7 +401,7 @@ theorem exists_condTimeBoundedAt_self_le :
       (∀ {t : ℕ} (y : List Bool), q.eval (y.length + 1) ≤ t →
         condTimeBoundedAt t y y ≤ c) ∧
       ∀ y : List Bool, condPlain y y ≤ c :=
-  exists_condTimeBoundedAt_apply_le ComputableInPolyTime.id'
+  exists_condTimeBoundedAt_apply_le (by polytime)
 
 /-- **Trivial conditional upper bound ($K^t(x \mid y) \le |x| + O(1)$):** there exist a monotone
 polynomial `q` (with `n + 1 ≤ q.eval n`) and a constant `c` such that for all `x y : List Bool` and
@@ -430,8 +415,7 @@ theorem exists_condTimeBoundedAt_le_length_add :
         condTimeBoundedAt t x y ≤ (x.length + c : ℕ)) ∧
       ∀ x y : List Bool, condPlain x y ≤ (x.length + c : ℕ) := by
   obtain ⟨q, c, hq_ge, hq_mono, hbound⟩ :=
-    exists_condTimeBoundedAt_le_of_computableInPolyTime
-      (ComputableInPolyTime.fst encBits encBits)
+    exists_condTimeBoundedAt_le_of_computableInPolyTime (F := Prod.fst) (by polytime)
   have hlen (x y : List Bool) :
       (encProd encBits encBits (x, y)).length = 2 * x.length + 1 + y.length := by
     simp

@@ -11,10 +11,10 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Field.Rat
 public import Mathlib.Data.Nat.Log
 public import Mathlib.NumberTheory.Harmonic.Defs
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -131,6 +131,5 @@ theorem harmonic_le_log_add_one (n : ℕ) :
         _ = ((n - half : ℕ) : ℚ) / ((half : ℚ) + 1) := by simp [div_eq_mul_inv]
         _ ≤ 1 := (div_le_one (by positivity)).2 (by exact_mod_cast (by omega : n - half ≤ half + 1))
     rw [hsplit, hlog]
-    push_cast
-    linarith [harmonic_le_log_add_one half]
+    cast_linarith [harmonic_le_log_add_one half]
 termination_by n

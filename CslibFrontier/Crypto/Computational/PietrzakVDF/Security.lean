@@ -230,10 +230,6 @@ namespace PietrzakVDF
 
 /-! ### Algebraic fork witness extraction and bit-length bounds -/
 
-private theorem signedUnitOf_congr {N a b : ℕ} (ha : isSignedUnit N a = true)
-    (hb : isSignedUnit N b = true) (h : a = b) : signedUnitOf N a ha = signedUnitOf N b hb := by
-  subst h; rfl
-
 private theorem lowOrder_of_fork_lt {N t curx cury μ r₁ r₂ : ℕ}
     (hx : isSignedUnit N curx = true) (hy : isSignedUnit N cury = true)
     (hμ : isSignedUnit N μ = true) (hne : cury ≠ wordEval N (t + 1) curx) (hlt : r₁ < r₂)
@@ -310,21 +306,6 @@ theorem isSignedLowOrderSolution_of_fork {N t curx cury μ r₁ r₂ : ℕ}
   · simpa only [hlt, ↓reduceIte] using lowOrder_of_fork_lt hx hy hμ hne hlt h1 h2
   · have hlt' : r₂ < r₁ := by omega
     simpa only [hlt, ↓reduceIte] using lowOrder_of_fork_lt hx hy hμ hne hlt' h2 h1
-
-private theorem ofBits_inj_of_length {l₁ l₂ : List Bool} (hlen : l₁.length = l₂.length)
-    (h : ofBits l₁ = ofBits l₂) : l₁ = l₂ := by
-  induction l₁ generalizing l₂ with
-  | nil => cases l₂ <;> simp_all
-  | cons a as ih =>
-    cases l₂ with
-    | nil => simp at hlen
-    | cons b bs =>
-      have hbit : Nat.bit a (ofBits as) = Nat.bit b (ofBits bs) := h
-      have hdiv : Nat.bodd (Nat.bit a (ofBits as)) = Nat.bodd (Nat.bit b (ofBits bs)) ∧
-          Nat.div2 (Nat.bit a (ofBits as)) = Nat.div2 (Nat.bit b (ofBits bs)) := by
-        rw [hbit]; exact ⟨rfl, rfl⟩
-      simp only [Nat.bodd_bit, Nat.div2_bit] at hdiv
-      rw [hdiv.1, ih (by simpa using hlen) hdiv.2]
 
 private theorem length_encNat_ofBits_take_le (ans : List Bool) (w : ℕ) :
     (encNat (ofBits (ans.take w))).length ≤ w := by
@@ -459,12 +440,6 @@ private theorem isSignedUnit_wordFold {N : ℕ} {cur : ℕ × ℕ} {μ : ℕ} (r
   ⟨isSignedUnit_signedMul (isSignedUnit_signedPow h1 r) hμ,
    isSignedUnit_signedMul (isSignedUnit_signedPow hμ r) h2⟩
 
-private theorem wordFold_le_modulus_sec (N : ℕ) (cur : ℕ × ℕ) (μ r : ℕ) :
-    (wordFold N cur μ r).1 ≤ N ∧ (wordFold N cur μ r).2 ≤ N := by
-  have h1 := absMod_le_half N (signedPow N cur.1 r * μ)
-  have h2 := absMod_le_half N (signedPow N μ r * cur.2)
-  exact ⟨by unfold wordFold signedMul; omega, by unfold wordFold signedMul; omega⟩
-
 /-- If `wordVerify k ⟨N, x, y⟩ ⟨π⟩ r = true` yet `y ≠ wordEval N k x`, then
 `findDishonestRound N k x y π r` finds a round `j < k` with `found = true`, valid units along
 the prefix, `curY ≠ wordEval N (k - j) curX`, and verified next round `j + 1`. -/
@@ -521,21 +496,16 @@ theorem findDishonestRound_spec {N k x y : ℕ} {π r : List ℕ}
     exact hπu _ (List.getElem_mem (by omega))
   exact ⟨hfound, hrnd, hmid, hu_pair.1, hu_pair.2, hmu, hneq, hok⟩
 
-private theorem length_encNat_le_of_le_sec {a N : ℕ} (h : a ≤ N) :
-    (encNat a).length ≤ (encNat N).length := by
-  simp only [encNat_apply]; rw [Nat.size_eq_bits_len, Nat.size_eq_bits_len]
-  exact Nat.size_le_size h
-
 private theorem length_encDishonestScan_le {N L km : ℕ} {sc : DishonestScan} (π : List ℕ)
     (hNL : (encNat N).length ≤ L) (hπL : (encList encNat π).length ≤ L)
     (hstep : sc.stepIdx ≤ km) (hx : sc.curX ≤ N) (hy : sc.curY ≤ N)
     (hrnd : sc.witness.round ≤ sc.stepIdx) (hwx : sc.witness.curX ≤ N) (hwy : sc.witness.curY ≤ N)
     (hwμ : sc.witness.midpoint = 0 ∨ sc.witness.midpoint ∈ π) :
     (encDishonestScan sc).length ≤ 4 * km + 10 * L + 16 := by
-  have hx' := (length_encNat_le_of_le_sec hx).trans hNL
-  have hy' := (length_encNat_le_of_le_sec hy).trans hNL
-  have hwx' := (length_encNat_le_of_le_sec hwx).trans hNL
-  have hwy' := (length_encNat_le_of_le_sec hwy).trans hNL
+  have hx' := (length_encNat_le_of_le hx).trans hNL
+  have hy' := (length_encNat_le_of_le hy).trans hNL
+  have hwx' := (length_encNat_le_of_le hwx).trans hNL
+  have hwy' := (length_encNat_le_of_le hwy).trans hNL
   have hwμ' : (encNat sc.witness.midpoint).length ≤ L + 1 := by
     rcases hwμ with h0 | hmem
     · simp [h0, encNat_apply]
@@ -646,7 +616,7 @@ private theorem dishonestScanInv_step {rounds : ℕ → ℕ} {p : FindDishonestI
   dsimp only [dishonestScanInv, findDishonestRoundStep] at *
   split_ifs <;> dsimp only
   · exact ⟨hi, by omega, h2, h3, by omega, h5, h6, h7⟩
-  · have hbd := wordFold_le_modulus_sec p.1.2 (sc.curX, sc.curY)
+  · have hbd := wordFold_le_modulus p.1.2 (sc.curX, sc.curY)
       (p.2.2.1.getD sc.stepIdx 0) (p.2.2.2.getD sc.stepIdx 0)
     have hm : p.2.2.1.getD sc.stepIdx 0 = 0 ∨ p.2.2.1.getD sc.stepIdx 0 ∈ p.2.2.1 := by
       rw [List.getD_eq_getElem?_getD]
@@ -654,7 +624,7 @@ private theorem dishonestScanInv_step {rounds : ℕ → ℕ} {p : FindDishonestI
       | none => left; rfl
       | some _ => right; exact List.mem_of_getElem? hget
     exact ⟨hi, by omega, hbd.1, hbd.2, by omega, h2, h3, hm⟩
-  · have hbd := wordFold_le_modulus_sec p.1.2 (sc.curX, sc.curY)
+  · have hbd := wordFold_le_modulus p.1.2 (sc.curX, sc.curY)
       (p.2.2.1.getD sc.stepIdx 0) (p.2.2.2.getD sc.stepIdx 0)
     exact ⟨hi, by omega, hbd.1, hbd.2, by omega, h5, h6, h7⟩
 
@@ -752,7 +722,7 @@ theorem computableInPolyTime_findDishonestRound {rounds : ℕ → ℕ}
 /-! ### Fiat–Shamir soundness game -/
 
 /-- Uniform oracle-PPT adversary breaking Fiat–Shamir soundness of word-level Pietrzak VDF. -/
-abbrev PietrzakFSAdversary := ℕ → ℕ → WordOracleComp Unit (ℕ × ℕ × VdfProof)
+abbrev PietrzakFSAdversary := ℕ → ℕ → FunctionOracleComp Unit (ℕ × ℕ × VdfProof)
 
 /-- Uniform strict oracle-PPT admissibility predicate for `PietrzakFSAdversary`. -/
 abbrev PietrzakFSAdversary.IsOraclePPT (A : PietrzakFSAdversary) : Prop :=
@@ -785,7 +755,7 @@ private def vdfOutputDecoder : Decoder (encProd encNat (encProd encNat encVdfPro
   Decoder.nat.pair (Decoder.nat.pair vdfProofDecoder)
 
 /-- One cached oracle entry in a native Pietrzak forking pass. -/
-structure VdfForkEntry where
+private structure VdfForkEntry where
   /-- Encoded query word. -/
   query : List Bool
   /-- Challenge reply word. -/
@@ -795,11 +765,11 @@ structure VdfForkEntry where
   deriving DecidableEq
 
 /-- Bit-string encoding of `VdfForkEntry`. -/
-enc_structure encVdfForkEntry : VdfForkEntry where
+private enc_structure encVdfForkEntry : VdfForkEntry where
   query : encBits, answer : encBits, index : encUnary
 
 /-- Native oracle-table state of a Pietrzak forking pass. -/
-structure VdfForkState where
+private structure VdfForkState where
   /-- Recorded distinct queries (newest first). -/
   table : List VdfForkEntry
   /-- Number of distinct queries made so far. -/
@@ -807,11 +777,11 @@ structure VdfForkState where
   deriving DecidableEq
 
 /-- Bit-string encoding of `VdfForkState`. -/
-enc_structure encVdfForkState : VdfForkState where
+private enc_structure encVdfForkState : VdfForkState where
   table : (encList encVdfForkEntry), count : encUnary
 
 /-- Input to one native pass of the Pietrzak Fiat–Shamir forking reduction. -/
-structure VdfForkPassInput where
+private structure VdfForkPassInput where
   /-- Unary security parameter. -/
   secParam : ℕ
   /-- RSA or unknown-order modulus. -/
@@ -823,7 +793,7 @@ structure VdfForkPassInput where
   deriving DecidableEq
 
 /-- Bit-string encoding of `VdfForkPassInput`. -/
-enc_structure encVdfForkPassInput : VdfForkPassInput where
+private enc_structure encVdfForkPassInput : VdfForkPassInput where
   secParam : encUnary, modulus : encNat, tape : encBits, answers : (encList encBits)
 
 /-- Output of one native Pietrzak forking pass. -/
@@ -864,7 +834,7 @@ private def vdfForkStepProj (x : VdfStepIn) : List Bool × VdfForkState :=
     fun e => vdfForkSkipWith (x, e.answer)
 
 /-- Deterministic answer-bank lookup/programming step on `VdfForkState`. -/
-def vdfForkStep (answers : List (List Bool)) (req : Unit × List Bool) (st : VdfForkState) :
+private def vdfForkStep (answers : List (List Bool)) (req : Unit × List Bool) (st : VdfForkState) :
     List Bool × VdfForkState :=
   match st.table.find? (fun e => e.query == req.2) with
   | some e => (e.answer, st)
@@ -882,7 +852,7 @@ private theorem vdfForkStep_eq_proj (x : VdfStepIn) :
   | none => cases answers[st.count]? <;> rfl
 
 @[fun_prop]
-theorem computableInPolyTime_vdfForkStep :
+private theorem computableInPolyTime_vdfForkStep :
     ComputableInPolyTime
       (fun p : List (List Bool) × (Unit × List Bool) × VdfForkState =>
         vdfForkStep p.1 p.2.1 p.2.2)
@@ -920,13 +890,6 @@ private theorem length_le_encList_bits {w : List Bool} {ws : List (List Bool)}
     (hw : w ∈ ws) : w.length ≤ (encList encBits ws).length := by
   simpa [encBits_apply] using length_le_encList_of_mem encBits hw
 
-private theorem length_list_le_encList {α : Type*} (enc : α ↪ List Bool) (l : List α) :
-    l.length ≤ (encList enc l).length := by
-  rw [length_encList]
-  induction l with
-  | nil => simp
-  | cons a tl ih => simp; omega
-
 private theorem length_encVdfForkState_cons_le (e : VdfForkEntry) (t : List VdfForkEntry) (c : ℕ) :
     (encVdfForkState ⟨e :: t, c + 1⟩).length ≤
       (encVdfForkState ⟨t, c⟩).length + 4 * (encVdfForkEntry e).length + 3 := by
@@ -954,7 +917,7 @@ private theorem vdfForkStep_preserve (answers : List (List Bool)) (req : Unit ×
   rcases st with ⟨tab, cnt⟩
   rcases hinv with ⟨hcnt, hent⟩
   have hla : answers.length ≤ (encList encBits answers).length :=
-    length_list_le_encList encBits answers
+    Cslib.Encoding.length_le_length_encList encBits answers
   simp only [vdfForkStep]
   cases hfind : tab.find? (fun e => e.query == req.2) with
   | some e =>
@@ -985,7 +948,7 @@ private theorem vdfForkStep_preserve (answers : List (List Bool)) (req : Unit ×
         omega
 
 /-- Native saved-coin oracle replay for a Pietrzak adversary over `VdfForkState`. -/
-noncomputable def vdfRunReplay {kTM : ℕ} {Control : Type}
+private noncomputable def vdfRunReplay {kTM : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit) (inp : VdfForkPassInput) :
     ProbComp (List Bool × VdfForkState) :=
   (OracleComp.interpret
@@ -995,7 +958,7 @@ noncomputable def vdfRunReplay {kTM : ℕ} {Control : Type}
       (encProd encUnary encNat (inp.secParam, inp.modulus)))).run ⟨[], 0⟩
 
 /-- Uniform strict PPT certificate for `vdfRunReplay`. -/
-theorem isPPTOn_vdfRunReplay {kTM : ℕ} {Control : Type} [Finite Control]
+private theorem isPPTOn_vdfRunReplay {kTM : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit) :
     IsPPTOn encVdfForkPassInput (encProd encBits encVdfForkState) (vdfRunReplay machine) := by
   let prepare : VdfForkPassInput → List Bool × List Bool :=
@@ -1051,7 +1014,7 @@ theorem isPPTOn_vdfRunReplay {kTM : ℕ} {Control : Type} [Finite Control]
   exact vdfForkStep_preserve inp.answers req st hinv
 
 /-- Verifier-replay accumulator for Phase 2 of a native Pietrzak forking pass. -/
-structure VdfVerifyScan where
+private structure VdfVerifyScan where
   /-- Current halving round index. -/
   round : ℕ
   /-- Current sub-instance input `x_j`. -/
@@ -1065,12 +1028,12 @@ structure VdfVerifyScan where
   deriving DecidableEq
 
 /-- Bit-string encoding of `VdfVerifyScan`. -/
-enc_structure encVdfVerifyScan : VdfVerifyScan where
+private enc_structure encVdfVerifyScan : VdfVerifyScan where
   round : encUnary, curX : encNat, curY : encNat, forkSt : encVdfForkState,
   revChal : (encList encNat)
 
 /-- One deterministic verifier halving step against `VdfForkState`. -/
-def vdfVerifyScanStep (challengeBits : ℕ → ℕ)
+private def vdfVerifyScanStep (challengeBits : ℕ → ℕ)
     (q : (ℕ × ℕ) × (VdfProof × List (List Bool))) (sc : VdfVerifyScan) : VdfVerifyScan :=
   match q with
   | ((secParam, modulus), (proof, answers)) =>
@@ -1156,13 +1119,13 @@ private theorem length_vdfVerifyForkStep_le (N r x y μ : ℕ) (answers : List (
     | none => dsimp only; omega
     | some ans =>
       dsimp only
-      have hx' := (length_encNat_le_of_le_sec hxN).trans hNM
-      have hy' := (length_encNat_le_of_le_sec hyN).trans hNM
+      have hx' := (length_encNat_le_of_le hxN).trans hNM
+      have hy' := (length_encNat_le_of_le hyN).trans hNM
       have hq := length_encVdfChallengeQuery_le N r x y μ
       have ha := length_le_encList_bits (List.mem_of_getElem? hans)
       have hcnt : cnt ≤ M :=
         ((List.getElem?_eq_some_iff.mp hans).1.le.trans
-          (length_list_le_encList encBits answers)).trans hansM
+          (Cslib.Encoding.length_le_length_encList encBits answers)).trans hansM
       have h1 := length_encVdfForkState_cons_le
         ⟨encVdfChallengeQuery ⟨N, r, x, y, μ⟩, ans, cnt⟩ tab cnt
       have h2 := length_encVdfForkEntry_le (encVdfChallengeQuery ⟨N, r, x, y, μ⟩) ans cnt
@@ -1216,7 +1179,7 @@ private theorem vdfVerifyInv_step (rounds challengeBits : ℕ → ℕ) (p : VdfV
       omega
   let ansStep := (vdfForkStep p.1.answers
     ((), encVdfChallengeQuery ⟨p.1.modulus, sc.round, sc.curX, sc.curY, μ⟩) sc.forkSt).1
-  have hfold := wordFold_le_modulus_sec p.1.modulus (sc.curX, sc.curY) μ
+  have hfold := wordFold_le_modulus p.1.modulus (sc.curX, sc.curY) μ
     (ofBits (ansStep.take (challengeBits p.1.secParam)))
   let M := (encVdfVerifyPassIn p).length + (encVdfProof dec.2.2).length + rounds p.1.secParam
   have hgrow := length_vdfVerifyForkStep_le p.1.modulus sc.round sc.curX sc.curY μ p.1.answers
@@ -1294,8 +1257,8 @@ private theorem vdfVerifyScan_size_le {rounds challengeBits : ℕ → ℕ}
     enc_len [encVdfVerifyPassIn]
   set L := (encVdfVerifyPassIn p).length
   set E := max dd (max dr dw) + 1
-  have hx' := (length_encNat_le_of_le_sec hx).trans hNle
-  have hy' := (length_encNat_le_of_le_sec hy).trans hNle
+  have hx' := (length_encNat_le_of_le hx).trans hNle
+  have hy' := (length_encNat_le_of_le hy).trans hNle
   obtain ⟨hmul1, hmul2, hi_all, hL_all, h1_all⟩ :=
     vdfVerifyScan_polyTerms (hcr p) (hcd p) (hcw p) hi
   dsimp only [L, E] at *
@@ -1515,7 +1478,7 @@ private theorem computableInPolyTime_vdfVerifyFinish {rounds : ℕ → ℕ}
     ComputableInPolyTime.ite hacc hopt (.const (⟨0, 0, 0, 0, 0, 0⟩ : VdfForkPassOut))
 
 /-- Replay Phase 2 verifier + dishonest-round extraction deterministically on `VdfForkState`. -/
-def vdfVerifyPass (rounds challengeBits : ℕ → ℕ)
+private def vdfVerifyPass (rounds challengeBits : ℕ → ℕ)
     (p : VdfForkPassInput × (List Bool × VdfForkState)) : VdfForkPassOut :=
   match p with
   | (inp, (outBits, forkSt)) =>
@@ -1543,14 +1506,14 @@ private theorem computableInPolyTime_vdfVerifyPass {rounds challengeBits : ℕ �
     ((hn.prod hN).prod ((hdec.fst'.prod hdec.snd'.fst').prod (hdec.snd'.snd'.prod hfinal)))
 
 /-- One full native pass of the Pietrzak Fiat–Shamir forking reduction. -/
-noncomputable def pietrzakFSNativePass {kTM : ℕ} {Control : Type}
+private noncomputable def pietrzakFSNativePass {kTM : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
     (rounds challengeBits : ℕ → ℕ) (inp : VdfForkPassInput) : ProbComp VdfForkPassOut := do
   let res ← vdfRunReplay machine inp
   return vdfVerifyPass rounds challengeBits (inp, res)
 
 /-- Uniform strict PPT certificate for `pietrzakFSNativePass`. -/
-theorem isPPTOn_pietrzakFSNativePass {kTM : ℕ} {Control : Type} [Finite Control]
+private theorem isPPTOn_pietrzakFSNativePass {kTM : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
     {rounds challengeBits : ℕ → ℕ}
     (hrounds : ComputableInPolyTime rounds encUnary encUnary)
@@ -1730,7 +1693,8 @@ theorem isPPT_pietrzakFSForkingAdversary {kTM : ℕ} {Control : Type} [Finite Co
 
 private abbrev WordQuerySpec : OracleSpec (List Bool) := fun _ : List Bool => List Bool
 
-private abbrev liftWordQuery {α : Type} (p : OracleComp WordQuerySpec α) : WordOracleComp Unit α :=
+private abbrev liftWordQuery {α : Type} (p : OracleComp WordQuerySpec α) :
+    FunctionOracleComp Unit α :=
   OracleComp.interpret
     (fun word => ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), word)) p
 
@@ -2657,7 +2621,7 @@ private theorem pietrzakFSGame_at_modulus_tape_le_core {kTM : ℕ} {Control : Ty
           (vdfReplayPure machine (List.ofFn tape) (encProd encUnary encNat (n, N)))).run
             ⟨[], 0⟩)).run 0).map
         (fun ((outBits, st₁), _) => (vdfOutputDecoder.decode outBits, vdfCacheOfTyped st₁)) := by
-    rw [← liftWordQuery_vdfReplayPure, show (liftWordQuery _ : WordOracleComp _ _) =
+    rw [← liftWordQuery_vdfReplayPure, show (liftWordQuery _ : FunctionOracleComp _ _) =
       liftWordQuery _ from rfl, show ([] : List (List Bool × BitString (challengeBits n))) =
       vdfCacheOfTyped ⟨[], 0⟩ from rfl, ← h1, PMF.map_comp]
     rfl
@@ -2927,7 +2891,8 @@ private theorem isSignedLowOrderSolution_of_mem_support_fork {kTM : ℕ} {Contro
     rw [hw1.2.2.2.2.2.2.2, hw2.2.2.2.2.2.2.2]
     intro heq
     exact hne (funext fun i =>
-      congrFun (List.ofFn_injective (ofBits_inj_of_length (by simp) heq)) i)
+      congrFun (List.ofFn_injective
+        (Turing.MultiTapeTM.ofBits_injective_of_length_eq (by simp) heq)) i)
   have hfork := isSignedLowOrderSolution_of_fork hw1.1 hw1.2.1 hw1.2.2.1 hw1.2.2.2.1 hchal_ne
     hw1.2.2.2.2.1 (by rw [hrnd_eq, hx_eq, hy_eq, hμ_eq]; exact hw2.2.2.2.2.1)
   simpa [vdfForkExtract, htag1, htag2, hchal_ne] using hfork

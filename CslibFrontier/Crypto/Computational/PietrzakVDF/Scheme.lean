@@ -51,7 +51,7 @@ odd-challenge soundness in `(ZMod N)ˣ`.
   word-level VDF evaluator, recursive prover, and recursive verifier.
 * `Cslib.Crypto.PietrzakVDF.pietrzakSampleChallenges`, `pietrzakInteractiveVerify`,
   `wordFSProve`, `wordFSVerify`, `wordHashHandler`: interactive public-coin verifier and
-  Fiat–Shamir random-oracle prover/verifier (`WordOracleComp Unit`).
+  Fiat–Shamir random-oracle prover/verifier (`FunctionOracleComp Unit`).
 
 ## Main results
 
@@ -389,11 +389,6 @@ theorem signedUnitOf_ofSignedUnit {N : ℕ} (hN : 1 < N) (u : SignedUnit N) :
 
 /-! ### Polynomial-time certificates for `SignedUnit N` word arithmetic -/
 
-private theorem computableInPolyTime_decode {α : Type} {enc : α ↪ List Bool} (D : Decoder enc) :
-    ComputableInPolyTime D.decode encBits enc := by
-  obtain ⟨d, e, h⟩ := D.computable
-  exact h.computableInPolyTime
-
 @[fun_prop]
 theorem computableInPolyTime_absMod {α : Type} {input : α ↪ List Bool} {N x : α → ℕ}
     (hN : ComputableInPolyTime N input encNat) (hx : ComputableInPolyTime x input encNat) :
@@ -497,7 +492,7 @@ def vdfClaimDecoder : Decoder encVdfClaim where
       ((Decoder.nat.pair (Decoder.nat.pair Decoder.nat)).decode_enc (c.modulus, c.x, c.y))
   computable := by
     let D := Decoder.nat.pair (Decoder.nat.pair Decoder.nat)
-    have ht := computableInPolyTime_decode D
+    have ht := D.computableInPolyTime
     have hm : ComputableInPolyTime (fun w => (D.decode w).1) encBits encNat := ht.fst'
     have hx : ComputableInPolyTime (fun w => (D.decode w).2.1) encBits encNat := ht.snd'.fst'
     have hy : ComputableInPolyTime (fun w => (D.decode w).2.2) encBits encNat := ht.snd'.snd'
@@ -512,18 +507,18 @@ def vdfProofDecoder : Decoder encVdfProof where
     change ({ midpoints := _ } : VdfProof) = p
     rw [hd]
   computable := by
-    have hl := computableInPolyTime_decode (Decoder.list Decoder.nat)
+    have hl := (Decoder.list Decoder.nat).computableInPolyTime
     exact (encVdfProof_mk_polyTime hl).exists_degree
 
 @[fun_prop]
 theorem computableInPolyTime_vdfClaimDecoder :
     ComputableInPolyTime vdfClaimDecoder.decode encBits encVdfClaim :=
-  computableInPolyTime_decode vdfClaimDecoder
+  vdfClaimDecoder.computableInPolyTime
 
 @[fun_prop]
 theorem computableInPolyTime_vdfProofDecoder :
     ComputableInPolyTime vdfProofDecoder.decode encBits encVdfProof :=
-  computableInPolyTime_decode vdfProofDecoder
+  vdfProofDecoder.computableInPolyTime
 
 /-! ### Word-level evaluation, halving, prover, and verifier -/
 
@@ -552,13 +547,15 @@ theorem computableInPolyTime_wordFold {α : Type} {input : α ↪ List Bool}
     (computableInPolyTime_signedPow hN hcur.fst' hr) hμ).prod
     (computableInPolyTime_signedMul hN (computableInPolyTime_signedPow hN hμ hr) hcur.snd')
 
-private theorem wordFold_le_modulus (N : ℕ) (cur : ℕ × ℕ) (μ r : ℕ) :
+/-- Both coordinates of `wordFold` are bounded above by the modulus `N`. -/
+theorem wordFold_le_modulus (N : ℕ) (cur : ℕ × ℕ) (μ r : ℕ) :
     (wordFold N cur μ r).1 ≤ N ∧ (wordFold N cur μ r).2 ≤ N := by
   have h1 := absMod_le_half N (signedPow N cur.1 r * μ)
   have h2 := absMod_le_half N (signedPow N μ r * cur.2)
   exact ⟨by unfold wordFold signedMul; omega, by unfold wordFold signedMul; omega⟩
 
-private theorem length_encNat_le_of_le {a N : ℕ} (h : a ≤ N) :
+/-- Binary encoding length `encNat` is monotone in its natural-number argument. -/
+theorem length_encNat_le_of_le {a N : ℕ} (h : a ≤ N) :
     (encNat a).length ≤ (encNat N).length := by
   simp only [encNat_apply]
   rw [Nat.size_eq_bits_len, Nat.size_eq_bits_len]
@@ -842,11 +839,8 @@ theorem wordIterSquare_eq_signedPow {N x : ℕ} (hx : isSignedUnit N x = true) (
   rw [iterSquare_eq_eval, eval, ← signedUnitOf_signedPow hx (2 ^ t)] at h2
   exact signedUnitOf_inj h1 (isSignedUnit_signedPow hx (2 ^ t)) h2
 
-private theorem getD_eq_getElem_of_lt {α : Type*} {l : List α} {i : ℕ} (hi : i < l.length)
-    (d : α) : l.getD i d = l[i]'hi := by
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-
-private theorem signedUnitOf_congr {N a b : ℕ} (ha : isSignedUnit N a = true)
+/-- Proof-irrelevant congruence for `signedUnitOf` along equality of canonical words. -/
+theorem signedUnitOf_congr {N a b : ℕ} (ha : isSignedUnit N a = true)
     (hb : isSignedUnit N b = true) (hab : a = b) :
     signedUnitOf N a ha = signedUnitOf N b hb := by
   subst hab; rfl
@@ -1085,12 +1079,12 @@ noncomputable def wordHashHandler (w : ℕ) :
 
 /-- Query the single-channel word random oracle with a bounded `w`-bit take and decode the reply
 to `ℕ` via `ofBits`. -/
-def challengeQueryWord (w : ℕ) (queryWord : List Bool) : WordOracleComp Unit ℕ :=
+def challengeQueryWord (w : ℕ) (queryWord : List Bool) : FunctionOracleComp Unit ℕ :=
   (fun reply => ofBits (reply.take w)) <$> ProbOracleComp.query ((), queryWord)
 
 /-- One Fiat–Shamir verification halving step on `(round, (x, y))`. -/
 def wordFSVerifyStep (w N : ℕ) (proof : VdfProof) :
-    ℕ × (ℕ × ℕ) → WordOracleComp Unit (ℕ × (ℕ × ℕ))
+    ℕ × (ℕ × ℕ) → FunctionOracleComp Unit (ℕ × (ℕ × ℕ))
   | (roundIdx, cur) => do
     let μ := proof.midpoints.getD roundIdx 0
     let r ← challengeQueryWord w (encVdfChallengeQuery ⟨N, roundIdx, cur.1, cur.2, μ⟩)
@@ -1100,7 +1094,7 @@ def wordFSVerifyStep (w N : ℕ) (proof : VdfProof) :
 midpoint count first, then queries `H` sequentially at `encVdfChallengeQuery`
 and checks the base squaring relation after `k` halvings. -/
 def wordFSVerify (w k : ℕ) (claim : VdfClaim) (proof : VdfProof) :
-    WordOracleComp Unit Bool :=
+    FunctionOracleComp Unit Bool :=
   if isSignedUnit claim.modulus claim.x &&
       isSignedUnit claim.modulus claim.y &&
       decide (proof.midpoints.length = k) &&
@@ -1113,7 +1107,7 @@ def wordFSVerify (w k : ℕ) (claim : VdfClaim) (proof : VdfProof) :
 
 /-- One Fiat–Shamir prover halving step on `((round, (x, y)), midpoints)`. -/
 def wordFSProveStep (w k N : ℕ) :
-    (ℕ × (ℕ × ℕ)) × List ℕ → WordOracleComp Unit ((ℕ × (ℕ × ℕ)) × List ℕ)
+    (ℕ × (ℕ × ℕ)) × List ℕ → FunctionOracleComp Unit ((ℕ × (ℕ × ℕ)) × List ℕ)
   | ((j, (curX, curY)), midpoints) => do
     let μ := wordIterSquare N curX (2 ^ (k - 1 - j))
     let r ← challengeQueryWord w (encVdfChallengeQuery ⟨N, j, curX, curY, μ⟩)
@@ -1121,7 +1115,7 @@ def wordFSProveStep (w k N : ℕ) :
 
 /-- Fiat–Shamir non-interactive prover (`wordFSProve`): initializes `y = wordEval N k x` and
 iterates `k` halving rounds via `wordFSProveStep`. -/
-def wordFSProve (w k N x : ℕ) : WordOracleComp Unit VdfProof := do
+def wordFSProve (w k N x : ℕ) : FunctionOracleComp Unit VdfProof := do
   let y := wordEval N k x
   let res ← OracleComp.iterate k (wordFSProveStep w k N) ((0, (absMod N x, y)), [])
   return ⟨res.2⟩
@@ -1140,7 +1134,7 @@ private theorem isQueryBounded_wordFSVerifyStep (w N : ℕ) (proof : VdfProof)
   exact (isQueryBounded_challengeQueryWord w _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
 private theorem isQueryBounded_iterate {Op σ : Type} {m : ℕ}
-    {step : σ → WordOracleComp Op σ} {q : ℕ}
+    {step : σ → FunctionOracleComp Op σ} {q : ℕ}
     (hq : ∀ st, ProbOracleComp.IsQueryBounded (step st) q)
     (init : σ) : ProbOracleComp.IsQueryBounded (OracleComp.iterate m step init) (m * q) := by
   induction m with
@@ -1587,7 +1581,34 @@ private theorem runWith_challengeQueryWord_mem {w : ℕ} {q : List Bool}
   obtain ⟨⟨bits, c'''⟩, hor, heq'⟩ := hrun
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq'
   dsimp only [id_eq] at hor ⊢
-  obtain ⟨hmono, hlu⟩ := Protocols.ROMSignature.lookup_mono_of_mem_support_oracle hor
+  have hmono_lu :
+      (∀ q' d', @List.lookup _ _ instBEqOfDecidableEq q' c = some d' →
+        @List.lookup _ _ instBEqOfDecidableEq q' c''' = some d') ∧
+      @List.lookup _ _ instBEqOfDecidableEq q c''' = some bits := by
+    cases hlookup : @List.lookup _ _ instBEqOfDecidableEq q c with
+    | some d =>
+      rw [show Protocols.ROMSignature.oracle (BitString w) q c =
+            (Protocols.ROMSignature.oracle (BitString w) q).run c from rfl,
+          Protocols.ROMSignature.run_oracle_of_lookup_eq_some hlookup,
+          PMF.mem_support_pure_iff] at hor
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hor
+      exact ⟨fun _ _ h => h, hlookup⟩
+    | none =>
+      rw [show Protocols.ROMSignature.oracle (BitString w) q c =
+            (Protocols.ROMSignature.oracle (BitString w) q).run c from rfl,
+          Protocols.ROMSignature.run_oracle_of_lookup_eq_none hlookup,
+          PMF.mem_support_bind_iff] at hor
+      obtain ⟨d, _, hd⟩ := hor
+      rw [PMF.mem_support_pure_iff] at hd
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hd
+      refine ⟨fun q' d' hq' => ?_, by simp⟩
+      by_cases hqq' : q' = q
+      · subst hqq'; simp [hlookup] at hq'
+      · simp only [List.lookup_cons]
+        rw [show @BEq.beq (List Bool) instBEqOfDecidableEq q' q = false from
+          @beq_false_of_ne (List Bool) instBEqOfDecidableEq _ q' q hqq']
+        exact hq'
+  obtain ⟨hmono, hlu⟩ := hmono_lu
   refine ⟨fun q' d' hq' => ?_, bits, ?_, by simp [List.take_of_length_le]⟩
   · simpa only [list_lookup_beq_congr] using
       hmono q' d' (by simpa only [list_lookup_beq_congr] using hq')
@@ -1692,7 +1713,8 @@ private theorem runWith_wordFSProve_invariant (w k N x : ℕ) (hx : isSignedUnit
       simp only [wordFSVerifyStep, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
       have hgetD : (mids0 ++ (μ_m :: extra)).getD m 0 = μ_m := by
         have hlt : m < (mids0 ++ (μ_m :: extra)).length := by simp [hlen0]
-        rw [getD_eq_getElem_of_lt hlt, List.getElem_append_right (by simp [hlen0])]; simp [hlen0]
+        rw [(List.getElem_eq_getD (h := hlt) 0).symm, List.getElem_append_right (by simp [hlen0])]
+        simp [hlen0]
       have hlu_final : cFinal.lookup
           (encVdfChallengeQuery ⟨N, m, x0, y0, μ_m⟩) = some bits_m := by
         simpa only [hm0, μ_m] using hcFinal _ _ hlu_m

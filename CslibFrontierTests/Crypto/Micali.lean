@@ -4,150 +4,165 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Crypto.Computational.Kilian.Micali
+import CslibFrontier.Crypto.Computational.Kilian.MicaliRaw
+import CslibFrontier.Crypto.Computational.Kilian.MicaliSoundness
 import CslibFrontierTests.Crypto.MerkleTestHash
 
-/-!
-# Tests for Micali's computationally sound proofs in the random oracle model
+set_option linter.privateModule false
 
-1. **Oracle-program Merkle tree.** On a two-leaf tree under a sixteen-bit hash, `merkleRootProg`,
-   `merklePathProg` and `merkleVerifyProg` agree with `merkleRoot`, `merklePath` and `merkleVerify`
-   under `OracleComp.evalPure`, accept valid leaf openings
-   (`evalPure_merkleVerifyProg_merklePathProg`, `merkleVerifyProg_merklePathProg`), and reject
-   flipped leaf bits, wrong-length paths, labels that are not digests, and out-of-range indices.
-2. **Micali prover and verifier.** On the one-bit, two-address toy PCP verifier of
-   `CslibFrontierTests/Crypto/Kilian.lean`, `micaliProve` and `micaliVerify` accept the witness
-   table
-   `[true, true]` (and padded `[true, true, false]`) under deterministic evaluation and in the lazy
-   random oracle experiment `micaliHonestGame` at every digest length `σ` and repetition count `m`
-   (`micaliHonestGame_eq_pure_true`), while rejecting tampered roots, flipped opened bits,
-   malformed paths, missing repetitions, and commitments to a rejected table `[true, false]`.
+/-!
+# Concrete and Boundary Tests for Micali CS Proofs
+
+Consolidates concrete witnesses for `Kilian.Micali`, `Kilian.MicaliSoundness`, and
+`Kilian.MicaliRaw`:
+1. `merkleVerifyProg` and `micaliVerify` rejection boundaries (flipped leaf/bit, short path,
+   out-of-range index, non-digest label, tampered root, dropped repetition, rejected table).
+2. Straight-line trace extraction (`trHonest`), colliding-leaf forgery collision extraction
+   (`trCollide`), and concrete proof-size (`micaliProofBits = 50`).
+3. Raw framed wire acceptance and oversized / malformed raw-proof rejection.
 -/
 
 namespace CslibFrontierTests.Crypto.Micali
 
-open Cslib Cslib.Complexity Cslib.Crypto
+open Cslib Cslib.Complexity Cslib.Crypto Cslib.Probability
 open CslibFrontierTests.Crypto.MerkleTestHash
 
-/-- A deterministic Merkle hash with sixteen-bit digests. -/
-abbrev pHash : List Bool → List Bool := polyHash
+private abbrev pHash : List Bool → List Bool := polyHash
+private abbrev leaves : List (List Bool) := [[true], [false]]
+private abbrev x : List Bool := [true, false]
+private def fixedFS : List Bool × List Bool → List (List Bool) := fun _ => [[false], [true]]
 
-/-- Two one-bit leaves. -/
-abbrev leaves : List (List Bool) := [[true], [false]]
+/-! ### 1. Oracle-program Merkle & Micali verifier rejection boundaries -/
 
--- Oracle-program Merkle root and paths agree with pure `merkleRoot` and `merklePath`.
-example : OracleComp.evalPure pHash (merkleRootProg leaves) =
-    merkleRoot (fun _ => pHash) [] leaves := rfl
-
-example : OracleComp.evalPure pHash (merklePathProg leaves 0) = [pHash [false]] := by
-  decide +kernel
-example : OracleComp.evalPure pHash (merklePathProg leaves 1) = [pHash [true]] := by
-  decide +kernel
-
--- Valid openings are accepted under both pure evaluation and the lazy random oracle.
-example : OracleComp.evalPure pHash (do
-    let root ← merkleRootProg leaves
-    let path ← merklePathProg leaves 0
-    merkleVerifyProg 1 root 0 [true] path) = true :=
-  evalPure_merkleVerifyProg_merklePathProg pHash length_polyHash leaves (by decide)
-
-example (σ : ℕ) :
-    (OracleComp.runWith (RandomOracle.answer fun _ => BitString.uniformList σ) (do
-      let root ← merkleRootProg leaves
-      let path ← merklePathProg leaves 1
-      merkleVerifyProg 1 root 1 [false] path) (fun _ => none)).map Prod.fst = PMF.pure true :=
-  merkleVerifyProg_merklePathProg _
-    (fun _ _ ha => BitString.length_of_mem_support_uniformList ha) leaves (by decide)
-
--- Flipping the leaf bit, giving a path of the wrong length, using an out-of-range index, or giving
--- a label that is not a sixteen-bit digest is rejected by `merkleVerifyProg`.
-example : OracleComp.evalPure pHash (do
-    let root ← merkleRootProg leaves
-    let path ← merklePathProg leaves 0
-    merkleVerifyProg 1 root 0 [false] path) = false := by decide +kernel
-
-example : OracleComp.evalPure pHash (do
-    let root ← merkleRootProg leaves
-    merkleVerifyProg 1 root 0 [true] []) = false := by decide +kernel
-
-example : OracleComp.evalPure pHash (do
-    let root ← merkleRootProg leaves
-    let path ← merklePathProg leaves 0
-    merkleVerifyProg 1 root 2 [true] path) = false := by decide +kernel
-
-example : OracleComp.evalPure pHash (do
-    let root ← merkleRootProg leaves
-    merkleVerifyProg 1 root 1 [false] [[true]]) = false := by decide +kernel
-
-/-- A toy PCP verifier: one random bit chooses the address `1000` or `5`, and the bit read must be
-`true`. -/
-def toyVerifier : PCPVerifier (List Bool) where
+private def toyVerifier : PCPVerifier (List Bool) where
   coins _ := 1
   queries := fun (_, ρ) => [if ρ.headD false then 5 else 1000]
   verdict := fun (_, answers) => answers == [true]
 
-/-- The statement. -/
-abbrev x : List Bool := [true, false]
+private abbrev toyOracle := micaliOracle pHash fixedFS
+private abbrev honestProof : MicaliProof := micaliProvePure pHash fixedFS toyVerifier x [true, true]
 
-/-- Deterministic Fiat–Shamir oracle returning both one-bit challenges `[[false], [true]]`. -/
-def fixedFS : List Bool × List Bool → List (List Bool) := fun _ => [[false], [true]]
-
-/-- Deterministic combined oracle `(pHash, fixedFS)`. -/
-abbrev toyOracle := micaliOracle pHash fixedFS
-
-/-- Honest Micali proof on the witness table `[true, true]`. -/
-abbrev honestProof : MicaliProof :=
-  micaliProvePure pHash fixedFS toyVerifier x [true, true]
-
--- The `OracleComp` Micali prover and verifier agree with their pure counterparts.
-example : OracleComp.evalPure toyOracle (micaliProve toyVerifier x [true, true]) =
-    honestProof := rfl
-
-example : OracleComp.evalPure toyOracle (micaliVerify toyVerifier x honestProof) = true := by
+example :
+    OracleComp.evalPure pHash (merklePathProg leaves 0) = [pHash [false]] ∧
+    OracleComp.evalPure pHash (merklePathProg leaves 1) = [pHash [true]] ∧
+    OracleComp.evalPure pHash (do
+      let root ← merkleRootProg leaves
+      let path ← merklePathProg leaves 0
+      merkleVerifyProg 1 root 0 [false] path) = false ∧
+    OracleComp.evalPure pHash (do
+      let root ← merkleRootProg leaves
+      merkleVerifyProg 1 root 0 [true] []) = false ∧
+    OracleComp.evalPure pHash (do
+      let root ← merkleRootProg leaves
+      let path ← merklePathProg leaves 0
+      merkleVerifyProg 1 root 2 [true] path) = false ∧
+    OracleComp.evalPure pHash (do
+      let root ← merkleRootProg leaves
+      merkleVerifyProg 1 root 1 [false] [[true]]) = false ∧
+    OracleComp.evalPure toyOracle (micaliVerify toyVerifier x honestProof) = true ∧
+    OracleComp.evalPure toyOracle
+      (micaliVerify toyVerifier x ⟨[], honestProof.response⟩) = false ∧
+    OracleComp.evalPure toyOracle
+      (micaliVerify toyVerifier x
+        ⟨honestProof.root,
+          [honestProof.response.getD 0 [],
+           [⟨false, ((honestProof.response.getD 1 []).getD 0 ⟨false, []⟩).path⟩]]⟩) = false ∧
+    OracleComp.evalPure toyOracle
+      (micaliVerify toyVerifier x
+        ⟨honestProof.root, [honestProof.response.getD 0 [], [⟨true, []⟩]]⟩) = false ∧
+    OracleComp.evalPure toyOracle
+      (micaliVerify toyVerifier x ⟨honestProof.root, [honestProof.response.getD 0 []]⟩) = false ∧
+    OracleComp.evalPure toyOracle (do
+      let proof ← micaliProve toyVerifier x [true, false]
+      micaliVerify toyVerifier x proof) = false := by
   decide +kernel
 
--- Completeness theorems apply to any accepted table, including `[true, true, false]`.
-example : micaliVerifyPure pHash fixedFS toyVerifier x
-    (micaliProvePure pHash fixedFS toyVerifier x [true, true, false]) = true :=
-  micaliVerifyPure_micaliProvePure_eq_true length_polyHash (by decide) (by decide +kernel)
+/-! ### 2. Straight-line trace extraction, dual collision extraction, and proof length -/
 
-example : OracleComp.evalPure toyOracle (do
-    let proof ← micaliProve toyVerifier x [true, true, false]
-    micaliVerify toyVerifier x proof) = true :=
-  micaliVerify_micaliProve_eq_true length_polyHash (by decide) (by decide +kernel)
+private def soundVerifier : PCPVerifier (List Bool) where
+  coins _ := 1
+  queries := fun (_, ρ) => [if ρ.headD false then 1 else 0]
+  verdict := fun (_, answers) => answers == [true]
 
--- Tampering with the root, flipping an opened bit, giving a wrong-length Merkle path, or dropping
--- a repetition causes `micaliVerify` to reject.
-example : OracleComp.evalPure toyOracle
-    (micaliVerify toyVerifier x ⟨[], honestProof.response⟩) = false := by decide +kernel
+private abbrev honestSoundProof : MicaliProof :=
+  micaliProvePure pHash fixedFS soundVerifier x [true, true]
 
-example : OracleComp.evalPure toyOracle
-    (micaliVerify toyVerifier x
-      ⟨honestProof.root,
-        [honestProof.response.getD 0 [],
-         [⟨false, ((honestProof.response.getD 1 []).getD 0 ⟨false, []⟩).path⟩]]⟩) = false := by
+private def openingTrace (hTree : List Bool → List Bool) (proof : MicaliProof) :
+    List (List Bool × List Bool) :=
+  ((kilianOpenings soundVerifier x (fixedFS (x, proof.root)) proof.response).flatMap
+    fun (a, opening) =>
+      (merkleInputs (fun _ => hTree) [] [opening.leaf]
+        (kilianPosition soundVerifier x a) opening.path).map fun q => (q, hTree q)).eraseDups
+
+private abbrev trHonest : List (List Bool × List Bool) := openingTrace pHash honestSoundProof
+
+private def collideLeafHash (q : List Bool) : List Bool :=
+  polyHash <| if q == [true] then [false] else q
+
+private abbrev forgedProof : MicaliProof :=
+  ⟨kilianCommit (fun _ => collideLeafHash) soundVerifier [] x [false, false],
+   [[⟨true, merklePath (fun _ => collideLeafHash) [] [[false], [false]] 0⟩],
+    [⟨true, merklePath (fun _ => collideLeafHash) [] [[false], [false]] 1⟩]]⟩
+
+private abbrev trCollide : List (List Bool × List Bool) :=
+  openingTrace collideLeafHash
+    (micaliProvePure collideLeafHash fixedFS soundVerifier x [false, false]) ++
+    openingTrace collideLeafHash forgedProof
+
+example :
+    TraceConsistentWith pHash trHonest ∧
+    TraceCollisionFree trHonest ∧
+    micaliExtractCompactTable soundVerifier trHonest x honestSoundProof.root = [true, true] ∧
+    micaliProofBits honestSoundProof = 50 ∧
+    TraceConsistentWith collideLeafHash trCollide ∧
+    micaliVerifyPure collideLeafHash fixedFS soundVerifier x forgedProof = true ∧
+    micaliExtractCompactTable soundVerifier trCollide x forgedProof.root = [false, false] ∧
+    soundVerifier.accepts x
+      (micaliExtractProof soundVerifier trCollide x forgedProof.root) [true] = false := by
   decide +kernel
 
-example : OracleComp.evalPure toyOracle
-    (micaliVerify toyVerifier x
-      ⟨honestProof.root, [honestProof.response.getD 0 [], [⟨true, []⟩]]⟩) = false := by
-  decide +kernel
+example : ∃ q₁ ∈ trCollide.map Prod.fst, ∃ q₂ ∈ trCollide.map Prod.fst,
+    q₁ ≠ q₂ ∧ collideLeafHash q₁ = collideLeafHash q₂ :=
+  exists_collision_of_micaliVerifyPure_of_rejects (H := fun _ => collideLeafHash) (k := [])
+    (hFS := fixedFS) (V := soundVerifier) (tr := trCollide) (x := x) (proof := forgedProof)
+    (ρ := [true]) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
 
-example : OracleComp.evalPure toyOracle
-    (micaliVerify toyVerifier x
-      ⟨honestProof.root, [honestProof.response.getD 0 []]⟩) = false := by
-  decide +kernel
+/-! ### 3. Bounded-prefix raw Micali wire verification and oversized rejection -/
 
--- Committing honestly to a table `[true, false]` that the PCP verifier rejects is rejected when
--- the Fiat–Shamir oracle includes the challenge `[true]` that inspects the `false` entry.
-example : OracleComp.evalPure toyOracle (do
-    let proof ← micaliProve toyVerifier x [true, false]
-    micaliVerify toyVerifier x proof) = false := by decide +kernel
+private def constTree (_ : List Bool) : List Bool := [false, true]
 
--- Perfect completeness in the random oracle model at every digest length `σ` and repetition
--- count `m`.
-example (σ m : ℕ) :
-    micaliHonestGame toyVerifier x [true, true] σ m = PMF.pure true :=
-  micaliHonestGame_eq_pure_true toyVerifier (by decide) σ m
+example :
+    let prf := micaliProvePure constTree fixedFS toyVerifier x [true, true]
+    let wire := encMicaliProof prf
+    micaliHasRootPrefix 2 wire = true ∧
+    micaliVerifyRawBoundedPure constTree fixedFS toyVerifier 2 2 x wire = true ∧
+    micaliVerifyRawBoundedPure constTree fixedFS toyVerifier 2 2 x
+      (wire ++ List.replicate 500 true) = false ∧
+    micaliVerifyRawBoundedPure constTree fixedFS toyVerifier 2 2 x
+      (List.replicate 500 false) = false := by
+  dsimp only
+  refine ⟨by decide, ?_, ?_, ?_⟩
+  · have hroot :
+        (micaliProvePure constTree fixedFS toyVerifier x [true, true]).root.length ≤ 2 := by
+      decide
+    rw [micaliVerifyRawBoundedPure_enc_eq_of_root_le constTree fixedFS toyVerifier (m := 2) _
+      hroot rfl (fun ρ hρ => by
+        simp only [fixedFS, List.mem_cons, List.not_mem_nil, or_false] at hρ
+        rcases hρ with rfl | rfl <;> decide)]
+    decide
+  · refine micaliVerifyRawBoundedPure_eq_false_of_maxCap_lt constTree fixedFS toyVerifier
+      (σ := 2) (m := 2) (d := 1) (fun _ _ _ => by simp [toyVerifier]) ?_
+    rw [List.length_append, List.length_replicate]
+    have hlt : micaliMaxProofCap toyVerifier 2 2 1 x < 500 := by decide
+    omega
+  · refine micaliVerifyRawBoundedPure_eq_false_of_maxCap_lt constTree fixedFS toyVerifier
+      (σ := 2) (m := 2) (d := 1) (fun _ _ _ => by simp [toyVerifier]) ?_
+    rw [List.length_replicate]
+    decide
 
 end CslibFrontierTests.Crypto.Micali

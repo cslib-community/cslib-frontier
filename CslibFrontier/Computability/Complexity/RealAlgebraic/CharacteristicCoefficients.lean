@@ -10,6 +10,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.TraceExponential
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.TraceExponential
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Indexed characteristic coefficients from uniform power traces
@@ -44,18 +46,11 @@ open scoped BigOperators
 private theorem traceLogarithmResidue_polyTime :
     ComputableInPolyTime (fun q : ℕ × ℕ × ℕ => let (p, k, t) := q; traceLogarithmResidue p k t)
       encNat3 encNat := by
-  have hp : ComputableInPolyTime (fun q : ℕ × ℕ × ℕ => q.1) encNat3 encNat := by fun_prop
-  have hk : ComputableInPolyTime (fun q : ℕ × ℕ × ℕ => q.2.1) encNat3 encNat := by fun_prop
-  have ht : ComputableInPolyTime (fun q : ℕ × ℕ × ℕ => q.2.2) encNat3 encNat := by fun_prop
-  have hmod := ComputableInPolyTime.binary_mod.comp
-    ((ComputableInPolyTime.binary_mul' ht
-      (computableInPolyTime_powMod hp hk (ComputableInPolyTime.binary_sub' hp (.const 2)))).prod hp)
-  have hres := ComputableInPolyTime.binary_mod.comp
-    ((ComputableInPolyTime.binary_sub' hp hmod).prod hp)
-  have hzero : ComputableInPolyTime (fun q : ℕ × ℕ × ℕ => decide (q.2.1 = 0)) encNat3 encBool := by
-    fun_prop
-  simpa only [traceLogarithmResidue, decide_eq_true_eq, Function.comp_apply] using
-    ComputableInPolyTime.ite' hzero (ComputableInPolyTime.const 0) hres
+  have _ : ComputableInPolyTime (fun q : ℕ × ℕ × ℕ => powMod q.1 q.2.1 (q.1 - 2)) encNat3 encNat :=
+    computableInPolyTime_powMod (by polytime) (by polytime) (by polytime)
+  exact (by polytime [traceLogarithmResidue] : ComputableInPolyTime
+    (fun q : ℕ × ℕ × ℕ => traceLogarithmResidue q.1 q.2.1 q.2.2) encNat3 encNat).of_enc_eq
+    fun (_, _, _) => rfl
 
 theorem traceLogarithmResidue_cast {p : ℕ} [Fact p.Prime] {k : ℕ} (hk : k < p) (t : ℕ) :
     (traceLogarithmResidue p k t : ZMod p) = -(t : ZMod p) / (k : ZMod p) := by

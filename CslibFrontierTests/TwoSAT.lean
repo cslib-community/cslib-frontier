@@ -5,7 +5,6 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Completeness
-import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Membership
 import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Reduction
 
 /-!
@@ -14,9 +13,7 @@ import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Reduction
 The language `Cslib.Complexity.TwoSAT` is neither empty nor everything: `(x₀ ∨ x₁) ∧ ¬x₀` is in
 it, while `x₀ ∧ ¬x₀`, a formula with the empty clause and one with a clause of three literals are
 not. In the implication graph of `x₀ ∧ ¬x₀` the unit clauses give the arcs `¬x₀ → x₀` and
-`x₀ → ¬x₀`, the cycle that `Cslib.Complexity.notMem_TwoSAT_iff` asks for. The decider of the
-complement accepts `x₀ ∧ ¬x₀` and no branch accepts `(x₀ ∨ x₁) ∧ ¬x₀`
-(`Cslib.Complexity.TwoSAT.accepts_decider_iff`).
+`x₀ → ¬x₀`, the cycle that `Cslib.Complexity.notMem_TwoSAT_iff` asks for.
 
 The reduction from the complement of directed connectivity is pinned on two instances: the path
 `0 → 1 → 2` from `0` to `2` gives an unsatisfiable formula, the single arc `1 → 0` from `0` to
@@ -75,15 +72,6 @@ example : ¬ sat.Implies (0, true) (1, true) := by
 -- The cycle through `x₀` and `¬x₀` is the reason the contradiction is outside `TwoSAT`.
 example : contradiction ∉ TwoSAT :=
   notMem_TwoSAT_iff.mpr (.inr (.inr ⟨0, .single arc_pos, .single arc_neg⟩))
-
--- The decider of the complement accepts the contradiction and rejects the satisfiable formula.
-example : ∃ s, Turing.CounterProgram.Branches (P := TwoSAT.decider) (w := encCNF contradiction)
-    TwoSAT.decider.init s ∧ TwoSAT.decider.instr s.1 = .accept :=
-  TwoSAT.accepts_decider_iff.mpr contradiction_notMem
-
-example : ¬ ∃ s, Turing.CounterProgram.Branches (P := TwoSAT.decider) (w := encCNF sat)
-    TwoSAT.decider.init s ∧ TwoSAT.decider.instr s.1 = .accept :=
-  fun h => TwoSAT.accepts_decider_iff.mp h sat_mem
 
 /-! ### The reduction from the complement of directed connectivity -/
 

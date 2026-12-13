@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Logics.Propositional.CSP.DictatorVsNoNotables
 public import CslibFrontier.Foundations.BooleanAnalysis.HastadTest
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Linarith
 
 /-!
 # Håstad's test as a Max-E3-Lin instance
@@ -54,13 +54,9 @@ Open `Cslib.Logic.PL` and `Cslib.Logic.PL.CSP`. `Logic.PL.CSP.hastadTest a q n` 
 `m` (`Logic.PL.CSP.mem_hastadTest`); the checks are exposed, so a concrete check can be
 evaluated with `decide`. For its value on a concrete function, rewrite with
 `Logic.PL.CSP.satFraction_hastadTest` or `Logic.PL.CSP.expectedSatFraction_hastadTest` and use
-the lemmas of `CslibFrontier.Foundations.BooleanAnalysis.HastadTest`. The checked clients in
-[CslibFrontierTests/BooleanAnalysisHastadTest.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisHastadTest.lean)
-check Theorem 7.42 at flip probability `1/4` and at the irrational `δ = 1/(2√2)`, the passing
-probability `3/4` of a dictator in `hastadTest 1 4 5`, membership and evaluation of concrete
-checks, and the value `1/2` of the constant `0`, each query a fair coin. Run
-`scripts/build.sh CslibFrontierTests.BooleanAnalysisHastadTest` from the repository root to check
-them.
+the lemmas of `CslibFrontier.Foundations.BooleanAnalysis.HastadTest`. Checked boundary clients
+live in
+[CslibFrontierTests/BooleanAnalysis.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean).
 
 ## Main definitions
 
@@ -211,7 +207,6 @@ theorem exists_isDictatorVsNoNotables_e3Lin {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ
     exact_mod_cast h
   refine ⟨hastadTest 1 (k + 1), (isDictatorVsNoNotables_hastadTest one_pos hk2).of_le
     (by linarith) ?_⟩
-  push_cast
-  linarith
+  cast_linarith
 
 end Cslib.Logic.PL.CSP

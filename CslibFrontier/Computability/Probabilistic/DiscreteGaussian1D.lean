@@ -7,27 +7,19 @@ Authors: Mayank Rathee
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Probabilistic.Sampling
-public import CslibFrontier.Foundations.Analysis.Lattice.Dual
 public import CslibFrontier.Foundations.Probability.Gaussian.Int
 public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.PolyTime.FixedPointExp
 import CslibFrontier.Computability.Probabilistic.RejectionSampling
@@ -37,6 +29,7 @@ import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
 import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.DDGTree.Rejection
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -122,21 +115,8 @@ open scoped SampleZInput
 private def sampleZRadius (inp : SampleZInput) : ℕ :=
   Nat.sqrt ((inp.tail ^ 2 * inp.sSq.num.natAbs) / inp.sSq.den) + 2
 
-private theorem sampleZRadius_ge_two (inp : SampleZInput) : 2 ≤ sampleZRadius inp := by
-  unfold sampleZRadius; omega
-
-section SampleZRadiusPolyTime
-attribute [local irreducible] SampleZInput.enc encRat encIntBin encNat encUnary
-
-private theorem computableInPolyTime_sampleZRadius :
-    ComputableInPolyTime sampleZRadius SampleZInput.enc encNat := by
-  have htailSq : ComputableInPolyTime (fun inp : SampleZInput => inp.tail ^ 2)
-      SampleZInput.enc encNat :=
-    unary_to_binary.comp (by fun_prop)
-  fun_prop [sampleZRadius]
-
-end SampleZRadiusPolyTime
-attribute [local fun_prop] computableInPolyTime_sampleZRadius
+private theorem sampleZRadius_ge_two (inp : SampleZInput) : 2 ≤ sampleZRadius inp :=
+  Nat.le_add_left 2 _
 
 private theorem rat_eq_natAbs_div_den {q : ℚ} (hq : 0 ≤ q) :
     (q : ℝ) = (q.num.natAbs : ℝ) / (q.den : ℝ) := by
@@ -153,11 +133,10 @@ private theorem lt_sampleZRadius_sub_one (inp : SampleZInput) (hsSq : 0 < inp.sS
     (inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ) < (sampleZRadius inp : ℝ) - 1 := by
   set m : ℕ := (inp.tail ^ 2 * inp.sSq.num.natAbs) / inp.sSq.den
   have hden_pos : 0 < inp.sSq.den := inp.sSq.den_pos
-  have hden_r : (0 : ℝ) < (inp.sSq.den : ℝ) := by exact_mod_cast hden_pos
   have hsq_lt :
       ((inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ)) ^ 2 < ((Nat.sqrt m + 1 : ℕ) : ℝ) ^ 2 := by
     have h2 : ((inp.tail ^ 2 * inp.sSq.num.natAbs : ℕ) : ℝ) / (inp.sSq.den : ℝ) < (m : ℝ) + 1 := by
-      rw [div_lt_iff₀' hden_r]
+      rw [div_lt_iff₀' (by cast_linarith)]
       exact_mod_cast Nat.lt_mul_div_succ (inp.tail ^ 2 * inp.sSq.num.natAbs) hden_pos
     cast_linarith only [sampleZRadius_target_sq inp hsSq, h2, Nat.lt_succ_sqrt' m]
   have hlt : (inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ) < ((Nat.sqrt m + 1 : ℕ) : ℝ) :=
@@ -168,10 +147,9 @@ private theorem lt_sampleZRadius_sub_one (inp : SampleZInput) (hsSq : 0 < inp.sS
 private theorem sampleZRadius_le (inp : SampleZInput) (hsSq : 0 < inp.sSq) :
     (sampleZRadius inp : ℝ) ≤ (inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ) + 2 := by
   set m : ℕ := (inp.tail ^ 2 * inp.sSq.num.natAbs) / inp.sSq.den
-  have hden_r : (0 : ℝ) < (inp.sSq.den : ℝ) := by exact_mod_cast inp.sSq.den_pos
   have hsq_le : ((Nat.sqrt m : ℕ) : ℝ) ^ 2 ≤ ((inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ)) ^ 2 := by
     have h2 : (m : ℝ) ≤ ((inp.tail ^ 2 * inp.sSq.num.natAbs : ℕ) : ℝ) / (inp.sSq.den : ℝ) := by
-      rw [le_div_iff₀ hden_r]
+      rw [le_div_iff₀ (by cast_linarith [inp.sSq.den_pos])]
       exact_mod_cast Nat.div_mul_le_self (inp.tail ^ 2 * inp.sSq.num.natAbs) inp.sSq.den
     cast_linarith only [Nat.sqrt_le' m, h2, sampleZRadius_target_sq inp hsSq]
   have hle : (Nat.sqrt m : ℝ) ≤ (inp.tail : ℝ) * Real.sqrt (inp.sSq : ℝ) :=
@@ -219,28 +197,9 @@ private theorem sampleZShift_bound (tail prec : ℕ) :
     _ ≤ 2 ^ 12 * (A ^ 3 * B) := Nat.mul_le_mul_right _ (by decide)
     _ = A ^ 3 * B * 2 ^ 12 := by ring
 
-private theorem computableInPolyTime_sampleZShift :
-    ComputableInPolyTime (fun p : ℕ × ℕ => sampleZShift p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by
-  unfold sampleZShift
-  have hT := binary_clog_two.comp
-    (unary_to_binary.comp (unary_add' (fst encUnary encUnary) (const 3)))
-  have hP := binary_clog_two.comp
-    (unary_to_binary.comp (unary_add' (snd encUnary encUnary) (const 16)))
-  exact unary_add' (unary_add' (unary_mul' (const 3) hT) hP) (const 12)
-
 /-- Squared normalized rational distance `(x - c)² / s²`. -/
 private def sampleZRatArg (inp : SampleZInput) (x : ℤ) : ℚ :=
   ((x : ℚ) - inp.center) ^ 2 / inp.sSq
-
-section SampleZWeightPolyTime
-attribute [local irreducible] SampleZInput.enc encRat encIntBin encNat encUnary
-
-@[local fun_prop]
-private theorem computableInPolyTime_sampleZRatArg :
-    ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZRatArg p.1 p.2)
-      (encProd SampleZInput.enc encIntBin) encRat := by
-  fun_prop [sampleZRatArg]
 
 /-- Fixed-point scaled exponent `zFp = ⌊piApprox qBits * r / K⌋` for `sampleZWeightNum`. -/
 private def sampleZZFp (inp : SampleZInput) (x : ℤ) : ℕ :=
@@ -248,33 +207,6 @@ private def sampleZZFp (inp : SampleZInput) (x : ℤ) : ℕ :=
   let K := 4 * (inp.tail + 3) ^ 2
   let r := sampleZRatArg inp x
   (piApprox qBits * r.num.natAbs) / (r.den * K)
-
-@[local fun_prop]
-private theorem computableInPolyTime_sampleZK :
-    ComputableInPolyTime (fun inp : SampleZInput => 4 * (inp.tail + 3) ^ 2)
-      SampleZInput.enc encUnary := by
-  fun_prop
-
-private theorem computableInPolyTime_sampleZShiftOfInput :
-    ComputableInPolyTime (fun inp : SampleZInput => sampleZShift inp.tail inp.prec)
-      SampleZInput.enc encUnary :=
-  computableInPolyTime_sampleZShift.comp
-    (g := fun inp : SampleZInput => (inp.tail, inp.prec)) (by fun_prop)
-
-private theorem computableInPolyTime_sampleZQBits :
-    ComputableInPolyTime (fun inp : SampleZInput => inp.prec + sampleZShift inp.tail inp.prec)
-      SampleZInput.enc encUnary :=
-  unary_add' (by fun_prop) computableInPolyTime_sampleZShiftOfInput
-
-private theorem computableInPolyTime_sampleZZFp :
-    ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZZFp p.1 p.2)
-      (encProd SampleZInput.enc encIntBin) encNat := by
-  have hpi := computableInPolyTime_piApprox.comp
-    (computableInPolyTime_sampleZQBits.comp (fst SampleZInput.enc encIntBin))
-  have hK := unary_to_binary.comp
-    (computableInPolyTime_sampleZK.comp (fst SampleZInput.enc encIntBin))
-  have hr := computableInPolyTime_sampleZRatArg
-  exact binary_div' (binary_mul' hpi (by fun_prop)) (binary_mul' (by fun_prop) hK)
 
 /-- Numerator `w ≤ 2 ^ inp.prec` approximating `2 ^ inp.prec * exp(-π (x - c)² / s²)` in
 polynomial time. Returns `0` if `inp.sSq ≤ 0`. -/
@@ -293,25 +225,6 @@ private theorem sampleZWeightNum_le (inp : SampleZInput) (x : ℤ) :
   split_ifs
   · exact Nat.zero_le _
   · exact Nat.min_le_left _ _
-
-private theorem computableInPolyTime_sampleZWeightNum :
-    ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZWeightNum p.1 p.2)
-      (encProd SampleZInput.enc encIntBin) encNat := by
-  have hfst := fst SampleZInput.enc encIntBin
-  have hshift := computableInPolyTime_sampleZShiftOfInput.comp hfst
-  have hqBits := computableInPolyTime_sampleZQBits.comp hfst
-  have hK := computableInPolyTime_sampleZK.comp hfst
-  have hraw : ComputableInPolyTime
-      (fun p : SampleZInput × ℤ =>
-        expNegPow (p.1.prec + sampleZShift p.1.tail p.1.prec) (sampleZZFp p.1 p.2)
-          (4 * (p.1.tail + 3) ^ 2))
-      (encProd SampleZInput.enc encIntBin) encNat :=
-    ((hqBits.prod computableInPolyTime_sampleZZFp).prod hK).trans computableInPolyTime_expNegPow
-  exact ite_decide (condition := fun p : SampleZInput × ℤ => p.1.sSq ≤ 0) (by fun_prop) (const 0)
-    (binary_min' (by fun_prop) (binary_div' (binary_add' hraw (by fun_prop)) (by fun_prop)))
-
-end SampleZWeightPolyTime
-attribute [local fun_prop] computableInPolyTime_sampleZWeightNum
 
 /-- Map a finite index `i : Fin (2 * R + 1)` to `cFloor - R + i : ℤ`. -/
 private def finToInt (cFloor : ℤ) (R : ℕ) (i : Fin (2 * R + 1)) : ℤ :=
@@ -405,21 +318,24 @@ private theorem abs_sampleZWeightNum_div_sub_gaussianWeight_le
     rw [hexact, add_div] at h3
     linarith only [h3]
   have hzErr : |zReal - (zFp : ℝ) / (2 : ℝ) ^ qBits| ≤ 2 / (2 : ℝ) ^ qBits := by
-    have hpi1 := mul_le_mul_of_nonneg_right (abs_le.mp hpiErr).1 hrK0
-    have hpi2 := mul_le_mul_of_nonneg_right (abs_le.mp hpiErr).2 hrK0
-    have hq4 := mul_le_mul_of_nonneg_left hr_div_K (one_div_pos.mpr h2q_pos).le
+    have hq_pos : (0 : ℝ) < 1 / (2 : ℝ) ^ qBits := one_div_pos.mpr h2q_pos
+    have hterm1 : |zReal - ((piFp : ℝ) / (2 : ℝ) ^ qBits) * ((r : ℝ) / (K : ℝ))| ≤
+        (1 / (2 : ℝ) ^ qBits) * (1 / 4) := by
+      rw [hzReal, ← sub_mul, abs_mul, abs_sub_comm, abs_of_nonneg hrK0]
+      exact mul_le_mul hpiErr hr_div_K hrK0 hq_pos.le
+    have hterm2 : |((piFp : ℝ) / (2 : ℝ) ^ qBits) * ((r : ℝ) / (K : ℝ)) -
+        (zFp : ℝ) / (2 : ℝ) ^ qBits| ≤ 1 / (2 : ℝ) ^ qBits :=
+      abs_le.mpr ⟨by linarith only [hzFp_le_exact, hq_pos], by linarith only [hzFp_gt_exact]⟩
     have h2 : 2 / (2 : ℝ) ^ qBits = 2 * (1 / (2 : ℝ) ^ qBits) := by ring
-    rw [hzReal, abs_le, h2]
-    constructor <;> linarith only [hpi1, hpi2, hq4, hzFp_le_exact, hzFp_gt_exact,
-      one_div_pos.mpr h2q_pos]
+    linarith only [(abs_sub_le zReal _ _).trans (add_le_add hterm1 hterm2), hq_pos, h2]
   have hzFp_le : zFp ≤ 2 ^ qBits := by
     have h2q : (4096 : ℝ) ≤ (2 : ℝ) ^ qBits := by
-      have : 2 ^ 12 ≤ 2 ^ qBits := Nat.pow_le_pow_right (by omega) hqBits12
-      exact_mod_cast this
+      exact_mod_cast Nat.pow_le_pow_right Nat.one_lt_two.le hqBits12
     have hzReal_le : zReal ≤ 3.15 / 4 := by
       rw [hzReal]
-      linarith only [mul_le_mul (Real.pi_lt_d4.trans (by norm_num : (3.1416 : ℝ) < 3.15)).le
-        hr_div_K hrK0 (by norm_num)]
+      have h1 := mul_le_mul (Real.pi_lt_d4.le.trans (by norm_num : (3.1416 : ℝ) ≤ 3.15))
+        hr_div_K hrK0 (by norm_num)
+      linarith only [h1]
     have h2div : 2 / (2 : ℝ) ^ qBits ≤ 2 / 4096 :=
       div_le_div_of_nonneg_left (by norm_num) (by norm_num) h2q
     have hzFp_lt : (zFp : ℝ) / (2 : ℝ) ^ qBits ≤ 1 := by
@@ -446,7 +362,8 @@ private theorem abs_sampleZWeightNum_div_sub_gaussianWeight_le
     have h1 : raw + 2 ^ (shift - 1) < (2 ^ inp.prec + 1) * 2 ^ shift := by
       have hraw_le : raw ≤ 2 ^ qBits := expNegPow_le qBits zFp K
       have h2q : 2 ^ qBits = 2 ^ inp.prec * 2 ^ shift := pow_add _ _ _
-      have hhalf : 2 ^ (shift - 1) < 2 ^ shift := Nat.pow_lt_pow_right (by omega) (by omega)
+      have hhalf : 2 ^ (shift - 1) < 2 ^ shift :=
+        Nat.pow_lt_pow_right Nat.one_lt_two (Nat.sub_lt (by omega) Nat.one_pos)
       rw [Nat.add_mul, one_mul]
       omega
     exact Nat.le_of_lt_succ ((Nat.div_lt_iff_lt_mul (by positivity)).mpr h1)
@@ -488,40 +405,88 @@ and [#1213](https://github.com/cslib-community/cslib-frontier/issues/1213)). -/
 noncomputable def sampleZ (inp : SampleZInput) : ProbComp ℤ :=
   sampleBlockCapped (sampleZIntSpec inp) (inp.center.floor) inp.maxTrials
 
-section SampleZAttemptPolyTime
+section SampleZPolyTime
 attribute [local irreducible] SampleZInput.enc encRat encIntBin encNat encUnary
 
-@[local fun_prop]
+private theorem computableInPolyTime_sampleZRadius :
+    ComputableInPolyTime sampleZRadius SampleZInput.enc encNat :=
+  binary_add' (binary_sqrt' (binary_div'
+    (binary_mul' (unary_to_binary.comp ((unary_pow 2).comp (SampleZInput.enc_tail_polyTime .id')))
+      (intBin_natAbs.comp (rat_num.comp (SampleZInput.enc_sSq_polyTime .id'))))
+    (rat_den.comp (SampleZInput.enc_sSq_polyTime .id')))) (const 2)
+
+private theorem computableInPolyTime_sampleZWeightNum :
+    ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZWeightNum p.1 p.2)
+      (encProd SampleZInput.enc encIntBin) encNat := by
+  have hfst := fst SampleZInput.enc encIntBin
+  have htail := SampleZInput.enc_tail_polyTime hfst
+  have hprec := SampleZInput.enc_prec_polyTime hfst
+  have hsSq := SampleZInput.enc_sSq_polyTime hfst
+  have hshift : ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZShift p.1.tail p.1.prec)
+      (encProd SampleZInput.enc encIntBin) encUnary :=
+    unary_add' (unary_add'
+      (unary_mul' (const 3)
+        (binary_clog_two.comp (unary_to_binary.comp (unary_add' htail (const 3)))))
+      (binary_clog_two.comp (unary_to_binary.comp (unary_add' hprec (const 16))))) (const 12)
+  have hqBits := unary_add' hprec hshift
+  have hK := unary_mul' (const 4) ((unary_pow 2).comp (unary_add' htail (const 3)))
+  have hrat : ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZRatArg p.1 p.2)
+      (encProd SampleZInput.enc encIntBin) encRat :=
+    rat_div' (rat_pow' (rat_sub' (rat_intCast.comp (snd _ _))
+      (SampleZInput.enc_center_polyTime hfst)) (const 2)) hsSq
+  have hzFp : ComputableInPolyTime (fun p : SampleZInput × ℤ => sampleZZFp p.1 p.2)
+      (encProd SampleZInput.enc encIntBin) encNat :=
+    binary_div' (binary_mul' (computableInPolyTime_piApprox.comp hqBits)
+      (intBin_natAbs.comp (rat_num.comp hrat)))
+      (binary_mul' (rat_den.comp hrat) (unary_to_binary.comp hK))
+  have hraw := computableInPolyTime_expNegPow.comp ((hqBits.prod hzFp).prod hK)
+  exact ite_decide (condition := fun p : SampleZInput × ℤ => p.1.sSq ≤ 0)
+    (rat_le' hsSq (const 0)) (const 0)
+    (binary_min' (binary_two_pow.comp hprec)
+      (binary_div' (binary_add' hraw (binary_two_pow.comp (unary_sub' hshift (const 1))))
+        (binary_two_pow.comp hshift)))
+
 private theorem computableInPolyTime_sampleZBitWidth :
     ComputableInPolyTime (fun inp : SampleZInput => Nat.clog 2 (2 * sampleZRadius inp + 1))
-      SampleZInput.enc encUnary := by
-  fun_prop
+      SampleZInput.enc encUnary :=
+  binary_clog_two.comp
+    (binary_add' (binary_mul' (const 2) computableInPolyTime_sampleZRadius) (const 1))
 
 private theorem computableInPolyTime_sampleZAttempt :
     ComputableInPolyTime
       (fun p : SampleZInput × List Bool => (sampleZIntSpec p.1).attempt p.2)
       (encProd SampleZInput.enc encBits) (encSilentOption encIntBin) := by
-  have hfst := fst SampleZInput.enc encBits
-  have hsnd := snd SampleZInput.enc encBits
-  have hk := computableInPolyTime_sampleZBitWidth.comp hfst
-  have hidx := bitsBinaryValue.comp (bitsTakeWithInput hsnd hk)
-  have hcoin := bitsBinaryValue.comp (bitsDropWithInput hsnd hk)
-  have hx : ComputableInPolyTime
-      (fun p : SampleZInput × List Bool =>
-        p.1.center.floor - (sampleZRadius p.1 : ℤ) + (Cslib.BitString.binaryValue
-          (p.2.take (Nat.clog 2 (2 * sampleZRadius p.1 + 1))) : ℤ))
-      (encProd SampleZInput.enc encBits) encIntBin := by
-    fun_prop
-  have hw := (hfst.prod hx).trans computableInPolyTime_sampleZWeightNum
-  exact ite_decide (by fun_prop) (ite_decide (by fun_prop) (by fun_prop) (const none))
-    (const none)
+  have hR := computableInPolyTime_sampleZRadius.comp (fst SampleZInput.enc encBits)
+  have hk := computableInPolyTime_sampleZBitWidth.comp (fst SampleZInput.enc encBits)
+  have hidx : ComputableInPolyTime (fun p : SampleZInput × List Bool =>
+      BitString.binaryValue (p.2.take (Nat.clog 2 (2 * sampleZRadius p.1 + 1))))
+      (encProd SampleZInput.enc encBits) encNat :=
+    bitsBinaryValue.comp (bitsTakeWithInput (snd _ _) hk)
+  have hcoin := bitsBinaryValue.comp (bitsDropWithInput (snd _ _) hk)
+  have hx : ComputableInPolyTime (fun p : SampleZInput × List Bool =>
+      p.1.center.floor - (sampleZRadius p.1 : ℤ) +
+        (BitString.binaryValue (p.2.take (Nat.clog 2 (2 * sampleZRadius p.1 + 1))) : ℤ))
+      (encProd SampleZInput.enc encBits) encIntBin :=
+    intBin_add'
+      (intBin_sub' (rat_floor.comp (SampleZInput.enc_center_polyTime (fst _ _)))
+        (intBin_natCast.comp hR))
+      (intBin_natCast.comp hidx)
+  have hw := computableInPolyTime_sampleZWeightNum.comp
+    (g := fun p : SampleZInput × List Bool => (p.1, p.1.center.floor - (sampleZRadius p.1 : ℤ) +
+      (BitString.binaryValue (p.2.take (Nat.clog 2 (2 * sampleZRadius p.1 + 1))) : ℤ)))
+    ((fst _ _).prod hx)
+  exact ite_decide (binary_lt' hidx (binary_add' (binary_mul' (const 2) hR) (const 1)))
+    (ite_decide (binary_lt' hcoin hw) ((optionSome encIntBin).comp hx) (const none)) (const none)
 
 /-- Strict-PPT certificate for the 1-D discrete Gaussian sampler `sampleZ`. -/
 theorem isPPTOn_sampleZ : IsPPTOn SampleZInput.enc encIntBin sampleZ :=
-  isPPTOn_sampleBlockCapped (by fun_prop) (by fun_prop [sampleZIntSpec])
-    computableInPolyTime_sampleZAttempt (by fun_prop)
+  isPPTOn_sampleBlockCapped
+    (SampleZInput.enc_maxTrials_polyTime .id')
+    (unary_add' computableInPolyTime_sampleZBitWidth (SampleZInput.enc_prec_polyTime .id'))
+    computableInPolyTime_sampleZAttempt
+    (rat_floor.comp (SampleZInput.enc_center_polyTime .id'))
 
-end SampleZAttemptPolyTime
+end SampleZPolyTime
 
 /-! ### 2. Distribution analysis of `sampleZ` via `CloseTo` -/
 
@@ -588,29 +553,29 @@ private theorem sampleZFinSpec_singleLaw_some (inp : SampleZInput)
     rw [BitString.uniformList_binaryValue, PMF.map_comp]
     rfl
   have hi_lt : i.val < 2 ^ k := i.isLt.trans_le (Nat.le_pow_clog (by omega) _)
-  rw [hlaw, PMF.bind_apply, tsum_eq_single ⟨i.val, hi_lt⟩]
-  · -- Only the index of `i` contributes, and its coin accepts exactly below `w`.
-    have hmap : (fun coin : Fin (2 ^ inp.prec) => g i.val coin.val) =
-        (fun b : Bool => if b then some i else none) ∘ fun coin => decide (coin.val < w) := by
-      funext coin
-      simp only [g, i.isLt, ↓reduceDIte, Function.comp_apply, decide_eq_true_eq]
-      rfl
-    have hinj : Function.Injective fun b : Bool => if b then some i else none := by
-      intro a b h; cases a <;> cases b <;> simp_all
-    rw [hmap, ← PMF.map_comp]
-    refine (congrArg _ (PMF.map_apply_of_injective _ hinj true)).trans ?_
-    rw [uniformFin_decide_lt, min_eq_right (sampleZWeightNum_le inp _),
-      PMF.uniformOfFintype_apply, Fintype.card_fin,
-      ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_div_of_pos (by positivity)]
-    simp only [ENNReal.ofReal_natCast, ENNReal.ofReal_pow zero_le_two, ENNReal.ofReal_ofNat,
-      Nat.cast_pow, Nat.cast_ofNat, ENNReal.div_eq_inv_mul]
+  rw [hlaw, PMF.bind_apply_eq_of_unique _ (a₀ := ⟨i.val, hi_lt⟩) fun idx _ hne =>
+    PMF.map_apply_eq_zero_of_forall_ne _ fun coin _ => by
+      have hne_val : i.val ≠ idx.val := fun h => hne (Fin.ext h.symm)
+      dsimp only [g]
+      split_ifs
+      · exact fun h => hne_val (congrArg Fin.val (Option.some.inj h)).symm
+      all_goals exact (Option.some_ne_none _).symm]
+  -- Only the index of `i` contributes, and its coin accepts exactly below `w`.
+  have hmap : (fun coin : Fin (2 ^ inp.prec) => g i.val coin.val) =
+      (fun b : Bool => if b then some i else none) ∘ fun coin => decide (coin.val < w) := by
+    funext coin
+    simp only [g, i.isLt, ↓reduceDIte, Function.comp_apply, decide_eq_true_eq]
     rfl
-  · intro idx hne
-    refine mul_eq_zero_of_right _ ((PMF.map_apply _ _ _).trans
-      (tsum_eq_zero_iff.mpr fun coin => ?_))
-    have hne_val : i.val ≠ idx.val := fun h => hne (Fin.ext h.symm)
-    simp only [g]
-    split_ifs <;> simp_all [Fin.ext_iff]
+  have hinj : Function.Injective fun b : Bool => if b then some i else none := by
+    intro a b h; cases a <;> cases b <;> simp_all
+  rw [hmap, ← PMF.map_comp]
+  refine (congrArg _ (PMF.map_apply_of_injective _ hinj true)).trans ?_
+  rw [uniformFin_decide_lt, min_eq_right (sampleZWeightNum_le inp _),
+    PMF.uniformOfFintype_apply, Fintype.card_fin,
+    ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_div_of_pos (by positivity)]
+  simp only [ENNReal.ofReal_natCast, ENNReal.ofReal_pow zero_le_two, ENNReal.ofReal_ofNat,
+    Nat.cast_pow, Nat.cast_ofNat, ENNReal.div_eq_inv_mul]
+  rfl
 
 /-- The law on `Fin n` proportional to nonnegative real weights `w` with positive total. -/
 private noncomputable def finWeightLaw {n : ℕ} (w : Fin n → ℝ) (hw : ∀ i, 0 ≤ w i)
@@ -691,13 +656,12 @@ theorem closeTo_eval_sampleZ_discreteGaussian
     have : 0 < 1 - ε := by linarith only [hε]
     positivity
   have htailErr_le_half : tailErr ≤ 1 / 2 := by
-    have ht1 : (1 : ℝ) ≤ (inp.tail : ℝ) := by exact_mod_cast ht
-    have hpi := mul_le_mul Real.pi_gt_three.le (one_le_pow₀ ht1 (n := 2)) zero_le_one
-      Real.pi_pos.le
+    have hpi := mul_le_mul Real.pi_gt_three.le
+      (one_le_pow₀ (by cast_linarith : (1 : ℝ) ≤ inp.tail) (n := 2)) zero_le_one Real.pi_pos.le
     have hexp : Real.exp (-Real.pi * (inp.tail : ℝ) ^ 2) ≤ 1 / 16 := calc
       _ ≤ Real.exp (-1) ^ 3 := by
         rw [← Real.exp_natCast_mul]
-        exact Real.exp_le_exp.mpr (by push_cast; linarith only [hpi])
+        exact Real.exp_le_exp.mpr (by cast_linarith only [hpi])
       _ ≤ 0.3678794412 ^ 3 := by gcongr; exact Real.exp_neg_one_lt_d9.le
       _ ≤ 1 / 16 := by norm_num
     have hrat : (1 + ε) / (1 - ε) ≤ 3 :=
@@ -791,13 +755,12 @@ theorem closeTo_eval_sampleZ_discreteGaussian
     _ ≤ U / 2 ^ k := div_le_div₀ (by positivity) hU_ge (by positivity) h2k_lt.le
   have hrej_le : ((sampleZFinSpec inp).rejectProb ^ inp.maxTrials).toReal ≤
       (1 - 1 / (16 * T)) ^ inp.maxTrials := by
-    have hadd := (sampleZFinSpec inp).acceptProb_add_rejectProb
-    rw [haccept_eq] at hadd
-    have hadd_r := congrArg ENNReal.toReal hadd
-    rw [ENNReal.toReal_add ENNReal.ofReal_ne_top (BlockRejectionSpec.rejectProb_ne_top _),
-      ENNReal.toReal_ofReal (by positivity), ENNReal.toReal_one] at hadd_r
+    have hadd := congrArg ENNReal.toReal (sampleZFinSpec inp).acceptProb_add_rejectProb
+    rw [haccept_eq, ENNReal.toReal_add ENNReal.ofReal_ne_top
+      (BlockRejectionSpec.rejectProb_ne_top _),
+      ENNReal.toReal_ofReal (by positivity), ENNReal.toReal_one] at hadd
     rw [ENNReal.toReal_pow]
-    exact pow_le_pow_left₀ ENNReal.toReal_nonneg (by linarith only [hadd_r, haccept_ge]) _
+    exact pow_le_pow_left₀ ENNReal.toReal_nonneg (by linarith only [hadd, haccept_ge]) _
   have hstep1 : CloseTo ((sampleZFinSpec inp).runCapped ⟨R, by omega⟩ inp.maxTrials) pApprox
       (ENNReal.ofReal ((1 - 1 / (16 * T)) ^ inp.maxTrials)) :=
     closeTo_of_dist_le_ofReal
@@ -822,10 +785,9 @@ theorem closeTo_eval_sampleZ_discreteGaussian
         (1 - tailErr) * (v i / V) ≤ V / M * (v i / V) :=
           mul_le_mul_of_nonneg_right hVM (div_nonneg (hv i) hV_pos.le)
         _ = v i / M := by field_simp)
-    · rw [(PMF.apply_eq_zero_iff _ _).mpr fun hx' => hx ?_, mul_zero]
-      · exact zero_le
-      obtain ⟨i, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx'
-      exact Finset.mem_image_of_mem _ (Finset.mem_univ i)
+    · rw [show (pTrunc.map f) x = 0 from PMF.map_apply_eq_zero_of_forall_ne _ fun i _ h =>
+          hx (h ▸ Finset.mem_image_of_mem f (Finset.mem_univ i)), mul_zero]
+      exact zero_le
   -- Combine all 3 steps via `CloseTo.map` and `CloseTo.trans`.
   rw [eval_sampleZ_eq_map_runCapped]
   have h123 := ((hstep1.trans hstep2).map f).trans hstep3

@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Foundations.Data.BitString.Threshold
 import CslibFrontier.Foundations.Quantum.Measurement.Overlap
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Bounded-error parity, threshold functions and majority by the adversary method
@@ -137,8 +138,8 @@ theorem one_sub_mul_sqrt_le_two_mul_of_weight (U : ℕ → State N W →ₗᵢ[�
   · simp
   rcases le_or_gt k N with hkN | hkN
   swap
-  · have hle : (N : ℝ) + 1 ≤ k := by exact_mod_cast hkN
-    rw [Real.sqrt_eq_zero'.2 (mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg k) (by linarith)),
+  · rw [Real.sqrt_eq_zero'.2
+        (mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg k) (by cast_linarith)),
       mul_zero]
     positivity
   set A := weightLayer N k
@@ -201,12 +202,9 @@ theorem one_sub_mul_card_le_four_mul_of_majority (U : ℕ → State N W →ₗ�
   have hsq : (N : ℝ) / 2 ≤ √(((N + 1) / 2 : ℕ) * (N + 1 - ((N + 1) / 2 : ℕ))) := by
     refine Real.le_sqrt_of_sq_le ?_
     set k := (N + 1) / 2
-    have hN : (0 : ℝ) ≤ N := Nat.cast_nonneg N
     rcases (by omega : 2 * k = N ∨ 2 * k = N + 1) with h | h
-    · have : (2 * k : ℝ) = N := by exact_mod_cast h
-      nlinarith
-    · have : (2 * k : ℝ) = N + 1 := by exact_mod_cast h
-      nlinarith
+    · cast_nlinarith
+    · cast_nlinarith
   linarith [mul_le_mul_of_nonneg_left hsq hc]
 
 /-- **Bounded-error majority takes `N / 72` queries**: if a `T`-query algorithm with a unit

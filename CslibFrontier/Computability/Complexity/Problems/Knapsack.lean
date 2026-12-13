@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.SubsetSum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The 0-1 knapsack problem
@@ -124,7 +124,8 @@ def verifier : KnapsackInstance × List Bool → Bool :=
       decide (x.1.goal ≤ (x.2.map Item.value).sum)
 
 /-- `Knapsack.verifier` verifies `Knapsack` with certificates as long as the encoded instance. -/
-theorem isVerifier : IsVerifier encKnapsack Polynomial.X verifier Knapsack :=
+theorem isVerifier : ∀ a, a ∈ Knapsack ↔
+    ∃ w : List Bool, w.length = Polynomial.X.eval (encKnapsack a).length ∧ verifier (a, w) = true :=
   isVerifier_maskVerifier (fun x => by
     rw [Polynomial.eval_X]
     exact (length_le_length_encList _ _).trans
@@ -134,19 +135,12 @@ theorem isVerifier : IsVerifier encKnapsack Polynomial.X verifier Knapsack :=
 /-- The `Knapsack` verifier is polynomial-time: the sums and comparisons are in binary. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encProd encKnapsack encBits) encBool := by
-  have hsum : ComputableInPolyTime List.sum (encList encNat) encNat := by fun_prop
-  have hw := hsum.comp ((map (encItem_weight_polyTime id')).comp
-    (snd encKnapsack (encList encItem)))
-  have hv := hsum.comp ((map (encItem_value_polyTime id')).comp
-    (snd encKnapsack (encList encItem)))
-  exact computableInPolyTime_maskVerifier (encKnapsack_items_polyTime id')
-    (bool_and' (binary_le' hw (encKnapsack_capacity_polyTime (fst _ _)))
-      (binary_le' (encKnapsack_goal_polyTime (fst _ _)) hv))
+    ComputableInPolyTime verifier (encProd encKnapsack encBits) encBool :=
+  computableInPolyTime_maskVerifier (by polytime) (by polytime)
 
 /-- `Knapsack` belongs to `NP`. -/
 theorem mem_NP : Knapsack ∈ NP encKnapsack :=
-  ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
+  Cslib.Complexity.mem_NP.2 ⟨Polynomial.X, verifier, computableInPolyTime_verifier, isVerifier⟩
 
 end Knapsack
 

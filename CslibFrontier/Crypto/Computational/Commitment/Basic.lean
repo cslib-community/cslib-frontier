@@ -63,11 +63,11 @@ and Definition 8.8):
   from this string need separate efficiency certificates.
 * `ValidMessage k m`: predicate characterizing valid message words `m` in the message space for key
   `k`.
-* `commitDist k msg`: the distribution of `(c, o)` (encoded commitment string `c` and encoded
-  opening string `o`) produced by `C(msg)` under key `k`. `commitDist` is modeled as a `PMF` rather
-  than a `ProbComp` so that group-based schemes such as Pedersen commitment can use the exact
-  uniform distribution on `ZMod q` (matching `DiscreteLog`'s `PMF` setup; strict-PPT `ProbComp`
-  machines sample `ZMod q` only approximately via `sampleModNat`).
+* `commitDist n k msg`: the distribution of `(c, o)` (encoded commitment string `c` and encoded
+  opening string `o`) produced by `C(msg)` under key `k` at security parameter `n`. Parameterizing
+  by `n` lets native fair-coin `ProbComp` samplers whose accuracy depends on `n` (such as Pedersen's
+  `pedersenCommitProb`) instantiate `CommitmentScheme` directly, while ideal `PMF` schemes can
+  ignore `n`.
 * `verify k m c o`: the deterministic verification algorithm `V(m, c, o)` returning `true` to accept
   or `false` to reject. Neither `commitDist` nor `verify` bundles a polynomial-time complexity
   certificate in `CommitmentScheme`, keeping the general scheme interface at the distributional
@@ -75,7 +75,8 @@ and Definition 8.8):
   separately (e.g., `computableInPolyTime_encodePedersenCommit` and
   `isPPTOn_pedersenToDLAdversary`).
 * `validMessage_of_verify` and `verify_of_mem_support`: `verify` accepts only valid message words
-  and accepts every `(c, o)` in the support of `commitDist k m` for any valid message word `m`.
+  and accepts every `(c, o)` in the support of `commitDist n k m` for any security parameter `n`
+  and valid message word `m`.
 
 Chosen-message hiding reuses `Encryption.WordAdversary` (`Encryption.AdversaryOf (List Bool)` from
 `CslibFrontier/Crypto/Computational/Encryption/Basic.lean`), matching Boneh–Shoup's
@@ -87,24 +88,24 @@ structure CommitmentScheme (Key : Type) where
   /-- Predicate characterizing valid message words in the message space for key `k`. -/
   ValidMessage : Key → List Bool → Prop
   /-- Distribution of `(c, o)` (encoded commitment string and encoded opening string) for message
-  word `msg` under key `k`. -/
-  commitDist : Key → List Bool → PMF (List Bool × List Bool)
+  word `msg` under key `k` at security parameter `n`. -/
+  commitDist : ℕ → Key → List Bool → PMF (List Bool × List Bool)
   /-- Verification algorithm `V(m, c, o)` ([BonehShoup2023], Section 8.12, p. 344). -/
   verify : Key → List Bool → List Bool → List Bool → Bool
   /-- Only valid message words are accepted by `verify`. -/
   validMessage_of_verify : ∀ k m c o, verify k m c o = true → ValidMessage k m
-  /-- Correctness: every `(c, o)` in the support of `commitDist k m` for a valid message word `m`
+  /-- Correctness: every `(c, o)` in the support of `commitDist n k m` for a valid message word `m`
   is accepted by `verify k m co.1 co.2`. -/
-  verify_of_mem_support : ∀ k m co, ValidMessage k m → co ∈ (commitDist k m).support →
+  verify_of_mem_support : ∀ n k m co, ValidMessage k m → co ∈ (commitDist n k m).support →
     verify k m co.1 co.2 = true
 
 /-- The chosen-message hiding experiment ([BonehShoup2023], Section 8.12, p. 344, and
-Definition 8.8) at a fixed commitment key `k : Key` for hidden bit `bit : Bool`: the adversary
-receives `S.encodeKey k`, chooses `((m₀, m₁), st)`, and receives the commitment string `c = co.1`
-(without the opening `co.2`) for `co ← S.commitDist k m_bit`. Following Boneh–Shoup Section 8.12
-(`m₀, m₁ ∈ M`), the challenger commits to `m_bit` when both chosen words satisfy `S.ValidMessage k`,
-and defaults to `m₀` otherwise so that invalid challenge pairs produce identical distributions in
-both worlds. -/
+Definition 8.8) at a fixed commitment key `k : Key` for hidden bit `bit : Bool` and security
+parameter `n : ℕ`: the adversary receives `S.encodeKey k`, chooses `((m₀, m₁), st)`, and receives
+the commitment string `c = co.1` (without the opening `co.2`) for `co ← S.commitDist n k m_bit`.
+Following Boneh–Shoup Section 8.12 (`m₀, m₁ ∈ M`), the challenger commits to `m_bit` when both
+chosen words satisfy `S.ValidMessage k`, and defaults to `m₀` otherwise so that invalid challenge
+pairs produce identical distributions in both worlds. -/
 noncomputable def CommitmentScheme.hidingForKey {Key : Type}
     (S : CommitmentScheme Key) (k : Key)
     (adversary : Encryption.WordAdversary) (bit : Bool) (n : ℕ) : Game := do
@@ -113,39 +114,39 @@ noncomputable def CommitmentScheme.hidingForKey {Key : Type}
   let msg := open Classical in
     if bit ∧ S.ValidMessage k m₀ ∧ S.ValidMessage k m₁ then m₁
     else m₀
-  let co ← S.commitDist k msg
+  let co ← S.commitDist n k msg
   ProbComp.eval (adversary.guess n st co.1)
 
-/-- If the commitment-string marginal `(S.commitDist k msg).map Prod.fst` is independent of the
+/-- If the commitment-string marginal `(S.commitDist n k msg).map Prod.fst` is independent of the
 message word, then `S.hidingForKey k` produces the exact same output distribution for any two hidden
 bits `b₁` and `b₂`, against every (even computationally unbounded) `Encryption.WordAdversary`. -/
 theorem CommitmentScheme.hidingForKey_eq_of_map_fst_commitDist_eq {Key : Type}
-    (S : CommitmentScheme Key) {k : Key}
+    (S : CommitmentScheme Key) {k : Key} {n : ℕ}
     (hk : ∀ msg₁ msg₂ : List Bool,
-      (S.commitDist k msg₁).map Prod.fst = (S.commitDist k msg₂).map Prod.fst)
-    (adversary : Encryption.WordAdversary) (b₁ b₂ : Bool) (n : ℕ) :
+      (S.commitDist n k msg₁).map Prod.fst = (S.commitDist n k msg₂).map Prod.fst)
+    (adversary : Encryption.WordAdversary) (b₁ b₂ : Bool) :
     S.hidingForKey k adversary b₁ n = S.hidingForKey k adversary b₂ n := by
   simp only [CommitmentScheme.hidingForKey, PMF.monad_bind_eq_bind]
   congr 1 with choice : 1
   have hbind (msg : List Bool) :
-      (S.commitDist k msg).bind (fun co => ProbComp.eval (adversary.guess n choice.2 co.1)) =
-        ((S.commitDist k msg).map Prod.fst).bind
+      (S.commitDist n k msg).bind (fun co => ProbComp.eval (adversary.guess n choice.2 co.1)) =
+        ((S.commitDist n k msg).map Prod.fst).bind
           (fun c => ProbComp.eval (adversary.guess n choice.2 c)) := by
     rw [PMF.bind_map]
     rfl
   rw [hbind, hbind, hk]
 
-/-- When `(S.commitDist k msg).map Prod.fst` is independent of the message word, the hiding
-advantage of any (computationally unbounded) adversary at key `k` between `bit = false` and
-`bit = true` is `0`. -/
+/-- When `(S.commitDist n k msg).map Prod.fst` is independent of the message word, the hiding
+advantage of any (computationally unbounded) adversary at key `k` and parameter `n` between
+`bit = false` and `bit = true` is `0`. -/
 theorem CommitmentScheme.advantage_hidingForKey_eq_zero {Key : Type}
-    (S : CommitmentScheme Key) {k : Key}
+    (S : CommitmentScheme Key) {k : Key} {n : ℕ}
     (hk : ∀ msg₁ msg₂ : List Bool,
-      (S.commitDist k msg₁).map Prod.fst = (S.commitDist k msg₂).map Prod.fst)
-    (adversary : Encryption.WordAdversary) (n : ℕ) :
+      (S.commitDist n k msg₁).map Prod.fst = (S.commitDist n k msg₂).map Prod.fst)
+    (adversary : Encryption.WordAdversary) :
     Game.advantage (S.hidingForKey k adversary false n)
       (S.hidingForKey k adversary true n) = 0 := by
-  rw [S.hidingForKey_eq_of_map_fst_commitDist_eq hk adversary false true n, Game.advantage_self]
+  rw [S.hidingForKey_eq_of_map_fst_commitDist_eq hk adversary false true, Game.advantage_self]
 
 /-- The chosen-message hiding experiment ([BonehShoup2023], Section 8.12, p. 344, and
 Definition 8.8) under a key distribution `keyDist : ℕ → PMF Key`. -/

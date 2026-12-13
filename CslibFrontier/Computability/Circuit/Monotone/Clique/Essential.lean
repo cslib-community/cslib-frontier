@@ -62,7 +62,7 @@ theorem Separates.essentialAt (hk : 2 ≤ k) (hkn : k ≤ n) {f : BooleanFunctio
     (hf : Separates k (k - 1) f) (i : Fin (edgeCount n)) : EssentialAt f i := by
   classical
   obtain ⟨⟨e, he⟩, rfl⟩ := (edgeEquiv n).surjective i
-  induction e using Sym2.ind with | h u v => ?_
+  induction e using Sym2.ind with | mk u v => ?_
   have huv : u ≠ v := by simpa using he
   have hcard : (s(u, v) : Sym2 (Fin n)).toFinset.card ≤ k :=
     (Sym2.card_toFinset_of_not_isDiag _ he).trans_le hk

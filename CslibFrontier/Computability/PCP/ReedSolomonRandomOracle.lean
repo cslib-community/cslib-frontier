@@ -11,10 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonQueryPlan
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
-import Mathlib.Data.Finset.Preimage
 
 /-!
 # Randomized additive Reed–Solomon oracle verification
@@ -48,23 +47,19 @@ field-value queries. -/
 theorem isQueryBounded_reedSolomonRandomOracleCheck (bases : ReedSolomonBases F)
     (L : Submodule (ZMod 2) F) :
     (reedSolomonRandomOracleCheck bases L).IsQueryBounded 64 := by
-  unfold reedSolomonRandomOracleCheck
-  change IsCostBounded _ _ (0 + 64)
-  refine (ProbOracleComp.IsQueryBounded.sample _).bind fun path => ?_
-  exact path.queryPlan.isQueryBounded_oracleCheck.liftRight fun _ => le_rfl
+  change IsCostBounded _ (reedSolomonRandomOracleCheck bases L) (0 + 64)
+  exact (ProbOracleComp.IsQueryBounded.sample _).bind fun path =>
+    path.queryPlan.isQueryBounded_oracleCheck.liftRight fun _ => le_rfl
 
 /-- Charge private sampling requests by index and give external queries zero cost. -/
 theorem isCostBounded_reedSolomonRandomOracleCheck_coins (cost : ℕ → ℕ)
     (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F) :
     IsCostBounded (Sum.elim cost (fun _ => 0)) (reedSolomonRandomOracleCheck bases L)
-      ((finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) * cost 1) := by
-  unfold reedSolomonRandomOracleCheck
-  rw [ProbOracleComp.sample_eq_liftLeft]
+      (reedSolomonTapeBudget (finrank (ZMod 2) L) * cost 1) := by
+  rw [reedSolomonRandomOracleCheck, ProbOracleComp.sample_eq_liftLeft]
   change IsCostBounded _ _ (_ + 0)
-  refine IsCostBounded.bind ?_ ?_
-  · exact (AdditiveReedSolomonPath.isCostBounded_sampler cost bases L).liftLeft fun _ => le_rfl
-  · intro path
-    exact IsCostBounded.liftRight_of_cost_inr_eq_zero (fun _ => rfl) path.queryPlan.oracleCheck
+  exact ((AdditiveReedSolomonPath.isCostBounded_sampler cost bases L).liftLeft
+    fun _ => le_rfl).bind fun path => .liftRight_of_cost_inr_eq_zero (fun _ => rfl) _
 
 /-- The verifier's private sampling requests are binary. External field-value queries
 are unrestricted by this predicate. -/
@@ -72,26 +67,23 @@ theorem queriesSatisfy_reedSolomonRandomOracleCheck (bases : ReedSolomonBases F)
     (L : Submodule (ZMod 2) F) :
     QueriesSatisfy (Sum.elim (· = 1) (fun _ => True)) (reedSolomonRandomOracleCheck bases L) := by
   classical
-  let cost (q : ℕ) := if q = 1 then 0 else 1
-  have hzero : cost 1 = 0 := by simp [cost]
-  have h := isCostBounded_reedSolomonRandomOracleCheck_coins cost bases L
-  rw [hzero, Nat.mul_zero] at h
-  refine h.of_le fun q => ?_
-  cases q with
-  | inl q => by_cases hq : q = 1 <;> simp [cost, hq]
-  | inr q => simp
+  have h := isCostBounded_reedSolomonRandomOracleCheck_coins (fun q => if q = 1 then 0 else 1)
+    bases L
+  rw [ite_eq_left rfl, Nat.mul_zero] at h
+  exact h.of_le fun q => by
+    cases q with
+    | inl q => by_cases hq : q = 1 <;> simp [hq]
+    | inr _ => simp
 
 /-- The total number of fair-bit draws and external field-value queries is bounded
 on every execution. -/
 theorem isQueryBounded_reedSolomonRandomOracleCheck_total (bases : ReedSolomonBases F)
     (L : Submodule (ZMod 2) F) :
     OracleComp.IsQueryBounded (reedSolomonRandomOracleCheck bases L)
-      (finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5) + 64) := by
-  unfold reedSolomonRandomOracleCheck
-  rw [ProbOracleComp.sample_eq_liftLeft]
-  refine ((AdditiveReedSolomonPath.isQueryBounded_sampler bases L).liftLeft
-    (fun _ => le_rfl)).bind fun path => ?_
-  exact path.queryPlan.isQueryBounded_oracleCheck.liftRight fun _ => le_rfl
+      (reedSolomonTapeBudget (finrank (ZMod 2) L) + 64) := by
+  simpa only [Nat.mul_one] using
+    ((isCostBounded_reedSolomonRandomOracleCheck_coins (fun _ => 1) bases L).add
+      (isQueryBounded_reedSolomonRandomOracleCheck bases L)).of_le fun q => by cases q <;> simp
 
 /-- The proof-size step of [BenSassonSudan2008], Proposition 6.9. At input dimension
 `k`, the verifier accesses at most `64 * 2 ^ (k + 4 * clog₂ (k - 5))` proof
@@ -100,50 +92,28 @@ and queries to the input word are unrestricted by this certificate. -/
 theorem exists_proofAddresses_reedSolomonRandomOracleCheck (bases : ReedSolomonBases F)
     (L : Submodule (ZMod 2) F) :
     ∃ cells : Finset (AdditiveReedSolomonProofAddress bases L),
-      cells.card ≤ 64 * 2 ^ (finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) ∧
+      cells.card ≤ 64 * 2 ^ (reedSolomonTapeBudget (finrank (ZMod 2) L)) ∧
       QueriesSatisfy (Sum.elim (fun _ => True) (Sum.elim (fun _ => True) (· ∈ cells)))
         (reedSolomonRandomOracleCheck bases L) := by
   classical
-  obtain ⟨paths, hpaths, hcount⟩ := ProbComp.exists_finset_support_of_binary_queries
+  let check (path : AdditiveReedSolomonPath bases L) :
+      ProbOracleComp (fun _ : L ⊕ AdditiveReedSolomonProofAddress bases L => F) Bool :=
+    liftRight path.queryPlan.oracleCheck
+  obtain ⟨addresses, hcard, hqueries⟩ := ProbOracleComp.exists_finset_query_cover_sample_bind
     (AdditiveReedSolomonPath.isQueryBounded_sampler bases L)
     (AdditiveReedSolomonPath.queriesSatisfy_sampler bases L)
-  let addresses := paths.biUnion fun path => path.queryPlan.addresses
+    (fun path => path.queryPlan.addresses) (fun path _ => path.queryPlan.card_addresses_le)
+    (next := check) (fun path _ => path.queryPlan.queriesSatisfy_oracleCheck.liftRight
+      fun _ => le_rfl)
   let cells := addresses.preimage Sum.inr Sum.inr_injective.injOn
-  refine ⟨cells, ?_, ?_⟩
-  · calc
-      cells.card ≤ addresses.card := Finset.card_le_card_of_injOn Sum.inr
-        (fun _ h => Finset.mem_preimage.mp h) Sum.inr_injective.injOn
-      _ ≤ ∑ path ∈ paths, path.queryPlan.addresses.card := Finset.card_biUnion_le
-      _ ≤ ∑ _ ∈ paths, 64 := Finset.sum_le_sum fun path _ => path.queryPlan.card_addresses_le
-      _ ≤ _ := by
-        rw [Finset.sum_const, smul_eq_mul, mul_comm paths.card]
-        exact Nat.mul_le_mul_left _ hcount
-  · unfold reedSolomonRandomOracleCheck
-    rw [ProbOracleComp.sample_eq_liftLeft]
-    let check (path : AdditiveReedSolomonPath bases L) :=
-      if path ∈ paths then liftRight (spec₁ := unifSpec) path.queryPlan.oracleCheck else pure false
-    rw [show (liftLeft (spec₂ := fun _ : L ⊕ AdditiveReedSolomonProofAddress bases L => F)
-        (AdditiveReedSolomonPath.sampler bases L) >>= fun path =>
-          liftRight path.queryPlan.oracleCheck) = _ >>= check from
-      bind_congr_on_support fun path hp => by
-        rw [support_liftLeft, ← hpaths] at hp
-        exact (ite_eq_left hp).symm]
-    change IsCostBounded _ _ (0 + 0)
-    refine (IsCostBounded.liftLeft_of_cost_inl_eq_zero
-      (fun _ => by rw [Sum.elim_inl, ite_eq_left True.intro]) _).bind fun path => ?_
-    by_cases hp : path ∈ paths
-    · rw [show check path = _ from ite_eq_left hp]
-      have hplan : QueriesSatisfy (Sum.elim (fun _ => True) (· ∈ cells))
-          path.queryPlan.oracleCheck := path.queryPlan.queriesSatisfy_oracleCheck.mono (by
-        intro a ha
-        cases a with
-        | inl _ => trivial
-        | inr a => exact Finset.mem_preimage.mpr (Finset.mem_biUnion.mpr ⟨path, hp, ha⟩))
-      exact IsCostBounded.liftRight hplan fun a => by
-        simp only [Sum.elim_inr]
-        split <;> rename_i h <;> simp [h]
-    · rw [show check path = _ from ite_eq_right hp]
-      exact .pure _ _
+  have hcells : cells.card ≤ addresses.card :=
+    Finset.card_le_card_of_injOn Sum.inr
+      (fun _ h => Finset.mem_preimage.mp h) Sum.inr_injective.injOn
+  refine ⟨cells, hcells.trans hcard, ?_⟩
+  exact hqueries.mono fun q hq => by
+    cases q with
+    | inl _ => trivial
+    | inr a => exact Finset.mem_preimage.mpr hq
 
 /-- With the original word and proof tree as deterministic external oracles, the program
 has the same Boolean outcome law as the semantic randomized check. -/

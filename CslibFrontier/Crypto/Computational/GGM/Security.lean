@@ -74,16 +74,10 @@ theorem PseudorandomGenerator.ggm {generator : List Bool → List Bool} {length 
     (hgenerator : PseudorandomGenerator generator length) (hdouble : ∀ n, 2 * n ≤ length n) :
     PseudorandomFunction (GGM.eval generator) := by
   have hpoly := hgenerator.polyTime
-  have hsecure := hgenerator.indistinguishable.map
-    (f := fun n word => word.take (2 * n)) (by polytime)
-  have htruncated : ComputationallyIndistinguishable
-      (generatorEnsemble (fun seed => (generator seed).take (2 * seed.length)))
-      (fun n => BitString.uniformList (2 * n)) := by
-    simpa only [← generatorEnsemble_postprocess generator (fun n word => word.take (2 * n)),
-      BitString.uniformList_take (hdouble _)] using hsecure
   have h := GGM.pseudorandomFunction_of_indistinguishable
     (generator := fun seed => (generator seed).take (2 * seed.length)) (by polytime)
-    (fun seed => by simp [hgenerator.length_eq, Nat.min_eq_left (hdouble _)]) htruncated
+    (fun seed => by simp [hgenerator.length_eq, Nat.min_eq_left (hdouble _)])
+    (hgenerator.indistinguishable_take_double hdouble)
   simpa only [GGM.eval_truncate] using h
 
 /-- Every uniform pseudorandom generator yields a uniform adaptive pseudorandom function.

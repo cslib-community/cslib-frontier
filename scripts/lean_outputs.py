@@ -23,17 +23,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from proof_lengths import masks  # noqa: E402
 
-ROOTS = ("CslibFrontier", "CslibFrontierTests", "CslibFrontierKiCadTests")
+ROOTS = ("CslibFrontier", "CslibFrontierTests")
 # The test targets also import this root-package library. It is an inventory prerequisite,
 # not an additional declaration-analysis root. Keep library-only probes independent of it.
-ROOT_OUTPUT_DEPENDENCIES = {
-    "CslibFrontierTests": ("CslibFrontier", "CslibFrontierResults", "CslibFrontierKiCadTests"),
-    "CslibFrontierKiCadTests": ("CslibFrontier", "CslibFrontierResults")}
+ROOT_OUTPUT_DEPENDENCIES = {"CslibFrontierTests": ("CslibFrontier", "CslibFrontierResults")}
 # Libraries that Lake builds from a glob (`lakefile.toml`) have no root aggregator file: their
 # modules are exactly the source files under their directory.
-GLOB_ROOTS = ("CslibFrontierTests", "CslibFrontierKiCadTests")
-# The test libraries; `CslibFrontierKiCadTests` holds the tests that read files (`lakefile.toml`).
-TEST_ROOTS = ("CslibFrontierTests", "CslibFrontierKiCadTests")
+GLOB_ROOTS = ("CslibFrontierTests",)
+# The test library.
+TEST_ROOTS = ("CslibFrontierTests",)
 DEFAULT_BUILD_DIR = ROOT / ".lake/build/lib/lean"
 # The build outputs read here.
 OUTPUT_SUFFIXES = (".ilean", ".olean", ".olean.server", ".olean.private")

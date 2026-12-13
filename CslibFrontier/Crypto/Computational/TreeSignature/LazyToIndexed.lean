@@ -18,6 +18,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.GetD
 
@@ -1181,11 +1182,9 @@ theorem succProbability_lazyTreeGame_le (S : IndexedSignatureScheme)
         (S.indexedEufCmaGame (indexedForger S depth slotBound sigCap adversary) n) true =
       ∑ i ∈ Finset.range K, ProbComp.eval
         (S.indexedEufCmaGame (indexedForgerAt S depth slotBound sigCap adversary i) n) true := by
-    rw [eval_indexedEufCmaGame_indexedForger, PMF.bind_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_fin]
-    rw [← Finset.mul_sum, ← mul_assoc,
-      ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (dyadicSize_pos (slotBound n)).ne') (by simp),
-      one_mul, ← Fin.sum_univ_eq_sum_range]
+    rw [eval_indexedEufCmaGame_indexedForger, ← Fin.sum_univ_eq_sum_range]
+    simpa only [Fintype.card_fin] using
+      PMF.card_mul_uniformOfFintype_bind_apply (α := Fin K) _ true
   have hsum : ProbComp.eval (lazyTreeGame S depth adversary n) true ≤
       ((K : ℕ) : ℝ≥0∞) * ProbComp.eval
         (S.indexedEufCmaGame (indexedForger S depth slotBound sigCap adversary) n) true := by

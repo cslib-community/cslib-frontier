@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Communication.Lifting.UnsafeWitness
 public import CslibFrontier.Computability.Communication.Lifting.WitnessCounting
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Counting canonical parity-test families
@@ -26,16 +25,6 @@ namespace Cslib.Communication.Lifting
 open Finset
 
 variable {n m : ℕ} [NeZero m] {F : Finset (Fin n)} {Y : Finset (Fin n → Fin m)}
-
-omit [NeZero m] in
-private theorem parityTest_ext (a b : ParityTest F Y) (hp : a.parity = b.parity)
-    (hc : a.conditioned = b.conditioned) (ha : a.assignment = b.assignment) : a = b := by
-  cases a
-  cases b
-  cases hp
-  cases hc
-  cases ha
-  rfl
 
 open scoped Classical in
 /-- Canonical tests with a fixed parity support have no multiplicity beyond their partial
@@ -56,7 +45,7 @@ theorem card_parityTest_fiber_le (P : ParityTest F Y → Prop)
       values := fun i => w.val.assignment i }
   refine Fintype.card_le_of_injective encode fun a b h => Subtype.ext ?_
   have hc : a.val.conditioned = b.val.conditioned := congrArg ConditioningAssignment.coordinates h
-  refine parityTest_ext _ _ (a.property.2.trans b.property.2.symm) hc (funext fun i => ?_)
+  refine ParityTest.ext (a.property.2.trans b.property.2.symm) hc (funext fun i => ?_)
   by_cases hi : i ∈ a.val.conditioned
   · have hi' : i ∈ b.val.conditioned := hc ▸ hi
     simpa only [encode, hi, hi', dite_true] using congrArg

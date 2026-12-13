@@ -39,12 +39,7 @@ written over `Fin n`, with any decidability instance, rewrite directly.
 `∑ i, fourierCoeff _ {i} ^ 2`. Its density `2⁻¹ ^ #K` is `BitString.expect_ite_forall_mem_eq K b`,
 in `CslibFrontier.Foundations.Data.BitString.AgreeExpect`. The expansion behind the coefficients,
 `BitString.sum_powerset_chi_mul_chi`, holds over any commutative ring `R`; at `K = univ` it is
-`BitString.sum_chi_mul_chi`. The checked clients in
-[CslibFrontierTests/BooleanAnalysisSubcube.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisSubcube.lean)
-evaluate the expansion at two pairs of points on `Fin 2`, compute the density `1 / 4`, the
-coefficient `-1 / 4` on `{0}` and the degree-one weight `1 / 8` of the conjunction of two bits,
-and check a zero coefficient outside `K`, the density of the whole cube, and the density and a
-positive coefficient of the subcube where `x₀ = true` and `x₁ = false`.
+`BitString.sum_chi_mul_chi`.
 
 ## Main results
 

@@ -14,12 +14,10 @@ public import Mathlib.Algebra.Order.Monoid.Defs
 public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Data.List.Sort
 import CslibFrontier.Foundations.Data.List.EraseDups
+import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.MergeSort
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Combinatorics.Matroid.IndepAxioms
 import Mathlib.Combinatorics.Matroid.Minor.Restrict
-import Mathlib.Data.Finset.Card
 
 /-!
 # Matroid Greedy Algorithm and Weighted Optimality
@@ -544,18 +542,11 @@ private theorem mem_foldl_greedyStep_of_disjoint (indep : Finset α → Bool)
   · exact hacc
   · exact absurd (List.mem_toFinset.mp hS) (hdisj hz)
 
-private theorem toFinset_filter_mem {xs : List α} {I : Finset α}
-    (hsub : (I : Set α) ⊆ {x | x ∈ xs}) :
-    (xs.filter (· ∈ I)).toFinset = I := by
-  ext x
-  simp only [List.mem_toFinset, List.mem_filter, decide_eq_true_eq]
-  exact ⟨fun h => h.2, fun hx => ⟨hsub hx, hx⟩⟩
-
 /-- Listing a subset `I` of a duplicate-free `xs` in the order of `xs` gives `I.card` entries. -/
 private theorem length_filter_mem_eq_card {xs : List α} (hnodup : xs.Nodup) {I : Finset α}
     (hsub : (I : Set α) ⊆ {x | x ∈ xs}) :
-    (xs.filter (· ∈ I)).length = I.card := by
-  rw [← List.toFinset_card_of_nodup (hnodup.filter _), toFinset_filter_mem hsub]
+    (xs.filter (· ∈ I)).length = I.card :=
+  (hnodup.filter _).length_eq_card_of_mem_iff fun x => by simpa using fun hx => hsub hx
 
 /-- **Gale's Pointwise Dominance Theorem** ([Gale1968], Theorem, p. 177):
 Let `xs` be a duplicate-free list sorted with respect to a reflexive relation `R`, and let
@@ -652,10 +643,8 @@ private theorem list_sum_le_sum_of_getElem [AddCommMonoid β] [Preorder β] [IsO
 
 private theorem finset_sum_eq_filter_map_sum [AddCommMonoid β] {xs : List α} (hnodup : xs.Nodup)
     {S : Finset α} (hS : (S : Set α) ⊆ {x | x ∈ xs}) (w : α → β) :
-    ∑ x ∈ S, w x = ((xs.filter (· ∈ S)).map w).sum := by
-  have hto : (xs.filter (· ∈ S)).toFinset = S := toFinset_filter_mem hS
-  conv_lhs => rw [← hto]
-  exact List.sum_toFinset w (hnodup.filter _)
+    ∑ x ∈ S, w x = ((xs.filter (· ∈ S)).map w).sum :=
+  ((hnodup.filter _).sum_map_eq_sum_of_mem_iff fun x => by simpa using fun hx => hS hx).symm
 
 /-- Shared core of the weighted optimality theorems: on a candidate list sorted by nonincreasing
 weight, an independent `I` weighs at most the first `I.card` greedy picks, listed in candidate
@@ -667,12 +656,12 @@ private theorem sum_le_sum_take_greedySelect [AddCommMonoid β] [Preorder β] [I
     {I : Finset α} (hI : M.Indep (I : Set α)) (hIsub : (I : Set α) ⊆ {x | x ∈ xs}) :
     ∑ x ∈ I, w x ≤
       (((xs.eraseDups.filter (· ∈ greedySelect indep xs.eraseDups)).take I.card).map w).sum := by
-  have hnodup : xs.eraseDups.Nodup := List.nodup_eraseDups xs
+  have hnodup : xs.eraseDups.Nodup := List.nodup_eraseDups (l := xs)
   have hIsub' : (I : Set α) ⊆ {x | x ∈ xs.eraseDups} := fun x hx =>
     List.mem_eraseDups.mpr (hIsub hx)
   have : Std.Refl (fun a b : α => w b ≤ w a) := ⟨fun _ => le_rfl⟩
   obtain ⟨hlen, hdom⟩ := gale_dominance_nodup hM hnodup
-    (hsorted.sublist (List.eraseDups_sublist xs)) hI hIsub'
+    (hsorted.sublist (List.eraseDups_sublist (l := xs))) hI hIsub'
   rw [finset_sum_eq_filter_map_sum hnodup hIsub' w, ← length_filter_mem_eq_card hnodup hIsub']
   refine list_sum_le_sum_of_getElem w (by simp [hlen]) fun j hj => ?_
   simpa [List.getElem_take] using hdom j hj
@@ -688,7 +677,7 @@ theorem sum_le_greedySelect_of_isBasis' [AddCommMonoid β] [Preorder β] [IsOrde
     {I : Finset α} (hI : M.IsBasis' (I : Set α) {x | x ∈ xs}) :
     ∑ x ∈ I, w x ≤ ∑ x ∈ greedySelect indep xs, w x := by
   rw [greedySelect_eq_eraseDups hM xs]
-  have hnodup : xs.eraseDups.Nodup := List.nodup_eraseDups xs
+  have hnodup : xs.eraseDups.Nodup := List.nodup_eraseDups (l := xs)
   have hI' : M.IsBasis' (I : Set α) {x | x ∈ xs.eraseDups} := by simpa using hI
   have hGsub : ((greedySelect indep xs.eraseDups : Finset α) : Set α) ⊆ {x | x ∈ xs.eraseDups} :=
     fun x hx => mem_of_mem_greedySelect hx
@@ -721,7 +710,7 @@ theorem sum_le_greedySelect_of_indep [AddCommMonoid β] [Preorder β] [IsOrdered
     (hnonneg : ∀ x ∈ xs, 0 ≤ w x)
     {I : Finset α} (hI : M.Indep (I : Set α)) (hIsub : (I : Set α) ⊆ {x | x ∈ xs}) :
     ∑ x ∈ I, w x ≤ ∑ x ∈ greedySelect indep xs, w x := by
-  have hnodup : xs.eraseDups.Nodup := List.nodup_eraseDups xs
+  have hnodup : xs.eraseDups.Nodup := List.nodup_eraseDups (l := xs)
   have hGsub : ((greedySelect indep xs.eraseDups : Finset α) : Set α) ⊆ {x | x ∈ xs.eraseDups} :=
     fun x hx => mem_of_mem_greedySelect hx
   -- the greedy picks beyond the first `I.card` have nonnegative weight

@@ -41,7 +41,8 @@ restriction (`Cslib.Logic.PL.CNF.restrictBy`).
 * `Cslib.Logic.PL.CNF.length_restrict_le`, `Cslib.Logic.PL.CNF.numVars_restrict_lt`,
   `Cslib.Logic.PL.CNF.occurrences_restrict_self`, `Cslib.Logic.PL.CNF.occurrences_restrict_le`:
   formula length, variable count, and literal-occurrence bounds under restriction.
-* `Cslib.Logic.PL.CNF.eval_restrictList`, `Cslib.Logic.PL.CNF.satisfiable_restrictBy_iff`:
+* `Cslib.Logic.PL.CNF.eval_restrictList`, `Cslib.Logic.PL.CNF.satisfiable_restrictBy_iff`,
+  `Cslib.Logic.PL.CNF.restrictBy_append`, `Cslib.Logic.PL.CNF.restrictBy_relabel`:
   iterated and partial-map restriction properties.
 -/
 
@@ -257,6 +258,68 @@ def restrictModelsEquiv (φ : CNF V) (declared : Finset V) {v : V} (hv : v ∈ d
       simpa [extendAt] using τ.property.2.symm
     · simp [extendAt, huv]
 
+private abbrev DeclaredModels (φ : CNF V) (declared : Finset V) :=
+  {τ : ↥declared → Bool //
+    φ.eval (fun u => if h : u ∈ declared then τ ⟨u, h⟩ else false) = true}
+
+private abbrev modelsSplitToFun (φ : CNF V) (declared : Finset V) {v : V} (hv : v ∈ declared) :
+    DeclaredModels (φ.restrict v false) (declared.erase v) ⊕
+      DeclaredModels (φ.restrict v true) (declared.erase v) →
+    DeclaredModels φ declared
+  | Sum.inl σ =>
+    match restrictModelsEquiv φ declared hv false σ with
+    | ⟨val, hval, _⟩ => ⟨val, hval⟩
+  | Sum.inr σ =>
+    match restrictModelsEquiv φ declared hv true σ with
+    | ⟨val, hval, _⟩ => ⟨val, hval⟩
+
+private abbrev modelsSplitInvFun (φ : CNF V) (declared : Finset V) {v : V} (hv : v ∈ declared)
+    (τ : DeclaredModels φ declared) :
+    DeclaredModels (φ.restrict v false) (declared.erase v) ⊕
+      DeclaredModels (φ.restrict v true) (declared.erase v) :=
+  if h : τ.val ⟨v, hv⟩ = false then
+    Sum.inl ((restrictModelsEquiv φ declared hv false).symm ⟨τ.val, τ.property, h⟩)
+  else
+    Sum.inr ((restrictModelsEquiv φ declared hv true).symm
+      ⟨τ.val, τ.property, Bool.eq_true_of_not_eq_false h⟩)
+
+private theorem modelsSplitEquiv_left_inv (φ : CNF V) (declared : Finset V) {v : V}
+    (hv : v ∈ declared)
+    (s : DeclaredModels (φ.restrict v false) (declared.erase v) ⊕
+      DeclaredModels (φ.restrict v true) (declared.erase v)) :
+    modelsSplitInvFun φ declared hv (modelsSplitToFun φ declared hv s) = s := by
+  rcases s with σ | σ
+  · have hself : (restrictModelsEquiv φ declared hv false σ).val ⟨v, hv⟩ = false :=
+      (restrictModelsEquiv φ declared hv false σ).property.2
+    dsimp only [modelsSplitToFun, modelsSplitInvFun]
+    rw [dite_eq_left hself]
+    congr 1
+    exact (restrictModelsEquiv φ declared hv false).left_inv σ
+  · have hself : (restrictModelsEquiv φ declared hv true σ).val ⟨v, hv⟩ = true :=
+      (restrictModelsEquiv φ declared hv true σ).property.2
+    have hne : ¬ (restrictModelsEquiv φ declared hv true σ).val ⟨v, hv⟩ = false := by
+      simp [hself]
+    dsimp only [modelsSplitToFun, modelsSplitInvFun]
+    rw [dite_eq_right hne]
+    congr 1
+    exact (restrictModelsEquiv φ declared hv true).left_inv σ
+
+private theorem modelsSplitEquiv_right_inv (φ : CNF V) (declared : Finset V) {v : V}
+    (hv : v ∈ declared) (τ : DeclaredModels φ declared) :
+    modelsSplitToFun φ declared hv (modelsSplitInvFun φ declared hv τ) = τ := by
+  by_cases h : τ.val ⟨v, hv⟩ = false
+  · dsimp only [modelsSplitInvFun]
+    rw [dite_eq_left h]
+    dsimp only [modelsSplitToFun]
+    exact Subtype.ext (congrArg (fun x => x.val)
+      ((restrictModelsEquiv φ declared hv false).right_inv ⟨τ.val, τ.property, h⟩))
+  · have ht : τ.val ⟨v, hv⟩ = true := Bool.eq_true_of_not_eq_false h
+    dsimp only [modelsSplitInvFun]
+    rw [dite_eq_right h]
+    dsimp only [modelsSplitToFun]
+    exact Subtype.ext (congrArg (fun x => x.val)
+      ((restrictModelsEquiv φ declared hv true).right_inv ⟨τ.val, τ.property, ht⟩))
+
 /-- Explicit disjoint sum equivalence splitting declared models of `φ` into those extending
 `φ.restrict v false` and those extending `φ.restrict v true`. -/
 def modelsSplitEquiv (φ : CNF V) (declared : Finset V) {v : V} (hv : v ∈ declared) :
@@ -268,53 +331,10 @@ def modelsSplitEquiv (φ : CNF V) (declared : Finset V) {v : V} (hv : v ∈ decl
         (fun u => if h : u ∈ declared.erase v then σ ⟨u, h⟩ else false) = true} ≃
     {τ : ↥declared → Bool //
       φ.eval (fun u => if h : u ∈ declared then τ ⟨u, h⟩ else false) = true} where
-  toFun
-    | Sum.inl σ =>
-      match restrictModelsEquiv φ declared hv false σ with
-      | ⟨val, hval, _⟩ => ⟨val, hval⟩
-    | Sum.inr σ =>
-      match restrictModelsEquiv φ declared hv true σ with
-      | ⟨val, hval, _⟩ => ⟨val, hval⟩
-  invFun τ :=
-    if h : τ.val ⟨v, hv⟩ = false then
-      Sum.inl ((restrictModelsEquiv φ declared hv false).symm ⟨τ.val, τ.property, h⟩)
-    else
-      Sum.inr ((restrictModelsEquiv φ declared hv true).symm ⟨τ.val, τ.property, by
-        cases hτ : τ.val ⟨v, hv⟩
-        · exact absurd hτ h
-        · rfl⟩)
-  left_inv s := by
-    rcases s with σ | σ
-    · have hself : (restrictModelsEquiv φ declared hv false σ).val ⟨v, hv⟩ = false :=
-        (restrictModelsEquiv φ declared hv false σ).property.2
-      dsimp only
-      rw [dite_eq_left hself]
-      congr 1
-      exact (restrictModelsEquiv φ declared hv false).left_inv σ
-    · have hself : (restrictModelsEquiv φ declared hv true σ).val ⟨v, hv⟩ = true :=
-        (restrictModelsEquiv φ declared hv true σ).property.2
-      have hne : ¬ (restrictModelsEquiv φ declared hv true σ).val ⟨v, hv⟩ = false := by
-        simp [hself]
-      dsimp only
-      rw [dite_eq_right hne]
-      congr 1
-      exact (restrictModelsEquiv φ declared hv true).left_inv σ
-  right_inv τ := by
-    by_cases h : τ.val ⟨v, hv⟩ = false
-    · dsimp only
-      rw [dite_eq_left h]
-      dsimp only
-      exact Subtype.ext (congrArg (fun x => x.val)
-        ((restrictModelsEquiv φ declared hv false).right_inv ⟨τ.val, τ.property, h⟩))
-    · have ht : τ.val ⟨v, hv⟩ = true := by
-        cases hv0 : τ.val ⟨v, hv⟩
-        · exact absurd hv0 h
-        · rfl
-      dsimp only
-      rw [dite_eq_right h]
-      dsimp only
-      exact Subtype.ext (congrArg (fun x => x.val)
-        ((restrictModelsEquiv φ declared hv true).right_inv ⟨τ.val, τ.property, ht⟩))
+  toFun := modelsSplitToFun φ declared hv
+  invFun := modelsSplitInvFun φ declared hv
+  left_inv := modelsSplitEquiv_left_inv φ declared hv
+  right_inv := modelsSplitEquiv_right_inv φ declared hv
 
 /-- Forward action of `restrictModelsEquiv` extends `σ` at `v` by `b`. -/
 theorem restrictModelsEquiv_apply_val (φ : CNF V) (declared : Finset V) {v : V}
@@ -615,6 +635,24 @@ theorem satisfiable_restrictBy_iff (φ : CNF V) (ρ : V → Option Bool) :
   have hτ : ∀ v b, ρ v = some b → τ v = b := fun v b hb => by simp [τ, hb]
   exact ⟨τ, hτ, (eval_restrictBy hτ).symm.trans <|
     (eval_congr fun v hv => by simp [τ, (vars_restrictBy_subset φ ρ v hv).2]).trans hσ⟩
+
+omit [DecidableEq V] in
+/-- Partial-map restriction distributes over formula concatenation. -/
+theorem restrictBy_append (φ₁ φ₂ : CNF V) (ρ : V → Option Bool) :
+    (φ₁ ++ φ₂).restrictBy ρ = φ₁.restrictBy ρ ++ φ₂.restrictBy ρ := by
+  simp only [CNF.restrictBy, List.filter_append, List.map_append]
+
+omit [DecidableEq V] in
+/-- Restricting a relabelled CNF by `ρ` equals relabelling the CNF restricted by `ρ ∘ f`. -/
+theorem restrictBy_relabel {W : Type*} (φ : CNF V) (f : V → W) (ρ : W → Option Bool) :
+    (φ.relabel f).restrictBy ρ = (φ.restrictBy (ρ ∘ f)).relabel f := by
+  simp only [CNF.relabel, CNF.restrictBy, List.filter_map, List.map_map]
+  congr 1
+  · funext c
+    simp [Clause.relabel, List.filter_map, Function.comp_def]
+  · exact List.filter_congr fun c _ => decide_eq_decide.mpr
+      (by simp only [Function.comp_apply, Clause.relabel, List.forall_mem_map, Prod.map_fst,
+        Prod.map_snd, id_eq])
 
 end CNF
 

@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.MerkleTree.Binding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
 /-!
@@ -227,17 +227,8 @@ theorem computableInPolyTime_merkleVerifiedOpenings
     ComputableInPolyTime
       (fun a => merkleVerifiedOpenings H (k a) (d a) (len a) (root a) (openings a))
       encIn (encList encMerkleIndexedOpening) := by
-  unfold merkleVerifiedOpenings
-  refine ComputableInPolyTime.filterWithInput hopenings ?_
-  have ha := ComputableInPolyTime.fst encIn encMerkleIndexedOpening
-  exact ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.unary_lt' (by fun_prop) (hlenVec.comp ha)).prod
-      ((computableInPolyTime_merkleVerify hH hlen).comp (by fun_prop : ComputableInPolyTime
-        (fun p : γ × MerkleIndexedOpening =>
-          ((k p.1, d p.1), (root p.1, p.2.position), (p.2.opening.leaf, p.2.opening.path)))
-        (encProd encIn encMerkleIndexedOpening)
-        (encProd (encProd encBits encUnary)
-          (encProd (encProd encBits encUnary) (encProd encBits (encList encBits)))))))
+  have _ := computableInPolyTime_merkleVerify hH hlen
+  realize_ppt [merkleVerifiedOpenings, MerkleOpening.verify]
 
 /-- Reconstructing `merkleExtractVector` from indexed openings takes polynomial time. -/
 @[program_certificate]
@@ -249,13 +240,7 @@ theorem computableInPolyTime_merkleExtractVector
     ComputableInPolyTime
       (fun a => merkleExtractVector (len a) (defaultLeaf a) (openings a))
       encIn (encList encBits) := by
-  unfold merkleExtractVector
-  refine ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hlenVec) ?_
-  have ha := ComputableInPolyTime.fst encIn encUnary
-  have hj := ComputableInPolyTime.snd encIn encUnary
-  exact (ComputableInPolyTime.findWithInput (hopenings.comp ha)
-    (ComputableInPolyTime.beq (encB := encUnary) (by fun_prop) (by fun_prop))).optionElimWithInput
-    (hdefault.comp ha) (by fun_prop)
+  realize_ppt [merkleExtractVector]
 
 /-- Searching `openings` for a conflicting leaf pair takes polynomial time. -/
 @[program_certificate]
@@ -264,12 +249,7 @@ theorem computableInPolyTime_merkleOpeningConflict
     (hopenings : ComputableInPolyTime openings encIn (encList encMerkleIndexedOpening)) :
     ComputableInPolyTime (fun a => merkleOpeningConflict (openings a)) encIn
       (encSilentOption (encProd encMerkleIndexedOpening encMerkleIndexedOpening)) := by
-  unfold merkleOpeningConflict
-  exact ComputableInPolyTime.findWithInput
-    (ComputableInPolyTime.flatMapWithInput hopenings
-      (ComputableInPolyTime.mapWithInput
-        (hopenings.comp (ComputableInPolyTime.fst encIn encMerkleIndexedOpening)) (by fun_prop)))
-    (by fun_prop)
+  realize_ppt [merkleOpeningConflict]
 
 /-- Constructing `merkleVectorBindingOutput` takes polynomial time. -/
 @[program_certificate]
@@ -279,11 +259,8 @@ theorem computableInPolyTime_merkleVectorBindingOutput
     (hopenings : ComputableInPolyTime openings encIn (encList encMerkleIndexedOpening)) :
     ComputableInPolyTime (fun a => merkleVectorBindingOutput (root a) (openings a))
       encIn encMerkleBindingOutput := by
-  unfold merkleVectorBindingOutput
-  have hempty : ComputableInPolyTime
-      (fun _ : γ => (⟨[], []⟩ : MerkleOpening (List Bool))) encIn encMerkleOpening := .const _
-  exact (computableInPolyTime_merkleOpeningConflict hopenings).optionElimWithInput
-    (encMerkleBindingOutput_mk_polyTime hroot (.const 0) hempty hempty) (by fun_prop)
+  have _ := computableInPolyTime_merkleOpeningConflict hopenings
+  realize_ppt [merkleVectorBindingOutput]
 
 end Efficiency
 

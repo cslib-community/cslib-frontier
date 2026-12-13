@@ -1,23 +1,27 @@
 /-
-Copyright (c) 2026 Vincent Liew. All rights reserved.
+Copyright (c) 2026 Vincent Liew, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Vincent Liew
+Authors: Vincent Liew, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Data.Fintype.Perm
 public import Mathlib.GroupTheory.Perm.Cycle.Factors
+public import Mathlib.GroupTheory.Perm.Cycle.Type
 public import Mathlib.GroupTheory.Perm.Sign
+public import Mathlib.Logic.Equiv.Fin.Basic
 public import Mathlib.Order.Fin.Basic
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Sort
-import Mathlib.GroupTheory.Perm.Cycle.Type
 import Mathlib.GroupTheory.Perm.Fin
 import Mathlib.Tactic.LinearCombination
 
 /-!
-# Signs of permutations restricted to invariant sets
+# Signs of permutations, permutation matrix bits, and reversing cycles
 
 The sign of a permutation of a finite linear order is the product of `-1` over its inversions
 (`Equiv.Perm.sign_eq_prod_inversions`). For a permutation `σ` of a finite type and a `σ`-invariant
@@ -29,20 +33,35 @@ of `r` changes the sign.
 This is the cancellation in the proof of Proposition 9 of the manuscript of #8623
 [Anonymous, Proposition 9][Anonymous2026MonotoneCNF].
 
+The module also provides the row-major bit representation of a permutation matrix
+(`Equiv.Perm.matrixBits`) and the involution `Equiv.Perm.reverseCycle` that reverses a single cycle
+of a permutation while preserving its sign and cycle supports, as used in Tutte's determinant
+criterion for perfect matchings [Tutte1947].
+
 ## Main definitions
 
 * `Equiv.Perm.restrictTo`: a permutation on an invariant set and the identity elsewhere.
 * `Equiv.Perm.invariantWeight`: the signed weight `(-1) ^ |B| sign σ_B` of an invariant set.
+* `Equiv.Perm.matrixBits`: the bits of the permutation matrix in row-major order.
+* `Equiv.Perm.reverseCycle`: reverse the cycle of `σ` through `x`.
 
 ## Main results
 
 * `Equiv.Perm.sign_eq_prod_inversions`: the sign as a product over the inversions.
 * `Equiv.Perm.sum_invariantWeight`: the cancellation.
+* `Equiv.Perm.matrixBits_finProdFinEquiv`, `Equiv.Perm.matrixBits_injective`,
+  `Equiv.Perm.card_matrixBits`: bit entries, injectivity, and Hamming weight of permutation
+  matrices.
+* `Equiv.Perm.reverseCycle_apply`, `Equiv.Perm.sign_reverseCycle`,
+  `Equiv.Perm.support_cycleOf_reverseCycle`, `Equiv.Perm.reverseCycle_reverseCycle`,
+  `Equiv.Perm.reverseCycle_ne`, `Equiv.Perm.forall_even_cycleType_iff`: single-cycle reversal and
+  even cycle lengths.
 
 ## References
 
 * [Anonymous, *A Monotone 2-CNF with an Exponential Lower Bound for Syntactically Multilinear
   Circuits*, Proposition 9][Anonymous2026MonotoneCNF]
+* [W. T. Tutte, *The factorization of linear graphs*][Tutte1947]
 -/
 
 public section
@@ -229,5 +248,187 @@ theorem sum_invariantWeight (σ : Perm α) (hσ : ∀ a, σ a ≠ a) (r : α) :
       exact notMem_empty u huO
     · simp only [mem_filter, mem_univ, true_and, mem_symmDiff, not_or, not_and, not_not] at hB ⊢
       exact ⟨fun h => absurd h hB, fun h => absurd h hrO⟩
+
+end Equiv.Perm
+
+namespace Equiv.Perm
+
+section MatrixBits
+
+variable {n : ℕ}
+
+/-- The bits of the permutation matrix of `σ` in row-major order: the bit at `(i, j)` is
+`σ i = j`. -/
+@[expose] def matrixBits (σ : Perm (Fin n)) (z : Fin (n * n)) : Bool :=
+  decide (σ (finProdFinEquiv.symm z).1 = (finProdFinEquiv.symm z).2)
+
+/-- The bit of the permutation matrix at `(i, j)` is `σ i = j`. -/
+@[simp] theorem matrixBits_finProdFinEquiv (σ : Perm (Fin n)) (i j : Fin n) :
+    σ.matrixBits (finProdFinEquiv (i, j)) = decide (σ i = j) := by
+  simp [matrixBits]
+
+/-- The permutation matrix determines the permutation. -/
+theorem matrixBits_injective : Function.Injective (matrixBits (n := n)) := by
+  intro σ τ h
+  refine Equiv.ext fun i => ?_
+  have := congrFun h (finProdFinEquiv (i, σ i))
+  simp only [matrixBits_finProdFinEquiv, decide_true] at this
+  exact (of_decide_eq_true this.symm).symm
+
+/-- A permutation matrix has `n` ones. -/
+theorem card_matrixBits (σ : Perm (Fin n)) : #{z | σ.matrixBits z = true} = n := by
+  rw [Finset.card_filter, ← finProdFinEquiv.sum_comp, Fintype.sum_prod_type]
+  simp
+
+end MatrixBits
+
+section ReverseCycle
+
+variable {α : Type*}
+
+private theorem apply_inv_apply (σ : Perm α) (y : α) : σ (σ⁻¹ y) = y :=
+  σ.apply_symm_apply y
+
+private theorem inv_apply_apply (σ : Perm α) (y : α) : σ⁻¹ (σ y) = y :=
+  σ.symm_apply_apply y
+
+private theorem sameCycle_inv_apply_right' {σ : Perm α} {x y : α} :
+    σ.SameCycle x (σ⁻¹ y) ↔ σ.SameCycle x y :=
+  sameCycle_symm_apply_right
+
+end ReverseCycle
+
+end Equiv.Perm
+
+namespace Cslib.ForMathlib.Equiv.Perm
+
+open _root_.Equiv _root_.Equiv.Perm
+
+variable {α : Type*}
+
+/-- If `ρ` moves every point within its `σ`-cycle, then every `ρ`-cycle lies inside a
+`σ`-cycle. -/
+theorem SameCycle.of_forall_sameCycle_apply {σ ρ : Perm α} (h : ∀ y, σ.SameCycle y (ρ y))
+    {y z : α} (hyz : ρ.SameCycle y z) : σ.SameCycle y z := by
+  obtain ⟨i, rfl⟩ := hyz
+  induction i using Int.induction_on with
+  | zero => exact SameCycle.refl _ _
+  | succ n ih =>
+    rw [add_comm, _root_.zpow_add, zpow_one, Perm.mul_apply]
+    exact ih.trans (h _)
+  | pred n ih =>
+    rw [sub_eq_neg_add, _root_.zpow_add, _root_.zpow_neg_one, Perm.mul_apply]
+    refine ih.trans ?_
+    have := h (ρ⁻¹ ((ρ ^ (-(n : ℤ))) y))
+    rw [apply_inv_apply] at this
+    exact this.symm
+
+end Cslib.ForMathlib.Equiv.Perm
+
+namespace Equiv.Perm
+
+section ReverseCycle
+
+variable {α : Type*} [Fintype α] [DecidableEq α]
+
+private theorem cycleOf_inv_apply_of_sameCycle {σ : Perm α} {x y : α} (h : σ.SameCycle x y) :
+    (σ.cycleOf x)⁻¹ y = σ⁻¹ y := by
+  rw [Perm.inv_eq_iff_eq, (sameCycle_inv_apply_right'.2 h).cycleOf_apply, apply_inv_apply]
+
+private theorem cycleOf_inv_apply_of_not_sameCycle {σ : Perm α} {x y : α}
+    (h : ¬ σ.SameCycle x y) : (σ.cycleOf x)⁻¹ y = y := by
+  rw [Perm.inv_eq_iff_eq, cycleOf_apply_of_not_sameCycle h]
+
+/-- Reverse the cycle of `σ` through `x`: the result sends `y` to `σ⁻¹ y` on that cycle and to
+`σ y` elsewhere (`Equiv.Perm.reverseCycle_apply`). -/
+def reverseCycle (σ : Perm α) (x : α) : Perm α :=
+  σ * ((σ.cycleOf x)⁻¹ * (σ.cycleOf x)⁻¹)
+
+theorem reverseCycle_apply (σ : Perm α) (x y : α) :
+    reverseCycle σ x y = if σ.SameCycle x y then σ⁻¹ y else σ y := by
+  simp only [reverseCycle, Perm.mul_apply]
+  split_ifs with h
+  · rw [cycleOf_inv_apply_of_sameCycle h,
+      cycleOf_inv_apply_of_sameCycle (sameCycle_inv_apply_right'.2 h), apply_inv_apply]
+  · rw [cycleOf_inv_apply_of_not_sameCycle h, cycleOf_inv_apply_of_not_sameCycle h]
+
+/-- Reversing a cycle preserves the sign. -/
+theorem sign_reverseCycle (σ : Perm α) (x : α) : sign (reverseCycle σ x) = sign σ := by
+  rw [reverseCycle, Perm.sign_mul, Perm.sign_mul, Perm.sign_inv, Int.units_mul_self, mul_one]
+
+/-- Reversing a cycle preserves the relation of lying on a common cycle. -/
+theorem sameCycle_reverseCycle_iff {σ : Perm α} {x y z : α} :
+    (reverseCycle σ x).SameCycle y z ↔ σ.SameCycle y z := by
+  refine ⟨Cslib.ForMathlib.Equiv.Perm.SameCycle.of_forall_sameCycle_apply fun y => ?_,
+    Cslib.ForMathlib.Equiv.Perm.SameCycle.of_forall_sameCycle_apply fun y => ?_⟩
+  · rw [reverseCycle_apply]
+    split_ifs
+    · exact sameCycle_inv_apply_right'.2 (.refl _ _)
+    · exact sameCycle_apply_right.2 (.refl _ _)
+  · by_cases h : σ.SameCycle x y
+    · exact ⟨-1, by rw [_root_.zpow_neg_one, Perm.inv_eq_iff_eq, reverseCycle_apply,
+        ite_eq_left (sameCycle_apply_right.2 h), inv_apply_apply]⟩
+    · exact ⟨1, by rw [zpow_one, reverseCycle_apply, ite_eq_right h]⟩
+
+/-- Reversing a cycle preserves the support. -/
+theorem mem_support_reverseCycle {σ : Perm α} {x y : α} :
+    y ∈ (reverseCycle σ x).support ↔ y ∈ σ.support := by
+  rw [mem_support, mem_support, reverseCycle_apply]
+  split_ifs
+  · rw [Ne, Perm.inv_eq_iff_eq, eq_comm]
+  · rfl
+
+/-- Reversing a cycle preserves every cycle as a set. -/
+theorem support_cycleOf_reverseCycle (σ : Perm α) (x y : α) :
+    ((reverseCycle σ x).cycleOf y).support = (σ.cycleOf y).support := by
+  ext z
+  rw [mem_support_cycleOf_iff, mem_support_cycleOf_iff, sameCycle_reverseCycle_iff,
+    mem_support_reverseCycle]
+
+/-- Reversing the same cycle twice gives back the permutation. -/
+theorem reverseCycle_reverseCycle (σ : Perm α) (x : α) :
+    reverseCycle (reverseCycle σ x) x = σ := by
+  ext y
+  by_cases h : σ.SameCycle x y
+  · rw [reverseCycle_apply, ite_eq_left (sameCycle_reverseCycle_iff.2 h), Perm.inv_eq_iff_eq,
+      reverseCycle_apply, ite_eq_left (sameCycle_apply_right.2 h), inv_apply_apply]
+  · rw [reverseCycle_apply, ite_eq_right (mt sameCycle_reverseCycle_iff.1 h), reverseCycle_apply,
+      ite_eq_right h]
+
+/-- A point on a cycle of odd length is moved: fixed points have empty `cycleOf` support. -/
+theorem apply_ne_of_odd_card_support_cycleOf {σ : Perm α} {x : α}
+    (hx : Odd #(σ.cycleOf x).support) : σ x ≠ x := by
+  intro h
+  rw [(cycleOf_eq_one_iff σ).2 h, support_one, card_empty] at hx
+  exact Nat.not_odd_zero hx
+
+/-- Reversing a cycle of odd length changes the permutation. -/
+theorem reverseCycle_ne {σ : Perm α} {x : α} (hx : Odd #(σ.cycleOf x).support) :
+    reverseCycle σ x ≠ σ := by
+  intro h
+  have hσx := apply_ne_of_odd_card_support_cycleOf hx
+  have h1 : σ⁻¹ x = σ x := by
+    simpa only [reverseCycle_apply, ite_eq_left (SameCycle.refl _ _)] using congrArg (· x) h
+  have h2 : (σ ^ (2 : ℤ)) x = (σ ^ (0 : ℤ)) x := by
+    rw [zpow_ofNat, pow_two, Perm.mul_apply, ← h1, apply_inv_apply, zpow_zero, one_apply]
+  have hL := two_le_card_support_cycleOf_iff.2 hσx
+  obtain ⟨k, hk⟩ := hx
+  rw [zpow_eq_zpow_on_iff σ hσx, Int.zero_emod, Int.emod_eq_of_lt (by norm_num) (by omega)] at h2
+  omega
+
+/-- All cycle lengths of `σ` are even exactly when the cycle of every point has a support of even
+size (fixed points have empty `cycleOf` support). -/
+theorem forall_even_cycleType_iff {σ : Perm α} :
+    (∀ n ∈ σ.cycleType, Even n) ↔ ∀ x, Even #(σ.cycleOf x).support := by
+  refine ⟨fun h x => ?_, fun h n hn => ?_⟩
+  · by_cases hx : σ x = x
+    · simp [(cycleOf_eq_one_iff σ).2 hx]
+    · exact h _ (cycleType_def σ ▸ Multiset.mem_map_of_mem _
+        (cycleOf_mem_cycleFactorsFinset_iff.2 (mem_support.2 hx)))
+  · obtain ⟨c, hc, rfl⟩ := Multiset.mem_map.1 (cycleType_def σ ▸ hn)
+    obtain ⟨a, ha⟩ := (mem_cycleFactorsFinset_iff.1 hc).1.nonempty_support
+    simpa only [Function.comp_apply, cycle_is_cycleOf ha hc] using h a
+
+end ReverseCycle
 
 end Equiv.Perm
