@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.GenericGroup.Relabel
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Crypto.Computational.GenericGroup.LinearGame
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
@@ -86,7 +87,7 @@ variable {q : ℕ} {S : Type}
 /-- The discrete-logarithm game in the generic group model ([BonehShoup2023], Theorem 16.3): a
 uniform injective labeling `L` and a uniform `α`; the adversary gets `L 1` and `L α`, runs against
 the group oracle of `L`, and wins when it outputs `α`. -/
-noncomputable def dlogGame [NeZero q] [Fintype S] [Nonempty (ZMod q ↪ S)]
+@[expose] noncomputable def dlogGame [NeZero q] [Fintype S] [Nonempty (ZMod q ↪ S)]
     (A : S → S → ProbOracleComp (GroupOracleSpec q S) (ZMod q)) : Game := do
   let L ← PMF.uniformOfFintype (ZMod q ↪ S)
   let α ← PMF.uniformOfFintype (ZMod q)
@@ -156,7 +157,6 @@ theorem le_of_half_le_succProbability_dlogGame [NeZero q] [Fintype S] [Nonempty 
   have h' := (le_div_iff₀ (Nat.cast_pos.mpr hq.pos)).mp
     (h.trans (succProbability_dlogGame_le hq hA))
   have h'' : ((1 / 2 * q : ℝ≥0) : ℝ) ≤ (((3 * T + 2 : ℝ≥0) ^ 2 / 2 + 1 : ℝ≥0) : ℝ) := h'
-  push_cast at h''
-  exact_mod_cast (by push_cast; linarith : (q : ℝ) ≤ ((3 * T + 2) ^ 2 + 2 : ℕ))
+  exact_mod_cast (by cast_linarith : (q : ℝ) ≤ ((3 * T + 2) ^ 2 + 2 : ℕ))
 
 end Cslib.Crypto.GenericGroup

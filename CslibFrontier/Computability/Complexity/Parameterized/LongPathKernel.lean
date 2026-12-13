@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Parameterized.CrossComposition
 public import CslibFrontier.Computability.Complexity.Problems.LongPath.Hardness
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # k-Path has no polynomial kernel unless `coNP ⊆ NP/poly`
@@ -102,19 +100,8 @@ def toLongPath (l : List PathInstance) : LongPathInstance :=
 /-- The cross-composition `toLongPath` is polynomial-time. -/
 theorem computableInPolyTime_toLongPath :
     ComputableInPolyTime toLongPath (encList encPathInstance) encLongPath := by
-  have hz := ComputableInPolyTime.zipIdx encPathInstance
-  have hc := computableInPolyTime_pendantCopy
-  have hU := encGraph_mk_polyTime
-    (flatMapWithInput (f := fun _ p => (pendantCopy p.1 p.2).vertices) hz
-      ((encGraph_vertices_polyTime hc).comp (snd _ _)))
-    (flatMapWithInput (f := fun _ p => (pendantCopy p.1 p.2).edges) hz
-      ((encGraph_edges_polyTime hc).comp (snd _ _)))
-  have hn : ComputableInPolyTime
-      (fun l : List PathInstance => (l.headD default).graph.distinctVertices.length)
-      (encList encPathInstance) encUnary :=
-    (length_list encNat).comp (Graph.computableInPolyTime_distinctVertices.comp
-      (encPathInstance_graph_polyTime (headD (encA := encPathInstance) default)))
-  exact encLongPath_mk_polyTime hU (unary_to_binary.comp (by fun_prop))
+  have _ := computableInPolyTime_pendantCopy
+  polytime [toLongPath, pendantUnion]
 
 /-! ### The disjoint union -/
 

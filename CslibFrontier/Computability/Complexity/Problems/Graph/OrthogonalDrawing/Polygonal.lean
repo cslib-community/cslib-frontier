@@ -65,7 +65,7 @@ private theorem polygonalDrawing_eval_mem_support {G : Graph} {d : OrthogonalDra
     (hd : IsPlanarOrthogonalDrawing G d) (e : Fin G.edges.length)
     (i : Fin (hd.polygonalDrawing.route e).segments) {t : ℝ} (ht : t ∈ Set.Icc 0 1) :
     Complex.equivRealProdCLM ((hd.polygonalDrawing.route e).eval i t) ∈
-      support (d.2.getD e []) := by
+      support (d.routes.getD e []) := by
   rw [← support_sourceRoute G d e, ← support_reverse (sourceRoute G d e)]
   exact eval_toPolygonalRoute_mem_support _
     (by simpa only [List.length_reverse] using sourceRoute_length_ge_two hd e.isLt) i ht

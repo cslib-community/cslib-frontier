@@ -10,13 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 public import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.BitString
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Half-Block Encryption from a Block Cipher
@@ -85,28 +80,9 @@ noncomputable def halfBlockCipher (F : BlockCipher) (hblock : ∀ n, F.blockLen 
     if ct.length == F.blockLen n then some ((F.decrypt n k ct).drop n) else none
   ctSpace n ct := ct.length == F.blockLen n
   decrypt_eq_none_of_ctSpace_eq_false n k ct h := by simp_all
-  keyGen_ppt := by exact ComputableInPolyTime.sampleList F.keyLen_polyTime
-  encrypt_ppt := by
-    let I := encProd encUnary (encProd encBits encBits)
-    have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-    have hrest := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
-    have hfirst := ComputableInPolyTime.fst I encBits
-    have hk := ((ComputableInPolyTime.fst encBits encBits).comp hrest).comp hfirst
-    have hmsg := ((ComputableInPolyTime.snd encBits encBits).comp hrest).comp hfirst
-    have hplain := ComputableInPolyTime.bitsAppend (ComputableInPolyTime.snd I encBits) hmsg
-    have hf := F.encrypt_polyTime.comp ((hn.comp hfirst).prod (hk.prod hplain))
-    simpa only [bind_pure_comp, Function.comp_def] using IsPPTOn.of_seeded hn hf
-  decrypt_polyTime := by
-    have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-    have hrest := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
-    have hk := (ComputableInPolyTime.fst encBits encBits).comp hrest
-    have hct := (ComputableInPolyTime.snd encBits encBits).comp hrest
-    have hcond := ComputableInPolyTime.beq (encB := encUnary)
-      (ComputableInPolyTime.length_bits.comp hct) (F.blockLen_polyTime.comp hn)
-    have hplain := ComputableInPolyTime.bitsDropWithInput
-      (F.decrypt_polyTime.comp (hn.prod (hk.prod hct))) hn
-    exact ComputableInPolyTime.ite hcond ((ComputableInPolyTime.optionSome encBits).comp hplain)
-      (ComputableInPolyTime.const none)
+  keyGen_ppt := by realize_ppt
+  encrypt_ppt := by realize_ppt
+  decrypt_polyTime := by realize_ppt
   decrypt_encrypt := by
     intro n k hk msg hmsg ct hct
     simp only [BitString.eval_sampleList, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -128,9 +104,7 @@ def allOnesForger (F : BlockCipher) : CIAdversary :=
 
 /-- The all-ones forger is a polynomial-time CI adversary. -/
 theorem isOraclePPT_allOnesForger (F : BlockCipher) : IsOraclePPT encBits F.allOnesForger := by
-  have hlen := ComputableInPolyTime.encoding_comp
-    (F.blockLen_polyTime.comp (ComputableInPolyTime.fst encUnary encBits))
-  exact (hlen.isOraclePPTOn (Operation := Unit)).isOraclePPT
+  realize_ppt [allOnesForger]
 
 /-- Every word of length `F.blockLen n` decrypts and the forger makes no queries, so it wins
 `ciGame` against the half-block scheme with probability `1`. -/

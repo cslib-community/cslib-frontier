@@ -146,7 +146,7 @@ theorem readReply_commonPrefix {β γ : Type} (callee : NondeterministicQueryMac
 
 /-- If a selector stream runs past a common clock, it contains a first-halting callback
 prefix within that clock and at least one subsequent selector. -/
-private theorem exists_firstHalting_prefix_with_next {β : Type}
+theorem exists_firstHalting_prefix_with_next {β : Type}
     (callee : NondeterministicQueryMachine β) (input bits : List Bool) (s : β) (clock : ℕ)
     (hclock : callee.HaltsFrom input s clock)
     (hlen : clock < bits.length) :
@@ -167,7 +167,7 @@ theorem successful_call_iff {α β γ : Type}
     (outer : NondeterministicQueryMachine α) (callee : NondeterministicQueryMachine β)
     (input : List Bool) (wrap : β → α) (ret : β → Option γ) (resume : γ → α)
     (reject final : α) (hreject : outer.halted reject = true) (hne : reject ≠ final)
-    (hfinal : outer.halted final = true) (hwrap : ∀ s, outer.halted (wrap s) = false)
+    (hwrap : ∀ s, outer.halted (wrap s) = false)
     (hlive : ∀ s bit, callee.halted s = false →
       outer.step input (wrap s) bit = wrap (callee.step input s bit))
     (hreturn : ∀ s bit, callee.halted s = true →
@@ -189,9 +189,8 @@ theorem successful_call_iff {α β γ : Type}
       outer.replay_cons]
   constructor
   · rintro ⟨hfirst, hend⟩
-    have hh : outer.halted (outer.replay input bits (wrap s)) = true := hend ▸ hfinal
     obtain ⟨callBits, bit, rest, rfl, hc, _⟩ :=
-      split_call outer callee input wrap hwrap hlive bits s hh
+      split_call outer callee input wrap hwrap hlive bits s hfirst.1
     have hs := (finish callBits rest bit hc).mp ⟨hfirst, hend⟩
     rw [hreturn _ _ hc.1] at hs
     cases bit

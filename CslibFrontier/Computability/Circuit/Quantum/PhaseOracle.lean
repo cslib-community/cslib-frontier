@@ -105,7 +105,7 @@ theorem unitaryEquiv_place_of_diagonal {k : ℕ} (A : Fin k ↪ Fin m) (U : Gate
 namespace GateCode
 
 /-- The codes `H, X, H` on qubit `t`: the phase flip `Z` on `t`. -/
-@[expose] def zCodes (t : ℕ) : List GateCode := [(true, t, []), (false, t, []), (true, t, [])]
+@[expose] def zCodes (t : ℕ) : List GateCode := [⟨true, t, []⟩, ⟨false, t, []⟩, ⟨true, t, []⟩]
 
 theorem wellFormed_zCodes {t : ℕ} (ht : t < m) : ∀ g ∈ zCodes t, WellFormed m g := by
   simp [zCodes, WellFormed, ht]
@@ -186,12 +186,12 @@ namespace GateCode
 `w + 1, …, w + |cs|` as scratch: `andCodes [] w` is NOT on `w`, and `andCodes (c :: cs) w` computes
 the AND of `cs` into `w + 1` and then applies `Λ₂(σ_x)[c, w + 1; w]`. -/
 @[expose] def andCodes : List ℕ → ℕ → List GateCode
-  | [], w => [(false, w, [])]
-  | c :: cs, w => andCodes cs (w + 1) ++ [(false, w, [c, w + 1])]
+  | [], w => [⟨false, w, []⟩]
+  | c :: cs, w => andCodes cs (w + 1) ++ [⟨false, w, [c, w + 1]⟩]
 
 /-- The codes of `andCodes cs w` target only the qubits `w, …, w + |cs|`. -/
 theorem target_mem_andCodes {cs : List ℕ} {w : ℕ} :
-    ∀ b t d, (b, t, d) ∈ andCodes cs w → w ≤ t ∧ t ≤ w + cs.length := by
+    ∀ b t d, ⟨b, t, d⟩ ∈ andCodes cs w → w ≤ t ∧ t ≤ w + cs.length := by
   induction cs generalizing w with
   | nil => simp [andCodes]
   | cons c cs ih =>
@@ -230,19 +230,19 @@ theorem readBit_classicalRun_andCodes {cs : List ℕ} {w : ℕ} (hc : ∀ c ∈ 
   induction cs generalizing w with
   | nil =>
     simp only [andCodes, classicalRun_cons, classicalRun_nil, readBit_classicalStep,
-      target_mk, controls_mk, List.all_nil, Bool.and_true, hx w le_rfl (by simp)]
+      List.all_nil, Bool.and_true, hx w le_rfl (by simp)]
     simp [show w < m by simpa using hw]
   | cons c cs ih =>
     have := hc c List.mem_cons_self
     simp only [List.length_cons] at hw hx
-    have hne {i : ℕ} (hi : i < w + 1) : ∀ g ∈ andCodes cs (w + 1), g.2.1 ≠ i :=
+    have hne {i : ℕ} (hi : i < w + 1) : ∀ g ∈ andCodes cs (w + 1), g.target ≠ i :=
       fun ⟨b, t, d⟩ hg => by
         have := (target_mem_andCodes b t d hg).1
         dsimp
         omega
     rw [andCodes, classicalRun_append, classicalRun_cons, classicalRun_nil, readBit_classicalStep,
       readBit_classicalRun_of_forall_ne (hne (by omega))]
-    simp only [target_mk, controls_mk, List.all_cons, List.all_nil, Bool.and_true,
+    simp only [List.all_cons, List.all_nil, Bool.and_true,
       readBit_classicalRun_of_forall_ne (hne (i := c) (by omega)),
       ih (fun c' h => Nat.lt_succ_of_lt (hc c' (List.mem_cons_of_mem _ h))) (by omega)
         fun i h₁ h₂ => hx i (by omega) (by omega),
@@ -255,15 +255,15 @@ theorem readBit_classicalRun_andCodes {cs : List ℕ} {w : ℕ} (hc : ∀ c ∈ 
   flipCodes cs ++ andCodes cs w
 
 private theorem andCodes_eq_zipIdx (cs : List ℕ) (w : ℕ) :
-    andCodes cs w = (false, w + cs.length, []) ::
-      ((cs.zipIdx w).map (fun p => (false, p.2, [p.1, p.2 + 1]))).reverse := by
+    andCodes cs w = ⟨false, w + cs.length, []⟩ ::
+      ((cs.zipIdx w).map (fun p => ⟨false, p.2, [p.1, p.2 + 1]⟩)).reverse := by
   induction cs generalizing w with
   | nil => simp [andCodes]
   | cons c cs ih =>
     rw [andCodes, ih]
     simp only [List.length_cons, List.zipIdx_cons, List.map_cons, List.reverse_cons,
       List.cons_append, List.cons.injEq, and_true]
-    congr 2
+    congr 1
     omega
 
 open Turing.MultiTapeTM in

@@ -12,9 +12,8 @@ public import CslibFrontier.Init
 /-!
 # Internal cell-footprint predicate for flat Word-RAM binary tries
 
-Internal `TrieRep` predicate and helper lemmas shared privately between `Basic` (defining
-unexposed `HoldsTrie`), `Trie`, `InputTrie`, `Tabulate`, and `Stages`; never re-exported through
-`TrimmedYates` or `TrimmedYates.Basic`.
+Internal `TrieRep` predicate and helper lemmas shared by `Basic` (defining `HoldsTrie` and
+`HoldsTrie.iff_exists_trieRep`), `Trie`, `InputTrie`, `Tabulate`, and `Stages`.
 
 ## Main definitions
 

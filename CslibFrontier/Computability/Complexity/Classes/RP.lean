@@ -174,7 +174,8 @@ theorem ofSet_mem_PromiseCoRP : ofSet A ∈ PromiseCoRP enc ↔ A ∈ coRP enc :
 /-- A random string accepted by a one-sided-error decider is a certificate: one-sided error gives
 a verifier. -/
 theorem DecidesWithOneSidedError.isVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool}
-    (h : DecidesWithOneSidedError enc p V A) : IsVerifier enc p V A := fun a =>
+    (h : DecidesWithOneSidedError enc p V A) : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true := fun a =>
   ⟨h.exists_certificate.1 a, fun ⟨w, hw, hV⟩ => by_contra fun ha => by
     simp [h.exists_certificate.2 a ha w hw] at hV⟩
 

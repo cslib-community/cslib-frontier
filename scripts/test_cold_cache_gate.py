@@ -176,5 +176,102 @@ class DeadlineTests(unittest.TestCase):
         self.assertLessEqual(5 * 60 + elapsed + gate.COLD_BUILD + gate.MARGIN, 180 * 60)
 
 
+class HardeningTests(unittest.TestCase):
+    def test_snapshot_exists_url_encodes_prefix(self):
+        captured = []
+
+        def fake_gh(endpoint):
+            captured.append(endpoint)
+            return {"total_count": 1}
+
+        prefix = "lake-0&per_page=100#frag+a b/c%20"
+        with mock.patch.object(gate, "gh", side_effect=fake_gh):
+            self.assertTrue(gate.snapshot_exists("owner/repo", prefix))
+        self.assertEqual(
+            captured,
+            [
+                "repos/owner/repo/actions/caches?ref=refs/heads/main&per_page=1"
+                "&key=lake-0%26per_page%3D100%23frag%2Ba%20b%2Fc%2520"
+            ],
+        )
+
+    def test_main_exits_zero_when_required_env_vars_are_missing(self):
+        cases = (
+            {},
+            {"GITHUB_REPOSITORY": "owner/repo", "GITHUB_EVENT_NAME": "pull_request"},
+            {"LAKE_KEY_PREFIX": "lake-0", "GITHUB_EVENT_NAME": "pull_request"},
+            {"GITHUB_REPOSITORY": "owner/repo", "LAKE_KEY_PREFIX": "lake-0"},
+            {
+                "GITHUB_REPOSITORY": "owner/repo",
+                "LAKE_KEY_PREFIX": "lake-0",
+                "GITHUB_EVENT_NAME": "merge_group",
+            },
+            {
+                "GITHUB_REPOSITORY": "   ",
+                "LAKE_KEY_PREFIX": "lake-0",
+                "GITHUB_EVENT_NAME": "pull_request",
+            },
+        )
+        for env in cases:
+            with self.subTest(env=env), \
+                    mock.patch.dict(gate.os.environ, env, clear=True), \
+                    mock.patch.object(gate, "gate", side_effect=AssertionError("must not probe")), \
+                    mock.patch("builtins.print") as mock_print:
+                self.assertEqual(gate.main(), 0)
+                self.assertTrue(any("missing environment variable" in str(call)
+                                    for call in mock_print.call_args_list))
+
+    def test_merge_group_deadline_rejects_empty_or_non_numeric_run_id(self):
+        for bad_run_id in ("", "../123", "abc"):
+            with self.subTest(run_id=bad_run_id), \
+                    mock.patch.object(gate, "gh", side_effect=AssertionError("must not call gh")), \
+                    mock.patch.object(gate.time, "monotonic", lambda: 1000), \
+                    mock.patch("builtins.print"):
+                self.assertEqual(gate.deadline("owner/repo", "merge_group", bad_run_id), 1000)
+
+    def test_should_wait_skips_redundant_gate_when_warm_or_no_main_build(self):
+        env = {"GITHUB_REPOSITORY": "owner/repo", "LAKE_KEY_PREFIX": "lake-packages-0"}
+        for snapshot, pins, building, expected in (
+            (True, False, True, "needed=false\n"),
+            (False, True, True, "needed=false\n"),
+            (False, False, False, "needed=false\n"),
+            (False, False, True, "needed=true\n"),
+            (API_ERROR, False, True, "needed=true\n"),
+            (False, API_ERROR, True, "needed=true\n"),
+            (False, False, API_ERROR, "needed=true\n"),
+        ):
+            def call_or_raise(val):
+                if isinstance(val, Exception):
+                    raise val
+                return val
+
+            with self.subTest(snapshot=snapshot, pins=pins, building=building):
+                lines = []
+                with mock.patch.dict(gate.os.environ, env, clear=True), \
+                        mock.patch.object(gate, "snapshot_exists",
+                                          lambda *_, v=snapshot: call_or_raise(v)), \
+                        mock.patch.object(gate, "changes_pins",
+                                          lambda v=pins: call_or_raise(v)), \
+                        mock.patch.object(gate, "main_is_building",
+                                          lambda *_, v=building: call_or_raise(v)), \
+                        mock.patch("builtins.print",
+                                   side_effect=lambda *a, file=None, **kw:
+                                   lines.append(a[0]) if file is None else None):
+                    self.assertEqual(gate.main(["--should-wait"]), 0)
+                self.assertEqual("".join(f"{x}\n" for x in lines), expected)
+        for missing_env in ({}, {"GITHUB_REPOSITORY": "owner/repo"}, {"LAKE_KEY_PREFIX": "lake-packages-0"}):
+            with self.subTest(env=missing_env), \
+                    mock.patch.dict(gate.os.environ, missing_env, clear=True), \
+                    mock.patch.object(gate, "snapshot_exists", side_effect=AssertionError("must not probe")):
+                lines = []
+                with mock.patch("builtins.print",
+                                side_effect=lambda *a, file=None, **kw:
+                                lines.append(a[0]) if file is None else None):
+                    self.assertEqual(gate.main(["--should-wait"]), 0)
+                self.assertEqual("".join(f"{x}\n" for x in lines), "needed=true\n")
+        with self.assertRaises(SystemExit):
+            gate.main(["--bad"])
+
+
 if __name__ == "__main__":
     unittest.main()

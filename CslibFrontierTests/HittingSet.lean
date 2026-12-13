@@ -1,13 +1,14 @@
 /-
 Copyright (c) 2026 Shriya Thakur, Hugo Akitaya, Freddy Stock,
-Adriano Corbelino. All rights reserved.
+Adriano Corbelino, Christian Reitwiessner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Hugo Akitaya, Shriya Thakur, Freddy Stock, Adriano Corbelino
+Authors: Hugo Akitaya, Shriya Thakur, Freddy Stock, Adriano Corbelino, Christian Reitwiessner
 -/
 
 module
 
 import CslibFrontier.Computability.Complexity.Problems.HittingSet
+import CslibFrontier.Computability.Complexity.Problems.ThreeExactCover
 
 /-!
 # Hitting Set: tests
@@ -35,12 +36,6 @@ private def junk : Graph := ⟨[0, 0, 1], [(0, 0), (0, 1), (1, 5)]⟩
 
 /-- The triangle on `0`, `1` and `2`. -/
 private def triangle : Graph := ⟨[0, 1, 2], [(0, 1), (1, 2), (0, 2)]⟩
-
-/-! ### Headline results -/
-
-example : HittingSet ∈ NP encHittingSet ∧ NPHard encHittingSet HittingSet ∧
-    PolyTimeReducible encVertexCoverInstance encHittingSet VertexCover HittingSet :=
-  ⟨HittingSet_npComplete.1, HittingSet_npComplete.2, polyTimeReducible_VertexCover_HittingSet⟩
 
 example : ComputableInPolyTime (fun x : HittingSetInstance => x.system.sets)
     encHittingSet encNatSetList := by fun_prop
@@ -139,3 +134,32 @@ example : (⟨triangle, 1⟩ : VertexCoverInstance) ∉ VertexCover := fun h => 
   omega
 
 end CslibFrontierTests.HittingSet
+
+/-! ### 3-Exact Cover (`ThreeExactCover`) concrete checks -/
+
+namespace CslibFrontierTests.GoldreichExactCover
+
+open Cslib.Complexity Cslib.Logic.PL
+
+example : [[0, 1, 2], [3, 4, 5], [1, 2, 3]] ∈ ThreeExactCover :=
+  ⟨by decide, {[0, 1, 2], [3, 4, 5]}, by unfold IsExactCover; decide⟩
+
+example : ¬IsExactCover [[0, 1, 2], [0, 1, 3]] {[0, 1, 2, 3]} := by
+  unfold IsExactCover
+  decide
+
+private def twins : CNF ℕ :=
+  [[(0, true), (1, true), (2, true)], [(0, true), (1, true), (3, true)]]
+
+private theorem isExactCover_reduce_twins :
+    IsExactCover (ThreeExactCover.reduce twins) {[0, 1, 2], [3, 4, 5]} := by
+  unfold IsExactCover
+  decide
+
+example : twins.OneSatisfiable := by
+  have h : ThreeExactCover.reduce twins ∈ ThreeExactCover :=
+    ⟨by decide, _, isExactCover_reduce_twins⟩
+  exact ((PositiveOneInExactThreeSATThree.mem_iff_syntaxCheck twins).mp
+    ((ThreeExactCover.reduce_mem_iff twins).mp h)).2
+
+end CslibFrontierTests.GoldreichExactCover

@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Primitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # `Σₖ₊₁` as projections of `Πₖ`
@@ -106,9 +105,8 @@ theorem computableInPolyTime_takeBlocks {γ : Type} {encIn : γ ↪ List Bool}
   | nil => exact .const []
   | cons l ls ih =>
     have ⟨h₁, h₂⟩ := hL l List.mem_cons_self
-    exact ComputableInPolyTime.bitsAppend (ComputableInPolyTime.bitsTakeWithInput hW h₁)
-      (ih (fun l' hl' => hL l' (List.mem_cons_of_mem l hl'))
-        (ComputableInPolyTime.bitsDropWithInput hW h₂))
+    have _ := ih (fun l' hl' => hL l' (List.mem_cons_of_mem l hl')) (by polytime)
+    polytime [takeBlocks]
 
 /-- The blocks of `w` of lengths `p.eval m`, for the polynomials `p` of `ps` in order, each cut to
 its first `p.eval n` bits. -/
@@ -180,14 +178,10 @@ theorem exists_replicate_of_mem_SigmaP {k : ℕ} {A : Set α} (hA : A ∈ SigmaP
       ComputableInPolyTime V (encProd enc encBits) encBool ∧
         IsAlternatingVerifier enc true (List.replicate k p) V A := by
   obtain ⟨ps, V, hps, hV, hAV⟩ := hA
-  have hlen : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encProd enc encBits) encUnary :=
-    (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
   refine ⟨ps.sum, fun x =>
     V (x.1, trimUniformBlocks ps (enc x.1).length (ps.sum.eval (enc x.1).length) x.2),
-    hV.comp ((ComputableInPolyTime.fst _ _).prod
-      (computableInPolyTime_trimUniformBlocks ps hlen
-        ((ComputableInPolyTime.unary_eval ps.sum).comp hlen) (.snd _ _))),
+    hV.comp (ComputableInPolyTime.prod (by polytime)
+      (computableInPolyTime_trimUniformBlocks ps (by polytime) (by polytime) (by polytime))),
     fun a => ?_⟩
   rw [hAV a, List.map_replicate, ← hps]
   exact (alternation_trimUniformBlocks fun p hp => by
@@ -206,17 +200,12 @@ theorem IsAlternatingVerifier.peel {q : Bool} {p : Polynomial ℕ} {ps : List (P
         ∃ w : List Bool, w.length = p.eval (enc a).length ∧ (a, w) ∈ B
       else
         ∀ w : List Bool, w.length = p.eval (enc a).length → (a, w) ∈ B := by
-  have hfst := ComputableInPolyTime.fst (encProd enc encBits) encBits
   refine ⟨{y | Alternation (!q) (ps.map fun r => r.eval (enc y.1).length)
       fun w => V (y.1, y.2 ++ w) = true},
     fun z => (z.1.1, z.1.2 ++ truncateBlocks ps (enc z.1.1).length
       (encProd enc encBits z.1).length z.2),
-    ((ComputableInPolyTime.fst _ _).comp hfst).prod
-      (ComputableInPolyTime.bitsAppend ((ComputableInPolyTime.snd _ _).comp hfst)
-        (computableInPolyTime_truncateBlocks ps
-          ((ComputableInPolyTime.encoding_length enc).comp
-            ((ComputableInPolyTime.fst _ _).comp hfst))
-          ((ComputableInPolyTime.encoding_length _).comp hfst) (.snd _ _))),
+    ComputableInPolyTime.prod (by polytime) (ComputableInPolyTime.bitsAppend (by polytime)
+      (computableInPolyTime_truncateBlocks ps (by polytime) (by polytime) (by polytime))),
     fun y => (alternation_truncateBlocks (by enc_len)
       (P := fun w => V (y.1, y.2 ++ w) = true)).symm,
     fun a => by cases q <;> exact hA a⟩

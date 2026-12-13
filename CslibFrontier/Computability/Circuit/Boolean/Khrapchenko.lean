@@ -212,7 +212,9 @@ private theorem injOn_update {a : BitString n} {s : Set (Fin n)} {v : Fin n → 
 
 /-! ### Threshold functions -/
 
-private theorem le_card_neighbors_weight_pred {k : ℕ} {a : BitString n}
+/-- Every bit string of Hamming weight `k` has at least `k` Hamming-1 neighbors of weight
+`k - 1`. -/
+theorem le_card_neighbors_weight_pred {k : ℕ} {a : BitString n}
     (ha : a ∈ BitString.weightLayer n k) :
     k ≤ #{b ∈ BitString.weightLayer n (k - 1) | hammingDist a b = 1} := by
   have ha' : BitString.weight a = k := BitString.mem_weightLayer.1 ha
@@ -224,7 +226,9 @@ private theorem le_card_neighbors_weight_pred {k : ℕ} {a : BitString n}
           hammingDist_update_of_ne (by simp [hai])⟩))
       (injOn_update fun i hi => by simp [(mem_filter.1 hi).2])
 
-private theorem le_card_neighbors_weight_succ {k : ℕ} {b : BitString n}
+/-- Every bit string of Hamming weight `k` has at least `n - k` Hamming-1 neighbors of weight
+`k + 1`. -/
+theorem le_card_neighbors_weight_succ {k : ℕ} {b : BitString n}
     (hb : b ∈ BitString.weightLayer n k) :
     n - k ≤ #{a ∈ BitString.weightLayer n (k + 1) | hammingDist b a = 1} := by
   have hb' : BitString.weight b = k := BitString.mem_weightLayer.1 hb

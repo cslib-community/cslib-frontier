@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RecordData
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Data.List.Nodup
 
 /-!
@@ -60,13 +61,11 @@ theorem decodedQueries_chunkOf {n D g p : ℕ} (values : ℕ → ℤ)
   obtain ⟨hS, hk_eq⟩ : pair ∈ S ∧ rankIn S pair / cap = k := by
     simpa only [chunkOf, chunk, Finset.mem_filter, S, cap] using hm
   have hrank := rankIn_lt_card hS
-  have hrem := Nat.mod_lt (rankIn S pair) (one_le_queryCap hD hDn)
-  have hsplit := Nat.div_add_mod (rankIn S pair) cap
-  rw [hk_eq, Nat.mul_comm cap k] at hsplit
+  have hcap : 0 < cap := one_le_queryCap hD hDn
   let i : Fin qs.length := ⟨rankIn S pair % cap, by
     rw [decodedQueries_length]
-    dsimp only [Q, cap] at hsplit ⊢; omega⟩
+    stride_omega⟩
   exact ⟨i, rankIn_injOn S (Finset.mem_filter.mp (hget i).1).1 hS
-    (((hget i).2).trans hsplit)⟩
+    ((hget i).2.trans (by stride_omega))⟩
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.RecordProduct

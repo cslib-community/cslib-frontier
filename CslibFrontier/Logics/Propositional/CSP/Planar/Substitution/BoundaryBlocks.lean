@@ -29,25 +29,30 @@ open Cslib.Logic.PL Cslib.Logic.PL.CSP OrderedBoundary Graph.RotationCertificate
 variable {Rel : Type} {arity : Rel → ℕ} {sem : Rel → List Bool → Bool}
   {n : ℕ} {R : Set (Fin n → Bool)}
 
+private theorem templatePort_injective {n a : ℕ} :
+    Function.Injective
+      (Sum.elim (fun i : Fin n => (false, i.val)) (fun i : Fin a => (true, i.val))) := by
+  intro x y he
+  cases x with
+  | inl x =>
+    cases y with
+    | inl y => exact congrArg Sum.inl (Fin.ext (congrArg Prod.snd he))
+    | inr y => exact False.elim (Bool.false_ne_true (congrArg Prod.fst he))
+  | inr x =>
+    cases y with
+    | inl y => exact False.elim (Bool.false_ne_true (congrArg Prod.fst he).symm)
+    | inr y => exact congrArg Sum.inr (Fin.ext (congrArg Prod.snd he))
+
 /-- Re-encoding the gadget ports as the existing uniform Boolean/index template retains the
 literal accepted boundary table and ordered free-port positions. -/
 def templateBoundary (g : PPGadget arity sem R) (w : GadgetWitness g) :
-    Witness g.template (List.ofFn (fun i : Fin n => (false, i.val))) := by
+    Witness g.template (List.ofFn (fun i : Fin n => (false, i.val))) :=
   let f : Fin n ⊕ Fin g.numAux → Bool × ℕ :=
     Sum.elim (fun i => (false, i.val)) (fun i => (true, i.val))
-  have hi : Function.Injective f := by
-    intro x y he
-    cases x with
-    | inl x =>
-      cases y with
-      | inl y => exact congrArg Sum.inl (Fin.ext (congrArg Prod.snd he))
-      | inr y => exact False.elim (Bool.false_ne_true (congrArg Prod.fst he))
-    | inr x =>
-      cases y with
-      | inl y => exact False.elim (Bool.false_ne_true (congrArg Prod.fst he).symm)
-      | inr y => exact congrArg Sum.inr (Fin.ext (congrArg Prod.snd he))
-  have ht := w.relabel f (fun _ _ _ _ he => hi he)
-  simpa only [PPGadget.template, List.map_ofFn, Function.comp_def, f, Sum.elim_inl] using ht
+  let ht := w.relabel f (fun _ _ _ _ he => templatePort_injective he)
+  ⟨ht.certificate, by
+    simpa only [PPGadget.template, List.map_ofFn, Function.comp_def, f, Sum.elim_inl] using
+      ht.accepted⟩
 
 /-- Local body edge positions in forward cyclic order after each free port's probe corner.
 The reverse probe scope places port `i` at appended edge `bodyOccurrences+n-1-i`. -/

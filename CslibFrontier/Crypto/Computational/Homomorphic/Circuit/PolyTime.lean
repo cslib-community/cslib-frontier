@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.CodeComposition
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time generation of NAND-augmented circuits
@@ -34,12 +34,11 @@ The circuit encoding records its input count in unary and its wire indices in bi
 * [C. Gentry, *Fully Homomorphic Encryption Using Ideal Lattices*, Section 2][Gentry2009]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Homomorphic
 
-open Cslib.Circuits Cslib.Circuits.Boolean
-open Turing.MultiTapeTM ComputableInPolyTime
+open Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
 
 private def augmentCode (n : ℕ) (code : List (Op × List ℕ) × List ℕ) :
     List (Op × List ℕ) × List ℕ :=
@@ -64,19 +63,8 @@ all gates, wire indices and output references are read and written through `encC
   have haug : ComputableInPolyTime
       (fun p : ℕ × (List (Op × List ℕ) × List ℕ) => (p.1 + p.1, augmentCode p.1 p.2))
       (encProd encUnary encCode) (encProd encUnary encCode) := by
-    have hidx : ComputableInPolyTime
-        (fun p : ℕ × (List (Op × List ℕ) × List ℕ) => List.range p.1)
-        (encProd encUnary encCode) (encList encNat) := range_binary.comp (fst _ _)
-    have _ : ComputableInPolyTime
-        (fun p : ℕ × (List (Op × List ℕ) × List ℕ) => ([], List.range p.1))
-        (encProd encUnary encCode) encCode := (const []).prod hidx
-    have _ : ComputableInPolyTime
-        (fun p : ℕ × (List (Op × List ℕ) × List ℕ) =>
-          ([], (List.range p.1).map (fun i => p.1 + i)))
-        (encProd encUnary encCode) encCode :=
-      (const []).prod (mapWithInput (range.comp (fst _ _)) (unary_to_binary.comp (by fun_prop)))
-    unfold augmentCode
-    fun_prop
+    have _ := ComputableInPolyTime.range_binary
+    realize_ppt [augmentCode]
   exact (haug.comp (Boolean.computableInPolyTime_arity_code 1)).of_enc_eq fun D => by
     simp only [encCircuit_apply, code_augmentNand, Function.comp_apply]
 

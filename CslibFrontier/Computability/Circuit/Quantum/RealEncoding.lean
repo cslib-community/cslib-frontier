@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Quantum.Parallel
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # The real encoding of quantum circuits
@@ -54,8 +55,9 @@ controlled phase gates by four of them.
 * `Cslib.Quantum.Circuit.realSimulates_of_matrix`: a circuit whose unitary consists of the real
   blocks of another's simulates it.
 * `Cslib.Quantum.Circuit.RealSimulates.append`,
-  `Cslib.Quantum.Circuit.RealSimulates.run_snoc_false`: simulation of sequences, and of runs from
-  basis states.
+  `Cslib.Quantum.Circuit.RealSimulates.run_snoc_false`,
+  `Cslib.Quantum.Circuit.realSimulates_filterMap_flatMap`: simulation of sequences, runs from
+  basis states, and instruction-wise expansions.
 * `Cslib.Quantum.PlacedGate.realSimulates_mapWires_castSuccEmb`: a gate with real entries
   simulates itself.
 
@@ -174,16 +176,10 @@ theorem mulVec_realEncode {M' : Matrix (Fin (m + 1) → Bool) (Fin (m + 1) → B
   simp only [h, Fin.init_snoc, Fin.snoc_last, realEncode_apply_snoc, Bool.false_eq_true, ite_false,
     ite_true]
   cases z (Fin.last m)
-  · simp only [Bool.false_eq_true, ite_false, realEntry, Complex.re_sum, Complex.ofReal_sum]
-    refine sum_congr rfl fun x _ => ?_
-    rw [Complex.mul_re]
-    push_cast
-    ring
-  · simp only [ite_true, realEntry, Complex.im_sum, Complex.ofReal_sum]
-    refine sum_congr rfl fun x _ => ?_
-    rw [Complex.mul_im]
-    push_cast
-    ring
+  · sum_ring [Bool.false_eq_true, ite_false, realEntry, Complex.re_sum, Complex.ofReal_sum,
+      Complex.mul_re, Complex.ofReal_sub, Complex.ofReal_neg, Complex.ofReal_mul]
+  · sum_ring [ite_true, realEntry, Complex.im_sum, Complex.ofReal_sum, Complex.mul_im,
+      Complex.ofReal_add, Complex.ofReal_mul]
 
 /-! ### Simulation of circuits -/
 
@@ -193,6 +189,12 @@ namespace Circuit
 real encoding**: it maps the encoding of every state to the encoding of its image under `C`. -/
 def RealSimulates (C' : Circuit (m + 1)) (C : Circuit m) : Prop :=
   ∀ ψ, C'.eval (realEncode ψ) = realEncode (C.eval ψ)
+
+/-- A simulating circuit maps the real encoding of any state to the real encoding of its image. -/
+theorem RealSimulates.eval_realEncode {C' : Circuit (m + 1)} {C : Circuit m}
+    (h : C'.RealSimulates C) (ψ : Qubits m) :
+    C'.eval (realEncode ψ) = realEncode (C.eval ψ) :=
+  h ψ
 
 /-- **A circuit whose unitary consists of the real blocks of another's simulates it.** -/
 theorem realSimulates_of_matrix {C' : Circuit (m + 1)} {C : Circuit m}
@@ -212,6 +214,23 @@ simulated circuits in sequence. -/
 theorem RealSimulates.append {C' D' : Circuit (m + 1)} {C D : Circuit m}
     (hC : C'.RealSimulates C) (hD : D'.RealSimulates D) : (C' ++ D').RealSimulates (C ++ D) :=
   fun ψ => by rw [eval_append, eval_append, hC, hD]
+
+/-- **Simulation of instruction-wise expansions**: if each instruction in `xs` expands to a real
+circuit simulating its decoded gate, then expanding and decoding the whole list simulates the
+decoded circuit. -/
+theorem realSimulates_filterMap_flatMap {α β : Type*}
+    {f : α → Option (PlacedGate m)} {g : α → List β} {f' : β → Option (PlacedGate (m + 1))}
+    {xs : List α}
+    (hstep : ∀ a ∈ xs, RealSimulates ((g a).filterMap f') ([a].filterMap f)) :
+    RealSimulates ((xs.flatMap g).filterMap f') (xs.filterMap f) := by
+  induction xs with
+  | nil => exact RealSimulates.nil
+  | cons a rest ih =>
+    rw [List.flatMap_cons, List.filterMap_append,
+      show (a :: rest).filterMap f = [a].filterMap f ++ rest.filterMap f from
+        List.filterMap_append (l := [a]) (l' := rest)]
+    exact (hstep a List.mem_cons_self).append
+      (ih fun b hb => hstep b (List.mem_cons_of_mem _ hb))
 
 /-- **Simulation of runs**: a simulating circuit started in `|x 0⟩` ends in the encoding of the
 final state of the simulated circuit started in `|x⟩`. -/

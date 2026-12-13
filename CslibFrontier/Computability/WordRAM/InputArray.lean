@@ -22,6 +22,8 @@ import Mathlib.Data.List.GetD
 * `WordRAM.Data.init_mem_of_length_lt`: every cell past the input is `0`.
 * `WordRAM.Data.init_realizes_append`: a list segment appears at its actual initialized address,
   including the machine's length header.
+* `WordRAM.Data.init_mem_slice`: read entry `i` of a slice `mid` inside `Data.init (pre ++ (mid ++
+  post))` at address `pre.length + 1 + i`.
 * `WordRAM.Data.init_mem_flatMap_finRange`, `WordRAM.InputFits.flatMap_finRange`: row-major lookup
   in `Data.init` and `InputFits` after a header prefix.
 
@@ -58,6 +60,15 @@ theorem Data.init_realizes_append {r : ℕ} (pre payload post : List ℕ) :
   change (Data.init (pre ++ (payload ++ post)) : Data r).mem
     (pre.length + 1 + i.val) = payload.get i
   rw [Data.init_mem_append, List.getD_append _ _ _ _ i.isLt, List.getD_eq_get]
+
+/-- Read entry `i` of a slice `mid` inside an initialized input `enc = pre ++ (mid ++ post)` at
+address `addr = pre.length + 1 + i`, accounting for the standard input-length header at `0`. -/
+theorem Data.init_mem_slice {r : ℕ} (enc pre mid post : List ℕ) {addr i : ℕ}
+    (henc : enc = pre ++ (mid ++ post)) (hi : i < mid.length)
+    (haddr : pre.length + 1 + i = addr := by simp <;> omega) :
+    (Data.init enc : Data r).mem addr = mid[i] := by
+  subst henc haddr
+  exact Data.init_realizes_append (r := r) pre mid post ⟨i, hi⟩
 
 /-- Reading entry `(i, j)` of a flattened `n × d` row-major block after a header prefix `pre`
 in `Data.init`. -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Query.Select.MedianFive
 public import Cslib.Algorithms.Lean.Query.Sort.Merge.Defs
+public import Mathlib.Data.Fin.VecNotation
 
 /-!
 # Deterministic selection by the median of medians

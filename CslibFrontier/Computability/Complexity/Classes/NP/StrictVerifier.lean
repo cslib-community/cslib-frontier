@@ -14,13 +14,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-!
 # Length-checked verifiers
 
-An `NP` verifier `V` is only required by `Cslib.Complexity.IsVerifier` to decide membership when
-given a certificate of the prescribed length `p |enc a|`; its behavior on shorter or longer strings
+An `NP` verifier `V` (`Cslib.Complexity.mem_NP`) is only required to decide membership when given
+a certificate of the prescribed length `p |enc a|`; its behavior on shorter or longer strings
 is unconstrained. Wrapping `V` in `Cslib.Complexity.strictVerifier` adds an explicit polynomial-time
 check that the certificate has length `p |enc a|`.
 
 Because the guarded verifier checks the length itself, an instance belongs to the problem iff some
-certificate of any length is accepted (`IsVerifier.exists_strictVerifier_eq_true_iff`). In Fagin's
+certificate of any length is accepted (`exists_strictVerifier_eq_true_iff`). In Fagin's
 theorem the existential second-order sentence can therefore guess where the certificate ends
 without evaluating the polynomial `p` in first-order logic.
 
@@ -31,11 +31,11 @@ without evaluating the polynomial `p` in first-order logic.
 
 ## Main results
 
-* `Cslib.Complexity.IsVerifier.strictVerifier`: `strictVerifier` verifies the same problem with the
-  same certificate polynomial.
+* `Cslib.Complexity.mem_iff_exists_certificate_strictVerifier`: `strictVerifier` verifies the same
+  problem with the same certificate polynomial.
 * `Cslib.Complexity.computableInPolyTime_strictVerifier`: `strictVerifier` is computable in
   polynomial time when `V` is.
-* `Cslib.Complexity.IsVerifier.exists_strictVerifier_eq_true_iff`: with the guard, membership is
+* `Cslib.Complexity.exists_strictVerifier_eq_true_iff`: with the guard, membership is
   acceptance of some certificate of any length.
 
 ## References
@@ -72,18 +72,21 @@ theorem length_eq_of_strictVerifier_eq_true {enc : α ↪ List Bool} {p : Polyno
     w.length = p.eval (enc a).length :=
   ((strictVerifier_eq_true_iff enc p V a w).1 h).1
 
-/-- Guarding a verifier by its certificate-length check preserves `IsVerifier`. -/
-theorem IsVerifier.strictVerifier {enc : α ↪ List Bool} {p : Polynomial ℕ}
-    {V : α × List Bool → Bool} {A : Set α} (hV : IsVerifier enc p V A) :
-    IsVerifier enc p (Cslib.Complexity.strictVerifier enc p V) A := by
+/-- Guarding a verifier by its certificate-length check preserves the certificates it accepts. -/
+theorem mem_iff_exists_certificate_strictVerifier {enc : α ↪ List Bool} {p : Polynomial ℕ}
+    {V : α × List Bool → Bool} {A : Set α} (hV : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true) :
+    ∀ a, a ∈ A ↔ ∃ w : List Bool, w.length = p.eval (enc a).length ∧
+      (Cslib.Complexity.strictVerifier enc p V) (a, w) = true := by
   intro a
   rw [hV a]
   simp [strictVerifier_eq_true_iff]
 
 /-- Because `strictVerifier` checks the certificate length itself, an instance belongs to `A` iff
 some certificate of any length is accepted. -/
-theorem IsVerifier.exists_strictVerifier_eq_true_iff {enc : α ↪ List Bool} {p : Polynomial ℕ}
-    {V : α × List Bool → Bool} {A : Set α} (hV : IsVerifier enc p V A) (a : α) :
+theorem exists_strictVerifier_eq_true_iff {enc : α ↪ List Bool} {p : Polynomial ℕ}
+    {V : α × List Bool → Bool} {A : Set α} (hV : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true) (a : α) :
     a ∈ A ↔ ∃ w : List Bool, Cslib.Complexity.strictVerifier enc p V (a, w) = true := by
   rw [hV a]
   simp [strictVerifier_eq_true_iff]
