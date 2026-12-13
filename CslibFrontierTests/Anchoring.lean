@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredLocalUnitary
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPriorTraceDeviation
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
 import CslibFrontier.Computability.PCP.TwoProverGame.Tsirelson
@@ -1158,3 +1159,105 @@ example (S : Cslib.PCP.QuantumStrategy (Fin 3 → Option Bool) (Fin 3 → Option
   rintro ⟨t, a, b⟩ ht u hu
   exact checkedVectorGivenAlice_purifies_winningMarginal acceptingGame half C S e
     hW t a b (hbranch t a b) 0 u ht hu
+
+/-- The support penalty is one if either endpoint is missing, including when only the
+anchor has zero winning mass. It is zero when both endpoints occur. -/
+example :
+    let P : PMF (Unit × (Fin 1 → Bool)) := PMF.pure ((), fun _ => false)
+    winningAnchorMiss P false 0 () false = 0 ∧
+      winningAnchorMiss P false 0 () true = 1 ∧ winningAnchorMiss P true 0 () false = 1 := by
+  simp [winningAnchorMiss, WinningQuestionSupported, PMF.pure_map]
+
+open Finset in
+/-- A one-coordinate transcript supported on a left nonanchor message gives positive
+missing mass when both questions are erased, in either tagged redraw. -/
+example :
+    let C : Finset (Fin 1) := ∅
+    let e : Fin 1 ≃ {i : Fin 1 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+    let t : Cslib.PCP.ParallelRepetition.Revealed (Option Bool) (Option Bool) C :=
+      ⟨fun _ => (none, none), fun _ => Sum.inl (some false)⟩
+    let z := ((t, fun _ : C => (false, false)),
+      fun _ : {i : Fin 1 // i ∉ C} => (some false, none))
+    let Q := PMF.pure z
+    let left :=
+      taggedPairAnchorMissMass C acceptingGame half Q Prod.snd (Sum.inl ∘ Prod.fst) none e
+    let right :=
+      taggedPairAnchorMissMass C acceptingGame half Q Prod.fst (Sum.inr ∘ Prod.snd) none e
+    0 < left ∧ 0 < right := by
+  classical
+  intro C e t z Q left right
+  have hpos (read : Option Bool × Option Bool → Option Bool)
+      (tag : Option Bool × Option Bool → Option Bool ⊕ Option Bool)
+      (htag : tag (none, none) ≠ Sum.inl (some false)) :
+      0 < taggedPairAnchorMissMass C acceptingGame half Q read tag none e := by
+    let r := restTranscript C (e 0) z
+    let label := restoreCheckedTranscript C (e 0) r (tag (none, none))
+    let P := Q.map (questionTranscriptProjection C read e)
+    have hm : ¬ WinningQuestionSupported P 0 label (read (none, none)) := by
+      intro h
+      change (_, _) ∈ (P.map fun v => (v.1, v.2 0)).support at h
+      simp only [P, Q, PMF.pure_map, PMF.mem_support_pure_iff] at h
+      have hmsg := congrArg (fun v => v.1.1.halves (e 0)) h
+      exact htag (by simpa [label, restoreCheckedTranscript, questionTranscriptProjection, z, t]
+        using hmsg)
+    have hmiss (i : Fin 1) (t' : _) (u : Option Bool) : 0 ≤ winningAnchorMiss P none i t' u := by
+      unfold winningAnchorMiss
+      split <;> norm_num
+    unfold taggedPairAnchorMissMass taggedPairScore
+    apply sum_pos' (fun i _ => sum_nonneg fun q _ => mul_nonneg ENNReal.toReal_nonneg
+      (sum_nonneg fun r' _ => mul_nonneg ENNReal.toReal_nonneg (hmiss _ _ _)))
+    refine ⟨0, mem_univ _, ?_⟩
+    apply sum_pos' (fun q _ => mul_nonneg ENNReal.toReal_nonneg
+      (sum_nonneg fun r' _ => mul_nonneg ENNReal.toReal_nonneg (hmiss _ _ _)))
+    refine ⟨(none, none), mem_univ _, mul_pos ?_ ?_⟩
+    · rw [anchored_questions_apply]
+      norm_num [half, ENNReal.toReal_pow]
+    · apply sum_pos' (fun r' _ => mul_nonneg ENNReal.toReal_nonneg (hmiss _ _ _))
+      refine ⟨r, mem_univ _, ?_⟩
+      change 0 < ((Q.map (restTranscript C (e 0))) r).toReal *
+        winningAnchorMiss P none 0 label (read (none, none))
+      simp [Q, r, PMF.pure_map, winningAnchorMiss, hm]
+  exact ⟨hpos Prod.snd (Sum.inl ∘ Prod.fst) (by decide),
+    hpos Prod.fst (Sum.inr ∘ Prod.snd) (by decide)⟩
+
+/-- The fixed-right-tag estimate acts on Alice's original two-dimensional local system
+and allows division by the alignment scale at anchor rate one half. -/
+example (S : Cslib.PCP.QuantumStrategy (Fin 2 → Option Bool) (Fin 2 → Option Bool)
+    (Fin 2 → Bool) (Fin 2 → Bool) (Fin 2) (Fin 3)) :
+    let C : Finset (Fin 2) := {0}
+    let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+    let T := transcriptLaw acceptingGame half C S
+    let W := winsOnChecked acceptingGame half C
+    ∃ hW : ∃ z ∈ W, z ∈ T.support,
+      let Q := T.filter W hW
+      let Label := Cslib.PCP.ParallelRepetition.Revealed (Option Bool) (Option Bool) C ×
+        ((C → Bool) × (C → Bool))
+      ∃ V : Fin 1 → Label → Option Bool → Matrix (Fin 2) (Fin 2) ℂ,
+        (∀ i t x, V i t x ∈ Matrix.unitaryGroup (Fin 2) ℂ) ∧
+        taggedPairScore C acceptingGame half Q Prod.fst (fun _ => Sum.inr none) e
+          (fun i label x =>
+            let (t, a, b) := label
+            let v u := checkedVectorGivenAlice acceptingGame half C S (e i) t u a b
+            localUnitaryErrorSq (V i label x) (v none) (v x)) ≤
+          anchoredAlignmentBound half 1 4 1 / ((half : ℝ) * anchoredAlignmentScale half) := by
+  dsimp only
+  let C : Finset (Fin 2) := {0}
+  let e : Fin 1 ≃ {i : Fin 2 // i ∉ C} := (Fintype.equivFinOfCardEq (by decide)).symm
+  let T := transcriptLaw acceptingGame half C S
+  let W := winsOnChecked acceptingGame half C
+  have hW : ∃ z ∈ W, z ∈ T.support := by
+    rw [show W = Set.univ from acceptingGame_winsOnChecked]
+    obtain ⟨z, hz⟩ := T.support_nonempty
+    exact ⟨z, Set.mem_univ _, hz⟩
+  obtain ⟨V, hV, hbound⟩ :=
+    exists_alice_anchorLocalUnitary_le C acceptingGame half S e hW
+  refine ⟨hW, V, hV, ?_⟩
+  have hp : 0 < (half : ℝ) * anchoredAlignmentScale half := by
+    norm_num [anchoredAlignmentScale, half]
+  rw [le_div_iff₀ hp, mul_comm]
+  have hc : Fintype.card (({0} : Finset (Fin 2)) → Bool × Bool) = 4 := by decide
+  have hmass : (transcriptLaw acceptingGame half C S).toOuterMeasure
+      (winsOnChecked acceptingGame half C) = 1 := by
+    rw [acceptingGame_winsOnChecked, PMF.toOuterMeasure_apply,
+      Set.indicator_univ, PMF.tsum_coe]
+  simpa only [C, hc, hmass, ENNReal.toReal_one] using hbound
