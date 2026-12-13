@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.
 public import CslibFrontier.Foundations.Quantum.Algebra.SuccessfulAgreement
 public import Mathlib.Data.Fin.Tuple.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # The vertical axis test and decoded polynomial measurements

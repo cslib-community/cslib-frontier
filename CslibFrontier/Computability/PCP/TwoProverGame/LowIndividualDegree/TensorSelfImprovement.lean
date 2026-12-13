@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerifierSelfImprovement
 public import Mathlib.Data.Fintype.Option
-import CslibFrontier.Foundations.Quantum.Algebra.CStar
 import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
 import CslibFrontier.Foundations.Quantum.Algebra.TensorState
 import CslibFrontier.Foundations.Quantum.POVM.Optimization

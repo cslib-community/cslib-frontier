@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementSandwich
 import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementCollision
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Quantum.Algebra.MeasurementMixture
 import CslibFrontier.Foundations.Quantum.Algebra.SandwichedMeasurement
 
 /-!

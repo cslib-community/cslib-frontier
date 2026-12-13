@@ -13,11 +13,8 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.
 public import CslibFrontier.Foundations.Quantum.Algebra.SuccessfulAgreement
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Probability.IID.Distinct
-import CslibFrontier.Probability.PMF.Event
-import Mathlib.Algebra.Order.BigOperators.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
-import Mathlib.Algebra.Polynomial.Roots
 
 /-!
 # Pasted polynomial agreement with vertical lines

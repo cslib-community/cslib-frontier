@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Quantum.Algebra.CompletedMeasurement
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Quantum.Algebra.CStar
 
 /-!
 # Consistency after completing a submeasurement

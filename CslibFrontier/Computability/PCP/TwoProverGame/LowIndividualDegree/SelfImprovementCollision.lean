@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialMeasurement
-import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Quantum.Algebra.CompletedMeasurement
 import CslibFrontier.Foundations.Quantum.Algebra.SandwichedMeasurement
 
 /-!

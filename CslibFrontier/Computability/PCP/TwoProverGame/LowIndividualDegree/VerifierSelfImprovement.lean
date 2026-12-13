@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementConsistency
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerticalAxis
 import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerifierPointVariance
-import CslibFrontier.Foundations.Quantum.Algebra.CStar
 
 /-!
 # Self-improvement bounds from the verifier

@@ -12,7 +12,6 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
-import Mathlib.Data.Fin.Tuple.Basic
 
 /-!
 # Last-coordinate slices of the low individual degree test

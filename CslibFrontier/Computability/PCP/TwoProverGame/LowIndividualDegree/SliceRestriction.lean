@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.RestrictedStrategy
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerticalAxis
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
 import CslibFrontier.Probability.PMF.UniformBridge
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Restriction to a coordinate slice

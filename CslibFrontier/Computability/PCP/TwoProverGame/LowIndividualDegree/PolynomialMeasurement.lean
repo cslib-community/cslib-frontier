@@ -13,7 +13,6 @@ public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Probability.InnerProductResampling
 import CslibFrontier.Foundations.Quantum.Algebra.MeasurementMixture
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Polynomial measurements, averaged point effects, and weighted point variance

@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialMeasurement
 public import CslibFrontier.Foundations.Quantum.Algebra.SuccessfulAgreement
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Quantum.Algebra.MeasurementMixture
 import CslibFrontier.Foundations.Quantum.Algebra.SandwichedMeasurement
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # The sandwiched polynomial submeasurement

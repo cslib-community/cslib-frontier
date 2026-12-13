@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.
 public import CslibFrontier.Foundations.Quantum.Algebra.PrefixCommutator
 import CslibFrontier.Foundations.Quantum.Algebra.CommutatorTransfer
 import CslibFrontier.Foundations.Quantum.Algebra.CStar
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Point commutation from diagonal lines

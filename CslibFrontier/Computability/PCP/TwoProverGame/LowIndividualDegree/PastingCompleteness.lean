@@ -13,7 +13,6 @@ import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Probability.IID.Distinct
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Local agreement of incompatible slice transcripts

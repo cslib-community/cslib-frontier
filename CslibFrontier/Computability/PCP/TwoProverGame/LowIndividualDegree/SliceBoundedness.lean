@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PointCommutativity
 import CslibFrontier.Foundations.Quantum.Algebra.GatedAgreement
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Quantum.Algebra.MeasurementMixture
 
 /-!
 # Transferring point agreement and boundedness to evaluated slices
@@ -140,13 +139,12 @@ theorem abs_average_evaluated_failure_rightPoint_le {β : Type*} [Fintype β]
     rw [sum_comm, Fintype.sum_prod_type]
     refine sum_congr rfl fun b _ => ?_
     simp only [mul_assoc]
-    conv_lhs =>
-      arg 2
-      ext a
-      rw [← one_mul ((evaluatePolynomialMeasurement P u).effect (some a) * _)]
-    rw [sum_re_mul_evaluatePolynomialMeasurement_some]
+    have hsum_eval := sum_re_mul_evaluatePolynomialMeasurement_some φ P u (fun _ => 1)
+      (fun a => N.effect (some b) * (P.effect none * (C.effect b * (B u).effect a)))
+    simp only [one_mul] at hsum_eval
+    rw [hsum_eval]
     refine sum_congr rfl fun g _ => congrArg (fun x => (φ x).re) ?_
-    simp only [one_mul, L, Y, K, star_mul, (P.nonneg _).isSelfAdjoint.star_eq,
+    simp only [L, Y, K, star_mul, (P.nonneg _).isSelfAdjoint.star_eq,
       (C.nonneg _).isSelfAdjoint.star_eq, mul_assoc]
     rw [← mul_assoc (P.effect (some g)) (P.effect (some g)), hp,
       (hpC (some g) b).symm.left_comm, (hnC (some b) b).symm.left_comm,

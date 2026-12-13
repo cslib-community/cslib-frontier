@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SliceSelfImprovement
 import CslibFrontier.Foundations.Data.Finset.Holder
-import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
 # Error budget for the low-individual-degree induction

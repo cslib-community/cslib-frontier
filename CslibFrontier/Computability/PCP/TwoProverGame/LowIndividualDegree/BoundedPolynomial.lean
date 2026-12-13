@@ -13,7 +13,6 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
-import Mathlib.Data.Fintype.Pi
 
 /-!
 # Polynomials of bounded individual degree
@@ -26,6 +25,11 @@ finitely many exponent tuples within those bounds.
 
 * `Cslib.PCP.LowIndividualDegree.BoundedPolynomial`: the type of polynomial answers
   with the supplied individual-degree bound.
+
+## Main results
+
+* `Cslib.PCP.LowIndividualDegree.expect_evaluation_collision_le`: two distinct
+  bounded polynomials agree on at most an `m * d / |F|` fraction of points.
 -/
 
 public section
