@@ -332,6 +332,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.SteaneCode
 public import CslibFrontier.Algorithms.WordRAM.PatternTextInput
 public import CslibFrontier.DataStructure.FusionTree.Sketch
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.Acceptance
+public import CslibFrontier.Computability.Communication.SignRankMarginSeparation.SparseForster
 public import CslibFrontier.GameTheory.Strategic.Smooth
 public import CslibFrontier.Probability.LampChart.Separation
 public import CslibFrontier.Computability.Kolmogorov.LevinCoding
@@ -2196,6 +2197,7 @@ public import CslibFrontier.Computability.WordRAM.Subroutine
 public import CslibFrontier.Crypto.Computational.ElGamal.KeyDerivation
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Producer
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games.Repetition
+public import CslibFrontier.Computability.Communication.SignRankMarginSeparation.Isotropic
 public import CslibFrontier.Computability.WordRAM.Randomized.SampleBits
 public import CslibFrontier.Foundations.Quantum.Naimark
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.CoverFree
@@ -4128,6 +4130,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreePro
 public import CslibFrontier.DataStructure.SplayTree.WilberFirst
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Separation
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FalseOverflow
+public import CslibFrontier.Computability.Communication.SignRankMarginSeparation.OrEq
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaTickProg
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotDetectorTransport
 public import CslibFrontier.DataStructure.BTree.Comparisons.LookupLowerBound
@@ -10166,6 +10169,7 @@ public import CslibFrontier.Computability.Distributed.MutualExclusion.Bakery.Def
 public import CslibFrontier.Probability.Chernoff
 public import CslibFrontier.Foundations.LinearAlgebra.Rank
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Decrease
+public import CslibFrontier.Computability.Communication.SignRankMarginSeparation.OrCompose
 public import CslibFrontier.Computability.WordRAM.Multiword.Shift
 public import CslibFrontier.Computability.Complexity.Problems.UCONN
 public import CslibFrontier.Computability.Complexity.Classes.MIP.Terminal
