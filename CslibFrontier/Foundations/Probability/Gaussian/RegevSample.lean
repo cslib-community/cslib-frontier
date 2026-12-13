@@ -602,7 +602,7 @@ local instance discreteTopology_natCast_smul (L : Submodule ℤ E) [DiscreteTopo
 
 /-- Conditional scalar-plus-noise distribution on `UnitAddCircle` given residue `a`. -/
 private def condNoiseMeasure (L : Submodule ℤ E) [DiscreteTopology L]
-    (b : Module.Basis ι ℤ L) (q : ℕ) [NeZero q]
+    (b : Module.Basis ι ℤ L) (q : ℕ)
     (r α' : ℝ) (hr : 0 < r) (e : E) (a : ι → ZMod q) : Measure UnitAddCircle :=
   (Measure.conv
     (((discreteGaussian ((q : ℝ) • L) r hr (-(coefficientLift L b q a : E))).toMeasure.map
@@ -612,7 +612,7 @@ private def condNoiseMeasure (L : Submodule ℤ E) [DiscreteTopology L]
 
 omit [BorelSpace E] in
 private theorem isProbabilityMeasure_condNoiseMeasure (L : Submodule ℤ E) [DiscreteTopology L]
-    (b : Module.Basis ι ℤ L) (q : ℕ) [NeZero q] (r α' : ℝ) (hr : 0 < r) (e : E)
+    (b : Module.Basis ι ℤ L) (q : ℕ) (r α' : ℝ) (hr : 0 < r) (e : E)
     (a : ι → ZMod q) : IsProbabilityMeasure (condNoiseMeasure L b q r α' hr e a) := by
   unfold condNoiseMeasure
   infer_instance
