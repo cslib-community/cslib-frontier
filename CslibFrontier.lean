@@ -3050,6 +3050,7 @@ public import CslibFrontier.Computability.Program.Blocks
 public import CslibFrontier.Computability.Complexity.Problems.SharpSAT
 public import CslibFrontier.DataStructure.BPlusTree.Height
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.DualTableCursorCore
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound.BivariatePoly
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage2
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.AmplifiedMACircuit
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeMetaProg
@@ -3758,6 +3759,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Concrete
 public import CslibFrontier.Algorithms.Lean.HousingMarket.SequentialCycles
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.Exterior
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Compile
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound.OrbitAvg
 public import CslibFrontier.Algorithms.Lean.Huffman.Alphabetic.GarsiaWachs.Optimality
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceMaps
 public import CslibFrontier.Computability.Complexity.Problems.CSP.OneHot3.Compiler
@@ -4158,6 +4160,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Tribes
 public import CslibFrontier.Computability.PolyTime.CSP.OneHot
 public import CslibFrontier.Algorithms.WordRAM.Recursive.Reverse
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound.IndPoly
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Compression
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Representation
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Char2AdditiveFold
