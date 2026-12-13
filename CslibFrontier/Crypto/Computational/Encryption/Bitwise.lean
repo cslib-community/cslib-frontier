@@ -306,74 +306,6 @@ private theorem isPPTOn_bitwiseToSingleAt_choose
       (fun p => (bitwiseToSingleAt valid encrypt maxLen adversary p.2).choose p.1.1 p.1.2) := by
   realize_ppt [bitwiseToSingleAt, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ChoiceOut.state]
 
-/-- `bitwiseToSingleAt` is uniformly strict PPT whenever `valid` and `maxLen` are computable in
-polynomial time and `encrypt` and `adversary` are strict PPT. -/
-theorem isPPT_bitwiseToSingleAt
-    {valid : ℕ → List Bool → List Bool → List Bool → Bool}
-    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
-    {maxLen : ℕ → ℕ} {adversary : WordAdversary}
-    (hvalid : ComputableInPolyTime (fun ⟨n, k, m₀, m₁⟩ => valid n k m₀ m₁)
-      (encChallengePairInput encBits) encBool)
-    (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, b⟩ => encrypt n k b))
-    (hmax : ComputableInPolyTime maxLen encUnary encUnary)
-    (hadversary : adversary.IsPPT) (split : ℕ) :
-    (bitwiseToSingleAt valid encrypt maxLen adversary split).IsPPT where
-  choose := by
-    have _ := isPPTOn_bitwiseToSingleAt_choose (encrypt := encrypt) hvalid hmax hadversary
-    realize_ppt
-  guess := by
-    have _ : IsPPTOn encGuessInput (encList encBits)
-        (fun p : ℕ × List Bool × List Bool =>
-          (bitwiseToSingleStateDecoder.decode p.2.1).front.mapM
-            (encrypt p.1 (bitwiseToSingleStateDecoder.decode p.2.1).pk)) :=
-      IsPPTOn.mapMWith (element := encBool) (by realize_ppt)
-        (ComputableInPolyTime.bitsToList.comp (by realize_ppt))
-    have _ : IsPPTOn (encProd encGuessInput (encList encBits)) (encList encBits)
-        (fun q : (ℕ × List Bool × List Bool) × List (List Bool) =>
-          (bitwiseToSingleStateDecoder.decode q.1.2.1).back.mapM
-            (encrypt q.1.1 (bitwiseToSingleStateDecoder.decode q.1.2.1).pk)) :=
-      IsPPTOn.mapMWith (element := encBool) (by realize_ppt)
-        (ComputableInPolyTime.bitsToList.comp (by realize_ppt))
-    realize_ppt [bitwiseToSingleAt]
-
-/-- `bitwiseToSingle` is uniformly strict PPT whenever `valid` and `maxLen` are computable in
-polynomial time and `encrypt` and `adversary` are strict PPT. -/
-theorem isPPT_bitwiseToSingle
-    {valid : ℕ → List Bool → List Bool → List Bool → Bool}
-    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
-    {maxLen : ℕ → ℕ} {adversary : WordAdversary}
-    (hvalid : ComputableInPolyTime (fun ⟨n, k, m₀, m₁⟩ => valid n k m₀ m₁)
-      (encChallengePairInput encBits) encBool)
-    (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, b⟩ => encrypt n k b))
-    (hmax : ComputableInPolyTime maxLen encUnary encUnary)
-    (hadversary : adversary.IsPPT) :
-    (bitwiseToSingle valid encrypt maxLen adversary).IsPPT where
-  choose := by
-    have _ := isPPTOn_bitwiseToSingleAt_choose (encrypt := encrypt) hvalid hmax hadversary
-    realize_ppt [bitwiseToSingle]
-  guess := (isPPT_bitwiseToSingleAt hvalid hencrypt hmax hadversary 0).guess
-
-/-- The `choose` stage of `bitwiseToSingle` at `(n, pk)` depends only on `valid n`, `maxLen n`,
-and `adversary.choose n pk`. -/
-theorem bitwiseToSingle_choose_congr
-    {valid₁ valid₂ : ℕ → List Bool → List Bool → List Bool → Bool}
-    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
-    {maxLen₁ maxLen₂ : ℕ → ℕ} {A₁ A₂ : WordAdversary} {n : ℕ} {pk : List Bool}
-    (hv : valid₁ n = valid₂ n) (hm : maxLen₁ n = maxLen₂ n)
-    (hc : A₁.choose n pk = A₂.choose n pk) :
-    (bitwiseToSingle valid₁ encrypt maxLen₁ A₁).choose n pk =
-      (bitwiseToSingle valid₂ encrypt maxLen₂ A₂).choose n pk := by
-  simp only [bitwiseToSingle, bitwiseToSingleAt, hv, hm, hc]
-
-/-- The `guess` stage of `bitwiseToSingle` depends only on `encrypt` and `adversary.guess`. -/
-theorem bitwiseToSingle_guess_congr
-    {valid₁ valid₂ : ℕ → List Bool → List Bool → List Bool → Bool}
-    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
-    {maxLen₁ maxLen₂ : ℕ → ℕ} {A₁ A₂ : WordAdversary} (hg : A₁.guess = A₂.guess) :
-    (bitwiseToSingle valid₁ encrypt maxLen₁ A₁).guess =
-      (bitwiseToSingle valid₂ encrypt maxLen₂ A₂).guess := by
-  simp only [bitwiseToSingle, bitwiseToSingleAt, hg]
-
 /-- The `guess` stage of `bitwiseToSingle` is uniform strict PPT whenever `encrypt` and
 `adversary.guess` are, independently of `valid`, `maxLen`, and `adversary.choose`. -/
 theorem isPPTOn_bitwiseToSingle_guess
@@ -399,6 +331,62 @@ theorem isPPTOn_bitwiseToSingle_guess
     IsPPTOn.mapMWith (element := encBool) (by realize_ppt)
       (ComputableInPolyTime.bitsToList.comp (by realize_ppt))
   realize_ppt [bitwiseToSingle, bitwiseToSingleAt]
+
+/-- `bitwiseToSingleAt` is uniformly strict PPT whenever `valid` and `maxLen` are computable in
+polynomial time and `encrypt` and `adversary` are strict PPT. -/
+theorem isPPT_bitwiseToSingleAt
+    {valid : ℕ → List Bool → List Bool → List Bool → Bool}
+    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
+    {maxLen : ℕ → ℕ} {adversary : WordAdversary}
+    (hvalid : ComputableInPolyTime (fun ⟨n, k, m₀, m₁⟩ => valid n k m₀ m₁)
+      (encChallengePairInput encBits) encBool)
+    (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, b⟩ => encrypt n k b))
+    (hmax : ComputableInPolyTime maxLen encUnary encUnary)
+    (hadversary : adversary.IsPPT) (split : ℕ) :
+    (bitwiseToSingleAt valid encrypt maxLen adversary split).IsPPT where
+  choose := by
+    have _ := isPPTOn_bitwiseToSingleAt_choose (encrypt := encrypt) hvalid hmax hadversary
+    realize_ppt
+  guess :=
+    isPPTOn_bitwiseToSingle_guess (valid := valid) (maxLen := maxLen) hencrypt hadversary.guess
+
+/-- `bitwiseToSingle` is uniformly strict PPT whenever `valid` and `maxLen` are computable in
+polynomial time and `encrypt` and `adversary` are strict PPT. -/
+theorem isPPT_bitwiseToSingle
+    {valid : ℕ → List Bool → List Bool → List Bool → Bool}
+    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
+    {maxLen : ℕ → ℕ} {adversary : WordAdversary}
+    (hvalid : ComputableInPolyTime (fun ⟨n, k, m₀, m₁⟩ => valid n k m₀ m₁)
+      (encChallengePairInput encBits) encBool)
+    (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, b⟩ => encrypt n k b))
+    (hmax : ComputableInPolyTime maxLen encUnary encUnary)
+    (hadversary : adversary.IsPPT) :
+    (bitwiseToSingle valid encrypt maxLen adversary).IsPPT where
+  choose := by
+    have _ := isPPTOn_bitwiseToSingleAt_choose (encrypt := encrypt) hvalid hmax hadversary
+    realize_ppt [bitwiseToSingle]
+  guess := isPPTOn_bitwiseToSingle_guess hencrypt hadversary.guess
+
+/-- The `choose` stage of `bitwiseToSingle` at `(n, pk)` depends only on `valid n`, `maxLen n`,
+and `adversary.choose n pk`. -/
+theorem bitwiseToSingle_choose_congr
+    {valid₁ valid₂ : ℕ → List Bool → List Bool → List Bool → Bool}
+    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
+    {maxLen₁ maxLen₂ : ℕ → ℕ} {A₁ A₂ : WordAdversary} {n : ℕ} {pk : List Bool}
+    (hv : valid₁ n = valid₂ n) (hm : maxLen₁ n = maxLen₂ n)
+    (hc : A₁.choose n pk = A₂.choose n pk) :
+    (bitwiseToSingle valid₁ encrypt maxLen₁ A₁).choose n pk =
+      (bitwiseToSingle valid₂ encrypt maxLen₂ A₂).choose n pk := by
+  simp only [bitwiseToSingle, bitwiseToSingleAt, hv, hm, hc]
+
+/-- The `guess` stage of `bitwiseToSingle` depends only on `encrypt` and `adversary.guess`. -/
+theorem bitwiseToSingle_guess_congr
+    {valid₁ valid₂ : ℕ → List Bool → List Bool → List Bool → Bool}
+    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
+    {maxLen₁ maxLen₂ : ℕ → ℕ} {A₁ A₂ : WordAdversary} (hg : A₁.guess = A₂.guess) :
+    (bitwiseToSingle valid₁ encrypt maxLen₁ A₁).guess =
+      (bitwiseToSingle valid₂ encrypt maxLen₂ A₂).guess := by
+  simp only [bitwiseToSingle, bitwiseToSingleAt, hg]
 
 /-- The advised `choose` stage of `bitwiseToSingle`, reading an extra context/advice word `a`
 alongside `1ⁿ` and `pk`, is uniform strict PPT whenever `valid`, `maxLen`, and `choose` are. -/
