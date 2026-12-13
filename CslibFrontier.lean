@@ -1660,6 +1660,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.ThresholdSea
 public import CslibFrontier.MachineLearning.UniformLearning.DecisionTreeClass
 public import CslibFrontier.Foundations.Geometry.CAT0.Angle
 public import CslibFrontier.Computability.Complexity.Classes.Advice.OneBit
+public import CslibFrontier.Foundations.Probability.Gaussian.RegevSample
 public import CslibFrontier.Probability.IID.Fintype
 public import CslibFrontier.Probability.SmallBias.ViolaLowDegree
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.WilliamsNCAndPPoly
