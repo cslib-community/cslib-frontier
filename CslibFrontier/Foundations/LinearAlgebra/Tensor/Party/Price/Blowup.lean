@@ -14,8 +14,11 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 
 For fixed nonempty parties each tensor's spectral value is between zero and its number of
 entries. Compactness of these intervals gives pointwise ultralimits which preserve all the
-spectral-point laws. If the rescaled diagonal rates and wire distances converge, these
-limits give an actual spectral space with compatible prices on tensors with a nonzero entry.
+spectral-point laws. Convergence of the rescaled chart distances controls the rates
+of every finite set by transport of a binary diagonal. This gives a spectral space
+with compatible prices on tensors with a nonzero entry.
+
+## Main results
 
 `SpectralPoint.exists_ultralimit` gives the compactness step for
 `SpectralSpace.exists_of_rescaled_family`. The final result
@@ -64,25 +67,90 @@ end
 
 namespace SpectralSpace
 
-variable {K : Type*} [Field K] {Y : Type*} {E : Type}
-  [PseudoMetricSpace Y] [DecidableEq Y] [PseudoMetricSpace E] [DecidableEq E]
-  (S : SpectralSpace K Y)
+variable {K : Type*} [Field K] {E : Type*} [PseudoMetricSpace E] [DecidableEq E]
 
-/-- Realize rescaled diagonal limits as the rates of a native spectral space. Its tensor
-prices are ultralimits of the rescaled original prices, including when the limiting rate is
-zero. A chart is required to recover each pair distance only in the limit. -/
+omit [PseudoMetricSpace E] in
+private theorem labels (A : Finset E) (ha : A.Nonempty) :
+    ∃ (n : ℕ) (_ : 0 < n) (z : Fin n → E), univ.image z = A := by
+  let e := Fintype.equivFin A
+  refine ⟨_, Fintype.card_pos_iff.mpr ha.to_subtype, Subtype.val ∘ e.symm, ?_⟩
+  ext x
+  simp only [mem_image, mem_univ, true_and, Function.comp_apply]
+  exact ⟨fun ⟨i, hi⟩ => hi ▸ (e.symm i).property, fun hx => ⟨e ⟨x, hx⟩, by simp⟩⟩
+
+/-- Collapsing every leg of a binary diagonal to one site bounds its rate by the
+sum of the distances moved. -/
+theorem delta_image_le_sum_dist (S : SpectralSpace K E) {n : ℕ} [NeZero n]
+    (z : Fin n → E) (o : E) : S.delta (univ.image z) ≤ ∑ i, dist (z i) o := by
+  have hne : (unit K (Fin n) 2).entry (fun _ => (0 : Fin 2)) ≠ 0 := by
+    rw [unit_entry_of fun _ _ => rfl]
+    exact one_ne_zero
+  have h := S.toPricedSpace.transport z (fun _ => o) _ hne
+  rw [S.price_unit_two, S.toPricedSpace.price_const o hne, sub_zero] at h
+  have hc (i : Fin n) : Fintype.card ((unit K (Fin n) 2).Index i) = 2 :=
+    (Fintype.card_congr (Equiv.refl (Fin 2))).trans (Fintype.card_fin _)
+  simp only [hc, Nat.cast_ofNat, ← sum_mul] at h
+  apply le_of_mul_le_mul_right _ (Real.log_pos (by norm_num : (1 : ℝ) < 2))
+  exact (le_abs_self _).trans h
+
+omit [DecidableEq E] in
+private theorem rate_limit {α : Type*} {V : α → Type*}
+    [∀ a, PseudoMetricSpace (V a)] [∀ a, DecidableEq (V a)] (G : ∀ a, SpectralSpace K (V a))
+    (U : Ultrafilter α) (chart : ∀ a, E → V a) (r : α → ℝ)
+    (hm : ∀ x y, Tendsto (fun a => r a * dist (chart a x) (chart a y)) U (𝓝 (dist x y)))
+    (A : Finset E) : ∃ d : ℝ, 0 ≤ d ∧
+      Tendsto (fun a => r a * (G a).delta (A.image (chart a))) U (𝓝 d) := by
+  rcases A.eq_empty_or_nonempty with rfl | ha
+  · exact ⟨0, le_rfl, by simp [SpectralSpace.delta_empty]⟩
+  classical
+  obtain ⟨n, hn, z, hz⟩ := labels A ha
+  obtain ⟨o, _⟩ := ha
+  let : NeZero n := ⟨hn.ne'⟩
+  let D (a : α) := ∑ i, r a * dist (chart a (z i)) (chart a o)
+  let L := ∑ i, dist (z i) o
+  let f (a : α) := r a * (G a).delta (A.image (chart a))
+  have hD : Tendsto D U (𝓝 L) := tendsto_finsetSum univ fun i _ => hm (z i) o
+  have hL : 0 ≤ L := sum_nonneg fun _ _ => dist_nonneg
+  have hbounds (a : α) : f a ∈ Set.Icc (min (D a) 0) (max (D a) 0) := by
+    have h := (G a).delta_image_le_sum_dist (chart a ∘ z) (chart a o)
+    rw [← image_image, hz] at h
+    simp only [Function.comp_apply] at h
+    unfold f D
+    rw [← mul_sum]
+    rcases le_total 0 (r a) with hr | hr
+    · exact ⟨(min_le_right _ _).trans (mul_nonneg hr ((G a).delta_nonneg _)),
+        (mul_le_mul_of_nonneg_left h hr).trans (le_max_left _ _)⟩
+    · exact ⟨(min_le_left _ _).trans (mul_le_mul_of_nonpos_left h hr),
+        (mul_nonpos_of_nonpos_of_nonneg hr ((G a).delta_nonneg _)).trans (le_max_right _ _)⟩
+  have hlo : Tendsto (fun a => min (D a) 0) U (𝓝 0) := by
+    simpa only [min_eq_right hL] using hD.min (tendsto_const_nhds (x := (0 : ℝ)))
+  have hhi : Tendsto (fun a => max (D a) 0) U (𝓝 L) := by
+    simpa only [max_eq_left hL] using hD.max (tendsto_const_nhds (x := (0 : ℝ)))
+  obtain ⟨d, _, hd⟩ := (isCompact_Icc (a := (-1 : ℝ)) (b := L + 1)).ultrafilter_le_nhds
+    (U.map f) (by
+      rw [le_principal_iff, Ultrafilter.coe_map, Filter.mem_map]
+      filter_upwards [hlo.eventually (lt_mem_nhds (by norm_num : (-1 : ℝ) < 0)),
+        hhi.eventually (gt_mem_nhds (show L < L + 1 by linarith))] with a hl hu
+      exact ⟨hl.le.trans (hbounds a).1, (hbounds a).2.trans hu.le⟩)
+  have hf : Tendsto f U (𝓝 d) := hd
+  exact ⟨d, le_of_tendsto_of_tendsto' hlo hf fun a => (hbounds a).1, hf⟩
+
+/-- If the scaled chart distances converge to the target distances along an ultrafilter,
+the finite-set rates converge as well, and a spectral space realizes these rates and
+the limiting prices of all nonzero tensors. -/
 theorem exists_of_rescaled_family {α : Type*} {V : α → Type*}
     [∀ a, PseudoMetricSpace (V a)] [∀ a, DecidableEq (V a)] (G : ∀ a, SpectralSpace K (V a))
     (U : Ultrafilter α) (chart : ∀ a, E → V a)
-    (r : α → ℝ) (hr : ∀ᶠ a in (U : Filter α), 0 ≤ r a) (d : Finset E → ℝ)
-    (hd : ∀ A, Tendsto (fun a => r a * (G a).delta (A.image (chart a))) U (𝓝 (d A)))
+    (r : α → ℝ)
     (hmetric : ∀ x y, Tendsto (fun a => r a * dist (chart a x) (chart a y)) U (𝓝 (dist x y))) :
-    ∃ Q : SpectralSpace K E, Q.delta = d ∧
+    ∃ Q : SpectralSpace K E,
+      (∀ A, Tendsto (fun a => r a * (G a).delta (A.image (chart a))) U (𝓝 (Q.delta A))) ∧
       ∀ {I : Type} [Fintype I] [DecidableEq I] (z : I → E) (T : PartyTensor K I)
         (y : ∀ i, T.Index i), T.entry y ≠ 0 →
           Tendsto (fun a => r a * (G a).toPricedSpace.price (chart a ∘ z) T) U
             (𝓝 (Q.toPricedSpace.price z T)) := by
   classical
+  choose d hnonneg hd using rate_limit G U chart r hmetric
   let point {I : Type} [Fintype I] [DecidableEq I] (z : I → E) : SpectralPoint K I :=
     if _ : Nonempty I then (SpectralPoint.exists_ultralimit U (fun a => (G a).point
       (chart a ∘ z))).choose else SpectralPoint.support K I
@@ -104,23 +172,27 @@ theorem exists_of_rescaled_family {α : Type*} {V : α → Type*}
   let Q : SpectralSpace K E :=
     { point := point
       delta := d
-      delta_nonneg := fun A => ge_of_tendsto (hd A) (hr.mono fun a ha =>
-        mul_nonneg ha ((G a).delta_nonneg _))
+      delta_nonneg := hnonneg
       delta_empty := hzero
       delta_pair := fun x y => tendsto_nhds_unique (hd {x,y}) (by
         simpa only [image_insert, image_singleton, SpectralSpace.delta_pair] using hmetric x y)
       point_unit := fun z hpos n hn => by
         apply tendsto_nhds_unique (hp z (unit K _ n))
         apply tendsto_const_nhds.congr'
-        filter_upwards [hr, (hd (univ.image z)).eventually (lt_mem_nhds hpos)] with a ha hz
+        filter_upwards [(hd (univ.image z)).eventually (lt_mem_nhds hpos)] with a hz
         have hδ : 0 < (G a).delta (univ.image (chart a ∘ z)) := by
-          simpa only [image_image] using pos_of_mul_pos_right hz ha
+          rw [← image_image]
+          refine lt_of_le_of_ne ((G a).delta_nonneg _) fun he => ?_
+          rw [← he, mul_zero] at hz
+          exact lt_irrefl _ hz
         exact ((G a).point_unit _ hδ n hn).symm
       price_push := fun z π T y hy => tendsto_nhds_unique
         (hprice z (push π T) _ (push_entry_ne_zero π hy))
         ((hprice (z ∘ π) T y hy).congr fun a => congrArg (r a * ·)
           ((G a).price_push (chart a ∘ z) π T y hy).symm) }
-  exact ⟨Q, rfl, hprice⟩
+  exact ⟨Q, hd, hprice⟩
+
+variable {Y : Type*} [PseudoMetricSpace Y] [DecidableEq Y] (S : SpectralSpace K Y)
 
 /-- Ordinary limits of all nonzero tensor prices already determine a spectral blowup:
 the diagonal tensors supply its rates and an ultrafilter selects compatible spectral points. -/
@@ -134,27 +206,25 @@ theorem exists_of_tendsto_prices (chart : ℝ → E → Y)
       ∀ {I : Type} [Fintype I] [DecidableEq I] (z : I → E) (T : PartyTensor K I)
         (y : ∀ i, T.Index i), T.entry y ≠ 0 → Tendsto (fun h => S.toPricedSpace.price
           (chart h ∘ z) T / h) (𝓝[>] 0) (𝓝 (Q.toPricedSpace.price z T)) := by
-  have hpos : ∀ᶠ h : ℝ in 𝓝[>] 0, 0 < h := self_mem_nhdsWithin
   have hdiag (A : Finset E) : ∃ d : ℝ, Tendsto
       (fun h : ℝ => h⁻¹ * S.delta (A.image (chart h))) (𝓝[>] 0) (𝓝 d) := by
     rcases A.eq_empty_or_nonempty with rfl | ha
     · exact ⟨0, by simp [S.delta_empty]⟩
-    let : Nonempty A := ha.to_subtype
-    obtain ⟨d, hd⟩ := hp (fun v : A => v.val) (unit K A 2) (fun _ => (0 : Fin 2))
+    obtain ⟨n, hn, z, hz⟩ := labels A ha
+    let : NeZero n := ⟨hn.ne'⟩
+    obtain ⟨d, hd⟩ := hp z (unit K _ 2) (fun _ => (0 : Fin 2))
       (by rw [unit_entry_of fun _ _ => rfl]; exact one_ne_zero)
-    have himg (h : ℝ) : univ.image (chart h ∘ fun v : A => v.val) = A.image (chart h) := by
-      ext
-      simp [Function.comp_def]
-    simp_rw [S.price_unit_two, himg] at hd
+    simp_rw [S.price_unit_two, ← image_image, hz] at hd
     refine ⟨d / Real.log 2, (hd.div_const _).congr fun h => ?_⟩
     field_simp [(Real.log_pos (by norm_num : (1 : ℝ) < 2)).ne']
-  choose d hd using hdiag
   let U := Ultrafilter.of (𝓝[>] (0 : ℝ))
   have hU : (U : Filter ℝ) ≤ 𝓝[>] 0 := Ultrafilter.of_le _
   obtain ⟨Q, hQ, ht⟩ := exists_of_rescaled_family (fun _ => S) U chart Inv.inv
-    ((hpos.filter_mono hU).mono fun _ h => inv_nonneg.mpr h.le) d (fun A => (hd A).mono_left hU)
     (fun x y => (hm x y).mono_left hU)
-  refine ⟨Q, fun A => by simpa [hQ, div_eq_inv_mul] using hd A, ?_⟩
+  refine ⟨Q, fun A => ?_, ?_⟩
+  · obtain ⟨d, hd⟩ := hdiag A
+    rw [tendsto_nhds_unique (hQ A) (hd.mono_left hU)]
+    simpa only [div_eq_inv_mul] using hd
   intro I _ _ z T y hy
   obtain ⟨p, h⟩ := hp z T y hy
   have heq := tendsto_nhds_unique (h.mono_left hU) (by simpa [div_eq_inv_mul] using ht z T y hy)
