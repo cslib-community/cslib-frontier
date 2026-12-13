@@ -10,45 +10,49 @@ module
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Security
+public import CslibFrontier.Crypto.Computational.DiffieHellman.WordControlConcrete
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Concrete security, finite-control reductions, and sharpness for Chou–Orlandi OT
+# Concrete bounds, conditional reductions, and sharpness for Chou–Orlandi OT
 
 Packages `CslibFrontier.Crypto.Computational.ChouOrlandiOT.Scheme` and
-`CslibFrontier.Crypto.Computational.ChouOrlandiOT.Security` into concrete `(t, q, ε)`,
-`ControlProfile`, `Game.IndistinguishableWithin`, `< 1` regime, and sharpness/refutation bounds:
+`CslibFrontier.Crypto.Computational.ChouOrlandiOT.Security` into concrete query-bounded and
+`ComputesOracleInTimeOn` bounds, `ControlProfile` reduction infrastructure,
+`Game.IndistinguishableWithin`, `< 1` parameter regimes, and sharpness/refutation separations:
 
 * **Concrete statistical receiver privacy:** `coReceiverGame`, `coReceiver_indistinguishableWithin`
   (`(2 : ℝ≥0) / 2 ^ n` over arbitrary `{Resource}` and `Within`),
-  `coReceiver_invalidKey_indistinguishableWithin` (exact `0` error on malformed keys),
-  `coReceiverConcreteBound_lt_one` (`2 ≤ n → 2 / 2 ^ n < 1`), and the `0`-query uniform strict-PPT
-  distinguisher `coReceiverZeroElemDistinguisher` achieving exact nonzero advantage at least
-  `((2 ^ (n + (encNat (F.order d)).length) : ℝ≥0)⁻¹)` on every odd-order group
+  `coReceiver_invalidKey_indistinguishableWithin` (exact `0` error on malformed keys), and the
+  `0`-query uniform strict-PPT distinguisher `coReceiverZeroElemDistinguisher` achieving nonzero
+  advantage at least `((2 ^ (n + (encNat (F.order d)).length) : ℝ≥0)⁻¹)` on every odd-order group
   (`advantage_coReceiverZeroElemDistinguisher_ge`,
   `not_coReceiver_indistinguishableWithin_lt_bias`).
-* **Concrete `(t, q, ε)` ROM sender privacy & finite-control CDH/SqDH bounds:** explicit advantage
-  inequalities from `ComputesOracleInTimeAndQueriesOn`
-  (`advantage_coSender_le_of_computesOracleInTimeAndQueriesOn`,
-  `advantage_coSender_cdh_le_of_computesOracleInTimeAndQueriesOn`) and
-  `ComputesOracleInTimeOn` (`advantage_coSender_le_of_computesOracleInTimeOn`),
-  finite-control predicates `WithinWordSqDHControl`, `WithinWordCDHControl`, and
-  `WithinCOControlResources`, explicit `ControlProfile` and `ComputesInTimeOn` reduction overhead
-  extraction (`exists_withinWordCDHControl_coZeroCDHSolver`,
-  `exists_withinWordSqDHControl_coToSqDH`, `exists_withinWordCDHControl_coToCDH`,
-  `exists_withinCOControlResources_of_isOraclePPT`, `exists_computesInTimeOn_coToSqDH`,
-  `exists_computesInTimeOn_coToCDH`), concrete
-  `Game.IndistinguishableWithin` transfers (`coSender_indistinguishableWithin_of_sqDHControl`,
-  `coSender_indistinguishableWithin_of_control`), and asymptotic recovery of `COSenderPrivacy`
-  (`cdh_coSenderPrivacy_of_wordControlWithin`) and `WordCDH`/`CDH` (`wordCDH_of_controlWithin`,
-  `cdh_of_wordControlWithin`).
+* **Concrete ROM sender-privacy bounds (`IsQueryBounded` / `ComputesOracleInTimeOn`):** explicit
+  pointwise advantage inequalities from arbitrary query bounds
+  (`advantage_coSender_le_of_isQueryBounded`, `advantage_coSender_cdh_le_of_isQueryBounded`) and
+  `ComputesOracleInTimeOn` clocks (`advantage_coSender_le_of_computesOracleInTimeOn`).
+* **Conditional intermediate finite-control ROM sender-privacy reduction steps (`#4088`, `#5285`):**
+  `coSender_indistinguishableWithin_sqDH_of_reduction_le` and
+  `coSender_indistinguishableWithin_of_reduction_le` are NOT self-contained concrete security
+  theorems: `WithinCOControlResources` places only `IsQueryBounded` (and no tape/state/step
+  `ControlProfile` budget) on the receiver `R`, instead assuming caller-supplied type-(iv)
+  `WithinWordCDHControl` / `WithinWordSqDHControl` witnesses directly on the proof's constructed
+  reductions (`PrimeOrderGroupFamily.wordZeroCDHSolver`, `F.coToSqDH gen R r.c r.deg`, and
+  `sqDHToCDH (F.coToSqDH gen R r.c r.deg)`). Non-constructive existential `ControlProfile`
+  certificates for those reductions follow from `exists_withinControlProfile_of_isPPTOn`
+  (`exists_withinWordSqDHControl_coToSqDH`, `exists_withinWordCDHControl_coToCDH`,
+  `exists_withinCOControlResources_of_isOraclePPT`), and asymptotic `COSenderPrivacy` follows from
+  `cdh_coSenderPrivacy_of_wordControlWithin` via
+  `PrimeOrderGroupFamily.cdh_of_wordControlWithin`.
 * **Sharp `0` vs `1` ideal-OT query threshold for sender privacy:** the `2`-query uniform strict
   oracle-PPT receiver `coZeroKeySenderDistinguisher` (`1` OT query at `F.encode d 0` and `1` RO
   query at `F.encode d 0`) recovers `m₀` with probability `1`
@@ -66,13 +70,9 @@ Packages `CslibFrontier.Crypto.Computational.ChouOrlandiOT.Scheme` and
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coSenderConcreteError`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coSenderCDHConcreteError`: explicit sender-privacy
   input-length envelope and concrete Square-DH / CDH error surfaces.
-* `Cslib.Crypto.PrimeOrderGroupFamily.WithinWordSqDHControl`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.WithinWordCDHControl`: finite-control `ControlProfile`
-  admissibility predicates for word-level Square-DH and CDH solvers.
-* `Cslib.Crypto.PrimeOrderGroupFamily.coZeroCDHSolver`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.COControlResources`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.WithinCOControlResources`: zero-exponent CDH
-  solver, finite-control resource bundle, and admissibility predicate for ROM sender privacy.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.COControlResources`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.WithinCOControlResources`: finite-control reduction
+  resource bundle and caller-supplied admissibility predicate for ROM sender privacy.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coZeroKeySenderDistinguisher`: `2`-query uniform
   strict oracle-PPT receiver breaking any `0`-OT-query simulator.
 
@@ -80,16 +80,18 @@ Packages `CslibFrontier.Crypto.Computational.ChouOrlandiOT.Scheme` and
 
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coReceiver_indistinguishableWithin`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coReceiver_invalidKey_indistinguishableWithin`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coReceiverConcreteBound_lt_one`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.advantage_coReceiverZeroElemDistinguisher_ge`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.not_coReceiver_indistinguishableWithin_lt_bias`:
   concrete receiver security bounds and odd-order nonzero bias separation.
-* `DecodablePrimeOrderGroupFamily.advantage_coSender_le_of_computesOracleInTimeAndQueriesOn`,
-  `DecodablePrimeOrderGroupFamily.advantage_coSender_le_of_computesOracleInTimeOn`:
-  concrete `(t, q, ε)` ROM sender-privacy advantage bounds.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.coSender_indistinguishableWithin_of_control`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.cdh_coSenderPrivacy_of_wordControlWithin`:
-  finite-control `Game.IndistinguishableWithin` security and asymptotic `COSenderPrivacy` recovery.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.advantage_coSender_le_of_isQueryBounded`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.advantage_coSender_cdh_le_of_isQueryBounded`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.advantage_coSender_le_of_computesOracleInTimeOn`:
+  concrete pointwise ROM sender-privacy advantage bounds.
+* `DecodablePrimeOrderGroupFamily.coSender_indistinguishableWithin_sqDH_of_reduction_le`,
+  `DecodablePrimeOrderGroupFamily.coSender_indistinguishableWithin_of_reduction_le`,
+  `DecodablePrimeOrderGroupFamily.cdh_coSenderPrivacy_of_wordControlWithin`:
+  conditional intermediate finite-control reduction steps (`#4088`, `#5285`) and asymptotic
+  `COSenderPrivacy` recovery.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.eval_coSenderRealGame_coZeroKeySenderDistinguisher`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.not_coSender_indistinguishableWithin_zeroQuerySim`:
   sharp `0`-OT-query simulator impossibility bound.
@@ -113,52 +115,6 @@ namespace Cslib.Crypto
 open Probability Probability.ControlTime Turing.MultiTapeTM Protocols.BellareMicaliOT
 open PrimeOrderGroupFamily
 open scoped NNReal ENNReal
-
-namespace PrimeOrderGroupFamily
-
-/-- Zero-exponent word-level CDH solver returning `F.encode p.1 0`. -/
-@[expose] noncomputable def coZeroCDHSolver (F : PrimeOrderGroupFamily) :
-    ℕ → F.Desc × List Bool × List Bool → ProbComp (List Bool) :=
-  fun _ p => pure (F.encode p.1 0)
-
-/-- `coZeroCDHSolver` is uniform strict PPT. -/
-theorem isPPTOn_coZeroCDHSolver (F : PrimeOrderGroupFamily) :
-    IsPPTOn F.encWordCDHInput encBits (fun x => F.coZeroCDHSolver x.1 x.2) := by
-  have hd : ComputableInPolyTime (fun x : ℕ × F.Desc × List Bool × List Bool => x.2.1)
-      F.encWordCDHInput F.encDesc := by fun_prop
-  exact (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd).isPPTOn
-
-/-- Finite-control `ControlProfile` admissibility predicate for word-level Square-DH solvers. -/
-abbrev WithinWordSqDHControl (F : PrimeOrderGroupFamily) (n : ℕ) (B : ControlProfile)
-    (sqAdv : ℕ → F.Desc → List Bool → ProbComp (List Bool)) : Prop :=
-  WithinControlProfile F.encWordSqDHInput encBits n B fun (m, d, pkWord) => sqAdv m d pkWord
-
-/-- Finite-control `ControlProfile` admissibility predicate for word-level CDH solvers. -/
-abbrev WithinWordCDHControl (F : PrimeOrderGroupFamily) (n : ℕ) (B : ControlProfile)
-    (adv : ℕ → F.Desc × List Bool × List Bool → ProbComp (List Bool)) : Prop :=
-  WithinControlProfile F.encWordCDHInput encBits n B fun x => adv x.1 x.2
-
-/-- Recover asymptotic `PrimeOrderGroupFamily.WordCDH` from finite-control `WithinWordCDHControl`
-bounds that are negligible along every polynomially bounded step profile. -/
-theorem wordCDH_of_controlWithin {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hCDH : Game.SuccWithin (F.cdhWordGame setup) (WithinWordCDHControl F) ε)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    F.WordCDH setup := by
-  intro adv hA
-  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hA
-  exact negligible_of_le (hneg B hB) fun n => hCDH n B adv (hw n)
-
-/-- Recover asymptotic `PrimeOrderGroupFamily.CDH` from finite-control `WithinWordCDHControl`
-bounds that are negligible along every polynomially bounded step profile. -/
-theorem cdh_of_wordControlWithin {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hCDH : Game.SuccWithin (F.cdhWordGame setup) (WithinWordCDHControl F) ε)
-    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    F.CDH setup :=
-  (wordCDH_of_controlWithin hCDH hneg).cdh
-
-end PrimeOrderGroupFamily
 
 namespace DecodablePrimeOrderGroupFamily
 
@@ -213,14 +169,6 @@ theorem coReceiver_invalidKey_indistinguishableWithin (setup : ℕ → PMF F.Des
   dsimp only
   rw [heq]
   simp
-
-/-- Concrete `< 1` regime for Chou–Orlandi receiver privacy: `2 / 2 ^ n < 1` whenever `2 ≤ n`. -/
-theorem coReceiverConcreteBound_lt_one {n : ℕ} (hn : 2 ≤ n) :
-    ((2 : ℝ≥0) / 2 ^ n) < 1 := by
-  rw [div_lt_one (by positivity)]
-  have h4 : (4 : ℕ) ≤ 2 ^ n :=
-    (show (4 : ℕ) = 2 ^ 2 by decide).symm ▸ Nat.pow_le_pow_right (by omega) hn
-  exact_mod_cast (by omega : 2 < 2 ^ n)
 
 /-- `0`-query receiver distinguisher testing whether the receiver's first message equals
 `some (F.encode d 0)`. -/
@@ -316,10 +264,7 @@ private theorem eval_coReceiverZeroElemDistinguisher (n : ℕ) (d : F.Desc) (c :
   by_cases hk : k ∈ (ProbComp.eval (F.sampleExp n d)).support
   · have hiff := hsub k hk
     simp only [hiff, mul_ite, mul_one, mul_zero]
-  · have h0 : (ProbComp.eval (F.sampleExp n d)) k = 0 := by
-      by_contra hne
-      exact hk hne
-    simp [h0]
+  · simp [(PMF.apply_eq_zero_iff _ _).mpr hk]
 
 /-- **Odd-order nonzero receiver bias:** for every group `d` of odd prime order (`F.order d ≠ 2`)
 and every `n : ℕ`, `F.coReceiverZeroElemDistinguisher` achieves distinguishing advantage at least
@@ -335,8 +280,7 @@ theorem advantage_coReceiverZeroElemDistinguisher_ge (n : ℕ) (d : F.Desc) (hq2
   let g (c : Bool) := F.coReceiverGame (fun _ => PMF.pure d)
     (fun d => F.encode d (F.generator d)) c F.coReceiverZeroElemDistinguisher n
   have hpow2 : (((2 : ℝ≥0∞) ^ w)⁻¹).toNNReal = (2 ^ w : ℝ≥0)⁻¹ := by
-    rw [show (2 : ℝ≥0∞) = ((2 : ℝ≥0) : ℝ≥0∞) by norm_num, ← ENNReal.coe_pow,
-      ← ENNReal.coe_inv (by positivity), ENNReal.toNNReal_coe]
+    ennreal_to_nnreal
   have succ_eq (c : Bool) : (g c).succProbability =
       ((Finset.univ.filter fun x : Fin (2 ^ w) =>
         x.val % F.order d = if c then F.order d - 1 else 0).card : ℝ≥0) / 2 ^ w := by
@@ -380,7 +324,7 @@ theorem not_coReceiver_indistinguishableWithin_lt_bias (d : F.Desc) (hq2 : F.ord
     F.coReceiverZeroElemDistinguisher (hw n)
     (hε.trans_le (F.advantage_coReceiverZeroElemDistinguisher_ge n d hq2))⟩
 
-/-! ### Concrete `(t, q, ε)` ROM sender security and finite-control CDH/SqDH bounds -/
+/-! ### Concrete ROM sender-privacy bounds and conditional finite-control reductions -/
 
 /-- Encoded receiver-input length envelope `2 * descBound + 2 * pkBound + 3` for
 `encProd F.encDesc encBits (d, F.encode d (a • F.generator d))`. -/
@@ -404,18 +348,14 @@ theorem coSenderConcreteError_lt_one {qMax n : ℕ} {εZero εSqDH : ℝ≥0}
     (hn : 3 ≤ n) (h0 : εZero < 1 / 4)
     (hsq : ((2 * (qMax + 1) : ℕ) : ℝ≥0) ^ 2 * εSqDH ≤ 1 / 2) :
     coSenderConcreteError qMax n εZero εSqDH < 1 := by
-  have h8 : (8 : ℕ) ≤ 2 ^ n :=
-    (show (8 : ℕ) = 2 ^ 3 by decide).symm ▸ Nat.pow_le_pow_right (by omega) hn
-  have hdiv : (((2 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ) ≤ 1 / 4 := by
-    push_cast
-    rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    cast_linarith [h8]
-  have hsq' : ((((2 * (qMax + 1) : ℕ) : ℝ≥0) ^ 2 * εSqDH : ℝ≥0) : ℝ) ≤ 1 / 2 := hsq
-  have h0' : (εZero : ℝ) < 1 / 4 := h0
+  have h8 : (8 : ℝ≥0) ≤ (2 : ℝ≥0) ^ n := by
+    exact_mod_cast
+      ((show (8 : ℕ) = 2 ^ 3 by decide).symm ▸ Nat.pow_le_pow_right (by omega) hn)
+  have hdiv : (2 : ℝ≥0) / 2 ^ n ≤ 1 / 4 := by
+    calc (2 : ℝ≥0) / 2 ^ n ≤ 2 / 8 := by gcongr
+      _ = 1 / 4 := by norm_num
   unfold coSenderConcreteError
-  rw [← NNReal.coe_lt_coe]
-  push_cast at hdiv hsq' ⊢
-  linarith
+  exact (add_lt_add_of_lt_of_le (add_lt_add_of_le_of_lt hdiv h0) hsq).trans_eq (by norm_num)
 
 /-- Concrete `< 1` regime criterion for `coSenderCDHConcreteError`: holds whenever `3 ≤ n`,
 `εZero < 1 / 4`, and `((2 * (qMax + 1) : ℕ) : ℝ≥0) ^ 4 * εCDH ≤ 1 / 4`, eliminating
@@ -436,15 +376,12 @@ theorem coSenderCDHConcreteError_lt_one {qMax n : ℕ} {εZero εCDH : ℝ≥0}
     rwa [Real.sqrt_sq (by positivity), Real.sqrt_sq (by norm_num)] at hs
   exact coSenderConcreteError_lt_one hn h0 hsq
 
-private theorem queryBounded_of_timeAndQueries {R : ℕ → List Bool → FunctionOracleComp Bool Bool}
-    {t q : ℕ → ℕ} {c deg : ℕ}
-    (hR : ComputesOracleInTimeAndQueriesOn (encProd encUnary encBits) encBool
-      (fun x => t (encProd encUnary encBits x).length)
-      (fun x => q (encProd encUnary encBits x).length)
-      (fun x => R x.1 x.2))
+private theorem queryBounded_of_bound {R : ℕ → List Bool → FunctionOracleComp Bool Bool}
+    {q : ℕ → ℕ} {c deg : ℕ}
+    (hR : ∀ m input, (R m input).IsQueryBounded (q (encProd encUnary encBits (m, input)).length))
     (hq : ∀ m, q m ≤ c * (m + 1) ^ deg) (m : ℕ) (input : List Bool) :
     (R m input).IsQueryBounded ((c * 2 ^ deg) * (m + input.length + 2) ^ deg) := by
-  refine (hR.2 (m, input)).mono ((hq _).trans ?_)
+  refine (hR m input).mono ((hq _).trans ?_)
   have hlen : (encProd encUnary encBits (m, input)).length + 1 ≤ 2 * (m + input.length + 2) := by
     enc_len
   calc c * ((encProd encUnary encBits (m, input)).length + 1) ^ deg
@@ -464,247 +401,6 @@ private theorem le_coSenderBound {adv ε0 ε1 ε0' ε1' : ℝ≥0} {n qMax : ℕ
   rw [NNReal.coe_add, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_natCast, h12]
   exact hadv.trans (by gcongr)
 
-/-- **Concrete `(t, q, ε)` Square-DH sender-privacy bound from `ComputesOracleInTimeAndQueriesOn`**:
-lifts an explicit query envelope `q m ≤ c * (m + 1) ^ deg` on the malicious receiver `R` to a
-concrete `coSenderConcreteError` inequality against `F.coToSqDH`. -/
-theorem advantage_coSender_le_of_computesOracleInTimeAndQueriesOn
-    (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
-    (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
-    (hgenLen : ∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
-      m.1.length = msgLen n ∧ m.2.length = msgLen n)
-    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) {descBound pkBound : ℕ → ℕ}
-    (hsetup : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ descBound n)
-    (hpk : ∀ n d (a : ZMod (F.order d)),
-      (F.encDesc d).length ≤ descBound n → (F.encode d (a • F.generator d)).length ≤ pkBound n)
-    {t q : ℕ → ℕ} {c deg : ℕ}
-    (hR : ComputesOracleInTimeAndQueriesOn (encProd encUnary encBits) encBool
-      (fun x => t (encProd encUnary encBits x).length)
-      (fun x => q (encProd encUnary encBits x).length)
-      (fun x => R x.1 x.2))
-    (hq : ∀ m, q m ≤ c * (m + 1) ^ deg) (n : ℕ) :
-    let QMax := (c * 2 ^ deg) * (n + coSenderInputLen (descBound n) (pkBound n) + 2) ^ deg
-    Game.advantage (F.coSenderRealGame setup msgLen gen R n)
-      (coSenderIdealGame setup gen (F.coSim msgLen R) n) ≤
-      coSenderConcreteError QMax n
-        (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
-          F.toPrimeOrderGroupFamily.coZeroCDHSolver n))
-        (Game.succProbability
-          (F.toPrimeOrderGroupFamily.sqDHWordGame setup
-            (F.coToSqDH gen R (c * 2 ^ deg) deg) n)) := by
-  intro QMax
-  have hbound := F.advantage_coSenderReal_coSenderIdeal_le setup msgLen gen hgenLen R
-    hsetup hpk (queryBounded_of_timeAndQueries hR hq) n
-  exact le_coSenderBound hbound le_rfl le_rfl
-
-/-- **Concrete `(t, q, ε)` CDH sender-privacy bound from `ComputesOracleInTimeAndQueriesOn`**:
-reduces `F.coToSqDH` further to word-level `CDH` via `sqDHToCDH`, charging
-`coSenderCDHConcreteError`. -/
-theorem advantage_coSender_cdh_le_of_computesOracleInTimeAndQueriesOn
-    (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
-    (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
-    (hgenLen : ∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
-      m.1.length = msgLen n ∧ m.2.length = msgLen n)
-    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) {descBound pkBound : ℕ → ℕ}
-    (hsetup : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ descBound n)
-    (hpk : ∀ n d (a : ZMod (F.order d)),
-      (F.encDesc d).length ≤ descBound n → (F.encode d (a • F.generator d)).length ≤ pkBound n)
-    {t q : ℕ → ℕ} {c deg : ℕ}
-    (hR : ComputesOracleInTimeAndQueriesOn (encProd encUnary encBits) encBool
-      (fun x => t (encProd encUnary encBits x).length)
-      (fun x => q (encProd encUnary encBits x).length)
-      (fun x => R x.1 x.2))
-    (hq : ∀ m, q m ≤ c * (m + 1) ^ deg) (n : ℕ) :
-    let QMax := (c * 2 ^ deg) * (n + coSenderInputLen (descBound n) (pkBound n) + 2) ^ deg
-    Game.advantage (F.coSenderRealGame setup msgLen gen R n)
-      (coSenderIdealGame setup gen (F.coSim msgLen R) n) ≤
-      coSenderCDHConcreteError QMax n
-        (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
-          F.toPrimeOrderGroupFamily.coZeroCDHSolver n))
-        (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
-          (F.toPrimeOrderGroupFamily.sqDHToCDH (F.coToSqDH gen R (c * 2 ^ deg) deg)) n)) := by
-  intro QMax
-  refine (F.advantage_coSender_le_of_computesOracleInTimeAndQueriesOn
-    setup msgLen gen hgenLen R hsetup hpk hR hq n).trans ?_
-  have hsq : Game.succProbability
-      (F.toPrimeOrderGroupFamily.sqDHWordGame setup (F.coToSqDH gen R (c * 2 ^ deg) deg) n) ≤
-      NNReal.sqrt (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
-        (F.toPrimeOrderGroupFamily.sqDHToCDH (F.coToSqDH gen R (c * 2 ^ deg) deg)) n)) := by
-    rw [← NNReal.coe_le_coe, Real.coe_sqrt]
-    exact Real.le_sqrt_of_sq_le
-      (F.toPrimeOrderGroupFamily.sq_succProbability_sqDHWordGame_le_cdhWordGame setup
-        (F.coToSqDH gen R (c * 2 ^ deg) deg) n)
-  dsimp only [coSenderConcreteError, coSenderCDHConcreteError]
-  gcongr
-
-/-- **Concrete `(t, ε)` sender-privacy bound from `ComputesOracleInTimeOn` clocks alone**:
-derives the query cap directly via `ComputesOracleInTimeOn.isQueryBounded`. -/
-theorem advantage_coSender_le_of_computesOracleInTimeOn
-    (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
-    (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
-    (hgenLen : ∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
-      m.1.length = msgLen n ∧ m.2.length = msgLen n)
-    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) {descBound pkBound : ℕ → ℕ}
-    (hsetup : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ descBound n)
-    (hpk : ∀ n d (a : ZMod (F.order d)),
-      (F.encDesc d).length ≤ descBound n → (F.encode d (a • F.generator d)).length ≤ pkBound n)
-    {t : ℕ → ℕ} {c deg : ℕ}
-    (hR : ComputesOracleInTimeOn (encProd encUnary encBits) encBool
-      (fun x => t (encProd encUnary encBits x).length) (fun x => R x.1 x.2))
-    (ht : ∀ m, t m ≤ c * (m + 1) ^ deg) (n : ℕ) :
-    let QMax := (c * 2 ^ deg) * (n + coSenderInputLen (descBound n) (pkBound n) + 2) ^ deg
-    Game.advantage (F.coSenderRealGame setup msgLen gen R n)
-      (coSenderIdealGame setup gen (F.coSim msgLen R) n) ≤
-      coSenderCDHConcreteError QMax n
-        (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
-          F.toPrimeOrderGroupFamily.coZeroCDHSolver n))
-        (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
-          (F.toPrimeOrderGroupFamily.sqDHToCDH (F.coToSqDH gen R (c * 2 ^ deg) deg)) n)) :=
-  F.advantage_coSender_cdh_le_of_computesOracleInTimeAndQueriesOn
-    setup msgLen gen hgenLen R hsetup hpk ⟨hR, fun _ => hR.isQueryBounded _⟩ ht n
-
-/-- Fixed finite-control `ControlProfile` certificate for `coZeroCDHSolver` across all `n`. -/
-theorem exists_withinWordCDHControl_coZeroCDHSolver :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, F.toPrimeOrderGroupFamily.WithinWordCDHControl n B
-        F.toPrimeOrderGroupFamily.coZeroCDHSolver :=
-  exists_withinControlProfile_of_isPPTOn
-    (PrimeOrderGroupFamily.isPPTOn_coZeroCDHSolver F.toPrimeOrderGroupFamily)
-
-/-- Fixed finite-control `ControlProfile` certificate for `F.coToSqDH gen R c deg`. -/
-theorem exists_withinWordSqDHControl_coToSqDH
-    {gen : ℕ → F.Desc → ProbComp (List Bool × List Bool)}
-    (hgen : IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits) fun p => gen p.1 p.2)
-    {R : ℕ → List Bool → FunctionOracleComp Bool Bool} (hR : IsOraclePPT encBool R)
-    (c deg : ℕ) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, F.toPrimeOrderGroupFamily.WithinWordSqDHControl n B (F.coToSqDH gen R c deg) :=
-  exists_withinControlProfile_of_isPPTOn
-    ((F.isPPTOn_coToSqDH hgen hR c deg).congr fun ⟨_, _, _⟩ => rfl)
-
-/-- Fixed finite-control `ControlProfile` certificate for
-`sqDHToCDH (F.coToSqDH gen R c deg)`. -/
-theorem exists_withinWordCDHControl_coToCDH
-    {gen : ℕ → F.Desc → ProbComp (List Bool × List Bool)}
-    (hgen : IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits) fun p => gen p.1 p.2)
-    {R : ℕ → List Bool → FunctionOracleComp Bool Bool} (hR : IsOraclePPT encBool R)
-    (c deg : ℕ) :
-    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, F.toPrimeOrderGroupFamily.WithinWordCDHControl n B
-        (F.toPrimeOrderGroupFamily.sqDHToCDH (F.coToSqDH gen R c deg)) :=
-  exists_withinControlProfile_of_isPPTOn
-    (F.toPrimeOrderGroupFamily.isPPTOn_sqDHToCDH (F.isPPTOn_coToSqDH hgen hR c deg))
-
-/-- Explicit polynomial `ComputesInTimeOn` runtime overhead certificate for `F.coToSqDH`. -/
-theorem exists_computesInTimeOn_coToSqDH
-    {gen : ℕ → F.Desc → ProbComp (List Bool × List Bool)}
-    (hgen : IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits) fun p => gen p.1 p.2)
-    {R : ℕ → List Bool → FunctionOracleComp Bool Bool} (hR : IsOraclePPT encBool R)
-    (c deg : ℕ) :
-    ∃ C D : ℕ, ComputesInTimeOn F.toPrimeOrderGroupFamily.encWordSqDHInput encBits
-      (fun x => C * ((F.toPrimeOrderGroupFamily.encWordSqDHInput x).length + 1) ^ D)
-      (fun (m, d, pkWord) => F.coToSqDH gen R c deg m d pkWord) := by
-  have hppt : IsPPTOn F.toPrimeOrderGroupFamily.encWordSqDHInput encBits
-      (fun (m, d, pkWord) => F.coToSqDH gen R c deg m d pkWord) :=
-    (F.isPPTOn_coToSqDH hgen hR c deg).congr fun ⟨_, _, _⟩ => rfl
-  obtain ⟨t, ht, hc⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hppt
-  obtain ⟨C, D, hle⟩ := ht.exists_le
-  exact ⟨C, D, hc.mono fun x => hle x⟩
-
-/-- Explicit polynomial `ComputesInTimeOn` runtime overhead certificate for
-`sqDHToCDH ∘ coToSqDH`. -/
-theorem exists_computesInTimeOn_coToCDH
-    {gen : ℕ → F.Desc → ProbComp (List Bool × List Bool)}
-    (hgen : IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits) fun p => gen p.1 p.2)
-    {R : ℕ → List Bool → FunctionOracleComp Bool Bool} (hR : IsOraclePPT encBool R)
-    (c deg : ℕ) :
-    ∃ C D : ℕ, ComputesInTimeOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits
-      (fun x => C * ((F.toPrimeOrderGroupFamily.encWordCDHInput x).length + 1) ^ D)
-      (fun x => F.toPrimeOrderGroupFamily.sqDHToCDH (F.coToSqDH gen R c deg) x.1 x.2) := by
-  obtain ⟨t, ht, hc⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp
-    (F.toPrimeOrderGroupFamily.isPPTOn_sqDHToCDH (F.isPPTOn_coToSqDH hgen hR c deg))
-  obtain ⟨C, D, hle⟩ := ht.exists_le
-  exact ⟨C, D, hc.mono fun x => hle x⟩
-
-/-- Finite-control and query-envelope resource bundle for concrete Chou–Orlandi sender-privacy
-reductions. -/
-structure COControlResources where
-  /-- Upper bound on group-parameter encoding length `(F.encDesc d).length`. -/
-  descBound : ℕ
-  /-- Upper bound on group-element encoding length `(F.encode d (a • F.generator d)).length`. -/
-  pkBound : ℕ
-  /-- Query polynomial coefficient for `R`. -/
-  c : ℕ
-  /-- Query polynomial degree for `R`. -/
-  deg : ℕ
-  /-- Finite-control profile for the zero-exponent CDH solver `coZeroCDHSolver`. -/
-  zeroCDH : ControlProfile
-  /-- Finite-control profile for the main Square-DH / CDH reduction solver. -/
-  sqCDH : ControlProfile
-
-/-- Concrete Square-DH-backed error bound for `COControlResources`. -/
-@[expose] noncomputable def coSenderControlSqDHError (εZero εSqDH : ℕ → ControlProfile → ℝ≥0)
-    (n : ℕ) (r : COControlResources) : ℝ≥0 :=
-  coSenderConcreteError
-    (r.c * (n + coSenderInputLen r.descBound r.pkBound + 2) ^ r.deg)
-    n (εZero n r.zeroCDH) (εSqDH n r.sqCDH)
-
-/-- Concrete CDH-backed error bound for `COControlResources`. -/
-@[expose] noncomputable def coSenderControlError (εCDH : ℕ → ControlProfile → ℝ≥0)
-    (n : ℕ) (r : COControlResources) : ℝ≥0 :=
-  coSenderCDHConcreteError
-    (r.c * (n + coSenderInputLen r.descBound r.pkBound + 2) ^ r.deg)
-    n (εCDH n r.zeroCDH) (εCDH n r.sqCDH)
-
-/-- Admissibility predicate for ROM receivers `R` relative to `COControlResources`: requires
-setup/public-key length bounds at `n`, polynomial query bound
-`r.c * (m + |input| + 2) ^ r.deg`, and finite-control profiles on `coZeroCDHSolver` and
-`coToSqDH` (or its CDH lift `useCDH = true`). -/
-@[expose] def WithinCOControlResources (useCDH : Bool) (setup : ℕ → PMF F.Desc)
-    (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool)) (n : ℕ) (r : COControlResources)
-    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) : Prop :=
-  (∀ d ∈ (setup n).support, (F.encDesc d).length ≤ r.descBound) ∧
-    (∀ d (a : ZMod (F.order d)),
-      (F.encDesc d).length ≤ r.descBound → (F.encode d (a • F.generator d)).length ≤ r.pkBound) ∧
-    (∀ m input, (R m input).IsQueryBounded (r.c * (m + input.length + 2) ^ r.deg)) ∧
-    F.toPrimeOrderGroupFamily.WithinWordCDHControl n r.zeroCDH
-      F.toPrimeOrderGroupFamily.coZeroCDHSolver ∧
-    if useCDH then
-      F.toPrimeOrderGroupFamily.WithinWordCDHControl n r.sqCDH
-        (F.toPrimeOrderGroupFamily.sqDHToCDH (F.coToSqDH gen R r.c r.deg))
-    else
-      F.toPrimeOrderGroupFamily.WithinWordSqDHControl n r.sqCDH (F.coToSqDH gen R r.c r.deg)
-
-/-- **Admitted-class non-vacuity for `WithinCOControlResources`:** every uniform PPT message
-sampler `gen`, uniform strict oracle-PPT receiver `R`, and setup description length bound
-`descBound` induces `pkBound`, fixed query envelope `(c, deg)`, and polynomially bounded
-finite-control profiles `(zeroCDH, sqCDH)` satisfying `F.WithinCOControlResources` at every `n`. -/
-theorem exists_withinCOControlResources_of_isOraclePPT
-    (useCDH : Bool) (setup : ℕ → PMF F.Desc)
-    {gen : ℕ → F.Desc → ProbComp (List Bool × List Bool)}
-    (hgen : IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits) fun p => gen p.1 p.2)
-    {R : ℕ → List Bool → FunctionOracleComp Bool Bool} (hR : IsOraclePPT encBool R)
-    (descBound : ℕ → ℕ)
-    (hsetup : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ descBound n) :
-    ∃ (pkBound : ℕ → ℕ) (c deg : ℕ) (zeroCDH sqCDH : ControlProfile),
-      PolynomiallyBounded zeroCDH.profile ∧ PolynomiallyBounded sqCDH.profile ∧
-        ∀ n, F.WithinCOControlResources useCDH setup gen n
-          ⟨descBound n, pkBound n, c, deg, zeroCDH, sqCDH⟩ R := by
-  obtain ⟨c, deg, hQuery⟩ := hR.query_bounds
-  obtain ⟨ce, ke, henc⟩ := F.toPrimeOrderGroupFamily.exists_length_encode_le
-  let pkBound (n : ℕ) : ℕ := ce * (descBound n + 1) ^ ke
-  have hpk : ∀ n d (a : ZMod (F.order d)),
-      (F.encDesc d).length ≤ descBound n → (F.encode d (a • F.generator d)).length ≤ pkBound n :=
-    fun n d a hd => (henc d (a • F.generator d)).trans
-      (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (Nat.add_le_add_right hd 1) ke))
-  obtain ⟨zeroCDH, hzPoly, hz⟩ := F.exists_withinWordCDHControl_coZeroCDHSolver
-  cases useCDH
-  · obtain ⟨sqCDH, hsPoly, hs⟩ := F.exists_withinWordSqDHControl_coToSqDH hgen hR c deg
-    exact ⟨pkBound, c, deg, zeroCDH, sqCDH, hzPoly, hsPoly, fun n =>
-      ⟨hsetup n, hpk n, fun m inp => (hQuery m inp).1, hz n, by simpa using hs n⟩⟩
-  · obtain ⟨sqCDH, hsPoly, hs⟩ := F.exists_withinWordCDHControl_coToCDH hgen hR c deg
-    exact ⟨pkBound, c, deg, zeroCDH, sqCDH, hzPoly, hsPoly, fun n =>
-      ⟨hsetup n, hpk n, fun m inp => (hQuery m inp).1, hz n, by simpa using hs n⟩⟩
-
 private theorem advantage_coSender_of_bound (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
     (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
     (hgenLen : ∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
@@ -719,7 +415,7 @@ private theorem advantage_coSender_of_bound (setup : ℕ → PMF F.Desc) (msgLen
       (coSenderIdealGame setup gen (F.coSim msgLen R) n) : ℝ) ≤
       ((1 / 2 ^ n : ℝ≥0) : ℝ) + ((1 / 2 ^ n : ℝ≥0) : ℝ) +
         Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
-          F.toPrimeOrderGroupFamily.coZeroCDHSolver n) +
+          F.toPrimeOrderGroupFamily.wordZeroCDHSolver n) +
         ((2 * (QMax + 1) : ℕ) : ℝ) ^ 2 *
           Game.succProbability
             (F.toPrimeOrderGroupFamily.sqDHWordGame setup (F.coToSqDH gen R c deg) n) := by
@@ -741,10 +437,10 @@ private theorem advantage_coSender_of_bound (setup : ℕ → PMF F.Desc) (msgLen
       coSenderIdealGame setup gen (F.coSim msgLen R) n := by
     simp [coSenderIdealGame, Game.withSetup, hs_n]
   have h3 : F.toPrimeOrderGroupFamily.cdhWordGame setup'
-        (fun _ p => pure (F.encode p.1 0)) n =
+        F.toPrimeOrderGroupFamily.wordZeroCDHSolver n =
       F.toPrimeOrderGroupFamily.cdhWordGame setup
-        F.toPrimeOrderGroupFamily.coZeroCDHSolver n := by
-    simp [PrimeOrderGroupFamily.cdhWordGame, PrimeOrderGroupFamily.coZeroCDHSolver, hs_n]
+        F.toPrimeOrderGroupFamily.wordZeroCDHSolver n := by
+    simp [PrimeOrderGroupFamily.cdhWordGame, hs_n]
   have h4 : F.toPrimeOrderGroupFamily.sqDHWordGame setup' (F.coToSqDH gen R c deg) n =
       F.toPrimeOrderGroupFamily.sqDHWordGame setup (F.coToSqDH gen R c deg) n := by
     simp [PrimeOrderGroupFamily.sqDHWordGame, hs_n]
@@ -753,8 +449,212 @@ private theorem advantage_coSender_of_bound (setup : ℕ → PMF F.Desc) (msgLen
   rw [h1, h2, h3, h4] at hadv
   exact hadv
 
-/-- **Concrete finite-control ROM sender privacy from word-level CDH & Square-DH bounds.** -/
-theorem coSender_indistinguishableWithin_of_sqDHControl
+/-- Concrete pointwise Square-DH sender-privacy bound from query-bounded receivers: lifts an
+explicit query envelope `q m ≤ c * (m + 1) ^ deg` on `R` (with no runtime hypothesis) to a
+concrete `coSenderConcreteError` inequality against `F.coToSqDH` at `n`. -/
+theorem advantage_coSender_le_of_isQueryBounded
+    (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
+    (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
+    (hgenLen : ∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
+      m.1.length = msgLen n ∧ m.2.length = msgLen n)
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) {descBound pkBound : ℕ}
+    (hsetup : ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ descBound)
+    (hpk : ∀ d (a : ZMod (F.order d)),
+      (F.encDesc d).length ≤ descBound → (F.encode d (a • F.generator d)).length ≤ pkBound)
+    {q : ℕ → ℕ} {c deg : ℕ}
+    (hR : ∀ m input, (R m input).IsQueryBounded (q (encProd encUnary encBits (m, input)).length))
+    (hq : ∀ m, q m ≤ c * (m + 1) ^ deg) :
+    let QMax := (c * 2 ^ deg) * (n + coSenderInputLen descBound pkBound + 2) ^ deg
+    Game.advantage (F.coSenderRealGame setup msgLen gen R n)
+      (coSenderIdealGame setup gen (F.coSim msgLen R) n) ≤
+      coSenderConcreteError QMax n
+        (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
+          F.toPrimeOrderGroupFamily.wordZeroCDHSolver n))
+        (Game.succProbability
+          (F.toPrimeOrderGroupFamily.sqDHWordGame setup
+            (F.coToSqDH gen R (c * 2 ^ deg) deg) n)) := by
+  intro QMax
+  have hbound := F.advantage_coSender_of_bound setup msgLen gen hgenLen R hsetup hpk
+    (queryBounded_of_bound hR hq)
+  exact le_coSenderBound hbound le_rfl le_rfl
+
+/-- Concrete pointwise CDH sender-privacy bound from query-bounded receivers: reduces `F.coToSqDH`
+further to word-level `CDH` via `sqDHToCDH`, charging `coSenderCDHConcreteError` at `n`. -/
+theorem advantage_coSender_cdh_le_of_isQueryBounded
+    (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
+    (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
+    (hgenLen : ∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
+      m.1.length = msgLen n ∧ m.2.length = msgLen n)
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) {descBound pkBound : ℕ}
+    (hsetup : ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ descBound)
+    (hpk : ∀ d (a : ZMod (F.order d)),
+      (F.encDesc d).length ≤ descBound → (F.encode d (a • F.generator d)).length ≤ pkBound)
+    {q : ℕ → ℕ} {c deg : ℕ}
+    (hR : ∀ m input, (R m input).IsQueryBounded (q (encProd encUnary encBits (m, input)).length))
+    (hq : ∀ m, q m ≤ c * (m + 1) ^ deg) :
+    let QMax := (c * 2 ^ deg) * (n + coSenderInputLen descBound pkBound + 2) ^ deg
+    Game.advantage (F.coSenderRealGame setup msgLen gen R n)
+      (coSenderIdealGame setup gen (F.coSim msgLen R) n) ≤
+      coSenderCDHConcreteError QMax n
+        (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
+          F.toPrimeOrderGroupFamily.wordZeroCDHSolver n))
+        (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
+          (F.toPrimeOrderGroupFamily.sqDHToCDH (F.coToSqDH gen R (c * 2 ^ deg) deg)) n)) := by
+  intro QMax
+  refine (F.advantage_coSender_le_of_isQueryBounded
+    setup msgLen gen hgenLen R n hsetup hpk hR hq).trans ?_
+  have hsq : Game.succProbability
+      (F.toPrimeOrderGroupFamily.sqDHWordGame setup (F.coToSqDH gen R (c * 2 ^ deg) deg) n) ≤
+      NNReal.sqrt (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
+        (F.toPrimeOrderGroupFamily.sqDHToCDH (F.coToSqDH gen R (c * 2 ^ deg) deg)) n)) := by
+    rw [← NNReal.coe_le_coe, Real.coe_sqrt]
+    exact Real.le_sqrt_of_sq_le
+      (F.toPrimeOrderGroupFamily.sq_succProbability_sqDHWordGame_le_cdhWordGame setup
+        (F.coToSqDH gen R (c * 2 ^ deg) deg) n)
+  dsimp only [coSenderConcreteError, coSenderCDHConcreteError]
+  gcongr
+
+/-- Concrete pointwise sender-privacy bound from `ComputesOracleInTimeOn` clocks: derives the query
+cap directly via `ComputesOracleInTimeOn.isQueryBounded`. -/
+theorem advantage_coSender_le_of_computesOracleInTimeOn
+    (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
+    (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
+    (hgenLen : ∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
+      m.1.length = msgLen n ∧ m.2.length = msgLen n)
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) {descBound pkBound : ℕ}
+    (hsetup : ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ descBound)
+    (hpk : ∀ d (a : ZMod (F.order d)),
+      (F.encDesc d).length ≤ descBound → (F.encode d (a • F.generator d)).length ≤ pkBound)
+    {t : ℕ → ℕ} {c deg : ℕ}
+    (hR : ComputesOracleInTimeOn (encProd encUnary encBits) encBool
+      (fun x => t (encProd encUnary encBits x).length) (fun x => R x.1 x.2))
+    (ht : ∀ m, t m ≤ c * (m + 1) ^ deg) :
+    let QMax := (c * 2 ^ deg) * (n + coSenderInputLen descBound pkBound + 2) ^ deg
+    Game.advantage (F.coSenderRealGame setup msgLen gen R n)
+      (coSenderIdealGame setup gen (F.coSim msgLen R) n) ≤
+      coSenderCDHConcreteError QMax n
+        (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
+          F.toPrimeOrderGroupFamily.wordZeroCDHSolver n))
+        (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
+          (F.toPrimeOrderGroupFamily.sqDHToCDH (F.coToSqDH gen R (c * 2 ^ deg) deg)) n)) :=
+  F.advantage_coSender_cdh_le_of_isQueryBounded
+    setup msgLen gen hgenLen R n hsetup hpk (fun m input => hR.isQueryBounded (m, input)) ht
+
+/-- Existential `ControlProfile` certificate for `F.coToSqDH gen R c deg` via
+`exists_withinControlProfile_of_isPPTOn` (non-constructive; does not extract explicit overhead
+constants from a control budget on `R`). -/
+theorem exists_withinWordSqDHControl_coToSqDH
+    {gen : ℕ → F.Desc → ProbComp (List Bool × List Bool)}
+    (hgen : IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits) fun p => gen p.1 p.2)
+    {R : ℕ → List Bool → FunctionOracleComp Bool Bool} (hR : IsOraclePPT encBool R)
+    (c deg : ℕ) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, F.toPrimeOrderGroupFamily.WithinWordSqDHControl n B (F.coToSqDH gen R c deg) :=
+  exists_withinControlProfile_of_isPPTOn
+    ((F.isPPTOn_coToSqDH hgen hR c deg).congr fun ⟨_, _, _⟩ => rfl)
+
+/-- Existential `ControlProfile` certificate for `sqDHToCDH (F.coToSqDH gen R c deg)` via
+`exists_withinControlProfile_of_isPPTOn` (non-constructive; does not extract explicit overhead
+constants from a control budget on `R`). -/
+theorem exists_withinWordCDHControl_coToCDH
+    {gen : ℕ → F.Desc → ProbComp (List Bool × List Bool)}
+    (hgen : IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits) fun p => gen p.1 p.2)
+    {R : ℕ → List Bool → FunctionOracleComp Bool Bool} (hR : IsOraclePPT encBool R)
+    (c deg : ℕ) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, F.toPrimeOrderGroupFamily.WithinWordCDHControl n B
+        (F.toPrimeOrderGroupFamily.sqDHToCDH (F.coToSqDH gen R c deg)) :=
+  exists_withinControlProfile_of_isPPTOn
+    (F.toPrimeOrderGroupFamily.isPPTOn_sqDHToCDH (F.isPPTOn_coToSqDH hgen hR c deg))
+
+/-- Finite-control and query-envelope resource bundle for conditional Chou–Orlandi sender-privacy
+reduction steps (`COControlResources`). -/
+structure COControlResources where
+  /-- Upper bound on group-parameter encoding length `(F.encDesc d).length`. -/
+  descBound : ℕ
+  /-- Upper bound on group-element encoding length `(F.encode d (a • F.generator d)).length`. -/
+  pkBound : ℕ
+  /-- Query polynomial coefficient for `R`. -/
+  c : ℕ
+  /-- Query polynomial degree for `R`. -/
+  deg : ℕ
+  /-- Finite-control profile for the zero-exponent CDH solver `wordZeroCDHSolver`. -/
+  zeroCDH : ControlProfile
+  /-- Finite-control profile for the main Square-DH / CDH reduction solver. -/
+  sqCDH : ControlProfile
+
+/-- Concrete Square-DH-backed error bound for `COControlResources`. -/
+@[expose] noncomputable def coSenderControlSqDHError (εZero εSqDH : ℕ → ControlProfile → ℝ≥0)
+    (n : ℕ) (r : COControlResources) : ℝ≥0 :=
+  coSenderConcreteError
+    (r.c * (n + coSenderInputLen r.descBound r.pkBound + 2) ^ r.deg)
+    n (εZero n r.zeroCDH) (εSqDH n r.sqCDH)
+
+/-- Concrete CDH-backed error bound for `COControlResources`. -/
+@[expose] noncomputable def coSenderControlError (εCDH : ℕ → ControlProfile → ℝ≥0)
+    (n : ℕ) (r : COControlResources) : ℝ≥0 :=
+  coSenderCDHConcreteError
+    (r.c * (n + coSenderInputLen r.descBound r.pkBound + 2) ^ r.deg)
+    n (εCDH n r.zeroCDH) (εCDH n r.sqCDH)
+
+/-- Caller-supplied reduction admissibility predicate relative to `COControlResources`: requires
+setup/public-key length bounds at `n`, polynomial query bound `r.c * (m + |input| + 2) ^ r.deg`
+on `R` (with no control budget on `R` itself), and type-(iv) finite-control profiles directly on
+`wordZeroCDHSolver` and `coToSqDH` (or its CDH lift `useCDH = true`). -/
+@[expose] def WithinCOControlResources (useCDH : Bool) (setup : ℕ → PMF F.Desc)
+    (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool)) (n : ℕ) (r : COControlResources)
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) : Prop :=
+  (∀ d ∈ (setup n).support, (F.encDesc d).length ≤ r.descBound) ∧
+    (∀ d (a : ZMod (F.order d)),
+      (F.encDesc d).length ≤ r.descBound → (F.encode d (a • F.generator d)).length ≤ r.pkBound) ∧
+    (∀ m input, (R m input).IsQueryBounded (r.c * (m + input.length + 2) ^ r.deg)) ∧
+    F.toPrimeOrderGroupFamily.WithinWordCDHControl n r.zeroCDH
+      F.toPrimeOrderGroupFamily.wordZeroCDHSolver ∧
+    if useCDH then
+      F.toPrimeOrderGroupFamily.WithinWordCDHControl n r.sqCDH
+        (F.toPrimeOrderGroupFamily.sqDHToCDH (F.coToSqDH gen R r.c r.deg))
+    else
+      F.toPrimeOrderGroupFamily.WithinWordSqDHControl n r.sqCDH (F.coToSqDH gen R r.c r.deg)
+
+/-- Admitted-class non-vacuity for `WithinCOControlResources`: every uniform PPT message sampler
+`gen`, uniform strict oracle-PPT receiver `R`, and setup description length bound `descBound`
+induces `pkBound`, query envelope `(c, deg)`, and existential polynomially bounded finite-control
+profiles `(zeroCDH, sqCDH)` satisfying `F.WithinCOControlResources` at every `n`. -/
+theorem exists_withinCOControlResources_of_isOraclePPT
+    (useCDH : Bool) (setup : ℕ → PMF F.Desc)
+    {gen : ℕ → F.Desc → ProbComp (List Bool × List Bool)}
+    (hgen : IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits) fun p => gen p.1 p.2)
+    {R : ℕ → List Bool → FunctionOracleComp Bool Bool} (hR : IsOraclePPT encBool R)
+    (descBound : ℕ → ℕ)
+    (hsetup : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ descBound n) :
+    ∃ (pkBound : ℕ → ℕ) (c deg : ℕ) (zeroCDH sqCDH : ControlProfile),
+      PolynomiallyBounded zeroCDH.profile ∧ PolynomiallyBounded sqCDH.profile ∧
+        ∀ n, F.WithinCOControlResources useCDH setup gen n
+          ⟨descBound n, pkBound n, c, deg, zeroCDH, sqCDH⟩ R := by
+  obtain ⟨c, deg, hQuery⟩ := hR.query_bounds
+  obtain ⟨ce, ke, henc⟩ := F.toPrimeOrderGroupFamily.exists_length_encode_le
+  let pkBound (n : ℕ) : ℕ := ce * (descBound n + 1) ^ ke
+  have hpk : ∀ n d (a : ZMod (F.order d)),
+      (F.encDesc d).length ≤ descBound n → (F.encode d (a • F.generator d)).length ≤ pkBound n :=
+    fun n d a hd => (henc d (a • F.generator d)).trans
+      (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (Nat.add_le_add_right hd 1) ke))
+  obtain ⟨zeroCDH, hzPoly, hz⟩ :=
+    F.toPrimeOrderGroupFamily.exists_withinWordCDHControl_wordZeroCDHSolver
+  cases useCDH
+  · obtain ⟨sqCDH, hsPoly, hs⟩ := F.exists_withinWordSqDHControl_coToSqDH hgen hR c deg
+    exact ⟨pkBound, c, deg, zeroCDH, sqCDH, hzPoly, hsPoly, fun n =>
+      ⟨hsetup n, hpk n, fun m inp => (hQuery m inp).1, hz n, by simpa using hs n⟩⟩
+  · obtain ⟨sqCDH, hsPoly, hs⟩ := F.exists_withinWordCDHControl_coToCDH hgen hR c deg
+    exact ⟨pkBound, c, deg, zeroCDH, sqCDH, hzPoly, hsPoly, fun n =>
+      ⟨hsetup n, hpk n, fun m inp => (hQuery m inp).1, hz n, by simpa using hs n⟩⟩
+
+/-- Conditional intermediate reduction step for Square-DH-backed Chou–Orlandi ROM sender privacy
+(not a standalone concrete security theorem): `WithinCOControlResources false` places only
+`IsQueryBounded` on `R` and assumes caller-supplied type-(iv) `WithinWordCDHControl` /
+`WithinWordSqDHControl` witnesses directly on the proof's constructed reductions
+(`wordZeroCDHSolver` and `F.coToSqDH gen R r.c r.deg`) rather than deriving them from a control
+budget on `R` (`#4088`, `#5285`). -/
+theorem coSender_indistinguishableWithin_sqDH_of_reduction_le
     (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
     (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
     (hgenLen : ∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
@@ -773,15 +673,19 @@ theorem coSender_indistinguishableWithin_of_sqDHControl
   simp only [Bool.false_eq_true, ↓reduceIte] at hwSq
   have hadv := F.advantage_coSender_of_bound setup msgLen gen hgenLen R hsetup hpk hq
   have hz : (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
-      F.toPrimeOrderGroupFamily.coZeroCDHSolver n) : ℝ) ≤ εZero n r.zeroCDH := by
-    exact_mod_cast hZero n r.zeroCDH F.toPrimeOrderGroupFamily.coZeroCDHSolver hw0
+      F.toPrimeOrderGroupFamily.wordZeroCDHSolver n) : ℝ) ≤ εZero n r.zeroCDH := by
+    exact_mod_cast hZero n r.zeroCDH F.toPrimeOrderGroupFamily.wordZeroCDHSolver hw0
   have hs : (Game.succProbability (F.toPrimeOrderGroupFamily.sqDHWordGame setup
       (F.coToSqDH gen R r.c r.deg) n) : ℝ) ≤ εSqDH n r.sqCDH := by
     exact_mod_cast hSqDH n r.sqCDH (F.coToSqDH gen R r.c r.deg) hwSq
   exact le_coSenderBound hadv hz hs
 
-/-- **Concrete finite-control ROM sender privacy from `WithinWordCDHControl` bounds.** -/
-theorem coSender_indistinguishableWithin_of_control
+/-- Conditional intermediate reduction step for CDH-backed Chou–Orlandi ROM sender privacy (not a
+standalone concrete security theorem): `WithinCOControlResources true` places only `IsQueryBounded`
+on `R` and assumes caller-supplied type-(iv) `WithinWordCDHControl` witnesses directly on the
+proof's constructed reductions (`wordZeroCDHSolver` and `sqDHToCDH (F.coToSqDH gen R r.c r.deg)`)
+rather than deriving them from a control budget on `R` (`#4088`, `#5285`). -/
+theorem coSender_indistinguishableWithin_of_reduction_le
     (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
     (gen : ℕ → F.Desc → ProbComp (List Bool × List Bool))
     (hgenLen : ∀ n d m, m ∈ (ProbComp.eval (gen n d)).support →
@@ -798,8 +702,8 @@ theorem coSender_indistinguishableWithin_of_control
   simp only [↓reduceIte] at hwCDH
   have hadv := F.advantage_coSender_of_bound setup msgLen gen hgenLen R hsetup hpk hq
   have hz : (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
-      F.toPrimeOrderGroupFamily.coZeroCDHSolver n) : ℝ) ≤ εCDH n r.zeroCDH := by
-    exact_mod_cast hCDH n r.zeroCDH F.toPrimeOrderGroupFamily.coZeroCDHSolver hw0
+      F.toPrimeOrderGroupFamily.wordZeroCDHSolver n) : ℝ) ≤ εCDH n r.zeroCDH := by
+    exact_mod_cast hCDH n r.zeroCDH F.toPrimeOrderGroupFamily.wordZeroCDHSolver hw0
   have hcdh : Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
       (F.toPrimeOrderGroupFamily.sqDHToCDH (F.coToSqDH gen R r.c r.deg)) n) ≤
       εCDH n r.sqCDH :=

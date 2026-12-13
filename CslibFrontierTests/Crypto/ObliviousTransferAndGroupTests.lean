@@ -1114,7 +1114,7 @@ example :
             (encProd schnorrDecodableGroups.encDesc (encOption encBits)) encBool
             n B fun p => D p.1 p.2)
           (fun _ _ => 0) := by
-  refine ⟨coReceiverConcreteBound_lt_one (by decide), ?_, ?_⟩
+  refine ⟨by norm_num, ?_, ?_⟩
   · refine schnorrDecodableGroups.coReceiver_invalidKey_indistinguishableWithin
       (fun _ => PMF.pure d23) (fun _ => [false]) (fun _ _ hd => ?_) _
     simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
@@ -1124,8 +1124,7 @@ example :
       schnorrDecodableGroups.not_coReceiver_indistinguishableWithin_lt_bias d23 (by decide)
     exact ⟨B, hB, hnot (ε := fun _ _ => 0) 0 (by positivity)⟩
 
--- Concrete `(t, q, ε)` and CDH-backed `< 1` sender-privacy parameter regimes, plus direct
--- receiver `IndistinguishableWithin`, reduction-overhead extraction, and control-transfer checks.
+-- Concrete Square-DH and CDH-backed `< 1` sender-privacy parameter regimes.
 example :
     coSenderConcreteError 1 10 (1 / 100) (1 / 1000) < 1 ∧
       coSenderCDHConcreteError 0 10 (1 / 100) (1 / 10000) < 1 :=
@@ -1134,33 +1133,8 @@ example :
     coSenderCDHConcreteError_lt_one (by decide) (by norm_num)
       (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)⟩
 
-example :
-    Cslib.Crypto.Game.IndistinguishableWithin
-      (fun D n => schnorrDecodableGroups.coReceiverGame (fun _ => PMF.pure d23)
-        (fun d => schnorrDecodableGroups.encode d (schnorrDecodableGroups.generator d)) false D n)
-      (fun D n => schnorrDecodableGroups.coReceiverGame (fun _ => PMF.pure d23)
-        (fun d => schnorrDecodableGroups.encode d (schnorrDecodableGroups.generator d)) true D n)
-      (fun _ (_ : Unit) _ => True) (fun n _ => (2 : ℝ≥0) / 2 ^ n) :=
-  schnorrDecodableGroups.coReceiver_indistinguishableWithin _ _ _
-
-example :
-    (∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, schnorrDecodableGroups.toPrimeOrderGroupFamily.WithinWordCDHControl n B
-        schnorrDecodableGroups.toPrimeOrderGroupFamily.coZeroCDHSolver) ∧
-    (∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, schnorrDecodableGroups.toPrimeOrderGroupFamily.WithinWordCDHControl n B
-        (schnorrDecodableGroups.toPrimeOrderGroupFamily.sqDHToCDH
-          (schnorrDecodableGroups.coToSqDH (fun _ _ => pure ([false], [false]))
-            (schnorrDecodableGroups.coZeroKeySenderDistinguisher d23 1 [true]) 2 0))) := by
-  have hgen : IsPPTOn (encProd encUnary schnorrDecodableGroups.encDesc) (encProd encBits encBits)
-      (fun _ : ℕ × schnorrDecodableGroups.Desc => pure ([false], [false])) := by
-    realize_ppt
-  exact ⟨schnorrDecodableGroups.exists_withinWordCDHControl_coZeroCDHSolver,
-    schnorrDecodableGroups.exists_withinWordCDHControl_coToCDH hgen
-      (schnorrDecodableGroups.isOraclePPT_coZeroKeySenderDistinguisher d23 1 [true]) 2 0⟩
-
--- Admitted-class non-vacuity witness for `WithinCOControlResources` (`useCDH = true`)
--- and concrete control-transfer instantiation of `coSender_indistinguishableWithin_of_control`.
+-- Admitted-class non-vacuity witness for `WithinCOControlResources` (`useCDH = true`) and
+-- conditional reduction-step instantiation of `coSender_indistinguishableWithin_of_reduction_le`.
 example {εCDH : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
     (hCDH : Cslib.Crypto.Game.SuccWithin
       (schnorrDecodableGroups.toPrimeOrderGroupFamily.cdhWordGame (fun _ => PMF.pure d23))
@@ -1201,7 +1175,7 @@ example {εCDH : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
       (schnorrDecodableGroups.isOraclePPT_coZeroKeySenderDistinguisher d23 1 [true]) _ hsetup
   refine ⟨fun k => ⟨(schnorrDecodableGroups.encDesc d23).length, pkBound k, c, deg, zeroCDH, sqCDH⟩,
     hzPoly, hsPoly, hw, ?_⟩
-  exact schnorrDecodableGroups.coSender_indistinguishableWithin_of_control
+  exact schnorrDecodableGroups.coSender_indistinguishableWithin_of_reduction_le
     (fun _ => PMF.pure d23) (fun _ => 1) (fun _ _ => pure ([false], [false])) hgenLen
     hCDH n _ _ (hw n)
 
