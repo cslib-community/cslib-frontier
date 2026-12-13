@@ -468,6 +468,7 @@ import CslibFrontierResults.Entries.SL2F4OreCommutator
 import CslibFrontierResults.Entries.LupanovRectifier
 import CslibFrontierResults.Entries.IrregularMooreBound
 import CslibFrontierResults.Entries.OperatorScalingDecision
+import CslibFrontierResults.Entries.SupplierPairValue
 import CslibFrontierResults.Entries.CBCMAC
 import CslibFrontierResults.Entries.InvertingOntoFunctionsPaddable
 import CslibFrontierResults.Entries.NondeterministicTISP
