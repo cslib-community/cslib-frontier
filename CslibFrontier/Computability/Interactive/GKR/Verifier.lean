@@ -37,7 +37,6 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Nat.Prime.Basic
 public import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -183,7 +182,7 @@ private def coinBits (p M : ℕ) : ℕ :=
   2 * (Nat.log 2 p + 1) + (Nat.log 2 (M + 1) + 1)
 
 /-- Binary bit width `Nat.log 2 p + 1` of one residue modulo `p`. -/
-private def elemWidth (p : ℕ) : ℕ :=
+@[expose] def elemWidth (p : ℕ) : ℕ :=
   Nat.log 2 p + 1
 
 /-- Bit-length limit `(D + 1) * elemWidth p` read from each prover message of degree at most `D`. -/
@@ -192,7 +191,7 @@ private def polyLimit (p D : ℕ) : ℕ :=
 
 /-- Modular line point `y + t * (w - y) mod p` on `Fin k` coordinates represented as a `k`-element
 list of residues below `p`. -/
-private def lineMod (p k : ℕ) (y w : List ℕ) (t : ℕ) : List ℕ :=
+@[expose] def lineMod (p k : ℕ) (y w : List ℕ) (t : ℕ) : List ℕ :=
   if p = 0 then List.replicate k 0
   else (List.range k).map fun j =>
     (y.getD j 0 + t * subModNat p (w.getD j 0) (y.getD j 0)) % p
@@ -203,7 +202,7 @@ private def decodeResidues (p D : ℕ) (word : List Bool) : List ℕ :=
   else (listRows (D + 1) (elemWidth p) word).map fun row => binaryValue row % p
 
 /-- Encode a list of residues `< p` into concatenated `elemWidth p`-bit big-endian words. -/
-private def encodeResidues (p : ℕ) (l : List ℕ) : List Bool :=
+@[expose] def encodeResidues (p : ℕ) (l : List ℕ) : List Bool :=
   l.flatMap (binaryWord (elemWidth p))
 
 private theorem layerCost_eq_finset (C : LayeredCircuit) :
@@ -427,7 +426,7 @@ private theorem binary_budgets_of_padded {I : Type} {encI : I ↪ List Bool} {C 
     binary_mul' (const 3) (binary_add' (binary_add' (const 1) out) ?_)⟩
   simpa only [Nat.add_zero] using padded_width_sum_pt hd hw hpad 5 0
 
-private lemma lineMod_pt {γ : Type} {encIn : γ ↪ List Bool}
+theorem computableInPolyTime_lineMod {γ : Type} {encIn : γ ↪ List Bool}
     {p k t : γ → ℕ} {y w : γ → List ℕ}
     (hp : ComputableInPolyTime p encIn encNat)
     (hk : ComputableInPolyTime k encIn encUnary)
@@ -813,7 +812,7 @@ private lemma lineStepExec_post_pt {I : Type} {encI : I ↪ List Bool}
   have hline := encLineEquation_mk_polyTime I encI hIdx' (access.binary.comp hi') hp' hz hy hw
     (encWordState_claim_polyTime hSc') hq0 hq1
   have hprog := hcheck hline hi'
-  have hLineMod := lineMod_pt hp' hkIn' hy hw ht
+  have hLineMod := computableInPolyTime_lineMod hp' hkIn' hy hw ht
   have hVal := ComputableInPolyTime.evalCoeffListMod hp' ht hrs
   have hpre := fst encAll encBool
   have hOk := ((encWordState_ok_polyTime hSc').comp hpre).bool_and' (snd encAll encBool)
@@ -3438,6 +3437,493 @@ theorem mem_IP_uniform {I : Type} {encI : I ↪ List Bool}
       a.CorrectOutputFor C} ∈ IP (encInstance I encI) := by
   obtain ⟨V, hV, hIP⟩ := exists_isInteractiveProof_uniform hu
   exact mem_IP_of hV hIP (ENNReal.div_le_of_le_mul (by norm_num)) le_rfl
+
+private theorem ofNatCoeffList_decodeResidues_encodeResidues {p : ℕ} [Fact p.Prime] (D : ℕ)
+    {cs : List ℕ} (hcs_lt : ∀ c ∈ cs, c < p) (hcs_len : cs.length ≤ D + 1) :
+    Polynomial.ofNatCoeffList p (decodeResidues p D ((encodeResidues p cs).take (polyLimit p D))) =
+      Polynomial.ofNatCoeffList p cs := by
+  rw [decodeResidues_encodeResidues (Nat.Prime.pos Fact.out) D hcs_lt hcs_len]
+  ext k
+  simp only [Polynomial.ofNatCoeffList, Polynomial.coeff_ofCoeffList, List.getD_eq_getElem?_getD,
+    List.getElem?_map]
+  by_cases hk : k < D + 1
+  · rw [List.getElem?_range hk]
+    cases hget : cs[k]? <;> simp [hget]
+  · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by omega)]
+    simp
+
+private theorem support_sampleModNat_lt {p cw t : ℕ} (hp : 0 < p)
+    (ht : t ∈ (ProbComp.eval (sampleModNat cw p)).support) : t < p := by
+  rw [sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff] at ht
+  obtain ⟨x, _, rfl⟩ := ht
+  exact Nat.mod_lt _ hp
+
+private theorem support_replicate_sampleModNat {p cw : ℕ} (hp : 0 < p) :
+    ∀ k r, r ∈ (ProbComp.eval (OracleComp.replicate k (sampleModNat cw p))).support →
+      r.length = k ∧ ∀ v ∈ r, v < p
+  | 0, r, hr => by
+    simp only [OracleComp.replicate_zero, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
+    subst hr; simp
+  | k + 1, r, hr => by
+    simp only [OracleComp.replicate_succ, ProbComp.eval_bind, ProbComp.eval_map,
+      PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hr
+    obtain ⟨v, hv, rs, hrs, rfl⟩ := hr
+    obtain ⟨hlen, hmem⟩ := support_replicate_sampleModNat hp k rs hrs
+    refine ⟨by simp [hlen], fun a ha => ?_⟩
+    rcases List.mem_cons.mp ha with rfl | ha'
+    · exact support_sampleModNat_lt hp hv
+    · exact hmem a ha'
+
+private theorem support_runWith_sumcheckStep_honest {p cw n : ℕ} [Fact p.Prime]
+    (Ppoly : MvPolynomial (Fin n) (ZMod p)) (prover : Complexity.Prover Unit)
+    (st : List ℕ → Bool → prover.State) {j : ℕ} (hj : j < n)
+    (sc : WordState) (hok : sc.ok = true) (hlen : sc.challenges.length = j)
+    (hclaim : Sumcheck.partialSum Ppoly (vecOfList p j sc.challenges) = (sc.claim : ZMod p))
+    (hreq : ∃ cs : List ℕ, cs.length ≤ 3 ∧ (∀ c ∈ cs, c < p) ∧
+      Polynomial.ofNatCoeffList p cs = Sumcheck.roundPoly Ppoly (vecOfList p j sc.challenges) ∧
+      prover.respond ((), []) (st sc.challenges false) =
+        PMF.pure (encodeResidues p cs, st sc.challenges true))
+    (hchal : ∀ r, r < p → ∃ w, prover.respond ((), encNat r) (st sc.challenges true) =
+      PMF.pure (w, st (sc.challenges ++ [r]) false)) :
+    ∀ out ∈ (ProbOracleComp.runWith prover.respond (sumcheckStep p cw sc)
+        (st sc.challenges false)).support,
+      out.1.ok = true ∧ out.1.challenges.length = j + 1 ∧
+      Sumcheck.partialSum Ppoly (vecOfList p (j + 1) out.1.challenges) = (out.1.claim : ZMod p) ∧
+      out.2 = st out.1.challenges false := by
+  obtain ⟨cs, hcs_len, hcs_lt, hcs_poly, hresp⟩ := hreq
+  intro out hout
+  simp only [sumcheckStep, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
+    hresp, PMF.pure_map, Prod.map, id_eq, PMF.pure_bind, PMF.bind_map, Function.comp_def,
+    PMF.mem_support_bind_iff] at hout
+  obtain ⟨r, hr, hout⟩ := hout
+  have hr_lt : r < p := support_sampleModNat_lt (Nat.Prime.pos Fact.out) hr
+  obtain ⟨w, hw⟩ := hchal r hr_lt
+  simp only [hw, PMF.mem_support_pure_iff] at hout
+  obtain ⟨_, rfl, rfl⟩ := hout
+  set rs := decodeResidues p 2 ((encodeResidues p cs).take (polyLimit p 2))
+  have hrs : Polynomial.ofNatCoeffList p rs =
+      Sumcheck.roundPoly Ppoly (vecOfList p j sc.challenges) :=
+    (ofNatCoeffList_decodeResidues_encodeResidues 2 hcs_lt hcs_len).trans hcs_poly
+  have hsum : ((evalCoeffListMod p 0 rs + evalCoeffListMod p 1 rs : ℕ) : ZMod p) =
+      (sc.claim : ZMod p) := by
+    rw [Nat.cast_add, Polynomial.natCast_evalCoeffListMod, Polynomial.natCast_evalCoeffListMod,
+      Nat.cast_zero, Nat.cast_one]
+    change (Polynomial.ofNatCoeffList p rs).eval 0 + (Polynomial.ofNatCoeffList p rs).eval 1 = _
+    rw [hrs, Sumcheck.roundPoly_eval_zero_add_one Ppoly hj, hclaim]
+  have hchk : (evalCoeffListMod p 0 rs + evalCoeffListMod p 1 rs) % p = sc.claim % p :=
+    (ZMod.natCast_eq_natCast_iff' _ _ _).mp hsum
+  have hnext : ((evalCoeffListMod p r rs : ℕ) : ZMod p) =
+      Sumcheck.partialSum Ppoly (vecOfList p (j + 1) (sc.challenges ++ [r])) := by
+    rw [Polynomial.natCast_evalCoeffListMod]
+    change (Polynomial.ofNatCoeffList p rs).eval (r : ZMod p) = _
+    rw [hrs, Sumcheck.eval_roundPoly_eq, vecOfList_append_singleton hlen r]
+  refine ⟨by simp [WordState.advance, hok, hchk], by simp [WordState.advance, hlen],
+    by simpa [WordState.advance] using hnext.symm, rfl⟩
+
+private theorem support_runWith_sumcheck_iterate_honest {p cw n : ℕ} [Fact p.Prime]
+    (Ppoly : MvPolynomial (Fin n) (ZMod p)) (prover : Complexity.Prover Unit)
+    (st : List ℕ → Bool → prover.State) (sc₀ : WordState) (hok₀ : sc₀.ok = true)
+    (hch₀ : sc₀.challenges = [])
+    (hclaim₀ : Sumcheck.partialSum Ppoly (vecOfList p 0 sc₀.challenges) = (sc₀.claim : ZMod p))
+    (hreq : ∀ ch : List ℕ, ch.length < n → ∃ cs : List ℕ, cs.length ≤ 3 ∧ (∀ c ∈ cs, c < p) ∧
+      Polynomial.ofNatCoeffList p cs =
+        Sumcheck.roundPoly Ppoly (vecOfList p ch.length ch) ∧
+      prover.respond ((), []) (st ch false) = PMF.pure (encodeResidues p cs, st ch true))
+    (hchal : ∀ ch : List ℕ, ch.length < n → ∀ r, r < p →
+      ∃ w, prover.respond ((), encNat r) (st ch true) = PMF.pure (w, st (ch ++ [r]) false)) :
+    ∀ k, k ≤ n → ∀ out ∈ (ProbOracleComp.runWith prover.respond
+        (OracleComp.iterate k (sumcheckStep p cw) sc₀) (st [] false)).support,
+      out.1.ok = true ∧ out.1.challenges.length = k ∧
+      Sumcheck.partialSum Ppoly (vecOfList p k out.1.challenges) = (out.1.claim : ZMod p) ∧
+      out.2 = st out.1.challenges false
+  | 0, _, out, hout => by
+    simp only [OracleComp.iterate_zero, ProbOracleComp.runWith_pure,
+      PMF.mem_support_pure_iff] at hout
+    subst hout
+    exact ⟨hok₀, by simp [hch₀], hclaim₀, by simp [hch₀]⟩
+  | k + 1, hk, out, hout => by
+    rw [OracleComp.iterate_succ, ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hout
+    obtain ⟨mid, hmid, hout⟩ := hout
+    obtain ⟨hmok, hmlen, hmclaim, hmst⟩ :=
+      support_runWith_sumcheck_iterate_honest Ppoly prover st sc₀ hok₀ hch₀ hclaim₀ hreq hchal k
+        (by omega) mid hmid
+    rw [hmst] at hout
+    have hreq' := hreq mid.1.challenges (by omega)
+    rw [hmlen] at hreq'
+    exact support_runWith_sumcheckStep_honest Ppoly prover st (by omega) mid.1 hmok hmlen hmclaim
+      hreq' (hchal mid.1.challenges (by omega)) out hout
+
+private theorem vecOfList_two_mul_eq_append {p k : ℕ} (ch : List ℕ) :
+    vecOfList p (k + k) ch =
+      Fin.append (vecOfList p k (ch.take k)) (vecOfList p k ((ch.drop k).take k)) := by
+  funext l
+  refine Fin.addCases (fun a => ?_) (fun a => ?_) l
+  · rw [Fin.append_left]
+    simp [vecOfList, List.getD_eq_getElem?_getD, List.getElem?_take_of_lt a.isLt]
+  · rw [Fin.append_right]
+    simp only [vecOfList, Fin.val_natAdd, List.getD_eq_getElem?_getD,
+      List.getElem?_take_of_lt a.isLt, List.getElem?_drop]
+
+private theorem support_runWith_lineStep_honest {I : Type} (circuit : I → LayeredCircuit)
+    (check : LineEquation I → Bool)
+    (hcheck : ∀ q : LineEquation I, q.layer < (circuit q.index).depth → 0 < q.modulus →
+      (check q = true ↔ q.Correct circuit))
+    (inst : Instance I) [Fact inst.modulus.Prime] (cw : ℕ)
+    (prover : Complexity.Prover Unit) (st : ℕ → List ℕ → List ℕ → Bool → prover.State)
+    {i : ℕ} (hi : i < (circuit inst.index).depth) (stL : LayerState)
+    (hrem : stL.remaining = i + 1) (sc : WordState) (hsc_ok : sc.ok = true)
+    (hsc_claim : Sumcheck.partialSum
+        ((circuit inst.index).summand i
+          ((circuit inst.index).value
+            (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i)
+          (vecOfList inst.modulus ((circuit inst.index).width (i + 1)) stL.point))
+        (vecOfList inst.modulus ((circuit inst.index).width i + (circuit inst.index).width i)
+          sc.challenges) = (sc.claim : ZMod inst.modulus))
+    (hlnReq : ∃ cs : List ℕ, cs.length ≤ (circuit inst.index).width i + 1 ∧
+      (∀ c ∈ cs, c < inst.modulus) ∧
+      Polynomial.ofNatCoeffList inst.modulus cs =
+        restrictLine
+          (vecOfList inst.modulus ((circuit inst.index).width i)
+            (sc.challenges.take ((circuit inst.index).width i)))
+          (vecOfList inst.modulus ((circuit inst.index).width i)
+            ((sc.challenges.drop ((circuit inst.index).width i)).take
+              ((circuit inst.index).width i)))
+          ((circuit inst.index).value
+            (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i) ∧
+      prover.respond ((), []) (st (i + 1) stL.point sc.challenges false) =
+        PMF.pure (encodeResidues inst.modulus cs, st (i + 1) stL.point sc.challenges true))
+    (hlnChal : ∀ t, t < inst.modulus →
+      ∃ w, prover.respond ((), encNat t) (st (i + 1) stL.point sc.challenges true) =
+        PMF.pure (w, st i (lineMod inst.modulus ((circuit inst.index).width i)
+          (sc.challenges.take ((circuit inst.index).width i))
+          ((sc.challenges.drop ((circuit inst.index).width i)).take
+            ((circuit inst.index).width i)) t) [] false)) :
+    ∀ out ∈ (ProbOracleComp.runWith prover.respond
+        (lineStepExecWith circuit (fun q => pure (check q)) inst cw stL sc)
+        (st (i + 1) stL.point sc.challenges false)).support,
+      out.1.remaining = i ∧ out.1.ok = true ∧ out.1.point.length = (circuit inst.index).width i ∧
+      eval (vecOfList inst.modulus ((circuit inst.index).width i) out.1.point)
+        (multilinearExtension ((circuit inst.index).value
+          (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i)) =
+        (out.1.value : ZMod inst.modulus) ∧
+      out.2 = st i out.1.point [] false := by
+  set C := circuit inst.index
+  set p := inst.modulus
+  set kIn := C.width i
+  set W := C.value (tableFn p (C.width 0) inst.input) i
+  set z := vecOfList p (C.width (i + 1)) stL.point
+  obtain ⟨cs, hcs_len, hcs_lt, hcs_poly, hresp⟩ := hlnReq
+  intro out hout
+  simp only [lineStepExecWith, hrem, Nat.add_sub_cancel, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample,
+    ProbOracleComp.runWith_pure, hresp, PMF.pure_map, Prod.map, id_eq, PMF.pure_bind,
+    PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff] at hout
+  obtain ⟨t, ht, hout⟩ := hout
+  obtain ⟨w, hw⟩ := hlnChal t (support_sampleModNat_lt (Nat.Prime.pos Fact.out) ht)
+  simp only [hw, PMF.mem_support_pure_iff] at hout
+  obtain ⟨_, rfl, rfl⟩ := hout
+  set y := sc.challenges.take kIn
+  set w' := (sc.challenges.drop kIn).take kIn
+  set rs := decodeResidues p kIn ((encodeResidues p cs).take (polyLimit p kIn))
+  have hrs : Polynomial.ofNatCoeffList p rs =
+      restrictLine (vecOfList p kIn y) (vecOfList p kIn w') W :=
+    (ofNatCoeffList_decodeResidues_encodeResidues kIn hcs_lt hcs_len).trans hcs_poly
+  have hEnd : eval (Fin.append (vecOfList p kIn y) (vecOfList p kIn w')) (C.summand i W z) =
+      (sc.claim : ZMod p) := by
+    rw [← vecOfList_two_mul_eq_append, ← Sumcheck.partialSum_self]; exact hsc_claim
+  have hEval (a : ℕ) : ((evalCoeffListMod p a rs : ℕ) : ZMod p) =
+      eval (line (vecOfList p kIn y) (vecOfList p kIn w') (a : ZMod p))
+        (multilinearExtension W) := by
+    rw [Polynomial.natCast_evalCoeffListMod]
+    change (Polynomial.ofNatCoeffList p rs).eval (a : ZMod p) = _
+    rw [hrs, eval_restrictLine]
+  have hlineCorr : (⟨inst.index, i, p, stL.point, y, w', sc.claim,
+      evalCoeffListMod p 0 rs, evalCoeffListMod p 1 rs⟩ : LineEquation I).Correct circuit := by
+    refine ⟨hi, Nat.Prime.pos Fact.out, ?_⟩
+    rw [← hEnd, C.eval_summand, LayeredCircuit.combine]
+    simpa [Nat.cast_zero, Nat.cast_one, line_zero, line_one] using
+      congrArg₂ (fun u v => eval (Sum.elim z (Sum.elim (vecOfList p kIn y) (vecOfList p kIn w')))
+          (multilinearExtension (C.addPred i)) * (u + v) +
+        eval (Sum.elim z (Sum.elim (vecOfList p kIn y) (vecOfList p kIn w')))
+          (multilinearExtension (C.multPred i)) * (u * v)) (hEval 0).symm (hEval 1).symm
+  have hchkTrue := (hcheck _ hi (Nat.Prime.pos Fact.out)).mpr hlineCorr
+  refine ⟨rfl, ?_, length_lineMod p kIn y w' t, ?_, rfl⟩
+  · simpa [p, hsc_ok] using hchkTrue
+  · rw [vecOfList_lineMod]; exact (hEval t).symm
+
+private theorem support_runWith_layerExecWith_honest {I : Type} (circuit : I → LayeredCircuit)
+    (check : LineEquation I → Bool)
+    (hcheck : ∀ q : LineEquation I, q.layer < (circuit q.index).depth → 0 < q.modulus →
+      (check q = true ↔ q.Correct circuit))
+    (inst : Instance I) [Fact inst.modulus.Prime] (cw : ℕ)
+    (prover : Complexity.Prover Unit) (st : ℕ → List ℕ → List ℕ → Bool → prover.State)
+    {i : ℕ} (hi : i < (circuit inst.index).depth) (stL : LayerState)
+    (hrem : stL.remaining = i + 1) (hok : stL.ok = true)
+    (hval : eval (vecOfList inst.modulus ((circuit inst.index).width (i + 1)) stL.point)
+        (multilinearExtension ((circuit inst.index).value
+          (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) (i + 1))) =
+        (stL.value : ZMod inst.modulus))
+    (hscReq : ∀ ch : List ℕ, ch.length < 2 * (circuit inst.index).width i →
+      ∃ cs : List ℕ, cs.length ≤ 3 ∧ (∀ c ∈ cs, c < inst.modulus) ∧
+        Polynomial.ofNatCoeffList inst.modulus cs =
+          Sumcheck.roundPoly
+            ((circuit inst.index).summand i
+              ((circuit inst.index).value
+                (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i)
+              (vecOfList inst.modulus ((circuit inst.index).width (i + 1)) stL.point))
+            (vecOfList inst.modulus ch.length ch) ∧
+        prover.respond ((), []) (st (i + 1) stL.point ch false) =
+          PMF.pure (encodeResidues inst.modulus cs, st (i + 1) stL.point ch true))
+    (hscChal : ∀ ch : List ℕ, ch.length < 2 * (circuit inst.index).width i →
+      ∀ r, r < inst.modulus →
+      ∃ w, prover.respond ((), encNat r) (st (i + 1) stL.point ch true) =
+        PMF.pure (w, st (i + 1) stL.point (ch ++ [r]) false))
+    (hlnReq : ∀ ch : List ℕ, ch.length = 2 * (circuit inst.index).width i →
+      ∃ cs : List ℕ, cs.length ≤ (circuit inst.index).width i + 1 ∧
+        (∀ c ∈ cs, c < inst.modulus) ∧
+        Polynomial.ofNatCoeffList inst.modulus cs =
+          restrictLine
+            (vecOfList inst.modulus ((circuit inst.index).width i)
+              (ch.take ((circuit inst.index).width i)))
+            (vecOfList inst.modulus ((circuit inst.index).width i)
+              ((ch.drop ((circuit inst.index).width i)).take ((circuit inst.index).width i)))
+            ((circuit inst.index).value
+              (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i) ∧
+        prover.respond ((), []) (st (i + 1) stL.point ch false) =
+          PMF.pure (encodeResidues inst.modulus cs, st (i + 1) stL.point ch true))
+    (hlnChal : ∀ ch : List ℕ, ch.length = 2 * (circuit inst.index).width i →
+      ∀ t, t < inst.modulus →
+      ∃ w, prover.respond ((), encNat t) (st (i + 1) stL.point ch true) =
+        PMF.pure (w, st i (lineMod inst.modulus ((circuit inst.index).width i)
+          (ch.take ((circuit inst.index).width i))
+          ((ch.drop ((circuit inst.index).width i)).take ((circuit inst.index).width i)) t)
+          [] false)) :
+    ∀ out ∈ (ProbOracleComp.runWith prover.respond
+        (layerExecWith circuit (fun q => pure (check q)) inst cw stL)
+        (st (i + 1) stL.point [] false)).support,
+      out.1.remaining = i ∧ out.1.ok = true ∧ out.1.point.length = (circuit inst.index).width i ∧
+      eval (vecOfList inst.modulus ((circuit inst.index).width i) out.1.point)
+        (multilinearExtension ((circuit inst.index).value
+          (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i)) =
+        (out.1.value : ZMod inst.modulus) ∧
+      out.2 = st i out.1.point [] false := by
+  set C := circuit inst.index
+  set p := inst.modulus
+  set kIn := C.width i
+  set W := C.value (tableFn p (C.width 0) inst.input) i
+  set z := vecOfList p (C.width (i + 1)) stL.point
+  have hclaim0 :
+      Sumcheck.partialSum (C.summand i W z) (vecOfList p 0 []) = (stL.value : ZMod p) := by
+    rw [Subsingleton.elim (vecOfList p 0 []) Fin.elim0, Sumcheck.partialSum_zero_eq_sum,
+      C.sum_eval_summand]
+    exact hval
+  intro out hout
+  simp only [layerExecWith, hrem, Nat.add_sub_cancel, ProbOracleComp.runWith_bind,
+    PMF.mem_support_bind_iff] at hout
+  obtain ⟨mid, hsc, hout⟩ := hout
+  have h2k : 2 * kIn = kIn + kIn := Nat.two_mul kIn
+  obtain ⟨hsc_ok, hsc_len, hsc_claim, hst⟩ := support_runWith_sumcheck_iterate_honest
+    (C.summand i W z) prover (st (i + 1) stL.point) ⟨[], stL.value, stL.ok⟩ hok rfl hclaim0
+    (fun ch hch => hscReq ch (by omega)) (fun ch hch => hscChal ch (by omega))
+    (2 * kIn) (by omega) mid hsc
+  rw [hst] at hout
+  rw [h2k] at hsc_claim
+  exact support_runWith_lineStep_honest circuit check hcheck inst cw prover st hi stL hrem mid.1
+    hsc_ok hsc_claim (hlnReq mid.1.challenges hsc_len) (hlnChal mid.1.challenges hsc_len) out hout
+
+private theorem support_runWith_layerExecWith_iterate_honest {I : Type}
+    (circuit : I → LayeredCircuit)
+    (check : LineEquation I → Bool)
+    (hcheck : ∀ q : LineEquation I, q.layer < (circuit q.index).depth → 0 < q.modulus →
+      (check q = true ↔ q.Correct circuit))
+    (inst : Instance I) [Fact inst.modulus.Prime] (cw : ℕ) (prover : Complexity.Prover Unit)
+    (st : ℕ → List ℕ → List ℕ → Bool → prover.State)
+    (hscReq : ∀ i, i < (circuit inst.index).depth →
+      ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
+      ∀ ch : List ℕ, ch.length < 2 * (circuit inst.index).width i →
+      ∃ cs : List ℕ, cs.length ≤ 3 ∧ (∀ c ∈ cs, c < inst.modulus) ∧
+        Polynomial.ofNatCoeffList inst.modulus cs =
+          Sumcheck.roundPoly
+            ((circuit inst.index).summand i
+              ((circuit inst.index).value
+                (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i)
+              (vecOfList inst.modulus ((circuit inst.index).width (i + 1)) z))
+            (vecOfList inst.modulus ch.length ch) ∧
+        prover.respond ((), []) (st (i + 1) z ch false) =
+          PMF.pure (encodeResidues inst.modulus cs, st (i + 1) z ch true))
+    (hscChal : ∀ i, i < (circuit inst.index).depth →
+      ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
+      ∀ ch : List ℕ, ch.length < 2 * (circuit inst.index).width i →
+      ∀ r, r < inst.modulus →
+      ∃ w, prover.respond ((), encNat r) (st (i + 1) z ch true) =
+        PMF.pure (w, st (i + 1) z (ch ++ [r]) false))
+    (hlnReq : ∀ i, i < (circuit inst.index).depth →
+      ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
+      ∀ ch : List ℕ, ch.length = 2 * (circuit inst.index).width i →
+      ∃ cs : List ℕ, cs.length ≤ (circuit inst.index).width i + 1 ∧
+        (∀ c ∈ cs, c < inst.modulus) ∧
+        Polynomial.ofNatCoeffList inst.modulus cs =
+          restrictLine
+            (vecOfList inst.modulus ((circuit inst.index).width i)
+              (ch.take ((circuit inst.index).width i)))
+            (vecOfList inst.modulus ((circuit inst.index).width i)
+              ((ch.drop ((circuit inst.index).width i)).take ((circuit inst.index).width i)))
+            ((circuit inst.index).value
+              (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i) ∧
+        prover.respond ((), []) (st (i + 1) z ch false) =
+          PMF.pure (encodeResidues inst.modulus cs, st (i + 1) z ch true))
+    (hlnChal : ∀ i, i < (circuit inst.index).depth →
+      ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
+      ∀ ch : List ℕ, ch.length = 2 * (circuit inst.index).width i →
+      ∀ t, t < inst.modulus →
+      ∃ w, prover.respond ((), encNat t) (st (i + 1) z ch true) =
+        PMF.pure (w, st i (lineMod inst.modulus ((circuit inst.index).width i)
+          (ch.take ((circuit inst.index).width i))
+          ((ch.drop ((circuit inst.index).width i)).take ((circuit inst.index).width i)) t)
+          [] false)) :
+    let C := circuit inst.index
+    let p := inst.modulus
+    let x := tableFn p (C.width 0) inst.input
+    ∀ k, k ≤ C.depth → ∀ stL₀ : LayerState,
+      stL₀.remaining = C.depth → stL₀.ok = true → stL₀.point.length = C.width C.depth →
+      eval (vecOfList p (C.width C.depth) stL₀.point) (multilinearExtension (C.value x C.depth)) =
+        (stL₀.value : ZMod p) →
+      ∀ out ∈ (ProbOracleComp.runWith prover.respond
+          (OracleComp.iterate k (layerExecWith circuit (fun q => pure (check q)) inst cw) stL₀)
+          (st C.depth stL₀.point [] false)).support,
+        out.1.remaining = C.depth - k ∧ out.1.ok = true ∧
+        out.1.point.length = C.width (C.depth - k) ∧
+        eval (vecOfList p (C.width (C.depth - k)) out.1.point)
+          (multilinearExtension (C.value x (C.depth - k))) = (out.1.value : ZMod p) ∧
+        out.2 = st (C.depth - k) out.1.point [] false := by
+  intro C p x k
+  induction k with
+  | zero =>
+    intro _ stL₀ hrem hok hpt hval out hout
+    simp only [OracleComp.iterate_zero, ProbOracleComp.runWith_pure,
+      PMF.mem_support_pure_iff] at hout
+    subst hout
+    simp only [Nat.sub_zero]
+    exact ⟨hrem, hok, hpt, hval, trivial⟩
+  | succ k ih =>
+    intro hk stL₀ hrem hok hpt hval out hout
+    rw [OracleComp.iterate_succ, ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hout
+    obtain ⟨mid, hmid, hout⟩ := hout
+    obtain ⟨hmrem, hmok, hmpt, hmval, hmst⟩ := ih (by omega) stL₀ hrem hok hpt hval mid hmid
+    have hsub : C.depth - k = (C.depth - (k + 1)) + 1 := by omega
+    have hlt : C.depth - (k + 1) < C.depth := by omega
+    rw [hmst, hsub] at hout
+    rw [hsub] at hmpt hmval
+    exact support_runWith_layerExecWith_honest circuit check hcheck inst cw prover st hlt
+      mid.1 (by omega) hmok hmval
+      (hscReq _ hlt _ hmpt) (hscChal _ hlt _ hmpt)
+      (hlnReq _ hlt _ hmpt) (hlnChal _ hlt _ hmpt) out hout
+
+/-- Any prover that responds honestly to the GKR output challenge, degree-`≤ 2` sumcheck rounds,
+and degree-`≤ width i` line restrictions achieves acceptance probability `1` against
+`verifierWithLineCheck` with an exact line-equation checker. -/
+theorem acceptProb_verifierWithLineCheck_of_honestProver {I : Type} (circuit : I → LayeredCircuit)
+    (check : LineEquation I → Bool)
+    (hcheck : ∀ q : LineEquation I, q.layer < (circuit q.index).depth → 0 < q.modulus →
+      (check q = true ↔ q.Correct circuit))
+    (inst : Instance I) [Fact inst.modulus.Prime]
+    (hmin : minModulus (circuit inst.index) ≤ inst.modulus)
+    (hcorr : inst.CorrectOutputFor circuit)
+    (prover : Complexity.Prover Unit)
+    (st : ℕ → List ℕ → List ℕ → Bool → prover.State)
+    (hOut : ∀ r : List ℕ, r.length = (circuit inst.index).width (circuit inst.index).depth →
+      (∀ v ∈ r, v < inst.modulus) →
+      ∃ w, prover.respond ((), encNatList r) prover.init =
+        PMF.pure (w, st (circuit inst.index).depth r [] false))
+    (hscReq : ∀ i, i < (circuit inst.index).depth →
+      ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
+      ∀ ch : List ℕ, ch.length < 2 * (circuit inst.index).width i →
+      ∃ cs : List ℕ, cs.length ≤ 3 ∧ (∀ c ∈ cs, c < inst.modulus) ∧
+        Polynomial.ofNatCoeffList inst.modulus cs =
+          Sumcheck.roundPoly
+            ((circuit inst.index).summand i
+              ((circuit inst.index).value
+                (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i)
+              (vecOfList inst.modulus ((circuit inst.index).width (i + 1)) z))
+            (vecOfList inst.modulus ch.length ch) ∧
+        prover.respond ((), []) (st (i + 1) z ch false) =
+          PMF.pure (encodeResidues inst.modulus cs, st (i + 1) z ch true))
+    (hscChal : ∀ i, i < (circuit inst.index).depth →
+      ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
+      ∀ ch : List ℕ, ch.length < 2 * (circuit inst.index).width i →
+      ∀ r, r < inst.modulus →
+      ∃ w, prover.respond ((), encNat r) (st (i + 1) z ch true) =
+        PMF.pure (w, st (i + 1) z (ch ++ [r]) false))
+    (hlnReq : ∀ i, i < (circuit inst.index).depth →
+      ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
+      ∀ ch : List ℕ, ch.length = 2 * (circuit inst.index).width i →
+      ∃ cs : List ℕ, cs.length ≤ (circuit inst.index).width i + 1 ∧
+        (∀ c ∈ cs, c < inst.modulus) ∧
+        Polynomial.ofNatCoeffList inst.modulus cs =
+          restrictLine
+            (vecOfList inst.modulus ((circuit inst.index).width i)
+              (ch.take ((circuit inst.index).width i)))
+            (vecOfList inst.modulus ((circuit inst.index).width i)
+              ((ch.drop ((circuit inst.index).width i)).take ((circuit inst.index).width i)))
+            ((circuit inst.index).value
+              (tableFn inst.modulus ((circuit inst.index).width 0) inst.input) i) ∧
+        prover.respond ((), []) (st (i + 1) z ch false) =
+          PMF.pure (encodeResidues inst.modulus cs, st (i + 1) z ch true))
+    (hlnChal : ∀ i, i < (circuit inst.index).depth →
+      ∀ z : List ℕ, z.length = (circuit inst.index).width (i + 1) →
+      ∀ ch : List ℕ, ch.length = 2 * (circuit inst.index).width i →
+      ∀ t, t < inst.modulus →
+      ∃ w, prover.respond ((), encNat t) (st (i + 1) z ch true) =
+        PMF.pure (w, st i (lineMod inst.modulus ((circuit inst.index).width i)
+          (ch.take ((circuit inst.index).width i))
+          ((ch.drop ((circuit inst.index).width i)).take ((circuit inst.index).width i)) t)
+          [] false)) :
+    acceptProb (verifierWithLineCheck circuit (fun q => pure (check q)) inst) prover = 1 := by
+  set C := circuit inst.index
+  set p := inst.modulus
+  set cw := coinBits p (challengeCount C)
+  set x := tableFn p (C.width 0) inst.input
+  have hFalse : ((prover.run (verifierWithLineCheck circuit (fun q => pure (check q)) inst)
+      prover.init).map Prod.fst) false = 0 := by
+    rw [PMF.apply_eq_zero_iff, PMF.support_map]
+    rintro ⟨⟨b, s⟩, hmem, hb⟩
+    dsimp only at hb; subst hb
+    have hmin' : minModulus (circuit inst.index) ≤ inst.modulus := hmin
+    simp only [Complexity.Prover.run_eq_runWith, verifierWithLineCheck, runLayers, hmin',
+      decide_true, ↓reduceIte, outputPrefix, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure, PMF.bind_map, Function.comp_def, PMF.mem_support_map_iff,
+      PMF.mem_support_bind_iff] at hmem
+    obtain ⟨⟨initSt, s₀⟩, ⟨r, hr, a, ha, hinit⟩, final, hstep, hres⟩ := hmem
+    obtain ⟨hr_len, hr_lt⟩ := support_replicate_sampleModNat (Nat.Prime.pos Fact.out) _ r hr
+    obtain ⟨w, hw⟩ := hOut r hr_len hr_lt
+    simp only [hw, PMF.mem_support_pure_iff] at ha
+    obtain ⟨_, rfl, rfl⟩ := ha
+    simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hinit
+    rcases hinit with ⟨rfl, rfl⟩
+    have hval0 : eval (vecOfList p (C.width C.depth) r) (multilinearExtension (C.value x C.depth)) =
+        (evalTableMLEMod p (C.width C.depth) inst.claimedOutput r : ZMod p) := by
+      rw [natCast_evalTableMLEMod]
+      exact congrArg (fun f => eval (vecOfList p (C.width C.depth) r) (multilinearExtension f))
+        hcorr.symm
+    obtain ⟨_, hfok, _, hfval, _⟩ :=
+      support_runWith_layerExecWith_iterate_honest circuit check hcheck inst cw prover st
+        hscReq hscChal hlnReq hlnChal C.depth le_rfl
+        ⟨C.depth, r, evalTableMLEMod p (C.width C.depth) inst.claimedOutput r, true⟩
+        rfl rfl hr_len hval0 final hstep
+    rw [Nat.sub_self] at hfval
+    have hfinalEq : evalTableMLEMod p (C.width 0) inst.input final.1.point = final.1.value % p :=
+      (evalTableMLEMod_eq_mod_iff p (C.width 0) inst.input final.1.point final.1.value).mpr hfval
+    have hres1 : (final.1.ok &&
+        decide (evalTableMLEMod p (C.width 0) inst.input final.1.point =
+          final.1.value % p)) = false :=
+      (Prod.mk.inj hres).1
+    simp [hfok, hfinalEq] at hres1
+  have hSum := ((prover.run (verifierWithLineCheck circuit (fun q => pure (check q)) inst)
+    prover.init).map Prod.fst).tsum_coe
+  rw [tsum_bool, hFalse, zero_add] at hSum
+  exact hSum
 
 end Correctness
 
