@@ -272,7 +272,7 @@ private theorem eval_a2yFunctionality (k : ℕ) (K : Type) [Fintype K] [Nonempty
   relabel_uniform (yGarblerShareEquiv k K) with g
   exact congrArg PMF.pure (funext fun i => by fin_cases i <;> rfl)
 
-/-- **Correctness of garbled-circuit `A2Y`**: every execution of `a2yProtocol` on arithmetic share
+/-- Correctness of garbled-circuit `A2Y`: every execution of `a2yProtocol` on arithmetic share
 `a : AShare k` outputs a valid `YShare k K` encoding `(BitString.equivZModPow2 k).symm a.secret`. -/
 theorem a2yProtocol_correct (k : ℕ) [AddCommGroup K] [Fintype K]
     (F : K → T → K × Bool) (tw : Slot (rippleAddCircuit k).topology → T) (a : AShare k)
@@ -292,7 +292,7 @@ theorem a2yProtocol_correct (k : ℕ) [AddCommGroup K] [Fintype K]
   rw [hout, eval_rippleAddCircuit_a2yInput]
   rfl
 
-/-- **Perfect garbler privacy of garbled-circuit `A2Y`**: the ideal joint distribution with
+/-- Perfect garbler privacy of garbled-circuit `A2Y`: the ideal joint distribution with
 `a2yGarblerSim` equals the real joint distribution of `a2yProtocol` identically. -/
 theorem idealJoint_a2y_garbler (k : ℕ) [AddCommGroup K] [Fintype K]
     (F : K → T → K × Bool) (tw : Slot (rippleAddCircuit k).topology → T)
@@ -420,7 +420,7 @@ paired with the evaluator's output colour bits `y₁` and delegates to `a2yEvalu
         (fun h => absurd (Finset.mem_singleton.mp h) (by decide))
         (fun j h l => (actKey l, yI ⟨j.succ, h⟩ l)) i.val i.property
 
-/-- **Correctness of garbled-circuit `A2B`**: every execution of `a2bProtocol` on arithmetic share
+/-- Correctness of garbled-circuit `A2B`: every execution of `a2bProtocol` on arithmetic share
 `a : AShare k` outputs Boolean shares summing (XORing) to
 `(BitString.equivZModPow2 k).symm a.secret`. -/
 theorem a2bProtocol_correct (k : ℕ) [AddCommGroup K] [Fintype K]
@@ -441,7 +441,7 @@ private theorem y2bLocalMap_a2yOut (k : ℕ) (K : Type) (g : YGarblerShare k K) 
   funext i
   fin_cases i <;> rfl
 
-/-- **Perfect garbler privacy of garbled-circuit `A2B`**: the ideal joint distribution with
+/-- Perfect garbler privacy of garbled-circuit `A2B`: the ideal joint distribution with
 `a2bGarblerSim` equals the real joint distribution of `a2bProtocol` identically. -/
 theorem idealJoint_a2b_garbler (k : ℕ) [AddCommGroup K] [Fintype K]
     (F : K → T → K × Bool) (tw : Slot (rippleAddCircuit k).topology → T)
@@ -755,7 +755,7 @@ private theorem evalWith_y2aGarbled (k : ℕ) [AddCommGroup K] [Fintype K]
   dsimp only [Protocol.outputOfView, y2aGarbledProtocol, yaoProtocol, Steps.outputAt, yaoOutput]
   fin_cases i <;> rfl
 
-/-- **Correctness of `k`-OT garbled-circuit `Y2A`**: on any valid `YShare k K` encoding `x`, every
+/-- Correctness of `k`-OT garbled-circuit `Y2A`: on any valid `YShare k K` encoding `x`, every
 execution of `y2aGarbledProtocol` outputs additive shares summing to
 `BitString.equivZModPow2 k x`. -/
 theorem y2aGarbledProtocol_correct (k : ℕ) [AddCommGroup K] [Fintype K]
@@ -787,7 +787,7 @@ theorem y2aGarbledProtocol_correct (k : ℕ) [AddCommGroup K] [Fintype K]
   rw [eval_y2aAdderCircuit_in, Equiv.apply_symm_apply, add_comm _ r, neg_add_cancel_left]
   exact congrArg (BitString.equivZModPow2 k) (y2b_correct hv)
 
-/-- **Perfect garbler privacy of `k`-OT garbled-circuit `Y2A`**: the ideal joint distribution with
+/-- Perfect garbler privacy of `k`-OT garbled-circuit `Y2A`: the ideal joint distribution with
 `y2aGarbledGarblerSim` equals the real joint distribution of `y2aGarbledProtocol` identically. -/
 theorem idealJoint_y2aGarbled_garbler (k : ℕ) [AddCommGroup K] [Fintype K]
     (F : K → T → K × Bool) (tw : Slot (y2aAdderCircuit k).topology → T)
