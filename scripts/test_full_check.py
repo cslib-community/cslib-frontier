@@ -916,12 +916,23 @@ class PrePushAdvisoryTests(unittest.TestCase):
         ):
             self.assertTrue(any(expected in cmd for cmd in commands), expected)
 
-    def _run_advisories(self, steps, root: Path, temp: str, **kwargs):
+    def _run_advisories(self, steps, root: Path, temp: str, base: str = "base-ref", **kwargs):
         out = io.StringIO()
         with patch.object(full.tempfile, "tempdir", temp):
-            status = full.run_advisories(steps, "base-ref", root=root, out=out, **kwargs)
+            status = full.run_advisories(steps, base, root=root, out=out, **kwargs)
             leftover = sorted(p.name for p in Path(temp).glob("cslib-frontier-advisory.*"))
         return status, out.getvalue(), leftover
+
+    @staticmethod
+    def _init_repo(root: Path) -> str:
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=root, check=True, env=env)
+        (root / "README.md").write_text("base\n")
+        subprocess.run(["git", "add", "README.md"], cwd=root, check=True, env=env)
+        subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-qm", "base"],
+                       cwd=root, check=True, env=env)
+        return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
 
     def test_source_compiled_and_pr_body_gating_and_output(self):
         steps = (
@@ -938,17 +949,18 @@ class PrePushAdvisoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "repo"
             root.mkdir()
-            # Cold checkout with no PR description: only source steps run; stdout is surfaced.
+            # Non-git cold checkout falls back to literal base ref and runs only source steps.
             status, out, leftover = self._run_advisories(steps, root, temp)
             self.assertEqual((status, leftover), (0, []))
             self.assertIn("ok    src\nnotice for base-ref\n", out)
             self.assertIn("ok    silent\n", out)
             self.assertIn("skip  lean (", out)
-            self.assertIn("skip  flint (", out)
+            self.assertIn("skip  flint (no .lake/build/lib/lean", out)
             self.assertIn("skip  body (pass --pr-body FILE or --pr N)\n", out)
-            self.assertIn("Advisory summary: 2 ran, 3 skipped, 0 failed\n", out)
+            self.assertIn("Advisory summary: 2 ok, 3 skipped, 0 failed\n", out)
 
-            # Populate build dirs and a stale frontier_lint binary: lean runs, flint still skips.
+            # Git repo with build dirs and a stale frontier_lint binary: lean runs, flint skips.
+            base_sha = self._init_repo(root)
             (root / ".lake/packages").mkdir(parents=True)
             (root / ".lake/build/lib/lean").mkdir(parents=True)
             bin_path = root / ".lake/build/bin/frontier_lint"
@@ -962,20 +974,100 @@ class PrePushAdvisoryTests(unittest.TestCase):
             os.utime(src_path, (2000, 2000))
             body_file = Path(temp) / "my pr body.md"
             body_file.write_text("hello\n")
-            status, out, _ = self._run_advisories(steps, root, temp, pr_body=body_file)
+            status, out, _ = self._run_advisories(steps, root, temp, base="main", pr_body=body_file)
             self.assertEqual(status, 0)
             self.assertIn("ok    lean\nlean-ran\n", out)
             self.assertIn("skip  flint (", out)
-            self.assertIn(f"ok    body\nfile={body_file} base=base-ref\n", out)
-            self.assertIn("Advisory summary: 4 ran, 1 skipped, 0 failed\n", out)
+            self.assertIn(f"ok    body\nfile={body_file} base={base_sha}\n", out)
+            self.assertIn("Advisory summary: 4 ok, 1 skipped, 0 failed\n", out)
 
             # Fresh frontier_lint binary and --pr N mode: all 5 run.
             os.utime(bin_path, (3000, 3000))
-            status, out, _ = self._run_advisories(steps, root, temp, pr_number=42)
+            status, out, _ = self._run_advisories(steps, root, temp, base="main", pr_number=42)
             self.assertEqual(status, 0)
             self.assertIn("ok    flint\nflint-ran\n", out)
-            self.assertIn("ok    body\npr=42 base=base-ref\n", out)
-            self.assertIn("Advisory summary: 5 ran, 0 skipped, 0 failed\n", out)
+            self.assertIn(f"ok    body\npr=42 base={base_sha}\n", out)
+            self.assertIn("Advisory summary: 5 ok, 0 skipped, 0 failed\n", out)
+
+    def test_compiled_advisories_skip_stale_or_orphan_outputs_and_resolve_merge_base(self):
+        steps = (
+            full.AdvisoryStep("lean", "c1", ("echo lean-ran",), requires="lean_build"),
+            full.AdvisoryStep("flint", "c2", ("echo flint-ran",), requires="frontier_lint"),
+            full.AdvisoryStep("body", "c3", ('echo "base=$BASE"',), requires="pr_body",
+                              pr_commands=('echo "base=$BASE"',)),
+        )
+        env_git = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                   "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            root.mkdir()
+            merge_base = self._init_repo(root)
+            # Diverge `main` ahead of `feature` so `main` != `git merge-base HEAD main`.
+            subprocess.run(["git", "checkout", "-qb", "feature"], cwd=root, check=True, env=env_git)
+            mod_src = root / "CslibFrontier/Demo.lean"
+            mod_src.parent.mkdir(parents=True)
+            mod_src.write_text("def x := 1\n")
+            subprocess.run(["git", "add", "CslibFrontier/Demo.lean"], cwd=root, check=True, env=env_git)
+            subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-qm", "feat"],
+                           cwd=root, check=True, env=env_git)
+            subprocess.run(["git", "checkout", "-q", "main"], cwd=root, check=True, env=env_git)
+            (root / "CslibFrontier").mkdir(exist_ok=True)
+            (root / "CslibFrontier/Other.lean").write_text("def y := 2\n")
+            subprocess.run(["git", "add", "CslibFrontier/Other.lean"], cwd=root, check=True, env=env_git)
+            subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-qm", "main-advance"],
+                           cwd=root, check=True, env=env_git)
+            subprocess.run(["git", "checkout", "-q", "feature"], cwd=root, check=True, env=env_git)
+
+            (root / ".lake/packages").mkdir(parents=True)
+            lib = root / ".lake/build/lib/lean/CslibFrontier"
+            lib.mkdir(parents=True)
+            bin_path = root / ".lake/build/bin/frontier_lint"
+            bin_path.parent.mkdir(parents=True)
+            bin_path.write_text("#!/bin/sh\n")
+            bin_path.chmod(0o755)
+            body = Path(temp) / "body.md"
+            body.write_text("desc\n")
+
+            # Stale .olean (older than Demo.lean) -> both compiled advisories skip; BASE is merge_base.
+            olean = lib / "Demo.olean"
+            olean.write_bytes(b"old")
+            os.utime(olean, (1000, 1000))
+            os.utime(mod_src, (2000, 2000))
+            status, out, _ = self._run_advisories(steps, root, temp, base="main", pr_body=body)
+            self.assertEqual(status, 0)
+            self.assertIn("skip  lean (missing or stale build outputs for 1 changed module(s), "
+                          "e.g. CslibFrontier/Demo.lean", out)
+            self.assertIn("skip  flint (missing or stale build outputs", out)
+            self.assertIn(f"ok    body\nbase={merge_base}\n", out)
+
+            # Fresh .olean but orphan .olean.server (missing .olean.private) -> still skipped.
+            os.utime(olean, (3000, 3000))
+            server = lib / "Demo.olean.server"
+            server.write_bytes(b"srv")
+            os.utime(server, (3000, 3000))
+            _, out, _ = self._run_advisories(steps, root, temp, base="main", pr_body=body)
+            self.assertIn("skip  lean (missing or stale build outputs", out)
+
+            # Fresh paired .olean.private, still missing .ilean -> lean runs, flint skips.
+            private = lib / "Demo.olean.private"
+            private.write_bytes(b"prv")
+            os.utime(private, (3000, 3000))
+            _, out, _ = self._run_advisories(steps, root, temp, base="main", pr_body=body)
+            self.assertIn("ok    lean\nlean-ran\n", out)
+            self.assertIn("skip  flint (missing or stale build outputs", out)
+
+            # Fresh .ilean -> both compiled advisories run.
+            ilean = lib / "Demo.ilean"
+            ilean.write_bytes(b"il")
+            os.utime(ilean, (3000, 3000))
+            _, out, _ = self._run_advisories(steps, root, temp, base="main", pr_body=body)
+            self.assertIn("ok    lean\nlean-ran\n", out)
+            self.assertIn("ok    flint\nflint-ran\n", out)
+
+            # Empty pr_commands in --pr mode raises ValueError instead of running a no-op.
+            bad_step = (full.AdvisoryStep("bad", "c", ("true",), requires="pr_body"),)
+            with self.assertRaisesRegex(ValueError, "no pr_commands"):
+                self._run_advisories(bad_step, root, temp, base="main", pr_number=7)
 
     def test_failing_advisory_keeps_logs_and_returns_nonzero(self):
         steps = (
@@ -989,7 +1081,7 @@ class PrePushAdvisoryTests(unittest.TestCase):
             self.assertEqual(status, 1)
             self.assertEqual(len(leftover), 1)
             self.assertIn("FAIL  broken\nboom\nok    after\nstill-ran\n", out)
-            self.assertIn("Advisory summary: 1 ran, 0 skipped, 1 failed\n", out)
+            self.assertIn("Advisory summary: 1 ok, 0 skipped, 1 failed\n", out)
             self.assertIn("Full logs: ", out)
 
     def test_main_advisory_flags_and_validation(self):
@@ -1012,7 +1104,17 @@ class PrePushAdvisoryTests(unittest.TestCase):
                 self.assertEqual(full.main(["--advisories", "--pr", "123"]), 1)
                 run_steps.assert_called_once()
                 run_adv.assert_called_once_with(
-                    full.ADVISORY_STEPS, "origin/main", pr_body=None, pr_number=123)
+                    full.ADVISORY_STEPS, "origin/main", pr_body=None, pr_number=123,
+                    fresh_build=True)
+
+            # A failed required build must NOT pass fresh_build=True to run_advisories.
+            with patch.object(full.check_vm_map_count, "preflight", return_value=0), \
+                 patch.object(full, "run_steps", return_value=1), \
+                 patch.object(full, "run_advisories", return_value=0) as run_adv:
+                self.assertEqual(full.main(["--advisories"]), 1)
+                run_adv.assert_called_once_with(
+                    full.ADVISORY_STEPS, "origin/main", pr_body=None, pr_number=None,
+                    fresh_build=False)
 
             for bad in (
                 ["--advisories", "--advisory-only"],
