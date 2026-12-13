@@ -15,10 +15,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 /-!
 # Word-level Decision `ℓ`-BDHE assumption for Boneh–Gentry–Waters broadcast encryption
 
-Punctured `G₀` generator power tables (`bdheG₁Powers`) and the novel word-level asymmetric
-Decision `ℓ`-Bilinear Diffie–Hellman Exponent (`DecisionBDHEHard`) assumption over a
-`PairingGroupFamily`. Unpunctured generator power tables `PrimeOrderGroupFamily.powerTable` live
-in `CslibFrontier.Crypto.Computational.DiffieHellman.PowerTable`.
+Definitions and interface lemmas only: punctured `G₀` generator power tables (`bdheG₁Powers`) and
+the novel word-level asymmetric Decision `ℓ`-Bilinear Diffie–Hellman Exponent (`DecisionBDHEHard`)
+assumption over a `PairingGroupFamily`. Unpunctured generator power tables
+`PrimeOrderGroupFamily.powerTable` live in
+`CslibFrontier.Crypto.Computational.DiffieHellman.PowerTable`.
 
 ## Main definitions
 
@@ -26,16 +27,11 @@ in `CslibFrontier.Crypto.Computational.DiffieHellman.PowerTable`.
   `Cslib.Crypto.BGWBroadcastEnc.BDHEAdversary`, `Cslib.Crypto.BGWBroadcastEnc.BDHEAdversary.IsPPT`:
   word-level Decision `ℓ`-BDHE challenge tuple and uniform strict-PPT adversary interface.
 * `Cslib.Crypto.BGWBroadcastEnc.bdheG₁Powers`: punctured `G₀` power table omitting exponent
-  `ℓ + 1`.
+  `ℓ + 1` (with length and indexing interface lemmas `length_bdheG₁Powers` and
+  `getD_bdheG₁Powers`).
 * `Cslib.Crypto.BGWBroadcastEnc.bdheRealGame`, `Cslib.Crypto.BGWBroadcastEnc.bdheRandomGame`,
   `Cslib.Crypto.BGWBroadcastEnc.DecisionBDHEHard`: real and random Decision `ℓ`-BDHE games and
   hardness assumption.
-
-## Main results
-
-* `Cslib.Crypto.BGWBroadcastEnc.length_bdheG₁Powers`,
-  `Cslib.Crypto.BGWBroadcastEnc.getD_bdheG₁Powers`: length and indexing lemmas for the punctured
-  `G₀` power table.
 -/
 
 public section

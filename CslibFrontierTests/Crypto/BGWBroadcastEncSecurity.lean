@@ -68,8 +68,7 @@ example :
     simp [bgwCorruptedKeys]
   have henc : bgwExtract primePairing ⟨d7, 3, 3, 5⟩ 1 =
       primePairing.G₀.encode d7 ((5 * 3 ^ 2 : ZMod 7) • primePairing.G₀.generator d7) := by
-    rw [bgwExtract, primePairing.G₀.smul_encode]
-    rfl
+    simpa using bgwExtract_eq primePairing ⟨d7, 3, 3, 5⟩ 1
   have hne : primePairing.G₀.encode d7 ((5 * 3 ^ 2 : ZMod 7) • primePairing.G₀.generator d7) ≠
       [] := by
     decide

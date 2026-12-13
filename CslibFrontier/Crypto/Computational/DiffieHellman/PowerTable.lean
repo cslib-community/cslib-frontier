@@ -31,21 +31,13 @@ Shared word-level `PrimeOrderGroupFamily` primitives for encoded generator power
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.length_powerTable`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.getElem_powerTable`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.getD_powerTable`: length and indexing lemmas for `powerTable`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.powerTableWord_eq_powerTable`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.length_powerTableWord`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.getElem_powerTableWord`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.getD_powerTableWord`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_powerTableWord`: equivalence with
-  `powerTable`, access lemmas, and uniform polynomial-time certificate for `powerTableWord`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.cappedAddFold_nil`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.cappedAddFold_cons`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.cappedAddFold_eq_encode`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_powerTableWord`: entrywise equivalence
+  of `powerTableWord` with `powerTable` and uniform polynomial-time certificate.
+* `Cslib.Crypto.PrimeOrderGroupFamily.cappedAddFold_eq_encode`,
   `Cslib.Crypto.PrimeOrderGroupFamily.length_cappedAddFold_le`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_cappedAddFold`: equational, algebraic,
-  length-bound, and uniform polynomial-time certificates for `cappedAddFold`.
+  `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_cappedAddFold`: algebraic correctness,
+  output length clamp, and uniform polynomial-time certificate for `cappedAddFold`.
 -/
 
 public section

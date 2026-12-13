@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc.BDHE
 public import CslibFrontier.Crypto.Computational.DiffieHellman
-public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.GameHop
@@ -255,9 +255,19 @@ theorem isPPTOn_bgwKeyGen (P : PairingGroupFamily) :
   realize_ppt [bgwKeyGen]
 
 /-- Word-level secret-key extraction for user `i` (`0`-indexed). -/
-@[expose] def bgwExtract (P : PairingGroupFamily) (sk : SecretKey P) (i : ℕ) : List Bool :=
+def bgwExtract (P : PairingGroupFamily) (sk : SecretKey P) (i : ℕ) : List Bool :=
   P.G₀.smul (sk.desc, sk.γNat * powMod (P.G₀.order sk.desc) sk.αNat (i + 1),
     P.G₀.encode sk.desc (P.G₀.generator sk.desc))
+
+/-- `bgwExtract P sk i` encodes `(sk.γNat * sk.αNat ^ (i + 1)) • P.G₀.generator sk.desc` over
+`ZMod (P.G₀.order sk.desc)`. -/
+theorem bgwExtract_eq (P : PairingGroupFamily) (sk : SecretKey P) (i : ℕ) :
+    bgwExtract P sk i =
+      P.G₀.encode sk.desc
+        (((sk.γNat : ZMod (P.G₀.order sk.desc)) *
+          (sk.αNat : ZMod (P.G₀.order sk.desc)) ^ (i + 1)) • P.G₀.generator sk.desc) := by
+  simp [bgwExtract, P.G₀.smul_encode, powMod_of_ne_zero (P.G₀.prime_order sk.desc).ne_zero,
+    ZMod.natCast_mod]
 
 /-- Polynomial-time certificate for `bgwExtract`. -/
 @[fun_prop] theorem computableInPolyTime_bgwExtract (P : PairingGroupFamily) {γ : Type}
@@ -487,10 +497,8 @@ theorem bgwDecap_bgwEncap (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) {
   have henc := bgwEncapHeader_eq P d ℓ α γ t S tNat rfl pk₀ rfl rfl hpk2 hv
   have hkey := bgwEncapKey_eq P d ℓ hℓ α t tNat rfl pk₀ rfl rfl hpk1 hpk2
   have hdi : bgwExtract P ⟨d, ℓ, αNat, γNat⟩ i =
-      P.G₀.encode d (userKey (P.G₀.generator d) α γ ⟨i, hi⟩) := by
-    simp only [bgwExtract, P.G₀.smul_encode, userKey, Nat.cast_mul,
-      powMod_of_ne_zero (P.G₀.prime_order d).ne_zero, ZMod.natCast_mod, Nat.cast_pow]
-    rfl
+      P.G₀.encode d (userKey (P.G₀.generator d) α γ ⟨i, hi⟩) :=
+    bgwExtract_eq P ⟨d, ℓ, αNat, γNat⟩ i
   have hdec := bgwDecap_eq_decKeyWith P d ℓ α S hi pk₀ rfl rfl hpk1
     (userKey (P.G₀.generator d) α γ ⟨i, hi⟩) (bgwExtract P ⟨d, ℓ, αNat, γNat⟩ i) hdi
     (encHeader (P.G₁.generator d) α γ (targetSet S ℓ) t) (bgwEncapHeader P pk₀ S tNat)
@@ -771,8 +779,7 @@ private theorem bgwEvalTuple_of_nats (P : PairingGroupFamily) (ℓ n : ℕ) (d :
       if S.getD i false then []
       else P.G₀.encode d (((γNat : ZMod (P.G₀.order d)) *
         (αNat : ZMod (P.G₀.order d)) ^ (i + 1)) • P.G₀.generator d) := by
-    simp [bgwCorruptedKeys, bgwExtract, sk, P.G₀.smul_encode,
-      powMod_of_ne_zero (P.G₀.prime_order d).ne_zero, ZMod.natCast_mod, Nat.cast_pow]
+    simp [bgwCorruptedKeys, bgwExtract_eq, sk]
   simp only [bgwEvalTuple, pk]
   rw [henc, hkeys, hpk1, hpk2, hv]
   rfl
