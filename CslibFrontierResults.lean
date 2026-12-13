@@ -35,9 +35,11 @@ import CslibFrontierResults.Entries.QRACApplications
 import CslibFrontierResults.Entries.SymRes
 import CslibFrontierResults.Entries.LocallyDecodable
 import CslibFrontierResults.Entries.ListDecodingCertificateBound
+import CslibFrontierResults.Entries.ReplicableDecisions
 import CslibFrontierResults.Entries.ZPPNPCollapses
 import CslibFrontierResults.Entries.CombinatorialAuction
 import CslibFrontierResults.Entries.HiddenMatchingFourier
+import CslibFrontierResults.Entries.AtseriasMullerSparseMagnification
 import CslibFrontierResults.Entries.HadamardDeterminant
 import CslibFrontierResults.Entries.WagnerFischerTraceEquivalence
 import CslibFrontierResults.Entries.QueryDegreeSeparation
@@ -108,6 +110,7 @@ import CslibFrontierResults.Entries.SubspaceRankEntropy
 import CslibFrontierResults.Entries.LinearMinimumSpanningForest
 import CslibFrontierResults.Entries.BoundedSimultaneousMessages
 import CslibFrontierResults.Entries.EzraGarbuzFourAgents
+import CslibFrontierResults.Entries.SpernerSimplex
 import CslibFrontierResults.Entries.Crown
 import CslibFrontierResults.Entries.HadamardRigidity
 import CslibFrontierResults.Entries.ODonnellLargeCoefficient
@@ -125,6 +128,7 @@ import CslibFrontierResults.Entries.ODonnellBribery
 import CslibFrontierResults.Entries.NoncommutativeFormula
 import CslibFrontierResults.Entries.NetworkFormation
 import CslibFrontierResults.Entries.SaksZhouLogSpace
+import CslibFrontierResults.Entries.BranchingProgramBNS
 import CslibFrontierResults.Entries.SubmodularOptimization
 import CslibFrontierResults.Entries.PolynomialCalculusFunctionalPigeonhole
 import CslibFrontierResults.Entries.TreePartition
@@ -421,6 +425,7 @@ import CslibFrontierResults.Entries.ParetoInefficiencyEFX
 import CslibFrontierResults.Entries.USTCONAdviceLogSpace
 import CslibFrontierResults.Entries.ODonnellCondorcet
 import CslibFrontierResults.Entries.InformationTransfer
+import CslibFrontierResults.Entries.ParallelPPRF
 import CslibFrontierResults.Entries.TagCHK
 import CslibFrontierResults.Entries.LeximinCommonOrderEFX
 import CslibFrontierResults.Entries.EvolutionaryStability
