@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Security
 public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Concrete
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
@@ -341,5 +342,177 @@ theorem not_opeExpSenderPrivacy_const (F : PrimeOrderGroupFamily) (d : F.Desc) :
   · exact inv_ne_zero hq_pos.ne' h0
   · have : (F.order d : ℝ) = 1 := inv_eq_one.mp (sub_eq_zero.mp h1).symm
     linarith
+
+/-! ### Concrete security, finite-control reduction, and sharpness checks (`Concrete.lean`) -/
+
+example : opeOTHybridConcreteError 2 3 < 1 := opeOTHybridConcreteError_lt_one (by norm_num)
+example : opeLocalReceiverConcreteError 1 3 < 1 :=
+  opeLocalReceiverConcreteError_lt_one (by norm_num)
+example : opeExpReceiverKeysConcreteError 3 3 < 1 :=
+  opeExpReceiverKeysConcreteError_lt_one (by norm_num)
+example : opeExpOrderConcreteError (1 / 2) 11 1 2 7 < 1 :=
+  opeExpOrderConcreteError_lt_one_of_bounds (by norm_num) le_rfl (by norm_num)
+
+example :
+    Game.IndistinguishableWithin
+      (fun (D : ℕ → (d : schnorrGroups.Desc) → List ℕ → Game) n =>
+        (PMF.pure d23).bind fun d =>
+          (ProbComp.eval (opeOTHybridReceiverView schnorrGroups n d 2 [3, 2, 1] 4 [5]
+            [1, 2, 3] [6, 7, 8] [false, true, false])).bind (D n d))
+      (fun (D : ℕ → (d : schnorrGroups.Desc) → List ℕ → Game) n =>
+        (PMF.pure d23).bind fun d =>
+          (ProbComp.eval (opeSimEvalView schnorrGroups n d 2 [1, 2, 3]
+            (opePolyEvalNat (schnorrGroups.order d) [3, 2, 1] 4))).bind (D n d))
+      (fun (_ : ℕ) (_ : Unit) _ => True)
+      (fun n _ => opeOTHybridConcreteError 2 n) :=
+  opeOTHybridSenderPrivacy_indistinguishableWithin schnorrGroups (fun _ => PMF.pure d23)
+    (fun _ => 2) (fun _ => 1) (fun _ => 2) (fun _ => by norm_num)
+    (fun _ _ => [3, 2, 1]) (fun _ _ => [5]) (fun _ _ => [1, 2, 3]) (fun _ _ => [6, 7, 8])
+    (fun _ _ => 4) (fun _ _ => [false, true, false])
+    (fun _ _ => by simp) (fun _ _ => by simp) (fun _ _ => by simp) (fun _ _ => by simp)
+
+example :
+    let I : Finset (Fin ([1] : List ℕ).length) := ∅
+    Game.IndistinguishableWithin
+      (fun (D : ∀ _ d, (I → ZMod (schnorrGroups.order d) × ZMod (schnorrGroups.order d)) →
+          Game) n =>
+        (PMF.pure d23).bind fun d =>
+          ((ProbComp.eval (opeReceiverPrepare schnorrGroups n d 0 0 [1])).map
+            fun res (i : I) =>
+              let p := res.2.getD i.val.val (0, 0)
+              ((p.1 : ZMod (schnorrGroups.order d)), (p.2 : ZMod (schnorrGroups.order d)))).bind
+            (D n d))
+      (fun (D : ∀ _ d, (I → ZMod (schnorrGroups.order d) × ZMod (schnorrGroups.order d)) →
+          Game) n =>
+        (PMF.pure d23).bind fun d =>
+          ((ProbComp.eval (opeReceiverPrepare schnorrGroups n d 0 1 [1])).map
+            fun res (i : I) =>
+              let p := res.2.getD i.val.val (0, 0)
+              ((p.1 : ZMod (schnorrGroups.order d)), (p.2 : ZMod (schnorrGroups.order d)))).bind
+            (D n d))
+      (fun (_ : ℕ) (_ : Unit) _ => True)
+      (fun n _ => opeLocalReceiverConcreteError 0 n) := by
+  refine opeLocalReceiverPrivacy_indistinguishableWithin schnorrGroups (fun _ => PMF.pure d23)
+    (fun _ => 0) (fun _ _ => [1]) (fun _ _ => 0) (fun _ _ => 1) (fun _ _ => by simp)
+    (fun _ _ => by simp) (fun _ d => ?_) (fun _ _ => ∅) (fun _ _ => by simp)
+  have : Fact (schnorrGroups.order d).Prime := ⟨schnorrGroups.prime_order d⟩
+  intro x hx
+  simp only [List.mem_singleton] at hx
+  subst hx
+  simp
+
+example :
+    Game.IndistinguishableWithin
+      (fun (D : ℕ → (d : schnorrGroups.Desc) → List Bool × List (List Bool) → Game) n =>
+        (PMF.pure d23).bind fun d =>
+          (ProbComp.eval (schnorrGroups.sampleExp n d)).bind fun a =>
+            let uWord := schnorrGroups.encode d ((a : ZMod (schnorrGroups.order d)) •
+              schnorrGroups.generator d)
+            (ProbComp.eval (OracleComp.replicate 1 (schnorrGroups.sampleExp n d))).bind fun cs =>
+              D n d (uWord, opeExpReceiverKeys schnorrGroups d uWord [false] cs))
+      (fun (D : ℕ → (d : schnorrGroups.Desc) → List Bool × List (List Bool) → Game) n =>
+        (PMF.pure d23).bind fun d =>
+          (ProbComp.eval (schnorrGroups.sampleExp n d)).bind fun a =>
+            let uWord := schnorrGroups.encode d ((a : ZMod (schnorrGroups.order d)) •
+              schnorrGroups.generator d)
+            (ProbComp.eval (OracleComp.replicate 1 (schnorrGroups.sampleExp n d))).bind fun cs =>
+              D n d (uWord, opeExpReceiverKeys schnorrGroups d uWord [true] cs))
+      (fun (_ : ℕ) (_ : Unit) _ => True)
+      (fun n _ => opeExpReceiverKeysConcreteError 1 n) :=
+  opeExpReceiverKeysPrivacy_indistinguishableWithin schnorrGroups (fun _ => PMF.pure d23)
+    (fun _ => 1) (fun _ _ => [false]) (fun _ _ => [true]) (fun _ _ => rfl) (fun _ _ => rfl)
+
+example {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
+    {dP k dR m : ℕ → ℕ} {εDDH : ℕ → Cslib.Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+      (PrimeOrderGroupFamily.WithinDDHControl F) εDDH)
+    (hneg : ∀ b : Cslib.Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b.profile → Negligible fun n => εDDH n b)
+    (hdP : ComputableInPolyTime dP encUnary encUnary)
+    (hk : ComputableInPolyTime k encUnary encUnary)
+    (hdR : ComputableInPolyTime dR encUnary encUnary)
+    (hm : ComputableInPolyTime m encUnary encUnary)
+    (hdeg : ∀ n, dP n * k n ≤ dR n) :
+    OPEExpSenderPrivacy F setup dP k dR m :=
+  ddh_opeExpSenderPrivacy_of_controlWithin hDDH hneg hdP hk hdR hm hdeg
+
+example (n α : ℕ) :
+    Game.advantage
+      ((ProbComp.eval (opeOTHybridReceiverView schnorrGroups n d23 0 [0, 1] α [1] [1, 2] [0, 0]
+        [false, false])).bind opeOTHybridLowDegDistinguisher)
+      ((ProbComp.eval (opeSimEvalView schnorrGroups n d23 0 [1, 2]
+        (opePolyEvalNat (schnorrGroups.order d23) [0, 1] α))).bind
+          opeOTHybridLowDegDistinguisher) = 1 ∧
+      ¬ Game.IndistinguishableWithin
+        (fun (D : List ℕ → Game) m =>
+          (ProbComp.eval (opeOTHybridReceiverView schnorrGroups m d23 0 [0, 1] α [1] [1, 2] [0, 0]
+            [false, false])).bind D)
+        (fun (D : List ℕ → Game) m =>
+          (ProbComp.eval (opeSimEvalView schnorrGroups m d23 0 [1, 2]
+            (opePolyEvalNat (schnorrGroups.order d23) [0, 1] α))).bind D)
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  ⟨advantage_opeOTHybridLowDeg_eq_one schnorrGroups n d23 α,
+    not_opeOTHybridSenderPrivacy_indistinguishableWithin_of_maskDeg_zero schnorrGroups 4 d23 α
+      (by norm_num)⟩
+
+example :
+    (1 : ℝ≥0) - ((2 ^ (1 + 1) - 1 : ℕ) : ℝ≥0) / (schnorrGroups.order d23 : ℝ≥0) -
+        ((1 + 1 : ℕ) : ℝ≥0) / 2 ^ 4 ≤
+      Game.advantage
+        (((ProbComp.eval (opeReceiverPrepare schnorrGroups 4 d23 1 0 [1, 2])).map Prod.snd).bind
+          (opeFullChaffLagrangeDistinguisher (schnorrGroups.order d23) 1 0 [1, 2]))
+        (((ProbComp.eval (opeReceiverPrepare schnorrGroups 4 d23 1 1 [1, 2])).map Prod.snd).bind
+          (opeFullChaffLagrangeDistinguisher (schnorrGroups.order d23) 1 0 [1, 2])) ∧
+      let I : Finset (Fin ([1, 2] : List ℕ).length) :=
+        Finset.univ.image (Fin.castLE (by decide : 1 + 1 ≤ ([1, 2] : List ℕ).length))
+      ¬ Game.IndistinguishableWithin
+        (fun (D : (I → ZMod (schnorrGroups.order d23) × ZMod (schnorrGroups.order d23)) →
+            Game) m =>
+          ((ProbComp.eval (opeReceiverPrepare schnorrGroups m d23 1 0 [1, 2])).map
+            fun res (i : I) =>
+              let p := res.2.getD i.val.val (0, 0)
+              ((p.1 : ZMod (schnorrGroups.order d23)), (p.2 : ZMod (schnorrGroups.order d23)))).bind
+            D)
+        (fun (D : (I → ZMod (schnorrGroups.order d23) × ZMod (schnorrGroups.order d23)) →
+            Game) m =>
+          ((ProbComp.eval (opeReceiverPrepare schnorrGroups m d23 1 1 [1, 2])).map
+            fun res (i : I) =>
+              let p := res.2.getD i.val.val (0, 0)
+              ((p.1 : ZMod (schnorrGroups.order d23)), (p.2 : ZMod (schnorrGroups.order d23)))).bind
+            D)
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hnodup :
+      (([1, 2] : List ℕ).map (Nat.cast : ℕ → ZMod (schnorrGroups.order d23))).Nodup := by decide
+  have hnz : ∀ x ∈ ([1, 2] : List ℕ), (x : ZMod (schnorrGroups.order d23)) ≠ 0 := by decide
+  have hne : (0 : ZMod (schnorrGroups.order d23)) ≠ (1 : ZMod (schnorrGroups.order d23)) := by
+    decide
+  refine ⟨advantage_opeChaffTable_full_ge schnorrGroups 4 d23 (by decide) hnodup hnz hne, ?_⟩
+  refine not_opeLocalReceiverPrivacy_indistinguishableWithin_of_card_succ schnorrGroups 4 d23
+    (by decide) hnodup hnz hne ?_
+  rw [lt_tsub_iff_right, lt_tsub_iff_right]
+  dsimp only [d23, schnorrGroups]
+  norm_num
+
+example :
+    ((schnorrGroups.order d23 - 1 : ℕ) : ℝ≥0) / (schnorrGroups.order d23 : ℝ≥0) ^ 2 -
+        (3 : ℝ≥0) / 2 ^ 6 ≤
+      Game.advantage
+        (opeExpSenderRealGame schnorrGroups (fun _ => PMF.pure d23) (fun _ => 1) (fun _ => 0)
+          (fun _ => 0) (fun _ => 1) (opeExpZeroBranchDistinguisher schnorrGroups) 6)
+        (opeExpSenderIdealGame schnorrGroups (fun _ => PMF.pure d23) (fun _ => 1) (fun _ => 0)
+          (fun _ => 0) (fun _ => 1) (opeExpZeroBranchDistinguisher schnorrGroups) 6) ∧
+      ¬ Game.IndistinguishableWithin
+        (opeExpSenderRealGame schnorrGroups (fun _ => PMF.pure d23) (fun _ => 1) (fun _ => 0)
+          (fun _ => 0) (fun _ => 1))
+        (opeExpSenderIdealGame schnorrGroups (fun _ => PMF.pure d23) (fun _ => 1) (fun _ => 0)
+          (fun _ => 0) (fun _ => 1))
+        WithinOPEExpControl (fun _ _ => (1 / 1000 : ℝ≥0)) := by
+  refine ⟨advantage_opeExpSenderGame_zeroBranch_ge schnorrGroups d23 6, ?_⟩
+  obtain ⟨B, _, _, hw⟩ := exists_withinOPEExpControl_opeExpZeroBranchDistinguisher schnorrGroups
+  refine not_opeExpSender_indistinguishableWithin_const_at schnorrGroups d23
+    ⟨B, hw, 6, ?_⟩
+  rw [lt_tsub_iff_right, show schnorrGroups.order d23 = 11 from rfl,
+    show (11 - 1 : ℕ) = 10 from rfl]
+  norm_num
 
 end CslibFrontierTests.Crypto.ObliviousPolyEvalSecurity
