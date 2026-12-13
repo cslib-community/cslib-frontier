@@ -16,17 +16,27 @@ import Mathlib.Tactic.Abel
 /-!
 # The dimension of a subspace expression from a threshold rank
 
-[OpenAI2026HamiltonianPermanent, Proposition 9.2]: for a threshold rank `r`, the dimension of an
+This step toward [OpenAI2026HamiltonianPermanent, Proposition 9.2] under #8623 assumes an
+abstract `ThresholdRank K J`. Realizing its laws by supplier ranks remains a separate step
+under #8623. Given this rank `r`, the dimension of an
 expression `T = {P v : Q v = 0}` is `dim_* T = r(P; Q) - r(Q)`
 (`Cslib.SubspaceExpr.ThresholdRank.dim`). By the quotient formula it is `|e|` minus the gain of
-adjoining unrestricted columns spanning the output coordinates
-(`Cslib.SubspaceExpr.ThresholdRank.dimOf_eq_card_sub_gain`), so it is nonnegative, grows with the
+adjoining unrestricted columns spanning the output coordinates,
+so it is nonnegative, grows with the
 column spans of the inputs, and grows when constraint rows are dropped. It adds on direct sums and
 satisfies the rank–nullity identity.
 
 ## Main definitions
 
 * `Cslib.SubspaceExpr.ThresholdRank.dim`.
+
+* `Cslib.SubspaceExpr.ThresholdRank.toDimCalculus` packages the dimension laws.
+
+## Main results
+
+* `dim_nonneg` and `dim_mono` give nonnegativity and monotonicity under universal inclusion.
+* `dim_dsum` and `dim_kernel` give additivity and rank–nullity.
+* `dim_of_isEmpty_constraints` evaluates expressions with no constraint rows.
 
 ## References
 
@@ -46,6 +56,7 @@ namespace ThresholdRank
 
 variable (R : ThresholdRank K J)
 
+-- mono-type: ThresholdRank.rank takes small finite indices.
 /-- The dimension of `{P v : Q v = 0}` for labeled inputs. -/
 @[expose] noncomputable def dimOf {e γ σ : Type} [Fintype e] [Fintype γ] [Fintype σ]
     (lab : σ → Option J) (P : Matrix e σ K) (Q : Matrix γ σ K) : ℝ :=
@@ -56,25 +67,25 @@ variable (R : ThresholdRank K J)
   R.dimOf T.lab T.P T.Q
 
 /-- The gain of adjoining unrestricted columns spanning the first output coordinates. -/
-@[expose] noncomputable def gain {e γ σ : Type} [Fintype e] [DecidableEq e] [Fintype γ]
+private noncomputable def gain {e γ σ : Type} [Fintype e] [DecidableEq e] [Fintype γ]
     [Fintype σ] (lab : σ → Option J) (B : Matrix (e ⊕ γ) σ K) : ℝ :=
   R.rank (Sum.elim lab fun _ => (none : Option J))
       (Matrix.fromCols B (Matrix.fromRows (1 : Matrix e e K) 0)) - R.rank lab B
 
-theorem dimOf_eq_card_sub_gain {e γ σ : Type} [Fintype e] [DecidableEq e] [Fintype γ]
+private theorem dimOf_eq_card_sub_gain {e γ σ : Type} [Fintype e] [DecidableEq e] [Fintype γ]
     [Fintype σ] (lab : σ → Option J) (P : Matrix e σ K) (Q : Matrix γ σ K) :
     R.dimOf lab P Q = Fintype.card e - R.gain lab (Matrix.fromRows P Q) := by
   rw [dimOf, gain, R.rank_fromCols_one, show (fromRows P Q).submatrix Sum.inr id = Q from rfl]
   abel
 
-theorem rank_empty {e σ : Type} [Fintype e] [Fintype σ] [IsEmpty σ] (lab : σ → Option J)
+private theorem rank_empty {e σ : Type} [Fintype e] [Fintype σ] [IsEmpty σ] (lab : σ → Option J)
     (B : Matrix e σ K) : R.rank lab B = 0 := by
   rw [R.rank_none _ _ (fun s => isEmptyElim s)]
   have h : spanOf lab B none = ⊥ :=
     eq_bot_iff.mpr ((spanOf_le_iff _ _ _ _).mpr fun s _ => isEmptyElim s)
   rw [h, finrank_bot, Nat.cast_zero]
 
-theorem rank_of_isEmpty_rows {e σ : Type} [Fintype e] [IsEmpty e] [Fintype σ]
+private theorem rank_of_isEmpty_rows {e σ : Type} [Fintype e] [IsEmpty e] [Fintype σ]
     (lab : σ → Option J) (B : Matrix e σ K) : R.rank lab B = 0 := by
   rw [R.rank_eq_of_span lab B (fun x : Empty => x.elim) (0 : Matrix e Empty K) fun j => ?_]
   · exact R.rank_empty _ _
@@ -120,7 +131,7 @@ theorem dim_dsum {ι : Type} [Fintype ι] [DecidableEq ι] {e : ι → Type} [�
   rw [R.rank_blockDiagonal (fun i => (T i).lab), R.rank_blockDiagonal (fun i => (T i).lab)]
 
 /-- Appending rows that are combinations of the existing rows does not change the rank. -/
-theorem rank_fromRows_mul_self {n m σ : Type} [Fintype n] [Fintype m] [Fintype σ]
+private theorem rank_fromRows_mul_self {n m σ : Type} [Fintype n] [Fintype m] [Fintype σ]
     (lab : σ → Option J) (M : Matrix n σ K) (A : Matrix m n K) :
     R.rank lab (Matrix.fromRows M (A * M)) = R.rank lab M := by
   classical
@@ -157,7 +168,7 @@ theorem dim_kernel {e m : Type} [Fintype e] [Fintype m] (A : Matrix m e K) (T : 
   abel
 
 /-- Adding combinations of the constraint rows to the output rows does not change the rank. -/
-theorem rank_fromRows_add_mul {e γ σ : Type} [Fintype e] [Fintype γ] [Fintype σ]
+private theorem rank_fromRows_add_mul {e γ σ : Type} [Fintype e] [Fintype γ] [Fintype σ]
     (lab : σ → Option J) (P : Matrix e σ K) (Q : Matrix γ σ K) (Jm : Matrix e γ K) :
     R.rank lab (Matrix.fromRows (P + Jm * Q) Q) = R.rank lab (Matrix.fromRows P Q) := by
   classical
@@ -167,7 +178,8 @@ theorem rank_fromRows_add_mul {e γ σ : Type} [Fintype e] [Fintype γ] [Fintype
 
 /-- **Dropping constraint rows can only increase dimension**
 [OpenAI2026HamiltonianPermanent, proof of Proposition 9.2]. -/
-theorem dimOf_fromRows_le {e γ₁ γ₂ σ : Type} [Fintype e] [Fintype γ₁] [Fintype γ₂] [Fintype σ]
+private theorem dimOf_fromRows_le {e γ₁ γ₂ σ : Type}
+    [Fintype e] [Fintype γ₁] [Fintype γ₂] [Fintype σ]
     (lab : σ → Option J) (P : Matrix e σ K) (Q₁ : Matrix γ₁ σ K) (Q₂ : Matrix γ₂ σ K) :
     R.dimOf lab P (Matrix.fromRows Q₁ Q₂) ≤ R.dimOf lab P Q₁ := by
   classical
@@ -243,7 +255,7 @@ private theorem gain_le_of_mem {e γ σ σ' : Type} [Fintype e] [DecidableEq e] 
     exact col_mem_spanOf labD Dc (i, ⟨k, Option.isNone_iff_eq_none.mpr hk⟩)
   exact sup_le_sup_left hD _ (h i)
 
-/-- **Monotone under universal inclusion** [OpenAI2026HamiltonianPermanent, Proposition 9.2]. -/
+/-- An abstract threshold rank gives monotonicity under universal inclusion. -/
 theorem dim_mono {e : Type} [Fintype e] {T T' : PPExpr K J e} (h : T.Le T') :
     R.dim T ≤ R.dim T' := by
   classical
@@ -292,8 +304,8 @@ theorem dim_mono {e : Type} [Fintype e] {T T' : PPExpr K J e} (h : T.Le T') :
     exact sub_le_sub_left this _
   exact h1.trans_le (h2.trans h3)
 
-/-- **The dimension calculus of a threshold rank** [OpenAI2026HamiltonianPermanent,
-Proposition 9.2]. -/
+/-- Conditional step toward [OpenAI2026HamiltonianPermanent, Proposition 9.2] for #8623.
+This assumes `ThresholdRank K J`. Its construction from suppliers remains separate. -/
 @[expose] noncomputable def toDimCalculus : DimCalculus K J where
   dim T := R.dim T
   dim_nonneg T := R.dim_nonneg T
