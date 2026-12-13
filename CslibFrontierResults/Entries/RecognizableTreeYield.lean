@@ -19,7 +19,7 @@ register_result "context-free-eq-yield-recognizable-trees" where
   sources := [
     { paper := GecsegSteinby2015,
       theorem := "Theorem 3.2.9, Corollary 3.2.10, Theorem 3.2.7",
-      locator := "arXiv:1509.06233v1, Def. 3.1.1 (p. 123), pp. 127–128" }
+      locator := "arXiv:1509.06233v1, Def. 3.1.1 (PDF p. 123), PDF pp. 127–128" }
   ]
   theorems := [
     Cslib.Automata.Tree.isContextFree_iff_exists_isRegular_yield,
@@ -34,10 +34,11 @@ register_result "context-free-eq-yield-recognizable-trees" where
     Cslib.Automata.Tree.isRegular_derivationTrees
   ]
   review := .externalAgentReviewed
-  reviewNote := "Independent automated source check (0 human reviews) by \
-    reviewer-codex-edemaine on PR #16481 (2026-12-13) against GecsegSteinby2015 \
-    (https://arxiv.org/pdf/1509.06233v1, Def. 3.1.1 p. 123, Thm. 3.2.7 / Thm. 3.2.9 / \
-    Cor. 3.2.10 pp. 127–128); GecsegSteinby1997 §14 print locators remain unverified."
+  reviewNote := "Independent automated source check (0 human reviews) by reviewer-codex-edemaine \
+    (https://github.com/cslib-community/cslib-frontier/pull/16481#pullrequestreview-6318011564, \
+    2026-12-13) against GecsegSteinby2015 (https://arxiv.org/pdf/1509.06233v1, Def. 3.1.1 PDF \
+    p. 123, Thm. 3.2.7 / Thm. 3.2.9 / Cor. 3.2.10 PDF pp. 127–128; printed pp. 116, 120–121); \
+    GecsegSteinby1997 §14 print locators remain unverified."
   scope := "Over any finite frontier alphabet T (universe-polymorphic), a language L : Language T \
     is context-free (Mathlib ContextFreeGrammar) iff L is the yieldLanguage of a regular \
     (recognizable) ΣX-tree language over A.withLeaves T for some finite ranked alphabet A, and \
