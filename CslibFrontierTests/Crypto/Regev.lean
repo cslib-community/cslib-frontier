@@ -514,13 +514,14 @@ example {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
     (Filter.Eventually.of_forall dualRegev_entropy_margin) hLWE hneg
 
 -- Width-zero decryption collapse and `w ≤ 2` noisy margin impossibility.
-example (pk sk ct : List Bool)
-    (hc : ct ∈ (ProbComp.eval (DualRegev.encryptSerialized 1 2 0 1 pk true)).support) :
+example (pk sk ct : List Bool) :
     DualRegev.decryptSerialized 2 0 sk ct = false ∧
-      DualRegev.decryptSerialized 2 0 sk ct ≠ true ∧
+      ProbComp.eval (do
+        let c ← DualRegev.encryptSerialized 1 2 0 1 pk true
+        return DualRegev.decryptSerialized 2 0 sk c) = PMF.pure false ∧
       ¬ 4 * (4 * 1 + 1) < 2 ^ 2 :=
   ⟨DualRegev.decryptSerialized_width_zero 2 sk ct,
-    DualRegev.not_correct_encrypt_true_width_zero pk sk ct hc,
+    DualRegev.eval_decrypt_encrypt_true_width_zero 1 2 1 pk sk,
     DualRegev.no_noisy_margin_of_width_le_two (by norm_num) one_pos⟩
 
 -- Degenerate `n = 0` strict-PPT `advantage = 1` break and asymptotic `INDCPA` refutation.
@@ -559,9 +560,13 @@ example :
       (η := fun _ => 1) (security := 0) (r := ()) trivial (by norm_num) (by norm_num)
       (by norm_num)⟩
 
--- Noiseless `n = 1` Decision-LWE parity break and noiseless IND-CPA refutation.
+-- Noiseless `n = 1` Decision-LWE parity break (including `w = 0`) and noiseless IND-CPA refutation.
 example :
     IsPPT encBool (DualRegev.lweParityOneDistinguisher (fun _ => 3) (fun _ => 4)) ∧
+      Game.succProbability (distinguishingGame
+        (LWE.realEnsemble (fun _ => 1) (fun _ => 3 + 1) (fun _ => 0)
+          (fun _ => LWE.noiseLaw 0 0) 0)
+        (DualRegev.lweParityOneDistinguisher (fun _ => 3) (fun _ => 0) 0)) = 1 ∧
       1 - (1 : ℝ≥0) / 2 ^ 3 ≤
         Game.advantage
           (distinguishingGame
@@ -587,6 +592,8 @@ example :
         (fun _ (_ : Unit) _ => True)
         (fun _ _ => (1 / 2 : ℝ≥0)) :=
   ⟨DualRegev.isPPT_lweParityOneDistinguisher (by fun_prop) (by fun_prop),
+    DualRegev.succProbability_realEnsemble_lweParityOne (n := fun _ => 1) (m := fun _ => 3)
+      (w := fun _ => 0) (η := fun _ => 0) rfl rfl,
     DualRegev.advantage_lweParityOne_ge (n := fun _ => 1) (m := fun _ => 3)
       (w := fun _ => 4) (η := fun _ => 0) rfl (by norm_num) rfl,
     DualRegev.not_decisionLWE_of_noiseless (by fun_prop) (by fun_prop)

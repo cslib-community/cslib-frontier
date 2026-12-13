@@ -39,7 +39,7 @@ of [GentryPeikertVaikuntanathan2008] via [Peikert2016], Section 5.2.2) with:
   `hidingError ≤ 1 / 2 ^ s` whenever `w * n + 2 * s ≤ m`, and `dualRegevConcreteError < 1`.
 * **Unconditional parameter-necessity breaks and refutations:**
   * `w = 0` decryption collapse (`decryptSerialized_width_zero`,
-    `not_correct_encrypt_true_width_zero`)
+    `eval_decrypt_encrypt_true_width_zero`)
     and `w ≤ 2` noisy-margin impossibility (`no_noisy_margin_of_width_le_two`);
   * `trivialScalarAdversary`: uniform strict-PPT `advantage = 1` attack when `m = 0 ∨ n = 0` and
     `4 * η < 2 ^ w`, refuting both concrete finite-control bounds `< 1` and asymptotic
@@ -449,12 +449,14 @@ theorem indcpa_of_controlWithin {n m w η : ℕ → ℕ}
     decryptSerialized m 0 secretWord ciphertextWord = false := by
   simp [decryptSerialized]
 
-/-- At width zero, every encryption of `true` fails to decrypt as `true`. -/
-theorem not_correct_encrypt_true_width_zero {n m η : ℕ}
-    (publicWord secretWord ciphertextWord : List Bool)
-    (_hc : ciphertextWord ∈ (ProbComp.eval (encryptSerialized n m 0 η publicWord true)).support) :
-    decryptSerialized m 0 secretWord ciphertextWord ≠ true := by
-  simp
+/-- At width zero, encrypting `true` and decrypting always outputs `false` (decryption
+correctness fails with probability `1`). -/
+theorem eval_decrypt_encrypt_true_width_zero (n m η : ℕ) (publicWord secretWord : List Bool) :
+    ProbComp.eval (do
+      let ct ← encryptSerialized n m 0 η publicWord true
+      return decryptSerialized m 0 secretWord ct) = PMF.pure false := by
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, decryptSerialized_width_zero]
+  exact PMF.bind_const _ _
 
 /-- For any positive noise parameter `η > 0`, width `w ≤ 2` cannot satisfy the zero-error
 decryption margin `4 * (m * η + η) < 2 ^ w`. -/
@@ -780,10 +782,10 @@ private theorem lweParityOne_ofWords_eq {n m w : ℕ} (hn : n = 1)
     · simpa [hzero i, hone i] using h i.val i.isLt
     · simpa [hzero ⟨i, hi⟩, hone ⟨i, hi⟩] using h ⟨i, hi⟩
 
-/-- At `n security = 1`, `0 < w security`, and `η security = 0`, `lweParityOneDistinguisher`
-accepts the real LWE ensemble with probability `1`. -/
+/-- At `n security = 1` and `η security = 0`, `lweParityOneDistinguisher` accepts the real LWE
+ensemble with probability `1`. -/
 theorem succProbability_realEnsemble_lweParityOne {n m w η : ℕ → ℕ} {security : ℕ}
-    (hn : n security = 1) (hw : 0 < w security) (hη : η security = 0) :
+    (hn : n security = 1) (hη : η security = 0) :
     Game.succProbability (distinguishingGame
       (LWE.realEnsemble n (fun k => m k + 1) w (fun k => LWE.noiseLaw (w k) (η k)) security)
       (lweParityOneDistinguisher m w security)) = 1 := by
@@ -803,9 +805,6 @@ theorem succProbability_realEnsemble_lweParityOne {n m w η : ℕ → ℕ} {secu
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun s _ => ?_
   rw [LWE.eval_realExperiment]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun A _ => ?_
-  have hmod : ∀ x y : ZMod (2 ^ w security), (x * y).val % 2 = (x.val % 2) * (y.val % 2) % 2 :=
-    fun x y => by
-      rw [ZMod.val_mul, Nat.mod_mod_of_dvd _ (dvd_pow_self 2 hw.ne'), Nat.mul_mod]
   have heq : lweParityOneDistinguisher m w security
         (Cslib.Matrix.toBinary (LWE.augmentedMatrix A (A *ᵥ s + 0))) =
       lweParityOneDistinguisher (fun _ => m security) (fun _ => w security) 0
@@ -815,13 +814,22 @@ theorem succProbability_realEnsemble_lweParityOne {n m w η : ℕ → ℕ} {secu
   simp only [ProbComp.eval_pure]
   congr 1
   simp only [Bool.or_eq_true, decide_eq_true_eq, add_zero, _root_.Matrix.mulVec, dotProduct]
-  have his : ∀ i,
-      (∑ j : Fin (n security), A i j * s j) = A i ⟨0, by omega⟩ * s ⟨0, by omega⟩ :=
-    fun i => Fintype.sum_eq_single ⟨0, by omega⟩ fun j hj =>
-      absurd (Fin.ext (by omega : j.val = (⟨0, by omega⟩ : Fin (n security)).val)) hj
-  rcases Nat.mod_two_eq_zero_or_one (s ⟨0, by omega⟩).val with hs0 | hs1
-  · exact Or.inl fun i => by rw [his, hmod, hs0, Nat.mul_zero, Nat.zero_mod]
-  · exact Or.inr fun i => by rw [his, hmod, hs1, Nat.mul_one, Nat.mod_mod_of_dvd _ (by norm_num)]
+  rcases Nat.eq_zero_or_pos (w security) with hw0 | hw
+  · refine Or.inl fun i => ?_
+    have hlt : (∑ j : Fin (n security), A i j * s j).val < 1 := by
+      simpa [hw0] using ZMod.val_lt (∑ j : Fin (n security), A i j * s j)
+    omega
+  · have hmod : ∀ x y : ZMod (2 ^ w security),
+        (x * y).val % 2 = (x.val % 2) * (y.val % 2) % 2 := fun x y => by
+      rw [ZMod.val_mul, Nat.mod_mod_of_dvd _ (dvd_pow_self 2 hw.ne'), Nat.mul_mod]
+    have his : ∀ i,
+        (∑ j : Fin (n security), A i j * s j) = A i ⟨0, by omega⟩ * s ⟨0, by omega⟩ :=
+      fun i => Fintype.sum_eq_single ⟨0, by omega⟩ fun j hj =>
+        absurd (Fin.ext (by omega : j.val = (⟨0, by omega⟩ : Fin (n security)).val)) hj
+    rcases Nat.mod_two_eq_zero_or_one (s ⟨0, by omega⟩).val with hs0 | hs1
+    · exact Or.inl fun i => by rw [his, hmod, hs0, Nat.mul_zero, Nat.zero_mod]
+    · exact Or.inr fun i => by
+        rw [his, hmod, hs1, Nat.mul_one, Nat.mod_mod_of_dvd _ (by norm_num)]
 
 private theorem map_parity_zmod_two_pow {w : ℕ} (hw : 0 < w) :
     (PMF.uniformOfFintype (ZMod (2 ^ w))).map (fun x => decide (x.val % 2 = 0)) =
@@ -961,7 +969,7 @@ theorem advantage_lweParityOne_ge {n m w η : ℕ → ℕ} {security : ℕ}
         (distinguishingGame
           (LWE.uniformEnsemble n (fun k => m k + 1) w security)
           (lweParityOneDistinguisher m w security)) := by
-  have h1 := succProbability_realEnsemble_lweParityOne (m := m) hn hw hη
+  have h1 := succProbability_realEnsemble_lweParityOne (m := m) (w := w) hn hη
   have h2 := succProbability_uniformEnsemble_lweParityOne_le (n := n) (m := m) (w := w) hn hw
   have hpow1 : (1 : ℝ≥0) / 2 ^ m security ≤ 1 :=
     div_le_self zero_le_one (one_le_pow₀ (by norm_num))
