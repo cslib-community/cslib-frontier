@@ -295,34 +295,12 @@ theorem mem_edgeFilter_flatMap (g : Graph (β → γ)) (fallback : γ)
         z ∈ body e (g.edges[e]'he) := by
   simp only [List.mem_flatMap, List.mem_range]
   refine ⟨fun ⟨e, he, hz⟩ => ?_, fun ⟨e, he, h, hz⟩ => ⟨e, he, by
-    rw [List.getD_eq_getElem _ _ he]; simp [h, hz]⟩⟩
+    rw [List.getD_eq_getElem _ _ he]
+    simp [h, hz]⟩⟩
   rw [List.getD_eq_getElem _ _ he] at hz
   split_ifs at hz with h
   · exact ⟨e, he, h, hz⟩
   · cases hz
-
-/-- Index lookup in the left half of a mapped-list append. -/
-theorem getElem_fin_map_append_left_eq {α₁ α₂ δ : Type*} {S : List δ}
-    {L₁ : List α₁} {L₂ : List α₂} {f₁ : α₁ → δ} {f₂ : α₂ → δ}
-    (hS : S = L₁.map f₁ ++ L₂.map f₂) {i : Fin S.length} {k : ℕ}
-    (hi : (i : ℕ) = k) (hk : k < L₁.length) :
-    S[i] = f₁ (L₁[k]'hk) := by
-  subst hS
-  rw [Fin.getElem_fin]
-  simp only [hi]
-  rw [List.getElem_append_left (by simp [hk]), List.getElem_map]
-
-/-- Index lookup in the right half of a mapped-list append. -/
-theorem getElem_fin_map_append_right_eq {α₁ α₂ δ : Type*} {S : List δ}
-    {L₁ : List α₁} {L₂ : List α₂} {f₁ : α₁ → δ} {f₂ : α₂ → δ}
-    (hS : S = L₁.map f₁ ++ L₂.map f₂) {i : Fin S.length} {nL k : ℕ}
-    (hi : (i : ℕ) = nL + k) (hnL : nL = L₁.length) (hk : k < L₂.length) :
-    S[i] = f₂ (L₂[k]'hk) := by
-  subst hS hnL
-  have hge : (L₁.map f₁).length ≤ L₁.length + k := by simp
-  rw [Fin.getElem_fin]
-  simp only [hi, List.getElem_append_right hge, List.length_map, Nat.add_sub_cancel_left,
-    List.getElem_map]
 
 /-- Abstract single-side representation of vertices, copy counts, set weights, and indexed
 candidate items for bipartite Set Cover reductions. -/
@@ -397,12 +375,15 @@ private theorem SideInfo.exists_candOfCover {α : Type} (S : SideInfo α) (Sub :
     fun v hv => by simpa only [rStar, hv, ↓reduceDIte] using
       Finset.mem_range.1 (hmin v hv).choose_spec.1,
     fun k hk v _ hv hr heq => by
-      subst heq; exact Finset.mem_image.2 ⟨k, Finset.mem_filter.2 ⟨hk, hv, hr⟩, rfl⟩,
+      subst heq
+      exact Finset.mem_image.2 ⟨k, Finset.mem_filter.2 ⟨hk, hv, hr⟩, rfl⟩,
     ?_⟩
   rw [← Finset.sum_fiberwise_of_maps_to (s := Sub) (t := S.V) (fun k _ => (S.item_mem k).1)]
   refine Finset.sum_le_sum fun v hv => ?_
   calc S.deg v * (cand v).card
-      = S.wt v * (S.copies v * (cand v).card) := by rw [← S.copies_mul_wt v hv]; ring
+      = S.wt v * (S.copies v * (cand v).card) := by
+        rw [← S.copies_mul_wt v hv]
+        ring
     _ = S.wt v * ∑ _r ∈ Finset.range (S.copies v), (cand v).card := by simp
     _ ≤ S.wt v * ∑ r ∈ Finset.range (S.copies v), (rep v r).card :=
         Nat.mul_le_mul_left _ (Finset.sum_le_sum fun r hr => by
@@ -411,7 +392,8 @@ private theorem SideInfo.exists_candOfCover {α : Type} (S : SideInfo α) (Sub :
           ((Sub.filter fun k => S.vertex k = v).filter fun k => S.copy k = r).card :=
         Nat.mul_le_mul_left _ (Finset.sum_le_sum fun r _ =>
           Finset.card_image_le.trans_eq (congrArg Finset.card (by
-            ext k; simp [Finset.mem_filter, and_assoc])))
+            ext k
+            simp [Finset.mem_filter, and_assoc])))
     _ = S.wt v * (Sub.filter fun k => S.vertex k = v).card := by
         rw [Finset.sum_card_fiberwise_eq_card_filter, Finset.filter_eq_self.2]
         intro k hk
@@ -559,7 +541,8 @@ theorem BipartiteCoverModel.complete [DecidableEq γ]
         ∑ i ∈ C.image idx, M.weight i = g.edges.length := by
       rw [Finset.sum_image (fun _ _ _ _ h => hinj h)]
       exact (Finset.sum_congr rfl fun k _ => hwt k).trans <| hCwt.trans <| by
-        simp only [hdeg]; exact sum_deg_eq_length g proj S.V hV
+        simp only [hdeg]
+        exact sum_deg_eq_length g proj S.V hV
     have hwtL := hside M.left CL M.idxL
       (fun _ _ hk => Sum.inl_injective
         (M.idxEquiv.injective (by simpa only [M.idxEquiv_inl] using hk)))

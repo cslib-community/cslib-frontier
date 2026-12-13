@@ -160,11 +160,31 @@ private theorem mem_weightedRightSet {fallback : γ} {G : PartitionGadget γ} {g
       exact ⟨hdst, hx'⟩,
     fun ⟨hdst, hmem⟩ => ⟨e, he, hdst, x, ⟨hx, hmem⟩, rfl⟩⟩
 
-private theorem weightedSetSystemOf_sets (bs : List β) (gs : List γ) (fallback : γ)
-    (G : PartitionGadget γ) (g : Graph (β → γ)) :
-    (weightedSetSystemOf bs gs fallback G g).sets =
-      (weightedLeftItems bs g).map (fun p => weightedLeftSet fallback G g p.1 p.2) ++
-        (weightedRightItems gs g).map (fun p => weightedRightSet fallback G g p.1 p.2) := rfl
+private theorem weightedSets_getElem_left (bs : List β) (gs : List γ) (fallback : γ)
+    (G : PartitionGadget γ) (g : Graph (β → γ))
+    {i : Fin (weightedSetSystemOf bs gs fallback G g).sets.length}
+    (k : Fin (weightedLeftItems bs g).length) (hi : (i : ℕ) = k) :
+    (weightedSetSystemOf bs gs fallback G g).sets[i] =
+      weightedLeftSet fallback G g
+        (weightedLeftItems bs g)[k].1 (weightedLeftItems bs g)[k].2 := by
+  rw [Fin.getElem_fin]
+  simp only [hi, weightedSetSystemOf]
+  rw [List.getElem_append_left (by simp [k.isLt]), List.getElem_map]
+  rfl
+
+private theorem weightedSets_getElem_right (bs : List β) (gs : List γ) (fallback : γ)
+    (G : PartitionGadget γ) (g : Graph (β → γ))
+    {i : Fin (weightedSetSystemOf bs gs fallback G g).sets.length}
+    (k : Fin (weightedRightItems gs g).length)
+    (hi : (i : ℕ) = (weightedLeftItems bs g).length + k) :
+    (weightedSetSystemOf bs gs fallback G g).sets[i] =
+      weightedRightSet fallback G g
+        (weightedRightItems gs g)[k].1 (weightedRightItems gs g)[k].2 := by
+  rw [Fin.getElem_fin]
+  simp only [hi, weightedSetSystemOf]
+  rw [List.getElem_append_right (by simp), List.getElem_map]
+  simp only [List.length_map, Nat.add_sub_cancel_left]
+  rfl
 
 private abbrev weightedModel (bs : List β) (gs : List γ) (fallback : γ)
     (G : PartitionGadget γ) (g : Graph (β → γ)) : BipartiteCoverModel g G where
@@ -181,32 +201,28 @@ private abbrev weightedModel (bs : List β) (gs : List γ) (fallback : γ)
   numSets_eq := by
     simp [weightedSetSystemOf, weightedSideInfo, weightedLeftItems, weightedRightItems]
   weight_left k := by
-    rw [getElem_fin_map_append_left_eq (weightedSetSystemOf_sets bs gs fallback G g) rfl k.isLt]
+    rw [weightedSets_getElem_left bs gs fallback G g k rfl]
     rfl
   weight_right k := by
-    rw [getElem_fin_map_append_right_eq (weightedSetSystemOf_sets bs gs fallback G g) rfl rfl
-      k.isLt]
+    rw [weightedSets_getElem_right bs gs fallback G g k rfl]
     rfl
   ground_elim z hz := by
     obtain ⟨e, he, x, hx, rfl⟩ := mem_weightedGround.1 hz
     refine ⟨⟨e, he⟩, x, hx, 0, Nat.one_pos, 0, Nat.one_pos,
       fun k hsrc _ hmem => ?_, fun k hdst _ hmem => ?_⟩
-    · rw [getElem_fin_map_append_left_eq (weightedSetSystemOf_sets bs gs fallback G g) rfl k.isLt]
+    · rw [weightedSets_getElem_left bs gs fallback G g k rfl]
       exact (mem_weightedLeftSet he hx).2 ⟨hsrc.symm, hmem⟩
-    · rw [getElem_fin_map_append_right_eq (weightedSetSystemOf_sets bs gs fallback G g) rfl rfl
-        k.isLt]
+    · rw [weightedSets_getElem_right bs gs fallback G g k rfl]
       exact (mem_weightedRightSet he hx).2 ⟨hdst.symm, hmem⟩
   ground_intro e x hx r₁ hr₁ r₂ hr₂ := by
     obtain rfl : r₁ = 0 := Nat.lt_one_iff.1 hr₁
     obtain rfl : r₂ = 0 := Nat.lt_one_iff.1 hr₂
     refine ⟨Nat.pair e.val x, mem_weightedGround.2 ⟨e.val, e.isLt, x, hx, rfl⟩,
       fun k hmem => ?_, fun k hmem => ?_⟩
-    · rw [getElem_fin_map_append_left_eq (weightedSetSystemOf_sets bs gs fallback G g) rfl k.isLt]
-        at hmem
+    · rw [weightedSets_getElem_left bs gs fallback G g k rfl] at hmem
       obtain ⟨h, b⟩ := (mem_weightedLeftSet e.isLt hx).1 hmem
       exact ⟨h.symm, rfl, b⟩
-    · rw [getElem_fin_map_append_right_eq (weightedSetSystemOf_sets bs gs fallback G g) rfl rfl
-        k.isLt] at hmem
+    · rw [weightedSets_getElem_right bs gs fallback G g k rfl] at hmem
       obtain ⟨h, b⟩ := (mem_weightedRightSet e.isLt hx).1 hmem
       exact ⟨h.symm, rfl, b⟩
 

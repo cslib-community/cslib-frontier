@@ -7,9 +7,6 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.Approximation.SetCover.LundYannakakis.Model
-public import CslibFrontier.Computability.PCP.Approximation.SetCover.LundYannakakis.Weighted
-public import CslibFrontier.Computability.PCP.Approximation.SetCover.LundYannakakis.Unweighted
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.LundYannakakis.ConstantGap
 import CslibFrontier.Tactic.RealLog
 
@@ -139,7 +136,10 @@ private theorem logGapThreshold_spec {c : ℝ} {p m cardGamma t : ℕ}
     have hBt := le_mul_of_ceil_succ_le hδ htT2
     calc c * (_ + Real.log ((t : ℝ) + 1) + t * Real.log 2)
         ≤ c * (2 * δ * t + t * Real.log 2) := mul_le_mul_of_nonneg_left (by linarith) hc0.le
-      _ = (t : ℝ) / 4 := by dsimp only [δ]; field_simp [hc0.ne']; ring
+      _ = (t : ℝ) / 4 := by
+        dsimp only [δ]
+        field_simp [hc0.ne']
+        ring
 
 private theorem log_gap_ratio_bounds {c : ℝ} (hc0 : 0 < c) {t m len p A₀ : ℕ}
     (hm : 0 < m) (hlow_len : 2 ^ t ≤ len) (hup_len : len ≤ m ^ p * (2 ^ t * (t * A₀ + 1)))
@@ -151,8 +151,9 @@ private theorem log_gap_ratio_bounds {c : ℝ} (hc0 : 0 < c) {t m len p A₀ : �
   have hlen_pos : (0 : ℝ) < len := lt_of_lt_of_le (by positivity) hlow_real
   have hlog_ge : t * Real.log 2 ≤ Real.log len := by real_log [hlow_real]
   have hup_nat : len ≤ m ^ p * (2 ^ t * ((t + 1) * (A₀ + 1))) :=
-    hup_len.trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
-      (by rw [add_mul, mul_add, one_mul, mul_one]; omega)))
+    hup_len.trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (by
+      rw [add_mul, mul_add, one_mul, mul_one]
+      omega)))
   have hup_real : (len : ℝ) ≤ (m : ℝ) ^ p * ((2 : ℝ) ^ t * (((t : ℝ) + 1) * ((A₀ + 1 : ℕ) : ℝ))) :=
     by exact_mod_cast hup_nat
   have hm_pos : (0 : ℝ) < m := by exact_mod_cast hm
@@ -240,7 +241,9 @@ theorem exists_weightedSetCover_log_gap {β γ : Type} [Fintype β] [Nonempty β
     (fun _ _ _ => mem_yes_GapWeightedSetCoverFn) (fun _ _ _ => mem_no_GapWeightedSetCoverFn)
     hc0 hc g hm 1 (fun G => weightedSetSystemOf bs gs (Classical.arbitrary γ) G g)
     (fun G => weightedSetSystemOf_coverable hbs hgs G g)
-    (fun G => by rw [weightedSetSystemOf_ground_length]; exact Nat.le_mul_of_pos_left _ hm)
+    (fun G => by
+      rw [weightedSetSystemOf_ground_length]
+      exact Nat.le_mul_of_pos_left _ hm)
     (fun G => by rw [pow_one, weightedSetSystemOf_ground_length])
     (fun G h => weightedSetSystemOf_complete hbs hgs G g h)
     (fun G _ ht hs _ hwt => weightedSetSystemOf_sound hbs hgs ht hs hm hwt) ht

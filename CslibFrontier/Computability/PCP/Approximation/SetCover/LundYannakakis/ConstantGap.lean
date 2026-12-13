@@ -79,8 +79,8 @@ private theorem computableInPolyTime_degR {β γ Input : Type} {encIn : Input �
 private theorem computableInPolyTime_pair_unary {Input : Type} {encIn : Input ↪ List Bool}
     {a b : Input → ℕ} (ha : ComputableInPolyTime a encIn encUnary)
     (hb : ComputableInPolyTime b encIn encUnary) :
-    ComputableInPolyTime (fun x => Nat.pair (a x) (b x)) encIn encNat :=
-  binary_pair' (unary_to_binary.comp ha) (unary_to_binary.comp hb)
+    ComputableInPolyTime (fun x => Nat.pair (a x) (b x)) encIn encNat := by
+  polytime
 
 private theorem computableInPolyTime_gadgetFilter {β γ Input : Type} [Finite β] [Finite γ]
     {encIn : Input ↪ List Bool} (encC : (β → γ) ↪ List Bool)
