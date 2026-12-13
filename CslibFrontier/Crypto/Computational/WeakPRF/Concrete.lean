@@ -13,15 +13,13 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Concrete security and separations for weak PRFs and zero-patched PRFs
 
 Packages the PRF-to-weak-PRF reduction and the `zeroPatch` construction from
 `CslibFrontier/Crypto/Computational/WeakPRF.lean` into concrete
-`Game.IndistinguishableWithin` and `Game.SuccWithin` statements (the trapdoor/RSA and
-OWF-to-signature layers from the original draft are split out for separate review under `#4088`):
+`Game.IndistinguishableWithin` and `Game.SuccWithin` statements:
 
 * Zero-loss conditional concrete transfer
   (`weakPrf_indistinguishableWithin_of_prf_of_reduction_within`) and pure query-bounded
@@ -31,7 +29,8 @@ OWF-to-signature layers from the original draft are split out for separate revie
   (`#4088`, `#5285`).
 * Exact `Q / 2 ^ n` concrete bound for `zeroPatch family` relative to `family`
   (`weakPrfRealGame_zeroPatch_indistinguishableWithin`) and combined weak-PRF security
-  (`weakPrf_zeroPatch_indistinguishableWithin`), recovering `WeakPseudorandomFunction.zeroPatch`.
+  (`weakPrf_zeroPatch_indistinguishableWithin`), giving the concrete `Game.IndistinguishableWithin`
+  counterpart to `WeakPseudorandomFunction.zeroPatch`.
 * Certified `0`-query uniform strict oracle-PPT MAC forgery break on `prfMAC (zeroPatch family)`
   over arbitrary `{Within}` predicates (`not_eufCma_prfMAC_zeroPatch_succWithin`), and a `1`-query
   uniform strict oracle-PPT adaptive PRF distinguisher `zeroPatchPrfDistinguisher` achieving exact
@@ -49,7 +48,7 @@ OWF-to-signature layers from the original draft are split out for separate revie
 * `Cslib.Crypto.weakPrf_indistinguishableWithin_of_prf_of_reduction_within`: conditional zero-loss
   PRF-to-weak-PRF transfer taking caller-supplied resource preservation (`#4088`, `#5285`).
 * `Cslib.Crypto.weakPrf_indistinguishableWithin_withinQueries_of_prf`: pure `Game.WithinQueries`
-  zero-loss PRF-to-weak-PRF transfer (no `IsOraclePPT` bundled inside `Within`).
+  zero-loss PRF-to-weak-PRF transfer.
 * `Cslib.Crypto.weakPrfRealGame_zeroPatch_indistinguishableWithin`,
   `Cslib.Crypto.weakPrf_zeroPatch_indistinguishableWithin`: concrete `Q / 2 ^ n` weak-PRF bounds
   for `zeroPatch family`.
@@ -60,7 +59,7 @@ OWF-to-signature layers from the original draft are split out for separate revie
   refuting any admissible `{Within}` below `1 - 2⁻ⁿ`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto
 
@@ -69,35 +68,34 @@ open scoped NNReal ENNReal
 
 /-! ### Zero-loss PRF-to-weak-PRF concrete transfer -/
 
-/-- Conditional zero-loss concrete PRF-to-weak-PRF transfer (`#4088`, `#5285`; see
-`policy/statements.md`, "Faithful headlines").
+/-- Intermediate conditional algebraic reduction step—not a standalone computational security
+theorem—for zero-loss PRF-to-weak-PRF concrete transfer (`#4088`, `#5285`).
 
 The caller supplies the resource-preservation proof `hwithin` showing that `weakToPrfDistinguisher`
-maps `WithinWeak n r` adversaries to `WithinPRF n (mapResource n r)` adversaries, together with
-error monotonicity `hε`. Asymptotic `IsOraclePPT` preservation is kept separate in
-`Cslib.Crypto.isOraclePPT_weakToPrfDistinguisher` rather than bundled into a pointwise
-`Game.IndistinguishableWithin` predicate; meaningful computational bounds require `WithinPRF` to
-charge adversary descriptions and runtime budgets rather than transitions alone (`#5285`). -/
+maps `WithinWeak n r` adversaries to `WithinPRF n (mapResource n r)` adversaries. Asymptotic
+`IsOraclePPT` preservation is kept separate in `Cslib.Crypto.isOraclePPT_weakToPrfDistinguisher`
+rather than bundled into a pointwise `Game.IndistinguishableWithin` predicate; meaningful
+computational bounds require `WithinPRF` to charge adversary descriptions and runtime budgets
+rather than transitions alone (`#5285`). -/
 theorem weakPrf_indistinguishableWithin_of_prf_of_reduction_within
     {ResourcePRF ResourceWeak : Type*}
     {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     {WithinPRF : ℕ → ResourcePRF → OracleDistinguisher → Prop}
     {WithinWeak : ℕ → ResourceWeak → OracleDistinguisher → Prop}
-    {εPRF : ℕ → ResourcePRF → ℝ≥0} {εWeak : ℕ → ResourceWeak → ℝ≥0}
+    {εPRF : ℕ → ResourcePRF → ℝ≥0}
     {mapResource : ℕ → ResourceWeak → ResourcePRF}
     (hwithin : ∀ n r adversary, WithinWeak n r adversary →
       WithinPRF n (mapResource n r) (weakToPrfDistinguisher adversary))
-    (hε : ∀ n r, εPRF n (mapResource n r) ≤ εWeak n r)
     (hprf : Game.IndistinguishableWithin
       (fun adversary k => ProbComp.eval (prfRealGame id family adversary k))
       (fun adversary k => ProbComp.eval (prfIdealGame id id adversary k)) WithinPRF εPRF) :
     Game.IndistinguishableWithin
       (fun adversary k => ProbComp.eval (weakPrfRealGame family adversary k))
-      (fun adversary k => ProbComp.eval (weakPrfIdealGame adversary k)) WithinWeak εWeak := by
+      (fun adversary k => ProbComp.eval (weakPrfIdealGame adversary k))
+      WithinWeak (fun n r => εPRF n (mapResource n r)) := by
   refine (Game.IndistinguishableWithin.of_reduction hprf weakToPrfDistinguisher mapResource
-    (fun _ _ => 1) (fun _ _ => 0) hwithin fun _ _ adversary _ => ?_).mono fun n r => by
-      simpa only [one_mul, add_zero] using hε n r
+    (fun _ _ => 1) (fun _ _ => 0) hwithin fun _ _ adversary _ => ?_).mono fun _ _ => by simp
   rw [← eval_prfRealGame_weakToPrfDistinguisher family hlen,
     ← eval_prfIdealGame_weakToPrfDistinguisher]
   simp
@@ -107,9 +105,11 @@ theorem weakPrf_indistinguishableWithin_of_prf_of_reduction_within
 
 Quantifies over pointwise `Game.WithinQueries` adversaries only, keeping asymptotic `IsOraclePPT`
 preservation separate in `Cslib.Crypto.isOraclePPT_weakToPrfDistinguisher`. Because
-`Game.WithinQueries` bounds only oracle queries and not runtime or encoded description size
-(`#5285`), this bound applies to query-bounded/information-theoretic settings rather than
-computational PRF assumptions. -/
+`prfRealGame id` fixes key, input, and output width to `n` while `Game.WithinQueries` leaves
+runtime and encoded description size unbounded (`#5285`), every length-preserving `n`-bit-key
+family suffers distinguishing advantage at least `1 - 2⁻ⁿ` at `Q ≥ 2` queries (`n ≥ 1`), so the
+non-trivial regime of this transfer is strictly `Q ≤ 1` (for example, a `1`-wise independent /
+one-time-pad family). -/
 theorem weakPrf_indistinguishableWithin_withinQueries_of_prf
     {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
@@ -123,39 +123,29 @@ theorem weakPrf_indistinguishableWithin_withinQueries_of_prf
       (fun adversary k => ProbComp.eval (weakPrfIdealGame adversary k))
       Game.WithinQueries ε :=
   weakPrf_indistinguishableWithin_of_prf_of_reduction_within hlen (mapResource := fun _ Q => Q)
-    (fun _ _ _ hq => isQueryBounded_weakToPrfDistinguisher hq)
-    (fun _ _ => le_rfl) hprf
+    (fun _ _ _ hq => isQueryBounded_weakToPrfDistinguisher hq) hprf
 
 /-! ### Concrete `Q / 2 ^ n` weak-PRF bounds for zero-patched families -/
 
-/-- `ℝ≥0`-valued concrete distinguishing gap `(Q : ℝ≥0) / 2 ^ n` between `weakPrfRealGame` on
-`zeroPatch family` and `family`. -/
-theorem advantage_weakPrfRealGame_zeroPatch_le_nnreal (family : List Bool → List Bool → List Bool)
-    (adversary : OracleDistinguisher) (n Q : ℕ) (hq : (adversary n []).IsQueryBounded Q) :
-    Game.advantage (ProbComp.eval (weakPrfRealGame (zeroPatch family) adversary n))
-        (ProbComp.eval (weakPrfRealGame family adversary n)) ≤
-      (Q : ℝ≥0) / 2 ^ n := by
-  rw [← NNReal.coe_le_coe]
-  push_cast
-  exact advantage_weakPrfRealGame_zeroPatch_le family adversary n Q hq
-
 /-- Any query-bounded adversary class distinguishes `weakPrfRealGame (zeroPatch family)` from
 `weakPrfRealGame family` by at most `(Q n r : ℝ≥0) / 2 ^ n`. -/
-theorem weakPrfRealGame_zeroPatch_indistinguishableWithin {Resource : Type}
+theorem weakPrfRealGame_zeroPatch_indistinguishableWithin {Resource : Type*}
     (family : List Bool → List Bool → List Bool)
     (Within : ℕ → Resource → OracleDistinguisher → Prop) (Q : ℕ → Resource → ℕ)
     (hq : ∀ n r adversary, Within n r adversary → (adversary n []).IsQueryBounded (Q n r)) :
     Game.IndistinguishableWithin
       (fun adversary k => ProbComp.eval (weakPrfRealGame (zeroPatch family) adversary k))
       (fun adversary k => ProbComp.eval (weakPrfRealGame family adversary k))
-      Within (fun n r => (Q n r : ℝ≥0) / 2 ^ n) :=
-  fun n r adversary hW => advantage_weakPrfRealGame_zeroPatch_le_nnreal family adversary n (Q n r)
-    (hq n r adversary hW)
+      Within (fun n r => (Q n r : ℝ≥0) / 2 ^ n) := by
+  intro n r adversary hW
+  rw [← NNReal.coe_le_coe]
+  push_cast
+  exact advantage_weakPrfRealGame_zeroPatch_le family adversary n (Q n r) (hq n r adversary hW)
 
 /-- Concrete weak-PRF bound for `zeroPatch family`: combining concrete weak security `ε` of
 `family` with query bound `Q n r` yields total distinguishing bound
 `(Q n r : ℝ≥0) / 2 ^ n + ε n r`. -/
-theorem weakPrf_zeroPatch_indistinguishableWithin {Resource : Type}
+theorem weakPrf_zeroPatch_indistinguishableWithin {Resource : Type*}
     {family : List Bool → List Bool → List Bool}
     {Within : ℕ → Resource → OracleDistinguisher → Prop}
     {Q : ℕ → Resource → ℕ} {ε : ℕ → Resource → ℝ≥0}
@@ -172,13 +162,13 @@ theorem weakPrf_zeroPatch_indistinguishableWithin {Resource : Type}
 /-! ### Certified PPT MAC and adaptive PRF breaks -/
 
 /-- `zeroForger` issues `0` signing queries. -/
-theorem isQueryBounded_zeroForger (n : ℕ) (pk : List Bool) :
-    (zeroForger n pk).IsQueryBounded 0 := by
+theorem isQueryBounded_zeroForger (n : ℕ) (input : List Bool) :
+    (zeroForger n input).IsQueryBounded 0 := by
   simpa [zeroForger] using OracleComp.IsCostBounded.pure _ 0
 
 /-- Any concrete MAC adversary class `Within` admitting `zeroForger` at `(n, r)` cannot achieve
 `Game.SuccWithin` below `1` on `prfMAC (zeroPatch family)`. -/
-theorem not_eufCma_prfMAC_zeroPatch_succWithin {Resource : Type}
+theorem not_eufCma_prfMAC_zeroPatch_succWithin {Resource : Type*}
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime
       (fun pair : List Bool × List Bool => zeroPatch family pair.1 pair.2)
@@ -186,14 +176,9 @@ theorem not_eufCma_prfMAC_zeroPatch_succWithin {Resource : Type}
     {Within : ℕ → Resource → Forger → Prop} {ε : ℕ → Resource → ℝ≥0}
     {n : ℕ} {r : Resource} (hW : Within n r zeroForger) (hε : ε n r < 1) :
     ¬ Game.SuccWithin (fun adversary k =>
-      ProbComp.eval ((prfMAC (zeroPatch family) hpoly).eufCmaGame adversary k)) Within ε := by
-  intro hsec
-  have hle := hsec n r zeroForger hW
-  have hsucc : Game.succProbability
-      (ProbComp.eval ((prfMAC (zeroPatch family) hpoly).eufCmaGame zeroForger n)) = 1 := by
-    simp [Game.succProbability, eval_eufCmaGame_prfMAC_zeroPatch_zeroForger hpoly n]
-  rw [hsucc] at hle
-  exact absurd hle (not_le_of_gt hε)
+      ProbComp.eval ((prfMAC (zeroPatch family) hpoly).eufCmaGame adversary k)) Within ε :=
+  Game.SuccWithin.not_of_lt n r zeroForger hW (by
+    simpa [Game.succProbability, eval_eufCmaGame_prfMAC_zeroPatch_zeroForger hpoly n] using hε)
 
 /-- Adaptive `1`-query uniform strict oracle-PPT PRF distinguisher against `zeroPatch family`: it
 queries the all-zero `n`-bit point `List.replicate n false`, truncating the reply to `n` bits, and
@@ -213,22 +198,7 @@ theorem isQueryBounded_zeroPatchPrfDistinguisher (n : ℕ) (input : List Bool) :
 /-- `zeroPatchPrfDistinguisher` is uniformly strict oracle-PPT. -/
 theorem isOraclePPT_zeroPatchPrfDistinguisher :
     IsOraclePPT encBool zeroPatchPrfDistinguisher := by
-  have hzero : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate p.1 false)
-      (encProd encUnary encBits) encBits := by fun_prop
-  have hlim : ComputableInPolyTime (fun p : ℕ × List Bool => p.1)
-      (encProd encUnary encBits) encUnary := by fun_prop
-  have hq : IsOraclePPTOn (encProd encUnary encBits) encBits
-      (fun p : ℕ × List Bool => List.take p.1 <$>
-        ProbOracleComp.query ((), List.replicate p.1 false)) :=
-    IsOraclePPTOn.query_take () hzero hlim
-  have hret : ComputableInPolyTime
-      (fun pair : (ℕ × List Bool) × List Bool => decide (pair.2 = List.replicate pair.1.1 false))
-      (encProd (encProd encUnary encBits) encBits) encBool := by fun_prop
-  have hm : IsOraclePPTOn (encProd encUnary encBits) encBool (fun a : ℕ × List Bool =>
-      (fun b => decide (b = List.replicate a.1 false)) <$>
-        (List.take a.1 <$> ProbOracleComp.query ((), List.replicate a.1 false))) :=
-    hq.map_with (f := fun a b => decide (b = List.replicate a.1 false)) hret
-  simpa only [zeroPatchPrfDistinguisher, bind_pure_comp] using hm.isOraclePPT
+  ppt [zeroPatchPrfDistinguisher]
 
 /-- In `prfRealGame id (zeroPatch family)`, `zeroPatchPrfDistinguisher` returns `true` with exact
 probability `1`. -/
@@ -294,17 +264,15 @@ theorem advantage_prf_zeroPatch_eq (family : List Bool → List Bool → List Bo
 
 /-- Any concrete adaptive PRF adversary class `Within` admitting `zeroPatchPrfDistinguisher` at
 `(n, r)` fails `Game.IndistinguishableWithin` below `1 - (1 : ℝ≥0) / 2 ^ n`. -/
-theorem not_prf_zeroPatch_indistinguishableWithin {Resource : Type}
+theorem not_prf_zeroPatch_indistinguishableWithin {Resource : Type*}
     (family : List Bool → List Bool → List Bool)
     {Within : ℕ → Resource → OracleDistinguisher → Prop} {ε : ℕ → Resource → ℝ≥0}
     {n : ℕ} {r : Resource} (hW : Within n r zeroPatchPrfDistinguisher)
     (hε : ε n r < 1 - (1 : ℝ≥0) / 2 ^ n) :
     ¬ Game.IndistinguishableWithin
       (fun adversary k => ProbComp.eval (prfRealGame id (zeroPatch family) adversary k))
-      (fun adversary k => ProbComp.eval (prfIdealGame id id adversary k)) Within ε := by
-  intro hsec
-  have hle := hsec n r zeroPatchPrfDistinguisher hW
-  rw [advantage_prf_zeroPatch_eq family n] at hle
-  exact absurd hle (not_le_of_gt hε)
+      (fun adversary k => ProbComp.eval (prfIdealGame id id adversary k)) Within ε :=
+  Game.IndistinguishableWithin.not_of_lt n r zeroPatchPrfDistinguisher hW (by
+    rwa [advantage_prf_zeroPatch_eq family n])
 
 end Cslib.Crypto
