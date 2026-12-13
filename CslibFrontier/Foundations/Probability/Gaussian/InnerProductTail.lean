@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Probability.Gaussian.Int
 public import CslibFrontier.Probability.IID.Fintype
-public import CslibFrontier.Probability.Product
 public import Mathlib.Algebra.Order.Round
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Probability.Distributions.Gaussian.Real
 public import Mathlib.Probability.Moments.SubGaussian
 
 import CslibFrontier.Foundations.Probability.Gaussian.OffCenterTail
+import CslibFrontier.Probability.SubGaussian
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Tactic.FinCases
@@ -25,26 +25,25 @@ import Mathlib.Tactic.FinCases
 # Inner-product Chernoff tails for independent Gaussian coordinates
 
 This module proves sub-Gaussian moment-generating-function and two-sided Chernoff tail bounds for
-weighted sums (inner products) `∑ i, w i * e i` of independent centered Gaussian coordinates:
+weighted sums (inner products) `∑ i, w i * e i` of independent centered Gaussian coordinates,
+building on the general `Measure.pi` sub-Gaussian sum bounds in
+`CslibFrontier.Probability.SubGaussian` and the `PMF.piFintype` product-measure bridge in
+`CslibFrontier.Probability.IID.Fintype`:
 
-1. **General independent sub-Gaussian sums**
-   (`ProbabilityTheory.HasSubgaussianMGF.measure_abs_ge_le`,
-   `ProbabilityTheory.hasSubgaussianMGF_sum_mul_measurePi`,
-   `ProbabilityTheory.measurePi_abs_sum_mul_ge_le`, `ProbabilityTheory.pmfPi_abs_sum_mul_ge_le`,
-   `ProbabilityTheory.pmfPiFintype_abs_sum_mul_ge_le`):
-   independent coordinatewise sub-Gaussian random variables combine additively in variance proxy
-   under `Measure.pi`, `Cslib.Probability.PMF.pi`, and `Cslib.Probability.PMF.piFintype`.
+1. **Weighted sub-Gaussian sums under `PMF.piFintype`**
+   (`ProbabilityTheory.pmfPiFintype_abs_sum_mul_ge_le`):
+   transfers `ProbabilityTheory.measurePi_abs_sum_mul_ge_le` to `Cslib.Probability.PMF.piFintype`
+   on any measurable codomain (without countability or measurable-singleton hypotheses).
 2. **Centered continuous Gaussians and bounded perturbations**
    (`ProbabilityTheory.hasSubgaussianMGF_id_gaussianReal_zero`,
    `ProbabilityTheory.pi_gaussianReal_abs_dotProduct_ge_le`,
    `ProbabilityTheory.pi_gaussianReal_width_abs_dotProduct_ge_le`,
-   `ProbabilityTheory.abs_dotProduct_le_mul_sqrt_card`,
    `ProbabilityTheory.pi_gaussianReal_width_abs_dotProduct_perturbed_ge_le`,
    `ProbabilityTheory.pi_gaussianReal_width_abs_round_ge_le`,
    `ProbabilityTheory.pi_gaussianReal_width_exists_abs_perturbed_ge_le`):
    at Gaussian width `α` (variance `α² / (2π)`, matching [Regev2009], §2), any linear functional
    `w ⬝ᵥ e` satisfies `Pr[|w ⬝ᵥ e| ≥ t] ≤ 2 exp (-π t² / (α² ‖w‖₂²))`, and absorbing a bounded
-   perturbation (such as finite-precision truncation or nearest-integer rounding `round (q * e i)`)
+   perturbation (such as finite-precision truncation or nearest-integer rounding `round (c * e i)`)
    shifts `t` to `t - η`. A union bound over `M` rows yields an `ε` total tail budget.
 3. **Independent centered discrete integer Gaussians**
    (`ZLattice.hasSubgaussianMGF_discreteGaussianInt_zero`,
@@ -59,18 +58,15 @@ weighted sums (inner products) `∑ i, w i * e i` of independent centered Gaussi
 
 * All tail bounds are non-asymptotic and hold unconditionally for every weight vector (including
   zero weights, where the right-hand side evaluates to `2` or the event is empty).
-* Off-center discrete Gaussians and lattice-wide smoothing-parameter tails remain in
+* General sub-Gaussian MGF two-sided tails and `Measure.pi` weighted sums live in
+  `CslibFrontier.Probability.SubGaussian`, and off-center discrete Gaussians and lattice-wide
+  smoothing-parameter tails remain in
   `CslibFrontier.Foundations.Probability.Gaussian.OffCenterTail`.
 
 ## Main results
 
-* `ProbabilityTheory.HasSubgaussianMGF.measure_abs_ge_le`: two-sided Chernoff tail from a
-  sub-Gaussian MGF.
-* `ProbabilityTheory.hasSubgaussianMGF_sum_mul_measurePi`,
-  `ProbabilityTheory.measurePi_abs_sum_mul_ge_le`,
-  `ProbabilityTheory.pmfPi_abs_sum_mul_ge_le`,
-  `ProbabilityTheory.pmfPiFintype_abs_sum_mul_ge_le`: sub-Gaussian MGF and two-sided tail for
-  weighted sums on product measures, `PMF.pi`, and `PMF.piFintype`.
+* `ProbabilityTheory.pmfPiFintype_abs_sum_mul_ge_le`: two-sided Chernoff tail for weighted sums of
+  independent coordinatewise sub-Gaussian random variables under `PMF.piFintype`.
 * `ProbabilityTheory.hasSubgaussianMGF_id_gaussianReal_zero`,
   `ProbabilityTheory.pi_gaussianReal_abs_dotProduct_ge_le`,
   `ProbabilityTheory.pi_gaussianReal_width_abs_dotProduct_ge_le`: centered continuous Gaussian
@@ -78,7 +74,7 @@ weighted sums (inner products) `∑ i, w i * e i` of independent centered Gaussi
 * `ProbabilityTheory.pi_gaussianReal_width_abs_dotProduct_perturbed_ge_le`,
   `ProbabilityTheory.pi_gaussianReal_width_abs_round_ge_le`,
   `ProbabilityTheory.pi_gaussianReal_width_exists_abs_perturbed_ge_le`: perturbed/rounded Gaussian
-  inner-product tails and `N`-row union bound.
+  inner-product tails and `M`-row union bound.
 * `ZLattice.hasSubgaussianMGF_discreteGaussianInt_zero`,
   `ZLattice.piFintype_discreteGaussianInt_abs_sum_mul_ge_le`,
   `ZLattice.iid_discreteGaussianInt_wrap_le`,
@@ -103,83 +99,17 @@ namespace ProbabilityTheory
 
 section GeneralSubGaussian
 
-/-- Two-sided Chernoff tail bound `μ.real {ω | t ≤ |X ω|} ≤ 2 * exp (-t² / (2 * c))` from
-`HasSubgaussianMGF X c μ`. -/
-theorem HasSubgaussianMGF.measure_abs_ge_le {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
-    {X : Ω → ℝ} {c : ℝ≥0} (h : HasSubgaussianMGF X c μ) {t : ℝ} (ht : 0 ≤ t) :
-    μ.real {ω | t ≤ |X ω|} ≤ 2 * Real.exp (-t ^ 2 / (2 * (c : ℝ))) := by
-  have : IsFiniteMeasure μ := by simpa [integrable_const_iff] using h.integrable_exp_mul 0
-  have hsub : {ω | t ≤ |X ω|} ⊆ {ω | t ≤ X ω} ∪ {ω | t ≤ (-X) ω} :=
-    fun ω hω => (Set.mem_union ω _ _).mpr (le_abs.mp (Set.mem_ofPred_eq.mp hω))
-  linarith [(measureReal_mono (μ := μ) hsub).trans (measureReal_union_le _ _),
-    h.measure_ge_le ht, h.neg.measure_ge_le ht]
-
-/-- Weighted sum of independent coordinatewise sub-Gaussian random variables on `Measure.pi μ`:
-variance proxies add weighted by squared coefficients `w i ^ 2`. -/
-theorem hasSubgaussianMGF_sum_mul_measurePi {ι : Type*} [Fintype ι] {α : ι → Type*}
-    [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)} [∀ i, IsProbabilityMeasure (μ i)]
-    {f : ∀ i, α i → ℝ} {c : ι → ℝ≥0} (hf : ∀ i, HasSubgaussianMGF (f i) (c i) (μ i))
-    (w : ι → ℝ) :
-    HasSubgaussianMGF (fun x : ∀ i, α i => ∑ i, w i * f i (x i))
-      (∑ i, NNReal.mk (w i ^ 2) (sq_nonneg (w i)) * c i) (Measure.pi μ) := by
-  have hind : iIndepFun (fun i (x : ∀ j, α j) => w i * f i (x i)) (Measure.pi μ) :=
-    iIndepFun_pi fun i => ((hf i).aemeasurable.const_mul (w i))
-  have hcoord (i : ι) :
-      HasSubgaussianMGF (fun x : ∀ j, α j => w i * f i (x i))
-        (NNReal.mk (w i ^ 2) (sq_nonneg (w i)) * c i) (Measure.pi μ) := by
-    have hmap : HasSubgaussianMGF (fun x : ∀ j, α j => f i (x i)) (c i) (Measure.pi μ) :=
-      HasSubgaussianMGF.of_map (Y := Function.eval i) (measurable_pi_apply i).aemeasurable
-        (by
-          rw [(measurePreserving_eval μ i).map_eq]
-          exact hf i)
-    exact hmap.const_mul (w i)
-  exact HasSubgaussianMGF.sum_of_iIndepFun hind fun i _ => hcoord i
-
 /-- Two-sided Chernoff tail bound for a weighted sum of independent coordinatewise sub-Gaussian
-random variables on `Measure.pi μ`. -/
-theorem measurePi_abs_sum_mul_ge_le {ι : Type*} [Fintype ι] {α : ι → Type*}
-    [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)} [∀ i, IsProbabilityMeasure (μ i)]
-    {f : ∀ i, α i → ℝ} {c : ι → ℝ≥0} (hf : ∀ i, HasSubgaussianMGF (f i) (c i) (μ i))
-    (w : ι → ℝ) {t : ℝ} (ht : 0 ≤ t) :
-    (Measure.pi μ).real {x : ∀ i, α i | t ≤ |∑ i, w i * f i (x i)|} ≤
-      2 * Real.exp (-t ^ 2 / (2 * ∑ i, w i ^ 2 * (c i : ℝ))) := by
-  have h := (hasSubgaussianMGF_sum_mul_measurePi hf w).measure_abs_ge_le ht
-  simpa only [NNReal.coe_sum, NNReal.coe_mul, NNReal.coe_mk] using h
-
-/-- Two-sided Chernoff tail bound for a weighted sum of independent coordinatewise sub-Gaussian
-random variables under `Cslib.Probability.PMF.pi p` (as an `ENNReal` outer-measure bound). -/
-theorem pmfPi_abs_sum_mul_ge_le {ι : Type*} [Fintype ι] {α : ι → Type*}
-    [∀ i, Finite (α i)] [∀ i, MeasurableSpace (α i)] [∀ i, MeasurableSingletonClass (α i)]
-    (p : ∀ i, PMF (α i)) {f : ∀ i, α i → ℝ} {c : ι → ℝ≥0}
-    (hf : ∀ i, HasSubgaussianMGF (f i) (c i) (p i).toMeasure)
-    (w : ι → ℝ) {t : ℝ} (ht : 0 ≤ t) :
-    (Cslib.Probability.PMF.pi p).toOuterMeasure {x | t ≤ |∑ i, w i * f i (x i)|} ≤
-      ENNReal.ofReal (2 * Real.exp (-t ^ 2 / (2 * ∑ i, w i ^ 2 * (c i : ℝ)))) := by
-  have hreal := measurePi_abs_sum_mul_ge_le hf w ht
-  rw [← Cslib.Probability.PMF.toMeasure_pi] at hreal
-  refine ((Cslib.Probability.PMF.pi p).toOuterMeasure_apply_le_toMeasure_apply _).trans ?_
-  rw [← ENNReal.ofReal_toReal (measure_ne_top _ _)]
-  exact ENNReal.ofReal_le_ofReal hreal
-
-private theorem toMeasure_piFintype {ι α : Type*} [Fintype ι] [Countable α]
-    [MeasurableSpace α] [MeasurableSingletonClass α] (p : ι → PMF α) :
-    (Cslib.Probability.PMF.piFintype p).toMeasure = Measure.pi (fun i => (p i).toMeasure) := by
-  apply Measure.ext_of_singleton
-  intro x
-  simp only [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _), Measure.pi_singleton,
-    Cslib.Probability.PMF.piFintype_apply]
-
-/-- Two-sided Chernoff tail bound for a weighted sum of independent coordinatewise sub-Gaussian
-random variables under `Cslib.Probability.PMF.piFintype p` on a countable codomain (such as `ℤ`). -/
-theorem pmfPiFintype_abs_sum_mul_ge_le {ι α : Type*} [Fintype ι] [Countable α]
-    [MeasurableSpace α] [MeasurableSingletonClass α]
+random variables under `Cslib.Probability.PMF.piFintype p` on any measurable codomain (such as `ℤ`
+or `ℝ`). -/
+theorem pmfPiFintype_abs_sum_mul_ge_le {ι α : Type*} [Fintype ι] [MeasurableSpace α]
     (p : ι → PMF α) {f : ι → α → ℝ} {c : ι → ℝ≥0}
     (hf : ∀ i, HasSubgaussianMGF (f i) (c i) (p i).toMeasure)
     (w : ι → ℝ) {t : ℝ} (ht : 0 ≤ t) :
     (Cslib.Probability.PMF.piFintype p).toOuterMeasure {x | t ≤ |∑ i, w i * f i (x i)|} ≤
       ENNReal.ofReal (2 * Real.exp (-t ^ 2 / (2 * ∑ i, w i ^ 2 * (c i : ℝ)))) := by
   have hreal := measurePi_abs_sum_mul_ge_le hf w ht
-  rw [← toMeasure_piFintype] at hreal
+  rw [← Cslib.Probability.PMF.toMeasure_piFintype] at hreal
   refine ((Cslib.Probability.PMF.piFintype p).toOuterMeasure_apply_le_toMeasure_apply _).trans ?_
   rw [← ENNReal.ofReal_toReal (measure_ne_top _ _)]
   exact ENNReal.ofReal_le_ofReal hreal
@@ -232,7 +162,7 @@ theorem pi_gaussianReal_width_abs_dotProduct_ge_le {ι : Type*} [Fintype ι] (α
 
 /-- Cauchy–Schwarz bound for a coordinatewise-bounded perturbation: if `|u i| ≤ δ` for every `i`,
 then `|w ⬝ᵥ u| ≤ δ * √|ι| * √(∑ i, w i²)`. -/
-theorem abs_dotProduct_le_mul_sqrt_card {ι : Type*} [Fintype ι] (w u : ι → ℝ) {δ : ℝ}
+private theorem abs_dotProduct_le_mul_sqrt_card {ι : Type*} [Fintype ι] (w u : ι → ℝ) {δ : ℝ}
     (hu : ∀ i, |u i| ≤ δ) :
     |w ⬝ᵥ u| ≤ δ * Real.sqrt (Fintype.card ι) * Real.sqrt (∑ i, w i ^ 2) := by
   rcases isEmpty_or_nonempty ι with hι | hne
@@ -255,37 +185,37 @@ theorem abs_dotProduct_le_mul_sqrt_card {ι : Type*} [Fintype ι] (w u : ι → 
     rw [mul_assoc]
     exact mul_le_mul_of_nonneg_left hl1 hδ)
 
-/-- Perturbed Gaussian inner-product tail: if `g` perturbs `w ⬝ᵥ e` by at most `η ≤ t` everywhere
-(e.g. finite-precision truncation or rounding), then
-`Pr[t ≤ |w ⬝ᵥ g e|] ≤ 2 * exp (-π * (t - η)² / (α² * ∑ i, w i²))`. -/
+/-- Perturbed Gaussian inner-product tail: if `f : (ι → ℝ) → ℝ` differs from `w ⬝ᵥ e` by at most
+`η ≤ t` everywhere (e.g. finite-precision truncation or rounding), then
+`Pr[t ≤ |f e|] ≤ 2 * exp (-π * (t - η)² / (α² * ∑ i, w i²))`. -/
 theorem pi_gaussianReal_width_abs_dotProduct_perturbed_ge_le {ι : Type*} [Fintype ι] (α : ℝ)
-    (w : ι → ℝ) (g : (ι → ℝ) → (ι → ℝ)) {t η : ℝ} (hη : η ≤ t)
-    (hg : ∀ e, |w ⬝ᵥ g e - w ⬝ᵥ e| ≤ η) :
+    (w : ι → ℝ) (f : (ι → ℝ) → ℝ) {t η : ℝ} (hη : η ≤ t)
+    (hf : ∀ e, |f e - w ⬝ᵥ e| ≤ η) :
     (Measure.pi fun _ : ι => gaussianReal 0 ((α ^ 2 / (2 * Real.pi)).toNNReal)).real
-        {e | t ≤ |w ⬝ᵥ g e|} ≤
+        {e | t ≤ |f e|} ≤
       2 * Real.exp (-Real.pi * (t - η) ^ 2 / (α ^ 2 * ∑ i, w i ^ 2)) := by
   refine (measureReal_mono fun e he => ?_).trans
     (pi_gaussianReal_width_abs_dotProduct_ge_le α w (sub_nonneg.mpr hη))
-  change t ≤ |w ⬝ᵥ g e| at he
+  change t ≤ |f e| at he
   change t - η ≤ |w ⬝ᵥ e|
-  have hdiff := (abs_sub_abs_le_abs_sub (w ⬝ᵥ g e) (w ⬝ᵥ e)).trans (hg e)
+  have hdiff := (abs_sub_abs_le_abs_sub (f e) (w ⬝ᵥ e)).trans (hf e)
   linarith
 
 /-- Rounded-Gaussian integer inner-product tail: for `e` with independent width-`α` Gaussian
-coordinates and `r i = round (q * e i)`, any integer vector `z` satisfies
-`Pr[t ≤ |z ⬝ᵥ r|] ≤ 2 * exp (-π * (t - ‖z‖₁ / 2)² / ((q * α)² * ‖z‖₂²))` for `‖z‖₁ / 2 ≤ t`. -/
-theorem pi_gaussianReal_width_abs_round_ge_le {ι : Type*} [Fintype ι] (q : ℕ) (α : ℝ)
+coordinates, real scale `c`, and `r i = round (c * e i)`, any integer vector `z` satisfies
+`Pr[t ≤ |z ⬝ᵥ r|] ≤ 2 * exp (-π * (t - ‖z‖₁ / 2)² / ((c * α)² * ‖z‖₂²))` for `‖z‖₁ / 2 ≤ t`. -/
+theorem pi_gaussianReal_width_abs_round_ge_le {ι : Type*} [Fintype ι] (c α : ℝ)
     (z : ι → ℤ) {t : ℝ} (ht : (∑ i, |(z i : ℝ)|) / 2 ≤ t) :
     (Measure.pi fun _ : ι => gaussianReal 0 ((α ^ 2 / (2 * Real.pi)).toNNReal)).real
-        {e | t ≤ |((z ⬝ᵥ fun i => round ((q : ℝ) * e i) : ℤ) : ℝ)|} ≤
+        {e | t ≤ |((z ⬝ᵥ fun i => round (c * e i) : ℤ) : ℝ)|} ≤
       2 * Real.exp (-Real.pi * (t - (∑ i, |(z i : ℝ)|) / 2) ^ 2 /
-        (((q : ℝ) * α) ^ 2 * ∑ i, (z i : ℝ) ^ 2)) := by
-  let w : ι → ℝ := fun i => (q : ℝ) * (z i : ℝ)
+        ((c * α) ^ 2 * ∑ i, (z i : ℝ) ^ 2)) := by
+  let w : ι → ℝ := fun i => c * (z i : ℝ)
   have hpert : ∀ e : ι → ℝ,
-      |((z ⬝ᵥ fun i => round ((q : ℝ) * e i) : ℤ) : ℝ) - w ⬝ᵥ e| ≤ (∑ i, |(z i : ℝ)|) / 2 := by
+      |((z ⬝ᵥ fun i => round (c * e i) : ℤ) : ℝ) - w ⬝ᵥ e| ≤ (∑ i, |(z i : ℝ)|) / 2 := by
     intro e
-    have hdiff : ((z ⬝ᵥ fun i => round ((q : ℝ) * e i) : ℤ) : ℝ) - w ⬝ᵥ e =
-        ∑ i, (z i : ℝ) * ((round ((q : ℝ) * e i) : ℝ) - (q : ℝ) * e i) := by
+    have hdiff : ((z ⬝ᵥ fun i => round (c * e i) : ℤ) : ℝ) - w ⬝ᵥ e =
+        ∑ i, (z i : ℝ) * ((round (c * e i) : ℝ) - c * e i) := by
       simp only [dotProduct, w, Int.cast_sum, Int.cast_mul, ← Finset.sum_sub_distrib]
       refine Finset.sum_congr rfl fun i _ => ?_
       ring
@@ -293,17 +223,9 @@ theorem pi_gaussianReal_width_abs_round_ge_le {ι : Type*} [Fintype ι] (q : ℕ
     refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ => ?_)
     rw [abs_mul, div_eq_mul_inv, ← one_div]
     exact mul_le_mul_of_nonneg_left
-      (by simpa only [abs_sub_comm] using abs_sub_round ((q : ℝ) * e i)) (abs_nonneg _)
-  have hmono : (Measure.pi fun _ : ι => gaussianReal 0 ((α ^ 2 / (2 * Real.pi)).toNNReal)).real
-      {e | t ≤ |((z ⬝ᵥ fun i => round ((q : ℝ) * e i) : ℤ) : ℝ)|} ≤
-      (Measure.pi fun _ : ι => gaussianReal 0 ((α ^ 2 / (2 * Real.pi)).toNNReal)).real
-      {e | t - (∑ i, |(z i : ℝ)|) / 2 ≤ |w ⬝ᵥ e|} :=
-    measureReal_mono fun e he => by
-      change t ≤ _ at he
-      change _ ≤ |w ⬝ᵥ e|
-      linarith [(abs_sub_abs_le_abs_sub _ _).trans (hpert e)]
-  refine hmono.trans
-    ((pi_gaussianReal_width_abs_dotProduct_ge_le α w (sub_nonneg.mpr ht)).trans_eq ?_)
+      (by simpa only [abs_sub_comm] using abs_sub_round (c * e i)) (abs_nonneg _)
+  refine (pi_gaussianReal_width_abs_dotProduct_perturbed_ge_le α w
+    (fun e => ((z ⬝ᵥ fun i => round (c * e i) : ℤ) : ℝ)) ht hpert).trans_eq ?_
   congr 2
   simp only [w, mul_pow, ← Finset.mul_sum]
   ring
@@ -372,7 +294,8 @@ theorem pi_gaussianReal_width_exists_abs_perturbed_ge_le {M : ℕ} {κ : Type*} 
         linarith
     rw [hempty, measureReal_empty]
     positivity
-  · refine (pi_gaussianReal_width_abs_dotProduct_perturbed_ge_le α (Z j) g hη.le (hg j)).trans ?_
+  · refine (pi_gaussianReal_width_abs_dotProduct_perturbed_ge_le α (Z j)
+      (fun e => Z j ⬝ᵥ g e) hη.le (hg j)).trans ?_
     have hdiv := two_mul_exp_neg_le_div hMreal hε (mul_pos (sq_pos_of_ne_zero hα) hpos) (hbd j)
     simpa only [neg_mul, neg_div] using hdiv
 
@@ -465,11 +388,7 @@ theorem iid_discreteGaussianInt_wrap_le {N q : ℕ} (s : ℝ) (hs : 0 < s) (z : 
         {e | (q : ℤ) ≤ 2 * |z ⬝ᵥ e|} ≤
       ENNReal.ofReal (2 * Real.exp (-Real.pi * (q : ℝ) ^ 2 /
         (4 * s ^ 2 * ∑ i, (z i : ℝ) ^ 2))) := by
-  have hiid : Cslib.Probability.PMF.iid (discreteGaussianInt s hs 0) N =
-      Cslib.Probability.PMF.piFintype (fun _ : Fin N => discreteGaussianInt s hs 0) := by
-    ext e
-    simp [Cslib.Probability.PMF.iid_apply]
-  rw [hiid]
+  rw [Cslib.Probability.PMF.iid_eq_piFintype]
   have h := piFintype_discreteGaussianInt_abs_sum_mul_ge_le s hs (fun i => (z i : ℝ))
     (t := (q : ℝ) / 2) (by positivity)
   have hset : {e : Fin N → ℤ | (q : ℤ) ≤ 2 * |z ⬝ᵥ e|} =
