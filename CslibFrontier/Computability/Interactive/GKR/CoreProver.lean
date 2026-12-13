@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -11,13 +11,18 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Interactive.GKR.Verifier
 public import CslibFrontier.Computability.Complexity.Classes.IP.OptimalProver
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
+import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
@@ -26,37 +31,41 @@ import Mathlib.Data.List.GetD
 # Deterministic honest prover for the core GKR rounds
 
 This module replaces the `noncomputable` core GKR honest prover with explicit, division-free
-modular algorithms and a deterministic word-level prover (`Cslib.Interactive.GKR.coreProver` and
-its `Prover.ofHistoryFun` form `Cslib.Interactive.GKR.coreHistoryProver`):
+modular algorithms and a deterministic `Prover.ofHistoryFun` prover
+(`Cslib.Interactive.GKR.coreHistoryProver`):
 
 1. **Bottom-up layer evaluation** (`evalLayerTable`): computes the layer value table `W_m` modulo
-   `max p 1` from `input` and a Boolean wiring recognizer `wiring : WiringQuery I → Bool` using
-   binary-index folds (`IndexFold.run`) and streamed modular sums (`modSum`).
+   `max p 1` from `input` and a Boolean wiring recognizer `wiring : WiringQuery I → Bool` by
+   folding modular gate sums layer by layer.
 2. **Sumcheck round polynomial** (`sumcheckRoundCoeffs`): computes the 3 coefficients (degree
    `≤ 2`) of `Sumcheck.roundPoly (C.summand i W_i z) r` modulo `max p 1` without division,
    summing over the `2 ^ (width (i + 1) + 2 * width i)` Boolean wiring triples.
 3. **Line-restriction polynomial** (`linePolyCoeffs`): computes the `width i + 1` coefficients of
    `restrictLine y w W_i` modulo `max p 1` without division by multiplying `width i` linear factors
    for each gate address in `{0, 1} ^ (width i)`.
-4. **Core GKR prover and completeness** (`CoreState`, `coreStep`, `coreReply`, `coreProver`,
-   `coreHistoryReply`, `coreHistoryProver`): achieves exact `acceptProb = 1` against
+4. **Core GKR prover, completeness, and total runtime bounds** (`coreHistoryReply`,
+   `coreHistoryProver`, `length_coreHistoryReply_le`,
+   `support_run_verifierWithLineCheck_coreHistoryProver_bounds`,
+   `acceptProb_verifierWithLineCheck_coreHistoryProver`,
+   `exists_polyTimeCoreProver_of_paddedWiring`,
+   `exists_polyTimeCoreProver_of_isLogSpaceUniform`): achieves exact `acceptProb = 1` against
    `verifierWithLineCheck C (fun q => pure (check q)) inst` whenever `inst.modulus.Prime`,
-   `minModulus (C inst.index) ≤ inst.modulus`, `inst.CorrectOutputFor C`, and `check` decides
-   `LineEquation.Correct C`.
+   `minModulus (C inst.index) ≤ inst.modulus`, `inst.CorrectOutputFor C`, and `check` accepts all
+   correct line equations, with native multi-tape `ComputableInO` time and space polynomial in
+   `S + |encReplyInput|` per message and total prover time polynomial in `S + |encInstance|` across
+   all rounds of the core interaction. The delegated line-equation subprotocol prover remains open
+   under #892.
 
 ## Main definitions
 
 * `Cslib.Interactive.GKR.LayeredCircuit.sizeBound`: uniform size parameter
-  `max depth (max_{i ≤ depth} 2 ^ width i)`.
+  `max depth (max_{i ≤ depth} 2 ^ width i)` (at least `1`).
 * `Cslib.Interactive.GKR.evalLayerTable`: bottom-up modular evaluation of layer `m`.
 * `Cslib.Interactive.GKR.sumcheckRoundCoeffs`: 3-coefficient honest GKR sumcheck round polynomial.
 * `Cslib.Interactive.GKR.linePolyCoeffs`: `(width i + 1)`-coefficient honest line-restriction
   polynomial.
-* `Cslib.Interactive.GKR.CoreState`, `Cslib.Interactive.GKR.encCoreState`: encoded prover state.
-* `Cslib.Interactive.GKR.coreStep`, `Cslib.Interactive.GKR.coreReply`,
-  `Cslib.Interactive.GKR.coreProver`: explicit deterministic stateful core GKR honest prover.
-* `Cslib.Interactive.GKR.coreStateOfHistory`, `Cslib.Interactive.GKR.coreHistoryReply`,
-  `Cslib.Interactive.GKR.coreHistoryProver`: `Prover.ofHistoryFun` presentation.
+* `Cslib.Interactive.GKR.coreHistoryReply`, `Cslib.Interactive.GKR.coreHistoryProver`:
+  `Prover.ofHistoryFun` deterministic core GKR honest prover.
 
 ## Main results
 
@@ -64,32 +73,33 @@ its `Prover.ofHistoryFun` form `Cslib.Interactive.GKR.coreHistoryProver`):
 * `Cslib.Interactive.GKR.ofNatCoeffList_sumcheckRoundCoeffs`: `sumcheckRoundCoeffs` computes the
   exact honest GKR sumcheck round polynomial.
 * `Cslib.Interactive.GKR.ofNatCoeffList_linePolyCoeffs`: `linePolyCoeffs` computes `restrictLine`.
-* `Cslib.Interactive.GKR.acceptProb_verifierWithLineCheck_coreProver`,
-  `Cslib.Interactive.GKR.acceptProb_verifierWithLineCheck_coreHistoryProver`: exact completeness
-  `acceptProb = 1` against `verifierWithLineCheck` with an exact line checker.
+* `Cslib.Interactive.GKR.length_coreHistoryReply_le`: unconditional reply-length bound
+  `≤ (sizeBound + 3) * elemWidth p`.
+* `Cslib.Interactive.GKR.support_run_verifierWithLineCheck_coreHistoryProver_bounds`: transcript
+  length and message/reply length bounds on every core GKR execution.
+* `Cslib.Interactive.GKR.acceptProb_verifierWithLineCheck_coreHistoryProver`: exact completeness
+  `acceptProb = 1` against `verifierWithLineCheck` whenever `check` accepts correct line equations.
 * `Cslib.Interactive.GKR.exists_computableInO_coreHistoryReply_of_paddedWiring`,
   `Cslib.Interactive.GKR.exists_polyTimeCoreProver_of_paddedWiring`: native multi-tape
-  `ComputableInO` runtime certificate bounded by `poly(S, |encReplyInput|)` per message together
-  with completeness `acceptProb = 1` under binary-layer / unary-index log-space wiring.
-* `Cslib.Interactive.GKR.exists_computableInO_coreHistoryReply_of_isLogSpaceUniform`: native
-  multi-tape `ComputableInO` runtime certificate bounded by `poly(sizeBound, |encReplyInput|)` for
-  any `LayeredCircuit.IsLogSpaceUniform` circuit family.
+  `ComputableInO` per-message and total-interaction `poly(S, log p, |encInstance|)` runtime
+  certificates with completeness `acceptProb = 1` under polynomial-time padded wiring.
+* `Cslib.Interactive.GKR.exists_computableInO_coreHistoryReply_of_isLogSpaceUniform`,
+  `Cslib.Interactive.GKR.exists_polyTimeCoreProver_of_isLogSpaceUniform`: matching per-message and
+  total-interaction `poly(sizeBound, log p, |encInstance|)` certificates for any
+  `LayeredCircuit.IsLogSpaceUniform` circuit family.
 
 ## References
 
 * [S. Goldwasser, Y. T. Kalai, G. N. Rothblum, *Delegating computation: interactive proofs for
-  muggles*][GoldwasserKalaiRothblum2015], Theorem 1.1 and Section 3 (locator not re-verified
-  against primary PDF)
-* [J. Thaler, *Proofs, Arguments, and Zero-Knowledge*][Thaler2022], Section 4.6 (locator not
-  re-verified against primary PDF)
+  muggles*][GoldwasserKalaiRothblum2015]
+* [J. Thaler, *Proofs, Arguments, and Zero-Knowledge*][Thaler2022]
 -/
 
 public section
 
 namespace Cslib.Interactive.GKR
 
-open MvPolynomial Cslib.BitString Cslib.Complexity Cslib.Complexity.CountingSimulation
-  Cslib.GenericRAM Cslib.Probability Turing.MultiTapeTM
+open MvPolynomial Cslib.BitString Cslib.Complexity Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal
 
 /-! ### Uniform circuit size bound -/
@@ -98,30 +108,8 @@ open scoped ENNReal
 @[expose] def LayeredCircuit.sizeBound (C : LayeredCircuit) : ℕ :=
   max C.depth (((List.range (C.depth + 1)).map fun i => 2 ^ C.width i).foldl max 1)
 
-private theorem le_foldl_max_init (l : List ℕ) (a : ℕ) : a ≤ l.foldl max a := by
-  induction l generalizing a with
-  | nil => exact le_rfl
-  | cons x xs ih =>
-    simp only [List.foldl_cons]
-    exact (le_max_left a x).trans (ih (max a x))
-
-private theorem mem_le_foldl_max {l : List ℕ} {x : ℕ} (hx : x ∈ l) (a : ℕ) :
-    x ≤ l.foldl max a := by
-  induction l generalizing a with
-  | nil => cases hx
-  | cons y ys ih =>
-    simp only [List.foldl_cons]
-    rcases List.mem_cons.mp hx with rfl | hx'
-    · exact (le_max_right a x).trans (le_foldl_max_init ys (max a x))
-    · exact ih hx' (max a y)
-
-private theorem foldl_max_le {l : List ℕ} {a b : ℕ} (ha : a ≤ b) (hl : ∀ x ∈ l, x ≤ b) :
-    l.foldl max a ≤ b := by
-  induction l generalizing a with
-  | nil => exact ha
-  | cons x xs ih =>
-    simp only [List.foldl_cons]
-    exact ih (max_le ha (hl x List.mem_cons_self)) fun y hy => hl y (List.mem_cons_of_mem x hy)
+theorem LayeredCircuit.one_le_sizeBound (C : LayeredCircuit) : 1 ≤ C.sizeBound :=
+  (List.le_foldl_max_self _ 1).trans (le_max_right _ _)
 
 theorem LayeredCircuit.depth_le_sizeBound (C : LayeredCircuit) : C.depth ≤ C.sizeBound :=
   le_max_left _ _
@@ -130,24 +118,52 @@ theorem LayeredCircuit.two_pow_width_le_sizeBound (C : LayeredCircuit) {i : ℕ}
     (hi : i ≤ C.depth) : 2 ^ C.width i ≤ C.sizeBound := by
   have hmem : 2 ^ C.width i ∈ (List.range (C.depth + 1)).map fun j => 2 ^ C.width j :=
     List.mem_map.mpr ⟨i, List.mem_range.mpr (Nat.lt_succ_of_le hi), rfl⟩
-  exact (mem_le_foldl_max hmem 1).trans (le_max_right _ _)
+  exact (List.mem_le_foldl_max hmem).trans (le_max_right _ _)
+
+theorem LayeredCircuit.width_le_sizeBound (C : LayeredCircuit) {i : ℕ}
+    (hi : i ≤ C.depth) : C.width i ≤ C.sizeBound :=
+  (Nat.le_of_lt Nat.lt_two_pow_self).trans (C.two_pow_width_le_sizeBound hi)
 
 theorem LayeredCircuit.sizeBound_le (C : LayeredCircuit) {S : ℕ} (hd : C.depth ≤ S)
     (hw : ∀ i ≤ C.depth, 2 ^ C.width i ≤ S) : C.sizeBound ≤ S := by
-  have h1 : 1 ≤ S := (Nat.one_le_two_pow).trans (hw 0 (Nat.zero_le _))
-  refine max_le hd (foldl_max_le h1 ?_)
+  have h1 : 1 ≤ S := Nat.one_le_two_pow.trans (hw 0 (Nat.zero_le _))
+  refine max_le hd (List.foldl_max_le h1 ?_)
   intro x hx
   obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
   exact hw i (Nat.lt_succ_iff.mp (List.mem_range.mp hi))
 
-/-! ### Shared enumeration helpers -/
+/-! ### Shared enumeration and modular-sum helpers -/
 
-private theorem binaryWord_binaryValue_ofFn {k : ℕ} (a : Fin k → Bool) :
-    binaryWord k (binaryValue (List.ofFn a)) = List.ofFn a :=
-  binaryValue_injective_of_length_eq
-    (by rw [length_binaryWord
-        (by simpa only [List.length_ofFn] using binaryValue_lt_two_pow (List.ofFn a)),
-      List.length_ofFn]) (binaryValue_binaryWord _ _)
+private def rangeModSum (f : ℕ → ℕ) (m n : ℕ) : ℕ :=
+  (List.range n).foldl (fun acc t => (acc + f t) % m) 0
+
+private theorem rangeModSum_eq_sum_mod (f : ℕ → ℕ) (m n : ℕ) :
+    rangeModSum f m n = (∑ t ∈ Finset.range n, f t) % m := by
+  induction n with
+  | zero => simp [rangeModSum]
+  | succ n ih =>
+    simp only [rangeModSum, List.range_succ, List.foldl_append, List.foldl_cons,
+      List.foldl_nil] at ih ⊢
+    rw [ih, Finset.sum_range_succ, Nat.mod_add_mod]
+
+private theorem rangeModSum_lt (f : ℕ → ℕ) {m : ℕ} (hm : 0 < m) (n : ℕ) :
+    rangeModSum f m n < m :=
+  (rangeModSum_eq_sum_mod f m n) ▸ Nat.mod_lt _ hm
+
+private theorem sum_range_pair {M : Type*} [AddCommMonoid M] (a b : ℕ) (f : ℕ → ℕ → M) :
+    (∑ t ∈ Finset.range (a * b), f (t / b) (t % b)) =
+      ∑ x ∈ Finset.range a, ∑ y ∈ Finset.range b, f x y := by
+  simp_rw [← Fin.sum_univ_eq_sum_range]
+  exact (finProdFinEquiv.symm.sum_comp (fun t : Fin a × Fin b => f t.1.val t.2.val)).trans
+    (Fintype.sum_prod_type _)
+
+private theorem foldl_congr_mem {α β : Type} {l : List α} {f g : β → α → β} {init : β}
+    (h : ∀ acc x, x ∈ l → f acc x = g acc x) : l.foldl f init = l.foldl g init := by
+  induction l generalizing init with
+  | nil => rfl
+  | cons a l ih =>
+    simp only [List.foldl_cons, h init a List.mem_cons_self]
+    exact ih fun acc x hx => h acc x (List.mem_cons_of_mem a hx)
 
 private theorem aeval_C_comp {R : Type*} [CommRing R] {σ : Type*}
     (f : σ → R) (P : MvPolynomial σ R) :
@@ -156,11 +172,6 @@ private theorem aeval_C_comp {R : Type*} [CommRing R] {σ : Type*}
   | C a => simp
   | add p q hp hq => simp [hp, hq]
   | mul_X p i hp => simp [hp]
-
-private theorem indexFold_snoc_eq_map {β : Type} (f : ℕ → β) (n : ℕ) :
-    (IndexFold.run (fun p : ℕ × List β => p.2 ++ [f p.1]) n []).2 = (List.range n).map f := by
-  simp only [IndexFold.run_accumulator, List.foldl_append_eq_append, ← List.flatMap_def,
-    ← List.map_eq_flatMap, List.nil_append]
 
 /-! ### Bottom-up layer value table evaluation -/
 
@@ -202,13 +213,11 @@ private def gatePairTerm {I : Type} (wiring : WiringQuery I → Bool)
 
 /-- Evaluate a single gate modulo `max q.modulus 1` by streaming over all in-neighbour pairs. -/
 private def evalGateMod {I : Type} (wiring : WiringQuery I → Bool) (q : GateEvalQuery I) : ℕ :=
-  modSum (fun u : GateEvalQuery I × ℕ => gatePairTerm wiring u.1 u.2)
-    (fun q => max q.modulus 1) (fun q => 2 ^ q.kIn * 2 ^ q.kIn) q
+  rangeModSum (gatePairTerm wiring q) (max q.modulus 1) (2 ^ q.kIn * 2 ^ q.kIn)
 
 private theorem evalGateMod_lt {I : Type} (wiring : WiringQuery I → Bool) (q : GateEvalQuery I) :
-    evalGateMod wiring q < max q.modulus 1 := by
-  rw [evalGateMod, modSum_eq_sum_mod]
-  exact Nat.mod_lt _ (by omega)
+    evalGateMod wiring q < max q.modulus 1 :=
+  rangeModSum_lt _ (by omega) _
 
 private theorem natCast_evalGateMod {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (ι : I) (r p : ℕ) [NeZero p]
@@ -221,7 +230,7 @@ private theorem natCast_evalGateMod {I : Type} (C : I → LayeredCircuit)
   set kIn := (C ι).width r
   set n := 2 ^ kIn
   have hm : max p 1 = p := max_eq_left (Nat.pos_of_ne_zero (NeZero.ne p))
-  rw [evalGateMod, modSum_eq_sum_mod, hm, ZMod.natCast_mod, Nat.cast_sum]
+  rw [evalGateMod, rangeModSum_eq_sum_mod, hm, ZMod.natCast_mod, Nat.cast_sum]
   let term (bBits cBits : List Bool) : ZMod p :=
     (if wiring ⟨ι, .add, r, List.ofFn a, bBits, cBits⟩ then
         ((W.getD (binaryValue bBits) 0 : ℕ) : ZMod p) + (W.getD (binaryValue cBits) 0 : ℕ)
@@ -234,22 +243,15 @@ private theorem natCast_evalGateMod {I : Type} (C : I → LayeredCircuit)
         term (binaryWord kIn (t / n)) (binaryWord kIn (t % n)) := by
     simp only [gatePairTerm, n, hm, term, ZMod.natCast_mod, Nat.cast_add, binaryValue_binaryWord]
     congr 1 <;> split_ifs <;> simp [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul]
-  rw [Finset.sum_congr rfl fun t _ => hcast t]
-  have hpair :
-      (∑ t ∈ Finset.range (n * n), term (binaryWord kIn (t / n)) (binaryWord kIn (t % n))) =
-        ∑ b ∈ Finset.range n, ∑ c ∈ Finset.range n, term (binaryWord kIn b) (binaryWord kIn c) := by
-    simp_rw [← Fin.sum_univ_eq_sum_range]
-    exact (finProdFinEquiv.symm.sum_comp (fun t : Fin n × Fin n =>
-      term (binaryWord kIn t.1.val) (binaryWord kIn t.2.val))).trans (Fintype.sum_prod_type _)
-  rw [hpair]
-  rw [sum_binaryWord kIn (fun bBits => ∑ c ∈ Finset.range n, term bBits (binaryWord kIn c))]
+  rw [Finset.sum_congr rfl fun t _ => hcast t,
+    sum_range_pair n n (fun b c => term (binaryWord kIn b) (binaryWord kIn c)),
+    sum_binaryWord kIn (fun bBits => ∑ c ∈ Finset.range n, term bBits (binaryWord kIn c))]
   conv_lhs => arg 2; ext b; rw [sum_binaryWord kIn (fun cBits => term (List.ofFn b) cBits)]
   rw [Finset.sum_eq_single ((C ι).left r a)]
   · rw [Finset.sum_eq_single ((C ι).right r a)]
     · simp only [term, hw, LayeredCircuit.isWiring, tableFn, LayeredCircuit.step]
       cases (C ι).gate r a <;> simp
-    · intro c _ hc
-      simp [term, hw, LayeredCircuit.isWiring, hc.symm]
+    · intro c _ hc; simp [term, hw, LayeredCircuit.isWiring, hc.symm]
     · intro h; exact absurd (Finset.mem_univ _) h
   · intro b _ hb
     exact Finset.sum_eq_zero fun c _ => by simp [term, hw, LayeredCircuit.isWiring, hb.symm]
@@ -257,44 +259,29 @@ private theorem natCast_evalGateMod {I : Type} (C : I → LayeredCircuit)
 
 /-- Layer-`0` value table of length `2 ^ k0`, reducing entries of `input` modulo `max p 1`. -/
 private def initLayerTable (p k0 : ℕ) (input : List ℕ) : List ℕ :=
-  (IndexFold.run (fun u : ℕ × List ℕ => u.2 ++ [input.getD u.1 0 % max p 1]) (2 ^ k0) []).2
+  (List.range (2 ^ k0)).map fun idx => input.getD idx 0 % max p 1
 
 /-- Advance one layer from `W` (layer `r`) to layer `r + 1` modulo `max p 1`. -/
 private def stepLayerTable {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
     (ι : I) (r p : ℕ) (W : List ℕ) : List ℕ :=
   let kIn := (C ι).width r
   let kOut := (C ι).width (r + 1)
-  (IndexFold.run (fun u : ℕ × List ℕ =>
-    u.2 ++ [evalGateMod wiring ⟨ι, r, kIn, p, W, binaryWord kOut u.1⟩]) (2 ^ kOut) []).2
+  (List.range (2 ^ kOut)).map fun aIdx =>
+    evalGateMod wiring ⟨ι, r, kIn, p, W, binaryWord kOut aIdx⟩
 
 /-- Evaluate layer `m` of `C ι` bottom-up from `input` modulo `max p 1` using `wiring`. -/
 def evalLayerTable {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
     (ι : I) (p : ℕ) (input : List ℕ) (m : ℕ) : List ℕ :=
-  (IndexFold.run (fun u : ℕ × List ℕ => stepLayerTable C wiring ι u.1 p u.2)
-    m (initLayerTable p ((C ι).width 0) input)).2
-
-private theorem initLayerTable_eq_map (p k0 : ℕ) (input : List ℕ) :
-    initLayerTable p k0 input = (List.range (2 ^ k0)).map fun idx => input.getD idx 0 % max p 1 :=
-  indexFold_snoc_eq_map (fun idx => input.getD idx 0 % max p 1) (2 ^ k0)
-
-private theorem stepLayerTable_eq_map {I : Type} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (ι : I) (r p : ℕ) (W : List ℕ) :
-    stepLayerTable C wiring ι r p W =
-      (List.range (2 ^ (C ι).width (r + 1))).map fun aIdx =>
-        evalGateMod wiring ⟨ι, r, (C ι).width r, p, W, binaryWord ((C ι).width (r + 1)) aIdx⟩ := by
-  unfold stepLayerTable
-  exact indexFold_snoc_eq_map
-    (fun aIdx =>
-      evalGateMod wiring ⟨ι, r, (C ι).width r, p, W, binaryWord ((C ι).width (r + 1)) aIdx⟩)
-    (2 ^ (C ι).width (r + 1))
+  (List.range m).foldl (fun W r => stepLayerTable C wiring ι r p W)
+    (initLayerTable p ((C ι).width 0) input)
 
 private theorem length_initLayerTable (p k0 : ℕ) (input : List ℕ) :
     (initLayerTable p k0 input).length = 2 ^ k0 := by
-  simp [initLayerTable_eq_map]
+  simp [initLayerTable]
 
 private theorem mem_initLayerTable_lt (p k0 : ℕ) (input : List ℕ) {v : ℕ}
     (hv : v ∈ initLayerTable p k0 input) : v < max p 1 := by
-  rw [initLayerTable_eq_map, List.mem_map] at hv
+  rw [initLayerTable, List.mem_map] at hv
   obtain ⟨_, _, rfl⟩ := hv
   exact Nat.mod_lt _ (by omega)
 
@@ -304,20 +291,19 @@ private theorem tableFn_initLayerTable {p : ℕ} [NeZero p] (k0 : ℕ) (input : 
   funext a
   have hlt : binaryValue (List.ofFn a) < 2 ^ k0 := by
     simpa only [List.length_ofFn] using binaryValue_lt_two_pow (List.ofFn a)
-  rw [tableFn, tableFn, initLayerTable_eq_map, List.getD_eq_getElem?_getD,
+  rw [tableFn, tableFn, initLayerTable, List.getD_eq_getElem?_getD,
     List.getElem?_map, List.getElem?_range hlt]
   simp [hm, ZMod.natCast_mod]
 
 private theorem length_stepLayerTable {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (ι : I) (r p : ℕ) (W : List ℕ) :
     (stepLayerTable C wiring ι r p W).length = 2 ^ (C ι).width (r + 1) := by
-  simp [stepLayerTable_eq_map]
+  simp [stepLayerTable]
 
 private theorem mem_stepLayerTable_lt {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (ι : I) (r p : ℕ) (W : List ℕ) {v : ℕ}
-    (hv : v ∈ stepLayerTable C wiring ι r p W) :
-    v < max p 1 := by
-  rw [stepLayerTable_eq_map, List.mem_map] at hv
+    (hv : v ∈ stepLayerTable C wiring ι r p W) : v < max p 1 := by
+  rw [stepLayerTable, List.mem_map] at hv
   obtain ⟨_, _, rfl⟩ := hv
   exact evalGateMod_lt wiring _
 
@@ -330,19 +316,17 @@ private theorem tableFn_stepLayerTable {I : Type} (C : I → LayeredCircuit)
   funext a
   have hlt : binaryValue (List.ofFn a) < 2 ^ (C ι).width (r + 1) := by
     simpa only [List.length_ofFn] using binaryValue_lt_two_pow (List.ofFn a)
-  rw [tableFn, stepLayerTable_eq_map, List.getD_eq_getElem?_getD, List.getElem?_map,
-    List.getElem?_range hlt, Option.map_some, Option.getD_some, binaryWord_binaryValue_ofFn]
+  have hbw : binaryWord ((C ι).width (r + 1)) (binaryValue (List.ofFn a)) = List.ofFn a := by
+    simpa only [List.length_ofFn] using binaryWord_binaryValue (List.ofFn a)
+  rw [tableFn, stepLayerTable, List.getD_eq_getElem?_getD, List.getElem?_map,
+    List.getElem?_range hlt, Option.map_some, Option.getD_some, hbw]
   exact natCast_evalGateMod C wiring ι r p W a (fun g b c => hw g a b c)
-
-private theorem evalLayerTable_zero {I : Type} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (ι : I) (p : ℕ) (input : List ℕ) :
-    evalLayerTable C wiring ι p input 0 = initLayerTable p ((C ι).width 0) input := rfl
 
 private theorem evalLayerTable_succ {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (ι : I) (p : ℕ) (input : List ℕ) (m : ℕ) :
     evalLayerTable C wiring ι p input (m + 1) =
       stepLayerTable C wiring ι m p (evalLayerTable C wiring ι p input m) := by
-  simp only [evalLayerTable, IndexFold.run_succ, IndexFold.step, IndexFold.run_index]
+  simp only [evalLayerTable, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 theorem length_evalLayerTable {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
     (ι : I) (p : ℕ) (input : List ℕ) (m : ℕ) :
@@ -402,18 +386,60 @@ private enc_structure encSumcheckRoundQuery (I : Type) (encI : I ↪ List Bool) 
   challenges : encNatList,
   coeffIdx : encUnary
 
-/-- Coefficient `q.coeffIdx` (`0`, `1`, or `2`) of the contribution of wiring triple `t` to the
-GKR sumcheck round polynomial at `(q.point, q.challenges)` modulo `max q.modulus 1`. -/
-private def sumcheckTripleCoeff {I : Type} (wiring : WiringQuery I → Bool)
-    (q : SumcheckRoundQuery I) (t : ℕ) : ℕ :=
-  let n := 2 ^ q.kIn
+/-- Linear evaluations `((L0, L1), (R0, R1))` of the two `valuePoly` halves for a wiring triple
+`(uBits, vBits)` at challenges `ch` modulo `max p 1`. -/
+private def sumcheckLinearCoeffs (p kIn : ℕ) (tbl ch : List ℕ) (uBits vBits : List Bool)
+    (vIdx : ℕ) : (ℕ × ℕ) × (ℕ × ℕ) :=
+  let m := max p 1
+  let j := ch.length
+  let L0 :=
+    if j < kIn then
+      evalTableMLEMod p kIn tbl (ch ++ 0 :: (uBits.drop (j + 1)).map Bool.toNat)
+    else evalTableMLEMod p kIn tbl (ch.take kIn)
+  let L1 :=
+    if j < kIn then
+      subModNat p (evalTableMLEMod p kIn tbl (ch ++ 1 :: (uBits.drop (j + 1)).map Bool.toNat)) L0
+    else 0
+  let R0 :=
+    if j < kIn then tbl.getD vIdx 0 % m
+    else
+      let j' := j - kIn
+      evalTableMLEMod p kIn tbl (ch.drop kIn ++ 0 :: (vBits.drop (j' + 1)).map Bool.toNat)
+  let R1 :=
+    if j < kIn then 0
+    else
+      let j' := j - kIn
+      subModNat p
+        (evalTableMLEMod p kIn tbl (ch.drop kIn ++ 1 :: (vBits.drop (j' + 1)).map Bool.toNat)) R0
+  ((L0, L1), (R0, R1))
+
+/-- Combine the gate flags, linear half-evaluations, indicator weight, and current bit into
+coefficient `coeffIdx ∈ {0, 1, 2}` modulo `max p 1`. -/
+private def sumcheckCombineCoeff (p : ℕ) (isAdd isMul uvBit : Bool)
+    (coeffIdx weight L0 L1 R0 R1 : ℕ) : ℕ :=
+  let m := max p 1
+  let add0 := if isAdd then (L0 + R0) % m else 0
+  let add1 := if isAdd then (L1 + R1) % m else 0
+  let mul0 := if isMul then (L0 * R0) % m else 0
+  let mul1 := if isMul then (L0 * R1 + L1 * R0) % m else 0
+  let A0 := (add0 + mul0) % m
+  let A1 := (add1 + mul1) % m
+  if uvBit then
+    match coeffIdx with
+    | 0 => 0
+    | 1 => (weight * A0) % m
+    | _ => (weight * A1) % m
+  else
+    match coeffIdx with
+    | 0 => (weight * A0) % m
+    | 1 => (weight * subModNat p A1 A0) % m
+    | _ => (weight * subModNat p 0 A1) % m
+
+/-- Coefficient `q.coeffIdx` (`0`, `1`, or `2`) of the contribution of bit-label triple
+`(aBits, uBits, vBits)` to the GKR sumcheck round polynomial modulo `max q.modulus 1`. -/
+private def sumcheckTripleCoeffBits {I : Type} (wiring : WiringQuery I → Bool)
+    (q : SumcheckRoundQuery I) (aBits uBits vBits : List Bool) (vIdx : ℕ) : ℕ :=
   let m := max q.modulus 1
-  let aIdx := t / n / n
-  let uIdx := t / n % n
-  let vIdx := t % n
-  let aBits := binaryWord q.kOut aIdx
-  let uBits := binaryWord q.kIn uIdx
-  let vBits := binaryWord q.kIn vIdx
   let isAdd := wiring ⟨q.index, .add, q.layer, aBits, uBits, vBits⟩
   let isMul := wiring ⟨q.index, .mul, q.layer, aBits, uBits, vBits⟩
   if !(isAdd || isMul) then 0
@@ -423,57 +449,25 @@ private def sumcheckTripleCoeff {I : Type} (wiring : WiringQuery I → Bool)
     let zWeight := evalIndicatorMod q.modulus aBits q.point
     let chWeight := evalIndicatorMod q.modulus (uvBits.take j) q.challenges
     let weight := (zWeight * chWeight) % m
-    let L0 :=
-      if j < q.kIn then
-        evalTableMLEMod q.modulus q.kIn q.table
-          (q.challenges ++ 0 :: (uBits.drop (j + 1)).map Bool.toNat)
-      else
-        evalTableMLEMod q.modulus q.kIn q.table (q.challenges.take q.kIn)
-    let L1 :=
-      if j < q.kIn then
-        subModNat q.modulus
-          (evalTableMLEMod q.modulus q.kIn q.table
-            (q.challenges ++ 1 :: (uBits.drop (j + 1)).map Bool.toNat)) L0
-      else 0
-    let R0 :=
-      if j < q.kIn then
-        q.table.getD vIdx 0 % m
-      else
-        let j' := j - q.kIn
-        evalTableMLEMod q.modulus q.kIn q.table
-          (q.challenges.drop q.kIn ++ 0 :: (vBits.drop (j' + 1)).map Bool.toNat)
-    let R1 :=
-      if j < q.kIn then 0
-      else
-        let j' := j - q.kIn
-        subModNat q.modulus
-          (evalTableMLEMod q.modulus q.kIn q.table
-            (q.challenges.drop q.kIn ++ 1 :: (vBits.drop (j' + 1)).map Bool.toNat)) R0
-    let add0 := if isAdd then (L0 + R0) % m else 0
-    let add1 := if isAdd then (L1 + R1) % m else 0
-    let mul0 := if isMul then (L0 * R0) % m else 0
-    let mul1 := if isMul then (L0 * R1 + L1 * R0) % m else 0
-    let A0 := (add0 + mul0) % m
-    let A1 := (add1 + mul1) % m
-    if uvBits.getD j false then
-      match q.coeffIdx with
-      | 0 => 0
-      | 1 => (weight * A0) % m
-      | _ => (weight * A1) % m
-    else
-      match q.coeffIdx with
-      | 0 => (weight * A0) % m
-      | 1 => (weight * subModNat q.modulus A1 A0) % m
-      | _ => (weight * subModNat q.modulus 0 A1) % m
+    let lr := sumcheckLinearCoeffs q.modulus q.kIn q.table q.challenges uBits vBits vIdx
+    sumcheckCombineCoeff q.modulus isAdd isMul (uvBits.getD j false) q.coeffIdx weight
+      lr.1.1 lr.1.2 lr.2.1 lr.2.2
+
+/-- Coefficient `q.coeffIdx` of wiring triple `t` modulo `max q.modulus 1`. -/
+private def sumcheckTripleCoeff {I : Type} (wiring : WiringQuery I → Bool)
+    (q : SumcheckRoundQuery I) (t : ℕ) : ℕ :=
+  let n := 2 ^ q.kIn
+  sumcheckTripleCoeffBits wiring q
+    (binaryWord q.kOut (t / n / n)) (binaryWord q.kIn (t / n % n)) (binaryWord q.kIn (t % n))
+    (t % n)
 
 /-- Single coefficient `d ∈ {0, 1, 2}` of the honest GKR sumcheck round polynomial. -/
 private def sumcheckRoundCoeff {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
     (ι : I) (i p : ℕ) (W z ch : List ℕ) (d : ℕ) : ℕ :=
   let kIn := (C ι).width i
   let kOut := (C ι).width (i + 1)
-  modSum (fun u : SumcheckRoundQuery I × ℕ => sumcheckTripleCoeff wiring u.1 u.2)
-    (fun q => max q.modulus 1) (fun q => 2 ^ q.kOut * 2 ^ q.kIn * 2 ^ q.kIn)
-    ⟨ι, i, kIn, kOut, p, W, z, ch, d⟩
+  rangeModSum (sumcheckTripleCoeff wiring ⟨ι, i, kIn, kOut, p, W, z, ch, d⟩)
+    (max p 1) (2 ^ kOut * 2 ^ kIn * 2 ^ kIn)
 
 /-- Compute the 3 coefficients `[c₀, c₁, c₂]` (modulo `max p 1`) of the honest GKR sumcheck round
 polynomial for layer `i`, table `W`, layer-`i + 1` point `z`, and challenges `ch`. -/
@@ -491,8 +485,7 @@ theorem mem_sumcheckRoundCoeffs_lt {I : Type} (C : I → LayeredCircuit)
     (hc : c ∈ sumcheckRoundCoeffs C wiring ι i p W z ch) : c < max p 1 := by
   simp only [sumcheckRoundCoeffs, List.mem_map, List.mem_cons, List.not_mem_nil, or_false] at hc
   obtain ⟨_, _, rfl⟩ := hc
-  rw [sumcheckRoundCoeff, modSum_eq_sum_mod]
-  exact Nat.mod_lt _ (by omega)
+  exact rangeModSum_lt _ (by omega) _
 
 private theorem poly_eq_eval_zero_add_sub_mul_X {R : Type*} [CommRing R] {f : Polynomial R}
     (hf : f.natDegree ≤ 1) :
@@ -546,11 +539,9 @@ private theorem aeval_indicatorAt_mul_eq_prod {R : Type*} [CommRing R] {kIn : �
   rw [map_mul, indicatorAt, indicatorAt, map_prod, map_prod, Fin.prod_univ_add]
   congr 1
   · refine Finset.prod_congr rfl fun m _ => ?_
-    simp only [Fin.append_left]
-    cases u m <;> simp
+    simp only [Fin.append_left]; cases u m <;> simp
   · refine Finset.prod_congr rfl fun m _ => ?_
-    simp only [Fin.append_right]
-    cases v m <;> simp
+    simp only [Fin.append_right]; cases v m <;> simp
 
 private theorem prod_litFactor_phi_match {R : Type*} [CommRing R] {kIn j : ℕ}
     (hj : j < kIn + kIn) (r : Fin j → R) (uv : Fin (kIn + kIn) → Bool) :
@@ -565,8 +556,10 @@ private theorem prod_litFactor_phi_match {R : Type*} [CommRing R] {kIn j : ℕ}
   have hsplit : (Finset.univ : Finset (Fin (kIn + kIn))) =
       Finset.univ.filter (fun l : Fin (kIn + kIn) => l.val < j) ∪
         ({⟨j, hj⟩} ∪ Finset.univ.filter (fun l : Fin (kIn + kIn) => j < l.val)) := by
-    ext l; simp only [Finset.mem_univ, Finset.mem_union, Finset.mem_filter, Finset.mem_singleton,
-      true_and, true_iff, Fin.ext_iff]; omega
+    ext l
+    simp only [Finset.mem_univ, Finset.mem_union, Finset.mem_filter, Finset.mem_singleton,
+      true_and, true_iff, Fin.ext_iff]
+    omega
   rw [hsplit, Finset.prod_union (by
       rw [Finset.disjoint_left]; intro l hl hr
       simp only [Finset.mem_filter, Finset.mem_union, Finset.mem_singleton, Fin.ext_iff] at hl hr
@@ -623,9 +616,7 @@ private theorem aeval_indicatorAt_mul_phi {R : Type*} [CommRing R] {kIn j : ℕ}
   · simp only [hb, ↓reduceIte]
     have hex : ∃ m : Fin (kIn + kIn - (j + 1)),
         b m ≠ uv ⟨j + 1 + m.val, by have := m.isLt; omega⟩ := by
-      by_contra hall
-      push Not at hall
-      exact hb (funext hall)
+      by_contra hall; push Not at hall; exact hb (funext hall)
     obtain ⟨m, hm⟩ := hex
     refine Finset.prod_eq_zero (Finset.mem_univ ⟨j + 1 + m.val, by have := m.isLt; omega⟩) ?_
     have hsub : (⟨j + 1 + m.val - (j + 1), by have := m.isLt; omega⟩ :
@@ -654,229 +645,57 @@ private theorem evalIndicatorMod_take_append {p kIn j : ℕ} [NeZero p] (hj : j 
           Fin.ext (by simp; omega)
         dsimp only [pref]
         rw [h', Fin.append_right]
-        congr 1
-        exact Fin.ext (by simp)
+        congr 1; exact Fin.ext (by simp)
   rw [htake, natCast_evalIndicatorMod, eval_indicatorPoly_apply]
   rfl
 
-private theorem vecOfList_ptL {p kIn j : ℕ}
-    (u : Fin kIn → Bool) (ch : List ℕ) (hch : ch.length = j) (t : ℕ) :
-    vecOfList p kIn (ch ++ t :: ((List.ofFn u).drop (j + 1)).map Bool.toNat) =
-      fun m : Fin kIn =>
-        if h : m.val < j then vecOfList p j ch ⟨m.val, h⟩
-        else if m.val = j then (t : ZMod p)
-        else if u m then 1 else 0 := by
-  funext m
-  simp only [vecOfList, List.getD_eq_getElem?_getD]
-  by_cases h1 : m.val < j
-  · simp only [h1, ↓reduceDIte]
-    rw [List.getElem?_append_left (by omega)]
-  · by_cases h2 : m.val = j
-    · simp only [h2, lt_self_iff_false, ↓reduceDIte, ↓reduceIte]
-      rw [List.getElem?_append_right (by omega), hch, Nat.sub_self, List.getElem?_cons_zero]
-      simp
-    · simp only [h1, h2, ↓reduceDIte, ↓reduceIte]
-      rw [List.getElem?_append_right (by omega), hch,
-        show m.val - j = (m.val - (j + 1)) + 1 by omega, List.getElem?_cons_succ,
-        List.getElem?_map, List.getElem?_drop,
-        show j + 1 + (m.val - (j + 1)) = m.val by omega, List.getElem?_ofFn]
-      simp only [m.isLt, ↓reduceDIte, Option.map_some, Option.getD_some]
-      cases u m <;> simp
-
-private theorem vecOfList_ptR {p kIn j : ℕ} (hj1 : kIn ≤ j)
-    (v : Fin kIn → Bool) (ch : List ℕ) (hch : ch.length = j) (t : ℕ) :
-    vecOfList p kIn (ch.drop kIn ++ t :: ((List.ofFn v).drop (j - kIn + 1)).map Bool.toNat) =
-      fun m : Fin kIn =>
-        if h : kIn + m.val < j then vecOfList p j ch ⟨kIn + m.val, h⟩
-        else if kIn + m.val = j then (t : ZMod p)
-        else if v m then 1 else 0 := by
-  funext m
-  simp only [vecOfList, List.getD_eq_getElem?_getD]
-  have hdropLen : (ch.drop kIn).length = j - kIn := by simp [hch]
-  by_cases h1 : kIn + m.val < j
-  · simp only [h1, ↓reduceDIte]
-    rw [List.getElem?_append_left (by omega), List.getElem?_drop]
-  · by_cases h2 : kIn + m.val = j
-    · simp only [h2, lt_self_iff_false, ↓reduceDIte, ↓reduceIte]
-      rw [List.getElem?_append_right (by omega), hdropLen, show m.val - (j - kIn) = 0 by omega,
-        List.getElem?_cons_zero]
-      simp
-    · simp only [h1, h2, ↓reduceDIte, ↓reduceIte]
-      rw [List.getElem?_append_right (by omega), hdropLen,
-        show m.val - (j - kIn) = (m.val - (j - kIn + 1)) + 1 by omega, List.getElem?_cons_succ,
-        List.getElem?_map, List.getElem?_drop,
-        show j - kIn + 1 + (m.val - (j - kIn + 1)) = m.val by omega, List.getElem?_ofFn]
-      simp only [m.isLt, ↓reduceDIte, Option.map_some, Option.getD_some]
-      cases v m <;> simp
-
-private theorem eval_aeval_valuePoly_lt {p kIn j : ℕ} [Fact p.Prime] (hlt : j < kIn)
-    (W ch : List ℕ) (hch : ch.length = j) (u v : Fin kIn → Bool) :
-    let b : Fin (kIn + kIn - (j + 1)) → Bool :=
-      fun m => Fin.append u v ⟨j + 1 + m.val, by have := m.isLt; omega⟩
-    let φ : Fin (kIn + kIn) → Polynomial (ZMod p) := fun l =>
-      if h : l.val < j then Polynomial.C (vecOfList p j ch ⟨l.val, h⟩)
-      else if _h' : l.val = j then Polynomial.X
-      else Polynomial.C (if b ⟨l.val - (j + 1), by have := l.isLt; omega⟩ then 1 else 0)
-    let Wf := tableFn p kIn W
-    let L0 := evalTableMLEMod p kIn W (ch ++ 0 :: ((List.ofFn u).drop (j + 1)).map Bool.toNat)
-    let L1 := subModNat p
-      (evalTableMLEMod p kIn W (ch ++ 1 :: ((List.ofFn u).drop (j + 1)).map Bool.toNat)) L0
-    let R0 := W.getD (binaryValue (List.ofFn v)) 0 % max p 1
-    MvPolynomial.aeval φ (LayeredCircuit.valuePoly (Fin.castAdd kIn) Wf) =
-      Polynomial.C (L0 : ZMod p) + Polynomial.C (L1 : ZMod p) * Polynomial.X ∧
-    MvPolynomial.aeval φ (LayeredCircuit.valuePoly (Fin.natAdd kIn) Wf) =
-      Polynomial.C (R0 : ZMod p) := by
-  intro b φ Wf L0 L1 R0
-  have hm : max p 1 = p := max_eq_left (Nat.Prime.pos Fact.out)
-  have hvp {e : Fin kIn → Fin (kIn + kIn)} :
-      MvPolynomial.aeval φ (LayeredCircuit.valuePoly e Wf) =
-        MvPolynomial.aeval (φ ∘ e) (multilinearExtension Wf) := by
-    simp [LayeredCircuit.valuePoly, multilinearExtension, indicatorAt, indicatorPoly,
-      map_sum, map_mul, map_prod, apply_ite]
-  constructor
-  · rw [hvp]
-    have hdeg := natDegree_aeval_multilinearExtension_le_one Wf (φ ∘ Fin.castAdd kIn) ⟨j, hlt⟩
-      (fun l hl => by
-        have hne : l.val ≠ j := fun h => hl (Fin.ext h)
-        simp only [Function.comp_apply, φ, Fin.val_castAdd, hne, ↓reduceDIte]
-        split_ifs <;> exact Polynomial.natDegree_C _)
-      (by simp [φ])
-    rw [poly_eq_eval_zero_add_sub_mul_X hdeg]
-    have hev (t : ℕ) :
-        (MvPolynomial.aeval (φ ∘ Fin.castAdd kIn) (multilinearExtension Wf)).eval (t : ZMod p) =
-          (evalTableMLEMod p kIn W
-            (ch ++ t :: ((List.ofFn u).drop (j + 1)).map Bool.toNat) : ZMod p) := by
-      rw [← Polynomial.coe_aeval_eq_eval, MvPolynomial.comp_aeval_apply, MvPolynomial.aeval_eq_eval,
-        natCast_evalTableMLEMod, vecOfList_ptL u ch hch t]
-      refine congrArg (MvPolynomial.eval · (multilinearExtension Wf)) (funext fun l => ?_)
-      simp only [Function.comp_apply, φ, Fin.val_castAdd, Polynomial.coe_aeval_eq_eval]
-      by_cases h1 : l.val < j
-      · simp [h1]
-      · by_cases h2 : l.val = j
-        · simp [h2]
-        · have hidx : (⟨j + 1 + (l.val - (j + 1)), by have := l.isLt; omega⟩ : Fin (kIn + kIn)) =
-              Fin.castAdd kIn l := Fin.ext (by simp; omega)
-          simp only [h1, h2, ↓reduceDIte, ↓reduceIte, b, hidx, Fin.append_left, Polynomial.eval_C]
-    have h0 := hev 0; have h1 := hev 1
-    simp only [Nat.cast_zero, Nat.cast_one] at h0 h1
-    simp only [L0, L1, h0, h1, natCast_subModNat]
-  · rw [hvp]
-    have hφR : φ ∘ Fin.natAdd kIn = Polynomial.C ∘ (bitPoint v : Fin kIn → ZMod p) := by
-      funext l
-      have hidx : (⟨j + 1 + (kIn + l.val - (j + 1)), by have := l.isLt; omega⟩ :
-          Fin (kIn + kIn)) = Fin.natAdd kIn l := Fin.ext (by simp; omega)
-      simp only [Function.comp_apply, φ, Fin.val_natAdd, show ¬ kIn + l.val < j by omega,
-        ↓reduceDIte, show ¬ kIn + l.val = j by omega, b, hidx, Fin.append_right,
-        bitPoint, bitVal]
-    rw [hφR, aeval_C_comp, eval_multilinearExtension]
-    simp [Wf, tableFn, R0, hm, ZMod.natCast_mod]
-
-private theorem eval_aeval_valuePoly_ge {p kIn j : ℕ} [Fact p.Prime] (hge : kIn ≤ j)
-    (hj : j < kIn + kIn) (W ch : List ℕ) (hch : ch.length = j) (u v : Fin kIn → Bool) :
-    let b : Fin (kIn + kIn - (j + 1)) → Bool :=
-      fun m => Fin.append u v ⟨j + 1 + m.val, by have := m.isLt; omega⟩
-    let φ : Fin (kIn + kIn) → Polynomial (ZMod p) := fun l =>
-      if h : l.val < j then Polynomial.C (vecOfList p j ch ⟨l.val, h⟩)
-      else if _h' : l.val = j then Polynomial.X
-      else Polynomial.C (if b ⟨l.val - (j + 1), by have := l.isLt; omega⟩ then 1 else 0)
-    let Wf := tableFn p kIn W
-    let L0 := evalTableMLEMod p kIn W (ch.take kIn)
-    let R0 := evalTableMLEMod p kIn W
-      (ch.drop kIn ++ 0 :: ((List.ofFn v).drop (j - kIn + 1)).map Bool.toNat)
-    let R1 := subModNat p (evalTableMLEMod p kIn W
-      (ch.drop kIn ++ 1 :: ((List.ofFn v).drop (j - kIn + 1)).map Bool.toNat)) R0
-    MvPolynomial.aeval φ (LayeredCircuit.valuePoly (Fin.castAdd kIn) Wf) =
-      Polynomial.C (L0 : ZMod p) ∧
-    MvPolynomial.aeval φ (LayeredCircuit.valuePoly (Fin.natAdd kIn) Wf) =
-      Polynomial.C (R0 : ZMod p) + Polynomial.C (R1 : ZMod p) * Polynomial.X := by
-  intro b φ Wf L0 R0 R1
-  have hvp {e : Fin kIn → Fin (kIn + kIn)} :
-      MvPolynomial.aeval φ (LayeredCircuit.valuePoly e Wf) =
-        MvPolynomial.aeval (φ ∘ e) (multilinearExtension Wf) := by
-    simp [LayeredCircuit.valuePoly, multilinearExtension, indicatorAt, indicatorPoly,
-      map_sum, map_mul, map_prod, apply_ite]
-  constructor
-  · rw [hvp]
-    have hφL : φ ∘ Fin.castAdd kIn = Polynomial.C ∘ vecOfList p kIn (ch.take kIn) := by
-      funext l
-      simp [φ, vecOfList, List.getD_eq_getElem?_getD, List.getElem?_take_of_lt l.isLt,
-        show l.val < j by omega]
-    rw [hφL, aeval_C_comp, ← natCast_evalTableMLEMod]
-  · rw [hvp]
-    have hdeg := natDegree_aeval_multilinearExtension_le_one Wf (φ ∘ Fin.natAdd kIn)
-      ⟨j - kIn, by omega⟩
-      (fun l hl => by
-        have hne : kIn + l.val ≠ j := fun h => hl (Fin.ext (by simp; omega))
-        simp only [Function.comp_apply, φ, Fin.val_natAdd, hne, ↓reduceDIte]
-        split_ifs <;> exact Polynomial.natDegree_C _)
-      (by
-        simp only [Function.comp_apply, φ, Fin.val_natAdd, show kIn + (j - kIn) = j by omega,
-          lt_self_iff_false, ↓reduceDIte, Polynomial.natDegree_X_le])
-    rw [poly_eq_eval_zero_add_sub_mul_X hdeg]
-    have hev (t : ℕ) :
-        (MvPolynomial.aeval (φ ∘ Fin.natAdd kIn) (multilinearExtension Wf)).eval (t : ZMod p) =
-          (evalTableMLEMod p kIn W
-            (ch.drop kIn ++ t :: ((List.ofFn v).drop (j - kIn + 1)).map Bool.toNat) : ZMod p) := by
-      rw [← Polynomial.coe_aeval_eq_eval, MvPolynomial.comp_aeval_apply, MvPolynomial.aeval_eq_eval,
-        natCast_evalTableMLEMod, vecOfList_ptR hge v ch hch t]
-      refine congrArg (MvPolynomial.eval · (multilinearExtension Wf)) (funext fun l => ?_)
-      simp only [Function.comp_apply, φ, Fin.val_natAdd, Polynomial.coe_aeval_eq_eval]
-      by_cases h1 : kIn + l.val < j
-      · simp [h1]
-      · by_cases h2 : kIn + l.val = j
-        · simp [h2]
-        · have hidx : (⟨j + 1 + (kIn + l.val - (j + 1)), by have := l.isLt; omega⟩ :
-              Fin (kIn + kIn)) = Fin.natAdd kIn l := Fin.ext (by simp; omega)
-          simp only [h1, h2, ↓reduceDIte, ↓reduceIte, b, hidx, Fin.append_right, Polynomial.eval_C]
-    have h0 := hev 0; have h1 := hev 1
-    simp only [Nat.cast_zero, Nat.cast_one] at h0 h1
-    simp only [R0, R1, h0, h1, natCast_subModNat]
-
-private theorem ofNatCoeffList_three {p : ℕ} (a b c : ℕ) :
-    Polynomial.ofNatCoeffList p [a, b, c] =
-      Polynomial.C (a : ZMod p) + Polynomial.C (b : ZMod p) * Polynomial.X +
-        Polynomial.C (c : ZMod p) * Polynomial.X ^ 2 := by
-  simp only [Polynomial.ofNatCoeffList, List.map_cons, List.map_nil, Polynomial.ofCoeffList_cons,
-    Polynomial.ofCoeffList_nil, mul_zero, add_zero]
-  ring
-
-private theorem getD_append_ofFn_eq {kIn j : ℕ} (hj : j < kIn + kIn)
-    (u v : Fin kIn → Bool) :
-    (List.ofFn u ++ List.ofFn v).getD j false = Fin.append u v ⟨j, hj⟩ := by
-  rw [List.getD_eq_getElem?_getD]
-  by_cases hlt : j < kIn
-  · rw [List.getElem?_append_left (by simp [hlt]), List.getElem?_ofFn]
-    simpa [hlt] using (Fin.append_left u v ⟨j, hlt⟩).symm
-  · rw [List.getElem?_append_right (by simp; omega), List.length_ofFn, List.getElem?_ofFn]
-    have h' : (⟨j, hj⟩ : Fin (kIn + kIn)) = Fin.natAdd kIn ⟨j - kIn, by omega⟩ :=
-      Fin.ext (by simp; omega)
-    rw [h', Fin.append_right]
-    simp [show j - kIn < kIn by omega]
-
-private theorem triple_div_mod {kOut kIn : ℕ} (a : Fin kOut → Bool) (u v : Fin kIn → Bool) :
-    let n := 2 ^ kIn
-    let t := (binaryValue (List.ofFn a) * n + binaryValue (List.ofFn u)) * n +
-      binaryValue (List.ofFn v)
-    t / n / n = binaryValue (List.ofFn a) ∧
-    t / n % n = binaryValue (List.ofFn u) ∧
-    t % n = binaryValue (List.ofFn v) := by
-  intro n t
-  have hn : 0 < n := Nat.two_pow_pos kIn
-  have hu : binaryValue (List.ofFn u) < n := by
-    simpa only [List.length_ofFn] using binaryValue_lt_two_pow (List.ofFn u)
-  have hv : binaryValue (List.ofFn v) < n := by
-    simpa only [List.length_ofFn] using binaryValue_lt_two_pow (List.ofFn v)
-  have h1 : t / n = binaryValue (List.ofFn a) * n + binaryValue (List.ofFn u) := by
-    rw [show t = binaryValue (List.ofFn v) +
-        (binaryValue (List.ofFn a) * n + binaryValue (List.ofFn u)) * n by omega,
-      Nat.add_mul_div_right _ _ hn, Nat.div_eq_of_lt hv, zero_add]
-  have h2 : t % n = binaryValue (List.ofFn v) := by
-    rw [show t = binaryValue (List.ofFn v) +
-        (binaryValue (List.ofFn a) * n + binaryValue (List.ofFn u)) * n by omega,
-      Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hv]
-  refine ⟨?_, ?_, h2⟩
-  · rw [h1, Nat.add_comm, Nat.add_mul_div_right _ _ hn, Nat.div_eq_of_lt hu, zero_add]
-  · rw [h1, Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hu]
+/-- Unified coordinate-slice evaluation of `multilinearExtension (tableFn p k W)` at a vector that
+is `pref` below `pref.length`, `X` at `pref.length`, and Boolean bits `bits` above `pref.length`. -/
+private theorem aeval_multilinearExtension_slice {p k : ℕ} [Fact p.Prime] (W pref : List ℕ)
+    (hpref : pref.length < k) (bits : Fin k → Bool) :
+    let ψ : Fin k → Polynomial (ZMod p) := fun m =>
+      if h : m.val < pref.length then Polynomial.C (vecOfList p pref.length pref ⟨m.val, h⟩)
+      else if m.val = pref.length then Polynomial.X
+      else Polynomial.C (if bits m then 1 else 0)
+    let c0 := evalTableMLEMod p k W
+      (pref ++ 0 :: ((List.ofFn bits).drop (pref.length + 1)).map Bool.toNat)
+    let c1 := subModNat p (evalTableMLEMod p k W
+      (pref ++ 1 :: ((List.ofFn bits).drop (pref.length + 1)).map Bool.toNat)) c0
+    MvPolynomial.aeval ψ (multilinearExtension (tableFn p k W)) =
+      Polynomial.C (c0 : ZMod p) + Polynomial.C (c1 : ZMod p) * Polynomial.X := by
+  intro ψ c0 c1
+  have hdeg := natDegree_aeval_multilinearExtension_le_one (tableFn p k W) ψ ⟨pref.length, hpref⟩
+    (fun m hm => by
+      have hne : m.val ≠ pref.length := fun h => hm (Fin.ext h)
+      simp only [ψ, hne, ↓reduceIte]
+      split_ifs <;> exact Polynomial.natDegree_C _)
+    (by simp [ψ])
+  rw [poly_eq_eval_zero_add_sub_mul_X hdeg]
+  have hev (t : ℕ) :
+      (MvPolynomial.aeval ψ (multilinearExtension (tableFn p k W))).eval (t : ZMod p) =
+        (evalTableMLEMod p k W
+          (pref ++ t :: ((List.ofFn bits).drop (pref.length + 1)).map Bool.toNat) : ZMod p) := by
+    rw [← Polynomial.coe_aeval_eq_eval, MvPolynomial.comp_aeval_apply, MvPolynomial.aeval_eq_eval,
+      natCast_evalTableMLEMod]
+    refine congrArg (MvPolynomial.eval · (multilinearExtension (tableFn p k W)))
+      (funext fun m => ?_)
+    simp only [ψ, vecOfList, List.getD_eq_getElem?_getD, Polynomial.coe_aeval_eq_eval]
+    by_cases h1 : m.val < pref.length
+    · simp [h1, List.getElem?_append_left h1]
+    · by_cases h2 : m.val = pref.length
+      · simp [h2]
+      · simp only [h1, h2, ↓reduceDIte, ↓reduceIte, Polynomial.eval_C]
+        rw [List.getElem?_append_right (by omega),
+          show m.val - pref.length = (m.val - (pref.length + 1)) + 1 by omega,
+          List.getElem?_cons_succ, List.getElem?_map, List.getElem?_drop,
+          show pref.length + 1 + (m.val - (pref.length + 1)) = m.val by omega,
+          List.getElem?_ofFn]
+        simp only [m.isLt, ↓reduceDIte, Option.map_some, Option.getD_some]
+        cases bits m <;> simp
+  have h0 := hev 0
+  have h1 := hev 1
+  simp only [Nat.cast_zero, Nat.cast_one] at h0 h1
+  simp only [c0, c1, h0, h1, natCast_subModNat]
 
 private theorem aeval_valuePoly_linear {p kIn : ℕ} [Fact p.Prime] (W ch : List ℕ)
     (hj : ch.length < kIn + kIn) (u v : Fin kIn → Bool) :
@@ -903,18 +722,85 @@ private theorem aeval_valuePoly_linear {p kIn : ℕ} [Fact p.Prime] (W ch : List
         Polynomial.C (R0 : ZMod p) + Polynomial.C (R1 : ZMod p) * Polynomial.X ∧
       (L1 : ZMod p) * (R1 : ZMod p) = 0 := by
   intro b φ L0 L1 R0 R1
-  have hm : max p 1 = p := max_eq_left (Nat.Prime.pos Fact.out)
+  have hvp {e : Fin kIn → Fin (kIn + kIn)} :
+      MvPolynomial.aeval φ (LayeredCircuit.valuePoly e (tableFn p kIn W)) =
+        MvPolynomial.aeval (φ ∘ e) (multilinearExtension (tableFn p kIn W)) := by
+    simp [LayeredCircuit.valuePoly, multilinearExtension, indicatorAt, indicatorPoly,
+      map_sum, map_mul, map_prod, apply_ite]
+  rw [hvp, hvp]
   by_cases hlt : ch.length < kIn
-  · obtain ⟨hL, hR⟩ := eval_aeval_valuePoly_lt (p := p) hlt W ch rfl u v
-    refine ⟨?_, ?_, ?_⟩
-    · simpa only [L0, L1, hlt, ↓reduceIte] using hL
-    · simpa only [R0, R1, hlt, ↓reduceIte, hm, Nat.cast_zero, map_zero, zero_mul, add_zero] using hR
-    · simp [R1, hlt]
-  · obtain ⟨hL, hR⟩ := eval_aeval_valuePoly_ge (p := p) (by omega) hj W ch rfl u v
-    refine ⟨?_, ?_, ?_⟩
-    · simpa only [L0, L1, hlt, ↓reduceIte, Nat.cast_zero, map_zero, zero_mul, add_zero] using hL
-    · simpa only [R0, R1, hlt, ↓reduceIte] using hR
-    · simp [L1, hlt]
+  · have hφL : φ ∘ Fin.castAdd kIn = fun m =>
+        if h : m.val < ch.length then Polynomial.C (vecOfList p ch.length ch ⟨m.val, h⟩)
+        else if m.val = ch.length then Polynomial.X
+        else Polynomial.C (if u m then 1 else 0) := by
+      funext m
+      simp only [Function.comp_apply, φ, Fin.val_castAdd]
+      by_cases h1 : m.val < ch.length
+      · simp [h1]
+      · by_cases h2 : m.val = ch.length
+        · simp [h2]
+        · have hidx : (⟨ch.length + 1 + (m.val - (ch.length + 1)), by omega⟩ :
+              Fin (kIn + kIn)) = Fin.castAdd kIn m := Fin.ext (Nat.add_sub_of_le (by omega))
+          simp [h1, h2, b, hidx, Fin.append_left]
+    have hφR : φ ∘ Fin.natAdd kIn = Polynomial.C ∘ (bitPoint v : Fin kIn → ZMod p) := by
+      funext m
+      have hidx : (⟨ch.length + 1 + (kIn + m.val - (ch.length + 1)), by omega⟩ :
+          Fin (kIn + kIn)) = Fin.natAdd kIn m := Fin.ext (Nat.add_sub_of_le (by omega))
+      simp only [Function.comp_apply, φ, Fin.val_natAdd, show ¬ kIn + m.val < ch.length by omega,
+        ↓reduceDIte, show ¬ kIn + m.val = ch.length by omega, b, hidx, Fin.append_right,
+        bitPoint, bitVal]
+    refine ⟨?_, ?_, by simp [R1, hlt]⟩
+    · simpa only [hφL, L0, L1, hlt, ↓reduceIte] using aeval_multilinearExtension_slice W ch hlt u
+    · rw [hφR, aeval_C_comp, eval_multilinearExtension]
+      simp [R0, R1, hlt, tableFn, ZMod.natCast_mod]
+  · have hdropLen : (ch.drop kIn).length = ch.length - kIn := by simp
+    have hφL : φ ∘ Fin.castAdd kIn = Polynomial.C ∘ vecOfList p kIn (ch.take kIn) := by
+      funext m
+      simp [φ, vecOfList, List.getD_eq_getElem?_getD, show m.val < ch.length by omega]
+    have hφR : φ ∘ Fin.natAdd kIn = fun m =>
+        if h : m.val < (ch.drop kIn).length then
+          Polynomial.C (vecOfList p (ch.drop kIn).length (ch.drop kIn) ⟨m.val, h⟩)
+        else if m.val = (ch.drop kIn).length then Polynomial.X
+        else Polynomial.C (if v m then 1 else 0) := by
+      funext m
+      simp only [Function.comp_apply, φ, Fin.val_natAdd]
+      by_cases h1 : kIn + m.val < ch.length
+      · simp only [h1, show m.val < (ch.drop kIn).length by omega, ↓reduceDIte,
+          vecOfList, List.getD_eq_getElem?_getD, List.getElem?_drop]
+      · by_cases h2 : kIn + m.val = ch.length
+        · simp only [h1, show ¬ m.val < (ch.drop kIn).length by omega, eq_true h2,
+            eq_true (show m.val = (ch.drop kIn).length by omega), ↓reduceDIte, ↓reduceIte]
+        · have hidx : (⟨ch.length + 1 + (kIn + m.val - (ch.length + 1)), by omega⟩ :
+              Fin (kIn + kIn)) = Fin.natAdd kIn m := Fin.ext (Nat.add_sub_of_le (by omega))
+          simp only [h1, h2, show ¬ m.val < (ch.drop kIn).length by omega,
+            show m.val ≠ (ch.drop kIn).length by omega, ↓reduceDIte, ↓reduceIte, b, hidx,
+            Fin.append_right]
+    refine ⟨?_, ?_, by simp [L1, hlt]⟩
+    · rw [hφL, aeval_C_comp, ← natCast_evalTableMLEMod]
+      simp [L0, L1, hlt]
+    · simpa only [hφR, R0, R1, hlt, ↓reduceIte, hdropLen] using
+        aeval_multilinearExtension_slice W (ch.drop kIn) (by omega) v
+
+private theorem ofNatCoeffList_three {p : ℕ} (a b c : ℕ) :
+    Polynomial.ofNatCoeffList p [a, b, c] =
+      Polynomial.C (a : ZMod p) + Polynomial.C (b : ZMod p) * Polynomial.X +
+        Polynomial.C (c : ZMod p) * Polynomial.X ^ 2 := by
+  simp only [Polynomial.ofNatCoeffList, List.map_cons, List.map_nil, Polynomial.ofCoeffList_cons,
+    Polynomial.ofCoeffList_nil, mul_zero, add_zero]
+  ring
+
+private theorem getD_append_ofFn_eq {kIn j : ℕ} (hj : j < kIn + kIn)
+    (u v : Fin kIn → Bool) :
+    (List.ofFn u ++ List.ofFn v).getD j false = Fin.append u v ⟨j, hj⟩ := by
+  rw [List.getD_eq_getElem?_getD]
+  by_cases hlt : j < kIn
+  · rw [List.getElem?_append_left (by simp [hlt]), List.getElem?_ofFn]
+    simpa [hlt] using (Fin.append_left u v ⟨j, hlt⟩).symm
+  · rw [List.getElem?_append_right (by simp; omega), List.length_ofFn, List.getElem?_ofFn]
+    have h' : (⟨j, hj⟩ : Fin (kIn + kIn)) = Fin.natAdd kIn ⟨j - kIn, by omega⟩ :=
+      Fin.ext (by simp; omega)
+    rw [h', Fin.append_right]
+    simp [show j - kIn < kIn by omega]
 
 private theorem linear_mul_linear_of_mul_eq_zero {R : Type*} [CommRing R] {a₀ a₁ b₀ b₁ : R}
     (h0 : a₁ * b₁ = 0) :
@@ -929,7 +815,7 @@ private theorem linear_mul_linear_of_mul_eq_zero {R : Type*} [CommRing R] {a₀ 
           simp only [map_add, map_mul]; ring
     _ = _ := by rw [hX2, add_zero]
 
-private theorem sumcheckTripleCoeff_poly {I : Type} (C : I → LayeredCircuit)
+private theorem sumcheckTripleCoeffBits_poly {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (ι : I) (i p : ℕ) [Fact p.Prime]
     (W z ch : List ℕ) (hj : ch.length < (C ι).width i + (C ι).width i)
     (a : Fin ((C ι).width (i + 1)) → Bool) (u v : Fin ((C ι).width i) → Bool)
@@ -938,9 +824,6 @@ private theorem sumcheckTripleCoeff_poly {I : Type} (C : I → LayeredCircuit)
     let kIn := (C ι).width i
     let kOut := (C ι).width (i + 1)
     let q d : SumcheckRoundQuery I := ⟨ι, i, kIn, kOut, p, W, z, ch, d⟩
-    let n := 2 ^ kIn
-    let t := (binaryValue (List.ofFn a) * n + binaryValue (List.ofFn u)) * n +
-      binaryValue (List.ofFn v)
     let b : Fin (kIn + kIn - (ch.length + 1)) → Bool :=
       fun m => Fin.append u v ⟨ch.length + 1 + m.val, by have := m.isLt; omega⟩
     let φ : Fin (kIn + kIn) → Polynomial (ZMod p) := fun l =>
@@ -950,7 +833,9 @@ private theorem sumcheckTripleCoeff_poly {I : Type} (C : I → LayeredCircuit)
     let Wf := tableFn p kIn W
     let zf := vecOfList p kOut z
     Polynomial.ofNatCoeffList p
-        ([0, 1, 2].map fun d => sumcheckTripleCoeff wiring (q d) t) =
+        ([0, 1, 2].map fun d =>
+          sumcheckTripleCoeffBits wiring (q d) (List.ofFn a) (List.ofFn u) (List.ofFn v)
+            (binaryValue (List.ofFn v))) =
       Polynomial.C (MvPolynomial.eval zf (indicatorPoly a)) *
         Polynomial.C (∏ l : Fin ch.length,
           WireLit.litFactor (Fin.append u v ⟨l.val, by omega⟩) (vecOfList p ch.length ch l)) *
@@ -963,38 +848,25 @@ private theorem sumcheckTripleCoeff_poly {I : Type} (C : I → LayeredCircuit)
             MvPolynomial.aeval φ (LayeredCircuit.valuePoly (Fin.castAdd kIn) Wf) *
               MvPolynomial.aeval φ (LayeredCircuit.valuePoly (Fin.natAdd kIn) Wf)
           else 0)) := by
-  intro kIn kOut q n t b φ Wf zf
+  intro kIn kOut q b φ Wf zf
   have hm : max p 1 = p := max_eq_left (Nat.Prime.pos Fact.out)
-  obtain ⟨ht1, ht2, ht3⟩ := triple_div_mod a u v
-  have haW : binaryWord kOut (t / n / n) = List.ofFn a := by
-    rw [ht1]; exact binaryWord_binaryValue_ofFn a
-  have huW : binaryWord kIn (t / n % n) = List.ofFn u := by
-    rw [ht2]; exact binaryWord_binaryValue_ofFn u
-  have hvW : binaryWord kIn (t % n) = List.ofFn v := by
-    rw [ht3]; exact binaryWord_binaryValue_ofFn v
   have hbit : (List.ofFn u ++ List.ofFn v).getD ch.length false = Fin.append u v ⟨ch.length, hj⟩ :=
     getD_append_ofFn_eq hj u v
-  have hadd : wiring ⟨ι, .add, i, List.ofFn a, List.ofFn u, List.ofFn v⟩ =
-      (C ι).isWiring .add i a u v := hw .add
-  have hmul : wiring ⟨ι, .mul, i, List.ofFn a, List.ofFn u, List.ofFn v⟩ =
-      (C ι).isWiring .mul i a u v := hw .mul
+  have hadd := hw .add
+  have hmul := hw .mul
   simp only [List.map_cons, List.map_nil, ofNatCoeffList_three]
   by_cases hact : ((C ι).isWiring .add i a u v || (C ι).isWiring .mul i a u v) = false
   · have h1 : (C ι).isWiring .add i a u v = false := by
       cases h : (C ι).isWiring .add i a u v <;> simp_all
     have h2 : (C ι).isWiring .mul i a u v = false := by
       cases h : (C ι).isWiring .mul i a u v <;> simp_all
-    simp [sumcheckTripleCoeff, q, n, haW, huW, hvW, hadd, hmul, h1, h2]
+    simp [sumcheckTripleCoeffBits, q, hadd, hmul, h1, h2]
   · have hact' : ((C ι).isWiring .add i a u v || (C ι).isWiring .mul i a u v) = true :=
       Bool.eq_true_of_not_eq_false hact
     obtain ⟨hL, hR, hLR0⟩ := aeval_valuePoly_linear (p := p) W ch hj u v
     rw [hL, hR, linear_mul_linear_of_mul_eq_zero hLR0]
-    have haW' : binaryWord kOut (t / 2 ^ kIn / 2 ^ kIn) = List.ofFn a := haW
-    have huW' : binaryWord kIn (t / 2 ^ kIn % 2 ^ kIn) = List.ofFn u := huW
-    have hvW' : binaryWord kIn (t % 2 ^ kIn) = List.ofFn v := hvW
-    have ht3' : t % 2 ^ kIn = binaryValue (List.ofFn v) := ht3
-    dsimp only [sumcheckTripleCoeff, q]
-    rw [haW', huW', hvW', ht3', hadd, hmul, hact', hm, hbit]
+    dsimp only [sumcheckTripleCoeffBits, sumcheckLinearCoeffs, sumcheckCombineCoeff, q]
+    rw [hadd, hmul, hact', hm, hbit]
     simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     rw [← natCast_evalIndicatorMod a z, ← evalIndicatorMod_take_append hj u v ch]
     cases hA : (C ι).isWiring .add i a u v <;> cases hM : (C ι).isWiring .mul i a u v
@@ -1079,12 +951,7 @@ private theorem roundPoly_summand_eq_sum_triples {I : Type} (C : I → LayeredCi
       simp [kIn, Polynomial.algebraMap_eq]
     ring
   rw [Sumcheck.roundPoly]
-  have hEq : (fun b' => MvPolynomial.aeval (fun l =>
-      if h : l.val < j then Polynomial.C (r ⟨l.val, h⟩)
-      else if h' : l.val = j then Polynomial.X
-      else Polynomial.C (if b' ⟨l.val - (j + 1), by have := l.isLt; omega⟩ then 1 else 0))
-      ((C ι).summand i W z)) = fun b' => MvPolynomial.aeval (φb b') ((C ι).summand i W z) := rfl
-  rw [hEq]
+  change (∑ b', MvPolynomial.aeval (φb b') ((C ι).summand i W z)) = _
   simp_rw [hterm]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun a _ => ?_
@@ -1097,8 +964,7 @@ private theorem roundPoly_summand_eq_sum_triples {I : Type} (C : I → LayeredCi
       ite_eq_left_iff.mpr fun h => absurd rfl h]
     simp only [φ, φb, mul_assoc]
   · intro b' _ hb'
-    rw [aeval_indicatorAt_mul_phi hj r u v b',
-      ite_eq_right_iff.mpr fun h => absurd h hb']
+    rw [aeval_indicatorAt_mul_phi hj r u v b', ite_eq_right_iff.mpr fun h => absurd h hb']
     simp
   · intro h; exact absurd (Finset.mem_univ _) h
 
@@ -1118,53 +984,33 @@ theorem ofNatCoeffList_sumcheckRoundCoeffs {I : Type} (C : I → LayeredCircuit)
   set n := 2 ^ kIn
   set m := 2 ^ kOut
   let q d : SumcheckRoundQuery I := ⟨ι, i, kIn, kOut, p, W, z, ch, d⟩
-  let termPoly (t : ℕ) : Polynomial (ZMod p) :=
-    Polynomial.ofNatCoeffList p ([0, 1, 2].map fun d => sumcheckTripleCoeff wiring (q d) t)
+  let termPoly (aBits uBits vBits : List Bool) : Polynomial (ZMod p) :=
+    Polynomial.ofNatCoeffList p ([0, 1, 2].map fun d =>
+      sumcheckTripleCoeffBits wiring (q d) aBits uBits vBits (binaryValue vBits))
   have hlhs : Polynomial.ofNatCoeffList p (sumcheckRoundCoeffs C wiring ι i p W z ch) =
-      ∑ t ∈ Finset.range (m * n * n), termPoly t := by
+      ∑ t ∈ Finset.range (m * n * n),
+        termPoly (binaryWord kOut (t / n / n)) (binaryWord kIn (t / n % n))
+          (binaryWord kIn (t % n)) := by
     simp only [sumcheckRoundCoeffs, List.map_cons, List.map_nil, ofNatCoeffList_three,
-      sumcheckRoundCoeff, modSum_eq_sum_mod, hm, ZMod.natCast_mod, Nat.cast_sum, map_sum,
+      sumcheckRoundCoeff, rangeModSum_eq_sum_mod, hm, ZMod.natCast_mod, Nat.cast_sum, map_sum,
       Finset.sum_mul, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun t _ => ?_
-    simp [termPoly, ofNatCoeffList_three, q, kIn, kOut]
+    simp [termPoly, ofNatCoeffList_three, sumcheckTripleCoeff, q, n, binaryValue_binaryWord]
+    rfl
   rw [hlhs, roundPoly_summand_eq_sum_triples C ι i p _ _ hj]
-  have hpair (a b : ℕ) (f : ℕ → ℕ → Polynomial (ZMod p)) :
-      (∑ t ∈ Finset.range (a * b), f (t / b) (t % b)) =
-        ∑ x ∈ Finset.range a, ∑ y ∈ Finset.range b, f x y := by
-    simp_rw [← Fin.sum_univ_eq_sum_range]
-    exact (finProdFinEquiv.symm.sum_comp (fun t : Fin a × Fin b => f t.1.val t.2.val)).trans
-      (Fintype.sum_prod_type _)
-  have h1 : (∑ t ∈ Finset.range (m * n * n), termPoly t) =
-      ∑ au ∈ Finset.range (m * n), ∑ vIdx ∈ Finset.range n, termPoly (au * n + vIdx) := by
-    rw [← hpair (m * n) n (fun au vIdx => termPoly (au * n + vIdx))]
-    refine Finset.sum_congr rfl fun t _ => congrArg termPoly (by rw [Nat.mul_comm, Nat.div_add_mod])
-  have h2 : (∑ au ∈ Finset.range (m * n), ∑ vIdx ∈ Finset.range n, termPoly (au * n + vIdx)) =
-      ∑ aIdx ∈ Finset.range m, ∑ uIdx ∈ Finset.range n, ∑ vIdx ∈ Finset.range n,
-        termPoly ((aIdx * n + uIdx) * n + vIdx) := by
-    rw [← hpair m n (fun aIdx uIdx =>
-      ∑ vIdx ∈ Finset.range n, termPoly ((aIdx * n + uIdx) * n + vIdx))]
-    refine Finset.sum_congr rfl fun au _ =>
-      Finset.sum_congr rfl fun vIdx _ => congrArg termPoly (by
-        rw [Nat.mul_comm (au / n), Nat.div_add_mod])
-  rw [h1, h2, ← sum_binaryValue_lt (n := kOut) le_rfl (fun aIdx =>
-    ∑ uIdx ∈ Finset.range n, ∑ vIdx ∈ Finset.range n, termPoly ((aIdx * n + uIdx) * n + vIdx))]
+  rw [sum_range_pair (m * n) n (fun au vIdx =>
+      termPoly (binaryWord kOut (au / n)) (binaryWord kIn (au % n)) (binaryWord kIn vIdx)),
+    sum_range_pair m n (fun aIdx uIdx => ∑ vIdx ∈ Finset.range n,
+      termPoly (binaryWord kOut aIdx) (binaryWord kIn uIdx) (binaryWord kIn vIdx)),
+    sum_binaryWord kOut (fun aBits => ∑ uIdx ∈ Finset.range n, ∑ vIdx ∈ Finset.range n,
+      termPoly aBits (binaryWord kIn uIdx) (binaryWord kIn vIdx))]
   refine Finset.sum_congr rfl fun a _ => ?_
-  have ha_lt : binaryValue (List.ofFn a) < 2 ^ kOut := by
-    simpa only [List.length_ofFn] using binaryValue_lt_two_pow (List.ofFn a)
-  simp only [ha_lt, ↓reduceIte]
-  rw [← sum_binaryValue_lt (n := kIn) le_rfl (fun uIdx =>
-    ∑ vIdx ∈ Finset.range n, termPoly ((binaryValue (List.ofFn a) * n + uIdx) * n + vIdx))]
+  rw [sum_binaryWord kIn (fun uBits => ∑ vIdx ∈ Finset.range n,
+    termPoly (List.ofFn a) uBits (binaryWord kIn vIdx))]
   refine Finset.sum_congr rfl fun u _ => ?_
-  have hu_lt : binaryValue (List.ofFn u) < 2 ^ kIn := by
-    simpa only [List.length_ofFn] using binaryValue_lt_two_pow (List.ofFn u)
-  simp only [hu_lt, ↓reduceIte]
-  rw [← sum_binaryValue_lt (n := kIn) le_rfl (fun vIdx =>
-    termPoly ((binaryValue (List.ofFn a) * n + binaryValue (List.ofFn u)) * n + vIdx))]
-  refine Finset.sum_congr rfl fun v _ => ?_
-  have hv_lt : binaryValue (List.ofFn v) < 2 ^ kIn := by
-    simpa only [List.length_ofFn] using binaryValue_lt_two_pow (List.ofFn v)
-  simp only [hv_lt, ↓reduceIte]
-  exact sumcheckTripleCoeff_poly C wiring ι i p W z ch hj a u v (fun g => hw g a u v)
+  rw [sum_binaryWord kIn (fun vBits => termPoly (List.ofFn a) (List.ofFn u) vBits)]
+  exact Finset.sum_congr rfl fun v _ =>
+    sumcheckTripleCoeffBits_poly C wiring ι i p W z ch hj a u v (fun g => hw g a u v)
 
 /-! ### Division-free honest GKR line-restriction polynomial -/
 
@@ -1242,25 +1088,6 @@ private def lineTermPoly (q : LinePolyQuery) (aIdx : ℕ) : List ℕ :=
     let β := if aBits.getD j false then subModNat q.modulus wj yj else subModNat q.modulus yj wj
     mulLinearMod q.modulus α β cs) init
 
-private theorem mem_lineTermPoly_lt (q : LinePolyQuery) (aIdx : ℕ) {v : ℕ}
-    (hv : v ∈ lineTermPoly q aIdx) : v < max q.modulus 1 := by
-  have hfold : ∀ k (step : List ℕ → ℕ → List ℕ) (init : List ℕ),
-      (∀ cs j v, v ∈ step cs j → v < max q.modulus 1) →
-      (∀ v ∈ init, v < max q.modulus 1) →
-      ∀ v ∈ (List.range k).foldl step init, v < max q.modulus 1 := by
-    intro k step init hstep hinit
-    induction k with
-    | zero => exact hinit
-    | succ k _ =>
-      intro v hv'
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil] at hv'
-      exact hstep _ _ _ hv'
-  refine hfold q.width _ _ (fun cs _ _ hv' => mem_mulLinearMod_lt _ _ _ cs hv') ?_ v hv
-  intro w hw
-  simp only [List.mem_singleton] at hw
-  subst hw
-  exact Nat.mod_lt _ (by omega)
-
 private theorem ofNatCoeffList_lineTermPoly {p : ℕ} [NeZero p] (k : ℕ) (W y w : List ℕ)
     (a : Fin k → Bool) (d : ℕ) :
     Polynomial.ofNatCoeffList p (lineTermPoly ⟨p, k, W, y, w, d⟩ (binaryValue (List.ofFn a))) =
@@ -1273,8 +1100,8 @@ private theorem ofNatCoeffList_lineTermPoly {p : ℕ} [NeZero p] (k : ℕ) (W y 
               1 - (Polynomial.C (vecOfList p k w j - vecOfList p k y j) * Polynomial.X +
                 Polynomial.C (vecOfList p k y j))) := by
   have hm : max p 1 = p := max_eq_left (Nat.pos_of_ne_zero (NeZero.ne p))
-  have hbw : binaryWord k (binaryValue (List.ofFn a)) = List.ofFn a :=
-    binaryWord_binaryValue_ofFn a
+  have hbw : binaryWord k (binaryValue (List.ofFn a)) = List.ofFn a := by
+    simpa only [List.length_ofFn] using binaryWord_binaryValue (List.ofFn a)
   let factor (j : ℕ) : Polynomial (ZMod p) :=
     let yj := y.getD j 0
     let wj := w.getD j 0
@@ -1308,22 +1135,17 @@ private theorem ofNatCoeffList_lineTermPoly {p : ℕ} [NeZero p] (k : ℕ) (W y 
           factor m := by
         dsimp only [factor]
         cases (List.ofFn a).getD m false <;> simp [hm, natCast_subModNat, ZMod.natCast_mod]
-      rw [hf]
-      ring
-  have hres := hfold k le_rfl
-  rw [lineTermPoly, hbw]
-  rw [hres, Finset.prod_range]
+      rw [hf]; ring
+  rw [lineTermPoly, hbw, hfold k le_rfl, Finset.prod_range]
   congr 1
   refine Finset.prod_congr rfl fun j _ => ?_
-  have hbit : (List.ofFn a).getD j.val false = a j := by
-    simp [List.getD_eq_getElem?_getD]
+  have hbit : (List.ofFn a).getD j.val false = a j := by simp [List.getD_eq_getElem?_getD]
   simp only [factor, hbit, vecOfList]
   cases a j <;> simp <;> ring
 
 /-- Single coefficient `d ≤ k` of `restrictLine y w W` modulo `max p 1`. -/
 private def lineCoeff (p k : ℕ) (W y w : List ℕ) (d : ℕ) : ℕ :=
-  modSum (fun u : LinePolyQuery × ℕ => (lineTermPoly u.1 u.2).getD u.1.coeffIdx 0)
-    (fun q => max q.modulus 1) (fun q => 2 ^ q.width) ⟨p, k, W, y, w, d⟩
+  rangeModSum (fun aIdx => (lineTermPoly ⟨p, k, W, y, w, d⟩ aIdx).getD d 0) (max p 1) (2 ^ k)
 
 /-- Compute the `k + 1` coefficients (modulo `max p 1`) of `restrictLine y w W`. -/
 def linePolyCoeffs (p k : ℕ) (W y w : List ℕ) : List ℕ :=
@@ -1337,8 +1159,7 @@ theorem mem_linePolyCoeffs_lt (p k : ℕ) (W y w : List ℕ) {c : ℕ}
     (hc : c ∈ linePolyCoeffs p k W y w) : c < max p 1 := by
   simp only [linePolyCoeffs, List.mem_map] at hc
   obtain ⟨_, _, rfl⟩ := hc
-  rw [lineCoeff, modSum_eq_sum_mod]
-  exact Nat.mod_lt _ (by omega)
+  exact rangeModSum_lt _ (by omega) _
 
 /-- `linePolyCoeffs` computes the exact line-restriction polynomial `restrictLine` over `ZMod p`. -/
 theorem ofNatCoeffList_linePolyCoeffs {p : ℕ} [Fact p.Prime] (k : ℕ) (W y w : List ℕ) :
@@ -1361,7 +1182,7 @@ theorem ofNatCoeffList_linePolyCoeffs {p : ℕ} [Fact p.Prime] (k : ℕ) (W y w 
   by_cases hd : d < k + 1
   · rw [Polynomial.ofNatCoeffList, Polynomial.coeff_ofCoeffList, linePolyCoeffs,
       List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_map, List.getElem?_range hd,
-      Option.map_some, Option.map_some, Option.getD_some, lineCoeff, modSum_eq_sum_mod, hm,
+      Option.map_some, Option.map_some, Option.getD_some, lineCoeff, rangeModSum_eq_sum_mod, hm,
       ZMod.natCast_mod, Nat.cast_sum, ← Polynomial.lcoeff_apply, map_sum]
     simp only [Polynomial.lcoeff_apply]
     rw [← sum_binaryValue_lt (n := k) le_rfl
@@ -1385,34 +1206,26 @@ theorem ofNatCoeffList_linePolyCoeffs {p : ℕ} [Fact p.Prime] (k : ℕ) (W y w 
 
 /-! ### Explicit deterministic core GKR honest prover -/
 
-/-- State tracked by the deterministic core GKR honest prover across the output challenge,
+/-- Internal state tracked by the deterministic core GKR honest prover across the output challenge,
 sumcheck rounds, and line-restriction steps. -/
-structure CoreState where
-  /-- Whether the output challenge `encNatList r` has been received. -/
+private structure CoreState where
   started : Bool
-  /-- Remaining layers above the input (`depth` initially, descending to `0`). -/
   remaining : ℕ
-  /-- Claimed evaluation point at layer `remaining`. -/
   point : List ℕ
-  /-- Sumcheck challenges received so far in the current layer. -/
   challenges : List ℕ
-  /-- `true` immediately after sending a polynomial, awaiting the verifier's scalar challenge. -/
   awaitingChallenge : Bool
 
-/-- Tuple encoding of `CoreState`: Boolean flags, binary layer counter, and binary coordinate
-lists. -/
-enc_structure encCoreState : CoreState where
+/-- Tuple encoding of `CoreState`. -/
+private enc_structure encCoreState : CoreState where
   started : encBool,
   remaining : encNat,
   point : encNatList,
   challenges : encNatList,
   awaitingChallenge : encBool
 
-/-- Initial prover state before the output challenge is received. -/
-@[expose] def coreInit : CoreState := ⟨false, 0, [], [], false⟩
+private def coreInit : CoreState := ⟨false, 0, [], [], false⟩
 
-/-- Deterministic state update of the core GKR honest prover on verifier message `msg`. -/
-def coreStep {I : Type} (C : I → LayeredCircuit) (inst : Instance I)
+private def coreStep {I : Type} (C : I → LayeredCircuit) (inst : Instance I)
     (s : CoreState) (msg : List Bool) : CoreState :=
   if !s.started then
     ⟨true, (C inst.index).depth, (Decoder.list Decoder.nat).decode msg, [], false⟩
@@ -1431,9 +1244,8 @@ def coreStep {I : Type} (C : I → LayeredCircuit) (inst : Instance I)
       let w := (s.challenges.drop kIn).take kIn
       ⟨true, i, lineMod inst.modulus kIn y w r, [], false⟩
 
-/-- Deterministic reply of the core GKR honest prover on state `s` and verifier message `msg`. -/
-def coreReply {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
-    (inst : Instance I) (s : CoreState) (_msg : List Bool) : List Bool :=
+private def coreReply {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
+    (inst : Instance I) (s : CoreState) : List Bool :=
   if !s.started || s.remaining = 0 || s.awaitingChallenge then
     []
   else
@@ -1448,43 +1260,139 @@ def coreReply {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuery I → 
       let w := (s.challenges.drop kIn).take kIn
       encodeResidues inst.modulus (linePolyCoeffs inst.modulus kIn W y w)
 
-/-- Explicit deterministic stateful `Prover Unit` for the core GKR rounds. -/
-noncomputable def coreProver {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
-    (inst : Instance I) : Complexity.Prover Unit where
+private noncomputable def coreProver {I : Type} (C : I → LayeredCircuit)
+    (wiring : WiringQuery I → Bool) (inst : Instance I) : Complexity.Prover Unit where
   State := CoreState
   init := coreInit
-  respond q s := PMF.pure (coreReply C wiring inst s q.2, coreStep C inst s q.2)
+  respond q s := PMF.pure (coreReply C wiring inst s, coreStep C inst s q.2)
 
-/-- Reconstruct `CoreState` from a `Prover.ofHistoryFun` interaction history. -/
-def coreStateOfHistory {I : Type} (C : I → LayeredCircuit) (inst : Instance I)
+private def coreStateOfHistory {I : Type} (C : I → LayeredCircuit) (inst : Instance I)
     (h : Interaction.History) : CoreState :=
   h.foldl (fun s pair => coreStep C inst s pair.1) coreInit
 
-/-- History-function reply for `Prover.ofHistoryFun`: reconstructs `CoreState` from `h` and
-computes the core GKR honest reply. -/
+/-- History-function reply for `Prover.ofHistoryFun`: reconstructs the core GKR round state from
+`h` and computes the honest sumcheck or line-restriction polynomial reply. -/
 def coreHistoryReply {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
-    (inst : Instance I) (h : Interaction.History) (msg : List Bool) : List Bool :=
-  coreReply C wiring inst (coreStateOfHistory C inst h) msg
+    (inst : Instance I) (h : Interaction.History) (_msg : List Bool) : List Bool :=
+  coreReply C wiring inst (coreStateOfHistory C inst h)
 
 /-- `Prover.ofHistoryFun` presentation of the deterministic core GKR honest prover. -/
-noncomputable def coreHistoryProver {I : Type} (C : I → LayeredCircuit)
+@[expose] noncomputable def coreHistoryProver {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (inst : Instance I) : Complexity.Prover Unit :=
   Prover.ofHistoryFun (coreHistoryReply C wiring inst)
 
-/-! ### Perfect completeness of `coreProver` and `coreHistoryProver` -/
+@[simp] theorem coreHistoryProver_eq {I : Type} (C : I → LayeredCircuit)
+    (wiring : WiringQuery I → Bool) (inst : Instance I) :
+    coreHistoryProver C wiring inst = Prover.ofHistoryFun (coreHistoryReply C wiring inst) := rfl
+
+@[simp] theorem coreHistoryReply_nil {I : Type} (C : I → LayeredCircuit)
+    (wiring : WiringQuery I → Bool) (inst : Instance I) (msg : List Bool) :
+    coreHistoryReply C wiring inst [] msg = [] := by
+  unfold coreHistoryReply coreStateOfHistory coreReply coreInit
+  rfl
+
+private theorem coreStateOfHistory_remaining_le {I : Type} (C : I → LayeredCircuit)
+    (inst : Instance I) (h : Interaction.History) :
+    (coreStateOfHistory C inst h).remaining ≤ (C inst.index).depth := by
+  have hstep (s : CoreState) (msg : List Bool) (hs : s.remaining ≤ (C inst.index).depth) :
+      (coreStep C inst s msg).remaining ≤ (C inst.index).depth := by
+    dsimp only [coreStep]
+    split_ifs <;> (try dsimp only) <;> omega
+  have hfold : ∀ (l : Interaction.History) (s : CoreState),
+      s.remaining ≤ (C inst.index).depth →
+      (l.foldl (fun st p => coreStep C inst st p.1) s).remaining ≤ (C inst.index).depth := by
+    intro l
+    induction l with
+    | nil => intro s hs; exact hs
+    | cons p l ih => intro s hs; exact ih _ (hstep s p.1 hs)
+  exact hfold h coreInit (Nat.zero_le _)
+
+private theorem length_encodeResidues_le {p : ℕ} {l : List ℕ}
+    (hl : ∀ c ∈ l, c < max p 1) :
+    (encodeResidues p l).length = l.length * elemWidth p := by
+  have hlt : ∀ c ∈ l, c < 2 ^ elemWidth p := fun c hc => by
+    have h1 := hl c hc
+    have h2 : p < 2 ^ elemWidth p := Nat.lt_pow_succ_log_self (by decide : 1 < 2) p
+    have h3 : 1 < 2 ^ elemWidth p := by
+      have : 1 ≤ elemWidth p := by simp [elemWidth]
+      exact Nat.one_lt_two_pow (by omega)
+    omega
+  induction l with
+  | nil => simp [encodeResidues]
+  | cons a l ih =>
+    rw [encodeResidues, List.flatMap_cons, List.length_append,
+      length_binaryWord (hlt a List.mem_cons_self), ← encodeResidues,
+      ih (fun c hc => hl c (List.mem_cons_of_mem a hc))
+        (fun c hc => hlt c (List.mem_cons_of_mem a hc)),
+      List.length_cons, Nat.succ_mul, Nat.add_comm]
+
+/-- Every reply produced by `coreHistoryReply` has bit length at most
+`((C inst.index).sizeBound + 3) * elemWidth inst.modulus`. -/
+theorem length_coreHistoryReply_le {I : Type} (C : I → LayeredCircuit)
+    (wiring : WiringQuery I → Bool) (inst : Instance I) (h : Interaction.History)
+    (msg : List Bool) :
+    (coreHistoryReply C wiring inst h msg).length ≤
+      ((C inst.index).sizeBound + 3) * elemWidth inst.modulus := by
+  have hrem := coreStateOfHistory_remaining_le C inst h
+  dsimp only [coreHistoryReply, coreReply]
+  set s := coreStateOfHistory C inst h
+  split_ifs with hskip hsc
+  · simp
+  · rw [length_encodeResidues_le (fun _ hc =>
+        mem_sumcheckRoundCoeffs_lt C wiring inst.index _ inst.modulus _ _ _ hc),
+      length_sumcheckRoundCoeffs]
+    exact Nat.mul_le_mul_right _ (by omega)
+  · have hi : s.remaining - 1 ≤ (C inst.index).depth := by omega
+    have hw : (C inst.index).width (s.remaining - 1) ≤ (C inst.index).sizeBound :=
+      (C inst.index).width_le_sizeBound hi
+    rw [length_encodeResidues_le (fun _ hc => mem_linePolyCoeffs_lt inst.modulus _ _ _ _ hc),
+      length_linePolyCoeffs]
+    exact Nat.mul_le_mul_right _ (by omega)
+
+/-- On every execution of `verifierWithLineCheck` (with a deterministic line checker) against
+`coreHistoryProver`, the transcript has at most `1 + depth * (4 * sizeBound + 2)` rounds, every
+verifier message has length at most `sizeBound * (2 * (encNat p).length + 1)`, and every prover
+reply has length at most `(sizeBound + 3) * elemWidth p`. -/
+theorem support_run_verifierWithLineCheck_coreHistoryProver_bounds {I : Type}
+    (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool) (check : LineEquation I → Bool)
+    (inst : Instance I) {out : Bool × Interaction.History}
+    (hout : out ∈ ((coreHistoryProver C wiring inst).run
+      (verifierWithLineCheck C (fun q => pure (check q)) inst) []).support) :
+    out.2.length ≤ 1 + (C inst.index).depth * (4 * (C inst.index).sizeBound + 2) ∧
+    (∀ e ∈ out.2,
+      e.1.length ≤ (C inst.index).sizeBound * (2 * (encNat inst.modulus).length + 1) ∧
+      e.2.length ≤ ((C inst.index).sizeBound + 3) * elemWidth inst.modulus) := by
+  obtain ⟨hlen, hmsg, hrep⟩ :=
+    support_runWith_verifierWithLineCheck_historyReply C check inst
+      (coreHistoryReply C wiring inst) hout
+  have hsum : ∑ i ∈ Finset.range (C inst.index).depth, (4 * (C inst.index).width i + 2) ≤
+      (C inst.index).depth * (4 * (C inst.index).sizeBound + 2) := by
+    calc _ ≤ ∑ _i ∈ Finset.range (C inst.index).depth, (4 * (C inst.index).sizeBound + 2) :=
+          Finset.sum_le_sum fun i hi => by
+            have := (C inst.index).width_le_sizeBound (Finset.mem_range.mp hi).le
+            omega
+      _ = _ := by simp
+  have hmax : max 1 ((C inst.index).width (C inst.index).depth) ≤ (C inst.index).sizeBound :=
+    max_le (C inst.index).one_le_sizeBound ((C inst.index).width_le_sizeBound le_rfl)
+  refine ⟨hlen.trans (Nat.add_le_add_left hsum 1), fun e he => ?_⟩
+  obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp he
+  refine ⟨(hmsg _ (List.getElem_mem hk)).trans (Nat.mul_le_mul_right _ hmax), ?_⟩
+  rw [hrep k hk]
+  exact length_coreHistoryReply_le C wiring inst _ _
+
+/-! ### Perfect completeness of `coreHistoryProver` -/
 
 private theorem run_ofHistoryFun_eq_stateful {S α : Type} (init : S)
-    (step : S → List Bool → S) (reply : S → List Bool → List Bool)
+    (step : S → List Bool → S) (reply : S → List Bool)
     (comp : FunctionOracleComp Unit α) (h : Interaction.History) :
     let P_hist :=
-      Prover.ofHistoryFun fun hist m => reply (hist.foldl (fun s p => step s p.1) init) m
+      Prover.ofHistoryFun fun hist _ => reply (hist.foldl (fun s p => step s p.1) init)
     let P_st : Complexity.Prover Unit :=
-      { State := S, init := init, respond := fun q s => PMF.pure (reply s q.2, step s q.2) }
+      { State := S, init := init, respond := fun q s => PMF.pure (reply s, step s q.2) }
     (P_hist.run comp h).map Prod.fst =
       (P_st.run comp (h.foldl (fun s p => step s p.1) init)).map Prod.fst := by
   induction comp generalizing h with
-  | pure a =>
-    simp [Prover.run_pure]
+  | pure a => simp [Prover.run_pure]
   | liftBind q next ih =>
     rcases q with n | ⟨⟨⟩, m⟩
     · simp only [Prover.run_eq_runWith, ProbOracleComp.runWith, OracleComp.runWith,
@@ -1496,17 +1404,12 @@ private theorem run_ofHistoryFun_eq_stateful {S α : Type} (init : S)
       simpa only [Prover.run_eq_runWith, ProbOracleComp.runWith, OracleComp.runWith,
         OracleComp.sumHandler, Prover.ofHistoryFun, List.foldl_append, List.foldl_cons,
         List.foldl_nil] using
-        ih (reply (h.foldl (fun s p => step s p.1) init) m)
-          (h ++ [(m, reply (h.foldl (fun s p => step s p.1) init) m)])
+        ih (reply (h.foldl (fun s p => step s p.1) init))
+          (h ++ [(m, reply (h.foldl (fun s p => step s p.1) init))])
 
-/-- **Perfect completeness of `coreProver`**: against `verifierWithLineCheck` with an exact
-line-equation checker, the explicit deterministic prover `coreProver C wiring inst` is accepted
-with probability `1` whenever `inst.modulus` is prime, meets `minModulus`, and `inst` carries
-the true circuit output. -/
-theorem acceptProb_verifierWithLineCheck_coreProver {I : Type} (C : I → LayeredCircuit)
+private theorem acceptProb_verifierWithLineCheck_coreProver {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (check : LineEquation I → Bool)
-    (hcheck : ∀ q : LineEquation I, q.layer < (C q.index).depth → 0 < q.modulus →
-      (check q = true ↔ q.Correct C))
+    (hcheck : ∀ q : LineEquation I, q.Correct C → check q = true)
     (inst : Instance I) (hp : Nat.Prime inst.modulus)
     (hmin : minModulus (C inst.index) ≤ inst.modulus)
     (hcorr : inst.CorrectOutputFor C)
@@ -1557,12 +1460,13 @@ theorem acceptProb_verifierWithLineCheck_coreProver {I : Type} (C : I → Layere
       Nat.add_eq_zero_iff, one_ne_zero, and_false, Bool.or_true, ↓reduceIte, Nat.add_sub_cancel,
       hch, lt_self_iff_false, Decoder.nat.decode_enc]
 
-/-- **Perfect completeness of `coreHistoryProver`**: the `Prover.ofHistoryFun` presentation
-achieves the exact same acceptance probability `1` against `verifierWithLineCheck`. -/
+/-- **Perfect completeness of `coreHistoryProver`**: against `verifierWithLineCheck` with any
+line-equation checker accepting all correct equations, `coreHistoryProver C wiring inst` is
+accepted with probability `1` whenever `inst.modulus` is prime, meets `minModulus`, and `inst`
+carries the true circuit output. -/
 theorem acceptProb_verifierWithLineCheck_coreHistoryProver {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (check : LineEquation I → Bool)
-    (hcheck : ∀ q : LineEquation I, q.layer < (C q.index).depth → 0 < q.modulus →
-      (check q = true ↔ q.Correct C))
+    (hcheck : ∀ q : LineEquation I, q.Correct C → check q = true)
     (inst : Instance I) (hp : Nat.Prime inst.modulus)
     (hmin : minModulus (C inst.index) ≤ inst.modulus)
     (hcorr : inst.CorrectOutputFor C)
@@ -1578,11 +1482,11 @@ theorem acceptProb_verifierWithLineCheck_coreHistoryProver {I : Type} (C : I →
   exact heq.trans (acceptProb_verifierWithLineCheck_coreProver C wiring check hcheck inst hp hmin
     hcorr hw)
 
-/-! ### Native multi-tape runtime certificates -/
+/-! ### Native multi-tape runtime certificates via unary size padding -/
 
 section Runtime
 
-open Cslib.GenericRAM ComputableInPolyTime
+open ComputableInPolyTime
 
 private theorem computableInPolyTime_evalTableMLEMod :
     ComputableInPolyTime
@@ -1599,31 +1503,554 @@ private theorem computableInPolyTime_evalTableMLEMod :
     enc_len [encTablePoint_apply, encTablePointFields] at h1 ⊢
   exact h.computableInPolyTime (by growth_poly [hw, hlog]) (by growth_poly [hw, hlog])
 
-private theorem listGetD_binary_nat {α : Type} {enc : α ↪ List Bool}
-    {l : α → List ℕ} {idx : α → ℕ}
-    (hl : ComputableInPolyTime l enc encNatList)
-    (hi : ComputableInPolyTime idx enc encNat) :
-    ComputableInPolyTime (fun x => (l x).getD (idx x) 0) enc encNat := by
-  have hlen := (length_list encNat).comp hl
-  have hmin := binary_min_unary' hlen hi
-  have hlt := binary_lt' hi (unary_to_binary.comp hlen)
-  refine (ite' hlt (listGetDWithInput hl hmin 0) (const 0)).of_enc_eq fun x => congrArg encNat ?_
-  by_cases h : idx x < (l x).length
-  · simp [h, Nat.min_eq_right h.le]
-  · simp [h]
-
 private theorem computableInPolyTime_elemWidth :
     ComputableInPolyTime elemWidth encNat encUnary := by
   unfold elemWidth; polytime
 
 private theorem computableInPolyTime_encodeResidues :
     ComputableInPolyTime (fun q : ℕ × List ℕ => encodeResidues q.1 q.2)
-      (encProd encNat encNatList) encBits :=
-  flatMapToBitsWithInput (snd encNat encNatList)
-    (binaryWord_polyTime
-      (computableInPolyTime_elemWidth.comp
-        ((fst encNat encNatList).comp (fst (encProd encNat encNatList) encNat)))
-      (snd (encProd encNat encNatList) encNat))
+      (encProd encNat encNatList) encBits := by
+  have hew := computableInPolyTime_elemWidth
+  have hbw : ComputableInPolyTime (fun q : (ℕ × List ℕ) × ℕ => binaryWord (elemWidth q.1.1) q.2)
+      (encProd (encProd encNat encNatList) encNat) encBits :=
+    binaryWord_polyTime (by polytime) (by polytime)
+  exact flatMapToBitsWithInput (by polytime) hbw
+
+private theorem length_encNat_max_one (p : ℕ) :
+    (encNat (max p 1)).length ≤ (encNat p).length + 1 := by
+  by_cases hp : p = 0
+  · subst hp; decide
+  · rw [max_eq_left (by omega)]; omega
+
+private theorem length_encNat_lt_max_one {v p : ℕ} (hv : v < max p 1) :
+    (encNat v).length ≤ (encNat p).length + 1 :=
+  (length_encNat_mono hv.le).trans (length_encNat_max_one p)
+
+private theorem exists_poly_mono {α : Type} {size f : α → ℕ} (h : PolyBounded size f) :
+    ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧ ∀ a, f a ≤ P (size a) := by
+  obtain ⟨c, d, hle⟩ := h.exists_le
+  refine ⟨fun n => c * (n + 1) ^ d, by fun_prop, fun _ _ hab =>
+    Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d), hle⟩
+
+@[fun_prop]
+private theorem computableInPolyTime_max_one {α : Type} {enc : α ↪ List Bool} {f : α → ℕ}
+    (hf : ComputableInPolyTime f enc encNat) :
+    ComputableInPolyTime (fun x => max (f x) 1) enc encNat :=
+  binary_max' hf (const 1)
+
+private theorem computableInPolyTime_foldl_max_nat {α : Type} {enc : α ↪ List Bool}
+    {l : α → List ℕ} (hl : ComputableInPolyTime l enc encNatList) :
+    ComputableInPolyTime (fun x => (l x).foldl max 1) enc encNat := by
+  refine foldl_inv (encA := encNat) hl (by polytime) (binary_max' (by polytime) (by polytime))
+    (fun x acc => acc = 1 ∨ acc ∈ l x) (fun _ => Or.inl rfl)
+    (fun x acc a ha hinv => by
+      rcases max_choice acc a with h | h <;> rw [h]
+      · exact hinv
+      · exact Or.inr ha)
+    (size := fun x => (encNatList (l x)).length + 1)
+    (hl.polyBounded_length.add (.const 1)) fun x acc hinv => ?_
+  rcases hinv with rfl | hmem
+  · simp [encNat_apply]
+  · exact (length_le_encList_of_mem encNat hmem).trans (Nat.le_succ _)
+
+private theorem computableInPolyTime_rangeModSum {α : Type} {enc : α ↪ List Bool}
+    {f : α → ℕ → ℕ} {modulus count : α → ℕ}
+    (hf : ComputableInPolyTime (fun p : α × ℕ => f p.1 p.2) (encProd enc encNat) encNat)
+    (hmod : ComputableInPolyTime modulus enc encNat)
+    (hcnt : ComputableInPolyTime count enc encUnary) :
+    ComputableInPolyTime (fun x => rangeModSum (f x) (max (modulus x) 1) (count x)) enc encNat := by
+  have hlist := range_binary' hcnt
+  have hmod1 : ComputableInPolyTime (fun x => max (modulus x) 1) enc encNat := by polytime
+  have hstep : ComputableInPolyTime
+      (fun q : (α × ℕ) × ℕ => (q.1.2 + f q.1.1 q.2) % max (modulus q.1.1) 1)
+      (encProd (encProd enc encNat) encNat) encNat := by polytime
+  have hres := foldlWith_nat_le (par := id)
+    (step := fun par accV t => (accV + f par t) % max (modulus par) 1)
+    id' hlist (const 0) hmod1 hstep (fun _ => Nat.zero_le _)
+    (fun _ _ _ _ _ => (Nat.mod_lt _ (Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_right _ _))).le)
+  unfold rangeModSum
+  exact hres
+
+/-- Polynomial-time access to a circuit family's depth, widths, and Boolean wiring once a unary
+size pad `pad ≥ W ι + (C ι).sizeBound` is supplied alongside the input. -/
+private structure PaddedCoreAccess {I : Type} (encI : I ↪ List Bool) (C : I → LayeredCircuit)
+    (wiring : WiringQuery I → Bool) (W : I → ℕ) where
+  depthP : I × ℕ → ℕ
+  widthP : (I × ℕ) × ℕ → ℕ
+  wiringP : WiringQuery I × ℕ → Bool
+  depthP_polyTime : ComputableInPolyTime depthP (encProd encI encUnary) encUnary
+  widthP_polyTime : ComputableInPolyTime widthP (encProd (encProd encI encUnary) encNat) encUnary
+  wiringP_polyTime :
+    ComputableInPolyTime wiringP (encProd (encWiringQuery I encI encNat) encUnary) encBool
+  depthP_le : ∀ ι pad, depthP (ι, pad) ≤ pad
+  widthP_le : ∀ ι pad i, widthP ((ι, pad), i) ≤ pad
+  depthP_eq : ∀ ι pad, W ι + (C ι).sizeBound ≤ pad → depthP (ι, pad) = (C ι).depth
+  widthP_eq : ∀ ι pad i, W ι + (C ι).sizeBound ≤ pad → i ≤ (C ι).depth →
+    widthP ((ι, pad), i) = (C ι).width i
+  wiringP_eq : ∀ q pad, W q.index + (C q.index).sizeBound ≤ pad → q.layer < (C q.index).depth →
+    wiringP (q, pad) = wiring q
+
+private def PaddedCoreAccess.powWidthP {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
+    {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) (u : (I × ℕ) × ℕ) : ℕ :=
+  min u.1.2 (2 ^ acc.widthP u)
+
+private theorem PaddedCoreAccess.powWidthP_polyTime {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) :
+    ComputableInPolyTime acc.powWidthP (encProd (encProd encI encUnary) encNat) encUnary := by
+  have hw := acc.widthP_polyTime
+  unfold PaddedCoreAccess.powWidthP
+  polytime
+
+private theorem PaddedCoreAccess.powWidthP_eq_two_pow {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) {ι : I} {pad i : ℕ}
+    (hpad : W ι + (C ι).sizeBound ≤ pad) (hi : i ≤ (C ι).depth) :
+    acc.powWidthP ((ι, pad), i) = 2 ^ (C ι).width i := by
+  dsimp only [PaddedCoreAccess.powWidthP]
+  rw [acc.widthP_eq ι pad i hpad hi]
+  exact Nat.min_eq_right (((C ι).two_pow_width_le_sizeBound hi).trans (by omega))
+
+private def paddedEvalGateMod {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
+    {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) (q : GateEvalQuery I) (pad : ℕ) : ℕ :=
+  let n := min pad (2 ^ q.kIn)
+  rangeModSum (gatePairTerm (fun wq => acc.wiringP (wq, pad)) q) (max q.modulus 1) (n * n)
+
+private theorem paddedEvalGateMod_eq {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
+    {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) (q : GateEvalQuery I) (pad : ℕ)
+    (hpad : W q.index + (C q.index).sizeBound ≤ pad) (hqk : q.kIn = (C q.index).width q.layer)
+    (hql : q.layer < (C q.index).depth) :
+    paddedEvalGateMod acc q pad = evalGateMod wiring q := by
+  have hpow : 2 ^ q.kIn ≤ pad := by
+    rw [hqk]; exact ((C q.index).two_pow_width_le_sizeBound hql.le).trans (by omega)
+  have hmin : min pad (2 ^ q.kIn) = 2 ^ q.kIn := Nat.min_eq_right hpow
+  simp only [paddedEvalGateMod, evalGateMod, hmin, rangeModSum]
+  refine foldl_congr_mem fun accV t _ => ?_
+  dsimp only [gatePairTerm]
+  have hA := acc.wiringP_eq ⟨q.index, .add, q.layer, q.outGate, binaryWord q.kIn (t / 2 ^ q.kIn),
+    binaryWord q.kIn (t % 2 ^ q.kIn)⟩ pad hpad hql
+  have hM := acc.wiringP_eq ⟨q.index, .mul, q.layer, q.outGate, binaryWord q.kIn (t / 2 ^ q.kIn),
+    binaryWord q.kIn (t % 2 ^ q.kIn)⟩ pad hpad hql
+  simp only [hA, hM]
+
+private theorem computableInPolyTime_paddedEvalGateMod {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) :
+    ComputableInPolyTime (fun u : GateEvalQuery I × ℕ => paddedEvalGateMod acc u.1 u.2)
+      (encProd (encGateEvalQuery I encI) encUnary) encNat := by
+  let encU := encProd (encGateEvalQuery I encI) encUnary
+  let encP := encProd encU encNat
+  have hwp := acc.wiringP_polyTime
+  have hterm : ComputableInPolyTime
+      (fun p : (GateEvalQuery I × ℕ) × ℕ =>
+        gatePairTerm (fun wq => acc.wiringP (wq, p.1.2)) p.1.1 p.2) encP encNat := by
+    have hk : ComputableInPolyTime (fun p : (GateEvalQuery I × ℕ) × ℕ => p.1.1.kIn) encP encUnary :=
+      by polytime
+    have hprev : ComputableInPolyTime (fun p : (GateEvalQuery I × ℕ) × ℕ => p.1.1.prevTable)
+        encP encNatList := by polytime
+    have hdiv : ComputableInPolyTime (fun p : (GateEvalQuery I × ℕ) × ℕ => p.2 / 2 ^ p.1.1.kIn)
+        encP encNat := by polytime
+    have hmod : ComputableInPolyTime (fun p : (GateEvalQuery I × ℕ) × ℕ => p.2 % 2 ^ p.1.1.kIn)
+        encP encNat := by polytime
+    have hbw1 := binaryWord_polyTime hk hdiv
+    have hbw2 := binaryWord_polyTime hk hmod
+    have hgb := listGetD_binary (encA := encNat) 0 hprev hdiv
+    have hgc := listGetD_binary (encA := encNat) 0 hprev hmod
+    have hidx : ComputableInPolyTime (fun p : (GateEvalQuery I × ℕ) × ℕ => p.1.1.index)
+        encP encI := by polytime
+    have hlay : ComputableInPolyTime (fun p : (GateEvalQuery I × ℕ) × ℕ => p.1.1.layer)
+        encP encNat := by polytime
+    have hout : ComputableInPolyTime (fun p : (GateEvalQuery I × ℕ) × ℕ => p.1.1.outGate)
+        encP encBits := by polytime
+    have hpad : ComputableInPolyTime (fun p : (GateEvalQuery I × ℕ) × ℕ => p.1.2)
+        encP encUnary := by polytime
+    have hwA := hwp.comp ((encWiringQuery_mk_polyTime I encI encNat hidx (const Gate.add)
+      hlay hout hbw1 hbw2).prod hpad)
+    have hwM := hwp.comp ((encWiringQuery_mk_polyTime I encI encNat hidx (const Gate.mul)
+      hlay hout hbw1 hbw2).prod hpad)
+    unfold gatePairTerm
+    polytime
+  unfold paddedEvalGateMod
+  exact computableInPolyTime_rangeModSum hterm (by polytime) (by polytime)
+
+private def paddedStepLayerTable {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
+    {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) (ι : I) (p pad : ℕ) (tbl : List ℕ) (r : ℕ) :
+    List ℕ :=
+  let kIn := acc.widthP ((ι, pad), r)
+  let kOut := acc.widthP ((ι, pad), r + 1)
+  let nOut := acc.powWidthP ((ι, pad), r + 1)
+  (List.range nOut).map fun aIdx =>
+    paddedEvalGateMod acc ⟨ι, r, kIn, p, tbl, binaryWord kOut aIdx⟩ pad
+
+private def paddedEvalLayerTable {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
+    {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) (ι : I) (p : ℕ) (input : List ℕ) (m pad : ℕ) :
+    List ℕ :=
+  let n0 := acc.powWidthP ((ι, pad), 0)
+  let init := (List.range n0).map fun idx => input.getD idx 0 % max p 1
+  (List.range (min pad m)).foldl (paddedStepLayerTable acc ι p pad) init
+
+private theorem paddedEvalLayerTable_eq {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
+    {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) (ι : I) (p : ℕ) (input : List ℕ) (m pad : ℕ)
+    (hpad : W ι + (C ι).sizeBound ≤ pad) (hm : m ≤ (C ι).depth) :
+    paddedEvalLayerTable acc ι p input m pad = evalLayerTable C wiring ι p input m := by
+  have hmin : min pad m = m :=
+    Nat.min_eq_right (hm.trans ((C ι).depth_le_sizeBound.trans (by omega)))
+  have hinit : (List.range (acc.powWidthP ((ι, pad), 0))).map
+      (fun idx => input.getD idx 0 % max p 1) = initLayerTable p ((C ι).width 0) input := by
+    rw [acc.powWidthP_eq_two_pow hpad (Nat.zero_le _), initLayerTable]
+  simp only [paddedEvalLayerTable, evalLayerTable, hmin, hinit]
+  refine foldl_congr_mem fun tbl r hr => ?_
+  have hrlt : r < (C ι).depth := (List.mem_range.mp hr).trans_le hm
+  simp only [paddedStepLayerTable, stepLayerTable, acc.widthP_eq ι pad r hpad hrlt.le,
+    acc.widthP_eq ι pad (r + 1) hpad hrlt, acc.powWidthP_eq_two_pow hpad hrlt]
+  refine List.map_congr_left fun aIdx _ => ?_
+  exact paddedEvalGateMod_eq acc _ pad hpad rfl hrlt
+
+private theorem computableInPolyTime_paddedStepLayerTable {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) :
+    ComputableInPolyTime
+      (fun q : (((I × ℕ) × ℕ) × List ℕ) × ℕ =>
+        paddedStepLayerTable acc q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2 q.2)
+      (encProd (encProd (encProd (encProd encI encNat) encUnary) encNatList) encNat)
+      encNatList := by
+  let Z := ((((I × ℕ) × ℕ) × List ℕ) × ℕ) × ℕ
+  let encP := encProd (encProd encI encNat) encUnary
+  let encS := encProd (encProd encP encNatList) encNat
+  let encZ := encProd encS encNat
+  have hwP := acc.widthP_polyTime
+  have hpowP := acc.powWidthP_polyTime
+  have hgate := computableInPolyTime_paddedEvalGateMod acc
+  have hrg : ComputableInPolyTime
+      (fun q : (((I × ℕ) × ℕ) × List ℕ) × ℕ =>
+        List.range (acc.powWidthP ((q.1.1.1.1, q.1.1.2), q.2 + 1))) encS encNatList :=
+    range_binary' (by polytime)
+  have hidx : ComputableInPolyTime (fun z : Z => z.1.1.1.1.1) encZ encI := by polytime
+  have hlay : ComputableInPolyTime (fun z : Z => z.1.2) encZ encNat := by polytime
+  have hkIn : ComputableInPolyTime (fun z : Z => acc.widthP ((z.1.1.1.1.1, z.1.1.1.2), z.1.2))
+      encZ encUnary := by polytime
+  have hkOut : ComputableInPolyTime
+      (fun z : Z => acc.widthP ((z.1.1.1.1.1, z.1.1.1.2), z.1.2 + 1)) encZ encUnary := by polytime
+  have hmod : ComputableInPolyTime (fun z : Z => z.1.1.1.1.2) encZ encNat := by polytime
+  have htbl : ComputableInPolyTime (fun z : Z => z.1.1.2) encZ encNatList := by polytime
+  have hpad : ComputableInPolyTime (fun z : Z => z.1.1.1.2) encZ encUnary := by polytime
+  have hgq := encGateEvalQuery_mk_polyTime I encI hidx hlay hkIn hmod htbl
+    (binaryWord_polyTime hkOut (snd encS encNat))
+  unfold paddedStepLayerTable
+  exact mapWithInput hrg (hgate.comp (hgq.prod hpad))
+
+private theorem computableInPolyTime_paddedEvalLayerTable {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) :
+    ComputableInPolyTime
+      (fun u : (((I × ℕ) × List ℕ) × ℕ) × ℕ =>
+        paddedEvalLayerTable acc u.1.1.1.1 u.1.1.1.2 u.1.1.2 u.1.2 u.2)
+      (encProd (encProd (encProd (encProd encI encNat) encNatList) encNat) encUnary)
+      encNatList := by
+  let encIn := encProd (encProd (encProd (encProd encI encNat) encNatList) encNat) encUnary
+  let encP := encProd (encProd encI encNat) encUnary
+  have hpowP := acc.powWidthP_polyTime
+  have hinit : ComputableInPolyTime
+      (fun u : (((I × ℕ) × List ℕ) × ℕ) × ℕ =>
+        (List.range (acc.powWidthP ((u.1.1.1.1, u.2), 0))).map fun idx =>
+          u.1.1.2.getD idx 0 % max u.1.1.1.2 1) encIn encNatList := by
+    have hrg : ComputableInPolyTime
+        (fun u : (((I × ℕ) × List ℕ) × ℕ) × ℕ => List.range (acc.powWidthP ((u.1.1.1.1, u.2), 0)))
+        encIn encNatList := range_binary' (by polytime)
+    have hget := listGetD_binary (encA := encNat) 0
+      (by polytime : ComputableInPolyTime
+        (fun q : ((((I × ℕ) × List ℕ) × ℕ) × ℕ) × ℕ => q.1.1.1.2)
+        (encProd encIn encNat) encNatList)
+      (snd encIn encNat)
+    exact mapWithInput hrg (by polytime)
+  have hlist := range_binary'
+    (by polytime : ComputableInPolyTime (fun u : (((I × ℕ) × List ℕ) × ℕ) × ℕ => min u.2 u.1.2)
+      encIn encUnary)
+  have hpar : ComputableInPolyTime
+      (fun u : (((I × ℕ) × List ℕ) × ℕ) × ℕ => ((u.1.1.1.1, u.1.1.1.2), u.2)) encIn encP := by
+    polytime
+  have hres := foldlWith_inv (encP := encP)
+    (par := fun u => ((u.1.1.1.1, u.1.1.1.2), u.2))
+    (step := fun par tbl r => paddedStepLayerTable acc par.1.1 par.1.2 par.2 tbl r)
+    hpar hlist hinit (computableInPolyTime_paddedStepLayerTable acc)
+    (fun u tbl => tbl.length ≤ u.2 ∧ ∀ v ∈ tbl, v < max u.1.1.1.2 1)
+    (fun u => ⟨by simp [PaddedCoreAccess.powWidthP], fun v hv => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hv; exact Nat.mod_lt _ (by omega)⟩)
+    (fun u _ _ _ _ => ⟨by simp [paddedStepLayerTable, PaddedCoreAccess.powWidthP], fun v hv => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hv; exact rangeModSum_lt _ (by omega) _⟩)
+    (size := fun u => u.2 * (2 * ((encNat u.1.1.1.2).length + 1) + 1))
+    (by
+      have h1 (u : (((I × ℕ) × List ℕ) × ℕ) × ℕ) : u.2 ≤ (encIn u).length := by enc_len [encIn]
+      have h2 (u : (((I × ℕ) × List ℕ) × ℕ) × ℕ) :
+          (encNat u.1.1.1.2).length ≤ (encIn u).length := by enc_len [encIn]
+      growth_poly [h1, h2])
+    fun u tbl ⟨hlen, hlt⟩ =>
+      length_encList_le_mul encNat hlen fun v hv => length_encNat_lt_max_one (hlt v hv)
+  exact hres
+
+private def paddedSumcheckRoundCoeff {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
+    {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) (q : SumcheckRoundQuery I) (pad : ℕ) : ℕ :=
+  let nIn := min pad (2 ^ q.kIn)
+  let nOut := min pad (2 ^ q.kOut)
+  rangeModSum (sumcheckTripleCoeff (fun wq => acc.wiringP (wq, pad)) q)
+    (max q.modulus 1) (nOut * nIn * nIn)
+
+private theorem paddedSumcheckRoundCoeff_eq {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) (ι : I) (i p : ℕ) (tbl z ch : List ℕ) (d pad : ℕ)
+    (hpad : W ι + (C ι).sizeBound ≤ pad) (hi : i < (C ι).depth) :
+    paddedSumcheckRoundCoeff acc
+        ⟨ι, i, (C ι).width i, (C ι).width (i + 1), p, tbl, z, ch, d⟩ pad =
+      sumcheckRoundCoeff C wiring ι i p tbl z ch d := by
+  have h1 : min pad (2 ^ (C ι).width i) = 2 ^ (C ι).width i :=
+    Nat.min_eq_right (((C ι).two_pow_width_le_sizeBound hi.le).trans (by omega))
+  have h2 : min pad (2 ^ (C ι).width (i + 1)) = 2 ^ (C ι).width (i + 1) :=
+    Nat.min_eq_right (((C ι).two_pow_width_le_sizeBound hi).trans (by omega))
+  simp only [paddedSumcheckRoundCoeff, sumcheckRoundCoeff, h1, h2, rangeModSum]
+  refine foldl_congr_mem fun accV t _ => ?_
+  dsimp only [sumcheckTripleCoeff, sumcheckTripleCoeffBits]
+  have hA := acc.wiringP_eq ⟨ι, .add, i,
+    binaryWord ((C ι).width (i + 1)) (t / 2 ^ (C ι).width i / 2 ^ (C ι).width i),
+    binaryWord ((C ι).width i) (t / 2 ^ (C ι).width i % 2 ^ (C ι).width i),
+    binaryWord ((C ι).width i) (t % 2 ^ (C ι).width i)⟩ pad hpad hi
+  have hM := acc.wiringP_eq ⟨ι, .mul, i,
+    binaryWord ((C ι).width (i + 1)) (t / 2 ^ (C ι).width i / 2 ^ (C ι).width i),
+    binaryWord ((C ι).width i) (t / 2 ^ (C ι).width i % 2 ^ (C ι).width i),
+    binaryWord ((C ι).width i) (t % 2 ^ (C ι).width i)⟩ pad hpad hi
+  simp only [hA, hM]
+
+private structure SumcheckLinArgs where
+  modulus : ℕ
+  kIn : ℕ
+  table : List ℕ
+  challenges : List ℕ
+  uBits : List Bool
+  vBits : List Bool
+  vIdx : ℕ
+
+private enc_structure encSumcheckLinArgs : SumcheckLinArgs where
+  modulus : encNat,
+  kIn : encUnary,
+  table : encNatList,
+  challenges : encNatList,
+  uBits : encBits,
+  vBits : encBits,
+  vIdx : encNat
+
+private theorem computableInPolyTime_sumcheckLinearCoeffs :
+    ComputableInPolyTime
+      (fun a : SumcheckLinArgs =>
+        sumcheckLinearCoeffs a.modulus a.kIn a.table a.challenges a.uBits a.vBits a.vIdx)
+      encSumcheckLinArgs (encProd (encProd encNat encNat) (encProd encNat encNat)) := by
+  have hmle := computableInPolyTime_evalTableMLEMod
+  have hbToNat : ComputableInPolyTime Bool.toNat encBool encNat := of_finite Bool.toNat
+  have htbl : ComputableInPolyTime SumcheckLinArgs.table encSumcheckLinArgs encNatList := by
+    polytime
+  have hvIdx : ComputableInPolyTime SumcheckLinArgs.vIdx encSumcheckLinArgs encNat := by polytime
+  have hgv := listGetD_binary (encA := encNat) 0 htbl hvIdx
+  have hu : ComputableInPolyTime SumcheckLinArgs.uBits encSumcheckLinArgs encBits := by polytime
+  have hv : ComputableInPolyTime SumcheckLinArgs.vBits encSumcheckLinArgs encBits := by polytime
+  have hch : ComputableInPolyTime SumcheckLinArgs.challenges encSumcheckLinArgs encNatList := by
+    polytime
+  have hk : ComputableInPolyTime SumcheckLinArgs.kIn encSumcheckLinArgs encUnary := by polytime
+  have hp : ComputableInPolyTime SumcheckLinArgs.modulus encSumcheckLinArgs encNat := by polytime
+  have hbToNat2 : ComputableInPolyTime (fun p : SumcheckLinArgs × Bool => p.2.toNat)
+      (encProd encSumcheckLinArgs encBool) encNat := hbToNat.comp (snd encSumcheckLinArgs encBool)
+  have huDrop : ComputableInPolyTime
+      (fun a : SumcheckLinArgs => (a.uBits.drop (a.challenges.length + 1)).map Bool.toNat)
+      encSumcheckLinArgs encNatList :=
+    mapWithInput (bitsToList.comp (bitsDropWithInput hu (by polytime))) hbToNat2
+  have hvDrop : ComputableInPolyTime
+      (fun a : SumcheckLinArgs => (a.vBits.drop (a.challenges.length - a.kIn + 1)).map Bool.toNat)
+      encSumcheckLinArgs encNatList :=
+    mapWithInput (bitsToList.comp (bitsDropWithInput hv (by polytime))) hbToNat2
+  have hchT := listTakeWithInput hch hk
+  have hchD := listDropWithInput hch hk
+  have hmkMle : ∀ {pt : SumcheckLinArgs → List ℕ},
+      ComputableInPolyTime pt encSumcheckLinArgs encNatList →
+      ComputableInPolyTime
+        (fun a : SumcheckLinArgs => evalTableMLEMod a.modulus a.kIn a.table (pt a))
+        encSumcheckLinArgs encNat := fun hpt =>
+    hmle.comp ((encTablePoint_mk_polyTime hp hk hpt).prod htbl)
+  have hL0a := hmkMle (pt := fun a =>
+    a.challenges ++ 0 :: (a.uBits.drop (a.challenges.length + 1)).map Bool.toNat) (by polytime)
+  have hL0b := hmkMle hchT
+  have hL1a := hmkMle (pt := fun a =>
+    a.challenges ++ 1 :: (a.uBits.drop (a.challenges.length + 1)).map Bool.toNat) (by polytime)
+  have hR0b := hmkMle (pt := fun a =>
+    a.challenges.drop a.kIn ++ 0 :: (a.vBits.drop (a.challenges.length - a.kIn + 1)).map Bool.toNat)
+    (by polytime)
+  have hR1b := hmkMle (pt := fun a =>
+    a.challenges.drop a.kIn ++ 1 :: (a.vBits.drop (a.challenges.length - a.kIn + 1)).map Bool.toNat)
+    (by polytime)
+  have hL0 : ComputableInPolyTime
+      (fun a : SumcheckLinArgs =>
+        if a.challenges.length < a.kIn then
+          evalTableMLEMod a.modulus a.kIn a.table
+            (a.challenges ++ 0 :: (a.uBits.drop (a.challenges.length + 1)).map Bool.toNat)
+        else evalTableMLEMod a.modulus a.kIn a.table (a.challenges.take a.kIn))
+      encSumcheckLinArgs encNat := by polytime
+  have hR0 : ComputableInPolyTime
+      (fun a : SumcheckLinArgs =>
+        if a.challenges.length < a.kIn then a.table.getD a.vIdx 0 % max a.modulus 1
+        else evalTableMLEMod a.modulus a.kIn a.table
+          (a.challenges.drop a.kIn ++
+            0 :: (a.vBits.drop (a.challenges.length - a.kIn + 1)).map Bool.toNat))
+      encSumcheckLinArgs encNat := by polytime
+  have hsubL := computableInPolyTime_subModNat (by polytime) hL1a hL0
+  have hsubR := computableInPolyTime_subModNat (by polytime) hR1b hR0
+  unfold sumcheckLinearCoeffs
+  polytime
+
+private structure SumcheckCombArgs where
+  modulus : ℕ
+  isAdd : Bool
+  isMul : Bool
+  uvBit : Bool
+  coeffIdx : ℕ
+  weight : ℕ
+  L0 : ℕ
+  L1 : ℕ
+  R0 : ℕ
+  R1 : ℕ
+
+private enc_structure encSumcheckCombArgs : SumcheckCombArgs where
+  modulus : encNat,
+  isAdd : encBool,
+  isMul : encBool,
+  uvBit : encBool,
+  coeffIdx : encUnary,
+  weight : encNat,
+  L0 : encNat,
+  L1 : encNat,
+  R0 : encNat,
+  R1 : encNat
+
+private def sumcheckCombA0 (a : SumcheckCombArgs) : ℕ :=
+  ((if a.isAdd then (a.L0 + a.R0) % max a.modulus 1 else 0) +
+    (if a.isMul then (a.L0 * a.R0) % max a.modulus 1 else 0)) % max a.modulus 1
+
+private def sumcheckCombA1 (a : SumcheckCombArgs) : ℕ :=
+  ((if a.isAdd then (a.L1 + a.R1) % max a.modulus 1 else 0) +
+    (if a.isMul then (a.L0 * a.R1 + a.L1 * a.R0) % max a.modulus 1 else 0)) % max a.modulus 1
+
+private theorem computableInPolyTime_sumcheckCombineCoeff :
+    ComputableInPolyTime
+      (fun a : SumcheckCombArgs =>
+        sumcheckCombineCoeff a.modulus a.isAdd a.isMul a.uvBit a.coeffIdx a.weight
+          a.L0 a.L1 a.R0 a.R1)
+      encSumcheckCombArgs encNat := by
+  have hmatch : ∀ {f0 f1 f2 : SumcheckCombArgs → ℕ},
+      ComputableInPolyTime f0 encSumcheckCombArgs encNat →
+      ComputableInPolyTime f1 encSumcheckCombArgs encNat →
+      ComputableInPolyTime f2 encSumcheckCombArgs encNat →
+      ComputableInPolyTime (fun a => match a.coeffIdx with | 0 => f0 a | 1 => f1 a | _ => f2 a)
+        encSumcheckCombArgs encNat := fun h0 h1 h2 =>
+    (ite_decide
+      (by polytime : ComputableInPolyTime (fun a : SumcheckCombArgs => decide (a.coeffIdx = 0))
+        encSumcheckCombArgs encBool) h0
+      (ite_decide
+        (by polytime : ComputableInPolyTime (fun a : SumcheckCombArgs => decide (a.coeffIdx = 1))
+          encSumcheckCombArgs encBool) h1 h2)).of_enc_eq fun a => by
+      cases a.coeffIdx with
+      | zero => rfl
+      | succ d => cases d <;> rfl
+  have hA0 : ComputableInPolyTime sumcheckCombA0 encSumcheckCombArgs encNat := by
+    unfold sumcheckCombA0; polytime
+  have hA1 : ComputableInPolyTime sumcheckCombA1 encSumcheckCombArgs encNat := by
+    unfold sumcheckCombA1; polytime
+  have hsub1 := computableInPolyTime_subModNat (by polytime) hA1 hA0
+  have hsub2 := computableInPolyTime_subModNat (by polytime) (const 0) hA1
+  have hbr1 : ComputableInPolyTime
+      (fun a : SumcheckCombArgs => match a.coeffIdx with
+        | 0 => 0
+        | 1 => (a.weight * sumcheckCombA0 a) % max a.modulus 1
+        | _ => (a.weight * sumcheckCombA1 a) % max a.modulus 1)
+      encSumcheckCombArgs encNat := hmatch (const 0) (by polytime) (by polytime)
+  have hbr2 : ComputableInPolyTime
+      (fun a : SumcheckCombArgs => match a.coeffIdx with
+        | 0 => (a.weight * sumcheckCombA0 a) % max a.modulus 1
+        | 1 => (a.weight * subModNat a.modulus (sumcheckCombA1 a) (sumcheckCombA0 a)) %
+            max a.modulus 1
+        | _ => (a.weight * subModNat a.modulus 0 (sumcheckCombA1 a)) % max a.modulus 1)
+      encSumcheckCombArgs encNat := hmatch (by polytime) (by polytime) (by polytime)
+  have huv : ComputableInPolyTime SumcheckCombArgs.uvBit encSumcheckCombArgs encBool := by polytime
+  exact ite' huv hbr1 hbr2
+
+private theorem computableInPolyTime_paddedSumcheckTriple {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) :
+    ComputableInPolyTime
+      (fun p : (SumcheckRoundQuery I × ℕ) × ℕ =>
+        sumcheckTripleCoeff (fun wq => acc.wiringP (wq, p.1.2)) p.1.1 p.2)
+      (encProd (encProd (encSumcheckRoundQuery I encI) encUnary) encNat) encNat := by
+  let P := (SumcheckRoundQuery I × ℕ) × ℕ
+  let encP := encProd (encProd (encSumcheckRoundQuery I encI) encUnary) encNat
+  have hwp := acc.wiringP_polyTime
+  have hkIn : ComputableInPolyTime (fun p : P => p.1.1.kIn) encP encUnary := by polytime
+  have hkOut : ComputableInPolyTime (fun p : P => p.1.1.kOut) encP encUnary := by polytime
+  have hvIdx : ComputableInPolyTime (fun p : P => p.2 % 2 ^ p.1.1.kIn) encP encNat := by polytime
+  have haBits := binaryWord_polyTime hkOut
+    (by polytime : ComputableInPolyTime (fun p : P => p.2 / 2 ^ p.1.1.kIn / 2 ^ p.1.1.kIn)
+      encP encNat)
+  have huBits := binaryWord_polyTime hkIn
+    (by polytime : ComputableInPolyTime (fun p : P => p.2 / 2 ^ p.1.1.kIn % 2 ^ p.1.1.kIn)
+      encP encNat)
+  have hvBits := binaryWord_polyTime hkIn hvIdx
+  have hidx : ComputableInPolyTime (fun p : P => p.1.1.index) encP encI := by polytime
+  have hlay : ComputableInPolyTime (fun p : P => p.1.1.layer) encP encNat := by polytime
+  have hmod : ComputableInPolyTime (fun p : P => p.1.1.modulus) encP encNat := by polytime
+  have htbl : ComputableInPolyTime (fun p : P => p.1.1.table) encP encNatList := by polytime
+  have hpt : ComputableInPolyTime (fun p : P => p.1.1.point) encP encNatList := by polytime
+  have hch : ComputableInPolyTime (fun p : P => p.1.1.challenges) encP encNatList := by polytime
+  have hci : ComputableInPolyTime (fun p : P => p.1.1.coeffIdx) encP encUnary := by polytime
+  have hpad : ComputableInPolyTime (fun p : P => p.1.2) encP encUnary := by polytime
+  have hisAdd := hwp.comp ((encWiringQuery_mk_polyTime I encI encNat hidx (const Gate.add)
+    hlay haBits huBits hvBits).prod hpad)
+  have hisMul := hwp.comp ((encWiringQuery_mk_polyTime I encI encNat hidx (const Gate.mul)
+    hlay haBits huBits hvBits).prod hpad)
+  have huvBits : ComputableInPolyTime
+      (fun p : P => binaryWord p.1.1.kIn (p.2 / 2 ^ p.1.1.kIn % 2 ^ p.1.1.kIn) ++
+        binaryWord p.1.1.kIn (p.2 % 2 ^ p.1.1.kIn)) encP encBits := by polytime
+  have hchLen : ComputableInPolyTime (fun p : P => p.1.1.challenges.length) encP encUnary := by
+    polytime
+  have htakeBits := bitsTakeWithInput huvBits hchLen
+  have huvBit := bitsGetDWithInput huvBits hchLen false
+  have hzW := computableInPolyTime_evalIndicatorMod hmod haBits hpt
+  have hchW := computableInPolyTime_evalIndicatorMod hmod htakeBits hch
+  have hwt : ComputableInPolyTime
+      (fun p : P => (evalIndicatorMod p.1.1.modulus
+          (binaryWord p.1.1.kOut (p.2 / 2 ^ p.1.1.kIn / 2 ^ p.1.1.kIn)) p.1.1.point *
+          evalIndicatorMod p.1.1.modulus
+            ((binaryWord p.1.1.kIn (p.2 / 2 ^ p.1.1.kIn % 2 ^ p.1.1.kIn) ++
+              binaryWord p.1.1.kIn (p.2 % 2 ^ p.1.1.kIn)).take p.1.1.challenges.length)
+            p.1.1.challenges) % max p.1.1.modulus 1) encP encNat := by polytime
+  have hlr := computableInPolyTime_sumcheckLinearCoeffs.comp
+    (encSumcheckLinArgs_mk_polyTime hmod hkIn htbl hch huBits hvBits hvIdx)
+  have hcomb := computableInPolyTime_sumcheckCombineCoeff.comp
+    (encSumcheckCombArgs_mk_polyTime hmod hisAdd hisMul huvBit hci hwt
+      ((fst encNat encNat).comp ((fst (encProd encNat encNat) (encProd encNat encNat)).comp hlr))
+      ((snd encNat encNat).comp ((fst (encProd encNat encNat) (encProd encNat encNat)).comp hlr))
+      ((fst encNat encNat).comp ((snd (encProd encNat encNat) (encProd encNat encNat)).comp hlr))
+      ((snd encNat encNat).comp ((snd (encProd encNat encNat) (encProd encNat encNat)).comp hlr)))
+  unfold sumcheckTripleCoeff sumcheckTripleCoeffBits
+  polytime
+
+private theorem computableInPolyTime_paddedSumcheckRoundCoeff {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) :
+    ComputableInPolyTime (fun u : SumcheckRoundQuery I × ℕ => paddedSumcheckRoundCoeff acc u.1 u.2)
+      (encProd (encSumcheckRoundQuery I encI) encUnary) encNat := by
+  unfold paddedSumcheckRoundCoeff
+  exact computableInPolyTime_rangeModSum (computableInPolyTime_paddedSumcheckTriple acc)
+    (by polytime) (by polytime)
 
 private structure MulLinearArgs where
   modulus : ℕ
@@ -1640,207 +2067,196 @@ private enc_structure encMulLinearArgs : MulLinearArgs where
 private theorem computableInPolyTime_mulLinearMod :
     ComputableInPolyTime (fun q : MulLinearArgs => mulLinearMod q.modulus q.alpha q.beta q.coeffs)
       encMulLinearArgs encNatList := by
-  have hq := fst encMulLinearArgs encUnary
-  have hd := snd encMulLinearArgs encUnary
-  have hp := encMulLinearArgs_modulus_polyTime hq
-  have ha := encMulLinearArgs_alpha_polyTime hq
-  have hb := encMulLinearArgs_beta_polyTime hq
-  have hcs := encMulLinearArgs_coeffs_polyTime hq
-  have hprev := listGetDWithInput hcs (unary_sub' hd (const 1)) 0
-  have hterm := binary_mod'
-    (binary_add' (binary_mul' ha (listGetDWithInput hcs hd 0))
-      (ite_decide (decide_eq' hd (const 0)) (const 0) (binary_mul' hb hprev)))
-    (binary_max' hp (const 1))
-  exact listTabulate (unary_add' ((length_list encNat).comp (encMulLinearArgs_coeffs_polyTime id'))
-    (const 1)) hterm
+  let encP := encProd encMulLinearArgs encUnary
+  have hcs : ComputableInPolyTime (fun p : MulLinearArgs × ℕ => p.1.coeffs) encP encNatList := by
+    polytime
+  have hg1 : ComputableInPolyTime (fun p : MulLinearArgs × ℕ => p.1.coeffs.getD p.2 0)
+      encP encNat := listGetDWithInput hcs (by polytime) 0
+  have hg2 : ComputableInPolyTime (fun p : MulLinearArgs × ℕ => p.1.coeffs.getD (p.2 - 1) 0)
+      encP encNat :=
+    listGetDWithInput hcs (unary_sub' (snd encMulLinearArgs encUnary) (const 1)) 0
+  have hterm : ComputableInPolyTime
+      (fun p : MulLinearArgs × ℕ =>
+        (p.1.alpha * p.1.coeffs.getD p.2 0 +
+          if p.2 = 0 then 0 else p.1.beta * p.1.coeffs.getD (p.2 - 1) 0) % max p.1.modulus 1)
+      encP encNat := by polytime
+  have hlen : ComputableInPolyTime (fun q : MulLinearArgs => q.coeffs.length + 1)
+      encMulLinearArgs encUnary := by polytime
+  unfold mulLinearMod
+  exact listTabulate hlen hterm
 
 private def lineTermPolyStep (par : LinePolyQuery × List Bool) (cs : List ℕ) (j : ℕ) : List ℕ :=
-  let q := par.1; let bits := par.2
-  let yj := q.leftPt.getD j 0; let wj := q.rightPt.getD j 0
+  let q := par.1
+  let bits := par.2
+  let yj := q.leftPt.getD j 0
+  let wj := q.rightPt.getD j 0
   let α := if bits.getD j false then yj % max q.modulus 1 else subModNat q.modulus 1 yj
   let β := if bits.getD j false then subModNat q.modulus wj yj else subModNat q.modulus yj wj
   mulLinearMod q.modulus α β cs
 
 private theorem computableInPolyTime_lineTermPolyStep :
     ComputableInPolyTime
-      (fun p : ((LinePolyQuery × List Bool) × List ℕ) × ℕ =>
-        let ⟨⟨par, cs⟩, j⟩ := p; lineTermPolyStep par cs j)
+      (fun p : ((LinePolyQuery × List Bool) × List ℕ) × ℕ => lineTermPolyStep p.1.1 p.1.2 p.2)
       (encProd (encProd (encProd encLinePolyQuery encBits) encNatList) encUnary) encNatList := by
-  let encPar := encProd encLinePolyQuery encBits
-  have hstepP := fst (encProd encPar encNatList) encUnary
-  have hparS := (fst encPar encNatList).comp hstepP
-  have hqS := (fst encLinePolyQuery encBits).comp hparS
-  have hbitsS := (snd encLinePolyQuery encBits).comp hparS
-  have hcsS := (snd encPar encNatList).comp hstepP
-  have hjS := snd (encProd encPar encNatList) encUnary
-  have hpS := encLinePolyQuery_modulus_polyTime hqS
-  have hyj := listGetDWithInput (encLinePolyQuery_leftPt_polyTime hqS) hjS 0
-  have hwj := listGetDWithInput (encLinePolyQuery_rightPt_polyTime hqS) hjS 0
-  have hbit := bitsGetDWithInput hbitsS hjS false
-  have hα := ite' hbit (binary_mod' hyj (binary_max' hpS (const 1)))
-    (computableInPolyTime_subModNat hpS (const 1) hyj)
-  have hβ := ite' hbit (computableInPolyTime_subModNat hpS hwj hyj)
-    (computableInPolyTime_subModNat hpS hyj hwj)
-  exact computableInPolyTime_mulLinearMod.comp (encMulLinearArgs_mk_polyTime hpS hα hβ hcsS)
+  let S := ((LinePolyQuery × List Bool) × List ℕ) × ℕ
+  let encS := encProd (encProd (encProd encLinePolyQuery encBits) encNatList) encUnary
+  have hml := computableInPolyTime_mulLinearMod
+  have hmodS : ComputableInPolyTime (fun p : S => p.1.1.1.modulus) encS encNat := by polytime
+  have hlp : ComputableInPolyTime (fun p : S => p.1.1.1.leftPt) encS encNatList := by polytime
+  have hrp : ComputableInPolyTime (fun p : S => p.1.1.1.rightPt) encS encNatList := by polytime
+  have hbits : ComputableInPolyTime (fun p : S => p.1.1.2) encS encBits := by polytime
+  have hcsS : ComputableInPolyTime (fun p : S => p.1.2) encS encNatList := by polytime
+  have hjS : ComputableInPolyTime (fun p : S => p.2) encS encUnary := by polytime
+  have hyj := listGetDWithInput hlp hjS 0
+  have hwj := listGetDWithInput hrp hjS 0
+  have hbit := bitsGetDWithInput hbits hjS false
+  have hα1 := computableInPolyTime_subModNat hmodS (const 1) hyj
+  have hβ1 := computableInPolyTime_subModNat hmodS hwj hyj
+  have hβ2 := computableInPolyTime_subModNat hmodS hyj hwj
+  have hα : ComputableInPolyTime
+      (fun p : S => if p.1.1.2.getD p.2 false then p.1.1.1.leftPt.getD p.2 0 % max p.1.1.1.modulus 1
+        else subModNat p.1.1.1.modulus 1 (p.1.1.1.leftPt.getD p.2 0)) encS encNat := by polytime
+  have hβ : ComputableInPolyTime
+      (fun p : S => if p.1.1.2.getD p.2 false then
+          subModNat p.1.1.1.modulus (p.1.1.1.rightPt.getD p.2 0) (p.1.1.1.leftPt.getD p.2 0)
+        else subModNat p.1.1.1.modulus (p.1.1.1.leftPt.getD p.2 0) (p.1.1.1.rightPt.getD p.2 0))
+      encS encNat := by polytime
+  unfold lineTermPolyStep
+  exact hml.comp (encMulLinearArgs_mk_polyTime hmodS hα hβ hcsS)
 
 private theorem computableInPolyTime_lineTermPoly :
     ComputableInPolyTime (fun u : LinePolyQuery × ℕ => lineTermPoly u.1 u.2)
       (encProd encLinePolyQuery encNat) encNatList := by
   let encIn := encProd encLinePolyQuery encNat
-  have hq := fst encLinePolyQuery encNat
-  have hidx := snd encLinePolyQuery encNat
-  have hp := encLinePolyQuery_modulus_polyTime hq
-  have hk := encLinePolyQuery_width_polyTime hq
-  have hW := encLinePolyQuery_table_polyTime hq
+  let encPar := encProd encLinePolyQuery encBits
+  have htblIn : ComputableInPolyTime (fun u : LinePolyQuery × ℕ => u.1.table)
+      encIn encNatList := by polytime
+  have hidxIn : ComputableInPolyTime (fun u : LinePolyQuery × ℕ => u.2) encIn encNat := by
+    polytime
+  have hwidIn : ComputableInPolyTime (fun u : LinePolyQuery × ℕ => u.1.width) encIn encUnary := by
+    polytime
   have hinit : ComputableInPolyTime
-      (fun u : LinePolyQuery × ℕ => [u.1.table.getD u.2 0 % max u.1.modulus 1]) encIn encNatList :=
-    (cons encNat).comp ((binary_mod' (listGetD_binary_nat hW hidx)
-      (binary_max' hp (const 1))).prod (const []))
-  have hpar := hq.prod (binaryWord_polyTime hk hidx)
-  let inv (u : LinePolyQuery × ℕ) (pre : List ℕ) (cs : List ℕ) : Prop :=
-    cs.length ≤ pre.length + 1 ∧ ∀ c ∈ cs, c < max u.1.modulus 1
-  have hfold := (foldlWith_spec (encA := encUnary) (encL := encList encUnary)
-    (step := lineTermPolyStep) hpar (range.comp hk) hinit computableInPolyTime_lineTermPolyStep inv
+      (fun u : LinePolyQuery × ℕ => [u.1.table.getD u.2 0 % max u.1.modulus 1])
+      encIn encNatList := by
+    have hget := listGetD_binary (encA := encNat) 0 htblIn hidxIn
+    polytime
+  have hparIn : ComputableInPolyTime
+      (fun u : LinePolyQuery × ℕ => (u.1, binaryWord u.1.width u.2)) encIn encPar :=
+    (fst encLinePolyQuery encNat).prod (binaryWord_polyTime hwidIn hidxIn)
+  have hrgIn : ComputableInPolyTime (fun u : LinePolyQuery × ℕ => List.range u.1.width)
+      encIn (encList encUnary) := range.comp hwidIn
+  unfold lineTermPoly
+  exact (foldlWith_spec (encA := encUnary) (encL := encList encUnary) (step := lineTermPolyStep)
+    hparIn hrgIn hinit computableInPolyTime_lineTermPolyStep
+    (fun u pre cs => cs.length ≤ pre.length + 1 ∧ ∀ c ∈ cs, c < max u.1.modulus 1)
     (fun u => ⟨by simp, fun c hc => by
       simp only [List.mem_singleton] at hc; subst hc; exact Nat.mod_lt _ (by omega)⟩)
-    (fun u pre cs j _ hinv => by
-      refine ⟨?_, fun c hc => mem_mulLinearMod_lt _ _ _ _ hc⟩
-      dsimp only [lineTermPolyStep]
-      rw [length_mulLinearMod, List.length_append, List.length_singleton]; omega)
+    (fun u pre cs j _ ⟨hlen, _⟩ => ⟨by
+      simp only [lineTermPolyStep, length_mulLinearMod, List.length_append, List.length_singleton]
+      omega, fun c hc => mem_mulLinearMod_lt _ _ _ _ hc⟩)
     (size := fun u => (u.1.width + 1) * (2 * ((encNat u.1.modulus).length + 1) + 1))
     (by
-      have hk_le (u : LinePolyQuery × ℕ) : u.1.width ≤ (encIn u).length := by
+      have hk (u : LinePolyQuery × ℕ) : u.1.width ≤ (encIn u).length := by
         enc_len [encIn, encLinePolyQuery_apply, encLinePolyQueryFields]
-      have hm_le (u : LinePolyQuery × ℕ) : (encNat u.1.modulus).length ≤ (encIn u).length := by
+      have hm (u : LinePolyQuery × ℕ) : (encNat u.1.modulus).length ≤ (encIn u).length := by
         enc_len [encIn, encLinePolyQuery_apply, encLinePolyQueryFields]
-      growth_poly [hk_le, hm_le])
-    (fun u pre cs hpre hinv => by
+      growth_poly [hk, hm])
+    fun u pre cs hpre ⟨hlen, hlt⟩ => by
       have hpre_le : pre.length ≤ u.1.width := by
         simpa only [Function.comp_apply, List.length_range] using hpre.length_le
-      have hlen_m : (encNat (max u.1.modulus 1)).length ≤ (encNat u.1.modulus).length + 1 := by
-        by_cases h0 : u.1.modulus = 0
-        · simp [h0]
-        · rw [max_eq_left (Nat.pos_of_ne_zero h0)]; omega
-      have hle := length_encList_le encNat cs (b := (encNat u.1.modulus).length + 1) fun c hc =>
-        (length_encNat_mono (hinv.2 c hc).le).trans hlen_m
-      exact hle.trans (Nat.mul_le_mul_right _ (by omega)))).1
-  exact hfold.of_enc_eq fun _ => rfl
+      exact length_encList_le_mul encNat (hlen.trans (by omega)) fun c hc =>
+        length_encNat_lt_max_one (hlt c hc)).1
 
-/-! #### Binary-to-unary native certificate in time `poly(n + 1)` -/
+private def paddedLinePolyCoeffs (p k : ℕ) (tbl y w : List ℕ) (pad : ℕ) : List ℕ :=
+  (List.range (k + 1)).map fun d =>
+    rangeModSum (fun aIdx => (lineTermPoly ⟨p, k, tbl, y, w, d⟩ aIdx).getD d 0)
+      (max p 1) (min pad (2 ^ k))
 
-private def natToUnaryAux (n : ℕ) : List Bool :=
-  (IndexFold.run (fun p : ℕ × List Bool => true :: p.2) n []).2
+private theorem paddedLinePolyCoeffs_eq (p k : ℕ) (tbl y w : List ℕ) (pad : ℕ)
+    (hpow : 2 ^ k ≤ pad) :
+    paddedLinePolyCoeffs p k tbl y w pad = linePolyCoeffs p k tbl y w := by
+  simp [paddedLinePolyCoeffs, linePolyCoeffs, lineCoeff, Nat.min_eq_right hpow]
 
-private theorem natToUnaryAux_eq (n : ℕ) : natToUnaryAux n = encUnary n := by
-  have h : ∀ j, (IndexFold.run (fun p : ℕ × List Bool => true :: p.2) j []).2 =
-      List.replicate j true := by
-    intro j
-    induction j with
-    | zero => rfl
-    | succ j ih => simp [IndexFold.run_succ, IndexFold.step, List.replicate_succ, ih]
-  simpa only [natToUnaryAux, encUnary_apply] using h n
+private structure LinePolyPaddedArgs where
+  modulus : ℕ
+  width : ℕ
+  table : List ℕ
+  leftPt : List ℕ
+  rightPt : List ℕ
+  pad : ℕ
 
-private theorem exists_natToUnary_cert :
-    ∃ (c : NativeCertificate (id : ℕ → ℕ) encNat encUnary) (P : ℕ → ℕ),
-      Cslib.PolynomiallyBounded P ∧ Monotone P ∧ ∀ n, c.time n ≤ P n ∧ c.space n ≤ P n := by
-  have hcb_pt : ComputableInPolyTime (fun p : ℕ × List Bool => true :: p.2)
-      (encProd encNat encBits) encBits :=
-    bitsAppend (const [true]) (snd encNat encBits)
-  obtain ⟨pCb, hpCb, hmCb, hbCb⟩ := exists_mono_poly_cert hcb_pt
-  let cb := NativeCertificate.ofPolyTime hcb_pt
-  have hlen (n j : ℕ) (hj : j ≤ n) :
-      (encBits (IndexFold.run (fun p : ℕ × List Bool => true :: p.2) j []).2).length ≤ n := by
-    have hrep : ∀ k, (IndexFold.run (fun p : ℕ × List Bool => true :: p.2) k []).2 =
-        List.replicate k true := by
-      intro k
-      induction k with
-      | zero => rfl
-      | succ k ih => simp [IndexFold.run_succ, IndexFold.step, List.replicate_succ, ih]
-    simp [hrep j, hj]
-  have hst (n j : ℕ) (hj : j ≤ n) :
-      (encProd encNat encBits
-        (IndexFold.run (fun p : ℕ × List Bool => true :: p.2) j [])).length ≤
-        2 * (encNat n).length + 1 + n :=
-    IndexFold.length_run_le _ [] hj (hlen n j hj)
-  have hloop := IndexFold.computableInO (NativeCertificate.ofPolyTime (id' (encIn := encNat)))
-    (NativeCertificate.const (ei := encNat) (em := encBits) []) cb
-    (fun n => pCb (2 * (encNat n).length + 1 + n))
-    (fun n => pCb (2 * (encNat n).length + 1 + n)) id
-    (fun n j hj => (hbCb _).1.trans (hmCb (hst n j hj)))
-    (fun n j hj => (hbCb _).2.trans (hmCb (hst n j hj))) hlen
-  have hcert : ComputableInO (id : ℕ → ℕ) encNat encUnary _ _ :=
-    ((ComputableInO.snd encNat encBits).comp_linear hloop).of_enc_eq fun n =>
-      (natToUnaryAux_eq n).symm
-  let c : NativeCertificate (id : ℕ → ℕ) encNat encUnary := ⟨_, _, hcert⟩
-  have hnb (n : ℕ) : (encNat n).length ≤ n + 1 := by
-    simpa only [encNat_apply, Nat.size_eq_bits_len] using
-      (Nat.size_le_self n).trans (Nat.le_succ n)
-  have hpb : PolyBounded (fun n : ℕ => n) (fun n => c.time n + c.space n) := by
-    dsimp only [c]
-    have h1 := (NativeCertificate.ofPolyTime_isPolynomial (id' (encIn := encNat))).1
-    have h2 := (NativeCertificate.ofPolyTime_isPolynomial (id' (encIn := encNat))).2
-    growth_poly [hnb]
-  obtain ⟨P, hP, hmP, hle⟩ := exists_mono_poly hpb
-  exact ⟨c, P, hP, hmP, fun n => ⟨by have := hle n; omega, by have := hle n; omega⟩⟩
+private enc_structure encLinePolyPaddedArgs : LinePolyPaddedArgs where
+  modulus : encNat,
+  width : encUnary,
+  table : encNatList,
+  leftPt : encNatList,
+  rightPt : encNatList,
+  pad : encUnary
 
-/-! #### Unified width access and `ComputableInPolyTime` state reconstruction -/
+private def paddedLinePolyStep (q : LinePolyQuery) (accV aIdx : ℕ) : ℕ :=
+  (accV + (lineTermPoly q aIdx).getD q.coeffIdx 0) % max q.modulus 1
 
-/-- Width and depth access shared by binary-layer padded families and `IsLogSpaceUniform` families:
-depth is computable in binary, and widths at layers `≤ depth` are computable in unary. -/
-private structure CoreWidthAccess {I : Type} (encI : I ↪ List Bool)
-    (C : I → LayeredCircuit) : Prop where
-  depth : ComputableInPolyTime (fun ι => (C ι).depth) encI encNat
-  widthCapped : ComputableInPolyTime (fun p : I × ℕ => (C p.1).width (min p.2 (C p.1).depth))
-    (encProd encI encNat) encUnary
+private theorem computableInPolyTime_paddedLinePolyStep :
+    ComputableInPolyTime
+      (fun q : (LinePolyQuery × ℕ) × ℕ => paddedLinePolyStep q.1.1 q.1.2 q.2)
+      (encProd (encProd encLinePolyQuery encNat) encNat) encNat := by
+  let encS := encProd (encProd encLinePolyQuery encNat) encNat
+  have hterm := computableInPolyTime_lineTermPoly
+  have hget := listGetDWithInput
+    (by polytime : ComputableInPolyTime
+      (fun q : (LinePolyQuery × ℕ) × ℕ => lineTermPoly q.1.1 q.2) encS encNatList)
+    (by polytime : ComputableInPolyTime
+      (fun q : (LinePolyQuery × ℕ) × ℕ => q.1.1.coeffIdx) encS encUnary) 0
+  unfold paddedLinePolyStep
+  polytime
 
-private theorem CoreWidthAccess.of_binary {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit}
-    (hd : ComputableInPolyTime (fun ι => (C ι).depth) encI encNat)
-    (hw : ComputableInPolyTime (fun p : I × ℕ => (C p.1).width p.2)
-      (encProd encI encNat) encUnary) :
-    CoreWidthAccess encI C :=
-  ⟨hd, hw.comp ((fst encI encNat).prod (binary_min' (snd encI encNat) (hd.comp (fst encI encNat))))⟩
+private theorem computableInPolyTime_paddedLinePolyCoeff :
+    ComputableInPolyTime
+      (fun u : LinePolyQuery × ℕ =>
+        rangeModSum (fun aIdx => (lineTermPoly u.1 aIdx).getD u.1.coeffIdx 0)
+          (max u.1.modulus 1) (min u.2 (2 ^ u.1.width)))
+      (encProd encLinePolyQuery encUnary) encNat := by
+  let encQ := encProd encLinePolyQuery encUnary
+  have hlist := range_binary'
+    (by polytime : ComputableInPolyTime (fun u : LinePolyQuery × ℕ => min u.2 (2 ^ u.1.width))
+      encQ encUnary)
+  have hmodQ : ComputableInPolyTime (fun u : LinePolyQuery × ℕ => max u.1.modulus 1)
+      encQ encNat := by polytime
+  have hres := foldlWith_nat_le (encA := encNat) (encL := encList encNat)
+    (par := Prod.fst) (step := paddedLinePolyStep)
+    (fst encLinePolyQuery encUnary) hlist (const 0) hmodQ computableInPolyTime_paddedLinePolyStep
+    (fun _ => Nat.zero_le _)
+    (fun u _ _ _ _ => (Nat.mod_lt _ (Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_right _ _))).le)
+  unfold rangeModSum
+  exact hres
 
-private theorem CoreWidthAccess.of_isLogSpaceUniform {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} (hu : LayeredCircuit.IsLogSpaceUniform encI C) :
-    CoreWidthAccess encI C := by
-  refine ⟨unary_to_binary.comp hu.depth_polyTime, ?_⟩
-  have hmin : ComputableInPolyTime (fun p : I × ℕ => min p.2 (C p.1).depth)
-      (encProd encI encNat) encUnary :=
-    (binary_min_unary' (hu.depth_polyTime.comp (fst encI encNat)) (snd encI encNat)).of_enc_eq
-      fun p => congrArg encUnary (Nat.min_comm _ _)
-  exact hu.width_polyTime.comp ((fst encI encNat).prod hmin)
+private theorem computableInPolyTime_paddedLinePolyCoeffs :
+    ComputableInPolyTime
+      (fun u : LinePolyPaddedArgs =>
+        paddedLinePolyCoeffs u.modulus u.width u.table u.leftPt u.rightPt u.pad)
+      encLinePolyPaddedArgs encNatList := by
+  let T := LinePolyPaddedArgs × ℕ
+  let encT := encProd encLinePolyPaddedArgs encUnary
+  have hpT : ComputableInPolyTime (fun p : T => p.1.modulus) encT encNat := by polytime
+  have hkT : ComputableInPolyTime (fun p : T => p.1.width) encT encUnary := by polytime
+  have htblT : ComputableInPolyTime (fun p : T => p.1.table) encT encNatList := by polytime
+  have hyT : ComputableInPolyTime (fun p : T => p.1.leftPt) encT encNatList := by polytime
+  have hwT : ComputableInPolyTime (fun p : T => p.1.rightPt) encT encNatList := by polytime
+  have hpadT : ComputableInPolyTime (fun p : T => p.1.pad) encT encUnary := by polytime
+  have htab := computableInPolyTime_paddedLinePolyCoeff.comp
+    ((encLinePolyQuery_mk_polyTime hpT hkT htblT hyT hwT
+      (snd encLinePolyPaddedArgs encUnary)).prod hpadT)
+  unfold paddedLinePolyCoeffs
+  exact listTabulate (by polytime) htab
 
-private theorem CoreWidthAccess.width_le_poly {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} (acc : CoreWidthAccess encI C) :
-    ∃ pW : ℕ → ℕ, Cslib.PolynomiallyBounded pW ∧ Monotone pW ∧
-      ∀ ι r, r ≤ (C ι).depth → (C ι).width r ≤ pW (encI ι).length := by
-  have hW := acc.widthCapped.polyBounded
-  have hD := acc.depth.polyBounded_length
-  have hsub : PolyBounded
-      (fun q : {p : I × ℕ // p.2 ≤ (C p.1).depth} => (encI q.val.1).length)
-      (fun q => (C q.val.1).width q.val.2) := by
-    have heq : (fun q : {p : I × ℕ // p.2 ≤ (C p.1).depth} => (C q.val.1).width q.val.2) =
-        fun q => (C q.val.1).width (min q.val.2 (C q.val.1).depth) := by
-      funext q; rw [Nat.min_eq_left q.property]
-    rw [heq]
-    refine hW.comp (g := fun q : {p : I × ℕ // p.2 ≤ (C p.1).depth} => q.val) ?_
-    have hD' : PolyBounded
-        (fun q : {p : I × ℕ // p.2 ≤ (C p.1).depth} => (encI q.val.1).length)
-        (fun q => (encNat (C q.val.1).depth).length) :=
-      hD.comp (g := fun q : {p : I × ℕ // p.2 ≤ (C p.1).depth} => q.val.1) .self
-    have hle : PolyBounded
-        (fun q : {p : I × ℕ // p.2 ≤ (C p.1).depth} => (encI q.val.1).length)
-        (fun q => (encNat q.val.2).length) :=
-      hD'.mono fun q => length_encNat_mono q.property
-    growth_poly [hle]
-  obtain ⟨pW, hpW, hmW, hle⟩ := exists_mono_poly hsub
-  exact ⟨pW, hpW, hmW, fun ι r hr => hle ⟨(ι, r), hr⟩⟩
-
-private def coreStepCapped {I : Type} (C : I → LayeredCircuit) (inst : Instance I)
+private def paddedCoreStep {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
+    {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) (par : Instance I × ℕ)
     (s : CoreState) (msg : List Bool) : CoreState :=
+  let inst := par.1
+  let pad := par.2
   if !s.started then
-    ⟨true, (C inst.index).depth, (Decoder.list Decoder.nat).decode msg, [], false⟩
+    ⟨true, acc.depthP (inst.index, pad), (Decoder.list Decoder.nat).decode msg, [], false⟩
   else if s.remaining = 0 then
     s
   else if !s.awaitingChallenge then
@@ -1848,7 +2264,7 @@ private def coreStepCapped {I : Type} (C : I → LayeredCircuit) (inst : Instanc
   else
     let r := Decoder.nat.decode msg
     let i := s.remaining - 1
-    let kIn := (C inst.index).width (min i (C inst.index).depth)
+    let kIn := acc.widthP ((inst.index, pad), i)
     if s.challenges.length < 2 * kIn then
       { s with challenges := s.challenges ++ [r], awaitingChallenge := false }
     else
@@ -1856,2173 +2272,293 @@ private def coreStepCapped {I : Type} (C : I → LayeredCircuit) (inst : Instanc
       let w := (s.challenges.drop kIn).take kIn
       ⟨true, i, lineMod inst.modulus kIn y w r, [], false⟩
 
-private theorem coreStepCapped_eq_coreStep {I : Type} (C : I → LayeredCircuit) (inst : Instance I)
-    {s : CoreState} (hs : s.remaining ≤ (C inst.index).depth) (msg : List Bool) :
-    coreStepCapped C inst s msg = coreStep C inst s msg := by
-  simp only [coreStepCapped, coreStep,
-    Nat.min_eq_left (by omega : s.remaining - 1 ≤ (C inst.index).depth)]
+private def paddedCoreStateOfHistory {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
+    {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) (inst : Instance I) (h : Interaction.History)
+    (pad : ℕ) : CoreState :=
+  h.foldl (fun s pair => paddedCoreStep acc (inst, pad) s pair.1) coreInit
 
-private theorem coreStepCapped_remaining_le {I : Type} (C : I → LayeredCircuit) (inst : Instance I)
-    {s : CoreState} (hs : s.remaining ≤ (C inst.index).depth) (msg : List Bool) :
-    (coreStepCapped C inst s msg).remaining ≤ (C inst.index).depth := by
-  unfold coreStepCapped
-  by_cases h1 : (!s.started) = true
-  · simp [h1]
-  · by_cases h2 : s.remaining = 0
-    · simp [h1, h2]
-    · by_cases h3 : (!s.awaitingChallenge) = true
-      · simp [h1, h2, h3, hs]
-      · simp only [h1, h2, h3, ↓reduceIte]
-        split_ifs <;> dsimp only <;> omega
-
-private theorem coreStateOfHistory_eq_capped {I : Type} (C : I → LayeredCircuit) (inst : Instance I)
-    (h : Interaction.History) :
-    coreStateOfHistory C inst h =
-      h.foldl (fun s pair => coreStepCapped C inst s pair.1) coreInit := by
-  have hgen : ∀ (s : CoreState), s.remaining ≤ (C inst.index).depth →
-      h.foldl (fun s pair => coreStep C inst s pair.1) s =
-        h.foldl (fun s pair => coreStepCapped C inst s pair.1) s := by
-    induction h with
+private theorem paddedCoreStateOfHistory_eq {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) (inst : Instance I) (h : Interaction.History)
+    (pad : ℕ) (hpad : W inst.index + (C inst.index).sizeBound ≤ pad) :
+    paddedCoreStateOfHistory acc inst h pad = coreStateOfHistory C inst h := by
+  have hstep (s : CoreState) (msg : List Bool) (hs : s.remaining ≤ (C inst.index).depth) :
+      paddedCoreStep acc (inst, pad) s msg = coreStep C inst s msg ∧
+      (coreStep C inst s msg).remaining ≤ (C inst.index).depth := by
+    unfold paddedCoreStep coreStep
+    cases hst : s.started
+    · simp [acc.depthP_eq inst.index pad hpad]
+    · by_cases hr0 : s.remaining = 0
+      · simp [hr0]
+      · cases haw : s.awaitingChallenge
+        · simp [hr0, hs]
+        · have hi : s.remaining - 1 ≤ (C inst.index).depth := by omega
+          simp only [Bool.not_true, Bool.false_eq_true, hr0, ↓reduceIte,
+            acc.widthP_eq inst.index pad _ hpad hi]
+          split_ifs <;> exact ⟨trivial, by dsimp only; omega⟩
+  have hfold : ∀ (l : Interaction.History) (s : CoreState),
+      s.remaining ≤ (C inst.index).depth →
+      l.foldl (fun st p => paddedCoreStep acc (inst, pad) st p.1) s =
+        l.foldl (fun st p => coreStep C inst st p.1) s := by
+    intro l
+    induction l with
     | nil => intro _ _; rfl
-    | cons p rest ih =>
+    | cons p l ih =>
       intro s hs
-      simp only [List.foldl_cons, ← coreStepCapped_eq_coreStep C inst hs p.1]
-      exact ih _ (coreStepCapped_remaining_le C inst hs p.1)
-  exact hgen coreInit (Nat.zero_le _)
+      obtain ⟨heq, hle⟩ := hstep s p.1 hs
+      simp only [List.foldl_cons, heq]
+      exact ih _ hle
+  exact hfold h coreInit (Nat.zero_le _)
 
-private theorem coreStateOfHistory_remaining_le {I : Type} (C : I → LayeredCircuit)
-    (inst : Instance I) (h : Interaction.History) :
-    (coreStateOfHistory C inst h).remaining ≤ (C inst.index).depth := by
-  rw [coreStateOfHistory_eq_capped]
-  have hgen : ∀ (s : CoreState), s.remaining ≤ (C inst.index).depth →
-      (h.foldl (fun s pair => coreStepCapped C inst s pair.1) s).remaining ≤
-        (C inst.index).depth := by
-    induction h with
-    | nil => intro _ hs; exact hs
-    | cons p rest ih =>
-      intro s hs
-      exact ih _ (coreStepCapped_remaining_le C inst hs p.1)
-  exact hgen coreInit (Nat.zero_le _)
-
-private theorem computableInPolyTime_coreStepCapped {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} (acc : CoreWidthAccess encI C) :
+private theorem computableInPolyTime_paddedCoreStep {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) :
     ComputableInPolyTime
-      (fun p : (Instance I × CoreState) × List Bool =>
-        let ⟨⟨inst, s⟩, msg⟩ := p; coreStepCapped C inst s msg)
-      (encProd (encProd (encInstance I encI) encCoreState) encBits) encCoreState := by
-  let encIS := encProd (encInstance I encI) encCoreState
-  have his := fst encIS encBits
-  have hinst := (fst (encInstance I encI) encCoreState).comp his
-  have hs := (snd (encInstance I encI) encCoreState).comp his
-  have hmsg := snd encIS encBits
-  have hidx := encInstance_index_polyTime I encI hinst
-  have hp := encInstance_modulus_polyTime I encI hinst
-  have hst := encCoreState_started_polyTime hs
-  have hrem := encCoreState_remaining_polyTime hs
-  have hpt := encCoreState_point_polyTime hs
-  have hch := encCoreState_challenges_polyTime hs
-  have hwait := encCoreState_awaitingChallenge_polyTime hs
-  have hdep := acc.depth.comp hidx
-  have hi := binary_sub' hrem (const 1)
-  have hkIn := acc.widthCapped.comp (hidx.prod hi)
-  have hr := Decoder.nat.computableInPolyTime.comp hmsg
-  have hbr1 := encCoreState_mk_polyTime (const true) hdep
-    ((Decoder.list Decoder.nat).computableInPolyTime.comp hmsg) (const []) (const false)
-  have hbr3 := encCoreState_mk_polyTime hst hrem hpt hch (const true)
-  have hch' := (listAppend encNat).comp (hch.prod ((cons encNat).comp (hr.prod (const []))))
-  have hbr4a := encCoreState_mk_polyTime hst hrem hpt hch' (const false)
-  have hy := listTakeWithInput hch hkIn
-  have hw := listTakeWithInput (listDropWithInput hch hkIn) hkIn
-  have hline := computableInPolyTime_lineMod hp hkIn hy hw hr
-  have hbr4b := encCoreState_mk_polyTime (const true) hi hline (const []) (const false)
-  have hlt := binary_lt' (unary_to_binary.comp ((length_list encNat).comp hch))
-    (unary_to_binary.comp (unary_mul' (const 2) hkIn))
-  have hbr4 := ite' hlt hbr4a hbr4b
-  have hcomb := ite' hst
-    (ite' (decide_eq' hrem (const 0)) hs (ite' hwait hbr4 hbr3)) hbr1
-  refine hcomb.of_enc_eq fun ⟨⟨inst, s⟩, msg⟩ => congrArg encCoreState ?_
-  unfold coreStepCapped
-  cases h1 : s.started
-  · simp [h1]
-  · by_cases h2 : s.remaining = 0
-    · simp [h1, h2]
-    · cases h3 : s.awaitingChallenge <;> simp [h1, h2, h3]
+      (fun q : ((Instance I × ℕ) × CoreState) × (List Bool × List Bool) =>
+        paddedCoreStep acc q.1.1 q.1.2 q.2.1)
+      (encProd (encProd (encProd (encInstance I encI) encUnary) encCoreState)
+        (encProd encBits encBits)) encCoreState := by
+  let encS := encProd (encProd (encProd (encInstance I encI) encUnary) encCoreState)
+    (encProd encBits encBits)
+  have hdP := acc.depthP_polyTime
+  have hwP := acc.widthP_polyTime
+  have hdecL := (Decoder.list Decoder.nat).computableInPolyTime
+  have hdecN := Decoder.nat.computableInPolyTime
+  have hchS : ComputableInPolyTime
+      (fun q : ((Instance I × ℕ) × CoreState) × (List Bool × List Bool) => q.1.2.challenges)
+      encS encNatList := by polytime
+  have hkInS : ComputableInPolyTime
+      (fun q : ((Instance I × ℕ) × CoreState) × (List Bool × List Bool) =>
+        acc.widthP ((q.1.1.1.index, q.1.1.2), q.1.2.remaining - 1)) encS encUnary := by polytime
+  have hmodS : ComputableInPolyTime
+      (fun q : ((Instance I × ℕ) × CoreState) × (List Bool × List Bool) => q.1.1.1.modulus)
+      encS encNat := by polytime
+  have hrS : ComputableInPolyTime
+      (fun q : ((Instance I × ℕ) × CoreState) × (List Bool × List Bool) =>
+        Decoder.nat.decode q.2.1) encS encNat := by polytime
+  have htake := listTakeWithInput hchS hkInS
+  have hdrop := listTakeWithInput (listDropWithInput hchS hkInS) hkInS
+  have hline := computableInPolyTime_lineMod hmodS hkInS htake hdrop hrS
+  have hdS : ComputableInPolyTime
+      (fun q : ((Instance I × ℕ) × CoreState) × (List Bool × List Bool) =>
+        acc.depthP (q.1.1.1.index, q.1.1.2)) encS encNat :=
+    unary_to_binary.comp (by polytime)
+  have hbr1 : ComputableInPolyTime
+      (fun q : ((Instance I × ℕ) × CoreState) × (List Bool × List Bool) =>
+        (⟨true, acc.depthP (q.1.1.1.index, q.1.1.2), (Decoder.list Decoder.nat).decode q.2.1, [],
+          false⟩ : CoreState)) encS encCoreState :=
+    encCoreState_mk_polyTime (const true) hdS (by polytime) (const []) (const false)
+  have hbr2 : ComputableInPolyTime
+      (fun q : ((Instance I × ℕ) × CoreState) × (List Bool × List Bool) =>
+        { q.1.2 with awaitingChallenge := true }) encS encCoreState :=
+    encCoreState_mk_polyTime (by polytime) (by polytime) (by polytime) (by polytime) (const true)
+  have hbr3 : ComputableInPolyTime
+      (fun q : ((Instance I × ℕ) × CoreState) × (List Bool × List Bool) =>
+        (⟨q.1.2.started, q.1.2.remaining, q.1.2.point,
+          q.1.2.challenges ++ [Decoder.nat.decode q.2.1], false⟩ : CoreState))
+      encS encCoreState :=
+    encCoreState_mk_polyTime (by polytime) (by polytime) (by polytime) (by polytime) (const false)
+  have hbr4 : ComputableInPolyTime
+      (fun q : ((Instance I × ℕ) × CoreState) × (List Bool × List Bool) =>
+        (⟨true, q.1.2.remaining - 1,
+          lineMod q.1.1.1.modulus (acc.widthP ((q.1.1.1.index, q.1.1.2), q.1.2.remaining - 1))
+            (q.1.2.challenges.take (acc.widthP ((q.1.1.1.index, q.1.1.2), q.1.2.remaining - 1)))
+            ((q.1.2.challenges.drop
+              (acc.widthP ((q.1.1.1.index, q.1.1.2), q.1.2.remaining - 1))).take
+              (acc.widthP ((q.1.1.1.index, q.1.1.2), q.1.2.remaining - 1)))
+            (Decoder.nat.decode q.2.1), [], false⟩ : CoreState)) encS encCoreState :=
+    encCoreState_mk_polyTime (const true) (by polytime) hline (const []) (const false)
+  unfold paddedCoreStep
+  polytime
 
-private theorem length_encNatList_lineMod_le (p k : ℕ) (y w : List ℕ) (t : ℕ) :
-    (encNatList (lineMod p k y w t)).length ≤ k * (2 * (encNat p).length + 1) := by
-  have hline_len : (lineMod p k y w t).length = k := by
-    unfold lineMod; split_ifs <;> simp
-  have hmem_le : ∀ v ∈ lineMod p k y w t, (encNat v).length ≤ (encNat p).length := by
-    intro v hv
-    rcases Nat.eq_zero_or_pos p with hp0 | hpos
-    · simp only [lineMod, hp0, ↓reduceIte, List.mem_replicate] at hv
-      rw [hv.2]; exact Nat.zero_le _
-    · simp only [lineMod, hpos.ne', ↓reduceIte, List.mem_map] at hv
-      obtain ⟨_, _, rfl⟩ := hv
-      exact length_encNat_mono (Nat.mod_lt _ hpos).le
-  exact (length_encList_le encNat _ hmem_le).trans (Nat.mul_le_mul_right _ hline_len.le)
+private theorem length_encNatList_lineMod_le (p k pad : ℕ) (y w : List ℕ) (t : ℕ) (hk : k ≤ pad) :
+    (encNatList (lineMod p k y w t)).length ≤ pad * (2 * ((encNat p).length + 1) + 1) := by
+  refine length_encList_le_mul encNat (by rw [length_lineMod]; exact hk) fun v hv => ?_
+  by_cases hp0 : p = 0
+  · simp only [lineMod, hp0, ↓reduceIte, List.mem_replicate] at hv
+    rw [hv.2]; simp [encNat_apply]
+  · exact length_encNat_lt_max_one
+      ((mem_lineMod_lt (Nat.pos_of_ne_zero hp0) _ _ _ v hv).trans_le (le_max_left _ _))
 
-private theorem coreStepCapped_inv_preserve {I : Type} (C : I → LayeredCircuit)
-    (inst : Instance I) {wBound bPt bElem : ℕ}
-    (hW : ∀ r ≤ (C inst.index).depth, (C inst.index).width r ≤ wBound)
-    {s : CoreState} {msg : List Bool}
-    (hMsgL : (encNatList ((Decoder.list Decoder.nat).decode msg)).length ≤ bPt)
-    (hMsgN : (encNat (Decoder.nat.decode msg)).length ≤ bElem)
-    (hPtBound : wBound * (2 * (encNat inst.modulus).length + 1) ≤ bPt)
-    (hinv : s.remaining ≤ (C inst.index).depth ∧ (encNatList s.point).length ≤ bPt ∧
-      s.challenges.length ≤ 2 * wBound ∧ ∀ v ∈ s.challenges, (encNat v).length ≤ bElem) :
-    let s' := coreStepCapped C inst s msg
-    s'.remaining ≤ (C inst.index).depth ∧ (encNatList s'.point).length ≤ bPt ∧
-      s'.challenges.length ≤ 2 * wBound ∧ ∀ v ∈ s'.challenges, (encNat v).length ≤ bElem := by
-  refine ⟨coreStepCapped_remaining_le C inst hinv.1 msg, ?_, ?_, ?_⟩
-  all_goals unfold coreStepCapped; dsimp only; split_ifs with h1 h2 h3 h4
-  · exact hMsgL
-  · exact hinv.2.1
-  · exact hinv.2.1
-  · exact hinv.2.1
-  · exact (length_encNatList_lineMod_le inst.modulus _ _ _ _).trans
-      ((Nat.mul_le_mul_right _ (hW _ (Nat.min_le_right _ _))).trans hPtBound)
-  · exact Nat.zero_le _
-  · exact hinv.2.2.1
-  · exact hinv.2.2.1
-  · have hkw := hW _ (Nat.min_le_right (s.remaining - 1) (C inst.index).depth)
-    simp only [List.length_append, List.length_singleton]; omega
-  · exact Nat.zero_le _
-  · intro _ h; exact absurd h List.not_mem_nil
-  · exact hinv.2.2.2
-  · exact hinv.2.2.2
-  · intro v hv
-    simp only [List.mem_append, List.mem_singleton] at hv
-    rcases hv with hv | rfl
-    · exact hinv.2.2.2 v hv
-    · exact hMsgN
-  · intro _ h; exact absurd h List.not_mem_nil
-
-private theorem encCoreState_length_of_inv {d wB bPt bElem : ℕ} {s : CoreState}
-    (h1 : s.remaining ≤ d) (h2 : (encNatList s.point).length ≤ bPt)
-    (h3 : s.challenges.length ≤ 2 * wB) (h4 : ∀ v ∈ s.challenges, (encNat v).length ≤ bElem) :
-    (encCoreState s).length ≤
-      2 * (encNat d).length + 2 * bPt + 2 * (2 * wB * (2 * bElem + 1)) + 16 := by
-  have hrem := length_encNat_mono h1
-  have hch : (encNatList s.challenges).length ≤ 2 * wB * (2 * bElem + 1) :=
-    (length_encList_le encNat s.challenges h4).trans (Nat.mul_le_mul_right _ h3)
-  simp only [encCoreState_apply, length_encProd, encBool_apply, List.length_singleton]
-  omega
-
-private theorem computableInPolyTime_coreStateOfHistory {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} (acc : CoreWidthAccess encI C) :
-    ComputableInPolyTime (fun p : Instance I × Interaction.History => coreStateOfHistory C p.1 p.2)
-      (encProd (encInstance I encI) (encList (encProd encBits encBits))) encCoreState := by
+private theorem computableInPolyTime_paddedCoreStateOfHistory {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) :
+    ComputableInPolyTime
+      (fun u : (Instance I × Interaction.History) × ℕ =>
+        paddedCoreStateOfHistory acc u.1.1 u.1.2 u.2)
+      (encProd (encProd (encInstance I encI) (encList (encProd encBits encBits))) encUnary)
+      encCoreState := by
+  let U := (Instance I × Interaction.History) × ℕ
   let encHist := encList (encProd encBits encBits)
-  let encIn := encProd (encInstance I encI) encHist
-  obtain ⟨pW, hpW, hmW, hWle⟩ := acc.width_le_poly
-  obtain ⟨pL, hpL, hmL, hLle⟩ :=
-    exists_mono_poly ((Decoder.list Decoder.nat).computableInPolyTime.polyBounded_length)
-  obtain ⟨pN, hpN, hmN, hNle⟩ :=
-    exists_mono_poly (Decoder.nat.computableInPolyTime.polyBounded_length)
-  let bElem (p : Instance I × Interaction.History) : ℕ :=
-    (encNat p.1.modulus).length + pN (encHist p.2).length
-  let bPt (p : Instance I × Interaction.History) : ℕ :=
-    pL (encHist p.2).length + pW (encI p.1.index).length * (2 * (encNat p.1.modulus).length + 1)
-  let inv (p : Instance I × Interaction.History) (s : CoreState) : Prop :=
-    s.remaining ≤ (C p.1.index).depth ∧ (encNatList s.point).length ≤ bPt p ∧
-      s.challenges.length ≤ 2 * pW (encI p.1.index).length ∧
-      ∀ v ∈ s.challenges, (encNat v).length ≤ bElem p
-  have hstep : ComputableInPolyTime
-      (fun u : (Instance I × CoreState) × (List Bool × List Bool) =>
-        let ⟨⟨inst, s⟩, pair⟩ := u; coreStepCapped C inst s pair.1)
-      (encProd (encProd (encInstance I encI) encCoreState) (encProd encBits encBits))
-      encCoreState :=
-    (computableInPolyTime_coreStepCapped acc).comp
-      ((fst _ _).prod ((fst encBits encBits).comp (snd _ _)))
-  have hfold := foldlWith_inv (encA := encProd encBits encBits) (encL := encHist)
-    (step := fun inst s pair => coreStepCapped C inst s pair.1)
-    (fst (encInstance I encI) encHist) (snd (encInstance I encI) encHist) (const coreInit) hstep inv
-    (fun _ => ⟨Nat.zero_le _, by simp [coreInit], Nat.zero_le _,
-      fun _ h => absurd h List.not_mem_nil⟩)
-    (fun p s pair hmem hinv => by
-      have hmlen : pair.1.length ≤ (encHist p.2).length := by
-        have h1 := SizedListEncoding.length_elem_le (encA := encProd encBits encBits)
-          (encL := encHist) p.2 pair hmem
-        enc_len at h1 ⊢
-      exact coreStepCapped_inv_preserve C p.1 (hWle p.1.index)
-        ((hLle pair.1).trans ((hmL hmlen).trans (Nat.le_add_right _ _)))
-        ((hNle pair.1).trans ((hmN hmlen).trans (Nat.le_add_left _ _)))
-        (Nat.le_add_left _ _) hinv)
-    (size := fun p => 2 * (encNat (C p.1.index).depth).length + 2 * bPt p +
-      2 * (2 * pW (encI p.1.index).length * (2 * bElem p + 1)) + 16)
+  let encIn := encProd (encProd (encInstance I encI) encHist) encUnary
+  obtain ⟨pL, hpL, hmL, hbL⟩ :=
+    exists_poly_mono (Decoder.list Decoder.nat).computableInPolyTime.polyBounded_length
+  obtain ⟨pN, hpN, hmN, hbN⟩ :=
+    exists_poly_mono Decoder.nat.computableInPolyTime.polyBounded_length
+  let ptCap (u : U) : ℕ :=
+    max (pL (encHist u.1.2).length) (u.2 * (2 * ((encNat u.1.1.modulus).length + 1) + 1))
+  let inv (u : U) (pre : Interaction.History) (s : CoreState) : Prop :=
+    s.remaining ≤ u.2 ∧ (encNatList s.point).length ≤ ptCap u ∧ s.challenges.length ≤ pre.length ∧
+      ∀ v ∈ s.challenges, (encNat v).length ≤ pN (encHist u.1.2).length
+  have hstep_inv (u : U) (pre : Interaction.History) (s : CoreState) (a : List Bool × List Bool)
+      (hpre : pre ++ [a] <+: u.1.2) (hinv : inv u pre s) :
+      inv u (pre ++ [a]) (paddedCoreStep acc (u.1.1, u.2) s a.1) := by
+    obtain ⟨hrem, hpt, hclen, hcmem⟩ := hinv
+    have hmlen : a.1.length ≤ (encHist u.1.2).length := by
+      have h1 := length_le_encList_of_mem (encProd encBits encBits)
+        (hpre.subset (List.mem_append_right _ (List.mem_singleton_self a)))
+      enc_len [encHist] at h1 ⊢
+    dsimp only [paddedCoreStep]
+    split_ifs with h1 h2 h3 h4
+    · exact ⟨acc.depthP_le _ _, ((hbL a.1).trans (hmL hmlen)).trans (le_max_left _ _),
+        Nat.zero_le _, by simp⟩
+    · exact ⟨hrem, hpt, hclen.trans (by simp), hcmem⟩
+    · exact ⟨hrem, hpt, hclen.trans (by simp), hcmem⟩
+    · exact ⟨hrem, hpt, by simp; omega, fun v hv => (List.mem_append.mp hv).elim (hcmem v)
+        (fun heq => (List.mem_singleton.mp heq) ▸ (hbN a.1).trans (hmN hmlen))⟩
+    · exact ⟨by dsimp only; omega,
+        (length_encNatList_lineMod_le _ _ _ _ _ _ (acc.widthP_le _ _ _)).trans (le_max_right _ _),
+        Nat.zero_le _, by simp⟩
+  unfold paddedCoreStateOfHistory
+  refine (foldlWith_spec (encP := encProd (encInstance I encI) encUnary)
+    (par := fun u => (u.1.1, u.2)) (list := fun u => u.1.2)
+    (step := fun par s a => paddedCoreStep acc par s a.1)
+    (by polytime) (by polytime) (by polytime) (computableInPolyTime_paddedCoreStep acc) inv
+    (fun _ => ⟨Nat.zero_le _, by simp [coreInit], le_rfl, by simp [coreInit]⟩) hstep_inv
+    (size := fun u => 2 * (u.2 + 1) + 2 * (pL (encHist u.1.2).length +
+      u.2 * (2 * ((encNat u.1.1.modulus).length + 1) + 1)) +
+      2 * ((encHist u.1.2).length * (2 * pN (encHist u.1.2).length + 1)) + 16)
     (by
-      have hIdx (p : Instance I × Interaction.History) :
-          (encI p.1.index).length ≤ (encIn p).length := by
+      have h1 (u : _) : u.2 ≤ (encIn u).length := by enc_len [encIn]
+      have h2 (u : _) : (encHist u.1.2).length ≤ (encIn u).length := by enc_len [encIn, encHist]
+      have h3 (u : _) : (encNat u.1.1.modulus).length ≤ (encIn u).length := by
         enc_len [encIn, encInstance_apply, encInstanceFields]
-      have hD' : PolyBounded (fun p : Instance I × Interaction.History => (encIn p).length)
-          (fun p => (encNat (C p.1.index).depth).length) :=
-        acc.depth.polyBounded_length.comp
-          (g := fun p : Instance I × Interaction.History => p.1.index)
-          (PolyBounded.self.mono hIdx)
-      have hMod (p : Instance I × Interaction.History) :
-          (encNat p.1.modulus).length ≤ (encIn p).length := by
-        enc_len [encIn, encInstance_apply, encInstanceFields]
-      have hHB (p : Instance I × Interaction.History) :
-          (encHist p.2).length ≤ (encIn p).length := by enc_len [encIn]
-      growth_poly [hD', hIdx, hMod, hHB])
-    (fun _ _ hinv => encCoreState_length_of_inv hinv.1 hinv.2.1 hinv.2.2.1 hinv.2.2.2)
-  exact hfold.of_enc_eq fun p => congrArg encCoreState (coreStateOfHistory_eq_capped C p.1 p.2)
+      growth_poly [h1, h2, h3])
+    fun u pre s hpre ⟨hrem, hpt, hclen, hcmem⟩ => ?_).1
+  have hremLen : (encNat s.remaining).length ≤ u.2 + 1 := by
+    rw [encNat_apply, Nat.size_eq_bits_len]
+    exact (Nat.size_le.mpr (hrem.trans_lt Nat.lt_two_pow_self)).trans (Nat.le_succ _)
+  have hchLen : (encNatList s.challenges).length ≤
+      (encHist u.1.2).length * (2 * pN (encHist u.1.2).length + 1) :=
+    length_encList_le_mul encNat (hclen.trans (hpre.length_le.trans
+      (SizedListEncoding.length_le (encA := encProd encBits encBits) (encL := encHist) u.1.2)))
+      hcmem
+  have hpt' : (encNatList s.point).length ≤
+      pL (encHist u.1.2).length + u.2 * (2 * ((encNat u.1.1.modulus).length + 1) + 1) :=
+    hpt.trans (max_le (Nat.le_add_right _ _) (Nat.le_add_left _ _))
+  enc_len [encCoreState_apply, encCoreStateFields]
 
-/-! #### Native `ComputableInO` certificates for table evaluation -/
-
-private theorem length_encNat_max_one (p : ℕ) :
-    (encNat (max p 1)).length ≤ (encNat p).length + 1 := by
-  by_cases h : p = 0
-  · simp [h]
-  · rw [max_eq_left (Nat.pos_of_ne_zero h)]; omega
-
-private structure InitTableQuery where
-  modulus : ℕ
-  width : ℕ
-  input : List ℕ
-
-private enc_structure encInitTableQuery : InitTableQuery where
-  modulus : encNat,
-  width : encUnary,
-  input : encNatList
-
-private def initLayerTableBody (u : ℕ × (InitTableQuery × List ℕ)) : InitTableQuery × List ℕ :=
-  let ⟨idx, ⟨q, acc⟩⟩ := u
-  (q, acc ++ [q.input.getD idx 0 % max q.modulus 1])
-
-private theorem initLayerTableBody_run (q : InitTableQuery) (j : ℕ) :
-    IndexFold.run initLayerTableBody j (q, []) =
-      (j, (q, (List.range j).map fun idx => q.input.getD idx 0 % max q.modulus 1)) := by
-  induction j with
-  | zero => rfl
-  | succ j ih =>
-    simp only [IndexFold.run_succ, IndexFold.step, ih, initLayerTableBody, List.range_succ,
-      List.map_append, List.map_singleton]
-
-private theorem computableInPolyTime_initLayerTableBody :
-    ComputableInPolyTime initLayerTableBody
-      (encProd encNat (encProd encInitTableQuery encNatList))
-      (encProd encInitTableQuery encNatList) := by
-  have hj := fst encNat (encProd encInitTableQuery encNatList)
-  have hpair := snd encNat (encProd encInitTableQuery encNatList)
-  have hq := (fst encInitTableQuery encNatList).comp hpair
-  have hacc := (snd encInitTableQuery encNatList).comp hpair
-  have hval := binary_mod' (listGetD_binary_nat (encInitTableQuery_input_polyTime hq) hj)
-    (binary_max' (encInitTableQuery_modulus_polyTime hq) (const 1))
-  exact hq.prod ((listAppend encNat).comp (hacc.prod ((cons encNat).comp (hval.prod (const [])))))
-
-private theorem initLayerTableBody_acc_len (q : InitTableQuery) (j : ℕ) (hj : j ≤ 2 ^ q.width) :
-    (encProd encInitTableQuery encNatList (IndexFold.run initLayerTableBody j (q, [])).2).length ≤
-      2 * (encInitTableQuery q).length + 1 +
-        2 ^ q.width * (2 * ((encNat q.modulus).length + 1) + 1) := by
-  rw [initLayerTableBody_run q j]
-  have hlt : ∀ v ∈ (List.range j).map (fun idx => q.input.getD idx 0 % max q.modulus 1),
-      (encNat v).length ≤ (encNat q.modulus).length + 1 := by
-    intro v hv; obtain ⟨_, _, rfl⟩ := List.mem_map.mp hv
-    exact (length_encNat_mono (Nat.mod_lt _ (by omega)).le).trans (length_encNat_max_one _)
-  have hll : (encNatList ((List.range j).map
-      (fun idx => q.input.getD idx 0 % max q.modulus 1))).length ≤
-      2 ^ q.width * (2 * ((encNat q.modulus).length + 1) + 1) := by
-    have h1 := length_encList_le encNat _ hlt
-    simpa only [List.length_map, List.length_range] using
-      h1.trans (Nat.mul_le_mul_right _ (by simpa using hj))
-  simp only [length_encProd]; omega
-
-private theorem exists_cert_initLayerTable :
-    ∃ (c : NativeCertificate
-        (fun q : InitTableQuery => initLayerTable q.modulus q.width q.input)
-        encInitTableQuery encNatList)
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ q, c.time q ≤ P (2 ^ q.width + (encInitTableQuery q).length) ∧
-        c.space q ≤ P (2 ^ q.width + (encInitTableQuery q).length) := by
-  have hcount_pt : ComputableInPolyTime (fun q : InitTableQuery => 2 ^ q.width)
-      encInitTableQuery encNat :=
-    binary_two_pow.comp (encInitTableQuery_width_polyTime id')
-  have hinit_pt : ComputableInPolyTime (fun q : InitTableQuery => (q, ([] : List ℕ)))
-      encInitTableQuery (encProd encInitTableQuery encNatList) := id'.prod (const [])
-  obtain ⟨pCb, hpCb, hmCb, hbCb⟩ := exists_mono_poly_cert computableInPolyTime_initLayerTableBody
-  let B (q : InitTableQuery) : ℕ :=
-    2 * (encInitTableQuery q).length + 1 +
-      2 ^ q.width * (2 * ((encNat q.modulus).length + 1) + 1)
-  let S (q : InitTableQuery) : ℕ := 2 * (encNat (2 ^ q.width)).length + 1 + B q
-  have hloop := IndexFold.computableInO (NativeCertificate.ofPolyTime hcount_pt)
-    (NativeCertificate.ofPolyTime hinit_pt)
-    (NativeCertificate.ofPolyTime computableInPolyTime_initLayerTableBody)
-    (fun q => pCb (S q)) (fun q => pCb (S q)) B
-    (fun q j hj => (hbCb _).1.trans (hmCb (IndexFold.length_run_le _ _ hj
-      (initLayerTableBody_acc_len q j hj))))
-    (fun q j hj => (hbCb _).2.trans (hmCb (IndexFold.length_run_le _ _ hj
-      (initLayerTableBody_acc_len q j hj))))
-    initLayerTableBody_acc_len
-  have hout : ComputableInO (fun q : InitTableQuery => initLayerTable q.modulus q.width q.input)
-      encInitTableQuery encNatList _ _ :=
-    ((ComputableInO.snd encInitTableQuery encNatList).comp_linear
-      ((ComputableInO.snd encNat (encProd encInitTableQuery encNatList)).comp_linear
-        hloop)).of_enc_eq fun q => by
-      dsimp only [Function.comp_apply]
-      rw [initLayerTableBody_run q (2 ^ q.width), initLayerTable_eq_map]
-  let c : NativeCertificate (fun q : InitTableQuery => initLayerTable q.modulus q.width q.input)
-      encInitTableQuery encNatList := ⟨_, _, hout⟩
-  let sz (q : InitTableQuery) : ℕ := 2 ^ q.width + (encInitTableQuery q).length
-  have hpb : PolyBounded sz (fun q => c.time q + c.space q) := by
-    dsimp only [c, S, B]
-    have hpow : PolyBounded sz (fun q => 2 ^ q.width) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_right _ _
-    have hL : PolyBounded sz (fun q => (encInitTableQuery q).length) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_left _ _
-    have h1 := (NativeCertificate.ofPolyTime_isPolynomial hcount_pt).1.comp hL
-    have h2 := (NativeCertificate.ofPolyTime_isPolynomial hcount_pt).2.comp hL
-    have h3 := (NativeCertificate.ofPolyTime_isPolynomial hinit_pt).1.comp hL
-    have h4 := (NativeCertificate.ofPolyTime_isPolynomial hinit_pt).2.comp hL
-    have hm (q : InitTableQuery) : (encNat q.modulus).length ≤ (encInitTableQuery q).length := by
-      enc_len [encInitTableQuery_apply, encInitTableQueryFields]
-    have hcnt (q : InitTableQuery) : (encNat (2 ^ q.width)).length ≤ 2 ^ q.width + 1 := by
-      simpa only [encNat_apply, Nat.size_eq_bits_len] using
-        (Nat.size_le_self _).trans (Nat.le_succ _)
-    growth_poly [hpow, hL, h1, h2, h3, h4, hm, hcnt]
-  obtain ⟨P, hP, hmP, hle⟩ := exists_mono_poly hpb
-  dsimp only [sz] at hle
-  exact ⟨c, P, hP, hmP, fun q => ⟨by have := hle q; omega, by have := hle q; omega⟩⟩
-
-private theorem gatePairTermQuery_polyTime {I : Type} {encI : I ↪ List Bool} (g : Gate) :
-    ComputableInPolyTime
-      (fun u : GateEvalQuery I × ℕ =>
-        (⟨u.1.index, g, u.1.layer, u.1.outGate, binaryWord u.1.kIn (u.2 / 2 ^ u.1.kIn),
-          binaryWord u.1.kIn (u.2 % 2 ^ u.1.kIn)⟩ : WiringQuery I))
-      (encProd (encGateEvalQuery I encI) encNat) (encWiringQuery I encI encNat) := by
-  have hq := fst (encGateEvalQuery I encI) encNat
-  have ht := snd (encGateEvalQuery I encI) encNat
-  have hk := encGateEvalQuery_kIn_polyTime I encI hq
-  have hn := binary_two_pow.comp hk
-  exact encWiringQuery_mk_polyTime I encI encNat (encGateEvalQuery_index_polyTime I encI hq)
-    (const g) (encGateEvalQuery_layer_polyTime I encI hq)
-    (encGateEvalQuery_outGate_polyTime I encI hq)
-    (binaryWord_polyTime hk (binary_div' ht hn)) (binaryWord_polyTime hk (binary_mod' ht hn))
-
-private theorem gatePairTermPost_polyTime {I : Type} {encI : I ↪ List Bool} :
-    ComputableInPolyTime
-      (fun u : (GateEvalQuery I × ℕ) × (Bool × Bool) =>
-        let ⟨⟨q, t⟩, ⟨bAdd, bMul⟩⟩ := u
-        let n := 2 ^ q.kIn; let m := max q.modulus 1
-        let wb := q.prevTable.getD (t / n) 0; let wc := q.prevTable.getD (t % n) 0
-        ((if bAdd then (wb + wc) % m else 0) + (if bMul then (wb * wc) % m else 0)) % m)
-      (encProd (encProd (encGateEvalQuery I encI) encNat) (encProd encBool encBool)) encNat := by
-  let encIn := encProd (encGateEvalQuery I encI) encNat
-  have hu1 := fst encIn (encProd encBool encBool)
-  have hu2 := snd encIn (encProd encBool encBool)
-  have hq := (fst (encGateEvalQuery I encI) encNat).comp hu1
-  have ht := (snd (encGateEvalQuery I encI) encNat).comp hu1
-  have hn := binary_two_pow.comp (encGateEvalQuery_kIn_polyTime I encI hq)
-  have hm := binary_max' (encGateEvalQuery_modulus_polyTime I encI hq) (const 1)
-  have htab := encGateEvalQuery_prevTable_polyTime I encI hq
-  have hwb := listGetD_binary_nat htab (binary_div' ht hn)
-  have hwc := listGetD_binary_nat htab (binary_mod' ht hn)
-  exact binary_mod' (binary_add'
-    (ite' ((fst encBool encBool).comp hu2) (binary_mod' (binary_add' hwb hwc) hm) (const 0))
-    (ite' ((snd encBool encBool).comp hu2) (binary_mod' (binary_mul' hwb hwc) hm) (const 0))) hm
-
-private theorem exists_cert_gatePairTerm {I : Type} {encI : I ↪ List Bool}
-    {wiring : WiringQuery I → Bool} (W : I → ℕ)
-    (cw : NativeCertificate wiring (encWiringQuery I encI encNat) encBool)
-    {pw : ℕ → ℕ} (hpw : Cslib.PolynomiallyBounded pw) (hmw : Monotone pw)
-    (hcw : ∀ q : WiringQuery I,
-      cw.time q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length) ∧
-      cw.space q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length)) :
-    ∃ (c : NativeCertificate (fun u : GateEvalQuery I × ℕ => gatePairTerm wiring u.1 u.2)
-        (encProd (encGateEvalQuery I encI) encNat) encNat)
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ u, c.time u ≤ P (W u.1.index + u.1.layer +
-          (encProd (encGateEvalQuery I encI) encNat u).length) ∧
-        c.space u ≤ P (W u.1.index + u.1.layer +
-          (encProd (encGateEvalQuery I encI) encNat u).length) := by
-  let encIn := encProd (encGateEvalQuery I encI) encNat
-  have hqAdd_pt := gatePairTermQuery_polyTime (I := I) (encI := encI) .add
-  have hqMul_pt := gatePairTermQuery_polyTime (I := I) (encI := encI) .mul
-  have hpost_pt := gatePairTermPost_polyTime (I := I) (encI := encI)
-  let cTerm : NativeCertificate (fun u : GateEvalQuery I × ℕ => gatePairTerm wiring u.1 u.2)
-      encIn encNat :=
-    ((NativeCertificate.ofPolyTime hpost_pt).comp
-      ((NativeCertificate.ofPolyTime (id' (encIn := encIn))).prod
-        ((cw.comp (NativeCertificate.ofPolyTime hqAdd_pt)).prod
-          (cw.comp (NativeCertificate.ofPolyTime hqMul_pt))))).congr fun _ => rfl
-  obtain ⟨pA, hpA, hmA, hbA⟩ := exists_mono_poly_cert hqAdd_pt
-  obtain ⟨pM, hpM, hmM, hbM⟩ := exists_mono_poly_cert hqMul_pt
-  obtain ⟨pP, hpP, hmP, hbP⟩ := exists_mono_poly_cert hpost_pt
-  obtain ⟨pI, hpI, hmI, hbI⟩ := exists_mono_poly_cert (id' (encIn := encIn))
-  obtain ⟨pLA, hpLA, hmLA, hbLA⟩ := exists_mono_poly hqAdd_pt.polyBounded_length
-  obtain ⟨pLM, hpLM, hmLM, hbLM⟩ := exists_mono_poly hqMul_pt.polyBounded_length
-  let B (u : GateEvalQuery I × ℕ) : ℕ :=
-    let L := (encIn u).length
-    pI L + pA L + pM L + pP (2 * L + 5) +
-      pw (W u.1.index + u.1.layer + pLA L) + pw (W u.1.index + u.1.layer + pLM L)
-  have hleB (u : GateEvalQuery I × ℕ) : cTerm.time u ≤ B u ∧ cTerm.space u ≤ B u := by
-    let bPair : Bool × Bool :=
-      (wiring ⟨u.1.index, .add, u.1.layer, u.1.outGate, binaryWord u.1.kIn (u.2 / 2 ^ u.1.kIn),
-          binaryWord u.1.kIn (u.2 % 2 ^ u.1.kIn)⟩,
-        wiring ⟨u.1.index, .mul, u.1.layer, u.1.outGate, binaryWord u.1.kIn (u.2 / 2 ^ u.1.kIn),
-          binaryWord u.1.kIn (u.2 % 2 ^ u.1.kIn)⟩)
-    have hsp : (encProd encIn (encProd encBool encBool) (u, bPair)).length ≤
-        2 * (encIn u).length + 5 := by
-      simp only [length_encProd, encBool_apply, List.length_singleton]
-      omega
-    have h4 := (hbP (u, bPair)).imp (·.trans (hmP hsp)) (·.trans (hmP hsp))
-    have h5 := (hcw ⟨u.1.index, .add, u.1.layer, u.1.outGate,
-        binaryWord u.1.kIn (u.2 / 2 ^ u.1.kIn), binaryWord u.1.kIn (u.2 % 2 ^ u.1.kIn)⟩).imp
-      (·.trans (hmw (Nat.add_le_add_left (hbLA u) _)))
-      (·.trans (hmw (Nat.add_le_add_left (hbLA u) _)))
-    have h6 := (hcw ⟨u.1.index, .mul, u.1.layer, u.1.outGate,
-        binaryWord u.1.kIn (u.2 / 2 ^ u.1.kIn), binaryWord u.1.kIn (u.2 % 2 ^ u.1.kIn)⟩).imp
-      (·.trans (hmw (Nat.add_le_add_left (hbLM u) _)))
-      (·.trans (hmw (Nat.add_le_add_left (hbLM u) _)))
-    have h1 := hbI u
-    have h2 := hbA u
-    have h3 := hbM u
-    dsimp only [encIn, bPair] at h1 h2 h3 h4 h5 h6
-    dsimp only [cTerm, NativeCertificate.congr, NativeCertificate.comp, NativeCertificate.prod,
-      Function.comp_apply, B, encIn]
-    exact ⟨by omega, by omega⟩
-  let sz (u : GateEvalQuery I × ℕ) : ℕ := W u.1.index + u.1.layer + (encIn u).length
-  have hpb : PolyBounded sz (fun u => B u) := by
-    have hL : PolyBounded sz (fun u => (encIn u).length) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_left _ _
-    have hW : PolyBounded sz (fun u => W u.1.index + u.1.layer) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_right _ _
-    dsimp only [B]
-    growth_poly [hL, hW]
-  obtain ⟨P, hP, hmP, hPle⟩ := exists_mono_poly hpb
-  exact ⟨cTerm, P, hP, hmP, fun u =>
-    ⟨(hleB u).1.trans (hPle u), (hleB u).2.trans (hPle u)⟩⟩
-
-private theorem exists_cert_evalGateMod {I : Type} {encI : I ↪ List Bool}
-    {wiring : WiringQuery I → Bool} (W : I → ℕ)
-    (cw : NativeCertificate wiring (encWiringQuery I encI encNat) encBool)
-    {pw : ℕ → ℕ} (hpw : Cslib.PolynomiallyBounded pw) (hmw : Monotone pw)
-    (hcw : ∀ q : WiringQuery I,
-      cw.time q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length) ∧
-      cw.space q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length)) :
-    ∃ (c : NativeCertificate (evalGateMod wiring) (encGateEvalQuery I encI) encNat)
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ q, c.time q ≤ P (2 ^ q.kIn + W q.index + q.layer + (encGateEvalQuery I encI q).length) ∧
-        c.space q ≤ P (2 ^ q.kIn + W q.index + q.layer + (encGateEvalQuery I encI q).length) := by
-  let encQ := encGateEvalQuery I encI
-  obtain ⟨cTerm, pT, hpT, hmT, hbT⟩ := exists_cert_gatePairTerm W cw hpw hmw hcw
-  have hmod_pt : ComputableInPolyTime (fun q : GateEvalQuery I => max q.modulus 1) encQ encNat :=
-    binary_max' (encGateEvalQuery_modulus_polyTime I encI id') (const 1)
-  have hcnt_pt : ComputableInPolyTime (fun q : GateEvalQuery I => 2 ^ q.kIn * 2 ^ q.kIn)
-      encQ encNat :=
-    binary_mul' (binary_two_pow.comp (encGateEvalQuery_kIn_polyTime I encI id'))
-      (binary_two_pow.comp (encGateEvalQuery_kIn_polyTime I encI id'))
-  let R (q : GateEvalQuery I) : ℕ :=
-    pT (W q.index + q.layer + 2 * (encQ q).length + 1 + (encNat (2 ^ q.kIn * 2 ^ q.kIn)).length)
-  have hbd (q : GateEvalQuery I) (t : ℕ) (ht : t < 2 ^ q.kIn * 2 ^ q.kIn) :
-      cTerm.time (q, t) ≤ R q ∧ cTerm.space (q, t) ≤ R q := by
-    have hsl : (encProd (encGateEvalQuery I encI) encNat (q, t)).length ≤
-        2 * (encQ q).length + 1 + (encNat (2 ^ q.kIn * 2 ^ q.kIn)).length := by
-      simp only [length_encProd, encQ]; have := length_encNat_mono ht.le; omega
-    have hle_arg : W q.index + q.layer + (encProd (encGateEvalQuery I encI) encNat (q, t)).length ≤
-        W q.index + q.layer + 2 * (encQ q).length + 1 +
-          (encNat (2 ^ q.kIn * 2 ^ q.kIn)).length := by omega
-    exact ⟨(hbT (q, t)).1.trans (hmT hle_arg), (hbT (q, t)).2.trans (hmT hle_arg)⟩
-  obtain ⟨a, d, hev⟩ := exists_computableInO_modSum hmod_pt hcnt_pt cTerm (fun _ => by omega)
-    (fun q t _ => by unfold gatePairTerm; exact Nat.mod_lt _ (by omega)) R R
-    (fun q t ht => (hbd q t ht).1) (fun q t ht => (hbd q t ht).2)
-  let c : NativeCertificate (evalGateMod wiring) (encGateEvalQuery I encI) encNat := ⟨_, _, hev⟩
-  let sz (q : GateEvalQuery I) : ℕ :=
-    2 ^ q.kIn + W q.index + q.layer + (encGateEvalQuery I encI q).length
-  have hpb : PolyBounded sz (fun q => c.time q + c.space q) := by
-    dsimp only [c, R, encQ]
-    have hpow : PolyBounded sz (fun q => 2 ^ q.kIn) :=
-      PolyBounded.self.mono fun _ =>
-        (Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
-    have hWL : PolyBounded sz (fun q => W q.index + q.layer) :=
-      PolyBounded.self.mono fun q =>
-        (Nat.add_le_add_right (Nat.le_add_left (W q.index) (2 ^ q.kIn)) q.layer).trans
-          (Nat.le_add_right _ _)
-    have hL : PolyBounded sz (fun q => (encGateEvalQuery I encI q).length) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_left _ _
-    have hcnt (q : GateEvalQuery I) : (encNat (2 ^ q.kIn * 2 ^ q.kIn)).length ≤
-        2 ^ q.kIn * 2 ^ q.kIn + 1 := by
-      simpa only [encNat_apply, Nat.size_eq_bits_len] using
-        (Nat.size_le_self _).trans (Nat.le_succ _)
-    growth_poly [hpow, hWL, hL, hcnt]
-  obtain ⟨P, hP, hmP, hle⟩ := exists_mono_poly hpb
-  dsimp only [sz] at hle
-  exact ⟨c, P, hP, hmP, fun q => ⟨by have := hle q; omega, by have := hle q; omega⟩⟩
-
-private structure StepLayerQuery (I : Type) where
-  index : I
-  layer : ℕ
-  modulus : ℕ
-  prevTable : List ℕ
-
-private enc_structure encStepLayerQuery (I : Type) (encI : I ↪ List Bool) :
-    StepLayerQuery I where
-  index : encI,
-  layer : encNat,
-  modulus : encNat,
-  prevTable : encNatList
-
-private def stepLayerTableCapped {I : Type} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (q : StepLayerQuery I) : List ℕ :=
-  let kIn := (C q.index).width (min q.layer (C q.index).depth)
-  let kOut := (C q.index).width (min (q.layer + 1) (C q.index).depth)
-  (List.range (2 ^ kOut)).map fun aIdx =>
-    evalGateMod wiring ⟨q.index, q.layer, kIn, q.modulus, q.prevTable, binaryWord kOut aIdx⟩
-
-private theorem stepLayerTableCapped_eq {I : Type} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (q : StepLayerQuery I) (hq : q.layer < (C q.index).depth) :
-    stepLayerTableCapped C wiring q =
-      stepLayerTable C wiring q.index q.layer q.modulus q.prevTable := by
-  rw [stepLayerTable_eq_map, stepLayerTableCapped, Nat.min_eq_left hq.le,
-    Nat.min_eq_left (by omega : q.layer + 1 ≤ (C q.index).depth)]
-
-private def stepLayerMkGQ {I : Type} (C : I → LayeredCircuit)
-    (u : ℕ × (StepLayerQuery I × List ℕ)) : GateEvalQuery I :=
-  let ⟨aIdx, ⟨q, _⟩⟩ := u
-  let kIn := (C q.index).width (min q.layer (C q.index).depth)
-  let kOut := (C q.index).width (min (q.layer + 1) (C q.index).depth)
-  ⟨q.index, q.layer, kIn, q.modulus, q.prevTable, binaryWord kOut aIdx⟩
-
-private def stepLayerBody {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
-    (u : ℕ × (StepLayerQuery I × List ℕ)) : StepLayerQuery I × List ℕ :=
-  let ⟨_, ⟨q, tbl⟩⟩ := u
-  (q, tbl ++ [evalGateMod wiring (stepLayerMkGQ C u)])
-
-private theorem stepLayerBody_run {I : Type} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (q : StepLayerQuery I) (j : ℕ) :
-    IndexFold.run (stepLayerBody C wiring) j (q, []) =
-      (j, (q, (List.range j).map fun aIdx =>
-        evalGateMod wiring (stepLayerMkGQ C (aIdx, (q, []))))) := by
-  induction j with
-  | zero => rfl
-  | succ j ih =>
-    simp only [IndexFold.run_succ, IndexFold.step, ih, stepLayerBody, stepLayerMkGQ,
-      List.range_succ, List.map_append, List.map_singleton]
-
-private theorem stepLayerMkGQ_polyTime {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} (acc : CoreWidthAccess encI C) :
-    ComputableInPolyTime (stepLayerMkGQ C)
-      (encProd encNat (encProd (encStepLayerQuery I encI) encNatList))
-      (encGateEvalQuery I encI) := by
-  let encQ := encStepLayerQuery I encI
-  let encAcc := encProd encQ encNatList
-  have hj := fst encNat encAcc
-  have hq := (fst encQ encNatList).comp (snd encNat encAcc)
-  have hidx := encStepLayerQuery_index_polyTime I encI hq
-  have hlay := encStepLayerQuery_layer_polyTime I encI hq
-  have hkIn := acc.widthCapped.comp (hidx.prod hlay)
-  have hkOut := acc.widthCapped.comp (hidx.prod (binary_add' hlay (const 1)))
-  exact encGateEvalQuery_mk_polyTime I encI hidx hlay hkIn
-    (encStepLayerQuery_modulus_polyTime I encI hq)
-    (encStepLayerQuery_prevTable_polyTime I encI hq) (binaryWord_polyTime hkOut hj)
-
-private theorem stepLayerBody_acc_len {I : Type} {encI : I ↪ List Bool} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (q : StepLayerQuery I) (j : ℕ)
-    (hj : j ≤ 2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth)) :
-    (encProd (encStepLayerQuery I encI) encNatList
-        (IndexFold.run (stepLayerBody C wiring) j (q, [])).2).length ≤
-      2 * (encStepLayerQuery I encI q).length + 1 +
-        2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth) *
-          (2 * ((encNat q.modulus).length + 1) + 1) := by
-  rw [stepLayerBody_run C wiring q j]
-  have hlt : ∀ v ∈ (List.range j).map
-      (fun aIdx => evalGateMod wiring (stepLayerMkGQ C (aIdx, (q, [])))),
-      (encNat v).length ≤ (encNat q.modulus).length + 1 := by
-    intro v hv; obtain ⟨_, _, rfl⟩ := List.mem_map.mp hv
-    exact (length_encNat_mono (evalGateMod_lt wiring _).le).trans (length_encNat_max_one _)
-  have hll : (encNatList ((List.range j).map
-      (fun aIdx => evalGateMod wiring (stepLayerMkGQ C (aIdx, (q, [])))))).length ≤
-      2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth) *
-        (2 * ((encNat q.modulus).length + 1) + 1) :=
-    (length_encList_le encNat _ hlt).trans (by
-      simp only [List.length_map, List.length_range]; exact Nat.mul_le_mul_right _ hj)
-  simp only [length_encProd]; omega
-
-private theorem snocPair_polyTime {α : Type} (encA : α ↪ List Bool) :
-    ComputableInPolyTime (fun p : (α × List ℕ) × ℕ => let ⟨⟨a, xs⟩, v⟩ := p; (a, xs ++ [v]))
-      (encProd (encProd encA encNatList) encNat) (encProd encA encNatList) :=
-  ((fst encA encNatList).comp (fst (encProd encA encNatList) encNat)).prod
-    ((listAppend encNat).comp
-      (((snd encA encNatList).comp (fst (encProd encA encNatList) encNat)).prod
-        ((cons encNat).comp ((snd (encProd encA encNatList) encNat).prod (const [])))))
-
-private theorem stepLayerBody_polyBounded_R {I : Type} {encI : I ↪ List Bool}
-    (C : I → LayeredCircuit) (W : I → ℕ) {pR pM pML pG pS : ℕ → ℕ}
-    (hpR : Cslib.PolynomiallyBounded pR) (hpM : Cslib.PolynomiallyBounded pM)
-    (hpML : Cslib.PolynomiallyBounded pML) (hpG : Cslib.PolynomiallyBounded pG)
-    (hpS : Cslib.PolynomiallyBounded pS) :
-    let encQ := encStepLayerQuery I encI
-    let B (q : StepLayerQuery I) : ℕ :=
-      2 * (encQ q).length + 1 +
-        2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth) *
-          (2 * ((encNat q.modulus).length + 1) + 1)
-    let S (q : StepLayerQuery I) : ℕ :=
-      2 * (encNat (2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth))).length + 1 + B q
-    PolyBounded
-      (fun q : StepLayerQuery I =>
-        2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth) +
-          2 ^ (C q.index).width (min q.layer (C q.index).depth) +
-          W q.index + q.layer + (encQ q).length)
-      (fun q : StepLayerQuery I =>
-        pR (S q) + pM (S q) +
-          pG (2 ^ (C q.index).width (min q.layer (C q.index).depth) +
-            W q.index + q.layer + pML (S q)) +
-          pS (2 * B q + 1 + ((encNat q.modulus).length + 1))) := by
-  intro encQ B S
-  let sz (q : StepLayerQuery I) : ℕ :=
-    2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth) +
-      2 ^ (C q.index).width (min q.layer (C q.index).depth) +
-      W q.index + q.layer + (encQ q).length
-  dsimp only [S, B]
-  have hpo : PolyBounded sz (fun q =>
-      2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth)) :=
-    PolyBounded.self.mono fun _ => (Nat.le_add_right _ _).trans
-      ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
-  have hpi : PolyBounded sz (fun q => 2 ^ (C q.index).width (min q.layer (C q.index).depth)) :=
-    PolyBounded.self.mono fun _ => (Nat.le_add_left _ _).trans
-      ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
-  have hW : PolyBounded sz (fun q => W q.index) :=
-    PolyBounded.self.mono fun _ =>
-      (Nat.le_add_left _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
-  have hLay : PolyBounded sz (fun q => q.layer) :=
-    PolyBounded.self.mono fun _ => (Nat.le_add_left _ _).trans (Nat.le_add_right _ _)
-  have hL : PolyBounded sz (fun q => (encQ q).length) :=
-    PolyBounded.self.mono fun _ => Nat.le_add_left _ _
-  have hm (q : StepLayerQuery I) : (encNat q.modulus).length ≤ (encQ q).length := by
-    enc_len [encQ, encStepLayerQuery_apply, encStepLayerQueryFields]
-  have hcnt (q : StepLayerQuery I) :
-      (encNat (2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth))).length ≤
-        2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth) + 1 := by
-    simpa only [encNat_apply, Nat.size_eq_bits_len] using
-      (Nat.size_le_self _).trans (Nat.le_succ _)
-  growth_poly [hpo, hpi, hW, hLay, hL, hm, hcnt]
-
-private theorem exists_cert_stepLayerBody {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool}
-    (acc : CoreWidthAccess encI C) (W : I → ℕ)
-    (cw : NativeCertificate wiring (encWiringQuery I encI encNat) encBool)
-    {pw : ℕ → ℕ} (hpw : Cslib.PolynomiallyBounded pw) (hmw : Monotone pw)
-    (hcw : ∀ q : WiringQuery I,
-      cw.time q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length) ∧
-      cw.space q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length)) :
-    let encQ := encStepLayerQuery I encI
-    let encAcc := encProd encQ encNatList
-    ∃ (cb : NativeCertificate (stepLayerBody C wiring) (encProd encNat encAcc) encAcc)
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ q j, j ≤ 2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth) →
-        let kIn := (C q.index).width (min q.layer (C q.index).depth)
-        let kOut := (C q.index).width (min (q.layer + 1) (C q.index).depth)
-        let sz := 2 ^ kOut + 2 ^ kIn + W q.index + q.layer + (encQ q).length
-        cb.time (IndexFold.run (stepLayerBody C wiring) j (q, [])) ≤ P sz ∧
-          cb.space (IndexFold.run (stepLayerBody C wiring) j (q, [])) ≤ P sz := by
-  intro encQ encAcc
-  let encSt := encProd encNat encAcc
-  obtain ⟨cGate, pG, hpG, hmG, hbG⟩ := exists_cert_evalGateMod W cw hpw hmw hcw
-  have hmk_pt := stepLayerMkGQ_polyTime acc
-  have hsnoc_pt := snocPair_polyTime encQ
-  let cb : NativeCertificate (stepLayerBody C wiring) encSt encAcc :=
-    ((NativeCertificate.ofPolyTime hsnoc_pt).comp
-      ((NativeCertificate.ofPolyTime (snd encNat encAcc)).prod
-        (cGate.comp (NativeCertificate.ofPolyTime hmk_pt)))).congr fun _ => rfl
-  obtain ⟨pM, hpM, hmM, hbM⟩ := exists_mono_poly_cert hmk_pt
-  obtain ⟨pML, hpML, hmML, hbML⟩ := exists_mono_poly hmk_pt.polyBounded_length
-  obtain ⟨pS, hpS, hmS, hbS⟩ := exists_mono_poly_cert hsnoc_pt
-  obtain ⟨pR, hpR, hmR, hbR⟩ := exists_mono_poly_cert (snd encNat encAcc)
-  let B (q : StepLayerQuery I) : ℕ :=
-    2 * (encQ q).length + 1 +
-      2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth) *
-        (2 * ((encNat q.modulus).length + 1) + 1)
-  let S (q : StepLayerQuery I) : ℕ :=
-    2 * (encNat (2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth))).length + 1 + B q
-  let R (q : StepLayerQuery I) : ℕ :=
-    pR (S q) + pM (S q) +
-      pG (2 ^ (C q.index).width (min q.layer (C q.index).depth) + W q.index + q.layer + pML (S q)) +
-      pS (2 * B q + 1 + ((encNat q.modulus).length + 1))
-  have hcb_b (q : StepLayerQuery I) (j : ℕ)
-      (hj : j ≤ 2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth)) :
-      cb.time (IndexFold.run (stepLayerBody C wiring) j (q, [])) ≤ R q ∧
-        cb.space (IndexFold.run (stepLayerBody C wiring) j (q, [])) ≤ R q := by
-    have hacc := stepLayerBody_acc_len (encI := encI) C wiring q j hj
-    have hst' : (encSt (IndexFold.run (stepLayerBody C wiring) j (q, []))).length ≤ S q :=
-      IndexFold.length_run_le (stepLayerBody C wiring) (q, []) hj hacc
-    have hval_le : (encNat (evalGateMod wiring
-        (stepLayerMkGQ C (IndexFold.run (stepLayerBody C wiring) j (q, []))))).length ≤
-        (encNat q.modulus).length + 1 := by
-      rw [stepLayerBody_run C wiring q j]
-      exact (length_encNat_mono (evalGateMod_lt wiring _).le).trans (length_encNat_max_one _)
-    have hpair_le : (encProd encAcc encNat
-        ((IndexFold.run (stepLayerBody C wiring) j (q, [])).2,
-          evalGateMod wiring
-            (stepLayerMkGQ C (IndexFold.run (stepLayerBody C wiring) j (q, []))))).length ≤
-        2 * B q + 1 + ((encNat q.modulus).length + 1) := by
-      rw [length_encProd]
-      exact Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hacc) 1) hval_le
-    have h1 := (hbR _).imp (·.trans (hmR hst')) (·.trans (hmR hst'))
-    have h2 := (hbM _).imp (·.trans (hmM hst')) (·.trans (hmM hst'))
-    have h3 := (hbS _).imp (·.trans (hmS hpair_le)) (·.trans (hmS hpair_le))
-    have hgq_len : (encGateEvalQuery I encI (stepLayerMkGQ C
-        (IndexFold.run (stepLayerBody C wiring) j (q, [])))).length ≤ pML (S q) :=
-      (hbML _).trans (hmML hst')
-    have h4 := hbG (stepLayerMkGQ C (IndexFold.run (stepLayerBody C wiring) j (q, [])))
-    rw [stepLayerBody_run C wiring q j] at h1 h2 h3 h4 hgq_len ⊢
-    dsimp only [stepLayerMkGQ] at h1 h2 h3 h4 hgq_len
-    have h4' := h4.imp (·.trans (hmG (Nat.add_le_add_left hgq_len _)))
-      (·.trans (hmG (Nat.add_le_add_left hgq_len _)))
-    dsimp only [cb, NativeCertificate.congr, NativeCertificate.comp, NativeCertificate.prod,
-      Function.comp_apply, stepLayerMkGQ, R]
-    exact ⟨by omega, by omega⟩
-  obtain ⟨P, hP, hmP, hPle⟩ :=
-    exists_mono_poly (stepLayerBody_polyBounded_R (encI := encI) C W hpR hpM hpML hpG hpS)
-  exact ⟨cb, P, hP, hmP, fun q j hj =>
-    ⟨(hcb_b q j hj).1.trans (hPle q), (hcb_b q j hj).2.trans (hPle q)⟩⟩
-
-private theorem exists_cert_stepLayerTableCapped {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool}
-    (acc : CoreWidthAccess encI C) (W : I → ℕ)
-    (cw : NativeCertificate wiring (encWiringQuery I encI encNat) encBool)
-    {pw : ℕ → ℕ} (hpw : Cslib.PolynomiallyBounded pw) (hmw : Monotone pw)
-    (hcw : ∀ q : WiringQuery I,
-      cw.time q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length) ∧
-      cw.space q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length)) :
-    ∃ (c : NativeCertificate (stepLayerTableCapped C wiring) (encStepLayerQuery I encI) encNatList)
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ q, let kIn := (C q.index).width (min q.layer (C q.index).depth)
-        let kOut := (C q.index).width (min (q.layer + 1) (C q.index).depth)
-        c.time q ≤ P (2 ^ kOut + 2 ^ kIn + W q.index + q.layer +
-          (encStepLayerQuery I encI q).length) ∧
-        c.space q ≤ P (2 ^ kOut + 2 ^ kIn + W q.index + q.layer +
-          (encStepLayerQuery I encI q).length) := by
-  let encQ := encStepLayerQuery I encI
-  let encAcc := encProd encQ encNatList
-  obtain ⟨cb, pB, hpB, hmB, hbB⟩ := exists_cert_stepLayerBody acc W cw hpw hmw hcw
-  have hcnt_pt : ComputableInPolyTime
-      (fun q : StepLayerQuery I => 2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth))
-      encQ encNat :=
-    binary_two_pow.comp (acc.widthCapped.comp ((encStepLayerQuery_index_polyTime I encI id').prod
-      (binary_add' (encStepLayerQuery_layer_polyTime I encI id') (const 1))))
-  have hinit_pt : ComputableInPolyTime (fun q : StepLayerQuery I => (q, ([] : List ℕ)))
-      encQ encAcc := id'.prod (const [])
-  let sz (q : StepLayerQuery I) : ℕ :=
-    2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth) +
-      2 ^ (C q.index).width (min q.layer (C q.index).depth) +
-      W q.index + q.layer + (encQ q).length
-  let B (q : StepLayerQuery I) : ℕ :=
-    2 * (encQ q).length + 1 +
-      2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth) *
-        (2 * ((encNat q.modulus).length + 1) + 1)
-  have hloop := IndexFold.computableInO (NativeCertificate.ofPolyTime hcnt_pt)
-    (NativeCertificate.ofPolyTime hinit_pt) cb (fun q => pB (sz q)) (fun q => pB (sz q)) B
-    (fun q j hj => (hbB q j hj).1) (fun q j hj => (hbB q j hj).2)
-    (fun q j hj => stepLayerBody_acc_len C wiring q j hj)
-  have hout : ComputableInO (stepLayerTableCapped C wiring) (encStepLayerQuery I encI) encNatList
-      _ _ :=
-    ((ComputableInO.snd encQ encNatList).comp_linear
-      ((ComputableInO.snd encNat encAcc).comp_linear hloop)).of_enc_eq fun q => by
-      dsimp only [Function.comp_apply]
-      rw [stepLayerBody_run C wiring q _, stepLayerTableCapped]
-      rfl
-  let c : NativeCertificate (stepLayerTableCapped C wiring) (encStepLayerQuery I encI) encNatList :=
-    ⟨_, _, hout⟩
-  have hpb : PolyBounded sz (fun q => c.time q + c.space q) := by
-    dsimp only [c, B]
-    have hpo : PolyBounded sz (fun q =>
-        2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth)) :=
-      PolyBounded.self.mono fun _ => (Nat.le_add_right _ _).trans
-        ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
-    have hL : PolyBounded sz (fun q => (encQ q).length) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_left _ _
-    have h1 := (NativeCertificate.ofPolyTime_isPolynomial hcnt_pt).1.comp hL
-    have h2 := (NativeCertificate.ofPolyTime_isPolynomial hcnt_pt).2.comp hL
-    have h3 := (NativeCertificate.ofPolyTime_isPolynomial hinit_pt).1.comp hL
-    have h4 := (NativeCertificate.ofPolyTime_isPolynomial hinit_pt).2.comp hL
-    have hm (q : StepLayerQuery I) : (encNat q.modulus).length ≤ (encQ q).length := by
-      enc_len [encQ, encStepLayerQuery_apply, encStepLayerQueryFields]
-    have hcnt (q : StepLayerQuery I) :
-        (encNat (2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth))).length ≤
-          2 ^ (C q.index).width (min (q.layer + 1) (C q.index).depth) + 1 := by
-      simpa only [encNat_apply, Nat.size_eq_bits_len] using
-        (Nat.size_le_self _).trans (Nat.le_succ _)
-    growth_poly [hpo, hL, h1, h2, h3, h4, hm, hcnt]
-  obtain ⟨P, hP, hmP, hle⟩ := exists_mono_poly hpb
-  dsimp only [sz, encQ] at hle
-  exact ⟨c, P, hP, hmP, fun q => ⟨by have := hle q; omega, by have := hle q; omega⟩⟩
-
-private structure EvalLayerQuery (I : Type) where
-  index : I
-  modulus : ℕ
-  input : List ℕ
-  target : ℕ
-
-private enc_structure encEvalLayerQuery (I : Type) (encI : I ↪ List Bool) :
-    EvalLayerQuery I where
-  index : encI,
-  modulus : encNat,
-  input : encNatList,
-  target : encNat
-
-private def evalLayerTableCapped {I : Type} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (q : EvalLayerQuery I) : List ℕ :=
-  (IndexFold.run (fun u : ℕ × List ℕ =>
-      stepLayerTableCapped C wiring ⟨q.index, u.1, q.modulus, u.2⟩)
-    (min q.target (C q.index).depth)
-    (initLayerTable q.modulus ((C q.index).width (min 0 (C q.index).depth)) q.input)).2
-
-private theorem evalLayerTableCapped_eq {I : Type} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (q : EvalLayerQuery I) (hq : q.target ≤ (C q.index).depth) :
-    evalLayerTableCapped C wiring q =
-      evalLayerTable C wiring q.index q.modulus q.input q.target := by
-  unfold evalLayerTableCapped evalLayerTable
-  rw [Nat.min_eq_left hq, Nat.min_eq_left (Nat.zero_le _)]
-  have hgen : ∀ j, j ≤ (C q.index).depth →
-      (IndexFold.run (fun u : ℕ × List ℕ =>
-          stepLayerTableCapped C wiring ⟨q.index, u.1, q.modulus, u.2⟩)
-        j (initLayerTable q.modulus ((C q.index).width 0) q.input)).2 =
-      (IndexFold.run (fun u : ℕ × List ℕ =>
-          stepLayerTable C wiring q.index u.1 q.modulus u.2)
-        j (initLayerTable q.modulus ((C q.index).width 0) q.input)).2 := by
-    intro j
-    induction j with
-    | zero => intro _; rfl
-    | succ j ih =>
-      intro hj
-      simp only [IndexFold.run_succ, IndexFold.step, IndexFold.run_index, ih (by omega)]
-      exact stepLayerTableCapped_eq C wiring ⟨q.index, j, q.modulus, _⟩
-        (show j < (C q.index).depth by omega)
-  exact hgen q.target hq
-
-private def evalLayerInitFn {I : Type} (C : I → LayeredCircuit) (q : EvalLayerQuery I) :
-    EvalLayerQuery I × List ℕ :=
-  (q, initLayerTable q.modulus ((C q.index).width (min 0 (C q.index).depth)) q.input)
-
-private def evalLayerBody {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
-    (u : ℕ × (EvalLayerQuery I × List ℕ)) : EvalLayerQuery I × List ℕ :=
-  let ⟨r, ⟨q, tbl⟩⟩ := u
-  (q, stepLayerTableCapped C wiring ⟨q.index, r, q.modulus, tbl⟩)
-
-private theorem evalLayerBody_run {I : Type} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (q : EvalLayerQuery I) (j : ℕ) (hj : j ≤ (C q.index).depth) :
-    IndexFold.run (evalLayerBody C wiring) j (evalLayerInitFn C q) =
-      (j, (q, evalLayerTable C wiring q.index q.modulus q.input j)) := by
-  induction j with
-  | zero => simp [evalLayerInitFn, evalLayerTable_zero]
-  | succ j ih =>
-    rw [IndexFold.run_succ, ih (by omega), evalLayerTable_succ]
-    simp only [IndexFold.step, evalLayerBody]
-    rw [stepLayerTableCapped_eq C wiring ⟨q.index, j, q.modulus, _⟩
-      (show j < (C q.index).depth by omega)]
-
-private theorem evalLayerBody_acc_len {I : Type} {encI : I ↪ List Bool} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (q : EvalLayerQuery I) (j : ℕ)
-    (hj : j ≤ min q.target (C q.index).depth) :
-    (encProd (encEvalLayerQuery I encI) encNatList
-        (IndexFold.run (evalLayerBody C wiring) j (evalLayerInitFn C q)).2).length ≤
-      2 * (encEvalLayerQuery I encI q).length + 1 +
-        (C q.index).sizeBound * (2 * ((encNat q.modulus).length + 1) + 1) := by
-  have hjD : j ≤ (C q.index).depth := hj.trans (Nat.min_le_right _ _)
-  rw [evalLayerBody_run C wiring q j hjD]
-  have hlt : ∀ v ∈ evalLayerTable C wiring q.index q.modulus q.input j,
-      (encNat v).length ≤ (encNat q.modulus).length + 1 := fun v hv =>
-    (length_encNat_mono (mem_evalLayerTable_lt C wiring q.index q.modulus q.input j hv).le).trans
-      (length_encNat_max_one _)
-  have hll : (encNatList (evalLayerTable C wiring q.index q.modulus q.input j)).length ≤
-      (C q.index).sizeBound * (2 * ((encNat q.modulus).length + 1) + 1) :=
-    (length_encList_le encNat _ hlt).trans (by
-      rw [length_evalLayerTable]
-      exact Nat.mul_le_mul_right _ (LayeredCircuit.two_pow_width_le_sizeBound (C q.index) hjD))
-  simp only [length_encProd]; omega
-
-private theorem exists_cert_evalLayerInit {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} (acc : CoreWidthAccess encI C) :
-    ∃ (c : NativeCertificate (evalLayerInitFn C) (encEvalLayerQuery I encI)
-          (encProd (encEvalLayerQuery I encI) encNatList))
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ q, c.time q ≤ P ((C q.index).sizeBound + (encEvalLayerQuery I encI q).length) ∧
-        c.space q ≤ P ((C q.index).sizeBound + (encEvalLayerQuery I encI q).length) := by
-  let encQ := encEvalLayerQuery I encI
-  obtain ⟨cInit, pIn, hpIn, hmIn, hbIn⟩ := exists_cert_initLayerTable
-  have hmkInit_pt : ComputableInPolyTime
-      (fun q : EvalLayerQuery I =>
-        (⟨q.modulus, (C q.index).width (min 0 (C q.index).depth), q.input⟩ : InitTableQuery))
-      encQ encInitTableQuery :=
-    encInitTableQuery_mk_polyTime (encEvalLayerQuery_modulus_polyTime I encI id')
-      (acc.widthCapped.comp ((encEvalLayerQuery_index_polyTime I encI id').prod (const 0)))
-      (encEvalLayerQuery_input_polyTime I encI id')
-  let c : NativeCertificate (evalLayerInitFn C) encQ (encProd encQ encNatList) :=
-    (NativeCertificate.ofPolyTime (id' (encIn := encQ))).prod
-      (cInit.comp (NativeCertificate.ofPolyTime hmkInit_pt))
-  obtain ⟨pI, hpI, hmI, hbI⟩ := exists_mono_poly_cert (id' (encIn := encQ))
-  obtain ⟨pMI, hpMI, hmMI, hbMI⟩ := exists_mono_poly_cert hmkInit_pt
-  obtain ⟨pMIL, hpMIL, hmMIL, hbMIL⟩ := exists_mono_poly hmkInit_pt.polyBounded_length
-  let sz (q : EvalLayerQuery I) : ℕ := (C q.index).sizeBound + (encQ q).length
-  have hbd (q : EvalLayerQuery I) : c.time q + c.space q ≤
-      2 * (pI (encQ q).length + pMI (encQ q).length +
-        pIn ((C q.index).sizeBound + pMIL (encQ q).length)) := by
-    have h0 := hbIn ⟨q.modulus, (C q.index).width (min 0 (C q.index).depth), q.input⟩
-    dsimp only at h0
-    have hw0 : 2 ^ (C q.index).width (min 0 (C q.index).depth) ≤ (C q.index).sizeBound :=
-      LayeredCircuit.two_pow_width_le_sizeBound _ (Nat.min_le_right _ _)
-    have h0t := h0.1.trans (hmIn (Nat.add_le_add hw0 (hbMIL q)))
-    have h0s := h0.2.trans (hmIn (Nat.add_le_add hw0 (hbMIL q)))
-    have h1 := hbI q; have h2 := hbMI q
-    dsimp only [c, NativeCertificate.prod, NativeCertificate.comp, Function.comp_apply]
-    omega
-  have hpb : PolyBounded sz (fun q => c.time q + c.space q) := by
-    have hSB : PolyBounded sz (fun q => (C q.index).sizeBound) :=
-      PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
-    have hL : PolyBounded sz (fun q => (encQ q).length) :=
-      PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
-    have hR : PolyBounded sz (fun q => 2 * (pI (encQ q).length + pMI (encQ q).length +
-        pIn ((C q.index).sizeBound + pMIL (encQ q).length))) := by growth_poly [hSB, hL]
-    exact hR.mono hbd
-  obtain ⟨P, hP, hmP, hle⟩ := exists_mono_poly hpb
-  dsimp only [sz, encQ] at hle
-  exact ⟨c, P, hP, hmP, fun q => ⟨by have := hle q; omega, by have := hle q; omega⟩⟩
-
-private theorem evalLayerMkStep_polyTime {I : Type} {encI : I ↪ List Bool} :
-    ComputableInPolyTime
-      (fun u : ℕ × (EvalLayerQuery I × List ℕ) =>
-        let ⟨r, ⟨q, tbl⟩⟩ := u; (⟨q.index, r, q.modulus, tbl⟩ : StepLayerQuery I))
-      (encProd encNat (encProd (encEvalLayerQuery I encI) encNatList))
-      (encStepLayerQuery I encI) := by
-  let encQ := encEvalLayerQuery I encI
-  let encAcc := encProd encQ encNatList
-  have hq := (fst encQ encNatList).comp (snd encNat encAcc)
-  exact encStepLayerQuery_mk_polyTime I encI (encEvalLayerQuery_index_polyTime I encI hq)
-    (fst encNat encAcc) (encEvalLayerQuery_modulus_polyTime I encI hq)
-    ((snd encQ encNatList).comp (snd encNat encAcc))
-
-private theorem evalLayerBody_polyBounded_R {I : Type} {encI : I ↪ List Bool}
-    (C : I → LayeredCircuit) (W : I → ℕ) {pQ pMS pMSL pSt : ℕ → ℕ}
-    (hpQ : Cslib.PolynomiallyBounded pQ) (hpMS : Cslib.PolynomiallyBounded pMS)
-    (hpMSL : Cslib.PolynomiallyBounded pMSL) (hpSt : Cslib.PolynomiallyBounded pSt) :
-    let encQ := encEvalLayerQuery I encI
-    let B (q : EvalLayerQuery I) : ℕ :=
-      2 * (encQ q).length + 1 + (C q.index).sizeBound * (2 * ((encNat q.modulus).length + 1) + 1)
-    let S (q : EvalLayerQuery I) : ℕ := 2 * (encNat (C q.index).sizeBound).length + 1 + B q
-    PolyBounded (fun q : EvalLayerQuery I => W q.index + (C q.index).sizeBound + (encQ q).length)
-      (fun q : EvalLayerQuery I =>
-        pQ (S q) + pMS (S q) +
-          pSt (2 * (C q.index).sizeBound + W q.index + (C q.index).sizeBound + pMSL (S q))) := by
-  intro encQ B S
-  let sz (q : EvalLayerQuery I) : ℕ := W q.index + (C q.index).sizeBound + (encQ q).length
-  dsimp only [S, B]
-  have hW : PolyBounded sz (fun q => W q.index) :=
-    PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
-  have hSB : PolyBounded sz (fun q => (C q.index).sizeBound) :=
-    PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
-  have hL : PolyBounded sz (fun q => (encQ q).length) :=
-    PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
-  have hm (q : EvalLayerQuery I) : (encNat q.modulus).length ≤ (encQ q).length := by
-    enc_len [encQ, encEvalLayerQuery_apply, encEvalLayerQueryFields]
-  have hsb_len : PolyBounded sz (fun q => (encNat (C q.index).sizeBound).length) :=
-    (hSB.add (.const 1)).mono fun q => by
-      simpa only [encNat_apply, Nat.size_eq_bits_len] using
-        (Nat.size_le_self _).trans (Nat.le_succ _)
-  growth_poly [hW, hSB, hL, hm, hsb_len]
-
-private theorem exists_cert_evalLayerBody {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool}
-    (acc : CoreWidthAccess encI C) (W : I → ℕ)
-    (cw : NativeCertificate wiring (encWiringQuery I encI encNat) encBool)
-    {pw : ℕ → ℕ} (hpw : Cslib.PolynomiallyBounded pw) (hmw : Monotone pw)
-    (hcw : ∀ q : WiringQuery I,
-      cw.time q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length) ∧
-      cw.space q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length)) :
-    let encQ := encEvalLayerQuery I encI
-    let encAcc := encProd encQ encNatList
-    ∃ (cb : NativeCertificate (evalLayerBody C wiring) (encProd encNat encAcc) encAcc)
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ q j, j ≤ min q.target (C q.index).depth →
-        let sz := W q.index + (C q.index).sizeBound + (encQ q).length
-        cb.time (IndexFold.run (evalLayerBody C wiring) j (evalLayerInitFn C q)) ≤ P sz ∧
-          cb.space (IndexFold.run (evalLayerBody C wiring) j (evalLayerInitFn C q)) ≤ P sz := by
-  intro encQ encAcc
-  let encSt := encProd encNat encAcc
-  obtain ⟨cStep, pSt, hpSt, hmSt, hbSt⟩ := exists_cert_stepLayerTableCapped acc W cw hpw hmw hcw
-  have hmkStep_pt := evalLayerMkStep_polyTime (I := I) (encI := encI)
-  let cb : NativeCertificate (evalLayerBody C wiring) encSt encAcc :=
-    ((NativeCertificate.ofPolyTime ((fst encQ encNatList).comp (snd encNat encAcc))).prod
-      (cStep.comp (NativeCertificate.ofPolyTime hmkStep_pt))).congr fun _ => rfl
-  obtain ⟨pMS, hpMS, hmMS, hbMS⟩ := exists_mono_poly_cert hmkStep_pt
-  obtain ⟨pMSL, hpMSL, hmMSL, hbMSL⟩ := exists_mono_poly hmkStep_pt.polyBounded_length
-  obtain ⟨pQ, hpQ, hmQ, hbQ⟩ := exists_mono_poly_cert
-    ((fst encQ encNatList).comp (snd encNat encAcc))
-  let B (q : EvalLayerQuery I) : ℕ :=
-    2 * (encQ q).length + 1 + (C q.index).sizeBound * (2 * ((encNat q.modulus).length + 1) + 1)
-  let S (q : EvalLayerQuery I) : ℕ := 2 * (encNat (C q.index).sizeBound).length + 1 + B q
-  let R (q : EvalLayerQuery I) : ℕ :=
-    pQ (S q) + pMS (S q) + pSt (2 * (C q.index).sizeBound + W q.index + (C q.index).sizeBound +
-      pMSL (S q))
-  have hcb_b (q : EvalLayerQuery I) (j : ℕ) (hj : j ≤ min q.target (C q.index).depth) :
-      cb.time (IndexFold.run (evalLayerBody C wiring) j (evalLayerInitFn C q)) ≤ R q ∧
-        cb.space (IndexFold.run (evalLayerBody C wiring) j (evalLayerInitFn C q)) ≤ R q := by
-    have hjD : j ≤ (C q.index).depth := hj.trans (Nat.min_le_right _ _)
-    have hcnt_le : min q.target (C q.index).depth ≤ (C q.index).sizeBound :=
-      (Nat.min_le_right _ _).trans (LayeredCircuit.depth_le_sizeBound _)
-    have hst' : (encSt (IndexFold.run (evalLayerBody C wiring) j (evalLayerInitFn C q))).length ≤
-        S q :=
-      (IndexFold.length_run_le (evalLayerBody C wiring) (evalLayerInitFn C q) hj
-        (evalLayerBody_acc_len C wiring q j hj)).trans (by
-        have := length_encNat_mono hcnt_le; dsimp only [S, B, encQ]; omega)
-    have h1 := (hbQ _).imp (·.trans (hmQ hst')) (·.trans (hmQ hst'))
-    have h2 := (hbMS _).imp (·.trans (hmMS hst')) (·.trans (hmMS hst'))
-    have hsl := (hbMSL _).trans (hmMSL hst')
-    have h3 := hbSt ⟨q.index, j, q.modulus,
-      (IndexFold.run (evalLayerBody C wiring) j (evalLayerInitFn C q)).2.2⟩
-    have hw1 : 2 ^ (C q.index).width (min j (C q.index).depth) ≤ (C q.index).sizeBound :=
-      LayeredCircuit.two_pow_width_le_sizeBound _ (Nat.min_le_right _ _)
-    have hw2 : 2 ^ (C q.index).width (min (j + 1) (C q.index).depth) ≤ (C q.index).sizeBound :=
-      LayeredCircuit.two_pow_width_le_sizeBound _ (Nat.min_le_right _ _)
-    have hjS : j ≤ (C q.index).sizeBound := hjD.trans (LayeredCircuit.depth_le_sizeBound _)
-    rw [evalLayerBody_run C wiring q j hjD] at h1 h2 hsl h3 ⊢
-    dsimp only at hsl h3
-    have harg : 2 ^ (C q.index).width (min (j + 1) (C q.index).depth) +
-        2 ^ (C q.index).width (min j (C q.index).depth) + W q.index + j +
-        (encStepLayerQuery I encI ⟨q.index, j, q.modulus,
-          evalLayerTable C wiring q.index q.modulus q.input j⟩).length ≤
-        2 * (C q.index).sizeBound + W q.index + (C q.index).sizeBound + pMSL (S q) := by omega
-    have h3t := h3.1.trans (hmSt harg); have h3s := h3.2.trans (hmSt harg)
-    dsimp only [cb, NativeCertificate.congr, NativeCertificate.comp, NativeCertificate.prod,
-      Function.comp_apply, R]
-    exact ⟨by omega, by omega⟩
-  obtain ⟨P, hP, hmP, hPle⟩ :=
-    exists_mono_poly (evalLayerBody_polyBounded_R (encI := encI) C W hpQ hpMS hpMSL hpSt)
-  exact ⟨cb, P, hP, hmP, fun q j hj =>
-    ⟨(hcb_b q j hj).1.trans (hPle q), (hcb_b q j hj).2.trans (hPle q)⟩⟩
-
-private theorem exists_cert_evalLayerTableCapped {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool}
-    (acc : CoreWidthAccess encI C) (W : I → ℕ)
-    (cw : NativeCertificate wiring (encWiringQuery I encI encNat) encBool)
-    {pw : ℕ → ℕ} (hpw : Cslib.PolynomiallyBounded pw) (hmw : Monotone pw)
-    (hcw : ∀ q : WiringQuery I,
-      cw.time q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length) ∧
-      cw.space q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length)) :
-    ∃ (c : NativeCertificate (evalLayerTableCapped C wiring) (encEvalLayerQuery I encI) encNatList)
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ q, c.time q ≤ P (W q.index + (C q.index).sizeBound +
-          (encEvalLayerQuery I encI q).length) ∧
-        c.space q ≤ P (W q.index + (C q.index).sizeBound +
-          (encEvalLayerQuery I encI q).length) := by
-  let encQ := encEvalLayerQuery I encI
-  let encAcc := encProd encQ encNatList
-  obtain ⟨cInitAcc, pIn, hpIn, hmIn, hbIn⟩ := exists_cert_evalLayerInit acc
-  obtain ⟨cb, pB, hpB, hmB, hbB⟩ := exists_cert_evalLayerBody acc W cw hpw hmw hcw
-  have hcnt_pt : ComputableInPolyTime (fun q : EvalLayerQuery I => min q.target (C q.index).depth)
-      encQ encNat :=
-    binary_min' (encEvalLayerQuery_target_polyTime I encI id')
-      (acc.depth.comp (encEvalLayerQuery_index_polyTime I encI id'))
-  let sz (q : EvalLayerQuery I) : ℕ := W q.index + (C q.index).sizeBound + (encQ q).length
-  let B (q : EvalLayerQuery I) : ℕ :=
-    2 * (encQ q).length + 1 + (C q.index).sizeBound * (2 * ((encNat q.modulus).length + 1) + 1)
-  have hloop := IndexFold.computableInO (NativeCertificate.ofPolyTime hcnt_pt) cInitAcc cb
-    (fun q => pB (sz q)) (fun q => pB (sz q)) B
-    (fun q j hj => (hbB q j hj).1) (fun q j hj => (hbB q j hj).2)
-    (fun q j hj => evalLayerBody_acc_len C wiring q j hj)
-  have hout : ComputableInO (evalLayerTableCapped C wiring) (encEvalLayerQuery I encI) encNatList
-      _ _ :=
-    ((ComputableInO.snd encQ encNatList).comp_linear
-      ((ComputableInO.snd encNat encAcc).comp_linear hloop)).of_enc_eq fun q => by
-      dsimp only [Function.comp_apply]
-      rw [evalLayerBody_run C wiring q _ (Nat.min_le_right _ _)]
-      have hcap := evalLayerTableCapped_eq C wiring ⟨q.index, q.modulus, q.input,
-        min q.target (C q.index).depth⟩ (Nat.min_le_right _ _)
-      dsimp only [evalLayerTableCapped] at hcap ⊢
-      rw [Nat.min_eq_left (Nat.min_le_right _ _)] at hcap
-      exact congrArg encNatList hcap
-  let c : NativeCertificate (evalLayerTableCapped C wiring) (encEvalLayerQuery I encI) encNatList :=
-    ⟨_, _, hout⟩
-  have hpb : PolyBounded sz (fun q => c.time q + c.space q) := by
-    dsimp only [c, B]
-    have hSB : PolyBounded sz (fun q => (C q.index).sizeBound) :=
-      PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
-    have hL : PolyBounded sz (fun q => (encQ q).length) :=
-      PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
-    have h1 := (NativeCertificate.ofPolyTime_isPolynomial hcnt_pt).1.comp hL
-    have h2 := (NativeCertificate.ofPolyTime_isPolynomial hcnt_pt).2.comp hL
-    have hm (q : EvalLayerQuery I) : (encNat q.modulus).length ≤ (encQ q).length := by
-      enc_len [encQ, encEvalLayerQuery_apply, encEvalLayerQueryFields]
-    have hmin_le : PolyBounded sz (fun q => min q.target (C q.index).depth) :=
-      hSB.mono fun q => (Nat.min_le_right _ _).trans (LayeredCircuit.depth_le_sizeBound _)
-    have hcnt_len : PolyBounded sz (fun q => (encNat (min q.target (C q.index).depth)).length) :=
-      (hSB.add (.const 1)).mono fun q =>
-        (length_encNat_mono
-          ((Nat.min_le_right _ _).trans (LayeredCircuit.depth_le_sizeBound _))).trans
-          (by simpa only [encNat_apply, Nat.size_eq_bits_len] using
-            (Nat.size_le_self _).trans (Nat.le_succ _))
-    have hit (q : EvalLayerQuery I) := (hbIn q).1
-    have his (q : EvalLayerQuery I) := (hbIn q).2
-    growth_poly [hSB, hL, h1, h2, hm, hmin_le, hcnt_len, hit, his]
-  obtain ⟨P, hP, hmP, hle⟩ := exists_mono_poly hpb
-  dsimp only [sz, encQ] at hle
-  exact ⟨c, P, hP, hmP, fun q => ⟨by have := hle q; omega, by have := hle q; omega⟩⟩
-
-/-! #### Native `ComputableInO` certificates for sumcheck and line polynomials -/
-
-private theorem sumcheckTripleQuery_polyTime {I : Type} {encI : I ↪ List Bool} (g : Gate) :
-    ComputableInPolyTime
-      (fun u : SumcheckRoundQuery I × ℕ =>
-        let n := 2 ^ u.1.kIn
-        (⟨u.1.index, g, u.1.layer, binaryWord u.1.kOut (u.2 / n / n),
-          binaryWord u.1.kIn (u.2 / n % n), binaryWord u.1.kIn (u.2 % n)⟩ : WiringQuery I))
-      (encProd (encSumcheckRoundQuery I encI) encNat) (encWiringQuery I encI encNat) := by
-  have hq := fst (encSumcheckRoundQuery I encI) encNat
-  have ht := snd (encSumcheckRoundQuery I encI) encNat
-  have hkIn := encSumcheckRoundQuery_kIn_polyTime I encI hq
-  have hkOut := encSumcheckRoundQuery_kOut_polyTime I encI hq
-  have hn := binary_two_pow.comp hkIn
-  exact encWiringQuery_mk_polyTime I encI encNat (encSumcheckRoundQuery_index_polyTime I encI hq)
-    (const g) (encSumcheckRoundQuery_layer_polyTime I encI hq)
-    (binaryWord_polyTime hkOut (binary_div' (binary_div' ht hn) hn))
-    (binaryWord_polyTime hkIn (binary_mod' (binary_div' ht hn) hn))
-    (binaryWord_polyTime hkIn (binary_mod' ht hn))
-
-private def sumcheckTripleEvals {I : Type} (u : SumcheckRoundQuery I × ℕ) :
-    (ℕ × ℕ) × (ℕ × ℕ) :=
-  let ⟨q, t⟩ := u
-  let n := 2 ^ q.kIn; let m := max q.modulus 1
-  let uBits := binaryWord q.kIn (t / n % n); let vBits := binaryWord q.kIn (t % n)
-  let j := q.challenges.length
-  let L0 := if j < q.kIn then evalTableMLEMod q.modulus q.kIn q.table
-    (q.challenges ++ 0 :: (uBits.drop (j + 1)).map Bool.toNat)
-    else evalTableMLEMod q.modulus q.kIn q.table (q.challenges.take q.kIn)
-  let L1 := if j < q.kIn then subModNat q.modulus
-    (evalTableMLEMod q.modulus q.kIn q.table
-      (q.challenges ++ 1 :: (uBits.drop (j + 1)).map Bool.toNat)) L0 else 0
-  let R0 := if j < q.kIn then q.table.getD (t % n) 0 % m
-    else evalTableMLEMod q.modulus q.kIn q.table
-      (q.challenges.drop q.kIn ++ 0 :: (vBits.drop (j - q.kIn + 1)).map Bool.toNat)
-  let R1 := if j < q.kIn then 0 else subModNat q.modulus
-    (evalTableMLEMod q.modulus q.kIn q.table
-      (q.challenges.drop q.kIn ++ 1 :: (vBits.drop (j - q.kIn + 1)).map Bool.toNat)) R0
-  ((L0, L1), (R0, R1))
-
-private theorem sumcheckTripleEvals_polyTime {I : Type} {encI : I ↪ List Bool} :
-    ComputableInPolyTime (sumcheckTripleEvals (I := I))
-      (encProd (encSumcheckRoundQuery I encI) encNat)
-      (encProd (encProd encNat encNat) (encProd encNat encNat)) := by
-  let encQ := encSumcheckRoundQuery I encI
-  let encIn := encProd encQ encNat
-  have hq := fst encQ encNat; have ht := snd encQ encNat
-  have hkIn := encSumcheckRoundQuery_kIn_polyTime I encI hq
-  have hp := encSumcheckRoundQuery_modulus_polyTime I encI hq
-  have htab := encSumcheckRoundQuery_table_polyTime I encI hq
-  have hch := encSumcheckRoundQuery_challenges_polyTime I encI hq
-  have hn := binary_two_pow.comp hkIn
-  have huBits := binaryWord_polyTime hkIn (binary_mod' (binary_div' ht hn) hn)
-  have hvIdx := binary_mod' ht hn
-  have hvBits := binaryWord_polyTime hkIn hvIdx
-  have hm := binary_max' hp (const 1)
-  have hj := (length_list encNat).comp hch
-  have hlt := binary_lt' (unary_to_binary.comp hj) (unary_to_binary.comp hkIn)
-  have hBoolToNat : ComputableInPolyTime
-      (fun p : (SumcheckRoundQuery I × ℕ) × Bool => p.2.toNat) (encProd encIn encBool) encNat :=
-    (ite' (snd encIn encBool) (const (encOut := encNat) 1) (const (encOut := encNat) 0)).of_enc_eq
-      fun ⟨_, b⟩ => by cases b <;> rfl
-  have hDropU := mapWithInput (f := fun _ b => b.toNat)
-    (bitsToList.comp (bitsDropWithInput huBits (unary_add' hj (const 1)))) hBoolToNat
-  have hDropV := mapWithInput (f := fun _ b => b.toNat)
-    (bitsToList.comp (bitsDropWithInput hvBits (unary_add' (unary_sub' hj hkIn) (const 1))))
-    hBoolToNat
-  have evalMLE {r : SumcheckRoundQuery I × ℕ → List ℕ}
-      (hr : ComputableInPolyTime r encIn encNatList) :
-      ComputableInPolyTime (fun x => evalTableMLEMod x.1.modulus x.1.kIn x.1.table (r x))
-        encIn encNat :=
-    computableInPolyTime_evalTableMLEMod.comp ((encTablePoint_mk_polyTime hp hkIn hr).prod htab)
-  have hL0 := ite' hlt
-    (evalMLE ((listAppend encNat).comp (hch.prod ((cons encNat).comp ((const 0).prod hDropU)))))
-    (evalMLE (listTakeWithInput hch hkIn))
-  have hL1 := ite' hlt
-    (computableInPolyTime_subModNat hp
-      (evalMLE ((listAppend encNat).comp (hch.prod ((cons encNat).comp ((const 1).prod hDropU)))))
-      hL0)
-    (const 0)
-  have hChDrop := listDropWithInput hch hkIn
-  have hR0 := ite' hlt (binary_mod' (listGetD_binary_nat htab hvIdx) hm)
-    (evalMLE ((listAppend encNat).comp (hChDrop.prod ((cons encNat).comp ((const 0).prod hDropV)))))
-  have hR1 := ite' hlt (const 0)
-    (computableInPolyTime_subModNat hp
-      (evalMLE ((listAppend encNat).comp
-        (hChDrop.prod ((cons encNat).comp ((const 1).prod hDropV))))) hR0)
-  exact ((hL0.prod hL1).prod (hR0.prod hR1)).of_enc_eq fun ⟨q, t⟩ => by
-    dsimp only [Function.comp_apply, sumcheckTripleEvals]
-    congr 1; simp [decide_eq_true_eq]
-
-private def sumcheckTriplePost {I : Type} (p : (SumcheckRoundQuery I × ℕ) × (Bool × Bool)) : ℕ :=
-  let ⟨⟨q, t⟩, ⟨isAdd, isMul⟩⟩ := p
-  if !(isAdd || isMul) then 0
+private def paddedCoreHistoryReply {I : Type} {encI : I ↪ List Bool} {C : I → LayeredCircuit}
+    {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W)
+    (x : Instance I × (Interaction.History × List Bool)) (pad : ℕ) : List Bool :=
+  let inst := x.1
+  let s := paddedCoreStateOfHistory acc inst x.2.1 pad
+  if !s.started || s.remaining = 0 || s.awaitingChallenge then
+    []
   else
-    let n := 2 ^ q.kIn; let m := max q.modulus 1
-    let aBits := binaryWord q.kOut (t / n / n)
-    let uvBits := binaryWord q.kIn (t / n % n) ++ binaryWord q.kIn (t % n)
-    let j := q.challenges.length
-    let weight := (evalIndicatorMod q.modulus aBits q.point *
-      evalIndicatorMod q.modulus (uvBits.take j) q.challenges) % m
-    let ⟨⟨L0, L1⟩, ⟨R0, R1⟩⟩ := sumcheckTripleEvals (q, t)
-    let A0 := ((if isAdd then (L0 + R0) % m else 0) + (if isMul then (L0 * R0) % m else 0)) % m
-    let A1 := ((if isAdd then (L1 + R1) % m else 0) +
-      (if isMul then (L0 * R1 + L1 * R0) % m else 0)) % m
-    if uvBits.getD j false then
-      match q.coeffIdx with | 0 => 0 | 1 => (weight * A0) % m | _ => (weight * A1) % m
+    let i := s.remaining - 1
+    let kIn := acc.widthP ((inst.index, pad), i)
+    let kOut := acc.widthP ((inst.index, pad), i + 1)
+    let tbl := paddedEvalLayerTable acc inst.index inst.modulus inst.input i pad
+    if s.challenges.length < 2 * kIn then
+      let c0 := paddedSumcheckRoundCoeff acc ⟨inst.index, i, kIn, kOut, inst.modulus, tbl, s.point,
+        s.challenges, 0⟩ pad
+      let c1 := paddedSumcheckRoundCoeff acc ⟨inst.index, i, kIn, kOut, inst.modulus, tbl, s.point,
+        s.challenges, 1⟩ pad
+      let c2 := paddedSumcheckRoundCoeff acc ⟨inst.index, i, kIn, kOut, inst.modulus, tbl, s.point,
+        s.challenges, 2⟩ pad
+      encodeResidues inst.modulus [c0, c1, c2]
     else
-      match q.coeffIdx with
-      | 0 => (weight * A0) % m
-      | 1 => (weight * subModNat q.modulus A1 A0) % m
-      | _ => (weight * subModNat q.modulus 0 A1) % m
+      let y := s.challenges.take kIn
+      let w := (s.challenges.drop kIn).take kIn
+      encodeResidues inst.modulus (paddedLinePolyCoeffs inst.modulus kIn tbl y w pad)
 
-private theorem sumcheckTriplePost_polyTime {I : Type} {encI : I ↪ List Bool} :
-    ComputableInPolyTime (sumcheckTriplePost (I := I))
-      (encProd (encProd (encSumcheckRoundQuery I encI) encNat) (encProd encBool encBool))
-      encNat := by
-  let encQ := encSumcheckRoundQuery I encI
-  let encIn := encProd encQ encNat
-  have hu1 := fst encIn (encProd encBool encBool)
-  have hu2 := snd encIn (encProd encBool encBool)
-  have hq := (fst encQ encNat).comp hu1; have ht := (snd encQ encNat).comp hu1
-  have hkIn := encSumcheckRoundQuery_kIn_polyTime I encI hq
-  have hkOut := encSumcheckRoundQuery_kOut_polyTime I encI hq
-  have hp := encSumcheckRoundQuery_modulus_polyTime I encI hq
-  have hz := encSumcheckRoundQuery_point_polyTime I encI hq
-  have hch := encSumcheckRoundQuery_challenges_polyTime I encI hq
-  have hci := encSumcheckRoundQuery_coeffIdx_polyTime I encI hq
-  have hn := binary_two_pow.comp hkIn; have hm := binary_max' hp (const 1)
-  have haBits := binaryWord_polyTime hkOut (binary_div' (binary_div' ht hn) hn)
-  have huv := bitsAppend (binaryWord_polyTime hkIn (binary_mod' (binary_div' ht hn) hn))
-    (binaryWord_polyTime hkIn (binary_mod' ht hn))
-  have hj := (length_list encNat).comp hch
-  have hW := binary_mod' (binary_mul' (computableInPolyTime_evalIndicatorMod hp haBits hz)
-    (computableInPolyTime_evalIndicatorMod hp (bitsTakeWithInput huv hj) hch)) hm
-  have hEv := (sumcheckTripleEvals_polyTime (I := I) (encI := encI)).comp hu1
-  let encP2 := encProd encNat encNat
-  have hL0 := (fst encNat encNat).comp ((fst encP2 encP2).comp hEv)
-  have hL1 := (snd encNat encNat).comp ((fst encP2 encP2).comp hEv)
-  have hR0 := (fst encNat encNat).comp ((snd encP2 encP2).comp hEv)
-  have hR1 := (snd encNat encNat).comp ((snd encP2 encP2).comp hEv)
-  have hbAdd := (fst encBool encBool).comp hu2; have hbMul := (snd encBool encBool).comp hu2
-  have hA0 := binary_mod' (binary_add'
-    (ite' hbAdd (binary_mod' (binary_add' hL0 hR0) hm) (const 0))
-    (ite' hbMul (binary_mod' (binary_mul' hL0 hR0) hm) (const 0))) hm
-  have hA1 := binary_mod' (binary_add'
-    (ite' hbAdd (binary_mod' (binary_add' hL1 hR1) hm) (const 0))
-    (ite' hbMul (binary_mod' (binary_add' (binary_mul' hL0 hR1) (binary_mul' hL1 hR0)) hm)
-      (const 0))) hm
-  have hTrue := ite' (decide_eq' hci (const 0)) (const 0)
-    (ite' (decide_eq' hci (const 1)) (binary_mod' (binary_mul' hW hA0) hm)
-      (binary_mod' (binary_mul' hW hA1) hm))
-  have hFalse := ite' (decide_eq' hci (const 0)) (binary_mod' (binary_mul' hW hA0) hm)
-    (ite' (decide_eq' hci (const 1))
-      (binary_mod' (binary_mul' hW (computableInPolyTime_subModNat hp hA1 hA0)) hm)
-      (binary_mod' (binary_mul' hW (computableInPolyTime_subModNat hp (const 0) hA1)) hm))
-  have hcomb := ite' (bool_or.comp (hbAdd.prod hbMul))
-    (ite' (bitsGetDWithInput huv hj false) hTrue hFalse) (const 0)
-  refine hcomb.of_enc_eq fun ⟨⟨q, t⟩, ⟨isAdd, isMul⟩⟩ => congrArg encNat ?_
-  rcases q with ⟨idx, lay, kIn, kOut, p, tbl, pt, ch, ci⟩
-  dsimp only [Function.comp_apply, sumcheckTriplePost]
-  cases isAdd <;> cases isMul
-  · simp
-  all_goals
-    simp only [Bool.true_or, Bool.false_or, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-    cases hbit : (binaryWord kIn (t / 2 ^ kIn % 2 ^ kIn) ++
-        binaryWord kIn (t % 2 ^ kIn)).getD ch.length false
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      cases ci with | zero => simp | succ d => cases d <;> simp
-    · simp only [↓reduceIte]
-      cases ci with | zero => simp | succ d => cases d <;> simp
-
-private theorem exists_cert_sumcheckTripleCoeff {I : Type} {encI : I ↪ List Bool}
-    {wiring : WiringQuery I → Bool} (W : I → ℕ)
-    (cw : NativeCertificate wiring (encWiringQuery I encI encNat) encBool)
-    {pw : ℕ → ℕ} (hpw : Cslib.PolynomiallyBounded pw) (hmw : Monotone pw)
-    (hcw : ∀ q : WiringQuery I,
-      cw.time q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length) ∧
-      cw.space q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length)) :
-    ∃ (c : NativeCertificate
-          (fun u : SumcheckRoundQuery I × ℕ => sumcheckTripleCoeff wiring u.1 u.2)
-        (encProd (encSumcheckRoundQuery I encI) encNat) encNat)
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ u, c.time u ≤ P (W u.1.index + u.1.layer +
-          (encProd (encSumcheckRoundQuery I encI) encNat u).length) ∧
-        c.space u ≤ P (W u.1.index + u.1.layer +
-          (encProd (encSumcheckRoundQuery I encI) encNat u).length) := by
-  let encIn := encProd (encSumcheckRoundQuery I encI) encNat
-  have hqAdd_pt := sumcheckTripleQuery_polyTime (I := I) (encI := encI) .add
-  have hqMul_pt := sumcheckTripleQuery_polyTime (I := I) (encI := encI) .mul
-  have hpost_pt := sumcheckTriplePost_polyTime (I := I) (encI := encI)
-  let cTerm : NativeCertificate
-      (fun u : SumcheckRoundQuery I × ℕ => sumcheckTripleCoeff wiring u.1 u.2) encIn encNat :=
-    ((NativeCertificate.ofPolyTime hpost_pt).comp
-      ((NativeCertificate.ofPolyTime (id' (encIn := encIn))).prod
-        ((cw.comp (NativeCertificate.ofPolyTime hqAdd_pt)).prod
-          (cw.comp (NativeCertificate.ofPolyTime hqMul_pt))))).congr fun _ => rfl
-  obtain ⟨pA, hpA, hmA, hbA⟩ := exists_mono_poly_cert hqAdd_pt
-  obtain ⟨pM, hpM, hmM, hbM⟩ := exists_mono_poly_cert hqMul_pt
-  obtain ⟨pP, hpP, hmP, hbP⟩ := exists_mono_poly_cert hpost_pt
-  obtain ⟨pI, hpI, hmI, hbI⟩ := exists_mono_poly_cert (id' (encIn := encIn))
-  obtain ⟨pLA, hpLA, hmLA, hbLA⟩ := exists_mono_poly hqAdd_pt.polyBounded_length
-  obtain ⟨pLM, hpLM, hmLM, hbLM⟩ := exists_mono_poly hqMul_pt.polyBounded_length
-  let B (u : SumcheckRoundQuery I × ℕ) : ℕ :=
-    let L := (encIn u).length
-    pI L + pA L + pM L + pP (2 * L + 5) +
-      pw (W u.1.index + u.1.layer + pLA L) + pw (W u.1.index + u.1.layer + pLM L)
-  have hleB (u : SumcheckRoundQuery I × ℕ) : cTerm.time u ≤ B u ∧ cTerm.space u ≤ B u := by
-    let n := 2 ^ u.1.kIn
-    let qA : WiringQuery I := ⟨u.1.index, .add, u.1.layer, binaryWord u.1.kOut (u.2 / n / n),
-      binaryWord u.1.kIn (u.2 / n % n), binaryWord u.1.kIn (u.2 % n)⟩
-    let qM : WiringQuery I := ⟨u.1.index, .mul, u.1.layer, binaryWord u.1.kOut (u.2 / n / n),
-      binaryWord u.1.kIn (u.2 / n % n), binaryWord u.1.kIn (u.2 % n)⟩
-    have hsp : (encProd encIn (encProd encBool encBool) (u, (wiring qA, wiring qM))).length ≤
-        2 * (encIn u).length + 5 := by
-      simp only [length_encProd, encBool_apply, List.length_singleton]; omega
-    have h4 := (hbP (u, (wiring qA, wiring qM))).imp (·.trans (hmP hsp)) (·.trans (hmP hsp))
-    have h5 := hcw qA; have h6 := hcw qM
-    have h5t := h5.1.trans (hmw (Nat.add_le_add_left (hbLA u) _))
-    have h5s := h5.2.trans (hmw (Nat.add_le_add_left (hbLA u) _))
-    have h6t := h6.1.trans (hmw (Nat.add_le_add_left (hbLM u) _))
-    have h6s := h6.2.trans (hmw (Nat.add_le_add_left (hbLM u) _))
-    have h1 := hbI u; have h2 := hbA u; have h3 := hbM u
-    dsimp only [qA, qM, n, encIn] at h1 h2 h3 h4 h5t h5s h6t h6s
-    dsimp only [cTerm, NativeCertificate.congr, NativeCertificate.comp, NativeCertificate.prod,
-      Function.comp_apply, B, encIn]
-    exact ⟨by omega, by omega⟩
-  let sz (u : SumcheckRoundQuery I × ℕ) : ℕ := W u.1.index + u.1.layer + (encIn u).length
-  have hpb : PolyBounded sz B := by
-    have hL : PolyBounded sz (fun u => (encIn u).length) :=
-      PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
-    have hW : PolyBounded sz (fun u => W u.1.index + u.1.layer) :=
-      PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
-    dsimp only [B]; growth_poly [hL, hW]
-  obtain ⟨P, hP, hmP, hPle⟩ := exists_mono_poly hpb
-  dsimp only [sz] at hPle
-  exact ⟨cTerm, P, hP, hmP, fun u => ⟨(hleB u).1.trans (hPle u), (hleB u).2.trans (hPle u)⟩⟩
-
-private theorem sumcheckTripleCoeff_lt {I : Type} (wiring : WiringQuery I → Bool)
-    (q : SumcheckRoundQuery I) (t : ℕ) :
-    sumcheckTripleCoeff wiring q t < max q.modulus 1 := by
-  rcases q with ⟨idx, lay, kIn, kOut, p, tbl, pt, ch, ci⟩
-  unfold sumcheckTripleCoeff; dsimp only
-  set isAdd := wiring ⟨idx, .add, lay, binaryWord kOut (t / 2 ^ kIn / 2 ^ kIn),
-    binaryWord kIn (t / 2 ^ kIn % 2 ^ kIn), binaryWord kIn (t % 2 ^ kIn)⟩
-  set isMul := wiring ⟨idx, .mul, lay, binaryWord kOut (t / 2 ^ kIn / 2 ^ kIn),
-    binaryWord kIn (t / 2 ^ kIn % 2 ^ kIn), binaryWord kIn (t % 2 ^ kIn)⟩
-  cases h0 : !(isAdd || isMul)
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    cases hb : (binaryWord kIn (t / 2 ^ kIn % 2 ^ kIn) ++
-        binaryWord kIn (t % 2 ^ kIn)).getD ch.length false
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      cases ci with
-      | zero => exact Nat.mod_lt _ (by omega)
-      | succ d => cases d <;> exact Nat.mod_lt _ (by omega)
-    · simp only [↓reduceIte]
-      cases ci with
-      | zero => change 0 < max p 1; omega
-      | succ d => cases d <;> exact Nat.mod_lt _ (by omega)
-  · simp only [↓reduceIte]; omega
-
-private theorem exists_cert_sumcheckRoundCoeffQuery {I : Type} {encI : I ↪ List Bool}
-    {wiring : WiringQuery I → Bool} (W : I → ℕ)
-    (cw : NativeCertificate wiring (encWiringQuery I encI encNat) encBool)
-    {pw : ℕ → ℕ} (hpw : Cslib.PolynomiallyBounded pw) (hmw : Monotone pw)
-    (hcw : ∀ q : WiringQuery I,
-      cw.time q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length) ∧
-      cw.space q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length)) :
-    ∃ (c : NativeCertificate
-        (fun q : SumcheckRoundQuery I =>
-          modSum (fun u : SumcheckRoundQuery I × ℕ => sumcheckTripleCoeff wiring u.1 u.2)
-            (fun q => max q.modulus 1) (fun q => 2 ^ q.kOut * 2 ^ q.kIn * 2 ^ q.kIn) q)
-        (encSumcheckRoundQuery I encI) encNat)
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ q, c.time q ≤ P (2 ^ q.kOut + 2 ^ q.kIn + W q.index + q.layer +
-          (encSumcheckRoundQuery I encI q).length) ∧
-        c.space q ≤ P (2 ^ q.kOut + 2 ^ q.kIn + W q.index + q.layer +
-          (encSumcheckRoundQuery I encI q).length) := by
-  let encQ := encSumcheckRoundQuery I encI
-  obtain ⟨cTerm, pT, hpT, hmT, hbT⟩ := exists_cert_sumcheckTripleCoeff W cw hpw hmw hcw
-  have hmod_pt : ComputableInPolyTime (fun q : SumcheckRoundQuery I => max q.modulus 1)
-      encQ encNat :=
-    binary_max' (encSumcheckRoundQuery_modulus_polyTime I encI id') (const 1)
-  have hcnt_pt : ComputableInPolyTime
-      (fun q : SumcheckRoundQuery I => 2 ^ q.kOut * 2 ^ q.kIn * 2 ^ q.kIn) encQ encNat :=
-    binary_mul' (binary_mul' (binary_two_pow.comp (encSumcheckRoundQuery_kOut_polyTime I encI id'))
-      (binary_two_pow.comp (encSumcheckRoundQuery_kIn_polyTime I encI id')))
-      (binary_two_pow.comp (encSumcheckRoundQuery_kIn_polyTime I encI id'))
-  let R (q : SumcheckRoundQuery I) : ℕ :=
-    pT (W q.index + q.layer + 2 * (encQ q).length + 1 +
-      (encNat (2 ^ q.kOut * 2 ^ q.kIn * 2 ^ q.kIn)).length)
-  have hbd (q : SumcheckRoundQuery I) (t : ℕ) (ht : t < 2 ^ q.kOut * 2 ^ q.kIn * 2 ^ q.kIn) :
-      cTerm.time (q, t) ≤ R q ∧ cTerm.space (q, t) ≤ R q := by
-    have hsl : (encProd encQ encNat (q, t)).length ≤
-        2 * (encQ q).length + 1 + (encNat (2 ^ q.kOut * 2 ^ q.kIn * 2 ^ q.kIn)).length := by
-      simp only [length_encProd]; have := length_encNat_mono ht.le; omega
-    have hle_arg : W q.index + q.layer + (encProd encQ encNat (q, t)).length ≤
-        W q.index + q.layer + 2 * (encQ q).length + 1 +
-          (encNat (2 ^ q.kOut * 2 ^ q.kIn * 2 ^ q.kIn)).length := by omega
-    exact ⟨(hbT (q, t)).1.trans (hmT hle_arg), (hbT (q, t)).2.trans (hmT hle_arg)⟩
-  obtain ⟨a, d, hev⟩ := exists_computableInO_modSum hmod_pt hcnt_pt cTerm (fun _ => by omega)
-    (fun q t _ => sumcheckTripleCoeff_lt wiring q t)
-    R R (fun q t ht => (hbd q t ht).1) (fun q t ht => (hbd q t ht).2)
-  let c : NativeCertificate _ encQ encNat := ⟨_, _, hev⟩
-  let sz (q : SumcheckRoundQuery I) : ℕ :=
-    2 ^ q.kOut + 2 ^ q.kIn + W q.index + q.layer + (encSumcheckRoundQuery I encI q).length
-  have hpb : PolyBounded sz (fun q => c.time q + c.space q) := by
-    dsimp only [c, R, encQ]
-    have hpo : PolyBounded sz (fun q => 2 ^ q.kOut) :=
-      PolyBounded.self.mono fun _ => (Nat.le_add_right _ _).trans
-        ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
-    have hpi : PolyBounded sz (fun q => 2 ^ q.kIn) :=
-      PolyBounded.self.mono fun _ => (Nat.le_add_left _ _).trans
-        ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
-    have hWL : PolyBounded sz (fun q => W q.index + q.layer) :=
-      PolyBounded.self.mono fun q =>
-        (Nat.add_le_add_right (Nat.le_add_left (W q.index) _) q.layer).trans
-          (Nat.le_add_right _ _)
-    have hL : PolyBounded sz (fun q => (encSumcheckRoundQuery I encI q).length) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_left _ _
-    have hcnt (q : SumcheckRoundQuery I) :
-        (encNat (2 ^ q.kOut * 2 ^ q.kIn * 2 ^ q.kIn)).length ≤
-          2 ^ q.kOut * 2 ^ q.kIn * 2 ^ q.kIn + 1 := by
-      simpa only [encNat_apply, Nat.size_eq_bits_len] using
-        (Nat.size_le_self _).trans (Nat.le_succ _)
-    growth_poly [hpo, hpi, hWL, hL, hcnt]
-  obtain ⟨P, hP, hmP, hle⟩ := exists_mono_poly hpb
-  dsimp only [sz] at hle
-  exact ⟨c, P, hP, hmP, fun q => ⟨by have := hle q; omega, by have := hle q; omega⟩⟩
-
-private theorem exists_cert_lineCoeffQuery :
-    ∃ (c : NativeCertificate
-        (fun q : LinePolyQuery =>
-          modSum (fun u : LinePolyQuery × ℕ => (lineTermPoly u.1 u.2).getD u.1.coeffIdx 0)
-            (fun q => max q.modulus 1) (fun q => 2 ^ q.width) q)
-        encLinePolyQuery encNat)
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ q, c.time q ≤ P (2 ^ q.width + (encLinePolyQuery q).length) ∧
-        c.space q ≤ P (2 ^ q.width + (encLinePolyQuery q).length) := by
-  have hterm_pt : ComputableInPolyTime
-      (fun u : LinePolyQuery × ℕ => (lineTermPoly u.1 u.2).getD u.1.coeffIdx 0)
-      (encProd encLinePolyQuery encNat) encNat :=
-    listGetDWithInput computableInPolyTime_lineTermPoly
-      (encLinePolyQuery_coeffIdx_polyTime (fst encLinePolyQuery encNat)) 0
-  obtain ⟨pT, hpT, hmT, hbT⟩ := exists_mono_poly_cert hterm_pt
-  have hmod_pt : ComputableInPolyTime (fun q : LinePolyQuery => max q.modulus 1)
-      encLinePolyQuery encNat :=
-    binary_max' (encLinePolyQuery_modulus_polyTime id') (const 1)
-  have hcnt_pt : ComputableInPolyTime (fun q : LinePolyQuery => 2 ^ q.width)
-      encLinePolyQuery encNat :=
-    binary_two_pow.comp (encLinePolyQuery_width_polyTime id')
-  let R (q : LinePolyQuery) : ℕ :=
-    pT (2 * (encLinePolyQuery q).length + 1 + (encNat (2 ^ q.width)).length)
-  have hbd (q : LinePolyQuery) (t : ℕ) (ht : t < 2 ^ q.width) :
-      (NativeCertificate.ofPolyTime hterm_pt).time (q, t) ≤ R q ∧
-        (NativeCertificate.ofPolyTime hterm_pt).space (q, t) ≤ R q := by
-    have hsl : (encProd encLinePolyQuery encNat (q, t)).length ≤
-        2 * (encLinePolyQuery q).length + 1 + (encNat (2 ^ q.width)).length := by
-      simp only [length_encProd]; have := length_encNat_mono ht.le; omega
-    exact ⟨(hbT (q, t)).1.trans (hmT hsl), (hbT (q, t)).2.trans (hmT hsl)⟩
-  obtain ⟨a, d, hev⟩ := exists_computableInO_modSum hmod_pt hcnt_pt
-    (NativeCertificate.ofPolyTime hterm_pt) (fun _ => by omega)
-    (fun q t _ => by
-      by_cases hd : q.coeffIdx < (lineTermPoly q t).length
-      · rw [List.getD_eq_getElem _ _ hd]
-        exact mem_lineTermPoly_lt q t (List.getElem_mem hd)
-      · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hd)]; omega)
-    R R (fun q t ht => (hbd q t ht).1) (fun q t ht => (hbd q t ht).2)
-  let c : NativeCertificate _ encLinePolyQuery encNat := ⟨_, _, hev⟩
-  let sz (q : LinePolyQuery) : ℕ := 2 ^ q.width + (encLinePolyQuery q).length
-  have hpb : PolyBounded sz (fun q => c.time q + c.space q) := by
-    dsimp only [c, R]
-    have hpow : PolyBounded sz (fun q => 2 ^ q.width) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_right _ _
-    have hL : PolyBounded sz (fun q => (encLinePolyQuery q).length) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_left _ _
-    have hcnt (q : LinePolyQuery) : (encNat (2 ^ q.width)).length ≤ 2 ^ q.width + 1 := by
-      simpa only [encNat_apply, Nat.size_eq_bits_len] using
-        (Nat.size_le_self _).trans (Nat.le_succ _)
-    growth_poly [hpow, hL, hcnt]
-  obtain ⟨P, hP, hmP, hle⟩ := exists_mono_poly hpb
-  dsimp only [sz] at hle
-  exact ⟨c, P, hP, hmP, fun q => ⟨by have := hle q; omega, by have := hle q; omega⟩⟩
-
-private structure LineCoeffsQuery where
-  modulus : ℕ
-  width : ℕ
-  table : List ℕ
-  leftPt : List ℕ
-  rightPt : List ℕ
-
-private enc_structure encLineCoeffsQuery : LineCoeffsQuery where
-  modulus : encNat,
-  width : encUnary,
-  table : encNatList,
-  leftPt : encNatList,
-  rightPt : encNatList
-
-private def linePolyMkLQ (u : ℕ × (LineCoeffsQuery × List ℕ)) : LinePolyQuery :=
-  let ⟨d, ⟨q, _⟩⟩ := u
-  ⟨q.modulus, q.width, q.table, q.leftPt, q.rightPt, min d q.width⟩
-
-private def linePolyBody (u : ℕ × (LineCoeffsQuery × List ℕ)) : LineCoeffsQuery × List ℕ :=
-  let ⟨d, ⟨q, acc⟩⟩ := u
-  (q, acc ++ [lineCoeff q.modulus q.width q.table q.leftPt q.rightPt (min d q.width)])
-
-private theorem linePolyBody_run (q : LineCoeffsQuery) (j : ℕ) (hj : j ≤ q.width + 1) :
-    IndexFold.run linePolyBody j (q, []) =
-      (j, (q, (List.range j).map fun d =>
-        lineCoeff q.modulus q.width q.table q.leftPt q.rightPt d)) := by
-  induction j with
-  | zero => rfl
-  | succ j ih =>
-    simp only [IndexFold.run_succ, IndexFold.step, ih (by omega), linePolyBody, List.range_succ,
-      List.map_append, List.map_singleton, Nat.min_eq_left (by omega : j ≤ q.width)]
-
-private theorem linePolyBody_acc_len (q : LineCoeffsQuery) (j : ℕ) (hj : j ≤ q.width + 1) :
-    (encProd encLineCoeffsQuery encNatList (IndexFold.run linePolyBody j (q, [])).2).length ≤
-      2 * (encLineCoeffsQuery q).length + 1 +
-        (q.width + 1) * (2 * ((encNat q.modulus).length + 1) + 1) := by
-  rw [linePolyBody_run q j hj]
-  have hlt : ∀ v ∈ (List.range j).map
-      (fun d => lineCoeff q.modulus q.width q.table q.leftPt q.rightPt d),
-      (encNat v).length ≤ (encNat q.modulus).length + 1 := by
-    intro v hv; obtain ⟨d, _, rfl⟩ := List.mem_map.mp hv
-    rw [lineCoeff, modSum_eq_sum_mod]
-    exact (length_encNat_mono (Nat.mod_lt _ (by omega)).le).trans (length_encNat_max_one _)
-  have hll : (encNatList ((List.range j).map
-      (fun d => lineCoeff q.modulus q.width q.table q.leftPt q.rightPt d))).length ≤
-      (q.width + 1) * (2 * ((encNat q.modulus).length + 1) + 1) :=
-    (length_encList_le encNat _ hlt).trans (by
-      simp only [List.length_map, List.length_range]; exact Nat.mul_le_mul_right _ hj)
-  simp only [length_encProd]; omega
-
-private theorem linePolyMkLQ_polyTime :
-    ComputableInPolyTime linePolyMkLQ
-      (encProd encNat (encProd encLineCoeffsQuery encNatList)) encLinePolyQuery := by
-  let encAcc := encProd encLineCoeffsQuery encNatList
-  have hd := fst encNat encAcc
-  have hq := (fst encLineCoeffsQuery encNatList).comp (snd encNat encAcc)
-  have hk := encLineCoeffsQuery_width_polyTime hq
-  exact encLinePolyQuery_mk_polyTime (encLineCoeffsQuery_modulus_polyTime hq) hk
-    (encLineCoeffsQuery_table_polyTime hq) (encLineCoeffsQuery_leftPt_polyTime hq)
-    (encLineCoeffsQuery_rightPt_polyTime hq)
-    ((binary_min_unary' hk hd).of_enc_eq fun _ => congrArg encUnary (Nat.min_comm _ _))
-
-private theorem linePolyBody_polyBounded_R {pR pM pML pLC pS : ℕ → ℕ}
-    (hpR : Cslib.PolynomiallyBounded pR) (hpM : Cslib.PolynomiallyBounded pM)
-    (hpML : Cslib.PolynomiallyBounded pML) (hpLC : Cslib.PolynomiallyBounded pLC)
-    (hpS : Cslib.PolynomiallyBounded pS) :
-    let B (q : LineCoeffsQuery) : ℕ :=
-      2 * (encLineCoeffsQuery q).length + 1 +
-        (q.width + 1) * (2 * ((encNat q.modulus).length + 1) + 1)
-    let S (q : LineCoeffsQuery) : ℕ := 2 * (encNat (q.width + 1)).length + 1 + B q
-    PolyBounded (fun q : LineCoeffsQuery => 2 ^ q.width + (encLineCoeffsQuery q).length)
-      (fun q : LineCoeffsQuery =>
-        pR (S q) + pM (S q) + pLC (2 ^ q.width + pML (S q)) +
-          pS (2 * B q + 1 + ((encNat q.modulus).length + 1))) := by
-  intro B S
-  let sz (q : LineCoeffsQuery) : ℕ := 2 ^ q.width + (encLineCoeffsQuery q).length
-  dsimp only [S, B]
-  have hpow : PolyBounded sz (fun q => 2 ^ q.width) :=
-    PolyBounded.self.mono fun _ => Nat.le_add_right _ _
-  have hL : PolyBounded sz (fun q => (encLineCoeffsQuery q).length) :=
-    PolyBounded.self.mono fun _ => Nat.le_add_left _ _
-  have hw (q : LineCoeffsQuery) : q.width ≤ (encLineCoeffsQuery q).length := by
-    enc_len [encLineCoeffsQuery_apply, encLineCoeffsQueryFields]
-  have hm (q : LineCoeffsQuery) : (encNat q.modulus).length ≤ (encLineCoeffsQuery q).length := by
-    enc_len [encLineCoeffsQuery_apply, encLineCoeffsQueryFields]
-  have hcnt (q : LineCoeffsQuery) : (encNat (q.width + 1)).length ≤ q.width + 2 := by
-    simpa only [encNat_apply, Nat.size_eq_bits_len] using (Nat.size_le_self _).trans (Nat.le_succ _)
-  growth_poly [hpow, hL, hw, hm, hcnt]
-
-private theorem exists_cert_linePolyBody :
-    let encAcc := encProd encLineCoeffsQuery encNatList
-    ∃ (cb : NativeCertificate linePolyBody (encProd encNat encAcc) encAcc)
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ q j, j ≤ q.width + 1 →
-        cb.time (IndexFold.run linePolyBody j (q, [])) ≤
-          P (2 ^ q.width + (encLineCoeffsQuery q).length) ∧
-        cb.space (IndexFold.run linePolyBody j (q, [])) ≤
-          P (2 ^ q.width + (encLineCoeffsQuery q).length) := by
-  let encQ := encLineCoeffsQuery; let encAcc := encProd encQ encNatList
-  let encSt := encProd encNat encAcc
-  obtain ⟨cLC, pLC, hpLC, hmLC, hbLC⟩ := exists_cert_lineCoeffQuery
-  have hsnoc_pt := snocPair_polyTime encQ
-  let cb : NativeCertificate linePolyBody encSt encAcc :=
-    ((NativeCertificate.ofPolyTime hsnoc_pt).comp
-      ((NativeCertificate.ofPolyTime (snd encNat encAcc)).prod
-        (cLC.comp (NativeCertificate.ofPolyTime linePolyMkLQ_polyTime)))).congr fun _ => rfl
-  obtain ⟨pM, hpM, hmM, hbM⟩ := exists_mono_poly_cert linePolyMkLQ_polyTime
-  obtain ⟨pML, hpML, hmML, hbML⟩ := exists_mono_poly linePolyMkLQ_polyTime.polyBounded_length
-  obtain ⟨pS, hpS, hmS, hbS⟩ := exists_mono_poly_cert hsnoc_pt
-  obtain ⟨pR, hpR, hmR, hbR⟩ := exists_mono_poly_cert (snd encNat encAcc)
-  let B (q : LineCoeffsQuery) : ℕ :=
-    2 * (encQ q).length + 1 + (q.width + 1) * (2 * ((encNat q.modulus).length + 1) + 1)
-  let S (q : LineCoeffsQuery) : ℕ := 2 * (encNat (q.width + 1)).length + 1 + B q
-  let R (q : LineCoeffsQuery) : ℕ :=
-    pR (S q) + pM (S q) + pLC (2 ^ q.width + pML (S q)) +
-      pS (2 * B q + 1 + ((encNat q.modulus).length + 1))
-  have hcb_b (q : LineCoeffsQuery) (j : ℕ) (hj : j ≤ q.width + 1) :
-      cb.time (IndexFold.run linePolyBody j (q, [])) ≤ R q ∧
-        cb.space (IndexFold.run linePolyBody j (q, [])) ≤ R q := by
-    have hacc := linePolyBody_acc_len q j hj
-    have hst' : (encSt (IndexFold.run linePolyBody j (q, []))).length ≤ S q :=
-      IndexFold.length_run_le linePolyBody (q, []) hj hacc
-    have hval_le : (encNat (lineCoeff q.modulus q.width q.table q.leftPt q.rightPt
-        (min j q.width))).length ≤ (encNat q.modulus).length + 1 := by
-      rw [lineCoeff, modSum_eq_sum_mod]
-      exact (length_encNat_mono (Nat.mod_lt _ (by omega)).le).trans (length_encNat_max_one _)
-    have hpair_le : (encProd encAcc encNat ((IndexFold.run linePolyBody j (q, [])).2,
-        lineCoeff q.modulus q.width q.table q.leftPt q.rightPt (min j q.width))).length ≤
-        2 * B q + 1 + ((encNat q.modulus).length + 1) := by
-      rw [length_encProd]; dsimp only [encQ, encAcc, B] at hacc ⊢; omega
-    have h1 := (hbR _).imp (·.trans (hmR hst')) (·.trans (hmR hst'))
-    have h2 := (hbM _).imp (·.trans (hmM hst')) (·.trans (hmM hst'))
-    have h3 := (hbS _).imp (·.trans (hmS hpair_le)) (·.trans (hmS hpair_le))
-    have hlq_len : (encLinePolyQuery (linePolyMkLQ (IndexFold.run linePolyBody j (q, [])))).length ≤
-        pML (S q) := (hbML _).trans (hmML hst')
-    have h4 := hbLC (linePolyMkLQ (IndexFold.run linePolyBody j (q, [])))
-    rw [linePolyBody_run q j hj] at h1 h2 h3 h4 hlq_len ⊢
-    dsimp only [linePolyMkLQ, lineCoeff] at h1 h2 h3 h4 hlq_len
-    have h4t := h4.1.trans (hmLC (Nat.add_le_add_left hlq_len _))
-    have h4s := h4.2.trans (hmLC (Nat.add_le_add_left hlq_len _))
-    dsimp only [cb, NativeCertificate.congr, NativeCertificate.comp, NativeCertificate.prod,
-      Function.comp_apply, linePolyMkLQ, lineCoeff, R]
-    exact ⟨by omega, by omega⟩
-  obtain ⟨P, hP, hmP, hPle⟩ := exists_mono_poly (linePolyBody_polyBounded_R hpR hpM hpML hpLC hpS)
-  exact ⟨cb, P, hP, hmP, fun q j hj =>
-    ⟨(hcb_b q j hj).1.trans (hPle q), (hcb_b q j hj).2.trans (hPle q)⟩⟩
-
-private theorem exists_cert_linePolyCoeffs :
-    ∃ (c : NativeCertificate
-        (fun q : LineCoeffsQuery => linePolyCoeffs q.modulus q.width q.table q.leftPt q.rightPt)
-        encLineCoeffsQuery encNatList)
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ q, c.time q ≤ P (2 ^ q.width + (encLineCoeffsQuery q).length) ∧
-        c.space q ≤ P (2 ^ q.width + (encLineCoeffsQuery q).length) := by
-  let encQ := encLineCoeffsQuery; let encAcc := encProd encQ encNatList
-  obtain ⟨cb, pB, hpB, hmB, hbB⟩ := exists_cert_linePolyBody
-  have hcnt_pt : ComputableInPolyTime (fun q : LineCoeffsQuery => q.width + 1) encQ encNat :=
-    unary_to_binary.comp (unary_add' (encLineCoeffsQuery_width_polyTime id') (const 1))
-  have hinit_pt : ComputableInPolyTime (fun q : LineCoeffsQuery => (q, ([] : List ℕ)))
-      encQ encAcc := id'.prod (const [])
-  let sz (q : LineCoeffsQuery) : ℕ := 2 ^ q.width + (encLineCoeffsQuery q).length
-  let B (q : LineCoeffsQuery) : ℕ :=
-    2 * (encQ q).length + 1 + (q.width + 1) * (2 * ((encNat q.modulus).length + 1) + 1)
-  have hloop := IndexFold.computableInO (NativeCertificate.ofPolyTime hcnt_pt)
-    (NativeCertificate.ofPolyTime hinit_pt) cb (fun q => pB (sz q)) (fun q => pB (sz q)) B
-    (fun q j hj => (hbB q j hj).1) (fun q j hj => (hbB q j hj).2) linePolyBody_acc_len
-  have hout : ComputableInO
-      (fun q : LineCoeffsQuery => linePolyCoeffs q.modulus q.width q.table q.leftPt q.rightPt)
-      encLineCoeffsQuery encNatList _ _ :=
-    ((ComputableInO.snd encQ encNatList).comp_linear
-      ((ComputableInO.snd encNat encAcc).comp_linear hloop)).of_enc_eq fun q => by
-      dsimp only [Function.comp_apply]
-      rw [linePolyBody_run q (q.width + 1) le_rfl, linePolyCoeffs]
-  let c : NativeCertificate _ encLineCoeffsQuery encNatList := ⟨_, _, hout⟩
-  have hpb : PolyBounded sz (fun q => c.time q + c.space q) := by
-    dsimp only [c, B, encQ]
-    have hpow : PolyBounded sz (fun q => 2 ^ q.width) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_right _ _
-    have hL : PolyBounded sz (fun q => (encLineCoeffsQuery q).length) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_left _ _
-    have h1 := (NativeCertificate.ofPolyTime_isPolynomial hcnt_pt).1.comp hL
-    have h2 := (NativeCertificate.ofPolyTime_isPolynomial hcnt_pt).2.comp hL
-    have h3 := (NativeCertificate.ofPolyTime_isPolynomial hinit_pt).1.comp hL
-    have h4 := (NativeCertificate.ofPolyTime_isPolynomial hinit_pt).2.comp hL
-    have hw (q : LineCoeffsQuery) : q.width ≤ (encLineCoeffsQuery q).length := by
-      enc_len [encLineCoeffsQuery_apply, encLineCoeffsQueryFields]
-    have hm (q : LineCoeffsQuery) : (encNat q.modulus).length ≤ (encLineCoeffsQuery q).length := by
-      enc_len [encLineCoeffsQuery_apply, encLineCoeffsQueryFields]
-    have hcnt (q : LineCoeffsQuery) : (encNat (q.width + 1)).length ≤ q.width + 2 := by
-      simpa only [encNat_apply, Nat.size_eq_bits_len] using
-        (Nat.size_le_self _).trans (Nat.le_succ _)
-    growth_poly [hpow, hL, h1, h2, h3, h4, hw, hm, hcnt]
-  obtain ⟨P, hP, hmP, hle⟩ := exists_mono_poly hpb
-  dsimp only [sz] at hle
-  exact ⟨c, P, hP, hmP, fun q => ⟨by have := hle q; omega, by have := hle q; omega⟩⟩
-
-/-! #### Unified `coreHistoryReply` runtime theorem and headline specializations -/
-
-private def coreWorkSCQuery {I : Type} (C : I → LayeredCircuit)
-    (w : (Instance I × CoreState) × List ℕ) (d : ℕ) : SumcheckRoundQuery I :=
-  let ⟨⟨inst, s⟩, tbl⟩ := w
-  let i := s.remaining - 1
-  let kIn := (C inst.index).width (min i (C inst.index).depth)
-  let kOut := (C inst.index).width (min (i + 1) (C inst.index).depth)
-  ⟨inst.index, i, kIn, kOut, inst.modulus, tbl, s.point, s.challenges, d⟩
-
-private def coreWorkSCVal {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
-    (w : (Instance I × CoreState) × List ℕ) (d : ℕ) : ℕ :=
-  modSum (fun u => sumcheckTripleCoeff wiring u.1 u.2) (fun q => max q.modulus 1)
-    (fun q => 2 ^ q.kOut * 2 ^ q.kIn * 2 ^ q.kIn) (coreWorkSCQuery C w d)
-
-private def coreWorkCoeffs {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
-    (w : (Instance I × CoreState) × List ℕ) : List ℕ :=
-  let ⟨⟨inst, s⟩, tbl⟩ := w
-  let kIn := (C inst.index).width (min (s.remaining - 1) (C inst.index).depth)
-  if s.challenges.length < 2 * kIn then
-    [coreWorkSCVal C wiring w 0, coreWorkSCVal C wiring w 1, coreWorkSCVal C wiring w 2]
-  else
-    linePolyCoeffs inst.modulus kIn tbl (s.challenges.take kIn) ((s.challenges.drop kIn).take kIn)
-
-private def coreActiveReply {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuery I → Bool)
-    (m : Instance I × CoreState) : List Bool :=
-  let ⟨inst, s⟩ := m
-  let tbl := evalLayerTableCapped C wiring ⟨inst.index, inst.modulus, inst.input, s.remaining - 1⟩
-  encodeResidues inst.modulus (coreWorkCoeffs C wiring (m, tbl))
-
-private theorem coreWorkSCQuery_polyTime {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} (acc : CoreWidthAccess encI C) (d : ℕ) :
-    ComputableInPolyTime (fun w : (Instance I × CoreState) × List ℕ => coreWorkSCQuery C w d)
-      (encProd (encProd (encInstance I encI) encCoreState) encNatList)
-      (encSumcheckRoundQuery I encI) := by
-  let encMid := encProd (encInstance I encI) encCoreState
-  have hm := fst encMid encNatList
-  have htbl := snd encMid encNatList
-  have hinst := (fst (encInstance I encI) encCoreState).comp hm
-  have hs := (snd (encInstance I encI) encCoreState).comp hm
-  have hidx := encInstance_index_polyTime I encI hinst
-  have hi := binary_sub' (encCoreState_remaining_polyTime hs) (const 1)
-  have hkIn := acc.widthCapped.comp (hidx.prod hi)
-  have hkOut := acc.widthCapped.comp (hidx.prod (binary_add' hi (const 1)))
-  exact encSumcheckRoundQuery_mk_polyTime I encI hidx hi hkIn hkOut
-    (encInstance_modulus_polyTime I encI hinst) htbl (encCoreState_point_polyTime hs)
-    (encCoreState_challenges_polyTime hs) (const d)
-
-private theorem pack3Nat_polyTime :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => let ⟨⟨a, b⟩, c⟩ := p; [a, b, c])
-      (encProd (encProd encNat encNat) encNat) encNatList :=
-  (cons encNat).comp (((fst encNat encNat).comp (fst _ _)).prod
-    ((cons encNat).comp (((snd encNat encNat).comp (fst _ _)).prod
-      ((cons encNat).comp ((snd _ _).prod (const []))))))
-
-private theorem length_encProd_coreWorkSC3 {I : Type} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (w : (Instance I × CoreState) × List ℕ) :
-    let ⟨⟨inst, _⟩, _⟩ := w
-    (encProd (encProd encNat encNat) encNat
-      ((coreWorkSCVal C wiring w 0, coreWorkSCVal C wiring w 1),
-        coreWorkSCVal C wiring w 2)).length ≤
-      7 * ((encNat inst.modulus).length + 1) + 3 := by
-  rcases w with ⟨⟨inst, s⟩, tbl⟩
-  have hMod (d : ℕ) : (encNat (coreWorkSCVal C wiring ((inst, s), tbl) d)).length ≤
-      (encNat inst.modulus).length + 1 := by
-    dsimp only [coreWorkSCVal, coreWorkSCQuery]; rw [modSum_eq_sum_mod]
-    exact (length_encNat_mono (Nat.mod_lt _ (by omega)).le).trans (length_encNat_max_one _)
-  simp only [length_encProd]; have := hMod 0; have := hMod 1; have := hMod 2; omega
-
-private theorem coreWorkSC3_polyBounded {I : Type} {encI : I ↪ List Bool}
-    (C : I → LayeredCircuit) (W : I → ℕ) {p0 p1 p2 pL0 pL1 pL2 pSC pP : ℕ → ℕ}
-    (hp0 : Cslib.PolynomiallyBounded p0) (hp1 : Cslib.PolynomiallyBounded p1)
-    (hp2 : Cslib.PolynomiallyBounded p2) (hpL0 : Cslib.PolynomiallyBounded pL0)
-    (hpL1 : Cslib.PolynomiallyBounded pL1) (hpL2 : Cslib.PolynomiallyBounded pL2)
-    (hpSC : Cslib.PolynomiallyBounded pSC) (hpP : Cslib.PolynomiallyBounded pP) :
-    let encWork := encProd (encProd (encInstance I encI) encCoreState) encNatList
-    PolyBounded
-      (fun w : (Instance I × CoreState) × List ℕ =>
-        let ⟨⟨inst, s⟩, _⟩ := w
-        W inst.index + (C inst.index).sizeBound + s.remaining + (encWork w).length)
-      (fun w : (Instance I × CoreState) × List ℕ =>
-        let ⟨⟨inst, s⟩, _⟩ := w
-        let L := (encWork w).length; let S := (C inst.index).sizeBound
-        p0 L + p1 L + p2 L +
-          pSC (2 * S + W inst.index + s.remaining + pL0 L) +
-          pSC (2 * S + W inst.index + s.remaining + pL1 L) +
-          pSC (2 * S + W inst.index + s.remaining + pL2 L) +
-          pP (7 * ((encNat inst.modulus).length + 1) + 3)) := by
-  intro encWork
-  let sz (w : (Instance I × CoreState) × List ℕ) : ℕ :=
-    let ⟨⟨inst, s⟩, _⟩ := w
-    W inst.index + (C inst.index).sizeBound + s.remaining + (encWork w).length
-  have hW : PolyBounded sz (fun w => let ⟨⟨inst, _⟩, _⟩ := w; W inst.index) :=
-    PolyBounded.self.mono fun ⟨⟨_, _⟩, _⟩ => by dsimp only [sz]; omega
-  have hS : PolyBounded sz (fun w => let ⟨⟨inst, _⟩, _⟩ := w; (C inst.index).sizeBound) :=
-    PolyBounded.self.mono fun ⟨⟨_, _⟩, _⟩ => by dsimp only [sz]; omega
-  have hR : PolyBounded sz (fun w => let ⟨⟨_, s⟩, _⟩ := w; s.remaining) :=
-    PolyBounded.self.mono fun ⟨⟨_, _⟩, _⟩ => by dsimp only [sz]; omega
-  have hL : PolyBounded sz (fun w => (encWork w).length) :=
-    PolyBounded.self.mono fun ⟨⟨_, _⟩, _⟩ => by dsimp only [sz]; omega
-  have hm (w : (Instance I × CoreState) × List ℕ) :
-      (let ⟨⟨inst, _⟩, _⟩ := w; (encNat inst.modulus).length) ≤ (encWork w).length := by
-    rcases w with ⟨⟨inst, s⟩, tbl⟩
-    enc_len [encWork, encInstance_apply, encInstanceFields]
-  growth_poly [hW, hS, hR, hL, hm]
-
-private theorem exists_cert_coreWorkSC3 {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool}
-    (acc : CoreWidthAccess encI C) (W : I → ℕ)
-    (cw : NativeCertificate wiring (encWiringQuery I encI encNat) encBool)
-    {pw : ℕ → ℕ} (hpw : Cslib.PolynomiallyBounded pw) (hmw : Monotone pw)
-    (hcw : ∀ q : WiringQuery I,
-      cw.time q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length) ∧
-      cw.space q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length)) :
-    let encWork := encProd (encProd (encInstance I encI) encCoreState) encNatList
-    ∃ (c : NativeCertificate
-          (fun w : (Instance I × CoreState) × List ℕ =>
-            [coreWorkSCVal C wiring w 0, coreWorkSCVal C wiring w 1, coreWorkSCVal C wiring w 2])
-          encWork encNatList)
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ w : (Instance I × CoreState) × List ℕ, let ⟨⟨inst, s⟩, _⟩ := w
-        let sz := W inst.index + (C inst.index).sizeBound + s.remaining + (encWork w).length
-        c.time w ≤ P sz ∧ c.space w ≤ P sz := by
-  intro encWork
-  obtain ⟨cSC, pSC, hpSC, hmSC, hbSC⟩ := exists_cert_sumcheckRoundCoeffQuery W cw hpw hmw hcw
-  have hM0 := coreWorkSCQuery_polyTime acc 0
-  have hM1 := coreWorkSCQuery_polyTime acc 1
-  have hM2 := coreWorkSCQuery_polyTime acc 2
-  let c : NativeCertificate _ encWork encNatList :=
-    (NativeCertificate.ofPolyTime pack3Nat_polyTime).comp
-      (((cSC.comp (NativeCertificate.ofPolyTime hM0)).prod
-        (cSC.comp (NativeCertificate.ofPolyTime hM1))).prod
-        (cSC.comp (NativeCertificate.ofPolyTime hM2)))
-  obtain ⟨p0, hp0, hm0, hb0⟩ := exists_mono_poly_cert hM0
-  obtain ⟨p1, hp1, hm1, hb1⟩ := exists_mono_poly_cert hM1
-  obtain ⟨p2, hp2, hm2, hb2⟩ := exists_mono_poly_cert hM2
-  obtain ⟨pL0, hpL0, hmL0, hbL0⟩ := exists_mono_poly hM0.polyBounded_length
-  obtain ⟨pL1, hpL1, hmL1, hbL1⟩ := exists_mono_poly hM1.polyBounded_length
-  obtain ⟨pL2, hpL2, hmL2, hbL2⟩ := exists_mono_poly hM2.polyBounded_length
-  obtain ⟨pP, hpP, hmP, hbP⟩ := exists_mono_poly_cert pack3Nat_polyTime
-  let B (w : (Instance I × CoreState) × List ℕ) : ℕ :=
-    let ⟨⟨inst, s⟩, _⟩ := w
-    let L := (encWork w).length; let S := (C inst.index).sizeBound
-    p0 L + p1 L + p2 L +
-      pSC (2 * S + W inst.index + s.remaining + pL0 L) +
-      pSC (2 * S + W inst.index + s.remaining + pL1 L) +
-      pSC (2 * S + W inst.index + s.remaining + pL2 L) +
-      pP (7 * ((encNat inst.modulus).length + 1) + 3)
-  have hleB (w : (Instance I × CoreState) × List ℕ) : c.time w ≤ B w ∧ c.space w ≤ B w := by
-    rcases w with ⟨⟨inst, s⟩, tbl⟩
-    have hki := LayeredCircuit.two_pow_width_le_sizeBound (C inst.index)
-      (Nat.min_le_right (s.remaining - 1) (C inst.index).depth)
-    have hko := LayeredCircuit.two_pow_width_le_sizeBound (C inst.index)
-      (Nat.min_le_right (s.remaining - 1 + 1) (C inst.index).depth)
-    have hsc (d : ℕ) (pLd : ℕ → ℕ)
-        (hld : (encSumcheckRoundQuery I encI (coreWorkSCQuery C ((inst, s), tbl) d)).length ≤
-          pLd (encWork ((inst, s), tbl)).length) :=
-      (hbSC (coreWorkSCQuery C ((inst, s), tbl) d)).imp
-        (·.trans (hmSC (b := 2 * (C inst.index).sizeBound + W inst.index + s.remaining +
-          pLd (encWork ((inst, s), tbl)).length) (by
-            dsimp only [coreWorkSCQuery] at hld ⊢; omega)))
-        (·.trans (hmSC (b := 2 * (C inst.index).sizeBound + W inst.index + s.remaining +
-          pLd (encWork ((inst, s), tbl)).length) (by
-            dsimp only [coreWorkSCQuery] at hld ⊢; omega)))
-    have hsc0 := hsc 0 pL0 (hbL0 ((inst, s), tbl))
-    have hsc1 := hsc 1 pL1 (hbL1 ((inst, s), tbl))
-    have hsc2 := hsc 2 pL2 (hbL2 ((inst, s), tbl))
-    have hp3 := (hbP _).imp (·.trans (hmP (length_encProd_coreWorkSC3 C wiring ((inst, s), tbl))))
-      (·.trans (hmP (length_encProd_coreWorkSC3 C wiring ((inst, s), tbl))))
-    have h0 := hb0 ((inst, s), tbl)
-    have h1 := hb1 ((inst, s), tbl)
-    have h2 := hb2 ((inst, s), tbl)
-    dsimp only [c, NativeCertificate.comp, NativeCertificate.prod, Function.comp_apply,
-      coreWorkSCVal, B, encWork] at h0 h1 h2 hsc0 hsc1 hsc2 hp3 ⊢
-    exact ⟨by omega, by omega⟩
-  obtain ⟨P, hP, hmP, hPle⟩ := exists_mono_poly
-    (coreWorkSC3_polyBounded (encI := encI) C W hp0 hp1 hp2 hpL0 hpL1 hpL2 hpSC hpP)
-  exact ⟨c, P, hP, hmP, fun w => ⟨(hleB w).1.trans (hPle w), (hleB w).2.trans (hPle w)⟩⟩
-
-private theorem coreWorkMkLN_polyTime {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} (acc : CoreWidthAccess encI C) :
-    ComputableInPolyTime
-      (fun w : (Instance I × CoreState) × List ℕ =>
-        let ⟨⟨inst, s⟩, tbl⟩ := w
-        let kIn := (C inst.index).width (min (s.remaining - 1) (C inst.index).depth)
-        (⟨inst.modulus, kIn, tbl, s.challenges.take kIn, (s.challenges.drop kIn).take kIn⟩ :
-          LineCoeffsQuery))
-      (encProd (encProd (encInstance I encI) encCoreState) encNatList) encLineCoeffsQuery := by
-  let encMid := encProd (encInstance I encI) encCoreState
-  have hm := fst encMid encNatList; have htbl := snd encMid encNatList
-  have hinst := (fst (encInstance I encI) encCoreState).comp hm
-  have hs := (snd (encInstance I encI) encCoreState).comp hm
-  have hkIn := acc.widthCapped.comp ((encInstance_index_polyTime I encI hinst).prod
-    (binary_sub' (encCoreState_remaining_polyTime hs) (const 1)))
-  have hch := encCoreState_challenges_polyTime hs
-  exact encLineCoeffsQuery_mk_polyTime (encInstance_modulus_polyTime I encI hinst) hkIn htbl
-    (listTakeWithInput hch hkIn) (listTakeWithInput (listDropWithInput hch hkIn) hkIn)
-
-private theorem coreWorkIsSC_polyTime {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} (acc : CoreWidthAccess encI C) :
-    ComputableInPolyTime
-      (fun w : (Instance I × CoreState) × List ℕ =>
-        let ⟨⟨inst, s⟩, _⟩ := w
-        decide (s.challenges.length <
-          2 * (C inst.index).width (min (s.remaining - 1) (C inst.index).depth)))
-      (encProd (encProd (encInstance I encI) encCoreState) encNatList) encBool := by
-  let encMid := encProd (encInstance I encI) encCoreState
-  have hm := fst encMid encNatList
-  have hinst := (fst (encInstance I encI) encCoreState).comp hm
-  have hs := (snd (encInstance I encI) encCoreState).comp hm
-  have hkIn := acc.widthCapped.comp ((encInstance_index_polyTime I encI hinst).prod
-    (binary_sub' (encCoreState_remaining_polyTime hs) (const 1)))
-  exact binary_lt' (unary_to_binary.comp ((length_list encNat).comp
-    (encCoreState_challenges_polyTime hs))) (unary_to_binary.comp (unary_mul' (const 2) hkIn))
-
-private theorem exists_cert_coreWorkCoeffs {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool}
-    (acc : CoreWidthAccess encI C) (W : I → ℕ)
-    (cw : NativeCertificate wiring (encWiringQuery I encI encNat) encBool)
-    {pw : ℕ → ℕ} (hpw : Cslib.PolynomiallyBounded pw) (hmw : Monotone pw)
-    (hcw : ∀ q : WiringQuery I,
-      cw.time q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length) ∧
-      cw.space q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length)) :
-    let encWork := encProd (encProd (encInstance I encI) encCoreState) encNatList
-    ∃ (c : NativeCertificate (coreWorkCoeffs C wiring) encWork encNatList)
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ w : (Instance I × CoreState) × List ℕ, let ⟨⟨inst, s⟩, _⟩ := w
-        let sz := W inst.index + (C inst.index).sizeBound + s.remaining + (encWork w).length
-        c.time w ≤ P sz ∧ c.space w ≤ P sz := by
-  intro encWork
-  obtain ⟨cSC3, pSC3, hpSC3, hmSC3, hbSC3⟩ := exists_cert_coreWorkSC3 acc W cw hpw hmw hcw
-  obtain ⟨cLN, pLN, hpLN, hmLN, hbLN⟩ := exists_cert_linePolyCoeffs
-  have hMkLN_pt := coreWorkMkLN_polyTime acc
-  have hIsSC_pt := coreWorkIsSC_polyTime acc
-  let c : NativeCertificate (coreWorkCoeffs C wiring) encWork encNatList :=
-    (NativeCertificate.branch (NativeCertificate.ofPolyTime hIsSC_pt)
-      cSC3 (cLN.comp (NativeCertificate.ofPolyTime hMkLN_pt))).congr fun ⟨⟨_, _⟩, _⟩ => by
-        simp [coreWorkCoeffs]
-  obtain ⟨pIs, hpIs, hmIs, hbIs⟩ := exists_mono_poly_cert hIsSC_pt
-  obtain ⟨pML, hpML, hmML, hbML⟩ := exists_mono_poly_cert hMkLN_pt
-  obtain ⟨pMLL, hpMLL, hmMLL, hbMLL⟩ := exists_mono_poly hMkLN_pt.polyBounded_length
-  let sz (w : (Instance I × CoreState) × List ℕ) : ℕ :=
-    let ⟨⟨inst, s⟩, _⟩ := w
-    W inst.index + (C inst.index).sizeBound + s.remaining + (encWork w).length
-  let B (w : (Instance I × CoreState) × List ℕ) : ℕ :=
-    let ⟨⟨inst, _⟩, _⟩ := w; let L := (encWork w).length
-    pIs L + pSC3 (sz w) + pML L + pLN ((C inst.index).sizeBound + pMLL L)
-  have hleB (w : (Instance I × CoreState) × List ℕ) : c.time w ≤ B w ∧ c.space w ≤ B w := by
-    rcases w with ⟨⟨inst, s⟩, tbl⟩
-    have hIs := hbIs ((inst, s), tbl); have hSC := hbSC3 ((inst, s), tbl)
-    have hML := hbML ((inst, s), tbl); have hMLL := hbMLL ((inst, s), tbl)
-    have hki := LayeredCircuit.two_pow_width_le_sizeBound (C inst.index)
-      (Nat.min_le_right (s.remaining - 1) (C inst.index).depth)
-    let kIn := (C inst.index).width (min (s.remaining - 1) (C inst.index).depth)
-    have hLN := hbLN ⟨inst.modulus, kIn, tbl, s.challenges.take kIn,
-      (s.challenges.drop kIn).take kIn⟩
-    dsimp only [kIn] at hMLL hLN
-    have hLNt := hLN.1.trans (hmLN (Nat.add_le_add hki hMLL))
-    have hLNs := hLN.2.trans (hmLN (Nat.add_le_add hki hMLL))
-    dsimp only [c, NativeCertificate.congr, NativeCertificate.branch, NativeCertificate.comp,
-      Function.comp_apply, B, sz, encWork] at hIs hSC hML hLNt hLNs ⊢
-    split_ifs <;> exact ⟨by omega, by omega⟩
-  have hpb : PolyBounded sz B := by
-    have hS : PolyBounded sz (fun w => let ⟨⟨inst, _⟩, _⟩ := w; (C inst.index).sizeBound) :=
-      PolyBounded.self.mono fun ⟨⟨_, _⟩, _⟩ => by dsimp only [sz]; omega
-    have hL : PolyBounded sz (fun w => (encWork w).length) :=
-      PolyBounded.self.mono fun ⟨⟨_, _⟩, _⟩ => by dsimp only [sz]; omega
-    dsimp only [B]; growth_poly [hS, hL]
-  obtain ⟨P, hP, hmP, hPle⟩ := exists_mono_poly hpb
-  exact ⟨c, P, hP, hmP, fun w => ⟨(hleB w).1.trans (hPle w), (hleB w).2.trans (hPle w)⟩⟩
-
-private theorem length_encNatList_coreWorkCoeffs {I : Type} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (w : (Instance I × CoreState) × List ℕ) :
-    let ⟨⟨inst, _⟩, _⟩ := w
-    (encNatList (coreWorkCoeffs C wiring w)).length ≤
-      ((C inst.index).sizeBound + 3) * (2 * ((encNat inst.modulus).length + 1) + 1) := by
-  rcases w with ⟨⟨inst, s⟩, tbl⟩
-  have hMod (c : ℕ) (hc : c < max inst.modulus 1) :
-      (encNat c).length ≤ (encNat inst.modulus).length + 1 :=
-    (length_encNat_mono hc.le).trans (length_encNat_max_one _)
-  dsimp only [coreWorkCoeffs]
-  split_ifs
-  · refine (length_encList_le encNat _ (b := (encNat inst.modulus).length + 1) fun v hv => ?_).trans
-      (by simp only [List.length_cons, List.length_nil]; exact Nat.mul_le_mul_right _ (by omega))
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
-    rcases hv with rfl | rfl | rfl <;>
-      exact hMod _ (by
-        dsimp only [coreWorkSCVal, coreWorkSCQuery]; rw [modSum_eq_sum_mod]
-        exact Nat.mod_lt _ (by omega))
-  · refine (length_encList_le encNat _ (b := (encNat inst.modulus).length + 1) fun v hv =>
-      hMod _ (mem_linePolyCoeffs_lt _ _ _ _ _ hv)).trans ?_
-    rw [length_linePolyCoeffs]
-    have hki : (C inst.index).width (min (s.remaining - 1) (C inst.index).depth) ≤
-        (C inst.index).sizeBound :=
-      Nat.lt_two_pow_self.le.trans
-        (LayeredCircuit.two_pow_width_le_sizeBound _ (Nat.min_le_right _ _))
-    exact Nat.mul_le_mul_right _ (by omega)
-
-private theorem length_encNatList_evalLayerTableCapped {I : Type} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (q : EvalLayerQuery I) :
-    (encNatList (evalLayerTableCapped C wiring q)).length ≤
-      (C q.index).sizeBound * (2 * ((encNat q.modulus).length + 1) + 1) := by
-  have heq : evalLayerTableCapped C wiring q =
-      evalLayerTable C wiring q.index q.modulus q.input (min q.target (C q.index).depth) := by
-    have h := evalLayerTableCapped_eq C wiring
-      ⟨q.index, q.modulus, q.input, min q.target (C q.index).depth⟩ (Nat.min_le_right _ _)
-    dsimp only [evalLayerTableCapped] at h ⊢
-    rwa [Nat.min_eq_left (Nat.min_le_right _ _)] at h
-  rw [heq]
-  refine (length_encList_le encNat _ (b := (encNat q.modulus).length + 1) fun v hv =>
-    (length_encNat_mono (mem_evalLayerTable_lt C wiring _ _ _ _ hv).le).trans
-      (length_encNat_max_one _)).trans ?_
-  rw [length_evalLayerTable]
-  exact Nat.mul_le_mul_right _ (LayeredCircuit.two_pow_width_le_sizeBound _ (Nat.min_le_right _ _))
-
-private theorem coreActiveMkEval_polyTime {I : Type} {encI : I ↪ List Bool} :
-    ComputableInPolyTime
-      (fun m : Instance I × CoreState =>
-        (⟨m.1.index, m.1.modulus, m.1.input, m.2.remaining - 1⟩ : EvalLayerQuery I))
-      (encProd (encInstance I encI) encCoreState) (encEvalLayerQuery I encI) := by
-  have hinst := fst (encInstance I encI) encCoreState
-  have hs := snd (encInstance I encI) encCoreState
-  exact encEvalLayerQuery_mk_polyTime I encI (encInstance_index_polyTime I encI hinst)
-    (encInstance_modulus_polyTime I encI hinst) (encInstance_input_polyTime I encI hinst)
-    (binary_sub' (encCoreState_remaining_polyTime hs) (const 1))
-
-private theorem coreActiveReply_polyBounded {I : Type} {encI : I ↪ List Bool}
-    (C : I → LayeredCircuit) (W : I → ℕ) {pId pME pMEL pEv pMW pC pER : ℕ → ℕ}
-    (hpId : Cslib.PolynomiallyBounded pId) (hpME : Cslib.PolynomiallyBounded pME)
-    (hpMEL : Cslib.PolynomiallyBounded pMEL) (hpEv : Cslib.PolynomiallyBounded pEv)
-    (hpMW : Cslib.PolynomiallyBounded pMW) (hpC : Cslib.PolynomiallyBounded pC)
-    (hpER : Cslib.PolynomiallyBounded pER) :
-    let encMid := encProd (encInstance I encI) encCoreState
-    let Bw (m : Instance I × CoreState) : ℕ :=
-      let ⟨inst, _⟩ := m
-      2 * (encMid m).length + 1 +
-        (C inst.index).sizeBound * (2 * ((encNat inst.modulus).length + 1) + 1)
-    let Bc (m : Instance I × CoreState) : ℕ :=
-      let ⟨inst, _⟩ := m
-      2 * (encNat inst.modulus).length + 1 +
-        ((C inst.index).sizeBound + 3) * (2 * ((encNat inst.modulus).length + 1) + 1)
-    PolyBounded
-      (fun m : Instance I × CoreState =>
-        let ⟨inst, s⟩ := m
-        W inst.index + (C inst.index).sizeBound + s.remaining + (encMid m).length)
-      (fun m : Instance I × CoreState =>
-        let ⟨inst, s⟩ := m; let L := (encMid m).length
-        pId L + pME L + pEv (W inst.index + (C inst.index).sizeBound + pMEL L) +
-          pMW (Bw m) + pC (W inst.index + (C inst.index).sizeBound + s.remaining + Bw m) +
-          pER (Bc m)) := by
-  intro encMid Bw Bc
-  let sz (m : Instance I × CoreState) : ℕ :=
-    let ⟨inst, s⟩ := m
-    W inst.index + (C inst.index).sizeBound + s.remaining + (encMid m).length
-  have hW : PolyBounded sz (fun m => W m.1.index) :=
-    PolyBounded.self.mono fun ⟨_, _⟩ => by dsimp only [sz]; omega
-  have hS : PolyBounded sz (fun m => (C m.1.index).sizeBound) :=
-    PolyBounded.self.mono fun ⟨_, _⟩ => by dsimp only [sz]; omega
-  have hR : PolyBounded sz (fun m => m.2.remaining) :=
-    PolyBounded.self.mono fun ⟨_, _⟩ => by dsimp only [sz]; omega
-  have hL : PolyBounded sz (fun m => (encMid m).length) :=
-    PolyBounded.self.mono fun ⟨_, _⟩ => by dsimp only [sz]; omega
-  have hm (m : Instance I × CoreState) : (encNat m.1.modulus).length ≤ (encMid m).length := by
-    enc_len [encMid, encInstance_apply, encInstanceFields]
-  dsimp only [Bw, Bc]; growth_poly [hW, hS, hR, hL, hm]
-
-private theorem exists_cert_coreActiveReply {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool}
-    (acc : CoreWidthAccess encI C) (W : I → ℕ)
-    (cw : NativeCertificate wiring (encWiringQuery I encI encNat) encBool)
-    {pw : ℕ → ℕ} (hpw : Cslib.PolynomiallyBounded pw) (hmw : Monotone pw)
-    (hcw : ∀ q : WiringQuery I,
-      cw.time q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length) ∧
-      cw.space q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length)) :
-    let encMid := encProd (encInstance I encI) encCoreState
-    ∃ (c : NativeCertificate (coreActiveReply C wiring) encMid encBits)
-      (P : ℕ → ℕ), Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ∀ m : Instance I × CoreState, let ⟨inst, s⟩ := m
-        let sz := W inst.index + (C inst.index).sizeBound + s.remaining + (encMid m).length
-        c.time m ≤ P sz ∧ c.space m ≤ P sz := by
-  intro encMid
-  let encWork := encProd encMid encNatList
-  obtain ⟨cEval, pEv, hpEv, hmEv, hbEv⟩ := exists_cert_evalLayerTableCapped acc W cw hpw hmw hcw
-  obtain ⟨cCoeffs, pC, hpC, hmC, hbC⟩ := exists_cert_coreWorkCoeffs acc W cw hpw hmw hcw
-  have hMkEval_pt := coreActiveMkEval_polyTime (I := I) (encI := encI)
-  have hModW_pt : ComputableInPolyTime
-      (fun w : (Instance I × CoreState) × List ℕ => let ⟨⟨inst, _⟩, _⟩ := w; inst.modulus)
-      encWork encNat :=
-    encInstance_modulus_polyTime I encI ((fst (encInstance I encI) encCoreState).comp
-      (fst encMid encNatList))
-  let cWork := (NativeCertificate.ofPolyTime (id' (encIn := encMid))).prod
-    (cEval.comp (NativeCertificate.ofPolyTime hMkEval_pt))
-  let cEnc := (NativeCertificate.ofPolyTime computableInPolyTime_encodeResidues).comp
-    ((NativeCertificate.ofPolyTime hModW_pt).prod cCoeffs)
-  let c : NativeCertificate (coreActiveReply C wiring) encMid encBits :=
-    (cEnc.comp cWork).congr fun ⟨_, _⟩ => rfl
-  obtain ⟨pId, hpId, hmId, hbId⟩ := exists_mono_poly_cert (id' (encIn := encMid))
-  obtain ⟨pME, hpME, hmME, hbME⟩ := exists_mono_poly_cert hMkEval_pt
-  obtain ⟨pMEL, hpMEL, hmMEL, hbMEL⟩ := exists_mono_poly hMkEval_pt.polyBounded_length
-  obtain ⟨pMW, hpMW, hmMW, hbMW⟩ := exists_mono_poly_cert hModW_pt
-  obtain ⟨pER, hpER, hmER, hbER⟩ := exists_mono_poly_cert computableInPolyTime_encodeResidues
-  let Bw (m : Instance I × CoreState) : ℕ :=
-    2 * (encMid m).length + 1 +
-      (C m.1.index).sizeBound * (2 * ((encNat m.1.modulus).length + 1) + 1)
-  let Bc (m : Instance I × CoreState) : ℕ :=
-    2 * (encNat m.1.modulus).length + 1 +
-      ((C m.1.index).sizeBound + 3) * (2 * ((encNat m.1.modulus).length + 1) + 1)
-  let B (m : Instance I × CoreState) : ℕ :=
-    pId (encMid m).length + pME (encMid m).length +
-      pEv (W m.1.index + (C m.1.index).sizeBound + pMEL (encMid m).length) +
-      pMW (Bw m) + pC (W m.1.index + (C m.1.index).sizeBound + m.2.remaining + Bw m) + pER (Bc m)
-  have hleB (m : Instance I × CoreState) : c.time m ≤ B m ∧ c.space m ≤ B m := by
-    rcases m with ⟨inst, s⟩
-    set qE : EvalLayerQuery I := ⟨inst.index, inst.modulus, inst.input, s.remaining - 1⟩
-    set w : (Instance I × CoreState) × List ℕ := ((inst, s), evalLayerTableCapped C wiring qE)
-    have hwL : (encWork w).length ≤ Bw (inst, s) := by
-      rw [length_encProd]
-      exact Nat.add_le_add_left (length_encNatList_evalLayerTableCapped C wiring qE) _
-    have hEArg : (encProd encNat encNatList (inst.modulus, coreWorkCoeffs C wiring w)).length ≤
-        Bc (inst, s) := by
-      rw [length_encProd]
-      exact Nat.add_le_add_left (length_encNatList_coreWorkCoeffs C wiring w) _
-    have h1 := hbId (inst, s)
-    have h2 := hbME (inst, s)
-    have h3 := (hbEv qE).imp (·.trans (hmEv (Nat.add_le_add_left (hbMEL (inst, s)) _)))
-      (·.trans (hmEv (Nat.add_le_add_left (hbMEL (inst, s)) _)))
-    have h4 := (hbMW w).imp (·.trans (hmMW hwL)) (·.trans (hmMW hwL))
-    have h5 := (hbC w).imp (·.trans (hmC (Nat.add_le_add_left hwL _)))
-      (·.trans (hmC (Nat.add_le_add_left hwL _)))
-    have h6 := (hbER _).imp (·.trans (hmER hEArg)) (·.trans (hmER hEArg))
-    dsimp only [c, cEnc, cWork, NativeCertificate.congr, NativeCertificate.comp,
-      NativeCertificate.prod, Function.comp_apply, B, w, qE, encMid] at h1 h2 h3 h4 h5 h6 ⊢
-    exact ⟨by omega, by omega⟩
-  obtain ⟨P, hP, hmP, hPle⟩ := exists_mono_poly
-    (coreActiveReply_polyBounded (encI := encI) C W hpId hpME hpMEL hpEv hpMW hpC hpER)
-  exact ⟨c, P, hP, hmP, fun m => ⟨(hleB m).1.trans (hPle m), (hleB m).2.trans (hPle m)⟩⟩
-
-private theorem coreHistoryReply_eq_branch {I : Type} (C : I → LayeredCircuit)
-    (wiring : WiringQuery I → Bool) (x : Instance I × (Interaction.History × List Bool)) :
-    (let m := (x.1, coreStateOfHistory C x.1 x.2.1)
-      if (!m.2.started || decide (m.2.remaining = 0) || m.2.awaitingChallenge) = true then []
-      else coreActiveReply C wiring m) = coreHistoryReply C wiring x.1 x.2.1 x.2.2 := by
-  dsimp only [coreHistoryReply, coreReply, coreActiveReply, coreWorkCoeffs, coreWorkSCVal,
-    coreWorkSCQuery]
+private theorem paddedCoreHistoryReply_eq {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W)
+    (x : Instance I × (Interaction.History × List Bool)) (pad : ℕ)
+    (hpad : W x.1.index + (C x.1.index).sizeBound ≤ pad) :
+    paddedCoreHistoryReply acc x pad = coreHistoryReply C wiring x.1 x.2.1 x.2.2 := by
+  have hst := paddedCoreStateOfHistory_eq acc x.1 x.2.1 pad hpad
   have hrem := coreStateOfHistory_remaining_le C x.1 x.2.1
+  dsimp only [paddedCoreHistoryReply, coreHistoryReply, coreReply]
+  rw [hst]
   set s := coreStateOfHistory C x.1 x.2.1
-  cases hst : s.started <;> cases hwt : s.awaitingChallenge <;> by_cases hr0 : s.remaining = 0
-  all_goals simp only [hr0, Bool.not_false, Bool.not_true, Bool.or_true, Bool.or_false,
-    decide_true, decide_false, ↓reduceIte]
-  have hi_lt : s.remaining - 1 < (C x.1.index).depth := by omega
-  have hmin1 : min (s.remaining - 1) (C x.1.index).depth = s.remaining - 1 :=
-    Nat.min_eq_left hi_lt.le
-  have hmin2 : min (s.remaining - 1 + 1) (C x.1.index).depth = s.remaining - 1 + 1 :=
-    Nat.min_eq_left (by omega)
-  have hev := evalLayerTableCapped_eq C wiring
-    ⟨x.1.index, x.1.modulus, x.1.input, s.remaining - 1⟩ hi_lt.le
-  dsimp only at hev
-  simp only [hev, hmin1, hmin2]
-  by_cases hlt : s.challenges.length < 2 * (C x.1.index).width (s.remaining - 1)
-  · simp only [hlt, ↓reduceIte, sumcheckRoundCoeffs, sumcheckRoundCoeff, List.map_cons,
-      List.map_nil]
-  · simp only [hlt, ↓reduceIte]
+  by_cases hskip : !s.started || s.remaining = 0 || s.awaitingChallenge
+  · simp [hskip]
+  · have hr0 : s.remaining ≠ 0 := by intro h; simp [h] at hskip
+    have hi : s.remaining - 1 < (C x.1.index).depth := by omega
+    simp only [hskip, Bool.false_eq_true, ↓reduceIte,
+      acc.widthP_eq x.1.index pad _ hpad hi.le,
+      acc.widthP_eq x.1.index pad (s.remaining - 1 + 1) hpad hi,
+      paddedEvalLayerTable_eq acc x.1.index x.1.modulus x.1.input (s.remaining - 1) pad hpad hi.le]
+    split_ifs with hsc
+    · simp only [sumcheckRoundCoeffs, List.map_cons, List.map_nil,
+        paddedSumcheckRoundCoeff_eq acc x.1.index (s.remaining - 1) x.1.modulus _ s.point
+          s.challenges _ pad hpad hi]
+    · rw [paddedLinePolyCoeffs_eq x.1.modulus _ _ _ _ pad
+        (((C x.1.index).two_pow_width_le_sizeBound hi.le).trans (by omega))]
 
-private theorem coreSkip_polyTime {I : Type} {encI : I ↪ List Bool} :
+private theorem computableInPolyTime_paddedCoreHistoryReply {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W) :
     ComputableInPolyTime
-      (fun m : Instance I × CoreState =>
-        !m.2.started || decide (m.2.remaining = 0) || m.2.awaitingChallenge)
-      (encProd (encInstance I encI) encCoreState) encBool := by
-  have hs := snd (encInstance I encI) encCoreState
-  have hns : ComputableInPolyTime (fun m : Instance I × CoreState => !m.2.started)
-      (encProd (encInstance I encI) encCoreState) encBool :=
-    (ite' (encCoreState_started_polyTime hs) (const (encOut := encBool) false)
-      (const (encOut := encBool) true)).of_enc_eq fun m => by cases m.2.started <;> rfl
-  exact bool_or.comp ((bool_or.comp (hns.prod
-    (decide_eq' (encCoreState_remaining_polyTime hs) (const 0)))).prod
-    (encCoreState_awaitingChallenge_polyTime hs))
+      (fun u : (Instance I × (Interaction.History × List Bool)) × ℕ =>
+        paddedCoreHistoryReply acc u.1 u.2)
+      (encProd (Interaction.encReplyInput (encInstance I encI)) encUnary) encBits := by
+  let encIn := encProd (Interaction.encReplyInput (encInstance I encI)) encUnary
+  let s (u : (Instance I × (Interaction.History × List Bool)) × ℕ) : CoreState :=
+    paddedCoreStateOfHistory acc u.1.1 u.1.2.1 u.2
+  let kIn (u : (Instance I × (Interaction.History × List Bool)) × ℕ) : ℕ :=
+    acc.widthP ((u.1.1.index, u.2), (s u).remaining - 1)
+  let tbl (u : (Instance I × (Interaction.History × List Bool)) × ℕ) : List ℕ :=
+    paddedEvalLayerTable acc u.1.1.index u.1.1.modulus u.1.1.input ((s u).remaining - 1) u.2
+  have hwP := acc.widthP_polyTime
+  have hst := computableInPolyTime_paddedCoreStateOfHistory acc
+  have htbl := computableInPolyTime_paddedEvalLayerTable acc
+  have hsc := computableInPolyTime_paddedSumcheckRoundCoeff acc
+  have hln := computableInPolyTime_paddedLinePolyCoeffs
+  have hres := computableInPolyTime_encodeResidues
+  have hstate : ComputableInPolyTime s encIn encCoreState := by polytime
+  have hkIn : ComputableInPolyTime kIn encIn encUnary := by polytime
+  have hkOut : ComputableInPolyTime
+      (fun u => acc.widthP ((u.1.1.index, u.2), (s u).remaining - 1 + 1)) encIn encUnary := by
+    polytime
+  have htblU : ComputableInPolyTime tbl encIn encNatList := by polytime
+  have hqSc : ∀ d : ℕ, ComputableInPolyTime
+      (fun u => paddedSumcheckRoundCoeff acc ⟨u.1.1.index, (s u).remaining - 1, kIn u,
+        acc.widthP ((u.1.1.index, u.2), (s u).remaining - 1 + 1), u.1.1.modulus, tbl u,
+        (s u).point, (s u).challenges, d⟩ u.2) encIn encNat := fun d =>
+    hsc.comp ((encSumcheckRoundQuery_mk_polyTime I encI (by polytime) (by polytime) hkIn hkOut
+      (by polytime) htblU (by polytime) (by polytime) (const d)).prod (by polytime))
+  have hc0 := hqSc 0
+  have hc1 := hqSc 1
+  have hc2 := hqSc 2
+  have htake : ComputableInPolyTime (fun u => (s u).challenges.take (kIn u)) encIn encNatList :=
+    listTakeWithInput (by polytime) hkIn
+  have hdrop : ComputableInPolyTime
+      (fun u => ((s u).challenges.drop (kIn u)).take (kIn u)) encIn encNatList :=
+    listTakeWithInput (listDropWithInput (by polytime) hkIn) hkIn
+  have hlnCoeffs : ComputableInPolyTime
+      (fun u => paddedLinePolyCoeffs u.1.1.modulus (kIn u) (tbl u) ((s u).challenges.take (kIn u))
+        (((s u).challenges.drop (kIn u)).take (kIn u)) u.2) encIn encNatList := by
+    simpa only [Function.comp_def] using
+      hln.comp (encLinePolyPaddedArgs_mk_polyTime (by polytime) hkIn htblU htake hdrop
+        (by polytime))
+  unfold paddedCoreHistoryReply
+  polytime
 
-private theorem exists_computableInO_coreHistoryReply_of_access {I : Type} {encI : I ↪ List Bool}
-    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool}
-    (acc : CoreWidthAccess encI C) (W : I → ℕ)
-    (cw : NativeCertificate wiring (encWiringQuery I encI encNat) encBool)
-    {pw : ℕ → ℕ} (hpw : Cslib.PolynomiallyBounded pw) (hmw : Monotone pw)
-    (hcw : ∀ q : WiringQuery I,
-      cw.time q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length) ∧
-      cw.space q ≤ pw (W q.index + q.layer + (encWiringQuery I encI encNat q).length)) :
+private theorem exists_computableInO_of_paddedAccess {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    (acc : PaddedCoreAccess encI C wiring W)
+    (pad : I → ℕ) (hpad_ge : ∀ ι, W ι + (C ι).sizeBound ≤ pad ι)
+    (hpad_le : ∀ ι, pad ι ≤ W ι + (C ι).sizeBound)
+    (hpad_comp : ∃ P₀ : ℕ → ℕ, Cslib.PolynomiallyBounded P₀ ∧ Monotone P₀ ∧
+      ComputableInO pad encI encUnary
+        (fun ι => P₀ (W ι + (C ι).sizeBound + (encI ι).length))
+        (fun ι => P₀ (W ι + (C ι).sizeBound + (encI ι).length))) :
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
       ComputableInO
         (fun x : Instance I × (Interaction.History × List Bool) =>
@@ -4033,263 +2569,418 @@ private theorem exists_computableInO_coreHistoryReply_of_access {I : Type} {encI
         (fun x => P (W x.1.index + (C x.1.index).sizeBound +
           (Interaction.encReplyInput (encInstance I encI) x).length)) := by
   let encIn := Interaction.encReplyInput (encInstance I encI)
-  let encHist := encList (encProd encBits encBits)
-  let encMid := encProd (encInstance I encI) encCoreState
-  obtain ⟨cActive, pAct, hpAct, hmAct, hbAct⟩ := exists_cert_coreActiveReply acc W cw hpw hmw hcw
-  have hPre_pt : ComputableInPolyTime
-      (fun x : Instance I × (Interaction.History × List Bool) =>
-        (x.1, coreStateOfHistory C x.1 x.2.1)) encIn encMid :=
-    (fst _ _).prod ((computableInPolyTime_coreStateOfHistory acc).comp
-      ((fst _ _).prod ((fst encHist encBits).comp (snd _ _))))
-  let cMid := NativeCertificate.branch
-    (NativeCertificate.ofPolyTime (coreSkip_polyTime (I := I) (encI := encI)))
-    (NativeCertificate.const []) cActive
-  let cFull : NativeCertificate
-      (fun x : Instance I × (Interaction.History × List Bool) =>
-        coreHistoryReply C wiring x.1 x.2.1 x.2.2) encIn encBits :=
-    (cMid.comp (NativeCertificate.ofPolyTime hPre_pt)).congr (coreHistoryReply_eq_branch C wiring)
-  obtain ⟨pPre, hpPre, hmPre, hbPre⟩ := exists_mono_poly_cert hPre_pt
-  obtain ⟨pPreL, hpPreL, hmPreL, hbPreL⟩ := exists_mono_poly hPre_pt.polyBounded_length
-  obtain ⟨pSk, hpSk, hmSk, hbSk⟩ :=
-    exists_mono_poly_cert (coreSkip_polyTime (I := I) (encI := encI))
+  obtain ⟨P₀, hP₀, hmP₀, hpadO⟩ := hpad_comp
+  obtain ⟨Tidx, Sidx, hTidx, hSidx, hidxO⟩ :=
+    (by polytime : ComputableInPolyTime
+      (fun x : Instance I × (Interaction.History × List Bool) => x.1.index)
+      encIn encI).exists_computableInO
+  have hidO : ComputableInO id encIn encIn (fun x => (encIn x).length)
+      (fun x => (encIn x).length) :=
+    ComputableInO.of_linear (ComputableInDegree.of_eq fun _ => rfl)
+  obtain ⟨Tf, Sf, hTf, hSf, hfO⟩ :=
+    (computableInPolyTime_paddedCoreHistoryReply acc).exists_computableInO
+  have hcomp := hfO.comp (hidO.prod (hpadO.comp hidxO))
   let sz (x : Instance I × (Interaction.History × List Bool)) : ℕ :=
     W x.1.index + (C x.1.index).sizeBound + (encIn x).length
-  let B (x : Instance I × (Interaction.History × List Bool)) : ℕ :=
-    let L := (encIn x).length; let LM := pPreL L
-    pPre L + pSk LM + LM +
-      pAct (W x.1.index + (C x.1.index).sizeBound + (C x.1.index).sizeBound + LM)
-  have hleB (x : Instance I × (Interaction.History × List Bool)) :
-      cFull.time x ≤ B x ∧ cFull.space x ≤ B x := by
-    have hrem := (coreStateOfHistory_remaining_le C x.1 x.2.1).trans
-      (LayeredCircuit.depth_le_sizeBound _)
-    have hmL : (encMid (x.1, coreStateOfHistory C x.1 x.2.1)).length ≤ pPreL (encIn x).length :=
-      hbPreL x
-    have h1 := hbPre x
-    have h2 := (hbSk _).imp (·.trans (hmSk hmL)) (·.trans (hmSk hmL))
-    have h3 := (hbAct (x.1, coreStateOfHistory C x.1 x.2.1)).imp
-      (·.trans (hmAct (b := W x.1.index + (C x.1.index).sizeBound + (C x.1.index).sizeBound +
-        pPreL (encIn x).length) (by dsimp only [encMid] at hmL; omega)))
-      (·.trans (hmAct (b := W x.1.index + (C x.1.index).sizeBound + (C x.1.index).sizeBound +
-        pPreL (encIn x).length) (by dsimp only [encMid] at hmL; omega)))
-    dsimp only [cFull, cMid, NativeCertificate.congr, NativeCertificate.comp,
-      NativeCertificate.branch, NativeCertificate.const, NativeCertificate.linear,
-      Function.comp_apply, B, encMid] at hmL ⊢
-    split_ifs <;> exact ⟨by omega, by omega⟩
-  have hpb : PolyBounded sz B := by
-    have hW : PolyBounded sz (fun x => W x.1.index) :=
-      PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
-    have hS : PolyBounded sz (fun x => (C x.1.index).sizeBound) :=
-      PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
-    have hL : PolyBounded sz (fun x => (encIn x).length) :=
-      PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
-    dsimp only [B]; growth_poly [hW, hS, hL]
-  obtain ⟨P, hP, hmP, hPle⟩ := exists_mono_poly hpb
-  dsimp only [sz] at hPle
-  exact ⟨P, hP, hmP, cFull.computes.mono_le
-    (fun x => (hleB x).1.trans (hPle x)) (fun x => (hleB x).2.trans (hPle x))⟩
+  have hW : PolyBounded sz (fun x => W x.1.index) :=
+    PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
+  have hS : PolyBounded sz (fun x => (C x.1.index).sizeBound) :=
+    PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
+  have hL : PolyBounded sz (fun x => (encIn x).length) :=
+    PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
+  have hidxL : PolyBounded sz (fun x => (encI x.1.index).length) :=
+    hL.mono fun x => by
+      enc_len [encIn, Interaction.encReplyInput, encInstance_apply, encInstanceFields]
+  have hmidL : PolyBounded sz (fun x => (encProd encIn encUnary (x, pad x.1.index)).length) := by
+    have hpadB : PolyBounded sz (fun x => pad x.1.index) :=
+      (hW.add hS).mono fun x => hpad_le x.1.index
+    exact (by growth_poly [hL, hpadB] :
+      PolyBounded sz (fun x => 2 * (encIn x).length + pad x.1.index + 2)).mono
+      fun x => by enc_len [encUnary_apply]
+  have hP0B : PolyBounded sz (fun x =>
+      P₀ (W x.1.index + (C x.1.index).sizeBound + (encI x.1.index).length)) :=
+    (PolyBounded.of_polynomiallyBounded
+      (fun x : Instance I × (Interaction.History × List Bool) =>
+        W x.1.index + (C x.1.index).sizeBound + (encI x.1.index).length) hP₀).comp
+      (by growth_poly [hW, hS, hidxL])
+  have hTB : PolyBounded sz (fun x =>
+      ((encIn x).length + (Tidx x + P₀ (W x.1.index + (C x.1.index).sizeBound +
+        (encI x.1.index).length))) + Tf (x, pad x.1.index)) := by
+    have hT1 := hTidx.comp hL
+    have hT2 := hTf.comp hmidL
+    growth_poly [hL, hT1, hP0B, hT2]
+  have hSB : PolyBounded sz (fun x =>
+      ((encIn x).length + (Sidx x + P₀ (W x.1.index + (C x.1.index).sizeBound +
+        (encI x.1.index).length))) + Sf (x, pad x.1.index)) := by
+    have hS1 := hSidx.comp hL
+    have hS2 := hSf.comp hmidL
+    growth_poly [hL, hS1, hP0B, hS2]
+  obtain ⟨P, hP, hmP, hPle⟩ := exists_poly_mono (hTB.add hSB)
+  refine ⟨P, hP, hmP, ?_⟩
+  have hEq : (fun x : Instance I × (Interaction.History × List Bool) =>
+      paddedCoreHistoryReply acc x (pad x.1.index)) =
+      fun x => coreHistoryReply C wiring x.1 x.2.1 x.2.2 :=
+    funext fun x => paddedCoreHistoryReply_eq acc x (pad x.1.index) (hpad_ge x.1.index)
+  rw [← hEq]
+  exact hcomp.mono_le (fun x => (Nat.le_add_right _ _).trans (hPle x))
+    (fun x => (Nat.le_add_left _ _).trans (hPle x))
 
-private theorem exists_wiringCert_of_unaryIndex {wiring : WiringQuery ℕ → Bool}
-    (hlookup : ComputableInLogSpace wiring (encWiringQuery ℕ encUnary encNat) encBool) :
-    ∃ (cw : NativeCertificate wiring (encWiringQuery ℕ encNat encNat) encBool) (pw : ℕ → ℕ),
-      Cslib.PolynomiallyBounded pw ∧ Monotone pw ∧
-      ∀ q : WiringQuery ℕ,
-        cw.time q ≤ pw (q.index + q.layer + (encWiringQuery ℕ encNat encNat q).length) ∧
-        cw.space q ≤ pw (q.index + q.layer + (encWiringQuery ℕ encNat encNat q).length) := by
-  obtain ⟨cU, pU, hpU, hmU, hbU⟩ := exists_natToUnary_cert
-  let encIn := encWiringQuery ℕ encNat encNat
-  let encOut := encWiringQuery ℕ encUnary encNat
-  have hRest_pt : ComputableInPolyTime
-      (fun q : WiringQuery ℕ => (q.gate, q.layer, q.outGate, q.leftGate, q.rightGate))
-      encIn (encProd encGate (encProd encNat (encProd encBits (encProd encBits encBits)))) :=
-    (encWiringQuery_gate_polyTime ℕ encNat encNat id').prod
-      ((encWiringQuery_layer_polyTime ℕ encNat encNat id').prod
-        ((encWiringQuery_outGate_polyTime ℕ encNat encNat id').prod
-          ((encWiringQuery_leftGate_polyTime ℕ encNat encNat id').prod
-            (encWiringQuery_rightGate_polyTime ℕ encNat encNat id'))))
-  let cIdx := cU.comp
-    (NativeCertificate.ofPolyTime (encWiringQuery_index_polyTime ℕ encNat encNat id'))
-  let cReenc : NativeCertificate (id : WiringQuery ℕ → WiringQuery ℕ) encIn encOut :=
-    ⟨_, _, (cIdx.prod (NativeCertificate.ofPolyTime hRest_pt)).computes.of_enc_eq fun q =>
-      (encWiringQuery_apply ℕ encUnary encNat q).symm⟩
-  let cw := (NativeCertificate.ofPolyTime hlookup.computableInPolyTime).comp cReenc
-  obtain ⟨pL, hpL, hmL, hbL⟩ := exists_mono_poly_cert hlookup.computableInPolyTime
-  obtain ⟨pIdx, hpIdx, hmIdx, hbIdx⟩ :=
-    exists_mono_poly_cert (encWiringQuery_index_polyTime ℕ encNat encNat id')
-  obtain ⟨pR, hpR, hmR, hbR⟩ := exists_mono_poly_cert hRest_pt
-  let sz (q : WiringQuery ℕ) : ℕ := q.index + q.layer + (encIn q).length
-  have hlen_out (q : WiringQuery ℕ) : (encOut q).length ≤ 2 * q.index + (encIn q).length + 2 := by
-    simp only [encOut, encIn, encWiringQuery_apply, length_encProd, encUnary_apply,
-      List.length_replicate]
-    omega
-  have hpb : PolyBounded sz (fun q => cw.time q + cw.space q) := by
-    have hI : PolyBounded sz (fun q => q.index) :=
-      PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
-    have hL : PolyBounded sz (fun q => (encIn q).length) :=
-      PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
-    have hbd (q : WiringQuery ℕ) : cw.time q + cw.space q ≤
-        2 * (pIdx (encIn q).length + pU q.index + pR (encIn q).length +
-          pL (2 * q.index + (encIn q).length + 2)) := by
-      have h1 := hbIdx q; have h2 := hbU q.index; have h3 := hbR q
-      have h4 := (hbL q).imp (·.trans (hmL (hlen_out q))) (·.trans (hmL (hlen_out q)))
-      dsimp only [encIn] at h1 h3 h4
-      dsimp only [cw, cReenc, cIdx, NativeCertificate.comp, NativeCertificate.prod,
-        Function.comp_apply, id, encIn]
-      omega
-    have hR : PolyBounded sz (fun q =>
-        2 * (pIdx (encIn q).length + pU q.index + pR (encIn q).length +
-          pL (2 * q.index + (encIn q).length + 2))) := by
-      growth_poly [hI, hL]
-    exact hR.mono hbd
-  obtain ⟨pw, hpw, hmw, hle⟩ := exists_mono_poly hpb
-  dsimp only [sz, encIn] at hle
-  exact ⟨cw, pw, hpw, hmw, fun q => ⟨by have := hle q; omega, by have := hle q; omega⟩⟩
+/-- Lift a per-message `poly(W + sizeBound + |encReplyInput|)` runtime bound to a total
+`poly(W + sizeBound + |encInstance|)` prover-time bound across all rounds of every execution
+against `verifierWithLineCheck`. -/
+private theorem exists_totalTime_of_perMessage {I : Type} {encI : I ↪ List Bool}
+    {C : I → LayeredCircuit} {wiring : WiringQuery I → Bool} {W : I → ℕ}
+    {time : Instance I × (Interaction.History × List Bool) → ℕ} {P : ℕ → ℕ}
+    (hP : Cslib.PolynomiallyBounded P) (hmP : Monotone P)
+    (htime : ∀ x, time x ≤ P (W x.1.index + (C x.1.index).sizeBound +
+      (Interaction.encReplyInput (encInstance I encI) x).length)) :
+    ∃ P_tot : ℕ → ℕ, Cslib.PolynomiallyBounded P_tot ∧ Monotone P_tot ∧
+      ∀ (check : LineEquation I → Bool) (inst : Instance I)
+        {out : Bool × Interaction.History},
+        out ∈ ((coreHistoryProver C wiring inst).run
+          (verifierWithLineCheck C (fun q => pure (check q)) inst) []).support →
+        (∑ k : Fin out.2.length, time (inst, out.2.take k.val, (out.2[k.val]).1)) ≤
+          P_tot (W inst.index + (C inst.index).sizeBound + (encInstance I encI inst).length) := by
+  let Q₀ (M : ℕ) : ℕ :=
+    2 * M + 2 * ((1 + M * (4 * M + 2)) *
+      (2 * (2 * (M * (2 * M + 1)) + (M + 3) * (M + 1) + 2) + 1)) + M * (2 * M + 1) + 4
+  let P_tot (M : ℕ) : ℕ := (1 + M * (4 * M + 2)) * P (M + Q₀ M)
+  have hQ₀_mono : Monotone Q₀ := fun _ _ _ => by dsimp only [Q₀]; gcongr
+  refine ⟨P_tot, by dsimp only [P_tot, Q₀]; fun_prop,
+    fun _ _ hab => Nat.mul_le_mul (by gcongr) (hmP (Nat.add_le_add hab (hQ₀_mono hab))),
+    fun check inst out hout => ?_⟩
+  obtain ⟨hlen, hentry⟩ :=
+    support_run_verifierWithLineCheck_coreHistoryProver_bounds C wiring check inst hout
+  set S := (C inst.index).sizeBound
+  set L := (encInstance I encI inst).length
+  set M := W inst.index + S + L
+  have hd : (C inst.index).depth ≤ M := (C inst.index).depth_le_sizeBound.trans (by omega)
+  have hpL : (encNat inst.modulus).length ≤ L := by
+    enc_len [L, encInstance_apply, encInstanceFields]
+  have hewL : elemWidth inst.modulus ≤ L + 1 := by
+    have hlog : Nat.log 2 inst.modulus ≤ (encNat inst.modulus).length := by
+      simpa only [encNat_apply, Nat.size_eq_bits_len, Nat.log2_eq_log_two] using
+        Nat.log2_le_size inst.modulus
+    dsimp only [elemWidth]; omega
+  have hround (k : Fin out.2.length) :
+      time (inst, out.2.take k.val, (out.2[k.val]).1) ≤ P (M + Q₀ M) := by
+    have hpre_len : (out.2.take k.val).length ≤ 1 + M * (4 * M + 2) :=
+      (by simp [List.length_take] : (out.2.take k.val).length ≤ out.2.length).trans
+        (hlen.trans (by gcongr; omega))
+    have hpre_el : ∀ e ∈ out.2.take k.val,
+        (encProd encBits encBits e).length ≤
+          2 * (M * (2 * M + 1)) + (M + 3) * (M + 1) + 2 := fun e he => by
+      obtain ⟨h1, h2⟩ := hentry e (List.mem_of_mem_take he)
+      have h1' : e.1.length ≤ M * (2 * M + 1) := h1.trans (by gcongr <;> omega)
+      have h2' : e.2.length ≤ (M + 3) * (M + 1) := h2.trans (by gcongr <;> omega)
+      enc_len
+    have hhist_len := length_encList_le_mul (encProd encBits encBits) hpre_len hpre_el
+    have hmsg_len : (out.2[k.val]).1.length ≤ M * (2 * M + 1) :=
+      (hentry _ (List.getElem_mem k.isLt)).1.trans (by gcongr <;> omega)
+    have hin_len : (Interaction.encReplyInput (encInstance I encI)
+        (inst, out.2.take k.val, (out.2[k.val]).1)).length ≤ Q₀ M := by
+      dsimp only [Interaction.encReplyInput, Q₀]
+      enc_len
+    exact (htime _).trans (hmP (by dsimp only [M, S] at *; omega))
+  calc (∑ k : Fin out.2.length, time (inst, out.2.take k.val, (out.2[k.val]).1))
+      ≤ ∑ _k : Fin out.2.length, P (M + Q₀ M) := Finset.sum_le_sum fun k _ => hround k
+    _ = out.2.length * P (M + Q₀ M) := by simp
+    _ ≤ P_tot M := Nat.mul_le_mul_right _ (hlen.trans (by gcongr; omega))
 
-private theorem exists_wiringCert_of_unaryLayer {I : Type} {encI : I ↪ List Bool}
-    {wiring : WiringQuery I → Bool}
-    (hlookup : ComputableInLogSpace wiring (encWiringQuery I encI encUnary) encBool) :
-    ∃ (cw : NativeCertificate wiring (encWiringQuery I encI encNat) encBool) (pw : ℕ → ℕ),
-      Cslib.PolynomiallyBounded pw ∧ Monotone pw ∧
-      ∀ q : WiringQuery I,
-        cw.time q ≤ pw (0 + q.layer + (encWiringQuery I encI encNat q).length) ∧
-        cw.space q ≤ pw (0 + q.layer + (encWiringQuery I encI encNat q).length) := by
-  obtain ⟨cU, pU, hpU, hmU, hbU⟩ := exists_natToUnary_cert
-  let encIn := encWiringQuery I encI encNat
-  let encOut := encWiringQuery I encI encUnary
-  have hPost_pt : ComputableInPolyTime
-      (fun q : WiringQuery I => (q.outGate, q.leftGate, q.rightGate))
-      encIn (encProd encBits (encProd encBits encBits)) :=
-    (encWiringQuery_outGate_polyTime I encI encNat id').prod
-      ((encWiringQuery_leftGate_polyTime I encI encNat id').prod
-        (encWiringQuery_rightGate_polyTime I encI encNat id'))
-  let cLay := cU.comp
-    (NativeCertificate.ofPolyTime (encWiringQuery_layer_polyTime I encI encNat id'))
-  let cReenc : NativeCertificate (id : WiringQuery I → WiringQuery I) encIn encOut :=
-    ⟨_, _, ((NativeCertificate.ofPolyTime (encWiringQuery_index_polyTime I encI encNat id')).prod
-      ((NativeCertificate.ofPolyTime (encWiringQuery_gate_polyTime I encI encNat id')).prod
-        (cLay.prod (NativeCertificate.ofPolyTime hPost_pt)))).computes.of_enc_eq fun q =>
-      (encWiringQuery_apply I encI encUnary q).symm⟩
-  let cw := (NativeCertificate.ofPolyTime hlookup.computableInPolyTime).comp cReenc
-  obtain ⟨pL, hpL, hmL, hbL⟩ := exists_mono_poly_cert hlookup.computableInPolyTime
-  obtain ⟨pI, hpI, hmI, hbI⟩ :=
-    exists_mono_poly_cert (encWiringQuery_index_polyTime I encI encNat id')
-  obtain ⟨pG, hpG, hmG, hbG⟩ :=
-    exists_mono_poly_cert (encWiringQuery_gate_polyTime I encI encNat id')
-  obtain ⟨pLy, hpLy, hmLy, hbLy⟩ :=
-    exists_mono_poly_cert (encWiringQuery_layer_polyTime I encI encNat id')
-  obtain ⟨pP, hpP, hmP, hbP⟩ := exists_mono_poly_cert hPost_pt
-  let sz (q : WiringQuery I) : ℕ := 0 + q.layer + (encIn q).length
-  have hlen_out (q : WiringQuery I) : (encOut q).length ≤ 2 * q.layer + (encIn q).length + 2 := by
-    simp only [encOut, encIn, encWiringQuery_apply, length_encProd, encUnary_apply,
-      List.length_replicate]
-    omega
-  have hpb : PolyBounded sz (fun q => cw.time q + cw.space q) := by
-    have hLay : PolyBounded sz (fun q => q.layer) :=
-      PolyBounded.self.mono fun q => by
-        dsimp only [sz]
-        omega
-    have hL : PolyBounded sz (fun q => (encIn q).length) :=
-      PolyBounded.self.mono fun _ => Nat.le_add_left _ _
-    have hbd (q : WiringQuery I) : cw.time q + cw.space q ≤
-        2 * (pI (encIn q).length + pG (encIn q).length + pLy (encIn q).length + pU q.layer +
-          pP (encIn q).length + pL (2 * q.layer + (encIn q).length + 2)) := by
-      have h1 := hbI q
-      have h2 := hbG q
-      have h3 := hbLy q
-      have h4 := hbU q.layer
-      have h5 := hbP q
-      have h6 := (hbL q).imp (·.trans (hmL (hlen_out q))) (·.trans (hmL (hlen_out q)))
-      dsimp only [encIn] at h1 h2 h3 h5 h6
-      dsimp only [cw, cReenc, cLay, NativeCertificate.comp, NativeCertificate.prod,
-        Function.comp_apply, id, encIn]
-      omega
-    exact (show PolyBounded sz _ by growth_poly [hLay, hL]).mono hbd
-  obtain ⟨pw, hpw, hmw, hle⟩ := exists_mono_poly hpb
-  exact ⟨cw, pw, hpw, hmw, fun q =>
-    ⟨Nat.le_trans (Nat.le_add_right _ _) (hle q), Nat.le_trans (Nat.le_add_left _ _) (hle q)⟩⟩
+private theorem sizeBound_def (C : LayeredCircuit) :
+    C.sizeBound =
+      max C.depth (((List.range (C.depth + 1)).map fun i => 2 ^ C.width i).foldl max 1) :=
+  rfl
 
-/-- **Native `poly(S, log p, |enc inst|)` runtime certificate for the core GKR honest prover**
-under binary-layer / unary-index log-space wiring (the `exists_time_uniformVerifier_of_paddedWiring`
-setup). Each message of `coreHistoryProver C wiring inst` is computed deterministically in time and
-space polynomial in `inst.index + (C inst.index).sizeBound + |encReplyInput|`. -/
+private theorem exists_computableInO_paddedSizeBound (C : ℕ → LayeredCircuit)
+    (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
+    (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
+      (encProd encNat encNat) encUnary) :
+    ∃ P₀ : ℕ → ℕ, Cslib.PolynomiallyBounded P₀ ∧ Monotone P₀ ∧
+      ComputableInO (fun n => n + (C n).sizeBound) encNat encUnary
+        (fun n => P₀ (n + (C n).sizeBound + (encNat n).length))
+        (fun n => P₀ (n + (C n).sizeBound + (encNat n).length)) := by
+  obtain ⟨Td, Sd, hTd, hSd, hdO⟩ := hd.exists_computableInO
+  have hidN : ComputableInO id encNat encNat (fun n => (encNat n).length)
+      (fun n => (encNat n).length) :=
+    ComputableInO.of_linear (ComputableInDegree.of_eq fun _ => rfl)
+  have hpadBin_pt : ComputableInPolyTime
+      (fun p : ℕ × ℕ =>
+        p.1 + max p.2 (((List.range (p.2 + 1)).map fun i => 2 ^ (C p.1).width i).foldl max 1))
+      (encProd encNat encUnary) encNat := by
+    have hrg : ComputableInPolyTime (fun p : ℕ × ℕ => List.range (p.2 + 1))
+        (encProd encNat encUnary) encNatList := range_binary' (by polytime)
+    have hmap : ComputableInPolyTime
+        (fun p : ℕ × ℕ => (List.range (p.2 + 1)).map fun i => 2 ^ (C p.1).width i)
+        (encProd encNat encUnary) encNatList :=
+      mapWithInput hrg (binary_two_pow.comp
+        (hw.comp (((fst encNat encUnary).comp (fst (encProd encNat encUnary) encNat)).prod
+          (snd (encProd encNat encUnary) encNat))))
+    exact binary_add' (fst encNat encUnary)
+      (binary_max' (unary_to_binary.comp (snd encNat encUnary))
+        (computableInPolyTime_foldl_max_nat hmap))
+  obtain ⟨Tp, Sp, hTp, hSp, hpO⟩ := hpadBin_pt.exists_computableInO
+  have hpadO :=
+    ComputableInO.natToUnary.comp (hpO.comp (hidN.prod (ComputableInO.natToUnary.comp hdO)))
+  let sz (n : ℕ) : ℕ := n + (C n).sizeBound + (encNat n).length
+  have hN : PolyBounded sz (fun n => n) :=
+    PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
+  have hS : PolyBounded sz (fun n => (C n).sizeBound) :=
+    PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
+  have hL : PolyBounded sz (fun n => (encNat n).length) :=
+    PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
+  have hD : PolyBounded sz (fun n => (C n).depth) := hS.mono fun n => (C n).depth_le_sizeBound
+  have hmidL : PolyBounded sz (fun n => (encProd encNat encUnary (n, (C n).depth)).length) :=
+    (by growth_poly [hL, hD] :
+      PolyBounded sz (fun n => 2 * (encNat n).length + (C n).depth + 2)).mono
+      fun n => by enc_len [encUnary_apply]
+  have hTbd : PolyBounded sz (fun n =>
+      (((encNat n).length + (Td n + (C n).depth)) + Tp (n, (C n).depth)) +
+        (n + (C n).sizeBound)) := by
+    have h1 := hTd.comp hL
+    have h2 := hTp.comp hmidL
+    growth_poly [hL, h1, hD, h2, hN, hS]
+  have hSbd : PolyBounded sz (fun n =>
+      (((encNat n).length + (Sd n + (C n).depth)) + Sp (n, (C n).depth)) +
+        (n + (C n).sizeBound)) := by
+    have h1 := hSd.comp hL
+    have h2 := hSp.comp hmidL
+    growth_poly [hL, h1, hD, h2, hN, hS]
+  obtain ⟨P₀, hP₀, hmP₀, hP₀le⟩ := exists_poly_mono (hTbd.add hSbd)
+  have hpadO' : ComputableInO (fun n => n + (C n).sizeBound) encNat encUnary
+      (fun n => (((encNat n).length + (Td n + (C n).depth)) + Tp (n, (C n).depth)) +
+        (n + (C n).sizeBound))
+      (fun n => (((encNat n).length + (Sd n + (C n).depth)) + Sp (n, (C n).depth)) +
+        (n + (C n).sizeBound)) := by
+    dsimp only [Function.comp_def, id_eq] at hpadO
+    simpa only [← sizeBound_def] using hpadO
+  exact ⟨P₀, hP₀, hmP₀, hpadO'.mono_le (fun n => (Nat.le_add_right _ _).trans (hP₀le n))
+    (fun n => (Nat.le_add_left _ _).trans (hP₀le n))⟩
+
+private theorem computableInPolyTime_paddedWiring_lookup {wiring : WiringQuery ℕ → Bool}
+    (hlookup : ComputableInPolyTime wiring (encWiringQuery ℕ encUnary encNat) encBool) :
+    ComputableInPolyTime
+      (fun p : WiringQuery ℕ × ℕ => wiring { p.1 with index := min p.2 p.1.index })
+      (encProd (encWiringQuery ℕ encNat encNat) encUnary) encBool := by
+  have hmin : ComputableInPolyTime
+      (fun p : WiringQuery ℕ × ℕ => min p.2 p.1.index)
+      (encProd (encWiringQuery ℕ encNat encNat) encUnary) encUnary :=
+    binary_min_unary' (snd _ encUnary) (by polytime)
+  polytime
+
+/-- **Native `poly(S, log p, |encReplyInput|)` runtime certificate for the core GKR honest prover**
+under polynomial-time binary-layer / unary-index wiring. Each message of
+`coreHistoryProver C wiring inst` is computed deterministically in time and space polynomial in
+`inst.index + (C inst.index).sizeBound + |encReplyInput|`. -/
 theorem exists_computableInO_coreHistoryReply_of_paddedWiring (C : ℕ → LayeredCircuit)
     (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
     (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
       (encProd encNat encNat) encUnary)
     {wiring : WiringQuery ℕ → Bool}
-    (hlookup : ComputableInLogSpace wiring (encWiringQuery ℕ encUnary encNat) encBool) :
+    (hlookup : ComputableInPolyTime wiring (encWiringQuery ℕ encUnary encNat) encBool) :
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
       ComputableInO
-        (fun x : Instance ℕ × (Interaction.History × List Bool) =>
-          coreHistoryReply C wiring x.1 x.2.1 x.2.2)
+        (fun ⟨inst, h, msg⟩ => coreHistoryReply C wiring inst h msg)
         (Interaction.encReplyInput (encInstance ℕ encNat)) encBits
         (fun x => P (x.1.index + (C x.1.index).sizeBound +
           (Interaction.encReplyInput (encInstance ℕ encNat) x).length))
         (fun x => P (x.1.index + (C x.1.index).sizeBound +
           (Interaction.encReplyInput (encInstance ℕ encNat) x).length)) := by
-  obtain ⟨cw, pw, hpw, hmw, hcw⟩ := exists_wiringCert_of_unaryIndex hlookup
-  exact exists_computableInO_coreHistoryReply_of_access
-    (CoreWidthAccess.of_binary hd hw) id cw hpw hmw hcw
+  let acc : PaddedCoreAccess encNat C wiring id := {
+    depthP := fun p => min p.2 (C p.1).depth
+    widthP := fun u => min u.1.2 ((C u.1.1).width u.2)
+    wiringP := fun p => wiring { p.1 with index := min p.2 p.1.index }
+    depthP_polyTime := binary_min_unary' (snd encNat encUnary) (hd.comp (fst encNat encUnary))
+    widthP_polyTime := by polytime
+    wiringP_polyTime := computableInPolyTime_paddedWiring_lookup hlookup
+    depthP_le := fun _ _ => Nat.min_le_left _ _
+    widthP_le := fun _ _ _ => Nat.min_le_left _ _
+    depthP_eq := fun n pad hpad =>
+      Nat.min_eq_right ((C n).depth_le_sizeBound.trans (by dsimp only [id] at hpad; omega))
+    widthP_eq := fun n pad i hpad hi => by
+      dsimp only
+      exact Nat.min_eq_right (((C n).width_le_sizeBound hi).trans
+        (by dsimp only [id] at hpad; omega))
+    wiringP_eq := fun q pad hpad _ => by
+      have : min pad q.index = q.index := Nat.min_eq_right (by dsimp only [id] at hpad; omega)
+      simp [this]
+  }
+  have hres := exists_computableInO_of_paddedAccess acc (fun n => n + (C n).sizeBound)
+    (fun _ => le_rfl) (fun _ => le_rfl) (exists_computableInO_paddedSizeBound C hd hw)
+  exact hres
 
-/-- **Complete `poly(S, log p)` core GKR honest prover** combining perfect completeness
-(`acceptProb = 1` against `verifierWithLineCheck` with an exact line-equation checker) and the
-native multi-tape `ComputableInO` runtime certificate bounded by `poly(S, |encReplyInput|)` per
-message whenever `n ≤ S`, `depth ≤ S`, and `∀ i ≤ depth, 2 ^ width i ≤ S`. -/
+/-- **Complete `poly(S, log p, |encInstance|)` core GKR honest prover** under polynomial-time
+padded wiring: combines perfect completeness (`acceptProb = 1` against `verifierWithLineCheck`
+whenever `check` accepts all correct line equations), the native multi-tape `ComputableInO`
+per-message runtime bound `≤ P (2 * S + |encReplyInput|)`, the reply-length bound
+`≤ (S + 3) * elemWidth p`, and the total prover-time bound `≤ P_tot (2 * S + |encInstance|)`
+across all rounds of every execution. The delegated line-equation subprotocol prover remains open
+under #892. -/
 theorem exists_polyTimeCoreProver_of_paddedWiring (C : ℕ → LayeredCircuit)
     (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
     (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
       (encProd encNat encNat) encUnary)
     {wiring : WiringQuery ℕ → Bool}
-    (hlookup : ComputableInLogSpace wiring (encWiringQuery ℕ encUnary encNat) encBool)
+    (hlookup : ComputableInPolyTime wiring (encWiringQuery ℕ encUnary encNat) encBool)
     (hcorrect : ∀ n g i, i < (C n).depth →
       ∀ (a : Fin ((C n).width (i + 1)) → Bool) (b c : Fin ((C n).width i) → Bool),
         wiring ⟨n, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ = (C n).isWiring g i a b c) :
-    ∃ (time : Instance ℕ × (Interaction.History × List Bool) → ℕ) (P : ℕ → ℕ),
+    ∃ (time : Instance ℕ × (Interaction.History × List Bool) → ℕ) (P P_tot : ℕ → ℕ),
       Cslib.PolynomiallyBounded P ∧ Monotone P ∧
+      Cslib.PolynomiallyBounded P_tot ∧ Monotone P_tot ∧
       ComputableInO
-        (fun x : Instance ℕ × (Interaction.History × List Bool) =>
-          coreHistoryReply C wiring x.1 x.2.1 x.2.2)
+        (fun ⟨inst, h, msg⟩ => coreHistoryReply C wiring inst h msg)
         (Interaction.encReplyInput (encInstance ℕ encNat)) encBits time time ∧
-      (∀ (x : Instance ℕ × (Interaction.History × List Bool)) (S : ℕ),
-        x.1.index ≤ S → (C x.1.index).depth ≤ S →
-        (∀ i ≤ (C x.1.index).depth, 2 ^ (C x.1.index).width i ≤ S) →
-        time x ≤ P (2 * S + (Interaction.encReplyInput (encInstance ℕ encNat) x).length)) ∧
+      (∀ (inst : Instance ℕ) (h : Interaction.History) (msg : List Bool) (S : ℕ),
+        inst.index ≤ S → (C inst.index).depth ≤ S →
+        (∀ i ≤ (C inst.index).depth, 2 ^ (C inst.index).width i ≤ S) →
+        time (inst, h, msg) ≤
+            P (2 * S + (Interaction.encReplyInput (encInstance ℕ encNat) (inst, h, msg)).length) ∧
+        (coreHistoryReply C wiring inst h msg).length ≤ (S + 3) * elemWidth inst.modulus) ∧
+      (∀ (check : LineEquation ℕ → Bool) (inst : Instance ℕ) (S : ℕ),
+        inst.index ≤ S → (C inst.index).depth ≤ S →
+        (∀ i ≤ (C inst.index).depth, 2 ^ (C inst.index).width i ≤ S) →
+        ∀ (out : Bool × Interaction.History),
+          out ∈ ((coreHistoryProver C wiring inst).run
+            (verifierWithLineCheck C (fun q => pure (check q)) inst) []).support →
+          out.2.length ≤ 1 + S * (4 * S + 2) ∧
+          (∑ k : Fin out.2.length, time (inst, out.2.take k.val, (out.2[k.val]).1)) ≤
+            P_tot (2 * S + (encInstance ℕ encNat inst).length)) ∧
       (∀ (check : LineEquation ℕ → Bool),
-        (∀ q : LineEquation ℕ, q.layer < (C q.index).depth → 0 < q.modulus →
-          (check q = true ↔ q.Correct C)) →
+        (∀ q : LineEquation ℕ, q.Correct C → check q = true) →
         ∀ (inst : Instance ℕ), inst.modulus.Prime → minModulus (C inst.index) ≤ inst.modulus →
           inst.CorrectOutputFor C →
           acceptProb (verifierWithLineCheck C (fun q => pure (check q)) inst)
             (coreHistoryProver C wiring inst) = 1) := by
   obtain ⟨P, hP, hmP, hcomp⟩ :=
     exists_computableInO_coreHistoryReply_of_paddedWiring C hd hw hlookup
-  refine ⟨_, P, hP, hmP, hcomp, fun x S hS1 hS2 hS3 => ?_,
+  obtain ⟨P_tot, hP_tot, hmP_tot, htot⟩ :=
+    exists_totalTime_of_perMessage (W := id) hP hmP (fun _ => le_rfl)
+  refine ⟨_, P, P_tot, hP, hmP, hP_tot, hmP_tot, hcomp, fun inst h msg S hS1 hS2 hS3 => ?_,
+    fun check inst S hS1 hS2 hS3 out hout => ?_,
     fun check hcheck inst hp hmin hcorr =>
       acceptProb_verifierWithLineCheck_coreHistoryProver C wiring check hcheck inst hp hmin hcorr
         (fun g r hr a b c => hcorrect inst.index g r hr a b c)⟩
-  have hsb : (C x.1.index).sizeBound ≤ S := LayeredCircuit.sizeBound_le _ hS2 hS3
-  exact hmP (by omega)
+  · have hsb : (C inst.index).sizeBound ≤ S := LayeredCircuit.sizeBound_le _ hS2 hS3
+    exact ⟨hmP (by dsimp only; omega),
+      (length_coreHistoryReply_le C wiring inst h msg).trans (Nat.mul_le_mul_right _ (by omega))⟩
+  · have hsb : (C inst.index).sizeBound ≤ S := LayeredCircuit.sizeBound_le _ hS2 hS3
+    have hlen := (support_run_verifierWithLineCheck_coreHistoryProver_bounds C wiring check inst
+      hout).1
+    refine ⟨hlen.trans (by gcongr), (htot check inst hout).trans (hmP_tot (by dsimp [id]; omega))⟩
 
-/-- **Native `poly(S, log p, |enc inst|)` runtime certificate for `IsLogSpaceUniform` circuit
-families**: for any index type `I` with encoding `encI` and log-space uniform
-`C : I → LayeredCircuit`, `coreHistoryReply C wiring` runs in time and space polynomial in
-`(C inst.index).sizeBound + |encReplyInput|`. -/
+/-- **Native `poly(S, log p, |encReplyInput|)` runtime certificate for `IsLogSpaceUniform` circuit
+families**: for any index type `I` with encoding `encI`, log-space uniform `C : I → LayeredCircuit`,
+and polynomial-time Boolean wiring recognizer `wiring`, `coreHistoryReply C wiring` runs in time
+and space polynomial in `(C inst.index).sizeBound + |encReplyInput|`. -/
 theorem exists_computableInO_coreHistoryReply_of_isLogSpaceUniform {I : Type}
     {encI : I ↪ List Bool} {C : I → LayeredCircuit}
     (hu : LayeredCircuit.IsLogSpaceUniform encI C) {wiring : WiringQuery I → Bool}
-    (hw : ComputableInLogSpace wiring (encWiringQuery I encI encUnary) encBool) :
+    (hw : ComputableInPolyTime wiring (encWiringQuery I encI encUnary) encBool) :
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
       ComputableInO
-        (fun x : Instance I × (Interaction.History × List Bool) =>
-          coreHistoryReply C wiring x.1 x.2.1 x.2.2)
+        (fun ⟨inst, h, msg⟩ => coreHistoryReply C wiring inst h msg)
         (Interaction.encReplyInput (encInstance I encI)) encBits
         (fun x => P ((C x.1.index).sizeBound +
           (Interaction.encReplyInput (encInstance I encI) x).length))
         (fun x => P ((C x.1.index).sizeBound +
           (Interaction.encReplyInput (encInstance I encI) x).length)) := by
-  obtain ⟨cw, pw, hpw, hmw, hcw⟩ := exists_wiringCert_of_unaryLayer hw
-  obtain ⟨P, hP, hmP, hcomp⟩ := exists_computableInO_coreHistoryReply_of_access
-    (CoreWidthAccess.of_isLogSpaceUniform hu) (fun _ => 0) cw hpw hmw hcw
+  have hdU : ComputableInPolyTime (fun ι => (C ι).depth) encI encUnary :=
+    hu.depth.computableInPolyTime
+  have hwU : ComputableInPolyTime (fun q : I × ℕ => (C q.1).width q.2)
+      (encProd encI encUnary) encUnary := hu.width.computableInPolyTime
+  let acc : PaddedCoreAccess encI C wiring (fun _ => 0) := {
+    depthP := fun p => min p.2 (C p.1).depth
+    widthP := fun u => min u.1.2 ((C u.1.1).width (min u.1.2 u.2))
+    wiringP := fun p => wiring { p.1 with layer := min p.2 p.1.layer }
+    depthP_polyTime := by polytime
+    widthP_polyTime := by polytime
+    wiringP_polyTime := by polytime
+    depthP_le := fun _ _ => Nat.min_le_left _ _
+    widthP_le := fun _ _ _ => Nat.min_le_left _ _
+    depthP_eq := fun ι pad hpad => Nat.min_eq_right ((C ι).depth_le_sizeBound.trans (by omega))
+    widthP_eq := fun ι pad i hpad hi => by
+      have hmi : min pad i = i :=
+        Nat.min_eq_right (hi.trans ((C ι).depth_le_sizeBound.trans (by omega)))
+      dsimp only
+      rw [hmi]
+      exact Nat.min_eq_right (((C ι).width_le_sizeBound hi).trans (by omega))
+    wiringP_eq := fun q pad hpad hql => by
+      have : min pad q.layer = q.layer :=
+        Nat.min_eq_right (hql.le.trans ((C q.index).depth_le_sizeBound.trans (by omega)))
+      simp [this]
+  }
+  have hsb_pt : ComputableInPolyTime (fun ι => (C ι).sizeBound) encI encNat := by
+    have hmap : ComputableInPolyTime
+        (fun ι => (List.range ((C ι).depth + 1)).map fun i => 2 ^ (C ι).width i)
+        encI encNatList := mapWithInput (by polytime) (by polytime)
+    have hmax := computableInPolyTime_foldl_max_nat hmap
+    unfold LayeredCircuit.sizeBound
+    exact binary_max' (unary_to_binary.comp hdU) hmax
+  obtain ⟨Ts, Ss, hTs, hSs, hsO⟩ := hsb_pt.exists_computableInO
+  have hpadO := ComputableInO.natToUnary.comp hsO
+  let sz (ι : I) : ℕ := 0 + (C ι).sizeBound + (encI ι).length
+  have hS : PolyBounded sz (fun ι => (C ι).sizeBound) :=
+    PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
+  have hL : PolyBounded sz (fun ι => (encI ι).length) :=
+    PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
+  have hTbd : PolyBounded sz (fun ι => Ts ι + (C ι).sizeBound) := (hTs.comp hL).add hS
+  have hSbd : PolyBounded sz (fun ι => Ss ι + (C ι).sizeBound) := (hSs.comp hL).add hS
+  obtain ⟨P₀, hP₀, hmP₀, hP₀le⟩ := exists_poly_mono (hTbd.add hSbd)
+  obtain ⟨P, hP, hmP, hcomp⟩ := exists_computableInO_of_paddedAccess acc
+    (fun ι => (C ι).sizeBound) (fun _ => by omega) (fun _ => by omega)
+    ⟨P₀, hP₀, hmP₀, hpadO.mono_le (fun ι => (Nat.le_add_right _ _).trans (hP₀le ι))
+      (fun ι => (Nat.le_add_left _ _).trans (hP₀le ι))⟩
   exact ⟨P, hP, hmP, by simpa only [zero_add] using hcomp⟩
+
+/-- **Complete `poly(sizeBound, log p, |encInstance|)` core GKR honest prover** for any
+`IsLogSpaceUniform` circuit family: combines perfect completeness, per-message `ComputableInO`
+runtime, reply-length bound, and total prover-time bound across all rounds of every execution. -/
+theorem exists_polyTimeCoreProver_of_isLogSpaceUniform {I : Type}
+    {encI : I ↪ List Bool} {C : I → LayeredCircuit}
+    (hu : LayeredCircuit.IsLogSpaceUniform encI C) {wiring : WiringQuery I → Bool}
+    (hw : ComputableInPolyTime wiring (encWiringQuery I encI encUnary) encBool)
+    (hcorrect : ∀ ι g i, i < (C ι).depth →
+      ∀ (a : Fin ((C ι).width (i + 1)) → Bool) (b c : Fin ((C ι).width i) → Bool),
+        wiring ⟨ι, g, i, List.ofFn a, List.ofFn b, List.ofFn c⟩ = (C ι).isWiring g i a b c) :
+    ∃ (time : Instance I × (Interaction.History × List Bool) → ℕ) (P P_tot : ℕ → ℕ),
+      Cslib.PolynomiallyBounded P ∧ Monotone P ∧
+      Cslib.PolynomiallyBounded P_tot ∧ Monotone P_tot ∧
+      ComputableInO
+        (fun ⟨inst, h, msg⟩ => coreHistoryReply C wiring inst h msg)
+        (Interaction.encReplyInput (encInstance I encI)) encBits time time ∧
+      (∀ (inst : Instance I) (h : Interaction.History) (msg : List Bool),
+        time (inst, h, msg) ≤ P ((C inst.index).sizeBound +
+          (Interaction.encReplyInput (encInstance I encI) (inst, h, msg)).length) ∧
+        (coreHistoryReply C wiring inst h msg).length ≤
+          ((C inst.index).sizeBound + 3) * elemWidth inst.modulus) ∧
+      (∀ (check : LineEquation I → Bool) (inst : Instance I),
+        ∀ (out : Bool × Interaction.History),
+          out ∈ ((coreHistoryProver C wiring inst).run
+            (verifierWithLineCheck C (fun q => pure (check q)) inst) []).support →
+          out.2.length ≤ 1 + (C inst.index).depth * (4 * (C inst.index).sizeBound + 2) ∧
+          (∑ k : Fin out.2.length, time (inst, out.2.take k.val, (out.2[k.val]).1)) ≤
+            P_tot ((C inst.index).sizeBound + (encInstance I encI inst).length)) ∧
+      (∀ (check : LineEquation I → Bool),
+        (∀ q : LineEquation I, q.Correct C → check q = true) →
+        ∀ (inst : Instance I), inst.modulus.Prime → minModulus (C inst.index) ≤ inst.modulus →
+          inst.CorrectOutputFor C →
+          acceptProb (verifierWithLineCheck C (fun q => pure (check q)) inst)
+            (coreHistoryProver C wiring inst) = 1) := by
+  obtain ⟨P, hP, hmP, hcomp⟩ := exists_computableInO_coreHistoryReply_of_isLogSpaceUniform hu hw
+  let time (x : Instance I × (Interaction.History × List Bool)) : ℕ :=
+    P ((C x.1.index).sizeBound + (Interaction.encReplyInput (encInstance I encI) x).length)
+  obtain ⟨P_tot, hP_tot, hmP_tot, htot⟩ :=
+    exists_totalTime_of_perMessage (W := fun _ => 0) (time := time) hP hmP
+      (fun x => by dsimp only [time]; rw [zero_add])
+  exact ⟨time, P, P_tot, hP, hmP, hP_tot, hmP_tot, hcomp,
+    fun inst h msg => ⟨le_rfl, length_coreHistoryReply_le C wiring inst h msg⟩,
+    fun check inst out hout =>
+      ⟨(support_run_verifierWithLineCheck_coreHistoryProver_bounds C wiring check inst hout).1,
+        by simpa only [zero_add] using htot check inst hout⟩,
+    fun check hcheck inst hp hmin hcorr =>
+      acceptProb_verifierWithLineCheck_coreHistoryProver C wiring check hcheck inst hp hmin hcorr
+        (fun g r hr a b c => hcorrect inst.index g r hr a b c)⟩
 
 end Runtime
 

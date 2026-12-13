@@ -19,6 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -108,47 +109,15 @@ theorem requestWord_ne_encNatList (q : LineEquation I) (msg : Option (List Bool)
 
 /-- Total polynomial-time decoder for `encLineEquation I encI`, given a decoder for `encI`. -/
 def lineEquationDecoder {I : Type} {encI : I ↪ List Bool} (D : Decoder encI) :
-    Decoder (encLineEquation I encI) where
-  decode w :=
-    let idx := D.decode (undelimit w)
-    let w1 := dropDelimited w
-    let layer := Decoder.nat.decode (undelimit w1)
-    let w2 := dropDelimited w1
-    let modulus := Decoder.nat.decode (undelimit w2)
-    let w3 := dropDelimited w2
-    let pt := (Decoder.list Decoder.nat).decode (undelimit w3)
-    let w4 := dropDelimited w3
-    let l := (Decoder.list Decoder.nat).decode (undelimit w4)
-    let w5 := dropDelimited w4
-    let r := (Decoder.list Decoder.nat).decode (undelimit w5)
-    let w6 := dropDelimited w5
-    let claim := Decoder.nat.decode (undelimit w6)
-    let w7 := dropDelimited w6
-    let a0 := Decoder.nat.decode (undelimit w7)
-    let a1 := Decoder.nat.decode (dropDelimited w7)
-    ⟨idx, layer, modulus, pt, l, r, claim, a0, a1⟩
-  decode_enc q := by
-    simp only [encLineEquation_apply, encLineEquationFields, encProd_apply,
-      undelimit_delimit_append, dropDelimited_delimit_append, D.decode_enc,
-      Decoder.nat.decode_enc, (Decoder.list Decoder.nat).decode_enc]
-  computable := by
-    open ComputableInPolyTime in
-    have hU := Internal.DecoderWords.undelimit_degree.computableInPolyTime
-    have hD := Internal.DecoderWords.dropDelimited_degree.computableInPolyTime
-    have hI := D.computableInPolyTime
-    have hN := Decoder.nat.computableInPolyTime
-    have hL := (Decoder.list Decoder.nat).computableInPolyTime
-    have hw1 : ComputableInPolyTime dropDelimited encBits encBits := hD
-    have hw2 := hD.comp hw1
-    have hw3 := hD.comp hw2
-    have hw4 := hD.comp hw3
-    have hw5 := hD.comp hw4
-    have hw6 := hD.comp hw5
-    have hw7 := hD.comp hw6
-    exact (encLineEquation_mk_polyTime I encI (hI.comp hU) (hN.comp (hU.comp hw1))
-      (hN.comp (hU.comp hw2)) (hL.comp (hU.comp hw3)) (hL.comp (hU.comp hw4))
-      (hL.comp (hU.comp hw5)) (hN.comp (hU.comp hw6)) (hN.comp (hU.comp hw7))
-      (hN.comp (hD.comp hw7))).exists_degree
+    Decoder (encLineEquation I encI) :=
+  let dL := Decoder.list Decoder.nat
+  (D.pair (Decoder.nat.pair (Decoder.nat.pair (dL.pair (dL.pair (dL.pair
+    (Decoder.nat.pair (Decoder.nat.pair Decoder.nat)))))))).map
+    (fun ⟨idx, layer, modulus, pt, l, r, claim, a0, a1⟩ =>
+      ⟨idx, layer, modulus, pt, l, r, claim, a0, a1⟩)
+    (fun q => (q.index, q.layer, q.modulus, q.point, q.left, q.right, q.claim, q.atZero, q.atOne))
+    (fun _ => rfl)
+    (fun _ => by simp [encLineEquation_apply, encLineEquationFields])
 
 /-- Computable exact inverter for `requestWord encI`. Strips the leading `delimit [false]` prefix
 and trailing `false` bit, decodes the payload with `D`, and checks exact round-trip equality with
@@ -205,28 +174,24 @@ theorem decodeRequestWord_encNatList {I : Type} {encI : I ↪ List Bool} (D : De
 theorem computableInPolyTime_decodeRequestWord {I : Type} {encI : I ↪ List Bool}
     (D : Decoder encI) :
     ComputableInPolyTime (decodeRequestWord D) encBits (encDecodedRequest I encI) := by
-  open ComputableInPolyTime in
   let dec (w : List Bool) :=
     (Decoder.pair (lineEquationDecoder D) (Decoder.option Decoder.bits)).decode
       ((w.drop 3).take ((w.drop 3).length - 1))
-  have hdrop : ComputableInPolyTime (fun w : List Bool => w.drop 3) encBits encBits :=
-    bitsDropWithInput id' (const 3)
+  have hdec :=
+    (Decoder.pair (lineEquationDecoder D) (Decoder.option Decoder.bits)).computableInPolyTime
   have hbody : ComputableInPolyTime
-      (fun w : List Bool => (w.drop 3).take ((w.drop 3).length - 1)) encBits encBits :=
-    bitsTakeWithInput hdrop (unary_sub.comp ((length_bits.comp hdrop).prod (const 1)))
-  have hcand : ComputableInPolyTime dec encBits (encRequestPayload I encI) :=
-    (Decoder.pair (lineEquationDecoder D) (Decoder.option Decoder.bits)).computableInPolyTime.comp
-      hbody
+      (fun w : List Bool => (w.drop 3).take ((w.drop 3).length - 1)) encBits encBits := by polytime
+  have hcand : ComputableInPolyTime dec encBits (encRequestPayload I encI) := hdec.comp hbody
   have hreq : ComputableInPolyTime
       (fun p : LineEquation I × Option (List Bool) => requestWord encI p.1 p.2)
       (encRequestPayload I encI) encBits := by
+    have hpay : ComputableInPolyTime (fun p : LineEquation I × Option (List Bool) =>
+        encRequestPayload I encI p) (encRequestPayload I encI) encBits :=
+      ComputableInPolyTime.of_eq fun _ => rfl
     unfold requestWord
-    exact bitsAppend (bitsAppend (const (delimit [false])) (of_eq (encOut := encBits) fun _ => rfl))
-      (const [false])
-  have hcheck : ComputableInPolyTime (fun w => decide (requestWord encI (dec w).1 (dec w).2 = w))
-      encBits encBool :=
-    decide_eq' (encB := encBits) (hreq.comp hcand) id'
-  exact ite_decide hcheck ((optionSome (encRequestPayload I encI)).comp hcand) (const none)
+    polytime
+  unfold decodeRequestWord
+  polytime
 
 /-- Forward a verifier request to the line prover and read its bounded reply. -/
 private noncomputable def queryMsg (q : LineEquation I) (lim : ℕ) (msg : Unit × List Bool) :

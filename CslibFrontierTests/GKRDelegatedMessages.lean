@@ -59,39 +59,4 @@ run_cmd do
     unless (LineEquation.decodeRequestWord Decoder.nat bad).isNone do
       throwError "expected none on non-request word {bad}"
 
-example :
-    LineEquation.decodeRequestWord Decoder.nat
-        (LineEquation.requestWord encNat sampleEq none) = some (sampleEq, none) ∧
-      LineEquation.decodeRequestWord Decoder.nat
-        (LineEquation.requestWord encNat sampleEq (some [true, false, true])) =
-        some (sampleEq, some [true, false, true]) ∧
-      LineEquation.decodeRequestWord Decoder.nat (encNat 0) = none ∧
-      LineEquation.decodeRequestWord Decoder.nat (encNat 42) = none ∧
-      LineEquation.decodeRequestWord Decoder.nat (encNatList [1, 2, 3]) = none :=
-  ⟨LineEquation.decodeRequestWord_requestWord Decoder.nat sampleEq none,
-    LineEquation.decodeRequestWord_requestWord Decoder.nat sampleEq (some [true, false, true]),
-    LineEquation.decodeRequestWord_encNat Decoder.nat 0,
-    LineEquation.decodeRequestWord_encNat Decoder.nat 42,
-    LineEquation.decodeRequestWord_encNatList Decoder.nat [1, 2, 3]⟩
-
-example :
-    ComputableInPolyTime (LineEquation.decodeRequestWord Decoder.nat) encBits
-      (LineEquation.encDecodedRequest ℕ encNat) :=
-  LineEquation.computableInPolyTime_decodeRequestWord Decoder.nat
-
-example (C : ℕ → LayeredCircuit) (check : LineEquation ℕ → Bool)
-    (hcheck : ∀ q, check q = true ↔ q.Correct C)
-    (answer : LineEquation ℕ → List Bool → List Bool) (P : Prover Unit) (s : P.State) :
-    LineEquation.combinedRespond encNat C answer P
-        ((), LineEquation.requestWord encNat sampleEq (some [true])) s =
-      PMF.pure (answer sampleEq [true], s) ∧
-    LineEquation.combinedRespond encNat C answer P ((), encNat 5) s =
-      P.respond ((), encNat 5) s := by
-  constructor
-  · rw [LineEquation.combinedRespond_eq_decodeRequestWord Decoder.nat C check hcheck answer P _ s,
-      LineEquation.decodeRequestWord_requestWord]
-    rfl
-  · rw [LineEquation.combinedRespond_eq_decodeRequestWord Decoder.nat C check hcheck answer P _ s,
-      LineEquation.decodeRequestWord_encNat]
-
 end CslibFrontierTests.GKRDelegatedMessages

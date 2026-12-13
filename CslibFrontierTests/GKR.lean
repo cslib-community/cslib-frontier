@@ -693,18 +693,28 @@ run_cmd do
     throwError "unexpected coreHistoryReply: {reply} vs {expected}"
 
 example :
-    ∃ (time : Instance ℕ × (Interaction.History × List Bool) → ℕ) (P : ℕ → ℕ),
+    ∃ (time : Instance ℕ × (Interaction.History × List Bool) → ℕ) (P P_tot : ℕ → ℕ),
       PolynomiallyBounded P ∧ Monotone P ∧
+      PolynomiallyBounded P_tot ∧ Monotone P_tot ∧
       ComputableInO
-        (fun x : Instance ℕ × (Interaction.History × List Bool) =>
-          coreHistoryReply depthCircuit depthWiring x.1 x.2.1 x.2.2)
+        (fun ⟨inst, h, msg⟩ => coreHistoryReply depthCircuit depthWiring inst h msg)
         (Interaction.encReplyInput (encInstance ℕ encNat)) encBits time time ∧
-      (∀ (x : Instance ℕ × (Interaction.History × List Bool)),
-        time x ≤ P (2 * depthSize x.1.index +
-          (Interaction.encReplyInput (encInstance ℕ encNat) x).length)) ∧
+      (∀ (inst : Instance ℕ) (h : Interaction.History) (msg : List Bool),
+        time (inst, h, msg) ≤ P (2 * depthSize inst.index +
+          (Interaction.encReplyInput (encInstance ℕ encNat) (inst, h, msg)).length) ∧
+        (coreHistoryReply depthCircuit depthWiring inst h msg).length ≤
+          (depthSize inst.index + 3) * elemWidth inst.modulus) ∧
+      (∀ (check : LineEquation ℕ → Bool) (suffix : List Bool),
+        let w := true :: suffix
+        let inst := Instance.ofBooleanWord (depthPrime w.length) w
+        ∀ (out : Bool × Interaction.History),
+          out ∈ ((coreHistoryProver depthCircuit depthWiring inst).run
+            (verifierWithLineCheck depthCircuit (fun q => pure (check q)) inst) []).support →
+          out.2.length ≤ 1 + depthSize w.length * (4 * depthSize w.length + 2) ∧
+          (∑ k : Fin out.2.length, time (inst, out.2.take k.val, (out.2[k.val]).1)) ≤
+            P_tot (2 * depthSize w.length + (encInstance ℕ encNat inst).length)) ∧
       (∀ (check : LineEquation ℕ → Bool),
-        (∀ q : LineEquation ℕ, q.layer < (depthCircuit q.index).depth → 0 < q.modulus →
-          (check q = true ↔ q.Correct depthCircuit)) →
+        (∀ q : LineEquation ℕ, q.Correct depthCircuit → check q = true) →
         ∀ suffix : List Bool,
           let w := true :: suffix
           let inst := Instance.ofBooleanWord (depthPrime w.length) w
@@ -716,15 +726,22 @@ example :
   have hw : ComputableInPolyTime (fun q : ℕ × ℕ => (depthCircuit q.1).width q.2)
       (encProd encNat encNat) encUnary :=
     ite_decide (decide_eq' (snd _ _) (const 0)) (binary_size.comp (fst _ _)) (const 0)
-  obtain ⟨time, P, hP, hmP, hcomp, hbound, hacc⟩ :=
-    exists_polyTimeCoreProver_of_paddedWiring depthCircuit hd hw depthWiring_space
-      depthWiring_correct
-  refine ⟨time, P, hP, hmP, hcomp, fun x => ?_, fun check hcheck suffix => ?_⟩
-  · have hpow := Nat.zero_le (2 ^ x.1.index.size)
-    refine hbound x (depthSize x.1.index) (by dsimp [depthSize]; omega)
-      (by dsimp [depthCircuit, depthSize]; omega) fun i _ => ?_
+  obtain ⟨time, P, P_tot, hP, hmP, hPt, hmPt, hcomp, hbound, htot, hacc⟩ :=
+    exists_polyTimeCoreProver_of_paddedWiring depthCircuit hd hw
+      depthWiring_space.computableInPolyTime depthWiring_correct
+  have hdepthS (n : ℕ) :
+      n ≤ depthSize n ∧ (depthCircuit n).depth ≤ depthSize n ∧
+      ∀ i ≤ (depthCircuit n).depth, 2 ^ (depthCircuit n).width i ≤ depthSize n := by
+    have hpow := Nat.zero_le (2 ^ n.size)
+    refine ⟨by dsimp [depthSize]; omega, by dsimp [depthCircuit, depthSize]; omega, fun i _ => ?_⟩
     dsimp only [depthCircuit, depthSize]
     split_ifs <;> omega
+  refine ⟨time, P, P_tot, hP, hmP, hPt, hmPt, hcomp, fun inst h msg => ?_,
+    fun check suffix out hout => ?_, fun check hcheck suffix => ?_⟩
+  · obtain ⟨h1, h2, h3⟩ := hdepthS inst.index
+    exact hbound inst h msg (depthSize inst.index) h1 h2 h3
+  · obtain ⟨h1, h2, h3⟩ := hdepthS (true :: suffix).length
+    exact htot check _ (depthSize (true :: suffix).length) h1 h2 h3 out hout
   · have hmin : minModulus (depthCircuit (true :: suffix).length) ≤
         depthPrime (true :: suffix).length := by
       have hbudget : minModulus (depthCircuit (true :: suffix).length) =
@@ -738,29 +755,35 @@ example :
     exact hacc check hcheck _ (depthPrime_range _).1 hmin (true_first_correct _ suffix)
 
 example :
-    ∃ (wiring : WiringQuery Unit → Bool) (P : ℕ → ℕ),
+    ∃ (wiring : WiringQuery Unit → Bool)
+      (time : Instance Unit × (Interaction.History × List Bool) → ℕ) (P P_tot : ℕ → ℕ),
       PolynomiallyBounded P ∧ Monotone P ∧
+      PolynomiallyBounded P_tot ∧ Monotone P_tot ∧
       ComputableInO
-        (fun x : Instance Unit × (Interaction.History × List Bool) =>
-          coreHistoryReply (fun _ => mixedCircuit) wiring x.1 x.2.1 x.2.2)
-        (Interaction.encReplyInput (encInstance Unit encUnitIdx)) encBits
-        (fun x => P ((mixedCircuit).sizeBound +
-          (Interaction.encReplyInput (encInstance Unit encUnitIdx) x).length))
-        (fun x => P ((mixedCircuit).sizeBound +
-          (Interaction.encReplyInput (encInstance Unit encUnitIdx) x).length)) ∧
+        (fun ⟨inst, h, msg⟩ => coreHistoryReply (fun _ => mixedCircuit) wiring inst h msg)
+        (Interaction.encReplyInput (encInstance Unit encUnitIdx)) encBits time time ∧
       (∀ (check : LineEquation Unit → Bool),
-        (∀ q : LineEquation Unit, q.layer < mixedCircuit.depth → 0 < q.modulus →
-          (check q = true ↔ q.Correct (fun _ => mixedCircuit))) →
+        ∀ (out : Bool × Interaction.History),
+          out ∈ ((coreHistoryProver (fun _ => mixedCircuit) wiring mixedGoodInst).run
+            (verifierWithLineCheck (fun _ => mixedCircuit) (fun q => pure (check q))
+              mixedGoodInst) []).support →
+          out.2.length ≤ 1 + mixedCircuit.depth * (4 * mixedCircuit.sizeBound + 2) ∧
+          (∑ k : Fin out.2.length, time (mixedGoodInst, out.2.take k.val, (out.2[k.val]).1)) ≤
+            P_tot (mixedCircuit.sizeBound +
+              (encInstance Unit encUnitIdx mixedGoodInst).length)) ∧
+      (∀ (check : LineEquation Unit → Bool),
+        (∀ q : LineEquation Unit, q.Correct (fun _ => mixedCircuit) → check q = true) →
         acceptProb (verifierWithLineCheck (fun _ => mixedCircuit) (fun q => pure (check q))
             mixedGoodInst)
           (coreHistoryProver (fun _ => mixedCircuit) wiring mixedGoodInst) = 1) := by
   obtain ⟨w, hw, hcorr⟩ := isLogSpaceUniform_mixedCircuit.wiring
-  obtain ⟨P, hP, hmP, hcomp⟩ :=
-    exists_computableInO_coreHistoryReply_of_isLogSpaceUniform isLogSpaceUniform_mixedCircuit hw
-  refine ⟨w, P, hP, hmP, hcomp, fun check hcheck =>
-    acceptProb_verifierWithLineCheck_coreHistoryProver (fun _ => mixedCircuit) w check hcheck
-      mixedGoodInst (by unfold mixedGoodInst; norm_num) (by decide) mixedGoodInst_correct
-      (fun g r hr a b c => hcorr () g r hr a b c)⟩
+  obtain ⟨time, P, P_tot, hP, hmP, hPt, hmPt, hcomp, _, htot, hacc⟩ :=
+    exists_polyTimeCoreProver_of_isLogSpaceUniform isLogSpaceUniform_mixedCircuit
+      hw.computableInPolyTime hcorr
+  exact ⟨w, time, P, P_tot, hP, hmP, hPt, hmPt, hcomp,
+    fun check out hout => htot check mixedGoodInst out hout,
+    fun check hcheck => hacc check hcheck mixedGoodInst (by unfold mixedGoodInst; norm_num)
+      (by decide) mixedGoodInst_correct⟩
 
 end CoreProverWitnesses
 

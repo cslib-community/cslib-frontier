@@ -37,6 +37,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 public import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -231,12 +232,14 @@ private theorem challengeCount_eq_finset (C : LayeredCircuit) :
         List.sum_singleton, Finset.sum_range_succ, ih]
   rw [hsum]
 
-private theorem length_lineMod (p k : ℕ) (y w : List ℕ) (t : ℕ) :
+/-- `lineMod p k y w t` always produces a coordinate list of length `k`. -/
+theorem length_lineMod (p k : ℕ) (y w : List ℕ) (t : ℕ) :
     (lineMod p k y w t).length = k := by
   unfold lineMod
   split_ifs <;> simp
 
-private theorem mem_lineMod_lt {p k : ℕ} (hp : 0 < p) (y w : List ℕ) (t : ℕ) :
+/-- Every coordinate produced by `lineMod p k y w t` is strictly less than `p` when `0 < p`. -/
+theorem mem_lineMod_lt {p k : ℕ} (hp : 0 < p) (y w : List ℕ) (t : ℕ) :
     ∀ v ∈ lineMod p k y w t, v < p := by
   intro v hv
   simp only [lineMod, hp.ne', ↓reduceIte, List.mem_map, List.mem_range] at hv
@@ -3465,9 +3468,8 @@ private theorem support_replicate_sampleModNat {p cw : ℕ} (hp : 0 < p) :
     simp only [OracleComp.replicate_zero, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
     subst hr; simp
   | k + 1, r, hr => by
-    simp only [OracleComp.replicate_succ, ProbComp.eval_bind, ProbComp.eval_map,
-      PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hr
-    obtain ⟨v, hv, rs, hrs, rfl⟩ := hr
+    rw [OracleComp.replicate_succ] at hr
+    supp_cases hr with ⟨v, hv, rs, hrs, rfl⟩
     obtain ⟨hlen, hmem⟩ := support_replicate_sampleModNat hp k rs hrs
     refine ⟨by simp [hlen], fun a ha => ?_⟩
     rcases List.mem_cons.mp ha with rfl | ha'
@@ -3567,8 +3569,7 @@ private theorem vecOfList_two_mul_eq_append {p k : ℕ} (ch : List ℕ) :
 
 private theorem support_runWith_lineStep_honest {I : Type} (circuit : I → LayeredCircuit)
     (check : LineEquation I → Bool)
-    (hcheck : ∀ q : LineEquation I, q.layer < (circuit q.index).depth → 0 < q.modulus →
-      (check q = true ↔ q.Correct circuit))
+    (hcheck : ∀ q : LineEquation I, q.Correct circuit → check q = true)
     (inst : Instance I) [Fact inst.modulus.Prime] (cw : ℕ)
     (prover : Complexity.Prover Unit) (st : ℕ → List ℕ → List ℕ → Bool → prover.State)
     {i : ℕ} (hi : i < (circuit inst.index).depth) (stL : LayerState)
@@ -3647,15 +3648,14 @@ private theorem support_runWith_lineStep_honest {I : Type} (circuit : I → Laye
           (multilinearExtension (C.addPred i)) * (u + v) +
         eval (Sum.elim z (Sum.elim (vecOfList p kIn y) (vecOfList p kIn w')))
           (multilinearExtension (C.multPred i)) * (u * v)) (hEval 0).symm (hEval 1).symm
-  have hchkTrue := (hcheck _ hi (Nat.Prime.pos Fact.out)).mpr hlineCorr
+  have hchkTrue := hcheck _ hlineCorr
   refine ⟨rfl, ?_, length_lineMod p kIn y w' t, ?_, rfl⟩
   · simpa [p, hsc_ok] using hchkTrue
   · rw [vecOfList_lineMod]; exact (hEval t).symm
 
 private theorem support_runWith_layerExecWith_honest {I : Type} (circuit : I → LayeredCircuit)
     (check : LineEquation I → Bool)
-    (hcheck : ∀ q : LineEquation I, q.layer < (circuit q.index).depth → 0 < q.modulus →
-      (check q = true ↔ q.Correct circuit))
+    (hcheck : ∀ q : LineEquation I, q.Correct circuit → check q = true)
     (inst : Instance I) [Fact inst.modulus.Prime] (cw : ℕ)
     (prover : Complexity.Prover Unit) (st : ℕ → List ℕ → List ℕ → Bool → prover.State)
     {i : ℕ} (hi : i < (circuit inst.index).depth) (stL : LayerState)
@@ -3735,8 +3735,7 @@ private theorem support_runWith_layerExecWith_honest {I : Type} (circuit : I →
 private theorem support_runWith_layerExecWith_iterate_honest {I : Type}
     (circuit : I → LayeredCircuit)
     (check : LineEquation I → Bool)
-    (hcheck : ∀ q : LineEquation I, q.layer < (circuit q.index).depth → 0 < q.modulus →
-      (check q = true ↔ q.Correct circuit))
+    (hcheck : ∀ q : LineEquation I, q.Correct circuit → check q = true)
     (inst : Instance I) [Fact inst.modulus.Prime] (cw : ℕ) (prover : Complexity.Prover Unit)
     (st : ℕ → List ℕ → List ℕ → Bool → prover.State)
     (hscReq : ∀ i, i < (circuit inst.index).depth →
@@ -3825,8 +3824,7 @@ and degree-`≤ width i` line restrictions achieves acceptance probability `1` a
 `verifierWithLineCheck` with an exact line-equation checker. -/
 theorem acceptProb_verifierWithLineCheck_of_honestProver {I : Type} (circuit : I → LayeredCircuit)
     (check : LineEquation I → Bool)
-    (hcheck : ∀ q : LineEquation I, q.layer < (circuit q.index).depth → 0 < q.modulus →
-      (check q = true ↔ q.Correct circuit))
+    (hcheck : ∀ q : LineEquation I, q.Correct circuit → check q = true)
     (inst : Instance I) [Fact inst.modulus.Prime]
     (hmin : minModulus (circuit inst.index) ≤ inst.modulus)
     (hcorr : inst.CorrectOutputFor circuit)
@@ -3893,14 +3891,13 @@ theorem acceptProb_verifierWithLineCheck_of_honestProver {I : Type} (circuit : I
     simp only [Complexity.Prover.run_eq_runWith, verifierWithLineCheck, runLayers, hmin',
       decide_true, ↓reduceIte, outputPrefix, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, PMF.bind_map, Function.comp_def, PMF.mem_support_map_iff,
-      PMF.mem_support_bind_iff] at hmem
-    obtain ⟨⟨initSt, s₀⟩, ⟨r, hr, a, ha, hinit⟩, final, hstep, hres⟩ := hmem
+      ProbOracleComp.runWith_pure, PMF.bind_map, Function.comp_def] at hmem
+    supp_cases hmem with ⟨⟨initSt, s₀⟩, ⟨r, hr, a, ha, hinit⟩, final, hstep, hres⟩
     obtain ⟨hr_len, hr_lt⟩ := support_replicate_sampleModNat (Nat.Prime.pos Fact.out) _ r hr
     obtain ⟨w, hw⟩ := hOut r hr_len hr_lt
     simp only [hw, PMF.mem_support_pure_iff] at ha
     obtain ⟨_, rfl, rfl⟩ := ha
-    simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hinit
+    simp only [Prod.mk.injEq] at hinit
     rcases hinit with ⟨rfl, rfl⟩
     have hval0 : eval (vecOfList p (C.width C.depth) r) (multilinearExtension (C.value x C.depth)) =
         (evalTableMLEMod p (C.width C.depth) inst.claimedOutput r : ZMod p) := by
@@ -3924,6 +3921,200 @@ theorem acceptProb_verifierWithLineCheck_of_honestProver {I : Type} (circuit : I
     prover.init).map Prod.fst).tsum_coe
   rw [tsum_bool, hFalse, zero_add] at hSum
   exact hSum
+
+private theorem support_runWith_historyReply_append {α : Type}
+    (reply : List (List Bool × List Bool) → List Bool → List Bool)
+    (comp : FunctionOracleComp Unit α) (h : List (List Bool × List Bool)) :
+    ∀ out ∈ (ProbOracleComp.runWith
+        (fun (q : Unit × List Bool) (hist : List (List Bool × List Bool)) =>
+          PMF.pure (reply hist q.2, hist ++ [(q.2, reply hist q.2)])) comp h).support,
+      h <+: out.2 ∧
+      ∀ k (hk : k < out.2.length), h.length ≤ k →
+        (out.2[k]).2 = reply (out.2.take k) (out.2[k]).1 := by
+  induction comp generalizing h with
+  | pure a =>
+    intro out hout
+    simp only [ProbOracleComp.runWith, OracleComp.runWith, PFunctor.FreeM.foldFreeM,
+      PMF.mem_support_pure_iff] at hout
+    subst hout
+    exact ⟨List.prefix_rfl, fun k hk hge => by dsimp only at hk; omega⟩
+  | liftBind q next ih =>
+    rcases q with n | ⟨⟨⟩, m⟩
+    · intro out hout
+      simp only [ProbOracleComp.runWith, OracleComp.runWith, PFunctor.FreeM.foldFreeM,
+        OracleComp.sumHandler, PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff] at hout
+      obtain ⟨x, _, hout⟩ := hout
+      exact ih x h out hout
+    · intro out hout
+      simp only [ProbOracleComp.runWith, OracleComp.runWith, PFunctor.FreeM.foldFreeM,
+        OracleComp.sumHandler, PMF.pure_bind] at hout
+      obtain ⟨hpre, hrep⟩ := ih (reply h m) (h ++ [(m, reply h m)]) out hout
+      have hpre' : h <+: out.2 := (List.prefix_append h [(m, reply h m)]).trans hpre
+      refine ⟨hpre', fun k hk hge => ?_⟩
+      by_cases hlt : h.length < k
+      · exact hrep k hk (by simp; omega)
+      · obtain rfl : k = h.length := by omega
+        obtain ⟨suf, hsuf⟩ := hpre
+        have helem : out.2[h.length] = (m, reply h m) := by simp [← hsuf]
+        have htake : out.2.take h.length = h := by simp [← hsuf]
+        simp [helem, htake]
+
+private theorem support_runWith_sumcheck_iterate_history {p cw : ℕ} (hp : 0 < p)
+    (reply : List (List Bool × List Bool) → List Bool → List Bool) :
+    ∀ k sc h, ∀ out ∈ (ProbOracleComp.runWith
+        (fun (q : Unit × List Bool) (hist : List (List Bool × List Bool)) =>
+          PMF.pure (reply hist q.2, hist ++ [(q.2, reply hist q.2)]))
+        (OracleComp.iterate k (sumcheckStep p cw) sc) h).support,
+      out.2.length = h.length + 2 * k ∧
+      ∀ e ∈ out.2.drop h.length, e.1.length ≤ (encNat p).length
+  | 0, sc, h, out, hout => by
+    simp only [OracleComp.iterate_zero, ProbOracleComp.runWith_pure,
+      PMF.mem_support_pure_iff] at hout
+    subst hout
+    simp
+  | k + 1, sc, h, out, hout => by
+    rw [OracleComp.iterate_succ, ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hout
+    obtain ⟨mid, hmid, hout⟩ := hout
+    obtain ⟨hmlen, hmmsg⟩ := support_runWith_sumcheck_iterate_history hp reply k sc h mid hmid
+    simp only [sumcheckStep, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
+      PMF.pure_map, Prod.map, id_eq, PMF.pure_bind, PMF.bind_map, Function.comp_def] at hout
+    supp_cases hout with ⟨r, hr, hEq⟩
+    subst hEq
+    have hlt := length_encNat_mono (support_sampleModNat_lt hp hr).le
+    refine ⟨by simp [hmlen]; omega, fun e he => ?_⟩
+    rw [List.append_assoc, List.drop_append_of_le_length (by omega), List.mem_append] at he
+    rcases he with he | he
+    · exact hmmsg e he
+    · rw [List.mem_append, List.mem_singleton, List.mem_singleton] at he
+      rcases he with rfl | rfl
+      · exact Nat.zero_le _
+      · exact hlt
+
+private theorem support_runWith_layerExecWith_iterate_history {I : Type}
+    (circuit : I → LayeredCircuit) (check : LineEquation I → Bool) (inst : Instance I)
+    (hp : 0 < inst.modulus) (cw : ℕ)
+    (reply : List (List Bool × List Bool) → List Bool → List Bool) :
+    ∀ k, k ≤ (circuit inst.index).depth → ∀ st h, st.remaining = (circuit inst.index).depth →
+      ∀ out ∈ (ProbOracleComp.runWith
+          (fun (q : Unit × List Bool) (hist : List (List Bool × List Bool)) =>
+            PMF.pure (reply hist q.2, hist ++ [(q.2, reply hist q.2)]))
+          (OracleComp.iterate k (layerExecWith circuit (fun q => pure (check q)) inst cw) st)
+          h).support,
+        out.1.remaining = (circuit inst.index).depth - k ∧
+        out.2.length = h.length +
+          ∑ i ∈ Finset.Ico ((circuit inst.index).depth - k) (circuit inst.index).depth,
+            (4 * (circuit inst.index).width i + 2) ∧
+        ∀ e ∈ out.2.drop h.length, e.1.length ≤ (encNat inst.modulus).length
+  | 0, _, st, h, hrem, out, hout => by
+    simp only [OracleComp.iterate_zero, ProbOracleComp.runWith_pure,
+      PMF.mem_support_pure_iff] at hout
+    subst hout
+    simp [hrem]
+  | k + 1, hk, st, h, hrem, out, hout => by
+    rw [OracleComp.iterate_succ, ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hout
+    obtain ⟨mid, hmid, hout⟩ := hout
+    obtain ⟨hmrem, hmlen, hmmsg⟩ := support_runWith_layerExecWith_iterate_history circuit check
+      inst hp cw reply k (by omega) st h hrem mid hmid
+    have hi : mid.1.remaining - 1 = (circuit inst.index).depth - (k + 1) := by omega
+    simp only [layerExecWith, hi, ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hout
+    obtain ⟨scMid, hsc, hout⟩ := hout
+    obtain ⟨hsclen, hscmsg⟩ := support_runWith_sumcheck_iterate_history hp reply
+      (2 * (circuit inst.index).width ((circuit inst.index).depth - (k + 1)))
+      ⟨[], mid.1.value, mid.1.ok⟩ mid.2 scMid hsc
+    simp only [lineStepExecWith, hi, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
+      PMF.pure_map, Prod.map, id_eq, PMF.pure_bind, PMF.bind_map, Function.comp_def] at hout
+    supp_cases hout with ⟨t, ht, hEq⟩
+    subst hEq
+    have htlen := length_encNat_mono (support_sampleModNat_lt hp ht).le
+    have hico : Finset.Ico ((circuit inst.index).depth - (k + 1)) (circuit inst.index).depth =
+        insert ((circuit inst.index).depth - (k + 1))
+          (Finset.Ico ((circuit inst.index).depth - k) (circuit inst.index).depth) := by
+      ext j; simp only [Finset.mem_Ico, Finset.mem_insert]; omega
+    have hsum : ∑ j ∈ Finset.Ico ((circuit inst.index).depth - (k + 1)) (circuit inst.index).depth,
+          (4 * (circuit inst.index).width j + 2) =
+        (4 * (circuit inst.index).width ((circuit inst.index).depth - (k + 1)) + 2) +
+          ∑ j ∈ Finset.Ico ((circuit inst.index).depth - k) (circuit inst.index).depth,
+            (4 * (circuit inst.index).width j + 2) := by
+      rw [hico, Finset.sum_insert (by simp; omega)]
+    have hpre1 : mid.2 <+: scMid.2 :=
+      (support_runWith_historyReply_append reply _ mid.2 scMid hsc).1
+    refine ⟨rfl, by simp [hsclen, hmlen, hsum]; omega, fun e he => ?_⟩
+    rw [List.append_assoc, List.drop_append_of_le_length (by omega), List.mem_append] at he
+    rcases he with he | he
+    · obtain ⟨suf, hsuf⟩ := hpre1
+      rw [← hsuf, List.drop_append_of_le_length (by omega), List.mem_append] at he
+      rcases he with he | he
+      · exact hmmsg e he
+      · exact hscmsg e (by simpa [← hsuf] using he)
+    · rw [List.mem_append, List.mem_singleton, List.mem_singleton] at he
+      rcases he with rfl | rfl
+      · exact Nat.zero_le _
+      · exact htlen
+
+/-- Every execution of `verifierWithLineCheck` (with a deterministic line checker) against a
+history-function prover produces a transcript of length at most
+`1 + ∑ i ∈ Finset.range C.depth, (4 * C.width i + 2)` whose verifier messages have length at most
+`max 1 (C.width C.depth) * (2 * (encNat p).length + 1)` and whose replies match `reply` on every
+prefix. -/
+theorem support_runWith_verifierWithLineCheck_historyReply {I : Type}
+    (circuit : I → LayeredCircuit) (check : LineEquation I → Bool)
+    (inst : Instance I) (reply : List (List Bool × List Bool) → List Bool → List Bool)
+    {out : Bool × List (List Bool × List Bool)}
+    (hout : out ∈ (ProbOracleComp.runWith
+        (fun (q : Unit × List Bool) (hist : List (List Bool × List Bool)) =>
+          PMF.pure (reply hist q.2, hist ++ [(q.2, reply hist q.2)]))
+        (verifierWithLineCheck circuit (fun q => pure (check q)) inst) []).support) :
+    out.2.length ≤ 1 + ∑ i ∈ Finset.range (circuit inst.index).depth,
+      (4 * (circuit inst.index).width i + 2) ∧
+    (∀ e ∈ out.2,
+      e.1.length ≤ max 1 ((circuit inst.index).width (circuit inst.index).depth) *
+        (2 * (encNat inst.modulus).length + 1)) ∧
+    (∀ k (hk : k < out.2.length), (out.2[k]).2 = reply (out.2.take k) (out.2[k]).1) := by
+  have hrep := (support_runWith_historyReply_append reply _ [] out hout).2
+  by_cases hmin : minModulus (circuit inst.index) ≤ inst.modulus
+  · have hp : 0 < inst.modulus := by
+      have h1 : 1 ≤ layerCost (circuit inst.index) := by simp [layerCost]; omega
+      have h3 : 3 * layerCost (circuit inst.index) ≤ inst.modulus := hmin
+      omega
+    simp only [verifierWithLineCheck, runLayers, hmin,
+      decide_true, ↓reduceIte, outputPrefix, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map, id_eq,
+      PMF.pure_bind, PMF.bind_map, Function.comp_def] at hout
+    supp_cases hout with ⟨initPair, ⟨r, hr, hinit⟩, final, hstep, hres⟩
+    simp only [List.nil_append] at hinit
+    subst hinit
+    have hout2 : out.2 = final.2 := (Prod.mk.inj hres).2.symm
+    obtain ⟨hr_len, hr_lt⟩ := support_replicate_sampleModNat hp
+      ((circuit inst.index).width (circuit inst.index).depth) r hr
+    obtain ⟨_, hlen, hmsg⟩ := support_runWith_layerExecWith_iterate_history circuit check inst hp
+      (coinBits inst.modulus (challengeCount (circuit inst.index))) reply
+      (circuit inst.index).depth le_rfl
+      ⟨(circuit inst.index).depth, r,
+        evalTableMLEMod inst.modulus ((circuit inst.index).width (circuit inst.index).depth)
+          inst.claimedOutput r, true⟩
+      [(encNatList r, reply [] (encNatList r))] rfl final hstep
+    rw [Nat.sub_self, Nat.Ico_zero_eq_range] at hlen
+    have hpre := (support_runWith_historyReply_append reply _
+      [(encNatList r, reply [] (encNatList r))] final hstep).1
+    refine ⟨by rw [hout2]; simpa only [List.length_singleton] using hlen.le, fun e he => ?_,
+      fun k hk => hrep k hk (Nat.zero_le k)⟩
+    rw [hout2] at he
+    obtain ⟨suf, hsuf⟩ := hpre
+    rw [← hsuf, List.mem_append, List.mem_singleton] at he
+    rcases he with rfl | he
+    · exact (length_encList_le_mul encNat hr_len.le fun v hv =>
+        length_encNat_mono (hr_lt v hv).le).trans (Nat.mul_le_mul_right _ (le_max_right _ _))
+    · have hle := hmsg e (by simpa [← hsuf] using he)
+      have h1 : 1 ≤ max 1 ((circuit inst.index).width (circuit inst.index).depth) := le_max_left _ _
+      nlinarith
+  · simp only [verifierWithLineCheck, runLayers, hmin,
+      decide_false, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
+      PMF.mem_support_pure_iff] at hout
+    subst hout
+    simp
 
 end Correctness
 
