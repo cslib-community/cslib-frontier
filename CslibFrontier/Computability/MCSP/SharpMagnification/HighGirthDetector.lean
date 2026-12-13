@@ -13,9 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Combinatorics.SimpleGraph.Girth
 import CslibFrontier.Foundations.Combinatorics.Subsets.PermImageCount
-import Mathlib.Combinatorics.SimpleGraph.Acyclic
-import Mathlib.Combinatorics.SimpleGraph.DegreeSum
-import Mathlib.Data.Finset.Prod
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -771,7 +768,8 @@ end ModuloGroupSampling
 
 section ModerateHash
 
-private theorem append_parity_coord_eq_iff {n m b : ℕ} (rows : Fin m → Finset (Fin n))
+/-- Equality of parity outputs and sampled coordinates tests the XOR difference. -/
+theorem append_parity_coord_eq_iff {n m b : ℕ} (rows : Fin m → Finset (Fin n))
     (w : Fin b → Fin n) (x y : BitString n) :
     (Fin.append (fun v => parityOn (rows v) x) (fun j => x (w j)) =
       Fin.append (fun v => parityOn (rows v) y) (fun j => y (w j))) ↔
@@ -841,7 +839,8 @@ private theorem moderateHash_coll_iff {n m b : ℕ}
   rw [hpar_iff, ← hbij]
 
 open Classical in
-private theorem perm_eulerian_prob_le {m n g r : ℕ} {G : SimpleGraph (Fin m)}
+/-- Probability that a uniform permutation sends a nonempty support to an Eulerian set. -/
+theorem perm_eulerian_prob_le {m n g r : ℕ} {G : SimpleGraph (Fin m)}
     (hcyc : (g : ℕ∞) ≤ G.egirth) {edgeMap : Fin n → Sym2 (Fin m)}
     (hinj : Function.Injective edgeMap)
     (hmem : ∀ e, edgeMap e ∈ G.edgeSet) (hg : 3 ≤ g) {S_x : Finset (Fin n)}
@@ -896,49 +895,55 @@ private theorem perm_eulerian_prob_le {m n g r : ℕ} {G : SimpleGraph (Fin m)}
     exact_mod_cast hnat
 
 open Classical in
-private theorem exists_highGirth_detCircuit {n m : ℕ} (hn : 1 ≤ n) {G : SimpleGraph (Fin m)}
-    (hcard : G.edgeFinset.card = n) :
-    ∃ (edgeMap : Fin n → Sym2 (Fin m)) (detRows : Equiv.Perm (Fin n) → Fin m → Finset (Fin n))
-      (detCircuit : Equiv.Perm (Fin n) → Circuit (fullSignature 2 Bool) n m),
+/-- The incidence parity detector costs at most two gates per input, also when a
+seed labels the inputs by a subset of the graph edges. -/
+theorem exists_incidence_detCircuit {n m k : ℕ} {ι : Type} (hn : 1 ≤ n) {G : SimpleGraph (Fin m)}
+    (hcard : G.edgeFinset.card = k) (label : ι → Fin n → Fin k) :
+    ∃ (edgeMap : Fin k → Sym2 (Fin m)) (detRows : ι → Fin m → Finset (Fin n))
+      (detCircuit : ι → Circuit (fullSignature 2 Bool) n m),
       Function.Injective edgeMap ∧ (∀ e, edgeMap e ∈ G.edgeSet) ∧
-      (∀ σ v i, i ∈ detRows σ v ↔ v ∈ edgeMap (σ i)) ∧
+      (∀ σ v i, i ∈ detRows σ v ↔ v ∈ edgeMap (label σ i)) ∧
       (∀ σ, (detCircuit σ).Computes fullInterpretation (fun x v => parityOn (detRows σ v) x) ∧
         (detCircuit σ).size ≤ 2 * n) := by
-  let edgeEquiv : Fin n ≃ G.edgeFinset :=
-    Fintype.equivOfCardEq (by rw [Fintype.card_fin, Fintype.card_coe]; exact hcard.symm)
-  let edgeMap : Fin n → Sym2 (Fin m) := fun e => (edgeEquiv e).val
+  let edgeEquiv : Fin k ≃ G.edgeFinset :=
+    Fintype.equivOfCardEq (by
+      rw [Fintype.card_fin, Fintype.card_coe]
+      exact hcard.symm)
+  let edgeMap : Fin k → Sym2 (Fin m) := fun e => (edgeEquiv e).val
   have hinj : Function.Injective edgeMap := fun e₁ e₂ h => edgeEquiv.injective (Subtype.ext h)
   have hmem : ∀ e, edgeMap e ∈ G.edgeSet := fun e =>
     SimpleGraph.mem_edgeFinset.mp (edgeEquiv e).prop
-  let detRows : Equiv.Perm (Fin n) → Fin m → Finset (Fin n) := fun σ v =>
-    Finset.univ.filter fun i => v ∈ edgeMap (σ i)
-  have hrow_sum : ∀ σ : Equiv.Perm (Fin n), ∑ v : Fin m, (detRows σ v).card = 2 * n := by
+  let detRows : ι → Fin m → Finset (Fin n) := fun σ v =>
+    Finset.univ.filter fun i => v ∈ edgeMap (label σ i)
+  have hrow_sum : ∀ σ : ι, ∑ v : Fin m, (detRows σ v).card = 2 * n := by
     intro σ
     simp only [detRows, Finset.card_filter]
     rw [Finset.sum_comm]
-    have hpt : ∀ i : Fin n, ∑ v : Fin m, (if v ∈ edgeMap (σ i) then 1 else 0) = 2 := by
+    have hpt : ∀ i : Fin n, ∑ v : Fin m, (if v ∈ edgeMap (label σ i) then 1 else 0) = 2 := by
       intro i
       rw [← Finset.card_filter]
-      have hGe := hmem (σ i)
-      rcases heq : edgeMap (σ i) with ⟨a, b⟩
+      have hGe := hmem (label σ i)
+      rcases heq : edgeMap (label σ i) with ⟨a, b⟩
       rw [heq] at hGe
       have hpair : (Finset.univ.filter fun v : Fin m => v ∈ s(a, b)) = {a, b} := by
-        ext v; simp only [mem_filter, mem_univ, true_and, Sym2.mem_iff, mem_insert, mem_singleton]
+        ext v
+        simp only [mem_filter, mem_univ, true_and, Sym2.mem_iff, mem_insert, mem_singleton]
       rw [hpair, card_pair (G.ne_of_adj hGe)]
     simp [hpt, Nat.mul_comm]
-  have hrow_ne : ∀ σ : Equiv.Perm (Fin n), ∃ v : Fin m, (detRows σ v).Nonempty := by
+  have hrow_ne : ∀ σ : ι, ∃ v : Fin m, (detRows σ v).Nonempty := by
     intro σ
     let i₀ : Fin n := ⟨0, hn⟩
-    rcases heq : edgeMap (σ i₀) with ⟨a, b⟩
-    exact ⟨a, i₀, mem_filter.mpr ⟨mem_univ _, by rw [heq]; exact Sym2.mem_mk_left _ _⟩⟩
-  have detExists : ∀ σ : Equiv.Perm (Fin n),
+    rcases heq : edgeMap (label σ i₀) with ⟨a, b⟩
+    exact ⟨a, i₀, mem_filter.mpr ⟨mem_univ _, by simp [heq]⟩⟩
+  have detExists : ∀ σ : ι,
       ∃ c : Circuit (fullSignature 2 Bool) n m,
         c.Computes fullInterpretation (fun x v => parityOn (detRows σ v) x) ∧ c.size ≤ 2 * n :=
     fun σ => exists_b2Circuit_multiParity_le_of_sum_le (detRows σ) (hrow_ne σ) (hrow_sum σ).le
   refine ⟨edgeMap, detRows, fun σ => Classical.choose (detExists σ), hinj, hmem,
     fun σ v i => by simp [detRows], fun σ => Classical.choose_spec (detExists σ)⟩
 
-private theorem card_div_prod_le_of_mul {A B : Type*} [Fintype A] [Fintype B]
+/-- Bound a joint event by a count on the first coordinate. -/
+theorem card_div_prod_le_of_mul {A B : Type*} [Fintype A] [Fintype B]
     [Nonempty A] [Nonempty B] (s : Finset (A × B)) (n : ℕ) (h : s.card ≤ n * Fintype.card B) :
     (s.card : ℝ) / (Fintype.card (A × B) : ℝ) ≤ (n : ℝ) / (Fintype.card A : ℝ) := by
   have hA : (0 : ℝ) < Fintype.card A := Nat.cast_pos.mpr Fintype.card_pos
@@ -948,7 +953,8 @@ private theorem card_div_prod_le_of_mul {A B : Type*} [Fintype A] [Fintype B]
   rw [div_le_div_iff₀ (mul_pos hA hB) hA]
   cast_nlinarith [h]
 
-private theorem card_div_prod_le_of_mul_left {A B : Type*} [Fintype A] [Fintype B]
+/-- Bound a joint event by a count on the second coordinate. -/
+theorem card_div_prod_le_of_mul_left {A B : Type*} [Fintype A] [Fintype B]
     [Nonempty A] [Nonempty B] (s : Finset (A × B)) (n : ℕ) (h : s.card ≤ Fintype.card A * n) :
     (s.card : ℝ) / (Fintype.card (A × B) : ℝ) ≤ (n : ℝ) / (Fintype.card B : ℝ) := by
   have hA : (0 : ℝ) < Fintype.card A := Nat.cast_pos.mpr Fintype.card_pos
@@ -1023,7 +1029,7 @@ theorem exists_moderateHashB2 {n m b d g r : ℕ}
         Real.exp (-(b * r : ℝ) / (2 * n)), by positivity⟩) := by
   obtain ⟨G, hcard, _, hcyc⟩ := exists_highGirth_simpleGraph hg hball hEdm
   obtain ⟨edgeMap, detRows, detCircuit, hinj, hmem, hrows, hdet_spec⟩ :=
-    exists_highGirth_detCircuit hn hcard
+    exists_incidence_detCircuit hn hcard (fun σ : Equiv.Perm (Fin n) => ⇑σ)
   have _inst : ∀ j : Fin b, Nonempty {i : Fin n // i ∈ modGroup n b j} := fun j =>
     let ⟨x, hx⟩ := modGroup_nonempty hbn j; ⟨⟨x, hx⟩⟩
   refine ⟨{

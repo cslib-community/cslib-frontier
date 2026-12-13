@@ -10,78 +10,31 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.NP
-public import CslibFrontier.Computability.Complexity.Classes.Padding
 public import CslibFrontier.Computability.MCSP.SharpMagnification
-public import CslibFrontier.Computability.MCSP.SharpMagnification.PolylogSharpHash
+public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+import CslibFrontier.Computability.Complexity.Classes.Padding
+import CslibFrontier.Computability.MCSP.SharpMagnification.PolylogSharpHash
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
+import CslibFrontier.Tactic.EncLen
 
 /-!
-# Complexity-Class Magnification Bridges (CLY22 Theorems 1.2 & 1.3)
+# Conditional complexity consequences of sharp hashes
 
-This module connects sharp probabilistic `B₂` lower bounds and `B₂` almost-universal hash families
-(`SharpMagnification.lean`, `PolylogSharpHash.lean`) to separations (`NEXP ⊄ P/poly`,
-`P ≠ NEXP`, and fixed-polynomial `NP ⊄ SIZE(n^k)`) following Chen, Li, and Yang (CCC 2022):
+A step after CLY22 (not that theorem). The class implications require a verifier
+for the hashed slices and a probabilistic circuit lower bound. The fixed-length
+construction supplies neither hypothesis. The explicit endpoints remain open (#14011).
 
-1. **Circuit hardwiring with prefix and suffix (`complexity_slice_hardwire_le`,
-   `complexity_slice_hardwire_delimit_le`):**
-   Fixing a hash seed / prefix `u` and padding suffix `w` inside a language slice adds at most `+ 2`
-   De Morgan gates (for constants `true` and `false` via `Boolean.complexity_substitute_le`).
-2. **Uniform sharp-hash bridge (`UniformSharpHashSystem`):**
-   Under an **explicit polynomial-time verifier uniformity hypothesis** (`paddedLang ∈ NP encBits`
-   computing the padded hashed slices for exponentially bounded padding `2 ^ padExp m`), the
-   unpadded language lies in `NEXP encBits` via `Complexity.preimage_pad_mem_NEXP`.
-   Hardness of `f n` against `ProbabilisticB2Circuit`s then implies:
-   * `not_NEXP_subset_PPoly_of_uniformSharpHash_hard` (`NEXP ⊄ P/poly`, CLY22 Theorem 1.2 bridge),
-   * `P_ne_NEXP_of_uniformSharpHash_hard` (`P ≠ NEXP`),
-   * `not_NP_subset_SIZE_pow_of_uniformSharpHash_hard` (`NP ⊄ SIZE(C(m+1)^k)`, Theorem 1.3).
-3. **Unconditional polylog-seed sharp magnification (`exists_hard_hashedImage_polylogSeed_sharp`,
-   `exists_hard_hashedObstruction_polylogSeed_sharp`):**
-   Combining `exists_polylogSharpHashB2_logSq` directly with `SharpMagnification.lean` yields
-   unconditional slice-hardness corollaries (no uniformity hypothesis needed) with `B₂` overhead
-   `2n + n / (32 * log log n) + 1`, error `5 * exp(-ℓ / 20480)`, and seed cardinality `≤ 2^(4 L^7)`.
+Exponential padding occurs only in the pullback to NEXP. For a fixed polynomial
+bound the NP argument uses the actual length of an arbitrary suffix, possibly empty.
+The last two results use the fixed-length polylogarithmic-seed construction directly.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.MCSP.SharpMagnification
 
 open Cslib.Circuits Cslib.MCSP.Restrictions Cslib.BitString Turing.MultiTapeTM
 open scoped NNReal
-
-private def infixWiring (u w : List Bool) (ℓ : ℕ) (j : Fin (u.length + ℓ + w.length)) :
-    Fin ℓ ⊕ Bool :=
-  if h₁ : (j : ℕ) < u.length then .inr u[j]
-  else if h₂ : (j : ℕ) < u.length + ℓ then .inl ⟨(j : ℕ) - u.length, by omega⟩
-  else .inr w[(j : ℕ) - (u.length + ℓ)]
-
-private theorem ofFn_substitute_infixWiring (u w : List Bool) (ℓ : ℕ) (y : BitString ℓ) :
-    List.ofFn (Boolean.substitute (infixWiring u w ℓ) y) = u ++ List.ofFn y ++ w := by
-  refine List.ext_getElem (by simp; omega) fun j h₁ h₂ => ?_
-  simp only [List.length_ofFn] at h₁
-  rw [List.getElem_ofFn]
-  by_cases hlu : j < u.length
-  · rw [List.getElem_append_left (by simp; omega), List.getElem_append_left hlu]
-    simp [Boolean.substitute, infixWiring, hlu]
-  · by_cases hly : j < u.length + ℓ
-    · rw [List.getElem_append_left (by simp; omega), List.getElem_append_right (by omega),
-        List.getElem_ofFn]
-      simp [Boolean.substitute, infixWiring, hlu, hly]
-    · rw [List.getElem_append_right (by simp; omega)]
-      simp [Boolean.substitute, infixWiring, hlu, hly]
-
-/-- Hardwiring a fixed prefix `u` and suffix `w` around `ℓ` input bits adds at most two De Morgan
-gates compared to the language slice at length `u.length + ℓ + w.length`. -/
-theorem complexity_slice_hardwire_le (L : Language Bool) (u w : List Bool) {ℓ : ℕ}
-    {g : BitString ℓ → Bool}
-    (hg : ∀ y : BitString ℓ, g y = true ↔ u ++ List.ofFn y ++ w ∈ L) :
-    complexity Boolean.interpretation (single g) ≤
-      complexity Boolean.interpretation (single (L.slice (u.length + ℓ + w.length))) + 2 := by
-  have heq : g = fun y => L.slice (u.length + ℓ + w.length)
-      (Boolean.substitute (infixWiring u w ℓ) y) := by
-    funext y
-    rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, ofFn_substitute_infixWiring, hg]
-  rw [heq]
-  exact Boolean.complexity_substitute_le _ _
 
 private def delimitInfixWiring (u w : List Bool) (ℓ : ℕ)
     (j : Fin (2 * (u.length + ℓ) + 1 + w.length)) : Fin ℓ ⊕ Bool :=
@@ -99,8 +52,8 @@ private theorem ofFn_substitute_delimitInfixWiring (u w : List Bool) (ℓ : ℕ)
   simp only [List.length_ofFn] at h₁
   rw [List.getElem_ofFn]
   by_cases hj : j < 2 * (u.length + ℓ) + 1
-  · rw [List.getElem_append_left (by simp [length_delimit]; omega),
-      getElem_delimit (u ++ List.ofFn y) j (by simp [length_delimit]; omega)]
+  · rw [List.getElem_append_left (by enc_len [List.length_ofFn]),
+      getElem_delimit (u ++ List.ofFn y) j (by enc_len [List.length_ofFn])]
     simp only [List.length_append, List.length_ofFn, Boolean.substitute, delimitInfixWiring]
     by_cases h₁ : j < 2 * (u.length + ℓ)
     · simp only [h₁, dite_true]
@@ -110,14 +63,14 @@ private theorem ofFn_substitute_delimitInfixWiring (u w : List Bool) (ℓ : ℕ)
       · simp [List.getElem_append_right (Nat.not_lt.mp hdiv)]
     · obtain rfl : j = 2 * (u.length + ℓ) := by omega
       simp
-  · rw [List.getElem_append_right (by simp [length_delimit]; omega)]
+  · rw [List.getElem_append_right (by enc_len [List.length_ofFn])]
     simp [Boolean.substitute, delimitInfixWiring, show ¬j < 2 * (u.length + ℓ) by omega,
       show j ≠ 2 * (u.length + ℓ) by omega, length_delimit]
 
 /-- Hardwiring a framed prefix `u` and suffix `w` around `ℓ` input bits (`delimit (u ++ y) ++ w`)
 adds at most two De Morgan gates compared to the slice at length
 `2 * (u.length + ℓ) + 1 + w.length`. -/
-theorem complexity_slice_hardwire_delimit_le (L : Language Bool) (u w : List Bool) {ℓ : ℕ}
+private theorem complexity_slice_hardwire_delimit_le (L : Language Bool) (u w : List Bool) {ℓ : ℕ}
     {g : BitString ℓ → Bool}
     (hg : ∀ y : BitString ℓ, g y = true ↔ Cslib.Encoding.delimit (u ++ List.ofFn y) ++ w ∈ L) :
     complexity Boolean.interpretation (single g) ≤
@@ -130,167 +83,86 @@ theorem complexity_slice_hardwire_delimit_le (L : Language Bool) (u w : List Boo
   rw [heq]
   exact Boolean.complexity_substitute_le _ _
 
-/-- Pullback of a padded `NP` bitstring language along `a ↦ delimit a ++ true ^ (2 ^ padExp |a|)`.
--/
-def unpadHashedLang (B : Set (List Bool)) (padExp : ℕ → ℕ) : Set (List Bool) :=
-  (fun a : List Bool =>
-    Cslib.Encoding.delimit a ++ List.replicate (2 ^ padExp a.length) true) ⁻¹' B
 
-/-- Any `NP` language pulled back along `a ↦ delimit a ++ 1^(2 ^ padExp |a|)`
-lies in `NEXP` (`Complexity.preimage_pad_mem_NEXP`). -/
-theorem unpadHashedLang_mem_NEXP {B : Set (List Bool)}
-    (hB : B ∈ Complexity.NP Turing.MultiTapeTM.encBits) {padExp : ℕ → ℕ}
-    (hpad : Turing.MultiTapeTM.ComputableInPolyTime padExp
-      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary)
-    (hle : ∀ m, m ≤ padExp m) :
-    unpadHashedLang B padExp ∈ Complexity.NEXP Turing.MultiTapeTM.encBits :=
-  Complexity.preimage_pad_mem_NEXP hB hpad hle
+section ExponentialPadding
 
-/-- A uniform sharp-hash system pairing an almost-universal `B₂` hash family and target `f n` with
-an **explicit** polynomial-time verifier (`paddedLang ∈ NP encBits`) whose padded instances decide
-the hashed slices `hashedImage (f n) (H n) v`.
+variable {B : Set (List Bool)} (hB : B ∈ Complexity.NP encBits)
+    {padExp : ℕ → ℕ} (hpad : ComputableInPolyTime padExp encUnary encUnary)
+    (hle : ∀ m, m ≤ padExp m)
+    (hard : ∀ c : ℕ, ∃ (n ℓ sizeH S p : ℕ) (ε : ℝ≥0)
+      (H : AlmostUniversalHashB2 n ℓ sizeH ε) (f : BitString n → Bool)
+      (pre : H.seed → List Bool),
+      (acceptingTables f).card ≤ S ∧
+      (∀ v, (pre v).length = p) ∧
+      (∀ v (y : BitString ℓ), hashedImage f H v y = true ↔
+        Encoding.delimit (pre v ++ List.ofFn y) ++
+          List.replicate (2 ^ padExp (p + ℓ)) true ∈ B) ∧
+      ∀ P : ProbabilisticB2Circuit n (sizeH + (c * (p + ℓ + 1) ^ c + 2)),
+        ¬ ComputesWithOneSidedError P f ((S : ℝ) * (ε : ℝ)))
 
-Unlike `PolylogSharpHash.lean` and `exists_hard_hashedImage_polylogSeed_sharp`, which are
-100% unconditional, this structure makes the polynomial-time verifier uniformity hypothesis explicit
-so that complexity-class separations (`NEXP ⊄ P/poly`, `P ≠ NEXP`, `NP ⊄ SIZE(C(m+1)^k)`) follow
-cleanly from probabilistic `B₂` lower bounds for `f n`. -/
-structure UniformSharpHashSystem where
-  /-- Input length of the hard Boolean function `f n`. -/
-  N : ℕ → ℕ
-  /-- Output length (compressed slice length) of the hash family `H n`. -/
-  ℓ : ℕ → ℕ
-  /-- Prefix bit-length representing hash seed `v : (H n).seed`. -/
-  p : ℕ → ℕ
-  /-- `B₂` circuit size bound for each hash function in `H n`. -/
-  sizeH : ℕ → ℕ
-  /-- Sparsity upper bound `|acceptingTables (f n)| ≤ S n`. -/
-  S : ℕ → ℕ
-  /-- Collision probability bound for `H n`. -/
-  err : ℕ → ℝ≥0
-  /-- Almost-universal `B₂` hash family at input length `N n` and output length `ℓ n`. -/
-  H : ∀ n, AlmostUniversalHashB2 (N n) (ℓ n) (sizeH n) (err n)
-  /-- Target Boolean function at index `n`. -/
-  f : ∀ n, BitString (N n) → Bool
-  /-- Sparsity witness for `f n`. -/
-  sparse : ∀ n, (acceptingTables (f n)).card ≤ S n
-  /-- Word encoding hash seed `v : (H n).seed` as a length-`p n` prefix. -/
-  prefixWord : ∀ n, (H n).seed → List Bool
-  /-- Every encoded seed prefix has length `p n`. -/
-  prefixWord_length : ∀ n v, (prefixWord n v).length = p n
-  /-- Explicit polynomial-time-verified (`NP`) padded language deciding hashed slices. -/
-  paddedLang : Set (List Bool)
-  /-- Polynomial-time computable padding exponent `padExp m ≥ m`. -/
-  padExp : ℕ → ℕ
-  /-- Explicit `NP` membership of the padded hashed-slice language. -/
-  paddedLang_mem_NP : paddedLang ∈ Complexity.NP Turing.MultiTapeTM.encBits
-  /-- Explicit polynomial-time computability of `padExp` in unary. -/
-  padExp_polyTime : Turing.MultiTapeTM.ComputableInPolyTime padExp
-    Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary
-  /-- Exponential padding is at least `2 ^ m`. -/
-  padExp_ge : ∀ m, m ≤ padExp m
-  /-- Agreement between hashed slices of `f n` and padded instances in `paddedLang`. -/
-  agrees : ∀ n (v : (H n).seed) (y : BitString (ℓ n)),
-    hashedImage (f n) (H n) v y = true ↔
-      Cslib.Encoding.delimit (prefixWord n v ++ List.ofFn y) ++
-        List.replicate (2 ^ padExp (p n + ℓ n)) true ∈ paddedLang
-
-/-- The unpadded language in `NEXP` associated with a `UniformSharpHashSystem`. -/
-def UniformSharpHashSystem.unpaddedLang (sys : UniformSharpHashSystem) : Set (List Bool) :=
-  unpadHashedLang sys.paddedLang sys.padExp
-
-/-- The unpadded language of a `UniformSharpHashSystem` belongs to `NEXP`. -/
-theorem UniformSharpHashSystem.unpaddedLang_mem_NEXP (sys : UniformSharpHashSystem) :
-    sys.unpaddedLang ∈ Complexity.NEXP Turing.MultiTapeTM.encBits :=
-  unpadHashedLang_mem_NEXP sys.paddedLang_mem_NP sys.padExp_polyTime sys.padExp_ge
-
-/-- On slice inputs `prefixWord n v ++ y`, `sys.unpaddedLang` agrees with `hashedImage`. -/
-theorem UniformSharpHashSystem.unpaddedLang_agrees (sys : UniformSharpHashSystem) (n : ℕ)
-    (v : (sys.H n).seed) (y : BitString (sys.ℓ n)) :
-    hashedImage (sys.f n) (sys.H n) v y = true ↔
-      sys.prefixWord n v ++ List.ofFn y ∈ sys.unpaddedLang := by
-  have hlen : (sys.prefixWord n v ++ List.ofFn y).length = sys.p n + sys.ℓ n := by
-    simp [sys.prefixWord_length n v]
-  simpa [UniformSharpHashSystem.unpaddedLang, unpadHashedLang, Set.mem_preimage, hlen] using
-    sys.agrees n v y
-
-/-- **CLY22 Theorem 1.2 magnification bridge (`NEXP ⊄ P/poly`):**
-given a `UniformSharpHashSystem`, if `sys.f n` resists `ProbabilisticB2Circuit`s of size
-`sys.sizeH n + (c * (sys.p n + sys.ℓ n + 1) ^ c + 2)` within error `sys.S n * sys.err n` for
-every polynomial parameter `c`, then `NEXP ⊄ P/poly`. -/
-theorem not_NEXP_subset_PPoly_of_uniformSharpHash_hard (sys : UniformSharpHashSystem)
-    (hHard : ∀ c : ℕ, ∃ n : ℕ,
-      ∀ P : ProbabilisticB2Circuit (sys.N n)
-          (sys.sizeH n + (c * (sys.p n + sys.ℓ n + 1) ^ c + 2)),
-        ¬ ComputesWithOneSidedError P (sys.f n) ((sys.S n : ℝ) * (sys.err n : ℝ))) :
-    ¬ (Complexity.NEXP Turing.MultiTapeTM.encBits ⊆
-      Boolean.PPolyOn Turing.MultiTapeTM.encBits) := by
+include hB hpad hle hard in
+/-- A step after CLY22 (not that theorem). If a single padded NP language realizes
+hashed images with the indicated hardness for every polynomial, then NEXP has no
+polynomial circuit bound. The required uniform realization remains open (#14011). -/
+theorem not_NEXP_subset_PPoly_of_uniformSharpHash_hard :
+    ¬ (Complexity.NEXP encBits ⊆ Boolean.PPolyOn encBits) := by
   intro hSub
-  have hPPoly : (sys.unpaddedLang : Language Bool) ∈ Boolean.PPoly :=
-    Boolean.mem_PPolyOn_encBits_iff.mp (hSub sys.unpaddedLang_mem_NEXP)
-  obtain ⟨c, hSize⟩ := Boolean.mem_PPoly_iff_exists_mem_SIZE.mp hPPoly
-  obtain ⟨n, hnHard⟩ := hHard c
-  obtain ⟨v, hvGt⟩ :=
-    exists_seed_deMorgan_complexity_gt_of_hard_probabilisticB2 (sys.H n) (sys.sparse n) hnHard
-  have hUpper := complexity_slice_hardwire_le (sys.unpaddedLang : Language Bool)
-    (sys.prefixWord n v) [] (g := hashedImage (sys.f n) (sys.H n) v)
-    fun y => by rw [List.append_nil]; exact sys.unpaddedLang_agrees n v y
-  have hlen : (sys.prefixWord n v).length + sys.ℓ n + ([] : List Bool).length =
-      sys.p n + sys.ℓ n := by
-    simp [sys.prefixWord_length n v]
-  have hSlice := hSize (sys.p n + sys.ℓ n)
-  dsimp only at hSlice
-  rw [hlen] at hUpper
-  omega
+  let A := (fun a : List Bool =>
+    Encoding.delimit a ++ List.replicate (2 ^ padExp a.length) true) ⁻¹' B
+  have ha : A ∈ Complexity.NEXP encBits :=
+    Complexity.preimage_pad_mem_NEXP (enc := encBits) hB hpad hle
+  obtain ⟨c, hSize⟩ := Boolean.mem_PPoly_iff_exists_mem_SIZE.mp
+    (Boolean.mem_PPolyOn_encBits_iff.mp (hSub ha))
+  obtain ⟨n, ℓ, sizeH, S, p, ε, H, f, pre, hs, hp, agrees, hhard⟩ := hard c
+  obtain ⟨v, hgt⟩ := exists_seed_deMorgan_complexity_gt_of_hard_probabilisticB2 H hs hhard
+  have hUpper := Boolean.complexity_le_of_append_take (A : Language Bool) (pre v)
+    (le_refl ℓ) (f := hashedImage f H v) fun y => by
+      rw [List.take_of_length_le (by simp)]
+      change _ ↔ Encoding.delimit (pre v ++ List.ofFn y) ++
+        List.replicate (2 ^ padExp (pre v ++ List.ofFn y).length) true ∈ B
+      rw [List.length_append, List.length_ofFn, hp]
+      exact agrees v y
+  rw [hp] at hUpper
+  exact hgt.not_ge (hUpper.trans (Nat.add_le_add_right (hSize (p + ℓ)) 2))
 
-/-- **`P ≠ NEXP` magnification corollary:** under the hypotheses of
-`not_NEXP_subset_PPoly_of_uniformSharpHash_hard`, `P ≠ NEXP`. -/
-theorem P_ne_NEXP_of_uniformSharpHash_hard (sys : UniformSharpHashSystem)
-    (hHard : ∀ c : ℕ, ∃ n : ℕ,
-      ∀ P : ProbabilisticB2Circuit (sys.N n)
-          (sys.sizeH n + (c * (sys.p n + sys.ℓ n + 1) ^ c + 2)),
-        ¬ ComputesWithOneSidedError P (sys.f n) ((sys.S n : ℝ) * (sys.err n : ℝ))) :
-    Complexity.P Turing.MultiTapeTM.encBits ≠ Complexity.NEXP Turing.MultiTapeTM.encBits := by
+include hB hpad hle hard in
+/-- A step after CLY22 (not that theorem). The same verifier and hardness hypotheses
+separate P from NEXP. Their realization remains open (#14011). -/
+theorem P_ne_NEXP_of_uniformSharpHash_hard :
+    Complexity.P encBits ≠ Complexity.NEXP encBits := by
   intro hEq
-  exact not_NEXP_subset_PPoly_of_uniformSharpHash_hard sys hHard
+  exact not_NEXP_subset_PPoly_of_uniformSharpHash_hard hB hpad hle hard
     (hEq ▸ Boolean.P_subset_PPolyOn)
 
-/-- **CLY22 Theorem 1.3 magnification bridge (`NP ⊄ SIZE(C(m+1)^k)`):**
-for fixed polynomial parameters `C k : ℕ`, if `sys.f n` resists `ProbabilisticB2Circuit`s of
-size `sys.sizeH n + (C * (M n + 1) ^ k + 2)` at some index `n`, where
-`M n = 2 * (sys.p n + sys.ℓ n) + 1 + 2 ^ sys.padExp (sys.p n + sys.ℓ n)`, then `sys.paddedLang ∈ NP`
-lacks De Morgan circuits of size `C * (m + 1) ^ k`. -/
-theorem not_NP_subset_SIZE_pow_of_uniformSharpHash_hard (sys : UniformSharpHashSystem)
-    (C k : ℕ)
-    (hHard :
-      let M : ℕ → ℕ := fun n => 2 * (sys.p n + sys.ℓ n) + 1 + 2 ^ sys.padExp (sys.p n + sys.ℓ n)
-      ∃ n : ℕ, ∀ P : ProbabilisticB2Circuit (sys.N n) (sys.sizeH n + (C * (M n + 1) ^ k + 2)),
-        ¬ ComputesWithOneSidedError P (sys.f n) ((sys.S n : ℝ) * (sys.err n : ℝ))) :
-    ¬ ∀ A ∈ Complexity.NP Turing.MultiTapeTM.encBits,
+end ExponentialPadding
+
+/-- A step after CLY22 (not that theorem). For an NP language realizing the hashed
+slices with a fixed suffix, hardness at the actual framed input length rules out
+the stated size bound. There is no lower bound on the padding length. The explicit
+family and the verifier are still needed for the asymptotic result (#14011). -/
+theorem not_NP_subset_SIZE_pow_of_uniformSharpHash_hard {n ℓ sizeH S p : ℕ} {ε : ℝ≥0}
+    (H : AlmostUniversalHashB2 n ℓ sizeH ε) {f : BitString n → Bool}
+    (hs : (acceptingTables f).card ≤ S) (pre : H.seed → List Bool)
+    (hp : ∀ v, (pre v).length = p) (suffix : List Bool)
+    {B : Set (List Bool)} (hB : B ∈ Complexity.NP encBits)
+    (agrees : ∀ v (y : BitString ℓ), hashedImage f H v y = true ↔
+      Encoding.delimit (pre v ++ List.ofFn y) ++ suffix ∈ B)
+    (C k : ℕ) (hHard :
+      let M := 2 * (p + ℓ) + 1 + suffix.length
+      ∀ P : ProbabilisticB2Circuit n (sizeH + (C * (M + 1) ^ k + 2)),
+        ¬ ComputesWithOneSidedError P f ((S : ℝ) * (ε : ℝ))) :
+    ¬ ∀ A ∈ Complexity.NP encBits,
       (A : Language Bool) ∈ Boolean.SIZE (fun m => C * (m + 1) ^ k) := by
   intro hAll
-  have hSize := hAll sys.paddedLang sys.paddedLang_mem_NP
-  let M : ℕ → ℕ := fun n => 2 * (sys.p n + sys.ℓ n) + 1 + 2 ^ sys.padExp (sys.p n + sys.ℓ n)
-  obtain ⟨n, hnHard⟩ := hHard
-  obtain ⟨v, hvGt⟩ :=
-    exists_seed_deMorgan_complexity_gt_of_hard_probabilisticB2 (sys.H n) (sys.sparse n) hnHard
-  let pad := List.replicate (2 ^ sys.padExp (sys.p n + sys.ℓ n)) true
-  have hUpper := complexity_slice_hardwire_delimit_le (sys.paddedLang : Language Bool)
-    (sys.prefixWord n v) pad fun y => sys.agrees n v y
-  have hlen : 2 * ((sys.prefixWord n v).length + sys.ℓ n) + 1 + pad.length = M n := by
-    simp [pad, M, sys.prefixWord_length n v]
-  have hSlice := hSize (M n)
-  rw [hlen] at hUpper
-  dsimp only [M] at hUpper hSlice hvGt
-  omega
+  obtain ⟨v, hgt⟩ := exists_seed_deMorgan_complexity_gt_of_hard_probabilisticB2 H hs hHard
+  have hUpper := complexity_slice_hardwire_delimit_le (B : Language Bool) (pre v) suffix (agrees v)
+  rw [hp] at hUpper
+  exact hgt.not_ge (hUpper.trans (Nat.add_le_add_right (hAll B hB _) 2))
 
-/-- **Unconditional polylogarithmic-seed sharp magnification (for sparse functions, fixed `n`):**
-for any `n ≥ 2 ^ 128`, any `S`-sparse function `f` that resists `ProbabilisticB2Circuit`s of size
-`2 * n + n / (32 * LL) + 1 + sizeD` within error `S * (5 * exp(-ℓ / 20480))` produces a compressed
-slice `hashedImage f H v` on `ℓ = L^2 / (1280 * LL)` bits requiring De Morgan circuit size
-strictly greater than `sizeD`, with seed cardinality at most `2 ^ (4 * L ^ 7)` (not yet proved
-explicit/uniform in `n`). Callers must ensure `S * (5 * exp(-ℓ / 20480)) < 1` so `hHard` is
-non-vacuous (for `S = 1`, `ℓ > 20480 * log 5`, e.g., `L ≥ 25000`). -/
-theorem exists_hard_hashedImage_polylogSeed_sharp {n S sizeD : ℕ} (hn : 2 ^ 128 ≤ n)
+/-- A step after CLY22 (not that theorem). At one length, assuming one-sided hardness,
+a sparse function yields a hard hashed image with a short seed. The explicit uniform
+construction remains open (#14011). -/
+theorem exists_hard_hashedImage_polylogSeed_sharp {n S sizeD : ℕ} (hn : 32768 ≤ Nat.log 2 n)
     {f : BitString n → Bool} (hSparse : (acceptingTables f).card ≤ S)
     (hHard :
       let L : ℕ := Nat.log 2 n
@@ -301,20 +173,19 @@ theorem exists_hard_hashedImage_polylogSeed_sharp {n S sizeD : ℕ} (hn : 2 ^ 12
     let L : ℕ := Nat.log 2 n
     let LL : ℕ := Nat.log 2 L
     let ℓ : ℕ := L ^ 2 / (1280 * LL)
+    5 * Real.exp (-(ℓ : ℝ) / 20480) < 1 ∧
     ∃ (H : AlmostUniversalHashB2 n ℓ (2 * n + n / (32 * LL) + 1)
         ⟨5 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩),
       @Fintype.card H.seed H.fintype ≤ 2 ^ (4 * L ^ 7) ∧
       ∃ v : H.seed, sizeD < complexity Boolean.interpretation (single (hashedImage f H v)) := by
   intro L LL ℓ
-  obtain ⟨H, hSeed⟩ := exists_polylogSharpHashB2_logSq hn
-  exact ⟨H, hSeed, exists_seed_deMorgan_complexity_gt_of_hard_probabilisticB2 H hSparse hHard⟩
+  obtain ⟨herr, H, hSeed⟩ := exists_polylogSharpHashB2_logSq hn
+  exact ⟨herr, H, hSeed, exists_seed_deMorgan_complexity_gt_of_hard_probabilisticB2 H hSparse hHard⟩
 
-/-- **Unconditional polylogarithmic-seed sharp obstruction magnification:**
-for `n ≥ 2 ^ 128`, an explicit obstruction `IsB2Obstruction (2 * n + n / (32 * LL) + 1 + sizeD) S
-target` with `|S| * (|S| - 1) * 5 * exp(-ℓ / 20480) < 1` forces a slice
-`hashedObstructionTarget S target H v` on `ℓ` bits to require `B₂` and De Morgan circuit size
-strictly greater than `sizeD`, with seed cardinality at most `2 ^ (4 * L ^ 7)`. -/
-theorem exists_hard_hashedObstruction_polylogSeed_sharp {n sizeD : ℕ} (hn : 2 ^ 128 ≤ n)
+
+/-- A step after CLY22 (not that theorem). A fixed-length obstruction with sufficiently
+small collision error gives a hard hashed target. Uniformity remains open (#14011). -/
+theorem exists_hard_hashedObstruction_polylogSeed_sharp {n sizeD : ℕ} (hn : 32768 ≤ Nat.log 2 n)
     {S : Finset (BitString n)} {target : BitString n → Bool}
     (hObs :
       let L : ℕ := Nat.log 2 n
@@ -328,6 +199,7 @@ theorem exists_hard_hashedObstruction_polylogSeed_sharp {n sizeD : ℕ} (hn : 2 
     let L : ℕ := Nat.log 2 n
     let LL : ℕ := Nat.log 2 L
     let ℓ : ℕ := L ^ 2 / (1280 * LL)
+    5 * Real.exp (-(ℓ : ℝ) / 20480) < 1 ∧
     ∃ (H : AlmostUniversalHashB2 n ℓ (2 * n + n / (32 * LL) + 1)
         ⟨5 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩),
       @Fintype.card H.seed H.fintype ≤ 2 ^ (4 * L ^ 7) ∧
@@ -337,7 +209,7 @@ theorem exists_hard_hashedObstruction_polylogSeed_sharp {n sizeD : ℕ} (hn : 2 
         sizeD < complexity Boolean.interpretation
             (single (hashedObstructionTarget S target H v)) := by
   intro L LL ℓ
-  obtain ⟨H, hSeed⟩ := exists_polylogSharpHashB2_logSq hn
-  exact ⟨H, hSeed, exists_seed_hashedObstruction_hard H hObs hEps⟩
+  obtain ⟨herr, H, hSeed⟩ := exists_polylogSharpHashB2_logSq hn
+  exact ⟨herr, H, hSeed, exists_seed_hashedObstruction_hard H hObs hEps⟩
 
 end Cslib.MCSP.SharpMagnification

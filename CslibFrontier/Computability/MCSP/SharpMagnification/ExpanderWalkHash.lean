@@ -269,8 +269,9 @@ private theorem expanderWalk_coll_div_le {n w ℓ : ℕ} [NeZero (2 ^ w)] (hℓ 
   exact hwalk.trans hpow_le
 
 open Classical in
-/-- Expander-walk linear `B₂` almost-universal hash family together with its polylogarithmic
-seed cardinality bound `2 ^ (4 * (Nat.log 2 (10 * n) + 1) + 4 * ℓ)`. -/
+/-- A step after CLY22 (not that theorem). At fixed `n` the expander walk uses
+`O(log n + ℓ)` seed bits. Explicit uniform evaluation remains open (#14011).
+The seed cardinality is at most `2 ^ (4 * (Nat.log 2 (10 * n) + 1) + 4 * ℓ)`. -/
 theorem exists_expanderWalkHashB2_seed_le (n ℓ : ℕ) (hℓ : 1 ≤ ℓ) :
     ∃ H : AlmostUniversalHashB2 n ℓ (n * ℓ + 1)
         ⟨(1 - (1 : ℝ) / 20480) ^ ℓ, pow_nonneg (by norm_num) ℓ⟩,
@@ -313,7 +314,7 @@ open Classical in
 An expander-walk linear almost-universal hash family of `B₂` circuit size at most `n * ℓ + 1`
 and collision probability at most `(1 - 1 / 20480) ^ ℓ`, after Construction 4 and Lemma 3.5.
 The seed type is an arbitrary finite nonempty type, the family is not proved explicit, and the
-output length is fixed. Polylog seed length stays open (#14011). -/
+output length is fixed. The seed bit bound appears in `exists_expanderWalkHashB2_seed_le`. -/
 theorem exists_expanderWalkHashB2 (n ℓ : ℕ) (hℓ : 1 ≤ ℓ) :
     Nonempty (AlmostUniversalHashB2 n ℓ (n * ℓ + 1)
       ⟨(1 - (1 : ℝ) / 20480) ^ ℓ, pow_nonneg (by norm_num) ℓ⟩) :=
@@ -362,7 +363,8 @@ private theorem log_params_le {n : ℕ} (hn : 2 ^ 128 ≤ n) :
   have h2LL : 2 ^ LL ≤ L := by nat_log
   exact ⟨hL, hLL, (seven_mul_add_fifteen_le_two_pow LL hLL).trans h2LL, by nat_log, by nat_log⟩
 
-private theorem four_mul_log_pow_four_le {n : ℕ} (hn : 2 ^ 128 ≤ n) :
+/-- The fourth power of the logarithm fits in a quarter of the input length. -/
+theorem four_mul_log_pow_four_le {n : ℕ} (hn : 2 ^ 128 ≤ n) :
     4 * (Nat.log 2 n) ^ 4 ≤ n := by
   obtain ⟨_, _, hlin, h2L, hLlt⟩ := log_params_le hn
   nat_log
@@ -394,40 +396,34 @@ private theorem sharp_r_le_half {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
       _ ≤ n := hL4
   omega
 
-private theorem sharp_ball_bound {n : ℕ} (hn : 2 ^ 128 ≤ n) :
-    let L := Nat.log 2 n
-    let LL := Nat.log 2 L
-    (2 * (2 * L ^ 2 + 2) + 1) ^ (L / (8 * LL) + 3 - 2) ≤ (n / L ^ 2) / 2 := by
-  intro L LL
+/-- Ball-size inequality shared by the two graph detectors. -/
+theorem sharp_ball_bound {n a g : ℕ} (hn : 2 ^ 128 ≤ n)
+    (ha : a ≤ 32 * (Nat.log 2 n) ^ 2)
+    (hg : g ≤ Nat.log 2 n / (8 * Nat.log 2 (Nat.log 2 n)) + 1) :
+    a ^ g ≤ n / (Nat.log 2 n) ^ 2 / 2 := by
+  let L := Nat.log 2 n
+  let LL := Nat.log 2 L
   obtain ⟨hL, hLL, hlin, h2L, hLlt⟩ := log_params_le hn
-  change 128 ≤ L at hL; change 7 ≤ LL at hLL; change 7 * LL + 15 ≤ L at hlin
-  change 2 ^ L ≤ n at h2L; change L < 2 ^ (LL + 1) at hLlt
-  have hbase : 2 * (2 * L ^ 2 + 2) + 1 ≤ 2 ^ (2 * LL + 5) := by
-    have h8 : 2 * (2 * L ^ 2 + 2) + 1 ≤ 8 * L ^ 2 := by nlinarith
+  change 128 ≤ L at hL
+  change 7 ≤ LL at hLL
+  change 7 * LL + 15 ≤ L at hlin
+  change a ≤ 32 * L ^ 2 at ha
+  change g ≤ L / (8 * LL) + 1 at hg
+  change 2 ^ L ≤ n at h2L
+  change L < 2 ^ (LL + 1) at hLlt
+  have hbase : a ≤ 2 ^ (2 * LL + 7) := by
+    refine ha.trans ?_
     nat_log
-  have hexp : (2 * LL + 5) * (L / (8 * LL) + 1) + (2 * LL + 3) ≤ L := by
-    have h1 : 2 * LL + 5 ≤ 3 * LL := by omega
-    have hmul : (2 * LL + 5) * (L / (8 * LL)) ≤ (3 * LL) * (L / (8 * LL)) :=
-      Nat.mul_le_mul_right _ h1
-    have hdiv : 8 * ((3 * LL) * (L / (8 * LL))) ≤ 3 * L := by
-      calc
-        8 * ((3 * LL) * (L / (8 * LL))) = 3 * (8 * LL * (L / (8 * LL))) := by ring
-        _ ≤ 3 * L := Nat.mul_le_mul_left 3 (Nat.mul_div_le L (8 * LL))
-    have h38 : (2 * LL + 5) * (L / (8 * LL)) ≤ 3 * L / 8 :=
-      hmul.trans ((Nat.le_div_iff_mul_le (by decide)).mpr (by linarith))
-    have hmul_add : (2 * LL + 5) * (L / (8 * LL) + 1) =
-        (2 * LL + 5) * (L / (8 * LL)) + (2 * LL + 5) := by ring
-    have hdiv38 : 8 * (3 * L / 8) ≤ 3 * L := Nat.mul_div_le (3 * L) 8
-    omega
-  have hm_pow : 2 ^ (L - (2 * LL + 3)) ≤ (n / L ^ 2) / 2 := by
-    have hL2_pos : 0 < L ^ 2 * 2 := by nlinarith
-    rw [Nat.div_div_eq_div_mul]
-    nat_log
-  have hpow_g : (2 * (2 * L ^ 2 + 2) + 1) ^ (L / (8 * LL) + 3 - 2) ≤
-      2 ^ (L - (2 * LL + 3)) := by
-    rw [show L / (8 * LL) + 3 - 2 = L / (8 * LL) + 1 from rfl]
-    nat_log
-  exact hpow_g.trans hm_pow
+  have hexp : (2 * LL + 7) * g + (2 * LL + 3) ≤ L := by
+    have := Nat.mul_le_mul (show 2 * LL + 7 ≤ 3 * LL by omega) hg
+    nlinarith [Nat.mul_div_le L (8 * LL)]
+  rw [Nat.div_div_eq_div_mul]
+  have hpos : 0 < L ^ 2 * 2 := by positivity
+  have hm : 2 ^ (L - (2 * LL + 3)) ≤ n / (L ^ 2 * 2) := by nat_log
+  refine le_trans ?_ hm
+  exact (Nat.pow_le_pow_left hbase g).trans (by
+    rw [← pow_mul]
+    exact Nat.pow_le_pow_right (by decide) (by omega))
 
 private theorem sharp_alpha_ell_bounds {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
     (hℓ_ub : ℓ ≤ clyLogSqOutputLength n) :
@@ -464,7 +460,8 @@ private theorem sharp_alpha_ell_bounds {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
     exact Nat.le_of_mul_le_mul_right h32 (by omega)
   exact ⟨hα_pos, hα_le_L, hℓ_exp⟩
 
-private theorem real_exp_div_le_two_pow (ℓ : ℕ) : Real.exp ((ℓ : ℝ) / 20480) ≤ (2 : ℝ) ^ ℓ := by
+/-- A dyadic majorant for the reciprocal of the exponential error scale. -/
+theorem real_exp_div_le_two_pow (ℓ : ℕ) : Real.exp ((ℓ : ℝ) / 20480) ≤ (2 : ℝ) ^ ℓ := by
   have hexp1 : Real.exp (1 / 2 : ℝ) ≤ 2 := by
     have hsq : Real.exp (1 / 2 : ℝ) ^ 2 ≤ (2 : ℝ) ^ 2 := by
       rw [← Real.exp_natCast_mul]
@@ -479,6 +476,32 @@ private theorem real_exp_div_le_two_pow (ℓ : ℕ) : Real.exp ((ℓ : ℝ) / 20
     _ = (Real.exp (1 / 2 : ℝ)) ^ ℓ := by rw [← Real.exp_natCast_mul]; congr 1; ring
     _ ≤ (2 : ℝ) ^ ℓ := pow_le_pow_left₀ (Real.exp_pos _).le hexp1 ℓ
 
+/-- The inverse binomial term for a detector with at least half the edges available. -/
+theorem detector_error_le {n ℓ α u : ℕ} (hn : 2 ^ 128 ≤ n)
+    (hα_pos : 1 ≤ α) (hα_le_L : α ≤ Nat.log 2 n)
+    (hℓ_exp : ℓ ≤ Nat.log 2 n / 2 * α) (hu : n ≤ 2 * u) :
+    1 / (((u + α).choose α : ℕ) : ℝ) ≤ Real.exp (-(ℓ : ℝ) / 20480) := by
+  let L := Nat.log 2 n
+  obtain ⟨hL, hLL, hlin, h2L, hLlt⟩ := log_params_le hn
+  change 128 ≤ L at hL
+  change 2 ^ L ≤ n at h2L
+  have hnr : 2 ^ (L - 1) ≤ u + α := by
+    have h2L1 : 2 * 2 ^ (L - 1) = 2 ^ L := by
+      rw [← pow_succ', Nat.sub_add_cancel (by omega)]
+    omega
+  have ha_div : (2 : ℝ) ^ (L / 2) ≤ ((u + α : ℕ) : ℝ) / α := by
+    have hpow_nat : 2 ^ (L / 2) * α ≤ u + α := by nat_log
+    rw [le_div_iff₀ (by positivity : (0 : ℝ) < α)]
+    exact_mod_cast hpow_nat
+  have hpow_choose : (2 : ℝ) ^ ℓ ≤ ((u + α).choose α : ℝ) := by
+    calc
+      (2 : ℝ) ^ ℓ ≤ (2 : ℝ) ^ ((L / 2) * α) := pow_le_pow_right₀ (by norm_num) hℓ_exp
+      _ = ((2 : ℝ) ^ (L / 2)) ^ α := by rw [pow_mul]
+      _ ≤ (((u + α : ℕ) : ℝ) / α) ^ α := pow_le_pow_left₀ (by positivity) ha_div α
+      _ ≤ ((u + α).choose α : ℝ) := Cslib.div_pow_le_choose (Nat.le_add_left _ _)
+  rw [show (-(ℓ : ℝ) / 20480) = -((ℓ : ℝ) / 20480) by ring, Real.exp_neg, ← one_div]
+  exact one_div_le_one_div_of_le (Real.exp_pos _) ((real_exp_div_le_two_pow ℓ).trans hpow_choose)
+
 private theorem sharp_error_term1_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
     (hℓ_ub : ℓ ≤ clyLogSqOutputLength n) :
     let L := Nat.log 2 n
@@ -488,27 +511,17 @@ private theorem sharp_error_term1_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
     1 / (((n - r + (g - 1) / 2).choose ((g - 1) / 2) : ℕ) : ℝ) ≤
       Real.exp (-(ℓ : ℝ) / 20480) := by
   intro L LL g r
-  obtain ⟨hL, hLL, hlin, h2L, hLlt⟩ := log_params_le hn
-  change 128 ≤ L at hL; change 7 ≤ LL at hLL; change 7 * LL + 15 ≤ L at hlin
-  change 2 ^ L ≤ n at h2L; change L < 2 ^ (LL + 1) at hLlt
   let α := (g - 1) / 2
-  obtain ⟨hα_pos, hα_le_L, hℓ_exp⟩ := sharp_alpha_ell_bounds hn hℓ_ub
+  obtain ⟨hpos, hle, hexp⟩ := sharp_alpha_ell_bounds hn hℓ_ub
   have hrn : r ≤ n / 2 := sharp_r_le_half hn hℓ_ub
-  have hnr : 2 ^ (L - 1) ≤ n - r + α := by
-    have h2L1 : 2 * 2 ^ (L - 1) = 2 ^ L := by rw [← pow_succ']; congr 1; omega
-    omega
-  have ha_div : (2 : ℝ) ^ (L / 2) ≤ ((n - r + α : ℕ) : ℝ) / α := by
-    have hpow_nat : 2 ^ (L / 2) * α ≤ n - r + α := by nat_log
-    rw [le_div_iff₀ (by positivity : (0 : ℝ) < α)]
-    exact_mod_cast hpow_nat
-  have hpow_choose : (2 : ℝ) ^ ℓ ≤ ((n - r + α).choose α : ℝ) := by
-    calc
-      (2 : ℝ) ^ ℓ ≤ (2 : ℝ) ^ ((L / 2) * α) := pow_le_pow_right₀ (by norm_num) hℓ_exp
-      _ = ((2 : ℝ) ^ (L / 2)) ^ α := by rw [pow_mul]
-      _ ≤ (((n - r + α : ℕ) : ℝ) / α) ^ α := pow_le_pow_left₀ (by positivity) ha_div α
-      _ ≤ ((n - r + α).choose α : ℝ) := Cslib.div_pow_le_choose (Nat.le_add_left _ _)
-  rw [show (-(ℓ : ℝ) / 20480) = -((ℓ : ℝ) / 20480) by ring, Real.exp_neg, ← one_div]
-  exact one_div_le_one_div_of_le (Real.exp_pos _) ((real_exp_div_le_two_pow ℓ).trans hpow_choose)
+  exact detector_error_le hn hpos hle hexp (by omega)
+
+/-- Exponential decay of the expander walk collision bound. -/
+theorem expanderWalk_error_le (ℓ : ℕ) :
+    (1 - (1 : ℝ) / 20480) ^ ℓ ≤ Real.exp (-(ℓ : ℝ) / 20480) := by
+  have h1 : (1 - (1 : ℝ) / 20480) ^ ℓ ≤ (Real.exp (-(1 : ℝ) / 20480)) ^ ℓ :=
+    pow_le_pow_left₀ (by norm_num) (by linarith [Real.add_one_le_exp (-(1 : ℝ) / 20480)]) ℓ
+  rwa [← Real.exp_natCast_mul, show (ℓ : ℝ) * (-1 / 20480) = -(ℓ : ℝ) / 20480 by ring] at h1
 
 private theorem sharp_error_terms_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
     (hℓ_ub : ℓ ≤ clyLogSqOutputLength n) :
@@ -528,10 +541,7 @@ private theorem sharp_error_terms_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
     rw [show m = n / L ^ 2 from rfl, Nat.le_div_iff_mul_le (by nlinarith)]
     have : L ^ 2 ≤ L ^ 4 := Nat.pow_le_pow_right (by omega) (by decide)
     nlinarith
-  have ht3 : (1 - (1 : ℝ) / 20480) ^ ℓ ≤ Real.exp (-(ℓ : ℝ) / 20480) := by
-    have h1 : (1 - (1 : ℝ) / 20480) ^ ℓ ≤ (Real.exp (-(1 : ℝ) / 20480)) ^ ℓ :=
-      pow_le_pow_left₀ (by norm_num) (by linarith [Real.add_one_le_exp (-(1 : ℝ) / 20480)]) ℓ
-    rwa [← Real.exp_natCast_mul, show (ℓ : ℝ) * (-1 / 20480) = -(ℓ : ℝ) / 20480 by ring] at h1
+  have ht3 := expanderWalk_error_le ℓ
   have ht2 : Real.exp (-(m * r : ℝ) / (2 * n)) ≤ Real.exp (-(ℓ : ℝ) / 20480) := by
     apply Real.exp_le_exp.mpr
     have hm_lower : n ≤ 2 * (m * L ^ 2) := by
@@ -583,7 +593,11 @@ theorem exists_sharpAlmostUniversalHashB2 {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n) (h�
     omega
   have hg3 : 3 ≤ g := Nat.le_add_left 3 (L / (8 * LL))
   obtain ⟨H⟩ := exists_sharpAlmostUniversalHashB2_of_params
-    (by omega) (by nlinarith) hbn hg3 hEdm (sharp_ball_bound hn) hℓ (r := r)
+    (by omega) (by nlinarith) hbn hg3 hEdm (sharp_ball_bound hn
+      (by
+        change 2 * (2 * L ^ 2 + 2) + 1 ≤ 32 * L ^ 2
+        nlinarith)
+      le_rfl) hℓ (r := r)
   have hsize_eq : 2 * n + ((m + b) * ℓ + 1) = 2 * n + 2 * (n / L ^ 2) * ℓ + 1 := by
     dsimp only [m, b]; ring
   exact ⟨H.weaken hsize_eq.le (NNReal.coe_le_coe.mp (sharp_error_terms_le hn hℓ_ub))⟩

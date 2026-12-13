@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.MCSP.SharpMagnification
 public import CslibFrontier.Foundations.Data.BitString.Parity
 import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Positivity
 
 /-!
 # Linear Multi-Parity `B₂` Synthesis and Hash Composition (CLY22)

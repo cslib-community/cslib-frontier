@@ -4718,6 +4718,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.E
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.DuplexChannelConcrete
 public import CslibFrontier.Computability.Complexity.Classes.Space.UnambiguousRadix.DoubleCounting
 public import CslibFrontier.Crypto.Computational.MLDSA.Basic
+public import CslibFrontier.Crypto.Primitives.PRF.KWiseIndependent
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.StateLinearCutBounds
 public import CslibFrontier.Computability.Interactive.GKR.DelegatedLine
@@ -5099,6 +5100,7 @@ public import CslibFrontier.Foundations.Quantum.PerturbationProjection
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Miss
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
+public import CslibFrontier.Languages.Probabilistic.RandomPermutation.UniformEmbedding
 public import CslibFrontier.Foundations.Computability.RecursiveInStreamFan
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.TC0TargetedPRG
@@ -13970,6 +13972,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Boun
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.BalancedCut
 public import CslibFrontier.Logics.Propositional.CSP.HastadTest
 public import CslibFrontier.Foundations.BooleanAnalysis.ReverseHypercontractivity
+public import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff.Polynomial
 public import CslibFrontier.Logics.SecondOrder.S2S
 public import CslibFrontier.Computability.Complexity.ProofSystem.BenDavidHaleviBridge
 public import CslibFrontier.Logics.Propositional.CNF.PolyTimeWithInput
