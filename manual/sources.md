@@ -1001,7 +1001,7 @@ Boaz Barak and Mohammad Mahmoody-Ghidary.
 *Advances in Cryptology -- CRYPTO 2009*, Lecture Notes in Computer Science 5677, Springer, 374–390, 2009 (bibliography key `BarakMahmoody2009`).
 DOI: [10.1007/978-3-642-03356-8_22](https://doi.org/10.1007/978-3-642-03356-8_22); OpenAlex `W2100993438`.
 Bibliographic metadata only (`references.bib`); the paper was not inspected locally and no numbered result is claimed.
-Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean), [BipartiteGraph.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BipartiteGraph.lean), and [BMGoodViews.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMGoodViews.lean).
+Cited by [OracleLog.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/OracleLog.lean), [Model.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Model.lean), [AdaptiveEve.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/AdaptiveEve.lean), [HeavyQuery.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/HeavyQuery.lean), [TwoTurnAttack.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/TwoTurnAttack.lean), [BipartiteGraph.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BipartiteGraph.lean), [BMGoodViews.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMGoodViews.lean), [BMState.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/BMState.lean), and [MerklePuzzles.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/MerklePuzzles.lean).
 
 <a id="barany1982"></a>
 ## barany1982
@@ -1887,6 +1887,14 @@ Dan Boneh, Xavier Boyen, and Hovav Shacham.
 "Short Group Signatures."
 *Advances in Cryptology – CRYPTO 2004*, LNCS 3152, Springer, 2004, pp. 41–55 (bibliography key `BonehBoyenShacham2004`). https://doi.org/10.1007/978-3-540-28628-8_3 ; IACR ePrint 2004/174; author full version https://crypto.stanford.edu/~dabo/pubs/papers/groupsigs.pdf . Checked firsthand on 2026-12-12 UTC against `groupsigs.pdf` (19 pp., SHA-256 `c31369e7785a62cb58f8e2f1eeb4b91027d877f4c7e34f065ec4cf9e12f01a17`): §3.1 (p. 3, `q`-SDH assumption), §3.2.1 (p. 4, Linear encryption), §4 (pp. 4–6, Protocol 1 Equations (1)–(8), Theorem 4.1, Lemmas 4.2–4.4), §5 (pp. 7–9, KeyGen/Sign/Verify/Open Equations (9)–(11) and Theorem 5.1 correctness), and §6 (p. 13, member revocation key update).
 Cited in [BBS04GroupSig.lean](../CslibFrontier/Crypto/Protocols/BBS04GroupSig.lean) for the algebraic and exact-`PMF` core of the BBS04 group signature scheme, Protocol 1 SDH Sigma-protocol, opening soundness, and revocation update.
+
+<a id="bonehbunzfisch2018"></a>
+## bonehbunzfisch2018
+
+Dan Boneh, Benedikt Bünz and Ben Fisch.
+"A Survey of Two Verifiable Delay Functions."
+Cryptology ePrint Archive, Paper 2018/712, 2018 (bibliography key `BonehBunzFisch2018`). https://eprint.iacr.org/2018/712 . Bibliographic metadata and overview were checked via search summary on 2026-12-04; the full PDF was not read locally, so no internal theorem, definition, or page locators are claimed.
+Cited in [assumptions.md](programs-crypto-and-probability/assumptions.md) and the Pietrzak VDF modules alongside [pietrzak2019](#pietrzak2019) as background context for low-order assumptions and Fiat--Shamir VDF security (the survey works over the signed quadratic-residue subgroup `QR_N^+ = QR_N / {±1}`, whereas `SignedUnit N := (ZMod N)ˣ ⧸ {±1}` is the index-2 larger full signed-unit quotient).
 
 <a id="bonehfranklin2003"></a>
 ## bonehfranklin2003
@@ -2889,6 +2897,15 @@ Chi-Ning Chou, Mrinal Kumar and Noam Solomon.
 *Theory of Computing* 15(13), 1–34, 2019; preliminary version arXiv:1803.05933 (bibliography key `ChouKumarSolomon2019`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
 Cited in [SPCircuitOps.lean](../CslibFrontier/Computability/Circuit/Arithmetic/SPCircuitOps.lean) and [FormulaInterpolation.lean](../CslibFrontier/Computability/Circuit/Arithmetic/FormulaInterpolation.lean) as background for constant-depth `ΣΠ` interpolation, homogenization, and Hasse-derivative combinators supporting polynomial factorization closure.
+
+<a id="chouorlandi2015"></a>
+## chouorlandi2015
+
+Tung Chou and Claudio Orlandi.
+"The Simplest Protocol for Oblivious Transfer."
+*Progress in Cryptology -- LATINCRYPT 2015*, Lecture Notes in Computer Science 9230, 40–58, 2015 (bibliography key `ChouOrlandi2015`).
+DOI: https://doi.org/10.1007/978-3-319-22174-8_3 ; Cryptology ePrint Archive, Paper 2015/267, https://eprint.iacr.org/2015/267 . Bibliographic metadata verified on 2026-12-04; the full paper PDF was not fetched or inspected locally in this pass, so no internal theorem numbers are claimed and verification against the primary PDF remains tracked under [#5293](https://github.com/cslib-community/cslib-frontier/issues/5293) and [#640](https://github.com/cslib-community/cslib-frontier/issues/640).
+`ChouOrlandiOT/Scheme.lean` and `ChouOrlandiOT/Security.lean` formalize the 1-out-of-2 word-level random-oracle variant over `DecodablePrimeOrderGroupFamily`, with single-query static ROM sender privacy (`COSenderPrivacy`, choosing bit `1` on `[true]` and `0` otherwise, `isElem`-validated receiver words, and `DDH.coSenderPrivacy` under an additional `Negligible (1 / m)` lower bound on group order) rather than UC security or multi-instance batching.
 
 <a id="christensensinclair1987"></a>
 ## christensensinclair1987
@@ -5444,7 +5461,8 @@ Carl Hierholzer.
 
 Johan Håstad, Russell Impagliazzo, Leonid A. Levin, Michael Luby.
 “A Pseudorandom Generator from Any One-Way Function.”
-*SIAM Journal on Computing* 28(4), 1364–1396, 1999. https://doi.org/10.1137/S0097539793244708 . Publisher abstract checked; full article not independently audited.
+*SIAM Journal on Computing* 28(4), 1364–1396, 1999. https://doi.org/10.1137/S0097539793244708 . Verified against the 1999 SIAM edition PDF at https://www.cs.bu.edu/fac/lnd/pdf/hill.pdf#page=15 (SHA-256 `bed322a1729a8241791c7031e4aa1294982f95b7cc0d70445674b2c30b2e6eef`): Definitions 2.1 and 2.4 (pp. 1368–1369, statistical distance in the half-`L¹` convention and collision/Rényi entropy), Definition 4.6 (p. 1377, efficient pairwise-independent family with a uniform bit seed), and Section 4.5, Lemma 4.8 (starts on printed p. 1378; proof continues on p. 1379).
+Cited in [MinEntropy/LeftoverHash.lean](../CslibFrontier/Probability/MinEntropy/LeftoverHash.lean) (`IsTwoUniversal.leftover_hash_two_pow`) and [CslibFrontierTests/Probability/LeftoverHash.lean](../CslibFrontierTests/Probability/LeftoverHash.lean) as a comparison of the numerical bound when `m = k - 2e` (positive integer `e`): HILL swaps the two output coordinates and assumes collision entropy and an efficient pairwise-independent family with a uniform bit seed, whereas `leftover_hash_two_pow` is a min-entropy corollary for a two-universal family under the supplied seed distribution (`IsTwoUniversal.leftover_hash` has the collision-probability scope).
 
 <a id="hirahara2018"></a>
 ## hirahara2018
@@ -5810,6 +5828,16 @@ Russell Impagliazzo and Michael Luby.
 *Proceedings of the 30th Annual Symposium on Foundations of Computer Science (FOCS 1989)*, 230–235, IEEE, 1989 (bibliography key `ImpagliazzoLuby1989`, DOI https://doi.org/10.1109/SFCS.1989.63483 ).
 Bibliographic metadata only (`references.bib`); the paywalled proceedings full text was not inspected locally and no internal theorem or page locators are asserted.
 Cited as paper-level background for the hash-based weak one-way puzzle reduction in [DistToWeakCore.lean](../CslibFrontier/Crypto/Quantum/Microcrypt/DistToWeakCore.lean).
+
+<a id="impagliazzopaturisaks1997"></a>
+## impagliazzopaturisaks1997
+
+Russell Impagliazzo, Ramamohan Paturi and Michael E. Saks.
+"Size–Depth Tradeoffs for Threshold Circuits."
+*SIAM Journal on Computing* 26(3), 693–707, 1997 (bibliography key `ImpagliazzoPaturiSaks1997`). https://doi.org/10.1137/S0097539792282965 ; author-hosted journal PDF https://cseweb.ucsd.edu/~paturi/myPapers/pubs/ImpagliazzoPaturiSaks_1997_siamjc.pdf (printed journal pagination 693–707).
+Checked against the author-hosted journal PDF during outside-fleet source review on 2026-12-13 UTC by `rev-ext-16282-f57dea` ([#16282](https://github.com/cslib-community/cslib-frontier/pull/16282#issuecomment-7670349534), agent check, not human review), after a non-author agent read it in the authoring session the same day: §2 Lemma 2.1 and Corollary 1 (p. 696), §3 Theorem 1 with its proof from the main lemma (pp. 696–697), Corollary 2 and Lemma 3.1 (p. 697), §5 the proof of Lemma 3.1 (pp. 699–703) with Lemma 5.2 (pp. 701–703), and §6 the layering remark, Theorem 3 and Corollary 4 (p. 703) and Lemma 6.1 (p. 704).
+The paper states without proof that making a circuit layered costs a factor `d` in edges; the library proves a factor `d + 2` (`LeveledCircuit.wires_layer_le`).
+Cited by the modules under [ImpagliazzoPaturiSaks](../CslibFrontier/Computability/Circuit/Boolean/Threshold/ImpagliazzoPaturiSaks/), with Corollary 2 in [Parity.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/ImpagliazzoPaturiSaks/Parity.lean) (`WeightedThreshold.sq_le_of_computes_parity`).
 
 <a id="impagliazzopudlaksgall99"></a>
 ## impagliazzopudlaksgall99
@@ -7900,6 +7928,16 @@ Shengzhe Meng, Xiaodong Wang, Xv Zhou, and Bei Liang.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are asserted here.
 Motivated the original spatial-hash partitioned database and padded batch PIR schedule formalization in [UnbalancedFuzzyPSI/Schedule.lean](../CslibFrontier/Crypto/Protocols/UnbalancedFuzzyPSI/Schedule.lean) (`UFPSIParams`, `spatialPartitionDB`, `clientKeys`, `keysOfColor`, `scheduleIdx`, `scheduleIdx_eq_dummy`, `exists_slotKey_of_mem`).
 
+<a id="merkle1978"></a>
+## merkle1978
+
+Ralph C. Merkle.
+"Secure communications over insecure channels."
+*Communications of the ACM* 21(4), 294–299, 1978 (bibliography key `Merkle1978`).
+DOI: [10.1145/359460.359473](https://doi.org/10.1145/359460.359473).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no numbered result is claimed.
+Cited by [MerklePuzzles.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/MerklePuzzles.lean) (unregistered milestone toward `#13735`: random-oracle-model tag/key birthday-collision formulation — distinct from Merkle 1978's original symmetric-cipher puzzle construction — as an explicit `ROMKeyAgreement` protocol with honest agreement bound `≥ 1 / 2` for `N ≤ q ^ 2` and `≤ t / N` transcript-aware ROR security; citation metadata only).
+
 <a id="metcalfburton2011"></a>
 ## metcalfburton2011
 
@@ -9431,6 +9469,15 @@ Giuseppe Pellegrino.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [EllenbergGijswijtCapSetAndNaslundSawin.lean](../CslibFrontier/Foundations/Combinatorics/Additive/EllenbergGijswijtCapSetAndNaslundSawin.lean).
 
+<a id="penev2022"></a>
+## penev2022
+
+Irena Penev.
+*Combinatorics and Graph Theory 1 & 2*.
+Charles University lecture notes, September 2022. https://iuuk.mff.cuni.cz/~ipenev/KGLectureNotes.pdf . Read on 2026-12-05: §13.3.3, Lemma 13.3.6 (printed p. 216, PDF p. 224) and Lemma 13.3.9 with its proof (printed p. 218, PDF p. 226), on elimination-order cliques and optimal greedy coloring (`χ = ω`).
+Lean uses zero-based colors on finite input lists, including duplicate and empty inputs, in a possibly infinite ambient graph; adjacency agreement is required only on input pairs.
+No running-time bound is formalized.
+
 <a id="pennocksami07"></a>
 ## pennocksami07
 
@@ -9495,6 +9542,14 @@ Georg Pick.
 *Sitzungsberichte des deutschen naturwissenschaftlich-medicinischen Vereines für Böhmen "Lotos" in Prag* 19, 311–319, 1899 (bibliography key `Pick1899`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundations/Combinatorics/Convexity/OrderedFieldTverbergAndZonotopeEhrhart.lean).
+
+<a id="pietrzak2019"></a>
+## pietrzak2019
+
+Krzysztof Pietrzak.
+"Simple Verifiable Delay Functions."
+*10th Innovations in Theoretical Computer Science Conference (ITCS 2019)*, Leibniz International Proceedings in Informatics (LIPIcs) 124, 60:1--60:15, Schloss Dagstuhl -- Leibniz-Zentrum für Informatik, 2019 (bibliography key `Pietrzak2019`). https://doi.org/10.4230/LIPIcs.ITCS.2019.60 ; Cryptology ePrint Archive, Paper 2018/627, https://eprint.iacr.org/2018/627 . Bibliographic metadata was verified via search record on 2026-12-04; the full PDF was not read locally, so no theorem or page locators are claimed.
+Cited alongside [bonehbunzfisch2018](#bonehbunzfisch2018) as the originating reference for Pietrzak's recursive halving VDF construction and [PietrzakVDF.lean](../CslibFrontier/Crypto/Protocols/PietrzakVDF.lean).
 
 <a id="pighizzini2009"></a>
 ## pighizzini2009
@@ -9699,11 +9754,12 @@ Tal Rabin and Michael Ben-Or.
 "Verifiable Secret Sharing and Multiparty Protocols with Honest Majority."
 *Proceedings of the Twenty-First Annual ACM Symposium on Theory of Computing (STOC '89)*, 73–85, 1989 (bibliography key `RabinBenOr1989`). https://doi.org/10.1145/73007.73014 ; OpenAlex `W1965492831`.
 Bibliographic metadata was verified via Crossref and OpenAlex on 2026-12-10 UTC; the ACM full-text PDF was gated behind an anti-bot challenge and was not inspected locally in that pass, so internal section and theorem locators were not cited from it.
-The scanned proceedings copy linked from [#10426](https://github.com/cslib-community/cslib-frontier/issues/10426) (https://www.cs.umd.edu/users/gasarch/TOPICS/secretsharing/rabinVSS.pdf, printed pp. 73–85) was read on 2026-12-12 UTC for the locators that [CutAndChoose.lean](../CslibFrontier/Crypto/Protocols/MPC/ICSignature/CutAndChoose.lean) and [Verification.lean](../CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Verification.lean) cite: properties 1 and 2 of the information-checking protocol (p. 75), Lemma 1 (pp. 75–76), "Verification of Check Vectors" with Lemma 2 (p. 76), and Phase 2 of the weak secret-sharing protocol (pp. 77–78) with Definition 2 and Lemma 4 (p. 78).
+The scanned proceedings copy linked from [#10426](https://github.com/cslib-community/cslib-frontier/issues/10426) (https://www.cs.umd.edu/users/gasarch/TOPICS/secretsharing/rabinVSS.pdf, printed pp. 73–85) was read on 2026-12-12 UTC for the locators that [CutAndChoose.lean](../CslibFrontier/Crypto/Protocols/MPC/ICSignature/CutAndChoose.lean), [Verification.lean](../CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Verification.lean), and [Reveal.lean](../CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Reveal.lean) cite: properties 1 and 2 of the information-checking protocol (p. 75), Lemma 1 (pp. 75–76), "Verification of Check Vectors" with Lemma 2 (p. 76), and the weak secret-sharing protocol (pp. 77–79, Definition 1, Phase 2 and Remark, Definition 2, Lemma 4, Phase 3, and Proof of the WSS Theorem).
 Cited as background motivation by [ICSignature.lean](../CslibFrontier/Crypto/Protocols/MPC/ICSignature.lean) and [ICPAuthenticatedShamir.lean](../CslibFrontier/Crypto/Protocols/MPC/ICPAuthenticatedShamir.lean), which generalize unit-key IC-signatures to finite fields and formalize the intermediate honest-dealer ICP-authenticated `(t, n)` Shamir sharing and reconstruction step (`2t + 1 ≤ n`, rushing corrupt openings).
 [CutAndChoose.lean](../CslibFrontier/Crypto/Protocols/MPC/ICSignature/CutAndChoose.lean) formalizes the cut-and-choose verification of check vectors: the exact fooling probability (`1 / C(2k, k)` when `k` of the `2k` vectors are consistent and `0` otherwise) from the proof of Lemma 2, and a `k / (|F| - 1)` unforgeability bound for the `k` unrevealed check vectors (the union bound over them is not stated in the source).
-[Verification.lean](../CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Verification.lean) formalizes Phase 2's modified verification of check vectors and the private-verification consistency half of Definition 2 and Lemma 4 for a fixed set of honest parties (static corruption), proving the explicit failure bound `|H| * (|H| - 1) / C(2k, k)` (the error term is left implicit in the source and is our union-bound analysis; the broadcast fallback and disqualification stay open).
-Public pieces, the reveal phase and dealer disqualification vote of weak secret sharing, Lemma 3 (privacy of the verification), and active honest-majority MPC multiplication remain open under [#10426](https://github.com/cslib-community/cslib-frontier/issues/10426).
+[Verification.lean](../CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Verification.lean) formalizes Phase 2's modified verification of check vectors and the private-verification consistency half of Definition 2 and Lemma 4 for a fixed set of honest parties (static corruption), proving the explicit failure bound `|H| * (|H| - 1) / C(2k, k)` (the error term is left implicit in the source and is our union-bound analysis).
+[Reveal.lean](../CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Reveal.lean) formalizes Definition 1 (`DefinesSecret`), Phase 2 public disclosure outcomes and committed pieces (Remark, p. 78), Phase 3's acceptance and `t + 1`-vote disqualification rule, corrupt-dealer binding and its `|H| * (|H| - 1) / C(2k, k)` failure bound (WSS Property 2, pp. 77–79), and deterministic honest-dealer non-disqualification given no forged IC acceptance.
+The probabilistic honest-dealer unforgeability bound, sharing-phase privacy and Lemma 3, polynomial-time complexity, VSS, and active honest-majority MPC multiplication remain open under [#10426](https://github.com/cslib-community/cslib-frontier/issues/10426).
 
 <a id="radhakrishnan97"></a>
 ## radhakrishnan97
