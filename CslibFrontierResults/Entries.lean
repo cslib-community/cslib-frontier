@@ -3015,9 +3015,9 @@ register_result "adaboost-training-error" where
     Cslib.MachineLearning.Boosting.empiricalMiscount_adaBoost_le_exp,
     Cslib.MachineLearning.Boosting.IsWeakLearner.empiricalMiscount_adaBoost_eq_zero
   ]
-  scope := "AdaBoost on a finite labelled sample with a deterministic weak learner mapping \
-    weights on the sample to a Boolean hypothesis. If every round has weighted error < 1, the \
-    training error after T rounds is at most the product of 2 √(ε_t (1 - ε_t)), hence at most \
+  scope := "AdaBoost on a finite nonempty labelled sample with a deterministic weak learner \
+    mapping weights on the sample to a Boolean hypothesis. If every round has weighted error < 1, \
+    the training error after T rounds is at most the product of 2 √(ε_t (1 - ε_t)), hence at most \
     exp(-2 Σ_t (1/2 - ε_t)²); if every \
     ε_t ≤ 1/2 - γ with γ ≥ 0, it is at most exp(-2 γ² T), and a weak learner of edge γ gives \
     a consistent output once log m < 2 γ² T. A round with ε_t = 0 stops AdaBoost with its \
@@ -3074,7 +3074,7 @@ register_result "rlm-smooth-stability" where
     Cslib.MachineLearning.IsRLM.integral_trueRisk_le_add_of_lipschitzWith_fderiv
   ]
   scope := "Regularizer r‖w‖² on a convex subset K of a real inner product space, losses convex \
-    on K, nonnegative, and differentiable on the whole space with β-Lipschitz derivative, m \
+    on K, nonnegative, and differentiable on the whole space with β-Lipschitz derivative, m > 0 \
     i.i.d. examples from an arbitrary probability measure. Corollaries 13.7 and 13.10 are proved \
     with the factor 5β / (r m) in place of the source's 48β / (r m); Corollary 13.11 keeps the \
     source's parameters, for which the factor 48 does not suffice. Integrability of the losses \
