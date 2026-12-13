@@ -12,6 +12,7 @@ import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Me
 import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowRecipeStability
 import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
+import CslibFrontier.Foundations.Data.Finset.KthLargest.Stability
 
 /-!
 # Changing raw and preparatory correction children
