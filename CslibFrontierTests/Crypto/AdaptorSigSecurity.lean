@@ -10,7 +10,6 @@ module
 import CslibFrontier.Crypto.Computational.AdaptorSig.Security
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import Mathlib.Tactic.NormNum.Prime
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 
@@ -40,7 +39,7 @@ open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.AdaptorSig Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.PrimeFieldGroups
 
 private def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+  ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
 
 /-! ### 1. Concrete word-level positive & negative checks on `d23` -/
 
@@ -100,7 +99,7 @@ example :
 /-! ### 2. Adaptive uniform strict oracle-PPT adversary instantiations -/
 
 private def sampleKnownWitnessPreSigForger (_ : ℕ) (input : schnorrGroups.Desc × List Bool) :
-    WordOracleComp Bool (List Bool × List Bool × List Bool × List Bool) := do
+    FunctionOracleComp Bool (List Bool × List Bool × List Bool × List Bool) := do
   let d := input.1
   let sig ← List.take 1 <$> ProbOracleComp.query (false, [])
   let digest ← List.take 3 <$> ProbOracleComp.query (true, sig)
@@ -151,7 +150,7 @@ example (description : ℕ → schnorrGroups.Desc)
 
 private def sampleWitnessFreeAdaptForger (_ : ℕ)
     (input : schnorrGroups.Desc × List Bool × List Bool) :
-    WordOracleComp AdaptorOp (List Bool × List Bool × List Bool) := do
+    FunctionOracleComp AdaptorOp (List Bool × List Bool × List Bool) := do
   let stmt := input.2.2
   let msg := [true, false]
   let ps ← List.take 32 <$> ProbOracleComp.query (.preSign, encProd encBits encBits (stmt, msg))
@@ -227,7 +226,7 @@ private theorem computableInPolyTime_findExp23 :
   fun_prop
 
 private def d23PreSignBreaker (_ : ℕ) (input : schnorrGroups.Desc × List Bool × List Bool) :
-    WordOracleComp AdaptorOp (List Bool × List Bool × List Bool) := do
+    FunctionOracleComp AdaptorOp (List Bool × List Bool × List Bool) := do
   let stmt := input.2.2
   let msg := [true]
   let ps ← List.take 128 <$> ProbOracleComp.query (.preSign, encProd encBits encBits (stmt, msg))

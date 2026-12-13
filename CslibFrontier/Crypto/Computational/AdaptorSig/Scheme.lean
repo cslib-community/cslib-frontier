@@ -10,17 +10,15 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.NativeROM
 public import CslibFrontier.Crypto.Protocols.AdaptorSig
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Computational word-level Schnorr adaptor signatures
@@ -94,7 +92,7 @@ variable (F : PrimeOrderGroupFamily)
 normalize modulo `F.order d`, hash `(msg, F.add (d, r • g, stmt))` truncated to `m` bits, and
 compute the pre-signature `(r • g, r + c * sk)`. -/
 noncomputable def schnorrPreSign (n : ℕ) (d : F.Desc) (m : ℕ) (sk stmt msg : List Bool) :
-    WordOracleComp Unit (List Bool) := do
+    FunctionOracleComp Unit (List Bool) := do
   let r ← ProbOracleComp.sample (F.sampleExp n d)
   let nonce := (r % F.order d).bits
   let rPoint := F.schnorrCommitBits (d, nonce)
@@ -105,7 +103,7 @@ noncomputable def schnorrPreSign (n : ℕ) (d : F.Desc) (m : ℕ) (sk stmt msg :
 /-- Native word-level Schnorr adaptor pre-verification: decode `(R, sHat)`, hash
 `(msg, F.add (d, R, stmt))` truncated to `m` bits, and check `schnorrSigVerifyBits`. -/
 def schnorrPreVerify (d : F.Desc) (m : ℕ) (pk stmt msg preSig : List Bool) :
-    WordOracleComp Unit Bool := do
+    FunctionOracleComp Unit Bool := do
   let rs := (Decoder.bits.pair Decoder.bits).decode preSig
   let rPlusT := F.add (d, rs.1, stmt)
   let c ← List.take m <$> ProbOracleComp.query ((), encProd encBits encBits (msg, rPlusT))
@@ -261,7 +259,7 @@ theorem runWith_schnorrPreVerify (d : F.Desc) {m : ℕ}
   simp [hc, Prod.map_apply]
 
 /-- Shared `m`-bit random-oracle reply handler lifting `ROMSignature.oracle (BitString m)` to
-`WordOracleComp Unit` queries. -/
+`FunctionOracleComp Unit` queries. -/
 noncomputable def roWordReply (m : ℕ) :
     Unit × List Bool → StateT (List (List Bool × BitString m)) PMF (List Bool) :=
   fun q st => (oracle (BitString m) q.2 st).map (Prod.map List.ofFn id)
@@ -277,19 +275,14 @@ theorem preVerify_schnorrPreSign_roOracle (n : ℕ) (d : F.Desc) (m : ℕ)
         let ps ← F.schnorrPreSign n d m (F.encScalar d x) stmt msg
         F.schnorrPreVerify d m (F.encode d (x • F.generator d)) stmt msg ps) cache).support) :
     res.1 = true := by
-  rw [ProbOracleComp.runWith_bind] at hres
-  rw [PMF.mem_support_bind_iff] at hres
-  obtain ⟨⟨ps, cache₁⟩, hps, hv⟩ := hres
-  simp only [schnorrPreSign, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+  supp_cases hres [ProbOracleComp.runWith_bind] with ⟨⟨ps, cache₁⟩, hps, hv⟩
+  supp_cases hps [schnorrPreSign, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
     ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-    roWordReply, PMF.bind_map, Function.comp_def, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hps
-  obtain ⟨r, -, ⟨c, cSt⟩, hc, hps_eq⟩ := hps
-  dsimp only [Prod.map_apply, id_eq] at hps_eq
-  rcases Prod.mk.inj hps_eq with ⟨rfl, hcache⟩
-  have hc_lookup := lookup_of_mem_support_oracle (q := encProd encBits encBits (msg,
-    F.add (d, F.schnorrCommitBits (d, (r % F.order d).bits), stmt))) hc
-  dsimp only at hc_lookup
+    roWordReply, PMF.bind_map, Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq] with
+    ⟨r, -, ⟨c, cSt⟩, hc, rfl, hcache⟩
+  dsimp only [oracle] at hc
+  have hc_lookup :=
+    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc).1
   rw [hcache] at hv
   unfold roWordReply at hv
   rw [runWith_schnorrPreVerify] at hv
@@ -325,9 +318,9 @@ theorem schnorrROMVerify_schnorrAdapt_of_preVerify (d : F.Desc) (m : ℕ) (u : F
   rw [runWith_schnorrPreVerify] at hpre
   simp only [PMF.mem_support_map_iff, Prod.mk.injEq] at hpre
   obtain ⟨⟨c, cSt⟩, hc, htrue, rfl⟩ := hpre
-  have hc_lookup := lookup_of_mem_support_oracle (q := encProd encBits encBits
-    (msg, F.add (d, ((Decoder.bits.pair Decoder.bits).decode ps).1,
-      F.encode d (t • F.generator d)))) hc
+  dsimp only [oracle] at hc
+  have hc_lookup :=
+    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc).1
   obtain ⟨R, hR⟩ := F.schnorrSigVerifyBits_commitment_mem_range d u msg
     ((Decoder.bits.pair Decoder.bits).decode ps).1
     ((Decoder.bits.pair Decoder.bits).decode ps).2 (List.ofFn c) htrue
@@ -351,7 +344,6 @@ theorem schnorrROMVerify_schnorrAdapt_of_preVerify (d : F.Desc) (m : ℕ) (u : F
           F.encode d (t • F.generator d))) := by
     rw [← hR, F.add_encode]
   rw [hq]
-  dsimp only at hc_lookup
   change ((oracle (BitString m) _).run cSt).bind _ = _
   rw [run_oracle_of_lookup_eq_some hc_lookup, PMF.pure_bind]
   have hc_take : (List.ofFn c).take m = List.ofFn c := List.take_of_length_le (by simp)
@@ -380,20 +372,16 @@ theorem ofBits_schnorrExtractWit_eq_of_verify (d : F.Desc) (m : ℕ) (u : F.Carr
   rw [runWith_schnorrPreVerify] at hpre
   simp only [PMF.mem_support_map_iff, Prod.mk.injEq] at hpre
   obtain ⟨⟨c₁, cSt₁⟩, hc₁, hv₁, rfl⟩ := hpre
-  have hc₁_lookup := lookup_of_mem_support_oracle (q := encProd encBits encBits
-    (msg, F.add (d, ((Decoder.bits.pair Decoder.bits).decode ps).1,
-      F.encode d (t • F.generator d)))) hc₁
-  rw [schnorrROMVerify, ProbOracleComp.runWith_bind] at hsig
-  simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-    roWordReply, PMF.bind_map, Function.comp_def, Prod.map_fst, Prod.map_snd,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsig
-  obtain ⟨⟨c₂, cSt₂⟩, hc₂, hsig_eq⟩ := hsig
-  dsimp only at hc₁_lookup
+  dsimp only [oracle] at hc₁
+  have hc₁_lookup :=
+    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc₁).1
+  supp_cases hsig [schnorrROMVerify, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, roWordReply, PMF.bind_map,
+    Function.comp_def, Prod.map_apply, id_eq] with ⟨⟨c₂, cSt₂⟩, hc₂, hv₂, rfl⟩
   rw [hR] at hc₂
-  change (c₂, cSt₂) ∈ ((oracle (BitString m) _).run cSt₁).support at hc₂
+  change (c₂, cache₂) ∈ ((oracle (BitString m) _).run cSt₁).support at hc₂
   rw [run_oracle_of_lookup_eq_some hc₁_lookup, PMF.mem_support_pure_iff] at hc₂
   rcases Prod.mk.inj hc₂ with ⟨rfl, rfl⟩
-  rcases Prod.mk.inj hsig_eq with ⟨hv₂, rfl⟩
   have hv₂ : F.schnorrSigVerifyBits (d, F.encode d u, msg,
       (Decoder.bits.pair Decoder.bits).decode sig, (List.ofFn c₂).take m) = true := hv₂.symm
   have hc₂_take : (List.ofFn c₂).take m = List.ofFn c₂ := List.take_of_length_le (by simp)
