@@ -431,6 +431,43 @@ private theorem map_perm_trans (π τ : Equiv.Perm (Fin n)) :
   rw [map_map]
   rfl
 
+variable {K} {P : Finset (Fin n)} {π : Equiv.Perm (Fin n)} {b i : ℕ}
+
+private theorem map_trans_reorder
+    (h : P ⊆ K.map π.toEmbedding ∧ P.card = i ∧ b + i ≤ (K.map π.toEmbedding).card) :
+    K.map (π.trans (reorder (K.map π.toEmbedding) P b i)).toEmbedding = K.map π.toEmbedding := by
+  rw [map_perm_trans, map_reorder h]
+
+private theorem map_trans_reorder_symm
+    (h : P ⊆ K.map π.toEmbedding ∧ P.card = i ∧ b + i ≤ (K.map π.toEmbedding).card) :
+    K.map (π.trans (reorder (K.map π.toEmbedding) P b i).symm).toEmbedding =
+      K.map π.toEmbedding := by
+  rw [map_perm_trans, map_reorder_symm h]
+
+/-- Reordering moves `π⁻¹(P)` to the middle block. -/
+private theorem middleBlock_trans_reorder
+    (h : P ⊆ K.map π.toEmbedding ∧ P.card = i ∧ b + i ≤ (K.map π.toEmbedding).card) :
+    middleBlock K (π.trans (reorder (K.map π.toEmbedding) P b i)) b i =
+      P.map π.symm.toEmbedding := by
+  ext x
+  rw [middleBlock, mem_sdiff, mem_firstIn, mem_firstIn, map_trans_reorder h, Equiv.trans_apply,
+    ← mem_sdiff, ← dstPart_eq_one_iff, dstPart_reorder h, srcPart_eq_one_iff, mem_map_equiv,
+    Equiv.symm_symm]
+
+/-- Reordering keeps the first `b` elements of `K \ π⁻¹(P)` in front. -/
+private theorem firstIn_trans_reorder
+    (h : P ⊆ K.map π.toEmbedding ∧ P.card = i ∧ b + i ≤ (K.map π.toEmbedding).card) :
+    firstIn K (π.trans (reorder (K.map π.toEmbedding) P b i)) b =
+      firstIn (K \ P.map π.symm.toEmbedding) π b := by
+  have hmap : (K \ P.map π.symm.toEmbedding).map π.toEmbedding = K.map π.toEmbedding \ P := by
+    ext y
+    simp only [mem_map_equiv, mem_sdiff, Equiv.symm_symm, Equiv.apply_symm_apply]
+  ext x
+  rw [mem_firstIn, mem_firstIn, map_trans_reorder h, hmap, Equiv.trans_apply,
+    ← dstPart_eq_zero_iff (i := i), dstPart_reorder h, srcPart_eq_zero_iff]
+
+variable (K)
+
 open scoped Classical in
 private theorem sum_bad_eq (i b : ℕ) (hb : b + i ≤ K.card) :
     ∑ U ∈ K.powersetCard i, ∑ π : Equiv.Perm (Fin n),
@@ -466,56 +503,27 @@ private theorem sum_bad_eq (i b : ℕ) (hb : b + i ≤ K.card) :
     have hcond : ∀ π : Equiv.Perm (Fin n), P ⊆ K.map π.toEmbedding →
         P ⊆ K.map π.toEmbedding ∧ P.card = i ∧ b + i ≤ (K.map π.toEmbedding).card :=
       fun π hπ => ⟨hπ, hP.2, by rwa [card_map]⟩
-    -- reordering by `τ` and by `τ⁻¹` keeps the image of `K`
-    have hQ : ∀ π : Equiv.Perm (Fin n), P ⊆ K.map π.toEmbedding →
-        K.map (π.trans (reorder (K.map π.toEmbedding) P b i)).toEmbedding =
-          K.map π.toEmbedding := fun π hπ => by
-      rw [map_perm_trans, map_reorder (hcond π hπ)]
-    have hQ' : ∀ π : Equiv.Perm (Fin n), P ⊆ K.map π.toEmbedding →
-        K.map (π.trans (reorder (K.map π.toEmbedding) P b i).symm).toEmbedding =
-          K.map π.toEmbedding := fun π hπ => by
-      rw [map_perm_trans, map_reorder_symm (hcond π hπ)]
     apply Finset.sum_nbij' (fun π => π.trans (reorder (K.map π.toEmbedding) P b i))
       (fun π' => π'.trans (reorder (K.map π'.toEmbedding) P b i).symm)
     · intro π hπ
       simp only [mem_filter, mem_univ, true_and] at hπ ⊢
-      rwa [hQ π hπ]
+      rwa [map_trans_reorder (hcond π hπ)]
     · intro π' hπ'
       simp only [mem_filter, mem_univ, true_and] at hπ' ⊢
-      rwa [hQ' π' hπ']
+      rwa [map_trans_reorder_symm (hcond π' hπ')]
     · intro π hπ
       simp only [mem_filter, mem_univ, true_and] at hπ
-      rw [hQ π hπ]
+      rw [map_trans_reorder (hcond π hπ)]
       ext x
       simp
     · intro π' hπ'
       simp only [mem_filter, mem_univ, true_and] at hπ'
-      rw [hQ' π' hπ']
+      rw [map_trans_reorder_symm (hcond π' hπ')]
       ext x
       simp
     · intro π hπ
       simp only [mem_filter, mem_univ, true_and] at hπ
-      have hc := hcond π hπ
-      set Q := K.map π.toEmbedding
-      set τ := reorder Q P b i
-      set U := P.map π.symm.toEmbedding with hU
-      have hπ' : K.map (π.trans τ).toEmbedding = Q := hQ π hπ
-      have hmap : (K \ U).map π.toEmbedding = Q \ P := by
-        ext y
-        simp only [mem_map_equiv, mem_sdiff, hU, Equiv.symm_symm, Q, Equiv.apply_symm_apply]
-      -- the parts of `τ` move `π(U)` to the middle block and `π(K \ U)` below `b` to the front
-      have hmitte : middleBlock K (π.trans τ) b i = U := by
-        ext x
-        rw [middleBlock, mem_sdiff, mem_firstIn, mem_firstIn, hπ', Equiv.trans_apply, ← mem_sdiff,
-          ← dstPart_eq_one_iff, dstPart_reorder hc, srcPart_eq_one_iff, hU, mem_map_equiv,
-          Equiv.symm_symm]
-      have hvorn : firstIn K (π.trans τ) b = firstIn (K \ U) π b := by
-        ext x
-        rw [mem_firstIn, mem_firstIn, hπ', hmap, Equiv.trans_apply, ← dstPart_eq_zero_iff (i := i),
-          dstPart_reorder hc, srcPart_eq_zero_iff]
-      change (if Bad f β ρ0 K U (firstIn (K \ U) π b) then 1 else 0) =
-        (if Bad f β ρ0 K (middleBlock K (π.trans τ) b i) (firstIn K (π.trans τ) b) then 1 else 0)
-      rw [hmitte, hvorn]
+      simp only [F, H, middleBlock_trans_reorder (hcond π hπ), firstIn_trans_reorder (hcond π hπ)]
   rw [Finset.sum_congr rfl s4]
   rw [Finset.sum_comm' (t' := univ) (s' := fun π : Equiv.Perm (Fin n) =>
     (K.map π.toEmbedding).powersetCard i)]
