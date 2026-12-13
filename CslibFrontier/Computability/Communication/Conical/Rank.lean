@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Conical.Certificate
+import CslibFrontier.Foundations.Data.Finset.Expect
 
 /-!
 # Conical expansions from nonnegative factorizations
@@ -22,8 +23,9 @@ Their squared masses sum to at most the squared mass of the matrix by nonnegativ
 * `HasSplit.matrix_expansion` proves the bound for any given finite factorization.
 * `HasSplit.lift_expansion` expresses it directly on the outer cube for a balanced gadget.
 * `truncation_error` bounds the loss from dropping all terms above a width cutoff.
-* `HasSplit.pow_mul_sq_le_card_mul_of_width` converts an approximation gap into a lower
-  bound on the number of factors.
+* `HasSplit.pow_mul_sq_le_card_mul_of_approx_width` bounds the number of factors even
+  when their sum only approximates the lift entrywise.
+* `HasSplit.pow_mul_sq_le_card_mul_of_width` specializes this bound to exact lifts.
 -/
 
 public section
@@ -167,6 +169,83 @@ theorem truncation_error (hL : 1 ≤ L) {c : (Fin n → Option Bool) → ℝ}
     unfold subcube
     split <;> simp
 
+/-- Taking a profile preserves pointwise order on matrices. -/
+theorem matrixProfile_mono {M N : (Fin n → X) → (Fin n → Y) → ℝ}
+    (hle : ∀ x y, M x y ≤ N x y) (z : Fin n → Bool) :
+    matrixProfile G M z ≤ matrixProfile G N z := by
+  refine expect_le_expect fun x _ => expect_le_expect fun y _ =>
+    mul_le_mul_of_nonneg_left (hle x y) (prod_nonneg fun i _ => ?_)
+  split <;> simp
+
+/-- Entrywise approximation of a lift gives uniform approximation on the outer cube. -/
+theorem abs_sub_matrixProfile_le
+    (hbal : ∀ e : Bool, (𝔼 x, 𝔼 y, if G x y = e then (2 : ℝ) else 0) = 1)
+    {f : (Fin n → Bool) → ℝ} {M : (Fin n → X) → (Fin n → Y) → ℝ} {ξ : ℝ}
+    (herr : ∀ x y, |f (fun i => G (x i) (y i)) - M x y| ≤ ξ) (z : Fin n → Bool) :
+    |f z - matrixProfile G M z| ≤ ξ := by
+  rw [abs_sub_le_iff]
+  constructor
+  · rw [sub_le_comm, ← matrixProfile_lift hbal (fun t => f t - ξ) z]
+    exact matrixProfile_mono (fun x y => sub_le_comm.mp (abs_sub_le_iff.mp (herr x y)).1) z
+  · rw [sub_le_iff_le_add, ← matrixProfile_lift hbal (fun t => ξ + f t) z]
+    exact matrixProfile_mono
+      (fun x y => sub_le_iff_le_add.mp (abs_sub_le_iff.mp (herr x y)).2) z
+
+/-- The root mean square of an entrywise approximation is at most that of the outer function
+plus the approximation error. The conclusion is squared to match the rank bound. -/
+theorem expect_sq_le_of_approx_lift
+    (hbal : ∀ e : Bool, (𝔼 x, 𝔼 y, if G x y = e then (2 : ℝ) else 0) = 1)
+    {f : (Fin n → Bool) → ℝ} {M : (Fin n → X) → (Fin n → Y) → ℝ} {ξ : ℝ}
+    (hξ : 0 ≤ ξ) (herr : ∀ x y, |f (fun i => G (x i) (y i)) - M x y| ≤ ξ) :
+    (𝔼 x, 𝔼 y, M x y ^ 2) ≤ (Real.sqrt (𝔼 z, f z ^ 2) + ξ) ^ 2 := by
+  calc
+    _ ≤ 𝔼 x : Fin n → X, 𝔼 y : Fin n → Y, (|f (fun i => G (x i) (y i))| + ξ) ^ 2 := by
+      refine expect_le_expect fun x _ => expect_le_expect fun y _ => sq_le_sq.mpr ?_
+      rw [abs_of_nonneg (add_nonneg (abs_nonneg _) hξ)]
+      have h := abs_sub_le (0 : ℝ) (f (fun i => G (x i) (y i))) (M x y)
+      simp only [zero_sub, abs_neg] at h
+      exact h.trans (add_le_add_right (herr x y) _)
+    _ = 𝔼 z, (|f z| + ξ) ^ 2 := by
+      rw [← expect_matrixProfile G]
+      simp only [matrixProfile_lift hbal (fun z => (|f z| + ξ) ^ 2)]
+    _ ≤ _ := by
+      have hmean : (𝔼 z, |f z|) ≤ Real.sqrt (𝔼 z, f z ^ 2) := by
+        apply Real.le_sqrt_of_sq_le
+        simpa only [sq_abs] using sq_expect_le_expect_sq univ (fun z => |f z|)
+      simp only [add_sq, sq_abs, expect_add_distrib, ← expect_mul, ← mul_expect,
+        Fintype.expect_const, Real.sq_sqrt (expect_nonneg fun _ _ => sq_nonneg _)]
+      exact add_le_add_left (add_le_add_right (mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_left hmean (by simp)) hξ) _) _
+
+/-- A width lower bound at uniform error `δ` forces many factors in any nonnegative
+factorization approximating the lift entrywise to error `ξ ≤ δ`. -/
+theorem HasSplit.pow_mul_sq_le_card_mul_of_approx_width (h : HasSplit G L) (hL : 1 ≤ L)
+    (hbal : ∀ e : Bool, (𝔼 x, 𝔼 y, if G x y = e then (2 : ℝ) else 0) = 1)
+    {f : (Fin n → Bool) → ℝ} {M : (Fin n → X) → (Fin n → Y) → ℝ}
+    {δ ξ : ℝ} {d : ℕ} (hξ : 0 ≤ ξ) (hδ : ξ ≤ δ)
+    (hwidth : ∀ c : (Fin n → Option Bool) → ℝ, (∀ τ, 0 ≤ c τ) →
+      ∃ z, δ ≤ |f z - ∑ τ with width τ < d, c τ * subcube τ z|)
+    (hu : ∀ j x, 0 ≤ u j x) (hv : ∀ j y, 0 ≤ v j y)
+    (hfac : ∀ x y, M x y = ∑ j, u j x * v j y)
+    (herr : ∀ x y, |f (fun i => G (x i) (y i)) - M x y| ≤ ξ) :
+    L ^ (2 * d) * (δ - ξ) ^ 2 ≤
+      (Fintype.card R : ℝ) * (Real.sqrt (𝔼 z, f z ^ 2) + ξ) ^ 2 := by
+  obtain ⟨c, hc, heq, hcost⟩ := h.matrix_expansion (zero_le_one.trans hL) hu hv hfac
+  obtain ⟨z, hz⟩ := hwidth c hc
+  have her := truncation_error hL hc heq hcost d z
+  have hgap := hz.trans (abs_sub_le (f z) (matrixProfile G M z) _)
+  rw [abs_of_nonneg her.1] at hgap
+  have hp := pow_pos (zero_lt_one.trans_le hL) d
+  have hbound := (le_div_iff₀ hp).mp (sub_le_iff_le_add'.mpr
+    (hgap.trans (add_le_add (abs_sub_matrixProfile_le hbal herr z) her.2)))
+  rw [mul_comm (δ - ξ)] at hbound
+  have hs := pow_le_pow_left₀ (mul_nonneg hp.le (sub_nonneg.mpr hδ)) hbound 2
+  rw [mul_pow, ← pow_mul, mul_pow, Real.sq_sqrt (Nat.cast_nonneg _),
+    Real.sq_sqrt (expect_nonneg fun _ _ => expect_nonneg fun _ _ => sq_nonneg _),
+    Nat.mul_comm d] at hs
+  exact hs.trans (mul_le_mul_of_nonneg_left
+    (expect_sq_le_of_approx_lift hbal hξ herr) (Nat.cast_nonneg _))
+
 /-- A uniform approximation lower bound at widths below `d` forces every nonnegative
 factorization of the lift to have correspondingly many terms. The division-free statement
 also applies to the zero function. -/
@@ -178,15 +257,8 @@ theorem HasSplit.pow_mul_sq_le_card_mul_of_width (h : HasSplit G L) (hL : 1 ≤ 
     (hu : ∀ j x, 0 ≤ u j x) (hv : ∀ j y, 0 ≤ v j y)
     (hfac : ∀ x y, f (fun i => G (x i) (y i)) = ∑ j, u j x * v j y) :
     L ^ (2 * d) * δ ^ 2 ≤ (Fintype.card R : ℝ) * (𝔼 z, f z ^ 2) := by
-  obtain ⟨c, hc, heq, hcost⟩ := h.lift_expansion (zero_le_one.trans hL) hbal hu hv hfac
-  obtain ⟨z, hz⟩ := hwidth c hc
-  have her := truncation_error hL hc heq hcost d z
-  rw [abs_of_nonneg her.1] at hz
-  have hp := pow_pos (zero_lt_one.trans_le hL) d
-  have hbound := (le_div_iff₀ hp).mp (hz.trans her.2)
-  rw [mul_comm δ] at hbound
-  have hs := pow_le_pow_left₀ (mul_nonneg hp.le hδ) hbound 2
-  rwa [mul_pow, ← pow_mul, mul_pow, Real.sq_sqrt (Nat.cast_nonneg _),
-    Real.sq_sqrt (expect_nonneg fun _ _ => sq_nonneg _), Nat.mul_comm d] at hs
+  have hbound := h.pow_mul_sq_le_card_mul_of_approx_width hL hbal le_rfl hδ hwidth hu hv
+    (M := fun x y => f (fun i => G (x i) (y i))) hfac (fun _ _ => by simp)
+  simpa only [sub_zero, add_zero, Real.sq_sqrt (expect_nonneg fun _ _ => sq_nonneg _)] using hbound
 
 end Cslib.Communication.Conical
