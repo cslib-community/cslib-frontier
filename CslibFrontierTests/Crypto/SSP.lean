@@ -418,15 +418,9 @@ open Cslib.Probability Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.SSP
 open scoped NNReal
 
-private def unitDecoder : Decoder encUnit where
-  decode _ := ()
-  decode_enc _ := rfl
-  computable :=
-    (ComputableInPolyTime.const (encIn := encBits) (encOut := encUnit) ()).exists_degree
-
 private def bitPort : WordPort Unit Bool where
   query := encUnit
-  queryDecoder := unitDecoder
+  queryDecoder := Decoder.unit
   reply := encBool
   replyDecoder := Decoder.bool
 
@@ -463,8 +457,8 @@ private def boolWordCodec : WordCodec Bool where
 
 private def unitWordCodec : WordCodec Unit where
   enc := encUnit
-  decode := unitDecoder.decode
-  decode_enc := unitDecoder.decode_enc
+  decode := Decoder.unit.decode
+  decode_enc := Decoder.unit.decode_enc
 
 private theorem isPPT_constBitPkg (b : Bool) :
     Package.IsPPT (fun _ => bitPkg b) WordInterface.empty bitInterface := by
@@ -474,7 +468,7 @@ private theorem isPPT_constBitPkg (b : Bool) :
       simp only [bitPkg, unitWordCodec, map_pure]
       realize_ppt
     normalize := by
-      have _ := unitDecoder.computableInPolyTime
+      have _ := Decoder.unit.computableInPolyTime
       realize_ppt [unitWordCodec]
     growth := fun _ _ => 0
     growth_poly := PolyBounded.const 0
@@ -508,7 +502,7 @@ private theorem isPPT_falsePkg :
       simp only [falsePkg, unitWordCodec, map_pure]
       realize_ppt
     normalize := by
-      have _ := unitDecoder.computableInPolyTime
+      have _ := Decoder.unit.computableInPolyTime
       realize_ppt [unitWordCodec]
     growth := fun _ _ => 0
     growth_poly := PolyBounded.const 0
@@ -589,7 +583,7 @@ private theorem isPPT_constBoolPkg :
       simp only [constBoolPkg, unitWordCodec, map_pure]
       realize_ppt
     normalize := by
-      have _ := unitDecoder.computableInPolyTime
+      have _ := Decoder.unit.computableInPolyTime
       realize_ppt [unitWordCodec]
     growth := fun _ _ => 0
     growth_poly := PolyBounded.const 0
@@ -623,7 +617,7 @@ private theorem isPPT_constAddPkg :
       simp only [constAddPkg, unitWordCodec, map_pure]
       realize_ppt
     normalize := by
-      have _ := unitDecoder.computableInPolyTime
+      have _ := Decoder.unit.computableInPolyTime
       realize_ppt [unitWordCodec]
     growth := fun _ _ => 0
     growth_poly := PolyBounded.const 0
@@ -727,8 +721,8 @@ private theorem isPPT_auxDepDist :
     depSessionInterface, hetInterface, WordInterface.net, boolCellPort, addCellPort]
   rfl
 
-/-- Non-constant, auxiliary-input-reading global-setup distinguisher querying session `0`, session
-`1`, and the global port directly. -/
+/-- Non-constant, auxiliary-input-reading global-setup distinguisher querying session `0` and the
+global port directly. -/
 private def auxGlobalDist : Distinguisher (sessionSpec 2 bitSpec ⊕ₒ bitSpec) := fun _ z => do
   let b₀ ← ProbOracleComp.query (spec := sessionSpec 2 bitSpec ⊕ₒ bitSpec) (.inl (0, ()))
   let g ← ProbOracleComp.query (spec := sessionSpec 2 bitSpec ⊕ₒ bitSpec) (.inr ())

@@ -205,19 +205,6 @@ when every supported exported reply fits within a polynomial in `encPPTParam 0`.
 
 section ExceptState
 
-private theorem polyBounded_finset_sum {α ι : Type} {sz : α → ℕ} (s : Finset ι)
-    {f : ι → α → ℕ} (hf : ∀ i ∈ s, PolyBounded sz (f i)) :
-    PolyBounded sz (fun a => ∑ i ∈ s, f i a) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simpa using PolyBounded.const 0
-  | @insert x s hx ih =>
-    have hsum : (fun a => ∑ i ∈ insert x s, f i a) = fun a => f x a + ∑ i ∈ s, f i a := by
-      funext a; exact Finset.sum_insert hx
-    rw [hsum]
-    exact (hf x (Finset.mem_insert_self x s)).add
-      (ih fun i hi => hf i (Finset.mem_insert_of_mem hi))
-
 private def exceptStateWords {m : ℕ} {j₀ : Fin m} {S : {j : Fin m // j ≠ j₀} → Type}
     (codecs : (i : {j : Fin m // j ≠ j₀}) → WordCodec (S i))
     (r : (j : Fin m) → (h : j ≠ j₀) → S ⟨j, h⟩) : Fin m → List Bool :=
@@ -398,14 +385,8 @@ private theorem polyBounded_sumExceptGrowth {m : ℕ} {j₀ : Fin m}
         (encProd (encPPTParam 0) encBits pair).length) (fun pair => g i pair.1 pair.2)) :
     PolyBounded (fun pair : PPTParam 0 × List Bool =>
         (encProd (encPPTParam 0) encBits pair).length)
-      (fun pair => sumExceptGrowth g pair.1 pair.2) := by
-  have hsum := polyBounded_finset_sum Finset.univ fun i _ => hg i
-  have h2 : (fun pair : PPTParam 0 × List Bool => sumExceptGrowth g pair.1 pair.2) =
-      fun pair => (∑ i : {j : Fin m // j ≠ j₀}, g i pair.1 pair.2) +
-        (∑ i : {j : Fin m // j ≠ j₀}, g i pair.1 pair.2) := by
-    funext pair; simp only [sumExceptGrowth, two_mul]
-  rw [h2]
-  exact hsum.add hsum
+      (fun pair => sumExceptGrowth g pair.1 pair.2) :=
+  (PolyBounded.const 2).mul (PolyBounded.sum Finset.univ fun i _ => hg i)
 
 private theorem run_lowerWith_empty_eq_closeProgram {α : Type} (rb : ℕ)
     (p : ProbOracleComp OracleSpec.empty α) :
@@ -419,35 +400,9 @@ private theorem mem_support_lowerWith_empty_of_mem_closeProgram {α : Type} (rb 
     (p : ProbOracleComp OracleSpec.empty α) {x : α}
     (hx : x ∈ (Machine.closeProgram p).eval.support) :
     x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty rb p) := by
-  have hrun : ProbOracleComp.runWith (State := Unit) (fun q => q.1.elim)
-      (ProbOracleComp.lowerWith WordInterface.empty rb p) () =
-      (Machine.closeProgram p).eval.map (·, ()) := by
-    rw [← run_lowerWith_empty_eq_closeProgram rb p, ProbOracleComp.eval_run,
-      ProbOracleComp.runWith_eq_run_interpret]
-    have hstateless :
-        (OracleComp.interpret (m := StateT Unit PMF)
-          (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n))
-            (fun q => q.1.elim))
-          (ProbOracleComp.lowerWith WordInterface.empty rb p)).run () =
-        (OracleComp.interpret (m := StateT Unit PMF)
-          (fun q => StateT.lift (OracleComp.sumHandler ProbComp.unifOracle
-            (fun _ : Empty × List Bool => PMF.pure []) q))
-          (ProbOracleComp.lowerWith WordInterface.empty rb p)).run () := by
-      refine congrArg
-        (fun H : (q : ℕ ⊕ (Empty × List Bool)) →
-            StateT Unit PMF (probOracleSpec (fun _ : Empty × List Bool => List Bool) q) =>
-          (OracleComp.interpret H (ProbOracleComp.lowerWith WordInterface.empty rb p)).run ())
-        (funext fun q => ?_)
-      cases q with
-      | inl _ => rfl
-      | inr q => exact q.1.elim
-    rw [hstateless]
-    exact OracleComp.run_interpret_lift (m := PMF) (State := Unit)
-      (OracleComp.sumHandler ProbComp.unifOracle (fun _ : Empty × List Bool => PMF.pure []))
-      (ProbOracleComp.lowerWith WordInterface.empty rb p) ()
   have hmem : (x, ()) ∈ (ProbOracleComp.runWith (State := Unit) (fun q => q.1.elim)
       (ProbOracleComp.lowerWith WordInterface.empty rb p) ()).support := by
-    rw [hrun, PMF.mem_support_map_iff]
+    rw [runWith_lowerWith_empty, PMF.mem_support_map_iff]
     exact ⟨x, hx, rfl⟩
   exact ProbOracleComp.mem_support_of_mem _ hmem
 
@@ -754,7 +709,7 @@ theorem isReplyBounded_hybridReductionDep {m : ℕ}
   choose bound hpoly hle using hF
   obtain ⟨bound0, hpoly0, hle0⟩ := (iE j₀).exists_polyBounded_reply_take (n := 0)
   refine ⟨fun p => bound0 p + ∑ i : {j : Fin m // j ≠ j₀}, bound i p,
-    hpoly0.add (polyBounded_finset_sum Finset.univ fun i _ => hpoly i),
+    hpoly0.add (PolyBounded.sum Finset.univ fun i _ => hpoly i),
     fun p ⟨j, e⟩ r x hx => ?_⟩
   dsimp only [hybridReductionDep, depSessionInterface, StateT.run] at hx ⊢
   by_cases hj : j = j₀
@@ -1060,7 +1015,7 @@ theorem isReplyBounded_globalReduction {m : ℕ} {ιI ιE : Type}
   obtain ⟨boundE, hpolyE, hleE⟩ := iE.exists_polyBounded_reply_take (n := 0)
   obtain ⟨boundI, hpolyI, hleI⟩ := iI.exists_polyBounded_reply_take (n := 0)
   refine ⟨fun p => boundE p + boundI p + ∑ i : {j : Fin m // j ≠ j₀}, bound i p,
-    (hpolyE.add hpolyI).add (polyBounded_finset_sum Finset.univ fun i _ => hpoly i),
+    (hpolyE.add hpolyI).add (PolyBounded.sum Finset.univ fun i _ => hpoly i),
     fun p q r x hx => ?_⟩
   rcases q with ⟨j, e⟩ | qI
   · dsimp only [globalReduction, sessionInterface, StateT.run] at hx ⊢
