@@ -42,7 +42,7 @@ and preserving caller memory `[0, base)`.
 3. **Uniform deterministic `SubroutineCode` and `StateTransitionImpl` (`rInitCode`,
    `wrapRBidirBody`, `adjustRSubroutineCode`, `adjustRSubroutineCodeBaseZero`, `rDetInit_exec`,
    `rDetStep_exec`, `adjustRStateTransitionWith`, `adjustRStateTransition`,
-   `adjustRStateTransitionBaseZero`):** Wraps rand-free
+   `adjustRStateTransitionBaseZero`):** Wraps
    `Resizable.SubroutineCode (wordBasis isExact) r_ds k_init` and `Resizable.StateTransitionImpl`
    (starting at `srcBase = 0`) using `compileRCode` over `Basis.exact` (compose with
    `Resizable.StateTransitionImpl.toStandard` for `Basis.standard`), zeroing non-kept registers
@@ -659,7 +659,8 @@ step via `const` instead of probing `base` with `.grow`/`.shrink` (avoiding the
   { adjustRSubroutineCode isExact C P inRegs outRegs with
     initCode := rInitCode true isExact C k_init P.initParams P.initCode }
 
-/-- Representation invariant for deterministic `adjustRStateTransition`. -/
+/-- Representation invariant for deterministic `adjustRStateTransition` and
+`adjustRStateTransitionBaseZero`. -/
 @[expose] def rBidirRep {State : Type u} {r C : ℕ} (base w₁ w₂ : ℕ)
     (rep : State → RData r → Prop) (s : State) (z : RData (rBidirRegs r C)) : Prop :=
   z.Bounded w₂ ∧
@@ -709,7 +710,7 @@ theorem rDetInit_exec {baseZero isExact : Bool} {C r_ds k_init base w₁ w₂ : 
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
-    (hrf_init : P.initCode.IsRandFree) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
     (hbase : if baseZero then base = 0 else 1 ≤ cert.spaceBound s₀)
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hfit₀_w₁ : w₁ < w₂ → Fits w₁ (cert.spaceBound s₀)) {x₀ : RData (rBidirRegs r_ds C)}
@@ -744,7 +745,7 @@ theorem rDetInit_exec {baseZero isExact : Bool} {C r_ds k_init base w₁ w₂ : 
   obtain ⟨ySrc, hyExec, hyRep, hyPot, _⟩ := cert.init_exec hru.src_bounded hsfr₀ hspar₀
     (by simpa using hfit₀')
   have hcomp := compileRCode_exec (isExact := isExact) (C := C) (base := base)
-    (S_peak := cert.spaceBound s₀) hw₂ hC hfit₀ hrf_init hub hru (by simpa using hyExec)
+    (S_peak := cert.spaceBound s₀) hw₂ hC hfit₀ hub hru (by simpa using hyExec)
   have hstrong := (hpre.seq_eq (hcomp.post_frontier_le.seq fun v ⟨⟨_, hs', hvb, hvr, hvm⟩, hvfr⟩ =>
     clearNonKept_exec [] hw₂ hvb hvfr (hs' ▸ hvr)
       (fun a ha => (hvm a ha).trans (congrFun hmu a)) (fun _ h => nomatch h))).mono
@@ -760,13 +761,14 @@ theorem rDetInit_exec {baseZero isExact : Bool} {C r_ds k_init base w₁ w₂ : 
     hdec ▸ Nat.mul_le_mul_left _ hyPot, hzm⟩
 
 /-- Tight frontier-bounded demonic single-step specification for `wrapRBidirBody`, backing
-`adjustRStateTransition`. Scopes `hout_cov` and `hout_fit_w₂` to the designated `(s, o)` step,
-guarding `hpeak_w₁` by `w₁ < w₂ →` and `hout_fit_w₂` by `w₂ < w₁ →`. -/
+`adjustRStateTransition` and `adjustRStateTransitionBaseZero`. Scopes `hout_cov` and `hout_fit_w₂`
+to the designated `(s, o)` step, guarding `hpeak_w₁` by `w₁ < w₂ →` and `hout_fit_w₂` by
+`w₂ < w₁ →`. -/
 theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     {P : SubroutineCode (wordBasis isExact) r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
-    (inRegs outRegs : List (Fin r_ds)) (hrf_code : P.code.IsRandFree)
+    (inRegs outRegs : List (Fin r_ds))
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
     (hin_cov : ∀ i, P.input i = true → i ∈ inRegs)
     (hin_only : ∀ i ∈ inRegs, P.input i = true)
@@ -817,7 +819,7 @@ theorem rDetStep_exec {isExact : Bool} {C r_ds k_init base w₁ w₂ : ℕ}
     (by simpa [RData.comap, rBidirMultiMap_size] using hr.2.1.size_eq)
   have h1 := liftBidirR_exec hfr_le (packSelectedRegs_isRegOnlyCode r_ds (3 * C) inRegs) hpD
   have h2 := compileRCode_exec (isExact := isExact) (C := C) (base := base)
-    (S_peak := cert.peakSpaceBound s o) hw₂ hC hfit hrf_code hub hru (by simpa using hex)
+    (S_peak := cert.peakSpaceBound s o) hw₂ hC hfit hub hru (by simpa using hex)
   let n' := rDetStepFactor C w₁ w₂ (rMaxConstBits P.code) * n +
     rDetBodyOverhead r_ds C w₁ w₂ inRegs.length outRegs.length
   have hstrong := (h1.seq_eq (h2.post_frontier_le.seq fun v ⟨⟨_, ht', hvb, hvr, hvm⟩, hvfr⟩ => by
@@ -889,7 +891,6 @@ non-vacuity of `init_exec` and `rBidirRep`. -/
 @[expose] def adjustRStateTransitionWith (baseZero : Bool)
     (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
     (inRegs outRegs : List (Fin r_ds))
-    (hrf_init : P.initCode.IsRandFree) (hrf_code : P.code.IsRandFree)
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
     (hbase : if baseZero then base = 0 else 1 ≤ cert.spaceBound s₀)
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
@@ -952,10 +953,10 @@ non-vacuity of `init_exec` and `rBidirRep`. -/
         simp [rLaneInput, rLaneEncode, q.isLt]
   init_exec := by
     cases baseZero <;>
-      exact rDetInit_exec cert hrf_init hw₂ hC hbase hparams_w₁ hfit₀_w₁
+      exact rDetInit_exec cert hw₂ hC hbase hparams_w₁ hfit₀_w₁
   step_exec o hr hv harg hfit := by
     cases baseZero <;>
-      exact rDetStep_exec cert inRegs outRegs hrf_code hw₂ hC hin_cov hin_only
+      exact rDetStep_exec cert inRegs outRegs hw₂ hC hin_cov hin_only
         o (hout_cov o) (fun h {_ _ _} hr' => hout_fit_w₂ h o hr' hv) hr hv harg
         (fun hlt => hpeak_w₁ hlt o hr.2.2 hv) hfit
 
@@ -981,8 +982,7 @@ by `w₁ < w₂ →`, and `hin_fit_w₂` and `hout_fit_w₂` by `w₂ < w₁ →
 (`w₁ < w₂`), `hpeak_w₁` quantifies over all represented states `cert.rep s x` and valid operations
 `D.valid s o` at fixed source width `w₁`. -/
 abbrev adjustRStateTransition (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
-    (inRegs outRegs : List (Fin r_ds)) (hrf_init : P.initCode.IsRandFree)
-    (hrf_code : P.code.IsRandFree) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
     (hpos : 1 ≤ cert.spaceBound s₀)
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hfit₀_w₁ : w₁ < w₂ → Fits w₁ (cert.spaceBound s₀))
@@ -999,7 +999,7 @@ abbrev adjustRStateTransition (cert : Resizable.StateTransitionImpl P D w₁ 0 p
       ∀ i ∈ outRegs, Fits w₂ (y.regs i)) :
     Resizable.StateTransitionImpl (adjustRSubroutineCode isExact C P inRegs outRegs)
       D w₂ base (Fin.snoc params w₁) s₀ :=
-  adjustRStateTransitionWith (base := base) false cert inRegs outRegs hrf_init hrf_code hw₂ hC hpos
+  adjustRStateTransitionWith (base := base) false cert inRegs outRegs hw₂ hC hpos
     hparams_w₁ hfit₀_w₁ hpeak_w₁ hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂
 
 /-- Uniform base-zero counterpart of `adjustRStateTransition` targeting
@@ -1008,8 +1008,7 @@ abbrev adjustRStateTransition (cert : Resizable.StateTransitionImpl P D w₁ 0 p
 independent of `(w₁, w₂)`. As in `adjustRStateTransition`, `Fits w₂ w₁` (`w₁ < 2 ^ w₂`) is implicit
 for non-vacuity of `init_exec` and `rBidirRep`. -/
 abbrev adjustRStateTransitionBaseZero (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
-    (inRegs outRegs : List (Fin r_ds)) (hrf_init : P.initCode.IsRandFree)
-    (hrf_code : P.code.IsRandFree) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
+    (inRegs outRegs : List (Fin r_ds)) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hfit₀_w₁ : w₁ < w₂ → Fits w₁ (cert.spaceBound s₀))
     (hpeak_w₁ : w₁ < w₂ → ∀ {s x} (o), cert.rep s x → D.valid s o →
@@ -1025,7 +1024,7 @@ abbrev adjustRStateTransitionBaseZero (cert : Resizable.StateTransitionImpl P D 
       ∀ i ∈ outRegs, Fits w₂ (y.regs i)) :
     Resizable.StateTransitionImpl (adjustRSubroutineCodeBaseZero isExact C P inRegs outRegs)
       D w₂ 0 (Fin.snoc params w₁) s₀ :=
-  adjustRStateTransitionWith (base := 0) true cert inRegs outRegs hrf_init hrf_code hw₂ hC rfl
+  adjustRStateTransitionWith (base := 0) true cert inRegs outRegs hw₂ hC rfl
     hparams_w₁ hfit₀_w₁ hpeak_w₁ hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂
 
 end AdjustRStateTransition

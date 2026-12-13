@@ -116,7 +116,6 @@ abbrev adjustAndReduceRStateTransitionBaseZero {isExact : Bool} {C r_ds k_init w
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
     (inRegs outRegs : List (Fin r_ds)) (hin_nd : inRegs.Nodup)
-    (hrf_init : P.initCode.IsRandFree) (hrf_code : P.code.IsRandFree)
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
     (hfit₀_w₁ : w₁ < w₂ → Fits w₁ (cert.spaceBound s₀))
@@ -132,7 +131,7 @@ abbrev adjustAndReduceRStateTransitionBaseZero {isExact : Bool} {C r_ds k_init w
       cert.argMatch o x.regs → RDemonicExec w₁ (cert.peakSpaceBound s o) P.code x n (· = y) →
       ∀ i ∈ outRegs, Fits w₂ (y.regs i)) :=
   reduceRLaneBaseZero
-    (adjustRStateTransitionBaseZero cert inRegs outRegs hrf_init hrf_code hw₂ hC
+    (adjustRStateTransitionBaseZero cert inRegs outRegs hw₂ hC
       hparams_w₁ hfit₀_w₁ hpeak_w₁ hin_cov hin_only hin_fit_w₂ hout_cov hout_fit_w₂)
     P.input cert.decode inRegs outRegs hin_nd rfl rfl hin_cov hin_only
 
@@ -148,7 +147,6 @@ abbrev adjustAndReduceRStateTransitionBaseZeroWithWidthRule
     {params : Fin k_init → ℕ} {s₀ : D.State}
     (cert : Resizable.StateTransitionImpl P D w₁ 0 params s₀)
     (inRegs outRegs : List (Fin r_ds)) (initRule : Code .exact 2) (hin_nd : inRegs.Nodup)
-    (hrf_init : P.initCode.IsRandFree) (hrf_code : P.code.IsRandFree)
     (hreg : IsRegOnlyCode initRule) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂)
     (hinit : ∀ x : Data 2, x.Bounded w₂ → ∃ y, ExecWithin w₂ initRule x y T_init ∧ y.regs 0 = w₁)
     (hparams_w₁ : w₁ < w₂ → ∀ j, Fits w₁ (params j))
@@ -165,7 +163,7 @@ abbrev adjustAndReduceRStateTransitionBaseZeroWithWidthRule
       cert.argMatch o x.regs → RDemonicExec w₁ (cert.peakSpaceBound s o) P.code x n (· = y) →
       ∀ i ∈ outRegs, Fits w₂ (y.regs i)) :=
   reduceRLaneBaseZero
-    ((adjustRStateTransitionBaseZero cert inRegs outRegs hrf_init hrf_code hw₂ hC
+    ((adjustRStateTransitionBaseZero cert inRegs outRegs hw₂ hC
       hparams_w₁ hfit₀_w₁ hpeak_w₁ hin_cov hin_only hin_fit_w₂ hout_cov
       hout_fit_w₂).bindLastInitParam
       (rBaseReg r_ds C) initRule hreg (rUniformInitParams_ne_rBaseReg C P.initParams) hinit)

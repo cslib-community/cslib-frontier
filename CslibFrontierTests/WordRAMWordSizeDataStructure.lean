@@ -1698,7 +1698,6 @@ private abbrev mkAdjR (isExact : Bool) (w₁ w₂ C base : ℕ) (hw₁ : 2 ≤ w
     (hC : w₁ ≤ C * w₂) (hfit₀ : w₁ < w₂ → Fits w₁ 1) (hpeak : w₁ < w₂ → Fits w₁ 2) :=
   Resizable.WordSize.adjustRStateTransition (C := C) (base := base) (w₂ := w₂)
     (twoRegRCert isExact w₁ hw₁) [] [0]
-    (by simp [twoRegRSub, RCode.IsRandFree]) (by simp [twoRegRSub, RCode.IsRandFree])
     hw₂ hC le_rfl (fun _ j => j.elim0) hfit₀ (fun hlt {_ _} _ _ _ => hpeak hlt)
     (fun _ h => by simp [twoRegRSub] at h) (fun _ h => nomatch h)
     (fun _ {_} _ _ _ h => by simp [twoRegRSub] at h) (fun _ _ _ h => by simp [h 0 (by simp)])
@@ -1708,7 +1707,6 @@ private abbrev mkAdjRedR (isExact : Bool) (w₁ w₂ C : ℕ) (hw₁ : 2 ≤ w�
     (hC : w₁ ≤ C * w₂) (hfit₀ : w₁ < w₂ → Fits w₁ 1) (hpeak : w₁ < w₂ → Fits w₁ 2) :=
   Resizable.WordSize.adjustAndReduceRStateTransitionBaseZero (C := C) (w₂ := w₂)
     (twoRegRCert isExact w₁ hw₁) [] [0] List.nodup_nil
-    (by simp [twoRegRSub, RCode.IsRandFree]) (by simp [twoRegRSub, RCode.IsRandFree])
     hw₂ hC (fun _ j => j.elim0) hfit₀ (fun hlt {_ _} _ _ _ => hpeak hlt)
     (fun _ h => by simp [twoRegRSub] at h) (fun _ h => nomatch h)
     (fun _ {_} _ _ _ h => by simp [twoRegRSub] at h) (fun _ _ _ h => by simp [h 0 (by simp)])
@@ -1825,7 +1823,7 @@ private theorem zeroSpaceR_hout_fit {isExact : Bool} {w₁ w₂ : ℕ}
 
 private abbrev mkZeroAdjR (isExact : Bool) (C w₁ w₂ : ℕ) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) :=
   Resizable.WordSize.adjustRStateTransitionBaseZero (C := C) (w₂ := w₂)
-    (zeroSpaceRCert isExact w₁) [] [0] trivial trivial hw₂ hC
+    (zeroSpaceRCert isExact w₁) [] [0] hw₂ hC
     (fun _ j => j.elim0) (fun _ => fits_zero w₁) (fun _ {_ _} _ _ _ => fits_zero w₁)
     (fun _ h => by simp [zeroSpaceRSub] at h) (fun _ h => nomatch h)
     (fun _ {_} _ _ _ h => by simp [zeroSpaceRSub] at h)
@@ -1833,15 +1831,15 @@ private abbrev mkZeroAdjR (isExact : Bool) (C w₁ w₂ : ℕ) (hw₂ : 2 ≤ w�
 
 private abbrev mkZeroAdjRedR (isExact : Bool) (C w₁ w₂ : ℕ) (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) :=
   Resizable.WordSize.adjustAndReduceRStateTransitionBaseZero (C := C) (w₂ := w₂)
-    (zeroSpaceRCert isExact w₁) [] [0] List.nodup_nil trivial trivial hw₂ hC
+    (zeroSpaceRCert isExact w₁) [] [0] List.nodup_nil hw₂ hC
     (fun _ j => j.elim0) (fun _ => fits_zero w₁) (fun _ {_ _} _ _ _ => fits_zero w₁)
     (fun _ h => by simp [zeroSpaceRSub] at h) (fun _ h => nomatch h)
     (fun _ {_} _ _ _ h => by simp [zeroSpaceRSub] at h)
     (fun _ _ _ h => by simp [h 0 (by simp)]) (fun _ => zeroSpaceR_hout_fit)
 
 /-- Genuine `(w₁, w₂)` uniformity witness for `adjustRStateTransitionBaseZero` and
-`adjustAndReduceRStateTransitionBaseZero` with `spaceBound = 0` (including `w₁ = 0`), plus an
-unconditional closed instantiation at `(C, w₁, w₂) = (0, 0, 8)`. -/
+`adjustAndReduceRStateTransitionBaseZero` with `spaceBound = 0` (including `w₁ = 0`), plus a
+`decide` check of `Fits 8 (rBidirRegs 1 0 + 1)` for `(C, w₁, w₂) = (0, 0, 8)`. -/
 example (isExact : Bool) (C : ℕ) :
     let P := Resizable.WordSize.adjustRSubroutineCodeBaseZero isExact C (zeroSpaceRSub isExact)
       [] [0]
@@ -1936,7 +1934,6 @@ example (isExact : Bool) :
     exact ⟨⟨cert, ⟨cert.toStandard⟩, y, hy, hrep⟩, certS, yS, hyS, hrepS⟩
   · let red := Resizable.WordSize.adjustAndReduceRStateTransitionBaseZeroWithWidthRule (C := 2)
       (w₂ := w₂) (twoRegRCert isExact (2 * w₂) (by omega)) [] [0] doubleWidthInit List.nodup_nil
-      (by simp [twoRegRSub, RCode.IsRandFree]) (by simp [twoRegRSub, RCode.IsRandFree])
       doubleWidthInit_isRegOnlyCode (by omega) le_rfl
       (fun x _ => let ⟨y, hy, _, hv⟩ := doubleWidthInit_exec hw₂ x; ⟨y, hy, hv⟩)
       (fun _ j => j.elim0) (fun h => absurd h (by omega))
@@ -2089,14 +2086,12 @@ example (isExact : Bool) :
           Fits w₂ (y.regs i)) :=
       Resizable.WordSize.adjustRStateTransition (C := C) (base := base) (w₂ := w₂)
         (paramRCert isExact w₁ hw₁) [0] [0]
-        (by simp [paramRSub, RCode.IsRandFree]) (by simp [paramRSub, RCode.IsRandFree])
         hw₂ hC le_rfl hpar hfit (fun h {_ _} _ _ _ => hfit h)
         (fun i hi => by fin_cases i <;> simp_all [paramRSub])
         (fun i hi => by simp_all [paramRSub]) (fun h {s} => hin h (s := s))
         (fun _ _ _ h => by simp [h 0 (by simp)]) hout
     let red := Resizable.WordSize.adjustAndReduceRStateTransitionBaseZero (C := 2) (w₂ := 8)
       (paramRCert isExact 14 (by decide)) [0] [0] (by simp)
-      (by simp [paramRSub, RCode.IsRandFree]) (by simp [paramRSub, RCode.IsRandFree])
       (by decide) (by decide) (fun h => absurd h (by decide))
       (fun h => absurd h (by decide)) (fun h {_ _} _ _ _ => absurd h (by decide))
       (fun i hi => by fin_cases i <;> simp_all [paramRSub])
