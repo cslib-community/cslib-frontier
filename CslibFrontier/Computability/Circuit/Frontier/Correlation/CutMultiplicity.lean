@@ -68,9 +68,9 @@ real-rank/Frobenius bound (`Correlation.RealRank`).
 * `Cslib.Circuits.Frontier.rank_weightedWitnessCount_le` bounds the rank by two to the
   number of crossing wires, independently of the number of hidden variables.
 * `Cslib.Circuits.Frontier.sq_correlation_quadForm_mul_le_of_weightedWitnesses` charges
-  distinct nonzero witness sums for nonvanishing acceptance.
+  row and column lists covering nonzero sums for nonvanishing acceptance.
 * `Cslib.Circuits.Frontier.sq_correlation_quadForm_mul_le_of_witnessCounts` charges
-  distinct positive witness counts for ordinary existential acceptance.
+  row and column lists covering positive counts for existential acceptance.
 
 The circuit criteria combine the polynomial method with the frontier compiler. The approximation
 and arbitrary-spectrum criteria are original to this library.
@@ -229,7 +229,7 @@ private theorem sq_correlation_of_values {ι : Type*} [Fintype ι]
   refine (M.rank_row_col_sign_le (fun i => spectrumProduct (D i)) (fun j => spectrumProduct (E j))
     (fun i => (spectrumProduct_natDegree_le _).trans (hd i))
     (fun j => (spectrumProduct_natDegree_le _).trans (he j))
-    (fun _ => spectrumProduct_coeff_zero _) (fun _ => spectrumProduct_coeff_zero _)).trans ?_
+    (.inl ⟨1, fun _ => spectrumProduct_coeff_zero _⟩)).trans ?_
   refine Finset.sum_le_sum fun s _ => Finset.sum_le_sum fun t _ => ?_
   rw [Nat.multichoose_eq, Nat.multichoose_eq]
   exact Nat.choose_le_choose _ (Nat.sub_le_sub_right (Nat.add_le_add_right hrM _) _)
