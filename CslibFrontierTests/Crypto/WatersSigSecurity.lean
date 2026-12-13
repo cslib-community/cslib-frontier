@@ -8,12 +8,8 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.WatersSig
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Tactic.PPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Tactic.NormNum.Prime
@@ -370,7 +366,7 @@ example :
 /-- Adaptive 1-query forger: requests a 1-bit-truncated signature on `0ⁿ` and outputs `(1ⁿ, sig)`.
 -/
 private def watersAdaptiveForger (n : ℕ) (_pk : List Bool) :
-    WordOracleComp Unit (List Bool × List Bool) := do
+    FunctionOracleComp Unit (List Bool × List Bool) := do
   let sig ← List.take 1 <$> ProbOracleComp.query ((), List.replicate n false)
   return (List.replicate n true, sig)
 

@@ -17,21 +17,10 @@ public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
 public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Crypto.Computational.WordSignature
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Waters (2005) Standard-Model Signatures: Scheme and Algebraic Properties
@@ -311,30 +300,16 @@ theorem watersHashWord_encode_eq (d : P.G₀.Desc) (u' : P.G₀.Carrier d)
     ComputableInPolyTime (fun a => watersHashWord P (d a) (uPrimeWord a) (uWords a) (msg a))
       enc encBits := by
   obtain ⟨c, k, hlen⟩ := P.G₀.exists_length_encode_le
-  have hstep : ComputableInPolyTime
-      (fun p : (P.G₀.Desc × List Bool) × (Bool × List Bool) =>
-        watersHashStep P p.1.1 p.1.2 p.2)
-      (encProd (encProd P.G₀.encDesc encBits) (encProd encBool encBits)) encBits := by
-    unfold watersHashStep
-    have hp := ComputableInPolyTime.id'
-      (encIn := encProd (encProd P.G₀.encDesc encBits) (encProd encBool encBits))
-    exact hp.snd'.fst'.ite
-      (P.G₀.computableInPolyTime_add.comp
-        (hp.fst'.fst'.prod (hp.fst'.snd'.prod
-          (computableInPolyTime_watersSanitizeElem P hp.fst'.fst' hp.snd'.snd'))))
-      hp.fst'.snd'
-  have hzip : ComputableInPolyTime (fun a => (msg a).zip (uWords a))
-      enc (encList (encProd encBool encBits)) :=
-    (ComputableInPolyTime.zip encBool encBits).comp
-      ((ComputableInPolyTime.bitsToList.comp hmsg).prod hus)
-  refine ComputableInPolyTime.foldlWith_inv (par := d)
+  have _ := hd.polyBounded_length
+  refine ComputableInPolyTime.foldlWith_inv (encA := encProd encBool encBits)
+    (encL := encList (encProd encBool encBits)) (par := d)
     (list := fun a => (msg a).zip (uWords a))
     (init := fun a => watersSanitizeElem P (d a) (uPrimeWord a))
-    (step := watersHashStep P) hd hzip (computableInPolyTime_watersSanitizeElem P hd hu') hstep
+    (step := watersHashStep P) hd (by realize_ppt) (by realize_ppt)
+    (by realize_ppt [watersHashStep])
     (inv := fun a acc => acc ∈ Set.range (P.G₀.encode (d a)))
     (fun a => watersSanitizeElem_mem_range P (d a) (uPrimeWord a)) ?_
-    (size := fun a => c * ((P.G₀.encDesc (d a)).length + 1) ^ k)
-    ((PolyBounded.const c).mul ((hd.polyBounded_length.add (.const 1)).pow k)) ?_
+    (size := fun a => c * ((P.G₀.encDesc (d a)).length + 1) ^ k) (by growth_poly) ?_
   · rintro a acc ⟨b, w⟩ _ ⟨x, rfl⟩
     dsimp only [watersHashStep]
     cases b
@@ -379,43 +354,7 @@ abbrev encKeyExpInput (P : DecodablePairingGroupFamily) :
       (fun p : KeyExpInput P =>
         watersKeyPairOfExps P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2)
       (encKeyExpInput P) (encProd encBits encBits) := by
-  unfold watersKeyPairOfExps
-  have hp := ComputableInPolyTime.id' (encIn := encKeyExpInput P)
-  have hn := hp.fst'
-  have hd := hp.snd'.fst'
-  have ha := hp.snd'.snd'.fst'
-  have hb := hp.snd'.snd'.snd'.fst'
-  have hα' := hp.snd'.snd'.snd'.snd'.fst'
-  have hαs := hp.snd'.snd'.snd'.snd'.snd'
-  have hg := P.G₀.computableInPolyTime_encode_generator hd
-  have hg1 : ComputableInPolyTime (fun p : KeyExpInput P =>
-      P.G₀.smul (p.2.1, p.2.2.1, P.G₀.encode p.2.1 (P.G₀.generator p.2.1)))
-      (encKeyExpInput P) encBits :=
-    P.G₀.computableInPolyTime_smul.comp (hd.prod (ha.prod hg))
-  have hg2 : ComputableInPolyTime (fun p : KeyExpInput P =>
-      P.G₀.smul (p.2.1, p.2.2.2.1, P.G₀.encode p.2.1 (P.G₀.generator p.2.1)))
-      (encKeyExpInput P) encBits :=
-    P.G₀.computableInPolyTime_smul.comp (hd.prod (hb.prod hg))
-  have hu' : ComputableInPolyTime (fun p : KeyExpInput P =>
-      P.G₀.smul (p.2.1, p.2.2.2.2.1, P.G₀.encode p.2.1 (P.G₀.generator p.2.1)))
-      (encKeyExpInput P) encBits :=
-    P.G₀.computableInPolyTime_smul.comp (hd.prod (hα'.prod hg))
-  have hsk : ComputableInPolyTime (fun p : KeyExpInput P =>
-      P.G₀.smul (p.2.1, p.2.2.1 * p.2.2.2.1, P.G₀.encode p.2.1 (P.G₀.generator p.2.1)))
-      (encKeyExpInput P) encBits :=
-    P.G₀.computableInPolyTime_smul.comp (hd.prod ((ha.binary_mul' hb).prod hg))
-  have hus : ComputableInPolyTime (fun p : KeyExpInput P =>
-      p.2.2.2.2.2.map fun αi => P.G₀.smul (p.2.1, αi,
-        P.G₀.encode p.2.1 (P.G₀.generator p.2.1))) (encKeyExpInput P) (encList encBits) :=
-    ComputableInPolyTime.mapWith
-      (P.G₀.computableInPolyTime_smul.comp
-        ((ComputableInPolyTime.fst P.G₀.encDesc encNat).prod
-          ((ComputableInPolyTime.snd P.G₀.encDesc encNat).prod
-            (P.G₀.computableInPolyTime_encode_generator
-              (ComputableInPolyTime.fst P.G₀.encDesc encNat)))))
-      hd hαs
-  exact ((encWatersPK_mk_polyTime hn hg1 hg2 hu' hus).encoding_comp).prod
-    ((encWatersSK_mk_polyTime hn hsk hu' hus).encoding_comp)
+  realize_ppt [watersKeyPairOfExps]
 
 /-- Deterministic word-level Waters signature from explicit exponent `r`. -/
 @[expose] def watersSignWithNonce (d : P.G₀.Desc) (sk : WatersSK) (msg : List Bool) (r : ℕ) :
@@ -434,23 +373,7 @@ abbrev encKeyExpInput (P : DecodablePairingGroupFamily) :
         watersSignWithNonce P (description (watersSKDecoder.decode q.1.1).secParam)
           (watersSKDecoder.decode q.1.1) q.1.2 q.2)
       (encProd (encProd encBits encBits) encNat) encBits := by
-  unfold watersSignWithNonce
-  have hq := ComputableInPolyTime.id' (encIn := encProd (encProd encBits encBits) encNat)
-  have hsk : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ =>
-      watersSKDecoder.decode q.1.1) (encProd (encProd encBits encBits) encNat) encWatersSK :=
-    computableInPolyTime_watersSKDecode.comp hq.fst'.fst'
-  have hd : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ =>
-      description (watersSKDecoder.decode q.1.1).secParam)
-      (encProd (encProd encBits encBits) encNat) P.G₀.encDesc :=
-    hDesc.comp (encWatersSK_secParam_polyTime hsk)
-  have hh := computableInPolyTime_watersHashWord P hd (encWatersSK_uPrimeWord_polyTime hsk)
-    (encWatersSK_uWords_polyTime hsk) hq.fst'.snd'
-  have hske := computableInPolyTime_watersSanitizeElem P hd (encWatersSK_skElemWord_polyTime hsk)
-  have hg := P.G₀.computableInPolyTime_encode_generator hd
-  have hs1 := P.G₀.computableInPolyTime_add.comp
-    (hd.prod (hske.prod (P.G₀.computableInPolyTime_smul.comp (hd.prod (hq.snd'.prod hh)))))
-  have hs2 := P.G₀.computableInPolyTime_smul.comp (hd.prod (hq.snd'.prod hg))
-  exact (encWatersSig_mk_polyTime hs1 hs2).encoding_comp
+  realize_ppt [watersSignWithNonce]
 
 /-- Waters key generation at security parameter `n` for group description `description n`. -/
 @[expose] noncomputable def watersKeyGen (description : ℕ → P.G₀.Desc) (n : ℕ) :
@@ -498,112 +421,20 @@ abbrev encKeyExpInput (P : DecodablePairingGroupFamily) :
 theorem isPPTOn_watersKeyGen {description : ℕ → P.G₀.Desc}
     (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc) :
     IsPPTOn encUnary (encProd encBits encBits) (watersKeyGen P description) := by
-  have hs := P.G₀.isPPTOn_sampleExp ComputableInPolyTime.id' hDesc
-  have hs1 : IsPPTOn (encProd encUnary encNat) encNat
-      (fun a => P.G₀.sampleExp a.1 (description a.1)) :=
-    hs.preprocess (ComputableInPolyTime.fst encUnary encNat)
-  have hs2 : IsPPTOn (encProd (encProd encUnary encNat) encNat) encNat
-      (fun a => P.G₀.sampleExp a.1.1 (description a.1.1)) :=
-    hs.preprocess (ComputableInPolyTime.fst (encProd encUnary encNat) encNat).fst'
-  have hrep : IsPPTOn encUnary (encList encNat)
-      (fun n => (P.G₀.sampleExp n (description n)).replicate n) :=
-    hs.replicate ComputableInPolyTime.id'
-  have hrep3 : IsPPTOn (encProd (encProd (encProd encUnary encNat) encNat) encNat)
-      (encList encNat)
-      (fun a => (P.G₀.sampleExp a.1.1.1 (description a.1.1.1)).replicate a.1.1.1) :=
-    hrep.preprocess
-      (ComputableInPolyTime.fst (encProd (encProd encUnary encNat) encNat) encNat).fst'.fst'
-  have hfin : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × ℕ) × ℕ) × List ℕ =>
-        watersKeyPairOfExps P p.1.1.1.1 (description p.1.1.1.1)
-          p.1.1.1.2 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd (encProd encUnary encNat) encNat) encNat) (encList encNat))
-      (encProd encBits encBits) := by
-    have hp := ComputableInPolyTime.id' (encIn :=
-      encProd (encProd (encProd (encProd encUnary encNat) encNat) encNat) (encList encNat))
-    have hn := hp.fst'.fst'.fst'.fst'
-    exact (computableInPolyTime_watersKeyPairOfExps P).comp
-      (hn.prod ((hDesc.comp hn).prod
-        (hp.fst'.fst'.fst'.snd'.prod (hp.fst'.fst'.snd'.prod (hp.fst'.snd'.prod hp.snd')))))
-  exact (hs.bind_with (hs1.bind_with (hs2.bind_with (hrep3.bind_with hfin.isPPTOn))))
+  realize_ppt [watersKeyGen, watersKeyPairOfExps]
 
 theorem isPPTOn_watersSign {description : ℕ → P.G₀.Desc}
     (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc) :
     IsPPTOn (encProd encBits encBits) encBits
       (fun p : List Bool × List Bool => watersSign P description p.1 p.2) := by
-  have hp := ComputableInPolyTime.id' (encIn := encProd encBits encBits)
-  have hsk : ComputableInPolyTime (fun p : List Bool × List Bool => watersSKDecoder.decode p.1)
-      (encProd encBits encBits) encWatersSK := by fun_prop
-  have hcond : ComputableInPolyTime
-      (fun p : List Bool × List Bool => p.1 == encWatersSK (watersSKDecoder.decode p.1))
-      (encProd encBits encBits) encBool :=
-    hp.fst'.beq hsk.encoding_comp
-  have hn : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      (watersSKDecoder.decode p.1).secParam) (encProd encBits encBits) encUnary :=
-    encWatersSK_secParam_polyTime hsk
-  have hd : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      description (watersSKDecoder.decode p.1).secParam)
-      (encProd encBits encBits) P.G₀.encDesc :=
-    hDesc.comp hn
-  have hsample := P.G₀.isPPTOn_sampleExp hn hd
-  have hbranch : IsPPTOn (encProd encBits encBits) encBits
-      (fun p : List Bool × List Bool => do
-        let sk := watersSKDecoder.decode p.1
-        let r ← P.G₀.sampleExp sk.secParam (description sk.secParam)
-        return watersSignWithNonce P (description sk.secParam) sk p.2 r) :=
-    hsample.bind_with (computableInPolyTime_watersSignWithNonce P hDesc).isPPTOn
-  exact hbranch.cond hcond ((ComputableInPolyTime.const ([] : List Bool)).isPPTOn)
+  realize_ppt [watersSign, watersSignWithNonce]
 
 @[fun_prop] theorem computableInPolyTime_watersVerify {description : ℕ → P.G₀.Desc}
     (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc) :
     ComputableInPolyTime
       (fun p : List Bool × List Bool × List Bool => watersVerify P description p.1 p.2.1 p.2.2)
       (encProd encBits (encProd encBits encBits)) encBool := by
-  unfold watersVerify
-  have hp := ComputableInPolyTime.id' (encIn := encProd encBits (encProd encBits encBits))
-  have hpk : ComputableInPolyTime
-      (fun p : List Bool × List Bool × List Bool => watersPKDecoder.decode p.1)
-      (encProd encBits (encProd encBits encBits)) encWatersPK := by fun_prop
-  have hsig : ComputableInPolyTime
-      (fun p : List Bool × List Bool × List Bool => watersSigDecoder.decode p.2.2)
-      (encProd encBits (encProd encBits encBits)) encWatersSig := by fun_prop
-  have hd : ComputableInPolyTime
-      (fun p : List Bool × List Bool × List Bool =>
-        description (watersPKDecoder.decode p.1).secParam)
-      (encProd encBits (encProd encBits encBits)) P.G₀.encDesc :=
-    hDesc.comp (encWatersPK_secParam_polyTime hpk)
-  have hus := encWatersPK_uWords_polyTime hpk
-  have hall : ComputableInPolyTime
-      (fun p : List Bool × List Bool × List Bool =>
-        (watersPKDecoder.decode p.1).uWords.all
-          (fun w => P.isElem₀ (description (watersPKDecoder.decode p.1).secParam, w)))
-      (encProd encBits (encProd encBits encBits)) encBool :=
-    ComputableInPolyTime.allWith
-      (P.computableInPolyTime_isElem₀_app (ComputableInPolyTime.fst _ _)
-        (ComputableInPolyTime.snd _ _))
-      hd hus
-  have hg := P.G₀.computableInPolyTime_encode_generator hd
-  have hh := computableInPolyTime_watersHashWord P hd (encWatersPK_uPrimeWord_polyTime hpk)
-    hus hp.snd'.fst'
-  have hlhs := P.computableInPolyTime_pairEncoded.comp
-    (hd.prod ((encWatersSig_sig1Word_polyTime hsig).prod hg))
-  have hrhs := P.GT.computableInPolyTime_add.comp
-    (hd.prod
-      ((P.computableInPolyTime_pairEncoded.comp
-        (hd.prod ((encWatersPK_g1Word_polyTime hpk).prod (encWatersPK_g2Word_polyTime hpk)))).prod
-      (P.computableInPolyTime_pairEncoded.comp
-        (hd.prod (hh.prod (encWatersSig_sig2Word_polyTime hsig))))))
-  exact (((((((((hp.fst'.beq hpk.encoding_comp).bool_and'
-    (hp.snd'.snd'.beq hsig.encoding_comp)).bool_and'
-    ((ComputableInPolyTime.length_bits.comp hp.snd'.fst').beq
-      (ComputableInPolyTime.length_list' hus))).bool_and'
-    (P.computableInPolyTime_isElem₀_app hd (encWatersPK_g1Word_polyTime hpk))).bool_and'
-    (P.computableInPolyTime_isElem₀_app hd (encWatersPK_g2Word_polyTime hpk))).bool_and'
-    (P.computableInPolyTime_isElem₀_app hd (encWatersPK_uPrimeWord_polyTime hpk))).bool_and'
-    hall).bool_and'
-    (P.computableInPolyTime_isElem₀_app hd (encWatersSig_sig1Word_polyTime hsig))).bool_and'
-    (P.computableInPolyTime_isElem₀_app hd (encWatersSig_sig2Word_polyTime hsig))).bool_and'
-    (hlhs.beq hrhs)
+  realize_ppt [watersVerify]
 
 /-! ### Completeness and algebraic CDH extraction -/
 
@@ -703,9 +534,7 @@ theorem watersVerify_sign (hSym : P.G₁ = P.G₀.self) (description : ℕ → P
     (sigWord : List Bool)
     (hsig : sigWord ∈ (ProbComp.eval (watersSign P description keys.2 msg)).support) :
     watersVerify P description keys.1 msg sigWord = true := by
-  simp only [watersKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hkeys
-  rcases hkeys with ⟨a, _, b, _, α', _, αs, hαs, rfl⟩
+  supp_cases hkeys [watersKeyGen] with ⟨a, _, b, _, α', _, αs, hαs, rfl⟩
   have hlen_αs : αs.length = n := ((ProbComp.mem_support_replicate_iff n _ αs).mp hαs).1
   dsimp only [watersKeyPairOfExps] at hsig ⊢
   let d := description n

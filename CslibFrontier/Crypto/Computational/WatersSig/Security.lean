@@ -9,38 +9,20 @@ module
 
 public import CslibFrontier.Crypto.Computational.WatersSig.Scheme
 public import CslibFrontier.Crypto.Computational.WatersSig.Counting
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Oracle.Replay
-import CslibFrontier.Computability.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
-import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Probability.IID
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.UniformNat
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Waters (2005) Standard-Model Signatures: Adaptive EUF-CMA Security from CDH
@@ -137,16 +119,16 @@ private theorem inv_order_le_cdhGame_zero (d : F.Desc) (n : ℕ) :
   rw [PMF.pure_bind]
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind,
     Game.succProbability]
-  have h0 : (((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-        PMF.pure (decide ((0 : F.Carrier d) = (α * β) • F.generator d))) true) ≥
-      (F.order d : ℝ≥0∞)⁻¹ := by
+  have h0 : (F.order d : ℝ≥0∞)⁻¹ ≤
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
+          PMF.pure (decide ((0 : F.Carrier d) = (α * β) • F.generator d))) true := by
     rw [PMF.bind_apply]
     refine le_trans ?_ (le_tsum _ (0 : ZMod (F.order d)))
     simp only [PMF.uniformOfFintype_apply, ZMod.card, zero_mul, zero_smul, decide_true,
       PMF.pure_apply, ↓reduceIte, PMF.bind_const, mul_one, le_refl]
-  have hle := ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) h0
-  simpa only [ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] using hle
+  ennreal_to_nnreal at h0
+  exact h0
 
 /-- Under `F.CDH (fun n => PMF.pure (description n))`, the group order `F.order (description n)`
 eventually exceeds any positive polynomially bounded natural-number function `bound n`. -/
@@ -237,9 +219,9 @@ private theorem computableInPolyTime_binary_min {α : Type} {enc : α ↪ List B
     {f g : α → ℕ} (hf : ComputableInPolyTime f enc encNat)
     (hg : ComputableInPolyTime g enc encNat) :
     ComputableInPolyTime (fun a => min (f a) (g a)) enc encNat :=
-  ((ComputableInPolyTime.binary_le' hf hg).ite hf hg).of_enc_eq fun a =>
-    congrArg encNat (by simp [Nat.min_def] :
-      min (f a) (g a) = if decide (f a ≤ g a) = true then f a else g a)
+  (by realize_ppt : ComputableInPolyTime (fun a => if f a ≤ g a then f a else g a)
+      enc encNat).of_enc_eq fun a =>
+    congrArg encNat (by simp [Nat.min_def])
 
 private theorem computableInPolyTime_watersFNatSumClamp {α : Type} {enc : α ↪ List Bool}
     {m x' : α → ℕ} {xs : α → List ℕ} {msg : α → List Bool}
@@ -248,35 +230,26 @@ private theorem computableInPolyTime_watersFNatSumClamp {α : Type} {enc : α �
     (hmsg : ComputableInPolyTime msg enc encBits) :
     ComputableInPolyTime (fun a => watersFNatSumClamp (m a) (x' a) (xs a) (msg a)) enc encNat := by
   let cap (a : α) : ℕ := ((xs a).length + 1) * m a
-  have hxsLen : ComputableInPolyTime (fun a => (xs a).length) enc encUnary := by fun_prop
-  have hcap : ComputableInPolyTime cap enc encNat :=
-    ((ComputableInPolyTime.unary_to_binary.comp (hxsLen.unary_add' (.const 1))).binary_mul' hm)
+  have hcap : ComputableInPolyTime cap enc encNat := by realize_ppt [cap]
   have hinit : ComputableInPolyTime (fun a => min (x' a) (cap a)) enc encNat :=
     computableInPolyTime_binary_min hx' hcap
-  have hlist : ComputableInPolyTime (fun a => (msg a).zip (xs a))
-      enc (encList (encProd encBool encNat)) :=
-    (ComputableInPolyTime.zip encBool encNat).comp
-      ((ComputableInPolyTime.bitsToList.comp hmsg).prod hxs)
   have hstep : ComputableInPolyTime
       (fun q : (ℕ × ℕ) × Bool × ℕ => watersFNatSumClampStep q.1.1 q.1.2 q.2)
       (encProd (encProd encNat encNat) (encProd encBool encNat)) encNat := by
     let Es := encProd (encProd encNat encNat) (encProd encBool encNat)
-    have hq := ComputableInPolyTime.id' (encIn := Es)
-    have hqCap : ComputableInPolyTime (fun q : (ℕ × ℕ) × Bool × ℕ => q.1.1) Es encNat :=
-      (ComputableInPolyTime.fst encNat encNat).comp (ComputableInPolyTime.fst _ _)
-    have hqAcc : ComputableInPolyTime (fun q : (ℕ × ℕ) × Bool × ℕ => q.1.2) Es encNat :=
-      (ComputableInPolyTime.snd encNat encNat).comp (ComputableInPolyTime.fst _ _)
-    have hqB : ComputableInPolyTime (fun q : (ℕ × ℕ) × Bool × ℕ => q.2.1) Es encBool :=
-      (ComputableInPolyTime.fst encBool encNat).comp (ComputableInPolyTime.snd _ _)
-    have hqVal : ComputableInPolyTime (fun q : (ℕ × ℕ) × Bool × ℕ => q.2.2) Es encNat :=
-      (ComputableInPolyTime.snd encBool encNat).comp (ComputableInPolyTime.snd _ _)
-    have hbr := computableInPolyTime_binary_min
-      (hqAcc.binary_add' (computableInPolyTime_binary_min hqVal hqCap)) hqCap
-    exact (hqB.ite hbr hqAcc).of_enc_eq fun _ => rfl
+    have hbr := computableInPolyTime_binary_min (enc := Es)
+      (f := fun q : (ℕ × ℕ) × Bool × ℕ => q.1.2 + min q.2.2 q.1.1)
+      (g := fun q : (ℕ × ℕ) × Bool × ℕ => q.1.1)
+      ((by realize_ppt : ComputableInPolyTime (fun q : (ℕ × ℕ) × Bool × ℕ => q.1.2)
+          Es encNat).binary_add'
+        (computableInPolyTime_binary_min (by realize_ppt) (by realize_ppt)))
+      (by realize_ppt)
+    exact ((by realize_ppt : ComputableInPolyTime (fun q : (ℕ × ℕ) × Bool × ℕ => q.2.1)
+        Es encBool).ite hbr (by realize_ppt)).of_enc_eq fun _ => rfl
   refine @ComputableInPolyTime.foldlWith_nat_le α (Bool × ℕ) ℕ enc (encProd encBool encNat)
     (encList (encProd encBool encNat)) encNat _ _ cap (fun a => (msg a).zip (xs a))
     (fun a => min (x' a) (cap a)) cap watersFNatSumClampStep
-    hcap hlist hinit hcap hstep
+    hcap (by realize_ppt) hinit hcap hstep
     (fun a => Nat.min_le_right _ _) (fun a acc p _ hacc => ?_)
   dsimp only [watersFNatSumClampStep]
   split_ifs
@@ -291,38 +264,33 @@ private theorem computableInPolyTime_watersJMod {α : Type} {enc : α ↪ List B
     (hmsg : ComputableInPolyTime msg enc encBits)
     (hpPos : ∀ a, 0 < p a) :
     ComputableInPolyTime (fun a => watersJMod (y' a) (ys a) (p a) (msg a)) enc encNat := by
-  have hinit : ComputableInPolyTime (fun a => y' a % p a) enc encNat := hy'.binary_mod' hp
-  have hlist : ComputableInPolyTime (fun a => (msg a).zip (ys a))
-      enc (encList (encProd encBool encNat)) :=
-    (ComputableInPolyTime.zip encBool encNat).comp
-      ((ComputableInPolyTime.bitsToList.comp hmsg).prod hys)
   let stepFn (pVal acc : ℕ) (t : Bool × ℕ) : ℕ := if t.1 then (acc + t.2) % pVal else acc
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × ℕ) × Bool × ℕ => stepFn q.1.1 q.1.2 q.2)
-      (encProd (encProd encNat encNat) (encProd encBool encNat)) encNat := by
-    let Es := encProd (encProd encNat encNat) (encProd encBool encNat)
-    have hpVal : ComputableInPolyTime (fun q : (ℕ × ℕ) × Bool × ℕ => q.1.1) Es encNat :=
-      (ComputableInPolyTime.fst encNat encNat).comp (ComputableInPolyTime.fst _ _)
-    have hacc : ComputableInPolyTime (fun q : (ℕ × ℕ) × Bool × ℕ => q.1.2) Es encNat :=
-      (ComputableInPolyTime.snd encNat encNat).comp (ComputableInPolyTime.fst _ _)
-    have hb : ComputableInPolyTime (fun q : (ℕ × ℕ) × Bool × ℕ => q.2.1) Es encBool :=
-      (ComputableInPolyTime.fst encBool encNat).comp (ComputableInPolyTime.snd _ _)
-    have hv : ComputableInPolyTime (fun q : (ℕ × ℕ) × Bool × ℕ => q.2.2) Es encNat :=
-      (ComputableInPolyTime.snd encBool encNat).comp (ComputableInPolyTime.snd _ _)
-    exact (hb.ite ((hacc.binary_add' hv).binary_mod' hpVal) hacc).of_enc_eq fun _ => rfl
   refine @ComputableInPolyTime.foldlWith_nat_le α (Bool × ℕ) ℕ enc (encProd encBool encNat)
     (encList (encProd encBool encNat)) encNat _ _ p (fun a => (msg a).zip (ys a))
-    (fun a => y' a % p a) p stepFn hp hlist hinit hp hstep
+    (fun a => y' a % p a) p stepFn hp (by realize_ppt) (by realize_ppt) hp
+    (by realize_ppt [stepFn])
     (fun a => (Nat.mod_lt _ (hpPos a)).le) (fun a acc t _ hacc => ?_)
   dsimp only [stepFn]
   split_ifs
   · exact (Nat.mod_lt _ (hpPos a)).le
   · exact hacc
 
+@[local fun_prop] private theorem computableInPolyTime_watersJMod_order
+    (P : PrimeOrderGroupFamily) {α : Type} {enc : α ↪ List Bool}
+    {d : α → P.Desc} {y' : α → ℕ} {ys : α → List ℕ} {msg : α → List Bool}
+    (hd : ComputableInPolyTime d enc P.encDesc)
+    (hy' : ComputableInPolyTime y' enc encNat)
+    (hys : ComputableInPolyTime ys enc (encList encNat))
+    (hmsg : ComputableInPolyTime msg enc encBits) :
+    ComputableInPolyTime (fun a => watersJMod (y' a) (ys a) (P.order (d a)) (msg a))
+      enc encNat :=
+  computableInPolyTime_watersJMod hy' hys (P.computableInPolyTime_order.comp hd) hmsg
+    fun a => (P.prime_order (d a)).pos
+
 private def watersFMod (m k x' : ℕ) (xs : List ℕ) (p : ℕ) (msg : List Bool) : ℕ :=
   (watersFNatSumClamp m x' xs msg + (p - (k * m) % p)) % p
 
-private theorem computableInPolyTime_watersFMod {α : Type} {enc : α ↪ List Bool}
+@[local fun_prop] private theorem computableInPolyTime_watersFMod {α : Type} {enc : α ↪ List Bool}
     {m k x' p : α → ℕ} {xs : α → List ℕ} {msg : α → List Bool}
     (hm : ComputableInPolyTime m enc encNat) (hk : ComputableInPolyTime k enc encNat)
     (hx' : ComputableInPolyTime x' enc encNat)
@@ -331,9 +299,8 @@ private theorem computableInPolyTime_watersFMod {α : Type} {enc : α ↪ List B
     (hmsg : ComputableInPolyTime msg enc encBits) :
     ComputableInPolyTime (fun a => watersFMod (m a) (k a) (x' a) (xs a) (p a) (msg a))
       enc encNat := by
-  unfold watersFMod
-  have hsum := computableInPolyTime_watersFNatSumClamp hm hx' hxs hmsg
-  exact (hsum.binary_add' (hp.binary_sub' ((hk.binary_mul' hm).binary_mod' hp))).binary_mod' hp
+  have _ := computableInPolyTime_watersFNatSumClamp hm hx' hxs hmsg
+  realize_ppt [watersFMod]
 
 private theorem watersFMod_cast_eq {p m k x' : ℕ} (hp : 0 < p) (hm : 0 < m)
     (hx' : x' < m) (xs : List ℕ) (hxs : ∀ x ∈ xs, x < m) (msg : List Bool) :
@@ -461,16 +428,6 @@ private enc_structure encWatersSimCaller (P : PairingGroupFamily) : WatersSimCal
   params : encWatersSimParams,
   bank : (encList encNat)
 
-private theorem watersSimParams_poly {α : Type} {enc : α ↪ List Bool} (f : α → WatersSimParams)
-    (hf : ComputableInPolyTime f enc encWatersSimParams) :
-    ComputableInPolyTime (fun a => (f a).k) enc encNat ∧
-    ComputableInPolyTime (fun a => (f a).modM) enc encNat ∧
-    ComputableInPolyTime (fun a => (f a).xPrime) enc encNat ∧
-    ComputableInPolyTime (fun a => (f a).xs) enc (encList encNat) ∧
-    ComputableInPolyTime (fun a => (f a).yPrime) enc encNat ∧
-    ComputableInPolyTime (fun a => (f a).ys) enc (encList encNat) :=
-  ⟨by fun_prop, by fun_prop, by fun_prop, by fun_prop, by fun_prop, by fun_prop⟩
-
 private def watersSimReplyWord (P : DecodablePairingGroupFamily)
     (caller : WatersSimCaller P.toPairingGroupFamily) (msg : List Bool) (r : ℕ) : List Bool :=
   let d := caller.groupParameters
@@ -480,7 +437,7 @@ private def watersSimReplyWord (P : DecodablePairingGroupFamily)
   if fMod == 0 then []
   else
     let rMod := r % p
-    let jMod := watersJMod caller.params.yPrime caller.params.ys p msg
+    let jMod := watersJMod caller.params.yPrime caller.params.ys (P.G₀.order d) msg
     let fInv := BinaryGcd.modInv fMod p
     let uSafe := watersSanitizeElem P d caller.leftWord
     let hWord := watersHashWord P d caller.uPrimeWord caller.uWords msg
@@ -496,52 +453,7 @@ private theorem computableInPolyTime_watersSimReplyWord (P : DecodablePairingGro
       (fun q : WatersSimCaller P.toPairingGroupFamily × List Bool × ℕ =>
         watersSimReplyWord P q.1 q.2.1 q.2.2)
       (encProd (encWatersSimCaller P.toPairingGroupFamily) (encProd encBits encNat)) encBits := by
-  let E := encProd (encWatersSimCaller P.toPairingGroupFamily) (encProd encBits encNat)
-  have hmsg := (ComputableInPolyTime.fst encBits encNat).comp
-    (ComputableInPolyTime.snd (encWatersSimCaller P.toPairingGroupFamily) (encProd encBits encNat))
-  have hr := (ComputableInPolyTime.snd encBits encNat).comp
-    (ComputableInPolyTime.snd (encWatersSimCaller P.toPairingGroupFamily) (encProd encBits encNat))
-  have hd : ComputableInPolyTime
-      (fun q : WatersSimCaller P.toPairingGroupFamily × List Bool × ℕ => q.1.groupParameters)
-      E P.G₀.encDesc := by fun_prop
-  have hp : ComputableInPolyTime
-      (fun q : WatersSimCaller P.toPairingGroupFamily × List Bool × ℕ =>
-        P.G₀.order q.1.groupParameters) E encNat :=
-    P.G₀.computableInPolyTime_order.comp hd
-  have hparams : ComputableInPolyTime
-      (fun q : WatersSimCaller P.toPairingGroupFamily × List Bool × ℕ => q.1.params)
-      E encWatersSimParams := by fun_prop
-  rcases watersSimParams_poly _ hparams with ⟨hk, hm, hx', hxs, hy', hys⟩
-  have hfMod := computableInPolyTime_watersFMod hm hk hx' hxs hp hmsg
-  have hrMod := hr.binary_mod' hp
-  have hjMod := computableInPolyTime_watersJMod hy' hys hp hmsg fun q => (P.G₀.prime_order _).pos
-  have hfInv := ComputableInPolyTime.binary_modInv' hfMod hp
-  have hleft : ComputableInPolyTime
-      (fun q : WatersSimCaller P.toPairingGroupFamily × List Bool × ℕ => q.1.leftWord)
-      E encBits := by fun_prop
-  have huPrime : ComputableInPolyTime
-      (fun q : WatersSimCaller P.toPairingGroupFamily × List Bool × ℕ => q.1.uPrimeWord)
-      E encBits := by fun_prop
-  have huWords : ComputableInPolyTime
-      (fun q : WatersSimCaller P.toPairingGroupFamily × List Bool × ℕ => q.1.uWords)
-      E (encList encBits) := by fun_prop
-  have huSafe := computableInPolyTime_watersSanitizeElem P hd hleft
-  have hhWord := computableInPolyTime_watersHashWord P hd huPrime huWords hmsg
-  have hnegJF := (hp.binary_sub' ((hjMod.binary_mul' hfInv).binary_mod' hp)).binary_mod' hp
-  have hnegF := (hp.binary_sub' (hfInv.binary_mod' hp)).binary_mod' hp
-  have hgWord := PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd
-  have hσ₁ := P.G₀.computableInPolyTime_add.comp (hd.prod
-    ((P.G₀.computableInPolyTime_smul.comp (hd.prod (hnegJF.prod huSafe))).prod
-      (P.G₀.computableInPolyTime_smul.comp (hd.prod (hrMod.prod hhWord)))))
-  have hσ₂ := P.G₀.computableInPolyTime_add.comp (hd.prod
-    ((P.G₀.computableInPolyTime_smul.comp (hd.prod (hnegF.prod huSafe))).prod
-      (P.G₀.computableInPolyTime_smul.comp (hd.prod (hrMod.prod hgWord)))))
-  have hsig : ComputableInPolyTime
-      (fun q : WatersSimCaller P.toPairingGroupFamily × List Bool × ℕ =>
-        encWatersSig ⟨_, _⟩) E encBits :=
-    (encWatersSig_mk_polyTime hσ₁ hσ₂).of_enc_eq fun _ => rfl
-  unfold watersSimReplyWord
-  exact ((hfMod.beq (.const 0)).ite (.const []) hsig).of_enc_eq fun _ => rfl
+  realize_ppt [watersSimReplyWord]
 
 private def watersSimWordStep (P : DecodablePairingGroupFamily)
     (caller : WatersSimCaller P.toPairingGroupFamily) (request : Unit × List Bool)
@@ -559,36 +471,8 @@ private theorem computableInPolyTime_watersSimWordStep (P : DecodablePairingGrou
       (encHandlerCall (encWatersSimCaller P.toPairingGroupFamily) (encFinEnum Unit)
         (encList encNat))
       (encProd encBits (encList encNat)) := by
-  let E := encHandlerCall (encWatersSimCaller P.toPairingGroupFamily) (encFinEnum Unit)
-    (encList encNat)
-  have hcaller : ComputableInPolyTime
-      (fun q : WatersSimCaller P.toPairingGroupFamily × (Unit × List Bool) × List ℕ => q.1)
-      E (encWatersSimCaller P.toPairingGroupFamily) := by fun_prop
-  have hmsg : ComputableInPolyTime
-      (fun q : WatersSimCaller P.toPairingGroupFamily × (Unit × List Bool) × List ℕ => q.2.1.2)
-      E encBits := by fun_prop
-  have hrem : ComputableInPolyTime
-      (fun q : WatersSimCaller P.toPairingGroupFamily × (Unit × List Bool) × List ℕ => q.2.2)
-      E (encList encNat) := by fun_prop
-  have hd : ComputableInPolyTime
-      (fun q : WatersSimCaller P.toPairingGroupFamily × (Unit × List Bool) × List ℕ =>
-        q.1.groupParameters) E P.G₀.encDesc := by fun_prop
-  have hr : ComputableInPolyTime
-      (fun q : WatersSimCaller P.toPairingGroupFamily × (Unit × List Bool) × List ℕ =>
-        q.2.2.headD 0 % P.G₀.order q.1.groupParameters) E encNat :=
-    ((ComputableInPolyTime.listHeadDWithInput hrem (.const 0)).binary_mod'
-      (P.G₀.computableInPolyTime_order.comp hd))
-  have hrep := (computableInPolyTime_watersSimReplyWord P).comp
-    (hcaller.prod (hmsg.prod hr))
-  have hcond : ComputableInPolyTime
-      (fun q : WatersSimCaller P.toPairingGroupFamily × (Unit × List Bool) × List ℕ =>
-        q.2.1.2.length == q.1.secParam) E encBool :=
-    (ComputableInPolyTime.length_bits.comp hmsg).beq (by fun_prop)
-  have hbranch₁ := hrep.prod ((ComputableInPolyTime.listTail encNat).comp hrem)
-  have hbranch₂ := (ComputableInPolyTime.const (encIn := E) (encOut := encBits)
-    ([] : List Bool)).prod hrem
-  unfold watersSimWordStep
-  exact (hcond.ite' hbranch₁ hbranch₂).of_enc_eq fun _ => rfl
+  have _ := computableInPolyTime_watersSimReplyWord P
+  realize_ppt [encHandlerCall, watersSimWordStep]
 
 private theorem length_encList_tail_le {α : Type} (enc : α ↪ List Bool) (l : List α) :
     (encList enc l.tail).length ≤ (encList enc l).length := by
@@ -596,51 +480,33 @@ private theorem length_encList_tail_le {α : Type} (enc : α ↪ List Bool) (l :
   | nil => exact le_rfl
   | cons _ _ => simp [encList_cons]
 
+private noncomputable def watersSimReplay (P : DecodablePairingGroupFamily)
+    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Unit)
+    (caller : WatersSimCaller P.toPairingGroupFamily) : ProbComp (List Bool × List ℕ) :=
+  (ProbOracleComp.runState
+    (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
+      caller.forgerCoins (encProd encUnary encBits (caller.secParam, caller.pkWord)))
+    (fun req st => pure (watersSimWordStep P caller req st))).run caller.bank
+
 private theorem isPPTOn_watersSimReplay (P : DecodablePairingGroupFamily)
     {k : ℕ} {Control : Type} [Finite Control]
     (machine : MultiTapePTM k Bool Control Unit) :
     IsPPTOn (encWatersSimCaller P.toPairingGroupFamily) (encProd encBits (encList encNat))
-      (fun caller =>
-        (ProbOracleComp.runState
-          (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
-            caller.forgerCoins (encProd encUnary encBits (caller.secParam, caller.pkWord)))
-          (fun req st => pure (watersSimWordStep P caller req st))).run caller.bank) := by
+      (watersSimReplay P machine) := by
+  unfold watersSimReplay
   obtain ⟨cR, dR, hlenR⟩ := (computableInPolyTime_watersSimReplyWord P).polyBounded_length.exists_le
   let argLen (caller : WatersSimCaller P.toPairingGroupFamily) (msg : List Bool) : ℕ :=
     2 * ((encWatersSimCaller P.toPairingGroupFamily caller).length + 2 * msg.length +
       (encNat (P.G₀.order caller.groupParameters)).length + 8)
   let resources (caller : WatersSimCaller P.toPairingGroupFamily) (msg : List Bool) : ℕ :=
     cR * (argLen caller msg + 1) ^ dR
-  have hprepare : ComputableInPolyTime
-      (fun caller : WatersSimCaller P.toPairingGroupFamily =>
-        (caller.forgerCoins, encProd encUnary encBits (caller.secParam, caller.pkWord)))
-      (encWatersSimCaller P.toPairingGroupFamily) (encProd encBits encBits) :=
-    ((by fun_prop : ComputableInPolyTime (fun c : WatersSimCaller P.toPairingGroupFamily =>
-      c.forgerCoins) (encWatersSimCaller P.toPairingGroupFamily) encBits).prod
-      ((by fun_prop : ComputableInPolyTime (fun c : WatersSimCaller P.toPairingGroupFamily =>
-        (c.secParam, c.pkWord)) (encWatersSimCaller P.toPairingGroupFamily)
-        (encProd encUnary encBits)).encoding_comp)).of_enc_eq fun _ => rfl
-  have hresources : ComputableInPolyTime
-      (fun q : WatersSimCaller P.toPairingGroupFamily × List Bool => resources q.1 q.2)
-      (encProd (encWatersSimCaller P.toPairingGroupFamily) encBits) encUnary := by
-    open Turing.MultiTapeTM.ComputableInPolyTime in
-    let E := encProd (encWatersSimCaller P.toPairingGroupFamily) encBits
-    have hcaller := fst (encWatersSimCaller P.toPairingGroupFamily) encBits
-    have hmsg := snd (encWatersSimCaller P.toPairingGroupFamily) encBits
-    have hord := P.G₀.computableInPolyTime_order.comp
-      (by fun_prop : ComputableInPolyTime
-        (fun q : WatersSimCaller P.toPairingGroupFamily × List Bool => q.1.groupParameters)
-        E P.G₀.encDesc)
-    have harg : ComputableInPolyTime (fun q : WatersSimCaller P.toPairingGroupFamily × List Bool =>
-        argLen q.1 q.2) E encUnary :=
-      unary_mul' (const 2) (unary_add' (unary_add' (unary_add'
-        ((encoding_length _).comp hcaller)
-        (unary_mul' (const 2) (length_bits.comp hmsg)))
-        ((encoding_length encNat).comp hord)) (const 8))
-    exact unary_mul' (const cR) ((unary_pow dR).comp (unary_add' harg (const 1)))
-  refine IsOraclePPTOn.isPPTOn_runState machine.isOraclePPTOn_runCoins hprepare
-    (computableInPolyTime_watersSimWordStep P).isPPTOn (by fun_prop) (fun _ _ => True)
-    (fun _ => trivial) hresources ?_
+  refine IsOraclePPTOn.isPPTOn_runState machine.isOraclePPTOn_runCoins
+    (prepare := fun c : WatersSimCaller P.toPairingGroupFamily =>
+      (c.forgerCoins, encProd encUnary encBits (c.secParam, c.pkWord)))
+    (by realize_ppt) (computableInPolyTime_watersSimWordStep P).isPPTOn
+    (by realize_ppt)
+    (fun _ _ => True) (fun _ => trivial) (resources := resources)
+    (by realize_ppt [resources, argLen]) ?_
   intro caller request state _ result hres
   obtain rfl : result = watersSimWordStep P caller request state := by
     simpa only [ProbComp.eval_pure, PMF.mem_support_pure_iff] using hres
@@ -665,7 +531,7 @@ private def watersCDHWordFinish (P : DecodablePairingGroupFamily)
   let sig := watersSigDecoder.decode outPair.2
   let σ₁Safe := watersSanitizeElem P d sig.sig1Word
   let σ₂Safe := watersSanitizeElem P d sig.sig2Word
-  let jMod := watersJMod params.yPrime params.ys p outPair.1
+  let jMod := watersJMod params.yPrime params.ys (P.G₀.order d) outPair.1
   let negJ := (p - jMod % p) % p
   P.G₀.add (d, σ₁Safe, P.G₀.smul (d, negJ, σ₂Safe))
 
@@ -674,31 +540,7 @@ private theorem computableInPolyTime_watersCDHWordFinish (P : DecodablePairingGr
       (fun q : P.G₀.Desc × WatersSimParams × List Bool =>
         watersCDHWordFinish P q.1 q.2.1 q.2.2)
       (encProd P.G₀.encDesc (encProd encWatersSimParams encBits)) encBits := by
-  let E := encProd P.G₀.encDesc (encProd encWatersSimParams encBits)
-  have hd : ComputableInPolyTime (fun q : P.G₀.Desc × WatersSimParams × List Bool => q.1)
-      E P.G₀.encDesc := by fun_prop
-  have hp : ComputableInPolyTime
-      (fun q : P.G₀.Desc × WatersSimParams × List Bool => P.G₀.order q.1) E encNat :=
-    P.G₀.computableInPolyTime_order.comp hd
-  have hpar : ComputableInPolyTime (fun q : P.G₀.Desc × WatersSimParams × List Bool => q.2.1)
-      E encWatersSimParams := by fun_prop
-  have hout : ComputableInPolyTime
-      (fun q : P.G₀.Desc × WatersSimParams × List Bool =>
-        (Decoder.bits.pair Decoder.bits).decode q.2.2) E (encProd encBits encBits) :=
-    (Decoder.bits.pair Decoder.bits).computableInPolyTime.comp (by fun_prop)
-  have hsig : ComputableInPolyTime
-      (fun q : P.G₀.Desc × WatersSimParams × List Bool =>
-        watersSigDecoder.decode ((Decoder.bits.pair Decoder.bits).decode q.2.2).2)
-      E encWatersSig :=
-    computableInPolyTime_watersSigDecode.comp hout.snd'
-  have hσ₁ := computableInPolyTime_watersSanitizeElem P hd (encWatersSig_sig1Word_polyTime hsig)
-  have hσ₂ := computableInPolyTime_watersSanitizeElem P hd (encWatersSig_sig2Word_polyTime hsig)
-  rcases watersSimParams_poly _ hpar with ⟨_, _, _, _, hy', hys⟩
-  have hj := computableInPolyTime_watersJMod hy' hys hp hout.fst' fun q => (P.G₀.prime_order _).pos
-  have hnegJ := (hp.binary_sub' (hj.binary_mod' hp)).binary_mod' hp
-  exact (P.G₀.computableInPolyTime_add.comp (hd.prod
-    (hσ₁.prod (P.G₀.computableInPolyTime_smul.comp (hd.prod (hnegJ.prod hσ₂)))))).of_enc_eq
-    fun _ => rfl
+  realize_ppt [watersCDHWordFinish]
 
 /-! ### Key-size and query-budget bounds -/
 
@@ -726,21 +568,7 @@ private theorem computableInPolyTime_watersQueryBudget (P : PrimeOrderGroupFamil
       (fun n => watersQueryBudget cCoins degCoins cEnc kEnc n
         (P.encDesc (description n)).length)
       encUnary encUnary := by
-  open Turing.MultiTapeTM.ComputableInPolyTime in
-  have hn := id' (encIn := encUnary)
-  have hdLen := (encoding_length P.encDesc).comp hDesc
-  have he : ComputableInPolyTime (fun n => cEnc * ((P.encDesc (description n)).length + 1) ^ kEnc)
-      encUnary encUnary :=
-    unary_mul' (const cEnc) ((unary_pow kEnc).comp (unary_add' hdLen (const 1)))
-  have hpk : ComputableInPolyTime (fun n => watersPKLenBound
-      (cEnc * ((P.encDesc (description n)).length + 1) ^ kEnc) n) encUnary encUnary := by
-    unfold watersPKLenBound
-    exact unary_add' (unary_add' (unary_add' (unary_mul' (const 2) hn)
-      (unary_mul' (const 6) he))
-      (unary_mul' hn (unary_add' (unary_mul' (const 2) he) (const 1)))) (const 16)
-  unfold watersQueryBudget
-  exact unary_mul' (const cCoins) ((unary_pow degCoins).comp
-    (unary_add' (unary_add' (unary_mul' (const 2) hn) (const 2)) hpk))
+  realize_ppt [watersQueryBudget, watersPKLenBound]
 
 private theorem watersKeyPairOfExps_pk_length_le (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) (cCoins degCoins cEnc kEnc : ℕ)
@@ -791,51 +619,7 @@ private theorem computableInPolyTime_watersSimPKWord (P : DecodablePairingGroupF
       (encProd encUnary
         (encProd P.G₀.encDesc (encProd encBits (encProd encBits encWatersSimParams))))
       encBits := by
-  let E := encProd encUnary
-    (encProd P.G₀.encDesc (encProd encBits (encProd encBits encWatersSimParams)))
-  have hn : ComputableInPolyTime (fun q : ℕ × P.G₀.Desc × List Bool × List Bool × WatersSimParams =>
-      q.1) E encUnary := by fun_prop
-  have hd : ComputableInPolyTime (fun q : ℕ × P.G₀.Desc × List Bool × List Bool × WatersSimParams =>
-      q.2.1) E P.G₀.encDesc := by fun_prop
-  have hu : ComputableInPolyTime (fun q : ℕ × P.G₀.Desc × List Bool × List Bool × WatersSimParams =>
-      q.2.2.1) E encBits := by fun_prop
-  have hv : ComputableInPolyTime (fun q : ℕ × P.G₀.Desc × List Bool × List Bool × WatersSimParams =>
-      q.2.2.2.1) E encBits := by fun_prop
-  have hpar : ComputableInPolyTime
-      (fun q : ℕ × P.G₀.Desc × List Bool × List Bool × WatersSimParams => q.2.2.2.2)
-      E encWatersSimParams := by fun_prop
-  rcases watersSimParams_poly _ hpar with ⟨hk, hm, hx', hxs, hy', hys⟩
-  have hp := P.G₀.computableInPolyTime_order.comp hd
-  have hg := PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd
-  have huSafe := computableInPolyTime_watersSanitizeElem P hd hu
-  have hvSafe := computableInPolyTime_watersSanitizeElem P hd hv
-  have hx'Exp := ((hx'.binary_mod' hp).binary_add'
-    (hp.binary_sub' ((hk.binary_mul' hm).binary_mod' hp))).binary_mod' hp
-  have hu' := P.G₀.computableInPolyTime_add.comp (hd.prod
-    ((P.G₀.computableInPolyTime_smul.comp (hd.prod (hy'.prod hg))).prod
-      (P.G₀.computableInPolyTime_smul.comp (hd.prod (hx'Exp.prod hvSafe)))))
-  have hpairMap : ComputableInPolyTime
-      (fun p : (P.G₀.Desc × List Bool) × ℕ × ℕ =>
-        P.G₀.add (p.1.1, P.G₀.smul (p.1.1, p.2.1, P.G₀.encode p.1.1 (P.G₀.generator p.1.1)),
-          P.G₀.smul (p.1.1, p.2.2, p.1.2)))
-      (encProd (encProd P.G₀.encDesc encBits) (encProd encNat encNat)) encBits := by
-    let Ep := encProd (encProd P.G₀.encDesc encBits) (encProd encNat encNat)
-    have hpd : ComputableInPolyTime (fun p : (P.G₀.Desc × List Bool) × ℕ × ℕ => p.1.1)
-        Ep P.G₀.encDesc := by fun_prop
-    have hpv : ComputableInPolyTime (fun p : (P.G₀.Desc × List Bool) × ℕ × ℕ => p.1.2)
-        Ep encBits := by fun_prop
-    have hpy : ComputableInPolyTime (fun p : (P.G₀.Desc × List Bool) × ℕ × ℕ => p.2.1)
-        Ep encNat := by fun_prop
-    have hpx : ComputableInPolyTime (fun p : (P.G₀.Desc × List Bool) × ℕ × ℕ => p.2.2)
-        Ep encNat := by fun_prop
-    have hpg := PrimeOrderGroupFamily.computableInPolyTime_encode_generator hpd
-    exact P.G₀.computableInPolyTime_add.comp (hpd.prod
-      ((P.G₀.computableInPolyTime_smul.comp (hpd.prod (hpy.prod hpg))).prod
-        (P.G₀.computableInPolyTime_smul.comp (hpd.prod (hpx.prod hpv)))))
-  have hus := ComputableInPolyTime.mapWith hpairMap (hd.prod hvSafe)
-    ((ComputableInPolyTime.zip encNat encNat).comp (hys.prod hxs))
-  unfold watersSimPKWord
-  exact (encWatersPK_mk_polyTime hn huSafe hvSafe hu' hus).encoding_comp.of_enc_eq fun _ => rfl
+  realize_ppt [watersSimPKWord]
 
 private noncomputable def watersCDHWordAdversary (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc)
@@ -854,7 +638,8 @@ private noncomputable def watersCDHWordAdversary (P : DecodablePairingGroupFamil
     let y' ← P.G₀.sampleExp n d
     let ys ← (P.G₀.sampleExp n d).replicate n
     let params : WatersSimParams := ⟨k, m, x', xs, y', ys⟩
-    let pkWord := watersSimPKWord P d n uWord vWord k m x' y' xs ys
+    let pkWord := watersSimPKWord P d n uWord vWord params.k params.modM params.xPrime
+      params.yPrime params.xs params.ys
     let coinsLen := cCoins * ((encProd encUnary encBits (n, pkWord)).length + 1) ^ degCoins
     let forgerCoins ← BitString.sampleList coinsLen
     let bank ← (P.G₀.sampleExp n d).replicate Q
@@ -863,157 +648,8 @@ private noncomputable def watersCDHWordAdversary (P : DecodablePairingGroupFamil
         (watersPKDecoder.decode pkWord).uPrimeWord,
         (watersPKDecoder.decode pkWord).uWords,
         forgerCoins, params, bank⟩
-    let simRes ← (ProbOracleComp.runState
-      (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
-        forgerCoins (encProd encUnary encBits (n, pkWord)))
-      (fun req st => pure (watersSimWordStep P caller req st))).run bank
+    let simRes ← watersSimReplay P machine caller
     return watersCDHWordFinish P d params simRes.1
-
-private theorem computableInPolyTime_watersCDHWord_2Q (P : DecodablePairingGroupFamily)
-    {description : ℕ → P.G₀.Desc} (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
-    (cCoins degCoins cEnc kEnc : ℕ) :
-    ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool × List Bool =>
-      2 * watersQueryBudget cCoins degCoins cEnc kEnc x.1 (P.G₀.encDesc (description x.1)).length)
-      P.G₀.encWordCDHInput encUnary := by
-  have hn0 : ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool × List Bool => x.1)
-      P.G₀.encWordCDHInput encUnary := by fun_prop
-  exact ComputableInPolyTime.unary_mul' (.const 2)
-    ((computableInPolyTime_watersQueryBudget P.G₀ hDesc cCoins degCoins cEnc kEnc).comp hn0)
-
-private theorem computableInPolyTime_watersCDHWord_params5 (P : DecodablePairingGroupFamily)
-    {description : ℕ → P.G₀.Desc} (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
-    (cCoins degCoins cEnc kEnc : ℕ) :
-    let E0 := P.G₀.encWordCDHInput
-    let E5 := encProd (encProd (encProd (encProd (encProd E0 encUnary) encUnary) (encList encNat))
-      encNat) (encList encNat)
-    ComputableInPolyTime
-      (fun q : (((((ℕ × P.G₀.Desc × List Bool × List Bool) × ℕ) × ℕ) × List ℕ) × ℕ) × List ℕ =>
-        (⟨q.1.1.1.1.2, dyadicSize (2 * watersQueryBudget cCoins degCoins cEnc kEnc q.1.1.1.1.1.1
-          (P.G₀.encDesc (description q.1.1.1.1.1.1)).length),
-          q.1.1.1.2, q.1.1.2, q.1.2, q.2⟩ : WatersSimParams)) E5 encWatersSimParams := by
-  intro E0 E5
-  have h2Q0 := computableInPolyTime_watersCDHWord_2Q P hDesc cCoins degCoins cEnc kEnc
-  have hk5 : ComputableInPolyTime (fun q : _ => q.1.1.1.1.2) E5 encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop :
-      ComputableInPolyTime (fun q : _ => q.1.1.1.1.2) E5 encUnary)
-  have hm5 := ComputableInPolyTime.unary_to_binary.comp
-    (ComputableInPolyTime.unary_dyadicSize.comp (h2Q0.comp (by fun_prop :
-      ComputableInPolyTime (fun q : _ => q.1.1.1.1.1) E5 E0)))
-  have hx'5 : ComputableInPolyTime (fun q : _ => q.1.1.1.2) E5 encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by fun_prop :
-      ComputableInPolyTime (fun q : _ => q.1.1.1.2) E5 encUnary)
-  have hxs5 : ComputableInPolyTime (fun q : _ => q.1.1.2) E5 (encList encNat) := by fun_prop
-  have hy'5 : ComputableInPolyTime (fun q : _ => q.1.2) E5 encNat := by fun_prop
-  have hys5 : ComputableInPolyTime (fun q : _ => q.2) E5 (encList encNat) := by fun_prop
-  exact (encWatersSimParams_mk_polyTime hk5 hm5 hx'5 hxs5 hy'5 hys5).of_enc_eq fun _ => rfl
-
-private theorem computableInPolyTime_watersCDHWord_pk5 (P : DecodablePairingGroupFamily)
-    {description : ℕ → P.G₀.Desc} (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
-    (cCoins degCoins cEnc kEnc : ℕ) :
-    let E0 := P.G₀.encWordCDHInput
-    let E5 := encProd (encProd (encProd (encProd (encProd E0 encUnary) encUnary) (encList encNat))
-      encNat) (encList encNat)
-    ComputableInPolyTime
-      (fun q : (((((ℕ × P.G₀.Desc × List Bool × List Bool) × ℕ) × ℕ) × List ℕ) × ℕ) × List ℕ =>
-        let base := q.1.1.1.1.1
-        let k := q.1.1.1.1.2
-        let m := dyadicSize (2 * watersQueryBudget cCoins degCoins cEnc kEnc base.1
-          (P.G₀.encDesc (description base.1)).length)
-        watersSimPKWord P base.2.1 base.1 base.2.2.1 base.2.2.2 k m q.1.1.1.2 q.1.2 q.1.1.2 q.2)
-      E5 encBits := by
-  intro E0 E5
-  have hp5 : ComputableInPolyTime (fun q : _ => q.1.1.1.1.1) E5 E0 := by fun_prop
-  have hn5 : ComputableInPolyTime (fun q : _ => q.1.1.1.1.1.1) E5 encUnary := by fun_prop
-  have hd5 : ComputableInPolyTime (fun q : _ => q.1.1.1.1.1.2.1) E5 P.G₀.encDesc := by fun_prop
-  have hu5 : ComputableInPolyTime (fun q : _ => q.1.1.1.1.1.2.2.1) E5 encBits := by fun_prop
-  have hv5 : ComputableInPolyTime (fun q : _ => q.1.1.1.1.1.2.2.2) E5 encBits := by fun_prop
-  have hpar5 := computableInPolyTime_watersCDHWord_params5 P hDesc cCoins degCoins cEnc kEnc
-  exact (computableInPolyTime_watersSimPKWord P).comp
-    (hn5.prod (hd5.prod (hu5.prod (hv5.prod hpar5))))
-
-private theorem computableInPolyTime_watersCDHWord_caller7 (P : DecodablePairingGroupFamily)
-    {description : ℕ → P.G₀.Desc} (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
-    (cCoins degCoins cEnc kEnc : ℕ) :
-    let E0 := P.G₀.encWordCDHInput
-    let E5 := encProd (encProd (encProd (encProd (encProd E0 encUnary) encUnary) (encList encNat))
-      encNat) (encList encNat)
-    let E7 := encProd (encProd E5 encBits) (encList encNat)
-    ComputableInPolyTime (fun q : _ =>
-      let base := q.1.1.1.1.1.1.1
-      let pkWord := watersSimPKWord P base.2.1 base.1 base.2.2.1 base.2.2.2 q.1.1.1.1.1.1.2
-        (dyadicSize (2 * watersQueryBudget cCoins degCoins cEnc kEnc base.1
-          (P.G₀.encDesc (description base.1)).length))
-        q.1.1.1.1.1.2 q.1.1.1.2 q.1.1.1.1.2 q.1.1.2
-      (⟨base.1, base.2.1, base.2.2.1, pkWord,
-        (watersPKDecoder.decode pkWord).uPrimeWord,
-        (watersPKDecoder.decode pkWord).uWords,
-        q.1.2,
-        ⟨q.1.1.1.1.1.1.2, dyadicSize (2 * watersQueryBudget cCoins degCoins cEnc kEnc base.1
-          (P.G₀.encDesc (description base.1)).length),
-          q.1.1.1.1.1.2, q.1.1.1.1.2, q.1.1.1.2, q.1.1.2⟩,
-        q.2⟩ : WatersSimCaller P.toPairingGroupFamily))
-      E7 (encWatersSimCaller P.toPairingGroupFamily) := by
-  intro E0 E5 E7
-  have hp7 : ComputableInPolyTime (fun q : _ => q.1.1.1.1.1.1.1) E7 E0 := by fun_prop
-  have hp75 : ComputableInPolyTime (fun q : _ => q.1.1) E7 E5 := by fun_prop
-  have hn0 : ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool × List Bool => x.1)
-      E0 encUnary := by fun_prop
-  have hd0 : ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool × List Bool => x.2.1)
-      E0 P.G₀.encDesc := by fun_prop
-  have hpk7 := (computableInPolyTime_watersCDHWord_pk5 P hDesc cCoins degCoins cEnc kEnc).comp hp75
-  have hdec7 := computableInPolyTime_watersPKDecode.comp hpk7
-  have hpar7 :=
-    (computableInPolyTime_watersCDHWord_params5 P hDesc cCoins degCoins cEnc kEnc).comp hp75
-  exact (encWatersSimCaller_mk_polyTime P.toPairingGroupFamily (hn0.comp hp7) (hd0.comp hp7)
-    (by fun_prop : ComputableInPolyTime (fun q : _ => q.1.1.1.1.1.1.1.2.2.1) E7 encBits)
-    hpk7 (encWatersPK_uPrimeWord_polyTime hdec7) (encWatersPK_uWords_polyTime hdec7)
-    (by fun_prop : ComputableInPolyTime (fun q : _ => q.1.2) E7 encBits)
-    hpar7 (by fun_prop : ComputableInPolyTime (fun q : _ => q.2) E7 (encList encNat))).of_enc_eq
-    fun _ => rfl
-
-private theorem isPPTOn_watersCDHWord_coins5 (P : DecodablePairingGroupFamily)
-    {description : ℕ → P.G₀.Desc} (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
-    (cCoins degCoins cEnc kEnc : ℕ) :
-    let E0 := P.G₀.encWordCDHInput
-    let E5 := encProd (encProd (encProd (encProd (encProd E0 encUnary) encUnary) (encList encNat))
-      encNat) (encList encNat)
-    IsPPTOn E5 encBits fun q =>
-      BitString.sampleList (cCoins * ((encProd encUnary encBits (q.1.1.1.1.1.1,
-        watersSimPKWord P q.1.1.1.1.1.2.1 q.1.1.1.1.1.1 q.1.1.1.1.1.2.2.1
-          q.1.1.1.1.1.2.2.2 q.1.1.1.1.2
-          (dyadicSize (2 * watersQueryBudget cCoins degCoins cEnc kEnc q.1.1.1.1.1.1
-            (P.G₀.encDesc (description q.1.1.1.1.1.1)).length))
-          q.1.1.1.2 q.1.2 q.1.1.2 q.2)).length + 1) ^ degCoins) := by
-  intro E0 E5
-  have hpk5 := computableInPolyTime_watersCDHWord_pk5 P hDesc cCoins degCoins cEnc kEnc
-  open Turing.MultiTapeTM.ComputableInPolyTime in
-  have hn5 : ComputableInPolyTime (fun q : _ => q.1.1.1.1.1.1) E5 encUnary := by fun_prop
-  have hlen5 := ((encoding_length (encProd encUnary encBits)).comp (hn5.prod hpk5)).unary_add'
-    (const 1)
-  exact (unary_mul' (const cCoins) ((unary_pow degCoins).comp hlen5)).sampleList
-
-private theorem computableInPolyTime_watersCDHWord_finish8 (P : DecodablePairingGroupFamily)
-    {description : ℕ → P.G₀.Desc} (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
-    (cCoins degCoins cEnc kEnc : ℕ) :
-    let E0 := P.G₀.encWordCDHInput
-    let E5 := encProd (encProd (encProd (encProd (encProd E0 encUnary) encUnary) (encList encNat))
-      encNat) (encList encNat)
-    let E7 := encProd (encProd E5 encBits) (encList encNat)
-    let E8 := encProd E7 (encProd encBits (encList encNat))
-    ComputableInPolyTime (fun q : _ =>
-      watersCDHWordFinish P q.1.1.1.1.1.1.1.1.2.1
-        ⟨q.1.1.1.1.1.1.1.2,
-          dyadicSize (2 * watersQueryBudget cCoins degCoins cEnc kEnc q.1.1.1.1.1.1.1.1.1
-            (P.G₀.encDesc (description q.1.1.1.1.1.1.1.1.1)).length),
-          q.1.1.1.1.1.1.2, q.1.1.1.1.1.2, q.1.1.1.1.2, q.1.1.1.2⟩
-        q.2.1) E8 encBits := by
-  intro E0 E5 E7 E8
-  have hd8 : ComputableInPolyTime (fun q : _ => q.1.1.1.1.1.1.1.1.2.1) E8 P.G₀.encDesc := by
-    fun_prop
-  have hpar8 := (computableInPolyTime_watersCDHWord_params5 P hDesc cCoins degCoins cEnc
-    kEnc).comp (by fun_prop : ComputableInPolyTime (fun q : _ => q.1.1.1) E8 E5)
-  have hout8 : ComputableInPolyTime (fun q : _ => q.2.1) E8 encBits := by fun_prop
-  exact (computableInPolyTime_watersCDHWordFinish P).comp (hd8.prod (hpar8.prod hout8))
 
 private theorem isPPTOn_watersCDHWordAdversary (P : DecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc} (hDesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
@@ -1021,57 +657,16 @@ private theorem isPPTOn_watersCDHWordAdversary (P : DecodablePairingGroupFamily)
     (cCoins degCoins cEnc kEnc : ℕ) :
     IsPPTOn P.G₀.encWordCDHInput encBits (fun x =>
       watersCDHWordAdversary P description machine cCoins degCoins cEnc kEnc x.1 x.2) := by
-  let E0 := P.G₀.encWordCDHInput
-  let E1 := encProd E0 encUnary
-  let E2 := encProd E1 encUnary
-  let E3 := encProd E2 (encList encNat)
-  let E4 := encProd E3 encNat
-  let E5 := encProd E4 (encList encNat)
-  let E6 := encProd E5 encBits
-  let E7 := encProd E6 (encList encNat)
-  have hn0 : ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool × List Bool => x.1)
-      E0 encUnary := by fun_prop
-  have hd0 : ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool × List Bool => x.2.1)
-      E0 P.G₀.encDesc := by fun_prop
-  have hQ0 : ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool × List Bool =>
-      watersQueryBudget cCoins degCoins cEnc kEnc x.1 (P.G₀.encDesc (description x.1)).length)
-      E0 encUnary :=
-    (computableInPolyTime_watersQueryBudget P.G₀ hDesc cCoins degCoins cEnc kEnc).comp hn0
-  have h2Q0 := computableInPolyTime_watersCDHWord_2Q P hDesc cCoins degCoins cEnc kEnc
-  have hkSamp : IsPPTOn E0 encUnary fun x => ProbComp.sampleDyadicIndex x.1 :=
-    Probability.isPPTOn_sampleDyadicIndex hn0
-  have hx'Samp : IsPPTOn E1 encUnary fun q =>
-      ProbComp.sampleDyadicIndex (2 * watersQueryBudget cCoins degCoins cEnc kEnc q.1.1
-        (P.G₀.encDesc (description q.1.1)).length) :=
-    Probability.isPPTOn_sampleDyadicIndex (h2Q0.comp (ComputableInPolyTime.fst _ _))
-  have hxsSamp : IsPPTOn E2 (encList encNat) fun q =>
-      (ProbComp.sampleDyadicIndex (2 * watersQueryBudget cCoins degCoins cEnc kEnc q.1.1.1
-        (P.G₀.encDesc (description q.1.1.1)).length)).replicate q.1.1.1 := by
-    have hp2 : ComputableInPolyTime (fun q : _ => q.1.1) E2 E0 := by fun_prop
-    have hdy : IsPPTOn E2 encNat fun q => ProbComp.sampleDyadicIndex
-        (2 * watersQueryBudget cCoins degCoins cEnc kEnc q.1.1.1
-          (P.G₀.encDesc (description q.1.1.1)).length) :=
-      ((Probability.isPPTOn_sampleDyadicIndex (h2Q0.comp hp2)).map
-        ComputableInPolyTime.unary_to_binary).congr fun _ => by simp
-    exact hdy.replicate (hn0.comp hp2)
-  have hp3 : ComputableInPolyTime (fun q : _ => q.1.1.1) E3 E0 := by fun_prop
-  have hy'Samp := P.G₀.isPPTOn_sampleExp (hn0.comp hp3) (hd0.comp hp3)
-  have hp4 : ComputableInPolyTime (fun q : _ => q.1.1.1.1) E4 E0 := by fun_prop
-  have hysSamp := (P.G₀.isPPTOn_sampleExp (hn0.comp hp4) (hd0.comp hp4)).replicate
-    (hn0.comp hp4)
-  have hcoinsSamp := isPPTOn_watersCDHWord_coins5 P hDesc cCoins degCoins cEnc kEnc
-  have hp6 : ComputableInPolyTime (fun q : _ => q.1.1.1.1.1.1) E6 E0 := by fun_prop
-  have hbankSamp := (P.G₀.isPPTOn_sampleExp (hn0.comp hp6) (hd0.comp hp6)).replicate
-    (hQ0.comp hp6)
-  have hsim7 := (isPPTOn_watersSimReplay P machine).preprocess
-    (computableInPolyTime_watersCDHWord_caller7 P hDesc cCoins degCoins cEnc kEnc)
-  have hfin := computableInPolyTime_watersCDHWord_finish8 P hDesc cCoins degCoins cEnc kEnc
-  exact (hkSamp.keep_input.bind (hx'Samp.keep_input.bind (hxsSamp.keep_input.bind
-    (hy'Samp.keep_input.bind (hysSamp.keep_input.bind (hcoinsSamp.keep_input.bind
-      (hbankSamp.keep_input.bind (hsim7.keep_input.bind hfin.isPPTOn)))))))).congr fun x => by
-    dsimp only [watersCDHWordAdversary]
-    simp only [ProbComp.eval_bind, ProbComp.eval_map, ← PMF.bind_pure_comp, Function.comp_def,
-      PMF.bind_bind, PMF.pure_bind]
+  have _ := computableInPolyTime_watersSimPKWord P
+  have _ := isPPTOn_watersSimReplay P machine
+  have _ := computableInPolyTime_watersCDHWordFinish P
+  have _ : IsPPTOn encUnary encNat ProbComp.sampleDyadicIndex :=
+    ((Probability.isPPTOn_sampleDyadicIndex (ComputableInPolyTime.id' (encIn := encUnary))).map
+      ComputableInPolyTime.unary_to_binary).congr fun _ => by simp
+  have _ : ComputableInPolyTime dyadicSize encUnary encNat :=
+    ComputableInPolyTime.unary_to_binary.comp ComputableInPolyTime.unary_dyadicSize
+  realize_ppt [watersCDHWordAdversary, watersQueryBudget, watersPKLenBound,
+    PrimeOrderGroupFamily.encWordCDHInput]
 
 /-! ### Oracle pre-sampling and online simulation equivalences -/
 
@@ -1106,9 +701,8 @@ private theorem iid_bind_runWith_presampled_eq_online
       simp only [ProbOracleComp.runWith_eq_run_interpret, OracleComp.interpret_bind,
         OracleComp.interpret_query, OracleComp.sumHandler, StateT.run_bind]
       dsimp only [StateT.run, StateT.lift]
-      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-      rw [PMF.bind_comm]
-      refine congrArg (PMF.bind _) (funext fun r => ?_)
+      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, pmf_norm]
+      pmf_swap with r
       simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using
         ih r M (by simpa using hNM) st cont
     | inr req =>
@@ -1121,9 +715,8 @@ private theorem iid_bind_runWith_presampled_eq_online
         obtain ⟨M', hMeq⟩ := Nat.exists_eq_add_of_le' h1M
         subst hMeq
         have hnM' : n ≤ M' := by simp only [Sum.elim_inr] at hNM; omega
-        simp only [PMF.iid, PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def,
-          PMF.bind_bind, PMF.pure_bind, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ,
-          List.headD_cons, List.tail_cons]
+        simp only [PMF.iid, PMF.monad_bind_eq_bind, pmf_norm, List.ofFn_succ, Fin.cons_zero,
+          Fin.cons_succ, List.headD_cons, List.tail_cons]
         refine congrArg (PMF.bind μ) (funext fun r => ?_)
         simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using
           ih (step req.2 st r).1 M' hnM' (step req.2 st r).2 cont
@@ -1200,10 +793,7 @@ private theorem runWith_realOnline_len {α : Type} (n : ℕ)
     apply ih ans q1 (by simpa [ProbOracleComp.runWith_eq_run_interpret] using h2)
     cases x with
     | inl j =>
-      simp only [OracleComp.sumHandler, StateT.run, StateT.lift, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-        Prod.mk.injEq] at h1
-      rcases h1 with ⟨_, _, _, rfl⟩
+      supp_cases h1 [OracleComp.sumHandler, StateT.run, StateT.lift]
       exact hq
     | inr req =>
       simp only [OracleComp.sumHandler, StateT.run, oracle] at h1
@@ -1235,10 +825,7 @@ private theorem runWith_realOnline_props {α : Type} (n : ℕ)
       (fun x q ans q' hx => ?_) hmem).trans_eq (by simp)
     cases x with
     | inl j =>
-      simp only [OracleComp.sumHandler, StateT.lift, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-        Prod.mk.injEq] at hx
-      rcases hx with ⟨_, _, _, rfl⟩
+      supp_cases hx [OracleComp.sumHandler, StateT.lift]
       simp
     | inr req =>
       simp only [OracleComp.sumHandler] at hx
@@ -1273,10 +860,7 @@ private theorem runWith_mem_support_subset {α : Type}
     have h12 : q1 ⊆ q' := ih ans q1 (by simpa [ProbOracleComp.runWith_eq_run_interpret] using h2)
     cases x with
     | inl j =>
-      simp only [OracleComp.sumHandler, StateT.run, StateT.lift, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-        Prod.mk.injEq] at h1
-      rcases h1 with ⟨_, _, _, rfl⟩
+      supp_cases h1 [OracleComp.sumHandler, StateT.run, StateT.lift]
       exact h12
     | inr req =>
       simp only [OracleComp.sumHandler] at h1
@@ -1426,7 +1010,7 @@ private theorem runWith_oracleSim_apply_eq_real {α : Type} (n : ℕ)
 
 private theorem runWith_map {α β σ : Type} (f : α → β)
     (oracle : Unit × List Bool → StateT σ PMF (List Bool))
-    (prog : WordOracleComp Unit α) (s : σ) :
+    (prog : FunctionOracleComp Unit α) (s : σ) :
     ProbOracleComp.runWith oracle (f <$> prog) s =
       (ProbOracleComp.runWith oracle prog s).map (fun p => (f p.1, p.2)) := by
   induction prog using OracleComp.induction generalizing s with
@@ -1687,7 +1271,7 @@ private theorem runWith_simWordStep_mod_eq {α : Type} (P : DecodablePairingGrou
     (c1 c2 : WatersSimCaller P.toPairingGroupFamily)
     (hgrp : c1.groupParameters = c2.groupParameters) (hsec : c1.secParam = c2.secParam)
     (hrep : ∀ msg r, watersSimReplyWord P c1 msg r = watersSimReplyWord P c2 msg r)
-    (prog : WordOracleComp Unit α) :
+    (prog : FunctionOracleComp Unit α) :
     ∀ bank : List ℕ,
       (ProbOracleComp.runWith (fun req st => PMF.pure (watersSimWordStep P c1 req st))
         prog bank).map Prod.fst =
@@ -1770,7 +1354,7 @@ private theorem watersCDHWordTail_eval_cast_eq (P : DecodablePairingGroupFamily)
   have hjMod (msg : List Bool) :
       watersJMod (y' : ZMod p).val (ys.map fun yi : ℕ => (yi : ZMod p).val) p msg =
         watersJMod y' ys p msg := by
-    rw [hyMap, ZMod.val_natCast]; exact watersJMod_mod_eq hpPos y' ys msg
+    simpa [hyMap, ZMod.val_natCast] using watersJMod_mod_eq hpPos y' ys msg
   dsimp only [watersCDHWordTail]
   rw [hpk]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
@@ -1791,11 +1375,11 @@ private theorem watersCDHWordTail_eval_cast_eq (P : DecodablePairingGroupFamily)
   have hfst := (runWith_simWordStep_mod_eq P c1 c2 rfl rfl (watersSimReplyWord_congr_mod P c1 c2
     rfl rfl rfl rfl rfl rfl rfl rfl fun msg => (hjMod msg).symm)
     (machine.runCoins (fun op word => (ProbOracleComp.query (op, word) :
-      WordOracleComp Unit (List Bool))) coins (encProd encUnary encBits (n, pkW))) bank).symm
+      FunctionOracleComp Unit (List Bool))) coins (encProd encUnary encBits (n, pkW))) bank).symm
   rw [← hbank] at hfst
   have hbind : ∀ (μ : PMF (List Bool × List ℕ)) (f : List Bool → List Bool),
-      (μ.bind fun s => PMF.pure (f s.1)) = (μ.map Prod.fst).bind fun w => PMF.pure (f w) := by
-    intro μ f; rw [← PMF.bind_pure_comp, PMF.bind_bind]; simp
+      (μ.bind fun s => PMF.pure (f s.1)) = (μ.map Prod.fst).bind fun w => PMF.pure (f w) :=
+    fun μ f => by simp [← PMF.bind_pure_comp, PMF.bind_bind]
   rw [hbind _ (watersCDHWordFinish P d c2.params), hbind _ (watersCDHWordFinish P d c1.params),
     hfst]
   refine congrArg (PMF.bind _) (funext fun outWord => ?_)
@@ -1937,7 +1521,7 @@ private theorem eufCmaRun_bank_left_eq (P : DecodablePairingGroupFamily)
 
 private theorem isCostBounded_wordQuery (op : Unit) (word : List Bool) :
     OracleComp.IsCostBounded (Sum.elim (fun _ : ℕ => (0 : ℕ)) (fun _ : Unit × List Bool => 1))
-      (ProbOracleComp.query (op, word) : WordOracleComp Unit (List Bool)) 1 := by
+      (ProbOracleComp.query (op, word) : FunctionOracleComp Unit (List Bool)) 1 := by
   dsimp only [ProbOracleComp.query]
   refine (OracleComp.IsCostBounded.liftBind (Sum.inr (op, word)) pure 0
     fun x => .pure x 0).mono ?_
@@ -1986,13 +1570,14 @@ private theorem eufCmaRun_bank_le (P : DecodablePairingGroupFamily)
   refine Game.advantage_bind_le_of_support _ _ _ fun coins hcoinsSup => ?_
   have hlenCoins : coins.length ≤ Q :=
     (BitString.mem_support_uniformList_iff.mp hcoinsSup).le.trans hcoins
-  let prog : WordOracleComp Unit (List Bool × List Bool) :=
+  let prog : FunctionOracleComp Unit (List Bool × List Bool) :=
     (Decoder.bits.pair Decoder.bits).decode <$>
       machine.runCoins (fun op word => ProbOracleComp.query (op, word))
         coins (encProd encUnary encBits (n, pkSk.1))
   have hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) prog Q :=
     ((OracleComp.isCostBounded_map_iff _ _ _).mpr (Turing.MultiTapePTM.isCostBounded_runCoins
-      machine (fun op word => (ProbOracleComp.query (op, word) : WordOracleComp Unit (List Bool)))
+      machine (fun op word => (ProbOracleComp.query (op, word) :
+        FunctionOracleComp Unit (List Bool)))
       1 (fun op word => isCostBounded_wordQuery op word) coins _)).mono
       (by simpa using hlenCoins)
   let oPre : Unit × List Bool → StateT (List (List Bool) × List (ZMod p)) PMF (List Bool) :=
@@ -2054,8 +1639,7 @@ private theorem eufCmaGame_waters_eq_sampleExp (P : DecodablePairingGroupFamily)
   intro d
   dsimp only [SignatureScheme.eufCmaGame, SignatureScheme.signingOracle,
     watersSignatureScheme, watersKeyGen, watersWinPred]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_replicate_iid,
-    PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def]
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_replicate_iid, pmf_norm]
   rfl
 
 private theorem eufCmaGame_waters_real_le (P : DecodablePairingGroupFamily)
@@ -2105,11 +1689,7 @@ private theorem eufCmaGame_waters_real_le (P : DecodablePairingGroupFamily)
     dsimp only [watersKeyPairOfExps, g]
     rw [P.G₀.smul_encode, P.G₀.smul_encode, P.G₀.smul_encode, hus]
   rw [eufCmaGame_waters_eq_sampleExp]
-  refine Game.advantage_bind_le_nnreal (ProbComp.eval (P.G₀.sampleExp n d)) _ _ fun a =>
-    Game.advantage_bind_le_nnreal (ProbComp.eval (P.G₀.sampleExp n d)) _ _ fun b =>
-      Game.advantage_bind_le_nnreal (ProbComp.eval (P.G₀.sampleExp n d)) _ _ fun α' =>
-        Game.advantage_bind_le_nnreal (PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) n) _ _
-          fun αs => ?_
+  peel_binds a b α' αs
   have hcoins := watersKeyPairOfExps_pk_length_le P description cCoins degCoins cEnc kEnc hlen
     n a b α' (List.ofFn αs) (by simp)
   have he := eufCmaRun_bank_le P description adversary machine cCoins degCoins Q n a b α'
@@ -2188,16 +1768,11 @@ private theorem eufCmaGame_waters_le_realIdeal (P : DecodablePairingGroupFamily)
             (PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) n).bind fun αs =>
               realBody a b α' fun i => αs i)
       (watersRealIdealGame P description machine cCoins degCoins n) ≤ (n : ℝ≥0) / 2 ^ n := by
-    refine Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod p)) _ _ fun a =>
-      Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod p)) _ _ fun b =>
-        Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod p)) _ _ fun α' => ?_
     dsimp only [watersRealIdealGame]
+    peel_binds a b α'
     rw [← PMF.iid_uniformOfFintype]
     exact P.G₀.advantage_bind_iid_sampleExp_le n d n (realBody a b α')
-  calc Game.advantage _ _ ≤ (Q : ℝ≥0) / 2 ^ n + (3 / 2 ^ n + (n : ℝ≥0) / 2 ^ n) :=
-        (Game.advantage_triangle _ _ _).trans (add_le_add h1
-          ((Game.advantage_triangle _ _ _).trans (add_le_add h2 h3)))
-    _ = (3 + n + Q : ℝ≥0) / 2 ^ n := by ring
+  game_trans using [h1, h2, h3]
 
 private theorem watersGoodRealRun_pt_le_sim (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) (n K m : ℕ) (hOrd : K * m < P.G₀.order (description n))
@@ -2215,7 +1790,7 @@ private theorem watersGoodRealRun_pt_le_sim (P : DecodablePairingGroupFamily)
     (hc0us : c0.uWords = (((List.ofFn fun i => ys i).zip (List.ofFn fun i => (xs i).val)).map
       fun q => (q.1 + β * (q.2 : ZMod (P.G₀.order (description n)))) •
         P.G₀.generator (description n)).map (P.G₀.encode (description n)))
-    (prog : WordOracleComp Unit (List Bool × List Bool))
+    (prog : FunctionOracleComp Unit (List Bool × List Bool))
     (pair : (List Bool × List Bool) × List (List Bool)) :
     let d := description n
     let p := P.G₀.order d
@@ -2347,7 +1922,7 @@ private theorem runWith_simWordStep_lt_eq (P : DecodablePairingGroupFamily)
     (_hgrp0 : c0.groupParameters = d) (hgrp1 : caller.groupParameters = d)
     (hsec : caller.secParam = c0.secParam)
     (hrep : ∀ msg r, watersSimReplyWord P caller msg r = watersSimReplyWord P c0 msg r)
-    (prog : WordOracleComp Unit (List Bool)) :
+    (prog : FunctionOracleComp Unit (List Bool)) :
     ∀ st : List ℕ, (∀ r ∈ st, r < P.G₀.order d) →
       (ProbOracleComp.runWith (fun req s => if req.2.length == c0.secParam then
         PMF.pure (watersSimReplyWord P c0 req.2 (s.2.headD 0), ((), s.2.tail))
@@ -2417,7 +1992,7 @@ private theorem watersSimNoLog_bank_le (P : DecodablePairingGroupFamily)
     let caller : WatersSimCaller P.toPairingGroupFamily :=
       ⟨n, d, P.G₀.encode d (α • g), pkWord, P.G₀.encode d u', us.map (P.G₀.encode d),
         coins, params, List.ofFn fun i => (bank i).val⟩
-    let runM : WordOracleComp Unit (List Bool) :=
+    let runM : FunctionOracleComp Unit (List Bool) :=
       machine.runCoins (fun op word => ProbOracleComp.query (op, word))
         coins (encProd encUnary encBits (n, pkWord))
     ((ProbOracleComp.runWith (fun req s => if req.2.length == n then
@@ -2517,12 +2092,12 @@ private theorem watersSimNoLog_le_cdhFinish (P : DecodablePairingGroupFamily)
               P.G₀.encode d ((α * β) • g))) true := by
   intro d p g xsL ysL u' us pkWord prog params c0 goodMsg oSimNL
   have : NeZero p := ⟨(P.G₀.prime_order d).pos.ne'⟩
-  let runM : WordOracleComp Unit (List Bool) :=
+  let runM : FunctionOracleComp Unit (List Bool) :=
     machine.runCoins (fun op word => ProbOracleComp.query (op, word))
       coins (encProd encUnary encBits (n, pkWord))
   have hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) runM Q :=
     (Turing.MultiTapePTM.isCostBounded_runCoins machine
-      (fun op word => (ProbOracleComp.query (op, word) : WordOracleComp Unit (List Bool))) 1
+      (fun op word => (ProbOracleComp.query (op, word) : FunctionOracleComp Unit (List Bool))) 1
       (fun op word => isCostBounded_wordQuery op word) coins _).mono (by simpa using hcoins)
   have hμ : oSimNL = fun (req : Unit × List Bool) (s : Unit) =>
       if req.2.length == n then ((PMF.uniformOfFintype (ZMod p)).map ZMod.val).bind fun r =>
@@ -2623,13 +2198,14 @@ private theorem realIdealPt_le_goodProb (P : DecodablePairingGroupFamily)
       (BitString.mem_support_uniformList_iff.mp hcs).le.trans
         (waters_coinsLen_le_budget P description cCoins degCoins cEnc kEnc n hlen
           (α • g) (β • g) (γ • g) (List.ofFn fun i => γs i • g) (by simp))
-    let progM : WordOracleComp Unit (List Bool × List Bool) :=
+    let progM : FunctionOracleComp Unit (List Bool × List Bool) :=
       (Decoder.bits.pair Decoder.bits).decode <$>
         machine.runCoins (fun op word => (ProbOracleComp.query (op, word) :
-          WordOracleComp Unit (List Bool))) coins (encProd encUnary encBits (n, pkWord))
+          FunctionOracleComp Unit (List Bool))) coins (encProd encUnary encBits (n, pkWord))
     have hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) progM Q :=
       ((OracleComp.isCostBounded_map_iff _ _ _).mpr (Turing.MultiTapePTM.isCostBounded_runCoins
-        machine (fun op word => (ProbOracleComp.query (op, word) : WordOracleComp Unit (List Bool)))
+        machine (fun op word => (ProbOracleComp.query (op, word) :
+          FunctionOracleComp Unit (List Bool)))
         1 (fun op word => isCostBounded_wordQuery op word) coins _)).mono (by simpa using hlenC)
     let ansLaw : List Bool → PMF (List Bool) := fun msg =>
       (PMF.uniformOfFintype (ZMod p)).map
@@ -2748,10 +2324,10 @@ private theorem realIdealInner_le_goodSum (P : DecodablePairingGroupFamily)
     if req.2.length == n then (PMF.uniformOfFintype (ZMod p)).map fun r =>
       (watersRealSigWord P d α β (γ • g) (List.ofFn fun i => γs i • g) req.2 r, req.2 :: q)
     else PMF.pure ([], q)
-  let prog (coins : List Bool) : WordOracleComp Unit (List Bool × List Bool) :=
+  let prog (coins : List Bool) : FunctionOracleComp Unit (List Bool × List Bool) :=
     (Decoder.bits.pair Decoder.bits).decode <$>
       machine.runCoins (fun op word => (ProbOracleComp.query (op, word) :
-        WordOracleComp Unit (List Bool))) coins (encProd encUnary encBits (n, pkWord))
+        FunctionOracleComp Unit (List Bool))) coins (encProd encUnary encBits (n, pkWord))
   have hpt := realIdealPt_le_goodProb P description machine cCoins degCoins cEnc kEnc n hlen
     α β γ γs
   rw [watersRealIdealRun]
@@ -2820,7 +2396,7 @@ private theorem watersRealIdealShift_fixedU (P : DecodablePairingGroupFamily)
     simp [us, usZip, xsL, ysL, List.getElem_zip]
   let pkZ := encWatersPK ⟨n, P.G₀.encode d (α • g), P.G₀.encode d (β • g),
     P.G₀.encode d u', usZip.map (P.G₀.encode d)⟩
-  have hpkZ : pkWord = pkZ := by dsimp only [pkWord, pkZ]; rw [hus]
+  have hpkZ : pkWord = pkZ := congrArg encWatersPK (by simp only [hus])
   let coinsLen := cCoins * ((encProd encUnary encBits (n, pkZ)).length + 1) ^ degCoins
   have hcoinsLen : coinsLen ≤ Q := waters_coinsLen_le_budget P description cCoins degCoins
     cEnc kEnc n hlen (α • g) (β • g) u' usZip (by simp [usZip, xsL, ysL])
@@ -2829,8 +2405,8 @@ private theorem watersRealIdealShift_fixedU (P : DecodablePairingGroupFamily)
     watersSimPKWord_eq P d n α β y' ysL k.val m x'.val xsL
   have hdecU : (watersPKDecoder.decode pkZ).uPrimeWord = P.G₀.encode d u' ∧
       (watersPKDecoder.decode pkZ).uWords = usZip.map (P.G₀.encode d) := by
-    dsimp only [pkZ]; rw [watersPKDecoder.decode_enc]; exact ⟨rfl, rfl⟩
-  have hysMap : ysL.map ZMod.val = List.ofFn fun i => (ys i).val := by rw [List.map_ofFn]; rfl
+    simp only [pkZ, watersPKDecoder.decode_enc, and_self]
+  have hysMap : ysL.map ZMod.val = List.ofFn fun i => (ys i).val := List.map_ofFn
   have hfin : (BitString.uniformList coinsLen).bind (fun coins =>
       (PMF.iid (PMF.uniformOfFintype (ZMod p)) Q).bind fun bank =>
         let params : WatersSimParams := ⟨k.val, m, x'.val, xsL, y'.val, ysL.map ZMod.val⟩
@@ -2848,14 +2424,17 @@ private theorem watersRealIdealShift_fixedU (P : DecodablePairingGroupFamily)
           (P.G₀.encode d (α • g)) (P.G₀.encode d (β • g)) Q k.val m x'.val xsL y'.val
           (List.ofFn fun i => (ys i).val) (List.ofFn fun i => (bank i).val))).map fun guess =>
           decide (guess = P.G₀.encode d ((α * β) • g)) := by
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun bank => ?_)
-    dsimp only [watersCDHWordTail]; rw [← hysMap, hpkSim, hdecU.1, hdecU.2]
+    pmf_swap with bank
+    dsimp only [watersCDHWordTail]
+    rw [← hysMap, hpkSim, hdecU.1, hdecU.2]
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
-      ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Function.comp_def]; rfl
-  have husRaw : (List.ofFn fun i => (ys i + β * ((xs i).val : ZMod (P.G₀.order (description n)))) •
-      P.G₀.generator (description n)) = usZip := hus
-  rw [← hfin, hpkZ]; dsimp only [watersRealIdealRun]; simp only [husRaw, PMF.bind_bind]
+      ← PMF.bind_pure_comp, pmf_norm]
+    rfl
+  rw [← hfin, hpkZ]
+  dsimp only [watersRealIdealRun]
+  simp only [show (List.ofFn fun i =>
+    (ys i + β * ((xs i).val : ZMod (P.G₀.order (description n)))) •
+      P.G₀.generator (description n)) = usZip from hus, PMF.bind_bind]
   refine PMF.bind_apply_mono_on_support (BitString.uniformList coinsLen) _ fun coins hcs => ?_
   have h12 := (watersGoodRealRun_le_simNoLog P description machine cCoins degCoins n
     (Probability.dyadicSize n) (Probability.dyadicSize (2 * Q)) hOrd (Probability.dyadicSize_pos _)
@@ -2864,14 +2443,11 @@ private theorem watersRealIdealShift_fixedU (P : DecodablePairingGroupFamily)
     (Probability.dyadicSize n) (Probability.dyadicSize (2 * Q)) hOrd (Probability.dyadicSize_pos _)
     (Probability.lt_dyadicSize _) α β k x' xs y' ys coins
     ((BitString.mem_support_uniformList_iff.mp hcs).le.trans hcoinsLen))
-  rw [PMF.bind_apply]; refine le_trans (le_of_eq (tsum_congr fun pair => ?_)) h12
-  rw [PMF.pure_apply, mul_comm]; dsimp only [pkZ, u', usZip, xsL, ysL, m, d, g]
-  by_cases hP : watersWinPred P description n pkZ pair = true ∧
-      watersF m k.val x'.val xsL pair.1.1 = 0 ∧ ∀ M ∈ pair.2, watersF m k.val x'.val xsL M ≠ 0
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true (decide_eq_true hP).symm),
-      ite_eq_left_of_eq_true _ _ (eq_true hP)]
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false fun hp => hP (decide_eq_true_eq.mp hp.symm)),
-      ite_eq_right_of_eq_false _ _ (eq_false hP)]
+  rw [PMF.bind_apply]
+  refine le_trans (le_of_eq (tsum_congr fun pair => ?_)) h12
+  rw [PMF.pure_apply, mul_comm]
+  dsimp only [pkZ, u', usZip, xsL, ysL, m, d, g]
+  simp only [eq_comm (a := true), decide_eq_true_eq]
 
 private theorem watersRealIdealShift_le_simNoLog (P : DecodablePairingGroupFamily)
     (hSym : P.G₁ = P.G₀.self) (description : ℕ → P.G₀.Desc)
@@ -2921,22 +2497,6 @@ private theorem watersRealIdealShift_le_simNoLog (P : DecodablePairingGroupFamil
   exact watersRealIdealShift_fixedU P hSym description machine cCoins degCoins cEnc kEnc n hlen
     hOrd α β k x' xs y' ys
 
-private theorem bind_five_comm {A₁ A₂ B₁ B₂ B₃ : Type}
-    (μ₁ : PMF A₁) (μ₂ : PMF A₂) (ν₁ : PMF B₁) (ν₂ : PMF B₂) (ν₃ : PMF B₃)
-    (f : A₁ → A₂ → B₁ → B₂ → B₃ → Game) :
-    (μ₁.bind fun a₁ => μ₂.bind fun a₂ => ν₁.bind fun b₁ => ν₂.bind fun b₂ =>
-      ν₃.bind fun b₃ => f a₁ a₂ b₁ b₂ b₃) =
-    (ν₁.bind fun b₁ => ν₂.bind fun b₂ => ν₃.bind fun b₃ =>
-      μ₁.bind fun a₁ => μ₂.bind fun a₂ => f a₁ a₂ b₁ b₂ b₃) := by
-  simp_rw [PMF.bind_comm μ₂ ν₁]
-  rw [PMF.bind_comm μ₁ ν₁]
-  refine congrArg (PMF.bind ν₁) (funext fun b₁ => ?_)
-  simp_rw [PMF.bind_comm μ₂ ν₂]
-  rw [PMF.bind_comm μ₁ ν₂]
-  refine congrArg (PMF.bind ν₂) (funext fun b₂ => ?_)
-  simp_rw [PMF.bind_comm μ₂ ν₃]
-  exact PMF.bind_comm μ₁ ν₃ _
-
 private theorem realIdeal_alphaBeta_le_simNoLog (P : DecodablePairingGroupFamily)
     (hSym : P.G₁ = P.G₀.self) (description : ℕ → P.G₀.Desc)
     {kPT : ℕ} {Control : Type} (machine : MultiTapePTM kPT Bool Control Unit)
@@ -2985,10 +2545,21 @@ private theorem realIdeal_alphaBeta_le_simNoLog (P : DecodablePairingGroupFamily
     (PMF.uniformOfFintype (ZMod p)) (PMF.uniformOfFintype (Fin n → ZMod p)) _ _
     fun γ γs => realIdealInner_le_goodSum P description machine cCoins degCoins cEnc kEnc n hlen
       α β γ γs
-  have ha := ha1.trans_eq (congrArg (fun ν : Game => (2 * K * m : ℝ≥0∞) * ν true)
-    (bind_five_comm (PMF.uniformOfFintype (ZMod p)) (PMF.uniformOfFintype (Fin n → ZMod p))
-      (PMF.uniformOfFintype (Fin K)) (PMF.uniformOfFintype (Fin m))
-      (PMF.uniformOfFintype (Fin n → Fin m)) innerBody))
+  have hcomm :
+      ((PMF.uniformOfFintype (ZMod p)).bind fun γ =>
+        (PMF.uniformOfFintype (Fin n → ZMod p)).bind fun γs =>
+          (PMF.uniformOfFintype (Fin K)).bind fun k =>
+            (PMF.uniformOfFintype (Fin m)).bind fun x' =>
+              (PMF.uniformOfFintype (Fin n → Fin m)).bind fun xs =>
+                innerBody γ γs k x' xs) =
+      ((PMF.uniformOfFintype (Fin K)).bind fun k =>
+        (PMF.uniformOfFintype (Fin m)).bind fun x' =>
+          (PMF.uniformOfFintype (Fin n → Fin m)).bind fun xs =>
+            (PMF.uniformOfFintype (ZMod p)).bind fun γ =>
+              (PMF.uniformOfFintype (Fin n → ZMod p)).bind fun γs =>
+                innerBody γ γs k x' xs) := by
+    pmf_swap
+  have ha := ha1.trans_eq (congrArg (fun ν : Game => (2 * K * m : ℝ≥0∞) * ν true) hcomm)
   refine ha.trans (mul_le_mul_of_nonneg_left ?_ zero_le)
   simpa only [← PMF.bind_apply] using
     PMF.bind_apply_mono_on_support _ _ fun k _ =>
@@ -3024,11 +2595,9 @@ private theorem realIdeal_le_simIdeal (P : DecodablePairingGroupFamily)
       (PMF.uniformOfFintype (ZMod p)) _ _
       (realIdeal_alphaBeta_le_simNoLog P hSym description machine cCoins degCoins cEnc kEnc n hlen
         hOrd)
-  have hreal := ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.mul_ne_top
-    (ENNReal.mul_ne_top (by simp) (by simp)) (by simp)) (PMF.apply_ne_top _ _)) henn
-  rw [ENNReal.toReal_mul] at hreal
-  simpa [Game.coe_succProbability, ENNReal.toReal_mul, ENNReal.toReal_natCast, mul_assoc] using
-    hreal
+  rw [Game.coe_succProbability, Game.coe_succProbability]
+  ennreal_to_real at henn
+  simpa only [mul_assoc] using henn
 
 private theorem simIdealInner_sampleExp_congr (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) {kPT : ℕ} {Control : Type} (machine : MultiTapePTM kPT Bool Control Unit)
@@ -3135,20 +2704,16 @@ private theorem simIdealInner_le_cdhWord (P : DecodablePairingGroupFamily)
         (PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) n).bind fun ys =>
           (PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) Q).bind fun bank =>
             tail (y' : ZMod (P.G₀.order d)) (fun i => (ys i : ZMod (P.G₀.order d)))
-              (fun i => (bank i : ZMod (P.G₀.order d)))) ≤ (Q : ℝ≥0) / 2 ^ n :=
-    Game.advantage_bind_le_nnreal (ProbComp.eval (P.G₀.sampleExp n d)) _ _ fun y' =>
-      Game.advantage_bind_le_nnreal (PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) n) _ _
-        fun ys => (Game.advantage_comm _ _).trans_le
-          (P.G₀.advantage_bind_iid_sampleExp_le n d Q fun bank =>
-            tail (y' : ZMod (P.G₀.order d)) (fun i => (ys i : ZMod (P.G₀.order d))) bank)
+              (fun i => (bank i : ZMod (P.G₀.order d)))) ≤ (Q : ℝ≥0) / 2 ^ n := by
+    peel_binds y' ys
+    exact (Game.advantage_comm _ _).trans_le
+      (P.G₀.advantage_bind_iid_sampleExp_le n d Q fun bank =>
+        tail (y' : ZMod (P.G₀.order d)) (fun i => (ys i : ZMod (P.G₀.order d))) bank)
   change Game.advantage ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun y' =>
     (PMF.iid (PMF.uniformOfFintype (ZMod (P.G₀.order d))) n).bind fun ys =>
       (PMF.iid (PMF.uniformOfFintype (ZMod (P.G₀.order d))) Q).bind fun bank =>
         tail y' ys bank) _ ≤ _
-  calc Game.advantage _ _ ≤ 1 / 2 ^ n + ((n : ℝ≥0) / 2 ^ n + (Q : ℝ≥0) / 2 ^ n) :=
-        (Game.advantage_triangle _ _ _).trans (add_le_add h1
-          ((Game.advantage_triangle _ _ _).trans (add_le_add h2 h3)))
-    _ = (1 + n + Q : ℝ≥0) / 2 ^ n := by ring
+  game_trans using [h1, h2, h3]
 
 private theorem simIdeal_le_cdhWordGame (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc)
@@ -3180,29 +2745,15 @@ private theorem simIdeal_le_cdhWordGame (P : DecodablePairingGroupFamily)
                         y' (List.ofFn ys) (List.ofFn bank))).map fun guess =>
                         decide (guess = P.G₀.encode d ((α * β) • g)) := by
     dsimp only [PrimeOrderGroupFamily.cdhWordGame, Game.withSetup,
-      advWord, watersCDHWordAdversary, K, m, d, g, Q]
+      advWord, watersCDHWordAdversary, watersSimReplay, watersCDHWordTail, K, m, d, g, Q]
     simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_sampleDyadicIndex,
       ProbComp.eval_replicate_iid, ProbComp.eval_pure, PMF.iid_map, PMF.iid_uniformOfFintype,
-      PMF.bind_bind, PMF.bind_map, PMF.pure_bind, Function.comp_def]
-    refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod (P.G₀.order d)))) (funext fun α => ?_)
-    refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod (P.G₀.order d)))) (funext fun β => ?_)
-    refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin (dyadicSize n)))) (funext fun k => ?_)
-    refine congrArg (PMF.bind (PMF.uniformOfFintype _)) (funext fun x' => ?_)
-    refine congrArg (PMF.bind (PMF.uniformOfFintype _)) (funext fun xs => ?_)
-    refine congrArg (PMF.bind (ProbComp.eval (P.G₀.sampleExp n d))) (funext fun y' => ?_)
-    refine congrArg (PMF.bind (PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) n))
-      (funext fun ys => ?_)
-    dsimp only [watersCDHWordTail]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, ← PMF.bind_pure_comp, PMF.bind_bind,
-      PMF.pure_bind, Function.comp_def]
-    rw [PMF.bind_comm (PMF.iid _ _)]
+      pmf_norm]
+    pmf_swap
   rw [hcdh]
-  exact Game.advantage_bind_le_nnreal _ _ _ fun α =>
-    Game.advantage_bind_le_nnreal _ _ _ fun β =>
-      Game.advantage_bind_le_nnreal _ _ _ fun k =>
-        Game.advantage_bind_le_nnreal _ _ _ fun x' =>
-          Game.advantage_bind_le_nnreal _ _ _ fun xs =>
-            simIdealInner_le_cdhWord P description machine cCoins degCoins cEnc kEnc n α β k x' xs
+  dsimp only [watersSimNoLogGame]
+  peel_binds α β k x' xs
+  exact simIdealInner_le_cdhWord P description machine cCoins degCoins cEnc kEnc n α β k x' xs
 
 private theorem succProbability_eufCmaGame_waters_le (P : DecodablePairingGroupFamily)
     (hSym : P.G₁ = P.G₀.self) (description : ℕ → P.G₀.Desc)
@@ -3316,7 +2867,8 @@ theorem CDH.eufCma_watersSignatureScheme (P : DecodablePairingGroupFamily)
   let advWord := watersCDHWordAdversary P description machine cCoins degCoins cEnc kEnc
   have hQPoly : ComputableInPolyTime Q encUnary encUnary :=
     computableInPolyTime_watersQueryBudget P.G₀ hDesc cCoins degCoins cEnc kEnc
-  have hQPb : PolynomiallyBounded Q := by
+  have hQPb : PolynomiallyBounded fun n =>
+      watersQueryBudget cCoins degCoins cEnc kEnc n (P.G₀.encDesc (description n)).length := by
     obtain ⟨cQ, dQ, hQle⟩ := hQPoly.polyBounded_length.exists_le
     exact polynomiallyBounded_iff_le.mpr ⟨cQ, dQ, fun n => by simpa using hQle n⟩
   have hKmPoly : PolynomiallyBounded fun n => K n * m n := by fun_prop
@@ -3325,41 +2877,9 @@ theorem CDH.eufCma_watersSignatureScheme (P : DecodablePairingGroupFamily)
       (P.G₀.cdhWordGame (fun j => PMF.pure (description j)) advWord n) :=
     (P.toDecodableG₀.cdh_iff_encoded _).mp hCDH advWord
       (isPPTOn_watersCDHWordAdversary P hDesc machine cCoins degCoins cEnc kEnc)
-  have h2KmPb : PolynomiallyBounded fun n => 2 * K n * m n := by
-    simpa only [mul_assoc] using (PolynomiallyBounded.const 2).mul hKmPoly
-  have h1Q : Negligible fun n => ((1 + n + Q n : ℕ) : ℝ≥0) / 2 ^ n :=
-    PolynomiallyBounded.negligible_div_two_pow (((PolynomiallyBounded.const 1).add .id).add hQPb)
-  have h3Q : Negligible fun n => ((3 + n + Q n : ℕ) : ℝ≥0) / 2 ^ n :=
-    PolynomiallyBounded.negligible_div_two_pow (((PolynomiallyBounded.const 3).add .id).add hQPb)
-  have hboundNeg := ((hcdhNeg.add h1Q).polynomiallyBounded_mul h2KmPb).add h3Q
-  have hcoe (n : ℕ) :
-      Real.toNNReal (2 * (K n : ℝ) * m n * ((Game.succProbability
-          (P.G₀.cdhWordGame (fun j => PMF.pure (description j)) advWord n) : ℝ) +
-          (1 + n + Q n : ℝ) / 2 ^ n) + (3 + n + Q n : ℝ) / 2 ^ n) =
-        ((2 * K n * m n : ℕ) : ℝ≥0) * (Game.succProbability
-          (P.G₀.cdhWordGame (fun j => PMF.pure (description j)) advWord n) +
-          ((1 + n + Q n : ℕ) : ℝ≥0) / 2 ^ n) + ((3 + n + Q n : ℕ) : ℝ≥0) / 2 ^ n := by
-    rw [show (2 * (K n : ℝ) * m n * ((Game.succProbability
-          (P.G₀.cdhWordGame (fun j => PMF.pure (description j)) advWord n) : ℝ) +
-          (1 + n + Q n : ℝ) / 2 ^ n) + (3 + n + Q n : ℝ) / 2 ^ n) =
-        ((((2 * K n * m n : ℕ) : ℝ≥0) * (Game.succProbability
-          (P.G₀.cdhWordGame (fun j => PMF.pure (description j)) advWord n) +
-          ((1 + n + Q n : ℕ) : ℝ≥0) / 2 ^ n) +
-          ((3 + n + Q n : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ) by push_cast; rfl,
-      Real.toNNReal_coe]
-  have hfun :
-      ((fun n => ((2 * K n * m n : ℕ) : ℝ≥0) * ((fun n => Game.succProbability
-          (P.G₀.cdhWordGame (fun j => PMF.pure (description j)) advWord n)) +
-          fun n => ((1 + n + Q n : ℕ) : ℝ≥0) / 2 ^ n) n) +
-        fun n => ((3 + n + Q n : ℕ) : ℝ≥0) / 2 ^ n) =
-      (fun n => Real.toNNReal (2 * (K n : ℝ) * m n * ((Game.succProbability
-          (P.G₀.cdhWordGame (fun j => PMF.pure (description j)) advWord n) : ℝ) +
-          (1 + n + Q n : ℝ) / 2 ^ n) + (3 + n + Q n : ℝ) / 2 ^ n)) :=
-    funext fun n => (hcoe n).symm
-  refine negligible_of_eventually_coe_le (hfun ▸ hboundNeg) ?_
-  filter_upwards [hOrd] with n hn
-  exact succProbability_eufCmaGame_waters_le P hSym description hDesc adversary machine
-    cCoins degCoins cEnc kEnc n hlen hrunCoins hn
+  negligible eventually (hOrd.mono fun n hn =>
+    succProbability_eufCmaGame_waters_le P hSym description hDesc adversary machine
+      cCoins degCoins cEnc kEnc n hlen hrunCoins hn)
 
 /-- **Corollary under `CoCDH` for the fixed-length `watersSignatureScheme`**:
 `SignatureScheme.EUFCMA` holds under `P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n))` alone

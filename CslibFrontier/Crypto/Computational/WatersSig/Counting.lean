@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.ZMod.Defs
-import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Tactic.Positivity
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Waters (2005) Standard-Model Signatures: Integer-Programming Counting Bounds
@@ -468,10 +466,8 @@ theorem prob_watersF_pair_eq_zero_le (n K m : ℕ) [NeZero K] [NeZero m] (hm : 0
             watersF m k.val x'.val
               (List.ofFn fun i => (sliceEquiv i₀ (v, y) i).val) m2 = 0))) := by
     intro k x'
-    rw [← PMF.uniformOfFintype_bind_bijective (sliceEquiv i₀).bijective fun _ => rfl,
-      ← PMF.uniformOfFintype_prod]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-    rw [PMF.bind_comm]
+    rw [PMF.bind_comm (PMF.uniformOfFintype ({i : Fin n // i ≠ i₀} → Fin m))]
+    relabel_uniform ← sliceEquiv i₀
   simp_rw [hpi]
   have hswap1 : ∀ k : Fin K,
       ((PMF.uniformOfFintype (Fin m)).bind fun x' =>
@@ -514,20 +510,10 @@ private theorem toReal_uniform_tuple {n K m : ℕ} [NeZero K] [NeZero m]
       tsum_fintype, eq_comm (a := true), decide_eq_true_eq, Fintype.sum_prod_type, Fintype.card_pi,
       Finset.prod_const, Finset.card_univ, Nat.cast_pow, ENNReal.inv_pow]
     simp_rw [Finset.mul_sum, mul_assoc]
-  have hfin : ∀ t ∈ (Finset.univ : Finset (Fin K × Fin m × (Fin n → Fin m))),
-      ((K : ℝ≥0∞)⁻¹ * (m : ℝ≥0∞)⁻¹ * (m : ℝ≥0∞)⁻¹ ^ n * if P t then (1 : ℝ≥0∞) else 0) ≠ ⊤ := by
-    intro t _
-    have hKinv : (K : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr (NeZero.natCast_ne K ℝ≥0∞)
-    have hminv : (m : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr (NeZero.natCast_ne m ℝ≥0∞)
-    refine ENNReal.mul_ne_top (ENNReal.mul_ne_top (ENNReal.mul_ne_top hKinv hminv)
-      (ENNReal.pow_ne_top hminv)) ?_
-    split_ifs <;> simp
-  rw [heq, ENNReal.toReal_sum hfin]
-  refine Finset.sum_congr rfl fun t _ => ?_
-  rw [ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_mul,
-    ENNReal.toReal_inv, ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast, ENNReal.toReal_natCast]
-  split_ifs <;> simp
+  have _ : (K : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr (NeZero.natCast_ne K ℝ≥0∞)
+  have _ : (m : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr (NeZero.natCast_ne m ℝ≥0∞)
+  rw [heq]
+  ennreal_to_real
 
 private theorem real_le_sum_of_mem {x : ℝ} {l : List ℝ} (hnonneg : ∀ y ∈ l, 0 ≤ y)
     (hx : x ∈ l) : x ≤ l.sum := by
@@ -652,11 +638,12 @@ theorem inv_le_prob_watersGood {n K m : ℕ} [NeZero K] [NeZero m] (hm : 0 < m) 
         watersF m t.1.val t.2.1.val (List.ofFn fun i => (t.2.2 i).val) M = 0 then 1 else 0) ≤
       (1 : ℝ) / (K * m * m) := by
     intro M hMq
-    have hnot_top : ((1 : ℝ≥0∞) / (K * m * m)) ≠ ⊤ := ENNReal.div_ne_top ENNReal.one_ne_top
+    have _ : ((1 : ℝ≥0∞) / (K * m * m)) ≠ ⊤ := ENNReal.div_ne_top ENNReal.one_ne_top
       (mul_ne_zero (mul_ne_zero (NeZero.natCast_ne K ℝ≥0∞) (NeZero.natCast_ne m ℝ≥0∞))
         (NeZero.natCast_ne m ℝ≥0∞))
-    have h := ENNReal.toReal_mono hnot_top
-      (prob_watersF_pair_eq_zero_le n K m hm hMstar (hqLen M hMq) (fun heq => hfresh (heq ▸ hMq)))
+    have h := prob_watersF_pair_eq_zero_le n K m hm hMstar (hqLen M hMq)
+      (fun heq => hfresh (heq ▸ hMq))
+    ennreal_to_real at h
     rw [toReal_uniform_tuple (fun t : Fin K × Fin m × (Fin n → Fin m) =>
       watersF m t.1.val t.2.1.val (List.ofFn fun i => (t.2.2 i).val) Mstar = 0 ∧
         watersF m t.1.val t.2.1.val (List.ofFn fun i => (t.2.2 i).val) M = 0)] at h
