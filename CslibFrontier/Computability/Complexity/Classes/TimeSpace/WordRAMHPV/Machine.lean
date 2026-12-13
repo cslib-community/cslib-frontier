@@ -502,11 +502,10 @@ private lemma stepAdvanceTMMin_bound {B : Basis} {r : ℕ} (p : Program B r) (w 
   simp only [hfh, Bool.false_eq_true, ↓reduceIte, List.getD_eq_getElem?_getD, List.getElem?_map]
   cases hp : p[s.pc]? with
   | none =>
-    dsimp only
-    simp only [stepInstrTM, WriteInfo.none]
+    simp only [Option.map_none, Option.getD_none, stepInstrTM, WriteInfo.none]
     exact ⟨Nat.zero_le _, by simp [maxRegList], Or.inl List.drop_nil, Nat.zero_le _, Nat.zero_le _⟩
   | some ins =>
-    dsimp only
+    simp only [Option.map_some, Option.getD_some]
     have hb := pcBound_of_getElem? hp
     cases ins with
     | rand _ _ =>
@@ -552,10 +551,10 @@ private lemma stepQueryTM_bound {B : Basis} {r : ℕ} (p : Program B r) (s : TMC
   simp only [hfh, Bool.false_eq_true, ↓reduceIte, List.getD_eq_getElem?_getD, List.getElem?_map]
   cases hpc : p[s.pc]? with
   | none =>
-    dsimp only
+    simp only [Option.map_none, Option.getD_none]
     exact Nat.zero_le _
   | some ins =>
-    dsimp only
+    simp only [Option.map_some, Option.getD_some]
     cases ins with
     | op o => cases o with
       | load _ a => exact maxRegList_getD a.val
@@ -732,10 +731,12 @@ private lemma baseAdvRank_lt_nextD {st : BaseLocalSt} (hs : st.status = 0)
     (hph_lt : st.phase < 2) (hsi : st.stepIdx ≤ st.R - st.L) (hdD : st.d < st.R - st.L)
     {phase' : ℕ} (hph' : phase' = 0) :
     baseAdvRank (if st.d + 1 < st.R - st.L then
-        { st with phase := phase', d := st.d + 1, stepIdx := 0, curCPU := st.σL,
+        { st with
+          phase := phase', d := st.d + 1, stepIdx := 0, curCPU := st.σL,
           curWrote := false, curVal := 0 }
       else
-        { st with phase := 2, stepIdx := 0, curCPU := st.σL,
+        { st with
+          phase := 2, stepIdx := 0, curCPU := st.σL,
           curWrote := false, curVal := 0, chkAddr := st.targetA }) < baseAdvRank st := by
   by_cases hd1 : st.d + 1 < st.R - st.L
   · simp only [hd1, ↓reduceIte]
@@ -1690,8 +1691,7 @@ private lemma oracleScanRun_hlen (q : ((ℕ × ℕ) × ℕ) × (List HPVFrame ×
       simp only [ha, Option.elim_some] at hans
       simp only [encSilentOption_some, List.length_cons]
       omega
-  rw [htau, haddr, htp]
-  enc_len [encOracleScanSt_apply, encOracleScanStFields]
+  enc_len [encOracleScanSt_apply, encOracleScanStFields, htau, haddr, htp]
 
 private lemma oracleScanRun_inSpace :
     ComputableInSpace
@@ -3025,13 +3025,9 @@ theorem hpvBody_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p : Pro
         (encProd encNat encNat)) (encProd encBits encNat))
       (encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat))
       hpvBodyBudget := by
-  refine ComputableInSpace.of_enc_eq (f := fun q =>
-      if q.1.1.1.1.kind = 0 then baseBody p q.1.1.1 q.1.2
-      else if q.1.1.1.1.kind = 1 then tryC2Body p q.1.1.1 q.1.2
-      else if q.1.1.1.1.kind = 2 then tryC1Body p q.1.1.1 q.1.2
-      else if q.1.1.1.1.kind = 3 then oracleBody q.1.1.1 q.1.1.2 q.1.2 q.2.1
-      else (.inr HPVRet.fail, q.1.2)) ?_ fun ⟨⟨⟨_, _⟩, _⟩, _⟩ => by
-    simp only [hpvBody]
+  let encIn := encProd (encProd (encProd (encProd encHPVFrame (encSilentOption encHPVRet))
+    (encList encHPVFrame)) (encProd encNat encNat)) (encProd encBits encNat)
+  let encOut := encProd (encSum (encProd encHPVFrame encHPVFrame) encHPVRet) (encProd encNat encNat)
   have hcov := hpvBodyRegCov
   have hregs := budget_registers hcov
   have _ := hregs
@@ -3039,7 +3035,16 @@ theorem hpvBody_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p : Pro
   have _ := tryC2Body_inSpace hB p
   have _ := tryC1Body_inSpace hB p
   have _ := oracleBody_inSpace
-  space [HPVRet.fail]
+  have hmain : ComputableInSpace
+      (fun q : (((HPVFrame × Option HPVRet) × List HPVFrame) × (ℕ × ℕ)) × (List Bool × ℕ) =>
+        if q.1.1.1.1.kind = 0 then baseBody p q.1.1.1 q.1.2
+        else if q.1.1.1.1.kind = 1 then tryC2Body p q.1.1.1 q.1.2
+        else if q.1.1.1.1.kind = 2 then tryC1Body p q.1.1.1 q.1.2
+        else if q.1.1.1.1.kind = 3 then oracleBody q.1.1.1 q.1.1.2 q.1.2 q.2.1
+        else (.inr HPVRet.fail, q.1.2))
+      encIn encOut hpvBodyBudget := by
+    space [HPVRet.fail]
+  exact hmain.of_enc_eq fun ⟨⟨⟨_, _⟩, _⟩, _⟩ => by simp only [hpvBody]
 
 /-! ### Step-unfolding and loop specification lemmas for `hpvBody` -/
 
@@ -3206,10 +3211,12 @@ private lemma baseRun_step_nextI {B : Basis} {r : ℕ} (p : Program B r) (f0 f :
     (hst0 : st0 = ⟨s.1, s.2, f.L, f.R, f.targetA, f.σL, f.subPhase, f.i, f.j,
       f.auxCPU, f.auxBool, f.auxVal, f.q, 0, 0, 0⟩)
     (h1 : f.i + 1 < f.R - f.L → baseAdvStep p st0 =
-      { st0 with phase := nextPhase, d := f.i + 1, stepIdx := 0, curCPU := f.σL,
+      { st0 with
+        phase := nextPhase, d := f.i + 1, stepIdx := 0, curCPU := f.σL,
         curWrote := false, curVal := 0 })
     (h2 : ¬ f.i + 1 < f.R - f.L → baseAdvStep p st0 =
-      { st0 with phase := 2, stepIdx := 0, curCPU := f.σL,
+      { st0 with
+        phase := 2, stepIdx := 0, curCPU := f.σL,
         curWrote := false, curVal := 0, chkAddr := f.targetA }) :
     baseFinish f0 s (baseAdvRun p (s, f)) =
       if f.i + 1 < f.R - f.L then
