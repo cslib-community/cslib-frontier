@@ -149,7 +149,7 @@ private meta def oracleCertificateForBody? (body : Expr) : MetaM (Option Name) :
   if body.isAppOf ``ProbOracleComp.sample then
     return some ``Cslib.Probability.IsPPTOn.isOraclePPTOn
   if body.isAppOfArity ``Functor.map 6 then
-    if (body.getArg! 5).consumeMData.isAppOf ``ProbOracleComp.query then
+    if (stripBetaAnnotations (body.getArg! 5)).isAppOf ``ProbOracleComp.query then
       if ← isListTakeFn (body.getArg! 4) then
         return some ``Cslib.Probability.IsOraclePPTOn.query_take
   return none
@@ -320,27 +320,38 @@ private meta partial def conclusionHead? (type : Expr) : Option Name :=
   | .forallE _ _ b _ => conclusionHead? b
   | e => e.getAppFn.consumeMData.constName?
 
-/-- Whether the local context contains a `PolyBounded` or bound (`≤`, `<`, `=`, or reducible
-wrapper) hypothesis (possibly under binders). -/
-private meta def hasLocalBoundHint : MetaM (Bool × Bool) := do
+/-- Whether any local hypothesis, Aesop rule set (`PolyTime`/`PPT`/`OraclePPT`), or `fun_prop`
+table can plausibly discharge a `PolyBounded` obligation (including via contradiction or reducible
+`Prop` wrappers). Avoids depth-30 `applyHyps` self-loops on unprovable captured-iteration
+obligations with an unconstrained `?growth` metavariable while staying complete for local, scoped,
+and global `PolyBounded` rules. -/
+private meta def hasPolyBoundedSource : MetaM Bool := do
   let env ← getEnv
-  let mut hasPoly := false
-  let mut hasBound := false
   for decl in ← getLCtx do
     if decl.isImplementationDetail then continue
-    if !hasPoly && decl.type.containsConst (· == ``Turing.MultiTapeTM.PolyBounded) then
-      hasPoly := true
-    if !hasBound && decl.type.containsConst (fun n =>
-        n == ``LE.le || n == ``Nat.le || n == ``LT.lt || n == ``Nat.lt || n == ``Eq) then
-      hasBound := true
-    if !hasPoly || !hasBound then
-      if ← isProp decl.type then
-        if let some h := conclusionHead? decl.type then
-          if !(← isRigidHead env h) then
-            hasPoly := true
-            hasBound := true
-    if hasPoly && hasBound then break
-  return (hasPoly, hasBound)
+    if decl.type.containsConst (fun n =>
+        n == ``Turing.MultiTapeTM.PolyBounded || n == ``False || n == ``Empty || n == ``PEmpty) then
+      return true
+    if ← isProp decl.type then
+      if let some h := conclusionHead? decl.type then
+        if h == ``Not || h == ``Eq || (← isReducible h) then
+          return true
+  let fpDecls := Mathlib.Meta.FunProp.funPropDeclsExt.getState env
+  if fpDecls.decls.values.any (·.funPropName == ``Turing.MultiTapeTM.PolyBounded) then
+    return true
+  withoutModifyingState do
+    let u ← mkFreshLevelMVar
+    let m0 ← mkFreshExprMVar none
+    let m1 ← mkFreshExprMVar none
+    let m2 ← mkFreshExprMVar none
+    let polyPat := mkApp3 (mkConst ``Turing.MultiTapeTM.PolyBounded [u]) m0 m1 m2
+    for rs in #[`PolyTime, `PPT, `OraclePPT] do
+      let (ext, _, _, _, _) ← Aesop.Frontend.getGlobalRuleSetData rs
+      let st := ext.getState env
+      if !(← st.normRules.byTarget.getUnify polyPat).isEmpty then return true
+      if !(← st.safeRules.byTarget.getUnify polyPat).isEmpty then return true
+      if !(← st.unsafeRules.byTarget.getUnify polyPat).isEmpty then return true
+    return false
 
 /-- Whether a declaration with type `declType` could match a goal whose conclusion head is
 `targetHead` (allowing reducible wrappers when `declType`'s head is non-rigid). -/
@@ -439,21 +450,15 @@ private meta def dischargeDetGoal (goal : MVarId) : MetaM Bool := do
     rethrowFatal ex
     return false
 
-/-- Discharge a `PolyBounded` obligation using local hypotheses (outside the encoding guard so
-encoded lengths unify with direct lengths) or `funPropWithPlainBoundary`. When `requireUnique` is
-true, only commit a local hypothesis match if it is unique at default transparency (so an
-unassigned `?growth` metavariable is never committed ambiguously). -/
-private meta def dischargePolyBoundedGoal (goal : MVarId) (requireUnique : Bool := false)
-    (accept : MetaM Bool := pure true) : MetaM Bool := do
+/-- Discharge a `PolyBounded` obligation satisfying `accept` using local hypotheses (outside the
+encoding guard so encoded lengths unify with direct lengths) or `funPropWithPlainBoundary`. -/
+private meta def dischargePolyBoundedGoal (goal : MVarId) (accept : MetaM Bool := pure true) :
+    MetaM Bool := do
   if ← goal.isAssigned then return ← accept
   let ok ← Cslib.Tactic.withoutEncodingGuard do
-    if requireUnique then
-      tryMatchLocalHyp goal false true accept
-    else
-      if ← tryMatchLocalHyp goal true false accept then return true
-      tryMatchLocalHyp goal false false accept
+    if ← tryMatchLocalHyp goal true false accept then return true
+    tryMatchLocalHyp goal false false accept
   if ok then return true
-  if requireUnique then return false
   let target ← goal.withContext do instantiateMVars (← goal.getType)
   if target.hasExprMVar then return false
   let saved ← saveState
@@ -513,17 +518,14 @@ private meta def proveAddAssocEq? (rhs1 rhs2 : Expr) : MetaM (Option Expr) := do
 
 /-- Discharge a loop growth or shrink side goal (`∀ ..., _ ≤ _`) satisfying `accept`, first via
 local hypothesis matching outside the encoding guard, and then by introducing binders and applying
-a local bound hypothesis directly to the introduced binders (or matching its `Prop` premises) with
-optional `Nat.add_assoc` alignment on the right-hand side. When `requireUnique` is true, succeed
-only if at most one local bound hypothesis matches so an unassigned `?growth` is never committed
-ambiguously. -/
-private meta def dischargeGrowthGoal (goal : MVarId) (requireUnique : Bool := false)
-    (accept : MetaM Bool := pure true) : MetaM Bool := do
+a local bound hypothesis directly to the introduced binders (checking binder type compatibility
+first) or matching its `Prop` premises with optional `Nat.add_assoc` alignment on the RHS. -/
+private meta def dischargeGrowthGoal (goal : MVarId) (accept : MetaM Bool := pure true) :
+    MetaM Bool := do
   if ← goal.isAssigned then return ← accept
   Cslib.Tactic.withoutEncodingGuard do
-    if !requireUnique then
-      if ← tryMatchLocalHyp goal true false accept then return true
-      if ← tryMatchLocalHyp goal false false accept then return true
+    if ← tryMatchLocalHyp goal true false accept then return true
+    if ← tryMatchLocalHyp goal false false accept then return true
     let saved ← saveState
     try
       let (fvars, gBody) ← goal.intros
@@ -537,8 +539,6 @@ private meta def dischargeGrowthGoal (goal : MVarId) (requireUnique : Bool := fa
         let env ← getEnv
         let fvarExprs := fvars.map Expr.fvar
         let lctx ← getLCtx
-        let mut matchCount := 0
-        let mut matchedState? : Option Meta.SavedState := none
         let baseBody ← saveState
         for decl in lctx do
           if decl.isImplementationDetail then continue
@@ -560,6 +560,11 @@ private meta def dischargeGrowthGoal (goal : MVarId) (requireUnique : Bool := fa
               let sDir ← saveState
               let mut okDir := true
               for i in [:xs.size] do
+                let xTy ← instantiateMVars (← inferType xs[i]!)
+                let fTy ← instantiateMVars (← inferType fvarExprs[i]!)
+                if !(← isDefEq xTy fTy) then
+                  okDir := false
+                  break
                 if !(← isDefEq xs[i]! fvarExprs[i]!) then
                   okDir := false
                   break
@@ -606,16 +611,7 @@ private meta def dischargeGrowthGoal (goal : MVarId) (requireUnique : Bool := fa
             baseBody.restore
             rethrowFatal ex
             pure false
-          if matched then
-            matchCount := matchCount + 1
-            if !requireUnique then return true
-            if matchCount > 1 then
-              baseBody.restore
-              return false
-            matchedState? := some (← saveState)
-        if let some st := matchedState? then
-          st.restore
-          return true
+          if matched then return true
         baseBody.restore
         return false
       if ok then
@@ -628,32 +624,25 @@ private meta def dischargeGrowthGoal (goal : MVarId) (requireUnique : Bool := fa
       return false
 
 /-- Transactionally resolve the coupled `(gPoly, gGrowth)` obligations of a captured iteration.
-First searches for a consistent pair that closes both obligations (trying every matching local
+Commits ONLY when a consistent pair closes BOTH obligations (trying every matching local
 `PolyBounded` hypothesis paired with `dischargeGrowthGoal`, and symmetrically every local growth
-bound paired with `dischargePolyBoundedGoal`). If no pair closes both, commits one side only when
-its local match is strictly unique; otherwise rolls back completely so Aesop retains full
-backtracking over `?growth`. -/
-private meta def dischargeCapturedGrowthPair (gPoly gGrowth : MVarId) : MetaM (Bool × Bool) := do
+bound paired with `dischargePolyBoundedGoal`); otherwise rolls back completely so Aesop retains
+full backtracking over `?growth`. -/
+private meta def dischargeCapturedGrowthPair (gPoly gGrowth : MVarId) : MetaM Bool := do
   let saved ← saveState
-  if ← dischargePolyBoundedGoal gPoly false (dischargeGrowthGoal gGrowth false) then
-    return (true, true)
+  if ← dischargePolyBoundedGoal gPoly (dischargeGrowthGoal gGrowth) then
+    return true
   saved.restore
-  if ← dischargeGrowthGoal gGrowth false (dischargePolyBoundedGoal gPoly false) then
-    return (true, true)
+  if ← dischargeGrowthGoal gGrowth (dischargePolyBoundedGoal gPoly) then
+    return true
   saved.restore
-  if ← dischargePolyBoundedGoal gPoly true then
-    return (true, false)
-  saved.restore
-  if ← dischargeGrowthGoal gGrowth true then
-    return (false, true)
-  saved.restore
-  return (false, false)
+  return false
 
 /-- Loop rules inspect only an actual iteration, including reducible wrappers. Arbitrary named
 programs must not unfold during loop-rule unification before their certificate children run.
-Non-captured rules skip steps that capture the outer input, and captured iteration resolves
-`PolyBounded` and local growth obligations transactionally so `?growth` is never committed
-ambiguously before Aesop search. -/
+Non-captured rules skip steps that capture the outer input, and eager growth discharge runs only
+when `target` has no unassigned metavariables and closes all coupled growth obligations
+consistently, preserving full Aesop backtracking otherwise. -/
 private meta def applyIterate (predicate rule : Name) (captured : Bool) : TacticM Unit :=
   withMainContext <| Term.withoutErrToSorry <| withoutRecover do
     let target := (← instantiateMVars (← getMainTarget)).consumeMData
@@ -671,25 +660,18 @@ private meta def applyIterate (predicate rule : Name) (captured : Bool) : Tactic
         g.withContext do isProp (← g.getType)
       match propGoals with
       | [gCount, gInit, gStep, gPoly, gGrowth] =>
-        let (polyOk, growthOk) ← dischargeCapturedGrowthPair gPoly gGrowth
-        if polyOk && growthOk then
-          let remData ← dataGoals.filterM fun d => return !(← d.isAssigned)
-          return [gStep, gCount, gInit] ++ remData
-        if polyOk then
-          let remData ← dataGoals.filterM fun d => return !(← d.isAssigned)
-          return [gStep, gCount, gInit, gGrowth] ++ remData
-        if growthOk then
-          let remData ← dataGoals.filterM fun d => return !(← d.isAssigned)
-          return [gStep, gCount, gInit, gPoly] ++ remData
-        if !stepCaptures then
-          let (hasPoly, hasBound) ← hasLocalBoundHint
-          unless hasPoly || hasBound do
-            throwError "non-captured iteration without growth bound uses fixed growth rule"
-        return [gStep, gCount, gInit, gGrowth, gPoly] ++ dataGoals
+        if !target.hasExprMVar then
+          if ← dischargeCapturedGrowthPair gPoly gGrowth then
+            let remData ← dataGoals.filterM fun d => return !(← d.isAssigned)
+            return [gStep, gCount, gInit] ++ remData
+        unless ← gPoly.withContext hasPolyBoundedSource do
+          throwError "no polynomial growth bound for captured iteration"
+        return [gStep, gCount, gInit, gPoly, gGrowth] ++ dataGoals
       | [gCount, gInit, gStep, gBound] =>
-        if ← dischargeGrowthGoal gBound false then
-          let remData ← dataGoals.filterM fun d => return !(← d.isAssigned)
-          return [gStep, gCount, gInit] ++ remData
+        if !target.hasExprMVar then
+          if ← dischargeGrowthGoal gBound then
+            let remData ← dataGoals.filterM fun d => return !(← d.isAssigned)
+            return [gStep, gCount, gInit] ++ remData
         return [gStep, gCount, gInit, gBound] ++ dataGoals
       | _ => return subgoals
 
@@ -915,8 +897,9 @@ private meta def hasProgramCtorProj (env : Environment) (program : Expr) : Bool 
           | none => false
     match e with
     | .proj structName _ s => isStructProj structName s
-    | _ => match e.getAppFn.consumeMData.constName? with
-      | some fn => match env.getProjectionFnInfo? fn with
+    | _ => match e.getAppFn.consumeMData with
+      | .proj structName _ s => isStructProj structName s
+      | .const fn _ => match env.getProjectionFnInfo? fn with
         | some info =>
           let args := e.getAppArgs
           if info.numParams < args.size then
@@ -925,7 +908,7 @@ private meta def hasProgramCtorProj (env : Environment) (program : Expr) : Bool 
             | _ => false
           else false
         | none => false
-      | none => false
+      | _ => false
   if check program then true
   else match (stripBetaAnnotations program) with
     | .lam _ _ b _ => check b
@@ -970,8 +953,7 @@ private meta partial def pptFastSolve (goal : MVarId) (ranRootFunProp : IO.Ref B
         let propGoals ← subgoals.filterM fun g => g.withContext do isProp (← g.getType)
         let [gCount, gInit, gStep, gPoly, gGrowth] := propGoals | return false
         unless ← pptFastSolve gStep ranRootFunProp false (depth - 1) false do return false
-        let (polyOk, growthOk) ← dischargeCapturedGrowthPair gPoly gGrowth
-        unless polyOk && growthOk do return false
+        unless ← dischargeCapturedGrowthPair gPoly gGrowth do return false
         unless ← dischargeDetGoal gCount do return false
         unless ← dischargeDetGoal gInit do return false
         subgoals.allM MVarId.isAssigned
@@ -984,13 +966,12 @@ private meta partial def pptFastSolve (goal : MVarId) (ranRootFunProp : IO.Ref B
       let propGoals ← subgoals.filterM fun g => g.withContext do isProp (← g.getType)
       let [gCount, gInit, gStep, gBound] := propGoals | return false
       unless ← pptFastSolve gStep ranRootFunProp false (depth - 1) false do return false
-      unless ← dischargeGrowthGoal gBound false do return false
+      unless ← dischargeGrowthGoal gBound do return false
       unless ← dischargeDetGoal gCount do return false
       unless ← dischargeDetGoal gInit do return false
       subgoals.allM MVarId.isAssigned then
       return true
-    let (hasPoly, _) ← goal.withContext hasLocalBoundHint
-    if hasPoly then
+    if ← goal.withContext hasPolyBoundedSource then
       return ← tryCapturedIter
     return false
   -- 3. Inspect program head once (short-circuiting `Bind.bind` and `Functor.map` before `whnfR`).
@@ -1024,17 +1005,14 @@ private meta partial def pptFastSolve (goal : MVarId) (ranRootFunProp : IO.Ref B
     | some (`bind, _) | some (`map, _) => true
     | _ => false
   let mut isCondCache? : Option Bool := none
-  let getIsCond : MetaM Bool := do
-    if let some b := isCondCache? then return b
-    goal.withContext do
-      return (← Cslib.Tactic.withConditionalBody? stmt.program fun _ => pure true).isSome
   if !outHasMVar && (isRoot || !isCompoundSeq) then
     let mut eligibleForFunProp := true
     if isOracle then
       if (stmt.program.find? (·.isConstOf ``OracleComp.iterate)).isSome then
         eligibleForFunProp := false
       else if headAction.isNone then
-        let c ← getIsCond
+        let c ← goal.withContext do
+          return (← Cslib.Tactic.withConditionalBody? stmt.program fun _ => pure true).isSome
         isCondCache? := some c
         if c then eligibleForFunProp := false
     if eligibleForFunProp then
@@ -1064,45 +1042,56 @@ private meta partial def pptFastSolve (goal : MVarId) (ranRootFunProp : IO.Ref B
   | some (`bind, rule) =>
     if !outHasMVar then
       let ok ← tryApplyRuleFast goal rule fun subgoals => do
-        let [gFirst, gSecond] := subgoals | return false
+        let propGoals ← subgoals.filterM fun g => g.withContext do isProp (← g.getType)
+        let [gFirst, gSecond] := propGoals | return false
         unless ← pptFastSolve gFirst ranRootFunProp false (depth - 1) true do return false
-        pptFastSolve gSecond ranRootFunProp false (depth - 1) false
+        unless ← pptFastSolve gSecond ranRootFunProp false (depth - 1) false do return false
+        subgoals.allM MVarId.isAssigned
       if ok then return true
   | some (`map, rule) =>
     if !outHasMVar then
       let ok ← tryApplyRuleFast goal rule fun subgoals => do
-        let [gProg, gFn] := subgoals | return false
+        let propGoals ← subgoals.filterM fun g => g.withContext do isProp (← g.getType)
+        let [gProg, gFn] := propGoals | return false
         unless ← pptFastSolve gProg ranRootFunProp false (depth - 1) true do return false
-        dischargeDetGoal gFn
+        unless ← dischargeDetGoal gFn do return false
+        subgoals.allM MVarId.isAssigned
       if ok then return true
   | _ => pure ()
   -- 6. Conditionals (`cond` / `ite`), checked only when no structural head rule applied.
   if !outHasMVar && headAction.isNone then
-    let isCond ← getIsCond
-    isCondCache? := some isCond
+    let isCond ← match isCondCache? with
+      | some b => pure b
+      | none => goal.withContext do
+        return (← Cslib.Tactic.withConditionalBody? stmt.program fun _ => pure true).isSome
     if isCond then
       let rules := if isOracle then #[``IsOraclePPTOn.cond, ``IsOraclePPTOn.ite]
         else #[``IsPPTOn.cond, ``IsPPTOn.ite]
       let ok ← rules.anyM fun rule => tryApplyRuleFast goal rule fun subgoals => do
-        let [gCond, gYes, gNo] := subgoals | return false
+        let propGoals ← subgoals.filterM fun g => g.withContext do isProp (← g.getType)
+        let [gCond, gYes, gNo] := propGoals | return false
         unless ← dischargeDetGoal gCond do return false
         unless ← pptFastSolve gYes ranRootFunProp false (depth - 1) false do return false
-        pptFastSolve gNo ranRootFunProp false (depth - 1) false
+        unless ← pptFastSolve gNo ranRootFunProp false (depth - 1) false do return false
+        subgoals.allM MVarId.isAssigned
       if ok then return true
   -- 7. Local routine call (`IsPPTOn.preprocess` / `IsOraclePPTOn.preprocess`).
   let knownRule := if isOracle then oraclePptKnownCall else pptKnownCall
   if ← tryKnownCallFast knownRule goal outHasMVar then return true
-  -- 8. Named `@[program_certificate]` rules without eager premises (closed PPT).
+  -- 8. Named `@[program_certificate]` rules without eager premises or raw tidy premises.
   if !isOracle then
     let key? ← goal.withContext do observing? (Cslib.Tactic.efficiencyKey target)
     if let some key := key? then
+      let env ← getEnv
       let simpleCerts :=
-        ((Cslib.Tactic.certificateExt.getState (← getEnv)).getD key #[]).filter (·.2.isEmpty)
+        ((Cslib.Tactic.certificateExt.getState env).getD key #[]).filter (·.2.isEmpty)
       if !simpleCerts.isEmpty then
         let mut solvedCount := 0
         let mut solvedState? : Option Meta.SavedState := none
         let baseState ← saveState
         for (cert, _) in simpleCerts do
+          let some info := env.find? cert | continue
+          if ← Cslib.Tactic.PolyTime.typeHasRawPremise info.type then continue
           baseState.restore
           if ← tryApplyRuleFast goal cert (·.allM (solveSubgoal false)) then
             solvedCount := solvedCount + 1
