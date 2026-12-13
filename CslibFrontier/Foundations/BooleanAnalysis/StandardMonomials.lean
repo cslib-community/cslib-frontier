@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
-import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import Mathlib.Combinatorics.Colex
 
 /-!
@@ -252,8 +251,6 @@ noncomputable def graded [Fintype V] : AdmissibleOrder V where
     exact Nat.add_lt_add_left h _
 
 end AdmissibleOrder
-
-/-! ### Restrictions -/
 
 /-! ### Leading and standard monomials -/
 
@@ -581,7 +578,7 @@ theorem IsLeading.restrictOn {g : (V → Bool) → 𝕜} {S D : Finset V} (h : I
     all_goals rfl
 
 /-- A restriction maps a combination of standard monomials modulo an ideal to another. -/
-private theorem restrictOn_mem_standardSpan {g : (V → Bool) → 𝕜} (hg : g ∈ standardSpan o I)
+theorem restrictOn_mem_standardSpan {g : (V → Bool) → 𝕜} (hg : g ∈ standardSpan o I)
     (D : Finset V) (b : V → Bool) : restrictOn 𝕜 D b g ∈ standardSpan o I := by
   rw [mem_standardSpan_iff] at hg ⊢
   intro U hU
@@ -629,23 +626,5 @@ theorem subset_of_repr_ne_zero {T : Finset V} {g : (V → Bool) → 𝕜}
   intro i hi
   by_contra hiT
   exact disjoint_left.1 (disjoint_of_repr_restrictOn_ne_zero hU) hi (mem_sdiff.2 ⟨mem_univ i, hiT⟩)
-
-omit [Fintype V] [DecidableEq V] in
-/-- A function that depends only on at most `D` variables has degree at most `D`. -/
-theorem mem_lowDegree_of_dependsOn {R : Type*} [CommRing R] [Finite V] {T : Finset V} {D : ℕ}
-    (hT : #T ≤ D) {g : (V → Bool) → R}
-    (hg : ∀ x y : V → Bool, (∀ i ∈ T, x i = y i) → g x = g y) :
-    g ∈ lowDegree R V D := by
-  classical
-  have := Fintype.ofFinite V
-  have hEq : g = ∑ S ∈ T.powerset,
-      subsetMobius (fun W => g fun v => decide (v ∈ W)) S • monomial R S := by
-    funext x
-    rw [eq_sum_subsetMobius_of_local hg x]
-    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, monomial_apply]
-    exact sum_congr rfl fun S _ => by congr
-  rw [hEq]
-  exact sum_mem fun S hS =>
-    Submodule.smul_mem _ _ (monomial_mem_lowDegree ((card_le_card (mem_powerset.1 hS)).trans hT))
 
 end Cslib.BitString
