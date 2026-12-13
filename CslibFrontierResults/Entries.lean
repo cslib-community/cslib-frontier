@@ -3050,7 +3050,7 @@ register_result "rlm-stability" where
     Cslib.MachineLearning.IsRLM.integral_trueRisk_le_add_sqrt
   ]
   scope := "Regularizer r‖w‖² on a convex subset K of a real inner product space, losses convex \
-    and ρ-Lipschitz on K, m i.i.d. examples from an arbitrary probability measure. The rule \
+    and ρ-Lipschitz on K, m > 0 i.i.d. examples from an arbitrary probability measure. The rule \
     minimizes over K and the comparator ranges over K. The replace-one stability rate proved is \
     ρ² / (r m), half the source's; the oracle inequalities are stated with the source's \
     constants. Integrability of the losses of the rule's output is a hypothesis."
@@ -11994,6 +11994,44 @@ register_result "bvy-anchored-tagged-question-trace-comparison" where
     rate is at most that under the independent prior trial. The product inequality also allows \
     zero erasure rate. Outside-fleet source check by coord-6b6b1583 at \
     https://github.com/cslib-community/cslib-frontier/pull/6675#pullrequestreview-6002888082."
+
+register_result "bvy-anchored-actual-versus-anchor-trace-deviation" where
+  title := "Trace deviation between the actual and anchor questions"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Conditioning and triangle step after (53)–(54)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 26–27" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.leftTaggedPairAnchorTraceNormSq_le,
+    Cslib.PCP.AnchoredDependency.rightTaggedPairAnchorTraceNormSq_le
+  ]
+  scope := "For the fixed winning-law conditional density family, including null-label defaults, \
+    sum over unchecked coordinates and draw an anchored pair independently of the remaining \
+    winning transcript. Keep the restored checked label fixed when replacing the opposite \
+    player's question by its anchor. The squared full-trace-norm loss times the anchor rate is \
+    at most the tagged-question loss times (2α + 2), with α the anchor rate. Outside-fleet source \
+    check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6676#pullrequestreview-6002888164."
+
+register_result "anchored-supported-winning-conditional-marginals" where
+  title := "Supported conditional marginals of the anchored winning transcript"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Supported averaging step in Claims 5.15–5.16",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 27–28" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.quantumMarginalGivenMap_bobTranscriptProjection,
+    Cslib.PCP.AnchoredDependency.quantumMarginalGivenMap_aliceTranscriptProjection
+  ]
+  scope := "For either player, group the actual winning law by a supported observation of \
+    the other player's free tuple. The resulting reduced density is the normalized marginal \
+    of the checked-answer vector formed with that player's prior question law conditioned on \
+    the observation. This covers supported observations before the specialization to the \
+    noisy-anchor vectors and the treatment of null observations under prior redraw. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6677#pullrequestreview-6002899985."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"

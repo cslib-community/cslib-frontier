@@ -199,13 +199,18 @@ noncomputable def andreevCubeSplitCount (c : Circuit signature (2 ^ b + b * m) 1
     (andreevCubePoint b m x fun j => q j)
 
 /-- The splitting bound `D₀ = max 0 (2 ^ b - b - 1 - log₂ (G + 1)) / (b + log₂ (G + 1))` of
-Lemma 14, for `G` bottom gates. -/
-noncomputable def andreevCubeSplitBound (b G : ℕ) : ℝ :=
-  max 0 ((2 : ℝ) ^ b - b - 1 - Real.logb 2 (G + 1)) / (b + Real.logb 2 (G + 1))
+Lemma 14, for `G` bottom gates (defined explicitly as `0` at `b = 0` so the denominator
+`b + log₂ (G + 1)` is always at least `1` in the `else` branch). -/
+@[expose] noncomputable def andreevCubeSplitBound (b G : ℕ) : ℝ :=
+  if b = 0 then 0
+  else max 0 ((2 : ℝ) ^ b - b - 1 - Real.logb 2 (G + 1)) / (b + Real.logb 2 (G + 1))
 
-theorem andreevCubeSplitBound_nonneg (b G : ℕ) : 0 ≤ andreevCubeSplitBound b G :=
-  div_nonneg (le_max_left _ _) (add_nonneg (Nat.cast_nonneg _)
-    (Real.logb_nonneg one_lt_two (by have : (0 : ℝ) ≤ G := Nat.cast_nonneg G; linarith)))
+theorem andreevCubeSplitBound_nonneg (b G : ℕ) : 0 ≤ andreevCubeSplitBound b G := by
+  unfold andreevCubeSplitBound
+  split_ifs
+  · exact le_rfl
+  · exact div_nonneg (le_max_left _ _) (add_nonneg (Nat.cast_nonneg _)
+      (Real.logb_nonneg one_lt_two (by have : (0 : ℝ) ≤ G := Nat.cast_nonneg G; linarith)))
 
 /-- `D₀` is antitone in the number of gates. -/
 theorem andreevCubeSplitBound_anti (b : ℕ) {G G' : ℕ} (h : G ≤ G') :
@@ -217,12 +222,9 @@ theorem andreevCubeSplitBound_anti (b : ℕ) {G G' : ℕ} (h : G ≤ G') :
     Real.logb_nonneg one_lt_two (by have : (0 : ℝ) ≤ G := Nat.cast_nonneg G; linarith)
   have hlog0' : 0 ≤ Real.logb 2 (G' + 1) := hlog0.trans hlog
   unfold andreevCubeSplitBound
-  rcases le_or_gt ((2 : ℝ) ^ b - b - 1 - Real.logb 2 (G' + 1)) 0 with hn | hn
-  · rw [max_eq_left hn, zero_div]
-    exact div_nonneg (le_max_left _ _) (by positivity)
-  · rcases Nat.eq_zero_or_pos b with rfl | hb
-    · simp at hn; linarith
-    have hb1 : (1 : ℝ) ≤ b := Nat.one_le_cast.mpr hb
+  split_ifs with hb
+  · exact le_rfl
+  · have hb1 : (1 : ℝ) ≤ b := Nat.one_le_cast.mpr (Nat.pos_of_ne_zero hb)
     exact div_le_div₀ (le_max_left _ _) (max_le_max le_rfl (by linarith)) (by linarith)
       (by linarith)
 
@@ -352,12 +354,12 @@ private theorem two_pow_mul_andreevCubeSplitBound_le_walk
     Real.logb_nonneg one_lt_two (by have : (0 : ℝ) ≤ G := Nat.cast_nonneg G; linarith)
   have hmain := two_pow_mul_sub_le_mul_sum_walkSplitCount σ μ c hd hcomp q
   unfold andreevCubeSplitBound
-  rcases le_or_gt ((2 : ℝ) ^ b - b - 1 - Real.logb 2 (G + 1)) 0 with hn | hn
-  · rwa [max_eq_left hn, zero_div, mul_zero]
-  · rcases Nat.eq_zero_or_pos b with rfl | h0
-    · simp at hn; linarith
-    have hb : (1 : ℝ) ≤ b := Nat.one_le_cast.mpr h0
-    rwa [max_eq_right hn.le, ← mul_div_assoc, div_le_iff₀ (by linarith), mul_comm _ (_ + _)]
+  split_ifs with hb0
+  · rwa [mul_zero]
+  · have hb : (1 : ℝ) ≤ b := Nat.one_le_cast.mpr (Nat.pos_of_ne_zero hb0)
+    rcases le_or_gt ((2 : ℝ) ^ b - b - 1 - Real.logb 2 (G + 1)) 0 with hn | hn
+    · rwa [max_eq_left hn, zero_div, mul_zero]
+    · rwa [max_eq_right hn.le, ← mul_div_assoc, div_le_iff₀ (by linarith), mul_comm _ (_ + _)]
 
 /-- **Lemma 14** (Reitwiessner, Lemma 14): for a circuit of depth at most two computing
 `andreev b m` with `G` bottom gates and every cube `q`, the number of splitting bottom gates
@@ -649,7 +651,7 @@ theorem mul_andreevCubeSplitBound_le (c : Circuit signature (2 ^ b + b * m) 1)
     mul_comm] using h.trans (Nat.cast_le.mpr (sum_le_sum fun _ _ => min_le_right _ _))
 
 private theorem min_le_of_mul_andreevCubeSplitBound_le {G : ℕ} {r : ℝ}
-    (hr : 0 < r) (hmain : (m : ℝ) * andreevCubeSplitBound b G ≤ r * b * G) :
+    (hb : 0 < b) (hr : 0 < r) (hmain : (m : ℝ) * andreevCubeSplitBound b G ≤ r * b * G) :
     min (((2 : ℝ) ^ b) ^ 2) ((m : ℝ) * ((2 : ℝ) ^ b - 3 * b - 1) /
       (3 * r * (b : ℝ) ^ 2)) ≤ G := by
   have hG : (0 : ℝ) ≤ G := Nat.cast_nonneg G
@@ -657,8 +659,6 @@ private theorem min_le_of_mul_andreevCubeSplitBound_le {G : ℕ} {r : ℝ}
   · exact (min_le_left _ _).trans hbig
   refine (min_le_right _ _).trans ?_
   push Not at hbig
-  rcases Nat.eq_zero_or_pos b with hb | hb
-  · subst hb; simp
   have hb1 : (1 : ℝ) ≤ b := Nat.one_le_cast.mpr hb
   rcases le_or_gt ((2 : ℝ) ^ b - 3 * b - 1) 0 with hn | hn
   · exact (div_nonpos_of_nonpos_of_nonneg (mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg m) hn)
@@ -673,8 +673,9 @@ private theorem min_le_of_mul_andreevCubeSplitBound_le {G : ℕ} {r : ℝ}
     calc Real.logb 2 ((G : ℝ) + 1) ≤ Real.logb 2 ((2 : ℝ) ^ (2 * b)) :=
           Real.logb_le_logb_of_le one_lt_two (by linarith) hGN
       _ = 2 * b := by exact_mod_cast Real.logb_two_pow (2 * b)
-  have hD : ((2 : ℝ) ^ b - 3 * b - 1) / (3 * b) ≤ andreevCubeSplitBound b G :=
-    div_le_div₀ (le_max_left _ _)
+  have hD : ((2 : ℝ) ^ b - 3 * b - 1) / (3 * b) ≤ andreevCubeSplitBound b G := by
+    simp only [andreevCubeSplitBound, hb.ne', ↓reduceIte]
+    exact div_le_div₀ (le_max_left _ _)
       ((show (2 : ℝ) ^ b - 3 * b - 1 ≤ (2 : ℝ) ^ b - b - 1 - Real.logb 2 (G + 1) by
         linarith).trans (le_max_right _ _)) (by linarith) (by linarith)
   have hstep := (mul_le_mul_of_nonneg_left hD (Nat.cast_nonneg m)).trans hmain
@@ -682,8 +683,9 @@ private theorem min_le_of_mul_andreevCubeSplitBound_le {G : ℕ} {r : ℝ}
   rw [mul_div_assoc', div_le_iff₀ (by positivity)] at hstep
   nlinarith
 
-/-- **Theorem 13, explicit form**: `G ≥ min (N ^ 2) (m (N - 3 b - 1) / (3 b ^ 2))`, `N = 2 ^ b`. -/
-theorem min_le_card_outputBottomGates (c : Circuit signature (2 ^ b + b * m) 1)
+/-- **Theorem 13, explicit form**: for `0 < b`,
+`G ≥ min (N ^ 2) (m (N - 3 b - 1) / (3 b ^ 2))`, `N = 2 ^ b`. -/
+theorem min_le_card_outputBottomGates (hb : 0 < b) (c : Circuit signature (2 ^ b + b * m) 1)
     (hd : c.depth ≤ 2) (hcomp : c.Computes interpretation (single (andreev b m)))
     (hcoh : ∀ k ∈ outputBottomGates c 0,
       IsSignCoherent (andreevBlockVar b m) (inputWeight c.program k)) :
@@ -691,7 +693,7 @@ theorem min_le_card_outputBottomGates (c : Circuit signature (2 ^ b + b * m) 1)
       #(outputBottomGates c 0) := by
   have h := mul_andreevCubeSplitBound_le c hd hcomp hcoh
   simpa only [mul_one] using min_le_of_mul_andreevCubeSplitBound_le
-    (b := b) (m := m) (G := #(outputBottomGates c 0)) (by norm_num : (0 : ℝ) < 1)
+    (b := b) (m := m) (G := #(outputBottomGates c 0)) hb (by norm_num : (0 : ℝ) < 1)
     (by simpa only [one_mul] using h)
 
 /-- **Theorem 13, balanced form**: if `b m = N = 2 ^ b`, then `G ≥ N (N - 3 b - 1) / (3 b ^ 3)`,
@@ -702,8 +704,8 @@ theorem le_card_outputBottomGates_of_balanced (c : Circuit signature (2 ^ b + b 
       IsSignCoherent (andreevBlockVar b m) (inputWeight c.program k))
     (hbal : b * m = 2 ^ b) :
     (2 : ℝ) ^ b * ((2 : ℝ) ^ b - 3 * b - 1) / (3 * (b : ℝ) ^ 3) ≤ #(outputBottomGates c 0) := by
-  have hmin := min_le_card_outputBottomGates c hd hcomp hcoh
   have hb : 0 < b := Nat.pos_of_ne_zero fun h => by simp [h] at hbal
+  have hmin := min_le_card_outputBottomGates hb c hd hcomp hcoh
   have hb1 : (1 : ℝ) ≤ b := Nat.one_le_cast.mpr hb
   have hbalR : (m : ℝ) * b = (2 : ℝ) ^ b := by exact_mod_cast Nat.mul_comm m b ▸ hbal
   have heq : (m : ℝ) * ((2 : ℝ) ^ b - 3 * b - 1) / (3 * (b : ℝ) ^ 2) =
@@ -845,11 +847,11 @@ theorem mul_andreevCubeSplitBound_le_of_signRank_le_two
     exact (min_le_right _ _).trans ((sum_le_sum fun j _ => by
       simpa only [S, he, ↓reduceIte] using hruns j k).trans_eq (by simp [mul_comm]))
 
-/-- **Explicit sign-rank-two bound.** With no exceptions, sign-rank at most two per block
-loses a factor of two in the explicit sign-coherent gate bound. In particular at balance
+/-- **Explicit sign-rank-two bound.** For `0 < b`, with no exceptions, sign-rank at most two per
+block loses a factor of two in the explicit sign-coherent gate bound. In particular at balance
 `b m = N = 2 ^ b` the lower bound is `N (N - 3 b - 1) / (6 b ^ 3)`. -/
 theorem min_le_card_outputBottomGates_of_signRank_le_two
-    (c : Circuit signature (2 ^ b + b * m) 1)
+    (hb : 0 < b) (c : Circuit signature (2 ^ b + b * m) 1)
     (hd : c.depth ≤ 2) (hcomp : c.Computes interpretation (single (andreev b m)))
     (f : Fin b → Fin c.size → Fin m → Bool)
     (hr : ∀ j, signRank (f j) ≤ 2)
@@ -865,7 +867,7 @@ theorem min_le_card_outputBottomGates_of_signRank_le_two
     simpa only [inter_empty, card_empty, zero_mul, zero_add, sdiff_empty, Nat.cast_mul,
       Nat.cast_ofNat, mul_comm (#(outputBottomGates c 0) : ℝ)] using h
   simpa only [show (3 : ℝ) * 2 = 6 by norm_num] using
-    min_le_of_mul_andreevCubeSplitBound_le (by norm_num : (0 : ℝ) < 2) h'
+    min_le_of_mul_andreevCubeSplitBound_le hb (by norm_num : (0 : ℝ) < 2) h'
 
 -- At b = 16 and m = 4096, the bound forces at least 174632 bottom gates.
 private example : min (((2 : ℝ) ^ 16) ^ 2) ((4096 : ℝ) * (2 ^ 16 - 3 * 16 - 1) /
