@@ -3414,6 +3414,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Conc
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.UnipotentFactorization
 public import CslibFrontier.Computability.GenericRAM.Native.HeavyBranchFold
 public import CslibFrontier.Probability.StatisticalDistance.ClosedForm
+public import CslibFrontier.Computability.Communication.DirectProduct.Gamma2Dual
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Circuit
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.MinimalAnd
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.SubclassBarrier
@@ -3798,6 +3799,7 @@ public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.Mo
 public import CslibFrontier.Algorithms.Lean.TSP.Walk
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentPRF
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingValid
+public import CslibFrontier.Computability.Communication.DirectProduct.TensorSubmult
 public import CslibFrontier.Tactic.Negligible
 public import CslibFrontier.Computability.DecisionTree.MonotoneAddress
 public import CslibFrontier.Crypto.Computational.Encryption.Roulette
@@ -15904,6 +15906,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.OrDegree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.LinearProbing
 public import CslibFrontier.Foundations.Data.List.Perm
 public import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
+public import CslibFrontier.Computability.Communication.DirectProduct.ProtocolBounds
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Hoeffding
 public import CslibFrontier.Foundations.Analysis.Asymptotics.RecursiveAmplification
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Postponed
