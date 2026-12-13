@@ -7,8 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate (Mathlib)
 
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
+public import CslibFrontier.Init
+public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.NumberTheory.PrimeAvoidance
 import Mathlib.LinearAlgebra.Matrix.Dual
 
@@ -18,6 +20,8 @@ import Mathlib.LinearAlgebra.Matrix.Dual
 The prime descent in Section 17 of [OpenAI2026HamiltonianPermanent] clears a
 rational row relation by a maximal minor. Avoiding the prime factors of this
 minor preserves the relation over every extension of the chosen prime field.
+The matrix may have arbitrarily many rows. Finitely many columns suffice to
+ensure that a finite subfamily of the rows spans the rational row space.
 
 ## Main results
 
@@ -30,98 +34,89 @@ public section
 
 namespace Matrix
 
-open Submodule Finset
+open Submodule
 
 variable {m n : Type*}
 
 /-- The row span consists of exactly the linear forms vanishing on the kernel. -/
-theorem mem_rowSpan_iff_annihilates_kernel [Finite m] [Fintype n]
+theorem mem_rowSpan_iff_annihilates_kernel [Fintype n]
     {K : Type*} [Field K] (A : Matrix m n K) (u : n → K) :
     u ∈ span K (Set.range A.row) ↔ ∀ v, A *ᵥ v = 0 → u ⬝ᵥ v = 0 := by
   classical
-  let _ := Fintype.ofFinite m
-  constructor
-  · rw [← range_vecMulLinear]
-    rintro ⟨w, rfl⟩ v hv
-    change (w ᵥ* A) ⬝ᵥ v = 0
-    rw [← dotProduct_mulVec, hv, dotProduct_zero]
-  · intro h
-    let E := dotProductEquiv K n
-    have hker : ⨅ i, LinearMap.ker (E (A.row i)) ≤ LinearMap.ker (E u) := by
-      intro v hv
-      exact h v (funext fun i => (Submodule.mem_iInf _).mp hv i)
-    obtain ⟨w, hw⟩ := (mem_span_range_iff_exists_fun K).mp (mem_span_of_iInf_ker_le_ker hker)
-    apply (mem_span_range_iff_exists_fun K).mpr
-    exact ⟨w, E.injective (by simpa only [map_sum, map_smul] using hw)⟩
+  rw [← Subspace.forall_mem_dualAnnihilator_apply_eq_zero_iff,
+    (dotProductEquiv K n).surjective.forall]
+  refine forall_congr' fun v => ?_
+  rw [← SetLike.mem_coe, coe_dualAnnihilator_span, Set.mem_ofPred_eq, Set.range_subset_iff]
+  simp [dotProduct_comm v, funext_iff, mulVec, row]
 
 /-- A single bounded nonzero determinant clears every rational row relation of
 an integer matrix. The bound depends on the rank and entry height. -/
-theorem exists_bounded_row_denominator [Finite m] [Finite n]
+theorem exists_bounded_row_denominator [Finite n]
     (A : Matrix m n ℤ) (B : ℕ) (hB : ∀ i j, |A i j| ≤ B) :
-    let Q := A.map (Int.castRingHom ℚ)
-    ∃ d : ℤ, d ≠ 0 ∧ |d| ≤ (Nat.factorial Q.rank * B ^ Q.rank : ℕ) ∧
-      ∀ u : n → ℤ, (fun j => (u j : ℚ)) ∈ span ℚ (Set.range Q.row) →
+    ∃ d : ℤ, d ≠ 0 ∧ |d| ≤ (Nat.factorial (A.map (Int.castRingHom ℚ)).rank *
+      B ^ (A.map (Int.castRingHom ℚ)).rank : ℕ) ∧
+      ∀ u : n → ℤ, (fun j => (u j : ℚ)) ∈ span ℚ (Set.range (A.map (Int.castRingHom ℚ)).row) →
         d • u ∈ span ℤ (Set.range A.row) := by
   classical
-  let _ := Fintype.ofFinite m
-  let _ := Fintype.ofFinite n
-  let Q := A.map (Int.castRingHom ℚ)
-  obtain ⟨r, c, _, _, hdet⟩ := exists_submatrix_det_ne_zero Q
+  let φ := Int.castRingHom ℚ
+  let Q := A.map φ
+  -- A finite row basis suffices even when the original row type is infinite.
+  obtain ⟨κ, i, _, hspan, hrows⟩ := exists_linearIndependent' ℚ Q.row
+  have : Finite κ := hrows.finite
+  let _ := Fintype.ofFinite κ
+  let T := Q.submatrix i id
+  change span ℚ (Set.range T.row) = _ at hspan
+  change LinearIndependent ℚ T.row at hrows
+  have hrank : T.rank = Q.rank := by
+    refine le_antisymm (rank_submatrix_le Q i id) ?_
+    have h (j : m) : Q.row j ∈ LinearMap.range T.vecMulLinear := by
+      rw [range_vecMulLinear, hspan]
+      exact subset_span ⟨j, rfl⟩
+    choose C hC using fun j => LinearMap.mem_range.mp (h j)
+    have hQ : Q = Matrix.of C * T := Matrix.ext fun j k => congrFun (hC j).symm k
+    exact (congrArg rank hQ).trans_le (rank_mul_le_right _ _)
+  obtain ⟨a, c, ha, _, hdet⟩ := exists_submatrix_det_ne_zero T
+  -- A maximal minor of T uses every basis row.
+  have hsurj := ha.surjective_of_finite
+    (Fintype.equivOfCardEq (by rw [Fintype.card_fin, hrows.rank_matrix]))
+  let r := i ∘ a
   let S := (A.submatrix r c).transpose
   let d := S.det
-  have hcast : (d : ℚ) = (Q.submatrix r c).det := by
+  have hcast : φ d = (T.submatrix a c).det := by
     rw [show d = (A.submatrix r c).det from det_transpose _]
-    exact (Int.castRingHom ℚ).map_det _
-  have hd : d ≠ 0 := by
-    intro h
-    simp [← hcast, h] at hdet
+    exact φ.map_det _
+  have hd : d ≠ 0 := fun h => hdet (by rw [← hcast, h, map_zero])
   have hsize : |d| ≤ (Nat.factorial Q.rank * B ^ Q.rank : ℕ) := by
+    rw [← hrank]
     simpa [d, nsmul_eq_mul] using det_le (abv := AbsoluteValue.abs)
       (show ∀ i j, |S i j| ≤ B from fun i j => hB (r j) (c i))
   refine ⟨d, hd, hsize, ?_⟩
   intro u hu
-  let T := Q.submatrix r id
-  have hrows : LinearIndependent ℚ T.row := by
-    let π : (n → ℚ) →ₗ[ℚ] (Fin Q.rank → ℚ) := LinearMap.pi fun i => LinearMap.proj (c i)
-    exact LinearIndependent.of_comp π (linearIndependent_row_iff_isUnit.mpr
-      ((isUnit_iff_isUnit_det _).mpr (isUnit_iff_ne_zero.mpr hdet)))
-  have hspan : span ℚ (Set.range T.row) = span ℚ (Set.range Q.row) := by
-    apply Submodule.eq_of_le_of_finrank_le
-    · exact span_mono (fun _ ⟨i, hi⟩ => ⟨r i, hi⟩)
-    · rw [finrank_span_range_row, finrank_span_eq_card hrows, Fintype.card_fin]
-  rw [← hspan, ← range_vecMulLinear] at hu
+  have hspan' : span ℚ (Set.range (Q.submatrix r id).row) = span ℚ (Set.range Q.row) := by
+    change span ℚ (Set.range (T.row ∘ a)) = _
+    rw [hsurj.range_comp, hspan]
+  rw [← hspan', ← range_vecMulLinear] at hu
   obtain ⟨v, hv⟩ := hu
-  have hcol (j : n) : ∑ i, v i * (A (r i) j : ℚ) = (u j : ℚ) := congrFun hv j
-  have hS : S.map (Int.castRingHom ℚ) *ᵥ v = fun i => (u (c i) : ℚ) := by
-    funext i
-    simpa [S, mulVec, dotProduct, mul_comm] using hcol (c i)
+  change v ᵥ* (A.submatrix r id).map φ = φ ∘ u at hv
+  have hS : S.map φ *ᵥ v = φ ∘ (u ∘ c) := by
+    unfold S
+    rw [transpose_map, mulVec_transpose]
+    exact funext fun i => congrFun hv (c i)
   let z := S.cramer (u ∘ c)
-  have hz : (fun i => (z i : ℚ)) = (d : ℚ) • v :=
-    map_cramer_eq_det_smul (Int.castRingHom ℚ) hS
-  have hzrow : d • u = ∑ i, z i • A.row (r i) := by
-    funext j
-    simp only [Pi.smul_apply, Finset.sum_apply, smul_eq_mul]
-    apply Int.cast_injective (α := ℚ)
-    push_cast
-    simp only [fun i => congrFun hz i, Pi.smul_apply, smul_eq_mul, mul_assoc, ← mul_sum]
-    rw [← hcol j]
-    rfl
-  rw [hzrow]
-  exact Submodule.sum_mem _ fun i _ => smul_mem _ _ (subset_span ⟨r i, rfl⟩)
-
-private theorem cast_mem_rowSpan {K : Type*} [Field K] (A : Matrix m n ℤ)
-    {u : n → ℤ} (hu : u ∈ span ℤ (Set.range A.row)) :
-    (fun j => (u j : K)) ∈ span K (Set.range (A.map (Int.castRingHom K)).row) := by
-  induction hu using Submodule.span_induction with
-  | mem v hv => obtain ⟨i, rfl⟩ := hv; exact subset_span ⟨i, rfl⟩
-  | zero => simp only [Pi.zero_apply, Int.cast_zero]; exact zero_mem _
-  | add x y _ _ hx hy => simpa [Pi.add_def] using add_mem hx hy
-  | smul z v _ hv => simpa [Pi.smul_def, smul_eq_mul] using smul_mem _ (z : K) hv
+  have hz : φ ∘ z = φ d • v := map_cramer_eq_det_smul φ hS
+  -- Verify the integral combination by casting back to ℚ.
+  apply span_mono (Set.range_comp_subset_range r A.row)
+  change _ ∈ span ℤ (Set.range (A.submatrix r id).row)
+  rw [← range_vecMulLinear]
+  refine ⟨z, funext fun j => Int.cast_injective (α := ℚ) ?_⟩
+  change φ ((z ᵥ* A.submatrix r id) j) = φ ((d • u) j)
+  rw [φ.map_vecMul, hz, smul_vecMul, hv]
+  simp [smul_eq_mul]
 
 /-- One prime of polynomial numerical size in the denominator bit bound preserves
 every integral vector in the rational row span, over every extension field. The
 positive exceptional factor allows simultaneous specialization of fixed constants. -/
-theorem exists_prime_preserving_rowSpan [Finite m] [Finite n]
+theorem exists_prime_preserving_rowSpan [Finite n]
     (A : Matrix m n ℤ) (B b E : ℕ)
     (hB : ∀ i j, |A i j| ≤ B) (hE : 0 < E)
     (hb : E * (Nat.factorial (A.map (Int.castRingHom ℚ)).rank *
@@ -143,11 +138,9 @@ theorem exists_prime_preserving_rowSpan [Finite m] [Finite n]
     intro h
     have hdiv := (CharP.intCast_eq_zero_iff K p d).mp h
     exact hgood (dvd_mul_of_dvd_right (by simpa using Int.natAbs_dvd_natAbs.mpr hdiv) _)
-  have h := cast_mem_rowSpan (K := K) A (hden u hu)
-  have hcast : (fun j => ((d • u) j : K)) = (d : K) • fun j => (u j : K) := by
-    ext j
-    simp [smul_eq_mul]
-  rw [hcast] at h
-  simpa [smul_smul, hdK] using smul_mem _ (d : K)⁻¹ h
+  let f := (Algebra.linearMap ℤ K).compLeft n
+  have h := image_span_subset_span f _ (Set.mem_image_of_mem f (hden u hu))
+  rw [map_smul, ← Int.cast_smul_eq_zsmul K, ← Set.range_comp] at h
+  exact (Submodule.smul_mem_iff _ hdK).mp (span_subset_span ℤ K _ h)
 
 end Matrix
