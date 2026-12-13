@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
-import CslibFrontier.Foundations.Data.BitString.Combination.RankSum
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 
