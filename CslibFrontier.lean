@@ -1496,6 +1496,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Matroid.LowerBound
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage4
 public import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Basic
 public import CslibFrontier.Computability.Complexity.Parameterized.Distillation
+public import CslibFrontier.Computability.QueryComplexity.AndOrTree.Reluctant.Simulation
 public import CslibFrontier.Foundations.Probability.FourierFooling
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelAppend
 public import CslibFrontier.Logics.Propositional.CNF.KWiseIndependent.Trinomial
@@ -16115,6 +16116,7 @@ public import CslibFrontier.Computability.Complexity.CookLevin.Witness
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.Baranyai
 public import CslibFrontier.GameTheory.FairDivision.Basic
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.GapLToPL
+public import CslibFrontier.Computability.QueryComplexity.AndOrTree.Reluctant.Contraction
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
 public import CslibFrontier.Probability.MoserTardos.Witness
 public import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
