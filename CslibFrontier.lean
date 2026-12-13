@@ -10562,6 +10562,7 @@ public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Internal
 public import CslibFrontier.Foundations.LinearAlgebra.FreeAlgebra
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.ScanGEdges
 public import CslibFrontier.MachineLearning.Rademacher.UniformMargin
+public import CslibFrontier.Crypto.Computational.CocksIBE.Concrete
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.Internal
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.WhiteFaces
