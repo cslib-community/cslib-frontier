@@ -9812,6 +9812,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Geome
 public import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 public import CslibFrontier.Crypto.Game.Hop
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDKkt
+public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT
 public import CslibFrontier.Computability.Probabilistic.PPT.Capture
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.FlatSnap
 public import CslibFrontier.Computability.CostedIR.WordRAM.Compile.Core
