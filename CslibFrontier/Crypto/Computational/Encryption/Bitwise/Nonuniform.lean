@@ -89,7 +89,7 @@ private noncomputable def advisedBitwiseToSingle
       ⟨fun k pk' => adversary.choose ((k, dropDelimited a), pk'), adversary.guess⟩).choose n pk
   guess :=
     (bitwiseToSingle (fun _ _ _ _ => false) encrypt (fun _ => 0)
-      ⟨fun _ _ => pure (([], []), []), adversary.guess⟩).guess
+      ⟨fun _ _ => pure { msg₀ := [], msg₁ := [], state := [] }, adversary.guess⟩).guess
 
 private theorem isPPT_advisedBitwiseToSingle
     {valid : ℕ → List Bool → List Bool → List Bool → List Bool → Bool}
@@ -268,7 +268,7 @@ theorem nonuniformWordINDCPA_of_nonuniformINDCPAOn_validBoundedWords
     simp only [gameOn, AdvisedAdversaryOf.withAdvice, pmf_norm, apply_ite ProbComp.eval]
     refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys =>
       Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun choice hchoice => ?_
-    have hmsgLen : (ChoiceOut.msg₀ choice).length ≤ maxLen n := by
+    have hmsgLen : choice.msg₀.length ≤ maxLen n := by
       have hout := hchooseLen ((n, advice n), keys.1) choice hchoice
       have hk : keys.1.length ≤ ck * (n + 1) ^ dk := (hpkLen n keys hkeys).trans (hpkPoly n)
       have ha : (advice n).length ≤ cv * (n + 1) ^ dv := hadvPoly n
@@ -276,9 +276,8 @@ theorem nonuniformWordINDCPA_of_nonuniformINDCPAOn_validBoundedWords
           4 * n + 2 * (cv * (n + 1) ^ dv) + 2 * (ck * (n + 1) ^ dk) + 10 := by
         unfold encAdvisedInput encAdvisedInputWith
         enc_len
-      have hm₀ : (ChoiceOut.msg₀ choice).length ≤ (encChoiceOut encBits choice).length := by
-        dsimp only [ChoiceOut.msg₀, ChoiceOut.msgs]
-        enc_len
+      have hm₀ : choice.msg₀.length ≤ (encChoiceOut encBits choice).length := by
+        enc_len [encChoiceOut_apply, encChoiceOutFields, encMessagePair_apply]
       exact hm₀.trans (hout.trans (Nat.mul_le_mul_left ca (Nat.pow_le_pow_left hin da)))
     simp only [validBoundedWords, decide_eq_true hmsgLen, Bool.and_true]
   simpa only [heqGame] using hbounded maxLen hmax advice hadvice adversary hadversary

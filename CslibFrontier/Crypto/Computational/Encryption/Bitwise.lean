@@ -471,7 +471,7 @@ theorem isPPTOn_bitwiseToSingle_choose_advised
       (fun ⟨⟨⟨n, a⟩, pk⟩, split⟩ =>
         (bitwiseToSingleAt (fun k => valid k a) encrypt (fun k => maxLen k a)
           ⟨fun k pk' => choose ((k, a), pk'), guess⟩ split).choose n pk) := by
-    realize_ppt [bitwiseToSingleAt, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ChoiceOut.state]
+    realize_ppt [bitwiseToSingleAt]
   realize_ppt [bitwiseToSingle]
 
 /-! ### Coordinate hybrid games and exact advantage identity -/
