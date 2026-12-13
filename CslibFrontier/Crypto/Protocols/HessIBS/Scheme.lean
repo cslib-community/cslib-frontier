@@ -12,20 +12,8 @@ public import CslibFrontier.Crypto.Computational.Pairing.BLS
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level Hess identity-based signatures over decodable pairing families
@@ -319,42 +307,10 @@ theorem isValidSig_iff_decodeSig_isSome (P : DecodablePairingGroupFamily) (d : P
 theorem computableInPolyTime_isValidSig (P : DecodablePairingGroupFamily) :
     ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => isValidSig P p.1 p.2)
       (encDescWord P.toPairingGroupFamily) encBool := by
-  have hdec : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool => hessPairDecoder.decode p.2)
-      (encDescWord P.toPairingGroupFamily) encWordPair :=
-    hessPairDecoder.computableInPolyTime.comp (by fun_prop)
-  have hreenc : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool => encWordPair (hessPairDecoder.decode p.2))
-      (encDescWord P.toPairingGroupFamily) encBits :=
-    ComputableInPolyTime.encoding_comp hdec
-  have hdec1 : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool => (hessPairDecoder.decode p.2).1)
-      (encDescWord P.toPairingGroupFamily) encBits := by fun_prop
-  have hdec2 : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool => (hessPairDecoder.decode p.2).2)
-      (encDescWord P.toPairingGroupFamily) encBits := by fun_prop
-  have helem : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool => P.isElem₀ (p.1, (hessPairDecoder.decode p.2).1))
-      (encDescWord P.toPairingGroupFamily) encBool :=
-    P.computableInPolyTime_isElem₀_app (by fun_prop) hdec1
-  have hofBits : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool => ofBits (hessPairDecoder.decode p.2).2)
-      (encDescWord P.toPairingGroupFamily) encNat :=
-    ComputableInPolyTime.bitsToNat.comp hdec2
-  have hord : ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => P.G₀.order p.1)
-      (encDescWord P.toPairingGroupFamily) encNat :=
-    P.G₀.computableInPolyTime_order.comp (by fun_prop)
-  have hmod : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool => ofBits (hessPairDecoder.decode p.2).2 % P.G₀.order p.1)
-      (encDescWord P.toPairingGroupFamily) encNat :=
-    ComputableInPolyTime.binary_mod' hofBits hord
-  have hbits : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool =>
-        (ofBits (hessPairDecoder.decode p.2).2 % P.G₀.order p.1).bits)
-      (encDescWord P.toPairingGroupFamily) encBits :=
-    hmod.of_enc_eq fun _ => rfl
-  unfold isValidSig
-  fun_prop
+  have _ := P.computableInPolyTime_isElem₀
+  have _ := P.G₀.computableInPolyTime_order
+  have _ := hessPairDecoder.computableInPolyTime
+  realize_ppt [isValidSig, encDescWord]
 
 /-! ### Word-level Hess IBS algorithms and efficiency certificates -/
 
@@ -393,17 +349,8 @@ theorem computableInPolyTime_hessExtractWord (P : PairingGroupFamily) :
     ComputableInPolyTime (fun p : P.G₀.Desc × List Bool × List Bool =>
         hessExtractWord P p.1 p.2.1 p.2.2)
       (encDescWordPair P) encBits := by
-  unfold hessExtractWord
-  have hd : ComputableInPolyTime (fun p : P.G₀.Desc × List Bool × List Bool => p.1)
-      (encDescWordPair P) P.G₀.encDesc := by fun_prop
-  have hof : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool => ofBits p.2.1)
-      (encDescWordPair P) encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  have hq : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool => p.2.2)
-      (encDescWordPair P) encBits := by fun_prop
-  exact P.G₀.computableInPolyTime_smul.comp (hd.prod (hof.prod hq))
+  have _ := P.G₀.computableInPolyTime_smul
+  realize_ppt [hessExtractWord, encDescWordPair, encWordPair]
 
 /-- On canonical inputs, `hessExtractWord` computes `P.G₀.encode d (s • qid)`. -/
 theorem hessExtractWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc)
@@ -420,16 +367,9 @@ theorem hessExtractWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc)
 theorem computableInPolyTime_hessCommitWord (P : PairingGroupFamily) :
     ComputableInPolyTime (fun p : P.G₀.Desc × ℕ => hessCommitWord P p.1 p.2)
       (encDescNat P) encBits := by
-  unfold hessCommitWord
-  have hd : ComputableInPolyTime (fun p : P.G₀.Desc × ℕ => p.1)
-      (encDescNat P) P.G₀.encDesc := by fun_prop
-  have hgen : ComputableInPolyTime
-      (fun p : P.G₀.Desc × ℕ => P.GT.encode p.1 (P.GT.generator p.1))
-      (encDescNat P) encBits :=
-    P.GT.computableInPolyTime_generator.comp hd
-  have hk : ComputableInPolyTime (fun p : P.G₀.Desc × ℕ => p.2) (encDescNat P) encNat := by
-    fun_prop
-  exact P.GT.computableInPolyTime_smul.comp (hd.prod (hk.prod hgen))
+  have _ := P.GT.computableInPolyTime_smul
+  have _ := P.GT.computableInPolyTime_generator
+  realize_ppt [hessCommitWord, encDescNat]
 
 /-- `hessCommitWord` computes `P.GT.encode d ((toParams P d).commit k)`. -/
 theorem hessCommitWord_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (k : ℕ) :
@@ -450,43 +390,10 @@ theorem computableInPolyTime_hessSignCoreWord (P : PairingGroupFamily) :
       (fun p : P.G₀.Desc × List Bool × ℕ × List Bool =>
         hessSignCoreWord P p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encDescWordNatWord P) encBits := by
-  unfold hessSignCoreWord
-  have hd : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × ℕ × List Bool => p.1)
-      (encDescWordNatWord P) P.G₀.encDesc := by fun_prop
-  have hsk : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × ℕ × List Bool => p.2.1)
-      (encDescWordNatWord P) encBits := by fun_prop
-  have hk : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × ℕ × List Bool => p.2.2.1)
-      (encDescWordNatWord P) encNat := by fun_prop
-  have hv : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × ℕ × List Bool => p.2.2.2)
-      (encDescWordNatWord P) encBits := by fun_prop
-  have hof : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × ℕ × List Bool => ofBits p.2.2.2)
-      (encDescWordNatWord P) encNat :=
-    ComputableInPolyTime.bitsToNat.comp hv
-  have hvSk : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × ℕ × List Bool => P.G₀.smul (p.1, ofBits p.2.2.2, p.2.1))
-      (encDescWordNatWord P) encBits :=
-    P.G₀.computableInPolyTime_smul.comp (hd.prod (hof.prod hsk))
-  have hgen : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × ℕ × List Bool => P.G₀.encode p.1 (P.G₀.generator p.1))
-      (encDescWordNatWord P) encBits :=
-    P.G₀.computableInPolyTime_generator.comp hd
-  have hkG₀ : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × ℕ × List Bool =>
-        P.G₀.smul (p.1, p.2.2.1, P.G₀.encode p.1 (P.G₀.generator p.1)))
-      (encDescWordNatWord P) encBits :=
-    P.G₀.computableInPolyTime_smul.comp (hd.prod (hk.prod hgen))
-  have hu : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × ℕ × List Bool =>
-        P.G₀.add (p.1, P.G₀.smul (p.1, ofBits p.2.2.2, p.2.1),
-          P.G₀.smul (p.1, p.2.2.1, P.G₀.encode p.1 (P.G₀.generator p.1))))
-      (encDescWordNatWord P) encBits :=
-    P.G₀.computableInPolyTime_add.comp (hd.prod (hvSk.prod hkG₀))
-  exact ComputableInPolyTime.encoding_comp (hu.prod hv)
+  have _ := P.G₀.computableInPolyTime_add
+  have _ := P.G₀.computableInPolyTime_smul
+  have _ := P.G₀.computableInPolyTime_generator
+  realize_ppt [hessSignCoreWord, encDescWordNatWord]
 
 /-- On canonical inputs, `hessSignCoreWord` matches `encodeSig` of `Params.sign`. -/
 theorem hessSignCoreWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc)
@@ -509,57 +416,12 @@ theorem computableInPolyTime_hessRecoverCommitWord (P : PairingGroupFamily) :
       (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
         hessRecoverCommitWord P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
       (encDescFourWords P) encBits := by
-  unfold hessRecoverCommitWord
-  have hd : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool => p.1)
-      (encDescFourWords P) P.G₀.encDesc := by fun_prop
-  have hmpk : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool => p.2.1)
-      (encDescFourWords P) encBits := by fun_prop
-  have hqid : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool => p.2.2.1)
-      (encDescFourWords P) encBits := by fun_prop
-  have hu : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool => p.2.2.2.1)
-      (encDescFourWords P) encBits := by fun_prop
-  have hv : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool => p.2.2.2.2)
-      (encDescFourWords P) encBits := by fun_prop
-  have hgen₁ : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
-        P.G₁.encode p.1 (P.G₁.generator p.1))
-      (encDescFourWords P) encBits :=
-    P.G₁.computableInPolyTime_generator.comp hd
-  have he₁ : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
-        P.pairEncoded (p.1, p.2.2.2.1, P.G₁.encode p.1 (P.G₁.generator p.1)))
-      (encDescFourWords P) encBits :=
-    P.computableInPolyTime_pairEncoded.comp (hd.prod (hu.prod hgen₁))
-  have he₂ : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
-        P.pairEncoded (p.1, p.2.2.1, p.2.1))
-      (encDescFourWords P) encBits :=
-    P.computableInPolyTime_pairEncoded.comp (hd.prod (hqid.prod hmpk))
-  have hord : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool => P.G₀.order p.1)
-      (encDescFourWords P) encNat :=
-    P.G₀.computableInPolyTime_order.comp hd
-  have hof : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool => ofBits p.2.2.2.2)
-      (encDescFourWords P) encNat :=
-    ComputableInPolyTime.bitsToNat.comp hv
-  have hnegV : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
-        P.G₀.order p.1 - ofBits p.2.2.2.2 % P.G₀.order p.1)
-      (encDescFourWords P) encNat :=
-    ComputableInPolyTime.binary_sub' hord (ComputableInPolyTime.binary_mod' hof hord)
-  have hsmul : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
-        P.GT.smul (p.1, P.G₀.order p.1 - ofBits p.2.2.2.2 % P.G₀.order p.1,
-          P.pairEncoded (p.1, p.2.2.1, p.2.1)))
-      (encDescFourWords P) encBits :=
-    P.GT.computableInPolyTime_smul.comp (hd.prod (hnegV.prod he₂))
-  exact P.GT.computableInPolyTime_add.comp (hd.prod (he₁.prod hsmul))
+  have _ := P.GT.computableInPolyTime_add
+  have _ := P.GT.computableInPolyTime_smul
+  have _ := P.computableInPolyTime_pairEncoded
+  have _ := P.G₁.computableInPolyTime_generator
+  have _ := P.G₀.computableInPolyTime_order
+  realize_ppt [hessRecoverCommitWord, encDescFourWords, encWordPair]
 
 /-- On canonical inputs, `hessRecoverCommitWord` computes
 `P.GT.encode d (pair u g₂ - v • pair qid mpk)`. -/
@@ -618,66 +480,13 @@ theorem computableInPolyTime_hessExtractKeyWord (P : PairingGroupFamily) :
       (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
         hessExtractKeyWord P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
       (encDescFourWords P) encBits := by
-  unfold hessExtractKeyWord
-  have hd : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool => p.1)
-      (encDescFourWords P) P.G₀.encDesc := by fun_prop
-  have hu₁ : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool => p.2.1)
-      (encDescFourWords P) encBits := by fun_prop
-  have hv₁w : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool => p.2.2.1)
-      (encDescFourWords P) encBits := by fun_prop
-  have hu₂ : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool => p.2.2.2.1)
-      (encDescFourWords P) encBits := by fun_prop
-  have hv₂w : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool => p.2.2.2.2)
-      (encDescFourWords P) encBits := by fun_prop
-  have hq : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool => P.G₀.order p.1)
-      (encDescFourWords P) encNat :=
-    P.G₀.computableInPolyTime_order.comp hd
-  have hv₁ : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
-        ofBits p.2.2.1 % P.G₀.order p.1)
-      (encDescFourWords P) encNat :=
-    ComputableInPolyTime.binary_mod' (ComputableInPolyTime.bitsToNat.comp hv₁w) hq
-  have hv₂ : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
-        ofBits p.2.2.2.2 % P.G₀.order p.1)
-      (encDescFourWords P) encNat :=
-    ComputableInPolyTime.binary_mod' (ComputableInPolyTime.bitsToNat.comp hv₂w) hq
-  have hdv : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
-        (ofBits p.2.2.1 % P.G₀.order p.1 +
-          (P.G₀.order p.1 - ofBits p.2.2.2.2 % P.G₀.order p.1)) % P.G₀.order p.1)
-      (encDescFourWords P) encNat :=
-    ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_add' hv₁ (ComputableInPolyTime.binary_sub' hq hv₂)) hq
-  have hinv : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
-        BinaryGcd.modInv
-          ((ofBits p.2.2.1 % P.G₀.order p.1 +
-            (P.G₀.order p.1 - ofBits p.2.2.2.2 % P.G₀.order p.1)) % P.G₀.order p.1)
-          (P.G₀.order p.1))
-      (encDescFourWords P) encNat :=
-    ComputableInPolyTime.binary_modInv' hdv hq
-  have hqm1 : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool => P.G₀.order p.1 - 1)
-      (encDescFourWords P) encNat :=
-    ComputableInPolyTime.binary_sub' hq (ComputableInPolyTime.const 1)
-  have hnegU₂ : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
-        P.G₀.smul (p.1, P.G₀.order p.1 - 1, p.2.2.2.1))
-      (encDescFourWords P) encBits :=
-    P.G₀.computableInPolyTime_smul.comp (hd.prod (hqm1.prod hu₂))
-  have hdu : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × List Bool =>
-        P.G₀.add (p.1, p.2.1, P.G₀.smul (p.1, P.G₀.order p.1 - 1, p.2.2.2.1)))
-      (encDescFourWords P) encBits :=
-    P.G₀.computableInPolyTime_add.comp (hd.prod (hu₁.prod hnegU₂))
-  exact P.G₀.computableInPolyTime_smul.comp (hd.prod (hinv.prod hdu))
+  have _ := P.G₀.computableInPolyTime_smul
+  have _ := P.G₀.computableInPolyTime_add
+  have _ := P.G₀.computableInPolyTime_order
+  have _ : ComputableInPolyTime (fun x : ℕ × ℕ => BinaryGcd.modInv x.1 x.2)
+      (encProd encNat encNat) encNat :=
+    ComputableInPolyTime.binary_modInv' (by fun_prop) (by fun_prop)
+  realize_ppt [hessExtractKeyWord, encDescFourWords, encWordPair]
 
 private theorem modInv_zmod_eq_inv {q : ℕ} [Fact q.Prime] {dv : ℕ}
     (hdv : (dv : ZMod q) ≠ 0) :
@@ -725,14 +534,14 @@ theorem hessExtractKeyWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc)
 /-- Oracle-PPT word-level key extraction querying `H₁` on channel `false` and reading at most
 `width` reply bits. -/
 @[expose] def hessExtractOracleWord (P : PairingGroupFamily) (d : P.G₀.Desc) (width : ℕ)
-    (mskWord id : List Bool) : WordOracleComp Bool (List Bool) := do
+    (mskWord id : List Bool) : FunctionOracleComp Bool (List Bool) := do
   let qidWord ← List.take width <$> ProbOracleComp.query (false, id)
   return hessExtractWord P d mskWord qidWord
 
 /-- Oracle-PPT word-level signing querying `H₂` on channel `true` and reading at most `width`
 reply bits. -/
 @[expose] noncomputable def hessSignOracleWord (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    (width : ℕ) (skWord id msg : List Bool) : WordOracleComp Bool (List Bool) := do
+    (width : ℕ) (skWord id msg : List Bool) : FunctionOracleComp Bool (List Bool) := do
   let k ← ProbOracleComp.sample (P.G₀.sampleExp n d)
   let rWord := hessCommitWord P d k
   let vWord ← List.take width <$> ProbOracleComp.query (true, encodeHashPoint id msg rWord)
@@ -741,7 +550,7 @@ reply bits. -/
 /-- Oracle-PPT word-level verification querying `H₁` on channel `false` and `H₂` on `true`,
 reading at most `width` reply bits from each query. -/
 @[expose] def hessVerifyOracleWord (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (width : ℕ)
-    (mpkWord id msg sigWord : List Bool) : WordOracleComp Bool Bool := do
+    (mpkWord id msg sigWord : List Bool) : FunctionOracleComp Bool Bool := do
   let uv := hessPairDecoder.decode sigWord
   let qidWord ← List.take width <$> ProbOracleComp.query (false, id)
   let rWord := hessRecoverCommitWord P.toPairingGroupFamily d mpkWord qidWord uv.1 uv.2
@@ -753,155 +562,29 @@ theorem isOraclePPTOn_hessExtractOracleWord (P : PairingGroupFamily) :
     IsOraclePPTOn (encHessExtractOracleInput P) encBits
       (fun p : P.G₀.Desc × ℕ × List Bool × List Bool =>
         hessExtractOracleWord P p.1 p.2.1 p.2.2.1 p.2.2.2) := by
-  let E := encHessExtractOracleInput P
-  have hq : IsOraclePPTOn E encBits
-      (fun p : P.G₀.Desc × ℕ × List Bool × List Bool =>
-        List.take p.2.1 <$> ProbOracleComp.query (false, p.2.2.2)) :=
-    IsOraclePPTOn.query_take false
-      (by dsimp only [E, encHessExtractOracleInput, encWordPair]; fun_prop)
-      (by dsimp only [E, encHessExtractOracleInput]; fun_prop)
-  have hprep : ComputableInPolyTime
-      (fun x : (P.G₀.Desc × ℕ × List Bool × List Bool) × List Bool => (x.1.1, x.1.2.2.1, x.2))
-      (encProd E encBits) (encDescWordPair P) := by
-    dsimp only [E, encHessExtractOracleInput, encDescWordPair, encWordPair]; fun_prop
-  have hpost : ComputableInPolyTime
-      (fun x : (P.G₀.Desc × ℕ × List Bool × List Bool) × List Bool =>
-        hessExtractWord P x.1.1 x.1.2.2.1 x.2)
-      (encProd E encBits) encBits :=
-    (computableInPolyTime_hessExtractWord P).comp hprep
-  exact hq.map_with hpost
+  have _ := computableInPolyTime_hessExtractWord P
+  realize_ppt [hessExtractOracleWord, encHessExtractOracleInput, encWordPair]
 
 /-- `hessSignOracleWord` is uniformly strict oracle-PPT. -/
 theorem isOraclePPTOn_hessSignOracleWord (P : PairingGroupFamily) :
     IsOraclePPTOn (encHessSignOracleInput P) encBits
       (fun p : ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool =>
         hessSignOracleWord P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) := by
-  let E := encHessSignOracleInput P
-  have hn : ComputableInPolyTime
-      (fun p : ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool => p.1) E encUnary := by
-    dsimp only [E, encHessSignOracleInput]; fun_prop
-  have hd : ComputableInPolyTime
-      (fun p : ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool => p.2.1) E P.G₀.encDesc := by
-    dsimp only [E, encHessSignOracleInput]; fun_prop
-  have hsample : IsOraclePPTOn E encNat
-      (fun p : ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool =>
-        (ProbOracleComp.sample (P.G₀.sampleExp p.1 p.2.1) : WordOracleComp Bool ℕ)) :=
-    (P.G₀.isPPTOn_sampleExp hn hd).isOraclePPTOn (Operation := Bool)
-  have hpt : ComputableInPolyTime
-      (fun x : (ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool) × ℕ =>
-        encodeHashPoint x.1.2.2.2.2.1 x.1.2.2.2.2.2 (hessCommitWord P x.1.2.1 x.2))
-      (encProd E encNat) encBits := by
-    have hcommPrep : ComputableInPolyTime
-        (fun x : (ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool) × ℕ => (x.1.2.1, x.2))
-        (encProd E encNat) (encDescNat P) := by
-      dsimp only [E, encHessSignOracleInput, encDescNat]; fun_prop
-    have hcomm : ComputableInPolyTime
-        (fun x : (ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool) × ℕ =>
-          hessCommitWord P x.1.2.1 x.2)
-        (encProd E encNat) encBits :=
-      (computableInPolyTime_hessCommitWord P).comp hcommPrep
-    have hid : ComputableInPolyTime
-        (fun x : (ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool) × ℕ =>
-          x.1.2.2.2.2.1) (encProd E encNat) encBits := by
-      dsimp only [E, encHessSignOracleInput, encWordTriple, encWordPair]; fun_prop
-    have hmsg : ComputableInPolyTime
-        (fun x : (ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool) × ℕ =>
-          x.1.2.2.2.2.2) (encProd E encNat) encBits := by
-      dsimp only [E, encHessSignOracleInput, encWordTriple, encWordPair]; fun_prop
-    exact ComputableInPolyTime.encoding_comp (hid.prod (hmsg.prod hcomm))
-  have hq : IsOraclePPTOn (encProd E encNat) encBits
-      (fun x : (ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool) × ℕ =>
-        List.take x.1.2.2.1 <$>
-          ProbOracleComp.query (true,
-            encodeHashPoint x.1.2.2.2.2.1 x.1.2.2.2.2.2 (hessCommitWord P x.1.2.1 x.2))) :=
-    IsOraclePPTOn.query_take true hpt
-      (by dsimp only [E, encHessSignOracleInput]; fun_prop)
-  have hpostPrep : ComputableInPolyTime
-      (fun y : ((ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool) × ℕ) × List Bool =>
-        (y.1.1.2.1, y.1.1.2.2.2.1, y.1.2, y.2))
-      (encProd (encProd E encNat) encBits) (encDescWordNatWord P) := by
-    dsimp only [E, encHessSignOracleInput, encDescWordNatWord, encWordTriple, encWordPair]
-    fun_prop
-  have hpost : ComputableInPolyTime
-      (fun y : ((ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool) × ℕ) × List Bool =>
-        hessSignCoreWord P y.1.1.2.1 y.1.1.2.2.2.1 y.1.2 y.2)
-      (encProd (encProd E encNat) encBits) encBits :=
-    (computableInPolyTime_hessSignCoreWord P).comp hpostPrep
-  exact hsample.bind_with (hq.map_with hpost)
-
-private theorem computableInPolyTime_hessVerifyHashPoint (P : DecodablePairingGroupFamily) :
-    ComputableInPolyTime
-      (fun x : (P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool) × List Bool =>
-        encodeHashPoint x.1.2.2.2.1 x.1.2.2.2.2.1
-          (hessRecoverCommitWord P.toPairingGroupFamily x.1.1 x.1.2.2.1 x.2
-            (hessPairDecoder.decode x.1.2.2.2.2.2).1
-            (hessPairDecoder.decode x.1.2.2.2.2.2).2))
-      (encProd (encHessVerifyOracleInput P.toPairingGroupFamily) encBits) encBits := by
-  let E := encHessVerifyOracleInput P.toPairingGroupFamily
-  have hdec : ComputableInPolyTime
-      (fun x : (P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool) × List Bool =>
-        hessPairDecoder.decode x.1.2.2.2.2.2)
-      (encProd E encBits) encWordPair :=
-    hessPairDecoder.computableInPolyTime.comp
-      (by dsimp only [E, encHessVerifyOracleInput, encWordTriple, encWordPair]; fun_prop)
-  have hd : ComputableInPolyTime
-      (fun x : (P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool) × List Bool =>
-        x.1.1) (encProd E encBits) P.G₀.encDesc := by
-    dsimp only [E, encHessVerifyOracleInput]; fun_prop
-  have hmpk : ComputableInPolyTime
-      (fun x : (P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool) × List Bool =>
-        x.1.2.2.1) (encProd E encBits) encBits := by
-    dsimp only [E, encHessVerifyOracleInput]; fun_prop
-  have hqid : ComputableInPolyTime
-      (fun x : (P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool) × List Bool =>
-        x.2) (encProd E encBits) encBits := by fun_prop
-  have hrec := (computableInPolyTime_hessRecoverCommitWord P.toPairingGroupFamily).comp
-    (hd.prod (hmpk.prod (hqid.prod hdec)))
-  have hid : ComputableInPolyTime
-      (fun x : (P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool) × List Bool =>
-        x.1.2.2.2.1) (encProd E encBits) encBits := by
-    dsimp only [E, encHessVerifyOracleInput, encWordTriple, encWordPair]; fun_prop
-  have hmsg : ComputableInPolyTime
-      (fun x : (P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool) × List Bool =>
-        x.1.2.2.2.2.1) (encProd E encBits) encBits := by
-    dsimp only [E, encHessVerifyOracleInput, encWordTriple, encWordPair]; fun_prop
-  exact ComputableInPolyTime.encoding_comp (hid.prod (hmsg.prod hrec))
+  have _ := computableInPolyTime_hessCommitWord P
+  have _ := computableInPolyTime_hessSignCoreWord P
+  realize_ppt [hessSignOracleWord, encodeHashPoint, encHessSignOracleInput, encWordTriple,
+    encWordPair]
 
 /-- `hessVerifyOracleWord` is uniformly strict oracle-PPT. -/
 theorem isOraclePPTOn_hessVerifyOracleWord (P : DecodablePairingGroupFamily) :
     IsOraclePPTOn (encHessVerifyOracleInput P.toPairingGroupFamily) encBool
       (fun p : P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool =>
         hessVerifyOracleWord P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) := by
-  let E := encHessVerifyOracleInput P.toPairingGroupFamily
-  have hq₁ : IsOraclePPTOn E encBits
-      (fun p : P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool =>
-        List.take p.2.1 <$> ProbOracleComp.query (false, p.2.2.2.1)) :=
-    IsOraclePPTOn.query_take false
-      (by dsimp only [E, encHessVerifyOracleInput, encWordTriple, encWordPair]; fun_prop)
-      (by dsimp only [E, encHessVerifyOracleInput]; fun_prop)
-  have hq₂ : IsOraclePPTOn (encProd E encBits) encBits
-      (fun x : (P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool) × List Bool =>
-        List.take x.1.2.1 <$>
-          ProbOracleComp.query (true,
-            encodeHashPoint x.1.2.2.2.1 x.1.2.2.2.2.1
-              (hessRecoverCommitWord P.toPairingGroupFamily x.1.1 x.1.2.2.1 x.2
-                (hessPairDecoder.decode x.1.2.2.2.2.2).1
-                (hessPairDecoder.decode x.1.2.2.2.2.2).2))) :=
-    IsOraclePPTOn.query_take true (computableInPolyTime_hessVerifyHashPoint P)
-      (by dsimp only [E, encHessVerifyOracleInput]; fun_prop)
-  have hpostPrep : ComputableInPolyTime
-      (fun y : ((P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool) × List Bool) ×
-          List Bool => (y.1.1.1, y.1.1.2.2.2.2.2, y.2))
-      (encProd (encProd E encBits) encBits) (encDescWordPair P.toPairingGroupFamily) := by
-    dsimp only [E, encHessVerifyOracleInput, encDescWordPair, encWordTriple, encWordPair]
-    fun_prop
-  have hpost : ComputableInPolyTime
-      (fun y : ((P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool) × List Bool) ×
-          List Bool =>
-        hessVerifyCheckWord P y.1.1.1 y.1.1.2.2.2.2.2 y.2)
-      (encProd (encProd E encBits) encBits) encBool :=
-    (computableInPolyTime_hessVerifyCheckWord P).comp hpostPrep
-  exact hq₁.bind_with (hq₂.map_with hpost)
+  have _ := hessPairDecoder.computableInPolyTime
+  have _ := computableInPolyTime_hessRecoverCommitWord P.toPairingGroupFamily
+  have _ := computableInPolyTime_hessVerifyCheckWord P
+  realize_ppt [hessVerifyOracleWord, encodeHashPoint, encHessVerifyOracleInput, encWordTriple,
+    encWordPair]
 
 /-! ### Word-level verification equivalence, completeness, and fork extraction -/
 

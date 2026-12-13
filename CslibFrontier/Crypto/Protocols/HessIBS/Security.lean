@@ -11,42 +11,18 @@ public import CslibFrontier.Crypto.Protocols.HessIBS.Scheme
 public import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Probability.Forking
-import CslibFrontier.Computability.Interactive.Security.Oracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
-import CslibFrontier.Foundations.Data.Nat.Bits
-import CslibFrontier.Computability.Probabilistic.Oracle.ReplayParameter
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Product
-import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Adaptive EUF-ID-CMA security of word-level Hess IBS under co-CDH
@@ -153,7 +129,7 @@ abbrev encHessInput (P : PairingGroupFamily) : ℕ × P.G₀.Desc × List Bool �
 /-- Adaptive word-level Hess IBS forger taking `(n, d, mpkWord)` with 4-channel oracle access
 and outputting `(idStar, msgStar, sigStar)`. -/
 abbrev HessIBSForger (P : PairingGroupFamily) : Type :=
-  ℕ → P.G₀.Desc → List Bool → WordOracleComp HessOracleOp (List Bool × List Bool × List Bool)
+  ℕ → P.G₀.Desc → List Bool → FunctionOracleComp HessOracleOp (List Bool × List Bool × List Bool)
 
 /-- Uniform strict oracle-PPT predicate for a `HessIBSForger`. -/
 @[expose] def HessIBSForger.IsOraclePPT {P : PairingGroupFamily} (A : HessIBSForger P) : Prop :=
@@ -730,43 +706,39 @@ private theorem hessOracle_h2_length_step (P : PairingGroupFamily) (d : P.G₀.D
     dsimp only at hres
     cases h : @List.lookup (List Bool) (ZMod (P.G₀.order d)) instBEqOfDecidableEq pt h2 with
     | some v =>
-        simp only [h, PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff] at hres
-        rw [hres]; dsimp only; omega
+        simp only [h] at hres
+        supp_cases hres
+        exact Nat.le_succ _
     | none =>
-        simp only [h, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-        obtain ⟨_, _, rfl⟩ := hres
+        simp only [h] at hres
+        supp_cases hres
         simp
   rcases q with ⟨op, req⟩
   rcases st with ⟨h1, h2, ext, sgn⟩
   constructor <;> cases op <;> intro res hres
-  · simp only [hessIdealOracle, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-    rcases hres with ⟨⟨qid, h1'⟩, _, rfl⟩; dsimp only; omega
-  · simp only [hessIdealOracle, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-    rcases hres with ⟨r, hr, rfl⟩
+  · unfold hessIdealOracle at hres
+    supp_cases hres
+    exact Nat.le_succ _
+  · unfold hessIdealOracle at hres
+    supp_cases hres with ⟨r, hr, rfl⟩
     exact hro req h2 r hr
-  · simp only [hessIdealOracle, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-    rcases hres with ⟨⟨qid, h1'⟩, _, rfl⟩; dsimp only; omega
-  · simp only [hessIdealOracle, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-    rcases hres with ⟨⟨qid, h1'⟩, _, k, _, r, hr, rfl⟩
+  · unfold hessIdealOracle at hres
+    supp_cases hres
+    exact Nat.le_succ _
+  · unfold hessIdealOracle at hres
+    supp_cases hres with ⟨_, _, _, r, hr, rfl⟩
     exact hro _ h2 r hr
-  · simp only [hessSimOracle, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-    rcases hres with ⟨⟨qid, h1'⟩, _, rfl⟩; dsimp only; omega
-  · simp only [hessSimOracle, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-    rcases hres with ⟨r, hr, rfl⟩
+  · unfold hessSimOracle at hres
+    supp_cases hres
+    exact Nat.le_succ _
+  · unfold hessSimOracle at hres
+    supp_cases hres with ⟨r, hr, rfl⟩
     exact hro req h2 r hr
-  · simp only [hessSimOracle, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-    rcases hres with ⟨⟨qid, h1'⟩, _, rfl⟩; dsimp only; omega
-  · simp only [hessSimOracle, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-    rcases hres with ⟨⟨qid, h1'⟩, _, a, _, v, _, rfl⟩
+  · unfold hessSimOracle at hres
+    supp_cases hres
+    exact Nat.le_succ _
+  · unfold hessSimOracle at hres
+    supp_cases hres
     simp
 
 /-- **Game 1 → Game 2 (ZK signing simulation across `B` queries)**: on any `B`-query-bounded
@@ -893,7 +865,7 @@ private def hessForkSignPost (P : PairingGroupFamily) (caller : HessForkCaller P
 `true` for `H_BLS`, `false` for `Sign_BLS`) with replies truncated at `encLim`. -/
 private def hessForkStep (P : PairingGroupFamily) (encC encD : ℕ) (caller : HessForkCaller P)
     (request : HessOracleOp × List Bool) (st : HessForkState) :
-    WordOracleComp Bool (List Bool × HessForkState) :=
+    FunctionOracleComp Bool (List Bool × HessForkState) :=
   let lim := encLim encC encD P caller.groupParameters
   match request.1 with
   | .hashId =>
@@ -932,7 +904,7 @@ private def hessForkFinishPost (P : DecodablePairingGroupFamily)
 `hessForkFinishPost`. -/
 private def hessForkFinish (P : DecodablePairingGroupFamily) (encC encD : ℕ)
     (caller : HessForkCaller P.toPairingGroupFamily) (outWord : List Bool)
-    (st : HessForkState) : WordOracleComp Bool HessPassResult :=
+    (st : HessForkState) : FunctionOracleComp Bool HessPassResult :=
   let idStar := (hessTripleDecoder.decode outWord).1
   let lim := encLim encC encD P.toPairingGroupFamily caller.groupParameters
   (fun qidWord => hessForkFinishPost P caller outWord qidWord st) <$>
@@ -948,7 +920,7 @@ private def hessForkPrepare (P : PairingGroupFamily) (c e : ℕ) (caller : HessF
 private def hessForkPass (P : DecodablePairingGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control HessOracleOp)
     (c e encC encD : ℕ) (caller : HessForkCaller P.toPairingGroupFamily) :
-    WordOracleComp Bool HessPassResult := do
+    FunctionOracleComp Bool HessPassResult := do
   let prep := hessForkPrepare P.toPairingGroupFamily c e caller
   let (outWord, st) ← (OracleComp.interpret
     (OracleComp.sumHandler
@@ -965,7 +937,7 @@ bank, and extracts a BLS signature via `hessExtractKeyWord`. -/
 noncomputable def hessToBlsForger (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control HessOracleOp) (c e keyC keyD encC encD : ℕ) :
-    ℕ → List Bool → WordOracleComp Bool (List Bool × List Bool) :=
+    ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool) :=
   fun n mpkWord => do
     let d := description n
     let B := savedCoinBudget c e keyC keyD n
@@ -992,394 +964,76 @@ private abbrev HessStepInput (P : PairingGroupFamily) : Type :=
 private abbrev encHessStepInput (P : PairingGroupFamily) : HessStepInput P ↪ List Bool :=
   encHandlerCall (encHessForkCaller P) encHessOracleOp encHessForkState
 
+private theorem computableInPolyTime_listGetElemNat :
+    ComputableInPolyTime (fun p : List ℕ × ℕ => p.1[p.2]?)
+      (encProd (encList encNat) encUnary) (encOption encNat) :=
+  ComputableInPolyTime.getElem? (by fun_prop) (by fun_prop)
+
 private theorem computableInPolyTime_hessForkHashMsgStep (P : PairingGroupFamily) :
     ComputableInPolyTime
       (fun x : HessStepInput P => hessForkHashMsgStep P x.1 x.2.1.2 x.2.2)
       (encHessStepInput P) (encProd encBits encHessForkState) := by
-  let E := encHessStepInput P
-  have hfind : ComputableInPolyTime
-      (fun x : HessStepInput P => x.2.2.h2Table.find? (fun e => e.point == x.2.1.2))
-      E (encOption encHessH2Entry) :=
-    ComputableInPolyTime.findWithInput
-      (show ComputableInPolyTime (fun x : HessStepInput P => x.2.2.h2Table) E
-        (encList encHessH2Entry) by dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop)
-      (by dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop)
-  have hbank : ComputableInPolyTime
-      (fun x : HessStepInput P => x.1.h2Bank[x.2.2.h2Count]?) E (encOption encNat) :=
-    ComputableInPolyTime.getElem? (encA := encNat)
-      (show ComputableInPolyTime (fun x : HessStepInput P => x.1.h2Bank) E (encList encNat) by
-        dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop)
-      (show ComputableInPolyTime (fun x : HessStepInput P => x.2.2.h2Count) E encUnary by
-        dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop)
-  have hskip : ComputableInPolyTime
-      (fun x : HessStepInput P => (([] : List Bool), { x.2.2 with used := x.2.2.used + 1 }))
-      E (encProd encBits encHessForkState) := by
-    dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop
-  have hfresh : ComputableInPolyTime
-      (fun p : HessStepInput P × ℕ =>
-        let vWord := (p.2 % P.G₀.order p.1.1.groupParameters).bits
-        (vWord, ⟨⟨p.1.2.1.2, vWord, p.1.2.2.h2Count + 1⟩ :: p.1.2.2.h2Table,
-          p.1.2.2.extracted, p.1.2.2.signed, p.1.2.2.h2Count + 1, p.1.2.2.used + 1⟩))
-      (encProd E encNat) (encProd encBits encHessForkState) := by
-    have hord : ComputableInPolyTime
-        (fun p : HessStepInput P × ℕ => P.G₀.order p.1.1.groupParameters)
-        (encProd E encNat) encNat :=
-      P.G₀.computableInPolyTime_order.comp
-        (by dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop)
-    have hmod : ComputableInPolyTime
-        (fun p : HessStepInput P × ℕ => p.2 % P.G₀.order p.1.1.groupParameters)
-        (encProd E encNat) encNat :=
-      ComputableInPolyTime.binary_mod' (by fun_prop) hord
-    have hvWord : ComputableInPolyTime
-        (fun p : HessStepInput P × ℕ => (p.2 % P.G₀.order p.1.1.groupParameters).bits)
-        (encProd E encNat) encBits := hmod.of_enc_eq fun _ => rfl
-    dsimp only [E, encHessStepInput, encHandlerCall]
-    fun_prop
-  have hmiss := ComputableInPolyTime.optionElimWithInput hbank hskip
-    (body := fun x vNat =>
-      let vWord := (vNat % P.G₀.order x.1.groupParameters).bits
-      (vWord, ⟨⟨x.2.1.2, vWord, x.2.2.h2Count + 1⟩ :: x.2.2.h2Table,
-        x.2.2.extracted, x.2.2.signed, x.2.2.h2Count + 1, x.2.2.used + 1⟩)) hfresh
-  have hhit : ComputableInPolyTime
-      (fun p : HessStepInput P × HessH2Entry =>
-        (p.2.chal, { p.1.2.2 with used := p.1.2.2.used + 1 }))
-      (encProd E encHessH2Entry) (encProd encBits encHessForkState) := by
-    dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop
-  have hall := ComputableInPolyTime.optionElimWithInput hfind hmiss
-    (body := fun x e => (e.chal, { x.2.2 with used := x.2.2.used + 1 })) hhit
-  refine hall.of_enc_eq fun x => congrArg _ ?_
-  unfold hessForkHashMsgStep
-  cases x.2.2.h2Table.find? (fun e => e.point == x.2.1.2) with
-  | some _ => rfl
-  | none => cases x.1.h2Bank[x.2.2.h2Count]? <;> rfl
-
-private theorem computableInPolyTime_hessForkSign_uv (P : PairingGroupFamily) :
-    ComputableInPolyTime
-      (fun p : HessStepInput P × List Bool =>
-        (P.G₀.smul (p.1.1.groupParameters, p.1.1.simA.getD p.1.2.2.used 0,
-          P.G₀.encode p.1.1.groupParameters (P.G₀.generator p.1.1.groupParameters)),
-          (p.1.1.simV.getD p.1.2.2.used 0 % P.G₀.order p.1.1.groupParameters).bits))
-      (encProd (encHessStepInput P) encBits) (encProd encBits encBits) := by
-  let E := encProd (encHessStepInput P) encBits
-  have hd : ComputableInPolyTime (fun p : HessStepInput P × List Bool => p.1.1.groupParameters)
-      E P.G₀.encDesc := by dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop
-  have ha : ComputableInPolyTime
-      (fun p : HessStepInput P × List Bool => p.1.1.simA.getD p.1.2.2.used 0) E encNat :=
-    ComputableInPolyTime.listGetDWithInput
-      (by dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop)
-      (by dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop) 0
-  have hvNat : ComputableInPolyTime
-      (fun p : HessStepInput P × List Bool => p.1.1.simV.getD p.1.2.2.used 0) E encNat :=
-    ComputableInPolyTime.listGetDWithInput
-      (by dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop)
-      (by dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop) 0
-  have hord := P.G₀.computableInPolyTime_order.comp hd
-  have hvWord : ComputableInPolyTime
-      (fun p : HessStepInput P × List Bool =>
-        (p.1.1.simV.getD p.1.2.2.used 0 % P.G₀.order p.1.1.groupParameters).bits) E encBits :=
-    (ComputableInPolyTime.binary_mod' hvNat hord).of_enc_eq fun _ => rfl
-  have hgen := P.G₀.computableInPolyTime_generator.comp hd
-  exact (P.G₀.computableInPolyTime_smul.comp (hd.prod (ha.prod hgen))).prod hvWord
+  have _ := P.G₀.computableInPolyTime_order
+  have _ := computableInPolyTime_listGetElemNat
+  realize_ppt [hessForkHashMsgStep, encHessStepInput, encHandlerCall]
 
 private theorem computableInPolyTime_hessForkSignPost (P : PairingGroupFamily) :
     ComputableInPolyTime
       (fun p : HessStepInput P × List Bool => hessForkSignPost P p.1.1 p.1.2.1.2 p.2 p.1.2.2)
       (encProd (encHessStepInput P) encBits) (encProd encBits encHessForkState) := by
-  let E := encProd (encHessStepInput P) encBits
-  have hd : ComputableInPolyTime (fun p : HessStepInput P × List Bool => p.1.1.groupParameters)
-      E P.G₀.encDesc := by dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop
-  have huv := computableInPolyTime_hessForkSign_uv P
-  have huWord : ComputableInPolyTime
-      (fun p : HessStepInput P × List Bool =>
-        P.G₀.smul (p.1.1.groupParameters, p.1.1.simA.getD p.1.2.2.used 0,
-          P.G₀.encode p.1.1.groupParameters (P.G₀.generator p.1.1.groupParameters))) E encBits :=
-    (ComputableInPolyTime.fst (enc₁ := encBits) (enc₂ := encBits)).comp huv
-  have hvWord : ComputableInPolyTime
-      (fun p : HessStepInput P × List Bool =>
-        (p.1.1.simV.getD p.1.2.2.used 0 % P.G₀.order p.1.1.groupParameters).bits) E encBits :=
-    (ComputableInPolyTime.snd (enc₁ := encBits) (enc₂ := encBits)).comp huv
-  have hdec := hessPairDecoder.computableInPolyTime.comp
-    (show ComputableInPolyTime (fun p : HessStepInput P × List Bool => p.1.2.1.2) E encBits by
-      dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop)
-  have hmpk : ComputableInPolyTime
-      (fun p : HessStepInput P × List Bool => p.1.1.mpkWord) E encBits := by
-    dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop
-  have hqid : ComputableInPolyTime (fun p : HessStepInput P × List Bool => p.2) E encBits := by
-    fun_prop
-  have hrWord := (computableInPolyTime_hessRecoverCommitWord P).comp
-    (hd.prod (hmpk.prod (hqid.prod huv)))
-  have hid : ComputableInPolyTime
-      (fun p : HessStepInput P × List Bool => (hessPairDecoder.decode p.1.2.1.2).1) E encBits := by
-    fun_prop
-  have hmsg : ComputableInPolyTime
-      (fun p : HessStepInput P × List Bool => (hessPairDecoder.decode p.1.2.1.2).2) E encBits := by
-    fun_prop
-  have hpt : ComputableInPolyTime
-      (fun p : HessStepInput P × List Bool =>
-        encodeHashPoint (hessPairDecoder.decode p.1.2.1.2).1 (hessPairDecoder.decode p.1.2.1.2).2
-          (hessRecoverCommitWord P p.1.1.groupParameters p.1.1.mpkWord p.2
-            (P.G₀.smul (p.1.1.groupParameters, p.1.1.simA.getD p.1.2.2.used 0,
-              P.G₀.encode p.1.1.groupParameters (P.G₀.generator p.1.1.groupParameters)))
-            (p.1.1.simV.getD p.1.2.2.used 0 % P.G₀.order p.1.1.groupParameters).bits)) E encBits :=
-    ComputableInPolyTime.encoding_comp (hid.prod (hmsg.prod hrWord))
-  have hrep : ComputableInPolyTime
-      (fun p : HessStepInput P × List Bool =>
-        encWordPair
-          (P.G₀.smul (p.1.1.groupParameters, p.1.1.simA.getD p.1.2.2.used 0,
-            P.G₀.encode p.1.1.groupParameters (P.G₀.generator p.1.1.groupParameters)),
-            (p.1.1.simV.getD p.1.2.2.used 0 % P.G₀.order p.1.1.groupParameters).bits)) E encBits :=
-    ComputableInPolyTime.encoding_comp huv
-  unfold hessForkSignPost
-  dsimp only [E, encHessStepInput, encHandlerCall] at *
-  fun_prop
+  have _ := P.G₀.computableInPolyTime_order
+  have _ := P.G₀.computableInPolyTime_smul
+  have _ := P.G₀.computableInPolyTime_generator
+  have _ := hessPairDecoder.computableInPolyTime
+  have _ := computableInPolyTime_hessRecoverCommitWord P
+  realize_ppt [hessForkSignPost, encodeHashPoint, encHessStepInput, encHandlerCall, encWordPair]
 
 private theorem isOraclePPTOn_hessForkStep_branch (P : PairingGroupFamily) (encC encD : ℕ)
     (op : HessOracleOp) :
     IsOraclePPTOn (encHessStepInput P) (encProd encBits encHessForkState)
       (fun x : HessStepInput P => hessForkStep P encC encD x.1 (op, x.2.1.2) x.2.2) := by
-  let E := encHessStepInput P
-  have hlim : ComputableInPolyTime
-      (fun x : HessStepInput P => encLim encC encD P x.1.groupParameters) E encUnary :=
-    (computableInPolyTime_encLim encC encD P).comp
-      (by dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop)
-  cases op with
-  | hashId =>
-      have hpost : ComputableInPolyTime
-          (fun p : HessStepInput P × List Bool =>
-            (p.2, HessForkState.mk p.1.2.2.h2Table p.1.2.2.extracted p.1.2.2.signed
-              p.1.2.2.h2Count (p.1.2.2.used + 1)))
-          (encProd E encBits) (encProd encBits encHessForkState) := by
-        dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop
-      exact (IsOraclePPTOn.query_take true
-        (by dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop) hlim).map_with hpost
-  | hashMsg =>
-      exact (computableInPolyTime_hessForkHashMsgStep P).isPPTOn.isOraclePPTOn (Operation := Bool)
-  | extract =>
-      have hpost : ComputableInPolyTime
-          (fun p : HessStepInput P × List Bool =>
-            (p.2, HessForkState.mk p.1.2.2.h2Table (p.1.2.1.2 :: p.1.2.2.extracted)
-              p.1.2.2.signed p.1.2.2.h2Count (p.1.2.2.used + 1)))
-          (encProd E encBits) (encProd encBits encHessForkState) := by
-        dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop
-      exact (IsOraclePPTOn.query_take false
-        (by dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop) hlim).map_with hpost
-  | sign =>
-      have hdec := hessPairDecoder.computableInPolyTime.comp
-        (show ComputableInPolyTime (fun x : HessStepInput P => x.2.1.2) E encBits by
-          dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop)
-      have hsignId : ComputableInPolyTime
-          (fun x : HessStepInput P => (hessPairDecoder.decode x.2.1.2).1) E encBits := by fun_prop
-      exact (IsOraclePPTOn.query_take true hsignId hlim).map_with
-        (computableInPolyTime_hessForkSignPost P)
+  have _ := computableInPolyTime_encLim encC encD P
+  have _ := computableInPolyTime_hessForkHashMsgStep P
+  have _ := computableInPolyTime_hessForkSignPost P
+  have _ := hessPairDecoder.computableInPolyTime
+  cases op <;> realize_ppt [hessForkStep, encHessStepInput, encHandlerCall]
 
 private theorem isOraclePPTOn_hessForkStep (P : PairingGroupFamily) (encC encD : ℕ) :
     IsOraclePPTOn (encHessStepInput P) (encProd encBits encHessForkState)
       (fun x : HessStepInput P => hessForkStep P encC encD x.1 x.2.1 x.2.2) := by
-  let E := encHessStepInput P
-  have htag : ComputableInPolyTime (fun x : HessStepInput P => x.2.1.1) E encHessOracleOp := by
-    dsimp only [E, encHessStepInput, encHandlerCall]; fun_prop
+  have htag : ComputableInPolyTime (fun x : HessStepInput P => x.2.1.1)
+      (encHessStepInput P) encHessOracleOp := by
+    realize_ppt [encHessStepInput, encHandlerCall]
   refine (IsOraclePPTOn.finite_cases
     (branch := fun op (x : HessStepInput P) => hessForkStep P encC encD x.1 (op, x.2.1.2) x.2.2)
     htag (isOraclePPTOn_hessForkStep_branch P encC encD)).congr fun x _ _ _ => ?_
   rcases x with ⟨caller, ⟨op, w⟩, st⟩
   rfl
 
-private abbrev HessFinishInput (P : PairingGroupFamily) :=
-  (HessForkCaller P × List Bool × HessForkState) × List Bool
-
-private def encHessFinishInput (P : PairingGroupFamily) : HessFinishInput P ↪ List Bool :=
-  encProd (encProd (encHessForkCaller P) (encProd encBits encHessForkState)) encBits
-
-private def hessForkFinishPoint (P : PairingGroupFamily) (p : HessFinishInput P) : List Bool :=
-  let tri := hessTripleDecoder.decode p.1.2.1
-  let uv := hessPairDecoder.decode tri.2.2
-  encodeHashPoint tri.1 tri.2.1
-    (hessRecoverCommitWord P p.1.1.groupParameters p.1.1.mpkWord p.2 uv.1 uv.2)
-
-private theorem computableInPolyTime_hessForkFinishPoint (P : PairingGroupFamily) :
-    ComputableInPolyTime (hessForkFinishPoint P) (encHessFinishInput P) encBits := by
-  let E := encHessFinishInput P
-  have hd : ComputableInPolyTime (fun p : HessFinishInput P => p.1.1.groupParameters)
-      E P.G₀.encDesc := by dsimp only [E, encHessFinishInput]; fun_prop
-  have htri : ComputableInPolyTime
-      (fun p : HessFinishInput P => hessTripleDecoder.decode p.1.2.1) E encWordTriple :=
-    hessTripleDecoder.computableInPolyTime.comp (by dsimp only [E, encHessFinishInput]; fun_prop)
-  have hsig : ComputableInPolyTime
-      (fun p : HessFinishInput P => (hessTripleDecoder.decode p.1.2.1).2.2) E encBits := by
-    dsimp only [encWordTriple, encWordPair] at htri; fun_prop
-  have huv := hessPairDecoder.computableInPolyTime.comp hsig
-  have hrec := (computableInPolyTime_hessRecoverCommitWord P).comp
-    (hd.prod ((by dsimp only [E, encHessFinishInput]; fun_prop :
-      ComputableInPolyTime (fun p : HessFinishInput P => p.1.1.mpkWord) E encBits).prod
-      ((by dsimp only [E, encHessFinishInput]; fun_prop :
-        ComputableInPolyTime (fun p : HessFinishInput P => p.2) E encBits).prod huv)))
-  have hid : ComputableInPolyTime
-      (fun p : HessFinishInput P => (hessTripleDecoder.decode p.1.2.1).1) E encBits := by
-    dsimp only [encWordTriple, encWordPair] at htri; fun_prop
-  have hmsg : ComputableInPolyTime
-      (fun p : HessFinishInput P => (hessTripleDecoder.decode p.1.2.1).2.1) E encBits := by
-    dsimp only [encWordTriple, encWordPair] at htri; fun_prop
-  exact ComputableInPolyTime.encoding_comp (hid.prod (hmsg.prod hrec))
-
-private def hessForkFinishChalTag (P : PairingGroupFamily) (p : HessFinishInput P) :
-    List Bool × ℕ :=
-  (p.1.2.2.h2Table.find? (fun e => e.point == hessForkFinishPoint P p)).elim
-    ((p.1.1.h2Bank[p.1.2.2.h2Count]?).elim ([], 0)
-      fun vNat => ((vNat % P.G₀.order p.1.1.groupParameters).bits, p.1.2.2.h2Count + 1))
-    fun e => (e.chal, e.tag)
-
-private theorem computableInPolyTime_hessForkFinishChalTag (P : PairingGroupFamily) :
-    ComputableInPolyTime (hessForkFinishChalTag P) (encHessFinishInput P)
-      (encProd encBits encUnary) := by
-  let E := encHessFinishInput P
-  have hd : ComputableInPolyTime (fun p : HessFinishInput P => p.1.1.groupParameters)
-      E P.G₀.encDesc := by dsimp only [E, encHessFinishInput]; fun_prop
-  have hpt := computableInPolyTime_hessForkFinishPoint P
-  have hfindTest : ComputableInPolyTime
-      (fun q : HessFinishInput P × HessH2Entry => q.2.point == hessForkFinishPoint P q.1)
-      (encProd E encHessH2Entry) encBool := by
-    have hpt1 := hpt.comp (ComputableInPolyTime.fst (enc₁ := E) (enc₂ := encHessH2Entry))
-    fun_prop
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun x y => y.point == hessForkFinishPoint P x)
-    (show ComputableInPolyTime (fun p : HessFinishInput P => p.1.2.2.h2Table) E
-      (encList encHessH2Entry) by dsimp only [E, encHessFinishInput]; fun_prop)
-    hfindTest
-  have hbank := ComputableInPolyTime.getElem? (encA := encNat)
-    (show ComputableInPolyTime (fun p : HessFinishInput P => p.1.1.h2Bank) E
-      (encList encNat) by dsimp only [E, encHessFinishInput]; fun_prop)
-    (show ComputableInPolyTime (fun p : HessFinishInput P => p.1.2.2.h2Count) E
-      encUnary by dsimp only [E, encHessFinishInput]; fun_prop)
-  have hord : ComputableInPolyTime
-      (fun q : HessFinishInput P × ℕ => P.G₀.order q.1.1.1.groupParameters)
-      (encProd E encNat) encNat := P.G₀.computableInPolyTime_order.comp (hd.comp (by fun_prop))
-  have hmod : ComputableInPolyTime
-      (fun q : HessFinishInput P × ℕ => (q.2 % P.G₀.order q.1.1.1.groupParameters).bits)
-      (encProd E encNat) encBits :=
-    (ComputableInPolyTime.binary_mod' (by fun_prop) hord).of_enc_eq fun _ => rfl
-  have hmiss := ComputableInPolyTime.optionElimWithInput hbank
-    (ComputableInPolyTime.const (([], 0) : List Bool × ℕ))
-    (body := fun p vNat => ((vNat % P.G₀.order p.1.1.groupParameters).bits, p.1.2.2.h2Count + 1))
-    (show ComputableInPolyTime (fun q : HessFinishInput P × ℕ =>
-      ((q.2 % P.G₀.order q.1.1.1.groupParameters).bits, q.1.1.2.2.h2Count + 1))
-      (encProd E encNat) (encProd encBits encUnary) by
-        dsimp only [E, encHessFinishInput] at *; fun_prop)
-  exact ComputableInPolyTime.optionElimWithInput hfind hmiss (body := fun _ e => (e.chal, e.tag))
-    (show ComputableInPolyTime (fun q : HessFinishInput P × HessH2Entry => (q.2.chal, q.2.tag))
-      (encProd E encHessH2Entry) (encProd encBits encUnary) by fun_prop)
-
-private theorem hessForkFinishPost_eq_chalTag (P : DecodablePairingGroupFamily)
-    (p : HessFinishInput P.toPairingGroupFamily) :
-    hessForkFinishPost P p.1.1 p.1.2.1 p.2 p.1.2.2 =
-      let ct := hessForkFinishChalTag P.toPairingGroupFamily p
-      let tri := hessTripleDecoder.decode p.1.2.1
-      let uv := hessPairDecoder.decode tri.2.2
-      let won := hessVerifyCheckWord P p.1.1.groupParameters tri.2.2 ct.1 &&
-        !p.1.2.2.extracted.any (fun y => y == tri.1) &&
-        !p.1.2.2.signed.any (fun y => y == (tri.1, tri.2.1))
-      ⟨if won then ct.2 else 0, tri.1, uv.1, uv.2⟩ := by
-  have hc1 : p.1.2.2.extracted.contains (hessTripleDecoder.decode p.1.2.1).1 =
-      p.1.2.2.extracted.any (fun y => y == (hessTripleDecoder.decode p.1.2.1).1) := by
-    rw [Bool.eq_iff_iff]; simp [beq_iff_eq]
-  have hc2 : p.1.2.2.signed.contains
-      ((hessTripleDecoder.decode p.1.2.1).1, (hessTripleDecoder.decode p.1.2.1).2.1) =
-      p.1.2.2.signed.any (fun y => y == ((hessTripleDecoder.decode p.1.2.1).1,
-        (hessTripleDecoder.decode p.1.2.1).2.1)) := by
-    rw [Bool.eq_iff_iff]; simp [beq_iff_eq]
-  set ct0 := match p.1.2.2.h2Table.find?
-      (fun e => e.point == hessForkFinishPoint P.toPairingGroupFamily p) with
-    | some e => (e.chal, e.tag)
-    | none => match p.1.1.h2Bank[p.1.2.2.h2Count]? with
-      | some vNat => ((vNat % P.G₀.order p.1.1.groupParameters).bits, p.1.2.2.h2Count + 1)
-      | none => ([], 0)
-  have hctEq : ct0 = hessForkFinishChalTag P.toPairingGroupFamily p := by
-    dsimp only [ct0, hessForkFinishChalTag]
-    cases p.1.2.2.h2Table.find? _ with
-    | some _ => rfl
-    | none => cases p.1.1.h2Bank[p.1.2.2.h2Count]? <;> rfl
-  change HessPassResult.mk (if (hessVerifyCheckWord P p.1.1.groupParameters
-      (hessTripleDecoder.decode p.1.2.1).2.2 ct0.1 &&
-      !p.1.2.2.extracted.contains (hessTripleDecoder.decode p.1.2.1).1 &&
-      !p.1.2.2.signed.contains
-        ((hessTripleDecoder.decode p.1.2.1).1, (hessTripleDecoder.decode p.1.2.1).2.1)) = true
-    then ct0.2 else 0) _ _ _ = _
-  rw [hc1, hc2, hctEq]
-
 private theorem computableInPolyTime_hessForkFinishPost (P : DecodablePairingGroupFamily) :
     ComputableInPolyTime
-      (fun p : HessFinishInput P.toPairingGroupFamily =>
+      (fun p : (HessForkCaller P.toPairingGroupFamily × List Bool × HessForkState) × List Bool =>
         hessForkFinishPost P p.1.1 p.1.2.1 p.2 p.1.2.2)
-      (encHessFinishInput P.toPairingGroupFamily) encHessPassResult := by
-  let E := encHessFinishInput P.toPairingGroupFamily
-  have hd : ComputableInPolyTime
-      (fun p : HessFinishInput P.toPairingGroupFamily => p.1.1.groupParameters)
-      E P.G₀.encDesc := by dsimp only [E, encHessFinishInput]; fun_prop
-  have htri := hessTripleDecoder.computableInPolyTime.comp
-    (show ComputableInPolyTime (fun p : HessFinishInput P.toPairingGroupFamily => p.1.2.1)
-      E encBits by dsimp only [E, encHessFinishInput]; fun_prop)
-  have hid : ComputableInPolyTime
-      (fun p : HessFinishInput P.toPairingGroupFamily => (hessTripleDecoder.decode p.1.2.1).1)
-      E encBits := by dsimp only [encWordTriple, encWordPair] at htri; fun_prop
-  have hmsg : ComputableInPolyTime
-      (fun p : HessFinishInput P.toPairingGroupFamily => (hessTripleDecoder.decode p.1.2.1).2.1)
-      E encBits := by dsimp only [encWordTriple, encWordPair] at htri; fun_prop
-  have hsig : ComputableInPolyTime
-      (fun p : HessFinishInput P.toPairingGroupFamily => (hessTripleDecoder.decode p.1.2.1).2.2)
-      E encBits := by dsimp only [encWordTriple, encWordPair] at htri; fun_prop
-  have huv := hessPairDecoder.computableInPolyTime.comp hsig
-  have hct := computableInPolyTime_hessForkFinishChalTag P.toPairingGroupFamily
-  have hver := (computableInPolyTime_hessVerifyCheckWord P).comp
-    (hd.prod (hsig.prod
-      ((ComputableInPolyTime.fst (enc₁ := encBits) (enc₂ := encUnary)).comp hct)))
-  have hext := ComputableInPolyTime.anyWithInput
-    (test := fun x y => y == (hessTripleDecoder.decode x.1.2.1).1)
-    (show ComputableInPolyTime (fun p : HessFinishInput P.toPairingGroupFamily => p.1.2.2.extracted)
-      E (encList encBits) by dsimp only [E, encHessFinishInput]; fun_prop) (by fun_prop)
-  have hsgn := ComputableInPolyTime.anyWithInput
-    (test := fun x y => y == ((hessTripleDecoder.decode x.1.2.1).1,
-      (hessTripleDecoder.decode x.1.2.1).2.1))
-    (show ComputableInPolyTime (fun p : HessFinishInput P.toPairingGroupFamily => p.1.2.2.signed)
-      E (encList encWordPair) by dsimp only [E, encHessFinishInput]; fun_prop) (by fun_prop)
-  have hwon : ComputableInPolyTime
-      (fun p : HessFinishInput P.toPairingGroupFamily =>
-        hessVerifyCheckWord P p.1.1.groupParameters (hessTripleDecoder.decode p.1.2.1).2.2
-          (hessForkFinishChalTag P.toPairingGroupFamily p).1 &&
-          !(p.1.2.2.extracted.any (fun y => y == (hessTripleDecoder.decode p.1.2.1).1)) &&
-          !(p.1.2.2.signed.any (fun y => y == ((hessTripleDecoder.decode p.1.2.1).1,
-            (hessTripleDecoder.decode p.1.2.1).2.1)))) E encBool := by fun_prop
-  have htagOut := ComputableInPolyTime.ite hwon
-    ((ComputableInPolyTime.snd (enc₁ := encBits) (enc₂ := encUnary)).comp hct)
-    (ComputableInPolyTime.const 0)
-  have hu := (ComputableInPolyTime.fst (enc₁ := encBits) (enc₂ := encBits)).comp huv
-  have hv := (ComputableInPolyTime.snd (enc₁ := encBits) (enc₂ := encBits)).comp huv
-  have hmk : ComputableInPolyTime
-      (fun q : ℕ × List Bool × List Bool × List Bool => HessPassResult.mk q.1 q.2.1 q.2.2.1 q.2.2.2)
-      (encProd encUnary (encProd encBits (encProd encBits encBits)))
-      encHessPassResult := by fun_prop
-  exact (hmk.comp (htagOut.prod (hid.prod (hu.prod hv)))).of_enc_eq fun p =>
-    congrArg encHessPassResult (hessForkFinishPost_eq_chalTag P p)
+      (encProd (encProd (encHessForkCaller P.toPairingGroupFamily)
+        (encProd encBits encHessForkState)) encBits)
+      encHessPassResult := by
+  have _ := P.G₀.computableInPolyTime_order
+  have _ := hessTripleDecoder.computableInPolyTime
+  have _ := hessPairDecoder.computableInPolyTime
+  have _ := computableInPolyTime_hessRecoverCommitWord P.toPairingGroupFamily
+  have _ := computableInPolyTime_hessVerifyCheckWord P
+  have _ := computableInPolyTime_listGetElemNat
+  realize_ppt [hessForkFinishPost, encodeHashPoint, encWordTriple, encWordPair]
 
 private theorem isOraclePPTOn_hessForkFinish (P : DecodablePairingGroupFamily) (encC encD : ℕ) :
     IsOraclePPTOn
       (encProd (encHessForkCaller P.toPairingGroupFamily) (encProd encBits encHessForkState))
       encHessPassResult
       (fun p => hessForkFinish P encC encD p.1 p.2.1 p.2.2) := by
-  let E0 := encProd (encHessForkCaller P.toPairingGroupFamily) (encProd encBits encHessForkState)
-  have htri : ComputableInPolyTime
-      (fun p : HessForkCaller P.toPairingGroupFamily × List Bool × HessForkState =>
-        hessTripleDecoder.decode p.2.1) E0 encWordTriple :=
-    hessTripleDecoder.computableInPolyTime.comp (by dsimp only [E0]; fun_prop)
-  have hid : ComputableInPolyTime
-      (fun p : HessForkCaller P.toPairingGroupFamily × List Bool × HessForkState =>
-        (hessTripleDecoder.decode p.2.1).1) E0 encBits := by
-    dsimp only [encWordTriple, encWordPair] at htri; fun_prop
-  have hlim : ComputableInPolyTime
-      (fun p : HessForkCaller P.toPairingGroupFamily × List Bool × HessForkState =>
-        encLim encC encD P.toPairingGroupFamily p.1.groupParameters) E0 encUnary :=
-    (computableInPolyTime_encLim encC encD P.toPairingGroupFamily).comp
-      (by dsimp only [E0]; fun_prop)
-  exact (IsOraclePPTOn.query_take true hid hlim).map_with
-    (computableInPolyTime_hessForkFinishPost P)
+  have _ := hessTripleDecoder.computableInPolyTime
+  have _ := computableInPolyTime_encLim encC encD P.toPairingGroupFamily
+  have _ := computableInPolyTime_hessForkFinishPost P
+  realize_ppt [hessForkFinish, encWordTriple, encWordPair]
 
 /-- State invariant for `hessForkStep`: every stored challenge has length at most
 `((P.G₀.order d).bits.length)` and `st.h2Count ≤ caller.h2Bank.length`. -/
@@ -1506,8 +1160,7 @@ private theorem hessForkStep_sign_polyBound (P : PairingGroupFamily) (encC encD 
     rw [← hsU]
     exact (hSmul (caller.groupParameters, caller.simA.getD st.used 0,
       P.G₀.encode caller.groupParameters (P.G₀.generator caller.groupParameters))).trans
-      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
-        (by simp only [length_encProd, encNat_apply, encBits_apply]; omega) _))
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by enc_len [encNat_apply]) _))
   have hrLen : (hessRecoverCommitWord P caller.groupParameters caller.mpkWord qidW
       (P.G₀.smul (caller.groupParameters, caller.simA.getD st.used 0,
         P.G₀.encode caller.groupParameters (P.G₀.generator caller.groupParameters)))
@@ -1518,7 +1171,7 @@ private theorem hessForkStep_sign_polyBound (P : PairingGroupFamily) (encC encD 
         P.G₀.encode caller.groupParameters (P.G₀.generator caller.groupParameters)),
       (caller.simV.getD st.used 0 % P.G₀.order caller.groupParameters).bits)).trans
       (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
-        (by simp only [encDescFourWords, encWordPair, length_encProd, encBits_apply]; omega) _))
+        (by enc_len [encDescFourWords, encWordPair]) _))
   exact hessForkSignPost_polyBound P caller w qidW st hinv sLim sOrd sDec sU sR R
     hordBits huLen hrLen hDec hR
 
@@ -1614,18 +1267,18 @@ private theorem exists_hessForkStep_polyBound (P : PairingGroupFamily) (encC enc
     simpa only [encNat_apply] using hOrd caller.groupParameters
   cases op with
   | hashId | extract =>
-      obtain ⟨_, hq, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-      obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hq
+      unfold hessForkStep at hres
+      supp_cases hres
       exact ⟨hinv, (List.length_take_le _ _).trans (by dsimp only [R, sLim]; omega),
         by dsimp only [R]; enc_len [encHessForkState_apply]⟩
   | hashMsg =>
-      have hEq := OracleComp.eq_of_mem_supportWith_pure hres
-      subst hEq
+      unfold hessForkStep at hres
+      supp_cases hres
       exact hessForkHashMsgStep_polyBound P caller w st hinv (sOrd caller) (R caller w)
         hwLe hbankLe hordBits (by dsimp only [R, sz]; omega)
   | sign =>
-      obtain ⟨_, hq, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-      obtain ⟨reply, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hq
+      unfold hessForkStep at hres
+      supp_cases hres with ⟨_, ⟨reply, _, rfl⟩, rfl⟩
       exact hessForkStep_sign_polyBound P encC encD caller w reply st hinv
         (sz caller w) (sLim caller) (sOrd caller) (sDec w) (sGen caller)
         (sU caller w) (sR caller w) (R caller w) cSmul dSmul cRec dRec hSmul hRec
@@ -1642,25 +1295,7 @@ private theorem isOraclePPTOn_hessForkPass (P : DecodablePairingGroupFamily)
       (hessForkPass P machine c e encC encD) := by
   have hprep : ComputableInPolyTime (hessForkPrepare P.toPairingGroupFamily c e)
       (encHessForkCaller P.toPairingGroupFamily) (encProd encBits encBits) := by
-    unfold hessForkPrepare
-    have hinp : ComputableInPolyTime
-        (fun caller : HessForkCaller P.toPairingGroupFamily =>
-          encProd encUnary encBits (caller.secParam, caller.mpkWord))
-        (encHessForkCaller P.toPairingGroupFamily) encBits :=
-      ComputableInPolyTime.encoding_comp (by fun_prop)
-    have hclk : ComputableInPolyTime
-        (fun caller : HessForkCaller P.toPairingGroupFamily =>
-          c * ((encProd encUnary encBits (caller.secParam, caller.mpkWord)).length + 1) ^ e)
-        (encHessForkCaller P.toPairingGroupFamily) encUnary :=
-      (by fun_prop : ComputableInPolyTime (fun m => c * (m + 1) ^ e) encUnary encUnary).comp
-        (ComputableInPolyTime.length_bits.comp hinp)
-    have htake : ComputableInPolyTime
-        (fun caller : HessForkCaller P.toPairingGroupFamily =>
-          caller.coins.take
-            (c * ((encProd encUnary encBits (caller.secParam, caller.mpkWord)).length + 1) ^ e))
-        (encHessForkCaller P.toPairingGroupFamily) encBits :=
-      ComputableInPolyTime.bitsTakeWithInput (by fun_prop) hclk
-    exact htake.prod hinp
+    realize_ppt [hessForkPrepare]
   obtain ⟨R, hRpoly, hRpres⟩ := exists_hessForkStep_polyBound P.toPairingGroupFamily encC encD
   have hrun := hreplay.run_interpret_preprocess_open_of_polyBounded
     (operationEncoding := encHessOracleOp) (stateEncoding := encHessForkState)
@@ -1671,76 +1306,6 @@ private theorem isOraclePPTOn_hessForkPass (P : DecodablePairingGroupFamily)
     (fun _ => ⟨fun _ h => False.elim (List.not_mem_nil h), Nat.zero_le _⟩)
     hRpoly hRpres
   exact hrun.bind_with (isOraclePPTOn_hessForkFinish P encC encD)
-
-private abbrev HessBlsPass2Input :=
-  ((((((ℕ × List Bool) × List Bool) × List ℕ) × List ℕ) × List ℕ) × List ℕ) × HessPassResult
-
-private def encHessBlsPass2Input : HessBlsPass2Input ↪ List Bool :=
-  encProd (encProd (encProd (encProd (encProd (encProd (encProd encUnary encBits) encBits)
-    (encList encNat)) (encList encNat)) (encList encNat)) (encList encNat)) encHessPassResult
-
-private theorem isOraclePPTOn_hessBlsPass2Branch (P : DecodablePairingGroupFamily)
-    {description : ℕ → P.G₀.Desc}
-    (hdesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
-    {k : ℕ} {Control : Type}
-    (machine : MultiTapePTM k Bool Control HessOracleOp) (c e encC encD : ℕ)
-    (hpass : IsOraclePPTOn (encHessForkCaller P.toPairingGroupFamily) encHessPassResult
-      (hessForkPass P machine c e encC encD)) :
-    IsOraclePPTOn encHessBlsPass2Input (encProd encBits encBits)
-      (fun q : HessBlsPass2Input =>
-        if q.2.tag = 0 then pure ([], [])
-        else (fun res2 => (q.2.idStar, hessExtractKeyWord P.toPairingGroupFamily
-          (description q.1.1.1.1.1.1.1) q.2.uWord q.2.vWord res2.uWord res2.vWord)) <$>
-          hessForkPass P machine c e encC encD
-            ⟨q.1.1.1.1.1.1.1, description q.1.1.1.1.1.1.1, q.1.1.1.1.1.1.2,
-              q.1.1.1.1.1.2, q.1.1.1.1.2, q.1.1.1.2,
-              q.1.1.2.take (q.2.tag - 1) ++ q.1.2.drop (q.2.tag - 1)⟩) := by
-  let E6 := encHessBlsPass2Input
-  have hcal2 : ComputableInPolyTime
-      (fun q : HessBlsPass2Input =>
-        let j := q.2.tag - 1
-        HessForkCaller.mk q.1.1.1.1.1.1.1 (description q.1.1.1.1.1.1.1) q.1.1.1.1.1.1.2
-          q.1.1.1.1.1.2 q.1.1.1.1.2 q.1.1.1.2 (q.1.1.2.take j ++ q.1.2.drop j))
-      E6 (encHessForkCaller P.toPairingGroupFamily) := by
-    have hd6 : ComputableInPolyTime (fun q : HessBlsPass2Input => description q.1.1.1.1.1.1.1)
-        E6 P.G₀.encDesc := hdesc.comp (by dsimp only [E6, encHessBlsPass2Input]; fun_prop)
-    have hj : ComputableInPolyTime (fun q : HessBlsPass2Input => q.2.tag - 1) E6 encUnary := by
-      dsimp only [E6, encHessBlsPass2Input]; fun_prop
-    have htake := ComputableInPolyTime.listTakeWithInput
-      (show ComputableInPolyTime (fun q : HessBlsPass2Input => q.1.1.2) E6 (encList encNat) by
-        dsimp only [E6, encHessBlsPass2Input]; fun_prop) hj
-    have hdrop := ComputableInPolyTime.listDropWithInput
-      (show ComputableInPolyTime (fun q : HessBlsPass2Input => q.1.2) E6 (encList encNat) by
-        dsimp only [E6, encHessBlsPass2Input]; fun_prop) hj
-    have hspl := (ComputableInPolyTime.listAppend encNat).comp (htake.prod hdrop)
-    dsimp only [E6, encHessBlsPass2Input]; fun_prop
-  have hextract : ComputableInPolyTime
-      (fun r : HessBlsPass2Input × HessPassResult =>
-        (r.1.2.idStar, hessExtractKeyWord P.toPairingGroupFamily
-          (description r.1.1.1.1.1.1.1.1) r.1.2.uWord r.1.2.vWord r.2.uWord r.2.vWord))
-      (encProd E6 encHessPassResult) (encProd encBits encBits) := by
-    have hd7 : ComputableInPolyTime
-        (fun r : HessBlsPass2Input × HessPassResult => description r.1.1.1.1.1.1.1.1)
-        (encProd E6 encHessPassResult) P.G₀.encDesc :=
-      hdesc.comp (by dsimp only [E6, encHessBlsPass2Input]; fun_prop)
-    have hu1 : ComputableInPolyTime (fun r : HessBlsPass2Input × HessPassResult => r.1.2.uWord)
-        (encProd E6 encHessPassResult) encBits := by
-      dsimp only [E6, encHessBlsPass2Input]; fun_prop
-    have hv1 : ComputableInPolyTime (fun r : HessBlsPass2Input × HessPassResult => r.1.2.vWord)
-        (encProd E6 encHessPassResult) encBits := by
-      dsimp only [E6, encHessBlsPass2Input]; fun_prop
-    have hu2 : ComputableInPolyTime (fun r : HessBlsPass2Input × HessPassResult => r.2.uWord)
-        (encProd E6 encHessPassResult) encBits := by fun_prop
-    have hv2 : ComputableInPolyTime (fun r : HessBlsPass2Input × HessPassResult => r.2.vWord)
-        (encProd E6 encHessPassResult) encBits := by fun_prop
-    have hsig := (computableInPolyTime_hessExtractKeyWord P.toPairingGroupFamily).comp
-      (hd7.prod (hu1.prod (hv1.prod (hu2.prod hv2))))
-    exact (by dsimp only [E6, encHessBlsPass2Input]; fun_prop :
-      ComputableInPolyTime (fun r : HessBlsPass2Input × HessPassResult => r.1.2.idStar)
-        (encProd E6 encHessPassResult) encBits).prod hsig
-  exact IsOraclePPTOn.ite (by dsimp only [E6, encHessBlsPass2Input]; fun_prop)
-    (ComputableInPolyTime.const (([], []) : List Bool × List Bool)).isPPTOn.isOraclePPTOn
-    ((hpass.preprocess hcal2).map_with hextract)
 
 /-- **`hessToBlsForger` is uniform strict oracle-PPT** (`IsOraclePPT (encProd encBits encBits)`):
 all bank sampling, both native forking passes, splicing, and key extraction run in strict
@@ -1755,59 +1320,10 @@ theorem isOraclePPT_hessToBlsForger (P : DecodablePairingGroupFamily)
         machine.runCoins (fun op word => ProbOracleComp.query (op, word)) p.1 p.2)) :
     IsOraclePPT (encProd encBits encBits)
       (hessToBlsForger P description machine c e keyC keyD encC encD) := by
-  let E0 := encProd encUnary encBits
-  have hn0 : ComputableInPolyTime (fun p : ℕ × List Bool => p.1) E0 encUnary := by fun_prop
-  have hd0 := hdesc.comp hn0
-  have hB0 := (computableInPolyTime_savedCoinBudget c e keyC keyD).comp hn0
-  have hB1 : ComputableInPolyTime (fun p : ℕ × List Bool => savedCoinBudget c e keyC keyD p.1 + 1)
-      E0 encUnary := by fun_prop
-  have hcoins : IsOraclePPTOn E0 encBits (fun p : ℕ × List Bool =>
-      (ProbOracleComp.sample (BitString.sampleList (savedCoinBudget c e keyC keyD p.1)) :
-        WordOracleComp Bool (List Bool))) :=
-    (isPPTOn_sampleList.preprocess hB0).isOraclePPTOn (Operation := Bool)
-  let E1 := encProd E0 encBits
-  have hsimA : IsOraclePPTOn E1 (encList encNat) (fun p : (ℕ × List Bool) × List Bool =>
-      (ProbOracleComp.sample (OracleComp.replicate (savedCoinBudget c e keyC keyD p.1.1)
-        (P.G₀.sampleExp p.1.1 (description p.1.1))) : WordOracleComp Bool (List ℕ))) :=
-    ((P.G₀.isPPTOn_sampleExp (hn0.comp (by fun_prop)) (hd0.comp (by fun_prop))).replicate
-      (hB0.comp (by fun_prop))).isOraclePPTOn (Operation := Bool)
-  let E2 := encProd E1 (encList encNat)
-  have hsimV : IsOraclePPTOn E2 (encList encNat) (fun p : ((ℕ × List Bool) × List Bool) × List ℕ =>
-      (ProbOracleComp.sample (OracleComp.replicate (savedCoinBudget c e keyC keyD p.1.1.1)
-        (P.G₀.sampleExp p.1.1.1 (description p.1.1.1))) : WordOracleComp Bool (List ℕ))) :=
-    ((P.G₀.isPPTOn_sampleExp (hn0.comp (by fun_prop)) (hd0.comp (by fun_prop))).replicate
-      (hB0.comp (by fun_prop))).isOraclePPTOn (Operation := Bool)
-  let E3 := encProd E2 (encList encNat)
-  have hh21 : IsOraclePPTOn E3 (encList encNat)
-      (fun p : (((ℕ × List Bool) × List Bool) × List ℕ) × List ℕ =>
-        (ProbOracleComp.sample (OracleComp.replicate (savedCoinBudget c e keyC keyD p.1.1.1.1 + 1)
-          (P.G₀.sampleExp p.1.1.1.1 (description p.1.1.1.1))) : WordOracleComp Bool (List ℕ))) :=
-    ((P.G₀.isPPTOn_sampleExp (hn0.comp (by fun_prop)) (hd0.comp (by fun_prop))).replicate
-      (hB1.comp (by fun_prop))).isOraclePPTOn (Operation := Bool)
-  let E4 := encProd E3 (encList encNat)
-  have hh22 : IsOraclePPTOn E4 (encList encNat)
-      (fun p : ((((ℕ × List Bool) × List Bool) × List ℕ) × List ℕ) × List ℕ =>
-        (ProbOracleComp.sample (OracleComp.replicate
-          (savedCoinBudget c e keyC keyD p.1.1.1.1.1 + 1)
-          (P.G₀.sampleExp p.1.1.1.1.1 (description p.1.1.1.1.1))) :
-          WordOracleComp Bool (List ℕ))) :=
-    ((P.G₀.isPPTOn_sampleExp (hn0.comp (by fun_prop)) (hd0.comp (by fun_prop))).replicate
-      (hB1.comp (by fun_prop))).isOraclePPTOn (Operation := Bool)
-  let E5 := encProd E4 (encList encNat)
-  have hpass := isOraclePPTOn_hessForkPass P machine c e encC encD hreplay
-  have hcal1 : ComputableInPolyTime
-      (fun p : (((((ℕ × List Bool) × List Bool) × List ℕ) × List ℕ) × List ℕ) × List ℕ =>
-        HessForkCaller.mk p.1.1.1.1.1.1 (description p.1.1.1.1.1.1) p.1.1.1.1.1.2
-          p.1.1.1.1.2 p.1.1.1.2 p.1.1.2 p.1.2)
-      E5 (encHessForkCaller P.toPairingGroupFamily) := by
-    have hd5 : ComputableInPolyTime
-        (fun p : (((((ℕ × List Bool) × List Bool) × List ℕ) × List ℕ) × List ℕ) × List ℕ =>
-          description p.1.1.1.1.1.1) E5 P.G₀.encDesc :=
-      hdesc.comp (by dsimp only [E5, E4, E3, E2, E1, E0]; fun_prop)
-    dsimp only [E5, E4, E3, E2, E1, E0]; fun_prop
-  exact hcoins.bind_with (hsimA.bind_with (hsimV.bind_with (hh21.bind_with
-    (hh22.bind_with ((hpass.preprocess hcal1).bind_with
-      (isOraclePPTOn_hessBlsPass2Branch P hdesc machine c e encC encD hpass))))))
+  have _ := computableInPolyTime_savedCoinBudget c e keyC keyD
+  have _ := isOraclePPTOn_hessForkPass P machine c e encC encD hreplay
+  have _ := computableInPolyTime_hessExtractKeyWord P.toPairingGroupFamily
+  realize_ppt [hessToBlsForger]
 
 /-! ### Section 6: Presampling, deterministic forking, and key extraction -/
 
@@ -2941,9 +2457,8 @@ private theorem hessForkFinishPost_tag_spec (P : DecodablePairingGroupFamily) (d
   | some e =>
       rw [hfind] at htag
       have heMem : e ∈ st.h2Table := List.mem_of_find?_eq_some hfind
-      have hpeB : (e.point == pt) = true :=
-        List.find?_some (p := fun e : HessH2Entry => e.point == pt) hfind
-      have hpe : e.point = pt := beq_iff_eq.mp hpeB
+      have hpe : e.point = pt :=
+        beq_iff_eq.mp (List.find?_some (p := fun e : HessH2Entry => e.point == pt) hfind)
       cases hwon : (hessVerifyCheckWord P d tri.2.2 e.chal &&
           !st.extracted.contains tri.1 && !st.signed.contains (tri.1, tri.2.1)) with
       | true =>
@@ -2954,7 +2469,8 @@ private theorem hessForkFinishPost_tag_spec (P : DecodablePairingGroupFamily) (d
             subst hjEq
             rw [hcj'] at hwon
             simp only [Bool.and_eq_true, Bool.not_eq_true'] at hwon
-            exact ⟨hwon.1.1, mt List.contains_iff_mem.mpr (by rw [hwon.1.2]; decide),
+            exact ⟨hwon.1.1, fun h => Bool.false_ne_true
+              (hwon.1.2.symm.trans (List.contains_iff_mem.mpr h)),
               Or.inr ⟨e, heMem, hpe, htag⟩⟩
       | false =>
           simp only [hwon, Bool.false_eq_true, ↓reduceIte] at htag
@@ -2972,7 +2488,8 @@ private theorem hessForkFinishPost_tag_spec (P : DecodablePairingGroupFamily) (d
             have hjEq : (⟨st.h2Count, hlt⟩ : Fin (B + 1)) = j := Fin.ext hjVal
             rw [hjEq] at hwon
             simp only [Bool.and_eq_true, Bool.not_eq_true'] at hwon
-            exact ⟨hwon.1.1, mt List.contains_iff_mem.mpr (by rw [hwon.1.2]; decide),
+            exact ⟨hwon.1.1, fun h => Bool.false_ne_true
+              (hwon.1.2.symm.trans (List.contains_iff_mem.mpr h)),
               Or.inl hjVal.symm⟩
         | false =>
             simp only [hwon, Bool.false_eq_true, ↓reduceIte] at htag
@@ -3203,7 +2720,7 @@ private theorem blsLoggedHandler_step_eq (P : DecodablePairingGroupFamily) (n : 
 
 private theorem runWith_blsLogged_eq_world (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] (s : ZMod (P.G₀.order d)) {α : Type}
-    (prog : WordOracleComp Bool α) (h1 : List (List Bool × P.G₀.Carrier d))
+    (prog : FunctionOracleComp Bool α) (h1 : List (List Bool × P.G₀.Carrier d))
     (pairs : List (List Bool × List Bool)) :
     ProbOracleComp.runWith
         (forgerWorldImpl (P.blsNativeROMScheme n d) (P.G₁.toFamily.encScalar d s))
@@ -3223,7 +2740,7 @@ private theorem runWith_blsLogged_eq_world (P : DecodablePairingGroupFamily) (n 
         (forgerWorldImpl (P.blsNativeROMScheme n d) (P.G₁.toFamily.encScalar d s))
         ((ROMSignature.logSigning q).run state.1) state.2).map
         fun ⟨⟨a, b⟩, c⟩ => (a, b, c)
-  suffices ∀ (prog : WordOracleComp Bool α) (h1 : List (List Bool × P.G₀.Carrier d))
+  suffices ∀ (prog : FunctionOracleComp Bool α) (h1 : List (List Bool × P.G₀.Carrier d))
       (pairs : List (List Bool × List Bool)),
       (ProbOracleComp.runWith
         (fun req => OracleComp.interpret hOuter
@@ -3323,16 +2840,14 @@ private theorem runWith_blsLogged_hessForkLoop_aux (P : PairingGroupFamily) (d :
       | hashId =>
           simp only [hessForkStep, hessPassH1Step, map_eq_bind_pure_comp, bind_assoc, pure_bind,
             ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-            OracleComp.runWith_bind, OracleComp.runWith_query, blsLoggedHandler, PMF.map_bind,
-            PMF.bind_map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
+            OracleComp.runWith_bind, OracleComp.runWith_query, blsLoggedHandler, pmf_norm]
           refine PMF.bind_congr_on_support _ _ _ fun qh _ => ?_
           rw [List.take_of_length_le (hencLim qh.1)]
           exact ih (P.G₀.encode d qh.1) _ qh.2 pairs hlog
       | extract =>
           simp only [hessForkStep, hessPassH1Step, map_eq_bind_pure_comp, bind_assoc, pure_bind,
             ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-            OracleComp.runWith_bind, OracleComp.runWith_query, blsLoggedHandler, PMF.map_bind,
-            PMF.bind_map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
+            OracleComp.runWith_bind, OracleComp.runWith_query, blsLoggedHandler, pmf_norm]
           refine PMF.bind_congr_on_support _ _ _ fun qh _ => ?_
           rw [List.take_of_length_le (hencLim (s • qh.1))]
           exact ih (P.G₀.encode d (s • qh.1)) _ qh.2 ((w, P.G₀.encode d (s • qh.1)) :: pairs)
@@ -3352,8 +2867,7 @@ private theorem runWith_blsLogged_hessForkLoop_aux (P : PairingGroupFamily) (d :
       | sign =>
           simp only [hessForkStep, hessPassH1Step, map_eq_bind_pure_comp, bind_assoc, pure_bind,
             ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-            OracleComp.runWith_bind, OracleComp.runWith_query, blsLoggedHandler, PMF.map_bind,
-            PMF.bind_map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
+            OracleComp.runWith_bind, OracleComp.runWith_query, blsLoggedHandler, pmf_norm]
           refine PMF.bind_congr_on_support _ _ _ fun qh _ => ?_
           rw [List.take_of_length_le (hencLim qh.1)]
           exact ih _ _ qh.2 pairs hlog
@@ -3384,6 +2898,20 @@ private theorem runWith_blsLogged_hessForkFinish (P : DecodablePairingGroupFamil
   refine PMF.bind_congr_on_support _ _ _ fun qh _ => ?_
   rw [List.take_of_length_le (hencLim qh.1)]; rfl
 
+private theorem runCoins_probQuery_eq_liftRight {k : ℕ} {Control : Type}
+    (machine : MultiTapePTM k Bool Control HessOracleOp) (coins input : List Bool) :
+    machine.runCoins
+        (fun op w => ProbOracleComp.query
+          (spec := fun _ : HessOracleOp × List Bool => List Bool) (op, w))
+        coins input =
+      OracleComp.liftRight (machine.runCoins
+        (fun op w => OracleComp.query
+          (spec := fun _ : HessOracleOp × List Bool => List Bool) (op, w))
+        coins input) := by
+  rw [OracleComp.liftRight, OracleComp.substitute_eq_interpret,
+    Turing.MultiTapePTM.interpret_runCoins]
+  rfl
+
 private theorem runWith_blsLogged_hessForkPass (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] (s : ZMod (P.G₀.order d))
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control HessOracleOp)
@@ -3409,15 +2937,6 @@ private theorem runWith_blsLogged_hessForkPass (P : DecodablePairingGroupFamily)
       (hessPassH1Prog P d s simA simV h2 prog) h1).map
       (fun p => (p.1.1, p.2, p.1.2 ++ pairs.map Prod.fst)) := by
   intro mpkWord inp prog caller
-  have hlift :
-      machine.runCoins
-        (fun op w => ProbOracleComp.query (spec := fun _ : HessOracleOp × List Bool => List Bool)
-          (op, w))
-        (coins.take (c * (inp.length + 1) ^ e)) inp =
-      OracleComp.liftRight prog := by
-    dsimp only [prog]
-    rw [OracleComp.liftRight, OracleComp.substitute_eq_interpret,
-      Turing.MultiTapePTM.interpret_runCoins]; rfl
   unfold hessForkPass
   change (ProbOracleComp.runWith (blsLoggedHandler P.toPairingGroupFamily d s)
     ((OracleComp.interpret
@@ -3429,7 +2948,7 @@ private theorem runWith_blsLogged_hessForkPass (P : DecodablePairingGroupFamily)
             (op, w))
           (coins.take (c * (inp.length + 1) ^ e)) inp)).run ⟨[], [], [], 0, 0⟩ >>=
       fun p => hessForkFinish P encC encD caller p.1 p.2) (h1, pairs)).map _ = _
-  rw [hlift, ProbOracleComp.runWith_bind, PMF.map_bind]
+  rw [runCoins_probQuery_eq_liftRight, ProbOracleComp.runWith_bind, PMF.map_bind]
   have hloop := runWith_blsLogged_hessForkLoop_aux P.toPairingGroupFamily d s hencLim n coins
     simA simV h2 prog ⟨[], [], [], 0, 0⟩ h1 pairs (pairs.map Prod.fst) rfl
   have hfin : ∀ (outWord : List Bool) (st : HessForkState)
@@ -3462,12 +2981,14 @@ private theorem runWith_blsLogged_hessForkPass (P : DecodablePairingGroupFamily)
         fun q => (OracleComp.runWith (ROMSignature.oracle (P.G₀.Carrier d))
           (hessPassH1Finish P d s simA simV h2 q.1 q.2.1) q.2.2.1).map
           fun p => (p.1.1, p.2, q.2.2.2) := by
-    rw [PMF.bind_map]; rfl
+    rw [PMF.bind_map]
+    rfl
   rw [hmap1, hloop, PMF.bind_map]
   simp only [hessPassH1Prog, hessPassH1From_eq_loop_bind, OracleComp.runWith_bind, PMF.map_bind]
   refine PMF.bind_congr_on_support _ _ _ fun q _ => ?_
   simp only [hessPassH1Finish, OracleComp.runWith_map, OracleComp.runWith_query, PMF.map_comp,
-    Function.comp_def]; rfl
+    Function.comp_def]
+  rfl
 
 /-- Two-pass + BLS-verify `H₁`-only program matching `hessToBlsForger` on ideal banks. -/
 private def hessTwoPassH1Prog (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
@@ -3761,7 +3282,7 @@ private noncomputable def hessBlsForgerBody (P : DecodablePairingGroupFamily) (n
     (c e encC encD : ℕ) (s : ZMod (P.G₀.order d)) (coins : List Bool)
     (simA simV h2₁ h2₂ : List ℕ) : Game :=
   let mpkWord := P.G₁.encode d (s • P.G₁.generator d)
-  let forger : WordOracleComp Bool (List Bool × List Bool) := do
+  let forger : FunctionOracleComp Bool (List Bool × List Bool) := do
     let res1 ← hessForkPass P machine c e encC encD ⟨n, d, mpkWord, coins, simA, simV, h2₁⟩
     if res1.tag = 0 then return ([], [])
     else
@@ -3817,10 +3338,9 @@ private theorem wordEufCmaGame_hessToBlsForger_closeTo_uniform_key
     intro s
     rw [ROMSignature.eval_world_worldRealize, ROMSignature.runLoggedForger,
       runWith_blsLogged_eq_world]
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map,
-      OracleComp.runWith_eq_run_interpret, PMF.map_bind, hessToBlsForger,
+    simp only [pmf_norm, OracleComp.runWith_eq_run_interpret, hessToBlsForger,
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, BitString.eval_sampleList,
-      PMF.bind_bind, Function.comp_def, hessBlsForgerBody]
+      Function.comp_def, hessBlsForgerBody]
     rfl
   unfold wordEufCmaGame ROMSignature.worldGame
   have hcl := hkey.bind_left (fun keys =>
@@ -4129,10 +3649,9 @@ private theorem hessIdealBlsGame_closeTo_sampleExp_banks (P : DecodablePairingGr
   have hclB := closeTo_replicate_sampleExp P.toPairingGroupFamily n d B
   have hclB1 := closeTo_replicate_sampleExp P.toPairingGroupFamily n d (B + 1)
   unfold hessIdealBlsGame
-  refine CloseTo.bind_right (PMF.uniformOfFintype (ZMod (P.G₀.order d))) fun s _ => ?_
-  rw [show BitString.uniformList B = (PMF.uniformOfFintype (BitString B)).map List.ofFn from rfl,
-    PMF.bind_map]
-  refine CloseTo.bind_right (PMF.uniformOfFintype (BitString B)) fun coins _ => ?_
+  rw [show BitString.uniformList B = (PMF.uniformOfFintype (BitString B)).map List.ofFn from rfl]
+  simp only [PMF.bind_map]
+  peel_binds s coins
   simp_rw [hessBlsForgerBody_eq_twoPass P n d machine hencLim]
   have hRrew :
       ((ProbComp.eval (OracleComp.replicate B (P.G₀.sampleExp n d))).bind fun simA =>
@@ -4277,6 +3796,15 @@ private theorem decide_tag_ne_zero_eq_isSome (tag B : ℕ) (htb : tag ≤ B + 1)
       have hlt : t ≤ B := by omega
       simp [hlt]
 
+private abbrev hessDetRunCoins (P : PairingGroupFamily) (d : P.G₀.Desc)
+    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control HessOracleOp)
+    (c e B n : ℕ) (s : ZMod (P.G₀.order d)) (coins : BitString B) :
+    OracleComp (fun _ : HessOracleOp × List Bool => List Bool) (List Bool) :=
+  let inp := encProd encUnary encBits (n, P.G₁.encode d (s • P.G₁.generator d))
+  machine.runCoins
+    (fun op w => OracleComp.query (spec := fun _ : HessOracleOp × List Bool => List Bool) (op, w))
+    ((List.ofFn coins).take (c * (inp.length + 1) ^ e)) inp
+
 private theorem hessSimGame_eq_forking_accept (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control HessOracleOp) (c e keyC keyD n : ℕ)
@@ -4314,14 +3842,11 @@ private theorem hessSimGame_eq_forking_accept (P : DecodablePairingGroupFamily) 
       Probability.Forking.accept (PMF.uniformOfFintype (First × (dom → P.G₀.Carrier d))) A := by
   intro B First liftF A
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  unfold hessSimGame Probability.Forking.accept; dsimp only
+  unfold hessSimGame Probability.Forking.accept
+  dsimp only
   rw [show BitString.uniformList B = (PMF.uniformOfFintype (BitString B)).map List.ofFn from rfl]
   simp only [PMF.bind_map]
-  let mkProg (s : ZMod (P.G₀.order d)) (coins : BitString B) :=
-    let inp := encProd encUnary encBits (n, P.G₁.encode d (s • P.G₁.generator d))
-    machine.runCoins
-      (fun op w => OracleComp.query (spec := fun _ : HessOracleOp × List Bool => List Bool) (op, w))
-      ((List.ofFn coins).take (c * (inp.length + 1) ^ e)) inp
+  let mkProg := hessDetRunCoins P.toPairingGroupFamily d machine c e B n
   change ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s =>
     (PMF.uniformOfFintype (BitString B)).bind fun coins =>
       (OracleComp.runWith (hessSimOracle P.toPairingGroupFamily d s) (mkProg s coins)
@@ -4340,7 +3865,7 @@ private theorem hessSimGame_eq_forking_accept (P : DecodablePairingGroupFamily) 
               PMF.pure (A ((s, coins, simA, simV), fDom) h2).1.isSome := by
     intro s coins
     rw [← hessPassH1From_eq_simGame P d s (B := B) (mkProg s coins) (hqb s coins) []
-      ⟨[], [], [], 0, 0⟩ [] (by dsimp only [B]; omega) (by dsimp only [B]; omega)
+      ⟨[], [], [], 0, 0⟩ [] (Nat.zero_add B ▸ le_rfl) (Nat.zero_add B ▸ le_rfl)
       ⟨rfl, fun _ h => False.elim (List.not_mem_nil h),
         fun _ h => False.elim (List.not_mem_nil h), Nat.zero_le _⟩]
     unfold hessPassH1Avg
@@ -4359,17 +3884,19 @@ private theorem hessSimGame_eq_forking_accept (P : DecodablePairingGroupFamily) 
         show (OracleComp.runWith (ROMSignature.oracle (P.G₀.Carrier d)) p1 []).map
           (fun p => decide (p.1.1.tag ≠ 0)) =
           ((OracleComp.runWith (ROMSignature.oracle (P.G₀.Carrier d)) p1 []).map Prod.fst).map
-            fun r => decide (r.1.tag ≠ 0) by rw [PMF.map_comp]; rfl,
+            fun r => decide (r.1.tag ≠ 0) by
+          rw [PMF.map_comp]
+          rfl,
         hm [] 0, PMF.map_comp, ← PMF.bind_pure_comp]
       refine PMF.bind_congr_on_support _ _ _ fun fDom _ => ?_
       dsimp only [Function.comp_def, A, hessDetPass, p1]
       rw [hessPassH1Prog, detRunOracle_hessPassH1From]
       exact congrArg PMF.pure (decide_tag_ne_zero_eq_isSome _ B
         (hessDetPass_tag_le P d s simA simV h2 (liftF fDom) (mkProg s coins) (hqb s coins)))
-    simp_rw [hrand]; exact PMF.bind_comm _ _ _
+    simp_rw [hrand]
+    exact PMF.bind_comm _ _ _
   simp_rw [hpre]
-  simp only [First, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  simp only [First, ← Probability.PMF.uniformOfFintype_prod, pmf_norm, Function.comp_def]
 
 private theorem hessIdealBlsGame_eq_det_twoPass (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] {k : ℕ} {Control : Type}
@@ -4401,11 +3928,7 @@ private theorem hessIdealBlsGame_eq_det_twoPass (P : DecodablePairingGroupFamily
                   ((List.ofFn st.1.2.1).take (c * (inp.length + 1) ^ e)) inp))) := by
   intro B First liftF
   unfold hessIdealBlsGame
-  let mkProg (s : ZMod (P.G₀.order d)) (coins : BitString B) :=
-    let inp := encProd encUnary encBits (n, P.G₁.encode d (s • P.G₁.generator d))
-    machine.runCoins
-      (fun op w => OracleComp.query (spec := fun _ : HessOracleOp × List Bool => List Bool) (op, w))
-      ((List.ofFn coins).take (c * (inp.length + 1) ^ e)) inp
+  let mkProg := hessDetRunCoins P.toPairingGroupFamily d machine c e B n
   change ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s =>
     (PMF.uniformOfFintype (BitString B)).bind fun coins =>
       (PMF.uniformOfFintype (Fin B → ZMod (P.G₀.order d))).bind fun simA =>
@@ -4450,8 +3973,7 @@ private theorem hessIdealBlsGame_eq_det_twoPass (P : DecodablePairingGroupFamily
       fun _ => PMF.bind_comm _ _ _
     simp_rw [h1]; exact PMF.bind_comm _ _ _
   simp_rw [hswap]
-  simp only [First, ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind, PMF.bind_map,
-    Function.comp_def]
+  simp only [First, ← Probability.PMF.uniformOfFintype_prod, pmf_norm, Function.comp_def]
   rfl
 
 /-- **Forking bound from Game 2 (`hessSimGame`) to `hessIdealBlsGame`**: combines presampling
@@ -4473,11 +3995,7 @@ private theorem succProbability_hessSimGame_le_idealBlsGame (P : DecodablePairin
           (Game.succProbability (hessIdealBlsGame P d machine c e keyC keyD n) : ℝ)) := by
   intro B
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  let mkProg (s : ZMod (P.G₀.order d)) (coins : BitString B) :=
-    let inp := encProd encUnary encBits (n, P.G₁.encode d (s • P.G₁.generator d))
-    machine.runCoins
-      (fun op w => OracleComp.query (spec := fun _ : HessOracleOp × List Bool => List Bool) (op, w))
-      ((List.ofFn coins).take (c * (inp.length + 1) ^ e)) inp
+  let mkProg := hessDetRunCoins P.toPairingGroupFamily d machine c e B n
   have hqb : ∀ s coins, OracleComp.IsQueryBounded (mkProg s coins) B := fun s coins =>
     hessRunCoins_isQueryBounded P.toPairingGroupFamily d machine c e keyC keyD n s
       (List.ofFn coins) (hkeyLen s) hclk
@@ -4596,18 +4114,7 @@ private theorem closeTo_hessIBSEufIdCmaGame_idealGame (P : DecodablePairingGroup
         (Prod.ext (hessTripleDecoder.decode_enc out.1).symm rfl)
     rw [hdecA, hreplayEq mpkWord (hkeyLen s), PMF.bind_bind]
     refine CloseTo.bind_right (BitString.uniformList B) fun coins _ => ?_
-    have hlift :
-        machine.runCoins (fun op w => ProbOracleComp.query
-          (spec := fun _ : HessOracleOp × List Bool => List Bool) (op, w))
-          (coins.take (c * ((encProd encUnary encBits (n, mpkWord)).length + 1) ^ e))
-          (encProd encUnary encBits (n, mpkWord)) =
-        OracleComp.liftRight (machine.runCoins (fun op w => OracleComp.query
-          (spec := fun _ : HessOracleOp × List Bool => List Bool) (op, w))
-          (coins.take (c * ((encProd encUnary encBits (n, mpkWord)).length + 1) ^ e))
-          (encProd encUnary encBits (n, mpkWord))) := by
-      rw [OracleComp.liftRight, OracleComp.substitute_eq_interpret,
-        Turing.MultiTapePTM.interpret_runCoins]; rfl
-    rw [hlift, ProbOracleComp.runWith_liftRight]
+    rw [runCoins_probQuery_eq_liftRight, ProbOracleComp.runWith_liftRight]
     exact (closeTo_runWith_of_inv (inv := fun _ _ => True) (ε := (1 / 2 ^ n : ℝ≥0∞))
       (fun _ q st _ => ⟨by simpa only [ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one,
           ENNReal.coe_pow, ENNReal.coe_ofNat] using
@@ -4618,8 +4125,9 @@ private theorem closeTo_hessIBSEufIdCmaGame_idealGame (P : DecodablePairingGroup
       ([], [], [], []) trivial).bind_left _
   refine (hstep0.trans hstep1).mono ?_
   rw [ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
-    ENNReal.coe_ofNat]
-  exact le_of_eq (by rw [div_eq_mul_inv, div_eq_mul_inv]; push_cast; ring)
+    ENNReal.coe_ofNat, div_eq_mul_inv, div_eq_mul_inv]
+  push_cast
+  exact le_of_eq (by ring)
 
 /-- Game 0 (`hessIBSEufIdCmaGame`) is within `(B + 1) / 2 ^ n + B ^ 2 / q` of Game 2
 (`hessSimGame`). -/
@@ -4652,20 +4160,19 @@ private theorem succProbability_hessIBSEufIdCmaGame_le_simGame (P : DecodablePai
       ((((B * B : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
     have hcl : CloseTo (hessIdealGame P d machine c e keyC keyD n)
         (hessSimGame P d machine c e keyC keyD n)
-        (((B * B : ℕ) : ℝ≥0∞) / (P.G₀.order d : ℝ≥0∞)) :=
-      CloseTo.bind_right (PMF.uniformOfFintype (ZMod (P.G₀.order d))) fun s _ =>
-        CloseTo.bind_right (BitString.uniformList B) fun coins _ =>
-          (closeTo_runWith_hessIdeal_sim P.toPairingGroupFamily d s
-            (hessRunCoins_isQueryBounded P.toPairingGroupFamily d machine c e keyC keyD n s coins
-              (hkeyLen s) hclk)).bind_left _
+        (((B * B : ℕ) : ℝ≥0∞) / (P.G₀.order d : ℝ≥0∞)) := by
+      unfold hessIdealGame hessSimGame
+      peel_binds s coins
+      exact (closeTo_runWith_hessIdeal_sim P.toPairingGroupFamily d s
+        (hessRunCoins_isQueryBounded P.toPairingGroupFamily d machine c e keyC keyD n s coins
+          (hkeyLen s) hclk)).bind_left _
     have hqne : (P.G₀.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
     simpa only [ENNReal.coe_div hqne, ENNReal.coe_natCast] using hcl
   have ha01 := Game.coe_succProbability_le_add_of_advantage_le
     (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp h01))
   have ha12 := Game.coe_succProbability_le_add_of_advantage_le
     (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp h12))
-  push_cast at ha01 ha12 ⊢
-  linarith
+  cast_linarith [ha01, ha12]
 
 end Cslib.Crypto.Protocols.HessIBS
 
@@ -4687,19 +4194,7 @@ private theorem hessIBSEufIdCma_negligible_bound (P : DecodablePairingGroupFamil
       ((B n + 1 : ℕ) : ℝ≥0) * ((P.G₀.order (description n) : ℝ≥0))⁻¹ +
       NNReal.sqrt (((B n + 1 : ℕ) : ℝ≥0) *
         (blsProb n + ((4 * B n + 3 : ℕ) : ℝ≥0) / 2 ^ n)) := by
-  have h1 : Negligible fun n => ((B n + 1 : ℕ) : ℝ≥0) / 2 ^ n :=
-    Negligible.polynomiallyBounded_div (by fun_prop) negligible_inv_two_pow
-  have h2 : Negligible fun n =>
-      ((B n * B n : ℕ) : ℝ≥0) * ((P.G₀.order (description n) : ℝ≥0))⁻¹ :=
-    hinvQ.polynomiallyBounded_mul (by fun_prop)
-  have h3 : Negligible fun n =>
-      ((B n + 1 : ℕ) : ℝ≥0) * ((P.G₀.order (description n) : ℝ≥0))⁻¹ :=
-    hinvQ.polynomiallyBounded_mul (by fun_prop)
-  have h4 : Negligible fun n =>
-      ((B n + 1 : ℕ) : ℝ≥0) * (blsProb n + ((4 * B n + 3 : ℕ) : ℝ≥0) / 2 ^ n) :=
-    (hblsNeg.add (Negligible.polynomiallyBounded_div (by fun_prop)
-      negligible_inv_two_pow)).polynomiallyBounded_mul (by fun_prop)
-  exact ((h1.add h2).add h3).add h4.sqrt
+  negligible
 
 /-- **Asymptotic adaptive EUF-ID-CMA security of word-level Hess IBS under co-CDH**:
 if `P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n))` holds for a polynomial-time computable
