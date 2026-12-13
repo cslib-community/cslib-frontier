@@ -27,6 +27,8 @@ specializing or rebuilding the circuit.
   visible seeds while keeping both the circuit cut and genuinely hidden inputs fixed.
 * `abs_correlation_seededQuadForms_le_of_witnessTailSecondMoment` uses a second witness-tail
   moment and Jensen's inequality to remove the additive `d + 3` loss from the rank gap.
+* `abs_correlation_seededQuadForms_le_of_witnessAverageTail` obtains the same smaller rank gap
+  from the first tail moment alone, using the binomial-basis Frobenius estimate on each seed.
 -/
 
 public section
@@ -297,5 +299,102 @@ theorem abs_correlation_seededQuadForms_le_of_witnessTailSecondMoment {σ : Sign
       (div_mul_cancel₀ (∑ x : Fin n → Bool, e (Fin.append x z)) hn.ne').ge
   · simpa only [e, ηz] using
       (div_mul_cancel₀ (∑ x : Fin n → Bool, (e (Fin.append x z)) ^ 2) hn.ne').ge
+
+/-- Charge only the average accepting-witness tail on one fixed visible-seed slice. The
+binomial-basis estimate controls its Frobenius term without a separate second moment. -/
+private theorem abs_correlation_quadForm_fixedSuffix_le_of_witnessAverageTail
+    {σ : Signature} {n k t d : ℕ} (c : Circuit σ ((n + k) + t) 1)
+    (I : Interpretation σ Bool) (Acc : Set Bool) (L : Set (Compiler.Vertex c))
+    (z : Fin k → Bool) (Q : Matrix (Fin n) (Fin n) (ZMod 2)) (hd : 0 < d)
+    {δ r : ℝ} (hr : 0 ≤ r)
+    (ht : (∑ x : Fin n → Bool,
+      (({y : Fin t → Bool |
+        c.eval I (Fin.append (Fin.append x z) y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
+        δ * 2 ^ n)
+    (hgap : (2 : ℝ) ^ ((((Compiler.graph c).edgeCut L).ncard + 1) * d) ≤
+      r ^ 2 * 2 ^ (Q + Qᵀ).cutRank
+        (Fin.castAdd k ⁻¹' (Compiler.hiddenNetwork c I fun _ => Acc).readIn L)) :
+    |correlation {x | BitString.quadForm Q x}
+      {x | ∃ y : Fin t → Bool,
+        c.eval I (Fin.append (Fin.append x z) y) 0 ∈ Acc}| ≤
+      2 * δ + √(1 + 4 * ((2 : ℝ) ^ d - 1) * (1 + δ)) * r := by
+  let N := Compiler.hiddenNetwork c I fun _ => Acc
+  have hstates (x : Fin n → Bool) :
+      (N.fixSuffix z).feasibleCutStates L x = N.feasibleCutStates L (Fin.append x z) := rfl
+  have ht' : (∑ x : Fin n → Bool,
+      ((((N.fixSuffix z).feasibleCutStates L x).ncard - 1).choose d : ℝ)) ≤ δ * 2 ^ n :=
+    (Finset.sum_le_sum fun x _ => by
+      rw [hstates]
+      exact_mod_cast Nat.choose_le_choose d (Nat.sub_le_sub_right
+        (ncard_feasibleCutStates_le_witnesses c I Acc L (Fin.append x z)) 1)).trans ht
+  have H := (N.fixSuffix z).abs_correlation_le_of_binomialAverageTail
+    L Q hd hr (by rw [Fintype.card_fin]; exact ht') hgap
+  have haccepted : (N.fixSuffix z).accepted = {x | Fin.append x z ∈ N.accepted} := rfl
+  have hacc : {x | Fin.append x z ∈ N.accepted} = {x | ∃ y : Fin t → Bool,
+      c.eval I (Fin.append (Fin.append x z) y) 0 ∈ Acc} := by
+    ext x
+    simp only [N, Compiler.accepted_hiddenNetwork, Fin.forall_fin_one, Set.mem_ofPred_eq]
+  rw [haccepted, hacc] at H
+  exact H
+
+/-- **Seeded average-tail criterion.** A single global degree-`d` accepting-witness-tail
+bound controls both the approximation error and the Frobenius multiplier after averaging over
+visible seeds. Compared with `abs_correlation_seededQuadForms_le_of_witnessTail`, this removes
+the additive `d + 3` loss in the rank-gap exponent without assuming a second moment. -/
+theorem abs_correlation_seededQuadForms_le_of_witnessAverageTail {σ : Signature}
+    {n k t d : ℕ} (c : Circuit σ ((n + k) + t) 1) (I : Interpretation σ Bool)
+    (Acc : Set Bool) (L : Set (Compiler.Vertex c))
+    (Q : (Fin k → Bool) → Matrix (Fin n) (Fin n) (ZMod 2))
+    (S : Set (Fin (n + k) → Bool))
+    (hS : ∀ x z, Fin.append x z ∈ S ↔ BitString.quadForm (Q z) x)
+    (B : Set (Fin k → Bool)) (hd : 0 < d) {δ r : ℝ} (hr : 0 ≤ r)
+    (ht : (∑ u : Fin (n + k) → Bool,
+      (({y : Fin t → Bool | c.eval I (Fin.append u y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)) ≤
+        δ * 2 ^ (n + k))
+    (hgap : ∀ z ∉ B, (2 : ℝ) ^
+        ((((Compiler.graph c).edgeCut L).ncard + 1) * d) ≤
+      r ^ 2 * 2 ^ (Q z + (Q z)ᵀ).cutRank
+        (Fin.castAdd k ⁻¹' (Compiler.hiddenNetwork c I fun _ => Acc).readIn L)) :
+    |correlation S
+      {u | ∃ y : Fin t → Bool, c.eval I (Fin.append u y) 0 ∈ Acc}| ≤
+        2 * δ + √(1 + 4 * ((2 : ℝ) ^ d - 1) * (1 + δ)) * r +
+          B.ncard / (2 : ℝ) ^ k := by
+  classical
+  let e := fun u : Fin (n + k) → Bool =>
+    (({y : Fin t → Bool | c.eval I (Fin.append u y) 0 ∈ Acc}.ncard - 1).choose d : ℝ)
+  let δz := fun z : Fin k → Bool => (∑ x : Fin n → Bool, e (Fin.append x z)) / (2 : ℝ) ^ n
+  let A := (2 : ℝ) ^ d - 1
+  let b := fun z => 1 + 4 * A * (1 + δz z)
+  have hn : (0 : ℝ) < 2 ^ n := by positivity
+  have hδz (z) : 0 ≤ δz z := div_nonneg (Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _) hn.le
+  have hA : 0 ≤ A := by
+    have hpow : (2 : ℕ) ≤ 2 ^ d := Nat.le_self_pow (by omega) 2
+    have hpow' : (2 : ℝ) ≤ 2 ^ d := by exact_mod_cast hpow
+    dsimp only [A]
+    linarith
+  have hδavg : (𝔼 z, δz z) ≤ δ := by
+    simpa only [δz] using expect_fixedSuffixSum_div_le e ht
+  have hAavg : (𝔼 z, 2 * δz z) ≤ 2 * δ := by
+    rw [← Finset.mul_expect]
+    exact mul_le_mul_of_nonneg_left hδavg (by norm_num)
+  have hBavg : (𝔼 z, b z) ≤ 1 + 4 * A * (1 + δ) := by
+    dsimp only [b]
+    rw [Finset.expect_add_distrib, Fintype.expect_const, ← Finset.mul_expect,
+      Finset.expect_add_distrib, Fintype.expect_const]
+    gcongr
+  change |correlation S {u | ∃ y : Fin t → Bool, c.eval I (Fin.append u y) 0 ∈ Acc}| ≤
+    2 * δ + √(1 + 4 * A * (1 + δ)) * r + B.ncard / (2 : ℝ) ^ k
+  refine abs_correlation_le_of_append_of_averageSecondMoment S
+    {u | ∃ y : Fin t → Bool, c.eval I (Fin.append u y) 0 ∈ Acc} B
+    (fun z => 2 * δz z) b (fun z => mul_nonneg (by norm_num) (hδz z))
+    (fun z => by dsimp only [b]; positivity) hr hAavg hBavg ?_
+  intro z hz
+  have hs : {x | Fin.append x z ∈ S} = {x | BitString.quadForm (Q z) x} :=
+    Set.ext fun x => hS x z
+  rw [hs]
+  apply abs_correlation_quadForm_fixedSuffix_le_of_witnessAverageTail
+    c I Acc L z (Q z) hd hr (hgap := hgap z hz)
+  simpa only [e, δz] using
+    (div_mul_cancel₀ (∑ x : Fin n → Bool, e (Fin.append x z)) hn.ne').ge
 
 end Cslib.Circuits.Frontier
