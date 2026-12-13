@@ -27,7 +27,11 @@ register_result "regular-closure-prefix-suffix-infix" where
   corollaries := [
     Language.infixes_eq_suffixes_prefixes
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by t5-rev-16622 at commit 4780b6f132 \
+    against Yu1997 §1 and §4.2, pp. 89–90 (Theorem 4.3 and Fig. 13); \
+    https://github.com/cslib-community/cslib-frontier/pull/16622#issuecomment-7674728668; agent \
+    review is not human review."
   scope := "prefix(L), suffix(L) and infix(L) as in the chapter (all prefixes, suffixes and \
     factors of words of L, the empty word included when L is nonempty) are Language.prefixes, \
     Language.suffixes and Language.infixes, over an arbitrary alphabet type. Yu realizes each \
