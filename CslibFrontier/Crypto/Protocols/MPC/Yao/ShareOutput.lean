@@ -267,10 +267,9 @@ coins, and party `1` outputs the evaluated active output wire labels. -/
       (ot 1 (Fin.fin_one_eq_zero j ▸ rfl)))
     i st
 
-/-- **Share-output Yao protocol** in the batched oblivious-transfer hybrid model: like
-`yaoProtocol`, except the garbler omits output decoding bits from its message and keeps the output
-wire keys and permutation bits as its local output share while the evaluator outputs the active
-output labels. -/
+/-- Share-output Yao protocol in the batched oblivious-transfer hybrid model: like `yaoProtocol`,
+except the garbler omits output decoding bits from its message and keeps the output wire keys and
+permutation bits as its local output share while the evaluator outputs the active output labels. -/
 @[expose] noncomputable def yaoShareProtocol [Fintype K]
     (C : Circuit σ (n₀ + n₁) m) (I : Interpretation σ Bool) (F : K → T → K × Bool)
     (tw : Slot C.topology → T) :
@@ -371,7 +370,7 @@ private theorem yaoShareReceived_zero (C : Circuit σ (n₀ + n₁) m) (I : Inte
   · rfl
   · simp at hs
 
-/-- **Correctness**: in every run of `yaoShareProtocol`, the evaluator outputs the active output
+/-- Correctness: in every run of `yaoShareProtocol`, the evaluator outputs the active output
 labels `(gKey o (y o), y o + gPerm o)` matching the garbler's output share `(gKey, gPerm)` and the
 circuit value `y = C.eval I (yaoInput x)`. -/
 theorem yaoShare_output_of_mem_support [Fintype K] (C : Circuit σ (n₀ + n₁) m)
@@ -441,7 +440,7 @@ private theorem eval_overrideOutputCoins [Fintype K] [Nonempty K] (C : Circuit �
     simp only [pmf_norm, ← PMF.bind_pure_comp, Function.comp_def] at hperm
     exact hperm
 
-/-- **Perfect privacy against the garbler**: when `C.outputs` is injective, the ideal joint
+/-- Perfect privacy against the garbler: when `C.outputs` is injective, the ideal joint
 distribution with `yaoShareGarblerSim` equals the real joint distribution of `yaoShareProtocol`. -/
 theorem idealJoint_yaoShare_garbler [Fintype K] (C : Circuit σ (n₀ + n₁) m)
     (hOutInj : Function.Injective C.outputs) (I : Interpretation σ Bool) (F : K → T → K × Bool)
