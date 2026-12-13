@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native block-value width initialization
@@ -26,15 +27,7 @@ open MultiTapeTM MultiTapeTM.ComputableInSpace
 /-- Compute the complete block-value width in space linear in the actual binary block width. -/
 theorem width_inSpace (k s : ℕ) : ComputableInSpace (width k s) encNat encNat
     (fun b => (encNat b).length) := by
-  have hid : ComputableInSpace (fun b : ℕ => b) encNat encNat
-      (fun b => (encNat b).length) := of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
-  have hconst (n : ℕ) : ComputableInSpace (fun _ : ℕ => n) encNat encNat
-      (fun b => (encNat b).length) := budget_const n
-  have hsize := budget_comp_linear natSize hid
-  have hwindow := budget_natMul (hconst k)
-    (budget_natMul (hconst 3) (budget_natMul hid (hconst 2)))
-  exact (budget_natSucc (budget_natAdd (hconst (s + 1).size)
-    (budget_natAdd (budget_natMul (hconst (k + 1)) hsize)
-      (budget_natAdd (hconst 2) hwindow)))).of_enc_eq fun _ => rfl
+  have := natSize
+  space [width, payloadBits, windowBits]
 
 end Turing.MultiTapePTM.BlockComputation.Encoding

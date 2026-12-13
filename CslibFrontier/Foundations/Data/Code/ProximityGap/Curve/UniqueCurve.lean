@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
 public import Mathlib.Algebra.Order.Ring.Rat
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.Internal
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Algebra.Polynomial.OfFn
 import Mathlib.Algebra.Polynomial.Roots
 
@@ -196,14 +197,12 @@ theorem exists_ratWeighted_correlatedAgreement_curve_unique
     simp only [IsRoot.def, f, ofFn_eq_sum_monomial, eval_finsetSum, eval_monomial, hterm,
       sum_sub_distrib, sub_eq_zero]
     simpa only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] using heq
-  have hcard_le : S.card ≤ d * Fintype.card ι := calc
-    S.card ≤ (badI.biUnion fun i => (f i).roots.toFinset).card := card_le_card hS_sub
-    _ ≤ ∑ i ∈ badI, ((f i).roots.toFinset).card := card_biUnion_le
-    _ ≤ ∑ _i ∈ badI, d := sum_le_sum fun i _ => (Multiset.toFinset_card_le _).trans
-        ((card_roots' _).trans (Nat.le_of_lt_succ (ofFn_natDegree_lt (Nat.succ_pos d) _)))
-    _ ≤ d * Fintype.card ι := by
-        simpa only [sum_const, smul_eq_mul, mul_comm _ d] using
-          Nat.mul_le_mul_left d (card_le_univ badI)
+  have hcard_le : S.card ≤ d * Fintype.card ι :=
+    (card_le_card_mul_of_forall_exists (t := badI) (fun i => (f i).roots.toFinset)
+      (fun z hz => mem_biUnion.1 (hS_sub hz))
+      fun i _ => (Multiset.toFinset_card_le _).trans
+        ((card_roots' _).trans (Nat.le_of_lt_succ (ofFn_natDegree_lt (Nat.succ_pos d) _)))).trans
+      (by simpa only [mul_comm _ d] using Nat.mul_le_mul_left d (card_le_univ badI))
   omega
 
 /-- **Weighted correlated agreement on affine lines in the unique-decoding regime**

@@ -27,8 +27,6 @@ public section
 
 namespace Turing.MultiTapeTM.Internal
 
-open Encodings
-
 /-- Convert one framed raw word into a list of framed one-bit words. -/
 def bitsToBoolListT : Transducer Bool Bool where
   q₀ := false

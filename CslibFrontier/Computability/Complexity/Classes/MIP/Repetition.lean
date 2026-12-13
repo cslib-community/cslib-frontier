@@ -36,7 +36,7 @@ family is accepted by one run with probability at most `ε`, every independent f
 by `k` sequential runs with probability at most `ε ^ k`: after any history the provers are again
 an independent family. -/
 theorem acceptProb_sequentialRepeat_independent_le {ι : Type} [DecidableEq ι]
-    {round : WordOracleComp ι Bool} {ε : ENNReal}
+    {round : FunctionOracleComp ι Bool} {ε : ENNReal}
     (h : ∀ P : ι → Prover Unit, acceptProb round (Prover.independent P) ≤ ε) (k : ℕ)
     (P : ι → Prover Unit) :
     acceptProb (sequentialRepeat k round) (Prover.independent P) ≤ ε ^ k :=

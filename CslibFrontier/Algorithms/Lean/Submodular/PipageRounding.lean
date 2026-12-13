@@ -13,6 +13,8 @@ public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Combinatorics.Matroid.Rank.ENat
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
+import CslibFrontier.Foundations.Data.Finset.Update
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -226,13 +228,9 @@ theorem multilinearExt_update (f : Finset ι → β) (x : ι → β) (i : ι) (t
     multilinearExt f (Function.update x i t) =
       t * multilinearExt f (Function.update x i 1) +
         (1 - t) * multilinearExt f (Function.update x i 0) := by
-  unfold multilinearExt
-  have hpt : ∑ S : Finset ι, f S * subsetWeight (Function.update x i t) S =
-      ∑ S : Finset ι, (f S * (t * subsetWeight (Function.update x i 1) S) +
-        f S * ((1 - t) * subsetWeight (Function.update x i 0) S)) :=
-    Finset.sum_congr rfl fun S _ => by rw [subsetWeight_update, mul_add]
-  rw [hpt, Finset.sum_add_distrib, Finset.mul_sum, Finset.mul_sum]
-  congr 1 <;> refine Finset.sum_congr rfl fun S _ => by ring
+  rw [multilinearExt,
+    Finset.sum_congr rfl fun S _ => congrArg (f S * ·) (subsetWeight_update x i t S)]
+  sum_ring [multilinearExt]
 
 /-- Exact first-order update formula:
 `F(x_{i ← t}) = F(x) + (t - x i) * multilinearPartial f x i`. -/
@@ -364,9 +362,8 @@ theorem multilinearExt_update_zero (f : Finset ι → β) (x : ι → β) (i : �
 theorem multilinearPartial_eq_sum (f : Finset ι → β) (x : ι → β) (i : ι) :
     multilinearPartial f x i =
       ∑ S : Finset ι, (f (insert i S) - f (S.erase i)) * subsetWeight x S := by
-  rw [multilinearPartial, multilinearExt_update_one, multilinearExt_update_zero,
-    multilinearExt, multilinearExt, ← Finset.sum_sub_distrib]
-  refine Finset.sum_congr rfl fun S _ => by ring
+  rw [multilinearPartial, multilinearExt_update_one, multilinearExt_update_zero]
+  sum_ring [multilinearExt]
 
 /-- Mixed second partial derivative expectation formula for `i ≠ j`. -/
 theorem multilinearSecondPartial_eq_sum (f : Finset ι → β) (x : ι → β) {i j : ι} (hij : i ≠ j) :
@@ -481,15 +478,8 @@ theorem sub_multilinearExt_le_sum_partial {f : Finset ι → β} (hf : IsSubmodu
     (hmono : Monotone f) {x : ι → β} (hx0 : ∀ i, 0 ≤ x i) (hx1 : ∀ i, x i ≤ 1) (O : Finset ι) :
     f O - multilinearExt f x ≤ ∑ i ∈ O, multilinearPartial f x i := by
   have h1 : f O - multilinearExt f x = ∑ S : Finset ι, (f O - f S) * subsetWeight x S := by
-    calc f O - multilinearExt f x
-        = f O * (∑ S : Finset ι, subsetWeight x S) -
-            ∑ S : Finset ι, f S * subsetWeight x S := by
-          rw [sum_subsetWeight, mul_one, multilinearExt]
-      _ = ∑ S : Finset ι, f O * subsetWeight x S - ∑ S : Finset ι, f S * subsetWeight x S := by
-          rw [Finset.mul_sum]
-      _ = ∑ S : Finset ι, (f O - f S) * subsetWeight x S := by
-          rw [← Finset.sum_sub_distrib]
-          refine Finset.sum_congr rfl fun S _ => by ring
+    conv_lhs => rw [← mul_one (f O), ← sum_subsetWeight x]
+    sum_ring [multilinearExt]
   rw [h1]
   calc ∑ S : Finset ι, (f O - f S) * subsetWeight x S
       ≤ ∑ S : Finset ι, (∑ i ∈ O, marginalGain f S i) * subsetWeight x S :=
@@ -1030,11 +1020,7 @@ private theorem exists_pipageStep_pair {M : Matroid ι} {x : ι → β}
       intro t S
       by_cases hiS : i ∈ S
       · simp only [hiS, ↓reduceIte]
-        rw [← Finset.add_sum_erase S (Function.update x i t) hiS,
-          ← Finset.add_sum_erase S x hiS, Function.update_self]
-        have heq : ∑ k ∈ S.erase i, Function.update x i t k = ∑ k ∈ S.erase i, x k :=
-          Finset.sum_congr rfl fun k hk => Function.update_of_ne (Finset.mem_erase.mp hk).1 t x
-        rw [heq]; ring
+        exact Finset.sum_apply_update_eq_add_sub_of_mem hiS (fun _ v => v) x t
       · simp only [hiS, ↓reduceIte, add_zero]
         exact Finset.sum_congr rfl fun k hk =>
           Function.update_of_ne (fun h : k = i => hiS (h ▸ hk)) t x
@@ -1069,32 +1055,22 @@ private theorem exists_pipageStep_pair {M : Matroid ι} {x : ι → β}
       · rw [mem_fracCoords] at hk ⊢
         simpa [Function.update_of_ne hki] using hk
     have hdown_lt : pipageMeasure M x_down < pipageMeasure M x := by
-      change (fracCoords x_down).card + (Fintype.card (Finset ι) - (tightSets M x_down).card) <
-        (fracCoords x).card + (Fintype.card (Finset ι) - (tightSets M x).card)
       have hi_not : i ∉ fracCoords x_down := by rw [mem_fracCoords]; simp [x_down]
-      have hssub : fracCoords x_down ⊂ fracCoords x :=
-        (Finset.ssubset_iff_of_subset (hfrac_sub_upd 0)).mpr ⟨i, hifrac, hi_not⟩
-      have h1 := Finset.card_lt_card hssub
-      have h2 : (tightSets M x).card ≤ (tightSets M x_down).card :=
-        Finset.card_le_card (htight_sub_upd 0)
-      have h3 : (tightSets M x_down).card ≤ Fintype.card (Finset ι) := Finset.card_le_univ _
-      omega
+      exact Nat.add_lt_add_of_lt_of_le
+        (Finset.card_lt_card
+          ((Finset.ssubset_iff_of_subset (hfrac_sub_upd 0)).mpr ⟨i, hifrac, hi_not⟩))
+        (Nat.sub_le_sub_left (Finset.card_le_card (htight_sub_upd 0)) _)
     have hup_lt : pipageMeasure M x_up < pipageMeasure M x := by
-      change (fracCoords x_up).card + (Fintype.card (Finset ι) - (tightSets M x_up).card) <
-        (fracCoords x).card + (Fintype.card (Finset ι) - (tightSets M x).card)
       have hiS : i ∈ Sstar := (Finset.mem_filter.mp hSstar_mem).2
       have hSstar_in : Sstar ∈ tightSets M x_up := by
         rw [mem_tightSets, hsum_upd (x i + b) Sstar]
         simp only [hiS, ↓reduceIte, hb_eq_slack, slack]
         ring
-      have hssub : tightSets M x ⊂ tightSets M x_up :=
-        (Finset.ssubset_iff_of_subset (htight_sub_upd (x i + b))).mpr
-          ⟨Sstar, hSstar_in, hnot_tight Sstar hiS⟩
-      have h1 : (fracCoords x_up).card ≤ (fracCoords x).card :=
-        Finset.card_le_card (hfrac_sub_upd (x i + b))
-      have h2 := Finset.card_lt_card hssub
-      have h3 : (tightSets M x_up).card ≤ Fintype.card (Finset ι) := Finset.card_le_univ _
-      omega
+      have hlt : (tightSets M x).card < (tightSets M x_up).card :=
+        Finset.card_lt_card ((Finset.ssubset_iff_of_subset (htight_sub_upd (x i + b))).mpr
+          ⟨Sstar, hSstar_in, hnot_tight Sstar hiS⟩)
+      exact Nat.add_lt_add_of_le_of_lt (Finset.card_le_card (hfrac_sub_upd (x i + b)))
+        (Nat.sub_lt_sub_left (hlt.trans_le (Finset.card_le_univ _)) hlt)
     refine ⟨x_down, x_up, hdown_mem, hup_mem, hdown_lt, hup_lt, fun f _ => ?_⟩
     have hd : multilinearExt f x_down = multilinearExt f x + (0 - x i) * multilinearPartial f x i :=
       multilinearExt_update_eq_add f x i 0

@@ -48,13 +48,13 @@ variable {Γ : List Color → List Color → Type} {I : Interp Γ}
 
 /-- Every routed generator has an open implementation over primitive diagrams. -/
 @[expose] def expandOpenSim {H : ∀ {a b : List Color}, Γ a b → Diagram Prim a b}
-    (hH : ∀ {a b : List Color} (g : Γ a b), OpenSim I Prim.interp (gen g) (H g))
-    {a b : List Color} (g : Routed Γ a b) :
-    OpenSim (interp I) Prim.interp (gen g) (expand H g) := by
-  cases g with
-  | base g =>
-    exact (OpenSim.genOfVerts (I := interp I) (I' := I) (Routed.base g) g rfl).trans (hH g)
-  | cross c d => exact (OpenSim.genOfVerts (I := interp I) (I' := Prim.interp) (Routed.cross c d)
+    (hH : ∀ {a b : List Color} (g : Γ a b), OpenSim I Prim.interp (gen g) (H g)) :
+    {a b : List Color} → (g : Routed Γ a b) →
+      OpenSim (interp I) Prim.interp (gen g) (expand H g)
+  | _, _, .base g =>
+    (OpenSim.genOfVerts (I := interp I) (I' := I) (Routed.base g) g rfl).trans (hH g)
+  | _, _, .cross c d =>
+    (OpenSim.genOfVerts (I := interp I) (I' := Prim.interp) (Routed.cross c d)
       (Prim.cross c d) rfl).trans (Crossover.openSim c d)
 
 end Cslib.Complexity.NCL.Planar.Routed

@@ -33,6 +33,8 @@ expressions in the component bounds and collapsed by `fun_prop`.
 
 * `Nat.mul_add_one_pow_le_two_pow`: an explicit bound `c * (n + 1) ^ d` is at most
   `c * 2 ^ d * n ^ d + c`.
+* `Cslib.mul_pow_le_scale`: lift a scaled power bound `x ≤ K * B ^ e` into
+  `c * x ^ d ≤ c * K ^ d * B ^ D`.
 * `Cslib.PolynomiallyBounded.mono`: a function eventually below a polynomially bounded one is
   polynomially bounded.
 * `Cslib.PolynomiallyBounded.add`, `mul`, `pow`, `comp`: the closure rules proper.
@@ -181,5 +183,13 @@ certificate lengths of `NP`, given by polynomials, enter bound computations. -/
   (hf.max hg).mono_of_le fun n => by split_ifs <;> simp
 
 end PolynomiallyBounded
+
+/-- Lift a scaled power bound `x ≤ K * B ^ e` into a homogeneous degree-`D` bound
+`c * x ^ d ≤ c * K ^ d * B ^ D` whenever `1 ≤ B` and `e * d ≤ D`. -/
+theorem mul_pow_le_scale {B e D d x K c : ℕ} (hB : 1 ≤ B) (heD : e * d ≤ D)
+    (hx : x ≤ K * B ^ e) : c * x ^ d ≤ c * K ^ d * B ^ D := by
+  calc c * x ^ d ≤ c * (K * B ^ e) ^ d := Nat.mul_le_mul_left c (Nat.pow_le_pow_left hx d)
+    _ = c * K ^ d * B ^ (e * d) := by rw [Nat.mul_pow, ← Nat.pow_mul, mul_assoc]
+    _ ≤ c * K ^ d * B ^ D := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hB heD)
 
 end Cslib

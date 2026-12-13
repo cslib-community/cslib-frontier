@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscript
 public import CslibFrontier.Computability.PCP.TwoProverGame.AveragedAnswerStates
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Conditional checked-answer states of the anchored experiment
@@ -37,16 +39,10 @@ namespace Cslib.PCP.AnchoredDependency
 open Cslib.Probability.PMF
 open ParallelRepetition (Revealed Shared)
 
-private theorem map_snd_bind_pair {U V : Type*} (p : PMF U) (q : PMF V) :
-    (p.bind fun x => q.map (x, ·)).map Prod.snd = q := by
-  simp only [PMF.map_bind, PMF.map_comp]
-  change (p.bind fun _ => q.map id) = q
-  simp only [PMF.map_id, PMF.bind_const]
-
 private theorem bind_marginals_eq {U V : Type*} (p : PMF U) (q : PMF V) :
     let joint := p.bind fun x => q.map (x, ·)
     (joint.map Prod.fst).bind (fun x => (joint.map Prod.snd).map (x, ·)) = joint := by
-  simp only [map_snd_bind_pair, map_fst_bind_pair]
+  simp only [map_snd_bind_pair_const, map_fst_bind_pair]
 
 variable {X Y A B ι κ : Type*} {n : ℕ}
 variable [Fintype X] [Fintype Y] [Fintype A] [Fintype B]
@@ -103,24 +99,17 @@ theorem questionsGivenRest_eq_bind (j : Free) (t : Saved j) (q : PairQ)
   have hsplit : (pi p).map split = priorX.bind (fun x => priorY.map (x, ·)) := by
     simpa only [hp, split, priorX, priorY, Function.comp_def] using
       (pi_bind_pair (fun i => (p i).map Prod.fst) (fun i _ => (p i).map Prod.snd))
-  let appendX (u : Free → Option X) :=
-    (Equiv.piEquivPiSubtypeProd (· ∈ C) fun _ => Option X).symm (Prod.fst ∘ t.questions, u)
-  let appendY (u : Free → Option Y) :=
-    (Equiv.piEquivPiSubtypeProd (· ∈ C) fun _ => Option Y).symm (Prod.snd ∘ t.questions, u)
+  let appendX := appendQuestions C (Prod.fst ∘ full.questions)
+  let appendY := appendQuestions C (Prod.snd ∘ full.questions)
   have hcombine (u : Free → PairQ) :
       full.combine u = fun i => (appendX (Prod.fst ∘ u) i, appendY (Prod.snd ∘ u) i) := by
-    unfold Revealed.combine
-    funext i
-    by_cases hi : i ∈ C <;>
-      simp [Equiv.piEquivPiSubtypeProd_symm_apply, hi, appendX, appendY, full, restoreMessage]
-  have hx : aliceQuestionsGivenRest G α C j t q = priorX.map appendX := by
-    unfold aliceQuestionsGivenRest questionsGivenRest
-    rw [PMF.map_comp, show priorX = _ from pi_map p (fun _ => Prod.fst), PMF.map_comp]
-    exact congrArg (pi p).map (funext fun u => by rw [Function.comp_apply, hcombine]; rfl)
-  have hy : bobQuestionsGivenRest G α C j t q = priorY.map appendY := by
-    unfold bobQuestionsGivenRest questionsGivenRest
-    rw [PMF.map_comp, show priorY = _ from pi_map p (fun _ => Prod.snd), PMF.map_comp]
-    exact congrArg (pi p).map (funext fun u => by rw [Function.comp_apply, hcombine]; rfl)
+    dsimp only [appendX, appendY]
+    rw [← project_combine C Prod.fst full u, ← project_combine C Prod.snd full u]
+    rfl
+  have hx : aliceQuestionsGivenRest G α C j t q = priorX.map appendX :=
+    map_pi_combine C Prod.fst full p
+  have hy : bobQuestionsGivenRest G α C j t q = priorY.map appendY :=
+    map_pi_combine C Prod.snd full p
   rw [hx, hy]
   change (pi p).map full.combine = _
   have h := congrArg (PMF.map fun (x, y) i => (appendX x i, appendY y i)) hsplit
@@ -128,7 +117,7 @@ theorem questionsGivenRest_eq_bind (j : Free) (t : Saved j) (q : PairQ)
   have he : (fun (x, y) i => (appendX x i, appendY y i)) ∘ split = full.combine :=
     funext fun u => (hcombine u).symm
   rw [he] at h
-  simpa only [PMF.map_bind, PMF.map_comp, PMF.bind_map, Function.comp_def] using h
+  simpa only [pmf_norm] using h
 
 /-- The branch vector selected by the checked answers, with the retained information and
 the selected question pair held fixed. -/
@@ -193,9 +182,8 @@ theorem observedCheckedAnswersBy_eq_bind {O : Type*} (S : RepeatedStrategy) (j :
         (answersGivenRest G α C S j t trial.2).map ((observe trial, t), ·) := by
     have h' := congrArg (PMF.map fun z : Saved j × (C → A × B) => ((observe trial, z.1), z.2))
       (map_restKernel_eq_bind G α C S j trial.2)
-    simpa only [PMF.map_comp, PMF.map_bind, Function.comp_def] using h'
-  simpa only [PMF.map_comp, PMF.map_bind, Function.comp_def, read, observedCheckedAnswersBy, hk]
-    using h
+    simpa only [pmf_norm] using h'
+  simpa only [pmf_norm, read, observedCheckedAnswersBy, hk] using h
 
 /-- Keep the selected question pair as the observation of the selected trial. -/
 noncomputable def observedCheckedAnswers (S : RepeatedStrategy) (j : Free) :
@@ -216,7 +204,7 @@ theorem norm_checkedVectorGivenRest_sq_observed (S : RepeatedStrategy) (j : Free
   have hLaw : observedCheckedAnswers G α C S j =
       prior.bind fun z => (H z).map (z, ·) := by
     rw [observedCheckedAnswers, observedCheckedAnswersBy_eq_bind]
-    simp only [prior, P, Q, H, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [prior, P, Q, H, pmf_norm]
   have hsupport : (q, t) ∈ prior.support :=
     (PMF.mem_support_bind_iff _ _ _).mpr ⟨q, hq, (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩⟩
   rw [hLaw, conditionalSnd_bind_pair _ _ _ hsupport]

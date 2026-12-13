@@ -66,14 +66,15 @@ theorem contains_trueVars (vs : List ℕ) (w : List Bool) (v : ℕ) :
 
 private theorem assigned_polyTime :
     ComputableInPolyTime (fun p : (List ℕ × List Bool) × ℕ => assigned p.1.1 p.1.2 p.2)
-      (encProd (encProd (encList encNat) encBits) encNat) (encOption encBool) := by
+      (encProd (encProd (encList encNat) encBits) encNat) (encSilentOption encBool) := by
   unfold assigned
   have hzip := (ComputableInPolyTime.zip encNat encBool).comp
     ((fst _ _).prod ((bitsToList).comp (snd _ _)))
   have hfind : ComputableInPolyTime
       (fun p : (List ℕ × List Bool) × ℕ =>
         ((p.1.1.zip p.1.2).reverse.find? fun q => q.1 == p.2))
-      (encProd (encProd (encList encNat) encBits) encNat) (encOption (encProd encNat encBool)) :=
+      (encProd (encProd (encList encNat) encBits) encNat)
+        (encSilentOption (encProd encNat encBool)) :=
     findWithInput (listReverseWithInput (hzip.comp (fst _ _))) (by fun_prop)
   fun_prop
 

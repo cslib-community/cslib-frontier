@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.P
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.DyadicSummation
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.DyadicFirstFlag
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.SignParameters
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Integer signs from uniform modular residues
@@ -95,20 +96,18 @@ theorem residueWindowNumerator_mem (D : Decoder enc) {Y L B : α → ℕ}
     (fun (w, k) => residueWindowNumerator (Y w) (L w) (B w)
       (fun p => residue (w, p)) k) ∈
         CountingFunction (max a 5 + 1) (encProd enc encNat) encNat := by
-  have hw := ComputableInPolyTime.fst (encProd enc encNat) encNat
-  have hY' := hY.comp (ComputableInPolyTime.fst enc encNat)
-  have hY'' := hY.comp hw.fst'
-  have hL'' := hL.comp hw.fst'
   have hr := preprocess (input := encProd (encProd enc encNat) encNat) hresidue
-    (g := fun x : (α × ℕ) × ℕ => (x.1.1, x.2)) (by fun_prop)
+    (g := fun x : (α × ℕ) × ℕ => (x.1.1, x.2)) (by polytime)
   have hc := primeWindowCoefficient_mem (Decoder.pair (Decoder.pair D Decoder.nat) Decoder.nat)
-    hY'' hL'' (ComputableInPolyTime.snd _ _) hw.snd' hr
+    (Y := fun x : (α × ℕ) × ℕ => Y x.1.1) (L := fun x => L x.1.1)
+    (p := Prod.snd) (k := fun x => x.1.2)
+    (by polytime) (by polytime) (by polytime) (by polytime) hr
   have hnum := ite (mono (by omega : 1 ≤ max a 5)
-    (primeWindowTest_mem hY'' hL'' (ComputableInPolyTime.snd _ _))) hc
-    (of_polyTime (ComputableInPolyTime.const 0))
+    (primeWindowTest_mem (Y := fun x : (α × ℕ) × ℕ => Y x.1.1) (L := fun x => L x.1.1)
+      (p := Prod.snd) (by polytime) (by polytime) (by polytime))) hc
+    (of_polyTime (f := fun _ => 0) (by polytime))
   exact dyadicRangeSum_mem (Decoder.pair D Decoder.nat) hnum
-    (of_polyTime (ComputableInPolyTime.snd _ _)) (hB.comp (ComputableInPolyTime.fst _ _))
-    (ComputableInPolyTime.binary_add' hY' (ComputableInPolyTime.const 1))
+    (of_polyTime (f := Prod.snd) (by polytime)) (by polytime) (by polytime)
 
 /-- Uniform residue access, binary window/limit preparation and unary precision give the
 total window classifier in F_(max(a,5)+3). Correctness is independent of this cost certificate. -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
 public import Mathlib.Algebra.Polynomial.Eval.Degree
 public import Mathlib.LinearAlgebra.Vandermonde
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.NatAntidiagonal
 import Mathlib.Logic.Equiv.Fin.Basic
@@ -145,11 +146,7 @@ theorem dft_eq_add_of_lt {n m : ℕ} (hn : n = 2 * m) (ω : R) (a : Fin n → R)
     (hj : (j : ℕ) < m) :
     dft ω a j = dft (ω ^ 2) (fun i : Fin m => a ⟨2 * i, by omega⟩) ⟨j, hj⟩ +
       ω ^ (j : ℕ) * dft (ω ^ 2) (fun i : Fin m => a ⟨2 * i + 1, by omega⟩) ⟨j, hj⟩ := by
-  rw [dft, sum_even_add_sum_odd hn, dft, dft, mul_sum]
-  congr 1 <;> refine sum_congr rfl fun i _ => ?_
-  · simp only [pow_mul]
-  · simp only [pow_succ, pow_mul]
-    ring
+  sum_ring [dft, sum_even_add_sum_odd hn, pow_succ, pow_mul]
 
 /-- **Cooley–Tukey splitting, upper half.** For `n = 2 m`, `ω ^ m = -1` and `m ≤ j`, the
 transform at `j` is `E (j - m) - ω ^ (j - m) * O (j - m)`. -/

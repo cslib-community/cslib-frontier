@@ -7,11 +7,11 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.Uniform
 public import Cslib.Crypto.Protocols.SecretSharing.Shamir
+public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
+import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Shamir Secret-Sharing Algebraic Homomorphisms, Multiplicative Property, and Marginal Uniformity
@@ -24,8 +24,9 @@ identities at zero, and unauthorized-coalition marginal uniformity ([Shamir1979]
 
 1. **Shamir Algebraic Homomorphisms and Lagrange Weights at Zero:**
    - Linearity of `Polynomial.tailPolynomial`, `Polynomial.sharingPolynomial`, and `Shamir.share`
-     under addition, scalar multiplication, constant shifts, and finite sums (`share_zero`,
-     `share_zero_randomness`, `share_add`, `share_smul`, `share_add_const`, `share_sum`).
+     under addition, subtraction, scalar multiplication, constant shifts, and finite sums
+     (`share_zero`, `share_zero_randomness`, `share_add`, `share_sub`, `share_smul`,
+     `share_add_const`, `share_sum`).
    - Explicit Lagrange weights at zero (`Polynomial.lagrangeWeightAtZero`) and the
      linear-functional expansion `Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero`, yielding
      linearity of `Polynomial.reconstruct` and `Shamir.reconstruct` (`Polynomial.reconstruct_add`,
@@ -59,12 +60,14 @@ identities at zero, and unauthorized-coalition marginal uniformity ([Shamir1979]
   and coefficient vector.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.interpTailPolynomial`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.interpCoeffs`,
-  `Cslib.Crypto.Protocols.SecretSharing.Shamir.shareZeroRestrictHom`: Lagrange tail interpolation
-  and zero-secret coalition restriction homomorphism.
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.shareZeroRestrictHom`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.zmodShamirParams`: Lagrange tail interpolation,
+  zero-secret coalition restriction homomorphism, and canonical `ZMod p` evaluation points.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_add`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_sub`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_smul`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_sum`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero`,
@@ -80,8 +83,10 @@ identities at zero, and unauthorized-coalition marginal uniformity ([Shamir1979]
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.eval_sharingPolynomial_mul`: multiplicative
   property of Shamir shares for $2t < |\text{Party}|$.
 * `Cslib.Crypto.Protocols.SecretSharing.Shamir.share_interpCoeffs`,
+  `Cslib.Crypto.Protocols.SecretSharing.Shamir.interpCoeffs_restrict_share`,
   `Cslib.Crypto.Protocols.SecretSharing.Shamir.uniformOfFintype_map_restrict_share`: Lagrange share
-  interpolation and marginal uniformity of unauthorized coalitions ($|I| \le t$).
+  interpolation, exact recovery on `t`-party coalitions, and marginal uniformity of unauthorized
+  coalitions ($|I| \le t$).
 
 ## References
 
@@ -148,6 +153,25 @@ theorem sharingPolynomial_sum {ι : Type*} (S : Finset ι)
     sharingPolynomial (∑ j ∈ S, s j) (∑ j ∈ S, t j) =
       ∑ j ∈ S, sharingPolynomial (s j) (t j) := by
   simp only [sharingPolynomial, map_sum, Finset.mul_sum, Finset.sum_add_distrib]
+
+/-- Any polynomial of degree `< n + 1` equals `sharingPolynomial` applied to its constant term
+and the `n`-coefficient `tailPolynomial` of its degree `1..n` coefficients. -/
+theorem sharingPolynomial_tailPolynomial_coeff {n : ℕ} {f : _root_.Polynomial F}
+    (hdeg : f.degree < (n + 1 : WithBot ℕ)) :
+    sharingPolynomial (f.coeff 0)
+      (tailPolynomial n fun k : Fin n => f.coeff (k.val + 1)) = f := by
+  ext m
+  rcases m with _ | m
+  · exact coeff_zero_sharingPolynomial _ _
+  · rw [sharingPolynomial, _root_.Polynomial.coeff_add, _root_.Polynomial.coeff_C_succ, zero_add,
+      _root_.Polynomial.coeff_X_mul]
+    by_cases hm : m < n
+    · exact tailPolynomial_coeff n _ ⟨m, hm⟩
+    · have hle : n ≤ m := not_lt.mp hm
+      rw [_root_.Polynomial.coeff_eq_zero_of_degree_lt
+          ((tailPolynomial_degree_lt _ _).trans_le (by exact_mod_cast hle)),
+        _root_.Polynomial.coeff_eq_zero_of_degree_lt
+          (hdeg.trans_le (by exact_mod_cast Nat.succ_le_succ hle))]
 
 /-- Explicit Lagrange interpolation weight at `0` for evaluation points `x : ι → F`: the constant
 coefficient of the `i`-th Lagrange basis polynomial over `Finset.univ`. -/
@@ -242,6 +266,14 @@ theorem share_add (params : Params F Party) (r₁ r₂ : Randomness params) (s�
   simp only [share, Polynomial.sharingPolynomial_eval, Polynomial.tailPolynomial_add,
     _root_.Polynomial.eval_add]
   ring
+
+/-- Subtractive homomorphism of Shamir sharing: subtracting two share values at party `i` produces
+party `i`'s share of `s₁ - s₂` under randomness `r₁ - r₂`. -/
+theorem share_sub (params : Params F Party) (r₁ r₂ : Randomness params) (s₁ s₂ : F) (i : Party) :
+    share params (r₁ - r₂) (s₁ - s₂) i = share params r₁ s₁ i - share params r₂ s₂ i := by
+  have h := share_add params (r₁ - r₂) r₂ (s₁ - s₂) s₂ i
+  rw [sub_add_cancel, sub_add_cancel] at h
+  exact eq_sub_of_add_eq h.symm
 
 /-- Scalar-multiplication homomorphism of Shamir sharing: scaling party `i`'s share by `c`
 produces party `i`'s share of `c * s` under randomness `c • r`. -/
@@ -354,32 +386,9 @@ theorem degree_mulTailPolynomial_lt {t : ℕ} (a : F) {t₁ : _root_.Polynomial 
   · have h0 {p : _root_.Polynomial F} (hp : p.degree < (0 : ℕ)) : p = 0 :=
       _root_.Polynomial.degree_eq_bot.mp (WithBot.lt_coe_bot.mp (by simpa using hp))
     simp [mulTailPolynomial, h0 ht₁, h0 ht₂]
-  · have hle {p : _root_.Polynomial F} (hp : p.degree < ((k + 1 : ℕ) : WithBot ℕ)) :
-        p.degree ≤ (k : WithBot ℕ) := by
-      cases h : p.degree with
-      | bot => exact bot_le
-      | coe d =>
-        exact WithBot.coe_le_coe.mpr (Nat.lt_succ_iff.mp (WithBot.coe_lt_coe.mp (h ▸ hp)))
-    have hlt : ((k + 1 : ℕ) : WithBot ℕ) ≤ (2 * (k + 1 : ℕ) : WithBot ℕ) := by
-      exact_mod_cast (by omega : k + 1 ≤ 2 * (k + 1))
-    have hC (c : F) (p : _root_.Polynomial F) : (_root_.Polynomial.C c * p).degree ≤ p.degree :=
-      _root_.Polynomial.smul_eq_C_mul c ▸ _root_.Polynomial.degree_smul_le c p
-    have h1 : (_root_.Polynomial.C a * t₂).degree < (2 * (k + 1 : ℕ) : WithBot ℕ) :=
-      (hC a t₂).trans_lt (ht₂.trans_le hlt)
-    have h2 : (_root_.Polynomial.C b * t₁).degree < (2 * (k + 1 : ℕ) : WithBot ℕ) :=
-      (hC b t₁).trans_lt (ht₁.trans_le hlt)
-    have h3 : (_root_.Polynomial.X * (t₁ * t₂)).degree < (2 * (k + 1 : ℕ) : WithBot ℕ) := calc
-      (_root_.Polynomial.X * (t₁ * t₂)).degree
-          ≤ _root_.Polynomial.X.degree + (t₁ * t₂).degree := _root_.Polynomial.degree_mul_le _ _
-      _ ≤ 1 + (t₁.degree + t₂.degree) := by
-          rw [_root_.Polynomial.degree_X]
-          exact add_le_add_right (_root_.Polynomial.degree_mul_le t₁ t₂) _
-      _ ≤ (1 : WithBot ℕ) + ((k : WithBot ℕ) + (k : WithBot ℕ)) :=
-          add_le_add_right (add_le_add (hle ht₁) (hle ht₂)) _
-      _ < (2 * (k + 1 : ℕ) : WithBot ℕ) := by
-          exact_mod_cast (by omega : 1 + (k + k) < 2 * (k + 1))
-    exact (_root_.Polynomial.degree_add_le _ _).trans_lt
-      (max_lt ((_root_.Polynomial.degree_add_le _ _).trans_lt (max_lt h1 h2)) h3)
+  · refine _root_.Polynomial.degree_le_natDegree.trans_lt ?_
+    norm_cast
+    nat_degree [mulTailPolynomial]
 
 /-- Coefficient vector in `Fin (2 * t) → F` of the degree-`< 2 * t` tail polynomial of the product
 of two degree-$\le t$ Shamir sharing polynomials. -/
@@ -488,6 +497,30 @@ coalition member `i : I`. -/
   rw [share, Polynomial.sharingPolynomial_eval, tailPolynomial_interpCoeffs,
     interpTailPolynomial_eval, mul_div_cancel₀ _ (params.point_nonzero i), add_sub_cancel]
 
+/-- On an exact `params.threshold`-party coalition `J`, `interpCoeffs` is a left inverse to
+restricting `share params · y` to `J`. -/
+theorem interpCoeffs_restrict_share (params : Params F Party) {J : Finset Party}
+    (hJ : J.card = params.threshold) (y : F) (r : Randomness params) :
+    interpCoeffs params J hJ.le y (fun j : J => share params r y j) = r := by
+  classical
+  have hinj : Set.InjOn (fun j : J => params.point j.val) ↑(Finset.univ : Finset J) :=
+    fun a _ b _ h => Subtype.ext (params.point_injective h)
+  have hpoly : Polynomial.tailPolynomial params.threshold r =
+      Polynomial.tailPolynomial params.threshold
+        (interpCoeffs params J hJ.le y fun j : J => share params r y j) := by
+    rw [tailPolynomial_interpCoeffs]
+    refine (_root_.Lagrange.eq_interpolate hinj (by
+      simpa [hJ] using Polynomial.tailPolynomial_degree_lt params.threshold r)).trans ?_
+    refine (congrArg (_root_.Lagrange.interpolate Finset.univ (fun j : J => params.point j.val))
+      ?_).trans
+      (_root_.Lagrange.eq_interpolate hinj (by
+        simpa [hJ] using interpTailPolynomial_degree_lt params J hJ.le y _)).symm
+    funext j
+    rw [interpTailPolynomial_eval, share, Polynomial.sharingPolynomial_eval,
+      add_sub_cancel_left, mul_div_cancel_left₀ _ (params.point_nonzero j.val)]
+  exact (_root_.Polynomial.degreeLTEquiv F params.threshold).symm.injective
+    (Subtype.ext hpoly.symm)
+
 /-- Additive group homomorphism restricting a zero-secret Shamir sharing to a coalition `I`. -/
 noncomputable def shareZeroRestrictHom (params : Params F Party) (I : Finset Party) :
     Randomness params →+ (I → F) where
@@ -522,5 +555,29 @@ theorem uniformOfFintype_map_restrict_share [Fintype F] [DecidableEq Party]
     Cslib.Probability.PMF.uniformOfFintype_map_addHom (shareZeroRestrictHom params I)
       (shareZeroRestrictHom_surjective params I hI),
     PMF.uniformOfFintype_map_equiv]
+
+/-- Canonical Shamir parameters for `k` parties over `ZMod p` using evaluation points `1, …, k`
+when `t < k < p` for a prime `p`. -/
+@[expose] def zmodShamirParams {t k p : ℕ} [Fact p.Prime] (htk : t < k) (hkp : k < p) :
+    Params (ZMod p) (Fin k) where
+  threshold := t
+  threshold_lt_card := by simpa using htk
+  point s := ((s.val + 1 : ℕ) : ZMod p)
+  point_injective := by
+    intro s₁ s₂ h
+    have hv := congrArg ZMod.val h
+    rw [ZMod.val_natCast_of_lt (by omega), ZMod.val_natCast_of_lt (by omega)] at hv
+    exact Fin.ext (by omega)
+  point_nonzero s := by
+    intro h
+    have hv := congrArg ZMod.val h
+    rw [ZMod.val_natCast_of_lt (by omega), ZMod.val_zero] at hv
+    omega
+
+@[simp] theorem threshold_zmodShamirParams {t k p : ℕ} [Fact p.Prime] (htk : t < k) (hkp : k < p) :
+    (zmodShamirParams htk hkp).threshold = t := rfl
+
+@[simp] theorem point_zmodShamirParams {t k p : ℕ} [Fact p.Prime] (htk : t < k) (hkp : k < p)
+    (s : Fin k) : (zmodShamirParams htk hkp).point s = ((s.val + 1 : ℕ) : ZMod p) := rfl
 
 end Cslib.Crypto.Protocols.SecretSharing.Shamir

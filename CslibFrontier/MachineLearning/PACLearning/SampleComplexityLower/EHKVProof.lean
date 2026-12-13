@@ -107,39 +107,22 @@ theorem markov_bad_samples
   have hk_pos : (0 : ℝ) < (k : ℝ) := Nat.cast_pos.mpr (by omega)
   have hbad_eq : bad = {xs | (k : ℝ≥0∞) ≤ ((seenElements W' xs).card : ℝ≥0∞)} := by
     ext xs; simp only [bad, Set.mem_ofPred_eq, Nat.cast_le]; omega
-  have hbad_bound : μ bad ≤ ENNReal.ofReal (8 * ↑m * ε' / ↑k) := by
+  have hbad_bound : μ bad ≤ ENNReal.ofReal (8 * ↑m * ε') / ↑k := by
     rw [hbad_eq]
-    calc μ {xs | (k : ℝ≥0∞) ≤ ↑(seenElements W' xs).card}
-        ≤ (∫⁻ xs, ↑(seenElements W' xs).card ∂μ) / ↑k :=
-          meas_ge_le_lintegral_div hf_meas.aemeasurable
-            (by exact_mod_cast (show k ≠ 0 by omega)) (ENNReal.natCast_ne_top k)
-      _ ≤ ENNReal.ofReal (8 * ↑m * ε') / ↑k :=
-          ENNReal.div_le_div_right hE_bound _
-      _ = ENNReal.ofReal (8 * ↑m * ε') / ENNReal.ofReal (↑k) := by
-          rw [ENNReal.ofReal_natCast]
-      _ = ENNReal.ofReal (8 * ↑m * ε' / ↑k) :=
-          (ENNReal.ofReal_div_of_pos hk_pos).symm
+    exact (meas_ge_le_lintegral_div hf_meas.aemeasurable
+      (by exact_mod_cast (show k ≠ 0 by omega)) (ENNReal.natCast_ne_top k)).trans
+      (ENNReal.div_le_div_right hE_bound _)
+  have hsum := prob_add_prob_compl (μ := μ) hbad_meas
+  rw [hgood_compl_bad]
+  ennreal_to_real at hbad_bound hsum ⊢
+  have h8mε : 8 * (m : ℝ) * ε' < (↑d : ℝ) / 4 := by
+    calc 8 * (m : ℝ) * ε' < 8 * ((↑d : ℝ) / (32 * ε')) * ε' := by gcongr
+      _ = ↑d / 4 := by field_simp; ring
+  have h2k : (d : ℝ) < 2 * ↑k := by norm_cast; omega
   have harith : 8 * ↑m * ε' / ↑k < 1 / 2 := by
-    have h8mε : 8 * (m : ℝ) * ε' < (↑d : ℝ) / 4 := by
-      calc 8 * (m : ℝ) * ε' < 8 * ((↑d : ℝ) / (32 * ε')) * ε' := by gcongr
-        _ = ↑d / 4 := by field_simp; ring
-    have h2k : (d : ℝ) < 2 * ↑k := by norm_cast; omega
-    calc 8 * ↑m * ε' / ↑k
-        < (↑d / 4) / ↑k := div_lt_div_of_pos_right h8mε hk_pos
-      _ = ↑d / (4 * ↑k) := by ring
-      _ < 1 / 2 := (div_lt_iff₀ (mul_pos zero_lt_four hk_pos)).mpr (by linarith)
-  have hbad_lt : μ bad < ENNReal.ofReal (1 / 2) := calc
-    μ bad ≤ ENNReal.ofReal (8 * ↑m * ε' / ↑k) := hbad_bound
-    _ < ENNReal.ofReal (1 / 2) :=
-        (ENNReal.ofReal_lt_ofReal_iff one_half_pos).mpr harith
-  rw [hgood_compl_bad, ← ENNReal.add_lt_add_iff_left (measure_ne_top μ bad),
-    prob_add_prob_compl hbad_meas]
-  calc μ bad + ENNReal.ofReal (1 / 2)
-      < ENNReal.ofReal (1 / 2) + ENNReal.ofReal (1 / 2) :=
-        ENNReal.add_lt_add_right ENNReal.ofReal_ne_top hbad_lt
-    _ = ENNReal.ofReal 1 := by
-        rw [← ENNReal.ofReal_add (by norm_num) (by norm_num)]; norm_num
-    _ = 1 := ENNReal.ofReal_one
+    rw [div_lt_iff₀ hk_pos]
+    linarith
+  linarith
 
 open Classical in
 /-- Per-learner half-fraction sum lower bound: for any set-valued learner `A'`
@@ -259,22 +242,18 @@ theorem ehkv_final_contradiction
     {d : ℕ} (hd_pos : 0 < d) {μB : ℝ≥0∞}
     (hB_prob : ENNReal.ofReal (1 / 2) < μB)
     (h_combined : (2 ^ d / 2 : ℕ) • μB < (2 ^ d : ℕ) • ENNReal.ofReal (1 / 14)) : False := by
-  have hB_upper : μB ≤ ENNReal.ofReal (1 / 7) := by
-    have h2d_nat : (2 ^ d : ℕ) = 2 * (2 ^ d / 2) :=
-      Nat.eq_mul_of_div_eq_right (dvd_pow_self 2 hd_pos.ne') rfl
-    rw [nsmul_eq_mul, nsmul_eq_mul] at h_combined
-    have h_rhs : (↑(2 ^ d : ℕ) : ℝ≥0∞) * ENNReal.ofReal (1 / 14) =
-        ↑(2 ^ d / 2 : ℕ) * ENNReal.ofReal (1 / 7) := by
-      calc (↑(2 ^ d : ℕ) : ℝ≥0∞) * ENNReal.ofReal (1 / 14)
-          = ↑(2 * (2 ^ d / 2) : ℕ) * ENNReal.ofReal (1 / 14) := by rw [← h2d_nat]
-        _ = (2 * ↑(2 ^ d / 2 : ℕ)) * ENNReal.ofReal (1 / 14) := by push_cast; ring_nf
-        _ = ↑(2 ^ d / 2 : ℕ) * (2 * ENNReal.ofReal (1 / 14)) := by ring
-        _ = ↑(2 ^ d / 2 : ℕ) * ENNReal.ofReal (1 / 7) := by
-            rw [← ENNReal.ofReal_ofNat, ← ENNReal.ofReal_mul zero_le_two]; norm_num
-    rw [h_rhs] at h_combined
-    exact (lt_of_mul_lt_mul_left' h_combined).le
-  exact absurd hB_prob
-    (not_lt.mpr (hB_upper.trans (ENNReal.ofReal_le_ofReal (by norm_num))))
+  have h2d : (2 ^ d : ℕ) = 2 * (2 ^ d / 2) :=
+    Nat.eq_mul_of_div_eq_right (dvd_pow_self 2 hd_pos.ne') rfl
+  have hpos : 0 < 2 ^ d / 2 := Nat.div_pos (Nat.le_self_pow hd_pos.ne' 2) (by norm_num)
+  rw [nsmul_eq_mul, nsmul_eq_mul] at h_combined
+  have hμB : μB ≠ ⊤ := by
+    intro htop
+    rw [htop, ENNReal.mul_top (Nat.cast_ne_zero.mpr hpos.ne')] at h_combined
+    exact not_top_lt h_combined
+  ennreal_to_real at hB_prob h_combined
+  have h2dR : ((2 ^ d : ℕ) : ℝ) = 2 * (2 ^ d / 2 : ℕ) := by exact_mod_cast h2d
+  have hposR : (0 : ℝ) < (2 ^ d / 2 : ℕ) := Nat.cast_pos.mpr hpos
+  nlinarith
 
 open Classical in
 /-- **Marginal-space EHKV witness lemma**: If the sample size `m` is strictly
@@ -323,9 +302,8 @@ theorem exists_bad_concept_marginal
     fun w hw => adversarialMeasure_singleton hw
   have hP_supp : P (↑W : Set α)ᶜ = 0 := adversarialMeasure_support hw₀
   have hm_real : (m : ℝ) < (W'.card : ℝ) / (32 * ε') := by
-    rw [← ENNReal.ofReal_natCast, ← Nat.cast_one, ← Nat.cast_sub (Nat.one_le_of_lt hW_card),
-      ← card_erase_of_mem hw₀] at hm
-    exact (ENNReal.ofReal_lt_ofReal_iff (by positivity)).mp hm
+    ennreal_to_real at hm
+    rwa [hW'_def, card_erase_of_mem hw₀, Nat.cast_sub (Nat.one_le_of_lt hW_card), Nat.cast_one]
   -- vendored: `haveI` becomes `have` (the pinned Mathlib's `haveI` style linter).
   have := hP_prob
   set μ := Measure.pi (fun _ : Fin m => P)

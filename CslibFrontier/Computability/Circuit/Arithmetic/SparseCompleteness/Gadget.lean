@@ -1048,45 +1048,31 @@ private def leftEmb : S.Occ ↪ S.Vtx where
 /-- The weight of the cycle of `z` at each vertex. -/
 private theorem arcWeight_next (z : Fin S.n → Bool) (a : S.Vtx) :
     arcWeight w a (next z a) =
-      if h : ∃ o, leftEmb o = a then S.factor w z h.choose.1 h.choose.2 else 1 := by
-  classical
-  split_ifs with he
-  · obtain ⟨⟨x, t⟩, rfl⟩ := id he
-    have hc : he.choose = ⟨x, t⟩ := leftEmb.injective he.choose_spec
-    rw [hc]
-    change arcWeight w (.path x (.left t)) (next z (.path x (.left t))) = S.factor w z x t
+      Function.extend leftEmb (fun o => S.factor w z o.1 o.2) (fun _ => 1) a := by
+  rcases a with ⟨x, _ | t | t | t | _⟩ | c | x
+  case path.left =>
+    change arcWeight w (.path x (.left t)) (next z (.path x (.left t))) =
+      Function.extend leftEmb (fun o => S.factor w z o.1 o.2) (fun _ => 1) (leftEmb ⟨x, t⟩)
+    rw [leftEmb.injective.extend_apply]
     simp only [arcWeight, factor]
     rcases hi : S.item x t with ⟨c, p⟩ | j
     · rfl
     · cases hx : z x <;> simp [next, hx, hi]
-  · rcases a with ⟨x, v⟩ | c | x
-    · rcases v with _ | t | t | t | _
-      · rfl
-      · rfl
-      · exact absurd ⟨⟨x, t⟩, rfl⟩ he
-      · rfl
-      · rfl
-    · rfl
-    · rfl
+  all_goals rw [Function.extend_apply' _ _ _ fun ⟨_, h⟩ => by cases h]; rfl
 
 /-- **The weight of the cycle of a satisfying assignment** is the product of its factors. -/
 private theorem prod_matrix_cyc {z : Fin S.n → Bool} (hz : S.Sat z) :
     ∏ a, S.matrix w a (cyc hz a) = ∏ x, ∏ t, S.factor w z x t := by
-  classical
   have h1 (a : S.Vtx) : S.matrix w a (cyc hz a) =
-      if h : ∃ o, leftEmb o = a then S.factor w z h.choose.1 h.choose.2 else 1 := by
+      Function.extend leftEmb (fun o => S.factor w z o.1 o.2) (fun _ => 1) a := by
     rw [cyc_apply, matrix, ite_eq_left_of_eq_true _ _ (eq_true (adj_next hz a)), arcWeight_next]
   simp_rw [h1]
-  rw [← Finset.prod_subset (Finset.subset_univ (univ.map leftEmb)) fun a _ ha => by
-    split_ifs with h
-    · obtain ⟨o, rfl⟩ := h
-      exact absurd (Finset.mem_map_of_mem _ (mem_univ o)) ha
-    · rfl]
-  rw [Finset.prod_map]
-  refine (Finset.prod_congr rfl fun o _ => ?_).trans
-    (Fintype.prod_sigma (fun o : S.Occ => S.factor w z o.1 o.2))
-  have he : ∃ o', leftEmb o' = leftEmb o := ⟨o, rfl⟩
-  rw [dite_eq_left_of_eq_true (eq_true he), leftEmb.injective he.choose_spec]
+  rw [← Finset.prod_subset (Finset.subset_univ (univ.map leftEmb)) fun a _ ha =>
+    Function.extend_apply' (f := leftEmb) _ (fun _ => 1) a fun ⟨o, h⟩ =>
+      ha (h ▸ Finset.mem_map_of_mem _ (mem_univ o)),
+    Finset.prod_map]
+  simp_rw [leftEmb.injective.extend_apply]
+  exact Fintype.prod_sigma (fun o : S.Occ => S.factor w z o.1 o.2)
 
 omit [CommSemiring R] in
 private theorem next_inner (z : Fin S.n → Bool) (x : Fin S.n) (t : Fin (S.items x + 1)) :

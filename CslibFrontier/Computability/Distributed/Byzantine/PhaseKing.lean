@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Distributed.Byzantine.Basic
+public import CslibFrontier.Foundations.Data.Finset.UniqueElem
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fintype.Card
-import CslibFrontier.Computability.Distributed.Byzantine.NodeBound
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fintype.EquivFin
 
@@ -72,16 +72,15 @@ protocol steps toward `#7210` (`#3261`) in `Cslib.Distributed.Byzantine`:
 
 ### Model and threshold notes
 
-* **Value-domain wrapper (`MultivaluedProtocol`):** `Cslib.Distributed.Byzantine.Protocol` fixes
-  input and output values to `Bool`. `MultivaluedProtocol P State Msg Val` generalizes only the
-  input/output type to `Val` with identical synchronous execution semantics, bridges losslessly to
-  `Protocol` at `Val = Bool` (`MultivaluedProtocol.toProtocol`), and inherits the `2 ≤ n ≤ 3t`
-  impossibility bound (`MultivaluedProtocol.not_solvesByzantineAgreement`) for `[Nontrivial Val]`.
+* **Shared synchronous model (`SyncProtocol`):** both `phaseKing` and `turpinCoan` are defined
+  directly as `Cslib.Distributed.Byzantine.SyncProtocol P V V State Msg`, so `phaseKing (V := Bool)`
+  is already a binary `Protocol` without any adapter and the `2 ≤ n ≤ 3t` impossibility bound over
+  any `[Nontrivial V]` comes directly from `SyncProtocol.not_solvesByzantineAgreement`.
 * **Exact threshold and self-message conventions:** `phaseKing` uses `n - 2 * t` for the king's
   proposal threshold and `n - t` for the overwhelming-majority lock (`uniqueAboveOn` returns `none`
   if multiple values tie above threshold, which cannot occur when `4 * t < n`). In `turpinCoan`,
   `2 * count(input) ≤ n + t` expresses `[TurpinCoan1984]` §2's rational threshold
-  `count(other) ≥ (n - t) / 2` without division, self-messages in `MultivaluedProtocol` fill local
+  `count(other) ≥ (n - t) / 2` without division, self-messages in `SyncProtocol` fill local
   `v(j)` and `p(j)` slots for correct processes (so `turpinCoan_valueMessagesSent_eq` counts all
   `(n - |F|) * n` round-1 transmissions), and `candidate` is evaluated uniformly via
   `uniqueAboveOn {j | perp j = false} (t + 1) heard` on both content and perplexed processes
@@ -90,15 +89,6 @@ protocol steps toward `#7210` (`#3261`) in `Cslib.Distributed.Byzantine`:
 
 ## Main definitions
 
-* `Cslib.Distributed.Byzantine.MultivaluedProtocol`: synchronous deterministic protocol over an
-  arbitrary value domain `Val`.
-* `Cslib.Distributed.Byzantine.MultivaluedProtocol.state`,
-  `Cslib.Distributed.Byzantine.MultivaluedProtocol.decision`: execution and decision against a
-  faulty set `F`.
-* `Cslib.Distributed.Byzantine.MultivaluedProtocol.SolvesByzantineAgreement`: agreement and
-  validity over `Val` against at most `t` faults after `R` rounds.
-* `Cslib.Distributed.Byzantine.MultivaluedProtocol.toProtocol`: conversion of a `Bool`-valued
-  `MultivaluedProtocol` to `Cslib.Distributed.Byzantine.Protocol`.
 * `Cslib.Distributed.Byzantine.uniqueAboveOn`: unique value on a finite domain meeting a
   multiplicity threshold `k`.
 * `Cslib.Distributed.Byzantine.PhaseKingState`: three-field local state of `phaseKing`.
@@ -113,8 +103,6 @@ protocol steps toward `#7210` (`#3261`) in `Cslib.Distributed.Byzantine`:
 
 ## Main results
 
-* `Cslib.Distributed.Byzantine.MultivaluedProtocol.not_solvesByzantineAgreement`: no protocol over
-  a nontrivial value domain tolerates `t` faults when `2 ≤ Fintype.card P ≤ 3 * t`.
 * `Cslib.Distributed.Byzantine.uniqueAboveOn_eq_some_iff`,
   `Cslib.Distributed.Byzantine.uniqueAboveOn_eq_some_iff_of_lt_two_mul`: uniqueness and strict
   majority characterizations of `uniqueAboveOn`.
@@ -142,8 +130,6 @@ protocol steps toward `#7210` (`#3261`) in `Cslib.Distributed.Byzantine`:
   abstract)*][BermanGaray1989]
 * [P. Berman, J. A. Garay, K. J. Perry, *Towards optimal distributed
   consensus*][BermanGarayPerry1989]
-* [M. J. Fischer, N. A. Lynch, M. Merritt, *Easy impossibility proofs for distributed consensus
-  problems*][FischerLynchMerritt1985]
 * [R. Turpin, B. A. Coan, *Extending binary Byzantine agreement to multivalued Byzantine
   agreement*][TurpinCoan1984]
 -/
@@ -154,132 +140,13 @@ namespace Cslib.Distributed.Byzantine
 
 open Finset
 
-/-! ### Multivalued synchronous protocols -/
-
-/-- A deterministic synchronous message-passing protocol on the complete graph of processes `P`
-with input and decision values in `Val`.
-
-This is the value-parameterized counterpart of `Cslib.Distributed.Byzantine.Protocol` (which fixes
-`Val = Bool`), sharing the same synchronous round execution against static Byzantine faults. -/
-structure MultivaluedProtocol (P State Msg Val : Type*) where
-  /-- The initial state of a process with a given input value. -/
-  init : P → Val → State
-  /-- `send r i s j`: the message process `i` in state `s` sends to `j` in round `r + 1`. -/
-  send : ℕ → P → State → P → Msg
-  /-- `update r i s m`: the state of `i` after round `r + 1`, where `m j` came from `j`. -/
-  update : ℕ → P → State → (P → Msg) → State
-  /-- The decision of a process in a given state. -/
-  output : P → State → Val
-
-namespace MultivaluedProtocol
-
-variable {P S M V : Type*} [DecidableEq P] (π : MultivaluedProtocol P S M V)
-
-/-- The state of process `i` after `r` rounds on inputs `x` when the processes in `F` are faulty
-and a faulty `j` sends `adv r j i` to `i` in round `r + 1`. -/
-@[expose] def state (F : Finset P) (adv : ℕ → P → P → M) (x : P → V) : ℕ → P → S
-  | 0, i => π.init i (x i)
-  | r + 1, i => π.update r i (state F adv x r i)
-      (fun j => if j ∈ F then adv r j i else π.send r j (state F adv x r j) i)
-
-/-- The decision of process `i` after `R` rounds. -/
-@[expose] def decision (F : Finset P) (adv : ℕ → P → P → M) (x : P → V) (R : ℕ) (i : P) : V :=
-  π.output i (π.state F adv x R i)
-
-/-- `π` solves multivalued Byzantine agreement over `V` against at most `t` faults in `R` rounds:
-whenever at most `t` processes are faulty, all correct processes decide the same value after `R`
-rounds, and they decide `v` whenever all correct processes have input `v`. -/
-structure SolvesByzantineAgreement (t R : ℕ) : Prop where
-  /-- Agreement: all correct processes decide the same value. -/
-  agreement : ∀ F : Finset P, F.card ≤ t → ∀ (adv : ℕ → P → P → M) (x : P → V),
-    ∀ i ∉ F, ∀ j ∉ F, π.decision F adv x R i = π.decision F adv x R j
-  /-- Validity: if all correct processes have input `v`, they decide `v`. -/
-  validity : ∀ F : Finset P, F.card ≤ t → ∀ (adv : ℕ → P → P → M) (x : P → V) (v : V),
-    (∀ i ∉ F, x i = v) → ∀ i ∉ F, π.decision F adv x R i = v
-
-/-- Tolerating `t` faults implies tolerating at most `t' ≤ t` faults. -/
-theorem SolvesByzantineAgreement.mono {π : MultivaluedProtocol P S M V} {t t' R : ℕ}
-    (h : π.SolvesByzantineAgreement t R) (ht : t' ≤ t) : π.SolvesByzantineAgreement t' R where
-  agreement F hF := h.agreement F (hF.trans ht)
-  validity F hF := h.validity F (hF.trans ht)
-
-/-- Reinterpret a `Bool`-valued `MultivaluedProtocol` as a
-`Cslib.Distributed.Byzantine.Protocol`. -/
-@[expose] def toProtocol (π : MultivaluedProtocol P S M Bool) : Protocol P S M where
-  init := π.init
-  send := π.send
-  update := π.update
-  output := π.output
-
-/-- Execution states of `π.toProtocol` coincide with those of `π`. -/
-@[simp] theorem toProtocol_state (π : MultivaluedProtocol P S M Bool) (F : Finset P)
-    (adv : ℕ → P → P → M) (x : P → Bool) :
-    ∀ r, π.toProtocol.state F adv x r = π.state F adv x r
-  | 0 => rfl
-  | r + 1 => funext fun i => by
-    simp only [Protocol.state, state, toProtocol_state π F adv x r]
-    rfl
-
-/-- Decisions of `π.toProtocol` coincide with those of `π`. -/
-@[simp] theorem toProtocol_decision (π : MultivaluedProtocol P S M Bool) (F : Finset P)
-    (adv : ℕ → P → P → M) (x : P → Bool) (R : ℕ) (i : P) :
-    π.toProtocol.decision F adv x R i = π.decision F adv x R i := by
-  exact congrArg (π.output i) (congrFun (toProtocol_state π F adv x R) i)
-
-/-- `π.toProtocol` solves binary `Protocol.SolvesByzantineAgreement` if and only if `π` solves
-`MultivaluedProtocol.SolvesByzantineAgreement`. -/
-@[simp] theorem toProtocol_solvesByzantineAgreement_iff (π : MultivaluedProtocol P S M Bool)
-    (t R : ℕ) :
-    π.toProtocol.SolvesByzantineAgreement t R ↔ π.SolvesByzantineAgreement t R := by
-  constructor <;> intro h <;> exact
-    { agreement := fun F hF adv x i hi j hj => by
-        simpa only [toProtocol_decision] using h.agreement F hF adv x i hi j hj
-      validity := fun F hF adv x v hv i hi => by
-        simpa only [toProtocol_decision] using h.validity F hF adv x v hv i hi }
-
-/-- Over any nontrivial value domain `V`, no deterministic synchronous protocol on
-`2 ≤ Fintype.card P ≤ 3 * t` processes solves multivalued Byzantine agreement against `t` faults:
-embedding two distinct values of `V` as `Bool` reduces to `Protocol.not_solvesByzantineAgreement`
-(after [Fischer, Lynch and Merritt, Theorem 1 and §3.1][FischerLynchMerritt1985]). -/
-theorem not_solvesByzantineAgreement [Fintype P] [Nontrivial V] {t R : ℕ}
-    (h2 : 2 ≤ Fintype.card P) (h3 : Fintype.card P ≤ 3 * t) :
-    ¬ π.SolvesByzantineAgreement t R := by
-  classical
-  intro h
-  obtain ⟨v₀, v₁, hne⟩ := exists_pair_ne V
-  let πB : Protocol P S M :=
-    ⟨fun i b => π.init i (if b then v₁ else v₀), π.send, π.update,
-      fun i s => decide (π.output i s = v₁)⟩
-  have hstate (F) (adv) (x : P → Bool) (r : ℕ) :
-      πB.state F adv x r = π.state F adv (fun i => if x i then v₁ else v₀) r := by
-    induction r with
-    | zero => rfl
-    | succ r ih => exact funext fun i => by rw [Protocol.state, state, ih]
-  refine πB.not_solvesByzantineAgreement (R := R) h2 h3 ⟨?_, ?_⟩
-  · intro F hF adv x i hi j hj
-    simp only [Protocol.decision, πB, hstate]
-    exact congrArg (fun v => decide (v = v₁)) (h.agreement F hF adv _ i hi j hj)
-  · intro F hF adv x b hb i hi
-    have hval := h.validity F hF adv (fun j => if x j then v₁ else v₀) (if b then v₁ else v₀)
-      (fun j hj => congrArg (if · then v₁ else v₀) (hb j hj)) i hi
-    simp only [Protocol.decision, πB, hstate, MultivaluedProtocol.decision] at hval ⊢
-    cases b <;> simp [hval, hne]
-
-end MultivaluedProtocol
-
 /-! ### Unique threshold extraction -/
 
 /-- Return `some v` when `v` is the unique value in `dom.image f` whose multiplicity on `dom` is
 at least `k`, and `none` otherwise. -/
 @[expose] def uniqueAboveOn {P V : Type*} [DecidableEq V] (dom : Finset P) (k : ℕ) (f : P → V) :
     Option V :=
-  let s := (dom.image f).filter fun v => k ≤ (dom.filter fun p => f p = v).card
-  if h : s.card = 1 then
-    some (s.choose (fun _ => True) (by
-      obtain ⟨x, hx⟩ := Finset.card_eq_one.1 h
-      exact ⟨x, ⟨by rw [hx]; exact Finset.mem_singleton_self x, trivial⟩,
-        fun y hy => by rw [hx, Finset.mem_singleton] at hy; exact hy.1⟩))
-  else none
+  ((dom.image f).filter fun v => k ≤ (dom.filter fun p => f p = v).card).uniqueElem?
 
 /-- For `1 ≤ k`, `uniqueAboveOn dom k f = some v` if and only if `v` appears at least `k` times on
 `dom` and every value appearing at least `k` times on `dom` equals `v`. -/
@@ -293,21 +160,10 @@ theorem uniqueAboveOn_eq_some_iff {P V : Type*} [DecidableEq V] {dom : Finset P}
         k ≤ (dom.filter fun p => f p = w).card := by
     simp only [Finset.mem_filter, Finset.mem_image, and_iff_right_iff_imp]
     exact fun hw => (Finset.card_pos.1 (lt_of_lt_of_le hk hw)).imp fun _ => Finset.mem_filter.1
-  dsimp only [uniqueAboveOn]
-  split_ifs with hcard
-  · simp only [Option.some.injEq]
-    obtain ⟨x, hx⟩ := Finset.card_eq_one.1 hcard
-    generalize_proofs hp
-    have hchoose : Finset.choose (fun _ => True) _ hp = x :=
-      Finset.mem_singleton.1 (hx ▸ (Finset.choose_spec (fun _ => True) _ hp).1)
-    rw [hchoose]
-    have hx_mem := (hmem x).1 (hx ▸ Finset.mem_singleton_self x)
-    exact ⟨fun h => h ▸ ⟨hx_mem, fun w hw => Finset.mem_singleton.1 (hx ▸ (hmem w).2 hw)⟩,
-      fun ⟨_, huniq⟩ => huniq x hx_mem⟩
-  · simp only [false_iff, not_and]
-    exact fun hv huniq => hcard (Finset.card_eq_one.2 ⟨v, Finset.ext fun w => by
-      rw [Finset.mem_singleton, hmem]
-      exact ⟨huniq w, fun h => h ▸ hv⟩⟩)
+  rw [uniqueAboveOn, Finset.uniqueElem?_eq_some_iff, Finset.ext_iff]
+  simp only [hmem, Finset.mem_singleton]
+  exact ⟨fun h => ⟨(h v).2 rfl, fun w hw => (h w).1 hw⟩,
+    fun ⟨hv, huniq⟩ w => ⟨huniq w, fun hw => hw ▸ hv⟩⟩
 
 /-- When `dom.card < 2 * k`, at most one value can appear `k` times on `dom`, so
 `uniqueAboveOn dom k f = some v` holds precisely when `v` has multiplicity at least `k`. -/
@@ -325,7 +181,9 @@ private theorem card_filter_le_of_eqOn_sdiff {P V : Type*} [Fintype P] [Decidabl
     simp only [Finset.mem_filter, Finset.mem_sdiff] at hj ⊢
     exact ⟨hj.1.1, (h j hj.1.2).trans hj.2⟩
 
-private theorem card_filter_le_sdiff_add {P V : Type*} [Fintype P] [DecidableEq P]
+/-- If `m` agrees with `g` outside `F`, the occurrences of `v` under `m` on `univ` are bounded by
+its occurrences under `g` on `univ \ F` plus `F.card`. -/
+theorem card_filter_le_sdiff_add {P V : Type*} [Fintype P] [DecidableEq P]
     [DecidableEq V] {F : Finset P} {m g : P → V} (h : ∀ j ∉ F, m j = g j) (v : V) :
     (univ.filter fun j => m j = v).card ≤
       ((univ \ F).filter fun j => g j = v).card + F.card := by
@@ -368,7 +226,7 @@ message a single element of `V`:
   `s.overwhelming.getD (m (kings ⟨k, hk⟩))`.
 * **Rounds `≥ 2 * (t + 1)`:** local states freeze. -/
 @[expose] def phaseKing (t : ℕ) (kings : Fin (t + 1) ↪ P) :
-    MultivaluedProtocol P (PhaseKingState V) V V where
+    SyncProtocol P V V (PhaseKingState V) V where
   init _ v := ⟨v, v, none⟩
   send r i s _ :=
     if hk : r / 2 < t + 1 then
@@ -395,7 +253,7 @@ private theorem phaseKing_step_even {t : ℕ} (kings : Fin (t + 1) ↪ P) (F : F
       { est := s.est
         kingProposal := (uniqueAboveOn univ (Fintype.card P - 2 * t) m).getD s.est
         overwhelming := uniqueAboveOn univ (Fintype.card P - t) m } := by
-  simp only [MultivaluedProtocol.state, phaseKing, Nat.mul_div_right _ Nat.zero_lt_two, hk,
+  simp only [SyncProtocol.state, phaseKing, Nat.mul_div_right _ Nat.zero_lt_two, hk,
     ↓reduceDIte, Nat.mul_mod_right, ↓reduceIte]
 
 private theorem phaseKing_step_odd {t : ℕ} (kings : Fin (t + 1) ↪ P) (F : Finset P)
@@ -406,7 +264,7 @@ private theorem phaseKing_step_odd {t : ℕ} (kings : Fin (t + 1) ↪ P) (F : Fi
       s.overwhelming.getD (if king ∈ F then adv (2 * k + 1) king i
         else ((phaseKing t kings).state F adv x (2 * k + 1) king).kingProposal) := by
   rw [show 2 * (k + 1) = (2 * k + 1) + 1 by omega]
-  simp only [MultivaluedProtocol.state, phaseKing, show (2 * k + 1) / 2 = k by omega, hk,
+  simp only [SyncProtocol.state, phaseKing, show (2 * k + 1) / 2 = k by omega, hk,
     ↓reduceDIte, show (2 * k + 1) % 2 ≠ 0 by omega, ↓reduceIte]
 
 /-- Unanimity persistence for `phaseKing`: across any phase `k < t + 1` (even when
@@ -482,7 +340,7 @@ theorem phaseKing_state_eq_of_le {t : ℕ} (kings : Fin (t + 1) ↪ P) (F : Fins
   | base => rfl
   | succ r hr ih =>
     funext i
-    simpa only [MultivaluedProtocol.state, phaseKing, show ¬r / 2 < t + 1 by omega,
+    simpa only [SyncProtocol.state, phaseKing, show ¬r / 2 < t + 1 by omega,
       ↓reduceDIte] using congrFun ih i
 
 /-- Protocol-correctness step toward `#7210` (after [Berman and Garay][BermanGaray1989];
@@ -494,7 +352,7 @@ theorem phaseKing_solvesByzantineAgreement {t : ℕ} (kings : Fin (t + 1) ↪ P)
     (hn : 4 * t < Fintype.card P) {R : ℕ} (hR : 2 * (t + 1) ≤ R) :
     (phaseKing t kings (V := V)).SolvesByzantineAgreement t R where
   agreement F hF adv x i hi j hj := by
-    rw [MultivaluedProtocol.decision, MultivaluedProtocol.decision,
+    rw [SyncProtocol.decision, SyncProtocol.decision,
       phaseKing_state_eq_of_le kings F adv x hR]
     change ((phaseKing t kings).state F adv x (2 * (t + 1)) i).est =
       ((phaseKing t kings).state F adv x (2 * (t + 1)) j).est
@@ -509,7 +367,7 @@ theorem phaseKing_solvesByzantineAgreement {t : ℕ} (kings : Fin (t + 1) ↪ P)
       (Nat.succ_le_of_lt k.isLt) le_rfl hconv
     exact (hpers i hi).trans (hpers j hj).symm
   validity F hF adv x v hv i hi := by
-    rw [MultivaluedProtocol.decision, phaseKing_state_eq_of_le kings F adv x hR]
+    rw [SyncProtocol.decision, phaseKing_state_eq_of_le kings F adv x hR]
     exact phaseKing_persists_from kings hF (by omega) adv x (Nat.zero_le (t + 1)) le_rfl hv i hi
 
 end PhaseKing
@@ -523,7 +381,7 @@ constant-field local state `PhaseKingState V` and message alphabet `V` itself
 active rounds) solving `t`-resilient Byzantine agreement in `R` rounds. -/
 theorem exists_polyMsg_solvesByzantineAgreement {P : Type*} [Fintype P] [DecidableEq P]
     (V : Type*) {t R : ℕ} (hn : 4 * t < Fintype.card P) (hR : 2 * (t + 1) ≤ R) :
-    ∃ π : MultivaluedProtocol P (PhaseKingState V) V V, π.SolvesByzantineAgreement t R := by
+    ∃ π : SyncProtocol P V V (PhaseKingState V) V, π.SolvesByzantineAgreement t R := by
   classical
   let kings : Fin (t + 1) ↪ P :=
     (Fin.castLEEmb (by omega)).trans (Fintype.equivFin P).symm.toEmbedding
@@ -564,7 +422,7 @@ theorem phaseKing_fails_four_one (kings : Fin 2 ↪ Fin 4) (R : ℕ) :
   have hmin (i : Fin 4) : (phaseKing 1 kings).decision F adv x R i =
       (phaseKing 1 kings).decision F adv x (min R 4) i := by
     rcases le_or_gt 4 R with hR | hR
-    · simp [MultivaluedProtocol.decision, Nat.min_eq_right hR,
+    · simp [SyncProtocol.decision, Nat.min_eq_right hR,
         phaseKing_state_eq_of_le kings F adv x hR, phaseKing_state_eq_of_le kings F adv x le_rfl]
     · rw [Nat.min_eq_left hR.le]
   let r' : Fin 5 := ⟨min R 4, by omega⟩
@@ -617,7 +475,15 @@ section TurpinCoan
 
 variable {P V SBool MBool : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
 
-/-- Two-round multivalued-to-binary preprocessing step toward `#7210` (after
+/-- Decode the `perplexed` flag carried by a round-2 `TurpinCoanMsg`, defaulting to `false`. -/
+@[expose] def turpinCoanPerp {V MBool : Type*} : TurpinCoanMsg V MBool → Bool
+  | .perplexed b => b
+  | _ => false
+
+@[simp] theorem turpinCoanPerp_perplexed {V MBool : Type*} (b : Bool) :
+    turpinCoanPerp (.perplexed b : TurpinCoanMsg V MBool) = b := rfl
+
+/-- Two-round multivalued-to-binary reduction preprocessing step toward `#7210` (after
 [Turpin and Coan, §2, p. 74][TurpinCoan1984]; inventory registration remains open under `#7210`
 pending an outside-fleet source check).
 
@@ -631,7 +497,7 @@ multivalued protocol over `V` with fallback `default : V` in two preprocessing r
 * **Rounds `r + 2` (`r ≥ 0`):** run round `r + 1` of `πBool`; decide `default` if `πBool` decides
   `true` (`alert`) and `s.candidate` otherwise. -/
 @[expose] def turpinCoan (t : ℕ) (default : V) (πBool : Protocol P SBool MBool) :
-    MultivaluedProtocol P (TurpinCoanState P V SBool) (TurpinCoanMsg V MBool) V where
+    SyncProtocol P V V (TurpinCoanState P V SBool) (TurpinCoanMsg V MBool) where
   init i v :=
     { input := v
       heard := fun _ => v
@@ -650,7 +516,7 @@ multivalued protocol over `V` with fallback `default : V` in two preprocessing r
         perplexed := decide
           (2 * (univ.filter fun j => heard j = s.input).card ≤ Fintype.card P + t) }
     | 1 =>
-      let perp : P → Bool := fun j => match m j with | .perplexed b => b | _ => false
+      let perp : P → Bool := fun j => turpinCoanPerp (m j)
       let alert := decide (Fintype.card P - 2 * t ≤ (univ.filter fun j => perp j = true).card)
       let cand := (uniqueAboveOn (univ.filter fun j => perp j = false) (t + 1) s.heard).getD default
       { s with candidate := cand, binState := πBool.init i alert }
@@ -684,7 +550,7 @@ private theorem turpinCoan_heard_of_notMem (t : ℕ) (default : V) (πBool : Pro
     (F : Finset P) (adv : ℕ → P → P → TurpinCoanMsg V MBool) (x : P → V) (i : P) {j : P}
     (hj : j ∉ F) :
     ((turpinCoan t default πBool).state F adv x 1 i).heard j = x j := by
-  simp only [MultivaluedProtocol.state, turpinCoan, hj, ↓reduceIte]
+  simp only [SyncProtocol.state, turpinCoan, hj, ↓reduceIte]
 
 private theorem turpinCoan_perplexed_eq_false_iff {t : ℕ} {default : V}
     {πBool : Protocol P SBool MBool} {F : Finset P} {adv : ℕ → P → P → TurpinCoanMsg V MBool}
@@ -693,7 +559,7 @@ private theorem turpinCoan_perplexed_eq_false_iff {t : ℕ} {default : V}
       Fintype.card P + t <
         2 * (univ.filter fun j =>
           ((turpinCoan t default πBool).state F adv x 1 i).heard j = x i).card := by
-  simp only [MultivaluedProtocol.state, turpinCoan, decide_eq_false_iff_not, not_le]
+  simp only [SyncProtocol.state, turpinCoan, decide_eq_false_iff_not, not_le]
 
 /-- Two correct processes that are both non-perplexed after round 1 must share the same initial
 input (`2 * count > n + t` on each leaves room for at most one value outside `F`). -/
@@ -716,17 +582,16 @@ private theorem turpinCoan_candidate_eq {t : ℕ} {default : V} {πBool : Protoc
     {F : Finset P} (hF : F.card ≤ t) {adv : ℕ → P → P → TurpinCoanMsg V MBool} {x : P → V}
     (hC : t + 1 ≤ ((univ \ F).filter fun j =>
       ((turpinCoan t default πBool).state F adv x 1 j).perplexed = false).card)
-    {c₀ : P} (_hc₀F : c₀ ∉ F)
+    {c₀ : P}
     (hc₀ : ((turpinCoan t default πBool).state F adv x 1 c₀).perplexed = false) (i : P) :
     ((turpinCoan t default πBool).state F adv x 2 i).candidate = x c₀ := by
   let s₁ := (turpinCoan t default πBool).state F adv x 1
-  let raw : P → TurpinCoanMsg V MBool := fun j =>
-    if j ∈ F then adv 1 j i else .perplexed (s₁ j).perplexed
-  let perp : P → Bool := fun j => match raw j with | .perplexed b => b | _ => false
+  let perp : P → Bool := fun j =>
+    turpinCoanPerp (if j ∈ F then adv 1 j i else .perplexed (s₁ j).perplexed)
   change (uniqueAboveOn (univ.filter fun j => perp j = false) (t + 1) (s₁ i).heard).getD default =
     x c₀
   have hperp : ∀ j ∉ F, perp j = (s₁ j).perplexed := fun j hj => by
-    simp only [perp, raw, hj, ↓reduceIte]
+    simp only [perp, hj, ↓reduceIte, turpinCoanPerp]
   have huniq : uniqueAboveOn (univ.filter fun j => perp j = false) (t + 1) (s₁ i).heard =
       some (x c₀) := by
     rw [uniqueAboveOn_eq_some_iff (by omega)]
@@ -751,9 +616,7 @@ private def turpinCoanAlert (t : ℕ) (default : V) (πBool : Protocol P SBool M
     (F : Finset P) (adv : ℕ → P → P → TurpinCoanMsg V MBool) (x : P → V) (i : P) : Bool :=
   let s₁ := (turpinCoan t default πBool).state F adv x 1
   let perp : P → Bool := fun j =>
-    match (if j ∈ F then adv 1 j i else .perplexed (s₁ j).perplexed) with
-    | .perplexed b => b
-    | _ => false
+    turpinCoanPerp (if j ∈ F then adv 1 j i else .perplexed (s₁ j).perplexed)
   decide (Fintype.card P - 2 * t ≤ (univ.filter fun j => perp j = true).card)
 
 private def turpinCoanAdvBool (t : ℕ) (default : V) (πBool : Protocol P SBool MBool)
@@ -774,11 +637,14 @@ private theorem turpinCoan_state_add_two (t : ℕ) (default : V) (πBool : Proto
   | k + 1, i => by
     have ih := turpinCoan_state_add_two t default πBool F adv x k
     refine ⟨(ih i).1, ?_⟩
-    rw [MultivaluedProtocol.state, Protocol.state, ← (ih i).2]
+    rw [SyncProtocol.state]
+    conv_rhs => rw [SyncProtocol.state, ← (ih i).2]
     refine congrArg (πBool.update k i _) (funext fun j => ?_)
     by_cases hj : j ∈ F
-    · simp only [hj, ↓reduceIte, turpinCoanAdvBool]; cases adv (k + 2) j i <;> rfl
-    · simp only [hj, ↓reduceIte, ← (ih j).2]; rfl
+    · simp only [hj, ↓reduceIte, turpinCoanAdvBool]
+      cases adv (k + 2) j i <;> rfl
+    · simp only [hj, ↓reduceIte, ← (ih j).2]
+      rfl
 
 private theorem turpinCoan_decision_add_two (t : ℕ) (default : V) (πBool : Protocol P SBool MBool)
     (F : Finset P) (adv : ℕ → P → P → TurpinCoanMsg V MBool) (x : P → V) (R₀ : ℕ) (i : P) :
@@ -819,14 +685,14 @@ theorem turpinCoan_solvesByzantineAgreement {t R₀ : ℕ} (default : V)
           ((turpinCoan t default πBool).state F adv x 1 q).perplexed = true).card <
           Fintype.card P - 2 * t :=
         lt_of_le_of_lt (card_filter_le_of_eqOn_sdiff (F := F)
-          (fun q hq => by simp only [hq, ↓reduceIte]) true) halert
+          (fun q hq => by simp only [hq, ↓reduceIte, turpinCoanPerp]) true) halert
       have hC : t + 1 ≤ ((univ \ F).filter fun q =>
           ((turpinCoan t default πBool).state F adv x 1 q).perplexed = false).card := by
         finset_card
       obtain ⟨c₀, hc₀mem⟩ := Finset.card_pos.1 ((Nat.succ_pos t).trans_le hC)
       rw [Finset.mem_filter, Finset.mem_sdiff] at hc₀mem
-      rw [turpinCoan_candidate_eq hF hC hc₀mem.1.2 hc₀mem.2 i,
-        turpinCoan_candidate_eq hF hC hc₀mem.1.2 hc₀mem.2 j]
+      rw [turpinCoan_candidate_eq hF hC hc₀mem.2 i,
+        turpinCoan_candidate_eq hF hC hc₀mem.2 j]
   validity F hF adv x v hv i hi := by
     rw [turpinCoan_decision_add_two]
     -- Every correct process receives `v` from all `n - |F| ≥ n - t` correct processes in round 1,
@@ -844,19 +710,19 @@ theorem turpinCoan_solvesByzantineAgreement {t R₀ : ℕ} (default : V)
     -- `alert = false`.
     have halert_false : ∀ q ∉ F, turpinCoanAlert t default πBool F adv x q = false := fun q _ => by
       simp only [turpinCoanAlert, decide_eq_false_iff_not, not_le]
-      have hsub : (univ.filter fun j =>
-          (match (if j ∈ F then adv 1 j q
-            else .perplexed ((turpinCoan t default πBool).state F adv x 1 j).perplexed) with
-            | .perplexed b => b | _ => false) = true) ⊆ F := fun j hj => by
+      have hsub : (univ.filter fun j => turpinCoanPerp (if j ∈ F then adv 1 j q
+            else .perplexed ((turpinCoan t default πBool).state F adv x 1 j).perplexed) = true) ⊆
+          F := fun j hj => by
         by_contra hjF
-        simp [hjF, hcontent j hjF] at hj
+        simp only [Finset.mem_filter, hjF, ↓reduceIte, hcontent j hjF, turpinCoanPerp_perplexed,
+          Bool.false_eq_true, and_false] at hj
       finset_card
     simp only [hBool.validity F hF _ _ false halert_false i hi, Bool.false_eq_true, ↓reduceIte]
     have hC : t + 1 ≤ ((univ \ F).filter fun q =>
         ((turpinCoan t default πBool).state F adv x 1 q).perplexed = false).card := by
       rw [Finset.filter_true_of_mem fun q hq => hcontent q (Finset.mem_sdiff.1 hq).2]
       finset_card
-    exact (turpinCoan_candidate_eq hF hC hi (hcontent i hi) i).trans (hv i hi)
+    exact (turpinCoan_candidate_eq hF hC (hcontent i hi) i).trans (hv i hi)
 
 end TurpinCoan
 

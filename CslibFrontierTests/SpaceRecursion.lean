@@ -61,7 +61,7 @@ structure Frame where
 private enc_structure encFrame : Frame where height : encNat, index : encNat, second : encBool
 
 /-- A frame with the value just returned to it, if any. -/
-abbrev encConfig : Frame × Option Bool ↪ List Bool := encProd encFrame (encOption encBool)
+abbrev encConfig : Frame × Option Bool ↪ List Bool := encProd encFrame (encSilentOption encBool)
 
 /-- The body: a leaf returns its bit; a node calls its first subtree, then its second one unless
 the first returned `false`, and returns the NAND of the two values. -/
@@ -92,7 +92,7 @@ theorem body_inSpace : ComputableInSpace body (encProd encConfig encBits)
     (Bs := budget) (.refl _)
   -- the bit of the word at the index of the frame
   have hbit : ComputableInSpace (fun p : (Frame × Option Bool) × List Bool => p.2[p.1.1.index]?)
-      (encProd encConfig encBits) (encOption encBool) budget :=
+      (encProd encConfig encBits) (encSilentOption encBool) budget :=
     ComputableInSpace.budget_inputBit (encFrame_index_budget hreg.fst') (.refl _)
   space [body]
 
@@ -219,7 +219,7 @@ theorem tree_inSpace :
     (fun w c v hc hb => body_ret hc hb)
     (fun w c hc => by
       have hlen := length_encFrame_le hc.2.2.1 (lt_two_pow_of_reach hc)
-      have ho : (encOption encBool c.2).length ≤ 2 := by rcases c.2 with _ | b <;> simp
+      have ho : (encSilentOption encBool c.2).length ≤ 2 := by rcases c.2 with _ | b <;> simp
       simp only [budget, encConfig, length_encProd, encBits_apply]
       nlinarith)
     (fun w => le_rfl)

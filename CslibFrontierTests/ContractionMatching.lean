@@ -26,58 +26,41 @@ def ones₃ : List (List Bool) := [[true, true, true], [true, true, true], [true
 /-- The `3 × 3` identity matrix. -/
 def id₃ : List (List Bool) := [[true, false, false], [false, true, false], [false, false, true]]
 
--- The all-ones matrix has permanent `3! = 6`, on both sides of the reduction.
-example : (CSP.permanentInstance 3 (rowEntry ones₃)).partitionFunction CSP.exactlyOneWeight =
-    6 := by
-  decide +kernel
+private theorem permanent_ones₃ : (boolTableMatrix ones₃).permanent = 6 := by
+  have hm : boolTableMatrix ones₃ = Matrix.of fun _ _ => (1 : ℕ) := by
+    ext i j; fin_cases i <;> fin_cases j <;> rfl
+  rw [hm, Matrix.permanent]
+  simp only [Matrix.of_apply, Finset.prod_const_one, Finset.sum_const, Finset.card_univ,
+    Fintype.card_perm, smul_eq_mul, mul_one, Fintype.card_fin]
+  rfl
 
-example : (boolTableMatrix ones₃).permanent = 6 := by
-  rw [boolTableMatrix_eq_rowEntry, ← CSP.partitionFunction_permanentInstance]
-  decide +kernel
+-- The all-ones matrix has permanent `3! = 6`, and the degree-3 counter outputs `6`.
+example : (CSP.permanentInstance 3 (rowEntry ones₃)).partitionFunction CSP.exactlyOneWeight = 6 ∧
+    ∃ count : List (List Bool) → ℕ, count ones₃ = 6 := by
+  obtain ⟨count, -, -, -, hcount, -⟩ := exists_permanentCounter 3
+  refine ⟨?_, count, ?_⟩
+  · rw [CSP.partitionFunction_permanentInstance]
+    exact (congrArg Matrix.permanent (boolTableMatrix_eq_rowEntry ones₃)).symm.trans permanent_ones₃
+  · rw [hcount ones₃ (by decide) (by decide), permanent_ones₃]
 
--- The identity has permanent one.
+-- Identity, unequal rows (cut/padded with zeros), and empty row.
 example : (boolTableMatrix id₃).permanent = 1 := by
-  rw [boolTableMatrix_eq_rowEntry, ← CSP.partitionFunction_permanentInstance]
-  decide +kernel
+  rw [boolTableMatrix_eq_rowEntry, ← CSP.partitionFunction_permanentInstance]; decide +kernel
 
--- Rows of unequal length are cut or padded with zeros: `[[1, 0], [1, 1]]` has permanent one.
-example : boolTableMatrix [[true], [true, true, true]] = !![1, 0; 1, 1] := by
-  decide
-
-example : (boolTableMatrix [[true], [true, true, true]]).permanent = 1 := by
-  rw [boolTableMatrix_eq_rowEntry, ← CSP.partitionFunction_permanentInstance]
-  decide +kernel
-
--- Each nonzero entry `(i, j)` is the variable `3 i + j`, in its row and its column.
-example : (CSP.permanentInstance 3 (rowEntry id₃)) =
-    [⟨(), [0]⟩, ⟨(), [4]⟩, ⟨(), [8]⟩, ⟨(), [0]⟩, ⟨(), [4]⟩, ⟨(), [8]⟩] := by
-  decide
-
-example : (CSP.permanentInstance 3 (rowEntry ones₃)).vars.count 5 = 2 := by
-  decide
-
--- A matrix with an empty row: the row constraint has no variable, so the guard answers the zero
--- instance, and the permanent is zero.
-example : guarded 2 (CSP.permanentInstance 2 (rowEntry [[true, true], [false, false]])) =
-    zeroInstance := by
-  decide
+example : boolTableMatrix [[true], [true, true, true]] = !![1, 0; 1, 1] ∧
+    (boolTableMatrix [[true], [true, true, true]]).permanent = 1 := by
+  refine ⟨by decide, ?_⟩
+  rw [boolTableMatrix_eq_rowEntry, ← CSP.partitionFunction_permanentInstance]; decide +kernel
 
 example : (boolTableMatrix [[true, true], [false, false]]).permanent = 0 := by
-  rw [boolTableMatrix_eq_rowEntry, ← CSP.partitionFunction_permanentInstance]
-  decide +kernel
+  rw [boolTableMatrix_eq_rowEntry, ← CSP.partitionFunction_permanentInstance]; decide +kernel
 
--- Wide constraints are guarded out too.
-example : guarded 2 (CSP.permanentInstance 3 (rowEntry ones₃)) = zeroInstance := by
-  decide
-
-/-- The counter for at most three nonzero entries per row and column outputs `6` on the all-ones
-matrix, which meets the degree promise. -/
-example : ∃ count : List (List Bool) → ℕ, count ones₃ = 6 := by
-  obtain ⟨count, A, e, b, hcount, -⟩ := exists_permanentCounter 3
-  refine ⟨count, ?_⟩
-  rw [hcount ones₃ (by decide) (by decide), boolTableMatrix_eq_rowEntry,
-    ← CSP.partitionFunction_permanentInstance]
-  decide +kernel
+-- Variable layout and guards on empty or wide scopes.
+example : CSP.permanentInstance 3 (rowEntry id₃) =
+      [⟨(), [0]⟩, ⟨(), [4]⟩, ⟨(), [8]⟩, ⟨(), [0]⟩, ⟨(), [4]⟩, ⟨(), [8]⟩] ∧
+    (CSP.permanentInstance 3 (rowEntry ones₃)).vars.count 5 = 2 ∧
+    guarded 2 (CSP.permanentInstance 2 (rowEntry [[true, true], [false, false]])) = zeroInstance ∧
+    guarded 2 (CSP.permanentInstance 3 (rowEntry ones₃)) = zeroInstance := by decide
 
 /-! ### Perfect matchings -/
 
@@ -92,37 +75,26 @@ def k₃₃ : Graph :=
 example : cycle₆.perfectMatchingInstance.partitionFunction CSP.exactlyOneWeight = 2 := by
   decide +kernel
 
--- `K₃,₃` has `3! = 6` perfect matchings.
-example : k₃₃.perfectMatchingInstance.partitionFunction CSP.exactlyOneWeight = 6 := by
-  decide +kernel
+-- `K₃,₃` has `3! = 6` perfect matchings and the degree-3 counter outputs `6`.
+example : Nat.card {M : k₃₃.induced.Subgraph // M.IsPerfectMatching} = 6 ∧
+    ∃ count : Graph → ℕ, count k₃₃ = 6 := by
+  have hk : k₃₃.perfectMatchingInstance.partitionFunction CSP.exactlyOneWeight = 6 := by
+    rw [show k₃₃.perfectMatchingInstance = CSP.permanentInstance 3 (rowEntry ones₃) by decide,
+      CSP.partitionFunction_permanentInstance]
+    exact (congrArg Matrix.permanent (boolTableMatrix_eq_rowEntry ones₃)).symm.trans permanent_ones₃
+  have hcard : Nat.card {M : k₃₃.induced.Subgraph // M.IsPerfectMatching} = 6 := by
+    rw [← Graph.partitionFunction_perfectMatchingInstance, hk]
+  obtain ⟨count, -, -, -, hcount, -⟩ := exists_perfectMatchingCounter 3
+  exact ⟨hcard, count, by
+    rw [hcount k₃₃ fun v => (Graph.card_neighborSet_le v).trans (by revert v; decide), hcard]⟩
 
-example : Nat.card {M : k₃₃.induced.Subgraph // M.IsPerfectMatching} = 6 := by
-  rw [← Graph.partitionFunction_perfectMatchingInstance]
-  decide +kernel
-
--- The edge list drops the loop `(1, 1)` and the edge `(2, 5)` to an undeclared vertex, and keeps
--- one copy of `0 - 1` among `(0, 1)`, `(1, 0)` and `(0, 1)`.
+-- Edge list deduplication, loop/undeclared-vertex dropping, and isolated-vertex guard.
 example : Graph.edgeList ⟨[0, 1, 2, 1], [(0, 1), (1, 0), (1, 1), (1, 2), (2, 5), (0, 1)]⟩ =
-    [(0, 1), (1, 2)] := by
-  decide
-
--- The path `0 - 1` with the isolated vertex `2`: the constraint of `2` has no variable, the guard
--- answers the zero instance, and there is no perfect matching.
-example : guarded 2 (Graph.perfectMatchingInstance ⟨[0, 1, 2], [(0, 1)]⟩) = zeroInstance := by
-  decide
+      [(0, 1), (1, 2)] ∧
+    guarded 2 (Graph.perfectMatchingInstance ⟨[0, 1, 2], [(0, 1)]⟩) = zeroInstance := by decide
 
 example : Nat.card {M : Graph.induced ⟨[0, 1, 2], [(0, 1)]⟩ |>.Subgraph // M.IsPerfectMatching} =
     0 := by
-  rw [← Graph.partitionFunction_perfectMatchingInstance]
-  decide +kernel
-
-/-- The counter for maximum degree three outputs `6` on `K₃,₃`, which meets the degree promise:
-the degree bound is checked on the edge list. -/
-example : ∃ count : Graph → ℕ, count k₃₃ = 6 := by
-  obtain ⟨count, A, e, b, hcount, -⟩ := exists_perfectMatchingCounter 3
-  refine ⟨count, ?_⟩
-  rw [hcount k₃₃ fun v => (Graph.card_neighborSet_le v).trans (by revert v; decide),
-    ← Graph.partitionFunction_perfectMatchingInstance]
-  decide +kernel
+  rw [← Graph.partitionFunction_perfectMatchingInstance]; decide +kernel
 
 end CslibFrontierTests.ContractionMatching

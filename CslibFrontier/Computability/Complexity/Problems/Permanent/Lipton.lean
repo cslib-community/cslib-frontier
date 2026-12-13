@@ -12,9 +12,11 @@ public import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
 public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 public import CslibFrontier.Languages.Probabilistic.Plurality
 public import CslibFrontier.Probability.Uniform.AffineLine
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Lipton's permanent random self-reduction in the `ProbOracleComp` query-complexity model
@@ -224,10 +226,8 @@ theorem length_transcript_liptonPermanentTrial {State : Type}
       (ProbOracleComp.runWith (OracleComp.withTranscript oracle)
         (liptonPermanentTrial ν A) (s, [])).support) :
     transcript.length = n + 1 := by
-  simp only [liptonPermanentTrial, bind_pure_comp, ProbOracleComp.runWith_sample_bind,
-    ProbOracleComp.runWith_map, PMF.mem_support_bind_iff, PMF.mem_support_map_iff, Prod.map,
-    id_eq, Prod.mk.injEq] at hmem
-  obtain ⟨R, -, ⟨y, _, _⟩, hy, -, rfl, rfl⟩ := hmem
+  supp_cases hmem [liptonPermanentTrial, bind_pure_comp, ProbOracleComp.runWith_sample_bind,
+    ProbOracleComp.runWith_map, Prod.map] with ⟨R, ⟨y, _, _⟩, hy, -, rfl, rfl⟩
   exact length_transcript_pi_query oracle (fun i : Fin (n + 1) => A + ν i • R) hy
 
 /-- **Single-trial failure probability bound.** Against a deterministic oracle `O`, the probability
@@ -252,16 +252,9 @@ theorem one_sub_le_eval_run_liptonPermanentTrial (ν : Fin (n + 1) ↪ F)
     1 - (((n + 1) * #{M | O M ≠ M.permanent} : ℕ) : ℝ≥0∞) /
         (Fintype.card F ^ (n * n) : ℕ) ≤
       ProbComp.eval ((liptonPermanentTrial ν A).run (fun M => pure (O M))) A.permanent := by
-  set p := ProbComp.eval ((liptonPermanentTrial ν A).run (fun M => pure (O M)))
-  have hcompl := Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal p ({A.permanent} : Set F)
-  rw [PMF.toOuterMeasure_apply_singleton] at hcompl
-  change p A.permanent + p.toOuterMeasure {y | y ≠ A.permanent} = 1 at hcompl
-  calc 1 - (((n + 1) * #{M | O M ≠ M.permanent} : ℕ) : ℝ≥0∞) / (Fintype.card F ^ (n * n) : ℕ)
-      ≤ 1 - p.toOuterMeasure {y | y ≠ A.permanent} :=
-        tsub_le_tsub_left (toOuterMeasure_run_liptonPermanentTrial_ne_le ν hν O A) 1
-    _ = p A.permanent := by
-        rw [← hcompl,
-          ENNReal.add_sub_cancel_right (Cslib.Probability.PMF.toOuterMeasure_ne_top p _)]
+  rw [← PMF.toOuterMeasure_apply_singleton]
+  exact Cslib.Probability.PMF.one_sub_le_toOuterMeasure_of_compl_le _ _
+    (toOuterMeasure_run_liptonPermanentTrial_ne_le ν hν O A)
 
 /-- **Single-trial query-complexity bound (after Arora–Barak Theorem 8.30):** in the
 `ProbOracleComp` query-complexity model, if `O` errs on at most `|F|^{n²} / (3 * n)` matrices and
@@ -307,10 +300,9 @@ theorem one_sub_le_eval_run_liptonPermanentTrial_toReal (ν : Fin (n + 1) ↪ F)
     1 - ((n + 1) * #{M | O M ≠ M.permanent} : ℝ) / (Fintype.card F ^ (n * n) : ℝ) ≤
       (ProbComp.eval ((liptonPermanentTrial ν A).run (fun M => pure (O M)))
         A.permanent).toReal := by
-  set p := ProbComp.eval ((liptonPermanentTrial ν A).run (fun M => pure (O M)))
-  have hcompl := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl p ({A.permanent} : Set F)
-  rw [PMF.toOuterMeasure_apply_singleton] at hcompl
-  change (p A.permanent).toReal + (p.toOuterMeasure {y | y ≠ A.permanent}).toReal = 1 at hcompl
+  have hcompl := Cslib.Probability.PMF.toOuterMeasure_toReal_compl
+    (ProbComp.eval ((liptonPermanentTrial ν A).run (fun M => pure (O M)))) {A.permanent}
+  rw [PMF.toOuterMeasure_apply_singleton, Set.compl_singleton_eq] at hcompl
   linarith [toOuterMeasure_run_liptonPermanentTrial_ne_toReal_le ν hν O A]
 
 private theorem error_ratio_le_of_le_div {d : ℕ} (hd : 0 < d)
@@ -407,9 +399,8 @@ theorem length_transcript_liptonPermanentPlurality {State : Type}
       (ProbOracleComp.runWith (OracleComp.withTranscript oracle)
         (liptonPermanentPlurality k ν A) (s, [])).support) :
     transcript.length = k * (n + 1) := by
-  simp only [liptonPermanentPlurality, ProbOracleComp.runWith_map, PMF.mem_support_map_iff,
-    Prod.map, id_eq, Prod.mk.injEq] at hmem
-  obtain ⟨⟨xs, _, _⟩, hxs, -, rfl, rfl⟩ := hmem
+  supp_cases hmem [liptonPermanentPlurality, ProbOracleComp.runWith_map, Prod.map] with
+    ⟨⟨xs, _, _⟩, hxs, -, rfl, rfl⟩
   exact length_transcript_replicate oracle k (length_transcript_liptonPermanentTrial oracle ν A) hxs
 
 /-- **General plurality corollary for Lipton's algorithm.** Whenever the single-trial error bound
@@ -443,10 +434,9 @@ theorem liptonPermanentPlurality_prob_toReal_ge (hn : 3 ≤ n) (k : ℕ) (ν : F
   have h1 : ((n + 1) * #{M | O M ≠ M.permanent} : ℝ) / (Fintype.card F ^ (n * n) : ℝ) ≤
       (n + 1 : ℝ) / (3 * n) := by
     simpa only [Nat.cast_mul, Nat.cast_ofNat] using error_ratio_le_of_le_div (by omega) O hO
-  have hn_real : (3 : ℝ) ≤ n := by exact_mod_cast hn
   have h2 : (n + 1 : ℝ) / (3 * n) ≤ 4 / 9 := by
     rw [div_le_iff₀ (by positivity)]
-    linarith
+    cast_linarith
   rw [show -((k : ℝ) / 162) = -(2 * (1 / 18 : ℝ) ^ 2 * k) by ring]
   exact liptonPermanentPlurality_prob_toReal_ge_of_margin k ν hν O (by norm_num) (by linarith) A
 
@@ -487,8 +477,7 @@ theorem liptonPermanentPlurality_prob_toReal_ge_of_four_mul (hn : 2 ≤ n) (k : 
   have h1 : ((n + 1) * #{M | O M ≠ M.permanent} : ℝ) / (Fintype.card F ^ (n * n) : ℝ) ≤
       (n + 1 : ℝ) / (4 * n) := by
     simpa only [Nat.cast_mul, Nat.cast_ofNat] using error_ratio_le_of_le_div (by omega) O hO
-  have hn_real : (2 : ℝ) ≤ n := by exact_mod_cast hn
-  have h2 : (n + 1 : ℝ) / (4 * n) ≤ 3 / 8 := by rw [div_le_iff₀ (by positivity)]; linarith
+  have h2 : (n + 1 : ℝ) / (4 * n) ≤ 3 / 8 := by rw [div_le_iff₀ (by positivity)]; cast_linarith
   rw [show -((k : ℝ) / 32) = -(2 * (1 / 8 : ℝ) ^ 2 * k) by ring]
   exact liptonPermanentPlurality_prob_toReal_ge_of_margin k ν hν O (by norm_num) (by linarith) A
 

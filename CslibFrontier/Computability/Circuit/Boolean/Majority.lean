@@ -155,8 +155,8 @@ theorem eval_thresholdCircuitOfMajority
   simp only [single, majority, threshold_apply]
   rw [Bool.eq_iff_iff]
   simp only [decide_eq_true_eq]
-  simp only [BitString.weight, Fin.card_filter_append (· = true), decide_eq_true_eq,
-    Fin.card_filter_val_lt]
+  simp only [BitString.weight, Cslib.ForMathlib.Fin.card_filter_append (· = true),
+    decide_eq_true_eq, Fin.card_filter_val_lt]
   rw [show (n + (n + 2) + 1) / 2 = n + 1 by omega]
   omega
 

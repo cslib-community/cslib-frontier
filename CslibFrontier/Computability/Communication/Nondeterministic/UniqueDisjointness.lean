@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Nondeterministic.CoverNumber
+import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -306,10 +306,8 @@ theorem card_le_two_pow_of_isValidDisjointSet {U : Finset α}
         rw [← card_image_of_injOn injOn_erase_leftSplit]
         exact ih (leftSplit_image_erase_isValid (isValidDisjointSet_image_flipPair hR))
       calc
-        R.card ≤ (leftSplit x R ∪ (leftSplit x (R.image flipPair)).image flipPair).card :=
-          card_le_card (subset_leftSplit_union hR)
-        _ ≤ (leftSplit x R).card + ((leftSplit x (R.image flipPair)).image flipPair).card :=
-          card_union_le _ _
+        R.card ≤ (leftSplit x R).card + ((leftSplit x (R.image flipPair)).image flipPair).card :=
+          card_le_card_add_card fun p hp => mem_union.mp (subset_leftSplit_union hR hp)
         _ ≤ (leftSplit x R).card + (leftSplit x (R.image flipPair)).card :=
           Nat.add_le_add_left card_image_le _
         _ ≤ 2 ^ U.card + 2 ^ U.card := Nat.add_le_add h1 h2
@@ -333,24 +331,16 @@ theorem three_pow_le_two_pow_mul_of_isCover_uniqueDisjointnessRel {κ : Type*} [
       have hp1 : p.1 ∈ (C w).1 := (mem_filter.1 hp).2.1
       have hq2 : q.2 ∈ (C w).2 := (mem_filter.1 hq).2.2
       exact hcov.1 w p.1 (Set.mem_univ _) hp1 q.2 (Set.mem_univ _) hq2⟩
-  have hsub : disjointPairs Finset.univ ⊆ Finset.univ.biUnion R := by
-    intro p hp
-    have hdisj : Disjoint p.1 p.2 := (mem_disjointPairs.1 hp).2.2
-    obtain ⟨w, hw1, hw2⟩ := hcov.2 p.1 (Set.mem_univ _) p.2 (Set.mem_univ _) (by
-      simpa only [Bool.not_true, uniqueDisjointnessRel, Bool.false_eq_true, ↓reduceIte,
-        not_not] using hdisj)
-    exact mem_biUnion.2 ⟨w, mem_univ w, mem_filter.2 ⟨hp, hw1, hw2⟩⟩
-  calc
-    3 ^ Fintype.card α = (disjointPairs (Finset.univ : Finset α)).card :=
-      (card_disjointPairs Finset.univ).symm
-    _ ≤ (Finset.univ.biUnion R).card := card_le_card hsub
-    _ ≤ ∑ w : κ, (R w).card := card_biUnion_le
-    _ ≤ ∑ _w : κ, 2 ^ Fintype.card α :=
-      Finset.sum_le_sum fun w _ =>
-        (card_le_two_pow_of_isValidDisjointSet (hvalid w)).trans_eq
-          (congrArg (2 ^ ·) (Finset.card_univ : (Finset.univ : Finset α).card = Fintype.card α))
-    _ = Fintype.card κ * 2 ^ Fintype.card α := by
-      simp only [Finset.sum_const, smul_eq_mul, card_univ]
+  refine (card_disjointPairs Finset.univ).symm.trans_le <|
+    (card_le_card_mul_of_forall_exists (t := (Finset.univ : Finset κ)) R (fun p hp => by
+      have hdisj : Disjoint p.1 p.2 := (mem_disjointPairs.1 hp).2.2
+      obtain ⟨w, hw1, hw2⟩ := hcov.2 p.1 (Set.mem_univ _) p.2 (Set.mem_univ _) (by
+        simpa only [Bool.not_true, uniqueDisjointnessRel, Bool.false_eq_true, ↓reduceIte,
+          not_not] using hdisj)
+      exact ⟨w, mem_univ w, mem_filter.2 ⟨hp, hw1, hw2⟩⟩)
+      fun w _ => (card_le_two_pow_of_isValidDisjointSet (hvalid w)).trans_eq (congrArg (2 ^ ·)
+        (Finset.card_univ : (Finset.univ : Finset α).card = Fintype.card α))).trans_eq
+      (by rw [card_univ])
 
 private theorem ceilDiv_le_of_three_pow_le {n r : ℕ} (h : 3 ^ n ≤ r * 2 ^ n) :
     (3 ^ n + 2 ^ n - 1) / 2 ^ n ≤ r := by

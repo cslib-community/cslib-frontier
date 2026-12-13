@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
-import CslibFrontier.Languages.Probabilistic.Vector
-import CslibFrontier.Probability.PMF.Bind
+public import CslibFrontier.Languages.Probabilistic.Vector
 
 /-!
 # The Module-LWE key switch for ML-DSA with a public matrix oracle
@@ -34,24 +33,25 @@ open Cslib.Probability
 open OracleComp
 
 /-- Embed the uniform digit indexing `[-η,η]` as a short coefficient modulo the FIPS modulus. -/
-def shortCoeff (s : Level) (d : Fin (2 * s.params.η + 1)) : ZMod 8380417 :=
+@[expose] def shortCoeff (s : Level) (d : Fin (2 * s.params.η + 1)) : ZMod 8380417 :=
   (d.val : ZMod 8380417) - s.params.η
 
 /-- The short-secret MLWE coefficient law, uniform on the signed interval `[-η,η]`. -/
-noncomputable def shortCoefficientLaw (s : Level) : PMF (ZMod 8380417) :=
+@[expose] noncomputable def shortCoefficientLaw (s : Level) : PMF (ZMod 8380417) :=
   (PMF.uniformOfFintype (Fin (2 * s.params.η + 1))).map (shortCoeff s)
 
 /-- One short-secret MLWE polynomial. Its 256 coefficients are independent uniform elements
 of the interval `[-η,η]`, reduced modulo 8380417. -/
-noncomputable def shortPolyLaw (s : Level) : PMF Poly :=
+@[expose] noncomputable def shortPolyLaw (s : Level) : PMF Poly :=
   PMF.pi fun _ => shortCoefficientLaw s
 
 /-- The Dilithium short-vector law: every coefficient independently uniform in
 `{-η,…,η}`, represented in the negacyclic ring modulo 8380417. -/
-noncomputable def shortVectorLaw (s : Level) (rows : ℕ) : PMF (Fin rows → Poly) :=
+@[expose] noncomputable def shortVectorLaw (s : Level) (rows : ℕ) : PMF (Fin rows → Poly) :=
   PMF.pi fun _ => shortPolyLaw s
 
 /-- Sample every matrix coefficient independently by a uniform integer below the modulus. -/
+@[expose]
 def sampleMatrix (s : Level) : ProbComp (PublicMatrix s) :=
   replicateFin s.params.k (replicateFin s.params.ℓ (replicateFin 256 (ProbComp.unifFin 8380416)))
 
@@ -70,7 +70,8 @@ abbrev Observable (s : Level) := FixedBytes 32 → PublicMatrix s → (Fin s.par
   List (FixedBytes 32 × PublicMatrix s) → Game
 
 /-- Use a matrix query to generate the key and continue with the resulting oracle cache. -/
-private noncomputable def withVector (s : Level) (observe : Observable s)
+@[expose]
+noncomputable def withVector (s : Level) (observe : Observable s)
     (vector : PublicMatrix s → Fin s.params.k → Poly) : Game := do
   let rho ← PMF.uniformOfFintype (FixedBytes 32)
   let (A, cache) ← memoize (fun _ => PMF.uniformOfFintype (PublicMatrix s)) rho []
@@ -78,6 +79,7 @@ private noncomputable def withVector (s : Level) (observe : Observable s)
 
 /-- The key generator samples its short secret and error, obtains its matrix through the
 public seed oracle and passes the populated cache to the supplied post-key computation. -/
+@[expose]
 noncomputable def realKeyGame (s : Level) (observe : Observable s) : Game := do
   let s₁ ← shortVectorLaw s s.params.ℓ
   let s₂ ← shortVectorLaw s s.params.k

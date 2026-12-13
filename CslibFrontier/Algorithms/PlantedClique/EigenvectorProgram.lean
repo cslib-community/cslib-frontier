@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Algorithms.PlantedClique.Selection
 public import CslibFrontier.Computability.PolyTime.Int.MatrixPower
 public import Mathlib.Combinatorics.SimpleGraph.AdjMatrix
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.FinRange
 import Mathlib.Data.List.Sort
 
@@ -88,6 +86,7 @@ private theorem eigenvectorFilterRows_eq_ofFn (x : RecoveryInput) :
   · have hval : i.val ≠ j.val := fun h => hij (Fin.ext h)
     simp [hij, hval]
 
+@[local fun_prop]
 private theorem computableInPolyTime_eigenvectorShiftEntry {α : Type}
     {encIn : α ↪ List Bool} {input : α → RecoveryInput} {i j : α → ℕ}
     (hx : ComputableInPolyTime input encIn encRecoveryInput)
@@ -95,41 +94,12 @@ private theorem computableInPolyTime_eigenvectorShiftEntry {α : Type}
     (hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun a => (input a).eigenvectorShiftEntry (i a) (j a))
       encIn encIntBin := by
-  have hk : ComputableInPolyTime (fun a => ((input a).cliqueSize : ℤ)) encIn encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp
-      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-  unfold eigenvectorShiftEntry
-  fun_prop
+  polytime [eigenvectorShiftEntry]
 
 private theorem computableInPolyTime_eigenvectorFilterRows :
     ComputableInPolyTime eigenvectorFilterRows encRecoveryInput encIntTable := by
   unfold eigenvectorFilterRows
-  apply computableInPolyTime_tabulateTable (by fun_prop) (by fun_prop)
-  have hc : ComputableInPolyTime
-      (fun p : TableIndex RecoveryInput =>
-        ((16 * (p.ctx.vertexCount + p.ctx.cliqueSize + 1) ^ 2 : ℕ) : ℤ))
-      (encProd (encProd encRecoveryInput encUnary) encUnary) encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp
-      (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
-  have hm : ComputableInPolyTime
-      (fun p : TableIndex RecoveryInput =>
-        ((List.range p.ctx.vertexCount).map fun l =>
-          p.ctx.eigenvectorShiftEntry p.row l * p.ctx.eigenvectorShiftEntry l p.col).sum)
-      (encProd (encProd encRecoveryInput encUnary) encUnary) encIntBin := by
-    apply ComputableInPolyTime.intBin_sum.comp
-    apply ComputableInPolyTime.mapWithInput (by fun_prop)
-    have hleft := computableInPolyTime_eigenvectorShiftEntry
-      (encIn := encProd (encProd (encProd encRecoveryInput encUnary) encUnary) encUnary)
-      (input := fun p => TableIndex.ctx p.1) (i := fun p => TableIndex.row p.1)
-      (j := fun p => p.2)
-      (by fun_prop) (by fun_prop) (by fun_prop)
-    have hright := computableInPolyTime_eigenvectorShiftEntry
-      (encIn := encProd (encProd (encProd encRecoveryInput encUnary) encUnary) encUnary)
-      (input := fun p => TableIndex.ctx p.1) (i := fun p => p.2)
-      (j := fun p => TableIndex.col p.1)
-      (by fun_prop) (by fun_prop) (by fun_prop)
-    exact ComputableInPolyTime.intBin_mul.comp (hleft.prod hright)
-  fun_prop
+  exact computableInPolyTime_tabulateTable (by polytime) (by polytime) (by polytime)
 
 end RecoveryInput
 
@@ -212,37 +182,18 @@ count is unary and all filter entries, coordinates and comparison scores are sig
     (hs : ComputableInPolyTime steps encIn encUnary) :
     ComputableInPolyTime (fun a => eigenvectorPowerColumn (input a) (steps a))
       encIn (encList encIntBin) := by
-  have hrows := RecoveryInput.computableInPolyTime_eigenvectorFilterRows.comp hx
-  have hcolumns : ComputableInPolyTime
-      (fun a => (List.range (input a).vertexCount).map fun i =>
-        IntTable.powerColumn (input a).eigenvectorFilterRows (steps a) i)
-      encIn encIntTable := by
-    apply ComputableInPolyTime.mapWithInput (by fun_prop)
-    have hr := hrows.comp (ComputableInPolyTime.fst encIn encUnary)
-    have ht := hs.comp (ComputableInPolyTime.fst encIn encUnary)
-    fun_prop
-  have hrel : ComputableInPolyTime
-      (fun p : (α × List ℤ) × List ℤ =>
-        decide (ListMatrix.dotProduct p.2.length p.2 p.2 ≤
-          ListMatrix.dotProduct p.1.2.length p.1.2 p.1.2))
-      (encProd (encProd encIn (encList encIntBin)) (encList encIntBin)) encBool := by
-    have hleft := ComputableInPolyTime.listDotProduct.comp
-      (show ComputableInPolyTime
-        (fun p : (α × List ℤ) × List ℤ => (p.2.length, p.2, p.2))
-        (encProd (encProd encIn (encList encIntBin)) (encList encIntBin))
-        (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))) by fun_prop)
-    have hright := ComputableInPolyTime.listDotProduct.comp
-      (show ComputableInPolyTime
-        (fun p : (α × List ℤ) × List ℤ => (p.1.2.length, p.1.2, p.1.2))
-        (encProd (encProd encIn (encList encIntBin)) (encList encIntBin))
-        (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))) by fun_prop)
-    fun_prop
-  unfold eigenvectorPowerColumn
-  apply ComputableInPolyTime.listHeadDWithInput
-  · exact ComputableInPolyTime.mergeSortWithInput
+  have _ := RecoveryInput.computableInPolyTime_eigenvectorFilterRows
+  have _ := ComputableInPolyTime.listDotProduct
+  have _ : ComputableInPolyTime
+      (fun a => ((List.range (input a).vertexCount).map fun i =>
+          IntTable.powerColumn (input a).eigenvectorFilterRows (steps a) i).mergeSort
+        fun v w => decide (ListMatrix.dotProduct w.length w w ≤
+          ListMatrix.dotProduct v.length v v))
+      encIn encIntTable :=
+    ComputableInPolyTime.mergeSortWithInput
       (r := fun _ v w => ListMatrix.dotProduct w.length w w ≤ ListMatrix.dotProduct v.length v v)
-      hcolumns hrel (fun _ _ _ _ h₁ h₂ => h₂.trans h₁) (fun _ _ _ => le_total _ _)
-  · fun_prop
+      (by polytime) (by polytime) (fun _ _ _ _ h₁ h₂ => h₂.trans h₁) (fun _ _ _ => le_total _ _)
+  polytime [eigenvectorPowerColumn]
 
 /-- Apply stable largest-coordinate selection and degree cleanup to the computed filter column. -/
 @[expose] def recoverEigenvectorPowerInput (x : RecoveryInput) (steps : ℕ) : List ℕ :=

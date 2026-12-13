@@ -122,6 +122,7 @@ public inductive ReplayEntryState
   | direction (write : Bool)
   /-- Run the selected replay phase. -/
   | action (write : Bool) (d : SignType) (q : ReplayActionState)
+  deriving Fintype
 
 private def moveReport (q : ReplayEntryState) : Action 3 Bool ReplayEntryState :=
   ⟨0, fun i => (none, if i = 1 then 1 else 0), none, some q⟩

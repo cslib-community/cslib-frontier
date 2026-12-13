@@ -32,7 +32,7 @@ example :
       (encProd encBool encBits) encBits ∧
     ComputableInPolyTime
       (fun p : Option ℕ × ℕ => p.1.getD (p.2 + 1))
-      (encProd (encOption encUnary) encUnary) encUnary ∧
+      (encProd (encSilentOption encUnary) encUnary) encUnary ∧
     ComputableInPolyTime (fun n => Nat.log 2 n + 1) encNat encUnary ∧
     ComputableInPolyTime (fun n => Nat.log 2 (n ^ 2 + 1)) encUnary encUnary ∧
     ComputableInPolyTime (fun p : ℕ × ℕ => (p.2, p.1 + 1 + 1))

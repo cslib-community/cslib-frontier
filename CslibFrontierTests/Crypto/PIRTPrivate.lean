@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Mayank Rathee
 import CslibFrontier.Crypto.Protocols.PIR.Collusion
 import CslibFrontier.Crypto.Protocols.PIR.Cube
 import CslibFrontier.Crypto.Protocols.PIR.Shamir
+import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Probability.PMF.Map
 import Mathlib.Tactic.NormNum
 
@@ -44,13 +45,13 @@ open Cslib Cslib.Crypto.Protocols.PIR Cslib.Crypto.Protocols.SecretSharing Proba
 /-! ### `1`-privacy, `t`-tuples, and `twoServer` collusion break -/
 
 example : (twoServer (Fin 3)).IsTPrivate 0 ∧ (twoServer (Fin 3)).IsTPrivate 1 :=
-  ⟨(twoServer (Fin 3)).isTPrivate_zero, Scheme.isTPrivate_one_iff.mpr isPrivate_twoServer⟩
+  ⟨(twoServer (Fin 3)).isTPrivate_zero, IndexedScheme.isTPrivate_one_iff.mpr isPrivate_twoServer⟩
 
 /-- Even though `twoServer (Fin 2)` communicates `6 > 2` bits (so the full-coalition communication
 bound does not rule out `2`-privacy), the two servers XOR their queries to learn the target index,
 so `twoServer (Fin 2)` is not `2`-private. -/
 example : ¬ (twoServer (Fin 2)).IsTPrivate 2 := by
-  rw [Scheme.isTPrivate_iff_tuple]
+  rw [IndexedScheme.isTPrivate_iff_tuple]
   intro htuple
   have heq := congrArg
     (PMF.map (fun (qs : Fin 2 → Fin 2 → Bool) => (qs 0 + qs 1) 0))
@@ -59,7 +60,7 @@ example : ¬ (twoServer (Fin 2)).IsTPrivate 2 := by
       (ProbComp.eval ((twoServer (Fin 2)).tupleQuery ![false, true] idx)).map
           (fun (qs : Fin 2 → Fin 2 → Bool) => (qs 0 + qs 1) 0) =
         PMF.pure (decide (0 = idx)) := by
-    rw [Scheme.eval_tupleQuery, PMF.map_comp]
+    rw [IndexedScheme.eval_tupleQuery, PMF.map_comp]
     refine (Cslib.Probability.PMF.map_congr_on_support _ _
       (Function.const _ (decide (0 = idx))) ?_).trans (PMF.map_const _ _)
     intro ⟨r, q⟩ hrq
@@ -74,7 +75,7 @@ example : ¬ (twoServer (Fin 2)).IsTPrivate 2 := by
 /-! ### Full-coalition lower bounds (`t ≥ k`) -/
 
 example (P : Scheme (Fin 1) Empty Unit Unit Bool) : ¬ P.IsCorrect :=
-  Scheme.not_isCorrect_of_isEmpty
+  IndexedScheme.not_isCorrect_of_isEmpty
 
 example : ¬ HasTPrivateScheme (Fin 4) 3 3 3 := fun h => by
   have hle := h.card_le_of_le le_rfl
@@ -87,10 +88,10 @@ private instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
 private def params2_3 : Shamir.Params (ZMod 5) (Fin 3) :=
-  zmodShamirParams (t := 2) (k := 3) (p := 5) (by decide) (by decide)
+  Shamir.zmodShamirParams (t := 2) (k := 3) (p := 5) (by decide) (by decide)
 
 private def params1_3 : Shamir.Params (ZMod 5) (Fin 3) :=
-  zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
+  Shamir.zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
 
 example : (shamir (Fin 4) params2_3).IsCorrect ∧ (shamir (Fin 4) params2_3).IsTPrivate 2 :=
   ⟨isCorrect_shamir params2_3, isTPrivate_shamir params2_3⟩
@@ -109,7 +110,7 @@ example : (shamir (Fin 2) params1_3).IsTPrivate 1 ∧ ¬ (shamir (Fin 2) params1
   ⟨isTPrivate_shamir params1_3, not_isTPrivate_succ_shamir params1_3⟩
 
 /-- Matrix-balanced `2`-private `3`-server PIR on `16` bits over `ZMod 5`:
-`3 * (2 * 4 * ⌈log₂ 5⌉) = 3 * 24 = 72` bits (using `threshold_zmodShamirParams`). -/
+`3 * (2 * 4 * ⌈log₂ 5⌉) = 3 * 24 = 72` bits (using `Shamir.threshold_zmodShamirParams`). -/
 example : HasTPrivateScheme (Fin 16) 2 3 72 := by
   have h := hasTPrivateScheme_of_le_mul_self params2_3 (n := 16) (m := 4) (by decide)
   have hclog : Nat.clog 2 5 = 3 := by decide

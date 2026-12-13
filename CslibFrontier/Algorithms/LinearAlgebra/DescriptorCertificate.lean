@@ -22,7 +22,7 @@ left inverse `[P₁' P₂']`, and the blocks `Q₁`, `Q₂` of a change of unkno
 `[Q₁'; Q₂']`. The checker `DecouplingCert.check` recomputes, exactly over `ℚ`, the products
 
   `P E Q = [[1, 0], [0, 0]]`,  `P₁ F Q₂ = 0`,  `P₂ F Q₁ = 0`,  `P₂ F Q₂ = 1`,
-  `P₁' P₁ + P₂' P₂ = 1`,  `Q₁ Q₁' + Q₂ Q₂' = 1`,  `Q₁' Q₁ = 1`,  `Q₁' Q₂ = 0`,
+  `P₁' P₁ + P₂' P₂ = 1`,  `Q₁ Q₁' + Q₂ Q₂' = 1`,
 
 and acceptance yields a `DescriptorSystem.IndexOneDecoupling` of the real system
 (`DecouplingCert.toDecoupling`), whose reduced ODE `ẋ = A x + B u + c` has the state matrix
@@ -232,8 +232,6 @@ products are recomputed exactly over `ℚ`. -/
     (rowsMap₂ (· + ·) N N (rowsMulNZ N c.k N c.P₁' c.P₁) (rowsMulNZ N c.r N c.P₂' c.P₂)) &&
   isOneRows N
     (rowsMap₂ (· + ·) N N (rowsMulNZ N c.k N c.Q₁ c.Q₁') (rowsMulNZ N c.r N c.Q₂ c.Q₂')) &&
-  isOneRows c.k (rowsMulNZ c.k N c.k c.Q₁' c.Q₁) &&
-  isZeroRows c.k c.r (rowsMulNZ c.k N c.r c.Q₁' c.Q₂) &&
   isZeroRows c.k c.k (rowsMap₂ (· - ·) c.k c.k (rowsMulNZ c.k N c.k PF₁ c.Q₁) c.A)
 
 variable {c N} {m : ℕ} {E F G : List (List ℚ)} {b : List ℚ}
@@ -253,47 +251,39 @@ system. -/
   E₁₁ := by
     simp only [check, Bool.and_eq_true, rowsMulNZ_eq] at h
     simp only [descriptorOfRows, realOfRows_mul]
-    exact realOfRows_eq_one (h.1.1.1.1.1.1.1.1.1.1.1)
+    exact realOfRows_eq_one (h.1.1.1.1.1.1.1.1.1)
   E₁₂ := by
     simp only [check, Bool.and_eq_true, rowsMulNZ_eq] at h
     simp only [descriptorOfRows, realOfRows_mul]
-    exact realOfRows_eq_zero (h.1.1.1.1.1.1.1.1.1.1.2)
+    exact realOfRows_eq_zero (h.1.1.1.1.1.1.1.1.2)
   E₂₁ := by
     simp only [check, Bool.and_eq_true, rowsMulNZ_eq] at h
     simp only [descriptorOfRows, realOfRows_mul]
-    exact realOfRows_eq_zero (h.1.1.1.1.1.1.1.1.1.2)
+    exact realOfRows_eq_zero (h.1.1.1.1.1.1.1.2)
   E₂₂ := by
     simp only [check, Bool.and_eq_true, rowsMulNZ_eq] at h
     simp only [descriptorOfRows, realOfRows_mul]
-    exact realOfRows_eq_zero (h.1.1.1.1.1.1.1.1.2)
+    exact realOfRows_eq_zero (h.1.1.1.1.1.1.2)
   F₁₂ := by
     simp only [check, Bool.and_eq_true, rowsMulNZ_eq] at h
     simp only [descriptorOfRows, realOfRows_mul]
-    exact realOfRows_eq_zero (h.1.1.1.1.1.1.1.2)
+    exact realOfRows_eq_zero (h.1.1.1.1.1.2)
   F₂₁ := by
     simp only [check, Bool.and_eq_true, rowsMulNZ_eq] at h
     simp only [descriptorOfRows, realOfRows_mul]
-    exact realOfRows_eq_zero (h.1.1.1.1.1.1.2)
+    exact realOfRows_eq_zero (h.1.1.1.1.2)
   F₂₂ := by
     simp only [check, Bool.and_eq_true, rowsMulNZ_eq] at h
     simp only [descriptorOfRows, realOfRows_mul]
-    exact realOfRows_eq_one (h.1.1.1.1.1.2)
+    exact realOfRows_eq_one (h.1.1.1.2)
   P_inv := by
     simp only [check, Bool.and_eq_true, rowsMulNZ_eq] at h
     simp only [realOfRows_mul, realOfRows_add]
-    exact realOfRows_eq_one (h.1.1.1.1.2)
+    exact realOfRows_eq_one (h.1.1.2)
   Q_inv := by
     simp only [check, Bool.and_eq_true, rowsMulNZ_eq] at h
     simp only [realOfRows_mul, realOfRows_add]
-    exact realOfRows_eq_one (h.1.1.1.2)
-  Q₁'_Q₁ := by
-    simp only [check, Bool.and_eq_true, rowsMulNZ_eq] at h
-    simp only [realOfRows_mul]
-    exact realOfRows_eq_one (h.1.1.2)
-  Q₁'_Q₂ := by
-    simp only [check, Bool.and_eq_true, rowsMulNZ_eq] at h
-    simp only [realOfRows_mul]
-    exact realOfRows_eq_zero (h.1.2)
+    exact realOfRows_eq_one (h.1.2)
 
 /-- The state matrix of the decoupling is the matrix of the checked `DecouplingCert.A`. -/
 theorem A_toDecoupling (h : c.check N E F = true) :

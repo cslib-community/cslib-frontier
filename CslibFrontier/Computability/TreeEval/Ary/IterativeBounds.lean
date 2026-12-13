@@ -40,17 +40,6 @@ variable {K : Type*} {d b r H : ℕ}
 @[expose] def ControlBounds (height rounds : ℕ) (q : Cfg K d r) : Prop :=
   q.stack.length ≤ height ∧ ∀ fr ∈ q.stack, fr.round < rounds
 
-private theorem length_lt_of_nodeAt_gate (T : Tree d b H) {P : List (Fin d)} {f : Gate d b}
-    (hf : T.nodeAt P = .gate f) : P.length < H := by
-  induction T generalizing P with
-  | leaf v => cases P <;> simp [Tree.nodeAt] at hf
-  | node g children ih =>
-    cases P with
-    | nil => simp
-    | cons j P =>
-      change (children j).nodeAt P = .gate f at hf
-      exact Nat.succ_lt_succ (ih j hf)
-
 private theorem controlBounds_cons (S : Ary.State K d r) (fr : Frame K d)
     (st : List (Frame K d)) (mode : Mode K d) {height rounds : ℕ}
     (hdepth : st.length + 1 ≤ height) (hround : fr.round < rounds)
@@ -83,7 +72,7 @@ theorem controlBounds_step (T : Tree d b H) (hd : 0 < d)
       simpa only [step, hread] using (show ControlBounds H us.length ⟨S, st, .ret⟩ from
         ⟨hq.1, hq.2⟩)
     | gate f =>
-      have hlt : st.length < H := length_path st ▸ length_lt_of_nodeAt_gate T hread
+      have hlt : st.length < H := length_path st ▸ T.length_lt_of_nodeAt_gate hread
       cases us with
       | nil => exact (step_call_gate_nil hd e E T.nodeAt S st c t f hread).symm ▸ hq
       | cons u us =>

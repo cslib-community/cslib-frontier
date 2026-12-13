@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import CslibFrontier.Foundations.Analysis.SublinearEnvelope
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Asymptotics.Lemmas
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -94,12 +95,8 @@ theorem interpolationScale_zero : interpolationScale 0 = 0 := by
 
 private theorem exp_one_lt_log_add_sixteen (n : ℕ) :
     Real.exp 1 < Real.log ((n : ℝ) + 16) := by
-  have h16 : (16 : ℝ) ≤ (n : ℝ) + 16 := by linarith [(Nat.cast_nonneg n : (0 : ℝ) ≤ n)]
   have hlog16 : 4 * Real.log 2 ≤ Real.log ((n : ℝ) + 16) := by
-    have hpow : Real.log (16 : ℝ) = 4 * Real.log 2 := by
-      rw [show (16 : ℝ) = (2 : ℝ) ^ (4 : ℕ) by norm_num, Real.log_pow]
-      norm_num
-    exact hpow ▸ Real.log_le_log (by norm_num) h16
+    real_log [show (16 : ℝ) ≤ n + 16 by linarith [(Nat.cast_nonneg n : (0 : ℝ) ≤ n)]]
   linarith [Real.log_two_gt_d9, Real.exp_one_lt_d9]
 
 /-- For every natural `n`, the shifted logarithm `log (n + 16)` exceeds `1`. -/
@@ -114,8 +111,7 @@ theorem log_add_sixteen_pos (n : ℕ) : 0 < Real.log ((n : ℝ) + 16) :=
 (since `16 = 2 ^ 4` and `4 * log 2 > e`). -/
 theorem one_lt_log_log_add_sixteen (n : ℕ) :
     1 < Real.log (Real.log ((n : ℝ) + 16)) := by
-  have hlog := Real.log_lt_log (Real.exp_pos 1) (exp_one_lt_log_add_sixteen n)
-  rwa [Real.log_exp] at hlog
+  real_log [exp_one_lt_log_add_sixteen n]
 
 /-- For every natural `n`, `0 < log (log (n + 16))`. -/
 theorem log_log_add_sixteen_pos (n : ℕ) : 0 < Real.log (Real.log ((n : ℝ) + 16)) :=

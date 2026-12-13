@@ -11,12 +11,10 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization
 public import CslibFrontier.Computability.Complexity.FineGrained.FunctionRates
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.GreedyDesignSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListBinaryLookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # An exponential-time set system for the Nisan–Wigderson generator
@@ -141,17 +139,10 @@ private theorem paddedDesign_two_pow (q k i : ℕ) :
   simp only [paddedDesign, Nat.log_pow (by norm_num : 1 < 2), min_self, expDesign]
 
 private theorem computableInPolyTime_paddedDesign (q : ℕ) :
-    ComputableInPolyTime (paddedDesign q) (encProd (encProd encUnary encNat) encUnary) encBits := by
-  set enc := encProd (encProd encUnary encNat) encUnary
-  have hs : ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ => min x.1.1 (Nat.log 2 x.2)) enc
-      encUnary :=
-    .unary_min' ((ComputableInPolyTime.fst encUnary encNat).comp (.fst _ _))
-      (ComputableInPolyTime.binary_log_two.comp
-        (ComputableInPolyTime.unary_to_binary.comp (.snd _ _)))
-  have ht := (ComputableInPolyTime.unary_div_const (10 * q ^ 2 + 1)).comp hs
-  exact ComputableInPolyTime.listGetD_binary (encA := encBits) []
-    (computableInPolyTime_greedyMasks hs (.unary_mul' (.const q) ht) ht (by growth_poly))
-    ((ComputableInPolyTime.snd encUnary encNat).comp (.fst _ _))
+    ComputableInPolyTime (paddedDesign q) (encProd (encProd encUnary encNat) encUnary) encBits :=
+  ComputableInPolyTime.listGetD_binary (encA := encBits) []
+    (computableInPolyTime_greedyMasks (by polytime) (by polytime) (by polytime) (by growth_poly))
+    (by polytime)
 
 /-- **The greedy set system is exponential-time computable.** On inputs `(k, i)` with `k` in
 unary and `i` in binary, `expDesign q` is computable within time `O(2 ^ (δ k) (L + 1) ^ e)`, for
@@ -213,14 +204,12 @@ theorem exists_computableInExpTime_design {γ : ℝ} (hγ : 0 < γ) :
     -- `⌊k / B⌋ ≥ k / (2 B)` once `k ≥ 2 B`
     have hhalf : 1 / (2 * B) * (k : ℝ) ≤ (k / B : ℕ) := by
       rw [one_div, mul_inv_rev, mul_assoc, inv_mul_le_iff₀ hB]
-      have : (k : ℝ) < (k / B : ℕ) * B + B := mod_cast Nat.lt_div_mul_add (by omega : 0 < B)
-      have : (2 * B : ℝ) ≤ k := mod_cast hk
-      linarith
+      cast_linarith [Nat.lt_div_mul_add (a := k) (by omega : 0 < B)]
     refine ⟨hhalf.trans ?_, ?_⟩
     · push_cast
       exact le_mul_of_one_le_left (Nat.cast_nonneg _) (by exact_mod_cast (by omega : 1 ≤ q))
     · push_cast
       rw [← Real.rpow_natCast]
-      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by push_cast; linarith)
+      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_linarith)
 
 end Cslib.Crypto.PRG.NisanWigderson
