@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Complexity.Classes.QMA.NP
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
@@ -119,7 +120,7 @@ acceptance (`y 0 = true`) measures qubit `0` in `|+⟩`. -/
   width := V.width
   gates n :=
     hadamardCodes (n + V.witnessLength n) (V.plusAncillas n) ++ V.gates n ++
-      [(true, 0, []), (false, 0, [])]
+      [⟨true, 0, []⟩, ⟨false, 0, []⟩]
   computableInPolyTime_width := V.computableInPolyTime_width
   computableInPolyTime_gates := by
     have hw := V.computableInPolyTime_witnessLength
@@ -235,7 +236,7 @@ private theorem eq_update_false_iff {W : ℕ} (hW : 0 < W) {y z : Fin W → Bool
 
 /-- Amplitude of `H_0 φ` at a basis string `y` with `y 0 = false`. -/
 private theorem eval_hadamard_zero_apply_false {W : ℕ} (hW : 0 < W) {gH : PlacedGate W}
-    (hgH : toPlacedGate? W (true, 0, []) = some gH) (φ : Qubits W)
+    (hgH : toPlacedGate? W ⟨true, 0, []⟩ = some gH) (φ : Qubits W)
     {y : Fin W → Bool} (hy0 : y ⟨0, hW⟩ = false) :
     (gH.eval φ).ofLp y = (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (φ.ofLp y + φ.ofLp (flipQ0 hW y)) := by
   let q0 : Fin W := ⟨0, hW⟩
@@ -309,16 +310,16 @@ private theorem sum_accepting_add_flipQ0 {W : ℕ} (hW : 0 < W) (f : (Fin W → 
 in state `1`: this is the `X`-basis `|+⟩` measurement probability
 `(1 / 2) ‖φ‖² + (1 / 2) ∑_y Re (star (φ y) * φ (flip0 y))`. -/
 private theorem measureProb_hadamard_not_zero {W : ℕ} (hW : 0 < W) (φ : Qubits W) :
-    measureProb (Circuit.eval (Circuit.ofCodes W [(true, 0, []), (false, 0, [])]) φ)
+    measureProb (Circuit.eval (Circuit.ofCodes W [⟨true, 0, []⟩, ⟨false, 0, []⟩]) φ)
         (accepting W) =
       (1 / 2 : ℝ) * ‖φ‖ ^ 2 +
         (1 / 2 : ℝ) * ∑ y : Fin W → Bool,
           (star (φ.ofLp y) * φ.ofLp (Function.update y ⟨0, hW⟩ (!y ⟨0, hW⟩))).re := by
-  obtain ⟨gH, hgH⟩ : ∃ g, toPlacedGate? W (true, 0, []) = some g :=
+  obtain ⟨gH, hgH⟩ : ∃ g, toPlacedGate? W ⟨true, 0, []⟩ = some g :=
     Option.isSome_iff_exists.mp (isSome_toPlacedGate?_iff.mpr ⟨hW, rfl⟩)
-  obtain ⟨gX, hgX⟩ : ∃ g, toPlacedGate? W (false, 0, []) = some g :=
+  obtain ⟨gX, hgX⟩ : ∃ g, toPlacedGate? W ⟨false, 0, []⟩ = some g :=
     Option.isSome_iff_exists.mp (isSome_toPlacedGate?_iff.mpr (by simp [WellFormed, hW]))
-  have hC : Circuit.ofCodes W [(true, 0, []), (false, 0, [])] = [gH, gX] := by
+  have hC : Circuit.ofCodes W [⟨true, 0, []⟩, ⟨false, 0, []⟩] = [gH, gX] := by
     simp [Circuit.ofCodes, hgH, hgX]
   have hgX_ket (z : Fin W → Bool) : gX.eval (ket z) = ket (flipQ0 hW z) := by
     simpa only [List.all_nil, Bool.xor_true, flipQ0] using eval_toPlacedGate_ket hgX hW z
@@ -368,7 +369,7 @@ theorem acceptProb_eq_sum_pairs (x : List Bool) (ψ : Qubits (V.witnessLength x.
   have hrun :
       Circuit.eval (Circuit.ofCodes (V.width x.length) (V.toUniformVerifierFamily.gates x.length))
         (embedState (V.witnessQubits x.length) (inputState (V.width x.length) x) ψ) =
-      Circuit.eval (Circuit.ofCodes (V.width x.length) [(true, 0, []), (false, 0, [])])
+      Circuit.eval (Circuit.ofCodes (V.width x.length) [⟨true, 0, []⟩, ⟨false, 0, []⟩])
         (V.finalClassicalState x ψ) := by
     simp only [toUniformVerifierFamily, Circuit.ofCodes_append, Circuit.eval_append,
       finalClassicalState, plusInitState]
@@ -572,10 +573,10 @@ section QMAShiftAndAmplify
 `W, W+1, W+2`, output ancilla `W+3`, and scratch ancilla `W+4`, sets qubit `0` to
 `(y₀ ∧ c₀) ⊕ (¬c₀ ∧ c₁ ∧ c₂)`. -/
 private def shiftPostCodes (W : ℕ) : List GateCode :=
-  [(false, W + 3, [0, W]),
-   (false, W, []),
-   (false, W + 4, [W + 1, W + 2]),
-   (false, W + 3, [W, W + 4])] ++ swapCodes (W + 3)
+  [⟨false, W + 3, [0, W]⟩,
+   ⟨false, W, []⟩,
+   ⟨false, W + 4, [W + 1, W + 2]⟩,
+   ⟨false, W + 3, [W, W + 4]⟩] ++ swapCodes (W + 3)
 
 private theorem isClassical_shiftPostCodes {W : ℕ} (hW : 0 < W) :
     GateCode.IsClassical (W + 5) (shiftPostCodes W) := by
@@ -598,7 +599,7 @@ private theorem readBit_classicalRun_shiftPostCodes {W : ℕ} (hW : 0 < W)
         (!readBit X W && (readBit X (W + 1) && readBit X (W + 2)))) := by
   unfold shiftPostCodes
   rw [classicalRun_append, readBit_classicalRun_swapCodes (by omega) (by omega)]
-  simp only [classicalRun_cons, classicalRun_nil, readBit_classicalStep, target_mk, controls_mk,
+  simp only [classicalRun_cons, classicalRun_nil, readBit_classicalStep,
     List.all_cons, List.all_nil, Bool.and_true, h3, h4, Bool.false_xor]
   have hltW : W < W + 5 := by omega
   have hlt3 : W + 3 < W + 5 := by omega
@@ -951,15 +952,10 @@ private theorem bernoulli_third_bound {δ : ℝ} {R : ℕ}
 private theorem card_filter_le_iff_compl {κ : Type*} [Fintype κ] [DecidableEq κ] (S : Finset κ)
     (R : ℕ) (u : Fin (2 * R) → κ) :
     (univ.filter fun j => u j ∈ S).card ≤ R ↔ R ≤ (univ.filter fun j => u j ∈ Sᶜ).card := by
-  have hdisj := Finset.disjoint_filter (s := (univ : Finset (Fin (2 * R))))
-    (p := fun j => u j ∈ S) (q := fun j => u j ∈ Sᶜ)
-    |>.mpr fun _ _ h1 h2 => (Finset.mem_compl.mp h2) h1
-  have hadd := Finset.card_union_of_disjoint hdisj
-  have hunion : (univ.filter fun j => u j ∈ S) ∪ (univ.filter fun j => u j ∈ Sᶜ) = univ := by
-    ext j
-    simp [em]
-  rw [hunion, Finset.card_univ, Fintype.card_fin] at hadd
-  omega
+  have h := Finset.card_filter_not (univ : Finset (Fin (2 * R))) (fun j => u j ∈ S)
+  simp only [← Finset.mem_compl, Finset.card_univ, Fintype.card_fin] at h
+  rw [h, Nat.le_sub_iff_add_le ((Finset.card_filter_le _ _).trans_eq (by simp))]
+  simpa only [two_mul] using (Nat.add_le_add_iff_left (n := R)).symm
 
 /-- Action of `tensorPowerApply` on a `2 R`-fold product witness factors through the 1-dimensional
 isometry `A' v () = ∑ w, A v w * ψ w`. -/
@@ -1158,7 +1154,7 @@ section MASimulation
 open UniformStoqVerifierFamily
 
 private def maStoqEntangle (o qp qz : ℕ) : List GateCode :=
-  [(false, o, []), (false, qz, [o, qp]), (false, o, [])]
+  [⟨false, o, []⟩, ⟨false, qz, [o, qp]⟩, ⟨false, o, []⟩]
 
 private def maStoqSwapIfPos (qp : ℕ) : List GateCode :=
   if qp = 0 then [] else swapCodes qp
@@ -1193,6 +1189,45 @@ private theorem isClassical_shift {W o m : ℕ} {gs : List GateCode}
   obtain ⟨h1, h2⟩ := hgs g' hg'
   exact ⟨h1, h2.shift h⟩
 
+private theorem computableInPolyTime_maStoqGates (F : UniformCircuitFamily) (q p : Polynomial ℕ) :
+    ComputableInPolyTime (maStoqGates F q p) encUnary (encList encGateCode) := by
+  have hFg := F.computableInPolyTime_gates
+  have hfc := NPVerifier.computableInPolyTime_frameCodes (enc := encUnary)
+    (n := fun n => n) (p := fun n => q.eval n + p.eval n)
+    (o := fun n => n + q.eval n + p.eval n + 2) (by fun_prop) (by fun_prop) (by fun_prop)
+  unfold maStoqGates maStoqEntangle maStoqSwapIfPos swapCodes swapWireCodes
+    GateCode.shift GateCode.relabel
+  fun_prop
+
+private theorem isClassical_maStoqGates
+    (circuits : (m : ℕ) → Circuits.Circuit Circuits.Boolean.signature m 1)
+    (hcode : ComputableInPolyTime (fun m => (circuits m).code) encUnary Circuits.Boolean.encCode)
+    (q p : Polynomial ℕ) (n : ℕ) :
+    let F := UniformCircuitFamily.ofBooleanCircuits circuits hcode
+    GateCode.IsClassical (maStoqWidth F q p n) (maStoqGates F q p n) := by
+  intro F
+  unfold maStoqGates
+  let w := q.eval n
+  let r := p.eval n
+  let qp := n + w + r
+  let qz := qp + 1
+  let o := qp + 2
+  let m := 2 * n + 1 + (w + r)
+  let W := maStoqWidth F q p n
+  have hFw_eq : F.width m = m + (circuits m).code.fst.length + 1 := rfl
+  have hW_eq : W = o + F.width m := rfl
+  refine IsClassical.append.mpr
+    ⟨?_, IsClassical.append.mpr ⟨?_, IsClassical.append.mpr ⟨?_, ?_⟩⟩⟩
+  · exact NPVerifier.isClassical_frameCodes (M := W) (by omega) (by omega)
+  · exact isClassical_shift (Reversible.isClassical_circuitCodes m (circuits m).code) (by omega)
+  · exact isClassical_maStoqEntangle (by omega) (by omega) (by omega)
+      (by omega) (by omega) (by omega)
+  · unfold maStoqSwapIfPos
+    split_ifs with h0
+    · intro _ hg
+      simp at hg
+    · exact isClassical_swapCodes (Nat.pos_of_ne_zero h0) (by omega)
+
 private def ofMACircuits (circuits : (m : ℕ) → Circuits.Circuit Circuits.Boolean.signature m 1)
     (hcode : ComputableInPolyTime (fun m => (circuits m).code) encUnary Circuits.Boolean.encCode)
     (q p : Polynomial ℕ) : UniformStoqVerifierFamily :=
@@ -1207,17 +1242,7 @@ private def ofMACircuits (circuits : (m : ℕ) → Circuits.Circuit Circuits.Boo
       fun_prop
     computableInPolyTime_witnessLength := by fun_prop
     computableInPolyTime_plusAncillas := by fun_prop
-    computableInPolyTime_gates := by
-      have hFg := F.computableInPolyTime_gates
-      have hshift (o : ℕ) :
-          GateCode.shift o = fun g => (g.fst, g.snd.fst + o, g.snd.snd.map (· + o)) := rfl
-      have hfc := NPVerifier.computableInPolyTime_frameCodes (enc := encUnary)
-        (n := fun n => n) (p := fun n => q.eval n + p.eval n)
-        (o := fun n => n + q.eval n + p.eval n + 2) (by fun_prop) (by fun_prop) (by fun_prop)
-      change ComputableInPolyTime (maStoqGates F q p) encUnary (encList encGateCode)
-      unfold maStoqGates maStoqEntangle maStoqSwapIfPos swapCodes swapWireCodes
-      simp only [hshift]
-      fun_prop
+    computableInPolyTime_gates := computableInPolyTime_maStoqGates F q p
     width_pos := fun n => by
       have := F.width_pos (2 * n + 1 + (q.eval n + p.eval n))
       unfold maStoqWidth
@@ -1226,51 +1251,7 @@ private def ofMACircuits (circuits : (m : ℕ) → Circuits.Circuit Circuits.Boo
       have := F.width_pos (2 * n + 1 + (q.eval n + p.eval n))
       unfold maStoqWidth
       omega
-    isClassical := fun n => by
-      unfold maStoqGates
-      let w := q.eval n
-      let r := p.eval n
-      let qp := n + w + r
-      let qz := qp + 1
-      let o := qp + 2
-      let m := 2 * n + 1 + (w + r)
-      let W := maStoqWidth F q p n
-      have hFw_eq : F.width m = m + (circuits m).code.fst.length + 1 := rfl
-      have hW_eq : W = o + F.width m := rfl
-      refine IsClassical.append.mpr
-        ⟨?_, IsClassical.append.mpr ⟨?_, IsClassical.append.mpr ⟨?_, ?_⟩⟩⟩
-      · exact NPVerifier.isClassical_frameCodes (M := W) (by omega) (by omega)
-      · exact isClassical_shift (Reversible.isClassical_circuitCodes m (circuits m).code)
-          (by omega)
-      · exact isClassical_maStoqEntangle (by omega) (by omega) (by omega)
-          (by omega) (by omega) (by omega)
-      · unfold maStoqSwapIfPos
-        split_ifs with h0
-        · intro _ hg; simp at hg
-        · exact isClassical_swapCodes (Nat.pos_of_ne_zero h0) (by omega) }
-
-/-- Classical action of shifted gate codes on a block `o, …, o + m - 1`. -/
-private theorem classicalRun_map_shift {W o m : ℕ} {gs : List GateCode}
-    (hgs : GateCode.IsClassical m gs) (h : o + m ≤ W) (X : Fin W → Bool) :
-    classicalRun (gs.map (GateCode.shift o)) X =
-      glue (blockEmb o h) (classicalRun gs (X ∘ blockEmb o h)) X := by
-  have hwf : ∀ g ∈ gs, g.WellFormed m := fun g hg => (hgs g hg).2
-  have hket1 :
-      Circuit.eval (Circuit.ofCodes W (gs.map (GateCode.shift o))) (ket X) =
-        ket (classicalRun (gs.map (GateCode.shift o)) X) :=
-    Circuit.eval_ofCodes_ket (isClassical_shift hgs h) X
-  have hket2 :
-      Circuit.eval (Circuit.ofCodes W (gs.map (GateCode.shift o))) (ket X) =
-        ket (glue (blockEmb o h) (classicalRun gs (X ∘ blockEmb o h)) X) := by
-    rw [Circuit.ofCodes_map_shift h hwf]
-    have hXeq : ket X = embedState (blockEmb o h) X (ket (X ∘ blockEmb o h)) := by
-      rw [embedState_ket, glue_comp_of_agreeOff (.refl _ X)]
-    rw [hXeq, Circuit.eval_mapWires_embedState, Circuit.eval_ofCodes_ket hgs, embedState_ket]
-  have heq := hket1.symm.trans hket2
-  by_contra hne
-  have h0 := congrArg (fun v : Qubits W => v.ofLp (classicalRun (gs.map (GateCode.shift o)) X)) heq
-  simp only [ket_apply, ↓reduceIte, hne] at h0
-  exact one_ne_zero h0
+    isClassical := isClassical_maStoqGates circuits hcode q p }
 
 /-- Initial computational-basis input string `(x, y, c, bp)` on the `W`-qubit register. -/
 private def maX0 (W : ℕ) (x : List Bool) {w r : ℕ}
@@ -1371,8 +1352,8 @@ private theorem maStage1_frameCodes {W WF w r : ℕ} (x : List Bool)
       refine forall_congr' fun u => imp_congr_right fun hu => ?_
       rcases NPVerifier.mem_frameCodes.mp hg with ⟨i, hi, rfl | rfl⟩ | ⟨j, hj, rfl⟩
       · simp at hu
-      · simp only [controls_mk, List.mem_singleton] at hu; subst hu; rw [hX0_lt u (by omega)]
-      · simp only [controls_mk, List.mem_singleton] at hu; subst hu
+      · simp only [List.mem_singleton] at hu; subst hu; rw [hX0_lt u (by omega)]
+      · simp only [List.mem_singleton] at hu; subst hu
         rw [hX0_lt (x.length + j) (by omega)]
     funext i
     rw [Function.comp_apply, ← readBit_fin (classicalRun gs1 (maX0 W x (y, c, bp))),
@@ -1414,13 +1395,13 @@ private theorem maStage2_circuit
   have hS2_lt (y : Fin w → Bool) (c : Fin r → Bool) (bp : Bool) (k : ℕ) (hk : k < o) :
       readBit (S2 y c bp) k = readBit (maX0 W x (y, c, bp)) k := by
     dsimp only [S2]
-    rw [classicalRun_map_shift hgs2_cl hbm,
+    rw [classicalRun_map_shift hbm hgs2_cl,
       readBit_glue_of_forall_ne (blockEmb o hbm) _ _ (fun i => by simp; omega),
       (maStage1_frameCodes x hbm hfr y c bp).1 k hk]
   have hS2_o (y : Fin w → Bool) (c : Fin r → Bool) (bp : Bool) :
       readBit (S2 y c bp) o = f (List.ofFn y ++ List.ofFn c) := by
     dsimp only [S2]
-    rw [classicalRun_map_shift hgs2_cl hbm, (maStage1_frameCodes x hbm hfr y c bp).2]
+    rw [classicalRun_map_shift hbm hgs2_cl, (maStage1_frameCodes x hbm hfr y c bp).2]
     have ho_eq : (⟨o, by omega⟩ : Fin W) = blockEmb o hbm ⟨0, by omega⟩ := Fin.ext (by simp)
     rw [readBit_of_lt _ (by omega), ho_eq, glue_apply_emb]
     have hlen : (delimit x ++ (List.ofFn y ++ List.ofFn c)).length = m := by
@@ -1449,7 +1430,7 @@ private theorem maStage2_circuit
         List.getD_append (x ++ List.ofFn y ++ List.ofFn c) [bp'] _ _ (by rw [hlen3]; exact hkl)]
     · rw [hX0_ge y c bp k (by omega), hX0_ge y c bp' k (by omega)]
   · dsimp only [S2]
-    rw [classicalRun_map_shift hgs2_cl hbm, classicalRun_map_shift hgs2_cl hbm,
+    rw [classicalRun_map_shift hbm hgs2_cl, classicalRun_map_shift hbm hgs2_cl,
       (maStage1_frameCodes x hbm hfr y c bp).2, (maStage1_frameCodes x hbm hfr y c bp').2]
     by_cases hkW : k < W
     · have hk_eq : (⟨k, hkW⟩ : Fin W) = blockEmb o hbm ⟨k - o, by omega⟩ :=
@@ -1465,7 +1446,7 @@ private theorem readBit_maStoqEntangle {W o qp qz : ℕ} (ho : o < W) (hqz : qz 
     readBit (classicalRun (maStoqEntangle o qp qz) S2) k =
       if k = qz then ((!readBit S2 o) && readBit S2 qp) else readBit S2 k := by
   simp only [maStoqEntangle, classicalRun_cons, classicalRun_nil, readBit_classicalStep,
-    target_mk, controls_mk, List.all_nil, List.all_cons, Bool.and_true, ho, hqz, and_true]
+    List.all_nil, List.all_cons, Bool.and_true, ho, hqz, and_true]
   by_cases hkz : k = qz
   · subst hkz
     simp only [↓reduceIte, hne_o_qz.symm, decide_false, Bool.xor_false, decide_true,
@@ -1481,7 +1462,7 @@ private theorem readBit_swapCodes_self {W qp : ℕ} (hW : 0 < W) (hqp0 : qp ≠ 
     (S : Fin W → Bool) :
     readBit (classicalRun (swapCodes qp) S) qp = readBit S 0 := by
   simp only [swapCodes, swapWireCodes, classicalRun_cons, classicalRun_nil, readBit_classicalStep,
-    target_mk, controls_mk, List.all_cons, List.all_nil, Bool.and_true, hW, hqp, and_true, hqp0,
+    List.all_cons, List.all_nil, Bool.and_true, hW, hqp, and_true, hqp0,
     decide_true, decide_false, Bool.false_and, Bool.true_and, Bool.xor_false]
   cases readBit S 0 <;> cases readBit S qp <;> rfl
 

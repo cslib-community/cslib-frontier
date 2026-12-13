@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Positions
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -40,8 +41,8 @@ space lower bounds for approximating higher frequency moments `F_k` (`k ≥ 3`)
    `t ^ k ≤ freqMoment k (disjStream x)` when they share a unique common coordinate.
 2. **Optimal `Ω(n ^ (1 - 2 / k) / p)` `p`-pass and one-pass lower bounds for `F_k` (`k ≥ 3`):**
    Choosing `t = ⌈(3 * n) ^ (1 / k)⌉` forces any randomized `p`-pass streaming algorithm (`p ≥ 1`)
-   approximating `freqMoment k` (`k ≥ 3`) within relative error `ε < 1 / 2` and failure probability
-   at most `1 / 3` on streams of length at most `2 * n` over `Fin n` to satisfy
+   approximating `freqMoment k` (`k ≥ 3`) within relative error `0 ≤ ε < 1 / 2` and failure
+   probability at most `1 / 3` on streams of length at most `2 * n` over `Fin n` to satisfy
    `(n : ℝ) ^ (1 - 2 / (k : ℝ)) ≤ 864 * ((p * b + 1 : ℕ) : ℝ)`
    (`freqMoment_multiPass_rpow_lower_bound`). Specializing to `p = 1` via `Algorithm.toMultiPass`
    gives the one-pass bound directly on canonical `Cslib.Streaming.Randomized`
@@ -101,16 +102,7 @@ section DisjointnessReduction
 
 private theorem count_positions {n : ℕ} (v : BitString n) (i : Fin n) :
     (BitString.positions v).count i = if v i = true then 1 else 0 := by
-  cases hv : v i with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    exact List.count_eq_zero.2 fun hmem =>
-      Bool.noConfusion (hv.symm.trans (BitString.mem_positions.1 hmem))
-  | true =>
-    simp only [↓reduceIte]
-    exact Nat.le_antisymm
-      (List.nodup_iff_count_le_one.1 (BitString.nodup_positions v) i)
-      (List.count_pos_iff.2 (BitString.mem_positions.2 hv))
+  simp only [List.Nodup.count (BitString.nodup_positions v), BitString.mem_positions]
 
 private theorem count_disjStream {t n : ℕ} (x : Fin t → BitString n) (i : Fin n) :
     (disjStream x).count i = (Finset.univ.filter fun j : Fin t => x j i = true).card := by
@@ -122,76 +114,42 @@ private theorem count_disjStream {t n : ℕ} (x : Fin t → BitString n) (i : Fi
     refine Finset.sum_congr rfl fun j _ => count_positions (x j) i
   rw [hmap, Finset.sum_boole, Nat.cast_id]
 
+private theorem count_disjStream_eq_t {t n : ℕ} {x : Fin t → BitString n} {i : Fin n}
+    (hi : ∀ j : Fin t, x j i = true) : (disjStream x).count i = t := by
+  simp [count_disjStream, hi]
+
+private theorem count_disjStream_le_one {t n : ℕ} {x : Fin t → BitString n}
+    (hx : x ∈ NIH.UniqueDisjointDomain t n) {i : Fin n} (hne : ¬ ∀ j : Fin t, x j i = true) :
+    (disjStream x).count i ≤ 1 := by
+  rw [count_disjStream]
+  rcases hx.1 i with huniq | hall
+  · exact Finset.card_le_one.2 fun j₁ hj₁ j₂ hj₂ =>
+      huniq j₁ j₂ (Finset.mem_filter.1 hj₁).2 (Finset.mem_filter.1 hj₂).2
+  · exact absurd hall hne
+
 /-- On any input in `UniqueDisjointDomain t n` (`1 ≤ t`), the concatenated stream `disjStream x`
 has length at most `n + t - 1`. -/
 theorem length_disjStream_le_of_mem_uniqueDisjoint {t n : ℕ} (ht : 1 ≤ t)
     {x : Fin t → BitString n} (hx : x ∈ NIH.UniqueDisjointDomain t n) :
     (disjStream x).length ≤ n + t - 1 := by
-  have hlen : (disjStream x).length = ∑ i : Fin n, (disjStream x).count i := by
-    have hsub : (disjStream x).toFinset ⊆ Finset.univ := Finset.subset_univ _
-    have hsum := freqMoment_eq_sum_of_subset (k := 1) one_ne_zero hsub
-    have hf1 : freqMoment 1 (disjStream x) = (disjStream x).length := by
-      unfold freqMoment
-      simp only [pow_one]
-      induction disjStream x with
-      | nil => simp
-      | cons a l ih =>
-        by_cases ha : a ∈ l
-        · have hmem : a ∈ l.toFinset := List.mem_toFinset.2 ha
-          rw [List.toFinset_cons, Finset.insert_eq_of_mem hmem, List.length_cons, ← ih,
-            ← Finset.add_sum_erase _ _ hmem, ← Finset.add_sum_erase _ (fun b => l.count b) hmem,
-            List.count_cons_self]
-          have hcongr : ∑ b ∈ l.toFinset.erase a, (a :: l).count b =
-              ∑ b ∈ l.toFinset.erase a, l.count b :=
-            Finset.sum_congr rfl fun b hb => List.count_cons_of_ne (Finset.ne_of_mem_erase hb).symm
-          rw [hcongr]
-          omega
-        · have hnot : a ∉ l.toFinset := fun h => ha (List.mem_toFinset.1 h)
-          rw [List.toFinset_cons, Finset.sum_insert hnot, List.count_cons_self,
-            List.count_eq_zero.2 ha, List.length_cons, ← ih]
-          have hcongr : ∑ b ∈ l.toFinset, (a :: l).count b = ∑ b ∈ l.toFinset, l.count b :=
-            Finset.sum_congr rfl fun b hb =>
-              List.count_cons_of_ne fun hba => hnot (by rwa [hba])
-          rw [hcongr]
-          omega
-    rw [← hf1, hsum]
-    exact Finset.sum_congr rfl fun _ _ => pow_one _
+  have hlen : (disjStream x).length = ∑ i : Fin n, (disjStream x).count i :=
+    (List.sum_toFinset_count_eq_length (disjStream x)).symm.trans
+      (Finset.sum_subset (Finset.subset_univ _) fun _ _ hi =>
+        List.count_eq_zero.2 (mt List.mem_toFinset.2 hi))
   rw [hlen]
   by_cases hall : ∃ i₀ : Fin n, ∀ j : Fin t, x j i₀ = true
   · obtain ⟨i₀, hi₀⟩ := hall
     rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i₀)]
-    have hc0 : (disjStream x).count i₀ = t := by
-      rw [count_disjStream]
-      have : (Finset.univ.filter fun j : Fin t => x j i₀ = true) = Finset.univ := by
-        ext j; simp [hi₀ j]
-      rw [this, Finset.card_univ, Fintype.card_fin]
+    have hc0 := count_disjStream_eq_t hi₀
     have hrest : ∑ i ∈ Finset.univ.erase i₀, (disjStream x).count i ≤ n - 1 := by
-      calc ∑ i ∈ Finset.univ.erase i₀, (disjStream x).count i
-          ≤ ∑ _i ∈ Finset.univ.erase i₀, 1 := by
-            refine Finset.sum_le_sum fun i hi => ?_
-            have hne : i ≠ i₀ := (Finset.mem_erase.1 hi).1
-            rw [count_disjStream]
-            rcases hx.1 i with huniq | hall_i
-            · exact Finset.card_le_one.2 fun j₁ hj₁ j₂ hj₂ =>
-                huniq j₁ j₂ (Finset.mem_filter.1 hj₁).2 (Finset.mem_filter.1 hj₂).2
-            · exact absurd (hx.2 i i₀ hall_i hi₀) hne
-        _ = (Finset.univ.erase i₀).card := by simp
-        _ = n - 1 := by rw [Finset.card_erase_of_mem (Finset.mem_univ i₀), Finset.card_univ,
-            Fintype.card_fin]
-    have hn : 1 ≤ n := Nat.pos_of_ne_zero fun h0 => by subst h0; exact i₀.elim0
+      refine (Finset.sum_le_sum fun i hi => count_disjStream_le_one hx fun hall_i =>
+        (Finset.mem_erase.1 hi).1 (hx.2 i i₀ hall_i hi₀)).trans_eq ?_
+      simp [Finset.card_erase_of_mem]
+    have hn : 1 ≤ n := Nat.pos_of_ne_zero fun h0 => Fin.elim0 (h0 ▸ i₀)
     omega
-  · push Not at hall
-    have hle : ∑ i : Fin n, (disjStream x).count i ≤ n := by
-      calc ∑ i : Fin n, (disjStream x).count i
-          ≤ ∑ _i : Fin n, 1 := by
-            refine Finset.sum_le_sum fun i _ => ?_
-            rw [count_disjStream]
-            rcases hx.1 i with huniq | hall_i
-            · exact Finset.card_le_one.2 fun j₁ hj₁ j₂ hj₂ =>
-                huniq j₁ j₂ (Finset.mem_filter.1 hj₁).2 (Finset.mem_filter.1 hj₂).2
-            · obtain ⟨j, hj⟩ := hall i
-              exact absurd (hall_i j) hj
-        _ = n := by simp
+  · have hle : ∑ i : Fin n, (disjStream x).count i ≤ n :=
+      (Finset.sum_le_sum fun i _ => count_disjStream_le_one hx (not_exists.1 hall i)).trans_eq
+        (by simp)
     omega
 
 /-- On any disjoint instance (`disjointness t n x = true`) in `UniqueDisjointDomain t n`, every
@@ -203,19 +161,11 @@ theorem freqMoment_disjStream_le_of_disjoint {t n k : ℕ} (hk : 1 ≤ k)
   rw [freqMoment_eq_sum_of_subset (by omega : k ≠ 0) (Finset.subset_univ _)]
   have hfa : ∀ i : Fin n, ∃ j : Fin t, x j i = false := by
     simpa [NIH.disjointness] using hdisj
-  calc ∑ i : Fin n, (disjStream x).count i ^ k
-      ≤ ∑ _i : Fin n, 1 := by
-        refine Finset.sum_le_sum fun i _ => ?_
-        have hc1 : (disjStream x).count i ≤ 1 := by
-          rw [count_disjStream]
-          rcases hx.1 i with huniq | hall_i
-          · exact Finset.card_le_one.2 fun j₁ hj₁ j₂ hj₂ =>
-              huniq j₁ j₂ (Finset.mem_filter.1 hj₁).2 (Finset.mem_filter.1 hj₂).2
-          · obtain ⟨j, hj⟩ := hfa i
-            exact Bool.noConfusion (hj.symm.trans (hall_i j))
-        calc (disjStream x).count i ^ k ≤ 1 ^ k := Nat.pow_le_pow_left hc1 k
-          _ = 1 := one_pow k
-    _ = n := by simp
+  refine (Finset.sum_le_sum fun i _ =>
+    show (disjStream x).count i ^ k ≤ 1 from ?_).trans_eq (by simp)
+  have hc1 := count_disjStream_le_one hx fun hall =>
+    let ⟨j, hj⟩ := hfa i; Bool.noConfusion (hj.symm.trans (hall j))
+  simpa only [one_pow] using Nat.pow_le_pow_left hc1 k
 
 /-- On any intersecting instance (`disjointness t n x = false`), some coordinate occurs `t` times,
 so `t ^ k ≤ freqMoment k (disjStream x)` for every `k ≥ 1`. -/
@@ -233,12 +183,7 @@ theorem pow_le_freqMoment_disjStream_of_not_disjoint {t n k : ℕ} (hk : 1 ≤ k
   have hsingle : (disjStream x).count i₀ ^ k ≤ ∑ i : Fin n, (disjStream x).count i ^ k :=
     Finset.single_le_sum (f := fun i => (disjStream x).count i ^ k)
       (fun _ _ => Nat.zero_le _) (Finset.mem_univ i₀)
-  have hc : (disjStream x).count i₀ = t := by
-    rw [count_disjStream]
-    have : (Finset.univ.filter fun j : Fin t => x j i₀ = true) = Finset.univ := by
-      ext j; simp [hi₀ j]
-    rw [this, Finset.card_univ, Fintype.card_fin]
-  rwa [hc] at hsingle
+  rwa [count_disjStream_eq_t hi₀] at hsingle
 
 end DisjointnessReduction
 
@@ -249,7 +194,7 @@ section FrequencyMomentBounds
 /-- Reduction from `p`-pass `F_k` approximation to `t`-party NIH unique set disjointness. -/
 private theorem nihEcomplexity_uniqueDisjoint_le_of_solves_freqMoment {σ : Type*}
     {n k p t m b : ℕ} (hn : 0 < n) (hk : 1 ≤ k) (hp : 0 < p) (ht : 2 ≤ t)
-    (htk : 3 * n ≤ t ^ k) (hm : n + t - 1 ≤ m) {ε δ : ℝ} (hε : ε < 1 / 2)
+    (htk : 3 * n ≤ t ^ k) (hm : n + t - 1 ≤ m) {ε δ : ℝ} (hε₀ : 0 ≤ ε) (hε : ε < 1 / 2)
     (μ : MultiPass.Randomized σ (Fin n) ℝ) (hSpace : μ.SpaceLE p m b)
     (hSolves : μ.Solves p δ (fun s y => |y - freqMoment k s| ≤ ε * freqMoment k s) m) :
     ViewProtocol.PublicCoin.ecomplexity NIH.view δ (fun x z => NIH.disjointness t n x = z)
@@ -269,12 +214,10 @@ private theorem nihEcomplexity_uniqueDisjoint_le_of_solves_freqMoment {σ : Type
         exact_mod_cast freqMoment_disjStream_le_of_disjoint hk hx hdisj
       have hlt : y < thresh := by
         dsimp only [thresh]
-        by_cases hFk0 : freqMoment k (disjStream x) = 0
-        · rw [hFk0, Nat.cast_zero, mul_zero, sub_zero] at hyb
-          linarith
-        · have hFk_pos : (0 : ℝ) < (freqMoment k (disjStream x) : ℝ) :=
-            Nat.cast_pos.2 (Nat.pos_of_ne_zero hFk0)
-          nlinarith
+        have h1 : y ≤ (1 + ε) * (freqMoment k (disjStream x) : ℝ) := by linarith [hyb.2]
+        have h2 : (1 + ε) * (freqMoment k (disjStream x) : ℝ) ≤ (1 + ε) * (n : ℝ) :=
+          mul_le_mul_of_nonneg_left hFk (by linarith [hε₀])
+        nlinarith
       simp [d, hlt]
     | false =>
       have hFk : (t ^ k : ℝ) ≤ (freqMoment k (disjStream x) : ℝ) := by
@@ -295,24 +238,26 @@ private theorem nihEcomplexity_uniqueDisjoint_le_of_solves_freqMoment {σ : Type
 
 /-- **Parametric `(t, δ)` `p`-pass streaming lower bound for `F_k`**
 [BarYossefJayramKumarSivakumar2004, Section 3, Theorem 3.1, pp. 708–709; Section 7, Theorem 7.1],
-[Jayram2009]: if `3 * n ≤ t ^ k` (`2 ≤ t`, `1 ≤ k`, `1 ≤ p`), `ε < 1 / 2`,
-`δ ≤ 1 / 2`, and a randomized `p`-pass streaming algorithm `μ` uses at most `b` bits of memory on
-streams of length at most `m` (`n + t - 1 ≤ m`) to approximate `freqMoment k` within relative error
-`ε` and failure probability at most `δ`, then
+[Jayram2009]: if `3 * n ≤ t ^ k` (`2 ≤ t`, `1 ≤ k`, `1 ≤ p`), `0 ≤ ε < 1 / 2`,
+`0 ≤ δ ≤ 1 / 2`, and a randomized `p`-pass streaming algorithm `μ` uses at most `b` bits of memory
+on streams of length at most `m` (`n + t - 1 ≤ m`) to approximate `freqMoment k` within relative
+error `ε` and failure probability at most `δ`, then
 `n * (√(1 - δ) - √δ)² / (4 * t) ≤ (p * t - 1) * b + 1`. -/
 theorem freqMoment_multiPass_space_lower_bound {σ : Type*} {n k p t m b : ℕ}
     (hk : 1 ≤ k) (hp : 0 < p) (ht : 2 ≤ t) (htk : 3 * n ≤ t ^ k) (hm : n + t - 1 ≤ m)
-    {ε δ : ℝ} (hε : ε < 1 / 2) (hδ : δ ≤ 1 / 2)
+    {ε δ : ℝ} (hε₀ : 0 ≤ ε) (hε : ε < 1 / 2) (hδ₀ : 0 ≤ δ) (hδ : δ ≤ 1 / 2)
     (μ : MultiPass.Randomized σ (Fin n) ℝ) (hSpace : μ.SpaceLE p m b)
     (hSolves : μ.Solves p δ (fun s y => |y - freqMoment k s| ≤ ε * freqMoment k s) m) :
     (n : ℝ) * ((Real.sqrt (1 - δ) - Real.sqrt δ) ^ 2 / (4 * t)) ≤
       ((p * t - 1) * b + 1 : ℕ) := by
   by_cases hn0 : n = 0
-  · subst hn0; simp only [Nat.cast_zero, zero_mul]; positivity
+  · subst hn0
+    simp only [Nat.cast_zero, zero_mul]
+    positivity
   have hcc := nihEcomplexity_uniqueDisjoint_le_of_solves_freqMoment
-    (Nat.pos_of_ne_zero hn0) hk hp ht htk hm hε μ hSpace hSolves
+    (Nat.pos_of_ne_zero hn0) hk hp ht htk hm hε₀ hε μ hSpace hSolves
   obtain ⟨π, hπ, hdepth⟩ := ViewProtocol.PublicCoin.ecomplexity_le_iff.mp hcc
-  exact NIH.le_depth_of_solves_uniqueDisjoint ht hδ π hπ hdepth
+  exact NIH.le_depth_of_solves_uniqueDisjoint ht hδ₀ hδ π hπ hdepth
 
 /-- Helper: `2 ≤ ⌈(3 * n) ^ (1 / k)⌉`, `3 * n ≤ t ^ k`, `t ≤ n`, and
 `t ^ 2 ≤ 12 * n ^ (2 / k)` for `k ≥ 3` and `n ≥ 4`. -/
@@ -332,16 +277,10 @@ private theorem optimal_players_bounds {n k : ℕ} (hk : 3 ≤ k) (hn : 4 ≤ n)
       have h3n_gt1 : (1 : ℝ) < (3 * n : ℝ) := by cast_linarith
       simpa only [Nat.cast_one] using Real.one_lt_rpow h3n_gt1 (by positivity)
     exact Nat.lt_ceil.2 hgt1
+  have ht_pos : (0 : ℝ) < t := by cast_linarith
   have h3n_le_tk : 3 * n ≤ t ^ k := by
     have hle : (3 * n : ℝ) ^ (1 / (k : ℝ)) ≤ (t : ℝ) := Nat.le_ceil _
-    have hpow : ((3 * n : ℝ) ^ (1 / (k : ℝ))) ^ k ≤ (t : ℝ) ^ k :=
-      pow_le_pow_left₀ (by positivity) hle k
-    have hlhs : ((3 * n : ℝ) ^ (1 / (k : ℝ))) ^ k = (3 * n : ℝ) := by
-      rw [← Real.rpow_natCast ((3 * n : ℝ) ^ (1 / (k : ℝ))) k, ← Real.rpow_mul h3n_pos.le]
-      have : (1 / (k : ℝ)) * (k : ℝ) = 1 := one_div_mul_cancel hk_pos.ne'
-      rw [this, Real.rpow_one]
-    rw [hlhs] at hpow
-    exact_mod_cast hpow
+    exact_mod_cast (show (3 * n : ℝ) ≤ (t : ℝ) ^ k by real_log [hle])
   have ht_le_n : t ≤ n := by
     refine Nat.ceil_le.2 ?_
     have h3n_le_nk : (3 * n : ℝ) ≤ (n : ℝ) ^ k := by
@@ -350,51 +289,21 @@ private theorem optimal_players_bounds {n k : ℕ} (hk : 3 ≤ k) (hn : 4 ≤ n)
         nlinarith
       have hn3_le_nk : n ^ 3 ≤ n ^ k := Nat.pow_le_pow_right (by omega) hk
       exact_mod_cast h3n_le_n3.trans hn3_le_nk
-    calc (3 * n : ℝ) ^ (1 / (k : ℝ))
-        ≤ ((n : ℝ) ^ k) ^ (1 / (k : ℝ)) :=
-          Real.rpow_le_rpow h3n_pos.le h3n_le_nk (by positivity)
-      _ = (n : ℝ) := by
-          rw [← Real.rpow_natCast (n : ℝ) k, ← Real.rpow_mul hn_pos.le,
-            mul_one_div_cancel hk_pos.ne', Real.rpow_one]
+    real_log [h3n_le_nk]
   have ht_sq : (t : ℝ) ^ 2 ≤ 12 * (n : ℝ) ^ (2 / (k : ℝ)) := by
     have ht_lt : (t : ℝ) < (3 * n : ℝ) ^ (1 / (k : ℝ)) + 1 := Nat.ceil_lt_add_one (by positivity)
     have ht_le2 : (t : ℝ) ≤ 2 * (3 * n : ℝ) ^ (1 / (k : ℝ)) := by linarith
-    have hsq1 : (t : ℝ) ^ 2 ≤ 4 * (3 * n : ℝ) ^ (2 / (k : ℝ)) := by
-      have h1 : (t : ℝ) ^ 2 ≤ (2 * (3 * n : ℝ) ^ (1 / (k : ℝ))) ^ 2 :=
-        pow_le_pow_left₀ (Nat.cast_nonneg t) ht_le2 2
-      have h2 : (2 * (3 * n : ℝ) ^ (1 / (k : ℝ))) ^ 2 =
-          4 * ((3 * n : ℝ) ^ (1 / (k : ℝ))) ^ 2 := by ring
-      have h3 : ((3 * n : ℝ) ^ (1 / (k : ℝ))) ^ 2 = (3 * n : ℝ) ^ (2 / (k : ℝ)) := by
-        rw [← Real.rpow_natCast ((3 * n : ℝ) ^ (1 / (k : ℝ))) 2, ← Real.rpow_mul h3n_pos.le]
-        congr 1
-        push_cast
-        ring
-      linarith
-    have hsplit : (3 * n : ℝ) ^ (2 / (k : ℝ)) =
-        (3 : ℝ) ^ (2 / (k : ℝ)) * (n : ℝ) ^ (2 / (k : ℝ)) :=
-      Real.mul_rpow (by norm_num) hn_pos.le
-    have h3pow : (3 : ℝ) ^ (2 / (k : ℝ)) ≤ 3 := by
-      have hexp : 2 / (k : ℝ) ≤ 1 := by
-        rw [div_le_one hk_pos]
-        cast_linarith
-      calc (3 : ℝ) ^ (2 / (k : ℝ)) ≤ (3 : ℝ) ^ (1 : ℝ) :=
-            Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp
-        _ = 3 := Real.rpow_one 3
-    have hmul : 4 * (3 * n : ℝ) ^ (2 / (k : ℝ)) ≤ 12 * (n : ℝ) ^ (2 / (k : ℝ)) := by
-      rw [hsplit]
-      have hnp : (0 : ℝ) ≤ (n : ℝ) ^ (2 / (k : ℝ)) := by positivity
-      nlinarith
-    exact hsq1.trans hmul
+    real_log [ht_le2, show (2 : ℝ) ≤ k by cast_linarith]
   exact ⟨ht_ge2, h3n_le_tk, ht_le_n, ht_sq⟩
 
 /-- **Optimal `Ω(n ^ (1 - 2 / k) / p)` `p`-pass streaming space lower bound for `F_k` (`k ≥ 3`)**
 [BarYossefJayramKumarSivakumar2004, Section 3, Theorem 3.1, pp. 708–709; Section 7, Theorem 7.1],
 [Jayram2009]: for every `k ≥ 3`, `n ≥ 4`, `p ≥ 1`, and relative error
-`ε < 1 / 2`, any randomized `p`-pass streaming algorithm approximating `freqMoment k` with failure
-probability at most `1 / 3` on streams of length at most `2 * n` over `Fin n` using `b` bits of
-memory satisfies `(n : ℝ) ^ (1 - 2 / (k : ℝ)) ≤ 864 * ((p * b + 1 : ℕ) : ℝ)`. -/
+`0 ≤ ε < 1 / 2`, any randomized `p`-pass streaming algorithm approximating `freqMoment k` with
+failure probability at most `1 / 3` on streams of length at most `2 * n` over `Fin n` using `b` bits
+of memory satisfies `(n : ℝ) ^ (1 - 2 / (k : ℝ)) ≤ 864 * ((p * b + 1 : ℕ) : ℝ)`. -/
 theorem freqMoment_multiPass_rpow_lower_bound {σ : Type*} {n k p b : ℕ}
-    (hk : 3 ≤ k) (hn : 4 ≤ n) (hp : 0 < p) {ε : ℝ} (hε : ε < 1 / 2)
+    (hk : 3 ≤ k) (hn : 4 ≤ n) (hp : 0 < p) {ε : ℝ} (hε₀ : 0 ≤ ε) (hε : ε < 1 / 2)
     (μ : MultiPass.Randomized σ (Fin n) ℝ) (hSpace : μ.SpaceLE p (2 * n) b)
     (hSolves : μ.Solves p (1 / 3) (fun s y => |y - freqMoment k s| ≤ ε * freqMoment k s) (2 * n)) :
     (n : ℝ) ^ (1 - 2 / (k : ℝ)) ≤ 864 * ((p * b + 1 : ℕ) : ℝ) := by
@@ -402,7 +311,7 @@ theorem freqMoment_multiPass_rpow_lower_bound {σ : Type*} {n k p b : ℕ}
   obtain ⟨ht2, h3n, htn, htsq⟩ := optimal_players_bounds hk hn
   have hcc := nihEcomplexity_uniqueDisjoint_le_of_solves_freqMoment
     (by omega : 0 < n) (by omega : 1 ≤ k) hp ht2 h3n (by omega : n + t - 1 ≤ 2 * n)
-    hε μ hSpace hSolves
+    hε₀ hε μ hSpace hSolves
   obtain ⟨π, hπ, hdepth⟩ := ViewProtocol.PublicCoin.ecomplexity_le_iff.mp hcc
   have hnat72 : n ≤ 72 * t * ((p * t - 1) * b + 1) :=
     NIH.le_depth_of_solves_uniqueDisjoint_one_third ht2 π hπ hdepth
@@ -434,9 +343,7 @@ theorem freqMoment_multiPass_rpow_lower_bound {σ : Type*} {n k p b : ℕ}
           exact mul_le_mul_of_nonneg_right htsq (Nat.cast_nonneg _)
       _ = 864 * (n : ℝ) ^ (2 / (k : ℝ)) * ((p * b + 1 : ℕ) : ℝ) := by ring
   have hn_pos : (0 : ℝ) < (n : ℝ) := by positivity
-  have hrpow_split : (n : ℝ) = (n : ℝ) ^ (2 / (k : ℝ)) * (n : ℝ) ^ (1 - 2 / (k : ℝ)) := by
-    rw [← Real.rpow_add hn_pos]
-    simp
+  have hrpow_split : (n : ℝ) = (n : ℝ) ^ (2 / (k : ℝ)) * (n : ℝ) ^ (1 - 2 / (k : ℝ)) := by real_log
   rw [hrpow_split] at hn_le
   have hpow_pos : (0 : ℝ) < (n : ℝ) ^ (2 / (k : ℝ)) := Real.rpow_pos_of_pos hn_pos _
   nlinarith
@@ -444,17 +351,17 @@ theorem freqMoment_multiPass_rpow_lower_bound {σ : Type*} {n k p b : ℕ}
 /-- **Optimal `Ω(n ^ (1 - 2 / k))` one-pass streaming space lower bound for `F_k` (`k ≥ 3`)**
 directly on canonical `Cslib.Streaming.Randomized`
 [BarYossefJayramKumarSivakumar2004, Section 3, Theorem 3.1, pp. 708–709; Section 7, Theorem 7.1],
-[Jayram2009]: for every `k ≥ 3`, `n ≥ 4`, and `ε < 1 / 2`, every one-pass
+[Jayram2009]: for every `k ≥ 3`, `n ≥ 4`, and `0 ≤ ε < 1 / 2`, every one-pass
 randomized streaming algorithm approximating `freqMoment k` within relative error `ε` and error at
 most `1 / 3` on streams of length at most `2 * n` over `Fin n` using `b` bits of memory satisfies
 `(n : ℝ) ^ (1 - 2 / (k : ℝ)) ≤ 864 * ((b + 1 : ℕ) : ℝ)`. -/
 theorem freqMoment_onePass_rpow_lower_bound {σ : Type*} {n k b : ℕ}
-    (hk : 3 ≤ k) (hn : 4 ≤ n) {ε : ℝ} (hε : ε < 1 / 2)
+    (hk : 3 ≤ k) (hn : 4 ≤ n) {ε : ℝ} (hε₀ : 0 ≤ ε) (hε : ε < 1 / 2)
     (μ : Streaming.Randomized σ (Fin n) ℝ)
     (hSpace : μ.SpaceLE (2 * n) b)
     (hSolves : μ.Solves (1 / 3) (fun s y => |y - freqMoment k s| ≤ ε * freqMoment k s) (2 * n)) :
     (n : ℝ) ^ (1 - 2 / (k : ℝ)) ≤ 864 * ((b + 1 : ℕ) : ℝ) := by
-  simpa only [one_mul] using freqMoment_multiPass_rpow_lower_bound hk hn one_pos hε
+  simpa only [one_mul] using freqMoment_multiPass_rpow_lower_bound hk hn one_pos hε₀ hε
     (μ.map Algorithm.toMultiPass) (MultiPass.Randomized.spaceLE_map_toMultiPass hSpace)
     (MultiPass.Randomized.solves_map_toMultiPass hSolves)
 

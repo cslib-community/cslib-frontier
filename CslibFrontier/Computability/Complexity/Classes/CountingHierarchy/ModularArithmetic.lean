@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Arithmetic
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
 
 /-!
@@ -41,10 +42,8 @@ theorem modularSub_polyTime {α : Type} {enc : α ↪ List Bool} {p x y : α →
     (hp : ComputableInPolyTime p enc encNat)
     (hx : ComputableInPolyTime x enc encNat)
     (hy : ComputableInPolyTime y enc encNat) :
-    ComputableInPolyTime (fun w => modularSub (p w) (x w) (y w)) enc encNat :=
-  ComputableInPolyTime.binary_mod.comp
-    ((ComputableInPolyTime.binary_add' hx (ComputableInPolyTime.binary_sub' hp
-      (ComputableInPolyTime.binary_mod.comp (hy.prod hp)))).prod hp)
+    ComputableInPolyTime (fun w => modularSub (p w) (x w) (y w)) enc encNat := by
+  polytime [modularSub]
 
 /-- Binary modular subtraction preserves a common counting-function level. -/
 theorem modularSub_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ} {p x y : α → ℕ}

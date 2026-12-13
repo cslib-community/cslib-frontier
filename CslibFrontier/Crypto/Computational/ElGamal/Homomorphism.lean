@@ -8,15 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.ElGamal.Decodable
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Crypto.Game.FourHop
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.Bits
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -144,17 +140,7 @@ theorem computableInPolyTime_elGamalAddCiphertext :
     ComputableInPolyTime
       (fun p : F.Desc × List Bool × List Bool => F.elGamalAddCiphertext p.1 p.2.1 p.2.2)
       (encProd F.encDesc (encProd encBits encBits)) encBits := by
-  have hd := ComputableInPolyTime.fst F.encDesc (encProd encBits encBits)
-  have hcts := ComputableInPolyTime.snd F.encDesc (encProd encBits encBits)
-  have hct₁ := (ComputableInPolyTime.fst encBits encBits).comp hcts
-  have hct₂ := (ComputableInPolyTime.snd encBits encBits).comp hcts
-  have hv := F.computableInPolyTime_add.comp
-    (hd.prod ((ComputableInPolyTime.undelimit.comp hct₁).prod
-      (ComputableInPolyTime.undelimit.comp hct₂)))
-  have he := F.computableInPolyTime_add.comp
-    (hd.prod ((ComputableInPolyTime.dropDelimited.comp hct₁).prod
-      (ComputableInPolyTime.dropDelimited.comp hct₂)))
-  exact (hv.prod he).encoding_comp
+  realize_ppt [elGamalAddCiphertext]
 
 /-- **Word-level encryption homomorphism** ([BonehShoup2023], Exercise 11.5(c), p. 459): combining
 two `encodeElGamalEncrypt` ciphertexts under `encode u` with exponents `b₁, b₂ : ℕ` yields the
@@ -168,17 +154,6 @@ theorem elGamalAddCiphertext_encodeElGamalEncrypt (d : F.Desc) (u m₁ m₂ : F.
         (F.encodeElGamalEncrypt (d, F.encode d u, F.encode d (m₁ + m₂), b₁ + b₂)) := by
   simp only [encodeElGamalEncrypt_encode, elGamalAddCiphertext_encode, ← Prod.fst_add,
     ← Prod.snd_add, elGamalEncrypt_add, Nat.cast_add]
-
-/-- Every canonical exponent `r < F.order d` lies in the support of `F.sampleExp n d`, because
-`F.order d < 2 ^ |encNat (F.order d)| ≤ 2 ^ (n + |encNat (F.order d)|)` and `r % F.order d = r`. -/
-private theorem mem_support_sampleExp_of_lt (n : ℕ) (d : F.Desc) {r : ℕ} (hr : r < F.order d) :
-    r ∈ (ProbComp.eval (F.sampleExp n d)).support := by
-  have hord : F.order d < 2 ^ (encNat (F.order d)).length := by
-    simpa only [encNat_apply, ← Nat.size_eq_bits_len] using Nat.lt_size_self (F.order d)
-  simp only [sampleExp, ProbComp.sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff]
-  exact ⟨r, (ProbComp.mem_support_sampleBinaryNat_iff _ r).mpr
-    ((hr.trans hord).trans_le (Nat.pow_le_pow_right (by omega) (Nat.le_add_left _ _))),
-    Nat.mod_eq_of_lt hr⟩
 
 /-- **Homomorphic support closure on `elGamalEncryptProb`** ([BonehShoup2023], Exercise 11.5(c),
 p. 459): for any honest key pair `(pk, sk)` in the support of `elGamalKeyGenProb d n` and any
@@ -245,28 +220,8 @@ theorem isPPT_ddhWordToElGamalAdversary {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hW : IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits))))
       encBool (fun x => W x.1 x.2)) :
-    (F.ddhWordToElGamalAdversary d W).IsPPT := by
-  have hn0 := ComputableInPolyTime.fst encUnary encBits
-  have hd0 := hd.comp hn0
-  have hp := ComputableInPolyTime.fst (encProd encUnary encBits) encNat
-  have hc := ComputableInPolyTime.snd (encProd encUnary encBits) encNat
-  have hd' := hd0.comp hp
-  have hm₀ := computableInPolyTime_encode_zero hd'
-  have hm₁ := F.computableInPolyTime_smul.comp
-    (hd'.prod (hc.prod (F.computableInPolyTime_generator.comp hd')))
-  have hpk0 := (ComputableInPolyTime.snd encUnary encBits).comp hp
-  have hret : ComputableInPolyTime _ _ (encChoiceOut encBits) := (hm₀.prod hm₁).prod hpk0
-  have h0 := (F.isPPTOn_sampleExp hn0 hd0).keep_input.bind hret.isPPTOn
-  have hn := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
-  have hrest := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
-  have hpk := (ComputableInPolyTime.fst encBits encBits).comp hrest
-  have hct := (ComputableInPolyTime.snd encBits encBits).comp hrest
-  have hprep : ComputableInPolyTime _ encGuessInput _ := hn.prod ((hd.comp hn).prod
-    ((ComputableInPolyTime.dropDelimited.comp hpk).prod
-      ((ComputableInPolyTime.undelimit.comp hct).prod
-        (ComputableInPolyTime.dropDelimited.comp hct))))
-  exact ⟨IsPPTOn.isPPT (h0.congr fun _ => congrArg ProbComp.eval (bind_map_left _ _ _)),
-    (hW.preprocess hprep).congr fun _ => congrArg ProbComp.eval rfl⟩
+    (F.ddhWordToElGamalAdversary d W).IsPPT :=
+  ⟨by realize_ppt [ddhWordToElGamalAdversary], by realize_ppt [ddhWordToElGamalAdversary]⟩
 
 /-- In world `false` (`m₀ = 0`), `ddhWordToElGamalAdversary` ignores its sampled exponent `c` and
 passes `(α • g, β • g, (α * β) • g)` to `W`, matching `ddhRealGame` with zero sampling loss. -/
@@ -281,7 +236,7 @@ private theorem ddhRealGame_eq_elGamalGroupCPAGameOn_false
       F.elGamalGroupCPAGameOn valid (fun m => PMF.pure (d m))
         (F.ddhWordToElGamalAdversary d W) false n := by
   simp only [ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment, elGamalGroupCPAGameOn,
-    elGamalMsgCPAGameOn, elGamalMsgCPAGameWith, ddhWordToElGamalAdversary, ProbComp.eval_bind,
+    elGamalMsgCPAGameOn, ddhWordToElGamalAdversary, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
     PMF.pure_bind, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, Bool.false_eq_true, ↓reduceIte]
   refine congrArg (PMF.bind _) (funext fun α => ?_)
@@ -302,15 +257,14 @@ private theorem advantage_elGamalGroupCPAGameOn_true_ddhRandomGame_le
       (F.ddhRandomGame (fun m => PMF.pure (d m))
         (fun m d' u v w => W m (d', F.encode d' u, F.encode d' v, F.encode d' w)) n) ≤
       1 / 2 ^ n := by
-  simp only [elGamalGroupCPAGameOn, elGamalMsgCPAGameOn, elGamalMsgCPAGameWith, ddhRandomGame,
+  simp only [elGamalGroupCPAGameOn, elGamalMsgCPAGameOn, ddhRandomGame,
     Game.withSetup_pure, eval_ddhRandomExperiment, ddhWordToElGamalAdversary, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
     PMF.pure_bind, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, ↓reduceIte]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun α => ?_
+  peel_binds α
   simp only [F.smul_encode, hvalid, ↓reduceIte, F.add_encode,
     dropDelimited_encProd_encBits, undelimit_encProd_encBits]
-  rw [PMF.bind_comm]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun β => ?_
+  peel_binds β
   have hmask := F.uniform_smul_generator_add (d n) ((α * β) • F.generator (d n)) fun z =>
     ProbComp.eval (W n (d n, F.encode (d n) (α • F.generator (d n)),
       F.encode (d n) (β • F.generator (d n)), F.encode (d n) z))
@@ -346,15 +300,11 @@ theorem advantage_ddhGame_le_gameOn
           (F.ddhWordToElGamalAdversary d W) true n)) +
       5 / 2 ^ n := by
   let adv := F.ddhWordToElGamalAdversary d W
-  have hhop (b : Bool) := (Game.advantage_comm _ _).trans_le
-    (F.advantage_gameOn_elGamalMsgCPAGameOn_le valid (fun _ m => m) d adv b n)
-  have hcpa := Game.advantage_four_hop_le (hhop false) (hhop true)
   rw [F.ddhRealGame_eq_elGamalGroupCPAGameOn_false valid d W n hvalid]
-  exact ((Game.advantage_triangle _
-    (F.elGamalGroupCPAGameOn valid (fun m => PMF.pure (d m)) adv true n) _).trans
-    (add_le_add le_rfl
-      (F.advantage_elGamalGroupCPAGameOn_true_ddhRandomGame_le valid d W n hvalid))).trans
-    ((add_le_add hcpa le_rfl).trans_eq (by ring))
+  game_trans using
+    [F.advantage_gameOn_elGamalMsgCPAGameOn_le valid (fun _ m => m) d adv false n, le_rfl,
+      F.advantage_gameOn_elGamalMsgCPAGameOn_le valid (fun _ m => m) d adv true n,
+      F.advantage_elGamalGroupCPAGameOn_true_ddhRandomGame_le valid d W n hvalid]
 
 /-- **Native `INDCPAOn` security of group-element multiplicative ElGamal implies DDH**
 ([BonehShoup2023], Exercise 11.5(b), p. 459): for a polynomial-time group description family
@@ -378,11 +328,8 @@ theorem ddh_of_indcpaOn_elGamalGroupEncryptProb {d : ℕ → F.Desc}
     F.DDH (fun n => PMF.pure (d n)) := by
   rw [F.ddh_iff_encoded]
   intro W hW
-  have h5 : Negligible fun n => (5 : ℝ≥0) / 2 ^ n := by
-    simpa only [Nat.cast_ofNat] using negligible_const_div_two_pow 5
-  refine negligible_of_le ((hcpa _ (F.isPPT_ddhWordToElGamalAdversary hd hW)).add h5) fun n => ?_
-  dsimp only [Pi.add_apply]
-  exact F.advantage_ddhGame_le_gameOn valid d W n (hvalid n)
+  have _ := hcpa _ (F.isPPT_ddhWordToElGamalAdversary hd hW)
+  negligible using fun n => F.advantage_ddhGame_le_gameOn valid d W n (hvalid n)
 
 end PrimeOrderGroupFamily
 

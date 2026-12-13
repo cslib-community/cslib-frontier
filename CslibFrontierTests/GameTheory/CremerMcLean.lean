@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
+import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.GameTheory.Mechanism.CremerMcLean
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.Linarith
@@ -201,13 +202,6 @@ theorem extendProfile_hom_one {α : Type*} (a b : α) :
   · exact extendProfile_of_ne (by decide : (0 : Fin 2) ≠ 1) b (oppEquivHom 1 a)
   · exact extendProfile_self 1 b (oppEquivHom 1 a)
 
-theorem sum_fin2_bool (g : (Fin 2 → Bool) → ℝ) :
-    ∑ t : Fin 2 → Bool, g t =
-      g ![false, false] + g ![false, true] + g ![true, false] + g ![true, true] := by
-  rw [sum_profile_eq (T := fun _ : Fin 2 => Bool) 0]
-  simp only [sum_oppHom, Fintype.sum_bool, extendProfile_hom_zero]
-  ring
-
 theorem prod_oppFin2_const (i : Fin 2) (c : ℝ) :
     (∏ _j : {j : Fin 2 // j ≠ i}, c) = c := by
   rcases fin2_eq_zero_or_one i with rfl | rfl
@@ -228,8 +222,7 @@ noncomputable def corrBinaryPrior : CorrelatedPrior (Fin 2) (fun _ => Bool) wher
   prob t := if t 0 = t 1 then 1 / 3 else 1 / 6
   prob_nonneg t := by split_ifs <;> norm_num
   sum_prob_eq_one := by
-    rw [sum_fin2_bool]
-    simp only [Matrix.cons_val_zero, vec2_apply_one]
+    simp only [Fin.sum_univ_cons_bool, Fintype.sum_unique, Fin.cons_zero, Fin.cons_one]
     norm_num
   sum_prob_extendProfile_pos := by
     rw [Fin.forall_fin_two]
@@ -365,9 +358,9 @@ theorem corrBinaryCM_expected_revenue :
       2 / 3 := by
   have hwel : (∑ t, corrBinaryPrior.prob t *
       ∑ i, binaryAuctionVal i (t i) (corrBinaryCM.outcome t)) = 2 / 3 := by
-    rw [sum_fin2_bool]
-    simp only [corrBinaryPrior, corrBinaryCM, IndirectMechanism.withOpponentTransfer_outcome,
-      Fin.sum_univ_two, binaryVCG, binaryAuctionVal, Matrix.cons_val_zero, vec2_apply_one]
+    simp only [Fin.sum_univ_cons_bool, Fintype.sum_unique, corrBinaryPrior, corrBinaryCM,
+      IndirectMechanism.withOpponentTransfer_outcome, Fin.sum_univ_two, binaryVCG,
+      binaryAuctionVal, Fin.cons_zero, Fin.cons_one]
     norm_num
   have hExt := extractsFullSurplus_corrBinaryCM
   rw [CorrelatedPrior.ExtractsFullSurplus] at hExt
@@ -396,15 +389,15 @@ theorem binaryVCG_revenue_lt_welfare_indepBinaryPrior :
       3 / 4 ∧
     ¬ indepBinaryPrior.ExtractsFullSurplus binaryAuctionVal binaryVCG := by
   have hrev : (∑ t, indepBinaryPrior.prob t * ∑ i, binaryVCG.payment t i) = 1 / 4 := by
-    rw [sum_fin2_bool]
-    simp only [indepBinaryPrior, CorrelatedPrior.product_prob, Fin.prod_univ_two,
-      Fin.sum_univ_two, binaryVCG, Matrix.cons_val_zero, vec2_apply_one]
+    simp only [Fin.sum_univ_cons_bool, Fintype.sum_unique, indepBinaryPrior,
+      CorrelatedPrior.product_prob, Fin.prod_univ_two, Fin.sum_univ_two, binaryVCG,
+      Fin.cons_zero, Fin.cons_one]
     norm_num
   have hwel : (∑ t, indepBinaryPrior.prob t *
       ∑ i, binaryAuctionVal i (t i) (binaryVCG.outcome t)) = 3 / 4 := by
-    rw [sum_fin2_bool]
-    simp only [indepBinaryPrior, CorrelatedPrior.product_prob, Fin.prod_univ_two,
-      Fin.sum_univ_two, binaryVCG, binaryAuctionVal, Matrix.cons_val_zero, vec2_apply_one]
+    simp only [Fin.sum_univ_cons_bool, Fintype.sum_unique, indepBinaryPrior,
+      CorrelatedPrior.product_prob, Fin.prod_univ_two, Fin.sum_univ_two, binaryVCG,
+      binaryAuctionVal, Fin.cons_zero, Fin.cons_one]
     norm_num
   refine ⟨hrev, hwel, ?_⟩
   rw [CorrelatedPrior.ExtractsFullSurplus, hrev, hwel]

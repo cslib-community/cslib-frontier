@@ -27,6 +27,7 @@ These operations are shared by affine dispersers, hardness encodings and small-b
 ## Main definitions
 
 * `Cslib.BinaryField.basisEquivBits`, the additive equivalence with binary basis coordinates.
+* `Cslib.BinaryField.fieldBits`: fixed-width words of basis coordinates.
 * `Cslib.BinaryField.ofBits`, `Cslib.BinaryField.fieldOfBits`: elements with given coordinates.
 * `Cslib.BinaryField.IsMulTable`: the specification of a multiplication table.
 * `Cslib.BinaryField.fieldMul`: multiplication using that table.
@@ -45,7 +46,7 @@ namespace Cslib.BinaryField
 
 open Module Cslib.BitString
 
-section Decode
+section Coordinates
 
 variable {M : Type*} [AddCommMonoid M] [Module (ZMod 2) M]
   {ι : Type*} [Fintype ι] {n : ℕ}
@@ -53,6 +54,14 @@ variable {M : Type*} [AddCommMonoid M] [Module (ZMod 2) M]
 /-- The additive equivalence from a binary module to its coordinates in a finite basis. -/
 noncomputable def basisEquivBits (b : Basis ι (ZMod 2) M) : M ≃+ (ι → Bool) :=
   b.equivFun.toAddEquiv.trans (AddEquiv.piCongrRight fun _ => bitEquiv.toAddEquiv)
+
+/-- Encode an element as its `n` coordinate bits in basis order. -/
+noncomputable def fieldBits (B : Basis (Fin n) (ZMod 2) M) : M ↪ List Bool :=
+  (basisEquivBits B).toEquiv.toEmbedding.trans ⟨List.ofFn, List.ofFn_injective⟩
+
+/-- The coordinate word has exactly the basis width. -/
+theorem length_fieldBits (B : Basis (Fin n) (ZMod 2) M) (x : M) :
+    (fieldBits B x).length = n := List.length_ofFn
 
 /-- The element of a binary module whose coordinates in `b` are the bits `v j`. -/
 noncomputable def ofBits (b : Basis ι (ZMod 2) M) (v : ι → Bool) : M :=
@@ -79,6 +88,11 @@ theorem fieldOfBits_ofFn_eq_basisEquivBits_symm (B : Basis (Fin n) (ZMod 2) M)
   rw [fieldOfBits, basisEquivBits_symm_apply]
   exact congrArg (ofBits B) (funext fun i => List.getD_ofFn v i false)
 
+/-- Decoding the fixed-width coordinate word recovers the original element. -/
+theorem fieldOfBits_fieldBits (B : Basis (Fin n) (ZMod 2) M) (x : M) :
+    fieldOfBits B (fieldBits B x) = x :=
+  (fieldOfBits_ofFn_eq_basisEquivBits_symm B _).trans ((basisEquivBits B).symm_apply_apply x)
+
 theorem repr_fieldOfBits (B : Basis (Fin n) (ZMod 2) M) (a : List Bool) (u : Fin n) :
     B.repr (fieldOfBits B a) u = bitEquiv.symm (a.getD u false) := by
   rw [fieldOfBits, ofBits, Basis.repr_sum_self]
@@ -86,6 +100,20 @@ theorem repr_fieldOfBits (B : Basis (Fin n) (ZMod 2) M) (a : List Bool) (u : Fin
 @[simp]
 theorem fieldOfBits_nil (B : Basis (Fin n) (ZMod 2) M) : fieldOfBits B [] = 0 := by
   simp [fieldOfBits, ofBits]
+
+/-- Two words of the basis width are equal exactly when they decode to the same element. -/
+theorem fieldOfBits_eq_iff_of_length (B : Basis (Fin n) (ZMod 2) M)
+    {a b : List Bool} (ha : a.length = n) (hb : b.length = n) :
+    fieldOfBits B a = fieldOfBits B b ↔ a = b := by
+  rw [← BitString.ofFn_ofList ha, ← BitString.ofFn_ofList hb,
+    fieldOfBits_ofFn_eq_basisEquivBits_symm, fieldOfBits_ofFn_eq_basisEquivBits_symm,
+    (basisEquivBits B).symm.injective.eq_iff, List.ofFn_injective.eq_iff]
+
+/-- Re-encoding a decoded word of the basis width recovers the original word. -/
+theorem fieldBits_fieldOfBits_of_length (B : Basis (Fin n) (ZMod 2) M)
+    {word : List Bool} (h : word.length = n) :
+    fieldBits B (fieldOfBits B word) = word :=
+  (fieldOfBits_eq_iff_of_length B (length_fieldBits B _) h).mp (fieldOfBits_fieldBits B _)
 
 /-- The coordinates of a sum: `listXor` adds coordinate words. -/
 theorem fieldOfBits_listXor (B : Basis (Fin n) (ZMod 2) M) (words : List (List Bool)) :
@@ -119,7 +147,7 @@ theorem listXorSelected_basisEquivBits {k : ℕ} (B : Basis (Fin n) (ZMod 2) M)
   intro i _
   cases mask i <;> simp [bitEquiv_symm_false, bitEquiv_symm_true]
 
-end Decode
+end Coordinates
 
 variable {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
 

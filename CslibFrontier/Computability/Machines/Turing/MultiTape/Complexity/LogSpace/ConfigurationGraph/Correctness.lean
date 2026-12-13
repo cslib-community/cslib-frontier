@@ -17,16 +17,17 @@ steps preserve this invariant, so malformed IDs cannot create spurious accepting
 The forward implication only requires that source-reachable views fit the selected radix.
 
 The overflow test (`Turing.MultiTapeNTM.ConfigurationGraph.overflow`) detects the represented
-views with a step leaving the radix. When no reachable vertex overflows, every source-reachable
-view fits the radix, so the graph is exact without any space bound on the source.
+views with a step leaving the radix. When the initial view fits the radix and no reachable vertex
+overflows, every source-reachable view fits the radix, so the graph is exact without any space
+bound on the source.
 
 ## Main results
 
 * `Turing.MultiTapeNTM.ConfigurationGraph.accepts_iff_reachable_bad`: exact native acceptance.
 * `Turing.MultiTapeNTM.ConfigurationGraph.overflow_vertexID`: overflow means a step leaving the
   radix.
-* `Turing.MultiTapeNTM.ConfigurationGraph.fits_of_not_overflow`: a graph without reachable
-  overflow represents every reachable view.
+* `Turing.MultiTapeNTM.ConfigurationGraph.fits_of_not_overflow`: when the initial view fits the
+  radix, a graph without reachable overflow represents every reachable view.
 * `Turing.MultiTapeNTM.ConfigurationGraph.not_overflow_of_fits`: conversely.
 -/
 
@@ -45,24 +46,21 @@ theorem radix_pos (D n : ℕ) : 0 < radix D n := pow_pos (by omega) _
 theorem pos_of_fits {r : Register k → ℕ} (hf : Fits B r) : 0 < B :=
   (Nat.zero_le _).trans_lt (hf .inputPos)
 
-theorem outputCode_lt (w : List Bool) : outputCode w < 3 := by
-  unfold outputCode
-  split_ifs <;> decide
+theorem outputCode_lt (w : List Bool) : outputCode w < 3 :=
+  (OutputSummary.equivFin (OutputSummary.ofList w)).isLt
 
 theorem outputCode_summary (w : List Bool) : outputCode (outputClass w) = outputCode w := by
-  unfold outputClass outputCode
-  split_ifs <;> simp_all
+  simp only [outputClass, outputCode, OutputSummary.ofList_toList]
 
 theorem outputCode_append (w : List Bool) (b : Option Bool) :
     outputCode (outputClass (w ++ b.toList)) = outputStep (outputCode w) b := by
   rw [outputCode_summary]
-  rcases b with _ | b
-  · simp [outputStep]
-  · rcases w with _ | ⟨_ | _, _ | _⟩ <;> cases b <;> simp [outputCode, outputStep]
+  simp only [outputCode, OutputSummary.ofList_append, outputStep_equivFin]
 
 theorem outputCode_eq_one_iff {w : List Bool} : outputCode w = 1 ↔ w = [true] := by
-  unfold outputCode
-  split_ifs <;> simp_all
+  change (OutputSummary.equivFin (OutputSummary.ofList w)).val =
+    (OutputSummary.equivFin .accept).val ↔ w = [true]
+  rw [Fin.val_inj, Equiv.apply_eq_iff_eq, OutputSummary.ofList_eq_accept_iff]
 
 /-- The arithmetic tuple update agrees with the summarized finite view step. -/
 theorem registers_step (v : FiniteCfg k Bool State) (a : Action k Bool State) :
@@ -79,11 +77,11 @@ theorem registers_step (v : FiniteCfg k Bool State) (a : Action k Bool State) :
 theorem readRegisters_vertexID {v : FiniteCfg k Bool State}
     (hf : Fits B (registers v)) :
     readRegisters B (vertexID B v) = registers v := by
-  exact funext fun i => Cslib.Radix.component_pack (pos_of_fits hf) hf i
+  exact funext fun i => Cslib.Radix.component_pack hf i
 
 theorem vertexID_lt {v : FiniteCfg k Bool State}
     (hf : Fits B (registers v)) :
-    vertexID B v < vertexBound (k := k) B := Cslib.Radix.pack_lt (pos_of_fits hf) hf
+    vertexID B v < vertexBound (k := k) B := Cslib.Radix.pack_lt hf
 
 theorem valid_vertexID {v : FiniteCfg k Bool State}
     (hf : Fits B (registers v)) :
@@ -114,8 +112,8 @@ theorem inputSymbol_query {v : FiniteCfg k Bool State}
 theorem matchesEntry_iff (v : FiniteCfg k Bool State) (symbol : Option Bool)
     (t : Instruction k State) :
     matchesEntry v.input.length (registers v) symbol t = true ↔
-      v.state = some t.1 ∧ inputSymbol v.input.length v.inputPos.val symbol = t.2.1 ∧
-        v.workTapeSymbols = t.2.2.1 := by
+      v.state = some t.state ∧ inputSymbol v.input.length v.inputPos.val symbol = t.input ∧
+        v.workTapeSymbols = t.workTapes := by
   simp only [matchesEntry, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_ofFn,
     id_eq, forall_exists_index, forall_apply_eq_imp_iff]
   simp only [registers, stateCode_injective.eq_iff, symbolCode_injective.eq_iff, ← funext_iff,
@@ -148,9 +146,9 @@ theorem edge_sound {v : FiniteCfg k Bool State} {u : ℕ}
   · exact ⟨v, by simp [ViewStep, stateCode_injective hh.1], rfl, hh.2, hf⟩
   · obtain ⟨hs, hi, hw⟩ := (matchesEntry_iff _ _ _).mp hm
     rw [inputSymbol_query hf] at hi
-    refine ⟨(v.step t.2.2.2).summarizeOutput, ?_, rfl, ?_, ?_⟩
+    refine ⟨(v.step t.action).summarizeOutput, ?_, rfl, ?_, ?_⟩
     · simp only [ViewStep, hs]
-      exact ⟨t.2.2.2, by rwa [hi, hw, ← mem_instructions], rfl⟩
+      exact ⟨t.action, by rwa [hi, hw, ← mem_instructions], rfl⟩
     · simpa only [vertexID, registers_step] using hu
     · rwa [registers_step, ← fitsB_eq_true]
 
@@ -169,7 +167,7 @@ theorem edge_complete {v v' : FiniteCfg k Bool State}
     simp only [Edge, edgeWithSymbol, readRegisters_vertexID hf, Bool.and_eq_true, Bool.or_eq_true,
       decide_eq_true_eq, List.any_eq_true]
     refine ⟨⟨valid_vertexID hf, valid_vertexID hf'⟩,
-      .inr ⟨(q, v.inputSymbol, v.workTapeSymbols, a), (mem_instructions ntm _).mpr ha,
+      .inr ⟨⟨q, v.inputSymbol, v.workTapeSymbols, a⟩, (mem_instructions ntm _).mpr ha,
         ⟨⟨?_, ?_⟩, congrArg (Cslib.Radix.pack B) (registers_step v a)⟩⟩⟩
     · exact (matchesEntry_iff _ _ _).mpr ⟨hs, inputSymbol_query hf, rfl⟩
     · exact fitsB_eq_true.mpr (by rwa [← registers_step])
@@ -255,9 +253,9 @@ theorem overflow_vertexID {v : FiniteCfg k Bool State} (hf : Fits B (registers v
   · rintro ⟨t, ht, hm, hfit⟩
     obtain ⟨hs, hi, hw⟩ := (matchesEntry_iff _ _ _).mp hm
     rw [inputSymbol_query hf] at hi
-    refine ⟨(v.step t.2.2.2).summarizeOutput, ?_, fun h => hfit (by rwa [← registers_step])⟩
+    refine ⟨(v.step t.action).summarizeOutput, ?_, fun h => hfit (by rwa [← registers_step])⟩
     simp only [ViewStep, hs]
-    exact ⟨t.2.2.2, by rwa [hi, hw, ← mem_instructions], rfl⟩
+    exact ⟨t.action, by rwa [hi, hw, ← mem_instructions], rfl⟩
   · rintro ⟨v', he, hn⟩
     cases hs : v.state with
     | none =>
@@ -266,7 +264,7 @@ theorem overflow_vertexID {v : FiniteCfg k Bool State} (hf : Fits B (registers v
     | some q =>
       obtain ⟨a, ha, rfl⟩ : ∃ a, ntm.Tr q v.inputSymbol v.workTapeSymbols a ∧
           v' = (v.step a).summarizeOutput := by simpa [ViewStep, hs] using he
-      exact ⟨(q, v.inputSymbol, v.workTapeSymbols, a), (mem_instructions ntm _).mpr ha,
+      exact ⟨⟨q, v.inputSymbol, v.workTapeSymbols, a⟩, (mem_instructions ntm _).mpr ha,
         (matchesEntry_iff _ _ _).mpr ⟨hs, inputSymbol_query hf, rfl⟩,
         fun h => hn (by rwa [registers_step])⟩
 

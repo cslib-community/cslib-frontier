@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PigeonLinear
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaRestriction
 public import Mathlib.Analysis.SpecialFunctions.Exp
-import CslibFrontier.Foundations.LinearAlgebra.FinrankMap
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
 # The annihilator count for `ΠΣ` circuits of large rank
@@ -25,9 +23,10 @@ annihilates every circuit in `S` (`exists_pigeonLinear_annihilator`).
 
 The proof is the paper's counting argument, phrased with dimensions. Multiplication by a circuit of
 rank `r` has rank at most the number `c` of sets of at most `k` of `m ℓ - r` coordinates on the
-functions of degree at most `k` (`PiSigma.finrank_map_mulLeft_lowDegree_le`), so intersecting the
-kernels over `S` leaves a subspace of the pigeon-linear space of dimension at least `N - |S| c`,
-where `N ≥ C(m, k) ℓ ^ k` (`choose_mul_pow_le_finrank_pigeonLinear`). The estimates
+functions of degree at most `k` (`PiSigma.finrank_map_mulLeft_lowDegree_le`), so a space of such
+functions of dimension greater than `|S| c` has a nonzero common annihilator of `S`
+(`exists_annihilator_of_le_rank`). The pigeon-linear space has dimension
+`N ≥ C(m, k) ℓ ^ k` (`choose_mul_pow_le_finrank_pigeonLinear`). The estimates
 `c ≤ C(m ℓ - r + k, k) ≤ (ℓ (m - 2 k)) ^ k / k!` and `N ≥ (ℓ (m + 1 - k)) ^ k / k!` give
 `c ≤ N exp (- k ^ 2 / m)`, hence `|S| c ≤ N / 4 < N`.
 
@@ -165,57 +164,20 @@ theorem exists_pigeonLinear_annihilator {m ℓ k : ℕ} (S : Finset (PiSigma (Fi
   have hm : 3 * (k + 1) < m := by
     have : ℓ * (3 * (k + 1)) < ℓ * m := by nlinarith
     exact Nat.lt_of_mul_lt_mul_left this
-  set H := pigeonLinear m ℓ k
-  set D := m * ℓ - (3 * ℓ * (k + 1) + 1)
-  set c := #{T : Finset (Fin D) | #T ≤ k}
-  let φ : PiSigma (Fin m × Fin ℓ) → ((Fin m × Fin ℓ → Bool) → ZMod 2) →ₗ[ZMod 2]
-      ((Fin m × Fin ℓ → Bool) → ZMod 2) := fun f => LinearMap.mulLeft (ZMod 2) f.eval
-  -- Each circuit costs at most `c` dimensions.
-  have hcost (f) (hf : f ∈ S) (K : Submodule (ZMod 2) _) (hK : K ≤ H) :
-      finrank (ZMod 2) (K.map (φ f)) ≤ c := by
-    calc finrank (ZMod 2) (K.map (φ f))
-        ≤ finrank (ZMod 2) ((lowDegree (ZMod 2) (Fin m × Fin ℓ) k).map (φ f)) :=
-          Submodule.finrank_mono (Submodule.map_mono (hK.trans (pigeonLinear_le_lowDegree m ℓ k)))
-      _ ≤ #{T : Finset (Fin (Fintype.card (Fin m × Fin ℓ) - f.rank)) | #T ≤ k} :=
-          f.finrank_map_mulLeft_lowDegree_le k
-      _ ≤ c := card_filter_card_le_mono (by rw [hcardV]; have := hrank f hf; omega) k
-  -- Intersecting the kernels loses at most `c` dimensions per circuit.
-  let Kt : Finset (PiSigma (Fin m × Fin ℓ)) → Submodule (ZMod 2) _ := fun T =>
-    T.inf (fun f => LinearMap.ker (φ f)) ⊓ H
-  have hKt : ∀ T ⊆ S, finrank (ZMod 2) H ≤ finrank (ZMod 2) (Kt T) + #T * c := by
-    intro T
-    induction T using Finset.induction_on with
-    | empty =>
-      intro _
-      have h0 : Kt ∅ = H := by
-        change (Finset.inf ∅ fun f => LinearMap.ker (φ f)) ⊓ H = H
-        rw [Finset.inf_empty, top_inf_eq]
-      rw [h0, card_empty, zero_mul, add_zero]
-    | insert f T hfT ih =>
-      intro hTS
-      have ih := ih ((Finset.subset_insert f T).trans hTS)
-      have hf : f ∈ S := hTS (Finset.mem_insert_self f T)
-      have hstep := LinearMap.finrank_map_add_finrank_inf_ker (φ f) (Kt T)
-      have hle : Kt T ⊓ LinearMap.ker (φ f) = Kt (insert f T) := by
-        simp only [Kt, Finset.inf_insert]
-        rw [inf_comm (LinearMap.ker (φ f)), inf_assoc, inf_assoc, inf_comm (LinearMap.ker (φ f))]
-      rw [hle] at hstep
-      have := hcost f hf (Kt T) inf_le_right
-      rw [card_insert_of_notMem hfT]
-      nlinarith
-  have hmain := hKt S subset_rfl
-  -- The dimension count leaves a nonzero vector.
-  have hlt : #S * c < finrank (ZMod 2) H :=
-    (Nat.mul_le_mul_left _ (card_filter_card_le_le_add_choose D k)).trans_lt
+  -- The pigeon-linear space is too large for the circuits to annihilate only `0`.
+  have hlt : #S * #{T : Finset (Fin (m * ℓ - (3 * ℓ * (k + 1) + 1))) | #T ≤ k} <
+      finrank (ZMod 2) (pigeonLinear m ℓ k) :=
+    (Nat.mul_le_mul_left _ (card_filter_card_le_le_add_choose _ k)).trans_lt
       (card_mul_choose_lt hℓ hm (choose_mul_pow_le_finrank_pigeonLinear m ℓ k) hS)
-  have hne : Kt S ≠ ⊥ := by
-    intro h
-    rw [h, finrank_bot] at hmain
-    omega
-  obtain ⟨p, hp, hp0⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hne
-  refine ⟨p, (Submodule.mem_inf.mp hp).2, hp0, fun f hf => ?_⟩
-  have hker : p ∈ LinearMap.ker (φ f) :=
-    (Finset.inf_le (f := fun f => LinearMap.ker (φ f)) hf) (Submodule.mem_inf.mp hp).1
-  simpa [φ] using hker
+  obtain ⟨p, hp0, hann⟩ := exists_annihilator_of_le_rank (r := 3 * ℓ * (k + 1) + 1)
+    (S.image PiSigma.eval)
+    (fun g hg => by
+      obtain ⟨f, hf, rfl⟩ := mem_image.1 hg
+      exact ⟨f, rfl, hrank f hf⟩)
+    (pigeonLinear_le_lowDegree m ℓ k) LinearMap.id
+    (by
+      rw [hcardV, LinearMap.range_id, finrank_top]
+      exact (Nat.mul_le_mul_right _ card_image_le).trans_lt hlt)
+  exact ⟨p, p.property, fun h => hp0 (Subtype.ext h), fun f hf => hann _ (mem_image_of_mem _ hf)⟩
 
 end Cslib.Logic.PL.SemanticPC

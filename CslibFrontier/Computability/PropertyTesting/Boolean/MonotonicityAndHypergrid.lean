@@ -21,6 +21,7 @@ public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Algebra.BigOperators.EraseTwo
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Tactic.NatLog
 import Mathlib.Combinatorics.Hall.Finite
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -658,20 +659,19 @@ private theorem acceptProb_repeatAll_le_one_third_of_reject_ge {α R Q β : Type
   have hkp : 2 ≤ (k : ℝ) * p := h2.trans (mul_le_mul_of_nonneg_left hc (Nat.cast_nonneg k))
   linarith
 
-/-- **Sharp violated-edge fraction lower bound `2 ε / n ≤ violatedEdgeFraction f`**. -/
-theorem two_mul_div_card_le_violatedEdgeFraction {f : (ι → Bool) → Bool} {ε : ℝ}
+/-- **Sharp violated-edge fraction lower bound `2 ε / n ≤ violatedEdgeFraction f`** on a nonempty
+coordinate type `ι`. -/
+theorem two_mul_div_card_le_violatedEdgeFraction [Nonempty ι] {f : (ι → Bool) → Bool} {ε : ℝ}
     (hε : ε ≤ relDistMonotone f) : 2 * ε / Fintype.card ι ≤ violatedEdgeFraction f := by
-  rcases Nat.eq_zero_or_pos (Fintype.card ι) with h0 | hpos
-  · simp only [h0, Nat.cast_zero, div_zero, violatedEdgeFraction_nonneg]
-  · have hn : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 hpos
-    have hd : (distMonotone f : ℝ) ≤ ∑ i : ι, (#(violatedEdges f i) : ℝ) := by
-      exact_mod_cast distMonotone_le_sum_violatedEdges f
-    have hrel : 2 * relDistMonotone f ≤ Fintype.card ι * violatedEdgeFraction f := by
-      rw [relDistMonotone_eq, violatedEdgeFraction_eq, mul_div_assoc', mul_div_assoc',
-        mul_div_mul_left _ _ hn.ne']
-      gcongr
-    rw [div_le_iff₀ hn, mul_comm]
-    linarith
+  have hn : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 Fintype.card_pos
+  have hd : (distMonotone f : ℝ) ≤ ∑ i : ι, (#(violatedEdges f i) : ℝ) := by
+    exact_mod_cast distMonotone_le_sum_violatedEdges f
+  have hrel : 2 * relDistMonotone f ≤ Fintype.card ι * violatedEdgeFraction f := by
+    rw [relDistMonotone_eq, violatedEdgeFraction_eq, mul_div_assoc', mul_div_assoc',
+      mul_div_mul_left _ _ hn.ne']
+    gcongr
+  rw [div_le_iff₀ hn, mul_comm]
+  linarith
 
 /-- **Sharp `⌈n / ε⌉₊`-trial edge tester soundness** (`Fintype.card ι ≤ ε * k`). -/
 theorem acceptProb_repeatAll_edgeTest_sharp_le_one_third {f : (ι → Bool) → Bool} {ε : ℝ}
@@ -1498,12 +1498,7 @@ theorem hypergridMonoTest_complete_and_sound {ι : Type*} [Fintype ι] [Decidabl
     (∀ f : (ι → Fin m) → Bool, ∀ ε : ℝ, 0 < ε → ε ≤ relDistMonotoneGrid f →
       4 * (Fintype.card ι : ℝ) * (Nat.clog 2 m : ℝ) ≤ ε * (k : ℝ) →
       ((hypergridMonoTest ι m).repeatAll k).acceptProb f ≤ 1 / 3) := by
-  have hclog_pos : 0 < Nat.clog 2 m := by
-    by_contra h
-    have h0 : Nat.clog 2 m = 0 := by omega
-    have := Nat.le_pow_clog (by norm_num : 1 < 2) m
-    rw [h0] at this
-    omega
+  have hclog_pos : 0 < Nat.clog 2 m := by nat_log
   have : Nonempty (Fin m) := ⟨⟨0, by omega⟩⟩
   have : Nonempty (Fin (Nat.clog 2 m)) := ⟨⟨0, hclog_pos⟩⟩
   constructor

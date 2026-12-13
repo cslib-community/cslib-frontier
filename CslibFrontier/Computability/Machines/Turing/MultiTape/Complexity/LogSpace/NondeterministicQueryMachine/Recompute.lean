@@ -11,9 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.NondeterministicBudget
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.List.Countdown
+import CslibFrontier.Tactic.Space
 
 /-!
 # Nondeterministic query machines on a recomputed input
@@ -271,20 +271,14 @@ private theorem tickOpt_eq (p : ℕ × Bool) (o : Option ℕ) : tickOpt p o =
     if o.isSome then (p.1 - 1, if decide (p.1 = 1) then decide (o ≠ some 0) else p.2) else p := by
   cases o <;> simp [tickOpt, tick]
 
+@[local fun_prop]
 private theorem tickOpt_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ} {p : γ → ℕ × Bool}
     {o : γ → Option ℕ} (hp : ComputableInSpace p encIn (encProd encNat encBool) Bs)
     (ho : ComputableInSpace o encIn eSym Bs) :
-    ComputableInSpace (fun x => tickOpt (p x) (o x)) encIn (encProd encNat encBool) Bs := by
-  have heq : ComputableInSpace (fun q : Option ℕ × Option ℕ => decide (q.1 = q.2))
-      (encProd eSym eSym) encBool fun q => (encProd eSym eSym q).length :=
-    of_inO (ComputableInO.eq eSym)
-  have hzero : ComputableInSpace (fun x => decide (o x ≠ some 0)) encIn encBool Bs :=
-    (budget_finite (encC := encBool) Bool.not (budget_comp_linear heq
-      (budget_prod ho (budget_const (some 0))))).of_enc_eq
-      fun _ => by simp
-  have hone := budget_natEq hp.fst' (budget_const 1)
-  refine (budget_ite (budget_optionIsSome ho)
-    (budget_prod (budget_natPred hp.fst') (budget_ite hone hzero hp.snd')) hp).of_enc_eq
+    ComputableInSpace (fun x => tickOpt (p x) (o x)) encIn (encProd encNat encBool) Bs :=
+  (by space : ComputableInSpace (fun x =>
+    if (o x).isSome then ((p x).1 - 1, if decide ((p x).1 = 1) then decide (o x ≠ some 0)
+      else (p x).2) else p x) encIn (encProd encNat encBool) Bs).of_enc_eq
     fun x => by rw [tickOpt_eq]
 
 variable (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
@@ -294,58 +288,40 @@ variable (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).lengt
   (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
   (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
 
-private theorem recompute_id : ComputableInSpace (fun s : RecomputeState σ => s)
-    (eRecompute σ encS) (eRecompute σ encS) fun s => (eRecompute σ encS s).length :=
-  of_inO (ComputableInO.of_eq fun _ => rfl)
-
 theorem recompute_query_inSpace : ComputableInSpace (recompute M d).query (eRecompute σ encS)
-    encNat fun s => (eRecompute σ encS s).length :=
-  budget_natPred (eCfg_inputPos_budget (eRecompute_cfg_budget σ encS recompute_id))
+    encNat fun s => (eRecompute σ encS s).length := by
+  space [recompute]
 
 include hhalted in
 theorem recompute_halted_inSpace : ComputableInSpace (recompute M d).halted (eRecompute σ encS)
-    encBool fun s => (eRecompute σ encS s).length :=
-  budget_comp_linear (f := fun s : RecomputeState σ => s.inner) hhalted
-    (eRecompute_inner_budget σ encS recompute_id)
+    encBool fun s => (eRecompute σ encS s).length := by
+  space [recompute]
 
 include haccept in
 theorem recompute_accept_inSpace : ComputableInSpace (recompute M d).accept (eRecompute σ encS)
-    encBool fun s => (eRecompute σ encS s).length :=
-  budget_comp_linear (f := fun s : RecomputeState σ => s.inner) haccept
-    (eRecompute_inner_budget σ encS recompute_id)
+    encBool fun s => (eRecompute σ encS s).length := by
+  space [recompute]
 
 include hquery in
 private theorem recomputeStart_budget {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ} {m : γ → σ}
     (hm : ComputableInSpace m encIn encS Bs) :
-    ComputableInSpace (fun x => recomputeStart M d (m x)) encIn (eRecompute σ encS) Bs :=
-  eRecompute_mk_budget σ encS hm (budget_const (Universal.init d))
-    (budget_natSucc (budget_comp_linear hquery hm))
-    (budget_const false)
+    ComputableInSpace (fun x => recomputeStart M d (m x)) encIn (eRecompute σ encS) Bs := by
+  space [recomputeStart]
+
+attribute [local fun_prop] nuSym_budget
 
 include hquery hnext in
 theorem recompute_next_inSpace : ComputableInSpace (recompute M d).next
     (encProd (eRecompute σ encS) (encProd (encSilentOption encBool) encBool)) (eRecompute σ encS)
     fun p =>
       (encProd (eRecompute σ encS) (encProd (encSilentOption encBool) encBool) p).length := by
-  have hp := fst (eRecompute σ encS) (encProd (encSilentOption encBool) encBool)
-  have hq := snd (eRecompute σ encS) (encProd (encSilentOption encBool) encBool)
-  have hinner := eRecompute_inner_budget σ encS hp
-  have hcfg := eRecompute_cfg_budget σ encS hp
-  have hcount := eRecompute_count_budget σ encS hp
-  have hfound := eRecompute_found_budget σ encS hp
-  have hans : ComputableInSpace (fun q : RecomputeState σ × Option Bool × Bool => q.1.answer)
-      _ (encSilentOption encBool) _ :=
-    (budget_ite (budget_natIsZero hcount) (budget_optionSome hfound)
-      (budget_const none)).of_enc_eq fun _ => by
-        simp only [RecomputeState.answer, decide_eq_true_eq]
-  have hm := budget_comp_linear hnext (budget_prod hinner (budget_prod hans hq.snd'))
-  have hsym := nuSym_budget (eCfg_inputPos_budget hcfg) hq.fst'
-  have hstep := budget_comp_linear (of_inO stepWith_inO)
-    (budget_prod (budget_prod (budget_const d) hcfg) hsym)
-  have htick := tickOpt_budget (budget_prod hcount hfound) hstep.snd'
-  exact (budget_ite (budget_optionIsSome (eCfg_state_budget hcfg))
-    (eRecompute_mk_budget σ encS hinner hstep.fst' htick.fst' htick.snd')
-    (recomputeStart_budget hquery hm)).of_enc_eq fun _ => rfl
+  let E := encProd (eRecompute σ encS) (encProd (encSilentOption encBool) encBool)
+  have : ComputableInSpace (fun q : RecomputeState σ × Option Bool × Bool =>
+      stepWith d q.1.cfg (nuSym q.1.cfg.inputPos q.2.1)) E (encProd eCfg eSym)
+      fun q => (E q).length :=
+    budget_comp_linear (f := fun q : RecomputeState σ × Option Bool × Bool =>
+      ((d, q.1.cfg), nuSym q.1.cfg.inputPos q.2.1)) (of_inO stepWith_inO) (by space)
+  space [recompute, recomputeNext, recomputeStart, RecomputeState.answer]
 
 end Certificates
 

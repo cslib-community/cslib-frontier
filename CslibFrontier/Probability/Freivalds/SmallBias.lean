@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.Freivalds
 public import CslibFrontier.Probability.SmallBias
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.SmallBias.Pointwise
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearMeasurements
@@ -95,10 +96,8 @@ private theorem abs_mul_prob_mulVec_zero_sub_one_le_of_smallBias
     simp only [funext_iff, hf_apply, Pi.zero_apply, RingEquiv.map_eq_zero_iff]
   have hmass : (X.map f) 0 =
       X.toOuterMeasure {x | A *ᵥ (fun j => bitEquiv.symm (x j)) = 0} := by
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    congr 1
-    ext x
-    exact hevent x
+    rw [PMF.map_apply_eq_toOuterMeasure]
+    exact congrArg X.toOuterMeasure (Set.ext hevent)
   have h := hf.abs_mul_mass_sub_one_le 0
   simpa only [Fintype.card_fin, hmass] using h
 

@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.TopDown.Adversary
 public import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # Korten's communication lower bound for parity
@@ -141,24 +140,23 @@ private theorem finite_budget_of_cost {n d : ℕ} (hd : 0 < d)
     (hcost : m ≤ (n : ℝ) ^ ((d : ℝ)⁻¹) / (32 * (32768 * (194 : ℝ) ^ d))) :
     16 * (32768 * (194 : ℝ) ^ d * (m + 1)) ^ d ≤ (n : ℝ) := by
   let C : ℝ := 32768 * (194 : ℝ) ^ d
+  have hlarge' : (32 * C) ^ d ≤ (n : ℝ) := by dsimp [C]; exact_mod_cast hlarge
+  have hn0 : (0 : ℝ) < n := lt_of_lt_of_le (by positivity) hlarge'
+  have hd0 : (0 : ℝ) < d := Nat.cast_pos.2 hd
+  have hd_inv : (d : ℝ) * (d : ℝ)⁻¹ = 1 := mul_inv_cancel₀ hd0.ne'
+  have hroot : 32 * C ≤ (n : ℝ) ^ ((d : ℝ)⁻¹) := by real_log [hlarge']
   have hstep : 16 * (C * (m + 1)) ≤ (n : ℝ) ^ ((d : ℝ)⁻¹) := by
-    have hroot : 32 * C ≤ (n : ℝ) ^ ((d : ℝ)⁻¹) := by
-      have hh := Real.rpow_le_rpow (by positivity)
-        (by dsimp [C]; exact_mod_cast hlarge : (32 * C) ^ d ≤ (n : ℝ))
-        (by positivity : (0 : ℝ) ≤ (d : ℝ)⁻¹)
-      rwa [Real.pow_rpow_inv_natCast (by positivity) hd.ne'] at hh
+    have h1 := (one_le_div (by positivity : 0 < 32 * C)).mpr hroot
+    have hcost' : m ≤ (n : ℝ) ^ ((d : ℝ)⁻¹) / (32 * C) := hcost
     have hsum : m + 1 ≤ (n : ℝ) ^ ((d : ℝ)⁻¹) / (16 * C) := by
-      have h1 := (one_le_div (by positivity : 0 < 32 * C)).mpr hroot
       calc m + 1 ≤ (n : ℝ) ^ ((d : ℝ)⁻¹) / (32 * C) + (n : ℝ) ^ ((d : ℝ)⁻¹) / (32 * C) :=
-            add_le_add hcost h1
+            add_le_add hcost' h1
         _ = (n : ℝ) ^ ((d : ℝ)⁻¹) / (16 * C) := by ring
     simpa only [mul_assoc] using (le_div_iff₀' (by positivity : 0 < 16 * C)).mp hsum
-  calc 16 * (C * (m + 1)) ^ d
-      ≤ 16 ^ d * (C * (m + 1)) ^ d := by
-        gcongr; exact le_self_pow₀ (by norm_num) hd.ne'
-    _ = (16 * (C * (m + 1))) ^ d := (mul_pow ..).symm
-    _ ≤ ((n : ℝ) ^ ((d : ℝ)⁻¹)) ^ d := by gcongr
-    _ = n := Real.rpow_inv_natCast_pow (by positivity) hd.ne'
+  have h16 : (16 : ℝ) ≤ 16 ^ d := le_self_pow₀ (by norm_num) hd.ne'
+  have hdn : (d : ℝ) * ((d : ℝ)⁻¹ * Real.log n) = Real.log n := by
+    rw [← mul_assoc, hd_inv, one_mul]
+  real_log [hstep, h16, C]
 
 universe u in
 /-- **Korten's communication lower bound for parity** [Korten, Theorem 3][Korten2026]: for every

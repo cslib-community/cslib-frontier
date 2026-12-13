@@ -309,7 +309,7 @@ private theorem foldl_opeInterpolate_cast (q : ℕ) (pts : List ℕ)
 /-- Modulo a prime `q`, `opeInterpolateZeroNat q pts vals` recovers `f.eval 0` whenever `pts` has
 distinct residues modulo `q`, `f.degree < pts.length`, and `vals` matches `f.eval` on `pts`. -/
 theorem opeInterpolateZeroNat_cast_eq_eval_zero {q : ℕ} [Fact q.Prime] {pts vals : List ℕ}
-    (hpts : (pts.map (Nat.cast : ℕ → ZMod q)).Nodup) (hlen : vals.length = pts.length)
+    (hpts : (pts.map (Nat.cast : ℕ → ZMod q)).Nodup) (hlen : pts.length ≤ vals.length)
     {f : (ZMod q)[X]} (hf : f.degree < pts.length)
     (hvals : ∀ (i : ℕ) (hi : i < pts.length),
       (vals[i]'(by omega) : ZMod q) = f.eval (pts[i] : ZMod q)) :
@@ -319,7 +319,7 @@ theorem opeInterpolateZeroNat_cast_eq_eval_zero {q : ℕ} [Fact q.Prime] {pts va
       (PrimeOrderGroupFamily.lagrangeWeightNat q pts p.1 0 : ZMod q) * (p.2 : ZMod q)) =
       pts.map (fun j =>
         (PrimeOrderGroupFamily.lagrangeWeightNat q pts j 0 : ZMod q) * f.eval (j : ZMod q)) := by
-    refine List.ext_getElem (by simp [hlen]) fun i hi₁ hi₂ => ?_
+    refine List.ext_getElem (by simp; omega) fun i hi₁ hi₂ => ?_
     simp only [List.getElem_map, List.getElem_zip]
     rw [hvals i (by simpa using hi₂)]
   rw [hmap]
@@ -674,27 +674,27 @@ theorem isPPTOn_opeSimEvalView (F : PrimeOrderGroupFamily) :
 /-- Selecting the receiver's chosen branch from `opeSenderEvalPairs` on `opeBuildChaffPairs`
 cancels the chaff and bits identically, yielding pointwise `opeEvalPointNat` along `S(xᵢ)`. -/
 theorem opeSelectOT_senderEvalPairs_chaffPairs (q α : ℕ) (pCoeffs rTail sTail pts chaff : List ℕ)
-    (bits : List Bool) (hchaff : chaff.length = pts.length) (hbits : bits.length = pts.length) :
+    (bits : List Bool) (hchaff : pts.length ≤ chaff.length) (hbits : pts.length ≤ bits.length) :
     opeSelectOT bits
       (opeSenderEvalPairs q pCoeffs rTail pts (opeBuildChaffPairs q α sTail pts chaff bits)) =
       pts.map fun x => opeEvalPointNat q pCoeffs rTail x (opePolyEvalNat q (α :: sTail) x) := by
   unfold opeSelectOT opeSenderEvalPairs opeBuildChaffPairs
-  refine List.ext_getElem (by simp [hchaff, hbits]) fun i hi₁ hi₂ => ?_
+  refine List.ext_getElem (by simp; omega) fun i hi₁ hi₂ => ?_
   have hi : i < pts.length := by simpa using hi₂
   simp only [List.getElem_map, List.getElem_zip]
   cases bits[i]'(by omega) <;> rfl
 
 /-- **Deterministic completeness of word-level scalar OPE:** whenever `pCoeffs.length ≤ dP + 1`,
 `sTail.length ≤ k`, `rTail.length ≤ dR`, `dP * k ≤ dR`, `pts` has distinct residues modulo prime
-`q` with `dR + 1 ≤ pts.length`, and `chaff`/`bits` have length `pts.length`, receiver
+`q` with `dR + 1 ≤ pts.length`, and `chaff`/`bits` have length at least `pts.length`, receiver
 reconstruction recovers `(opePolyOfList q pCoeffs).eval (α : ZMod q)` modulo `q` (and equals
 `opePolyEvalNat q pCoeffs α` as a natural number). -/
 theorem ope_complete {q : ℕ} [Fact q.Prime] {dP k dR α : ℕ}
     {pCoeffs rTail sTail pts chaff : List ℕ} {bits : List Bool}
     (hP : pCoeffs.length ≤ dP + 1) (hS : sTail.length ≤ k) (hR : rTail.length ≤ dR)
     (hdeg : dP * k ≤ dR) (hpts : (pts.map (Nat.cast : ℕ → ZMod q)).Nodup)
-    (hcard : dR + 1 ≤ pts.length) (hchaff : chaff.length = pts.length)
-    (hbits : bits.length = pts.length) :
+    (hcard : dR + 1 ≤ pts.length) (hchaff : pts.length ≤ chaff.length)
+    (hbits : pts.length ≤ bits.length) :
     opeInterpolateZeroNat q pts
       (opeSelectOT bits
         (opeSenderEvalPairs q pCoeffs rTail pts (opeBuildChaffPairs q α sTail pts chaff bits))) =
@@ -761,7 +761,7 @@ theorem ope_otHybrid_complete (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
   have hrLen : rTail.length = dR := by
     rw [ProbComp.eval_replicate_iid, PMF.mem_support_map_iff] at hrTail
     obtain ⟨v, _, rfl⟩ := hrTail; simp
-  rw [ope_complete hP hsLen.le hrLen.le hdeg hpts hcard hcLen hbLen]
+  rw [ope_complete hP hsLen.le hrLen.le hdeg hpts hcard hcLen.ge hbLen.ge]
 
 /-! ### Plain-model exponent-domain OPE via parallel ElGamal/DDH-OT -/
 
@@ -1051,9 +1051,9 @@ theorem opeExp_complete (F : PrimeOrderGroupFamily) (d : F.Desc) {dP k dR α : �
     {randPairs : List (ℕ × ℕ)} (u : F.Carrier d)
     (hP : pCoeffs.length ≤ dP + 1) (hS : sTail.length ≤ k) (hR : rTail.length ≤ dR)
     (hdeg : dP * k ≤ dR) (hpts : (pts.map (Nat.cast : ℕ → ZMod (F.order d))).Nodup)
-    (hcard : dR + 1 ≤ pts.length) (hchaff : chaff.length = pts.length)
-    (hbits : bits.length = pts.length) (hcoins : recvCoins.length = pts.length)
-    (hrand : randPairs.length = pts.length) :
+    (hcard : dR + 1 ≤ pts.length) (hchaff : pts.length ≤ chaff.length)
+    (hbits : pts.length ≤ bits.length) (hcoins : pts.length ≤ recvCoins.length)
+    (hrand : pts.length ≤ randPairs.length) :
     let q := F.order d
     let pairs := opeBuildChaffPairs q α sTail pts chaff bits
     let pk0s := opeExpReceiverKeys F d (F.encode d u) bits recvCoins
@@ -1070,7 +1070,7 @@ theorem opeExp_complete (F : PrimeOrderGroupFamily) (d : F.Desc) {dP k dR α : �
   constructor
   · unfold opeExpDecryptSelected opeExpSenderReplyWithCoins opeSenderEvalPairs opeBuildChaffPairs
       opeExpReceiverKeys
-    refine List.ext_getElem (by simp [hchaff, hbits, hcoins, hrand]) fun i hi₁ hi₂ => ?_
+    refine List.ext_getElem (by simp; omega) fun i hi₁ hi₂ => ?_
     have hi : i < pts.length := by simpa using hi₂
     simp only [List.getElem_map, List.getElem_zip]
     cases hb : bits[i]'(by omega)

@@ -362,8 +362,8 @@ theorem one_sub_unsatVal_pow_le [Fintype β] [Fintype γ] {g : Graph (β → γ)
     (hε : ε ≤ (g.toGraph projectionEval).unsatVal) (k : ℕ) :
     1 - ((pow k g).toGraph projectionEval).unsatVal ≤
       (1 - ε ^ 3 / 6000) ^ ((k : ℝ) / Real.logb 2 (Fintype.card β * Fintype.card γ)) := by
-  have hβ : Nonempty β := Fintype.card_pos_iff.mp (Nat.pos_of_ne_zero fun h => by simp_all)
-  have hγ : Nonempty γ := Fintype.card_pos_iff.mp (Nat.pos_of_ne_zero fun h => by simp_all)
+  have : Nonempty β := Fintype.card_pos_iff.mp (Nat.pos_of_ne_zero fun h => by simp_all)
+  have : Nonempty γ := Fintype.card_pos_iff.mp (Nat.pos_of_ne_zero fun h => by simp_all)
   have ht : 0 ≤ (k : ℝ) / Real.logb 2 (Fintype.card β * Fintype.card γ) :=
     div_nonneg k.cast_nonneg (Real.logb_nonneg one_lt_two (by exact_mod_cast (by omega : 1 ≤ _)))
   rcases eq_or_ne g.edges [] with hg | hg

@@ -6,15 +6,12 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.MCSP.Multi
 import CslibFrontier.Computability.MCSP.Multi.NP
+import CslibFrontier.Computability.MCSP.MultiNPHard.Reduction
+import Cslib.Computability.Circuit.Boolean.Basic
+import CslibFrontier.Computability.MCSP.MultiNPHard.WindowCount
+import Mathlib.Tactic.FinCases
 
-/-!
-# Tests: Multi-output MCSP and the constant-free De Morgan basis
-
-Small instances of `MultiMCSP`: the component-major table bits and the length of the Definition 1
-encoding, membership by an input wire and by one gate over every De Morgan basis, a negation that
-needs a gate over every basis, a constant that separates the constant-free basis from cslib's
-basis with constants, and the `NP` verifiers accepting and rejecting certificates.
--/
+/-! # Multi-MCSP, Set-Cover reduction, and window template tests -/
 
 namespace CslibFrontierTests.MultiMCSP
 
@@ -164,3 +161,196 @@ example (s : ℕ) (w : List Bool) : verifier (constInst s, w) = false := by
     (exists_circuit_of_verifier (Bool.not_eq_false _ ▸ h)))
 
 end CslibFrontierTests.MultiMCSP
+
+namespace CslibFrontierTests.MultiMCSPReduction
+
+open Cslib Cslib.Circuits Cslib.Complexity Cslib.MultiMCSP Cslib.MultiMCSP.Reduction Finset
+
+/-! ### Parameters -/
+
+/-- The sets `{0}` and `{1}` on the ground list `[0, 1]`. -/
+private def S₀ : SetSystem := ⟨[0, 1], [[0], [1]]⟩
+
+example : bound S₀ = 8 := by decide
+
+example : arity S₀ = 24 := by
+  rw [arity, show bound S₀ = 2 ^ 3 by decide, Nat.size_pow]
+
+/-! ### Positions -/
+
+/-- The ground list `[5, 5, 7]` repeats `5`; the sets are `{5}` and `{7, 9}`. -/
+private def S₁ : SetSystem := ⟨[5, 5, 7], [[5], [7, 9]]⟩
+
+/-- Set `0` holds the positions `0` and `1` of the repeated element `5`. -/
+example : residues S₁ ⟨0, by decide⟩ = {0, 1} := by decide
+
+/-- Set `1` holds the position of `7`; its element `9` is not in the ground list and is ignored. -/
+example : residues S₁ ⟨1, by decide⟩ = {2} := by decide
+
+/-- Both sets cover the positions, hence cover `S₁`. -/
+example : S₁.IsCover univ :=
+  (forall_residues_iff S₁ univ).mp (by decide)
+
+/-- Set `1` alone misses position `0`, so it does not cover `S₁`. -/
+example : ¬ S₁.IsCover {⟨1, by decide⟩} := by
+  rw [← forall_residues_iff]
+  decide
+
+/-! ### The empty ground list -/
+
+example (k : ℕ) (r : List Bool) : reduce (⟨⟨[], [[0]]⟩, k⟩, r) = fallback :=
+  reduce_of_ground_eq_nil rfl r
+
+example : fallback.Positive := reduce_positive (⟨⟨[], []⟩, 0⟩, [])
+
+/-! ### Completeness -/
+
+private theorem S₀_yes : (⟨S₀, 2⟩ : SetCoverInstance) ∈ (GapSetCover 3).yes := by
+  have hC : S₀.IsCover univ := (forall_residues_iff S₀ univ).mp (by decide)
+  have hopt := SetSystem.optCoverSize_le hC
+  simp only [card_univ, Fintype.card_fin] at hopt
+  exact mem_yes_iff.mpr ⟨⟨univ, hC⟩, hopt⟩
+
+example (r : List Bool) : reduce (⟨S₀, 2⟩, r) ∈ MultiMCSP Boolean.DeMorgan.interpretation :=
+  reduce_mem_of_yes S₀_yes r
+
+example (r : List Bool) : reduce (⟨S₀, 2⟩, r) ∈ MultiMCSP Boolean.interpretation :=
+  reduce_mem_of_yes S₀_yes r
+
+/-! ### Soundness -/
+
+/-- The singletons `{0}, {1}, {2}` on the ground list `[0, 1, 2]`. -/
+private def S₂ : SetSystem := ⟨[0, 1, 2], [[0], [1], [2]]⟩
+
+private theorem S₂_no : (⟨S₂, 1⟩ : SetCoverInstance) ∈ (GapSetCover 3).no := by
+  have hC : S₂.IsCover univ := (forall_residues_iff S₂ univ).mp (by decide)
+  have hcov : S₂.Coverable := ⟨univ, hC⟩
+  -- Every cover uses all three sets.
+  have hopt : 3 ≤ S₂.optCoverSize := (SetSystem.le_optCoverSize_iff hcov).mpr fun C hC => by
+    rw [← forall_residues_iff] at hC
+    revert C
+    decide
+  exact mem_no_iff.mpr ⟨hcov, hopt, Nat.one_pos⟩
+
+open scoped Classical in
+example : 3 * #{T : Fin (2 ^ arity S₂) → Bool |
+    ofTable S₂ 1 T ∈ MultiMCSP Boolean.DeMorgan.interpretation} ≤ 2 ^ 2 ^ arity S₂ :=
+  three_mul_card_ofTable_mem_le S₂_no
+
+end CslibFrontierTests.MultiMCSPReduction
+
+namespace CslibFrontierTests.MultiMCSPWindow
+
+open Cslib Cslib.Circuits Cslib.MultiMCSP.Window Finset
+
+/-! ### Layout -/
+
+example : gateCount 2 1 = 15 := by
+  rw [gateCount_eq]
+  norm_num
+
+example : (Gate.equivFin 2 1 (.window 0 3) : ℕ) = 14 := by
+  rw [Gate.val_equivFin_window]
+  rfl
+
+example : (Gate.equivFin 2 1 (.grid 1 1) : ℕ) = 6 := by
+  rw [Gate.val_equivFin_grid]
+  rfl
+
+/-! ### Gate values -/
+
+/-- Two windows on four inputs: the even inputs and the odd inputs. -/
+private def A : Fin 2 → Finset (Fin (2 ^ 2)) := ![{0, 2}, {1, 3}]
+
+/-- The table accepting the inputs `1` and `2`. -/
+private def T : Fin (2 ^ 2) → Bool := ![false, true, true, false]
+
+/-- The prefix conjunction `grid 2 1` recognizes the input `2 = 0b10`, read least significant bit
+first. -/
+example : value A T (.grid 2 1) ![false, true] = true := by
+  rw [value_grid]
+  decide
+
+example : value A T (.grid 2 1) ![true, true] = false := by
+  rw [value_grid]
+  decide
+
+/-- The input `2` is in window `0`, at most `3` and accepted by `T`. -/
+example : value A T (.window 0 3) ((BitString.equivFin 2).symm 2) = true := by
+  rw [value_window, Equiv.apply_symm_apply]
+  decide
+
+/-- The input `2` is not at most `1`. -/
+example : value A T (.window 0 1) ((BitString.equivFin 2).symm 2) = false := by
+  rw [value_window, Equiv.apply_symm_apply]
+  decide
+
+/-- The input `1` is accepted by `T` but lies outside window `0`. -/
+example : value A T (.window 0 (lastIdx 2)) ((BitString.equivFin 2).symm 1) = false := by
+  rw [value_window_last, Equiv.apply_symm_apply]
+  decide
+
+/-! ### Locality -/
+
+/-- Flipping `T` at the odd inputs does not change the gates of the even window. -/
+example (κ : Gate 2 2) (hκ : κ.set = some 0) :
+    value A T κ = value A ![false, false, true, true] κ := by
+  refine value_congr A κ fun i hi y hy => ?_
+  rw [hκ, Option.some_inj] at hi
+  subst hi
+  revert y
+  decide
+
+/-! ### Exact cost and completeness -/
+
+/-- The two windows cover the four inputs, so `T` costs one OR gate beyond the template. -/
+example : ecomplexity Boolean.interpretation
+      (fun x => Fin.append (template A T x) (single (tableFun T) x)) ≤
+      ((#(nonInputComponents (template A T)) + 1 : ℕ) : ℕ∞) :=
+  ecomplexity_append_le A T univ (by decide)
+
+/-! ### Both directions for lifted windows -/
+
+/-- The set system `{{0}, {1}}` on the residues modulo two. -/
+private def S : Fin 2 → Finset ℕ := ![{0}, {1}]
+
+example : lift 2 2 (S 0) = {0, 2} := by
+  decide
+
+/-- Completeness: both sets cover the residues, so every table costs at most the count plus one. -/
+example (T : Fin (2 ^ 6) → Bool) :
+    ecomplexity Boolean.DeMorgan.interpretation
+      (fun x => Fin.append (template (fun i => lift 6 2 (S i)) T x) (single (tableFun T) x)) ≤
+      ((#(nonInputComponents (template (fun i => lift 6 2 (S i)) T)) + 1 : ℕ) : ℕ∞) :=
+  ecomplexity_append_le _ T univ (lift_cover (by norm_num) S univ (by decide))
+
+/-- Soundness: no single set covers the residues, so at most a third of the tables cost at most
+the count plus zero. -/
+example : 3 * #{T : Fin (2 ^ 6) → Bool |
+      ecomplexity Boolean.DeMorgan.interpretation
+        (fun x => Fin.append (template (fun i => lift 6 2 (S i)) T x) (single (tableFun T) x)) ≤
+        ((#(nonInputComponents (template (fun i => lift 6 2 (S i)) T)) + 0 : ℕ) : ℕ∞)} ≤
+      2 ^ (2 ^ 6) := by
+  classical
+  convert three_mul_card_cheap_lift_le (I := Boolean.DeMorgan.interpretation) (p := 6) (N := 2)
+    (by norm_num) S 0 (fun B hB => ?_) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+  -- A set of at most one of the two sets misses some residue.
+  rcases card_le_one_iff_subset_singleton.mp hB with ⟨i, hi⟩
+  refine ⟨1 - (i : ℕ), by omega, fun j hj => ?_⟩
+  rw [mem_singleton.mp (hi hj)]
+  fin_cases i <;> decide
+
+/-- The singletons `{0}, {1}, {2}` on the residues modulo three. -/
+private def S₃ : Fin 3 → Finset ℕ := ![{0}, {1}, {2}]
+
+/-- Soundness at `ℓ = 1`: no two singletons cover the three residues, so at most a third of the
+tables cost at most the count plus one. -/
+example : 3 * #{T : Fin (2 ^ 9) → Bool |
+      ecomplexity Boolean.DeMorgan.interpretation
+        (fun x => Fin.append (template (fun i => lift 9 3 (S₃ i)) T x) (single (tableFun T) x)) ≤
+        ((#(nonInputComponents (template (fun i => lift 9 3 (S₃ i)) T)) + 1 : ℕ) : ℕ∞)} ≤
+      2 ^ (2 ^ 9) :=
+  three_mul_card_cheap_lift_le (I := Boolean.DeMorgan.interpretation) (by norm_num) S₃ 1
+    (by decide) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
+end CslibFrontierTests.MultiMCSPWindow

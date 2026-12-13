@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.StateCodec
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Binary word ports for the authenticated channel over signatures
@@ -151,8 +152,6 @@ theorem length_encAuthChanState (s : AuthChanState) :
       2 * (encSilentOption encWirePair s.wire).length +
       2 * (encSilentOption encBits s.candidate).length +
       (encSilentOption encBits s.latched).length + 7 := by
-  simp only [encAuthChanState_apply, encAuthChanStateFields, length_encProd, encBool_apply,
-    List.length_singleton, encWirePair]
-  omega
+  enc_len [encAuthChanState_apply, encAuthChanStateFields, encWirePair]
 
 end Cslib.Crypto.Protocols.UC

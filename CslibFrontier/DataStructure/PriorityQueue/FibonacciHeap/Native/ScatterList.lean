@@ -10,7 +10,9 @@ module
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Scatter
 import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Domain
 import CslibFrontier.DataStructure.Memory.RecordLink
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Native root preparation and root-list scattering
@@ -62,10 +64,8 @@ theorem realizes_prepareRoot : Realizes .exact
   realize
   all_goals
     have hu := h.2.1
-    try simp (disch := omega) only [Function.update_of_ne] at *
-  all_goals first
-    | exact h.1.of_le (by have := h.2.1; omega)
-    | exact h.2.2
+    try update_simp at *
+    first | fits [h.1] | exact h.2.2
 
 private theorem scatterListStep_eq (fuel : ℕ) (prep : Bool) (x md : ℕ) :
     scatterListStep fuel prep (x, md) = (do
@@ -116,15 +116,10 @@ theorem realizes_scatterListStep (prep : Bool) : Realizes .exact
   · realize [realizes_scatter]
         rewriting [scatterListStep_eq, Bool.false_eq_true, ite_false, pure_bind]
     all_goals simp only [scatterListStepSafe, Bool.false_eq_true, ite_false] at h
-    all_goals first
-      | exact h.1.of_le (by have := h.2.1; omega)
-      | exact h.2.2
+    all_goals first | fits [h.1, h.2.1] | exact h.2.2
   · realize [realizes_prepareRoot, realizes_scatter] rewriting [scatterListStep_eq, ite_true]
     all_goals simp only [scatterListStepSafe, ite_true] at h
-    all_goals first
-      | exact h.1.of_le (by have := h.2.1; omega)
-      | exact h.2.2.1
-      | exact h.2.2.2
+    all_goals first | fits [h.1, h.2.1] | exact h.2.2.1 | exact h.2.2.2
 
 private theorem prepareRoot_progress {n sz w md : ℕ} {z : Fin n} {g : Cell → ℕ}
     {T : FHTree n} {slots rest : List (FHTree n)} (hfit : Fits w n)
@@ -133,7 +128,8 @@ private theorem prepareRoot_progress {n sz w md : ℕ} {z : Fin n} {g : Cell →
       Scattering sz z true (view n g') slots (T :: rest) md ∧
         ValidRoot (view n g') none T) g := by
   have hxn := T.root.isLt
-  have hnm_le : (view n g).numMarked ≤ n := h.numMarked ▸ markedCount_le_n _
+  have hnm_le : g .numMarked ≤ n :=
+    show (view n g).numMarked ≤ n from h.numMarked ▸ markedCount_le_n _
   obtain ⟨h₁, hT₁, _⟩ := h.unmark
   have hv₁ : view n (Function.update (Function.update (Function.update g (.par T.root) 0)
       (.mark T.root) 0) .numMarked (g .numMarked - g (.mark T.root))) =
@@ -142,8 +138,7 @@ private theorem prepareRoot_progress {n sz w md : ℕ} {z : Fin n} {g : Cell →
     rfl
   simp only [prepareRoot, Record.wp_write_bind, Record.wp_read_bind,
     Cell.ok, Function.update_apply, reduceCtorEq, ite_false]
-  refine ⟨⟨hxn, fits_zero w⟩, hxn, ⟨hxn, fits_zero w⟩, trivial,
-    ⟨trivial, hfit.of_le ((Nat.sub_le _ _).trans hnm_le)⟩, ?_⟩
+  refine ⟨⟨hxn, fits_zero w⟩, hxn, ⟨hxn, fits_zero w⟩, trivial, ⟨trivial, by fits [hnm_le]⟩, ?_⟩
   simp only [Record.wp_pure]
   simpa only [Record.step, hv₁] using And.intro h₁ hT₁
 
@@ -156,7 +151,7 @@ theorem scatterListStepSafe_of_scattering {n sz w base md : ℕ} {z : Fin n}
     scatterListStepSafe prep w ![n, base, T.root.val, md] mem := by
   cases prep
   · exact ⟨hfit, T.root.isLt, scatterSafe_of_placing hfit halloc (h.placing h.validRoot)⟩
-  · have hprog := prepareRoot_progress (hfit.of_le (by omega)) h
+  · have hprog := prepareRoot_progress (w := w) (by fits) h
     obtain ⟨hrec, hpost⟩ := (Record.wp_iff _ _ _).mp hprog
     obtain ⟨_, _, habs, hi'⟩ :=
       (Record.refinement (layout n base) w).simulates_client (prepareRoot T.root.val) halloc hrec
@@ -250,7 +245,7 @@ private theorem scatterList_iterationSafe {n sz w base : ℕ} {z : Fin n}
   | k + 1, mem, x, md, slots, T :: rest, halloc, h, hlen, hx => by
     obtain rfl : x = T.root.val := hx _ rfl
     have hsafe := scatterListStepSafe_of_scattering hfit halloc h
-    have hprog := scatterListStep_progress (hfit.of_le (by omega)) h
+    have hprog := scatterListStep_progress (w := w) (by fits) h
     obtain ⟨hrec, hpost⟩ := (Record.wp_iff _ _ _).mp hprog
     obtain ⟨_, hres, habs, hi'⟩ :=
       (Record.refinement (layout n base) w).simulates_client

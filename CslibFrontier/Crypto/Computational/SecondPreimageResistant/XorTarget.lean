@@ -11,11 +11,10 @@ public import CslibFrontier.Crypto.Computational.SecondPreimageResistant
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Target collision resistance from second-preimage resistance (`H(k ⊕ m)`)
@@ -92,8 +91,8 @@ theorem validFixedLengthInput_eq_true_iff {n : ℕ} {m : List Bool} :
 theorem computableInPolyTime_validFixedLengthInput :
     ComputableInPolyTime
       (fun p : ℕ × List Bool => validFixedLengthInput p.1 p.2)
-      (encProd encUnary encBits) encBool :=
-  ComputableInPolyTime.id'.snd'.length_bits_comp.decide_eq' ComputableInPolyTime.id'.fst'
+      (encProd encUnary encBits) encBool := by
+  realize_ppt [validFixedLengthInput]
 
 /-- The XOR-masked keyed hash family `H_tcr(k, m) = H(k ⊕ m)` of [BonehShoup2023], Section 8.11.3,
 equation (8.18), p. 338, at security parameter `n` (where keys and messages have length `n`). -/
@@ -131,11 +130,8 @@ uniformly strict PPT. -/
 theorem isPPT_xorTargetToSecondPreimage {adversary : TargetCollisionFinder}
     (ha : adversary.IsPPT) :
     IsPPT encBits (xorTargetToSecondPreimage adversary) := by
-  refine IsPPTOn.bind_with (ha.choose.preprocess (by fun_prop)) ?_
-  refine IsPPTOn.bind_with (ha.find.preprocess (prepare :=
-    fun p : (ℕ × List Bool) × (List Bool × List Bool) =>
-      (p.1.1, p.2.2, BitString.listXor p.1.1 [p.1.2, p.2.1])) (by fun_prop)) ?_
-  exact ComputableInPolyTime.isPPTOn (by fun_prop)
+  have ⟨hchoose, hfind⟩ := ha
+  realize_ppt [xorTargetToSecondPreimage]
 
 /-- **Theorem 8.12, concrete bound** ([BonehShoup2023], Section 8.11.3, pp. 338–339): for every
 target-collision adversary `adversary` attacking `xorTargetHash H` on `n`-bit messages and any
@@ -152,7 +148,6 @@ theorem succProbability_targetCollisionGame_xorTargetHash_le
       Game.succProbability
         (ProbComp.eval
           (secondPreimageGameOn H valid (xorTargetToSecondPreimage adversary) n)) := by
-  apply Game.succProbability_mono
   have hgame :
       ProbComp.eval (secondPreimageGameOn H valid (xorTargetToSecondPreimage adversary) n) =
         (ProbComp.eval (adversary.choose n)).bind fun choice =>
@@ -176,11 +171,11 @@ theorem succProbability_targetCollisionGame_xorTargetHash_le
   rw [hgame]
   simp only [targetCollisionGame, id_eq, ProbComp.eval_bind, ProbComp.eval_pure,
     BitString.eval_sampleList]
-  refine PMF.bind_apply_mono_on_support _ _ fun choice _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun k _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun m₁ _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun choice _ =>
+    Game.succProbability_bind_mono_on_support _ fun k _ =>
+      Game.succProbability_bind_mono_on_support _ fun m₁ _ => ?_
   cases hcol : isCollision (xorTargetHash H n) validFixedLengthInput n k choice.1 m₁
-  · simp
+  · simp [Game.succProbability]
   · rw [isCollision_eq_true_iff] at hcol
     obtain ⟨hm₀_len, hm₁_len, hne, hH⟩ := hcol
     rw [validFixedLengthInput_eq_true_iff] at hm₀_len hm₁_len

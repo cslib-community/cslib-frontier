@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Parameterized.VFPT
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Algebra.Polynomial.Coeff
 
@@ -570,15 +570,11 @@ private theorem weightTaggedFamily_mem_VP {p q : ℕ → ℕ}
     fun n => (unboundedSize (c n) + 2 + (p n + q n)) + (10 * q n + 1) + 1, by fun_prop, fun n => ?_⟩
   · have hpoly : PolynomiallyBounded
         (fun n => (unboundedPolynomial (c n) 0).totalDegree + 2 * q n) := by fun_prop
-    refine hpoly.mono_of_le fun n => (totalDegree_mul _ _).trans (Nat.add_le_add
-      (totalDegree_rename_le _ _) ?_)
-    have hdegTag : (weightTagPoly (K := K) (p n) (q n)).totalDegree ≤ 2 * q n := by
-      simpa [weightTagPoly, Nat.mul_comm] using
-        totalDegree_finsetProd_le_card_mul (s := Finset.univ) (d := 2)
-          fun j : Fin (q n) => fun _ => totalDegree_sub_le
-            (totalDegree_add_le (totalDegree_X_mul_X_le _ _) (by simp))
-            ((totalDegree_X_le _).trans (by decide))
-    exact hdegTag
+    refine hpoly.mono_of_le fun n => ?_
+    dsimp only [weightTagPoly]
+    total_degree
+    simp only [Finset.card_univ, Fintype.card_fin, show max (1 + 1) 1 = 2 by decide]
+    omega
   · obtain ⟨dc, hdcPoly, hdcSize⟩ := exists_binary_circuit_of_unbounded (c n)
     have hbase : ComputedWithin (unboundedPolynomial (c n) 0)
         (unboundedSize (c n) + 2 + (p n + q n)) :=

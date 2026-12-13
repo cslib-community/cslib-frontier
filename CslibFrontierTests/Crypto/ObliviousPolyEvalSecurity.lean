@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Security
 public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
@@ -33,7 +31,7 @@ Concrete execution and boundary checks over the order-11 Schnorr subgroup modulo
    exact encoded group elements `Q(xᵢ, S(xᵢ)) • g` on `d23` (while flipping a choice bit fails),
    and `opeExpReceiverReconstruct` recovers `5 • g = P(4) • g`.
 3. **Full-table non-hiding witness:** instantiating `opeChaffTable_full_ne_of_ne` on `d23` with
-   `k = 1`, `pts = [1, 2]`, and `n = 4` (`11 < 2⁴`) separates secrets `0` and `1`.
+   `k = 1`, `pts = [1, 2]`, and `n = 4` separates secrets `0` and `1`.
 4. **Fixed-group non-vacuity (`not_opeExpSenderPrivacy_const`):** for every
    `PrimeOrderGroupFamily F` and every fixed `d : F.Desc`, the constant-time PPT adversary
    `opeZeroBranchTest` distinguishes `opeExpSenderRealGame` (probability `1 / q` up to `1 / 2ⁿ`)
@@ -53,8 +51,15 @@ open scoped NNReal ENNReal
 /-! ### Concrete Schnorr group (`p = 23`, `q = 11`, `g = 2`) execution and boundary tests -/
 
 /-- Order-11 Schnorr subgroup modulo `23` with generator `2`. -/
-@[expose] def d23 : schnorrGroups.Desc :=
-  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
+@[expose] def d23 : schnorrGroups.Desc where
+  modulus := 23
+  order := 11
+  generatorResidue := 2
+  prime_modulus := by norm_num
+  prime_order := by norm_num
+  one_lt_generator := by norm_num
+  generator_lt := by norm_num
+  generator_pow := by norm_num
 
 /-- Concrete scalar OPE round-trip and wrong-bit boundary on `d23` (`q = 11`):
 `P(y) = 3 + 2 y + y²`, `α = 4`, `sTail = [5]`, `rTail = [6, 7]`, `pts = [1, 2, 3]`,
@@ -139,7 +144,7 @@ theorem exp_ope_d23_complete_and_boundary :
       [1, 2, 3].map fun x =>
         opeEvalPointNat (schnorrGroups.order d23) [3, 2, 1] [6, 7] x
           (opePolyEvalNat (schnorrGroups.order d23) (4 :: [5]) x) :=
-    opeSelectOT_senderEvalPairs_chaffPairs _ _ _ _ _ _ _ _ rfl rfl
+    opeSelectOT_senderEvalPairs_chaffPairs _ _ _ _ _ _ _ _ le_rfl le_rfl
   have hev : opePolyEvalNat (schnorrGroups.order d23) [3, 2, 1] 4 = 5 := by decide
   have hevZ : (opePolyOfList (schnorrGroups.order d23) [3, 2, 1]).eval
       (4 : ZMod (schnorrGroups.order d23)) = (5 : ZMod (schnorrGroups.order d23)) := by
@@ -151,13 +156,13 @@ theorem exp_ope_d23_complete_and_boundary :
   simpa only [Function.comp_def, Nat.cast_ofNat, hevZ] using hrec
 
 /-- Concrete instantiation of the full chaff-table non-hiding boundary on `d23`: with `k = 1`,
-`pts = [1, 2]` (`k + 1 = 2`), and `n = 4` (`11 < 2⁴`), secrets `0` and `1` induce distinct
+`pts = [1, 2]` (`k + 1 = 2`), and `n = 4`, secrets `0` and `1` induce distinct
 full chaff-table laws. -/
 theorem opeChaffTable_d23_full_ne :
     (ProbComp.eval (opeReceiverPrepare schnorrGroups 4 d23 1 0 [1, 2])).map Prod.snd ≠
       (ProbComp.eval (opeReceiverPrepare schnorrGroups 4 d23 1 1 [1, 2])).map Prod.snd :=
   opeChaffTable_full_ne_of_ne schnorrGroups 4 d23
-    (hpts := by decide) (hcard := by decide) (hn := by decide) (hne := by decide)
+    (hpts := by decide) (hcard := by decide) (hne := by decide)
 
 /-! ### Generic fixed-group non-vacuity (`not_opeExpSenderPrivacy_const`) -/
 
@@ -326,19 +331,24 @@ theorem not_opeExpSenderPrivacy_const (F : PrimeOrderGroupFamily) (d : F.Desc) :
       simp only [PMF.bind_map, PMF.map_comp, Function.comp_def] at h1 h2
       have hsum : (((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) =
           (((2 / 2 ^ n : ℝ≥0) : ℝ≥0∞)) := by
-        rw [← ENNReal.coe_add, ← add_div]; congr 1; ring
+        rw [← ENNReal.coe_add, ← add_div]
+        congr 1
+        ring
       exact Game.closeTo_iff_advantage_le.mp (hsum ▸ (h1.trans h2))
     have htri := (Game.advantage_triangle uReal _ uIdeal).trans
       (add_le_add hr ((Game.advantage_triangle _ _ uIdeal).trans (add_le_add le_rfl hi)))
     refine htri.trans_eq ?_
     have h12 : (1 : ℝ≥0) / 2 ^ n + (2 : ℝ≥0) / 2 ^ n = (3 : ℝ≥0) / 2 ^ n := by
-      rw [← add_div]; congr 1; norm_num
-    rw [← h12]; ac_rfl
+      rw [← add_div]
+      congr 1
+      norm_num
+    rw [← h12]
+    ac_rfl
   have hneg_u : Negligible (fun _ : ℕ => Game.advantage uReal uIdeal) := by
     negligible using hclose
   refine not_negligible_const ?_ hneg_u
   rw [Game.advantage, (succProbability_unif_zero_and_one (F.order d)).1,
-    (succProbability_unif_zero_and_one (F.order d)).2, ne_eq, nndist_eq_zero]
+    (succProbability_unif_zero_and_one (F.order d)).2, ne_eq, nnDist_eq_zero]
   intro heq
   have hq : (2 : ℝ) ≤ F.order d := by exact_mod_cast (F.prime_order d).two_le
   have hr : ((F.order d : ℝ))⁻¹ = ((F.order d : ℝ))⁻¹ ^ 2 := by

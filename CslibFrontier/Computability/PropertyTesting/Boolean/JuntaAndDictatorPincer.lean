@@ -24,9 +24,9 @@ import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.BooleanAnalysis.FriedgutJunta
 import CslibFrontier.Foundations.BooleanAnalysis.Linearity
-import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.BooleanAnalysis.Variance
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
-import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Probability.BitString.Rademacher
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
@@ -172,12 +172,6 @@ theorem blockInfluence_fourier_and_subadditive (f : (ι → Bool) → Bool) (T�
         fourierCoeff (fun x => signVal (f x)) S ^ 2 :=
       sum_nonneg fun _ _ => sq_nonneg _
     linarith
-
-private theorem relDist_eq_expect (f g : (ι → Bool) → Bool) :
-    (hammingDist f g : ℝ) / 2 ^ Fintype.card ι =
-      𝔼 x, if f x ≠ g x then (1 : ℝ) else 0 := by
-  simpa only [Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat] using
-    hammingDist_div_eq_expect (𝕜 := ℝ) f g
 
 /-- **Junta-distance-to-tail-influence bound**: `relDist(f, J-junta) ≤ blockInfluence Jᶜ f`
 [FischerKindlerRonSafraSamorodnitsky2004] [ODonnell2014]. -/
@@ -868,7 +862,7 @@ private theorem expect_disagree_flip {n : ℕ} (c : Fin n) (f g : BitString n �
   rw [Fintype.expect_equiv hinv.toPerm
       (fun x => if f (update x c (!x c)) ≠ g (update x c (!x c)) then (1 : ℝ) else 0)
       (fun x => if f x ≠ g x then (1 : ℝ) else 0) fun _ => rfl]
-  simpa only [Fintype.card_fin] using (relDist_eq_expect f g).symm
+  simpa only [Fintype.card_fin] using (hammingDist_div_two_pow_eq_expect f g).symm
 
 /-- Parity on a `(k + 1)`-element set is `1 / 2`-far from every `k`-junta. -/
 private theorem half_le_relDist_parityOn_of_junta {n k : ℕ} {S₀ : Finset (Fin n)}
@@ -904,7 +898,7 @@ private theorem half_le_relDist_parityOn_of_junta {n k : ℕ} {S₀ : Finset (Fi
     simp only [hpt, Fintype.expect_const]
   have hdist : (hammingDist (parityOn S₀) g : ℝ) / 2 ^ n =
       𝔼 x : BitString n, if parityOn S₀ x ≠ g x then (1 : ℝ) else 0 := by
-    simpa only [Fintype.card_fin] using relDist_eq_expect (parityOn S₀) g
+    simpa only [Fintype.card_fin] using hammingDist_div_two_pow_eq_expect (parityOn S₀) g
   have hflip_avg := expect_disagree_flip i₀ (parityOn S₀) g
   linarith
 
@@ -1124,23 +1118,9 @@ private theorem cg_expect_flip_eq_infl {n k : ℕ} (hkn : k + 1 ≤ n) (i₀ : F
   let emb : Fin k ↪ Fin n :=
     ⟨fun j => ⟨(i₀.succAbove j).val, lt_of_lt_of_le (i₀.succAbove j).isLt hkn⟩,
       fun _ _ h => i₀.succAbove_right_injective (Fin.ext (by simpa using congrArg Fin.val h))⟩
-  let e : {l : Fin n // l ∈ univ.map emb} ≃ Fin k :=
-    { toFun := fun l => (mem_map.1 l.property).choose
-      invFun := fun j => ⟨emb j, mem_map.2 ⟨j, mem_univ j, rfl⟩⟩
-      left_inv := fun ⟨l, hl⟩ => Subtype.ext (mem_map.1 hl).choose_spec.2
-      right_inv := fun j =>
-        emb.injective (mem_map.1 (mem_map.2 ⟨j, mem_univ j, rfl⟩)).choose_spec.2 }
-  have hrew (x : BitString n) :
-      cgDrop i₀ (cgProj hkn x) = fun j => x (e.symm j).val := rfl
-  simp only [hrew]
-  rw [Fintype.expect_restrict_coordinates (p := (· ∈ univ.map emb))
-    (fun y : {l : Fin n // l ∈ univ.map emb} → Bool =>
-      if f (Fin.insertNth i₀ false (fun j => y (e.symm j))) ≠
-        f (Fin.insertNth i₀ true (fun j => y (e.symm j))) then (1 : ℝ) else 0)]
-  convert Fintype.expect_comp_arrowCongr e
+  exact Fintype.expect_comp_embedding emb
     (fun z => if f (Fin.insertNth i₀ false z) ≠ f (Fin.insertNth i₀ true z)
       then (1 : ℝ) else 0)
-  rfl
 
 private theorem cg_far_of_infl {n k : ℕ} (hkn : k + 1 ≤ n) (f : BitString (k + 1) → Bool)
     (hinf : ∀ i₀ : Fin (k + 1), (1 / 3 : ℝ) ≤ cgInfl i₀ f) :
@@ -1165,7 +1145,7 @@ private theorem cg_far_of_infl {n k : ℕ} (hkn : k + 1 ≤ n) (f : BitString (k
       simp [flip, hne]
   have hdist_eq : (hammingDist (cgLiftNo hkn f) h : ℝ) / 2 ^ n =
       𝔼 x : BitString n, if cgLiftNo hkn f x ≠ h x then (1 : ℝ) else 0 := by
-    simpa only [Fintype.card_fin] using relDist_eq_expect (cgLiftNo hkn f) h
+    simpa only [Fintype.card_fin] using hammingDist_div_two_pow_eq_expect (cgLiftNo hkn f) h
   have hflip_avg := (expect_disagree_flip c₀ (cgLiftNo hkn f) h).trans hdist_eq
   have hpair (x : BitString n) :
       (if cgLiftNo hkn f x ≠ cgLiftNo hkn f (flip x) then (1 : ℝ) else 0) ≤
@@ -1746,7 +1726,7 @@ private theorem dictatorTest_reject_of_empty_parity (f : (ι → Bool) → Bool)
       1 - (dictatorTest ι).acceptProb f := by
   set δ : ℝ := (hammingDist f (parityOn ∅) : ℝ) / 2 ^ Fintype.card ι
   have hδ_eq : δ = 𝔼 z : ι → Bool, if f z ≠ false then (1 : ℝ) else 0 := by
-    simpa only [parityOn_empty] using relDist_eq_expect f (parityOn ∅)
+    simpa only [parityOn_empty] using hammingDist_div_two_pow_eq_expect f (parityOn ∅)
   have hp_le : (dictatorTest ι).acceptProb f ≤
       𝔼 w : ι → Bool, if (f ((fun _ => true) + w) ^^ f w) = true then (1 : ℝ) else 0 := by
     have h := dictatorTest_acceptProb_le_expect_of_imp f
@@ -1800,7 +1780,7 @@ private theorem dictatorTest_reject_of_large_parity (f : (ι → Bool) → Bool)
       4 * ((hammingDist f (parityOn S) : ℝ) / 2 ^ Fintype.card ι) := by
   set δ : ℝ := (hammingDist f (parityOn S) : ℝ) / 2 ^ Fintype.card ι
   have hδ_eq : δ = 𝔼 z : ι → Bool, if f z ≠ parityOn S z then (1 : ℝ) else 0 :=
-    relDist_eq_expect f (parityOn S)
+    hammingDist_div_two_pow_eq_expect f (parityOn S)
   have hp_le : (dictatorTest ι).acceptProb f ≤
       𝔼 u : ι → Bool, 𝔼 v : ι → Bool, 𝔼 w : ι → Bool,
         if (f u && f v) = (f ((fun l => u l && v l) + w) ^^ f w) then (1 : ℝ) else 0 := by

@@ -22,6 +22,9 @@ Connects the closed probabilistic sampler `Fin.val <$> ProbComp.unifFin (q - 1)`
 
 * `Cslib.ProbComp.eval_map_unifFinVal`: law of `Fin.val <$> ProbComp.unifFin (q - 1)` as
   `(PMF.uniformOfFintype (ZMod q)).map ZMod.val`.
+* `Cslib.ProbComp.eval_bind_unifFin_val`: bind form rewriting
+  `(ProbComp.unifFin (q - 1)).eval.bind (fun a => f a.val)` to a bind over
+  `PMF.uniformOfFintype (ZMod q)`.
 -/
 
 public section
@@ -45,5 +48,14 @@ theorem eval_map_unifFinVal (q : ℕ) [NeZero q] :
     | zero => exact absurd rfl (NeZero.ne 0)
     | succ m => rfl
   rw [eval_map, eval_unifFin, ← hmap, PMF.map_comp, hfun]
+
+/-- For `q ≠ 0`, binding a function of `Fin.val` over `(ProbComp.unifFin (q - 1)).eval` has the
+exact same distribution as binding the same function of `ZMod.val` over
+`PMF.uniformOfFintype (ZMod q)`. -/
+theorem eval_bind_unifFin_val {α : Type*} (q : ℕ) [NeZero q] (f : ℕ → PMF α) :
+    (unifFin (q - 1)).eval.bind (fun a => f a.val) =
+      (PMF.uniformOfFintype (ZMod q)).bind (fun z => f z.val) := by
+  simpa only [eval_map, PMF.bind_map, Function.comp_def] using
+    congrArg (·.bind f) (eval_map_unifFinVal q)
 
 end Cslib.ProbComp

@@ -140,7 +140,7 @@ theorem mask_fits_of_valueEnvelope {w d W : ℕ} (h : Fits w (valueEnvelope d W)
 private theorem width_ge_three_of_fits {w B : ℕ} (hfit : Fits w (8 * B + 4)) : 3 ≤ w := by
   by_contra h
   have hw : w = 0 ∨ w = 1 ∨ w = 2 := by omega
-  rcases hw with rfl | rfl | rfl <;> { simp only [Fits] at hfit; omega }
+  rcases hw with rfl | rfl | rfl <;> wram_omega
 
 private theorem signedFits_of_natAbs_le {w B : ℕ} (hfit : Fits w (8 * B + 4)) {z : ℤ}
     (hz : z.natAbs ≤ B) : GenericRAM.Signed.Fits (w - 2) z := by
@@ -150,8 +150,7 @@ private theorem signedFits_of_natAbs_le {w B : ℕ} (hfit : Fits w (8 * B + 4)) 
     ring
   have hB : B < 2 ^ ((w - 2) - 1) := by
     rw [show (w - 2) - 1 = w - 3 by omega]
-    simp only [Fits] at hfit
-    omega
+    wram_omega
   have hcast : ((2 ^ ((w - 2) - 1) : ℕ) : ℤ) = (2 : ℤ) ^ ((w - 2) - 1) := by norm_cast
   exact ⟨by omega, by omega, by omega⟩
 

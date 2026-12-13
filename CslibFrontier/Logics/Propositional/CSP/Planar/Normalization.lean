@@ -65,17 +65,15 @@ add_decl_doc Symbol.ofNat_ctorIdx
   | .relation => n
   | .disequality => 2
 
+open Classical in
 /-- Width-guarded interpretation of the original relation and disequality.
 The classical membership decision is fixed-language preprocessing, with no runtime claim. -/
 @[expose] noncomputable def sem {n : ℕ} (R : Set (Fin n → Bool)) :
-    Symbol → List Bool → Bool := by
-  classical
-  exact fun r xs => match r with
-  | .relation => if h : xs.length = n then
+    Symbol → List Bool → Bool
+  | .relation, xs => if h : xs.length = n then
       decide ((fun i : Fin n => xs[i.val]'(by omega)) ∈ R) else false
-  | .disequality => match xs with
-      | [a, b] => decide (a ≠ b)
-      | _ => false
+  | .disequality, [a, b] => decide (a ≠ b)
+  | .disequality, _ => false
 
 /-- The input symbol evaluates its tuple in exactly the original port order. -/
 @[simp] theorem sem_relation {n : ℕ} (R : Set (Fin n → Bool)) (x : Fin n → Bool) :

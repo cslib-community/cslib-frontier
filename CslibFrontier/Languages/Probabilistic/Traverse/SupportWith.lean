@@ -11,6 +11,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Semantics
 public import Mathlib.Data.List.Forall2
+import Cslib.Foundations.Control.Monad.IsMonadHom.List
 
 /-!
 # Traversing a list with an oracle program
@@ -48,9 +49,9 @@ namespace Cslib.ProbOracleComp
 theorem run_mapM {Q I R : Type} {spec : Q → Type} (program : I → ProbOracleComp spec R)
     (xs : List I) (oracle : (q : Q) → ProbComp (spec q)) :
     (xs.mapM program).run oracle = xs.mapM (fun x => (program x).run oracle) := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih => simp [List.mapM_cons, ih]
+  have hom : IsMonadHom (ProbOracleComp spec) ProbComp (fun p => p.run oracle) :=
+    .mk' (fun a => run_pure a oracle) (fun p k => run_bind p k oracle)
+  exact hom.map_listMapM program xs
 
 /-- Against a fixed function, a list of external queries returns the list of its values. -/
 theorem run_mapM_query {Q R : Type} (f : Q → R) (xs : List Q) :

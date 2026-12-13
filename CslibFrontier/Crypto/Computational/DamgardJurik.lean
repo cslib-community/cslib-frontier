@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Paillier.Algebra
 public import Cslib.Probability.PMF
 public import Mathlib.Data.Nat.Factorial.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Nat.Prime.Factorial
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.NumberTheory.Basic
@@ -128,12 +129,8 @@ theorem one_add_pow_eq_sum (k i : ℕ) :
 private theorem one_add_pow_eq_one_add_mul (k i : ℕ) :
     (1 + (n : ZMod (n ^ (k + 1)))) ^ i =
       1 + n * ((∑ j ∈ Finset.range k, i.choose (j + 1) * n ^ j : ℕ) : ZMod (n ^ (k + 1))) := by
-  rw [one_add_pow_eq_sum, Finset.sum_range_succ', Nat.choose_zero_right, Nat.cast_one, pow_zero,
-    mul_one, add_comm _ (1 : ZMod (n ^ (k + 1)))]
-  congr 1
-  push_cast
-  rw [Finset.mul_sum]
-  exact Finset.sum_congr rfl fun j _ => by ring
+  sum_ring [one_add_pow_eq_sum, Finset.sum_range_succ', Nat.choose_zero_right, Nat.cast_sum,
+    Nat.cast_mul, Nat.cast_pow]
 
 /-- An element congruent to `1` modulo `n` has `n ^ s`-th power `1` in `ZMod (n ^ (s + 1))`. -/
 theorem pow_pow_eq_one_of_dvd {s : ℕ} {x : ZMod (n ^ (s + 1))}

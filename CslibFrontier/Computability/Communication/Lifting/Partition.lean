@@ -8,13 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Lifting.Density
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.List
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Pigeonhole
-import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -61,7 +57,7 @@ can be fixed on the blocks of `I` at the cost of a factor `2 ^ (m #I)`.
   BPP*][GoosPitassiWatson2017]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.Lifting
 
@@ -101,8 +97,8 @@ abbrev agreeOn (W : Finset (Fin n → Fin m)) (I : Finset (Fin n)) (α : Fin n �
 
 /-- The vectors of `W` are too concentrated on `I`: more than a `τ ^ (-#I)` fraction agrees with
 `α` there. -/
-def Violates (τ : ℝ) (W : Finset (Fin n → Fin m)) (I : Finset (Fin n)) (α : Fin n → Fin m) :
-    Prop :=
+@[expose] def Violates (τ : ℝ) (W : Finset (Fin n → Fin m)) (I : Finset (Fin n))
+    (α : Fin n → Fin m) : Prop :=
   (#W : ℝ) < #(agreeOn W I α) * τ ^ #I
 
 /-- For disjoint `I` and `J`, agreeing with `if i ∈ I then α i else β i` on `I ∪ J` is agreeing
@@ -353,8 +349,7 @@ private theorem card_le_two_mul_card_sdiff_biUnion_allowing {X : Finset (Fin n �
           gcongr
           exact sum_card_le_of_pairwise hL.subset hL.pairwise
       _ = #Y / 2 := by field_simp
-  have h2 : (#Y : ℝ) ≤ #Ygood + #Ybad := by exact_mod_cast card_le_card_sdiff_add_card
-  linarith
+  cast_linarith [show #Y ≤ #Ygood + #Ybad from card_le_card_sdiff_add_card]
 
 open Classical in
 /-- The union `L.toFinset.biUnion Piece.P` of the pieces of a partition of `X` is a subset of `X`
@@ -404,7 +399,7 @@ theorem exists_piece_forall_le_card_filter {X X₀ : Finset (Fin n → Fin m)}
     (fun x hx x' hx' i hi => hXfix x (hX'X hx) x' (hX'X hx') i hi)
     hX'dense (fun y hy y' hy' i hi => hYfix y (sdiff_subset hy) y' (sdiff_subset hy') i hi)
     (by rw [pow_succ]; nlinarith [pow_pos (by norm_num : (0 : ℝ) < 2) D])
-    (by push_cast; linarith) βx
+    (by cast_linarith) βx
   have hex : ∃ q ∈ L, x ∈ q.P := by
     simpa only [mem_biUnion, List.mem_toFinset] using
       (show x ∈ L.toFinset.biUnion Piece.P from hx)
@@ -448,10 +443,8 @@ theorem exists_fix_blocks (Y : Finset (Fin n → Fin m → Bool)) (I : Finset (F
     intro y hy
     obtain ⟨hyA, hyg⟩ := mem_filter.mp hy
     exact mem_filter.mpr ⟨(mem_filter.mp hyA).1, fun i hi => congrFun (hyg.trans hy₀g.symm) ⟨i, hi⟩⟩
-  have hle : (#((allowing Y I α β).filter fun y => f y = g) : ℝ) ≤
-      #(Y.filter fun y => ∀ i ∈ I, y i = y₀ i) := by exact_mod_cast card_le_card hsub
   rw [div_le_iff₀ (by positivity)] at hg
-  nlinarith [pow_pos (by norm_num : (0 : ℝ) < 2) (m * #I)]
+  cast_nlinarith [card_le_card hsub, pow_pos (by norm_num : (0 : ℝ) < 2) (m * #I)]
 
 end PhaseII
 

@@ -251,7 +251,7 @@ of the tree of `j` if `j` is correct. -/
 theorem om_state_cons (i j : P) (τ : List P) :
     (om P t).state F adv x (j :: τ).length i (j :: τ) =
       if j ∈ F then adv τ.length j i τ else (om P t).state F adv x τ.length j τ := by
-  by_cases hj : j ∈ F <;> simp [Protocol.state, om, hj]
+  by_cases hj : j ∈ F <;> simp [SyncProtocol.state, om, hj]
 
 /-- The tree of frozen entries: the entry of `i` at `σ` after round `σ.length`. -/
 private def tree (t : ℕ) (i : P) (σ : List P) : Bool :=
@@ -316,7 +316,7 @@ theorem solvesByzantineAgreement_om (hn : 3 * t < Fintype.card P) {R : ℕ} (hR 
 
 /-- **Byzantine agreement is solvable exactly when `n ≤ 1` or `n > 3t`.** For `R ≥ t + 1`, some
 protocol on `n` processes solves Byzantine agreement against `t` faults in `R` rounds exactly when
-`n ≤ 1` or `3t < n`: `Protocol.ownInput` and `om` solve it
+`n ≤ 1` or `3t < n`: `SyncProtocol.ownInput` and `om` solve it
 [Lamport, Shostak and Pease, Theorem 1][LamportShostakPease1982], and the node bound
 [Fischer, Lynch and Merritt, Theorem 1][FischerLynchMerritt1985] excludes `2 ≤ n ≤ 3t`. Whether
 fewer than `t + 1` rounds suffice is not addressed here. -/
@@ -328,7 +328,7 @@ theorem exists_solvesByzantineAgreement_iff (n t : ℕ) {R : ℕ} (hR : t + 1 �
         (by simp only [Fintype.card_fin]; omega) h, ?_⟩
   rintro (hn | hn)
   · have := Fin.subsingleton_iff_le_one.2 hn
-    exact ⟨_, _, _, Protocol.solvesByzantineAgreement_ownInput t R⟩
+    exact ⟨_, _, _, SyncProtocol.solvesByzantineAgreement_ownInput t R⟩
   · exact ⟨_, _, _, solvesByzantineAgreement_om (by simpa using hn) hR⟩
 
 /-! ### `om1` is `OM(1)` -/
@@ -345,11 +345,11 @@ private theorem om_one_state_two (adv : ℕ → P → P → P → Bool) (i : P) 
     ∀ j k, (om P 1).state F (om1Adv adv) x 2 i [j, k] = ((om1 P).state F adv x 2 i).report j k := by
   have heard (i k : P) : (om P 1).state F (om1Adv adv) x 1 i [k] =
       ((om1 P).state F adv x 1 i).heard k := by
-    by_cases hk : k ∈ F <;> simp [Protocol.state, om, om1, om1Adv, hk]
+    by_cases hk : k ∈ F <;> simp [SyncProtocol.state, om, om1, om1Adv, hk]
   refine ⟨rfl, heard i, fun j k => ?_⟩
   by_cases hj : j ∈ F
-  · simp [Protocol.state, om, om1, om1Adv, hj]
-  · simpa [Protocol.state, om, om1, hj] using heard j k
+  · simp [SyncProtocol.state, om, om1, om1Adv, hj]
+  · simpa [SyncProtocol.state, om, om1, hj] using heard j k
 
 private theorem om_one_state_eq_two (adv : ℕ → P → P → P → Bool) (R : ℕ) (i : P) (σ : List P)
     (hσ : σ.length ≤ 2) :
@@ -363,7 +363,7 @@ theorem om1_decision_eq_om_decision (adv : ℕ → P → P → P → Bool) {R : 
     (hi : i ∉ F) : (om1 P).decision F adv x R i = (om P 1).decision F (om1Adv adv) x R i := by
   obtain ⟨R, rfl⟩ := Nat.exists_eq_add_of_le' hR
   obtain ⟨-, _, hreport⟩ := om_one_state_two F x adv i
-  rw [Protocol.decision, om1_state_add_two, om_decision]
+  rw [SyncProtocol.decision, om1_state_add_two, om_decision]
   refine strictMajorityOn_congr fun c _ => ?_
   have hcompl : [c].toFinsetᶜ = univ.erase c := by
     ext

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Communication.Randomized
 public import CslibFrontier.Computability.Streaming.Basic
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 
 /-!
 # Multi-pass streaming algorithms give protocols
@@ -332,10 +332,9 @@ theorem Randomized.ecomplexityFun_le_of_spaceLE (μ : Randomized σ α β) {p m 
     (Probability.PMF.maxCost_map_le_of_le Protocol.depth P μ fun A hA => by
       simp only [P, dite_eq_left (hμ A hA)]
       exact A.depth_toProtocol_le hp m b _ u v d)
-  unfold PublicCoin.errorProb Probability.PMF.errorProb
-  rw [PMF.toOuterMeasure_map_apply]
-  refine (ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
-    (PMF.toOuterMeasure_mono _ fun A ⟨hA, hsupp⟩ => ?_)).trans (hf x y)
+  rw [PublicCoin.errorProb, Probability.PMF.errorProb, PMF.toOuterMeasure_map_apply]
+  refine (Probability.PMF.toOuterMeasure_toReal_mono_on_support _ fun A hsupp hA => ?_).trans
+    (hf x y)
   have hs := hμ A hsupp
   simp only [Set.mem_preimage, Set.mem_ofPred_eq, P, dite_eq_left hs] at hA ⊢
   rwa [A.run_toProtocol hp hs.choose_spec u v d (hm x y), eq_comm] at hA

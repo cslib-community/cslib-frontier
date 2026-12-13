@@ -11,11 +11,13 @@ public import CslibFrontier.Probability.MutualInformation
 public import Mathlib.Topology.Basic
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Topology.Algebra.Ring.Basic
 import Mathlib.Topology.Order.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
+import CslibFrontier.Probability.PMF.Marginal
 
 /-!
 # Copy Lemma and non-Shannon information inequalities
@@ -57,8 +59,9 @@ variable, this file proves:
   coincides with Zhang–Yeung (`dfzRule2Expr_one_eq_zhangYeung`); at `s = 2` it matches eq. (40)
   (Section V, p. 8) of [DoughertyFreilingZeger2011].
 * **Strict separation `closure (Γ*_n) ≠ Γ_n` for all `n ≥ 4`** (`vamos4Vec`,
-  `vamos4Vec_isPolymatroid`, `zhangYeungExpr_vamos4Vec`, `matusSecondExpr_vamos4Vec`,
-  `vamos4Vec_not_mem_almostEntropic`, and `almostEntropicCone_ne_polymatroids`): Theorem 4,
+  `vamos4Vec_isPolymatroid`, `zhangYeungExpr_vamos4Vec`, `matusFirstExpr_vamos4Vec`,
+  `matusSecondExpr_vamos4Vec`, `vamos4Vec_not_mem_almostEntropic`, and
+  `almostEntropicCone_ne_polymatroids`): Theorem 4,
   eq. (26) (p. 1443) of [ZhangYeung1998], using the 4-variable witness with scale `a = 1` and
   `(X, Y, Z, U) = (0, 1, 2, 3)`, lifted to `n ≥ 4`.
 
@@ -162,27 +165,16 @@ theorem condCopy_apply (P : PMF (α × β × γ)) (c : α) (a : β) (b : γ) (a'
 /-- Projecting `condCopy P` onto the original coordinates `(C, A, B)` recovers `P`. -/
 theorem condCopy_map_orig (P : PMF (α × β × γ)) :
     (condCopy P).map (fun ⟨c, a, b, _⟩ => (c, a, b)) = P := by
-  simp only [condCopy, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  change P.bind (fun t => (conditionalSnd _ t.1).map (Function.const β t)) = P
-  simp only [PMF.map_const, PMF.bind_pure]
+  dsimp only [condCopy]
+  pmf_swap
 
 /-- Projecting `condCopy P` onto `(C, A')` recovers the `(C, A)` marginal of `P`
 ([DoughertyFreilingZeger2011], Lemma 2, property C1, p. 3). -/
 theorem condCopy_map_copy (P : PMF (α × β × γ)) :
     (condCopy P).map (fun ⟨c, _, _, a'⟩ => (c, a')) = P.map (fun ⟨c, a, _⟩ => (c, a)) := by
-  calc (condCopy P).map (fun ⟨c, _, _, a'⟩ => (c, a'))
-    _ = P.bind (fun t =>
-          (conditionalSnd (P.map fun ⟨c', a', _⟩ => (c', a')) t.1).map (t.1, ·)) := by
-          simp only [condCopy, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    _ = (P.map Prod.fst).bind
-          (fun c => (conditionalSnd (P.map fun ⟨c', a', _⟩ => (c', a')) c).map (c, ·)) := by
-          rw [PMF.bind_map]
-          rfl
-    _ = ((P.map fun ⟨c', a', _⟩ => (c', a')).map Prod.fst).bind
-          (fun c => (conditionalSnd (P.map fun ⟨c', a', _⟩ => (c', a')) c).map (c, ·)) := by
-          rw [PMF.map_comp]
-          rfl
-    _ = P.map (fun ⟨c, a, _⟩ => (c, a)) := bind_conditionalSnd _
+  rw [← bind_conditionalSnd (P.map fun ⟨c', a', _⟩ => (c', a'))]
+  dsimp only [condCopy]
+  pmf_swap
 
 /-- In `condCopy P`, the copy `A'` is conditionally independent of `(A, B)` given `C`:
 `I((A, B); A' | C) = 0` ([DoughertyFreilingZeger2011], Lemma 2, property C2, p. 3). -/
@@ -260,6 +252,22 @@ theorem smul {c : ℝ} (hc : 0 ≤ c) (hh : IsPolymatroid h) :
   mono hST := mul_le_mul_of_nonneg_left (hh.mono hST) hc
   submod S T := by nlinarith [hh.submod S T]
 
+/-- `IsPolymatroid` is closed under union-preserving subset-block pullbacks
+`S ↦ h (S.biUnion f)`. -/
+theorem comp_biUnion {m : ℕ} (hh : IsPolymatroid h) (f : Fin m → Finset (Fin n)) :
+    IsPolymatroid (fun S : Finset (Fin m) => h (S.biUnion f)) where
+  empty_eq := by simpa using hh.empty_eq
+  mono hST := hh.mono (Finset.biUnion_subset_biUnion_of_subset_left f hST)
+  submod S T := by
+    have h1 : (S ∪ T).biUnion f = S.biUnion f ∪ T.biUnion f := Finset.union_biUnion
+    have h2 : (S ∩ T).biUnion f ⊆ S.biUnion f ∩ T.biUnion f := fun x hx => by
+      rcases Finset.mem_biUnion.mp hx with ⟨i, hi, hix⟩
+      rw [Finset.mem_inter] at hi
+      exact Finset.mem_inter.mpr ⟨Finset.mem_biUnion.mpr ⟨i, hi.1, hix⟩,
+        Finset.mem_biUnion.mpr ⟨i, hi.2, hix⟩⟩
+    rw [h1]
+    linarith [hh.mono h2, hh.submod (S.biUnion f) (T.biUnion f)]
+
 theorem vecCondMutualInfo_nonneg (hh : IsPolymatroid h) (A B C : Finset (Fin n)) :
     0 ≤ vecCondMutualInfo h A B C := by
   have hsub := hh.submod (A ∪ C) (B ∪ C)
@@ -327,6 +335,51 @@ random variables. -/
 /-- The almost-entropic cone `closure (Γ*_n)`. -/
 @[expose] def AlmostEntropicCone (n : ℕ) : Set (Finset (Fin n) → ℝ) :=
   closure (EntropicRegion n)
+
+/-- Evaluating `entVec P` on a singleton `{i}` gives the entropy of coordinate `i`. -/
+theorem entVec_singleton {n : ℕ} {α : Fin n → Type*} [∀ r, Finite (α r)]
+    (P : PMF (∀ r, α r)) (i : Fin n) :
+    entVec P {i} = entropy (P.map fun x => x i) := by
+  unfold entVec
+  have he : Function.Injective (fun y : (∀ r : ↥({i} : Finset (Fin n)), α r) => y ⟨i, by simp⟩) :=
+    fun _ _ h => funext fun ⟨r, hr⟩ => by
+      obtain rfl := Finset.mem_singleton.mp hr
+      exact h
+  rw [← entropy_map_of_injective _ he, PMF.map_comp]
+  rfl
+
+/-- Evaluating `entVec P` on a pair `{i, j}` gives the joint entropy of coordinates `i` and `j`. -/
+theorem entVec_pair {n : ℕ} {α : Fin n → Type*} [∀ r, Finite (α r)]
+    (P : PMF (∀ r, α r)) (i j : Fin n) :
+    entVec P {i, j} = entropy (P.map fun x => (x i, x j)) := by
+  unfold entVec
+  have he : Function.Injective
+      (fun y : (∀ r : ↥({i, j} : Finset (Fin n)), α r) => (y ⟨i, by simp⟩, y ⟨j, by simp⟩)) :=
+    fun _ _ h => funext fun ⟨r, hr⟩ => by
+      rcases Finset.mem_insert.mp hr with rfl | hr
+      · exact congrArg Prod.fst h
+      · obtain rfl := Finset.mem_singleton.mp hr
+        exact congrArg Prod.snd h
+  rw [← entropy_map_of_injective _ he, PMF.map_comp]
+  rfl
+
+/-- Evaluating `entVec P` on a triple `{i, j, k}` gives the joint entropy of coordinates
+`i`, `j`, and `k`. -/
+theorem entVec_triple {n : ℕ} {α : Fin n → Type*} [∀ r, Finite (α r)]
+    (P : PMF (∀ r, α r)) (i j k : Fin n) :
+    entVec P {i, j, k} = entropy (P.map fun x => (x i, x j, x k)) := by
+  unfold entVec
+  have he : Function.Injective (fun y : (∀ r : ↥({i, j, k} : Finset (Fin n)), α r) =>
+      (y ⟨i, by simp⟩, y ⟨j, by simp⟩, y ⟨k, by simp⟩)) :=
+    fun _ _ h => funext fun ⟨r, hr⟩ => by
+      rcases Finset.mem_insert.mp hr with rfl | hr
+      · exact congrArg Prod.fst h
+      · rcases Finset.mem_insert.mp hr with rfl | hr
+        · exact congrArg (fun p => p.2.1) h
+        · obtain rfl := Finset.mem_singleton.mp hr
+          exact congrArg (fun p => p.2.2) h
+  rw [← entropy_map_of_injective _ he, PMF.map_comp]
+  rfl
 
 /-- Any universe-polymorphic finite tuple of random variables has its entropy vector in
 `EntropicRegion n`. -/
@@ -614,16 +667,12 @@ theorem entVec_copyTuple_map {n : ℕ} {α : Fin n → Type u} [∀ i, Finite (�
     calc ((copyTuple P C U).map (S.map Fin.castSuccEmb).restrict).map g
       _ = ((condCopy (P.map fun x => (C.restrict x, U.restrict x, x))).map
             (fun ⟨c, u, x, _⟩ => (c, u, x))).map (fun t => S.restrict t.2.2) := by
-            simp only [copyTuple, PMF.map_comp]
-            congr 1
-            funext t
-            funext ⟨k, hk⟩
-            exact castCopyCoord_copyVec t.2.2.2 t.2.2.1 k
+            rw [copyTuple, PMF.map_comp, PMF.map_comp]
+            exact (map_map_eq_map _ fun t => funext fun ⟨k, hk⟩ =>
+              (castCopyCoord_copyVec t.2.2.2 t.2.2.1 k).symm).symm
       _ = (P.map fun x => (C.restrict x, U.restrict x, x)).map (fun t => S.restrict t.2.2) := by
             rw [condCopy_map_orig]
-      _ = P.map S.restrict := by
-            rw [PMF.map_comp]
-            rfl
+      _ = P.map S.restrict := map_map_eq_map P fun _ => rfl
   rw [entVec, entVec, ← hlaw]
   exact (entropy_map_of_injective _ hg).symm
 
@@ -1276,60 +1325,6 @@ theorem matusSecond_ineq_almostEntropic (s : ℕ) {n : ℕ} {h : Finset (Fin n) 
   rw [← matusFiveExpr_eq_matusSecond]
   exact matusFive_ineq_almostEntropic s hh C D A B B
 
-private theorem entVec_map_of_injective {Ω : Type*} {n : ℕ} {T : Fin n → Type}
-    [∀ i, Finite (T i)] (ν : PMF Ω) (tuple : Ω → ∀ i, T i) (S : Finset (Fin n))
-    {τ : Type*} [Finite τ] (g : (∀ i : ↥S, T i) → τ) (hg : Function.Injective g)
-    (f : Ω → τ) (hfg : ∀ ω, g (S.restrict (tuple ω)) = f ω) :
-    entVec (ν.map tuple) S = entropy (ν.map f) := by
-  rw [entVec, PMF.map_comp, ← entropy_map_of_injective _ hg, PMF.map_comp]
-  exact congrArg entropy (congrArg (ν.map ·) (funext hfg))
-
-private theorem entVec_map_one {Ω : Type*} {n : ℕ} {T : Fin n → Type} [∀ i, Finite (T i)]
-    (ν : PMF Ω) (tuple : Ω → ∀ i, T i) {i : Fin n} {τ : Type*} [Finite τ]
-    (f : Ω → τ) (e : τ ≃ T i) (hi : ∀ ω, tuple ω i = e (f ω)) :
-    entVec (ν.map tuple) {i} = entropy (ν.map f) :=
-  entVec_map_of_injective ν tuple {i} (fun y => e.symm (y ⟨i, by simp⟩))
-    (fun _ _ h => funext fun ⟨r, hr⟩ => by
-      obtain rfl := Finset.mem_singleton.mp hr
-      exact e.symm.injective h)
-    f fun ω => by simp [Finset.restrict, hi ω]
-
-private theorem entVec_map_two {Ω : Type*} {n : ℕ} {T : Fin n → Type} [∀ i, Finite (T i)]
-    (ν : PMF Ω) (tuple : Ω → ∀ i, T i) {i j : Fin n} {τ₁ τ₂ : Type*} [Finite τ₁] [Finite τ₂]
-    (f₁ : Ω → τ₁) (f₂ : Ω → τ₂) (e₁ : τ₁ ≃ T i) (e₂ : τ₂ ≃ T j)
-    (h₁ : ∀ ω, tuple ω i = e₁ (f₁ ω)) (h₂ : ∀ ω, tuple ω j = e₂ (f₂ ω)) :
-    entVec (ν.map tuple) ({i} ∪ {j}) = entropy (ν.map fun ω => (f₁ ω, f₂ ω)) :=
-  entVec_map_of_injective ν tuple ({i} ∪ {j})
-    (fun y => (e₁.symm (y ⟨i, by simp⟩), e₂.symm (y ⟨j, by simp⟩)))
-    (fun _ _ h => funext fun ⟨r, hr⟩ => by
-      rcases Finset.mem_union.mp hr with hr | hr
-      · obtain rfl := Finset.mem_singleton.mp hr
-        exact e₁.symm.injective (congrArg Prod.fst h)
-      · obtain rfl := Finset.mem_singleton.mp hr
-        exact e₂.symm.injective (congrArg Prod.snd h))
-    (fun ω => (f₁ ω, f₂ ω)) fun ω => by simp [Finset.restrict, h₁ ω, h₂ ω]
-
-private theorem entVec_map_three {Ω : Type*} {n : ℕ} {T : Fin n → Type} [∀ i, Finite (T i)]
-    (ν : PMF Ω) (tuple : Ω → ∀ i, T i) {i j k : Fin n} {τ₁ τ₂ τ₃ : Type*}
-    [Finite τ₁] [Finite τ₂] [Finite τ₃]
-    (f₁ : Ω → τ₁) (f₂ : Ω → τ₂) (f₃ : Ω → τ₃)
-    (e₁ : τ₁ ≃ T i) (e₂ : τ₂ ≃ T j) (e₃ : τ₃ ≃ T k)
-    (h₁ : ∀ ω, tuple ω i = e₁ (f₁ ω)) (h₂ : ∀ ω, tuple ω j = e₂ (f₂ ω))
-    (h₃ : ∀ ω, tuple ω k = e₃ (f₃ ω)) :
-    entVec (ν.map tuple) ({i} ∪ ({j} ∪ {k})) = entropy (ν.map fun ω => (f₁ ω, f₂ ω, f₃ ω)) :=
-  entVec_map_of_injective ν tuple ({i} ∪ ({j} ∪ {k}))
-    (fun y => (e₁.symm (y ⟨i, by simp⟩), e₂.symm (y ⟨j, by simp⟩), e₃.symm (y ⟨k, by simp⟩)))
-    (fun _ _ h => funext fun ⟨r, hr⟩ => by
-      rcases Finset.mem_union.mp hr with hr | hr
-      · obtain rfl := Finset.mem_singleton.mp hr
-        exact e₁.symm.injective (congrArg Prod.fst h)
-      · rcases Finset.mem_union.mp hr with hr | hr
-        · obtain rfl := Finset.mem_singleton.mp hr
-          exact e₂.symm.injective (congrArg (fun p => p.2.1) h)
-        · obtain rfl := Finset.mem_singleton.mp hr
-          exact e₃.symm.injective (congrArg (fun p => p.2.2) h))
-    (fun ω => (f₁ ω, f₂ ω, f₃ ω)) fun ω => by simp [Finset.restrict, h₁ ω, h₂ ω, h₃ ω]
-
 /-- **Direct PMF form of the Zhang–Yeung inequality** ([ZhangYeung1998], Section II, Theorem 3,
 eqs. (20)–(21), p. 1442, under `(X, Y, Z, U) = (A, B, C, D)`, for finite-alphabet `PMF`s):
 for any joint law `ν : PMF Ω` and any four finite-valued random variables `A, B, C, D`,
@@ -1358,27 +1353,36 @@ theorem zhangYeung_ineq_pmf {Ω α β γ δ : Type*} [Finite α] [Finite β] [Fi
     | 3 => eD (D ω)
   have hzy := zhangYeung_ineq_entropic ⟨T, hfinT, ν.map tuple, rfl⟩ {0} {1} {2} {3}
   rw [zhangYeungExpr_eq_classic] at hzy
-  have hA := entVec_map_one ν tuple (i := 0) A eA fun _ => rfl
-  have hB := entVec_map_one ν tuple (i := 1) B eB fun _ => rfl
-  have hC := entVec_map_one ν tuple (i := 2) C eC fun _ => rfl
-  have hD := entVec_map_one ν tuple (i := 3) D eD fun _ => rfl
-  have hAB := entVec_map_two ν tuple (i := 0) (j := 1) A B eA eB (fun _ => rfl) fun _ => rfl
-  have hCD := entVec_map_two ν tuple (i := 2) (j := 3) C D eC eD (fun _ => rfl) fun _ => rfl
-  have hAC := entVec_map_two ν tuple (i := 0) (j := 2) A C eA eC (fun _ => rfl) fun _ => rfl
-  have hAD := entVec_map_two ν tuple (i := 0) (j := 3) A D eA eD (fun _ => rfl) fun _ => rfl
-  have hBC := entVec_map_two ν tuple (i := 1) (j := 2) B C eB eC (fun _ => rfl) fun _ => rfl
-  have hBD := entVec_map_two ν tuple (i := 1) (j := 3) B D eB eD (fun _ => rfl) fun _ => rfl
-  have hACD := entVec_map_three ν tuple (i := 0) (j := 2) (k := 3) A C D eA eC eD
-    (fun _ => rfl) (fun _ => rfl) fun _ => rfl
-  have hBCD := entVec_map_three ν tuple (i := 1) (j := 2) (k := 3) B C D eB eC eD
-    (fun _ => rfl) (fun _ => rfl) fun _ => rfl
   unfold vecMutualInfo vecCondMutualInfo at hzy
   simp only [Finset.union_comm ({2} : Finset (Fin 4)) {0},
     Finset.union_comm ({3} : Finset (Fin 4)) {0}, Finset.union_comm ({2} : Finset (Fin 4)) {1},
     Finset.union_comm ({3} : Finset (Fin 4)) {1},
     Finset.union_comm ({2} ∪ {3} : Finset (Fin 4)) {0},
     Finset.union_comm ({2} ∪ {3} : Finset (Fin 4)) {1}] at hzy
-  rw [hA, hB, hC, hD, hAB, hCD, hAC, hAD, hBC, hBD, hACD, hBCD] at hzy
+  simp only [Finset.singleton_union, entVec_singleton, entVec_pair, entVec_triple,
+    PMF.map_comp, Function.comp_def, tuple] at hzy
+  rw [entropy_map_eq_of_comp ν eA.injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν eB.injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν eC.injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν eD.injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (A ω, B ω)) (G := fun ω => (eA (A ω), eB (B ω)))
+      (eA.prodCongr eB).injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (C ω, D ω)) (G := fun ω => (eC (C ω), eD (D ω)))
+      (eC.prodCongr eD).injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (A ω, C ω)) (G := fun ω => (eA (A ω), eC (C ω)))
+      (eA.prodCongr eC).injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (A ω, D ω)) (G := fun ω => (eA (A ω), eD (D ω)))
+      (eA.prodCongr eD).injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (B ω, C ω)) (G := fun ω => (eB (B ω), eC (C ω)))
+      (eB.prodCongr eC).injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (B ω, D ω)) (G := fun ω => (eB (B ω), eD (D ω)))
+      (eB.prodCongr eD).injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (A ω, C ω, D ω))
+      (G := fun ω => (eA (A ω), eC (C ω), eD (D ω)))
+      (eA.prodCongr (eC.prodCongr eD)).injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (B ω, C ω, D ω))
+      (G := fun ω => (eB (B ω), eC (C ω), eD (D ω)))
+      (eB.prodCongr (eC.prodCongr eD)).injective fun _ _ => rfl] at hzy
   rw [mutualInfo_map, mutualInfo_map, mutualInfo_map, condMutualInfo_map, condMutualInfo_map]
   linarith
 
@@ -1398,14 +1402,16 @@ the other five pairs `↦ 3`, and subsets of size `≥ 3 ↦ 4`. -/
   else if S.card = 2 then 3
   else 4
 
-private def vamos4Nat (S : Finset (Fin 4)) : ℕ :=
+/-- Natural-number form of `vamos4Vec`, for decidable evaluation on `Finset (Fin 4)`. -/
+@[expose] def vamos4Nat (S : Finset (Fin 4)) : ℕ :=
   if S = ∅ then 0
   else if S.card = 1 then 2
   else if S = ({0, 1} : Finset (Fin 4)) then 4
   else if S.card = 2 then 3
   else 4
 
-private theorem vamos4Vec_eq_nat (S : Finset (Fin 4)) : vamos4Vec S = (vamos4Nat S : ℝ) := by
+/-- `vamos4Vec` is the real cast of `vamos4Nat`. -/
+theorem vamos4Vec_eq_nat (S : Finset (Fin 4)) : vamos4Vec S = (vamos4Nat S : ℝ) := by
   unfold vamos4Vec vamos4Nat
   split_ifs <;> norm_num
 
@@ -1425,36 +1431,6 @@ theorem vamos4Vec_isPolymatroid : IsPolymatroid vamos4Vec where
     simp only [vamos4Vec_eq_nat]
     exact_mod_cast vamos4Nat_mono_submod_decide.2 S T
 
-/-- The 4-variable Zhang–Yeung witness violates `zhangYeungExpr` by `-1`. -/
-theorem zhangYeungExpr_vamos4Vec : zhangYeungExpr vamos4Vec {0} {1} {2} {3} = -1 := by
-  have hint :
-      ((vamos4Nat {0, 2} : ℤ) + vamos4Nat {0, 3} - vamos4Nat {0} - vamos4Nat {0, 2, 3} +
-        (vamos4Nat {1, 2} + vamos4Nat {1, 3} - vamos4Nat {1} - vamos4Nat {1, 2, 3}) +
-        (vamos4Nat {0} + vamos4Nat {1} - vamos4Nat {0, 1}) -
-        (vamos4Nat {2} + vamos4Nat {3} - vamos4Nat {2, 3})) +
-      ((vamos4Nat {0, 2} : ℤ) + vamos4Nat {0, 3} - vamos4Nat {0} - vamos4Nat {0, 2, 3}) +
-      ((vamos4Nat {0, 3} : ℤ) + vamos4Nat {2, 3} - vamos4Nat {3} - vamos4Nat {0, 2, 3}) +
-      ((vamos4Nat {0, 2} : ℤ) + vamos4Nat {2, 3} - vamos4Nat {2} - vamos4Nat {0, 2, 3}) = -1 := by
-    decide
-  have hcast := congrArg (Int.cast (R := ℝ)) hint
-  have e1 : ({2} : Finset (Fin 4)) ∪ {0} = {0, 2} := by decide
-  have e2 : ({3} : Finset (Fin 4)) ∪ {0} = {0, 3} := by decide
-  have e3 : ({2} : Finset (Fin 4)) ∪ {3} ∪ {0} = {0, 2, 3} := by decide
-  have e4 : ({2} : Finset (Fin 4)) ∪ {1} = {1, 2} := by decide
-  have e5 : ({3} : Finset (Fin 4)) ∪ {1} = {1, 3} := by decide
-  have e6 : ({2} : Finset (Fin 4)) ∪ {3} ∪ {1} = {1, 2, 3} := by decide
-  have e7 : ({0} : Finset (Fin 4)) ∪ {1} = {0, 1} := by decide
-  have e8 : ({2} : Finset (Fin 4)) ∪ {3} = {2, 3} := by decide
-  have e9 : ({0} : Finset (Fin 4)) ∪ {3} = {0, 3} := by decide
-  have e10 : ({0} : Finset (Fin 4)) ∪ {2} ∪ {3} = {0, 2, 3} := by decide
-  have e11 : ({0} : Finset (Fin 4)) ∪ {2} = {0, 2} := by decide
-  have e12 : ({3} : Finset (Fin 4)) ∪ {2} = {2, 3} := by decide
-  have e13 : ({0} : Finset (Fin 4)) ∪ {3} ∪ {2} = {0, 2, 3} := by decide
-  unfold zhangYeungExpr ingletonExpr vecCondMutualInfo vecMutualInfo
-  rw [e3, e6, e10, e13, e1, e2, e4, e5, e7, e8, e9, e11, e12]
-  simp only [vamos4Vec_eq_nat]
-  cast_linarith [hcast]
-
 private theorem vamos4Vec_cmi_zero {X Y Z : Finset (Fin 4)}
     (h : (vamos4Nat (X ∪ Z) : ℤ) + vamos4Nat (Y ∪ Z) - vamos4Nat Z - vamos4Nat (X ∪ Y ∪ Z) = 0) :
     vecCondMutualInfo vamos4Vec X Y Z = 0 := by
@@ -1463,28 +1439,49 @@ private theorem vamos4Vec_cmi_zero {X Y Z : Finset (Fin 4)}
   simp only [vamos4Vec_eq_nat]
   cast_linarith [hcast]
 
-/-- Every member of Matúš's second infinite family evaluates to `-s` on `vamos4Vec`, so every
-`s ≥ 1` member separates `vamos4Vec` from `AlmostEntropicCone 4`. -/
-theorem matusSecondExpr_vamos4Vec (s : ℕ) :
-    matusSecondExpr s vamos4Vec {0} {1} {2} {3} = -(s : ℝ) := by
-  have hc1 : vecCondMutualInfo vamos4Vec {2} {3} {0} = 0 := vamos4Vec_cmi_zero (by decide)
-  have hc2 : vecCondMutualInfo vamos4Vec {2} {0} {3} = 0 := vamos4Vec_cmi_zero (by decide)
-  have hc3 : vecCondMutualInfo vamos4Vec {2} {3} {1} = 0 := vamos4Vec_cmi_zero (by decide)
-  have hc4 : vecCondMutualInfo vamos4Vec {2} {1} {3} = 0 := vamos4Vec_cmi_zero (by decide)
-  have hc5 : vecCondMutualInfo vamos4Vec {3} {1} {2} = 0 := vamos4Vec_cmi_zero (by decide)
+private theorem ingletonExpr_vamos4Vec : ingletonExpr vamos4Vec {2} {3} {0} {1} = -1 := by
   have hmi :
       ((vamos4Nat {0} : ℤ) + vamos4Nat {1} - vamos4Nat ({0} ∪ {1}) -
         (vamos4Nat {2} + vamos4Nat {3} - vamos4Nat ({2} ∪ {3})) = -1) := by
     decide
   have hmiCast := congrArg (Int.cast (R := ℝ)) hmi
-  have hing : ingletonExpr vamos4Vec {2} {3} {0} {1} = -1 := by
-    unfold ingletonExpr
-    rw [hc1, hc3]
-    unfold vecMutualInfo
-    simp only [vamos4Vec_eq_nat]
-    cast_linarith [hmiCast]
+  unfold ingletonExpr
+  rw [vamos4Vec_cmi_zero (X := {2}) (Y := {3}) (Z := {0}) (by decide),
+    vamos4Vec_cmi_zero (X := {2}) (Y := {3}) (Z := {1}) (by decide)]
+  unfold vecMutualInfo
+  simp only [vamos4Vec_eq_nat]
+  cast_linarith [hmiCast]
+
+/-- The 4-variable Zhang–Yeung witness violates `zhangYeungExpr` by `-1`. -/
+theorem zhangYeungExpr_vamos4Vec : zhangYeungExpr vamos4Vec {0} {1} {2} {3} = -1 := by
+  unfold zhangYeungExpr
+  rw [ingletonExpr_vamos4Vec,
+    vamos4Vec_cmi_zero (X := {2}) (Y := {3}) (Z := {0}) (by decide),
+    vamos4Vec_cmi_zero (X := {0}) (Y := {2}) (Z := {3}) (by decide),
+    vamos4Vec_cmi_zero (X := {0}) (Y := {3}) (Z := {2}) (by decide)]
+  ring
+
+/-- Every member of Matúš's first infinite family evaluates to `-s` on `vamos4Vec`. -/
+theorem matusFirstExpr_vamos4Vec (s : ℕ) :
+    matusFirstExpr s vamos4Vec {0} {1} {2} {3} = -(s : ℝ) := by
+  unfold matusFirstExpr
+  rw [ingletonExpr_vamos4Vec,
+    vamos4Vec_cmi_zero (X := {0}) (Y := {3}) (Z := {2}) (by decide),
+    vamos4Vec_cmi_zero (X := {2}) (Y := {3}) (Z := {0}) (by decide),
+    vamos4Vec_cmi_zero (X := {0}) (Y := {2}) (Z := {3}) (by decide)]
+  ring
+
+/-- Every member of Matúš's second infinite family evaluates to `-s` on `vamos4Vec`, so every
+`s ≥ 1` member separates `vamos4Vec` from `AlmostEntropicCone 4`. -/
+theorem matusSecondExpr_vamos4Vec (s : ℕ) :
+    matusSecondExpr s vamos4Vec {0} {1} {2} {3} = -(s : ℝ) := by
   unfold matusSecondExpr
-  rw [hing, hc1, hc2, hc3, hc4, hc5]
+  rw [ingletonExpr_vamos4Vec,
+    vamos4Vec_cmi_zero (X := {2}) (Y := {3}) (Z := {0}) (by decide),
+    vamos4Vec_cmi_zero (X := {2}) (Y := {0}) (Z := {3}) (by decide),
+    vamos4Vec_cmi_zero (X := {2}) (Y := {3}) (Z := {1}) (by decide),
+    vamos4Vec_cmi_zero (X := {2}) (Y := {1}) (Z := {3}) (by decide),
+    vamos4Vec_cmi_zero (X := {3}) (Y := {1}) (Z := {2}) (by decide)]
   ring
 
 /-- Strict separation `closure (Γ*_4) ⊊ Γ_4` ([ZhangYeung1998], Section II, Theorem 4, p. 1443):

@@ -8,15 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing.Degree
-public import CslibFrontier.Computability.WordRAM.Turing.Overhead
 public import CslibFrontier.Computability.Probabilistic.Time
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.WordRAM.NativeDegree
+import CslibFrontier.Computability.WordRAM.Turing.Overhead
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Randomized word-RAM time gives probabilistic Turing-machine time
@@ -135,13 +134,10 @@ private theorem prep_inO {words : α → List ℕ} {width steps prec Tw Sw Te Se
         (encList encNat (words a)).length ^ 3 +
         (FiniteState.encoding (r := r) B.encoding (initState B r (words a))).length + 1) := by
   intro prep
-  let memCert : NativeCertificate (fun a => initMemory (words a)) encIn
-      (SparseMemory.encoding encNat encNat) :=
-    initMemoryCertificate.comp ⟨Te, Se, hwords⟩
-  let initCert : NativeCertificate (fun a => initState B r (words a)) encIn
-      (FiniteState.encoding B.encoding) :=
-    FiniteState.initConstCertificate B.encoding (NativeCertificate.const 0)
-      (NativeCertificate.const 0) memCert
+  let memCert := initMemoryCertificate.comp
+    (⟨Te, Se, hwords⟩ : NativeCertificate words encIn (encList encNat))
+  let initCert := FiniteState.initConstCertificate (r := r) B.encoding
+    (NativeCertificate.const 0) (NativeCertificate.const 0) memCert
   have hcfg0 : Turing.MultiTapeTM.ComputableInO
       (fun a => (FiniteRandCfg.running (initState B r (words a)) : FiniteRandCfg B r))
       encIn (FiniteRandCfg.encoding B r)
@@ -150,16 +146,23 @@ private theorem prep_inO {words : α → List ℕ} {width steps prec Tw Sw Te Se
       (fun a => (FiniteState.encoding (r := r) B.encoding (initState B r (words a))).length +
         initCert.space a) :=
     (FiniteRandCfg.running_degree.inO_one.comp initCert.computes).mono 1
-      (fun _ => by omega) (fun _ => by omega)
+      (fun _ => by
+        dsimp only [initState, Function.comp_apply]
+        omega)
+      (fun _ => by
+        dsimp only [initState, Function.comp_apply]
+        omega)
   have hall : Turing.MultiTapeTM.ComputableInO prep encIn (loopStateEnc B r) _ _ :=
     loopStateEnc_mk_inO B r hsteps hwidth hprec hcfg0
   refine hall.mono (r + 16) (fun a => ?_) (fun a => ?_)
-  · simp only [initCert, memCert, FiniteState.initConstCertificate,
-      FiniteState.constRegsCertificate, NativeCertificate.const_time, initMemoryCertificate,
+  · simp only [initCert, memCert, FiniteState.initConstCertificate, Basis.encoding,
+      FiniteState.initCertificate_time, FiniteState.constRegsCertificate,
+      NativeCertificate.const_time, NativeCertificate.comp_time, initMemoryCertificate_time,
       Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
     exact prep_inO_arith r (encIn a).length (Tw a) (Te a) (Ts a) (Tp a) _ _
-  · simp only [initCert, memCert, FiniteState.initConstCertificate,
-      FiniteState.constRegsCertificate, NativeCertificate.const_space, initMemoryCertificate,
+  · simp only [initCert, memCert, FiniteState.initConstCertificate, Basis.encoding,
+      FiniteState.initCertificate_space, FiniteState.constRegsCertificate,
+      NativeCertificate.const_space, NativeCertificate.comp_space, initMemoryCertificate_space,
       Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
     exact prep_inO_arith r (encIn a).length (Sw a) (Se a) (Ss a) (Sp a) _ _
 
@@ -878,28 +881,15 @@ theorem negligible_game_advantage_of_withinTime_approx
       exact hmul.trans hle)
   have hSimNeg : Crypto.Negligible (fun n => ε n (C * Bnd n 0)) :=
     hneg (fun n => C * Bnd n 0) ((PolynomiallyBounded.const C).mul hBndPoly)
-  have hLossNeg : Crypto.Negligible (fun n => 2 * (steps (n, []) : ℝ≥0) / 2 ^ n) := by
-    simpa only [Nat.cast_mul, Nat.cast_ofNat, mul_div_assoc] using
-      ((PolynomiallyBounded.const 2).mul hStepsPoly).negligible_div_two_pow
-  have hSum : Crypto.Negligible
-      (fun n => 2 * (steps (n, []) : ℝ≥0) / 2 ^ n + ε n (C * Bnd n 0)) :=
-    hLossNeg.add_fun hSimNeg
-  refine Crypto.negligible_of_eventually_le hSum (Filter.Eventually.of_forall fun n => ?_)
-  have hadv (ctx : γ → Crypto.Game) :
-      Crypto.Game.advantage ((ProbComp.eval (raw n [])).bind ctx)
-        ((ProbComp.eval (sim n [])).bind ctx) ≤ (steps (n, []) : ℝ≥0) / 2 ^ n :=
-    advantage_bind_le_of_closeTo_div_two_pow (hclose (n, [])) ctx
-  have h1 : Crypto.Game.advantage (game1 raw n) (game1 sim n) ≤ (steps (n, []) : ℝ≥0) / 2 ^ n := by
-    rw [hg1 raw n, hg1 sim n]; exact hadv (ctx1 n)
-  have h2 : Crypto.Game.advantage (game1 sim n) (game2 sim n) ≤ ε n (C * Bnd n 0) :=
-    hsec n (C * Bnd n 0) sim (hWithin n)
-  have h3 : Crypto.Game.advantage (game2 sim n) (game2 raw n) ≤ (steps (n, []) : ℝ≥0) / 2 ^ n := by
-    rw [Crypto.Game.advantage_comm, hg2 raw n, hg2 sim n]; exact hadv (ctx2 n)
-  have hadd : (steps (n, []) : ℝ≥0) / 2 ^ n + ε n (C * Bnd n 0) + (steps (n, []) : ℝ≥0) / 2 ^ n =
-      2 * (steps (n, []) : ℝ≥0) / 2 ^ n + ε n (C * Bnd n 0) := by
-    rw [add_right_comm, ← two_mul, mul_div_assoc]
-  exact ((Crypto.Game.advantage_triangle _ _ _).trans (add_le_add
-    ((Crypto.Game.advantage_triangle _ _ _).trans (add_le_add h1 h2)) h3)).trans_eq hadd
+  negligible using fun n =>
+    show _ ≤ ε n (C * Bnd n 0) + 2 * ((steps (n, []) : ℝ≥0) / 2 ^ n) by
+      have hadv (ctx : γ → Crypto.Game) :
+          Crypto.Game.advantage ((ProbComp.eval (raw n [])).bind ctx)
+            ((ProbComp.eval (sim n [])).bind ctx) ≤ (steps (n, []) : ℝ≥0) / 2 ^ n :=
+        advantage_bind_le_of_closeTo_div_two_pow (hclose (n, [])) ctx
+      game_trans using [(hg1 raw n).symm ▸ (hg1 sim n).symm ▸ hadv (ctx1 n),
+        hsec n (C * Bnd n 0) sim (hWithin n),
+        (hg2 raw n).symm ▸ (hg2 sim n).symm ▸ hadv (ctx2 n)]
 
 end Approx
 

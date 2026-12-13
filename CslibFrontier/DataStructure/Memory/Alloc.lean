@@ -374,6 +374,61 @@ structure ProdPre (s : State) : Prop where
   /-- The two structures take over disjoint cells. -/
   disjoint : Disjoint (A₁.owned s) (A₂.owned s)
 
+private theorem prod_allocates (s : State) (hs : ProdPre A₁ A₂ s)
+    (hroom : Fits w (s.frontier + (A₁.room + A₂.room))) :
+    Allocates (allocPair A₁ A₂) (fun (h₁, h₂) => Methods.prod (A₁.methods h₁) (A₂.methods h₂))
+      (A₁.init, A₂.init) (A₁.owned s ∪ A₂.owned s) (A₁.room + A₂.room) (A₁.cost + A₂.cost) s
+      ((A₁.framed s hs.left (hroom.of_le (by omega))).prod
+        (A₂.framed ((spec w).clientState s A₁.alloc) (pre_after A₂ hs.left hroom hs.right)
+          (room_after hs.left hroom))) := by
+  obtain ⟨hs₁, hs₂, hd⟩ := hs
+  have hroom₁ : Fits w (s.frontier + A₁.room) := hroom.of_le (by omega)
+  have h₁ := A₁.allocates s hs₁ hroom₁
+  have h₂ := A₂.allocates _ (pre_after A₂ hs₁ hroom hs₂) (room_after hs₁ hroom)
+  have ho₂ := owned_after A₂ hs₁ hroom hs₂
+  have hf₁ := frontier_le_clientState (w := w) s A₁.alloc
+  have hfit := h₁.room_le
+  have hfit₂ := h₂.room_le
+  obtain ⟨hinv, habs, hfp, hr⟩ := Framed.prod_of_fresh h₁.inv h₂.mem_eq
+    (frontier_le_clientState _ _) h₂.inv
+    (Finset.disjoint_left.mpr fun a ha ha' => by
+      have hlt := (A₁.framed s hs₁ hroom₁).lt_frontier h₁.inv ha
+      rcases h₂.of_mem_footprint a ha' with ha' | ha'
+      · rw [ho₂] at ha'
+        have := A₂.owned_lt hs₂ ha'
+        rcases h₁.of_mem_footprint a ha with ha | ha
+        · exact Finset.disjoint_left.mp hd ha ha'
+        · omega
+      · omega)
+    (hroom.of_le (by omega))
+  refine
+    { validHistory := ?_, cost_le := ?_, mem_eq := ?_, methods_eq := ?_, inv := ?_,
+      abs_eq := ?_, of_mem_footprint := ?_, room_le := ?_ }
+  · rw [clientHistory_allocPair, StateTransitionSpec.validHistory_append,
+      StateTransitionSpec.run_runClient]
+    exact ⟨h₁.validHistory, h₂.validHistory⟩
+  · rw [clientHistory_allocPair, StateTransitionSpec.totalCost_append,
+      StateTransitionSpec.run_runClient]
+    have := h₁.cost_le
+    have := h₂.cost_le
+    omega
+  · intro a ha
+    rw [clientState_allocPair, h₂.mem_eq a (ha.trans_le hf₁), h₁.mem_eq a ha]
+  · rw [clientResult_allocPair, Framed.prod_methods, h₁.methods_eq, h₂.methods_eq]
+  · rw [clientState_allocPair]
+    exact hinv
+  · rw [clientState_allocPair, habs, h₁.abs_eq, h₂.abs_eq]
+  · intro a ha
+    rw [clientState_allocPair, hfp] at ha
+    rcases Finset.mem_union.mp ha with ha | ha
+    · exact (h₁.of_mem_footprint a ha).imp_left (Finset.mem_union_left _)
+    · rcases h₂.of_mem_footprint a ha with ha | ha
+      · rw [ho₂] at ha
+        exact .inl (Finset.mem_union_right _ ha)
+      · exact .inr (hf₁.trans ha)
+  · rw [clientState_allocPair, hr]
+    omega
+
 /-- **Products of allocators.** Allocate the two structures one after the other, and set up
 their product over one memory. The room and the cost add, and the product takes over the cells
 that either structure takes over. -/
@@ -404,57 +459,7 @@ def prod : Allocator (product D₁ D₂) w where
     (A₁.framed s hs.left (hroom.of_le (by omega))).prod
       (A₂.framed ((spec w).clientState s A₁.alloc) (pre_after A₂ hs.left hroom hs.right)
         (room_after hs.left hroom))
-  allocates s hs hroom := by
-    -- The two allocations, from `s` to `s₁` and from `s₁` to `s₂`.
-    obtain ⟨hs₁, hs₂, hd⟩ := hs
-    have hroom₁ : Fits w (s.frontier + A₁.room) := hroom.of_le (by omega)
-    have h₁ := A₁.allocates s hs₁ hroom₁
-    have h₂ := A₂.allocates _ (pre_after A₂ hs₁ hroom hs₂) (room_after hs₁ hroom)
-    have ho₂ := owned_after A₂ hs₁ hroom hs₂
-    have hf₁ := frontier_le_clientState (w := w) s A₁.alloc
-    have hfit := h₁.room_le
-    have hfit₂ := h₂.room_le
-    -- The second footprint lies in cells taken over, which are allocated and apart from the
-    -- first structure's, and in cells fresh after the first allocation.
-    obtain ⟨hinv, habs, hfp, hr⟩ := Framed.prod_of_fresh h₁.inv h₂.mem_eq
-      (frontier_le_clientState _ _) h₂.inv
-      (Finset.disjoint_left.mpr fun a ha ha' => by
-        have hlt := (A₁.framed s hs₁ hroom₁).lt_frontier h₁.inv ha
-        rcases h₂.of_mem_footprint a ha' with ha' | ha'
-        · rw [ho₂] at ha'
-          have := A₂.owned_lt hs₂ ha'
-          rcases h₁.of_mem_footprint a ha with ha | ha
-          · exact Finset.disjoint_left.mp hd ha ha'
-          · omega
-        · omega)
-      (hroom.of_le (by omega))
-    refine
-      { validHistory := ?_, cost_le := ?_, mem_eq := ?_, methods_eq := ?_, inv := ?_,
-        abs_eq := ?_, of_mem_footprint := ?_, room_le := ?_ }
-    · rw [clientHistory_allocPair, StateTransitionSpec.validHistory_append,
-        StateTransitionSpec.run_runClient]
-      exact ⟨h₁.validHistory, h₂.validHistory⟩
-    · rw [clientHistory_allocPair, StateTransitionSpec.totalCost_append,
-        StateTransitionSpec.run_runClient]
-      have := h₁.cost_le
-      have := h₂.cost_le
-      omega
-    · intro a ha
-      rw [clientState_allocPair, h₂.mem_eq a (ha.trans_le hf₁), h₁.mem_eq a ha]
-    · rw [clientResult_allocPair, Framed.prod_methods, h₁.methods_eq, h₂.methods_eq]
-    · rw [clientState_allocPair]
-      exact hinv
-    · rw [clientState_allocPair, habs, h₁.abs_eq, h₂.abs_eq]
-    · intro a ha
-      rw [clientState_allocPair, hfp] at ha
-      rcases Finset.mem_union.mp ha with ha | ha
-      · exact (h₁.of_mem_footprint a ha).imp_left (Finset.mem_union_left _)
-      · rcases h₂.of_mem_footprint a ha with ha | ha
-        · rw [ho₂] at ha
-          exact .inl (Finset.mem_union_right _ ha)
-        · exact .inr (hf₁.trans ha)
-    · rw [clientState_allocPair, hr]
-      omega
+  allocates s hs hroom := by exact prod_allocates A₁ A₂ s hs hroom
 
 /-- The product's methods run each side's methods with its own handle. -/
 @[simp] theorem prod_methods (h₁ : A₁.Handle) (h₂ : A₂.Handle) :

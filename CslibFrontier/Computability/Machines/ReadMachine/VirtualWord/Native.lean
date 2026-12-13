@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Simul
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
+import CslibFrontier.Tactic.Space
 
 /-!
 # Streaming native configurations as query states
@@ -124,44 +125,29 @@ theorem components_inSpace (d : Desc) :
       (fun p => (encProd eCfg (encSilentOption encBool) p).length) ∧
     ComputableInSpace (machine d).halted eCfg encBool (fun s => (eCfg s).length) ∧
     ComputableInSpace (machine d).finish eCfg encBits (fun s => (eCfg s).length) := by
-  have hid := budget_id (enc := eCfg) (.refl _)
-  have hpos := eCfg_inputPos_budget hid
-  have hp := fst eCfg (encSilentOption encBool)
-  have hb := snd eCfg (encSilentOption encBool)
-  have hzero := budget_natIsZero (budget_comp_linear hpos hp)
-  have hsym := budget_finite (encC := eSym) (Option.map eBit) hb
-  have hin : ComputableInSpace (fun p : SCfg × Option Bool => input p.1 p.2)
-      (encProd eCfg (encSilentOption encBool)) eSym
-      (fun p => (encProd eCfg (encSilentOption encBool) p).length) := by
-    simpa only [input, decide_eq_true_eq] using
-      budget_ite hzero (budget_const none) hsym
-  have hctx := budget_prod (budget_prod (budget_const (encB := eDesc) d) hp) hin
-  have hstep := budget_comp_linear (of_inO stepWith_inO) hctx
+  have hstep := budget_comp_linear (encIn := encProd eCfg (encSilentOption encBool))
+    (Bs := fun p => (encProd eCfg (encSilentOption encBool) p).length)
+    (of_inO stepWith_inO) (f := fun p : SCfg × Option Bool => ((d, p.1), input p.1 p.2))
+    (by space [input])
   have hunary : ComputableInSpace (fun n : ℕ => encUnary n) encUnary encBits
       (fun n => (encUnary n).length) :=
     of_inO (.of_eq fun _ => rfl)
   have hempty := budget_comp_linear
     (of_inO (ComputableInDegree.isEmpty (enc₁ := encBool) (enc := encBits)).inO_one) hunary
-  have hbit : ComputableInSpace outputBit encUnary encBool
-      (fun n => (encUnary n).length) := by
-    refine (budget_finite (encC := encBool) Bool.not hempty).of_enc_eq ?_
-    intro n
-    cases n <;> simp [outputBit, encUnary_apply]
-  have hemit := budget_ite (budget_optionIsSome hstep.snd')
-    (budget_finite (encC := encBits) (fun b : Bool => [b])
-      (budget_comp_linear hbit (budget_optionGetD 0 hstep.snd')))
-    (budget_const [])
-  have hhalt := budget_finite (encC := encBool) Bool.not
-    (budget_optionIsSome (eCfg_state_budget hid))
-  refine ⟨budget_natPred hpos, hstep.fst', hemit.of_enc_eq ?_,
-    hhalt.of_enc_eq ?_, budget_const []⟩
-  · intro p
-    change encBits (((stepWith d p.1 (input p.1 p.2)).2.map outputBit).toList) =
-      encBits (if _ then _ else _)
-    cases (stepWith d p.1 (input p.1 p.2)).2 <;> rfl
-  · intro s
-    change encBool s.state.isNone = encBool (!s.state.isSome)
-    cases s.state <;> rfl
+  have hbit : ComputableInSpace outputBit encUnary encBool (fun n => (encUnary n).length) :=
+    (budget_finite (encC := encBool) Bool.not hempty).of_enc_eq fun n => by
+      cases n <;> simp [outputBit, encUnary_apply]
+  have := budget_optionIsSome hstep.snd'
+  have := budget_comp_linear hbit (budget_optionGetD 0 hstep.snd')
+  have hemit : ComputableInSpace (fun p : SCfg × Option Bool =>
+      if (stepWith d p.1 (input p.1 p.2)).2.isSome then
+        [outputBit ((stepWith d p.1 (input p.1 p.2)).2.getD 0)]
+      else []) (encProd eCfg (encSilentOption encBool)) encBits
+      (fun p => (encProd eCfg (encSilentOption encBool) p).length) := by space
+  refine ⟨by space [machine], hstep.fst', hemit.of_enc_eq fun p => ?_,
+    by space [machine], by space [machine]⟩
+  change encBits (((stepWith d p.1 (input p.1 p.2)).2.map outputBit).toList) = encBits _
+  cases (stepWith d p.1 (input p.1 p.2)).2 <;> rfl
 
 /-- Input-head storage is charged by the actual bounded native input convention, independently
 of runtime. This estimate does not assume a free bounded head or alter logspace predicates. -/

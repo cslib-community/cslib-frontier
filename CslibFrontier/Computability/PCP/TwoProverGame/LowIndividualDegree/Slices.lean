@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Data.Fin.Tuple.Basic
 
 /-!
@@ -118,10 +118,9 @@ private theorem sum_uniform_fin_split {n : ℕ} (f : Fin (n + 2) → ℝ) :
     (n + 2 : ℝ) * (∑ i, (uniformOfFintype (Fin (n + 2)) i).toReal * f i) =
       (n + 1 : ℝ) * (∑ i : Fin (n + 1), (uniformOfFintype (Fin (n + 1)) i).toReal *
         f i.castSucc) + f (Fin.last (n + 1)) := by
-  simp only [uniformOfFintype_apply, Fintype.card_fin, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-  push_cast
-  rw [← mul_sum, ← mul_sum, ← mul_assoc, mul_inv_cancel₀ (by positivity),
-    ← mul_assoc, mul_inv_cancel₀ (by positivity), one_mul, one_mul]
+  simp only [sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, Nat.cast_add, Nat.cast_one,
+    Nat.cast_ofNat, mul_div_cancel₀ _ (by positivity : (n : ℝ) + 2 ≠ 0),
+    mul_div_cancel₀ _ (by positivity : (n : ℝ) + 1 ≠ 0)]
   exact Fin.sum_univ_castSucc f
 
 omit [DecidableEq F] in

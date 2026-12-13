@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Forget
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Join
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.LeafIntro
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -172,9 +173,7 @@ private theorem nodeStep_realizes :
   all_goals
     obtain ⟨h4, hcur1, htree3, hdCur3, hbranch⟩ := h
     first
-    | exact h4.of_le (by decide)
-    | exact htree3.of_le (by omega)
-    | exact hdCur3.of_le (by omega)
+    | fits
     | (rcases hbranch with
         ⟨ht0', q, cs, hq, hlen, hcs, hend⟩ |
         ⟨ht0', _⟩ | ⟨ht0', _⟩ | ⟨ht0', _⟩ <;>
@@ -183,25 +182,16 @@ private theorem nodeStep_realizes :
         ⟨ht0', _⟩ |
         ⟨ht0', hq, hfit_q, hfit_arg, hfit_dCh, hex⟩ |
         ⟨ht0', _⟩ | ⟨_, ht1', _⟩ <;>
-      first
-      | omega
-      | exact hfit_dCh.of_le (by omega))
+      first | omega | fits)
     | (rcases hbranch with
         ⟨ht0', _⟩ | ⟨ht0', _⟩ |
         ⟨ht0', hq, hfit_q, hfit_vars, hfit_dCh, hex⟩ |
         ⟨_, _, ht2', _⟩ <;>
-      first
-      | omega
-      | exact hfit_dCh.of_le (by omega))
+      first | omega | fits)
     | (rcases hbranch with
         ⟨ht0', _⟩ | ⟨ht0', _⟩ | ⟨ht0', _⟩ |
         ⟨ht0', ht1', ht2', hq, hfit_q, hfit_dL, hfit_dR, hex⟩ <;>
-      first
-      | contradiction
-      | exact hfit_q
-      | exact hfit_dL.of_le (by omega)
-      | exact hfit_dR.of_le (by omega)
-      | exact hex)
+      first | contradiction | fits)
 
 /-- Execute `count` consecutive `nodeStep` iterations starting at node index `start`. -/
 @[expose] def iterNodesProg (d : (NodeEnv × ℕ) × ℕ) : Memory.Prog ℕ :=
@@ -364,17 +354,7 @@ theorem subtree_setup {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordB
   intro env F_lo E perSpace
   have hpow_ge1 : 1 ≤ inst.domainSize ^ E := Nat.one_le_pow E inst.domainSize inst.domainSize_pos
   have hlen_enc := (holdsIn_encode_decode inst).2.1
-  have hfit_q : Fits w inst.domainSize := hw.of_le <| by
-    have h1q : inst.domainSize ≤ inst.domainSize * inst.domainSize ^ maxTableExp inst.tree :=
-      Nat.le_mul_of_pos_right _ hpow_ge1
-    unfold TreeCSPInstance.wordBound
-    dsimp only
-    omega
-  have hfit_total : Fits w (F_lo + inst.tree.size * perSpace) := hw.of_le <| by
-    dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *
-    unfold TreeCSPInstance.wordBound
-    dsimp only
-    omega
+  dsimp only [TreeCSPInstance.wordBound] at hw
   have hcons_len_bound : env.consRawPtr +
       (inst.constraints.flatMap ConstraintTable.encode).length = env.descBase := by
     dsimp only [env, subtreeEnv]
@@ -382,17 +362,13 @@ theorem subtree_setup {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordB
   have hvars_lt_desc : env.varsPtr + env.varsLen ≤ env.descBase := by
     dsimp only [env, subtreeEnv]
     omega
-  refine ⟨hpow_ge1,
-    hw.of_le (by dsimp only [TreeCSPInstance.wordBound]; omega),
-    hfit_q,
-    hw.of_le (by dsimp only [TreeCSPInstance.wordBound]; omega),
-    hfit_total, hcons_len_bound, hvars_lt_desc, hcons_len_bound.le, inst.tree.size_pos,
+  refine ⟨hpow_ge1, by fits, by fits [Nat.le_mul_of_pos_right inst.domainSize hpow_ge1], by fits,
+    by dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; fits,
+    hcons_len_bound, hvars_lt_desc, hcons_len_bound.le, inst.tree.size_pos,
     Nat.le_mul_of_pos_left perSpace inst.tree.size_pos,
-    fun _ hA => Nat.mul_le_mul_left _ hA, fun S hmv u hu => hw.of_le ?_⟩
-  have hum := (mem_bagList_le_maxTreeVert S hu).trans hmv
-  have hmvt : maxTreeVert inst.tree ≤ inst.maxVarLabel :=
-    (le_max_left _ _).trans (le_max_right _ _)
-  dsimp only [TreeCSPInstance.wordBound]
-  omega
+    fun _ hA => Nat.mul_le_mul_left _ hA, fun S hmv u hu => by
+      have hmvt : maxTreeVert inst.tree ≤ inst.maxVarLabel :=
+        (le_max_left _ _).trans (le_max_right _ _)
+      fits [(mem_bagList_le_maxTreeVert S hu).trans hmv, hmvt]⟩
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

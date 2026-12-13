@@ -72,7 +72,7 @@ open scoped NNReal
 
 section Closure
 
-variable {K : Type} [CommSemiring K] {I U : Type} [Fintype I] [DecidableEq I] [Fintype U]
+variable {K : Type*} [CommSemiring K] {I U : Type} [Fintype I] [DecidableEq I] [Fintype U]
   [DecidableEq U]
 
 /-! ### Closing the new legs -/
@@ -321,7 +321,7 @@ end Closure
 
 namespace AdditiveSpectralPoint
 
-variable {K : Type} [Field K] {I U : Type} [Fintype I] [DecidableEq I] [Fintype U]
+variable {K : Type*} [Field K] {I U : Type} [Fintype I] [DecidableEq I] [Fintype U]
   [DecidableEq U] [Nonempty I]
 
 /-- The extensions of `F` along `push Sum.inl`, as ring homomorphisms on classes. -/

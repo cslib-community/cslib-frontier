@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
@@ -13,39 +13,33 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Tactic.Space
 
 /-!
-# Certificates of stored registers next to a read-only input, by `space`
+# `space` tactic, context budgets, and indexed lists
 
-A counter held in registers next to a word that is only read: the body steps the counter, tests
-it for overflow, compares it with a stored word and looks up the input where the value of the
-counter points. Its budget charges the registers and the logarithm of the length of the word, not
-the word. The leaves are the registers and the input bit at a computed position; `space` composes
-the rest, including the constants, which need no allowance for the length of the input.
+Tests covering:
+* stored-register / read-only-input context budgets (`budget_registers`, `budget_subst`,
+  `budget_inputLength`, negative `fail_if_success` control);
+* indexed list `getD`/`set` with `#guard_msgs` negative control for missing index certificate.
 -/
 
--- This module contains only checked clients.
 set_option linter.privateModule false
-
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 
 namespace SpaceContextTest
 
-/-- The registers: a counter and a word to compare it with. -/
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+
 abbrev encReg : List Bool × List Bool ↪ List Bool := encProd encBits encBits
 
-/-- The budget: the registers and the logarithm of the length of the input. -/
 abbrev budget (p : (List Bool × List Bool) × List Bool) : ℕ :=
   (encReg p.1).length + Nat.log2 (encBits p.2).length
 
-/-- The body: stop when the counter overflows or equals the stored word, or when the input has a
-one where the value of the counter points; otherwise step the counter. -/
 def step (p : (List Bool × List Bool) × List Bool) : Option (List Bool × List Bool) :=
   if p.1.1.all id || decide (p.1.1 = p.1.2) || p.2[ofBits p.1.1]?.getD false then none
   else some (Cslib.BitString.increment p.1.1, p.1.2)
 
 example : step (([false, false], [true, true]), [false, true]) =
-    some ([true, false], [true, true]) := by decide
-example : step (([true, false], [true, true]), [false, true]) = none := by decide
-example : step (([true, true], [false, false]), []) = none := by decide
+      some ([true, false], [true, true]) ∧
+    step (([true, false], [true, true]), [false, true]) = none ∧
+    step (([true, true], [false, false]), []) = none := by decide
 
 theorem step_inSpace :
     ComputableInSpace step (encProd encReg encBits) (encSilentOption encReg) budget := by
@@ -56,7 +50,6 @@ theorem step_inSpace :
     budget_inputBit (budget_ofBits hreg.fst') (.refl _)
   space [step]
 
-/-- The input length occurs both in a certificate and in the goal's workspace budget. -/
 example {α : Type} (encA : α ↪ List Bool) (test : α → List Bool → Bool)
     (htest : ComputableInSpace (fun p : List Bool × α => test p.2 p.1)
       (encProd encBits encA) encBool
@@ -68,17 +61,12 @@ example {α : Type} (encA : α ↪ List Bool) (test : α → List Bool → Bool)
     (Bs := fun p => (encBits p.1).length + Nat.log2 (encA p.2).length) (.refl _)
   space
 
-/-- A budget with a third summand: the registers are found by `space`, which proves that the
-budget covers them as a bound of a sum by a sum that contains its terms. -/
 example {S : List Bool → ℕ} : ComputableInSpace
     (fun p : (List Bool × List Bool) × List Bool => (Cslib.BitString.increment p.1.1, p.1.2))
     (encProd encReg encBits) encReg
     fun p => (encReg p.1).length + S p.2 + Nat.log2 (encBits p.2).length := by
   space
 
-/-- A certified function of one stored word and the input, applied to the first register
-(`budget_subst`), next to the concatenation of the registers. `space` turns its unary value into
-binary (`budget_unaryToNat`) and concatenates (`budget_bitsAppend`). -/
 example {g : List Bool × List Bool → ℕ}
     (hg : ComputableInSpace g (encProd encBits encBits) encUnary
       fun q => (encBits q.1).length + Nat.log2 (encBits q.2).length) :
@@ -90,8 +78,6 @@ example {g : List Bool × List Bool → ℕ}
     (.of_le fun p => by simp only [budget, length_encProd]; omega)
   space
 
-/-- A constant, the word of zeros of a stored width and the length of the input, under a budget
-that does not cover the input. -/
 example : ComputableInSpace
     (fun p : ℕ × List Bool => (List.replicate p.1 false, p.2.length, 7))
     (encProd encUnary encBits) (encProd encBits (encProd encNat encNat))
@@ -101,16 +87,6 @@ example : ComputableInSpace
     budget_inputLength (.refl _)
   space
 
-/-- A function of two groups of registers and the input, read as a function of the inner group
-next to the outer group and the input. -/
-example {f : (ℕ × ℕ) × List Bool → Bool} {T : (ℕ × ℕ) × List Bool → ℕ}
-    (hf : ComputableInSpace f (encProd (encProd encNat encNat) encBits) encBool T) :
-    ComputableInSpace (fun q : ℕ × ℕ × List Bool => f ((q.1, q.2.1), q.2.2))
-      (encProd encNat (encProd encNat encBits)) encBool fun q =>
-        T ((q.1, q.2.1), q.2.2) + (encNat q.1).length + (encNat q.2.1).length +
-          Nat.log2 (encBits q.2.2).length :=
-  assoc_context hf
-
 -- The registers are not available under a budget that does not cover them.
 example (_S : ℕ × List Bool → ℕ) : True := by
   fail_if_success
@@ -119,3 +95,31 @@ example (_S : ℕ × List Bool → ℕ) : True := by
   trivial
 
 end SpaceContextTest
+
+namespace SpaceIndexedLists
+
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+
+variable {α : Type} {encIn : α ↪ List Bool} {S : α → ℕ}
+  {l : α → List ℕ} {i j v : α → ℕ}
+
+example (hl : ComputableInSpace l encIn (encList encNat) S)
+    (hi : ComputableInSpace i encIn encNat S)
+    (hj : ComputableInSpace j encIn encNat S)
+    (hv : ComputableInSpace v encIn encNat S) :
+    ComputableInSpace (fun x => (l x).getD (i x) 0) encIn encNat S ∧
+    ComputableInSpace (fun x => (l x).set (i x) (v x)) encIn (encList encNat) S ∧
+    ComputableInSpace (fun x => (l x).set (i x) ((l x).getD (j x) 0))
+      encIn (encList encNat) S :=
+  ⟨by space, by space, by space⟩
+
+/--
+No theorems found for `i` in order to prove `ComputableInSpace (fun a => i a) encIn encNat S`
+-/
+#guard_msgs (whitespace := lax, substring := true) in
+example (hl : ComputableInSpace l encIn (encList encNat) S)
+    (hv : ComputableInSpace v encIn encNat S) :
+    ComputableInSpace (fun x => (l x).set (i x) (v x)) encIn (encList encNat) S := by
+  space
+
+end SpaceIndexedLists

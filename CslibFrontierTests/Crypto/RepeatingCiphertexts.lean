@@ -9,7 +9,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 public import CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
@@ -49,7 +48,7 @@ open scoped NNReal
 
 /-- Deterministic one-time-pad cipher that prepends a constant tag bit `true`, expanding `n`-bit
 messages to `(n + 1)`-bit ciphertexts. -/
-noncomputable def expandingOtpCipher : SymmetricCipher where
+@[expose] noncomputable def expandingOtpCipher : SymmetricCipher where
   keyGen := BitString.sampleList
   encrypt _ k msg := pure (true :: List.zipWith xor msg k)
   decrypt _ k ct := some (List.zipWith xor ct.tail k)
@@ -113,22 +112,22 @@ example {n : ℕ} (hn : 1 ≤ n) :
 /-! ### Exercise 5.12: Repeating Ciphertexts -/
 
 /-- Two-query `CIAdversary` (`α = List Bool`) querying `0^n` twice. -/
-def twoZeroQueries : CIAdversary :=
+private def twoZeroQueries : CIAdversary :=
   fun n _ => do
     let c₁ ← List.take (n + 1) <$> ProbOracleComp.query ((), List.replicate n false)
     let _ ← List.take (n + 1) <$> ProbOracleComp.query ((), List.replicate n false)
     return c₁
 
-theorem isOraclePPT_twoZeroQueries : IsOraclePPT encBits twoZeroQueries := by
+private theorem isOraclePPT_twoZeroQueries : IsOraclePPT encBits twoZeroQueries := by
   ppt [twoZeroQueries]
 
-theorem isOraclePPT_repeatWrapper_twoZeroQueries :
+private theorem isOraclePPT_repeatWrapper_twoZeroQueries :
     IsOraclePPT encBool (repeatToCPAAdversary (· + 1) twoZeroQueries) :=
   isOraclePPT_repeatToCPAAdversary (by fun_prop) isOraclePPT_twoZeroQueries
 
 /-- Against deterministic `expandingOtpCipher`, `twoZeroQueries` triggers a ciphertext collision
 with probability `1` at every security parameter `n`. -/
-theorem succProbability_repeatCiphertextGame_expandingOtpCipher (n : ℕ) :
+private theorem succProbability_repeatCiphertextGame_expandingOtpCipher (n : ℕ) :
     Game.succProbability (expandingOtpCipher.repeatCiphertextGame twoZeroQueries n) = 1 := by
   have hpure : expandingOtpCipher.repeatCiphertextGame twoZeroQueries n = PMF.pure true := by
     simp only [repeatCiphertextGame, twoZeroQueries, ProbOracleComp.eval_runState, runWith_norm,
@@ -186,7 +185,7 @@ example (B : OracleDistinguisher) :
 
 /-- Concrete Exercise 5.12 bound instantiated on `prfCipher` with the key-projection family
 `fun key _ => key`. -/
-example {α : Type} (A : ℕ → List Bool → WordOracleComp Unit α) {n : ℕ} (hn : 1 ≤ n) :
+example {α : Type} (A : ℕ → List Bool → FunctionOracleComp Unit α) {n : ℕ} (hn : 1 ≤ n) :
     Game.succProbability
         ((prfCipher (fun key _ => key) (ComputableInPolyTime.fst encBits encBits)
           (fun _ _ _ => rfl)).repeatCiphertextGame A n) ≤
@@ -204,10 +203,32 @@ example {α : Type} (A : ℕ → List Bool → WordOracleComp Unit α) {n : ℕ}
 /-- Asymptotic Exercise 5.12 instantiated on `prfCipher` for any `PseudorandomFunction`. -/
 example {α : Type} {encOut : α ↪ List Bool} {family : List Bool → List Bool → List Bool}
     (hprf : PseudorandomFunction family)
-    (A : ℕ → List Bool → WordOracleComp Unit α) (hA : IsOraclePPT encOut A) :
+    (A : ℕ → List Bool → FunctionOracleComp Unit α) (hA : IsOraclePPT encOut A) :
     Negligible fun n =>
       Game.succProbability
         ((prfCipher family hprf.polyTime hprf.length_eq).repeatCiphertextGame A n) :=
   hprf.indcpa_prfCipher.negligible_repeatCiphertextGame A hA
+
+/-! ### External-module transparency witnesses -/
+
+example {α : Type} (ctBound : ℕ → ℕ) (A : ℕ → List Bool → FunctionOracleComp Unit α)
+    (n : ℕ) (aux c : List Bool) (cs : List (List Bool))
+    (seen : List (List Bool × List Bool)) :
+    repeatToCPAAdversary ctBound A n aux = (do
+        let out ← (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+            (repeatWrapperStep n (ctBound n)))
+          (A n [])).run []
+        return hasDistinctCollision out.2) ∧
+      repeatWrapperStep n (ctBound n) ((), List.replicate (n + 1) false) seen =
+        pure ([], seen) ∧
+      pairWithUniform n [] = PMF.pure [] ∧
+      pairWithUniform n (c :: cs) = (do
+        let log ← pairWithUniform n cs
+        let r ← BitString.uniformList n
+        return (c, r) :: log) := by
+  refine ⟨rfl, ?_, rfl, rfl⟩
+  simp [repeatWrapperStep]
 
 end CslibFrontierTests.Crypto.RepeatingCiphertexts

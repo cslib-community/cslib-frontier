@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Extension
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ExtensionValue
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.PSPACE
 public import CslibFrontier.Computability.Complexity.Classes.Space
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Accumulate
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
@@ -19,16 +20,14 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.TQBF
 import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 import CslibFrontier.Computability.Complexity.Classes.Space.Image
 import CslibFrontier.Computability.Complexity.Problems.Primes
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.PolyTime.GaloisRingArithmetic
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Any proof of `P ≠ NP` needs non-algebrizing techniques
+# Any proof of `P ≠ NP`, or of `P ≠ PSPACE`, needs non-algebrizing techniques
 
 [Aaronson and Wigderson][AaronsonWigderson2009], Theorem 5.1: there are an oracle `A` and an
 extension `Ã` of it with `NP^Ã ⊆ P^A`. In the sense of their Definition 2.3, the separation `NP ⊄ P`
@@ -47,6 +46,16 @@ The language of an extension oracle answers one bit of a value. The source's mac
 whole value, and the inclusion holds for them too, since whole values are obtained from the
 language in polynomial time
 (`CslibFrontier.Computability.Complexity.Classes.Oracle.ExtensionValue`).
+
+## Polynomial space
+
+Theorem 5.2 of the source is `PSPACE^{Ã[poly]} = P^A`, so the separation `PSPACE ⊄ P` does not
+algebrize either. For the same `A` and `Ã`, the language of `Ã` is in `PSPACE`, and an oracle in
+`PSPACE` adds nothing to `PSPACE` (`Cslib.Complexity.PSPACEWithOracle_eq_PSPACE`). The `[poly]`
+of the source lets a machine ask about polynomially many variables over fields of order
+`2 ^ O(m)`. `Cslib.Complexity.PSPACEWithOracle` charges the request being written to the space
+bound, so here every request has polynomial length, which covers those. Requests are for one bit
+of a value; polynomial space with whole values is not treated.
 
 ## Deciding the extension in polynomial space
 
@@ -73,13 +82,16 @@ polynomial time by arithmetic modulo `p` and `f`
 * `Cslib.Complexity.NPWithOracle_language_multilinear_eq_PWithOracle`: for `A` complete for
   `PSPACE` and `Ã` its multilinear extension, `NP^Ã = P^A`.
 * `Cslib.Complexity.exists_NPWithOracle_extension_subset_PWithOracle`: Theorem 5.1.
-* `Cslib.Complexity.exists_NPWithWordOracle_valueOracle_subset_PWithOracle`: the same when each
+* `Cslib.Complexity.exists_NPWithFunctionOracle_valueOracle_subset_PWithOracle`: the same when each
   request receives the whole value at a point.
+* `Cslib.Complexity.PSPACEWithOracle_language_multilinear_eq_PWithOracle`: for `A` complete for
+  `PSPACE` and `Ã` its multilinear extension, `PSPACE^Ã = P^A`.
+* `Cslib.Complexity.exists_PSPACEWithOracle_extension_eq_PWithOracle`: Theorem 5.2.
 
 ## References
 
 * [S. Aaronson and A. Wigderson, *Algebrization: a new barrier in complexity theory*]
-  [AaronsonWigderson2009], Theorem 5.1.
+  [AaronsonWigderson2009], Theorems 5.1 and 5.2.
 * [L. Babai, L. Fortnow, C. Lund, *Non-deterministic exponential time has two-prover interactive
   protocols*][BabaiFortnowLund1991]
 -/
@@ -346,6 +358,9 @@ private theorem val_coeff_value_queryOf {A : Set (List Bool)} {f : List Bool →
 
 /-! ### Polynomial space -/
 
+attribute [local fun_prop] ComputableInPolyTime.binary_max' computableInPolyTime_normalForm
+  computableInPolyTime_zero computableInPolyTime_one computableInPolyTime_addSmulMod
+
 private theorem computableInPolyTime_indicatorFactors {α : Type} {enc : α ↪ List Bool}
     {n : α → ℕ} {fl : α → List ℕ} {x : α → List Bool} {z : α → List (List ℕ)}
     (hn : ComputableInPolyTime n enc encNat) (hfl : ComputableInPolyTime fl enc (encList encNat))
@@ -353,53 +368,33 @@ private theorem computableInPolyTime_indicatorFactors {α : Type} {enc : α ↪ 
     (hz : ComputableInPolyTime z enc (encList (encList encNat))) :
     ComputableInPolyTime (fun a => indicatorFactors (n a) (fl a) (x a) (z a)) enc
       (encList (encList encNat)) := by
-  have hzip : ComputableInPolyTime (fun a => (x a).zip (z a)) enc
+  have _ : ComputableInPolyTime (fun a => (x a).zip (z a)) enc
       (encList (encProd encBool (encList encNat))) :=
     (ComputableInPolyTime.zip encBool (encList encNat)).comp
       ((ComputableInPolyTime.bitsToList.comp hx).prod hz)
-  have ha := ComputableInPolyTime.fst enc (encProd encBool (encList encNat))
-  have hbv := ComputableInPolyTime.snd enc (encProd encBool (encList encNat))
-  exact ComputableInPolyTime.mapWithInput hzip <| ComputableInPolyTime.ite' hbv.fst' hbv.snd' <|
-    computableInPolyTime_addSmulMod (hn.comp ha) (hfl.comp ha)
-      (computableInPolyTime_one (hfl.comp ha))
-      (ComputableInPolyTime.binary_sub' (hn.comp ha) (ComputableInPolyTime.const 1)) hbv.snd'
+  polytime [indicatorFactors]
 
 /-- The sum over the cube is computable in polynomial space when `f` is: the terms are added one at
 a time. -/
 private theorem computableInPolySpace_cubeSum {f : List Bool → Bool}
     (hf : ComputableInPolySpace f encBits encBool) :
     ComputableInPolySpace (cubeSum f) encExtensionQueryData encNat := by
-  have hmodulus : ComputableInPolyTime (fun d : ExtensionQueryData => max d.characteristic 1)
-      encExtensionQueryData encNat :=
-    ComputableInPolyTime.binary_max' (by fun_prop) (ComputableInPolyTime.const 1)
-  have hcount : ComputableInPolyTime (fun d : ExtensionQueryData => 2 ^ d.point.length)
-      encExtensionQueryData encNat :=
-    ComputableInPolyTime.binary_two_pow.comp
-      (by fun_prop : ComputableInPolyTime (fun d : ExtensionQueryData => d.point.length)
-        encExtensionQueryData encUnary)
-  have hd := ComputableInPolyTime.fst encExtensionQueryData encNat
   have hn : ComputableInPolyTime (fun x : ExtensionQueryData × ℕ => max x.1.characteristic 1)
-      (encProd encExtensionQueryData encNat) encNat := hmodulus.comp hd
-  have hz : ComputableInPolyTime (fun x : ExtensionQueryData × ℕ => x.1.point)
-      (encProd encExtensionQueryData encNat) (encList (encList encNat)) := by fun_prop
+      (encProd encExtensionQueryData encNat) encNat := by polytime
   have hword : ComputableInPolyTime
       (fun x : ExtensionQueryData × ℕ => lowBits x.1.point.length x.2)
-      (encProd encExtensionQueryData encNat) encBits :=
-    ComputableInPolyTime.bitsLow (by fun_prop) (ComputableInPolyTime.snd _ _)
+      (encProd encExtensionQueryData encNat) encBits := by polytime
   have hfl : ComputableInPolyTime (fun x : ExtensionQueryData × ℕ => x.1.modulus)
-      (encProd encExtensionQueryData encNat) (encList encNat) := by fun_prop
+      (encProd encExtensionQueryData encNat) (encList encNat) := by polytime
   have hterm := computableInPolyTime_getD
     (computableInPolyTime_prodMod hn (fun _ => by omega) hfl
-      (computableInPolyTime_indicatorFactors hn hfl hword hz))
-    (ComputableInPolyTime.binary_min_unary' hfl.length_list'
-      (by fun_prop : ComputableInPolyTime (fun x : ExtensionQueryData × ℕ => x.1.coefficient)
-        (encProd encExtensionQueryData encNat) encNat))
-  have hite : ComputableInPolyTime (fun q : Bool × ℕ => if q.1 then q.2 else 0)
-      (encProd encBool encNat) encNat :=
-    ComputableInPolyTime.ite' (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.snd _ _)
-      (ComputableInPolyTime.const 0)
-  exact CountingSimulation.computableInPolySpace_modSum hmodulus hcount
-    ((ComputableInPolySpace.of_polyTime hite).comp
+      (computableInPolyTime_indicatorFactors hn hfl hword
+        (z := fun x : ExtensionQueryData × ℕ => x.1.point) (by polytime)))
+    (i := fun x : ExtensionQueryData × ℕ => min x.1.modulus.length x.1.coefficient) (by polytime)
+  exact CountingSimulation.computableInPolySpace_modSum (by polytime) (by polytime)
+    ((ComputableInPolySpace.of_polyTime (by polytime :
+      ComputableInPolyTime (fun q : Bool × ℕ => if q.1 then q.2 else 0)
+        (encProd encBool encNat) encNat)).comp
       ((hf.comp (.of_polyTime hword)).prod (.of_polyTime hterm))) fun _ => by omega
 
 /-- Testing whether coefficient lists witness zero divisors takes polynomial time, and reduced
@@ -411,28 +406,12 @@ private theorem exists_zeroDivisorPair_mem_NP :
     (Decoder.pair (.list .nat) (.list .nat))
     (check := fun x => decide (IsZeroDivisorPair (max x.1.characteristic 1) x.1.modulus x.2))
     ?_ (fun _ _ => decide_eq_true_iff) fun d ab h => ?_
-  · have hn : ComputableInPolyTime
-        (fun x : ExtensionQueryData × (List ℕ × List ℕ) => max x.1.characteristic 1)
-        (encProd encExtensionQueryData (encProd (encList encNat) (encList encNat))) encNat :=
-      ComputableInPolyTime.binary_max' (by fun_prop) (ComputableInPolyTime.const 1)
-    have hfl : ComputableInPolyTime (fun x : ExtensionQueryData × (List ℕ × List ℕ) => x.1.modulus)
-        (encProd encExtensionQueryData (encProd (encList encNat) (encList encNat)))
-        (encList encNat) := by fun_prop
-    have ha : ComputableInPolyTime (fun x : ExtensionQueryData × (List ℕ × List ℕ) => x.2.1)
-        (encProd encExtensionQueryData (encProd (encList encNat) (encList encNat)))
-        (encList encNat) := by fun_prop
-    have hb : ComputableInPolyTime (fun x : ExtensionQueryData × (List ℕ × List ℕ) => x.2.2)
-        (encProd encExtensionQueryData (encProd (encList encNat) (encList encNat)))
-        (encList encNat) := by fun_prop
-    have hzero := computableInPolyTime_zero hfl
-    have hna := ComputableInPolyTime.decide_eq' (computableInPolyTime_normalForm hn hfl ha) hzero
-    have hnb := ComputableInPolyTime.decide_eq' (computableInPolyTime_normalForm hn hfl hb) hzero
-    have hab := ComputableInPolyTime.decide_eq'
-      (computableInPolyTime_mulMod hn (fun _ => by omega) hfl ha hb) hzero
-    convert ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_not.comp hna)
-      (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_not.comp hnb) hab) using 1
-    funext x
-    simp [IsZeroDivisorPair, Bool.decide_and]
+  · have _ := computableInPolyTime_mulMod
+      (encIn := encProd encExtensionQueryData (encProd (encList encNat) (encList encNat)))
+      (n := fun x : ExtensionQueryData × (List ℕ × List ℕ) => max x.1.characteristic 1)
+      (fl := fun x => x.1.modulus) (c := fun x => x.2.1) (d := fun x => x.2.2)
+      (by polytime) (fun _ => by omega) (by polytime) (by polytime) (by polytime)
+    polytime [IsZeroDivisorPair]
   have hn : 0 < max d.characteristic 1 := by omega
   set n := max d.characteristic 1 with hn'
   have hidem (c : List ℕ) :
@@ -470,28 +449,11 @@ private theorem isQueryData_mem_PSPACE : {d | IsQueryData d} ∈ PSPACE encExten
   have hreduced : {d : ExtensionQueryData | d.modulus ≠ [] ∧
       normalForm (max d.characteristic 1) d.modulus d.modulus = d.modulus ∧
       d.point.map (normalForm (max d.characteristic 1) d.modulus) = d.point} ∈
-      P encExtensionQueryData := by
-    have hn : ComputableInPolyTime (fun d : ExtensionQueryData => max d.characteristic 1)
-        encExtensionQueryData encNat :=
-      ComputableInPolyTime.binary_max' (by fun_prop) (ComputableInPolyTime.const 1)
-    have hfl : ComputableInPolyTime (fun d : ExtensionQueryData => d.modulus)
-        encExtensionQueryData (encList encNat) := by fun_prop
-    have hz : ComputableInPolyTime (fun d : ExtensionQueryData => d.point)
-        encExtensionQueryData (encList (encList encNat)) := by fun_prop
-    have hn' : ComputableInPolyTime
-        (fun x : ExtensionQueryData × List ℕ => max x.1.characteristic 1)
-        (encProd encExtensionQueryData (encList encNat)) encNat :=
-      hn.comp (ComputableInPolyTime.fst _ _)
-    have hfl' : ComputableInPolyTime (fun x : ExtensionQueryData × List ℕ => x.1.modulus)
-        (encProd encExtensionQueryData (encList encNat)) (encList encNat) := by fun_prop
-    have hmap := ComputableInPolyTime.mapWithInput
-      (f := fun (d : ExtensionQueryData) c => normalForm (max d.characteristic 1) d.modulus c) hz <|
-      computableInPolyTime_normalForm hn' hfl' (ComputableInPolyTime.snd _ _)
-    have hne := ComputableInPolyTime.bool_not.comp <|
-      ComputableInPolyTime.decide_eq' hfl (ComputableInPolyTime.const [])
-    exact ⟨_, ComputableInPolyTime.bool_and' hne <| ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.decide_eq' (computableInPolyTime_normalForm hn hfl hfl) hfl)
-      (ComputableInPolyTime.decide_eq' hmap hz), fun _ => by simp⟩
+      P encExtensionQueryData :=
+    ⟨fun d => decide (d.modulus ≠ [] ∧
+        normalForm (max d.characteristic 1) d.modulus d.modulus = d.modulus ∧
+        d.point.map (normalForm (max d.characteristic 1) d.modulus) = d.point),
+      by polytime, fun _ => by simp⟩
   convert inter_mem_PSPACE hprime (inter_mem_PSPACE (P_subset_PSPACE hreduced)
     (compl_mem_PSPACE (NP_subset_PSPACE exists_zeroDivisorPair_mem_NP))) using 1
   ext d
@@ -513,10 +475,9 @@ theorem language_multilinear_mem_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE
   obtain ⟨f, hf, hAf⟩ := hA
   have htest : ComputableInPolyTime (fun q : ℕ × ℕ => q.1.testBit q.2) (encProd encNat encNat)
       encBool := by
-    convert ComputableInPolyTime.decide_eq' (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_shiftRight' (ComputableInPolyTime.fst encNat encNat)
-        (ComputableInPolyTime.snd encNat encNat)) (ComputableInPolyTime.const 2))
-      (ComputableInPolyTime.const 1) using 1
+    convert ComputableInPolyTime.decide_eq'
+      (by polytime : ComputableInPolyTime (fun q : ℕ × ℕ => (q.1 >>> q.2) % 2)
+        (encProd encNat encNat) encNat) (.const 1) using 1
     funext q
     simp [Nat.testBit_eq_decide_div_mod_eq, Nat.shiftRight_eq_div_pow]
   have hbit : {d | (cubeSum f d).testBit d.bit = true} ∈ PSPACE encExtensionQueryData :=
@@ -548,17 +509,10 @@ theorem polyTimeReducible_language {A : Set (List Bool)} {d : ℕ} (E : Extensio
   let c : FiniteFieldCode := ⟨2, inferInstance, X, monic_X, irreducible_X⟩
   let word (x : List Bool) : List Bool :=
     encExtensionQueryData ⟨2, [0], x.map fun b => [b.toNat], 0, 0⟩
-  have hword : ComputableInPolyTime word encBits encBits := by
-    have hpoint : ComputableInPolyTime (fun x : List Bool => x.map fun b => [b.toNat]) encBits
-        (encList (encList encNat)) :=
-      (ComputableInPolyTime.map (ComputableInPolyTime.of_finite fun b : Bool => [b.toNat])).comp
-        ComputableInPolyTime.bitsToList
-    have hdata : ComputableInPolyTime
-        (fun x : List Bool => (⟨2, [0], x.map fun b => [b.toNat], 0, 0⟩ : ExtensionQueryData))
-        encBits encExtensionQueryData := by fun_prop
-    exact (ComputableInPolyTime.of_eq fun _ => rfl :
-      ComputableInPolyTime (fun d => encExtensionQueryData d) encExtensionQueryData encBits).comp
-        hdata
+  have hword : ComputableInPolyTime word encBits encBits :=
+    (by polytime : ComputableInPolyTime
+      (fun x : List Bool => (⟨2, [0], x.map fun b => [b.toNat], 0, 0⟩ : ExtensionQueryData))
+      encBits encExtensionQueryData).encoding_comp
   refine ⟨word, hword, fun x => ?_⟩
   suffices h : encExtensionQuery ⟨c, x.map (bitVal (AdjoinRoot c.f)), 0, 0⟩ = word x by
     rw [← h, E.mem_language_bitVal_iff]
@@ -605,10 +559,33 @@ theorem exists_NPWithOracle_extension_subset_PWithOracle :
 extension oracle `Ã` of it, of degree at most one in each variable, such that under every naming
 of the finite fields every problem in `NP`, when each request receives the value of `Ã` at a
 point, is in `P` relative to `A`. -/
-theorem exists_NPWithWordOracle_valueOracle_subset_PWithOracle :
+theorem exists_NPWithFunctionOracle_valueOracle_subset_PWithOracle :
     ∃ (A : Set (List Bool)) (E : ExtensionOracle A 1), ∀ ν : FieldNaming,
-      NPWithWordOracle (E.valueOracle ν) encBits ⊆ PWithOracle A encBits := by
+      NPWithFunctionOracle (E.valueOracle ν) encBits ⊆ PWithOracle A encBits := by
   obtain ⟨A, E, h⟩ := exists_NPWithOracle_extension_subset_PWithOracle
-  exact ⟨A, E, fun ν => (E.NPWithWordOracle_valueOracle_subset ν encBits).trans (h ν)⟩
+  exact ⟨A, E, fun ν => (E.NPWithFunctionOracle_valueOracle_subset ν encBits).trans (h ν)⟩
+
+/-! ### Theorem 5.2 -/
+
+/-- **For `A` complete for `PSPACE` and `Ã` its multilinear extension, `PSPACE^Ã = P^A`**
+([Aaronson and Wigderson][AaronsonWigderson2009], Theorem 5.2), under every naming of the finite
+fields and for every encoding of instances. A machine for `PSPACE^Ã` asks for one bit of a value
+with a request of polynomial length. -/
+theorem PSPACEWithOracle_language_multilinear_eq_PWithOracle {α : Type} {A : Set (List Bool)}
+    (hA : PSPACEComplete encBits A) (ν : FieldNaming) (enc : α ↪ List Bool) :
+    PSPACEWithOracle ((ExtensionOracle.multilinear A).language ν) enc = PWithOracle A enc := by
+  rw [PSPACEWithOracle_eq_PSPACE (ExtensionOracle.language_multilinear_mem_PSPACE hA.1 ν),
+    PWithOracle_eq_PSPACE hA]
+
+/-- **Aaronson–Wigderson, Theorem 5.2** [AaronsonWigderson2009]: there are an oracle language `A`
+and an extension oracle `Ã` of it, of degree at most one in each variable, such that under every
+naming of the finite fields `PSPACE` relative to `Ã` equals `P` relative to `A`. -/
+theorem exists_PSPACEWithOracle_extension_eq_PWithOracle :
+    ∃ (A : Set (List Bool)) (E : ExtensionOracle A 1), ∀ ν : FieldNaming,
+      PSPACEWithOracle (E.language ν) encBits = PWithOracle A encBits := by
+  obtain ⟨A, hA⟩ : ∃ A : Set (List Bool), PSPACEComplete encBits A :=
+    ⟨_, image_TQBF_pspaceComplete⟩
+  exact ⟨A, ExtensionOracle.multilinear A, fun ν =>
+    PSPACEWithOracle_language_multilinear_eq_PWithOracle hA ν encBits⟩
 
 end Cslib.Complexity

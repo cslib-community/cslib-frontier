@@ -162,11 +162,11 @@ theorem exists_finset_card_agree_lt (f : BooleanFunction n) (M : BitString n →
   have hexp : Real.exp (-2 * t ^ 2 / (Fintype.card (BitString n) * 1 ^ 2)) =
       Real.exp (-2 * t ^ 2 / 2 ^ n) := by rw [hN, one_pow, mul_one]
   have hbad₀ : (S.toOuterMeasure bad₀).toReal ≤ Real.exp (-2 * t ^ 2 / 2 ^ n) :=
-    hexp ▸ Cslib.Probability.PMF.pi_sum_le_mean_sub coin (fun _ => size) zero_le_one
+    hexp ▸ Cslib.Probability.PMF.pi_sum_le_mean_sub coin (fun _ => size) zero_lt_one
       (fun _ b _ => by cases b <;> simp [size]) ht
   have hbad (g : BooleanFunction n) :
       (S.toOuterMeasure (bad g)).toReal ≤ Real.exp (-2 * t ^ 2 / 2 ^ n) :=
-    hexp ▸ Cslib.Probability.PMF.pi_sum_ge_mean_add coin (score g) zero_le_one
+    hexp ▸ Cslib.Probability.PMF.pi_sum_ge_mean_add coin (score g) zero_lt_one
       (fun x b _ => by
         cases b
         · exact ha

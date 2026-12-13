@@ -14,16 +14,15 @@ public import CslibFrontier.Foundations.Data.Finset.Median
 public import CslibFrontier.Probability.PairwiseIndependentHash
 public import Mathlib.Order.Prod.Lex.Basic
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
-import CslibFrontier.Foundations.Data.Finset.LowestInsert
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Probability.MedianTrick
 import CslibFrontier.Probability.PairwiseIndependentHash.Retention
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Floor.Semiring
 import Mathlib.Order.Interval.Finset.Fin
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -153,7 +152,7 @@ noncomputable def kmvSketch (h : ι → α → Fin M) (t c : ℕ) (ω : Fin c �
   output q := median fun i => kmvEstimate M t (q.2 i)
 
 /-- The randomized **k-minimum-values sketch**: the sketch with independent uniform seeds. -/
-noncomputable def kmv [Fintype ι] [Nonempty ι] (h : ι → α → Fin M) (t c : ℕ) :
+@[expose] noncomputable def kmv [Fintype ι] [Nonempty ι] (h : ι → α → Fin M) (t c : ℕ) :
     Randomized (KMVState ι α M c) α ℝ :=
   (PMF.uniformOfFintype (Fin c → ι)).map (kmvSketch h t c)
 
@@ -308,9 +307,7 @@ private theorem dens_lt_kmvEstimate_le (hh : IsPairwiseIndependentHash h) {ε : 
     have hvK : v < K := Nat.cast_lt (α := ℝ) |>.1 (by linarith [hKR, Nat.le_ceil x])
     have hall : ∀ p ∈ lowest t (D.image (kmvKey h θ)), (ofLex p).1.val < K := fun p hp =>
       (le_sup (f := fun p : Fin M ×ₗ α => (ofLex p).1.val) hp).trans_lt hvK
-    have hXR : (t : ℝ) ≤ (D.filter fun a => (h θ a).val < K).card := by
-      exact_mod_cast (forall_mem_lowest_kmvKey_iff θ hD K).1 hall
-    exact le_abs.2 (.inl (by linarith))
+    exact le_abs.2 (.inl (by cast_linarith [(forall_mem_lowest_kmvKey_iff θ hD K).1 hall]))
   calc _ ≤ (dens ({θ | (t : ℝ) - μ ≤
         |((D.filter fun a => (h θ a).val < K).card : ℝ) - μ|} : Finset ι) : ℝ) := by
         exact_mod_cast dens_le_dens hsub
@@ -371,10 +368,9 @@ private theorem dens_kmvEstimate_lt_le (hh : IsPairwiseIndependentHash h) {ε : 
     have hne : (lowest t (D.image (kmvKey h θ))).Nonempty :=
       card_pos.1 (by simp [card_lowest_image_kmvKey, min_eq_left hD, ht])
     obtain ⟨p, hp, hpv⟩ := exists_mem_eq_sup _ hne fun p : Fin M ×ₗ α => (ofLex p).1.val
-    have hXR : ((D.filter fun a => (h θ a).val < K).card : ℝ) + 1 ≤ t := by
-      refine mod_cast Nat.succ_le_of_lt (lt_of_not_ge fun hge => not_lt_of_ge (hKv θ hθ) ?_)
-      simpa only [kmvMaxHash, hpv] using (forall_mem_lowest_kmvKey_iff θ hD K).2 hge p hp
-    exact le_abs.2 (.inr (by linarith))
+    refine le_abs.2 (.inr ?_)
+    cast_linarith [lt_of_not_ge fun hge => not_lt_of_ge (hKv θ hθ) (by
+      simpa only [kmvMaxHash, hpv] using (forall_mem_lowest_kmvKey_iff θ hD K).2 hge p hp)]
   calc _ ≤ (dens ({θ | w ≤ |((D.filter fun a => (h θ a).val < K).card : ℝ) - μ|} :
         Finset ι) : ℝ) := by exact_mod_cast dens_le_dens hsub
     _ ≤ μ / w ^ 2 := dens_le_abs_card_filter_val_lt_sub_le hh D hKM hw0
@@ -520,13 +516,11 @@ streams of any length `m` as soon as `(n + 1) ^ (c t) ≤ 2 ^ b`. Under the publ
 items behind its keys. For the count with the seeds stored see
 `Cslib.Streaming.exists_injOn_iUnion_reachable_kmvSketch`. -/
 theorem spaceLE_kmv [Fintype ι] [Nonempty ι] [Fintype α] {m b : ℕ}
-    (hb : (Fintype.card α + 1) ^ (c * t) ≤ 2 ^ b) : (kmv h t c).SpaceLE m b := by
-  intro A hA
-  rw [kmv, PMF.support_map] at hA
-  obtain ⟨ω, -, rfl⟩ := hA
-  obtain ⟨enc, henc⟩ := exists_injOn_biUnion_reachable_kmvSketch (h := h) (t := t) {ω} (m := m)
-    (b := b) (by rwa [card_singleton, one_mul])
-  exact ⟨enc, henc.mono fun q hq => Set.mem_biUnion (mem_singleton_self ω) hq⟩
+    (hb : (Fintype.card α + 1) ^ (c * t) ≤ 2 ^ b) : (kmv h t c).SpaceLE m b :=
+  Randomized.spaceLE_map fun ω _ => by
+    obtain ⟨enc, henc⟩ := exists_injOn_biUnion_reachable_kmvSketch (h := h) (t := t) {ω}
+      (m := m) (b := b) (by rwa [card_singleton, one_mul])
+    exact ⟨enc, henc.mono fun q hq => Set.mem_biUnion (mem_singleton_self ω) hq⟩
 
 /-- **The memory of the sketch with its seeds stored** [BarYossefJayramKumarSivakumarTrevisan2002,
 Theorem 1]: over a universe of `n` items, the states reachable from all seeds together have a

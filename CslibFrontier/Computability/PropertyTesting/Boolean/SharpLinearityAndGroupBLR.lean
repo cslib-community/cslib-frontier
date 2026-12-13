@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Affinity
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Logic.Equiv.Fintype
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -243,25 +244,8 @@ private theorem fourierCoeff_eq_of_weight_symm {n : ℕ} {f : BitString n → Bo
     (hsym : ∀ (e : Equiv.Perm (Fin n)) (x : BitString n), f (x ∘ e) = f x)
     {S T : Finset (Fin n)} (hST : #S = #T) :
     fourierCoeff (fun x => signVal (f x)) S = fourierCoeff (fun x => signVal (f x)) T := by
-  have hc : ∀ U : Finset (Fin n), Fintype.card {i // i ∉ U} = #Uᶜ := fun U => by
-    rw [Fintype.card_subtype]
-    congr 1
-    ext i
-    simp
-  let e1 : {i // i ∈ S} ≃ {i // i ∈ T} :=
-    Fintype.equivOfCardEq (by simp only [Fintype.card_coe, hST])
-  let e2 : {i // i ∉ S} ≃ {i // i ∉ T} :=
-    Fintype.equivOfCardEq (by rw [hc, hc, card_compl, card_compl, hST])
-  let e : Equiv.Perm (Fin n) :=
-    (Equiv.sumCompl (· ∈ S)).symm.trans ((e1.sumCongr e2).trans (Equiv.sumCompl (· ∈ T)))
-  have he_mem : ∀ i : Fin n, e i ∈ T ↔ i ∈ S := fun i => by
-    by_cases hi : i ∈ S
-    · have he : e i = (e1 ⟨i, hi⟩).val := by simp [e, Equiv.sumCompl_symm_apply_of_pos hi]
-      rw [he]
-      exact ⟨fun _ => hi, fun _ => (e1 ⟨i, hi⟩).property⟩
-    · have he : e i = (e2 ⟨i, hi⟩).val := by simp [e, Equiv.sumCompl_symm_apply_of_neg hi]
-      rw [he]
-      exact ⟨fun h => absurd h (e2 ⟨i, hi⟩).property, fun h => absurd h hi⟩
+  obtain ⟨e, he⟩ := Equiv.Perm.exists_map_finset_eq S T hST
+  have he_mem : ∀ i : Fin n, e i ∈ T ↔ i ∈ S := fun i => he ▸ Finset.mem_map' e.toEmbedding
   have hchi (x : BitString n) : chi ℝ S (x ∘ e) = chi ℝ T x := by
     simp only [chi, Function.comp_apply]
     refine prod_nbij e (fun i hi => (he_mem i).2 hi) (e.injective.injOn) ?_ (fun _ _ => rfl)
