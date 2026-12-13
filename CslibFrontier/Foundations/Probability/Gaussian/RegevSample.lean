@@ -17,13 +17,14 @@ public import Mathlib.MeasureTheory.Measure.TotalVariation.Defs
 public import Mathlib.MeasureTheory.MeasurableSpace.Instances
 public import Mathlib.Probability.Distributions.Gaussian.Real
 
+import CslibFrontier.Foundations.MeasureTheory.Function.Round
+import CslibFrontier.Foundations.MeasureTheory.Measure.ProdMap
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Mixture
 import CslibFrontier.Foundations.Probability.Gaussian.Projection
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.MeasureTheory.Function.Floor
 
 /-!
 # LWE sample generation from lattice discrete Gaussians
@@ -264,12 +265,6 @@ theorem roundMod_add_div (q : ℕ) [NeZero q] (k : ℤ) (e : ℝ) :
   have hmul : (q : ℝ) * ((k : ℝ) / q + e) = (k : ℝ) + (q : ℝ) * e := by
     rw [mul_add, mul_div_cancel₀ _ hq]
   rw [hmul, round_intCast_add, Int.cast_add]
-
-private theorem measurable_round : Measurable (round : ℝ → ℤ) := by
-  have hfun : (round : ℝ → ℤ) = fun x ↦ (⌊2 * x⌋ + 1) / 2 := funext round_eq_div
-  rw [hfun]
-  exact (measurable_of_countable (fun n : ℤ ↦ (n + 1) / 2)).comp
-    (Int.measurable_floor.comp (measurable_const_mul 2))
 
 /-- `roundMod q` is measurable from `ℝ` to `ZMod q`. -/
 theorem measurable_roundMod (q : ℕ) : Measurable (roundMod q) :=
@@ -627,15 +622,6 @@ private theorem toMeasure_bind_eq_sum {α β : Type*} [Fintype α] [MeasurableSp
   exact tsum_congr fun a ↦ by
     rw [smul_apply, ENNReal.smul_def, smul_eq_mul, ENNReal.coe_toNNReal (p.apply_ne_top a)]
 
-omit [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [Fintype ι]
-  [MeasurableSpace E] [BorelSpace E] in
-private theorem map_map_prod_right {α β γ δ : Type*} [MeasurableSpace α] [MeasurableSpace β]
-    [MeasurableSpace γ] [MeasurableSpace δ] {μ : Measure α} {ν : Measure γ} [SFinite ν]
-    {f : α → β} {g : β × γ → δ} (hf : Measurable f) (hg : Measurable g) :
-    ((μ.map f).prod ν).map g = (μ.prod ν).map (g ∘ Prod.map f id) := by
-  rw [← Measure.map_map hg (hf.prodMap measurable_id),
-    ← Measure.map_prod_map μ ν hf measurable_id, Measure.map_id]
-
 variable [DecidableEq ι]
 
 private theorem regevSampleMeasure_eq_sum_smul (L : Submodule ℤ E) [DiscreteTopology L]
@@ -663,7 +649,7 @@ private theorem regevSampleMeasure_eq_sum_smul (L : Submodule ℤ E) [DiscreteTo
       (((discreteGaussian L r hr 0).map (fun v ↦ (coefficientMod L b q v, v))).toMeasure.prod
         γ).map Φ := by
     rw [regevSampleMeasure, ← PMF.toMeasure_map _ _ (measurable_of_countable _),
-      map_map_prod_right (measurable_of_countable _) hΦ]
+      Measure.map_map_prod_left _ _ (measurable_of_countable _) hΦ]
     refine congrArg (Measure.map · _) (funext fun ⟨v, t⟩ ↦ Prod.ext rfl ?_)
     have hsp : ⟪(v : E), (x₀ : E) + e⟫ / (q : ℝ) + t =
         ⟪(v : E), (x₀ : E)⟫ / (q : ℝ) + (⟪(q : ℝ)⁻¹ • e, (v : E)⟫ + t) := by
@@ -673,7 +659,6 @@ private theorem regevSampleMeasure_eq_sum_smul (L : Submodule ℤ E) [DiscreteTo
     change (((⟪(v : E), (x₀ : E)⟫ / (q : ℝ) : ℝ) : UnitAddCircle) +
       ((⟪(q : ℝ)⁻¹ • e, (v : E)⟫ + t : ℝ) : UnitAddCircle)) = _
     rw [div_inner_dualSubmodule_coe_unitAddCircle L b q x₀ v]
-    rfl
   rw [hfac, map_coefficientMod_pair_discreteGaussian L b q r hr 0, toMeasure_bind_eq_sum,
     ← Measure.sum_fintype, Measure.prod_sum_left, Measure.sum_fintype,
     Measure.map_finset_sum' hΦ.aemeasurable]
@@ -685,11 +670,11 @@ private theorem regevSampleMeasure_eq_sum_smul (L : Submodule ℤ E) [DiscreteTo
     measurable_const.prodMk (measurable_const_add (shift a))
   congr 1
   rw [zero_sub, ← PMF.toMeasure_map _ _ (measurable_of_countable _),
-    map_map_prod_right (measurable_of_countable _) hΦ, condNoiseMeasure, Measure.conv,
+    Measure.map_map_prod_left _ _ (measurable_of_countable _) hΦ, condNoiseMeasure, Measure.conv,
     Measure.map_map hin (measurable_of_countable _),
     Measure.map_map hm1 AddCircle.measurable_mk',
     Measure.map_map (hm1.comp AddCircle.measurable_mk') measurable_add,
-    map_map_prod_right (measurable_of_countable _)
+    Measure.map_map_prod_left _ _ (measurable_of_countable _)
       ((hm1.comp AddCircle.measurable_mk').comp measurable_add)]
   rfl
 
