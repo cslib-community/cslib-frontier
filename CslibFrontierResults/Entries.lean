@@ -213,6 +213,7 @@ import CslibFrontier.Computability.Complexity.Fagin.Ordered.Problems
 import CslibFrontier.Computability.Complexity.FineGrained.CliqueGrouping
 import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeEndpoint
 import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeModelCount
+import CslibFrontier.Computability.Complexity.FineGrained.DensityBranchCounting
 import CslibFrontier.Computability.Complexity.FineGrained.OrthogonalVectors
 import CslibFrontier.Computability.Complexity.FineGrained.PPZ
 import CslibFrontier.Computability.Complexity.FineGrained.Schoening
@@ -2397,7 +2398,9 @@ register_result "subexponential-sat" where
   title := "OpenAI: the Exponential Time Hypothesis is false"
   topic := "fine-grained complexity"
   sources := [
-    { paper := OpenAI2026ETH, theorem := unverified, locator := unverified }
+    { paper := OpenAI2026ETH, theorem := "Theorem 1.1",
+      locator := "main_full_version.tex lines 30–39, 45–53, and 70–85, openai/math at \
+        7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a" }
   ]
   theorems := [
     Cslib.Complexity.CountingNativeEndpoint.decidableInSubexpTime_KSAT,
@@ -2406,25 +2409,35 @@ register_result "subexponential-sat" where
     Cslib.Complexity.CountingNativeEndpoint.not_SETH
   ]
   scope := "For every fixed clause width k, k-SAT under the explicit binary encoding encCNF is \
-    decidable by native machines in time 2^(δn)·poly(L) for every δ > 0, where n counts the \
-    occurring variables and L is the encoded length; every fixed-width SAT exponent is zero; \
-    the library's ETH and SETH are false. Interpolation-scale bound only, not the manuscript's \
-    sharper headline runtime."
+    decidable by native multitape machines in time 2^(δn)·poly(L) for every δ > 0, where n counts \
+    the occurring variables and L is the encoded length; every fixed-width SAT exponent is zero; \
+    the library's ETH and SETH are false. Derived directly from the Theorem 1.1 counter \
+    Theorem11BoundedDensity.exists_theorem11Counter_boundedDensity via \
+    CountingNativeEndpoint.exists_declaredCounter at sharpCountingExponent n = \
+    n log(log(n + 16)) / √log(n + 16) and polynomial space."
 
 register_result "subexponential-sat-count" where
   title := "OpenAI: exact subexponential model counting for bounded-width CNF"
   topic := "SAT algorithms"
   sources := [
-    { paper := OpenAI2026ETH, theorem := unverified, locator := unverified }
+    { paper := OpenAI2026ETH, theorem := "Theorem 1.1",
+      locator := "main_full_version.tex lines 73–85, and quantitative-reduction.tex lines \
+        363–369, openai/math at 7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a" }
   ]
   theorems := [
     Cslib.Complexity.CountingNativeEndpoint.exists_modelCounter
   ]
-  scope := "For each width k, one deterministic native machine computes the exact model count \
-    of every CNF over ℕ whose clauses have at most k literals, in time \
-    O(⌈2^(A·s(n))⌉·(L + 1)^e) and space O((L + 1)^b) for constants A, e, b, where n is the \
-    number of variables, L the length of encCNF φ and s(n) = n(log log(n + 16))²/√log(n + 16) \
-    the interpolation scale. Not the manuscript's sharper headline runtime."
+  corollaries := [
+    Cslib.Complexity.DensityBranchCounting.exists_modelCounter
+  ]
+  scope := "For each width k, one deterministic native multitape machine computes the exact model \
+    count of every CNF over ℕ whose clauses have at most k literals, in time \
+    O(⌈2^(A·s(n))⌉·(L + 1)^e) and space O((L + 1)^b) for constants A, e, b, where n = φ.numVars \
+    is the number of occurring variables, L the length of encCNF φ, and \
+    s(n) = n log(log(n + 16)) / √log(n + 16) is the Theorem 1.1 arbitrary-density exponent \
+    (sharpCountingExponent). DensityBranchCounting.exists_modelCounter combines this counter with \
+    clause-network contraction on one plain-CNF machine, simultaneously achieving \
+    2^(A'·n / √⌊log₂(n + 2)⌋)·(L + 1)^e whenever m ≤ D n for each fixed density D."
 
 register_result "partial-mcsp-rp-hard" where
   title := "Hirahara: Partial MCSP is NP-hard under randomized reductions"
