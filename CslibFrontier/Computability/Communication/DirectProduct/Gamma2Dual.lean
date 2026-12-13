@@ -11,12 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Discrepancy
 public import CslibFrontier.Computability.Communication.Grothendieck
 import CslibFrontier.Computability.Communication.FactorizationNorm
-import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
