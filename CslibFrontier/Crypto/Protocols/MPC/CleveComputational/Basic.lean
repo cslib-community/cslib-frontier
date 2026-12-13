@@ -49,7 +49,7 @@ advice words of length `≤ B n` (capturing the polynomial-time non-uniform faul
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.PartySendInput`, `.PartyRecvInput`,
-  `.PartyOutputInput`, `.AbortAdvice`, `.FaultyState` (with `enc_structure` encodings
+  `.PartyOutputInput`, `.AbortAdvice`, `.FaultyState` (with structure encodings
   `encPartySendInput`, `encPartyRecvInput`, `encPartyOutputInput`, `encAbortAdvice`,
   `encFaultyState`): encoded record inputs and state for interactive and aborting parties.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.InteractiveParty`, `.FaultyParty`,
