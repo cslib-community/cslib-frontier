@@ -104,6 +104,15 @@ theorem toZModSpace_dotProduct {ι : Type*} [Fintype ι] (u v : ι → Bool) :
     toZModSpace ι u ⬝ᵥ toZModSpace ι v = bitEquiv.symm (u ⬝ᵥ v) := by
   simp only [dotProduct, toZModSpace_apply, map_sum, map_mul]
 
+/-- `toZModSpace` maps single-coordinate vectors `Pi.single i b` to `Pi.single i (bitEquiv.symm b)`.
+-/
+theorem toZModSpace_single {ι : Type*} [DecidableEq ι] (i : ι) (b : Bool) :
+    toZModSpace ι (Pi.single i b) = Pi.single i (bitEquiv.symm b) := by
+  funext j
+  by_cases h : j = i
+  · subst h; simp only [toZModSpace_apply, Pi.single_eq_same]
+  · simp only [toZModSpace_apply, Pi.single_eq_of_ne h]; rfl
+
 /-- Order isomorphism between `Bool`-submodules of `ι → Bool` and `(ZMod 2)`-subspaces of
 `ι → ZMod 2`. -/
 def submoduleZModIso (ι : Type*) :
