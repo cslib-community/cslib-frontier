@@ -293,12 +293,6 @@ end
 
 section
 
-private theorem sum_fibers {A B : Type*} [DecidableEq B] (s : Finset A) (p : A → B) (m : ℕ)
-    (h : ∀ b ∈ s.image p, m ≤ #{a ∈ s | p a = b}) :
-    m * #(s.image p) ≤ #s := by
-  rw [mul_comm, ← smul_eq_mul, ← sum_const]
-  exact (sum_le_sum h).trans (card_eq_sum_card_image p s).symm.le
-
 /-- The transitivity conditions on a cell family imply all three projection
 hypotheses of `isolation_lists` for a single color. -/
 private theorem uniform_fibers {E X L : Type*} [DecidableEq E] [DecidableEq X] [DecidableEq L]
@@ -330,7 +324,7 @@ private theorem uniform_fibers {E X L : Type*} [DecidableEq E] [DecidableEq X] [
     · obtain ⟨a, ha, he⟩ := mem_image.mp h
       have hp : (K.image p).image Prod.fst = K.image x := by rw [image_image]; rfl
       rw [← hu K hK, ← hp]
-      apply sum_fibers
+      apply mul_card_image_le_card
       intro b hb
       rw [hp] at hb
       obtain ⟨j, hj, rfl⟩ := mem_image.mp hb
@@ -349,7 +343,7 @@ private theorem uniform_fibers {E X L : Type*} [DecidableEq E] [DecidableEq X] [
   · intro K hK i
     by_cases h : p i ∈ K.image p
     · obtain ⟨a, ha, he⟩ := mem_image.mp h
-      apply sum_fibers
+      apply mul_card_image_le_card
       intro b hb
       obtain ⟨j, hj, rfl⟩ := mem_image.mp hb
       obtain ⟨f, g, d, rfl, hx, hq, hf⟩ := rot K hK a ha j hj
