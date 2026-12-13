@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.List.Dedup
 import Mathlib.Data.List.GetD
-import Mathlib.Data.Nat.Bitwise
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Order.Group.Nat
 
@@ -51,12 +49,6 @@ private theorem length_flatMap_le_mul {α β : Type*} (l : List α) (g : α → 
     have h₁ := h x List.mem_cons_self
     have h₂ := ih fun y hy => h y (List.mem_cons_of_mem x hy)
     omega
-
-private theorem getD_of_lt {l : List ℕ} {i d : ℕ} (h : i < l.length) : l.getD i d = l[i] := by
-  simp [List.getD_eq_getElem?_getD, h]
-
-private theorem getD_of_le {l : List ℕ} {i d : ℕ} (h : l.length ≤ i) : l.getD i d = d := by
-  simp [List.getD_eq_getElem?_getD, h]
 
 /-! ### Wire expressions -/
 
@@ -129,9 +121,9 @@ theorem eval_cond_zero_add (c i : ℕ) (lo hi : WireExpr) :
   rw [eval_cond, Nat.mod_zero, ite_eq_right (by omega), Nat.add_sub_cancel_left]
 
 /-- A low-digit split below its threshold. -/
-theorem eval_cond_of_lt {R c s : ℕ} (hs : s < c) (hR : s < R) (q : ℕ) (lo hi : WireExpr) :
+theorem eval_cond_of_lt {R c s : ℕ} (hs : s < c) (q : ℕ) (lo hi : WireExpr) :
     (cond R c lo hi).eval (s + R * q) = lo.eval (s + R * q) := by
-  rw [eval_cond, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hR, ite_eq_left hs]
+  rw [eval_cond, Nat.add_mul_mod_self_left, ite_eq_left ((Nat.mod_le s R).trans_lt hs)]
 
 /-- A low-digit split past its threshold. -/
 theorem eval_cond_add {R c s : ℕ} (hR : c + s < R) (q : ℕ) (lo hi : WireExpr) :
@@ -174,10 +166,10 @@ theorem eval_lt_rangeBound : ∀ (f : WireExpr) {n j : ℕ}, j < n → f.eval j 
   | table l, n, j, h => by
     rw [eval_table, rangeBound]
     by_cases hj : j < l.length
-    · rw [getD_of_lt hj]
+    · rw [List.getD_eq_getElem _ _ hj]
       have := List.le_sum_of_mem (List.getElem_mem hj)
       omega
-    · rw [getD_of_le (by omega)]
+    · rw [List.getD_eq_default _ _ (by omega)]
       omega
 
 /-! #### Preimages -/
@@ -233,7 +225,7 @@ theorem mem_cands : ∀ (f : WireExpr) {y n j : ℕ}, j < n → f.eval j = y →
     simp only [cands, List.mem_append, List.mem_filter, List.mem_range, List.mem_singleton]
     by_cases hj : j < l.length
     · exact Or.inl ⟨hj, by simpa using he⟩
-    · rw [getD_of_le (by omega)] at he
+    · rw [List.getD_eq_default _ _ (by omega)] at he
       exact Or.inr he
 
 /-- The arguments below `n` mapped to `y`, without repetition. -/
@@ -391,9 +383,9 @@ theorem eval_cond_zero_add (c i : ℕ) (lo hi : SubstExpr) :
   rw [eval_cond, Nat.mod_zero, ite_eq_right (by omega), Nat.add_sub_cancel_left]
 
 /-- A low-digit split below its threshold. -/
-theorem eval_cond_of_lt {R c s : ℕ} (hs : s < c) (hR : s < R) (q : ℕ) (lo hi : SubstExpr) :
+theorem eval_cond_of_lt {R c s : ℕ} (hs : s < c) (q : ℕ) (lo hi : SubstExpr) :
     (cond R c lo hi).eval (s + R * q) = lo.eval (s + R * q) := by
-  rw [eval_cond, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hR, ite_eq_left hs]
+  rw [eval_cond, Nat.add_mul_mod_self_left, ite_eq_left ((Nat.mod_le s R).trans_lt hs)]
 
 /-- A low-digit split past its threshold. -/
 theorem eval_cond_add {R c s : ℕ} (hR : c + s < R) (q : ℕ) (lo hi : SubstExpr) :
