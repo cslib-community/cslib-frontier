@@ -415,4 +415,54 @@ example :
   intro step
   ppt
 
+-- Multiple `PolyBounded` hypotheses: `hpoly1` appears first but only `hpoly2` matches `hgrowth`.
+example (step : List Bool → List Bool → ProbComp (List Bool))
+    (hstep : IsPPTOn (encProd encBits encBits) encBits (fun p => step p.1 p.2))
+    (f1 f2 : List Bool → ℕ)
+    (_hpoly1 : PolyBounded List.length f1)
+    (hpoly2 : PolyBounded List.length f2)
+    (hgrowth : ∀ word state next, next ∈ (ProbComp.eval (step word state)).support →
+      next.length ≤ state.length + f2 word) :
+    IsPPTOn encBits encBits (fun word => OracleComp.iterate word.length (step word) word) := by
+  ppt
+
+-- Symmetric multi-growth case: `hgrowth1` appears first but only `hgrowth2` has `PolyBounded`.
+example (step : List Bool → List Bool → ProbComp (List Bool))
+    (hstep : IsPPTOn (encProd encBits encBits) encBits (fun p => step p.1 p.2))
+    (f1 f2 : List Bool → ℕ)
+    (_hgrowth1 : ∀ word state next, next ∈ (ProbComp.eval (step word state)).support →
+      next.length ≤ state.length + f1 word)
+    (hgrowth2 : ∀ word state next, next ∈ (ProbComp.eval (step word state)).support →
+      next.length ≤ state.length + f2 word)
+    (hpoly2 : PolyBounded List.length f2) :
+    IsPPTOn encBits encBits (fun word => OracleComp.iterate word.length (step word) word) := by
+  ppt
+
+-- Multiple `PolyBounded` hypotheses where `hgrowth` needs Aesop `simp` (`f2 word + 0`), verifying
+-- `applyIterate` leaves `?growth` unassigned so Aesop backtracks from `hpoly1` to `hpoly2`.
+example (step : List Bool → List Bool → ProbComp (List Bool))
+    (hstep : IsPPTOn (encProd encBits encBits) encBits (fun p => step p.1 p.2))
+    (f1 f2 : List Bool → ℕ)
+    (_hpoly1 : PolyBounded List.length f1)
+    (hpoly2 : PolyBounded List.length f2)
+    (hgrowth : ∀ word state next, next ∈ (ProbComp.eval (step word state)).support →
+      next.length ≤ state.length + (f2 word + 0)) :
+    IsPPTOn encBits encBits (fun word => OracleComp.iterate word.length (step word) word) := by
+  ppt
+
+-- Direct `isCanonicalNatHAdd` check: canonical `LE ℕ` (`≤`) with a shadowed `HAdd ℕ ℕ ℕ`
+-- instance on a left-associated sum is rejected cleanly instead of applying `Nat.add_assoc`.
+example (step : List Bool → List Bool → ProbComp (List Bool))
+    (hstep : IsPPTOn (encProd encBits encBits) encBits (fun p => step p.1 p.2))
+    (hpoly : PolyBounded List.length (fun word : List Bool => word.length + 1))
+    (_hshadowAdd : ∀ word state next, next ∈ (ProbComp.eval (step word state)).support →
+      next.length ≤
+        @HAdd.hAdd ℕ ℕ ℕ ⟨fun a _ => a⟩
+          (@HAdd.hAdd ℕ ℕ ℕ ⟨fun a _ => a⟩ state.length word.length) 1)
+    (hgrowth : ∀ word state next, next ∈ (ProbComp.eval (step word state)).support →
+      next.length ≤ state.length + word.length + 1) :
+    IsPPTOn encBits encBits (fun word => OracleComp.iterate word.length (step word) word) := by
+  fail_if_success (clear hgrowth; ppt)
+  ppt
+
 end CslibFrontierTests.PPTTactic
