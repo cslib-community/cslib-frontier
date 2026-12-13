@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.WeakSecretSharing.Verification
 public import Mathlib.LinearAlgebra.Lagrange
 
-import CslibFrontier.Tactic.FinsetCard
-
 /-!
 # Weak Secret Sharing: Reveal Phase and Corrupt-Dealer Binding
 
@@ -62,6 +60,23 @@ The honest set `H` is fixed (static corruption), whereas the source allows adapt
 The probabilistic honest-dealer unforgeability bound (linking `eval_cutChooseForgeGame_le` to the
 no-forgery premise of `honestDealer_not_disqualified_of_noForge`), sharing-phase privacy and Lemma
 3, polynomial-time complexity, and the VSS / active MPC layers remain open (#10426).
+
+### Relation to `CslibFrontier/Crypto/Protocols/SecretSharing/WeakSecretSharing.lean`
+
+`CslibFrontier/Crypto/Protocols/SecretSharing/WeakSecretSharing.lean` formalizes a separate
+deterministic `n > 3 * t` conditional reconstruction interface bundled over `Shamir.Params` (which
+fixes global injectivity, nonzero evaluation points, and `threshold < n`), using polynomial-core
+predicates (`MatchesPolyOn`, `HasConsistentCore`, `committedSecret`) for a share-broadcast and
+peer-accusation reveal (`wss_weak_binding`). This module instead formalizes the `n ≥ 2 * t + 1`
+IC-vector protocol of [RabinBenOr1989] (#10426), where `DefinesSecret` states Definition 1 directly
+in its unbundled subset-interpolation form without requiring `Shamir.Params`, `point_nonzero`,
+global injectivity off `H`, or `3 * t < n`, and where Phase 3 broadcasts the candidate polynomial
+under a `t + 1`-vote disqualification rule (`not_disqualified_imp_committed_eval` needs only
+`[Semiring F]`, and `not_disqualified_unique_poly` needs only `[CommRing F] [IsDomain F]` with
+`Set.InjOn evalPt H`). Use `CslibFrontier/Crypto/Protocols/SecretSharing/WeakSecretSharing.lean`
+for deterministic `n > 3 * t` Shamir dispute/accusation reconstruction, and
+`CslibFrontier/Crypto/Protocols/MPC/WeakSecretSharing/Reveal.lean` for Rabin–Ben-Or's
+honest-majority IC-vector protocol and Definition 1.
 
 ## Main definitions
 
@@ -117,7 +132,9 @@ open scoped ENNReal
 /-- The players in `H` holding pieces `piece` at evaluation points `evalPt` *define the secret `s`*
 at threshold `t` (Definition 1 of [RabinBenOr1989], p. 77): `|H| ≥ t + 1`, the evaluation points on
 `H` are pairwise distinct, and every `(t + 1)`-element subset `S ⊆ H` interpolates to the same
-polynomial `f` whose constant term is `s`. -/
+polynomial `f` whose constant term is `s`. Stated unbundled over arbitrary `evalPt` (unlike
+`CslibFrontier/Crypto/Protocols/SecretSharing/WeakSecretSharing.lean`'s `Shamir.Params`-bundled
+`n > 3 * t` interface). -/
 @[expose] def DefinesSecret {F : Type} [Field F] {n : ℕ} (evalPt : Fin n → F) (t : ℕ)
     (H : Finset (Fin n)) (piece : Fin n → F) (s : F) : Prop :=
   t + 1 ≤ H.card ∧ Set.InjOn evalPt H ∧
@@ -141,16 +158,11 @@ theorem definesSecret_iff_exists_poly {F : Type} [Field F] {n : ℕ}
       rw [hinterp S₀ hS₀H hS₀card, hS₀card, Nat.add_sub_cancel] at hle
       exact Polynomial.natDegree_le_of_degree_le hle
     refine ⟨hcard, hinj, f, hdeg, by rwa [← Polynomial.coeff_zero_eq_eval_zero], fun i hi => ?_⟩
-    by_cases hiS : i ∈ S₀
-    · rw [← hinterp S₀ hS₀H hS₀card]
-      exact Lagrange.eval_interpolate_at_node piece (hinj.mono hS₀H) hiS
-    · obtain ⟨j, hj⟩ := Finset.card_pos.mp (by omega : 0 < S₀.card)
-      let S := insert i (S₀.erase j)
-      have hSH : S ⊆ H := Finset.insert_subset hi ((Finset.erase_subset j S₀).trans hS₀H)
-      have hScard : S.card = t + 1 := by
-        finset_card [hS₀card, hj, hiS]
-      rw [← hinterp S hSH hScard]
-      exact Lagrange.eval_interpolate_at_node piece (hinj.mono hSH) (Finset.mem_insert_self i _)
+    obtain ⟨S, hiS, hSH, hScard⟩ := Finset.exists_subsuperset_card_eq
+      (Finset.singleton_subset_iff.mpr hi) (by simp) hcard
+    rw [← hinterp S hSH hScard]
+    exact Lagrange.eval_interpolate_at_node piece (hinj.mono hSH)
+      (Finset.singleton_subset_iff.mp hiS)
   · rintro ⟨hcard, hinj, f, hdeg, hf0, heval⟩
     refine ⟨hcard, hinj, f, by rwa [Polynomial.coeff_zero_eq_eval_zero], fun S hSH hScard => ?_⟩
     have hlt : f.degree < S.card :=
@@ -426,29 +438,29 @@ theorem toOuterMeasure_corruptDealer_cheat_le {F : Type} [Field F] [DecidableEq 
 
 /-- Intermediate step toward the weak secret-sharing theorem of [RabinBenOr1989] (#10426), not that
 theorem: deterministic honest-dealer non-disqualification (after Proof of the WSS Theorem, part 1,
-p. 78) conditioned on no corrupt sender forging an accepted piece. When the dealer holds a
-degree-`≤ t` polynomial `f`, deals honest pieces `f(evalPt i)` to `H`, answers every Phase 2
-disclosure request with `f(evalPt i)`, and broadcasts `f` in Phase 3, and no corrupt sender outside
-`H` forges an accepted piece differing from `f(evalPt i)`, no honest party votes against the dealer
-and hence at most `|Hᶜ| ≤ t` parties vote, so the dealer is not disqualified. -/
+p. 78) conditioned on no corrupt sender forging an accepted piece. When the dealer's broadcast
+polynomial `rev.poly` has degree at most `t`, honest parties hold `rev.poly.eval (evalPt i)`, every
+Phase 2 disclosure request is answered with `rev.poly.eval (evalPt i)`, and no corrupt sender
+outside `H` forges an accepted piece differing from `rev.poly.eval (evalPt i)`, no honest party
+votes against the dealer and hence at most `|Hᶜ| ≤ t` parties vote, so the dealer is not
+disqualified. -/
 theorem honestDealer_not_disqualified_of_noForge {F : Type} [Semiring F] [DecidableEq F]
     {n t k : ℕ} {evalPt : Fin n → F} {d : DealerStrategy F n k} {D : Challenges n k}
-    {H : Finset (Fin n)} {out : Phase2Outcome F n} {rev : RevealInput F n k} {f : Polynomial F}
-    (hcorrupt : Hᶜ.card ≤ t) (hdeg : f.natDegree ≤ t)
-    (hpiece : ∀ i ∈ H, d.piece i = f.eval (evalPt i))
-    (hexp : ∀ i, out.requested i = true → out.exposed i = some (f.eval (evalPt i)))
-    (hpoly : rev.poly = f) (hp3 : HonestPhase3 d D H out rev)
+    {H : Finset (Fin n)} {out : Phase2Outcome F n} {rev : RevealInput F n k}
+    (hcorrupt : Hᶜ.card ≤ t) (hdeg : rev.poly.natDegree ≤ t)
+    (hpiece : ∀ i ∈ H, d.piece i = rev.poly.eval (evalPt i))
+    (hexp : ∀ i, out.requested i = true → out.exposed i = some (rev.poly.eval (evalPt i)))
+    (hp3 : HonestPhase3 d D H out rev)
     (hnoforge : ∀ j ∈ H, ∀ i ∉ H, out.requested i = false →
       (d.reply D i j).RecvAcceptsMsg (rev.msg i j) (d.checks i j) (D (i, j)).val →
-      (rev.msg i j).val = f.eval (evalPt i)) :
+      (rev.msg i j).val = rev.poly.eval (evalPt i)) :
     ¬ Disqualified evalPt t d D H out rev := by
   have hhonest : ∀ j ∈ H, honestVote evalPt t d D out rev j = false := by
     intro j hj
     simp only [honestVote, decide_eq_false_iff_not, not_or, not_lt, not_and, not_exists,
       not_not]
-    refine ⟨hpoly ▸ hdeg, fun _ => by rw [hpoly, hpiece j hj], fun i hi => by rw [hpoly, hexp i hi],
+    refine ⟨hdeg, fun _ => hpiece j hj |>.symm, fun i hi => hexp i hi,
       fun i hij hreq hacc => ?_⟩
-    rw [hpoly]
     by_cases hiH : i ∈ H
     · rw [hp3 i hiH hreq j hj hij, honestRevealMsg, hpiece i hiH]
     · exact (hnoforge j hj i hiH hreq hacc).symm
@@ -508,7 +520,7 @@ private example :
     simp [revHonest, hi2]
   have hndHonest : ¬ Disqualified evalPt 1 dGood D₀ H out revHonest := by
     refine honestDealer_not_disqualified_of_noForge hcorrupt hfdeg (fun _ _ => rfl)
-      (fun _ h => by simp [out] at h) rfl hp3Honest ?_
+      (fun _ h => by simp [out] at h) hp3Honest ?_
     intro j _ i hiH _ hacc
     have hi2 : i = 2 := by
       fin_cases i
