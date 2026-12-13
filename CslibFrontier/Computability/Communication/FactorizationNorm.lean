@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Communication.FactorizationNorm.Approx
 public import CslibFrontier.Computability.Communication.FactorizationNorm.Duality
 public import CslibFrontier.Computability.Communication.PatternMatrix
-public import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
+import CslibFrontier.Foundations.BooleanAnalysis.MinskyPapert
 import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
@@ -222,7 +222,9 @@ private theorem half_mul_two_pow_le_gamma2Approx_patternFun_four {n d : ℕ} {α
   have hα1 : (0 : ℝ) < α + 1 := by linarith
   have hlift := gamma2Approx_patternFun_ge_of_not_isApproxByDegree (k := 4) (by omega) (α := α)
     hnot
-  have hcoef : ((α + 1) / 2) * (1 - 1 / (α + 1)) - (α - 1) / 2 = 1 / 2 := by field_simp; ring
+  have hcoef : ((α + 1) / 2) * (1 - 1 / (α + 1)) - (α - 1) / 2 = 1 / 2 := by
+    field_simp
+    ring
   have hpow : Real.sqrt (((4 : ℕ) : ℝ) ^ (d + 1)) = (2 : ℝ) ^ (d + 1) := by
     rw [Nat.cast_ofNat, show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul, mul_comm 2 (d + 1), pow_mul,
       Real.sqrt_sq (by positivity)]

@@ -7,7 +7,6 @@ Authors: Contributors to cslib-frontier, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Grothendieck
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolarDecomposition
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
