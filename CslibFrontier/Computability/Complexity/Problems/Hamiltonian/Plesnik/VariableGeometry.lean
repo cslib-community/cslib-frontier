@@ -497,6 +497,38 @@ theorem variableRailPoint_last_height (F : Formula n) :
     omega, count]
   omega
 
+/-- All fan-tile vertices and listed route points fit within the same station rail box. -/
+theorem placedFanTile_fits (F : Formula n) (lane : Fin (grouped F).length) :
+    Graph.drawingFits (placedFanTile F lane) (288 * F.length + 92) (60 * F.length + 40 * n) := by
+  have hcolumn := variableRailPoint_column F 0 false
+  change fanRight F + 45 = _ at hcolumn
+  have hx : 0 ≤ fanRight F := by
+    unfold fanRight fanLeft relayPoint
+    positivity
+  have hb := lane.isLt.trans_le (grouped_length F).le
+  have hv := (target F (grouped F)[lane.val]).1.isLt
+  have hy : 0 ≤ (fanTileOrigin F lane).2 := by unfold fanTileOrigin; positivity
+  have ht : (fanTileOrigin F lane).2 + 19 ≤ (60 * F.length + 40 * n : ℕ) := by
+    simp only [fanTileOrigin, bucketRank]
+    split <;> omega
+  have shift {p : Point} (bound : 0 ≤ p.1 ∧ p.1 ≤ 45 ∧ 0 ≤ p.2 ∧ p.2 ≤ 19) :
+      0 ≤ (p + fanTileOrigin F lane).1 ∧
+        (p + fanTileOrigin F lane).1 ≤ (288 * F.length + 92 : ℕ) ∧
+        0 ≤ (p + fanTileOrigin F lane).2 ∧
+        (p + fanTileOrigin F lane).2 ≤ (60 * F.length + 40 * n : ℕ) := by
+    simp only [Prod.fst_add, Prod.snd_add]
+    change 0 ≤ p.1 + fanRight F ∧ p.1 + fanRight F ≤ (288 * F.length + 92 : ℕ) ∧ _
+    omega
+  have fit := (ExclusiveOr.slabDrawing_planar false).2
+  constructor
+  · intro p hp
+    obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
+    exact shift (fit.1 q hq)
+  · intro r hr p hp
+    obtain ⟨r₀, hr₀, rfl⟩ := List.mem_map.mp hr
+    obtain ⟨p₀, hp₀, rfl⟩ := List.mem_map.mp hp
+    exact shift (fit.2 r₀ hr₀ p₀ hp₀)
+
 /-- Station intervals are nondegenerate and separated by space for the host-cycle connector. -/
 theorem variableRailPoint_order (F : Formula n) (rank : ℕ) :
     (variableRailPoint F rank false).2 < (variableRailPoint F rank true).2 ∧
@@ -849,6 +881,32 @@ theorem variableComplement_position_bounds (F : Formula n) (v : Fin (n + 1))
         ((variableRailPoint F (2 * v.val + 1) true).2 : ℝ) :=
   ExclusiveOr.complementDrawing_position_bounds (variableRailPoint_room F (2 * v.val))
     (variableRailPoint_order F (2 * v.val)).2 (variableRailPoint_order F (2 * v.val + 1)).1 hp
+
+/-- Complement tiles extend eight columns beyond the rail and stay within the station height. -/
+theorem variableComplement_fits (F : Formula n) (v : Fin (n + 1)) :
+    Graph.drawingFits (variableComplement F v) (288 * F.length + 100)
+      (60 * F.length + 40 * n + 36) := by
+  have hx := variableRailPoint_column F (2 * v.val) false
+  have hlo := (variableRailPoint_height F (2 * v.val) false (by omega)).1
+  have hhi := (variableRailPoint_height F (2 * v.val + 1) true (by omega)).2
+  have inBox {p : Point} (hp : realPoint p ∈
+      Set.Icc ((variableRailPoint F (2 * v.val) false).1 : ℝ)
+        (((variableRailPoint F (2 * v.val) false).1 : ℝ) + 8) ×ˢ
+      Set.Icc ((variableRailPoint F (2 * v.val) false).2 : ℝ)
+        ((variableRailPoint F (2 * v.val + 1) true).2 : ℝ)) :
+      0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 100 : ℕ) ∧
+        0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
+    have h : (variableRailPoint F (2 * v.val) false).1 ≤ p.1 ∧
+        p.1 ≤ (variableRailPoint F (2 * v.val) false).1 + 8 ∧
+        (variableRailPoint F (2 * v.val) false).2 ≤ p.2 ∧
+        p.2 ≤ (variableRailPoint F (2 * v.val + 1) true).2 := by
+      have ⟨⟨ha, hb⟩, ⟨hc, hd⟩⟩ := hp
+      simp only [realPoint] at ha hb hc hd
+      exact ⟨by exact_mod_cast ha, by exact_mod_cast hb,
+        by exact_mod_cast hc, by exact_mod_cast hd⟩
+    omega
+  exact ⟨fun _ hp => inBox (variableComplement_position_bounds F v hp),
+    fun _ hr p hp => inBox (variableComplement_bounds F v hr (Or.inl ⟨p, hp, rfl⟩))⟩
 
 /-- The tile terminals follow the entry and exit of the first station, then
 the entry and exit of the next station in the pair. -/
