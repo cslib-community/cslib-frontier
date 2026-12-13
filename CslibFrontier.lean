@@ -14386,6 +14386,7 @@ public import CslibFrontier.Logics.SecondOrder.WordMSO.OfRegular
 public import CslibFrontier.Probability.Uniform.Fiber
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.GIKM
 public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.Ordered.Parity
+public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.UnitRefinement
 public import CslibFrontier.GameTheory.Strategic.Mixed
 public import CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.Scheme
 public import CslibFrontier.Foundations.Data.Nat.LogStar
@@ -16851,6 +16852,7 @@ public import CslibFrontier.Computability.Circuit.Fusion.Semifilter
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Forall
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.PathMatrix
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Transducer
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.SplitDrawing
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.SAT
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT.PolyTime
