@@ -7,7 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.CAT0.GridLawExchange
+public import CslibFrontier.Foundations.Geometry.CAT0.GridLaw
+import CslibFrontier.Foundations.Geometry.CAT0.GridLawExchange
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 
 /-!
 # Exchange inequalities for blocks of coordinates
@@ -67,7 +69,7 @@ theorem pv_le_mul_expect {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y] (g : 
       rw [Finset.sdiff_union_of_subset hUT] at h
       exact h.trans (add_le_add_left (ih _ (by rw [card_sdiff_of_subset hUT]; omega)) _)
     rw [Finset.expect_add_distrib, ← Finset.mul_expect,
-      expect_powersetCard_sdiff T (by omega : l + l ≤ T.card) (pv g)] at havg
+      Finset.expect_powersetCard_sdiff T (by omega : l + l ≤ T.card) (pv g)] at havg
     simpa only [Nat.cast_succ, add_mul, one_mul] using havg
 
 /-! ### Grid laws of one placement -/
