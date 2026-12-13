@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Scheme
 import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
@@ -363,52 +362,6 @@ theorem isOraclePPT_vesToBlsForger (P : DecodablePairingGroupFamily)
   have _ := computableInPolyTime_vesAdjudicateWord P.toPairingGroupFamily
   realize_ppt [vesToBlsForger]
 
-/-- Logged BLS word-channel handler matching `runLoggedForger (routeWordProgram digestEnc _)`. -/
-private noncomputable def blsLoggedWordHandler (P : DecodablePairingGroupFamily) (n : ℕ)
-    (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] (skS : List Bool) :
-    Bool × List Bool →
-      StateT (List (List Bool × List Bool) × List (List Bool × P.G₀.Carrier d)) PMF (List Bool)
-  | (false, m), (pairs, cache) => do
-      let (σ, cache') ← forgerWorldImpl (P.blsNativeROMScheme n d) skS (.inl m) cache
-      return (σ, ((m, σ) :: pairs, cache'))
-  | (true, m), (pairs, cache) => do
-      let (h, cache') ← ROMSignature.oracle (P.G₀.Carrier d) m cache
-      return (P.G₀.encode d h, (pairs, cache'))
-
-private theorem runWith_runLogged_routeWord_eq (P : DecodablePairingGroupFamily) (n : ℕ)
-    (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] (skS : List Bool)
-    (prog : FunctionOracleComp Bool (List Bool × List Bool)) :
-    let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-    ProbOracleComp.runWith (forgerWorldImpl (P.blsNativeROMScheme n d) skS)
-        (runLoggedForger (routeWordProgram digestEnc prog)) [] =
-      (ProbOracleComp.runWith (blsLoggedWordHandler P n d skS) prog ([], [])).map
-        fun (a, pairs, cache) => ((a, pairs), cache) := by
-  intro digestEnc
-  simp only [runLoggedForger, ProbOracleComp.runWith_run_interpret, routeWordProgram]
-  have hrew : ProbOracleComp.runWith
-      (fun (q : List Bool ⊕ List Bool) (st : List (List Bool × List Bool) ×
-          List (List Bool × P.G₀.Carrier d)) =>
-        (ProbOracleComp.runWith (forgerWorldImpl (P.blsNativeROMScheme n d) skS)
-          (logSigning q st.1) st.2).map fun ((a, p'), c') => (a, (p', c')))
-      (routeWordProgram digestEnc prog) ([], []) =
-      ProbOracleComp.runWith (blsLoggedWordHandler P n d skS) prog ([], []) := by
-    rw [run_interpret_routeWordProgram]
-    refine congrArg (ProbOracleComp.runWith · prog ([], [])) ?_
-    funext ⟨op, word⟩ ⟨pairs, cache⟩
-    cases op with
-    | false =>
-      simp only [blsLoggedWordHandler, wordQuery, logSigning, forgerWorldImpl,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-        interp_norm, pmf_norm, StateT.run]
-    | true =>
-      dsimp only [blsLoggedWordHandler, wordQuery, logSigning, forgerWorldImpl, digestEnc]
-      rw [map_eq_bind_pure_comp]
-      simp only [interp_norm, runWith_norm, Function.comp_def]
-      simp only [Bind.bind, Pure.pure, StateT.bind, StateT.pure, pmf_norm]
-      rfl
-  rw [← hrew]
-  rfl
-
 private theorem vesToBls_step_sim (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] {cL kL : ℕ}
     (hlen : ∀ x : P.G₀.Carrier d, (P.G₀.encode d x).length ≤
@@ -419,7 +372,9 @@ private theorem vesToBls_step_sim (P : DecodablePairingGroupFamily) (n : ℕ) (d
     let pkS := P.G₁.encode d (α • P.G₁.generator d)
     let skS := P.G₁.toFamily.encScalar d α
     let caller : VESToBLSCaller P.toPairingGroupFamily := ⟨n, d, pkS, pkA₁, pkA₂, skA⟩
-    (ProbOracleComp.runWith (blsLoggedWordHandler P n d skS)
+    (ProbOracleComp.runWith
+        (wordLoggedHandler ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
+          (P.blsNativeROMScheme n d) skS)
         (vesToBlsHandler P cL kL caller q) st).map
         (fun (a, s') => (a, (s'.2, s'.1.map Prod.fst))) =
       vesUnforgeOracle P n d pkS skS pkA₁ pkA₂ skA q (st.2, st.1.map Prod.fst) := by
@@ -430,12 +385,12 @@ private theorem vesToBls_step_sim (P : DecodablePairingGroupFamily) (n : ℕ) (d
   rcases q with ⟨op, word⟩
   cases op with
   | hash =>
-    simp only [vesToBlsHandler, vesUnforgeOracle, blsLoggedWordHandler, runWith_norm, pmf_norm]
+    simp only [vesToBlsHandler, vesUnforgeOracle, wordLoggedHandler, runWith_norm, pmf_norm]
     peel_binds hc
     dsimp only [caller]
     simp [List.take_of_length_le (hlen hc.1)]
   | createVES =>
-    simp only [vesToBlsHandler, vesUnforgeOracle, vesCreateWord, blsLoggedWordHandler,
+    simp only [vesToBlsHandler, vesUnforgeOracle, vesCreateWord, wordLoggedHandler,
       forgerWorldImpl, DecodablePairingGroupFamily.blsNativeROMScheme, runWith_norm, interp_norm,
       pmf_norm, ProbComp.eval_bind]
     dsimp only [StateT.run]
@@ -443,7 +398,7 @@ private theorem vesToBls_step_sim (P : DecodablePairingGroupFamily) (n : ℕ) (d
     dsimp only [caller]
     simp only [P.G₀.smul_encode, hsk, List.take_of_length_le (hlen (α • hc.1)), List.map_cons]
   | adjudicate =>
-    simp only [vesToBlsHandler, vesUnforgeOracle, blsLoggedWordHandler, runWith_norm, pmf_norm]
+    simp only [vesToBlsHandler, vesUnforgeOracle, wordLoggedHandler, runWith_norm, pmf_norm]
     peel_binds hc
     dsimp only [caller]
     simp [List.take_of_length_le (hlen hc.1)]
@@ -470,7 +425,9 @@ theorem succProbability_vesUnforgeGame_le_bls (P : DecodablePairingGroupFamily)
   supp_cases hkeys [PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with ⟨α, -, rfl⟩
   change ZMod (P.G₀.order d) at α
   dsimp only
-  have hrl := runWith_runLogged_routeWord_eq P n d (P.G₁.toFamily.encScalar d α)
+  have hrl := runWith_runLogged_routeWordProgram
+    ⟨P.G₀.encode d, P.G₀.encode_injective d⟩ (P.blsNativeROMScheme n d)
+    (P.G₁.toFamily.encScalar d α)
     (vesToBlsForger P description cL kL A n (P.G₁.encode d (α • P.G₁.generator d)))
   rw [hrl]
   dsimp only [vesToBlsForger, PrimeOrderGroupFamily.Companion.toFamily]
@@ -479,7 +436,8 @@ theorem succProbability_vesUnforgeGame_le_bls (P : DecodablePairingGroupFamily)
   supp_cases hadj [eval_vesAdjKeyGenWord] with ⟨skA, -, rfl⟩
   have hsim := ProbOracleComp.runWith_map_state
     (oracle := fun q => ProbOracleComp.runWith
-      (blsLoggedWordHandler P n d (P.G₁.toFamily.encScalar d α))
+      (wordLoggedHandler ⟨P.G₀.encode d, P.G₀.encode_injective d⟩ (P.blsNativeROMScheme n d)
+        (P.G₁.toFamily.encScalar d α))
       (vesToBlsHandler P cL kL ⟨n, d, P.G₁.encode d (α • P.G₁.generator d),
         P.G₀.encode d (skA • P.G₀.generator d), P.G₁.encode d (skA • P.G₁.generator d),
         P.G₀.encScalar d skA⟩ q))

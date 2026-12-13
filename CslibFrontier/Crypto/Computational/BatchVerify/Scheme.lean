@@ -9,26 +9,20 @@ module
 
 public import CslibFrontier.Crypto.Protocols.BatchVerify
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
-public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-public import CslibFrontier.Crypto.Computational.SchnorrSignature.NativeROM
-public import CslibFrontier.Crypto.Computational.Pairing.BLS
-public import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
+public import CslibFrontier.Crypto.Computational.SchnorrSignature
+public import CslibFrontier.Crypto.Computational.Pairing.Decodable
+public import CslibFrontier.Computability.Probabilistic.Oracle
+public import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Word-Level Batch Verification for Schnorr and BLS Signatures
@@ -40,7 +34,8 @@ exact-`PMF` core in `CslibFrontier.Crypto.Protocols.BatchVerify`.
 
 ## Main definitions
 
-* `Cslib.Crypto.WordSchnorrBatchEntry`: `(pk, msg, sig)` batch entry encoded via `enc_structure`.
+* `Cslib.Crypto.WordSchnorrBatchEntry`: `(pk, msg, sig)` batch entry encoded via `enc_structure`,
+  with random-oracle query point `Cslib.Crypto.WordSchnorrBatchEntry.hashKey`.
 * `Cslib.Crypto.WordBLSBatchEntry`: `(msg, sig)` shared-key BLS batch entry encoded via
   `enc_structure`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.batchSchnorrCheck`: deterministic polynomial-time
@@ -62,8 +57,11 @@ exact-`PMF` core in `CslibFrontier.Crypto.Protocols.BatchVerify`.
   `isOraclePPTOn_batchVerifyBLSWordShared`: uniform strict oracle-PPT certificates.
 * `batchSchnorrCheck_iff_batchVerifySchnorrSmall`, `batchSchnorrCheck_iff_batchVerifySchnorr`,
   `batchBLSCheckShared_iff_batchVerifyPairingShared`: exact bridges to `Protocols.BatchVerify`.
-* `eval_batchSchnorrCheck_small_le_inv`, `eval_batchSchnorrCheck_sampleExp_le_inv_q`,
-  `eval_batchBLSCheckShared_le_inv_q`: exact soundness bounds for any fixed invalid batch.
+* `batchSchnorrCheck_of_forall_verify`, `batchBLSCheckShared_of_forall_verify`: completeness for
+  canonical batches of individually valid signatures.
+* `eval_batchSchnorrCheck_small_le_inv`, `eval_batchSchnorrCheck_small_le_inv_q_add_inv`,
+  `eval_batchSchnorrCheck_sampleExp_le_inv_q`, `eval_batchBLSCheckShared_le_inv_q`: exact soundness
+  bounds for any fixed invalid batch.
 
 ## Scope
 
@@ -81,7 +79,7 @@ claimed, and `references.bib` / `manual/` are untouched. `[BonehShoup2023]` Sect
   Sections 15.5.1 and 19.2.2.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto
 
@@ -104,6 +102,11 @@ structure WordSchnorrBatchEntry where
 enc_structure encWordSchnorrBatchEntry : WordSchnorrBatchEntry where
   pk : encBits, msg : encBits, sig : encBits
 
+/-- Random-oracle query word `encProd encBits encBits (e.msg, R)` extracted from a
+`WordSchnorrBatchEntry`. -/
+@[expose] def WordSchnorrBatchEntry.hashKey (e : WordSchnorrBatchEntry) : List Bool :=
+  encProd encBits encBits (e.msg, ((Decoder.bits.pair Decoder.bits).decode e.sig).1)
+
 /-- A word-level shared-public-key BLS batch entry `(msg, sig)`. -/
 structure WordBLSBatchEntry where
   /-- Message bit string. -/
@@ -116,7 +119,7 @@ structure WordBLSBatchEntry where
 enc_structure encWordBLSBatchEntry : WordBLSBatchEntry where
   msg : encBits, sig : encBits
 
-/-! ### Shared list-fold and group-addition helpers -/
+/-! ### Shared list-fold, group-fold, and oracle-PPT helpers -/
 
 private theorem foldl_zSum_mod {α : Type*} (q : ℕ) (f : α → ℕ)
     (l : List α) (init : ℕ) :
@@ -146,11 +149,6 @@ private theorem foldl_encode_add {α : Type*} (F : PrimeOrderGroupFamily) (d : F
     simp only [List.length_cons, Fin.sum_univ_succ, Fin.getElem_fin, add_assoc]
     rfl
 
-private theorem zip3_length {α β γ : Type*} (a : List α) (b : List β) (c : List γ)
-    (hab : b.length = a.length) (hac : c.length = a.length) :
-    ((a.zip b).zip c).length = a.length := by
-  simp [hab, hac]
-
 private theorem list_all_iff_fin {α : Type*} (p : α → Bool) (l : List α) :
     l.all p = true ↔ ∀ i : Fin l.length, p l[i] = true := by
   rw [List.all_eq_true]
@@ -168,45 +166,114 @@ private theorem iid_sampleExp_prob_le_of_uniform (F : PrimeOrderGroupFamily) (n 
   refine hle.trans (add_le_add ?_ le_rfl)
   simpa [PMF.iid_uniformOfFintype, PMF.map] using hunif
 
+/-- Shared `FoldBounds` polytime certificate for guarded additive folds in any
+`PrimeOrderGroupFamily`, maintaining `acc ∈ Set.range (F.encode d)` across every step. -/
+private theorem computableInPolyTime_groupFold {Item : Type}
+    (F : PrimeOrderGroupFamily) (encItem : Item ↪ List Bool)
+    (cond : F.Desc → Item → Bool) (term : F.Desc → Item → List Bool)
+    (hcond : ComputableInPolyTime (fun p : F.Desc × Item => cond p.1 p.2)
+      (encProd F.encDesc encItem) encBool)
+    (hterm : ComputableInPolyTime (fun p : F.Desc × Item => term p.1 p.2)
+      (encProd F.encDesc encItem) encBits)
+    (hmem : ∀ d item, cond d item = true → term d item ∈ Set.range (F.encode d)) :
+    ComputableInPolyTime
+      (fun p : F.Desc × List Item =>
+        p.2.foldl (fun acc item =>
+          if cond p.1 item then F.add (p.1, acc, term p.1 item) else acc)
+          (F.encode p.1 0))
+      (encProd F.encDesc (encList encItem)) encBits := by
+  obtain ⟨c, k, hck⟩ := F.exists_length_encode_le
+  let EIn := encProd F.encDesc (encList encItem)
+  let EStep := encProd (encProd F.encDesc encBits) encItem
+  have hsz : PolyBounded (fun x : F.Desc × List Item => (EIn x).length)
+      (fun x => c * ((EIn x).length + 1) ^ k + 1) := by
+    growth_poly
+  have hstep : ComputableInPolyTime (fun q : (F.Desc × List Bool) × Item =>
+      if cond q.1.1 q.2 then F.add (q.1.1, q.1.2, term q.1.1 q.2) else q.1.2)
+      EStep encBits := by
+    have hdi : ComputableInPolyTime (fun q : (F.Desc × List Bool) × Item => (q.1.1, q.2))
+        EStep (encProd F.encDesc encItem) := by realize_ppt
+    exact (hcond.comp hdi).ite
+      (F.computableInPolyTime_add.comp ((by realize_ppt : ComputableInPolyTime
+        (fun q : (F.Desc × List Bool) × Item => q.1.1) EStep F.encDesc).prod
+        ((by realize_ppt : ComputableInPolyTime
+          (fun q : (F.Desc × List Bool) × Item => q.1.2) EStep encBits).prod
+          (hterm.comp hdi))))
+      (by realize_ppt)
+  refine ComputableInPolyTime.foldlWith_inv (encIn := EIn) (encA := encItem) (encP := F.encDesc)
+    (par := Prod.fst) (list := Prod.snd) (init := fun p => F.encode p.1 0)
+    (step := fun d acc item => if cond d item then F.add (d, acc, term d item) else acc)
+    (.fst _ _) (.snd _ _) (F.computableInPolyTime_encode_zero (.fst _ _)) hstep
+    (fun p acc => acc ∈ Set.range (F.encode p.1)) (fun _ => ⟨0, rfl⟩) ?_ hsz ?_
+  · intro p acc item _ ⟨x, hx⟩
+    split_ifs with hc
+    · obtain ⟨y, hy⟩ := hmem p.1 item hc
+      rw [← hx, ← hy, F.add_encode]
+      exact ⟨_, rfl⟩
+    · exact ⟨x, hx⟩
+  · intro p acc ⟨x, hx⟩
+    rw [← hx, encBits_apply]
+    have hdesc : (F.encDesc p.1).length ≤ (EIn p).length := by enc_len [EIn]
+    exact (hck p.1 x).trans (Nat.le_trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left
+      (Nat.add_le_add_right hdesc 1) k)) (Nat.le_succ _))
+
+/-- Shared strict oracle-PPT certificate for query-then-sample-weights-then-check batch verifiers.
+-/
+private theorem isOraclePPTOn_querySampleCheck {In Entry W : Type}
+    (encIn : In ↪ List Bool) (encEntry : Entry ↪ List Bool) (encW : W ↪ List Bool)
+    (entries : In → List Entry) (limit : In → ℕ) (key : Entry → List Bool)
+    (sampleW : In → ProbComp W) (post : In → List (List Bool) → List W → Bool)
+    (hentries : ComputableInPolyTime entries encIn (encList encEntry))
+    (hlimit : ComputableInPolyTime limit encIn encUnary)
+    (hkey : ComputableInPolyTime key encEntry encBits)
+    (hsample : IsPPTOn encIn encW sampleW)
+    (hpost : ComputableInPolyTime
+      (fun q : (In × List (List Bool)) × List W => post q.1.1 q.1.2 q.2)
+      (encProd (encProd encIn (encList encBits)) (encList encW)) encBool) :
+    IsOraclePPTOn encIn encBool fun p => do
+      let cs ← (entries p).mapM fun e =>
+        List.take (limit p) <$> ProbOracleComp.query ((), key e)
+      let ws ← ProbOracleComp.sample (OracleComp.replicate (entries p).length (sampleW p))
+      return post p cs ws := by
+  have hkeys : ComputableInPolyTime (fun p => (entries p).map key) encIn (encList encBits) := by
+    realize_ppt
+  have hq : IsOraclePPTOn encIn (encList encBits) (fun p =>
+      ((entries p).map key).mapM fun x =>
+        List.take (limit p) <$> ProbOracleComp.query ((), x)) :=
+    IsOraclePPTOn.mapM_query_take () hkeys hlimit
+  have hq' : IsOraclePPTOn encIn (encList encBits) (fun p =>
+      (entries p).mapM fun e => List.take (limit p) <$> ProbOracleComp.query ((), key e)) :=
+    hq.congr fun _ _ _ _ => by simp only [List.mapM_map, Function.comp_def]
+  have hs0 : IsPPTOn encIn (encList encW)
+      (fun p => OracleComp.replicate (entries p).length (sampleW p)) :=
+    IsPPTOn.replicate hsample (by realize_ppt)
+  realize_ppt
+
 /-! ### 1. Word-level Schnorr batch verification (`DecodablePrimeOrderGroupFamily`) -/
 
 namespace DecodablePrimeOrderGroupFamily
 
 variable (F : DecodablePrimeOrderGroupFamily)
 
-/-- Accumulated response scalar sum `(∑ s_i * z_i) mod q` for batch Schnorr checking. -/
-def batchSchnorrZSum (d : F.Desc) (items : List ((WordSchnorrBatchEntry × List Bool) × ℕ)) : ℕ :=
-  items.foldl (fun acc item =>
-    match item with
-    | ((e, _), s) =>
-      let z := ((Decoder.bits.pair Decoder.bits).decode e.sig).2
-      (acc + s * ofBits z) % F.order d) 0
-
-/-- Accumulated right-hand-side group sum `∑ s_i • R_i + ∑ (s_i * c_i) • pk_i` in `F.Carrier d`,
-skipping non-canonical entries so the invariant `acc ∈ Set.range (F.encode d)` holds
-unconditionally on all inputs. -/
-def batchSchnorrRhsSum (d : F.Desc)
-    (items : List ((WordSchnorrBatchEntry × List Bool) × ℕ)) : List Bool :=
-  items.foldl (fun acc item =>
-    match item with
-    | ((e, c), s) =>
-      let sigR := ((Decoder.bits.pair Decoder.bits).decode e.sig).1
-      if F.isElem (d, e.pk) && F.isElem (d, sigR) then
-        F.add (d, acc, F.add (d, F.smul (d, s, sigR),
-          F.smul (d, (s * ofBits c) % F.order d, e.pk)))
-      else acc) (F.encode d 0)
-
 /-- Deterministic word-level batch Schnorr check against challenge words `cs` and integer weights
 `ws`: verifies length alignment, canonical `F.isElem` membership on all `pk` and commitment words
 `R`, and the combined Schnorr equation. -/
-def batchSchnorrCheck (d : F.Desc) (entries : List WordSchnorrBatchEntry)
+@[expose] def batchSchnorrCheck (d : F.Desc) (entries : List WordSchnorrBatchEntry)
     (cs : List (List Bool)) (ws : List ℕ) : Bool :=
   let items := (entries.zip cs).zip ws
+  let zSum := items.foldl (fun acc item =>
+    (acc + item.2 * ofBits ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).2) %
+      F.order d) 0
+  let rhsSum := items.foldl (fun acc item =>
+    let sigR := ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1
+    if F.isElem (d, item.1.1.pk) && F.isElem (d, sigR) then
+      F.add (d, acc, F.add (d, F.smul (d, item.2, sigR),
+        F.smul (d, (item.2 * ofBits item.1.2) % F.order d, item.1.1.pk)))
+    else acc) (F.encode d 0)
   decide (cs.length = entries.length) && decide (ws.length = entries.length) &&
     entries.all (fun e => F.isElem (d, e.pk) &&
       F.isElem (d, ((Decoder.bits.pair Decoder.bits).decode e.sig).1)) &&
-    (F.smul (d, F.batchSchnorrZSum d items, F.encode d (F.generator d)) ==
-      F.batchSchnorrRhsSum d items)
+    (F.smul (d, zSum, F.encode d (F.generator d)) == rhsSum)
 
 /-- Encoding of `(d, (entries, (cs, ws)))` passed to `batchSchnorrCheck` as right-nested framed
 pairs (`encProd`): `d` via `F.encDesc`, `entries` via `encList encWordSchnorrBatchEntry`, challenge
@@ -216,96 +283,6 @@ abbrev encSchnorrCheckInput :
   encProd F.encDesc (encProd (encList encWordSchnorrBatchEntry)
     (encProd (encList encBits) (encList encNat)))
 
-private abbrev encSchnorrItems :
-    (F.Desc × List ((WordSchnorrBatchEntry × List Bool) × ℕ)) ↪ List Bool :=
-  encProd F.encDesc (encList (encProd (encProd encWordSchnorrBatchEntry encBits) encNat))
-
-private theorem computableInPolyTime_batchSchnorrZSum :
-    ComputableInPolyTime
-      (fun p : F.Desc × List ((WordSchnorrBatchEntry × List Bool) × ℕ) =>
-        F.batchSchnorrZSum p.1 p.2) F.encSchnorrItems encNat := by
-  have := (Decoder.bits.pair Decoder.bits).computableInPolyTime
-  let EStep := encProd (encProd F.encDesc encNat)
-    (encProd (encProd encWordSchnorrBatchEntry encBits) encNat)
-  dsimp only [batchSchnorrZSum]
-  refine ComputableInPolyTime.foldlWith_nat_le (encIn := F.encSchnorrItems)
-    (encA := encProd (encProd encWordSchnorrBatchEntry encBits) encNat) (encP := F.encDesc)
-    (par := Prod.fst) (list := Prod.snd) (init := fun _ => 0) (bound := fun p => F.order p.1)
-    (step := fun d acc item =>
-      (acc + item.2 * ofBits ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).2) % F.order d)
-    (.fst _ _) (.snd _ _) (.const 0) (by fun_prop) ?_
-    (fun _ => Nat.zero_le _) fun p _ _ _ _ => Nat.le_of_lt (Nat.mod_lt _ (F.prime_order p.1).pos)
-  have hacc : ComputableInPolyTime (fun q : (F.Desc × ℕ) ×
-      ((WordSchnorrBatchEntry × List Bool) × ℕ) => q.1.2) EStep encNat := by fun_prop
-  have hs : ComputableInPolyTime (fun q : (F.Desc × ℕ) ×
-      ((WordSchnorrBatchEntry × List Bool) × ℕ) => q.2.2) EStep encNat := by fun_prop
-  have hz : ComputableInPolyTime (fun q : (F.Desc × ℕ) ×
-      ((WordSchnorrBatchEntry × List Bool) × ℕ) =>
-      ofBits ((Decoder.bits.pair Decoder.bits).decode q.2.1.1.sig).2) EStep encNat := by fun_prop
-  have hq : ComputableInPolyTime (fun q : (F.Desc × ℕ) ×
-      ((WordSchnorrBatchEntry × List Bool) × ℕ) => F.order q.1.1) EStep encNat := by fun_prop
-  exact ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_add' hacc (ComputableInPolyTime.binary_mul' hs hz)) hq
-
-private theorem computableInPolyTime_batchSchnorrRhsSum :
-    ComputableInPolyTime
-      (fun p : F.Desc × List ((WordSchnorrBatchEntry × List Bool) × ℕ) =>
-        F.batchSchnorrRhsSum p.1 p.2) F.encSchnorrItems encBits := by
-  have := (Decoder.bits.pair Decoder.bits).computableInPolyTime
-  obtain ⟨c, k, hck⟩ := F.toPrimeOrderGroupFamily.exists_length_encode_le
-  let EIn := F.encSchnorrItems
-  let EStep := encProd (encProd F.encDesc encBits)
-    (encProd (encProd encWordSchnorrBatchEntry encBits) encNat)
-  have hsz : PolyBounded (fun x : F.Desc × List ((WordSchnorrBatchEntry × List Bool) × ℕ) =>
-      (EIn x).length) (fun x => c * ((EIn x).length + 1) ^ k + 1) :=
-    ((PolyBounded.const c).mul ((PolyBounded.self.add (.const 1)).pow k)).add (.const 1)
-  have hd : ComputableInPolyTime (fun q => q.1.1) EStep F.encDesc := by fun_prop
-  have hacc : ComputableInPolyTime (fun q => q.1.2) EStep encBits := by fun_prop
-  have hpk : ComputableInPolyTime (fun q => q.2.1.1.pk) EStep encBits := by fun_prop
-  have hR : ComputableInPolyTime
-      (fun q => ((Decoder.bits.pair Decoder.bits).decode q.2.1.1.sig).1) EStep encBits := by
-    fun_prop
-  have hsc : ComputableInPolyTime (fun q => (q.2.2 * ofBits q.2.1.2) % F.order q.1.1)
-      EStep encNat :=
-    ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul' (by fun_prop) (by fun_prop)) (by fun_prop)
-  have hs : ComputableInPolyTime (fun q => q.2.2) EStep encNat := by fun_prop
-  have hcond := ComputableInPolyTime.bool_and'
-    (F.computableInPolyTime_isElem_app hd hpk) (F.computableInPolyTime_isElem_app hd hR)
-  have hthen := F.computableInPolyTime_add.comp (hd.prod (hacc.prod
-    (F.computableInPolyTime_add.comp (hd.prod
-      ((F.computableInPolyTime_smul.comp (hd.prod (hs.prod hR))).prod
-       (F.computableInPolyTime_smul.comp (hd.prod (hsc.prod hpk))))))))
-  refine ComputableInPolyTime.foldlWith_inv (encIn := EIn)
-    (encA := encProd (encProd encWordSchnorrBatchEntry encBits) encNat) (encP := F.encDesc)
-    (par := Prod.fst) (list := Prod.snd) (init := fun p => F.encode p.1 0)
-    (step := fun d acc item =>
-      if F.isElem (d, item.1.1.pk) &&
-          F.isElem (d, ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1) then
-        F.add (d, acc, F.add (d,
-          F.smul (d, item.2, ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1),
-          F.smul (d, (item.2 * ofBits item.1.2) % F.order d, item.1.1.pk)))
-      else acc)
-    (.fst _ _) (.snd _ _)
-    (F.computableInPolyTime_encode_zero (.fst _ _)) (hcond.ite hthen hacc)
-    (fun p acc => acc ∈ Set.range (F.encode p.1)) (fun _ => ⟨0, rfl⟩) ?_ hsz ?_
-  · intro p acc item _ ⟨x, hx⟩
-    split_ifs with hc
-    · simp only [Bool.and_eq_true] at hc
-      obtain ⟨u, _, hu⟩ := F.exists_decode_eq_some_of_isElem hc.1
-      obtain ⟨rPoint, _, hR⟩ := F.exists_decode_eq_some_of_isElem hc.2
-      rw [← hx, ← hu, ← hR, F.smul_encode, F.smul_encode, F.add_encode, F.add_encode]
-      exact ⟨_, rfl⟩
-    · exact ⟨x, hx⟩
-  · intro p acc ⟨x, hx⟩
-    rw [← hx, encBits_apply]
-    have hdesc : (F.encDesc p.1).length ≤ (EIn p).length := by
-      change (F.encDesc p.1).length ≤ (encProd F.encDesc
-        (encList (encProd (encProd encWordSchnorrBatchEntry encBits) encNat)) p).length
-      rw [length_encProd]; omega
-    exact (hck p.1 x).trans (Nat.le_trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left
-      (Nat.add_le_add_right hdesc 1) k)) (Nat.le_succ _))
-
 /-- `batchSchnorrCheck` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_batchSchnorrCheck :
@@ -314,81 +291,77 @@ theorem computableInPolyTime_batchSchnorrCheck :
         F.batchSchnorrCheck p.1 p.2.1 p.2.2.1 p.2.2.2)
       F.encSchnorrCheckInput encBool := by
   have := (Decoder.bits.pair Decoder.bits).computableInPolyTime
-  let E := F.encSchnorrCheckInput
-  have hd : ComputableInPolyTime
-      (fun p : F.Desc × List WordSchnorrBatchEntry × List (List Bool) × List ℕ => p.1)
-      E F.encDesc := by fun_prop
-  have hentries : ComputableInPolyTime
-      (fun p : F.Desc × List WordSchnorrBatchEntry × List (List Bool) × List ℕ => p.2.1)
-      E (encList encWordSchnorrBatchEntry) := by fun_prop
-  have hcs : ComputableInPolyTime
-      (fun p : F.Desc × List WordSchnorrBatchEntry × List (List Bool) × List ℕ => p.2.2.1)
-      E (encList encBits) := by fun_prop
-  have hws : ComputableInPolyTime
-      (fun p : F.Desc × List WordSchnorrBatchEntry × List (List Bool) × List ℕ => p.2.2.2)
-      E (encList encNat) := by fun_prop
-  have hitems : ComputableInPolyTime
-      (fun p : F.Desc × List WordSchnorrBatchEntry × List (List Bool) × List ℕ =>
-        (p.2.1.zip p.2.2.1).zip p.2.2.2)
-      E (encList (encProd (encProd encWordSchnorrBatchEntry encBits) encNat)) := by fun_prop
-  have hlen1 : ComputableInPolyTime
-      (fun p : F.Desc × List WordSchnorrBatchEntry × List (List Bool) × List ℕ =>
-        decide (p.2.2.1.length = p.2.1.length)) E encBool :=
-    ComputableInPolyTime.unary_decide_eq ((ComputableInPolyTime.length_list encBits).comp hcs)
-      ((ComputableInPolyTime.length_list encWordSchnorrBatchEntry).comp hentries)
-  have hlen2 : ComputableInPolyTime
-      (fun p : F.Desc × List WordSchnorrBatchEntry × List (List Bool) × List ℕ =>
-        decide (p.2.2.2.length = p.2.1.length)) E encBool :=
-    ComputableInPolyTime.unary_decide_eq ((ComputableInPolyTime.length_list encNat).comp hws)
-      ((ComputableInPolyTime.length_list encWordSchnorrBatchEntry).comp hentries)
-  have htpk : ComputableInPolyTime
-      (fun p : F.Desc × WordSchnorrBatchEntry => p.2.pk)
-      (encProd F.encDesc encWordSchnorrBatchEntry) encBits := by fun_prop
-  have htR : ComputableInPolyTime
-      (fun p : F.Desc × WordSchnorrBatchEntry =>
-        ((Decoder.bits.pair Decoder.bits).decode p.2.sig).1)
-      (encProd F.encDesc encWordSchnorrBatchEntry) encBits := by fun_prop
-  have htest : ComputableInPolyTime (fun p : F.Desc × WordSchnorrBatchEntry =>
-      F.isElem (p.1, p.2.pk) && F.isElem (p.1, ((Decoder.bits.pair Decoder.bits).decode p.2.sig).1))
-      (encProd F.encDesc encWordSchnorrBatchEntry) encBool :=
-    ComputableInPolyTime.bool_and'
-      (F.computableInPolyTime_isElem_app (.fst _ _) htpk)
-      (F.computableInPolyTime_isElem_app (.fst _ _) htR)
+  let encItem := encProd (encProd encWordSchnorrBatchEntry encBits) encNat
+  have hzFold : ComputableInPolyTime
+      (fun p : F.Desc × List ((WordSchnorrBatchEntry × List Bool) × ℕ) =>
+        p.2.foldl (fun acc item =>
+          (acc + item.2 * ofBits ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).2) %
+            F.order p.1) 0)
+      (encProd F.encDesc (encList encItem)) encNat :=
+    ComputableInPolyTime.foldlWith_nat_le (encIn := encProd F.encDesc (encList encItem))
+      (encA := encItem) (encP := F.encDesc) (par := Prod.fst) (list := Prod.snd)
+      (init := fun _ => 0) (bound := fun p => F.order p.1)
+      (step := fun d acc item =>
+        (acc + item.2 * ofBits ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).2) %
+          F.order d)
+      (.fst _ _) (.snd _ _) (.const 0) (by realize_ppt) (by realize_ppt)
+      (fun _ => Nat.zero_le _) fun p _ _ _ _ => Nat.le_of_lt (Nat.mod_lt _ (F.prime_order p.1).pos)
+  have hrhsFold : ComputableInPolyTime
+      (fun p : F.Desc × List ((WordSchnorrBatchEntry × List Bool) × ℕ) =>
+        p.2.foldl (fun acc item =>
+          if F.isElem (p.1, item.1.1.pk) &&
+              F.isElem (p.1, ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1) then
+            F.add (p.1, acc, F.add (p.1,
+              F.smul (p.1, item.2, ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1),
+              F.smul (p.1, (item.2 * ofBits item.1.2) % F.order p.1, item.1.1.pk)))
+          else acc) (F.encode p.1 0))
+      (encProd F.encDesc (encList encItem)) encBits := by
+    refine computableInPolyTime_groupFold F.toPrimeOrderGroupFamily encItem
+      (fun d item => F.isElem (d, item.1.1.pk) &&
+        F.isElem (d, ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1))
+      (fun d item => F.add (d,
+        F.smul (d, item.2, ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1),
+        F.smul (d, (item.2 * ofBits item.1.2) % F.order d, item.1.1.pk)))
+      (by realize_ppt) (by realize_ppt) fun d item hc => ?_
+    simp only [Bool.and_eq_true] at hc
+    obtain ⟨u, _, hu⟩ := F.exists_decode_eq_some_of_isElem hc.1
+    obtain ⟨rP, _, hR⟩ := F.exists_decode_eq_some_of_isElem hc.2
+    rw [← hu, ← hR, F.smul_encode, F.smul_encode, F.add_encode]
+    exact ⟨_, rfl⟩
   have hall : ComputableInPolyTime
       (fun p : F.Desc × List WordSchnorrBatchEntry × List (List Bool) × List ℕ =>
         p.2.1.all (fun e => F.isElem (p.1, e.pk) &&
-          F.isElem (p.1, ((Decoder.bits.pair Decoder.bits).decode e.sig).1))) E encBool :=
-    ComputableInPolyTime.allWith htest hd hentries
-  have hz := F.computableInPolyTime_batchSchnorrZSum.comp (hd.prod hitems)
-  have hrhs := F.computableInPolyTime_batchSchnorrRhsSum.comp (hd.prod hitems)
-  have hlhs := F.computableInPolyTime_smul.comp
-    (hd.prod (hz.prod (F.computableInPolyTime_encode_generator hd)))
-  have heq : ComputableInPolyTime
+          F.isElem (p.1, ((Decoder.bits.pair Decoder.bits).decode e.sig).1)))
+      F.encSchnorrCheckInput encBool :=
+    ComputableInPolyTime.allWith
+      (by realize_ppt : ComputableInPolyTime
+        (fun q : F.Desc × WordSchnorrBatchEntry => F.isElem (q.1, q.2.pk) &&
+          F.isElem (q.1, ((Decoder.bits.pair Decoder.bits).decode q.2.sig).1))
+        (encProd F.encDesc encWordSchnorrBatchEntry) encBool)
+      (by realize_ppt) (by realize_ppt)
+  have hitems : ComputableInPolyTime
       (fun p : F.Desc × List WordSchnorrBatchEntry × List (List Bool) × List ℕ =>
-        F.smul (p.1, F.batchSchnorrZSum p.1 ((p.2.1.zip p.2.2.1).zip p.2.2.2),
-          F.encode p.1 (F.generator p.1)) ==
-          F.batchSchnorrRhsSum p.1 ((p.2.1.zip p.2.2.1).zip p.2.2.2)) E encBool :=
-    hlhs.beq hrhs
-  exact ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and' hlen1 hlen2) hall) heq
+        (p.1, (p.2.1.zip p.2.2.1).zip p.2.2.2))
+      F.encSchnorrCheckInput (encProd F.encDesc (encList encItem)) := by realize_ppt
+  have _ := hzFold.comp hitems
+  have _ := hrhsFold.comp hitems
+  realize_ppt [batchSchnorrCheck]
 
 /-- Small-exponent word-level Schnorr batch verification: queries the shared random oracle at
 `(e.msg, R)` for each entry (`m` challenge bits), samples independent `ℓ`-bit weights via
 `BitString.sampleList ℓ`, and invokes `batchSchnorrCheck`. -/
-noncomputable def batchVerifySchnorrWordSmall (d : F.Desc) (m ℓ : ℕ)
+@[expose] noncomputable def batchVerifySchnorrWordSmall (d : F.Desc) (m ℓ : ℕ)
     (entries : List WordSchnorrBatchEntry) : FunctionOracleComp Unit Bool := do
-  let cs ← entries.mapM fun e => List.take m <$> ProbOracleComp.query
-    ((), encProd encBits encBits (e.msg, ((Decoder.bits.pair Decoder.bits).decode e.sig).1))
+  let cs ← entries.mapM fun e => List.take m <$> ProbOracleComp.query ((), e.hashKey)
   let wsBits ← ProbOracleComp.sample (OracleComp.replicate entries.length (BitString.sampleList ℓ))
   return F.batchSchnorrCheck d entries cs (wsBits.map ofBits)
 
 /-- Full-scalar word-level Schnorr batch verification: queries the shared random oracle at
 `(e.msg, R)` for each entry (`m` challenge bits), samples independent `sampleExp n d` weights, and
 invokes `batchSchnorrCheck`. -/
-noncomputable def batchVerifySchnorrWord (n : ℕ) (d : F.Desc) (m : ℕ)
+@[expose] noncomputable def batchVerifySchnorrWord (n : ℕ) (d : F.Desc) (m : ℕ)
     (entries : List WordSchnorrBatchEntry) : FunctionOracleComp Unit Bool := do
-  let cs ← entries.mapM fun e => List.take m <$> ProbOracleComp.query
-    ((), encProd encBits encBits (e.msg, ((Decoder.bits.pair Decoder.bits).decode e.sig).1))
+  let cs ← entries.mapM fun e => List.take m <$> ProbOracleComp.query ((), e.hashKey)
   let ws ← ProbOracleComp.sample (OracleComp.replicate entries.length (F.sampleExp n d))
   return F.batchSchnorrCheck d entries cs ws
 
@@ -406,103 +379,51 @@ abbrev encSchnorrWordInput :
     (ℕ × F.Desc × ℕ × List WordSchnorrBatchEntry) ↪ List Bool :=
   encProd encUnary (encProd F.encDesc (encProd encUnary (encList encWordSchnorrBatchEntry)))
 
+private theorem isOraclePPTOn_batchVerifySchnorr_of_weights {In W : Type}
+    (encIn : In ↪ List Bool) (encW : W ↪ List Bool)
+    (desc : In → F.Desc) (m : In → ℕ) (entries : In → List WordSchnorrBatchEntry)
+    (sampleW : In → ProbComp W) (toWeights : List W → List ℕ)
+    (hdesc : ComputableInPolyTime desc encIn F.encDesc)
+    (hm : ComputableInPolyTime m encIn encUnary)
+    (hentries : ComputableInPolyTime entries encIn (encList encWordSchnorrBatchEntry))
+    (hsample : IsPPTOn encIn encW sampleW)
+    (hto : ComputableInPolyTime toWeights (encList encW) (encList encNat)) :
+    IsOraclePPTOn encIn encBool fun p => do
+      let cs ← (entries p).mapM fun e => List.take (m p) <$> ProbOracleComp.query ((), e.hashKey)
+      let ws ← ProbOracleComp.sample (OracleComp.replicate (entries p).length (sampleW p))
+      return F.batchSchnorrCheck (desc p) (entries p) cs (toWeights ws) := by
+  have := (Decoder.bits.pair Decoder.bits).computableInPolyTime
+  exact isOraclePPTOn_querySampleCheck encIn encWordSchnorrBatchEntry encW entries m
+    WordSchnorrBatchEntry.hashKey sampleW
+    (fun p cs ws => F.batchSchnorrCheck (desc p) (entries p) cs (toWeights ws))
+    hentries hm (by realize_ppt [WordSchnorrBatchEntry.hashKey]) hsample (by realize_ppt)
+
 /-- `batchVerifySchnorrWordSmall` is uniformly strict oracle-PPT in `(d, unary m, unary ℓ,
 entries)`. -/
 theorem isOraclePPTOn_batchVerifySchnorrWordSmall :
     IsOraclePPTOn F.encSchnorrSmallInput encBool
       (fun p : F.Desc × ℕ × ℕ × List WordSchnorrBatchEntry =>
-        F.batchVerifySchnorrWordSmall p.1 p.2.1 p.2.2.1 p.2.2.2) := by
-  have := (Decoder.bits.pair Decoder.bits).computableInPolyTime
-  let E := F.encSchnorrSmallInput
-  have hm : ComputableInPolyTime (fun p => p.2.1) E encUnary := by fun_prop
-  have hl : ComputableInPolyTime (fun p => p.2.2.1) E encUnary := by fun_prop
-  have hentries : ComputableInPolyTime (fun p => p.2.2.2) E (encList encWordSchnorrBatchEntry) := by
-    fun_prop
-  have hkeys : ComputableInPolyTime
-      (fun p : F.Desc × ℕ × ℕ × List WordSchnorrBatchEntry => p.2.2.2.map fun e =>
-        encProd encBits encBits (e.msg, ((Decoder.bits.pair Decoder.bits).decode e.sig).1))
-      E (encList encBits) := by fun_prop
-  have hq : IsOraclePPTOn E (encList encBits)
-      (fun p => (p.2.2.2.map fun e =>
-        encProd encBits encBits (e.msg, ((Decoder.bits.pair Decoder.bits).decode e.sig).1)).mapM
-        fun x => List.take p.2.1 <$> ProbOracleComp.query ((), x)) :=
-    IsOraclePPTOn.mapM_query_take () hkeys hm
-  have hs0 : IsPPTOn E (encList encBits)
-      (fun p => OracleComp.replicate p.2.2.2.length (BitString.sampleList p.2.2.1)) :=
-    IsPPTOn.replicate (ComputableInPolyTime.sampleList hl)
-      ((ComputableInPolyTime.length_list encWordSchnorrBatchEntry).comp hentries)
-  have hs : IsOraclePPTOn (encProd E (encList encBits)) (encList encBits)
-      (fun p => ProbOracleComp.sample
-        (OracleComp.replicate p.1.2.2.2.length (BitString.sampleList p.1.2.2.1))) :=
-    (hs0.preprocess (.fst _ _)).isOraclePPTOn (Operation := Unit)
-  have hcheck : ComputableInPolyTime
-      (fun q : ((F.Desc × ℕ × ℕ × List WordSchnorrBatchEntry) ×
-          List (List Bool)) × List (List Bool) =>
-        F.batchSchnorrCheck q.1.1.1 q.1.1.2.2.2 q.1.2 (q.2.map ofBits))
-      (encProd (encProd E (encList encBits)) (encList encBits)) encBool := by fun_prop
-  have hs2 := hs.bind_with
-    (second := fun pair wsBits =>
-      pure (F.batchSchnorrCheck pair.1.1 pair.1.2.2.2 pair.2 (wsBits.map ofBits)))
-    hcheck.isOraclePPTOn
-  refine (hq.bind_with (second := fun p cs => do
-    let wsBits ← ProbOracleComp.sample
-      (OracleComp.replicate p.2.2.2.length (BitString.sampleList p.2.2.1))
-    return F.batchSchnorrCheck p.1 p.2.2.2 cs (wsBits.map ofBits)) hs2).congr
-    fun _ _ _ _ => ?_
-  simp only [batchVerifySchnorrWordSmall, List.mapM_map, Function.comp_def]
-
-private noncomputable def sampleSchnorrBatchWeights (F : PrimeOrderGroupFamily)
-    (p : ℕ × F.Desc × ℕ × List WordSchnorrBatchEntry) : ProbComp (List ℕ) :=
-  OracleComp.replicate p.2.2.2.length (F.sampleExp p.1 p.2.1)
+        F.batchVerifySchnorrWordSmall p.1 p.2.1 p.2.2.1 p.2.2.2) :=
+  F.isOraclePPTOn_batchVerifySchnorr_of_weights F.encSchnorrSmallInput encBits
+    (fun p => p.1) (fun p => p.2.1) (fun p => p.2.2.2) (fun p => BitString.sampleList p.2.2.1)
+    (List.map ofBits) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (ComputableInPolyTime.sampleList (by realize_ppt)) (by realize_ppt)
 
 /-- `batchVerifySchnorrWord` is uniformly strict oracle-PPT in `(unary n, d, unary m, entries)`.
 -/
 theorem isOraclePPTOn_batchVerifySchnorrWord :
     IsOraclePPTOn F.encSchnorrWordInput encBool
       (fun p : ℕ × F.Desc × ℕ × List WordSchnorrBatchEntry =>
-        F.batchVerifySchnorrWord p.1 p.2.1 p.2.2.1 p.2.2.2) := by
-  have := (Decoder.bits.pair Decoder.bits).computableInPolyTime
-  let E := F.encSchnorrWordInput
-  have hn : ComputableInPolyTime (fun p => p.1) E encUnary := by fun_prop
-  have hd0 : ComputableInPolyTime (fun p => p.2.1) E F.encDesc := by fun_prop
-  have hm : ComputableInPolyTime (fun p => p.2.2.1) E encUnary := by fun_prop
-  have hentries : ComputableInPolyTime (fun p => p.2.2.2) E (encList encWordSchnorrBatchEntry) := by
-    fun_prop
-  have hkeys : ComputableInPolyTime
-      (fun p : ℕ × F.Desc × ℕ × List WordSchnorrBatchEntry => p.2.2.2.map fun e =>
-        encProd encBits encBits (e.msg, ((Decoder.bits.pair Decoder.bits).decode e.sig).1))
-      E (encList encBits) := by fun_prop
-  have hq : IsOraclePPTOn E (encList encBits)
-      (fun p => (p.2.2.2.map fun e =>
-        encProd encBits encBits (e.msg, ((Decoder.bits.pair Decoder.bits).decode e.sig).1)).mapM
-        fun x => List.take p.2.2.1 <$> ProbOracleComp.query ((), x)) :=
-    IsOraclePPTOn.mapM_query_take () hkeys hm
-  have hs0 : IsPPTOn E (encList encNat)
-      (fun p => sampleSchnorrBatchWeights F.toPrimeOrderGroupFamily p) :=
-    IsPPTOn.replicate (F.toPrimeOrderGroupFamily.isPPTOn_sampleExp hn hd0)
-      ((ComputableInPolyTime.length_list encWordSchnorrBatchEntry).comp hentries)
-  have hs : IsOraclePPTOn (encProd E (encList encBits)) (encList encNat)
-      (fun p => ProbOracleComp.sample
-        (sampleSchnorrBatchWeights F.toPrimeOrderGroupFamily p.1)) :=
-    (hs0.preprocess (.fst _ _)).isOraclePPTOn (Operation := Unit)
-  have hcheck : ComputableInPolyTime
-      (fun q : ((ℕ × F.Desc × ℕ × List WordSchnorrBatchEntry) ×
-          List (List Bool)) × List ℕ =>
-        F.batchSchnorrCheck q.1.1.2.1 q.1.1.2.2.2 q.1.2 q.2)
-      (encProd (encProd E (encList encBits)) (encList encNat)) encBool := by fun_prop
-  have hs2 := hs.bind_with
-    (second := fun pair ws =>
-      pure (F.batchSchnorrCheck pair.1.2.1 pair.1.2.2.2 pair.2 ws))
-    hcheck.isOraclePPTOn
-  refine (hq.bind_with (second := fun p cs => do
-    let ws ← ProbOracleComp.sample (sampleSchnorrBatchWeights F.toPrimeOrderGroupFamily p)
-    return F.batchSchnorrCheck p.2.1 p.2.2.2 cs ws) hs2).congr fun _ _ _ _ => ?_
-  simp only [batchVerifySchnorrWord, sampleSchnorrBatchWeights, List.mapM_map,
-    Function.comp_def]
+        F.batchVerifySchnorrWord p.1 p.2.1 p.2.2.1 p.2.2.2) :=
+  F.isOraclePPTOn_batchVerifySchnorr_of_weights F.encSchnorrWordInput encNat
+    (fun p => p.2.1) (fun p => p.2.2.1) (fun p => p.2.2.2) (fun p => F.sampleExp p.1 p.2.1)
+    id (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (F.toPrimeOrderGroupFamily.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt))
+    (by realize_ppt)
 
 /-- Algebraic `SchnorrEntry` extracted from a canonical batch entry `e`, challenge word `c`, and
 group elements `(u, R)`. -/
-def decodeSchnorrEntry (d : F.Desc) (u R : F.Carrier d) (c z : List Bool) :
+@[expose] def decodeSchnorrEntry (d : F.Desc) (u R : F.Carrier d) (c z : List Bool) :
     SchnorrEntry (F.order d) (F.Carrier d) where
   pk := u
   R := R
@@ -511,7 +432,7 @@ def decodeSchnorrEntry (d : F.Desc) (u R : F.Carrier d) (c z : List Bool) :
 
 /-- On canonical `entries` (all satisfying `F.isElem`), `decodeSchnorrEntry` satisfies `valid g` iff
 `F.schnorrSigVerifyBits` accepts. -/
-theorem decodeSchnorrEntry_valid_iff (d : F.Desc) (u R : F.Carrier d)
+private theorem decodeSchnorrEntry_valid_iff (d : F.Desc) (u R : F.Carrier d)
     (msg c z : List Bool) :
     (F.decodeSchnorrEntry d u R c z).valid (F.generator d) ↔
       F.schnorrSigVerifyBits (d, F.encode d u, msg, (F.encode d R, z), c) = true := by
@@ -535,63 +456,63 @@ theorem batchSchnorrCheck_iff_batchVerifySchnorr (d : F.Desc)
         (fun i => F.decodeSchnorrEntry d (uFn i) (RFn i) cs[i.cast hcs.symm]
           ((Decoder.bits.pair Decoder.bits).decode entries[i].sig).2) := by
   let items := (entries.zip cs).zip ws
-  have hlen : items.length = entries.length := zip3_length entries cs ws hcs hws
-  have hpkElem : ∀ i : Fin entries.length, F.isElem (d, entries[i].pk) = true := fun i => by
-    rw [← hu i]; exact F.isElem_encode d (uFn i)
-  have hRElem : ∀ i : Fin entries.length,
-      F.isElem (d, ((Decoder.bits.pair Decoder.bits).decode entries[i].sig).1) = true :=
-    fun i => by rw [← hR i]; exact F.isElem_encode d (RFn i)
-  have hall : entries.all (fun e => F.isElem (d, e.pk) &&
-      F.isElem (d, ((Decoder.bits.pair Decoder.bits).decode e.sig).1)) = true :=
-    (list_all_iff_fin _ entries).mpr fun i => by
-      have h1 := hpkElem i; have h2 := hRElem i
-      simp only [Fin.getElem_fin] at h1 h2 ⊢
-      simp only [h1, h2, Bool.and_self]
-  have hz : ((F.batchSchnorrZSum d items : ℕ) : ZMod (F.order d)) =
+  have hlen : items.length = entries.length := by simp [items, hcs, hws]
+  have hElem : ∀ i : Fin entries.length,
+      (F.isElem (d, entries[i].pk) &&
+        F.isElem (d, ((Decoder.bits.pair Decoder.bits).decode entries[i].sig).1)) = true :=
+    fun i => by simp only [← hu i, ← hR i, F.isElem_encode, Bool.and_self]
+  have hcond : ∀ item ∈ items,
+      (F.isElem (d, item.1.1.pk) &&
+        F.isElem (d, ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1)) = true := by
+    rintro item hmem
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hmem
+    simpa [items, List.getElem_zip] using hElem ⟨i, hlen ▸ hi⟩
+  have hz : ((items.foldl (fun acc item =>
+      (acc + item.2 * ofBits ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).2) %
+        F.order d) 0 : ℕ) : ZMod (F.order d)) =
       ∑ i : Fin entries.length, (ws[i.cast hws.symm] : ZMod (F.order d)) *
         (ofBits ((Decoder.bits.pair Decoder.bits).decode entries[i].sig).2 :
           ZMod (F.order d)) := by
-    rw [batchSchnorrZSum, foldl_zSum_mod, Nat.cast_zero, zero_add]
+    rw [foldl_zSum_mod, Nat.cast_zero, zero_add]
     exact Fintype.sum_equiv (Fin.castOrderIso hlen).toEquiv _ _ fun i => by
       simp [items, List.getElem_zip]
-  have hcond : ∀ item ∈ items,
-      F.isElem (d, item.1.1.pk) &&
-        F.isElem (d, ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1) = true := by
-    rintro item hmem
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hmem
-    have h1 := hpkElem ⟨i, hlen ▸ hi⟩; have h2 := hRElem ⟨i, hlen ▸ hi⟩
-    simp only [Fin.getElem_fin] at h1 h2
-    simp [items, List.getElem_zip, h1, h2]
   let elemFn : ((WordSchnorrBatchEntry × List Bool) × ℕ) → F.Carrier d := fun item =>
     (item.2 : ZMod (F.order d)) •
       (F.decode d ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1).getD 0 +
       ((item.2 * ofBits item.1.2 : ℕ) : ZMod (F.order d)) • (F.decode d item.1.1.pk).getD 0
-  have hrhs : F.batchSchnorrRhsSum d items =
+  have hrhs : items.foldl (fun acc item =>
+        let sigR := ((Decoder.bits.pair Decoder.bits).decode item.1.1.sig).1
+        if F.isElem (d, item.1.1.pk) && F.isElem (d, sigR) then
+          F.add (d, acc, F.add (d, F.smul (d, item.2, sigR),
+            F.smul (d, (item.2 * ofBits item.1.2) % F.order d, item.1.1.pk)))
+        else acc) (F.encode d 0) =
       F.encode d ((∑ i : Fin entries.length, (ws[i.cast hws.symm] : ZMod (F.order d)) • RFn i) +
         ∑ i : Fin entries.length, ((ws[i.cast hws.symm] : ZMod (F.order d)) *
           (ofBits cs[i.cast hcs.symm] : ZMod (F.order d))) • uFn i) := by
-    rw [batchSchnorrRhsSum, foldl_encode_add F.toPrimeOrderGroupFamily d _ elemFn _
-      (fun x item hc => by
-        rcases item with ⟨⟨e, c⟩, s⟩
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-        obtain ⟨u, hdu, huenc⟩ := F.exists_decode_eq_some_of_isElem hc.1
-        obtain ⟨rP, hdr, hRenc⟩ := F.exists_decode_eq_some_of_isElem hc.2
-        simp only [hc.1, hc.2, Bool.and_self, ↓reduceIte]
+    rw [foldl_encode_add F.toPrimeOrderGroupFamily d _ elemFn _
+      (fun x ⟨⟨e, c⟩, s⟩ hc => by
+        obtain ⟨h1, h2⟩ := Bool.and_eq_true _ _ |>.mp hc
+        obtain ⟨u, hdu, huenc⟩ := F.exists_decode_eq_some_of_isElem h1
+        obtain ⟨rP, hdr, hRenc⟩ := F.exists_decode_eq_some_of_isElem h2
+        simp only [h1, h2, Bool.and_self, ↓reduceIte]
         rw [← huenc, ← hRenc, F.smul_encode, F.smul_encode, F.add_encode, F.add_encode]
         simp [elemFn, hdu, hdr, ZMod.natCast_mod])
       items hcond 0, zero_add]
-    congr 1; rw [← Finset.sum_add_distrib]
+    congr 1
+    rw [← Finset.sum_add_distrib]
     refine Fintype.sum_equiv (Fin.castOrderIso hlen).toEquiv _ _ fun i => ?_
     have hi : i.val < entries.length := hlen ▸ i.isLt
-    have hui := hu ⟨i.val, hi⟩; have hRi := hR ⟨i.val, hi⟩
-    simp only [Fin.getElem_fin] at hui hRi
+    have hui : F.encode d (uFn ⟨i.val, hi⟩) = (entries[i.val]'hi).pk := hu ⟨i.val, hi⟩
+    have hRi : F.encode d (RFn ⟨i.val, hi⟩) =
+        ((Decoder.bits.pair Decoder.bits).decode (entries[i.val]'hi).sig).1 := hR ⟨i.val, hi⟩
     simp only [items, RelIso.coe_fn_toEquiv, Fin.castOrderIso_apply, Fin.val_cast, Fin.getElem_fin,
       List.getElem_zip, elemFn, ← hui, ← hRi, F.decode_encode, Nat.cast_mul]
     rfl
-  simp only [batchSchnorrCheck, hcs, decide_true, hws, hall, Bool.true_and, batchVerifySchnorr,
-    decodeSchnorrEntry]
-  change (F.smul (d, F.batchSchnorrZSum d items, F.encode d (F.generator d)) ==
-    F.batchSchnorrRhsSum d items) = true ↔ _
+  simp only [batchSchnorrCheck, hcs, decide_true, hws,
+    (list_all_iff_fin (fun e => F.isElem (d, e.pk) &&
+      F.isElem (d, ((Decoder.bits.pair Decoder.bits).decode e.sig).1)) entries).mpr hElem,
+    Bool.true_and, batchVerifySchnorr, decodeSchnorrEntry]
+  change (F.smul (d, _, F.encode d (F.generator d)) == _) = true ↔ _
   rw [F.smul_encode, hz, hrhs]
   exact beq_iff_eq.trans (F.encode_injective d).eq_iff
 
@@ -687,6 +608,33 @@ private theorem eval_batchSchnorrCheck_le_of_sound {α : Type} (d : F.Desc)
     rw [PMF.map_apply]
     simp [hfalse]
 
+private theorem eval_batchSchnorrCheck_small_eq_uniform (d : F.Desc) (ℓ : ℕ)
+    (entries : List WordSchnorrBatchEntry) (cs : List (List Bool))
+    (hcs : cs.length = entries.length)
+    (uFn RFn : Fin entries.length → F.Carrier d)
+    (hu : ∀ i : Fin entries.length, F.encode d (uFn i) = entries[i].pk)
+    (hR : ∀ i : Fin entries.length,
+      F.encode d (RFn i) = ((Decoder.bits.pair Decoder.bits).decode entries[i].sig).1) :
+    have : NeZero (2 ^ ℓ) := ⟨pow_ne_zero ℓ two_ne_zero⟩
+    ((ProbComp.eval (OracleComp.replicate entries.length (BitString.sampleList ℓ))).map
+      fun wsBits => F.batchSchnorrCheck d entries cs (wsBits.map ofBits)) =
+      (PMF.uniformOfFintype (Fin entries.length → Fin (2 ^ ℓ))).map fun s =>
+        decide (batchVerifySchnorrSmall (F.generator d) s
+          (fun i => F.decodeSchnorrEntry d (uFn i) (RFn i) cs[i.cast hcs.symm]
+            ((Decoder.bits.pair Decoder.bits).decode entries[i].sig).2)) := by
+  have : NeZero (2 ^ ℓ) := ⟨pow_ne_zero ℓ two_ne_zero⟩
+  dsimp only
+  let equivW : (Fin entries.length → BitString ℓ) ≃ (Fin entries.length → Fin (2 ^ ℓ)) :=
+    Equiv.piCongrRight fun _ => BitString.equivFin ℓ
+  rw [ProbComp.eval_replicate_sampleList, PMF.map_comp]
+  relabel_uniform equivW with w
+  rw [Bool.eq_iff_iff, decide_eq_true_iff]
+  have hmap : (List.map List.ofFn (List.ofFn w)).map ofBits =
+      List.ofFn fun i => (equivW w i).val :=
+    List.ext_getElem (by simp) fun j _ _ => by simp [equivW, ofBits_ofFn]
+  simpa only [Function.comp_apply, hmap] using
+    F.batchSchnorrCheck_iff_batchVerifySchnorrSmall d entries cs (equivW w) hcs uFn RFn hu hR
+
 /-- Conditioned soundness for `batchVerifySchnorrWordSmall` given any already-resolved challenge
 list `cs : List (List Bool)` of length `entries.length`: if either some entry has a non-canonical
 encoding (`¬ F.isElem`) or fails `schnorrSigVerifyBits` against `cs`, then sampling `ℓ`-bit
@@ -707,26 +655,30 @@ theorem eval_batchSchnorrCheck_small_le_inv (d : F.Desc) {ℓ : ℕ}
   refine F.eval_batchSchnorrCheck_le_of_sound d entries cs hcs _ _ hbad fun uFn RFn hu hR hinv => ?_
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   have : NeZero (2 ^ ℓ) := ⟨pow_ne_zero ℓ two_ne_zero⟩
-  let equivW : (Fin entries.length → BitString ℓ) ≃ (Fin entries.length → Fin (2 ^ ℓ)) :=
-    Equiv.piCongrRight fun _ => BitString.equivFin ℓ
-  rw [ProbComp.eval_replicate_sampleList, PMF.map_comp,
-    ← PMF.uniformOfFintype_map_equiv equivW.symm, PMF.map_comp]
-  have hcongr : (((fun wsBits => F.batchSchnorrCheck d entries cs (wsBits.map ofBits)) ∘
-      (fun words => List.map List.ofFn (List.ofFn words))) ∘ (equivW.symm :
-        (Fin entries.length → Fin (2 ^ ℓ)) → Fin entries.length → BitString ℓ)) =
-      fun s => decide (batchVerifySchnorrSmall (F.generator d) s
-        (fun i => F.decodeSchnorrEntry d (uFn i) (RFn i) cs[i.cast hcs.symm]
-          ((Decoder.bits.pair Decoder.bits).decode entries[i].sig).2)) := by
-    funext s
-    rw [Bool.eq_iff_iff, decide_eq_true_iff]
-    simp only [Function.comp_apply]
-    have hmap : (List.map List.ofFn (List.ofFn (equivW.symm s))).map ofBits =
-        List.ofFn fun i => (s i).val :=
-      List.ext_getElem (by simp) fun j _ _ => by simp [equivW, ofBits_ofFn]
-    rw [hmap]
-    exact F.batchSchnorrCheck_iff_batchVerifySchnorrSmall d entries cs s hcs uFn RFn hu hR
-  rw [hcongr]
+  rw [F.eval_batchSchnorrCheck_small_eq_uniform d ℓ entries cs hcs uFn RFn hu hR]
   exact (eval_batchVerifySchnorrSmall_le_inv hL (F.generator d) hinv).trans_eq
+    (by push_cast; rfl)
+
+/-- Unconditional soundness for `batchVerifySchnorrWordSmall` for any weight bit-length `ℓ`
+(without requiring `2 ^ ℓ ≤ F.order d`): if any entry has a non-canonical encoding or fails
+`schnorrSigVerifyBits`, sampling `ℓ`-bit weights passes with probability at most
+`(F.order d : ℝ≥0∞)⁻¹ + (2 ^ ℓ : ℝ≥0∞)⁻¹`. -/
+theorem eval_batchSchnorrCheck_small_le_inv_q_add_inv (d : F.Desc) (ℓ : ℕ)
+    (entries : List WordSchnorrBatchEntry) (cs : List (List Bool))
+    (hcs : cs.length = entries.length)
+    (hbad : ∃ i : Fin entries.length,
+      F.isElem (d, entries[i].pk) = false ∨
+      F.isElem (d, ((Decoder.bits.pair Decoder.bits).decode entries[i].sig).1) = false ∨
+      F.schnorrSigVerifyBits (d, entries[i].pk, entries[i].msg,
+        (Decoder.bits.pair Decoder.bits).decode entries[i].sig, cs[i.cast hcs.symm]) = false) :
+    ((ProbComp.eval (OracleComp.replicate entries.length (BitString.sampleList ℓ))).map
+      fun wsBits => F.batchSchnorrCheck d entries cs (wsBits.map ofBits)) true ≤
+      (F.order d : ℝ≥0∞)⁻¹ + (2 ^ ℓ : ℝ≥0∞)⁻¹ := by
+  refine F.eval_batchSchnorrCheck_le_of_sound d entries cs hcs _ _ hbad fun uFn RFn hu hR hinv => ?_
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  have : NeZero (2 ^ ℓ) := ⟨pow_ne_zero ℓ two_ne_zero⟩
+  rw [F.eval_batchSchnorrCheck_small_eq_uniform d ℓ entries cs hcs uFn RFn hu hR]
+  exact (eval_batchVerifySchnorrSmall_le_inv_q_add_inv (F.generator d) hinv).trans_eq
     (by push_cast; rfl)
 
 /-- Conditioned soundness for `batchVerifySchnorrWord` given any already-resolved challenge list
@@ -774,30 +726,22 @@ namespace DecodablePairingGroupFamily
 
 variable (P : DecodablePairingGroupFamily)
 
-/-- Accumulated weighted signature sum `∑ s_i • σ_i` in `G₀`, skipping non-canonical entries so the
-invariant `acc ∈ Set.range (P.G₀.encode d)` holds unconditionally. -/
-def batchBLSAggSig (d : P.G₀.Desc) (items : List (WordBLSBatchEntry × ℕ)) : List Bool :=
-  items.foldl (fun acc item =>
-    if P.isElem₀ (d, item.1.sig) then P.G₀.add (d, acc, P.G₀.smul (d, item.2, item.1.sig))
-    else acc) (P.G₀.encode d 0)
-
-/-- Accumulated weighted message-hash sum `∑ s_i • H(m_i)` in `G₀`, skipping non-canonical entries
-so the invariant `acc ∈ Set.range (P.G₀.encode d)` holds unconditionally. -/
-def batchBLSAggHash (d : P.G₀.Desc) (items : List (List Bool × ℕ)) : List Bool :=
-  items.foldl (fun acc item =>
-    if P.isElem₀ (d, item.1) then P.G₀.add (d, acc, P.G₀.smul (d, item.2, item.1))
-    else acc) (P.G₀.encode d 0)
-
 /-- Deterministic shared-public-key BLS batch pairing check (`2` pairings total): verifies
 length alignment, canonical `G₀` membership on every signature and hash digest, and
 `e(∑ s_i • σ_i, g₁) = e(∑ s_i • H(m_i), pk)`. -/
-def batchBLSCheckShared (d : P.G₀.Desc) (pk : List Bool) (entries : List WordBLSBatchEntry)
-    (hs : List (List Bool)) (ws : List ℕ) : Bool :=
+@[expose] def batchBLSCheckShared (d : P.G₀.Desc) (pk : List Bool)
+    (entries : List WordBLSBatchEntry) (hs : List (List Bool)) (ws : List ℕ) : Bool :=
+  let aggSig := (entries.zip ws).foldl (fun acc item =>
+    if P.isElem₀ (d, item.1.sig) then P.G₀.add (d, acc, P.G₀.smul (d, item.2, item.1.sig))
+    else acc) (P.G₀.encode d 0)
+  let aggHash := (hs.zip ws).foldl (fun acc item =>
+    if P.isElem₀ (d, item.1) then P.G₀.add (d, acc, P.G₀.smul (d, item.2, item.1))
+    else acc) (P.G₀.encode d 0)
   decide (hs.length = entries.length) && decide (ws.length = entries.length) &&
     entries.all (fun e => P.isElem₀ (d, e.sig)) &&
     hs.all (fun h => P.isElem₀ (d, h)) &&
-    (P.pairEncoded (d, P.batchBLSAggSig d (entries.zip ws), P.G₁.encode d (P.G₁.generator d)) ==
-      P.pairEncoded (d, P.batchBLSAggHash d (hs.zip ws), pk))
+    (P.pairEncoded (d, aggSig, P.G₁.encode d (P.G₁.generator d)) ==
+      P.pairEncoded (d, aggHash, pk))
 
 /-- Encoding of `(d, (pk, (entries, (hs, ws))))` passed to `batchBLSCheckShared` as right-nested
 framed pairs (`encProd`): `d` via `P.G₀.encDesc`, `pk` via `encBits`, `entries` via
@@ -818,66 +762,22 @@ private theorem computableInPolyTime_batchBLSAgg {Item : Type} (encItem : Item �
             P.G₀.add (p.1, acc, P.G₀.smul (p.1, item.2, proj item.1))
           else acc) (P.G₀.encode p.1 0))
       (encProd P.G₀.encDesc (encList (encProd encItem encNat))) encBits := by
-  obtain ⟨c, k, hck⟩ := P.G₀.exists_length_encode_le
-  let EIn := encProd P.G₀.encDesc (encList (encProd encItem encNat))
-  have hsz : PolyBounded (fun x : P.G₀.Desc × List (Item × ℕ) => (EIn x).length)
-      (fun x => c * ((EIn x).length + 1) ^ k + 1) :=
-    ((PolyBounded.const c).mul ((PolyBounded.self.add (.const 1)).pow k)).add (.const 1)
-  let EStep := encProd (encProd P.G₀.encDesc encBits) (encProd encItem encNat)
-  have hstep : ComputableInPolyTime (fun q : (P.G₀.Desc × List Bool) × (Item × ℕ) =>
-      if P.isElem₀ (q.1.1, proj q.2.1) then
-        P.G₀.add (q.1.1, q.1.2, P.G₀.smul (q.1.1, q.2.2, proj q.2.1))
-      else q.1.2)
-      EStep encBits := by
-    have hdStep : ComputableInPolyTime (fun q : (P.G₀.Desc × List Bool) × (Item × ℕ) => q.1.1)
-        EStep P.G₀.encDesc := by polytime
-    have haccStep : ComputableInPolyTime
-        (fun q : (P.G₀.Desc × List Bool) × (Item × ℕ) => q.1.2) EStep encBits := by polytime
-    have hsStep : ComputableInPolyTime
-        (fun q : (P.G₀.Desc × List Bool) × (Item × ℕ) => q.2.2) EStep encNat := by polytime
-    have hpr : ComputableInPolyTime
-        (fun q : (P.G₀.Desc × List Bool) × (Item × ℕ) => proj q.2.1) EStep encBits :=
-      hproj.comp (ComputableInPolyTime.fst _ _ |>.comp (ComputableInPolyTime.snd _ _))
-    have hcond : ComputableInPolyTime
-        (fun q : (P.G₀.Desc × List Bool) × (Item × ℕ) => P.isElem₀ (q.1.1, proj q.2.1)) EStep
-        encBool :=
-      P.computableInPolyTime_isElem₀_app hdStep hpr
-    have hthen : ComputableInPolyTime
-        (fun q : (P.G₀.Desc × List Bool) × (Item × ℕ) =>
-          P.G₀.add (q.1.1, q.1.2, P.G₀.smul (q.1.1, q.2.2, proj q.2.1))) EStep encBits :=
-      P.G₀.computableInPolyTime_add.comp (hdStep.prod (haccStep.prod
-        (P.G₀.computableInPolyTime_smul.comp (hdStep.prod (hsStep.prod hpr)))))
-    exact hcond.ite hthen haccStep
-  refine ComputableInPolyTime.foldlWith_inv (encIn := EIn) (encA := encProd encItem encNat)
-    (encP := P.G₀.encDesc) (par := Prod.fst) (list := Prod.snd)
-    (init := fun p => P.G₀.encode p.1 0)
-    (step := fun d acc item =>
-      if P.isElem₀ (d, proj item.1) then
-        P.G₀.add (d, acc, P.G₀.smul (d, item.2, proj item.1))
-      else acc)
-    (ComputableInPolyTime.fst P.G₀.encDesc (encList (encProd encItem encNat)))
-    (ComputableInPolyTime.snd P.G₀.encDesc (encList (encProd encItem encNat)))
-    (P.G₀.computableInPolyTime_encode_zero
-      (ComputableInPolyTime.fst P.G₀.encDesc (encList (encProd encItem encNat)))) hstep
-    (fun p acc => acc ∈ Set.range (P.G₀.encode p.1)) (fun _ => ⟨0, rfl⟩) ?_ hsz ?_
-  · intro p acc item _ ⟨x, hx⟩
-    by_cases hc : P.isElem₀ (p.1, proj item.1) = true
-    · simp only [hc, ↓reduceIte]
-      obtain ⟨(y : P.G₀.Carrier p.1), _, hy⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem hc
-      change P.G₀.encode p.1 y = proj item.1 at hy
-      rw [← hx, ← hy, P.G₀.smul_encode, P.G₀.add_encode]
-      exact ⟨_, rfl⟩
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨x, hx⟩
-  · intro p acc ⟨x, hx⟩
-    rw [← hx, encBits_apply]
-    have hdesc : (P.G₀.encDesc p.1).length ≤ (EIn p).length := by
-      change (P.G₀.encDesc p.1).length ≤
-        (encProd P.G₀.encDesc (encList (encProd encItem encNat)) p).length
-      rw [length_encProd]
-      omega
-    exact (hck p.1 x).trans (Nat.le_trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left
-      (Nat.add_le_add_right hdesc 1) k)) (Nat.le_succ _))
+  refine computableInPolyTime_groupFold P.G₀ (encProd encItem encNat)
+    (fun d item => P.isElem₀ (d, proj item.1))
+    (fun d item => P.G₀.smul (d, item.2, proj item.1))
+    (P.computableInPolyTime_isElem₀_app (by realize_ppt)
+      (hproj.comp ((ComputableInPolyTime.fst _ _).comp (.snd _ _))))
+    (P.G₀.computableInPolyTime_smul.comp
+      ((by realize_ppt : ComputableInPolyTime (fun q : P.G₀.Desc × (Item × ℕ) => q.1)
+          (encProd P.G₀.encDesc (encProd encItem encNat)) P.G₀.encDesc).prod
+        ((by realize_ppt : ComputableInPolyTime (fun q : P.G₀.Desc × (Item × ℕ) => q.2.2)
+            (encProd P.G₀.encDesc (encProd encItem encNat)) encNat).prod
+          (hproj.comp ((ComputableInPolyTime.fst _ _).comp (.snd _ _))))))
+    fun d item hc => ?_
+  obtain ⟨(y : P.G₀.Carrier d), _, hy⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem hc
+  change P.G₀.encode d y = proj item.1 at hy
+  rw [← hy, P.G₀.smul_encode]
+  exact ⟨_, rfl⟩
 
 /-- `batchBLSCheckShared` is computable in polynomial time. -/
 @[fun_prop]
@@ -886,70 +786,37 @@ theorem computableInPolyTime_batchBLSCheckShared :
       (fun p : P.G₀.Desc × List Bool × List WordBLSBatchEntry × List (List Bool) × List ℕ =>
         P.batchBLSCheckShared p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
       P.encBLSCheckInput encBool := by
-  let E := P.encBLSCheckInput
-  have hd : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List WordBLSBatchEntry × List (List Bool) × List ℕ => p.1)
-      E P.G₀.encDesc := by polytime
-  have hpk : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List WordBLSBatchEntry × List (List Bool) × List ℕ =>
-        p.2.1) E encBits := by polytime
-  have hentries : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List WordBLSBatchEntry × List (List Bool) × List ℕ =>
-        p.2.2.1) E (encList encWordBLSBatchEntry) := by polytime
-  have hhs : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List WordBLSBatchEntry × List (List Bool) × List ℕ =>
-        p.2.2.2.1) E (encList encBits) := by polytime
-  have hws : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List WordBLSBatchEntry × List (List Bool) × List ℕ =>
-        p.2.2.2.2) E (encList encNat) := by polytime
-  have hlen1 : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List WordBLSBatchEntry × List (List Bool) × List ℕ =>
-        decide (p.2.2.2.1.length = p.2.2.1.length)) E encBool :=
-    ComputableInPolyTime.unary_decide_eq ((ComputableInPolyTime.length_list encBits).comp hhs)
-      ((ComputableInPolyTime.length_list encWordBLSBatchEntry).comp hentries)
-  have hlen2 : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List WordBLSBatchEntry × List (List Bool) × List ℕ =>
-        decide (p.2.2.2.2.length = p.2.2.1.length)) E encBool :=
-    ComputableInPolyTime.unary_decide_eq ((ComputableInPolyTime.length_list encNat).comp hws)
-      ((ComputableInPolyTime.length_list encWordBLSBatchEntry).comp hentries)
-  have hsigField : ComputableInPolyTime (fun p : P.G₀.Desc × WordBLSBatchEntry => p.2.sig)
-      (encProd P.G₀.encDesc encWordBLSBatchEntry) encBits := by polytime
   have hallE : ComputableInPolyTime
       (fun p : P.G₀.Desc × List Bool × List WordBLSBatchEntry × List (List Bool) × List ℕ =>
-        p.2.2.1.all (fun e => P.isElem₀ (p.1, e.sig))) E encBool :=
+        p.2.2.1.all (fun e => P.isElem₀ (p.1, e.sig))) P.encBLSCheckInput encBool :=
     ComputableInPolyTime.allWith
-      (P.computableInPolyTime_isElem₀_app (.fst _ _) hsigField) hd hentries
+      (P.computableInPolyTime_isElem₀_app (.fst _ _)
+        (by realize_ppt : ComputableInPolyTime (fun q : P.G₀.Desc × WordBLSBatchEntry => q.2.sig)
+          (encProd P.G₀.encDesc encWordBLSBatchEntry) encBits))
+      (by realize_ppt) (by realize_ppt)
   have hallH : ComputableInPolyTime
       (fun p : P.G₀.Desc × List Bool × List WordBLSBatchEntry × List (List Bool) × List ℕ =>
-        p.2.2.2.1.all (fun h => P.isElem₀ (p.1, h))) E encBool :=
-    ComputableInPolyTime.allWith
-      (P.computableInPolyTime_isElem₀_app (.fst _ _) (.snd _ _)) hd hhs
-  have hsigAgg : ComputableInPolyTime
+        p.2.2.2.1.all (fun h => P.isElem₀ (p.1, h))) P.encBLSCheckInput encBool :=
+    ComputableInPolyTime.allWith (encP := P.G₀.encDesc) (encA := encBits)
+      (P.computableInPolyTime_isElem₀_app (.fst _ _) (.snd _ _))
+      (by realize_ppt) (by realize_ppt)
+  have _ := (P.computableInPolyTime_batchBLSAgg encWordBLSBatchEntry WordBLSBatchEntry.sig
+    (by realize_ppt)).comp (by realize_ppt : ComputableInPolyTime
       (fun p : P.G₀.Desc × List Bool × List WordBLSBatchEntry × List (List Bool) × List ℕ =>
-        P.batchBLSAggSig p.1 (p.2.2.1.zip p.2.2.2.2)) E encBits :=
-    (P.computableInPolyTime_batchBLSAgg encWordBLSBatchEntry WordBLSBatchEntry.sig
-      (by polytime)).comp
-      (hd.prod ((ComputableInPolyTime.zip encWordBLSBatchEntry encNat).comp (hentries.prod hws)))
-  have hhashAgg : ComputableInPolyTime
+        (p.1, p.2.2.1.zip p.2.2.2.2)) P.encBLSCheckInput
+      (encProd P.G₀.encDesc (encList (encProd encWordBLSBatchEntry encNat))))
+  have _ := (P.computableInPolyTime_batchBLSAgg encBits id (by realize_ppt)).comp
+    (by realize_ppt : ComputableInPolyTime
       (fun p : P.G₀.Desc × List Bool × List WordBLSBatchEntry × List (List Bool) × List ℕ =>
-        P.batchBLSAggHash p.1 (p.2.2.2.1.zip p.2.2.2.2)) E encBits :=
-    (P.computableInPolyTime_batchBLSAgg encBits id (by polytime)).comp
-      (hd.prod ((ComputableInPolyTime.zip encBits encNat).comp (hhs.prod hws)))
-  have hlhs := P.toPairingGroupFamily.computableInPolyTime_pairEncoded.comp
-    (hd.prod (hsigAgg.prod (P.G₁.computableInPolyTime_encode_generator hd)))
-  have hrhs := P.toPairingGroupFamily.computableInPolyTime_pairEncoded.comp
-    (hd.prod (hhashAgg.prod hpk))
-  have heq := hlhs.beq hrhs
-  exact ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and' hlen1 hlen2) hallE) hallH)
-    heq
+        (p.1, p.2.2.2.1.zip p.2.2.2.2)) P.encBLSCheckInput
+      (encProd P.G₀.encDesc (encList (encProd encBits encNat))))
+  realize_ppt [batchBLSCheckShared]
 
 /-- Word-level shared-public-key BLS batch pairing verification: queries the shared random oracle
 at `e.msg` for each entry (`limit` digest bits), samples independent `P.G₀.sampleExp n d` weights,
 and executes the `2`-pairing `batchBLSCheckShared` test. -/
-noncomputable def batchVerifyBLSWordShared (n : ℕ) (d : P.G₀.Desc) (limit : ℕ) (pk : List Bool)
-    (entries : List WordBLSBatchEntry) : FunctionOracleComp Unit Bool := do
+@[expose] noncomputable def batchVerifyBLSWordShared (n : ℕ) (d : P.G₀.Desc) (limit : ℕ)
+    (pk : List Bool) (entries : List WordBLSBatchEntry) : FunctionOracleComp Unit Bool := do
   let hs ← entries.mapM fun e => List.take limit <$> ProbOracleComp.query ((), e.msg)
   let ws ← ProbOracleComp.sample (OracleComp.replicate entries.length (P.G₀.sampleExp n d))
   return P.batchBLSCheckShared d pk entries hs ws
@@ -963,50 +830,18 @@ abbrev encBLSWordInput :
   encProd encUnary (encProd P.G₀.encDesc (encProd encUnary
     (encProd encBits (encList encWordBLSBatchEntry))))
 
-private noncomputable def sampleBLSBatchWeights (P : DecodablePairingGroupFamily)
-    (p : ℕ × P.G₀.Desc × ℕ × List Bool × List WordBLSBatchEntry) : ProbComp (List ℕ) :=
-  OracleComp.replicate p.2.2.2.2.length (P.G₀.sampleExp p.1 p.2.1)
-
 /-- `batchVerifyBLSWordShared` is uniformly strict oracle-PPT in `(unary n, d, unary limit, pk,
 entries)`. -/
 theorem isOraclePPTOn_batchVerifyBLSWordShared :
     IsOraclePPTOn P.encBLSWordInput encBool
       (fun p : ℕ × P.G₀.Desc × ℕ × List Bool × List WordBLSBatchEntry =>
-        P.batchVerifyBLSWordShared p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
-  let E := P.encBLSWordInput
-  have hn : ComputableInPolyTime (fun p => p.1) E encUnary := by fun_prop
-  have hd0 : ComputableInPolyTime (fun p => p.2.1) E P.G₀.encDesc := by fun_prop
-  have hlimit : ComputableInPolyTime (fun p => p.2.2.1) E encUnary := by fun_prop
-  have hentries : ComputableInPolyTime (fun p => p.2.2.2.2) E (encList encWordBLSBatchEntry) := by
-    fun_prop
-  have hkeys : ComputableInPolyTime
-      (fun p : ℕ × P.G₀.Desc × ℕ × List Bool × List WordBLSBatchEntry =>
-        p.2.2.2.2.map WordBLSBatchEntry.msg) E (encList encBits) := by fun_prop
-  have hq : IsOraclePPTOn E (encList encBits)
-      (fun p => (p.2.2.2.2.map WordBLSBatchEntry.msg).mapM
-        fun x => List.take p.2.2.1 <$> ProbOracleComp.query ((), x)) :=
-    IsOraclePPTOn.mapM_query_take () hkeys hlimit
-  have hs0 : IsPPTOn E (encList encNat) (fun p => sampleBLSBatchWeights P p) :=
-    IsPPTOn.replicate (P.G₀.isPPTOn_sampleExp hn hd0)
-      ((ComputableInPolyTime.length_list encWordBLSBatchEntry).comp hentries)
-  have hs : IsOraclePPTOn (encProd E (encList encBits)) (encList encNat)
-      (fun p => ProbOracleComp.sample (sampleBLSBatchWeights P p.1)) :=
-    (hs0.preprocess (.fst _ _)).isOraclePPTOn (Operation := Unit)
-  have hcheck : ComputableInPolyTime
-      (fun q : ((ℕ × P.G₀.Desc × ℕ × List Bool × List WordBLSBatchEntry) ×
-          List (List Bool)) × List ℕ =>
-        P.batchBLSCheckShared q.1.1.2.1 q.1.1.2.2.2.1 q.1.1.2.2.2.2 q.1.2 q.2)
-      (encProd (encProd E (encList encBits)) (encList encNat)) encBool := by fun_prop
-  have hs2 := hs.bind_with
-    (second := fun pair ws =>
-      pure (P.batchBLSCheckShared pair.1.2.1 pair.1.2.2.2.1 pair.1.2.2.2.2 pair.2 ws))
-    hcheck.isOraclePPTOn
-  refine (hq.bind_with (second := fun p hs' => do
-    let ws ← ProbOracleComp.sample (sampleBLSBatchWeights P p)
-    return P.batchBLSCheckShared p.2.1 p.2.2.2.1 p.2.2.2.2 hs' ws) hs2).congr
-    fun _ _ _ _ => ?_
-  simp only [batchVerifyBLSWordShared, sampleBLSBatchWeights, List.mapM_map,
-    Function.comp_def]
+        P.batchVerifyBLSWordShared p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) :=
+  isOraclePPTOn_querySampleCheck P.encBLSWordInput encWordBLSBatchEntry encNat
+    (fun p => p.2.2.2.2) (fun p => p.2.2.1) WordBLSBatchEntry.msg
+    (fun p => P.G₀.sampleExp p.1 p.2.1)
+    (fun p hs ws => P.batchBLSCheckShared p.2.1 p.2.2.2.1 p.2.2.2.2 hs ws)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (P.G₀.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)) (by realize_ppt)
 
 private theorem batchBLSAgg_eq_encode_sum {Item : Type} (proj : Item → List Bool)
     (d : P.G₀.Desc) {m : ℕ} (items : List Item) (ws : List ℕ)
@@ -1058,7 +893,8 @@ theorem batchBLSCheckShared_iff_batchVerifyPairingShared (d : P.G₀.Desc) (u : 
         (fun i => (ws[i.cast hws.symm] : ZMod (P.G₀.order d))) σFn hFn := by
   have hallE : entries.all (fun e => P.isElem₀ (d, e.sig)) = true :=
     (list_all_iff_fin _ entries).mpr fun i => by
-      rw [← hσ i]; exact DecodablePrimeOrderGroupFamily.isElem_encode P.toDecodableG₀ d (σFn i)
+      rw [← hσ i]
+      exact DecodablePrimeOrderGroupFamily.isElem_encode P.toDecodableG₀ d (σFn i)
   have hallH : hs.all (fun h => P.isElem₀ (d, h)) = true :=
     (list_all_iff_fin _ hs).mpr fun i => by
       have hi := hh ⟨i.val, hhs ▸ i.isLt⟩
@@ -1066,18 +902,18 @@ theorem batchBLSCheckShared_iff_batchVerifyPairingShared (d : P.G₀.Desc) (u : 
       rw [← hi]
       exact DecodablePrimeOrderGroupFamily.isElem_encode P.toDecodableG₀ d
         (hFn ⟨i.val, hhs ▸ i.isLt⟩)
-  have hsigAgg : P.batchBLSAggSig d (entries.zip ws) =
-      P.G₀.encode d
-        (∑ i : Fin entries.length, (ws[i.cast hws.symm] : ZMod (P.G₀.order d)) • σFn i) :=
+  have hsigAgg :=
     P.batchBLSAgg_eq_encode_sum WordBLSBatchEntry.sig d entries ws rfl hws σFn hσ
-  have hhashAgg : P.batchBLSAggHash d (hs.zip ws) =
+  have hhashAgg :=
+    show (hs.zip ws).foldl (fun acc item =>
+        if P.isElem₀ (d, item.1) then P.G₀.add (d, acc, P.G₀.smul (d, item.2, item.1))
+        else acc) (P.G₀.encode d 0) =
       P.G₀.encode d
-        (∑ i : Fin entries.length, (ws[i.cast hws.symm] : ZMod (P.G₀.order d)) • hFn i) :=
-    P.batchBLSAgg_eq_encode_sum id d hs ws hhs hws hFn hh
+        (∑ i : Fin entries.length, (ws[i.cast hws.symm] : ZMod (P.G₀.order d)) • hFn i) from
+      P.batchBLSAgg_eq_encode_sum id d hs ws hhs hws hFn hh
   simp only [batchBLSCheckShared, hhs, decide_true, hws, hallE, hallH, Bool.and_true]
-  change (P.pairEncoded (d, P.batchBLSAggSig d (entries.zip ws),
-      P.G₁.encode d (P.G₁.generator d)) ==
-    P.pairEncoded (d, P.batchBLSAggHash d (hs.zip ws), P.G₁.encode d u)) = true ↔ _
+  change (P.pairEncoded (d, _, P.G₁.encode d (P.G₁.generator d)) ==
+    P.pairEncoded (d, _, P.G₁.encode d u)) = true ↔ _
   rw [hsigAgg, hhashAgg, P.pairEncoded_encode, P.pairEncoded_encode]
   exact beq_iff_eq.trans (P.GT.encode_injective d).eq_iff
 
