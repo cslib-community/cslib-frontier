@@ -14,7 +14,6 @@ public import CslibFrontier.Foundations.Data.Matrix.Binary
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Matrix.Permutation
 public import Mathlib.LinearAlgebra.Matrix.Rank
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg.Augmented
 import CslibFrontier.Foundations.Data.Code.ParityCheck
 import CslibFrontier.Tactic.RealizePPT
