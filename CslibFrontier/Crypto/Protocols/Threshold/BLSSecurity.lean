@@ -14,8 +14,6 @@ public import CslibFrontier.Crypto.Computational.Pairing.BLS
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman
 public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
@@ -24,6 +22,7 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 import CslibFrontier.Crypto.Protocols.Threshold.BLS
+import CslibFrontier.Crypto.Protocols.Threshold.Coalition
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -175,46 +174,6 @@ structure ThreshBLSSchedule (P : PairingGroupFamily) where
   computableInPolyTime_corrupt :
     ComputableInPolyTime corrupt encUnary (encList encNat)
 
-/-- Computably extend a duplicate-free list `corrupt` of party indices `< N` to length `t` by
-appending the first `t - corrupt.length` uncorrupted indices from `List.range N`. -/
-private def extendCorruptList (N t : ℕ) (corrupt : List ℕ) : List ℕ :=
-  corrupt ++ ((List.range N).filter fun i => !corrupt.contains i).take (t - corrupt.length)
-
-private theorem extendCorruptList_nodup {N t : ℕ} {corrupt : List ℕ} (hnd : corrupt.Nodup) :
-    (extendCorruptList N t corrupt).Nodup := by
-  unfold extendCorruptList
-  refine List.nodup_append.mpr ⟨hnd, (List.nodup_range.filter _).take, fun a ha b hb hab => ?_⟩
-  subst hab
-  have hmem := List.mem_filter.mp (List.mem_of_mem_take hb)
-  have hnot : a ∉ corrupt := by simpa [List.contains_eq_mem] using hmem.2
-  exact hnot ha
-
-private theorem extendCorruptList_lt {N t : ℕ} {corrupt : List ℕ}
-    (hlt : ∀ i ∈ corrupt, i < N) {i : ℕ} (hi : i ∈ extendCorruptList N t corrupt) :
-    i < N := by
-  rcases List.mem_append.mp hi with h | h
-  · exact hlt i h
-  · exact List.mem_range.mp (List.mem_filter.mp (List.mem_of_mem_take h)).1
-
-private theorem extendCorruptList_length {N t : ℕ} {corrupt : List ℕ}
-    (ht : t < N) (hnd : corrupt.Nodup) (hlt : ∀ i ∈ corrupt, i < N)
-    (hlen : corrupt.length ≤ t) :
-    (extendCorruptList N t corrupt).length = t := by
-  let rest := (List.range N).filter fun i => !corrupt.contains i
-  have hrest_nd : rest.Nodup := List.nodup_range.filter _
-  have hrest_fin : rest.toFinset = Finset.range N \ corrupt.toFinset := by
-    ext x
-    simp [rest, List.contains_eq_mem]
-  have hsub : corrupt.toFinset ⊆ Finset.range N := fun x hx =>
-    Finset.mem_range.mpr (hlt x (List.mem_toFinset.mp hx))
-  have hrest_len : rest.length = N - corrupt.length := by
-    rw [← List.toFinset_card_of_nodup hrest_nd, hrest_fin, Finset.card_sdiff_of_subset hsub,
-      Finset.card_range, List.toFinset_card_of_nodup hnd]
-  have hmin : min (t - corrupt.length) rest.length = t - corrupt.length :=
-    Nat.min_eq_left (by omega)
-  simp only [extendCorruptList, List.length_append, List.length_take, rest] at *
-  omega
-
 /-- Convert a list of party indices `< N` into a `Finset (Fin N)`. -/
 private def listToFinsetFin (N : ℕ) (l : List ℕ) : Finset (Fin N) :=
   Finset.univ.filter fun i : Fin N => l.contains i.val
@@ -243,8 +202,7 @@ private theorem extendCorruptList_cfg {P : PairingGroupFamily} (cfg : ThreshBLSS
     jList.Nodup ∧ (∀ j ∈ jList, j < cfg.numParties n) ∧ jList.length = cfg.threshold n :=
   ⟨extendCorruptList_nodup (cfg.corrupt_nodup n),
     fun _ h => extendCorruptList_lt (cfg.corrupt_lt n) h,
-    extendCorruptList_length (cfg.threshold_lt_numParties n) (cfg.corrupt_nodup n)
-      (cfg.corrupt_lt n) (cfg.corrupt_length_le n)⟩
+    extendCorruptList_length (cfg.threshold_lt_numParties n).le (cfg.corrupt_length_le n)⟩
 
 private theorem card_extendCorruptList_finset {P : PairingGroupFamily}
     (cfg : ThreshBLSSchedule P) (n : ℕ) :
@@ -857,17 +815,6 @@ noncomputable def threshToSingleBLSWordForger (P : DecodablePairingGroupFamily)
 /-! ### Efficiency certificate for `threshToSingleBLSWordForger` -/
 
 @[local fun_prop]
-private theorem computableInPolyTime_extendCorruptList {α : Type} {input : α ↪ List Bool}
-    {N t : α → ℕ} {corrupt : α → List ℕ}
-    (hN : ComputableInPolyTime N input encUnary)
-    (ht : ComputableInPolyTime t input encUnary)
-    (hc : ComputableInPolyTime corrupt input (encList encNat)) :
-    ComputableInPolyTime (fun a => extendCorruptList (N a) (t a) (corrupt a))
-      input (encList encNat) := by
-  have _ := ComputableInPolyTime.range_binary
-  realize_ppt [extendCorruptList]
-
-@[local fun_prop]
 private theorem computableInPolyTime_simCommitWordAt (P : PairingGroupFamily)
     {α : Type} {input : α ↪ List Bool}
     {d : α → P.G₀.Desc} {pkWord : α → List Bool}
@@ -990,52 +937,6 @@ theorem isOraclePPT_threshToSingleBLSWordForger (P : DecodablePairingGroupFamily
 
 /-! ### Exact single-query simulation and concrete game-hop reduction to native BLS -/
 
-/-- Logged BLS word-channel handler matching `runLoggedForger (routeWordProgram digestEnc _)`. -/
-private noncomputable def blsLoggedWordHandler (P : DecodablePairingGroupFamily) (n : ℕ)
-    (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] (skS : List Bool) :
-    Bool × List Bool →
-      StateT (List (List Bool × List Bool) × List (List Bool × P.G₀.Carrier d)) PMF (List Bool)
-  | (false, m), (pairs, cache) => do
-      let (σ, cache') ← forgerWorldImpl (P.blsNativeROMScheme n d) skS (.inl m) cache
-      return (σ, ((m, σ) :: pairs, cache'))
-  | (true, m), (pairs, cache) => do
-      let (h, cache') ← ROMSignature.oracle (P.G₀.Carrier d) m cache
-      return (P.G₀.encode d h, (pairs, cache'))
-
-private theorem runWith_runLogged_routeWord_eq (P : DecodablePairingGroupFamily) (n : ℕ)
-    (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] (skS : List Bool)
-    (prog : FunctionOracleComp Bool (List Bool × List Bool)) :
-    let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-    ProbOracleComp.runWith (forgerWorldImpl (P.blsNativeROMScheme n d) skS)
-        (runLoggedForger (routeWordProgram digestEnc prog)) [] =
-      (ProbOracleComp.runWith (blsLoggedWordHandler P n d skS) prog ([], [])).map
-        fun ⟨a, pairs, cache⟩ => ((a, pairs), cache) := by
-  intro digestEnc
-  simp only [runLoggedForger, ProbOracleComp.runWith_run_interpret, routeWordProgram]
-  have hrew : ProbOracleComp.runWith
-      (fun (q : List Bool ⊕ List Bool) (st : List (List Bool × List Bool) ×
-          List (List Bool × P.G₀.Carrier d)) =>
-        (ProbOracleComp.runWith (forgerWorldImpl (P.blsNativeROMScheme n d) skS)
-          (logSigning q st.1) st.2).map fun ⟨⟨a, pairs⟩, cache⟩ => (a, (pairs, cache)))
-      (routeWordProgram digestEnc prog) ([], []) =
-      ProbOracleComp.runWith (blsLoggedWordHandler P n d skS) prog ([], []) := by
-    rw [run_interpret_routeWordProgram]
-    refine congrArg (ProbOracleComp.runWith · prog ([], [])) ?_
-    funext ⟨op, word⟩ ⟨pairs, cache⟩
-    cases op with
-    | false =>
-      simp only [blsLoggedWordHandler, wordQuery, logSigning, forgerWorldImpl,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-        interp_norm, pmf_norm, StateT.run]
-    | true =>
-      dsimp only [blsLoggedWordHandler, wordQuery, logSigning, forgerWorldImpl, digestEnc]
-      rw [map_eq_bind_pure_comp]
-      simp only [interp_norm, runWith_norm, Function.comp_def]
-      simp only [Bind.bind, Pure.pure, StateT.bind, StateT.pure, pmf_norm]
-      rfl
-  rw [← hrew]
-  rfl
-
 private theorem threshToBls_step_sim (P : DecodablePairingGroupFamily)
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily) (n : ℕ)
     [Fintype (P.G₀.Carrier (cfg.description n))]
@@ -1057,25 +958,23 @@ private theorem threshToBls_step_sim (P : DecodablePairingGroupFamily)
     (q : ThreshBLSOracleOp × List Bool)
     (st : List (List Bool × List Bool) × List (List Bool × P.G₀.Carrier (cfg.description n))) :
     let d := cfg.description n
-    let skS := P.G₁.toFamily.encScalar d α
     let jList := extendCorruptList (cfg.numParties n) (cfg.threshold n) (cfg.corrupt n)
     let caller : ThreshToBLSCaller P.toPairingGroupFamily :=
       ⟨n, d, cfg.numParties n, cfg.corrupt n, jList, σList, commits, corruptShares⟩
-    (ProbOracleComp.runWith (blsLoggedWordHandler P n d skS)
+    (ProbOracleComp.runWith (P.blsLoggedWordHandler d α)
         (threshToSingleBLSHandler P.toPairingGroupFamily caller q) st).map
         (fun ⟨a, pairs, cache⟩ => (a, (cache, pairs.map Prod.fst))) =
       wordThreshBLSOracle P.toPairingGroupFamily d (cfg.threshold_lt_numParties n)
         (cfg.numParties_lt_order n) (cfg.corrupt n) α r q (st.2, st.1.map Prod.fst) := by
-  intro d skS jList caller
+  intro d jList caller
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hsk : (ofBits skS : ZMod _) = α := by simp [skS, PrimeOrderGroupFamily.encScalar]
   have ⟨hjnd, hjlt, hjlen⟩ : jList.Nodup ∧ (∀ j ∈ jList, j < cfg.numParties n) ∧
       jList.length = cfg.threshold n := extendCorruptList_cfg cfg n
   rcases q with ⟨op, word⟩
   cases op with
   | hash =>
-    simp only [threshToSingleBLSHandler, wordThreshBLSOracle, blsLoggedWordHandler,
-      runWith_norm, pmf_norm]
+    simp only [threshToSingleBLSHandler, wordThreshBLSOracle,
+      PairingGroupFamily.blsLoggedWordHandler, runWith_norm, pmf_norm]
     exact PMF.bind_congr_on_support _ _ _ fun ⟨h, _⟩ _ => by
       simp [caller, d, List.take_of_length_le (P.G₀.length_encode_le_elemLenBound d h)]
   | partialSign =>
@@ -1084,7 +983,8 @@ private theorem threshToBls_step_sim (P : DecodablePairingGroupFamily)
     by_cases hi : i < cfg.numParties n
     · simp only [hi, ↓reduceIte, ↓reduceDIte, caller]
       by_cases hcor : (cfg.corrupt n).contains i
-      · simp only [hcor, ↓reduceIte, blsLoggedWordHandler, runWith_norm, pmf_norm]
+      · simp only [hcor, ↓reduceIte, PairingGroupFamily.blsLoggedWordHandler, runWith_norm,
+          pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun ⟨h, _⟩ _ => ?_
         have himem : i ∈ jList := List.mem_append_left _ (List.contains_iff_mem.mp hcor)
         obtain ⟨idx, hidx, rfl⟩ := List.mem_iff_getElem.mp himem
@@ -1093,8 +993,8 @@ private theorem threshToBls_step_sim (P : DecodablePairingGroupFamily)
           lookupShareMod_zip_eq (q := P.G₀.order d) hjnd (hjlen.trans hσlen.symm) hidx
             (hσlen.symm ▸ hjlen ▸ hidx),
           hσ idx hidx (hσlen.symm ▸ hjlen ▸ hidx)]
-      · simp only [hcor, Bool.false_eq_true, ↓reduceIte, blsLoggedWordHandler, forgerWorldImpl,
-          DecodablePairingGroupFamily.blsNativeROMScheme, runWith_norm, interp_norm, pmf_norm]
+      · simp only [hcor, Bool.false_eq_true, ↓reduceIte, PairingGroupFamily.blsLoggedWordHandler,
+          runWith_norm, pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun ⟨h, cache'⟩ hres => ?_
         dsimp only [ROMSignature.oracle, StateT.run] at hres
         have hhit := ROMSignature.run_oracle_of_lookup_eq_some
@@ -1102,7 +1002,7 @@ private theorem threshToBls_step_sim (P : DecodablePairingGroupFamily)
             instBEqOfDecidableEq _ _ m _ _ _ hres).1)
         change ((ROMSignature.oracle (P.G₀.Carrier d) m).run cache').bind _ = _
         rw [hhit, PMF.pure_bind]
-        simp only [d, P.G₀.smul_encode, hsk, List.map_cons,
+        simp only [d, List.map_cons,
           List.take_of_length_le (P.G₀.length_encode_le_elemLenBound _ (α • h)),
           List.take_of_length_le (P.G₀.length_encode_le_elemLenBound _ h)]
         rw [simPartialSigWord_eq_share P.toPairingGroupFamily d (cfg.threshold_lt_numParties n)
@@ -1132,7 +1032,7 @@ private theorem runWith_threshToSingleBLS_fixed_eq (P : DecodablePairingGroupFam
     let corruptShares := (σList.take (cfg.corrupt n).length).map (· % P.G₀.order d)
     let caller : ThreshToBLSCaller P.toPairingGroupFamily :=
       ⟨n, d, cfg.numParties n, cfg.corrupt n, jList, σList, commits, corruptShares⟩
-    (ProbOracleComp.runWith (blsLoggedWordHandler P n d (P.G₁.toFamily.encScalar d α))
+    (ProbOracleComp.runWith (P.blsLoggedWordHandler d α)
         (ProbOracleComp.simulate (threshToSingleBLSHandler P.toPairingGroupFamily caller)
           (A n d commits corruptShares)) ([], [])).map
         (fun ⟨a, pairs, cache⟩ => (a, (cache, pairs.map Prod.fst))) =
@@ -1206,7 +1106,7 @@ private theorem eval_wordEufCmaGame_threshToSingleBLS_eq (P : DecodablePairingGr
   refine PMF.bind_congr_on_support _ _ _ fun αNat _ => ?_
   dsimp only [Function.comp_def]
   let α : ZMod (P.G₀.order d) := αNat
-  rw [runWith_runLogged_routeWord_eq P n d (P.G₁.toFamily.encScalar d α)]
+  rw [P.runWith_runLogged_routeWord_blsNativeROMScheme n d α]
   dsimp only [threshToSingleBLSWordForger]
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
     ProbComp.eval_replicate_iid, pmf_norm]
@@ -1584,7 +1484,7 @@ private theorem runWith_threshToSingleBLSWordForger_eq_typed (P : DecodablePairi
   have hJcard : J.card = params.threshold := card_extendCorruptList_finset cfg n
   rw [run_threshToSingleBLSForger_eq P.toPairingGroupFamily d params I (J := J)
       (subset_extendCorruptList_finset (cfg.corrupt n)) hJcard _ shareLaw α,
-    runWith_runLogged_routeWord_eq P n d (P.G₁.toFamily.encScalar d α)]
+    P.runWith_runLogged_routeWord_blsNativeROMScheme n d α]
   simp only [threshToSingleBLSWordForger, savedCoinThreshForger, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_sample, ProbComp.eval_replicate_iid, pmf_norm]
   have hpi : (PMF.iid (ProbComp.eval (P.G₀.sampleExp n d)) (cfg.threshold n)).map
