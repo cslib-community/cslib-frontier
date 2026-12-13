@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Foundations.Data.List.Append
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Hybrids for an acyclic encrypted-key chain
@@ -245,10 +245,8 @@ theorem eval_spliceEncryptedKeyLink_original (n : ℕ) (before : List (List Bool
         ProbComp.eval (E.encryptKeyLinkHybrid n before predecessor next after cut) := by
   have hmiddle := E.eval_spliceEncryptedBit_original n next.1 predecessor.2 cut hcut
   simp only [ProbComp.eval_bind] at hmiddle
-  simp only [spliceEncryptedKeyLink, encryptKeyLinkHybrid, ProbComp.eval_bind,
-    ProbComp.eval_pure]
-  rw [PMF.bind_comm]
-  congr 1 with front : 1
+  simp only [spliceEncryptedKeyLink, encryptKeyLinkHybrid, pmf_norm]
+  pmf_swap with front
   rw [← PMF.bind_bind, hmiddle]
 
 /-- A zero-bit challenge recovers the full next hybrid distribution, retaining all other
@@ -262,10 +260,8 @@ theorem eval_spliceEncryptedKeyLink_zero (n : ℕ) (before : List (List Bool × 
         ProbComp.eval (E.encryptKeyLinkHybrid n before predecessor next after (cut + 1)) := by
   have hmiddle := E.eval_spliceEncryptedBit_zero n next.1 predecessor.2 cut hcut
   simp only [ProbComp.eval_bind] at hmiddle
-  simp only [spliceEncryptedKeyLink, encryptKeyLinkHybrid, ProbComp.eval_bind,
-    ProbComp.eval_pure]
-  rw [PMF.bind_comm]
-  congr 1 with front : 1
+  simp only [spliceEncryptedKeyLink, encryptKeyLinkHybrid, pmf_norm]
+  pmf_swap with front
   rw [← PMF.bind_bind, hmiddle]
 
 /-- Sample an intermediate bit hybrid with the target key drawn first. Only public keys and

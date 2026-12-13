@@ -8,14 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.BinaryKL
 public import CslibFrontier.Probability.MartonTransportation
+import CslibFrontier.Probability.BinaryKL
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -201,25 +205,6 @@ private theorem dembo_binary_zero_le {q : ℝ} (hq0 : 0 < q) (hqhalf : q ≤ 1 /
     ⟨le_rfl, hq0.le⟩ ⟨hq0.le, le_rfl⟩ hq0.le
   have hφ0 : φ 0 = 0 := by norm_num [φ]
   linarith
-
-private theorem hasDerivAt_binaryKL_left {t q : ℝ} (ht0 : 0 < t) (ht1 : t < 1)
-    (hq0 : 0 < q) (hq1 : q < 1) :
-    HasDerivAt (fun y => binaryKL y q) (Real.log (t / q) - Real.log ((1 - t) / (1 - q))) t := by
-  have h1t : 0 < 1 - t := sub_pos.mpr ht1
-  have h1q : 0 < 1 - q := sub_pos.mpr hq1
-  have heq : (fun y => binaryKL y q) =ᶠ[nhds t]
-      fun y => y * Real.log (y / q) + (1 - y) * Real.log ((1 - y) / (1 - q)) :=
-    Filter.Eventually.of_forall fun _ => binaryKL_eq_mul_log hq0 hq1
-  have ha : HasDerivAt (fun y => y * Real.log (y / q)) (Real.log (t / q) + 1) t := by
-    have hdiv := ((hasDerivAt_id t).div_const q).log (div_pos ht0 hq0).ne'
-    refine ((hasDerivAt_id t).mul hdiv).congr_deriv ?_
-    simp only [id_eq]; field_simp [ht0.ne', hq0.ne']
-  have hb : HasDerivAt (fun y => (1 - y) * Real.log ((1 - y) / (1 - q)))
-      (-Real.log ((1 - t) / (1 - q)) - 1) t := by
-    have hdiv := (((hasDerivAt_id t).const_sub 1).div_const (1 - q)).log (div_pos h1t h1q).ne'
-    refine (((hasDerivAt_id t).const_sub 1).mul hdiv).congr_deriv ?_
-    simp only [id_eq]; field_simp [h1t.ne', h1q.ne']; ring
-  exact ((ha.add hb).congr_deriv (by ring)).congr_of_eventuallyEq heq
 
 private theorem dembo_binary_deriv_nonpos {t q : ℝ} (ht0 : 0 < t) (htq : t ≤ q)
     (hqhalf : q ≤ 1 / 2) :
@@ -806,13 +791,6 @@ theorem oneDimT2_uniformBool_sandwich (μ : PMF Bool) :
   rw [← hT2Y]
   exact two_mul_dist_sq_le_klSum hsupp
 
-omit [Fintype α] in
-private theorem min_pmf_toReal (μ ν : PMF α) (a : α) :
-    (min (μ a) (ν a)).toReal = min (μ a).toReal (ν a).toReal := by
-  rcases le_total (μ a) (ν a) with h | h
-  · rw [min_eq_left h, min_eq_left (ENNReal.toReal_mono (PMF.apply_ne_top _ _) h)]
-  · rw [min_eq_right h, min_eq_right (ENNReal.toReal_mono (PMF.apply_ne_top _ _) h)]
-
 /-- Every TV-optimal coupling `ω` of `(μ, ν)` places exact mass `min (μ a) (ν a)` on every
 diagonal pair `(a, a)`. -/
 theorem optimal_coupling_diag_eq_min {μ ν : PMF α} {ω : PMF (α × α)}
@@ -820,11 +798,9 @@ theorem optimal_coupling_diag_eq_min {μ ν : PMF α} {ω : PMF (α × α)}
     (hdis : (ω.toOuterMeasure {ab | ab.1 ≠ ab.2}).toReal = dist μ ν) (a : α) :
     ω (a, a) = min (μ a) (ν a) := by
   classical
-  have hle : ∀ x : α, (ω (x, x)).toReal ≤ min (μ x).toReal (ν x).toReal := fun x => by
-    have h1 : ω (x, x) ≤ μ x := by rw [← hω.1]; exact apply_le_map_fst ω x x
-    have h2 : ω (x, x) ≤ ν x := by rw [← hω.2]; exact le_map_apply ω Prod.snd (x, x)
-    exact le_min (ENNReal.toReal_mono (PMF.apply_ne_top _ _) h1)
-      (ENNReal.toReal_mono (PMF.apply_ne_top _ _) h2)
+  have hle : ∀ x : α, (ω (x, x)).toReal ≤ min (μ x).toReal (ν x).toReal := fun x =>
+    le_min (by ennreal_to_real using hω.1 ▸ apply_le_map_fst ω x x)
+      (by ennreal_to_real using hω.2 ▸ le_map_apply ω Prod.snd (x, x))
   have hdiag_sum : ∑ x : α, (ω (x, x)).toReal = 1 - dist μ ν := by
     have htot : ∑ ab : α × α, (ω ab).toReal = 1 := sum_toReal ω
     rw [Fintype.sum_prod_type] at htot
@@ -848,9 +824,9 @@ theorem optimal_coupling_diag_eq_min {μ ν : PMF α} {ω : PMF (α × α)}
     have hsum_lt := Finset.sum_lt_sum (fun x _ => hle x)
       ⟨a, Finset.mem_univ a, lt_of_le_of_ne (hle a) hne⟩
     linarith
-  exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _)
-    (ne_top_of_le_ne_top (PMF.apply_ne_top _ _) (min_le_left _ _))).mp
-    (hreal.trans (min_pmf_toReal μ ν a).symm)
+  have hmin_ne : min (μ a) (ν a) ≠ ⊤ := ne_top_of_le_ne_top (PMF.apply_ne_top _ _) (min_le_left _ _)
+  ennreal_to_real
+  exact hreal.trans (ENNReal.toReal_min (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).symm
 
 /-- Under any TV-optimal coupling `ω` of `(μ, ν)`, the `X`-conditioned disagreement probability
 equals `max 0 (1 - ν(a) / μ(a))` for every `a ∈ μ.support`. -/
@@ -863,16 +839,11 @@ theorem optimal_coupling_condDisagree_left {μ ν : PMF α} {ω : PMF (α × α)
   classical
   have hcomp : ((conditionalSnd ω a).toOuterMeasure {b | a ≠ b}).toReal =
       1 - ((conditionalSnd ω a) a).toReal := by
-    rw [toOuterMeasure_apply_toReal, ← Finset.add_sum_erase _ _ (Finset.mem_univ a)]
-    have htot : ∑ b : α, ((conditionalSnd ω a) b).toReal = 1 := sum_toReal _
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ a)] at htot
-    rw [ite_eq_right (show a ∉ {b : α | a ≠ b} from fun h => h rfl), zero_add]
-    trans (∑ x ∈ Finset.univ.erase a, ((conditionalSnd ω a) x).toReal)
-    · exact Finset.sum_congr rfl fun b hb =>
-        ite_eq_left (show b ∈ {b : α | a ≠ b} from (Finset.ne_of_mem_erase hb).symm)
-    · linarith
+    rw [show ({b | a ≠ b} : Set α) = {a}ᶜ from Set.ext fun _ => ne_comm,
+      toOuterMeasure_toReal_compl, PMF.toOuterMeasure_apply_singleton]
   rw [hcomp, conditionalSnd_apply ω a (hω.1.symm ▸ ha), hω.1,
-    optimal_coupling_diag_eq_min hω hdis a, ENNReal.toReal_div, min_pmf_toReal]
+    optimal_coupling_diag_eq_min hω hdis a, ENNReal.toReal_div,
+    ENNReal.toReal_min (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
   have hμpos : 0 < (μ a).toReal := ENNReal.toReal_pos ha (PMF.apply_ne_top _ _)
   rcases le_total (μ a).toReal (ν a).toReal with h | h
   · rw [min_eq_left h, div_self hμpos.ne', sub_self,
@@ -1089,21 +1060,8 @@ private theorem map_pair_finPrefix_succ {n : ℕ} {δ : Fin (n + 1) → Type*}
   rw [map_equiv_apply] at he
   change (P.map fun u => (finPrefix j.succ u, u j.succ))
       ((splitPrefixSucc δ j).symm (a₀, pt), b) = _ at he
-  rw [he, PMF.bind_apply, tsum_eq_single a₀]
-  · congr 1
-    rw [PMF.map_apply, tsum_eq_single (pt, b)]
-    · simp
-    · intro pb hpb
-      have hne : ((a₀, pt), b) ≠ ((a₀, pb.1), pb.2) := fun h => hpb (by cases h; rfl)
-      simp [hne]
-  · intro x₀ hx₀
-    have h0 : (((conditionalSnd P' x₀).map fun ut => (finPrefix j ut, ut j)).map
-        (fun pb => ((x₀, pb.1), pb.2))) ((a₀, pt), b) = 0 := by
-      rw [PMF.map_apply]
-      refine tsum_eq_zero_iff.mpr fun pb => ?_
-      have hne : ((a₀, pt), b) ≠ ((x₀, pb.1), pb.2) := fun h => hx₀ (by cases h; rfl)
-      simp [hne]
-    rw [h0, mul_zero]
+  rw [he]
+  exact bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => by cases h; exact ⟨rfl, rfl⟩
 
 private theorem condCoordPMF_succ {n : ℕ} {δ : Fin (n + 1) → Type*}
     (P : PMF (∀ i : Fin (n + 1), δ i)) (j : Fin n) (a₀ : δ 0)
@@ -1191,17 +1149,6 @@ private theorem support_condCoordPMF_subset {n : ℕ} {δ : Fin n → Type*} [�
   rw [← huk]
   exact (mem_support_pi_iff p u).mp (hsupp hu) k
 
-private theorem eq_of_subsingleton {β : Type*} [Finite β] [Subsingleton β] (P Q : PMF β) :
-    P = Q := by
-  let _ := Fintype.ofFinite β
-  ext u
-  have hP1 := sum_toReal P
-  have hQ1 := sum_toReal Q
-  rw [Finset.sum_eq_single u (fun v _ hv => (hv (Subsingleton.elim v u)).elim)
-    (fun h => (h (Finset.mem_univ u)).elim)] at hP1 hQ1
-  exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
-    (hP1.trans hQ1.symm)
-
 private theorem support_map_splitFinSucc_subset {n : ℕ} {δ : Fin (n + 1) → Type*}
     [∀ i, Finite (δ i)] {P : PMF (∀ i : Fin (n + 1), δ i)} {p : ∀ i : Fin (n + 1), PMF (δ i)}
     (hsupp : P.support ⊆ (pi p).support) :
@@ -1288,29 +1235,10 @@ private theorem seqCouplingFinSucc_apply {n : ℕ} {δ : Fin (n + 1) → Type*}
   let e := Equiv.prodCongr (splitFinSucc δ).symm (splitFinSucc δ).symm
   change ((ω₀.bind fun ab₀ => (ωt ab₀.1).map fun uvt => ((ab₀.1, uvt.1), (ab₀.2, uvt.2))).map e)
       (u, v) = _
-  rw [map_equiv_apply, PMF.bind_apply, tsum_eq_single (u 0, v 0)]
-  · congr 1
-    rw [PMF.map_apply]
-    refine (tsum_eq_single (fun j : Fin n => u j.succ, fun j : Fin n => v j.succ) ?_).trans ?_
-    · intro uvt huvt
-      have hne : e.symm (u, v) ≠ ((u 0, uvt.1), (v 0, uvt.2)) := fun h => by
-        apply huvt
-        have h1 : uvt.1 = fun j : Fin n => u j.succ := (congrArg (fun x => x.1.2) h).symm
-        have h2 : uvt.2 = fun j : Fin n => v j.succ := (congrArg (fun x => x.2.2) h).symm
-        exact Prod.ext h1 h2
-      exact ite_eq_right hne
-    · exact ite_eq_left rfl
-  · intro ab₀ hab₀
-    have h0 : ((ωt ab₀.1).map fun uvt => ((ab₀.1, uvt.1), (ab₀.2, uvt.2))) (e.symm (u, v)) = 0 := by
-      rw [PMF.map_apply]
-      refine tsum_eq_zero_iff.mpr fun uvt => ?_
-      have hne : e.symm (u, v) ≠ ((ab₀.1, uvt.1), (ab₀.2, uvt.2)) := fun h => by
-        apply hab₀
-        have h1 : (e.symm (u, v)).1.1 = ab₀.1 := congrArg (fun x => x.1.1) h
-        have h2 : (e.symm (u, v)).2.1 = ab₀.2 := congrArg (fun x => x.2.1) h
-        exact Prod.ext h1.symm h2.symm
-      simp [hne]
-    rw [h0, mul_zero]
+  rw [map_equiv_apply]
+  exact bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h =>
+    ⟨Prod.ext (congrArg (·.1.1) h) (congrArg (·.2.1) h),
+      Prod.ext (congrArg (·.1.2) h) (congrArg (·.2.2) h)⟩
 
 private theorem conditionalSnd_seqCouplingFinSucc_apply {n : ℕ} {δ : Fin (n + 1) → Type*}
     [∀ i, Finite (δ i)] {P : PMF (∀ i, δ i)} {p : ∀ i, PMF (δ i)}

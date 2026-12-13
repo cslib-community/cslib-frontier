@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 public import CslibFrontier.GameTheory.Graphical.Basic
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -389,6 +389,53 @@ theorem treePassTable_iff_exists_subtreeEquilibrium {M : GraphicalGame ι S}
           rfl, fun z hz => hq_allow z (hsub hz), fun z hz => hq_br z (hsub hz)⟩
       · simpa only [← hq_p, assembleNeighbors_restrict, ← hq_v] using hq_br v hv_mem
 
+/-- **Tree-edge gluing of subtree equilibria**: given an edge `hadj : M.graph.Adj v w` of a tree
+and two profiles `qv`, `qw` agreeing on `(w, v)` that lie in `allowed` and are local `ε`-best
+responses on the complementary sides `hT.treeSide v w` and `hT.treeSide w v`, gluing them along
+the edge produces a global `ε`-Nash equilibrium in `allowed` agreeing with `(xw, xv)` on
+`(w, v)`. -/
+theorem exists_isApproxNash_of_subtreeEquilibria {M : GraphicalGame ι S} {hT : M.graph.IsTree}
+    {allowed : ∀ i, Set (S i → ℝ)} {ε : ℝ} {v w : ι} (hadj : M.graph.Adj v w)
+    {xw : S w → ℝ} {xv : S v → ℝ} {qv qw : ∀ i, S i → ℝ}
+    (hqv_w : qv w = xw) (hqv_v : qv v = xv)
+    (hqv_allow : ∀ z ∈ hT.treeSide v w, qv z ∈ allowed z)
+    (hqv_br : ∀ z ∈ hT.treeSide v w, M.IsApproxBestResponse ε z (qv z) (fun j => qv j.val))
+    (hqw_v : qw v = xv) (hqw_w : qw w = xw)
+    (hqw_allow : ∀ z ∈ hT.treeSide w v, qw z ∈ allowed z)
+    (hqw_br : ∀ z ∈ hT.treeSide w v, M.IsApproxBestResponse ε z (qw z) (fun j => qw j.val)) :
+    ∃ q : ∀ i, S i → ℝ,
+      q w = xw ∧ q v = xv ∧ (∀ i, q i ∈ allowed i) ∧ M.IsApproxNash ε q := by
+  classical
+  let q : ∀ i, S i → ℝ := fun i => if i ∈ hT.treeSide v w then qv i else qw i
+  have hcompl : hT.treeSide w v = (hT.treeSide v w)ᶜ := hT.treeSide_compl_of_adj hadj
+  have hq_vside : ∀ i ∈ hT.treeSide v w, q i = qv i := fun i hi => ite_eq_left hi
+  have hq_wside : ∀ i ∈ hT.treeSide w v, q i = qw i := fun i hi => by
+    rw [hcompl] at hi
+    exact ite_eq_right hi
+  have hq_w : q w = xw := (hq_wside w (hT.self_mem_treeSide_of_adj hadj.symm)).trans hqw_w
+  have hq_v : q v = xv := (hq_vside v (hT.self_mem_treeSide_of_adj hadj)).trans hqv_v
+  have hside : ∀ {a b : ι} (hab : M.graph.Adj a b) {qa : ∀ i, S i → ℝ},
+      (∀ i ∈ hT.treeSide a b, q i = qa i) → q b = qa b →
+      (∀ z ∈ hT.treeSide a b, M.IsApproxBestResponse ε z (qa z) (fun j => qa j.val)) →
+      ∀ z ∈ hT.treeSide a b, M.IsApproxBestResponse ε z (q z) (fun j => q j.val) := by
+    intro a b hab qa hq_side hq_b hqa_br z hz
+    have hnbr : (fun j : M.graph.neighborSet z => q j.val) =
+        (fun j : M.graph.neighborSet z => qa j.val) := funext fun ⟨j, hj⟩ => by
+      by_cases hjs : j ∈ hT.treeSide a b
+      · exact hq_side j hjs
+      · obtain ⟨_, rfl⟩ := hT.eq_of_mem_treeSide_of_adj_notMem hab hz hjs hj
+        exact hq_b
+    rw [hq_side z hz, hnbr]
+    exact hqa_br z hz
+  refine ⟨q, hq_w, hq_v, fun i => ?_, M.isApproxNash_iff_local.mpr fun z => ?_⟩
+  · by_cases hi : i ∈ hT.treeSide v w
+    · exact (hq_vside i hi).symm ▸ hqv_allow i hi
+    · have hi' : i ∈ hT.treeSide w v := by rw [hcompl]; exact hi
+      exact (hq_wside i hi').symm ▸ hqw_allow i hi'
+  · by_cases hz : z ∈ hT.treeSide v w
+    · exact hside hadj hq_vside (hq_w.trans hqv_w.symm) hqv_br z hz
+    · exact hside hadj.symm hq_wside (hq_v.trans hqw_v.symm) hqw_br z (by rw [hcompl]; exact hz)
+
 /-- **Root table characterization** ([Kearns2007], §7.3, p. 166): `rootPassTable` accepts `xr` iff
 `xr` extends to an `ε`-Nash equilibrium `q` of `M` with `q r = xr` and `∀ i, q i ∈ allowed i`. -/
 theorem rootPassTable_iff_exists_isApproxNash {M : GraphicalGame ι S} {hT : M.graph.IsTree}
@@ -700,16 +747,15 @@ theorem isMixedNash_iff_component_treeNash {M : GraphicalGame ι S} (hA : M.grap
   rw [(M.componentGame C).isApproxNash_zero_iff,
     (M.componentGame C).isTreeNashOutput_iff_isMixedNash (M.isTree_componentGame hA C) (rootOf C)]
 
+open Classical in
 /-- Noncomputable profile assembled by applying `treeNash` independently on each connected tree
 component of `M.graph`. -/
 noncomputable def acyclicNash (M : GraphicalGame ι S) (hA : M.graph.IsAcyclic)
-    [∀ i, Nonempty (S i)] : ∀ i, S i → ℝ := by
-  classical
-  exact fun i =>
-    let C := M.graph.connectedComponentMk i
-    let rC : C.supp := ⟨C.nonempty_supp.some, C.nonempty_supp.some_mem⟩
-    (M.componentGame C).treeNash (M.isTree_componentGame hA C) rC
-      ⟨i, (SimpleGraph.ConnectedComponent.mem_supp_iff C i).mpr rfl⟩
+    [∀ i, Nonempty (S i)] : ∀ i, S i → ℝ := fun i =>
+  let C := M.graph.connectedComponentMk i
+  let rC : C.supp := ⟨C.nonempty_supp.some, C.nonempty_supp.some_mem⟩
+  (M.componentGame C).treeNash (M.isTree_componentGame hA C) rC
+    ⟨i, (SimpleGraph.ConnectedComponent.mem_supp_iff C i).mpr rfl⟩
 
 /-- **Soundness of `acyclicNash`**: on any finite acyclic graphical game with nonempty action sets,
 `M.acyclicNash hA` is an exact mixed Nash equilibrium of `M.toCostGame`. -/
@@ -894,8 +940,7 @@ theorem isApproxNash_of_l1_le {ι : Type*} {S : ι → Type*} [Fintype ι] [Deci
 Lemma 7.4, p. 167), defined explicitly via rounding `m * x false` to the nearest integer in
 `{0, …, m}`. -/
 noncomputable def nearestGridStrategy (m : ℕ) (x : Bool → ℝ) : Bool → ℝ :=
-  let k : ℕ := min m ⌊(m : ℝ) * x false + 1 / 2⌋₊
-  fun b => if b then 1 - (k : ℝ) / (m : ℝ) else (k : ℝ) / (m : ℝ)
+  boolMixed (((min m ⌊(m : ℝ) * x false + 1 / 2⌋₊ : ℕ) : ℝ) / (m : ℝ))
 
 @[simp] theorem nearestGridStrategy_false (m : ℕ) (x : Bool → ℝ) :
     nearestGridStrategy m x false = ((min m ⌊(m : ℝ) * x false + 1 / 2⌋₊ : ℕ) : ℝ) / (m : ℝ) := by
@@ -911,20 +956,14 @@ theorem nearestGridStrategy_mem_binaryTauGrid {m : ℕ} (hm : 1 ≤ m) (x : Bool
   have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
   let k : ℕ := min m ⌊(m : ℝ) * x false + 1 / 2⌋₊
   have hk_le : k ≤ m := min_le_left _ _
-  have hdiv_le : (k : ℝ) / (m : ℝ) ≤ 1 := (div_le_one hm_pos).mpr (Nat.cast_le.mpr hk_le)
-  refine ⟨isMixedStrategy_iff.mpr ⟨fun b => ?_, by simp [nearestGridStrategy]⟩, k, hk_le, rfl⟩
-  cases b
-  · simp only [nearestGridStrategy, Bool.false_eq_true, ↓reduceIte]; positivity
-  · simp only [nearestGridStrategy, ↓reduceIte]; linarith
+  exact ⟨isMixedStrategy_boolMixed_iff.mpr
+    ⟨by positivity, (div_le_one hm_pos).mpr (Nat.cast_le.mpr hk_le)⟩, k, hk_le, rfl⟩
 
 /-- For a mixed strategy `x : Bool → ℝ` and `1 ≤ m`, `⌊m * x false + 1 / 2⌋₊ ≤ m`. -/
 private theorem floor_mul_add_half_le {m : ℕ} {x : Bool → ℝ} (hx : IsMixedStrategy x) :
     ⌊(m : ℝ) * x false + 1 / 2⌋₊ ≤ m := by
-  have hx1 : x false ≤ 1 := by
-    have hsum := hx.sum_eq_one
-    simp only [Fintype.sum_bool] at hsum
-    linarith [hx.nonneg true]
-  exact Nat.lt_succ_iff.mp ((Nat.floor_lt' (Nat.succ_ne_zero m)).mpr (by push_cast; nlinarith))
+  have hx1 : x false ≤ 1 := by linarith [hx.bool_apply_false, hx.nonneg true]
+  exact Nat.lt_succ_iff.mp ((Nat.floor_lt' (Nat.succ_ne_zero m)).mpr (by cast_nlinarith))
 
 private theorem abs_mul_sub_floor_le_half {m : ℕ} {x : Bool → ℝ} (hx : IsMixedStrategy x) :
     |(m : ℝ) * x false - (⌊(m : ℝ) * x false + 1 / 2⌋₊ : ℝ)| ≤ 1 / 2 := by
@@ -936,9 +975,8 @@ private theorem abs_mul_sub_floor_le_half {m : ℕ} {x : Bool → ℝ} (hx : IsM
 private theorem l1_bool_eq_two_abs {x y : Bool → ℝ} (hx : IsMixedStrategy x)
     (hy : IsMixedStrategy y) :
     ∑ b : Bool, |x b - y b| = 2 * |x false - y false| := by
-  have hsum_x : x true + x false = 1 := by simpa only [Fintype.sum_bool] using hx.sum_eq_one
-  have hsum_y : y true + y false = 1 := by simpa only [Fintype.sum_bool] using hy.sum_eq_one
-  have hneg : x true - y true = -(x false - y false) := by linarith
+  have hneg : x true - y true = -(x false - y false) := by
+    linarith [hx.bool_apply_true, hy.bool_apply_true]
   rw [Fintype.sum_bool, hneg, abs_neg]; ring
 
 /-- **`L₁` error bound of `nearestGridStrategy`**: on `Bool`, rounding to `binaryTauGrid m` changes
@@ -964,14 +1002,12 @@ theorem l1_nearestGridStrategy_le_of_mem {m : ℕ} (hm : 1 ≤ m) {x y : Bool �
   have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
   let r := ⌊(m : ℝ) * x false + 1 / 2⌋₊
   have hr_abs : |(m : ℝ) * x false - (r : ℝ)| ≤ 1 / 2 := abs_mul_sub_floor_le_half hx
-  have hr_bounds := abs_le.mp hr_abs
+  obtain ⟨hr_lo, hr_hi⟩ := abs_le.mp hr_abs
   have hscaled : |(m : ℝ) * x false - (r : ℝ)| ≤ |(m : ℝ) * x false - (j : ℝ)| := by
     rcases lt_trichotomy j r with hj_lt | rfl | hr_lt
-    · have : (j : ℝ) + 1 ≤ (r : ℝ) := by exact_mod_cast Nat.succ_le_of_lt hj_lt
-      exact hr_abs.trans ((by linarith [hr_bounds.1] : (1 / 2 : ℝ) ≤ _).trans (le_abs_self _))
+    · exact hr_abs.trans ((by cast_linarith : (1 / 2 : ℝ) ≤ _).trans (le_abs_self _))
     · exact le_rfl
-    · have : (r : ℝ) + 1 ≤ (j : ℝ) := by exact_mod_cast Nat.succ_le_of_lt hr_lt
-      exact hr_abs.trans ((by linarith [hr_bounds.2] : (1 / 2 : ℝ) ≤ (j : ℝ) - _).trans
+    · exact hr_abs.trans ((by cast_linarith : (1 / 2 : ℝ) ≤ (j : ℝ) - _).trans
         (abs_sub_comm (j : ℝ) _ ▸ le_abs_self _))
   have h1 : x false - (r : ℝ) / (m : ℝ) = ((m : ℝ) * x false - (r : ℝ)) / (m : ℝ) := by field_simp
   have h2 : x false - (j : ℝ) / (m : ℝ) = ((m : ℝ) * x false - (j : ℝ)) / (m : ℝ) := by field_simp
@@ -986,20 +1022,19 @@ theorem pos_of_nearestGridStrategy_pos {m : ℕ} (hm : 1 ≤ m) {x : Bool → �
     (hx : IsMixedStrategy x) {b : Bool} (hb : 0 < nearestGridStrategy m x b) :
     0 < x b := by
   have hm_pos : (0 : ℝ) < m := Nat.cast_pos.mpr hm
-  have hsum : x true + x false = 1 := by simpa only [Fintype.sum_bool] using hx.sum_eq_one
   by_contra! hb_le
   have hb0 : x b = 0 := le_antisymm hb_le (hx.nonneg b)
   cases b
   · -- `b = false`: `x false = 0` implies `⌊1 / 2⌋₊ = 0`, so `nearestGridStrategy m x false = 0`.
     have h0 : ⌊(m : ℝ) * x false + 1 / 2⌋₊ = 0 :=
       Nat.floor_eq_zero.mpr (by rw [hb0]; norm_num)
-    simp only [nearestGridStrategy, Bool.false_eq_true, ↓reduceIte, h0, min_zero, Nat.cast_zero,
-      zero_div, lt_self_iff_false] at hb
+    simp only [nearestGridStrategy_false, h0, min_zero, Nat.cast_zero, zero_div,
+      lt_self_iff_false] at hb
   · -- `b = true`: `x true = 0` implies `x false = 1`, so `⌊m + 1 / 2⌋₊ = m` and `q true = 0`.
-    have hxf1 : x false = 1 := by linarith
+    have hxf1 : x false = 1 := by linarith [hx.bool_apply_false]
     have hrm : ⌊(m : ℝ) * x false + 1 / 2⌋₊ = m :=
       le_antisymm (floor_mul_add_half_le hx) (Nat.le_floor (by rw [hxf1]; linarith))
-    simp only [nearestGridStrategy, ↓reduceIte, hrm, min_self, div_self hm_pos.ne', sub_self,
+    simp only [nearestGridStrategy_true, hrm, min_self, div_self hm_pos.ne', sub_self,
       lt_self_iff_false] at hb
 
 /-- **`τ`-grid Nash perturbation lemma** ([Kearns2007], Lemma 7.4, p. 167): let `M` be a binary

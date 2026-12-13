@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time collision checks on lists
@@ -32,18 +33,6 @@ second (message) coordinate. -/
 theorem polyTime_hasDistinctCollision {Y M : Type} [BEq Y] [LawfulBEq Y] [BEq M] [LawfulBEq M]
     (encY : Y ↪ List Bool) (encM : M ↪ List Bool) :
     ComputableInPolyTime hasDistinctCollision (encList (encProd encY encM)) encBool := by
-  let item := encProd encY encM
-  let items := encList item
-  unfold hasDistinctCollision
-  apply ComputableInPolyTime.anyWithInput (encA := item) ComputableInPolyTime.id'
-  apply ComputableInPolyTime.anyWithInput (encA := item) (ComputableInPolyTime.fst items item)
-  have hp := (ComputableInPolyTime.snd items item).comp
-    (ComputableInPolyTime.fst (encProd items item) item)
-  have hq := ComputableInPolyTime.snd (encProd items item) item
-  have heq := ((ComputableInPolyTime.fst encY encM).comp hp).beq
-    ((ComputableInPolyTime.fst encY encM).comp hq)
-  have hne := ComputableInPolyTime.bne ((ComputableInPolyTime.snd encY encM).comp hp)
-    ((ComputableInPolyTime.snd encY encM).comp hq)
-  exact ComputableInPolyTime.bool_and.comp (heq.prod hne)
+  polytime [hasDistinctCollision]
 
 end Cslib

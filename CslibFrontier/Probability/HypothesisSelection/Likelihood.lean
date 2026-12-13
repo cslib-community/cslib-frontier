@@ -12,12 +12,11 @@ public import CslibFrontier.Probability.Hellinger
 public import CslibFrontier.Probability.IID
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Likelihood-ratio Chernoff bounds and finite-family MLE
@@ -72,14 +71,11 @@ theorem toOuterMeasure_mul_le_bhattacharyya_div_sqrt (p q : PMF α) {c : ℝ} (h
       bhattacharyya p q / Real.sqrt c := by
   classical
   let s : Set α := {a | c * (p a).toReal ≤ (q a).toReal}
-  rw [PMF.toOuterMeasure_apply, ENNReal.tsum_toReal_eq fun a => by
-    by_cases ha : a ∈ s
-    · rw [Set.indicator_of_mem ha]
-      exact p.apply_ne_top a
-    · rw [Set.indicator_of_notMem ha]
-      exact ENNReal.zero_ne_top]
+  rw [PMF.toOuterMeasure_apply]
+  ennreal_to_real
   have hpt (a : α) :
-      (s.indicator p a).toReal ≤ Real.sqrt ((p a).toReal * (q a).toReal) / Real.sqrt c := by
+      s.indicator (fun x => (p x).toReal) a ≤
+        Real.sqrt ((p a).toReal * (q a).toReal) / Real.sqrt c := by
     by_cases ha : a ∈ s
     · rw [Set.indicator_of_mem ha]
       have hcu : c * (p a).toReal ≤ (q a).toReal := ha
@@ -90,13 +86,13 @@ theorem toOuterMeasure_mul_le_bhattacharyya_div_sqrt (p q : PMF α) {c : ℝ} (h
       have hsqrt := Real.sqrt_le_sqrt hmul
       rw [Real.sqrt_mul hc.le, Real.sqrt_mul_self hp0, mul_comm] at hsqrt
       exact (le_div_iff₀ (Real.sqrt_pos.mpr hc)).mpr hsqrt
-    · rw [Set.indicator_of_notMem ha, ENNReal.toReal_zero]
+    · rw [Set.indicator_of_notMem ha]
       exact div_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
-  have hsum_ind : Summable (fun a => (s.indicator p a).toReal) :=
-    ENNReal.summable_toReal (p.tsum_coe_indicator_ne_top s)
+  have hsum_ind : Summable (s.indicator fun a => (p a).toReal) :=
+    (PMF.summable_toReal p).indicator s
   have hsum_rhs : Summable (fun a => Real.sqrt ((p a).toReal * (q a).toReal) / Real.sqrt c) :=
     (summable_sqrt_toReal_mul p q).div_const _
-  calc ∑' a, (s.indicator p a).toReal
+  calc ∑' a, s.indicator (fun a => (p a).toReal) a
       ≤ ∑' a, Real.sqrt ((p a).toReal * (q a).toReal) / Real.sqrt c :=
         Summable.tsum_le_tsum hpt hsum_ind hsum_rhs
     _ = bhattacharyya p q / Real.sqrt c := by
@@ -193,9 +189,8 @@ theorem mle_mem (s : Finset ι) (hs : s.Nonempty) (models : ι → _root_.PMF α
 theorem le_iid_mle (s : Finset ι) (hs : s.Nonempty) (models : ι → _root_.PMF α)
     {n : ℕ} (x : Fin n → α) {j : ι} (hj : j ∈ s) :
     iid (models j) n x ≤ iid (models (mle s hs models x)) n x := by
-  have hreal : (iid (models j) n x).toReal ≤ (iid (models (mle s hs models x)) n x).toReal :=
+  ennreal_to_real using
     (Finset.exists_max_image s (fun i => (iid (models i) n x).toReal) hs).choose_spec.2 j hj
-  exact (ENNReal.toReal_le_toReal ((iid _ n).apply_ne_top x) ((iid _ n).apply_ne_top x)).mp hreal
 
 private theorem mle_hellingerDist_sum_bc [DecidableEq ι] [Finite α]
     (s : Finset ι) (hs : s.Nonempty) (models : ι → _root_.PMF α)
@@ -319,8 +314,8 @@ theorem mleFin_hellingerDist_ge_le_of_log [Finite α] {M : ℕ} [NeZero M]
     ((iid (models i₀) n).toOuterMeasure
       {x | r ≤ hellingerDist (models i₀) (models (mleFin models x))}).toReal ≤ δ := by
   refine (mleFin_hellingerDist_ge_le models i₀ n hr).trans ?_
-  have hM : (1 : ℝ) ≤ M := by exact_mod_cast NeZero.pos M
   rw [show -(n : ℝ) * r ^ 2 = -(r ^ 2 * (n : ℝ)) by ring]
-  exact Real.mul_exp_neg_le_of_log (by linarith) (by linarith) (sq_pos_of_pos hr) hδ hn
+  exact Real.mul_exp_neg_le_of_log (by linarith) (by cast_linarith only [NeZero.pos M])
+    (sq_pos_of_pos hr) hδ hn
 
 end Cslib.Probability.HypothesisSelection

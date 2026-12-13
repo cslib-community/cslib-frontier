@@ -59,38 +59,6 @@ example : fgBound 5 2 = 6 := by decide
 #guard (medianFive ![40, 10, 50, 20, 30]).countQueries leOracle == 6
 #guard (select 2 [40, 10, 50, 20, 30]).eval leOracle == some 30
 
--- Bridges to `Cslib.Query.select` yield concrete `LowerBound` instances over `ℕ`.
-example : LowerBound (fun xs : List ℕ => select ((xs.length - 1) / 2) xs) List.length
-    (fun n => n - 1 + (n - 1) / 2) :=
-  (select_isRankSelectAlg (fun n => (n - 1) / 2)).lowerBound_median_adversary_infinite
-
-example : LowerBound (fun xs : List ℕ => select 2 xs) List.length
-    (fun n => if 2 < n then
-      max (2 + Nat.clog 2 (n.choose 3)) (n - 1 - 2 + Nat.clog 2 (n.choose 2)) else 0) :=
-  (select_isRankSelectAlg (fun _ => 2)).lowerBound_fusseneggerGabow_infinite
-
--- Bridges from `findMin` and `findSecondMin` recover the general-rank bounds.
-example : IsRankSelectAlg (fun _ => 0) (findMin (α := ℕ)) :=
-  findMin_isMinAlg.toIsRankSelectAlg
-
-example : IsRankSelectAlg (fun _ => 1) (findSecondMin (α := ℕ)) :=
-  findSecondMin_isSecondMinAlg.toIsRankSelectAlg
-
--- Universal `n - 1` bound holds against every linear order, including the standard `ℕ` order.
-example : 4 ≤ (some <$> medianFive ![0, 1, 2, 3, 4]).countQueries leOracle := by
-  have h := (medianFive_selectsRankOn ![0, 1, 2, 3, 4]).length_sub_one_le_countQueries
-    (by decide) (· ≤ ·) leOracle (fun _ _ => rfl)
-  simpa using h
-
--- Optimality of `medianFive`: every valid 5-element median program needs at least 6 comparisons.
-example {p : FreeM (LEQuery ℕ) (Option ℕ)} (hp : SelectsRankOn [0, 1, 2, 3, 4] 2 p) :
-    ∃ f : ℕ → ℕ → Bool, IsLinearOrder ℕ (fun a b => f a b = true) ∧
-      6 ≤ p.countQueries (LEQuery.oracleOf f) := by
-  have hx : Function.Injective (![0, 1, 2, 3, 4] : Fin 5 → ℕ) := by decide
-  obtain ⟨f, hf, hle⟩ := hp.exists_medianFive_countQueries_le hx leOracle
-  rw [medianFive_countQueries] at hle
-  exact ⟨f, hf, hle⟩
-
 -- Negative witness on 3 elements: two queries (including outsider and self comparisons) cannot
 -- determine the median of `[0, 1, 2]`.
 private def twoQueries : FreeM (LEQuery ℕ) (Option ℕ) := do

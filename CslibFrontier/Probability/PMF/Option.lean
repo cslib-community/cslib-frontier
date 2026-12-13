@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Conditioning
 import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
 # Joint laws with an optional second outcome
@@ -38,12 +39,8 @@ open scoped ENNReal
 /-- Mapping `Option.map f` over a distribution on `Option α` leaves its `none` probability
 unchanged. -/
 theorem map_optionMap_apply_none {α β : Type*} (p : PMF (Option α)) (f : α → β) :
-    p.map (Option.map f) none = p none := by
-  rw [PMF.map_apply, tsum_eq_single none]
-  · simp
-  · rintro (_ | a) ho
-    · exact absurd rfl ho
-    · simp
+    p.map (Option.map f) none = p none :=
+  map_apply_eq_of_unique p rfl fun o _ h => by cases o <;> simp_all
 
 /-- Reindexing an `ℝ≥0∞`-weighted sum over `some` outcomes via `Option.map f` equals the
 corresponding `some`-sum under `μ.map (Option.map f)`. -/
@@ -56,13 +53,8 @@ theorem tsum_some_mul_eq_map {β γ : Type*} (μ : PMF (Option β)) (f : β → 
 
 /-- Erasing the first component only on `none` preserves every successful point mass. -/
 theorem map_option_prod_apply_some {α β : Type*} (p : PMF (α × Option β)) (a : α) (b : β) :
-    (p.map fun pair => pair.2.map fun b => (pair.1, b)) (some (a, b)) = p (a, some b) := by
-  classical
-  rw [PMF.map_apply, tsum_eq_single (a, some b)]
-  · simp
-  · rintro ⟨a', _ | b'⟩ hne
-    · simp
-    · simp [show ¬(a = a' ∧ b = b') from fun ⟨rfl, rfl⟩ => hne rfl]
+    (p.map fun pair => pair.2.map fun b => (pair.1, b)) (some (a, b)) = p (a, some b) :=
+  map_apply_eq_of_unique p rfl fun ⟨a', o⟩ _ h => by cases o <;> simp_all
 
 /-- A joint law with an optional outcome is determined by its first marginal and the law that
 erases the first component on `none`. The finite total mass makes cancellation legitimate. -/

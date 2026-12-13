@@ -41,7 +41,7 @@ spectrum `CslibFrontier.Foundations.BooleanAnalysis.InnerProduct` computes; a ma
 computes coefficients on one and two pairs of bits, shows that the inner product of two pairs is a
 threshold function over all `16` sets but not over the constant term and the two monomials
 `x₀ y₀`, `x₁ y₁`, and checks both remarks on `p ≠ 0`, in
-[`CslibFrontierTests/BooleanAnalysisInnerProductPTF.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysisInnerProductPTF.lean).
+[`CslibFrontierTests/BooleanAnalysis.lean`](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/BooleanAnalysis.lean).
 
 ## Main results
 

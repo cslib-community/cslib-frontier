@@ -13,6 +13,7 @@ import CslibFrontier.Probability.IID.Occurrence
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Sample-based distribution testers
@@ -260,10 +261,8 @@ theorem acceptProb₂_bind_pi [Finite α] [Finite β] {k : ℕ} (F : α → PMF 
         (pi fun i => F (y i)).bind fun y' => T x' y') p q =
       acceptProb₂ T (p.bind F) (q.bind F) := by
   rw [acceptProb₂_eq, acceptProb₂_eq, iid_bind, iid_bind]
-  simp only [PMF.bind_bind]
   congr 2
-  congr 1 with x : 1
-  rw [PMF.bind_comm]
+  pmf_swap
 
 /-- **Reduction along a randomized map.** If `F` sends every member of `P` into `P'` and every
 distribution `ε`-far from `P` to one `ε'`-far from `P'`, then a `k`-sample tester for `P'` with

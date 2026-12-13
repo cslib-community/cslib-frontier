@@ -73,10 +73,10 @@ theorem advantage_sigmaZK_C01 [DecidableRel cfg.rel] [DecidableEq X] [DecidableE
     subst hp; subst hv
     rcases q with ⟨i, inp⟩ | (⟨i, inp⟩ | (oq | rq))
     · have hi : i ∈ ({0, 1} : Finset (Fin 2)) := by fin_cases i <;> decide
-      simp [realStep, idealStep, hi, invC01, repC01]
-    · simp [realStep, idealStep, invC01, repC01]
-    · cases oq <;> simp [realStep, idealStep, invC01, repC01]
-    · simp [realStep, idealStep, invC01, repC01]
+      simp [realStep, realStepOf, idealStep, hi, invC01, repC01]
+    · simp [realStep, realStepOf, idealStep, invC01, repC01]
+    · cases oq <;> simp [realStep, realStepOf, idealStep, invC01, repC01]
+    · simp [realStep, realStepOf, idealStep, invC01, repC01]
   have hmap := ProbOracleComp.runWith_map_state_of_invariant
     (oracle := realStep cfg κ {0, 1}) (oracle' := idealStep cfg simComp κ {0, 1})
     (represent := repC01 cfg) (invariant := invC01 cfg)
@@ -370,12 +370,12 @@ private theorem runWith_midC0_real [DecidableRel cfg.rel] [DecidableEq X] [Decid
     ?_ (fun _ _ _ => rfl) ?_ (fun _ _ _ => rfl) prog
   · intro i inp v fc
     fin_cases i
-    · simp [realStep, midC0WrapReal, h0]
-    · cases inp <;> [simp [realStep, midC0WrapReal, h1]; cases v with
-        | done ox => cases ox <;> simp [realStep, midC0WrapReal, h1]
-        | idle | committed _ | opened _ _ _ => simp [realStep, midC0WrapReal, h1]]
+    · simp [realStep, realStepOf, midC0WrapReal, h0]
+    · cases inp <;> [simp [realStep, realStepOf, midC0WrapReal, h1]; cases v with
+        | done ox => cases ox <;> simp [realStep, realStepOf, midC0WrapReal, h1]
+        | idle | committed _ | opened _ _ _ => simp [realStep, realStepOf, midC0WrapReal, h1]]
   · intro oq v fc
-    cases oq <;> cases v <;> simp [realStep, midC0WrapReal, h0, h1]
+    cases oq <;> cases v <;> simp [realStep, realStepOf, midC0WrapReal, h0, h1]
 
 private theorem runWith_midC0_ideal [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T]
     [DecidableEq Z] {simComp : ℕ → X → E → ProbComp (T × Z)} (κ : ℕ)

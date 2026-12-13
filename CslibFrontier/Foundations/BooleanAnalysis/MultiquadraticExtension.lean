@@ -22,14 +22,17 @@ applying to the total number of queries.
 
 ## Main results
 
+* `Cslib.BitString.exists_card_le_indicator_mem_restrictDegree_two`: Lemma 4.3 of Aaronson and
+  Wigderson, for one field: after `t` queries answered with zero, all but at most `t` points of the
+  cube can still be switched on.
 * `Cslib.BitString.exists_card_le_forall_exists_mem_restrictDegree_two`: Lemma 4.5 of
-  Aaronson and Wigderson. Their Lemma 4.3 is its case of a single field, the zero function and
-  polynomial, and one point of the cube switched on.
+  Aaronson and Wigderson, which handles a family of fields and any change of the function outside
+  few points.
 
 ## References
 
 * [S. Aaronson and A. Wigderson, *Algebrization: a new barrier in complexity theory*]
-  [AaronsonWigderson2009], Lemma 4.5.
+  [AaronsonWigderson2009], Lemmas 4.3 and 4.5.
 -/
 
 public section
@@ -50,10 +53,11 @@ private theorem mul_mem_restrictDegree_two {p q : MvPolynomial σ K}
     (degreeOf_le_iff.mpr fun a ha => hp a ha i)
     (degreeOf_le_iff.mpr fun b hb => hq b hb i)) s hs
 
-/-- For a finite set `Y` of points, all but at most `|Y|` points `z` of the cube have a polynomial
-of degree at most two in each variable that vanishes on `Y` and is the indicator of `z` on the
-cube. -/
-private theorem exists_indicator_eval_eq_zero [Fintype σ] (Y : Finset (σ → K)) :
+/-- **Aaronson–Wigderson, Lemma 4.3** [AaronsonWigderson2009]: for a finite set `Y` of points over a
+field, all but at most `|Y|` points `z` of the cube have a polynomial `u z` of degree at most two in
+each variable that vanishes on `Y` and is the indicator of `z` on the cube. The polynomials of the
+exceptional points are also of degree at most two and vanish on `Y`. -/
+theorem exists_card_le_indicator_mem_restrictDegree_two [Fintype σ] (Y : Finset (σ → K)) :
     ∃ (bad : Finset (σ → Bool)) (u : (σ → Bool) → MvPolynomial σ K), bad.card ≤ Y.card ∧
       (∀ z, u z ∈ restrictDegree σ K 2) ∧ (∀ z, ∀ y ∈ Y, eval y (u z) = 0) ∧
       ∀ z ∉ bad, ∀ x, eval (bitPoint x) (u z) = if x = z then 1 else 0 := by
@@ -117,7 +121,8 @@ theorem exists_card_le_forall_exists_mem_restrictDegree_two [Finite σ] {ι : Ty
         ∀ y ∈ Y i, eval y (p' i) = eval y (p i) := by
   classical
   have := Fintype.ofFinite σ
-  choose bad u hbad hdeg hvanish hcube using fun i => exists_indicator_eval_eq_zero (Y i)
+  choose bad u hbad hdeg hvanish hcube using
+    fun i => exists_card_le_indicator_mem_restrictDegree_two (Y i)
   -- The points that are bad for some field.
   let B : Finset (σ → Bool) := {z | ∃ i, z ∈ bad i}
   refine ⟨B, ?_, fun f' hf' => ⟨fun i => p i +

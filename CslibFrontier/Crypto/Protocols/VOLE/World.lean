@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Protocols.VOLE.Basic
 public import CslibFrontier.Computability.Interactive.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 
 /-!
 # A cached ideal VOLE world
@@ -117,13 +117,11 @@ theorem voleWorld_eval {α : Type}
     OracleComp.sumHandler (fun _ => PMF.pure c.senderView)
       (fun _ => PMF.pure c.receiverView) q
   let oracle := fun q c => (replies q c).map (·, c)
-  have h := congrArg (·.map Prod.fst) (ProbOracleComp.runWith_simulation (voleWorld F n).impl
+  have h := ProbOracleComp.runWith_map_fst_simulation (voleWorld F n).impl
     oracle relate (fun q state => by
       rcases q with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;> cases state <;>
-        simp [voleWorld, oracle, relate, replies, OracleComp.sumHandler, PMF.map]) program none)
-  simp only [pmf_norm, PMF.map, PMF.bind_const] at h
+        simp [voleWorld, oracle, relate, replies, OracleComp.sumHandler, PMF.map]) program none
   refine h.trans (congrArg (voleIdealDist F n).bind (funext fun c => ?_))
-  change (ProbOracleComp.runWith oracle program c).map Prod.fst = _
   rw [ProbOracleComp.runWith_readOnly replies]
   simp only [PMF.map_comp, Function.comp_def]
   exact (PMF.map_id _).trans (OracleComp.evalWith_eq_interpret _ _)

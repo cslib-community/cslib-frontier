@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Schnorr adaptor signatures
@@ -292,8 +292,7 @@ theorem preSignAdaptProb_eq_schnorrSignProb (g : G) (H : G → G → M → ZMod 
     congr 1
     ring
   rw [heq]
-  conv_rhs => rw [← Cslib.Probability.PMF.uniformOfFintype_map_add_right t, PMF.map_comp]
-  rfl
+  relabel_uniform (· + t)
 
 end Probabilistic
 

@@ -64,7 +64,7 @@ private theorem IsEmbedding.exists_access_cutoff (h : D.IsEmbedding)
   apply Set.disjoint_left.mpr
   rintro _ ⟨s, rfl⟩ hm
   have hh := hsep (p s) (mem_range_self s) (D.vertex w) (mem_image_of_mem _ ⟨hw, hne⟩)
-  rw [edist_nndist, ENNReal.coe_lt_coe] at hh
+  rw [eDist_nnDist, ENNReal.coe_lt_coe] at hh
   have hdist : (ρ : ℝ) < dist (p s) (D.vertex w) := by exact_mod_cast hh
   exact ((hcuts w hw).trans ((min_le_left _ _).trans_lt hdist)).not_ge (mem_closedBall.mp hm)
 

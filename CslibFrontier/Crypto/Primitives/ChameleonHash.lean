@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PedersenCommitment
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Trapdoor Chameleon Hash Functions and Discrete-Log Instantiation
@@ -59,8 +60,11 @@ This module models algebraic and `PMF` properties of Krawczyk–Rabin chameleon 
 prime-order groups, directly reusing `F.pedersenCommit` from
 `CslibFrontier.Crypto.Computational.PedersenCommitment` ([Pedersen1991], Section 3;
 [BonehShoup2023], Section 10.6.1). Collision-to-discrete-log extraction is that module's
-`F.inv_mul_eq_of_pedersenCommit_eq`. Computational collision-resistance reductions to
-`DiscreteLog`, key generation, and PPT encodings are out of scope (#10770).
+`F.inv_mul_eq_of_pedersenCommit_eq`. Concrete ideal-sampling reductions live in
+`CslibFrontier.Crypto.Primitives.ChameleonHashConcrete`, fair-coin key generation and computational
+collision resistance live in `CslibFrontier.Crypto.Primitives.ChameleonHash.ProbComp`, and the
+online–offline / chameleon signature consumer lives in
+`CslibFrontier.Crypto.Primitives.ChameleonSignature`.
 
 ## References
 
@@ -121,13 +125,8 @@ theorem eval_forge_pair_eq {Key Trapdoor Msg Rand Out : Type*}
     {pk : Key} {sk : Trapdoor} (hkey : ch.ValidKey pk sk) (m m' : Msg) :
     (PMF.uniformOfFintype Rand).map (fun r => (ch.hash pk m r, ch.forge sk m r m')) =
       (PMF.uniformOfFintype Rand).map (fun r' => (ch.hash pk m' r', r')) := by
-  have hcomp :
-      (fun r : Rand => (ch.hash pk m r, ch.forge sk m r m')) =
-        (fun r' : Rand => (ch.hash pk m' r', r')) ∘ ch.forgeEquiv hkey m m' := by
-    funext r
-    simp only [Function.comp_apply, forgeEquiv, Equiv.coe_fn_mk]
-    rw [ch.hash_forge hkey m r m']
-  rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv]
+  relabel_uniform (ch.forgeEquiv hkey m m') with r
+  exact Prod.ext (ch.hash_forge hkey m r m').symm rfl
 
 end ChameleonHash
 

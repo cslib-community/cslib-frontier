@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Tree
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Interval
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Convex
+import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Foundations.Data.Fintype.UpdateInduction
 import Mathlib.Tactic.Linarith
 
@@ -124,14 +125,8 @@ private lemma card_filter_update_branch_erase {ι α : Type*} [Fintype ι] [Deci
     (hj : P (z j)) (hw : ¬ P w) :
     (Finset.univ.filter fun i => P (Function.update z j w i)).card =
       (Finset.univ.filter fun i => P (z i)).card - 1 := by
-  have hsub : Finset.univ.filter (fun i => P (Function.update z j w i)) =
-      (Finset.univ.filter fun i => P (z i)).erase j := by
-    ext i
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase]
-    by_cases hi : i = j
-    · subst hi; simp [hw]
-    · simp [hi]
-  rw [hsub, Finset.card_erase_of_mem (Finset.mem_filter.mpr ⟨Finset.mem_univ j, hj⟩)]
+  have h := Finset.card_filter_apply_update_of_neg_of_pos (Finset.mem_univ j) (fun _ => P) z w hw hj
+  omega
 
 private lemma isClosed_insert_branch {V : Type*} [Finite V] {W : WeightedGraph V}
     (hT : W.graph.IsTree) (y q : MetricGraph W) :

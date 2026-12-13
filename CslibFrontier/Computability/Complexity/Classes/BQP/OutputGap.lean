@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.BQP.TensorContraction
 public import CslibFrontier.Computability.Circuit.Quantum.Output
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -116,24 +115,6 @@ section Resources
 
 variable {α : Type} {enc : α ↪ List Bool}
 
-private theorem poly_patternWires {ps : α → List (ℕ × Bool)}
-    (hps : ComputableInPolyTime ps enc (encList (encProd encUnary encBool))) :
-    ComputableInPolyTime (fun a => patternWires (ps a)) enc (encList encUnary) := by
-  unfold patternWires
-  fun_prop
-
-private theorem poly_patternZeros {ps : α → List (ℕ × Bool)}
-    (hps : ComputableInPolyTime ps enc (encList (encProd encUnary encBool))) :
-    ComputableInPolyTime (fun a => patternZeros (ps a)) enc (encList encUnary) := by
-  unfold patternZeros
-  fun_prop
-
-private theorem poly_flipCodes {S : α → List ℕ}
-    (hS : ComputableInPolyTime S enc (encList encUnary)) :
-    ComputableInPolyTime (fun a => GateCode.flipCodes (S a)) enc (encList encGateCode) := by
-  unfold GateCode.flipCodes
-  fun_prop
-
 /-- A prefix query on at most `L` wires adds at most `L` NOT gates, so its contraction exponent
 is bounded using the original gate count. No bound on the supplied prefix length is required. -/
 private theorem prefix_exponent_le (A : ℕ) (gs : List GateCode) (S : List ℕ)
@@ -170,11 +151,11 @@ theorem exists_expTimePolySpace_prefixGap {gs : α → List GateCode} {X : α �
         enc encNat),
       c.ExpTimePolySpace fun a =>
         A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2)) := by
-  have hps : ComputableInPolyTime (fun a => (S a).zip (pre a)) enc
-      (encList (encProd encUnary encBool)) :=
-    (zip encUnary encBool).comp (hS.prod (bitsToList.comp hpre))
-  obtain ⟨A, c, hc⟩ := exists_expTimePolySpace_gapValue (poly_patternWires hps)
-    (listAppend' hgs (poly_flipCodes (poly_patternZeros hps))) hX
+  have _ := (zip encUnary encBool).comp (hS.prod (bitsToList.comp hpre))
+  obtain ⟨A, c, hc⟩ := exists_expTimePolySpace_gapValue
+    (S := fun a => patternWires ((S a).zip (pre a))) (by polytime [patternWires])
+    (gs := fun a => gs a ++ GateCode.flipCodes (patternZeros ((S a).zip (pre a))))
+    (by polytime [GateCode.flipCodes, patternZeros]) hX
     fun a => GateCode.wellFormed_append_flipCodes (hwf a)
       (patternZeros_lt (valid_zip (hvalid a) (pre a)))
   exact ⟨2 * A, c, hc.mono fun a => prefix_exponent_le A (gs a) (S a) (pre a) (hsize a)⟩

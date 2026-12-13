@@ -1,0 +1,1635 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner, Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime
+import CslibFrontier.Computability.Circuit.Boolean.UniformAC0DNF
+import CslibFrontier.Foundations.Analysis.ODE.AcyclicStability
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.TotalDegree
+import Mathlib.Analysis.Calculus.Deriv.Prod
+
+/-!
+# Checked continuous-time flows and the `MAX` replicator example
+
+This module exercises the continuous-time model of
+`CslibFrontier.Computability.Complexity.Classes.ContinuousTime`
+([Ben-Hur, Siegelmann, and Fishman, §§4 and 7][BenHurSiegelmannFishman2002]) in three parts:
+
+1. **A concrete input-reading analytic flow in `CLOGAC0` (and hence `CLOG` and `CP`).**
+   The language `firstBitLang := {w : List Bool | w.headD false = true}` is decided by the
+   1-dimensional linear relaxation ODE `x'(t) = u(w) - x(t)` starting at `x(0) = 1 / 2`, with
+   `u(w) = 1` when `w ∈ firstBitLang` and `u(w) = 0` otherwise. We verify every requirement of
+   `ContinuousTimeSystem`: `IsElementaryFamily`, uniform parameter/state/speed/spectral bounds,
+   `LogspaceUniformAC 0` uniformity of the vector field, parameter extraction, initialization, and
+   quantized threshold decoder (`thresholdBits`), ODE uniqueness and full-dimensional exponential
+   attraction on `Metric.closedBall (attractor w) 1`, Hurwitz stability of the Jacobian `[-1]`
+   (`τ_ref = 1`), and normalized halting time `≤ log 2 ≤ log (|w| + 2)`.
+
+2. **Negative anti-fast-clock and precision checks.**
+   We prove both syntactic `IsElementaryFamily` rejections (multiplying `u - x` by `1 + u²` or by
+   `k + 1`) and semantic `ContinuousTimeSystem` rejections blocking auxiliary exponential state
+   clocks, exponential parameter clocks (including additive zero-trajectory and nonlinear
+   parameter-speedup variants), unbounded attractor spectral rates (state-sum clocks), and
+   unbounded precision radii `2^L - 1 / 2`.
+
+3. **The maximum-finding (`MAX`) replicator flow.**
+   For an instance `a : MaxInstance` (a list of `m ≥ 2` positive integers with a unique maximum
+   index `a.maxIdx`), we formalize the replicator vector field
+   `F_i(x; c) = x_i * (c_i - ∑_j c_j * x_j)` from [BenHurSiegelmannFishman2002]. We prove
+   unconditionally for all `MaxInstance`:
+   * `isElementaryFamily_maxVectorField` and `hasFormulaDepth_ac0_maxVectorField`;
+   * `isIntegralCurveOn_maxFlow` and `attractsExponentiallyOn_maxBasin`: the exact closed-form flow
+     `maxFlow` solves the ODE for arbitrary initial states in the full-dimensional basin
+     `maxBasin c k` (which contains both `openSimplex m` and an open ball around
+     `Pi.single k 1`), establishing forward invariance and exponential attraction unconditionally;
+   * `jacobianMatrix_max`, `mem_spectrum_maxJacobian_iff`, `isHurwitz_maxJacobian`, and
+     `characteristicTime_maxRefJacobian`: the Jacobian at every attractor `Pi.single k 1` is
+     block-triangular with eigenvalues `{c_i - c_k | i ≠ k} ∪ {-c_k}`, hence `Matrix.IsHurwitz` on
+     every instance with `τ_ref = 1` at `[1, 2]`;
+   * `haltingTime_maxTrajectory_le` and `le_haltingTime_maxTrajectory_unitGap`: the halting time
+     into `Metric.closedBall (Pi.single k 1) (1 / 4)` is `≤ log (4 * m)` whenever the gap is `≥ 1`
+     and `≥ log (3 * (m - 1))` on unit-gap instances `[1, ..., 1, 2]` (`m ≥ 2`);
+   * `boundedMaxIndex_mem_FCLOG_of_hypotheses`: a conditional intermediate step toward the cited
+     `MAX ∈ FCLOG` result (not the unconditional result itself; tracked in #15231). For
+     bounded-entry instances `BoundedMaxInstance B` (`2 ≤ B`, retaining arbitrary list length `m`
+     and all unit-gap `Θ(log m)` instances), assuming the five `LogspaceUniformNC 1` / `NC`
+     circuit-compilation obligations packaged in `MaxFlowHypotheses B nc1Discipline` places
+     `boundedMaxIndexFun B` in `FCLOG`. Discharging `MaxFlowHypotheses` and treating
+     arbitrary-bit-width input rescaling to obtain the unconditional `MAX ∈ FCLOG` theorem are
+     tracked in #15231.
+
+## Main definitions
+
+* `Cslib.Complexity.ContinuousTime.firstBitLang`: bitstrings whose first bit is `true`.
+* `Cslib.Complexity.ContinuousTime.MaxInstance`, `BoundedMaxInstance`: integer `MAX` instances.
+* `Cslib.Complexity.ContinuousTime.openSimplex`, `maxVectorField`, `maxFlowDenom`, `maxFlow`,
+  `maxBasin`, `maxTrajectory`, `maxJacobian`, `maxRefInstance`, `maxReadout`, `MaxFlowHypotheses`.
+
+## Main results
+
+* `Cslib.Complexity.ContinuousTime.firstBitLang_mem_CLOGAC0`: `firstBitLang ∈ CLOGAC0 encBits`.
+* `Cslib.Complexity.ContinuousTime.not_isElementaryFamily_paramScaledFirstBitField`,
+  `not_isElementaryFamily_sizeScaledFirstBitField`, `no_system_with_exp_auxClock`,
+  `no_system_with_exp_paramClock`, `no_system_with_unbounded_spectralRate`,
+  `no_system_with_unbounded_precision`: negative anti-fast-clock checks.
+* `Cslib.Complexity.ContinuousTime.isElementaryFamily_maxVectorField`,
+  `hasFormulaDepth_ac0_maxVectorField`, `isIntegralCurveOn_maxFlow`,
+  `attractsExponentiallyOn_maxBasin`, `jacobianMatrix_max`, `isHurwitz_maxJacobian`,
+  `characteristicTime_maxRefJacobian`, `haltingTime_maxTrajectory_le`,
+  `le_haltingTime_maxTrajectory_unitGap`, `maxReadout_eq_of_mem_closedBall`,
+  `boundedMaxIndex_mem_FCLOG_of_hypotheses`.
+
+## References
+
+* [A. Ben-Hur, H. T. Siegelmann, S. Fishman, *A Theory of Complexity for Continuous Time Systems*,
+  §§4 and 7][BenHurSiegelmannFishman2002]
+-/
+
+public section
+
+namespace Cslib.Complexity.ContinuousTime
+
+open Cslib Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
+
+/-! ### Part 1: `LogspaceUniformAC 0` wrappers for `firstBitLang` -/
+
+private theorem bitComputableIn_AC0_of_head {β : Type} (encOut : β ↪ List Bool)
+    (f : List Bool → β) (hdep : ∀ w₁ w₂ : List Bool, w₁.head? = w₂.head? → f w₁ = f w₂) :
+    BitComputableIn (LogspaceUniformAC 0) encBits encOut f := by
+  let lut : Option Bool → List Bool
+    | none => encOut (f [])
+    | some false => encOut (f [false])
+    | some true => encOut (f [true])
+  let M := max (lut none).length (max (lut (some false)).length (lut (some true)).length)
+  have heq (w : List Bool) : encOut (f w) = lut w.head? := by
+    cases w with
+    | nil => rfl
+    | cons b bs => cases b <;> exact congrArg encOut (hdep _ _ rfl)
+  have hlen (w : List Bool) : (encOut (f w)).length ≤ M := by
+    rw [heq w]
+    cases w.head? with
+    | none => exact le_max_left _ _
+    | some b =>
+      cases b with
+      | false => exact (le_max_left _ _).trans (le_max_right _ _)
+      | true => exact (le_max_right _ _).trans (le_max_right _ _)
+  have hquery (Q : List Bool → ℕ → Bool) (hQ : ∀ l j, Q l j = true → j < l.length) :
+      ({w : List Bool | ∃ (x : List Bool) (j : ℕ),
+        w = encProd encUnary encBits (j, x) ∧ Q (encOut (f x)) j = true} : Language Bool) ∈
+        LogspaceUniformAC 0 := by
+    have hlang : ({w : List Bool | ∃ (x : List Bool) (j : ℕ),
+        w = encProd encUnary encBits (j, x) ∧ Q (encOut (f x)) j = true} : Language Bool) =
+        {w | ∃ (j : Fin M) (x : List Bool),
+          w = encProd encUnary encBits (j.val, x) ∧ Q (lut x.head?) j.val = true} := by
+      ext w
+      refine ⟨fun ⟨x, j, h1, h2⟩ => ⟨⟨j, (hQ _ _ h2).trans_le (hlen x)⟩, x, h1, ?_⟩,
+        fun ⟨j, x, h1, h2⟩ => ⟨x, j.val, h1, ?_⟩⟩ <;> simpa [heq x] using h2
+    rw [hlang]
+    exact mem_LogspaceUniformAC_zero_prefixBits M fun j ob => Q (lut ob) j.val
+  refine ⟨⟨fun _ => M, by fun_prop, hlen⟩, ?_, ?_⟩
+  · have hbit : outputBitLanguage encBits encOut f =
+        {w | ∃ (x : List Bool) (j : ℕ),
+          w = encProd encUnary encBits (j, x) ∧ (encOut (f x)).getD j false = true} := by
+      ext w
+      simp only [outputBitLanguage, encBitQuery, List.getD_eq_getElem?_getD,
+        Option.getD_eq_iff, Bool.false_eq_true, and_false, or_false]
+    rw [hbit]
+    exact hquery (fun l j => l.getD j false) fun l j hj => by
+      by_contra hge
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (not_lt.mp hge)] at hj
+      cases hj
+  · have hlenL : outputLenLanguage encBits encOut f =
+        {w | ∃ (x : List Bool) (j : ℕ),
+          w = encProd encUnary encBits (j, x) ∧ decide (j < (encOut (f x)).length) = true} := by
+      ext w
+      simp only [outputLenLanguage, encBitQuery, decide_eq_true_eq]
+    rw [hlenL]
+    exact hquery (fun l j => decide (j < l.length)) fun _ _ h => of_decide_eq_true h
+
+private theorem bitComputableIn_AC0_const_unary {β : Type} (encOut : β ↪ List Bool) (c : β) :
+    BitComputableIn (LogspaceUniformAC 0) encUnary encOut (fun _ : ℕ => c) := by
+  let w0 := encOut c
+  let M := w0.length
+  refine ⟨⟨fun _ => M, by fun_prop, fun _ => le_rfl⟩, ?_, ?_⟩
+  · have hlang : outputBitLanguage encUnary encOut (fun _ : ℕ => c) =
+        {w | ∃ (j : Fin M) (k : ℕ),
+          w = encProd encUnary encUnary (j.val, k) ∧ w0.getD j.val false = true} := by
+      ext w
+      refine ⟨fun ⟨k, j, h1, h2⟩ => ?_, fun ⟨j, k, h1, h2⟩ => ?_⟩
+      · have hlt : j < M := by
+          by_contra hge
+          rw [List.getElem?_eq_none (not_lt.mp hge)] at h2
+          cases h2
+        exact ⟨⟨j, hlt⟩, k, h1, by simp [w0, List.getD_eq_getElem?_getD, h2]⟩
+      · exact ⟨k, j.val, h1, by
+          simpa [w0, List.getD_eq_getElem?_getD, Option.getD_eq_iff] using h2⟩
+    rw [hlang]
+    exact mem_LogspaceUniformAC_zero_prefixUnary M fun j => w0.getD j.val false
+  · have hlang : outputLenLanguage encUnary encOut (fun _ : ℕ => c) =
+        {w | ∃ (j : Fin M) (k : ℕ),
+          w = encProd encUnary encUnary (j.val, k) ∧ (fun _ : Fin M => true) j = true} := by
+      ext w
+      exact ⟨fun ⟨k, j, h1, h2⟩ => ⟨⟨j, h2⟩, k, h1, rfl⟩,
+        fun ⟨j, k, h1, _⟩ => ⟨k, j.val, h1, j.isLt⟩⟩
+    rw [hlang]
+    exact mem_LogspaceUniformAC_zero_prefixUnary M fun _ => true
+
+/-! ### Part 2: Concrete simple analytic flow (`firstBitLang ∈ CLOGAC0`) -/
+
+/-- Non-trivial input-reading decision problem: bitstrings whose first bit is `true`. -/
+@[expose] def firstBitLang : Set (List Bool) :=
+  {w | w.headD false = true}
+
+private def firstBitField (_k : ℕ) : VectorFieldFormula 1 1 :=
+  fun _ => VectorFieldExpr.sub (.param 0) (.var 0)
+
+private theorem evalField_firstBitField (k : ℕ) (u : Fin 1 → ℚ) (x : Fin 1 → ℝ) :
+    evalField (firstBitField k) u x 0 = (u 0 : ℝ) - x 0 := by
+  simp [evalField, firstBitField, VectorFieldExpr.eval]
+
+private theorem isElementaryFamily_firstBitField : IsElementaryFamily firstBitField where
+  exists_constSet := ⟨∅, fun _ i => by
+    rw [Fin.fin_one_eq_zero i]
+    simp [firstBitField, VectorFieldExpr.consts]⟩
+  exists_degBound := ⟨1, fun _ i => by
+    rw [Fin.fin_one_eq_zero i]
+    simp only [firstBitField, VectorFieldExpr.toMvPolynomial_sub, VectorFieldExpr.toMvPolynomial]
+    total_degree⟩
+  exists_coeffBound := ⟨1, by norm_num, fun _ i m => by
+    rw [Fin.fin_one_eq_zero i]
+    simp only [firstBitField, VectorFieldExpr.toMvPolynomial_sub, VectorFieldExpr.toMvPolynomial]
+    rw [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, MvPolynomial.coeff_X, MvPolynomial.coeff_X]
+    split_ifs <;> norm_num⟩
+  noParamMul _ i := by
+    rw [Fin.fin_one_eq_zero i]
+    simpa [firstBitField, VectorFieldExpr.toMvPolynomial] using
+      noParamMultiplier_param_sub_var (0 : Fin 1) (0 : Fin 1)
+
+private def firstBitParams (w : List Bool) : Fin 1 → ℚ :=
+  fun _ => if w.headD false then 1 else 0
+
+private def firstBitInit (_w : List Bool) : Fin 1 → ℚ :=
+  fun _ => 1 / 2
+
+private def firstBitAttractor (w : List Bool) : Fin 1 → ℝ :=
+  fun _ => (firstBitParams w 0 : ℝ)
+
+private noncomputable def linearRelax (u : Fin 1 → ℚ) (x₀ : Fin 1 → ℝ) (t : ℝ) : Fin 1 → ℝ :=
+  fun _ => (u 0 : ℝ) + (x₀ 0 - (u 0 : ℝ)) * Real.exp (-t)
+
+private theorem isIntegralCurveOn_linearRelax (k : ℕ) (u : Fin 1 → ℚ) (x₀ : Fin 1 → ℝ) :
+    IsIntegralCurveOn (linearRelax u x₀) (fun _ => evalField (firstBitField k) u) (Set.Ici 0) := by
+  intro t _
+  refine (hasDerivAt_pi.mpr fun i => ?_).hasDerivWithinAt
+  dsimp only
+  rw [Fin.fin_one_eq_zero i, evalField_firstBitField]
+  have hexp : HasDerivAt (fun s : ℝ => Real.exp (-s)) (-Real.exp (-t)) t := by
+    simpa only [Function.comp_def, mul_neg_one] using
+      (Real.hasDerivAt_exp (-t)).comp t (hasDerivAt_neg t)
+  exact ((hexp.const_mul (x₀ 0 - (u 0 : ℝ))).const_add (u 0 : ℝ)).congr_deriv
+    (by simp only [linearRelax]; ring)
+
+private theorem attracts_firstBit (w : List Bool) :
+    AttractsExponentiallyOn (evalField (firstBitField 1) (firstBitParams w))
+      (Metric.closedBall (firstBitAttractor w) 1) (firstBitAttractor w) where
+  region_mem_nhds := Metric.closedBall_mem_nhds _ zero_lt_one
+  fixedPoint := by
+    ext i
+    rw [Fin.fin_one_eq_zero i]
+    simp [evalField_firstBitField, firstBitAttractor]
+  forwardInvariant x₀ hx₀ γ h0 hγ t ht := by
+    have heq := eqOn_Ici_of_contDiff (contDiff_evalField (firstBitField 1) (firstBitParams w))
+      hγ (isIntegralCurveOn_linearRelax 1 (firstBitParams w) x₀)
+      (by ext i; rw [Fin.fin_one_eq_zero i]; simp [h0, linearRelax]) ht
+    rw [Metric.mem_closedBall, dist_eq_norm] at hx₀ ⊢
+    rw [pi_norm_le_iff_of_nonneg zero_le_one]
+    intro i
+    rw [Fin.fin_one_eq_zero i, heq]
+    have hinit : |x₀ 0 - (firstBitParams w 0 : ℝ)| ≤ 1 := by
+      simpa [firstBitAttractor] using (pi_norm_le_iff_of_nonneg zero_le_one).mp hx₀ 0
+    have hexp : Real.exp (-t) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
+    simp only [Pi.sub_apply, linearRelax, firstBitAttractor, add_sub_cancel_left,
+      Real.norm_eq_abs, abs_mul, abs_of_pos (Real.exp_pos (-t))]
+    nlinarith [Real.exp_pos (-t)]
+  exponential x₀ _ γ h0 hγ := by
+    refine ⟨|x₀ 0 - (firstBitParams w 0 : ℝ)|, 1, abs_nonneg _, zero_lt_one, fun t ht => ?_⟩
+    have heq := eqOn_Ici_of_contDiff (contDiff_evalField (firstBitField 1) (firstBitParams w))
+      hγ (isIntegralCurveOn_linearRelax 1 (firstBitParams w) x₀)
+      (by ext i; rw [Fin.fin_one_eq_zero i]; simp [h0, linearRelax]) ht
+    rw [pi_norm_le_iff_of_nonneg (mul_nonneg (abs_nonneg _) (Real.exp_pos _).le)]
+    intro i
+    rw [Fin.fin_one_eq_zero i, heq]
+    simp only [Pi.sub_apply, linearRelax, firstBitAttractor, add_sub_cancel_left,
+      Real.norm_eq_abs, abs_mul, abs_of_pos (Real.exp_pos (-t)), neg_one_mul, le_refl]
+
+private theorem jacobianMatrix_firstBitField (k : ℕ) (u : Fin 1 → ℚ) (x : Fin 1 → ℝ) :
+    jacobianMatrix (evalField (firstBitField k) u) x =
+      Matrix.diagonal (fun _ : Fin 1 => (-1 : ℝ)) := by
+  let L : (Fin 1 → ℝ) →L[ℝ] (Fin 1 → ℝ) :=
+    ContinuousLinearMap.pi fun _ => -(ContinuousLinearMap.proj (R := ℝ) (0 : Fin 1))
+  have hfd : HasFDerivAt (evalField (firstBitField k) u) L x := by
+    rw [hasFDerivAt_pi]
+    intro i
+    rw [Fin.fin_one_eq_zero i]
+    have hfn : (fun y : Fin 1 → ℝ => evalField (firstBitField k) u y 0) =
+        fun y => (u 0 : ℝ) - y 0 := funext fun y => evalField_firstBitField k u y
+    rw [hfn]
+    exact ((hasFDerivAt_const (u 0 : ℝ) x).sub
+      (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin 1 => ℝ) (0 : Fin 1)).hasFDerivAt
+      ).congr_fderiv (by simp)
+  ext i j
+  rw [Fin.fin_one_eq_zero i, Fin.fin_one_eq_zero j, jacobianMatrix_apply, hfd.fderiv]
+  simp [L]
+
+private noncomputable def firstBitSystem : ContinuousTimeSystem encBits encBool ac0Discipline where
+  shape := fun _ => 1
+  dim := fun _ => 1
+  dim_pos := fun _ => zero_lt_one
+  dim_poly := by fun_prop
+  paramDim := fun _ => 1
+  paramDim_poly := by fun_prop
+  params := firstBitParams
+  exists_paramBound := ⟨1, fun w j => by
+    rw [Fin.fin_one_eq_zero j]
+    dsimp [firstBitParams]
+    split_ifs <;> norm_num⟩
+  field := firstBitField
+  elementary := isElementaryFamily_firstBitField
+  shape_uniform := bitComputableIn_AC0_of_head encUnary (fun _ => 1) fun _ _ _ => rfl
+  params_uniform := bitComputableIn_AC0_of_head encRatList (fun w => List.ofFn (firstBitParams w))
+    fun _ _ h => by simp [firstBitParams, h]
+  field_uniform := bitComputableIn_AC0_const_unary encFieldSpec ⟨1, 1, firstBitField 1⟩
+  formula_depth := ⟨2, fun _ i => by
+    rw [Fin.fin_one_eq_zero i]
+    simp [ac0Discipline, firstBitField, VectorFieldExpr.sub, VectorFieldExpr.depth]⟩
+  init := firstBitInit
+  init_uniform := (bitComputableIn_AC0_of_head encRatList (fun w => List.ofFn (firstBitInit w))
+    fun _ _ _ => rfl).of_ac0_to_nc1.of_nc1_to_nc
+  attractor := firstBitAttractor
+  region := fun w => Metric.closedBall (firstBitAttractor w) 1
+  init_mem_region w := by
+    rw [Metric.mem_closedBall, dist_eq_norm, pi_norm_le_iff_of_nonneg zero_le_one]
+    intro i
+    rw [Fin.fin_one_eq_zero i]
+    simp only [Pi.sub_apply, firstBitInit, firstBitAttractor, firstBitParams, Real.norm_eq_abs]
+    cases w.headD false <;> norm_num
+  attracts := attracts_firstBit
+  precision := fun _ => 1 / 4
+  precision_pos := fun _ => by norm_num
+  precision_lt_half := fun _ => by norm_num
+  trajectory w := linearRelax (firstBitParams w) fun i => (firstBitInit w i : ℝ)
+  trajectory_init w := by
+    ext i
+    rw [Fin.fin_one_eq_zero i]
+    simp [linearRelax]
+  trajectory_isIntegralCurveOn w := isIntegralCurveOn_linearRelax 1 (firstBitParams w) _
+  exists_stateBound := ⟨1, fun w t ht => by
+    rw [pi_norm_le_iff_of_nonneg zero_le_one]
+    intro i
+    rw [Fin.fin_one_eq_zero i]
+    have hexp1 : 0 < Real.exp (-t) := Real.exp_pos (-t)
+    have hexp2 : Real.exp (-t) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
+    simp only [linearRelax, firstBitParams, firstBitInit, Real.norm_eq_abs, abs_le]
+    cases w.headD false <;> norm_num <;> constructor <;> linarith⟩
+  exists_speedBound := ⟨1, fun w t ht => by
+    rw [pi_norm_le_iff_of_nonneg zero_le_one]
+    intro i
+    rw [Fin.fin_one_eq_zero i, evalField_firstBitField]
+    have hexp1 : 0 < Real.exp (-t) := Real.exp_pos (-t)
+    have hexp2 : Real.exp (-t) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
+    simp only [linearRelax, firstBitParams, firstBitInit, Real.norm_eq_abs, abs_le]
+    cases w.headD false <;> norm_num <;> constructor <;> linarith⟩
+  attractor_hurwitz w := by
+    rw [jacobianMatrix_firstBitField]
+    exact isHurwitz_diagonal fun _ => by norm_num
+  exists_spectralBound := ⟨1, fun w μ hμ => by
+    rw [jacobianMatrix_firstBitField, mem_spectrum_diagonal_iff] at hμ
+    rcases hμ with ⟨_, rfl⟩
+    simp⟩
+  decode := fun bs => bs.headD false
+  decode_uniform := bitComputableIn_AC0_of_head encBool (fun bs => bs.headD false)
+    fun w₁ w₂ h => by cases w₁ <;> cases w₂ <;> simp_all
+  ref := [true]
+
+/-- **`firstBitLang ∈ CLOGAC0 encBits`**: the concrete 1D relaxation flow witnesses non-vacuity
+and input-reading membership in the §7 `AC⁰`-uniform logarithmic class. -/
+theorem firstBitLang_mem_CLOGAC0 : firstBitLang ∈ CLOGAC0 encBits := by
+  have htau : firstBitSystem.refCharacteristicTime = 1 := by
+    dsimp only [ContinuousTimeSystem.refCharacteristicTime, firstBitSystem]
+    rw [jacobianMatrix_firstBitField, characteristicTime_fin_one, inv_one]
+  refine ⟨firstBitSystem, 1, 0, zero_le_one, le_rfl, ?_, ?_⟩
+  · intro w
+    dsimp only [ContinuousTimeSystem.haltingRegion, firstBitSystem]
+    intro x hx
+    have hx' : x ∈ Metric.closedBall (firstBitAttractor w) (1 / 4) := hx
+    rw [Metric.mem_closedBall, dist_eq_norm] at hx'
+    have hx0 := (pi_norm_le_iff_of_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 4)).mp hx' 0
+    simp only [Pi.sub_apply, firstBitAttractor, firstBitParams, Real.norm_eq_abs, abs_le] at hx0
+    change (thresholdBits x).headD false = indicator firstBitLang w
+    have hind : indicator firstBitLang w = w.headD false := by simp [indicator, firstBitLang]
+    rw [hind]
+    simp only [thresholdBits, List.ofFn_succ, List.ofFn_zero, List.headD_cons, Fin.isValue]
+    cases hb : w.headD false
+    · simp only [hb, Bool.false_eq_true, ↓reduceIte, Rat.cast_zero, sub_zero] at hx0
+      exact decide_eq_false (by linarith)
+    · simp only [hb, ↓reduceIte, Rat.cast_one] at hx0
+      exact decide_eq_true (by linarith)
+  · intro w
+    rw [ContinuousTimeSystem.normalizedHaltingTime, htau, div_one, one_mul, add_zero]
+    have hlog2 : Real.log 2 ≤ Real.log (((encBits w).length : ℝ) + 2) :=
+      Real.log_le_log zero_lt_two (by linarith [Nat.cast_nonneg (α := ℝ) (encBits w).length])
+    refine (haltingTime_le_of_entersAndStays (T := Real.log 2) ?_).trans hlog2
+    refine ⟨Real.log_nonneg one_le_two, fun t ht => ?_⟩
+    change linearRelax (firstBitParams w) (fun i => (firstBitInit w i : ℝ)) t ∈
+      Metric.closedBall (firstBitAttractor w) (1 / 4)
+    rw [Metric.mem_closedBall, dist_eq_norm,
+      pi_norm_le_iff_of_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 4)]
+    intro i
+    rw [Fin.fin_one_eq_zero i]
+    simp only [Pi.sub_apply, linearRelax, firstBitAttractor, firstBitParams, firstBitInit,
+      add_sub_cancel_left, Real.norm_eq_abs, abs_mul, abs_of_pos (Real.exp_pos (-t))]
+    have hcoef : |(((1 / 2 : ℚ) : ℝ) - ((if w.headD false = true then 1 else 0 : ℚ) : ℝ))| =
+        1 / 2 := by
+      cases w.headD false <;> norm_num
+    have hexp : Real.exp (-t) ≤ 1 / 2 := by
+      rw [Real.exp_neg, show (1 / 2 : ℝ) = (2 : ℝ)⁻¹ by norm_num]
+      exact inv_anti₀ zero_lt_two (by rw [← Real.exp_log zero_lt_two]; exact Real.exp_le_exp.mpr ht)
+    rw [hcoef]
+    linarith
+
+/-! ### Part 2b: Negative anti-fast-clock and precision checks -/
+
+/-- Syntactic anti-clock-multiplier check 1: multiplying `u₀ - x₀` by the input-dependent rate
+factor `1 + u₀²` violates `IsElementaryFamily` (specifically `NoParamMultiplier`). -/
+theorem not_isElementaryFamily_paramScaledFirstBitField :
+    ¬ IsElementaryFamily (dim := fun _ => 1) (paramDim := fun _ => 1)
+      (fun _ _ => .mul (.add (.const 1) (.mul (.param 0) (.param 0)))
+        (VectorFieldExpr.sub (.param 0) (.var 0))) := by
+  intro hF
+  have hno := hF.noParamMul 0 0
+  set q : MvPolynomial (Fin 1) ℚ := MvPolynomial.C 1 + MvPolynomial.X 0 * MvPolynomial.X 0
+  have hpoly : (VectorFieldExpr.mul (.add (.const 1) (.mul (.param 0) (.param 0)))
+      (VectorFieldExpr.sub (.param 0) (.var 0)) : VectorFieldExpr 1 1).toMvPolynomial =
+      MvPolynomial.rename Sum.inr q *
+        (VectorFieldExpr.sub (.param 0) (.var 0) : VectorFieldExpr 1 1).toMvPolynomial := by
+    simp [q, VectorFieldExpr.toMvPolynomial]
+  have hdeg : 0 < q.totalDegree := by
+    have hcoeff : q.coeff (Finsupp.single (0 : Fin 1) 2) = 1 := by
+      have hne : (0 : Fin 1 →₀ ℕ) ≠ Finsupp.single (0 : Fin 1) 2 := fun h => by
+        have := congrArg (fun f : Fin 1 →₀ ℕ => f 0) h
+        simp at this
+      rw [show q = MvPolynomial.C 1 + MvPolynomial.X 0 ^ 2 by simp [q, sq],
+        AddMonoidAlgebra.coeff_add, Finsupp.add_apply, MvPolynomial.coeff_C,
+        MvPolynomial.coeff_X_pow]
+      simp [hne]
+    have hle : (Finsupp.single (0 : Fin 1) 2).sum (fun _ e => e) ≤ q.totalDegree :=
+      Finset.le_sup (f := fun s : Fin 1 →₀ ℕ => s.sum fun _ e => e)
+        (MvPolynomial.mem_support_iff.mpr (by rw [hcoeff]; norm_num))
+    simp only [Finsupp.sum_single_index] at hle
+    omega
+  rw [hpoly] at hno
+  exact not_noParamMultiplier_mul_nonconst q hdeg _ hno
+
+/-- Syntactic anti-clock-multiplier check 2: multiplying `u₀ - x₀` by a size-dependent factor
+`(k + 1 : ℚ)` violates `IsElementaryFamily` (unbounded monomial coefficients). -/
+theorem not_isElementaryFamily_sizeScaledFirstBitField :
+    ¬ IsElementaryFamily (dim := fun _ => 1) (paramDim := fun _ => 1)
+      (fun k _ => .mul (.const ((k + 1 : ℕ) : ℚ)) (VectorFieldExpr.sub (.param 0) (.var 0))) := by
+  refine not_isElementaryFamily_of_unbounded_coeff _ fun B => ?_
+  obtain ⟨k, hk⟩ := exists_nat_gt B
+  refine ⟨k, 0, Finsupp.single (Sum.inl (0 : Fin 1)) 1, ?_⟩
+  have hne : Finsupp.single (Sum.inr (0 : Fin 1)) 1 ≠ Finsupp.single (Sum.inl (0 : Fin 1)) 1 :=
+    fun h => by
+      have := congrArg (fun f : (Fin 1 ⊕ Fin 1) →₀ ℕ => f (Sum.inl 0)) h
+      simp at this
+  simp only [VectorFieldExpr.toMvPolynomial_sub, VectorFieldExpr.toMvPolynomial,
+    MvPolynomial.coeff_C_mul]
+  rw [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, MvPolynomial.coeff_X, MvPolynomial.coeff_X]
+  simp only [hne, ↓reduceIte, zero_sub, mul_neg, mul_one, abs_neg,
+    abs_of_nonneg (Nat.cast_nonneg (α := ℚ) (k + 1))]
+  exact hk.trans (by exact_mod_cast Nat.lt_succ_self k)
+
+/-- Semantic fast-clock check 1: no `ContinuousTimeSystem` can initialize an auxiliary clock
+coordinate to `2 ^ w.length` (`exists_stateBound` blocks auxiliary-state clock bypasses). -/
+theorem no_system_with_exp_auxClock (D : UniformityDiscipline) :
+    ¬ ∃ S : ContinuousTimeSystem encBits encBool D,
+      ∀ w : List Bool, ∃ i, (S.init w i : ℝ) = (2 : ℝ) ^ w.length := by
+  rintro ⟨S, hclock⟩
+  obtain ⟨R, hR⟩ := S.exists_stateBound
+  obtain ⟨n, hn⟩ := exists_nat_gt R
+  obtain ⟨i, hi⟩ := hclock (List.replicate n true)
+  have hnorm : ‖S.trajectory (List.replicate n true) 0 i‖ ≤ R :=
+    (norm_le_pi_norm _ i).trans (hR _ 0 le_rfl)
+  rw [S.trajectory_init] at hnorm
+  dsimp only at hnorm
+  rw [hi, List.length_replicate, Real.norm_eq_abs, abs_of_pos (by positivity)] at hnorm
+  have h2n : n < 2 ^ n := Nat.lt_two_pow_self
+  cast_linarith [h2n, hn, hnorm]
+
+/-- Semantic fast-clock check 2: no `ContinuousTimeSystem` can supply an exponentially growing
+parameter `2 ^ w.length` (`exists_paramBound` blocks both additive zero-trajectory clocks
+`u₀ * G + y` and nonlinear parameter clocks `(u₀ + x²)(u₁ - x)`). -/
+theorem no_system_with_exp_paramClock (D : UniformityDiscipline) :
+    ¬ ∃ S : ContinuousTimeSystem encBits encBool D,
+      ∀ w : List Bool, ∃ j, (S.params w j : ℝ) = (2 : ℝ) ^ w.length := by
+  rintro ⟨S, hclock⟩
+  obtain ⟨B, hB⟩ := S.exists_paramBound
+  obtain ⟨n, hn⟩ := exists_nat_gt (B : ℝ)
+  obtain ⟨j, hj⟩ := hclock (List.replicate n true)
+  have hle : |(S.params (List.replicate n true) j : ℝ)| ≤ (B : ℝ) := by
+    exact_mod_cast hB (List.replicate n true) j
+  rw [hj, List.length_replicate, abs_of_pos (by positivity)] at hle
+  have h2n : n < 2 ^ n := Nat.lt_two_pow_self
+  cast_linarith [h2n, hn, hle]
+
+/-- Semantic fast-clock check 3: no `ContinuousTimeSystem` can inflate attractor Jacobian
+eigenvalues unboundedly with input length (`exists_spectralBound` blocks state-sum clocks
+`(∑ z_j) * G`). -/
+theorem no_system_with_unbounded_spectralRate (D : UniformityDiscipline) :
+    ¬ ∃ S : ContinuousTimeSystem encBits encBool D,
+      ∀ w : List Bool,
+        ∃ μ ∈ spectrum ℂ
+          ((jacobianMatrix (evalField (S.field (S.shape w)) (S.params w)) (S.attractor w)).map
+            (algebraMap ℝ ℂ)),
+          (w.length : ℝ) ≤ ‖μ‖ := by
+  rintro ⟨S, hrate⟩
+  obtain ⟨M, hM⟩ := S.exists_spectralBound
+  obtain ⟨n, hn⟩ := exists_nat_gt M
+  obtain ⟨μ, hμ, hle⟩ := hrate (List.replicate n true)
+  rw [List.length_replicate] at hle
+  linarith [hM (List.replicate n true) μ hμ]
+
+/-- Semantic precision check: no `ContinuousTimeSystem` can achieve `O(2^{-L})` halting time by
+choosing `precision w ≥ 2 ^ w.length - 1 / 2` (`precision_lt_half` blocks unbounded precision). -/
+theorem no_system_with_unbounded_precision (D : UniformityDiscipline) :
+    ¬ ∃ S : ContinuousTimeSystem encBits encBool D,
+      ∀ w : List Bool, (2 : ℝ) ^ w.length - 1 / 2 ≤ S.precision w := by
+  rintro ⟨S, hprec⟩
+  have h1 := hprec [true]
+  have h2 := S.precision_lt_half [true]
+  norm_num at h1
+  linarith
+
+/-! ### Part 3: The `MAX` replicator flow -/
+
+/-- An instance of the integer maximum-finding problem (`MAX`): a list of at least two positive
+integers with a unique maximum entry at `maxIdx`. -/
+structure MaxInstance where
+  /-- The input list of positive integers `c₀, ..., c_{m-1}`. -/
+  entries : List ℤ
+  /-- At least two entries (ensuring a non-degenerate simplex comparison). -/
+  two_le_length : 2 ≤ entries.length
+  /-- Every entry is strictly positive (ensuring negative radial Jacobian eigenvalue `-c_k < 0`). -/
+  pos : ∀ i : Fin entries.length, 0 < entries[i]
+  /-- Index of the unique maximum entry. -/
+  maxIdx : Fin entries.length
+  /-- Strict maximality of `entries[maxIdx]`. -/
+  strict_max : ∀ j : Fin entries.length, j ≠ maxIdx → entries[j] < entries[maxIdx]
+
+/-- Two `MaxInstance`s with equal entry lists are equal (the unique maximum index is determined). -/
+theorem MaxInstance.ext_entries {a b : MaxInstance} (h : a.entries = b.entries) : a = b := by
+  cases a with
+  | mk ea h2a hpa ia hsa =>
+    cases b with
+    | mk eb h2b hpb ib hsb =>
+      dsimp only at h
+      subst h
+      have hi : ia = ib := by
+        by_contra hne
+        have h1 := hsa ib (Ne.symm hne)
+        have h2 := hsb ia hne
+        omega
+      subst hi
+      rfl
+
+/-- Bounded-entry `MAX` instance whose positive integer entries are bounded above by `B`.
+For any fixed `B ≥ 2`, this retains arbitrary list lengths `m ≥ 2` and all unit-gap `[1, ..., 1, 2]`
+instances exhibiting `Θ(log m)` halting time while satisfying `ContinuousTimeSystem`'s uniform
+parameter, speed, and spectral bounds. -/
+structure BoundedMaxInstance (B : ℕ) extends MaxInstance where
+  /-- Uniform upper bound `entries[i] ≤ B` on all entries. -/
+  le_bound : ∀ i : Fin entries.length, entries[i] ≤ B
+
+/-- Two `BoundedMaxInstance B` values with equal entry lists are equal. -/
+theorem BoundedMaxInstance.ext_entries {B : ℕ} {a b : BoundedMaxInstance B}
+    (h : a.entries = b.entries) : a = b := by
+  cases a with
+  | mk ma ha =>
+    cases b with
+    | mk mb hb =>
+      have h' : ma = mb := MaxInstance.ext_entries h
+      subst h'
+      rfl
+
+/-- Binary encoding of `BoundedMaxInstance B` using the integer-list encoding `encIntList`. -/
+@[expose] def encBoundedMaxInstance (B : ℕ) : BoundedMaxInstance B ↪ List Bool where
+  toFun a := encIntList a.entries
+  inj' _ _ h := BoundedMaxInstance.ext_entries (encIntList.injective h)
+
+/-- The target function of bounded-entry `MAX`: return the index `a.maxIdx.val` of the unique
+maximum entry. -/
+@[expose] def boundedMaxIndexFun (B : ℕ) (a : BoundedMaxInstance B) : ℕ :=
+  a.maxIdx.val
+
+/-- Rational parameters extracted from a `MaxInstance`. -/
+@[expose] def maxParams (a : MaxInstance) : Fin a.entries.length → ℚ :=
+  fun i => (a.entries[i] : ℚ)
+
+/-- The open standard `(m - 1)`-simplex `{x ∈ ℝ^m | (∀ i, 0 < x i) ∧ ∑ i, x i = 1}`. -/
+@[expose] def openSimplex (m : ℕ) : Set (Fin m → ℝ) :=
+  {x | (∀ i, 0 < x i) ∧ ∑ i, x i = 1}
+
+/-- The simplex replicator vector field for `MAX` ([BenHurSiegelmannFishman2002]):
+for `m ≥ 2`, `F_i(x; c) = x_i * (c_i - ∑_j c_j * x_j)`; for `m = 1`, `1 - x₀`. -/
+@[expose] def maxVectorField (m : ℕ) : VectorFieldFormula m m :=
+  if m = 1 then
+    fun i => VectorFieldExpr.sub (.const 1) (.var i)
+  else
+    fun i => .mul (.var i) (.sub (.param i) (.sum m fun j => .mul (.param j) (.var j)))
+
+/-- Evaluation formula for `maxVectorField m` when `2 ≤ m`. -/
+theorem evalField_maxVectorField {m : ℕ} (hm : 2 ≤ m) (c : Fin m → ℚ) (x : Fin m → ℝ)
+    (i : Fin m) :
+    evalField (maxVectorField m) c x i = x i * ((c i : ℝ) - ∑ j : Fin m, (c j : ℝ) * x j) := by
+  have hne : m ≠ 1 := by omega
+  simp [evalField, maxVectorField, hne, VectorFieldExpr.eval]
+
+/-- `maxVectorField` has constant `AC⁰` unbounded-sum algebraic depth (`≤ 5`). -/
+theorem hasFormulaDepth_ac0_maxVectorField :
+    ac0Discipline.HasFormulaDepth maxVectorField := by
+  refine ⟨5, fun m i => ?_⟩
+  simp only [ac0Discipline, Bool.false_eq_true, ↓reduceIte, mul_one]
+  by_cases h1 : m = 1
+  · simp [maxVectorField, h1, VectorFieldExpr.sub, VectorFieldExpr.depth]
+  · simp only [maxVectorField, h1, ↓reduceIte, VectorFieldExpr.sub, VectorFieldExpr.depth,
+      max_self, zero_add]
+    have hsup : Finset.univ.sup (fun _ : Fin m => (1 : ℕ)) ≤ 1 := Finset.sup_le fun _ _ => le_rfl
+    have h3 : Finset.univ.sup (fun _ : Fin m => (1 : ℕ)) + 1 + 1 ≤ 3 := by omega
+    exact Nat.succ_le_succ (max_le (Nat.zero_le _)
+      (Nat.succ_le_succ (max_le (Nat.zero_le _) h3)))
+
+private noncomputable def maxPoly (m : ℕ) (i : Fin m) : MvPolynomial (Fin m ⊕ Fin m) ℚ :=
+  MvPolynomial.X (Sum.inl i) *
+    (MvPolynomial.X (Sum.inr i) -
+      ∑ r : Fin m, MvPolynomial.X (Sum.inr r) * MvPolynomial.X (Sum.inl r))
+
+private theorem eval₂_maxPoly {m : ℕ} (i : Fin m) (v : Fin m → ℚ) :
+    MvPolynomial.eval₂ MvPolynomial.C (Sum.elim (fun a => MvPolynomial.C (v a)) MvPolynomial.X)
+      (maxPoly m i) =
+    MvPolynomial.C (v i) *
+      (MvPolynomial.X i - ∑ r : Fin m, MvPolynomial.C (v r) * MvPolynomial.X r) := by
+  simp only [maxPoly, sub_eq_add_neg, MvPolynomial.eval₂_mul, MvPolynomial.eval₂_add,
+    MvPolynomial.eval₂_neg, MvPolynomial.eval₂_sum, MvPolynomial.eval₂_X, Sum.elim_inl,
+    Sum.elim_inr]
+  congr 3
+  exact Finset.sum_congr rfl fun r _ => mul_comm (MvPolynomial.X r) (MvPolynomial.C (v r))
+
+/-- Every coordinate of `maxVectorField m` satisfies `NoParamMultiplier`. -/
+theorem noParamMultiplier_maxVectorField (m : ℕ) (i : Fin m) :
+    NoParamMultiplier (maxVectorField m i).toMvPolynomial := by
+  by_cases h1 : m = 1
+  · simp only [maxVectorField, h1, ↓reduceIte, VectorFieldExpr.toMvPolynomial_sub,
+      VectorFieldExpr.toMvPolynomial]
+    refine noParamMultiplier_of_eval_state_eq_C (fun _ => 0) one_ne_zero ?_
+    simp [sub_eq_add_neg]
+  · have hm2 : 2 ≤ m := by have := i.isLt; omega
+    obtain ⟨j, hji⟩ : ∃ j : Fin m, j ≠ i :=
+      if hi0 : i.val = 0 then
+        ⟨⟨1, by omega⟩, fun h => by have := congrArg Fin.val h; dsimp at this; omega⟩
+      else
+        ⟨⟨0, by omega⟩, fun h => by have := congrArg Fin.val h; dsimp at this; omega⟩
+    simp only [maxVectorField, h1, ↓reduceIte, VectorFieldExpr.toMvPolynomial,
+      VectorFieldExpr.toMvPolynomial_sub]
+    change NoParamMultiplier (maxPoly m i)
+    refine noParamMultiplier_of_two_distinct_params hji.symm
+      (Pi.single i (1 / 2)) (Pi.single i 1 + Pi.single j 1)
+      (c₁ := 1 / 4) (c₂ := -1) (by norm_num) (by norm_num) ?_ ?_
+    · rw [eval₂_maxPoly, Finset.sum_eq_single i (fun r _ hri => by simp [Pi.single_eq_of_ne hri])
+        (fun h => absurd (Finset.mem_univ i) h)]
+      simp only [Pi.single_eq_same]
+      have hq : MvPolynomial.C (σ := Fin m) (1 / 2 : ℚ) * (1 - MvPolynomial.C (1 / 2 : ℚ)) =
+          MvPolynomial.C (1 / 4 : ℚ) := by
+        rw [← map_one MvPolynomial.C, ← map_sub, ← map_mul]
+        norm_num
+      calc MvPolynomial.C (1 / 2 : ℚ) *
+            (MvPolynomial.X i - MvPolynomial.C (1 / 2 : ℚ) * MvPolynomial.X i)
+          = MvPolynomial.C (1 / 2 : ℚ) * (1 - MvPolynomial.C (1 / 2 : ℚ)) * MvPolynomial.X i := by
+            ring
+        _ = MvPolynomial.C (1 / 4 : ℚ) * MvPolynomial.X i := by rw [hq]
+    · rw [eval₂_maxPoly]
+      simp only [Pi.add_apply, Pi.single_eq_same, Pi.single_eq_of_ne hji.symm, add_zero, map_one,
+        one_mul, map_add, add_mul, Finset.sum_add_distrib]
+      rw [Finset.sum_eq_single i (fun r _ hri => by simp [Pi.single_eq_of_ne hri])
+          (fun h => absurd (Finset.mem_univ i) h),
+        Finset.sum_eq_single j (fun r _ hrj => by simp [Pi.single_eq_of_ne hrj])
+          (fun h => absurd (Finset.mem_univ j) h)]
+      simp [map_neg]
+
+/-- **`maxVectorField` satisfies `IsElementaryFamily`** across all dimensions `m`: constants lie in
+`{1}`, total degree is at most `3`, every monomial coefficient has absolute value at most `1`, and
+`NoParamMultiplier` holds on every coordinate. -/
+theorem isElementaryFamily_maxVectorField : IsElementaryFamily maxVectorField where
+  exists_constSet := ⟨{1}, fun m i => by
+    by_cases h1 : m = 1
+    · simp [maxVectorField, h1, VectorFieldExpr.consts]
+    · simp only [maxVectorField, h1, ↓reduceIte, VectorFieldExpr.sub, VectorFieldExpr.consts,
+        Finset.empty_union, Finset.union_empty]
+      intro x hx
+      simp at hx⟩
+  exists_degBound := ⟨3, fun m i => by
+    by_cases h1 : m = 1 <;>
+      simp only [maxVectorField, h1, ↓reduceIte, VectorFieldExpr.toMvPolynomial_sub,
+        VectorFieldExpr.toMvPolynomial] <;> total_degree⟩
+  exists_coeffBound := ⟨1, zero_le_one, fun m i s => by
+    by_cases h1 : m = 1
+    · simp only [maxVectorField, h1, ↓reduceIte, VectorFieldExpr.toMvPolynomial_sub,
+        VectorFieldExpr.toMvPolynomial]
+      rw [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, MvPolynomial.coeff_C, MvPolynomial.coeff_X]
+      split_ifs <;> norm_num
+    · simp only [maxVectorField, h1, ↓reduceIte, VectorFieldExpr.toMvPolynomial,
+        VectorFieldExpr.toMvPolynomial_sub]
+      change |(maxPoly m i).coeff s| ≤ 1
+      simp only [maxPoly, mul_sub, Finset.mul_sum, AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply,
+        MvPolynomial.coeff_sum]
+      have hterm1 : (MvPolynomial.X (R := ℚ) (Sum.inl i) * MvPolynomial.X (Sum.inr i)).coeff s =
+          if Finsupp.single (Sum.inl i) 1 + Finsupp.single (Sum.inr i) 1 = s then 1 else 0 := by
+        rw [MvPolynomial.X, MvPolynomial.X, MvPolynomial.monomial_mul_monomial, one_mul,
+          MvPolynomial.coeff_monomial]
+      have hterm2 (j : Fin m) :
+          (MvPolynomial.X (R := ℚ) (Sum.inl i) *
+            (MvPolynomial.X (Sum.inr j) * MvPolynomial.X (Sum.inl j))).coeff s =
+          if Finsupp.single (Sum.inl i) 1 + Finsupp.single (Sum.inr j) 1 +
+              Finsupp.single (Sum.inl j) 1 = s then 1 else 0 := by
+        rw [← mul_assoc, MvPolynomial.X, MvPolynomial.X, MvPolynomial.X,
+          MvPolynomial.monomial_mul_monomial, MvPolynomial.monomial_mul_monomial, one_mul, one_mul,
+          MvPolynomial.coeff_monomial]
+      simp_rw [hterm1, hterm2]
+      have ha : (0 : ℚ) ≤ (if Finsupp.single (Sum.inl i) 1 + Finsupp.single (Sum.inr i) 1 = s
+          then 1 else 0) ∧
+          (if Finsupp.single (Sum.inl i) 1 + Finsupp.single (Sum.inr i) 1 = s
+            then (1 : ℚ) else 0) ≤ 1 := by
+        split_ifs <;> norm_num
+      have hb0 : 0 ≤ ∑ j : Fin m, if Finsupp.single (Sum.inl i) 1 + Finsupp.single (Sum.inr j) 1 +
+          Finsupp.single (Sum.inl j) 1 = s then (1 : ℚ) else 0 :=
+        Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num
+      have hb1 : (∑ j : Fin m, if Finsupp.single (Sum.inl i) 1 + Finsupp.single (Sum.inr j) 1 +
+          Finsupp.single (Sum.inl j) 1 = s then (1 : ℚ) else 0) ≤ 1 := by
+        by_cases hEx : ∃ j₀ : Fin m, Finsupp.single (Sum.inl i) 1 +
+            Finsupp.single (Sum.inr j₀) 1 + Finsupp.single (Sum.inl j₀) 1 = s
+        · obtain ⟨j₀, hj₀⟩ := hEx
+          rw [Finset.sum_eq_single_of_mem j₀ (Finset.mem_univ j₀) fun j _ hjne =>
+            ite_eq_right fun hj => by
+              have h := congrArg (fun f : (Fin m ⊕ Fin m) →₀ ℕ => f (Sum.inr j))
+                (hj.trans hj₀.symm)
+              simp [hjne.symm] at h]
+          simp [hj₀]
+        · push Not at hEx
+          simp [hEx]
+      exact abs_le.mpr ⟨by linarith, by linarith⟩⟩
+  noParamMul := noParamMultiplier_maxVectorField
+
+/-! #### Exact general flow `maxFlow` and unconditional full-basin attraction -/
+
+/-- Exact denominator `1 - ∑ x₀ + ∑ x₀_j * exp (c_j * t)` of the general `MAX` replicator flow. -/
+@[expose] noncomputable def maxFlowDenom {m : ℕ} (c : Fin m → ℚ) (x₀ : Fin m → ℝ) (t : ℝ) : ℝ :=
+  1 - ∑ j : Fin m, x₀ j + ∑ j : Fin m, x₀ j * Real.exp ((c j : ℝ) * t)
+
+/-- Exact closed-form solution of the `MAX` replicator ODE for an arbitrary initial state `x₀`. -/
+@[expose] noncomputable def maxFlow {m : ℕ} (c : Fin m → ℚ) (x₀ : Fin m → ℝ) (t : ℝ)
+    (i : Fin m) : ℝ :=
+  x₀ i * Real.exp ((c i : ℝ) * t) / maxFlowDenom c x₀ t
+
+/-- Full-dimensional forward-invariant attracting basin of `Pi.single k 1` for the `MAX` replicator
+ODE: points with `0 < x k` whose flow denominator remains strictly positive for all `t ≥ 0`. -/
+@[expose] def maxBasin {m : ℕ} (c : Fin m → ℚ) (k : Fin m) : Set (Fin m → ℝ) :=
+  {x | 0 < x k ∧ ∀ t : ℝ, 0 ≤ t → 0 < maxFlowDenom c x t}
+
+/-- Closed-form softmax trajectory `x_i(t) = exp (c_i * t) / ∑_j exp (c_j * t)` for the `MAX`
+replicator ODE starting from the uniform simplex center `(1 / m, ..., 1 / m)`. -/
+@[expose] noncomputable def maxTrajectory {m : ℕ} (c : Fin m → ℚ) (t : ℝ) (i : Fin m) : ℝ :=
+  Real.exp ((c i : ℝ) * t) / ∑ j : Fin m, Real.exp ((c j : ℝ) * t)
+
+private theorem sum_exp_pos {m : ℕ} (hm : 0 < m) (c : Fin m → ℚ) (t : ℝ) :
+    0 < ∑ j : Fin m, Real.exp ((c j : ℝ) * t) :=
+  Finset.sum_pos (fun _ _ => Real.exp_pos _) ⟨⟨0, hm⟩, Finset.mem_univ _⟩
+
+/-- At `t = 0`, `maxFlow c x₀ 0 = x₀`. -/
+theorem maxFlow_zero {m : ℕ} (c : Fin m → ℚ) (x₀ : Fin m → ℝ) :
+    maxFlow c x₀ 0 = x₀ := by
+  ext i
+  simp [maxFlow, maxFlowDenom, Real.exp_zero]
+
+/-- Starting from the uniform center `(1 / m, ..., 1 / m)`, `maxFlow` agrees with
+`maxTrajectory`. -/
+theorem maxFlow_uniform_eq_maxTrajectory {m : ℕ} (hm : 0 < m) (c : Fin m → ℚ) (t : ℝ) :
+    maxFlow c (fun _ => ((m : ℝ))⁻¹) t = maxTrajectory c t := by
+  have hm0 : (m : ℝ) ≠ 0 := by exact_mod_cast hm.ne'
+  ext i
+  have hden : maxFlowDenom c (fun _ => ((m : ℝ))⁻¹) t =
+      ((m : ℝ))⁻¹ * ∑ j : Fin m, Real.exp ((c j : ℝ) * t) := by
+    simp only [maxFlowDenom, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+      mul_inv_cancel₀ hm0, sub_self, zero_add, ← Finset.mul_sum]
+  rw [maxFlow, maxTrajectory, hden, mul_div_mul_left _ _ (inv_ne_zero hm0)]
+
+/-- Exact semigroup law for `maxFlowDenom`: `D(maxFlow c x₀ s, t) = D(x₀, s + t) / D(x₀, s)`. -/
+theorem maxFlowDenom_maxFlow {m : ℕ} (c : Fin m → ℚ) (x₀ : Fin m → ℝ) {s : ℝ}
+    (hs : maxFlowDenom c x₀ s ≠ 0) (t : ℝ) :
+    maxFlowDenom c (maxFlow c x₀ s) t = maxFlowDenom c x₀ (s + t) / maxFlowDenom c x₀ s := by
+  unfold maxFlowDenom maxFlow
+  simp only [← Finset.sum_div, div_mul_eq_mul_div, mul_assoc, ← Real.exp_add, ← mul_add]
+  have h1 : 1 - (∑ j : Fin m, x₀ j * Real.exp ((c j : ℝ) * s)) / maxFlowDenom c x₀ s =
+      (1 - ∑ j : Fin m, x₀ j) / maxFlowDenom c x₀ s := by
+    rw [eq_div_iff hs, sub_mul, one_mul, div_mul_cancel₀ _ hs]
+    unfold maxFlowDenom
+    ring
+  rw [h1, ← add_div]
+  rfl
+
+/-- **`maxFlow c x₀` solves the `MAX` replicator ODE** on `[0, ∞)` whenever `maxFlowDenom > 0`. -/
+theorem isIntegralCurveOn_maxFlow {m : ℕ} (hm : 2 ≤ m) (c : Fin m → ℚ) (x₀ : Fin m → ℝ)
+    (hpos : ∀ t : ℝ, 0 ≤ t → 0 < maxFlowDenom c x₀ t) :
+    IsIntegralCurveOn (maxFlow c x₀) (fun _ => evalField (maxVectorField m) c) (Set.Ici 0) := by
+  intro t ht
+  refine (hasDerivAt_pi.mpr fun i => ?_).hasDerivWithinAt
+  dsimp only
+  rw [evalField_maxVectorField hm]
+  have hZ : maxFlowDenom c x₀ t ≠ 0 := (hpos t ht).ne'
+  have hexp (j : Fin m) : HasDerivAt (fun s : ℝ => x₀ j * Real.exp ((c j : ℝ) * s))
+      (x₀ j * (Real.exp ((c j : ℝ) * t) * (c j : ℝ))) t :=
+    ((Real.hasDerivAt_exp ((c j : ℝ) * t)).comp t (hasDerivAt_const_mul (c j : ℝ))).const_mul (x₀ j)
+  have hden : HasDerivAt (maxFlowDenom c x₀)
+      (∑ j : Fin m, x₀ j * (Real.exp ((c j : ℝ) * t) * (c j : ℝ))) t :=
+    (HasDerivAt.fun_sum fun j _ => hexp j).const_add (1 - ∑ j : Fin m, x₀ j)
+  refine ((hexp i).div hden hZ).congr_deriv ?_
+  simp only [maxFlow]
+  set Z := maxFlowDenom c x₀ t
+  have hsum : ∑ j : Fin m, (c j : ℝ) * (x₀ j * Real.exp ((c j : ℝ) * t) / Z) =
+      (∑ j : Fin m, x₀ j * (Real.exp ((c j : ℝ) * t) * (c j : ℝ))) / Z := by
+    rw [Finset.sum_div]
+    exact Finset.sum_congr rfl fun j _ => by ring
+  rw [hsum]
+  field_simp [hZ]
+
+/-- The open standard simplex `openSimplex m` lies inside `maxBasin c k`. -/
+theorem openSimplex_subset_maxBasin {m : ℕ} (c : Fin m → ℚ) (k : Fin m) :
+    openSimplex m ⊆ maxBasin c k := by
+  rintro x ⟨hpos, hsum⟩
+  refine ⟨hpos k, fun t _ => ?_⟩
+  simp only [maxFlowDenom, hsum, sub_self, zero_add]
+  exact Finset.sum_pos (fun j _ => mul_pos (hpos j) (Real.exp_pos _)) ⟨k, Finset.mem_univ k⟩
+
+/-- An open ball of radius `1 / (4 * m)` around `Pi.single k 1` lies inside `maxBasin c k`,
+establishing that `maxBasin c k ∈ nhds (Pi.single k 1)`. -/
+theorem ball_subset_maxBasin {m : ℕ} (c : Fin m → ℚ) (k : Fin m)
+    (hck : (0 : ℝ) < (c k : ℝ)) (hmax : ∀ j : Fin m, j ≠ k → (c j : ℝ) ≤ (c k : ℝ)) :
+    Metric.ball (Pi.single (M := fun _ => ℝ) k (1 : ℝ)) (1 / (4 * (m : ℝ))) ⊆ maxBasin c k := by
+  have hm_pos : (0 : ℝ) < (m : ℝ) := by
+    exact_mod_cast Nat.pos_of_ne_zero (by have := k.isLt; omega)
+  have hr_pos : 0 < 1 / (4 * (m : ℝ)) := by positivity
+  have hr_le : 1 / (4 * (m : ℝ)) ≤ 1 / 4 := by
+    have hm1 : (1 : ℝ) ≤ (m : ℝ) := by
+      exact_mod_cast Nat.succ_le_of_lt (by have := k.isLt; omega)
+    exact div_le_div_of_nonneg_left zero_le_one (by norm_num) (by linarith)
+  intro x hx
+  rw [Metric.mem_ball, dist_eq_norm] at hx
+  have hcoord (j : Fin m) :
+      |x j - Pi.single (M := fun _ => ℝ) k (1 : ℝ) j| < 1 / (4 * (m : ℝ)) := by
+    have hle := norm_le_pi_norm (x - Pi.single (M := fun _ => ℝ) k (1 : ℝ)) j
+    rw [Pi.sub_apply, Real.norm_eq_abs] at hle
+    exact lt_of_le_of_lt hle hx
+  have hxk : 3 / 4 < x k := by
+    have h := abs_lt.mp (by simpa only [Pi.single_eq_same] using hcoord k)
+    linarith
+  refine ⟨by linarith, fun t ht => ?_⟩
+  have hdiff : -(1 / 4 : ℝ) ≤ 1 - ∑ j : Fin m, x j := by
+    have h1 : (1 : ℝ) - ∑ j : Fin m, x j =
+        ∑ j : Fin m, (Pi.single (M := fun _ => ℝ) k (1 : ℝ) j - x j) := by
+      simp [Finset.sum_sub_distrib]
+    rw [h1]
+    have hle : ∑ j : Fin m, (-(1 / (4 * (m : ℝ)))) ≤
+        ∑ j : Fin m, (Pi.single (M := fun _ => ℝ) k (1 : ℝ) j - x j) :=
+      Finset.sum_le_sum fun j _ => by linarith [(abs_lt.mp (hcoord j)).2]
+    have hsum_r : ∑ _j : Fin m, (-(1 / (4 * (m : ℝ)))) = -(1 / 4 : ℝ) := by
+      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+      field_simp [hm_pos.ne']
+    linarith
+  have hrest : -((1 / 4 : ℝ) * Real.exp ((c k : ℝ) * t)) ≤
+      ∑ j ∈ Finset.univ.erase k, x j * Real.exp ((c j : ℝ) * t) := by
+    have hterm (j : Fin m) (hjk : j ≠ k) :
+        -(1 / (4 * (m : ℝ))) * Real.exp ((c k : ℝ) * t) ≤ x j * Real.exp ((c j : ℝ) * t) := by
+      have hxj : -(1 / (4 * (m : ℝ))) < x j := by
+        simpa [Pi.single_eq_of_ne hjk] using (abs_lt.mp (hcoord j)).1
+      have hexp_le : Real.exp ((c j : ℝ) * t) ≤ Real.exp ((c k : ℝ) * t) :=
+        Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_right (hmax j hjk) ht)
+      nlinarith [Real.exp_pos ((c j : ℝ) * t)]
+    have hsum1 := Finset.sum_le_sum (s := Finset.univ.erase k) fun j hj =>
+      hterm j (Finset.ne_of_mem_erase hj)
+    simp only [Finset.sum_const, nsmul_eq_mul] at hsum1
+    have hcard : ((Finset.univ.erase k).card : ℝ) ≤ (m : ℝ) := by
+      exact_mod_cast (Finset.card_erase_le.trans (by simp))
+    have hmul : ((Finset.univ.erase k).card : ℝ) * (1 / (4 * (m : ℝ))) ≤ 1 / 4 := by
+      calc ((Finset.univ.erase k).card : ℝ) * (1 / (4 * (m : ℝ)))
+          ≤ (m : ℝ) * (1 / (4 * (m : ℝ))) := mul_le_mul_of_nonneg_right hcard hr_pos.le
+        _ = 1 / 4 := by field_simp [hm_pos.ne']
+    nlinarith [Real.exp_pos ((c k : ℝ) * t)]
+  have hexpk : (1 : ℝ) ≤ Real.exp ((c k : ℝ) * t) := Real.one_le_exp (mul_nonneg hck.le ht)
+  have hsp := (Finset.add_sum_erase Finset.univ
+    (fun j : Fin m => x j * Real.exp ((c j : ℝ) * t)) (Finset.mem_univ k)).symm
+  rw [maxFlowDenom, hsp]
+  nlinarith
+
+/-- **Tail exponential convergence bound for `maxFlow`**: once `t ≥ log (2 * S₀ / x₀ k + 1)`,
+the general flow `maxFlow c x₀ t` approaches `Pi.single k 1` at rate `exp (-t)`. -/
+theorem maxFlow_norm_sub_le_of_large {m : ℕ} (c : Fin m → ℚ) (k : Fin m)
+    (hck : (1 : ℝ) ≤ (c k : ℝ)) (hgap : ∀ j : Fin m, j ≠ k → (c j : ℝ) + 1 ≤ (c k : ℝ))
+    {x₀ : Fin m → ℝ} (hx₀ : x₀ ∈ maxBasin c k) {t : ℝ} (ht : 0 ≤ t)
+    (hSe : (|1 - ∑ j : Fin m, x₀ j| + ∑ j ∈ Finset.univ.erase k, |x₀ j|) * Real.exp (-t) ≤
+      x₀ k / 2) :
+    ‖maxFlow c x₀ t - Pi.single (M := fun _ => ℝ) k (1 : ℝ)‖ ≤
+      (2 * (|1 - ∑ j : Fin m, x₀ j| + ∑ j ∈ Finset.univ.erase k, |x₀ j|) / x₀ k) *
+        Real.exp (-t) := by
+  set S₀ : ℝ := |1 - ∑ j : Fin m, x₀ j| + ∑ j ∈ Finset.univ.erase k, |x₀ j|
+  have hS₀ : 0 ≤ S₀ := add_nonneg (abs_nonneg _) (Finset.sum_nonneg fun _ _ => abs_nonneg _)
+  have hxk_pos : 0 < x₀ k := hx₀.1
+  have htail : |(1 - ∑ j : Fin m, x₀ j) + ∑ j ∈ Finset.univ.erase k,
+      x₀ j * Real.exp ((c j : ℝ) * t)| ≤ S₀ * Real.exp (((c k : ℝ) - 1) * t) := by
+    have h1 : |1 - ∑ j : Fin m, x₀ j| ≤
+        |1 - ∑ j : Fin m, x₀ j| * Real.exp (((c k : ℝ) - 1) * t) :=
+      le_mul_of_one_le_right (abs_nonneg _) (Real.one_le_exp (mul_nonneg (by linarith) ht))
+    have h2 : |∑ j ∈ Finset.univ.erase k, x₀ j * Real.exp ((c j : ℝ) * t)| ≤
+        (∑ j ∈ Finset.univ.erase k, |x₀ j|) * Real.exp (((c k : ℝ) - 1) * t) := by
+      rw [Finset.sum_mul]
+      refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j hj => ?_)
+      rw [abs_mul, abs_of_pos (Real.exp_pos _)]
+      exact mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr
+        (mul_le_mul_of_nonneg_right (by linarith [hgap j (Finset.ne_of_mem_erase hj)]) ht))
+        (abs_nonneg _)
+    exact (abs_add_le _ _).trans (by linarith)
+  have hsp : ∑ j : Fin m, x₀ j * Real.exp ((c j : ℝ) * t) =
+      x₀ k * Real.exp ((c k : ℝ) * t) +
+        ∑ j ∈ Finset.univ.erase k, x₀ j * Real.exp ((c j : ℝ) * t) :=
+    (Finset.add_sum_erase Finset.univ (fun j : Fin m => x₀ j * Real.exp ((c j : ℝ) * t))
+      (Finset.mem_univ k)).symm
+  have hden_lo : x₀ k / 2 * Real.exp ((c k : ℝ) * t) ≤ maxFlowDenom c x₀ t := by
+    have hprod : S₀ * Real.exp (((c k : ℝ) - 1) * t) =
+        S₀ * Real.exp (-t) * Real.exp ((c k : ℝ) * t) := by
+      rw [mul_assoc, ← Real.exp_add, show -t + (c k : ℝ) * t = ((c k : ℝ) - 1) * t by ring]
+    have habs := (abs_le.mp htail).1
+    rw [maxFlowDenom, hsp]
+    nlinarith [Real.exp_pos ((c k : ℝ) * t)]
+  have hdiv : S₀ * Real.exp (((c k : ℝ) - 1) * t) / maxFlowDenom c x₀ t ≤
+      (2 * S₀ / x₀ k) * Real.exp (-t) := by
+    refine (div_le_div_of_nonneg_left (by positivity) (by positivity) hden_lo).trans_eq ?_
+    rw [show ((c k : ℝ) - 1) * t = (c k : ℝ) * t + (-t) by ring, Real.exp_add]
+    field_simp [hxk_pos.ne', (Real.exp_pos ((c k : ℝ) * t)).ne']
+  rw [pi_norm_le_iff_of_nonneg (by positivity)]
+  intro i
+  rw [Pi.sub_apply, Real.norm_eq_abs]
+  refine le_trans ?_ hdiv
+  by_cases hik : i = k
+  · subst hik
+    have hsub : maxFlow c x₀ t i - 1 = -((1 - ∑ j : Fin m, x₀ j) +
+        ∑ j ∈ Finset.univ.erase i, x₀ j * Real.exp ((c j : ℝ) * t)) / maxFlowDenom c x₀ t := by
+      rw [maxFlow, div_sub_one (hx₀.2 t ht).ne', maxFlowDenom, hsp]
+      ring
+    rw [Pi.single_eq_same, hsub, abs_div, abs_neg, abs_of_pos (hx₀.2 t ht)]
+    exact div_le_div_of_nonneg_right htail (hx₀.2 t ht).le
+  · rw [Pi.single_eq_of_ne hik, sub_zero, maxFlow, abs_div, abs_mul,
+      abs_of_pos (Real.exp_pos _), abs_of_pos (hx₀.2 t ht)]
+    refine div_le_div_of_nonneg_right ?_ (hx₀.2 t ht).le
+    have hi_le : |x₀ i| ≤ S₀ := le_trans
+      (Finset.single_le_sum (fun j _ => abs_nonneg (x₀ j))
+        (Finset.mem_erase.mpr ⟨hik, Finset.mem_univ i⟩))
+      (le_add_of_nonneg_left (abs_nonneg _))
+    exact mul_le_mul hi_le
+      (Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_right (by linarith [hgap i hik]) ht))
+      (Real.exp_pos _).le hS₀
+
+/-- **Unconditional full-basin exponential attraction for `MAX`**: for every `m ≥ 2` and every
+positive parameter vector `c` with unique maximum `k` and gap `c_j + 1 ≤ c_k` (`j ≠ k`, `1 ≤ c_k`),
+`maxBasin c k` is a full-dimensional forward-invariant exponentially attracting basin for
+`Pi.single k 1`. -/
+theorem attractsExponentiallyOn_maxBasin {m : ℕ} (hm : 2 ≤ m) (c : Fin m → ℚ) (k : Fin m)
+    (hck : (1 : ℝ) ≤ (c k : ℝ)) (hgap : ∀ j : Fin m, j ≠ k → (c j : ℝ) + 1 ≤ (c k : ℝ)) :
+    AttractsExponentiallyOn (evalField (maxVectorField m) c) (maxBasin c k)
+      (Pi.single (M := fun _ => ℝ) k (1 : ℝ)) where
+  region_mem_nhds := Filter.mem_of_superset
+    (Metric.ball_mem_nhds _ (by positivity : 0 < 1 / (4 * (m : ℝ))))
+    (ball_subset_maxBasin c k (by linarith) fun j hjk => by linarith [hgap j hjk])
+  fixedPoint := by
+    ext i
+    rw [evalField_maxVectorField hm]
+    have hsum : ∑ j : Fin m, (c j : ℝ) * Pi.single (M := fun _ => ℝ) k (1 : ℝ) j = (c k : ℝ) := by
+      rw [Finset.sum_eq_single k (fun j _ hjk => by simp [Pi.single_eq_of_ne hjk])
+        (fun h => absurd (Finset.mem_univ k) h)]
+      simp
+    by_cases hik : i = k <;> simp [hik, hsum]
+  forwardInvariant x₀ hx₀ γ h0 hγ s hs := by
+    have huniq := eqOn_Ici_of_contDiff (contDiff_evalField (maxVectorField m) c) hγ
+      (isIntegralCurveOn_maxFlow hm c x₀ hx₀.2) (by rw [h0, maxFlow_zero])
+    rw [huniq hs]
+    refine ⟨div_pos (mul_pos hx₀.1 (Real.exp_pos _)) (hx₀.2 s hs), fun t ht => ?_⟩
+    rw [maxFlowDenom_maxFlow c x₀ (hx₀.2 s hs).ne' t]
+    exact div_pos (hx₀.2 (s + t) (add_nonneg hs ht)) (hx₀.2 s hs)
+  exponential x₀ hx₀ γ h0 hγ := by
+    have huniq := eqOn_Ici_of_contDiff (contDiff_evalField (maxVectorField m) c) hγ
+      (isIntegralCurveOn_maxFlow hm c x₀ hx₀.2) (by rw [h0, maxFlow_zero])
+    set S₀ : ℝ := |1 - ∑ j : Fin m, x₀ j| + ∑ j ∈ Finset.univ.erase k, |x₀ j|
+    have hS₀ : 0 ≤ S₀ := add_nonneg (abs_nonneg _) (Finset.sum_nonneg fun _ _ => abs_nonneg _)
+    have hxk_pos : 0 < x₀ k := hx₀.1
+    set T₀ : ℝ := max 0 (Real.log (2 * S₀ / x₀ k + 1))
+    have hcont : ContinuousOn (fun t => maxFlow c x₀ t - Pi.single (M := fun _ => ℝ) k (1 : ℝ))
+        (Set.Icc 0 T₀) :=
+      ((isIntegralCurveOn_maxFlow hm c x₀ hx₀.2).continuousOn.mono Set.Icc_subset_Ici_self).sub
+        continuousOn_const
+    obtain ⟨M₀, hM₀⟩ := isCompact_Icc.exists_bound_of_continuousOn hcont
+    set C : ℝ := max (max M₀ 0 * Real.exp T₀) (2 * S₀ / x₀ k)
+    refine ⟨C, 1, le_trans (by positivity) (le_max_right _ _), zero_lt_one, fun t ht => ?_⟩
+    rw [huniq ht, neg_one_mul]
+    by_cases htT : t ≤ T₀
+    · have h1 := hM₀ t ⟨ht, htT⟩
+      have h2 : Real.exp 0 ≤ Real.exp (T₀ - t) := Real.exp_le_exp.mpr (by linarith)
+      rw [Real.exp_zero, Real.exp_sub, div_eq_mul_inv, ← Real.exp_neg] at h2
+      have hC1 : max M₀ 0 * Real.exp T₀ ≤ C := le_max_left _ _
+      nlinarith [le_max_left M₀ 0, le_max_right M₀ 0, Real.exp_pos (-t), Real.exp_pos T₀]
+    · push Not at htT
+      have hSe : S₀ * Real.exp (-t) ≤ x₀ k / 2 := by
+        have hpos : 0 < 2 * S₀ / x₀ k + 1 := by positivity
+        have hexp : 2 * S₀ / x₀ k + 1 ≤ Real.exp t := by
+          rw [← Real.exp_log hpos]
+          exact Real.exp_le_exp.mpr ((le_max_right _ _).trans htT.le)
+        rw [Real.exp_neg, ← div_eq_mul_inv, div_le_iff₀ (Real.exp_pos t)]
+        have hmul := mul_le_mul_of_nonneg_left hexp (by linarith : (0 : ℝ) ≤ x₀ k / 2)
+        have hsimp : x₀ k / 2 * (2 * S₀ / x₀ k + 1) = S₀ + x₀ k / 2 := by field_simp [hxk_pos.ne']
+        linarith
+      exact (maxFlow_norm_sub_le_of_large c k hck hgap hx₀ ht hSe).trans
+        (mul_le_mul_of_nonneg_right (le_max_right _ _) (Real.exp_pos _).le)
+
+/-! #### Softmax trajectory bounds (`Θ(log m)` halting time) -/
+
+/-- At `t = 0`, `maxTrajectory c 0` is the uniform point `(1 / m, ..., 1 / m)`. -/
+theorem maxTrajectory_zero {m : ℕ} (c : Fin m → ℚ) (i : Fin m) :
+    maxTrajectory c 0 i = ((m : ℝ))⁻¹ := by
+  simp [maxTrajectory, Real.exp_zero]
+
+/-- For every `t : ℝ`, `maxTrajectory c t` lies in the open standard simplex `openSimplex m`. -/
+theorem maxTrajectory_mem_openSimplex {m : ℕ} (hm : 0 < m) (c : Fin m → ℚ) (t : ℝ) :
+    maxTrajectory c t ∈ openSimplex m := by
+  have hden := sum_exp_pos hm c t
+  refine ⟨fun i => div_pos (Real.exp_pos _) hden, ?_⟩
+  simp only [maxTrajectory, ← Finset.sum_div]
+  exact div_self hden.ne'
+
+/-- **`maxTrajectory c` solves the `MAX` replicator ODE** on `[0, ∞)` for every `2 ≤ m`. -/
+theorem isIntegralCurveOn_maxTrajectory {m : ℕ} (hm : 2 ≤ m) (c : Fin m → ℚ) :
+    IsIntegralCurveOn (maxTrajectory c) (fun _ => evalField (maxVectorField m) c) (Set.Ici 0) := by
+  have hm0 : 0 < m := by omega
+  have heq : maxTrajectory c = maxFlow c (fun _ => ((m : ℝ))⁻¹) :=
+    funext fun t => (maxFlow_uniform_eq_maxTrajectory hm0 c t).symm
+  rw [heq]
+  refine isIntegralCurveOn_maxFlow hm c _ fun t _ => ?_
+  have hmne : (m : ℝ) ≠ 0 := by exact_mod_cast hm0.ne'
+  have hden : maxFlowDenom c (fun _ => ((m : ℝ))⁻¹) t =
+      ((m : ℝ))⁻¹ * ∑ j : Fin m, Real.exp ((c j : ℝ) * t) := by
+    simp only [maxFlowDenom, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+      mul_inv_cancel₀ hmne, sub_self, zero_add, ← Finset.mul_sum]
+  rw [hden]
+  exact mul_pos (inv_pos.mpr (by exact_mod_cast hm0)) (sum_exp_pos hm0 c t)
+
+/-- **Exponential convergence of `maxTrajectory`**: when `k` is a unique maximum with integer gap
+`c_j + 1 ≤ c_k` for all `j ≠ k`, `‖maxTrajectory c t - Pi.single k 1‖ ≤ m * exp (-t)`. -/
+theorem maxTrajectory_norm_sub_le {m : ℕ} (c : Fin m → ℚ) (k : Fin m)
+    (hgap : ∀ j : Fin m, j ≠ k → (c j : ℝ) + 1 ≤ (c k : ℝ)) {t : ℝ} (ht : 0 ≤ t) :
+    ‖maxTrajectory c t - Pi.single k (1 : ℝ)‖ ≤ (m : ℝ) * Real.exp (-t) := by
+  have hm_pos : 0 < m := Nat.pos_of_ne_zero (by have := k.isLt; omega)
+  have hden_pos : 0 < ∑ j : Fin m, Real.exp ((c j : ℝ) * t) := sum_exp_pos hm_pos c t
+  have hterm_le (j : Fin m) (hjk : j ≠ k) : maxTrajectory c t j ≤ Real.exp (-t) := by
+    have hk_le : Real.exp ((c k : ℝ) * t) ≤ ∑ r : Fin m, Real.exp ((c r : ℝ) * t) :=
+      Finset.single_le_sum (f := fun r : Fin m => Real.exp ((c r : ℝ) * t))
+        (fun r _ => (Real.exp_pos _).le) (Finset.mem_univ k)
+    refine (div_le_div_of_nonneg_left (Real.exp_pos _).le (Real.exp_pos _) hk_le).trans ?_
+    rw [← Real.exp_sub]
+    exact Real.exp_le_exp.mpr (by nlinarith [hgap j hjk])
+  rw [pi_norm_le_iff_of_nonneg (mul_nonneg (Nat.cast_nonneg m) (Real.exp_pos _).le)]
+  intro i
+  simp only [Pi.sub_apply, Real.norm_eq_abs]
+  by_cases hik : i = k
+  · subst hik
+    simp only [Pi.single_eq_same]
+    have hsum_one := (maxTrajectory_mem_openSimplex hm_pos c t).2
+    have hcompl : 1 - maxTrajectory c t i = ∑ r ∈ Finset.univ.erase i, maxTrajectory c t r := by
+      have h := Finset.add_sum_erase Finset.univ (fun r => maxTrajectory c t r) (Finset.mem_univ i)
+      linarith
+    have hle1 : maxTrajectory c t i ≤ 1 := by
+      have hnn : (0 : ℝ) ≤ ∑ r ∈ Finset.univ.erase i, maxTrajectory c t r :=
+        Finset.sum_nonneg fun r _ => (div_pos (Real.exp_pos ((c r : ℝ) * t)) hden_pos).le
+      linarith
+    rw [abs_of_nonpos (sub_nonpos.mpr hle1), neg_sub, hcompl]
+    refine (Finset.sum_le_card_nsmul _ _ _ fun r hr =>
+      hterm_le r (Finset.ne_of_mem_erase hr)).trans ?_
+    rw [nsmul_eq_mul]
+    have hcard : ((Finset.univ.erase i).card : ℝ) ≤ (m : ℝ) := by
+      exact_mod_cast (Finset.card_erase_le.trans (by simp))
+    exact mul_le_mul_of_nonneg_right hcard (Real.exp_pos _).le
+  · simp only [Pi.single_eq_of_ne hik, sub_zero]
+    rw [maxTrajectory, abs_of_pos (div_pos (Real.exp_pos _) hden_pos)]
+    have hm1 : (1 : ℝ) ≤ (m : ℝ) := by exact_mod_cast Nat.succ_le_of_lt hm_pos
+    exact (hterm_le i hik).trans (le_mul_of_one_le_left (Real.exp_pos _).le hm1)
+
+/-- **Logarithmic upper bound on the `MAX` halting time**: for any gap `c_j + 1 ≤ c_k`,
+`maxTrajectory c` enters and stays in `Metric.closedBall (Pi.single k 1) (1 / 4)` within time
+`Real.log (4 * m)`. -/
+theorem haltingTime_maxTrajectory_le {m : ℕ} (c : Fin m → ℚ) (k : Fin m)
+    (hgap : ∀ j : Fin m, j ≠ k → (c j : ℝ) + 1 ≤ (c k : ℝ)) :
+    haltingTime (maxTrajectory c) (Metric.closedBall (Pi.single k (1 : ℝ)) (1 / 4)) ≤
+      Real.log (4 * (m : ℝ)) := by
+  have hm : 1 ≤ m := Nat.succ_le_of_lt (Nat.pos_of_ne_zero (by have := k.isLt; omega))
+  have h1 : (1 : ℝ) ≤ 4 * (m : ℝ) := by cast_linarith [hm]
+  have hentry := entersAndStays_closedBall_of_exp_bound (C := (m : ℝ)) (α := 1) (ε := 1 / 4)
+    zero_lt_one (by norm_num) fun t ht => by
+      simpa only [neg_one_mul] using maxTrajectory_norm_sub_le c k hgap ht
+  have hmax_eq : max (0 : ℝ) (Real.log ((m : ℝ) / (1 / 4)) / 1) = Real.log (4 * (m : ℝ)) := by
+    rw [div_one, show (m : ℝ) / (1 / 4) = 4 * (m : ℝ) by ring]
+    exact max_eq_right (Real.log_nonneg h1)
+  rw [hmax_eq] at hentry
+  exact haltingTime_le_of_entersAndStays hentry
+
+/-- **Matching logarithmic lower bound on unit-gap `MAX` instances**: when `c_k = 2` and `c_j = 1`
+for all `j ≠ k` (`m ≥ 2`), the halting time into `Metric.closedBall (Pi.single k 1) (1 / 4)` is at
+least `Real.log (3 * (m - 1))`. -/
+theorem le_haltingTime_maxTrajectory_unitGap {m : ℕ} (hm : 2 ≤ m) (k : Fin m) :
+    let c : Fin m → ℚ := fun j => if j = k then 2 else 1
+    Real.log (3 * ((m : ℝ) - 1)) ≤
+      haltingTime (maxTrajectory c) (Metric.closedBall (Pi.single k (1 : ℝ)) (1 / 4)) := by
+  intro c
+  have hgap : ∀ j : Fin m, j ≠ k → (c j : ℝ) + 1 ≤ (c k : ℝ) := fun j hjk => by
+    simp only [c, hjk, ↓reduceIte, Rat.cast_one, Rat.cast_ofNat]
+    norm_num
+  have hne : {T : ℝ | EntersAndStays (maxTrajectory c)
+      (Metric.closedBall (Pi.single k (1 : ℝ)) (1 / 4)) T}.Nonempty :=
+    nonempty_entersAndStays_of_convergesExponentially
+      ⟨(m : ℝ), 1, Nat.cast_nonneg m, zero_lt_one, fun t ht => by
+        simpa only [neg_one_mul] using maxTrajectory_norm_sub_le c k hgap ht⟩
+      (by norm_num)
+  have hpos : (0 : ℝ) < 3 * ((m : ℝ) - 1) := by cast_linarith [hm]
+  have hlt_all : ∀ t : ℝ, t < Real.log (3 * ((m : ℝ) - 1)) →
+      t ≤ haltingTime (maxTrajectory c) (Metric.closedBall (Pi.single k (1 : ℝ)) (1 / 4)) := by
+    intro t ht
+    refine le_haltingTime_of_not_mem hne fun hmem => ?_
+    rw [Metric.mem_closedBall, dist_eq_norm] at hmem
+    have hk_le := (pi_norm_le_iff_of_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 4)).mp hmem k
+    simp only [Pi.sub_apply, Pi.single_eq_same, Real.norm_eq_abs, abs_le] at hk_le
+    have hsum : ∑ j : Fin m, Real.exp ((c j : ℝ) * t) =
+        Real.exp (2 * t) + ((m : ℝ) - 1) * Real.exp t := by
+      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ k)]
+      have hrest : ∑ j ∈ Finset.univ.erase k, Real.exp ((c j : ℝ) * t) =
+          ((m : ℝ) - 1) * Real.exp t := by
+        rw [Finset.sum_congr rfl (g := fun _ => Real.exp t)
+            (fun j hj => by simp [c, Finset.ne_of_mem_erase hj]),
+          Finset.sum_const, nsmul_eq_mul, Finset.card_erase_of_mem (Finset.mem_univ k),
+          Finset.card_fin, Nat.cast_sub (by omega : 1 ≤ m), Nat.cast_one]
+      simp [c, hrest]
+    have hden_pos : 0 < Real.exp (2 * t) + ((m : ℝ) - 1) * Real.exp t := by
+      rw [← hsum]
+      exact sum_exp_pos (by omega) c t
+    have hxk : maxTrajectory c t k =
+        Real.exp (2 * t) / (Real.exp (2 * t) + ((m : ℝ) - 1) * Real.exp t) := by
+      simp [maxTrajectory, c, hsum]
+    have hmul := (le_div_iff₀ hden_pos).mp
+      (by linarith [hk_le.1, hxk] :
+        (3 : ℝ) / 4 ≤ Real.exp (2 * t) / (Real.exp (2 * t) + ((m : ℝ) - 1) * Real.exp t))
+    have h2t : Real.exp (2 * t) = Real.exp t * Real.exp t := by rw [← Real.exp_add, two_mul]
+    have hexp_lt : Real.exp t < 3 * ((m : ℝ) - 1) := by
+      rw [← Real.exp_log hpos]
+      exact Real.exp_lt_exp.mpr ht
+    nlinarith [h2t, hmul, hexp_lt, Real.exp_pos t]
+  by_contra hlt
+  push Not at hlt
+  linarith [hlt_all
+    ((haltingTime (maxTrajectory c) (Metric.closedBall (Pi.single k (1 : ℝ)) (1 / 4)) +
+      Real.log (3 * ((m : ℝ) - 1))) / 2) (by linarith)]
+
+/-! #### General Jacobian spectrum, Hurwitz stability, and reference characteristic time -/
+
+/-- Explicit Jacobian matrix of `maxVectorField m` at the vertex attractor `Pi.single k 1`:
+row `k` is `-c`, while each row `i ≠ k` has `c_i - c_k` on the diagonal and `0` elsewhere. -/
+@[expose] def maxJacobian (m : ℕ) (c : Fin m → ℚ) (k : Fin m) : Matrix (Fin m) (Fin m) ℝ :=
+  Matrix.of fun i j => if i = k then -(c j : ℝ) else if j = i then (c i : ℝ) - (c k : ℝ) else 0
+
+/-- The Jacobian of `maxVectorField m` (`2 ≤ m`) at `Pi.single k 1` equals `maxJacobian m c k`. -/
+theorem jacobianMatrix_max {m : ℕ} (hm : 2 ≤ m) (c : Fin m → ℚ) (k : Fin m) :
+    jacobianMatrix (evalField (maxVectorField m) c) (Pi.single (M := fun _ => ℝ) k (1 : ℝ)) =
+      maxJacobian m c k := by
+  let xStar : Fin m → ℝ := Pi.single (M := fun _ => ℝ) k (1 : ℝ)
+  let Llin : (Fin m → ℝ) →L[ℝ] ℝ :=
+    ∑ j : Fin m, (c j : ℝ) • ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin m => ℝ) j
+  let L : (Fin m → ℝ) →L[ℝ] (Fin m → ℝ) := ContinuousLinearMap.pi fun i =>
+    if i = k then -Llin
+    else ((c i : ℝ) - (c k : ℝ)) • ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin m => ℝ) i
+  have hsumStar : ∑ j : Fin m, (c j : ℝ) * xStar j = (c k : ℝ) := by
+    rw [Finset.sum_eq_single k (fun j _ hjk => by simp [xStar, Pi.single_eq_of_ne hjk])
+      (fun h => absurd (Finset.mem_univ k) h)]
+    simp [xStar]
+  have hfd : HasFDerivAt (evalField (maxVectorField m) c) L xStar := by
+    rw [hasFDerivAt_pi]
+    intro i
+    have hfn : (fun y : Fin m → ℝ => evalField (maxVectorField m) c y i) =
+        fun y => y i * ((c i : ℝ) - ∑ j : Fin m, (c j : ℝ) * y j) :=
+      funext fun y => evalField_maxVectorField hm c y i
+    rw [hfn]
+    have hlin : HasFDerivAt (fun y : Fin m → ℝ => ∑ j : Fin m, (c j : ℝ) * y j) Llin xStar := by
+      have : (fun y : Fin m → ℝ => ∑ j : Fin m, (c j : ℝ) * y j) = Llin := by
+        ext y
+        simp [Llin]
+      rw [this]
+      exact Llin.hasFDerivAt
+    refine ((ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin m => ℝ) i).hasFDerivAt.mul
+      ((hasFDerivAt_const (c i : ℝ) xStar).sub hlin)).congr_fderiv ?_
+    ext v
+    by_cases hik : i = k <;> simp [Llin, xStar, hik, hsumStar]
+  ext i j
+  rw [jacobianMatrix_apply]
+  change fderiv ℝ (evalField (maxVectorField m) c) xStar (Pi.single j 1) i = maxJacobian m c k i j
+  rw [hfd.fderiv]
+  by_cases hik : i = k
+  · simp only [L, Llin, maxJacobian, hik, ↓reduceIte, ContinuousLinearMap.pi_apply,
+      neg_apply, FunLike.coe_sum, Finset.sum_apply, smul_apply, ContinuousLinearMap.proj_apply,
+      smul_eq_mul, Matrix.of_apply]
+    rw [Finset.sum_eq_single j (fun r _ hrj => by simp [Pi.single_eq_of_ne hrj])
+      (fun h => absurd (Finset.mem_univ j) h)]
+    simp
+  · by_cases hji : j = i
+    · simp [L, maxJacobian, hik, hji]
+    · simp [L, maxJacobian, hik, hji]
+
+/-- The complex spectrum of `maxJacobian m c k` consists exactly of `-c_k` and `c_i - c_k`
+(`i ≠ k`), via block-triangularization in `AcyclicStability`. -/
+theorem mem_spectrum_maxJacobian_iff {m : ℕ} (c : Fin m → ℚ) (k : Fin m) {μ : ℂ} :
+    μ ∈ spectrum ℂ ((maxJacobian m c k).map (algebraMap ℝ ℂ)) ↔
+      ∃ i : Fin m, μ = ((if i = k then -(c k : ℝ) else (c i : ℝ) - (c k : ℝ) : ℝ) : ℂ) := by
+  let b : Fin m → ℕ := fun i => if i = k then 0 else i.val + 1
+  have hb_inj : Function.Injective b := fun i j h => by
+    by_cases hi : i = k <;> by_cases hj : j = k
+    · exact hi.trans hj.symm
+    · simp [b, hi, hj] at h
+    · simp [b, hi, hj] at h
+    · simp only [b, hi, hj, ↓reduceIte, add_left_inj] at h
+      exact Fin.ext h
+  have hbt : ((maxJacobian m c k).map (algebraMap ℝ ℂ)).BlockTriangular b := fun i j hij => by
+    have hik : i ≠ k := fun h => by simp [b, h] at hij
+    have hji : j ≠ i := fun h => by subst h; exact lt_irrefl _ hij
+    simp [maxJacobian, hik, hji]
+  rw [hbt.mem_spectrum_iff]
+  constructor
+  · rintro ⟨a, ha⟩
+    by_cases hne : Nonempty {i : Fin m // b i = a}
+    · obtain ⟨⟨i, hi⟩⟩ := hne
+      have : Unique {r : Fin m // b r = a} :=
+        { default := ⟨i, hi⟩, uniq := fun ⟨r, hr⟩ => Subtype.ext (hb_inj (hr.trans hi.symm)) }
+      have hdef : (default : {r : Fin m // b r = a}).val = i :=
+        hb_inj ((default : {r : Fin m // b r = a}).property.trans hi.symm)
+      rw [Matrix.mem_spectrum_iff_isRoot_charpoly, Matrix.charpoly, Matrix.det_unique] at ha
+      simp only [Matrix.charmatrix_apply_eq, Matrix.toSquareBlock_def, Matrix.submatrix_apply,
+        Matrix.map_apply, Polynomial.IsRoot.def, Polynomial.eval_sub, Polynomial.eval_X,
+        Polynomial.eval_C, sub_eq_zero, hdef] at ha
+      exact ⟨i, by by_cases hik : i = k <;> simpa [maxJacobian, hik] using ha⟩
+    · have : IsEmpty {i : Fin m // b i = a} := not_nonempty_iff.mp hne
+      rw [Matrix.mem_spectrum_iff_isRoot_charpoly, Matrix.charpoly_isEmpty] at ha
+      simp at ha
+  · rintro ⟨i, rfl⟩
+    refine ⟨b i, ?_⟩
+    have : Unique {r : Fin m // b r = b i} :=
+      { default := ⟨i, rfl⟩, uniq := fun ⟨r, hr⟩ => Subtype.ext (hb_inj hr) }
+    have hdef : (default : {r : Fin m // b r = b i}).val = i :=
+      hb_inj (default : {r : Fin m // b r = b i}).property
+    rw [Matrix.mem_spectrum_iff_isRoot_charpoly, Matrix.charpoly, Matrix.det_unique]
+    by_cases hik : i = k <;> simp [Matrix.charmatrix_apply_eq, Matrix.toSquareBlock_def,
+      maxJacobian, hdef, hik]
+
+/-- `maxJacobian m c k` is `Matrix.IsHurwitz` whenever `0 < c_k` and `c_i < c_k` for all `i ≠ k`. -/
+theorem isHurwitz_maxJacobian {m : ℕ} (c : Fin m → ℚ) (k : Fin m)
+    (hck : (0 : ℝ) < (c k : ℝ)) (hmax : ∀ i : Fin m, i ≠ k → (c i : ℝ) < (c k : ℝ)) :
+    (maxJacobian m c k).IsHurwitz := by
+  intro μ hμ
+  obtain ⟨i, rfl⟩ := (mem_spectrum_maxJacobian_iff c k).mp hμ
+  rw [Complex.ofReal_re]
+  by_cases hik : i = k
+  · simp [hik, hck]
+  · simp only [hik, ↓reduceIte]
+    linarith [hmax i hik]
+
+/-- Spectral radius bound for `maxJacobian m c k` when `0 ≤ c_i ≤ c_k ≤ B` for all `i`. -/
+theorem norm_le_of_mem_spectrum_maxJacobian {m : ℕ} (c : Fin m → ℚ) (k : Fin m) {B : ℝ}
+    (hnonneg : ∀ i : Fin m, (0 : ℝ) ≤ (c i : ℝ)) (hB : (c k : ℝ) ≤ B)
+    (hmax : ∀ i : Fin m, (c i : ℝ) ≤ (c k : ℝ))
+    {μ : ℂ} (hμ : μ ∈ spectrum ℂ ((maxJacobian m c k).map (algebraMap ℝ ℂ))) :
+    ‖μ‖ ≤ B := by
+  obtain ⟨i, rfl⟩ := (mem_spectrum_maxJacobian_iff c k).mp hμ
+  rw [Complex.norm_real, Real.norm_eq_abs, abs_le]
+  by_cases hik : i = k
+  · simp only [hik, ↓reduceIte]
+    constructor <;> linarith [hnonneg k, hB]
+  · simp only [hik, ↓reduceIte]
+    constructor <;> linarith [hnonneg i, hB, hmax i]
+
+/-- Fixed 2-element reference instance `[1, 2]` (unique maximum at index `1`) for the `MAX` flow. -/
+@[expose] def maxRefInstance : MaxInstance where
+  entries := [1, 2]
+  two_le_length := le_rfl
+  pos i := by fin_cases i <;> decide
+  maxIdx := 1
+  strict_max j hj := by fin_cases j <;> simp_all
+
+/-- The reference characteristic time of the `MAX` flow at `[1, 2]` is `1`. -/
+theorem characteristicTime_maxRefJacobian :
+    characteristicTime
+      (jacobianMatrix (evalField (maxVectorField 2) (maxParams maxRefInstance))
+        (Pi.single (M := fun _ => ℝ) maxRefInstance.maxIdx (1 : ℝ)))
+      (by omega) = 1 := by
+  let cRef : Fin 2 → ℚ := maxParams maxRefInstance
+  let kRef : Fin 2 := maxRefInstance.maxIdx
+  rw [characteristicTime_eq, spectralDecayRate_eq]
+  have hjac : jacobianMatrix (evalField (maxVectorField 2) (maxParams maxRefInstance))
+      (Pi.single (M := fun _ => ℝ) maxRefInstance.maxIdx (1 : ℝ)) = maxJacobian 2 cRef kRef :=
+    jacobianMatrix_max le_rfl cRef kRef
+  have hset : eigenvalueNegReals
+      (jacobianMatrix (evalField (maxVectorField 2) (maxParams maxRefInstance))
+        (Pi.single (M := fun _ => ℝ) maxRefInstance.maxIdx (1 : ℝ))) = {1, 2} := by
+    ext r
+    rw [mem_eigenvalueNegReals_iff, hjac]
+    simp only [mem_spectrum_maxJacobian_iff, Finset.mem_insert, Finset.mem_singleton]
+    constructor
+    · rintro ⟨μ, ⟨i, rfl⟩, rfl⟩
+      fin_cases i
+      · simp [cRef, kRef, maxParams, maxRefInstance]
+        norm_num
+      · simp [cRef, kRef, maxParams, maxRefInstance]
+    · rintro (rfl | rfl)
+      · refine ⟨(-1 : ℝ), ⟨0, ?_⟩, by norm_num⟩
+        simp [cRef, kRef, maxParams, maxRefInstance]
+        norm_num
+      · exact ⟨(-2 : ℝ), ⟨1, by simp [cRef, kRef, maxParams, maxRefInstance]⟩, by norm_num⟩
+  have hmin : (eigenvalueNegReals
+      (jacobianMatrix (evalField (maxVectorField 2) (maxParams maxRefInstance))
+        (Pi.single (M := fun _ => ℝ) maxRefInstance.maxIdx (1 : ℝ)))).min'
+      (eigenvalueNegReals_nonempty _ (by omega)) = 1 := by
+    refine le_antisymm (Finset.min'_le _ 1 (by rw [hset]; simp))
+      (Finset.le_min' _ _ _ fun r hr => ?_)
+    rw [hset, Finset.mem_insert, Finset.mem_singleton] at hr
+    rcases hr with rfl | rfl <;> norm_num
+  rw [hmin, inv_one]
+
+/-! #### Threshold readout and conditional `BoundedMaxInstance` `FCLOG` membership -/
+
+/-- Quantized threshold readout for `MAX`: index of the first `1 / 2`-thresholded coordinate bit,
+matching `ContinuousTimeSystem.readout` with decoder `List.findIdx id`. -/
+@[expose] noncomputable def maxReadout {m : ℕ} (x : Fin m → ℝ) : ℕ :=
+  (thresholdBits x).findIdx id
+
+/-- On the `1 / 4`-precision neighborhood of `Pi.single k 1`, `maxReadout` recovers `k.val`. -/
+theorem maxReadout_eq_of_mem_closedBall {m : ℕ} (k : Fin m) {x : Fin m → ℝ}
+    (hx : x ∈ Metric.closedBall (Pi.single (M := fun _ => ℝ) k (1 : ℝ)) (1 / 4)) :
+    maxReadout x = k.val := by
+  rw [Metric.mem_closedBall, dist_eq_norm] at hx
+  have hcoord (i : Fin m) : |x i - Pi.single (M := fun _ => ℝ) k (1 : ℝ) i| ≤ 1 / 4 := by
+    simpa [Real.norm_eq_abs] using
+      (pi_norm_le_iff_of_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 4)).mp hx i
+  have hk_true : decide (1 / 2 ≤ x k) = true :=
+    decide_eq_true (by linarith [(abs_le.mp (by simpa using hcoord k)).1])
+  have hother (j : Fin m) (hjk : j ≠ k) : decide (1 / 2 ≤ x j) = false :=
+    decide_eq_false (by linarith [(abs_le.mp (by simpa [Pi.single_eq_of_ne hjk] using hcoord j)).2])
+  unfold maxReadout thresholdBits
+  rw [List.findIdx_eq (by simp [k.isLt])]
+  refine ⟨by simpa using hk_true, fun j hj => ?_⟩
+  have hjk : (⟨j, by omega⟩ : Fin m) ≠ k := fun h => by
+    have := congrArg Fin.val h
+    dsimp at this
+    omega
+  simpa using hother ⟨j, by omega⟩ hjk
+
+/-- **Remaining circuit-compilation hypotheses for the conditional bounded-entry `MAX ∈ FCLOG`
+step** (a step after [BenHurSiegelmannFishman2002], §§4 and 7; discharging these obligations and
+arbitrary-bit-width input rescaling for the unconditional `MAX ∈ FCLOG` theorem is tracked in
+#15231): all dynamical obligations — `IsElementaryFamily`, `AC⁰` formula depth, exact ODE
+trajectory, unconditional full-dimensional basin attraction (`attractsExponentiallyOn_maxBasin`),
+unconditional Hurwitz stability and spectral radius bounds (`isHurwitz_maxJacobian`,
+`norm_le_of_mem_spectrum_maxJacobian`), reference characteristic time `τ_ref = 1`, quantized
+threshold readout, and `Θ(log m)` halting bounds — are proved unconditionally above. Only the five
+`D`-uniform circuit-compilation obligations remain here. -/
+structure MaxFlowHypotheses (B : ℕ) (D : UniformityDiscipline) : Prop where
+  /-- Uniform extraction of `a.entries.length` in `D.paramClass`. -/
+  shape_uniform : BitComputableIn D.paramClass (encBoundedMaxInstance B) encUnary
+    (fun a => a.entries.length)
+  /-- Uniform extraction of rational parameters `maxParams a.toMaxInstance` in `D.paramClass`. -/
+  params_uniform : BitComputableIn D.paramClass (encBoundedMaxInstance B) encRatList
+    (fun a => List.ofFn (maxParams a.toMaxInstance))
+  /-- Uniform generation of `maxVectorField (max m 1)` in `D.fieldClass`. -/
+  field_uniform : BitComputableIn D.fieldClass encUnary encFieldSpec
+    (fun m => ⟨max m 1, max m 1, maxVectorField (max m 1)⟩)
+  /-- Uniform `D.initClass` (`NC`) initialization of `(1 / m, ..., 1 / m)`. -/
+  init_uniform : BitComputableIn D.initClass (encBoundedMaxInstance B) encRatList
+    (fun a => List.ofFn fun _ : Fin a.entries.length => ((a.entries.length : ℚ))⁻¹)
+  /-- Uniform `D.paramClass` decoding of the first `true` threshold bit index. -/
+  decode_uniform : BitComputableIn D.paramClass encBits encNat (fun bs => bs.findIdx id)
+
+private theorem max_length_eq (a : MaxInstance) : max a.entries.length 1 = a.entries.length := by
+  have := a.two_le_length
+  exact max_eq_left (by omega)
+
+private theorem max_cast_attracts (a : MaxInstance) {n : ℕ} (hn : n = a.entries.length) :
+    AttractsExponentiallyOn (evalField (maxVectorField n) (fun i => maxParams a (Fin.cast hn i)))
+      {x | (fun i => x (Fin.cast hn.symm i)) ∈ maxBasin (maxParams a) a.maxIdx}
+      (fun i => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i)) := by
+  subst hn
+  have hck : (1 : ℝ) ≤ (maxParams a a.maxIdx : ℝ) := by
+    have := a.pos a.maxIdx
+    dsimp [maxParams]
+    exact_mod_cast (by omega : (1 : ℤ) ≤ a.entries[a.maxIdx])
+  have hgap : ∀ j : Fin a.entries.length, j ≠ a.maxIdx →
+      (maxParams a j : ℝ) + 1 ≤ (maxParams a a.maxIdx : ℝ) := fun j hjk => by
+    have := a.strict_max j hjk
+    dsimp [maxParams]
+    exact_mod_cast (by omega : a.entries[j] + 1 ≤ a.entries[a.maxIdx])
+  exact attractsExponentiallyOn_maxBasin a.two_le_length (maxParams a) a.maxIdx hck hgap
+
+private theorem max_cast_hurwitz (a : MaxInstance) {n : ℕ} (hn : n = a.entries.length) :
+    (jacobianMatrix (evalField (maxVectorField n) (fun i => maxParams a (Fin.cast hn i)))
+      (fun i => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i))).IsHurwitz := by
+  subst hn
+  simp only [Fin.cast_refl, id_eq]
+  rw [jacobianMatrix_max a.two_le_length]
+  exact isHurwitz_maxJacobian (maxParams a) a.maxIdx
+    (by dsimp [maxParams]; exact_mod_cast a.pos a.maxIdx)
+    fun i hi => by dsimp [maxParams]; exact_mod_cast a.strict_max i hi
+
+private theorem max_cast_spectral {B : ℕ} (a : BoundedMaxInstance B) {n : ℕ}
+    (hn : n = a.entries.length) {μ : ℂ}
+    (hμ : μ ∈ spectrum ℂ ((jacobianMatrix
+      (evalField (maxVectorField n) (fun i => maxParams a.toMaxInstance (Fin.cast hn i)))
+      (fun i => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i))).map
+        (algebraMap ℝ ℂ))) :
+    ‖μ‖ ≤ (B : ℝ) := by
+  subst hn
+  simp only [Fin.cast_refl, id_eq] at hμ
+  rw [jacobianMatrix_max a.two_le_length] at hμ
+  refine norm_le_of_mem_spectrum_maxJacobian (maxParams a.toMaxInstance) a.maxIdx
+    (fun i => by dsimp [maxParams]; exact_mod_cast (a.pos i).le)
+    (by dsimp [maxParams]; exact_mod_cast a.le_bound a.maxIdx)
+    (fun i => ?_) hμ
+  by_cases hi : i = a.maxIdx
+  · simp [hi]
+  · exact le_of_lt (by dsimp [maxParams]; exact_mod_cast a.strict_max i hi)
+
+private theorem max_cast_speed {B : ℕ} (a : BoundedMaxInstance B) {n : ℕ}
+    (hn : n = a.entries.length) (t : ℝ) :
+    ‖evalField (maxVectorField n) (fun i => maxParams a.toMaxInstance (Fin.cast hn i))
+      (fun i => maxTrajectory (maxParams a.toMaxInstance) t (Fin.cast hn i))‖ ≤ 2 * (B : ℝ) := by
+  subst hn
+  simp only [Fin.cast_refl, id_eq]
+  have hB0 : (0 : ℝ) ≤ (B : ℝ) := Nat.cast_nonneg B
+  rw [pi_norm_le_iff_of_nonneg (by positivity)]
+  intro i
+  rw [evalField_maxVectorField a.two_le_length]
+  have hsimp := maxTrajectory_mem_openSimplex (by have := a.two_le_length; omega)
+    (maxParams a.toMaxInstance) t
+  have hxi1 : maxTrajectory (maxParams a.toMaxInstance) t i ≤ 1 := by
+    rw [← hsimp.2]
+    exact Finset.single_le_sum (fun j _ => (hsimp.1 j).le) (Finset.mem_univ i)
+  have havg_lo : (0 : ℝ) ≤ ∑ j : Fin a.entries.length,
+      (maxParams a.toMaxInstance j : ℝ) * maxTrajectory (maxParams a.toMaxInstance) t j :=
+    Finset.sum_nonneg fun j _ =>
+      mul_nonneg (by dsimp [maxParams]; exact_mod_cast (a.pos j).le) (hsimp.1 j).le
+  have havg_hi : ∑ j : Fin a.entries.length,
+      (maxParams a.toMaxInstance j : ℝ) * maxTrajectory (maxParams a.toMaxInstance) t j ≤
+      (B : ℝ) := by
+    calc ∑ j : Fin a.entries.length,
+          (maxParams a.toMaxInstance j : ℝ) * maxTrajectory (maxParams a.toMaxInstance) t j
+        ≤ ∑ j : Fin a.entries.length, (B : ℝ) * maxTrajectory (maxParams a.toMaxInstance) t j :=
+          Finset.sum_le_sum fun j _ =>
+            mul_le_mul_of_nonneg_right (by dsimp [maxParams]; exact_mod_cast a.le_bound j)
+              (hsimp.1 j).le
+      _ = (B : ℝ) * ∑ j : Fin a.entries.length, maxTrajectory (maxParams a.toMaxInstance) t j :=
+          (Finset.mul_sum ..).symm
+      _ = (B : ℝ) := by rw [hsimp.2, mul_one]
+  have hci_pos : (0 : ℝ) < (maxParams a.toMaxInstance i : ℝ) := by
+    dsimp [maxParams]; exact_mod_cast a.pos i
+  have hci_le : (maxParams a.toMaxInstance i : ℝ) ≤ (B : ℝ) := by
+    dsimp [maxParams]; exact_mod_cast a.le_bound i
+  rw [Real.norm_eq_abs, abs_mul, abs_of_pos (hsimp.1 i)]
+  have hdiff : |(maxParams a.toMaxInstance i : ℝ) - ∑ j : Fin a.entries.length,
+      (maxParams a.toMaxInstance j : ℝ) * maxTrajectory (maxParams a.toMaxInstance) t j| ≤
+        2 * (B : ℝ) :=
+    abs_le.mpr ⟨by linarith, by linarith⟩
+  nlinarith [hsimp.1 i, hxi1, hdiff]
+
+private theorem max_cast_integralCurve (a : MaxInstance) {n : ℕ} (hn : n = a.entries.length) :
+    IsIntegralCurveOn (fun t i => maxTrajectory (maxParams a) t (Fin.cast hn i))
+      (fun _ => evalField (maxVectorField n) (fun i => maxParams a (Fin.cast hn i)))
+      (Set.Ici 0) := by
+  subst hn
+  exact isIntegralCurveOn_maxTrajectory a.two_le_length (maxParams a)
+
+private theorem max_cast_readout (a : MaxInstance) {n : ℕ} (hn : n = a.entries.length)
+    (x : Fin n → ℝ)
+    (hx : x ∈ Metric.closedBall
+      (fun i : Fin n => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i)) (1 / 4)) :
+    maxReadout x = a.maxIdx.val := by
+  subst hn
+  exact maxReadout_eq_of_mem_closedBall a.maxIdx hx
+
+private theorem max_cast_haltingTime (a : MaxInstance) {n : ℕ} (hn : n = a.entries.length) :
+    haltingTime (fun t i => maxTrajectory (maxParams a) t (Fin.cast hn i))
+      (Metric.closedBall
+        (fun i : Fin n => Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast hn i))
+        (1 / 4)) ≤
+      Real.log (4 * (a.entries.length : ℝ)) := by
+  subst hn
+  refine haltingTime_maxTrajectory_le (maxParams a) a.maxIdx fun j hjk => ?_
+  have := a.strict_max j hjk
+  dsimp [maxParams]
+  exact_mod_cast (by omega : a.entries[j] + 1 ≤ a.entries[a.maxIdx])
+
+private theorem max_paramBound {B : ℕ} (a : BoundedMaxInstance B)
+    (i : Fin (max a.entries.length 1)) :
+    |maxParams a.toMaxInstance (Fin.cast (max_length_eq a.toMaxInstance) i)| ≤ (B : ℚ) := by
+  have h1 : (0 : ℚ) < maxParams a.toMaxInstance (Fin.cast (max_length_eq a.toMaxInstance) i) := by
+    dsimp [maxParams]
+    exact_mod_cast a.pos (Fin.cast (max_length_eq a.toMaxInstance) i)
+  have h2 : maxParams a.toMaxInstance (Fin.cast (max_length_eq a.toMaxInstance) i) ≤ (B : ℚ) := by
+    dsimp [maxParams]
+    exact_mod_cast a.le_bound (Fin.cast (max_length_eq a.toMaxInstance) i)
+  rw [abs_of_pos h1]
+  exact h2
+
+private theorem max_formula_depth {B : ℕ} (H : MaxFlowHypotheses B nc1Discipline) :
+    nc1Discipline.HasFormulaDepth (fun m => maxVectorField (max m 1)) := by
+  have hac0 : ac0Discipline.HasFormulaDepth (fun m => maxVectorField (max m 1)) :=
+    let ⟨c, hc⟩ := hasFormulaDepth_ac0_maxVectorField
+    ⟨c, fun m i => hc (max m 1) i⟩
+  obtain ⟨p, hp, hlen⟩ := H.field_uniform.polyOutLen
+  exact hasFormulaDepth_nc1_of_ac0 hac0 ⟨p, hp, fun m => by simpa using hlen m⟩
+
+private theorem max_init_mem_region (a : MaxInstance) :
+    (fun _ : Fin a.entries.length => (((a.entries.length : ℚ)⁻¹ : ℚ) : ℝ)) ∈
+      maxBasin (maxParams a) a.maxIdx := by
+  have hpos : (0 : ℝ) < (a.entries.length : ℝ) := by
+    have := a.two_le_length
+    exact_mod_cast (by omega : 0 < a.entries.length)
+  refine openSimplex_subset_maxBasin (maxParams a) a.maxIdx ⟨fun _ => ?_, ?_⟩
+  · simp only [Rat.cast_inv, Rat.cast_natCast]
+    exact inv_pos.mpr hpos
+  · simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+      Rat.cast_inv, Rat.cast_natCast]
+    exact mul_inv_cancel₀ hpos.ne'
+
+private theorem max_stateBound (a : MaxInstance) (t : ℝ) :
+    ‖fun i : Fin (max a.entries.length 1) =>
+      maxTrajectory (maxParams a) t (Fin.cast (max_length_eq a) i)‖ ≤ 1 := by
+  rw [pi_norm_le_iff_of_nonneg zero_le_one]
+  intro i
+  have hsimp := maxTrajectory_mem_openSimplex (by have := a.two_le_length; omega) (maxParams a) t
+  rw [Real.norm_eq_abs, abs_of_pos (hsimp.1 _), ← hsimp.2]
+  exact Finset.single_le_sum (fun j _ => (hsimp.1 j).le) (Finset.mem_univ _)
+
+private noncomputable def boundedMaxSystem (B : ℕ) (hB : 2 ≤ B)
+    (H : MaxFlowHypotheses B nc1Discipline) :
+    ContinuousTimeSystem (encBoundedMaxInstance B) encNat nc1Discipline where
+  shape := fun a => a.entries.length
+  dim := fun m => max m 1
+  dim_pos := fun m => Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_right m 1)
+  dim_poly := PolynomiallyBounded.of_forall_le 1 1 fun m => by simp
+  paramDim := fun m => max m 1
+  paramDim_poly := PolynomiallyBounded.of_forall_le 1 1 fun m => by simp
+  params := fun a i => maxParams a.toMaxInstance (Fin.cast (max_length_eq a.toMaxInstance) i)
+  exists_paramBound := ⟨(B : ℚ), max_paramBound⟩
+  field := fun m => maxVectorField (max m 1)
+  elementary := {
+    exists_constSet :=
+      let ⟨C, hC⟩ := isElementaryFamily_maxVectorField.exists_constSet
+      ⟨C, fun m i => hC (max m 1) i⟩
+    exists_degBound :=
+      let ⟨D, hD⟩ := isElementaryFamily_maxVectorField.exists_degBound
+      ⟨D, fun m i => hD (max m 1) i⟩
+    exists_coeffBound :=
+      let ⟨C, hC, hc⟩ := isElementaryFamily_maxVectorField.exists_coeffBound
+      ⟨C, hC, fun m i s => hc (max m 1) i s⟩
+    noParamMul := fun m i => isElementaryFamily_maxVectorField.noParamMul (max m 1) i
+  }
+  shape_uniform := H.shape_uniform
+  params_uniform := by
+    convert H.params_uniform using 1
+    funext a
+    exact List.ext_getElem (by simp [max_length_eq a.toMaxInstance]) fun _ _ _ => by simp
+  field_uniform := H.field_uniform
+  formula_depth := max_formula_depth H
+  init := fun a _ => ((a.entries.length : ℚ))⁻¹
+  init_uniform := by
+    convert H.init_uniform using 1
+    funext a
+    exact List.ext_getElem (by simp [max_length_eq a.toMaxInstance]) fun _ _ _ => by simp
+  attractor := fun a i =>
+    Pi.single (M := fun _ => ℝ) a.maxIdx (1 : ℝ) (Fin.cast (max_length_eq a.toMaxInstance) i)
+  region := fun a =>
+    {x | (fun i : Fin a.entries.length => x (Fin.cast (max_length_eq a.toMaxInstance).symm i)) ∈
+      maxBasin (maxParams a.toMaxInstance) a.maxIdx}
+  init_mem_region a := max_init_mem_region a.toMaxInstance
+  attracts a := max_cast_attracts a.toMaxInstance (max_length_eq a.toMaxInstance)
+  precision := fun _ => 1 / 4
+  precision_pos := fun _ => by norm_num
+  precision_lt_half := fun _ => by norm_num
+  trajectory := fun a t i =>
+    maxTrajectory (maxParams a.toMaxInstance) t (Fin.cast (max_length_eq a.toMaxInstance) i)
+  trajectory_init a := funext fun _ => by simp [maxTrajectory_zero]
+  trajectory_isIntegralCurveOn a :=
+    max_cast_integralCurve a.toMaxInstance (max_length_eq a.toMaxInstance)
+  exists_stateBound := ⟨1, fun a t _ => max_stateBound a.toMaxInstance t⟩
+  exists_speedBound := ⟨2 * (B : ℝ), fun a t _ =>
+    max_cast_speed a (max_length_eq a.toMaxInstance) t⟩
+  attractor_hurwitz a := max_cast_hurwitz a.toMaxInstance (max_length_eq a.toMaxInstance)
+  exists_spectralBound := ⟨(B : ℝ), fun a _ hμ =>
+    max_cast_spectral a (max_length_eq a.toMaxInstance) hμ⟩
+  decode := fun bs => bs.findIdx id
+  decode_uniform := H.decode_uniform
+  ref := ⟨maxRefInstance, fun i => by fin_cases i <;> simp [maxRefInstance] <;> omega⟩
+
+/-- Conditional intermediate step toward `MAX ∈ FCLOG` — not the unconditional cited
+`MAX ∈ FCLOG` result of [BenHurSiegelmannFishman2002], §§4 and 7 (discharging `MaxFlowHypotheses`
+and arbitrary-bit-width input rescaling to obtain the unconditional theorem is tracked in #15231).
+For bounded-entry instances `BoundedMaxInstance B` (`2 ≤ B`), assuming the five
+`LogspaceUniformNC 1` / `NC` circuit-compilation hypotheses `MaxFlowHypotheses B nc1Discipline`
+places `boundedMaxIndexFun B` in `FCLOG (encBoundedMaxInstance B) encNat`; all dynamical,
+full-basin attraction, Hurwitz stability, spectral, readout, and `Θ(log m)` halting-time
+obligations are discharged unconditionally above. -/
+theorem boundedMaxIndex_mem_FCLOG_of_hypotheses (B : ℕ) (hB : 2 ≤ B)
+    (H : MaxFlowHypotheses B nc1Discipline) :
+    boundedMaxIndexFun B ∈ FCLOG (encBoundedMaxInstance B) encNat := by
+  let S := boundedMaxSystem B hB H
+  have htau : S.refCharacteristicTime = 1 := characteristicTime_maxRefJacobian
+  refine ⟨S, 1, Real.log 4, zero_le_one, Real.log_nonneg (by norm_num), ?_, ?_⟩
+  · intro a x hx
+    exact max_cast_readout a.toMaxInstance (max_length_eq a.toMaxInstance) x hx
+  · intro a
+    rw [ContinuousTimeSystem.normalizedHaltingTime, htau, div_one, one_mul]
+    have hhalt : S.haltingTimeAt a ≤ Real.log (4 * (a.entries.length : ℝ)) :=
+      max_cast_haltingTime a.toMaxInstance (max_length_eq a.toMaxInstance)
+    have hm_pos : (0 : ℝ) < (a.entries.length : ℝ) := by
+      have := a.two_le_length
+      exact_mod_cast (by omega : 0 < a.entries.length)
+    have hlen : a.entries.length ≤ (encBoundedMaxInstance B a).length :=
+      Turing.MultiTapeTM.length_le_length_encList encIntBin a.entries
+    have hlog_le : Real.log (a.entries.length : ℝ) ≤
+        Real.log (((encBoundedMaxInstance B a).length : ℝ) + 2) :=
+      Real.log_le_log hm_pos (by cast_linarith [hlen])
+    have hmul : Real.log (4 * (a.entries.length : ℝ)) =
+        Real.log 4 + Real.log (a.entries.length : ℝ) :=
+      Real.log_mul (by norm_num) hm_pos.ne'
+    linarith
+
+end Cslib.Complexity.ContinuousTime

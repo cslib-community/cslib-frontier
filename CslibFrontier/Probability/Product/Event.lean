@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.Product
 public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Foundations.Probability.SecondMoment
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
@@ -41,8 +42,7 @@ open scoped ENNReal
 theorem toOuterMeasure_pi_eq {ι : Type*} [Fintype ι] {α : ι → Type*} [∀ i, Finite (α i)]
     (p : ∀ i, PMF (α i)) (i : ι) (a : α i) :
     (pi p).toOuterMeasure {x | x i = a} = p i a := by
-  rw [show {x : ∀ i, α i | x i = a} = (fun x => x i) ⁻¹' {a} from rfl,
-    ← PMF.toOuterMeasure_map_apply, pi_map_eval, PMF.toOuterMeasure_apply_singleton]
+  rw [← map_apply_eq_toOuterMeasure (pi p) (fun x => x i) a, pi_map_eval]
 
 /-- Two distinct coordinates of an independent product collide with probability `1 / |γ|` when the
 first is uniform on a finite nonempty type `γ`. -/
@@ -50,10 +50,8 @@ theorem toOuterMeasure_pi_eq_of_uniform {ι γ : Type*} [Fintype ι] [Fintype γ
     (p : ι → PMF γ) {x y : ι} (hxy : x ≠ y) (hx : p x = PMF.uniformOfFintype γ) :
     (pi p).toOuterMeasure {H | H x = H y} = (Fintype.card γ : ℝ≥0∞)⁻¹ := by
   classical
-  have hset : {H : ι → γ | H x = H y} = (fun H => decide (H x = H y)) ⁻¹' {true} :=
-    Set.ext fun _ => by simp
-  rw [hset, ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton, PMF.map,
-    Function.comp_def, ← bind_pi_update p y fun w H => PMF.pure (decide (H x = w))]
+  rw [← map_decide_apply_true, PMF.map, Function.comp_def,
+    ← bind_pi_update p y fun w H => PMF.pure (decide (H x = w))]
   refine bind_apply_of_forall _ fun w => ?_
   have h := pi_map_eval (Function.update p y (PMF.pure w)) x
   rw [Function.update_of_ne hxy, hx] at h

@@ -368,7 +368,7 @@ theorem law_bind {C D T U : Type}
         (ProbOracleComp.runWith oracle (prog₂ a) r.2).map (fun q => (F a q.1, q.2))) :
     (μ.bind ν).map (fun q => (td q.1, q.2)) =
       (ProbOracleComp.runWith oracle (prog₁ >>= fun a => (fun b => (a, b)) <$> prog₂ a) s).map
-        (fun q => (F q.1.1 q.1.2, q.2)) := by
+        (fun ((a, b), s') => (F a b, s')) := by
   classical
   let H (p : α × OracleState) : PMF (U × OracleState) :=
     (ProbOracleComp.runWith oracle (prog₂ p.1) p.2).map (fun q => (F p.1 q.1, q.2))

@@ -10,14 +10,11 @@ module
 public import CslibFrontier.Computability.Machines.Turing.TM2.Simulation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListToBits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOptionPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeTermination
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.VariableBase
 import CslibFrontier.Foundations.Computability.StateTransition
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # From Mathlib TM2 computations to CSLib polynomial time
@@ -133,12 +130,10 @@ def haltRound (M : Λ → Stmt Γ Λ σ) (o : Option (Cfg Γ Λ σ)) : Option (C
 encoded by `encSilentOption encCfg`. -/
 theorem haltRound_polyTime [Fintype K] [Finite Λ] [Finite σ] [∀ k, Finite (Γ k)] :
     ComputableInPolyTime (haltRound M) (encSilentOption encCfg) (encSilentOption encCfg) := by
+  have := stepTotal_polyTime M
   refine optionElimWithInput (body := fun _ c => if c.l.isSome then some (stepTotal M c) else none)
-    id' (const none) ?_
-  have hc := snd (encSilentOption (encCfg (Γ := Γ) (Λ := Λ) (σ := σ)))
-    (encCfg (Γ := Γ) (Λ := Λ) (σ := σ))
-  exact ite' (encC := encBool) ((of_finite Option.isSome).comp (cfg_label.comp hc))
-    ((optionSome encCfg).comp ((stepTotal_polyTime M).comp hc)) (const none)
+    id' (const none) (((of_finite (encOut := encBool) Option.isSome).comp
+      (cfg_label.comp (snd _ _))).ite' (by polytime) (const none))
 
 /-- Along a run through unhalted configurations, the native loop follows the padded run. -/
 theorem iterate_haltRound {a : Cfg Γ Λ σ} {T : ℕ}
@@ -186,11 +181,7 @@ theorem computableInTimeAndSpace_of_outputsInTime (tm : FinTM2) [∀ k, Finite (
   let start : α → Cfg tm.Γ tm.Λ tm.σ := fun a => initList tm (inp a)
   let fin : Option (Cfg tm.Γ tm.Λ tm.σ) → List Bool :=
     fun o => (o.map fun c => read (c.stk tm.k₁)).getD []
-  have hfin : ComputableInPolyTime fin (encSilentOption encCfg) encBits :=
-    optionGetDWithInput (optionMapWithInput
-      (f := fun _ (c : Cfg tm.Γ tm.Λ tm.σ) => read (c.stk tm.k₁)) id'
-      ((hread.comp ((dpi_apply (fun k => encList (encFinite (tm.Γ k))) tm.k₁).comp
-        cfg_stacks)).comp (snd _ _))) (const [])
+  have hfin : ComputableInPolyTime fin (encSilentOption encCfg) encBits := by polytime [fin]
   obtain ⟨Cs, hCs⟩ := stepTotal_stack_bound tm.m
   obtain ⟨A, hA⟩ := length_encCfg_le (Γ := tm.Γ) (Λ := tm.Λ) (σ := tm.σ)
   let L : α → ℕ := fun a => (encList (encFinite (tm.Γ tm.k₀)) (inp a)).length
@@ -247,13 +238,10 @@ theorem computableInTimeAndSpace_bool_of_outputsInTime {α : Type} (enc : α ↪
       (fun a => c * (T a + (enc a).length + 1) ^ d) := by
   classical
   let dec : tm.Γ tm.k₁ → Bool := fun x => decide (x = eout true)
-  have hinp : ComputableInPolyTime (fun a => (enc a).map ein) enc
-      (encList (encFinite (tm.Γ tm.k₀))) :=
-    (map (of_finite ein (encIn := encBool))).comp
-      (bitsToList.comp (of_eq (encOut := encBits) fun _ => rfl))
-  have hread : ComputableInPolyTime (fun o => o.map dec) (encList (encFinite (tm.Γ tm.k₁)))
-      encBits := listToBits.comp (map (of_finite dec (encOut := encBool)))
-  refine computableInTimeAndSpace_of_outputsInTime tm hinp hread T fun a => ⟨[eout (g a)], ?_, h a⟩
+  have : ComputableInPolyTime (fun a => enc a) enc encBits := of_eq fun _ => rfl
+  have := of_finite ein (encIn := encBool) (encOut := encFinite (tm.Γ tm.k₀))
+  refine computableInTimeAndSpace_of_outputsInTime tm (inp := fun a => (enc a).map ein)
+    (by polytime) (read := fun o => o.map dec) (by polytime) T fun a => ⟨[eout (g a)], ?_, h a⟩
   have : dec (eout (g a)) = g a := by
     cases hg : g a
     · simp only [dec, decide_eq_false_iff_not]
@@ -277,15 +265,13 @@ theorem computableInPolyTime_encList {α β αΓ βΓ : Type} [Finite αΓ]
     ComputableInPolyTime f
       ((⟨ea, ha⟩ : α ↪ List αΓ).trans (encList encA))
       ((⟨eb, hb⟩ : β ↪ List βΓ).trans (encList encB)) := by
-  have hinput : ComputableInPolyTime ea
-      ((⟨ea, ha⟩ : α ↪ List αΓ).trans (encList encA))
-      (encList encA) := of_eq fun _ => rfl
+  have : ComputableInPolyTime ea
+      ((⟨ea, ha⟩ : α ↪ List αΓ).trans (encList encA)) (encList encA) := of_eq fun _ => rfl
+  have := of_finite h.inputAlphabet.symm (encIn := encA) (encOut := encFinite (h.tm.Γ h.tm.k₀))
   have hrun := (TM2.run_polyTime h.tm h.time).comp
-    ((map (of_finite h.inputAlphabet.symm (encOut := encFinite (h.tm.Γ h.tm.k₀)))).comp hinput)
-  have hword := (map (of_finite h.outputAlphabet (encOut := encB))).comp
-    ((dpi_apply (fun k => encList (encFinite (h.tm.Γ k))) h.tm.k₁).comp
-      (TM2.cfg_stacks.comp hrun))
-  refine hword.of_enc_eq fun a => ?_
+    (g := fun a => (ea a).map h.inputAlphabet.symm) (by polytime)
+  refine ((map (of_finite h.outputAlphabet (encOut := encB))).comp
+    ((dpi_apply _ h.tm.k₁).comp (TM2.cfg_stacks.comp hrun))).of_enc_eq fun a => ?_
   have heval := TM2.iterate_stepTotal_of_evals h.tm _ _ _ (h.outputsFun a)
   simp only [Equiv.invFun_as_coe] at heval
   dsimp only [Function.comp_def, Function.Embedding.trans_apply]

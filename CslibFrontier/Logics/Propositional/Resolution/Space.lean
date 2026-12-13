@@ -125,16 +125,24 @@ variable {φ : CNF V} {s t : ℕ}
 theorem configLTS_tr {M M' : Finset (Clause V)} {m : ConfigMove V} :
     (φ.configLTS s).Tr M m M' ↔ φ.ConfigStep M m M' ∧ M'.card ≤ s := Iff.rfl
 
-/-- A run within space `s` is a run within any larger space. -/
-theorem configLTS_mTr_mono (hst : s ≤ t) {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
-    (h : (φ.configLTS s).MTr M ms M') : (φ.configLTS t).MTr M ms M' := by
+/-- Transport a multi-step `ConfigStep` run along a weaker configuration invariant `P → Q`. -/
+theorem configStep_mTr_mono {P Q : Finset (Clause V) → Prop} (hPQ : ∀ A, P A → Q A)
+    {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
+    (h : ({ Tr := fun A mv B => φ.ConfigStep A mv B ∧ P B } :
+      LTS (Finset (Clause V)) (ConfigMove V)).MTr M ms M') :
+    ({ Tr := fun A mv B => φ.ConfigStep A mv B ∧ Q B } :
+      LTS (Finset (Clause V)) (ConfigMove V)).MTr M ms M' := by
   induction h with
   | refl => exact .refl
-  | stepL h _ ih => exact .stepL ⟨h.1, h.2.trans hst⟩ ih
+  | stepL hstep _ ih => exact .stepL ⟨hstep.1, hPQ _ hstep.2⟩ ih
 
-/-- A configuration reachable from one of derivable clauses consists of derivable clauses. -/
-theorem derives_of_configLTS_mTr {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
-    (h : (φ.configLTS s).MTr M ms M') (hM : ∀ c ∈ M, φ.Derives c) : ∀ c ∈ M', φ.Derives c := by
+/-- A configuration reachable via `ConfigStep` from derivable clauses consists of derivable
+clauses. -/
+theorem derives_of_configStep_mTr {P : Finset (Clause V) → Prop}
+    {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
+    (h : ({ Tr := fun A mv B => φ.ConfigStep A mv B ∧ P B } :
+      LTS (Finset (Clause V)) (ConfigMove V)).MTr M ms M')
+    (hM : ∀ c ∈ M, φ.Derives c) : ∀ c ∈ M', φ.Derives c := by
   induction h with
   | refl => exact hM
   | stepL hstep _ ih =>
@@ -145,6 +153,16 @@ theorem derives_of_configLTS_mTr {M M' : Finset (Clause V)} {ms : List (ConfigMo
       exact (Finset.mem_insert.1 hc).elim
         (· ▸ .resolvent v (hM _ h₁) (hM _ h₂) hv₁ hv₂) (hM c)
     | erase _ => exact hM c (Finset.mem_of_mem_erase hc)
+
+/-- A run within space `s` is a run within any larger space. -/
+theorem configLTS_mTr_mono (hst : s ≤ t) {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
+    (h : (φ.configLTS s).MTr M ms M') : (φ.configLTS t).MTr M ms M' :=
+  configStep_mTr_mono (fun _ hle => hle.trans hst) h
+
+/-- A configuration reachable from one of derivable clauses consists of derivable clauses. -/
+theorem derives_of_configLTS_mTr {M M' : Finset (Clause V)} {ms : List (ConfigMove V)}
+    (h : (φ.configLTS s).MTr M ms M') (hM : ∀ c ∈ M, φ.Derives c) : ∀ c ∈ M', φ.Derives c :=
+  derives_of_configStep_mTr h hM
 
 /-- A run that introduces the empty clause into a configuration without it holds `3` clauses at
 some point. -/

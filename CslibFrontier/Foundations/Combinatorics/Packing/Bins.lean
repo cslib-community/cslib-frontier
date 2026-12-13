@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.EquivFin
@@ -81,12 +82,8 @@ theorem exists_assignment_to_bins (size : I → ℕ) (cap : D → ℕ) {B : ℕ}
     let q := Function.update p i (some d)
     have add (r : Option D → Prop) [DecidablePred r] (hr : ¬r none) :
         ∑ j with r (q j), size j = ∑ j with r (p j), size j + if r (some d) then size i else 0 := by
-      simp only [sum_filter]
-      rw [← sum_erase_add _ _ (mem_univ i), ← sum_erase_add _ (fun j => if r (p j) then _ else _)
-        (mem_univ i)]
-      simp only [q, Function.update_self, hi, hr, ↓reduceIte, add_zero]
-      congr 1
-      exact sum_congr rfl fun j hj => by simp only [Function.update_of_ne (ne_of_mem_erase hj)]
+      simpa only [sum_filter, hi, hr, ↓reduceIte, add_zero] using
+        sum_apply_update_add_of_mem (mem_univ i) (fun j o => if r o then size j else 0) p (some d)
     have hq : q ∈ valid := by
       refine mem_filter.mpr ⟨mem_univ _, fun j hj => ?_, fun b => ?_⟩
       · by_cases he : j = i

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Redundant
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Bind
@@ -575,41 +576,26 @@ theorem bridgeAdversary_verifyCostBounded
     (hA : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) draftVerifyCost) (A pk) q) :
     (bridgeAdversary com tag S policy bound A pk).IsQueryBounded q := by
   dsimp only [bridgeAdversary]
-  rw [← Nat.zero_add q, ← Nat.add_zero q]
-  refine (ProbOracleComp.IsQueryBounded.sample policy.init).bind fun pst₀ =>
-    (OracleComp.IsCostBounded.run_interpret (fun r st => ?_) hA
-      (IssuerState.mk pst₀ [] [] [])).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  rcases r with k | req
-  · simpa [OracleComp.sumHandler, StateT.run, StateT.lift] using
-      (ProbOracleComp.IsQueryBounded.sample
-        (spec := fun _ : Conservation.Request Nullifier Context Opening Commitment Sig =>
-          Option Sig)
-        (ProbComp.unifFin k)).bind fun a => OracleComp.IsCostBounded.pure (a, st) 0
-  · rcases req with ⟨ctx, hint⟩ | ireq | sreq <;>
-      simp only [OracleComp.sumHandler, Sum.elim_inr, StateT.run, bridgeHandler, draftQueryStep,
-        draftVerifyCost]
-    · rw [← Nat.zero_add 0]
-      exact (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
-    · cases acceptDraftIssue com bound ireq st with
-      | none => exact OracleComp.IsCostBounded.pure (none, st) 1
-      | some creq =>
-          dsimp only
-          rw [← Nat.add_zero 1]
-          refine (ProbOracleComp.IsQueryBounded.query creq).bind fun σ? => ?_
-          cases σ? <;> exact OracleComp.IsCostBounded.pure _ 0
-    · split_ifs with hpre
-      · rw [← Nat.zero_add 1]
-        refine (ProbOracleComp.IsQueryBounded.sample _).bind fun ⟨refund?, pst'⟩ => ?_
-        dsimp only
-        cases acceptedSpendRefund bound refund? with
-        | none => exact OracleComp.IsCostBounded.pure _ 1
-        | some refund =>
-            rw [← Nat.add_zero 1]
-            refine (ProbOracleComp.IsQueryBounded.query
-              (Conservation.Request.spend (sreq.toSpendRequest refund))).bind fun σ? => ?_
-            cases σ? <;> exact OracleComp.IsCostBounded.pure _ 0
-      · exact OracleComp.IsCostBounded.pure (none, st) 1
+  refine ProbOracleComp.isCostBounded_sample_bind fun pst₀ =>
+    (ProbOracleComp.IsCostBounded.run_interpret (fun req st => ?_) hA
+      (IssuerState.mk pst₀ [] [] [])).bind_pure
+  rcases req with ⟨ctx, hint⟩ | ireq | sreq <;>
+    simp only [StateT.run, bridgeHandler, draftQueryStep, draftVerifyCost]
+  · exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0
+  · cases acceptDraftIssue com bound ireq st with
+    | none => exact .pure (none, st) 1
+    | some creq =>
+      refine ProbOracleComp.isCostBounded_query_bind fun σ? => ?_
+      cases σ? <;> exact .pure _ 0
+  · split_ifs with hpre
+    · refine ProbOracleComp.isCostBounded_sample_bind fun ⟨refund?, pst'⟩ => ?_
+      dsimp only
+      cases acceptedSpendRefund bound refund? with
+      | none => exact .pure _ 1
+      | some refund =>
+        refine ProbOracleComp.isCostBounded_query_bind fun σ? => ?_
+        cases σ? <;> exact .pure _ 0
+    · exact .pure (none, st) 1
 
 /-- `bridgeAdversary` makes at most `q` queries to the `Conservation` oracle whenever `A` makes
 at most `q` draft-oracle queries (no runtime or polynomial-time certificate is claimed here; #7068).

@@ -429,7 +429,7 @@ theorem maxSatisfiedWeight_eq_bot_iff (φ : MaxSAT V) :
   | top => simpa [WithTop.none_eq_top] using φ.optimum_eq_top_iff.1 h
   | coe k =>
     have hne : φ.optimum ≠ ⊤ := by simp [h, WithTop.coe_ne_top]
-    simpa [WithTop.some_eq_coe, WithBot.coe_ne_bot] using φ.optimum_ne_top_iff.1 hne
+    simpa [WithTop.optionSome_eq_some, WithBot.coe_ne_bot] using φ.optimum_ne_top_iff.1 hne
 
 theorem satisfiedWeight_le_maxSatisfiedWeight {φ : MaxSAT V} {σ : V → Bool} (hσ : φ.feasible σ) :
     (φ.satisfiedWeight σ : WithBot ℕ) ≤ φ.maxSatisfiedWeight := by

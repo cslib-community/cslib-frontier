@@ -46,7 +46,7 @@ theorem reaches_assignsCode {P : CounterProgram} {w : List Bool} {B b r : ℕ} {
     (∀ i < k, ∀ regs' : List ℕ, (∀ j, (j < r ∨ r + k ≤ j) → regs'.getD j 0 = regs.getD j 0) →
       (e i).eval regs' = (e i).eval regs) →
     (∀ x ∈ regs, x ≤ B) → (∀ i < k, (e i).eval regs ≤ B) →
-    ∃ regs', P.Reaches w (P.Running B) (b, regs) (b + k, regs') ∧
+    ∃ regs', P.Reaches w (P.Running B) ⟨b, regs⟩ ⟨b + k, regs'⟩ ∧
       regs'.length = regs.length ∧
       (∀ j, (j < r ∨ r + k ≤ j) → regs'.getD j 0 = regs.getD j 0) ∧
       (∀ i < k, regs'.getD (r + i) 0 = (e i).eval regs) ∧ ∀ x ∈ regs', x ≤ B

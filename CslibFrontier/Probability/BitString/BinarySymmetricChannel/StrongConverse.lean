@@ -14,9 +14,9 @@ public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Order.Filter.AtTopBot.Archimedean
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -193,16 +193,12 @@ private theorem pow_mul_pow_ceil_le {p γ : ℝ} (hp0 : 0 ≤ p) (hp : p ≤ 1 /
     simp
   set a := ⌈(p - γ) * n⌉₊ with ha
   have hq : 0 < 1 - p := by linarith
-  have hlog : Real.log p ≤ Real.log (1 - p) := Real.log_le_log hpos (by linarith)
   have han : a ≤ n := Nat.ceil_le.mpr (by nlinarith [(n.cast_nonneg : (0 : ℝ) ≤ n)])
   have hpa : (p - γ) * n ≤ a := Nat.le_ceil _
-  have hpow : p ^ a * (1 - p) ^ (n - a) =
-      Real.exp (a * Real.log p + ((n : ℝ) - a) * Real.log (1 - p)) := by
-    rw [Real.exp_add, ← Real.log_pow, ← Nat.cast_sub han, ← Real.log_pow,
-      Real.exp_log (pow_pos hpos _), Real.exp_log (pow_pos hq _)]
-  rw [hpow, Real.exp_le_exp, Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog,
-    Real.negMulLog]
-  nlinarith [mul_le_mul_of_nonneg_right hpa (sub_nonneg.mpr hlog)]
+  have hsub : (1 - p) ^ (n - a) = (1 - p) ^ ((n : ℝ) - a) := by
+    rw [← Real.rpow_natCast, Nat.cast_sub han]
+  rw [hsub, Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog, Real.negMulLog]
+  real_log [hpa, show p ≤ 1 - p by linarith]
 
 /-- Fewer than `⌈(p - γ) n⌉₊` of the `n` bits flip with probability at most `exp (-2 γ ^ 2 n)`, by
 Hoeffding's inequality. -/
@@ -210,18 +206,19 @@ private theorem sum_filter_lt_ceil_le {p γ : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 
     ∑ k ∈ range (n + 1) with k < ⌈(p - γ) * n⌉₊, (n.choose k : ℝ) * p ^ k * (1 - p) ^ (n - k) ≤
       Real.exp (-(2 * γ ^ 2 * n)) := by
   have hq0 : 0 ≤ 1 - p := by linarith
-  refine (sum_le_sum_of_subset_of_nonneg (fun k hk => ?_) fun k _ _ => by positivity).trans
-    ((sum_filter_le_mul_sub_choose_mul_pow_le n hp0 hp1
-      (mul_nonneg hγ n.cast_nonneg)).trans_eq ?_)
-  · obtain ⟨hk, hka⟩ := mem_filter.mp hk
-    refine mem_filter.mpr ⟨hk, ?_⟩
-    have : (k : ℝ) < (p - γ) * n := Nat.lt_ceil.mp hka
-    linarith
-  · rcases eq_or_ne (n : ℝ) 0 with hn | hn
-    · rw [hn]
-      simp
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp only [Nat.cast_zero, mul_zero, neg_zero, Real.exp_zero]
+    exact (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ =>
+      by positivity).trans_eq (sum_choose_mul_pow_eq_one 0 p)
+  · refine (sum_le_sum_of_subset_of_nonneg (fun k hk => ?_) fun k _ _ => by positivity).trans
+      ((sum_filter_le_mul_sub_choose_mul_pow_le n hn hp0 hp1
+        (mul_nonneg hγ n.cast_nonneg)).trans_eq ?_)
+    · obtain ⟨hk, hka⟩ := mem_filter.mp hk
+      refine mem_filter.mpr ⟨hk, ?_⟩
+      have : (k : ℝ) < (p - γ) * n := Nat.lt_ceil.mp hka
+      linarith
     · congr 1
-      rw [div_eq_iff hn]
+      rw [div_eq_iff (Nat.cast_ne_zero.mpr hn.ne')]
       ring
 
 /-! ### The strong converse -/
@@ -258,28 +255,12 @@ private theorem exists_pos_bound (p : I) (hp : (p : ℝ) ≤ 1 / 2) {R : ℝ}
   have hT := sum_filter_lt_ceil_le hp0 hp1 hγ0.le n
   have hq := pow_mul_pow_ceil_le hp0 hp hγ0.le n
   rw [← hL] at hq
-  -- `2 ^ (R n) ≤ K`
-  have hK' : Real.exp (R * n * Real.log 2) ≤ K := by
-    rw [Real.logb, le_div_iff₀ hL2] at hRK
-    calc Real.exp (R * n * Real.log 2) ≤ Real.exp (Real.log K) := Real.exp_le_exp.mpr hRK
-      _ = K := Real.exp_log hK
-  have h2n : (2 : ℝ) ^ n = Real.exp (n * Real.log 2) := by
-    rw [← Real.log_pow, Real.exp_log (by positivity)]
   have hngL : n * (γ * L) ≤ n * (g / 2) := mul_le_mul_of_nonneg_left hγL hn
   have hsecond : 2 ^ n * ((p : ℝ) ^ ⌈((p : ℝ) - γ) * n⌉₊ * (1 - p) ^ (n - ⌈((p : ℝ) - γ) * n⌉₊)) /
       K ≤ Real.exp (-(g / 2 * n)) := by
-    rw [div_le_iff₀ hK, h2n]
-    calc Real.exp (n * Real.log 2) *
-          ((p : ℝ) ^ ⌈((p : ℝ) - γ) * n⌉₊ * (1 - p) ^ (n - ⌈((p : ℝ) - γ) * n⌉₊))
-        ≤ Real.exp (n * Real.log 2) * Real.exp (-(n * (Real.binEntropy p - γ * L))) := by
-          gcongr
-      _ = Real.exp (n * Real.log 2 - n * (Real.binEntropy p - γ * L)) := by
-          rw [← Real.exp_add, ← sub_eq_add_neg]
-      _ ≤ Real.exp (-(g / 2 * n) + R * n * Real.log 2) := by
-          rw [Real.exp_le_exp, hg]
-          nlinarith
-      _ = Real.exp (-(g / 2 * n)) * Real.exp (R * n * Real.log 2) := Real.exp_add _ _
-      _ ≤ Real.exp (-(g / 2 * n)) * K := by gcongr
+    refine (div_le_div_of_nonneg_right
+      (mul_le_mul_of_nonneg_left hq (by positivity)) hK.le).trans ?_
+    real_log [Real.logb, hRK, hg, hngL]
   have hd1 : Real.exp (-(2 * γ ^ 2 * n)) ≤ Real.exp (-(min (2 * γ ^ 2) (g / 2) * n)) :=
     Real.exp_le_exp.mpr (neg_le_neg (mul_le_mul_of_nonneg_right (min_le_left _ _) hn))
   have hd2 : Real.exp (-(g / 2 * n)) ≤ Real.exp (-(min (2 * γ ^ 2) (g / 2) * n)) :=

@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine, OpenAI
 -/
 
-import CslibFrontier.Foundations.Geometry.Polygonal.CircleConnector
+import CslibFrontier.Foundations.Geometry.Polygonal.CircleChord
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.EdgeTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 

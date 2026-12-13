@@ -20,9 +20,10 @@ natural-number functions, and bounded quantification. The bounded quantifiers ar
 analogues of Mathlib's `PrimrecPred.forall_lt` and `PrimrecPred.exists_lt`: a bound computed from
 the parameter, over a predicate decidable in the parameter and the bound variable together.
 Unbounded existential quantification of a computable predicate gives an r.e. predicate
-(`ComputablePred.rePred_exists`), and r.e. predicates are closed under substitution of computable
-functions (`REPred.comp`). A predicate is r.e. exactly when it is the domain of a code of
-`Nat.Partrec.Code`, evaluated at the encoded argument (`rePred_iff_exists_code`).
+(`Cslib.ForMathlib.ComputablePred.rePred_exists`), and r.e. predicates are closed under
+substitution of computable functions (`REPred.comp`). A predicate is r.e. exactly when it is the
+domain of a code of `Nat.Partrec.Code`, evaluated at the encoded argument
+(`rePred_iff_exists_code`).
 
 The generic form of an incompleteness argument: if `p` is not r.e., then every r.e. predicate that
 implies `p` misses a point of `p` (`REPred.exists_not_of_not_rePred`), and every decidable relation
@@ -34,16 +35,18 @@ agrees with `p` on a domain `D`, and find the point in `D`.
 
 ## Main results
 
-* `ComputablePred.and`, `ComputablePred.or`, `ComputablePred.imp`: Boolean closure.
+* `Cslib.ForMathlib.ComputablePred.and`, `ComputablePred.or`, `ComputablePred.imp`:
+  Boolean closure.
 * `ComputablePred.comp`: substitution of a computable function.
 * `ComputablePred.eq`, `ComputablePred.nat_le`, `ComputablePred.nat_lt`: comparisons of computable
   functions.
-* `ComputablePred.forall_lt`, `ComputablePred.exists_lt`: bounded quantification.
+* `ComputablePred.forall_lt`, `Cslib.ForMathlib.ComputablePred.exists_lt`: bounded quantification.
 * `ComputablePred.exists_mem_option`: existential quantification over a computable `Option`.
 * `ComputablePred.exists_mem_list`: existential quantification over a computable list.
 * `ComputablePred.forall_encode_lt`: universal quantification over the elements whose code lies
   below a computable bound.
-* `ComputablePred.rePred_exists`: unbounded existential quantification gives an r.e. predicate.
+* `Cslib.ForMathlib.ComputablePred.rePred_exists`: unbounded existential quantification gives an
+  r.e. predicate.
 * `REPred.comp`: substitution of a computable function into an r.e. predicate.
 * `REPred.exists_not_of_not_rePred`, `REPred.exists_not_of_not_exists_rePred_iff`: an r.e.
   predicate that implies a non-r.e. predicate misses one of its points.
@@ -57,9 +60,9 @@ agrees with `p` on a domain `D`, and find the point in `D`.
 
 public section
 
-namespace ComputablePred
+namespace Cslib.ForMathlib.ComputablePred
 
-variable {α β : Type*} [Primcodable α] [Primcodable β]
+variable {α : Type*} [Primcodable α]
 
 /-- Computable predicates are closed under conjunction. -/
 protected theorem and {p q : α → Prop} (hp : ComputablePred p) (hq : ComputablePred q) :
@@ -67,6 +70,12 @@ protected theorem and {p q : α → Prop} (hp : ComputablePred p) (hq : Computab
   let ⟨_, hp⟩ := hp
   let ⟨_, hq⟩ := hq
   Computable.computablePred <| (Primrec.and.to_comp.comp hp hq).of_eq fun _ => by simp
+
+end Cslib.ForMathlib.ComputablePred
+
+namespace ComputablePred
+
+variable {α β : Type*} [Primcodable α] [Primcodable β]
 
 /-- Computable predicates are closed under disjunction. -/
 protected theorem or {p q : α → Prop} (hp : ComputablePred p) (hq : ComputablePred q) :
@@ -128,12 +137,24 @@ theorem forall_lt {p : α → ℕ → Prop} (hp : ComputablePred (Function.uncur
   exact computable_iff.2 ⟨fun a => F (a, f a), hF.comp (Computable.pair Computable.id hf),
     funext fun a => propext (key a (f a)).symm⟩
 
+end ComputablePred
+
+namespace Cslib.ForMathlib.ComputablePred
+
+variable {α : Type*} [Primcodable α]
+
 /-- Bounded existential quantification preserves computability: if `p a i` is computable in
 `(a, i)` and the bound `f a` is computable, then `∃ i < f a, p a i` is computable. -/
 theorem exists_lt {p : α → ℕ → Prop} (hp : ComputablePred (Function.uncurry p)) {f : α → ℕ}
     (hf : Computable f) : ComputablePred fun a => ∃ i < f a, p a i :=
-  ((forall_lt (p := fun a i => ¬p a i) hp.not hf).not).of_eq fun _ => by
+  ((ComputablePred.forall_lt (p := fun a i => ¬p a i) hp.not hf).not).of_eq fun _ => by
     simp only [not_forall, not_not, exists_prop]
+
+end Cslib.ForMathlib.ComputablePred
+
+namespace ComputablePred
+
+variable {α β : Type*} [Primcodable α] [Primcodable β]
 
 /-- Existential quantification over the value of a computable `Option` preserves computability:
 if `p a b` is computable in `(a, b)` and `f` is computable, then `∃ b ∈ f a, p a b` is computable.
@@ -155,7 +176,8 @@ theorem exists_mem_list {p : α → β → Prop} (hp : ComputablePred (Function.
     exists_mem_option (p := fun x b => p x.1 b)
       (hp.comp ((Computable.fst.comp Computable.fst).pair Computable.snd))
       (Computable.list_getElem?.comp (hf.comp Computable.fst) Computable.snd)
-  exact (exists_lt hq (Computable.list_length.comp hf)).of_eq fun a =>
+  exact (Cslib.ForMathlib.ComputablePred.exists_lt hq (Computable.list_length.comp hf)).of_eq
+    fun a =>
     ⟨fun ⟨i, _, b, hb, h⟩ => ⟨b, List.mem_of_getElem? hb, h⟩, fun ⟨b, hb, h⟩ =>
       let ⟨i, hi, hib⟩ := List.getElem_of_mem hb
       ⟨i, hi, b, by simp [hi, hib], h⟩⟩
@@ -172,6 +194,12 @@ theorem forall_encode_lt {p : α → β → Prop} (hp : ComputablePred (Function
   refine (forall_lt (p := fun a n => ∀ b ∈ Encodable.decode₂ β n, p a b) hq hf).of_eq fun a =>
     ⟨fun h b hb => h _ hb b (Encodable.mem_decode₂.mpr rfl), fun h n hn b hb => h b ?_⟩
   rwa [Encodable.mem_decode₂.mp hb]
+
+end ComputablePred
+
+namespace Cslib.ForMathlib.ComputablePred
+
+variable {α β : Type*} [Primcodable α] [Primcodable β]
 
 /-- Unbounded existential quantification of a computable predicate is r.e.: search for a witness
 by `Nat.rfind` over the codes of `β`. -/
@@ -194,7 +222,7 @@ theorem rePred_exists {p : α → β → Prop} (hp : ComputablePred (Function.un
   | none => simp [f, hb] at hn
   | some b => exact ⟨b, by simpa [f, hb] using (Part.mem_some_iff.1 hn).symm⟩
 
-end ComputablePred
+end Cslib.ForMathlib.ComputablePred
 
 /-- Substituting a computable function into an r.e. predicate gives an r.e. predicate. -/
 theorem REPred.comp {α β : Type*} [Primcodable α] [Primcodable β] {p : β → Prop}
@@ -230,8 +258,9 @@ theorem exists_forall_not_of_not_exists_rePred_iff {D p : α → Prop} {P : α �
     (hP : ComputablePred (Function.uncurry P))
     (hp : ¬∃ T : α → Prop, REPred T ∧ ∀ a, D a → (T a ↔ p a)) (hsound : ∀ a b, P a b → p a) :
     ∃ a, D a ∧ p a ∧ ∀ b, ¬P a b :=
-  let ⟨a, ha, h, hS⟩ := (rePred_exists hP).exists_not_of_not_exists_rePred_iff hp
-    fun a ⟨b, hb⟩ => hsound a b hb
+  let ⟨a, ha, h, hS⟩ :=
+    (Cslib.ForMathlib.ComputablePred.rePred_exists hP).exists_not_of_not_exists_rePred_iff hp
+      fun a ⟨b, hb⟩ => hsound a b hb
   ⟨a, ha, h, fun b hb => hS ⟨b, hb⟩⟩
 
 /-- **A sound decidable proof relation for a non-r.e. predicate is incomplete.** If `p` is not
@@ -240,8 +269,9 @@ some point where `p` holds has no proof. -/
 theorem exists_forall_not_of_not_rePred {p : α → Prop} {P : α → β → Prop}
     (hP : ComputablePred (Function.uncurry P)) (hp : ¬REPred p) (hsound : ∀ a b, P a b → p a) :
     ∃ a, p a ∧ ∀ b, ¬P a b := by
-  obtain ⟨a, h, hS⟩ := (rePred_exists hP).exists_not_of_not_rePred hp
-    fun a ⟨b, hb⟩ => hsound a b hb
+  obtain ⟨a, h, hS⟩ :=
+    (Cslib.ForMathlib.ComputablePred.rePred_exists hP).exists_not_of_not_rePred hp
+      fun a ⟨b, hb⟩ => hsound a b hb
   exact ⟨a, h, fun b hb => hS ⟨b, hb⟩⟩
 
 end ComputablePred
