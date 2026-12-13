@@ -7,27 +7,23 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import Mathlib.Data.Nat.Bitwise
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
-import CslibFrontier.Foundations.Data.BitString.List.Binary
-import Mathlib.Data.Nat.Bitwise
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
+import CslibFrontier.Tactic.EncLen
 
 /-!
-# Explicit degrees for binary bitwise operations and shifts
+# Linear bounds for binary bitwise operations and right shift
 
-Bitwise operations consume both binary inputs in one zip-transducer pass. A
-binary shift count is read by a bounded fold and converted to a unary offset.
-The bound keeps all intermediate lengths linear even when the binary shift
-count represents a very large natural number.
-
-`natBitwise` gives the general bound behind `natAnd` and `natXor`.
-`binaryMinUnary` caps the offset for `natShiftRight`. The companion `natTwoPowUnary`
-writes a power of two when its exponent is already unary.
+`natBitwise` uses one zip-transducer pass for the operations behind `natAnd` and `natXor`.
+`binaryMinUnary` compares the binary shift count with a unary cap before converting the
+minimum back to unary. In `natShiftRight` the cap is the length of the dividend in bits.
+Thus even a large binary count needs only linear time and linear output length.
 -/
 
 public section
@@ -76,7 +72,7 @@ theorem natBitwise (op : Bool → Bool → Bool) (hz : op false false = false) :
     (f := fun p : ℕ × ℕ => (bitwiseZip op).run () p.1.bits p.2.bits)
     (enc₁ := encNat) (enc₂ := encNat) (encOut := encBits) (fun _ => rfl)
   have hnormalize := ComputableInO.bitsToNat.computableInDegree (d := 1) (e := 1)
-    ⟨1, fun _ => by simp⟩ ⟨1, fun _ => by simp⟩ le_rfl
+    DegreeBounded.self DegreeBounded.self le_rfl
   refine ((hnormalize.comp hraw).mono (d' := 1) (e' := 1)).of_enc_eq fun p => ?_
   change encNat (Nat.bitwise op p.1 p.2) =
     encNat (ofBits ((bitwiseZip op).run () p.1.bits p.2.bits))
@@ -97,61 +93,46 @@ theorem natXor :
     congrArg encNat <| Nat.eq_of_testBit_eq fun i => by
       rw [Nat.testBit_bitwise rfl, Nat.testBit_xor]
 
-private theorem cappedStep :
-    ComputableInDegree (fun p : (ℕ × ℕ) × Bool =>
-      let ((cap, value), bit) := p
-      min cap (2 * value + bit.toNat))
-      (encProd (encProd encUnary encUnary) encBool) encUnary 2 1 := by
-  have ha := (fst (encProd encUnary encUnary) encBool).fst'
-  have hv := (fst (encProd encUnary encUnary) encBool).snd'
-  have hb := (of_finite (encIn := encBool) (encMid := encUnary) Bool.toNat).comp
-    (snd (encProd encUnary encUnary) encBool)
-  have hv₂ := unaryAdd hv hv (d := 1) (e := 1) (by decide) (by decide)
-  have hsum := unaryAdd hv₂ hb (d := 1) (e := 1) (by decide) (by decide)
-  refine ((unary_min.comp (ha.prod hsum)).mono
-    (d' := 2) (e' := 1)).of_enc_eq fun p => ?_
-  obtain ⟨⟨cap, value⟩, bit⟩ := p
-  simp only [Function.comp_def, two_mul]
+/-- Compare in binary before writing the smaller number in unary. -/
+theorem binaryMinUnary :
+    ComputableInDegree (fun p : ℕ × ℕ => min p.1 p.2)
+      (encProd encUnary encNat) encUnary 1 1 := by
+  have hconv : ComputableInDegree (fun n : ℕ => n) encUnary encNat 1 1 :=
+    ComputableInO.unaryToNat.computableInDegree
+      ⟨1, fun _ => by simp [encUnary_apply]⟩ ⟨1, fun _ => by simp [encUnary_apply]⟩ le_rfl
+  have hl : ComputableInDegree (fun p : ℕ × ℕ => p.1) (encProd encUnary encNat) encNat 1 1 :=
+    (hconv.comp (fst encUnary encNat)).mono
+  have hr := snd encUnary encNat
+  have hc := natLt.comp (hl.prod hr)
+  have hm : ComputableInDegree (fun p : ℕ × ℕ => min p.1 p.2)
+      (encProd encUnary encNat) encNat 1 1 := by
+    refine (hc.ite (hl.restrict _) (hr.restrict _)).of_enc_eq fun p => ?_
+    dsimp only [Function.comp_def]
+    by_cases h : p.1 < p.2
+    · simp [h, min_eq_left h.le]
+    · simp [h, min_eq_right (le_of_not_gt h)]
+  have hb : DegreeBounded (fun p => (encProd encUnary encNat p).length)
+      (fun p => (encProd encUnary encNat p).length + min p.1 p.2) 1 := by
+    refine ⟨2, fun p => ?_⟩
+    have h : p.1 ≤ (encProd encUnary encNat p).length := by enc_len [encUnary_apply]
+    simp only [pow_one]
+    omega
+  exact (ComputableInO.natToUnary.comp hm.inO_one).computableInDegree hb hb le_rfl
 
 private theorem natBitsLinear : ComputableInDegree Nat.bits encNat encBits 1 1 :=
   of_eq fun _ => rfl
 
-/-- The minimum of a unary cap and a binary count is cubic with linear unary output. -/
-theorem binaryMinUnary :
-    ComputableInDegree (fun p : ℕ × ℕ => min p.1 p.2)
-      (encProd encUnary encNat) encUnary 3 1 := by
-  have hd : ComputableInDegree (fun p : ℕ × ℕ => p.2.bits.reverse)
-      (encProd encUnary encNat) encBits 1 1 :=
-    (bitsReverse.comp (natBitsLinear.comp (snd encUnary encNat))).mono
-  have h := foldlWith (par := Prod.fst)
-    (step := fun cap value bit => min cap (2 * value + bit.toNat))
-    (encA := encBool) (encB := encUnary) (fst encUnary encNat) hd (const 0) cappedStep
-    (B := Prod.fst) (b := 1)
-    ⟨1, fun p => by simp only [length_encProd, encUnary_apply, List.length_replicate,
-      pow_one, one_mul]; omega⟩
-    (fun p i _ => by
-      simpa only [encUnary_apply, List.length_replicate, Cslib.BitString.boundedBinaryValue] using
-        Cslib.BitString.boundedBinaryValue_le p.1 (p.2.bits.reverse.take i))
-  refine (h.mono (d' := 3) (e' := 1)).of_enc_eq fun p => ?_
-  rw [← Cslib.BitString.boundedBinaryValue, Cslib.BitString.boundedBinaryValue_eq,
-    Cslib.BitString.binaryValue_reverse_bits]
-
-/-- Right shift is cubic by using the dividend's bit length as the unary cut cap. -/
+/-- Right shift is linear by using the dividend's bit length as the unary cut cap. -/
 theorem natShiftRight :
-    ComputableInDegree (fun p : ℕ × ℕ => p.1 >>> p.2) (encProd encNat encNat) encNat 3 1 := by
+    ComputableInDegree (fun p : ℕ × ℕ => p.1 >>> p.2) (encProd encNat encNat) encNat 1 1 := by
   have hx := natBitsLinear.comp (fst encNat encNat)
   have hsize : ComputableInDegree List.length encBits encUnary 1 1 :=
     ComputableInO.lengthUnary.computableInDegree
-      ⟨1, fun _ => by simp⟩ ⟨1, fun _ => by simp⟩ le_rfl
+      DegreeBounded.self DegreeBounded.self le_rfl
   have hcap := binaryMinUnary.comp ((hsize.comp hx).prod (snd encNat encNat))
-  refine ((bitsDrop.comp (hx.prod hcap)).mono (d' := 3) (e' := 1)).of_enc_eq fun p => ?_
+  refine ((bitsDrop.comp (hx.prod hcap)).mono (d' := 1) (e' := 1)).of_enc_eq fun p => ?_
   change (p.1 >>> p.2).bits = p.1.bits.drop (min p.1.bits.length p.2)
   rw [Nat.bits_shiftRight, Nat.min_comm]
   exact List.drop_eq_drop_min
-
-/-- Write a power of two in binary from its unary exponent in linear time. -/
-theorem natTwoPowUnary : ComputableInDegree (fun n : ℕ => 2 ^ n) encUnary encNat 1 1 :=
-  (two_pow_length encUnary).of_enc_eq fun n => by
-    simp only [encUnary_apply, List.length_replicate]
 
 end Turing.MultiTapeTM.ComputableInDegree
