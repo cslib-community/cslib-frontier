@@ -135,11 +135,11 @@ section Unique257
 -- Floor-threshold bridge check via `friBatchFloorThreshold_bounds`
 -- (`⌊(3 / 4) * 8⌋₊ = 6`, `e₀ = 1`).
 example :
-    let e₀ := 2 ^ params257Bin.d - 1 - ⌊(3 / 4 : ℝ) * (2 ^ params257Bin.d : ℝ)⌋₊
-    2 ^ params257Bin.d - e₀ - 1 = ⌊(3 / 4 : ℝ) * (2 ^ params257Bin.d : ℝ)⌋₊ ∧
-      (e₀ : ℝ) / (2 ^ params257Bin.d : ℝ) < 1 - (3 / 4 : ℝ) := by
+    let e₀ := 2 ^ params257.d - 1 - ⌊(3 / 4 : ℝ) * (2 ^ params257.d : ℝ)⌋₊
+    2 ^ params257.d - e₀ - 1 = ⌊(3 / 4 : ℝ) * (2 ^ params257.d : ℝ)⌋₊ ∧
+      (e₀ : ℝ) / (2 ^ params257.d : ℝ) < 1 - (3 / 4 : ℝ) := by
   obtain ⟨_, _, hB, _, he_lt⟩ :=
-    friBatchFloorThreshold_bounds params257Bin.initialCode 2 badStmt257 (α := 3 / 4)
+    friBatchFloorThreshold_bounds params257.initialCode 2 badStmt257 (α := 3 / 4)
       (by norm_num) (by norm_num)
   exact ⟨hB, he_lt⟩
 
@@ -147,46 +147,46 @@ example :
 -- `sum_friSmoothBatchRoundEscape_eq`,
 -- `friSmoothBatchFinalPasses`, and
 -- `friSmoothBatchCommitRound_escape_le_of_weightedCurveEscapePerRound`.
-example (ε_b : ℝ≥0∞) (ε_c : Fin params257Bin.m → ℝ≥0∞) :
-    (∑ j : Fin (params257Bin.m + 2), friSmoothBatchRoundEscape params257Bin ε_b 2 ε_c j) =
-      friSmoothBatchSumError params257Bin ε_b 2 ε_c :=
-  sum_friSmoothBatchRoundEscape_eq params257Bin ε_b 2 ε_c
+example (ε_b : ℝ≥0∞) (ε_c : Fin params257.m → ℝ≥0∞) :
+    (∑ j : Fin (params257.m + 2), friSmoothBatchRoundEscape params257 ε_b 2 ε_c j) =
+      friSmoothBatchSumError params257 ε_b 2 ε_c :=
+  sum_friSmoothBatchRoundEscape_eq params257 ε_b 2 ε_c
 
-example (πFinal : OracleTable params257Bin.d (ZMod 257)) (s : Fin (2 ^ params257Bin.d)) :
-    ¬ friSmoothBatchFinalPasses params257Bin 2 badStmt257 [] πFinal s := by
+example (πFinal : OracleTable params257.d (ZMod 257)) (s : Fin (2 ^ params257.d)) :
+    ¬ friSmoothBatchFinalPasses params257 2 badStmt257 [] πFinal s := by
   simp only [friSmoothBatchFinalPasses, not_false_eq_true]
 
-example (π₀ π₁ : OracleTable params257Bin.d (ZMod 257))
-    (c₀ : FRIBatchChal (ZMod 257) params257Bin.d params257Bin.q 2)
-    (hd : friSmoothBatchDoomed params257Bin 2 5 badStmt257 [(π₀, c₀)]) :
-    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) params257Bin.d params257Bin.q 2)).toOuterMeasure
-        {c | ¬ friSmoothBatchGoodStep params257Bin 2 5 badStmt257 [(π₀, c₀)] π₁ c} ≤
+example (π₀ π₁ : OracleTable params257.d (ZMod 257))
+    (c₀ : FRIBatchChal (ZMod 257) params257.d params257.q 2)
+    (hd : friSmoothBatchDoomed params257 2 5 badStmt257 [(π₀, c₀)]) :
+    (PMF.uniformOfFintype (FRIBatchChal (ZMod 257) params257.d params257.q 2)).toOuterMeasure
+        {c | ¬ friSmoothBatchGoodStep params257 2 5 badStmt257 [(π₀, c₀)] π₁ c} ≤
       (4 : ℝ≥0∞) / 257 := by
-  refine (friSmoothBatchCommitRound_escape_le_of_weightedCurveEscapePerRound params257Bin 2
-    (weightedCurveEscapePerRound_of_gapPerRound params257Bin
-      (weightedCurveGapPerRound_of_unique params257Bin (e := 2) (by decide)))
+  refine (friSmoothBatchCommitRound_escape_le_of_weightedCurveEscapePerRound params257 2
+    (weightedCurveEscapePerRound_of_gapPerRound params257
+      (weightedCurveGapPerRound_of_unique params257 (e := 2) (by decide)))
     badStmt257 [(π₀, c₀)] (i := ⟨0, by decide⟩) rfl π₁ hd).trans_eq ?_
-  simp only [params257Bin, FRISmoothParams.binary_arity, FRISmoothParams.domainSize,
+  simp only [params257, FRISmoothParams.binary_arity, FRISmoothParams.domainSize,
     FRISmoothParams.binary_cumLog (by decide : (0 : ℕ) + 1 ≤ 2), ZMod.card]
   norm_num
 
 -- Direct conditional checks on `friSmoothBatchCommitGame_le_of_escape` and
 -- `friSmoothBatchIOP_interactiveGame_le_of_escape`.
 example (P : InteractiveIOPProver 3 (ZMod 257) (FRIBatchChal (ZMod 257) 3 6 2)) :
-    friSmoothBatchCommitGame params257Bin 2 5 badStmt257 P true ≤ (14 : ℝ≥0∞) / 257 ∧
-    iopInteractiveGame (friSmoothBatchIOP params257Bin 2) badStmt257 P true ≤
+    friSmoothBatchCommitGame params257 2 5 badStmt257 P true ≤ (14 : ℝ≥0∞) / 257 ∧
+    iopInteractiveGame (friSmoothBatchIOP params257 2) badStmt257 P true ≤
       (14 : ℝ≥0∞) / 257 + ((5 : ℝ≥0∞) / 8) ^ 6 := by
-  have hb := smoothBatchRound0Escape_of_unique params257Bin 2 (e := 2) (by decide)
-  have hc := weightedCurveEscapePerRound_of_gapPerRound params257Bin
-    (weightedCurveGapPerRound_of_unique params257Bin (e := 2) (by decide))
+  have hb := smoothBatchRound0Escape_of_unique params257 2 (e := 2) (by decide)
+  have hc := weightedCurveEscapePerRound_of_gapPerRound params257
+    (weightedCurveGapPerRound_of_unique params257 (e := 2) (by decide))
   have hsum :
-      (2 ^ params257Bin.d : ℝ≥0∞) / (Fintype.card (ZMod 257) : ℝ≥0∞) +
-          (∑ i : Fin params257Bin.m,
-            (((params257Bin.arity i - 1) * params257Bin.domainSize (i.val + 1) : ℕ) : ℝ≥0∞) /
+      (2 ^ params257.d : ℝ≥0∞) / (Fintype.card (ZMod 257) : ℝ≥0∞) +
+          (∑ i : Fin params257.m,
+            (((params257.arity i - 1) * params257.domainSize (i.val + 1) : ℕ) : ℝ≥0∞) /
               (Fintype.card (ZMod 257) : ℝ≥0∞)) =
         (14 : ℝ≥0∞) / 257 := by
     rw [sum_friSmoothUniqueRoundEscape_eq]
-    simp only [friSmoothUniqueCommitError, params257Bin, FRISmoothParams.binary_totalLog,
+    simp only [friSmoothUniqueCommitError, params257, FRISmoothParams.binary_totalLog,
       ZMod.card]
     have h1 : ENNReal.ofReal ((1 - (1 : ℝ) / (2 : ℝ) ^ 2) * ((2 ^ 3 : ℝ) / ((257 : ℕ) : ℝ))) =
         (6 : ℝ≥0∞) / 257 := by
@@ -202,50 +202,50 @@ example (P : InteractiveIOPProver 3 (ZMod 257) (FRIBatchChal (ZMod 257) 3 6 2)) 
       ENNReal.coe_ofNat, (by norm_num : (2 : ℝ≥0∞) ^ 3 = 8),
       (by norm_num : ((257 : ℕ) : ℝ≥0∞) = 257)] using
       congrArg ENNReal.ofNNReal hnn
-  refine ⟨(friSmoothBatchCommitGame_le_of_escape params257Bin 2 hb hc badStmt257_not_mem
+  refine ⟨(friSmoothBatchCommitGame_le_of_escape params257 2 hb hc badStmt257_not_mem
         P).trans_eq hsum,
-    (friSmoothBatchIOP_interactiveGame_le_of_escape params257Bin 2 hb hc badStmt257_not_mem
+    (friSmoothBatchIOP_interactiveGame_le_of_escape params257 2 hb hc badStmt257_not_mem
         P).trans_eq ?_⟩
   rw [friSmoothBatchSumError, friSmoothSumError, ← add_assoc, hsum]
-  simp only [params257Bin]
+  simp only [params257]
   norm_num
 
 -- Closed-form unique-decoding commit error (`= 14 / 257`) & `ℝ≥0∞` identity.
 theorem friBatchUniqueCommitError_257_eq :
-    friSmoothBatchUniqueCommitError params257Bin = (14 : ℝ) / 257 := by
-  simp only [friSmoothBatchUniqueCommitError, params257Bin, FRISmoothParams.binary_totalLog,
+    friSmoothBatchUniqueCommitError params257 = (14 : ℝ) / 257 := by
+  simp only [friSmoothBatchUniqueCommitError, params257, FRISmoothParams.binary_totalLog,
     ZMod.card]
   norm_num
 
 example :
-    ((2 * 2 ^ params257Bin.d - 2 ^ (params257Bin.d - params257Bin.m) : ℕ) : ℝ≥0∞) /
+    ((2 * 2 ^ params257.d - 2 ^ (params257.d - params257.m) : ℕ) : ℝ≥0∞) /
         (Fintype.card (ZMod 257) : ℝ≥0∞) =
-      ENNReal.ofReal (friSmoothBatchUniqueCommitError params257Bin) :=
-  friSmoothBatchUniqueCommitError_ennreal_eq params257Bin
+      ENNReal.ofReal (friSmoothBatchUniqueCommitError params257) :=
+  friSmoothBatchUniqueCommitError_ennreal_eq params257
 
 -- Integer-`e` unique-decoding commit & interactive bounds (for both `t = 2` and `t = 0`).
 theorem friBatch257_commitGame_le
     (P : InteractiveIOPProver 3 (ZMod 257) (FRIBatchChal (ZMod 257) 3 6 2)) :
-    friSmoothBatchCommitGame params257Bin 2 5 badStmt257 P true ≤ (14 : ℝ≥0∞) / 257 := by
-  refine (friSmoothBatchCommitGame_proximity_le_of_unique params257Bin 2 (e := 2) (by decide)
+    friSmoothBatchCommitGame params257 2 5 badStmt257 P true ≤ (14 : ℝ≥0∞) / 257 := by
+  refine (friSmoothBatchCommitGame_proximity_le_of_unique params257 2 (e := 2) (by decide)
     badStmt257_not_mem P).trans_eq ?_
-  simp only [params257Bin, FRISmoothParams.binary_totalLog, ZMod.card]
+  simp only [params257, FRISmoothParams.binary_totalLog, ZMod.card]
   norm_num
 
 example (P : InteractiveIOPProver 3 (ZMod 257) (FRIBatchChal (ZMod 257) 3 6 0)) :
-    friSmoothBatchCommitGame params257Bin 0 5 badStmt257Zero P true ≤ (14 : ℝ≥0∞) / 257 := by
-  refine (friSmoothBatchCommitGame_proximity_le_of_unique params257Bin 0 (e := 2) (by decide)
+    friSmoothBatchCommitGame params257 0 5 badStmt257Zero P true ≤ (14 : ℝ≥0∞) / 257 := by
+  refine (friSmoothBatchCommitGame_proximity_le_of_unique params257 0 (e := 2) (by decide)
     badStmt257Zero_not_mem P).trans_eq ?_
-  simp only [params257Bin, FRISmoothParams.binary_totalLog, ZMod.card]
+  simp only [params257, FRISmoothParams.binary_totalLog, ZMod.card]
   norm_num
 
 theorem friBatch257_interactiveGame_lt_eighth
     (P : InteractiveIOPProver 3 (ZMod 257) (FRIBatchChal (ZMod 257) 3 6 2)) :
-    iopInteractiveGame (friSmoothBatchIOP params257Bin 2) badStmt257 P true < 1 / 8 := by
+    iopInteractiveGame (friSmoothBatchIOP params257 2) badStmt257 P true < 1 / 8 := by
   refine lt_of_le_of_lt
-    (friSmoothBatchIOP_interactiveGame_proximity_le_of_unique params257Bin 2 (e := 2) (by decide)
+    (friSmoothBatchIOP_interactiveGame_proximity_le_of_unique params257 2 (e := 2) (by decide)
       badStmt257_not_mem P) ?_
-  simp only [params257Bin, FRISmoothParams.binary_totalLog, ZMod.card]
+  simp only [params257, FRISmoothParams.binary_totalLog, ZMod.card]
   have hlt : (14 / 257 + (5 / 8) ^ 6 : ℝ≥0) < 1 / 8 := by
     rw [← NNReal.coe_lt_coe]; push_cast; norm_num
   simpa only [ENNReal.coe_add, ENNReal.coe_pow,
@@ -259,41 +259,41 @@ theorem friBatch257_interactiveGame_lt_eighth
 
 -- Real-`α` unique-decoding Lemma 8.2 (`α = 1 / 2`, `α₀ = max (1 / 2) (3 / 4) = 3 / 4`) and
 -- Theorem 8.3 (`α = 3 / 4`, `< 1 / 4`).
-theorem badStmt257_not_mem_corrAgree : badStmt257 ∉ params257Bin.batchCorrAgreeLang 2 (3 / 4) := by
+theorem badStmt257_not_mem_corrAgree : badStmt257 ∉ params257.batchCorrAgreeLang 2 (3 / 4) := by
   rintro ⟨D', hdens, _, _, v, hv, hagree⟩
   have hle : D'.card ≤ 4 := card_agree_farWord_le_four (hv 1) fun s hs => (hagree s hs).2 1
   have hleR : (D'.card : ℝ) ≤ 4 := by exact_mod_cast hle
-  have hd : (2 ^ params257Bin.d : ℝ) = 8 := by norm_num [params257Bin]
+  have hd : (2 ^ params257.d : ℝ) = 8 := by norm_num [params257]
   rw [hd] at hdens
   linarith
 
 theorem friBatch257_commitGame_real_le
     (P : InteractiveIOPProver 3 (ZMod 257) (FRIBatchChal (ZMod 257) 3 6 2)) :
-    let α₀ := max (1 / 2 : ℝ) ((1 + (params257Bin.dim 0 : ℝ) / (2 ^ params257Bin.d : ℝ)) / 2)
-    friSmoothBatchCommitGame params257Bin 2 ⌊α₀ * (2 ^ params257Bin.d : ℝ)⌋₊ badStmt257 P true ≤
+    let α₀ := max (1 / 2 : ℝ) ((1 + (params257.dim 0 : ℝ) / (2 ^ params257.d : ℝ)) / 2)
+    friSmoothBatchCommitGame params257 2 ⌊α₀ * (2 ^ params257.d : ℝ)⌋₊ badStmt257 P true ≤
       ENNReal.ofReal ((14 : ℝ) / 257) := by
   intro α₀
   rw [← friBatchUniqueCommitError_257_eq]
-  refine friSmoothBatchCommitGame_le_of_unique params257Bin 2 (α := 1 / 2) (stmt := badStmt257) ?_ P
+  refine friSmoothBatchCommitGame_le_of_unique params257 2 (α := 1 / 2) (stmt := badStmt257) ?_ P
   intro D' _ _ v hv hagree
   have hleR : (D'.card : ℝ) ≤ 4 := by
     exact_mod_cast card_agree_farWord_le_four (hv 1) fun s hs => (hagree s hs).2 1
-  have hd : (2 ^ params257Bin.d : ℝ) = 8 := by norm_num [params257Bin]
+  have hd : (2 ^ params257.d : ℝ) = 8 := by norm_num [params257]
   rw [hd]
   linarith
 
 theorem friBatch257_interactiveGame_real_lt_quarter
     (P : InteractiveIOPProver 3 (ZMod 257) (FRIBatchChal (ZMod 257) 3 6 2)) :
-    iopInteractiveGame (friSmoothBatchIOP params257Bin 2) badStmt257 P true < 1 / 4 := by
+    iopInteractiveGame (friSmoothBatchIOP params257 2) badStmt257 P true < 1 / 4 := by
   refine lt_of_le_of_lt
-    (friSmoothBatchIOP_interactiveGame_le_of_unique params257Bin 2 (α := 3 / 4)
-      (by norm_num [params257Bin, FRISmoothParams.dim, FRISmoothParams.binary_totalLog,
+    (friSmoothBatchIOP_interactiveGame_le_of_unique params257 2 (α := 3 / 4)
+      (by norm_num [params257, FRISmoothParams.dim, FRISmoothParams.binary_totalLog,
         FRISmoothParams.binary_cumLog (Nat.zero_le _)]) badStmt257_not_mem_corrAgree P) ?_
   rw [friBatchUniqueCommitError_257_eq]
-  have hlt : ENNReal.ofReal ((14 : ℝ) / 257 + (3 / 4 : ℝ) ^ params257Bin.q) <
+  have hlt : ENNReal.ofReal ((14 : ℝ) / 257 + (3 / 4 : ℝ) ^ params257.q) <
       ENNReal.ofReal ((1 : ℝ) / 4) := by
     refine (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr ?_
-    norm_num [params257Bin]
+    norm_num [params257]
   have hrhs : ENNReal.ofReal ((1 : ℝ) / 4) = (1 : ℝ≥0∞) / 4 := by
     rw [ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_one]
     norm_num
@@ -301,39 +301,39 @@ theorem friBatch257_interactiveGame_real_lt_quarter
 
 -- Nonvacuous contrapositive `friSmoothBatchIOP_sound_of_unique` on an honest statement +
 -- causal prover.
-def honestStmt257 : FRIBatchStmt (ZMod 257) params257Bin.d 2 where
+def honestStmt257 : FRIBatchStmt (ZMod 257) params257.d 2 where
   base := honestWord
   terms := ![0, honestWord]
 
-theorem honestStmt257_rel : params257Bin.batchCompletenessRel 2 honestStmt257 () := by
+theorem honestStmt257_rel : params257.batchCompletenessRel 2 honestStmt257 () := by
   refine ⟨honestWord_mem_initialCode, fun j => ?_⟩
   fin_cases j
-  · exact params257Bin.initialCode.zero_mem
+  · exact params257.initialCode.zero_mem
   · exact honestWord_mem_initialCode
 
 theorem honestStmt257_mem_corrAgree_via_sound :
-    honestStmt257 ∈ params257Bin.batchCorrAgreeLang 2 (3 / 4) := by
-  refine friSmoothBatchIOP_sound_of_unique params257Bin 2 (α := 3 / 4)
-    (by norm_num [params257Bin, FRISmoothParams.dim, FRISmoothParams.binary_totalLog,
+    honestStmt257 ∈ params257.batchCorrAgreeLang 2 (3 / 4) := by
+  refine friSmoothBatchIOP_sound_of_unique params257 2 (α := 3 / 4)
+    (by norm_num [params257, FRISmoothParams.dim, FRISmoothParams.binary_totalLog,
       FRISmoothParams.binary_cumLog (Nat.zero_le _)]) honestStmt257
-    (honestCausalBatchProver params257Bin 2 honestStmt257) ?_
-  rw [iopInteractiveGame_honestCausalBatchProver_true_eq_one params257Bin 2 honestStmt257_rel,
+    (honestCausalBatchProver params257 2 honestStmt257) ?_
+  rw [iopInteractiveGame_honestCausalBatchProver_true_eq_one params257 2 honestStmt257_rel,
     friBatchUniqueCommitError_257_eq, ← ENNReal.ofReal_one]
   refine (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr ?_
-  norm_num [params257Bin]
+  norm_num [params257]
 
 -- Unconditional unique-decoding batched BCS-FRI ROM bounds (`batchProximityLang` &
 -- `batchCorrAgreeLang`, `< 1 / 3` instantiated on `mkBatchCheater`).
 private theorem card_friBatchChal257 :
-    (Fintype.card (FRIBatchChal (ZMod 257) params257Bin.d params257Bin.q 2) : ℝ≥0∞) =
+    (Fintype.card (FRIBatchChal (ZMod 257) params257.d params257.q 2) : ℝ≥0∞) =
       4449787707392 := by
   rw [card_friBatchChal, ZMod.card]
-  norm_num [params257Bin]
+  norm_num [params257]
 
 private theorem friBatch257_rbrError_eq :
-    friSmoothBatchRBRError params257Bin
-      ((2 ^ params257Bin.d : ℝ≥0∞) / (Fintype.card (ZMod 257) : ℝ≥0∞))
-      2 (2 ^ params257Bin.d - 2 ^ (params257Bin.d - params257Bin.firstStepLog)) =
+    friSmoothBatchRBRError params257
+      ((2 ^ params257.d : ℝ≥0∞) / (Fintype.card (ZMod 257) : ℝ≥0∞))
+      2 (2 ^ params257.d - 2 ^ (params257.d - params257.firstStepLog)) =
         (15625 : ℝ≥0∞) / 262144 := by
   have h1_nn : (4 / 257 : ℝ≥0) ≤ 15625 / 262144 := by
     rw [← NNReal.coe_le_coe]; push_cast; norm_num
@@ -354,22 +354,22 @@ private theorem friBatch257_rbrError_eq :
       ENNReal.coe_div (by norm_num : (262144 : ℝ≥0) ≠ 0), ENNReal.coe_ofNat] using
       congrArg ENNReal.ofNNReal hnn
   have hcard : (Fintype.card (ZMod 257) : ℝ≥0∞) = 257 := by simp only [ZMod.card, Nat.cast_ofNat]
-  simp only [friSmoothBatchRBRError, friSmoothRBRError, params257Bin,
+  simp only [friSmoothBatchRBRError, friSmoothRBRError, params257,
     FRISmoothParams.binary_firstStepLog, hcard,
     (by norm_num : ((2 ^ 3 - 2 ^ (3 - 1) : ℕ) : ℝ≥0∞) = 4),
     (by norm_num : ((2 ^ 3 - 2 - 1 : ℕ) : ℝ≥0∞) = 5),
     (by norm_num : (2 : ℝ≥0∞) ^ 3 = 8), hpow, max_eq_right h1, max_eq_right h2]
 
 example :
-    bcsSoundnessGame (friSmoothBatchIOP params257Bin 2) (encZMod (p := 257))
-      (params257Bin.batchProximityLang 2 2) (mkBatchCheater params257Bin badStmt257) 32 true <
+    bcsSoundnessGame (friSmoothBatchIOP params257 2) (encZMod (p := 257))
+      (params257.batchProximityLang 2 2) (mkBatchCheater params257 badStmt257) 32 true <
         1 / 3 := by
   refine lt_of_le_of_lt
-    (friSmoothBatchBCS_romSoundness_bound_of_unique params257Bin 2 (e := 2) (by decide)
+    (friSmoothBatchBCS_romSoundness_bound_of_unique params257 2 (e := 2) (by decide)
       (leftInverse_decZMod_encZMod 257) 32
-      (isCostBounded_FS_mkBatchCheater params257Bin badStmt257)
-      (isCostBounded_soundnessProg_mkBatchCheater params257Bin (encZMod (p := 257)) 2 badStmt257
-        (by decide : 1 + params257Bin.proofOracleQueries * (params257Bin.d + 1) ≤ 500))) ?_
+      (isCostBounded_FS_mkBatchCheater params257 badStmt257)
+      (isCostBounded_soundnessProg_mkBatchCheater params257 (encZMod (p := 257)) 2 badStmt257
+        (by decide : 1 + params257.proofOracleQueries * (params257.d + 1) ≤ 500))) ?_
   rw [friBatch257_rbrError_eq, card_friBatchChal257]
   have hnn :
       (5 * (15625 / 262144 + 5 * (1 / 4449787707392)) +
@@ -381,23 +381,23 @@ example :
     ENNReal.coe_div (by norm_num : (4449787707392 : ℝ≥0) ≠ 0),
     ENNReal.coe_div (by norm_num : (4294967296 : ℝ≥0) ≠ 0),
     ENNReal.coe_div (by norm_num : (3 : ℝ≥0) ≠ 0)] at hcast
-  simpa only [params257Bin,
+  simpa only [params257,
     (by norm_num : ((1 + (2 + 2) : ℕ) : ℝ≥0∞) = 5),
     (by norm_num : ((500 : ℕ) : ℝ≥0∞) = 500),
     (by norm_num : ((3 * 500 + (2 + 2) * (1 + (2 + 2)) : ℕ) : ℝ≥0∞) = 1520),
     (by norm_num : (2 : ℝ≥0∞) ^ 32 = 4294967296)] using hcast
 
 example :
-    bcsSoundnessGame (friSmoothBatchIOP params257Bin 2) (encZMod (p := 257))
-      (params257Bin.batchProximityLang 2 2) (mkBatchCheater params257Bin badStmt257) 24 true <
+    bcsSoundnessGame (friSmoothBatchIOP params257 2) (encZMod (p := 257))
+      (params257.batchProximityLang 2 2) (mkBatchCheater params257 badStmt257) 24 true <
         1 / 3 := by
   refine lt_of_le_of_lt
-    (friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_unique params257Bin 2 (e := 2)
+    (friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_unique params257 2 (e := 2)
       (by decide)
       (leftInverse_decZMod_encZMod 257) 24
-      (isCostBounded_MT_mkBatchCheater params257Bin badStmt257)
-      (isCostBounded_FS_mkBatchCheater params257Bin badStmt257)
-      (mkBatchCheater_openings_le params257Bin badStmt257)) ?_
+      (isCostBounded_MT_mkBatchCheater params257 badStmt257)
+      (isCostBounded_FS_mkBatchCheater params257 badStmt257)
+      (mkBatchCheater_openings_le params257 badStmt257)) ?_
   rw [friBatch257_rbrError_eq, card_friBatchChal257]
   have hnn :
       (5 * (15625 / 262144 + 5 * (1 / 4449787707392)) +
@@ -409,7 +409,7 @@ example :
     ENNReal.coe_div (by norm_num : (4449787707392 : ℝ≥0) ≠ 0),
     ENNReal.coe_div (by norm_num : (16777216 : ℝ≥0) ≠ 0),
     ENNReal.coe_div (by norm_num : (3 : ℝ≥0) ≠ 0)] at hcast
-  simpa only [params257Bin, FRISmoothParams.binary_proofOracleQueries,
+  simpa only [params257, FRISmoothParams.binary_proofOracleQueries,
     (by norm_num : ((1 + (2 + 2) : ℕ) : ℝ≥0∞) = 5),
     (by norm_num : ((1 + (1 + 6 * (3 * 2 + 2)) * (3 + 1) : ℕ) : ℝ≥0∞) = 197),
     (by norm_num :
@@ -417,21 +417,21 @@ example :
     (by norm_num : (2 : ℝ≥0∞) ^ 24 = 16777216)] using hcast
 
 example :
-    bcsSoundnessGame (friSmoothBatchIOP params257Bin 2) (encZMod (p := 257))
-      (params257Bin.batchCorrAgreeLang 2 (3 / 4)) (mkBatchCheater params257Bin badStmt257) 32 true <
+    bcsSoundnessGame (friSmoothBatchIOP params257 2) (encZMod (p := 257))
+      (params257.batchCorrAgreeLang 2 (3 / 4)) (mkBatchCheater params257 badStmt257) 32 true <
       9 / 10 := by
   refine lt_of_le_of_lt
-    (friSmoothBatchBCS_corrAgree_romSoundness_bound_of_unique params257Bin 2 (α := 3 / 4)
-      (by norm_num [params257Bin, FRISmoothParams.dim, FRISmoothParams.binary_totalLog,
+    (friSmoothBatchBCS_corrAgree_romSoundness_bound_of_unique params257 2 (α := 3 / 4)
+      (by norm_num [params257, FRISmoothParams.dim, FRISmoothParams.binary_totalLog,
         FRISmoothParams.binary_cumLog (Nat.zero_le _)]) (by norm_num)
       (leftInverse_decZMod_encZMod 257) 32
-      (isCostBounded_FS_mkBatchCheater params257Bin badStmt257)
-      (isCostBounded_soundnessProg_mkBatchCheater_lang params257Bin (encZMod (p := 257))
-        (params257Bin.batchCorrAgreeLang 2 (3 / 4)) badStmt257
-        (by decide : 1 + params257Bin.proofOracleQueries * (params257Bin.d + 1) ≤ 500))) ?_
+      (isCostBounded_FS_mkBatchCheater params257 badStmt257)
+      (isCostBounded_soundnessProg_mkBatchCheater_lang params257 (encZMod (p := 257))
+        (params257.batchCorrAgreeLang 2 (3 / 4)) badStmt257
+        (by decide : 1 + params257.proofOracleQueries * (params257.d + 1) ≤ 500))) ?_
   rw [card_friBatchChal257]
-  have hpow : ENNReal.ofReal ((3 / 4 : ℝ) ^ params257Bin.q) = (729 : ℝ≥0∞) / 4096 := by
-    have hr : ((3 / 4 : ℝ) ^ params257Bin.q) = (729 : ℝ) / 4096 := by norm_num [params257Bin]
+  have hpow : ENNReal.ofReal ((3 / 4 : ℝ) ^ params257.q) = (729 : ℝ≥0∞) / 4096 := by
+    have hr : ((3 / 4 : ℝ) ^ params257.q) = (729 : ℝ) / 4096 := by norm_num [params257]
     rw [hr, ENNReal.ofReal_div_of_pos (by norm_num)]
     norm_num
   rw [hpow]
@@ -446,7 +446,7 @@ example :
     simpa only [ENNReal.coe_div (by norm_num : (257 : ℝ≥0) ≠ 0),
       ENNReal.coe_div (by norm_num : (4096 : ℝ≥0) ≠ 0), ENNReal.coe_ofNat] using
       ENNReal.coe_le_coe.mpr h2_nn
-  simp only [hcard, params257Bin, FRISmoothParams.binary_firstStepLog,
+  simp only [hcard, params257, FRISmoothParams.binary_firstStepLog,
     (by norm_num : (2 : ℝ≥0∞) ^ 3 = 8),
     (by norm_num : ((2 ^ 3 - 2 ^ (3 - 1) : ℕ) : ℝ≥0∞) = 4),
     max_eq_right h1, max_eq_right h2]

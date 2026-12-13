@@ -21,7 +21,7 @@ characteristic-`2` ring `F`, in the valid-preprocessing (`Preproc.Valid C`), ind
 This is **not** the full CCS 2017 active/malicious UC two-party computation security theorem:
 interactive preprocessing (`Π_Pre`), two-party Garbler-input opening, selective-failure and
 input-privacy resistance against a malicious garbler, computational circular-correlation-robustness
-evaluator privacy, and UC simulation are not formalized here.
+evaluator privacy, and UC simulation are not formalized here (tracked in #13384, #5293).
 
 ## Correctness
 
@@ -39,7 +39,7 @@ its honest masked bit, or there is a first AND gate whose decrypted row flips `s
 (`trace_honest_or_first_flipped_gate`). Consequently, any `ΔB` that makes `eval` accept a wrong
 output `y ≠ C.eval HalfGates.interpretation x` is pinned to a single value `Δ₀ : F`
 (`eval_maliciousGarbler_unique_deltaB`), yielding the circuit-size-independent bound `1 / |F|`
-(`eval_maliciousGarbler_sound_le`).
+(`eval_rekeyB_maliciousGarbler_sound_le`).
 
 ## Main definitions
 
@@ -55,7 +55,7 @@ output `y ≠ C.eval HalfGates.interpretation x` is pinned to a single value `Δ
   characterization of accepting evaluations.
 * `Cslib.Crypto.Garbling.WRK17.trace_honest_or_first_flipped_gate`: first-flipped-gate dichotomy.
 * `Cslib.Crypto.Garbling.WRK17.eval_maliciousGarbler_unique_deltaB`,
-  `Cslib.Crypto.Garbling.WRK17.eval_maliciousGarbler_sound_le`: information-theoretic online
+  `Cslib.Crypto.Garbling.WRK17.eval_rekeyB_maliciousGarbler_sound_le`: information-theoretic online
   output soundness `≤ 1 / |F|` independent of circuit size and output count.
 
 ## References
@@ -383,8 +383,8 @@ arbitrary malicious garbled circuit `G`, input labels `inLabels`, and input `x`:
 This is the online output-soundness step, not the full CCS 2017 UC 2PC security theorem (it does
 not formalize interactive preprocessing `Π_Pre`, two-party Garbler-input opening, selective-failure
 or input-privacy resistance against a malicious garbler, computational CCR evaluator privacy, or
-UC simulation). -/
-theorem eval_maliciousGarbler_sound_le
+UC simulation; tracked in #13384, #5293). -/
+theorem eval_rekeyB_maliciousGarbler_sound_le
     {n m : ℕ} {F : Type*} [Ring F] [Fintype F] [DecidableEq F] [CharP F 2]
     (C : Circuit HalfGates.signature n m) (H : Hash C.size F)
     (P : Preproc n C.size F) (hP : P.Valid C)

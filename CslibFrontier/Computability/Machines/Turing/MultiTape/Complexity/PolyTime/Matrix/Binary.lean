@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.Data.Matrix.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time access to binary matrix words
@@ -27,6 +26,10 @@ unary value is required.
   computed dimensions, indices and input word.
 * `Turing.MultiTapeTM.ComputableInPolyTime.matrixBinaryRowDot`: row-by-row modular-ready raw
   dot product across two binary-encoded matrices.
+* `Turing.MultiTapeTM.ComputableInPolyTime.matrixBuildBinary`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.matrixAddBinary`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.matrixMulBinary`: uniform polynomial-time row-major
+  binary matrix construction, addition, and multiplication.
 -/
 
 public section
@@ -68,14 +71,58 @@ theorem matrixBinaryRowDot {α : Type} {input : α ↪ List Bool}
         Cslib.Matrix.binaryEntry (colsA a) (width a) (wordA a) (rowA a) (j + colOffsetA a) *
           Cslib.Matrix.binaryEntry (colsB a) (width a) (wordB a) (rowB a) j).sum)
       input encNat := by
-  have hp := id' (encIn := encProd input encUnary)
-  have hcolA : ComputableInPolyTime (fun p : α × ℕ => p.2 + colOffsetA p.1)
-      (encProd input encUnary) encUnary :=
-    unary_add.comp (hp.snd'.prod (hcolOffsetA.comp hp.fst'))
-  have htermA := matrixBinaryEntry (hcolsA.comp hp.fst') (hwidth.comp hp.fst')
-    (hwordA.comp hp.fst') (hrowA.comp hp.fst') hcolA
-  have htermB := matrixBinaryEntry (hcolsB.comp hp.fst') (hwidth.comp hp.fst')
-    (hwordB.comp hp.fst') (hrowB.comp hp.fst') hp.snd'
-  exact binary_sum.comp (mapWithInput (range.comp hcount) (binary_mul' htermA htermB))
+  polytime
+
+/-- Building a `rows × cols` binary matrix word of width `w` is computable in polynomial time
+whenever dimensions and width are unary polynomial-time and the entry callback is binary
+polynomial-time. -/
+@[fun_prop]
+theorem matrixBuildBinary {α : Type} {input : α ↪ List Bool}
+    {rows cols w : α → ℕ} {entry : α → ℕ → ℕ → ℕ}
+    (hrows : ComputableInPolyTime rows input encUnary)
+    (hcols : ComputableInPolyTime cols input encUnary)
+    (hw : ComputableInPolyTime w input encUnary)
+    (hentry : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => entry p.1.1 p.1.2 p.2)
+      (encProd (encProd input encUnary) encUnary) encNat) :
+    ComputableInPolyTime (fun a => Cslib.Matrix.buildBinary (rows a) (cols a) (w a) (entry a))
+      input encBits := by
+  unfold Cslib.Matrix.buildBinary
+  exact flatMapToBitsWithInput
+    (unary_range' hrows)
+    (flatMapToBitsWithInput
+      (unary_range' (by polytime))
+      (bitsLow (by polytime) hentry))
+
+/-- `Cslib.Matrix.addBinary` is computable in polynomial time for unary dimensions and word
+inputs. -/
+@[fun_prop]
+theorem matrixAddBinary {α : Type} {input : α ↪ List Bool}
+    {rows cols w : α → ℕ} {A B : α → List Bool}
+    (hrows : ComputableInPolyTime rows input encUnary)
+    (hcols : ComputableInPolyTime cols input encUnary)
+    (hw : ComputableInPolyTime w input encUnary)
+    (hA : ComputableInPolyTime A input encBits) (hB : ComputableInPolyTime B input encBits) :
+    ComputableInPolyTime (fun a => Cslib.Matrix.addBinary (rows a) (cols a) (w a) (A a) (B a))
+      input encBits :=
+  matrixBuildBinary hrows hcols hw (by polytime)
+
+/-- `Cslib.Matrix.mulBinary` is computable in polynomial time for unary dimensions and word
+inputs. -/
+@[fun_prop]
+theorem matrixMulBinary {α : Type} {input : α ↪ List Bool}
+    {rows mid cols w : α → ℕ} {A B : α → List Bool}
+    (hrows : ComputableInPolyTime rows input encUnary)
+    (hmid : ComputableInPolyTime mid input encUnary)
+    (hcols : ComputableInPolyTime cols input encUnary)
+    (hw : ComputableInPolyTime w input encUnary)
+    (hA : ComputableInPolyTime A input encBits) (hB : ComputableInPolyTime B input encBits) :
+    ComputableInPolyTime
+      (fun a => Cslib.Matrix.mulBinary (rows a) (mid a) (cols a) (w a) (A a) (B a))
+      input encBits :=
+  matrixBuildBinary hrows hcols hw <|
+    binary_sum.comp <|
+      mapWithInput (encA := encUnary) (encB := encNat)
+        (unary_range' (hmid.comp ((fst _ _).comp (fst _ _))))
+        (by polytime)
 
 end Turing.MultiTapeTM.ComputableInPolyTime

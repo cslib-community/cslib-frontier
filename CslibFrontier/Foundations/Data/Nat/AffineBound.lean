@@ -39,6 +39,7 @@ classes.
 * `Nat.mul_add_le_mul_add_of_le_mul_add`:
   `a ≤ c * b + d → c₁ * a + c₂ ≤ c₁ * c * b + (c₁ * d + c₂)`.
 * `Nat.add_one_pow_le_two_pow_mul_add`: `(n + 1) ^ k ≤ 2 ^ k * n ^ k + 2 ^ k`.
+* `Nat.le_affine_sqrt_of_sq_le`: `x ^ 2 ≤ C * (y + 1) → x ≤ (C + 1) * Nat.sqrt y + (C + 1)`.
 -/
 
 public section
@@ -83,5 +84,25 @@ theorem add_one_pow_le_two_pow_mul_add (k n : ℕ) : (n + 1) ^ k ≤ 2 ^ k * n ^
   simp only [Nat.one_mul] at h
   have := Nat.one_le_two_pow (n := k)
   omega
+
+/-- An `x ^ 2 ≤ C * (y + 1)` bound implies `x ≤ (C + 1) * Nat.sqrt y + (C + 1)`. -/
+theorem le_affine_sqrt_of_sq_le {x y C : ℕ} (h : x ^ 2 ≤ C * (y + 1)) :
+    x ≤ (C + 1) * Nat.sqrt y + (C + 1) := by
+  have hC : C ≤ (C + 1) * (C + 1) := by
+    have := Nat.le_mul_self (C + 1)
+    omega
+  have hy : y + 1 ≤ (Nat.sqrt y + 1) * (Nat.sqrt y + 1) := Nat.lt_succ_sqrt y
+  have hsq : x * x ≤ ((C + 1) * (Nat.sqrt y + 1)) * ((C + 1) * (Nat.sqrt y + 1)) := by
+    calc x * x = x ^ 2 := (Nat.pow_two x).symm
+      _ ≤ C * (y + 1) := h
+      _ ≤ ((C + 1) * (C + 1)) * ((Nat.sqrt y + 1) * (Nat.sqrt y + 1)) := Nat.mul_le_mul hC hy
+      _ = ((C + 1) * (Nat.sqrt y + 1)) * ((C + 1) * (Nat.sqrt y + 1)) := by ac_rfl
+  have hx : x ≤ (C + 1) * (Nat.sqrt y + 1) := by
+    by_contra hgt
+    have hlt : (C + 1) * (Nat.sqrt y + 1) < x := Nat.lt_of_not_ge hgt
+    have := Nat.mul_lt_mul_of_lt_of_lt hlt hlt
+    omega
+  rw [Nat.mul_add, Nat.mul_one] at hx
+  exact hx
 
 end Nat

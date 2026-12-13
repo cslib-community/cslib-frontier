@@ -46,11 +46,11 @@ open Finset
 
 variable {ι α : Type*} [Fintype ι] [Fintype α] [DecidableEq α]
 
-/-- **The Plotkin bound below relative distance `1 - 1 / q`**, logarithmic form: a code of length
-`n` and minimum distance at least `d > 0` over `q ≥ 2` letters with `q d ≤ (q - 1) n` satisfies
-`log_q |C| ≤ n - q d / (q - 1) + 2 + log_q d`. -/
+/-- **The Plotkin bound below relative distance `1 - 1 / q`**, logarithmic form: a nonempty code
+of length `n` and minimum distance at least `d > 0` over `q ≥ 2` letters with `q d ≤ (q - 1) n`
+satisfies `log_q |C| ≤ n - q d / (q - 1) + 2 + log_q d`. -/
 theorem logb_card_le_of_le_minDist [Nontrivial α] {C : Finset (ι → α)} {d : ℕ}
-    (hd : (d : ℕ∞) ≤ minDist (C : Set (ι → α))) (hd0 : 0 < d)
+    (hne : C.Nonempty) (hd : (d : ℕ∞) ≤ minDist (C : Set (ι → α))) (hd0 : 0 < d)
     (h : Fintype.card α * d ≤ (Fintype.card α - 1) * Fintype.card ι) :
     Real.logb (Fintype.card α) #C ≤
       Fintype.card ι - Fintype.card α * d / (Fintype.card α - 1) + 2 +
@@ -61,8 +61,6 @@ theorem logb_card_le_of_le_minDist [Nontrivial α] {C : Finset (ι → α)} {d :
   have hq1 : 0 < q - 1 := by omega
   have hqR : (1 : ℝ) < q := by exact_mod_cast hq
   have hq1R : (0 : ℝ) < (q : ℝ) - 1 := by linarith
-  have hdR : (1 : ℝ) ≤ d := by exact_mod_cast hd0
-  have hlogd : 0 ≤ Real.logb q (d : ℝ) := Real.logb_nonneg hqR hdR
   -- shorten to length `m`, the largest with `(q - 1) m < q d`
   set m := (q * d - 1) / (q - 1)
   have hqd : 0 < q * d := Nat.mul_pos (by omega) hd0
@@ -77,9 +75,7 @@ theorem logb_card_le_of_le_minDist [Nontrivial α] {C : Finset (ι → α)} {d :
     rw [div_le_iff₀ hq1R, mul_comm _ ((q : ℝ) - 1), ← Nat.cast_pred (show 0 < q by omega)]
     exact_mod_cast (by omega : q * d ≤ (q - 1) * (m + 1))
   have hlog : Real.logb q (#C : ℝ) ≤ (n - m : ℕ) + (1 + Real.logb q (d : ℝ)) := by
-    rcases Nat.eq_zero_or_pos #C with h0 | h0
-    · rw [h0, Nat.cast_zero, Real.logb_zero]
-      linarith [Nat.cast_nonneg (α := ℝ) (n - m)]
+    have h0 : 0 < #C := hne.card_pos
     have hCR : (#C : ℝ) ≤ (q : ℝ) ^ (n - m) * (q * d) := by exact_mod_cast hC
     calc Real.logb q (#C : ℝ) ≤ Real.logb q ((q : ℝ) ^ (n - m) * (q * d)) :=
           Real.logb_le_logb_of_le hqR (by exact_mod_cast h0) hCR
@@ -90,13 +86,15 @@ theorem logb_card_le_of_le_minDist [Nontrivial α] {C : Finset (ι → α)} {d :
   linarith
 
 omit [Fintype ι] in
-/-- **The asymptotic Plotkin bound** [GuruswamiRudraSudan2019, Corollary 4.4.2]. Let `C s` be codes
-over `q ≥ 2` letters whose lengths `n_s` tend to infinity along a filter `l`, with relative
-distance at least `δ`, where `0 ≤ δ ≤ 1 - 1 / q`: distinct codewords of `C s` differ on at least
-`δ n_s` coordinates. Then for every `ε > 0`, eventually `log_q |C s| ≤ (1 - q δ / (q - 1) + ε) n_s`;
-that is, the rate is at most `1 - q δ / (q - 1) + o(1)`. -/
+/-- **The asymptotic Plotkin bound** [GuruswamiRudraSudan2019, Corollary 4.4.2]. Let `C s` be
+eventually nonempty codes over `q ≥ 2` letters whose lengths `n_s` tend to infinity along a filter
+`l`, with relative distance at least `δ`, where `0 ≤ δ ≤ 1 - 1 / q`: distinct codewords of `C s`
+differ on at least `δ n_s` coordinates. Then for every `ε > 0`, eventually
+`log_q |C s| ≤ (1 - q δ / (q - 1) + ε) n_s`; that is, the rate is at most
+`1 - q δ / (q - 1) + o(1)`. -/
 theorem eventually_logb_card_le_of_le_hammingDist {σ : Type*} {ιs : σ → Type*}
     [∀ s, Fintype (ιs s)] [Nontrivial α] {l : Filter σ} {C : ∀ s, Finset (ιs s → α)} {δ : ℝ}
+    (hne : ∀ᶠ s in l, (C s).Nonempty)
     (hδ0 : 0 ≤ δ) (hδ : Fintype.card α * δ ≤ Fintype.card α - 1)
     (hC : ∀ s, ∀ x ∈ C s, ∀ y ∈ C s, x ≠ y → δ * Fintype.card (ιs s) ≤ hammingDist x y)
     (hn : Filter.Tendsto (fun s => Fintype.card (ιs s)) l Filter.atTop) {ε : ℝ} (hε : 0 < ε) :
@@ -109,21 +107,17 @@ theorem eventually_logb_card_le_of_le_hammingDist {σ : Type*} {ιs : σ → Typ
   have hq1R : (0 : ℝ) < (q : ℝ) - 1 := by linarith
   have hnR : Filter.Tendsto (fun s => (Fintype.card (ιs s) : ℝ)) l Filter.atTop :=
     tendsto_natCast_atTop_atTop.comp hn
-  -- the trivial bound `|C| ≤ q ^ n`
-  have htriv (s : σ) : Real.logb q #(C s) ≤ Fintype.card (ιs s) := by
-    rcases Nat.eq_zero_or_pos #(C s) with h0 | h0
-    · rw [h0, Nat.cast_zero, Real.logb_zero]
-      positivity
-    rw [Real.logb_le_iff_le_rpow hqR (by exact_mod_cast h0), Real.rpow_natCast]
-    exact_mod_cast (card_le_univ (C s)).trans_eq Fintype.card_fun
   rcases hδ0.eq_or_lt with rfl | hδpos
-  · refine Filter.Eventually.of_forall fun s => (htriv s).trans ?_
+  · filter_upwards [hne] with s hne_s
+    have htriv : Real.logb q #(C s) ≤ Fintype.card (ιs s) := by
+      rw [Real.logb_le_iff_le_rpow hqR (by exact_mod_cast hne_s.card_pos), Real.rpow_natCast]
+      exact_mod_cast (card_le_univ (C s)).trans_eq Fintype.card_fun
     nlinarith [Nat.cast_nonneg (α := ℝ) (Fintype.card (ιs s))]
   -- eventually `δ n ≥ 1`, `4 ≤ ε n / 2` and `log_q n ≤ ε n / 2`
   have h1 : ∀ᶠ s in l, 1 / δ + 8 / ε ≤ (Fintype.card (ιs s) : ℝ) :=
     hnR.eventually_ge_atTop _
-  filter_upwards [h1, hnR.eventually (Real.eventually_log_le_mul_rpow one_pos
-      (by have := Real.log_pos hqR; positivity : 0 < ε * Real.log q / 2))] with s hs1 hs2
+  filter_upwards [hne, h1, hnR.eventually (Real.eventually_log_le_mul_rpow one_pos
+      (by have := Real.log_pos hqR; positivity : 0 < ε * Real.log q / 2))] with s hne_s hs1 hs2
   rw [Real.rpow_one] at hs2
   set n := Fintype.card (ιs s)
   set d := ⌊δ * n⌋₊
@@ -143,7 +137,7 @@ theorem eventually_logb_card_le_of_le_hammingDist {σ : Type*} {ιs : σ → Typ
         mul_le_mul_of_nonneg_right hδ hnpos.le]
     rw [← Nat.cast_pred (show 0 < q by omega)] at this
     exact_mod_cast this
-  have hmain := logb_card_le_of_le_minDist hdmin hd0 hqd
+  have hmain := logb_card_le_of_le_minDist hne_s hdmin hd0 hqd
   have hlogd : Real.logb q (d : ℝ) ≤ ε / 2 * n := by
     calc Real.logb q (d : ℝ) ≤ Real.logb q (n : ℝ) :=
           Real.logb_le_logb_of_le hqR (by exact_mod_cast hd0) (by nlinarith)

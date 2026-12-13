@@ -182,6 +182,34 @@ COMPACT_CSS_BLOCK = (
     ".dt{margin-top:2px;margin-left:4ex}\n"
     ".nl{overflow-wrap:break-word}.internal_nav .nl{text-indent:-2ex;padding-left:2ex}\n"
 )
+COMPACT_JS_MARKER = "// cslib-frontier:compact-docgen links"
+COMPACT_JS_BLOCK = (
+    f"\n{COMPACT_JS_MARKER}\n"
+    ";(() => {\n"
+    '  const gh = document.querySelector(".gh_nav_link a")?.getAttribute("href");\n'
+    "  if (gh) {\n"
+    '    for (const a of document.querySelectorAll(".gh_link a[data-l]")) {\n'
+    '      a.href = gh + "#" + a.dataset.l;\n'
+    "    }\n"
+    "  }\n"
+    '  for (const a of document.querySelectorAll("a[data-m]")) {\n'
+    f'    a.href = "{MATHLIB_DOCS_URL}" + a.dataset.m;\n'
+    "  }\n"
+    "})();\n"
+)
+JUMP_SRC_SCRIPT_RE = re.compile(
+    r'<script\b(?=[^>]*\btype=(?:"module"|module)(?=[\s/>]))'
+    r'(?=[^>]*\bsrc=(?:"[^"]*jump-src\.js"|[^\s"\'`<>=]*jump-src\.js)(?=[\s/>]))[^>]*>',
+    re.IGNORECASE,
+)
+GH_LINK_OPEN_RE = re.compile(
+    r'^<div\b[^>]*\bclass=(?:"gh_link"|gh_link)(?=[\s/>])',
+    re.IGNORECASE,
+)
+GH_NAV_LINK_RE = re.compile(
+    r'<p\s+class=(?:"gh_nav_link"|gh_nav_link)><a\s+href=(?:"([^"]*)"|([^\s>]+))>[^<]*</a></p>',
+    re.IGNORECASE,
+)
 DEP_BROKEN_LINK_RE = re.compile(
     r'<code><a href="([^"]+)">([^<]*\.lean)</a></code>'
     r'|<a href="([^"]+)">(<code>[^<]+</code>)</a>'
@@ -409,6 +437,8 @@ class _HTMLPageScanner(HTMLParser):
                         self.base_href = value
                 else:
                     self.hrefs.append(value)
+            elif key == "data-m" and tag == "a":
+                self.hrefs.append(MATHLIB_DOCS_URL + value)
             elif key == "src" and tag in ASSET_SRC_TAGS:
                 self.srcs.append(value)
             elif key == "action" and tag == "form":
@@ -958,6 +988,23 @@ def ensure_compact_css(docs):
     return True
 
 
+def ensure_compact_js(docs):
+    js_path = docs / "jump-src.js"
+    if not js_path.is_file():
+        return False
+    js = js_path.read_text()
+    if COMPACT_JS_MARKER not in js:
+        js_path.write_text(js.rstrip("\n") + COMPACT_JS_BLOCK)
+    return True
+
+
+def _format_compact_attr(name, val, next_char):
+    # Keep a self-closing slash separate from an unquoted attribute value.
+    if next_char != "/" and UNQUOTED_ATTR_VALUE_RE.fullmatch(val):
+        return f"{name}={val}"
+    return f'{name}="{val}"'
+
+
 def shorten_relative_attr(rel_page, attr, raw_val, page_dir=None):
     if not raw_val or raw_val.startswith(("https://", "http://", "#", "?", "/")):
         return None
@@ -1005,7 +1052,7 @@ def shorten_relative_attr(rel_page, attr, raw_val, page_dir=None):
 TAG_OR_SKIP_RE = re.compile(
     r'<!-- csf-shell-(?:head|bar) -->.*?<!-- /csf-shell-(?:head|bar) -->'
     r'|<!--.*?-->|<(?:script|style)\b[^>]*>.*?</(?:script|style)>'
-    r"""|(<[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>)""",
+    r"""|(</?[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>)""",
     re.IGNORECASE | re.DOTALL,
 )
 
@@ -1043,7 +1090,8 @@ def compact_docgen_spans(text):
     return "".join(out)
 
 
-def compact_docgen_page(rel_page, text, *, alias_classes=False, instances_for=None):
+def compact_docgen_page(rel_page, text, *, alias_classes=False, hydrate_links=False,
+                        instances_for=None):
     """Apply lossless, link-preserving HTML compaction to a generated doc-gen4 page."""
     updated = text
     if instances_for is not None and "instances-for-list-" in updated:
@@ -1070,23 +1118,50 @@ def compact_docgen_page(rel_page, text, *, alias_classes=False, instances_for=No
 
     page_dir = posixpath.dirname(rel_page)
     shorten_urls = effective_page_dir(rel_page, strip_non_markup(updated)) == page_dir
+    can_hydrate = hydrate_links and JUMP_SRC_SCRIPT_RE.search(updated) is not None
+    gh_prefix = None
+    if can_hydrate:
+        nav_match = GH_NAV_LINK_RE.search(updated)
+        if nav_match is not None:
+            raw_gh = nav_match.group(1) if nav_match.group(1) is not None else nav_match.group(2)
+            if raw_gh:
+                gh_prefix = (html.unescape(raw_gh) if "&" in raw_gh else raw_gh) + "#"
+    after_gh_link = False
 
     def rewrite_tag(match):
+        nonlocal after_gh_link
         tag = match.group(1)
         if tag is None:
             return match.group(0)
-        if shorten_urls and ('href="' in tag or 'src="' in tag):
+        in_gh_link = after_gh_link
+        if tag.startswith("</"):
+            after_gh_link = False
+            return tag
+        after_gh_link = bool(can_hydrate and GH_LINK_OPEN_RE.match(tag))
+        if (shorten_urls or can_hydrate) and ("href=" in tag or "src=" in tag):
+            is_anchor = tag[:2].lower() == "<a" and len(tag) > 2 and tag[2].isspace()
+
             def repl_attr(attr_match):
-                attr, val = attr_match.group(1), attr_match.group(2)
+                attr, quoted_val, unquoted_val = attr_match.group(1, 2, 3)
+                if attr is None:
+                    return attr_match.group(0)
+                val = quoted_val if quoted_val is not None else unquoted_val
                 if val is None:
                     return attr_match.group(0)
-                short = shorten_relative_attr(rel_page, attr, val, page_dir=page_dir)
-                if short is not None:
-                    val = short
-                # Keep a self-closing slash separate from the attribute value.
-                if tag[attr_match.end()] != "/" and UNQUOTED_ATTR_VALUE_RE.fullmatch(val):
-                    return f"{attr}={val}"
-                return f'{attr}="{val}"'
+                next_ch = tag[attr_match.end()]
+                if can_hydrate and is_anchor and attr.lower() == "href":
+                    unesc = html.unescape(val) if "&" in val else val
+                    if gh_prefix is not None and in_gh_link and unesc.startswith(gh_prefix):
+                        frag = html.escape(unesc[len(gh_prefix):], quote=True)
+                        return _format_compact_attr("data-l", frag, next_ch)
+                    if unesc.startswith(MATHLIB_DOCS_URL):
+                        suffix = html.escape(unesc[len(MATHLIB_DOCS_URL):], quote=True)
+                        return _format_compact_attr("data-m", suffix, next_ch)
+                if not shorten_urls or quoted_val is None:
+                    return attr_match.group(0)
+                short = shorten_relative_attr(rel_page, attr, quoted_val, page_dir=page_dir)
+                out_val = short if short is not None else quoted_val
+                return _format_compact_attr(attr, out_val, next_ch)
             tag = REL_URL_ATTR_RE.sub(repl_attr, tag)
         if alias_classes and 'class="' in tag:
             tag = COMPACT_CLASS_RE.sub(lambda m: COMPACT_CLASS_MAP[m.group(1)], tag)
@@ -1103,6 +1178,7 @@ def compact_docgen_site(docs, instances_for=None):
     if not docs.is_dir():
         return (0, 0, 0)
     alias_classes = ensure_compact_css(docs)
+    hydrate_links = ensure_compact_js(docs)
     bytes_before = 0
     bytes_after = 0
     compacted_pages = 0
@@ -1125,7 +1201,8 @@ def compact_docgen_site(docs, instances_for=None):
             continue
         raw_len = len(text.encode("utf-8"))
         updated = compact_docgen_page(
-            rel_page, text, alias_classes=alias_classes, instances_for=instances_for,
+            rel_page, text, alias_classes=alias_classes,
+            hydrate_links=hydrate_links, instances_for=instances_for,
         )
         bytes_before += raw_len
         if updated != text:

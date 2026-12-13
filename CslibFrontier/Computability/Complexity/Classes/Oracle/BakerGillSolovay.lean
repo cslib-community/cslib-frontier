@@ -105,7 +105,8 @@ open Classical in
 word of length `n` in the oracle, checked with one request. -/
 theorem unaryLengthLanguage_mem_NPWithOracle (B : Set (List Bool)) :
     unaryLengthLanguage B ∈ NPWithOracle B encBits := by
-  refine ⟨Polynomial.X, fun xu : List Bool × List Bool => xu.1.all id && decide (xu.2 ∈ B),
+  refine mem_NPWithOracle.2 ⟨Polynomial.X,
+    fun xu : List Bool × List Bool => xu.1.all id && decide (xu.2 ∈ B),
     computableInPolyTimeWithOracle_all_and_mem B, fun x => ?_⟩
   · simp only [unaryLengthLanguage, Set.mem_ofPred_eq, Polynomial.eval_X, encBits,
       Function.Embedding.refl_apply, Bool.and_eq_true, List.all_eq_true, id, decide_eq_true_eq]

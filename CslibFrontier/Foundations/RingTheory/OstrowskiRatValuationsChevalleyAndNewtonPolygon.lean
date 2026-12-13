@@ -94,59 +94,9 @@ universe u
 
 /-! ### 0. Private prime-multiplicity helpers over `ℕ`, `ℤ`, and `ℚ` -/
 
-private theorem nat_eq_prod_prime_pow {n : ℕ} (hn : n ≠ 0) (S : Finset ℕ)
-    (hSprime : ∀ p ∈ S, p.Prime) (hS : ∀ p : ℕ, p.Prime → p ∣ n → p ∈ S) :
-    (n : ℚ) = ∏ p ∈ S, (p : ℚ) ^ (multiplicity p n : ℤ) := by
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    rcases Nat.eq_or_lt_of_le (Nat.pos_of_ne_zero hn) with h1 | hgt1
-    · subst h1
-      have hterm : ∀ p ∈ S, (p : ℚ) ^ (multiplicity p 1 : ℤ) = 1 := fun p hp => by
-        have hnot : ¬ p ∣ 1 := (hSprime p hp).not_dvd_one
-        rw [multiplicity_eq_zero_of_not_dvd hnot, Nat.cast_zero, zpow_zero]
-      rw [Nat.cast_one, Finset.prod_congr rfl hterm, Finset.prod_const_one]
-    · obtain ⟨q, hq, hqn⟩ := Nat.exists_prime_and_dvd (by omega : n ≠ 1)
-      have hqS : q ∈ S := hS q hq hqn
-      have : Fact q.Prime := ⟨hq⟩
-      have hq_pos : 0 < q := hq.pos
-      have hm_lt : n / q < n := Nat.div_lt_self (Nat.pos_of_ne_zero hn) hq.one_lt
-      have hm_ne : n / q ≠ 0 := by
-        intro h0
-        have hlt : n < q := (Nat.div_eq_zero_iff.mp h0).resolve_left hq.ne_zero
-        exact absurd (Nat.le_of_dvd (Nat.pos_of_ne_zero hn) hqn) (by omega)
-      have hSm : ∀ p : ℕ, p.Prime → p ∣ n / q → p ∈ S := fun p hp hpm =>
-        hS p hp (hpm.trans (Nat.div_dvd_of_dvd hqn))
-      have hrec := ih (n / q) hm_lt hm_ne hSm
-      have hn_eq : (n : ℚ) = (q : ℚ) * ((n / q : ℕ) : ℚ) := by
-        have hnat : q * (n / q) = n := Nat.mul_div_cancel' hqn
-        rw [← Nat.cast_mul, hnat]
-      rw [hn_eq, hrec, ← Finset.mul_prod_erase _ _ hqS, ← Finset.mul_prod_erase _ _ hqS]
-      rw [← mul_assoc]
-      congr 1
-      · have hq0 : (q : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hq.ne_zero
-        have hmul_q : multiplicity q n = multiplicity q (n / q) + 1 := by
-          have hfin : FiniteMultiplicity q (q * (n / q)) :=
-            Nat.finiteMultiplicity_iff.mpr
-              ⟨hq.ne_one, Nat.mul_pos hq.pos (Nat.pos_of_ne_zero hm_ne)⟩
-          have h1 := multiplicity_mul (p := q) (a := q) (b := n / q) (Nat.prime_iff.mp hq) hfin
-          rw [Nat.mul_div_cancel' hqn, Nat.Prime.multiplicity_self, add_comm] at h1
-          exact h1
-        rw [hmul_q, Nat.cast_add, Nat.cast_one, zpow_add₀ hq0, zpow_one, mul_comm]
-      · refine Finset.prod_congr rfl fun p hp => ?_
-        have hpne : p ≠ q := (Finset.mem_erase.mp hp).left
-        have hp_prime : p.Prime := hSprime p (Finset.mem_of_mem_erase hp)
-        have hsame : multiplicity p (n / q) = multiplicity p n := by
-          have h1 : n = q * (n / q) := (Nat.mul_div_cancel' hqn).symm
-          have hfin : FiniteMultiplicity p (q * (n / q)) :=
-            Nat.finiteMultiplicity_iff.mpr
-              ⟨hp_prime.ne_one, Nat.mul_pos hq.pos (Nat.pos_of_ne_zero hm_ne)⟩
-          have h2 := multiplicity_mul (p := p) (a := q) (b := n / q)
-            (Nat.prime_iff.mp hp_prime) hfin
-          have hq0 : multiplicity p q = 0 := multiplicity_eq_zero_of_not_dvd (by
-            intro hdvd; exact hpne ((hq.eq_one_or_self_of_dvd p hdvd).resolve_left hp_prime.ne_one))
-          rw [← h1, hq0, zero_add] at h2
-          exact h2.symm
-        rw [hsame]
+private theorem map_abs_of_map_neg {α : Type*} (f : ℚ → α) (hneg : ∀ x : ℚ, f (-x) = f x)
+    (x : ℚ) : f |x| = f x :=
+  (le_total 0 x).elim (fun h => by rw [abs_of_nonneg h]) fun h => by rw [abs_of_nonpos h, hneg]
 
 private theorem nat_prime_factor_step {p n : ℕ} (hp : p.Prime) (hn1 : 1 < n) :
     ∃ q : ℕ, q.Prime ∧ q ∣ n ∧ n / q < n ∧ n / q ≠ 0 ∧
@@ -154,10 +104,7 @@ private theorem nat_prime_factor_step {p n : ℕ} (hp : p.Prime) (hn1 : 1 < n) :
       multiplicity p n = multiplicity p q + multiplicity p (n / q) := by
   obtain ⟨q, hq, hqn⟩ := Nat.exists_prime_and_dvd (by omega : n ≠ 1)
   have hm_lt : n / q < n := Nat.div_lt_self (by omega) hq.one_lt
-  have hm_ne : n / q ≠ 0 := by
-    intro h0
-    have hlt : n < q := (Nat.div_eq_zero_iff.mp h0).resolve_left hq.ne_zero
-    exact absurd (Nat.le_of_dvd (by omega) hqn) (by omega)
+  have hm_ne : n / q ≠ 0 := Nat.div_ne_zero_iff.mpr ⟨hq.ne_zero, Nat.le_of_dvd (by omega) hqn⟩
   have hn_eq : (n : ℚ) = (q : ℚ) * ((n / q : ℕ) : ℚ) := by
     rw [← Nat.cast_mul, Nat.mul_div_cancel' hqn]
   have hmul_m : multiplicity p n = multiplicity p q + multiplicity p (n / q) := by
@@ -165,6 +112,37 @@ private theorem nat_prime_factor_step {p n : ℕ} (hp : p.Prime) (hn1 : 1 < n) :
       (Nat.finiteMultiplicity_iff.mpr ⟨hp.ne_one, Nat.mul_pos hq.pos (Nat.pos_of_ne_zero hm_ne)⟩)
     rwa [Nat.mul_div_cancel' hqn] at h1
   exact ⟨q, hq, hqn, hm_lt, hm_ne, hn_eq, hmul_m⟩
+
+private theorem nat_eq_prod_prime_pow {n : ℕ} (hn : n ≠ 0) (S : Finset ℕ)
+    (hSprime : ∀ p ∈ S, p.Prime) (hS : ∀ p : ℕ, p.Prime → p ∣ n → p ∈ S) :
+    (n : ℚ) = ∏ p ∈ S, (p : ℚ) ^ (multiplicity p n : ℤ) := by
+  induction n using Nat.strong_induction_on with
+  | ind n ih =>
+    rcases Nat.eq_or_lt_of_le (Nat.pos_of_ne_zero hn) with h1 | hgt1
+    · subst h1
+      rw [Nat.cast_one, Finset.prod_congr rfl fun p hp => by
+          rw [multiplicity_eq_zero_of_not_dvd (hSprime p hp).not_dvd_one, Nat.cast_zero, zpow_zero],
+        Finset.prod_const_one]
+    · obtain ⟨q, hq, hqn, hm_lt, hm_ne, hn_eq, _⟩ := nat_prime_factor_step Nat.prime_two hgt1
+      have hqS : q ∈ S := hS q hq hqn
+      have : Fact q.Prime := ⟨hq⟩
+      have hrec := ih (n / q) hm_lt hm_ne fun p hp hpm =>
+        hS p hp (hpm.trans (Nat.div_dvd_of_dvd hqn))
+      have hmul : ∀ p : ℕ, p.Prime → multiplicity p n = multiplicity p q + multiplicity p (n / q) :=
+        fun p hp => by
+          have h1 := multiplicity_mul (p := p) (a := q) (b := n / q) (Nat.prime_iff.mp hp)
+            (Nat.finiteMultiplicity_iff.mpr
+              ⟨hp.ne_one, Nat.mul_pos hq.pos (Nat.pos_of_ne_zero hm_ne)⟩)
+          rwa [Nat.mul_div_cancel' hqn] at h1
+      rw [hn_eq, hrec, ← Finset.mul_prod_erase _ _ hqS,
+        ← Finset.mul_prod_erase _ _ hqS, ← mul_assoc]
+      congr 1
+      · rw [hmul q hq, Nat.Prime.multiplicity_self, Nat.cast_add, Nat.cast_one,
+          zpow_add₀ (Nat.cast_ne_zero.mpr hq.ne_zero), zpow_one]
+      · refine Finset.prod_congr rfl fun p hp => ?_
+        have hp_prime := hSprime p (Finset.mem_of_mem_erase hp)
+        have : Fact p.Prime := ⟨hp_prime⟩
+        rw [hmul p hp_prime, multiplicity_primes (Finset.mem_erase.mp hp).left, zero_add]
 
 private theorem nat_prime_factor_induct {p : ℕ} (hp : p.Prime) (P : ℕ → Prop)
     (h1 : P 1)
@@ -299,137 +277,105 @@ valuation subring `V : ValuationSubring ℚ` is either `⊤` or `ratPLocalValuat
 a unique prime `p`. -/
 theorem ostrowski_rat_valuationSubring_classification (V : ValuationSubring ℚ) :
     V = ⊤ ∨ ∃! p : ℕ, ∃ hp : p.Prime, V = ratPLocalValuationSubring p hp := by
+  have hadd_step : ∀ {u w : ℤ}, u + w ≠ 0 → (w : ℚ) ≠ 0 → (u : ℚ) / (w : ℚ) ∈ V →
+      ((u + w : ℤ) : ℚ)⁻¹ ∈ V → (w : ℚ)⁻¹ ∈ V := fun {u w} huw hw0 hdiv hinv => by
+    have h1 : (w : ℚ)⁻¹ = (1 + (u : ℚ) / (w : ℚ)) * ((u + w : ℤ) : ℚ)⁻¹ := by
+      have huw0 : (u : ℚ) + (w : ℚ) ≠ 0 := by exact_mod_cast huw
+      push_cast
+      field_simp [hw0, huw0]
+      ring
+    exact h1 ▸ V.mul_mem _ _ (V.add_mem _ _ V.one_mem hdiv) hinv
   let I : Ideal ℤ :=
     { carrier := {n : ℤ | n = 0 ∨ (n : ℚ)⁻¹ ∉ V}
       add_mem' := fun {a b} ha hb => by
         by_cases hab : a + b = 0
         · exact Or.inl hab
-        · right
-          intro hinv
+        · refine Or.inr fun hinv => ?_
           rcases ha with rfl | ha'
-          · rw [zero_add] at hinv; exact hb.resolve_left (by omega) hinv
+          · rw [zero_add] at hinv
+            exact hb.resolve_left (by omega) hinv
           · rcases hb with rfl | hb'
-            · rw [add_zero] at hinv; exact ha' hinv
-            · have ha0 : (a : ℚ) ≠ 0 := Int.cast_ne_zero.mpr (by
-                intro h; exact ha' (by simp [h]))
-              have hb0 : (b : ℚ) ≠ 0 := Int.cast_ne_zero.mpr (by
-                intro h; exact hb' (by simp [h]))
+            · rw [add_zero] at hinv
+              exact ha' hinv
+            · have ha0 : (a : ℚ) ≠ 0 := Int.cast_ne_zero.mpr fun h => ha' (by simp [h])
+              have hb0 : (b : ℚ) ≠ 0 := Int.cast_ne_zero.mpr fun h => hb' (by simp [h])
               rcases V.mem_or_inv_mem ((a : ℚ) / (b : ℚ)) with hdiv | hdiv
-              · have h1 : (b : ℚ)⁻¹ = (1 + (a : ℚ) / (b : ℚ)) * ((a + b : ℤ) : ℚ)⁻¹ := by
-                  have hab0 : (a : ℚ) + (b : ℚ) ≠ 0 := by exact_mod_cast hab
-                  push_cast
-                  field_simp [hb0, hab0]
-                  ring
-                exact hb' (h1 ▸ V.mul_mem _ _ (V.add_mem _ _ V.one_mem hdiv) hinv)
+              · exact hb' (hadd_step hab hb0 hdiv hinv)
               · rw [inv_div] at hdiv
-                have h1 : (a : ℚ)⁻¹ = (1 + (b : ℚ) / (a : ℚ)) * ((a + b : ℤ) : ℚ)⁻¹ := by
-                  have hab0 : (a : ℚ) + (b : ℚ) ≠ 0 := by exact_mod_cast hab
-                  push_cast
-                  field_simp [ha0, hab0]
-                exact ha' (h1 ▸ V.mul_mem _ _ (V.add_mem _ _ V.one_mem hdiv) hinv)
+                exact ha' (hadd_step (add_comm a b ▸ hab) ha0 hdiv (add_comm a b ▸ hinv))
       zero_mem' := Or.inl rfl
       smul_mem' := fun c {a} ha => by
         by_cases hca : c * a = 0
         · exact Or.inl hca
-        · right
-          intro hinv
-          rcases ha with rfl | ha'
-          · exact hca (mul_zero c)
-          · have h1 : (a : ℚ)⁻¹ = (c : ℚ) * ((c * a : ℤ) : ℚ)⁻¹ := by
-              have hc0 : (c : ℚ) ≠ 0 := Int.cast_ne_zero.mpr (left_ne_zero_of_mul hca)
-              have ha0 : (a : ℚ) ≠ 0 := Int.cast_ne_zero.mpr (right_ne_zero_of_mul hca)
-              push_cast
-              field_simp [hc0, ha0]
-            exact ha' (h1 ▸ V.mul_mem _ _ (intCast_mem V c) hinv) }
+        · refine Or.inr fun hinv => ha.elim (fun h => hca (h ▸ mul_zero c)) fun ha' => ha' ?_
+          have h1 : (a : ℚ)⁻¹ = (c : ℚ) * ((c * a : ℤ) : ℚ)⁻¹ := by
+            have hc0 : (c : ℚ) ≠ 0 := Int.cast_ne_zero.mpr (left_ne_zero_of_mul hca)
+            have ha0 : (a : ℚ) ≠ 0 := Int.cast_ne_zero.mpr (right_ne_zero_of_mul hca)
+            push_cast
+            field_simp [hc0, ha0]
+          exact h1 ▸ V.mul_mem _ _ (intCast_mem V c) hinv }
   obtain ⟨d, hd⟩ := IsPrincipalIdealRing.principal I
   set m : ℕ := d.natAbs
   have hm_span : I = Ideal.span {(m : ℤ)} := by
     rw [hd]
     rcases Int.natAbs_eq d with h | h
     · rw [← h]
-    · have h1 : d = -(m : ℤ) := by omega
-      rw [h1]
+    · rw [show d = -(m : ℤ) by omega]
       exact Ideal.span_singleton_neg (m : ℤ)
   have hmem_of_den_notI : ∀ q : ℚ, (q.den : ℤ) ∉ I → q ∈ V := fun q hden_notI => by
-    have hinvV : (q.den : ℚ)⁻¹ ∈ V := by
-      by_contra hnot
-      exact hden_notI (Or.inr (by simpa only [Int.cast_natCast] using hnot))
-    have hq_eq : q = (q.num : ℚ) * (q.den : ℚ)⁻¹ := by
-      rw [← div_eq_mul_inv, Rat.num_div_den]
+    have hinvV : (q.den : ℚ)⁻¹ ∈ V := by_contra fun hnot =>
+      hden_notI (Or.inr (by simpa only [Int.cast_natCast] using hnot))
+    have hq_eq : q = (q.num : ℚ) * (q.den : ℚ)⁻¹ := by rw [← div_eq_mul_inv, Rat.num_div_den]
     exact hq_eq ▸ V.mul_mem _ _ (intCast_mem V q.num) hinvV
   by_cases hm0 : m = 0
   · left
     ext q
-    simp only [ValuationSubring.mem_top, iff_true]
-    refine hmem_of_den_notI q ?_
+    refine iff_of_true (hmem_of_den_notI q ?_) (ValuationSubring.mem_top q)
     rw [hm_span, hm0, Nat.cast_zero, Ideal.span_singleton_zero, Ideal.mem_bot]
     exact Int.natCast_ne_zero.mpr q.den_nz
   · right
-    have hI_prime : I.IsPrime := by
-      refine ⟨fun htop => ?_, fun {a b} hab => ?_⟩
-      · have h1 : (1 : ℤ) ∈ I := htop ▸ Submodule.mem_top
-        rcases h1 with h0 | hinv
-        · exact one_ne_zero h0
-        · exact hinv (by simpa only [Int.cast_one, inv_one] using V.one_mem)
-      · by_contra hnot
+    have hI_prime : I.IsPrime := ⟨fun htop => (htop ▸ Submodule.mem_top : (1 : ℤ) ∈ I).elim
+        one_ne_zero fun hinv => hinv (by simpa only [Int.cast_one, inv_one] using V.one_mem),
+      fun {a b} hab => by
+        by_contra hnot
         push Not at hnot
-        have ha_inv : (a : ℚ)⁻¹ ∈ V := by
-          by_contra h; exact hnot.left (Or.inr h)
-        have hb_inv : (b : ℚ)⁻¹ ∈ V := by
-          by_contra h; exact hnot.right (Or.inr h)
-        have ha0 : a ≠ 0 := fun h => hnot.left (Or.inl h)
-        have hb0 : b ≠ 0 := fun h => hnot.right (Or.inl h)
-        rcases hab with hab0 | hab_inv
-        · exact mul_ne_zero ha0 hb0 hab0
-        · have h1 : ((a * b : ℤ) : ℚ)⁻¹ = (a : ℚ)⁻¹ * (b : ℚ)⁻¹ := by
-            push_cast; rw [mul_inv]
-          exact hab_inv (h1 ▸ V.mul_mem _ _ ha_inv hb_inv)
-    have hm_prime_int : Prime (m : ℤ) := by
-      rw [← Ideal.span_singleton_prime (Int.natCast_ne_zero.mpr hm0), ← hm_span]
-      exact hI_prime
-    have hm_prime : m.Prime := Nat.prime_iff_prime_int.mpr hm_prime_int
+        have ha_inv : (a : ℚ)⁻¹ ∈ V := by_contra fun h => hnot.left (Or.inr h)
+        have hb_inv : (b : ℚ)⁻¹ ∈ V := by_contra fun h => hnot.right (Or.inr h)
+        exact hab.elim
+          (mul_ne_zero (fun h => hnot.left (Or.inl h)) (fun h => hnot.right (Or.inl h)))
+          fun hab_inv => hab_inv <|
+            (by rw [Int.cast_mul, mul_inv] : ((a * b : ℤ) : ℚ)⁻¹ = (a : ℚ)⁻¹ * (b : ℚ)⁻¹) ▸
+              V.mul_mem _ _ ha_inv hb_inv⟩
+    have hm_prime : m.Prime := Nat.prime_iff_prime_int.mpr <|
+      (Ideal.span_singleton_prime (Int.natCast_ne_zero.mpr hm0)).mp (hm_span ▸ hI_prime)
     have hV_eq : V = ratPLocalValuationSubring m hm_prime := by
       ext q
       rw [(mem_ratPLocalValuationSubring_iff hm_prime q).left]
-      constructor
-      · intro hqV hdvd
-        have hdenI : (q.den : ℤ) ∈ I := by
-          rw [hm_span, Ideal.mem_span_singleton]
-          exact Int.ofNat_dvd.mpr hdvd
-        have hbez : (Int.gcd q.num q.den : ℤ) =
-            q.num * Int.gcdA q.num q.den + (q.den : ℤ) * Int.gcdB q.num q.den :=
+      refine ⟨fun hqV hdvd => ?_, fun hnd => hmem_of_den_notI q fun hmem =>
+        hnd (Int.ofNat_dvd.mp (Ideal.mem_span_singleton.mp (hm_span ▸ hmem)))⟩
+      have hdenI : (q.den : ℤ) ∈ I :=
+        hm_span ▸ Ideal.mem_span_singleton.mpr (Int.ofNat_dvd.mpr hdvd)
+      have hbez : (1 : ℤ) = q.num * Int.gcdA q.num q.den + (q.den : ℤ) * Int.gcdB q.num q.den := by
+        simpa only [show Int.gcd q.num q.den = 1 from q.reduced, Nat.cast_one] using
           Int.gcd_eq_gcd_ab q.num q.den
-        have hgcd1 : Int.gcd q.num q.den = 1 := by
-          change Nat.gcd q.num.natAbs q.den = 1
-          exact q.reduced
-        rw [hgcd1, Nat.cast_one] at hbez
-        have hden_inv : (q.den : ℚ)⁻¹ =
-            (Int.gcdA q.num q.den : ℚ) * q + (Int.gcdB q.num q.den : ℚ) := by
-          have hd0 : (q.den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr q.den_nz
-          have hbezq : (1 : ℚ) = (q.num : ℚ) * (Int.gcdA q.num q.den : ℚ) +
-              (q.den : ℚ) * (Int.gcdB q.num q.den : ℚ) := by exact_mod_cast hbez
-          calc (q.den : ℚ)⁻¹ = 1 / (q.den : ℚ) := one_div (q.den : ℚ) |>.symm
-            _ = ((q.num : ℚ) * (Int.gcdA q.num q.den : ℚ) +
-                  (q.den : ℚ) * (Int.gcdB q.num q.den : ℚ)) / (q.den : ℚ) := by rw [← hbezq]
-            _ = (Int.gcdA q.num q.den : ℚ) * ((q.num : ℚ) / (q.den : ℚ)) +
-                  (q.den : ℚ) * (Int.gcdB q.num q.den : ℚ) / (q.den : ℚ) := by
-                rw [add_div, mul_comm (q.num : ℚ), mul_div_assoc]
-            _ = (Int.gcdA q.num q.den : ℚ) * q + (Int.gcdB q.num q.den : ℚ) := by
-                rw [Rat.num_div_den, mul_div_cancel_left₀ _ hd0]
-        have hinvV : (q.den : ℚ)⁻¹ ∈ V :=
-          hden_inv ▸ V.add_mem _ _
-            (V.mul_mem _ _ (intCast_mem V _) hqV) (intCast_mem V _)
-        rcases hdenI with h0 | hnotV
-        · exact q.den_nz (Int.natCast_eq_zero.mp h0)
-        · exact hnotV (by simpa only [Int.cast_natCast] using hinvV)
-      · intro hnd
-        refine hmem_of_den_notI q ?_
-        rw [hm_span, Ideal.mem_span_singleton]
-        intro hdvd
-        exact hnd (Int.ofNat_dvd.mp hdvd)
-    refine ⟨m, ⟨hm_prime, hV_eq⟩, fun p' ⟨hp', hV'⟩ => ?_⟩
-    exact ((mem_ratPLocalValuationSubring_iff hm_prime 0).right.right.right p' hp'
-      (hV_eq.symm.trans hV')).symm
+      have hden_inv : (q.den : ℚ)⁻¹ =
+          (Int.gcdA q.num q.den : ℚ) * q + (Int.gcdB q.num q.den : ℚ) := by
+        have hd0 : (q.den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr q.den_nz
+        have hbezq : (1 : ℚ) = (q.num : ℚ) * (Int.gcdA q.num q.den : ℚ) +
+            (q.den : ℚ) * (Int.gcdB q.num q.den : ℚ) := by exact_mod_cast hbez
+        calc (q.den : ℚ)⁻¹ = ((q.num : ℚ) * (Int.gcdA q.num q.den : ℚ) +
+              (q.den : ℚ) * (Int.gcdB q.num q.den : ℚ)) / (q.den : ℚ) := by
+              rw [← hbezq, one_div]
+          _ = (Int.gcdA q.num q.den : ℚ) * q + (Int.gcdB q.num q.den : ℚ) := by
+              rw [add_div, mul_div_right_comm, Rat.num_div_den, mul_comm (q : ℚ),
+                mul_div_cancel_left₀ _ hd0]
+      have hinvV : (q.den : ℚ)⁻¹ ∈ V :=
+        hden_inv ▸ V.add_mem _ _ (V.mul_mem _ _ (intCast_mem V _) hqV) (intCast_mem V _)
+      exact hdenI.elim (fun h0 => q.den_nz (Int.natCast_eq_zero.mp h0))
+        fun hnotV => hnotV (by simpa only [Int.cast_natCast] using hinvV)
+    exact ⟨m, ⟨hm_prime, hV_eq⟩, fun p' ⟨hp', hV'⟩ =>
+      ((mem_ratPLocalValuationSubring_iff hm_prime 0).right.right.right p' hp'
+        (hV_eq.symm.trans hV')).symm⟩
 
 /-- Ostrowski–Krull corollary for `ℚ`: `⋂_{p prime} ℤ_{(p)} = ℤ` (matching Mathlib's Krull
 intersection `iInf_valuationSubring_superset`). -/
@@ -466,95 +412,89 @@ theorem ostrowski_rat_discrete_valuation_iff (v : AddValuation ℚ (WithTop ℤ)
     have hv_neg1 : v (-1) = (0 : ℤ) := by
       obtain ⟨a, ha⟩ := hv_ne_top (neg_ne_zero.mpr one_ne_zero)
       have h1 := v.map_mul (-1) (-1)
-      rw [neg_mul_neg, one_mul, hv1, ha] at h1
-      have h2 : (0 : WithTop ℤ) = ((a + a : ℤ) : WithTop ℤ) := h1
+      rw [neg_mul_neg, one_mul, hv1, ha, ← WithTop.coe_add] at h1
       have ha0 : a = 0 := by
-        have := WithTop.coe_inj.mp h2
+        have := WithTop.coe_inj.mp h1
         omega
       rw [ha, ha0]
     have hv_neg : ∀ x : ℚ, v (-x) = v x := fun x => by
       rw [neg_eq_neg_one_mul, v.map_mul, hv_neg1]
-      change (0 : WithTop ℤ) + v x = v x
-      rw [zero_add]
-    have hv_inv : ∀ {x : ℚ} {a : ℤ}, v x = (a : WithTop ℤ) → v x⁻¹ = ((-a : ℤ) : WithTop ℤ) := by
-      intro x a ha
-      have hx0 : x ≠ 0 := by
-        rintro rfl; rw [v.map_zero] at ha; exact WithTop.top_ne_coe ha
-      obtain ⟨b, hb⟩ := hv_ne_top (inv_ne_zero hx0)
-      have h1 := v.map_mul x x⁻¹
-      rw [mul_inv_cancel₀ hx0, hv1, ha, hb] at h1
-      have h2 : (0 : WithTop ℤ) = ((a + b : ℤ) : WithTop ℤ) := h1
-      have hba : b = -a := by
-        have := WithTop.coe_inj.mp h2
-        omega
-      rw [hb, hba]
+      exact zero_add (v x)
+    have hv_inv : ∀ {x : ℚ} {a : ℤ}, v x = (a : WithTop ℤ) → v x⁻¹ = ((-a : ℤ) : WithTop ℤ) :=
+      fun {x a} ha => by
+        have hx0 : x ≠ 0 := fun h => WithTop.top_ne_coe ((h ▸ v.map_zero).symm.trans ha)
+        obtain ⟨b, hb⟩ := hv_ne_top (inv_ne_zero hx0)
+        have h1 := v.map_mul x x⁻¹
+        rw [mul_inv_cancel₀ hx0, hv1, ha, hb, ← WithTop.coe_add] at h1
+        have hba : b = -a := by
+          have := WithTop.coe_inj.mp h1
+          omega
+        rw [hb, hba]
     let V : ValuationSubring ℚ :=
       { carrier := {x : ℚ | (0 : WithTop ℤ) ≤ v x}
         mul_mem' := fun {a b} ha hb => by
           change (0 : WithTop ℤ) ≤ v (a * b)
           rw [v.map_mul]
           exact add_nonneg ha hb
-        one_mem' := by change (0 : WithTop ℤ) ≤ v 1; rw [hv1]; exact le_rfl
+        one_mem' := by
+          change (0 : WithTop ℤ) ≤ v 1
+          rw [v.map_one]
         add_mem' := fun {a b} ha hb => (le_min ha hb).trans (v.map_add a b)
-        zero_mem' := by change (0 : WithTop ℤ) ≤ v 0; rw [v.map_zero]; exact le_top
-        neg_mem' := fun {a} ha => by change (0 : WithTop ℤ) ≤ v (-a); rwa [hv_neg]
+        zero_mem' := by
+          change (0 : WithTop ℤ) ≤ v 0
+          rw [v.map_zero]
+          exact le_top
+        neg_mem' := fun {a} ha => by
+          change (0 : WithTop ℤ) ≤ v (-a)
+          rwa [hv_neg]
         mem_or_inv_mem' := fun x => by
           by_cases hx0 : x = 0
-          · left; subst hx0; change (0 : WithTop ℤ) ≤ v 0; rw [v.map_zero]; exact le_top
+          · subst hx0
+            exact Or.inl (by change (0 : WithTop ℤ) ≤ v 0; rw [v.map_zero]; exact le_top)
           · obtain ⟨a, ha⟩ := hv_ne_top hx0
             rcases le_total (0 : ℤ) a with hpos | hneg
-            · left; change (0 : WithTop ℤ) ≤ v x; rw [ha]; exact WithTop.coe_le_coe.mpr hpos
-            · right; change (0 : WithTop ℤ) ≤ v x⁻¹
-              rw [hv_inv ha]; exact WithTop.coe_le_coe.mpr (by omega) }
-    have hV_ne_top : V ≠ ⊤ := by
-      intro htop
-      obtain ⟨a, ha⟩ := hv_ne_top hx₀
-      have h1 : (0 : WithTop ℤ) ≤ v x₀ := by
-        have : x₀ ∈ V := htop ▸ ValuationSubring.mem_top x₀
-        exact this
-      have h2 : (0 : WithTop ℤ) ≤ v x₀⁻¹ := by
-        have : x₀⁻¹ ∈ V := htop ▸ ValuationSubring.mem_top x₀⁻¹
-        exact this
-      rw [ha] at h1
-      have h1' : (0 : ℤ) ≤ a := WithTop.coe_le_coe.mp h1
-      rw [hv_inv ha] at h2
-      have h2' : (0 : ℤ) ≤ -a := WithTop.coe_le_coe.mp h2
-      have ha0 : a = 0 := by omega
-      exact hvx₀ (by rw [ha, ha0]; rfl)
+            · left
+              change (0 : WithTop ℤ) ≤ v x
+              rw [ha]
+              exact WithTop.coe_le_coe.mpr hpos
+            · exact Or.inr (by
+                change (0 : WithTop ℤ) ≤ v x⁻¹
+                rw [hv_inv ha]
+                exact WithTop.coe_le_coe.mpr (by omega)) }
+    have hv_zero_of_mem : ∀ {x : ℚ}, x ≠ 0 → x ∈ V → x⁻¹ ∈ V → v x = (0 : ℤ) :=
+      fun {x} hx hxV hxinvV => by
+        obtain ⟨a, ha⟩ := hv_ne_top hx
+        have h1 : (0 : ℤ) ≤ a := WithTop.coe_le_coe.mp (ha ▸ hxV)
+        have h2 : (0 : ℤ) ≤ -a := WithTop.coe_le_coe.mp (hv_inv ha ▸ hxinvV)
+        rw [ha, show a = 0 by omega]
+    have hV_ne_top : V ≠ ⊤ := fun htop =>
+      hvx₀ (hv_zero_of_mem hx₀ (htop ▸ ValuationSubring.mem_top x₀)
+        (htop ▸ ValuationSubring.mem_top x₀⁻¹))
     rcases ostrowski_rat_valuationSubring_classification V with htop | ⟨p, ⟨hp, hVp⟩, _⟩
     · exact absurd htop hV_ne_top
     · have : Fact p.Prime := ⟨hp⟩
       obtain ⟨k_int, hk_eq⟩ := hv_ne_top (Nat.cast_ne_zero.mpr hp.ne_zero)
       have hk_pos : 0 < k_int := by
-        have hnot_inv : (p : ℚ)⁻¹ ∉ V := by
-          rw [hVp, inv_prime_mem_ratPLocal_iff hp hp]; exact not_not.mpr rfl
-        have hnot_le : ¬ ((0 : WithTop ℤ) ≤ v (p : ℚ)⁻¹) := hnot_inv
+        have hnot_le : ¬ ((0 : WithTop ℤ) ≤ v (p : ℚ)⁻¹) := fun hm =>
+          ((inv_prime_mem_ratPLocal_iff hp hp).mp (hVp ▸ hm)) rfl
         rw [hv_inv hk_eq] at hnot_le
         have : ¬ ((0 : ℤ) ≤ -k_int) := fun h => hnot_le (WithTop.coe_le_coe.mpr h)
         omega
       set k : ℕ := k_int.toNat
       have hk1 : 1 ≤ k := by omega
       have hk_cast : (k : ℤ) = k_int := Int.toNat_of_nonneg (by omega)
-      have hv_prime : ∀ q : ℕ, q.Prime → q ≠ p → v (q : ℚ) = (0 : ℤ) := by
-        intro q hq hqp
-        have hqV : (q : ℚ) ∈ V := by
-          rw [hVp, (mem_ratPLocalValuationSubring_iff hp _).left, Rat.den_natCast]
-          exact hp.not_dvd_one
-        have hqinvV : (q : ℚ)⁻¹ ∈ V := by
-          rw [hVp, inv_prime_mem_ratPLocal_iff hp hq]; exact hqp
-        obtain ⟨b, hb⟩ := hv_ne_top (Nat.cast_ne_zero.mpr hq.ne_zero)
-        have h1 : (0 : WithTop ℤ) ≤ v (q : ℚ) := hqV
-        have h2 : (0 : WithTop ℤ) ≤ v (q : ℚ)⁻¹ := hqinvV
-        rw [hb] at h1
-        have h1' : (0 : ℤ) ≤ b := WithTop.coe_le_coe.mp h1
-        rw [hv_inv hb] at h2
-        have h2' : (0 : ℤ) ≤ -b := WithTop.coe_le_coe.mp h2
-        have hb0 : b = 0 := by omega
-        rw [hb, hb0]
+      have hv_prime : ∀ q : ℕ, q.Prime → q ≠ p → v (q : ℚ) = (0 : ℤ) := fun q hq hqp =>
+        hv_zero_of_mem (Nat.cast_ne_zero.mpr hq.ne_zero)
+          (by
+            rw [hVp, (mem_ratPLocalValuationSubring_iff hp _).left, Rat.den_natCast]
+            exact hp.not_dvd_one)
+          (by
+            rw [hVp, inv_prime_mem_ratPLocal_iff hp hq]
+            exact hqp)
       have hv_nat : ∀ n : ℕ, n ≠ 0 →
           v (n : ℚ) = (((k : ℤ) * (multiplicity p n : ℤ) : ℤ) : WithTop ℤ) :=
-        nat_prime_factor_induct hp (fun n =>
-            v (n : ℚ) = (((k : ℤ) * (multiplicity p n : ℤ) : ℤ) : WithTop ℤ))
+        nat_prime_factor_induct hp
+          (fun n => v (n : ℚ) = (((k : ℤ) * (multiplicity p n : ℤ) : ℤ) : WithTop ℤ))
           (by rw [Nat.cast_one, hv1, multiplicity_eq_zero_of_not_dvd hp.not_dvd_one, Nat.cast_zero,
             mul_zero])
           (fun {n q} hq _ _ hn_eq hmul_m ih => by
@@ -562,59 +502,41 @@ theorem ostrowski_rat_discrete_valuation_iff (v : AddValuation ℚ (WithTop ℤ)
             by_cases hqp : q = p
             · subst hqp
               rw [hk_eq, ← hk_cast, Nat.Prime.multiplicity_self, Nat.cast_one, mul_one]
-            · rw [hv_prime q hq hqp, multiplicity_eq_zero_of_not_dvd (fun hdvd =>
-                hqp ((hq.eq_one_or_self_of_dvd p hdvd).resolve_left hp.ne_one).symm),
-                Nat.cast_zero, mul_zero])
+            · have : Fact q.Prime := ⟨hq⟩
+              rw [hv_prime q hq hqp, multiplicity_primes (Ne.symm hqp), Nat.cast_zero, mul_zero])
       have hv_all : ∀ x : ℚ,
-          v x = if x = 0 then ⊤ else (((k : ℤ) * padicValRat p x : ℤ) : WithTop ℤ) := by
-        intro x
+          v x = if x = 0 then ⊤ else (((k : ℤ) * padicValRat p x : ℤ) : WithTop ℤ) := fun x => by
         by_cases hx0 : x = 0
         · rw [ite_eq_left hx0, hx0, v.map_zero]
-        · rw [ite_eq_right hx0]
-          have hnum0 : x.num.natAbs ≠ 0 := Int.natAbs_ne_zero.mpr (Rat.num_ne_zero.mpr hx0)
-          have hden0 : x.den ≠ 0 := x.den_nz
-          have hx_abs : v x = v |x| := by
-            rcases le_total 0 x with h | h
-            · rw [abs_of_nonneg h]
-            · rw [abs_of_nonpos h, hv_neg]
-          rw [hx_abs, rat_abs_eq_natAbs_div_den, div_eq_mul_inv, v.map_mul,
-            hv_nat x.num.natAbs hnum0, hv_inv (hv_nat x.den hden0), padicValRat_def, padicValInt,
-            ← WithTop.coe_add]
+        · rw [ite_eq_right hx0, ← map_abs_of_map_neg v hv_neg x, rat_abs_eq_natAbs_div_den,
+            div_eq_mul_inv, v.map_mul,
+            hv_nat x.num.natAbs (Int.natAbs_ne_zero.mpr (Rat.num_ne_zero.mpr hx0)),
+            hv_inv (hv_nat x.den x.den_nz), padicValRat_def, padicValInt, ← WithTop.coe_add]
           congr 1
           ring
-      refine ⟨(p, k), ⟨hp, hk1, hv_all⟩, ?_⟩
-      rintro ⟨p', k'⟩ ⟨hp', hk'1, hv'⟩
+      refine ⟨(p, k), ⟨hp, hk1, hv_all⟩, fun ⟨p', k'⟩ ⟨hp', hk'1, hv'⟩ => ?_⟩
       have hpp' : p' = p := by
         by_contra hne
-        have h1 := hv' (p' : ℚ)
-        have h2 := hv_all (p' : ℚ)
         have hp'0 : (p' : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hp'.ne_zero
-        rw [ite_eq_right hp'0] at h1 h2
-        rw [h1] at h2
-        have heq := WithTop.coe_inj.mp h2
+        have h1 := (hv' (p' : ℚ)).symm.trans (hv_all (p' : ℚ))
+        rw [ite_eq_right hp'0, ite_eq_right hp'0] at h1
+        have heq := WithTop.coe_inj.mp h1
         have : Fact p'.Prime := ⟨hp'⟩
         rw [padicValRat.of_nat, Nat.Prime.multiplicity_self, Nat.cast_one, mul_one,
-          padicValRat.of_nat, multiplicity_eq_zero_of_not_dvd (fun hdvd =>
-            hne ((hp'.eq_one_or_self_of_dvd p hdvd).resolve_left hp.ne_one).symm),
-          Nat.cast_zero, mul_zero] at heq
+          padicValRat.of_nat, multiplicity_primes (Ne.symm hne), Nat.cast_zero, mul_zero] at heq
         omega
       subst p'
-      have hkk' : k' = k := by
-        have h1 := hv' (p : ℚ)
-        have h2 := hv_all (p : ℚ)
-        have hp0 : (p : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hp.ne_zero
-        rw [ite_eq_right hp0] at h1 h2
-        rw [h1] at h2
-        have heq := WithTop.coe_inj.mp h2
-        rw [padicValRat.of_nat, Nat.Prime.multiplicity_self, Nat.cast_one, mul_one, mul_one] at heq
-        exact Int.ofNat.inj heq
-      exact Prod.ext rfl hkk'
+      have hp0 : (p : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hp.ne_zero
+      have h1 := (hv' (p : ℚ)).symm.trans (hv_all (p : ℚ))
+      rw [ite_eq_right hp0, ite_eq_right hp0] at h1
+      have heq := WithTop.coe_inj.mp h1
+      rw [padicValRat.of_nat, Nat.Prime.multiplicity_self, Nat.cast_one, mul_one, mul_one] at heq
+      exact Prod.ext rfl (Int.ofNat.inj heq)
   · rintro ⟨⟨p, k⟩, ⟨hp, hk, hv⟩, _⟩
     have : Fact p.Prime := ⟨hp⟩
-    refine ⟨(p : ℚ), Nat.cast_ne_zero.mpr hp.ne_zero, ?_⟩
+    refine ⟨(p : ℚ), Nat.cast_ne_zero.mpr hp.ne_zero, fun h0 => ?_⟩
     rw [hv (p : ℚ), ite_eq_right (Nat.cast_ne_zero.mpr hp.ne_zero), padicValRat.of_nat,
-      Nat.Prime.multiplicity_self, Nat.cast_one, mul_one]
-    intro h0
+      Nat.Prime.multiplicity_self, Nat.cast_one, mul_one] at h0
     have : (k : ℤ) = 0 := WithTop.coe_inj.mp h0
     omega
 
@@ -622,85 +544,66 @@ theorem ostrowski_rat_discrete_valuation_iff (v : AddValuation ℚ (WithTop ℤ)
 
 private theorem quad_bernoulli_le {F : Type u} [Field F] [LinearOrder F] [IsStrictOrderedRing F]
     {δ : F} (hδ : 0 < δ) :
-    ∀ m : ℕ, 1 + (m : F) * δ + (((m * (m - 1) / 2 : ℕ) : F)) * δ ^ 2 ≤ (1 + δ) ^ m := by
-  intro m
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    have htri : (m + 1) * m / 2 = m * (m - 1) / 2 + m := by
-      cases m with
-      | zero => simp
-      | succ m' =>
-        have heven : Even ((m' + 1) * m') := by
-          rcases Nat.even_or_odd m' with ⟨r, rfl⟩ | ⟨r, rfl⟩
-          · exact ⟨(r + r + 1) * r, by ring⟩
-          · exact ⟨(r + 1) * (2 * r + 1), by ring⟩
-        rcases heven with ⟨t, ht⟩
-        have h1 : (m' + 1 + 1) * (m' + 1) = 2 * (t + (m' + 1)) := by
-          calc (m' + 1 + 1) * (m' + 1) = (m' + 1) * m' + 2 * (m' + 1) := by ring
-            _ = (t + t) + 2 * (m' + 1) := by rw [ht]
-            _ = 2 * (t + (m' + 1)) := by ring
-        have h2 : (m' + 1) * (m' + 1 - 1) = 2 * t := by
-          rw [Nat.add_sub_cancel, ht]; ring
-        rw [h1, h2, Nat.mul_div_right _ (by decide), Nat.mul_div_right _ (by decide)]
-    have hstep : (1 + δ) ^ (m + 1) = (1 + δ) ^ m * (1 + δ) := pow_succ (1 + δ) m
-    rw [hstep]
-    have h1d : (0 : F) ≤ 1 + δ := by linarith
-    have hmul := mul_le_mul_of_nonneg_right ih h1d
-    have hnonneg : (0 : F) ≤ (((m * (m - 1) / 2 : ℕ) : F)) * δ ^ 3 :=
-      mul_nonneg (Nat.cast_nonneg _) (pow_nonneg hδ.le 3)
-    have hcast : ((((m + 1) * ((m + 1) - 1) / 2 : ℕ) : F)) =
-        (((m * (m - 1) / 2 : ℕ) : F)) + (m : F) := by
-      rw [Nat.add_sub_cancel, htri, Nat.cast_add]
-    rw [hcast, Nat.cast_add, Nat.cast_one]
-    nlinarith
+    ∀ m : ℕ, 2 + 2 * (m : F) * δ + (m : F) * ((m : F) - 1) * δ ^ 2 ≤ 2 * (1 + δ) ^ m
+  | 0 => by simp
+  | m + 1 => by
+    have ih := quad_bernoulli_le hδ m
+    rw [pow_succ (1 + δ) m, Nat.cast_add, Nat.cast_one]
+    have h1 : 0 ≤ (m : F) * ((m : F) - 1) := by
+      rcases m with _ | m'
+      · simp
+      · rw [Nat.cast_add, Nat.cast_one, add_sub_cancel_right]
+        exact mul_nonneg (add_nonneg (Nat.cast_nonneg _) zero_le_one) (Nat.cast_nonneg _)
+    have h2 : 0 ≤ (m : F) * ((m : F) - 1) * δ ^ 3 := mul_nonneg h1 (pow_nonneg hδ.le 3)
+    have h3 : (2 + 2 * (m : F) * δ + (m : F) * ((m : F) - 1) * δ ^ 2) * (1 + δ) ≤
+        2 * (1 + δ) ^ m * (1 + δ) := mul_le_mul_of_nonneg_right ih (by linarith)
+    have hring : (2 + 2 * (m : F) * δ + (m : F) * ((m : F) - 1) * δ ^ 2) * (1 + δ) =
+        2 + 2 * ((m : F) + 1) * δ + ((m : F) + 1) * ((m : F) + 1 - 1) * δ ^ 2 +
+          (m : F) * ((m : F) - 1) * δ ^ 3 := by ring
+    linarith
 
-private theorem exists_pow_gt_linear {F : Type u} [Field F] [LinearOrder F]
+private theorem le_of_div_pow_le_linear {F : Type u} [Field F] [LinearOrder F]
     [IsStrictOrderedRing F] [Archimedean F]
-    {δ A B : F} (hδ : 0 < δ) (_hA : 0 ≤ A) (hB : 0 ≤ B) :
-    ∃ m : ℕ, 1 ≤ m ∧ A * (m : F) + B < (1 + δ) ^ m := by
+    {x y A B : F} (hy : 0 < y)
+    (hbd : ∀ m : ℕ, 1 ≤ m → (x / y) ^ m ≤ A * (m : F) + B) : x ≤ y := by
+  by_contra hgt
+  push Not at hgt
+  set δ : F := x / y - 1
+  have hδ : 0 < δ := by
+    dsimp only [δ]
+    rw [sub_pos, one_lt_div hy]
+    exact hgt
   have hδ2 : 0 < δ ^ 2 := sq_pos_of_pos hδ
-  obtain ⟨N, hN⟩ := exists_nat_ge ((4 * (A + B + 1)) / δ ^ 2)
-  let m : ℕ := N + 4
+  let K : F := max 0 A + max 0 B + 1
+  obtain ⟨N, hN⟩ := exists_nat_ge (2 * K / δ ^ 2)
+  let m : ℕ := N + 2
   have hm1 : 1 ≤ m := by omega
   have hquad := quad_bernoulli_le hδ m
-  have htri : (m : F) * (m : F) ≤ 4 * (((m * (m - 1) / 2 : ℕ) : F)) := by
-    have hnat : m * m ≤ 4 * (m * (m - 1) / 2) := by
-      have hev : Even (m * (m - 1)) := by
-        rcases Nat.even_or_odd m with ⟨r, hr⟩ | ⟨r, hr⟩
-        · exact ⟨r * (m - 1), by rw [hr]; ring⟩
-        · refine ⟨(2 * r + 1) * r, ?_⟩
-          rw [hr, Nat.add_sub_cancel]; ring
-      rcases hev with ⟨t, ht⟩
-      have hmul2 : m * (m - 1) = 2 * t := by omega
-      have hdiv : m * (m - 1) / 2 = t := by rw [hmul2, Nat.mul_div_right _ (by decide)]
-      rw [hdiv]
-      have hle : m * m ≤ 2 * (m * (m - 1)) := by
-        have hm_sub : m - 1 = N + 3 := by dsimp only [m]; omega
-        have hm_def : m = N + 4 := rfl
-        rw [hm_sub, hm_def]
-        nlinarith
-      omega
-    exact_mod_cast hnat
-  have hNm : (N : F) < (m : F) := by
-    have : N < m := by omega
-    exact_mod_cast this
-  have hbig : 4 * (A + B + 1) ≤ (N : F) * δ ^ 2 := by
-    rwa [div_le_iff₀ hδ2] at hN
+  have hNm : (N : F) + 2 = (m : F) := by
+    dsimp only [m]
+    push_cast
+    ring
+  have hbig : 2 * K ≤ (N : F) * δ ^ 2 := (div_le_iff₀ hδ2).mp hN
   have hm_ge1 : (1 : F) ≤ (m : F) := by exact_mod_cast hm1
-  have h1 : A * (m : F) + B < (A + B + 1) * (m : F) := by nlinarith
-  have h2 : 4 * ((A + B + 1) * (m : F)) ≤ (m : F) * (m : F) * δ ^ 2 := by
-    have hm0 : (0 : F) ≤ (m : F) := Nat.cast_nonneg m
-    have hN_lt_m : (N : F) * δ ^ 2 ≤ (m : F) * δ ^ 2 := mul_le_mul_of_nonneg_right hNm.le hδ2.le
-    calc 4 * ((A + B + 1) * (m : F)) = (4 * (A + B + 1)) * (m : F) := by ring
-      _ ≤ ((N : F) * δ ^ 2) * (m : F) := mul_le_mul_of_nonneg_right hbig hm0
-      _ ≤ ((m : F) * δ ^ 2) * (m : F) := mul_le_mul_of_nonneg_right hN_lt_m hm0
-      _ = (m : F) * (m : F) * δ ^ 2 := by ring
-  have h3 : (m : F) * (m : F) * δ ^ 2 ≤ 4 * ((((m * (m - 1) / 2 : ℕ) : F)) * δ ^ 2) := by
-    nlinarith
-  have h4 : (A + B + 1) * (m : F) ≤ (((m * (m - 1) / 2 : ℕ) : F)) * δ ^ 2 := by linarith
-  have h5 : (0 : F) ≤ (m : F) * δ := mul_nonneg (Nat.cast_nonneg m) hδ.le
-  exact ⟨m, hm1, by linarith⟩
+  have h1d : 1 + δ = x / y := by
+    dsimp only [δ]
+    ring
+  have h2m : 2 * K * (m : F) ≤ (m : F) * ((m : F) - 1) * δ ^ 2 := by
+    have hm_le : 2 * K ≤ ((m : F) - 1) * δ ^ 2 :=
+      hbig.trans (mul_le_mul_of_nonneg_right (by linarith) hδ2.le)
+    have := mul_le_mul_of_nonneg_left hm_le (Nat.cast_nonneg m)
+    linarith
+  have hABm : A * (m : F) + B < K * (m : F) := by
+    have hA : A * (m : F) ≤ max 0 A * (m : F) :=
+      mul_le_mul_of_nonneg_right (le_max_right 0 A) (Nat.cast_nonneg m)
+    have hB : B ≤ max 0 B * (m : F) :=
+      (le_max_right 0 B).trans (le_mul_of_one_le_right (le_max_left 0 B) hm_ge1)
+    dsimp only [K]
+    linarith
+  have h0 : (0 : F) ≤ (m : F) * δ := mul_nonneg (Nat.cast_nonneg m) hδ.le
+  have hbdm := hbd m hm1
+  rw [← h1d] at hbdm
+  linarith
 
 private theorem absVal_natCast_le {F : Type u} [Field F] [LinearOrder F] [IsStrictOrderedRing F]
     (φ : AbsoluteValue ℚ F) (n : ℕ) : φ (n : ℚ) ≤ (n : F) := by
@@ -771,16 +674,9 @@ theorem ostrowski_ultrametric_iff_nat_bounded {F : Type u} [Field F] [LinearOrde
               _ ≤ M ^ m := h3
         _ = ((m : F) + 1) * M ^ m := by
             rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul, Nat.cast_add, Nat.cast_one]
-    set δ : F := φ (x + y) / M - 1
-    have hδ : 0 < δ := by
-      dsimp only [δ]
-      rw [sub_pos, one_lt_div hM_pos]
-      exact hgt
-    obtain ⟨m, _, hcontr⟩ := exists_pow_gt_linear hδ (A := 1) (B := 1) zero_le_one zero_le_one
-    have h1d : 1 + δ = φ (x + y) / M := by dsimp only [δ]; ring
-    rw [h1d, div_pow, lt_div_iff₀ (pow_pos hM_pos m)] at hcontr
-    have hbound := hpow_le m
-    linarith
+    exact absurd (le_of_div_pow_le_linear hM_pos (A := 1) (B := 1) fun m _ => by
+      rw [div_pow, div_le_iff₀ (pow_pos hM_pos m), one_mul]
+      exact hpow_le m) (not_le_of_gt hgt)
 
 /-- **Ostrowski's Non-Archimedean Classification (`∃!`, `0 Real`).** Every nontrivial
 `φ : AbsoluteValue ℚ F` into an Archimedean linearly ordered field `F` that is bounded by `1` on
@@ -846,17 +742,11 @@ theorem ostrowski_nonarch_absVal_classification {F : Type u} [Field F] [LinearOr
           rw [hn_eq, map_mul, ih, hmul_m, Nat.cast_add, zpow_add₀ hp_pos.ne']
           by_cases hqp : q = p
           · subst hqp; rw [Nat.Prime.multiplicity_self, Nat.cast_one, zpow_one]
-          · rw [hq_eq1 q hq hqp, multiplicity_eq_zero_of_not_dvd (fun hdvd =>
-              hqp ((hq.eq_one_or_self_of_dvd p hdvd).resolve_left hp.ne_one).symm),
-              Nat.cast_zero, zpow_zero])
-    have hformula : ∀ x : ℚ, x ≠ 0 → φ x = φ (p : ℚ) ^ padicValRat p x := by
-      intro x hx0
-      have hnum0 : x.num.natAbs ≠ 0 := Int.natAbs_ne_zero.mpr (Rat.num_ne_zero.mpr hx0)
-      have hx_abs : φ x = φ |x| := by
-        rcases le_total 0 x with h | h
-        · rw [abs_of_nonneg h]
-        · rw [abs_of_nonpos h, φ.map_neg]
-      rw [hx_abs, rat_abs_eq_natAbs_div_den, map_div₀, hnat x.num.natAbs hnum0,
+          · have : Fact q.Prime := ⟨hq⟩
+            rw [hq_eq1 q hq hqp, multiplicity_primes (Ne.symm hqp), Nat.cast_zero, zpow_zero])
+    have hformula : ∀ x : ℚ, x ≠ 0 → φ x = φ (p : ℚ) ^ padicValRat p x := fun x hx0 => by
+      rw [← map_abs_of_map_neg φ φ.map_neg x, rat_abs_eq_natAbs_div_den, map_div₀,
+        hnat x.num.natAbs (Int.natAbs_ne_zero.mpr (Rat.num_ne_zero.mpr hx0)),
         hnat x.den x.den_nz, ← zpow_sub₀ hp_pos.ne', padicValRat_def, padicValInt]
     have hball : ∀ x : ℚ, φ x < 1 ↔ x = 0 ∨ 0 < padicValRat p x := by
       intro x
@@ -988,317 +878,202 @@ theorem ostrowski_arch_absVal_place_equiv {F : Type u} [Field F] [LinearOrder F]
   obtain ⟨b₀, hb₀_gt⟩ := hunbdd
   have hb₀_ge2 : 2 ≤ b₀ := by
     by_contra hlt
-    have : b₀ = 0 ∨ b₀ = 1 := by omega
-    rcases this with rfl | rfl
-    · simp at hb₀_gt; linarith
+    rcases (by omega : b₀ = 0 ∨ b₀ = 1) with rfl | rfl
+    · simp at hb₀_gt
+      linarith
     · simp at hb₀_gt
   -- Step 1: `1 < φ a` for all `a ≥ 2`.
-  have hgt1 : ∀ a : ℕ, 2 ≤ a → 1 < φ (a : ℚ) := by
-    intro a ha
+  have hgt1 : ∀ a : ℕ, 2 ≤ a → 1 < φ (a : ℚ) := fun a ha => by
     by_contra hle1
     push Not at hle1
     have hmax1 : max 1 (φ (a : ℚ)) = 1 := max_eq_left hle1
-    have hle_pow : ∀ t : ℕ, φ (b₀ : ℚ) ^ t ≤ (a : F) * ((b₀ : F) * (t : F) + 1) := by
-      intro t
-      have hpow : b₀ ^ t ≤ a ^ (b₀ * t) := by
-        have hb_le : b₀ ≤ a ^ b₀ := by
-          calc b₀ ≤ 2 ^ b₀ := (Nat.lt_two_pow_self).le
-            _ ≤ a ^ b₀ := Nat.pow_le_pow_left ha b₀
-        calc b₀ ^ t ≤ (a ^ b₀) ^ t := Nat.pow_le_pow_left hb_le t
-          _ = a ^ (b₀ * t) := (pow_mul a b₀ t).symm
-      have hlen := digits_length_le_of_pow_le ha hpow
-      have hbd := absVal_digits_bound φ ha (b₀ ^ t)
-      rw [hmax1, one_pow, mul_one, Nat.cast_pow, map_pow] at hbd
-      have hlenF : ((Nat.digits a (b₀ ^ t)).length : F) ≤ (b₀ : F) * (t : F) + 1 := by
-        exact_mod_cast hlen
-      exact hbd.trans (mul_le_mul_of_nonneg_left hlenF (Nat.cast_nonneg a))
-    set δ : F := φ (b₀ : ℚ) - 1
-    have hδ : 0 < δ := sub_pos.mpr hb₀_gt
-    obtain ⟨m, _, hcontr⟩ := exists_pow_gt_linear hδ (A := (a : F) * (b₀ : F)) (B := (a : F))
-      (mul_nonneg (Nat.cast_nonneg a) (Nat.cast_nonneg b₀)) (Nat.cast_nonneg a)
-    have h1d : 1 + δ = φ (b₀ : ℚ) := by dsimp only [δ]; ring
-    rw [h1d] at hcontr
-    have := hle_pow m
+    have hle_b₀ : φ (b₀ : ℚ) ≤ 1 :=
+      le_of_div_pow_le_linear zero_lt_one (A := (a : F) * (b₀ : F)) (B := (a : F)) fun t _ => by
+        rw [div_one]
+        have hb_le : b₀ ≤ a ^ b₀ := Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left ha b₀)
+        have hpow : b₀ ^ t ≤ a ^ (b₀ * t) :=
+          (Nat.pow_le_pow_left hb_le t).trans_eq (pow_mul a b₀ t).symm
+        have hbd := absVal_digits_bound φ ha (b₀ ^ t)
+        rw [hmax1, one_pow, mul_one, Nat.cast_pow, map_pow] at hbd
+        have hlenF : ((Nat.digits a (b₀ ^ t)).length : F) ≤ (b₀ : F) * (t : F) + 1 := by
+          exact_mod_cast digits_length_le_of_pow_le ha hpow
+        exact (hbd.trans (mul_le_mul_of_nonneg_left hlenF (Nat.cast_nonneg a))).trans_eq (by ring)
     linarith
   -- Step 2: `b ^ u ≤ a ^ v → φ b ^ u ≤ φ a ^ v` for all `a, b ≥ 2`.
   have hpow_mono : ∀ a b : ℕ, 2 ≤ a → 2 ≤ b → ∀ u v : ℕ,
-      b ^ u ≤ a ^ v → φ (b : ℚ) ^ u ≤ φ (a : ℚ) ^ v := by
-    intro a b ha hb u v hle
+      b ^ u ≤ a ^ v → φ (b : ℚ) ^ u ≤ φ (a : ℚ) ^ v := fun a b ha hb u v hle => by
     have ha_gt1 : 1 < φ (a : ℚ) := hgt1 a ha
     have ha_pos : 0 < φ (a : ℚ) := zero_lt_one.trans ha_gt1
     have hmax_a : max 1 (φ (a : ℚ)) = φ (a : ℚ) := max_eq_right ha_gt1.le
-    by_contra hgt
-    push Not at hgt
-    have hbound : ∀ m : ℕ, (φ (b : ℚ) ^ u / φ (a : ℚ) ^ v) ^ m ≤
-        (a : F) * ((v : F) * (m : F) + 1) := by
-      intro m
-      have hnat : b ^ (m * u) ≤ a ^ (m * v) := by
-        rw [pow_mul', pow_mul']
-        exact Nat.pow_le_pow_left hle m
-      have hlen := digits_length_le_of_pow_le ha hnat
-      have hbd := absVal_digits_bound φ ha (b ^ (m * u))
-      rw [hmax_a, Nat.cast_pow, map_pow] at hbd
-      have hpow_le_mv : φ (a : ℚ) ^ ((Nat.digits a (b ^ (m * u))).length - 1) ≤
-          φ (a : ℚ) ^ (m * v) :=
-        pow_le_pow_right₀ ha_gt1.le (by omega)
-      have hlenF : ((Nat.digits a (b ^ (m * u))).length : F) ≤ (v : F) * (m : F) + 1 := by
-        have h1 : (Nat.digits a (b ^ (m * u))).length ≤ v * m + 1 := by
-          rw [mul_comm v m]; exact hlen
-        exact_mod_cast h1
-      have h1 : φ (b : ℚ) ^ (m * u) ≤ (a : F) * ((v : F) * (m : F) + 1) * φ (a : ℚ) ^ (m * v) := by
-        have hpos_rhs : (0 : F) ≤ (a : F) * ((v : F) * (m : F) + 1) :=
-          mul_nonneg (Nat.cast_nonneg a)
-            (add_nonneg (mul_nonneg (Nat.cast_nonneg v) (Nat.cast_nonneg m)) zero_le_one)
-        calc φ (b : ℚ) ^ (m * u)
-            ≤ (a : F) * ((Nat.digits a (b ^ (m * u))).length : F) *
-                φ (a : ℚ) ^ ((Nat.digits a (b ^ (m * u))).length - 1) := hbd
-          _ ≤ (a : F) * ((v : F) * (m : F) + 1) * φ (a : ℚ) ^ (m * v) :=
-              mul_le_mul (mul_le_mul_of_nonneg_left hlenF (Nat.cast_nonneg a)) hpow_le_mv
-                (pow_nonneg ha_pos.le _) hpos_rhs
-      rw [div_pow, div_le_iff₀ (pow_pos (pow_pos ha_pos v) m)]
-      have h2 : (φ (b : ℚ) ^ u) ^ m = φ (b : ℚ) ^ (m * u) := by rw [← pow_mul, mul_comm]
-      have h3 : (φ (a : ℚ) ^ v) ^ m = φ (a : ℚ) ^ (m * v) := by rw [← pow_mul, mul_comm]
-      rw [h2, h3]
-      exact h1
-    set δ : F := φ (b : ℚ) ^ u / φ (a : ℚ) ^ v - 1
-    have hδ : 0 < δ := by
-      dsimp only [δ]
-      rw [sub_pos, one_lt_div (pow_pos ha_pos v)]
-      exact hgt
-    obtain ⟨m, _, hcontr⟩ := exists_pow_gt_linear hδ (A := (a : F) * (v : F)) (B := (a : F))
-      (mul_nonneg (Nat.cast_nonneg a) (Nat.cast_nonneg v)) (Nat.cast_nonneg a)
-    have h1d : 1 + δ = φ (b : ℚ) ^ u / φ (a : ℚ) ^ v := by dsimp only [δ]; ring
-    rw [h1d] at hcontr
-    have := hbound m
-    linarith
+    refine le_of_div_pow_le_linear (pow_pos ha_pos v) (A := (a : F) * (v : F)) (B := (a : F))
+      fun m _ => ?_
+    have hnat : b ^ (m * u) ≤ a ^ (m * v) := by
+      rw [pow_mul', pow_mul']
+      exact Nat.pow_le_pow_left hle m
+    have hlen := digits_length_le_of_pow_le ha hnat
+    have hbd := absVal_digits_bound φ ha (b ^ (m * u))
+    rw [hmax_a, Nat.cast_pow, map_pow] at hbd
+    have hlenF : ((Nat.digits a (b ^ (m * u))).length : F) ≤ (v : F) * (m : F) + 1 := by
+      exact_mod_cast (mul_comm m v ▸ hlen : (Nat.digits a (b ^ (m * u))).length ≤ v * m + 1)
+    have hpos_rhs : (0 : F) ≤ (a : F) * ((v : F) * (m : F) + 1) :=
+      mul_nonneg (Nat.cast_nonneg a)
+        (add_nonneg (mul_nonneg (Nat.cast_nonneg v) (Nat.cast_nonneg m)) zero_le_one)
+    have h1 : φ (b : ℚ) ^ (m * u) ≤ (a : F) * ((v : F) * (m : F) + 1) * φ (a : ℚ) ^ (m * v) :=
+      hbd.trans <| mul_le_mul (mul_le_mul_of_nonneg_left hlenF (Nat.cast_nonneg a))
+        (pow_le_pow_right₀ ha_gt1.le (by omega)) (pow_nonneg ha_pos.le _) hpos_rhs
+    rw [div_pow, div_le_iff₀ (pow_pos (pow_pos ha_pos v) m),
+      show (φ (b : ℚ) ^ u) ^ m = φ (b : ℚ) ^ (m * u) by rw [← pow_mul, mul_comm],
+      show (φ (a : ℚ) ^ v) ^ m = φ (a : ℚ) ^ (m * v) by rw [← pow_mul, mul_comm]]
+    exact h1.trans_eq (by ring)
   -- Step 3: strict power preservation `b ^ u < a ^ v → φ b ^ u < φ a ^ v` (and full `iff`s).
   have hpow_strict : ∀ a b : ℕ, 2 ≤ a → 2 ≤ b → ∀ u v : ℕ,
-      b ^ u < a ^ v → φ (b : ℚ) ^ u < φ (a : ℚ) ^ v := by
-    intro a b ha hb u v hlt
-    have hbu_pos : 0 < b ^ u := pow_pos (by omega) u
-    have h2le : 2 * (b ^ u) ^ (b ^ u) ≤ (a ^ v) ^ (b ^ u) := by
-      have hstep : b ^ u + 1 ≤ a ^ v := hlt
-      have hbinom :
-          (b ^ u) ^ (b ^ u) + (b ^ u) * (b ^ u) ^ (b ^ u - 1) ≤ (b ^ u + 1) ^ (b ^ u) := by
-        have h1 : ∀ k : ℕ, ∀ x : ℕ, 1 ≤ k → x ^ k + k * x ^ (k - 1) ≤ (x + 1) ^ k := by
-          intro k x hk
-          induction k with
-          | zero => omega
-          | succ k' ih =>
-            cases k' with
-            | zero => simp
-            | succ k'' =>
-              have hrec := ih (by omega)
-              rw [Nat.add_sub_cancel] at hrec ⊢
-              rw [pow_succ, pow_succ (x + 1)]
-              have hmul : (x ^ (k'' + 1) + (k'' + 1) * x ^ k'') * (x + 1) ≤
-                  (x + 1) ^ (k'' + 1) * (x + 1) := Nat.mul_le_mul_right (x + 1) hrec
-              have hpow : x ^ (k'' + 1) = x ^ k'' * x := pow_succ x k''
-              have hexp : x ^ (k'' + 1) * x + (k'' + 1 + 1) * x ^ (k'' + 1) ≤
-                  (x ^ (k'' + 1) + (k'' + 1) * x ^ k'') * (x + 1) := by
-                rw [hpow]
-                have hdiff : (x ^ k'' * x + (k'' + 1) * x ^ k'') * (x + 1) =
-                    x ^ k'' * x * x + (k'' + 1 + 1) * (x ^ k'' * x) + (k'' + 1) * x ^ k'' := by
-                  ring
-                omega
-              exact hexp.trans hmul
-        exact h1 (b ^ u) (b ^ u) hbu_pos
-      have heq : (b ^ u) * (b ^ u) ^ (b ^ u - 1) = (b ^ u) ^ (b ^ u) := by
-        rw [mul_comm, ← pow_succ, Nat.sub_add_cancel hbu_pos]
-      rw [heq, ← two_mul] at hbinom
-      exact hbinom.trans (Nat.pow_le_pow_left hstep (b ^ u))
+      b ^ u < a ^ v → φ (b : ℚ) ^ u < φ (a : ℚ) ^ v := fun a b ha hb u v hlt => by
     let N := b ^ u
-    have hNpos : 1 ≤ N := hbu_pos
+    have hbu_pos : 0 < N := pow_pos (by omega) u
+    have h2le : 2 * N ^ N ≤ (a ^ v) ^ N := by
+      have h1 : ∀ k : ℕ, 1 ≤ k → N ^ k + k * N ^ (k - 1) ≤ (N + 1) ^ k := fun k => by
+        induction k with
+        | zero => intro h; omega
+        | succ k' ih =>
+          intro _
+          cases k' with
+          | zero => simp
+          | succ k'' =>
+            have hrec := ih (by omega)
+            rw [Nat.add_sub_cancel] at hrec ⊢
+            rw [pow_succ, pow_succ (N + 1)]
+            calc N ^ (k'' + 1) * N + (k'' + 1 + 1) * N ^ (k'' + 1)
+                ≤ N ^ (k'' + 1) * N + (k'' + 1 + 1) * N ^ (k'' + 1) + (k'' + 1) * N ^ k'' :=
+                    Nat.le_add_right _ _
+              _ = (N ^ (k'' + 1) + (k'' + 1) * N ^ k'') * (N + 1) := by
+                    rw [pow_succ N k'']
+                    ring
+              _ ≤ (N + 1) ^ (k'' + 1) * (N + 1) := Nat.mul_le_mul_right (N + 1) hrec
+      have hbinom := h1 N hbu_pos
+      rw [show N * N ^ (N - 1) = N ^ N by rw [mul_comm, ← pow_succ, Nat.sub_add_cancel hbu_pos],
+        ← two_mul] at hbinom
+      exact hbinom.trans (Nat.pow_le_pow_left hlt N)
     have h2ge2 : 2 ≤ 2 * b ^ (u * N) := by
       have : 1 ≤ b ^ (u * N) := Nat.one_le_pow _ _ (by omega)
       omega
-    have hnat_ineq : (2 * b ^ (u * N)) ^ 1 ≤ a ^ (v * N) := by
-      rw [pow_one, pow_mul, pow_mul]
-      exact h2le
-    have hphi_le := hpow_mono a (2 * b ^ (u * N)) ha h2ge2 1 (v * N) hnat_ineq
+    have hphi_le := hpow_mono a (2 * b ^ (u * N)) ha h2ge2 1 (v * N)
+      (by rw [pow_one, pow_mul, pow_mul]; exact h2le)
     rw [pow_one, Nat.cast_mul, Nat.cast_pow, map_mul, map_pow] at hphi_le
-    have h2gt : 1 < φ (2 : ℚ) := hgt1 2 le_rfl
-    have hbu_phi_pos : 0 < φ (b : ℚ) ^ (u * N) :=
-      pow_pos (zero_lt_one.trans (hgt1 b hb)) _
-    have hstrictN : φ (b : ℚ) ^ (u * N) < φ (a : ℚ) ^ (v * N) := by
+    have hstrictN : φ (b : ℚ) ^ (u * N) < φ (a : ℚ) ^ (v * N) :=
       calc φ (b : ℚ) ^ (u * N) = 1 * φ (b : ℚ) ^ (u * N) := (one_mul _).symm
-        _ < φ (2 : ℚ) * φ (b : ℚ) ^ (u * N) := mul_lt_mul_of_pos_right h2gt hbu_phi_pos
+        _ < φ (2 : ℚ) * φ (b : ℚ) ^ (u * N) :=
+            mul_lt_mul_of_pos_right (hgt1 2 le_rfl) (pow_pos (zero_lt_one.trans (hgt1 b hb)) _)
         _ ≤ φ (a : ℚ) ^ (v * N) := by simpa only [Nat.cast_ofNat] using hphi_le
     rw [pow_mul, pow_mul] at hstrictN
     by_contra hnot
     push Not at hnot
-    have := pow_le_pow_left₀ (pow_nonneg (φ.nonneg _) v) hnot N
-    linarith
+    linarith [pow_le_pow_left₀ (pow_nonneg (φ.nonneg _) v) hnot N]
   have hpow_iff : ∀ a b : ℕ, 2 ≤ a → 2 ≤ b → ∀ u v : ℕ,
       (b ^ u ≤ a ^ v ↔ φ (b : ℚ) ^ u ≤ φ (a : ℚ) ^ v) ∧
-      (b ^ u < a ^ v ↔ φ (b : ℚ) ^ u < φ (a : ℚ) ^ v) := by
-    intro a b ha hb u v
-    constructor
-    · refine ⟨hpow_mono a b ha hb u v, fun h => ?_⟩
-      by_contra hnot; push Not at hnot
-      exact absurd (hpow_strict b a hb ha v u hnot) (not_lt_of_ge h)
-    · refine ⟨hpow_strict a b ha hb u v, fun h => ?_⟩
-      by_contra hnot; push Not at hnot
-      exact absurd (hpow_mono b a hb ha v u hnot) (not_le_of_gt h)
+      (b ^ u < a ^ v ↔ φ (b : ℚ) ^ u < φ (a : ℚ) ^ v) := fun a b ha hb u v =>
+    ⟨⟨hpow_mono a b ha hb u v, fun h => by_contra fun hnot =>
+        absurd (hpow_strict b a hb ha v u (Nat.lt_of_not_ge hnot)) (not_lt_of_ge h)⟩,
+     ⟨hpow_strict a b ha hb u v, fun h => by_contra fun hnot =>
+        absurd (hpow_mono b a hb ha v u (Nat.le_of_not_lt hnot)) (not_le_of_gt h)⟩⟩
   -- Step 4: `m < n ↔ φ m < φ n`, hence `φ x < 1 ↔ |x| < 1` and `φ x < φ y ↔ |x| < |y|`.
-  have hnat_lt_iff : ∀ m n : ℕ, m < n ↔ φ (m : ℚ) < φ (n : ℚ) := by
-    intro m n
+  have hnat_lt_iff : ∀ m n : ℕ, m < n ↔ φ (m : ℚ) < φ (n : ℚ) := fun m n => by
     by_cases hm2 : 2 ≤ m
-    · have hn2 : 2 ≤ n ∨ n < 2 := le_or_gt 2 n
-      rcases hn2 with hn2 | hn2
+    · rcases le_or_gt 2 n with hn2 | hn2
       · simpa only [pow_one] using (hpow_iff n m hn2 hm2 1 1).right
-      · constructor
-        · intro h; omega
-        · intro h
-          have hm1 : 1 < φ (m : ℚ) := hgt1 m hm2
-          have hn1 : φ (n : ℚ) ≤ 1 := by
-            have : n = 0 ∨ n = 1 := by omega
-            rcases this with rfl | rfl <;> simp
-          linarith
-    · have hm01 : m = 0 ∨ m = 1 := by omega
-      rcases hm01 with rfl | rfl
-      · constructor
-        · intro hn0; rw [Nat.cast_zero, map_zero]
-          exact φ.pos (Nat.cast_ne_zero.mpr (by omega))
-        · intro h
-          rw [Nat.cast_zero, map_zero] at h
+      · refine ⟨fun h => by omega, fun h => ?_⟩
+        have hm1 : 1 < φ (m : ℚ) := hgt1 m hm2
+        have hn1 : φ (n : ℚ) ≤ 1 := by rcases (by omega : n = 0 ∨ n = 1) with rfl | rfl <;> simp
+        linarith
+    · rcases (by omega : m = 0 ∨ m = 1) with rfl | rfl
+      · rw [Nat.cast_zero, map_zero]
+        exact ⟨fun hn0 => φ.pos (Nat.cast_ne_zero.mpr (by omega)), fun h => by
           by_contra h0
-          have hn0 : n = 0 := by omega
-          subst hn0; simp at h
-      · constructor
-        · intro hn1
-          rw [Nat.cast_one, map_one]
-          exact hgt1 n (by omega)
-        · intro h
-          rw [Nat.cast_one, map_one] at h
-          by_contra hle
-          have : n = 0 ∨ n = 1 := by omega
-          rcases this with rfl | rfl
-          · simp at h; linarith
-          · simp at h
-  have hlt_iff : ∀ x y : ℚ, φ x < φ y ↔ |x| < |y| := by
-    intro x y
-    have hx_abs : φ x = φ |x| := by
-      rcases le_total 0 x with h | h
-      · rw [abs_of_nonneg h]
-      · rw [abs_of_nonpos h, φ.map_neg]
-    have hy_abs : φ y = φ |y| := by
-      rcases le_total 0 y with h | h
-      · rw [abs_of_nonneg h]
-      · rw [abs_of_nonpos h, φ.map_neg]
-    rw [hx_abs, hy_abs, rat_abs_eq_natAbs_div_den x, rat_abs_eq_natAbs_div_den y,
-      map_div₀, map_div₀]
-    have hdx_pos : (0 : ℚ) < (x.den : ℚ) := Nat.cast_pos.mpr x.pos
-    have hdy_pos : (0 : ℚ) < (y.den : ℚ) := Nat.cast_pos.mpr y.pos
-    have hpdx_pos : 0 < φ (x.den : ℚ) := φ.pos (Nat.cast_ne_zero.mpr x.den_nz)
-    have hpdy_pos : 0 < φ (y.den : ℚ) := φ.pos (Nat.cast_ne_zero.mpr y.den_nz)
-    rw [div_lt_div_iff₀ hpdx_pos hpdy_pos, div_lt_div_iff₀ hdx_pos hdy_pos,
+          rw [show n = 0 by omega, Nat.cast_zero, map_zero] at h
+          exact lt_irrefl _ h⟩
+      · rw [Nat.cast_one, map_one]
+        refine ⟨fun hn1 => hgt1 n (by omega), fun h => by_contra fun hle => ?_⟩
+        rcases (by omega : n = 0 ∨ n = 1) with rfl | rfl
+        · simp at h
+          linarith
+        · simp at h
+  have hlt_iff : ∀ x y : ℚ, φ x < φ y ↔ |x| < |y| := fun x y => by
+    rw [← map_abs_of_map_neg φ φ.map_neg x, ← map_abs_of_map_neg φ φ.map_neg y,
+      rat_abs_eq_natAbs_div_den x, rat_abs_eq_natAbs_div_den y, map_div₀, map_div₀,
+      div_lt_div_iff₀ (φ.pos (Nat.cast_ne_zero.mpr x.den_nz))
+        (φ.pos (Nat.cast_ne_zero.mpr y.den_nz)),
+      div_lt_div_iff₀ (Nat.cast_pos.mpr x.pos) (Nat.cast_pos.mpr y.pos),
       ← map_mul, ← map_mul, ← Nat.cast_mul, ← Nat.cast_mul, Nat.cast_lt]
     exact (hnat_lt_iff _ _).symm
   have hlt1_iff : ∀ x : ℚ, φ x < 1 ↔ |x| < 1 := fun x => by
-    have := hlt_iff x 1
-    simpa only [map_one, abs_one] using this
+    simpa only [map_one, abs_one] using hlt_iff x 1
   -- Step 5: Rational-power rigidity `φ 2 ^ s = 2 ^ r → φ x ^ s = |(x : F)| ^ r`.
   have hpow_rigid : ∀ r s : ℕ, 1 ≤ r → 1 ≤ s → φ 2 ^ s = (2 : F) ^ r →
-      ∀ x : ℚ, φ x ^ s = |(x : F)| ^ r := by
-    intro r s hr hs h2eq
-    have hnat_eq : ∀ n : ℕ, φ (n : ℚ) ^ s = (n : F) ^ r := by
-      intro n
+      ∀ x : ℚ, φ x ^ s = |(x : F)| ^ r := fun r s hr hs h2eq => by
+    have hnat_eq : ∀ n : ℕ, φ (n : ℚ) ^ s = (n : F) ^ r := fun n => by
       by_cases hn2 : 2 ≤ n
       · have hpos_n : 0 < (n : F) ^ r := pow_pos (Nat.cast_pos.mpr (by omega)) r
         have hpos_phi : 0 < φ (n : ℚ) ^ s := pow_pos (zero_lt_one.trans (hgt1 n hn2)) s
+        have h2eq' : φ (2 : ℚ) ^ s = (2 : F) ^ r := by simpa only [Nat.cast_ofNat] using h2eq
         have hratio_bd : ∀ m : ℕ, 1 ≤ m →
             (φ (n : ℚ) ^ s / (n : F) ^ r) ^ m ≤ (2 : F) ^ r ∧
-            ((n : F) ^ r / φ (n : ℚ) ^ s) ^ m ≤ (2 : F) ^ r := by
-          intro m _
+            ((n : F) ^ r / φ (n : ℚ) ^ s) ^ m ≤ (2 : F) ^ r := fun m _ => by
           let u := (Nat.digits 2 (n ^ m)).length - 1
           have hnm0 : n ^ m ≠ 0 := pow_ne_zero m (by omega)
           have hlen_pos : 1 ≤ (Nat.digits 2 (n ^ m)).length :=
             List.length_pos_of_ne_nil (Nat.digits_ne_nil_iff_ne_zero.mpr hnm0)
           have hlo : 2 ^ u ≤ n ^ m := by
             have h1 := Nat.base_pow_length_digits_le 2 (n ^ m) (by decide) hnm0
-            have h2 : 2 ^ (Nat.digits 2 (n ^ m)).length = 2 * 2 ^ u := by
-              rw [← pow_succ', Nat.sub_add_cancel hlen_pos]
-            rw [h2] at h1
+            rw [show 2 ^ (Nat.digits 2 (n ^ m)).length = 2 * 2 ^ u by
+              rw [← pow_succ', Nat.sub_add_cancel hlen_pos]] at h1
             exact Nat.le_of_mul_le_mul_left h1 (by decide)
-          have hhi : n ^ m < 2 ^ (u + 1) := by
+          have hhi : n ^ m ≤ 2 ^ (u + 1) := by
             have h1 := Nat.lt_base_pow_length_digits (b := 2) (m := n ^ m) (by decide)
-            rwa [Nat.sub_add_cancel hlen_pos]
-          have hphi_lo : φ (2 : ℚ) ^ u ≤ φ (n : ℚ) ^ m := hpow_mono n 2 hn2 le_rfl u m hlo
-          have hphi_hi : φ (n : ℚ) ^ m ≤ φ (2 : ℚ) ^ (u + 1) :=
-            hpow_mono 2 n le_rfl hn2 m (u + 1) hhi.le
-          have h2eq' : φ (2 : ℚ) ^ s = (2 : F) ^ r := by simpa only [Nat.cast_ofNat] using h2eq
+            rw [Nat.sub_add_cancel hlen_pos]
+            exact h1.le
           have hphi_lo_s : (2 : F) ^ (r * u) ≤ (φ (n : ℚ) ^ s) ^ m := by
-            have h1 := pow_le_pow_left₀ (pow_nonneg (φ.nonneg _) u) hphi_lo s
-            calc (2 : F) ^ (r * u) = ((2 : F) ^ r) ^ u := pow_mul (2 : F) r u
-              _ = (φ (2 : ℚ) ^ s) ^ u := by rw [h2eq']
-              _ = (φ (2 : ℚ) ^ u) ^ s := by rw [← pow_mul, mul_comm s u, pow_mul]
-              _ ≤ (φ (n : ℚ) ^ m) ^ s := h1
-              _ = (φ (n : ℚ) ^ s) ^ m := by rw [← pow_mul, mul_comm m s, pow_mul]
+            have h1 := pow_le_pow_left₀ (pow_nonneg (φ.nonneg _) u)
+              (hpow_mono n 2 hn2 le_rfl u m hlo) s
+            rw [pow_mul, ← h2eq', ← pow_mul, mul_comm s u, pow_mul]
+            exact h1.trans_eq (by rw [← pow_mul, mul_comm m s, pow_mul])
           have hphi_hi_s : (φ (n : ℚ) ^ s) ^ m ≤ (2 : F) ^ (r * (u + 1)) := by
-            have h1 := pow_le_pow_left₀ (pow_nonneg (φ.nonneg _) m) hphi_hi s
-            calc (φ (n : ℚ) ^ s) ^ m
-                = (φ (n : ℚ) ^ m) ^ s := by rw [← pow_mul, mul_comm s m, pow_mul]
-              _ ≤ (φ (2 : ℚ) ^ (u + 1)) ^ s := h1
-              _ = (φ (2 : ℚ) ^ s) ^ (u + 1) := by rw [← pow_mul, mul_comm (u + 1) s, pow_mul]
-              _ = ((2 : F) ^ r) ^ (u + 1) := by rw [h2eq']
-              _ = (2 : F) ^ (r * (u + 1)) := (pow_mul (2 : F) r (u + 1)).symm
+            have h1 := pow_le_pow_left₀ (pow_nonneg (φ.nonneg _) m)
+              (hpow_mono 2 n le_rfl hn2 m (u + 1) hhi) s
+            rw [pow_mul (2 : F) r (u + 1), ← h2eq', ← pow_mul (φ (2 : ℚ)) s (u + 1),
+              mul_comm s (u + 1), pow_mul]
+            exact (by rw [← pow_mul, mul_comm s m, pow_mul] : (φ (n : ℚ) ^ s) ^ m = _).trans_le h1
           have hn_lo_r : (2 : F) ^ (r * u) ≤ ((n : F) ^ r) ^ m := by
             have h1 : (2 : F) ^ u ≤ (n : F) ^ m := by exact_mod_cast hlo
-            have h2 := pow_le_pow_left₀ (by positivity) h1 r
-            calc (2 : F) ^ (r * u) = ((2 : F) ^ u) ^ r := by rw [mul_comm r u, pow_mul]
-              _ ≤ ((n : F) ^ m) ^ r := h2
-              _ = ((n : F) ^ r) ^ m := by rw [← pow_mul, mul_comm m r, pow_mul]
+            rw [mul_comm r u, pow_mul]
+            exact (pow_le_pow_left₀ (by positivity) h1 r).trans_eq
+              (by rw [← pow_mul, mul_comm m r, pow_mul])
           have hn_hi_r : ((n : F) ^ r) ^ m ≤ (2 : F) ^ (r * (u + 1)) := by
-            have h1 : (n : F) ^ m ≤ (2 : F) ^ (u + 1) := by exact_mod_cast hhi.le
-            have h2 := pow_le_pow_left₀ (by positivity) h1 r
-            calc ((n : F) ^ r) ^ m = ((n : F) ^ m) ^ r := by rw [← pow_mul, mul_comm r m, pow_mul]
-              _ ≤ ((2 : F) ^ (u + 1)) ^ r := h2
-              _ = (2 : F) ^ (r * (u + 1)) := by rw [← pow_mul, mul_comm (u + 1) r]
+            have h1 : (n : F) ^ m ≤ (2 : F) ^ (u + 1) := by exact_mod_cast hhi
+            rw [mul_comm r (u + 1), pow_mul]
+            exact (by rw [← pow_mul, mul_comm r m, pow_mul] : ((n : F) ^ r) ^ m = _).trans_le
+              (pow_le_pow_left₀ (by positivity) h1 r)
           have h2split : (2 : F) ^ (r * (u + 1)) = (2 : F) ^ r * (2 : F) ^ (r * u) := by
             rw [mul_add, mul_one, pow_add, mul_comm]
-          constructor
+          refine ⟨?_, ?_⟩
           · rw [div_pow, div_le_iff₀ (pow_pos hpos_n m)]
-            calc (φ (n : ℚ) ^ s) ^ m ≤ (2 : F) ^ (r * (u + 1)) := hphi_hi_s
-              _ = (2 : F) ^ r * (2 : F) ^ (r * u) := h2split
-              _ ≤ (2 : F) ^ r * ((n : F) ^ r) ^ m :=
-                  mul_le_mul_of_nonneg_left hn_lo_r (by positivity)
+            exact hphi_hi_s.trans (h2split ▸ mul_le_mul_of_nonneg_left hn_lo_r (by positivity))
           · rw [div_pow, div_le_iff₀ (pow_pos hpos_phi m)]
-            calc ((n : F) ^ r) ^ m ≤ (2 : F) ^ (r * (u + 1)) := hn_hi_r
-              _ = (2 : F) ^ r * (2 : F) ^ (r * u) := h2split
-              _ ≤ (2 : F) ^ r * (φ (n : ℚ) ^ s) ^ m :=
-                  mul_le_mul_of_nonneg_left hphi_lo_s (by positivity)
-        have hno_gt : ∀ x y : F, 0 < x → 0 < y →
-            (∀ m : ℕ, 1 ≤ m → (x / y) ^ m ≤ (2 : F) ^ r) → x ≤ y := by
-          intro x y _ hy hbd
-          by_contra hgt
-          push Not at hgt
-          set δ : F := x / y - 1
-          have hδ : 0 < δ := by dsimp only [δ]; rw [sub_pos, one_lt_div hy]; exact hgt
-          obtain ⟨m, hm1, hcontr⟩ := exists_pow_gt_linear hδ (A := 0) (B := (2 : F) ^ r)
-            le_rfl (by positivity)
-          have h1d : 1 + δ = x / y := by dsimp only [δ]; ring
-          rw [h1d, zero_mul, zero_add] at hcontr
-          have := hbd m hm1
-          linarith
+            exact hn_hi_r.trans (h2split ▸ mul_le_mul_of_nonneg_left hphi_lo_s (by positivity))
         exact le_antisymm
-          (hno_gt _ _ hpos_phi hpos_n fun m hm => (hratio_bd m hm).left)
-          (hno_gt _ _ hpos_n hpos_phi fun m hm => (hratio_bd m hm).right)
-      · have hn01 : n = 0 ∨ n = 1 := by omega
-        rcases hn01 with rfl | rfl
+          (le_of_div_pow_le_linear hpos_n (A := 0) (B := (2 : F) ^ r) fun m hm => by
+            rw [zero_mul, zero_add]
+            exact (hratio_bd m hm).left)
+          (le_of_div_pow_le_linear hpos_phi (A := 0) (B := (2 : F) ^ r) fun m hm => by
+            rw [zero_mul, zero_add]
+            exact (hratio_bd m hm).right)
+      · rcases (by omega : n = 0 ∨ n = 1) with rfl | rfl
         · rw [Nat.cast_zero, map_zero, zero_pow (by omega), Nat.cast_zero, zero_pow (by omega)]
         · rw [Nat.cast_one, map_one, one_pow, Nat.cast_one, one_pow]
     intro x
-    have hx_abs : φ x = φ |x| := by
-      rcases le_total 0 x with h | h
-      · rw [abs_of_nonneg h]
-      · rw [abs_of_nonpos h, φ.map_neg]
     have hcast_abs : |(x : F)| = (x.num.natAbs : F) / (x.den : F) := by
-      have h1 : (x : F) = (x.num : F) / (x.den : F) := Rat.cast_def x
-      rw [h1, abs_div, ← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast,
+      rw [Rat.cast_def, abs_div, ← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast,
         abs_of_pos (Nat.cast_pos.mpr x.pos)]
-    rw [hx_abs, rat_abs_eq_natAbs_div_den x, map_div₀, div_pow, hnat_eq x.num.natAbs,
-      hnat_eq x.den, hcast_abs, div_pow]
+    rw [← map_abs_of_map_neg φ φ.map_neg x, rat_abs_eq_natAbs_div_den x, map_div₀, div_pow,
+      hnat_eq x.num.natAbs, hnat_eq x.den, hcast_abs, div_pow]
   refine ⟨hgt1, hpow_iff, hlt1_iff, hlt_iff, hpow_rigid, fun h2 x => ?_⟩
   simpa only [pow_one] using hpow_rigid 1 1 le_rfl le_rfl (by simpa only [pow_one] using h2) x
 
@@ -1507,23 +1282,27 @@ theorem dumas_tropicalNewton_mul {p n : ℕ} (hp : p.Prime) (hn : 1 ≤ n) (r : 
         tropicalNewtonMinIdx p n r g + tropicalNewtonMinIdx p n r h ∧
       tropicalNewtonMaxIdx p n r (g * h) =
         tropicalNewtonMaxIdx p n r g + tropicalNewtonMaxIdx p n r h := by
-  obtain ⟨wg, hwg_eq, hwg_le, hg0_ne, hg0_val, hg1_ne, hg1_val, hg_le, _, hg_ext⟩ :=
+  obtain ⟨wg, hwg_eq, hwg_le, hg0_ne, hg0_val, hg1_ne, hg1_val, _, _, hg_ext⟩ :=
     (tropicalNewton_spec p n r g).right hg
-  obtain ⟨wh, hwh_eq, hwh_le, hh0_ne, hh0_val, hh1_ne, hh1_val, hh_le, _, hh_ext⟩ :=
+  obtain ⟨wh, hwh_eq, hwh_le, hh0_ne, hh0_val, hh1_ne, hh1_val, _, _, hh_ext⟩ :=
     (tropicalNewton_spec p n r h).right hh
   set i₀ := tropicalNewtonMinIdx p n r g
   set i₁ := tropicalNewtonMaxIdx p n r g
   set j₀ := tropicalNewtonMinIdx p n r h
   set j₁ := tropicalNewtonMaxIdx p n r h
-  have hgh_ne : g * h ≠ 0 := mul_ne_zero hg hh
-  obtain ⟨wgh, hwgh_eq, hwgh_le, _, _, _, _, _, _, hgh_ext⟩ :=
-    (tropicalNewton_spec p n r (g * h)).right hgh_ne
+  obtain ⟨wgh, hwgh_eq, hwgh_le, hgh0_ne, hgh0_val, hgh1_ne, hgh1_val, _, _, hgh_ext⟩ :=
+    (tropicalNewton_spec p n r (g * h)).right (mul_ne_zero hg hh)
+  have hprod_val : ∀ {a b : ℕ}, g.coeff a ≠ 0 → h.coeff b ≠ 0 →
+      n * multiplicity p (g.coeff a * h.coeff b).natAbs + r * (a + b) =
+        (n * multiplicity p (g.coeff a).natAbs + r * a) +
+        (n * multiplicity p (h.coeff b).natAbs + r * b) := fun ha hb => by
+    rw [multiplicity_int_mul hp ha hb]
+    ring
   -- Lower bound on every nonzero coefficient of `g * h` (and strict outside `[i₀ + j₀, i₁ + j₁]`).
   have hcoeff_ge : ∀ k : ℕ, (g * h).coeff k ≠ 0 →
       wg + wh ≤ n * multiplicity p ((g * h).coeff k).natAbs + r * k ∧
       ((k < i₀ + j₀ ∨ i₁ + j₁ < k) →
-        wg + wh < n * multiplicity p ((g * h).coeff k).natAbs + r * k) := by
-    intro k hk
+        wg + wh < n * multiplicity p ((g * h).coeff k).natAbs + r * k) := fun k hk => by
     rw [Polynomial.coeff_mul] at hk ⊢
     have hterm_ge : ∀ ab ∈ Finset.antidiagonal k, g.coeff ab.fst * h.coeff ab.snd ≠ 0 →
         wg + wh ≤ n * multiplicity p (g.coeff ab.fst * h.coeff ab.snd).natAbs + r * k ∧
@@ -1535,17 +1314,10 @@ theorem dumas_tropicalNewton_mul {p n : ℕ} (hp : p.Prime) (hn : 1 ≤ n) (r : 
       have hsum_ab : ab.fst + ab.snd = k := Finset.mem_antidiagonal.mp hab
       have hga := hwg_le ab.fst ha_ne
       have hhb := hwh_le ab.snd hb_ne
-      have hmul_v := multiplicity_int_mul hp ha_ne hb_ne
-      have hcomb : n * multiplicity p (g.coeff ab.fst * h.coeff ab.snd).natAbs + r * k =
-          (n * multiplicity p (g.coeff ab.fst).natAbs + r * ab.fst) +
-          (n * multiplicity p (h.coeff ab.snd).natAbs + r * ab.snd) := by
-        rw [hmul_v, ← hsum_ab]; ring
-      refine ⟨by omega, fun hout => ?_⟩
-      by_contra hnot
-      have heq_a : n * multiplicity p (g.coeff ab.fst).natAbs + r * ab.fst = wg := by omega
-      have heq_b : n * multiplicity p (h.coeff ab.snd).natAbs + r * ab.snd = wh := by omega
-      have ha_rng := hg_ext ab.fst ha_ne heq_a
-      have hb_rng := hh_ext ab.snd hb_ne heq_b
+      have hcomb := hsum_ab ▸ hprod_val ha_ne hb_ne
+      refine ⟨by omega, fun hout => by_contra fun hnot => ?_⟩
+      have ha_rng := hg_ext ab.fst ha_ne (by omega)
+      have hb_rng := hh_ext ab.snd hb_ne (by omega)
       omega
     have hceil_bound : ∀ target : ℕ,
         (∀ ab ∈ Finset.antidiagonal k, g.coeff ab.fst * h.coeff ab.snd ≠ 0 →
@@ -1556,101 +1328,70 @@ theorem dumas_tropicalNewton_mul {p n : ℕ} (hp : p.Prime) (hn : 1 ≤ n) (r : 
       rcases le_or_gt target (r * k) with hle | hgt
       · omega
       · set q := (target - r * k + n - 1) / n
-        have hnq : target - r * k ≤ n * q := by
-          have hdiv := Nat.div_add_mod (target - r * k + n - 1) n
-          have hmod := Nat.mod_lt (target - r * k + n - 1) (by omega : 0 < n)
-          have hmul_eq : n * q + (target - r * k + n - 1) % n = target - r * k + n - 1 := by
-            simpa only [q] using hdiv
-          omega
+        have hdiv : n * q + (target - r * k + n - 1) % n = target - r * k + n - 1 :=
+          Nat.div_add_mod (target - r * k + n - 1) n
+        have hmod := Nat.mod_lt (target - r * k + n - 1) (by omega : 0 < n)
         have hq_le : q ≤ multiplicity p
-            (∑ ab ∈ Finset.antidiagonal k, g.coeff ab.fst * h.coeff ab.snd).natAbs := by
-          apply multiplicity_int_sum_ge hp _ _ q hk
-          intro ab hab hne
-          have hbound := htarget ab hab hne
-          by_contra hlt
-          have hmul : n * multiplicity p (g.coeff ab.fst * h.coeff ab.snd).natAbs + n ≤ n * q := by
-            have : multiplicity p (g.coeff ab.fst * h.coeff ab.snd).natAbs + 1 ≤ q := by omega
-            have := Nat.mul_le_mul_left n this
-            linarith
-          have hdiv := Nat.div_add_mod (target - r * k + n - 1) n
-          have hmul_eq : n * q + (target - r * k + n - 1) % n = target - r * k + n - 1 := by
-            simpa only [q] using hdiv
-          omega
+            (∑ ab ∈ Finset.antidiagonal k, g.coeff ab.fst * h.coeff ab.snd).natAbs :=
+          multiplicity_int_sum_ge hp _ _ q hk fun ab hab hne => by
+            have hbound := htarget ab hab hne
+            by_contra hlt
+            have := Nat.mul_le_mul_left n
+              (by omega : multiplicity p (g.coeff ab.fst * h.coeff ab.snd).natAbs + 1 ≤ q)
+            rw [mul_add, mul_one] at this
+            omega
         have := Nat.mul_le_mul_left n hq_le
         omega
     exact ⟨hceil_bound (wg + wh) (fun ab hab hne => (hterm_ge ab hab hne).left),
       fun hout => hceil_bound (wg + wh + 1) (fun ab hab hne => (hterm_ge ab hab hne).right hout)⟩
-  -- Helper proving strict attainment at an extremal pair `(a₀, b₀)` with `g_a₀ * h_b₀ ≠ 0`.
+  -- Attainment at an extremal pair `(a₀, b₀)` with `g_a₀ * h_b₀ ≠ 0`.
   have hat_ext : ∀ (a₀ b₀ : ℕ), g.coeff a₀ ≠ 0 → h.coeff b₀ ≠ 0 →
       n * multiplicity p (g.coeff a₀).natAbs + r * a₀ = wg →
       n * multiplicity p (h.coeff b₀).natAbs + r * b₀ = wh →
       (∀ ab : ℕ × ℕ, ab.fst + ab.snd = a₀ + b₀ → ab ≠ (a₀, b₀) →
         g.coeff ab.fst ≠ 0 → h.coeff ab.snd ≠ 0 →
-        wg + wh < (n * multiplicity p (g.coeff ab.fst).natAbs + r * ab.fst) +
-          (n * multiplicity p (h.coeff ab.snd).natAbs + r * ab.snd)) →
+        n * multiplicity p (g.coeff ab.fst).natAbs + r * ab.fst = wg →
+        n * multiplicity p (h.coeff ab.snd).natAbs + r * ab.snd = wh → False) →
       (g * h).coeff (a₀ + b₀) ≠ 0 ∧
         n * multiplicity p ((g * h).coeff (a₀ + b₀)).natAbs + r * (a₀ + b₀) = wg + wh := by
-    intro a₀ b₀ ha₀ hb₀ hval_a hval_b hstrict_pair
+    intro a₀ b₀ ha₀ hb₀ hval_a hval_b huniq_pair
     rw [Polynomial.coeff_mul]
-    have hmul0 : g.coeff a₀ * h.coeff b₀ ≠ 0 := mul_ne_zero ha₀ hb₀
     have huniq := multiplicity_int_sum_eq_unique_min hp (Finset.antidiagonal (a₀ + b₀))
       (fun ab => g.coeff ab.fst * h.coeff ab.snd) (x₀ := (a₀, b₀))
-      (Finset.mem_antidiagonal.mpr rfl) hmul0 (fun ab hab hne hprod => by
+      (Finset.mem_antidiagonal.mpr rfl) (mul_ne_zero ha₀ hb₀) fun ab hab hne hprod => by
         have ha' : g.coeff ab.fst ≠ 0 := left_ne_zero_of_mul hprod
         have hb' : h.coeff ab.snd ≠ 0 := right_ne_zero_of_mul hprod
-        have hsum_ab := Finset.mem_antidiagonal.mp hab
-        have hst := hstrict_pair ab hsum_ab hne ha' hb'
-        have hm0 := multiplicity_int_mul hp ha₀ hb₀
-        have hm1 := multiplicity_int_mul hp ha' hb'
-        have hlhs : n * multiplicity p (g.coeff a₀ * h.coeff b₀).natAbs + r * (a₀ + b₀) =
-            wg + wh := by rw [hm0]; linarith
-        have hrhs : n * multiplicity p (g.coeff ab.fst * h.coeff ab.snd).natAbs + r * (a₀ + b₀) =
-            (n * multiplicity p (g.coeff ab.fst).natAbs + r * ab.fst) +
-            (n * multiplicity p (h.coeff ab.snd).natAbs + r * ab.snd) := by
-          rw [hm1, ← hsum_ab]; ring
-        have hmul_lt : n * multiplicity p (g.coeff a₀ * h.coeff b₀).natAbs <
-            n * multiplicity p (g.coeff ab.fst * h.coeff ab.snd).natAbs := by omega
-        exact Nat.lt_of_mul_lt_mul_left hmul_lt)
-    refine ⟨huniq.left, ?_⟩
-    rw [huniq.right, multiplicity_int_mul hp ha₀ hb₀]
-    linarith
-  have hmin_att := hat_ext i₀ j₀ hg0_ne hh0_ne hg0_val hh0_val (fun ab hsum hne ha' hb' => by
-    have hga := hwg_le ab.fst ha'
-    have hhb := hwh_le ab.snd hb'
-    by_contra hnot
-    have heq_a : n * multiplicity p (g.coeff ab.fst).natAbs + r * ab.fst = wg := by omega
-    have heq_b : n * multiplicity p (h.coeff ab.snd).natAbs + r * ab.snd = wh := by omega
-    have ha_ge := (hg_ext ab.fst ha' heq_a).left
-    have hb_ge := (hh_ext ab.snd hb' heq_b).left
-    exact hne (Prod.ext (by omega) (by omega)))
-  have hmax_att := hat_ext i₁ j₁ hg1_ne hh1_ne hg1_val hh1_val (fun ab hsum hne ha' hb' => by
-    have hga := hwg_le ab.fst ha'
-    have hhb := hwh_le ab.snd hb'
-    by_contra hnot
-    have heq_a : n * multiplicity p (g.coeff ab.fst).natAbs + r * ab.fst = wg := by omega
-    have heq_b : n * multiplicity p (h.coeff ab.snd).natAbs + r * ab.snd = wh := by omega
-    have ha_le := (hg_ext ab.fst ha' heq_a).right
-    have hb_le := (hh_ext ab.snd hb' heq_b).right
-    exact hne (Prod.ext (by omega) (by omega)))
-  have hwgh_val : wgh = wg + wh := by
-    have hle1 : wgh ≤ wg + wh := hmin_att.right ▸ hwgh_le (i₀ + j₀) hmin_att.left
-    obtain ⟨_, _, _, h0ne, h0val, _, _, _, _, _⟩ := (tropicalNewton_spec p n r (g * h)).right hgh_ne
-    have hle2 : wg + wh ≤ wgh := by
-      have h := (hcoeff_ge (tropicalNewtonMinIdx p n r (g * h)) h0ne).left
-      have heq : wgh = _ := WithTop.coe_inj.mp (hwgh_eq.symm.trans (by assumption))
-      omega
-    omega
+        have hga := hwg_le ab.fst ha'
+        have hhb := hwh_le ab.snd hb'
+        have hlhs := hprod_val ha₀ hb₀
+        have hrhs := (Finset.mem_antidiagonal.mp hab) ▸ hprod_val ha' hb'
+        have hst : wg + wh < (n * multiplicity p (g.coeff ab.fst).natAbs + r * ab.fst) +
+            (n * multiplicity p (h.coeff ab.snd).natAbs + r * ab.snd) := by_contra fun hnot =>
+          huniq_pair ab (Finset.mem_antidiagonal.mp hab) hne ha' hb' (by omega) (by omega)
+        dsimp only
+        exact Nat.lt_of_mul_lt_mul_left (a := n) (by omega)
+    exact ⟨huniq.left, by
+      rw [huniq.right, multiplicity_int_mul hp ha₀ hb₀]
+      linarith⟩
+  have hmin_att := hat_ext i₀ j₀ hg0_ne hh0_ne hg0_val hh0_val
+    fun ab hsum hne ha' hb' heq_a heq_b => by
+      have ha := (hg_ext ab.fst ha' heq_a).left
+      have hb := (hh_ext ab.snd hb' heq_b).left
+      exact hne (Prod.ext (by omega) (by omega))
+  have hmax_att := hat_ext i₁ j₁ hg1_ne hh1_ne hg1_val hh1_val
+    fun ab hsum hne ha' hb' heq_a heq_b => by
+      have ha := (hg_ext ab.fst ha' heq_a).right
+      have hb := (hh_ext ab.snd hb' heq_b).right
+      exact hne (Prod.ext (by omega) (by omega))
+  have hwgh_val : wgh = wg + wh := le_antisymm
+    (hmin_att.right ▸ hwgh_le (i₀ + j₀) hmin_att.left)
+    (hgh0_val ▸ (hcoeff_ge _ hgh0_ne).left)
   have hgh_min_rng := hgh_ext (i₀ + j₀) hmin_att.left (hmin_att.right.trans hwgh_val.symm)
   have hgh_max_rng := hgh_ext (i₁ + j₁) hmax_att.left (hmax_att.right.trans hwgh_val.symm)
-  obtain ⟨w', hw'eq, _, hgh0_ne, hgh0_val, hgh1_ne, hgh1_val, _, _, _⟩ :=
-    (tropicalNewton_spec p n r (g * h)).right hgh_ne
-  have hw'w : w' = wg + wh := (WithTop.coe_inj.mp (hw'eq.symm.trans hwgh_eq)).trans hwgh_val
-  have hmin_ge : i₀ + j₀ ≤ tropicalNewtonMinIdx p n r (g * h) := by
-    by_contra hlt
+  have hmin_ge : i₀ + j₀ ≤ tropicalNewtonMinIdx p n r (g * h) := by_contra fun hlt => by
     have := (hcoeff_ge _ hgh0_ne).right (Or.inl (by omega))
     omega
-  have hmax_le : tropicalNewtonMaxIdx p n r (g * h) ≤ i₁ + j₁ := by
-    by_contra hgt
+  have hmax_le : tropicalNewtonMaxIdx p n r (g * h) ≤ i₁ + j₁ := by_contra fun hgt => by
     have := (hcoeff_ge _ hgh1_ne).right (Or.inr (by omega))
     omega
   refine ⟨?_, le_antisymm hgh_min_rng.left hmin_ge, le_antisymm hmax_le hgh_max_rng.right⟩
@@ -2007,92 +1748,66 @@ theorem primePowCyclotomic_spec_and_irreducible {p k : ℕ} (hp : p.Prime) (hk :
     exact Nat.mul_pos (by have := hp.two_le; omega) hm_pos
   have hg_c0 : g.coeff 0 = (p : ℤ) := by
     rw [Polynomial.coeff_zero_eq_eval_zero, Polynomial.eval_comp, Polynomial.eval_add,
-      Polynomial.eval_X, Polynomial.eval_one, zero_add]
-    unfold primePowCyclotomic
-    have heval_sum : ∀ s : Finset ℕ, ∀ f : ℕ → Polynomial ℤ,
-        (∑ j ∈ s, f j).eval 1 = ∑ j ∈ s, (f j).eval 1 := by
-      intro s f
-      induction s using Finset.cons_induction with
-      | empty => simp
-      | cons a s ha ih => rw [Finset.sum_cons, Finset.sum_cons, Polynomial.eval_add, ih]
-    rw [heval_sum]
-    simp only [Polynomial.eval_pow, Polynomial.eval_X, one_pow, Finset.sum_const,
-      Finset.card_range, nsmul_eq_mul, mul_one]
+      Polynomial.eval_X, Polynomial.eval_one, zero_add, primePowCyclotomic,
+      ← Polynomial.coe_evalRingHom, map_sum]
+    simp only [Polynomial.coe_evalRingHom, Polynomial.eval_pow, Polynomial.eval_X, one_pow,
+      Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one]
   have : Fact p.Prime := ⟨hp⟩
   have hg_dvd : ∀ i : ℕ, i < g.natDegree → (p : ℤ) ∣ g.coeff i := by
     let φ := Int.castRingHom (ZMod p)
-    have hmap_zero : ∀ i : ℕ, i < g.natDegree → (g.map φ).coeff i = 0 := by
+    have hmap_eq : (Polynomial.X : Polynomial (ZMod p)) ^ m * g.map φ =
+        Polynomial.X ^ m * Polynomial.X ^ ((p - 1) * m) := by
       have hgeom_shift : ((Polynomial.X + 1) ^ m - 1) * g = (Polynomial.X + 1) ^ (p ^ k) - 1 := by
-        have h := congrArg (fun q : Polynomial ℤ => q.comp (Polynomial.X + 1)) hgeom
         simpa only [Polynomial.mul_comp, Polynomial.sub_comp, Polynomial.pow_comp,
-          Polynomial.X_comp, Polynomial.one_comp, g] using h
-      have hmap_eq := congrArg (Polynomial.map φ) hgeom_shift
+          Polynomial.X_comp, Polynomial.one_comp, g] using
+          congrArg (fun q : Polynomial ℤ => q.comp (Polynomial.X + 1)) hgeom
+      have hmap := congrArg (Polynomial.map φ) hgeom_shift
       simp only [Polynomial.map_mul, Polynomial.map_sub, Polynomial.map_pow, Polynomial.map_add,
-        Polynomial.map_X, Polynomial.map_one] at hmap_eq
-      have hfrob_m : (Polynomial.X + 1 : Polynomial (ZMod p)) ^ m = Polynomial.X ^ m + 1 := by
-        dsimp only [m]
-        rw [add_pow_char_pow, one_pow]
-      have hfrob_pk : (Polynomial.X + 1 : Polynomial (ZMod p)) ^ (p ^ k) =
-          Polynomial.X ^ (p ^ k) + 1 := by
-        rw [add_pow_char_pow, one_pow]
-      rw [hfrob_m, hfrob_pk, add_sub_cancel_right, add_sub_cancel_right] at hmap_eq
-      have hX_split : (Polynomial.X : Polynomial (ZMod p)) ^ (p ^ k) =
-          Polynomial.X ^ m * Polynomial.X ^ ((p - 1) * m) := by
-        rw [← pow_add]
-        congr 1
+        Polynomial.map_X, Polynomial.map_one] at hmap
+      rw [show (Polynomial.X + 1 : Polynomial (ZMod p)) ^ m = Polynomial.X ^ m + 1 by
+            dsimp only [m]; rw [add_pow_char_pow, one_pow],
+        show (Polynomial.X + 1 : Polynomial (ZMod p)) ^ (p ^ k) = Polynomial.X ^ (p ^ k) + 1 by
+            rw [add_pow_char_pow, one_pow],
+        add_sub_cancel_right, add_sub_cancel_right] at hmap
+      rw [hmap, ← pow_add, show m + (p - 1) * m = p ^ k by
         have hp1 : 1 ≤ p := hp.one_le
-        calc p ^ k = p * m := hpk
-          _ = (1 + (p - 1)) * m := by rw [Nat.add_sub_cancel' hp1]
-          _ = m + (p - 1) * m := by ring
-      rw [hX_split] at hmap_eq
-      have hXm_ne : (Polynomial.X : Polynomial (ZMod p)) ^ m ≠ 0 :=
-        pow_ne_zero m Polynomial.X_ne_zero
-      have hg_map : g.map φ = Polynomial.X ^ ((p - 1) * m) := mul_left_cancel₀ hXm_ne hmap_eq
-      intro i hi
-      rw [hg_map, Polynomial.coeff_X_pow, ite_eq_right (by omega)]
+        calc m + (p - 1) * m = (1 + (p - 1)) * m := by ring
+          _ = p * m := by rw [Nat.add_sub_cancel' hp1]
+          _ = p ^ k := hpk.symm]
+    have hg_map : g.map φ = Polynomial.X ^ ((p - 1) * m) :=
+      mul_left_cancel₀ (pow_ne_zero m Polynomial.X_ne_zero) hmap_eq
     intro i hi
     have h0 : (g.coeff i : ZMod p) = 0 := by
-      have hm := hmap_zero i hi
-      rwa [Polynomial.coeff_map, Int.coe_castRingHom] at hm
+      change φ (g.coeff i) = 0
+      rw [← Polynomial.coeff_map, hg_map, Polynomial.coeff_X_pow, ite_eq_right (by omega)]
     exact (ZMod.intCast_zmod_eq_zero_iff_dvd (g.coeff i) p).mp h0
-  have hg_c0_ne : g.coeff 0 ≠ 0 := by rw [hg_c0]; exact Int.natCast_ne_zero.mpr hp.ne_zero
-  have hg_v0 : multiplicity p (g.coeff 0).natAbs = 1 := by
-    rw [hg_c0, Int.natAbs_natCast, Nat.Prime.multiplicity_self]
   have hg_lc : ¬ (p : ℤ) ∣ g.leadingCoeff := by
-    rw [hg_mon.leadingCoeff]; exact fun h => hp.not_dvd_one (Int.ofNat_dvd.mp h)
+    rw [hg_mon.leadingCoeff]
+    exact fun h => hp.not_dvd_one (Int.ofNat_dvd.mp h)
+  have hg_not_p2 : ¬ ((p ^ 2 : ℕ) : ℤ) ∣ g.coeff 0 := fun hdvd => by
+    rw [hg_c0] at hdvd
+    have hle := Nat.le_of_dvd hp.pos (Int.ofNat_dvd.mp hdvd)
+    have hlt : p < p ^ 2 := by nlinarith [hp.two_le]
+    omega
   have hg_irr : Irreducible g :=
-    dumas_newton_polygon_irreducible_int hp hg_mon.isPrimitive hg_deg_pos hg_lc hg_c0_ne
-      (by rw [hg_v0])
-      (fun i hi hci => by
-        rw [hg_v0, one_mul]
-        have hv_ge1 : 1 ≤ multiplicity p (g.coeff i).natAbs :=
-          one_le_multiplicity_of_dvd (Int.natAbs_ne_zero.mpr hci)
-            (Int.ofNat_dvd_left.mp (hg_dvd i hi))
-        have h1 : g.natDegree ≤ g.natDegree * multiplicity p (g.coeff i).natAbs :=
-          Nat.le_mul_of_pos_right _ hv_ge1
-        omega)
-      (by rw [hg_v0]; exact Nat.coprime_one_right _)
+    (eisenstein_irreducible_of_dumas hp hg_deg_pos hg_lc hg_dvd hg_not_p2).right hg_mon.isPrimitive
   -- Transport irreducibility back along the ring automorphism `f ↦ f.comp (X + 1)`.
-  have hshift_back : g.comp (Polynomial.X - 1) = primePowCyclotomic p k := by
-    dsimp only [g]
-    rw [Polynomial.comp_assoc, Polynomial.add_comp, Polynomial.X_comp, Polynomial.one_comp,
-      sub_add_cancel, Polynomial.comp_X]
   have hphi_irr : Irreducible (primePowCyclotomic p k) := by
-    refine ⟨fun hu => hg_irr.not_isUnit ?_, fun a b hab => ?_⟩
-    · rcases hu with ⟨u, hu⟩
-      refine isUnit_iff_exists_inv.mpr ⟨(↑u⁻¹ : Polynomial ℤ).comp (Polynomial.X + 1), ?_⟩
-      dsimp only [g]
-      rw [← Polynomial.mul_comp, ← hu, Units.mul_inv, Polynomial.one_comp]
-    · have hunit_back : ∀ {u : Polynomial ℤ}, IsUnit (u.comp (Polynomial.X + 1)) → IsUnit u := by
-        intro u hu
+    have hunit_back : ∀ {u : Polynomial ℤ}, IsUnit (u.comp (Polynomial.X + 1)) → IsUnit u :=
+      fun {u} hu => by
         rcases isUnit_iff_exists_inv.mp hu with ⟨c, hc⟩
         refine isUnit_iff_exists_inv.mpr ⟨c.comp (Polynomial.X - 1), ?_⟩
         have h1 := congrArg (fun q : Polynomial ℤ => q.comp (Polynomial.X - 1)) hc
-        simpa only [Polynomial.mul_comp, Polynomial.comp_assoc, Polynomial.add_comp,
-          Polynomial.X_comp, Polynomial.one_comp, sub_add_cancel, Polynomial.comp_X] using h1
-      have hcomp : g = a.comp (Polynomial.X + 1) * b.comp (Polynomial.X + 1) := by
-        dsimp only [g]; rw [hab, Polynomial.mul_comp]
-      exact (hg_irr.isUnit_or_isUnit hcomp).imp hunit_back hunit_back
+        rw [Polynomial.mul_comp, Polynomial.comp_assoc, Polynomial.add_comp,
+          Polynomial.X_comp, Polynomial.one_comp, sub_add_cancel, Polynomial.comp_X] at h1
+        exact h1
+    refine ⟨fun hu => hg_irr.not_isUnit ?_, fun a b hab =>
+      (hg_irr.isUnit_or_isUnit (by dsimp only [g]; rw [hab, Polynomial.mul_comp])).imp
+        hunit_back hunit_back⟩
+    rcases hu with ⟨u, hu⟩
+    refine isUnit_iff_exists_inv.mpr ⟨(↑u⁻¹ : Polynomial ℤ).comp (Polynomial.X + 1), ?_⟩
+    dsimp only [g]
+    rw [← Polynomial.mul_comp, ← hu, Units.mul_inv, Polynomial.one_comp]
   exact ⟨hgeom, hmon.right, hphi_irr,
     (Polynomial.IsPrimitive.Int.irreducible_iff_irreducible_map_cast hmon.left.isPrimitive).mp
       hphi_irr⟩
@@ -2114,33 +1829,25 @@ theorem schur_primePow_truncExp_irreducible {p : ℕ} (hp : p.Prime) (m : ℕ) :
         Polynomial.C ((j.factorial : ℚ)⁻¹) * Polynomial.X ^ j) := by
   set n := p ^ m
   have hcoeff : ∀ i : ℕ, (scaledTruncExpPoly n).coeff i =
-      if i ≤ n then ((n.factorial / i.factorial : ℕ) : ℤ) else 0 := by
-    intro i
-    unfold scaledTruncExpPoly
-    have hsum_coeff : ∀ s : Finset ℕ, ∀ f : ℕ → Polynomial ℤ,
-        (∑ j ∈ s, f j).coeff i = ∑ j ∈ s, (f j).coeff i := by
-      intro s f
-      induction s using Finset.cons_induction with
-      | empty => simp
-      | cons a s ha ih => rw [Finset.sum_cons, Finset.sum_cons, Polynomial.coeff_add, ih]
-    rw [hsum_coeff]
-    simp only [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow, mul_ite, mul_one, mul_zero]
+      if i ≤ n then ((n.factorial / i.factorial : ℕ) : ℤ) else 0 := fun i => by
+    change (Polynomial.lcoeff ℤ i) (scaledTruncExpPoly n) = _
+    rw [scaledTruncExpPoly, map_sum]
+    simp only [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
+      mul_ite, mul_one, mul_zero]
     by_cases hi : i ≤ n
     · rw [ite_eq_left hi, Finset.sum_eq_single i]
       · simp
-      · intro b _ hbi; rw [ite_eq_right hbi.symm]
-      · intro hnot; exact absurd (Finset.mem_range.mpr (by omega)) hnot
+      · intro b _ hbi
+        rw [ite_eq_right hbi.symm]
+      · exact fun hnot => absurd (Finset.mem_range.mpr (by omega)) hnot
     · rw [ite_eq_right hi, Finset.sum_eq_zero]
-      intro b hb
-      have hbn := Finset.mem_range.mp hb
-      rw [ite_eq_right (by omega)]
-  have hdeg : (scaledTruncExpPoly n).natDegree = n := by
-    refine le_antisymm ?_ ?_
-    · refine Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun i hi => ?_
-      rw [hcoeff i, ite_eq_right (by omega)]
-    · refine Polynomial.le_natDegree_of_ne_zero ?_
+      exact fun b hb => ite_eq_right (by have := Finset.mem_range.mp hb; omega)
+  have hdeg : (scaledTruncExpPoly n).natDegree = n := le_antisymm
+    (Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun i hi => by
+      rw [hcoeff i, ite_eq_right (by omega)])
+    (Polynomial.le_natDegree_of_ne_zero (by
       rw [hcoeff n, ite_eq_left le_rfl, Nat.div_self (Nat.factorial_pos n)]
-      exact one_ne_zero
+      exact one_ne_zero))
   have hmon : (scaledTruncExpPoly n).Monic := by
     change (scaledTruncExpPoly n).coeff (scaledTruncExpPoly n).natDegree = 1
     rw [hdeg, hcoeff n, ite_eq_left le_rfl, Nat.div_self (Nat.factorial_pos n), Nat.cast_one]
@@ -2148,101 +1855,63 @@ theorem schur_primePow_truncExp_irreducible {p : ℕ} (hp : p.Prime) (m : ℕ) :
     cases m with
     | zero =>
       have hn1 : n = 1 := pow_zero p
-      have heq : scaledTruncExpPoly n = Polynomial.X + Polynomial.C 1 := by
-        ext i
-        rw [hcoeff i, hn1, Polynomial.coeff_add, Polynomial.coeff_X, Polynomial.coeff_C]
-        rcases i with _ | _ | i'
-        · simp
-        · simp
-        · simp
-      rw [heq]
-      refine ⟨fun hu => ?_, fun a b hab => ?_⟩
-      · have h0 := Polynomial.natDegree_eq_zero_of_isUnit hu
-        rw [Polynomial.natDegree_X_add_C] at h0
-        exact one_ne_zero h0
-      · have hx1_ne : (Polynomial.X + Polynomial.C 1 : Polynomial ℤ) ≠ 0 :=
-          (Polynomial.monic_X_add_C 1).ne_zero
-        have ha_ne : a ≠ 0 := left_ne_zero_of_mul (hab ▸ hx1_ne)
-        have hb_ne : b ≠ 0 := right_ne_zero_of_mul (hab ▸ hx1_ne)
-        have hdeg_add : 1 = a.natDegree + b.natDegree := by
-          have := congrArg Polynomial.natDegree hab
-          rw [Polynomial.natDegree_X_add_C, Polynomial.natDegree_mul ha_ne hb_ne] at this
-          exact this
-        have hlc_mul : 1 = a.leadingCoeff * b.leadingCoeff := by
-          have := congrArg Polynomial.leadingCoeff hab
-          rw [(Polynomial.monic_X_add_C 1).leadingCoeff, Polynomial.leadingCoeff_mul] at this
-          exact this
-        rcases (by omega : a.natDegree = 0 ∨ b.natDegree = 0) with ha0 | hb0
-        · left
-          rw [Polynomial.eq_C_of_natDegree_eq_zero ha0]
-          exact Polynomial.isUnit_C.mpr (isUnit_iff_exists_inv.mpr ⟨b.leadingCoeff,
-            by simpa only [Polynomial.leadingCoeff, ha0] using hlc_mul.symm⟩)
-        · right
-          rw [Polynomial.eq_C_of_natDegree_eq_zero hb0]
-          exact Polynomial.isUnit_C.mpr (isUnit_iff_exists_inv.mpr ⟨a.leadingCoeff,
-            by rw [mul_comm]; simpa only [Polynomial.leadingCoeff, hb0] using hlc_mul.symm⟩)
+      refine ⟨fun hu => by have := Polynomial.natDegree_eq_zero_of_isUnit hu; omega,
+        fun a b hab => ?_⟩
+      have hdeg_add : 1 = a.natDegree + b.natDegree := by
+        have := congrArg Polynomial.natDegree hab
+        rw [hdeg, hn1, Polynomial.natDegree_mul (left_ne_zero_of_mul (hab ▸ hmon.ne_zero))
+          (right_ne_zero_of_mul (hab ▸ hmon.ne_zero))] at this
+        exact this
+      have hunit : ∀ {u : Polynomial ℤ}, u ∣ scaledTruncExpPoly n → u.natDegree = 0 → IsUnit u :=
+        fun {u} hdvd h0 =>
+          Polynomial.eq_C_of_natDegree_eq_zero h0 ▸
+            Polynomial.isUnit_C.mpr
+              (hmon.isPrimitive _ (Polynomial.eq_C_of_natDegree_eq_zero h0 ▸ hdvd))
+      rcases (by omega : a.natDegree = 0 ∨ b.natDegree = 0) with ha0 | hb0
+      · exact Or.inl (hunit ⟨b, hab⟩ ha0)
+      · exact Or.inr (hunit ⟨a, mul_comm a b ▸ hab⟩ hb0)
     | succ m' =>
       have : Fact p.Prime := ⟨hp⟩
       have hleg_n : (p - 1) * multiplicity p n.factorial = n - 1 := by
         have h1 := hp.sub_one_mul_multiplicity_factorial (n := n)
-        have hdig : (Nat.digits p n).sum = 1 := by
-          dsimp only [n]
-          have haux : ∀ k : ℕ, (Nat.digits p (p ^ k)).sum = 1 := by
-            intro k
-            induction k with
-            | zero => simp [Nat.digits_of_lt p 1 one_ne_zero hp.one_lt]
-            | succ k ih =>
-              rw [pow_succ', Nat.digits_base_mul hp.one_lt (pow_pos hp.pos k),
-                List.sum_cons, zero_add, ih]
-          exact haux (m' + 1)
-        rw [hdig] at h1
-        exact h1
+        have haux : ∀ k : ℕ, (Nat.digits p (p ^ k)).sum = 1 := fun k => by
+          induction k with
+          | zero => simp [Nat.digits_of_lt p 1 one_ne_zero hp.one_lt]
+          | succ k ih =>
+            rw [pow_succ', Nat.digits_base_mul hp.one_lt (pow_pos hp.pos k),
+              List.sum_cons, zero_add, ih]
+        rwa [haux (m' + 1)] at h1
       set r := multiplicity p n.factorial
       have hp1 : 1 ≤ p - 1 := by have := hp.two_le; omega
-      have hn_ge2 : 2 ≤ n := by
-        calc 2 ≤ p := hp.two_le
-          _ = p ^ 1 := (pow_one p).symm
-          _ ≤ p ^ (m' + 1) := Nat.pow_le_pow_right hp.pos (by omega)
-      have hr_pos : 1 ≤ r := by
-        by_contra h0
-        have hr0 : r = 0 := by omega
-        rw [hr0, mul_zero] at hleg_n
+      have hn_ge2 : 2 ≤ n := hp.two_le.trans <|
+        (pow_one p).symm.trans_le (Nat.pow_le_pow_right hp.pos (by omega))
+      have hr_pos : 1 ≤ r := by_contra fun h0 => by
+        rw [show r = 0 by omega, mul_zero] at hleg_n
         omega
-      have hcop_pr : Nat.Coprime p r := by
-        have hmod : p ∣ n := dvd_pow_self p (Nat.succ_ne_zero m')
-        have h1 : (p - 1) * r + 1 = n := by omega
-        refine hp.coprime_iff_not_dvd.mpr fun hdvd => ?_
-        have hdvd1 : p ∣ 1 := by
-          have h2 : p ∣ (p - 1) * r := dvd_mul_of_dvd_right hdvd (p - 1)
-          exact (Nat.dvd_add_right h2).mp (h1.symm ▸ hmod)
-        exact hp.not_dvd_one hdvd1
-      have hcop_nr : Nat.Coprime n r := hcop_pr.pow_left (m' + 1)
+      have hcop_pr : Nat.Coprime p r := hp.coprime_iff_not_dvd.mpr fun hdvd =>
+        hp.not_dvd_one <| (Nat.dvd_add_right (dvd_mul_of_dvd_right hdvd (p - 1))).mp
+          ((by omega : (p - 1) * r + 1 = n).symm ▸ dvd_pow_self p (Nat.succ_ne_zero m'))
       have hc0_eq : (scaledTruncExpPoly n).coeff 0 = (n.factorial : ℤ) := by
         rw [hcoeff 0, ite_eq_left (Nat.zero_le n), Nat.factorial_zero, Nat.div_one]
-      have hc0_ne : (scaledTruncExpPoly n).coeff 0 ≠ 0 := by
-        rw [hc0_eq]; exact Int.natCast_ne_zero.mpr (Nat.factorial_ne_zero n)
+      have hc0_ne : (scaledTruncExpPoly n).coeff 0 ≠ 0 :=
+        hc0_eq ▸ Int.natCast_ne_zero.mpr (Nat.factorial_ne_zero n)
       have hv0 : multiplicity p ((scaledTruncExpPoly n).coeff 0).natAbs = r := by
         rw [hc0_eq, Int.natAbs_natCast]
       have hlc : ¬ (p : ℤ) ∣ (scaledTruncExpPoly n).leadingCoeff := by
-        rw [hmon.leadingCoeff]; exact fun h => hp.not_dvd_one (Int.ofNat_dvd.mp h)
+        rw [hmon.leadingCoeff]
+        exact fun h => hp.not_dvd_one (Int.ofNat_dvd.mp h)
       refine dumas_newton_polygon_irreducible_int hp hmon.isPrimitive (by omega) hlc hc0_ne
-        (hv0.symm ▸ hr_pos) ?_ (by rw [hdeg, hv0]; exact hcop_nr)
-      intro j hj _
+        (hv0.symm ▸ hr_pos) (fun j hj _ => ?_) (by rw [hdeg, hv0]; exact hcop_pr.pow_left (m' + 1))
       rw [hdeg] at hj ⊢
-      rw [hv0]
-      have hj_le : j ≤ n := hj.le
-      have hcj : ((scaledTruncExpPoly n).coeff j).natAbs = n.factorial / j.factorial := by
-        rw [hcoeff j, ite_eq_left hj_le, Int.natAbs_natCast]
-      rw [hcj]
-      have hdvd_fac : j.factorial ∣ n.factorial := Nat.factorial_dvd_factorial hj_le
+      rw [hv0, show ((scaledTruncExpPoly n).coeff j).natAbs = n.factorial / j.factorial by
+        rw [hcoeff j, ite_eq_left hj.le, Int.natAbs_natCast]]
       have hmul_div :
           multiplicity p (n.factorial / j.factorial) + multiplicity p j.factorial = r := by
         have h1 := multiplicity_mul (p := p) (a := n.factorial / j.factorial) (b := j.factorial)
-          (Nat.prime_iff.mp hp)
-          (Nat.finiteMultiplicity_iff.mpr ⟨hp.ne_one,
-            Nat.mul_pos (Nat.div_pos (Nat.factorial_le hj_le) (Nat.factorial_pos j))
+          (Nat.prime_iff.mp hp) (Nat.finiteMultiplicity_iff.mpr ⟨hp.ne_one,
+            Nat.mul_pos (Nat.div_pos (Nat.factorial_le hj.le) (Nat.factorial_pos j))
               (Nat.factorial_pos j)⟩)
-        rw [Nat.div_mul_cancel hdvd_fac] at h1
+        rw [Nat.div_mul_cancel (Nat.factorial_dvd_factorial hj.le)] at h1
         exact h1.symm
       cases j with
       | zero =>
@@ -2253,29 +1922,17 @@ theorem schur_primePow_truncExp_irreducible {p : ℕ} (hp : p.Prime) (m : ℕ) :
           sub_one_mul_multiplicity_factorial_lt_of_ne_zero p (Nat.succ_ne_zero j')
         have hmul_ineq : (p - 1) * (n * multiplicity p (j' + 1).factorial) ≤
             (p - 1) * (r * (j' + 1)) := by
-          have h1 : n * ((p - 1) * multiplicity p (j' + 1).factorial) ≤ n * j' := by
-            have : (p - 1) * multiplicity p (j' + 1).factorial ≤ j' := by omega
-            exact Nat.mul_le_mul_left n this
-          have h2 : (p - 1) * (r * (j' + 1)) = (n - 1) * (j' + 1) := by
-            rw [← mul_assoc, hleg_n]
+          have h1 : n * ((p - 1) * multiplicity p (j' + 1).factorial) ≤ n * j' :=
+            Nat.mul_le_mul_left n (by omega)
+          have h2 : (p - 1) * (r * (j' + 1)) = (n - 1) * (j' + 1) := by rw [← mul_assoc, hleg_n]
           have h3 : n * j' ≤ (n - 1) * (j' + 1) := by
-            have hj1 : j' + 1 ≤ n := hj_le
-            have h4 : n * j' + (j' + 1) ≤ n * j' + n := by omega
             have h5 : (n - 1) * (j' + 1) + (j' + 1) = n * (j' + 1) := by
-              calc (n - 1) * (j' + 1) + (j' + 1) = (n - 1) * (j' + 1) + 1 * (j' + 1) := by ring
-                _ = (n - 1 + 1) * (j' + 1) := (add_mul (n - 1) 1 (j' + 1)).symm
-                _ = n * (j' + 1) := by rw [Nat.sub_add_cancel (by omega : 1 ≤ n)]
-            have h6 : n * (j' + 1) = n * j' + n := by ring
-            omega
-          calc (p - 1) * (n * multiplicity p (j' + 1).factorial)
-              = n * ((p - 1) * multiplicity p (j' + 1).factorial) := by ring
-            _ ≤ n * j' := h1
-            _ ≤ (n - 1) * (j' + 1) := h3
-            _ = (p - 1) * (r * (j' + 1)) := h2.symm
-        have hle_j : n * multiplicity p (j' + 1).factorial ≤ r * (j' + 1) :=
-          Nat.le_of_mul_le_mul_left hmul_ineq hp1
+              rw [← add_one_mul, Nat.sub_add_cancel (by omega : 1 ≤ n)]
+            nlinarith
+          linarith
+        have hle_j := Nat.le_of_mul_le_mul_left hmul_ineq hp1
         have hsplit : r * (n - (j' + 1)) + r * (j' + 1) = n * r := by
-          rw [← mul_add, Nat.sub_add_cancel hj_le, mul_comm]
+          rw [← mul_add, Nat.sub_add_cancel hj.le, mul_comm]
         have hsplit2 : n * multiplicity p (n.factorial / (j' + 1).factorial) +
             n * multiplicity p (j' + 1).factorial = n * r := by
           rw [← mul_add, hmul_div]
@@ -2285,24 +1942,18 @@ theorem schur_primePow_truncExp_irreducible {p : ℕ} (hp : p.Prime) (m : ℕ) :
   have hscale : (∑ j ∈ Finset.range (n + 1),
       Polynomial.C ((j.factorial : ℚ)⁻¹) * Polynomial.X ^ j) =
       Polynomial.C ((n.factorial : ℚ)⁻¹) * (scaledTruncExpPoly n).map (Int.castRingHom ℚ) := by
-    unfold scaledTruncExpPoly
-    rw [Polynomial.map_sum, Finset.mul_sum]
+    rw [scaledTruncExpPoly, Polynomial.map_sum, Finset.mul_sum]
     refine Finset.sum_congr rfl fun j hj => ?_
     have hjn : j ≤ n := Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)
     rw [Polynomial.map_mul, Polynomial.map_C, Polynomial.map_pow, Polynomial.map_X,
       Int.coe_castRingHom, ← mul_assoc, ← Polynomial.C_mul]
     congr 2
-    have hfac_dvd : j.factorial ∣ n.factorial := Nat.factorial_dvd_factorial hjn
     have hn0 : (n.factorial : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero n)
     have hj0 : (j.factorial : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero j)
-    have hnat : (n.factorial / j.factorial : ℕ) * j.factorial = n.factorial :=
-      Nat.div_mul_cancel hfac_dvd
     have hq : ((n.factorial / j.factorial : ℕ) : ℚ) * (j.factorial : ℚ) = (n.factorial : ℚ) := by
-      exact_mod_cast hnat
-    have hq' : ((n.factorial / j.factorial : ℕ) : ℚ) = (n.factorial : ℚ) / (j.factorial : ℚ) :=
-      (eq_div_iff hj0).mpr hq
+      exact_mod_cast Nat.div_mul_cancel (Nat.factorial_dvd_factorial hjn)
     dsimp only
-    rw [Int.cast_natCast, hq']
+    rw [Int.cast_natCast, (eq_div_iff hj0).mpr hq]
     field_simp [hn0, hj0]
   have hu : IsUnit (Polynomial.C ((n.factorial : ℚ)⁻¹)) :=
     Polynomial.isUnit_C.mpr

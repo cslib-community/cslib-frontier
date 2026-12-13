@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Hybrid
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -37,7 +38,7 @@ This module supplies the reusable building blocks for the single-challenge 1CCA 
 * `Cslib.Crypto.Protocols.UC.SplitP1State`, `Cslib.Crypto.Protocols.UC.SplitP2State`,
   `Cslib.Crypto.Protocols.UC.splitFullOracle`, `Cslib.Crypto.Protocols.UC.splitP1Oracle`,
   `Cslib.Crypto.Protocols.UC.splitP2Oracle`, `Cslib.Crypto.Protocols.UC.runSplit`: two-phase
-  prefix-replay state and semantic oracles on a deterministic word-oracle tree.
+  prefix-replay state and semantic oracles on a deterministic function-oracle tree.
 
 ## Main results
 
@@ -57,7 +58,7 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Probability Turing.MultiTapeTM
 
-/-! ### Generic two-phase prefix replay on deterministic word-oracle trees -/
+/-! ### Generic two-phase prefix replay on deterministic function-oracle trees -/
 
 /-- Phase-1 prefix-logging state for deterministic-tree replay (fields in serialized wire order).
 Once `challenge = some m`, both `core` and `revLog` stay frozen, so the pre-trigger state is
@@ -85,7 +86,7 @@ section GenericReplay
 
 variable {Q S M α : Type}
 
-/-- Full single-pass stateful word oracle with a single trigger handler `chal` / `inject`. -/
+/-- Full single-pass stateful function oracle with a single trigger handler `chal` / `inject`. -/
 @[expose] noncomputable def splitFullOracle (chal : M → PMF (List Bool))
     (step : Q → S → PMF (List Bool × S)) (trig : Q → S → Option M)
     (inject : Q → S → M → List Bool → List Bool × S) (q : Q) : StateT S PMF (List Bool) :=
@@ -94,7 +95,7 @@ variable {Q S M α : Type}
     | some m => (chal m).map (inject q s m)
     | none => step q s
 
-/-- Phase-1 stateful word oracle that logs replies in reverse and freezes upon `trig`. -/
+/-- Phase-1 stateful function oracle that logs replies in reverse and freezes upon `trig`. -/
 @[expose] noncomputable def splitP1Oracle (step : Q → S → PMF (List Bool × S))
     (trig : Q → S → Option M) (q : Q) : StateT (SplitP1State S M) PMF (List Bool) :=
   fun st =>
@@ -106,8 +107,8 @@ variable {Q S M α : Type}
       | none => (step q st.core).map fun p =>
           (p.1, { st with core := p.2, revLog := p.1 :: st.revLog })
 
-/-- Phase-2 stateful word oracle that pops `replay`, injects `ct` at the first post-replay trigger
-query via `trig2`, and then delegates to `step2 ct`. -/
+/-- Phase-2 stateful function oracle that pops `replay`, injects `ct` at the first post-replay
+trigger query via `trig2`, and then delegates to `step2 ct`. -/
 @[expose] noncomputable def splitP2Oracle (step2 : List Bool → Q → S → PMF (List Bool × S))
     (trig2 : Q → S → Option M) (inject : Q → S → M → List Bool → List Bool × S)
     (ct : List Bool) (q : Q) : StateT (SplitP2State S) PMF (List Bool) :=
@@ -322,29 +323,16 @@ abbrev encPKETable : List (List Bool × List Bool) ↪ List Bool :=
 
 /-- Nested pair encoding of `CorePKEState`: 1-bit `keyInstalled`, optional `pending0`/`ready0`/
 `pending1`/`ready1`, unary `encCount` (`encUnary`), and delimited ciphertext-plaintext `table`. -/
-enc_structure encCorePKEState : CorePKEState where
-  keyInstalled : encBool,
-  pending0 : (encSilentOption encPKEPending0),
-  ready0 : (encSilentOption encPKEReady0),
-  pending1 : (encSilentOption (encProd encBits encBits)),
-  ready1 : (encSilentOption pkeInputPort.reply),
-  encCount : encUnary,
-  table : encPKETable
-
-/-- Total polynomial-time decoder inverting `encCorePKEState`. -/
-def decCorePKEState : Decoder encCorePKEState :=
-  (Decoder.pair Decoder.bool (Decoder.pair
-    (Decoder.option ((Decoder.sum Decoder.unit Decoder.bits).mapEquiv pkePending0Equiv))
-    (Decoder.pair (Decoder.option ((Decoder.sum Decoder.bits
-      (Decoder.sum Decoder.bits (Decoder.option Decoder.bits))).mapEquiv pkeReady0Equiv))
-    (Decoder.pair (Decoder.option (Decoder.pair Decoder.bits Decoder.bits))
-    (Decoder.pair (Decoder.option pkeInputPort.replyDecoder)
-    (Decoder.pair Decoder.unary
-      (Decoder.list (Decoder.pair Decoder.bits Decoder.bits)))))))).map
-    (fun ⟨ki, p0, r0, p1, r1, cnt, tbl⟩ => ⟨ki, p0, r0, p1, r1, cnt, tbl⟩)
-    (fun s => (s.keyInstalled, s.pending0, s.ready0, s.pending1, s.ready1, s.encCount, s.table))
-    (fun s => by cases s; rfl)
-    (fun _ => encCorePKEState_apply _)
+dec_structure encCorePKEState decCorePKEState : CorePKEState where
+  keyInstalled : Decoder.bool,
+  pending0 : (Decoder.option (enc := encPKEPending0)
+    ((Decoder.sum Decoder.unit Decoder.bits).mapEquiv pkePending0Equiv)),
+  ready0 : (Decoder.option (enc := encPKEReady0)
+    ((Decoder.sum Decoder.bits (Decoder.sum Decoder.bits (Decoder.option Decoder.bits))).mapEquiv
+      pkeReady0Equiv)),
+  pending1 : (Decoder.option (Decoder.pair Decoder.bits Decoder.bits)),
+  ready1 : (Decoder.option pkeInputPort.replyDecoder), encCount : Decoder.unary,
+  table : (Decoder.list (Decoder.pair Decoder.bits Decoder.bits))
 
 /-- Each stored plaintext value in `tbl` is no longer than `encPKETable tbl`. -/
 theorem length_snd_le_encPKETable {tbl : List (List Bool × List Bool)}
@@ -503,7 +491,7 @@ private theorem preKey_protocol_step (E : WordPKEScheme) (split κ : ℕ) (C : F
 
 /-- Lifting `E.keyGen κ` out of `hybridOracle` yields the pre-sampled `coreHybridOracle`. -/
 theorem eval_runWith_hybridOracle_eq_preKey (E : WordPKEScheme) (split κ : ℕ)
-    (C : Finset (Fin 2)) {α : Type} (prog : WordOracleComp pkeExecWire.Channel α) :
+    (C : Finset (Fin 2)) {α : Type} (prog : FunctionOracleComp pkeExecWire.Channel α) :
     (ProbOracleComp.runWith (pkeExecWire.encodeOracle (hybridOracle E split κ C)) prog {}).map
         Prod.fst =
       (E.keyGen κ).eval.bind fun keys =>

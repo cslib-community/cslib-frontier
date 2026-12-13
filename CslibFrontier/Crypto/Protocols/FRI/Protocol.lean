@@ -17,12 +17,12 @@ import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
 
 /-!
-# Multi-Round Smooth and 2-to-1 FRI as a Public-Coin Interactive Oracle Proof
+# Multi-Round Smooth FRI as a Public-Coin Interactive Oracle Proof
 
 This module instantiates multi-round Fast Reed–Solomon Interactive Oracle Proofs of Proximity
 (FRI) with arbitrary per-round strict 2-smooth folding arities `l⁽ⁱ⁾ = 2 ^ stepLog i ≥ 2`
-(`FRISmoothParams`, `friSmoothIOP`) together with the fixed 2-to-1 specialization (`FRIParams`,
-`friIOP`) ([BenSassonBentovHoreshRiabzev2018], with fixed localization parameter in the full
+(`FRISmoothParams`, `friSmoothIOP`, with the fixed 2-to-1 constructor `FRISmoothParams.binary`)
+([BenSassonBentovHoreshRiabzev2018], with fixed localization parameter in the full
 version ECCC TR17-134, Remark 3.1, p. 13; [BenSassonCarmonIshaiKoppartySaraf2020], Section 8.2 on
 printed pp. 36–38 for round-dependent arities, with the fibers of Eq. (8.1), the interpolation map
 defined right after it, and its evaluation in Eq. (8.2) on printed p. 37, and the first-entries
@@ -35,9 +35,8 @@ compatible with the Ben-Sasson–Chiesa–Spooner (BCS) random-oracle compiler
 Given `params : FRISmoothParams F` with initial coset size `2 ^ d`, `m` folding rounds with
 per-round log-arities `stepLog : Fin m → ℕ` (`1 ≤ stepLog i`, cumulative log-reduction
 `totalLog = ∑ i, stepLog i ≤ d`), final Reed–Solomon dimension
-`1 ≤ kFinal ≤ 2 ^ (d - totalLog)`, and `q` independent query repetitions (and specializing to
-2-to-1 `FRIParams` via `FRIParams.toSmooth` with `stepLog := fun _ => 1` and
-`friIOP_eq_friSmoothIOP`):
+`1 ≤ kFinal ≤ 2 ^ (d - totalLog)`, and `q` independent query repetitions (with fixed 2-to-1
+schedules constructed by `FRISmoothParams.binary`, setting `stepLog := fun _ => 1`):
 
 * **Rounds & tables.** The IOP runs for `m + 1` rounds over depth-`d` oracle tables
   `OracleTable d F = Fin (2 ^ d) → F`. The active domain of round `j` has size
@@ -62,14 +61,13 @@ per-round log-arities `stepLog : Fin m → ℕ` (`1 ≤ stepLog i`, cumulative l
   The committed-proof-oracle opening list exposed through `PublicCoinIOP.queries` has exact length
   `params.proofOracleQueries = kFinal + q * (aritySum + m + 2)` (specializing to
   `kFinal + q * (3 * m + 2)` for 2-to-1 folding, which governs BCS Merkle verification cost).
-  Separately, outside `PublicCoinIOP.queries`, `friSmoothInputQueries` (and `friInputQueries`)
-  lists `q` scheduled input positions, with multiplicity (`params.inputWordReads = q`, certified
-  sufficient by `friSmoothDecide_congr_inputQueries` / `friDecide_congr_inputQueries`). Because
-  `friSmoothDecide` can reject on an unexpected answer-list length before accessing `stmt`,
-  repetitions short-circuit on earlier failures (`&&`), and query challenges may repeat indices,
-  `params.inputWordReads = q` is a direct-read schedule / upper-bound budget rather than a count of
-  distinct reads performed on every execution. Pairing this input-read budget with the exact
-  committed-opening count gives the combined word-query budget
+  Separately, outside `PublicCoinIOP.queries`, `friSmoothInputQueries` lists `q` scheduled input
+  positions, with multiplicity (`params.inputWordReads = q`, certified sufficient by
+  `friSmoothDecide_congr_inputQueries`). Because `friSmoothDecide` can reject on an unexpected
+  answer-list length before accessing `stmt`, repetitions short-circuit on earlier failures (`&&`),
+  and query challenges may repeat indices, `params.inputWordReads = q` is a direct-read schedule /
+  upper-bound budget rather than a count of distinct reads performed on every execution. Pairing
+  this input-read budget with the exact committed-opening count gives the combined word-query budget
   `params.totalWordQueries = kFinal + q * (aritySum + m + 3)` (`kFinal + q * (3 * m + 3)` for
   2-to-1 folding, aligned with counting both input-word and prover-table queries in
   [BenSassonBentovHoreshRiabzev2018], pp. 14:3–14:4), independent of `2 ^ d`.
@@ -77,26 +75,22 @@ per-round log-arities `stepLog : Fin m → ℕ` (`1 ≤ stepLog i`, cumulative l
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.FRI.friCumLog`, `Cslib.Crypto.Protocols.FRI.FRISmoothParams`,
-  `Cslib.Crypto.Protocols.FRI.FRISmoothParams.binary`,
-  `Cslib.Crypto.Protocols.FRI.FRIParams`, `Cslib.Crypto.Protocols.FRI.FRIParams.toSmooth`,
-  `Cslib.Crypto.Protocols.FRI.FRIChal`: per-round smooth folding schedule, smooth and binary
-  parameter bundles (plus the constant 2-to-1 constructor `FRISmoothParams.binary`), embedding of
-  binary parameters into smooth parameters, and public-coin challenge structure.
+  `Cslib.Crypto.Protocols.FRI.FRISmoothParams.binary`, `Cslib.Crypto.Protocols.FRI.FRIChal`:
+  per-round smooth folding schedule, smooth parameter bundle, constant 2-to-1 constructor
+  `FRISmoothParams.binary`, and public-coin challenge structure.
 * `Cslib.Crypto.Protocols.FRI.evalLagrange`: computable Lagrange interpolation evaluator bridged
   to Mathlib's `Lagrange.interpolate` via `Lagrange.eval_basis`.
 * `Cslib.Crypto.Protocols.FRI.padOracle`, `Cslib.Crypto.Protocols.FRI.restrictOracle`,
-  `Cslib.Crypto.Protocols.FRI.friSmoothHonestWord`, `Cslib.Crypto.Protocols.FRI.friHonestWord`:
-  active-domain oracle padding and iterated smooth / 2-to-1 honest prover folding.
+  `Cslib.Crypto.Protocols.FRI.friSmoothHonestWord`: active-domain oracle padding and iterated
+  smooth honest prover folding.
 * `Cslib.Crypto.Protocols.FRI.friSmoothQueries`,
-  `Cslib.Crypto.Protocols.FRI.friSmoothInputQueries`,
-  `Cslib.Crypto.Protocols.FRI.friQueries`, `Cslib.Crypto.Protocols.FRI.friInputQueries`:
-  committed-proof-oracle openings and direct input-word read positions.
+  `Cslib.Crypto.Protocols.FRI.friSmoothInputQueries`: committed-proof-oracle openings and direct
+  input-word read positions.
 * `Cslib.Crypto.Protocols.FRI.friSmoothFinalCodeword`,
-  `Cslib.Crypto.Protocols.FRI.friSmoothSingleAccepts`,
-  `Cslib.Crypto.Protocols.FRI.friFinalCodeword`, `Cslib.Crypto.Protocols.FRI.friSingleAccepts`:
-  interpolated final-round codeword and single-query verifier acceptance predicates.
-* `Cslib.Crypto.Protocols.FRI.friSmoothIOP`, `Cslib.Crypto.Protocols.FRI.friIOP`: the
-  `(m + 1)`-round `PublicCoinIOP` instantiations of smooth and 2-to-1 FRI.
+  `Cslib.Crypto.Protocols.FRI.friSmoothSingleAccepts`: interpolated final-round codeword and
+  single-query verifier acceptance predicate.
+* `Cslib.Crypto.Protocols.FRI.friSmoothIOP`: the `(m + 1)`-round `PublicCoinIOP` instantiation of
+  smooth FRI.
 
 ## Main results
 
@@ -108,30 +102,19 @@ per-round log-arities `stepLog : Fin m → ℕ` (`1 ≤ stepLog i`, cumulative l
   `Cslib.Crypto.Protocols.FRI.evalLagrange_mem_reedSolomon`,
   `Cslib.Crypto.Protocols.FRI.evalLagrange_eq_of_mem_reedSolomon`: bridge to `Lagrange.interpolate`,
   Reed–Solomon membership, and exact recovery of the final Lagrange interpolant.
-* `Cslib.Crypto.Protocols.FRI.friSmoothHonestWord_mem_rsCode`,
-  `Cslib.Crypto.Protocols.FRI.friHonestWord_mem_rsCode`: iterated honest folding preserves
+* `Cslib.Crypto.Protocols.FRI.friSmoothHonestWord_mem_rsCode`: iterated honest folding preserves
   Reed–Solomon membership across all `m` rounds.
-* `Cslib.Crypto.Protocols.FRI.friIOP_eq_friSmoothIOP`: exact equality between binary `friIOP` and
-  `friSmoothIOP params.toSmooth` across `proveRound`, `queries`, and `decide`.
 * `Cslib.Crypto.Protocols.FRI.length_friSmoothIOP_queries`,
   `Cslib.Crypto.Protocols.FRI.length_friSmoothInputQueries`,
   `Cslib.Crypto.Protocols.FRI.friSmoothDecide_congr_inputQueries`,
-  `Cslib.Crypto.Protocols.FRI.iopVerify_friSmoothIOP_eq_true_iff`,
-  `Cslib.Crypto.Protocols.FRI.length_friIOP_queries`,
-  `Cslib.Crypto.Protocols.FRI.length_friInputQueries`,
-  `Cslib.Crypto.Protocols.FRI.friDecide_congr_inputQueries`,
-  `Cslib.Crypto.Protocols.FRI.iopVerify_friIOP_eq_true_iff`: exact committed-proof-oracle opening
-  counts, input-word read locality, and exact characterizations of `iopVerify` acceptance.
+  `Cslib.Crypto.Protocols.FRI.iopVerify_friSmoothIOP_eq_true_iff`: exact committed-proof-oracle
+  opening count, input-word read locality, and exact characterization of `iopVerify` acceptance.
 * `Cslib.Crypto.Protocols.FRI.friSmoothIOP_complete`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBCS_verify_prove_eq_true`,
-  `Cslib.Crypto.Protocols.FRI.friSmoothBCS_honestROMGame_eq_pure_true`,
-  `Cslib.Crypto.Protocols.FRI.friIOP_complete`,
-  `Cslib.Crypto.Protocols.FRI.friBCS_verify_prove_eq_true`,
-  `Cslib.Crypto.Protocols.FRI.friBCS_honestROMGame_eq_pure_true`: perfect completeness of smooth
-  and binary FRI as IOPs, under deterministic BCS, and in the two-channel BCS random-oracle model.
-* `Cslib.Crypto.Protocols.FRI.isCostBounded_bcsMTCost_friSmoothVerifyROM`,
-  `Cslib.Crypto.Protocols.FRI.isCostBounded_bcsMTCost_friVerifyROM`: verifier Merkle hash query
-  cost bounds for BCS-compiled smooth and binary FRI.
+  `Cslib.Crypto.Protocols.FRI.friSmoothBCS_honestROMGame_eq_pure_true`: perfect completeness of
+  smooth FRI as an IOP, under deterministic BCS, and in the two-channel BCS random-oracle model.
+* `Cslib.Crypto.Protocols.FRI.isCostBounded_bcsMTCost_friSmoothVerifyROM`: verifier Merkle hash
+  query cost bound for BCS-compiled smooth FRI.
 
 ## References
 
@@ -149,122 +132,11 @@ namespace Cslib.Crypto.Protocols.FRI
 open Finset Polynomial Cslib.Code Cslib.Crypto.Protocols.BCS Cslib.OracleComp
 open scoped BigOperators
 
-/-! ### Binary `FRIParams` Parameters -/
+/-! ### Cumulative Log-Arities & Smooth `FRISmoothParams` -/
 
 section ParamsAndChallenges
 
-/-- Public parameters for an `(m + 1)`-round 2-to-1 FRI protocol over a field `F`:
-initial multiplicative coset `g * ⟨ω⟩` of size `2 ^ d`, `m ≤ d` folding rounds, final Reed–Solomon
-dimension `1 ≤ kFinal ≤ 2 ^ (d - m)`, and `q` batched query repetitions. -/
-structure FRIParams (F : Type) [Field F] where
-  /-- Log-size of the initial multiplicative coset (`|L_0| = 2 ^ d`). -/
-  d : ℕ
-  /-- Number of 2-to-1 folding rounds (`m ≤ d`). -/
-  m : ℕ
-  /-- Final Reed–Solomon dimension after `m` folding rounds (`1 ≤ kFinal ≤ 2 ^ (d - m)`). -/
-  kFinal : ℕ
-  /-- Number of independent query starting indices sampled in the final round. -/
-  q : ℕ
-  /-- Nonzero multiplicative coset offset. -/
-  g : F
-  /-- Primitive `2 ^ d`-th root of unity generating the initial evaluation subgroup. -/
-  ω : F
-  /-- Folding rounds do not exceed the initial domain log-size. -/
-  hm : m ≤ d
-  /-- The final Reed–Solomon dimension is at least `1`. -/
-  hkPos : 1 ≤ kFinal
-  /-- The final Reed–Solomon dimension fits within the final domain `2 ^ (d - m)`. -/
-  hkLe : kFinal ≤ 2 ^ (d - m)
-  /-- The coset offset is nonzero. -/
-  hg : g ≠ 0
-  /-- The field does not have characteristic `2`. -/
-  h2 : (2 : F) ≠ 0
-  /-- `ω` is a primitive `2 ^ d`-th root of unity. -/
-  hω : IsPrimitiveRoot ω (2 ^ d)
-
 variable {F : Type} [Field F]
-
-namespace FRIParams
-
-/-- Active domain size `2 ^ (d - i)` at round `i`. -/
-abbrev domainSize (params : FRIParams F) (i : ℕ) : ℕ :=
-  2 ^ (params.d - i)
-
-/-- Reed–Solomon dimension `kFinal * 2 ^ (m - i)` at round `i`. -/
-abbrev dim (params : FRIParams F) (i : ℕ) : ℕ :=
-  params.kFinal * 2 ^ (params.m - i)
-
-/-- Coset evaluation map at round `i`. -/
-abbrev eval (params : FRIParams F) (i : ℕ) : Fin (2 ^ (params.d - i)) → F :=
-  cosetEval params.g params.ω params.d i
-
-/-- Round-`i` Reed–Solomon code `RS[F, L_i, dim i]`. -/
-noncomputable abbrev rsCode (params : FRIParams F) (i : ℕ) :
-    Submodule F (Fin (2 ^ (params.d - i)) → F) :=
-  reedSolomon (params.eval i) (params.dim i)
-
-/-- Initial Reed–Solomon code on `OracleTable params.d F`. -/
-noncomputable abbrev initialCode (params : FRIParams F) : Submodule F (OracleTable params.d F) :=
-  params.rsCode 0
-
-/-- Proximity language of input words at Hamming distance at most `e` from `initialCode`. -/
-@[expose] def proximityLang [DecidableEq F] (params : FRIParams F) (e : ℕ) :
-    Set (OracleTable params.d F) :=
-  {f₀ | ∃ c ∈ params.initialCode, hammingDist f₀ c ≤ e}
-
-/-- Honest completeness relation: input word `f₀` lies in `initialCode`. -/
-@[expose] def completenessRel (params : FRIParams F) : OracleTable params.d F → Unit → Prop :=
-  fun f₀ _ => f₀ ∈ params.initialCode
-
-/-- Exact length of the committed-proof-oracle opening list issued by the FRI verifier via
-`PublicCoinIOP.queries`: `kFinal + q * (3 * m + 2)`. This excludes the `q` scheduled input
-positions, with multiplicity, tracked by `inputWordReads`, and is the opening count that governs
-BCS Merkle verification cost. -/
-abbrev proofOracleQueries (params : FRIParams F) : ℕ :=
-  params.kFinal + params.q * (3 * params.m + 2)
-
-/-- Direct input-word read budget: `q` scheduled input positions, with multiplicity (listed by
-`friInputQueries` outside `PublicCoinIOP.queries`). Because `friDecide` can reject on answer-list
-length before accessing `stmt`, repetitions short-circuit on earlier failures, and query challenges
-may repeat indices, `q` is a schedule / upper-bound budget. -/
-abbrev inputWordReads (params : FRIParams F) : ℕ :=
-  params.q
-
-/-- Combined word-query budget `inputWordReads + proofOracleQueries = kFinal + q * (3 * m + 3)`,
-pairing the `q` scheduled input positions (with multiplicity) with the exact committed-proof-oracle
-opening list length `proofOracleQueries` ([BenSassonBentovHoreshRiabzev2018], pp. 14:3–14:4). -/
-abbrev totalWordQueries (params : FRIParams F) : ℕ :=
-  params.inputWordReads + params.proofOracleQueries
-
-/-- Closed-form expression `kFinal + q * (3 * m + 3)` for `totalWordQueries`. -/
-theorem totalWordQueries_eq (params : FRIParams F) :
-    params.totalWordQueries = params.kFinal + params.q * (3 * params.m + 3) := by
-  simp only [totalWordQueries, inputWordReads, proofOracleQueries]; ring
-
-/-- First `kFinal` evaluation points of the final coset `L_m`. -/
-@[expose] def finalAnchorPoints (params : FRIParams F) : Fin params.kFinal → F :=
-  fun t => params.eval params.m ⟨t.val, lt_of_lt_of_le t.isLt params.hkLe⟩
-
-/-- Injectivity of the `kFinal` anchor points of the final coset `L_m`. -/
-theorem finalAnchorPoints_injective (params : FRIParams F) :
-    Function.Injective params.finalAnchorPoints :=
-  fun _ _ h => Fin.ext (Fin.mk.inj (cosetEval_injective params.hg params.hω params.hm h))
-
-/-- Each 2-to-1 folding round halves the Reed–Solomon code dimension. -/
-theorem dim_eq_two_mul_succ (params : FRIParams F) {i : ℕ} (hi : i < params.m) :
-    params.dim i = 2 * params.dim (i + 1) := by
-  have hsub : params.m - i = (params.m - (i + 1)) + 1 := by omega
-  rw [dim, dim, hsub, pow_succ', mul_left_comm]
-
-/-- Each 2-to-1 folding round halves the evaluation domain size. -/
-theorem domainSize_eq_two_mul_succ (params : FRIParams F) {i : ℕ} (hi : i < params.d) :
-    params.domainSize i = 2 * params.domainSize (i + 1) := by
-  have hsub : params.d - i = (params.d - (i + 1)) + 1 := by omega
-  simp only [domainSize, hsub, pow_succ']
-
-end FRIParams
-
-/-! ### Cumulative Log-Arities & Smooth `FRISmoothParams` -/
 
 /-- Cumulative folding log-arity `∑_{k < i} stepLog k` after the first `i` rounds (`i ≤ m`). -/
 @[expose] def friCumLog {m : ℕ} (stepLog : Fin m → ℕ) : ℕ → ℕ
@@ -602,128 +474,9 @@ end Binary
 
 end FRISmoothParams
 
-/-! ### Embedding `FRIParams` into `FRISmoothParams` (`toSmooth`) -/
-
-namespace FRIParams
-
-/-- Embed binary 2-to-1 `FRIParams` into `FRISmoothParams` via the constant folding schedule
-`stepLog := fun _ => 1` (preserving `d, m, kFinal, q, g, ω` at reducible transparency). -/
-abbrev toSmooth (params : FRIParams F) : FRISmoothParams F where
-  d := params.d
-  m := params.m
-  stepLog := fun _ => 1
-  kFinal := params.kFinal
-  q := params.q
-  g := params.g
-  ω := params.ω
-  hstepPos := fun _ => le_rfl
-  htotal := by rw [friCumLog_const_one le_rfl]; exact params.hm
-  hkPos := params.hkPos
-  hkLe := by rw [friCumLog_const_one le_rfl]; exact params.hkLe
-  hg := params.hg
-  h2 := params.h2
-  hω := params.hω
-
-/-- Under `toSmooth`, cumulative folding log-arity at round `i ≤ m` is `i`. -/
-@[simp]
-theorem toSmooth_cumLog (params : FRIParams F) {i : ℕ} (hi : i ≤ params.m) :
-    params.toSmooth.cumLog i = i :=
-  friCumLog_const_one hi
-
-/-- Under `toSmooth`, total folding log-arity equals `params.m`. -/
-theorem toSmooth_totalLog (params : FRIParams F) :
-    params.toSmooth.totalLog = params.m :=
-  friCumLog_const_one le_rfl
-
-/-- Under `toSmooth`, every folding round has arity `2`. -/
-@[simp]
-theorem toSmooth_arity (params : FRIParams F) (i : Fin params.m) :
-    params.toSmooth.arity i = 2 := by
-  simp [FRISmoothParams.arity]
-
-/-- Under `toSmooth`, the sum of per-round arities equals `2 * params.m`. -/
-@[simp]
-theorem toSmooth_aritySum (params : FRIParams F) :
-    params.toSmooth.aritySum = 2 * params.m := by
-  simp only [FRISmoothParams.aritySum, FRISmoothParams.arity, pow_one, Finset.sum_const,
-    Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_comm]
-
-/-- Under `toSmooth`, the first-round log-arity `firstStepLog` is `1`. -/
-theorem toSmooth_firstStepLog (params : FRIParams F) :
-    params.toSmooth.firstStepLog = 1 := by
-  dsimp only [FRISmoothParams.firstStepLog]
-  split_ifs <;> rfl
-
-/-- Under `toSmooth`, round-`i` domain size matches `params.domainSize i` for `i ≤ m`. -/
-@[simp]
-theorem toSmooth_domainSize (params : FRIParams F) {i : ℕ} (hi : i ≤ params.m) :
-    params.toSmooth.domainSize i = params.domainSize i := by
-  simp only [FRISmoothParams.domainSize, FRISmoothParams.cumLog, friCumLog_const_one hi, domainSize]
-
-/-- Under `toSmooth`, round-`i` RS code dimension matches `params.dim i` for `i ≤ m`. -/
-@[simp]
-theorem toSmooth_dim (params : FRIParams F) {i : ℕ} (hi : i ≤ params.m) :
-    params.toSmooth.dim i = params.dim i := by
-  simp only [FRISmoothParams.dim, FRISmoothParams.totalLog, FRISmoothParams.cumLog,
-    friCumLog_const_one le_rfl, friCumLog_const_one hi, dim]
-
-/-- Under `toSmooth`, the initial Reed–Solomon code matches `params.initialCode`. -/
-@[simp]
-theorem toSmooth_initialCode (params : FRIParams F) :
-    params.toSmooth.initialCode = params.initialCode := by
-  simp only [FRISmoothParams.initialCode, FRISmoothParams.rsCode, FRISmoothParams.eval,
-    FRISmoothParams.dim, FRISmoothParams.totalLog, FRISmoothParams.cumLog, friCumLog_zero,
-    friCumLog_const_one le_rfl, initialCode, rsCode, eval, dim]
-
-/-- Under `toSmooth`, the proximity language at radius `e` matches `params.proximityLang e`. -/
-@[simp]
-theorem toSmooth_proximityLang [DecidableEq F] (params : FRIParams F) (e : ℕ) :
-    params.toSmooth.proximityLang e = params.proximityLang e := by
-  simp only [FRISmoothParams.proximityLang, proximityLang, params.toSmooth_initialCode]
-
-/-- Under `toSmooth`, the completeness relation matches `params.completenessRel`. -/
-@[simp]
-theorem toSmooth_completenessRel (params : FRIParams F) :
-    params.toSmooth.completenessRel = params.completenessRel := by
-  funext f₀ _
-  simp only [FRISmoothParams.completenessRel, completenessRel, params.toSmooth_initialCode]
-
-/-- Under `toSmooth`, a single repetition takes `3 * params.m + 2` oracle openings. -/
-@[simp]
-theorem toSmooth_singleRepQueries (params : FRIParams F) :
-    params.toSmooth.singleRepQueries = 3 * params.m + 2 := by
-  simp only [FRISmoothParams.singleRepQueries, params.toSmooth_aritySum]; omega
-
-/-- Under `toSmooth`, total committed proof oracle openings match `params.proofOracleQueries`. -/
-@[simp]
-theorem toSmooth_proofOracleQueries (params : FRIParams F) :
-    params.toSmooth.proofOracleQueries = params.proofOracleQueries := by
-  rw [FRISmoothParams.proofOracleQueries, params.toSmooth_singleRepQueries]
-
-/-- Under `toSmooth`, scheduled input word reads match `params.inputWordReads`. -/
-@[simp]
-theorem toSmooth_inputWordReads (params : FRIParams F) :
-    params.toSmooth.inputWordReads = params.inputWordReads := rfl
-
-/-- Under `toSmooth`, combined word queries match `params.totalWordQueries`. -/
-@[simp]
-theorem toSmooth_totalWordQueries (params : FRIParams F) :
-    params.toSmooth.totalWordQueries = params.totalWordQueries := by
-  simp only [FRISmoothParams.totalWordQueries, toSmooth_inputWordReads, toSmooth_proofOracleQueries]
-
-/-- Under `toSmooth`, the final anchor points match `params.finalAnchorPoints`. -/
-@[simp]
-theorem toSmooth_finalAnchorPoints (params : FRIParams F) :
-    params.toSmooth.finalAnchorPoints = params.finalAnchorPoints := by
-  funext t
-  simp only [FRISmoothParams.finalAnchorPoints, FRISmoothParams.eval, FRISmoothParams.cumLog,
-    finalAnchorPoints, eval, cosetEval, cosetPoint, friCumLog_const_one le_rfl]
-
-end FRIParams
-
 /-! ### Verifier Challenge Alphabet (`FRIChal`) -/
 
-/-- Public-coin verifier challenge for each round of `friIOP`: carries a folding scalar
+/-- Public-coin verifier challenge for each round of `friSmoothIOP`: carries a folding scalar
 `foldScalar : F` (consumed in commit rounds `0, ..., m - 1`) and a batch of `q` query starting
 positions `queryIdxs : Fin q → Fin (2 ^ d)` (consumed in the final round `m`). -/
 @[ext] structure FRIChal (F : Type) (d q : ℕ) where
@@ -835,15 +588,6 @@ theorem restrictOracle_padOracle {d i : ℕ} (f : Fin (2 ^ (d - i)) → F) :
   ext j
   simp only [restrictOracle, padOracle, j.isLt, ↓reduceDIte, Fin.eta]
 
-/-- Helper embedding `Fin (2 * 2 ^ (d - (j + 1))) → Fin (2 ^ (d - j))` for `j < d`. -/
-@[expose] def reindexDouble {d j : ℕ} (hj : j < d) (idx : Fin (2 * 2 ^ (d - (j + 1)))) :
-    Fin (2 ^ (d - j)) :=
-  ⟨idx.val, by
-    have hsplit : 2 ^ (d - j) = 2 * 2 ^ (d - (j + 1)) := by
-      have hsub : d - j = (d - (j + 1)) + 1 := by omega
-      rw [hsub, pow_succ']
-    omega⟩
-
 /-- Iterated smooth honest FRI prover word at round `j ≤ m`, computed causally from the initial
 oracle `f₀` and the first `j` folding scalars `zs : Fin j → F` using per-round arities
 `l⁽ⁱ⁾ = 2 ^ stepLog i`. -/
@@ -920,118 +664,6 @@ theorem friSmoothHonestWord_congr (params : FRISmoothParams F) (f₀ : OracleTab
   | j + 1, hj, zs₁, zs₂, h => by
     simp only [friSmoothHonestWord]
     rw [friSmoothHonestWord_congr params f₀ j (Nat.le_of_succ_le hj) (fun k => h k.castSucc),
-      h (Fin.last j)]
-
-/-- Iterated 2-to-1 honest FRI prover word at round `j ≤ m`, computed causally from the initial
-oracle `f₀` and the first `j` folding scalars `zs : Fin j → F`. -/
-@[expose] def friHonestWord (params : FRIParams F) (f₀ : OracleTable params.d F) :
-    (j : ℕ) → j ≤ params.m → (Fin j → F) → Fin (2 ^ (params.d - j)) → F
-  | 0, _, _ => f₀
-  | j + 1, hj, zs =>
-    let prev := friHonestWord params f₀ j (Nat.le_of_succ_le hj) (fun i => zs i.castSucc)
-    have hjd : j < params.d := lt_of_lt_of_le (Nat.lt_of_succ_le hj) params.hm
-    fold2 (params.g ^ (2 ^ j)) (params.ω ^ (2 ^ j))
-      (fun idx : Fin (2 * 2 ^ (params.d - (j + 1))) => prev (reindexDouble hjd idx))
-      (zs (Fin.last j))
-
-/-- Honest folding satisfies the local 2-to-1 fiber equation at every coordinate of round `j + 1`.
--/
-theorem friHonestWord_succ_apply (params : FRIParams F) (f₀ : OracleTable params.d F)
-    {j : ℕ} (hj : j + 1 ≤ params.m) (zs : Fin (j + 1) → F)
-    (idx : Fin (2 ^ (params.d - (j + 1)))) :
-    friHonestWord params f₀ (j + 1) hj zs idx =
-      fold2Fiber
-        (friHonestWord params f₀ j (Nat.le_of_succ_le hj) (fun i => zs i.castSucc)
-          ⟨idx.val, lt_of_lt_of_le idx.isLt
-            (Nat.pow_le_pow_right (by omega) (by omega))⟩)
-        (friHonestWord params f₀ j (Nat.le_of_succ_le hj) (fun i => zs i.castSucc)
-          ⟨idx.val + 2 ^ (params.d - (j + 1)), by
-            have hjd : j < params.d := lt_of_lt_of_le (Nat.lt_of_succ_le hj) params.hm
-            have hsplit := params.domainSize_eq_two_mul_succ hjd
-            dsimp only [FRIParams.domainSize] at hsplit
-            omega⟩)
-        (params.eval j ⟨idx.val, lt_of_lt_of_le idx.isLt
-          (Nat.pow_le_pow_right (by omega) (by omega))⟩)
-        (zs (Fin.last j)) := by
-  rfl
-
-private theorem foldFiber_toSmooth_eq_fold2Fiber_at (params : FRIParams F) (i : Fin params.m)
-    (ys : Fin (params.toSmooth.arity i) → F)
-    (idx : Fin (2 ^ (params.d - params.toSmooth.cumLog (i.val + 1)))) (z : F) :
-    foldFiber (params.g ^ (2 ^ params.toSmooth.cumLog i.val))
-        (params.ω ^ (2 ^ params.toSmooth.cumLog i.val)) ys idx z =
-      fold2Fiber (ys ⟨0, by simp⟩) (ys ⟨1, by simp⟩)
-        (params.eval i.val ⟨idx.val, lt_of_lt_of_le
-          (by simpa only [params.toSmooth_cumLog i.isLt] using idx.isLt)
-          (Nat.pow_le_pow_right (by omega) (by omega))⟩) z := by
-  have hci1 : params.toSmooth.cumLog (i.val + 1) = i.val + 1 := params.toSmooth_cumLog i.isLt
-  have hid : i.val < params.d := lt_of_lt_of_le i.isLt params.hm
-  have hωi : IsPrimitiveRoot (params.ω ^ (2 ^ i.val)) (2 * 2 ^ (params.d - (i.val + 1))) :=
-    params.domainSize_eq_two_mul_succ hid ▸ isPrimitiveRoot_pow_two_pow params.hω hid.le
-  refine Eq.trans (b := foldFiber (params.g ^ (2 ^ i.val)) (params.ω ^ (2 ^ i.val))
-    (fun t : Fin 2 => ys ⟨t.val, t.isLt⟩)
-    ⟨idx.val, by simpa only [hci1] using idx.isLt⟩ z) ?_ ?_
-  · simp only [foldFiber, foldFiberComp, params.toSmooth_cumLog i.isLt.le, hci1,
-      FRISmoothParams.arity, pow_one]
-    rfl
-  · rw [foldFiber_two_eq_fold2Fiber (Nat.pow_pos (by omega)) hωi]
-    simp [FRIParams.eval, cosetEval, cosetPoint]
-
-private theorem padOracle_eq_apply {d i j : ℕ} {f : Fin (2 ^ (d - i)) → F}
-    {g : Fin (2 ^ (d - j)) → F} (hpad : padOracle f = padOracle g)
-    {a : Fin (2 ^ (d - i))} {b : Fin (2 ^ (d - j))} (hab : a.val = b.val) :
-    f a = g b := by
-  rcases a with ⟨v, ha⟩
-  rcases b with ⟨_, hb⟩
-  subst hab
-  have h := congrFun hpad ⟨v, ha.trans_le (Nat.pow_le_pow_right (by omega) (Nat.sub_le _ _))⟩
-  rwa [padOracle_apply_of_lt f _ ha, padOracle_apply_of_lt g _ hb] at h
-
-/-- The padded honest prover oracle tables of binary `friHonestWord` and smooth
-`friSmoothHonestWord params.toSmooth` coincide identically at every round `j ≤ m`. -/
-theorem padOracle_friHonestWord_eq_smooth (params : FRIParams F) (f₀ : OracleTable params.d F) :
-    ∀ (j : ℕ) (hj : j ≤ params.m) (zs : Fin j → F),
-      padOracle (friHonestWord params f₀ j hj zs) =
-        padOracle (friSmoothHonestWord params.toSmooth f₀ j hj zs)
-  | 0, _, _ => rfl
-  | j + 1, hj, zs => by
-    have ih := padOracle_friHonestWord_eq_smooth params f₀ j (Nat.le_of_succ_le hj)
-      fun k => zs k.castSucc
-    have hcj1 : params.toSmooth.cumLog (j + 1) = j + 1 := params.toSmooth_cumLog hj
-    ext idx
-    by_cases hlt : idx.val < 2 ^ (params.d - (j + 1))
-    · have hlt' : idx.val < 2 ^ (params.d - params.toSmooth.cumLog (j + 1)) := by rwa [hcj1]
-      rw [padOracle_apply_of_lt _ _ hlt, padOracle_apply_of_lt _ _ hlt',
-        friHonestWord_succ_apply, friSmoothHonestWord_succ_apply,
-        foldFiber_toSmooth_eq_fold2Fiber_at params ⟨j, Nat.lt_of_succ_le hj⟩ _ ⟨idx.val, hlt'⟩]
-      congr 1
-      · exact padOracle_eq_apply ih (by simp)
-      · exact padOracle_eq_apply ih (by simp [hcj1])
-    · simp [padOracle, hlt, hcj1]
-
-/-- **Reed–Solomon invariance of honest FRI folding** (corollary of
-`friSmoothHonestWord_mem_rsCode`): if `f₀ ∈ params.initialCode`, then every honest prover round
-word `friHonestWord params f₀ j hj zs` lies in `params.rsCode j`. -/
-theorem friHonestWord_mem_rsCode (params : FRIParams F) {f₀ : OracleTable params.d F}
-    (hf₀ : f₀ ∈ params.initialCode) (j : ℕ) (hj : j ≤ params.m) (zs : Fin j → F) :
-    friHonestWord params f₀ j hj zs ∈ params.rsCode j := by
-  obtain ⟨p, hp, hpeq⟩ := mem_reedSolomon.mp <| friSmoothHonestWord_mem_rsCode params.toSmooth
-    (by simpa only [FRIParams.toSmooth_initialCode] using hf₀) j hj zs
-  refine mem_reedSolomon.mpr ⟨p, params.toSmooth_dim hj ▸ hp, funext fun k => ?_⟩
-  let k' : Fin (2 ^ (params.d - params.toSmooth.cumLog j)) := ⟨k.val, by simp [hj]⟩
-  rw [padOracle_eq_apply (padOracle_friHonestWord_eq_smooth params f₀ j hj zs) (b := k') rfl,
-    ← congrFun hpeq k']
-  simp [k', FRIParams.eval, FRISmoothParams.eval, cosetEval, cosetPoint, hj]
-
-/-- Prefix challenge independence: `friHonestWord` depends only on `zs` up to round `j`. -/
-theorem friHonestWord_congr (params : FRIParams F) (f₀ : OracleTable params.d F) :
-    ∀ (j : ℕ) (hj : j ≤ params.m) {zs₁ zs₂ : Fin j → F},
-      (∀ i : Fin j, zs₁ i = zs₂ i) →
-        friHonestWord params f₀ j hj zs₁ = friHonestWord params f₀ j hj zs₂
-  | 0, _, _, _, _ => rfl
-  | j + 1, hj, zs₁, zs₂, h => by
-    simp only [friHonestWord]
-    rw [friHonestWord_congr params f₀ j (Nat.le_of_succ_le hj) (fun i => h i.castSucc),
       h (Fin.last j)]
 
 end OraclePaddingAndHonestProver
@@ -1498,372 +1130,5 @@ theorem isCostBounded_bcsMTCost_friSmoothVerifyROM [DecidableEq F] (params : FRI
     (fun chals => (length_friSmoothIOP_queries params stmt chals).le) hops
 
 end FRISmoothProtocol
-
-/-! ### Binary 2-to-1 FRI Query Schedules and `friIOP` -/
-
-section FRIProtocol
-
-variable {F : Type} [Field F]
-
-/-- Active-domain folded index `s % 2 ^ (d - (i + 1))` for folding round `i : Fin m`. -/
-@[expose] def friFoldedFin (params : FRIParams F) (i : Fin params.m) (s : Fin (2 ^ params.d)) :
-    Fin (2 ^ (params.d - (i.val + 1))) :=
-  ⟨s.val % 2 ^ (params.d - (i.val + 1)), Nat.mod_lt _ (Nat.pow_pos (by omega))⟩
-
-/-- Positive fiber index `s % 2 ^ (d - (i + 1))` inside `Fin (2 ^ d)`. -/
-@[expose] def friRoundPosIdx (params : FRIParams F) (i : Fin params.m) (s : Fin (2 ^ params.d)) :
-    Fin (2 ^ params.d) :=
-  ⟨s.val % 2 ^ (params.d - (i.val + 1)),
-    lt_of_lt_of_le (Nat.mod_lt _ (Nat.pow_pos (by omega)))
-      (Nat.pow_le_pow_right (by omega) (Nat.sub_le _ _))⟩
-
-/-- Negative fiber index `s % 2 ^ (d - (i + 1)) + 2 ^ (d - (i + 1))` inside `Fin (2 ^ d)`. -/
-@[expose] def friRoundNegIdx (params : FRIParams F) (i : Fin params.m) (s : Fin (2 ^ params.d)) :
-    Fin (2 ^ params.d) :=
-  ⟨s.val % 2 ^ (params.d - (i.val + 1)) + 2 ^ (params.d - (i.val + 1)), by
-    have hid : i.val < params.d := lt_of_lt_of_le i.isLt params.hm
-    have hsplit := params.domainSize_eq_two_mul_succ hid
-    dsimp only [FRIParams.domainSize] at hsplit
-    have hmod := Nat.mod_lt s.val (Nat.pow_pos (a := 2) (n := params.d - (i.val + 1)) (by omega))
-    have hle : 2 ^ (params.d - i.val) ≤ 2 ^ params.d :=
-      Nat.pow_le_pow_right (by omega) (Nat.sub_le _ _)
-    omega⟩
-
-/-- Active-domain positive fiber index inside `Fin (2 ^ (d - i))`. -/
-@[expose] def friRoundPosFin (params : FRIParams F) (i : Fin params.m) (s : Fin (2 ^ params.d)) :
-    Fin (2 ^ (params.d - i.val)) :=
-  ⟨s.val % 2 ^ (params.d - (i.val + 1)),
-    lt_of_lt_of_le (Nat.mod_lt _ (Nat.pow_pos (by omega)))
-      (Nat.pow_le_pow_right (by omega) (by omega))⟩
-
-/-- Final-round active index `s % 2 ^ (d - m)` inside `Fin (2 ^ (d - m))`. -/
-@[expose] def friFinalFin (params : FRIParams F) (s : Fin (2 ^ params.d)) :
-    Fin (2 ^ (params.d - params.m)) :=
-  ⟨s.val % 2 ^ (params.d - params.m), Nat.mod_lt _ (Nat.pow_pos (by omega))⟩
-
-/-- Final-round query index `s % 2 ^ (d - m)` inside `Fin (2 ^ d)`. -/
-@[expose] def friFinalIdx (params : FRIParams F) (s : Fin (2 ^ params.d)) :
-    Fin (2 ^ params.d) :=
-  ⟨s.val % 2 ^ (params.d - params.m),
-    lt_of_lt_of_le (Nat.mod_lt _ (Nat.pow_pos (by omega)))
-      (Nat.pow_le_pow_right (by omega) (Nat.sub_le _ _))⟩
-
-/-- Header queries reading the first `kFinal` entries of the final oracle `π_m` (derived directly
-from `friSmoothHeaderQueries params.toSmooth`). -/
-@[expose] def friHeaderQueries (params : FRIParams F) :
-    List (Fin (params.m + 1) × Fin (2 ^ params.d)) :=
-  friSmoothHeaderQueries params.toSmooth
-
-/-- The binary header query schedule reads `params.kFinal` entries of the final oracle. -/
-@[simp]
-theorem length_friHeaderQueries (params : FRIParams F) :
-    (friHeaderQueries params).length = params.kFinal :=
-  length_friSmoothHeaderQueries params.toSmooth
-
-/-- Folding-chain queries along a list of rounds `rounds` followed by the final-round check
-(derived directly from `friSmoothFoldQueriesList params.toSmooth`). -/
-@[expose] def friFoldQueriesList (params : FRIParams F) (s : Fin (2 ^ params.d)) :
-    List (Fin params.m) → List (Fin (params.m + 1) × Fin (2 ^ params.d)) :=
-  friSmoothFoldQueriesList params.toSmooth s
-
-/-- Number of binary folding-chain queries generated along `rounds` (`3 * rounds.length + 1`). -/
-theorem length_friFoldQueriesList (params : FRIParams F) (s : Fin (2 ^ params.d))
-    (rounds : List (Fin params.m)) :
-    (friFoldQueriesList params s rounds).length = 3 * rounds.length + 1 := by
-  rw [friFoldQueriesList, length_friSmoothFoldQueriesList]
-  simp [params.toSmooth_arity, List.map_const', List.sum_replicate, mul_comm]
-
-/-- All oracle queries for a single query repetition starting at `s : Fin (2 ^ d)` (derived
-directly from `friSmoothSingleQueries params.toSmooth`). -/
-@[expose] def friSingleQueries (params : FRIParams F) (s : Fin (2 ^ params.d)) :
-    List (Fin (params.m + 1) × Fin (2 ^ params.d)) :=
-  friSmoothSingleQueries params.toSmooth s
-
-/-- A single binary query repetition contains `3 * params.m + 2` proof-oracle openings. -/
-@[simp]
-theorem length_friSingleQueries (params : FRIParams F) (s : Fin (2 ^ params.d)) :
-    (friSingleQueries params s).length = 3 * params.m + 2 := by
-  rw [friSingleQueries, length_friSmoothSingleQueries, params.toSmooth_singleRepQueries]
-
-/-- Concatenated queries for a list of repetition indices `reps : List (Fin q)` (derived directly
-from `friSmoothRepQueriesList params.toSmooth`). -/
-@[expose] def friRepQueriesList (params : FRIParams F)
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q) :
-    List (Fin params.q) → List (Fin (params.m + 1) × Fin (2 ^ params.d)) :=
-  friSmoothRepQueriesList params.toSmooth chals
-
-/-- Total length of concatenated binary queries across `reps`. -/
-theorem length_friRepQueriesList (params : FRIParams F)
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q) (reps : List (Fin params.q)) :
-    (friRepQueriesList params chals reps).length = reps.length * (3 * params.m + 2) := by
-  rw [friRepQueriesList, length_friSmoothRepQueriesList, params.toSmooth_singleRepQueries]
-
-/-- Full committed-proof-oracle opening list of the FRI verifier: `kFinal` final-oracle
-interpolation anchors followed by `q` query repetitions (derived directly from
-`friSmoothQueries params.toSmooth`). This excludes the `q` scheduled input positions, with
-multiplicity, tracked by `friInputQueries`. -/
-@[expose] def friQueries (params : FRIParams F)
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q) :
-    List (Fin (params.m + 1) × Fin (2 ^ params.d)) :=
-  friSmoothQueries params.toSmooth chals
-
-/-- Total length of `friQueries` matches `params.proofOracleQueries`. -/
-theorem length_friQueries (params : FRIParams F)
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q) :
-    (friQueries params chals).length = params.proofOracleQueries := by
-  rw [friQueries, length_friSmoothQueries, params.toSmooth_proofOracleQueries]
-
-/-- Schedule of `q` scheduled input positions, with multiplicity, at which `stmt` suffices to
-determine `friDecide` outside `PublicCoinIOP.queries` (derived directly from
-`friSmoothInputQueries params.toSmooth`). -/
-@[expose] def friInputQueries (params : FRIParams F)
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q) :
-    List (Fin (2 ^ params.d)) :=
-  friSmoothInputQueries params.toSmooth chals
-
-/-- Total length of `friInputQueries` matches `params.inputWordReads`. -/
-theorem length_friInputQueries (params : FRIParams F)
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q) :
-    (friInputQueries params chals).length = params.inputWordReads :=
-  length_friSmoothInputQueries params.toSmooth chals
-
-/-- Final-round Reed–Solomon codeword interpolated from the first `kFinal` entries of `πFinal`. -/
-@[expose] def friFinalCodeword (params : FRIParams F) (πFinal : OracleTable params.d F) :
-    Fin (2 ^ (params.d - params.m)) → F :=
-  fun j =>
-    evalLagrange params.finalAnchorPoints
-      (fun t : Fin params.kFinal =>
-        πFinal ⟨t.val, lt_of_lt_of_le (lt_of_lt_of_le t.isLt params.hkLe)
-          (Nat.pow_le_pow_right (by omega) (Nat.sub_le _ _))⟩)
-      (params.eval params.m j)
-
-/-- For ANY arbitrary oracle table `πFinal`, `friFinalCodeword params πFinal` lies in
-`params.rsCode params.m`. -/
-theorem friFinalCodeword_mem_rsCode (params : FRIParams F) (πFinal : OracleTable params.d F) :
-    friFinalCodeword params πFinal ∈ params.rsCode params.m := by
-  simp only [FRIParams.rsCode, FRIParams.dim, Nat.sub_self, pow_zero, mul_one]
-  exact evalLagrange_mem_reedSolomon params.finalAnchorPoints_injective _ _
-
-/-- Check the folding chain and final Lagrange equation against the answer list for a single
-repetition starting at `s` (derived directly from `friSmoothCheckFoldList params.toSmooth`). -/
-@[expose] def friCheckFoldList [DecidableEq F] (params : FRIParams F)
-    (headerVals : Fin params.kFinal → F)
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q)
-    (s : Fin (2 ^ params.d)) : List (Fin params.m) → List F → Bool :=
-  friSmoothCheckFoldList params.toSmooth headerVals chals s
-
-/-- Check a single repetition's answer block: round-0 binding to `stmt s` plus all folding and
-final-codeword checks (derived directly from `friSmoothCheckSingle params.toSmooth`). -/
-@[expose] def friCheckSingle [DecidableEq F] (params : FRIParams F)
-    (stmt : OracleTable params.d F) (headerVals : Fin params.kFinal → F)
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q)
-    (s : Fin (2 ^ params.d)) : List F → Bool :=
-  friSmoothCheckSingle params.toSmooth stmt headerVals chals s
-
-/-- Check all repetitions in `reps` by consuming fixed-size blocks of length `3 * m + 2` (derived
-directly from `friSmoothCheckRepsList params.toSmooth`). -/
-@[expose] def friCheckRepsList [DecidableEq F] (params : FRIParams F)
-    (stmt : OracleTable params.d F) (headerVals : Fin params.kFinal → F)
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q) :
-    List (Fin params.q) → List F → Bool :=
-  friSmoothCheckRepsList params.toSmooth stmt headerVals chals
-
-/-- FRI verifier decision procedure operating purely on `stmt` (determined by the `q` scheduled
-input positions, with multiplicity, in `friInputQueries params chals`), `chals`, and the flat list
-of `params.proofOracleQueries` queried prover-oracle answers (derived directly from
-`friSmoothDecide params.toSmooth`). -/
-@[expose] def friDecide [DecidableEq F] (params : FRIParams F) (stmt : OracleTable params.d F)
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q) (answers : List F) : Bool :=
-  friSmoothDecide params.toSmooth stmt chals answers
-
-/-- **Multi-round 2-to-1 FRI as a `PublicCoinIOP`**:
-* `m + 1` rounds over depth-`d` oracle tables `OracleTable d F`.
-* Honest prover sends `padOracle (friHonestWord ...)` using the previous rounds' `foldScalar`s.
-* Verifier opens `params.proofOracleQueries = kFinal + q * (3 * m + 2)` entries in the committed
-  prover oracles (via `queries`), schedules `params.inputWordReads = q` input positions, with
-  multiplicity, of `stmt` (tracked by `friInputQueries`, for the combined word-query budget
-  `params.totalWordQueries = kFinal + q * (3 * m + 3)`), and checks round-0 binding to `stmt`, all
-  `m` folding checks, and the final degree-`< kFinal` Lagrange-anchor check. -/
-@[expose] def friIOP [DecidableEq F] (params : FRIParams F) :
-    PublicCoinIOP (params.m + 1) params.d (OracleTable params.d F) Unit F
-      (FRIChal F params.d params.q) where
-  proveRound j stmt _ prevChals :=
-    padOracle (friHonestWord params stmt j.val (Nat.le_of_lt_succ j.isLt)
-      (fun i => (prevChals i).foldScalar))
-  queries _ chals := friQueries params chals
-  decide stmt chals answers := friDecide params stmt chals answers
-
-/-- Clean mathematical acceptance predicate for a single query starting index `s : Fin (2 ^ d)`:
-round-0 binding `oracles 0 s = stmt s`, all `m` 2-to-1 folding checks along the squaring chain of
-`s`, and final-round agreement with `friFinalCodeword params (oracles (Fin.last m))`. -/
-@[expose] def friSingleAccepts (params : FRIParams F) (stmt : OracleTable params.d F)
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q)
-    (oracles : Fin (params.m + 1) → OracleTable params.d F) (s : Fin (2 ^ params.d)) : Prop :=
-  oracles ⟨0, Nat.zero_lt_succ params.m⟩ s = stmt s ∧
-  (∀ i : Fin params.m,
-    fold2Fiber
-      (oracles i.castSucc (friRoundPosIdx params i s))
-      (oracles i.castSucc (friRoundNegIdx params i s))
-      (params.eval i.val (friRoundPosFin params i s))
-      (chals i.castSucc).foldScalar =
-    oracles i.succ (friRoundPosIdx params i s)) ∧
-  oracles (Fin.last params.m) (friFinalIdx params s) =
-    friFinalCodeword params (oracles (Fin.last params.m)) (friFinalFin params s)
-
-/-! ### Binary-to-Smooth Bridges, Completeness, and BCS-ROM Compilation -/
-
-/-- At `params.toSmooth`, the smooth folded target index `friSmoothFoldedIdx` equals the binary
-positive index `friRoundPosIdx`. -/
-theorem friSmoothFoldedIdx_toSmooth (params : FRIParams F) (i : Fin params.m)
-    (s : Fin (2 ^ params.d)) :
-    friSmoothFoldedIdx params.toSmooth i s = friRoundPosIdx params i s :=
-  Fin.ext (by simp [friSmoothFoldedIdx, friRoundPosIdx, params.toSmooth_cumLog i.isLt])
-
-/-- At `params.toSmooth`, fiber point `0` of `friSmoothFiberIdx` equals `friRoundPosIdx`. -/
-theorem friSmoothFiberIdx_toSmooth_zero (params : FRIParams F) (i : Fin params.m)
-    (s : Fin (2 ^ params.d)) :
-    friSmoothFiberIdx params.toSmooth i s ⟨0, by simp⟩ = friRoundPosIdx params i s :=
-  Fin.ext (by simp [friSmoothFiberIdx, friRoundPosIdx, params.toSmooth_cumLog i.isLt])
-
-/-- At `params.toSmooth`, fiber point `1` of `friSmoothFiberIdx` equals `friRoundNegIdx`. -/
-theorem friSmoothFiberIdx_toSmooth_one (params : FRIParams F) (i : Fin params.m)
-    (s : Fin (2 ^ params.d)) :
-    friSmoothFiberIdx params.toSmooth i s ⟨1, by simp⟩ = friRoundNegIdx params i s :=
-  Fin.ext (by simp [friSmoothFiberIdx, friRoundNegIdx, params.toSmooth_cumLog i.isLt])
-
-/-- At `params.toSmooth`, the smooth final-domain index `friSmoothFinalIdx` equals `friFinalIdx`. -/
-theorem friSmoothFinalIdx_toSmooth (params : FRIParams F) (s : Fin (2 ^ params.d)) :
-    friSmoothFinalIdx params.toSmooth s = friFinalIdx params s :=
-  Fin.ext (by simp [friSmoothFinalIdx, friFinalIdx, params.toSmooth_totalLog])
-
-/-- At `params.toSmooth`, final-round domain evaluation coincides with `FRIParams.eval`. -/
-theorem eval_toSmooth_final (params : FRIParams F) (s : Fin (2 ^ params.d)) :
-    params.toSmooth.eval params.m (friSmoothFinalFin params.toSmooth s) =
-      params.eval params.m (friFinalFin params s) := by
-  simp [FRISmoothParams.eval, FRIParams.eval, friSmoothFinalFin, friFinalFin, cosetEval,
-    cosetPoint, params.toSmooth_totalLog]
-
-/-- At `params.toSmooth`, the general smooth fiber fold `foldFiber` coincides with binary
-`fold2Fiber`. -/
-theorem foldFiber_toSmooth_eq_fold2Fiber (params : FRIParams F) (i : Fin params.m)
-    (ys : Fin (params.toSmooth.arity i) → F) (s : Fin (2 ^ params.d)) (z : F) :
-    foldFiber (params.g ^ (2 ^ params.toSmooth.cumLog i.val))
-        (params.ω ^ (2 ^ params.toSmooth.cumLog i.val)) ys
-        (friSmoothFoldedFin params.toSmooth i s) z =
-      fold2Fiber (ys ⟨0, by simp⟩) (ys ⟨1, by simp⟩)
-        (params.eval i.val (friRoundPosFin params i s)) z := by
-  rw [foldFiber_toSmooth_eq_fold2Fiber_at params i ys (friSmoothFoldedFin params.toSmooth i s) z]
-  congr 2
-  exact Fin.ext (by simp [friSmoothFoldedFin, friRoundPosFin, params.toSmooth_cumLog i.isLt])
-
-/-- **Exact IOP equality**: binary 2-to-1 `friIOP params` coincides identically with
-`friSmoothIOP params.toSmooth` across `proveRound`, `queries`, and `decide`. -/
-theorem friIOP_eq_friSmoothIOP [DecidableEq F] (params : FRIParams F) :
-    friIOP params = friSmoothIOP params.toSmooth := by
-  dsimp only [friIOP, friSmoothIOP]
-  congr 1 with j stmt _ prevChals idx
-  exact congrFun (padOracle_friHonestWord_eq_smooth params stmt j.val (Nat.le_of_lt_succ j.isLt) _)
-    idx
-
-/-- Exact equivalence between binary `friSingleAccepts` and smooth
-`friSmoothSingleAccepts params.toSmooth`. -/
-theorem friSingleAccepts_iff_friSmoothSingleAccepts (params : FRIParams F)
-    (stmt : OracleTable params.d F)
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q)
-    (oracles : Fin (params.m + 1) → OracleTable params.d F) (s : Fin (2 ^ params.d)) :
-    friSingleAccepts params stmt chals oracles s ↔
-      friSmoothSingleAccepts params.toSmooth stmt chals oracles s := by
-  simp only [friSingleAccepts, friSmoothSingleAccepts, friSmoothFoldedIdx_toSmooth,
-    friSmoothFinalIdx_toSmooth, friFinalCodeword, friSmoothFinalCodeword,
-    params.toSmooth_finalAnchorPoints, eval_toSmooth_final]
-  refine and_congr_right fun _ => and_congr_left fun _ => forall_congr' fun i => ?_
-  rw [foldFiber_toSmooth_eq_fold2Fiber params i
-    (fun t : Fin (params.toSmooth.arity i) =>
-      oracles i.castSucc (friSmoothFiberIdx params.toSmooth i s t)) s
-    (chals i.castSucc).foldScalar, friSmoothFiberIdx_toSmooth_zero, friSmoothFiberIdx_toSmooth_one]
-
-/-- `friDecide` depends on the input word `stmt` only at the `q` scheduled input positions, with
-multiplicity, in `friInputQueries params chals` (corollary of
-`friSmoothDecide_congr_inputQueries`). -/
-theorem friDecide_congr_inputQueries [DecidableEq F] (params : FRIParams F)
-    {stmt₁ stmt₂ : OracleTable params.d F}
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q)
-    (hagree : ∀ s ∈ friInputQueries params chals, stmt₁ s = stmt₂ s)
-    (answers : List F) :
-    friDecide params stmt₁ chals answers = friDecide params stmt₂ chals answers :=
-  friSmoothDecide_congr_inputQueries params.toSmooth chals hagree answers
-
-/-- Exact committed-proof-oracle opening count of `friIOP`:
-`params.proofOracleQueries = kFinal + q * (3 * m + 2)` for every statement and challenge vector
-(excluding the `params.inputWordReads = q` scheduled input positions, with multiplicity, tracked
-by `friInputQueries`). -/
-theorem length_friIOP_queries [DecidableEq F] (params : FRIParams F)
-    (stmt : OracleTable params.d F)
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q) :
-    ((friIOP params).queries stmt chals).length = params.proofOracleQueries := by
-  rw [friIOP_eq_friSmoothIOP, length_friSmoothIOP_queries, params.toSmooth_proofOracleQueries]
-
-/-- **Exact characterization of FRI IOP verification** (corollary of
-`iopVerify_friSmoothIOP_eq_true_iff`): `iopVerify (friIOP params)` accepts `oracles` on
-`(stmt, chals)` if and only if every queried starting position `(chals (Fin.last m)).queryIdxs a`
-satisfies `friSingleAccepts`. -/
-theorem iopVerify_friIOP_eq_true_iff [DecidableEq F] (params : FRIParams F)
-    (stmt : OracleTable params.d F)
-    (chals : Fin (params.m + 1) → FRIChal F params.d params.q)
-    (oracles : Fin (params.m + 1) → OracleTable params.d F) :
-    iopVerify (friIOP params) stmt chals oracles = true ↔
-      ∀ a : Fin params.q,
-        friSingleAccepts params stmt chals oracles ((chals (Fin.last params.m)).queryIdxs a) := by
-  simpa only [friIOP_eq_friSmoothIOP, friSingleAccepts_iff_friSmoothSingleAccepts] using
-    iopVerify_friSmoothIOP_eq_true_iff params.toSmooth stmt chals oracles
-
-/-- **Perfect completeness of the FRI IOP** (corollary of `friSmoothIOP_complete`): for every
-codeword `f₀ ∈ params.initialCode` and every challenge vector `chals`, the FRI verifier accepts the
-honest prover's oracle tables. -/
-theorem friIOP_complete [DecidableEq F] (params : FRIParams F) :
-    IOPCompleteness (friIOP params) params.completenessRel := by
-  rw [friIOP_eq_friSmoothIOP, ← params.toSmooth_completenessRel]
-  exact friSmoothIOP_complete params.toSmooth
-
-/-- **Perfect deterministic BCS completeness for FRI** (corollary of
-`friSmoothBCS_verify_prove_eq_true`): for any hash function `H k` whose digests all have one
-length, any Fiat–Shamir function `hFS`, and any symbol encoding `encSym`, `bcsVerify` accepts
-`bcsProve` on every codeword `f₀ ∈ params.initialCode`. -/
-theorem friBCS_verify_prove_eq_true [DecidableEq F] (params : FRIParams F)
-    (H : List Bool → List Bool → List Bool) (k : List Bool) {ℓ : ℕ}
-    (hlen : ∀ y, (H k y).length = ℓ) (encSym : F → List Bool)
-    (hFS : OracleTable params.d F → List (List Bool) → FRIChal F params.d params.q)
-    {f₀ : OracleTable params.d F} (hf₀ : f₀ ∈ params.initialCode) :
-    bcsVerify (friIOP params) H k encSym hFS f₀
-      (bcsProve (friIOP params) H k encSym hFS f₀ ()) = true :=
-  friIOP_eq_friSmoothIOP params ▸ friSmoothBCS_verify_prove_eq_true params.toSmooth H k hlen
-    encSym hFS (params.toSmooth_initialCode.symm ▸ hf₀)
-
-/-- **Perfect BCS ROM completeness for FRI** (corollary of
-`friSmoothBCS_honestROMGame_eq_pure_true`): in the lazy two-channel random-oracle model with any
-digest length `σ`, the honest BCS-FRI game outputs `PMF.pure true` for every codeword
-`f₀ ∈ params.initialCode`. -/
-theorem friBCS_honestROMGame_eq_pure_true [DecidableEq F] [Fintype F] (params : FRIParams F)
-    (encSym : F → List Bool) {f₀ : OracleTable params.d F} (hf₀ : f₀ ∈ params.initialCode)
-    (σ : ℕ) :
-    bcsHonestROMGame (friIOP params) encSym f₀ () σ = PMF.pure true :=
-  friIOP_eq_friSmoothIOP params ▸ friSmoothBCS_honestROMGame_eq_pure_true params.toSmooth encSym
-    (params.toSmooth_initialCode.symm ▸ hf₀) σ
-
-/-- **Succinct verifier Merkle query cost bound for BCS-compiled FRI** (corollary of
-`isCostBounded_bcsMTCost_friSmoothVerifyROM`): for any proof `prf` whose opening paths have length
-at most `L_path`, `bcsVerifyROM` makes at most
-`params.proofOracleQueries * (L_path + 1) = (kFinal + q * (3 * m + 2)) * (L_path + 1)` Merkle hash
-queries. -/
-theorem isCostBounded_bcsMTCost_friVerifyROM [DecidableEq F] (params : FRIParams F)
-    (encSym : F → List Bool) (stmt : OracleTable params.d F)
-    (prf : BCSProof (params.m + 1) F) {L_path : ℕ}
-    (hops : ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
-    IsCostBounded bcsMTCost (bcsVerifyROM (friIOP params) encSym stmt prf)
-      (params.proofOracleQueries * (L_path + 1)) := by
-  rw [friIOP_eq_friSmoothIOP, ← params.toSmooth_proofOracleQueries]
-  exact isCostBounded_bcsMTCost_friSmoothVerifyROM params.toSmooth encSym stmt prf hops
-
-end FRIProtocol
 
 end Cslib.Crypto.Protocols.FRI

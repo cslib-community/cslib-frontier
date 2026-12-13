@@ -7,14 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Distributed.Paxos.Basic
+public import CslibFrontier.Computability.Distributed.Paxos.Defs
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.AsyncQuorumProtocol
 
 /-!
 # Co-located crash-stop Synod instantiated as `AsyncQuorumProtocol`
 
 Instantiates Single-Decree Synod with co-located proposer, acceptor, and learner state per node
-as `synodQuorumProtocol`.
+as `synodQuorumProtocol`, reusing the per-role step helpers from `Paxos.Defs`.
 
 ## Main definitions
 
@@ -56,68 +56,38 @@ linearly ordered process set `P` and quorum system `qs : QuorumSystem P`. -/
       | none => True
       | some r₀ => r₀ < r
   onLocal p r st :=
-    { nextState :=
-        { st.state with
-          prop := { st.state.prop with
-            round := some r, proposed := false, promised := ∅, maxVote := none } }
+    { nextState := { st.state with prop := st.state.prop.prepareStep r }
       outgoing := Finset.univ.image fun q => (q, Msg.phase1a ⟨r, p⟩)
       decideVal := none }
   onRecv src dest body st :=
     match body with
     | .phase1a b =>
-      if st.state.acc.crashed = false ∧ aboveMaxBal st.state.acc.maxBal b then
-        { nextState := { st.state with acc := { st.state.acc with maxBal := some b } }
-          outgoing := {(b.proposer, Msg.phase1b dest b st.state.acc.maxVoted)}
+      if st.state.acc.crashed = false then
+        let res := st.state.acc.recvPhase1aStep dest b
+        { nextState := { st.state with acc := res.1 }
+          outgoing := res.2.elim ∅ fun m => {(b.proposer, m)}
           decideVal := none }
-      else { nextState := st.state, outgoing := ∅, decideVal := none }
+      else StepResult.noop st.state
     | .phase1b a b mv =>
       if st.state.prop.crashed = false ∧ src = a then
-        match st.state.prop.round with
-        | none => { nextState := st.state, outgoing := ∅, decideVal := none }
-        | some r =>
-          if b = ⟨r, dest⟩ ∧ a ∉ st.state.prop.promised then
-            let promised' := insert a st.state.prop.promised
-            let maxVote' := mergeVote st.state.prop.maxVote mv
-            if !st.state.prop.proposed && decide (∃ Q ∈ qs.prepareQuorums, Q ⊆ promised') then
-              let val := match maxVote' with
-                | some vt => vt.value
-                | none => st.state.prop.input
-              { nextState :=
-                  { st.state with
-                    prop := { st.state.prop with
-                      proposed := true, promised := promised', maxVote := maxVote' } }
-                outgoing := Finset.univ.image fun q => (q, Msg.phase2a ⟨r, dest⟩ val)
-                decideVal := none }
-            else
-              { nextState :=
-                  { st.state with
-                    prop := { st.state.prop with promised := promised', maxVote := maxVote' } }
-                outgoing := ∅
-                decideVal := none }
-          else { nextState := st.state, outgoing := ∅, decideVal := none }
-      else { nextState := st.state, outgoing := ∅, decideVal := none }
-    | .phase2a b v =>
-      if st.state.acc.crashed = false ∧ allowsVote st.state.acc.maxBal b then
-        { nextState :=
-            { st.state with
-              acc := { st.state.acc with maxBal := some b, maxVoted := some ⟨b, v⟩ } }
-          outgoing := Finset.univ.image fun q => (q, Msg.phase2b dest b v)
+        let res := st.state.prop.recvPhase1bStep qs dest a b mv
+        { nextState := { st.state with prop := res.1 }
+          outgoing := res.2.elim ∅ fun m => Finset.univ.image fun q => (q, m)
           decideVal := none }
-      else { nextState := st.state, outgoing := ∅, decideVal := none }
+      else StepResult.noop st.state
+    | .phase2a b v =>
+      if st.state.acc.crashed = false then
+        let res := st.state.acc.recvPhase2aStep dest b v
+        { nextState := { st.state with acc := res.1 }
+          outgoing := res.2.elim ∅ fun m => Finset.univ.image fun q => (q, m)
+          decideVal := none }
+      else StepResult.noop st.state
     | .phase2b a b v =>
       if st.state.learn.crashed = false ∧ src = a then
-        let received' := insert ⟨a, b, v⟩ st.state.learn.received
-        let learned' :=
-          if st.state.learn.learned.isNone &&
-              decide (∃ Q ∈ qs.acceptQuorums, ∀ a' ∈ Q, ⟨a', b, v⟩ ∈ received') then
-            some v
-          else st.state.learn.learned
-        { nextState :=
-            { st.state with
-              learn := { st.state.learn with received := received', learned := learned' } }
+        let learn' := st.state.learn.recvPhase2bStep qs a b v
+        { nextState := { st.state with learn := learn' }
           outgoing := ∅
-          decideVal := learned' }
-      else { nextState := st.state, outgoing := ∅, decideVal := none }
-
+          decideVal := learn'.learned }
+      else StepResult.noop st.state
 
 end Cslib.Distributed.Paxos

@@ -63,7 +63,8 @@ open Probability Turing.MultiTapeTM
 queries the MAC signing oracle on `msg`, truncates the tag to `tagBound` bits, and encrypts
 `encProd encBits encBits (msg, tag)` under `ke` at parameter `ptLen`. -/
 private noncomputable def mteToMACHandler (E : SymmetricCipher) (n ptLen tagBound : ℕ)
-    (ke : List Bool) (request : Unit × List Bool) : StateT Unit (WordOracleComp Unit) (List Bool) :=
+    (ke : List Bool) (request : Unit × List Bool) : StateT Unit (FunctionOracleComp Unit)
+    (List Bool) :=
   fun _ =>
     if request.2.length == n then do
       let tag ← List.take tagBound <$> ProbOracleComp.query ((), request.2)
@@ -188,7 +189,7 @@ private theorem eval_run_mteToMACHandler_signingOracle_eq (E : SymmetricCipher) 
     (htagBound : ∀ km ∈ (ProbComp.eval (M.keyGen n)).support,
       ∀ c, c.length = M.msgLen n →
       ∀ tag ∈ (ProbComp.eval (M.sign km c)).support, tag.length ≤ tagBound n)
-    (prog : WordOracleComp Unit (List Bool)) :
+    (prog : FunctionOracleComp Unit (List Bool)) :
     ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
         (fun q s => ProbComp.eval (M.signingOracle n km q s)))

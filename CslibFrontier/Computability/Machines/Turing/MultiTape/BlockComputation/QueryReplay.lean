@@ -296,23 +296,22 @@ argument, and every work cell is stored using the existing ternary symbol code. 
 and its semantic correspondence are provided by `QueryReplayLoad` and `QueryReplayLoadCorrect`. -/
 @[expose] def loadView (inputLength width : ℕ)
     (J : Option (Fin k) → ℤ) (v : View k Q width) : Config k Q :=
-  let ((control, heads, track), windows) := v
   { inputLength := inputLength
     width := width
     remaining := width
     inputPos :=
-      let p : ℤ := width * J none + (heads none).val + 1
+      let p : ℤ := width * J none + (v.control.offsets none).val + 1
       if 0 ≤ p ∧ p < inputLength + 2 then p.toNat else 0
-    control := control
-    heads := fun h => width + (heads (some h)).val
+    control := v.control.state
+    heads := fun h => width + (v.control.offsets (some h)).val
     cells := fun h => List.ofFn fun r : Fin (3 * width) =>
-      symbolCode (windowCell width J windows h (width * (J (some h) - 1) + r))
-    track := track }
+      symbolCode (windowCell width J v.window h (width * (J (some h) - 1) + r))
+    track := v.control.track }
 
 /-- Decoded local data represents precisely the existing embedded native configuration. -/
 theorem loadView_represents (width : ℕ) (J : Option (Fin k) → ℤ)
     (v : View k Q width) :
-    Represents (loadView w.length width J v) (embedCfg (input := w) width J v.1 v.2)
+    Represents (loadView w.length width J v) (embedCfg (input := w) width J v.control v.window)
       (fun h => width * (J (some h) - 1)) := by
   refine ⟨rfl, ?_, rfl,
     by simp only [loadView, embedCfg, OutputSummary.ofList_toList], fun h => ?_, fun h i hi => ?_⟩
@@ -328,12 +327,11 @@ storing that word in its state. -/
 theorem runFrom_loadView_represents (M : MultiTapeTM k Bool Q) (width : ℕ) [NeZero width]
     (J : Option (Fin k) → ℤ) (v : View k Q width) {t : ℕ} (ht : t ≤ width) :
     Represents ((machine M).runFrom w (loadView w.length width J v) t)
-      (M.runFrom (embedCfg (input := w) width J v.1 v.2) t)
+      (M.runFrom (embedCfg (input := w) width J v.control v.window) t)
       (fun h => width * (J (some h) - 1)) := by
   refine runFrom_represents M (loadView_represents width J v) rfl
     (fun _ => by simp only [loadView, List.length_ofFn]) (fun h => ?_) ht
-  rcases v with ⟨⟨_, heads, _⟩, _⟩
-  have := ZMod.val_lt (heads (some h))
+  have := ZMod.val_lt (v.control.offsets (some h))
   simp only [loadView]
   omega
 
@@ -354,18 +352,18 @@ theorem live_runFrom_loadView (M : MultiTapeTM k Bool Q) (width : ℕ)
 /-- Decode the final local data back to a leaving view. Absolute work origins are multiples of
 `width`, so they do not affect the head residues. -/
 @[expose] def result (width : ℕ) (s : Config k Q) : View k Q width :=
-  ((s.control, fun head => match head with
+  ⟨⟨s.control, fun head => match head with
     | none => (((s.inputPos : ℤ) - 1 : ℤ) : ZMod width)
-    | some h => (s.heads h : ZMod width), s.track),
-    fun h d r => cellOfCode ((s.cells h).getD (d * width + r.val) 0))
+    | some h => (s.heads h : ZMod width), s.track⟩,
+    fun h d r => cellOfCode ((s.cells h).getD (d * width + r.val) 0)⟩
 
 /-- A represented replay returns the native control and the contents of the original windows. -/
 theorem Represents.result_eq {s : Config k Q} {c : Cfg k Bool Q w}
     (width : ℕ) [NeZero width] (J : Option (Fin k) → ℤ)
     (hs : Represents s c (fun h => width * (J (some h) - 1)))
     (hlen : ∀ h, (s.cells h).length = 3 * width) :
-    result width s = (c.blockControl width, c.windowContents width J) := by
-  refine Prod.ext (Prod.ext hs.control (Prod.ext (funext fun head => ?_) hs.track))
+    result width s = ⟨c.blockControl width, c.windowContents width J⟩ := by
+  refine View.ext (BlockControl.ext hs.control (funext fun head => ?_) hs.track)
     (funext₃ fun h d r => ?_)
   · cases head with
     | none => simp only [result, Cfg.blockControl, Cfg.headPos_none, hs.inputPos]
@@ -381,8 +379,9 @@ theorem Represents.result_eq {s : Config k Q} {c : Cfg k Bool Q w}
 theorem result_runFrom_loadView (M : MultiTapeTM k Bool Q) (width : ℕ) [NeZero width]
     (J : Option (Fin k) → ℤ) (v : View k Q width) :
     result width ((machine M).runFrom w (loadView w.length width J v) width) =
-      ((M.runFrom (embedCfg (input := w) width J v.1 v.2) width).blockControl width,
-        (M.runFrom (embedCfg (input := w) width J v.1 v.2) width).windowContents width J) :=
+      ⟨(M.runFrom (embedCfg (input := w) width J v.control v.window) width).blockControl width,
+        (M.runFrom (embedCfg (input := w) width J v.control v.window) width).windowContents
+          width J⟩ :=
   Represents.result_eq width J (runFrom_loadView_represents M width J v le_rfl) fun _ => by
     simp [length_cells_runFrom, loadView]
 

@@ -37,6 +37,11 @@ low-fan-out leaf module instead of appending to `CslibFrontier/Crypto/Protocols/
   across environment party and adversary queries.
 * `Cslib.Crypto.Protocols.UC.eval_exec_eq_bind_closeProgram`: commute `execMachine` initialization
   so `(A κ C).init` precedes `(π κ C).init` and expose the closed `runFrom` execution core.
+* `Cslib.Crypto.Protocols.UC.isCostBounded_advance`: `advance` preserves any
+  `OracleComp.IsCostBounded` budget restricted to internal coin-sampling calls (`Sum.inl`).
+* `Cslib.Crypto.Protocols.UC.mem_support_advance_wait_isCostBounded`: any `CompStep.wait q cont`
+  in `(advance prog).eval`'s support pays `cost (.inr q) ≤ n` and leaves every reply branch
+  `cont r` with budget `n - cost (.inr q)`.
 -/
 
 public section
@@ -185,5 +190,59 @@ theorem eval_exec_eq_bind_closeProgram (π : Protocol n In Out NetQ NetR)
   uc_norm [hinit]
 
 end ExecUnfoldings
+
+section AdvanceProperties
+
+/-- `advance` preserves any `OracleComp.IsCostBounded` budget when restricted to internal
+coin-sampling queries (`Sum.inl`). For `cost := fun _ => 1`, this gives
+`OracleComp.IsQueryBounded (advance prog) n` directly. -/
+theorem isCostBounded_advance {ι : Type} {spec : ι → Type} {α : Type}
+    {cost : ℕ ⊕ ι → ℕ} {prog : ProbOracleComp spec α} {n : ℕ}
+    (h : OracleComp.IsCostBounded cost prog n) :
+    OracleComp.IsCostBounded (fun k => cost (.inl k)) (advance prog) n := by
+  induction prog using OracleComp.induction generalizing n with
+  | pure a =>
+    rw [advance_pure]
+    exact OracleComp.IsCostBounded.pure (cost := fun k => cost (.inl k)) (CompStep.done a) n
+  | query_bind q cont ih =>
+    rcases OracleComp.IsCostBounded.liftBind_iff.mp h with ⟨hq, hcont⟩
+    cases q with
+    | inl k =>
+      rw [advance_sample]
+      exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨hq, fun r => ih r (hcont r)⟩
+    | inr q =>
+      change OracleComp.IsCostBounded (fun j => cost (.inl j))
+        (advance (PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) cont)) n
+      rw [advance_query]
+      exact OracleComp.IsCostBounded.pure (CompStep.wait q cont) n
+
+/-- If `advance prog` can suspend at an external query `CompStep.wait q cont`, then `prog` pays
+`cost (.inr q) ≤ n` and every reply branch `cont r` inherits residual budget
+`n - cost (.inr q)`. -/
+theorem mem_support_advance_wait_isCostBounded {ι : Type} {spec : ι → Type} {α : Type}
+    {cost : ℕ ⊕ ι → ℕ} {prog : ProbOracleComp spec α} {n : ℕ}
+    (hprog : OracleComp.IsCostBounded cost prog n)
+    {q : ι} {cont : spec q → ProbOracleComp spec α}
+    (hmem : CompStep.wait q cont ∈ (advance prog).eval.support) :
+    cost (.inr q) ≤ n ∧ ∀ r, OracleComp.IsCostBounded cost (cont r) (n - cost (.inr q)) := by
+  induction prog using OracleComp.induction generalizing n with
+  | pure a =>
+    rw [advance_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem
+    cases hmem
+  | query_bind u cont' ih =>
+    rcases OracleComp.IsCostBounded.liftBind_iff.mp hprog with ⟨hu, hcont'⟩
+    cases u with
+    | inl k =>
+      rw [advance_sample, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
+      rcases hmem with ⟨b, -, hb⟩
+      rcases ih b (hcont' b) hb with ⟨hle, hcont⟩
+      refine ⟨hle.trans (Nat.sub_le n (cost (.inl k))), fun r => ?_⟩
+      exact (hcont r).mono (Nat.sub_le_sub_right (Nat.sub_le n (cost (.inl k))) _)
+    | inr u =>
+      rw [advance_query, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem
+      cases hmem
+      exact ⟨hu, hcont'⟩
+
+end AdvanceProperties
 
 end Cslib.Crypto.Protocols.UC

@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.CarrySave.Reduce
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
-import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Integer threshold gates in logarithmic depth
@@ -76,25 +76,25 @@ namespace Op
 variable (op : Op)
 
 /-- The absolute value of a weight. -/
-private def absWeight (i : Fin op.arity) : ℕ := (op.weight i).natAbs
+def absWeight (i : Fin op.arity) : ℕ := (op.weight i).natAbs
 
 /-- The total absolute weight of the negative inputs. -/
 private def negMass : ℕ := ∑ i, if op.weight i < 0 then op.absWeight i else 0
 
 /-- The threshold on the sum of the absolute weights of the true literals. -/
-private def target : ℤ := op.bias + op.negMass + 1
+def target : ℤ := op.bias + op.negMass + 1
 
 /-- The word width: every literal sum and the target are below `2 ^ width`. -/
 def width : ℕ := Nat.size (∑ i, op.absWeight i + op.target.toNat)
 
 /-- The literal of input `i`: the input itself for a nonnegative weight and its negation
 otherwise. -/
-private def literal (i : Fin op.arity) (x : Fin op.arity → Bool) : Bool :=
+@[expose] def literal (i : Fin op.arity) (x : Fin op.arity → Bool) : Bool :=
   if 0 ≤ op.weight i then x i else !x i
 
 /-- **The threshold through literals**: the weighted sum exceeds the bias exactly when the
 absolute weights of the true literals sum to at least the target. -/
-private theorem interpretation_iff (x : Fin op.arity → Bool) :
+theorem interpretation_iff (x : Fin op.arity → Bool) :
     interpretation op x = decide (op.target ≤
       ((∑ i, op.absWeight i * (op.literal i x).toNat : ℕ) : ℤ)) := by
   have hsum : ∑ i, op.weight i * ((x i).toNat : ℤ) =
@@ -114,23 +114,8 @@ private theorem interpretation_iff (x : Fin op.arity → Bool) :
 
 /-! ### The circuit -/
 
-/-- Bit `w` of a number below `2 ^ (w + 1)` is set exactly when the number is at least
-`2 ^ w`. -/
-private theorem testBit_eq_decide_le {w n : ℕ} (hn : n < 2 ^ (w + 1)) :
-    n.testBit w = decide (2 ^ w ≤ n) := by
-  rw [Nat.testBit_eq_decide_div_mod_eq]
-  have hlt : n / 2 ^ w < 2 := by
-    rw [Nat.div_lt_iff_lt_mul (by positivity)]
-    rwa [pow_succ, mul_comm] at hn
-  refine decide_eq_decide.mpr ⟨fun h => ?_, fun h => ?_⟩
-  · by_contra hc
-    rw [Nat.div_eq_of_lt (not_le.mp hc)] at h
-    simp at h
-  · have : 1 ≤ n / 2 ^ w := (Nat.le_div_iff_mul_le (by positivity)).mpr (by simpa using h)
-    omega
-
 /-- The sum of all absolute weights and the target is below `2 ^ width`. -/
-private theorem lt_two_pow_width : ∑ i, op.absWeight i + op.target.toNat < 2 ^ op.width :=
+theorem lt_two_pow_width : ∑ i, op.absWeight i + op.target.toNat < 2 ^ op.width :=
   Nat.lt_size_self _
 
 /-- The circuit of the literal of input `i`. -/
@@ -171,8 +156,7 @@ private theorem val_eval_maskWord (i : Fin op.arity) (x : Fin op.arity → Bool)
     have h1 : op.absWeight i ≤ ∑ j, op.absWeight j :=
       Finset.single_le_sum (fun j _ => Nat.zero_le _) (Finset.mem_univ i)
     have h2 := op.lt_two_pow_width
-    have h3 : 2 ^ op.width ≤ 2 ^ (op.width + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
-    omega
+    nat_log
   rw [val_equivFin_eq_sum]
   simp only [maskWord, Circuit.eval_pi, eval_bitCircuit]
   cases op.literal i x
@@ -184,10 +168,8 @@ private theorem val_eval_maskWord (i : Fin op.arity) (x : Fin op.arity → Bool)
 private def offset : ℕ := 2 ^ op.width - op.target.toNat
 
 private theorem offset_lt : op.offset < 2 ^ (op.width + 1) := by
-  have : 2 ^ op.width ≤ 2 ^ (op.width + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
-  have : 0 < 2 ^ op.width := by positivity
   simp only [offset]
-  omega
+  nat_log
 
 /-- The constant word of the offset. -/
 private def offsetWord : Circuit Boolean.signature op.arity (op.width + 1) :=
@@ -210,8 +192,7 @@ private theorem val_eval_sumCircuit (x : Fin op.arity → Bool) :
       Finset.sum_le_sum fun i _ => by cases op.literal i x <;> simp
     have h2 := op.lt_two_pow_width
     have h3 : op.offset ≤ 2 ^ op.width := Nat.sub_le _ _
-    rw [pow_succ]
-    omega
+    nat_log
   rw [sumCircuit, val_eval_sumPairs, summands, List.map_append, List.sum_append, List.map_ofFn,
     List.sum_ofFn]
   simp only [Function.comp_apply, pairVal_eval_pairWithZero, val_eval_maskWord,
@@ -248,7 +229,7 @@ theorem eval_deMorganCircuit (x : Fin op.arity → Bool) :
       conv_lhs => rw [← (equivFin (op.width + 1)).symm_apply_apply y]
       rw [equivFin_symm_apply]
       rfl
-    rw [hy, hsum, testBit_eq_decide_le (hsum ▸ (equivFin (op.width + 1) y).isLt)]
+    rw [hy, hsum, Nat.testBit_eq_decide_le (hsum ▸ (equivFin (op.width + 1) y).isLt)]
     have hTpos : 0 < op.target := not_le.mp hT
     have hTle : op.target.toNat ≤ 2 ^ op.width := by
       have := op.lt_two_pow_width

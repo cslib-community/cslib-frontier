@@ -15,6 +15,7 @@ public import Mathlib.Data.Nat.Pairing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Tactic.NatLog
 
 /-!
 # Composable natural-number index codecs for hardness reductions
@@ -74,16 +75,14 @@ namespace Nat
 /-- Pairing two natural numbers of binary length at most `m` uses at most `2 m` binary digits. -/
 theorem size_pair_le (a b : ℕ) : (Nat.pair a b).size ≤ 2 * max a.size b.size := by
   set m := max a.size b.size
-  have ha : a + 1 ≤ 2 ^ m :=
-    (Nat.lt_size_self a).trans_le (Nat.pow_le_pow_right two_pos (le_max_left _ _))
-  have hb : b + 1 ≤ 2 ^ m :=
-    (Nat.lt_size_self b).trans_le (Nat.pow_le_pow_right two_pos (le_max_right _ _))
-  refine Nat.size_le.2 ?_
-  rw [Nat.two_mul, Nat.pow_add, Nat.pair]
+  rw [Nat.pair]
   split
-  · exact lt_of_lt_of_le (show b * b + a < (b + 1) * (b + 1) by nlinarith) (Nat.mul_le_mul hb hb)
-  · exact lt_of_lt_of_le (show a * a + a + b < (a + 1) * (a + 1) by nlinarith)
-      (Nat.mul_le_mul ha ha)
+  · have : b + 1 ≤ 2 ^ b.size := Nat.lt_size_self b
+    have : b * b + a < (b + 1) * (b + 1) := by nlinarith
+    nat_log
+  · have : a + 1 ≤ 2 ^ a.size := Nat.lt_size_self a
+    have : a * a + a + b < (a + 1) * (a + 1) := by nlinarith
+    nat_log
 
 end Nat
 
@@ -346,9 +345,8 @@ theorem size_finSum_le (k : ℕ) (c : NatCodec β) (x : Fin k ⊕ β) :
 
 theorem size_sum_inl_le (c₁ : NatCodec α) (c₂ : NatCodec β) (a : α) :
     (c₁.sum c₂ (.inl a)).size ≤ (c₁ a).size + 1 := by
-  refine Nat.size_le.2 ?_
-  rw [sum_inl, Nat.pow_succ']
-  exact Nat.mul_lt_mul_of_pos_left (Nat.lt_size_self (c₁ a)) two_pos
+  rw [sum_inl]
+  nat_log
 
 theorem size_sum_inr_eq (c₁ : NatCodec α) (c₂ : NatCodec β) (b : β) :
     (c₁.sum c₂ (.inr b)).size = (c₂ b).size + 1 := by

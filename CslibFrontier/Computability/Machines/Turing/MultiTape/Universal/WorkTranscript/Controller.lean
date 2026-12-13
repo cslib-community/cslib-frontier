@@ -477,8 +477,7 @@ public theorem lookupAppendCfg_frame (layout : LookupAppendTapes K s f r)
       exact ⟨h1, h2, h3, h4⟩)
   split <;> refine ⟨?_, by update_simp⟩
   all_goals
-    update_simp
-    exact hw
+    update_simp using hw
 
 /-- The append keeps the observed input symbol on the sampler's parked saved tape. -/
 public theorem lookupAppendCfg_saved (l : LookupAppendTapes K s f r)

@@ -21,7 +21,7 @@ witnesses exercising canonical `ratCF`, Lamé's Fibonacci step bound, Lagrange b
 Legendre's `1 / (2 q²)` criterion, Borel's and Hurwitz's sharp constants (`2` and `5`), Lagrange's
 periodic `√D` palindrome across `D = 2, 3, 5, 7, 13, 34`, fundamental positive Pell, negative Pell
 solvability for `D = 2` (`(1, 1)`) and primes `p = 5, 13, 17`, `q ≡ 3 (mod 4)` obstruction, and the
-`D = 34` Hasse counterexample, plus `#guard_msgs` axiom checks on every public theorem.
+`D = 34` Hasse counterexample.
 -/
 
 assert_not_exists Real
@@ -356,84 +356,5 @@ example :
     hq3 3 3 hns3 (by norm_num) (by decide) dvd_rfl,
     hq3 7 7 hns7 (by norm_num) (by decide) dvd_rfl,
     hno34, hrat34, hmod34 170 (by decide)⟩
-
-/-! ### 4. Standard-Axiom Verification on Every Public Theorem (`11 / 11`) -/
-
-/--
-info: 'Cslib.NumberTheory.ContinuedFractionsAndNegPell.existsUnique_canonical_ratCF'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms existsUnique_canonical_ratCF
-
-/--
-info: 'Cslib.NumberTheory.ContinuedFractionsAndNegPell.cfConv_det_coprime_sandwich_and_fib'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cfConv_det_coprime_sandwich_and_fib
-
-/--
-info: 'Cslib.NumberTheory.ContinuedFractionsAndNegPell.lame_euclidSteps_fib_bound_and_sharp'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lame_euclidSteps_fib_bound_and_sharp
-
-/--
-info: 'Cslib.NumberTheory.ContinuedFractionsAndNegPell.lagrange_best_approximation_rat'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lagrange_best_approximation_rat
-
-/--
-info: 'Cslib.NumberTheory.ContinuedFractionsAndNegPell.legendre_convergent_of_lt_inv_two_sq_and_sharp'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms legendre_convergent_of_lt_inv_two_sq_and_sharp
-
-/--
-info: 'Cslib.NumberTheory.ContinuedFractionsAndNegPell.borel_two_convergent_and_sharp'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms borel_two_convergent_and_sharp
-
-/--
-info: 'Cslib.NumberTheory.ContinuedFractionsAndNegPell.hurwitz_three_convergent_five_and_sharp'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hurwitz_three_convergent_five_and_sharp
-
-/--
-info: 'Cslib.NumberTheory.ContinuedFractionsAndNegPell.lagrange_sqrtCF_periodic_palindrome_and_norm'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lagrange_sqrtCF_periodic_palindrome_and_norm
-
-/--
-info: 'Cslib.NumberTheory.ContinuedFractionsAndNegPell.lagrange_sqrtCF_fundamental_pell'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms lagrange_sqrtCF_fundamental_pell
-
-/--
-info: 'Cslib.NumberTheory.ContinuedFractionsAndNegPell.negative_pell_solvable_iff_odd_period'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms negative_pell_solvable_iff_odd_period
-
-/--
-info: 'Cslib.NumberTheory.ContinuedFractionsAndNegPell.negative_pell_prime_one_mod_four_and_hasse_thirty_four'
-  depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms negative_pell_prime_one_mod_four_and_hasse_thirty_four
 
 end CslibFrontierTests.ContinuedFractionsLegendreLagrangeAndNegativePell

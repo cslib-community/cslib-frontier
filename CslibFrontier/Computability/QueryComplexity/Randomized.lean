@@ -13,7 +13,6 @@ public import CslibFrontier.Probability.Minimax
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Basic.NNReal.Basic
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
-import CslibFrontier.Foundations.Data.ENat.IInf
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -87,7 +86,7 @@ correctness (`RandomizedDecisionTree.errorProb_mapTree_le`).
 * [A. C.-C. Yao, *Probabilistic computations: toward a unified measure of complexity*][Yao1977]
 -/
 
-@[expose] public section
+public section
 
 open scoped NNReal
 
@@ -103,7 +102,7 @@ abbrev RandomizedDecisionTree (ι β : Type*) : Type _ :=
 
 /-- Deterministic decision trees as a `RandomizedCost` model with evaluation `DecisionTree.eval`
 and worst-case cost `DecisionTree.depth`. -/
-def DecisionTree.randomizedCost (ι β : Type*) :
+@[expose] def DecisionTree.randomizedCost (ι β : Type*) :
     RandomizedCost (DecisionTree ι β) (ι → Bool) β :=
   ⟨DecisionTree.eval, DecisionTree.depth⟩
 
@@ -114,7 +113,7 @@ variable {ι β : Type*}
 open Classical in
 /-- The error of a decision tree `t` on inputs drawn from `ν`: the probability that on an input `x`
 drawn from `ν` it outputs a value other than `f x`. -/
-noncomputable def distributionalError (t : DecisionTree ι β) (ν : StdSimplex ℝ (ι → Bool))
+@[expose] noncomputable def distributionalError (t : DecisionTree ι β) (ν : StdSimplex ℝ (ι → Bool))
     (f : (ι → Bool) → β) : ℝ :=
   ν.errorProb fun x => t.eval x = f x
 
@@ -142,18 +141,18 @@ variable {ι β : Type*}
 
 /-- The depth of a randomized decision tree: the largest depth of a tree that it can draw, so the
 number of queries it makes in the worst case over the inputs and the coins. -/
-def depth (μ : RandomizedDecisionTree ι β) : ℕ :=
+@[expose] def depth (μ : RandomizedDecisionTree ι β) : ℕ :=
   StdSimplex.maxCost DecisionTree.depth μ
 
 open Classical in
 /-- The probability that the tree drawn from `μ` outputs on `x` a value other than `f x`. -/
-noncomputable def errorProb (μ : RandomizedDecisionTree ι β) (f : (ι → Bool) → β)
+@[expose] noncomputable def errorProb (μ : RandomizedDecisionTree ι β) (f : (ι → Bool) → β)
     (x : ι → Bool) : ℝ :=
   StdSimplex.errorProb (fun t : DecisionTree ι β => t.eval x = f x) μ
 
 /-- A randomized decision tree `μ` computes `f` with error `ε` when on every input the tree drawn
 from `μ` outputs a wrong value with probability at most `ε`. -/
-def Computes (μ : RandomizedDecisionTree ι β) (ε : ℝ) (f : (ι → Bool) → β) : Prop :=
+@[expose] def Computes (μ : RandomizedDecisionTree ι β) (ε : ℝ) (f : (ι → Bool) → β) : Prop :=
   ∀ x, μ.errorProb f x ≤ ε
 
 /-- `errorProb` with any decidable equality on the outputs. -/
@@ -189,10 +188,6 @@ private theorem errorProb_single_of_eq (h : t.eval x = f x) :
     errorProb (StdSimplex.single t : RandomizedDecisionTree ι β) f x = 0 :=
   StdSimplex.errorProb_single_of_pos h
 
-private theorem errorProb_single_of_ne (h : t.eval x ≠ f x) :
-    errorProb (StdSimplex.single t : RandomizedDecisionTree ι β) f x = 1 :=
-  StdSimplex.errorProb_single_of_neg h
-
 theorem Computes.mono (h : μ.Computes ε f) (hε : ε ≤ ε') : μ.Computes ε' f :=
   fun x => (h x).trans hε
 
@@ -221,7 +216,7 @@ theorem Computes.exists_distributionalError_le (h : μ.Computes ε f)
 /-! ### Transforming the drawn tree -/
 
 /-- Transform the tree drawn from `μ` by `φ`: draw a tree `t` from `μ` and run `φ t`. -/
-noncomputable def mapTree {γ : Type*} (φ : DecisionTree ι β → DecisionTree ι γ)
+@[expose] noncomputable def mapTree {γ : Type*} (φ : DecisionTree ι β → DecisionTree ι γ)
     (μ : RandomizedDecisionTree ι β) : RandomizedDecisionTree ι γ :=
   StdSimplex.map φ μ
 
@@ -259,7 +254,7 @@ theorem errorProb_mapTree_eq_zero {γ : Type*} (φ : DecisionTree ι β → Deci
 
 /-- Post-process the output of a randomized decision tree with `g`: draw a tree from `μ` and
 relabel its leaves with `g` (`DecisionTree.map`). -/
-noncomputable def mapOutput {γ : Type*} (g : β → γ) (μ : RandomizedDecisionTree ι β) :
+@[expose] noncomputable def mapOutput {γ : Type*} (g : β → γ) (μ : RandomizedDecisionTree ι β) :
     RandomizedDecisionTree ι γ :=
   mapTree (DecisionTree.map g) μ
 
@@ -285,41 +280,59 @@ variable {ι β : Type*} {f : (ι → Bool) → β} {μ : RandomizedDecisionTree
   {ε ε' : ℝ≥0} {d : ℕ}
 
 /-- The randomized decision tree complexity `R_ε(f)`: the least depth of a randomized decision tree
-computing `f` with nonnegative error budget `ε` over finitely many variables. These restrictions
-ensure that a feasible tree exists. -/
--- Finiteness restricts the public domain; `sInf` itself does not require it.
-@[nolint unusedArguments]
+computing `f` with nonnegative error budget `ε` over finitely many variables. Finiteness ensures
+that the underlying `ℕ∞` complexity is finite, so `ENat.toNat` is lossless. -/
+-- Finiteness restricts the public domain to finite-complexity instances; `toNat` itself does not
+-- require it.
+@[expose, nolint unusedArguments]
 noncomputable def randomizedComplexity [Finite ι] (ε : ℝ≥0) (f : (ι → Bool) → β) : ℕ :=
-  (DecisionTree.randomizedCost ι β).simplexComplexity ε (fun x z => z = f x)
+  ((DecisionTree.randomizedCost ι β).simplexComplexity ε (fun x z => z = f x)).toNat
 
 variable [Finite ι]
 
+/-- Casting `randomizedComplexity ε f` to `ℕ∞` recovers the underlying
+`RandomizedCost.simplexComplexity` of `DecisionTree.randomizedCost`. -/
+theorem coe_randomizedComplexity (ε : ℝ≥0) (f : (ι → Bool) → β) :
+    (randomizedComplexity ε f : ℕ∞) =
+      (DecisionTree.randomizedCost ι β).simplexComplexity ε (fun x z => z = f x) := by
+  obtain ⟨t, ht, _⟩ := DecisionTree.exists_computes_depth_eq_complexity f
+  exact ENat.natCast_toNat <| ne_top_of_le_ne_top (ENat.natCast_ne_top _) <|
+    RandomizedCost.simplexComplexity_le_maxCost (C := DecisionTree.randomizedCost ι β)
+      (μ := StdSimplex.single t) (computes_single ht ε.coe_nonneg)
+
 theorem randomizedComplexity_le_depth (h : μ.Computes ε f) : randomizedComplexity ε f ≤ μ.depth :=
-  RandomizedCost.simplexComplexity_le_maxCost h
+  ENat.natCast_le_natCast.mp <|
+    (coe_randomizedComplexity ε f).trans_le (RandomizedCost.simplexComplexity_le_maxCost h)
 
 /-- For `ε ≥ 0` the randomized complexity is attained: some randomized decision tree of depth
 `R_ε(f)` computes `f` with error `ε`. -/
 theorem exists_computes_depth_eq_randomizedComplexity (f : (ι → Bool) → β) :
-    ∃ μ : RandomizedDecisionTree ι β, μ.Computes ε f ∧ μ.depth = randomizedComplexity ε f :=
-  RandomizedCost.exists_simplexComplexity_eq (C := DecisionTree.randomizedCost ι β)
-    (R := fun x z => z = f x) (ε := ε)
-    (let ⟨t, ht, _⟩ := DecisionTree.exists_computes_depth_eq_complexity f; ⟨t, ht⟩)
+    ∃ μ : RandomizedDecisionTree ι β, μ.Computes ε f ∧ μ.depth = randomizedComplexity ε f := by
+  obtain ⟨μ, hμ, hd⟩ := RandomizedCost.exists_simplexComplexity_eq
+    (C := DecisionTree.randomizedCost ι β) (R := fun x z => z = f x) (ε := ε)
+    (coe_randomizedComplexity ε f ▸ ENat.natCast_ne_top _)
+  exact ⟨μ, hμ, ENat.natCast_inj.mp (hd.trans (coe_randomizedComplexity ε f).symm)⟩
 
 theorem randomizedComplexity_le_iff :
-    randomizedComplexity ε f ≤ d ↔ ∃ μ : RandomizedDecisionTree ι β, μ.Computes ε f ∧ μ.depth ≤ d :=
-  Nat.sInf_le_iff_of_exists (exists_computes_depth_eq_randomizedComplexity (ε := ε) f)
+    randomizedComplexity ε f ≤ d ↔
+      ∃ μ : RandomizedDecisionTree ι β, μ.Computes ε f ∧ μ.depth ≤ d := by
+  rw [← ENat.natCast_le_natCast, coe_randomizedComplexity]
+  exact RandomizedCost.simplexComplexity_le_iff
 
 /-- Lower bounds on `R_ε(f)` are lower bounds on the depth of every randomized decision tree
 computing `f` with error `ε`. -/
 theorem le_randomizedComplexity_iff :
-    d ≤ randomizedComplexity ε f ↔ ∀ μ : RandomizedDecisionTree ι β, μ.Computes ε f → d ≤ μ.depth :=
-  Nat.le_sInf_iff_of_exists (exists_computes_depth_eq_randomizedComplexity (ε := ε) f)
+    d ≤ randomizedComplexity ε f ↔
+      ∀ μ : RandomizedDecisionTree ι β, μ.Computes ε f → d ≤ μ.depth := by
+  rw [← ENat.natCast_le_natCast, coe_randomizedComplexity, RandomizedCost.le_simplexComplexity_iff]
+  simp only [ENat.natCast_le_natCast]
+  rfl
 
 /-- `R_ε(f)` decreases as `ε` grows. -/
 theorem randomizedComplexity_antitone (hεε' : ε ≤ ε') :
-    randomizedComplexity ε' f ≤ randomizedComplexity ε f :=
-  Nat.sInf_mono_of_exists (exists_computes_depth_eq_randomizedComplexity (ε := ε) f)
-    fun _ hμ => Computes.mono hμ hεε'
+    randomizedComplexity ε' f ≤ randomizedComplexity ε f := by
+  obtain ⟨μ, hμ, hd⟩ := exists_computes_depth_eq_randomizedComplexity (ε := ε) f
+  exact hd ▸ randomizedComplexity_le_depth (Computes.mono hμ hεε')
 
 /-- With error `0` randomness does not help: `R_0(f) = D(f)`. The cost here is the worst case over
 the coins, unlike the expected number of queries of zero-error (Las Vegas) complexity. -/

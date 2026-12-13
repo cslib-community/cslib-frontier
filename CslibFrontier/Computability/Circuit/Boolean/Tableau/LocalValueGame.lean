@@ -440,6 +440,33 @@ private theorem step_localMachine_of_outcome_none (lc₀ : LocalClaim) {x : List
   simp only [localMachine_step_none, localNext, hout, ho, hloc, Claim.toLocal]
   congr 2 <;> rw [Claim.next_eq]
 
+/-- At a live local claim with a terminal outcome, `(localMachine tm lc₀).next` records that
+outcome on the claim. -/
+theorem localMachine_next_of_outcome_some (lc₀ : LocalClaim) {x : List Bool} {T w : ℕ}
+    {v r : Bool} (ho : Claim.outcome tm ⟨x, T, w, v⟩ = some r) (b : Bool) :
+    (localMachine tm lc₀).next ((⟨x.length, T, w, v⟩, none), x[w]?, b) =
+      (⟨x.length, T, w, v⟩, some r) := by
+  change localNext tm ((⟨x.length, T, w, v⟩, none), x[w]?, b) = _
+  rw [← localMachine_step_none (tm := tm) lc₀ ⟨x.length, T, w, v⟩ x b]
+  exact step_localMachine_of_outcome_some (tm := tm) lc₀ ho b
+
+/-- At a live local claim with no terminal outcome, `(localMachine tm lc₀).next` advances to the
+local data of `Claim.next tm ⟨x, T, w, v⟩ b`. -/
+theorem localMachine_next_of_outcome_none (lc₀ : LocalClaim) {x : List Bool} {T w : ℕ}
+    {v : Bool} (ho : Claim.outcome tm ⟨x, T, w, v⟩ = none) (b : Bool) :
+    (localMachine tm lc₀).next ((⟨x.length, T, w, v⟩, none), x[w]?, b) =
+      (⟨x.length, T, (Claim.next tm ⟨x, T, w, v⟩ b).wire,
+        (Claim.next tm ⟨x, T, w, v⟩ b).value⟩, none) := by
+  change localNext tm ((⟨x.length, T, w, v⟩, none), x[w]?, b) = _
+  rw [← localMachine_step_none (tm := tm) lc₀ ⟨x.length, T, w, v⟩ x b]
+  exact step_localMachine_of_outcome_none (tm := tm) lc₀ ho b
+
+/-- On the local data of a claim, `(localMachine tm lc₀).universal` agrees with the game player
+of the claim. -/
+theorem localMachine_universal_toLocal (lc₀ : LocalClaim) (c : Claim) (o : Option Bool) :
+    (localMachine tm lc₀).universal (c.toLocal, o) = Claim.player tm c :=
+  localUniversal_toLocal c o
+
 /-- **The local machine plays the circuit-value game.** On an input `x`, from the local data of a
 claim about a wire of the tableau of `T` steps, the local machine accepts exactly when the
 existential player wins the circuit-value game from the claim, with claims encoded relative to `x`

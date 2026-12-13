@@ -361,7 +361,7 @@ private noncomputable def surfID {input : List Bool} {s : ℕ}
 private theorem surfID_lt {input : List Bool} {s : ℕ}
     (b : BoundedSurfaceCfg k StackSym State' input s) :
     surfID b < surfBound k (Fintype.card State') (Fintype.card StackSym) input.length s :=
-  Cslib.Radix.pack_lt (surfRadix_pos _ _ _ _) (surfRegs_lt_radix b)
+  Cslib.Radix.pack_lt (surfRegs_lt_radix b)
 
 private noncomputable def readSurfReg (B u : ℕ) (r : SurfReg k) : ℕ :=
   Cslib.Radix.component B u r
@@ -370,7 +370,7 @@ private theorem readSurfReg_surfID {input : List Bool} {s : ℕ}
     (b : BoundedSurfaceCfg k StackSym State' input s) (r : SurfReg k) :
     readSurfReg (surfRadix (Fintype.card State') (Fintype.card StackSym) input.length s)
       (surfID b) r = surfRegs b r :=
-  Cslib.Radix.component_pack (surfRadix_pos _ _ _ _) (surfRegs_lt_radix b) r
+  Cslib.Radix.component_pack (surfRegs_lt_radix b) r
 
 private theorem surfID_injective {input : List Bool} {s : ℕ} :
     Function.Injective (surfID (k := k) (StackSym := StackSym) (State' := State')
@@ -614,52 +614,44 @@ private theorem applyBoundedTapes?_eq_some_iff_regs {input : List Bool} {s : ℕ
     exact ⟨fun h => h ▸ rfl, fun h => surfID_injective h.symm⟩
   · exact ⟨fun h => (by cases h), fun ⟨hf, _⟩ => absurd (hfits.mp hf) hwin⟩
 
+private noncomputable def surfStepAnyBool (M : AuxPDA k Bool StackSym State') (n s : ℕ)
+    (r : SurfReg k → ℕ) (op : StackOp StackSym) (target newTopCode : ℕ) (bIn : Bool) : Bool :=
+  open scoped Classical in
+  let B := surfRadix (Fintype.card State') (Fintype.card StackSym) n s
+  (auxInstructions M).any fun t =>
+    let (_, _, _, _, act) := t
+    decide (act.stackOp = op) &&
+    surfMatches n s r bIn t &&
+    actionFitsWindow s r act.tape &&
+    decide (target = Cslib.Radix.pack B (nextSurfRegs n s r act.tape newTopCode))
+
 /-- Boolean predicate testing whether radix surface `u` transitions to `v` via a stack-stay step
 (or halting self-loop) when reading input bit `bIn`. -/
 noncomputable def staySurfBool (M : AuxPDA k Bool StackSym State') (n s u v : ℕ)
     (bIn : Bool) : Bool :=
-  open scoped Classical in
   let B := surfRadix (Fintype.card State') (Fintype.card StackSym) n s
   let r := readSurfReg (k := k) B u
   validSurface (k := k) (StackSym := StackSym) (State' := State') n s u &&
     validSurface (k := k) (StackSym := StackSym) (State' := State') n s v &&
     ((decide (r .state = optStateCode (none : Option State')) && decide (v = u)) ||
-      (auxInstructions M).any fun t =>
-        let (_, _, _, _, act) := t
-        decide (act.stackOp = .stay) &&
-        surfMatches n s r bIn t &&
-        actionFitsWindow s r act.tape &&
-        decide (v = Cslib.Radix.pack B (nextSurfRegs n s r act.tape (r .topSym))))
+      surfStepAnyBool M n s r .stay v (r .topSym) bIn)
 
 private noncomputable def pushSurfBool (M : AuxPDA k Bool StackSym State') (n s u u' : ℕ)
     (γ : StackSym) (bIn : Bool) : Bool :=
-  open scoped Classical in
   let B := surfRadix (Fintype.card State') (Fintype.card StackSym) n s
   let r := readSurfReg (k := k) B u
   validSurface (k := k) (StackSym := StackSym) (State' := State') n s u &&
     validSurface (k := k) (StackSym := StackSym) (State' := State') n s u' &&
-    (auxInstructions M).any fun t =>
-      let (_, _, _, _, act) := t
-      decide (act.stackOp = .push γ) &&
-      surfMatches n s r bIn t &&
-      actionFitsWindow s r act.tape &&
-      decide (u' = Cslib.Radix.pack B
-        (nextSurfRegs n s r act.tape (optStackCode (some γ))))
+    surfStepAnyBool M n s r (.push γ) u' (optStackCode (some γ)) bIn
 
 private noncomputable def popSurfBool (M : AuxPDA k Bool StackSym State') (n s v' v : ℕ)
     (γ : StackSym) (baseTopCode : ℕ) (bIn : Bool) : Bool :=
-  open scoped Classical in
   let B := surfRadix (Fintype.card State') (Fintype.card StackSym) n s
   let r := readSurfReg (k := k) B v'
   validSurface (k := k) (StackSym := StackSym) (State' := State') n s v' &&
     validSurface (k := k) (StackSym := StackSym) (State' := State') n s v &&
     decide (r .topSym = optStackCode (some γ)) &&
-    (auxInstructions M).any fun t =>
-      let (_, _, _, _, act) := t
-      decide (act.stackOp = .pop) &&
-      surfMatches n s r bIn t &&
-      actionFitsWindow s r act.tape &&
-      decide (v = Cslib.Radix.pack B (nextSurfRegs n s r act.tape baseTopCode))
+    surfStepAnyBool M n s r .pop v baseTopCode bIn
 
 /-- Boolean predicate testing whether `(u, u', v', v)` forms a matched push–pop surface transition
 under input bits `b1` (at `u`) and `b2` (at `v'`). -/
@@ -726,43 +718,57 @@ private theorem acceptSurfBool_surfID_iff {input : List Bool} {s : ℕ}
     cases b.outputSummary <;> decide
   rw [hout, and_assoc]
 
+private theorem validSurface_surfID_ofFn {n s : ℕ} (x : BitString n)
+    (b : BoundedSurfaceCfg k StackSym State' (List.ofFn x) s) :
+    validSurface (k := k) (StackSym := StackSym) (State' := State') n s (surfID b) = true := by
+  have h := validSurface_surfID b; rwa [List.length_ofFn] at h
+
+private theorem readSurfReg_surfID_ofFn {n s : ℕ} (x : BitString n)
+    (b : BoundedSurfaceCfg k StackSym State' (List.ofFn x) s) :
+    readSurfReg (surfRadix (Fintype.card State') (Fintype.card StackSym) n s) (surfID b) =
+      surfRegs b := funext fun r => by
+  have h := readSurfReg_surfID b r; rwa [List.length_ofFn] at h
+
+private theorem surfStepAnyBool_surfID_iff (M : AuxPDA k Bool StackSym State') {n s : ℕ}
+    (x : BitString n) (u v : BoundedSurfaceCfg k StackSym State' (List.ofFn x) s)
+    (op : StackOp StackSym) (newTop : Option StackSym) :
+    surfStepAnyBool M n s (surfRegs u) op (surfID v) (optStackCode newTop)
+        ((List.ofFn x).getD (u.inputPos.val - 1) false) = true ↔
+      ∃ (q : State') (act : AuxPDA.Action k Bool StackSym State'),
+        u.state = some q ∧
+        M.Tr q u.inputSymbol u.workTapeSymbols u.topSym act ∧
+        act.stackOp = op ∧
+        applyBoundedTapes? act.tape u newTop = some v := by
+  classical
+  have happ_iff (act : Turing.Action k Bool State') :
+      applyBoundedTapes? act u newTop = some v ↔
+        actionFitsWindow s (surfRegs u) act = true ∧
+          surfID v = Cslib.Radix.pack
+            (surfRadix (Fintype.card State') (Fintype.card StackSym) n s)
+            (nextSurfRegs n s (surfRegs u) act (optStackCode newTop)) := by
+    simpa only [List.length_ofFn] using applyBoundedTapes?_eq_some_iff_regs act u v newTop
+  simp only [surfStepAnyBool, List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  constructor
+  · rintro ⟨t, ht, ⟨⟨⟨hop, hm⟩, hfit⟩, heq⟩⟩
+    obtain ⟨hq, hinp, htop, hwork⟩ := (surfMatches_surfRegs_iff x u t).mp hm
+    refine ⟨t.1, t.2.2.2.2, hq, ?_, hop, (happ_iff _).mpr ⟨hfit, heq⟩⟩
+    rw [hinp, hwork, htop]; exact (mem_auxInstructions M t).mp ht
+  · rintro ⟨q, act, hq, htr, hop, happ⟩
+    obtain ⟨hfit, heq⟩ := (happ_iff _).mp happ
+    refine ⟨(q, u.inputSymbol, u.workTapeSymbols, u.topSym, act),
+      (mem_auxInstructions M _).mpr htr, ⟨⟨⟨hop, ?_⟩, hfit⟩, heq⟩⟩
+    exact (surfMatches_surfRegs_iff x u _).mpr ⟨hq, rfl, rfl, rfl⟩
+
 private theorem staySurfBool_surfID_iff (M : AuxPDA k Bool StackSym State') {n s : ℕ}
     (x : BitString n) (u v : BoundedSurfaceCfg k StackSym State' (List.ofFn x) s) :
     staySurfBool M n s (surfID u) (surfID v) ((List.ofFn x).getD (u.inputPos.val - 1) false) =
         true ↔
       M.BoundedStayStep u v := by
-  classical
-  have hvalU : validSurface (k := k) (StackSym := StackSym) (State' := State') n s (surfID u) =
-      true := by
-    have h := validSurface_surfID u; rw [List.length_ofFn] at h; exact h
-  have hvalV : validSurface (k := k) (StackSym := StackSym) (State' := State') n s (surfID v) =
-      true := by
-    have h := validSurface_surfID v; rw [List.length_ofFn] at h; exact h
-  have hreg : readSurfReg (surfRadix (Fintype.card State') (Fintype.card StackSym) n s)
-      (surfID u) = surfRegs u := funext fun r => by
-    have h := readSurfReg_surfID u r; rw [List.length_ofFn] at h; exact h
-  have happ_iff (act : Turing.Action k Bool State') :
-      applyBoundedTapes? act u u.topSym = some v ↔
-        actionFitsWindow s (surfRegs u) act = true ∧
-          surfID v = Cslib.Radix.pack
-            (surfRadix (Fintype.card State') (Fintype.card StackSym) n s)
-            (nextSurfRegs n s (surfRegs u) act (optStackCode u.topSym)) := by
-    simpa only [List.length_ofFn] using applyBoundedTapes?_eq_some_iff_regs act u v u.topSym
   rw [boundedStayStep_iff]
-  simp only [staySurfBool, hvalU, hvalV, hreg, surfRegs,
-    Bool.true_and, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.any_eq_true]
-  constructor
-  · rintro (⟨hst, heq⟩ | ⟨t, ht, ⟨⟨⟨hop, hm⟩, hfit⟩, heq⟩⟩)
-    · exact Or.inl ⟨optStateCode_injective hst, surfID_injective heq⟩
-    · obtain ⟨hq, hinp, htop, hwork⟩ := (surfMatches_surfRegs_iff x u t).mp hm
-      refine Or.inr ⟨t.1, t.2.2.2.2, hq, ?_, hop, (happ_iff _).mpr ⟨hfit, heq⟩⟩
-      rw [hinp, hwork, htop]; exact (mem_auxInstructions M t).mp ht
-  · rintro (⟨hst, rfl⟩ | ⟨q, act, hq, htr, hop, happ⟩)
-    · exact Or.inl ⟨congrArg optStateCode hst, rfl⟩
-    · obtain ⟨hfit, heq⟩ := (happ_iff _).mp happ
-      refine Or.inr ⟨(q, u.inputSymbol, u.workTapeSymbols, u.topSym, act),
-        (mem_auxInstructions M _).mpr htr, ⟨⟨⟨hop, ?_⟩, hfit⟩, heq⟩⟩
-      exact (surfMatches_surfRegs_iff x u _).mpr ⟨hq, rfl, rfl, rfl⟩
+  simp only [staySurfBool, validSurface_surfID_ofFn, readSurfReg_surfID_ofFn, Bool.true_and,
+    Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  refine or_congr ?_ (surfStepAnyBool_surfID_iff M x u v .stay u.topSym)
+  exact and_congr optStateCode_injective.eq_iff surfID_injective.eq_iff
 
 private theorem pushPopSurfBool_surfID_iff (M : AuxPDA k Bool StackSym State') {n s : ℕ}
     (x : BitString n) (u u' v' v : BoundedSurfaceCfg k StackSym State' (List.ofFn x) s) :
@@ -770,68 +776,20 @@ private theorem pushPopSurfBool_surfID_iff (M : AuxPDA k Bool StackSym State') {
         ((List.ofFn x).getD (u.inputPos.val - 1) false)
         ((List.ofFn x).getD (v'.inputPos.val - 1) false) = true ↔
       M.BoundedPushPopStep u u' v' v := by
-  classical
-  have hvalU : validSurface (k := k) (StackSym := StackSym) (State' := State') n s (surfID u) =
-      true := by have h := validSurface_surfID u; rw [List.length_ofFn] at h; exact h
-  have hvalU' : validSurface (k := k) (StackSym := StackSym) (State' := State') n s (surfID u') =
-      true := by have h := validSurface_surfID u'; rw [List.length_ofFn] at h; exact h
-  have hvalV' : validSurface (k := k) (StackSym := StackSym) (State' := State') n s (surfID v') =
-      true := by have h := validSurface_surfID v'; rw [List.length_ofFn] at h; exact h
-  have hvalV : validSurface (k := k) (StackSym := StackSym) (State' := State') n s (surfID v) =
-      true := by have h := validSurface_surfID v; rw [List.length_ofFn] at h; exact h
-  have hregU : readSurfReg (surfRadix (Fintype.card State') (Fintype.card StackSym) n s)
-      (surfID u) = surfRegs u := funext fun r => by
-    have h := readSurfReg_surfID u r; rw [List.length_ofFn] at h; exact h
-  have hregV' : readSurfReg (surfRadix (Fintype.card State') (Fintype.card StackSym) n s)
-      (surfID v') = surfRegs v' := funext fun r => by
-    have h := readSurfReg_surfID v' r; rw [List.length_ofFn] at h; exact h
   simp only [pushPopSurfBool, List.any_eq_true, Finset.mem_toList, Finset.mem_univ, true_and,
     Bool.and_eq_true, BoundedPushPopStep]
   refine exists_congr fun γ => and_congr ?_ ?_
-  · have happ_iff (act : Turing.Action k Bool State') :
-        applyBoundedTapes? act u (some γ) = some u' ↔
-          actionFitsWindow s (surfRegs u) act = true ∧
-            surfID u' = Cslib.Radix.pack
-              (surfRadix (Fintype.card State') (Fintype.card StackSym) n s)
-              (nextSurfRegs n s (surfRegs u) act (optStackCode (some γ))) := by
-      simpa only [List.length_ofFn] using applyBoundedTapes?_eq_some_iff_regs act u u' (some γ)
-    rw [boundedPushStep_iff]
-    simp only [pushSurfBool, hvalU, hvalU', hregU, Bool.true_and, Bool.and_eq_true,
-      decide_eq_true_eq, List.any_eq_true]
-    constructor
-    · rintro ⟨t, ht, ⟨⟨⟨hop, hm⟩, hfit⟩, heq⟩⟩
-      obtain ⟨hq, hinp, htop, hwork⟩ := (surfMatches_surfRegs_iff x u t).mp hm
-      refine ⟨t.1, t.2.2.2.2, hq, ?_, hop, (happ_iff _).mpr ⟨hfit, heq⟩⟩
-      rw [hinp, hwork, htop]; exact (mem_auxInstructions M t).mp ht
-    · rintro ⟨q, act, hq, htr, hop, happ⟩
-      obtain ⟨hfit, heq⟩ := (happ_iff _).mp happ
-      refine ⟨(q, u.inputSymbol, u.workTapeSymbols, u.topSym, act),
-        (mem_auxInstructions M _).mpr htr, ⟨⟨⟨hop, ?_⟩, hfit⟩, heq⟩⟩
-      exact (surfMatches_surfRegs_iff x u _).mpr ⟨hq, rfl, rfl, rfl⟩
-  · have happ_iff (act : Turing.Action k Bool State') :
-        applyBoundedTapes? act v' u.topSym = some v ↔
-          actionFitsWindow s (surfRegs v') act = true ∧
-            surfID v = Cslib.Radix.pack
-              (surfRadix (Fintype.card State') (Fintype.card StackSym) n s)
-              (nextSurfRegs n s (surfRegs v') act (optStackCode u.topSym)) := by
-      simpa only [List.length_ofFn] using applyBoundedTapes?_eq_some_iff_regs act v' v u.topSym
-    rw [boundedPopStep_iff]
+  · rw [boundedPushStep_iff]
+    simpa only [pushSurfBool, validSurface_surfID_ofFn, readSurfReg_surfID_ofFn, Bool.true_and]
+      using surfStepAnyBool_surfID_iff M x u u' (.push γ) (some γ)
+  · rw [boundedPopStep_iff]
     have htopU : readSurfReg (k := k)
         (surfRadix (Fintype.card State') (Fintype.card StackSym) n s)
-        (surfID u) .topSym = optStackCode u.topSym := by rw [hregU]; rfl
-    simp only [popSurfBool, hvalV', hvalV, hregV', htopU, surfRegs, Bool.true_and, Bool.and_eq_true,
-      decide_eq_true_eq, List.any_eq_true]
-    constructor
-    · rintro ⟨htopV, t, ht, ⟨⟨⟨hop, hm⟩, hfit⟩, heq⟩⟩
-      obtain ⟨hq, hinp, htop, hwork⟩ := (surfMatches_surfRegs_iff x v' t).mp hm
-      have hvTop : v'.topSym = some γ := optStackCode_injective htopV
-      refine ⟨hvTop, t.1, t.2.2.2.2, hq, ?_, hop, (happ_iff _).mpr ⟨hfit, heq⟩⟩
-      rw [hinp, hwork, ← hvTop, htop]; exact (mem_auxInstructions M t).mp ht
-    · rintro ⟨hvTop, q, act, hq, htr, hop, happ⟩
-      obtain ⟨hfit, heq⟩ := (happ_iff _).mp happ
-      refine ⟨congrArg optStackCode hvTop, (q, v'.inputSymbol, v'.workTapeSymbols, some γ, act),
-        (mem_auxInstructions M _).mpr htr, ⟨⟨⟨hop, ?_⟩, hfit⟩, heq⟩⟩
-      exact (surfMatches_surfRegs_iff x v' _).mpr ⟨hq, rfl, hvTop, rfl⟩
+        (surfID u) .topSym = optStackCode u.topSym := by rw [readSurfReg_surfID_ofFn]; rfl
+    simp only [popSurfBool, validSurface_surfID_ofFn, readSurfReg_surfID_ofFn, htopU, surfRegs,
+      Bool.true_and, Bool.and_eq_true, decide_eq_true_eq, optStackCode_injective.eq_iff]
+    refine and_congr_right fun hvTop => ?_
+    simpa only [hvTop] using surfStepAnyBool_surfID_iff M x v' v .pop u.topSym
 
 /-- Query index of a packed surface ID: `inputPos - 1`. -/
 noncomputable def surfQueryIdx (n s u : ℕ) : ℕ :=
@@ -1140,27 +1098,23 @@ private theorem nextSurfRegs_inSpace (c : ℕ) {n newTop : α → ℕ} {r : α �
         setTernaryDigit_inSpace c (symbolCode sym) hn (hr (.workTape i))
           (budget_natMin (hr (.workPos i)) hW) fun _ => Nat.min_le_right _ _
 
-open scoped Classical in
-private theorem surfStepEntry_inSpace (c : ℕ) (bIn : Bool) (op : StackOp StackSym)
-    (t : AuxInstruction k StackSym State') {n B target topCode : α → ℕ}
-    {r : α → SurfReg k → ℕ} (hn : ComputableInSpace n encIn encNat Bs)
-    (hB : ComputableInSpace B encIn encNat Bs)
+private theorem surfStepAnyBool_inSpace (M : AuxPDA k Bool StackSym State') (c : ℕ) (bIn : Bool)
+    (op : StackOp StackSym) {n target topCode : α → ℕ} {r : α → SurfReg k → ℕ}
+    (hn : ComputableInSpace n encIn encNat Bs)
     (htarget : ComputableInSpace target encIn encNat Bs)
     (hr : ∀ reg, ComputableInSpace (fun a => r a reg) encIn encNat Bs)
     (htop : ComputableInSpace topCode encIn encNat Bs) :
     ComputableInSpace
-      (fun a =>
-        let (_, _, _, _, act) := t
-        decide (act.stackOp = op) &&
-        surfMatches (n a) (c * (Nat.log2 (n a) + 1)) (r a) bIn t &&
-        actionFitsWindow (c * (Nat.log2 (n a) + 1)) (r a) act.tape &&
-        decide (target a = Cslib.Radix.pack (B a) (nextSurfRegs (n a) (c * (Nat.log2 (n a) + 1))
-          (r a) act.tape (topCode a))))
+      (fun a => surfStepAnyBool M (n a) (c * (Nat.log2 (n a) + 1)) (r a) op (target a)
+        (topCode a) bIn)
       encIn encBool Bs := by
-  have := surfMatches_inSpace c bIn t hn hr
-  have := actionFitsWindow_inSpace c t.2.2.2.2.tape hn hr
-  have := pack_inSpace hB (nextSurfRegs_inSpace c t.2.2.2.2.tape hn hr htop)
-  space
+  classical
+  have hB := surfRadix_inSpace (Fintype.card State') (Fintype.card StackSym) c hn
+  refine any_inSpace (auxInstructions M) fun t => by
+    have := surfMatches_inSpace c bIn t hn hr
+    have := actionFitsWindow_inSpace c t.2.2.2.2.tape hn hr
+    have := pack_inSpace hB (nextSurfRegs_inSpace c t.2.2.2.2.tape hn hr htop)
+    space
 
 theorem staySurfBool_inSpace (M : AuxPDA k Bool StackSym State') (c : ℕ) (bIn : Bool)
     {n u v : α → ℕ}
@@ -1170,13 +1124,11 @@ theorem staySurfBool_inSpace (M : AuxPDA k Bool StackSym State') (c : ℕ) (bIn 
     ComputableInSpace
       (fun a => staySurfBool M (n a) (c * (Nat.log2 (n a) + 1)) (u a) (v a) bIn)
       encIn encBool Bs := by
-  classical
   have hB := surfRadix_inSpace (Fintype.card State') (Fintype.card StackSym) c hn
   have hr := readSurfReg_inSpace (k := k) hB hu
   have := validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hu
   have := validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hv
-  have := any_inSpace (auxInstructions M) fun t =>
-    surfStepEntry_inSpace c bIn .stay t hn hB hv hr (hr .topSym)
+  have := surfStepAnyBool_inSpace M c bIn .stay hn hv hr (hr .topSym)
   space [staySurfBool]
 
 theorem pushPopSurfBool_inSpace (M : AuxPDA k Bool StackSym State') (c : ℕ) (b1 b2 : Bool)
@@ -1189,7 +1141,6 @@ theorem pushPopSurfBool_inSpace (M : AuxPDA k Bool StackSym State') (c : ℕ) (b
     ComputableInSpace
       (fun a => pushPopSurfBool M (n a) (c * (Nat.log2 (n a) + 1)) (u a) (u' a) (v' a) (v a) b1 b2)
       encIn encBool Bs := by
-  classical
   have hB := surfRadix_inSpace (Fintype.card State') (Fintype.card StackSym) c hn
   have hru := readSurfReg_inSpace (k := k) hB hu
   have hrv' := readSurfReg_inSpace (k := k) hB hv'
@@ -1198,10 +1149,9 @@ theorem pushPopSurfBool_inSpace (M : AuxPDA k Bool StackSym State') (c : ℕ) (b
   have := validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hv'
   have := validSurface_inSpace (k := k) (StackSym := StackSym) (State' := State') c hn hv
   refine any_inSpace (Finset.univ.toList : List StackSym) fun γ => by
-    have := any_inSpace (auxInstructions M) fun t =>
-      surfStepEntry_inSpace c b1 (.push γ) t hn hB hu' hru (budget_const (optStackCode (some γ)))
-    have := any_inSpace (auxInstructions M) fun t =>
-      surfStepEntry_inSpace c b2 .pop t hn hB hv hrv' (hru .topSym)
+    have := surfStepAnyBool_inSpace M c b1 (.push γ) hn hu' hru
+      (budget_const (optStackCode (some γ)))
+    have := surfStepAnyBool_inSpace M c b2 .pop hn hv hrv' (hru .topSym)
     space [pushSurfBool, popSurfBool]
 
 theorem acceptSurfBool_inSpace (c : ℕ) {n v : α → ℕ}
@@ -1341,7 +1291,6 @@ theorem auxPDA_balancedCircuit_iff {k : ℕ} {StackSym State : Type}
       R).Eval .output ↔ M.Accepts (List.ofFn x) := by
   intro M' S R
   have hlen : (List.ofFn x).length = n := List.length_ofFn
-  rw [AuxPDACompiler.accepts_iff_exists_boundedRealTree hs ht]
   constructor
   · intro hev
     obtain ⟨v, hacc, ⟨T⟩⟩ := balancedCircuit_eval_output_sound hev
@@ -1352,14 +1301,11 @@ theorem auxPDA_balancedCircuit_iff {k : ℕ} {StackSym State : Type}
     have hbvAcc : bv.IsAcceptingEmpty := by
       rw [← acceptSurfBool_surfID_ofFn_iff x bv, hbv]
       exact hacc
-    have hMacc : M.Accepts (List.ofFn x) := by
-      obtain ⟨d, hd⟩ := AuxPDACompiler.realTree_toRealizable Tsurf
-      rw [toSurface_initBoundedSurface] at hd
-      exact withEmptyStackHalt_accepts_iff.mp <|
-        (accepts_iff_exists_realizable_of_emptyStackHalt withEmptyStackHalt_halted_stack_nil).mpr
-          ⟨bv.toSurface, d, hbvAcc.1, hbvAcc.2, hd⟩
-    exact (AuxPDACompiler.accepts_iff_exists_boundedRealTree hs ht).mp hMacc
-  · rintro ⟨bv, hbvAcc, T, hsz⟩
+    exact (AuxPDACompiler.accepts_iff_exists_boundedRealTree_of_runsInSpace hs).mpr
+      ⟨bv, hbvAcc, ⟨Tsurf⟩⟩
+  · intro hMacc
+    obtain ⟨bv, hbvAcc, T, hsz⟩ :=
+      (AuxPDACompiler.accepts_iff_exists_boundedRealTree hs ht).mp hMacc
     have hacc : acceptSurfBool (k := k) (StackSym := StackSym) (State' := Option State) n s
         (surfID bv) = true := (acceptSurfBool_surfID_ofFn_iff x bv).mpr hbvAcc
     have hstartEq : (⟨surfID (initBoundedSurface M' (List.ofFn x) s),
@@ -1397,105 +1343,6 @@ theorem auxPDA_balancedCircuitFin_iff {k : ℕ} {StackSym State : Type}
     LayeredSemiUnboundedCircuit.reindex_eval_iff] using
     auxPDA_balancedCircuit_iff M w.get
       (by simpa only [List.ofFn_get] using hs) (by simpa only [List.ofFn_get] using ht)
-
-private theorem realTree_cast {V : Type*} {stay : V → V → Prop}
-    {pushPop : V → V → V → V → Prop} {u v : V} (u' v' : V) (hu : u = u') (hv : v = v')
-    (T : RealTree stay pushPop u v) :
-    Nonempty (RealTree stay pushPop u' v') :=
-  hu ▸ hv ▸ ⟨T⟩
-
-private theorem exists_boundedRealTree_of_sameHeightRun {k : ℕ} {StackSym State : Type*}
-    {input : List Bool} {s : ℕ} {M : AuxPDA k Bool StackSym State}
-    (p : M.RunPath input) (hsame : SameHeightRun p)
-    (hfits : ∀ c ∈ p, c.surface.storage.FitsIn (fun _ => s)) :
-    Nonempty (RealTree (M.BoundedStayStep (input := input) (s := s))
-      (M.BoundedPushPopStep (input := input) (s := s))
-      (BoundedSurfaceCfg.ofSurface p.head.surface (hfits p.head p.head_mem))
-      (BoundedSurfaceCfg.ofSurface p.last.surface (hfits p.last p.last_mem))) := by
-  induction p using (measure RelSeries.length).wf.induction with
-  | h p ih =>
-    match hlen : p.length with
-    | 0 =>
-      have hlast : p.last = p.head := congrArg p (Fin.ext hlen)
-      exact realTree_cast _ _ rfl (BoundedSurfaceCfg.toSurface_injective (by simp [hlast]))
-        (.refl (BoundedSurfaceCfg.ofSurface p.head.surface (hfits p.head p.head_mem)))
-    | 1 =>
-      exact ⟨.stay (by simpa only [BoundedStayStep, BoundedSurfaceCfg.toSurface_ofSurface] using
-        (hsame.stayStep_and_stack_eq_of_length_one hlen).1)⟩
-    | _ + 2 =>
-      rcases sameHeightRun_split_ge_two p hlen hsame with
-        ⟨j, hjpos, hjlt, h1, h2⟩ |
-        ⟨γ, pmid, hmidLen, hmidSame, hmidSub, hmidHeadStack, hpush, hpopFn⟩
-      · have hfits1 : ∀ c ∈ p.take j, c.surface.storage.FitsIn (fun _ => s) := fun c ⟨i, hi⟩ =>
-          hfits c ⟨Fin.castLE j.isLt i, hi⟩
-        have hfits2 : ∀ c ∈ p.drop j, c.surface.storage.FitsIn (fun _ => s) :=
-          fun c ⟨⟨iv, hiv⟩, hi⟩ => by
-            dsimp only [RelSeries.drop] at hiv hi
-            exact hfits c ⟨⟨iv + j.val, by omega⟩, hi⟩
-        obtain ⟨T₁⟩ := ih (p.take j) hjlt h1 hfits1
-        have hdrop : (p.drop j).length < p.length := by
-          rw [RelSeries.drop_length]
-          exact Nat.sub_lt (hjpos.trans hjlt) hjpos
-        obtain ⟨T₂⟩ := ih (p.drop j) hdrop h2 hfits2
-        obtain ⟨T₁'⟩ := realTree_cast
-          (BoundedSurfaceCfg.ofSurface p.head.surface (hfits p.head p.head_mem))
-          (BoundedSurfaceCfg.ofSurface (p.drop j).head.surface (hfits2 _ (p.drop j).head_mem))
-          (BoundedSurfaceCfg.toSurface_injective (by simp [RelSeries.head_take]))
-          (BoundedSurfaceCfg.toSurface_injective
-            (by simp [RelSeries.last_take, RelSeries.head_drop])) T₁
-        obtain ⟨T₂'⟩ := realTree_cast _
-          (BoundedSurfaceCfg.ofSurface p.last.surface (hfits p.last p.last_mem)) rfl
-          (BoundedSurfaceCfg.toSurface_injective (by simp [RelSeries.last_drop])) T₂
-        exact ⟨.trans T₁' T₂'⟩
-      · have hfitsMid : ∀ c ∈ pmid, c.surface.storage.FitsIn (fun _ => s) := fun c hc =>
-          hfits c (hmidSub c hc)
-        have hmid : pmid.length < p.length := by rw [hmidLen, hlen]; omega
-        obtain ⟨Tmid⟩ := ih pmid hmid hmidSame hfitsMid
-        obtain ⟨-, hpop⟩ := hpopFn (hmidSame.last_stack_eq.trans hmidHeadStack)
-        refine ⟨.pushPop ⟨γ, ?_, ?_⟩ Tmid⟩
-        · simpa only [BoundedPushStep, BoundedSurfaceCfg.toSurface_ofSurface] using hpush
-        · unfold BoundedPopStep
-          rwa [BoundedSurfaceCfg.toSurface_ofSurface, BoundedSurfaceCfg.toSurface_ofSurface]
-
-private theorem accepts_iff_exists_boundedRealTree_of_runsInSpace
-    {k : ℕ} {StackSym State : Type*} {input : List Bool} {s : ℕ}
-    {M : AuxPDA k Bool StackSym State} (hs : M.RunsInSpace input s) :
-    M.Accepts input ↔
-      ∃ v : BoundedSurfaceCfg k StackSym (Option State) input s,
-        v.IsAcceptingEmpty ∧
-        Nonempty (RealTree
-          (M.withEmptyStackHalt.BoundedStayStep (input := input) (s := s))
-          (M.withEmptyStackHalt.BoundedPushPopStep (input := input) (s := s))
-          (initBoundedSurface M.withEmptyStackHalt input s) v) := by
-  constructor
-  · intro hacc
-    obtain ⟨p, hhalt, hout⟩ := withEmptyStackHalt_accepts_iff.mpr hacc
-    have hs' := withEmptyStackHalt_runsInSpace hs
-    have hstack : p.last.stack = [] := withEmptyStackHalt_halted_stack_nil p hhalt
-    have hsame : SameHeightRun p.toRunPath :=
-      ⟨by simp [hstack, p.head_eq], fun _ => by simp [p.head_eq]⟩
-    have hfits : ∀ c ∈ p.toRunPath, c.surface.storage.FitsIn (fun _ => s) := by
-      rintro c ⟨i, rfl⟩
-      let pi : M.withEmptyStackHalt.ComputationPath input :=
-        ⟨p.toRunPath.take i, by rw [RelSeries.head_take]; exact p.head_eq⟩
-      have hle : ∀ j, pi.spaceUsedByTape j ≤ s := fun j =>
-        (Finset.single_le_sum (fun m _ => Nat.zero_le _) (Finset.mem_univ j)).trans (hs' pi)
-      exact RelSeries.last_take p.toRunPath i ▸ Turing.Storage.FitsIn_mono hle pi.storage_fitsIn
-    obtain ⟨T⟩ := exists_boundedRealTree_of_sameHeightRun p.toRunPath hsame hfits
-    let v := BoundedSurfaceCfg.ofSurface p.toRunPath.last.surface
-      (hfits p.toRunPath.last p.toRunPath.last_mem)
-    obtain ⟨T'⟩ := realTree_cast (initBoundedSurface M.withEmptyStackHalt input s) v
-      (BoundedSurfaceCfg.toSurface_injective (by simp [p.head_eq]; rfl)) rfl T
-    refine ⟨v, ⟨?_, List.head?_eq_none_iff.mpr hstack⟩, ⟨T'⟩⟩
-    change v.toSurface.IsAccepting
-    simpa only [v, BoundedSurfaceCfg.toSurface_ofSurface, Cfg.isAccepting_surface_iff] using
-      ⟨hhalt, hout⟩
-  · rintro ⟨v, hvAcc, ⟨T⟩⟩
-    obtain ⟨d, hd⟩ := AuxPDACompiler.realTree_toRealizable T
-    rw [toSurface_initBoundedSurface] at hd
-    exact withEmptyStackHalt_accepts_iff.mp <|
-      (accepts_iff_exists_realizable_of_emptyStackHalt withEmptyStackHalt_halted_stack_nil).mpr
-        ⟨v.toSurface, d, hvAcc.1, hvAcc.2, hd⟩
 
 /-- **Unbounded-time packed realizability characterization of `AuxPDA` acceptance**: under work
 space `s` (with no time bound), `M` accepts `w` iff there exists an accepting empty-stack packed
@@ -1540,7 +1387,7 @@ theorem auxPDA_accepts_iff_exists_packedRealTree {k : ℕ} {StackSym State : Typ
             ⟨startSurfID M' n s, startSurfID_lt M' n s⟩ v) := by
     intro n x hsx M' S
     have hlen : (List.ofFn x).length = n := List.length_ofFn
-    rw [accepts_iff_exists_boundedRealTree_of_runsInSpace hsx]
+    rw [AuxPDACompiler.accepts_iff_exists_boundedRealTree_of_runsInSpace hsx]
     constructor
     · rintro ⟨bv, hbvAcc, ⟨T⟩⟩
       have hacc : acceptSurfBool (k := k) (StackSym := StackSym) (State' := Option State) n s

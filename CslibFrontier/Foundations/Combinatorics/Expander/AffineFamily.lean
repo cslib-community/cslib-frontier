@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.AffineTower
 public import CslibFrontier.Foundations.Combinatorics.Expander.Family
-public import CslibFrontier.Foundations.Combinatorics.Expander.TowerFamily
+public import CslibFrontier.Foundations.Combinatorics.Expander.Tower
 public import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum.Prime
 

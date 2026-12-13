@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -35,11 +36,13 @@ of approximate equilibria; no running time is claimed.
 * **A `1/2`-approximate equilibrium with support of size at most two.** Take any row `i₀`, a
   best-response column `j₀` to `i₀`, and a best-response row `i₁` to `j₀`. Then
   `((1/2) e_{i₀} + (1/2) e_{i₁}, e_{j₀})` is a `1/2`-approximate Nash equilibrium
-  (`BimatrixGame.isApproxNash_half_dmp`). This is the construction of
-  [DaskalakisMehtaPapadimitriou2006], Section 3, Theorem 1 (covering the game-theoretic output
-  guarantee for `[0, 1]` payoffs and two successive pure best responses, without machine runtime);
-  [Papadimitriou2007], Section 2.6.6, p. 45, reports that `1/2`-approximate equilibria are easy to
-  compute and does not print the construction.
+  (`BimatrixGame.isApproxNash_half_dmp`, with existential corollary
+  `BimatrixGame.exists_dmp_half_isApproxNash`). This proves the game-theoretic output and
+  `(2, 1)`-support existence step over `ℝ` without a machine running-time claim, after the
+  algorithmic construction of [DaskalakisMehtaPapadimitriou2006] (WINE 2006 full text paywalled,
+  internal theorem locator unverified; the Springer abstract claims a linear-time algorithm,
+  while [Papadimitriou2007], Section 2.6.6, p. 45 summarizes easy computability without printing
+  the construction; the linear-time machine bound remains open under #7789).
 * **`ε`-approximate equilibria that are uniform on small multisets**
   ([TardosVazirani2007], Exercise 1.6, p. 27; sampling argument after
   [LiptonMarkakisMehta2003], Section 3). For every `ε > 0` and every integer
@@ -318,14 +321,16 @@ theorem isApproxNash_iff_isApproxMixedNash :
   · linarith [h₂ (ULift.up j), expectedCost_toCostGame_true G x hy.sum_eq_one,
       deviationCost_toCostGame_column G x hy.sum_eq_one j]
 
-/-! #### Daskalakis–Mehta–Papadimitriou `1/2`-approximate Nash equilibrium -/
+/-! #### Two-step best-response `1/2`-approximate Nash output bound -/
 
-/-- **Daskalakis–Mehta–Papadimitriou `(1/2)`-Nash theorem** ([DaskalakisMehtaPapadimitriou2006],
-Section 3, Theorem 1; cited in [Papadimitriou2007], Section 2.6.6, p. 45): in any bimatrix game
-with payoffs in `[0, 1]`, if `i₀` is any row, `j₀` maximizes `G.B i₀ ·` (pure best response of
-player 2 to `i₀`), and `i₁` maximizes `G.A · j₀` (pure best response of player 1 to `j₀`), then
-`((1/2) e_{i₀} + (1/2) e_{i₁}, e_{j₀})` is an additive `(1/2)`-approximate Nash equilibrium. This
-covers the game-theoretic output guarantee without a machine running-time claim. -/
+/-- Game-theoretic output-bound step behind the `(1/2)`-approximate Nash construction (after
+[DaskalakisMehtaPapadimitriou2006], whose paywalled WINE 2006 abstract claims a linear-time
+algorithm with internal theorem locator unverified; cf. [Papadimitriou2007], Section 2.6.6, p. 45;
+no machine running-time claim is made here, and the linear-time machine bound remains open under
+#7789): in any bimatrix game with payoffs in `[0, 1]`, if `i₀` is any row, `j₀` maximizes
+`G.B i₀ ·` (pure best response of player 2 to `i₀`), and `i₁` maximizes `G.A · j₀` (pure best
+response of player 1 to `j₀`), then `((1/2) e_{i₀} + (1/2) e_{i₁}, e_{j₀})` is an additive
+`(1/2)`-approximate Nash equilibrium. -/
 theorem isApproxNash_half_dmp [DecidableEq M] [DecidableEq N]
     (hA : ∀ i j, G.A i j ∈ Set.Icc 0 1) (hB : ∀ i j, G.B i j ∈ Set.Icc 0 1)
     (i₀ : M) {j₀ : N} (hj₀ : ∀ j, G.B i₀ j ≤ G.B i₀ j₀)
@@ -486,16 +491,10 @@ theorem exists_uniformMultiset_isApproxNash_of_lt [DecidableEq M] [DecidableEq N
   have hlog_pos : 0 < Real.log S := Real.log_pos (by linarith)
   have hk_real_pos : (0 : ℝ) < k := lt_trans (div_pos (by positivity) (by positivity)) hk
   have hk_pos : 0 < k := Nat.cast_pos.1 hk_real_pos
-  have hexp_lt : Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2) < S⁻¹ := by
-    rw [← Real.exp_log (inv_pos.2 hS_pos), Real.exp_lt_exp, Real.log_inv]
-    rw [div_lt_iff₀ (sq_pos_of_pos hε)] at hk
-    linarith
+  have hk' : 2 * Real.log S < (k : ℝ) * ε ^ 2 := (div_lt_iff₀ (sq_pos_of_pos hε)).1 hk
   have htail_of_lt : ∀ {c : ℝ}, 0 < c → c < S →
-      c * Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2) < 1 := fun {c} hc hcS =>
-    calc c * Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2)
-        < c * S⁻¹ := mul_lt_mul_of_pos_left hexp_lt hc
-      _ < S * S⁻¹ := mul_lt_mul_of_pos_right hcS (inv_pos.2 hS_pos)
-      _ = 1 := mul_inv_cancel₀ hS_pos.ne'
+      c * Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2) < 1 := fun {c} hc hcS => by
+    real_log [hcS]
   have htail_M : 2 * (Fintype.card M : ℝ) * Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2) < 1 :=
     htail_of_lt (by positivity) (by linarith)
   have htail_N : 2 * (Fintype.card N : ℝ) * Real.exp (-2 * (k : ℝ) * (ε / 2) ^ 2) < 1 :=

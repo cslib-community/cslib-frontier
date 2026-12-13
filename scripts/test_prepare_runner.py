@@ -185,10 +185,12 @@ class PrepareRunnerTests(unittest.TestCase):
             "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && "
             "vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && "
             "vars.MERGE_GROUP_RUNNER || github.event_name == 'pull_request' && "
-            "vars.PR_BUILD_RUNNER || 'ubuntu-24.04' }}"
+            "vars.PR_BUILD_RUNNER || github.event_name == 'workflow_dispatch' && "
+            "github.ref == 'refs/heads/bump/next' && vars.BUMP_BUILD_RUNNER || 'ubuntu-24.04' }}"
         )
         control_shared_selected = (
             "${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || "
+            "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' || "
             "github.event_name == 'merge_group' || github.event_name == 'pull_request') && "
             "vars.CONTROL_RUNNER || 'ubuntu-latest' }}"
         )
@@ -196,8 +198,16 @@ class PrepareRunnerTests(unittest.TestCase):
             "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && "
             "vars.CONTROL_RUNNER || 'ubuntu-latest' }}"
         )
+        control_bump_selected = (
+            "${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next' && "
+            "vars.CONTROL_RUNNER || 'ubuntu-latest' }}"
+        )
         control_pr_selected = (
             "${{ github.event_name == 'pull_request' && vars.CONTROL_RUNNER || 'ubuntu-latest' }}"
+        )
+        control_cleanup_selected = (
+            "${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || "
+            "github.event_name == 'schedule') && vars.CONTROL_RUNNER || 'ubuntu-latest' }}"
         )
         docs_selected = (
             "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && "
@@ -213,10 +223,11 @@ class PrepareRunnerTests(unittest.TestCase):
                 "prune-lake-caches": control_main_selected,
                 "ci-checks": control_shared_selected,
                 "publish-gcs-cache": control_main_selected,
-                "publish-bump-cache": "ubuntu-latest",
+                "publish-bump-cache": control_bump_selected,
                 "publish-mit-cache": control_main_selected,
                 "pr-notices": control_pr_selected,
             },
+            "merge-queue-cleanup.yml": {"cancel-stale-merge-groups": control_cleanup_selected},
             "pr-title.yml": {"check-title": control_pr_selected},
             "docs.yml": {"docs": docs_selected, "deploy": "ubuntu-latest"},
         }

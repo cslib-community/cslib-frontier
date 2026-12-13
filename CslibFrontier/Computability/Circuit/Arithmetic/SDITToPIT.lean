@@ -410,33 +410,34 @@ private enc_structure encBirdEntryIn : BirdEntryIn where
   stage : encUnary,
   pos : encUnary
 
+@[local fun_prop]
 private theorem computableInPolyTime_birdStepGates :
     ComputableInPolyTime
       (fun q : BirdStepIn => birdStepGates q.size q.stage q.pos q.col)
       encBirdStepIn (encList (Circuit.encGate encRatArithOp)) := by
   polytime [birdStepGates, birdEntryBase, birdEntrySize]
 
+@[local fun_prop]
 private theorem computableInPolyTime_birdFinishEntryGates :
     ComputableInPolyTime
       (fun q : BirdEntryIn => birdFinishEntryGates q.size q.stage q.pos)
       encBirdEntryIn (encList (Circuit.encGate encRatArithOp)) := by
   polytime [birdFinishEntryGates, birdEntryBase, birdEntrySize]
 
+@[local fun_prop]
 private theorem computableInPolyTime_birdEntryGates :
     ComputableInPolyTime
       (fun q : BirdEntryIn => birdEntryGates q.size q.stage q.pos)
       encBirdEntryIn (encList (Circuit.encGate encRatArithOp)) := by
-  have _ := computableInPolyTime_birdStepGates
-  have _ := computableInPolyTime_birdFinishEntryGates
   have _ : ComputableInPolyTime
-      (fun q : BirdEntryIn => birdAccumPrefix q.size q.stage q.pos q.size)
-      encBirdEntryIn (encList (Circuit.encGate encRatArithOp)) := by
-    exact flatMapWithInput (by polytime)
-      (computableInPolyTime_birdStepGates.comp (by polytime : ComputableInPolyTime
-        (fun er : BirdEntryIn × ℕ => BirdStepIn.mk er.1.size er.1.stage er.1.pos er.2)
-        (encProd encBirdEntryIn encUnary) encBirdStepIn))
-  polytime [birdEntryGates]
+      (fun er : BirdEntryIn × ℕ => birdStepGates er.1.size er.1.stage er.1.pos er.2)
+      (encProd encBirdEntryIn encUnary) (encList (Circuit.encGate encRatArithOp)) :=
+    computableInPolyTime_birdStepGates.comp (by polytime : ComputableInPolyTime
+      (fun er : BirdEntryIn × ℕ => BirdStepIn.mk er.1.size er.1.stage er.1.pos er.2)
+      (encProd encBirdEntryIn encUnary) encBirdStepIn)
+  polytime [birdEntryGates, birdAccumPrefix]
 
+@[local fun_prop]
 private theorem computableInPolyTime_birdHeaderGates :
     ComputableInPolyTime
       (fun n : ℕ => birdHeaderGates (n - 1))
@@ -448,19 +449,13 @@ theorem computableInPolyTime_code_birdDetCircuit :
     ComputableInPolyTime (fun n => (birdDetCircuit n).code) encUnary encRatArithCode := by
   suffices ComputableInPolyTime birdDetCode encUnary encRatArithCode from
     this.of_enc_eq fun n => by rw [code_birdDetCircuit]
-  have _ := computableInPolyTime_birdHeaderGates
-  have hstage : ComputableInPolyTime
-      (fun q : ℕ × ℕ => birdStagePrefix q.1 q.2 (q.1 * q.1))
-      (encProd encUnary encUnary) (encList (Circuit.encGate encRatArithOp)) :=
-    flatMapWithInput (by polytime)
-      (computableInPolyTime_birdEntryGates.comp (by polytime : ComputableInPolyTime
-        (fun q : (ℕ × ℕ) × ℕ => BirdEntryIn.mk q.1.1 q.1.2 q.2)
-        (encProd (encProd encUnary encUnary) encUnary) encBirdEntryIn))
   have _ : ComputableInPolyTime
-      (fun n : ℕ => birdStagesPrefix n (n - 1))
-      encUnary (encList (Circuit.encGate encRatArithOp)) :=
-    flatMapWithInput (by polytime) hstage
-  polytime [birdDetCode, birdEntrySize]
+      (fun q : (ℕ × ℕ) × ℕ => birdEntryGates q.1.1 q.1.2 q.2)
+      (encProd (encProd encUnary encUnary) encUnary) (encList (Circuit.encGate encRatArithOp)) :=
+    computableInPolyTime_birdEntryGates.comp (by polytime : ComputableInPolyTime
+      (fun q : (ℕ × ℕ) × ℕ => BirdEntryIn.mk q.1.1 q.1.2 q.2)
+      (encProd (encProd encUnary encUnary) encUnary) encBirdEntryIn)
+  polytime [birdDetCode, birdStagesPrefix, birdStagePrefix, birdEntrySize]
 
 private noncomputable abbrev birdPolyInterp (n : ℕ) :
     Interpretation (arithSignature ℚ) (MvPolynomial (Fin (n * n)) ℚ) :=
@@ -1097,11 +1092,7 @@ private theorem computableInPolyTime_code_sditEntryCircuit {α : Type} {enc : α
     (hcol : ComputableInPolyTime col enc encNat) :
     ComputableInPolyTime (fun a => (sditEntryCircuit (mat a) (row a) (col a)).code)
       enc encRatArithCode := by
-  have hvars : ComputableInPolyTime (fun a => (mat a).vars) enc (encList encNat) :=
-    SymbolicLinearMatrix.computableInPolyTime_vars.comp hmat
   have hm : ComputableInPolyTime (fun a => (mat a).vars.length) enc encNat := by polytime
-  have hterms : ComputableInPolyTime (fun a => (mat a).terms)
-      enc (encList encSymbolicMatrixTerm) := by polytime
   have hunit := computableInPolyTime_code_zeroGate hm
   have hleaf : ComputableInPolyTime
       (fun p : α × SymbolicMatrixTerm =>
@@ -1109,32 +1100,13 @@ private theorem computableInPolyTime_code_sditEntryCircuit {α : Type} {enc : α
           sditTermCircuit (mat p.1).vars.length ((mat p.1).vars.idxOf p.2.var) (p.2.coeff : ℚ)
         else
           Circuit.oneGate (σ := arithSignature ℚ) (ArithOp.const 0) Fin.elim0).code)
-      (encProd enc encSymbolicMatrixTerm) encRatArithCode := by
-    let encP := encProd enc encSymbolicMatrixTerm
-    have hfst := fst enc encSymbolicMatrixTerm
-    have hcond : ComputableInPolyTime
-        (fun p : α × SymbolicMatrixTerm =>
-          decide (p.2.row = row p.1 ∧ p.2.col = col p.1)) encP encBool := by polytime
-    have hidx_u : ComputableInPolyTime
-        (fun p : α × SymbolicMatrixTerm => (mat p.1).vars.idxOf p.2.var) encP encUnary :=
-      idxOfWithInput (hvars.comp hfst) (by polytime)
-    have hcoeff : ComputableInPolyTime
-        (fun p : α × SymbolicMatrixTerm => (p.2.coeff : ℚ)) encP encRat :=
-      rat_intCast.comp (by polytime)
-    have hterm_c := computableInPolyTime_code_sditTermCircuit
-      (hm.comp hfst) (unary_to_binary.comp hidx_u) hcoeff
-    exact Circuit.computableInPolyTime_code_ite hcond hterm_c (hunit.comp hfst)
-  have hleaves : ComputableInPolyTime
-      (fun a =>
-        ((mat a).terms.map fun t =>
-          if t.row = row a ∧ t.col = col a then
-            sditTermCircuit (mat a).vars.length ((mat a).vars.idxOf t.var) (t.coeff : ℚ)
-          else
-            Circuit.oneGate (σ := arithSignature ℚ) (ArithOp.const 0) Fin.elim0).map Circuit.code)
-      enc (encList encRatArithCode) := by
-    simpa only [List.map_map, Function.comp_def] using mapWithInput hterms hleaf
+      (encProd enc encSymbolicMatrixTerm) encRatArithCode :=
+    Circuit.computableInPolyTime_code_ite (by polytime)
+      (computableInPolyTime_code_sditTermCircuit (hm.comp (fst _ _)) (by polytime) (by polytime))
+      (hunit.comp (fst _ _))
   exact Circuit.computableInPolyTime_code_balanced hm
-    (const (Circuit.oneGate (σ := arithSignature ℚ) ArithOp.add _root_.id).code) hunit hleaves
+    (const (Circuit.oneGate (σ := arithSignature ℚ) ArithOp.add _root_.id).code) hunit
+    (by simpa only [List.map_map, Function.comp_def] using mapWithInput (by polytime) hleaf)
 
 /-- Multi-output circuit computing all `A.dim * A.dim` linear-form entries of `A` in row-major
 (`finProdFinEquiv`) order. -/
@@ -1150,30 +1122,17 @@ private theorem val_finProdFinEquiv_symm {m n : ℕ} (p : Fin (m * n)) :
 private theorem computableInPolyTime_code_sditLinearEntriesCircuit :
     ComputableInPolyTime (fun A => (sditLinearEntriesCircuit A).code)
       encSymbolicLinearMatrix encRatArithCode := by
-  have hm : ComputableInPolyTime (fun A : SymbolicLinearMatrix => A.vars.length)
-      encSymbolicLinearMatrix encNat := by polytime
-  have hk : ComputableInPolyTime (fun A : SymbolicLinearMatrix => A.dim * A.dim)
-      encSymbolicLinearMatrix encUnary := by polytime
-  refine Circuit.computableInPolyTime_code_pi hm hk ?_
+  refine Circuit.computableInPolyTime_code_pi (by polytime) (by polytime) ?_
   let encQ := Circuit.encWithFinUnary encSymbolicLinearMatrix (fun A => A.dim * A.dim)
-  have hA : ComputableInPolyTime (fun q : Σ A : SymbolicLinearMatrix, Fin (A.dim * A.dim) => q.1)
-      encQ encSymbolicLinearMatrix :=
-    Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ))
-  have hp : ComputableInPolyTime
-      (fun q : Σ A : SymbolicLinearMatrix, Fin (A.dim * A.dim) => q.2.val) encQ encNat :=
-    Circuit.computableInPolyTime_withFinUnary_val_binary (id' (encIn := encQ))
-  have hdim : ComputableInPolyTime
-      (fun q : Σ A : SymbolicLinearMatrix, Fin (A.dim * A.dim) => q.1.dim) encQ encNat :=
-    unary_to_binary.comp (by polytime)
-  have hrow : ComputableInPolyTime
-      (fun q : Σ A : SymbolicLinearMatrix, Fin (A.dim * A.dim) =>
-        (finProdFinEquiv.symm q.2).1.val) encQ encNat :=
-    (binary_div' hp hdim).of_enc_eq fun q => by rw [(val_finProdFinEquiv_symm q.2).1]
-  have hcol : ComputableInPolyTime
-      (fun q : Σ A : SymbolicLinearMatrix, Fin (A.dim * A.dim) =>
-        (finProdFinEquiv.symm q.2).2.val) encQ encNat :=
-    (binary_mod' hp hdim).of_enc_eq fun q => by rw [(val_finProdFinEquiv_symm q.2).2]
-  exact computableInPolyTime_code_sditEntryCircuit hA hrow hcol
+  have hA := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ))
+  have _ := Circuit.computableInPolyTime_withFinUnary_val_binary (id' (encIn := encQ))
+  exact computableInPolyTime_code_sditEntryCircuit hA
+    ((by polytime : ComputableInPolyTime
+      (fun q : Σ A : SymbolicLinearMatrix, Fin (A.dim * A.dim) => q.2.val / q.1.dim)
+      encQ encNat).of_enc_eq fun q => by rw [(val_finProdFinEquiv_symm q.2).1])
+    ((by polytime : ComputableInPolyTime
+      (fun q : Σ A : SymbolicLinearMatrix, Fin (A.dim * A.dim) => q.2.val % q.1.dim)
+      encQ encNat).of_enc_eq fun q => by rw [(val_finProdFinEquiv_symm q.2).2])
 
 /-- Typed single-output rational arithmetic circuit on `A.vars.length` inputs computing the Bird
 division-free determinant of `A.toRatFinMatrix`. -/
@@ -1190,20 +1149,12 @@ def compileSDITCircuitBody (A : SymbolicLinearMatrix) :
 /-- `compileSDITCircuit` is computable in deterministic polynomial time under
 `encSymbolicLinearMatrix` and `encRatArithCircuit 1`. -/
 theorem computableInPolyTime_compileSDITCircuit :
-    ComputableInPolyTime compileSDITCircuit encSymbolicLinearMatrix (encRatArithCircuit 1) := by
-  have hm_u : ComputableInPolyTime (fun A : SymbolicLinearMatrix => A.vars.length)
-      encSymbolicLinearMatrix encUnary := by polytime
-  have hm_b : ComputableInPolyTime (fun A : SymbolicLinearMatrix => A.vars.length)
-      encSymbolicLinearMatrix encNat := by polytime
-  have hdet : ComputableInPolyTime (fun A : SymbolicLinearMatrix => (birdDetCircuit A.dim).code)
-      encSymbolicLinearMatrix encRatArithCode :=
-    computableInPolyTime_code_birdDetCircuit.comp (by polytime)
-  have hcomp : ComputableInPolyTime
-      (fun A : SymbolicLinearMatrix => ((compileSDITCircuit A).2).code)
-      encSymbolicLinearMatrix encRatArithCode :=
-    Circuit.computableInPolyTime_code_comp hm_b hdet
-      computableInPolyTime_code_sditLinearEntriesCircuit
-  exact (hm_u.prod hcomp).of_enc_eq fun A =>
+    ComputableInPolyTime compileSDITCircuit encSymbolicLinearMatrix (encRatArithCircuit 1) :=
+  ((by polytime : ComputableInPolyTime (fun A : SymbolicLinearMatrix => A.vars.length)
+      encSymbolicLinearMatrix encUnary).prod
+    (Circuit.computableInPolyTime_code_comp (by polytime)
+      (computableInPolyTime_code_birdDetCircuit.comp (by polytime))
+      computableInPolyTime_code_sditLinearEntriesCircuit)).of_enc_eq fun A =>
     (Circuit.encCircuit_apply (σ := arithSignature ℚ) encRatArithOp (compileSDITCircuit A)).symm
 
 /-- The formal polynomial computed by `compileSDITCircuit A` equals `A.toRatFinMatrix.det`. -/
@@ -1337,44 +1288,27 @@ private theorem computableInPolyTime_ofGraphTerm :
                if u < v then 1 else -1
              else 0 } : SymbolicMatrixTerm))
       encGraphTermIn encSymbolicMatrixTerm := by
-  have hG : ComputableInPolyTime (fun q : GraphTermIn => q.graph) encGraphTermIn encGraph := by
-    polytime
-  have hu_u : ComputableInPolyTime (fun q : GraphTermIn => q.row) encGraphTermIn encUnary := by
-    polytime
-  have hv_u : ComputableInPolyTime (fun q : GraphTermIn => q.col) encGraphTermIn encUnary := by
-    polytime
-  have hu : ComputableInPolyTime (fun q : GraphTermIn => q.row) encGraphTermIn encNat :=
-    unary_to_binary.comp hu_u
-  have hv : ComputableInPolyTime (fun q : GraphTermIn => q.col) encGraphTermIn encNat :=
-    unary_to_binary.comp hv_u
-  have hvs := Graph.computableInPolyTime_distinctVertices.comp hG
-  have hn : ComputableInPolyTime
-      (fun q : GraphTermIn => q.graph.distinctVertices.length) encGraphTermIn encNat := by polytime
-  have hmin : ComputableInPolyTime (fun q : GraphTermIn => min q.row q.col)
+  have _ : ComputableInPolyTime (fun q : GraphTermIn => min q.row q.col)
       encGraphTermIn encNat :=
     (by polytime : ComputableInPolyTime
       (fun q : GraphTermIn => if q.row ≤ q.col then q.row else q.col)
       encGraphTermIn encNat).of_enc_eq
       fun q => congrArg encNat (min_def q.row q.col).symm
-  have hmax : ComputableInPolyTime (fun q : GraphTermIn => max q.row q.col)
+  have _ : ComputableInPolyTime (fun q : GraphTermIn => max q.row q.col)
       encGraphTermIn encNat :=
     (by polytime : ComputableInPolyTime
       (fun q : GraphTermIn => if q.row ≤ q.col then q.col else q.row)
       encGraphTermIn encNat).of_enc_eq
       fun q => congrArg encNat (max_def q.row q.col).symm
-  have hget_u : ComputableInPolyTime
-      (fun q : GraphTermIn => q.graph.distinctVertices.getD q.row 0) encGraphTermIn encNat :=
-    (listGetD 0).comp (hvs.prod hu_u)
-  have hget_v : ComputableInPolyTime
-      (fun q : GraphTermIn => q.graph.distinctVertices.getD q.col 0) encGraphTermIn encNat :=
-    (listGetD 0).comp (hvs.prod hv_u)
-  have hadj := Graph.computableInPolyTime_adjBool_comp hG hget_u hget_v
-  have hc1 : ComputableInPolyTime (fun _ : GraphTermIn => (1 : ℤ)) encGraphTermIn encIntBin :=
-    const 1
-  have hcm1 : ComputableInPolyTime (fun _ : GraphTermIn => (-1 : ℤ)) encGraphTermIn encIntBin :=
-    const (-1)
-  have hc0 : ComputableInPolyTime (fun _ : GraphTermIn => (0 : ℤ)) encGraphTermIn encIntBin :=
-    const 0
+  have _ := Graph.computableInPolyTime_adjBool_comp
+    (by polytime : ComputableInPolyTime (fun q : GraphTermIn => q.graph) encGraphTermIn encGraph)
+    (by polytime : ComputableInPolyTime
+      (fun q : GraphTermIn => q.graph.distinctVertices.getD q.row 0) encGraphTermIn encNat)
+    (by polytime : ComputableInPolyTime
+      (fun q : GraphTermIn => q.graph.distinctVertices.getD q.col 0) encGraphTermIn encNat)
+  have _ : ComputableInPolyTime (fun q : GraphTermIn => if q.row < q.col then (1 : ℤ) else -1)
+      encGraphTermIn encIntBin :=
+    ite_decide (unary_lt' (by polytime) (by polytime)) (const 1) (const (-1))
   polytime
 
 /-- Constructing `SymbolicLinearMatrix.ofGraph G` from an encoded `Graph` is computable in
@@ -1382,18 +1316,10 @@ deterministic polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_ofGraph :
     ComputableInPolyTime ofGraph encGraph encSymbolicLinearMatrix := by
-  have hn_u : ComputableInPolyTime (fun G : Graph => G.distinctVertices.length)
-      encGraph encUnary := by polytime
-  have hterms : ComputableInPolyTime
-      (fun G : Graph => (ofGraph G).terms) encGraph (encList encSymbolicMatrixTerm) := by
-    dsimp only [ofGraph]
-    have hmk : ComputableInPolyTime
-        (fun q : (Graph × ℕ) × ℕ => GraphTermIn.mk q.1.1 q.1.2 q.2)
-        (encProd (encProd encGraph encUnary) encUnary) encGraphTermIn := by
-      polytime
-    exact flatMapWithInput (by polytime)
-      (mapWithInput (by polytime) (computableInPolyTime_ofGraphTerm.comp hmk))
-  exact encSymbolicLinearMatrix_mk_polyTime hn_u hterms
+  have _ := computableInPolyTime_ofGraphTerm.comp (by polytime : ComputableInPolyTime
+    (fun q : (Graph × ℕ) × ℕ => GraphTermIn.mk q.1.1 q.1.2 q.2)
+    (encProd (encProd encGraph encUnary) encUnary) encGraphTermIn)
+  polytime [ofGraph]
 
 private def inducedFinGraph (G : Graph) : SimpleGraph (Fin G.distinctVertices.length) :=
   G.induced.comap G.vertexEquiv

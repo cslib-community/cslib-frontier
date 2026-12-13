@@ -67,8 +67,7 @@ theorem sampleCandidate_density_bounds {width n offset : ℕ} (h : offset < n) (
       ((((2 ^ width / (n - offset) + 1) * (n - offset) : ℕ) : ℝ≥0∞) /
         (2 ^ width : ℕ)) * ProbComp.eval (idealCandidate n offset) r := by
   let : NeZero (n - offset) := ⟨by omega⟩
-  have hword := PMF.uniformOfFintype_mul_div_bounds (by positivity : 0 < 2 ^ width)
-    (by omega : 0 < n - offset)
+  have hword := PMF.uniformOfFintype_mul_div_bounds (M := 2 ^ width) (d := n - offset)
   have hb := And.intro
     (PMF.mul_map_apply_le (fun k => (hword k).1) (fun k : Fin (n - offset) => offset + k.val) r)
     (PMF.map_apply_le_mul (fun k => (hword k).2) (fun k : Fin (n - offset) => offset + k.val) r)

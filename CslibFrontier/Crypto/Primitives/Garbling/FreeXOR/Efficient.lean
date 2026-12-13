@@ -34,15 +34,12 @@ projection certificate `phiXor_polyTime`.
 * `Cslib.Crypto.Garbling.FreeXOR.XorTopology`: topology together with XOR gate flags.
 * `Cslib.Crypto.Garbling.FreeXOR.encXorTopology`: encoding of `XorTopology`.
 * `Cslib.Crypto.Garbling.FreeXOR.phiXor`: side information revealing topology and XOR gate flags.
-* `Cslib.Crypto.Garbling.FreeXOR.xorFlags`: XOR gate flags projected from four-bit gate records
-  via `isXorTable`.
 
 ## Main results
 
 * `Cslib.Crypto.Garbling.FreeXOR.scheme_isEfficient`: Free-XOR garbling is efficient.
 * `Cslib.Crypto.Garbling.FreeXOR.phiXor_compatible`: `phiXor` agrees with `scheme`'s length
   readers.
-* `Cslib.Crypto.Garbling.FreeXOR.xorFlags_polyTime`: `xorFlags` is computed in polynomial time.
 * `Cslib.Crypto.Garbling.FreeXOR.phiXor_polyTime`: `phiXor` is computed in polynomial time.
 -/
 
@@ -84,21 +81,14 @@ theorem phiXor_compatible (hash : List Bool → List Bool → List Bool) :
 theorem isXorTable_polyTime : ComputableInPolyTime isXorTable encBits encBool := by
   realize_ppt [isXorTable]
 
-/-- Library construction (no cited definition): XOR-gate flags projected from four-bit gate
-records `(A, B, tt)` via `isXorTable`. -/
-@[expose] def xorFlags (gates : List (ℕ × ℕ × List Bool)) : List Bool :=
+/-- XOR-gate flags projected from four-bit gate records `(A, B, tt)` via `isXorTable`. -/
+private def xorFlags (gates : List (ℕ × ℕ × List Bool)) : List Bool :=
   gates.map fun (_, _, tt) => isXorTable tt
 
-/-- Library infrastructure (no cited result): `xorFlags` on a valid circuit's gate list equals
-`(phiXor.phi f).free`. -/
-theorem xorFlags_gateList (f : ValidCircuit) : xorFlags f.val.gateList = (phiXor.phi f).free := by
+private theorem xorFlags_gateList (f : ValidCircuit) :
+    xorFlags f.val.gateList = (phiXor.phi f).free := by
   simp only [xorFlags, phiXor, ConventionalCircuit.gateList, List.map_ofFn]
   exact congrArg List.ofFn (funext fun g => isXorTable_eq (f.val.G g))
-
-/-- Library infrastructure (no cited result): `xorFlags` is computed in polynomial time. -/
-theorem xorFlags_polyTime :
-    ComputableInPolyTime xorFlags (encList (encProd encNat (encProd encNat encBits))) encBits := by
-  realize_ppt [xorFlags, isXorTable]
 
 /-- `phiXor` runs in polynomial time from `encValidCircuit`. -/
 theorem phiXor_polyTime : ComputableInPolyTime phiXor.phi encValidCircuit encXorTopology :=

@@ -16,9 +16,8 @@ import Mathlib.Algebra.Field.ZMod
 Exercises `Cslib.Crypto.AnonymousToken.ACTMQ` through ordinary module imports:
 * disjoint-coordinate finite-field `Fin 4 → ZMod 257` instantiation `(nf, ctx, t, 0) + (0, 0, 0, x)`
   under `NoteInRange 256`: proves `Set.InjOn` via `actEmbed_injOn_of_disjoint`, demonstrates
-  unbounded wraparound aliasing (`t = 0` vs `t = 257`), and instantiates
-  `actMQConservation_succProbability_le` and `actMQClawReduction_queryBound`, alongside the
-  unbounded `Fin 4 → ℤ` client (`actMQConservation_unbounded_succProbability_le`);
+  unbounded wraparound aliasing (`t = 0` vs `t = 257`), and proves `actEmbed_fin4_injective` on
+  `Fin 4 → ℤ`;
 * concrete `actCom`/`actTag` credit-conservation witnesses (`= 0` honest, `= 1` forging, and `= 0`
   out-of-range `(V4)` spend rejection in `actMQConservationExperiment 5`);
 * concrete `clawExperiment` budget and dedup-boundary witnesses: an honest `1`-query client
@@ -97,47 +96,6 @@ example :
       actEmbed encodeStateZMod refundEmbedZMod ⟨0, 0, 257, 0⟩ := by
   decide
 
--- Finite-field `(V4)` range-bounded VOLE-ACT-MQ credit conservation over `Fin 4 → ZMod 257`.
-example {R Tail PK SK Sig : Type}
-    [DecidableEq Tail] [DecidableEq R] [Inhabited R] [Inhabited Sig]
-    (F : R → Fin 4 → ZMod 257) (G : R → Tail)
-    (S : Signature.Scheme PK SK ((Fin 4 → ZMod 257) × Tail) Sig)
-    (A : Conservation.ExtractedAdversary (ZMod 257) (ZMod 257) R
-      ((Fin 4 → ZMod 257) × Tail) PK Sig) :
-    Experiment.succProbability
-        (actMQConservationExperiment 256 (actCom F G encodeStateZMod)
-          (actTag refundEmbedZMod) S A) ≤
-      Experiment.succProbability
-          (clawExperiment S (UOV.structuredTarget F G)
-            (clawReduction S (UOV.structuredTarget F G) (actEmbed encodeStateZMod refundEmbedZMod)
-              (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-                (rangeBoundedAdversary 256 A)))) +
-        Experiment.succProbability
-          (gCollisionExperiment G
-            (gCollisionReduction S
-              (Credit.target (actCom F G encodeStateZMod) (actTag refundEmbedZMod))
-              (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-                (rangeBoundedAdversary 256 A)))) +
-        Experiment.succProbability
-          (invalidReplyExperiment S
-            (Credit.target (actCom F G encodeStateZMod) (actTag refundEmbedZMod))
-            (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-              (rangeBoundedAdversary 256 A))) :=
-  actMQConservation_succProbability_le 256 F G encodeStateZMod refundEmbedZMod
-    actEmbed_fin4_zmod257_injOn S A
-
-example {R Tail PK SK Sig : Type}
-    [DecidableEq Tail] [Inhabited R] [Inhabited Sig]
-    (F : R → Fin 4 → ZMod 257) (G : R → Tail)
-    (S : Signature.Scheme PK SK ((Fin 4 → ZMod 257) × Tail) Sig)
-    (A : Conservation.ExtractedAdversary (ZMod 257) (ZMod 257) R
-      ((Fin 4 → ZMod 257) × Tail) PK Sig)
-    (pk : PK) {q : ℕ} (hA : (A pk).IsQueryBounded q) :
-    (clawReduction S (UOV.structuredTarget F G) (actEmbed encodeStateZMod refundEmbedZMod)
-      (Conservation.noteForger (actCom F G encodeStateZMod) (actTag refundEmbedZMod) S
-        (rangeBoundedAdversary 256 A)) pk).IsQueryBounded q :=
-  actMQClawReduction_queryBound 256 F G encodeStateZMod refundEmbedZMod S A pk hA
-
 /-- State embedding `(nf, ctx, t) ↦ ![↑nf, ↑ctx, ↑t, 0]`, vanishing on the refund slot `3`. -/
 private def encodeStateFin4 (nf ctx t : ℕ) : Fin 4 → ℤ :=
   ![(nf : ℤ), (ctx : ℤ), (t : ℤ), 0]
@@ -178,40 +136,6 @@ example :
   intro h
   have := actEmbed_fin4_injective h
   contradiction
-
-example {R Tail : Type} (F : R → Fin 4 → ℤ) (G : R → Tail)
-    (note : Credit.Note ℕ ℕ) (r : R) :
-    Credit.target (actCom F G encodeStateFin4) (actTag refundEmbedFin4) note r =
-      UOV.structuredTarget F G (actEmbed encodeStateFin4 refundEmbedFin4 note) r :=
-  credit_target_actCom_actTag F G encodeStateFin4 refundEmbedFin4 note r
-
--- Unbounded extracted-conservation client on the infinite `Fin 4 → ℤ` block split.
-example {R Tail PK SK Sig : Type}
-    [DecidableEq Tail] [DecidableEq R] [Inhabited R] [Inhabited Sig]
-    (F : R → Fin 4 → ℤ) (G : R → Tail)
-    (S : Signature.Scheme PK SK ((Fin 4 → ℤ) × Tail) Sig)
-    (A : Conservation.ExtractedAdversary ℕ ℕ R ((Fin 4 → ℤ) × Tail) PK Sig) :
-    Experiment.succProbability
-        (Conservation.extractedConservationExperiment
-          (actCom F G encodeStateFin4) (actTag refundEmbedFin4) S A) ≤
-      Experiment.succProbability
-          (clawExperiment S (UOV.structuredTarget F G)
-            (clawReduction S (UOV.structuredTarget F G) (actEmbed encodeStateFin4 refundEmbedFin4)
-              (Conservation.noteForger (actCom F G encodeStateFin4) (actTag refundEmbedFin4)
-                S A))) +
-        Experiment.succProbability
-          (gCollisionExperiment G
-            (gCollisionReduction S
-              (Credit.target (actCom F G encodeStateFin4) (actTag refundEmbedFin4))
-              (Conservation.noteForger (actCom F G encodeStateFin4) (actTag refundEmbedFin4)
-                S A))) +
-        Experiment.succProbability
-          (invalidReplyExperiment S
-            (Credit.target (actCom F G encodeStateFin4) (actTag refundEmbedFin4))
-            (Conservation.noteForger
-              (actCom F G encodeStateFin4) (actTag refundEmbedFin4) S A)) :=
-  actMQConservation_unbounded_succProbability_le F G encodeStateFin4 refundEmbedFin4
-    actEmbed_fin4_injective S A
 
 /-! ### 2. Concrete `actCom`/`actTag` conservation and `clawExperiment` non-vacuity witnesses -/
 

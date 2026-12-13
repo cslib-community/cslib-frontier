@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.GIKM.Basic
+public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.GIKM.Malicious
 
 /-!
 # Multi-server symmetric private information retrieval (GIKM)
@@ -18,4 +19,7 @@ Umbrella module re-exporting the GIKM multi-server information-theoretic SPIR de
 * `CslibFrontier.Crypto.Protocols.PIR.Symmetric.GIKM.Basic`: multi-server SPIR model,
   impossibility without shared server randomness, zero-sum masking compiler for linear PIR, and
   semi-honest two-server, subcube, and Shamir SPIR instances.
+* `CslibFrontier.Crypto.Protocols.PIR.Symmetric.GIKM.Malicious`: truth-table CDS built on
+  `Cslib.Crypto.Protocols.MPC.CDSScheme`, the PIR + CDS malicious-user SPIR compiler, and
+  truth-table malicious-user two-server and Shamir SPIR instances.
 -/

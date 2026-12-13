@@ -453,7 +453,7 @@ theorem isCorrect_ofPIR {P : PIR.Scheme ι S R Q A} (h : P.IsCorrect) : (ofPIR P
 theorem isTPrivate_ofPIR {P : PIR.Scheme ι S R Q A} {t : ℕ} (h : P.IsTPrivate t) :
     (ofPIR P).IsTPrivate t := fun T hT i₀ i₁ => by
   have h' := h.eval_coalitionQuery_eq T hT i₀ i₁
-  rw [PIR.Scheme.eval_coalitionQuery, PIR.Scheme.eval_coalitionQuery] at h'
+  rw [PIR.IndexedScheme.eval_coalitionQuery, PIR.IndexedScheme.eval_coalitionQuery] at h'
   rw [eval_coalitionQuery, eval_coalitionQuery]
   exact h'
 
@@ -463,7 +463,7 @@ private deterministic PIR scheme depend on entries other than the requested one.
 theorem not_isHonestDataPrivate_ofPIR [Nontrivial ι] {P : PIR.Scheme ι S R Q A}
     (hc : P.IsCorrect) (hp : P.IsPrivate) : ¬ (ofPIR P).IsHonestDataPrivate := fun hd =>
   (ofPIR P).not_exists_spir_of_deterministic () rfl
-    ⟨isCorrect_ofPIR hc, isTPrivate_ofPIR (PIR.Scheme.isTPrivate_one_iff.mpr hp), hd⟩
+    ⟨isCorrect_ofPIR hc, isTPrivate_ofPIR (PIR.IndexedScheme.isTPrivate_one_iff.mpr hp), hd⟩
 
 end SPIRScheme
 
@@ -599,7 +599,7 @@ theorem isTPrivate_linearPIRToSPIR {t : ℕ} (hP : P.IsTPrivate t) :
     (linearPIRToSPIR P L s₀).IsTPrivate t :=
   fun T hT i₀ i₁ => by
     have h := hP.eval_coalitionQuery_eq T hT i₀ i₁
-    rw [PIR.Scheme.eval_coalitionQuery, PIR.Scheme.eval_coalitionQuery] at h
+    rw [PIR.IndexedScheme.eval_coalitionQuery, PIR.IndexedScheme.eval_coalitionQuery] at h
     rw [SPIRScheme.eval_coalitionQuery, SPIRScheme.eval_coalitionQuery]
     exact h
 
@@ -655,7 +655,7 @@ theorem isCorrect_twoServerSPIR : (twoServerSPIR ι).IsCorrect :=
 
 /-- The masked two-server scheme is user private. -/
 theorem isUserPrivate_twoServerSPIR : (twoServerSPIR ι).IsUserPrivate :=
-  isTPrivate_linearPIRToSPIR _ _ (PIR.Scheme.isTPrivate_one_iff.mpr PIR.isPrivate_twoServer)
+  isTPrivate_linearPIRToSPIR _ _ (PIR.IndexedScheme.isTPrivate_one_iff.mpr PIR.isPrivate_twoServer)
 
 /-- The masked two-server scheme is data private against honest users. -/
 theorem isHonestDataPrivate_twoServerSPIR : (twoServerSPIR ι).IsHonestDataPrivate :=
@@ -733,7 +733,7 @@ theorem isCorrect_cubeSPIR : (cubeSPIR D ι).IsCorrect :=
 
 /-- The masked subcube scheme is user private. -/
 theorem isUserPrivate_cubeSPIR : (cubeSPIR D ι).IsUserPrivate :=
-  isTPrivate_linearPIRToSPIR _ _ (PIR.Scheme.isTPrivate_one_iff.mpr PIR.isPrivate_cube)
+  isTPrivate_linearPIRToSPIR _ _ (PIR.IndexedScheme.isTPrivate_one_iff.mpr PIR.isPrivate_cube)
 
 /-- The masked subcube scheme is data private against honest users. -/
 theorem isHonestDataPrivate_cubeSPIR : (cubeSPIR D ι).IsHonestDataPrivate :=

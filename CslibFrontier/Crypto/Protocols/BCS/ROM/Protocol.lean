@@ -14,16 +14,17 @@ public import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
 import Mathlib.Data.List.OfFn
 
 /-!
-# Two-channel BCS random-oracle protocol, completeness, and RBR knowledge soundness
+# Two-channel BCS random-oracle protocol, completeness, and deterministic RBR extraction
 
 Defines the two-channel random-oracle interface `BCSROMSpec Stmt Chal := MerkleHashSpec ⊕ₒ
 BCSFSSpec Stmt Chal`, the transcript-chained Fiat–Shamir bridge `chainedFS`, the oracle-program BCS
 prover and verifier (`bcsProveROM`, `bcsVerifyROM`), perfect completeness in the lazy two-channel
 random-oracle model (`bcsHonestROMGame_eq_pure_true`), per-channel query cost functions
-(`bcsMTCost`, `bcsFSCost`), and the round-by-round IOP knowledge-soundness predicate
-`IOPRoundByRoundKnowledgeSoundness` ([BenSassonChiesaSpooner2016]; compare [ChiesaYogev2024],
-Construction 25.1.1, Remark 25.1.3, Chapter 26, and Chapter 31, Definition 31.1.6 and Theorem
-31.3.1).
+(`bcsMTCost`, `bcsFSCost`), and the deterministic-extraction round-by-round IOP predicate
+`IOPDeterministicRoundByRoundKnowledgeSoundness` (a deterministic-extraction special case stronger
+than [ChiesaYogev2024], Chapter 31, Definition 31.1.6, which remains open in #6042 and #5293;
+compare [BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Construction 25.1.1, Remark 25.1.3,
+and Chapter 26).
 
 ## Main definitions
 
@@ -36,8 +37,10 @@ Construction 25.1.1, Remark 25.1.3, Chapter 26, and Chapter 31, Definition 31.1.
   `Cslib.Crypto.Protocols.BCS.bcsOracleDist`, `Cslib.Crypto.Protocols.BCS.bcsHonestROMProg`,
   `Cslib.Crypto.Protocols.BCS.bcsHonestROMGame`: oracle-program BCS prover, verifier, and honest
   lazy-ROM completeness game.
-* `Cslib.Crypto.Protocols.BCS.IOPRoundByRoundKnowledgeSoundness`: round-by-round knowledge
-  soundness of a `PublicCoinIOP` with a straight-line IOP extractor.
+* `Cslib.Crypto.Protocols.BCS.IOPDeterministicRoundByRoundKnowledgeSoundness`: deterministic
+  straight-line round-by-round extraction predicate for a `PublicCoinIOP` (strictly stronger than
+  [ChiesaYogev2024], Definition 31.1.6's two-phase per-round experiment, which remains open in
+  #6042 and #5293).
 * `Cslib.Crypto.Protocols.BCS.bcsMTCost`, `Cslib.Crypto.Protocols.BCS.bcsFSCost`: per-call query
   costs on the Merkle and Fiat–Shamir channels.
 
@@ -50,17 +53,16 @@ Construction 25.1.1, Remark 25.1.3, Chapter 26, and Chapter 31, Definition 31.1.
   `Cslib.Crypto.Protocols.BCS.bcsVerifyROM_bcsProveROM_eq_true`,
   `Cslib.Crypto.Protocols.BCS.bcsHonestROMGame_eq_pure_true`: deterministic `OracleComp.evalPure`
   simulation against `chainedFS` and perfect completeness in the lazy two-channel ROM.
-* `Cslib.Crypto.Protocols.BCS.IOPRoundByRoundKnowledgeSoundness.toRoundByRoundSoundness`,
-  `Cslib.Crypto.Protocols.BCS.IOPRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps`:
-  reduction from round-by-round knowledge soundness to round-by-round soundness for the induced
+* `IOPDeterministicRoundByRoundKnowledgeSoundness.toRoundByRoundSoundness`,
+  `IOPDeterministicRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps`:
+  reduction from deterministic round-by-round extraction to round-by-round soundness for the induced
   language and witness recovery along good challenge steps.
 
 ## References
 
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016]
 * [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
-  Chapter 25 (Construction 25.1.1 and Remark 25.1.3) and Chapter 31 (Definition 31.1.6 and
-  Theorem 31.3.1).
+  Chapter 25 (Construction 25.1.1 and Remark 25.1.3) and Chapter 26.
 -/
 
 public section
@@ -433,17 +435,20 @@ section RBRKnowledge
 
 variable {r d : ℕ} {Stmt Wit Sym Chal : Type}
 
-/-- **Round-by-round knowledge soundness** of a `PublicCoinIOP` for relation `rel` with
-straight-line IOP extractor `iopExtract`, doomed-prefix predicate `doomed`, and non-escaping round
-transitions `goodStep` (compare `IOPRoundByRoundSoundness` and [ChiesaYogev2024], Chapter 31,
-Definition 31.1.6 and Theorem 31.3.1, as well as state-restoration knowledge soundness in
-[BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Chapter 26, Theorem 26.1.1; note that
-`extract_of_doomed` here is deterministic on complete `doomed` transcripts):
+/-- Deterministic-extraction special case of round-by-round knowledge soundness for a
+`PublicCoinIOP` (strictly stronger than [ChiesaYogev2024], Chapter 31, Definition 31.1.6's
+two-phase per-round experiment, and not a formalization of Definition 31.1.6, which remains open
+in #6042 and #5293; compare `IOPRoundByRoundSoundness` and straight-line state-restoration
+knowledge soundness in [BenSassonChiesaSpooner2016] and [ChiesaYogev2024], Chapter 26,
+Theorem 26.1.1). Given relation
+`rel`, deterministic straight-line IOP extractor `iopExtract`, doomed-prefix predicate `doomed`,
+and non-escaping round transitions `goodStep`:
 1. Every statement `x` starts in `doomed x []` on the empty transcript prefix.
 2. Every non-escaping challenge `goodStep x pref π c` preserves `doomed`.
 3. On any complete transcript `List.ofFn (fun j => (oracles j, chals j))` that remains `doomed`, if
-   `iopVerify` accepts `oracles` at `chals`, then `iopExtract x oracles` satisfies `rel x`. -/
-structure IOPRoundByRoundKnowledgeSoundness (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
+   `iopVerify` accepts `oracles` at `chals`, then `iopExtract x oracles` deterministically satisfies
+   `rel x`. -/
+structure IOPDeterministicRoundByRoundKnowledgeSoundness (iop : PublicCoinIOP r d Stmt Wit Sym Chal)
     (rel : Stmt → Wit → Prop) (iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit)
     (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
     (goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop) :
@@ -452,20 +457,20 @@ structure IOPRoundByRoundKnowledgeSoundness (iop : PublicCoinIOP r d Stmt Wit Sy
   init_doomed : ∀ x, doomed x []
   /-- Every non-escaping challenge preserves `doomed`. -/
   step_doomed : ∀ x pref π c, doomed x pref → goodStep x pref π c → doomed x (pref ++ [(π, c)])
-  /-- On any doomed complete transcript accepted by `iopVerify`, `iopExtract` recovers a valid
-  witness for `x`. -/
+  /-- On any doomed complete transcript accepted by `iopVerify`, `iopExtract` deterministically
+  recovers a valid witness for `x`. -/
   extract_of_doomed : ∀ x (oracles : Fin r → OracleTable d Sym) (chals : Fin r → Chal),
     doomed x (List.ofFn fun j : Fin r => (oracles j, chals j)) →
       iopVerify iop x chals oracles = true → rel x (iopExtract x oracles)
 
-/-- `IOPRoundByRoundKnowledgeSoundness` for `rel` implies `IOPRoundByRoundSoundness` for the
-associated language `{x | ∃ w, rel x w}` with the same `goodStep` relation. -/
-theorem IOPRoundByRoundKnowledgeSoundness.toRoundByRoundSoundness
+/-- `IOPDeterministicRoundByRoundKnowledgeSoundness` for `rel` implies `IOPRoundByRoundSoundness`
+for the associated language `{x | ∃ w, rel x w}` with the same `goodStep` relation. -/
+theorem IOPDeterministicRoundByRoundKnowledgeSoundness.toRoundByRoundSoundness
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {rel : Stmt → Wit → Prop}
     {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
     {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
-    (hks : IOPRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep) :
+    (hks : IOPDeterministicRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep) :
     IOPRoundByRoundSoundness iop {x | ∃ w, rel x w}
       (fun x pref => x ∉ {x | ∃ w, rel x w} ∧ doomed x pref) goodStep where
   init_doomed x hx := ⟨hx, hks.init_doomed x⟩
@@ -474,14 +479,15 @@ theorem IOPRoundByRoundKnowledgeSoundness.toRoundByRoundSoundness
     Bool.eq_false_iff.mpr fun hver =>
       hd.1 ⟨iopExtract x oracles, hks.extract_of_doomed x oracles chals hd.2 hver⟩
 
-/-- If every round's challenge satisfies `goodStep` under `IOPRoundByRoundKnowledgeSoundness` and
-`iopVerify` accepts, then `iopExtract` recovers a valid witness for `x`. -/
-theorem IOPRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps
+/-- If every round's challenge satisfies `goodStep` under
+`IOPDeterministicRoundByRoundKnowledgeSoundness` and `iopVerify` accepts, then `iopExtract`
+recovers a valid witness for `x`. -/
+theorem IOPDeterministicRoundByRoundKnowledgeSoundness.rel_iopExtract_of_goodSteps
     {iop : PublicCoinIOP r d Stmt Wit Sym Chal} {rel : Stmt → Wit → Prop}
     {iopExtract : Stmt → (Fin r → OracleTable d Sym) → Wit}
     {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}
-    (hks : IOPRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
+    (hks : IOPDeterministicRoundByRoundKnowledgeSoundness iop rel iopExtract doomed goodStep)
     (x : Stmt) (oracles : Fin r → OracleTable d Sym) (chals : Fin r → Chal)
     (hsteps : ∀ j : Fin r,
       goodStep x ((List.ofFn fun i : Fin r => (oracles i, chals i)).take j.val)

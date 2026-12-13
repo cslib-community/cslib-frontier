@@ -8,9 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.DFS.Visit
--- Reads private `visitRootCode`, `visitRootCode_spec`, `VisAt`, and `dfsRegs_of_frame` from
--- `DFS.Visit`.
-import all CslibFrontier.Algorithms.WordRAM.DFS.Visit
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 
 /-!
@@ -69,15 +66,13 @@ def kosarajuIndexCode : Code .standard 28 :=
 
 /-- `kosarajuIndexCode` does not read the word width. -/
 theorem not_readsWidth_kosarajuIndexCode : ¬ kosarajuIndexCode.ReadsWidth := by
-  have hv : ¬ visitRootCode.ReadsWidth := by decide +kernel
   simp [kosarajuIndexCode, peelStepBody, indexCompCode, writeCompBody, Code.ReadsWidth,
-    Op.ReadsWidth, Op.bin, not_readsWidth_zeroBlockCode, hv]
+    Op.ReadsWidth, Op.bin, not_readsWidth_zeroBlockCode, not_readsWidth_visitRootCode]
 
 /-- `kosarajuIndexCode` is `rand`-free. -/
 theorem isRandFree_kosarajuIndexCode : kosarajuIndexCode.IsRandFree := by
-  have hv : visitRootCode.IsRandFree := by decide +kernel
   simp [kosarajuIndexCode, peelStepBody, indexCompCode, writeCompBody, Code.IsRandFree,
-    isRandFree_zeroBlockCode, hv]
+    isRandFree_zeroBlockCode, isRandFree_visitRootCode]
 
 /-- `indexCompCode` writes `cIdx` at `compAddr + u` for the vertices `u` of `comp`, stored at
 `finAddr + F₀` on, and moves to the next component index if `comp` is not empty. -/
@@ -195,24 +190,22 @@ private theorem peelLoop_spec {N w wb Mc idx cIdx : ℕ} (hN : 0 < N)
     apply WP.exists_execWithin
     refine WP.loop_iter (by simp only [Cond.holds_lt]; omega) ?_
     wram_exec * [peelStepBody, hNv, hregs.cone, hi, hordB, hm_ord, hfc]
-    wram_call (visitRootCode_spec hN revAdj (wb + N + 1 + Mc) (wb + 2 * N + 2 + Mc)
-        (wb + 3 * N + 3 + 2 * Mc) (wb + 5 * N + 3 + 2 * Mc) (wb + 6 * N + 3 + 2 * Mc) Mc
-        (by omega) (by omega) (by omega) (by omega) hmc (by fits) r vis.card vis
-        (by omega) ..) framed
-      with v m ⟨hregs₁, hcsr₁, hvis₁, hfc₁, hfin₁, hout₁, -⟩
-    case wram_call_1 => regs_frame
+    wram_call (visitRootCode_spec revAdj (wb + N + 1 + Mc) (wb + 2 * N + 2 + Mc)
+        (wb + 3 * N + 3 + 2 * Mc) (wb + 5 * N + 3 + 2 * Mc) (wb + 6 * N + 3 + 2 * Mc)
+        (r := r) (F₀ := vis.card) (vis := vis)) []
+      with y₁ ⟨hregs₁, hcsr₁, hvis₁, hfc₁, hfin₁, hout₁, hfr₁⟩
     set s := visit revAdj N r ⟨vis, []⟩ with hs
     wram_call (indexCompCode_spec (finAddr := wb + 5 * N + 3 + 2 * Mc)
         (compAddr := wb + 9 * N + 3 + 2 * Mc) (comp := s.finished.reverse) (by omega)
         (by simp; omega) hcIdx_le (by fits)
         (hfc := by wram_simp [hfc₁, List.length_reverse]) ..)
-      framed [hregs.cone, hregs.hfin, hcompB, hcIdx] with v' m' ⟨hci₂, hcomp₂, hout₂⟩
+      framed [hregs₁.cone, hregs₁.hfin, hcompB, hcIdx, hfr₁] with v' m' ⟨hci₂, hcomp₂, hout₂⟩
     simp only [List.isEmpty_reverse, List.mem_reverse] at hci₂ hcomp₂
-    wram_exec * [hi, hregs.cone]
+    wram_exec * [hi, hregs₁.cone, hfr₁]
     wram_call (ih (idx := idx + 1) (cIdx := if s.finished.isEmpty then cIdx else cIdx + 1)
         (vis := s.visited) (f := s.finished.foldl (fun g v => Function.update g v cIdx) f) hrs
         (by cases hfin : s.finished <;> simp [hfin] at hcard_s ⊢ <;> omega) ..)
-      framed [hNv, hordB, hcompB, hci₂, hfc₁, hcard_s] with v'' m'' ⟨hcomp₃, hout₃⟩
+      framed [hNv, hordB, hcompB, hci₂, hfc₁, hcard_s, hfr₁] with v'' m'' ⟨hcomp₃, hout₃⟩
     · obtain ⟨hflat, hidxc⟩ := peelSCCs_cons (rs := rs) hs
       rw [hflat, hidxc]
       refine ⟨by simp [outDegreeSum_append]; omega, fun u hu => hcomp₃ u ?_, fun a ha => ?_⟩
@@ -221,6 +214,7 @@ private theorem peelLoop_spec {N w wb Mc idx cIdx : ℕ} (hN : 0 < N)
         · rcases List.mem_append.1 hu with hu | hu
           exacts [.inl ((hvis_s u).2 (.inr hu)), .inr hu]
       · rw [hout₃ a ha, hout₂ a (by omega), hout₁ a (by omega)]
+        rfl
     · regs_frame
     · exact hcsr₁.of_eqOn (fun _ _ => hout₂ _ (by omega)) (fun _ _ => hout₂ _ (by omega))
     · exact fun q hq => by rw [hout₂ _ (by omega), hout₁ _ (by omega)]; exact hord_mem q hq
@@ -290,7 +284,15 @@ theorem kosarajuIndexCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (F
     · exact fun q hq => (hout₁ _ (by wram_omega)).trans (hord_mem q hq)
     · exact fun u => by simp [hzero u.val u.isLt]
     · simp
+  have hpres : ∀ r : Fin 28, r.val < 18 →
+      ((ram[ finCnt ← cZero; compIdxReg ← cZero; iReg ← cZero ]).seq
+        (.loop (.lt iReg nVerts) peelStepBody)).Preserves r := by
+    intro r hr
+    refine ⟨?_, ?_, preserves_visitRootCode r (.inl (by omega)), ?_⟩
+    all_goals
+      revert r hr
+      decide +kernel
   exact ⟨y, (hx₁_ex.seq hy).mono (by omega), hcomp, hout,
-    fun r hr => (hy.regs_eq (by revert r; decide +kernel)).trans (hx₁_fr r hr)⟩
+    fun r hr => (hy.regs_eq (hpres r hr)).trans (hx₁_fr r hr)⟩
 
 end Cslib.Algorithms.WordRAM.DFS

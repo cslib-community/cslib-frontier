@@ -1,23 +1,29 @@
 /-
-Copyright (c) 2026 Erik Demaine. All rights reserved.
+Copyright (c) 2026 Erik Demaine, Xuyang Peng. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Erik Demaine
+Authors: Erik Demaine, Xuyang Peng
 -/
 
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Geometry.Orthogonal.Layout
+public import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Subdivision
-import Mathlib.Tactic.Abel
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.SplitIfs
 
 /-!
 # Integer points and local neighborhoods of orthogonal unit paths
 
+Two different undirected lattice unit segments meet only at common endpoints. A route with
+distinct listed points therefore has continuous simplicity. For different routes, excluding a
+common undirected unit segment reduces every real contact to a shared listed grid point.
+
 ## Main definitions
 
 * `Cslib.Orthogonal.StraightThrough`: a consecutive three-point neighborhood in either direction.
+* `Cslib.Orthogonal.Layout.portStep`: the left, upward and right unit port directions.
 
 ## Main results
 
@@ -27,6 +33,12 @@ import Mathlib.Tactic.SplitIfs
 * `Cslib.Orthogonal.subdivide_horizontal`, `.subdivide_vertical`: strict interior grid points
   retain consecutive straight neighborhoods after subdivision.
 * `Cslib.Orthogonal.point_bounds_of_mem_support`: listed-point bounds hold on all integer support.
+* `Cslib.Orthogonal.infix_head_pair_getD`, `.infix_last_pair_getD`: indexed endpoint neighbors
+  from a consecutive pair in a path without repetitions.
+* `Cslib.Orthogonal.Layout.fanWalk`, `.returnFanWalk`: the exact two-step endpoint fans.
+* `Cslib.Orthogonal.endpointContacts_unit`: contacts between different undirected unit segments.
+* `Cslib.Orthogonal.isSimple_of_unit_nodup`: distinct listed points suffice for unit routes.
+* `Cslib.Orthogonal.contact_unit_routes`: a real contact of unit routes is a shared listed point.
 
 ## References
 
@@ -201,5 +213,144 @@ theorem subdivide_vertical {r : Route} (hr : IsOrthogonal r) {a b : Point}
     (hy : min a.2 b.2 < p.2 ∧ p.2 < max a.2 b.2) :
     StraightThrough (subdivide r) p (0, 1) :=
   (segmentWalk_vertical hab hp hy).infix (segmentWalk_infix_subdivide hr he)
+
+end Cslib.Orthogonal
+
+/-! ### Unit neighbors at canonical endpoint ports -/
+
+namespace Cslib.Orthogonal
+
+/-- A consecutive pair starting at the unique first point determines index one. -/
+theorem infix_head_pair_getD {r : Route} (hn : r.Nodup) {a b : Point}
+    (hp : [a, b] <:+: r) (hh : r.head? = some a) (d : Point) :
+    2 ≤ r.length ∧ r.getD 1 d = b := by
+  obtain ⟨tail, rfl⟩ := List.head?_eq_some_iff.1 hh
+  obtain ⟨t, ht⟩ := hn.prefix_of_head_mem_of_infix hp (hne := List.cons_ne_nil _ _) (by simp)
+  rw [← ht]
+  simp
+
+/-- A consecutive pair ending at the unique final point determines the penultimate index. -/
+theorem infix_last_pair_getD {r : Route} (hn : r.Nodup) {a b : Point}
+    (hp : [a, b] <:+: r) (hh : r.getLast? = some b) (d : Point) :
+    2 ≤ r.length ∧ r.getD (r.length - 2) d = a := by
+  obtain ⟨initial, rfl⟩ := List.getLast?_eq_some_iff.1 hh
+  obtain ⟨t, ht⟩ := hn.suffix_of_getLast_mem_of_infix hp (hne := by simp) (by simp)
+  rw [← ht]
+  simp [List.getD_eq_getElem?_getD]
+
+namespace Layout
+
+/-- The unit directions of the left, upward and right canonical endpoint ports. -/
+def portStep (s : Fin 3) : Point := if s = 0 then (-1, 0) else if s = 1 then (0, 1) else (1, 0)
+
+/-- Distinct ports have distinct unit directions. -/
+theorem portStep_injective : Function.Injective portStep := by
+  intro s t h
+  fin_cases s <;> fin_cases t <;> norm_num [portStep] at *
+
+/-- The local fan has exactly two unit steps in its port's direction. -/
+theorem fanWalk (v : ℕ) (s : Fin 3) :
+    segmentWalk (center v) (elbow v s) =
+      [center v, center v + portStep s, elbow v s] := by
+  have hl : length (center v) (elbow v s) = 2 := by
+    fin_cases s <;> norm_num [length, center, elbow, column]; ring_nf
+  have hd : direction (center v) (elbow v s) = portStep s := by
+    fin_cases s <;> norm_num [direction, center, elbow, column, portStep]; ring_nf; simp
+  rw [segmentWalk, hl, hd]
+  fin_cases s <;> norm_num [walk, center, elbow, column, portStep] <;>
+    (try constructor) <;> omega
+
+/-- The return fan has the same middle unit point in the reverse order. -/
+theorem returnFanWalk (v : ℕ) (s : Fin 3) :
+    segmentWalk (elbow v s) (center v) =
+      [elbow v s, center v + portStep s, center v] := by
+  have hl : length (elbow v s) (center v) = 2 := by
+    fin_cases s <;> norm_num [length, center, elbow, column]; ring_nf
+  have hd : direction (elbow v s) (center v) = -portStep s := by
+    fin_cases s <;> norm_num [direction, center, elbow, column, portStep]; ring_nf; simp
+  rw [segmentWalk, hl, hd]
+  fin_cases s <;> norm_num [walk, center, elbow, column, portStep] <;>
+    (constructor) <;> omega
+
+end Layout
+end Cslib.Orthogonal
+
+/-! ### Continuous contacts of lattice unit segments -/
+
+namespace Cslib.Orthogonal
+
+private theorem unit_cases {a b : Point} (h : length a b = 1) :
+    b = (a.1 + 1, a.2) ∨ b = (a.1 - 1, a.2) ∨
+      b = (a.1, a.2 + 1) ∨ b = (a.1, a.2 - 1) := by
+  rcases a, b with ⟨⟨ax, ay⟩, ⟨bx, by'⟩⟩
+  simp only [length, Prod.mk.injEq] at h ⊢; omega
+
+private theorem unit_contact_check {a b c d : Point} (hab : length a b = 1)
+    (hcd : length c d = 1) (hsame : (a, b) ≠ (c, d)) (hreverse : (a, b) ≠ (d, c)) :
+    segmentContactCheck [a, b] a b c d = true := by
+  rcases a with ⟨ax, ay⟩
+  rcases c with ⟨cx, cy⟩
+  obtain rfl | rfl | rfl | rfl := unit_cases hab
+  all_goals obtain rfl | rfl | rfl | rfl := unit_cases hcd
+  all_goals
+    simp only [ne_eq, Prod.mk.injEq] at hsame hreverse
+    simp only [segmentContactCheck, decide_eq_true_eq, List.mem_cons, List.not_mem_nil,
+      or_false, Prod.mk.injEq]
+    omega
+
+/-- Different undirected unit segments have only common-endpoint contacts in the real plane. -/
+theorem endpointContacts_unit {a b c d : Point} (hab : length a b = 1)
+    (hcd : length c d = 1) (hsame : (a, b) ≠ (c, d)) (hreverse : (a, b) ≠ (d, c)) :
+    EndpointContacts a b c d := by
+  intro p hp hq
+  obtain ⟨x, hx, rfl⟩ := segmentContactCheck_sound
+    (unit_contact_check hab hcd hsame hreverse) hp hq
+  exact ⟨(by simpa using hx : x = a ∨ x = b).imp (congrArg realPoint) (congrArg realPoint),
+    (eq_endpoint_of_mem_unit_segment hcd hq).imp (congrArg realPoint) (congrArg realPoint)⟩
+
+private theorem no_reverse_pairs {r : Route} (hn : r.Nodup) {e f : Point × Point}
+    (he : e ∈ r.consecutivePairs) (hf : f ∈ r.consecutivePairs) (hne : e ≠ f) :
+    e ≠ (f.2, f.1) := by
+  induction r with
+  | nil => cases he
+  | cons a r ih =>
+    cases r with
+    | nil => cases he
+    | cons b r =>
+      rcases List.mem_cons.1 he with rfl | he <;> rcases List.mem_cons.1 hf with rfl | hf
+      · exact (hne rfl).elim
+      · intro h
+        have ha : a = f.2 := congrArg Prod.fst h
+        exact (List.nodup_cons.1 hn).1 (ha ▸ List.mem_of_mem_tail (List.of_mem_zip hf).2)
+      · intro h
+        have ha : e.2 = a := congrArg Prod.snd h
+        exact (List.nodup_cons.1 hn).1 (ha ▸ List.mem_of_mem_tail (List.of_mem_zip he).2)
+      · exact ih hn.tail he hf
+
+/-- A unit route with distinct listed points is continuously simple. -/
+theorem isSimple_of_unit_nodup {r : Route} (hn : r.Nodup)
+    (hu : ∀ e ∈ r.consecutivePairs, length e.1 e.2 = 1) : IsSimple r :=
+  ⟨hn, fun e he f hf hne =>
+    endpointContacts_unit (hu e he) (hu f hf) hne (no_reverse_pairs hn he hf hne)⟩
+
+/-- A real contact between unit routes without a common undirected segment is a shared
+listed lattice point. -/
+theorem contact_unit_routes {r s : Route}
+    (hr : ∀ e ∈ r.consecutivePairs, length e.1 e.2 = 1)
+    (hs : ∀ e ∈ s.consecutivePairs, length e.1 e.2 = 1)
+    (hseg : ∀ e ∈ r.consecutivePairs, ∀ f ∈ s.consecutivePairs,
+      e ≠ f ∧ e ≠ (f.2, f.1)) {p : ℝ × ℝ}
+    (hp : p ∈ support r) (hq : p ∈ support s) :
+    ∃ x ∈ r, x ∈ s ∧ p = realPoint x := by
+  rcases hp with ⟨x, hx, rfl⟩ | ⟨e, he, hp⟩
+  · exact ⟨x, hx, (mem_iff_realPoint_mem_support hs x).2 hq, rfl⟩
+  rcases hq with ⟨x, hx, rfl⟩ | ⟨f, hf, hq⟩
+  · exact ⟨x, (mem_iff_realPoint_mem_support hr x).2 (.inr ⟨e, he, hp⟩), hx, rfl⟩
+  obtain ⟨h₁, h₂⟩ := hseg e he f hf
+  rcases (endpointContacts_unit (hr e he) (hs f hf) h₁ h₂ p hp hq).1 with hp' | hp'
+  · exact ⟨e.1, (List.of_mem_zip he).1,
+      (mem_iff_realPoint_mem_support hs e.1).2 (hp' ▸ .inr ⟨f, hf, hq⟩), hp'⟩
+  · exact ⟨e.2, List.mem_of_mem_tail (List.of_mem_zip he).2,
+      (mem_iff_realPoint_mem_support hs e.2).2 (hp' ▸ .inr ⟨f, hf, hq⟩), hp'⟩
 
 end Cslib.Orthogonal

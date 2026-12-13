@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryDigitsPolyTime
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeightBounds
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.TruncatedBoundedDegree
-public import CslibFrontier.Computability.GenericRAM.Native.PolynomialOverhead
+public import CslibFrontier.Computability.GenericRAM.Native.PolynomialOverhead -- shake: keep
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryWeightBounds
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -48,22 +48,18 @@ open ExplicitTensorNetwork
 abbrev encInput : ℕ × ExplicitTensorNetwork ℕ ↪ List Bool :=
   encProd encNat ExplicitTensorNetwork.encExplicitNetwork
 
-/-- Derived precision and truncation order from the table bit bound. -/
+/-- Derived local popcount precision and truncation order from the network tables. -/
 @[expose] def input (x : ℕ × ExplicitTensorNetwork ℕ) :
     ℕ × ℕ × ℕ × DescribedNetwork (List ℕ) :=
-  (x.2.binaryPrecision x.2.binaryTableBound, x.2.binaryDegreeBound x.2.binaryTableBound + 1,
-    x.1, x.2)
+  (x.2.localPrecision, x.2.binaryDegreeBound x.2.binaryTableBound + 1, x.1, x.2)
 
 theorem input_polyTime :
     ComputableInPolyTime input encInput (encTrunc (encList encNat)) := by
   change ComputableInPolyTime input
     (encProd encNat (DescribedNetwork.encDescribed (encList encNat))) _
+  have _ := localPrecision_polyTime
   have _ := binaryTableBound_polyTime
-  have _ : ComputableInPolyTime binaryTableBound
-      (DescribedNetwork.encDescribed (encList encNat)) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp binaryTableBound_polyTime
-  polytime [input, encTrunc, ExplicitTensorNetwork.binaryPrecision,
-    ExplicitTensorNetwork.binaryDegreeBound]
+  polytime [input, encTrunc, ExplicitTensorNetwork.binaryDegreeBound]
 
 /-- The fixed polynomial-time binary-digit entry evaluator. -/
 @[expose] noncomputable def entryCertificate :
@@ -78,7 +74,9 @@ correctness holds for every input network and every row count. -/
   ((NativeCertificate.ofPolyTime ComputableInPolyTime.evalCoeffList_two).comp
     ((truncBoundedDegreeCertificate entryCertificate k).comp
       (NativeCertificate.ofPolyTime input_polyTime))).congr fun x =>
-        evalCoeffList_truncContraction_binaryTableBound x.2
+        evalCoeffList_truncContraction_localPrecision
+          (Nat.lt_succ_of_le (natDegree_polyContraction_binaryEntry_le fun _ hv _ hn =>
+            x.2.size_le_binaryTableBound hv hn))
 
 /-- Native exact contraction of fixed-degree natural networks with a polynomial number of
 weight bits. The encoded output is included in the polynomial space bound. -/
@@ -97,14 +95,14 @@ theorem certificate_bound (k C D d : ℕ) :
     ComputableInPolyTime.evalCoeffList_two K₀
   refine ⟨K₀ + K₁, fun r G hs hrows hv hk hB => ?_⟩
   obtain ⟨hP, hℓ⟩ := binaryWeight_parameters_le (by omega : 1 ≤ G.numEdges) hv hB
-  have hPD : G.binaryPrecision G.binaryTableBound ≤
-      D' * G.numEdges * (Nat.log 2 G.numEdges + 1) :=
-    hP.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by dsimp only [D']; omega)))
+  have hPD : G.localPrecision ≤ D' * G.numEdges * (Nat.log 2 G.numEdges + 1) :=
+    (localPrecision_le_binaryPrecision fun _ hv _ hn => G.size_le_binaryTableBound hv hn).trans
+      (hP.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (by dsimp only [D']; omega))))
   have hℓD : G.binaryDegreeBound G.binaryTableBound + 1 ≤ D' * (G.numEdges + 1) ^ (d + 1) :=
     hℓ.trans (Nat.mul_le_mul_right _ (by dsimp only [D']; omega))
-  obtain ⟨ht, hs'⟩ := hK₀ (G.binaryPrecision G.binaryTableBound)
+  obtain ⟨ht, hs'⟩ := hK₀ G.localPrecision
     (G.binaryDegreeBound G.binaryTableBound + 1) r G hs hrows hv
-    (G.maxDegree_le_iff.mp hk) (by simp only [binaryPrecision]; omega) hPD
+    (G.maxDegree_le_iff.mp hk) (by simp only [localPrecision]; omega) hPD
     (by omega) hℓD
   obtain ⟨hT, hS⟩ := hK₁ (r, G)
     (2 ^ (K₀ * G.numEdges / Nat.sqrt (Nat.log 2 G.numEdges))) Nat.one_le_two_pow ht hs'

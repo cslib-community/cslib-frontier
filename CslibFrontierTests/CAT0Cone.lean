@@ -33,6 +33,26 @@ example (U : Fin 2 → ℝ) (hU : ∑ i, dist realCone.tip (U i) ^ 2 = 2) (i : F
     dist (realCone.pi (Fin 2)).tip (realCone.symmetrize fun h => U (i + h)) = 1 :=
   realCone.symmetrize_unit U (by simpa using hU) i
 
+-- Concrete `d = 1` boundary and `d = 2` mean identities for `dist_tip_symmetrize_sq` and
+-- `pairing_symmetrize`.
+example :
+    dist (realCone.pi (Fin 1)).tip (realCone.symmetrize (![3] : Fin 1 → ℝ)) ^ 2 = 9 ∧
+    pairing (realCone.pi (Fin 1)).tip (realCone.symmetrize (![3] : Fin 1 → ℝ))
+      (realCone.symmetrize (![4] : Fin 1 → ℝ)) = 12 := by
+  rw [realCone.dist_tip_symmetrize_sq, realCone.pairing_symmetrize]
+  simp only [Fin.sum_univ_one, Matrix.cons_val_zero, realCone, pairing, Real.dist_eq, zero_sub,
+    abs_neg, sq_abs, Nat.cast_one, div_one]
+  norm_num
+
+example :
+    dist (realCone.pi (Fin 2)).tip (realCone.symmetrize (![1, 3] : Fin 2 → ℝ)) ^ 2 = 5 ∧
+    pairing (realCone.pi (Fin 2)).tip (realCone.symmetrize (![1, 3] : Fin 2 → ℝ))
+      (realCone.symmetrize (![2, 4] : Fin 2 → ℝ)) = 7 := by
+  rw [realCone.dist_tip_symmetrize_sq, realCone.pairing_symmetrize]
+  simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
+    realCone, pairing, Real.dist_eq, zero_sub, abs_neg, sq_abs, Nat.cast_ofNat]
+  norm_num
+
 /-! ### Completion of a nonseparated pseudometric space -/
 
 -- A copy of `ℝ × Bool` in which distances ignore the label.

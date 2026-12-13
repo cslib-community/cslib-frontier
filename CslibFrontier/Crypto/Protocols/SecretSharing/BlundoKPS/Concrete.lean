@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.BlundoKPS
 public import CslibFrontier.Languages.Probabilistic.QueriesWith
 public import CslibFrontier.Languages.Probabilistic.Sum
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
@@ -39,7 +38,8 @@ advantage `0` when `q ≤ t` (`keyGame_indistinguishableWithin`). So the scheme 
 corruptions and leaked keys up to `t` in total, chosen adaptively. For the proof, each request
 that is fresh for the target is blocked by one of its parties outside the target pair. A master
 polynomial that vanishes on the key polynomials of the at most `t` blocking parties and has key
-`1` at the target exists by the fixed-coalition statement. Adding a multiple of it changes no
+`1` at the target is constructed directly via `Shamir.SymBivarPoly.rankOne` and the nodal
+polynomial of the blocking parties. Adding a multiple of it changes no
 answer, hence no later request, and shifts the target key. The shift depends on the run, but it
 is the same before and after shifting, so it is a bijection of the master polynomials for each
 fixed challenge value.
@@ -90,6 +90,7 @@ public section
 namespace Cslib.Crypto.Protocols.SecretSharing.BlundoKPS
 
 open Cslib Cslib.Probability
+open Shamir (SymBivarPoly)
 open scoped NNReal ENNReal
 
 /-- A request of an adversary: `Sum.inl x` corrupts the party `x` and `Sum.inr (x, y)` asks for
@@ -125,9 +126,9 @@ variable {F : Type} [CommSemiring F] {t : ℕ}
 
 /-- The dealer's answer to a request under the master polynomial `A`: the key polynomial of a
 corrupted party, or the key of a pair. -/
-@[expose] noncomputable def answer (A : SymBivar F t) : (r : Request F) → requestSpec F r
-  | .inl x => keyPoly A x
-  | .inr p => pairKey A p.1 p.2
+@[expose] noncomputable def answer (A : SymBivarPoly F t) : (r : Request F) → requestSpec F r
+  | .inl x => A.rowPoly x
+  | .inr p => A.eval p.1 p.2
 
 end Answer
 
@@ -153,9 +154,9 @@ receives the key of the target (`real = true`) or an independent uniform field e
 (`real = false`) and continues. The outcome is its verdict if all requests of both phases are
 fresh for the target, and `false` otherwise. -/
 @[expose] noncomputable def keyRun (t : ℕ) (real : Bool) (P : Strategy F) : Game :=
-  (PMF.uniformOfFintype (SymBivar F t)).bind fun A =>
+  (PMF.uniformOfFintype (SymBivarPoly F t)).bind fun A =>
     let g : Guess F := OracleComp.interpret (m := Id) (answer A) P
-    (if real then PMF.pure (pairKey A g.left g.right) else PMF.uniformOfFintype F).map fun k =>
+    (if real then PMF.pure (A.eval g.left g.right) else PMF.uniformOfFintype F).map fun k =>
       (OracleComp.interpret (m := Id) (answer A) (g.test k) : Bool) &&
         decide (∀ r ∈ OracleComp.queriesWith (answer A) P ++
           OracleComp.queriesWith (answer A) (g.test k), FreshFor g.left g.right r)
@@ -182,136 +183,99 @@ private theorem blocker_ne {u v : F} {r : Request F} (h : FreshFor u v r) :
     · simpa only [blocker, ite_eq_left hp] using hp
     · simpa only [blocker, ite_eq_right hp] using h.resolve_left hp
 
-omit [Fintype F] [DecidableEq F] in
-/-- A master polynomial that gives a coalition `C` of at most `t` parties zero key polynomials
-and has key `1` at a pair outside `C`. -/
-private theorem exists_hidden_shift [Finite F] {C : Finset F} (hC : C.card ≤ t) {u v : F}
-    (hu : u ∉ C) (hv : v ∉ C) :
-    ∃ S : SymBivar F t, (∀ x ∈ C, keyPoly S x = 0) ∧ pairKey S u v = 1 := by
-  classical
-  have := Fintype.ofFinite F
-  let e := Fintype.equivFin F
-  have h := coalition_indepUniform (t := t) (C.map e.toEmbedding) (by rwa [Finset.card_map])
-    (fun i => e.symm i) e.symm.injective (u := e u) (v := e v) (by simpa using hu)
-    (by simpa using hv)
-  have hsupp : ((fun w : C.map e.toEmbedding => keyPoly (0 : SymBivar F t) (e.symm w.val)),
-      (1 : F)) ∈ ((PMF.uniformOfFintype (SymBivar F t)).map fun A =>
-        ((fun w : C.map e.toEmbedding => keyPoly A (e.symm w.val)),
-          pairKey A (e.symm (e u)) (e.symm (e v)))).support := by
-    rw [h.map_pair_eq, PMF.mem_support_bind_iff]
-    exact ⟨_, (PMF.mem_support_map_iff _ _ _).mpr ⟨0, PMF.mem_support_uniformOfFintype 0, rfl⟩,
-      (PMF.mem_support_map_iff _ _ _).mpr ⟨1, PMF.mem_support_uniformOfFintype 1, rfl⟩⟩
-  obtain ⟨S, -, hS⟩ := (PMF.mem_support_map_iff _ _ _).mp hsupp
-  obtain ⟨hview, hkey⟩ := Prod.mk.inj hS
-  refine ⟨S, fun x hx => ?_, by simpa using hkey⟩
-  have hx' := congrFun hview ⟨e x, Finset.mem_map_of_mem _ hx⟩
-  simpa [keyPoly] using hx'
+/-- Explicit symmetric rank-1 shift vanishing on all blocking parties of `L` and evaluating to `1`
+at `(u, v)`, or `0` if there are more than `t` requests or one of them is not fresh. -/
+private noncomputable def shiftOf (t : ℕ) (L : List (Request F)) (u v : F) :
+    SymBivarPoly F t :=
+  if L.length ≤ t ∧ ∀ r ∈ L, FreshFor u v r then
+    let p := Lagrange.nodal (L.map (blocker u v)).toFinset id
+    (p.eval u * p.eval v)⁻¹ • SymBivarPoly.rankOne p
+  else 0
 
-omit [Fintype F] [DecidableEq F] in
-/-- For at most `t` requests that are fresh for `u` and `v`, a master polynomial whose multiples
-change no answer and add to the key of `u` and `v`. -/
-private theorem exists_shift_of_fresh [Finite F] {L : List (Request F)} (hL : L.length ≤ t)
-    {u v : F} (hfresh : ∀ r ∈ L, FreshFor u v r) :
-    ∃ S : SymBivar F t,
-      (∀ (A : SymBivar F t) (c : F), ∀ r ∈ L, answer (A + c • S) r = answer A r) ∧
-        ∀ (A : SymBivar F t) (c : F), pairKey (A + c • S) u v = pairKey A u v + c := by
-  classical
-  obtain ⟨S, hS, hkey⟩ := exists_hidden_shift (t := t) (C := (L.map (blocker u v)).toFinset)
-    ((List.toFinset_card_le _).trans (by simpa using hL)) (u := u) (v := v)
-    (fun h => by
-      obtain ⟨r, hr, hru⟩ := List.mem_map.mp (List.mem_toFinset.mp h)
-      exact (blocker_ne (hfresh r hr)).1 hru)
-    (fun h => by
-      obtain ⟨r, hr, hrv⟩ := List.mem_map.mp (List.mem_toFinset.mp h)
-      exact (blocker_ne (hfresh r hr)).2 hrv)
-  refine ⟨S, fun A c r hr => ?_, fun A c => by rw [pairKey_add, pairKey_smul, hkey, mul_one]⟩
-  have hb : keyPoly S (blocker u v r) = 0 :=
-    hS _ (List.mem_toFinset.mpr (List.mem_map_of_mem hr))
-  rcases r with x | p
-  · change keyPoly (A + c • S) x = keyPoly A x
-    rw [keyPoly_add, keyPoly_smul, show keyPoly S x = 0 from hb, mul_zero, add_zero]
-  · change pairKey (A + c • S) p.1 p.2 = pairKey A p.1 p.2
-    have hzero : pairKey S p.1 p.2 = 0 := by
-      by_cases hp : p.1 ≠ u ∧ p.1 ≠ v
-      · rw [← eval_keyPoly,
-          show keyPoly S p.1 = 0 by simpa only [blocker, ite_eq_left hp] using hb,
-          Polynomial.eval_zero]
-      · rw [pairKey_symm, ← eval_keyPoly,
-          show keyPoly S p.2 = 0 by simpa only [blocker, ite_eq_right hp] using hb,
-          Polynomial.eval_zero]
-    rw [pairKey_add, pairKey_smul, hzero, mul_zero, add_zero]
-
-/-- The shift of `exists_shift_of_fresh` for the requests `L` and the pair `u`, `v`, and zero if
-there are more than `t` requests or one of them is not fresh. -/
-private noncomputable def shiftOf (t : ℕ) (L : List (Request F)) (u v : F) : SymBivar F t :=
-  open scoped Classical in
-  if h : L.length ≤ t ∧ ∀ r ∈ L, FreshFor u v r then (exists_shift_of_fresh h.1 h.2).choose else 0
-
-private theorem answer_add_smul_shiftOf (L : List (Request F)) (u v : F) (A : SymBivar F t)
+private theorem answer_add_smul_shiftOf (L : List (Request F)) (u v : F) (A : SymBivarPoly F t)
     (c : F) : ∀ r ∈ L, answer (A + c • shiftOf t L u v) r = answer A r := by
   rw [shiftOf]
   split_ifs with h
-  · exact (exists_shift_of_fresh h.1 h.2).choose_spec.1 A c
+  · intro r hr
+    have hp : (Lagrange.nodal (L.map (blocker u v)).toFinset id).natDegree ≤ t :=
+      Lagrange.natDegree_nodal.le.trans ((List.toFinset_card_le _).trans (by simpa using h.1))
+    have hev : (Lagrange.nodal (L.map (blocker u v)).toFinset id).eval (blocker u v r) = 0 :=
+      Lagrange.eval_nodal_at_node (v := id) (List.mem_toFinset.mpr (List.mem_map_of_mem hr))
+    rcases r with x | q <;> dsimp only [blocker] at hev
+    · simp [answer, SymBivarPoly.rowPoly_add, SymBivarPoly.rowPoly_smul,
+        SymBivarPoly.rowPoly_rankOne hp, hev]
+    · split_ifs at hev <;> simp [answer, SymBivarPoly.eval_add, SymBivarPoly.eval_smul,
+        SymBivarPoly.eval_rankOne hp, hev]
   · intro r _
-    rw [show A + c • (0 : SymBivar F t) = A by ext i j; simp]
+    rw [smul_zero, add_zero]
 
-private theorem pairKey_add_smul_shiftOf {L : List (Request F)} {u v : F} (hL : L.length ≤ t)
-    (hfresh : ∀ r ∈ L, FreshFor u v r) (A : SymBivar F t) (c : F) :
-    pairKey (A + c • shiftOf t L u v) u v = pairKey A u v + c := by
-  rw [shiftOf, dite_eq_left ⟨hL, hfresh⟩]
-  exact (exists_shift_of_fresh hL hfresh).choose_spec.2 A c
+private theorem eval_add_smul_shiftOf {L : List (Request F)} {u v : F} (hL : L.length ≤ t)
+    (hfresh : ∀ r ∈ L, FreshFor u v r) (A : SymBivarPoly F t) (c : F) :
+    (A + c • shiftOf t L u v).eval u v = A.eval u v + c := by
+  rw [shiftOf, ite_eq_left ⟨hL, hfresh⟩]
+  let p := Lagrange.nodal (L.map (blocker u v)).toFinset id
+  have hp : p.natDegree ≤ t :=
+    Lagrange.natDegree_nodal.le.trans ((List.toFinset_card_le _).trans (by simpa using hL))
+  have hnot : ∀ z, (∀ r ∈ L, blocker u v r ≠ z) → p.eval z ≠ 0 := fun z hz =>
+    Lagrange.eval_nodal_not_at_node fun w hw heq => by
+      obtain ⟨r, hr, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hw)
+      exact hz r hr heq.symm
+  have hnz : p.eval u * p.eval v ≠ 0 :=
+    mul_ne_zero (hnot u fun r hr => (blocker_ne (hfresh r hr)).1)
+      (hnot v fun r hr => (blocker_ne (hfresh r hr)).2)
+  rw [SymBivarPoly.eval_add, SymBivarPoly.eval_smul, SymBivarPoly.eval_smul,
+    SymBivarPoly.eval_rankOne hp, inv_mul_cancel₀ hnz, mul_one]
 
 /-- **Hidden shift.** Let at most `t` requests `log`, a pair `u`, `v` and a bit `b` be determined
 by the answers to the requests. On the event that `b` holds and the requests are fresh for the
 pair, the key of the pair is uniform: comparing it with a fixed `g` has the same law as comparing
 an independent uniform field element with `g`. -/
-private theorem bind_fresh_key_eq (log : SymBivar F t → List (Request F))
-    (u v : SymBivar F t → F) (b : SymBivar F t → Bool) (hlen : ∀ A, (log A).length ≤ t)
+private theorem bind_fresh_key_eq (log : SymBivarPoly F t → List (Request F))
+    (u v : SymBivarPoly F t → F) (b : SymBivarPoly F t → Bool) (hlen : ∀ A, (log A).length ≤ t)
     (hloc : ∀ A A', (∀ r ∈ log A, answer A' r = answer A r) →
       log A' = log A ∧ u A' = u A ∧ v A' = v A ∧ b A' = b A) (g : F) :
-    ((PMF.uniformOfFintype (SymBivar F t)).bind fun A =>
+    ((PMF.uniformOfFintype (SymBivarPoly F t)).bind fun A =>
         PMF.pure ((b A && decide (∀ r ∈ log A, FreshFor (u A) (v A) r)) &&
-          decide (g = pairKey A (u A) (v A)))) =
-      (PMF.uniformOfFintype (SymBivar F t)).bind fun A =>
+          decide (g = A.eval (u A) (v A)))) =
+      (PMF.uniformOfFintype (SymBivarPoly F t)).bind fun A =>
         (PMF.uniformOfFintype F).bind fun c =>
           PMF.pure ((b A && decide (∀ r ∈ log A, FreshFor (u A) (v A) r)) && decide (c = g)) := by
-  let φ : F → SymBivar F t → SymBivar F t := fun c A => A + c • shiftOf t (log A) (u A) (v A)
+  let φ : F → SymBivarPoly F t → SymBivarPoly F t := fun c A =>
+    A + c • shiftOf t (log A) (u A) (v A)
   have hφ : ∀ c A, log (φ c A) = log A ∧ u (φ c A) = u A ∧ v (φ c A) = v A ∧ b (φ c A) = b A :=
     fun c A => hloc A (φ c A) (answer_add_smul_shiftOf _ _ _ A c)
   have hinv : ∀ c A, φ (-c) (φ c A) = A := fun c A => by
     change φ c A + (-c) • shiftOf t (log (φ c A)) (u (φ c A)) (v (φ c A)) = A
     rw [(hφ c A).1, (hφ c A).2.1, (hφ c A).2.2.1]
-    ext i j
-    simp only [φ, add_coeff, smul_coeff]
-    ring
-  let e : F → SymBivar F t ≃ SymBivar F t := fun c =>
+    simp only [φ, neg_smul, add_neg_cancel_right]
+  let e : F → SymBivarPoly F t ≃ SymBivarPoly F t := fun c =>
     ⟨φ c, φ (-c), hinv c, fun A => by simpa only [neg_neg] using hinv (-c) A⟩
-  let R : SymBivar F t → Game := fun A =>
+  let R : SymBivarPoly F t → Game := fun A =>
     PMF.pure ((b A && decide (∀ r ∈ log A, FreshFor (u A) (v A) r)) &&
-      decide (g = pairKey A (u A) (v A)))
+      decide (g = A.eval (u A) (v A)))
   have hshift : ∀ c A, R (φ c A) =
       PMF.pure ((b A && decide (∀ r ∈ log A, FreshFor (u A) (v A) r)) &&
-        decide (pairKey A (u A) (v A) + c = g)) := fun c A => by
+        decide (A.eval (u A) (v A) + c = g)) := fun c A => by
     simp only [R, (hφ c A).1, (hφ c A).2.1, (hφ c A).2.2.1, (hφ c A).2.2.2]
     by_cases hfresh : ∀ r ∈ log A, FreshFor (u A) (v A) r
-    · rw [pairKey_add_smul_shiftOf (hlen A) hfresh, decide_eq_decide.mpr eq_comm]
+    · rw [eval_add_smul_shiftOf (hlen A) hfresh, decide_eq_decide.mpr eq_comm]
     · simp only [hfresh, decide_false, Bool.and_false, Bool.false_and]
   trans ((PMF.uniformOfFintype F).bind fun c =>
-      (PMF.uniformOfFintype (SymBivar F t)).bind fun A => R (φ c A))
+      (PMF.uniformOfFintype (SymBivarPoly F t)).bind fun A => R (φ c A))
   · drop_uniform ← with c
     relabel_uniform (e c)
   · pmf_swap with A
     simp only [hshift]
-    relabel_uniform (fun c => pairKey A (u A) (v A) + c)
+    relabel_uniform (fun c => A.eval (u A) (v A) + c)
 
 omit [Fintype F] [DecidableEq F] in
 /-- Locality and query-length bound for the two-phase trace of `P` at challenge `k`. -/
 private theorem keyRun_view_local {P : Strategy F} {q : ℕ} (hP : IsRequestBounded P q)
     (hq : q ≤ t) (k : F) :
-    let run : SymBivar F t → Guess F := fun A => OracleComp.interpret (m := Id) (answer A) P
-    let log : SymBivar F t → List (Request F) := fun A =>
+    let run : SymBivarPoly F t → Guess F := fun A => OracleComp.interpret (m := Id) (answer A) P
+    let log : SymBivarPoly F t → List (Request F) := fun A =>
       OracleComp.queriesWith (answer A) P ++ OracleComp.queriesWith (answer A) ((run A).test k)
-    let bit : SymBivar F t → Bool := fun A =>
+    let bit : SymBivarPoly F t → Bool := fun A =>
       OracleComp.interpret (m := Id) (answer A) ((run A).test k)
     (∀ A, (log A).length ≤ t) ∧
       ∀ A A', (∀ r ∈ log A, answer A' r = answer A r) →
@@ -321,7 +285,7 @@ private theorem keyRun_view_local {P : Strategy F} {q : ℕ} (hP : IsRequestBoun
   · have h := OracleComp.IsQueryBounded.length_queriesWith_le (answer A) (hP k)
     rw [OracleComp.queriesWith_bind] at h
     exact h.trans hq
-  · let run : SymBivar F t → Guess F := fun B => OracleComp.interpret (m := Id) (answer B) P
+  · let run : SymBivarPoly F t → Guess F := fun B => OracleComp.interpret (m := Id) (answer B) P
     obtain ⟨hrun, hlog⟩ := OracleComp.interpret_id_congr (answer A) (answer A') P fun r hr =>
       h r (List.mem_append_left _ hr)
     have hrun' : run A' = run A := hrun
@@ -342,18 +306,18 @@ private theorem keyRun_view_local {P : Strategy F} {q : ℕ} (hP : IsRequestBoun
 element with the same probability. -/
 private theorem keyRun_true_apply_true_eq {P : Strategy F} {q : ℕ} (hP : IsRequestBounded P q)
     (hq : q ≤ t) : (keyRun t true P) true = (keyRun t false P) true := by
-  let run : SymBivar F t → Guess F := fun A => OracleComp.interpret (m := Id) (answer A) P
-  let key : SymBivar F t → F := fun A => pairKey A (run A).left (run A).right
-  let log : SymBivar F t → F → List (Request F) := fun A k =>
+  let run : SymBivarPoly F t → Guess F := fun A => OracleComp.interpret (m := Id) (answer A) P
+  let key : SymBivarPoly F t → F := fun A => A.eval (run A).left (run A).right
+  let log : SymBivarPoly F t → F → List (Request F) := fun A k =>
     OracleComp.queriesWith (answer A) P ++ OracleComp.queriesWith (answer A) ((run A).test k)
-  let bit : SymBivar F t → F → Bool := fun A k =>
+  let bit : SymBivarPoly F t → F → Bool := fun A k =>
     OracleComp.interpret (m := Id) (answer A) ((run A).test k)
-  let O : SymBivar F t → F → Bool := fun A k =>
+  let O : SymBivarPoly F t → F → Bool := fun A k =>
     bit A k && decide (∀ r ∈ log A k, FreshFor (run A).left (run A).right r)
   let μ₁ : PMF (Bool × F) :=
-    (PMF.uniformOfFintype (SymBivar F t)).map fun A => (O A (key A), key A)
+    (PMF.uniformOfFintype (SymBivarPoly F t)).map fun A => (O A (key A), key A)
   let μ₂ : PMF (Bool × F) :=
-    (PMF.uniformOfFintype (SymBivar F t)).bind fun A =>
+    (PMF.uniformOfFintype (SymBivarPoly F t)).bind fun A =>
       (PMF.uniformOfFintype F).map fun c => (O A c, c)
   have hreal : keyRun t true P = μ₁.map Prod.fst := by
     simp only [keyRun, ite_true, PMF.pure_map, μ₁, PMF.map_comp, Function.comp_def]
@@ -366,7 +330,7 @@ private theorem keyRun_true_apply_true_eq {P : Strategy F} {q : ℕ} (hP : IsReq
       (μ₁.map fun p => p.1 && decide (p.2 = g)) =
         μ₂.map fun p => p.1 && decide (p.2 = g) := fun g => by
     have h₁ : (μ₁.map fun p => p.1 && decide (p.2 = g)) =
-        (PMF.uniformOfFintype (SymBivar F t)).bind fun A =>
+        (PMF.uniformOfFintype (SymBivarPoly F t)).bind fun A =>
           PMF.pure (O A g && decide (g = key A)) := by
       simp only [μ₁, PMF.map_comp, Function.comp_def]
       rw [← PMF.bind_pure_comp]
@@ -376,10 +340,10 @@ private theorem keyRun_true_apply_true_eq {P : Strategy F} {q : ℕ} (hP : IsReq
       · have hgk : g ≠ key A := Ne.symm hkg
         simp only [Function.comp_def, hkg, hgk, decide_false, Bool.and_false]
     have h₂ : (μ₂.map fun p => p.1 && decide (p.2 = g)) =
-        (PMF.uniformOfFintype (SymBivar F t)).bind fun A =>
+        (PMF.uniformOfFintype (SymBivarPoly F t)).bind fun A =>
           (PMF.uniformOfFintype F).bind fun c =>
             PMF.pure (O A g && decide (c = g)) := by
-      rw [show μ₂ = (PMF.uniformOfFintype (SymBivar F t)).bind fun A =>
+      rw [show μ₂ = (PMF.uniformOfFintype (SymBivarPoly F t)).bind fun A =>
           (PMF.uniformOfFintype F).map fun c => (O A c, c) from rfl, PMF.map_bind]
       refine congrArg _ (funext fun A => ?_)
       rw [PMF.map_comp, ← PMF.bind_pure_comp]
@@ -428,11 +392,11 @@ noncomputable def interpolationAttack (corrupt : F → Bool) (xs : List F) (u v 
       collectKeys corrupt v xs
 
 omit [Fintype F] [DecidableEq F] in
-private theorem interpret_askKey (A : SymBivar F t) (corrupt : F → Bool) (v x : F) :
-    OracleComp.interpret (m := Id) (answer A) (askKey corrupt v x) = pairKey A x v := by
+private theorem interpret_askKey (A : SymBivarPoly F t) (corrupt : F → Bool) (v x : F) :
+    OracleComp.interpret (m := Id) (answer A) (askKey corrupt v x) = A.eval x v := by
   rw [askKey]
   split_ifs
-  · exact eval_keyPoly A x v
+  · exact A.eval_rowPoly x v
   · rfl
 
 omit [Fintype F] [DecidableEq F] in
@@ -444,17 +408,17 @@ private theorem queriesWith_askKey (ans : (r : Request F) → requestSpec F r)
   split_ifs <;> simp
 
 omit [Fintype F] in
-private theorem interpret_collectKeys (A : SymBivar F t) (corrupt : F → Bool) (v : F) :
+private theorem interpret_collectKeys (A : SymBivarPoly F t) (corrupt : F → Bool) (v : F) :
     ∀ (xs : List F) {w : F}, w ∈ xs →
       (OracleComp.interpret (m := Id) (answer A) (collectKeys corrupt v xs) : F → F) w =
-        pairKey A w v
+        A.eval w v
   | x :: xs, w, hw => by
     have hstep : OracleComp.interpret (m := Id) (answer A) (collectKeys corrupt v (x :: xs)) =
         Function.update (OracleComp.interpret (m := Id) (answer A) (collectKeys corrupt v xs)) x
-          (pairKey A x v) := by
+          (A.eval x v) := by
       rw [collectKeys, OracleComp.interpret_bind, interpret_askKey]
       change OracleComp.interpret (m := Id) (answer A) (collectKeys corrupt v xs >>= fun keys =>
-        pure (Function.update keys x (pairKey A x v))) = _
+        pure (Function.update keys x (A.eval x v))) = _
       rw [OracleComp.interpret_bind]
       rfl
     rw [hstep]
@@ -546,23 +510,23 @@ test compares the challenge key with the key of `u` and `v`. -/
 private theorem keyRun_interpolationAttack (real : Bool) (corrupt : F → Bool) {xs : List F}
     (hxs : xs.Nodup) (hlen : t + 1 ≤ xs.length) {u v : F} (hu : u ∉ xs) (hv : v ∉ xs) :
     keyRun t real (interpolationAttack corrupt xs u v) =
-      (PMF.uniformOfFintype (SymBivar F t)).bind fun A =>
-        (if real then PMF.pure (pairKey A u v) else PMF.uniformOfFintype F).map fun k =>
-          decide (k = pairKey A u v) := by
+      (PMF.uniformOfFintype (SymBivarPoly F t)).bind fun A =>
+        (if real then PMF.pure (A.eval u v) else PMF.uniformOfFintype F).map fun k =>
+          decide (k = A.eval u v) := by
   unfold keyRun
   refine congrArg _ (funext fun A => ?_)
   have hg : OracleComp.interpret (m := Id) (answer A) (interpolationAttack corrupt xs u v) =
-      (⟨u, v, fun k => pure (decide (k = pairKey A u v))⟩ : Guess F) := by
+      (⟨u, v, fun k => pure (decide (k = A.eval u v))⟩ : Guess F) := by
     rw [interpolationAttack, OracleComp.interpret_map]
     change (⟨u, v, fun k => pure (decide (k = collusionRecover xs.toFinset id u fun w =>
       (OracleComp.interpret (m := Id) (answer A) (collectKeys corrupt v xs) : F → F) w))⟩ :
         Guess F) = _
-    have hrec : collusionRecover xs.toFinset id u (fun w => pairKey A w.val v) =
-        pairKey A u v :=
+    have hrec : collusionRecover xs.toFinset id u (fun w => A.eval w.val v) =
+        A.eval u v :=
       collusionRecover_pairKey A xs.toFinset (by rwa [List.toFinset_card_of_nodup hxs]) id
         (Set.injOn_id _) u v
     rw [show (fun w : xs.toFinset => (OracleComp.interpret (m := Id) (answer A)
-        (collectKeys corrupt v xs) : F → F) w) = fun w => pairKey A w.val v from
+        (collectKeys corrupt v xs) : F → F) w) = fun w => A.eval w.val v from
       funext fun w => interpret_collectKeys A corrupt v xs (List.mem_toFinset.mp w.property),
       hrec]
   have hfresh : ∀ r ∈ OracleComp.queriesWith (answer A) (interpolationAttack corrupt xs u v),
@@ -589,8 +553,8 @@ theorem advantage_keyGame_interpolationAttack (corrupt : F → Bool) {xs : List 
       PMF.pure true := by
     rw [keyGame, PMF.pure_bind, keyRun_interpolationAttack true corrupt hxs hlen hu hv]
     simp only [ite_true, PMF.pure_map, decide_true, PMF.bind_const]
-  have hinner : ∀ A : SymBivar F t, ((if false = true then PMF.pure (pairKey A u v)
-      else PMF.uniformOfFintype F).map fun k => decide (k = pairKey A u v)) true =
+  have hinner : ∀ A : SymBivarPoly F t, ((if false = true then PMF.pure (A.eval u v)
+      else PMF.uniformOfFintype F).map fun k => decide (k = A.eval u v)) true =
         (Fintype.card F : ℝ≥0∞)⁻¹ := fun A => by
     simp only [Bool.false_eq_true, ite_false, PMF.map_decide_eq_apply_true,
       PMF.uniformOfFintype_apply]

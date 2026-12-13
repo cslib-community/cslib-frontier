@@ -9,10 +9,14 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
 public import CslibFrontier.Computability.WordRAM.ListOutput
+public import CslibFrontier.Foundations.Data.Nat.InverseAckermann
 
 import CslibFrontier.Algorithms.WordRAM.MergeSort
+import CslibFrontier.Computability.WordRAM.InputArray
+import CslibFrontier.Computability.WordRAM.MapOp
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
+import CslibFrontier.DataStructure.DisjointSet.WordRAM.Tarjan
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -21,7 +25,7 @@ import CslibFrontier.Tactic.UpdateSimp
 This module implements Kruskal's greedy minimum spanning forest and minimum spanning tree algorithm
 ([Kruskal1956]; [CLRS2009], Section 23.2, `MST-KRUSKAL`) as a deterministic program on
 `Cslib.WordRAM.Basis.standard`, charging every memory load, store, address calculation, edge-weight
-comparison, parent-pointer traversal, union-by-rank update, loop test, and final `halt`.
+comparison, two-pass path-compressing `find`, union-by-rank `link`, loop test, and final `halt`.
 
 Given a weighted undirected multigraph `es : List (WeightedEdge n ℕ)` (`m = es.length`) encoded in
 standard Word-RAM input layout `State.init (encode es)` (`[n, m, u₀, v₀, w₀, …]`):
@@ -31,19 +35,24 @@ standard Word-RAM input layout `State.init (encode es)` (`[n, m, u₀, v₀, w�
    index permutation `perm` with `perm.filterMap (es[·]?) = sortEdges es`
    (`Cslib.Algorithms.WordRAM.MergeSort.filterMap_getElem?_eq_mergeSort`). The edge triples are not
    moved: the scan reads edge `perm[s]` at step `s`.
-2. **Union-by-rank disjoint-set forest.** The program initializes `parent[0..n)` and `rank[0..n)`
-   and scans the edges in sorted order. Each `findRoot` follows at most `⌊log₂ n⌋` parent
-   pointers, because ranks strictly increase along parent pointers and `2 ^ rank[r]` is at most the
-   size of the class of a root `r` ([CLRS2009], Lemma 21.4 for union by rank). An edge whose
-   endpoints have distinct roots is appended to the output and its roots are linked by rank.
+2. **Union-by-rank + two-pass path-compression disjoint-set forest.** The program embeds the
+   canonical `Basis.exact` disjoint-set programs `DisjointSet.WordRAM.initSetupCode` and
+   `DisjointSet.WordRAM.opCode` via `Code.mapSimulates .exactStandard` and `Code.rename` on the
+   `2 * n + 1` zero-initialized words `[3 + 6 * m, 4 + 6 * m + 2 * n)`. Each scanned edge invokes
+   `Op.union e.u e.v` and emits `(e.u, e.v, e.weight)` whenever two distinct components merge.
+   Threading Tarjan's rank-shifted potential (`UnionFind.tarjanAmortized` for `m < n`,
+   `UnionFind.tarjanAmortizedAt` at `d = m / n + 1` for `n ≤ m`) through the scan loop yields the
+   `O(m α(m, n))` amortized disjoint-set bound (`Nat.inverseAckermannTwo m n`, which uses the
+   `d = m / n + 1` shift in the [CLRS2009] recurrence, matching [Tarjan1975]'s `O(m α(m, n))` up to
+   constant shifts and factors).
 
 Consequently `kruskalProgram` outputs `encodeEdges (kruskalEdges es)` via
 `Cslib.WordRAM.ExecutesList` within
-`52 * m * ⌈log₂ m⌉ + 16 * m * ⌊log₂ n⌋ + 69 * m + 7 * n + 34` instructions at any word width `w`
-satisfying `Fits w (9 * m + 2 * n + 4)` (note that `InputFits w (encode es)` for `Data.Bounded w` /
-`Runs.bounded_init` additionally requires `∀ e ∈ es, Fits w e.weight`, as witnessed by
-`inputFits_encode`), so the pure spanning-forest, minimum-spanning-tree, and `SimpleGraph`
-theorems of `CslibFrontier.Algorithms.Lean.Kruskal.Basic` and
+`52 * m * Nat.clog 2 m + 75 * m * Nat.inverseAckermannTwo m n + 90 * m + 5 * n + 38` instructions
+at any word width `w` satisfying `Fits w (9 * m + 2 * n + 4)` (note that `InputFits w (encode es)`
+for `Data.Bounded w` / `Runs.bounded_init` additionally requires `∀ e ∈ es, Fits w e.weight`, as
+witnessed by `inputFits_encode`), so the pure spanning-forest, minimum-spanning-tree, and
+`SimpleGraph` theorems of `CslibFrontier.Algorithms.Lean.Kruskal.Basic` and
 `CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph` apply to its output.
 
 ## Main definitions
@@ -65,17 +74,19 @@ theorems of `CslibFrontier.Algorithms.Lean.Kruskal.Basic` and
 * `Cslib.Algorithms.WordRAM.Kruskal.kruskalCode_exec`: structured specification, including
   preservation of the input words.
 * `Cslib.Algorithms.WordRAM.Kruskal.kruskalProgram_spec`: Word-RAM `ExecutesList` specification and
-  `O(m log m + m log n + n)` instruction bound computing `encodeEdges (kruskalEdges es)`, a
+  `O(m log m + m α(m, n) + n)` instruction bound computing `encodeEdges (kruskalEdges es)`, a
   minimum-weight spanning forest.
 * `Cslib.Algorithms.WordRAM.Kruskal.kruskalProgram_graphEdges_spec`: `SimpleGraph (Fin n)`
   specialization computing `encodeEdges (kruskalGraph G wt)` in terms of `|E| = G.edgeFinset.card`.
 
 ## References
 
-* [J. B. Kruskal, Jr., *On the Shortest Spanning Subtree of a Graph and the Traveling Salesman
-  Problem*][Kruskal1956]
 * [T. H. Cormen, C. E. Leiserson, R. L. Rivest and C. Stein, *Introduction to Algorithms*,
   Chapters 21 and 23][CLRS2009]
+* [J. B. Kruskal, Jr., *On the Shortest Spanning Subtree of a Graph and the Traveling Salesman
+  Problem*][Kruskal1956]
+* [R. E. Tarjan, *Efficiency of a Good But Not Linear Set Union Algorithm*, JACM 22(2),
+  pp. 215–225, 1975][Tarjan1975]
 -/
 
 public section
@@ -83,6 +94,7 @@ public section
 namespace Cslib.Algorithms.WordRAM.Kruskal
 
 open Cslib.WordRAM
+open Cslib.DataStructure
 open Cslib.DataStructure.DisjointSet
 open Cslib.Algorithms.Lean.Kruskal
 
@@ -246,152 +258,6 @@ private theorem holdsEdges_append_singleton {n : ℕ} {base : ℕ} {es : List (W
   · have hj_lt : j < es.length := by omega
     simpa [List.getElem_append_left hj_lt] using h j hj_lt
 
-/-! ## Private Union-by-Rank Forest Invariant -/
-
-private structure UFValid {n : ℕ} (p : Partition n)
-    (par : Fin n → Fin n) (rnk : Fin n → ℕ) (repOf : Fin n → Fin n) : Prop where
-  par_rep : ∀ x, par (repOf x) = repOf x
-  rep_of_root : ∀ r, par r = r → repOf r = r
-  rep_par : ∀ x, repOf (par x) = repOf x
-  rnk_strict : ∀ x, par x ≠ x → rnk x < rnk (par x)
-  rnk_le_rep : ∀ x, rnk x ≤ rnk (repOf x)
-  two_pow_rnk : ∀ r, par r = r →
-    2 ^ rnk r ≤ (Finset.univ.filter fun z : Fin n => repOf z = r).card
-  rel_eq : ∀ x y : Fin n, p.rel x y = decide (repOf x = repOf y)
-
-private theorem ufValid_discrete (n : ℕ) :
-    UFValid (Partition.discrete n) id (fun _ => 0) id := by
-  refine ⟨fun _ => rfl, fun _ _ => rfl, fun _ => rfl, fun x h => False.elim (h rfl),
-    fun _ => le_rfl, fun r _ => ?_, fun x y => ?_⟩
-  · have hmem : r ∈ Finset.univ.filter (fun z : Fin n => z = r) := by simp
-    exact Finset.card_pos.mpr ⟨r, hmem⟩
-  · exact Bool.eq_iff_iff.mpr (by simp [Partition.rel_discrete])
-
-private theorem ufValid_rnk_le_log {n : ℕ} {p : Partition n}
-    {par : Fin n → Fin n} {rnk : Fin n → ℕ} {repOf : Fin n → Fin n}
-    (h : UFValid p par rnk repOf) (x : Fin n) :
-    rnk x ≤ Nat.log 2 n :=
-  (h.rnk_le_rep x).trans (Nat.le_log_of_pow_le Nat.one_lt_two
-    ((h.two_pow_rnk (repOf x) (h.par_rep x)).trans ((Finset.card_filter_le _ _).trans (by simp))))
-
-/-- Linking the root of `u` below the root of `v` keeps the forest fields of `UFValid`. -/
-private theorem ufValid_link_forest {n : ℕ} {p : Partition n}
-    {par : Fin n → Fin n} {rnk : Fin n → ℕ} {repOf : Fin n → Fin n}
-    (h : UFValid p par rnk repOf) {u v : Fin n} (hneq : repOf u ≠ repOf v) :
-    (∀ x, Function.update par (repOf u) (repOf v)
-        (if repOf x = repOf u then repOf v else repOf x) =
-      if repOf x = repOf u then repOf v else repOf x) ∧
-    (∀ r, Function.update par (repOf u) (repOf v) r = r →
-      (if repOf r = repOf u then repOf v else repOf r) = r) ∧
-    (∀ x, (if repOf (Function.update par (repOf u) (repOf v) x) = repOf u then repOf v
-        else repOf (Function.update par (repOf u) (repOf v) x)) =
-      if repOf x = repOf u then repOf v else repOf x) ∧
-    (∀ a b, (p.merge u v).rel a b =
-      decide ((if repOf a = repOf u then repOf v else repOf a) =
-        if repOf b = repOf u then repOf v else repOf b)) := by
-  have hru_rep : repOf (repOf u) = repOf u := h.rep_of_root _ (h.par_rep u)
-  have hrv_rep : repOf (repOf v) = repOf v := h.rep_of_root _ (h.par_rep v)
-  refine ⟨fun x => ?_, fun r hr => ?_, fun x => ?_, fun a b => ?_⟩
-  · by_cases hx : repOf x = repOf u
-    · simp only [hx, ↓reduceIte, Function.update_of_ne hneq.symm, h.par_rep v]
-    · simp only [hx, ↓reduceIte, Function.update_of_ne hx, h.par_rep x]
-  · by_cases hr_u : r = repOf u
-    · subst hr_u; simp only [Function.update_self] at hr; exact absurd hr.symm hneq
-    · rw [Function.update_of_ne hr_u] at hr
-      simp [h.rep_of_root r hr, hr_u]
-  · by_cases hx : x = repOf u
-    · subst hx; simp [hru_rep, hrv_rep]
-    · simp only [Function.update_of_ne hx, h.rep_par x]
-  · rw [Bool.eq_iff_iff, Partition.rel_merge_eq_true]
-    simp only [h.rel_eq, decide_eq_true_eq]
-    split_ifs <;> grind
-
-private theorem ufValid_link_lt {n : ℕ} {p : Partition n}
-    {par : Fin n → Fin n} {rnk : Fin n → ℕ} {repOf : Fin n → Fin n}
-    (h : UFValid p par rnk repOf) {u v : Fin n}
-    (hneq : repOf u ≠ repOf v) (hrnk : rnk (repOf u) < rnk (repOf v)) :
-    UFValid (p.merge u v)
-      (Function.update par (repOf u) (repOf v)) rnk
-      (fun z => if repOf z = repOf u then repOf v else repOf z) := by
-  obtain ⟨h1, h2, h3, h4⟩ := ufValid_link_forest h hneq
-  refine ⟨h1, h2, h3, fun x hx => ?_, fun x => ?_, fun r hr => ?_, h4⟩
-  · by_cases hxu : x = repOf u
-    · subst hxu; simp only [Function.update_self]; exact hrnk
-    · rw [Function.update_of_ne hxu] at hx ⊢
-      exact h.rnk_strict x hx
-  · have hle := h.rnk_le_rep x
-    by_cases hx : repOf x = repOf u
-    · simp only [hx, ↓reduceIte]; rw [hx] at hle; omega
-    · simp only [hx, ↓reduceIte]; exact hle
-  · by_cases hr_u : r = repOf u
-    · subst hr_u; simp only [Function.update_self] at hr; exact absurd hr.symm hneq
-    · rw [Function.update_of_ne hr_u] at hr
-      refine (h.two_pow_rnk r hr).trans (Finset.card_le_card fun z hz => ?_)
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hz ⊢
-      simp [hz, hr_u]
-
-private theorem ufValid_link_eq {n : ℕ} {p : Partition n}
-    {par : Fin n → Fin n} {rnk : Fin n → ℕ} {repOf : Fin n → Fin n}
-    (h : UFValid p par rnk repOf) {u v : Fin n}
-    (hneq : repOf u ≠ repOf v) (hrnk : rnk (repOf u) = rnk (repOf v)) :
-    UFValid (p.merge u v)
-      (Function.update par (repOf v) (repOf u))
-      (Function.update rnk (repOf u) (rnk (repOf u) + 1))
-      (fun z => if repOf z = repOf v then repOf u else repOf z) := by
-  let rnk' := Function.update rnk (repOf u) (rnk (repOf u) + 1)
-  have hrnk_le (z : Fin n) : rnk z ≤ rnk' z := by
-    by_cases hz : z = repOf u <;> simp [rnk', hz]
-  have hru_par : par (repOf u) = repOf u := h.par_rep u
-  obtain ⟨h1, h2, h3, h4⟩ := ufValid_link_forest h hneq.symm
-  refine ⟨h1, h2, h3, fun x hx => ?_, fun x => ?_, fun r hr => ?_,
-    fun a b => Partition.merge_comm p u v ▸ h4 a b⟩
-  · by_cases hx_v : x = repOf v
-    · subst hx_v
-      simp only [Function.update_self, Function.update_of_ne hneq.symm]
-      omega
-    · rw [Function.update_of_ne hx_v] at hx ⊢
-      have hx_ne_u : x ≠ repOf u := fun hxu => hx (hxu ▸ hru_par)
-      update_simp using (h.rnk_strict x hx).trans_le (hrnk_le (par x))
-  · by_cases hx_u : x = repOf u
-    · subst hx_u
-      simp [h.rep_of_root _ hru_par, hneq]
-    · rw [Function.update_of_ne hx_u]
-      have hle := h.rnk_le_rep x
-      by_cases hrep_v : repOf x = repOf v
-      · simp only [hrep_v, ↓reduceIte, Function.update_self]
-        rw [hrep_v] at hle
-        omega
-      · simp only [hrep_v, ↓reduceIte]
-        exact hle.trans (hrnk_le (repOf x))
-  · by_cases hr_v : r = repOf v
-    · subst hr_v
-      simp only [Function.update_self] at hr
-      exact absurd hr hneq
-    · rw [Function.update_of_ne hr_v] at hr
-      by_cases hr_u : r = repOf u
-      · subst hr_u
-        rw [Function.update_self, Nat.pow_succ]
-        have hcu := h.two_pow_rnk (repOf u) hru_par
-        have hcv := hrnk ▸ h.two_pow_rnk (repOf v) (h.par_rep v)
-        have hunion :
-            (Finset.univ.filter fun z : Fin n =>
-                (if repOf z = repOf v then repOf u else repOf z) = repOf u) =
-              (Finset.univ.filter fun z : Fin n => repOf z = repOf u) ∪
-                (Finset.univ.filter fun z : Fin n => repOf z = repOf v) := by
-          ext z
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union]
-          split_ifs <;> grind
-        have hdisj : Disjoint
-            (Finset.univ.filter fun z : Fin n => repOf z = repOf u)
-            (Finset.univ.filter fun z : Fin n => repOf z = repOf v) :=
-          Finset.disjoint_filter.mpr fun _ _ h1 h2 => hneq (h1.symm.trans h2)
-        rw [hunion, Finset.card_union_of_disjoint hdisj]
-        omega
-      · rw [Function.update_of_ne hr_u]
-        refine (h.two_pow_rnk r hr).trans (Finset.card_le_card fun z hz => ?_)
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hz ⊢
-        simp [hz, hr_v]
-
 /-! ## Register File (`Fin 26`) and Structured Sub-Programs -/
 
 namespace Reg
@@ -405,8 +271,8 @@ private abbrev edgeBase : Fin 26 := 5
 private abbrev keyBase : Fin 26 := 6
 private abbrev permBase : Fin 26 := 7
 private abbrev bufBase : Fin 26 := 8
-private abbrev parBase : Fin 26 := 9
-private abbrev rnkBase : Fin 26 := 10
+private abbrev ufBase : Fin 26 := 9
+private abbrev ufTmp1 : Fin 26 := 10
 /-- Output register holding the base address of the length-prefixed output edge list. -/
 abbrev out : Fin 26 := 11
 private abbrev ctr : Fin 26 := 12
@@ -414,12 +280,15 @@ private abbrev outWords : Fin 26 := 13
 private abbrev uReg : Fin 26 := 14
 private abbrev vReg : Fin 26 := 15
 private abbrev wtReg : Fin 26 := 16
-private abbrev ruReg : Fin 26 := 17
-private abbrev rvReg : Fin 26 := 18
-private abbrev flag : Fin 26 := 19
+private abbrev ufAns : Fin 26 := 17
+private abbrev ufZero : Fin 26 := 18
+private abbrev ufOne : Fin 26 := 19
 private abbrev addr : Fin 26 := 20
 private abbrev tmp1 : Fin 26 := 21
 private abbrev tmp2 : Fin 26 := 22
+private abbrev ufCur : Fin 26 := 23
+private abbrev ufPar : Fin 26 := 24
+private abbrev ufFlag : Fin 26 := 25
 
 end Reg
 
@@ -436,6 +305,32 @@ private def sortMap (r : Fin 18) : Fin 26 :=
 
 private theorem sortMap_injective : Function.Injective sortMap := by decide
 
+/-- Register bank of `DisjointSet.WordRAM.{initSetupCode, opCode}` inside `Fin 26`: persistent
+`rBase`/`rLen` map to `ufBase`/`nVerts`, operation tags `rTag0`/`rTag1` map to `one`/`zero`
+(selecting `Op.union`), operands `rArgX`/`rArgY` map to `uReg`/`vReg`, and scratch/output registers
+occupy `ufTmp1` and `ufAns` through `ufFlag`. -/
+private def ufMap (r : Fin 17) : Fin 26 :=
+  match r.val with
+  | 0 => bufBase
+  | 1 => ufBase
+  | 2 => nVerts
+  | 3 => one
+  | 4 => zero
+  | 5 => uReg
+  | 6 => vReg
+  | 7 => ufAns
+  | 8 => ufZero
+  | 9 => ufOne
+  | 10 => addr
+  | 11 => tmp1
+  | 12 => tmp2
+  | 13 => ufCur
+  | 14 => ufPar
+  | 15 => ufFlag
+  | _ => ufTmp1
+
+private theorem ufMap_injective : Function.Injective ufMap := by decide
+
 private def kruskalSetup : Code .standard 26 := ram[
   zero ← #0;
   one ← #1;
@@ -449,9 +344,10 @@ private def kruskalSetup : Code .standard 26 := ram[
   keyBase ← edgeBase + tmp1;
   permBase ← keyBase + mEdges;
   bufBase ← permBase + mEdges;
-  parBase ← bufBase + mEdges;
-  rnkBase ← parBase + nVerts;
-  out ← rnkBase + nVerts ]
+  ufBase ← bufBase + mEdges;
+  out ← ufBase + nVerts;
+  out ← out + nVerts;
+  out ← out + one ]
 
 private def keyBody : Code .standard 26 := ram[
   tmp1 ← ctr + ctr;
@@ -468,61 +364,11 @@ private def keysCode : Code .standard 26 := ram[
   ctr ← #0;
   while ctr < mEdges do [ ⟪keyBody⟫ ] ]
 
-private def ufInitBody : Code .standard 26 := ram[
-  addr ← parBase + ctr;
-  *addr ← ctr;
-  addr ← rnkBase + ctr;
-  *addr ← zero;
-  ctr ← ctr + one ]
+private abbrev ufInitCode : Code .standard 26 :=
+  (DisjointSet.WordRAM.initSetupCode.mapSimulates .exactStandard).rename ufMap
 
-private def ufInitCode : Code .standard 26 := ram[
-  ctr ← #0;
-  while ctr < nVerts do [ ⟪ufInitBody⟫ ] ]
-
-private def findStepBody (dst : Fin 26) : Code .standard 26 := ram[
-  dst ← tmp1;
-  addr ← parBase + dst;
-  tmp1 ← *addr;
-  if dst = tmp1 then [ flag ← #0 ] else [ flag ← #1 ] ]
-
-private def findRoot (src dst : Fin 26) : Code .standard 26 := ram[
-  dst ← src;
-  addr ← parBase + dst;
-  tmp1 ← *addr;
-  if dst = tmp1 then [ flag ← #0 ] else [ flag ← #1 ];
-  while zero < flag do [ ⟪findStepBody dst⟫ ] ]
-
-private def emitAndUnionCode : Code .standard 26 := ram[
-  if ruReg = rvReg then [
-    flag ← #0
-  ] else [
-    addr ← out + one;
-    addr ← addr + outWords;
-    *addr ← uReg;
-    addr ← addr + one;
-    *addr ← vReg;
-    addr ← addr + one;
-    *addr ← wtReg;
-    outWords ← outWords + three;
-    addr ← rnkBase + ruReg;
-    tmp1 ← *addr;
-    addr ← rnkBase + rvReg;
-    tmp2 ← *addr;
-    if tmp1 < tmp2 then [
-      addr ← parBase + ruReg;
-      *addr ← rvReg
-    ] else [
-      addr ← parBase + rvReg;
-      *addr ← ruReg;
-      if tmp1 = tmp2 then [
-        tmp1 ← tmp1 + one;
-        addr ← rnkBase + ruReg;
-        *addr ← tmp1
-      ] else [
-        flag ← #0
-      ]
-    ]
-  ] ]
+private abbrev ufUnionCode : Code .standard 26 :=
+  (DisjointSet.WordRAM.opCode.mapSimulates .exactStandard).rename ufMap
 
 private def loadScanEdge : Code .standard 26 := ram[
   addr ← permBase + ctr;
@@ -536,11 +382,24 @@ private def loadScanEdge : Code .standard 26 := ram[
   addr ← addr + one;
   wtReg ← *addr ]
 
+private def emitIfMergedCode : Code .standard 26 := ram[
+  if ufAns = one then [
+    addr ← out + one;
+    addr ← addr + outWords;
+    *addr ← uReg;
+    addr ← addr + one;
+    *addr ← vReg;
+    addr ← addr + one;
+    *addr ← wtReg;
+    outWords ← outWords + three
+  ] else [
+    ⟪.skip⟫
+  ] ]
+
 private def kruskalScanBody : Code .standard 26 :=
   .seq loadScanEdge
-    (.seq (findRoot uReg ruReg)
-      (.seq (findRoot vReg rvReg)
-        (.seq emitAndUnionCode (ram[ ctr ← ctr + one ]))))
+    (.seq ufUnionCode
+      (.seq emitIfMergedCode (ram[ ctr ← ctr + one ])))
 
 private def kruskalScanCode : Code .standard 26 := ram[
   outWords ← #0;
@@ -549,8 +408,9 @@ private def kruskalScanCode : Code .standard 26 := ram[
   *out ← outWords ]
 
 /-- Structured deterministic Word-RAM Kruskal program over `Basis.standard`: setup, weight-key
-extraction, stable index merge sort (`MergeSort.mergeSortPerm`), union-find initialization, and the
-Kruskal scan. -/
+extraction, stable index merge sort (`MergeSort.mergeSortPerm`), canonical disjoint-set
+initialization (`DisjointSet.WordRAM.initSetupCode`), and the Kruskal scan invoking
+`DisjointSet.WordRAM.opCode`. -/
 def kruskalCode : Code .standard 26 :=
   .seq kruskalSetup
     (.seq keysCode
@@ -560,7 +420,7 @@ def kruskalCode : Code .standard 26 :=
 `ExecutesList`. -/
 def kruskalProgram : Program .standard 26 := kruskalCode.program Reg.out
 
-/-! ## Setup, Key Extraction, and Stable Index Sort -/
+/-! ## Setup, Key Extraction, and Embedded Disjoint-Set Subroutines -/
 
 private structure KruskalRegs (n m : ℕ) (x : Data 26) : Prop where
   zero_eq : x.regs zero = 0
@@ -572,13 +432,12 @@ private structure KruskalRegs (n m : ℕ) (x : Data 26) : Prop where
   keyBase_eq : x.regs keyBase = 3 + 3 * m
   permBase_eq : x.regs permBase = 3 + 4 * m
   bufBase_eq : x.regs bufBase = 3 + 5 * m
-  parBase_eq : x.regs parBase = 3 + 6 * m
-  rnkBase_eq : x.regs rnkBase = 3 + 6 * m + n
-  out_eq : x.regs out = 3 + 6 * m + 2 * n
+  ufBase_eq : x.regs ufBase = 3 + 6 * m
+  out_eq : x.regs out = 4 + 6 * m + 2 * n
 
 private theorem kruskalSetup_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
     (hfit : Fits w (9 * es.length + 2 * n + 4)) :
-    ∃ x₁ : Data 26, ExecWithin w kruskalSetup (Data.init (encode es)) x₁ 15 ∧
+    ∃ x₁ : Data 26, ExecWithin w kruskalSetup (Data.init (encode es)) x₁ 16 ∧
       x₁.mem = (Data.init (encode es) : Data 26).mem ∧
       KruskalRegs n es.length x₁ := by
   have hm1 : (Data.init (encode es) : Data 26).mem 1 = n := by simp [encode]
@@ -630,230 +489,64 @@ private theorem getElem?_filterMap_getElem? {α : Type*} (xs : List α) :
       simpa using getElem?_filterMap_getElem? xs (fun i hi => hb i (List.mem_cons_of_mem a hi))
         (s := k) (by simpa using hs)
 
-/-! ## Union-Find Initialization and `findRoot` -/
-
 private theorem ufInit_exec {w n m : ℕ} (x : Data 26)
-    (hregs : KruskalRegs n m x) (hfit : Fits w (3 + 6 * m + 2 * n + 1)) :
-    ∃ y : Data 26, ExecWithin w ufInitCode x y (7 * n + 3) ∧
-      Modifies (Block.mk (3 + 6 * m) (2 * n)).footprint x.mem y.mem ∧
-      (∀ i : ℕ, i < n → y.mem (3 + 6 * m + i) = i) ∧
-      (∀ i : ℕ, i < n → y.mem (3 + 6 * m + n + i) = 0) := by
-  let I (s : ℕ) (v : Data 26) : Prop :=
-    Modifies (Block.mk (3 + 6 * m) (2 * n)).footprint x.mem v.mem ∧
-    (∀ i, i < s → v.mem (3 + 6 * m + i) = i) ∧
-    (∀ i, i < s → v.mem (3 + 6 * m + n + i) = 0)
-  wram_exec * [ufInitCode]
-  wram_loop_count I limit n cost 5
-  · exact Modifies.refl _ _
-  · intro s hs v m' hidx ⟨hmod, hpar, hrnk⟩
-    wram_exec * [ufInitBody, hidx]
-    refine ⟨by wram_simp, by mem_frame, fun i hi => ?_, fun i hi => ?_⟩
-    · by_cases hieq : i = s
-      · subst hieq
-        update_simp
-      · update_simp using hpar i (by omega)
-    · by_cases hieq : i = s
-      · subst hieq
-        update_simp
-      · update_simp using hrnk i (by omega)
-  · intro v m' _ hI
-    exact ⟨by omega, hI⟩
+    (hregs : KruskalRegs n m x) (hfit : Fits w (3 + 6 * m + 2 * n + 1))
+    (hzero : ∀ i < n, x.mem (3 + 6 * m + 1 + n + i) = 0) :
+    ∃ y : Data 26, ExecWithin w ufInitCode x y (5 * n + 6) ∧
+      Modifies (Block.mk (3 + 6 * m) (2 * n + 1)).footprint x.mem y.mem ∧
+      DisjointSet.WordRAM.MatchesState (3 + 6 * m) n (UnionFind.init n) y.mem := by
+  obtain ⟨y, hy, _, _, hm, hmod⟩ := DisjointSet.WordRAM.initSetupCode_exec_of_zero
+    (b := 3 + 6 * m) (n := n) hfit (x₁ := x.comap ufMap) hregs.ufBase_eq hregs.nVerts_eq hzero
+  obtain ⟨z, hz, hzc, _⟩ := (hy.mapSimulates .exactStandard).rename_post_of_exec ufMap_injective
+  have hmem : z.mem = y.mem := congrArg Data.mem hzc
+  exact ⟨z, hz, hmem.symm ▸ hmod, hmem.symm ▸ hm⟩
 
-private structure FindInv {n : ℕ} (dst : Fin 26)
-    (par repOf : Fin n → Fin n) (u : Fin n) (x_mem : ℕ → ℕ) (v : Data 26) : Prop where
-  mem_eq : v.mem = x_mem
-  cur_state :
-    ∃ cur : Fin n,
-      v.regs dst = cur.val ∧
-      v.regs tmp1 = (par cur).val ∧
-      repOf cur = repOf u ∧
-      v.regs flag = (if cur = par cur then 0 else 1)
+private theorem ufUnion_exec {w n m : ℕ} {p : Partition n} {st : UnionFind.State n}
+    (u v : Fin n) (x : Data 26) (hfit : Fits w (3 + 6 * m + 2 * n + 1))
+    (hregs : KruskalRegs n m x) (hu : x.regs uReg = u.val) (hv : x.regs vReg = v.val)
+    (hm : DisjointSet.WordRAM.MatchesState (3 + 6 * m) n st x.mem)
+    (hrep : UnionFind.Rep p st) :
+    ∃ y : Data 26, ExecWithin w ufUnionCode x y
+        (15 * (UnionFind.step st (.union u v)).trace + 21) ∧
+      y.regs ufAns = (if !p.rel u v then 1 else 0) ∧
+      DisjointSet.WordRAM.MatchesState (3 + 6 * m) n (UnionFind.step st (.union u v)).state y.mem ∧
+      UnionFind.Rep (p.merge u v) (UnionFind.step st (.union u v)).state ∧
+      Modifies (Block.mk (3 + 6 * m) (2 * n + 1)).footprint x.mem y.mem := by
+  obtain ⟨y, hy, hdec, _, _, hmy, hrep', hmod⟩ := DisjointSet.WordRAM.opCode_exec_of_matches
+    (b := 3 + 6 * m) (n := n) hfit (x := x.comap ufMap) (.union u v)
+    hregs.ufBase_eq hregs.nVerts_eq hm hrep
+    ⟨by simp [Data.comap, ufMap, hregs.zero_eq], by simp [Data.comap, ufMap, hregs.one_eq], hu, hv⟩
+  obtain ⟨z, hz, hzc, _⟩ := (hy.mapSimulates .exactStandard).rename_post_of_exec ufMap_injective
+  refine ⟨z, hz, ?_, (congrArg Data.mem hzc).symm ▸ hmy, hrep',
+    (congrArg Data.mem hzc).symm ▸ hmod⟩
+  rw [show z.regs ufAns = y.regs DisjointSet.WordRAM.Reg.rAns from
+    congrFun (congrArg Data.regs hzc) DisjointSet.WordRAM.Reg.rAns]
+  dsimp only [DisjointSet.WordRAM.decodeOp, spec, StateTransitionSpec.ofFn] at hdec
+  split_ifs at hdec with h0 h1
+  · simp [h0, (by simpa using hdec : p.rel u v = true)]
+  · simp [h1, (by simpa using hdec : p.rel u v = false)]
 
-private theorem findRoot_exec {w n pb : ℕ} {p : Partition n}
-    {par : Fin n → Fin n} {rnk : Fin n → ℕ} {repOf : Fin n → Fin n}
-    (huf : UFValid p par rnk repOf)
-    (src dst : Fin 26)
-    (hd : dst ≠ zero ∧ dst ≠ parBase ∧ dst ≠ addr ∧ dst ≠ tmp1 ∧ dst ≠ flag)
-    (u : Fin n) (x : Data 26)
-    (hz : x.regs zero = 0) (hpb : x.regs parBase = pb)
-    (hsrc : x.regs src = u.val)
-    (hpar_mem : ∀ z : Fin n, x.mem (pb + z.val) = (par z).val)
-    (hfit : Fits w (pb + n)) :
-    ∃ y : Data 26, ExecWithin w (findRoot src dst) x y (8 * Nat.log 2 n + 8) ∧
-      y.mem = x.mem ∧ y.regs dst = (repOf u).val := by
-  obtain ⟨hd_z, hd_pb, hd_addr, hd_tmp1, hd_flag⟩ := hd
-  let rnkVal : ℕ → ℕ := fun k => if hk : k < n then rnk ⟨k, hk⟩ else 0
-  have hrv (z : Fin n) : rnkVal z.val = rnk z := by simp [rnkVal]
-  have hpres_z : (findStepBody dst).Preserves zero := by
-    simp only [findStepBody, Code.Preserves, Op.dest, Op.bin, Option.some.injEq, ne_eq, hd_z,
-      not_false_eq_true, true_and, and_self]
-    decide
-  have hpres_pb : (findStepBody dst).Preserves parBase := by
-    simp only [findStepBody, Code.Preserves, Op.dest, Op.bin, Option.some.injEq, ne_eq, hd_pb,
-      not_false_eq_true, true_and, and_self]
-    decide
-  have hloop (x₀ : Data 26) (h0z : x₀.regs zero = 0) (h0pb : x₀.regs parBase = pb)
-      (h0 : FindInv dst par repOf u x.mem x₀) :
-      WP w (.loop (.lt zero flag) (findStepBody dst)) x₀ fun y t =>
-        t ≤ 8 * Nat.log 2 n + 2 ∧ y.mem = x.mem ∧ y.regs dst = (repOf u).val := by
-    wram_loop_invariant (FindInv dst par repOf u x.mem)
-      measure (fun v => Nat.log 2 n - rnkVal (v.regs dst)) cost 6 [hpres_z, hpres_pb, h0z, h0pb]
-    · intro v m hv hc
-      set x_v := x₀.havoc (findStepBody dst) v m
-      obtain ⟨hmem_v, cur, hdst_v, htmp1_v, hrep_v, hflag_v⟩ := hv
-      have hvpb : x_v.regs parBase = pb := by rw [Data.havoc_regs_of_preserves hpres_pb, h0pb]
-      have hcur_ne : cur ≠ par cur := fun heq => by
-        rw [ite_eq_left heq] at hflag_v
-        wram_simp [x_v, hflag_v] at hc
-      set nxt := par cur
-      have hrnk_lt : rnk cur < rnk nxt := huf.rnk_strict cur hcur_ne.symm
-      have hrnk_le : rnk nxt ≤ Nat.log 2 n := ufValid_rnk_le_log huf nxt
-      have hread_nxt : x_v.mem (pb + nxt.val) = (par nxt).val := hmem_v.symm ▸ hpar_mem nxt
-      have := nxt.isLt
-      wram_exec * [findStepBody, hvpb, htmp1_v, hread_nxt, hd_pb, hd_pb.symm, hd_addr, hd_tmp1,
-        hd_flag]
-      all_goals
-        refine ⟨⟨hmem_v, nxt, by wram_simp [hd_addr, hd_tmp1, hd_flag],
-          by wram_simp, (huf.rep_par cur).trans hrep_v, ?_⟩, ?_⟩
-        · wram_simp
-          simp [Fin.ext_iff, *]
-        · wram_simp [hd_addr, hd_tmp1, hd_flag, hdst_v, hrv]
-          omega
-    · intro v m hv hstop
-      obtain ⟨hmem_v, cur, hdst_v, _, hrep_v, hflag_v⟩ := hv
-      have hcur_root : cur = par cur := by
-        by_contra hne
-        rw [ite_eq_right hne] at hflag_v
-        wram_simp [hflag_v] at hstop
-      exact ⟨by omega, by simpa only [Data.havoc_mem] using hmem_v,
-        by rw [hdst_v, ← hrep_v, huf.rep_of_root cur hcur_root.symm]⟩
-  have hread_u : x.mem (pb + u.val) = (par u).val := hpar_mem u
-  have := u.isLt
-  wram_exec * [findRoot, hread_u, hd_pb, hd_pb.symm, hd_addr, hd_tmp1, hd_flag]
-  all_goals
-    refine (hloop _ ?_ ?_ ?_).mono fun _ _ ⟨ht, hm, hd⟩ => ⟨by omega, hm, hd⟩
-    · wram_simp [hz, hd_z.symm]
-    · wram_simp [hpb, hd_pb.symm]
-    · exact ⟨rfl, u, by wram_simp [hd_addr, hd_tmp1, hd_flag], by wram_simp, rfl, by
-        wram_simp
-        simp [Fin.ext_iff, *]⟩
+/-! ## Kruskal Scan with Amortized Inverse-Ackermann Potential -/
 
-/-! ## Kruskal Scan -/
-
-private structure UFMem {n : ℕ} (m : ℕ) (p : Partition n)
-    (par : Fin n → Fin n) (rnk : Fin n → ℕ) (repOf : Fin n → Fin n)
-    (acc : List (WeightedEdge n ℕ)) (mem : ℕ → ℕ) : Prop where
-  uf : UFValid p par rnk repOf
-  par_mem : ∀ z : Fin n, mem (3 + 6 * m + z.val) = (par z).val
-  rnk_mem : ∀ z : Fin n, mem (3 + 6 * m + n + z.val) = rnk z
-  acc_mem : HoldsEdges (3 + 6 * m + 2 * n + 1) acc mem
+private structure ScanState (n : ℕ) where
+  idx : ℕ
+  part : Partition n
+  uf : UnionFind.State n
+  acc : List (WeightedEdge n ℕ)
 
 private structure ScanInv {n : ℕ} (sorted : List (WeightedEdge n ℕ)) (m : ℕ)
-    (x_mem : ℕ → ℕ) (s : ℕ) (y : Data 26) : Prop where
-  mod : Modifies (Block.mk (3 + 6 * m) (2 * n + 1 + 3 * m)).footprint x_mem y.mem
-  state :
-    ∃ p par rnk repOf acc,
-      UFMem m p par rnk repOf acc y.mem ∧
-      y.regs outWords = 3 * acc.length ∧
-      acc.length ≤ s ∧
-      acc ++ kruskalScan p (sorted.drop s) = kruskalScan (Partition.discrete n) sorted
-
-private theorem emitAndUnion_exec {w n m s : ℕ}
-    {p : Partition n} {par : Fin n → Fin n} {rnk : Fin n → ℕ} {repOf : Fin n → Fin n}
-    (e : WeightedEdge n ℕ) (acc : List (WeightedEdge n ℕ))
-    (x_mem : ℕ → ℕ) (y : Data 26)
-    (hs_lt : s < m) (hacc_le : acc.length ≤ s)
-    (hfit : Fits w (9 * m + 2 * n + 4))
-    (hregs : KruskalRegs n m y)
-    (hyow : y.regs outWords = 3 * acc.length)
-    (hyu : y.regs uReg = e.u.val) (hyv : y.regs vReg = e.v.val) (hyw : y.regs wtReg = e.weight)
-    (hyru : y.regs ruReg = (repOf e.u).val) (hyrv : y.regs rvReg = (repOf e.v).val)
-    (hmod : Modifies (Block.mk (3 + 6 * m) (2 * n + 1 + 3 * m)).footprint x_mem y.mem)
-    (hufm : UFMem m p par rnk repOf acc y.mem) :
-    ∃ z : Data 26, ExecWithin w emitAndUnionCode y z 24 ∧
-      Modifies (Block.mk (3 + 6 * m) (2 * n + 1 + 3 * m)).footprint x_mem z.mem ∧
-      ∃ p' par' rnk' repOf' acc',
-        UFMem m p' par' rnk' repOf' acc' z.mem ∧
-        z.regs outWords = 3 * acc'.length ∧
-        (if !p.rel e.u e.v then
-          p' = p.merge e.u e.v ∧ acc' = acc ++ [e]
-        else
-          p' = p ∧ acc' = acc) := by
-  set ru := repOf e.u
-  set rv := repOf e.v
-  have hru_lt := ru.isLt
-  have hrv_lt := rv.isLt
-  refine WP.exists_execWithin ?_
-  by_cases hsame : ru.val = rv.val
-  · have hrel_t : p.rel e.u e.v = true := by
-      rw [hufm.uf.rel_eq]
-      simp [ru, rv, Fin.ext hsame]
-    wram_exec * [emitAndUnionCode, hsame]
-    exact ⟨hmod, p, par, rnk, repOf, acc, hufm, by wram_simp *, by simp [hrel_t]⟩
-  · have hneq : ru ≠ rv := fun h => hsame (congrArg Fin.val h)
-    have hrel_f : p.rel e.u e.v = false := by
-      rw [hufm.uf.rel_eq]
-      simp [ru, rv, hneq]
-    have hread_ru : y.mem (3 + 6 * m + n + ru.val) = rnk ru := hufm.rnk_mem ru
-    have hread_rv : y.mem (3 + 6 * m + n + rv.val) = rnk rv := hufm.rnk_mem rv
-    have hfit_rnk1 : Fits w (rnk ru + 1) := by
-      fits [ufValid_rnk_le_log hufm.uf ru, Nat.log_le_self 2 n]
-    let M_emit : ℕ → ℕ :=
-      Function.update (Function.update (Function.update y.mem
-        (3 + 6 * m + 2 * n + 1 + 3 * acc.length) e.u.val)
-        (3 + 6 * m + 2 * n + 1 + 3 * acc.length + 1) e.v.val)
-        (3 + 6 * m + 2 * n + 1 + 3 * acc.length + 1 + 1) e.weight
-    have hacc_emit : HoldsEdges (3 + 6 * m + 2 * n + 1) (acc ++ [e]) M_emit :=
-      holdsEdges_append_singleton
-        (holdsEdges_frame hufm.acc_mem fun a _ _ => by mem_frame)
-        (by mem_frame) (by mem_frame) (by mem_frame)
-    have hlink (a b : Fin n) :
-        let M := Function.update M_emit (3 + 6 * m + a.val) b.val
-        Modifies (Block.mk (3 + 6 * m) (2 * n + 1 + 3 * m)).footprint x_mem M ∧
-        (∀ z : Fin n, M (3 + 6 * m + z.val) = (Function.update par a b z).val) ∧
-        (∀ z : Fin n, M (3 + 6 * m + n + z.val) = rnk z) ∧
-        HoldsEdges (3 + 6 * m + 2 * n + 1) (acc ++ [e]) M := by
-      have := a.isLt
-      refine ⟨by mem_frame, fun z => ?_, fun z => by mem_frame [hufm.rnk_mem z],
-        holdsEdges_frame hacc_emit fun c _ _ => Function.update_of_ne (by omega) _ _⟩
-      by_cases hza : z = a
-      · subst hza
-        simp
-      · update_simp
-        mem_frame [hufm.par_mem z]
-    have hclose (a b : Fin n) (repOf' : Fin n → Fin n) (z : Data 26)
-        (hmem : z.mem = Function.update M_emit (3 + 6 * m + a.val) b.val)
-        (how : z.regs outWords = 3 * acc.length + 3)
-        (huf' : UFValid (p.merge e.u e.v) (Function.update par a b) rnk repOf') :
-        Modifies (Block.mk (3 + 6 * m) (2 * n + 1 + 3 * m)).footprint x_mem z.mem ∧
-        ∃ p' par' rnk' repOf' acc',
-          UFMem m p' par' rnk' repOf' acc' z.mem ∧ z.regs outWords = 3 * acc'.length ∧
-          (if !p.rel e.u e.v then p' = p.merge e.u e.v ∧ acc' = acc ++ [e]
-           else p' = p ∧ acc' = acc) := by
-      obtain ⟨hL1, hL2, hL3, hL4⟩ := hlink a b
-      refine ⟨hmem ▸ hL1, p.merge e.u e.v, Function.update par a b, rnk, repOf', acc ++ [e],
-        hmem ▸ ⟨huf', hL2, hL3, hL4⟩, by simp [how]; omega, by simp [hrel_f]⟩
-    wram_exec * [emitAndUnionCode, hsame, hread_ru, hread_rv, hfit_rnk1]
-    · exact hclose ru rv _ _ (by wram_simp [M_emit, Data.write_mem]) (by wram_simp *)
-        (ufValid_link_lt hufm.uf hneq hc)
-    · obtain ⟨hL1, hL2, hL3, hL4⟩ := hlink rv ru
-      refine ⟨by mem_frame,
-        p.merge e.u e.v, Function.update par rv ru, Function.update rnk ru (rnk ru + 1),
-        (fun z => if repOf z = rv then ru else repOf z), acc ++ [e],
-        ⟨ufValid_link_eq hufm.uf hneq hc, fun z => ?_, fun z => ?_, ?_⟩, ?_, by simp [hrel_f]⟩
-      · update_simp using hL2 z
-      · by_cases hzu : z = ru
-        · subst hzu
-          rw [hc]
-          update_simp
-        · update_simp using hufm.rnk_mem z
-      · wram_simp [Data.write_mem]
-        exact holdsEdges_frame hL4 fun c _ _ => Function.update_of_ne (by omega) _ _
-      · wram_simp * [List.length_append, List.length_singleton]
-        omega
-    · exact hclose rv ru _ _ (by wram_simp [M_emit, Data.write_mem]) (by wram_simp *)
-        (Partition.merge_comm p e.u e.v ▸
-          ufValid_link_lt hufm.uf hneq.symm (show rnk rv < rnk ru by omega))
+    (x_mem : ℕ → ℕ) (st : ScanState n) (y : Data 26) : Prop where
+  regs : KruskalRegs n m y
+  ctr_eq : y.regs ctr = st.idx
+  idx_le : st.idx ≤ m
+  mod : Modifies (Block.mk (3 + 6 * m) (2 * n + 2 + 3 * m)).footprint x_mem y.mem
+  uf_rep : UnionFind.Rep st.part st.uf
+  uf_mem : DisjointSet.WordRAM.MatchesState (3 + 6 * m) n st.uf y.mem
+  acc_mem : HoldsEdges (4 + 6 * m + 2 * n + 1) st.acc y.mem
+  outWords_eq : y.regs outWords = 3 * st.acc.length
+  acc_le : st.acc.length ≤ st.idx
+  scan_eq : st.acc ++ kruskalScan st.part (sorted.drop st.idx) =
+    kruskalScan (Partition.discrete n) sorted
 
 private theorem kruskalScanBody_exec {w n : ℕ}
     (es sorted : List (WeightedEdge n ℕ)) (perm : List ℕ) (x_mem : ℕ → ℕ)
@@ -864,53 +557,65 @@ private theorem kruskalScanBody_exec {w n : ℕ}
     (hes_mem : HoldsEdges 3 es x_mem)
     (hperm_mem : Block.HoldsList (3 + 4 * es.length) perm x_mem)
     (hfit : Fits w (9 * es.length + 2 * n + 4))
-    (y : Data 26) (s : ℕ) (hs : y.regs ctr = s) (hlt : s < es.length)
-    (hregs : KruskalRegs n es.length y)
-    (hy : ScanInv sorted es.length x_mem s y) :
-    WP w kruskalScanBody y fun z t =>
-      t ≤ 16 * Nat.log 2 n + 51 ∧ z.regs ctr = s + 1 ∧
-        ScanInv sorted es.length x_mem (s + 1) z := by
-  obtain ⟨hmodS, p, par, rnk, repOf, acc, hufm, hyow, hacc_le, hscan_eq⟩ := hy
-  have hs_p : s < perm.length := by omega
-  have hi_lt : perm[s] < es.length := hperm_bound _ (List.getElem_mem hs_p)
-  have he_eq : sorted[s]'(by omega) = es[perm[s]] := by
+    (st : ScanState n) (y : Data 26) (hlt : st.idx < es.length)
+    (hy : ScanInv sorted es.length x_mem st y) :
+    let e := sorted[st.idx]'(by omega)
+    let st' : ScanState n :=
+      ⟨st.idx + 1, st.part.merge e.u e.v, (UnionFind.step st.uf (.union e.u e.v)).state,
+        if !st.part.rel e.u e.v then st.acc ++ [e] else st.acc⟩
+    ∃ z : Data 26, ExecWithin w kruskalScanBody y z
+        (15 * (UnionFind.step st.uf (.union e.u e.v)).trace + 42) ∧
+      ScanInv sorted es.length x_mem st' z := by
+  intro e st'
+  have hs_p : st.idx < perm.length := by omega
+  have hi_lt : perm[st.idx] < es.length := hperm_bound _ (List.getElem_mem hs_p)
+  have he_eq : e = es[perm[st.idx]] := by
     have h := getElem?_filterMap_getElem? es hperm_bound hs_p
     rw [hsorted_eq, List.getElem?_eq_getElem (by omega)] at h
     exact Option.some.inj h
-  set e := sorted[s]'(by omega)
-  have hread_i : y.mem (3 + 4 * es.length + s) = perm[s] :=
-    (Modifies.block_iff.mp hmodS _ (by dsimp only; omega)).trans (hperm_mem.get s hs_p)
+  have hread_i : y.mem (3 + 4 * es.length + st.idx) = perm[st.idx] :=
+    (Modifies.block_iff.mp hy.mod _ (by dsimp only; omega)).trans (hperm_mem.get st.idx hs_p)
   obtain ⟨heu, hev, hew⟩ := holdsEdges_frame hes_mem
-    (fun a _ _ => Modifies.block_iff.mp hmodS a (by dsimp only; omega)) _ hi_lt
+    (fun a _ _ => Modifies.block_iff.mp hy.mod a (by dsimp only; omega)) _ hi_lt
   rw [← he_eq] at heu hev hew
-  have he0 : y.mem (3 + (perm[s] + perm[s] + perm[s])) = e.u.val := by
-    rwa [show perm[s] + perm[s] + perm[s] = 3 * perm[s] by omega]
-  have he1 : y.mem (3 + (perm[s] + perm[s] + perm[s]) + 1) = e.v.val := by
-    rwa [show perm[s] + perm[s] + perm[s] = 3 * perm[s] by omega]
-  have he2 : y.mem (3 + (perm[s] + perm[s] + perm[s]) + 1 + 1) = e.weight := by
-    rwa [show 3 + (perm[s] + perm[s] + perm[s]) + 1 + 1 = 3 + 3 * perm[s] + 2 by omega]
-  wram_exec * [kruskalScanBody, loadScanEdge, hs, hread_i, he0, he1, he2]
-  wram_call (findRoot_exec hufm.uf uReg ruReg (by decide) e.u _ (by regs_frame) (by regs_frame)
-    (by wram_simp) hufm.par_mem (by fits)) framed with v₁ m₁ ⟨hm₁, hru⟩
-  wram_call (findRoot_exec hufm.uf vReg rvReg (by decide) e.v _ (by regs_frame) (by regs_frame)
-    (by wram_simp) (by simpa [Data.havoc_mem, hm₁] using hufm.par_mem) (by fits)) framed
-    with v₂ m₂ ⟨hm₂, hrv⟩
-  have hm₂_eq : m₂ = y.mem := hm₂.trans hm₁
-  wram_call (emitAndUnion_exec (repOf := repOf) e acc x_mem _ hlt hacc_le hfit (by regs_frame)
-    (by wram_simp *) (by wram_simp *) (by wram_simp *) (by wram_simp *) (by wram_simp [hru])
-    (by wram_simp [hrv]) ..) framed [hm₂_eq, hmodS, hufm]
-    with v₃ m₃ ⟨hmod₃, p', par', rnk', repOf', acc', hufm', how', hbranch⟩
-  wram_exec * [hs]
-  refine ⟨by wram_simp, ?_, p', par', rnk', repOf', acc',
-    by simpa [Data.set_mem, Data.havoc_mem] using hufm', by wram_simp [how'], ?_, ?_⟩
-  · simpa [Data.set_mem, Data.havoc_mem] using hmod₃
-  · split_ifs at hbranch <;> simp [hbranch.2] <;> omega
-  · rw [List.drop_eq_getElem_cons (by omega : s < sorted.length), kruskalScan_cons] at hscan_eq
-    split_ifs at hbranch hscan_eq
-    · rw [hbranch.1, hbranch.2, List.append_assoc, List.singleton_append]
-      exact hscan_eq
-    · rw [hbranch.1, hbranch.2]
-      exact hscan_eq
+  have h3 : perm[st.idx] + perm[st.idx] + perm[st.idx] = 3 * perm[st.idx] := by omega
+  have h3_2 : 3 + 3 * perm[st.idx] + 1 + 1 = 3 + 3 * perm[st.idx] + 2 := by omega
+  wram_exec * [kruskalScanBody, loadScanEdge, hy.ctr_eq, hy.regs.permBase_eq, hy.regs.edgeBase_eq,
+    hy.regs.one_eq, hread_i, h3, h3_2, heu, hev, hew]
+  wram_call (ufUnion_exec (m := es.length) e.u e.v _ (by fits) (by regs_frame)
+      (by wram_simp) (by wram_simp) hy.uf_mem hy.uf_rep) framed
+    with v₁ m₁ ⟨hans₁, huf₁, hrep₁, hmod₁⟩
+  have hacc₁ : HoldsEdges (4 + 6 * es.length + 2 * n + 1) st.acc m₁ :=
+    holdsEdges_frame hy.acc_mem fun a _ _ => by mem_frame
+  have hscan := hy.scan_eq
+  rw [List.drop_eq_getElem_cons (by omega : st.idx < sorted.length), kruskalScan_cons] at hscan
+  have hacc_le := hy.acc_le
+  cases hrel : st.part.rel (sorted[st.idx]'(by omega)).u (sorted[st.idx]'(by omega)).v
+  · have hst_acc : st'.acc = st.acc ++ [e] := by simp [st', e, hrel]
+    have hcond : v₁ ufAns = 1 := by simpa only [e, hrel, Bool.not_false, ↓reduceIte] using hans₁
+    wram_exec * [emitIfMergedCode, hcond, hy.regs.one_eq, hy.regs.out_eq, hy.regs.three_eq,
+      hy.outWords_eq, hy.ctr_eq]
+    refine ⟨by regs_frame, by wram_simp [st'], Nat.succ_le_of_lt hlt, by mem_frame, hrep₁,
+      ⟨by mem_frame [huf₁.numComp_eq], fun i hi => by mem_frame [huf₁.parent_eq i hi],
+        fun i hi => by mem_frame [huf₁.rank_eq i hi]⟩,
+      hst_acc ▸ holdsEdges_append_singleton (holdsEdges_frame hacc₁ fun a _ _ => by mem_frame)
+        (by mem_frame) (by mem_frame) (by mem_frame),
+      ?_, by simpa only [hst_acc, List.length_append, List.length_singleton] using
+        Nat.succ_le_succ hacc_le,
+      by simpa only [st', e, hrel, Bool.not_false, ↓reduceIte, List.append_assoc,
+        List.singleton_append] using hscan⟩
+    wram_simp [hst_acc, List.length_append, List.length_singleton]
+    omega
+  · have hst_acc : st'.acc = st.acc := by simp [st', e, hrel]
+    have hcond : v₁ ufAns = 0 := by
+      simpa only [e, hrel, Bool.not_true, Bool.false_eq_true, ↓reduceIte] using hans₁
+    wram_exec * [emitIfMergedCode, hcond, hy.regs.one_eq, hy.ctr_eq]
+    exact ⟨by regs_frame, by wram_simp [st'], Nat.succ_le_of_lt hlt, by mem_frame, hrep₁,
+      by simpa only [Data.set_mem, Data.havoc_mem] using huf₁,
+      hst_acc ▸ by simpa only [Data.set_mem, Data.havoc_mem] using hacc₁,
+      by wram_simp [hst_acc, hy.outWords_eq], hst_acc ▸ Nat.le_succ_of_le hacc_le,
+      by simpa only [st', e, hrel, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+        Partition.merge_of_rel hrel] using hscan⟩
 
 private theorem kruskalScan_exec {w n : ℕ}
     (es sorted : List (WeightedEdge n ℕ)) (perm : List ℕ) (yU : Data 26)
@@ -922,51 +627,86 @@ private theorem kruskalScan_exec {w n : ℕ}
     (hregs : KruskalRegs n es.length yU)
     (hes_mem : HoldsEdges 3 es yU.mem)
     (hperm_mem : Block.HoldsList (3 + 4 * es.length) perm yU.mem)
-    (hpar_init : ∀ i : ℕ, i < n → yU.mem (3 + 6 * es.length + i) = i)
-    (hrnk_init : ∀ i : ℕ, i < n → yU.mem (3 + 6 * es.length + n + i) = 0) :
+    (huf_init : DisjointSet.WordRAM.MatchesState (3 + 6 * es.length) n (UnionFind.init n) yU.mem) :
     ∃ yF : Data 26,
       ExecWithin w kruskalScanCode yU yF
-        (16 * es.length * Nat.log 2 n + 53 * es.length + 5) ∧
-      Modifies (Block.mk (3 + 6 * es.length) (2 * n + 1 + 3 * es.length)).footprint yU.mem yF.mem ∧
+        (75 * es.length * Nat.inverseAckermannTwo es.length n + 74 * es.length + 5) ∧
+      Modifies (Block.mk (3 + 6 * es.length) (2 * n + 2 + 3 * es.length)).footprint yU.mem yF.mem ∧
       outputList yF.mem (yF.regs out) =
         encodeEdges (kruskalScan (Partition.discrete n) sorted) := by
+  let d := es.length / n + 1
+  let pot (st : UnionFind.State n) : ℕ :=
+    if es.length < n then UnionFind.tarjanPotential n (Partition.discrete n) st
+    else UnionFind.tarjanPotentialAt d n (Partition.discrete n) st
+  let C : ℕ :=
+    if es.length < n then 5 * Nat.inverseAckermann n + 2
+    else 3 * Nat.inverseAckermannAt d n + 2
+  have hbudget : es.length * (15 * C + 44) + 15 * pot (UnionFind.init n) ≤
+      75 * es.length * Nat.inverseAckermannTwo es.length n + 74 * es.length := by
+    dsimp only [pot, C]
+    split_ifs with hlt
+    · rw [UnionFind.tarjanPotential_init, ← Nat.inverseAckermannTwo_of_lt hlt]
+      exact le_of_eq (by ring)
+    · rw [UnionFind.tarjanPotentialAt_init]
+      refine (le_of_eq ?_).trans
+        ((DisjointSet.WordRAM.tarjan_two_param_combine es.length n 23 (by omega)).trans
+          (le_of_eq (by ring)))
+      dsimp only [d, Nat.inverseAckermannTwo]
+      ring
   wram_exec * [kruskalScanCode]
-  wram_loop_count (ScanInv sorted es.length yU.mem) limit es.length cost (16 * Nat.log 2 n + 51)
-  · refine ⟨Modifies.refl _ _, Partition.discrete n, id, (fun _ => 0), id, [],
-      ⟨ufValid_discrete n, fun z => hpar_init z.val z.isLt, fun z => hrnk_init z.val z.isLt,
-        fun i hi => absurd hi (Nat.not_lt_zero i)⟩,
-      by wram_simp [List.length_nil], Nat.zero_le _, by wram_simp [List.drop_zero, List.nil_append]⟩
-  · intro s hs v m hidx hy
-    exact kruskalScanBody_exec es sorted perm yU.mem hsorted_len hperm_len hperm_bound
-      hsorted_eq hes_mem hperm_mem hfit _ s (by wram_simp [hidx]) hs (by regs_frame) hy
-  · intro v m hctr ⟨hmodS, p, par, rnk, repOf, acc, hufm, how, hacc_le, hscan_end⟩
-    wram_simp [Data.havoc_mem] at hmodS hufm
-    rw [← hsorted_len, List.drop_length, kruskalScan_nil, List.append_nil] at hscan_end
-    wram_exec * [how]
-    refine ⟨?_, by mem_frame, ?_⟩
-    · have hmul : es.length * (16 * Nat.log 2 n + 51 + 2) =
-          16 * es.length * Nat.log 2 n + 53 * es.length := by ring
+  let st₀ : ScanState n := ⟨0, Partition.discrete n, UnionFind.init n, []⟩
+  refine WP.of_loop_potential_state (ScanInv sorted es.length yU.mem)
+    (fun st => (es.length - st.idx) * (15 * C + 44) + 15 * pot st.uf)
+    (fun st y hy hc => ?_) (s := st₀) ?_ fun st y hy hstop => ?_
+  · have hlt : st.idx < es.length := by
+      simpa only [Cond.holds_lt, hy.ctr_eq, hy.regs.mEdges_eq] using hc
+    obtain ⟨z, hz, hinv'⟩ := kruskalScanBody_exec es sorted perm yU.mem hsorted_len hperm_len
+      hperm_bound hsorted_eq hes_mem hperm_mem hfit st y hlt hy
+    let e := sorted[st.idx]'(by omega)
+    have hpot : (UnionFind.step st.uf (.union e.u e.v)).trace +
+        pot (UnionFind.step st.uf (.union e.u e.v)).state ≤ C + pot st.uf := by
+      dsimp only [pot, C]
+      split_ifs
+      · exact DisjointSet.WordRAM.tarjan_step_ineq n st.part st.uf _ hy.uf_rep
+      · exact DisjointSet.WordRAM.tarjanAt_step_ineq d n st.part st.uf _ hy.uf_rep
+    have hrem : es.length - st.idx = (es.length - (st.idx + 1)) + 1 := by omega
+    refine ⟨_, z, _, hz, hinv', ?_⟩
+    dsimp only [e] at hpot ⊢
+    rw [hrem, Nat.add_mul, Nat.one_mul]
+    omega
+  · exact ⟨by regs_frame, by wram_simp [st₀], Nat.zero_le _, Modifies.refl _ _,
+      UnionFind.rep_init n, huf_init, fun _ hi => absurd hi (Nat.not_lt_zero _),
+      by wram_simp [st₀, List.length_nil], Nat.zero_le _, by simp [st₀]⟩
+  · have hend : st.idx = es.length := Nat.le_antisymm hy.idx_le
+      (Nat.le_of_not_lt (by simpa only [Cond.holds_lt, hy.ctr_eq, hy.regs.mEdges_eq] using hstop))
+    have hscan_end := hy.scan_eq
+    rw [hend, ← hsorted_len, List.drop_length, kruskalScan_nil, List.append_nil] at hscan_end
+    have hacc_le : st.acc.length ≤ es.length := hend ▸ hy.acc_le
+    wram_exec * [hy.regs.out_eq, hy.outWords_eq]
+    refine ⟨?_, by mem_frame [hy.mod], ?_⟩
+    · simp only [st₀, Nat.sub_zero]
       omega
-    · wram_simp * [Data.write_mem, Data.havoc_mem]
+    · wram_simp [Data.write_mem, hy.regs.out_eq]
       rw [outputList_eq_iff, ← hscan_end, length_encodeEdges]
       exact ⟨Function.update_self _ _ _,
-        (holdsList_of_holdsEdges hufm.acc_mem).frame
+        (holdsList_of_holdsEdges hy.acc_mem).frame
           fun a _ _ => Function.update_of_ne (by omega) _ _⟩
 
 /-! ## End-to-End `kruskalProgram_spec` and `SimpleGraph` Specialization -/
 
 /-- Structured `ExecWithin` specification of `kruskalCode`: halts within
-`52 * m * Nat.clog 2 m + 16 * m * Nat.log 2 n + 69 * m + 7 * n + 33` instructions, preserves the
-input words `Block.HoldsList 1 (encode es) yF.mem`, and writes `encodeEdges (kruskalEdges es)` as a
-length-prefixed list at `yF.regs Reg.out`. -/
+`52 * m * Nat.clog 2 m + 75 * m * Nat.inverseAckermannTwo m n + 90 * m + 5 * n + 37` instructions,
+preserves the input words `Block.HoldsList 1 (encode es) yF.mem`, and writes
+`encodeEdges (kruskalEdges es)` as a length-prefixed list at `yF.regs Reg.out`. -/
 theorem kruskalCode_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
     (hfit : Fits w (9 * es.length + 2 * n + 4)) :
     ∃ yF : Data 26,
       ExecWithin w kruskalCode (Data.init (encode es)) yF
-        (52 * es.length * Nat.clog 2 es.length + 16 * es.length * Nat.log 2 n +
-          69 * es.length + 7 * n + 33) ∧
+        (52 * es.length * Nat.clog 2 es.length +
+          75 * es.length * Nat.inverseAckermannTwo es.length n +
+          90 * es.length + 5 * n + 37) ∧
       Block.HoldsList 1 (encode es) yF.mem ∧
-      yF.regs Reg.out = 3 + 6 * es.length + 2 * n ∧
+      yF.regs Reg.out = 4 + 6 * es.length + 2 * n ∧
       outputList yF.mem (yF.regs Reg.out) = encodeEdges (kruskalEdges es) := by
   have hinit : Block.HoldsList 1 (encode es) (Data.init (encode es) : Data 26).mem :=
     (outputList_eq_iff.mp (outputList_init (encode es))).2
@@ -984,7 +724,12 @@ theorem kruskalCode_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
     regs_frame
   simp only [List.length_map] at hmodS hperm_range hySm
   have hregsS : KruskalRegs n es.length yS := by regs_frame
-  wram_call (ufInit_exec yS hregsS ..) framed with vU mU ⟨hmodU, hpar_init, hrnk_init⟩
+  have hzeroS : ∀ i < n, yS.mem (3 + 6 * es.length + 1 + n + i) = 0 := fun i hi =>
+    (show yS.mem (3 + 6 * es.length + 1 + n + i) =
+        (Data.init (encode es) : Data 26).mem (3 + 6 * es.length + 1 + n + i) by
+      rw [← hm₁]
+      mem_frame).trans (Data.init_mem_of_length_lt (by simp only [length_encode]; omega))
+  wram_call (ufInit_exec yS hregsS (by fits) hzeroS) framed with vU mU ⟨hmodU, huf_init⟩
   have hperm_len : perm.length = es.length := by simpa using hperm_range.length_eq
   have hperm_bound : ∀ i ∈ perm, i < es.length := fun i hi =>
     List.mem_range.mp (hperm_range.subset hi)
@@ -993,18 +738,20 @@ theorem kruskalCode_exec {w n : ℕ} (es : List (WeightedEdge n ℕ))
   wram_call (kruskalScan_exec es (sortEdges es) perm _ (sortEdges_length es) hperm_len
       hperm_bound hsorted_eq hfit (by regs_frame)
       (holdsEdges_frame hes₁ fun a _ _ => by mem_frame)
-      (hperm_mem.frame fun a _ _ => by mem_frame) ..) framed [hpar_init, hrnk_init]
+      (hperm_mem.frame fun a _ _ => by mem_frame)
+      (by simpa only [Data.havoc_mem] using huf_init)) framed
     with vF mF ⟨hmodF, houtF⟩
   refine ⟨by simp only [List.length_map]; omega, ?_, by regs_frame, houtF⟩
   have hlen := length_encode es
   exact hinit.frame fun a _ _ => by mem_frame
 
-/-- **`O(m log m + m log n + n)` Word-RAM Kruskal Minimum Spanning Forest Theorem**
-([Kruskal1956]; [CLRS2009], Section 23.2, `MST-KRUSKAL`): on any weighted undirected multigraph
-`es : List (WeightedEdge n ℕ)` (`m = es.length`) encoded in `State.init (encode es)` at word width
-`w` satisfying `Fits w (9 * m + 2 * n + 4)` (with `∀ e ∈ es, Fits w e.weight` additionally
-needed for `InputFits w (encode es)` / `Data.Bounded w` via `inputFits_encode`), `kruskalProgram`
-halts within `52 * m * Nat.clog 2 m + 16 * m * Nat.log 2 n + 69 * m + 7 * n + 34` instructions
+/-- **`O(m log m + m α(m, n) + n)` Word-RAM Kruskal Minimum Spanning Forest Theorem**
+([Kruskal1956]; [CLRS2009], Section 23.2, `MST-KRUSKAL`; [Tarjan1975]): on any weighted undirected
+multigraph `es : List (WeightedEdge n ℕ)` (`m = es.length`) encoded in `State.init (encode es)` at
+word width `w` satisfying `Fits w (9 * m + 2 * n + 4)` (with `∀ e ∈ es, Fits w e.weight`
+additionally needed for `InputFits w (encode es)` / `Data.Bounded w` via `inputFits_encode`),
+`kruskalProgram` halts within
+`52 * m * Nat.clog 2 m + 75 * m * Nat.inverseAckermannTwo m n + 90 * m + 5 * n + 38` instructions
 and outputs `encodeEdges (kruskalEdges es)` via `ExecutesList`, where `kruskalEdges es` is a
 minimum-weight spanning forest of `es` (`kruskalEdges_isMinSpanningForest`), a minimum spanning
 tree when `(edgePartition es).numComponents = 1` (`kruskalEdges_isMinSpanningTree`), and
@@ -1013,8 +760,9 @@ theorem kruskalProgram_spec {w n : ℕ} (es : List (WeightedEdge n ℕ))
     (hfit : Fits w (9 * es.length + 2 * n + 4)) :
     ∃ steps : ℕ,
       ExecutesList w kruskalProgram (.init (encode es)) (encodeEdges (kruskalEdges es)) steps ∧
-      steps ≤ 52 * es.length * Nat.clog 2 es.length + 16 * es.length * Nat.log 2 n +
-        69 * es.length + 7 * n + 34 ∧
+      steps ≤ 52 * es.length * Nat.clog 2 es.length +
+        75 * es.length * Nat.inverseAckermannTwo es.length n +
+        90 * es.length + 5 * n + 38 ∧
       IsMinSpanningForest es (kruskalEdges es) := by
   obtain ⟨yF, ⟨t_exact, ht_le, hex_code⟩, _, hyFop, houtF⟩ := kruskalCode_exec es hfit
   have hlen_le : (kruskalEdges es).length ≤ es.length :=
@@ -1032,9 +780,9 @@ theorem kruskalProgram_spec {w n : ℕ} (es : List (WeightedEdge n ℕ))
 weighted by `wt : Sym2 (Fin n) → ℕ`, at word width `w` satisfying `Fits w (9 * |E| + 2 * n + 4)`
 (with `∀ e ∈ graphEdges G wt, Fits w e.weight` additionally needed for `InputFits` /
 `Data.Bounded w` via `inputFits_encode`), `kruskalProgram` halts within
-`52 * |E| * Nat.clog 2 |E| + 16 * |E| * Nat.log 2 n + 69 * |E| + 7 * n + 34` instructions
-outputting `encodeEdges (kruskalGraph G wt)`, whose spanned simple graph is a minimum spanning tree
-of `G` when `G.Connected`. -/
+`52 * |E| * Nat.clog 2 |E| + 75 * |E| * Nat.inverseAckermannTwo |E| n + 90 * |E| + 5 * n + 38`
+instructions outputting `encodeEdges (kruskalGraph G wt)`, whose spanned simple graph is a minimum
+spanning tree of `G` when `G.Connected`. -/
 theorem kruskalProgram_graphEdges_spec {w n : ℕ}
     (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (wt : Sym2 (Fin n) → ℕ)
     (hfit : Fits w (9 * G.edgeFinset.card + 2 * n + 4)) :
@@ -1042,7 +790,8 @@ theorem kruskalProgram_graphEdges_spec {w n : ℕ}
       ExecutesList w kruskalProgram (.init (encode (graphEdges G wt)))
         (encodeEdges (kruskalGraph G wt)) steps ∧
       steps ≤ 52 * G.edgeFinset.card * Nat.clog 2 G.edgeFinset.card +
-        16 * G.edgeFinset.card * Nat.log 2 n + 69 * G.edgeFinset.card + 7 * n + 34 ∧
+        75 * G.edgeFinset.card * Nat.inverseAckermannTwo G.edgeFinset.card n +
+        90 * G.edgeFinset.card + 5 * n + 38 ∧
       (G.Connected → G.IsMST wt (toSimpleGraph (kruskalGraph G wt))) := by
   obtain ⟨steps, hex, hst, _⟩ := kruskalProgram_spec (graphEdges G wt) (by rwa [length_graphEdges])
   rw [length_graphEdges] at hst

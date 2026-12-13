@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Invariant
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # The simulation of the joint-state signature construction
@@ -131,8 +132,7 @@ private theorem SideRel.deliver {C : Finset (Fin 2)} {i : Fin 2} {V : JucSide m}
   by_cases hj : j' = a
   · rw [hj, Function.update_self, Function.update_self]
     exact hs
-  · rw [Function.update_of_ne hj, Function.update_of_ne hj]
-    exact h.slots j'
+  · update_simp using h.slots j'
 
 private theorem restrict_deliver_signature (p : SigSlots) (sig : List Bool) (i : Fin 2)
     (hi : i ≠ 0) : (p.deliver (.signature sig)).restrict i = p.restrict i := by
@@ -208,8 +208,7 @@ private theorem JucRel.keys_update {C : Finset (Fin 2)} {s : JucState m} {e : Si
   by_cases hj : j' = a
   · rw [hj, Function.update_self]
     exact hc.trans (h.keys a)
-  · rw [Function.update_of_ne hj]
-    exact h.keys j'
+  · update_simp using h.keys j'
 
 /-- The part of a party is kept when the shared functionality and the copy of one session change
 outside the party's slots. -/
@@ -278,8 +277,7 @@ private theorem JucRel.onDeliver_honest {C : Finset (Fin 2)} {s : JucState m} {e
     by_cases hj : j' = a
     · rw [hj, Function.update_self]
       exact hcopy_a
-    · rw [Function.update_of_ne hj]
-      exact hcopy_ne j' hj
+    · update_simp using hcopy_ne j' hj
   · rw [hcopy]
     exact h.keys_update a j' hvk
   · rw [hcopy]

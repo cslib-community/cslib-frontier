@@ -19,15 +19,14 @@ public import Mathlib.RingTheory.MvPolynomial.Symmetric.Defs
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Computability.Circuit.WireNumber
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
-import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
+import CslibFrontier.Foundations.Data.MvPolynomial.TotalDegreeDimension
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Equiv
-import Mathlib.Data.Sym.Card
 import Mathlib.FieldTheory.Fixed
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -71,11 +70,16 @@ reverse-mode differentiation theorem of Baur and Strassen [BaurStrassen1983] fro
 * `Cslib.Circuits.Circuit.pow_le_two_pow_three_mul_nonscalarMulCost_of_psum` and
   `Circuit.pow_le_two_pow_three_mul_mulCost_of_psum`: Baur–Strassen's `Ω(n log d)` lower bound
   `d ^ n ≤ 2 ^ (3 * cost)` for a single power sum `∑ i, X i ^ (d + 1)`.
-* `Cslib.Circuits.Circuit.factorial_le_two_pow_nonscalarMulCost_of_esymmTuple`,
-  `Circuit.factorial_le_two_pow_nonscalarMulCost_of_prodSubEval`, and
-  `Circuit.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm`: `Ω(n log n)` lower
-  bounds for `(e_1, …, e_n)`, multipoint evaluation of `∏ i, (a j - X i)`, and any single
-  elementary symmetric polynomial `e_k` (`1 ≤ k < n`).
+* `Cslib.Circuits.Circuit.factorial_le_two_pow_nonscalarMulCost_of_esymmTuple` and
+  `Circuit.factorial_le_two_pow_nonscalarMulCost_of_prodSubEval`: `Ω(n log n)` lower bounds
+  (`n! ≤ 2 ^ c.nonscalarMulCost`) for `(e_1, …, e_n)` and multipoint evaluation of
+  `∏ i, (a j - X i)`.
+* `Cslib.Circuits.Circuit.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm` and
+  `Circuit.half_min_mul_log_le_three_mul_nonscalarMulCost_of_esymm`: standalone division-free
+  `Ω(m log m)` lower bounds (`m! ≤ 2 ^ (3 * c.nonscalarMulCost)` and
+  `(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.nonscalarMulCost`, which is `0` for `m ≤ 3`, where
+  `m = min k (n - k)`) for a single elementary symmetric polynomial `e_k` (`1 ≤ k < n`);
+  Corollary 2 of [BaurStrassen1983] (`Ω(n log m)`) is out of scope of this module.
 
 ## References
 
@@ -1077,60 +1081,12 @@ private theorem baseSetGraphPiece_le_restrictTotalDegree {K : Type*} [CommRing K
     rw [Polynomial.coeff_mul]
     total_degree
 
-private theorem restrictTotalDegree_finrank_le (K : Type*) [Field K] (n t : ℕ) :
-    FiniteDimensional K (MvPolynomial.restrictTotalDegree (Fin n) K t) ∧
-      Module.finrank K (MvPolynomial.restrictTotalDegree (Fin n) K t) ≤ Nat.choose (t + n) n := by
-  let S : Set (Fin n →₀ ℕ) := { d | (d.sum fun _ e => e) ≤ t }
-  have hfin : Finite S := by
-    refine Finite.of_injective
-      (fun d : S => fun i : Fin n => (⟨d.val i, Nat.lt_succ_of_le ?_⟩ : Fin (t + 1))) ?_
-    · calc
-        d.val i ≤ ∑ j : Fin n, d.val j :=
-          Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
-        _ = d.val.sum (fun _ e => e) :=
-            (Finsupp.sum_fintype d.val (fun _ e => e) (fun _ => rfl)).symm
-        _ ≤ t := d.property
-    · intro d₁ d₂ h
-      ext i
-      exact congrArg Fin.val (congrFun h i)
-  cases nonempty_fintype S
-  have hfinrank : Module.finrank K (MvPolynomial.restrictTotalDegree (Fin n) K t) =
-      Fintype.card S :=
-    Module.finrank_eq_card_basis (MvPolynomial.basisRestrictSupport K S)
-  refine ⟨inferInstance, hfinrank.le.trans ?_⟩
-  let toSym (d : S) : Sym (Option (Fin n)) t :=
-    ⟨d.val.toMultiset.map Option.some +
-        Multiset.replicate (t - d.val.sum fun _ e => e) none, by
-      have hcard : d.val.toMultiset.card = d.val.sum fun _ e => e := by
-        rw [Finsupp.card_toMultiset]
-        rfl
-      simp only [Multiset.card_add, Multiset.card_map, hcard, Multiset.card_replicate]
-      exact Nat.add_sub_of_le d.property⟩
-  have hcount_some (m : Multiset (Fin n)) (i : Fin n) :
-      (m.map Option.some).count (Option.some i) = m.count i := by
-    induction m using Multiset.induction with
-    | empty => simp
-    | cons a m ih => simp [Multiset.count_cons, ih]
-  have hinj : Function.Injective toSym := by
-    intro d₁ d₂ h
-    ext i
-    have hc := congrArg (Multiset.count (Option.some i) ∘ Subtype.val) h
-    simp only [toSym, Function.comp_apply, Multiset.count_add, Multiset.count_replicate,
-      hcount_some, reduceCtorEq, ↓reduceIte, add_zero] at hc
-    simpa [Finsupp.count_toMultiset] using hc
-  calc
-    Fintype.card S ≤ Fintype.card (Sym (Option (Fin n)) t) :=
-      Fintype.card_le_of_injective toSym hinj
-    _ = Nat.choose (Fintype.card (Option (Fin n)) + t - 1) t := Sym.card_sym_eq_choose t
-    _ = Nat.choose (t + n) t := by simp [Nat.add_comm]
-    _ = Nat.choose (t + n) n := by
-        rw [← Nat.choose_symm (Nat.le_add_right t n), show t + n - t = n by omega]
-
 private theorem setGraphPiece_base_finrank_le (K : Type*) [Field K] (n t : ℕ) :
     FiniteDimensional K (setGraphPiece (insert (1 : MvPolynomial (Fin n) K) (Set.range X)) t) ∧
       Module.finrank K (setGraphPiece (insert (1 : MvPolynomial (Fin n) K) (Set.range X)) t) ≤
         Nat.choose (t + n) n := by
-  have ⟨hfin, hle⟩ := restrictTotalDegree_finrank_le K n t
+  have hle := (MvPolynomial.finrank_restrictTotalDegree (Fin n) K t).le
+  rw [Fintype.card_fin] at hle
   have hsub := baseSetGraphPiece_le_restrictTotalDegree (K := K) n t
   exact ⟨Submodule.finiteDimensional_of_le hsub,
     (Submodule.finrank_mono hsub).trans hle⟩
@@ -1820,73 +1776,6 @@ private theorem le_two_pow_of_choose_ineq {D s C n : ℕ}
   have hDlt : D < 2 ^ s + 1 := Nat.lt_of_mul_lt_mul_right hlt2
   omega
 
-private theorem card_sym_option_fin (n M : ℕ) :
-    Fintype.card (Sym (Option (Fin n)) M) = Nat.choose (M + n) n := by
-  rw [Sym.card_sym_eq_choose]
-  simp only [Fintype.card_option, Fintype.card_fin]
-  rw [show n + 1 + M - 1 = M + n by omega, ← Nat.choose_symm (Nat.le_add_left n M),
-    show M + n - n = M by omega]
-
-private theorem multiset_option_fin_card (n : ℕ) (m : Multiset (Option (Fin n))) :
-    m.card = m.count none + ∑ i : Fin n, m.count (Option.some i) := by
-  induction m using Multiset.induction with
-  | empty => simp
-  | cons a m ih =>
-    rcases a with _ | i₀
-    · have hcount : (∑ i : Fin n, (none ::ₘ m).count (Option.some i)) =
-          ∑ i : Fin n, m.count (Option.some i) :=
-        Finset.sum_congr rfl fun i _ => Multiset.count_cons_of_ne (by simp) m
-      rw [Multiset.card_cons, Multiset.count_cons_self, hcount, ih]
-      omega
-    · have hcount : (∑ i : Fin n, (Option.some i₀ ::ₘ m).count (Option.some i)) =
-          (∑ i : Fin n, m.count (Option.some i)) + 1 := by
-        have hsingle (i : Fin n) :
-            (Option.some i₀ ::ₘ m).count (Option.some i) =
-              m.count (Option.some i) + if i = i₀ then 1 else 0 := by
-          by_cases hi : i = i₀
-          · subst hi; simp [Multiset.count_cons_self]
-          · simp [Multiset.count_cons_of_ne (mt Option.some.inj hi) m, hi]
-        rw [Finset.sum_congr rfl fun i _ => hsingle i, Finset.sum_add_distrib, Finset.sum_ite_eq']
-        simp
-      have hnone : (Option.some i₀ ::ₘ m).count (none : Option (Fin n)) = m.count none :=
-        Multiset.count_cons_of_ne (by simp) m
-      rw [Multiset.card_cons, hnone, hcount, ih]
-      omega
-
-private def symToBoundedExp (n M : ℕ) (s : Sym (Option (Fin n)) M) :
-    { β : Fin n → ℕ // (∑ i : Fin n, β i) ≤ M } :=
-  ⟨fun i => s.val.count (Option.some i), by
-    dsimp only
-    have hc := multiset_option_fin_card n s.val
-    rw [s.property] at hc
-    omega⟩
-
-private theorem symToBoundedExp_injective (n M : ℕ) :
-    Function.Injective (symToBoundedExp n M) := by
-  let toSym (β : { β : Fin n → ℕ // (∑ i : Fin n, β i) ≤ M }) : Sym (Option (Fin n)) M :=
-    ⟨(∑ i : Fin n, Multiset.replicate (β.val i) (Option.some i)) +
-        Multiset.replicate (M - ∑ i : Fin n, β.val i) none, by
-      simp only [Multiset.card_add, Multiset.card_sum, Multiset.card_replicate]
-      exact Nat.add_sub_of_le β.property⟩
-  have hright (s : Sym (Option (Fin n)) M) : toSym (symToBoundedExp n M s) = s := by
-    apply Subtype.ext
-    ext o
-    simp only [toSym, symToBoundedExp, Multiset.count_add, Multiset.count_sum',
-      Multiset.count_replicate]
-    rcases o with _ | i
-    · have hc := multiset_option_fin_card n s.val
-      rw [s.property] at hc
-      simp only [reduceCtorEq, ↓reduceIte, Finset.sum_const_zero, zero_add]
-      omega
-    · have hsum_count : (∑ j : Fin n, if Option.some j = Option.some i then
-          s.val.count (Option.some j) else 0) = s.val.count (Option.some i) := by
-        rw [Finset.sum_eq_single i]
-        · simp
-        · intro j _ hji; simp [hji]
-        · exact fun hmem => absurd (Finset.mem_univ i) hmem
-      simp only [hsum_count, reduceCtorEq, ↓reduceIte, add_zero]
-  exact Function.RightInverse.injective hright
-
 /-- **Strassen's general degree lower bound** [Strassen1973]: if
 `p : Fin n → MvPolynomial (Fin n) K` all lie in `c.program.graphPiece 1` and `h` satisfies
 `K`-linear independence of `h a * ∏ i, p i ^ β i`, then `D ≤ 2 ^ c.nonscalarMulCost`. -/
@@ -1899,27 +1788,28 @@ theorem Circuit.two_pow_nonscalarMulCost_ge_of_linearIndependent [Field K] {D : 
   refine le_two_pow_of_choose_ineq (n := n)
     (C := Finset.univ.sup fun a => (h a).totalDegree) fun M => ?_
   let C := Finset.univ.sup fun a => (h a).totalDegree
+  let e := (MvPolynomial.boundedExpEquivSym (Fin n) M).symm
   let v (x : Fin D × Sym (Option (Fin n)) M) : c.program.graphPiece (C + M) :=
-    ⟨h x.1 * ∏ i : Fin n, p i ^ (symToBoundedExp n M x.2).val i, by
+    ⟨h x.1 * ∏ i : Fin n, p i ^ (e x.2).val i, by
       have hh : h x.1 ∈ c.program.graphPiece C :=
         MvPolynomial.restrictTotalDegree_le_graphPiece c.program C
           ((MvPolynomial.mem_restrictTotalDegree _ _ _).mpr
             (Finset.le_sup (f := fun a => (h a).totalDegree) (Finset.mem_univ x.1)))
-      have hpM : (∏ i : Fin n, p i ^ (symToBoundedExp n M x.2).val i) ∈ c.program.graphPiece M :=
-        setGraphPiece_le_add (Or.inl rfl) (symToBoundedExp n M x.2).property
+      have hpM : (∏ i : Fin n, p i ^ (e x.2).val i) ∈ c.program.graphPiece M :=
+        setGraphPiece_le_add (Or.inl rfl) (e x.2).property
           (prod_pow_mem_graphPiece c.program p hp _)
       exact c.program.graphPiece_mul_mem hh hpM⟩
   have hv_li : LinearIndependent K v := by
     have hcomp := hli.comp (fun x : Fin D × Sym (Option (Fin n)) M =>
-        (x.1, (symToBoundedExp n M x.2).val))
+        (x.1, (e x.2).val))
       fun x₁ x₂ hx => Prod.ext (Prod.mk.inj hx).1
-        (symToBoundedExp_injective n M (Subtype.ext (Prod.mk.inj hx).2))
+        (e.injective (Subtype.ext (Prod.mk.inj hx).2))
     exact hcomp.of_comp (c.program.graphPiece (C + M)).subtype
   have _ : FiniteDimensional K (c.program.graphPiece (C + M)) :=
     c.program.graphPiece_finiteDimensional (C + M)
   calc
     D * Nat.choose (M + n) n = Fintype.card (Fin D × Sym (Option (Fin n)) M) := by
-        rw [Fintype.card_prod, Fintype.card_fin, card_sym_option_fin]
+        rw [Fintype.card_prod, Fintype.card_fin, MvPolynomial.card_sym_option, Fintype.card_fin]
     _ ≤ Module.finrank K (c.program.graphPiece (C + M)) := hv_li.fintype_card_le_finrank
     _ ≤ 2 ^ c.nonscalarMulCost * Nat.choose (C + M + n) n := c.graphPiece_finrank_le (C + M)
     _ = 2 ^ c.nonscalarMulCost * Nat.choose (M + C + n) n := by rw [Nat.add_comm C M]
@@ -2390,7 +2280,8 @@ private theorem smoothFiber_linearIndependent {K : Type*} [Field K] {n D : ℕ}
       MvPolynomial.eval (pts a₀) (h a) •
         aeval (fun i => homogeneousComponent 1 (τ (q i))) (homogeneousComponent k_min (Q a)) := by
     have hlow := homogeneousComponent_aeval_lower (fun i => τ (q i)) hq_zero (Q a) k_min (hk_le a)
-    rw [MvPolynomial.homogeneousComponent_mul hlow.1 (τ (h a)), MvPolynomial.coeff_zero_shift,
+    rw [Cslib.ForMathlib.MvPolynomial.homogeneousComponent_mul hlow.1 (τ (h a)),
+      MvPolynomial.coeff_zero_shift,
       hlow.2]
   simp_rw [hterm, h, lagrangeSeparator_eval] at hhom_k
   rw [Finset.sum_eq_single a₀] at hhom_k
@@ -4121,9 +4012,12 @@ private theorem esymmSpecMatrix_det_ne_zero_gt {L : Type*} [Field L] {n k : ℕ}
   · intro hmem
     exact absurd (Finset.mem_univ b) hmem
 
-/-- **Baur–Strassen `Ω(m log m)` lower bound for a single elementary symmetric polynomial**:
-for any integral domain `K` of arbitrary characteristic and any `1 ≤ k < n`, any arithmetic circuit
-computing `esymm (Fin n) K k` satisfies `(min k (n - k))! ≤ 2 ^ (3 * c.nonscalarMulCost)`. -/
+/-- Standalone division-free `Ω(m log m)` nonscalar multiplication lower bound for a single
+elementary symmetric polynomial, where `m = min k (n - k)`. Over any integral domain `K` of
+arbitrary characteristic and any `1 ≤ k < n`, any arithmetic circuit computing `esymm (Fin n) K k`
+satisfies `(min k (n - k))! ≤ 2 ^ (3 * c.nonscalarMulCost)`. Note that for fixed `k` (such as
+`k = 3`, where [BaurStrassen1983] eq. (16) gives `(n - 2) / 3`) this yields only a constant bound
+(trivial `1 ≤ 2 ^ (3 * cost)` at `k = 1`); Corollary 2's `Ω(n log m)` bound is out of scope. -/
 theorem Circuit.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm {K : Type*}
     [CommRing K] [IsDomain K] {n m k : ℕ} (hk1 : 1 ≤ k) (hk2 : k < n)
     (c : Circuit (arithSignature K) n m) (j : Fin m)
@@ -4193,8 +4087,10 @@ theorem Circuit.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm {K 
   have hbound := c'.smoothFiber_card_le_two_pow_nonscalarMulCost_outputs id pts hpts val hp_val hjac
   exact hbound.trans (Nat.pow_le_pow_right (by omega) hc'_ns)
 
-/-- **Baur–Strassen lower bound on total multiplications (`ArithOp.mulCost`) for a single
-elementary symmetric polynomial** `esymm (Fin n) K k` (`1 ≤ k < n`). -/
+/-- Standalone division-free `Ω(m log m)` lower bound on total multiplications (`ArithOp.mulCost`)
+for a single elementary symmetric polynomial `esymm (Fin n) K k` (`1 ≤ k < n`), where
+`m = min k (n - k)`. For fixed `k` this is a constant bound (trivial at `k = 1`); Corollary 2 of
+[BaurStrassen1983] (`Ω(n log m)`) is out of scope. -/
 theorem Circuit.factorial_min_le_two_pow_three_mul_mulCost_of_esymm {K : Type*} [CommRing K]
     [IsDomain K] {n m k : ℕ} (hk1 : 1 ≤ k) (hk2 : k < n)
     (c : Circuit (arithSignature K) n m) (j : Fin m)
@@ -4203,8 +4099,10 @@ theorem Circuit.factorial_min_le_two_pow_three_mul_mulCost_of_esymm {K : Type*} 
   (c.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm hk1 hk2 j hc).trans
     (Nat.pow_le_pow_right (by omega) (Nat.mul_le_mul_left 3 c.nonscalarMulCost_le_mulCost))
 
-/-- Asymptotic `Ω(m log m)` nonscalar multiplication lower bound for `esymm (Fin n) K k`:
-`(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.nonscalarMulCost`, where `m = min k (n - k)`. -/
+/-- Standalone division-free `Ω(m log m)` nonscalar multiplication lower bound for
+`esymm (Fin n) K k`: `(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.nonscalarMulCost`, where
+`m = min k (n - k)`. This evaluates to `0` for `m ≤ 3` (including `k = 3`, where
+[BaurStrassen1983] eq. (16) gives `(n - 2) / 3`); Corollary 2 (`Ω(n log m)`) is out of scope. -/
 theorem Circuit.half_min_mul_log_le_three_mul_nonscalarMulCost_of_esymm {K : Type*} [CommRing K]
     [IsDomain K] {n m k : ℕ} (hk1 : 1 ≤ k) (hk2 : k < n)
     (c : Circuit (arithSignature K) n m) (j : Fin m)
@@ -4222,8 +4120,10 @@ theorem Circuit.half_min_mul_log_le_three_mul_nonscalarMulCost_of_esymm {K : Typ
             c.factorial_min_le_two_pow_three_mul_nonscalarMulCost_of_esymm hk1 hk2 j hc
     exact (Nat.le_log_of_pow_le Nat.one_lt_two hpow).trans_eq (Nat.log_pow Nat.one_lt_two _)
 
-/-- Asymptotic `Ω(m log m)` total-multiplication lower bound for `esymm (Fin n) K k`:
-`(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.program.cost ArithOp.mulCost`, where `m = min k (n - k)`. -/
+/-- Standalone division-free `Ω(m log m)` total-multiplication lower bound for `esymm (Fin n) K k`:
+`(m / 2) * Nat.log 2 (m / 2) ≤ 3 * c.program.cost ArithOp.mulCost`, where `m = min k (n - k)`.
+This evaluates to `0` for `m ≤ 3`; Corollary 2 of [BaurStrassen1983] (`Ω(n log m)`) is out of
+scope. -/
 theorem Circuit.half_min_mul_log_le_three_mul_mulCost_of_esymm {K : Type*} [CommRing K]
     [IsDomain K] {n m k : ℕ} (hk1 : 1 ≤ k) (hk2 : k < n)
     (c : Circuit (arithSignature K) n m) (j : Fin m)
@@ -4235,5 +4135,3 @@ theorem Circuit.half_min_mul_log_le_three_mul_mulCost_of_esymm {K : Type*} [Comm
 end SymmetricPolynomialBounds
 
 end Cslib.Circuits
-
-

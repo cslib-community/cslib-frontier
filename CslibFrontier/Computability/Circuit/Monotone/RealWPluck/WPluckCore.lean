@@ -8,13 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Nat.Find
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Push
 
 /-!
 # Core Elementary Step for Deterministic Weighted-Max Spread Plucking (`WPluck`)
@@ -249,29 +246,19 @@ private theorem exists_min_unspread_prefix {U : Type*} [DecidableEq U]
         (fun _ _ _ h₁ h₂ => decide_eq_true (le_trans (of_decide_eq_true h₂) (of_decide_eq_true h₁)))
         (fun A B => by rcases le_total (F.weight B) (F.weight A) with h | h <;> simp [h])
         F.dom.toList
-  have hex_m : ∃ m : ℕ, m ≤ L.length ∧ ¬ IsUnspread r ℓ (initSeg L m) := by
-    refine ⟨L.length, le_rfl, ?_⟩
-    rw [initSeg_length, show L.toFinset = F.dom from Finset.ext fun T => by
-      simp only [List.mem_toFinset, hmemL]]
-    exact hnot
-  let mstar := Nat.find hex_m
-  obtain ⟨hmstar_le, hmstar_not⟩ : mstar ≤ L.length ∧ ¬ IsUnspread r ℓ (initSeg L mstar) :=
-    Nat.find_spec hex_m
-  have hmstar_pos : 1 ≤ mstar := by
-    by_contra h0
-    rw [show mstar = 0 by omega, initSeg_zero] at hmstar_not
-    exact hmstar_not (isUnspread_empty hrpos)
-  have hmprev_lt : mstar - 1 < L.length := by omega
-  have hprev_unspread : IsUnspread r ℓ (initSeg L (mstar - 1)) := by
-    have hmin := Nat.find_min hex_m (by omega : mstar - 1 < mstar)
-    push Not at hmin
-    exact hmin (by omega)
-  let P := initSeg L mstar
-  let Pprev := initSeg L (mstar - 1)
-  let Tstar := L[mstar - 1]'hmprev_lt
-  have hP_eq : P = insert Tstar Pprev := by
-    have hsucc : mstar = (mstar - 1) + 1 := by omega
-    simpa only [P, Pprev, Tstar, ← hsucc] using initSeg_succ L (mstar - 1) hmprev_lt
+  obtain ⟨m, -, hmprev_lt, hprev_unspread, hmstar_not⟩ :=
+    Nat.exists_and_not_succ (P := fun m => IsUnspread r ℓ (initSeg L m)) (Nat.zero_le L.length)
+      (by
+        rw [initSeg_zero]
+        exact isUnspread_empty hrpos)
+      (by
+        rw [initSeg_length, show L.toFinset = F.dom from Finset.ext fun T => by
+          simp only [List.mem_toFinset, hmemL]]
+        exact hnot)
+  let P := initSeg L (m + 1)
+  let Pprev := initSeg L m
+  let Tstar := L[m]'hmprev_lt
+  have hP_eq : P = insert Tstar Pprev := initSeg_succ L m hmprev_lt
   have hP_sub_dom : P ⊆ F.dom := fun T hT =>
     (hmemL T).mp (List.mem_of_mem_take (List.mem_toFinset.mp hT))
   have hTstar_dom : Tstar ∈ F.dom := (hmemL Tstar).mp (List.getElem_mem hmprev_lt)
@@ -283,7 +270,7 @@ private theorem exists_min_unspread_prefix {U : Type*} [DecidableEq U]
     intro T hT
     obtain ⟨hTdom, hTgt⟩ := Finset.mem_filter.mp hT
     obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp ((hmemL T).mpr hTdom)
-    have hlt : k < mstar - 1 := by
+    have hlt : k < m := by
       by_contra hge
       have hle : F.weight L[k] ≤ F.weight Tstar := pairwise_getElem_le hpw hmprev_lt hk (by omega)
       linarith
@@ -313,25 +300,16 @@ private theorem exists_max_violating_core {U : Type*} [DecidableEq U]
     unfold IsUnspread at hn
     push Not at hn
     exact hn hP_width
-  let validCard : Finset ℕ := (Finset.Icc 0 ℓ).filter (fun c =>
-    ∃ K : Finset U, ∃ s : ℕ, K.card = c ∧ K.card < s ∧ s ≤ ℓ ∧
-      r ^ (s - K.card) ≤ ((P.filter (fun T => T.card = s ∧ K ⊆ T)).card : ℝ))
-  have hvc_ne : validCard.Nonempty := by
-    obtain ⟨K, s, hKs, hsℓ, hviol⟩ := hex_viol
-    exact ⟨K.card, Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨Nat.zero_le _, by omega⟩,
-      K, s, rfl, hKs, hsℓ, hviol⟩⟩
-  obtain ⟨cmax, hcmax_mem, hcmax_max⟩ := Finset.exists_max_image validCard id hvc_ne
-  obtain ⟨_, K, s, hKcard, hKs, hsℓ, hviol⟩ := Finset.mem_filter.mp hcmax_mem
+  obtain ⟨K₀, s₀, hK₀s₀, hs₀ℓ, hviol₀⟩ := hex_viol
+  obtain ⟨cmax, -, -, ⟨K, s, hKcard, hKs, hsℓ, hviol⟩, hcmax_max⟩ :=
+    Nat.exists_greatest_between
+      (P := fun c => ∃ K : Finset U, ∃ s : ℕ, K.card = c ∧ K.card < s ∧ s ≤ ℓ ∧
+        r ^ (s - K.card) ≤ ((P.filter (fun T => T.card = s ∧ K ⊆ T)).card : ℝ))
+      (by omega : K₀.card ≤ ℓ) ⟨K₀, s₀, rfl, hK₀s₀, hs₀ℓ, hviol₀⟩
   have hK_max : ∀ (K' : Finset U) (s' : ℕ), K.card < K'.card → K'.card < s' → s' ≤ ℓ →
-      ((P.filter (fun T => T.card = s' ∧ K' ⊆ T)).card : ℝ) < r ^ (s' - K'.card) := by
-    intro K' s' hKK' hK's' hs'ℓ
-    by_contra hge
-    push Not at hge
-    have hmem : K'.card ∈ validCard :=
-      Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨Nat.zero_le _, by omega⟩,
-        K', s', rfl, hK's', hs'ℓ, hge⟩
-    have hle : K'.card ≤ cmax := hcmax_max K'.card hmem
-    omega
+      ((P.filter (fun T => T.card = s' ∧ K' ⊆ T)).card : ℝ) < r ^ (s' - K'.card) :=
+    fun K' s' hKK' hK's' hs'ℓ => not_le.mp fun hge =>
+      hcmax_max K'.card (hKcard ▸ hKK') (by omega) ⟨K', s', rfl, hK's', hs'ℓ, hge⟩
   have hTstar_G : Tstar ∈ P.filter (fun T => T.card = s ∧ K ⊆ T) := by
     by_contra hnotin
     have hGsub : P.filter (fun T => T.card = s ∧ K ⊆ T) ⊆

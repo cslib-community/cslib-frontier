@@ -199,7 +199,7 @@ theorem check_eq_true_iff {VS : List Bool × List Bool → Bool} {pS : Polynomia
 
 /-- The witnesses: the certificates of `S` are read by its verifier `VS`. -/
 theorem language_eq_setOf_check {VS : List Bool × List Bool → Bool} {pS : Polynomial ℕ}
-    (hSV : IsVerifier encBits pS VS S) :
+    (hSV : ∀ a, a ∈ S ↔ ∃ w : List Bool, w.length = pS.eval (encBits a).length ∧ VS (a, w) = true) :
     language S enc m p G = {x | ∃ y, check enc m p G VS pS (x, y) = true} := by
   classical
   ext ⟨a, k, finalQuery⟩

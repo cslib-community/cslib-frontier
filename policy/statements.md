@@ -17,12 +17,20 @@ where it fails) is for the author and reviewers to judge; reviewers may ask for 
 definition could be vacuous or trivially satisfied. When a new problem set, game, predicate,
 construction or transcribed algorithm has subtle model boundaries—such as self-loops or parallel
 edges in a multigraph model, an asymmetric matrix where transpose conventions differ, or repeated
-and malformed oracle queries—include a concrete checked witness in the tests exercising that
-boundary so an off-by-one guard, transposed convention or unintended restriction fails elaboration.
+and malformed oracle queries—include a concrete checked witness exercising that boundary (as a
+library instance or theorem, an inline `private` example in the defining module, or an entry in an
+existing subsystem test file—not a new 1-to-1 per-module test file; see
+[What belongs in CslibFrontierTests](build-and-files.md#what-belongs-in-cslibfrontiertests)) so an
+off-by-one guard, transposed convention or unintended restriction fails elaboration.
 Likewise, for a new or changed admitted class bounding runtime, space or input length, include a
 checked witness showing it admits a non-trivial program or adversary appropriate to the declared
-model across parameters (not only a zero- or constant-time dummy), in a test only if the library
-has none (#11067); when the class's intended model includes input-reading behavior (unlike e.g. an
+model across parameters (not only a zero- or constant-time dummy), using an inline `private example`
+or existing subsystem test only if the library has none (#11067); a client theorem that merely
+quantifies universally over the admitted class (`∀ A, Class A → …`) does not discharge
+non-vacuity—only downstream constructions, separations, or clients exhibiting a concrete qualifying
+member (with input-reading behavior where required) do, and only witnesses for that specific
+verified property may then be retired (not negative, boundary-guard, or assumption falsification
+checks). When the class's intended model includes input-reading behavior (unlike e.g. an
 empty-input query-only class), make that witness read its input across parameters. For a soundness,
 knowledge or security game parameterized by a statement, commitment or cheating predicate, check
 that the underlying relation admits both valid and invalid instances (so the cheating event is
@@ -248,8 +256,9 @@ encoding-readability lint checks rule 1 against a per-module baseline that may o
    `encProd (encProd a b) (encProd c d)`. For a left-grouped tuple, nest sub-records whose
    generated layout matches, or define the encoding as `encOfEquiv` into the former tuple encoding
    and keep the named projection and constructor certificates. Every migration, including a
-   right-nested one, adds a checked equality `encX r = <former tuple encoding> (…)` to the tests
-   (usually `rfl`) and states "encoded words unchanged" in the PR. Changing the layout needs a
+   right-nested one, adds a checked equality `encX r = <former tuple encoding> (…)` (via an inline
+   `private example` in the defining module or an entry in an existing subsystem test file, usually
+   `rfl`, without creating a new 1-to-1 test file) and states "encoded words unchanged" in the PR. Changing the layout needs a
    coordinator's scope decision and a checked transport of efficiency and security in both
    directions; a claim that the re-association is polynomial-time equivalent is not enough.
 6. **Show meaning-bearing choices.** Unary versus binary numbers, the representation of graphs

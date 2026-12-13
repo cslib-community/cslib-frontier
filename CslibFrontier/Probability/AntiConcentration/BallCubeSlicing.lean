@@ -21,7 +21,7 @@ public import Mathlib.MeasureTheory.Measure.MeasureSpaceDef
 public import Mathlib.MeasureTheory.Measure.Restrict
 public import Mathlib.MeasureTheory.Measure.Typeclasses.Probability
 public import Mathlib.Order.Interval.Set.Defs
-import CslibFrontier.Foundations.MeasureTheory.Group.ConvolutionDensity
+import CslibFrontier.Foundations.MeasureTheory.Group.QuotientDensity
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Probability.AntiConcentration.BallSincIntegral
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
@@ -80,10 +80,10 @@ open MeasureTheory ProbabilityTheory Complex
   volume.restrict (Set.Icc (-1 / 2 : ℝ) (1 / 2))
 
 /-- The canonical uniform measure on `[-1/2, 1/2]` is a probability measure. -/
-public instance isProbabilityMeasure_uniformHalf : IsProbabilityMeasure uniformHalf := by
-  constructor
-  rw [uniformHalf, Measure.restrict_apply_univ, Real.volume_Icc]
-  norm_num
+public instance isProbabilityMeasure_uniformHalf : IsProbabilityMeasure uniformHalf where
+  measure_univ := by
+    rw [uniformHalf, Measure.restrict_apply_univ, Real.volume_Icc]
+    norm_num
 
 /-- Characteristic function of `uniformHalf` is `t ↦ Real.sinc (t / 2)`. -/
 public theorem charFun_uniformHalf (t : ℝ) :

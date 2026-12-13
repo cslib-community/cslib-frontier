@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Foundations.Data.BitString.List.Binary
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -83,35 +81,15 @@ private theorem powMod_eq (a e m : ℕ) :
 private theorem computableInPolyTime_powMod_succ :
     ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.1 ^ p.2.1 % (p.2.2 + 1))
       (encProd encNat (encProd encNat encNat)) encNat := by
-  have hpar : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => (p.1, p.2.2 + 1))
-      (encProd encNat (encProd encNat encNat)) (encProd encNat encNat) := by
-    fun_prop
-  have hlist : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.2.1.bits.reverse)
-      (encProd encNat (encProd encNat encNat)) encBits := by
-    fun_prop
-  have hinit : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => 1 % (p.2.2 + 1))
-      (encProd encNat (encProd encNat encNat)) encNat := by
-    exact ComputableInPolyTime.binary_mod' (.const 1)
-      (ComputableInPolyTime.binary_add'
-        (ComputableInPolyTime.snd encNat (encProd encNat encNat)).snd' (.const 1))
-  have hstep : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × ℕ) × Bool => step q.1.1 q.1.2 q.2)
-      (encProd (encProd (encProd encNat encNat) encNat) encBool) encNat := by
-    unfold step
-    have hstate := ComputableInPolyTime.fst
-      (encProd (encProd encNat encNat) encNat) encBool
-    have hbit := ComputableInPolyTime.snd
-      (encProd (encProd encNat encNat) encNat) encBool
-    have hm := hstate.fst'.snd'
-    have hr := hstate.snd'
-    exact ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul'
-        (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hr hr) hm)
-        (hbit.ite' hstate.fst'.fst' (.const 1))) hm
   have hfold := ComputableInPolyTime.foldlWith (encP := encProd encNat encNat)
-    (encA := encBool) (encL := encBits) (encB := encNat) hpar hlist hinit hstep
+    (encA := encBool) (encL := encBits) (encB := encNat)
+    (par := fun p : ℕ × ℕ × ℕ => (p.1, p.2.2 + 1))
+    (list := fun p : ℕ × ℕ × ℕ => p.2.1.bits.reverse)
+    (init := fun p : ℕ × ℕ × ℕ => 1 % (p.2.2 + 1))
+    (step := step)
+    (by polytime) (by polytime) (by polytime) (by polytime [step])
     (B := fun p => (encProd encNat (encProd encNat encNat) p).length)
-    (PolyBounded.self)
+    PolyBounded.self
     (fun p i _ => by
       rw [foldl_step]
       have hle : p.1 ^ Cslib.BitString.binaryValue (p.2.1.bits.reverse.take i) % (p.2.2 + 1) ≤
@@ -169,17 +147,16 @@ theorem computableInPolyTime_powMod {α : Type} {input : α ↪ List Bool} {M x 
     (hM : ComputableInPolyTime M input encNat) (hx : ComputableInPolyTime x input encNat)
     (he : ComputableInPolyTime e input encNat) :
     ComputableInPolyTime (fun a => powMod (M a) (x a) (e a)) input encNat := by
-  have heq : (fun a => powMod (M a) (x a) (e a)) =
-      fun a => if M a = 0 then 1 else x a ^ e a % (M a - 1 + 1) := funext fun a => by
-    unfold powMod
-    split_ifs with h0
-    · rfl
-    · rw [Nat.sub_add_cancel (Nat.pos_of_ne_zero h0)]
-  rw [heq]
-  exact ComputableInPolyTime.ite_decide (condition := fun a => M a = 0)
-    (.decide_eq' hM (.const 0)) (.const 1) <|
-    ComputableInPolyTime.binary_powMod hx he
-      (.binary_add' (.binary_sub' hM (.const 1)) (.const 1)) fun _ => Nat.succ_pos _
+  have _ := ComputableInPolyTime.binary_powMod hx he
+    (by polytime : ComputableInPolyTime (fun a => M a - 1 + 1) input encNat)
+    fun _ => Nat.succ_pos _
+  refine (by polytime : ComputableInPolyTime
+    (fun a => if M a = 0 then 1 else x a ^ e a % (M a - 1 + 1)) input encNat).of_enc_eq fun a =>
+      congrArg encNat ?_
+  unfold powMod
+  split_ifs with h0
+  · rfl
+  · rw [Nat.sub_add_cancel (Nat.pos_of_ne_zero h0)]
 
 /-- For a prime modulus `q` and nonzero `u : ZMod q`, `(powMod q u.val (q - 2) : ZMod q)` is
 the modular inverse `u⁻¹` by Fermat's little theorem. -/

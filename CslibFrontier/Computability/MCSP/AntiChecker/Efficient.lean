@@ -14,6 +14,7 @@ public import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Computability.Circuit.Boolean.AtLeast
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Floor.Semifield
 
 /-!
@@ -184,11 +185,8 @@ theorem exists_antiChecker_circuit_of_NP_subset_PPoly (hNP : NP encBits ⊆ PPol
     eventually_mul_floor_div_add_le_floor hβ] with n hpoly hconst hn hgap
   -- `X = 2 ^ (β n)`.
   set X : ℝ := a ^ n with hX_def
-  have hXβ : (2 : ℝ) ^ (β * n) = X := by
-    rw [Real.rpow_mul (by norm_num), Real.rpow_natCast]
-  have hX10 : (2 : ℝ) ^ (10 * β * n) = X ^ 10 := by
-    rw [show 10 * β * n = β * n * (10 : ℕ) by push_cast; ring,
-      Real.rpow_mul_natCast (by norm_num : (0 : ℝ) ≤ 2), hXβ]
+  have hXβ : (2 : ℝ) ^ (β * n) = X := by real_log [X, a]
+  have hX10 : (2 : ℝ) ^ (10 * β * n) = X ^ 10 := by real_log [X, a]
   have hX0 : 0 < X := pow_pos (zero_lt_one.trans ha) n
   have hcX : 10 + (c : ℝ) * 2 ^ c < X := by simpa using hconst
   have hX10le : (10 : ℝ) ≤ X := by cast_nlinarith [pow_nonneg (zero_le_two (α := ℝ)) c]
@@ -215,9 +213,7 @@ theorem exists_antiChecker_circuit_of_NP_subset_PPoly (hNP : NP encBits ⊆ PPol
   refine ⟨C, ?_, fun f hf => hanti f ?_⟩
   · -- Size: `2 ^ n c (n + s + 1) ^ c ≤ 2 ^ n (c 2 ^ c) X ^ c ≤ 2 ^ n X ^ (c + 1)`.
     have hRHS : (2 : ℝ) ^ ((n : ℝ) + (c + 1 : ℕ) * β * n) = 2 ^ n * X ^ (c + 1) := by
-      rw [Real.rpow_add (by norm_num), Real.rpow_natCast,
-        show ((c + 1 : ℕ) : ℝ) * β * n = β * n * (c + 1 : ℕ) by ring,
-        Real.rpow_mul_natCast (by norm_num : (0 : ℝ) ≤ 2), hXβ]
+      real_log [X, a]
     rw [hRHS]
     calc (C.size : ℝ) ≤ 2 ^ n * c * ((n + s + 1 : ℕ) : ℝ) ^ c := by exact_mod_cast hsize
       _ ≤ 2 ^ n * c * (2 * X) ^ c := by gcongr

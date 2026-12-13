@@ -76,6 +76,11 @@ enc_structure encEvalGateIn : EvalGateIn where
 
 /-! ### Shared word-helper certificates -/
 
+/-- Entry `g` of `f.gateList` holds gate `g`'s argument wires and four-bit truth table. -/
+theorem gateList_getD (f : ConventionalCircuit) (g : Fin f.q) :
+    f.gateList.getD g (0, 0, []) = (f.A g, f.B g, truthTable (f.G g)) := by
+  simp [ConventionalCircuit.gateList, truthTable, List.getD_eq_getElem?_getD]
+
 /-- `hashWord` is computed in polynomial time whenever `hash` is. -/
 theorem hashWord_polyTime {hash : List Bool → List Bool → List Bool}
     (hf : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
@@ -229,13 +234,7 @@ theorem taggedBody_polyTime {γ : Type} {encIn : γ ↪ List Bool} (numCt : ℕ)
       (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary encUnary)))) encBits) :
     ComputableInPolyTime (fun x => taggedBody numCt freeTag (n x) (q x) (cap x) (A x) (B x)
       (isFree x) (ct x)) encIn encBits := by
-  have _ : ComputableInPolyTime (fun p : (γ × ℕ) × ℕ =>
-      ct p.1.1 p.1.2 (min (cap p.1.1) (A p.1.1 p.1.2) - 1)
-        (min (cap p.1.1) (B p.1.1 p.1.2) - 1) p.2)
-      (encProd (encProd encIn encUnary) encUnary) encBits :=
-    hct.comp (g := fun p : (γ × ℕ) × ℕ =>
-      (p.1.1, p.1.2, min (cap p.1.1) (A p.1.1 p.1.2) - 1,
-        min (cap p.1.1) (B p.1.1 p.1.2) - 1, p.2)) (by realize_ppt)
+  have _ := PointPermute.cappedGateSlot_polyTime hcap hA hB hct
   realize_ppt [taggedBody]
 
 /-! ### `WordGadget` efficiency -/
@@ -425,17 +424,15 @@ private theorem fnWord_eq_taggedBody (G : WordGadget) (k : ℕ) (f : Conventiona
           (G.zeroWords k f coins f.q).getD a [], (G.zeroWords k f coins f.q).getD b [],
           (G.zeroWords k f coins f.q).getD (f.n + g) [],
           (f.gateList.getD g (0, 0, [])).2.2, i⟩)) := by
-  have hgate (g : Fin f.q) :
-      f.gateList.getD g (0, 0, []) = (f.A g, f.B g, truthTable (f.G g)) := by
-    simp [ConventionalCircuit.gateList, truthTable, List.getD_eq_getElem?_getD]
   rw [ConventionalCircuit.length_gateList, taggedBody_eq_ofFn f.A f.B
     (fun g => G.isFreeTable (truthTable (f.G g)))
     (fun g i => G.garbleCt ⟨k, g, offsetWord k coins,
       (G.zeroWords k f coins f.q).getD (f.A g - 1) [],
       (G.zeroWords k f coins f.q).getD (f.B g - 1) [],
       (G.zeroWords k f coins f.q).getD (f.n + g) [], truthTable (f.G g), i⟩)
-    (fun g => by rw [hgate]) (fun g => by rw [hgate]) (fun g => by rw [hgate])
-    (fun g i => by simp only [hgate, List.getD_min_length_succ_sub_one])]
+    (fun g => by rw [gateList_getD]) (fun g => by rw [gateList_getD])
+    (fun g => by rw [gateList_getD])
+    (fun g i => by simp only [gateList_getD, List.getD_min_length_succ_sub_one])]
   rfl
 
 include hG in

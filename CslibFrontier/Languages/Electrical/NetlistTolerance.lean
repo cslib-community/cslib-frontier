@@ -55,19 +55,19 @@ analysis (#7465, milestone 7): an untrusted search proposes `θ`, and the kernel
   values of an instance, by element name.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Electrical
 
 /-- The value of a resistor, capacitor or inductor, and `none` for the other elements. -/
-def Element.value? : Element → Option ℚ
+@[expose] def Element.value? : Element → Option ℚ
   | .resistor R => some R
   | .capacitor C => some C
   | .inductor L => some L
   | _ => none
 
 /-- The element with its value (`R`, `C`, `L`, `E`, `J`, `g` or `μ`) replaced by `v`. -/
-def Element.withValue (v : ℚ) : Element → Element
+@[expose] def Element.withValue (v : ℚ) : Element → Element
   | .resistor _ => .resistor v
   | .capacitor _ => .capacitor v
   | .inductor _ => .inductor v
@@ -86,7 +86,7 @@ namespace Text
 /-- The value of the resistor, capacitor or inductor named `n`, at the first branch of that
 name; `none` if no branch has that name, if the branch is missing from a netlist with fewer
 branches than names, or if it is another element. -/
-def ParsedNetlist.valueOf? (P : ParsedNetlist) (n : List Char) : Option ℚ :=
+@[expose] def ParsedNetlist.valueOf? (P : ParsedNetlist) (n : List Char) : Option ℚ :=
   (P.branchNames.idxOf? n).bind fun i => (P.netlist.branches[i]?).bind (·.elem.value?)
 
 /-- **A declared parameter**: it ranges over `[lo, hi]`, and at the value `x` it sets the element
@@ -98,7 +98,7 @@ structure Tolerance where
   lo : ℚ
   /-- The upper end of the range. -/
   hi : ℚ
-  deriving DecidableEq
+  deriving @[expose] DecidableEq
 
 /-- **A tolerance declaration**: one `Tolerance` per parameter. -/
 abbrev ToleranceDecl := List Tolerance
@@ -109,7 +109,7 @@ namespace ToleranceDecl
 parameter `i` that lists `n`, with coefficient `k`; `none` if no parameter lists `n`. A short
 `θ` gives no values to the parameters after its end: if `θ` has `j` entries, only the first `j`
 parameters set anything. -/
-def valueOf : ToleranceDecl → List ℚ → List Char → Option ℚ
+@[expose] def valueOf : ToleranceDecl → List ℚ → List Char → Option ℚ
   | t :: D, x :: θ, n =>
     match t.elems.lookup n with
     | some k => some (k * x)
@@ -117,13 +117,13 @@ def valueOf : ToleranceDecl → List ℚ → List Char → Option ℚ
   | _, _, _ => none
 
 /-- The values `θ` are in the declared ranges, one per parameter. -/
-def Admits (D : ToleranceDecl) (θ : List ℚ) : Prop :=
+@[expose] def Admits (D : ToleranceDecl) (θ : List ℚ) : Prop :=
   List.Forall₂ (fun t x => t.lo ≤ x ∧ x ≤ t.hi) D θ
 
 /-- The Boolean check of `Admits`, which the kernel evaluates in client modules (Batteries'
 `List.all₂` and its `List.Forall₂` instance are not exposed, so `decide +kernel` cannot unfold
 them there). -/
-def admits : ToleranceDecl → List ℚ → Bool
+@[expose] def admits : ToleranceDecl → List ℚ → Bool
   | [], [] => true
   | t :: D, x :: θ => decide (t.lo ≤ x ∧ x ≤ t.hi) && admits D θ
   | _, _ => false
@@ -146,20 +146,20 @@ instance (D : ToleranceDecl) (θ : List ℚ) : Decidable (D.Admits θ) :=
 /-- **The instance at the values `θ`**: `P` with the element named `n` set to `k θᵢ` for each
 declared `(n, k)` of parameter `i`. `substitute` applies `Element.withValue` without checks, so
 it would also change a source or controlled source; `Declared` excludes such names. -/
-def substitute (D : ToleranceDecl) (θ : List ℚ) (P : ParsedNetlist) : ParsedNetlist :=
+@[expose] def substitute (D : ToleranceDecl) (θ : List ℚ) (P : ParsedNetlist) : ParsedNetlist :=
   let bs := P.netlist.branches.mapIdx fun i b =>
     (P.branchNames[i]?.bind (D.valueOf θ)).elim b fun v => { b with elem := b.elem.withValue v }
   { P with netlist := { P.netlist with branches := bs } }
 
 /-- The declared names, over all parameters. -/
-def names (D : ToleranceDecl) : List (List Char) :=
+@[expose] def names (D : ToleranceDecl) : List (List Char) :=
   D.flatMap fun t => t.elems.map Prod.fst
 
 /-- **The declaration is attached to `P`, with nominal values `θ₀`**: every branch of `P` has a
 name; no element is declared twice; every range is positive and every coefficient positive;
 every declared name names exactly one branch of `P`, a resistor, capacitor or inductor; and `P`
 is the instance at the admitted values `θ₀`. -/
-def Declared (D : ToleranceDecl) (P : ParsedNetlist) (θ₀ : List ℚ) : Prop :=
+@[expose] def Declared (D : ToleranceDecl) (P : ParsedNetlist) (θ₀ : List ℚ) : Prop :=
   P.netlist.branches.length = P.branchNames.length ∧ D.names.Nodup ∧
     (∀ t ∈ D, 0 < t.lo ∧ t.lo ≤ t.hi ∧ ∀ e ∈ t.elems,
       0 < e.2 ∧ P.branchNames.count e.1 = 1 ∧ (P.valueOf? e.1).isSome) ∧
@@ -204,13 +204,13 @@ theorem valueOf_eq_none {D : ToleranceDecl} {θ : List ℚ} {n : List Char} (h :
 /-- **The value of a declared name**: if `(n, k)` is listed by parameter `i` and no name is
 declared twice, then `θ` gives `n` the value `k θᵢ`. -/
 theorem valueOf_eq {D : ToleranceDecl} (hD : D.names.Nodup) {θ : List ℚ}
-    (hθ : θ.length = D.length) {i : ℕ} (hi : i < D.length) {n : List Char} {k : ℚ}
+    {i : ℕ} (hi : i < D.length) (hiθ : i < θ.length) {n : List Char} {k : ℚ}
     (hn : (n, k) ∈ D[i].elems) : D.valueOf θ n = some (k * θ[i]) := by
   induction D generalizing θ i with
   | nil => simp at hi
   | cons t D ih =>
     cases θ with
-    | nil => simp at hθ
+    | nil => simp at hiθ
     | cons x θ =>
       simp only [names, List.flatMap_cons, List.nodup_append] at hD
       obtain ⟨ht, hD', hdis⟩ := hD
@@ -221,12 +221,13 @@ theorem valueOf_eq {D : ToleranceDecl} (hD : D.names.Nodup) {θ : List ℚ}
       | succ i =>
         simp only [List.getElem_cons_succ] at hn ⊢
         have hi' : i < D.length := by simpa using hi
+        have hiθ' : i < θ.length := by simpa using hiθ
         have hnD : n ∈ names D := List.mem_flatMap.2 ⟨D[i]'hi', List.getElem_mem _,
           List.mem_map.2 ⟨(n, k), hn, rfl⟩⟩
         have hl : t.elems.lookup n = none := List.lookup_eq_none_of_forall_ne fun p hp he =>
           hdis _ (List.mem_map.2 ⟨p, hp, he⟩) _ hnD rfl
         simp only [valueOf, hl]
-        exact ih hD' (by simpa using hθ) (by simpa using hi) hn
+        exact ih hD' hi' hiθ' hn
 
 /-- **The value of a declared element in an admitted instance**: under `Declared`, if parameter
 `i` lists `(n, k)`, then in the instance at admitted values `θ` the element named `n` has the
@@ -251,7 +252,7 @@ theorem valueOf?_substitute {D : ToleranceDecl} {P : ParsedNetlist} {θ₀ θ : 
     simp only [ParsedNetlist.valueOf?, (substitute_probes D θ P).2.2.1, hj, Option.bind_some]
       at hv ⊢
     rw [List.getElem?_eq_getElem hidx', Option.bind_some, substitute_branch D θ P hidx,
-      List.getElem?_eq_getElem hjl, hjn, Option.bind_some, valueOf_eq hnd hθl hi hn]
+      List.getElem?_eq_getElem hjl, hjn, Option.bind_some, valueOf_eq hnd hi hiθ hn]
     rw [List.getElem?_eq_getElem hidx, Option.bind_some] at hv
     exact Element.value?_withValue hv
   · obtain ⟨hk, -, -⟩ := (hpos D[i] (List.getElem_mem _)).2.2 (n, k) hn

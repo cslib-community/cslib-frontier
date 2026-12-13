@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Karn Seth, Samuel Schlesinger
 -/
 
+module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Communication.NOF.BNSChung
@@ -126,7 +127,7 @@ register_result "nof-matrix-multiplication-lower-bound" where
     PublicCoin.lt_two_pow_mul_of_ecomplexityFun_nofMatMul_le specialize to error 1/3 (γ = 1/6, \
     strictly stronger as a lower bound than error 1/4 by error monotonicity \
     ViewProtocol.PublicCoin.ecomplexity_anti), giving m < 2^(k - 1) * (c + 2) + ⌈log₂(k - 1)⌉ \
-    (k ≥ 1) and m < 2^k * (c + 2) whenever 2 * ⌈log₂(k - 1)⌉ ≤ m; \
+    and m < 2^k * (c + 2) for k ≥ 2; \
     Protocol.le_of_ecomplexityFun_nofMatMul_le and \
     Protocol.le_two_pow_mul_of_ecomplexityFun_nofMatMul_le give the deterministic counterparts \
-    m ≤ 2^(k - 1) * c + ⌈log₂(k - 1)⌉ and m ≤ 2^k * c."
+    m ≤ 2^(k - 1) * c + ⌈log₂(k - 1)⌉ and m ≤ 2^k * c for k ≥ 2."

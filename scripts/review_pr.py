@@ -53,11 +53,11 @@ MAX_ADVISORY_CHARS, MAX_AUDIT_PACKET_CHARS, MAX_TACTICS_CHARS = 12_000, 18_000, 
 _MANAGED_MCP_DIRS = {"darwin": "/Library/Application Support/ClaudeCode", "win32": r"C:\Program Files\ClaudeCode"}
 _FORBIDDEN_SYMLINK_PREFIXES: tuple[str, ...] = (
     "CslibFrontier/", "CslibFrontierResults/", "CslibFrontierTests/",
-    "CslibFrontierKiCadTests/", "scripts/", "policy/", "manual/", "results/",
+    "scripts/", "policy/", "manual/", "results/",
 )
 _FORBIDDEN_SYMLINK_EXACT: frozenset[str] = frozenset({
     "references.bib", "AGENTS.md", "CslibFrontier", "CslibFrontierResults",
-    "CslibFrontierTests", "CslibFrontierKiCadTests", "scripts", "policy",
+    "CslibFrontierTests", "scripts", "policy",
     "manual", "results",
 })
 _SYSTEM_NO_TMPFS: frozenset[Path] = frozenset({
@@ -674,14 +674,18 @@ def collect_advisory_bundle(
             ("proof_lengths.py", "proof_lengths.py --base", ["-c", _PROOF_LENGTHS_BRIDGE, str(tscripts), str(ctree), "--base", merge_base, "--ref", head_sha], 4000, True),
             ("proof_lengths.py", "proof_lengths.py --file-totals", ["-c", _PROOF_LENGTHS_BRIDGE, str(tscripts), str(ctree), "--file-totals", merge_base, "--ref", head_sha], 3000, True),
             ("proof_copies.py", "proof_copies.py", [str(tscripts / "proof_copies.py"), "--base", merge_base, "--root", str(ctree)], 3000, True),
-            ("check_dead_code.py", "check_dead_code.py", [str(tscripts / "check_dead_code.py"), "--base", merge_base, "--root", str(ctree)], 2500, False),
         )
         for script_name, title, cmd_tail, limit, require_ok in specs:
             if (tscripts / script_name).is_file():
                 ok, out = _run_trusted_python(cmd_tail, trusted_root=troot, runner=runner)
                 if out and (ok or not require_ok):
                     sections.append(f"### `{title}`\n" + _truncate(out, limit, title)[0])
-        sections.append("### `parallel_defs.py`\nSkipped locally to preserve the trust boundary (requires compiled `.olean` outputs from trusted CI `lean-advisory-notices`); grep `CslibFrontier/`, Mathlib, and CSLib directly.")
+        sections.append(
+            "### `parallel_defs.py` and `frontier_lint.py`\n"
+            "Skipped locally to preserve the trust boundary (require compiled `.olean`/`.ilean` outputs "
+            "from trusted CI `lean-advisory-notices` and `Dead code (changed files)`); inspect CI "
+            "artifacts and grep `CslibFrontier/`, Mathlib, and CSLib directly."
+        )
     shared_text = ("\n## Runner advisory bundle (computed by trusted scripts on candidate sources)\n"
                    + _truncate("\n\n".join(sections), MAX_ADVISORY_CHARS, "advisory bundle")[0] + "\n") if sections else ""
     return {

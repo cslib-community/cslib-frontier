@@ -611,7 +611,8 @@ private def checkOptWitnesses (pA : Polynomial ℕ) (VA : List Bool × List Bool
 /-- If every `some` entry of `ws` passes `checkOptWitnesses` against `VA`, then every index where
 `ws` is `some` corresponds to a member of `A`. -/
 private theorem mem_of_checkOptWitnesses {A : Set (List Bool)} {pA : Polynomial ℕ}
-    {VA : List Bool × List Bool → Bool} (hVerA : IsVerifier encBits pA VA A)
+    {VA : List Bool × List Bool → Bool} (hVerA : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = pA.eval (encBits a).length ∧ VA (a, w) = true)
     {qs : List (List Bool)} {ws : List (Option (List Bool))}
     (hchk : checkOptWitnesses pA VA qs ws = true) :
     ws.length = qs.length ∧
@@ -664,7 +665,8 @@ private theorem countP_le_and_eq_map_of_imp {β : Type*} (P : β → Bool) :
 
 /-- Construct an option-witness list restricted to a valid subset `mask` of `qs`. -/
 private theorem exists_optWitnesses_of_mask {A : Set (List Bool)} {pA : Polynomial ℕ}
-    {VA : List Bool × List Bool → Bool} (hVerA : IsVerifier encBits pA VA A)
+    {VA : List Bool × List Bool → Bool} (hVerA : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = pA.eval (encBits a).length ∧ VA (a, w) = true)
     (qs : List (List Bool)) (mask : List Bool) (hmlen : mask.length = qs.length)
     (hmimp : ∀ (i : ℕ) (hi : i < qs.length), mask.getD i false = true → qs[i] ∈ A)
     {B : ℕ} (hB : ∀ q ∈ qs, q.length ≤ B) :
@@ -714,7 +716,8 @@ open Classical in
 /-- Construct a witness list `ws : List (Option (List Bool))` certifying every `A`-member in `qs`,
 with encoded length bounded polynomially in `qs.length` and the max word length `B`. -/
 private theorem exists_optWitnesses_of_queries {A : Set (List Bool)} {pA : Polynomial ℕ}
-    {VA : List Bool × List Bool → Bool} (hVerA : IsVerifier encBits pA VA A)
+    {VA : List Bool × List Bool → Bool} (hVerA : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = pA.eval (encBits a).length ∧ VA (a, w) = true)
     (qs : List (List Bool)) {B : ℕ} (hB : ∀ q ∈ qs, q.length ≤ B) :
     ∃ ws : List (Option (List Bool)),
       checkOptWitnesses pA VA qs ws = true ∧
@@ -732,7 +735,8 @@ open Classical in
 every `true` entry certifies membership in `A`, its `id`-count equals `ws.countP Option.isSome`,
 and this count never exceeds the true number of `A`-members in `qs`. -/
 private theorem mask_of_checkOptWitnesses {A : Set (List Bool)} {pA : Polynomial ℕ}
-    {VA : List Bool × List Bool → Bool} (hVerA : IsVerifier encBits pA VA A)
+    {VA : List Bool × List Bool → Bool} (hVerA : ∀ a, a ∈ A ↔
+      ∃ w : List Bool, w.length = pA.eval (encBits a).length ∧ VA (a, w) = true)
     {qs : List (List Bool)} {ws : List (Option (List Bool))}
     (hchk : checkOptWitnesses pA VA qs ws = true) :
     (ws.map Option.isSome).length = qs.length ∧
