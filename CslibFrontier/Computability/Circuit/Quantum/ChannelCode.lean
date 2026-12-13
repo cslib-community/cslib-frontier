@@ -128,7 +128,7 @@ inductive RealChannelStep where
   deriving DecidableEq
 
 /-- Equivalence unpacking `ChannelOpCode` into a nested binary sum for tagged encoding. -/
-private def ChannelOpCode.toSumEquiv :
+@[expose] def ChannelOpCode.toSumEquiv :
     ChannelOpCode ≃ (PhaseGateCode ⊕ ℕ) ⊕ (ℕ ⊕ (ℕ × PhaseGateCode)) where
   toFun
     | .unitary g => .inl (.inl g)
@@ -603,15 +603,36 @@ private theorem diag_re_nonneg_of_posSemidef {ι : Type*}
     {ρ : Matrix ι ι ℂ} (hρ : ρ.PosSemidef) (y : ι) : 0 ≤ (ρ y y).re :=
   (Complex.nonneg_iff.mp hρ.diag_nonneg).1
 
-/-- Measurement probabilities of well-formed general channel circuits on any basis input `x` lie
-in `[0, 1]`. -/
-theorem ChannelOpCode.onesProbOn_nonneg {w : ℕ} {ops : List ChannelOpCode}
-    (hwf : ∀ op ∈ ops, op.WellFormed w) (S : List ℕ) (x : List Bool) :
-    0 ≤ ChannelOpCode.onesProbOn w ops S x := by
-  have hdm := isDensityMatrix_evalDMOn hwf x
-  rw [onesProbOn, Complex.re_sum]
-  exact Finset.sum_nonneg fun y _ => diag_re_nonneg_of_posSemidef hdm.posSemidef y
+/-- Every `ChannelOpCode` preserves positive semidefiniteness unconditionally (each branch is a
+sum of Kraus conjugations `K * ρ * Kᴴ`). -/
+private theorem posSemidef_applyDM {w : ℕ} (op : ChannelOpCode)
+    {ρ : Matrix (Fin w → Bool) (Fin w → Bool) ℂ} (hρ : ρ.PosSemidef) :
+    (op.applyDM w ρ).PosSemidef := by
+  cases op with
+  | unitary g => exact hρ.mul_mul_conjTranspose_same _
+  | measure t | reset t | condGate c g =>
+    exact (hρ.mul_mul_conjTranspose_same _).add (hρ.mul_mul_conjTranspose_same _)
 
+/-- Running any list of `ChannelOpCode`s preserves positive semidefiniteness unconditionally. -/
+private theorem posSemidef_runDM {w : ℕ} (ops : List ChannelOpCode)
+    {ρ : Matrix (Fin w → Bool) (Fin w → Bool) ℂ} (hρ : ρ.PosSemidef) :
+    (ChannelOpCode.runDM w ops ρ).PosSemidef := by
+  induction ops generalizing ρ with
+  | nil => exact hρ
+  | cons op ops ih => exact ih (posSemidef_applyDM op hρ)
+
+/-- Measurement probabilities of general channel circuits on any basis input `x` are
+nonnegative. -/
+theorem ChannelOpCode.onesProbOn_nonneg (w : ℕ) (ops : List ChannelOpCode) (S : List ℕ)
+    (x : List Bool) :
+    0 ≤ ChannelOpCode.onesProbOn w ops S x := by
+  have hpsd : (evalDMOn w ops x).PosSemidef :=
+    posSemidef_runDM ops (isDensityMatrix_pureState (norm_ket _)).posSemidef
+  rw [onesProbOn, Complex.re_sum]
+  exact Finset.sum_nonneg fun y _ => diag_re_nonneg_of_posSemidef hpsd y
+
+/-- Measurement probabilities of well-formed general channel circuits on any basis input `x` are
+at most `1`. -/
 theorem ChannelOpCode.onesProbOn_le_one {w : ℕ} {ops : List ChannelOpCode}
     (hwf : ∀ op ∈ ops, op.WellFormed w) (S : List ℕ) (x : List Bool) :
     ChannelOpCode.onesProbOn w ops S x ≤ 1 := by
@@ -626,8 +647,10 @@ theorem ChannelOpCode.onesProbOn_le_one {w : ℕ} {ops : List ChannelOpCode}
 /-- Measurement probabilities of well-formed general channel circuits lie in `[0, 1]`. -/
 theorem ChannelOpCode.onesProb_nonneg {w : ℕ} {ops : List ChannelOpCode}
     (hwf : ∀ op ∈ ops, op.WellFormed w) (S : List ℕ) :
-    0 ≤ ChannelOpCode.onesProb w ops S :=
-  onesProbOn_nonneg hwf S []
+    0 ≤ ChannelOpCode.onesProb w ops S := by
+  have hdm := isDensityMatrix_evalDM hwf
+  rw [onesProb, Complex.re_sum]
+  exact Finset.sum_nonneg fun y _ => diag_re_nonneg_of_posSemidef hdm.posSemidef y
 
 theorem ChannelOpCode.onesProb_le_one {w : ℕ} {ops : List ChannelOpCode}
     (hwf : ∀ op ∈ ops, op.WellFormed w) (S : List ℕ) :

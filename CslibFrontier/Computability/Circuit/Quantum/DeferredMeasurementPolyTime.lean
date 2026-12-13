@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Quantum.DeferredMeasurement
-public import CslibFrontier.Computability.Complexity.Classes.BQP.PhaseGates
+public import CslibFrontier.Computability.Complexity.Classes.BQP
+import CslibFrontier.Computability.Complexity.Classes.BQP.PhaseGates
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Tactic.PolyTime
 
@@ -78,60 +79,40 @@ private abbrev encChannelOpCodePayload :
 
 namespace ChannelOpCode
 
-/-- Unpack a `ChannelOpCode` into the nested sum matching `encChannelOpCode`. -/
-private def toSum : ChannelOpCode → (PhaseGateCode ⊕ ℕ) ⊕ (ℕ ⊕ (ℕ × PhaseGateCode))
-  | .unitary g => .inl (.inl g)
-  | .measure t => .inl (.inr t)
-  | .reset t => .inr (.inl t)
-  | .condGate c g => .inr (.inr (c, g))
-
-/-- Reconstruct a `ChannelOpCode` from its nested-sum payload. -/
-private def ofSum : (PhaseGateCode ⊕ ℕ) ⊕ (ℕ ⊕ (ℕ × PhaseGateCode)) → ChannelOpCode
-  | .inl (.inl g) => .unitary g
-  | .inl (.inr t) => .measure t
-  | .inr (.inl t) => .reset t
-  | .inr (.inr (c, g)) => .condGate c g
-
-private theorem toSum_ofSum (s : (PhaseGateCode ⊕ ℕ) ⊕ (ℕ ⊕ (ℕ × PhaseGateCode))) :
-    toSum (ofSum s) = s := by
-  rcases s with (g | t) | (t | ⟨c, g⟩) <;> rfl
-
-private theorem encChannelOpCode_eq_toSum (op : ChannelOpCode) :
-    encChannelOpCode op = encChannelOpCodePayload (toSum op) := by
-  cases op <;> simp [toSum, encSum_inl, encSum_inr]
-
 /-- Unpacking `ChannelOpCode` into its tagged sum representation is polynomial-time. -/
-private theorem computableInPolyTime_toSum :
-    ComputableInPolyTime toSum encChannelOpCode encChannelOpCodePayload :=
-  ComputableInPolyTime.of_eq fun op => (encChannelOpCode_eq_toSum op).symm
+private theorem computableInPolyTime_toSumEquiv :
+    ComputableInPolyTime ChannelOpCode.toSumEquiv encChannelOpCode encChannelOpCodePayload :=
+  ComputableInPolyTime.of_eq fun op => by
+    cases op <;> simp [ChannelOpCode.toSumEquiv, encSum_inl, encSum_inr]
 
-attribute [local fun_prop] computableInPolyTime_toSum
+attribute [local fun_prop] computableInPolyTime_toSumEquiv
 
 /-- Packing the tagged sum representation back into `ChannelOpCode` is polynomial-time. -/
-private theorem computableInPolyTime_ofSum :
-    ComputableInPolyTime ofSum encChannelOpCodePayload encChannelOpCode :=
+private theorem computableInPolyTime_ofSumEquiv :
+    ComputableInPolyTime ChannelOpCode.toSumEquiv.symm encChannelOpCodePayload encChannelOpCode :=
   ComputableInPolyTime.of_eq fun s => by
-    rw [encChannelOpCode_eq_toSum, toSum_ofSum]
+    rcases s with (g | t) | (t | ⟨c, g⟩) <;>
+      simp [ChannelOpCode.toSumEquiv, encSum_inl, encSum_inr]
 
 /-- Constructing `ChannelOpCode.unitary` is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_unitary :
     ComputableInPolyTime ChannelOpCode.unitary encPhaseGateCode encChannelOpCode :=
-  (computableInPolyTime_ofSum.comp
+  (computableInPolyTime_ofSumEquiv.comp
     ((sumInl _ _).comp (sumInl encPhaseGateCode encUnary))).of_enc_eq fun _ => rfl
 
 /-- Constructing `ChannelOpCode.measure` is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_measure :
     ComputableInPolyTime ChannelOpCode.measure encUnary encChannelOpCode :=
-  (computableInPolyTime_ofSum.comp
+  (computableInPolyTime_ofSumEquiv.comp
     ((sumInl _ _).comp (sumInr encPhaseGateCode encUnary))).of_enc_eq fun _ => rfl
 
 /-- Constructing `ChannelOpCode.reset` is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_reset :
     ComputableInPolyTime ChannelOpCode.reset encUnary encChannelOpCode :=
-  (computableInPolyTime_ofSum.comp
+  (computableInPolyTime_ofSumEquiv.comp
     ((sumInr _ _).comp (sumInl encUnary (encProd encUnary encPhaseGateCode)))).of_enc_eq
     fun _ => rfl
 
@@ -140,7 +121,7 @@ theorem computableInPolyTime_reset :
 theorem computableInPolyTime_condGate :
     ComputableInPolyTime (fun p : ℕ × PhaseGateCode => ChannelOpCode.condGate p.1 p.2)
       (encProd encUnary encPhaseGateCode) encChannelOpCode :=
-  (computableInPolyTime_ofSum.comp
+  (computableInPolyTime_ofSumEquiv.comp
     ((sumInr _ _).comp (sumInr encUnary (encProd encUnary encPhaseGateCode)))).of_enc_eq
     fun _ => rfl
 
@@ -205,7 +186,7 @@ theorem computableInPolyTime_elimSnd {γ ε : Type} {encIn : γ ↪ List Bool} {
     (left := fun x (s : PhaseGateCode ⊕ ℕ) => s.elim (fU x) (fM x))
     (right := fun x (s : ℕ ⊕ (ℕ × PhaseGateCode)) => s.elim (fR x) fun cg => fC x cg.1 cg.2)
     hL hR'
-  have hMap : ComputableInPolyTime (fun p : γ × ChannelOpCode => (p.1, p.2.toSum))
+  have hMap : ComputableInPolyTime (fun p : γ × ChannelOpCode => (p.1, p.2.toSumEquiv))
       (encProd encIn encChannelOpCode) (encProd encIn encChannelOpCodePayload) := by
     polytime
   refine (hSum.comp hMap).of_enc_eq fun p => ?_
@@ -238,36 +219,21 @@ end ChannelOpCode
 
 namespace DeferredMeasurement
 
-private theorem deferOpAncillas_eq_elim (op : ChannelOpCode) :
-    deferOpAncillas op = op.elim
-      (fun _ => 0)
-      (fun _ => 1)
-      (fun _ => 1)
-      (fun _ g =>
-        if g.gate.controls.length == 0 then 2
-        else if g.gate.controls.length == 1 then 3
-        else if g.gate.controls.length == 2 then 4
-        else 0) := by
-  cases op with
-  | unitary _ | measure _ | reset _ => rfl
-  | condGate _ g =>
-    rcases g with ⟨_, ⟨_, _, cs⟩⟩
-    rcases cs with _ | ⟨_, _ | ⟨_, _ | _⟩⟩ <;> rfl
-
 /-- Computing the ancilla count consumed by a single `ChannelOpCode` is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_deferOpAncillas :
+private theorem computableInPolyTime_deferOpAncillas :
     ComputableInPolyTime deferOpAncillas encChannelOpCode encUnary := by
-  have hcond : ComputableInPolyTime
-      (fun p : ℕ × PhaseGateCode =>
-        if p.2.gate.controls.length == 0 then 2
-        else if p.2.gate.controls.length == 1 then 3
-        else if p.2.gate.controls.length == 2 then 4
-        else 0)
-      (encProd encUnary encPhaseGateCode) encUnary := by
-    polytime
-  exact (ChannelOpCode.computableInPolyTime_elim (const 0) (const 1) (const 1) hcond).of_enc_eq
-    fun op => by rw [deferOpAncillas_eq_elim]
+  refine (ChannelOpCode.computableInPolyTime_elim (encOut := encUnary)
+    (fU := fun g => deferOpAncillas (.unitary g))
+    (fM := fun t => deferOpAncillas (.measure t))
+    (fR := fun t => deferOpAncillas (.reset t))
+    (fC := fun c g => deferOpAncillas (.condGate c g))
+    (by dsimp only [deferOpAncillas]; polytime)
+    (by dsimp only [deferOpAncillas]; polytime)
+    (by dsimp only [deferOpAncillas]; polytime)
+    (by dsimp only [deferOpAncillas]; polytime)).of_enc_eq fun op => ?_
+  cases op <;> rfl
+
+attribute [local fun_prop] computableInPolyTime_deferOpAncillas
 
 private theorem deferAncillas_eq_foldl_aux (acc : ℕ) (ops : List ChannelOpCode) :
     ops.foldl (fun n op => n + deferOpAncillas op) acc = acc + deferAncillas ops := by
@@ -305,85 +271,34 @@ theorem computableInPolyTime_deferAncillas_comp {γ : Type} {encIn : γ ↪ List
     ComputableInPolyTime (fun x => deferAncillas (ops x)) encIn encUnary :=
   computableInPolyTime_deferAncillas.comp hops
 
-private def cswapPhaseCodes (c a b : ℕ) : List PhaseGateCode :=
-  [⟨false, ⟨false, b, [a]⟩⟩, ⟨false, ⟨false, a, [c, b]⟩⟩, ⟨false, ⟨false, b, [a]⟩⟩]
-
-private theorem computableInPolyTime_cswapPhaseCodes {γ : Type} {encIn : γ ↪ List Bool}
+private theorem computableInPolyTime_map_fredkinCodes {γ : Type} {encIn : γ ↪ List Bool}
     {c a b : γ → ℕ}
     (hc : ComputableInPolyTime c encIn encUnary)
     (ha : ComputableInPolyTime a encIn encUnary)
     (hb : ComputableInPolyTime b encIn encUnary) :
-    ComputableInPolyTime (fun x => cswapPhaseCodes (c x) (a x) (b x))
+    ComputableInPolyTime
+      (fun x => (GateCode.fredkinCodes (c x) (a x) (b x)).map (⟨false, ·⟩))
       encIn (encList encPhaseGateCode) := by
-  polytime [cswapPhaseCodes]
+  polytime [GateCode.fredkinCodes]
 
-attribute [local fun_prop] computableInPolyTime_cswapPhaseCodes
-
-private def deferCondGateGates (a c : ℕ) (g : PhaseGateCode) : List PhaseGateCode :=
-  let a0 := a + 1
-  let a1 := a + 2
-  let a2 := a + 3
-  let t := g.gate.target
-  let cs := g.gate.controls
-  let c0 := cs.getD 0 0
-  let c1 := cs.getD 1 0
-  if cs.length == 0 then
-    [⟨false, ⟨false, a, [c]⟩⟩] ++ cswapPhaseCodes c t a0 ++
-      [⟨g.isPhase, ⟨g.gate.isHadamard, a0, []⟩⟩] ++ cswapPhaseCodes c t a0
-  else if cs.length == 1 then
-    [⟨false, ⟨false, a, [c]⟩⟩] ++ cswapPhaseCodes c t a0 ++ cswapPhaseCodes c c0 a1 ++
-      [⟨g.isPhase, ⟨g.gate.isHadamard, a0, [a1]⟩⟩] ++ cswapPhaseCodes c c0 a1 ++
-      cswapPhaseCodes c t a0
-  else if cs.length == 2 then
-    [⟨false, ⟨false, a, [c]⟩⟩] ++ cswapPhaseCodes c t a0 ++ cswapPhaseCodes c c0 a1 ++
-      cswapPhaseCodes c c1 a2 ++
-      [⟨g.isPhase, ⟨g.gate.isHadamard, a0, [a1, a2]⟩⟩] ++
-      cswapPhaseCodes c c1 a2 ++ cswapPhaseCodes c c0 a1 ++ cswapPhaseCodes c t a0
-  else
-    []
-
-private theorem deferOpGates_eq_elim (a : ℕ) (op : ChannelOpCode) :
-    deferOpGates a op = op.elim
-      (fun g => [g])
-      (fun t => [⟨false, ⟨false, a, [t]⟩⟩])
-      (fun t =>
-        [⟨false, ⟨false, a, [t]⟩⟩, ⟨false, ⟨false, t, [a]⟩⟩, ⟨false, ⟨false, a, [t]⟩⟩])
-      (fun c g => deferCondGateGates a c g) := by
-  cases op with
-  | unitary _ | measure _ | reset _ => rfl
-  | condGate c g =>
-    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
-    rcases cs with _ | ⟨c0, _ | ⟨c1, _ | _⟩⟩ <;>
-      rfl
+attribute [local fun_prop] computableInPolyTime_map_fredkinCodes
 
 /-- Compiling a single `ChannelOpCode` into its deferred `PhaseGateCode` list is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_deferOpGates :
+private theorem computableInPolyTime_deferOpGates :
     ComputableInPolyTime (fun p : ℕ × ChannelOpCode => deferOpGates p.1 p.2)
       (encProd encUnary encChannelOpCode) (encList encPhaseGateCode) := by
-  have hU : ComputableInPolyTime (fun p : ℕ × PhaseGateCode => [p.2])
-      (encProd encUnary encPhaseGateCode) (encList encPhaseGateCode) := by
-    polytime
-  have hM : ComputableInPolyTime (fun p : ℕ × ℕ => [⟨false, ⟨false, p.1, [p.2]⟩⟩])
-      (encProd encUnary encUnary) (encList encPhaseGateCode) := by
-    polytime
-  have hR : ComputableInPolyTime
-      (fun p : ℕ × ℕ =>
-        [⟨false, ⟨false, p.1, [p.2]⟩⟩, ⟨false, ⟨false, p.2, [p.1]⟩⟩,
-          ⟨false, ⟨false, p.1, [p.2]⟩⟩])
-      (encProd encUnary encUnary) (encList encPhaseGateCode) := by
-    polytime
-  have hC : ComputableInPolyTime
-      (fun p : ℕ × (ℕ × PhaseGateCode) => deferCondGateGates p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encUnary encPhaseGateCode)) (encList encPhaseGateCode) := by
-    polytime [deferCondGateGates]
-  exact (ChannelOpCode.computableInPolyTime_elimSnd
-    (fU := fun (_ : ℕ) (g : PhaseGateCode) => [g])
-    (fM := fun a t => [⟨false, ⟨false, a, [t]⟩⟩])
-    (fR := fun a t =>
-      [⟨false, ⟨false, a, [t]⟩⟩, ⟨false, ⟨false, t, [a]⟩⟩, ⟨false, ⟨false, a, [t]⟩⟩])
-    (fC := deferCondGateGates) hU hM hR hC).of_enc_eq fun p => by
-    rw [deferOpGates_eq_elim]
+  refine (ChannelOpCode.computableInPolyTime_elimSnd
+    (fU := fun a g => deferOpGates a (.unitary g))
+    (fM := fun a t => deferOpGates a (.measure t))
+    (fR := fun a t => deferOpGates a (.reset t))
+    (fC := fun a c g => deferOpGates a (.condGate c g))
+    (by polytime [deferOpGates])
+    (by polytime [deferOpGates])
+    (by polytime [deferOpGates, GateCode.swapWireCodes])
+    (by polytime [deferOpGates])).of_enc_eq fun p => ?_
+  cases p.2 <;> rfl
+
+attribute [local fun_prop] computableInPolyTime_deferOpGates
 
 /-- Indexed `flatMap` characterization of `DeferredMeasurement.deferOps`: operation `i` receives
 ancilla base `w + deferAncillas (ops.take i)`. -/
@@ -471,7 +386,7 @@ length `|x|`, started in `|x 0^{m - |x|}⟩`, ends with qubit `0` measured in st
 
 theorem onesProb_nonneg (F : UniformChannelCircuitFamily) (S : List ℕ) (x : List Bool) :
     0 ≤ F.onesProb S x :=
-  ChannelOpCode.onesProbOn_nonneg (F.wellFormed x.length) S x
+  ChannelOpCode.onesProbOn_nonneg (F.width x.length) (F.ops x.length) S x
 
 theorem onesProb_le_one (F : UniformChannelCircuitFamily) (S : List ℕ) (x : List Bool) :
     F.onesProb S x ≤ 1 :=
@@ -616,7 +531,10 @@ open Quantum
 variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 
 /-- **`BQP` is unchanged by mid-circuit measurements, qubit resets, and classically controlled
-unitary gates** ([Nielsen and Chuang][NielsenChuang2010], Section 4.4). -/
+unitary gates**: polynomial-time deferred measurement ([Nielsen and Chuang][NielsenChuang2010],
+Section 4.4) lowers any `UniformChannelCircuitFamily` to a `UniformPhaseCircuitFamily`, and
+real-encoding lowering (`Cslib.Complexity.mem_BQP_iff_phase`, [Aharonov][Aharonov2003], Theorem 2)
+lowers that family into `BQP` over `{H, NOT, CNOT, Toffoli}`. -/
 theorem mem_BQP_iff_channel : A ∈ BQP enc ↔ ∃ F : UniformChannelCircuitFamily, ∀ a,
     (a ∈ A → 2 / 3 ≤ F.acceptProb (enc a)) ∧ (a ∉ A → F.acceptProb (enc a) ≤ 1 / 3) := by
   constructor
@@ -655,134 +573,73 @@ private def exampleChannelFamily : UniformChannelCircuitFamily where
   width_pos n := by omega
   wellFormed n op hop := by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hop
-    rcases hop with rfl | rfl | rfl | rfl | rfl
-    · refine ⟨by simp, by simp, fun i hi => ?_⟩
-      simp only [List.mem_singleton] at hi
-      omega
-    · exact Nat.zero_lt_succ _
-    · refine ⟨Nat.zero_lt_succ _, ⟨by simp, by simp, fun i hi => ?_⟩,
-        by simp [PhaseGateCode.qubits, GateCode.qubits]⟩
-      simp only [List.mem_singleton] at hi
-      omega
-    · exact Nat.zero_lt_succ _
-    · refine ⟨by omega, ⟨by simp, by simp, fun i hi => ?_⟩,
-        by simp [PhaseGateCode.qubits, GateCode.qubits]⟩
-      simp only [List.mem_singleton] at hi
-      omega
+    rcases hop with rfl | rfl | rfl | rfl | rfl <;>
+      simp [ChannelOpCode.WellFormed, PhaseGateCode.WellFormed, GateCode.WellFormed,
+        PhaseGateCode.qubits, GateCode.qubits]
 
-private theorem mul_pureState_ket_mul_conjTranspose {w : ℕ}
-    (A : Matrix (Fin w → Bool) (Fin w → Bool) ℂ) (u : Fin w → Bool) :
-    A * pureState (ket u) * Aᴴ = Matrix.of fun y z => A y u * star (A z u) := by
-  ext y z
-  simp [Matrix.mul_apply, pureState_apply, ket_apply]
+private theorem conj_pureState_ket {w : ℕ} (K : Matrix (Fin w → Bool) (Fin w → Bool) ℂ)
+    (u v : Fin w → Bool) (c : ℂ) (hK : ∀ y, K y u = if y = v then c else 0) :
+    K * pureState (ket u) * Kᴴ = (c * star c) • pureState (ket v) := by
+  ext y z; simp [Matrix.mul_apply, pureState_apply, ket_apply, hK]
+  split_ifs <;> simp
 
-private theorem applyDM_phaseS_ket (w : ℕ) (hw : 0 < w) (u : Fin w → Bool) :
-    (ChannelOpCode.unitary ⟨true, ⟨false, 0, []⟩⟩).applyDM w (pureState (ket u)) =
-      pureState (ket u) := by
-  dsimp only [ChannelOpCode.applyDM]
-  rw [mul_pureState_ket_mul_conjTranspose]
-  ext y z
-  simp only [Matrix.of_apply, Circuit.ofPhaseCodes, List.filterMap_cons, List.filterMap_nil,
-    PhaseGateCode.toPlacedGate?, hw, ↓reduceDIte, Circuit.matrix_cons, Circuit.matrix_nil,
-    one_mul, PlacedGate.ctrlPhase_matrix_apply, pureState_apply, ket_apply]
-  by_cases hy : y = u <;> by_cases hz : z = u
-  · subst hy; subst hz
-    split_ifs <;> simp
-  · simp [hy, hz]
-  · simp [hy, hz]
-  · simp [hy, hz]
+private theorem twoKraus_proj_ket {w c : ℕ} (hc : c < w)
+    (K : Matrix (Fin w → Bool) (Fin w → Bool) ℂ) (u v : Fin w → Bool)
+    (hK : ∀ y, K y u = if y = v then (if u ⟨c, hc⟩ then 1 else 0) else 0) :
+    projBitMat w c false * pureState (ket u) * (projBitMat w c false)ᴴ +
+        K * pureState (ket u) * Kᴴ =
+      pureState (ket (if u ⟨c, hc⟩ then v else u)) := by
+  rw [conj_pureState_ket _ u u (if u ⟨c, hc⟩ = false then 1 else 0) fun y => by
+    by_cases hy : y = u <;> simp [projBitMat, hc, hy], conj_pureState_ket _ u v _ hK]
+  cases u ⟨c, hc⟩ <;> simp
 
-private theorem applyDM_measure_ket (w t : ℕ) (ht : t < w) (u : Fin w → Bool) :
-    (ChannelOpCode.measure t).applyDM w (pureState (ket u)) = pureState (ket u) := by
-  dsimp only [ChannelOpCode.applyDM]
-  rw [mul_pureState_ket_mul_conjTranspose, mul_pureState_ket_mul_conjTranspose]
-  ext y z
-  simp only [Matrix.add_apply, Matrix.of_apply, projBitMat, Matrix.diagonal_apply, ht,
-    ↓reduceDIte, pureState_apply, ket_apply]
-  by_cases hy : y = u <;> by_cases hz : z = u <;> cases h : u ⟨t, ht⟩ <;> simp [hy, hz, h]
-
-private theorem applyDM_reset_ket (w t : ℕ) (ht : t < w) (u : Fin w → Bool) :
-    (ChannelOpCode.reset t).applyDM w (pureState (ket u)) =
-      pureState (ket (Function.update u ⟨t, ht⟩ false)) := by
-  dsimp only [ChannelOpCode.applyDM]
-  rw [mul_pureState_ket_mul_conjTranspose, mul_pureState_ket_mul_conjTranspose]
-  have hP (y : Fin w → Bool) :
-      projBitMat w t false y u = if y = u ∧ u ⟨t, ht⟩ = false then 1 else 0 := by
-    by_cases hy : y = u <;> simp [projBitMat, ht, hy]
-  have hK1 (y : Fin w → Bool) :
-      (flipBitMat w t * projBitMat w t true) y u =
-        if y = Function.update u ⟨t, ht⟩ false ∧ u ⟨t, ht⟩ = true then 1 else 0 := by
-    simp only [flipBitMat, projBitMat, Matrix.mul_diagonal, ht, ↓reduceDIte, Matrix.of_apply]
-    cases hu : u ⟨t, ht⟩ <;> simp
-  ext y z
-  simp only [Matrix.add_apply, Matrix.of_apply, hP, hK1, pureState_apply, ket_apply]
-  cases hu : u ⟨t, ht⟩
-  · have hupd : Function.update u ⟨t, ht⟩ false = u := by
-      rw [← hu]; exact Function.update_eq_self ⟨t, ht⟩ u
-    rw [hupd]
-    by_cases hy : y = u <;> by_cases hz : z = u <;> simp [hy, hz]
-  · by_cases hy : y = Function.update u ⟨t, ht⟩ false <;>
-      by_cases hz : z = Function.update u ⟨t, ht⟩ false <;> simp [hy, hz, hu]
-
-private theorem applyDM_condNot_ket (w c t : ℕ) (hc : c < w) (ht : t < w) (hct : c ≠ t)
+private theorem applyDM_condNot_ket {w c t : ℕ} (hc : c < w) (ht : t < w) (hct : c ≠ t)
     (u : Fin w → Bool) :
     (ChannelOpCode.condGate c ⟨false, ⟨false, t, []⟩⟩).applyDM w (pureState (ket u)) =
       pureState (ket (if u ⟨c, hc⟩ then Function.update u ⟨t, ht⟩ (!(u ⟨t, ht⟩)) else u)) := by
-  dsimp only [ChannelOpCode.applyDM]
-  rw [mul_pureState_ket_mul_conjTranspose, mul_pureState_ket_mul_conjTranspose]
-  have hP (y : Fin w → Bool) :
-      projBitMat w c false y u = if y = u ∧ u ⟨c, hc⟩ = false then 1 else 0 := by
-    by_cases hy : y = u <;> simp [projBitMat, hc, hy]
   set v := Function.update u ⟨t, ht⟩ (!(u ⟨t, ht⟩))
-  set U : Matrix (Fin w → Bool) (Fin w → Bool) ℂ :=
-    (Circuit.matrix (Circuit.ofPhaseCodes w [⟨false, ⟨false, t, []⟩⟩])).val
-  have hU (y : Fin w → Bool) : U y u = if y = v then 1 else 0 := by
-    simp only [U, Circuit.ofPhaseCodes, List.filterMap_cons, List.filterMap_nil,
-      PhaseGateCode.toPlacedGate?, GateCode.toPlacedGate?, ht, ↓reduceDIte,
-      Circuit.matrix_cons, Circuit.matrix_nil, one_mul, ← PlacedGate.eval_ket_apply]
-    have hev := PlacedGate.eval_ofPerm_ket_of_update
-      (σ := Function.Involutive.toPerm (fun (x : Fin 1 → Bool) _ => !x 0)
-        (fun x => by funext i; fin_cases i; simp))
-      (A := ⟨![⟨t, ht⟩], fun i j _ => Subsingleton.elim i j⟩)
-      (i := 0) (f := fun z => !z 0)
-      (fun z => by funext i; fin_cases i; rfl) u
-    change ((PlacedGate.mk 1 (Gate.ofPerm _) _).eval (ket u)).ofLp y = _
-    rw [hev, ket_apply]
-    rfl
-  have hne : (⟨c, hc⟩ : Fin w) ≠ ⟨t, ht⟩ := by simp [Fin.ext_iff, hct]
-  have hvc : v ⟨c, hc⟩ = u ⟨c, hc⟩ := Function.update_of_ne hne _ u
-  have hK1 (y : Fin w → Bool) :
-      (projBitMat w c true * U) y u = if y = v ∧ u ⟨c, hc⟩ = true then 1 else 0 := by
-    simp only [projBitMat, Matrix.diagonal_mul, hc, ↓reduceDIte, hU]
-    by_cases hy : y = v
-    · subst hy; simp [hvc]
-    · simp [hy]
-  ext y z
-  simp only [Matrix.add_apply, Matrix.of_apply, hP, hK1, pureState_apply, ket_apply]
-  cases huc : u ⟨c, hc⟩
-  · by_cases hy : y = u <;> by_cases hz : z = u <;> simp [hy, hz]
-  · by_cases hy : y = v <;> by_cases hz : z = v <;> simp [hy, hz]
+  have hU (y : Fin w → Bool) :
+      (Circuit.matrix (Circuit.ofPhaseCodes w [⟨false, ⟨false, t, []⟩⟩]) : Matrix _ _ ℂ) y u =
+        if y = v then 1 else 0 := by
+    rw [show Circuit.ofPhaseCodes w [⟨false, ⟨false, t, []⟩⟩] = Circuit.ofCodes w [⟨false, t, []⟩]
+        from rfl, ← Circuit.eval_ket_apply, Circuit.eval_ofCodes_ket (fun g hg =>
+          List.mem_singleton.mp hg ▸ ⟨rfl, by simpa [GateCode.WellFormed] using ht⟩), ket_apply]
+    simp [v, GateCode.classicalStep, ht]
+  have hne : (⟨c, hc⟩ : Fin w) ≠ ⟨t, ht⟩ := Fin.ne_of_val_ne hct
+  refine twoKraus_proj_ket hc _ u v fun y => ?_
+  simp only [projBitMat, Matrix.diagonal_mul, hc, ↓reduceDIte, hU]
+  by_cases hy : y = v
+  · subst hy; simp [v, Function.update_of_ne hne]
+  · simp [hy]
 
 private theorem exampleChannelFamily_acceptProb (b : Bool) :
     exampleChannelFamily.acceptProb [b] = if b then 1 else 0 := by
   set v : Fin 3 → Bool := fun i => if i = 0 ∨ i = 1 then b else false
+  have hS (u : Fin 3 → Bool) : (ChannelOpCode.unitary ⟨true, ⟨false, 0, []⟩⟩).applyDM 3
+      (pureState (ket u)) = pureState (ket u) := by
+    dsimp only [ChannelOpCode.applyDM]
+    rw [conj_pureState_ket _ u u (if u 0 then Complex.I else 1) fun _ => by
+      simp [Circuit.ofPhaseCodes, PhaseGateCode.toPlacedGate?, PlacedGate.ctrlPhase_matrix_apply]]
+    split_ifs <;> simp
+  have hM (u : Fin 3 → Bool) :
+      (ChannelOpCode.measure 0).applyDM 3 (pureState (ket u)) = pureState (ket u) := by
+    simpa only [ChannelOpCode.applyDM, ite_self] using twoKraus_proj_ket (by omega : 0 < 3)
+      (projBitMat 3 0 true) u u fun y => by by_cases hy : y = u <;> simp [projBitMat, hy]
+  have hR (u : Fin 3 → Bool) : (ChannelOpCode.reset 0).applyDM 3 (pureState (ket u)) =
+      pureState (ket (Function.update u 0 false)) := by
+    refine (twoKraus_proj_ket (by omega : 0 < 3) _ u (Function.update u 0 false) fun _ => by
+      simp only [flipBitMat, projBitMat, Matrix.mul_diagonal, Nat.zero_lt_succ, ↓reduceDIte,
+        Matrix.of_apply]
+      cases hu : u 0 <;> simp [hu]).trans ?_
+    cases hu : u 0 <;> simp [← hu]
   have heval : ChannelOpCode.evalDMOn 3 (exampleChannelFamily.ops 1) [b] = pureState (ket v) := by
     simp only [ChannelOpCode.evalDMOn, exampleChannelFamily, ChannelOpCode.runDM_cons,
       ChannelOpCode.runDM_nil]
-    rw [applyDM_phaseS_ket 3 (by omega),
-      applyDM_measure_ket 3 0 (by omega),
-      applyDM_condNot_ket 3 0 1 (by omega) (by omega) (by omega),
-      applyDM_reset_ket 3 0 (by omega),
-      applyDM_condNot_ket 3 1 0 (by omega) (by omega) (by omega)]
-    congr 2
-    funext i
-    cases b <;> fin_cases i <;> simp [v, inputState]
+    rw [hS, hM, applyDM_condNot_ket (by omega) (by omega) (by omega), hR,
+      applyDM_condNot_ket (by omega) (by omega) (by omega)]
+    congr 2; funext i; cases b <;> fin_cases i <;> simp [v, inputState]
   change (∑ y ∈ onesAt 3 [0], ChannelOpCode.evalDMOn 3 (exampleChannelFamily.ops 1) [b] y y).re = _
-  rw [heval]
-  have hsum : ∑ y ∈ onesAt 3 [0], pureState (ket v) y y = if v ∈ onesAt 3 [0] then 1 else 0 := by
-    simp [pureState_apply, ket_apply]
-  rw [hsum]
-  cases b <;> simp [onesAt, v]
+  rw [heval]; cases b <;> simp [pureState_apply, ket_apply, onesAt, v]
 
 /-- Compiling `exampleChannelFamily` via `toCircuitFamily` yields a well-formed real circuit family
 over `{H, NOT, CNOT, Toffoli}` on `n + 9` qubits that accepts `[true]` with probability `1` and
@@ -790,15 +647,12 @@ rejects `[false]` with probability `0`. -/
 private example (n : ℕ) :
     exampleChannelFamily.toCircuitFamily.width n = n + 9 ∧
     exampleChannelFamily.toCircuitFamily.acceptProb [true] = 1 ∧
-    exampleChannelFamily.toCircuitFamily.acceptProb [false] = 0 := by
-  refine ⟨?_, ?_, ?_⟩
-  · simp only [UniformChannelCircuitFamily.toCircuitFamily, UniformPhaseCircuitFamily.realify,
+    exampleChannelFamily.toCircuitFamily.acceptProb [false] = 0 :=
+  ⟨by simp [UniformChannelCircuitFamily.toCircuitFamily, UniformPhaseCircuitFamily.realify,
       UniformChannelCircuitFamily.toPhaseFamily, exampleChannelFamily,
       DeferredMeasurement.deferAncillas_cons, DeferredMeasurement.deferAncillas_nil,
-      DeferredMeasurement.deferOpAncillas]
-  · rw [exampleChannelFamily.acceptProb_toCircuitFamily, exampleChannelFamily_acceptProb]
-    rfl
-  · rw [exampleChannelFamily.acceptProb_toCircuitFamily, exampleChannelFamily_acceptProb]
-    rfl
+      DeferredMeasurement.deferOpAncillas],
+   by simp [exampleChannelFamily_acceptProb],
+   by simp [exampleChannelFamily_acceptProb]⟩
 
 end Cslib.Quantum.DeferredMeasurementPolyTimeExample

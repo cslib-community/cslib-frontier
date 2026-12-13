@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.ChannelCode
+public import CslibFrontier.Computability.Circuit.Quantum.Classical
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
 import Mathlib.Tactic.Ring
@@ -90,184 +91,120 @@ private def replaceWires : PhaseGateCode → ℕ → ℕ → ℕ → PhaseGateCo
   | ⟨isP, ⟨inv, _, [_, _]⟩⟩, a0, a1, a2 => ⟨isP, ⟨inv, a0, [a1, a2]⟩⟩
   | ⟨isP, ⟨inv, _, _ :: _ :: _ :: _⟩⟩, a0, a1, a2 => ⟨isP, ⟨inv, a0, [a1, a2]⟩⟩
 
-/-- Compile a single `ChannelOpCode` into unitary `PhaseGateCode` gates using fresh ancillas
-starting at `nextAnc`, returning the emitted gate list and the number of ancillas consumed. -/
-private def deferOp (nextAnc : ℕ) : ChannelOpCode → List PhaseGateCode × ℕ
-  | .unitary g => ([g], 0)
-  | .measure t => ([cnotCode nextAnc t], 1)
-  | .reset t => (swapCodes t nextAnc, 1)
-  | .condGate c g =>
-    let aDep := nextAnc
-    let a0 := nextAnc + 1
-    let a1 := nextAnc + 2
-    let a2 := nextAnc + 3
-    match g with
-    | ⟨_, ⟨_, t, []⟩⟩ =>
-      ([cnotCode aDep c] ++ cswapCodes c t a0 ++ [replaceWires g a0 a1 a2] ++
-        cswapCodes c t a0, 2)
-    | ⟨_, ⟨_, t, [c0]⟩⟩ =>
-      ([cnotCode aDep c] ++ cswapCodes c t a0 ++ cswapCodes c c0 a1 ++
-        [replaceWires g a0 a1 a2] ++ cswapCodes c c0 a1 ++ cswapCodes c t a0, 3)
-    | ⟨_, ⟨_, t, [c0, c1]⟩⟩ =>
-      ([cnotCode aDep c] ++ cswapCodes c t a0 ++ cswapCodes c c0 a1 ++ cswapCodes c c1 a2 ++
-        [replaceWires g a0 a1 a2] ++
-        cswapCodes c c1 a2 ++ cswapCodes c c0 a1 ++ cswapCodes c t a0, 4)
-    | ⟨_, ⟨_, _, _ :: _ :: _ :: _⟩⟩ => ([], 0)
-
-/-- Thread fresh ancilla allocation across a list of `ChannelOpCode` operations, returning the
-compiled unitary gate list and the total number of ancillas allocated. -/
-private def deferOpsAux (nextAnc : ℕ) : List ChannelOpCode → List PhaseGateCode × ℕ
-  | [] => ([], 0)
-  | op :: ops =>
-    let r1 := deferOp nextAnc op
-    let r2 := deferOpsAux (nextAnc + r1.2) ops
-    (r1.1 ++ r2.1, r1.2 + r2.2)
-
-/-- Total number of fresh ancilla qubits allocated when deferring `ops`. -/
-def deferAncillas (ops : List ChannelOpCode) : ℕ :=
-  (deferOpsAux 0 ops).2
-
-/-- Purely unitary `PhaseGateCode` circuit on `w + deferAncillas ops` qubits obtained by deferring
-all mid-circuit measurements, resets, and classically controlled gates in `ops`. -/
-def deferOps (w : ℕ) (ops : List ChannelOpCode) : List PhaseGateCode :=
-  (deferOpsAux w ops).1
-
-/-! ### Structural size bounds and unitary identity -/
-
-private theorem deferOp_snd_eq (a b : ℕ) (op : ChannelOpCode) :
-    (deferOp a op).2 = (deferOp b op).2 := by
-  cases op with
-  | unitary _ | measure _ | reset _ => rfl
-  | condGate _ g =>
-    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
-    rcases cs with _ | ⟨c0, _ | ⟨c1, _ | _⟩⟩ <;> rfl
-
-private theorem deferOpsAux_snd_eq (a b : ℕ) (ops : List ChannelOpCode) :
-    (deferOpsAux a ops).2 = (deferOpsAux b ops).2 := by
-  induction ops generalizing a b with
-  | nil => rfl
-  | cons op ops ih =>
-    simp only [deferOpsAux]
-    rw [deferOp_snd_eq a b op, ih]
-
-private theorem deferOp_snd_le (a : ℕ) (op : ChannelOpCode) : (deferOp a op).2 ≤ 4 := by
-  cases op with
-  | unitary _ | measure _ | reset _ => simp [deferOp]
-  | condGate _ g =>
-    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
-    rcases cs with _ | ⟨c0, _ | ⟨c1, _ | _⟩⟩ <;> simp [deferOp]
-
-private theorem length_deferOp_le (a : ℕ) (op : ChannelOpCode) : (deferOp a op).1.length ≤ 20 := by
-  cases op with
-  | unitary _ | measure _ | reset _ => simp [deferOp, swapCodes]
-  | condGate _ g =>
-    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
-    rcases cs with _ | ⟨c0, _ | ⟨c1, _ | _⟩⟩ <;> simp [deferOp, cswapCodes]
-
-/-- Deferring `ops` allocates at most `4` ancillas per operation. -/
-theorem deferAncillas_le (ops : List ChannelOpCode) : deferAncillas ops ≤ 4 * ops.length := by
-  have h : ∀ a, (deferOpsAux a ops).2 ≤ 4 * ops.length := by
-    induction ops with
-    | nil => intro a; simp [deferOpsAux]
-    | cons op ops ih =>
-      intro a
-      simp only [deferOpsAux, List.length_cons]
-      have h1 := deferOp_snd_le a op
-      have h2 := ih (a + (deferOp a op).2)
-      omega
-  exact h 0
-
-/-- Deferring `ops` emits at most `20` `PhaseGateCode` gates per operation. -/
-theorem length_deferOps_le (w : ℕ) (ops : List ChannelOpCode) :
-    (deferOps w ops).length ≤ 20 * ops.length := by
-  have h : ∀ a, (deferOpsAux a ops).1.length ≤ 20 * ops.length := by
-    induction ops with
-    | nil => intro a; simp [deferOpsAux]
-    | cons op ops ih =>
-      intro a
-      simp only [deferOpsAux, List.length_append, List.length_cons]
-      have h1 := length_deferOp_le a op
-      have h2 := ih (a + (deferOp a op).2)
-      omega
-  exact h w
-
-private theorem deferOpsAux_map_unitary (a : ℕ) (gs : List PhaseGateCode) :
-    deferOpsAux a (gs.map ChannelOpCode.unitary) = (gs, 0) := by
-  induction gs with
-  | nil => rfl
-  | cons g gs ih =>
-    simp only [List.map_cons, deferOpsAux, deferOp, Nat.add_zero, ih, List.singleton_append]
-
-/-- Deferring a purely unitary list of `PhaseGateCode`s returns it unchanged. -/
-theorem deferOps_map_unitary (w : ℕ) (gs : List PhaseGateCode) :
-    deferOps w (gs.map ChannelOpCode.unitary) = gs := by
-  simp only [deferOps, deferOpsAux_map_unitary]
-
-/-- Deferring a purely unitary list of `PhaseGateCode`s allocates zero ancillas. -/
-theorem deferAncillas_map_unitary (gs : List PhaseGateCode) :
-    deferAncillas (gs.map ChannelOpCode.unitary) = 0 := by
-  simp only [deferAncillas, deferOpsAux_map_unitary]
-
 /-- Number of fresh ancilla qubits consumed by a single `ChannelOpCode` during deferral. -/
 @[expose] def deferOpAncillas : ChannelOpCode → ℕ
   | .unitary _ => 0
   | .measure _ => 1
   | .reset _ => 1
-  | .condGate _ ⟨_, ⟨_, _, []⟩⟩ => 2
-  | .condGate _ ⟨_, ⟨_, _, [_]⟩⟩ => 3
-  | .condGate _ ⟨_, ⟨_, _, [_, _]⟩⟩ => 4
-  | .condGate _ ⟨_, ⟨_, _, _ :: _ :: _ :: _⟩⟩ => 0
+  | .condGate _ g =>
+    if g.gate.controls.length == 0 then 2
+    else if g.gate.controls.length == 1 then 3
+    else if g.gate.controls.length == 2 then 4
+    else 0
 
 /-- Unitary `PhaseGateCode` gates emitted for a single `ChannelOpCode` using fresh ancillas
 starting at `nextAnc`. -/
 @[expose] def deferOpGates (nextAnc : ℕ) : ChannelOpCode → List PhaseGateCode
   | .unitary g => [g]
   | .measure t => [⟨false, ⟨false, nextAnc, [t]⟩⟩]
-  | .reset t =>
-    [⟨false, ⟨false, nextAnc, [t]⟩⟩, ⟨false, ⟨false, t, [nextAnc]⟩⟩,
-      ⟨false, ⟨false, nextAnc, [t]⟩⟩]
-  | .condGate c ⟨isP, ⟨inv, t, cs⟩⟩ =>
+  | .reset t => (GateCode.swapWireCodes nextAnc t).map (⟨false, ·⟩)
+  | .condGate c g =>
     let a0 := nextAnc + 1
     let a1 := nextAnc + 2
     let a2 := nextAnc + 3
-    let csw (a b : ℕ) : List PhaseGateCode :=
-      [⟨false, ⟨false, b, [a]⟩⟩, ⟨false, ⟨false, a, [c, b]⟩⟩, ⟨false, ⟨false, b, [a]⟩⟩]
-    match cs with
-    | [] =>
-      [⟨false, ⟨false, nextAnc, [c]⟩⟩] ++ csw t a0 ++ [⟨isP, ⟨inv, a0, []⟩⟩] ++ csw t a0
-    | [c0] =>
+    let t := g.gate.target
+    let cs := g.gate.controls
+    let c0 := cs.getD 0 0
+    let c1 := cs.getD 1 0
+    let csw (a b : ℕ) : List PhaseGateCode := (GateCode.fredkinCodes c a b).map (⟨false, ·⟩)
+    if cs.length == 0 then
+      [⟨false, ⟨false, nextAnc, [c]⟩⟩] ++ csw t a0 ++
+        [⟨g.isPhase, ⟨g.gate.isHadamard, a0, []⟩⟩] ++ csw t a0
+    else if cs.length == 1 then
       [⟨false, ⟨false, nextAnc, [c]⟩⟩] ++ csw t a0 ++ csw c0 a1 ++
-        [⟨isP, ⟨inv, a0, [a1]⟩⟩] ++ csw c0 a1 ++ csw t a0
-    | [c0, c1] =>
+        [⟨g.isPhase, ⟨g.gate.isHadamard, a0, [a1]⟩⟩] ++ csw c0 a1 ++ csw t a0
+    else if cs.length == 2 then
       [⟨false, ⟨false, nextAnc, [c]⟩⟩] ++ csw t a0 ++ csw c0 a1 ++ csw c1 a2 ++
-        [⟨isP, ⟨inv, a0, [a1, a2]⟩⟩] ++ csw c1 a2 ++ csw c0 a1 ++ csw t a0
-    | _ :: _ :: _ :: _ => []
+        [⟨g.isPhase, ⟨g.gate.isHadamard, a0, [a1, a2]⟩⟩] ++
+        csw c1 a2 ++ csw c0 a1 ++ csw t a0
+    else
+      []
 
-private theorem deferOp_eq (a : ℕ) (op : ChannelOpCode) :
-    deferOp a op = (deferOpGates a op, deferOpAncillas op) := by
-  cases op with
-  | unitary _ | measure _ | reset _ => rfl
-  | condGate _ g =>
-    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
-    rcases cs with _ | ⟨c0, _ | ⟨c1, _ | _⟩⟩ <;> rfl
+/-- Total number of fresh ancilla qubits allocated when deferring `ops`. -/
+def deferAncillas : List ChannelOpCode → ℕ
+  | [] => 0
+  | op :: ops => deferOpAncillas op + deferAncillas ops
+
+/-- Purely unitary `PhaseGateCode` circuit on `w + deferAncillas ops` qubits obtained by deferring
+all mid-circuit measurements, resets, and classically controlled gates in `ops`. -/
+def deferOps (w : ℕ) : List ChannelOpCode → List PhaseGateCode
+  | [] => []
+  | op :: ops => deferOpGates w op ++ deferOps (w + deferOpAncillas op) ops
+
+/-! ### Structural size bounds and unitary identity -/
 
 /-- Each operation consumes at most `4` fresh ancillas during deferral. -/
 theorem deferOpAncillas_le (op : ChannelOpCode) : deferOpAncillas op ≤ 4 := by
-  have h := deferOp_snd_le 0 op
-  rwa [deferOp_eq] at h
+  cases op with
+  | unitary _ | measure _ | reset _ => simp [deferOpAncillas]
+  | condGate _ g =>
+    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
+    rcases cs with _ | ⟨c0, _ | ⟨c1, _ | _⟩⟩ <;> simp [deferOpAncillas]
+
+private theorem length_deferOpGates_le (a : ℕ) (op : ChannelOpCode) :
+    (deferOpGates a op).length ≤ 20 := by
+  cases op with
+  | unitary _ | measure _ | reset _ => simp [deferOpGates]
+  | condGate _ g =>
+    rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
+    rcases cs with _ | ⟨c0, _ | ⟨c1, _ | _⟩⟩ <;> simp [deferOpGates]
 
 @[simp] theorem deferAncillas_nil : deferAncillas [] = 0 := by rfl
 
 theorem deferAncillas_cons (op : ChannelOpCode) (ops : List ChannelOpCode) :
-    deferAncillas (op :: ops) = deferOpAncillas op + deferAncillas ops := by
-  simp only [deferAncillas, deferOpsAux, deferOp_eq]
-  rw [deferOpsAux_snd_eq (0 + deferOpAncillas op) 0 ops]
+    deferAncillas (op :: ops) = deferOpAncillas op + deferAncillas ops := by rfl
 
 @[simp] theorem deferOps_nil (w : ℕ) : deferOps w [] = [] := by rfl
 
 theorem deferOps_cons (w : ℕ) (op : ChannelOpCode) (ops : List ChannelOpCode) :
-    deferOps w (op :: ops) = deferOpGates w op ++ deferOps (w + deferOpAncillas op) ops := by
-  simp only [deferOps, deferOpsAux, deferOp_eq]
+    deferOps w (op :: ops) = deferOpGates w op ++ deferOps (w + deferOpAncillas op) ops := by rfl
+
+/-- Deferring `ops` allocates at most `4` ancillas per operation. -/
+theorem deferAncillas_le (ops : List ChannelOpCode) : deferAncillas ops ≤ 4 * ops.length := by
+  induction ops with
+  | nil => simp
+  | cons op ops ih =>
+    simp only [deferAncillas_cons, List.length_cons]
+    have h1 := deferOpAncillas_le op
+    omega
+
+/-- Deferring `ops` emits at most `20` `PhaseGateCode` gates per operation. -/
+theorem length_deferOps_le (w : ℕ) (ops : List ChannelOpCode) :
+    (deferOps w ops).length ≤ 20 * ops.length := by
+  induction ops generalizing w with
+  | nil => simp
+  | cons op ops ih =>
+    simp only [deferOps_cons, List.length_append, List.length_cons]
+    have h1 := length_deferOpGates_le w op
+    have h2 := ih (w + deferOpAncillas op)
+    omega
+
+/-- Deferring a purely unitary list of `PhaseGateCode`s returns it unchanged. -/
+theorem deferOps_map_unitary (w : ℕ) (gs : List PhaseGateCode) :
+    deferOps w (gs.map ChannelOpCode.unitary) = gs := by
+  induction gs with
+  | nil => rfl
+  | cons g gs ih =>
+    simp only [List.map_cons, deferOps_cons, deferOpGates, deferOpAncillas, Nat.add_zero, ih,
+      List.singleton_append]
+
+/-- Deferring a purely unitary list of `PhaseGateCode`s allocates zero ancillas. -/
+theorem deferAncillas_map_unitary (gs : List PhaseGateCode) :
+    deferAncillas (gs.map ChannelOpCode.unitary) = 0 := by
+  induction gs with
+  | nil => rfl
+  | cons g gs ih =>
+    simp only [List.map_cons, deferAncillas_cons, deferOpAncillas, Nat.zero_add, ih]
 
 /-! ### Well-formedness of deferred circuits -/
 
@@ -346,31 +283,32 @@ private theorem wellFormed_replaceWires {w n a0 a1 a2 : ℕ} {g : PhaseGateCode}
     | true => have := hg.1; simp at this
 
 private theorem wellFormed_deferOp {w a n : ℕ} {op : ChannelOpCode}
-    (hwf : op.WellFormed w) (hwa : w ≤ a) (han : a + (deferOp a op).2 ≤ n) :
-    ∀ g ∈ (deferOp a op).1, g.WellFormed n := by
+    (hwf : op.WellFormed w) (hwa : w ≤ a) (han : a + deferOpAncillas op ≤ n) :
+    ∀ g ∈ deferOpGates a op, g.WellFormed n := by
   cases op with
   | unitary g =>
     intro g' hg'
-    simp only [deferOp, List.mem_singleton] at hg'
+    simp only [deferOpGates, List.mem_singleton] at hg'
     subst hg'
     exact phaseGateCode_wellFormed_mono hwf (by omega)
   | measure t =>
     dsimp only [ChannelOpCode.WellFormed] at hwf
-    simp only [deferOp] at han ⊢
+    simp only [deferOpAncillas, deferOpGates] at han ⊢
     intro g' hg'
     simp only [List.mem_singleton] at hg'
     subst hg'
     exact wellFormed_cnotCode (by omega) (by omega) (by omega)
   | reset t =>
     dsimp only [ChannelOpCode.WellFormed] at hwf
-    simp only [deferOp] at han ⊢
+    simp only [deferOpAncillas, deferOpGates] at han ⊢
     exact wellFormed_swapCodes (by omega) (by omega) (by omega)
   | condGate c g =>
     obtain ⟨hc, hg, hnot⟩ := hwf
     have hlt := phaseGateCode_wires_lt_of_wf hg
     rcases g with ⟨isP, ⟨inv, t, cs⟩⟩
     rcases cs with _ | ⟨c0, _ | ⟨c1, _ | _⟩⟩
-    · simp only [deferOp] at han ⊢
+    · simp only [deferOpAncillas, deferOpGates, List.length_nil, beq_self_eq_true, ↓reduceIte]
+        at han ⊢
       have ht : t < w := hlt t List.mem_cons_self
       have hct : c ≠ t := fun h => hnot (by simp [PhaseGateCode.qubits, GateCode.qubits, h])
       intro g' hg'
@@ -387,7 +325,9 @@ private theorem wellFormed_deferOp {w a n : ℕ} {op : ChannelOpCode}
         | true => exact ⟨by simp, by simp, fun i hi => by simp at hi; omega⟩
       · exact wellFormed_cswapCodes (by omega) (by omega) (by omega)
           hct (by omega) (by omega) _ hcs
-    · simp only [deferOp] at han ⊢
+    · simp only [deferOpAncillas, deferOpGates, List.length_cons, List.length_nil,
+        Nat.zero_add, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
+        List.getD_cons_zero] at han ⊢
       have ht : t < w := hlt t (by simp [PhaseGateCode.qubits, GateCode.qubits])
       have hc0 : c0 < w := hlt c0 (by simp [PhaseGateCode.qubits, GateCode.qubits])
       have hct : c ≠ t := fun h => hnot (by simp [PhaseGateCode.qubits, GateCode.qubits, h])
@@ -413,7 +353,9 @@ private theorem wellFormed_deferOp {w a n : ℕ} {op : ChannelOpCode}
           hcc0 (by omega) (by omega) _ hcs
       · exact wellFormed_cswapCodes (by omega) (by omega) (by omega)
           hct (by omega) (by omega) _ hcs
-    · simp only [deferOp] at han ⊢
+    · simp only [deferOpAncillas, deferOpGates, List.length_cons, List.length_nil,
+        Nat.reduceAdd, Nat.reduceBEq, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte,
+        List.getD_cons_zero, List.getD_cons_succ] at han ⊢
       have ht : t < w := hlt t (by simp [PhaseGateCode.qubits, GateCode.qubits])
       have hc0 : c0 < w := hlt c0 (by simp [PhaseGateCode.qubits, GateCode.qubits])
       have hc1 : c1 < w := hlt c1 (by simp [PhaseGateCode.qubits, GateCode.qubits])
@@ -439,19 +381,17 @@ private theorem wellFormed_deferOp {w a n : ℕ} {op : ChannelOpCode}
       · exact wellFormed_cswapCodes (by omega) (by omega) (by omega)
           hct (by omega) (by omega) _ hcs
     · intro g' hg'
-      simp [deferOp] at hg'
+      simp [deferOpGates] at hg'
 
 private theorem wellFormed_deferOpsAux {w a n : ℕ} {ops : List ChannelOpCode}
     (hwf : ∀ op ∈ ops, op.WellFormed w) (hwa : w ≤ a) (han : a + deferAncillas ops ≤ n) :
-    ∀ g ∈ (deferOpsAux a ops).1, g.WellFormed n := by
+    ∀ g ∈ deferOps a ops, g.WellFormed n := by
   induction ops generalizing a with
-  | nil => intro g hg; simp [deferOpsAux] at hg
+  | nil => intro g hg; simp at hg
   | cons op ops ih =>
     intro g hg
-    have hanc : deferAncillas (op :: ops) = (deferOp a op).2 + deferAncillas ops := by
-      simp only [deferAncillas, deferOpsAux]
-      rw [deferOp_snd_eq 0 a op, deferOpsAux_snd_eq (0 + (deferOp a op).2) 0 ops]
-    simp only [deferOpsAux, List.mem_append] at hg
+    simp only [deferAncillas_cons] at han
+    simp only [deferOps_cons, List.mem_append] at hg
     rcases hg with hg | hg
     · exact wellFormed_deferOp (hwf op List.mem_cons_self) hwa (by omega) g hg
     · exact ih (fun op' h => hwf op' (List.mem_cons_of_mem _ h)) (by omega) (by omega) g hg
@@ -1564,9 +1504,9 @@ private theorem condGate_traceAnc_of_matrix {w m a c : ℕ} (hc : c < w) (hwa : 
 
 private theorem condGate_step {w m a c : ℕ} {g : PhaseGateCode}
     (hc : c < w) (hg : g.WellFormed w) (hnot : c ∉ g.qubits)
-    (hwa : w ≤ a) (ha : a + (deferOp a (.condGate c g)).2 ≤ w + m)
+    (hwa : w ≤ a) (ha : a + deferOpAncillas (.condGate c g) ≤ w + m)
     {σ : Matrix (Fin (w + m) → Bool) (Fin (w + m) → Bool) ℂ} (hσ : ZeroAbove a σ) :
-    traceAnc w m (conjCircuit (w + m) (deferOp a (.condGate c g)).1 σ) =
+    traceAnc w m (conjCircuit (w + m) (deferOpGates a (.condGate c g)) σ) =
       (ChannelOpCode.condGate c g).applyDM w (traceAnc w m σ) := by
   have hwfN : g.WellFormed (w + m) := phaseGateCode_wellFormed_mono hg (by omega)
   have hlt := phaseGateCode_wires_lt_of_wf hg
@@ -1581,10 +1521,10 @@ private theorem condGate_step {w m a c : ℕ} {g : PhaseGateCode}
       (hg' : ∀ q ∈ g'.qubits, a + 1 ≤ q ∧ q < w + m)
       (hmap : ∀ y x, phaseMat (w + m) [g'] (y ∘ permOfPairs ps) (x ∘ permOfPairs ps) =
         phaseMat (w + m) [⟨isP, ⟨inv, t, cs⟩⟩] y x)
-      (hrew : (deferOp a (.condGate c ⟨isP, ⟨inv, t, cs⟩⟩)).1 =
+      (hrew : deferOpGates a (.condGate c ⟨isP, ⟨inv, t, cs⟩⟩) =
         [cnotCode a c] ++ ((cswapRawList cf ps).map (fun q => ⟨false, q⟩) ++ [g'] ++
           (cswapRawList cf ps.reverse).map (fun q => ⟨false, q⟩))) :
-      traceAnc w m (conjCircuit (w + m) (deferOp a (.condGate c ⟨isP, ⟨inv, t, cs⟩⟩)).1 σ) =
+      traceAnc w m (conjCircuit (w + m) (deferOpGates a (.condGate c ⟨isP, ⟨inv, t, cs⟩⟩)) σ) =
         (ChannelOpCode.condGate c ⟨isP, ⟨inv, t, cs⟩⟩).applyDM w (traceAnc w m σ) := by
     rw [hrew]
     exact condGate_traceAnc_of_matrix hc hwa ha' hg hnot
@@ -1592,7 +1532,7 @@ private theorem condGate_step {w m a c : ℕ} {g : PhaseGateCode}
       (fun h => by have := (hg' a h).1; omega)
       (phaseMat_cswap_conj cf ps hnd hnot (fun h => by have := (hg' c h).1; omega) hmap) hσ
   rcases cs with _ | ⟨c0, _ | ⟨c1, _ | _⟩⟩
-  · simp only [deferOp] at ha
+  · have ha : a + 2 ≤ w + m := by simpa [deferOpAncillas] using ha
     have ht : t < w := hlt t List.mem_cons_self
     have hct : c ≠ t := fun h => hnot (by simp [PhaseGateCode.qubits, GateCode.qubits, h])
     let tf : Fin (w + m) := ⟨t, by omega⟩
@@ -1611,9 +1551,9 @@ private theorem condGate_step {w m a c : ℕ} {g : PhaseGateCode}
         (Fin.ne_of_val_ne (show a + 1 ≠ c by omega))
         (Fin.ne_of_val_ne (show t ≠ c by omega))
         (permOfPairs_apply_snd (p := (tf, a0f)) hndp List.mem_cons_self) y x)
-      (by simp [deferOp, replaceWires, ps, cswapRawList, GateCode.fredkinCodes, cswapCodes,
+      (by simp [deferOpGates, replaceWires, ps, cswapRawList, GateCode.fredkinCodes,
         cnotCode, cf, tf, a0f])
-  · simp only [deferOp] at ha
+  · have ha : a + 3 ≤ w + m := by simpa [deferOpAncillas] using ha
     have ht : t < w := hlt t (by simp [PhaseGateCode.qubits, GateCode.qubits])
     have hc0 : c0 < w := hlt c0 (by simp [PhaseGateCode.qubits, GateCode.qubits])
     have htc0 : t ≠ c0 := by
@@ -1652,9 +1592,9 @@ private theorem condGate_step {w m a c : ℕ} {g : PhaseGateCode}
         ⟨permOfPairs_apply_snd (p := (tf, a0f)) hndp List.mem_cons_self,
          permOfPairs_apply_snd (p := (c0f, a1f)) hndp (List.mem_cons_of_mem _ List.mem_cons_self)⟩
         y x)
-      (by simp [deferOp, replaceWires, ps, cswapRawList, GateCode.fredkinCodes, cswapCodes,
+      (by simp [deferOpGates, replaceWires, ps, cswapRawList, GateCode.fredkinCodes,
         cnotCode, cf, tf, c0f, a0f, a1f])
-  · simp only [deferOp] at ha
+  · have ha : a + 4 ≤ w + m := by simpa [deferOpAncillas] using ha
     have ht : t < w := hlt t (by simp [PhaseGateCode.qubits, GateCode.qubits])
     have hc0 : c0 < w := hlt c0 (by simp [PhaseGateCode.qubits, GateCode.qubits])
     have hc1 : c1 < w := hlt c1 (by simp [PhaseGateCode.qubits, GateCode.qubits])
@@ -1701,7 +1641,7 @@ private theorem condGate_step {w m a c : ℕ} {g : PhaseGateCode}
          permOfPairs_apply_snd (p := (c0f, a1f)) hndp (List.mem_cons_of_mem _ List.mem_cons_self),
          permOfPairs_apply_snd (p := (c1f, a2f)) hndp
            (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))⟩ y x)
-      (by simp [deferOp, replaceWires, ps, cswapRawList, GateCode.fredkinCodes, cswapCodes,
+      (by simp [deferOpGates, replaceWires, ps, cswapRawList, GateCode.fredkinCodes,
         cnotCode, cf, tf, c0f, c1f, a0f, a1f, a2f])
   · cases isP with
     | false =>
@@ -1713,10 +1653,10 @@ private theorem condGate_step {w m a c : ℕ} {g : PhaseGateCode}
 /-! ### Main invariant induction and exact probability theorems -/
 
 private theorem conjCircuit_deferOp {w m a : ℕ} {op : ChannelOpCode}
-    (hwf : op.WellFormed w) (hwa : w ≤ a) (ha : a + (deferOp a op).2 ≤ w + m)
+    (hwf : op.WellFormed w) (hwa : w ≤ a) (ha : a + deferOpAncillas op ≤ w + m)
     {σ : Matrix (Fin (w + m) → Bool) (Fin (w + m) → Bool) ℂ} (hσ : ZeroAbove a σ) :
-    ZeroAbove (a + (deferOp a op).2) (conjCircuit (w + m) (deferOp a op).1 σ) ∧
-      traceAnc w m (conjCircuit (w + m) (deferOp a op).1 σ) =
+    ZeroAbove (a + deferOpAncillas op) (conjCircuit (w + m) (deferOpGates a op) σ) ∧
+      traceAnc w m (conjCircuit (w + m) (deferOpGates a op) σ) =
         op.applyDM w (traceAnc w m σ) := by
   refine ⟨zeroAbove_conjCircuit (Nat.le_add_right a _)
     (wellFormed_deferOp hwf hwa (le_refl _)) hσ, ?_⟩
@@ -1729,22 +1669,20 @@ private theorem conjCircuit_deferOp {w m a : ℕ} {op : ChannelOpCode}
 private theorem conjCircuit_deferOpsAux {w m a : ℕ} {ops : List ChannelOpCode}
     (hwf : ∀ op ∈ ops, op.WellFormed w) (hwa : w ≤ a) (ha : a + deferAncillas ops ≤ w + m)
     {σ : Matrix (Fin (w + m) → Bool) (Fin (w + m) → Bool) ℂ} (hσ : ZeroAbove a σ) :
-    ZeroAbove (a + deferAncillas ops) (conjCircuit (w + m) (deferOpsAux a ops).1 σ) ∧
-      traceAnc w m (conjCircuit (w + m) (deferOpsAux a ops).1 σ) =
+    ZeroAbove (a + deferAncillas ops) (conjCircuit (w + m) (deferOps a ops) σ) ∧
+      traceAnc w m (conjCircuit (w + m) (deferOps a ops) σ) =
         ChannelOpCode.runDM w ops (traceAnc w m σ) := by
   induction ops generalizing a σ with
   | nil =>
-    refine ⟨by simpa [deferAncillas, deferOpsAux, conjCircuit, phaseMat, Circuit.ofPhaseCodes]
+    refine ⟨by simpa [deferAncillas_nil, deferOps_nil, conjCircuit, phaseMat, Circuit.ofPhaseCodes]
       using hσ, ?_⟩
-    simp [deferOpsAux, conjCircuit, phaseMat, Circuit.ofPhaseCodes]
+    simp [deferOps_nil, conjCircuit, phaseMat, Circuit.ofPhaseCodes]
   | cons op ops ih =>
-    have hanc : deferAncillas (op :: ops) = (deferOp a op).2 + deferAncillas ops := by
-      simp only [deferAncillas, deferOpsAux]
-      rw [deferOp_snd_eq 0 a op, deferOpsAux_snd_eq (0 + (deferOp a op).2) 0 ops]
+    simp only [deferAncillas_cons] at ha ⊢
     have hstep := conjCircuit_deferOp (hwf op List.mem_cons_self) hwa (by omega) hσ
     have hrest := ih (fun op' h => hwf op' (List.mem_cons_of_mem _ h)) (by omega) (by omega) hstep.1
-    rw [hanc, ← Nat.add_assoc]
-    simp only [deferOpsAux, conjCircuit_append, ChannelOpCode.runDM_cons]
+    rw [← Nat.add_assoc]
+    simp only [deferOps_cons, conjCircuit_append, ChannelOpCode.runDM_cons]
     exact ⟨hrest.1, by rw [hrest.2, hstep.2]⟩
 
 private theorem zeroAbove_initial (w m : ℕ) {x : List Bool} (hx : x.length ≤ w) :
