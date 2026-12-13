@@ -4150,6 +4150,7 @@ public import CslibFrontier.Probability.OptimalStopping.Prophet
 public import CslibFrontier.Languages.Probabilistic.SampleEach
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer.Copy
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.VariableGeometry
 public import CslibFrontier.Algorithms.Lean.MaxFlow.PushRelabel
 public import CslibFrontier.Computability.Communication.Discrepancy.GreaterThan.Distribution
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.Layout
