@@ -3739,9 +3739,13 @@ private theorem evalL_9_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
       · rcases hpre with ⟨hb0, hbc, hcN⟩
         have hne : ¬ (c - b = 2 * (B.size + 1) ∧ d < B.size ∧ (bBits B).getD d 0 = 1) :=
           fun h => hcond ⟨hb0, hbc, hcN, h⟩
-        simp [hb0, hbc, hcN, hne, pLtBAt]
-        intro hlen hd
-        exact Bool.eq_false_iff.mpr fun hdb => hnot ⟨hb0, hbc, hcN, hlen, hd, hdb⟩
+        have hlhs : pLtBAt B x b c d = false := by
+          refine Bool.eq_false_iff.mpr fun ht => hnot ?_
+          simp only [pLtBAt, Bool.and_eq_true, decide_eq_true_eq] at ht
+          exact ht.1.1
+        simp only [hb0, hbc, hcN, hne, and_self, ↓reduceIte, hlhs]
+        rw [Unbounded.extInterpretation_ac, Unbounded.interpretation_or]
+        exact (decide_eq_false fun ⟨j, _⟩ => Nat.not_lt_zero _ j.isLt).symm
       · simp [hpre, pLtBAt]
 
 private theorem evalL_9 (q : MaxTCQuery) {N a b c d : ℕ}
@@ -3989,11 +3993,62 @@ private theorem evalL_10_15 (q : MaxTCQuery) {l N a b c d : ℕ} (hl10 : 10 ≤ 
         · subst h13; exact evalL_13 q x hb
         · exact evalL_14_15 q (by omega) hl15 x hb hc
 
+private theorem evalL_16_a2 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
+    evalL q 16 N x 2 b c d = Unbounded.extInterpretation majority
+      ((getLayer q 16).2.op N 2 b c d)
+        (fun j => maxVal q N x ((getLayer q 16).2.wire N 2 b c d j.val)) := by
+  simp only [getLayer, layer16, evalL, show (2 = 0) ↔ False by decide,
+    show (2 = 1) ↔ False by decide, eq_self_iff_true, true_and, false_and,
+    decide_false, decide_true, Bool.false_eq_true, ↓reduceIte]
+  by_cases hb2 : 2 * b + 1 < N
+  · simp only [hb2, ↓reduceIte, Unbounded.extInterpretation_ac, Unbounded.interpretation_and,
+      Fin.forall_fin_two, Fin.val_zero, Fin.val_one, eq_self_iff_true,
+      show (1 = 0) ↔ False by decide, decide_true, decide_false, Bool.false_eq_true]
+    have hw0 : maxVal q N x (wire4 N 1 0 (2 * b) 0 0) = pFirstFalse x (2 * b) := by
+      rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
+      dsimp only [evalL]; exact if_pos ⟨rfl, by omega⟩
+    let S := ∑ j ∈ Finset.range N, (pIsTerm x j).toNat
+    have hS : S ≤ N := by
+      calc S ≤ ∑ _ ∈ Finset.range N, 1 := Finset.sum_le_sum fun j _ => Bool.toNat_le _
+        _ = N := by simp
+    have hlhs : pBoundedLenQ x b =
+        (pFirstFalse x (2 * b) && decide (b < 2 * (N - (2 * b + 1)) + 3 * S)) := by
+      simp only [pBoundedLenQ, hb2, decide_true, Bool.true_and]; rfl
+    rw [hlhs, hw0]
+    by_cases hbp : b < 2 * (N - (2 * b + 1))
+    · dsimp only
+      rw [if_pos (decide_eq_true hbp), maxVal_constTrue,
+        decide_eq_true (show b < 2 * (N - (2 * b + 1)) + 3 * S by omega)]
+      cases pFirstFalse x (2 * b) <;> rfl
+    · by_cases hle : (b - 2 * (N - (2 * b + 1))) / 3 + 1 ≤ N
+      · have hlt1 : (b - 2 * (N - (2 * b + 1))) / 3 + 1 < N + 1 := Nat.lt_succ_of_le hle
+        have h3 : evalL q 3 N x 3 N ((b - 2 * (N - (2 * b + 1))) / 3 + 1) 0 =
+            decide ((b - 2 * (N - (2 * b + 1))) / 3 + 1 ≤ S) := by
+          simp [evalL, pCountGe, hle, S]
+        dsimp only
+        rw [if_neg (mt of_decide_eq_true hbp), if_pos (decide_eq_true hlt1),
+          maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), h3,
+          decide_eq_decide.mpr
+            (show b < 2 * (N - (2 * b + 1)) + 3 * S ↔
+              (b - 2 * (N - (2 * b + 1))) / 3 + 1 ≤ S by omega)]
+        cases pFirstFalse x (2 * b) <;>
+          cases decide ((b - 2 * (N - (2 * b + 1))) / 3 + 1 ≤ S) <;> rfl
+      · have hnlt : ¬ (b - 2 * (N - (2 * b + 1))) / 3 + 1 < N + 1 := by omega
+        dsimp only
+        rw [if_neg (mt of_decide_eq_true hbp), if_neg (mt of_decide_eq_true hnlt),
+          maxVal_constFalse, decide_eq_false (show ¬ b < 2 * (N - (2 * b + 1)) + 3 * S by omega)]
+        cases pFirstFalse x (2 * b) <;> rfl
+  · simp only [hb2, ↓reduceIte, pBoundedLenQ, decide_false, Bool.false_and]
+    rw [Unbounded.extInterpretation_ac, Unbounded.interpretation_or]
+    exact (decide_eq_false fun ⟨j, _⟩ => Nat.not_lt_zero _ j.isLt).symm
+
 private theorem evalL_16 (q : MaxTCQuery) {N a b c d : ℕ}
     (x : BitString N) (hb : b < N + 4) (hc : c < N + 4) (hd : d < N + 4) :
     evalL q 16 N x a b c d = Unbounded.extInterpretation majority
       ((getLayer q 16).2.op N a b c d)
         (fun j => maxVal q N x ((getLayer q 16).2.wire N a b c d j.val)) := by
+  by_cases h2 : a = 2
+  · subst h2; exact evalL_16_a2 q x
   simp only [getLayer, layer16, evalL]
   by_cases h0 : a = 0
   · subst h0; simp [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL]
@@ -4005,29 +4060,6 @@ private theorem evalL_16 (q : MaxTCQuery) {N a b c d : ℕ}
       refine ⟨fun ⟨t, ht, h⟩ => ⟨⟨t, ht⟩, ?_⟩, fun ⟨t, h⟩ => ⟨t.val, t.isLt, ?_⟩⟩ <;>
         simpa [maxVal_wire4 q x (by omega) hb hc hd, evalL] using h
     · simp [hcond]
-  by_cases h2 : a = 2
-  · subst h2; by_cases hb2 : 2 * b + 1 < N
-    · simp only [pBoundedLenQ, hb2, decide_true, Bool.true_and, ↓reduceIte,
-        Unbounded.extInterpretation_ac, Unbounded.interpretation_and, Fin.forall_fin_two,
-        maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega), evalL]
-      let pref := 2 * (N - (2 * b + 1))
-      let S := ∑ j ∈ Finset.range N, (pIsTerm x j).toNat
-      have hS : S ≤ N := by
-        calc S ≤ ∑ _ ∈ Finset.range N, 1 := Finset.sum_le_sum fun j _ => Bool.toNat_le _
-          _ = N := by simp
-      by_cases hbp : b < pref
-      · simp [pref, hbp, maxVal_constTrue, maxVal_wire4 q x (by omega) (by omega) (by omega)
-          (by omega), evalL]
-        omega
-      · by_cases hle : (b - pref) / 3 + 1 ≤ N
-        · simp [pref, hbp, hle, Nat.lt_succ_iff, maxVal_wire4 q x (by omega) (by omega) (by omega)
-            (by omega), evalL, pCountGe, Bool.eq_iff_iff, Bool.and_eq_true, decide_eq_true_eq]
-          omega
-        · simp [pref, hbp, hle, Nat.lt_succ_iff, maxVal_constFalse, maxVal_wire4 q x (by omega)
-            (by omega) (by omega) (by omega), evalL, pCountGe, Bool.eq_iff_iff, Bool.and_eq_true,
-            decide_eq_true_eq]
-          omega
-    · simp [hb2, pBoundedLenQ]
   by_cases h3 : a = 3
   · subst h3
     by_cases hcond : 2 * b + 1 < N ∧ c < N ∧ 2 ≤ c ∧ d < 2 ∧ b < c * (2 * c.size + 11)
