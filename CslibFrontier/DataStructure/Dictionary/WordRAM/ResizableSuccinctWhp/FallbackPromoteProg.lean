@@ -19,25 +19,17 @@ This module is an intermediate certified-execution building block toward the `#3
 resizable succinct dictionary realizations ([BenderFarachColtonKuszmaulKuszmaul2024]), stacked on
 `FallbackSwapProg` to formalize single-block pigeonhole tail promotion for the deterministic
 `1 · OPT` fallback pool (`fallbackMode = 1`). Fallback insertion/deletion drivers and epoch
-migration consume `fbPromoteOneBlockProg` under `#3167` and `#5356`, and `FallbackDemoteProg`
-reuses `FbShiftArgs` (with `encFbShiftArgs` and `WordEncoding FbShiftArgs`) for its tail-owner
-right-shift loop.
+migration consume `fbPromoteOneBlockProg` under `#3167` and `#5356`.
 
-1. **Tail-shift argument bundle (`FbShiftArgs`):**
-   Exposes the `14`-word `word_enc_structure` `FbShiftArgs` (`mp`, `shift`) shared between
-   promotion's private left shift (`fbShiftLeftProg`) and `FallbackDemoteProg`'s right shift.
-2. **Guarded single-block promotion (`fbPromoteOneBlockProg`):**
-   Reads `nSide` and `fullBlocks`, locates a heavy bucket with `fbFindHeavyBktLoopProg` whenever
-   `L.mp.M * L.mp.K ≤ tailLen`, privately partitions `L.mp.K` of its tail items into the front
-   of the tail (`fbPartHeavyProg`), writes `ownerBlk[fb0] := bStar`, shifts remaining tail owners
-   left by `L.mp.K`, and advances `fullBlocks` to `fb0 + 1` (`RealizesBounded .exact`,
-   `¬ReadsWidth`, frame `L.OwnsAddr`). When `tailLen < L.mp.M * L.mp.K`, it returns `s₀` unchanged
-   in cost `2` (`fbPromoteOneBlockProg_noop_spec`).
+`fbPromoteOneBlockProg` reads `nSide` and `fullBlocks`, locates a heavy bucket with
+`fbFindHeavyBktLoopProg` whenever `L.mp.M * L.mp.K ≤ tailLen`, privately partitions `L.mp.K` of
+its tail items into the front of the tail (`fbPartHeavyProg`), writes `ownerBlk[fb0] := bStar`,
+shifts remaining tail owners left by `L.mp.K`, and advances `fullBlocks` to `fb0 + 1`
+(`RealizesBounded .exact`, `¬ReadsWidth`, frame `L.OwnsAddr`). When `tailLen < L.mp.M * L.mp.K`,
+it returns `s₀` unchanged in cost `2` (`fbPromoteOneBlockProg_noop_spec`).
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FbShiftArgs`, `encFbShiftArgs`:
-  `14`-word tail-shift argument bundle shared with `FallbackDemoteProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fbPromoteOneBlockProg`:
   guarded single-block pigeonhole tail promotion program.
 
@@ -335,19 +327,16 @@ private theorem fbPartHeavyProg_spec {U V bBits w slack maxT count : ℕ} {hBkt 
 
 /-! ## Section 2: Tail-Owner Left Shift (`fbShiftLeftProg`) -/
 
-/-- Register-encoded argument bundle (`14` words) for `fbShiftLeftProg`. -/
-structure FbShiftArgs where
-  /-- Packed block-pool metadata layout (`13` words). -/
+/-- Register-encoded argument bundle (`14` words) for internal `fbShiftLeftProg`. -/
+private structure FbShiftArgs where
   mp : BlockPoolLayout
-  /-- Left-shift distance in tail slots. -/
   shift : ℕ
   deriving DecidableEq
 
-/-- Faithful `14`-word register encoding of `FbShiftArgs`. -/
-word_enc_structure encFbShiftArgs : FbShiftArgs where
+private word_enc_structure encFbShiftArgs : FbShiftArgs where
   mp : encBlockPoolLayout, shift : wordWords
 
-instance : WordEncoding FbShiftArgs := ⟨14, encFbShiftArgs⟩
+private instance : WordEncoding FbShiftArgs := ⟨14, encFbShiftArgs⟩
 
 private def fbShiftLeftStepProg : FbShiftArgs × ℕ → Memory.Prog ℕ
   | (args, t) => do
@@ -683,7 +672,8 @@ private theorem owner_after_promote {fb fbP fbF : FallbackState} {bStar : ℕ}
   unfold FallbackState.owner
   rw [hKF, hKP, hfbF, hfbP, Nat.add_one_mul]
   split_ifs with h1 h2
-  · rw [hobF, Function.update_of_ne (Nat.ne_of_lt (by stride_omega))]
+  · rw [hobF]
+    update_simp
   · have hblk : p / fb.K = fb.fullBlocks := by stride_omega
     rw [hobF, hblk, Function.update_self]
     exact (hpref _ (by omega)).symm
@@ -860,22 +850,16 @@ theorem fbPromoteOneBlockProg_spec {U V bBits w slack maxT : ℕ} {hBkt : ℕ �
 
 /-- Short-tail no-op specification for `fbPromoteOneBlockProg`: when `tailLen < L.mp.M * L.mp.K`,
 reads the two header words in cost `2` and leaves `s₀` unchanged (`S = ∅`). -/
-theorem fbPromoteOneBlockProg_noop_spec {w maxT : ℕ} {L : BlockPoolSysLayout} {s₀ : Memory.State}
-    (hfr : L.inFrontier s₀.frontier) (hfb : (extractFallback L.mp s₀.mem).ValidWith maxT)
+theorem fbPromoteOneBlockProg_noop_spec {w : ℕ} {L : BlockPoolSysLayout} {s₀ : Memory.State}
+    (hfr : L.mp.inFrontier s₀.frontier)
     (htlLt : (extractFallback L.mp s₀.mem).tailLen < L.mp.M * L.mp.K) :
     Memory.FramedTriple w s₀ (fbPromoteOneBlockProg L) 2 ∅ fun r t => r = () ∧ t = s₀ := by
-  obtain ⟨hhdr, _⟩ := BlockPoolLayout.inFrontier_bounds hfr.1
-  have hdiv : (extractFallback L.mp s₀.mem).fullBlocks ≤
-      (extractFallback L.mp s₀.mem).nSide / L.mp.K :=
-    (Nat.le_div_iff_mul_le (Nat.pos_of_mul_pos_left (Nat.zero_lt_of_lt htlLt))).mpr hfb.blocks_le
+  obtain ⟨hhdr, _⟩ := BlockPoolLayout.inFrontier_bounds hfr
   unfold fbPromoteOneBlockProg fbPromoteCheckProg
   iterate 2 framed_triple_step
   dsimp only
-  change Memory.FramedTriple w s₀
-    (if (extractFallback L.mp s₀.mem).fullBlocks ≤ (extractFallback L.mp s₀.mem).nSide / L.mp.K
-      then if L.mp.M * L.mp.K ≤ (extractFallback L.mp s₀.mem).tailLen then _ else _ else _)
-    _ _ _
-  rw [ite_eq_left hdiv, ite_eq_right (Nat.not_le_of_gt htlLt)]
-  exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
+  split_ifs with _ hmk
+  · exact absurd hmk (Nat.not_le_of_gt htlLt)
+  all_goals exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp

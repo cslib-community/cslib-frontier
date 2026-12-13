@@ -33,8 +33,8 @@ Reuses `appendTestLayout` and `appendTestLayout_valid` from
    `fbSwapRangeProg`, and post-state sentinel `2450 ↦ 99` preservation.
 5. Direct `FallbackPromoteProg` checks (`fbTestS` & `promoS`): `fbPromoteOneBlockProg_noop_spec`
    short-tail no-op (`tailLen = 1 < 128`), `fbPromoteOneBlockProg_spec` promotion (`fullBlocks`
-   `0 → 1`, `tailLen` `128 → 64`), `FbShiftArgs` encoding check, native `ExecBounded 14`
-   (`¬Code.ReadsWidth`) `fbPromoteOneBlockProg` (`y.mem ≠ x.mem`), and sentinel `2450 ↦ 99`.
+   `0 → 1`, `tailLen` `128 → 64`), native `ExecBounded 14` (`¬Code.ReadsWidth`)
+   `fbPromoteOneBlockProg` (`y.mem ≠ x.mem`), and sentinel `2450 ↦ 99`.
 -/
 
 set_option linter.privateModule false
@@ -616,11 +616,12 @@ private theorem promoS_facts :
   have hfb0 : (extractFallback testSysL.mp promoMem).fullBlocks = 0 :=
     ((show ∀ m, (extractFallback testSysL.mp m).fullBlocks = m 1 from fun _ => rfl)
       promoMem).trans ((hout 1 (by decide)).trans (by decide))
-  have hto : testSysL.mp.tailOwnerBase = 682 ∧ testSysL.mp.ptrBits = 11 ∧
-      testSysL.mp.w = 14 ∧ 8 * testSysL.mp.M * testSysL.mp.K = 1024 := by decide
+  obtain ⟨htoBase, hptr, hw14, h8mk⟩ : testSysL.mp.tailOwnerBase = 682 ∧
+      testSysL.mp.ptrBits = 11 ∧ testSysL.mp.w = 14 ∧ 8 * testSysL.mp.M * testSysL.mp.K = 1024 := by
+    decide
   have hot_def : ∀ m t, t < 1024 → (extractFallback testSysL.mp m).ownerTail t =
       readPacked testSysL.mp.tailOwnerBase testSysL.mp.ptrBits testSysL.mp.w m (2 * t) :=
-    fun _ t ht => ite_eq_left (hto.2.2.2 ▸ ht)
+    fun _ t ht => ite_eq_left (h8mk ▸ ht)
   have hot0 : ∀ t < 128, (extractFallback testSysL.mp promoMem).ownerTail t = 0 := fun t ht => by
     have hlt := wordOffset_add_one_lt_packedWords (N := 16 * 2 * 64) (k := 11) (w := 14)
       (by decide) (by omega : 2 * t < 16 * 2 * 64)
@@ -630,7 +631,7 @@ private theorem promoS_facts :
     dsimp only [promoBase] at hm0 hm1
     rw [ite_eq_right (by omega), ite_eq_right (by omega)] at hm0 hm1
     exact (hot_def promoMem t (by omega)).trans (by
-      rw [hto.1, hto.2.1, hto.2.2.1]
+      rw [htoBase, hptr, hw14]
       exact readPacked_zero hm0 hm1)
   have how : ∀ p < 128, (extractFallback testSysL.mp promoMem).owner p = 0 := fun p hp => by
     simp only [FallbackState.owner, hfb0, show (extractFallback testSysL.mp promoMem).K = 64
@@ -692,41 +693,18 @@ private theorem promoS_poolRefines :
     dsimp only at hv
     exact Fin.ext hv
 
-/-- Short-tail no-op check (`tailLen = 1 < 128`) and `FbShiftArgs` `WordEncoding` width check. -/
+/-- Short-tail no-op check (`tailLen = 1 < 128`). -/
 example :
-    (Memory.spec 14).clientState fbTestS (fbPromoteOneBlockProg testSysL) = fbTestS ∧
-    ∀ i : Fin 14, Fits 14 (WordEncoding.encode (α := FbShiftArgs) ⟨testSysL.mp, 1⟩ i) := by
-  obtain ⟨_, _, hns0, hfb0, _, how_blk, how64, _⟩ := fbTestMem_facts
-  have hK0 : (extractFallback testSysL.mp fbTestMem).K = 64 := rfl
-  have hfbVal : (extractFallback testSysL.mp fbTestMem).ValidWith 64 :=
-    ⟨by
-        rw [hfb0, hK0, hns0]
-        decide,
-      by
-        simp only [FallbackState.tailLen, hns0, hfb0]
-        decide,
-      fun b hb => by
-        obtain rfl : b = 0 := Nat.lt_one_iff.mp (hfb0 ▸ hb)
-        have h0 := how_blk 0 (by decide)
-        simp only [FallbackState.owner, hfb0, hK0, Nat.one_mul, Nat.zero_lt_succ, ↓reduceIte,
-          Nat.zero_div] at h0
-        exact h0.symm ▸ by decide,
-      fun t ht => by
-        simp only [FallbackState.tailLen, hns0, hfb0] at ht
-        obtain rfl : t = 0 := Nat.lt_one_iff.mp (by omega)
-        have h64 := how64
-        simp only [FallbackState.owner, hfb0, hK0, Nat.one_mul, lt_self_iff_false, ↓reduceIte,
-          Nat.sub_self] at h64
-        exact h64.symm ▸ by decide⟩
+    (Memory.spec 14).clientState fbTestS (fbPromoteOneBlockProg testSysL) = fbTestS := by
+  obtain ⟨_, _, hns0, hfb0, _, _, _, _⟩ := fbTestMem_facts
   have htl0 : (extractFallback testSysL.mp fbTestMem).tailLen = 1 := by
     simp only [FallbackState.tailLen, hns0, hfb0]
     decide
-  have hnoop := fbPromoteOneBlockProg_noop_spec (w := 14) (s₀ := fbTestS)
-    (inFrontier_testSysL (fr := 2500) (by decide)) hfbVal (by
+  exact (fbPromoteOneBlockProg_noop_spec (w := 14) (s₀ := fbTestS)
+    (inFrontier_testSysL (fr := 2500) (by decide)).1 (by
       dsimp only [fbTestS]
       rw [htl0]
-      decide)
-  exact ⟨hnoop.post.2, fun i => by fin_cases i <;> decide⟩
+      decide)).post.2
 
 /-- Concrete promotion witness for `fbPromoteOneBlockProg_spec` (`fullBlocks` `0 → 1`, `tailLen`
 `128 → 64`), native `ExecBounded 14` (`¬Code.ReadsWidth`) `fbPromoteOneBlockProg` mutating memory
