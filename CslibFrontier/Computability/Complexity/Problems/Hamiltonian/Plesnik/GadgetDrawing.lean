@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing
-public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.StagePatterns
-import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Numbering
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Graph
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Geometry.Orthogonal.Macrocell
 import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
@@ -45,6 +44,19 @@ open Orthogonal
 
 private def gadgetGraph (n : ℕ) (next : Fin n → List (Fin n)) : Graph :=
   ⟨List.range n, (List.finRange n).flatMap fun u => (next u).map fun v => (u.val, v.val)⟩
+
+private theorem gadgetGraph_eq_listed {n : ℕ} (g : SlotGraph (Fin n)) :
+    gadgetGraph n (fun u => ([false, true].filter (g.enabled u)).map (g.dest u)) =
+      Layout.listed g := by
+  simp only [gadgetGraph, Layout.listed, Layout.arcs, List.map_coe_finRange_eq_range,
+    List.map_flatMap, List.map_map, Function.comp_def]
+
+/-- The tile boundary before patching, with `k + 1` independent arcs.
+Arc `i` goes from the even label `2 * i` to the next odd label in slot zero. -/
+@[expose] def terminalArcs (k : ℕ) : SlotGraph (Fin (2 * k + 2)) where
+  root := 0
+  dest v _ := v + 1
+  enabled v s := !s && v.val % 2 == 0
 
 private def gadgetDrawing (G : Graph) (position : ℕ → Point) (route : ℕ × ℕ → Route) :
     Graph.OrthogonalDrawing :=
@@ -199,20 +211,25 @@ private theorem gadget_planar_prodMap {f g : ℤ → ℤ} (hf : StrictMono f) (h
 
 namespace ExclusiveOr
 
-private def terminals : SlotGraph (Fin 4) where
-  root := 0
-  dest v _ := v + 1
-  enabled v s := !s && v.val % 2 == 0
-
 private def slabSlotGraph :=
   ((Numbering.fin 4).sum (Numbering.fin 8)).renumber
-    (terminals.xor (0, false) (2, false))
+    ((terminalArcs 1).xor (0, false) (2, false))
 
 private def slabNext (v : Fin 12) : List (Fin 12) :=
   ([false, true].filter (slabSlotGraph.enabled v)).map (slabSlotGraph.dest v)
 
 /-- The single XOR patch with one pair of terminals at each side of the column. -/
 def slabGraph : Graph := gadgetGraph 12 slabNext
+
+/-- The first four labels are the terminals and the last eight label the XOR ladder. -/
+theorem slabGraph_vertices : slabGraph.vertices = List.range 12 := by
+  simp [slabGraph, gadgetGraph]
+
+/-- The XOR tile uses exactly the numbered slot rewrite, including its arc list order. -/
+theorem slabGraph_eq_listed :
+    slabGraph = Layout.listed (((Numbering.fin 4).sum (Numbering.fin 8)).renumber
+      ((terminalArcs 1).xor (0, false) (2, false))) :=
+  gadgetGraph_eq_listed slabSlotGraph
 
 private def slabPosition (v : ℕ) : Point :=
   if h : v < 4 then ([(0, 8), (0, 11), (45, 11), (45, 8)] : List Point)[v]'h
@@ -321,17 +338,11 @@ private theorem complementDrawing_map (x a b c d : ℤ) :
       ⟨complementTemplate.positions.map f, complementTemplate.routes.map (List.map f)⟩ := by
   simp [complementDrawing, complementTemplate, gadgetDrawing, List.map_map, Function.comp_def]
 
-/-- A route of the complement tile stays in an eight-column band between the outer ports. -/
-theorem complementDrawing_route_bounds {x a b c d : ℤ} (hab : a + 2 < b)
-    (hbc : b < c) (hcd : c < d) {r : Route} (hr : r ∈ (complementDrawing x a b c d).routes) :
-    support r ⊆ Set.Icc (x : ℝ) ((x : ℝ) + 8) ×ˢ Set.Icc (a : ℝ) (d : ℝ) := by
-  rw [complementDrawing_map] at hr
-  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hr
+private theorem complementPoint_bounds {x a b c d : ℤ} (hab : a + 2 < b) (hbc : b < c)
+    (hcd : c < d) {z : Point} (hx : 0 ≤ z.1) (hx' : z.1 ≤ 8) (hy : 0 ≤ z.2) (hy' : z.2 ≤ 5) :
+    realPoint (placeComplement x a b c d z) ∈
+      Set.Icc (x : ℝ) ((x : ℝ) + 8) ×ˢ Set.Icc (a : ℝ) (d : ℝ) := by
   have mono := (complementHeight_strictMono hab hbc hcd).monotone
-  apply support_subset_rectangle
-  intro p hp
-  obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hp
-  obtain ⟨hx, hx', hy, hy'⟩ := complementTemplate_fits.2 q hq z hz
   have hzero : complementHeight a b c d 0 = a := by simp [complementHeight]
   have hfive : complementHeight a b c d 5 = d := by norm_num [complementHeight]
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩⟩
@@ -344,6 +355,28 @@ theorem complementDrawing_route_bounds {x a b c d : ℤ} (hab : a + 2 < b)
   · change (complementHeight a b c d z.2 : ℝ) ≤ (d : ℝ)
     exact_mod_cast (hfive ▸ mono hy')
 
+/-- Every displayed vertex of the complement tile stays between the outer ports, within
+eight columns east of the station rail. -/
+theorem complementDrawing_position_bounds {x a b c d : ℤ} (hab : a + 2 < b)
+    (hbc : b < c) (hcd : c < d) {p : Point}
+    (hp : p ∈ (complementDrawing x a b c d).positions) :
+    realPoint p ∈ Set.Icc (x : ℝ) ((x : ℝ) + 8) ×ˢ Set.Icc (a : ℝ) (d : ℝ) := by
+  rw [complementDrawing_map] at hp
+  obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hp
+  obtain ⟨hx, hx', hy, hy'⟩ := complementTemplate_fits.1 z hz
+  exact complementPoint_bounds hab hbc hcd hx hx' hy hy'
+
+/-- A route of the complement tile stays in an eight-column band between the outer ports. -/
+theorem complementDrawing_route_bounds {x a b c d : ℤ} (hab : a + 2 < b)
+    (hbc : b < c) (hcd : c < d) {r : Route} (hr : r ∈ (complementDrawing x a b c d).routes) :
+    support r ⊆ Set.Icc (x : ℝ) ((x : ℝ) + 8) ×ˢ Set.Icc (a : ℝ) (d : ℝ) := by
+  rw [complementDrawing_map] at hr
+  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hr
+  apply support_subset_rectangle
+  intro p hp
+  obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hp
+  obtain ⟨hx, hx', hy, hy'⟩ := complementTemplate_fits.2 q hq z hz
+  exact complementPoint_bounds hab hbc hcd hx hx' hy hy'
 
 /-- The west boundary of the complement tile is touched only at its four terminal vertices. -/
 theorem complementDrawing_west_contact {x a b c d : ℤ} (hab : a + 2 < b)
@@ -371,12 +404,22 @@ end ExclusiveOr
 
 namespace ThreeOr
 
-/-- The clause adjacency lists after opening the three bypass arcs. -/
-def capNext (u : Fin 24) : List (Fin 24) :=
-  (next u).filter fun v => !(u.val % 8 == 0 && v.val == u.val + 1)
+/-- The clause adjacency lists after opening the three bypass arcs, in slot order.
+The outgoing bridge at the exit belongs to the host cycle. -/
+@[expose] def capNext (u : Fin 24) : List (Fin 24) :=
+  ([false, true].filter fun b => u != clauseStation.exit && clauseStation.enabled u b &&
+    (b || (List.finRange 3).all (fun i => u != site i))).map (clauseStation.dest u)
 
 /-- The clause with its three bypass arcs opened for the first relay column. -/
 def capGraph : Graph := gadgetGraph 24 capNext
+
+/-- The clause cap retains all 24 station labels in order. -/
+theorem capGraph_vertices : capGraph.vertices = List.range 24 := by simp [capGraph, gadgetGraph]
+
+/-- The clause cap lists each remaining slot in source order and then slot order. -/
+theorem capGraph_edges : capGraph.edges =
+    (List.finRange 24).flatMap fun u => (capNext u).map fun v => (u.val, v.val) := by
+  simp [capGraph, gadgetGraph]
 
 /-- The remaining arcs are exactly the station's internal slots except its bypass slots. -/
 theorem mem_capNext_iff (u v : Fin 24) :
@@ -429,12 +472,12 @@ theorem capDrawing_attachment_contact (i : Fin 3) (upper : Bool)
     {r : Route} (hr : r ∈ capDrawing.routes) {p : ℝ × ℝ} (hp : p ∈ support r)
     (hq : p ∈ Orthogonal.segment (capPin i upper) (capPin i upper + (1, 0))) :
     p = realPoint (capPin i upper) := by
-  have check : ∀ (i : Fin 3) (upper : Bool), ∀ r ∈ capDrawing.routes,
-      routeContactCheck [capPin i upper] r [capPin i upper, capPin i upper + (1, 0)] =
-        true := by decide +kernel
-  obtain ⟨q, hq', h⟩ := routeContactCheck_sound (check i upper r hr) hp
-    (by simpa only [support_pair] using hq)
-  exact h.trans (congrArg realPoint (List.mem_singleton.mp hq'))
+  have hx := (support_bounds_of_points (capDrawing_planar.2.2 r hr) hp).2.1
+  obtain ⟨hw, hy⟩ := mem_segment_bounds hq
+  simp only [capPin, Prod.mk_add_mk, Int.reduceAdd, add_zero, Int.cast_ofNat,
+    Set.uIcc_of_le (by norm_num : (4 : ℝ) ≤ 5), Set.mem_Icc,
+    Set.uIcc_self, Set.mem_singleton_iff] at hw hy
+  exact Prod.ext (le_antisymm hx hw.1) hy
 
 end ThreeOr
 
@@ -442,24 +485,26 @@ namespace Crossover
 
 open SlotGraph
 
-/-- The four independent arcs at the boundary, in the order of the two couplings. -/
-private def boundary : SlotGraph (Fin 8) where
-  root := 0
-  dest v _ := v + 1
-  enabled v s := !s && v.val % 2 == 0
-
-private def first : Coupling (Fin 8) := ((0, false), (2, false))
-private def second : Coupling (Fin 8) := ((4, false), (6, false))
-
 private def indexed :=
   (Numbering.expandedNumbering (((Numbering.fin 8).sum (Numbering.fin 8)).sum
-    Numbering.fourPairs) 5).renumber (crossed boundary first second)
+    Numbering.fourPairs) 5).renumber
+      (crossed (terminalArcs 3) ((0, false), (2, false)) ((4, false), (6, false)))
 
 private def next (v : Fin 64) : List (Fin 64) :=
   ([false, true].filter (indexed.enabled v)).map (indexed.dest v)
 
 /-- The actual crossing patch installed between four separate directed arcs. -/
 def graph : Graph := gadgetGraph 64 next
+
+/-- The first eight labels are the terminals and the last 56 label the crossing patch. -/
+theorem graph_vertices : graph.vertices = List.range 64 := by simp [graph, gadgetGraph]
+
+/-- The crossover tile uses the numbered crossing patch, retaining its arc list order. -/
+theorem graph_eq_listed :
+    graph = Layout.listed ((Numbering.expandedNumbering (((Numbering.fin 8).sum
+      (Numbering.fin 8)).sum Numbering.fourPairs) 5).renumber
+        (crossed (terminalArcs 3) ((0, false), (2, false)) ((4, false), (6, false)))) :=
+  gadgetGraph_eq_listed indexed
 
 private def innerPosition (v : ℕ) : Point :=
   if v < 16 then
