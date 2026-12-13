@@ -343,6 +343,26 @@ theorem witness_resK_hierarchy :
   ⟨ResKHierarchy.resolution_vs_res2_exponential_separation (n := 650) (by omega),
    ResKHierarchy.resK_strict_hierarchy_superpolynomial (k := 2) (by omega) 3⟩
 
+/-- Concrete checks for `@[expose]` evaluation on `xorLiftClause`/`resKHierarchyCNF`,
+`card_blockSample`, `xorHeight_le`, and non-vacuous duplicate-literal `Clause.width ≤ 1` in
+`width_le_of_mem_restrictBy_xorLiftCNF`. -/
+theorem witness_xorLift_expose_and_width :
+    let ω₀ : Fin 1 → ResKHierarchy.BlockSample 1 := fun _ => ⟨0, fun _ => false⟩
+    let φ : CNF (Fin 1) := [[((0 : Fin 1), true), ((0 : Fin 1), true)]]
+    (ResKHierarchy.xorLiftClause 1 [((0 : Fin 1), true)]).length = 2 ∧
+    ResKHierarchy.resKHierarchyCNF 0 1 = ResKHierarchy.xorLiftCNF 0 (CNF.orderingExt 1) ∧
+    Fintype.card (ResKHierarchy.BlockSample 1) = 8 ∧
+    ResKHierarchy.xorHeight 1 1 1 ≤ 1 * ResKHierarchy.xorHeightConst 1 ∧
+    ((ResKHierarchy.xorLiftCNF 1 φ).restrictBy (ResKHierarchy.blockRestrict ω₀)) ≠ [] ∧
+    ∀ (ω : Fin 1 → ResKHierarchy.BlockSample 1) {c' : Clause (Fin 1 × Fin 2)},
+      c' ∈ (ResKHierarchy.xorLiftCNF 1 φ).restrictBy (ResKHierarchy.blockRestrict ω) →
+      c'.width ≤ 1 := by
+  intro ω₀ φ
+  refine ⟨by decide, rfl, by simp [ResKHierarchy.card_blockSample], ResKHierarchy.xorHeight_le 1 1,
+    by decide, fun ω c' hc' => ResKHierarchy.width_le_of_mem_restrictBy_xorLiftCNF
+      (φ := φ) (w := 1) (fun c hc => by simp only [φ, List.mem_singleton] at hc; subst hc; decide)
+      ω hc'⟩
+
 end CslibFrontierTests.Logics.Propositional.Resolution.ResKHierarchy
 end
 
@@ -375,11 +395,13 @@ theorem witness_normalizeDNF :
   exact (SBI.normalizeDNF_spec (k := 2) (by decide)).2
 
 /-- Concrete strictly-positive-LHS application of `sbiSwitching_prob_le` at `M = 2, k = 1, b = 1`
-on the 5-variable OR 1-DNF over `Fin 5` (`sbiHeight 2 1 1 = 4`, so the all-free restriction has
+on a 5-variable OR 1-DNF over `Fin 5` with a duplicated literal in term 0 (`t.length = 2 > 1`
+while `DNF.termWidth F = 1 ≤ 1`; `sbiHeight 2 1 1 = 4`, so the all-free restriction has
 decision-tree depth `5 > 4` and strictly positive probability). -/
 theorem witness_sbiSwitching :
     let F : DNF (Fin 5) :=
-      [[((0 : Fin 5), true)], [(1, true)], [(2, true)], [(3, true)], [(4, true)]]
+      [[((0 : Fin 5), true), ((0 : Fin 5), true)], [(1, true)], [(2, true)], [(3, true)],
+        [(4, true)]]
     0 < SBI.restrictProb 2 (fun ω : Fin 5 → Fin (2 * 2) =>
         ¬ SBI.HasShallowTree F (SBI.decodeRestrict 2 ω) (SBI.sbiHeight 2 1 1)) ∧
     SBI.restrictProb 2 (fun ω : Fin 5 → Fin (2 * 2) =>
