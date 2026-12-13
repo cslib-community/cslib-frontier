@@ -358,7 +358,7 @@ theorem equalPlaintextsTripleWord_realized (i : ℕ × F.Desc)
     encWordElGamalCiphertext_apply, equalPlaintextsTripleWord, undelimit_encProd,
     dropDelimited_encProd, encBits_apply, wordSub_encode,
     equalPlaintextsTriple, chaumPedersenEncoding]
-  simp only [encProd_apply, Function.Embedding.refl_apply, encodeEmbedding,
+  simp only [encProd_apply, encBits_apply, encodeEmbedding,
     Function.Embedding.coeFn_mk]
 
 /-! ### Interactive completeness, efficient verification, extraction, and simulation -/
