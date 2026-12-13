@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Distributional
-public import CslibFrontier.Computability.Communication.Rectangle
 import CslibFrontier.Computability.Communication.ViewProtocol.TwoParty
-import Mathlib.Tactic.Linarith
 
 /-!
 # The corruption bound
@@ -46,7 +44,7 @@ large monochromatic rectangles of another value, which make their discrepancy la
 * [E. Kushilevitz and N. Nisan, *Communication Complexity*][KushilevitzNisan1997]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication
 
@@ -57,6 +55,7 @@ variable {X Y Z : Type*}
 /-- The function `f` is `(α, δ)`-*corrupted* on the value `z` under `ν` when on every rectangle
 `A × B` the `ν`-mass of the pairs on which `f` is not `z` is at least `α` times the mass of the
 pairs on which `f` is `z`, up to `δ`: `α ν(A × B ∩ f⁻¹(z)) ≤ ν(A × B \ f⁻¹(z)) + δ`. -/
+@[expose]
 def Corrupted [DecidableEq Z] (ν : PMF (X × Y)) (f : X → Y → Z) (z : Z) (α δ : ℝ) : Prop :=
   ∀ (A : Finset X) (B : Finset Y),
     α * ∑ x ∈ A, ∑ y ∈ B, (if f x y = z then (ν (x, y)).toReal else 0) ≤

@@ -13,11 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fin.Basic
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -723,7 +718,8 @@ theorem le_log_div_log_log_add_three_mul_of_factorial_le {m : ℕ} (hm : 3 ≤ m
     (hopt : 0 < opt) (hval : 0 ≤ val)
     (hfac : ∀ c : ℕ, ((c + 1 : ℕ) : ℝ) * opt ≤ val → c.factorial ≤ m) :
     val ≤ (4 * Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) + 3) * opt := by
-  have hlogm_gt1 : 1 < Real.log (m : ℝ) := Real.one_lt_log_of_three_le (by exact_mod_cast hm)
+  have hlogm_gt1 : 1 < Real.log (m : ℝ) :=
+    Cslib.ForMathlib.Real.one_lt_log_of_three_le (by exact_mod_cast hm)
   have hloglog_pos : 0 < Real.log (Real.log (m : ℝ)) := Real.log_pos hlogm_gt1
   have hratio_pos : 0 < 4 * Real.log (m : ℝ) / Real.log (Real.log (m : ℝ)) := by positivity
   by_cases hsmall : val ≤ 2 * opt

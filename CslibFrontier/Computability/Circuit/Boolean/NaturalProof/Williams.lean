@@ -21,14 +21,12 @@ import CslibFrontier.Computability.Complexity.Classes.MIP.Arithmetization
 import CslibFrontier.Computability.Complexity.Classes.PH.Meyer
 import CslibFrontier.Computability.Complexity.Problems.BoundedHalting
 import CslibFrontier.Computability.MCSP.NP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -360,10 +358,6 @@ private theorem restrictPad_extendPad {r m : ℕ} (h : r ≤ m) (f : BooleanFunc
     restrictPad r (extendPad h f) = f :=
   funext fun y => by simp only [restrictPad, extendPad, Fin.val_castLE, Fin.is_lt, ↓reduceDIte,
     Fin.eta]
-
-private theorem restrictPad_self {r : ℕ} (f : BooleanFunction r) :
-    restrictPad r f = f :=
-  funext fun y => by simp only [restrictPad, Fin.is_lt, ↓reduceDIte, Fin.eta]
 
 /-- Restricting a Boolean function by padding trailing bits with `false` adds at most `2` De Morgan
 gates. -/
@@ -740,82 +734,6 @@ private theorem testBit_inputLabel_two_pow_add {m k : ℕ} (hk : k < 2 ^ m) (j :
     · exact Nat.testBit_lt_two_pow <| (Nat.add_lt_add_left hk _).trans_le <|
         (show 2 ^ m + 2 ^ m = 2 ^ (m + 1) by omega) ▸ Nat.pow_le_pow_right two_pos (by omega)
 
-private theorem exists_poly_witness_succinct_of_NEXP_subset_PPolyOn
-    (hNEXP : Complexity.NEXP encBits ⊆ PPolyOn encBits)
-    {q r : List Bool → ℕ}
-    (D : ∀ u, Circuit signature (q u) (3 * (r u + 1)))
-    (hq_pt : ComputableInPolyTime q encBits encUnary)
-    (hr_pt : ComputableInPolyTime r encBits encUnary)
-    (hD_pt : ComputableInPolyTime (fun u => (D u).code) encBits encCode)
-    (hqr : ∀ u, q u ≤ r u + 2) :
-    ∃ s : Polynomial ℕ, ∀ u, (SuccinctVerifier.toCNF (D u)).Satisfiable →
-      ∃ σ : BooleanFunction (r u),
-        (SuccinctVerifier.toCNF (D u)).eval σ = true ∧
-        complexity interpretation (single σ) ≤ s.eval u.length := by
-  let encP := encProd encBits encBits
-  let ver : List Bool × List Bool → Bool := fun p =>
-    (BitString.enumList (min (q p.1) (Nat.log 2 p.2.length + 2))).all
-      (clauseSatPad (D p.1).code (r p.1) (r p.1) p.2)
-  have hver_pt : ComputableInPolyTime ver encP encBool :=
-    computableInPolyTime_all_clauseSatPad (by polytime) hq_pt hr_pt hr_pt hD_pt
-  obtain ⟨Tv, Sv, hTv_poly, -, hTv_O⟩ := hver_pt.exists_computableInO
-  obtain ⟨CT, dT, hTv_le⟩ := hTv_poly.exists_le
-  obtain ⟨cr, dr, hr_le⟩ := hr_pt.polyBounded.exists_le
-  let V : EasyWitness.ExactLengthVerifier :=
-    ⟨fun u => 2 ^ r u, ver, Tv, Sv, binary_two_pow.comp hr_pt, hTv_O⟩
-  have hV_bound : ∃ B k : ℕ, ∀ u y : List Bool, y.length = V.witnessLen u →
-      V.witnessLen u + V.time (u, y) < 2 ^ (B * (u.length + 1) ^ k) := by
-    refine ⟨CT + 4 * dT + (dT + 1) * (cr + 2) + 4, dr + 1, fun u y hy => ?_⟩
-    have hru : r u ≤ cr * (u.length + 1) ^ dr := by simpa only [encBits_apply] using hr_le u
-    have hprod_le : (encP (u, y)).length + 1 ≤ 2 ^ (u.length + r u + 3) := by
-      have h1 : (encP (u, y)).length = 2 * u.length + 1 + 2 ^ r u := by
-        simp only [encP, length_encProd, encBits_apply, show y.length = 2 ^ r u from hy]
-      have h2 := (Nat.lt_two_pow_self (n := u.length)).trans_le
-        (Nat.pow_le_pow_right two_pos (Nat.le_add_right _ (r u)))
-      have h3 := Nat.pow_le_pow_right two_pos (Nat.le_add_left (r u) u.length)
-      have h5 : 2 ^ (u.length + r u + 3) = 8 * 2 ^ (u.length + r u) := by rw [pow_add]; ring
-      omega
-    set E := r u + CT + dT * (u.length + r u + 3)
-    have hTv : Tv (u, y) ≤ 2 ^ E := (hTv_le (u, y)).trans <|
-      (Nat.mul_le_mul Nat.lt_two_pow_self.le (show ((encP (u, y)).length + 1) ^ dT ≤
-          2 ^ (dT * (u.length + r u + 3)) by
-        rw [Nat.mul_comm dT, pow_mul]
-        exact Nat.pow_le_pow_left hprod_le dT)).trans <| by
-          rw [← pow_add]
-          exact Nat.pow_le_pow_right two_pos (by dsimp only [E]; omega)
-    have hlt : 2 ^ r u + Tv (u, y) < 2 ^ (E + 2) := by
-      have h1 := Nat.pow_le_pow_right two_pos (show r u ≤ E by dsimp only [E]; omega)
-      have h3 : 2 ^ (E + 2) = 4 * 2 ^ E := by rw [pow_add]; ring
-      have hpos := Nat.two_pow_pos E
-      omega
-    have hpow1 : 1 ≤ (u.length + 1) ^ (dr + 1) := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    have hpowu : u.length + 1 ≤ (u.length + 1) ^ (dr + 1) := Nat.le_self_pow (Nat.succ_ne_zero _) _
-    have hcr_le : cr * (u.length + 1) ^ dr ≤ cr * (u.length + 1) ^ (dr + 1) :=
-      Nat.mul_le_mul_left cr (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ dr))
-    have hE_le : E + 2 ≤ (CT + 4 * dT + (dT + 1) * (cr + 2) + 4) * (u.length + 1) ^ (dr + 1) := by
-      have hur : u.length + r u + 3 ≤ (cr + 2) * (u.length + 1) ^ (dr + 1) + 2 := by
-        nlinarith only [hru, hpow1, hpowu, hcr_le]
-      dsimp only [E]
-      nlinarith only [hru, hcr_le, hur, hpow1]
-    exact hlt.trans_le (Nat.pow_le_pow_right two_pos hE_le)
-  obtain ⟨c, hc⟩ := EasyWitness.easyWitness_of_NEXP_subset_PPoly
-    (fun L hL => mem_PPolyOn_encBits_iff.1 (hNEXP hL)) V hV_bound
-  refine ⟨Polynomial.C c * (Polynomial.X + 1) ^ c, fun u ⟨σ₀, hσ₀⟩ => ?_⟩
-  have hva (f : BooleanFunction (r u)) :
-      V.verify (u, List.ofFn (MCSP.truthTable (r u) f)) = true ↔
-        (SuccinctVerifier.toCNF (D u)).eval f = true := by
-    change (BitString.enumList (min (q u) (Nat.log 2 (List.ofFn _).length + 2))).all
-      (clauseSatPad (D u).code (r u) (r u) _) = true ↔ _
-    rw [List.length_ofFn, Nat.log_pow one_lt_two, min_eq_left (hqr u),
-      all_clauseSatPad_iff le_rfl (D u), MCSP.tableFunction_ofFn_truthTable, restrictPad_self]
-  obtain ⟨f, hf_comp, hf_ver⟩ := hc u _ List.length_ofFn ((hva σ₀).2 hσ₀)
-  generalize hm : Nat.clog 2 (V.witnessLen u) = m at f hf_comp hf_ver
-  obtain rfl : m = r u := hm.symm.trans (Nat.clog_pow 2 (r u) one_lt_two)
-  rw [List.take_of_length_le (by simp only [List.length_ofFn, V, le_rfl]), hva] at hf_ver
-  exact ⟨f, hf_ver, by
-    simpa only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_add,
-      Polynomial.eval_X, Polynomial.eval_one] using hf_comp⟩
-
 /-- **Any non-trivial `P/O(log N)`-constructive property useful against `P/poly` implies
 `NEXP ⊄ P/poly`** (converse direction of [Williams2016, Theorem 1.1] for `P/poly`, taking the
 stronger `a.e.`-exclusion hypothesis `NaturalProof.IsUseful PPoly C` of Footnote 10).
@@ -855,11 +773,9 @@ theorem not_NEXP_subset_PPolyOn_of_useful_PWithAdvice_log
   obtain ⟨D, hq_pt, hr_pt, hD_pt, hD_spec⟩ :=
     exists_succinctTableauDecoder tm hpref_pt hn_pt
       (binary_max' (by polytime) (by polytime)) (fun _ => le_max_right _ _) hn_lt_T
-  obtain ⟨s, hs⟩ := exists_poly_witness_succinct_of_NEXP_subset_PPolyOn hNEXP D hq_pt hr_pt hD_pt
-    fun u => by
-      simp only [Tableau.clauseBits, Tableau.labelBits]
-      omega
-  let s_m : ℕ → ℕ := fun m => s.eval (2 * m + 1 + c * (m + 1)) + 2
+  obtain ⟨cW, hs⟩ := EasyWitness.succinctDecoderWitness_of_NEXP_subset_PPoly
+    (fun L hL => mem_PPolyOn_encBits_iff.1 (hNEXP hL)) D hq_pt hr_pt hD_pt
+  let s_m : ℕ → ℕ := fun m => cW * (2 * m + 1 + c * (m + 1) + 1) ^ cW + 2
   obtain ⟨m, ⟨f₀, hf₀⟩, hsmall, hhard⟩ := (hne.and_eventually
     ((by fun_prop : PolynomiallyBounded fun m => 2 * (c * (m + 1)) + 1).eventually_lt_two_pow.and
       (isUseful_PPoly_iff.1 huseful s_m (by dsimp only [s_m]; fun_prop)))).exists

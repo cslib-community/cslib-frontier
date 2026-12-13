@@ -117,52 +117,6 @@ private def toSubsetMultilinear {R : Type*} [CommSemiring R] {d N : ℕ} {S : Fi
     simpa only [zero_smul, add_zero, zero_mul, RingHom.id_apply, smul_eq_mul] using
       hΦ.2 j.val j.property _ u 0 c 0
 
-private lemma prod_update_apply {R : Type*} [CommMonoid R] {d N : ℕ} [DecidableEq (Fin d)]
-    (Y : Fin d → Fin N → R) (k : Fin d) (w : Fin N → R) (idx : Fin d → Fin N) :
-    ∏ m : Fin d, Function.update Y k w m (idx m) =
-      w (idx k) * ∏ m ∈ Finset.univ.erase k, Y m (idx m) := by
-  rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ k), Function.update_self]
-  exact congrArg _ (Finset.prod_congr rfl fun m hm => by
-    rw [Function.update_of_ne (Finset.ne_of_mem_erase hm)])
-
-private def extendTensor {F R : Type*} [CommSemiring F] [CommSemiring R] [Algebra F R]
-    {d N : ℕ} (T : (Fin d → Fin N → F) →ₘₗ[F] F) : (Fin d → Fin N → R) →ₘₗ[R] R where
-  toFun Y := ∑ idx : Fin d → Fin N,
-    algebraMap F R (T (fun k => Pi.single (idx k) 1)) * ∏ k : Fin d, Y k (idx k)
-  map_update_add' Y k u v := by
-    simp only [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun idx _ => ?_
-    rw [prod_update_apply, prod_update_apply, prod_update_apply, Pi.add_apply]
-    ring
-  map_update_smul' Y k c u := by
-    simp only [RingHom.id_apply, smul_eq_mul, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun idx _ => ?_
-    rw [prod_update_apply, prod_update_apply, Pi.smul_apply, smul_eq_mul]
-    ring
-
-private lemma extendTensor_apply {F R : Type*} [CommSemiring F] [CommSemiring R] [Algebra F R]
-    {d N : ℕ} (T : (Fin d → Fin N → F) →ₘₗ[F] F) (Y : Fin d → Fin N → R) :
-    extendTensor (R := R) T Y =
-      ∑ idx : Fin d → Fin N,
-        algebraMap F R (T (fun k => Pi.single (idx k) 1)) * ∏ k : Fin d, Y k (idx k) := rfl
-
-private lemma extendTensor_map {F R S : Type*} [CommSemiring F] [CommSemiring R] [CommSemiring S]
-    [Algebra F R] [Algebra F S] {d N : ℕ} (T : (Fin d → Fin N → F) →ₘₗ[F] F) (φ : R →ₐ[F] S)
-    (Y : Fin d → Fin N → R) :
-    φ (extendTensor T Y) = extendTensor T (fun k i => φ (Y k i)) := by
-  simp only [extendTensor_apply, map_sum, map_mul, map_prod, AlgHom.commutes]
-
-private lemma extendTensor_self {F : Type*} [CommSemiring F] {d N : ℕ}
-    (T : (Fin d → Fin N → F) →ₘₗ[F] F) (x : Fin d → Fin N → F) :
-    extendTensor (R := F) T x = T x := by
-  have hx : x = fun k => ∑ i : Fin N, x k i • Pi.single i (1 : F) :=
-    funext fun k => pi_eq_sum_univ' (x k)
-  conv_rhs => rw [hx, T.map_sum_finset]
-  simp only [extendTensor_apply, Algebra.algebraMap_self, RingHom.id_apply, Fintype.piFinset_univ]
-  refine Finset.sum_congr rfl fun idx _ => ?_
-  rw [T.map_smul_univ, smul_eq_mul, mul_comm]
-  simp only [RingHom.id_apply]
-
 end UniformExtension
 
 /-! ### Determinantal rank and adjugate projection on square matrices -/
@@ -3168,26 +3122,9 @@ theorem hasPartitionRank_of_large_field {F : Type*} [Field F] [Fintype F]
     let T' : (Fin d → Fin N → F) →ₘₗ[F] F := T.compLinearMap proj
     have hark' : Fintype.card F ^ A * (sliceZeroFinset (modeZero hd3) T').card ≥
         ∏ _k : {k : Fin d // k ≠ modeZero hd3}, Fintype.card F ^ N := by
-      have hcard_eq := card_sliceZeroFinset_compLinearMap_eq (modeZero hd3) T proj
-        (fun k => (hri k).surjective)
-      have hVpos : 0 < ∏ k : {k : Fin d // k ≠ modeZero hd3}, Fintype.card (V k.val) :=
-        Nat.pos_of_ne_zero (Finset.prod_ne_zero_iff.mpr fun _ _ => Fintype.card_ne_zero)
-      have hmul : (∏ k : {k : Fin d // k ≠ modeZero hd3}, Fintype.card (V k.val)) *
-            (∏ _k : {k : Fin d // k ≠ modeZero hd3}, Fintype.card F ^ N) ≤
-          (∏ k : {k : Fin d // k ≠ modeZero hd3}, Fintype.card (V k.val)) *
-            (Fintype.card F ^ A * (sliceZeroFinset (modeZero hd3) T').card) := by
-        calc (∏ k : {k : Fin d // k ≠ modeZero hd3}, Fintype.card (V k.val)) *
-              (∏ _k : {k : Fin d // k ≠ modeZero hd3}, Fintype.card F ^ N)
-            ≤ (Fintype.card F ^ A * (sliceZeroFinset (modeZero hd3) T).card) *
-              (∏ _k : {k : Fin d // k ≠ modeZero hd3}, Fintype.card (Fin N → F)) := by
-              simp only [Fintype.card_fun, Fintype.card_fin]
-              exact Nat.mul_le_mul_right _ hark0
-          _ = Fintype.card F ^ A * ((sliceZeroFinset (modeZero hd3) T).card *
-              ∏ _k : {k : Fin d // k ≠ modeZero hd3}, Fintype.card (Fin N → F)) := by ring
-          _ = Fintype.card F ^ A * ((sliceZeroFinset (modeZero hd3) T').card *
-              ∏ k : {k : Fin d // k ≠ modeZero hd3}, Fintype.card (V k.val)) := by rw [← hcard_eq]
-          _ = _ := by ring
-      exact Nat.le_of_mul_le_mul_left hmul hVpos
+      simpa only [Fintype.card_fun, Fintype.card_fin] using
+        prod_card_le_mul_card_sliceZeroFinset_compLinearMap (modeZero hd3) T proj
+          (fun k _ => (hri k).surjective) hark0
     have hprk' := hasPartitionRank_uniform_of_large_field hd3 hq T' hark'
     have hcomp : T'.compLinearMap incl = T := by
       ext x

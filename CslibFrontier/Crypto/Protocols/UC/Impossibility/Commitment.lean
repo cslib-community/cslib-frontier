@@ -39,7 +39,7 @@ result here is narrower:
   counts, not efficient machine realizations.
 Impossibility for this statistical, call-bounded notion does not by itself give impossibility of
 computational UC commitment; general bilateral protocols and the computational setting remain
-open here.
+open here (#8377, #11047).
 
 The Canetti–Fischlin impossibility proof proceeds by combining two environments against the dummy
 adversary:
@@ -164,9 +164,6 @@ while `fcom` is in state `ValComState.committed b recDel` (independent of `b`). 
   handle q recDel := pure (fcomCommittedStep q recDel)
 
 private def fcomCommittedState (recDel : Bool) : fcomCommittedView.State := recDel
-
-private def fcomRouterState (κ : ℕ) (C : Finset (Fin 2)) (s : CommitmentState) :
-    (corruptRouter C (fcom.toProtocol κ C)).State := s
 
 /-- `fcomCommittedView` makes zero oracle calls per activation. -/
 theorem fcomCommittedView_isBounded : fcomCommittedView.IsBounded 0 :=
@@ -478,23 +475,22 @@ theorem eval_exec_real_corruptReceiverEnv [DecidableEq CommitMsg] [DecidableEq O
 /-- Pre-open commit simulation of a simulator `S₁` for `C = {1}` against the bit-independent
 functionality view `fcomCommittedView`: initializes `S₁ κ {1}` and runs its activation on
 `.inr .readCommit` from `recDel = false`. -/
-def simCommit (S₁ : PlainCommitmentSim CommitMsg OpenMsg) (κ : ℕ) :
+@[expose] def simCommit (S₁ : PlainCommitmentSim CommitMsg OpenMsg) (κ : ℕ) :
     ProbComp ((RoutedNetR CommitmentOutput (PlainNetR CommitMsg OpenMsg) × (S₁ κ {1}).State) ×
       Bool) := do
   let st₀ ← (S₁ κ {1}).init
   Machine.closeProgram
-    (fcomCommittedView.runFrom (((S₁ κ {1}).handle (.inr .readCommit)).run st₀)
-      (fcomCommittedState false))
+    (fcomCommittedView.runFrom (((S₁ κ {1}).handle (.inr .readCommit)).run st₀) false)
 
 /-- Post-open opening simulation of `S₁` for `C = {1}` from post-commit state `(st₁, recDel₁)` when
 `fcom` has opened bit `b`. -/
-def simOpen (S₁ : PlainCommitmentSim CommitMsg OpenMsg)
+@[expose] def simOpen (S₁ : PlainCommitmentSim CommitMsg OpenMsg)
     (b : Bool) (κ : ℕ) (st₁ : (S₁ κ {1}).State) (recDel₁ : Bool) :
     ProbComp (RoutedNetR CommitmentOutput (PlainNetR CommitMsg OpenMsg)) :=
   (Prod.fst ∘ Prod.fst) <$> Machine.closeProgram
     ((corruptRouter ({1} : Finset (Fin 2)) (fcom.toProtocol κ {1})).runFrom
       (liftNet (((S₁ κ {1}).handle (.inr .readOpen)).run st₁))
-      (fcomRouterState κ {1} (.opened b recDel₁)))
+      (ValComState.opened b recDel₁))
 
 /-- If `S₁ κ {1}` has per-activation budget `t`, then `simCommit S₁ κ` makes at most `2 * t`
 queries. -/
@@ -503,7 +499,7 @@ theorem isQueryBounded_simCommit {S₁ : PlainCommitmentSim CommitMsg OpenMsg} {
   (hS.1.bind fun st₀ =>
     (Machine.isQueryBounded_closeProgram
       (Machine.isQueryBounded_runFrom fcomCommittedView_isBounded (hS.2 (.inr .readCommit) st₀)
-        (fcomCommittedState false))).mono (by rw [Nat.mul_one])).mono (by omega)
+        false)).mono (by rw [Nat.mul_one])).mono (by omega)
 
 /-- If `S₁ κ {1}` has per-activation budget `t`, then `simOpen S₁ b κ st₁ recDel₁` makes at most `t`
 queries. -/
@@ -514,7 +510,7 @@ theorem isQueryBounded_simOpen {S₁ : PlainCommitmentSim CommitMsg OpenMsg} {κ
   simpa only [Nat.zero_add, Nat.mul_one, liftNet] using Machine.isQueryBounded_runFrom
     (corruptRouter_fcom_isBounded κ {1})
     (Machine.isQueryBounded_liftRightProgram _ (hS.2 (.inr .readOpen) st₁))
-    (fcomRouterState κ {1} (.opened b recDel₁))
+    (ValComState.opened b recDel₁)
 
 /-- First phase of the Canetti–Fischlin corrupted-committer environment (`C = {0}`), completely
 independent of the target bit `b`: run `simCommit S₁ κ` and, if it produces a commit message `c`,

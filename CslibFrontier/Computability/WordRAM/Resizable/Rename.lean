@@ -214,9 +214,6 @@ theorem RDemonicExec.rename {f : Fin r → Fin r'} (hf : f.Injective) {w L_peak 
     refine .shrink hL hk ⟨⟨(x.comap f).regs, clear x.mem (x.frontier - 1) 1, x.frontier - 1⟩, hp,
       ?_⟩
     exact RData.ext (congrArg Data.regs (Data.extend_comap hf x.toData)).symm rfl rfl
-  | @rand dst src _ P hL hfit hp =>
-    refine .rand hL hfit fun v hv => ⟨(x.comap f).set dst v, hp v hv, ?_⟩
-    rw [RData.extend_set hf, RData.extend_comap hf]
   | seq _ _ ih₁ ih₂ | loop_iter hc _ _ ih₁ ih₂ | loopUntil_iter hc _ _ ih₁ ih₂ =>
     first
       | refine .seq (ih₁ rfl) fun z ⟨y₁, hy₁, hz⟩ => ?_

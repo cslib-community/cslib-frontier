@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Tasks
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Extend
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.MatrixFacts
 
 /-!

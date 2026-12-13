@@ -311,16 +311,17 @@ theorem CodeExecPeak.rename [DecidableEq ι] {f : Fin r₁ → Fin r₂} (hf : f
     {post : Data ι r₁ → (ι → ℕ) → Prop}
     (h : CodeExecPeak w c (x.comap f) post bound) :
     CodeExecPeak w (c.rename f) x (fun z peak => ∃ u, post u peak ∧ z = u.extend f x) bound := by
-  have hmap := h.map (Atom.rename f) (Cond.rename f) (fun u => u.extend f x)
-    (fun _ => rfl)
+  have hmap := h.map (Atom.rename f) (Cond.rename f) (fun u => u.extend f x) id
+    (fun _ => rfl) (fun _ _ => rfl)
     (fun o a b he => ⟨o.rename f, rfl, by
       rw [Op.eval_rename hf, Data.comap_extend hf, he, Option.map_some, Data.extend_extend]⟩)
-    (fun d _ ht => ⟨f d, ht, rfl, fun _ _ => by
+    (fun d t ht => ⟨f d, t, ht, rfl, fun _ => rfl, fun _ _ => by
       rw [Data.extend_set hf, Data.extend_setAddressSpace]⟩)
     (fun cd a => (Cond.holds_rename cd _).trans
       (Iff.of_eq (congrArg (fun d : Data ι r₁ => cd.Holds ⟨d.regs, fun _ => 0⟩)
         (Data.comap_extend hf a x))))
-  rwa [Data.extend_comap] at hmap
+  rw [Data.extend_comap] at hmap
+  exact hmap.mono (fun _ _ ⟨u, _, hp, hz, rfl⟩ => ⟨u, hp, hz⟩) le_rfl
 
 /-- Deterministic post-state specialization of `CodeExecPeak.rename`. -/
 theorem CodeExecPeak.rename_eq [DecidableEq ι] {f : Fin r₁ → Fin r₂} (hf : f.Injective)
