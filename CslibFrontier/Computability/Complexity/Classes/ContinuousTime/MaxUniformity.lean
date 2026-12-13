@@ -7299,23 +7299,19 @@ private theorem delimit_encRat_inv_getElem (m : ℕ) (hm : 0 < m) (r : ℕ)
   by_cases h2 : r % 2 = 0
   · simp only [h1, h2, ↓reduceIte]
   simp only [h1, h2, ↓reduceIte]
-  rcases hu : r / 2 with _ | _ | _ | _ | _ | u
-  · rw [hu]
-    rfl
-  · rw [hu]
-    rfl
-  · rw [hu]
-    rfl
-  · rw [hu]
-    rfl
-  · rw [hu]
-    rfl
-  · have h5 : r / 2 = 5 + u := by omega
-    have hu5 : 5 + u ≠ 0 ∧ 5 + u ≠ 1 ∧ 5 + u ≠ 2 ∧ 5 + u ≠ 3 ∧ 5 + u ≠ 4 := by omega
-    rw [h5, List.getD_eq_getElem?_getD, List.getElem?_append_right (by simp),
+  rcases r / 2 with _ | _ | _ | _ | _ | u
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+  · rw [show u + 1 + 1 + 1 + 1 + 1 = 5 + u by omega, List.getD_eq_getElem?_getD,
+      List.getElem?_append_right (by simp),
       show ([true, false, true, true, false] : List Bool).length = 5 from rfl,
       Nat.add_sub_cancel_left, ← List.getD_eq_getElem?_getD, bits_getD_eq_testBit]
-    simp [hu5.1, hu5.2.1, hu5.2.2.1, hu5.2.2.2.1, hu5.2.2.2.2]
+    simp only [show ¬ (5 + u = 0) by omega, show ¬ (5 + u = 1) by omega,
+      show ¬ (5 + u = 2) by omega, show ¬ (5 + u = 3) by omega, show ¬ (5 + u = 4) by omega,
+      ↓reduceIte]
 
 private theorem encRatList_inv_getElem?_iff (m : ℕ) (hm : 0 < m) (k : ℕ) :
     (encRatList (List.ofFn fun _ : Fin m => ((m : ℚ))⁻¹))[k]? = some true ↔
