@@ -111,6 +111,34 @@ theorem ConstOn.refines {f : BitString n → Bool} {z z' : BitString n} {F F' : 
     (hk : ConstOn f z F) (h : Refines z F z' F') : ConstOn f z' F' :=
   fun x y hx hy => hk x y (h.agreesOff hx) (h.agreesOff hy)
 
+/-- One direction of `constOn_congr`. -/
+private theorem ConstOn.of_support {f : BitString n → Bool} {S F F' : Finset (Fin n)}
+    {ρ ρ' : BitString n} (hS : ∀ α α', (∀ x ∈ S, α x = α' x) → f α = f α')
+    (hF : ∀ x ∈ S, x ∈ F' → x ∈ F) (hρ : ∀ x ∈ S, x ∉ F → ρ x = ρ' x)
+    (hk : ConstOn f ρ F) : ConstOn f ρ' F' := by
+  intro α α' h1 h2
+  have key : ∀ γ : BitString n, AgreesOff F' ρ' γ →
+      f γ = f (fun x => if x ∈ S then γ x else ρ x) ∧
+        AgreesOff F ρ (fun x => if x ∈ S then γ x else ρ x) := fun γ hγ =>
+    ⟨hS _ _ fun x hx => by simp [hx], fun x hx => by
+      by_cases hxS : x ∈ S
+      · simp only [hxS, ite_true]
+        rw [hγ x (fun h => hx (hF x hxS h)), hρ x hxS hx]
+      · simp [hxS]⟩
+  rw [(key α h1).1, (key α' h2).1]
+  exact hk _ _ (key α h1).2 (key α' h2).2
+
+/-- Constancy of a function with support `S` depends only on the subcube's data on `S`. -/
+theorem constOn_congr {f : BitString n → Bool} {S F F' : Finset (Fin n)} {ρ ρ' : BitString n}
+    (hS : ∀ α α', (∀ x ∈ S, α x = α' x) → f α = f α')
+    (hFS : F ∩ S = F' ∩ S) (hρ : ∀ x ∈ S, x ∉ F → ρ x = ρ' x) :
+    ConstOn f ρ F ↔ ConstOn f ρ' F' := by
+  have hFF : ∀ x ∈ S, (x ∈ F ↔ x ∈ F') := fun x hx => by
+    simpa [mem_inter, hx] using congrArg (x ∈ ·) hFS
+  exact ⟨ConstOn.of_support hS (fun x hx => (hFF x hx).2) hρ,
+    ConstOn.of_support hS (fun x hx => (hFF x hx).1)
+      fun x hx hxF => (hρ x hx fun h => hxF ((hFF x hx).1 h)).symm⟩
+
 /-- The subcube `(z, F)` is the set of points agreeing with `PartialAssignment.outside F z`. -/
 theorem agrees_outside_iff {F : Finset (Fin n)} {z x : BitString n} :
     (PartialAssignment.outside F z).Agrees x ↔ AgreesOff F z x := by

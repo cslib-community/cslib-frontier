@@ -363,50 +363,6 @@ private theorem sum_fiber_eq (h : Fin m)
 
 end RandomProcess
 
-
-
-
-/-- Constancy depends only on the values on the support. -/
-private theorem constOn_congr {f : BitString n → Bool} {S F F' : Finset (Fin n)}
-    {ρ ρ' : BitString n}
-    (hS : ∀ α α', (∀ x ∈ S, α x = α' x) → f α = f α')
-    (hFS : F ∩ S = F' ∩ S) (hρ : ∀ x ∈ S, x ∉ F → ρ x = ρ' x) :
-    ConstOn f ρ F ↔ ConstOn f ρ' F' := by
-  have hFF : ∀ x ∈ S, (x ∈ F ↔ x ∈ F') := by
-    intro x hx
-    constructor
-    · intro h
-      have : x ∈ F ∩ S := mem_inter.2 ⟨h, hx⟩
-      rw [hFS] at this
-      exact (mem_inter.1 this).1
-    · intro h
-      have : x ∈ F' ∩ S := mem_inter.2 ⟨h, hx⟩
-      rw [← hFS] at this
-      exact (mem_inter.1 this).1
-  have dir : ∀ (F F' : Finset (Fin n)) (ρ ρ' : BitString n), (∀ x ∈ S, (x ∈ F ↔ x ∈ F')) →
-      (∀ x ∈ S, x ∉ F → ρ x = ρ' x) → ConstOn f ρ F → ConstOn f ρ' F' := by
-    intro F F' ρ ρ' hF hr hk α α' h1 h2
-    let a : BitString n := fun x => if x ∈ S then α x else ρ x
-    let a' : BitString n := fun x => if x ∈ S then α' x else ρ x
-    have e1 : f α = f a := hS _ _ (fun x hx => by simp [a, hx])
-    have e2 : f α' = f a' := hS _ _ (fun x hx => by simp [a', hx])
-    rw [e1, e2]
-    apply hk
-    · intro x hx
-      by_cases hxS : x ∈ S
-      · simp only [a, hxS, ite_true]
-        rw [h1 x (fun h => hx ((hF x hxS).2 h)), hr x hxS hx]
-      · simp [a, hxS]
-    · intro x hx
-      by_cases hxS : x ∈ S
-      · simp only [a', hxS, ite_true]
-        rw [h2 x (fun h => hx ((hF x hxS).2 h)), hr x hxS hx]
-      · simp [a', hxS]
-  constructor
-  · exact dir F F' ρ ρ' hFF hρ
-  · exact dir F' F ρ' ρ (fun x hx => (hFF x hx).symm)
-      (fun x hx hxF => (hρ x hx (fun h => hxF ((hFF x hx).1 h))).symm)
-
 section Fibers
 
 variable (S : Fin m → Finset (Fin n)) (L : ℕ) (h : Fin m)
@@ -477,22 +433,16 @@ private theorem build_nonConst_iff (f : Fin m → BitString n → Bool) (β : Fi
   · rw [build_freeSet h σt hξ hU]
     exact (inter_eq_left.2 (fun x hx => hKS x (by simpa [keySet] using hU hx))).symm
   · intro x hxS hxR
-    have hne : (build h ξ U σt).1 x ≠ none := by
-      intro e
-      exact hxR (by simp [freeSet, e])
+    have hne : (build h ξ U σt).1 x ≠ none := fun e => hxR (by simp [freeSet, e])
     by_cases hx : ξ.1 x = none
     · -- `x ∈ K \ U` with lot `some h`
-      have hxU : x ∉ U := by
-        intro hxU
-        apply hne
-        simp [build, hx, hxU]
+      have hxU : x ∉ U := fun hxU => hne (by simp [build, hx, hxU])
       have e1 : (build h ξ U σt).1 x = some h := by simp [build, hx, hxU]
       simp only [assignment, e1, Option.elim, setBy]
       rw [build_cutSet h σt hξ]
       have hxK : x ∈ keySet ξ := by simp [keySet, hx]
-      by_cases hxB : x ∈ firstIn (keySet ξ \ U) σt.1 (σt.2.val % ((keySet ξ \ U).card + 1))
-      · simp [hxB]
-      · simp [hxB, hxK]
+      by_cases hxB : x ∈ firstIn (keySet ξ \ U) σt.1 (σt.2.val % ((keySet ξ \ U).card + 1)) <;>
+        simp [hxB, hxK]
     · -- `x ∉ K` with lot `some i` for some `i ≠ h`
       have e0 : (build h ξ U σt).1 x = (ξ.1 x).getD none := by simp [build, hx]
       have e0' : (build h ξ ∅ choice0).1 x = (ξ.1 x).getD none := by simp [build, hx]
@@ -504,10 +454,7 @@ private theorem build_nonConst_iff (f : Fin m → BitString n → Bool) (β : Fi
       cases ho : (ξ.1 x).getD none with
       | none => exact absurd (e0.trans ho) hne
       | some i =>
-        have hi : i ≠ h := by
-          intro hih
-          apply hout x hx
-          exact ⟨hxS, Or.inr (by rw [ho, hih])⟩
+        have hi : i ≠ h := fun hih => hout x hx ⟨hxS, Or.inr (by rw [ho, hih])⟩
         simp only [Option.elim]
         rw [build_cutSet_ne h σt hi]
 
@@ -576,13 +523,9 @@ theorem lemma_5_2 (h : Fin m) (q : ℕ → ℕ) :
           q U.card)) := by
     intro U hU σt _
     rw [mem_powerset] at hU
-    rw [build_weight L h σt hU, freeSupport, build_freeSet h σt hξ hU]
-    have := build_nonConst_iff h σt f β hS hξ hU
-    by_cases hc : NonConst f β (build h ξ U σt) h
-    · rw [ite_eq_left hc, ite_eq_left (this.1 hc)]
-      ring
-    · rw [ite_eq_right hc, ite_eq_right (fun h' => hc (this.2 h'))]
-      ring
+    rw [build_weight L h σt hU, freeSupport, build_freeSet h σt hξ hU,
+      if_congr (build_nonConst_iff h σt f β hS hξ hU) rfl rfl]
+    ring
   have e2 : ∀ U ∈ (keySet ξ).powerset, ∀ σt ∈ (univ : Finset (Choice n)),
       weight L (build h ξ U σt) * q (freeSupport S (build h ξ U σt).1 h + 1)
       = outerWeight L ξ * (L ^ (keySet ξ \ U).card * q (U.card + 1)) := by
