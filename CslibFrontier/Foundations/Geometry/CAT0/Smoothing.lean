@@ -7,9 +7,11 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.CAT0.InductiveMean
+public import CslibFrontier.Foundations.Geometry.CAT0.Basic
+import CslibFrontier.Foundations.Geometry.CAT0.InductiveMean
 public import CslibFrontier.Foundations.Probability.NoiseHypercontractive
 import CslibFrontier.Foundations.Geometry.CAT0.Exchange
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 
 /-!
 # Smoothing placements of words by resampling letters
@@ -60,7 +62,7 @@ open scoped BigOperators
 
 namespace Cslib.CAT0.Smoothing
 
-variable {A : Type*} [Fintype A] [DecidableEq A] [Nonempty A]
+variable {A : Type*} [Fintype A] [DecidableEq A]
 
 /-- The seeds of one letter: `K` seeds keep it, `K'` seeds per letter replace it. -/
 abbrev Seed (A : Type*) (K K' : ℕ) : Type _ := Fin K ⊕ (Fin K' × A)
@@ -77,12 +79,16 @@ abbrev Seed (A : Type*) (K K' : ℕ) : Type _ := Fin K ⊕ (Fin K' × A)
 omit [DecidableEq A] in
 /-- **One seed**: a uniform seed keeps the letter with probability `ρ` and otherwise draws a
 uniform letter. -/
-theorem expect_seed {K K' : ℕ} (hK' : 0 < K') (H : A → ℝ) (a : A) :
+theorem expect_seed {K K' : ℕ} (hK : 0 < K + K') (H : A → ℝ) (a : A) :
     𝔼 s : Seed A K K', H (out s a) = keep A K K' * H a + (1 - keep A K K') * 𝔼 c, H c := by
+  have : Nonempty A := ⟨a⟩
   have hn : (0 : ℝ) < Fintype.card A := by exact_mod_cast Fintype.card_pos
   have hS : (0 : ℝ) < K + K' * Fintype.card A := by
-    have : (0 : ℝ) < K' := by exact_mod_cast hK'
-    positivity
+    rcases Nat.eq_zero_or_pos K with h | h
+    · subst K
+      have : 0 < K' := by omega
+      positivity
+    · positivity
   rw [Finset.expect_eq_sum_div_card, Finset.card_univ, Fintype.card_sum, Fintype.card_prod,
     Fintype.card_fin, Fintype.card_fin, Fintype.sum_sum_type, Fintype.sum_prod_type]
   simp only [out, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
@@ -93,6 +99,18 @@ theorem expect_seed {K K' : ℕ} (hK' : 0 < K') (H : A → ℝ) (a : A) :
   ring
 
 /-! ### Resampling words -/
+
+omit [Fintype A] [DecidableEq A] in
+private theorem seed_nonempty {K K' : ℕ} (hK : 0 < K + K') (a : A) :
+    Nonempty (Seed A K K') := by
+  by_cases h : 0 < K
+  · exact ⟨.inl ⟨0, h⟩⟩
+  · exact ⟨.inr (⟨0, by omega⟩, a)⟩
+
+omit [Fintype A] [DecidableEq A] in
+private theorem seeds_nonempty {ι : Type*} {K K' : ℕ} (hK : 0 < K + K') (x : ι → A) :
+    Nonempty (ι → Seed A K K') :=
+  ⟨fun i => Classical.choice (seed_nonempty hK (x i))⟩
 
 section Words
 
@@ -105,7 +123,7 @@ private def resampOn (l : List ι) (r : ι → Seed A K K') (x : ι → A) : ι 
 /-- Resample all coordinates with the given seeds. -/
 @[expose] def resample (r : ι → Seed A K K') (x : ι → A) : ι → A := fun i => out (r i) (x i)
 
-omit [Fintype A] [DecidableEq A] [Nonempty A] [Fintype ι] in
+omit [Fintype A] [DecidableEq A] [Fintype ι] in
 private theorem resampOn_cons {i : ι} {l : List ι} (r : ι → Seed A K K') (x : ι → A) :
     resampOn (i :: l) r x = Function.update (resampOn l r x) i (out (r i) (x i)) := by
   ext j
@@ -113,7 +131,7 @@ private theorem resampOn_cons {i : ι} {l : List ι} (r : ι → Seed A K K') (x
   · subst hj; simp [resampOn]
   · simp [resampOn, hj]
 
-omit [Fintype A] [DecidableEq A] [Nonempty A] [Fintype ι] in
+omit [Fintype A] [DecidableEq A] [Fintype ι] in
 private theorem resampOn_update_seed {i : ι} {l : List ι} (hi : i ∉ l) (r : ι → Seed A K K')
     (s : Seed A K K') (x : ι → A) : resampOn l (Function.update r i s) x = resampOn l r x := by
   ext j
@@ -122,7 +140,7 @@ private theorem resampOn_update_seed {i : ι} {l : List ι} (hi : i ∉ l) (r : 
     simp [resampOn, hj, Function.update_of_ne this]
   · simp [resampOn, hj]
 
-omit [Fintype A] [DecidableEq A] [Nonempty A] [Fintype ι] in
+omit [Fintype A] [DecidableEq A] [Fintype ι] in
 private theorem update_resampOn {i : ι} {l : List ι} (hi : i ∉ l) (r : ι → Seed A K K') (x : ι → A)
     (c : A) : Function.update (resampOn l r x) i c = resampOn l r (Function.update x i c) := by
   ext j
@@ -133,20 +151,21 @@ private theorem update_resampOn {i : ι} {l : List ι} (hi : i ∉ l) (r : ι �
 omit [DecidableEq A] in
 /-- **Resampling is the noise**: the mean over uniform seeds of a function of the word resampled on
 a list of distinct coordinates is the composition of their noise operators. -/
-private theorem expect_resampOn (hK' : 0 < K') :
+private theorem expect_resampOn (hK : 0 < K + K') :
     ∀ (l : List ι), l.Nodup → ∀ (φ : (ι → A) → ℝ) (x : ι → A),
       𝔼 r : ι → Seed A K K', φ (resampOn l r x) = Probability.noiseL (keep A K K') l φ x := by
   classical
-  have : Nonempty (Seed A K K') := ⟨.inr (⟨0, hK'⟩, Classical.arbitrary A)⟩
   intro l
   induction l with
   | nil =>
     intro _ φ x
+    have := seeds_nonempty hK x
     have h0 : ∀ r : ι → Seed A K K', resampOn [] r x = x := fun r => by ext j; simp [resampOn]
     simp only [h0, Finset.expect_const univ_nonempty]
     rfl
   | cons i l ih =>
     intro hnd φ x
+    have := seed_nonempty hK (x i)
     have hi : i ∉ l := (List.nodup_cons.1 hnd).1
     have hl : l.Nodup := (List.nodup_cons.1 hnd).2
     calc 𝔼 r : ι → Seed A K K', φ (resampOn (i :: l) r x)
@@ -163,22 +182,22 @@ private theorem expect_resampOn (hK' : 0 < K') :
             (Function.update x i (out s (x i))) :=
           Finset.expect_congr rfl fun s _ => ih hl φ _
       _ = Probability.noiseL (keep A K K') (i :: l) φ x := by
-          rw [expect_seed hK' (fun c => Probability.noiseL (keep A K K') l φ
+          rw [expect_seed hK (fun c => Probability.noiseL (keep A K K') l φ
             (Function.update x i c)) (x i)]
           simp only [Function.update_eq_self]
           rfl
 
-omit [Fintype A] [DecidableEq A] [Nonempty A] in
+omit [Fintype A] [DecidableEq A] in
 private theorem resampOn_univ (r : ι → Seed A K K') (x : ι → A) :
     resampOn (univ : Finset ι).toList r x = resample r x := by
   ext j; simp [resampOn, resample]
 
 omit [DecidableEq A] in
 /-- **Resampling all coordinates is the full noise.** -/
-theorem expect_resample (hK' : 0 < K') (φ : (ι → A) → ℝ) (x : ι → A) :
+theorem expect_resample (hK : 0 < K + K') (φ : (ι → A) → ℝ) (x : ι → A) :
     𝔼 r : ι → Seed A K K', φ (resample r x) =
       Probability.noiseL (keep A K K') (univ : Finset ι).toList φ x := by
-  rw [← expect_resampOn hK' _ (Finset.nodup_toList _) φ x]
+  rw [← expect_resampOn hK _ (Finset.nodup_toList _) φ x]
   simp only [resampOn_univ]
 
 end Words
@@ -211,11 +230,11 @@ private theorem seed_average {α : Type*} [Fintype α] [Nonempty α] (G : α →
 omit [DecidableEq A] in
 /-- **Smoothing contracts**: smoothed images of two words are at most the mean distance of the
 images of the resampled words apart. -/
-theorem dist_smooth_le (hK' : 0 < K') (f : (ι → A) → Y) (x y : ι → A) :
+theorem dist_smooth_le (hK : 0 < K + K') (f : (ι → A) → Y) (x y : ι → A) :
     dist (smooth K K' f x) (smooth K K' f y) ≤
       𝔼 r : ι → Seed A K K', dist (f (resample r x)) (f (resample r y)) := by
   classical
-  have : Nonempty (Seed A K K') := ⟨.inr (⟨0, hK'⟩, Classical.arbitrary A)⟩
+  have := seeds_nonempty hK x
   have h := dist_imean_le (seedSeq K K' f x) (seedSeq K K' f y)
     (Fintype.card (ι → Seed A K K') - 1)
   refine h.trans (le_of_eq (seed_average _ _ ?_))
@@ -225,10 +244,10 @@ theorem dist_smooth_le (hK' : 0 < K') (f : (ι → A) → Y) (x y : ι → A) :
 omit [DecidableEq A] in
 /-- **Displacement by smoothing**: the squared distance from any point to a smoothed image is at
 most the mean squared distance to the images of the resampled words. -/
-theorem dist_smooth_sq_le (hK' : 0 < K') (f : (ι → A) → Y) (z : Y) (x : ι → A) :
+theorem dist_smooth_sq_le (hK : 0 < K + K') (f : (ι → A) → Y) (z : Y) (x : ι → A) :
     dist z (smooth K K' f x) ^ 2 ≤ 𝔼 r : ι → Seed A K K', dist z (f (resample r x)) ^ 2 := by
   classical
-  have : Nonempty (Seed A K K') := ⟨.inr (⟨0, hK'⟩, Classical.arbitrary A)⟩
+  have := seeds_nonempty hK x
   have h := dist_imean_sq_le (seedSeq K K' f x) z (Fintype.card (ι → Seed A K K') - 1)
   refine h.trans (le_of_eq (seed_average _ _ ?_))
   intro k hk
@@ -243,7 +262,7 @@ section Profiles
 variable {ι : Type*} [Fintype ι] [DecidableEq ι] {K K' : ℕ}
   {Y : Type*} [MetricSpace Y] [CompleteCAT0Space Y]
 
-omit [Fintype A] [DecidableEq A] [Nonempty A] [Fintype ι] in
+omit [Fintype A] [DecidableEq A] [Fintype ι] in
 theorem resample_update (r : ι → Seed A K K') (x : ι → A) (i : ι) (a : A) :
     resample r (Function.update x i a) = Function.update (resample r x) i (out (r i) a) := by
   ext j
@@ -255,11 +274,11 @@ omit [DecidableEq A] in
 /-- **Profiles of the smoothed placement** [OpenAI2026HamiltonianPermanent, proof of Lemma 6.3]:
 a one-coordinate change of the smoothed placement is at most the mean over the seeds of the same
 change of the original placement at the resampled background. -/
-theorem dist_smooth_update_le (hK' : 0 < K') (f : (ι → A) → Y) (x : ι → A) (i : ι) (a b : A) :
+theorem dist_smooth_update_le (hK : 0 < K + K') (f : (ι → A) → Y) (x : ι → A) (i : ι) (a b : A) :
     dist (smooth K K' f (Function.update x i a)) (smooth K K' f (Function.update x i b)) ≤
       𝔼 r : ι → Seed A K K', dist (f (Function.update (resample r x) i a))
         (f (Function.update (resample r x) i b)) := by
-  refine (dist_smooth_le hK' f _ _).trans (Finset.expect_le_expect fun r _ => ?_)
+  refine (dist_smooth_le hK f _ _).trans (Finset.expect_le_expect fun r _ => ?_)
   rw [resample_update, resample_update]
   rcases h : r i with k | ⟨k', c⟩
   · simp [out]
@@ -274,31 +293,32 @@ private theorem expect_noiseL (ρ : ℝ) :
     change 𝔼 x, Probability.noise ρ i (Probability.noiseL ρ l φ) x = _
     unfold Probability.noise
     rw [Finset.expect_add_distrib, ← Finset.mul_expect, ← Finset.mul_expect,
-      Fintype.expect_expect_update (Probability.noiseL ρ l φ) i, expect_noiseL ρ l φ]
+      Fintype.expect_expect_update_pi (X := fun _ : ι => A) (Probability.noiseL ρ l φ) i,
+      expect_noiseL ρ l φ]
     ring
 
 omit [DecidableEq A] in
 /-- **Resampling preserves means** of functions of the resampled word. -/
-theorem expect_expect_resample (hK' : 0 < K') (φ : (ι → A) → ℝ) :
+theorem expect_expect_resample (hK : 0 < K + K') (φ : (ι → A) → ℝ) :
     𝔼 x, 𝔼 r : ι → Seed A K K', φ (resample r x) = 𝔼 x, φ x := by
-  simp only [expect_resample hK']
+  simp only [expect_resample hK]
   exact expect_noiseL _ _ φ
 
 omit [DecidableEq A] in
 /-- **Squared profiles do not increase in the mean** under smoothing. -/
-theorem expect_dist_smooth_update_sq_le (hK' : 0 < K') (f : (ι → A) → Y) (i : ι) (a b : A) :
+theorem expect_dist_smooth_update_sq_le (hK : 0 < K + K') (f : (ι → A) → Y) (i : ι) (a b : A) :
     𝔼 x, dist (smooth K K' f (Function.update x i a)) (smooth K K' f (Function.update x i b)) ^ 2
       ≤ 𝔼 x, dist (f (Function.update x i a)) (f (Function.update x i b)) ^ 2 := by
-  refine le_of_le_of_eq ?_ (expect_expect_resample (K := K) hK'
+  refine le_of_le_of_eq ?_ (expect_expect_resample (K := K) hK
     (fun y => dist (f (Function.update y i a)) (f (Function.update y i b)) ^ 2))
   exact Finset.expect_le_expect fun x _ =>
-    (pow_le_pow_left₀ dist_nonneg (dist_smooth_update_le hK' f x i a b) 2).trans
+    (pow_le_pow_left₀ dist_nonneg (dist_smooth_update_le hK f x i a b) 2).trans
       (Finset.sq_expect_le_expect_sq _ _)
 
-omit [DecidableEq A] [Nonempty A] in
+omit [DecidableEq A] in
 theorem keep_nonneg (K K' : ℕ) : 0 ≤ keep A K K' := by unfold keep; positivity
 
-omit [DecidableEq A] [Nonempty A] in
+omit [DecidableEq A] in
 theorem keep_le_one (K K' : ℕ) : keep A K K' ≤ 1 := by
   unfold keep
   rcases Nat.eq_zero_or_pos K with hK | hK
@@ -312,21 +332,22 @@ omit [DecidableEq A] in
 hypercontractivity of the noise, the `(2 + η)`-th moment of a one-coordinate change of the smoothed
 placement over uniform backgrounds is at most the `(2 + η) / 2`-th power of the mean square of the
 same change of the original placement. -/
-theorem expect_dist_smooth_update_rpow_le (hK' : 0 < K') {η : ℝ} (hη0 : 0 ≤ η) (hη1 : η ≤ 1)
+theorem expect_dist_smooth_update_rpow_le (hK : 0 < K + K') {η : ℝ} (hη0 : 0 ≤ η) (hη1 : η ≤ 1)
     (hη : keep A K K' ^ 2 * (1 + η * (2 + keep A K K' * ((Fintype.card A : ℝ) - 1))) ≤
       1 + η / 2)
     (f : (ι → A) → Y) (i : ι) (a b : A) :
     𝔼 x, dist (smooth K K' f (Function.update x i a)) (smooth K K' f (Function.update x i b)) ^
         (2 + η) ≤
       (𝔼 x, dist (f (Function.update x i a)) (f (Function.update x i b)) ^ 2) ^ ((2 + η) / 2) := by
+  have : Nonempty A := ⟨a⟩
   set φ : (ι → A) → ℝ := fun y => dist (f (Function.update y i a)) (f (Function.update y i b))
   have hφ : ∀ y, 0 ≤ φ y := fun y => dist_nonneg
   have hpt : ∀ x, dist (smooth K K' f (Function.update x i a))
       (smooth K K' f (Function.update x i b)) ^ (2 + η) ≤
       Probability.noiseL (keep A K K') (univ : Finset ι).toList φ x ^ (2 + η) := fun x => by
     refine Real.rpow_le_rpow dist_nonneg ?_ (by linarith)
-    rw [← expect_resample hK' φ x]
-    exact dist_smooth_update_le hK' f x i a b
+    rw [← expect_resample hK φ x]
+    exact dist_smooth_update_le hK f x i a b
   refine (Finset.expect_le_expect fun x _ => hpt x).trans ?_
   exact Probability.expect_noiseL_rpow_le (keep_nonneg K K') (keep_le_one K K') hη0 hη1 hη _
     (Finset.nodup_toList _) φ hφ fun x y hxy => by
@@ -345,7 +366,6 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι] {K K' : ℕ}
 private noncomputable def kern (K K' : ℕ) (a c : A) : ℝ :=
   ((univ.filter fun s : Seed A K K' => out s a = c).card : ℝ) / Fintype.card (Seed A K K')
 
-omit [Nonempty A] in
 private theorem kern_comm (K K' : ℕ) (a c : A) : kern K K' a c = kern K K' c a := by
   unfold kern
   congr 2
@@ -366,7 +386,6 @@ private theorem kern_comm (K K' : ℕ) (a c : A) : kern K K' a c = kern K K' c a
     rw [hmem, hφ]
     exact hs
 
-omit [Nonempty A] in
 /-- **The kernel identity**: the mean over seeds of a function of the resampled word is the sum
 over words weighted by the product of the one-letter kernels. -/
 private theorem expect_resample_eq_sum (v : ι → A) (F : (ι → A) → ℝ) :
@@ -386,7 +405,6 @@ private theorem expect_resample_eq_sum (v : ι → A) (F : (ι → A) → ℝ) :
   push_cast
   ring
 
-omit [Nonempty A] in
 /-- The kernel identity for functions of pairs of words, with uniform first words. -/
 private theorem sum_prod_kern (G : (ι → A) → (ι → A) → ℝ) :
     ∑ v : ι → A, ∑ v' : ι → A, (∏ i, kern K K' (v i) (v' i) / Fintype.card A) * G v v' =
@@ -403,12 +421,18 @@ omit [DecidableEq A] in
 /-- **Displacement by resampling** [OpenAI2026HamiltonianPermanent, Equation (5.3)]: by the
 coordinate-exchange inequality, the mean squared distance between the images of a uniform word and
 of its resampling is at most `1 - ρ` times the sum of the one-coordinate pair variances. -/
-theorem expect_dist_resample_sq_le (hK' : 0 < K') {Y : Type*} [MetricSpace Y]
+theorem expect_dist_resample_sq_le (hK : 0 < K + K') {Y : Type*} [MetricSpace Y]
     [CompleteCAT0Space Y] (f : (ι → A) → Y) :
     𝔼 x, 𝔼 r : ι → Seed A K K', dist (f x) (f (resample r x)) ^ 2 ≤
       (1 - keep A K K') * ∑ i, 𝔼 x, 𝔼 c, dist (f x) (f (Function.update x i c)) ^ 2 := by
   classical
-  have : Nonempty (Seed A K K') := ⟨.inr (⟨0, hK'⟩, Classical.arbitrary A)⟩
+  rcases isEmpty_or_nonempty ι with hi | hi
+  · have h (r : ι → Seed A K K') (x : ι → A) : resample r x = x := Subsingleton.elim _ _
+    simp [h]
+  rcases isEmpty_or_nonempty A with hA | hA
+  · have : IsEmpty (ι → A) := ⟨fun x => hA.false (x (Classical.choice hi))⟩
+    simp
+  have := seed_nonempty hK (Classical.arbitrary A)
   have hn : (0 : ℝ) < Fintype.card A := by exact_mod_cast Fintype.card_pos
   have hex := Cslib.CAT0.sum_mul_dist_sq_le_sum_exchange (α := fun _ : ι => A)
     (fun _ a c => kern K K' a c / Fintype.card A)
@@ -427,7 +451,7 @@ theorem expect_dist_resample_sq_le (hK' : 0 < K') {Y : Type*} [MetricSpace Y]
     simp
   rw [eval_seed (fun s : Seed A K K' =>
     dist (f v) (f (Function.update v i (out s (v i)))) ^ 2),
-    expect_seed hK' (fun c => dist (f v) (f (Function.update v i c)) ^ 2) (v i)]
+    expect_seed hK (fun c => dist (f v) (f (Function.update v i c)) ^ 2) (v i)]
   simp
 
 end Kernel
