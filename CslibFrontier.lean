@@ -6747,6 +6747,7 @@ public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.Basic
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.NegTriangleSubcubic
 public import CslibFrontier.Computability.Circuit.Boolean.Parity
 public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol.MinorityContraction
+public import CslibFrontier.Computability.Interactive.RbrKnowledge.Basic
 public import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt.RandomPads
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Recursive
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.OrderedFamily
