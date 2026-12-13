@@ -10789,6 +10789,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.TQBF
 public import CslibFrontier.Computability.Interactive.Debate.SignedTwoBlock
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Neighborhood
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastAlgorithm
+public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Hasse
 public import CslibFrontier.Languages.Probabilistic.Semantics
 public import CslibFrontier.Computability.Distributed.MutualExclusion.Bakery.Defs
@@ -17369,4 +17370,3 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Polar
 public import CslibFrontier.Foundations.Data.List.Filter
 public import CslibFrontier.Algorithms.ShortestPaths.Walk
 public import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
-public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity

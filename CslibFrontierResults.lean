@@ -373,6 +373,7 @@ import CslibFrontierResults.Entries.OracleBQP
 import CslibFrontierResults.Entries.CostScalingMinCostFlow
 import CslibFrontierResults.Entries.CombinatorialAuctionQueryComm
 import CslibFrontierResults.Entries.FregePigeonhole
+import CslibFrontierResults.Entries.ContinuousTimeMaxFCLOG
 import CslibFrontierResults.Entries.TwoSATWordRAM
 import CslibFrontierResults.Entries.MultiStructuralGames
 import CslibFrontierResults.Entries.ArithmeticCircuitLowerBounds
@@ -571,4 +572,3 @@ import CslibFrontierResults.Entries.MajorityMultiplicativeComplexity
 import CslibFrontierResults.Entries.BimatrixNashHardness
 import CslibFrontierResults.Entries.MarkovFischerInverter
 import CslibFrontierResults.Entries.SatisfiabilityHypothesis
-import CslibFrontierResults.Entries.ContinuousTimeMaxFCLOG
