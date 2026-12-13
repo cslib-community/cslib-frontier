@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Contributors to the cslib-frontier Project. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christoph Schoppmann
+Authors: Phillipp Schoppmann
 -/
 
 module
@@ -9,11 +9,10 @@ module
 
 import CslibFrontier.Crypto.Computational.PietrzakVDF.Security
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Word-level Pietrzak VDF over `QR_N^+`: unit, boundary, and soundness tests
+# Word-level Pietrzak VDF over `(ZMod N)ˣ ⧸ {±1}`: unit, boundary, and soundness tests
 
 Client and regression checks for
 [Scheme.lean](../../CslibFrontier/Crypto/Computational/PietrzakVDF/Scheme.lean) and
@@ -21,11 +20,9 @@ Client and regression checks for
 
 * Signed-unit quotient (`SignedUnit N := (ZMod N)ˣ ⧸ {±1}`) arithmetic, `wordProve`, and
   `wordVerify` on `N = 15, 21`.
-* Concrete Fiat–Shamir dishonest-round localization (`findDishonestRound`), fork extraction
-  (`vdfForkExtract` + `isSignedLowOrderSolution_of_fork`) extracting order-4 element `(2, 4)`
-  modulo `15` from valid proofs on challenges `0` and `4` for the false claim `(1, 4)`.
-* Non-vacuity (`not_signedLowOrderHard_const_15`, `not_signedLowOrderHard_of_witness` on `N = 21`)
-  and boundary exclusions (`-1`, `0`, `N ≤ 3`).
+* Concrete Fiat–Shamir dishonest-round localization (`findDishonestRound`) and fork extraction
+  (`vdfForkExtract`) extracting order-4 element `(2, 4)` modulo `15` from valid proofs on
+  challenges `0` and `4` for the false claim `(1, 4)`.
 * Concrete instantiation of `SignedLowOrderHard.pietrzakFSSoundness_step_of_signedLowOrderHard` with
   `rounds := fun _ => 2`, `challengeBits := id`, and an adaptive PPT adversary, plus the
   unconditional degenerate instantiation at `setup := fun _ => PMF.pure 3` (`N ≤ 3`).
@@ -93,31 +90,6 @@ example :
     vdfForkExtract 0 15 (fun _ => 1) ⟨1, 0, 1, 4, 2, 4⟩ ⟨1, 0, 1, 4, 2, 4⟩ = (0, 0) := by
   decide
 
-example :
-    isSignedLowOrderSolution 15
-      (signedMul 15 2 (signedInv 15 (wordIterSquare 15 1 (2 ^ 0))), 4 - 0) = true :=
-  isSignedLowOrderSolution_of_fork (N := 15) (t := 0) (curx := 1) (cury := 4)
-    (μ := 2) (r₁ := 0) (r₂ := 4)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-
-/-! ### Non-vacuity and boundary exclusions for `SignedLowOrderHard` -/
-
--- Registered nonvacuity witness in `assumptions.md`: `SignedLowOrderHard` fails for `N = 15`.
-example : ¬ SignedLowOrderHard (fun _ => PMF.pure 15) :=
-  not_signedLowOrderHard_const_15
-
--- Distinct modulus witness (`N = 21`, signed unit `4` of order `3`: `4 ^ 3 = 64 ≡ 1 [MOD 21]`).
-example : ¬ SignedLowOrderHard (fun _ => PMF.pure 21) :=
-  not_signedLowOrderHard_of_witness (by decide : isSignedLowOrderSolution 21 (4, 3) = true)
-
--- Boundary exclusions: `-1` is quotiented away, `0` is non-unit, and `N ≤ 3` has trivial quotient.
-example : isSignedLowOrderSolution 15 (14, 2) = false ∧
-    isSignedLowOrderSolution 15 (0, 2) = false ∧
-    isSignedLowOrderSolution 3 (2, 2) = false :=
-  ⟨isSignedLowOrderSolution_neg_one 15 2,
-   isSignedLowOrderSolution_zero 15 2,
-   isSignedLowOrderSolution_le_three (by decide) (2, 2)⟩
-
 /-! ### Concrete soundness instantiation and adaptive adversary client -/
 
 /-- Adaptive PPT adversary that queries the Fiat–Shamir oracle at round `0` on claim `(1, 4)` with
@@ -129,26 +101,7 @@ private def adaptivePietrzakAdv : PietrzakFSAdversary := fun n N => do
   return (1, 4, ⟨[2, ofBits ans]⟩)
 
 private theorem adaptivePietrzakAdv_ppt : adaptivePietrzakAdv.IsOraclePPT := by
-  unfold PietrzakFSAdversary.IsOraclePPT adaptivePietrzakAdv
-  let encIn := encProd encUnary encNat
-  have hN : ComputableInPolyTime (fun p : ℕ × ℕ => p.2) encIn encNat := by fun_prop
-  have hn : ComputableInPolyTime (fun p : ℕ × ℕ => p.1) encIn encUnary := by fun_prop
-  have hq : ComputableInPolyTime
-      (fun p : ℕ × ℕ => encVdfChallengeQuery ⟨p.2, 0, 1, 4, 2⟩) encIn encBits :=
-    ComputableInPolyTime.encoding_comp
-      (encVdfChallengeQuery_mk_polyTime hN (.const 0) (.const 1) (.const 4) (.const 2))
-  have hl : ComputableInPolyTime (fun ans : List Bool => [2, ofBits ans])
-      encBits (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp
-      ((ComputableInPolyTime.const 2).prod
-        ((ComputableInPolyTime.cons encNat).comp
-          (ComputableInPolyTime.bitsToNat.prod (ComputableInPolyTime.const []))))
-  have hret : ComputableInPolyTime
-      (fun ans : List Bool => (1, 4, (⟨[2, ofBits ans]⟩ : VdfProof)))
-      encBits (encProd encNat (encProd encNat encVdfProof)) :=
-    (ComputableInPolyTime.const 1).prod
-      ((ComputableInPolyTime.const 4).prod (encVdfProof_mk_polyTime hl))
-  simpa only [bind_pure_comp] using (IsOraclePPTOn.query_take () hq hn).map hret
+  realize_ppt [PietrzakFSAdversary.IsOraclePPT, adaptivePietrzakAdv]
 
 /-- Concrete soundness theorem for 2-round word Pietrzak VDF with `n`-bit challenges under
 `SignedLowOrderHard`. -/

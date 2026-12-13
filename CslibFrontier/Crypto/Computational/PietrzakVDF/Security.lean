@@ -1,43 +1,40 @@
 /-
 Copyright (c) 2026 Contributors to the cslib-frontier Project. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christoph Schoppmann
+Authors: Phillipp Schoppmann
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PietrzakVDF.Scheme
-public import CslibFrontier.Crypto.Computational.StrongRSA
+public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Crypto.Negligible.Basic
-public import CslibFrontier.Computability.Probabilistic.OracleSimulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
+public import CslibFrontier.Computability.Probabilistic.PPT
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Replay
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.QueryBounds
-import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling.BitString
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Forking
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Soundness of word-level Pietrzak VDF in the random-oracle model
 
-This module formalizes the low-order assumption `SignedLowOrderHard` over the signed-unit quotient
-`SignedUnit N := (ZMod N)ˣ ⧸ {±1}` (`QR_N^+`), non-vacuity and boundary exclusions, deterministic
-forking extraction from two distinct challenges at the first dishonest halving round, and the
-certified strict-PPT Fiat–Shamir soundness reduction `PietrzakFSSoundness`.
+This module formalizes the low-order assumption `SignedLowOrderHard` over the full signed-unit
+quotient `SignedUnit N := (ZMod N)ˣ ⧸ {±1}` (order `φ(N)/2` for `N ≥ 3`, distinct from the
+index-2 subgroup `QR_N^+ = QR_N / {±1}` of signed quadratic residues used for Blum safe-prime
+moduli in Pietrzak [2019] and Boneh–Bünz–Fisch [2018]), non-vacuity and boundary exclusions,
+deterministic forking extraction from two distinct challenges at the first dishonest halving round,
+and the certified strict-PPT Fiat–Shamir soundness reduction `PietrzakFSSoundness`.
 
 ## Main definitions
 
@@ -84,28 +81,6 @@ non-identity signed unit (`u ≠ 1`), exponent `2 ≤ e`, and `u ^ e = 1` in `Si
   isSignedUnit N sol.1 && decide (sol.1 ≠ 1) && decide (2 ≤ sol.2) &&
     decide (signedPow N sol.1 sol.2 = 1)
 
-@[fun_prop]
-theorem computableInPolyTime_isSignedLowOrderSolution :
-    ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => isSignedLowOrderSolution p.1 p.2)
-      (encProd encNat (encProd encNat encNat)) encBool := by
-  let encIn := encProd encNat (encProd encNat encNat)
-  have hN : ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => p.1) encIn encNat := by fun_prop
-  have hu : ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => p.2.1) encIn encNat := by fun_prop
-  have he : ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => p.2.2) encIn encNat := by fun_prop
-  have h1 := computableInPolyTime_isSignedUnit hN hu
-  have h2 : ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => decide (p.2.1 ≠ 1)) encIn encBool := by
-    have : ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => decide (p.2.1 = 1)) encIn encBool :=
-      ComputableInPolyTime.decide_eq' hu (ComputableInPolyTime.const 1)
-    have hnot :
-        ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => !decide (p.2.1 = 1)) encIn encBool := by
-      fun_prop
-    simpa only [decide_not] using hnot
-  have h3 := ComputableInPolyTime.binary_le' (ComputableInPolyTime.const 2) he
-  have h4 := ComputableInPolyTime.decide_eq' (computableInPolyTime_signedPow hN hu he)
-    (ComputableInPolyTime.const 1)
-  unfold isSignedLowOrderSolution
-  fun_prop
-
 theorem isSignedLowOrderSolution_iff {N u e : ℕ} :
     isSignedLowOrderSolution N (u, e) = true ↔
       ∃ hu : isSignedUnit N u = true, signedUnitOf N u hu ≠ 1 ∧ 2 ≤ e ∧
@@ -142,17 +117,21 @@ abbrev SignedLowOrderAdversary.IsPPT (A : SignedLowOrderAdversary) : Prop :=
 
 /-- The **computational signed-unit low-order hardness assumption**: no uniform strict-PPT
 adversary finds a nontrivial low-order element `(u, e)` (`u ≠ 1`, `2 ≤ e`, `u ^ e = 1`) in the
-signed-unit quotient `SignedUnit N := (ZMod N)ˣ ⧸ {±1}` (`QR_N^+`) generated by `setup`, except
+full signed-unit quotient `SignedUnit N := (ZMod N)ˣ ⧸ {±1}` generated by `setup`, except
 with negligible probability.
 
 This definition is **novel to this library**: it captures low-order hardness in the `{±1}` quotient
-`SignedUnit N` ([BonehBunzFisch2018]; background context also in [Pietrzak2019]; eliminating the
-unconditional order-2 element `-1 ∈ (ZMod N)ˣ`), quantifies over an arbitrary modulus sampler
-`setup : ℕ → PMF ℕ`, allows binary-encoded exponents `2 ≤ e`, and charges uniform strict-PPT
-adversaries (`SignedLowOrderAdversary.IsPPT`). It is implied by hardness of factoring safe-prime
-RSA moduli and closely related to `StrongRSA` (while differing on group structure and oracleless
-root/order extraction); it is plausible for safe-prime RSA/unknown-order moduli and false when
-`setup` produces moduli with small nontrivial quotient order such as `N = 15`. -/
+`SignedUnit N = (ZMod N)ˣ ⧸ {±1}` (background context in [BonehBunzFisch2018] and [Pietrzak2019];
+eliminating the unconditional order-2 element `-1 ∈ (ZMod N)ˣ`), quantifies over an arbitrary
+modulus sampler `setup : ℕ → PMF ℕ`, allows binary-encoded exponents `2 ≤ e`, and charges uniform
+strict-PPT adversaries (`SignedLowOrderAdversary.IsPPT`). Unlike the signed quadratic-residue
+subgroup `QR_N^+ = QR_N / {±1}` used for Blum safe-prime moduli `N = p * q` in [BonehBunzFisch2018]
+and [Pietrzak2019] (which has odd order `p' * q'` and no order-2 elements), `(ZMod N)ˣ ⧸ {±1}` has
+index-2 larger even order `φ(N)/2` and contains a nontrivial order-2 element for every odd
+composite `N = p * q` (e.g. `4 mod 15`, `8 mod 21`), finding which factors `N`. Related to
+`StrongRSA` (differing on group structure and order vs root extraction); it is plausible for
+safe-prime RSA / unknown-order moduli and false when `setup` emits moduli with known small-order
+signed units such as `N = 15`. -/
 @[expose] def SignedLowOrderHard (setup : ℕ → PMF ℕ) : Prop :=
   ∀ A : SignedLowOrderAdversary, A.IsPPT →
     Negligible fun n => Game.succProbability (signedLowOrderGame setup A n)
@@ -212,9 +191,8 @@ theorem isSignedLowOrderSolution_le_three {N : ℕ} (hN : N ≤ 3) (sol : ℕ ×
   have hgcd := isSignedUnit_gcd hu
   rcases show sol.1 = 0 ∨ sol.1 = 1 by omega with h0 | h1'
   · rw [h0] at hgcd; simp at hgcd; omega
-  · exact hne (by
-      rw [← signedUnitOf_one h1]
-      simp only [signedUnitOf, h1'])
+  · exact hne ((PietrzakVDF.signedUnitOf_congr hu (isSignedUnit_one h1) h1').trans
+      (signedUnitOf_one h1))
 
 /-- For every degenerate modulus `N ≤ 3`, `SignedLowOrderHard (fun _ => PMF.pure N)` holds
 vacuously because `SignedUnit N` has order `1`. -/
@@ -240,8 +218,8 @@ private theorem lowOrder_of_fork_lt {N t curx cury μ r₁ r₂ : ℕ}
   let gx := signedUnitOf N curx hx
   let gy := signedUnitOf N cury hy
   let gμ := signedUnitOf N μ hμ
-  have heval_u : isSignedUnit N (wordEval N (t + 1) curx) = true := by
-    rw [wordEval, wordIterSquare_eq_signedPow hx]; exact isSignedUnit_signedPow hx _
+  have heval_u : isSignedUnit N (wordEval N (t + 1) curx) = true :=
+    isSignedUnit_wordIterSquare hx _
   have heval_t1 : signedUnitOf N (wordEval N (t + 1) curx) heval_u = eval gx (2 * 2 ^ t) := by
     rw [eval, ← signedUnitOf_signedPow hx (2 ^ (2 * 2 ^ t))]
     have heq : wordEval N (t + 1) curx = signedPow N curx (2 ^ (2 * 2 ^ t)) := by
@@ -269,8 +247,8 @@ private theorem lowOrder_of_fork_lt {N t curx cury μ r₁ r₂ : ℕ}
     rw [wordEval, wordIterSquare_eq_signedPow hnx]
   obtain ⟨hne_mid, _, hpow1⟩ := halving_lowOrder_of_fork ⟨gx, gy⟩ (2 ^ t) hne_g hlt
     (hfold_eq r₁ h1) (hfold_eq r₂ h2)
-  have hmid_u : isSignedUnit N (wordIterSquare N curx (2 ^ t)) = true := by
-    rw [wordIterSquare_eq_signedPow hx]; exact isSignedUnit_signedPow hx _
+  have hmid_u : isSignedUnit N (wordIterSquare N curx (2 ^ t)) = true :=
+    isSignedUnit_wordIterSquare hx _
   have hu : isSignedUnit N (signedMul N μ (signedInv N (wordIterSquare N curx (2 ^ t)))) = true :=
     isSignedUnit_signedMul hμ (isSignedUnit_signedInv hmid_u)
   have hgu : signedUnitOf N (signedMul N μ (signedInv N (wordIterSquare N curx (2 ^ t)))) hu =
@@ -313,12 +291,6 @@ private theorem length_encNat_ofBits_take_le (ans : List Bool) (w : ℕ) :
   exact Nat.size_le.mpr ((Nat.foldr_bit_lt (ans.take w)).trans_le
     (Nat.pow_le_pow_right (by decide) (List.length_take_le (i := w) (l := ans))))
 
-private theorem foldl_take_succ {α β : Type*} (f : β → α → β) (init : β) (l : List α)
-    {i : ℕ} (hi : i < l.length) :
-    (l.take (i + 1)).foldl f init = f ((l.take i).foldl f init) (l[i]'hi) := by
-  rw [List.take_add_one, List.getElem?_eq_getElem hi, Option.toList_some, List.foldl_append,
-    List.foldl_cons, List.foldl_nil]
-
 /-! ### Deterministic dishonest-round finder -/
 
 /-- Witness returned by `findDishonestRound`. -/
@@ -339,39 +311,41 @@ structure DishonestWitness where
 enc_structure encDishonestWitness : DishonestWitness where
   found : encBool, round : encUnary, curX : encNat, curY : encNat, midpoint : encNat
 
-/-- Accumulator state while scanning halving rounds `0 .. k - 1`. -/
-structure DishonestScan where
-  /-- Current halving round index. -/
-  stepIdx : ℕ
-  /-- Current sub-instance input `x_j`. -/
-  curX : ℕ
-  /-- Current sub-instance output `y_j`. -/
-  curY : ℕ
-  /-- First dishonest witness recorded so far. -/
-  witness : DishonestWitness
-  deriving DecidableEq
+/-- Accumulator state while scanning halving rounds `0 .. k - 1`:
+`(stepIdx, curX, curY, witness)`. -/
+private abbrev DishonestScan := ℕ × ℕ × ℕ × DishonestWitness
 
 /-- Bit-string encoding of `DishonestScan`. -/
-enc_structure encDishonestScan : DishonestScan where
-  stepIdx : encUnary, curX : encNat, curY : encNat, witness : encDishonestWitness
+private abbrev encDishonestScan : DishonestScan ↪ List Bool :=
+  encProd encUnary (encProd encNat (encProd encNat encDishonestWitness))
 
 /-- One scan step in `findDishonestRound`. -/
-@[expose] def findDishonestRoundStep (N k : ℕ) (π r : List ℕ)
+private def findDishonestRoundStep (N k : ℕ) (π r : List ℕ)
     (acc : DishonestScan) : DishonestScan :=
-  if acc.witness.found then ⟨acc.stepIdx + 1, acc.curX, acc.curY, acc.witness⟩
+  if acc.2.2.2.found then (acc.1 + 1, acc.2.1, acc.2.2.1, acc.2.2.2)
   else
-    let μ := π.getD acc.stepIdx 0
-    let ri := r.getD acc.stepIdx 0
-    let next := wordFold N (acc.curX, acc.curY) μ ri
-    let nextValid := decide (next.2 = wordEval N (k - (acc.stepIdx + 1)) next.1)
-    let w := if nextValid then ⟨true, acc.stepIdx, acc.curX, acc.curY, μ⟩ else acc.witness
-    ⟨acc.stepIdx + 1, next.1, next.2, w⟩
+    let μ := π.getD acc.1 0
+    let ri := r.getD acc.1 0
+    let next := wordFold N (acc.2.1, acc.2.2.1) μ ri
+    let nextValid := decide (next.2 = wordEval N (k - (acc.1 + 1)) next.1)
+    let w := if nextValid then ⟨true, acc.1, acc.2.1, acc.2.2.1, μ⟩ else acc.2.2.2
+    (acc.1 + 1, next.1, next.2, w)
 
 /-- Deterministically locate the first halving round `j < k` where `(curX, curY)` disagrees with
 `wordEval N (k - j) curX` while the folded next pair agrees with `wordEval N (k - (j + 1))`. -/
 @[expose] def findDishonestRound (N k x y : ℕ) (π r : List ℕ) : DishonestWitness :=
-  (Nat.iterate (findDishonestRoundStep N k π r) k
-    ⟨0, absMod N x, absMod N y, ⟨false, 0, 0, 0, 0⟩⟩).witness
+  let (_, _, _, witness) := Nat.iterate
+    (fun (stepIdx, curX, curY, witness) =>
+      if witness.found then (stepIdx + 1, curX, curY, witness)
+      else
+        let μ := π.getD stepIdx 0
+        let ri := r.getD stepIdx 0
+        let next := wordFold N (curX, curY) μ ri
+        let nextValid := decide (next.2 = wordEval N (k - (stepIdx + 1)) next.1)
+        let w := if nextValid then ⟨true, stepIdx, curX, curY, μ⟩ else witness
+        (stepIdx + 1, next.1, next.2, w))
+    k (0, absMod N x, absMod N y, ⟨false, 0, 0, 0, 0⟩)
+  witness
 
 private theorem wordEval_zero_of_unit {N x : ℕ} (hx : isSignedUnit N x = true) :
     wordEval N 0 x = signedMul N x x := by
@@ -381,23 +355,23 @@ private theorem findDishonestRound_scan (N k x y : ℕ) (π r : List ℕ)
     (hπ : π.length = k) (hr : r.length = k) (hne0 : absMod N y ≠ wordEval N k (absMod N x))
     (m : ℕ) (hm : m ≤ k) :
     let scan := Nat.iterate (findDishonestRoundStep N k π r) m
-      ⟨0, absMod N x, absMod N y, ⟨false, 0, 0, 0, 0⟩⟩
-    scan.stepIdx = m ∧
-    (scan.witness.found = false →
-      (scan.curX, scan.curY) = ((π.zip r).take m).foldl
+      (0, absMod N x, absMod N y, ⟨false, 0, 0, 0, 0⟩)
+    scan.1 = m ∧
+    (scan.2.2.2.found = false →
+      (scan.2.1, scan.2.2.1) = ((π.zip r).take m).foldl
         (fun cur p => wordFold N cur p.1 p.2) (absMod N x, absMod N y) ∧
-      scan.curY ≠ wordEval N (k - m) scan.curX) ∧
-    (scan.witness.found = true →
-      scan.witness.round < m ∧ scan.witness.midpoint = π.getD scan.witness.round 0 ∧
-      (scan.witness.curX, scan.witness.curY) =
-        ((π.zip r).take scan.witness.round).foldl
+      scan.2.2.1 ≠ wordEval N (k - m) scan.2.1) ∧
+    (scan.2.2.2.found = true →
+      scan.2.2.2.round < m ∧ scan.2.2.2.midpoint = π.getD scan.2.2.2.round 0 ∧
+      (scan.2.2.2.curX, scan.2.2.2.curY) =
+        ((π.zip r).take scan.2.2.2.round).foldl
           (fun cur p => wordFold N cur p.1 p.2) (absMod N x, absMod N y) ∧
-      scan.witness.curY ≠ wordEval N (k - scan.witness.round) scan.witness.curX ∧
-      (wordFold N (scan.witness.curX, scan.witness.curY) scan.witness.midpoint
-          (r.getD scan.witness.round 0)).2 =
-        wordEval N (k - (scan.witness.round + 1))
-          (wordFold N (scan.witness.curX, scan.witness.curY) scan.witness.midpoint
-            (r.getD scan.witness.round 0)).1) := by
+      scan.2.2.2.curY ≠ wordEval N (k - scan.2.2.2.round) scan.2.2.2.curX ∧
+      (wordFold N (scan.2.2.2.curX, scan.2.2.2.curY) scan.2.2.2.midpoint
+          (r.getD scan.2.2.2.round 0)).2 =
+        wordEval N (k - (scan.2.2.2.round + 1))
+          (wordFold N (scan.2.2.2.curX, scan.2.2.2.curY) scan.2.2.2.midpoint
+            (r.getD scan.2.2.2.round 0)).1) := by
   induction m with
   | zero =>
     simp only [Function.iterate_zero, id_eq, Nat.sub_zero, List.take_zero, List.foldl_nil]
@@ -406,23 +380,24 @@ private theorem findDishonestRound_scan (N k x y : ℕ) (π r : List ℕ)
     obtain ⟨hidx, hfalse, htrue⟩ := ih (Nat.le_of_succ_le hm)
     rw [Function.iterate_succ_apply']
     set sc := Nat.iterate (findDishonestRoundStep N k π r) m
-      ⟨0, absMod N x, absMod N y, ⟨false, 0, 0, 0, 0⟩⟩
-    by_cases hf : sc.witness.found = true
+      (0, absMod N x, absMod N y, ⟨false, 0, 0, 0, 0⟩)
+    by_cases hf : sc.2.2.2.found = true
     · obtain ⟨hrnd, hmid, hfold, hneq, hok⟩ := htrue hf
       simp only [findDishonestRoundStep, hf, ↓reduceIte]
       exact ⟨by simp [hidx], fun h => by simp at h,
         fun _ => ⟨by omega, hmid, hfold, hneq, hok⟩⟩
-    · have hf' : sc.witness.found = false := Bool.eq_false_iff.mpr hf
+    · have hf' : sc.2.2.2.found = false := Bool.eq_false_iff.mpr hf
       obtain ⟨hfold, hneq⟩ := hfalse hf'
       have hzip : m < (π.zip r).length := by simp [List.length_zip, hπ, hr]; omega
       have hzip_m : (π.zip r)[m]'hzip = (π.getD m 0, r.getD m 0) := by
         simp [List.getD_eq_getElem?_getD, hπ, hr, show m < k by omega]
-      have hfold_succ := foldl_take_succ (fun cur (p : ℕ × ℕ) => wordFold N cur p.1 p.2)
-        (absMod N x, absMod N y) (π.zip r) hzip
-      rw [hzip_m, ← hfold] at hfold_succ
+      have hfold_succ : ((π.zip r).take (m + 1)).foldl
+          (fun cur (p : ℕ × ℕ) => wordFold N cur p.1 p.2) (absMod N x, absMod N y) =
+          wordFold N (sc.2.1, sc.2.2.1) (π.getD m 0) (r.getD m 0) := by
+        rw [List.take_succ_eq_append_getElem hzip, List.foldl_concat, hzip_m, ← hfold]
       simp only [findDishonestRoundStep, hf', Bool.false_eq_true, ↓reduceIte, hidx]
-      by_cases hvalid : decide ((wordFold N (sc.curX, sc.curY) (π.getD m 0) (r.getD m 0)).2 =
-          wordEval N (k - (m + 1)) (wordFold N (sc.curX, sc.curY) (π.getD m 0)
+      by_cases hvalid : decide ((wordFold N (sc.2.1, sc.2.2.1) (π.getD m 0) (r.getD m 0)).2 =
+          wordEval N (k - (m + 1)) (wordFold N (sc.2.1, sc.2.2.1) (π.getD m 0)
             (r.getD m 0)).1) = true
       · simp only [hvalid, ↓reduceIte]
         exact ⟨trivial, fun h => by simp at h, fun _ =>
@@ -483,57 +458,43 @@ theorem findDishonestRound_spec {N k x y : ℕ} {π r : List ℕ}
       fun p hp => hπu p.1 (List.of_mem_zip hp).1
     rw [← hfold] at hfin hu_full
     exact hneq (by simpa only [Nat.sub_self, wordEval_zero_of_unit hu_full.1] using hfin)
+  have hfd : findDishonestRound N k x y π r =
+      (Nat.iterate (findDishonestRoundStep N k π r) k
+        (0, absMod N x, absMod N y, ⟨false, 0, 0, 0, 0⟩)).2.2.2 := rfl
   obtain ⟨hrnd, hmid, hfold, hneq, hok⟩ := htrue hfound
   have hu_pair := hfold_u ((π.zip r).take (findDishonestRound N k x y π r).round)
     (absMod N x, absMod N y) (by simpa [isSignedUnit_absMod hx] using hx)
     (by simpa [isSignedUnit_absMod hy] using hy) fun p hp =>
       hπu p.1 (List.of_mem_zip (List.mem_of_mem_take hp)).1
-  dsimp only [findDishonestRound] at hu_pair
+  rw [hfd] at hu_pair
   rw [← hfold] at hu_pair
   have hmu : isSignedUnit N (findDishonestRound N k x y π r).midpoint = true := by
-    dsimp only [findDishonestRound]
-    rw [hmid, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
+    rw [hfd, hmid, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega),
+      Option.getD_some]
     exact hπu _ (List.getElem_mem (by omega))
   exact ⟨hfound, hrnd, hmid, hu_pair.1, hu_pair.2, hmu, hneq, hok⟩
 
 private theorem length_encDishonestScan_le {N L km : ℕ} {sc : DishonestScan} (π : List ℕ)
     (hNL : (encNat N).length ≤ L) (hπL : (encList encNat π).length ≤ L)
-    (hstep : sc.stepIdx ≤ km) (hx : sc.curX ≤ N) (hy : sc.curY ≤ N)
-    (hrnd : sc.witness.round ≤ sc.stepIdx) (hwx : sc.witness.curX ≤ N) (hwy : sc.witness.curY ≤ N)
-    (hwμ : sc.witness.midpoint = 0 ∨ sc.witness.midpoint ∈ π) :
+    (hstep : sc.1 ≤ km) (hx : sc.2.1 ≤ N) (hy : sc.2.2.1 ≤ N)
+    (hrnd : sc.2.2.2.round ≤ sc.1) (hwx : sc.2.2.2.curX ≤ N) (hwy : sc.2.2.2.curY ≤ N)
+    (hwμ : sc.2.2.2.midpoint = 0 ∨ sc.2.2.2.midpoint ∈ π) :
     (encDishonestScan sc).length ≤ 4 * km + 10 * L + 16 := by
-  have hx' := (length_encNat_le_of_le hx).trans hNL
-  have hy' := (length_encNat_le_of_le hy).trans hNL
-  have hwx' := (length_encNat_le_of_le hwx).trans hNL
-  have hwy' := (length_encNat_le_of_le hwy).trans hNL
-  have hwμ' : (encNat sc.witness.midpoint).length ≤ L + 1 := by
+  have hx' := (length_encNat_mono hx).trans hNL
+  have hy' := (length_encNat_mono hy).trans hNL
+  have hwx' := (length_encNat_mono hwx).trans hNL
+  have hwy' := (length_encNat_mono hwy).trans hNL
+  have hwμ' : (encNat sc.2.2.2.midpoint).length ≤ L + 1 := by
     rcases hwμ with h0 | hmem
     · simp [h0, encNat_apply]
     · exact (length_le_encList_of_mem encNat hmem).trans (by omega)
-  enc_len [encDishonestScan_apply, encDishonestWitness_apply]
+  enc_len [encDishonestScan, encDishonestWitness_apply]
 
 private abbrev ScanStepIn := ((ℕ × ℕ) × (List ℕ × List ℕ)) × DishonestScan
 
 private abbrev encScanStepIn : ScanStepIn ↪ List Bool :=
   encProd (encProd (encProd encUnary encNat) (encProd (encList encNat) (encList encNat)))
     encDishonestScan
-
-private theorem findDishonestRoundStep_exp_bounded {rounds : ℕ → ℕ}
-    (hbudget : PolyBounded id (fun n => 2 ^ rounds n)) :
-    PolyBounded (fun q : ScanStepIn => (encScanStepIn q).length)
-      (fun q : ScanStepIn => 2 ^ (rounds q.1.1.1 - (q.2.stepIdx + 1))) := by
-  obtain ⟨c, d, hle⟩ := hbudget.exists_le
-  refine PolyBounded.of_forall_le c d fun q => ?_
-  refine (Nat.pow_le_pow_right (by decide) (by omega)).trans
-    ((hle q.1.1.1).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d)))
-  have hp1 := length_le_encProd_left encUnary encNat q.1.1
-  have hp2 := length_le_encProd_left (encProd encUnary encNat)
-    (encProd (encList encNat) (encList encNat)) q.1
-  have hp3 := length_le_encProd_left
-    (encProd (encProd encUnary encNat) (encProd (encList encNat) (encList encNat)))
-    encDishonestScan q
-  simp only [encUnary_apply, List.length_replicate, id_eq, encScanStepIn] at hp1 ⊢
-  omega
 
 private theorem findDishonestRoundStep_param {rounds : ℕ → ℕ}
     (hrounds : ComputableInPolyTime rounds encUnary encUnary)
@@ -542,59 +503,25 @@ private theorem findDishonestRoundStep_param {rounds : ℕ → ℕ}
       (fun q : ScanStepIn =>
         findDishonestRoundStep q.1.1.2 (rounds q.1.1.1) q.1.2.1 q.1.2.2 q.2)
       encScanStepIn encDishonestScan := by
-  have hn : ComputableInPolyTime (fun q : ScanStepIn => q.1.1.1) encScanStepIn encUnary := by
-    fun_prop
-  have hN : ComputableInPolyTime (fun q : ScanStepIn => q.1.1.2) encScanStepIn encNat := by
-    fun_prop
-  have hπ : ComputableInPolyTime (fun q : ScanStepIn => q.1.2.1) encScanStepIn
-      (encList encNat) := by fun_prop
-  have hr : ComputableInPolyTime (fun q : ScanStepIn => q.1.2.2) encScanStepIn
-      (encList encNat) := by fun_prop
-  have hidx : ComputableInPolyTime (fun q : ScanStepIn => q.2.stepIdx) encScanStepIn encUnary := by
-    fun_prop
-  have hx0 : ComputableInPolyTime (fun q : ScanStepIn => q.2.curX) encScanStepIn encNat := by
-    fun_prop
-  have hy0 : ComputableInPolyTime (fun q : ScanStepIn => q.2.curY) encScanStepIn encNat := by
-    fun_prop
-  have hw0 : ComputableInPolyTime (fun q : ScanStepIn => q.2.witness) encScanStepIn
-      encDishonestWitness := by fun_prop
-  have hfound : ComputableInPolyTime (fun q : ScanStepIn => q.2.witness.found) encScanStepIn
-      encBool := by fun_prop
-  have hμ := ComputableInPolyTime.listGetDWithInput hπ hidx 0
-  have hri := ComputableInPolyTime.listGetDWithInput hr hidx 0
-  have hnext := computableInPolyTime_wordFold hN (hx0.prod hy0) hμ hri
-  have hexp := computableInPolyTime_two_pow_unary (ComputableInPolyTime.unary_sub'
-    (hrounds.comp hn) (ComputableInPolyTime.unary_add' hidx (.const 1)))
-    (findDishonestRoundStep_exp_bounded hbudget)
-  have heval := computableInPolyTime_wordIterSquare.comp ((hN.prod hnext.fst').prod hexp)
-  have hval := ComputableInPolyTime.decide_eq' hnext.snd' heval
-  have hw := encDishonestWitness_mk_polyTime (.const true) hidx hx0 hy0 hμ
-  have hw_if := ComputableInPolyTime.ite hval hw hw0
-  have hb1 := encDishonestScan_mk_polyTime
-    (ComputableInPolyTime.unary_add' hidx (.const 1)) hx0 hy0 hw0
-  have hb2 := encDishonestScan_mk_polyTime
-    (ComputableInPolyTime.unary_add' hidx (.const 1)) hnext.fst' hnext.snd' hw_if
-  have hite := ComputableInPolyTime.ite hfound hb1 hb2
-  rw [show (fun q : ScanStepIn =>
-      findDishonestRoundStep q.1.1.2 (rounds q.1.1.1) q.1.2.1 q.1.2.2 q.2) =
-      (fun q : ScanStepIn => if q.2.witness.found = true then
-        ⟨q.2.stepIdx + 1, q.2.curX, q.2.curY, q.2.witness⟩
-      else
-        ⟨q.2.stepIdx + 1,
-          (wordFold q.1.1.2 (q.2.curX, q.2.curY) (q.1.2.1.getD q.2.stepIdx 0)
-            (q.1.2.2.getD q.2.stepIdx 0)).1,
-          (wordFold q.1.1.2 (q.2.curX, q.2.curY) (q.1.2.1.getD q.2.stepIdx 0)
-            (q.1.2.2.getD q.2.stepIdx 0)).2,
-          if decide ((wordFold q.1.1.2 (q.2.curX, q.2.curY) (q.1.2.1.getD q.2.stepIdx 0)
-              (q.1.2.2.getD q.2.stepIdx 0)).2 =
-              wordIterSquare q.1.1.2
-                (wordFold q.1.1.2 (q.2.curX, q.2.curY) (q.1.2.1.getD q.2.stepIdx 0)
-                  (q.1.2.2.getD q.2.stepIdx 0)).1
-                (2 ^ (rounds q.1.1.1 - (q.2.stepIdx + 1)))) = true then
-            ⟨true, q.2.stepIdx, q.2.curX, q.2.curY, q.1.2.1.getD q.2.stepIdx 0⟩
-          else q.2.witness⟩) from by
-    funext q; simp only [findDishonestRoundStep, wordEval]; rfl]
-  exact hite
+  obtain ⟨c, d, hle⟩ := hbudget.exists_le
+  have hexp : ComputableInPolyTime
+      (fun q : ScanStepIn => 2 ^ (rounds q.1.1.1 - (q.2.1 + 1))) encScanStepIn encUnary := by
+    refine ComputableInPolyTime.two_pow_unary (by polytime)
+      (PolyBounded.of_forall_le c d fun q => ?_)
+    refine (Nat.pow_le_pow_right (by decide) (by omega)).trans ((hle q.1.1.1).trans ?_)
+    exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by enc_len [encScanStepIn, id_eq]) d)
+  have heval : ComputableInPolyTime
+      (fun q : ScanStepIn =>
+        wordIterSquare q.1.1.2
+          (wordFold q.1.1.2 (q.2.2.1, q.2.2.2.1) (q.1.2.1.getD q.2.1 0)
+            (q.1.2.2.getD q.2.1 0)).1
+          (2 ^ (rounds q.1.1.1 - (q.2.1 + 1)))) encScanStepIn encNat :=
+    computableInPolyTime_wordIterSquare.comp
+      (by polytime : ComputableInPolyTime (fun q : ScanStepIn =>
+        ((q.1.1.2, (wordFold q.1.1.2 (q.2.2.1, q.2.2.2.1) (q.1.2.1.getD q.2.1 0)
+          (q.1.2.2.getD q.2.1 0)).1), 2 ^ (rounds q.1.1.1 - (q.2.1 + 1))))
+        encScanStepIn _)
+  realize_ppt [findDishonestRoundStep, wordEval, encScanStepIn, encDishonestScan]
 
 private abbrev FindDishonestIn := (ℕ × ℕ) × (ℕ × ℕ) × (List ℕ × List ℕ)
 
@@ -604,9 +531,9 @@ private abbrev encFindDishonestIn : FindDishonestIn ↪ List Bool :=
 
 private def dishonestScanInv (rounds : ℕ → ℕ) (p : FindDishonestIn) (i : ℕ)
     (sc : DishonestScan) : Prop :=
-  i ≤ rounds p.1.1 ∧ sc.stepIdx = i ∧ sc.curX ≤ p.1.2 ∧ sc.curY ≤ p.1.2 ∧
-    sc.witness.round ≤ i ∧ sc.witness.curX ≤ p.1.2 ∧ sc.witness.curY ≤ p.1.2 ∧
-    (sc.witness.midpoint = 0 ∨ sc.witness.midpoint ∈ p.2.2.1)
+  i ≤ rounds p.1.1 ∧ sc.1 = i ∧ sc.2.1 ≤ p.1.2 ∧ sc.2.2.1 ≤ p.1.2 ∧
+    sc.2.2.2.round ≤ i ∧ sc.2.2.2.curX ≤ p.1.2 ∧ sc.2.2.2.curY ≤ p.1.2 ∧
+    (sc.2.2.2.midpoint = 0 ∨ sc.2.2.2.midpoint ∈ p.2.2.1)
 
 private theorem dishonestScanInv_step {rounds : ℕ → ℕ} {p : FindDishonestIn} {i : ℕ}
     {sc : DishonestScan} (hi : i + 1 ≤ rounds p.1.1) (hinv : dishonestScanInv rounds p i sc) :
@@ -616,50 +543,17 @@ private theorem dishonestScanInv_step {rounds : ℕ → ℕ} {p : FindDishonestI
   dsimp only [dishonestScanInv, findDishonestRoundStep] at *
   split_ifs <;> dsimp only
   · exact ⟨hi, by omega, h2, h3, by omega, h5, h6, h7⟩
-  · have hbd := wordFold_le_modulus p.1.2 (sc.curX, sc.curY)
-      (p.2.2.1.getD sc.stepIdx 0) (p.2.2.2.getD sc.stepIdx 0)
-    have hm : p.2.2.1.getD sc.stepIdx 0 = 0 ∨ p.2.2.1.getD sc.stepIdx 0 ∈ p.2.2.1 := by
+  · have hbd := wordFold_le_modulus p.1.2 (sc.2.1, sc.2.2.1)
+      (p.2.2.1.getD sc.1 0) (p.2.2.2.getD sc.1 0)
+    have hm : p.2.2.1.getD sc.1 0 = 0 ∨ p.2.2.1.getD sc.1 0 ∈ p.2.2.1 := by
       rw [List.getD_eq_getElem?_getD]
-      cases hget : p.2.2.1[sc.stepIdx]? with
-      | none => left; rfl
-      | some _ => right; exact List.mem_of_getElem? hget
+      cases hget : p.2.2.1[sc.1]? with
+      | none => exact .inl rfl
+      | some _ => exact .inr (List.mem_of_getElem? hget)
     exact ⟨hi, by omega, hbd.1, hbd.2, by omega, h2, h3, hm⟩
-  · have hbd := wordFold_le_modulus p.1.2 (sc.curX, sc.curY)
-      (p.2.2.1.getD sc.stepIdx 0) (p.2.2.2.getD sc.stepIdx 0)
+  · have hbd := wordFold_le_modulus p.1.2 (sc.2.1, sc.2.2.1)
+      (p.2.2.1.getD sc.1 0) (p.2.2.2.getD sc.1 0)
     exact ⟨hi, by omega, hbd.1, hbd.2, by omega, h5, h6, h7⟩
-
-private theorem dishonestScan_size_le {rounds : ℕ → ℕ} {cr dr : ℕ}
-    (hcr : ∀ p : FindDishonestIn, rounds p.1.1 ≤ cr * ((encFindDishonestIn p).length + 1) ^ dr)
-    {p : FindDishonestIn} {i : ℕ} {sc : DishonestScan} (hi : i ≤ rounds p.1.1)
-    (hinv : dishonestScanInv rounds p i sc) :
-    (encDishonestScan sc).length ≤
-      (4 * cr + 26) * ((encFindDishonestIn p).length + 1) ^ (dr + 1) := by
-  rcases hinv with ⟨_, h1, h2, h3, h4, h5, h6, h7⟩
-  have hNle : (encNat p.1.2).length ≤ (encFindDishonestIn p).length :=
-    (length_le_encProd_right encUnary encNat p.1).trans
-      (length_le_encProd_left (encProd encUnary encNat) _ p)
-  have hπle : (encList encNat p.2.2.1).length ≤ (encFindDishonestIn p).length :=
-    ((length_le_encProd_left (encList encNat) (encList encNat) p.2.2).trans
-      (length_le_encProd_right (encProd encNat encNat) _ p.2)).trans
-      (length_le_encProd_right (encProd encUnary encNat) _ p)
-  have hstep_le : sc.stepIdx ≤ cr * ((encFindDishonestIn p).length + 1) ^ dr := by
-    calc sc.stepIdx = i := h1
-      _ ≤ rounds p.1.1 := hi
-      _ ≤ cr * ((encFindDishonestIn p).length + 1) ^ dr := hcr p
-  have hbd := length_encDishonestScan_le p.2.2.1 hNle hπle hstep_le h2 h3 (by omega) h5 h6 h7
-  have hL1 : 1 ≤ (encFindDishonestIn p).length + 1 := Nat.succ_pos _
-  have hpow1 := Nat.le_self_pow (Nat.succ_ne_zero dr) ((encFindDishonestIn p).length + 1)
-  have hpow2 := Nat.pow_le_pow_right hL1 (Nat.le_succ dr)
-  have hpow3 := Nat.one_le_pow (dr + 1) _ hL1
-  calc (encDishonestScan sc).length
-      ≤ 4 * (cr * ((encFindDishonestIn p).length + 1) ^ dr) +
-          10 * (encFindDishonestIn p).length + 16 := by omega
-    _ ≤ 4 * (cr * ((encFindDishonestIn p).length + 1) ^ (dr + 1)) +
-          10 * ((encFindDishonestIn p).length + 1) ^ (dr + 1) +
-          16 * ((encFindDishonestIn p).length + 1) ^ (dr + 1) :=
-        Nat.add_le_add (Nat.add_le_add (Nat.mul_le_mul_left 4 (Nat.mul_le_mul_left cr hpow2))
-          (Nat.mul_le_mul_left 10 (le_trans (Nat.le_succ _) hpow1))) (Nat.mul_le_mul_left 16 hpow3)
-    _ = (4 * cr + 26) * ((encFindDishonestIn p).length + 1) ^ (dr + 1) := by ring
 
 /-- `findDishonestRound` runs in deterministic polynomial time when `2 ^ rounds n` is
 polynomially bounded. -/
@@ -676,48 +570,29 @@ theorem computableInPolyTime_findDishonestRound {rounds : ℕ → ℕ}
     (fun p : FindDishonestIn =>
       findDishonestRound p.1.2 (rounds p.1.1) p.2.1.1 p.2.1.2 p.2.2.1 p.2.2.2)
     encFindDishonestIn encDishonestWitness
-  have hpar : ComputableInPolyTime (fun p : FindDishonestIn => (p.1, p.2.2)) encFindDishonestIn
-      (encProd (encProd encUnary encNat) (encProd (encList encNat) (encList encNat))) := by
-    fun_prop
   have hcount : ComputableInPolyTime (fun p : FindDishonestIn => rounds p.1.1)
-      encFindDishonestIn encUnary := hrounds.comp (by fun_prop)
-  have hN : ComputableInPolyTime (fun p : FindDishonestIn => p.1.2) encFindDishonestIn encNat := by
-    fun_prop
-  have hinit : ComputableInPolyTime
-      (fun p : FindDishonestIn =>
-        (⟨0, absMod p.1.2 p.2.1.1, absMod p.1.2 p.2.1.2, ⟨false, 0, 0, 0, 0⟩⟩ : DishonestScan))
-      encFindDishonestIn encDishonestScan :=
-    encDishonestScan_mk_polyTime (.const 0) (computableInPolyTime_absMod hN (by fun_prop))
-      (computableInPolyTime_absMod hN (by fun_prop))
-      (.const (⟨false, 0, 0, 0, 0⟩ : DishonestWitness))
-  obtain ⟨cr, dr, hcr⟩ := hcount.polyBounded.exists_le
+      encFindDishonestIn encUnary := by polytime
   obtain ⟨hiter, _⟩ := ComputableInPolyTime.iterateWith_spec
     (par := fun p : FindDishonestIn => (p.1, p.2.2))
     (count := fun p : FindDishonestIn => rounds p.1.1)
     (init := fun p : FindDishonestIn =>
-      (⟨0, absMod p.1.2 p.2.1.1, absMod p.1.2 p.2.1.2, ⟨false, 0, 0, 0, 0⟩⟩ : DishonestScan))
+      ((0, absMod p.1.2 p.2.1.1, absMod p.1.2 p.2.1.2, ⟨false, 0, 0, 0, 0⟩) : DishonestScan))
     (step := fun q sc => findDishonestRoundStep q.1.2 (rounds q.1.1) q.2.1 q.2.2 sc)
     (encIn := encFindDishonestIn)
-    hpar hcount hinit (findDishonestRoundStep_param hrounds hbudget)
+    (by polytime) hcount (by polytime) (findDishonestRoundStep_param hrounds hbudget)
     (dishonestScanInv rounds)
     (fun p => ⟨Nat.zero_le _, rfl,
       by have := absMod_le_half p.1.2 p.2.1.1; dsimp only; omega,
       by have := absMod_le_half p.1.2 p.2.1.2; dsimp only; omega,
       le_rfl, Nat.zero_le _, Nat.zero_le _, .inl rfl⟩)
     (fun _ _ _ hi hinv => dishonestScanInv_step hi hinv)
-    (size := fun p => (4 * cr + 26) * ((encFindDishonestIn p).length + 1) ^ (dr + 1))
-    (PolyBounded.of_forall_le (4 * cr + 26) (dr + 1) fun _ => le_rfl)
-    (fun _ _ _ hi hinv => dishonestScan_size_le hcr hi hinv)
-  have hwit : ComputableInPolyTime (fun sc : DishonestScan => sc.witness) encDishonestScan
-      encDishonestWitness := by fun_prop
-  rw [show (fun p : FindDishonestIn =>
-      findDishonestRound p.1.2 (rounds p.1.1) p.2.1.1 p.2.1.2 p.2.2.1 p.2.2.2) =
-      (fun p : FindDishonestIn =>
-        (Nat.iterate (findDishonestRoundStep p.1.2 (rounds p.1.1) p.2.2.1 p.2.2.2)
-          (rounds p.1.1)
-          ⟨0, absMod p.1.2 p.2.1.1, absMod p.1.2 p.2.1.2, ⟨false, 0, 0, 0, 0⟩⟩).witness) from
-      funext fun p => rfl]
-  exact hwit.comp hiter
+    (size := fun p => 4 * rounds p.1.1 + 10 * (encFindDishonestIn p).length + 16)
+    (by growth_poly)
+    (fun p _ sc hi ⟨_, h1, h2, h3, h4, h5, h6, h7⟩ =>
+      length_encDishonestScan_le p.2.2.1 (by enc_len [encFindDishonestIn])
+        (by enc_len [encFindDishonestIn]) (by omega) h2 h3 (by omega) h5 h6 h7)
+  exact (by polytime : ComputableInPolyTime (fun sc : DishonestScan => sc.2.2.2)
+    encDishonestScan encDishonestWitness).comp hiter
 
 /-! ### Fiat–Shamir soundness game -/
 
@@ -862,29 +737,10 @@ private theorem computableInPolyTime_vdfForkStep :
     encVdfStepIn (encProd encBits encVdfForkState)
   rw [show (fun p : VdfStepIn => vdfForkStep p.1 p.2.1 p.2.2) = vdfForkStepProj from
     funext vdfForkStep_eq_proj]
-  have hfresh : ComputableInPolyTime vdfForkFreshFrom (encProd encVdfStepIn encBits)
-      (encProd encBits encVdfForkState) := by
-    unfold vdfForkFreshFrom; fun_prop
-  have hskip : ComputableInPolyTime vdfForkSkipWith (encProd encVdfStepIn encBits)
-      (encProd encBits encVdfForkState) := by
-    unfold vdfForkSkipWith; fun_prop
-  have hid : ComputableInPolyTime (fun x : VdfStepIn => x) encVdfStepIn encVdfStepIn := by
-    fun_prop
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun x (e : VdfForkEntry) => e.query == x.2.1.2)
-    (show ComputableInPolyTime (fun x : VdfStepIn => x.2.2.table) encVdfStepIn
-      (encList encVdfForkEntry) by fun_prop)
-    (by fun_prop)
-  have hanswer := ComputableInPolyTime.getElem? (encA := encBits)
-    (show ComputableInPolyTime (fun x : VdfStepIn => x.1) encVdfStepIn (encList encBits) by
-      fun_prop)
-    (show ComputableInPolyTime (fun x : VdfStepIn => x.2.2.count) encVdfStepIn encUnary by
-      fun_prop)
-  have hmiss := ComputableInPolyTime.optionElimWithInput hanswer
-    (hskip.comp (hid.prod (ComputableInPolyTime.const [])))
-    (body := fun x ans => vdfForkFreshFrom (x, ans)) hfresh
-  exact ComputableInPolyTime.optionElimWithInput hfind hmiss
-    (body := fun x e => vdfForkSkipWith (x, e.answer)) (hskip.comp (by fun_prop))
+  have hanswer : ComputableInPolyTime (fun x : VdfStepIn => x.1[x.2.2.count]?)
+      encVdfStepIn (encOption encBits) :=
+    ComputableInPolyTime.getElem? (by polytime) (by polytime)
+  realize_ppt [vdfForkStepProj, vdfForkFreshFrom, vdfForkSkipWith, encVdfStepIn]
 
 private theorem length_le_encList_bits {w : List Bool} {ws : List (List Bool)}
     (hw : w ∈ ws) : w.length ≤ (encList encBits ws).length := by
@@ -921,31 +777,21 @@ private theorem vdfForkStep_preserve (answers : List (List Bool)) (req : Unit ×
   simp only [vdfForkStep]
   cases hfind : tab.find? (fun e => e.query == req.2) with
   | some e =>
-    dsimp only
-    obtain ⟨_, hget⟩ := hent e (List.mem_of_find?_eq_some hfind)
-    have hmem := List.mem_of_getElem? hget
-    have he := length_le_encList_bits hmem
-    exact ⟨⟨hcnt, hent⟩, by omega, by omega⟩
+    have he := length_le_encList_bits
+      (List.mem_of_getElem? (hent e (List.mem_of_find?_eq_some hfind)).2)
+    exact ⟨⟨hcnt, hent⟩, by dsimp only; omega, by dsimp only; omega⟩
   | none =>
-    dsimp only
     cases hans : answers[cnt]? with
-    | none =>
-      dsimp only
-      exact ⟨⟨hcnt, hent⟩, by simp, by omega⟩
+    | none => exact ⟨⟨hcnt, hent⟩, by simp, by dsimp only; omega⟩
     | some ans =>
-      dsimp only
       have hlt : cnt < answers.length := (List.getElem?_eq_some_iff.mp hans).1
-      have hmem := List.mem_of_getElem? hans
-      have ha := length_le_encList_bits hmem
-      refine ⟨⟨by simp; omega, ?_⟩, by omega, ?_⟩
-      · intro e' he'
-        rcases List.mem_cons.mp he' with rfl | hold
-        · exact ⟨Nat.lt_succ_self _, hans⟩
-        · obtain ⟨hi, hg⟩ := hent e' hold
-          exact ⟨Nat.lt_succ_of_lt hi, hg⟩
-      · have h1 := length_encVdfForkState_cons_le ⟨req.2, ans, cnt⟩ tab cnt
-        have h2 := length_encVdfForkEntry_le req.2 ans cnt
-        omega
+      have ha := length_le_encList_bits (List.mem_of_getElem? hans)
+      have h1 := length_encVdfForkState_cons_le ⟨req.2, ans, cnt⟩ tab cnt
+      have h2 := length_encVdfForkEntry_le req.2 ans cnt
+      refine ⟨⟨by simp; omega, fun e' he' => ?_⟩, by dsimp only; omega, by dsimp only; omega⟩
+      rcases List.mem_cons.mp he' with rfl | hold
+      · exact ⟨Nat.lt_succ_self _, hans⟩
+      · exact ⟨Nat.lt_succ_of_lt (hent e' hold).1, (hent e' hold).2⟩
 
 /-- Native saved-coin oracle replay for a Pietrzak adversary over `VdfForkState`. -/
 private noncomputable def vdfRunReplay {kTM : ℕ} {Control : Type}
@@ -961,56 +807,26 @@ private noncomputable def vdfRunReplay {kTM : ℕ} {Control : Type}
 private theorem isPPTOn_vdfRunReplay {kTM : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit) :
     IsPPTOn encVdfForkPassInput (encProd encBits encVdfForkState) (vdfRunReplay machine) := by
-  let prepare : VdfForkPassInput → List Bool × List Bool :=
-    fun inp => (inp.tape, encProd encUnary encNat (inp.secParam, inp.modulus))
-  have hprep : ComputableInPolyTime prepare encVdfForkPassInput (encProd encBits encBits) := by
-    have ht : ComputableInPolyTime (fun inp : VdfForkPassInput => inp.tape) encVdfForkPassInput
-        encBits := by fun_prop
-    have hp := ComputableInPolyTime.encoding_comp
-      (by fun_prop : ComputableInPolyTime (fun inp : VdfForkPassInput =>
-        (inp.secParam, inp.modulus)) encVdfForkPassInput (encProd encUnary encNat))
-    exact ht.prod hp
+  have hprep : ComputableInPolyTime (fun inp : VdfForkPassInput =>
+      (inp.tape, encProd encUnary encNat (inp.secParam, inp.modulus)))
+      encVdfForkPassInput (encProd encBits encBits) := by polytime
   have hhand : IsPPTOn
       (encProd encVdfForkPassInput (encProd (encProd encUnit encBits) encVdfForkState))
       (encProd encBits encVdfForkState)
-      (fun ⟨inp, req, st⟩ => pure (vdfForkStep inp.answers req st)) := by
-    have hproj : ComputableInPolyTime
-        (fun p : VdfForkPassInput × (Unit × List Bool) × VdfForkState =>
-          (p.1.answers, (p.2.1, p.2.2)))
-        (encProd encVdfForkPassInput (encProd (encProd encUnit encBits) encVdfForkState))
-        (encProd (encList encBits) (encProd (encProd encUnit encBits) encVdfForkState)) :=
-      (by fun_prop : ComputableInPolyTime
-        (fun p : VdfForkPassInput × (Unit × List Bool) × VdfForkState => p.1.answers)
-        (encProd encVdfForkPassInput (encProd (encProd encUnit encBits) encVdfForkState))
-        (encList encBits)).prod (by fun_prop)
-    have hcomp : ComputableInPolyTime
-        (fun p : VdfForkPassInput × (Unit × List Bool) × VdfForkState =>
-          vdfForkStep p.1.answers p.2.1 p.2.2)
-        (encProd encVdfForkPassInput (encProd (encProd encUnit encBits) encVdfForkState))
-        (encProd encBits encVdfForkState) :=
-      computableInPolyTime_vdfForkStep.comp hproj
-    exact hcomp.isPPTOn
-  have hres : ComputableInPolyTime
-      (fun pair : VdfForkPassInput × List Bool =>
-        32 * (pair.2.length + (encList encBits pair.1.answers).length + 1))
-      (encProd encVdfForkPassInput encBits) encUnary := by
-    have hq : ComputableInPolyTime (fun p : VdfForkPassInput × List Bool => p.2.length)
-        (encProd encVdfForkPassInput encBits) encUnary :=
-      ComputableInPolyTime.length_bits.comp (by fun_prop)
-    have ha : ComputableInPolyTime
-        (fun p : VdfForkPassInput × List Bool => (encList encBits p.1.answers).length)
-        (encProd encVdfForkPassInput encBits) encUnary :=
-      (ComputableInPolyTime.encoding_length (encList encBits)).comp (by fun_prop)
-    exact ComputableInPolyTime.unary_mul' (.const 32)
-      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_add' hq ha) (.const 1))
+      (fun ⟨inp, req, st⟩ => pure (vdfForkStep inp.answers req st)) :=
+    (computableInPolyTime_vdfForkStep.comp (by polytime : ComputableInPolyTime
+      (fun p : VdfForkPassInput × (Unit × List Bool) × VdfForkState =>
+        (p.1.answers, (p.2.1, p.2.2))) _ _)).isPPTOn
+  have hres : ComputableInPolyTime (fun pair : VdfForkPassInput × List Bool =>
+      32 * (pair.2.length + (encList encBits pair.1.answers).length + 1))
+      (encProd encVdfForkPassInput encBits) encUnary := by polytime
   refine (Turing.MultiTapePTM.isOraclePPTOn_runCoins machine).run_interpret_preprocess
     (resources := fun inp q => 32 * (q.length + (encList encBits inp.answers).length + 1))
     hprep hhand (.const (⟨[], 0⟩ : VdfForkState))
     (fun inp st => VdfForkInvariant inp.answers st)
-    (fun _ => ⟨Nat.zero_le _, fun _ h => by simp at h⟩) hres ?_
-  intro inp req st hinv res hmem
-  simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hmem
-  subst hmem
+    (fun _ => ⟨Nat.zero_le _, fun _ h => by simp at h⟩) hres
+    fun inp req st hinv res hmem => ?_
+  supp_cases hmem
   exact vdfForkStep_preserve inp.answers req st hinv
 
 /-- Verifier-replay accumulator for Phase 2 of a native Pietrzak forking pass. -/
@@ -1054,54 +870,30 @@ private theorem vdfVerifyScanStep_param {challengeBits : ℕ → ℕ}
     (hchal : ComputableInPolyTime challengeBits encUnary encUnary) :
     ComputableInPolyTime (fun p : VdfVerifyStepIn => vdfVerifyScanStep challengeBits p.1 p.2)
       encVdfVerifyStepIn encVdfVerifyScan := by
-  have hn : ComputableInPolyTime (fun p : VdfVerifyStepIn => p.1.1.1) encVdfVerifyStepIn
-      encUnary := by fun_prop
-  have hN : ComputableInPolyTime (fun p : VdfVerifyStepIn => p.1.1.2) encVdfVerifyStepIn
-      encNat := by fun_prop
-  have hmid : ComputableInPolyTime (fun p : VdfVerifyStepIn => p.1.2.1.midpoints)
-      encVdfVerifyStepIn (encList encNat) := by fun_prop
-  have hans : ComputableInPolyTime (fun p : VdfVerifyStepIn => p.1.2.2) encVdfVerifyStepIn
-      (encList encBits) := by fun_prop
-  have hrnd : ComputableInPolyTime (fun p : VdfVerifyStepIn => p.2.round) encVdfVerifyStepIn
-      encUnary := by fun_prop
-  have hx : ComputableInPolyTime (fun p : VdfVerifyStepIn => p.2.curX) encVdfVerifyStepIn
-      encNat := by fun_prop
-  have hy : ComputableInPolyTime (fun p : VdfVerifyStepIn => p.2.curY) encVdfVerifyStepIn
-      encNat := by fun_prop
-  have hst : ComputableInPolyTime (fun p : VdfVerifyStepIn => p.2.forkSt) encVdfVerifyStepIn
-      encVdfForkState := by fun_prop
-  have hrev : ComputableInPolyTime (fun p : VdfVerifyStepIn => p.2.revChal) encVdfVerifyStepIn
-      (encList encNat) := by fun_prop
-  have hμ := ComputableInPolyTime.listGetDWithInput hmid hrnd 0
-  have hq := ComputableInPolyTime.encoding_comp
-    (encVdfChallengeQuery_mk_polyTime hN hrnd hx hy hμ)
-  have hstep := computableInPolyTime_vdfForkStep.comp
-    (hans.prod (((ComputableInPolyTime.const ()).prod hq).prod hst))
-  have hr : ComputableInPolyTime (fun p : VdfVerifyStepIn =>
-      ofBits ((vdfForkStep p.1.2.2 ((), encVdfChallengeQuery
-        ⟨p.1.1.2, p.2.round, p.2.curX, p.2.curY, p.1.2.1.midpoints.getD p.2.round 0⟩)
-        p.2.forkSt).1.take (challengeBits p.1.1.1))) encVdfVerifyStepIn encNat :=
-    ComputableInPolyTime.bitsToNat.comp
-      (ComputableInPolyTime.bitsTake.comp (hstep.fst'.prod (hchal.comp hn)))
-  have hnext := computableInPolyTime_wordFold hN (hx.prod hy) hμ hr
-  have hrnd1 := ComputableInPolyTime.unary_add' hrnd (.const 1)
-  have hcons := (ComputableInPolyTime.cons encNat).comp (hr.prod hrev)
-  dsimp only [Function.comp_def] at hrnd1 hnext hstep hcons
-  exact encVdfVerifyScan_mk_polyTime hrnd1 hnext.fst' hnext.snd' hstep.snd' hcons
+  have hstep : ComputableInPolyTime
+      (fun p : VdfVerifyStepIn =>
+        vdfForkStep p.1.2.2
+          ((), encVdfChallengeQuery ⟨p.1.1.2, p.2.round, p.2.curX, p.2.curY,
+            p.1.2.1.midpoints.getD p.2.round 0⟩) p.2.forkSt)
+      encVdfVerifyStepIn (encProd encBits encVdfForkState) :=
+    computableInPolyTime_vdfForkStep.comp
+      (by polytime : ComputableInPolyTime
+        (fun p : VdfVerifyStepIn =>
+          (p.1.2.2, (((), encVdfChallengeQuery ⟨p.1.1.2, p.2.round, p.2.curX, p.2.curY,
+            p.1.2.1.midpoints.getD p.2.round 0⟩), p.2.forkSt))) encVdfVerifyStepIn _)
+  polytime [vdfVerifyScanStep]
 
 private theorem length_encVdfChallengeQuery_le (N r x y μ : ℕ) :
     (encVdfChallengeQuery ⟨N, r, x, y, μ⟩).length ≤
       16 * (encNat N).length + 4 * r + 8 * (encNat x).length + 4 * (encNat y).length +
         2 * (encNat μ).length + 16 := by
-  simp only [encVdfChallengeQuery_apply, length_encProd, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encVdfChallengeQuery_apply]
 
 private theorem length_encVdfVerifyScan_le (sc : VdfVerifyScan) :
     (encVdfVerifyScan sc).length ≤
       2 * sc.round + 4 * (encNat sc.curX).length + 8 * (encNat sc.curY).length +
         16 * (encVdfForkState sc.forkSt).length + 16 * (encList encNat sc.revChal).length + 16 := by
-  simp only [encVdfVerifyScan_apply, length_encProd, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encVdfVerifyScan_apply]
 
 private theorem length_vdfVerifyForkStep_le (N r x y μ : ℕ) (answers : List (List Bool))
     (st : VdfForkState) (hxN : x ≤ N) (hyN : y ≤ N) {M : ℕ}
@@ -1114,21 +906,19 @@ private theorem length_vdfVerifyForkStep_le (N r x y μ : ℕ) (answers : List (
   cases tab.find? _ with
   | some _ => dsimp only; omega
   | none =>
-    dsimp only
     cases hans : answers[cnt]? with
     | none => dsimp only; omega
     | some ans =>
-      dsimp only
-      have hx' := (length_encNat_le_of_le hxN).trans hNM
-      have hy' := (length_encNat_le_of_le hyN).trans hNM
+      have hx' := (length_encNat_mono hxN).trans hNM
+      have hy' := (length_encNat_mono hyN).trans hNM
       have hq := length_encVdfChallengeQuery_le N r x y μ
       have ha := length_le_encList_bits (List.mem_of_getElem? hans)
-      have hcnt : cnt ≤ M :=
-        ((List.getElem?_eq_some_iff.mp hans).1.le.trans
-          (Cslib.Encoding.length_le_length_encList encBits answers)).trans hansM
+      have hcnt : cnt ≤ M := ((List.getElem?_eq_some_iff.mp hans).1.le.trans
+        (Cslib.Encoding.length_le_length_encList encBits answers)).trans hansM
       have h1 := length_encVdfForkState_cons_le
         ⟨encVdfChallengeQuery ⟨N, r, x, y, μ⟩, ans, cnt⟩ tab cnt
       have h2 := length_encVdfForkEntry_le (encVdfChallengeQuery ⟨N, r, x, y, μ⟩) ans cnt
+      dsimp only
       omega
 
 private abbrev VdfVerifyPassIn := VdfForkPassInput × (List Bool × VdfForkState)
@@ -1168,14 +958,12 @@ private theorem vdfVerifyInv_step (rounds challengeBits : ℕ → ℕ) (p : VdfV
   let dec := vdfOutputDecoder.decode p.2.1
   let μ := dec.2.2.midpoints.getD sc.round 0
   have hμ_le : (encNat μ).length ≤ (encVdfProof dec.2.2).length + 1 := by
-    dsimp only [μ]
-    rw [List.getD_eq_getElem?_getD]
+    rw [show μ = dec.2.2.midpoints[sc.round]?.getD 0 from List.getD_eq_getElem?_getD ..]
     cases hget : dec.2.2.midpoints[sc.round]? with
     | none => simp [encNat_apply]
     | some v =>
       have hv := length_le_encList_of_mem encNat (List.mem_of_getElem? hget)
-      rw [show (encVdfProof dec.2.2).length = (encList encNat dec.2.2.midpoints).length from rfl]
-      simp only [Option.getD_some]
+      change (encNat v).length ≤ (encList encNat dec.2.2.midpoints).length + 1
       omega
   let ansStep := (vdfForkStep p.1.answers
     ((), encVdfChallengeQuery ⟨p.1.modulus, sc.round, sc.curX, sc.curY, μ⟩) sc.forkSt).1
@@ -1186,121 +974,12 @@ private theorem vdfVerifyInv_step (rounds challengeBits : ℕ → ℕ) (p : VdfV
     sc.forkSt hx hy (M := M) (by dsimp only [M]; omega) (by dsimp only [M]; omega)
     (by dsimp only [M]; omega) (by dsimp only [M]; omega)
   refine ⟨hi, by simp [hrnd], hfold.1, hfold.2, ?_, ?_⟩
-  · calc (encVdfForkState (vdfForkStep p.1.answers _ sc.forkSt).2).length
-        ≤ (encVdfForkState sc.forkSt).length + 512 * (M + 1) := hgrow
-      _ ≤ (encVdfForkState p.2.2).length + i * (512 * (M + 1)) + 512 * (M + 1) :=
-          Nat.add_le_add_right hst (512 * (M + 1))
-      _ = (encVdfForkState p.2.2).length + (i + 1) * (512 * (M + 1)) := by
-          rw [Nat.add_assoc, Nat.succ_mul i]
+  · rw [Nat.succ_mul i, ← Nat.add_assoc]
+    exact hgrow.trans (Nat.add_le_add_right hst _)
   · rw [length_encList_cons_nat, Nat.succ_mul i]
     have hbit := length_encNat_ofBits_take_le ansStep (challengeBits p.1.secParam)
     dsimp only [ansStep, μ, dec] at hbit
     omega
-
-private theorem vdfVerifyScan_polyTerms {L i R P W cr dr cd dd cw dw : ℕ}
-    (hcr : R ≤ cr * (L + 1) ^ dr) (hcd : P ≤ cd * (L + 1) ^ dd) (hcw : W ≤ cw * (L + 1) ^ dw)
-    (hi : i ≤ R) :
-    let E := max dd (max dr dw) + 1
-    i * (512 * (L + P + R + 1)) ≤ 512 * cr * (2 + cd + cr) * (L + 1) ^ (dr + E) ∧
-      i * (2 * W + 1) ≤ cr * (2 * cw + 1) * (L + 1) ^ (dr + E) ∧
-      i ≤ cr * (L + 1) ^ (dr + E) ∧ L ≤ (L + 1) ^ (dr + E) ∧ 1 ≤ (L + 1) ^ (dr + E) := by
-  intro E
-  have hL1 : 1 ≤ L + 1 := Nat.succ_pos L
-  have h1E : 1 ≤ (L + 1) ^ E := Nat.one_le_pow _ _ hL1
-  have h1all : 1 ≤ (L + 1) ^ (dr + E) := Nat.one_le_pow _ _ hL1
-  have hL_E : L ≤ (L + 1) ^ E :=
-    (Nat.le_succ L).trans (Nat.le_self_pow (Nat.succ_ne_zero _) (L + 1))
-  have hB_all : (L + 1) ^ E ≤ (L + 1) ^ (dr + E) :=
-    Nat.pow_le_pow_right hL1 (Nat.le_add_left E dr)
-  have hP : P ≤ cd * (L + 1) ^ E :=
-    hcd.trans (Nat.mul_le_mul_left cd (Nat.pow_le_pow_right hL1 (by omega)))
-  have hR : R ≤ cr * (L + 1) ^ E :=
-    hcr.trans (Nat.mul_le_mul_left cr (Nat.pow_le_pow_right hL1 (by omega)))
-  have hW : W ≤ cw * (L + 1) ^ E :=
-    hcw.trans (Nat.mul_le_mul_left cw (Nat.pow_le_pow_right hL1 (by omega)))
-  have hi_le : i ≤ cr * (L + 1) ^ dr := hi.trans hcr
-  have hM : L + P + R + 1 ≤ (2 + cd + cr) * (L + 1) ^ E := by
-    calc L + P + R + 1 ≤ (L + 1) ^ E + cd * (L + 1) ^ E + cr * (L + 1) ^ E + (L + 1) ^ E := by
-          omega
-      _ = (2 + cd + cr) * (L + 1) ^ E := by ring
-  refine ⟨?_, ?_, ?_, hL_E.trans hB_all, h1all⟩
-  · calc i * (512 * (L + P + R + 1))
-        ≤ (cr * (L + 1) ^ dr) * (512 * ((2 + cd + cr) * (L + 1) ^ E)) :=
-          Nat.mul_le_mul hi_le (Nat.mul_le_mul_left 512 hM)
-      _ = 512 * cr * (2 + cd + cr) * ((L + 1) ^ dr * (L + 1) ^ E) := by ring
-      _ = 512 * cr * (2 + cd + cr) * (L + 1) ^ (dr + E) := by rw [← Nat.pow_add]
-  · calc i * (2 * W + 1) ≤ (cr * (L + 1) ^ dr) * (2 * (cw * (L + 1) ^ E) + (L + 1) ^ E) :=
-          Nat.mul_le_mul hi_le (by omega)
-      _ = cr * (2 * cw + 1) * ((L + 1) ^ dr * (L + 1) ^ E) := by ring
-      _ = cr * (2 * cw + 1) * (L + 1) ^ (dr + E) := by rw [← Nat.pow_add]
-  · exact hi_le.trans (Nat.mul_le_mul_left cr (Nat.pow_le_pow_right hL1 (Nat.le_add_right dr E)))
-
-private theorem vdfVerifyScan_size_le {rounds challengeBits : ℕ → ℕ}
-    {cr dr cd dd cw dw : ℕ}
-    (hcr : ∀ p : VdfVerifyPassIn,
-      rounds p.1.secParam ≤ cr * ((encVdfVerifyPassIn p).length + 1) ^ dr)
-    (hcd : ∀ p : VdfVerifyPassIn,
-      (encVdfProof (vdfOutputDecoder.decode p.2.1).2.2).length ≤
-        cd * ((encVdfVerifyPassIn p).length + 1) ^ dd)
-    (hcw : ∀ p : VdfVerifyPassIn,
-      challengeBits p.1.secParam ≤ cw * ((encVdfVerifyPassIn p).length + 1) ^ dw)
-    {p : VdfVerifyPassIn} {i : ℕ} {sc : VdfVerifyScan} (hi : i ≤ rounds p.1.secParam)
-    (hinv : vdfVerifyInv rounds challengeBits p i sc) :
-    (encVdfVerifyScan sc).length ≤
-      (64 + 8192 * cr * (4 + cd + cr + cw)) *
-        ((encVdfVerifyPassIn p).length + 1) ^ (dr + max dd (max dr dw) + 1) := by
-  dsimp only [vdfVerifyInv] at hinv
-  rcases hinv with ⟨_, hrnd, hx, hy, hst, hch⟩
-  have hNle : (encNat p.1.modulus).length ≤ (encVdfVerifyPassIn p).length := by
-    enc_len [encVdfVerifyPassIn, encVdfForkPassInput_apply]
-  have hst0 : (encVdfForkState p.2.2).length ≤ (encVdfVerifyPassIn p).length := by
-    enc_len [encVdfVerifyPassIn]
-  set L := (encVdfVerifyPassIn p).length
-  set E := max dd (max dr dw) + 1
-  have hx' := (length_encNat_le_of_le hx).trans hNle
-  have hy' := (length_encNat_le_of_le hy).trans hNle
-  obtain ⟨hmul1, hmul2, hi_all, hL_all, h1_all⟩ :=
-    vdfVerifyScan_polyTerms (hcr p) (hcd p) (hcw p) hi
-  dsimp only [L, E] at *
-  have hscan := length_encVdfVerifyScan_le sc
-  calc (encVdfVerifyScan sc).length
-      ≤ 2 * i + 12 * (encVdfVerifyPassIn p).length + 16 * ((encVdfVerifyPassIn p).length +
-          i * (512 * ((encVdfVerifyPassIn p).length +
-            (encVdfProof (vdfOutputDecoder.decode p.2.1).2.2).length + rounds p.1.secParam + 1))) +
-          16 * (i * (2 * challengeBits p.1.secParam + 1)) + 16 := by omega
-    _ ≤ 2 * (cr * ((encVdfVerifyPassIn p).length + 1) ^ (dr + (max dd (max dr dw) + 1))) +
-          28 * ((encVdfVerifyPassIn p).length + 1) ^ (dr + (max dd (max dr dw) + 1)) +
-          16 * (512 * cr * (2 + cd + cr) *
-            ((encVdfVerifyPassIn p).length + 1) ^ (dr + (max dd (max dr dw) + 1))) +
-          16 * (cr * (2 * cw + 1) *
-            ((encVdfVerifyPassIn p).length + 1) ^ (dr + (max dd (max dr dw) + 1))) +
-          16 * ((encVdfVerifyPassIn p).length + 1) ^ (dr + (max dd (max dr dw) + 1)) := by omega
-    _ ≤ (64 + 8192 * cr * (4 + cd + cr + cw)) *
-          ((encVdfVerifyPassIn p).length + 1) ^ (dr + max dd (max dr dw) + 1) := by
-          have heq :
-              2 * (cr * ((encVdfVerifyPassIn p).length + 1) ^ (dr + (max dd (max dr dw) + 1))) +
-              28 * ((encVdfVerifyPassIn p).length + 1) ^ (dr + (max dd (max dr dw) + 1)) +
-              16 * (512 * cr * (2 + cd + cr) *
-                ((encVdfVerifyPassIn p).length + 1) ^ (dr + (max dd (max dr dw) + 1))) +
-              16 * (cr * (2 * cw + 1) *
-                ((encVdfVerifyPassIn p).length + 1) ^ (dr + (max dd (max dr dw) + 1))) +
-              16 * ((encVdfVerifyPassIn p).length + 1) ^ (dr + (max dd (max dr dw) + 1)) =
-              (44 + 8192 * cr * (2 + cd + cr) + cr * (2 + 16 * (2 * cw + 1))) *
-                ((encVdfVerifyPassIn p).length + 1) ^ (dr + max dd (max dr dw) + 1) := by
-            rw [Nat.add_assoc dr]; ring
-          have heq' : 2 * (cr * ((encVdfVerifyPassIn p).length + 1) ^
-                (dr + (max dd (max dr dw) + 1))) +
-              28 * ((encVdfVerifyPassIn p).length + 1) ^ (dr + (max dd (max dr dw) + 1)) +
-              16 * (512 * cr * (2 + cd + cr) *
-                ((encVdfVerifyPassIn p).length + 1) ^ (dr + (max dd (max dr dw) + 1))) +
-              16 * (cr * (2 * cw + 1) *
-                ((encVdfVerifyPassIn p).length + 1) ^ (dr + (max dd (max dr dw) + 1))) +
-              16 * ((encVdfVerifyPassIn p).length + 1) ^ (dr + (max dd (max dr dw) + 1)) =
-              (44 + 8192 * cr * (2 + cd + cr) + cr * (2 + 16 * (2 * cw + 1))) *
-                ((encVdfVerifyPassIn p).length + 1) ^ (dr + max dd (max dr dw) + 1) := heq
-          have hcoeff : 44 + 8192 * cr * (2 + cd + cr) + cr * (2 + 16 * (2 * cw + 1)) ≤
-              64 + 8192 * cr * (4 + cd + cr + cw) := by nlinarith
-          exact heq' ▸ Nat.mul_le_mul_right _ hcoeff
 
 private theorem computableInPolyTime_vdfVerifyFinalScan {rounds challengeBits : ℕ → ℕ}
     (hrounds : ComputableInPolyTime rounds encUnary encUnary)
@@ -1314,38 +993,14 @@ private theorem computableInPolyTime_vdfVerifyFinalScan {rounds challengeBits : 
       encVdfVerifyPassIn encVdfVerifyScan := by
   have hdec : ComputableInPolyTime (fun p : VdfVerifyPassIn => vdfOutputDecoder.decode p.2.1)
       encVdfVerifyPassIn (encProd encNat (encProd encNat encVdfProof)) :=
-    vdfOutputDecoder.computableInPolyTime.comp (by fun_prop)
-  have hpar : ComputableInPolyTime
-      (fun p : VdfVerifyPassIn =>
-        ((p.1.secParam, p.1.modulus), ((vdfOutputDecoder.decode p.2.1).2.2, p.1.answers)))
-      encVdfVerifyPassIn
-      (encProd (encProd encUnary encNat) (encProd encVdfProof (encList encBits))) := by
-    have hn : ComputableInPolyTime (fun p : VdfVerifyPassIn => p.1.secParam) encVdfVerifyPassIn
-        encUnary := by fun_prop
-    have hN : ComputableInPolyTime (fun p : VdfVerifyPassIn => p.1.modulus) encVdfVerifyPassIn
-        encNat := by fun_prop
-    have hans : ComputableInPolyTime (fun p : VdfVerifyPassIn => p.1.answers) encVdfVerifyPassIn
-        (encList encBits) := by fun_prop
-    exact (hn.prod hN).prod (hdec.snd'.snd'.prod hans)
+    vdfOutputDecoder.computableInPolyTime.comp (by polytime)
   have hcount : ComputableInPolyTime (fun p : VdfVerifyPassIn => rounds p.1.secParam)
-      encVdfVerifyPassIn encUnary := hrounds.comp (by fun_prop)
-  have hN : ComputableInPolyTime (fun p : VdfVerifyPassIn => p.1.modulus) encVdfVerifyPassIn
-      encNat := by fun_prop
-  have hst : ComputableInPolyTime (fun p : VdfVerifyPassIn => p.2.2) encVdfVerifyPassIn
-      encVdfForkState := by fun_prop
-  have hinit : ComputableInPolyTime
-      (fun p : VdfVerifyPassIn =>
-        (⟨0, absMod p.1.modulus (vdfOutputDecoder.decode p.2.1).1,
-          absMod p.1.modulus (vdfOutputDecoder.decode p.2.1).2.1, p.2.2, []⟩ : VdfVerifyScan))
-      encVdfVerifyPassIn encVdfVerifyScan :=
-    encVdfVerifyScan_mk_polyTime (.const 0) (computableInPolyTime_absMod hN hdec.fst')
-      (computableInPolyTime_absMod hN hdec.snd'.fst') hst (.const [])
-  obtain ⟨cr, dr, hcr⟩ := hcount.polyBounded.exists_le
-  obtain ⟨cd, dd, hcd⟩ :=
-    ((ComputableInPolyTime.encoding_length encVdfProof).comp hdec.snd'.snd').polyBounded.exists_le
-  obtain ⟨cw, dw, hcw⟩ := (hchal.comp (by fun_prop :
-    ComputableInPolyTime (fun p : VdfVerifyPassIn => p.1.secParam)
-      encVdfVerifyPassIn encUnary)).polyBounded.exists_le
+      encVdfVerifyPassIn encUnary := by polytime
+  have hprf : ComputableInPolyTime
+      (fun p : VdfVerifyPassIn => (vdfOutputDecoder.decode p.2.1).2.2)
+      encVdfVerifyPassIn encVdfProof := by polytime
+  have hchal' : ComputableInPolyTime (fun p : VdfVerifyPassIn => challengeBits p.1.secParam)
+      encVdfVerifyPassIn encUnary := by polytime
   obtain ⟨hiter, _⟩ := ComputableInPolyTime.iterateWith_spec
     (par := fun p : VdfVerifyPassIn =>
       ((p.1.secParam, p.1.modulus), ((vdfOutputDecoder.decode p.2.1).2.2, p.1.answers)))
@@ -1354,7 +1009,7 @@ private theorem computableInPolyTime_vdfVerifyFinalScan {rounds challengeBits : 
       (⟨0, absMod p.1.modulus (vdfOutputDecoder.decode p.2.1).1,
         absMod p.1.modulus (vdfOutputDecoder.decode p.2.1).2.1, p.2.2, []⟩ : VdfVerifyScan))
     (step := vdfVerifyScanStep challengeBits) (encIn := encVdfVerifyPassIn)
-    hpar hcount hinit (vdfVerifyScanStep_param hchal)
+    (by polytime) hcount (by polytime) (vdfVerifyScanStep_param hchal)
     (vdfVerifyInv rounds challengeBits)
     (fun p => by
       have hx0 := absMod_le_half p.1.modulus (vdfOutputDecoder.decode p.2.1).1
@@ -1362,10 +1017,25 @@ private theorem computableInPolyTime_vdfVerifyFinalScan {rounds challengeBits : 
       refine ⟨Nat.zero_le _, rfl, by dsimp only; omega, by dsimp only; omega, ?_, by simp⟩
       simp only [Nat.zero_mul, Nat.add_zero, le_rfl])
     (fun _ _ _ hi hinv => vdfVerifyInv_step rounds challengeBits _ hi hinv)
-    (size := fun p => (64 + 8192 * cr * (4 + cd + cr + cw)) *
-      ((encVdfVerifyPassIn p).length + 1) ^ (dr + max dd (max dr dw) + 1))
-    (PolyBounded.of_forall_le _ _ fun _ => le_rfl)
-    (fun _ _ _ hi hinv => vdfVerifyScan_size_le hcr hcd hcw hi hinv)
+    (size := fun p =>
+      2 * rounds p.1.secParam + 28 * (encVdfVerifyPassIn p).length +
+        16 * (rounds p.1.secParam * (512 * ((encVdfVerifyPassIn p).length +
+          (encVdfProof (vdfOutputDecoder.decode p.2.1).2.2).length +
+          rounds p.1.secParam + 1))) +
+        16 * (rounds p.1.secParam * (2 * challengeBits p.1.secParam + 1)) + 16)
+    (by growth_poly)
+    (fun p i sc hi ⟨_, hrnd, hx, hy, hst, hch⟩ => by
+      have hNle : (encNat p.1.modulus).length ≤ (encVdfVerifyPassIn p).length := by
+        enc_len [encVdfVerifyPassIn, encVdfForkPassInput_apply]
+      have hst0 : (encVdfForkState p.2.2).length ≤ (encVdfVerifyPassIn p).length := by
+        enc_len [encVdfVerifyPassIn]
+      have hx' := (length_encNat_mono hx).trans hNle
+      have hy' := (length_encNat_mono hy).trans hNle
+      have hm1 := Nat.mul_le_mul_right (512 * ((encVdfVerifyPassIn p).length +
+        (encVdfProof (vdfOutputDecoder.decode p.2.1).2.2).length + rounds p.1.secParam + 1)) hi
+      have hm2 := Nat.mul_le_mul_right (2 * challengeBits p.1.secParam + 1) hi
+      have hscan := length_encVdfVerifyScan_le sc
+      omega)
   exact hiter
 
 private abbrev VdfVerifyFinishIn := (ℕ × ℕ) × (ℕ × ℕ) × (VdfProof × VdfVerifyScan)
@@ -1377,14 +1047,6 @@ private abbrev encVdfVerifyFinishIn : VdfVerifyFinishIn ↪ List Bool :=
 private def vdfFinishQueryWord
     (q : VdfVerifyFinishIn × (DishonestWitness × List ℕ)) : List Bool :=
   encVdfChallengeQuery ⟨q.1.1.2, q.2.1.round, q.2.1.curX, q.2.1.curY, q.2.1.midpoint⟩
-
-private theorem computableInPolyTime_vdfFinishQueryWord :
-    ComputableInPolyTime vdfFinishQueryWord
-      (encProd encVdfVerifyFinishIn (encProd encDishonestWitness (encList encNat)))
-      encBits := by
-  unfold vdfFinishQueryWord
-  exact ComputableInPolyTime.encoding_comp (encVdfChallengeQuery_mk_polyTime
-    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
 
 private def vdfVerifyFinish (rounds : ℕ → ℕ) (q : VdfVerifyFinishIn) : VdfForkPassOut :=
   let (n, N) := q.1
@@ -1400,82 +1062,13 @@ private def vdfVerifyFinish (rounds : ℕ → ℕ) (q : VdfVerifyFinishIn) : Vdf
       fun e => ⟨e.index + 1, w.round, w.curX, w.curY, w.midpoint, challenges.getD w.round 0⟩
   else ⟨0, 0, 0, 0, 0, 0⟩
 
-private def vdfVerifyFinishHit
-    (p : (VdfVerifyFinishIn × (DishonestWitness × List ℕ)) × VdfForkEntry) : VdfForkPassOut :=
-  ⟨p.2.index + 1, p.1.2.1.round, p.1.2.1.curX, p.1.2.1.curY, p.1.2.1.midpoint,
-    p.1.2.2.getD p.1.2.1.round 0⟩
-
-private theorem computableInPolyTime_vdfVerifyFinish_hit :
-    ComputableInPolyTime vdfVerifyFinishHit
-      (encProd (encProd encVdfVerifyFinishIn (encProd encDishonestWitness (encList encNat)))
-        encVdfForkEntry)
-      encVdfForkPassOut := by
-  let encP := encProd (encProd encVdfVerifyFinishIn (encProd encDishonestWitness (encList encNat)))
-    encVdfForkEntry
-  have hch : ComputableInPolyTime (fun r => r.1.2.2) encP (encList encNat) := by fun_prop
-  have hr : ComputableInPolyTime (fun r => r.1.2.1.round) encP encUnary := by fun_prop
-  have hget := ComputableInPolyTime.listGetDWithInput hch hr 0
-  have h1 := ComputableInPolyTime.unary_add'
-    (by fun_prop : ComputableInPolyTime (fun r => r.2.index) encP encUnary) (.const 1)
-  unfold vdfVerifyFinishHit
-  exact encVdfForkPassOut_mk_polyTime h1 hr (by fun_prop) (by fun_prop) (by fun_prop) hget
-
 private theorem computableInPolyTime_vdfVerifyFinish {rounds : ℕ → ℕ}
     (hrounds : ComputableInPolyTime rounds encUnary encUnary)
     (hbudget : PolyBounded id (fun n => 2 ^ rounds n)) :
     ComputableInPolyTime (vdfVerifyFinish rounds) encVdfVerifyFinishIn encVdfForkPassOut := by
-  have hn : ComputableInPolyTime (fun p : VdfVerifyFinishIn => p.1.1) encVdfVerifyFinishIn
-      encUnary := by fun_prop
-  have hN : ComputableInPolyTime (fun p : VdfVerifyFinishIn => p.1.2) encVdfVerifyFinishIn
-      encNat := by fun_prop
-  have hx : ComputableInPolyTime (fun p : VdfVerifyFinishIn => p.2.1.1) encVdfVerifyFinishIn
-      encNat := by fun_prop
-  have hy : ComputableInPolyTime (fun p : VdfVerifyFinishIn => p.2.1.2) encVdfVerifyFinishIn
-      encNat := by fun_prop
-  have hprf : ComputableInPolyTime (fun p : VdfVerifyFinishIn => p.2.2.1) encVdfVerifyFinishIn
-      encVdfProof := by fun_prop
-  have hchals : ComputableInPolyTime (fun p : VdfVerifyFinishIn => p.2.2.2.revChal.reverse)
-      encVdfVerifyFinishIn (encList encNat) := by fun_prop
-  have hclaim := encVdfClaim_mk_polyTime hN hx hy
-  have hver := computableInPolyTime_wordVerify.comp
-    (((hrounds.comp hn).prod hclaim).prod (hprf.prod hchals))
-  have heq := ComputableInPolyTime.decide_eq' hy
-    ((computableInPolyTime_wordEval hrounds hbudget).comp (hn.prod (hN.prod hx)))
-  have hneq : ComputableInPolyTime
-      (fun p : VdfVerifyFinishIn => decide (p.2.1.2 ≠ wordEval p.1.2 (rounds p.1.1) p.2.1.1))
-      encVdfVerifyFinishIn encBool := by
-    simpa only [decide_not, Function.comp_def] using ComputableInPolyTime.bool_not.comp heq
-  have hacc := ComputableInPolyTime.bool_and' hver hneq
-  have hw := (computableInPolyTime_findDishonestRound hrounds hbudget).comp
-    ((hn.prod hN).prod ((hx.prod hy).prod ((by fun_prop :
-      ComputableInPolyTime (fun p : VdfVerifyFinishIn => p.2.2.1.midpoints)
-        encVdfVerifyFinishIn (encList encNat)).prod hchals)))
-  have htab : ComputableInPolyTime
-      (fun q : VdfVerifyFinishIn × (DishonestWitness × List ℕ) => q.1.2.2.2.forkSt.table)
-      (encProd encVdfVerifyFinishIn (encProd encDishonestWitness (encList encNat)))
-      (encList encVdfForkEntry) := by fun_prop
-  have htest : ComputableInPolyTime
-      (fun r : (VdfVerifyFinishIn × (DishonestWitness × List ℕ)) × VdfForkEntry =>
-        r.2.query == vdfFinishQueryWord r.1)
-      (encProd (encProd encVdfVerifyFinishIn (encProd encDishonestWitness (encList encNat)))
-        encVdfForkEntry)
-      encBool :=
-    (by fun_prop : ComputableInPolyTime
-      (fun r : (VdfVerifyFinishIn × (DishonestWitness × List ℕ)) × VdfForkEntry => r.2.query)
-      (encProd (encProd encVdfVerifyFinishIn (encProd encDishonestWitness (encList encNat)))
-        encVdfForkEntry) encBits).beq
-      (computableInPolyTime_vdfFinishQueryWord.comp (by fun_prop))
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun q (e : VdfForkEntry) => e.query == vdfFinishQueryWord q) htab htest
-  have hopt := (ComputableInPolyTime.optionElimWithInput hfind
-    (ComputableInPolyTime.const (⟨0, 0, 0, 0, 0, 0⟩ : VdfForkPassOut))
-    (body := fun q e => vdfVerifyFinishHit (q, e)) computableInPolyTime_vdfVerifyFinish_hit).comp
-    ((by fun_prop : ComputableInPolyTime (fun p : VdfVerifyFinishIn => p)
-      encVdfVerifyFinishIn encVdfVerifyFinishIn).prod (hw.prod hchals))
-  change ComputableInPolyTime (fun p => vdfVerifyFinish rounds p)
-    encVdfVerifyFinishIn encVdfForkPassOut
-  simpa only [vdfVerifyFinish, vdfVerifyFinishHit, Function.comp_def] using
-    ComputableInPolyTime.ite hacc hopt (.const (⟨0, 0, 0, 0, 0, 0⟩ : VdfForkPassOut))
+  have heval := computableInPolyTime_wordEval hrounds hbudget
+  have hdish := computableInPolyTime_findDishonestRound hrounds hbudget
+  realize_ppt [vdfVerifyFinish, vdfFinishQueryWord, encVdfVerifyFinishIn]
 
 /-- Replay Phase 2 verifier + dishonest-round extraction deterministically on `VdfForkState`. -/
 private def vdfVerifyPass (rounds challengeBits : ℕ → ℕ)
@@ -1495,15 +1088,21 @@ private theorem computableInPolyTime_vdfVerifyPass {rounds challengeBits : ℕ �
     (hchal : ComputableInPolyTime challengeBits encUnary encUnary) :
     ComputableInPolyTime (vdfVerifyPass rounds challengeBits)
       encVdfVerifyPassIn encVdfForkPassOut := by
-  have hn : ComputableInPolyTime (fun p : VdfVerifyPassIn => p.1.secParam) encVdfVerifyPassIn
-      encUnary := by fun_prop
-  have hN : ComputableInPolyTime (fun p : VdfVerifyPassIn => p.1.modulus) encVdfVerifyPassIn
-      encNat := by fun_prop
-  have hdec := vdfOutputDecoder.computableInPolyTime.comp (by fun_prop :
-    ComputableInPolyTime (fun p : VdfVerifyPassIn => p.2.1) encVdfVerifyPassIn encBits)
+  have hdec : ComputableInPolyTime (fun p : VdfVerifyPassIn => vdfOutputDecoder.decode p.2.1)
+      encVdfVerifyPassIn (encProd encNat (encProd encNat encVdfProof)) :=
+    vdfOutputDecoder.computableInPolyTime.comp (by polytime)
   have hfinal := computableInPolyTime_vdfVerifyFinalScan hrounds hchal
   exact (computableInPolyTime_vdfVerifyFinish hrounds hbudget).comp
-    ((hn.prod hN).prod ((hdec.fst'.prod hdec.snd'.fst').prod (hdec.snd'.snd'.prod hfinal)))
+    (by polytime : ComputableInPolyTime
+      (fun p : VdfVerifyPassIn =>
+        ((p.1.secParam, p.1.modulus),
+          ((vdfOutputDecoder.decode p.2.1).1, (vdfOutputDecoder.decode p.2.1).2.1),
+          ((vdfOutputDecoder.decode p.2.1).2.2, Nat.iterate (vdfVerifyScanStep challengeBits
+            ((p.1.secParam, p.1.modulus), ((vdfOutputDecoder.decode p.2.1).2.2, p.1.answers)))
+            (rounds p.1.secParam)
+            ⟨0, absMod p.1.modulus (vdfOutputDecoder.decode p.2.1).1,
+              absMod p.1.modulus (vdfOutputDecoder.decode p.2.1).2.1, p.2.2, []⟩)))
+      encVdfVerifyPassIn encVdfVerifyFinishIn)
 
 /-- One full native pass of the Pietrzak Fiat–Shamir forking reduction. -/
 private noncomputable def pietrzakFSNativePass {kTM : ℕ} {Control : Type}
@@ -1545,62 +1144,22 @@ private theorem computableInPolyTime_vdfForkExtract {rounds : ℕ → ℕ}
       (encProd encNat encNat) := by
   let encIn := encProd (encProd encUnary encNat) (encProd encVdfForkPassOut encVdfForkPassOut)
   obtain ⟨c, d, hle⟩ := hbudget.exists_le
-  have hexp_b : PolyBounded
-      (fun p : (ℕ × ℕ) × (VdfForkPassOut × VdfForkPassOut) => (encIn p).length)
-      (fun p => 2 ^ (rounds p.1.1 - (p.2.1.round + 1))) := by
-    refine PolyBounded.of_forall_le c d fun p => ?_
-    refine (Nat.pow_le_pow_right (by decide) (by omega)).trans
-      ((hle p.1.1).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d)))
-    have hp1 := length_le_encProd_left encUnary encNat p.1
-    have hp2 := length_le_encProd_left (encProd encUnary encNat)
-      (encProd encVdfForkPassOut encVdfForkPassOut) p
-    simp only [encUnary_apply, List.length_replicate, id_eq, encIn] at hp1 ⊢
-    omega
-  have hn : ComputableInPolyTime (fun p : (ℕ × ℕ) × (VdfForkPassOut × VdfForkPassOut) => p.1.1)
-      encIn encUnary := by fun_prop
-  have hN : ComputableInPolyTime (fun p : (ℕ × ℕ) × (VdfForkPassOut × VdfForkPassOut) => p.1.2)
-      encIn encNat := by fun_prop
-  have hrnd : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × (VdfForkPassOut × VdfForkPassOut) => p.2.1.round) encIn encUnary := by
-    fun_prop
-  have hx : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × (VdfForkPassOut × VdfForkPassOut) => p.2.1.curX) encIn encNat := by
-    fun_prop
-  have hμ : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × (VdfForkPassOut × VdfForkPassOut) => p.2.1.midpoint) encIn encNat := by
-    fun_prop
-  have hc1 : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × (VdfForkPassOut × VdfForkPassOut) => p.2.1.challenge) encIn encNat := by
-    fun_prop
-  have hc2 : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × (VdfForkPassOut × VdfForkPassOut) => p.2.2.challenge) encIn encNat := by
-    fun_prop
-  have ht := ComputableInPolyTime.unary_sub' (hrounds.comp hn)
-    (ComputableInPolyTime.unary_add' hrnd (.const 1))
-  have hexp := computableInPolyTime_two_pow_unary ht hexp_b
-  have hsq := computableInPolyTime_wordIterSquare.comp ((hN.prod hx).prod hexp)
-  have hu := computableInPolyTime_signedMul hN hμ (computableInPolyTime_signedInv hN hsq)
-  have he : ComputableInPolyTime
+  have hexp : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × (VdfForkPassOut × VdfForkPassOut) =>
-        if p.2.1.challenge < p.2.2.challenge then p.2.2.challenge - p.2.1.challenge
-        else p.2.1.challenge - p.2.2.challenge) encIn encNat := by
-    simpa only [decide_eq_true_eq] using ComputableInPolyTime.ite
-      (ComputableInPolyTime.binary_lt' hc1 hc2)
-      (ComputableInPolyTime.binary_sub' hc2 hc1) (ComputableInPolyTime.binary_sub' hc1 hc2)
-  have hcond : ComputableInPolyTime
+        2 ^ (rounds p.1.1 - (p.2.1.round + 1))) encIn encUnary := by
+    refine ComputableInPolyTime.two_pow_unary (by polytime)
+      (PolyBounded.of_forall_le c d fun p => ?_)
+    refine (Nat.pow_le_pow_right (by decide) (by omega)).trans ((hle p.1.1).trans ?_)
+    exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by enc_len [encIn, id_eq]) d)
+  have hsq : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × (VdfForkPassOut × VdfForkPassOut) =>
-        p.2.1.tag != 0 && p.2.1.tag == p.2.2.tag && p.2.1.challenge != p.2.2.challenge)
-      encIn encBool := by fun_prop
-  simpa only [vdfForkExtract, Function.comp_apply] using
-    ComputableInPolyTime.ite hcond (hu.prod he) (.const (0, 0))
-
-private theorem computableInPolyTime_unary_pow_const {α : Type} {encIn : α ↪ List Bool}
-    {f : α → ℕ} (hf : ComputableInPolyTime f encIn encUnary) :
-    ∀ d : ℕ, ComputableInPolyTime (fun x => (f x) ^ d) encIn encUnary
-  | 0 => by simpa only [pow_zero] using ComputableInPolyTime.const 1
-  | d + 1 => by
-    simpa only [pow_succ] using
-      ComputableInPolyTime.unary_mul' (computableInPolyTime_unary_pow_const hf d) hf
+        wordIterSquare p.1.2 p.2.1.curX (2 ^ (rounds p.1.1 - (p.2.1.round + 1)))) encIn encNat :=
+    computableInPolyTime_wordIterSquare.comp
+      (by polytime : ComputableInPolyTime
+        (fun p : (ℕ × ℕ) × (VdfForkPassOut × VdfForkPassOut) =>
+          ((p.1.2, p.2.1.curX), 2 ^ (rounds p.1.1 - (p.2.1.round + 1)))) encIn _)
+  dsimp only [encIn] at hexp hsq
+  realize_ppt [vdfForkExtract]
 
 /-- Native strict-PPT two-pass forking reduction from `PietrzakFSSoundness` to
 `SignedLowOrderHard`. -/
@@ -1617,26 +1176,6 @@ noncomputable def pietrzakFSForkingAdversary {kTM : ℕ} {Control : Type}
   let second ← pietrzakFSNativePass machine rounds challengeBits ⟨n, N, tape, spliced⟩
   return vdfForkExtract n N rounds first second
 
-private theorem computableInPolyTime_vdfTapeBudget (c d : ℕ) :
-    ComputableInPolyTime (fun p : ℕ × ℕ => c * ((encProd encUnary encNat p).length + 1) ^ d)
-      (encProd encUnary encNat) encUnary :=
-  ComputableInPolyTime.unary_mul' (.const c) (computableInPolyTime_unary_pow_const
-    (ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.encoding_length (encProd encUnary encNat)) (.const 1)) d)
-
-private theorem isPPTOn_vdfForkAnswers (c d : ℕ) {rounds challengeBits : ℕ → ℕ}
-    (hrounds : ComputableInPolyTime rounds encUnary encUnary)
-    (hchal : ComputableInPolyTime challengeBits encUnary encUnary) :
-    IsPPTOn (encProd encUnary encNat) (encList encBits) (fun p =>
-      OracleComp.replicate (c * ((encProd encUnary encNat p).length + 1) ^ d + rounds p.1 + 1)
-        (BitString.sampleList (challengeBits p.1))) := by
-  have hn : ComputableInPolyTime (fun p : ℕ × ℕ => p.1) (encProd encUnary encNat) encUnary := by
-    fun_prop
-  have hq := ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_add' (computableInPolyTime_vdfTapeBudget c d) (hrounds.comp hn))
-    (.const 1)
-  exact (hchal.comp hn).sampleList.replicate hq
-
 /-- Uniform strict PPT certificate for `pietrzakFSForkingAdversary`. -/
 theorem isPPT_pietrzakFSForkingAdversary {kTM : ℕ} {Control : Type} [Finite Control]
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
@@ -1645,49 +1184,16 @@ theorem isPPT_pietrzakFSForkingAdversary {kTM : ℕ} {Control : Type} [Finite Co
     (hbudget : PolyBounded id (fun n => 2 ^ rounds n))
     (hchal : ComputableInPolyTime challengeBits encUnary encUnary) :
     (pietrzakFSForkingAdversary machine c d rounds challengeBits).IsPPT := by
-  let enc0 := encProd encUnary encNat
-  let enc1 := encProd enc0 encBits
-  let enc2 := encProd enc1 (encList encBits)
-  let enc3 := encProd enc2 (encList encBits)
-  let enc4 := encProd enc3 encVdfForkPassOut
-  have hans := isPPTOn_vdfForkAnswers c d hrounds hchal
+  have hB : ComputableInPolyTime
+      (fun p : ℕ × ℕ => c * ((encProd encUnary encNat p).length + 1) ^ d)
+      (encProd encUnary encNat) encUnary := by
+    have hpow := (ComputableInPolyTime.unary_pow d).comp
+      (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => (encProd encUnary encNat p).length + 1)
+        (encProd encUnary encNat) encUnary)
+    polytime
   have hpass := isPPTOn_pietrzakFSNativePass machine hrounds hbudget hchal
-  refine (computableInPolyTime_vdfTapeBudget c d).sampleList.bind_with ?_
-  refine (hans.preprocess (by fun_prop : ComputableInPolyTime (fun s : (ℕ × ℕ) × List Bool =>
-    s.1) enc1 enc0)).bind_with ?_
-  refine (hans.preprocess (by fun_prop : ComputableInPolyTime
-    (fun s : ((ℕ × ℕ) × List Bool) × List (List Bool) => s.1.1) enc2 enc0)).bind_with ?_
-  refine (hpass.preprocess (encVdfForkPassInput_mk_polyTime
-    (by fun_prop : ComputableInPolyTime (fun s : _ => s.1.1.1.1) enc3 encUnary)
-    (by fun_prop : ComputableInPolyTime (fun s : _ => s.1.1.1.2) enc3 encNat)
-    (by fun_prop : ComputableInPolyTime (fun s : _ => s.1.1.2) enc3 encBits)
-    (by fun_prop : ComputableInPolyTime (fun s : _ => s.1.2) enc3
-      (encList encBits)))).bind_with ?_
-  have hspliced : ComputableInPolyTime
-      (fun s : ((((ℕ × ℕ) × List Bool) × List (List Bool)) × List (List Bool)) ×
-          VdfForkPassOut =>
-        s.1.1.2.take (s.2.tag - 1) ++ s.1.2.drop (s.2.tag - 1)) enc4 (encList encBits) := by
-    have ht1 : ComputableInPolyTime (fun s : _ => s.1.1.2) enc4 (encList encBits) := by fun_prop
-    have hd1 : ComputableInPolyTime (fun s : _ => s.1.2) enc4 (encList encBits) := by fun_prop
-    have hsub := ComputableInPolyTime.unary_sub'
-      (by fun_prop : ComputableInPolyTime (fun s : _ => s.2.tag) enc4 encUnary) (.const 1)
-    exact (ComputableInPolyTime.listAppend encBits).comp
-      ((ComputableInPolyTime.listTakeWithInput ht1 hsub).prod
-        (ComputableInPolyTime.listDropWithInput hd1 hsub))
-  refine (hpass.preprocess (encVdfForkPassInput_mk_polyTime
-    (by fun_prop : ComputableInPolyTime (fun s : _ => s.1.1.1.1.1) enc4 encUnary)
-    (by fun_prop : ComputableInPolyTime (fun s : _ => s.1.1.1.1.2) enc4 encNat)
-    (by fun_prop : ComputableInPolyTime (fun s : _ => s.1.1.1.2) enc4 encBits)
-    hspliced)).bind_with ?_
-  have harg : ComputableInPolyTime
-      (fun s : (((((ℕ × ℕ) × List Bool) × List (List Bool)) × List (List Bool)) ×
-          VdfForkPassOut) × VdfForkPassOut =>
-        ((s.1.1.1.1.1.1, s.1.1.1.1.1.2), (s.1.2, s.2)))
-      (encProd enc4 encVdfForkPassOut)
-      (encProd (encProd encUnary encNat) (encProd encVdfForkPassOut encVdfForkPassOut)) := by
-    dsimp only [enc4, enc3, enc2, enc1, enc0]
-    fun_prop
-  exact ((computableInPolyTime_vdfForkExtract hrounds hbudget).comp harg).isPPTOn
+  have hextract := computableInPolyTime_vdfForkExtract hrounds hbudget
+  realize_ppt [SignedLowOrderAdversary.IsPPT, pietrzakFSForkingAdversary]
 
 /-! ### Typed random-oracle bridge and Fiat–Shamir soundness step -/
 
@@ -1703,36 +1209,12 @@ private def vdfReplayPure {kTM : ℕ} {Control : Type}
     (tape input : List Bool) : OracleComp WordQuerySpec (List Bool) :=
   Turing.MultiTapePTM.runCoins machine (fun _ word => OracleComp.query word) tape input
 
-private theorem isQueryBounded_runConfigFromCoins {kTM : ℕ} {Control : Type}
-    (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
-    {ι : Type} {spec : OracleSpec.{0, 0} ι}
-    (q : Unit → List Bool → OracleComp spec (List Bool))
-    (hq : ∀ w, (q () w).IsQueryBounded 1) (coins : List Bool) {input : List Bool}
-    (cfg : Turing.MultiTapeMachine.Config kTM Bool Control Unit input) :
-    (Turing.MultiTapePTM.runConfigFromCoins machine q coins cfg).IsQueryBounded coins.length := by
-  induction coins generalizing cfg with
-  | nil => exact .pure cfg 0
-  | cons bit cs ih =>
-    rw [Turing.MultiTapePTM.runConfigFromCoins_cons, List.length_cons, Nat.add_comm]
-    refine OracleComp.IsCostBounded.bind ?_ fun cfg' => ih cfg'
-    cases hs : cfg.tapes.state with
-    | none =>
-      simp only [Turing.MultiTapePTM.runConfigFrom, Turing.MultiTapeMachine.runConfigFrom, hs]
-      exact .pure cfg 1
-    | some state =>
-      simp only [Turing.MultiTapePTM.runConfigFrom, Turing.MultiTapeMachine.runConfigFrom,
-        hs, map_pure, pure_bind]
-      cases machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-          cfg.answerSymbols bit with
-      | step a s m => exact .pure _ 1
-      | query op next => exact (hq _).bind (n := 1) (m := 0) fun _ => .pure _ 0
-
 private theorem isQueryBounded_vdfReplayPure {kTM : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit) (tape input : List Bool) :
     (vdfReplayPure machine tape input).IsQueryBounded tape.length := by
-  rw [vdfReplayPure, Turing.MultiTapePTM.runCoins, Turing.MultiTapePTM.runFromCoins]
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (isQueryBounded_runConfigFromCoins machine _ (fun _ => .query _) tape _)
+  simpa only [vdfReplayPure, Nat.mul_one] using
+    machine.isCostBounded_runCoins (fun _ word => OracleComp.query word) 1
+      (fun _ word => .query word) tape input
 
 private theorem liftWordQuery_runConfigFromCoins {kTM : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
@@ -2221,21 +1703,6 @@ private def VdfTypedLoopRecord {w : ℕ} (N : ℕ) (prf : VdfProof) (x y k : ℕ
       ∃ e, st.table.find? (fun e' => e'.query == query) = some e ∧
         sc.2.2.2.reverse.getD j 0 = ofBits (List.ofFn e.answer)
 
-private theorem zip_append_singleton_of_lt {α β : Type*} {a : List α} {b : List β}
-    (hlt : b.length < a.length) (d : α) (x : β) :
-    a.zip (b ++ [x]) = a.zip b ++ [(a.getD b.length d, x)] := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
-  induction a generalizing b with
-  | nil => simp at hlt
-  | cons a₀ as ih =>
-    cases b with
-    | nil => simp
-    | cons b₀ bs =>
-      simp only [List.length_cons, Nat.succ_lt_succ_iff] at hlt
-      simp only [List.cons_append, List.zip_cons_cons]
-      congr 1
-      exact ih hlt
-
 private theorem vdfVerifyTypedLoop_record_step {w N k x y : ℕ} {prf : VdfProof}
     {answers : List (BitString w)} {st_k : VdfTypedState w} {sc_k : ℕ × ℕ × ℕ × List ℕ}
     {queries : List (List Bool)}
@@ -2269,43 +1736,43 @@ private theorem vdfVerifyTypedLoop_record_step {w N k x y : ℕ} {prf : VdfProof
   obtain ⟨hk1, hklen, hkfold, hkj⟩ := hrec
   have htake : (List.ofFn e.answer).take w = List.ofFn e.answer :=
     List.take_of_length_le (by simp)
-  have hrev_len : sc_k.2.2.2.reverse.length < prf.midpoints.length := by
-    simp [hklen, hπ]
   have hzip : prf.midpoints.zip (sc_k.2.2.2.reverse ++ [ofBits (List.ofFn e.answer)]) =
       prf.midpoints.zip sc_k.2.2.2.reverse ++ [(μ, ofBits (List.ofFn e.answer))] := by
-    simpa [μ, hk1, hklen] using
-      zip_append_singleton_of_lt hrev_len 0 (ofBits (List.ofFn e.answer))
+    refine List.ext_getElem (by simp [List.length_zip, hklen]; omega) fun i hi _ => ?_
+    simp only [List.length_zip, List.length_append, List.length_reverse, List.length_singleton,
+      hklen] at hi
+    rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp (lt_of_lt_of_le hi (Nat.min_le_right _ _))) with
+      hilt | hi_eq
+    · simp [List.getElem_append_left (by simp [List.length_zip, hklen]; omega :
+          i < (prf.midpoints.zip sc_k.2.2.2.reverse).length),
+        List.getElem_append_left (by simp [hklen, hilt] : i < sc_k.2.2.2.reverse.length)]
+    · subst i
+      have hlen_l : (prf.midpoints.zip sc_k.2.2.2.reverse).length = k := by
+        simp [List.length_zip, hklen]; omega
+      simp [List.getElem_append_right hlen_l.le,
+        List.getElem_append_right (by simp [hklen] : sc_k.2.2.2.reverse.length ≤ k), hlen_l, hklen,
+        μ, hk1, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hπ]
   refine ⟨hinv', by simp [hk1], by simp [hklen], ?_, fun j hj => ?_⟩
   · simp only [he_ans, htake, List.reverse_cons, hzip, List.foldl_append, List.foldl_cons,
       List.foldl_nil, ← hkfold, Prod.mk.eta]
   · rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hjlt | hjeq
-    · have hjlen : j < sc_k.2.2.2.reverse.length := by simp [hklen, hjlt]
-      have htakej :
-          (prf.midpoints.zip (sc_k.2.2.2.reverse ++ [ofBits (List.ofFn e.answer)])).take j =
-          (prf.midpoints.zip sc_k.2.2.2.reverse).take j := by
-        rw [hzip, List.take_append_of_le_length]
-        simp [List.length_zip, hklen, hπ.le, hjlt.le]
-      have hgetj : (sc_k.2.2.2.reverse ++ [ofBits (List.ofFn e.answer)]).getD j 0 =
-          sc_k.2.2.2.reverse.getD j 0 := by
-        simp [List.getD_eq_getElem?_getD, List.getElem?_append_left hjlen]
-      obtain ⟨ej, hfj, hgj⟩ := hkj j hjlt
-      simp only [he_ans, htake, List.reverse_cons, htakej, hgetj]
-      exact ⟨ej, hpres hfj, hgj⟩
-    · have htakek :
-          (prf.midpoints.zip (sc_k.2.2.2.reverse ++ [ofBits (List.ofFn e.answer)])).take k =
-          prf.midpoints.zip sc_k.2.2.2.reverse := by
-        rw [hzip, List.take_append_of_le_length]
-        · exact List.take_of_length_le (by simp [List.length_zip, hklen, hπ.le])
-        · simp [List.length_zip, hklen, hπ.le]
-      have hgetk : (sc_k.2.2.2.reverse ++ [ofBits (List.ofFn e.answer)]).getD k 0 =
-          ofBits (List.ofFn e.answer) := by
-        rw [List.getD_eq_getElem?_getD, show k = sc_k.2.2.2.reverse.length by simp [hklen],
-          List.getElem?_concat_length]
-        rfl
+    · obtain ⟨ej, hfj, hgj⟩ := hkj j hjlt
+      have hlen_z : j ≤ (prf.midpoints.zip sc_k.2.2.2.reverse).length := by
+        simp [List.length_zip, hklen]; omega
+      simp only [he_ans, htake, List.reverse_cons, hzip, List.take_append_of_le_length hlen_z,
+        List.getD_eq_getElem?_getD,
+        List.getElem?_append_left (by simp [hklen, hjlt] : j < sc_k.2.2.2.reverse.length)]
+      exact ⟨ej, hpres hfj, by simpa [List.getD_eq_getElem?_getD] using hgj⟩
+    · have hlen_z : (prf.midpoints.zip sc_k.2.2.2.reverse).length = k := by
+        simp [List.length_zip, hklen]; omega
       rw [hjeq]
-      simp only [he_ans, htake, List.reverse_cons, htakek, ← hkfold, hgetk]
-      rw [← hk1]
-      exact ⟨e, he_find, rfl⟩
+      simp only [he_ans, htake, List.reverse_cons, hzip, List.take_append_of_le_length hlen_z.ge,
+        List.take_of_length_le hlen_z.le, ← hkfold, List.getD_eq_getElem?_getD]
+      rw [show k = sc_k.2.2.2.reverse.length by simp [hklen], List.getElem?_concat_length]
+      exact ⟨e, by
+        simpa only [query, μ, hk1, List.length_reverse, hklen, List.getD_eq_getElem?_getD] using
+          he_find,
+        rfl⟩
 
 private theorem vdfVerifyTypedLoop_runWithAnswers_succ_split (w k N x y : ℕ) (prf : VdfProof)
     (answers : List (BitString w)) (st : VdfTypedState w) (queries : List (List Bool))
@@ -2432,6 +1899,20 @@ private theorem findDishonestRound_cur_eq_foldl {N k x y : ℕ} {π r : List ℕ
     (findDishonestRound_spec hver hne).1
   exact (htrue hfound).2.2.1
 
+private theorem findDishonestRound_query_eq {N k x y : ℕ} {prf : VdfProof} {r : List ℕ}
+    (hver : wordVerify k ⟨N, x, y⟩ prf r = true) (hne : y ≠ wordEval N k x) :
+    let w := findDishonestRound N k x y prf.midpoints r
+    let cur := ((prf.midpoints.zip r).take w.round).foldl
+      (fun cur p => wordFold N cur p.1 p.2) (absMod N x, absMod N y)
+    encVdfChallengeQuery ⟨N, w.round, w.curX, w.curY, w.midpoint⟩ =
+      encVdfChallengeQuery ⟨N, w.round, cur.1, cur.2, prf.midpoints.getD w.round 0⟩ := by
+  have hcur := findDishonestRound_cur_eq_foldl hver hne
+  have hmid := (findDishonestRound_spec hver hne).2.2.1
+  have hx : (findDishonestRound N k x y prf.midpoints r).curX = _ := congrArg Prod.fst hcur
+  have hy : (findDishonestRound N k x y prf.midpoints r).curY = _ := congrArg Prod.snd hcur
+  dsimp only
+  rw [hx, hy, hmid]
+
 private theorem tag_eq_succ_of_runWithAnswers {kTM : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
     (rounds challengeBits : ℕ → ℕ) (n N : ℕ) (tape : List Bool)
@@ -2520,57 +2001,39 @@ private theorem validIndex_vdfCoreProgram_of_win {kTM : ℕ} {Control : Type}
       wordEval N (rounds n) (vdfOutputDecoder.decode run.1.1).1) = true) :
     let pair := vdfTypedFinishPair rounds n N run.1
     (OracleComp.validIndex q run.2.length pair.1).isSome = true := by
-  have hbd : run.2.length ≤ tape.length + rounds n := by
-    rw [← hrun]
-    exact (isQueryBounded_vdfCoreProgram machine rounds challengeBits n N
+  have hbd : run.2.length ≤ tape.length + rounds n :=
+    hrun ▸ (isQueryBounded_vdfCoreProgram machine rounds challengeBits n N
       tape).length_runWithAnswers_le default (List.ofFn h)
   rcases run with ⟨⟨outBits, sc, st₂⟩, qs⟩
   dsimp only at hbd
-  have hpre' : isSignedUnit N (vdfOutputDecoder.decode outBits).1 = true ∧
-      isSignedUnit N (vdfOutputDecoder.decode outBits).2.1 = true ∧
-      (vdfOutputDecoder.decode outBits).2.2.midpoints.length = rounds n ∧
-      ∀ μ ∈ (vdfOutputDecoder.decode outBits).2.2.midpoints, isSignedUnit N μ = true := by
-    simpa [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, and_assoc] using hpre
-  obtain ⟨hinv₂, ⟨-, hklen, hkfold, hkj⟩⟩ := runWithAnswers_vdfCoreProgram_spec machine rounds
-    challengeBits n N tape h hrun (by omega) hpre'.2.2.1
   set dec := vdfOutputDecoder.decode outBits
   set chals := sc.2.2.2.reverse
+  simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hpre
+  obtain ⟨hinv₂, ⟨-, hklen, hkfold, hkj⟩⟩ := runWithAnswers_vdfCoreProgram_spec machine rounds
+    challengeBits n N tape h hrun (by omega) hpre.1.2
   have hver : wordVerify (rounds n) ⟨N, dec.1, dec.2.1⟩ dec.2.2 chals = true := by
-    unfold wordVerify
-    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
-    refine ⟨⟨⟨⟨⟨hpre'.1, hpre'.2.1⟩, hpre'.2.2.1⟩, by simp [chals, hklen]⟩, hpre'.2.2.2⟩, ?_⟩
-    simpa [← hkfold] using decide_eq_true_eq.mp hfin
+    simp only [wordVerify, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+    exact ⟨⟨⟨⟨⟨hpre.1.1.1, hpre.1.1.2⟩, hpre.1.2⟩, by simp [chals, hklen]⟩, hpre.2⟩,
+      by simpa [dec, chals, ← hkfold] using decide_eq_true_eq.mp hfin⟩
   have hne' : dec.2.1 ≠ wordEval N (rounds n) dec.1 := decide_eq_true_eq.mp hne
-  have hspec := findDishonestRound_spec hver hne'
-  have hcur := findDishonestRound_cur_eq_foldl hver hne'
   set wdish := findDishonestRound N (rounds n) dec.1 dec.2.1 dec.2.2.midpoints chals
-  obtain ⟨e, he_find, -⟩ := hkj wdish.round hspec.2.1
+  obtain ⟨e, he_find, -⟩ := hkj wdish.round (findDishonestRound_spec hver hne').2.1
   have he_lt : e.index < qs.length := (hinv₂.2 e (List.mem_of_find?_eq_some he_find)).1
-  have hx_cur : wdish.curX = (List.foldl (fun cur p => wordFold N cur p.1 p.2)
-      (absMod N dec.1, absMod N dec.2.1)
-      (List.take wdish.round (dec.2.2.midpoints.zip chals))).1 :=
-    congrArg Prod.fst hcur
-  have hy_cur : wdish.curY = (List.foldl (fun cur p => wordFold N cur p.1 p.2)
-      (absMod N dec.1, absMod N dec.2.1)
-      (List.take wdish.round (dec.2.2.midpoints.zip chals))).2 :=
-    congrArg Prod.snd hcur
-  have hmid_w : wdish.midpoint = dec.2.2.midpoints.getD wdish.round 0 := hspec.2.2.1
   have hfind_fork : (vdfForkStateOfTyped st₂).table.find? (fun e' => e'.query ==
       vdfFinishQueryWord (((n, N), (dec.1, dec.2.1), (dec.2.2,
         ⟨sc.1, sc.2.1, sc.2.2.1, vdfForkStateOfTyped st₂, sc.2.2.2⟩)), (wdish, chals))) =
       some ⟨e.query, List.ofFn e.answer, e.index⟩ := by
     rw [find?_vdfForkStateOfTyped]
-    dsimp only [vdfFinishQueryWord]
-    rw [hx_cur, hy_cur, hmid_w, he_find]
+    dsimp only [vdfFinishQueryWord, wdish]
+    rw [findDishonestRound_query_eq hver hne', he_find]
     rfl
+  dsimp only [dec, chals, wdish] at hver hne' hfind_fork
   have htag : (vdfTypedFinishPair rounds n N (outBits, sc, st₂)).1 = some e.index := by
-    dsimp only [dec, chals, wdish] at hver hne' hfind_fork
     simp only [vdfTypedFinishPair, vdfVerifyFinish, hver, decide_eq_true_eq.mpr hne',
-      Bool.and_self, ↓reduceIte, hfind_fork, Option.elim_some, Nat.succ_ne_zero,
-      Nat.add_sub_cancel]
-  dsimp only
-  rw [htag]
+      Bool.and_self, ↓reduceIte, hfind_fork, Option.elim_some, Nat.succ_ne_zero, Nat.add_sub_cancel]
   exact Option.isSome_iff_exists.mpr ⟨⟨e.index, by omega⟩, by
+    dsimp only
+    rw [htag]
     simp [OracleComp.validIndex, show e.index < q by omega, he_lt]⟩
 
 private theorem pietrzakFSGame_at_modulus_tape_le_core {kTM : ℕ} {Control : Type}
@@ -2599,54 +2062,43 @@ private theorem pietrzakFSGame_at_modulus_tape_le_core {kTM : ℕ} {Control : Ty
       (ProbOracleComp.runWith (wordHashHandler (challengeBits n))
         ((encProd encNat (encProd encNat encVdfProof)) <$> A n N) []).map
           (Prod.map vdfOutputDecoder.decode id) := by
-    have hmap : A n N = vdfOutputDecoder.decode <$>
-        ((encProd encNat (encProd encNat encVdfProof)) <$> A n N) := by
-      rw [← comp_map, show vdfOutputDecoder.decode ∘
-        encProd encNat (encProd encNat encVdfProof) = id from
-        funext vdfOutputDecoder.decode_enc, id_map]
-    conv_lhs => rw [hmap]
+    conv_lhs =>
+      rw [show A n N = vdfOutputDecoder.decode <$>
+        ((encProd encNat (encProd encNat encVdfProof)) <$> A n N) by
+        rw [← comp_map, show vdfOutputDecoder.decode ∘
+          encProd encNat (encProd encNat encVdfProof) = id from
+          funext vdfOutputDecoder.decode_enc, id_map]]
     rw [ProbOracleComp.runWith_map]
   rw [hdec, hrep n N [], PMF.map_bind, PMF.bind_bind]
   change ((PMF.uniformOfFintype (BitString B)).map List.ofFn |>.bind _) true ≤ _
   rw [PMF.bind_map]
   refine Probability.PMF.bind_apply_mono_on_support _ _ fun tape _ => ?_
   dsimp only [Function.comp_def]
-  have h1 := run_interpret_countingUniform_vdfTyped (w := challengeBits n)
-    (vdfReplayPure machine (List.ofFn tape) (encProd encUnary encNat (n, N))) ⟨[], 0⟩ 0
-  have hphase1 : (ProbOracleComp.runWith (wordHashHandler (challengeBits n))
-      (machine.runCoins (fun op word => ProbOracleComp.query (op, word)) (List.ofFn tape)
-        (encProd encUnary encNat (n, N))) []).map (Prod.map vdfOutputDecoder.decode id) =
-      ((OracleComp.interpret OracleComp.countingUniform
-        ((OracleComp.interpret (vdfTypedStep (challengeBits n))
-          (vdfReplayPure machine (List.ofFn tape) (encProd encUnary encNat (n, N)))).run
-            ⟨[], 0⟩)).run 0).map
-        (fun ((outBits, st₁), _) => (vdfOutputDecoder.decode outBits, vdfCacheOfTyped st₁)) := by
-    rw [← liftWordQuery_vdfReplayPure, show (liftWordQuery _ : FunctionOracleComp _ _) =
-      liftWordQuery _ from rfl, show ([] : List (List Bool × BitString (challengeBits n))) =
-      vdfCacheOfTyped ⟨[], 0⟩ from rfl, ← h1, PMF.map_comp]
-    rfl
-  rw [hphase1, PMF.bind_map]
+  rw [← liftWordQuery_vdfReplayPure,
+    show ([] : List (List Bool × BitString (challengeBits n))) = vdfCacheOfTyped ⟨[], 0⟩ from rfl,
+    ← run_interpret_countingUniform_vdfTyped (w := challengeBits n)
+      (vdfReplayPure machine (List.ofFn tape) (encProd encUnary encNat (n, N))) ⟨[], 0⟩ 0,
+    PMF.map_comp, PMF.bind_map]
   simp only [vdfCoreProgram, OracleComp.interpret_bind, StateT.run_bind, PMF.monad_bind_eq_bind,
     OracleComp.interpret_pure, StateT.run_pure, PMF.monad_pure_eq_pure, PMF.pure_bind,
     PMF.bind_bind]
   refine Probability.PMF.bind_apply_mono_on_support _ _ fun ⟨⟨outBits, st₁⟩, cnt₁⟩ _ => ?_
-  dsimp only [Function.comp_def]
+  dsimp only [Function.comp_def, Prod.map_apply, id_eq]
   set dec := vdfOutputDecoder.decode outBits
   by_cases hpre : (isSignedUnit N dec.1 && isSignedUnit N dec.2.1 &&
       decide (dec.2.2.midpoints.length = rounds n) &&
       dec.2.2.midpoints.all (isSignedUnit N)) = true
-  · have hver_eq : wordFSVerify (challengeBits n) (rounds n) ⟨N, dec.1, dec.2.1⟩ dec.2.2 =
+  · rw [show wordFSVerify (challengeBits n) (rounds n) ⟨N, dec.1, dec.2.1⟩ dec.2.2 =
         (fun final => decide (final.2.2 = signedMul N final.2.1 final.2.1)) <$>
           (OracleComp.iterate (rounds n) (wordFSVerifyStep (challengeBits n) N dec.2.2)
-            (0, absMod N dec.1, absMod N dec.2.1)) := by
-      simp only [wordFSVerify, hpre, ↓reduceIte, map_eq_bind_pure_comp]
-      rfl
-    rw [hver_eq, ProbOracleComp.runWith_map, PMF.bind_map]
-    rw [← vdfVerifyTypedLoop_countingUniform_eq (challengeBits n) (rounds n) N dec.2.2
-      (0, absMod N dec.1, absMod N dec.2.1, []) st₁ cnt₁, PMF.bind_map]
+            (0, absMod N dec.1, absMod N dec.2.1)) by
+        simp only [wordFSVerify, hpre, ↓reduceIte, map_eq_bind_pure_comp]
+        rfl,
+      ProbOracleComp.runWith_map, PMF.bind_map,
+      ← vdfVerifyTypedLoop_countingUniform_eq (challengeBits n) (rounds n) N dec.2.2
+        (0, absMod N dec.1, absMod N dec.2.1, []) st₁ cnt₁, PMF.bind_map]
     dsimp only [dec] at hpre ⊢
-    simp only [vdfCoreWin, Prod.map_apply, hpre, Bool.true_and, Function.comp_def]
-    exact le_rfl
+    simp only [vdfCoreWin, Prod.map_apply, hpre, Bool.true_and, Function.comp_def, le_rfl]
   · simp [wordFSVerify, hpre, ProbOracleComp.runWith_pure, PMF.pure_bind]
 
 private theorem core_countingUniform_le_validIndex {kTM : ℕ} {Control : Type}
@@ -2660,20 +2112,15 @@ private theorem core_countingUniform_le_validIndex {kTM : ℕ} {Control : Type}
         (vdfTypedProgram machine rounds challengeBits n N tape)).run 0).bind
           (fun run => PMF.pure (OracleComp.validIndex q run.2 run.1.1).isSome) true := by
   let defAns : BitString (challengeBits n) := default
-  have hbd_core := (isQueryBounded_vdfCoreProgram machine rounds challengeBits n N tape).mono
-    (show tape.length + rounds n ≤ q by omega)
-  have hbd_prog := (isQueryBounded_vdfTypedProgram machine rounds challengeBits n N tape).mono hq
-  rw [OracleComp.run_interpret_countingUniform_eq defAns _ hbd_core,
-    OracleComp.run_interpret_countingUniform_eq defAns _ hbd_prog, PMF.bind_map, PMF.bind_map]
+  rw [OracleComp.run_interpret_countingUniform_eq defAns _
+        ((isQueryBounded_vdfCoreProgram machine rounds challengeBits n N tape).mono
+          (show tape.length + rounds n ≤ q by omega)),
+    OracleComp.run_interpret_countingUniform_eq defAns _
+        ((isQueryBounded_vdfTypedProgram machine rounds challengeBits n N tape).mono hq),
+    PMF.bind_map, PMF.bind_map]
   refine Probability.PMF.bind_apply_mono_on_support _ _ fun h _ => ?_
-  dsimp only [Function.comp_def, Nat.zero_add]
-  have hcore_eq : OracleComp.runWithAnswers defAns
-      (vdfTypedProgram machine rounds challengeBits n N tape) (List.ofFn h) =
-      let r := OracleComp.runWithAnswers defAns
-        (vdfCoreProgram machine rounds challengeBits n N tape) (List.ofFn h)
-      (vdfTypedFinishPair rounds n N r.1, r.2) := by
-    rw [vdfTypedProgram_eq_map_vdfCoreProgram, OracleComp.runWithAnswers_map]
-  rw [hcore_eq]
+  simp only [Function.comp_def, Nat.zero_add, vdfTypedProgram_eq_map_vdfCoreProgram,
+    OracleComp.runWithAnswers_map]
   generalize hrun : OracleComp.runWithAnswers defAns
     (vdfCoreProgram machine rounds challengeBits n N tape) (List.ofFn h) = run
   by_cases hwin : vdfCoreWin rounds n N run.1.1 run.1.2.1 = true
@@ -2681,8 +2128,7 @@ private theorem core_countingUniform_le_validIndex {kTM : ℕ} {Control : Type}
     have hvis := validIndex_vdfCoreProgram_of_win machine rounds challengeBits n N tape q hq h
       run hrun (by simpa only [Bool.and_eq_true] using hwin.1.1) hwin.1.2 hwin.2
     simp [vdfCoreWin, hwin, hvis]
-  · have hfalse : vdfCoreWin rounds n N run.1.1 run.1.2.1 = false := Bool.eq_false_iff.mpr hwin
-    simp [hfalse]
+  · simp [Bool.eq_false_iff.mpr hwin]
 
 private theorem pietrzakFSGame_at_modulus_le_validIndex {kTM : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
@@ -2746,46 +2192,38 @@ private theorem forkPassOut_find?_of_runWithAnswers {kTM : ℕ} {Control : Type}
   obtain ⟨hpair, rfl⟩ := Prod.mk.inj hout
   set dec := vdfOutputDecoder.decode outBits
   set chals := sc.2.2.2.reverse
-  set finSc : VdfVerifyScan := ⟨sc.1, sc.2.1, sc.2.2.1, vdfForkStateOfTyped st₂, sc.2.2.2⟩
   dsimp only [vdfTypedFinishPair, vdfVerifyFinish] at hpair
   have hif : wordVerify (rounds n) ⟨N, dec.1, dec.2.1⟩ dec.2.2 chals = true ∧
       dec.2.1 ≠ wordEval N (rounds n) dec.1 := by
     by_cases hw : wordVerify (rounds n) ⟨N, dec.1, dec.2.1⟩ dec.2.2 chals = true
-    · refine ⟨hw, fun hne => ?_⟩
-      simp only [dec] at hne
-      simp [hne] at hpair
+    · exact ⟨hw, fun hne => by simp [dec, hne] at hpair⟩
     · simp only [Bool.not_eq_true] at hw
-      simp only [dec, chals] at hw
-      simp [hw] at hpair
+      simp [dec, chals, hw] at hpair
   set wdish := findDishonestRound N (rounds n) dec.1 dec.2.1 dec.2.2.midpoints chals
   have hpair' := hpair
-  have hver_d := hif.1
   have hne_d : decide (dec.2.1 ≠ wordEval N (rounds n) dec.1) = true :=
     decide_eq_true_eq.mpr hif.2
-  dsimp only [dec, chals] at hver_d hne_d
-  simp only [hver_d, hne_d, Bool.and_self, ↓reduceIte] at hpair'
-  rw [find?_vdfForkStateOfTyped] at hpair'
+  simp only [vdfFinishQueryWord, dec, chals, hif.1, hne_d, Bool.and_self, ↓reduceIte,
+    find?_vdfForkStateOfTyped] at hpair'
   cases hte : st₂.table.find? (fun e' => e'.query ==
-      vdfFinishQueryWord (((n, N), (dec.1, dec.2.1), (dec.2.2, finSc)), (wdish, chals))) with
+      encVdfChallengeQuery ⟨N, wdish.round, wdish.curX, wdish.curY, wdish.midpoint⟩) with
   | none =>
     have hte' := hte
-    dsimp only [dec, chals, finSc, wdish] at hte'
-    simp [hte'] at hpair'
+    dsimp only [wdish, dec, chals] at hte'
+    simp only [hte', Option.map_none, Option.elim_none, Prod.mk.injEq] at hpair'
+    simp at hpair'
   | some e =>
     have hte' := hte
-    dsimp only [dec, chals, finSc, wdish] at hte'
+    dsimp only [wdish, dec, chals] at hte'
     simp only [hte', Option.map_some, Option.elim_some, Prod.mk.injEq, Nat.succ_ne_zero,
       ↓reduceIte, Option.some.injEq, Nat.add_sub_cancel] at hpair'
-    have hver' := hif.1
-    unfold wordVerify at hver'
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hver'
+    have hπlen : dec.2.2.midpoints.length = rounds n := by
+      have hver' := hif.1
+      simp only [wordVerify, Bool.and_eq_true, decide_eq_true_eq] at hver'
+      exact hver'.1.1.1.2
     obtain ⟨hinv₂, hrec₂⟩ := runWithAnswers_vdfCoreProgram_spec machine rounds challengeBits n N
-      tape h hcore (hbd.trans hq) hver'.1.1.1.2
-    have hqeq : vdfFinishQueryWord (((n, N), (dec.1, dec.2.1), (dec.2.2, finSc)),
-        (wdish, chals)) =
-        encVdfChallengeQuery ⟨N, wdish.round, wdish.curX, wdish.curY, wdish.midpoint⟩ := rfl
-    exact ⟨outBits, sc, st₂, e, hif.1, hif.2, hinv₂, hrec₂, hpair'.1,
-      by rw [← hqeq]; exact hte, hpair'.2.symm⟩
+      tape h hcore (hbd.trans hq) hπlen
+    exact ⟨outBits, sc, st₂, e, hif.1, hif.2, hinv₂, hrec₂, hpair'.1, hte, hpair'.2.symm⟩
 
 private theorem forkPassOut_witness_of_runWithAnswers {kTM : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
@@ -2808,49 +2246,31 @@ private theorem forkPassOut_witness_of_runWithAnswers {kTM : ℕ} {Control : Typ
   obtain ⟨outBits, sc, st₂, e, hver, hne, hinv₂, ⟨-, -, -, hkj⟩, hidx, he_find, hout_eq⟩ :=
     forkPassOut_find?_of_runWithAnswers machine rounds challengeBits n N tape hq h hout
   have hspec := findDishonestRound_spec hver hne
-  have hcur := findDishonestRound_cur_eq_foldl hver hne
   set dec := vdfOutputDecoder.decode outBits
   set chals := sc.2.2.2.reverse
   set wdish := findDishonestRound N (rounds n) dec.1 dec.2.1 dec.2.2.midpoints chals
   obtain ⟨e_rec, he_rec_find, he_rec_ans⟩ := hkj wdish.round hspec.2.1
   have he_q : e.query = encVdfChallengeQuery
-      ⟨N, wdish.round, wdish.curX, wdish.curY, wdish.midpoint⟩ := by
-    have he_beq : (e.query == encVdfChallengeQuery
-        ⟨N, wdish.round, wdish.curX, wdish.curY, wdish.midpoint⟩) = true := by
-      simpa using List.find?_some he_find
-    exact eq_of_beq he_beq
+      ⟨N, wdish.round, wdish.curX, wdish.curY, wdish.midpoint⟩ :=
+    eq_of_beq (by simpa using List.find?_some he_find)
   have he_eq : e = e_rec := by
-    have hx_cur : wdish.curX = (List.foldl (fun cur p => wordFold N cur p.1 p.2)
-        (absMod N dec.1, absMod N dec.2.1)
-        (List.take wdish.round (dec.2.2.midpoints.zip chals))).1 :=
-      congrArg Prod.fst hcur
-    have hy_cur : wdish.curY = (List.foldl (fun cur p => wordFold N cur p.1 p.2)
-        (absMod N dec.1, absMod N dec.2.1)
-        (List.take wdish.round (dec.2.2.midpoints.zip chals))).2 :=
-      congrArg Prod.snd hcur
-    have hmid_w : wdish.midpoint = dec.2.2.midpoints.getD wdish.round 0 := hspec.2.2.1
-    rw [hx_cur, hy_cur, hmid_w] at he_find
-    rw [he_find] at he_rec_find
-    exact Option.some.inj he_rec_find
+    have he_find' := he_find
+    dsimp only [wdish] at he_find'
+    rw [findDishonestRound_query_eq hver hne] at he_find'
+    exact Option.some.inj (he_find'.symm.trans he_rec_find)
   subst he_eq
   obtain ⟨-, hq_get, ha_get, -⟩ := hinv₂.2 e (List.mem_of_find?_eq_some he_find)
-  have hq_rec : queries[j.val]? = some (encVdfChallengeQuery
-      ⟨N, out.round, out.curX, out.curY, out.midpoint⟩) := by
-    rw [hout_eq]; dsimp only; rw [← hidx, hq_get, he_q]
   have ha_rec : e.answer = h j := by
     rw [← ha_get, hidx]
     simp [List.getD_eq_getElem?_getD, j.isLt]
-  have hlt_round : out.round < rounds n := by rw [hout_eq]; exact hspec.2.1
-  have hsub : rounds n - out.round = rounds n - (out.round + 1) + 1 := by omega
-  have hch : out.challenge = ofBits (List.ofFn e.answer) := by
-    rw [hout_eq]; exact he_rec_ans
-  have hchal_eq : out.challenge = ofBits (List.ofFn (h j)) := by
-    rw [hch, ha_rec]
-  refine ⟨by rw [hout_eq]; exact hspec.2.2.2.1, by rw [hout_eq]; exact hspec.2.2.2.2.1,
-    by rw [hout_eq]; exact hspec.2.2.2.2.2.1, ?_, ?_,
-    hlt_round, hq_rec, hchal_eq⟩
-  · rw [← hsub, hout_eq]; exact hspec.2.2.2.2.2.2.1
-  · rw [hout_eq]; exact hspec.2.2.2.2.2.2.2
+  have hlt_w : wdish.round < rounds n := hspec.2.1
+  have hsub : rounds n - wdish.round = rounds n - (wdish.round + 1) + 1 := by omega
+  subst hout_eq
+  refine ⟨hspec.2.2.2.1, hspec.2.2.2.2.1, hspec.2.2.2.2.2.1,
+    by rw [← hsub]; exact hspec.2.2.2.2.2.2.1,
+    hspec.2.2.2.2.2.2.2, hlt_w,
+    by simpa only [← hidx, ← he_q] using hq_get,
+    he_rec_ans.trans (by rw [ha_rec])⟩
 
 private theorem isSignedLowOrderSolution_of_mem_support_fork {kTM : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
@@ -2862,37 +2282,23 @@ private theorem isSignedLowOrderSolution_of_mem_support_fork {kTM : ℕ} {Contro
         (OracleComp.forkingAlgorithm (default : BitString (challengeBits n)) (B + rounds n + 1)
           fun tape => vdfTypedProgram machine rounds challengeBits n N (List.ofFn tape))).support) :
     isSignedLowOrderSolution N (vdfForkExtract n N rounds out₁ out₂) = true := by
-  obtain ⟨tape, -, h, h', -, hne, hout₁, hout₂, hj₁, hj₂, -, query, hq₁, hq₂⟩ :=
+  obtain ⟨tape, -, h, h', -, hne, hout₁, hout₂, rfl, rfl, -, query, hq₁, hq₂⟩ :=
     OracleComp.mem_support_fork hmem
-  have hp1 : pos₁ = some j.val := hj₁
-  have hp2 : pos₂ = some j.val := hj₂
-  have hr₁ : OracleComp.runWithAnswers (default : BitString (challengeBits n))
-      (vdfTypedProgram machine rounds challengeBits n N (List.ofFn tape)) (List.ofFn h) =
-      ((some j.val, out₁), qs₁) := by
-    rw [← hout₁, hp1]
-  have hr₂ : OracleComp.runWithAnswers (default : BitString (challengeBits n))
-      (vdfTypedProgram machine rounds challengeBits n N (List.ofFn tape)) (List.ofFn h') =
-      ((some j.val, out₂), qs₂) := by
-    rw [← hout₂, hp2]
-  have htag1 := tag_eq_succ_of_runWithAnswers machine rounds challengeBits n N _ _ hr₁
-  have htag2 := tag_eq_succ_of_runWithAnswers machine rounds challengeBits n N _ _ hr₂
+  have htag1 := tag_eq_succ_of_runWithAnswers machine rounds challengeBits n N _ _ hout₁.symm
+  have htag2 := tag_eq_succ_of_runWithAnswers machine rounds challengeBits n N _ _ hout₂.symm
   have hw1 := forkPassOut_witness_of_runWithAnswers machine rounds challengeBits n N
-    (List.ofFn tape) (by simp) h hr₁
+    (List.ofFn tape) (by simp) h hout₁.symm
   have hw2 := forkPassOut_witness_of_runWithAnswers machine rounds challengeBits n N
-    (List.ofFn tape) (by simp) h' hr₂
-  dsimp only at hq₁ hq₂
+    (List.ofFn tape) (by simp) h' hout₂.symm
   have hquery_eq : encVdfChallengeQuery ⟨N, out₁.round, out₁.curX, out₁.curY, out₁.midpoint⟩ =
       encVdfChallengeQuery ⟨N, out₂.round, out₂.curX, out₂.curY, out₂.midpoint⟩ :=
     (Option.some.inj (hq₁.symm.trans hw1.2.2.2.2.2.2.1)).symm.trans
       (Option.some.inj (hq₂.symm.trans hw2.2.2.2.2.2.2.1))
   obtain ⟨-, hrnd_eq, hx_eq, hy_eq, hμ_eq⟩ := VdfChallengeQuery.mk.inj
     (encVdfChallengeQuery.injective hquery_eq)
-  have hchal_ne : out₁.challenge ≠ out₂.challenge := by
-    rw [hw1.2.2.2.2.2.2.2, hw2.2.2.2.2.2.2.2]
-    intro heq
-    exact hne (funext fun i =>
-      congrFun (List.ofFn_injective
-        (Turing.MultiTapeTM.ofBits_injective_of_length_eq (by simp) heq)) i)
+  have hchal_ne : out₁.challenge ≠ out₂.challenge := fun heq => hne <| funext fun i =>
+    congrFun (List.ofFn_injective (Turing.MultiTapeTM.ofBits_injective_of_length_eq (by simp)
+      (hw1.2.2.2.2.2.2.2.symm.trans (heq.trans hw2.2.2.2.2.2.2.2)))) i
   have hfork := isSignedLowOrderSolution_of_fork hw1.1 hw1.2.1 hw1.2.2.1 hw1.2.2.2.1 hchal_ne
     hw1.2.2.2.2.1 (by rw [hrnd_eq, hx_eq, hy_eq, hμ_eq]; exact hw2.2.2.2.2.1)
   simpa [vdfForkExtract, htag1, htag2, hchal_ne] using hfork
@@ -2947,49 +2353,20 @@ private theorem pass_eval_eq_runWithAnswers {kTM : ℕ} {Control : Type}
     (fun _ => challengeBits n) challengeBits rfl rfl] at hscan
   rw [hscan]
 
-private theorem eval_pietrzakFSForkingAdversary_eq {kTM : ℕ} {Control : Type}
+private theorem pass_eval_eq_runWithAnswers_ofFn {kTM : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
-    (c d : ℕ) (rounds challengeBits : ℕ → ℕ) (n N : ℕ) :
-    let B := c * ((encProd encUnary encNat (n, N)).length + 1) ^ d
-    let q := B + rounds n + 1
-    ((ProbComp.eval (pietrzakFSForkingAdversary machine c d rounds challengeBits n N)).map
-      (isSignedLowOrderSolution N)) true =
-      ((PMF.uniformOfFintype (BitString B)).bind fun tape =>
-        (PMF.uniformOfFintype (Fin q → BitString (challengeBits n))).bind fun h =>
-        (PMF.uniformOfFintype (Fin q → BitString (challengeBits n))).bind fun h' =>
-          let first := (OracleComp.runWithAnswers (default : BitString (challengeBits n))
-            (vdfTypedProgram machine rounds challengeBits n N (List.ofFn tape)) (List.ofFn h)).1.2
-          let spliced := ((List.ofFn h).map List.ofFn).take (first.tag - 1) ++
-            ((List.ofFn h').map List.ofFn).drop (first.tag - 1)
-          (ProbComp.eval (pietrzakFSNativePass machine rounds challengeBits
-            ⟨n, N, List.ofFn tape, spliced⟩)).bind fun second =>
-            PMF.pure (isSignedLowOrderSolution N (vdfForkExtract n N rounds first second)))
-        true := by
-  intro B q
-  simp only [pietrzakFSForkingAdversary, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-    PMF.pure_map, BitString.eval_sampleList, BitString.uniformList,
-    ProbComp.eval_replicate_sampleList, List.map_ofFn]
-  refine congrFun (congrArg DFunLike.coe ?_) true
-  rw [PMF.bind_map]
-  congr 1
-  funext tape
-  dsimp only [Function.comp_def]
-  rw [PMF.bind_map]
-  congr 1
-  funext h
-  dsimp only [Function.comp_def]
-  rw [PMF.bind_map]
-  congr 1
-  funext h'
-  dsimp only [Function.comp_def]
+    (rounds challengeBits : ℕ → ℕ) (n N B : ℕ) (tape : BitString B)
+    (h : Fin (B + rounds n + 1) → BitString (challengeBits n)) :
+    ProbComp.eval (pietrzakFSNativePass machine rounds challengeBits
+        ⟨n, N, List.ofFn tape, (List.ofFn h).map List.ofFn⟩) =
+      PMF.pure (OracleComp.runWithAnswers (default : BitString (challengeBits n))
+        (vdfTypedProgram machine rounds challengeBits n N (List.ofFn tape)) (List.ofFn h)).1.2 := by
   let g : Fin ((List.ofFn tape).length + rounds n + 1) → BitString (challengeBits n) :=
     h ∘ Fin.cast (by simp)
   have hlist : List.ofFn g = List.ofFn h :=
-    List.ext_getElem (by simp) fun i hi _ => by simp only [List.getElem_ofFn]; rfl
-  have hp1 := pass_eval_eq_runWithAnswers machine rounds challengeBits n N (List.ofFn tape) g
-  rw [hlist, List.map_ofFn] at hp1
-  dsimp only [Function.comp_def] at hp1
-  rw [hp1, PMF.pure_bind]
+    List.ext_getElem (by simp) fun i _ _ => by simp only [List.getElem_ofFn]; rfl
+  simpa only [hlist] using
+    pass_eval_eq_runWithAnswers machine rounds challengeBits n N (List.ofFn tape) g
 
 private theorem fork_le_pietrzakFSForkingAdversary {kTM : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
@@ -3003,21 +2380,29 @@ private theorem fork_le_pietrzakFSForkingAdversary {kTM : ℕ} {Control : Type}
       ((ProbComp.eval (pietrzakFSForkingAdversary machine c d rounds challengeBits n N)).map
         (isSignedLowOrderSolution N)) true := by
   intro B q
-  rw [eval_pietrzakFSForkingAdversary_eq]
-  simp only [Probability.Forking.fork, Probability.Forking.onTapes, PMF.map_bind,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_map]
-  refine Probability.PMF.bind_apply_mono_on_support _ _ fun tape htape =>
-    Probability.PMF.bind_apply_mono_on_support _ _ fun h hh =>
-    Probability.PMF.bind_apply_mono_on_support _ _ fun h' hh' => ?_
+  simp only [pietrzakFSForkingAdversary, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
+    PMF.pure_map, BitString.eval_sampleList, BitString.uniformList,
+    ProbComp.eval_replicate_sampleList, List.map_ofFn, PMF.bind_map, Probability.Forking.fork,
+    Probability.Forking.onTapes, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  refine Probability.PMF.bind_apply_mono_on_support _ _ fun tape htape => ?_
+  simp only [Function.comp_def, PMF.map_bind, PMF.pure_map]
+  refine Probability.PMF.bind_apply_mono_on_support _ _ fun h hh => ?_
+  refine Probability.PMF.bind_apply_mono_on_support _ _ fun h' hh' => ?_
+  have hofFn (f : Fin q → BitString (challengeBits n)) :
+      (List.ofFn fun x => List.ofFn (f x)) = (List.ofFn f).map List.ofFn := by
+    simp [List.map_ofFn, Function.comp_def]
+  rw [hofFn h, hofFn h', pass_eval_eq_runWithAnswers_ofFn, PMF.pure_bind]
   cases hvis₁ : (OracleComp.forkingAlgorithm (default : BitString (challengeBits n)) q
       (fun tape => vdfTypedProgram machine rounds challengeBits n N (List.ofFn tape)) tape h).1 with
   | none => simp
   | some j =>
     generalize hrun₁ : OracleComp.runWithAnswers (default : BitString (challengeBits n))
       (vdfTypedProgram machine rounds challengeBits n N (List.ofFn tape)) (List.ofFn h) = r₁
-    have hvis₁' : OracleComp.validIndex q r₁.2.length r₁.1.1 = some j := by
-      rw [← hrun₁]; exact hvis₁
-    have hpos₁ : r₁.1.1 = some j.val := (OracleComp.validIndex_eq_some hvis₁').1
+    have hpos₁ : r₁.1.1 = some j.val := by
+      have hvis₁' := hvis₁
+      dsimp only [OracleComp.forkingAlgorithm] at hvis₁'
+      rw [hrun₁] at hvis₁'
+      exact (OracleComp.validIndex_eq_some hvis₁').1
     have htag₁ := tag_eq_succ_of_runWithAnswers machine rounds challengeBits n N (List.ofFn tape)
       (List.ofFn h) (by rw [hrun₁]; exact Prod.ext (Prod.ext hpos₁ rfl) rfl)
     have hspliced : ((List.ofFn h).map List.ofFn).take (r₁.1.2.tag - 1) ++
@@ -3025,14 +2410,7 @@ private theorem fork_le_pietrzakFSForkingAdversary {kTM : ℕ} {Control : Type}
         (List.ofFn (Probability.Forking.splice j h h')).map List.ofFn := by
       rw [htag₁, Nat.add_sub_cancel, ← List.map_take, ← List.map_drop, ← List.map_append,
         ← Probability.Forking.ofFn_splice]
-    rw [hspliced]
-    let g2 : Fin ((List.ofFn tape).length + rounds n + 1) → BitString (challengeBits n) :=
-      (Probability.Forking.splice j h h') ∘ Fin.cast (by simp [q])
-    have hlist2 : List.ofFn g2 = List.ofFn (Probability.Forking.splice j h h') :=
-      List.ext_getElem (by simp [q]) fun i hi _ => by simp only [List.getElem_ofFn]; rfl
-    have hp2 := pass_eval_eq_runWithAnswers machine rounds challengeBits n N (List.ofFn tape) g2
-    rw [hlist2] at hp2
-    rw [hp2, PMF.pure_bind]
+    rw [hspliced, pass_eval_eq_runWithAnswers_ofFn, PMF.pure_bind]
     by_cases hwin : (OracleComp.forkingAlgorithm (default : BitString (challengeBits n)) q
         (fun tape => vdfTypedProgram machine rounds challengeBits n N (List.ofFn tape)) tape
           (Probability.Forking.splice j h h')).1 = some j ∧ h j ≠ h' j
@@ -3046,54 +2424,12 @@ private theorem fork_le_pietrzakFSForkingAdversary {kTM : ℕ} {Control : Type}
         simp only [Probability.Forking.fork, Probability.Forking.onTapes, PMF.monad_bind_eq_bind,
           PMF.monad_pure_eq_pure, PMF.support_bind, Set.mem_iUnion, PMF.mem_support_pure_iff]
         refine ⟨tape, htape, h, hh, h', hh', ?_⟩
-        rw [hvis₁]
-        dsimp only
-        split_ifs with hc
-        · simp only [OracleComp.forkingAlgorithm, hrun₁]
-        · exact (hc hwin).elim
-      have hsol := isSignedLowOrderSolution_of_mem_support_fork machine rounds challengeBits n N B
-        hmem
-      dsimp only
-      split_ifs with hc
-      · rw [Option.isSome_some, hsol]
-      · exact (hc hwin).elim
-    · simp only [hwin, ↓reduceIte, Option.isSome_none]
-      simp [PMF.pure_apply]
-
-private theorem tsum_pmf_mul_sqrt_le_sqrt (p : PMF ℕ) (f : ℕ → ℝ)
-    (hf0 : ∀ N, 0 ≤ f N) (hf1 : ∀ N, f N ≤ 1) :
-    (∑' N, (p N).toReal * √(f N)) ≤ √(∑' N, (p N).toReal * f N) := by
-  have hp_sum : Summable fun N => (p N).toReal := Probability.PMF.summable_toReal p
-  have hsf : Summable fun N => (p N).toReal * f N :=
-    hp_sum.of_nonneg_of_le (fun N => mul_nonneg ENNReal.toReal_nonneg (hf0 N))
-      (fun N => mul_le_of_le_one_right ENNReal.toReal_nonneg (hf1 N))
-  have hsrt : Summable fun N => (p N).toReal * √(f N) :=
-    hp_sum.of_nonneg_of_le (fun N => mul_nonneg ENNReal.toReal_nonneg (Real.sqrt_nonneg _))
-      (fun N => mul_le_of_le_one_right ENNReal.toReal_nonneg
-        (Real.sqrt_le_one.mpr (hf1 N)))
-  refine le_of_tendsto hsrt.hasSum.tendsto_sum_nat (Filter.Eventually.of_forall fun k => ?_)
-  refine Real.le_sqrt_of_sq_le ?_
-  let s := Finset.range k
-  have hterm : ∑ N ∈ s, (p N).toReal * √(f N) =
-      ∑ N ∈ s, √((p N).toReal) * √((p N).toReal * f N) := by
-    refine Finset.sum_congr rfl fun N _ => ?_
-    rw [Real.sqrt_mul ENNReal.toReal_nonneg, ← mul_assoc, Real.mul_self_sqrt ENNReal.toReal_nonneg]
-  rw [hterm]
-  refine (Finset.sum_mul_sq_le_sq_mul_sq s (fun N => √((p N).toReal))
-    (fun N => √((p N).toReal * f N))).trans ?_
-  have hs1 : ∑ N ∈ s, √((p N).toReal) ^ 2 ≤ 1 := by
-    calc ∑ N ∈ s, √((p N).toReal) ^ 2 = ∑ N ∈ s, (p N).toReal :=
-          Finset.sum_congr rfl fun N _ => Real.sq_sqrt ENNReal.toReal_nonneg
-      _ ≤ ∑' N, (p N).toReal := hp_sum.sum_le_tsum s (fun _ _ => ENNReal.toReal_nonneg)
-      _ = 1 := Probability.PMF.tsum_toReal p
-  have hs2 : ∑ N ∈ s, √((p N).toReal * f N) ^ 2 ≤ ∑' N, (p N).toReal * f N := by
-    calc ∑ N ∈ s, √((p N).toReal * f N) ^ 2 = ∑ N ∈ s, (p N).toReal * f N :=
-          Finset.sum_congr rfl fun N _ =>
-            Real.sq_sqrt (mul_nonneg ENNReal.toReal_nonneg (hf0 N))
-      _ ≤ ∑' N, (p N).toReal * f N :=
-          hsf.sum_le_tsum s (fun _ _ => mul_nonneg ENNReal.toReal_nonneg (hf0 _))
-  exact (mul_le_mul hs1 hs2 (Finset.sum_nonneg fun _ _ => sq_nonneg _) zero_le_one).trans
-    (by simpa only [one_mul] using le_rfl)
+        simp only [hvis₁, eq_true hwin, ↓reduceIte]
+        simp only [OracleComp.forkingAlgorithm, hrun₁]
+      simp only [eq_true hwin, ↓reduceIte, Option.isSome_some,
+        isSignedLowOrderSolution_of_mem_support_fork machine rounds challengeBits n N B hmem,
+        le_rfl]
+    · simp only [hwin, ↓reduceIte, Option.isSome_none, PMF.pure_apply, Bool.true_eq_false, zero_le]
 
 private theorem pietrzakFSGame_perN_le {kTM : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM kTM Bool Control Unit)
@@ -3115,28 +2451,18 @@ private theorem pietrzakFSGame_perN_le {kTM : ℕ} {Control : Type}
         √((Q : ℝ) * (((ProbComp.eval (pietrzakFSForkingAdversary machine c d rounds
           challengeBits n N)).map (isSignedLowOrderSolution N)) true).toReal) := by
   let B := c * ((encProd encUnary encNat (n, N)).length + 1) ^ d
-  let q := B + rounds n + 1
-  have hqQ_real : (q : ℝ) ≤ Q := Nat.cast_le.mpr hqQ
-  have hp_le := pietrzakFSGame_at_modulus_le_validIndex machine rounds challengeBits A c d hrep n N
-  have hfork_le := fork_le_pietrzakFSForkingAdversary machine c d rounds challengeBits n N
-  have hp_le' : ((ProbOracleComp.runWith (wordHashHandler (challengeBits n)) (A n N) []).bind
-      fun ((x, y, prf), cache) =>
-        (ProbOracleComp.runWith (wordHashHandler (challengeBits n))
-          (wordFSVerify (challengeBits n) (rounds n) ⟨N, x, y⟩ prf) cache).bind
-          fun (acc, _) => PMF.pure (acc && decide (y ≠ wordEval N (rounds n) x))) true ≤
-      ((PMF.uniformOfFintype (BitString B)).bind fun tape =>
-        ((OracleComp.interpret OracleComp.countingUniform
-          (vdfTypedProgram machine rounds challengeBits n N (List.ofFn tape))).run 0).bind
-          fun run => PMF.pure (OracleComp.validIndex q run.2
-            (OracleComp.forkNamedPosition run)).isSome) true + 0 :=
-    hp_le.trans le_self_add
+  have hqQ_real : ((B + rounds n + 1 : ℕ) : ℝ) ≤ Q := Nat.cast_le.mpr hqQ
   have hfr := OracleComp.toReal_le_add_sqrt_fork_of_le (PMF.uniformOfFintype (BitString B))
     (fun tape => vdfTypedProgram machine rounds challengeBits n N (List.ofFn tape))
     (default : BitString (challengeBits n))
     (fun tape => by
-      simpa [B, q, List.length_ofFn] using
+      simpa [B, List.length_ofFn] using
         isQueryBounded_vdfTypedProgram machine rounds challengeBits n N (List.ofFn tape))
-    ENNReal.zero_ne_top hp_le' hfork_le (PMF.apply_ne_top _ true)
+    ENNReal.zero_ne_top
+    ((pietrzakFSGame_at_modulus_le_validIndex machine rounds challengeBits A c d hrep n N).trans
+      le_self_add)
+    (fork_le_pietrzakFSForkingAdversary machine c d rounds challengeBits n N)
+    (PMF.apply_ne_top _ true)
   simp only [ENNReal.toReal_zero, add_zero, Fintype.card_pi, Fintype.card_bool,
     Finset.prod_const, Finset.card_fin, Nat.cast_pow, Nat.cast_ofNat] at hfr
   refine hfr.trans (add_le_add ?_ (Real.sqrt_le_sqrt
@@ -3168,47 +2494,45 @@ private theorem pietrzakFSGame_succProbability_le {kTM : ℕ} {Control : Type}
   let c0 : ℝ := (Q : ℝ) * ((1 : ℝ) / 2 ^ challengeBits n)
   let f : ℕ → ℝ := fun N => (((ProbComp.eval (pietrzakFSForkingAdversary machine c d rounds
     challengeBits n N)).bind fun sol => PMF.pure (isSignedLowOrderSolution N sol)) true).toReal
+  have hf1 : ∀ N, f N ≤ 1 := fun _ => Probability.PMF.toReal_apply_le_one _ _
+  have hsrt : Summable fun N => ((setup n) N).toReal * √(f N) :=
+    Probability.PMF.summable_toReal_mul_of_abs_le (setup n) _ (C := 1) fun N _ => by
+      rw [abs_of_nonneg (Real.sqrt_nonneg _)]
+      exact Real.sqrt_le_one.mpr (hf1 N)
+  have hs1 : Summable fun N => ((setup n) N).toReal * c0 :=
+    (Probability.PMF.summable_toReal (setup n)).mul_right c0
   let g : ℕ → ℝ := fun N => (((ProbOracleComp.runWith (wordHashHandler (challengeBits n))
     (A n N) []).bind fun ((x, y, prf), cache) =>
       (ProbOracleComp.runWith (wordHashHandler (challengeBits n))
         (wordFSVerify (challengeBits n) (rounds n) ⟨N, x, y⟩ prf) cache).bind
         fun (acc, _) => PMF.pure (acc && decide (y ≠ wordEval N (rounds n) x))) true).toReal
-  have hp_sum : Summable fun N => ((setup n) N).toReal :=
-    Probability.PMF.summable_toReal (setup n)
   have hsg : Summable fun N => ((setup n) N).toReal * g N :=
-    hp_sum.of_nonneg_of_le (fun _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-      (fun _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
-        ((ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one _ _)).trans_eq ENNReal.toReal_one))
-  have hf0 : ∀ N, 0 ≤ f N := fun _ => ENNReal.toReal_nonneg
-  have hf1 : ∀ N, f N ≤ 1 := fun _ =>
-    (ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one _ _)).trans_eq ENNReal.toReal_one
-  have hsrt : Summable fun N => ((setup n) N).toReal * √(f N) :=
-    hp_sum.of_nonneg_of_le (fun _ => mul_nonneg ENNReal.toReal_nonneg (Real.sqrt_nonneg _))
-      (fun N => mul_le_of_le_one_right ENNReal.toReal_nonneg (Real.sqrt_le_one.mpr (hf1 N)))
-  have hs1 : Summable fun N => ((setup n) N).toReal * c0 := hp_sum.mul_right c0
-  have hs2 : Summable fun N => √(Q : ℝ) * (((setup n) N).toReal * √(f N)) := hsrt.mul_left _
-  have hle : ∑' N, ((setup n) N).toReal * g N ≤
-      ∑' N, (((setup n) N).toReal * c0 + √(Q : ℝ) * (((setup n) N).toReal * √(f N))) := by
-    refine hsg.tsum_le_tsum (fun N => ?_) (hs1.add hs2)
-    by_cases hN : N ∈ (setup n).support
-    · have hper := pietrzakFSGame_perN_le machine rounds challengeBits A c d hrep (hQ N hN)
-      rw [← PMF.bind_pure_comp, Real.sqrt_mul (Nat.cast_nonneg _)] at hper
-      calc ((setup n) N).toReal * g N
-          ≤ ((setup n) N).toReal * (c0 + √(Q : ℝ) * √(f N)) :=
-            mul_le_mul_of_nonneg_left hper ENNReal.toReal_nonneg
-        _ = ((setup n) N).toReal * c0 + √(Q : ℝ) * (((setup n) N).toReal * √(f N)) := by ring
-    · rw [PMF.mem_support_iff, not_not] at hN
-      simp [hN]
+    Probability.PMF.summable_toReal_mul_of_abs_le (setup n) g (C := 1) fun N _ => by
+      rw [abs_of_nonneg ENNReal.toReal_nonneg]
+      exact Probability.PMF.toReal_apply_le_one _ _
+  have hle : (∑' N, ((setup n) N).toReal * g N) ≤
+      ∑' N, ((setup n) N).toReal * (c0 + √(Q : ℝ) * √(f N)) :=
+    Probability.PMF.tsum_toReal_mul_mono_support (setup n) hsg
+      (by simpa only [mul_add, mul_left_comm] using hs1.add (hsrt.mul_left √(Q : ℝ))) fun N hN => by
+        simpa only [g, f, c0, ← PMF.bind_pure_comp, Function.comp_def,
+          Real.sqrt_mul (Nat.cast_nonneg _)] using
+          pietrzakFSGame_perN_le machine rounds challengeBits A c d hrep (hQ N hN)
   refine hle.trans ?_
-  rw [hs1.tsum_add hs2, tsum_mul_right, Probability.PMF.tsum_toReal (setup n), one_mul,
-    tsum_mul_left]
+  have hsplit : (∑' N, ((setup n) N).toReal * (c0 + √(Q : ℝ) * √(f N))) =
+      c0 + √(Q : ℝ) * ∑' N, ((setup n) N).toReal * √(f N) := by
+    simp only [mul_add, mul_left_comm ((setup n) _).toReal √(Q : ℝ)]
+    rw [hs1.tsum_add (hsrt.mul_left _), tsum_mul_right, Probability.PMF.tsum_toReal, one_mul,
+      tsum_mul_left]
+  rw [hsplit]
   refine add_le_add le_rfl ?_
-  calc √(Q : ℝ) * ∑' N, ((setup n) N).toReal * √(f N)
-      ≤ √(Q : ℝ) * √(∑' N, ((setup n) N).toReal * f N) :=
-        mul_le_mul_of_nonneg_left (tsum_pmf_mul_sqrt_le_sqrt (setup n) f hf0 hf1)
-          (Real.sqrt_nonneg _)
-    _ = √((Q : ℝ) * ∑' N, ((setup n) N).toReal * f N) :=
-        (Real.sqrt_mul (Nat.cast_nonneg _) _).symm
+  have hf0 : ∀ N, 0 ≤ f N := fun _ => ENNReal.toReal_nonneg
+  have hjensen : (∑' N, ((setup n) N).toReal * √(f N)) ≤ √(∑' N, ((setup n) N).toReal * f N) :=
+    Real.le_sqrt_of_sq_le <| by
+      simpa only [Real.sq_sqrt (hf0 _)] using
+        Probability.PMF.sq_tsum_le_tsum_sq (setup n) (fun _ => Real.sqrt_nonneg _)
+          (fun N => Real.sqrt_le_one.mpr (hf1 N))
+  exact (mul_le_mul_of_nonneg_left hjensen (Real.sqrt_nonneg _)).trans_eq
+    (Real.sqrt_mul (Nat.cast_nonneg _) _).symm
 
 end PietrzakVDF
 
@@ -3232,8 +2556,6 @@ theorem SignedLowOrderHard.pietrzakFSSoundness_step_of_signedLowOrderHard
   let := hfin
   obtain ⟨cN, dN, hsetup_le⟩ := hsetup
   obtain ⟨cr, dr, hr_le⟩ := hrounds.polyBounded.exists_le
-  have hr_len : ∀ n, rounds n ≤ cr * (n + 1) ^ dr := fun n => by
-    simpa [encUnary_apply] using hr_le n
   let Qbound : ℕ → ℕ := fun n =>
     c * (2 * n + 2 + cN * (n + 1) ^ dN) ^ d + cr * (n + 1) ^ dr + 1
   have hQ_poly : PolynomiallyBounded Qbound := by dsimp only [Qbound]; fun_prop
@@ -3243,20 +2565,19 @@ theorem SignedLowOrderHard.pietrzakFSSoundness_step_of_signedLowOrderHard
       (Qbound n : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ challengeBits n) +
         NNReal.sqrt ((Qbound n : ℝ≥0) *
           Game.succProbability (signedLowOrderGame setup
-            (pietrzakFSForkingAdversary machine c d rounds challengeBits) n)) := by
-    intro n
-    refine pietrzakFSGame_succProbability_le machine setup rounds challengeBits A c d
+            (pietrzakFSForkingAdversary machine c d rounds challengeBits) n)) := fun n =>
+    pietrzakFSGame_succProbability_le machine setup rounds challengeBits A c d
       (fun n' N' s => hrep (n', N') _ (wordHashHandler (challengeBits n')) s)
-      (Qbound n) n fun N hN => ?_
-    have hlenN := hsetup_le n N hN
-    have hlenProd : (encProd encUnary encNat (n, N)).length ≤ 2 * n + 1 + cN * (n + 1) ^ dN := by
-      enc_len
-    have h1 : c * ((encProd encUnary encNat (n, N)).length + 1) ^ d ≤
-        c * (2 * n + 2 + cN * (n + 1) ^ dN) ^ d :=
-      Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
-    have h2 := hr_len n
-    dsimp only [Qbound]
-    omega
+      (Qbound n) n fun N hN => by
+        have hlenN := hsetup_le n N hN
+        have hlenProd : (encProd encUnary encNat (n, N)).length ≤
+            2 * n + 1 + cN * (n + 1) ^ dN := by enc_len
+        have h1 : c * ((encProd encUnary encNat (n, N)).length + 1) ^ d ≤
+            c * (2 * n + 2 + cN * (n + 1) ^ dN) ^ d :=
+          Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
+        have h2 : rounds n ≤ cr * (n + 1) ^ dr := by simpa [encUnary_apply] using hr_le n
+        dsimp only [Qbound]
+        omega
   negligible using hbound
 
 end Cslib.Crypto

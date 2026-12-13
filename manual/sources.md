@@ -1894,7 +1894,7 @@ Cited in [BBS04GroupSig.lean](../CslibFrontier/Crypto/Protocols/BBS04GroupSig.le
 Dan Boneh, Benedikt Bünz and Ben Fisch.
 "A Survey of Two Verifiable Delay Functions."
 Cryptology ePrint Archive, Paper 2018/712, 2018 (bibliography key `BonehBunzFisch2018`). https://eprint.iacr.org/2018/712 . Bibliographic metadata and overview were checked via search summary on 2026-12-04; the full PDF was not read locally, so no internal theorem, definition, or page locators are claimed.
-Cited in [assumptions.md](programs-crypto-and-probability/assumptions.md) and the Pietrzak VDF modules alongside [pietrzak2019](#pietrzak2019) as background context for low-order assumptions and Fiat--Shamir VDF security over `QR_N^+`.
+Cited in [assumptions.md](programs-crypto-and-probability/assumptions.md) and the Pietrzak VDF modules alongside [pietrzak2019](#pietrzak2019) as background context for low-order assumptions and Fiat--Shamir VDF security (the survey works over the signed quadratic-residue subgroup `QR_N^+ = QR_N / {±1}`, whereas `SignedUnit N := (ZMod N)ˣ ⧸ {±1}` is the index-2 larger full signed-unit quotient).
 
 <a id="bonehfranklin2003"></a>
 ## bonehfranklin2003
