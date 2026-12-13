@@ -199,7 +199,8 @@ private theorem sq_correlation_of_values {ι : Type*} [Fintype ι]
     (hr : let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
           (Matrix.of fun (u : X → Bool) (v : ↥Xᶜ → Bool) => f (e.symm (u, v))).rank ≤ r) :
     correlation {x | BitString.quadForm Q x} T ^ 2 * 2 ^ (Q + Qᵀ).cutRank X ≤
-      ((∑ s ∈ Finset.range (a + 1), ∑ t ∈ Finset.range (b + 1), r.multichoose (s + t) : ℕ) : ℝ) := by
+      ((∑ s ∈ Finset.range (a + 1), ∑ t ∈ Finset.range (b + 1),
+        r.multichoose (s + t) : ℕ) : ℝ) := by
   let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
   let M := Matrix.of fun (i : X → Bool) (j : ↥Xᶜ → Bool) => f (e.symm (i, j))
   have hrM : M.rank ≤ r := hr
@@ -462,7 +463,8 @@ theorem sq_correlation_quadForm_mul_le_of_weightedWitnesses {a b : ℕ}
     (∀ i, (D i).card ≤ a) → (∀ j, (E j).card ≤ b) →
     (∀ x, f x ≠ 0 → f x ∈ D (X.domRestrict x) ∨ f x ∈ E (Xᶜ.domRestrict x)) →
     correlation {x | BitString.quadForm Q x} {x | f x ≠ 0} ^ 2 * 2 ^ (Q + Qᵀ).cutRank X ≤
-      ((∑ s ∈ Finset.range (a + 1), ∑ t ∈ Finset.range (b + 1), r.multichoose (s + t) : ℕ) : ℝ) := by
+      ((∑ s ∈ Finset.range (a + 1), ∑ t ∈ Finset.range (b + 1),
+        r.multichoose (s + t) : ℕ) : ℝ) := by
   classical
   intro X f r D E hd he hcover
   exact sq_correlation_of_values Q X f _ (fun _ => Iff.rfl) D E hd he hcover
@@ -482,7 +484,8 @@ theorem sq_correlation_quadForm_mul_le_of_witnessCounts {a b : ℕ}
     correlation {x | BitString.quadForm Q x}
         {x | ∃ y : Fin k → Bool, ∀ o, c.eval I (Fin.append x y) o ∈ Acc o} ^ 2 *
         2 ^ (Q + Qᵀ).cutRank X ≤
-      ((∑ s ∈ Finset.range (a + 1), ∑ t ∈ Finset.range (b + 1), r.multichoose (s + t) : ℕ) : ℝ) := by
+      ((∑ s ∈ Finset.range (a + 1), ∑ t ∈ Finset.range (b + 1),
+        r.multichoose (s + t) : ℕ) : ℝ) := by
   classical
   intro X W r D E hd he hcover
   let w := fun (_ : Fin k) (_ : Bool) => (1 : ℝ)
