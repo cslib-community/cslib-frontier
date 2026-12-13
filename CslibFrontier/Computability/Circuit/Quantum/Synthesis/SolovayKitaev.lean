@@ -28,13 +28,13 @@ import Mathlib.Tactic.Ring
 /-!
 # Existential `SU(2)` Solovay–Kitaev word-length bounds for Clifford+T
 
-**Intermediate step toward #1213 and #3350 (not the full algorithmic Solovay–Kitaev theorem):**
+**Intermediate step toward #3350 (not the full algorithmic Solovay–Kitaev theorem):**
 this module establishes noncomputable, purely existential (`Prop`-valued) polylogarithmic
 word-length bounds for single-qubit `SU(2)` and `U(2)` approximation, together with single-qubit
 wire placements in `Cslib.Quantum.Circuit n`, after [Dawson & Nielsen][DawsonNielsen2006] and
 [Nielsen & Chuang][NielsenChuang2010].
 
-Scope relative to the full cited Solovay–Kitaev theorem (open gaps tracked under #1213 and #3350):
+Scope relative to the full cited Solovay–Kitaev theorem (open gaps tracked under #3350):
 
 1. **Existential word length only (no classical runtime bound):** every synthesis theorem below is
    a `noncomputable` `Prop`-valued existence statement (`∃ w, ...`) and does not construct an
@@ -42,28 +42,22 @@ Scope relative to the full cited Solovay–Kitaev theorem (open gaps tracked und
 2. **Single-qubit `SU(2)` / `U(2)` scope:** results cover `Gate 1` (`SU(2)` / `U(2)`) and
    single-qubit placements via `Cslib.Quantum.singleWireEmb` in `Circuit n`, not multi-qubit
    `SU(2^n)` synthesis.
-3. **Degree-`4` `Nat.clog` relaxation in Clifford+T corollaries:** `solovayKitaev_polylog_length`
-   proves the sharp exponent `Real.log 5 / Real.log (3 / 2)` from a base `ε₀`-net, whereas
-   `solovayKitaev_clog_length`, `solovayKitaev_of_dense`, `solovayKitaev_cliffordTSU2`,
+3. **Degree-`4` `Nat.clog` relaxation in density and Clifford+T corollaries:**
+   `solovayKitaev_polylog_length` proves the sharp exponent `Real.log 5 / Real.log (3 / 2)` from a
+   base `ε₀`-net, whereas `solovayKitaev_of_dense`, `solovayKitaev_cliffordTSU2`,
    `solovayKitaev_cliffordT`, and `solovayKitaev_compile_singleQubit` state the relaxed integer
    degree-`4` bound `C * (Nat.clog 2 ⌈1 / ε⌉₊ + 1) ^ 4` via `5 < (3 / 2) ^ 4 = 81 / 16`.
-4. **Source verification and registry status:** in `manual/sources.md`, only
-   [Dawson & Nielsen][DawsonNielsen2006] Section 4.1 is recorded as locally inspected; other
-   sections of [DawsonNielsen2006] and [NielsenChuang2010] Section 4.5.3 / Appendix 3 have not been
-   locally inspected, so these intermediate bounds are not yet registered in
-   `CslibFrontierResults/`.
 
 ## Contents
 
 1. **Group-commutator perturbation (`norm_groupCommutator_sub_le_of_mem_unitary`):**
    Unconditional C*-ring bound showing that if unitaries `v', w'` approximate `v, w` within `ε`
    and `‖v - 1‖, ‖w - 1‖ ≤ δ`, then `‖v' w' v'† w'† - v w v† w†‖ ≤ 8 δ ε + 2 ε²`.
-2. **Recursive contraction and existential polylogarithmic length bounds
-   (`solovayKitaev_polylog_length`, `solovayKitaev_clog_length`):**
+2. **Recursive contraction and existential polylogarithmic length bound
+   (`solovayKitaev_polylog_length`):**
    Combining `norm_groupCommutator_sub_le_of_mem_unitary` with `su2_commutator_factor` gives
    super-exponential error decay `(1 / 100) * (100 * ε₀) ^ ((3 / 2) ^ n)` at word length
-   `≤ 5 ^ n * L₀`, yielding both the sharp exponent `log 5 / log (3 / 2)` and the degree-`4`
-   `Nat.clog` bound.
+   `≤ 5 ^ n * L₀`, yielding the sharp exponent `log 5 / log (3 / 2)`.
 3. **Density of Clifford+T in `SU(2)` and compactness base net (`cliffordTSU2_dense`,
    `exists_baseNet_of_dense`, `solovayKitaev_of_dense`):**
    The product `R_z(π / 4) R_x(π / 4)` in `⟨H_SU2, T_SU2⟩` rotates by
@@ -74,7 +68,8 @@ Scope relative to the full cited Solovay–Kitaev theorem (open gaps tracked und
    By `dense_addSubgroupClosure_pair_iff`, signed integer powers of `V₁` are dense along `n₁`;
    conjugating by `R_z(π / 2) = T_SU2²` gives a second axis `n₂` with `(n₁ · n₂)² < 1 / 4 ≤ 1 / 2`,
    and `su2_five_factor_axes` lifts density to all of `SU(2)`. Compactness of `SU(2)` then yields a
-   finite `ε₀`-net of bounded word length.
+   finite `ε₀`-net of bounded word length; passing to group commutators eliminates any `det = 1`
+   requirement on the generators of `G`.
 4. **Existential Clifford+T word-length bounds (`solovayKitaev_cliffordTSU2`,
    `solovayKitaev_cliffordT`, `solovayKitaev_compile_singleQubit`):**
    Instantiates the degree-`4` `Nat.clog` bound over `cliffordTSU2` (no global phase), over
@@ -91,27 +86,25 @@ Scope relative to the full cited Solovay–Kitaev theorem (open gaps tracked und
 
 * `Cslib.Quantum.Synthesis.norm_groupCommutator_sub_le_of_mem_unitary`: unconditional C*-ring
   group-commutator perturbation bound `8 δ ε + 2 ε²`.
-* `Cslib.Quantum.Synthesis.solovayKitaev_polylog_length`,
-  `Cslib.Quantum.Synthesis.solovayKitaev_clog_length`: existential single-qubit `SU(2)` word-length
-  bounds from a base `ε₀`-net (intermediate steps toward #1213).
+* `Cslib.Quantum.Synthesis.solovayKitaev_polylog_length`: existential single-qubit `SU(2)`
+  word-length bound with sharp exponent `log 5 / log (3 / 2)` from a base `ε₀`-net (intermediate
+  step toward #3350).
 * `Cslib.Quantum.Synthesis.cliffordTSU2_dense`,
   `Cslib.Quantum.Synthesis.exists_baseNet_of_dense`,
   `Cslib.Quantum.Synthesis.solovayKitaev_of_dense`: density of Clifford+T in `SU(2)`, compactness
-  extraction of a finite `ε₀`-net, and existential degree-`4` word-length bound from any dense
-  inverse-closed `G ⊆ SU(2)`.
+  extraction of a finite `ε₀`-net, and existential degree-`4` word-length bound from any
+  inverse-closed single-qubit gate set whose finite words are dense in `SU(2)`.
 * `Cslib.Quantum.Synthesis.solovayKitaev_cliffordTSU2`,
   `Cslib.Quantum.Synthesis.solovayKitaev_cliffordT`,
   `Cslib.Quantum.Synthesis.solovayKitaev_compile_singleQubit`: existential degree-`4` Clifford+T
   word-length bounds on `SU(2)`, `U(2)`, and single-wire placements in `Circuit n` (intermediate
-  steps toward #1213).
+  steps toward #3350).
 
 ## References
 
 * [C. M. Dawson, M. A. Nielsen, *The Solovay–Kitaev algorithm*][DawsonNielsen2006]
-  (`arXiv:quant-ph/0505030v2`; only Section 4.1 is recorded as locally verified in
-  `manual/sources.md`).
-* [M. A. Nielsen, I. L. Chuang, *Quantum Computation and Quantum Information*][NielsenChuang2010]
-  (Section 4.5.3 and Appendix 3 not locally verified against the printed book).
+  (`arXiv:quant-ph/0505030v2`).
+* [M. A. Nielsen, I. L. Chuang, *Quantum Computation and Quantum Information*][NielsenChuang2010].
 -/
 
 public section
@@ -163,7 +156,7 @@ private lemma groupCommutator_sub_one_of_mem_unitary {E : Type*} [Ring E] [StarR
   rw [sub_mul, hcancel]
   simp only [mul_assoc]
 
-/-- **C*-ring group-commutator perturbation bound** (an intermediate step toward #1213, after
+/-- **C*-ring group-commutator perturbation bound** (an intermediate step toward #3350, after
 [Dawson & Nielsen][DawsonNielsen2006]): in any unital C*-ring `E`, if unitaries `v, w, v', w'`
 satisfy `‖v - 1‖, ‖w - 1‖ ≤ δ` and `‖v' - v‖, ‖w' - w‖ ≤ ε`, then
 `‖v' * w' * star v' * star w' - v * w * star v * star w‖ ≤ 8 * δ * ε + 2 * ε ^ 2`. -/
@@ -382,7 +375,7 @@ private lemma exists_word_approx_of_baseNet {G : Set (Gate 1)}
         _ = (1 / 100 : ℝ) * q ^ ((3 / 2 : ℝ) ^ (n + 1)) := by rw [hexp]
 
 /-- **Existential single-qubit `SU(2)` Solovay–Kitaev word-length bound (sharp exponent)**
-(an intermediate step toward #1213, after [Dawson & Nielsen][DawsonNielsen2006]): this is a
+(an intermediate step toward #3350, after [Dawson & Nielsen][DawsonNielsen2006]): this is a
 noncomputable `Prop`-valued word-length bound for single-qubit `SU(2)` gates, not a classical
 polylogarithmic-time synthesis algorithm and not multi-qubit `SU(2^n)` synthesis. Given an
 inverse-closed `SU(2)` gate set `G` with a base `ε₀`-net of word length at most `L₀` (`0 < ε₀`,
@@ -456,17 +449,10 @@ theorem solovayKitaev_polylog_length {G : Set (Gate 1)}
     _ ≤ (L₀ : ℝ) * (max 1 ((3 / 2 : ℝ) * T)) ^ (Real.log 5 / Real.log (3 / 2)) :=
       mul_le_mul_of_nonneg_left h5_le (Nat.cast_nonneg L₀)
 
-/-- **Existential degree-`4` `Nat.clog` single-qubit `SU(2)` word-length bound** (an intermediate
-step toward #1213, after [Dawson & Nielsen][DawsonNielsen2006]): a noncomputable `Prop`-valued
-word-length bound on single-qubit `SU(2)` gates (no classical synthesis algorithm/runtime bound and
-no multi-qubit `SU(2^n)` synthesis), relaxing the sharp `Real.log 5 / Real.log (3 / 2)` exponent of
-`solovayKitaev_polylog_length` to integer degree `4` via `5 < (3 / 2) ^ 4 = 81 / 16`. Every
-`U ∈ SU(2)` is approximated within `ε > 0` by a word over `G` of length
-`≤ C * (Nat.clog 2 ⌈1 / ε⌉₊ + 1) ^ 4`, for a constant `C` depending only on the base net. -/
-theorem solovayKitaev_clog_length {G : Set (Gate 1)}
+private lemma solovayKitaev_clog_length {G : Set (Gate 1)}
     (hGdet : ∀ g ∈ G, Matrix.det (g : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = 1)
     (hGstar : ∀ g ∈ G, star g ∈ G)
-    {L₀ : ℕ} {ε₀ : ℝ} (hε₀ : 100 * ε₀ < 1)
+    {L₀ : ℕ} {ε₀ : ℝ} (hε₀_pos : 0 < ε₀) (hε₀ : 100 * ε₀ < 1)
     (hnet : ∀ U : Gate 1, Matrix.det (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = 1 →
       ∃ w : List (Gate 1), (∀ g ∈ w, g ∈ G) ∧ w.length ≤ L₀ ∧
         ‖((w.prod : Gate 1) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) - U‖ ≤ ε₀) :
@@ -475,15 +461,6 @@ theorem solovayKitaev_clog_length {G : Set (Gate 1)}
         ∃ w : List (Gate 1), (∀ g ∈ w, g ∈ G) ∧
           ‖((w.prod : Gate 1) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) - U‖ ≤ ε ∧
           w.length ≤ C * (Nat.clog 2 ⌈1 / ε⌉₊ + 1) ^ 4 := by
-  have hε₀0 : 0 ≤ ε₀ := by
-    obtain ⟨w, _, _, hw⟩ := hnet 1 Matrix.det_one
-    exact (norm_nonneg _).trans hw
-  by_cases hzero : ε₀ = 0
-  · refine ⟨L₀, fun U hU ε hε => ?_⟩
-    obtain ⟨w, hwG, hwlen, hwerr⟩ := hnet U hU
-    exact ⟨w, hwG, hwerr.trans (by linarith),
-      hwlen.trans (Nat.le_mul_of_pos_right L₀ (pow_pos (Nat.succ_pos _) 4))⟩
-  have hε₀_pos : 0 < ε₀ := lt_of_le_of_ne hε₀0 (Ne.symm hzero)
   set q : ℝ := 100 * ε₀
   have hqpos : 0 < q := by positivity
   have hlog_inv_q_pos : 0 < Real.log (1 / q) := by
@@ -835,7 +812,7 @@ private lemma exists_cliffordTSU2_approx_rotAxis2 (θ : ℝ) {ε : ℝ} (hε : 0
     rw [heval, ← hrot2, norm_gate_conj_sub (rotZ (Real.pi / 2))]
     exact hwerr
 
-/-- **Density of `cliffordTSU2` in `SU(2)`** (an intermediate step toward #1213, after
+/-- **Density of `cliffordTSU2` in `SU(2)`** (an intermediate step toward #3350, after
 [Nielsen & Chuang][NielsenChuang2010]): every single-qubit gate `U ∈ SU(2)` is approximated
 arbitrarily closely in `ℓ²` operator norm by a finite word over `cliffordTSU2`. This is a
 noncomputable existential statement with no word-length or classical runtime bound. -/
@@ -896,7 +873,7 @@ theorem cliffordTSU2_dense {U : Gate 1}
       hmul (w₁.prod * w₂.prod * w₃.prod) w₄.prod (R1 * R2 * R3) R4,
       hmul (w₁.prod * w₂.prod * w₃.prod * w₄.prod) w₅.prod (R1 * R2 * R3 * R4) R5]
 
-/-- **Compactness extraction of a finite `ε₀`-net in `SU(2)`** (an intermediate step toward #1213):
+/-- **Compactness extraction of a finite `ε₀`-net in `SU(2)`** (an intermediate step toward #3350):
 any gate set `G` whose finite words are dense in `SU(2)` admits a bounded word length `L₀` forming
 an `ε₀`-net of `SU(2)` for every `ε₀ > 0`. This extraction is noncomputable. -/
 theorem exists_baseNet_of_dense {G : Set (Gate 1)}
@@ -945,15 +922,78 @@ theorem exists_baseNet_of_dense {G : Set (Gate 1)}
   rw [Metric.mem_ball, dist_eq_norm, norm_sub_rev] at hball
   exact ⟨w.val, w.property, Finset.le_sup (f := fun x : ι => x.val.length) hwF, hball.le⟩
 
+private lemma exists_su2_commutator_baseNet {G : Set (Gate 1)}
+    (hGstar : ∀ g ∈ G, star g ∈ G) {L₀ : ℕ}
+    (hnet₀ : ∀ U : Gate 1, Matrix.det (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = 1 →
+      ∃ w : List (Gate 1), (∀ g ∈ w, g ∈ G) ∧ w.length ≤ L₀ ∧
+        ‖((w.prod : Gate 1) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) - U‖ ≤ 1 / 4000) :
+    ∃ G' : Set (Gate 1),
+      (∀ h ∈ G', Matrix.det (h : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = 1) ∧
+      (∀ h ∈ G', star h ∈ G') ∧
+      (∀ h ∈ G', ∃ w : List (Gate 1), (∀ g ∈ w, g ∈ G) ∧ w.length ≤ 4 * L₀ ∧ w.prod = h) ∧
+      (∀ U : Gate 1, Matrix.det (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = 1 →
+        ∃ w : List (Gate 1), (∀ g ∈ w, g ∈ G') ∧ w.length ≤ 1 ∧
+          ‖((w.prod : Gate 1) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) - U‖ ≤ 1 / 200) := by
+  let G' : Set (Gate 1) :=
+    {h | Matrix.det (h : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = 1 ∧
+      ∃ w : List (Gate 1), (∀ g ∈ w, g ∈ G) ∧ w.length ≤ 4 * L₀ ∧ w.prod = h}
+  refine ⟨G', fun _ hh => hh.1, ?_, fun _ hh => hh.2, ?_⟩
+  · rintro h ⟨hdet, w, hwG, hwlen, rfl⟩
+    refine ⟨?_, w.reverse.map star, ?_,
+      by simpa only [List.length_map, List.length_reverse] using hwlen, prod_reverse_map_star w⟩
+    · rw [Unitary.coe_star, Matrix.star_eq_conjTranspose, Matrix.det_conjTranspose, hdet, star_one]
+    · intro g hg
+      obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hg
+      exact hGstar a (hwG a (List.mem_reverse.mp ha))
+  · intro U hU
+    obtain ⟨V, W, hdetV, hdetW, hUcomm, _, _⟩ := su2_commutator_factor hU
+    obtain ⟨v, hvG, hvlen, hverr⟩ := hnet₀ V hdetV
+    obtain ⟨w, hwG, hwlen, hwerr⟩ := hnet₀ W hdetW
+    let u : List (Gate 1) := v ++ w ++ (v.reverse.map star) ++ (w.reverse.map star)
+    have hu_prod : u.prod = v.prod * w.prod * star v.prod * star w.prod := by
+      simp only [u, List.prod_append, prod_reverse_map_star]
+    have hdet_u : Matrix.det ((u.prod : Gate 1) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = 1 := by
+      rw [hu_prod, Submonoid.coe_mul, Submonoid.coe_mul, Submonoid.coe_mul, Matrix.det_mul,
+        Matrix.det_mul, Matrix.det_mul, mul_assoc (_ * _), mul_mul_mul_comm, ← Matrix.det_mul,
+        ← Matrix.det_mul, ← Submonoid.coe_mul, ← Submonoid.coe_mul, Unitary.mul_star_self,
+        Unitary.mul_star_self, OneMemClass.coe_one, Matrix.det_one, one_mul]
+    have hu_mem : u.prod ∈ G' := by
+      refine ⟨hdet_u, u, ?_, ?_, rfl⟩
+      · intro g hg
+        simp only [u, List.mem_append, List.mem_map, List.mem_reverse] at hg
+        rcases hg with (((hg | hg) | ⟨a, ha, rfl⟩) | ⟨a, ha, rfl⟩)
+        · exact hvG g hg
+        · exact hwG g hg
+        · exact hGstar a (hvG a ha)
+        · exact hGstar a (hwG a ha)
+      · simp only [u, List.length_append, List.length_map, List.length_reverse]
+        omega
+    have hunit_sub (X : Gate 1) :
+        ‖(X : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) - 1‖ ≤ 2 := by
+      have h1 := norm_sub_le (X : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) 1
+      rw [CStarRing.norm_of_mem_unitary X.property,
+        CStarRing.norm_of_mem_unitary (OneMemClass.one_mem _)] at h1
+      linarith
+    refine ⟨[u.prod], by simpa using hu_mem, by simp, ?_⟩
+    rw [List.prod_singleton, hu_prod, hUcomm]
+    have hcomm :
+        ‖((v.prod * w.prod * star v.prod * star w.prod : Gate 1) :
+            Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) - (V * W * star V * star W : Gate 1)‖ ≤
+          8 * 2 * (1 / 4000) + 2 * (1 / 4000 : ℝ) ^ 2 := by
+      simpa only [Submonoid.coe_mul, Unitary.coe_star] using
+        norm_groupCommutator_sub_le_of_mem_unitary V.property W.property
+          v.prod.property w.prod.property (hunit_sub V) (hunit_sub W) hverr hwerr
+    linarith
+
 /-- **Existential degree-`4` `SU(2)` Solovay–Kitaev word-length bound from density** (an
-intermediate step toward #1213, after [Dawson & Nielsen][DawsonNielsen2006]): a noncomputable
+intermediate step toward #3350, after [Dawson & Nielsen][DawsonNielsen2006]): a noncomputable
 `Prop`-valued single-qubit `SU(2)` word-length bound (no classical synthesis algorithm/runtime
 bound, no multi-qubit `SU(2^n)` synthesis, and relaxed integer degree-`4` `Nat.clog` exponent
-rather than `Real.log 5 / Real.log (3 / 2)`). Any inverse-closed `G ⊆ SU(2)` generating a dense
-subset of `SU(2)` admits a constant `C : ℕ` such that every `U ∈ SU(2)` is approximated within
-`ε > 0` by a word over `G` of length at most `C * (Nat.clog 2 ⌈1 / ε⌉₊ + 1) ^ 4`. -/
+rather than `Real.log 5 / Real.log (3 / 2)`). Any inverse-closed single-qubit gate set
+`G : Set (Gate 1)` whose finite words are dense in `SU(2)` admits a constant `C : ℕ` such that
+every `U ∈ SU(2)` is approximated within `ε > 0` by a word over `G` of length at most
+`C * (Nat.clog 2 ⌈1 / ε⌉₊ + 1) ^ 4`. -/
 theorem solovayKitaev_of_dense {G : Set (Gate 1)}
-    (hGdet : ∀ g ∈ G, Matrix.det (g : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = 1)
     (hGstar : ∀ g ∈ G, star g ∈ G)
     (hdense : ∀ U : Gate 1, Matrix.det (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) = 1 →
       ∀ ε : ℝ, 0 < ε → ∃ w : List (Gate 1), (∀ g ∈ w, g ∈ G) ∧
@@ -963,13 +1003,36 @@ theorem solovayKitaev_of_dense {G : Set (Gate 1)}
         ∃ w : List (Gate 1), (∀ g ∈ w, g ∈ G) ∧
           ‖((w.prod : Gate 1) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) - U‖ ≤ ε ∧
           w.length ≤ C * (Nat.clog 2 ⌈1 / ε⌉₊ + 1) ^ 4 := by
-  obtain ⟨L₀, hnet⟩ := exists_baseNet_of_dense hdense (ε₀ := 1 / 200) (by norm_num)
-  exact solovayKitaev_clog_length hGdet hGstar (by norm_num) hnet
+  obtain ⟨L₀, hnet₀⟩ := exists_baseNet_of_dense hdense (ε₀ := 1 / 4000) (by norm_num)
+  obtain ⟨G', hG'det, hG'star, hG'word, hnet'⟩ := exists_su2_commutator_baseNet hGstar hnet₀
+  obtain ⟨C', hC'⟩ :=
+    solovayKitaev_clog_length hG'det hG'star (by norm_num) (by norm_num) hnet'
+  have hexpand : ∀ w' : List (Gate 1), (∀ h ∈ w', h ∈ G') →
+      ∃ w : List (Gate 1), (∀ g ∈ w, g ∈ G) ∧ w.length ≤ 4 * L₀ * w'.length ∧
+        w.prod = w'.prod := by
+    intro w' hw'
+    induction w' with
+    | nil => exact ⟨[], by simp, by simp, rfl⟩
+    | cons h t ih =>
+      obtain ⟨wh, hwhG, hwhlen, hwhprod⟩ := hG'word h (hw' h List.mem_cons_self)
+      obtain ⟨wt, hwtG, hwtlen, hwtprod⟩ := ih fun x hx => hw' x (List.mem_cons_of_mem h hx)
+      refine ⟨wh ++ wt, fun g hg => (List.mem_append.mp hg).elim (hwhG g) (hwtG g), ?_, ?_⟩
+      · simp only [List.length_append, List.length_cons]
+        nlinarith
+      · rw [List.prod_append, List.prod_cons, hwhprod, hwtprod]
+  refine ⟨4 * L₀ * C', fun U hU ε hε => ?_⟩
+  obtain ⟨w', hw'G', hw'err, hw'len⟩ := hC' U hU ε hε
+  obtain ⟨w, hwG, hwlen, hwprod⟩ := hexpand w' hw'G'
+  refine ⟨w, hwG, by simpa only [hwprod] using hw'err, ?_⟩
+  calc
+    w.length ≤ 4 * L₀ * w'.length := hwlen
+    _ ≤ 4 * L₀ * (C' * (Nat.clog 2 ⌈1 / ε⌉₊ + 1) ^ 4) := Nat.mul_le_mul_left _ hw'len
+    _ = 4 * L₀ * C' * (Nat.clog 2 ⌈1 / ε⌉₊ + 1) ^ 4 := by ring
 
 /-! ### 4. Existential Clifford+T word-length bounds and single-qubit circuit placement -/
 
 /-- **Existential degree-`4` `SU(2)` word-length bound over `cliffordTSU2`** (an intermediate step
-toward #1213, after [Dawson & Nielsen][DawsonNielsen2006]): a noncomputable `Prop`-valued
+toward #3350, after [Dawson & Nielsen][DawsonNielsen2006]): a noncomputable `Prop`-valued
 single-qubit `SU(2)` word-length bound (no classical synthesis algorithm/runtime bound, no
 multi-qubit `SU(2^n)` synthesis, and relaxed degree-`4` `Nat.clog` exponent rather than
 `Real.log 5 / Real.log (3 / 2)`). There exists a universal constant `C : ℕ` such that every
@@ -981,7 +1044,7 @@ theorem solovayKitaev_cliffordTSU2 :
         ∃ w : List (Gate 1), (∀ g ∈ w, g ∈ cliffordTSU2) ∧
           ‖((w.prod : Gate 1) : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) - U‖ ≤ ε ∧
           w.length ≤ C * (Nat.clog 2 ⌈1 / ε⌉₊ + 1) ^ 4 :=
-  solovayKitaev_of_dense det_mem_cliffordTSU2 star_mem_cliffordTSU2
+  solovayKitaev_of_dense star_mem_cliffordTSU2
     fun _ hU _ hε => cliffordTSU2_dense hU hε
 
 private lemma phaseT_pow_eight : Gate.phaseT ^ 8 = 1 := by
@@ -1074,7 +1137,7 @@ private lemma exists_cliffordTGates_word_of_cliffordTSU2 {w : List (Gate 1)}
       ring
 
 /-- **Existential degree-`4` single-qubit `U(2)` word-length bound over `{H, T}`** (an intermediate
-step toward #1213, after [Dawson & Nielsen][DawsonNielsen2006] and
+step toward #3350, after [Dawson & Nielsen][DawsonNielsen2006] and
 [Nielsen & Chuang][NielsenChuang2010]): a noncomputable `Prop`-valued existence bound for
 single-qubit `U(2)` gates up to global phase (no classical synthesis algorithm/runtime bound, no
 multi-qubit `SU(2^n)` synthesis, and relaxed degree-`4` `Nat.clog` exponent rather than
@@ -1119,7 +1182,7 @@ theorem solovayKitaev_cliffordT :
     exact hw₀err
 
 /-- **Existential degree-`4` single-qubit `{H, T}` compilation inside an `n`-qubit circuit** (an
-intermediate step toward #1213, after [Dawson & Nielsen][DawsonNielsen2006]): a noncomputable
+intermediate step toward #3350, after [Dawson & Nielsen][DawsonNielsen2006]): a noncomputable
 `Prop`-valued word-length bound lifting `solovayKitaev_cliffordT` onto a single wire `q : Fin n`
 via `Cslib.Quantum.singleWireEmb` (no classical synthesis algorithm/runtime bound, no general
 multi-qubit `SU(2^n)` synthesis, and relaxed degree-`4` `Nat.clog` exponent rather than
