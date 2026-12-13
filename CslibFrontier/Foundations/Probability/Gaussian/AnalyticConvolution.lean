@@ -8,10 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.Complex.HolomorphicIntegral
-public import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
+public import Mathlib.Analysis.Calculus.ContDiff.Defs
+public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
+public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Data.Matrix.Basic
+public import Mathlib.MeasureTheory.Constructions.Pi
+public import Mathlib.MeasureTheory.Integral.Bochner.Basic
+public import Mathlib.Probability.Distributions.Gaussian.Real
+import CslibFrontier.Foundations.Analysis.Complex.HolomorphicIntegral
+import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
 import Mathlib.Analysis.Calculus.FDeriv.Symmetric
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -31,12 +37,12 @@ independent width-`1` real Gaussian coordinates (variance `(2π)⁻¹`, density 
 * `ProbabilityTheory.directionalDeriv j a x v`: the `j`-th directional derivative
   `iteratedDeriv j (fun ξ : ℝ => a (x + ξ • v)) 0`.
 
-For every measurable `P` with `∀ y, |P y| ≤ M` (`0 ≤ M`), `gaussianAverageC P` is entire
+For every a.e. strongly measurable `P` with `∀ y, |P y| ≤ M`, `gaussianAverageC P` is entire
 (`ProbabilityTheory.differentiable_gaussianAverageC`), restricts to `gaussianAverage P` on `ℝ^ι`
 (`ProbabilityTheory.gaussianAverageC_ofReal`), satisfies
 `‖gaussianAverageC P z‖ ≤ M * exp(π * ∑ i, (z i).im ^ 2)`
-(`ProbabilityTheory.norm_gaussianAverageC_le`), and makes `gaussianAverage P` smooth of every
-order (`ProbabilityTheory.contDiff_gaussianAverage`) with Cauchy directional-derivative bound
+(`ProbabilityTheory.norm_gaussianAverageC_le`), and makes `gaussianAverage P` smooth (`C^∞`,
+`ProbabilityTheory.contDiff_gaussianAverage`) with Cauchy directional-derivative bound
 `|∂_v^j u(x)| ≤ M * exp π * j! * ‖v‖₂ ^ j`
 (`ProbabilityTheory.abs_directionalDeriv_gaussianAverage_le`). For `M = 1`, `Real.exp Real.pi < 24`
 yields the exact constant `24 * j! * ‖v‖₂ ^ j` of Lemma 2.9
@@ -57,8 +63,8 @@ of Gaussian averages.
 
 ## Main results
 
-* `ProbabilityTheory.directionalDeriv_smul`, `ProbabilityTheory.iteratedDeriv_line`,
-  `ProbabilityTheory.abs_directionalDeriv_le`: scaling and translation of directional derivatives.
+* `ProbabilityTheory.directionalDeriv_smul`, `ProbabilityTheory.iteratedDeriv_line`: scaling and
+  translation of directional derivatives.
 * `ProbabilityTheory.directionalDeriv_one_eq`,
   `ProbabilityTheory.exists_hessian_directionalDeriv_two`: first derivative and symmetric Hessian
   representation of `directionalDeriv 2`.
@@ -67,8 +73,7 @@ of Gaussian averages.
 * `ProbabilityTheory.differentiable_gaussianAverageC`,
   `ProbabilityTheory.measurable_gaussianAverageC`, `ProbabilityTheory.gaussianAverageC_ofReal`,
   `ProbabilityTheory.norm_gaussianAverageC_le`, `ProbabilityTheory.contDiff_gaussianAverage`:
-  analyticity, parametric measurability, real restriction, growth, and smoothness.
-* `ProbabilityTheory.exp_pi_lt_24`: elementary numerical bound `exp π < 24`.
+  analyticity, parametric measurability, real restriction, growth, and `C^∞` smoothness.
 * `ProbabilityTheory.abs_directionalDeriv_gaussianAverage_le`,
   `ProbabilityTheory.abs_directionalDeriv_gaussianAverage_le_24`,
   `ProbabilityTheory.gaussianAverage_convolve_holomorphic`: Lemma 2.9 derivative bounds.
@@ -107,19 +112,19 @@ theorem iteratedDeriv_line (t : ℝ) :
   simpa only [directionalDeriv, add_smul, add_assoc, add_zero] using
     (congrFun (iteratedDeriv_comp_const_add j (fun ξ : ℝ => a (x + ξ • v)) t) 0).symm
 
-/-- Extend a directional-derivative bound from the unit sphere of a homogeneous norm `N` to all
-vectors. -/
-theorem abs_directionalDeriv_le {N : V → ℝ} (h0 : ∀ v, 0 ≤ N v) (hz : ∀ v, N v = 0 → v = 0)
-    (hs : ∀ (c : ℝ) v, N (c • v) = |c| * N v) {C : ℝ} (hx : |a x| ≤ C)
+private theorem abs_directionalDeriv_le {N : V → ℝ} (h0 : ∀ v, 0 ≤ N v)
+    (hz : ∀ v, N v = 0 → v = 0) (hs : ∀ (c : ℝ) v, N (c • v) = |c| * N v) {B : ℝ}
+    (hx : j = 0 → |a x| ≤ B)
     (h : ∀ v, N v = 1 → ContDiff ℝ j (fun ξ : ℝ => a (x + ξ • v)) ∧
-      |directionalDeriv j a x v| ≤ C * j.factorial) (v : V) :
-    |directionalDeriv j a x v| ≤ C * j.factorial * N v ^ j := by
+      |directionalDeriv j a x v| ≤ B) (v : V) :
+    |directionalDeriv j a x v| ≤ B * N v ^ j := by
   rcases (h0 v).eq_or_lt with he | hv
   · obtain rfl := hz v he.symm
     rw [← he]
     cases j with
-    | zero => simpa only [directionalDeriv, iteratedDeriv_zero, smul_zero, add_zero, Nat.factorial,
-        Nat.cast_one, mul_one, pow_zero] using hx
+    | zero =>
+      simpa only [directionalDeriv, iteratedDeriv_zero, smul_zero, add_zero, pow_zero, mul_one]
+        using hx rfl
     | succ j =>
       simp [directionalDeriv, iteratedDeriv_const]
   · obtain ⟨hsmooth, hbound⟩ := h ((N v)⁻¹ • v) (by
@@ -139,11 +144,12 @@ private theorem hasDerivAt_along_real {V W : Type*} [NormedAddCommGroup V] [Norm
     simpa only [one_smul, id_eq] using ((hasDerivAt_id t).smul_const v).const_add x
   exact h.hasFDerivAt.comp_hasDerivAt_of_eq t hline ht
 
-/-- For a `C²` function, the first directional derivative equals `fderiv`. -/
-theorem directionalDeriv_one_eq {ι : Type*} [Fintype ι] {f : (ι → ℝ) → ℝ} (hf : ContDiff ℝ 2 f)
-    (x v : ι → ℝ) : directionalDeriv 1 f x v = fderiv ℝ f x v := by
+/-- For a function differentiable at `x`, the first directional derivative equals `fderiv`. -/
+theorem directionalDeriv_one_eq {V : Type*} [NormedAddCommGroup V] [NormedSpace ℝ V]
+    {f : V → ℝ} {x : V} (hf : DifferentiableAt ℝ f x) (v : V) :
+    directionalDeriv 1 f x v = fderiv ℝ f x v := by
   simpa only [directionalDeriv, iteratedDeriv_one] using
-    (hasDerivAt_along_real (x := x) (v := v) (t := 0) (hf.differentiable (by simp) x)).deriv
+    (hasDerivAt_along_real (x := x) (v := v) (t := 0) hf).deriv
 
 private theorem clm_eq_sum_single {ι W : Type*} [Fintype ι] [DecidableEq ι]
     [NormedAddCommGroup W] [NormedSpace ℝ W] (L : (ι → ℝ) →L[ℝ] W) (v : ι → ℝ) :
@@ -151,20 +157,25 @@ private theorem clm_eq_sum_single {ι W : Type*} [Fintype ι] [DecidableEq ι]
   conv_lhs => rw [pi_eq_sum_univ' v]
   simp only [map_sum, map_smul]
 
-/-- For a `C²` function on `ι → ℝ`, the second directional derivative at `x` is the quadratic form
-of the symmetric Hessian matrix of second partial derivatives. -/
+/-- For a function `C²` at `x` on `ι → ℝ`, the second directional derivative at `x` is the
+quadratic form of the symmetric Hessian matrix of second partial derivatives. -/
 theorem exists_hessian_directionalDeriv_two {ι : Type*} [Fintype ι]
-    {f : (ι → ℝ) → ℝ} (hf : ContDiff ℝ 2 f) (x : ι → ℝ) :
+    {f : (ι → ℝ) → ℝ} {x : ι → ℝ} (hf : ContDiffAt ℝ 2 f x) :
     ∃ E : Matrix ι ι ℝ, E.IsSymm ∧ ∀ v, directionalDeriv 2 f x v = dotProduct v (E *ᵥ v) := by
   classical
   refine ⟨.of fun i j => fderiv ℝ (fderiv ℝ f) x (Pi.single i 1) (Pi.single j 1),
-    .ext fun i j => hf.contDiffAt.isSymmSndFDerivAt (by simp) _ _, fun v => ?_⟩
-  have hfirst : deriv (fun ξ : ℝ => f (x + ξ • v)) = fun ξ => fderiv ℝ f (x + ξ • v) v :=
-    funext fun t => (hasDerivAt_along_real (hf.differentiable (by simp) _) rfl).deriv
+    .ext fun i j => hf.isSymmSndFDerivAt (by simp) _ _, fun v => ?_⟩
+  have hline : Tendsto (fun ξ : ℝ => x + ξ • v) (𝓝 0) (𝓝 x) := by
+    simpa only [zero_smul, add_zero] using
+      (by fun_prop : Continuous fun ξ : ℝ => x + ξ • v).tendsto (0 : ℝ)
+  have hfirst : deriv (fun ξ : ℝ => f (x + ξ • v)) =ᶠ[𝓝 0]
+      fun ξ => fderiv ℝ f (x + ξ • v) v :=
+    (hline.eventually (hf.eventually (by simp))).mono fun t ht =>
+      (hasDerivAt_along_real (ht.differentiableAt (by simp)) rfl).deriv
   have hsecond := (hasDerivAt_along_real (x := x) (v := v) (t := 0)
-    ((hf.fderiv_right (m := 1) (by norm_num)).differentiable (by simp) x)).clm_apply
+    ((hf.fderiv_right (m := 1) (by norm_num)).differentiableAt (by simp))).clm_apply
     (hasDerivAt_const 0 v)
-  rw [directionalDeriv, iteratedDeriv_succ, iteratedDeriv_one, hfirst, hsecond.deriv]
+  rw [directionalDeriv, iteratedDeriv_succ, iteratedDeriv_one, hfirst.deriv_eq, hsecond.deriv]
   rw [map_zero, add_zero, clm_eq_sum_single _ v, clm_eq_sum_single _ v]
   simp only [dotProduct, mulVec, of_apply, Finset.mul_sum, FunLike.coe_sum,
     FunLike.coe_smul, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
@@ -179,9 +190,8 @@ theorem exists_hessian_directionalDeriv_two {ι : Type*} [Fintype ι]
   gaussianReal 0 ((2 * Real.pi)⁻¹).toNNReal
 
 /-- `unitWidthGaussian` is a probability measure. -/
-instance : IsProbabilityMeasure unitWidthGaussian := by
-  unfold unitWidthGaussian
-  infer_instance
+instance : IsProbabilityMeasure unitWidthGaussian :=
+  inferInstanceAs (IsProbabilityMeasure (gaussianReal 0 _))
 
 /-- The convolution `u(x) = E[P(x + g)]` of `P : (ι → ℝ) → ℝ` with independent width-`1` real
 Gaussian coordinates. -/
@@ -253,17 +263,24 @@ private theorem integrable_exp_neg_mul_sum_sq {c : ℝ} (hc : 0 < c) (x : ι →
   exact Integrable.fintype_prod (f := fun i t => Real.exp (-c * (t - x i) ^ 2)) fun i =>
     (integrable_exp_neg_mul_sq hc).comp_sub_right (x i)
 
-/-- The holomorphic extension `gaussianAverageC P` is entire on `ℂ^ι` for every bounded measurable
-function `P`. -/
-theorem differentiable_gaussianAverageC (hP : Measurable P) {M : ℝ} (hM : 0 ≤ M)
+/-- The holomorphic extension `gaussianAverageC P` is entire on `ℂ^ι` for every bounded a.e.
+strongly measurable function `P`. -/
+theorem differentiable_gaussianAverageC (hP : AEStronglyMeasurable P volume) {M : ℝ}
     (hbound : ∀ y, |P y| ≤ M) : Differentiable ℂ (gaussianAverageC P) := fun z => by
+  have hM : 0 ≤ M := (abs_nonneg (P 0)).trans (hbound 0)
   set R := ‖z‖ + 1
   have hdom : Integrable (fun y : ι → ℝ =>
       Real.exp (-(Real.pi / 2) * ∑ i, (y i - (0 : ι → ℝ) i) ^ 2) *
         (M * (Real.exp (Real.pi * ∑ _i : ι, R ^ 2) * Real.exp (Real.pi * ∑ _i : ι, R ^ 2)))) :=
     (integrable_exp_neg_mul_sum_sq (half_pos Real.pi_pos) 0).mul_const _
-  refine (Complex.differentiableOn_integral (s := ball 0 R) isOpen_ball
-    (fun _ _ => by fun_prop) (.of_forall fun _ => by fun_prop) hdom
+  refine (Complex.differentiableOn_integral
+    (F := fun (w : ι → ℂ) (y : ι → ℝ) =>
+      (P y : ℂ) * Complex.exp (-Real.pi * ∑ i, ((y i : ℂ) - w i) ^ 2))
+    (s := ball 0 R) isOpen_ball
+    (fun w _ => (Complex.continuous_ofReal.comp_aestronglyMeasurable hP).mul
+      (by fun_prop : Continuous fun y : ι → ℝ =>
+        Complex.exp (-Real.pi * ∑ i, ((y i : ℂ) - w i) ^ 2)).aestronglyMeasurable)
+    (.of_forall fun _ => by fun_prop) hdom
     (.of_forall fun y w hw => ?_)).differentiableAt (isOpen_ball.mem_nhds (by simp [R]))
   have hw (i) : ‖w i‖ ≤ R := (norm_le_pi_norm w i).trans (mem_ball_zero_iff.1 hw).le
   have hre (i) : (w i).re ^ 2 ≤ R ^ 2 :=
@@ -331,11 +348,12 @@ theorem norm_gaussianAverageC_le {M : ℝ} (hbound : ∀ y, |P y| ≤ M) (z : ι
     _ = Real.exp (-Real.pi * ∑ i, (y i - (z i).re) ^ 2) *
           (M * Real.exp (Real.pi * ∑ i, (z i).im ^ 2)) := by ring
 
-/-- The Gaussian average of a bounded measurable function is `C^j` for every `j : ℕ`. -/
-theorem contDiff_gaussianAverage (hP : Measurable P) {M : ℝ} (hM : 0 ≤ M)
-    (hbound : ∀ y, |P y| ≤ M) (j : ℕ) : ContDiff ℝ j (gaussianAverage P) := by
-  have h := (contDiffOn_univ.1 (Complex.contDiffOn_of_differentiableOn isOpen_univ j
-    (differentiable_gaussianAverageC hP hM hbound).differentiableOn)).restrict_scalars ℝ
+open scoped ContDiff in
+/-- The Gaussian average of a bounded a.e. strongly measurable function is `C^∞`. -/
+theorem contDiff_gaussianAverage (hP : AEStronglyMeasurable P volume) {M : ℝ}
+    (hbound : ∀ y, |P y| ≤ M) : ContDiff ℝ ∞ (gaussianAverage P) := by
+  have h := (contDiffOn_univ.1 (Complex.contDiffOn_of_differentiableOn isOpen_univ
+    (differentiable_gaussianAverageC hP hbound).differentiableOn)).restrict_scalars ℝ
   have heq : gaussianAverage P =
       fun x => Complex.reCLM (gaussianAverageC P fun i => Complex.ofRealCLM (x i)) := by
     funext x
@@ -344,8 +362,7 @@ theorem contDiff_gaussianAverage (hP : Measurable P) {M : ℝ} (hM : 0 ≤ M)
   rw [heq]
   fun_prop
 
-/-- Elementary numerical bound `exp π < 24` (`23.14069... < 24`). -/
-theorem exp_pi_lt_24 : Real.exp Real.pi < 24 := by
+private theorem exp_pi_lt_24 : Real.exp Real.pi < 24 := by
   have hpi : Real.pi < 3 + 0.1416 := by linarith [Real.pi_lt_d4]
   have he1 : Real.exp 1 < 2.7183 := Real.exp_one_lt_d9.trans (by norm_num)
   have he3 : Real.exp 3 < 20.09 := by
@@ -369,31 +386,33 @@ theorem exp_pi_lt_24 : Real.exp Real.pi < 24 := by
 
 /-- Sharp Cauchy directional-derivative bound for `gaussianAverage P`:
 `|∂_v^j u(x)| ≤ M * exp π * j! * ‖v‖₂ ^ j`. -/
-theorem abs_directionalDeriv_gaussianAverage_le (hP : Measurable P) {M : ℝ} (hM : 0 ≤ M)
+theorem abs_directionalDeriv_gaussianAverage_le (hP : AEStronglyMeasurable P volume) {M : ℝ}
     (hbound : ∀ y, |P y| ≤ M) (j : ℕ) (x v : ι → ℝ) :
     |directionalDeriv j (gaussianAverage P) x v| ≤
       M * Real.exp Real.pi * j.factorial * ‖WithLp.toLp 2 v‖ ^ j := by
+  have hM : 0 ≤ M := (abs_nonneg (P 0)).trans (hbound 0)
   refine abs_directionalDeriv_le (N := fun w : ι → ℝ => ‖WithLp.toLp 2 w‖)
     (fun _ => norm_nonneg _)
     (fun w hw => by
       have : WithLp.toLp 2 w = 0 := norm_eq_zero.1 hw
       exact congrArg WithLp.ofLp this)
     (fun c w => by simp only [WithLp.toLp_smul, norm_smul, Real.norm_eq_abs]) ?_
-    (fun w hw => ⟨(contDiff_gaussianAverage hP hM hbound j).comp (by fun_prop), ?_⟩) v
-  · have hreal := norm_gaussianAverageC_le hbound fun i => (x i : ℂ)
+    (fun w hw => ⟨((contDiff_gaussianAverage hP hbound).of_le (by simp)).comp (by fun_prop), ?_⟩) v
+  · rintro rfl
+    have hreal := norm_gaussianAverageC_le hbound fun i => (x i : ℂ)
     simp only [gaussianAverageC_ofReal, Complex.norm_real, Real.norm_eq_abs,
       Complex.ofReal_im, zero_pow (by decide : 2 ≠ 0), Finset.sum_const_zero, mul_zero,
-      Real.exp_zero, mul_one] at hreal
+      Real.exp_zero, mul_one, Nat.factorial_zero, Nat.cast_one] at hreal ⊢
     exact hreal.trans (le_mul_of_one_le_right hM (Real.one_le_exp Real.pi_pos.le))
   · let U (ξ : ℂ) := gaussianAverageC P fun i => (x i : ℂ) + ξ * (w i : ℂ)
     have entire : Differentiable ℂ U :=
-      (differentiable_gaussianAverageC hP hM hbound).comp (by fun_prop)
+      (differentiable_gaussianAverageC hP hbound).comp (by fun_prop)
     have hsq : ∑ i, w i ^ 2 = 1 := by
       have hnorm : ‖WithLp.toLp 2 w‖ ^ 2 = 1 := by rw [hw, one_pow]
       rw [EuclideanSpace.norm_sq_eq] at hnorm
       simpa only [WithLp.ofLp_toLp, Real.norm_eq_abs, sq_abs] using hnorm
-    have hdisk (ξ) (hξ : ξ ∈ closedBall ((0 : ℝ) : ℂ) 1) : ‖U ξ‖ ≤ M * Real.exp Real.pi := by
-      have him : |ξ.im| ≤ 1 := (Complex.abs_im_le_norm ξ).trans (by simpa using hξ)
+    have hsphere (ξ) (hξ : ξ ∈ sphere ((0 : ℝ) : ℂ) 1) : ‖U ξ‖ ≤ M * Real.exp Real.pi := by
+      have him : |ξ.im| ≤ 1 := (Complex.abs_im_le_norm ξ).trans (le_of_eq (by simpa using hξ))
       refine (norm_gaussianAverageC_le hbound _).trans
         (mul_le_mul_of_nonneg_left (Real.exp_le_exp.2 ?_) hM)
       simp only [Complex.add_im, Complex.ofReal_im, Complex.mul_im, Complex.ofReal_re, mul_zero,
@@ -403,18 +422,17 @@ theorem abs_directionalDeriv_gaussianAverage_le (hP : Measurable P) {M : ℝ} (h
       funext fun ξ => by
         rw [← Complex.ofReal_re (gaussianAverage P _), ← gaussianAverageC_ofReal]
         simp [U]
-    have hcauchy := Complex.abs_iteratedDeriv_re_le isOpen_univ entire.differentiableOn one_pos
-      (subset_univ _) hdisk j
+    have hcauchy := Complex.abs_iteratedDeriv_re_le one_pos entire.diffContOnCl hsphere j
     rw [one_pow, div_one, ← hline] at hcauchy
     simpa only [directionalDeriv, mul_comm (j.factorial : ℝ)] using hcauchy
 
-/-- Paper 4 Lemma 2.9 derivative bound: for measurable `P : (ι → ℝ) → ℝ` with `|P y| ≤ 1`,
-`|∂_v^j (gaussianAverage P)(x)| ≤ 24 * j! * ‖v‖₂ ^ j`. -/
-theorem abs_directionalDeriv_gaussianAverage_le_24 (hP : Measurable P) (hbound : ∀ y, |P y| ≤ 1)
-    (j : ℕ) (x v : ι → ℝ) :
+/-- Paper 4 Lemma 2.9 derivative bound: for a.e. strongly measurable `P : (ι → ℝ) → ℝ` with
+`|P y| ≤ 1`, `|∂_v^j (gaussianAverage P)(x)| ≤ 24 * j! * ‖v‖₂ ^ j`. -/
+theorem abs_directionalDeriv_gaussianAverage_le_24 (hP : AEStronglyMeasurable P volume)
+    (hbound : ∀ y, |P y| ≤ 1) (j : ℕ) (x v : ι → ℝ) :
     |directionalDeriv j (gaussianAverage P) x v| ≤
       24 * j.factorial * ‖WithLp.toLp 2 v‖ ^ j := by
-  have h := abs_directionalDeriv_gaussianAverage_le hP zero_le_one hbound j x v
+  have h := abs_directionalDeriv_gaussianAverage_le hP hbound j x v
   rw [one_mul] at h
   exact h.trans (by
     gcongr
@@ -430,9 +448,9 @@ theorem gaussianAverage_convolve_holomorphic (hP : Measurable P) (hbound : ∀ y
       ∀ z : ι → ℂ, ‖gaussianAverageC P z‖ ≤ Real.exp (Real.pi * ∑ i, (z i).im ^ 2)) ∧
     ∀ j x v, |directionalDeriv j (gaussianAverage P) x v| ≤
       24 * j.factorial * ‖WithLp.toLp 2 v‖ ^ j :=
-  ⟨⟨differentiable_gaussianAverageC hP zero_le_one hbound, gaussianAverageC_ofReal,
+  ⟨⟨differentiable_gaussianAverageC hP.aestronglyMeasurable hbound, gaussianAverageC_ofReal,
       fun z => by simpa only [one_mul] using norm_gaussianAverageC_le hbound z⟩,
-    abs_directionalDeriv_gaussianAverage_le_24 hP hbound⟩
+    abs_directionalDeriv_gaussianAverage_le_24 hP.aestronglyMeasurable hbound⟩
 
 end AverageBounds
 

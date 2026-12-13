@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Calculus.ContDiff.Defs
+public import Mathlib.Analysis.Calculus.DiffContOnCl
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
-import CslibFrontier.Foundations.Analysis.Calculus.Taylor
 import Mathlib.Analysis.Calculus.ContDiff.FiniteDimension
 import Mathlib.Analysis.Complex.Liouville
 import Mathlib.Analysis.Complex.Schwarz
@@ -20,39 +20,30 @@ import Mathlib.Analysis.Complex.Schwarz
 /-!
 # Holomorphic parametric integrals and real-restriction derivative bounds
 
-Tools from multivariable complex analysis and real Taylor expansion used in Gaussian convolution
-smoothness and derivative estimates (adapted from `QL.Analysis.Calculus.Holomorphic` and
-`QL.P04.Prelim.Average` of the fourth paper in `anthropics/formal-math`, *Public-key encryption
-from GapSVP, classically*, commit `6bb031d7`, Section 2.4):
+Tools from multivariable complex analysis used in Gaussian convolution smoothness and derivative
+estimates (adapted from `QL.Analysis.Calculus.Holomorphic` and `QL.P04.Prelim.Average` of the
+fourth paper in `anthropics/formal-math`, *Public-key encryption from GapSVP, classically*, commit
+`6bb031d7`, Section 2.4):
 
-* Cauchy's estimate for the Fréchet derivative of a bounded holomorphic map on a ball
-  (`Complex.norm_fderiv_le_of_ball`);
 * holomorphicity under the Bochner integral sign (`Complex.differentiableOn_integral`);
-* smoothness of holomorphic maps of several complex variables
+* `C^∞` smoothness of holomorphic maps of several complex variables
   (`Complex.contDiffOn_of_differentiableOn`);
 * Cauchy bounds for iterated derivatives of real restrictions of holomorphic functions
-  (`Complex.iteratedDeriv_re`, `Complex.abs_iteratedDeriv_re_le`);
-* second-derivative identification from even-part expansions
-  (`Real.iteratedDeriv_two_eq_of_even_isLittleO`) and the fourth-order even-part Lagrange bound
-  (`Real.abs_even_sub_le`), built on `abs_sub_sum_iteratedDeriv_le`.
+  (`Complex.iteratedDeriv_re`, `Complex.abs_iteratedDeriv_re_le`).
 
 ## Main results
 
-* `Complex.norm_fderiv_le_of_ball`: Cauchy estimate `‖fderiv ℂ G x‖ ≤ 2 / ρ * M` on a ball.
 * `Complex.differentiableOn_integral`: differentiation under the integral sign for holomorphic
   integrands with an integrable dominating bound.
 * `Complex.contDiffOn_of_differentiableOn`: holomorphic maps on open subsets of finite-dimensional
-  complex spaces are `ContDiffOn ℂ n` for every `n : ℕ`.
+  complex spaces are `ContDiffOn ℂ ∞`.
 * `Complex.iteratedDeriv_re`, `Complex.abs_iteratedDeriv_re_le`: derivatives and Cauchy bounds for
   `t ↦ (U t).re` along the real axis.
-* `Real.iteratedDeriv_two_eq_of_even_isLittleO`: read off `iteratedDeriv 2 g 0` from an even-part
-  `o(t ^ 2)` expansion.
-* `Real.abs_even_sub_le`: fourth-order Taylor remainder bound for the even part at `±1`.
 -/
 
 public section
 
-open MeasureTheory Metric Set Filter Topology Asymptotics
+open MeasureTheory Metric Set Filter Topology
 
 namespace Complex
 
@@ -68,9 +59,7 @@ private theorem hasDerivAt_along_line {V W : Type*} [NormedAddCommGroup V] [Norm
     simpa only [one_smul, id_eq] using ((hasDerivAt_id t).smul_const v).const_add x
   exact h.hasFDerivAt.comp_hasDerivAt_of_eq t hline ht
 
-/-- Cauchy's estimate for the first Fréchet derivative of a bounded holomorphic map on a ball:
-`G` maps `ball x ρ` into `closedBall (G x) (2 * M)`, so `‖fderiv ℂ G x‖ ≤ 2 / ρ * M`. -/
-theorem norm_fderiv_le_of_ball {F : Type*} [NormedAddCommGroup F] [NormedSpace ℂ F]
+private theorem norm_fderiv_le_of_ball {F : Type*} [NormedAddCommGroup F] [NormedSpace ℂ F]
     {G : E → F} {x : E} {ρ M : ℝ} (hρ : 0 < ρ) (hG : DifferentiableOn ℂ G (ball x ρ))
     (hM : ∀ y ∈ ball x ρ, ‖G y‖ ≤ M) :
     ‖fderiv ℂ G x‖ ≤ 2 / ρ * M := by
@@ -188,10 +177,12 @@ private theorem differentiableOn_fderiv_apply [FiniteDimensional ℂ E] (hs : Is
   exact (((integral.const_mul _).congr cauchy).differentiableAt
     (ball_mem_nhds x (half_pos hR))).differentiableWithinAt
 
+open scoped ContDiff in
 /-- Every holomorphic function on an open subset of a finite-dimensional complex normed space is
-`ContDiffOn ℂ n` for every `n : ℕ`. -/
-theorem contDiffOn_of_differentiableOn [FiniteDimensional ℂ E] (hs : IsOpen s) (n : ℕ)
-    (hU : DifferentiableOn ℂ U s) : ContDiffOn ℂ n U s := by
+`C^∞` (`ContDiffOn ℂ ∞`). -/
+theorem contDiffOn_of_differentiableOn [FiniteDimensional ℂ E] (hs : IsOpen s)
+    (hU : DifferentiableOn ℂ U s) : ContDiffOn ℂ ∞ U s := by
+  refine contDiffOn_infty.2 fun n => ?_
   induction n generalizing U with
   | zero => exact contDiffOn_zero.2 hU.continuousOn
   | succ n ih =>
@@ -218,52 +209,11 @@ theorem iteratedDeriv_re {U : ℂ → ℂ} {s : Set ℂ} (hs : IsOpen s) (hU : D
     exact differentiable.hasDerivAt.real_of_complex.deriv
 
 /-- Cauchy's estimate for the real part of a holomorphic function restricted to `ℝ`. -/
-theorem abs_iteratedDeriv_re_le {U : ℂ → ℂ} {s : Set ℂ} (hs : IsOpen s)
-    (hU : DifferentiableOn ℂ U s) {x r C : ℝ} (hr : 0 < r) (hx : closedBall (x : ℂ) r ⊆ s)
-    (hC : ∀ z ∈ closedBall (x : ℂ) r, ‖U z‖ ≤ C) (j : ℕ) :
+theorem abs_iteratedDeriv_re_le {U : ℂ → ℂ} {x r C : ℝ} (hr : 0 < r)
+    (hU : DiffContOnCl ℂ U (ball (x : ℂ) r)) (hC : ∀ z ∈ sphere (x : ℂ) r, ‖U z‖ ≤ C) (j : ℕ) :
     |iteratedDeriv j (fun t : ℝ => (U t).re) x| ≤ j.factorial * C / r ^ j := by
-  rw [iteratedDeriv_re hs hU j (hx (mem_closedBall_self hr.le))]
+  rw [iteratedDeriv_re isOpen_ball hU.differentiableOn j (mem_ball_self hr)]
   exact (Complex.abs_re_le_norm _).trans
-    (Complex.norm_iteratedDeriv_le_of_forall_mem_sphere_norm_le j hr
-      (hU.diffContOnCl_ball hx) fun z hz => hC z (sphere_subset_closedBall hz))
+    (Complex.norm_iteratedDeriv_le_of_forall_mem_sphere_norm_le j hr hU hC)
 
 end Complex
-
-namespace Real
-
-/-- The second derivative at `0` is read off from an `o(t ^ 2)` expansion of the even part. -/
-theorem iteratedDeriv_two_eq_of_even_isLittleO {g : ℝ → ℝ} (hg : ContDiff ℝ 2 g) {c : ℝ}
-    (h : (fun t => (g t + g (-t)) / 2 - g 0 - c * t ^ 2) =o[𝓝 0] fun t => t ^ 2) :
-    iteratedDeriv 2 g 0 = 2 * c := by
-  have taylor := taylor_isLittleO_univ (x₀ := 0) (n := 2) hg
-  have reflected := taylor.comp_tendsto
-    (show Tendsto (fun t : ℝ => -t) (𝓝 0) (𝓝 0) by simpa using continuous_neg.tendsto (0 : ℝ))
-  have difference :
-      (fun t : ℝ => (iteratedDeriv 2 g 0 / 2 - c) * t ^ 2) =o[𝓝 0] fun t => t ^ 2 := by
-    refine (h.sub (((taylor.congr_right fun t => by simp).add
-      (reflected.congr_right fun t => by simp)).const_mul_left (1 / 2))).congr_left fun t => ?_
-    simp only [Function.comp_apply, taylor_within_apply, iteratedDerivWithin_univ,
-      Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial, Nat.cast_one, inv_one,
-      sub_zero, pow_zero, mul_one, iteratedDeriv_zero, pow_one, smul_eq_mul, zero_add]
-    ring
-  by_contra hne
-  have square := (isLittleO_const_mul_left_iff (c := iteratedDeriv 2 g 0 / 2 - c)
-    (fun e => hne (by linarith))).1 difference
-  refine isLittleO_irrefl' (f' := fun t : ℝ => t ^ 2) (l := 𝓝[≠] 0) (Eventually.frequently ?_)
-    (square.mono nhdsWithin_le_nhds)
-  filter_upwards [self_mem_nhdsWithin] with t ht
-  simpa using ht
-
-/-- Fourth-order Taylor remainder bound for the even part of a `C⁴` function at `±1`. -/
-theorem abs_even_sub_le {g : ℝ → ℝ} (hg : ContDiff ℝ 4 g) {C : ℝ}
-    (hC : ∀ t, |iteratedDeriv 4 g t| ≤ 24 * C) :
-    |(g 1 + g (-1)) / 2 - g 0 - 1 / 2 * iteratedDeriv 2 g 0| ≤ C := by
-  have hright := abs_le.1 (abs_sub_sum_iteratedDeriv_le (n := 3) hg hC 0 1)
-  have hleft := abs_le.1 (abs_sub_sum_iteratedDeriv_le (n := 3) hg hC 0 (-1))
-  simp only [zero_add, Finset.sum_range_succ, Finset.sum_range_zero, Nat.factorial, Nat.cast_one,
-    pow_zero, pow_one, one_pow, abs_one, abs_neg, mul_one, div_one, iteratedDeriv_zero]
-    at hright hleft
-  rw [abs_le]
-  constructor <;> linarith [hright.1, hright.2, hleft.1, hleft.2]
-
-end Real
