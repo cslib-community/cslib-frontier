@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Password
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.FiniteModel
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Fintype.Sum
 
 /-!
 # A finite range of variable password instances as a layered model
@@ -383,36 +380,33 @@ theorem exists_stage_model [Finite ι] [∀ i, Finite (W i)] [Finite (Instance n
   have hen : ∀ X Y a, M.enabled X Y a = enabled b f pol X Y a := by
     intro X Y
     suffices h : ∀ ℓ, ∀ a, M.addrBelow ℓ a → M.enabled X Y a = enabled b f pol X Y a by
-      intro a
-      cases a with
-      | inl i => simp [M.enabled_inl, enabled]
-      | inr p => exact h d (.inr p) (M.layer p).isLt
+      rintro (i | p)
+      · simp [M.enabled_inl, enabled]
+      · exact h d (.inr p) (M.layer p).isLt
     intro ℓ
     induction ℓ with
     | zero =>
-      intro a ha
-      cases a with
-      | inl i => simp [M.enabled_inl, enabled]
-      | inr p => exact (Nat.not_lt_zero _ ha).elim
+      rintro (i | p) ha
+      · simp [M.enabled_inl, enabled]
+      · exact (Nat.not_lt_zero _ ha).elim
     | succ k ih =>
-      intro a ha
-      cases a with
-      | inl i => simp [M.enabled_inl, enabled]
-      | inr p =>
+      rintro (i | p) ha
+      · simp [M.enabled_inl, enabled]
+      · have hagree_below {τ : Term (@Value ι W n u)}
+            (hlyr : ∀ q, .inr q ∈ τ.addresses → (M.layer q).val < (M.layer p).val) :
+            ∀ c ∈ τ.addresses, M.enabled X Y c = enabled b f pol X Y c := fun c hc =>
+          ih c (by
+            cases c with
+            | inl _ => trivial
+            | inr q => exact Nat.lt_of_lt_of_le (hlyr q hc) (Nat.lt_succ_iff.mp ha))
         rw [M.enabled_inr]
         refine Bool.eq_iff_iff.mpr ?_
         rw [M.evalTest_eq_true_iff]
         constructor
         · rintro ⟨τ, hτ, hholds⟩
-          have hagree : ∀ c ∈ τ.addresses, enabled b f pol X Y c = M.enabled X Y c := by
-            intro c hc
-            have hlt : M.addrBelow k c := by
-              have hcl := M.layered p τ hτ c hc
-              cases c with
-              | inl _ => trivial
-              | inr q => exact Nat.lt_of_lt_of_le hcl (Nat.lt_succ_iff.mp ha)
-            exact (ih c hlt).symm
-          exact (mem_filter.mp hτ).2.2.2 X Y (hholds.of_agree hagree)
+          exact (mem_filter.mp hτ).2.2.2 X Y
+            (hholds.of_agree fun c hc =>
+              (hagree_below (fun q hq => M.layered p τ hτ (.inr q) hq) c hc).symm)
         · intro hacc
           obtain ⟨w, hw, hr⟩ := (show accepts (oracle (stage b f pol X Y)) p.val.1 p.val.2 from
             of_decide_eq_true hacc)
@@ -423,24 +417,14 @@ theorem exists_stage_model [Finite ι] [∀ i, Finite (W i)] [Finite (Instance n
             exists_term_of_run b f pol hf hcu p.val.1.machine (encProd encBits encBits (p.val.2, w))
               le_rfl X Y
           have hτlyr : ∀ c' ∈ τ.addresses, match c' with
-              | .inl _ => True | .inr q => (lyr q).val < (lyr p).val := by
-            intro c' hc'
+              | .inl _ => True | .inr q => (lyr q).val < (lyr p).val := fun c' hc' => by
             have h := hτaddr c' hc'
             cases c' with
             | inl _ => trivial
             | inr q => exact rankLayer_lt_of_sq_lt hd p q (h.trans_lt hclt)
-          have hτmem : τ ∈ M.terms (.inl p) := by
-            refine mem_filter.mpr ⟨mem_univ _, hτw.trans hcu, hτlyr, fun Z D hZ => ?_⟩
-            exact decide_eq_true ⟨w, hw, (hτrun Z D hZ).trans hr⟩
-          have hagree : ∀ c' ∈ τ.addresses, M.enabled X Y c' = enabled b f pol X Y c' := by
-            intro c' hc'
-            have hlt : M.addrBelow k c' := by
-              have hcl := hτlyr c' hc'
-              cases c' with
-              | inl _ => trivial
-              | inr q => exact Nat.lt_of_lt_of_le hcl (Nat.lt_succ_iff.mp ha)
-            exact ih c' hlt
-          exact ⟨τ, hτmem, hτholds.of_agree hagree⟩
+          exact ⟨τ, mem_filter.mpr ⟨mem_univ _, hτw.trans hcu, hτlyr, fun Z D hZ =>
+            decide_eq_true ⟨w, hw, (hτrun Z D hZ).trans hr⟩⟩,
+            hτholds.of_agree (hagree_below fun q hq => hτlyr (.inr q) hq)⟩
   refine ⟨M, hen, fun X Y g => Bool.eq_iff_iff.mpr ?_⟩
   rw [M.evalTest_eq_true_iff]
   constructor

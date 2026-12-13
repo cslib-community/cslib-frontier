@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.FiniteModel
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.SeparatedWitnesses
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.ShortList
+import CslibFrontier.Computability.DecisionTree.Restrict
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Sigma
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -86,6 +85,13 @@ private theorem disjoint_makeBatches (A : Finset R) (q : ℕ) {i j : Fin (#A / q
     rw [← h1, hval, h2']
   exact hij (Fin.ext hij')
 
+omit [DecidableEq R] in
+private theorem eq_of_mem_disjoint {ι : Type*} {B : ι → Finset R}
+    (hdisj : Pairwise fun i j => Disjoint (B i) (B j)) {i j : ι} {r : R}
+    (hi : r ∈ B i) (hj : r ∈ B j) : i = j := by
+  by_contra hne
+  exact disjoint_left.mp (hdisj hne) hi hj
+
 /-- Given pairwise disjoint batches `B : ι → Finset R` of size `q`, the number of independent
 batch picks containing a fixed set `W` of size `m` is at most `|Pick| / q^m`. -/
 private theorem card_picks_containing_le {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -102,62 +108,35 @@ private theorem card_picks_containing_le {ι : Type*} [Fintype ι] [DecidableEq 
     rw [hemp, card_empty, zero_mul]
     exact Nat.zero_le _
   have hWsub := (mem_filter.mp hpick₀).2
-  -- Each `r ∈ W` belongs to a unique batch `batchOf r`.
-  have hhas : ∀ r : W, ∃ i : ι, r.val ∈ B i := by
-    intro r
+  have hhas : ∀ r : W, ∃ i : ι, r.val ∈ B i := fun r => by
     obtain ⟨i, _, hi⟩ := mem_image.mp (hWsub r.property)
     exact ⟨i, hi ▸ (pick₀ i).property⟩
   choose batchOf hbatchOf using hhas
-  -- `batchOf` is injective because `pick₀` picks only one element per batch.
-  have hbatch_inj : Function.Injective batchOf := by
-    intro r₁ r₂ heq
-    obtain ⟨i₁, _, hi₁⟩ := mem_image.mp (hWsub r₁.property)
-    obtain ⟨i₂, _, hi₂⟩ := mem_image.mp (hWsub r₂.property)
-    have h1 : i₁ = batchOf r₁ := by
-      by_contra hne
-      exact disjoint_left.mp (hdisj hne) (hi₁ ▸ (pick₀ i₁).property) (hbatchOf r₁)
-    have h2 : i₂ = batchOf r₂ := by
-      by_contra hne
-      exact disjoint_left.mp (hdisj hne) (hi₂ ▸ (pick₀ i₂).property) (hbatchOf r₂)
-    have hi : i₁ = i₂ := h1.trans (heq.trans h2.symm)
-    exact Subtype.ext (hi₁.symm.trans ((congrArg (fun k => (pick₀ k).val) hi).trans hi₂))
+  have hpick_eq (pick : ∀ i : ι, ↥(B i)) (hsub : W ⊆ univ.image fun i => (pick i).val) (r : W) :
+      (pick (batchOf r)).val = r.val := by
+    obtain ⟨j, _, hj⟩ := mem_image.mp (hsub r.property)
+    exact (eq_of_mem_disjoint hdisj (hj ▸ (pick j).property) (hbatchOf r)) ▸ hj
+  have hbatch_inj : Function.Injective batchOf := fun r₁ r₂ heq => Subtype.ext <|
+    (hpick_eq pick₀ hWsub r₁).symm.trans ((congrArg (fun k => (pick₀ k).val) heq).trans
+      (hpick_eq pick₀ hWsub r₂))
   let U : Finset ι := univ.image batchOf
   have hUcard : #U = m := by
     rw [card_image_of_injective _ hbatch_inj, card_univ, Fintype.card_coe, hW]
-  -- Every `pick ∈ Good` is uniquely determined on `U`, hence determined by its restriction to `Uᶜ`.
   let res : ↥Good → ∀ i : ↥(Uᶜ), ↥(B i.val) := fun p i => p.val i.val
-  have hres_inj : Function.Injective res := by
-    intro p₁ p₂ heq
-    refine Subtype.ext (funext fun i => ?_)
+  have hres_inj : Function.Injective res := fun p₁ p₂ heq => Subtype.ext (funext fun i => by
     by_cases hiU : i ∈ U
     · obtain ⟨r, _, rfl⟩ := mem_image.mp hiU
-      have h1 : (p₁.val (batchOf r)).val = r.val := by
-        obtain ⟨j, _, hj⟩ := mem_image.mp ((mem_filter.mp p₁.property).2 r.property)
-        have hjb : j = batchOf r := by
-          by_contra hne
-          exact disjoint_left.mp (hdisj hne) (hj ▸ (p₁.val j).property) (hbatchOf r)
-        exact hjb ▸ hj
-      have h2 : (p₂.val (batchOf r)).val = r.val := by
-        obtain ⟨j, _, hj⟩ := mem_image.mp ((mem_filter.mp p₂.property).2 r.property)
-        have hjb : j = batchOf r := by
-          by_contra hne
-          exact disjoint_left.mp (hdisj hne) (hj ▸ (p₂.val j).property) (hbatchOf r)
-        exact hjb ▸ hj
-      exact Subtype.ext (h1.trans h2.symm)
-    · exact congrFun heq ⟨i, mem_compl.mpr hiU⟩
+      exact Subtype.ext ((hpick_eq p₁.val (mem_filter.mp p₁.property).2 r).trans
+        (hpick_eq p₂.val (mem_filter.mp p₂.property).2 r).symm)
+    · exact congrFun heq ⟨i, mem_compl.mpr hiU⟩)
   have hle := Fintype.card_le_of_injective res hres_inj
   rw [Fintype.card_coe, Fintype.card_pi, ← prod_subtype (Uᶜ) (fun _ => Iff.rfl)
     (fun i => Fintype.card ↥(B i))] at hle
   have hmul := Nat.mul_le_mul_right (∏ i ∈ U, Fintype.card ↥(B i)) hle
   rw [prod_compl_mul_prod, ← Fintype.card_pi] at hmul
   have hUprod : (∏ i ∈ U, Fintype.card ↥(B i)) = q ^ m := by
-    calc
-      (∏ i ∈ U, Fintype.card ↥(B i)) = ∏ _i ∈ U, q :=
-        prod_congr rfl fun i _ => by rw [Fintype.card_coe, hcard i]
-      _ = q ^ #U := prod_const q
-      _ = q ^ m := by rw [hUcard]
-  rw [hUprod] at hmul
-  exact hmul
+    rw [prod_congr rfl fun i _ => by rw [Fintype.card_coe, hcard i], prod_const, hUcard]
+  rwa [hUprod] at hmul
 
 end BatchThinning
 
@@ -321,40 +300,15 @@ private theorem restrict_tree {R : Type*} {f : Finset R → Bool} {S S' : Finset
     ∃ q' : DecisionTree R Bool, q'.depth ≤ m ∧
       q'.Computes fun x => f (S'.filter fun r => x r) := by
   classical
-  let fix : DecisionTree R Bool → DecisionTree R Bool :=
-    DecisionTree.rec
-      (fun b => .leaf b)
-      (fun r _ _ t₀ t₁ => if r ∈ S' then .node r t₀ t₁ else t₀)
-  have hfix_depth : ∀ t : DecisionTree R Bool, (fix t).depth ≤ t.depth := by
-    intro t
-    induction t with
-    | leaf _ => exact le_rfl
-    | node r t₀ t₁ ih₀ ih₁ =>
-      change (if r ∈ S' then DecisionTree.node r (fix t₀) (fix t₁) else fix t₀).depth ≤ _
-      split
-      · simp only [DecisionTree.depth]
-        exact Nat.succ_le_succ (max_le_max ih₀ ih₁)
-      · exact ih₀.trans ((le_max_left _ _).trans (Nat.le_succ _))
-  have hfix_eval : ∀ (t : DecisionTree R Bool) (x : R → Bool),
-      (fix t).eval x = t.eval (fun r => if r ∈ S' then x r else false) := by
-    intro t x
-    induction t with
-    | leaf _ => rfl
-    | node r t₀ t₁ ih₀ ih₁ =>
-      change (if r ∈ S' then DecisionTree.node r (fix t₀) (fix t₁) else fix t₀).eval x = _
-      split
-      · next hr =>
-        simp only [DecisionTree.eval, hr, ↓reduceIte, ih₀, ih₁]
-      · next hr =>
-        simp only [DecisionTree.eval, hr, ↓reduceIte, Bool.cond_false, ih₀]
-  refine ⟨fix q, (hfix_depth q).trans hdepth, fun x => ?_⟩
-  rw [hfix_eval q x, hcomp]
+  let ρ : BitString.PartialAssignment R := fun r => if r ∈ S' then none else some false
+  refine ⟨q.restrict ρ, (q.depth_restrict_le ρ).trans hdepth, fun x => ?_⟩
+  rw [DecisionTree.eval_restrict, hcomp]
   refine congrArg f ?_
   ext r
-  simp only [mem_filter]
+  rw [Finset.mem_filter, Finset.mem_filter]
   by_cases hr : r ∈ S'
-  · simp [hr, hS'S hr]
-  · simp [hr]
+  · simp [BitString.PartialAssignment.fill, ρ, hr, hS'S hr]
+  · simp [BitString.PartialAssignment.fill, ρ, hr]
 
 section Lemma42
 
@@ -450,9 +404,6 @@ private theorem exists_layer_thinning (M : Model R P Top V d w) {m : ℕ} (hm : 
   choose Plist hPlist using hshort
   -- Define bad picks: those where `buildTree` fails for some `g ∈ layerTests`.
   let bound := 3 * m ^ 8
-  have hm_le_bound : m ≤ bound := by
-    have h1 : m ≤ m ^ 8 := Nat.le_self_pow (by decide) m
-    omega
   let badPair (g : layerTests) (seq : Fin m → Fin bound × Bool) : Finset Pick :=
     match decodeSeq (Plist g) bound m seq ∅ ∅ with
     | none => ∅
@@ -510,7 +461,6 @@ private theorem exists_layer_thinning (M : Model R P Top V d w) {m : ℕ} (hm : 
       nonempty_coe_sort.mpr (card_pos.mp (by rw [hBcard idx]; positivity))
     exact Fintype.card_pos
   have hlt : #allBad < Fintype.card Pick := by
-    have hqpos : 0 < q ^ m := by positivity
     have hmul_lt : #allBad * q ^ m < Fintype.card Pick * q ^ m :=
       hsum_bad.trans_lt (by
         rw [mul_comm (Fintype.card Pick) (q ^ m)]

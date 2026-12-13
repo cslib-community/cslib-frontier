@@ -113,14 +113,8 @@ private theorem exists_independent_of_outdegree_le {α : Type*} (V : Finset α)
           mem_insert_of_mem (mem_filter.mpr ⟨(mem_sdiff.mp (hI'sub hx')).1, hxy, .inr hedge⟩)
         exact (mem_sdiff.mp (hI'sub hx')).2 hxN
       · exact hI'ind x hx' y hy' hxy
-    · have hVle : #V ≤ #(V \ N) + #N := by
-        have hsub : V ⊆ (V \ N) ∪ N := fun x hx => by
-          by_cases hxN : x ∈ N
-          · exact mem_union_right _ hxN
-          · exact mem_union_left _ (mem_sdiff.mpr ⟨hx, hxN⟩)
-        exact (card_le_card hsub).trans (card_union_le _ _)
-      rw [card_insert_of_notMem hu_not, Nat.mul_succ]
-      omega
+    · rw [card_insert_of_notMem hu_not, Nat.mul_succ, ← hcard]
+      exact Finset.card_le_card_sdiff_add_card.trans (Nat.add_le_add hI'card hNcard)
 
 variable {R P Top : Type*} {V : R ⊕ P → Type*} {d w : ℕ}
   [Fintype R] [Fintype P] [∀ a, Fintype (V a)]
@@ -336,24 +330,17 @@ theorem exists_short_list [DecidableEq R] (M : Model R P Top V d w) {m : ℕ} (h
     exact hno g T hTm hTrej ⟨_, hsep⟩
   -- Deduce `#PT ≤ 3 * m^8`.
   have hfam_card : #fam ≤ (2 * m ^ 2 + 1) * m ^ 4 := by
-    have h1 : #fam = #(univ : Finset fam) := by rw [card_univ, Fintype.card_coe]
-    rw [h1]
+    rw [← Fintype.card_coe, ← card_univ]
     exact hIcard.trans (Nat.mul_le_mul_left _ hIlt.le)
   have hPT_card : #PT ≤ 3 * m ^ 8 := by
-    have h1 : #PT ≤ #fam * m ^ 2 := by
-      refine card_biUnion_le_card_mul _ _ (m ^ 2) fun U hU => ?_
-      exact (mem_filter.mp (hfam_sub hU)).2.1
-    have h2 : #PT ≤ (2 * m ^ 2 + 1) * m ^ 4 * m ^ 2 :=
-      h1.trans (Nat.mul_le_mul_right _ hfam_card)
-    have h3 : (2 * m ^ 2 + 1) * m ^ 4 * m ^ 2 ≤ 3 * m ^ 8 := by
-      have hm2 : 1 ≤ m ^ 2 := Nat.one_le_pow 2 m hm
-      have hle : 2 * m ^ 2 + 1 ≤ 3 * m ^ 2 := by omega
-      calc
-        (2 * m ^ 2 + 1) * m ^ 4 * m ^ 2 ≤ 3 * m ^ 2 * m ^ 4 * m ^ 2 :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hle)
-        _ = 3 * m ^ 8 := by
-          rw [mul_assoc, mul_assoc, ← pow_add, ← pow_add]
-    exact h2.trans h3
+    have h1 : #PT ≤ (2 * m ^ 2 + 1) * m ^ 4 * m ^ 2 :=
+      (card_biUnion_le_card_mul _ _ (m ^ 2) fun U hU => (mem_filter.mp (hfam_sub hU)).2.1).trans
+        (Nat.mul_le_mul_right _ hfam_card)
+    have hle : 2 * m ^ 2 + 1 ≤ 3 * m ^ 2 := by
+      have : 1 ≤ m ^ 2 := Nat.one_le_pow 2 m hm
+      omega
+    exact h1.trans ((Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hle)).trans_eq
+      (by rw [mul_assoc, mul_assoc, ← pow_add, ← pow_add]))
   exact ⟨PT, hPT_sub, hPT_card, hPT_meets⟩
 
 end Cslib.Complexity.HiddenValues.Model

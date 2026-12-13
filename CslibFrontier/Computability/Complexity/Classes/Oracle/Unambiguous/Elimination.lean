@@ -12,9 +12,6 @@ public import CslibFrontier.Computability.DecisionTree.Basic
 import CslibFrontier.Computability.Complexity.Classes.Alternation.Game
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.GroupBounds
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.SimultaneousRestriction
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Fintype.Sum
 
 /-!
 # Alternating trees cannot compute the masked target
@@ -167,6 +164,27 @@ private theorem base_case {l m : ℕ} (hm : m < 2 ^ l) (S : Finset (List Bool))
   have hwS : w ∈ S := by simpa using hs
   simpa [hwS, y] using hbad w (mem_wordsOfLength.mp hl)
 
+/-- Lift depth-`m` decision trees on `Rows a` for every prefix in `wordsOfLength ns.sum`
+to trees on `List Bool` with restored polarity, certifying `Alternation true (ns ++ [c])`. -/
+theorem exists_lifted_trees {a c m : ℕ} (ns : List ℕ)
+    (P : (List Bool → Bool) → List Bool → Prop)
+    (htrees : ∀ g : ↥(wordsOfLength ns.sum), ∃ q : DecisionTree (Rows a) Bool, q.depth ≤ m ∧
+      ∀ y : List Bool → Bool, q.eval (y ∘ Subtype.val) = true ↔
+        ∃ z : Rows c, P y (g.val ++ z.val) ↔ lastGate true ns.length = true) :
+    ∃ u : List Bool → DecisionTree (List Bool) Bool,
+      (∀ i ∈ wordsOfLength ns.sum, (u i).depth ≤ m) ∧
+      ∀ y : List Bool → Bool, Alternation true (ns ++ [c]) (P y) ↔ treeGame ns u y := by
+  classical
+  have : Nonempty (DecisionTree (Rows a) Bool) := ⟨.leaf false⟩
+  choose! q hqd hqc using htrees
+  let u (i : List Bool) : DecisionTree (List Bool) Bool :=
+    if hi : i ∈ wordsOfLength ns.sum then (q ⟨i, hi⟩).mapQueries Subtype.val else .leaf false
+  refine ⟨restore ns u, fun i hi => ?_, fun y => treeGame_iff ns c (P y) u y fun i hi => ?_⟩
+  · simp only [restore, u, hi, ↓reduceDIte, DecisionTree.depth_map, DecisionTree.depth_mapQueries]
+    exact hqd ⟨i, hi⟩
+  · simp only [u, hi, ↓reduceDIte, DecisionTree.eval_mapQueries]
+    exact hqc ⟨i, hi⟩ y
+
 variable {l m : ℕ}
 
 private theorem matrix_step (k : ℕ) (ns : List ℕ) (c : ℕ)
@@ -187,9 +205,7 @@ private theorem matrix_step (k : ℕ) (ns : List ℕ) (c : ℕ)
   let s := 4 ^ k * (2 * l)
   have he : e + s = a := before_add k _
   have hgap : a + 2 * l ≤ r := before_gap (k + 1) l
-  have hls : l ≤ s := by
-    have : 2 * l ≤ s := Nat.le_mul_of_pos_left _ (by positivity)
-    omega
+  have hls : l ≤ s := le_trans (by omega : l ≤ 2 * l) (Nat.le_mul_of_pos_left _ (by positivity))
   have hd : Dense S a r l := hS
   let W : Rows a → Type := fun i => Columns S r i
   have : ∀ i, Nonempty (W i) := hd.nonempty
@@ -221,12 +237,9 @@ private theorem matrix_step (k : ℕ) (ns : List ℕ) (c : ℕ)
     rw [M.evalTest_eq_true_iff]
     constructor
     · rintro ⟨τ, hτ, hh⟩
-      refine (mem_filter.mp hτ).2.2 X D (hh.of_agree fun q _ => ?_)
-      cases q with
-      | inl i =>
-        rw [M.enabled_inl]
-        simp only [decide_eq_decide]
-      | inr p => exact p.elim
+      exact (mem_filter.mp hτ).2.2 X D (hh.of_agree fun
+        | .inl i, _ => by simp [M.enabled_inl]
+        | .inr p, _ => p.elim)
     · intro hacc
       obtain ⟨z, hz⟩ := of_decide_eq_true hacc
       have hmem : g.val ++ z.val ∈ wordsOfLength (ns ++ [c]).sum :=
@@ -234,28 +247,25 @@ private theorem matrix_step (k : ℕ) (ns : List ℕ) (c : ℕ)
           mem_wordsOfLength.mp z.property, List.sum_append, List.sum_singleton])
       obtain ⟨τ, hτw, hτh, hτeval⟩ :=
         exists_term_of_tree f (layout_injective S a r) (ts (g.val ++ z.val)) X D
-      refine ⟨τ, mem_filter.mpr ⟨mem_univ _, hτw.trans (ht _ hmem), fun Z D' hZ =>
-        decide_eq_true ⟨z, (hτeval Z D' (hZ.of_agree fun q _ => by
-          cases q with
-          | inl i => simp
-          | inr p => exact p.elim)).trans hz⟩⟩,
-        hτh.of_agree fun q _ => ?_⟩
-      cases q with
-      | inl i => rw [M.enabled_inl]
-      | inr p => exact p.elim
+      exact ⟨τ, mem_filter.mpr ⟨mem_univ _, hτw.trans (ht _ hmem), fun Z D' hZ =>
+        decide_eq_true ⟨z, (hτeval Z D' (hZ.of_agree fun
+          | .inl _, _ => by simp
+          | .inr p, _ => p.elim)).trans hz⟩⟩,
+        hτh.of_agree fun
+          | .inl i, _ => by simp [M.enabled_inl]
+          | .inr p, _ => p.elim⟩
   have hsize : Fintype.card (Rows a) + Fintype.card Empty + Fintype.card Top ≤ 2 ^ m := by
+    have hle : ∀ n, n + 1 ≤ m → Fintype.card ↥(wordsOfLength n) ≤ 2 ^ (m - 1) := fun n hnm => by
+      rw [Fintype.card_coe, card_wordsOfLength]
+      exact Nat.pow_le_pow_right (by omega) (by omega)
     have ha_le : a + 1 ≤ m := by
       rw [lengths_succ, List.sum_append, List.sum_singleton] at hsum
       omega
     have hns_le : ns.sum + 1 ≤ m := by
       rw [List.sum_append] at hn
       omega
-    have h1 : Fintype.card (Rows a) ≤ 2 ^ (m - 1) := by
-      rw [Fintype.card_coe, card_wordsOfLength]
-      exact Nat.pow_le_pow_right (by omega) (by omega)
-    have h2 : Fintype.card Top ≤ 2 ^ (m - 1) := by
-      rw [Fintype.card_coe, card_wordsOfLength]
-      exact Nat.pow_le_pow_right (by omega) (by omega)
+    have h1 : Fintype.card (Rows a) ≤ 2 ^ (m - 1) := hle a ha_le
+    have h2 : Fintype.card Top ≤ 2 ^ (m - 1) := hle ns.sum hns_le
     have hpow : 2 ^ (m - 1) + 2 ^ (m - 1) = 2 ^ m := by
       rw [← Nat.two_mul, ← pow_succ', Nat.sub_add_cancel (by omega)]
     rw [Fintype.card_empty, add_zero]
@@ -267,25 +277,20 @@ private theorem matrix_step (k : ℕ) (ns : List ℕ) (c : ℕ)
   obtain ⟨X, U, hUgroup, hUtrees⟩ :=
     M.exists_simultaneous_restriction hm (by simp [widthSum]) hsize hsmall
       (wordsOfLength e) (fun w => group w s) group_pairwiseDisjoint
-  have : Nonempty (DecisionTree (Rows a) Bool) := ⟨.leaf false⟩
-  choose! q hqd hqc using fun g : Top => hUtrees (.inr g)
-  let u (i : List Bool) : DecisionTree (List Bool) Bool :=
-    if hi : i ∈ wordsOfLength ns.sum then (q ⟨i, hi⟩).mapQueries Subtype.val else .leaf false
-  refine ⟨U.image Subtype.val, restore ns u,
-    dense_of_div (t := 1) he hls (by omega : 1 ≤ m) (by simpa using hfit) U
-      (by simpa using hUgroup), fun i hi => ?_, fun y => ?_⟩
-  · simp only [restore, u, hi, ↓reduceDIte, DecisionTree.depth_map, DecisionTree.depth_mapQueries]
-    exact hqd ⟨i, hi⟩
-  · refine (masked_step k (2 * l) S (fun i => X (.inl i)) U y).symm.trans
-      ((h _).trans (treeGame_iff ns c _ u y ?_))
-    intro i hi
-    have hev : (u i).eval y = test ⟨i, hi⟩ X (U.filter fun j => y j.val) := by
-      simp only [u, hi, ↓reduceDIte, DecisionTree.eval_mapQueries]
-      exact (hqc ⟨i, hi⟩ (y ∘ Subtype.val)).trans (hM_eval X _ ⟨i, hi⟩)
-    rw [hev]
-    unfold test
-    rw [decide_eq_true_iff]
+  obtain ⟨u, hudepth, hueval⟩ := exists_lifted_trees (c := c) ns
+    (fun y w => (ts w).eval (writeMatrix f (matrixBits (fun i => X (.inl i))
+      (U.filter fun j => y j.val))) = true) fun g => by
+    obtain ⟨q, hqd, hqc⟩ := hUtrees (.inr g)
+    refine ⟨q, hqd, fun y => ?_⟩
+    rw [hqc (y ∘ Subtype.val)]
+    dsimp only
+    rw [hM_eval X _ g]
+    simp only [test, b, decide_eq_true_iff]
     exact exists_congr fun z => Bool.eq_iff_iff
+  exact ⟨U.image Subtype.val, u,
+    dense_of_div (t := 1) he hls (by omega : 1 ≤ m) (by simpa using hfit) U
+      (by simpa using hUgroup), hudepth, fun y =>
+    (masked_step k (2 * l) S (fun i => X (.inl i)) U y).symm.trans ((h _).trans (hueval y))⟩
 
 /-- For any depth-`m` trees under `ns.length` alternating blocks there is an assignment
 on the surviving leaves on which the universally starting target disagrees. -/

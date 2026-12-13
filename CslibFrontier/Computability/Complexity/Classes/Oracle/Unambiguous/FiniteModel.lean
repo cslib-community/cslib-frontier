@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.HiddenValues
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Fintype.Sum
 
 /-!
 # Finite oracle models and term expansion
@@ -41,20 +39,6 @@ open Finset
 @[expose] def widthSum (w : ℕ) : ℕ → ℕ
   | 0 => w
   | ℓ + 1 => w + w * widthSum w ℓ
-
-private theorem widthSum_le_succ (w m : ℕ) : widthSum w m ≤ widthSum w (m + 1) := by
-  induction m with
-  | zero =>
-    simp only [widthSum]
-    exact Nat.le_add_right w (w * w)
-  | succ m ih =>
-    simp only [widthSum]
-    exact Nat.add_le_add_left (Nat.mul_le_mul_left w ih) w
-
-theorem widthSum_mono (w : ℕ) {a b : ℕ} (h : a ≤ b) : widthSum w a ≤ widthSum w b := by
-  induction h with
-  | refl => exact le_rfl
-  | @step m _ ih => exact ih.trans (widthSum_le_succ w m)
 
 /-- Layered finite oracle model with rows `R`, internal address-tests `P` in layers
 `0, ..., d - 1`, and top-level tests `Top` in layer `d`. Total layers is `d + 1 ≥ 1`. -/
@@ -85,7 +69,7 @@ variable {R P Top : Type*} {V : R ⊕ P → Type*} {d w : ℕ} (M : Model R P To
   | .inl _ => True
   | .inr q => (M.layer q).val < ℓ
 
-theorem layered_test (g : P ⊕ Top) {τ : Term V} (hτ : τ ∈ M.terms g) {a : R ⊕ P}
+private theorem layered_test (g : P ⊕ Top) {τ : Term V} (hτ : τ ∈ M.terms g) {a : R ⊕ P}
     (ha : a ∈ τ.addresses) : M.addrBelow (M.testLayer g) a := by
   cases g with
   | inl p => exact M.layered p τ hτ a ha
@@ -247,50 +231,20 @@ private theorem exists_expanded_aux (T D : Finset R) (hTD : T ⊆ D) (X : ∀ a,
         (∀ Z D', T ⊆ D' → τ.Holds Z (M.enabled Z D') → M.evalTest Z D' g = true) ∧
         (∀ Z, τ.Active Z → τ.hits Z = ∅ → M.evalTest Z T g = true) := by
   intro ℓ
-  induction ℓ with
-  | zero =>
+  induction ℓ using Nat.strong_induction_on with
+  | ind ℓ ih =>
     intro g hg hacc
     obtain ⟨τ₀, hτ₀, hh₀⟩ := (M.evalTest_eq_true_iff X D g).mp hacc
-    refine ⟨τ₀, M.width_le g τ₀ hτ₀,
-      disjoint_left.mpr fun p hp hn => hh₀.2 p hn (hh₀.1 p hp),
-      fun a ha => M.layered_test g hτ₀ ha, hh₀,
-      fun Z D' _ hZ => (M.evalTest_eq_true_iff Z D' g).mpr ⟨τ₀, hτ₀, hZ⟩, ?_⟩
-    intro Z hact hhits
-    refine (M.evalTest_eq_true_iff Z T g).mpr ⟨τ₀, hτ₀, ?_, ?_⟩
-    · rintro ⟨a, y⟩ hp
-      have ha : M.addrBelow 0 a := by
-        have := M.layered_test g hτ₀ (Term.mem_addresses_of_mem_pos hp)
-        cases a with
-        | inl _ => trivial
-        | inr q => exact (Nat.not_lt_zero _ (Nat.lt_of_lt_of_le this hg)).elim
-      cases a with
-      | inl r =>
-        have hrD : r ∉ D := by
-          have := (hh₀.1 ⟨.inl r, y⟩ hp).1
-          rw [M.enabled_inl, decide_eq_true_iff] at this
-          exact this
-        exact ⟨by rw [M.enabled_inl, decide_eq_true_iff]; exact fun h => hrD (hTD h),
-          hact ⟨.inl r, y⟩ hp⟩
-      | inr q => exact (Nat.not_lt_zero _ ha).elim
-    · rintro ⟨a, y⟩ hp ⟨_, hZ⟩
-      change Z a = y at hZ
-      subst y
-      have : a ∈ τ₀.hits Z := Term.mem_hits.mpr hp
-      rw [hhits] at this
-      exact notMem_empty a this
-  | succ k ih =>
-    intro g hg hacc
-    obtain ⟨τ₀, hτ₀, hh₀⟩ := (M.evalTest_eq_true_iff X D g).mp hacc
+    let prevW : ℕ := match ℓ with | 0 => 0 | k + 1 => widthSum w k
     have hjust : ∀ p ∈ τ₀.pos, ∃ σ : Term V,
-        #σ.pos + #σ.neg ≤ widthSum w k ∧
+        #σ.pos + #σ.neg ≤ prevW ∧
         (∀ a ∈ σ.addresses, M.addrBelow (M.testLayer g) a) ∧
         σ.Holds X (M.enabled X D) ∧
         (∀ Z, σ.Active Z → σ.hits Z = ∅ → M.enabled Z T p.1 = true) := by
       intro p hp
       cases ha : p.1 with
       | inl r =>
-        refine ⟨⟨∅, ∅⟩, by simp, by simp [Term.addresses], by simp [Term.Holds], ?_⟩
-        intro Z _ _
+        refine ⟨⟨∅, ∅⟩, by simp, by simp [Term.addresses], by simp [Term.Holds], fun Z _ _ => ?_⟩
         have hrD : r ∉ D := by
           have := (hh₀.1 p hp).1
           rw [ha, M.enabled_inl, decide_eq_true_iff] at this
@@ -301,11 +255,12 @@ private theorem exists_expanded_aux (T D : Finset R) (hTD : T ⊆ D) (X : ∀ a,
         have hqlayer : (M.layer q).val < M.testLayer g := by
           have := M.layered_test g hτ₀ (Term.mem_addresses_of_mem_pos hp)
           rwa [ha] at this
+        obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : ℓ ≠ 0)
         have hqacc : M.evalTest X D (.inl q) = true := by
           have := (hh₀.1 p hp).1
           rwa [ha, M.enabled_inr] at this
         obtain ⟨σ, hwσ, _, hadσ, hhσ, _, hTσ⟩ :=
-          ih (.inl q) (Nat.lt_succ_iff.mp (Nat.lt_of_lt_of_le hqlayer hg)) hqacc
+          ih k (Nat.lt_succ_self k) (.inl q) (Nat.lt_succ_iff.mp (hqlayer.trans_le hg)) hqacc
         refine ⟨σ, hwσ, fun a ha' => ?_, hhσ, fun Z hactZ hhitsZ => ?_⟩
         · have := hadσ a ha'
           cases a with
@@ -314,75 +269,60 @@ private theorem exists_expanded_aux (T D : Finset R) (hTD : T ⊆ D) (X : ∀ a,
         · rw [M.enabled_inr]
           exact hTσ Z hactZ hhitsZ
     choose σ hσw hσaddr hσholds hσT using fun p : τ₀.pos => hjust p.val p.property
-    let posAll : Finset (Σ a, V a) := τ₀.pos ∪ τ₀.pos.attach.biUnion fun p => (σ p).pos
-    let negAll : Finset (Σ a, V a) := τ₀.neg ∪ τ₀.pos.attach.biUnion fun p => (σ p).neg
-    let τ : Term V := ⟨posAll, negAll⟩
-    have hwidth : #τ.pos + #τ.neg ≤ widthSum w (k + 1) := by
+    let τ : Term V := ⟨τ₀.pos ∪ τ₀.pos.attach.biUnion fun p => (σ p).pos,
+      τ₀.neg ∪ τ₀.pos.attach.biUnion fun p => (σ p).neg⟩
+    have hwidth : #τ.pos + #τ.neg ≤ widthSum w ℓ := by
       have h1 : #τ.pos ≤ #τ₀.pos + ∑ p ∈ τ₀.pos.attach, #(σ p).pos :=
         (card_union_le _ _).trans (Nat.add_le_add_left card_biUnion_le _)
       have h2 : #τ.neg ≤ #τ₀.neg + ∑ p ∈ τ₀.pos.attach, #(σ p).neg :=
         (card_union_le _ _).trans (Nat.add_le_add_left card_biUnion_le _)
       have hsum : (∑ p ∈ τ₀.pos.attach, #(σ p).pos) + (∑ p ∈ τ₀.pos.attach, #(σ p).neg) ≤
-          #τ₀.pos * widthSum w k := by
+          #τ₀.pos * prevW := by
         rw [← sum_add_distrib]
-        refine (sum_le_card_nsmul _ _ (widthSum w k) fun p _ => hσw p).trans ?_
+        refine (sum_le_card_nsmul _ _ prevW fun p _ => hσw p).trans ?_
         rw [card_attach, smul_eq_mul]
       have hτ₀w := M.width_le g τ₀ hτ₀
-      have hmul : #τ₀.pos * widthSum w k ≤ w * widthSum w k :=
-        Nat.mul_le_mul_right _ (by omega)
-      simp only [widthSum]
-      omega
-    have hholds : τ.Holds X (M.enabled X D) := by
-      constructor
-      · intro p hp
-        rcases mem_union.mp hp with hp₀ | hpb
-        · exact hh₀.1 p hp₀
-        · obtain ⟨q, _, hqp⟩ := mem_biUnion.mp hpb
-          exact (hσholds q).1 p hqp
-      · intro p hp
-        rcases mem_union.mp hp with hp₀ | hpb
-        · exact hh₀.2 p hp₀
-        · obtain ⟨q, _, hqp⟩ := mem_biUnion.mp hpb
-          exact (hσholds q).2 p hqp
-    have hdisj : Disjoint τ.pos τ.neg :=
-      disjoint_left.mpr fun p hp hn => hholds.2 p hn (hholds.1 p hp)
+      have hmul : #τ₀.pos * prevW ≤ w * prevW := Nat.mul_le_mul_right _ (by omega)
+      cases ℓ <;> simp only [widthSum, prevW, mul_zero] at hsum hmul ⊢ <;> omega
+    have hholds : τ.Holds X (M.enabled X D) :=
+      ⟨fun p hp => (mem_union.mp hp).elim (hh₀.1 p) fun hpb => by
+        obtain ⟨q, _, hqp⟩ := mem_biUnion.mp hpb
+        exact (hσholds q).1 p hqp,
+       fun p hp => (mem_union.mp hp).elim (hh₀.2 p) fun hpb => by
+        obtain ⟨q, _, hqp⟩ := mem_biUnion.mp hpb
+        exact (hσholds q).2 p hqp⟩
     have haddr : ∀ a ∈ τ.addresses, M.addrBelow (M.testLayer g) a := by
       intro a ha
       rcases Term.mem_addresses.mp ha with ⟨p, hp, rfl⟩ | ⟨p, hp, rfl⟩
-      · rcases mem_union.mp hp with hp₀ | hpb
-        · exact M.layered_test g hτ₀ (Term.mem_addresses_of_mem_pos hp₀)
-        · obtain ⟨q, _, hqp⟩ := mem_biUnion.mp hpb
-          exact hσaddr q p.1 (Term.mem_addresses_of_mem_pos hqp)
-      · rcases mem_union.mp hp with hp₀ | hpb
-        · exact M.layered_test g hτ₀ (Term.mem_addresses_of_mem_neg hp₀)
-        · obtain ⟨q, _, hqp⟩ := mem_biUnion.mp hpb
-          exact hσaddr q p.1 (Term.mem_addresses_of_mem_neg hqp)
-    refine ⟨τ, hwidth, hdisj, haddr, hholds, ?_, ?_⟩
-    · intro Z D' _ hZ
-      refine (M.evalTest_eq_true_iff Z D' g).mpr ⟨τ₀, hτ₀, ?_, ?_⟩
-      · exact fun p hp => hZ.1 p (mem_union_left _ hp)
-      · exact fun p hp => hZ.2 p (mem_union_left _ hp)
-    · intro Z hactZ hhitsZ
-      refine (M.evalTest_eq_true_iff Z T g).mpr ⟨τ₀, hτ₀, ?_, ?_⟩
-      · intro p hp
-        refine ⟨?_, hactZ p (mem_union_left _ hp)⟩
-        let q : τ₀.pos := ⟨p, hp⟩
-        refine hσT q Z (fun r hr => hactZ r (mem_union_right _ (mem_biUnion.mpr
-          ⟨q, mem_attach _ q, hr⟩))) ?_
-        ext a
-        simp only [notMem_empty, iff_false]
-        intro ha
-        have ha' : a ∈ τ.hits Z :=
-          Term.mem_hits.mpr (mem_union_right _ (mem_biUnion.mpr
-            ⟨q, mem_attach _ q, Term.mem_hits.mp ha⟩))
-        rw [hhitsZ] at ha'
-        exact notMem_empty a ha'
-      · rintro ⟨a, y⟩ hp ⟨_, hZ⟩
-        change Z a = y at hZ
-        subst y
-        have ha' : a ∈ τ.hits Z := Term.mem_hits.mpr (mem_union_left _ hp)
-        rw [hhitsZ] at ha'
-        exact notMem_empty a ha'
+      · exact (mem_union.mp hp).elim
+          (fun hp₀ => M.layered_test g hτ₀ (Term.mem_addresses_of_mem_pos hp₀)) fun hpb => by
+            obtain ⟨q, _, hqp⟩ := mem_biUnion.mp hpb
+            exact hσaddr q p.1 (Term.mem_addresses_of_mem_pos hqp)
+      · exact (mem_union.mp hp).elim
+          (fun hp₀ => M.layered_test g hτ₀ (Term.mem_addresses_of_mem_neg hp₀)) fun hpb => by
+            obtain ⟨q, _, hqp⟩ := mem_biUnion.mp hpb
+            exact hσaddr q p.1 (Term.mem_addresses_of_mem_neg hqp)
+    refine ⟨τ, hwidth, disjoint_left.mpr fun p hp hn => hholds.2 p hn (hholds.1 p hp),
+      haddr, hholds, fun Z D' _ hZ => (M.evalTest_eq_true_iff Z D' g).mpr
+        ⟨τ₀, hτ₀, fun p hp => hZ.1 p (mem_union_left _ hp),
+          fun p hp => hZ.2 p (mem_union_left _ hp)⟩, fun Z hactZ hhitsZ => ?_⟩
+    refine (M.evalTest_eq_true_iff Z T g).mpr ⟨τ₀, hτ₀, fun p hp => ?_, ?_⟩
+    · let q : τ₀.pos := ⟨p, hp⟩
+      refine ⟨hσT q Z (fun r hr => hactZ r (mem_union_right _ (mem_biUnion.mpr
+        ⟨q, mem_attach _ q, hr⟩))) ?_, hactZ p (mem_union_left _ hp)⟩
+      ext a
+      simp only [notMem_empty, iff_false]
+      intro ha
+      have ha' : a ∈ τ.hits Z := Term.mem_hits.mpr (mem_union_right _ (mem_biUnion.mpr
+        ⟨q, mem_attach _ q, Term.mem_hits.mp ha⟩))
+      rw [hhitsZ] at ha'
+      exact notMem_empty a ha'
+    · rintro ⟨a, y⟩ hp ⟨_, hZ⟩
+      change Z a = y at hZ
+      subst y
+      have ha' : a ∈ τ.hits Z := Term.mem_hits.mpr (mem_union_left _ hp)
+      rw [hhitsZ] at ha'
+      exact notMem_empty a ha'
 
 section Expansion
 

@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.FiniteModel
-import CslibFrontier.Foundations.Data.Finset.CardCover
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
+import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -156,47 +153,32 @@ private theorem card_shared_hit_le [DecidableEq R] [DecidableEq P] (M : Model R 
         _ = m ^ 5 := by
             rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, ← pow_succ]
     have hEa_le : #(Ea.filter fun X => proj X = proj X₀) ≤ #guesses := by
+      have eq_upd {X Y : ∀ b, V b} (hp : proj X = proj Y) : X = Function.update Y a (X a) := by
+        funext b
+        by_cases hba : b = a
+        · subst hba
+          simp
+        · rw [Function.update_of_ne hba]
+          exact congrFun hp ⟨b, hba⟩
       have hmap : ∀ X ∈ Ea.filter fun X => proj X = proj X₀, X a ∈ guesses := by
         intro X hX
-        have hXEa := (mem_filter.mp hX).1
-        have hproj := (mem_filter.mp hX).2
-        have hXE := (mem_filter.mp hXEa).1
-        have hXeq : X = Function.update X₀ a (X a) := by
-          funext b
-          by_cases hba : b = a
-          · subst hba; simp
-          · rw [Function.update_of_ne hba]
-            exact congrFun hproj ⟨b, hba⟩
-        have hX₀eq : X₀ = Function.update X a (X₀ a) := by
-          funext b
-          by_cases hba : b = a
-          · subst hba; simp
-          · rw [Function.update_of_ne hba]
-            exact (congrFun hproj ⟨b, hba⟩).symm
-        obtain ⟨i, j, hij, hi, hj⟩ := (mem_filter.mp hXEa).2
+        obtain ⟨hXEa, hproj⟩ := mem_filter.mp hX
+        obtain ⟨hXE, i, j, hij, hi, hj⟩ := mem_filter.mp hXEa
         have hsepX := hfirst_mem X hXE
         obtain ⟨hTXdis, hLXdis⟩ := disabled_everywhere_of_shared_hit M hsepX hij hi hj
-        have hsepX_at_X₀ : M.Separated m X₀ g T (first X) := by
-          rw [hX₀eq]
-          exact (separated_update_disabled M (X₀ a) hTXdis hLXdis).mpr hsepX
-        have hsepX₀_at_X : M.Separated m X g T (first X₀) := by
-          rw [hXeq]
-          exact (separated_update_disabled M (X a) hTdis hLdis).mpr hsep₀
+        have hsepX_at_X₀ : M.Separated m X₀ g T (first X) :=
+          eq_upd hproj.symm ▸ (separated_update_disabled M (X₀ a) hTXdis hLXdis).mpr hsepX
+        have hsepX₀_at_X : M.Separated m X g T (first X₀) :=
+          eq_upd hproj ▸ (separated_update_disabled M (X a) hTdis hLdis).mpr hsep₀
         have heq_first : first X = first X₀ :=
           (hfirst_min X₀ hX₀E (first X) hsepX_at_X₀ X hXE hsepX₀_at_X hsepX_at_X₀).symm
         rw [heq_first] at hi
-        refine mem_biUnion.mpr ⟨i, mem_univ i, mem_image.mpr ⟨⟨a, X a⟩,
-          mem_filter.mpr ⟨Term.mem_hits.mp hi, rfl⟩, ?_⟩⟩
-        simp
-      have hinj : Set.InjOn (fun X : ∀ b, V b => X a)
-          (Ea.filter fun X => proj X = proj X₀ : Set (∀ b, V b)) := by
-        intro X hX Y hY hXa
-        funext b
-        by_cases hba : b = a
-        · exact hba ▸ hXa
-        · exact (congrFun (mem_filter.mp hX).2 ⟨b, hba⟩).trans
-            (congrFun (mem_filter.mp hY).2 ⟨b, hba⟩).symm
-      exact card_le_card_of_injOn (fun X => X a) hmap hinj
+        exact mem_biUnion.mpr ⟨i, mem_univ i, mem_image.mpr ⟨⟨a, X a⟩,
+          mem_filter.mpr ⟨Term.mem_hits.mp hi, rfl⟩, by simp⟩⟩
+      refine card_le_card_of_injOn (fun X => X a) hmap fun X hX Y hY hXa => ?_
+      change X a = Y a at hXa
+      rw [eq_upd ((mem_filter.mp hX).2.trans (mem_filter.mp hY).2.symm), hXa,
+        Function.update_eq_self]
     have hnat : #(Ea.filter fun X => proj X = proj X₀) * Fintype.card (V a) ≤
         m ^ 5 * #(E.filter fun X => proj X = proj X₀) :=
       Nat.mul_le_mul (hEa_le.trans hguesses_card) hEfiber
@@ -229,7 +211,9 @@ private theorem card_bad_pair_le [∀ a, Nonempty (V a)] (M : Model R P Top V d 
       Fintype.card (∀ a, V a) * (2 * (1 / 2 : ℝ) ^ (m ^ 3)) := by
   classical
   let : Fintype (Term V) := Fintype.ofInjective (fun t : Term V => (t.pos, t.neg))
-    (by rintro ⟨_, _⟩ ⟨_, _⟩ h; simpa using h)
+    (fun ⟨_, _⟩ ⟨_, _⟩ h => by
+      cases h
+      rfl)
   let LType := Fin (m ^ 4) → Finset R × Term V
   let ord := Fintype.equivFin LType
   let E := univ.filter fun X : ∀ a, V a => M.evalTest X T g = false ∧
@@ -256,8 +240,7 @@ private theorem card_bad_pair_le [∀ a, Nonempty (V a)] (M : Model R P Top V d 
   let Edisj := E \ Eshared
   -- 1. Bound `Edisj` by Lemma 4.3 with `H = m^3`.
   have hdisj_bound : (Edisj.card : ℝ) ≤ Fintype.card (∀ a, V a) * (1 / 2 : ℝ) ^ (m ^ 3) := by
-    refine card_disjoint_hits_le (F := M.expanded m g T) (m := m) (H := m ^ 3)
-      (by omega) (Nat.one_le_pow 3 m (by omega)) Edisj
+    refine card_disjoint_hits_le (F := M.expanded m g T) (m := m) (H := m ^ 3) (by omega) Edisj
       (fun t ht => M.width_le_of_mem_expanded ht)
       (fun t ht => M.disjoint_of_mem_expanded ht)
       (fun X hX t ht hact => M.hits_nonempty_of_evalTest_false
@@ -281,22 +264,19 @@ private theorem card_bad_pair_le [∀ a, Nonempty (V a)] (M : Model R P Top V d 
           M.hits_nonempty_of_evalTest_false hrej (hsep.1 i).2.1 (hsep.1 i).2.2.active
         obtain ⟨a, ha⟩ := hne
         exact disjoint_left.mp (hpair_idx i j hij) ha (heq ▸ ha)
-      refine ⟨univ.image fun i : Fin (m ^ 4) => (first X i).2, ?_, ?_, ?_, ?_⟩
-      · intro t ht
-        obtain ⟨i, _, rfl⟩ := mem_image.mp ht
-        exact (hsep.1 i).2.1
-      · rw [card_image_of_injective _ hinj, card_univ, Fintype.card_fin, ← pow_succ']
-      · intro t ht
-        obtain ⟨i, _, rfl⟩ := mem_image.mp ht
-        exact (hsep.1 i).2.2.active
-      · intro t ht u hu htu
-        obtain ⟨i, _, rfl⟩ := mem_image.mp ht
-        obtain ⟨j, _, rfl⟩ := mem_image.mp hu
-        exact hpair_idx i j fun hij => htu (congrArg (fun k => (first X k).2) hij)
+      refine ⟨univ.image fun i : Fin (m ^ 4) => (first X i).2,
+        image_subset_iff.mpr fun i _ => (hsep.1 i).2.1, ?_,
+        fun t ht => by
+          obtain ⟨i, _, rfl⟩ := mem_image.mp ht
+          exact (hsep.1 i).2.2.active,
+        fun t ht u hu htu => by
+          obtain ⟨i, _, rfl⟩ := mem_image.mp ht
+          obtain ⟨j, _, rfl⟩ := mem_image.mp hu
+          exact hpair_idx i j fun hij => htu (congrArg (fun k => (first X k).2) hij)⟩
+      rw [card_image_of_injective _ hinj, card_univ, Fintype.card_fin, ← pow_succ']
     · refine (mul_le_mul_of_nonneg_left hsmall (Nat.cast_nonneg m)).trans ?_
       have hm4 : (4 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hm
-      have hpos : (0 : ℝ) < (m : ℝ) ^ 6 := by positivity
-      rw [mul_inv_le_iff₀ hpos]
+      rw [mul_inv_le_iff₀ (by positivity)]
       have h1 : (4 : ℝ) * (m : ℝ) ≤ (m : ℝ) ^ 2 := by nlinarith
       have h2 : (1 : ℝ) ≤ (m : ℝ) ^ 4 := by nlinarith
       nlinarith
@@ -329,51 +309,14 @@ private theorem card_bad_pair_le [∀ a, Nonempty (V a)] (M : Model R P Top V d 
         rw [mul_inv_le_iff₀ hpos]
         have : (0 : ℝ) < (m : ℝ) ^ 5 := by positivity
         nlinarith [pow_succ (m : ℝ) 5]
-  -- 3. Combine: `E ⊆ Edisj ∪ Eshared`.
-  have hsub : E ⊆ Edisj ∪ Eshared := fun X hX => by
-    by_cases hs : X ∈ Eshared
-    · exact mem_union_right _ hs
-    · exact mem_union_left _ (mem_sdiff.mpr ⟨hX, hs⟩)
+  -- 3. Combine: `E.card ≤ Edisj.card + Eshared.card`.
   have hcomb : (E.card : ℝ) ≤ (Edisj.card : ℝ) + (Eshared.card : ℝ) := by
-    exact_mod_cast (card_le_card hsub).trans (card_union_le _ _)
-  have hgoal : (E.card : ℝ) ≤ Fintype.card (∀ a, V a) * (2 * (1 / 2 : ℝ) ^ (m ^ 3)) := by
-    linarith
-  convert hgoal using 2
+    exact_mod_cast Finset.card_le_card_sdiff_add_card (s := E) (t := Eshared)
+  convert (by linarith : (E.card : ℝ) ≤ Fintype.card (∀ a, V a) * (2 * (1 / 2 : ℝ) ^ (m ^ 3)))
+    using 2
   congr 1
   ext X
   simp [E, LType]
-
-private theorem card_small_subsets_le {α : Type*} [Fintype α] (m : ℕ) :
-    #(univ.filter fun T : Finset α => #T ≤ m) ≤ (m + 1) * (max 1 (Fintype.card α)) ^ m := by
-  classical
-  have hpart : #(univ.filter fun T : Finset α => #T ≤ m) =
-      ∑ k ∈ range (m + 1), #(powersetCard k (univ : Finset α)) := by
-    rw [card_eq_sum_card_fiberwise (f := Finset.card) (t := range (m + 1))
-      (fun T hT => mem_range.mpr (Nat.lt_succ_of_le (mem_filter.mp hT).2))]
-    refine sum_congr rfl fun k hk => ?_
-    congr 1
-    ext T
-    simp only [mem_filter, mem_univ, true_and, mem_powersetCard, subset_univ]
-    have hkm : k ≤ m := Nat.lt_succ_iff.mp (mem_range.mp hk)
-    exact ⟨fun ⟨_, hc⟩ => hc, fun hc => ⟨hc ▸ hkm, hc⟩⟩
-  rw [hpart]
-  refine (sum_le_card_nsmul _ _ ((max 1 (Fintype.card α)) ^ m) fun k hk => ?_).trans ?_
-  · have hkm : k ≤ m := Nat.lt_succ_iff.mp (mem_range.mp hk)
-    have hsurj : powersetCard k (univ : Finset α) ⊆
-        (univ : Finset (Fin k → α)).image fun f => univ.image f := by
-      intro T hT
-      have hTc : #T = k := (mem_powersetCard.mp hT).2
-      let e : Fin k ≃ ↥T := (Fintype.equivFinOfCardEq (by simpa using hTc)).symm
-      refine mem_image.mpr ⟨fun i => (e i).val, mem_univ _, ?_⟩
-      ext x
-      simp only [mem_image, mem_univ, true_and]
-      exact ⟨fun ⟨i, hi⟩ => hi ▸ (e i).property, fun hx => ⟨e.symm ⟨x, hx⟩, by simp⟩⟩
-    have hpow : #(powersetCard k (univ : Finset α)) ≤ (Fintype.card α) ^ k := by
-      refine (card_le_card hsurj).trans (card_image_le.trans ?_)
-      simp
-    exact hpow.trans ((Nat.pow_le_pow_left (le_max_right 1 _) k).trans
-      (Nat.pow_le_pow_right (le_max_left 1 _) hkm))
-  · rw [card_range, smul_eq_mul]
 
 /-- Lemma 4.5 (Few separated witnesses): Under the hypotheses of Lemma 4.2, there exists an
 assignment `X` such that for every test `g` and every base `T` of size at most `m` where
@@ -406,31 +349,28 @@ theorem exists_no_separated_witnesses [Fintype Top] [∀ a, Nonempty (V a)]
     have htests : (Fintype.card (P ⊕ Top) : ℝ) ≤ (2 : ℝ) ^ m := by
       rw [Fintype.card_sum]
       exact_mod_cast (show Fintype.card P + Fintype.card Top ≤ 2 ^ m by omega)
-    have hbases : (#bases : ℝ) ≤ ((m : ℝ) + 1) * ((2 : ℝ) ^ m) ^ m := by
-      have h1 := card_small_subsets_le (α := R) m
-      have h2 : max 1 (Fintype.card R) ≤ 2 ^ m := max_le (Nat.one_le_two_pow) (by omega)
-      have h3 : (m + 1) * (max 1 (Fintype.card R)) ^ m ≤ (m + 1) * (2 ^ m) ^ m :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h2 m)
-      exact_mod_cast h1.trans h3
+    have hbases : (#bases : ℝ) ≤ ((2 : ℝ) ^ (m + 1)) ^ m := by
+      have h1 : #bases ≤ (Fintype.card R + 1) ^ m := by
+        simpa only [bases, Finset.card_filter_card_le_eq_sum_choose] using
+          Cslib.sum_range_choose_le_add_one_pow (Fintype.card R) m
+      have h2 : Fintype.card R + 1 ≤ 2 ^ (m + 1) := by
+        have : 1 ≤ 2 ^ m := Nat.one_le_two_pow
+        rw [pow_succ]
+        omega
+      exact_mod_cast h1.trans (Nat.pow_le_pow_left h2 m)
     have hfactor :
         (Fintype.card (P ⊕ Top) : ℝ) * (#bases : ℝ) * (2 * (1 / 2 : ℝ) ^ (m ^ 3)) < 1 := by
-      have hm1 : (m : ℝ) + 1 ≤ (2 : ℝ) ^ m := by
-        exact_mod_cast (Nat.lt_two_pow_self (n := m))
-      have hexp : m + m + m * m + 1 < m ^ 3 := by
+      have hexp : m + (m + 1) * m + 1 < m ^ 3 := by
         have h1 : 4 * (m * m) ≤ m ^ 3 := by
           rw [pow_succ', pow_two]
           exact Nat.mul_le_mul_right (m * m) hm
-        have h2 : 2 * m + 1 < 3 * (m * m) := by nlinarith
         nlinarith
       calc
         (Fintype.card (P ⊕ Top) : ℝ) * (#bases : ℝ) * (2 * (1 / 2 : ℝ) ^ (m ^ 3))
-          ≤ (2 : ℝ) ^ m * (((m : ℝ) + 1) * ((2 : ℝ) ^ m) ^ m) * (2 * (1 / 2 : ℝ) ^ (m ^ 3)) := by
+          ≤ (2 : ℝ) ^ m * ((2 : ℝ) ^ (m + 1)) ^ m * (2 * (1 / 2 : ℝ) ^ (m ^ 3)) := by
             gcongr
-        _ ≤ (2 : ℝ) ^ m * ((2 : ℝ) ^ m * ((2 : ℝ) ^ m) ^ m) * (2 * (1 / 2 : ℝ) ^ (m ^ 3)) := by
-            gcongr
-        _ = (2 : ℝ) ^ (m + m + m * m + 1) / (2 : ℝ) ^ (m ^ 3) := by
-            rw [← pow_mul, one_div_pow, mul_one_div, ← mul_div_assoc, ← mul_assoc,
-              ← pow_add, ← pow_add, ← pow_succ]
+        _ = (2 : ℝ) ^ (m + (m + 1) * m + 1) / (2 : ℝ) ^ (m ^ 3) := by
+            rw [← pow_mul, one_div_pow, mul_one_div, ← mul_div_assoc, ← pow_add, ← pow_succ]
         _ < 1 := by
             rw [div_lt_one (by positivity)]
             exact pow_lt_pow_right₀ (by norm_num) hexp

@@ -13,7 +13,6 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Sum
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Foundations.Data.BitString.ShortWords
-import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -136,41 +135,45 @@ private theorem password_weight_le {m n l : ℕ} (hn : 4 ≤ n) (hm : 0 < m)
 /-- If the rows have reciprocal alphabet sum at most `(1 / 2) * m⁻⁶`, the passwords in the
 rank window `[n, u]` (`u ≤ m ≤ 2^n`, `4 ≤ n`) bring the total to at most `m⁻⁶`. -/
 theorem value_reciprocal_sum_le (W : ι → Type) [Fintype ι] [∀ i, Fintype (W i)]
-    (hn : 4 ≤ n) (hnu : n ≤ u) (hum : u ≤ m) (hmax : m ≤ 2 ^ n)
+    (hn : 4 ≤ n) (hum : u ≤ m) (hmax : m ≤ 2 ^ n)
     (hrow : (∑ i, (Fintype.card (W i) : ℝ)⁻¹) ≤ ((m : ℝ) ^ 6)⁻¹ / 2) :
     (∑ a : Address ι n u, (Fintype.card (Value W a) : ℝ)⁻¹) ≤ ((m : ℝ) ^ 6)⁻¹ := by
-  have hm : 0 < m := by omega
   rw [Fintype.sum_sum_type]
   have hpass : (∑ p : Instance n u, (Fintype.card (Value W (.inr p)) : ℝ)⁻¹) ≤
       ((m : ℝ) ^ 6)⁻¹ / 2 := by
-    let r (p : Instance n u) := rank p.val.1 p.val.2
-    have hr (p : Instance n u) (_ : p ∈ univ) : r p ∈ Icc n u := mem_Icc.mpr p.property
-    rw [← sum_fiberwise_of_maps_to hr]
-    have h1 : (∑ l ∈ Icc n u, ∑ p ∈ univ.filter (fun p => r p = l),
-        (Fintype.card (Value W (.inr p)) : ℝ)⁻¹) ≤
-        ∑ l ∈ Icc n u, (2 : ℝ) ^ l / 2 ^ (3 * l ^ 2) := by
-      refine sum_le_sum fun l _ => ?_
-      calc
-        _ = ∑ _p ∈ univ.filter (fun p => r p = l), ((2 : ℝ) ^ (3 * l ^ 2))⁻¹ := by
-          refine sum_congr rfl fun p hp => ?_
-          have he : rank p.val.1 p.val.2 = l := (mem_filter.mp hp).2
-          change (Fintype.card (Fin ((size p.val.1).eval p.val.2.length) → Bool) : ℝ)⁻¹ = _
-          rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, size_eq, he,
-            Nat.cast_pow, Nat.cast_ofNat]
-        _ ≤ _ := by
-          rw [sum_const, nsmul_eq_mul, div_eq_mul_inv]
-          exact mul_le_mul_of_nonneg_right (by exact_mod_cast card_rank_le n u l) (by positivity)
-    refine h1.trans ?_
-    refine (sum_le_card_nsmul _ _ _ fun l hl =>
-      password_weight_le hn hm hmax (mem_Icc.mp hl).1).trans ?_
-    rw [nsmul_eq_mul, Nat.card_Icc, mul_inv_le_iff₀ (by positivity)]
-    have hle : ((u + 1 - n : ℕ) : ℝ) ≤ (m : ℝ) := by exact_mod_cast (by omega : u + 1 - n ≤ m)
-    have hpos : (0 : ℝ) < (m : ℝ) ^ 6 := by positivity
-    have heq : ((m : ℝ) ^ 6)⁻¹ / 2 * (2 * (m : ℝ) ^ 7) = (m : ℝ) := by
-      rw [pow_succ (m : ℝ) 6]
-      have hm6 : (m : ℝ) ^ 6 ≠ 0 := hpos.ne'
-      field_simp [hm6]
-    linarith
+    by_cases hnu : n ≤ u
+    · have hm : 0 < m := by omega
+      let r (p : Instance n u) := rank p.val.1 p.val.2
+      have hr (p : Instance n u) (_ : p ∈ univ) : r p ∈ Icc n u := mem_Icc.mpr p.property
+      rw [← sum_fiberwise_of_maps_to hr]
+      have h1 : (∑ l ∈ Icc n u, ∑ p ∈ univ.filter (fun p => r p = l),
+          (Fintype.card (Value W (.inr p)) : ℝ)⁻¹) ≤
+          ∑ l ∈ Icc n u, (2 : ℝ) ^ l / 2 ^ (3 * l ^ 2) := by
+        refine sum_le_sum fun l _ => ?_
+        calc
+          _ = ∑ _p ∈ univ.filter (fun p => r p = l), ((2 : ℝ) ^ (3 * l ^ 2))⁻¹ := by
+            refine sum_congr rfl fun p hp => ?_
+            have he : rank p.val.1 p.val.2 = l := (mem_filter.mp hp).2
+            change (Fintype.card (Fin ((size p.val.1).eval p.val.2.length) → Bool) : ℝ)⁻¹ = _
+            rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, size_eq, he,
+              Nat.cast_pow, Nat.cast_ofNat]
+          _ ≤ _ := by
+            rw [sum_const, nsmul_eq_mul, div_eq_mul_inv]
+            exact mul_le_mul_of_nonneg_right (by exact_mod_cast card_rank_le n u l) (by positivity)
+      refine h1.trans ?_
+      refine (sum_le_card_nsmul _ _ _ fun l hl =>
+        password_weight_le hn hm hmax (mem_Icc.mp hl).1).trans ?_
+      rw [nsmul_eq_mul, Nat.card_Icc, mul_inv_le_iff₀ (by positivity)]
+      have hle : ((u + 1 - n : ℕ) : ℝ) ≤ (m : ℝ) := by exact_mod_cast (by omega : u + 1 - n ≤ m)
+      have hpos : (0 : ℝ) < (m : ℝ) ^ 6 := by positivity
+      have heq : ((m : ℝ) ^ 6)⁻¹ / 2 * (2 * (m : ℝ) ^ 7) = (m : ℝ) := by
+        rw [pow_succ (m : ℝ) 6]
+        have hm6 : (m : ℝ) ^ 6 ≠ 0 := hpos.ne'
+        field_simp [hm6]
+      linarith
+    · have : IsEmpty (Instance n u) := ⟨fun p => hnu (p.property.1.trans p.property.2)⟩
+      rw [Fintype.sum_empty]
+      positivity
   exact (add_le_add hrow hpass).trans_eq (by linarith)
 
 end Cslib.Complexity.PasswordOracle

@@ -97,18 +97,20 @@ private theorem finite_at_lengths (M : ClockedOracleMachine) (B : ℕ → Block)
     have h5 : 2 ^ (u + 2) ≤ 2 ^ m := Nat.pow_le_pow_right (by omega) hum
     omega
   have hrow := hS.reciprocal (t := d + 1) hgap hm4 (Nat.succ_pos d) hfit
-  have hsmall := value_reciprocal_sum_le W hn4 hnu (by omega) hmax hrow
+  have hsmall := value_reciprocal_sum_le (u := u) W hn4 (by omega) hmax hrow
   obtain ⟨X, U, hUgroup, hUtrees⟩ :=
     Mod.exists_simultaneous_restriction hm4 hw hsize hsmall
       (wordsOfLength e) (fun w => group w s) group_pairwiseDisjoint
-  have : Nonempty (DecisionTree (Rows a) Bool) := ⟨.leaf false⟩
-  choose! q hqd hqc using fun g : Top => hUtrees (.inr g)
-  let uTree (i : List Bool) : DecisionTree (List Bool) Bool :=
-    if hi : i ∈ wordsOfLength ns.sum then (q ⟨i, hi⟩).mapQueries Subtype.val else .leaf false
-  have hdepth (i) (hi : i ∈ wordsOfLength ns.sum) : (restore ns uTree i).depth ≤ m := by
-    simp only [restore, uTree, hi, ↓reduceDIte, DecisionTree.depth_map,
-      DecisionTree.depth_mapQueries]
-    exact hqd ⟨i, hi⟩
+  obtain ⟨uTree, hdepth, hueval⟩ := exists_lifted_trees (c := c) ns
+    (fun y w => runBit B f pol M (encProd encBits encBits (x, w)) X
+      (U.filter fun i => y i.val) = true) fun g => by
+    obtain ⟨q, hqd, hqc⟩ := hUtrees (.inr g)
+    refine ⟨q, hqd, fun y => ?_⟩
+    rw [hqc (y ∘ Subtype.val)]
+    dsimp only
+    rw [hMod_eval X _ g]
+    simp only [test, decide_eq_true_iff]
+    exact exists_congr fun z => Bool.eq_iff_iff
   have hfit' : 2 * m ^ 10 ≤ 2 ^ l := by
     have hle : m ^ 10 ≤ m ^ (10 * (d + 1)) :=
       Nat.pow_le_pow_right (by omega) (Nat.le_mul_of_pos_right 10 (Nat.succ_pos d))
@@ -118,15 +120,7 @@ private theorem finite_at_lengths (M : ClockedOracleMachine) (B : ℕ → Block)
     _ (dense_of_div he hls (by omega) hfit U hUgroup) _ hdepth
   let D := U.filter fun i => y i.val
   refine ⟨stage B f pol X D, fun i h => stage_lt _ _ _ _ _ h, fun h => hy ?_⟩
-  refine (stage_target B k _ hn X U y x hx).symm.trans (h.trans (treeGame_iff ns c _ uTree y ?_))
-  intro i hi
-  have hev : (uTree i).eval y = test ⟨i, hi⟩ X D := by
-    simp only [uTree, hi, ↓reduceDIte, DecisionTree.eval_mapQueries]
-    exact (hqc ⟨i, hi⟩ (y ∘ Subtype.val)).trans (hMod_eval X D ⟨i, hi⟩)
-  rw [hev]
-  unfold test
-  rw [decide_eq_true_iff]
-  exact exists_congr fun z => Bool.eq_iff_iff
+  exact (stage_target B k _ hn X U y x hx).symm.trans (h.trans (hueval y))
 
 /-- Any clocked candidate with at least one quantifier block fails above any fixed
 prefix of choices. The target starts universally and has one more block. -/

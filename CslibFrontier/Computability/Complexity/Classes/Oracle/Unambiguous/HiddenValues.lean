@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Foundations.Data.Finset.CardCover
+import CslibFrontier.Probability.KWiseIndependent.Moments
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Tactic.Linarith
@@ -374,68 +375,6 @@ private theorem card_fixed_J_le (J : Finset A) (S : Finset (∀ a, V a))
           prod_mul_distrib, prod_const, mul_left_comm]
   exact (Nat.cast_le.mpr hcard).trans (by simpa only [Nat.cast_sum] using hsum)
 
-private theorem sum_powersetCard_prod_le {α : Type*} (s : Finset α)
-    (f : α → ℝ) (hf : ∀ a ∈ s, 0 ≤ f a) (h : ℕ) :
-    ∑ J ∈ powersetCard h s, ∏ a ∈ J, f a ≤ (∑ a ∈ s, f a) ^ h := by
-  classical
-  induction h with
-  | zero => simp
-  | succ h ih =>
-    have hsum_nonneg : 0 ≤ ∑ a ∈ s, f a := sum_nonneg hf
-    let pairs := (s ×ˢ powersetCard h s).filter fun p => p.1 ∉ p.2
-    have hsub : powersetCard (h + 1) s ⊆ pairs.image fun p : α × Finset α => insert p.1 p.2 := by
-      intro J hJ
-      obtain ⟨hJs, hJc⟩ := mem_powersetCard.mp hJ
-      obtain ⟨a, haJ⟩ := card_pos.mp (by omega : 0 < #J)
-      refine mem_image.mpr ⟨(a, J.erase a), mem_filter.mpr ⟨mem_product.mpr ⟨hJs haJ,
-        mem_powersetCard.mpr ⟨(erase_subset a J).trans hJs,
-          by rw [card_erase_of_mem haJ]; omega⟩⟩, notMem_erase a J⟩, insert_erase haJ⟩
-    have hnonneg : ∀ p ∈ s ×ˢ powersetCard h s, 0 ≤ f p.1 * ∏ b ∈ p.2, f b := by
-      intro p hp
-      obtain ⟨hp1, hp2⟩ := mem_product.mp hp
-      exact mul_nonneg (hf _ hp1) (prod_nonneg fun b hb => hf _ ((mem_powersetCard.mp hp2).1 hb))
-    have h1 : ∑ J ∈ powersetCard (h + 1) s, ∏ a ∈ J, f a ≤
-        ∑ p ∈ pairs, f p.1 * ∏ b ∈ p.2, f b := by
-      calc
-        ∑ J ∈ powersetCard (h + 1) s, ∏ a ∈ J, f a
-          ≤ ∑ J ∈ pairs.image (fun p : α × Finset α => insert p.1 p.2), ∏ a ∈ J, f a :=
-            sum_le_sum_of_subset_of_nonneg hsub fun J hJ _ => by
-              obtain ⟨p, hp, rfl⟩ := mem_image.mp hJ
-              obtain ⟨hp1, hp2⟩ := mem_product.mp (mem_filter.mp hp).1
-              exact prod_nonneg fun a ha => by
-                rcases mem_insert.mp ha with rfl | ha'
-                · exact hf _ hp1
-                · exact hf _ ((mem_powersetCard.mp hp2).1 ha')
-        _ ≤ ∑ p ∈ pairs, ∏ a ∈ insert p.1 p.2, f a := by
-            rw [← sum_fiberwise_of_maps_to (g := fun p : α × Finset α => insert p.1 p.2)
-              (fun p hp => mem_image_of_mem _ hp)]
-            refine sum_le_sum fun J hJ => ?_
-            obtain ⟨p, hp, hpJ⟩ := mem_image.mp hJ
-            have hmem : p ∈ pairs.filter (fun q : α × Finset α => insert q.1 q.2 = J) :=
-              mem_filter.mpr ⟨hp, hpJ⟩
-            have hle := single_le_sum (f := fun q : α × Finset α => ∏ a ∈ insert q.1 q.2, f a)
-              (fun q hq => by
-                obtain ⟨hq1, hq2⟩ := mem_product.mp (mem_filter.mp (mem_filter.mp hq).1).1
-                exact prod_nonneg fun a ha => by
-                  rcases mem_insert.mp ha with rfl | ha'
-                  · exact hf _ hq1
-                  · exact hf _ ((mem_powersetCard.mp hq2).1 ha'))
-              hmem
-            simpa only [hpJ] using hle
-        _ = ∑ p ∈ pairs, f p.1 * ∏ b ∈ p.2, f b :=
-            sum_congr rfl fun p hp => prod_insert (mem_filter.mp hp).2
-    calc
-      ∑ J ∈ powersetCard (h + 1) s, ∏ a ∈ J, f a
-        ≤ ∑ p ∈ s ×ˢ powersetCard h s, f p.1 * ∏ b ∈ p.2, f b :=
-          h1.trans (sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun p hp _ => hnonneg p hp)
-      _ = (∑ a ∈ s, f a) * ∑ J ∈ powersetCard h s, ∏ b ∈ J, f b := by
-          rw [sum_product, sum_mul]
-          refine sum_congr rfl fun a _ => ?_
-          rw [mul_sum]
-      _ ≤ (∑ a ∈ s, f a) * (∑ a ∈ s, f a) ^ h :=
-          mul_le_mul_of_nonneg_left ih hsum_nonneg
-      _ = (∑ a ∈ s, f a) ^ (h + 1) := by rw [pow_succ']
-
 private theorem geometric_tail_le (H N : ℕ) (hH : 1 ≤ H) :
     ∑ h ∈ Icc H N, (1 / 4 : ℝ) ^ h ≤ (1 / 2 : ℝ) ^ H := by
   by_cases hle : H ≤ N
@@ -454,10 +393,10 @@ private theorem geometric_tail_le (H N : ℕ) (hH : 1 ≤ H) :
     positivity
 
 /-- Lemma 4.3 (Disjoint hits): For any fixed family of terms of width at most `m ≥ 1`, none
-containing a query both positively and negatively, suppose `m * λ ≤ 1 / 4`. For any
-integer `H ≥ 1`, the fraction of arrays where every active term has a hit and `m * H`
-active terms have pairwise disjoint hit sets is at most `(1 / 2) ^ H`. -/
-theorem card_disjoint_hits_le {H : ℕ} (hm : 1 ≤ m) (hH : 1 ≤ H) (B : Finset (∀ a, V a))
+containing a query both positively and negatively, suppose `m * λ ≤ 1 / 4`. For any `H : ℕ`,
+the fraction of arrays where every active term has a hit and `m * H` active terms have
+pairwise disjoint hit sets is at most `(1 / 2) ^ H`. -/
+theorem card_disjoint_hits_le {H : ℕ} (hm : 1 ≤ m) (B : Finset (∀ a, V a))
     (hw : ∀ t ∈ F, #t.pos + #t.neg ≤ m)
     (hc : ∀ t ∈ F, Disjoint t.pos t.neg)
     (hh : ∀ X ∈ B, ∀ t ∈ F, t.Active X → (t.hits X).Nonempty)
@@ -465,6 +404,9 @@ theorem card_disjoint_hits_le {H : ℕ} (hm : 1 ≤ m) (hH : 1 ≤ H) (B : Finse
     (hsmall : (m : ℝ) * (∑ a, (Fintype.card (V a) : ℝ)⁻¹) ≤ 1 / 4) :
     (B.card : ℝ) ≤ Fintype.card (∀ a, V a) * (1 / 2 : ℝ) ^ H := by
   classical
+  rcases Nat.eq_zero_or_pos H with rfl | hH
+  · rw [pow_zero, mul_one]
+    exact_mod_cast B.card_le_univ
   let w : A → ℝ := fun a => (m : ℝ) * (Fintype.card (V a) : ℝ)⁻¹
   have hw_nonneg : ∀ a ∈ (univ : Finset A), 0 ≤ w a := fun a _ => by unfold w; positivity
   have hw_sum : ∑ a ∈ (univ : Finset A), w a ≤ 1 / 4 := by
@@ -497,10 +439,13 @@ theorem card_disjoint_hits_le {H : ℕ} (hm : 1 ≤ m) (hH : 1 ≤ H) (B : Finse
           have hHle : H ≤ h := (mem_Icc.mp hh').1
           exact ⟨fun ⟨_, hc⟩ => hc, fun hc => ⟨hc ▸ hHle, hc⟩⟩
         rw [hpart]
-        refine (sum_le_sum fun h _ =>
-          (sum_powersetCard_prod_le univ w hw_nonneg h).trans
-            (pow_le_pow_left₀ (sum_nonneg hw_nonneg) hw_sum h)).trans ?_
-        exact geometric_tail_le H (Fintype.card A) hH
+        refine (sum_le_sum fun h _ => ?_).trans (geometric_tail_le H (Fintype.card A) hH)
+        have hfac : (1 : ℝ) ≤ (h.factorial : ℝ) := by exact_mod_cast Nat.factorial_pos h
+        have hsym := Cslib.Probability.factorial_mul_sum_powersetCard_prod_le univ w hw_nonneg h
+        have hnonneg : 0 ≤ ∑ J ∈ powersetCard h (univ : Finset A), ∏ a ∈ J, w a :=
+          sum_nonneg fun J _ => prod_nonneg fun a _ => hw_nonneg a (mem_univ a)
+        exact (le_mul_of_one_le_left hnonneg hfac).trans
+          (hsym.trans (pow_le_pow_left₀ (sum_nonneg hw_nonneg) hw_sum h))
 
 end Counting
 
