@@ -27,8 +27,6 @@ specializing or rebuilding the circuit.
   visible seeds while keeping both the circuit cut and genuinely hidden inputs fixed.
 * `abs_correlation_seededQuadForms_le_of_witnessTailSecondMoment` uses a second witness-tail
   moment and Jensen's inequality to remove the additive `d + 3` loss from the rank gap.
-* `abs_correlation_seededQuadForms_le_of_witnessAverageTail` obtains the same smaller rank gap
-  from the first tail moment alone, using the binomial-basis Frobenius estimate on each seed.
 -/
 
 public section
