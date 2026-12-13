@@ -7,15 +7,16 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Computational.BonehBoyenSig.Security
+import CslibFrontier.Crypto.Computational.BonehBoyenSig.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-!
-# Tests and nonvacuity witness for Weak Boneh–Boyen `WeakCMA` security
+# Tests and nonvacuity witness for Weak and Full Boneh–Boyen concrete and asymptotic security
 
 Private tests for `CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH`,
-`CslibFrontier.Crypto.Computational.BonehBoyenSig.Security`, and ordinary-import exposure
+`CslibFrontier.Crypto.Computational.BonehBoyenSig.Security`,
+`CslibFrontier.Crypto.Computational.BonehBoyenSig.Concrete`, and ordinary-import exposure
 for `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`:
 
 * `inputReadingForger`, `inputReadingForger_isPPT`, and `qsdhAdversary_inputReadingForger_isPPT`:
@@ -31,8 +32,9 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.BonehBoyenSigSecurity
 
-open Cslib Cslib.Crypto Cslib.Crypto.BonehBoyenSig Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal
+open Cslib Cslib.Crypto Cslib.Crypto.BonehBoyenSig Cslib.Probability Probability.ControlTime
+  Turing.MultiTapeTM
+open scoped ENNReal NNReal
 
 /-! ### Non-trivial input-reading `WeakForger.IsPPT` witness -/
 
@@ -160,5 +162,63 @@ private example (P : PairingGroupFamily) (deg : ℕ → ℕ) (A : WeakForger P) 
     ProbComp.eval (qsdhAdversary P deg A n inp) = PMF.pure (0, []) := by
   simp only [qsdhAdversary, hcommit, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hlt,
     ↓reduceIte]
+
+/-! ### Concrete bounds, finite-control transfers, and 0-query refutations (`#4088`) -/
+
+private example : weakCmaConcreteSlack 2 < 1 :=
+  weakCmaConcreteSlack_lt_one le_rfl
+
+private example : fullCmaConcreteSlack 1 ((10 : ℝ≥0)⁻¹) 5 < 1 :=
+  fullCmaConcreteSlack_lt_one (by decide) le_rfl (by decide) (by decide)
+
+private example (P : PairingGroupFamily) (deg : ℕ → ℕ) (d : P.G₀.Desc) :
+    ¬ Game.SuccWithin (qsdhGame P deg (fun _ => PMF.pure d)) (fun _ (_ : Unit) _ => True)
+      (fun _ (_ : Unit) => ((P.G₀.order d + 1 : ℕ) : ℝ≥0)⁻¹) := by
+  refine not_qsdh_succWithin_of_guessGen P deg (fun _ => PMF.pure d) (n := 0) (r := ())
+    (fun _ _ => trivial) ?_
+  have hsum : (∑' d' : P.G₀.Desc, (PMF.pure d) d' * ((P.G₀.order d' : ℝ≥0∞)⁻¹)).toNNReal =
+      (P.G₀.order d : ℝ≥0)⁻¹ := by
+    simp [ENNReal.toNNReal_inv]
+  rw [hsum]
+  exact inv_strictAnti₀ (Nat.cast_pos.mpr (P.G₀.prime_order d).pos) (by norm_num)
+
+private example (P : PairingGroupFamily) (decodeG1Exp : P.G₀.Desc × List Bool → ℕ)
+    (n : ℕ) (pk : FullPublicKeyWord P) :
+    (fullZeroQueryDLogForger P decodeG1Exp n pk).IsQueryBounded 0 :=
+  isQueryBounded_fullZeroQueryDLogForger P decodeG1Exp n pk
+
+private example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    (decodeG1Exp : P.G₀.Desc × List Bool → ℕ)
+    (hExpPoly : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat)
+    (hExp : ∀ d (s : ZMod (P.G₀.order d)),
+      (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
+    (n : ℕ) :
+    ¬ Game.SuccWithin (weakCmaGame P setup) (fun _ (_ : Unit) _ => True)
+        (fun _ (_ : Unit) => (1 : ℝ≥0) / 2) ∧
+      ¬ Game.SuccWithin (fullEufCmaWordGame P setup)
+        (fun _ (_ : Unit) _ => True) (fun _ (_ : Unit) => (1 : ℝ≥0) / 2) ∧
+      ¬ Game.SuccWithin (fullSufCmaWordGame P setup)
+        (fun _ (_ : Unit) _ => True) (fun _ (_ : Unit) => (1 : ℝ≥0) / 2) :=
+  ⟨not_weakCma_succWithin_of_zeroQueryDLog P setup hExpPoly hExp (n := n) (r := ())
+      (fun _ _ => trivial) (by norm_num),
+    not_fullEufCma_succWithin_of_zeroQueryDLog P setup hExpPoly hExp (n := n) (r := ())
+      (fun _ _ _ => trivial) (by norm_num),
+    not_fullSufCma_succWithin_of_zeroQueryDLog P setup hExpPoly hExp (n := n) (r := ())
+      (fun _ _ _ => trivial) (by norm_num)⟩
+
+private example (P : DecodablePairingGroupFamily) (deg qₛ : ℕ → ℕ)
+    (setup : ℕ → PMF P.G₀.Desc) {εQSDH : ℕ → ControlProfile → ℝ≥0}
+    (hQSDH : Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup)
+      (WithinQSDHControl P.toPairingGroupFamily) εQSDH) :
+    Game.SuccWithin (weakCmaGame P setup)
+        (WithinWeakControlResources P.toPairingGroupFamily deg setup)
+        (weakCmaConcreteError εQSDH) ∧
+      Game.SuccWithin (fullSufCmaWordGame P setup) (WithinFullControlResources P deg qₛ setup)
+        (fullCmaConcreteError P.toPairingGroupFamily qₛ setup εQSDH) ∧
+      Game.SuccWithin (fullEufCmaWordGame P setup) (WithinFullControlResources P deg qₛ setup)
+        (fullCmaConcreteError P.toPairingGroupFamily qₛ setup εQSDH) :=
+  ⟨weakCma_succWithin_of_control P deg setup hQSDH,
+    fullSufCma_succWithin_of_control P deg qₛ setup hQSDH,
+    fullEufCma_succWithin_of_control P deg qₛ setup hQSDH⟩
 
 end CslibFrontierTests.Crypto.BonehBoyenSigSecurity
