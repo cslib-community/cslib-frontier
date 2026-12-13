@@ -24,8 +24,12 @@ row and retains both its label and its port bit.
 
 * `Cslib.Circuits.Boolean.copyChainWordGate_at`: the word at an occupied label
   implements that row's operation.
+* `Cslib.Circuits.Boolean.copyChainActiveWordEquiv`: occupied words are indexed
+  by the finite row positions. `copyChainActiveWordEquiv_index` recovers the numeric label.
 * `Cslib.Circuits.Boolean.copyChainWordSupply_at`: decoding the injective word supplier
   recovers the row's supplying port.
+* `Cslib.Circuits.Boolean.copyChainWordGate_equations_iff`: the word equations are
+  exactly the emitted row equations under the indexing equivalence.
 -/
 
 public section
@@ -54,17 +58,28 @@ theorem copyChainWordGate_at {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 ^ 
       some rows[row.val].eval := by
   simp [copyChainWordGate]
 
-private def copyChainActiveRow {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 ^ w))
-    (inputs : ℕ) (rows : List CopyChainGateRow) :
-    {word // (copyChainWordGate index inputs rows word).isSome} ↪ Fin rows.length where
-  toFun word := ⟨(index word.val).val - inputs,
+/-- With room for all rows, row positions correspond exactly to words carrying gates. -/
+@[expose] def copyChainActiveWordEquiv {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 ^ w))
+    (inputs : ℕ) (rows : List CopyChainGateRow) (hroom : inputs + rows.length ≤ 2 ^ w) :
+    Fin rows.length ≃ {word // (copyChainWordGate index inputs rows word).isSome} where
+  toFun row := ⟨index.symm ((Fin.natAdd inputs row).castLE hroom), by
+    rw [copyChainWordGate_at index inputs rows hroom row]
+    rfl⟩
+  invFun word := ⟨(index word.val).val - inputs,
     ((copyChainWordGate_isSome_iff index inputs rows word.val).mp word.property).2⟩
-  inj' := by
-    intro a b h
-    have ha := ((copyChainWordGate_isSome_iff index inputs rows a.val).mp a.property).1
-    have hb := ((copyChainWordGate_isSome_iff index inputs rows b.val).mp b.property).1
-    have he : (index a.val).val - inputs = (index b.val).val - inputs := congrArg Fin.val h
-    exact Subtype.ext (index.injective (Fin.ext (by omega)))
+  left_inv row := Fin.ext (by simp)
+  right_inv word := by
+    have h := ((copyChainWordGate_isSome_iff index inputs rows word.val).mp word.property).1
+    apply Subtype.ext (index.injective (Fin.ext ?_))
+    rw [Equiv.apply_symm_apply]
+    exact Nat.add_sub_of_le h
+
+/-- The occupied word encodes its row label, offset by the input count. -/
+theorem copyChainActiveWordEquiv_index {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 ^ w))
+    (inputs : ℕ) (rows : List CopyChainGateRow) (hroom : inputs + rows.length ≤ 2 ^ w)
+    (row : Fin rows.length) :
+    (index (copyChainActiveWordEquiv index inputs rows hroom row).val).val = inputs + row.val :=
+  congrArg Fin.val (index.apply_symm_apply ((Fin.natAdd inputs row).castLE hroom))
 
 /-- Assign the supplying word and bit to every occupied pin. The bounds on the original
 arguments and on the word capacity ensure that the row suppliers fit and are injective. -/
@@ -75,13 +90,17 @@ def copyChainWordSupply {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 ^ w))
     ({word // (copyChainWordGate index inputs (copyChainGateRows inputs gates) word).isSome} ×
       ZMod 2) ↪ ((Fin w → ZMod 2) × ZMod 2) :=
   let rows := copyChainGateRows inputs gates
+  have hrows : inputs + rows.length ≤ 2 ^ w := by
+    rw [show rows.length = 3 * gates.length from length_copyChainGateRows inputs gates]
+    omega
   have hs := copyChainGateRows_supply_spec inputs gates hargs
   let numericSupply : (Fin rows.length × Bool) ↪ (Fin (2 ^ w) × Bool) :=
     ⟨fun p => (⟨(rows[p.1.val].supply p.2).1, (hs.2 p).trans_le hroom⟩,
         (rows[p.1.val].supply p.2).2),
       fun a b h => hs.1 (Prod.ext (congrArg (Fin.val ∘ Prod.fst) h)
         (congrArg (Prod.snd : Fin (2 ^ w) × Bool → Bool) h))⟩
-  ((copyChainActiveRow index inputs rows).prodMap BitString.bitEquiv.toEquiv.toEmbedding
+  ((copyChainActiveWordEquiv index inputs rows hrows).symm.toEmbedding.prodMap
+    BitString.bitEquiv.toEquiv.toEmbedding
     |>.trans numericSupply).trans
       (index.symm.toEmbedding.prodMap BitString.bitEquiv.symm.toEquiv.toEmbedding)
 
@@ -104,10 +123,9 @@ theorem copyChainWordSupply_at {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 
     ((index supply.1).val, BitString.bitEquiv supply.2) =
       rows[row.val].supply (BitString.bitEquiv pin) := by
   intro rows hrows word active supply
-  let slot := copyChainActiveRow index inputs rows ⟨word, active⟩
-  have hslot : slot = row := Fin.ext (by
-    change (index word).val - inputs = row.val
-    simp [word])
+  let positions := copyChainActiveWordEquiv index inputs rows hrows
+  let slot := positions.symm ⟨word, active⟩
+  have hslot : slot = row := positions.symm_apply_apply row
   calc
     _ = rows[slot.val].supply (BitString.bitEquiv pin) := by
       let source := rows[slot.val].supply (BitString.bitEquiv pin)
@@ -118,6 +136,56 @@ theorem copyChainWordSupply_at {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 
         BitString.bitEquiv (BitString.bitEquiv.symm source.2)) = source
       simp
     _ = _ := congrArg (fun j : Fin rows.length => rows[j.val].supply (BitString.bitEquiv pin)) hslot
+
+/-- Evaluating words by their numeric labels satisfies the word gate equations exactly
+when the numeric valuation satisfies every emitted row. -/
+theorem copyChainWordGate_equations_iff {w : ℕ} (index : (Fin w → ZMod 2) ≃ Fin (2 ^ w))
+    (inputs : ℕ) (gates : List (Op × List ℕ))
+    (hargs : ∀ gate ∈ gates, ∀ j ∈ gate.2, j < inputs + gates.length)
+    (hroom : inputs + 5 * gates.length ≤ 2 ^ w) (val : ℕ → Bool) :
+    let rows := copyChainGateRows inputs gates
+    let gate := copyChainWordGate index inputs rows
+    let supply := copyChainWordSupply index inputs gates hargs hroom
+    (∀ g f (hf : gate g = some f),
+      val (index g).val =
+        f (val (index (supply (⟨g, congrArg Option.isSome hf⟩, 0)).1).val)
+          (val (index (supply (⟨g, congrArg Option.isSome hf⟩, 1)).1).val)) ↔
+    ∀ r : Fin rows.length, let row := rows[r.val]
+      val (inputs + r.val) = row.eval (val row.inputZero.1) (val row.inputOne.1) := by
+  intro rows gate supply
+  have hrows : inputs + rows.length ≤ 2 ^ w := by
+    change inputs + (copyChainGateRows inputs gates).length ≤ _
+    rw [length_copyChainGateRows]
+    omega
+  let positions := copyChainActiveWordEquiv index inputs rows hrows
+  let word (r : Fin rows.length) := (positions r).val
+  have hgate (r : Fin rows.length) : gate (word r) = some rows[r.val].eval :=
+    copyChainWordGate_at index inputs rows hrows r
+  have hindex (r : Fin rows.length) : (index (word r)).val = inputs + r.val :=
+    copyChainActiveWordEquiv_index index inputs rows hrows r
+  have hport (r : Fin rows.length) (b : ZMod 2) :
+      (index (supply (⟨word r, congrArg Option.isSome (hgate r)⟩, b)).1).val =
+        (rows[r.val].supply (BitString.bitEquiv b)).1 :=
+    congrArg Prod.fst (copyChainWordSupply_at index inputs gates hargs hroom r b)
+  have hrow (r : Fin rows.length) :
+      (val (index (word r)).val =
+        rows[r.val].eval
+          (val (index (supply (⟨word r, congrArg Option.isSome (hgate r)⟩, 0)).1).val)
+          (val (index (supply (⟨word r, congrArg Option.isSome (hgate r)⟩, 1)).1).val)) ↔
+      val (inputs + r.val) =
+        rows[r.val].eval (val rows[r.val].inputZero.1) (val rows[r.val].inputOne.1) := by
+    rw [hindex, hport, hport]
+    rfl
+  constructor
+  · intro hg r
+    exact (hrow r).mp (hg _ _ (hgate r))
+  · intro hr g f hf
+    have hg : (gate g).isSome := congrArg Option.isSome hf
+    obtain ⟨r, he⟩ := positions.surjective ⟨g, hg⟩
+    obtain ⟨r', rfl⟩ : ∃ r', word r' = g := ⟨r, congrArg Subtype.val he⟩
+    have he : rows[r'.val].eval = f := Option.some.inj ((hgate r').symm.trans hf)
+    subst f
+    exact (hrow r').mpr (hr r')
 
 /-- The input and spare have no gate. The original AND uses both inputs, while a copy
 keeps its first input even when the second is false. -/
