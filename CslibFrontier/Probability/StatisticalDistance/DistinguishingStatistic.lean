@@ -9,7 +9,7 @@ module
 
 public import Cslib.Init
 public import Cslib.Probability.StatisticalDistance
-import CslibFrontier.Probability.PMF
+public import CslibFrontier.Probability.PMF.Variance
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -35,8 +35,6 @@ This module proves the distinguishing-statistic lower bound on total-variation d
 
 ## Main results
 
-* `Cslib.Probability.PMF.sum_mul_sub_sq`: parallel-axis identity
-  `E[(f - c)²] = Var(f) + (E[f] - c)²`.
 * `Cslib.Probability.PMF.one_sub_dist_mul_sq_sub_expect_le`: division-free variance–total-variation
   inequality.
 * `Cslib.Probability.PMF.one_sub_four_div_four_add_sq_le_dist`: sharpened distinguishing-statistic
@@ -57,33 +55,17 @@ namespace Cslib.Probability.PMF
 
 open Finset
 
-/-- Parallel-axis identity for finite distributions: the second moment of `f` about `c` equals the
-variance of `f` plus `(E_p[f] - c)²`. -/
-theorem sum_mul_sub_sq {α : Type*} [Fintype α] (p : PMF α) (f : α → ℝ) (c : ℝ) :
-    ∑ a, (p a).toReal * (f a - c) ^ 2 =
-      ∑ a, (p a).toReal * (f a - ∑ b, (p b).toReal * f b) ^ 2 +
-        ((∑ b, (p b).toReal * f b) - c) ^ 2 := by
-  set m := ∑ b, (p b).toReal * f b
-  have hmid : ∑ a, (p a).toReal * (2 * (m - c) * (f a - m)) = 0 := by
-    simp_rw [mul_left_comm _ (2 * (m - c)), ← Finset.mul_sum, mul_sub, sum_sub_distrib, ← sum_mul,
-      sum_toReal, one_mul, m, sub_self, mul_zero]
-  have hexp : ∀ a, (p a).toReal * (f a - c) ^ 2 =
-      (p a).toReal * (f a - m) ^ 2 + (p a).toReal * (2 * (m - c) * (f a - m)) +
-        (p a).toReal * (m - c) ^ 2 := fun a => by ring
-  simp_rw [hexp, sum_add_distrib, hmid, add_zero, ← sum_mul, sum_toReal, one_mul]
-
 /-- **Variance–total-variation inequality**: for any distributions `μ, ν` on a finite type and any
 observable `f`, `(1 - dist μ ν) (E_μ[f] - E_ν[f])² ≤ 2 (Var_μ(f) + Var_ν(f)) · dist μ ν`. -/
 theorem one_sub_dist_mul_sq_sub_expect_le {α : Type*} [Fintype α] (μ ν : PMF α) (f : α → ℝ) :
-    (1 - dist μ ν) * ((∑ a, (μ a).toReal * f a) - ∑ a, (ν a).toReal * f a) ^ 2 ≤
-      2 * ((∑ a, (μ a).toReal * (f a - ∑ b, (μ b).toReal * f b) ^ 2) +
-        (∑ a, (ν a).toReal * (f a - ∑ b, (ν b).toReal * f b) ^ 2)) * dist μ ν := by
-  set m₁ := ∑ a, (μ a).toReal * f a
-  set m₂ := ∑ a, (ν a).toReal * f a
+    (1 - dist μ ν) * (expect μ f - expect ν f) ^ 2 ≤
+      2 * (variance μ f + variance ν f) * dist μ ν := by
+  set m₁ := expect μ f
+  set m₂ := expect ν f
   set c := (m₁ + m₂) / 2
   have hdiff : m₁ - m₂ = ∑ a, ((μ a).toReal - (ν a).toReal) * (f a - c) := by
     simp only [sub_mul, mul_sub, sum_sub_distrib, ← sum_mul, sum_toReal, sub_self, sub_zero,
-      m₁, m₂]
+      m₁, m₂, expect]
   have hcs := Finset.sum_sq_le_sum_mul_sum_of_sq_le_mul (s := Finset.univ)
     (r := fun a => ((μ a).toReal - (ν a).toReal) * (f a - c))
     (f := fun a => |(μ a).toReal - (ν a).toReal|)
@@ -101,10 +83,11 @@ theorem one_sub_dist_mul_sq_sub_expect_le {α : Type*} [Fintype α] (μ ν : PMF
   have hdist : ∑ a, |(μ a).toReal - (ν a).toReal| = 2 * dist μ ν := by
     rw [dist_eq]; ring
   have hvar : ∑ a, ((μ a).toReal + (ν a).toReal) * (f a - c) ^ 2 =
-      (∑ a, (μ a).toReal * (f a - m₁) ^ 2) + (∑ a, (ν a).toReal * (f a - m₂) ^ 2) +
-        (m₁ - m₂) ^ 2 / 2 := by
+      variance μ f + variance ν f + (m₁ - m₂) ^ 2 / 2 := by
     simp_rw [add_mul, sum_add_distrib]
-    rw [sum_mul_sub_sq μ f c, sum_mul_sub_sq ν f c]
+    change expect μ (fun a => (f a - c) ^ 2) + expect ν (fun a => (f a - c) ^ 2) =
+      variance μ f + variance ν f + (m₁ - m₂) ^ 2 / 2
+    rw [expect_sub_sq μ f c, expect_sub_sq ν f c]
     dsimp only [m₁, m₂, c]
     ring
   rw [← hdiff, hdist, hvar] at hcs
@@ -119,12 +102,11 @@ Because `(Var_μ(f) + Var_ν(f)) / 2 ≤ max (Var_μ(f)) (Var_ν(f))` and
 ([LevinPeres2017], Section 7.3, printed p. 93 / PDF p. 109). -/
 theorem one_sub_four_div_four_add_sq_le_dist {α : Type*} [Fintype α] (μ ν : PMF α) (f : α → ℝ)
     {σ r : ℝ} (hσ : 0 < σ) (hr : 0 ≤ r)
-    (hvar : (∑ a, (μ a).toReal * (f a - ∑ b, (μ b).toReal * f b) ^ 2 +
-        ∑ a, (ν a).toReal * (f a - ∑ b, (ν b).toReal * f b) ^ 2) / 2 ≤ σ ^ 2)
-    (hsep : r * σ ≤ |(∑ a, (μ a).toReal * f a) - ∑ a, (ν a).toReal * f a|) :
+    (hvar : (variance μ f + variance ν f) / 2 ≤ σ ^ 2)
+    (hsep : r * σ ≤ |expect μ f - expect ν f|) :
     1 - 4 / (4 + r ^ 2) ≤ dist μ ν := by
   have h1d : 0 ≤ 1 - dist μ ν := sub_nonneg.mpr (dist_le_one μ ν)
-  have hsq : r ^ 2 * σ ^ 2 ≤ ((∑ a, (μ a).toReal * f a) - ∑ a, (ν a).toReal * f a) ^ 2 := by
+  have hsq : r ^ 2 * σ ^ 2 ≤ (expect μ f - expect ν f) ^ 2 := by
     have := pow_le_pow_left₀ (mul_nonneg hr hσ.le) hsep 2
     simpa only [mul_pow, sq_abs] using this
   have hmain := one_sub_dist_mul_sq_sub_expect_le μ ν f
