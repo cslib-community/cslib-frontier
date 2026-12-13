@@ -31,7 +31,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import CslibFrontier.Foundations.Data.List.LookupBEq
-import CslibFrontier.Tactic.EncLen
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
