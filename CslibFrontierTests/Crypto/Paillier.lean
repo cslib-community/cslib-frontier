@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.Paillier
+import CslibFrontier.Crypto.Computational.Paillier.Concrete
 import CslibFrontier.Crypto.Computational.Paillier.Finite
 import CslibFrontier.Crypto.Computational.Paillier.ModulusGeneration
 import CslibFrontier.Crypto.Computational.Paillier.Statistical
@@ -22,19 +23,22 @@ set_option linter.privateModule false
 # Concrete and Boundary Tests for Paillier Encryption
 
 Consolidates concrete witnesses for `Paillier`, `Paillier.Finite`, `Paillier.ModulusGeneration`,
-and `Paillier.Statistical`:
+`Paillier.Statistical`, and `Paillier.Concrete`:
 1. [KatzLindell2020] Example 15.12 (`N = 187`), homomorphic addition modulo `143`, and message
    range boundaries (`validMessages` at `142` vs `143`).
 2. Balanced-modulus predicate boundaries (`isBalancedModulusPair`) and small-`n` fallback.
 3. Statistical homomorphism bound (`5 / 8` at `N = 143, n = 4`) and a concrete negative witness
    showing exact fixed-ciphertext rerandomization fails at `N = 35, n = 0` (`23 / 64` vs `1 / 32`).
+4. Concrete finite-control IND-CPA non-vacuous native regime (`n = 12`), exact `advantage = 1`
+   breaks on fixed `d143` and `nativeKeyGen` (`n = 0, 2`), and `factorToDCR` `WithinDCRControl`
+   break.
 -/
 
 namespace CslibFrontierTests.Crypto.Paillier
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Paillier BalancedModulus
-open Turing.MultiTapeTM
-open scoped ENNReal
+open Turing.MultiTapeTM Encryption
+open scoped ENNReal NNReal
 
 /-! ### 1. Concrete arithmetic, homomorphism, and message-range boundaries -/
 
@@ -144,5 +148,66 @@ private theorem exists_fixed_ciphertext_law_ne :
     have hm := congrArg (fun μ : PMF (List Bool) => (μ (encNat 1)).toReal) h
     rw [product_mass, fresh_mass] at hm
     norm_num at hm
+
+/-! ### 3. Concrete finite-control IND-CPA regime and sharpness breaks -/
+
+-- Non-vacuous regime for `indcpaControlWithin_nativePaillier`: at `n = 12`, the additive key-gen
+-- and dyadic-sampling error `(12 * n ^ 2 + 12 * n + 14) / 2 ^ n = 1886 / 4096 < 1`.
+example : ((12 * 12 ^ 2 + 12 * 12 + 14 : ℕ) : ℝ≥0) / 2 ^ 12 < 1 := by norm_num
+
+-- At `n = 0` and `n = 2`, `nativeKeyGen` is broken with exact advantage `1`, refuting any `< 1 / 2`
+-- finite-control IND-CPA bound on `WithinStageControl`.
+example :
+    Encryption.advantage (gameOn validMessages nativeKeyGen encrypt (totientCPAAdv 5 7)) 0 = 1 ∧
+      Encryption.advantage
+        (gameOn validMessages nativeKeyGen encrypt (totientCPAAdv 5 7)) 2 = 1 :=
+  ⟨advantage_nativeGame_totientCPAAdv_lt_three (by decide),
+    advantage_nativeGame_totientCPAAdv_lt_three (by decide)⟩
+
+example :
+    ∃ B : StageControlProfile, PolynomiallyBounded B.choose.profile ∧
+      PolynomiallyBounded B.guess.profile ∧
+      (∀ m, WithinStageControl encNat m B (totientCPAAdv 5 7)) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun adv k => ProbComp.eval (gameOn validMessages nativeKeyGen encrypt adv false k))
+        (fun adv k => ProbComp.eval (gameOn validMessages nativeKeyGen encrypt adv true k))
+        (WithinStageControl encNat) (fun _ _ => 1 / 2) := by
+  obtain ⟨B, h1, h2, hw, hnot⟩ :=
+    not_indcpaControlWithin_native_lt_three (ε := fun _ _ => (1 / 2 : ℝ≥0)) (by decide : 0 < 3)
+  exact ⟨B, h1, h2, hw, hnot (by norm_num)⟩
+
+-- At fixed modulus `d143` (`N = 143`), `totientCPAAdv 11 13` breaks `(keyGen fun _ => pure d143)`
+-- with exact advantage `1`, and constant factorer `(11, 13)` breaks `WithinDCRControl` below
+-- `1 - 143⁻¹`.
+example :
+    ∃ B : StageControlProfile, PolynomiallyBounded B.choose.profile ∧
+      PolynomiallyBounded B.guess.profile ∧
+      ¬ Game.IndistinguishableWithin
+        (fun adv k =>
+          ProbComp.eval (gameOn validMessages (keyGen fun _ => pure d143) encrypt adv false k))
+        (fun adv k =>
+          ProbComp.eval (gameOn validMessages (keyGen fun _ => pure d143) encrypt adv true k))
+        (WithinStageControl encNat) (fun _ _ => 1 / 2) := by
+  obtain ⟨B, h1, h2, _, hnot⟩ :=
+    not_indcpaControlWithin_fixedModulus d143 (ε := fun _ _ => (1 / 2 : ℝ≥0)) 0
+  exact ⟨B, h1, h2, hnot (by norm_num)⟩
+
+example :
+    ∃ b : Probability.ControlTime.ControlProfile, PolynomiallyBounded b.profile ∧
+      ¬ Game.IndistinguishableWithin (dcrRealGame fun _ => PMF.pure d143)
+        (dcrRandomGame fun _ => PMF.pure d143) WithinDCRControl
+        (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  obtain ⟨b, hb, _, hnot⟩ := not_dcrControlWithin_of_factorer (fun _ => PMF.pure d143)
+    (fun _ _ => pure (11, 13)) (ComputableInPolyTime.const (11, 13)).isPPTOn
+    (ε := fun _ _ => (1 / 2 : ℝ≥0)) 0 143 (by decide)
+    (fun d hd => by simp only [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; rfl)
+    (fun d hd ab hab => by
+      simp only [PMF.support_pure, Set.mem_singleton_iff, ProbComp.eval_pure] at hd hab
+      subst hd; subst hab
+      exact ⟨by decide, by decide, rfl⟩)
+  exact ⟨b, hb, hnot (by
+    rw [← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; push_cast; norm_num)]
+    push_cast
+    norm_num)⟩
 
 end CslibFrontierTests.Crypto.Paillier
