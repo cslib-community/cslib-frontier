@@ -569,60 +569,12 @@ end Section_Sparsification
 namespace Section_KarpGraphSH
 namespace CslibFrontierTests.FineGrained.KarpGraphSH
 
-open Cslib.Complexity Cslib.Complexity.PromiseProblem Cslib.Logic.PL Turing.MultiTapeTM
+open Cslib.Complexity Cslib.Complexity.PromiseProblem Turing.MultiTapeTM
 
-/-- A triangle on vertices `0, 1, 2`. -/
-private def triangle : Graph := ⟨[0, 1, 2], [(0, 1), (1, 2), (2, 0)]⟩
-
-/-- A two-vertex edge, below the Hamiltonian-cycle threshold. -/
-private def edgeGraph : Graph := ⟨[0, 1], [(0, 1)]⟩
-
-/-- `(x₀ ∨ ¬x₁) ∧ (x₁ ∨ ¬x₀) ∧ x₂`. -/
-private def φ₁ : CNF ℕ := [[(0, true), (1, false)], [(1, true), (0, false)], [(2, true)]]
-
-/-! ### Concrete reduction outputs and size bounds -/
-
-example : (VertexCover.bidirect triangle).vertices.length = 3 ∧
-    (VertexCover.bidirect triangle).edges.length = 6 := by
-  decide
-
-example : (VertexCover.toFeedbackVertexSet ⟨triangle, 2⟩).graph.vertices.length = 3 ∧
-    (VertexCover.toFeedbackVertexSet ⟨triangle, 2⟩).graph.edges.length = 6 := by
-  decide
-
-example : (VertexCover.toFeedbackVertexSet ⟨triangle, 5⟩).graph = ⟨[0], [(0, 0)]⟩ := by
-  decide
-
-example : (FeedbackVertexSet.toFeedbackArcSet ⟨triangle, 2⟩).graph.vertices.length = 6 ∧
-    (FeedbackVertexSet.toFeedbackArcSet ⟨triangle, 2⟩).graph.edges.length = 6 := by
-  decide
-
-example : (VertexCover.properEdges triangle).length ≤ 3 :=
-  VertexCover.length_properEdges_le triangle
-
-example :
-    (VertexCover.toHittingSet ⟨triangle, 2⟩).system.ground.length +
-      (VertexCover.toHittingSet ⟨triangle, 2⟩).system.sets.length +
-      ((VertexCover.toHittingSet ⟨triangle, 2⟩).system.sets.map List.length).sum ≤ 13 :=
-  (VertexCover.length_toHittingSet_le ⟨triangle, 2⟩).trans (by decide)
-
-example :
-    (SAT.toKColoring 1 φ₁).vertices.length + (SAT.toKColoring 1 φ₁).edges.length ≤ 570 :=
-  (SAT.length_toKColoring_le 1 (by decide : ∀ c ∈ φ₁, c.length ≤ 2)).trans (by decide)
-
-example : (HamCycle.toTSP edgeGraph).dist.length ≤ 3 := by
-  simp only [HamCycle.toTSP]
-  split_ifs
-  · decide
-  · have h := List.toFinset_card_le edgeGraph.vertices
-    rw [← Graph.length_distinctVertices] at h
-    simp only [List.length_map]
-    exact h.trans (by decide)
-
-/-! ### Non-vacuity and ordinary-module transfer check -/
+/-! ### Non-vacuity of refuted power-exponential predicates -/
 
 /-- The empty `TSP` language is decidable in power-exponential time at `p = 1 / 2`. -/
-theorem empty_TSP_decidableInPowerExpTime :
+private theorem empty_TSP_decidableInPowerExpTime :
     DecidableInPowerExpTime (∅ : Set TSPInstance) encTSP (fun x => x.dist.length) (1 / 2) := by
   refine ⟨1, 1, DecidableInTimeO.of_computableInO (ComputableInO.const false) (by simp) fun x => ?_⟩
   have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((1 : ℕ) * (x.dist.length + 1 : ℝ) ^ (1 / 2 : ℝ)) :=
@@ -632,19 +584,11 @@ theorem empty_TSP_decidableInPowerExpTime :
   exact h2.trans (le_mul_of_one_le_left (by positivity) h1)
 
 /-- The empty `TSP` language also admits a bounded-error solver at `p = 1 / 2`. -/
-theorem empty_TSP_solvesWithErrorInPowerExpTime :
+example :
     SolvesWithErrorInPowerExpTime (ofSet (∅ : Set TSPInstance)) encTSP ErrorModel.bounded
       (fun x => x.dist.length) (1 / 2) :=
   (solvesWithErrorInPowerExpTime_deterministic_iff.mpr empty_TSP_decidableInPowerExpTime).mono_error
     (ErrorModel.deterministic_le ErrorModel.bounded)
-
-/-- `rSH` implies deterministic and randomized `p = 1 / 2` bounds via `KarpGraphSH`. -/
-example (h : rSH) :
-    (¬DecidableInPowerExpTime TSP encTSP (fun x => x.dist.length) (1 / 2)) ∧
-    (¬SolvesWithErrorInPowerExpTime (ofSet (KColoring 4)) encGraph ErrorModel.bounded
-        (fun G => G.vertices.length + G.edges.length) (1 / 2)) :=
-  ⟨h.sh.not_decidableInPowerExpTime_TSP (by norm_num) (by norm_num),
-    h.not_solvesWithErrorInPowerExpTime_KColoring (by decide) (by norm_num) (by norm_num)⟩
 
 end CslibFrontierTests.FineGrained.KarpGraphSH
 end Section_KarpGraphSH

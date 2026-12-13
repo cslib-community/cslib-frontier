@@ -241,7 +241,7 @@ theorem mem_properEdges {G : Graph} {e : ℕ × ℕ} :
     e ∈ properEdges G ↔ e ∈ G.edges ∧ e.1 ∈ G.vertices ∧ e.2 ∈ G.vertices ∧ e.1 ≠ e.2 := by
   simp only [properEdges, List.mem_filter, mem_declaredEdges, decide_eq_true_eq, and_assoc]
 
-/-- Every proper edge is a listed edge of `G`. -/
+/-- `G` has at most as many proper edges as listed edges. -/
 theorem length_properEdges_le (G : Graph) : (properEdges G).length ≤ G.edges.length :=
   (List.length_filter_le _ _).trans (List.length_filter_le _ _)
 
