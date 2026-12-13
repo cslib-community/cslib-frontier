@@ -8,92 +8,96 @@ module
 -- upstream: candidate
 
 public import Mathlib.Computability.NFA
-public import Mathlib.Data.Matrix.Mul
-public import CslibFrontier.Init
+public import CslibFrontier.Computability.Automata.Weighted.PowerSeries
+public import CslibFrontier.Computability.Automata.Weighted.Rep
 
 /-!
 # Matrix representation of NFA
 
-Yu [Yu1997, §2.2, Theorem 2.5], after Schützenberger, represents an NFA with a set `S` of start
-states (an NNFA; Mathlib's `NFA`) by the transition matrices `h(a)` with entry `(i, j)` equal to
-`1` iff `j ∈ δ(i, a)`, extended to words by `h(λ) = I` and `h(w a) = h(w) h(a)`, the start
-vector `π` and the final vector `ζ`. Then `w ∈ L(A)` iff `π h(w) ζ = 1` over the Boolean
-semiring.
+Yu [Yu1997, §2.2, Theorem 2.5] represents an NFA with a set `S` of start states (an NNFA;
+Mathlib's `NFA`) by the Boolean transition matrices `h(a)` with entry `(i, j)` equal to `1` iff
+`j ∈ δ(i, a)`, extended to words by `h(λ) = I` and `h(w a) = h(w) h(a)`, the start vector `π`
+and the final vector `ζ`. Then `w ∈ L(A)` iff `π h(w) ζ = 1` over the Boolean semiring.
 
-Here the matrices have entries in `ℕ`; a product of `0/1` matrices over `ℕ` is nonzero exactly
-where the Boolean product is `1` (its entries count paths), so the criterion reads
-`π h(w) ζ ≠ 0`.
+We package `(π, h, ζ)` as a linear representation `Cslib.Automata.Weighted.Rep` over the
+Boolean semiring `Cslib.Automata.Weighted.BoolSemiring`, so the realized series is
+`Rep.series`.
 
 ## Main definitions
 
-* `NFA.transMatrix M a`, `NFA.wordMatrix M w`, `NFA.startVec M`, `NFA.acceptVec M`.
+* `NFA.toRep M`: the linear representation `(π, h, ζ)` of `M` over the Boolean semiring.
 
 ## Main results
 
-* `NFA.wordMatrix_ne_zero_iff`: the entry `(i, j)` of `h(w)` is nonzero iff `j ∈ δ*({i}, w)`.
-* `NFA.mem_accepts_iff_matrix` [Yu1997, §2.2, Theorem 2.5].
+* `NFA.toRep_tail_eq_one_iff`: the weight `(h(w) ζ)_i` is `1` iff some accepting state is
+  reachable from `i` on `w`.
+* `NFA.mem_accepts_iff_series`: `w ∈ L(A)` iff the series of `M.toRep` is `1` at `w`.
+* `NFA.mem_accepts_iff_matrix` [Yu1997, §2.2, Theorem 2.5]: `w ∈ L(A)` iff `π h(w) ζ = 1`.
 
 ## References
 
 * [S. Yu, *Regular Languages*, Handbook of Formal Languages, Vol. 1, Ch. 2, §2.2][Yu1997]
 -/
 
-@[expose] public section
+public section
 
-open Matrix
+open Matrix Cslib.Automata.Weighted
 
 namespace NFA
 
-variable {α : Type*} {σ : Type*} [Fintype σ] [DecidableEq σ] (M : NFA α σ)
+variable {α : Type*} {σ : Type*} (M : NFA α σ)
 
 open Classical in
-/-- The transition matrix `h(a)`: entry `(i, j)` is `1` iff `j ∈ δ(i, a)`. -/
-noncomputable def transMatrix (a : α) : Matrix σ σ ℕ :=
-  fun i j => if j ∈ M.step i a then 1 else 0
+/-- The linear representation `(π, h, ζ)` of `M` over the Boolean semiring [Yu1997, §2.2]:
+`π_i = 1` iff `i` is a start state, `h(a)_{ij} = 1` iff `j ∈ δ(i, a)`, and `ζ_i = 1` iff `i` is
+final. -/
+@[expose] noncomputable def toRep : Rep BoolSemiring α σ where
+  lam i := if i ∈ M.start then 1 else 0
+  mu a i j := if j ∈ M.step i a then 1 else 0
+  gam i := if i ∈ M.accept then 1 else 0
 
-/-- The matrix `h(w) = h(a₁) ⋯ h(aₙ)` of a word. -/
-noncomputable def wordMatrix (w : List α) : Matrix σ σ ℕ :=
-  (w.map M.transMatrix).prod
+private theorem ite_eq_one_iff {p : Prop} [Decidable p] :
+    (if p then (1 : BoolSemiring) else 0) = 1 ↔ p := by
+  split_ifs with h
+  · exact ⟨fun _ => h, fun _ => rfl⟩
+  · exact ⟨fun e => absurd e BoolSemiring.zero_ne_one, fun e => absurd e h⟩
 
-open Classical in
-/-- The start vector `π`. -/
-noncomputable def startVec : σ → ℕ :=
-  fun i => if i ∈ M.start then 1 else 0
+private theorem lam_eq_one {i : σ} : M.toRep.lam i = 1 ↔ i ∈ M.start := by
+  classical exact ite_eq_one_iff
 
-open Classical in
-/-- The final vector `ζ`. -/
-noncomputable def acceptVec : σ → ℕ :=
-  fun i => if i ∈ M.accept then 1 else 0
+private theorem mu_eq_one {a : α} {i j : σ} : M.toRep.mu a i j = 1 ↔ j ∈ M.step i a := by
+  classical exact ite_eq_one_iff
 
-theorem wordMatrix_ne_zero_iff (w : List α) (i j : σ) :
-    M.wordMatrix w i j ≠ 0 ↔ j ∈ M.evalFrom {i} w := by
-  induction w using List.reverseRecOn generalizing j with
-  | nil =>
-    rw [wordMatrix, List.map_nil, List.prod_nil, Matrix.one_apply, evalFrom_nil,
-      Set.mem_singleton_iff]
-    simp [eq_comm]
-  | append_singleton w a ih =>
-    rw [wordMatrix, List.map_append, List.prod_append, List.map_singleton, List.prod_singleton,
-      ← wordMatrix, Matrix.mul_apply, evalFrom_append, evalFrom_singleton, mem_stepSet, Ne,
-      Finset.sum_eq_zero_iff]
-    push Not
-    simp only [Finset.mem_univ, true_and, mul_ne_zero_iff, ih, transMatrix]
-    simp
+private theorem gam_eq_one {i : σ} : M.toRep.gam i = 1 ↔ i ∈ M.accept := by
+  classical exact ite_eq_one_iff
 
-/-- **Matrix representation** [Yu1997, §2.2, Theorem 2.5]: `w ∈ L(A)` iff `π h(w) ζ ≠ 0`. -/
-theorem mem_accepts_iff_matrix (w : List α) :
-    w ∈ M.accepts ↔ M.startVec ᵥ* M.wordMatrix w ⬝ᵥ M.acceptVec ≠ 0 := by
-  have key : ∀ j, (M.startVec ᵥ* M.wordMatrix w) j ≠ 0 ↔ ∃ i ∈ M.start, j ∈ M.evalFrom {i} w := by
-    intro j
-    rw [vecMul, dotProduct, Ne, Finset.sum_eq_zero_iff]
-    push Not
-    simp only [Finset.mem_univ, true_and, mul_ne_zero_iff, wordMatrix_ne_zero_iff, startVec]
-    simp
-  rw [mem_accepts, evalFrom_eq_biUnion_singleton, dotProduct, Ne, Finset.sum_eq_zero_iff]
-  push Not
-  simp only [Finset.mem_univ, true_and, mul_ne_zero_iff, key, acceptVec, Set.mem_iUnion]
-  simp only [ne_eq, ite_eq_right_iff, one_ne_zero, imp_false, not_not, exists_prop]
-  tauto
+variable [Fintype σ]
+
+theorem toRep_tail_eq_one_iff (w : List α) (i : σ) :
+    M.toRep.tail w i = 1 ↔ ∃ j ∈ M.evalFrom {i} w, j ∈ M.accept := by
+  induction w generalizing i with
+  | nil => simp [Rep.tail, gam_eq_one]
+  | cons a w ih =>
+    rw [Rep.tail, mulVec, dotProduct, BoolSemiring.sum_eq_one_iff, evalFrom_cons,
+      evalFrom_eq_biUnion_singleton]
+    simp only [Finset.mem_univ, true_and, BoolSemiring.mul_eq_one_iff, ih, mu_eq_one,
+      stepSet, Set.mem_iUnion, Set.mem_singleton_iff, exists_prop]
+    aesop
+
+/-- `w ∈ L(A)` iff the series realized by `M.toRep` is `1` at `w`. -/
+theorem mem_accepts_iff_series (w : List α) : w ∈ M.accepts ↔ M.toRep.series w = 1 := by
+  rw [Rep.series, dotProduct, BoolSemiring.sum_eq_one_iff, mem_accepts,
+    evalFrom_eq_biUnion_singleton]
+  simp only [Finset.mem_univ, true_and, BoolSemiring.mul_eq_one_iff, toRep_tail_eq_one_iff,
+    lam_eq_one, Set.mem_iUnion, exists_prop]
+  aesop
+
+/-- **Matrix representation** [Yu1997, §2.2, Theorem 2.5]: over the Boolean semiring,
+`w ∈ L(A)` iff `π h(w) ζ = 1`, where `h(w) = h(a₁) ⋯ h(aₙ)`. -/
+theorem mem_accepts_iff_matrix [DecidableEq σ] (w : List α) :
+    w ∈ M.accepts ↔ M.toRep.lam ⬝ᵥ ((w.map M.toRep.mu).prod *ᵥ M.toRep.gam) = 1 := by
+  rw [mem_accepts_iff_series, Rep.series, ← List.append_nil w, Rep.tail_append, List.append_nil]
+  rfl
 
 end NFA
 

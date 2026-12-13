@@ -12,7 +12,7 @@ import CslibFrontier.Computability.Automata.NFAMatrix
 /-! # Collected results: matrix representation of NFA -/
 
 register_result "nfa-matrix-representation" where
-  title := "Matrix representation of NFA: w ∈ L(A) iff π h(w) ζ is nonzero"
+  title := "Matrix representation of NFA: w ∈ L(A) iff π h(w) ζ = 1 over the Boolean semiring"
   topic := "automata theory"
   sources := [
     { paper := Yu1997,
@@ -23,13 +23,14 @@ register_result "nfa-matrix-representation" where
     NFA.mem_accepts_iff_matrix
   ]
   corollaries := [
-    NFA.wordMatrix_ne_zero_iff
+    NFA.mem_accepts_iff_series,
+    NFA.toRep_tail_eq_one_iff
   ]
   review := .recorded
   scope := "NNFA (NFA with a set of start states) are Mathlib's NFA over a finite state type. \
-    The transition matrices h(a), the word matrices h(w) = h(a₁)⋯h(aₙ) (h(λ) = I), the start \
-    vector π and the final vector ζ are as in the chapter, but with entries in ℕ instead of the \
-    Boolean semiring: a product of 0/1 matrices over ℕ is nonzero exactly where the Boolean \
-    product is 1, so the chapter's π h(w) ζ = 1 becomes π h(w) ζ ≠ 0. The entry (i, j) of h(w) \
-    is nonzero iff j is reachable from i on w (NFA.wordMatrix_ne_zero_iff). The chapter cites \
-    [107] without proof."
+    NFA.toRep packages the start vector π, the transition matrices h(a) and the final vector ζ \
+    as a linear representation (Cslib.Automata.Weighted.Rep) over the two-element Boolean \
+    semiring (Cslib.Automata.Weighted.BoolSemiring), as in the chapter. The headline states \
+    π h(w) ζ = 1 with h(w) the product of the h(a) along w (h(λ) = I); equivalently the \
+    series of NFA.toRep is 1 at w (NFA.mem_accepts_iff_series). The chapter cites [107] \
+    (Salomaa, Jewels of Formal Language Theory) without proof."
