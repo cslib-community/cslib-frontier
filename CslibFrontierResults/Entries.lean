@@ -17,6 +17,10 @@ import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditioning
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredTranscriptDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditionalStates
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateInformation
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodCoordinates
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredGoodNormalization
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredLocalUnitary
+import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNormalizationWeights
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredCoordinateTraceDistance
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredPriorTraceDeviation
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredNoisyStates
@@ -12074,6 +12078,167 @@ register_result "anchored-prior-redraw-missing-winning-support" where
     the actual selected trials to their independent prior redraw. Outside-fleet source check \
     by coord-6b6b1583 at \
     https://github.com/cslib-community/cslib-frontier/pull/6681#pullrequestreview-6002931263."
+
+register_result "anchored-averaged-local-unitary-alignment" where
+  title := "Averaged local-unitary alignment of noisy checked-answer branches"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Coordinate-summed alignment step for Lemma 5.12, equations (29)–(31)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 22 and 27–28" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.exists_bob_taggedLocalUnitary_le,
+    Cslib.PCP.AnchoredDependency.exists_alice_taggedLocalUnitary_le,
+    Cslib.PCP.AnchoredDependency.exists_bob_anchorLocalUnitary_le,
+    Cslib.PCP.AnchoredDependency.exists_alice_anchorLocalUnitary_le
+  ]
+  scope := "Assuming positive checked-win support, proves division-free coordinate-summed \
+    squared alignment error bounds for the actual anchored tensor experiment with explicit \
+    dependence on the checked-win probability and answer alphabet, using scale factors \
+    α⁴ / 8 (sampled tag) and α⁵ / 8 (fixed anchor tag), trivial at α = 0. Errors use \
+    NormedSpace.normalize (which maps zero vectors to zero), and missing winning-support \
+    mass contributes to the bound. The fixed-message bounds align the doubly anchored \
+    branch to the singly anchored branch with the moving player's sampled question, with \
+    Alice's unitary acting on the second factor of the Bob-first branch. This is the \
+    averaged step prior to good-coordinate extraction, normalization-weight comparison, \
+    and repetition decay. Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6682#pullrequestreview-6002945832."
+
+register_result "anchored-good-local-alignment-coordinates" where
+  title := "Common good coordinates for the three anchored local alignments"
+  topic := "parallel repetition"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Lemma 5.12, equations (29)–(31)",
+      locator := "arXiv:1509.07466v2, §5.2, printed pp. 22 and 27–28" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.exists_good_alignment_coordinates
+  ]
+  scope := "For positive anchor rate, threshold and number of unchecked coordinates, choose \
+    the three unitary families and one set of coordinates satisfying all three mean vector \
+    error bounds. The uniform probability of the complement is bounded explicitly by the \
+    summed squared alignment bound divided by the coordinate count, squared threshold and \
+    alignment scale, with the fixed-tag and sampled-tag coefficients accounted for. The \
+    normalization-weight comparisons and the repeated-game strategy are subsequent steps. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6685#pullrequestreview-6002973255."
+
+register_result "anchored-unnormalized-winning-kernel-comparison" where
+  title := "Summed unnormalized winning-kernel step toward Claim 5.18"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Coordinate-summed winning-kernel step for Claim 5.18",
+      locator := "arXiv:1509.07466v2, §5.3, printed pp. 29–30" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.sum_restKernelWinL1_le
+  ]
+  scope := "Proof step leading toward the high-probability per-coordinate bounds in (57)–(59): \
+    sum over unchecked coordinates and average the selected prior question pair, comparing its \
+    original remaining-transcript kernel against the two-anchor kernel on the winning event \
+    before dividing by either conditional win probability. The scaled bound includes zero anchor \
+    rate and zero winning mass in an individual question slice. Source check by \
+    reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6689#pullrequestreview-6318264675."
+
+register_result "anchored-checked-branch-normalization-weights" where
+  title := "Summed normalization-ratio steps toward Lemma 5.17 and Claim 5.18"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Coordinate-summed normalization-ratio steps for Lemma 5.17 and Claim 5.18",
+      locator := "arXiv:1509.07466v2, §5.3, printed pp. 28–31, equations (57)–(59) and (66)–(67)" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.sum_restNormalizationRatioLoss_le,
+    Cslib.PCP.AnchoredDependency.sum_leftNoisyNormalizationRatioLoss_le,
+    Cslib.PCP.AnchoredDependency.weightedAnchorRestScore_eq_winMass_mul,
+    Cslib.PCP.AnchoredDependency.anchorBranchNorm_pos_of_mem_support
+  ]
+  scope := "Summed, win-mass-weighted proof steps for the actual repeated tensor-strategy \
+    transcript leading toward the high-probability per-coordinate bounds in (57)–(59). Average \
+    the ordinary and noisy squared norm-ratio losses over prior questions with the unnormalized \
+    two-anchor winning mass on the retained transcript (covering the noisy-mixture argument in \
+    (66)–(67)); at positive two-anchor win mass this equals that mass times the conditional \
+    expectation, and every sampled denominator is positive. Selecting common coordinates with \
+    conditional ratio bounds and constructing the strategy remain separate steps. Source check \
+    by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6689#pullrequestreview-6318264675."
+
+register_result "anchored-two-anchor-win-probability-deviation" where
+  title := "Deviation of the two-anchor win probability"
+  topic := "parallel repetition"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Equation (61) and the step after Claim 5.18",
+      locator := "arXiv:1509.07466v2, §5.3, printed pp. 29–30" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.sum_abs_anchorWinProbability_sub_le
+  ]
+  scope := "Sum the absolute deviations of the two-anchor conditional win probability from \
+    the original checked-win probability over all free coordinates. The prior two-anchor mass \
+    remains a factor on the left, so the estimate covers zero anchor rate and null slices. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6691#pullrequestreview-6002973346."
+
+register_result "anchored-common-alignment-normalization-coordinates" where
+  title := "Common good coordinates for alignment and conditional normalization"
+  topic := "parallel repetition"
+  sources := [
+    { paper := BavarianVidickYuen2022, theorem := "Lemmas 5.12 and 5.17, common good coordinates",
+      locator := "arXiv:1509.07466v2, §§5.2–5.4, printed pp. 22 and 28–31" }
+  ]
+  theorems := [
+    Cslib.PCP.AnchoredDependency.exists_good_normalization_coordinates,
+    Cslib.PCP.AnchoredDependency.exists_good_alignment_normalization_coordinates
+  ]
+  scope := "At positive anchor rate and thresholds, the common coordinate set retains three \
+    mean alignment estimates and two conditional mean squared norm-ratio estimates. Each \
+    two-anchor win probability is at least half the overall win probability. The explicit \
+    uniform bound covers the union of alignment and normalization failures. The change to \
+    the anchor-conditioned transcript law and the strategy construction remain separate. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6691#pullrequestreview-6002973346."
+
+register_result "anchored-two-anchor-remaining-transcript-distance" where
+  title := "Summed marginal-distance step leading to equation (68)"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Summed marginal bound leading to Equation (68)",
+      locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–32" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.sum_dist_anchorRest_marginal_le]
+  scope := "Proof step supplying the weighted sum used before the Markov step in (68): \
+    summed statistical distance from the winning remaining-transcript marginal to \
+    its two-anchor conditional law over the unchecked coordinates of the repeated tensor game. \
+    The bound retains the prior anchor weight, with the conditional PMF fallback at null pairs. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6003026221 \
+    and BVY v2 source check by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6318677963."
+
+register_result "anchored-alignment-under-two-anchor-conditioning" where
+  title := "Good-coordinate and change-of-law step for equations (68)–(73)"
+  topic := "nonlocal games"
+  sources := [
+    { paper := BavarianVidickYuen2022,
+      theorem := "Finite-threshold good-coordinate and change-of-law step for Equations (68)–(73)",
+      locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–32" }
+  ]
+  theorems := [Cslib.PCP.AnchoredDependency.exists_good_conditioned_alignment_coordinates]
+  scope := "Finite-threshold good-coordinate and change-of-law step for (68)–(73): \
+    for positive anchor rate and thresholds, one explicit uniform failure bound \
+    controls the three mean alignment errors and both conditional squared norm-ratio errors. \
+    The alignment means use the filtered two-anchor kernel, and each alignment threshold \
+    increases by at most twice the selected statistical-distance threshold. This step precedes \
+    constructing the strategy and deriving an exponential decay estimate. \
+    Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6003026221 \
+    and BVY v2 source check by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6318677963."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
