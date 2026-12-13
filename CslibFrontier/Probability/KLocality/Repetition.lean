@@ -82,6 +82,7 @@ private theorem local_of_supported_line {l : ℕ} {q : PMF (((J × ι) ⊕ Fin l
       exact hin _
     intro hx
     obtain ⟨j, hj⟩ := D.proper
+    change x ∈ S
     simpa only [φ, Sum.elim_inl, D.apply_none x j hj] using hout (φ x) hx j
   obtain ⟨E, hd, hn, hz, _⟩ := hq.exists_support_energy
   have h : HasSupportEnergy k q.support := ⟨E, hd, hn, hz⟩
