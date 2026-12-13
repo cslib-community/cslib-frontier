@@ -55,8 +55,8 @@ cslib-frontier #9669.
 * `Cslib.Complexity.SharpNFA.pair_prob_fixedReplicaUncapped`,
   `Cslib.Complexity.SharpNFA.variance_fixedReplicaUncapped_le`: canonical-prefix pairwise
   inclusion identity and variance bound (step toward [MeelDeColnet2025, §5, Lemma 5.3]).
-* `Cslib.Complexity.SharpNFA.prob_clipped_ne_uncapped_le`,
-  `Cslib.Complexity.SharpNFA.abs_prob_fixedReplicaClipped_sub_uncapped_le`: per-replica clipping
+* `Cslib.Complexity.SharpNFA.prob_cap_le_totalReplicaSamples_le`,
+  `Cslib.Complexity.SharpNFA.abs_prob_fixedReplicaClipped_sub_uncapped_le`: per-replica sample-count
   Markov bound ([MitzenmacherUpfal2017, §3.1]) and event-probability perturbation bound.
 
 ## References
@@ -755,7 +755,7 @@ private theorem pairLayerBound_nonneg {x : Instance} {rates : ℕ → Fin x.stat
 
 private theorem pair_prob_le_sum_pairLayerBound {x : Instance} {rates : ℕ → Fin x.states → ℚ}
     (hr : ValidRateSchedule x rates) {t : ℕ} (ht : t ≤ x.length) {j : Fin x.states}
-    (hfloor : ∀ k < t, ∀ u : Fin x.states, 0 < stateWordCount x k u →
+    (hfloor : ∀ k, 1 ≤ k → k < t → ∀ u : Fin x.states, 0 < stateWordCount x k u →
       (1 : ℝ) / (2 * (stateWordCount x k u : ℝ)) ≤ (rates k u : ℝ))
     {w w' : List Bool} (hw : w ∈ stateWords x t j) (hw' : w' ∈ stateWords x t j)
     (hne : w ≠ w') :
@@ -766,11 +766,14 @@ private theorem pair_prob_le_sum_pairLayerBound {x : Instance} {rates : ℕ → 
   obtain ⟨v, hv_anc, hv_take, _⟩ := exists_canonicalAncestor hw hℓ.le
   obtain rfl : v = u := Option.some.inj (hv_anc.symm.trans hanc1)
   have hcnt : 0 < stateWordCount x ℓ v := Finset.card_pos.mpr ⟨w.take ℓ, hv_take⟩
-  have hr_pos : (0 : ℝ) < (rates ℓ v : ℝ) := by exact_mod_cast hr.pos ℓ v
-  have hfl := (div_le_iff₀ (by positivity : (0 : ℝ) < 2 * (stateWordCount x ℓ v : ℝ))).mp
-    (hfloor ℓ hℓ v hcnt)
-  have hinv : (1 : ℝ) / (rates ℓ v : ℝ) ≤ 2 * (stateWordCount x ℓ v : ℝ) :=
-    (div_le_iff₀ hr_pos).mpr (by linarith)
+  have hinv : (1 : ℝ) / (rates ℓ v : ℝ) ≤ 2 * (stateWordCount x ℓ v : ℝ) := by
+    rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ_pos
+    · rw [hr.zero v, Rat.cast_one, div_one]
+      cast_linarith
+    · have hr_pos : (0 : ℝ) < (rates ℓ v : ℝ) := by exact_mod_cast hr.pos ℓ v
+      have hfl := (div_le_iff₀ (by positivity : (0 : ℝ) < 2 * (stateWordCount x ℓ v : ℝ))).mp
+        (hfloor ℓ hℓ_pos hℓ v hcnt)
+      exact (div_le_iff₀ hr_pos).mpr (by linarith)
   have hbd : (rates t j : ℝ) ^ 2 / (rates ℓ v : ℝ) ≤ pairLayerBound x rates t j ℓ w w' := by
     simp only [pairLayerBound, hanc1, htake.symm, hanc2, and_self, ite_true]
     have hmul := mul_le_mul_of_nonneg_left hinv (sq_nonneg (rates t j : ℝ))
@@ -782,7 +785,7 @@ private theorem pair_prob_le_sum_pairLayerBound {x : Instance} {rates : ℕ → 
 
 private theorem sum_offdiag_pair_prob_le {x : Instance} {rates : ℕ → Fin x.states → ℚ}
     (hr : ValidRateSchedule x rates) {t : ℕ} (ht : t ≤ x.length) (j : Fin x.states)
-    (hfloor : ∀ k < t, ∀ u : Fin x.states, 0 < stateWordCount x k u →
+    (hfloor : ∀ k, 1 ≤ k → k < t → ∀ u : Fin x.states, 0 < stateWordCount x k u →
       (1 : ℝ) / (2 * (stateWordCount x k u : ℝ)) ≤ (rates k u : ℝ)) :
     ∑ w ∈ stateWords x t j, ∑ w' ∈ (stateWords x t j).erase w,
         (fixedReplicaUncapped x rates).expectReal
@@ -818,13 +821,13 @@ private theorem sum_offdiag_pair_prob_le {x : Instance} {rates : ℕ → Fin x.s
         simp only [W, Finset.sum_const, Finset.card_range, nsmul_eq_mul, stateWordCount]
         ring
 
-/-- Second-moment variance bound under a valid fixed rate schedule and strictly-earlier lower
-rate floor: `Var((S t j).length) ≤ 2 * t * μ ^ 2 + μ`, where
+/-- Second-moment variance bound under a valid fixed rate schedule and strictly-earlier
+positive-layer lower rate floor (`1 ≤ k < t`): `Var((S t j).length) ≤ 2 * t * μ ^ 2 + μ`, where
 `μ = rates t j * stateWordCount x t j`.
 This is a fixed-rate step toward [MeelDeColnet2025, §5, Lemma 5.3]. -/
 theorem variance_fixedReplicaUncapped_le {x : Instance} {rates : ℕ → Fin x.states → ℚ}
     (hr : ValidRateSchedule x rates) {t : ℕ} (ht : t ≤ x.length) (j : Fin x.states)
-    (hfloor : ∀ k < t, ∀ u : Fin x.states, 0 < stateWordCount x k u →
+    (hfloor : ∀ k, 1 ≤ k → k < t → ∀ u : Fin x.states, 0 < stateWordCount x k u →
       (1 : ℝ) / (2 * (stateWordCount x k u : ℝ)) ≤ (rates k u : ℝ)) :
     (fixedReplicaUncapped x rates).expectReal
         (fun S => (((S t j).length : ℝ) - (rates t j : ℝ) * (stateWordCount x t j : ℝ)) ^ 2) ≤
@@ -898,7 +901,8 @@ private theorem eval_clipPi (cap : ℕ) :
       refine congrArg _ (funext fun ws => ?_)
       by_cases hstep : used + ws.length < cap
       · rw [ite_eq_left hstep, ProbComp.eval_bind, eval_clipPi cap (fun i => progs i.succ)]
-        simp [clipVec, hstep, PMF.bind_map, Function.comp_def]
+        simp only [clipVec, Fin.cons_zero, Fin.cons_succ, ite_eq_left hstep, PMF.bind_map,
+          ProbComp.eval_pure, Function.comp_def]
         rfl
       · rw [ite_eq_right hstep, ProbComp.eval_pure]
         simp only [clipVec, Fin.cons_zero, hstep, ite_false]
@@ -1028,10 +1032,11 @@ private theorem eval_fixedReplicaClippedPrefix (x : Instance) (cap : ℕ)
       simp [fixedLayerUncapped, PMF.bind_map, Function.comp_def]
     · simp [clipVec_of_ge x.start.pos _ (not_lt.mp hlt), PMF.bind_map, Function.comp_def]
 
-/-- Per-replica clipping Markov bound ([MitzenmacherUpfal2017, §3.1]): under the per-state upper
-rate bound `rates k s * stateWordCount x k s ≤ 2` for `1 ≤ k ≤ x.length`, the probability that
-total accumulated samples reach `cap` is at most `2 * (1 + x.length * x.states) / cap`. -/
-theorem prob_clipped_ne_uncapped_le {x : Instance} {cap : ℕ} (hcap : 0 < cap)
+/-- Per-replica sample-count Markov bound ([MitzenmacherUpfal2017, §3.1]): under the per-state
+upper rate bound `rates k s * stateWordCount x k s ≤ 2` for `1 ≤ k ≤ x.length`, the probability
+that `totalReplicaSamples x S` reaches `cap` (`cap ≤ totalReplicaSamples x S`) is at most
+`2 * (1 + x.length * x.states) / cap`. -/
+theorem prob_cap_le_totalReplicaSamples_le {x : Instance} {cap : ℕ} (hcap : 0 < cap)
     {rates : ℕ → Fin x.states → ℚ} (hr : ValidRateSchedule x rates)
     (hub : ∀ k, 1 ≤ k → k ≤ x.length → ∀ s : Fin x.states,
       (rates k s : ℝ) * (stateWordCount x k s : ℝ) ≤ 2) :
@@ -1104,7 +1109,7 @@ theorem abs_prob_fixedReplicaClipped_sub_uncapped_le {x : Instance} {cap : ℕ} 
   have h1 := hsub (clip ⁻¹' E) E fun S hS hlt hpre => hclip_eq S hS hlt ▸ hpre
   have h2 := hsub E (clip ⁻¹' E) fun S hS hlt hE => by
     simpa [Set.mem_preimage, hclip_eq S hS hlt] using hE
-  have hB := prob_clipped_ne_uncapped_le hcap hr hub
+  have hB := prob_cap_le_totalReplicaSamples_le hcap hr hub
   exact abs_le.mpr ⟨by linarith, by linarith⟩
 
 /-! ### Non-vacuity and boundary witnesses -/
@@ -1142,15 +1147,11 @@ private example :
   have hc20 : stateWordCount x 2 0 = 4 := by
     rw [stateWordCount_eq_filter_card]
     decide
-  have hfloor : ∀ k < 2, ∀ u : Fin 2, 0 < stateWordCount x k u →
+  have hfloor : ∀ k, 1 ≤ k → k < 2 → ∀ u : Fin 2, 0 < stateWordCount x k u →
       (1 : ℝ) / (2 * (stateWordCount x k u : ℝ)) ≤ (rates k u : ℝ) := by
-    intro k hk u hpos
-    rcases (by omega : k = 0 ∨ k = 1) with rfl | rfl
-    · fin_cases u
-      · rw [stateWordCount_zero]
-        norm_num [x, rates]
-      · simp [stateWordCount_zero, x] at hpos
-    · fin_cases u <;> norm_num [rates, hc10, hc11]
+    intro k hk1 hk2 u _
+    obtain rfl : k = 1 := by omega
+    fin_cases u <;> norm_num [rates, hc10, hc11]
   have hub : ∀ k, 1 ≤ k → k ≤ 2 → ∀ s : Fin 2,
       (rates k s : ℝ) * (stateWordCount x k s : ℝ) ≤ 2 := by
     intro k hk1 hk2 s
@@ -1162,7 +1163,7 @@ private example :
   · have hv := variance_fixedReplicaUncapped_le hvalid le_rfl x.accept hfloor
     norm_num [x, rates, hcnt] at hv ⊢
     exact hv
-  · have hm := prob_clipped_ne_uncapped_le (cap := 20) (by decide) hvalid hub
+  · have hm := prob_cap_le_totalReplicaSamples_le (cap := 20) (by decide) hvalid hub
     norm_num [x] at hm ⊢
     exact hm
 
