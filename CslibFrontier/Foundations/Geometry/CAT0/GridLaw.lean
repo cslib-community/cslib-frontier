@@ -181,7 +181,7 @@ private theorem choose_mul_choose_comm (n j k : ℕ) :
 omit [Fintype ι] [Fintype A] in
 /-- **Double counting**: a uniform `k`-block disjoint from a uniform `j`-block of `T` is a uniform
 `k`-block of `T`. -/
-private theorem expect_powersetCard_sdiff (T : Finset ι) {j k : ℕ} (hjk : j + k ≤ T.card)
+theorem expect_powersetCard_sdiff (T : Finset ι) {j k : ℕ} (hjk : j + k ≤ T.card)
     (f : Finset ι → ℝ) :
     𝔼 J ∈ T.powersetCard j, 𝔼 S ∈ (T \ J).powersetCard k, f S = 𝔼 S ∈ T.powersetCard k, f S := by
   have hcard {a b : ℕ} (J : Finset ι) (hJ : J ∈ T.powersetCard a) :
