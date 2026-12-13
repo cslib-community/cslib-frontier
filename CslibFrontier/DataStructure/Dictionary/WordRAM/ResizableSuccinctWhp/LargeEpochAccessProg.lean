@@ -750,13 +750,9 @@ private theorem stage1RedGenProg_ft {U w w₀ R : ℕ} {α : Fin (2 ^ (w₀ - 1)
         (BitPackedDoubleTabulation.mkHashParams 0 w₀ R 0 0 0 0, (base, u.val))) 1 ∅
       fun r t => r = (Cslib.Probability.multiplyShiftReduced U w₀ R α u).val ∧ t = s := by
   unfold BitPackedDoubleTabulation.stage1RedGenProg
-  refine Memory.FramedTriple.read_bind hb (Memory.FramedTriple.pure (c := 0) ⟨?_, rfl⟩)
-  simp only [BitPackedDoubleTabulation.hpMaskM_mk, BitPackedDoubleTabulation.hpMaskHalf_mk,
-    BitPackedDoubleTabulation.hpHalfM_mk, BitPackedDoubleTabulation.hpMaskRem_mk,
-    BitPackedDoubleTabulation.hpMaskTop_mk, BitPackedDoubleTabulation.hpTwoHalfM_mk,
-    BitPackedDoubleTabulation.hpShiftR_mk]
-  exact (congrArg (Cslib.Probability.oddMulModWord w₀ · u.val >>> (w₀ - R)) hα).trans
-    (Cslib.Probability.oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀ α u)
+  exact Memory.FramedTriple.read_bind hb
+    (Memory.FramedTriple.pure (c := 0)
+      ⟨BitPackedDoubleTabulation.clientResult_stage1RedGenProg hw₀ hα u, rfl⟩)
 
 /-- Guarded Stage-1 reduced key `fpReducedKey c U N θ_fp u` from `(pBase, u_val)` (`cost ≤ 5`,
 `S = ∅`, `¬ReadsWidth`). -/
