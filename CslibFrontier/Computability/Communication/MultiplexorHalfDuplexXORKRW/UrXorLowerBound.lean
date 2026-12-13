@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Uladzislau Artsemyeu. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Uladzislau Artsemyeu
+Authors: Samuel Schlesinger, Uladzislau Artsemyeu
 -/
 
 module
@@ -34,18 +34,18 @@ method of [ChukhinKulikovMihajlinSmal2026] to the rejection-free relation `urXor
    predicting `x + g y` everywhere on `X`.
 3. For each fixed `y` and candidate value `v`, at most `2 ^ (d + 1)` strings `x` can match `x + v`
    within the skeleton's auxiliary support. Applying the multiplicative Chernoff bound
-   (`PMF.pi_sum_ge_one_add_mul_of_le_one`) and a union bound over skeletons yields an explicit
-   function `g : BitString n → BitString n` with
-   `CC(urXorFuncCompose n g) ≥ n + (n - Nat.clog 2 n - 5) / 2` for every `n ≥ 16`.
+   (`PMF.pi_sum_ge_one_add_mul_of_le_one`) and a union bound over skeletons yields a function
+   `g : BitString n → BitString n` achieving the explicit lower bound
+   `CC(urXorFuncCompose n g) ≥ n + (n - Nat.clog 2 n - 5) / 2` for every `n ≥ 8`.
 
 ## Main results
 
 * `Cslib.Communication.exists_urXorFuncCompose_dense_ecomplexity_ge`: dense-subset protocol
-  depth lower bound for `urXorFuncCompose` when `16 ≤ n` and `2 * d + Nat.clog 2 n + 5 ≤ n`.
+  depth lower bound for `urXorFuncCompose` whenever `2 * d + Nat.clog 2 n + 5 ≤ n`.
 * `Cslib.Communication.exists_urXorFuncCompose_ecomplexity_ge`: unconditional
-  `(3 / 2) n - (1 / 2) ⌈log₂ n⌉ - O(1)` lower bound on `CC(urXorFuncCompose n g)` for `16 ≤ n`.
+  `(3 / 2) n - (1 / 2) ⌈log₂ n⌉ - O(1)` lower bound on `CC(urXorFuncCompose n g)` for `8 ≤ n`.
 * `Cslib.Communication.exists_krwURFuncCompose_ecomplexity_ge`: transferred lower bound on
-  `CC(krwURFuncCompose n (urXorScalarFn _ g))` for `16 ≤ n`.
+  `CC(krwURFuncCompose n (urXorScalarFn _ g))` for `8 ≤ n`.
 
 ## References
 
@@ -112,9 +112,10 @@ private theorem card_leafSlot (n : ℕ) :
     Fintype.card (LeafSlot n) = 2 + 2 ^ n := by
   rw [Fintype.card_congr (leafSlotEquiv n), Fintype.card_sum, Fintype.card_bool, BitString.card]
 
-private inductive LeafAction (n : ℕ) : Type where
-  | const (b : Bool)
-  | split (coord : Fin n ⊕ Fin n) (q0 q1 : LeafSlot n)
+private structure LeafAction (n : ℕ) : Type where
+  coord : Fin n ⊕ Fin n
+  q0 : LeafSlot n
+  q1 : LeafSlot n
   deriving DecidableEq
 
 private def coordBit {n : ℕ} (z : BitString n × BitString n) : Fin n ⊕ Fin n → Bool
@@ -131,124 +132,80 @@ private theorem coordBit_differsAt_iff {n : ℕ} {a b : BitString n × BitString
   · simp [coordBit, DiffersAt]
   · simp [coordBit, DiffersAt]
 
-private def LeafAction.eval {n : ℕ} (z : BitString n × BitString n) (p : BitString n → Bool) :
-    LeafAction n → Bool
-  | .const b => b
-  | .split coord q0 q1 => cond (coordBit z coord) (q1.eval p) (q0.eval p)
+private def LeafAction.eval {n : ℕ} (z : BitString n × BitString n) (p : BitString n → Bool)
+    (a : LeafAction n) : Bool :=
+  cond (coordBit z a.coord) (a.q1.eval p) (a.q0.eval p)
 
-private def LeafAction.auxSupport {n : ℕ} : LeafAction n → Finset (BitString n)
-  | .const _ => ∅
-  | .split _ q0 q1 => q0.auxSupport ∪ q1.auxSupport
+private def LeafAction.auxSupport {n : ℕ} (a : LeafAction n) : Finset (BitString n) :=
+  a.q0.auxSupport ∪ a.q1.auxSupport
 
 private theorem LeafAction.card_auxSupport_le {n : ℕ} (a : LeafAction n) :
-    a.auxSupport.card ≤ 2 := by
-  cases a with
-  | const _ => simp [LeafAction.auxSupport]
-  | split _ q0 q1 =>
-    have h0 := q0.card_auxSupport_le
-    have h1 := q1.card_auxSupport_le
-    exact (Finset.card_union_le _ _).trans (by omega)
+    a.auxSupport.card ≤ 2 :=
+  (Finset.card_union_le _ _).trans
+    (Nat.add_le_add a.q0.card_auxSupport_le a.q1.card_auxSupport_le)
 
 private theorem LeafAction.eval_eq_of_eqOn {n : ℕ} {a : LeafAction n}
     {z : BitString n × BitString n}
     {p p' : BitString n → Bool} (h : ∀ c ∈ a.auxSupport, p c = p' c) :
     a.eval z p = a.eval z p' := by
-  cases a with
-  | const _ => rfl
-  | split coord q0 q1 =>
-    have h0 : q0.eval p = q0.eval p' :=
-      LeafSlot.eval_eq_of_eqOn fun c hc => h c (Finset.mem_union_left _ hc)
-    have h1 : q1.eval p = q1.eval p' :=
-      LeafSlot.eval_eq_of_eqOn fun c hc => h c (Finset.mem_union_right _ hc)
-    simp only [LeafAction.eval, h0, h1]
+  simp only [LeafAction.eval,
+    LeafSlot.eval_eq_of_eqOn fun c hc => h c (Finset.mem_union_left _ hc),
+    LeafSlot.eval_eq_of_eqOn fun c hc => h c (Finset.mem_union_right _ hc)]
 
 private def leafActionEquiv (n : ℕ) :
-    LeafAction n ≃ Bool ⊕ ((Fin n ⊕ Fin n) × LeafSlot n × LeafSlot n) where
-  toFun := fun
-    | .const b => .inl b
-    | .split coord q0 q1 => .inr (coord, q0, q1)
-  invFun := fun
-    | .inl b => .const b
-    | .inr (coord, q0, q1) => .split coord q0 q1
-  left_inv := fun x => by
-    cases x
-    · rfl
-    · rfl
-  right_inv := fun x => by
-    rcases x with b | ⟨coord, q0, q1⟩
-    · rfl
-    · rfl
+    LeafAction n ≃ (Fin n ⊕ Fin n) × LeafSlot n × LeafSlot n where
+  toFun a := (a.coord, a.q0, a.q1)
+  invFun x := ⟨x.1, x.2.1, x.2.2⟩
+  left_inv := fun ⟨_, _, _⟩ => rfl
+  right_inv := fun ⟨_, _, _⟩ => rfl
 
 @[instance_reducible] private def fintypeLeafAction (n : ℕ) : Fintype (LeafAction n) :=
-  Fintype.ofEquiv (Bool ⊕ ((Fin n ⊕ Fin n) × LeafSlot n × LeafSlot n)) (leafActionEquiv n).symm
+  Fintype.ofEquiv ((Fin n ⊕ Fin n) × LeafSlot n × LeafSlot n) (leafActionEquiv n).symm
 
 attribute [local instance] fintypeLeafAction
 
 private theorem card_leafAction (n : ℕ) :
-    Fintype.card (LeafAction n) = 2 + (n + n) * (2 + 2 ^ n) ^ 2 := by
-  rw [Fintype.card_congr (leafActionEquiv n), Fintype.card_sum, Fintype.card_bool,
-    Fintype.card_prod, Fintype.card_sum, Fintype.card_fin, Fintype.card_prod, card_leafSlot, sq]
+    Fintype.card (LeafAction n) = (n + n) * (2 + 2 ^ n) ^ 2 := by
+  rw [Fintype.card_congr (leafActionEquiv n), Fintype.card_prod, Fintype.card_sum,
+    Fintype.card_fin, Fintype.card_prod, card_leafSlot, sq]
 
 private inductive UrXorSkel (n : ℕ) : ℕ → Type where
   | leaf (act : LeafAction n) : UrXorSkel n 0
-  | and {k : ℕ} (left right : UrXorSkel n k) : UrXorSkel n (k + 1)
-  | or {k : ℕ} (left right : UrXorSkel n k) : UrXorSkel n (k + 1)
+  | node {k : ℕ} (isAnd : Bool) (left right : UrXorSkel n k) : UrXorSkel n (k + 1)
 
 private def UrXorSkel.eval {n : ℕ} :
     ∀ {d : ℕ}, UrXorSkel n d → (BitString n × BitString n) → (BitString n → Bool) → Bool
   | _, .leaf act, z, p => act.eval z p
-  | _, .and l r, z, p => l.eval z p && r.eval z p
-  | _, .or l r, z, p => l.eval z p || r.eval z p
+  | _, .node isAnd l r, z, p => cond isAnd (l.eval z p && r.eval z p) (l.eval z p || r.eval z p)
 
 private def UrXorSkel.auxSupport {n : ℕ} : ∀ {d : ℕ}, UrXorSkel n d → Finset (BitString n)
   | _, .leaf act => act.auxSupport
-  | _, .and l r => l.auxSupport ∪ r.auxSupport
-  | _, .or l r => l.auxSupport ∪ r.auxSupport
+  | _, .node _ l r => l.auxSupport ∪ r.auxSupport
 
 private theorem UrXorSkel.card_auxSupport_le {n : ℕ} : ∀ {d : ℕ} (s : UrXorSkel n d),
     s.auxSupport.card ≤ 2 ^ (d + 1)
   | 0, .leaf act => by
     simpa [UrXorSkel.auxSupport] using act.card_auxSupport_le
-  | d + 1, .and l r => by
-    have hl := l.card_auxSupport_le
-    have hr := r.card_auxSupport_le
-    refine (Finset.card_union_le _ _).trans ?_
-    rw [pow_succ']
-    omega
-  | d + 1, .or l r => by
-    have hl := l.card_auxSupport_le
-    have hr := r.card_auxSupport_le
-    refine (Finset.card_union_le _ _).trans ?_
-    rw [pow_succ']
-    omega
+  | _ + 1, .node _ l r => by
+    have := l.card_auxSupport_le
+    have := r.card_auxSupport_le
+    exact (Finset.card_union_le _ _).trans (by rw [pow_succ']; omega)
 
 private theorem UrXorSkel.eval_eq_of_eqOn {n : ℕ} : ∀ {d : ℕ} {s : UrXorSkel n d}
     {z : BitString n × BitString n} {p p' : BitString n → Bool},
     (∀ c ∈ s.auxSupport, p c = p' c) → s.eval z p = s.eval z p'
   | 0, .leaf act, _, _, _, h => LeafAction.eval_eq_of_eqOn h
-  | _ + 1, .and l r, _, _, _, h => by
-    simp only [UrXorSkel.eval]
-    rw [l.eval_eq_of_eqOn fun c hc => h c (Finset.mem_union_left _ hc),
-      r.eval_eq_of_eqOn fun c hc => h c (Finset.mem_union_right _ hc)]
-  | _ + 1, .or l r, _, _, _, h => by
-    simp only [UrXorSkel.eval]
-    rw [l.eval_eq_of_eqOn fun c hc => h c (Finset.mem_union_left _ hc),
+  | _ + 1, .node _ l r, _, _, _, h => by
+    simp only [UrXorSkel.eval,
+      l.eval_eq_of_eqOn fun c hc => h c (Finset.mem_union_left _ hc),
       r.eval_eq_of_eqOn fun c hc => h c (Finset.mem_union_right _ hc)]
 
 private def urXorSkelSuccEquiv (n k : ℕ) :
     UrXorSkel n (k + 1) ≃ Bool × UrXorSkel n k × UrXorSkel n k where
-  toFun := fun
-    | .and l r => (true, l, r)
-    | .or l r => (false, l, r)
-  invFun := fun (b, l, r) => if b then .and l r else .or l r
-  left_inv := fun s => by
-    cases s
-    · rfl
-    · rfl
-  right_inv := fun (b, l, r) => by
-    cases b
-    · rfl
-    · rfl
+  toFun := fun (.node b l r) => (b, l, r)
+  invFun := fun (b, l, r) => .node b l r
+  left_inv := fun (.node _ _ _) => rfl
+  right_inv := fun ⟨_, _, _⟩ => rfl
 
 @[instance_reducible] private def fintypeUrXorSkel (n : ℕ) : ∀ d : ℕ, Fintype (UrXorSkel n d)
   | 0 =>
@@ -286,7 +243,7 @@ private theorem two_mul_card_urXorSkel_le (n : ℕ) : ∀ d : ℕ,
 
 private def UrXorSkel.pad {n : ℕ} (s : UrXorSkel n 0) : ∀ d : ℕ, UrXorSkel n d
   | 0 => s
-  | d + 1 => .and (s.pad d) (s.pad d)
+  | d + 1 => .node true (s.pad d) (s.pad d)
 
 private theorem UrXorSkel.eval_pad {n : ℕ} (s : UrXorSkel n 0) (z : BitString n × BitString n)
     (p : BitString n → Bool) : ∀ d : ℕ, (s.pad d).eval z p = s.eval z p
@@ -307,14 +264,13 @@ private noncomputable def urXorSkelOfProtocol {n : ℕ} (g : BitString n → Bit
     ∀ (prot : Protocol (BitString n × BitString n) (BitString n × BitString n) (Fin n ⊕ Fin n))
       (_A _B : Set (BitString n × BitString n)) (d : ℕ), prot.depth ≤ d → UrXorSkel n d
   | .output coord, A, B, d, _ =>
-    UrXorSkel.pad (.leaf (.split coord (urXorSlot g A B coord false) (urXorSlot g A B coord true)))
-      d
+    UrXorSkel.pad (.leaf ⟨coord, urXorSlot g A B coord false, urXorSlot g A B coord true⟩) d
   | .alice send p₀ p₁, A, B, d + 1, hd =>
     let hd' : max p₀.depth p₁.depth ≤ d := by
       have := hd
       rw [Protocol.depth_alice] at this
       omega
-    .and
+    .node true
       (urXorSkelOfProtocol g p₀ {a ∈ A | send a = false} B d ((le_max_left _ _).trans hd'))
       (urXorSkelOfProtocol g p₁ {a ∈ A | send a = true} B d ((le_max_right _ _).trans hd'))
   | .bob send p₀ p₁, A, B, d + 1, hd =>
@@ -322,7 +278,7 @@ private noncomputable def urXorSkelOfProtocol {n : ℕ} (g : BitString n → Bit
       have := hd
       rw [Protocol.depth_bob] at this
       omega
-    .or
+    .node false
       (urXorSkelOfProtocol g p₀ A {b ∈ B | send b = false} d ((le_max_left _ _).trans hd'))
       (urXorSkelOfProtocol g p₁ A {b ∈ B | send b = true} d ((le_max_right _ _).trans hd'))
   | .alice _ _ _, _, _, 0, hd => absurd hd (by simp [Protocol.depth])
@@ -390,7 +346,7 @@ private theorem eval_urXorSkelOfProtocol {n : ℕ} {g : BitString n → BitStrin
       have h₁ := ih₁ (A := {a ∈ A | send a = true}) (B := B)
         (fun a ha b hb => by simpa [Protocol.run, ha.2] using hp a ha.1 b hb)
         ((le_max_right _ _).trans hd')
-      simp only [urXorSkelOfProtocol, UrXorSkel.eval, Bool.le_iff_imp, Bool.and_eq_true]
+      simp only [urXorSkelOfProtocol, UrXorSkel.eval, cond, Bool.le_iff_imp, Bool.and_eq_true]
       refine ⟨fun a ha => ?_, fun b hb h =>
         ⟨Bool.le_iff_imp.1 (h₀.2 b hb) h, Bool.le_iff_imp.1 (h₁.2 b hb) h⟩⟩
       cases hsend : send a
@@ -410,7 +366,7 @@ private theorem eval_urXorSkelOfProtocol {n : ℕ} {g : BitString n → BitStrin
       have h₁ := ih₁ (A := A) (B := {b ∈ B | send b = true})
         (fun a ha b hb => by simpa [Protocol.run, hb.2] using hp a ha b hb.1)
         ((le_max_right _ _).trans hd')
-      simp only [urXorSkelOfProtocol, UrXorSkel.eval, Bool.le_iff_imp, Bool.or_eq_true]
+      simp only [urXorSkelOfProtocol, UrXorSkel.eval, cond, Bool.le_iff_imp, Bool.or_eq_true]
       refine ⟨fun a ha h =>
         h.elim (Bool.le_iff_imp.1 (h₀.1 a ha)) (Bool.le_iff_imp.1 (h₁.1 a ha)), fun b hb => ?_⟩
       cases hsend : send b
@@ -477,22 +433,9 @@ private noncomputable def hitCount (s : UrXorSkel n d) (y v : BitString n) : ℕ
 private theorem hitCount_le (s : UrXorSkel n d) (y v : BitString n) :
     hitCount s y v ≤ 2 ^ (d + 1) := by
   classical
-  let f : BitString n → BitString n := fun x => x + v
-  have hinj : Function.Injective f := fun a b h => by
-    have := congrArg (· + v) h
-    simpa [f, add_assoc, BitString.add_self] using this
-  have himg :
-      (Finset.univ.filter fun x : BitString n => s.predictor (x, y) = some (x + v)).image f ⊆
-        s.auxSupport := by
-    intro c hc
-    rw [Finset.mem_image] at hc
-    rcases hc with ⟨x, hx, rfl⟩
-    exact UrXorSkel.predictor_mem_auxSupport (Finset.mem_filter.1 hx).2
-  calc hitCount s y v
-      = ((Finset.univ.filter fun x : BitString n => s.predictor (x, y) = some (x + v)).image
-          f).card := (Finset.card_image_of_injective _ hinj).symm
-    _ ≤ s.auxSupport.card := Finset.card_le_card himg
-    _ ≤ 2 ^ (d + 1) := s.card_auxSupport_le
+  refine (Finset.card_le_card_of_injOn (· + v)
+    (fun x hx => UrXorSkel.predictor_mem_auxSupport (Finset.mem_filter.1 hx).2)
+    (add_left_injective v).injOn).trans s.card_auxSupport_le
 
 private theorem sum_hitCount_le (s : UrXorSkel n d) (y : BitString n) :
     ∑ v : BitString n, hitCount s y v ≤ 2 ^ n := by
@@ -502,271 +445,167 @@ private theorem sum_hitCount_le (s : UrXorSkel n d) (y : BitString n) :
         if s.predictor (x, y) = some (x + v) then (1 : ℕ) else 0 := by
     simp only [hitCount, Finset.card_filter]
     exact Finset.sum_comm
-  rw [hswap]
-  calc ∑ x : BitString n, ∑ v : BitString n,
-        (if s.predictor (x, y) = some (x + v) then (1 : ℕ) else 0)
-      ≤ ∑ _x : BitString n, 1 := by
-        refine Finset.sum_le_sum fun x _ => ?_
-        cases hpred : s.predictor (x, y) with
-        | none => simp
-        | some c =>
-          rw [Finset.sum_eq_single (c + x)]
-          · have hcancel : x + (c + x) = c := by
-              rw [add_comm c x, ← add_assoc, BitString.add_self, zero_add]
-            simp [hcancel]
-          · intro v _ hne
-            rw [ite_eq_right_iff]
-            intro hsome
-            exfalso
-            have hcx : c = x + v := Option.some.inj hsome
-            apply hne
-            rw [hcx, add_comm x v, add_assoc, BitString.add_self, add_zero]
-          · intro hmem
-            exact (hmem (Finset.mem_univ _)).elim
-    _ = 2 ^ n := by simp
+  refine hswap.trans_le ((Finset.sum_le_sum (g := fun _ => 1) fun x _ => ?_).trans_eq (by simp))
+  cases s.predictor (x, y) with
+  | none => simp
+  | some c =>
+    have hiff (v : BitString n) : (c = x + v) ↔ (v = c + x) :=
+      ⟨fun h => by rw [h, add_comm x v, add_assoc, BitString.add_self, add_zero],
+       fun h => by rw [h, add_comm c x, ← add_assoc, BitString.add_self, zero_add]⟩
+    simp [hiff]
 
 private theorem sum_hitCount_ge_card {s : UrXorSkel n d} {g : BitString n → BitString n}
     {X : Finset (BitString n × BitString n)}
     (hX : ∀ z ∈ X, s.predictor z = some (z.1 + g z.2)) :
     X.card ≤ ∑ y : BitString n, hitCount s y (g y) := by
   classical
-  let sig : Finset ((_ : BitString n) × BitString n) :=
-    Finset.univ.sigma fun y =>
-      Finset.univ.filter fun x : BitString n => s.predictor (x, y) = some (x + g y)
-  let emb : ((_ : BitString n) × BitString n) ↪ (BitString n × BitString n) :=
-    ⟨fun p => (p.2, p.1), fun ⟨y1, x1⟩ ⟨y2, x2⟩ h => by
-      cases h
-      rfl⟩
-  have hsub : X ⊆ sig.map emb := by
-    rintro ⟨x, y⟩ hz
-    rw [Finset.mem_map]
-    refine ⟨⟨y, x⟩, Finset.mem_sigma.2
-      ⟨Finset.mem_univ _, Finset.mem_filter.2 ⟨Finset.mem_univ _, hX (x, y) hz⟩⟩, rfl⟩
-  calc X.card
-      ≤ (sig.map emb).card := Finset.card_le_card hsub
-    _ = ∑ y : BitString n, hitCount s y (g y) := by
-        rw [Finset.card_map, Finset.card_sigma]
-        rfl
+  rw [Finset.card_eq_sum_card_fiberwise (f := Prod.snd) (t := Finset.univ)
+    fun z _ => Finset.mem_univ z.2]
+  refine Finset.sum_le_sum fun y _ => Finset.card_le_card_of_injOn Prod.fst
+    (fun z hz => Finset.mem_filter.2 ⟨Finset.mem_univ _, by
+      rcases Finset.mem_filter.1 hz with ⟨hzX, rfl⟩
+      exact hX z hzX⟩)
+    fun a ha b hb h =>
+      Prod.ext h ((Finset.mem_filter.1 ha).2.trans (Finset.mem_filter.1 hb).2.symm)
 
 end FiberCounting
 
 section ChernoffAndUnion
 
-private theorem param_bound_of_le {n d : ℕ} (hn : 16 ≤ n) (hd : 2 * d + Nat.clog 2 n + 5 ≤ n) :
-    3 * (2 ^ d * (2 * n + Nat.clog 2 n + 5) + 1) ≤ 2 ^ (n - (d + 1)) := by
-  have hlog : Nat.clog 2 n ≤ n :=
-    (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).2 Nat.lt_two_pow_self.le
-  have hpowlog : n ≤ 2 ^ Nat.clog 2 n := Nat.le_pow_clog (by decide : 1 < 2) n
-  have hlin : 2 * n + Nat.clog 2 n + 6 ≤ 4 * n := by omega
-  have hstep1 : 2 ^ d * (2 * n + Nat.clog 2 n + 5) + 1 ≤ 2 ^ d * (4 * n) := by
-    have h1 : 1 ≤ 2 ^ d := Nat.one_le_two_pow
-    nlinarith
-  have h3_12 : 3 * (2 ^ d * (4 * n)) = 2 ^ d * (12 * n) := by ring
-  have h12_16 : 12 * n ≤ 2 ^ (Nat.clog 2 n + 4) := by
-    calc 12 * n ≤ 16 * n := by omega
-      _ = 2 ^ 4 * n := by norm_num
-      _ ≤ 2 ^ 4 * 2 ^ Nat.clog 2 n := Nat.mul_le_mul_left _ hpowlog
-      _ = 2 ^ (Nat.clog 2 n + 4) := by
-          rw [← pow_add, add_comm]
-  have hrem : d + (Nat.clog 2 n + 4) ≤ n - (d + 1) := by omega
-  calc 3 * (2 ^ d * (2 * n + Nat.clog 2 n + 5) + 1)
-      ≤ 3 * (2 ^ d * (4 * n)) := Nat.mul_le_mul_left 3 hstep1
-    _ = 2 ^ d * (12 * n) := h3_12
-    _ ≤ 2 ^ d * 2 ^ (Nat.clog 2 n + 4) := Nat.mul_le_mul_left _ h12_16
-    _ = 2 ^ (d + (Nat.clog 2 n + 4)) := by rw [← pow_add]
-    _ ≤ 2 ^ (n - (d + 1)) := Nat.pow_le_pow_right (by decide) hrem
+open Classical in
+private noncomputable def badSet {n d : ℕ} (s : UrXorSkel n d) :
+    Finset (BitString n → BitString n) :=
+  Finset.univ.filter fun g => 2 ^ (n + 1) ≤ ∑ y : BitString n, hitCount s y (g y)
 
-private theorem card_urXorSkel_le_pow {n d : ℕ} (hn : 4 ≤ n) :
-    Fintype.card (UrXorSkel n d) ≤ 2 ^ (2 ^ d * (2 * n + Nat.clog 2 n + 5)) := by
-  have h1 : 2 + 2 ^ n ≤ 2 ^ (n + 1) := by
-    have : 2 ^ 4 ≤ 2 ^ n := Nat.pow_le_pow_right (by decide) hn
-    rw [pow_succ']
+private theorem param_bound_of_le {n d : ℕ} (hd : 2 * d + Nat.clog 2 n + 5 ≤ n) :
+    3 * (2 ^ d * (2 * n + Nat.clog 2 n + 4) + 1) ≤ 2 ^ (n - (d + 1)) := by
+  have hclog_le := (Nat.clog_le_iff_le_pow (by decide : 1 < 2)).2 (Nat.lt_two_pow_self (n := n)).le
+  have hpowlog := Nat.le_pow_clog (by decide : 1 < 2) n
+  have hclog3 : 3 ≤ Nat.clog 2 n := by
+    by_contra h
+    have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (show Nat.clog 2 n ≤ 2 by omega)
     omega
-  have hsq : (2 + 2 ^ n) ^ 2 ≤ 2 ^ (2 * n + 2) := by
-    calc (2 + 2 ^ n) ^ 2 ≤ (2 ^ (n + 1)) ^ 2 := Nat.pow_le_pow_left h1 2
-      _ = 2 ^ (2 * n + 2) := by
-          rw [← pow_mul]
-          congr 1
-          omega
-  have h2n : n + n ≤ 2 ^ (Nat.clog 2 n + 1) := by
-    have hpow : n ≤ 2 ^ Nat.clog 2 n := Nat.le_pow_clog (by decide : 1 < 2) n
-    rw [pow_succ']
-    omega
-  have hprod : (n + n) * (2 + 2 ^ n) ^ 2 ≤ 2 ^ (2 * n + Nat.clog 2 n + 3) := by
-    calc (n + n) * (2 + 2 ^ n) ^ 2
-        ≤ 2 ^ (Nat.clog 2 n + 1) * 2 ^ (2 * n + 2) := Nat.mul_le_mul h2n hsq
-      _ = 2 ^ (2 * n + Nat.clog 2 n + 3) := by
-          rw [← pow_add]
-          congr 1
-          omega
-  have hact : Fintype.card (LeafAction n) ≤ 2 ^ (2 * n + Nat.clog 2 n + 4) := by
+  have h1 : 1 ≤ 2 ^ d := Nat.one_le_two_pow
+  calc 3 * (2 ^ d * (2 * n + Nat.clog 2 n + 4) + 1)
+      ≤ 2 ^ d * (12 * n) := by nlinarith
+    _ ≤ 2 ^ d * (2 ^ 4 * 2 ^ Nat.clog 2 n) := Nat.mul_le_mul_left _
+        ((by omega : 12 * n ≤ 2 ^ 4 * n).trans (Nat.mul_le_mul_left _ hpowlog))
+    _ = 2 ^ (d + (Nat.clog 2 n + 4)) := by rw [← pow_add, ← pow_add, add_comm 4]
+    _ ≤ 2 ^ (n - (d + 1)) := Nat.pow_le_pow_right (by decide) (by omega)
+
+private theorem card_urXorSkel_le_pow {n d : ℕ} (hn : 1 ≤ n) :
+    Fintype.card (UrXorSkel n d) ≤ 2 ^ (2 ^ d * (2 * n + Nat.clog 2 n + 4)) := by
+  have h2 : 2 ≤ 2 ^ n := by simpa using Nat.pow_le_pow_right (by decide : 1 ≤ 2) hn
+  have h1 : 2 + 2 ^ n ≤ 2 ^ (n + 1) := by rw [pow_succ']; omega
+  have hpow := Nat.le_pow_clog (by decide : 1 < 2) n
+  have h2n : n + n ≤ 2 ^ (Nat.clog 2 n + 1) := by rw [pow_succ']; omega
+  have h2act : 2 * Fintype.card (LeafAction n) ≤ 2 ^ (2 * n + Nat.clog 2 n + 4) := by
     rw [card_leafAction]
-    have h2le : 2 ≤ 2 ^ (2 * n + Nat.clog 2 n + 3) := by
-      have : 1 ≤ 2 * n + Nat.clog 2 n + 3 := by omega
-      calc 2 = 2 ^ 1 := by decide
-        _ ≤ 2 ^ (2 * n + Nat.clog 2 n + 3) := Nat.pow_le_pow_right (by decide) this
-    rw [show 2 ^ (2 * n + Nat.clog 2 n + 4) = 2 * 2 ^ (2 * n + Nat.clog 2 n + 3) by rw [pow_succ']]
-    omega
-  have h2act : 2 * Fintype.card (LeafAction n) ≤ 2 ^ (2 * n + Nat.clog 2 n + 5) := by
-    rw [pow_succ']
-    exact Nat.mul_le_mul_left 2 hact
-  have hskel := two_mul_card_urXorSkel_le n d
-  have hle1 : Fintype.card (UrXorSkel n d) ≤ 2 * Fintype.card (UrXorSkel n d) := by omega
-  calc Fintype.card (UrXorSkel n d)
-      ≤ 2 * Fintype.card (UrXorSkel n d) := hle1
-    _ ≤ (2 * Fintype.card (LeafAction n)) ^ (2 ^ d) := hskel
-    _ ≤ (2 ^ (2 * n + Nat.clog 2 n + 5)) ^ (2 ^ d) := Nat.pow_le_pow_left h2act _
-    _ = 2 ^ (2 ^ d * (2 * n + Nat.clog 2 n + 5)) := by
-        rw [← pow_mul, mul_comm (2 ^ d)]
+    calc 2 * ((n + n) * (2 + 2 ^ n) ^ 2)
+        ≤ 2 * (2 ^ (Nat.clog 2 n + 1) * (2 ^ (n + 1)) ^ 2) := by gcongr
+      _ = 2 ^ (2 * n + Nat.clog 2 n + 4) := by
+          rw [← pow_mul, ← pow_add, ← pow_succ']
+          congr 1
+          omega
+  exact ((Nat.le_mul_of_pos_left _ (by decide)).trans (two_mul_card_urXorSkel_le n d)).trans
+    ((Nat.pow_le_pow_left h2act _).trans_eq (by rw [← pow_mul, mul_comm (2 ^ d)]))
 
 private theorem sum_score_mean_le {n d : ℕ} (hdn : d + 1 ≤ n) (s : UrXorSkel n d) :
     ∑ y : BitString n, ∑ v : BitString n,
       (PMF.uniformOfFintype (BitString n) v).toReal *
         ((hitCount s y v : ℝ) / (2 : ℝ) ^ (d + 1)) ≤
       ((2 ^ (n - (d + 1)) : ℕ) : ℝ) := by
-  have hy (y : BitString n) :
-      ∑ v : BitString n,
-        (PMF.uniformOfFintype (BitString n) v).toReal *
-          ((hitCount s y v : ℝ) / (2 : ℝ) ^ (d + 1)) ≤
-        (1 : ℝ) / (2 : ℝ) ^ (d + 1) := by
-    have hpv (v : BitString n) :
-        (PMF.uniformOfFintype (BitString n) v).toReal = ((2 : ℝ) ^ n)⁻¹ := by
-      simp [PMF.uniformOfFintype_apply]
-    calc ∑ v : BitString n,
-          (PMF.uniformOfFintype (BitString n) v).toReal *
-            ((hitCount s y v : ℝ) / (2 : ℝ) ^ (d + 1))
-        = (((2 : ℝ) ^ n)⁻¹ / (2 : ℝ) ^ (d + 1)) * ∑ v : BitString n, (hitCount s y v : ℝ) := by
-          rw [Finset.mul_sum]
-          refine Finset.sum_congr rfl fun v _ => ?_
-          rw [hpv]
-          ring
-      _ ≤ (((2 : ℝ) ^ n)⁻¹ / (2 : ℝ) ^ (d + 1)) * (2 : ℝ) ^ n := by
-          gcongr
-          exact_mod_cast sum_hitCount_le s y
-      _ = (1 : ℝ) / (2 : ℝ) ^ (d + 1) := by
-          have h2n : (2 : ℝ) ^ n ≠ 0 := by positivity
-          field_simp [h2n]
+  have hpv (v : BitString n) : (PMF.uniformOfFintype (BitString n) v).toReal = ((2 : ℝ) ^ n)⁻¹ := by
+    simp [PMF.uniformOfFintype_apply]
   calc ∑ y : BitString n, ∑ v : BitString n,
         (PMF.uniformOfFintype (BitString n) v).toReal *
           ((hitCount s y v : ℝ) / (2 : ℝ) ^ (d + 1))
-      ≤ ∑ _y : BitString n, ((1 : ℝ) / (2 : ℝ) ^ (d + 1)) :=
-        Finset.sum_le_sum fun y _ => hy y
-    _ = (2 : ℝ) ^ n / (2 : ℝ) ^ (d + 1) := by
-        simp [div_eq_mul_inv]
+      = (((2 : ℝ) ^ n)⁻¹ / (2 : ℝ) ^ (d + 1)) *
+          ∑ y : BitString n, ∑ v : BitString n, (hitCount s y v : ℝ) := by
+        simp only [hpv, Finset.mul_sum]
+        refine Finset.sum_congr rfl fun y _ => Finset.sum_congr rfl fun v _ => by ring
+    _ ≤ (((2 : ℝ) ^ n)⁻¹ / (2 : ℝ) ^ (d + 1)) * ∑ _y : BitString n, (2 : ℝ) ^ n := by
+        gcongr with y _
+        exact_mod_cast sum_hitCount_le s y
     _ = ((2 ^ (n - (d + 1)) : ℕ) : ℝ) := by
-        have hsub : n = (n - (d + 1)) + (d + 1) := (Nat.sub_add_cancel hdn).symm
-        conv_lhs => rw [hsub, pow_add]
-        push_cast
-        have hne : (2 : ℝ) ^ (d + 1) ≠ 0 := by positivity
-        field_simp [hne]
+        simp only [Finset.sum_const, Finset.card_univ, BitString.card, nsmul_eq_mul, Nat.cast_pow,
+          Nat.cast_ofNat]
+        conv_lhs => rw [← Nat.sub_add_cancel hdn, pow_add]
+        field_simp
 
 private theorem chernoff_single_urXorSkel {n d : ℕ} (hdn : d + 1 ≤ n) (s : UrXorSkel n d) :
-    ((PMF.uniformOfFintype (BitString n → BitString n)).toOuterMeasure
-      {g | 2 ^ (n + 1) ≤ ∑ y : BitString n, hitCount s y (g y)}).toReal ≤
+    ((badSet s).card : ℝ) / (Fintype.card (BitString n → BitString n) : ℝ) ≤
       Real.exp (-(((2 ^ (n - (d + 1)) : ℕ) : ℝ) / 3)) := by
   classical
-  let p : BitString n → PMF (BitString n) := fun _ => PMF.uniformOfFintype (BitString n)
   let score : BitString n → BitString n → ℝ :=
     fun y v => (hitCount s y v : ℝ) / (2 : ℝ) ^ (d + 1)
   have hpos : (0 : ℝ) < (2 : ℝ) ^ (d + 1) := by positivity
-  have hscore : ∀ y v, v ∈ (p y).support → score y v ∈ Set.Icc 0 1 := fun y v _ => by
-    refine ⟨by dsimp only [score]; positivity, ?_⟩
-    dsimp only [score]
-    rw [div_le_one hpos]
-    exact_mod_cast hitCount_le s y v
-  have hmean := sum_score_mean_le hdn s
-  have htail := Cslib.Probability.PMF.pi_sum_ge_one_add_mul_of_le_one p score hscore
-    (μ := ((2 ^ (n - (d + 1)) : ℕ) : ℝ)) (δ := 1) hmean zero_le_one le_rfl
-  dsimp only [p] at htail
+  have htail := Cslib.Probability.PMF.pi_sum_ge_one_add_mul_of_le_one
+    (fun _ => PMF.uniformOfFintype (BitString n)) score
+    (fun y v _ => ⟨by positivity, (div_le_one hpos).2 (by exact_mod_cast hitCount_le s y v)⟩)
+    (sum_score_mean_le hdn s) zero_le_one le_rfl
   rw [Cslib.Probability.PMF.pi_uniformOfFintype] at htail
-  have hsub : {g : BitString n → BitString n | 2 ^ (n + 1) ≤ ∑ y, hitCount s y (g y)} ⊆
+  have hsub : (badSet s : Set (BitString n → BitString n)) ⊆
       {g : BitString n → BitString n |
-        (1 + 1) * ((2 ^ (n - (d + 1)) : ℕ) : ℝ) ≤ ∑ y, score y (g y)} := by
-    intro g hg
-    have hmul : (2 ^ (n + 1) : ℝ) =
+        (1 + 1) * ((2 ^ (n - (d + 1)) : ℕ) : ℝ) ≤ ∑ y, score y (g y)} := fun g hg => by
+    have hmul : ((2 ^ (n + 1) : ℕ) : ℝ) =
         (1 + 1) * ((2 ^ (n - (d + 1)) : ℕ) : ℝ) * (2 : ℝ) ^ (d + 1) := by
-      have hpow : ((2 ^ (n - (d + 1)) : ℕ) : ℝ) * (2 : ℝ) ^ (d + 1) = (2 : ℝ) ^ n := by
-        push_cast
-        rw [← pow_add, Nat.sub_add_cancel hdn]
-      calc (2 ^ (n + 1) : ℝ) = (1 + 1) * (2 : ℝ) ^ n := by
-            rw [pow_succ']
-            ring
-        _ = (1 + 1) * (((2 ^ (n - (d + 1)) : ℕ) : ℝ) * (2 : ℝ) ^ (d + 1)) := by rw [hpow]
-        _ = (1 + 1) * ((2 ^ (n - (d + 1)) : ℕ) : ℝ) * (2 : ℝ) ^ (d + 1) := by ring
-    have hle : (2 ^ (n + 1) : ℝ) ≤ ∑ y, (hitCount s y (g y) : ℝ) := by exact_mod_cast hg
-    rw [hmul] at hle
-    have hdiv := (div_le_div_iff_of_pos_right hpos).2 hle
-    rw [mul_div_cancel_right₀ _ hpos.ne'] at hdiv
-    refine hdiv.trans_eq ?_
-    simp only [score, Finset.sum_div]
-  have hmono :
-      ((PMF.uniformOfFintype (BitString n → BitString n)).toOuterMeasure
-        {g | 2 ^ (n + 1) ≤ ∑ y, hitCount s y (g y)}).toReal ≤
-      ((PMF.uniformOfFintype (BitString n → BitString n)).toOuterMeasure
-        {g | (1 + 1) * ((2 ^ (n - (d + 1)) : ℕ) : ℝ) ≤ ∑ y, score y (g y)}).toReal :=
-    ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
-      (MeasureTheory.measure_mono hsub)
-  refine hmono.trans (htail.trans_eq ?_)
-  ring_nf
+      push_cast
+      rw [show n + 1 = 1 + ((n - (d + 1)) + (d + 1)) by omega, pow_add, pow_add]
+      ring
+    change (1 + 1) * ((2 ^ (n - (d + 1)) : ℕ) : ℝ) ≤ ∑ y, score y (g y)
+    dsimp only [score]
+    rw [← Finset.sum_div, le_div_iff₀ hpos, ← hmul]
+    exact_mod_cast (Finset.mem_filter.1 hg).2
+  calc ((badSet s).card : ℝ) / (Fintype.card (BitString n → BitString n) : ℝ)
+      = ((PMF.uniformOfFintype (BitString n → BitString n)).toOuterMeasure
+          (badSet s : Set (BitString n → BitString n))).toReal := by
+        rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
+        simp
+    _ ≤ ((PMF.uniformOfFintype (BitString n → BitString n)).toOuterMeasure
+          {g : BitString n → BitString n |
+            (1 + 1) * ((2 ^ (n - (d + 1)) : ℕ) : ℝ) ≤ ∑ y, score y (g y)}).toReal :=
+        ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
+          (MeasureTheory.measure_mono hsub)
+    _ ≤ Real.exp (-(((2 ^ (n - (d + 1)) : ℕ) : ℝ) / 3)) := htail.trans_eq (by ring_nf)
 
-private theorem card_totalBad_lt {n d : ℕ} (hn : 16 ≤ n) (hd : 2 * d + Nat.clog 2 n + 5 ≤ n) :
-    let badSet : UrXorSkel n d → Finset (BitString n → BitString n) := fun s =>
-      Finset.univ.filter fun g => 2 ^ (n + 1) ≤ ∑ y : BitString n, hitCount s y (g y)
-    (Finset.univ.biUnion badSet).card <
+private theorem card_totalBad_lt {n d : ℕ} (hd : 2 * d + Nat.clog 2 n + 5 ≤ n) :
+    (Finset.univ.biUnion (badSet (n := n) (d := d))).card <
       (Finset.univ : Finset (BitString n → BitString n)).card := by
   classical
-  let badSet : UrXorSkel n d → Finset (BitString n → BitString n) := fun s =>
-    Finset.univ.filter fun g => 2 ^ (n + 1) ≤ ∑ y : BitString n, hitCount s y (g y)
-  have hdn : d + 1 ≤ n := by omega
-  let B : ℕ := 2 ^ d * (2 * n + Nat.clog 2 n + 5)
-  have hcardS : Fintype.card (UrXorSkel n d) ≤ 2 ^ B :=
-    card_urXorSkel_le_pow (by omega)
-  have hexp : Real.exp (-(((2 ^ (n - (d + 1)) : ℕ) : ℝ) / 3)) ≤ (1 / 2 : ℝ) ^ (B + 1) := by
-    refine Real.exp_le_half_pow (B + 1) ?_
-    have hnat := param_bound_of_le hn hd
-    have hreal : (3 : ℝ) * ((B + 1 : ℕ) : ℝ) ≤ ((2 ^ (n - (d + 1)) : ℕ) : ℝ) := by
-      exact_mod_cast hnat
-    linarith
-  have hbad_prob (s : UrXorSkel n d) :
-      ((badSet s).card : ℝ) / (Fintype.card (BitString n → BitString n) : ℝ) ≤
-        (1 / 2 : ℝ) ^ (B + 1) := by
-    have hc := chernoff_single_urXorSkel hdn s
-    rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal] at hc
-    have hEq : (Finset.univ.filter (· ∈ ({g | 2 ^ (n + 1) ≤ ∑ y, hitCount s y (g y)} :
-        Set (BitString n → BitString n)))).card = (badSet s).card := by
-      congr 1
-    rw [hEq] at hc
-    exact hc.trans hexp
+  let B : ℕ := 2 ^ d * (2 * n + Nat.clog 2 n + 4)
+  have hexp : Real.exp (-(((2 ^ (n - (d + 1)) : ℕ) : ℝ) / 3)) ≤ (1 / 2 : ℝ) ^ (B + 1) :=
+    Real.exp_le_half_pow (B + 1) (by
+      have : (3 : ℝ) * ((B + 1 : ℕ) : ℝ) ≤ ((2 ^ (n - (d + 1)) : ℕ) : ℝ) := by
+        exact_mod_cast param_bound_of_le hd
+      linarith)
   have hpos : (0 : ℝ) < Fintype.card (BitString n → BitString n) := by
     exact_mod_cast Fintype.card_pos (α := BitString n → BitString n)
-  have htot_prob :
-      ((Finset.univ.biUnion badSet).card : ℝ) /
-        (Fintype.card (BitString n → BitString n) : ℝ) < 1 := by
-    calc ((Finset.univ.biUnion badSet).card : ℝ) /
+  have htot : ((Finset.univ.biUnion (badSet (n := n) (d := d))).card : ℝ) /
+      (Fintype.card (BitString n → BitString n) : ℝ) < 1 :=
+    calc ((Finset.univ.biUnion (badSet (n := n) (d := d))).card : ℝ) /
           (Fintype.card (BitString n → BitString n) : ℝ)
-        ≤ (∑ s : UrXorSkel n d, ((badSet s).card : ℝ)) /
-            (Fintype.card (BitString n → BitString n) : ℝ) := by
+        ≤ ∑ s : UrXorSkel n d,
+            ((badSet s).card : ℝ) / (Fintype.card (BitString n → BitString n) : ℝ) := by
+          rw [← Finset.sum_div]
           gcongr
           exact_mod_cast Finset.card_biUnion_le
-      _ = ∑ s : UrXorSkel n d,
-            ((badSet s).card : ℝ) / (Fintype.card (BitString n → BitString n) : ℝ) :=
-          Finset.sum_div _ _ _
       _ ≤ ∑ _s : UrXorSkel n d, (1 / 2 : ℝ) ^ (B + 1) :=
-          Finset.sum_le_sum fun s _ => hbad_prob s
-      _ = (Fintype.card (UrXorSkel n d) : ℝ) * (1 / 2 : ℝ) ^ (B + 1) := by simp
+          Finset.sum_le_sum fun s _ => (chernoff_single_urXorSkel (by omega) s).trans hexp
       _ ≤ (2 : ℝ) ^ B * (1 / 2 : ℝ) ^ (B + 1) := by
+          simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
           gcongr
-          exact_mod_cast hcardS
-      _ = (1 / 2 : ℝ) := by
+          exact_mod_cast card_urXorSkel_le_pow (by omega)
+      _ < 1 := by
           rw [pow_succ, one_div, inv_pow, ← mul_assoc, mul_inv_cancel₀ (by positivity), one_mul]
-      _ < 1 := by norm_num
+          norm_num
   rw [Finset.card_univ]
-  exact_mod_cast (div_lt_one hpos).1 htot_prob
+  exact_mod_cast (div_lt_one hpos).1 htot
 
-/-- **Dense-restriction lower bound for `U_n ⊞ KW_g`:** for every `n ≥ 16` and `d` with
+/-- **Dense-restriction lower bound for `U_n ⊞ KW_g`:** whenever
 `2 * d + Nat.clog 2 n + 5 ≤ n`, some `g : BitString n → BitString n` defeats every depth-`≤ d`
 protocol on every subset `X ⊆ BitString n × BitString n` of density at least `2 ^ (1 - n)`. -/
-theorem exists_urXorFuncCompose_dense_ecomplexity_ge {n d : ℕ} (hn : 16 ≤ n)
+theorem exists_urXorFuncCompose_dense_ecomplexity_ge {n d : ℕ}
     (hd : 2 * d + Nat.clog 2 n + 5 ≤ n) :
     ∃ g : BitString n → BitString n,
       ∀ X : Finset (BitString n × BitString n),
@@ -774,28 +613,22 @@ theorem exists_urXorFuncCompose_dense_ecomplexity_ge {n d : ℕ} (hn : 16 ≤ n)
         ((d + 1 : ℕ) : ℕ∞) ≤
           Protocol.ecomplexity (urXorFuncCompose n g) (X : Set _) (X : Set _) := by
   classical
-  let badSet : UrXorSkel n d → Finset (BitString n → BitString n) := fun s =>
-    Finset.univ.filter fun g => 2 ^ (n + 1) ≤ ∑ y : BitString n, hitCount s y (g y)
-  obtain ⟨g, -, hg_not_bad⟩ :=
-    Finset.exists_mem_notMem_of_card_lt_card (card_totalBad_lt hn hd)
+  obtain ⟨g, -, hg_not_bad⟩ := Finset.exists_mem_notMem_of_card_lt_card (card_totalBad_lt hd)
   refine ⟨g, fun X hX => Protocol.le_ecomplexity_iff.2 fun prot hsol => ?_⟩
   by_contra hlt_depth
-  have hdepth : prot.depth ≤ d := by
-    have : (prot.depth : ℕ∞) < ((d + 1 : ℕ) : ℕ∞) := lt_of_not_ge hlt_depth
-    exact Nat.lt_succ_iff.1 (by exact_mod_cast this)
+  have hdepth : prot.depth ≤ d := Nat.lt_succ_iff.1 (by
+    exact_mod_cast lt_of_not_ge (α := ℕ∞) hlt_depth)
   have hX_size : 2 ^ (n + 1) ≤ X.card := by
     have hU : Fintype.card (BitString n × BitString n) = 2 ^ (n - 1) * 2 ^ (n + 1) := by
       rw [Fintype.card_prod, BitString.card, ← pow_add, ← pow_add]
       congr 1
       omega
-    rw [hU] at hX
-    exact Nat.le_of_mul_le_mul_left hX (by positivity)
+    exact Nat.le_of_mul_le_mul_left (hU ▸ hX) (by positivity)
   let s := urXorSkelOfProtocol g prot (X : Set _) (X : Set _) d hdepth
   have hhit : 2 ^ (n + 1) ≤ ∑ y : BitString n, hitCount s y (g y) :=
     hX_size.trans (sum_hitCount_ge_card fun z hz => predictor_urXorSkelOfProtocol hsol hdepth hz)
-  apply hg_not_bad
-  rw [Finset.mem_biUnion]
-  exact ⟨s, Finset.mem_univ _, Finset.mem_filter.2 ⟨Finset.mem_univ _, hhit⟩⟩
+  exact hg_not_bad (Finset.mem_biUnion.2 ⟨s, Finset.mem_univ _,
+    Finset.mem_filter.2 ⟨Finset.mem_univ _, hhit⟩⟩)
 
 end ChernoffAndUnion
 
@@ -803,7 +636,7 @@ end
 
 section MainTheorems
 
-private theorem clog_add_five_le {n : ℕ} (hn : 16 ≤ n) : Nat.clog 2 n + 5 ≤ n := by
+private theorem clog_add_five_le {n : ℕ} (hn : 8 ≤ n) : Nat.clog 2 n + 5 ≤ n := by
   have hpow : n ≤ 2 ^ (n - 5) := by
     induction n, hn using Nat.le_induction with
     | base => decide
@@ -815,26 +648,24 @@ private theorem clog_add_five_le {n : ℕ} (hn : 16 ≤ n) : Nat.clog 2 n + 5 �
   omega
 
 /-- **Unconditional `(3 / 2) n - O(log n)` lower bound for `U_n ⊞ KW_g`** [MihajlinSmal2021]:
-for every `n ≥ 16`, there exists `g : BitString n → BitString n` whose vector XOR-composition
+for every `n ≥ 8`, there exists `g : BitString n → BitString n` whose vector XOR-composition
 `urXorFuncCompose n g` has deterministic communication complexity at least
 `n + (n - Nat.clog 2 n - 5) / 2`. -/
-theorem exists_urXorFuncCompose_ecomplexity_ge {n : ℕ} (hn : 16 ≤ n) :
+theorem exists_urXorFuncCompose_ecomplexity_ge {n : ℕ} (hn : 8 ≤ n) :
     ∃ g : BitString n → BitString n,
       ((n + (n - Nat.clog 2 n - 5) / 2 : ℕ) : ℕ∞) ≤
         Protocol.ecomplexity (urXorFuncCompose n g) Set.univ Set.univ := by
   let d := (n - Nat.clog 2 n - 5) / 2
   have hclog : Nat.clog 2 n + 5 ≤ n := clog_add_five_le hn
-  have hd : 2 * d + Nat.clog 2 n + 5 ≤ n := by omega
-  obtain ⟨g, hg⟩ := exists_urXorFuncCompose_dense_ecomplexity_ge hn hd
+  obtain ⟨g, hg⟩ := exists_urXorFuncCompose_dense_ecomplexity_ge (n := n) (d := d) (by omega)
   have hdense := Protocol.le_ecomplexity_of_dense (Nat.succ_pos d) hg
-  have hsum : n - 1 + (d + 1) = n + d := by omega
-  rw [hsum] at hdense
+  rw [show n - 1 + (d + 1) = n + d by omega] at hdense
   exact ⟨g, hdense⟩
 
 /-- Same `(3 / 2) n - (1 / 2) ⌈log₂ n⌉ - O(1)` lower bound transferred to the Boolean universal
 composition `krwURFuncCompose n (urXorScalarFn _ g)` via
 `ecomplexity_urXorFuncCompose_le_krwURFuncCompose`. -/
-theorem exists_krwURFuncCompose_ecomplexity_ge {n : ℕ} (hn : 16 ≤ n) :
+theorem exists_krwURFuncCompose_ecomplexity_ge {n : ℕ} (hn : 8 ≤ n) :
     ∃ g : BitString n → BitString n,
       ((n + (n - Nat.clog 2 n - 5) / 2 : ℕ) : ℕ∞) ≤
         Protocol.ecomplexity (krwURFuncCompose n (urXorScalarFn (by omega : 1 ≤ n) g))
