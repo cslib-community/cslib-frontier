@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Computational.PietrzakVDF.Security
+import CslibFrontier.Crypto.Computational.PietrzakVDF.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.RealizePPT
 
@@ -15,8 +15,9 @@ import CslibFrontier.Tactic.RealizePPT
 # Word-level Pietrzak VDF over `(ZMod N)ˣ ⧸ {±1}`: unit, boundary, and soundness tests
 
 Client and regression checks for
-[Scheme.lean](../../CslibFrontier/Crypto/Computational/PietrzakVDF/Scheme.lean) and
-[Security.lean](../../CslibFrontier/Crypto/Computational/PietrzakVDF/Security.lean):
+[Scheme.lean](../../CslibFrontier/Crypto/Computational/PietrzakVDF/Scheme.lean),
+[Security.lean](../../CslibFrontier/Crypto/Computational/PietrzakVDF/Security.lean), and
+[Concrete.lean](../../CslibFrontier/Crypto/Computational/PietrzakVDF/Concrete.lean):
 
 * Signed-unit quotient (`SignedUnit N := (ZMod N)ˣ ⧸ {±1}`) arithmetic, `wordProve`, and
   `wordVerify` on `N = 15, 21`.
@@ -26,6 +27,11 @@ Client and regression checks for
 * Concrete instantiation of `SignedLowOrderHard.pietrzakFSSoundness_step_of_signedLowOrderHard` with
   `rounds := fun _ => 2`, `challengeBits := id`, and an adaptive PPT adversary, plus the
   unconditional degenerate instantiation at `setup := fun _ => PMF.pure 3` (`N ≤ 3`).
+* Concrete `< 1` Fiat–Shamir error regimes (`pietrzakFSConcreteError_lt_one`), finite-control
+  soundness transfer (`pietrzakFS_succWithin_of_control`, `pietrzakFSSoundness_of_controlWithin`,
+  `withinPietrzakFSControl_of_computesOracleInTimeOn`), and `0`-query modulus-`15` sharpness /
+  refutation checks (`pietrzakZeroQueryMod15Forger`, `not_pietrzakFS_succWithin_const_15`,
+  `not_pietrzakFSSoundness_const_15`).
 -/
 
 set_option linter.privateModule false
@@ -33,6 +39,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Crypto.PietrzakVDFSecurity
 
 open Cslib Cslib.Crypto Cslib.Crypto.PietrzakVDF Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
 
 /-! ### Signed-unit arithmetic and VDF completeness checks -/
 
@@ -130,5 +137,112 @@ example : PietrzakFSSoundness (fun _ => PMF.pure 3) (fun _ => 2) id := by
   intro n N hN
   obtain rfl : N = 3 := by simpa using hN
   simp
+
+/-! ### Concrete regimes, finite-control transfers, and modulus-15 sharpness -/
+
+example : pietrzakFSConcreteError 3 4 (1 / 16 : ℝ≥0) < 1 :=
+  pietrzakFSConcreteError_lt_one (by norm_num) (by norm_num)
+
+example : pietrzakFSConcreteError 3 4 (1 / 16 : ℝ≥0) < 1 :=
+  pietrzakFSConcreteError_lt_one_of_inv (denom := 16) (by norm_num) (by norm_num) (by norm_num)
+
+example {kTM : ℕ} {Control : Type} [Finite Control]
+    (machine : Turing.MultiTapePTM kTM Bool Control Unit)
+    (c d : ℕ) {rounds challengeBits : ℕ → ℕ}
+    (hrounds : ComputableInPolyTime rounds encUnary encUnary)
+    (hbudget : PolyBounded id (fun n => 2 ^ rounds n))
+    (hchal : ComputableInPolyTime challengeBits encUnary encUnary) :
+    ∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, WithinSignedLowOrderControl n B
+        (pietrzakFSForkingAdversary machine c d rounds challengeBits) :=
+  exists_withinSignedLowOrderControl_pietrzakFSForkingAdversary machine c d hrounds hbudget hchal
+
+example (n : ℕ) {rounds challengeBits : ℕ → ℕ} {c d : ℕ}
+    (hGroup : ∀ N ∈ (PMF.pure 15 : PMF ℕ).support, (encNat N).length ≤ (encNat 15).length)
+    (hTime : ComputesOracleInTimeOn (encProd encUnary encNat)
+      (encProd encNat (encProd encNat encVdfProof))
+      (fun p => c * ((encProd encUnary encNat p).length + 1) ^ d)
+      (fun p => adaptivePietrzakAdv p.1 p.2)) :
+    ∃ (kTM : ℕ) (Control : Type) (_ : Finite Control)
+      (machine : Turing.MultiTapePTM kTM Bool Control Unit),
+      Game.succProbability (pietrzakFSGame (fun _ => PMF.pure 15) rounds challengeBits
+        adaptivePietrzakAdv n) ≤
+        pietrzakFSConcreteError (c * (pietrzakFSInputLen n (encNat 15).length + 1) ^ d +
+            rounds n + 1)
+          (challengeBits n) (Game.succProbability (signedLowOrderGame (fun _ => PMF.pure 15)
+            (pietrzakFSForkingAdversary machine c d rounds challengeBits) n)) :=
+  succProbability_pietrzakFSGame_le_of_computesOracleInTimeOn (fun _ => PMF.pure 15) rounds
+    challengeBits adaptivePietrzakAdv n hGroup hTime
+
+example (setup : ℕ → PMF ℕ) (rounds challengeBits : ℕ → ℕ)
+    {εLO : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hLO : Game.SuccWithin (signedLowOrderGame setup) WithinSignedLowOrderControl εLO) :
+    Game.SuccWithin (pietrzakFSGame setup rounds challengeBits)
+      (WithinPietrzakFSControl setup rounds challengeBits)
+      (fun n r => pietrzakFSConcreteError r.queryBound (challengeBits n)
+        (εLO n r.lowOrderProfile)) :=
+  pietrzakFS_succWithin_of_control setup rounds challengeBits hLO
+
+example {n : ℕ} {rounds challengeBits : ℕ → ℕ}
+    (hrounds : ComputableInPolyTime rounds encUnary encUnary)
+    (hbudget : PolyBounded id (fun m => 2 ^ rounds m))
+    (hchal : ComputableInPolyTime challengeBits encUnary encUnary)
+    (hGroup : ∀ N ∈ (PMF.pure 15 : PMF ℕ).support, (encNat N).length ≤ (encNat 15).length)
+    {c d : ℕ}
+    (hTime : ComputesOracleInTimeOn (encProd encUnary encNat)
+      (encProd encNat (encProd encNat encVdfProof))
+      (fun p => c * ((encProd encUnary encNat p).length + 1) ^ d)
+      (fun p => adaptivePietrzakAdv p.1 p.2)) :
+    ∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      WithinPietrzakFSControl (fun _ => PMF.pure 15) rounds challengeBits n
+        ⟨c, d, c * (pietrzakFSInputLen n (encNat 15).length + 1) ^ d + rounds n + 1, B⟩
+        adaptivePietrzakAdv :=
+  withinPietrzakFSControl_of_computesOracleInTimeOn (fun _ => PMF.pure 15) hrounds hbudget hchal
+    adaptivePietrzakAdv n hGroup hTime
+
+example (setup : ℕ → PMF ℕ) {rounds challengeBits : ℕ → ℕ}
+    {εLO : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hLO : Game.SuccWithin (signedLowOrderGame setup) WithinSignedLowOrderControl εLO)
+    (hneg : ∀ B : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile → Negligible fun n => εLO n B)
+    (hsetup : ∃ cN dN : ℕ, ∀ n, ∀ N ∈ (setup n).support,
+      (encNat N).length ≤ cN * (n + 1) ^ dN)
+    (hrounds : ComputableInPolyTime rounds encUnary encUnary)
+    (hbudget : PolyBounded id (fun n => 2 ^ rounds n))
+    (hchal : ComputableInPolyTime challengeBits encUnary encUnary)
+    (hchal_neg : Negligible fun n => (1 : ℝ≥0) / 2 ^ challengeBits n) :
+    SignedLowOrderHard setup ∧ PietrzakFSSoundness setup rounds challengeBits :=
+  ⟨signedLowOrderHard_of_controlWithin hLO hneg,
+    pietrzakFSSoundness_of_controlWithin hLO hneg hsetup hrounds hbudget hchal hchal_neg⟩
+
+example (n : ℕ) :
+    (1 / 2 : ℝ≥0) ≤
+      Game.succProbability (pietrzakFSGame (fun _ => PMF.pure 15) (fun _ => 2) (fun _ => 1)
+        (pietrzakZeroQueryMod15Forger (fun _ => 2)) n) ∧
+    (∀ N, (pietrzakZeroQueryMod15Forger (fun _ => 2) n N).IsQueryBounded 0) ∧
+    (pietrzakZeroQueryMod15Forger (fun _ => 2)).IsOraclePPT ∧
+    ¬ PietrzakFSSoundness (fun _ => PMF.pure 15) (fun _ => 2) (fun _ => 1) := by
+  refine ⟨?_, isQueryBounded_pietrzakZeroQueryMod15Forger _ n,
+    isPPT_pietrzakZeroQueryMod15Forger (ComputableInPolyTime.const 2),
+    not_pietrzakFSSoundness_const_15 (ComputableInPolyTime.const 2)
+      (Filter.Eventually.of_forall fun _ => ⟨by decide, by decide⟩)⟩
+  simpa using succProbability_pietrzakFSGame_zeroQueryMod15_ge
+    (fun _ => PMF.pure 15) (fun _ => 2) (fun _ => 1) n (by decide) (by decide)
+
+example {Resource : Type*} {Within : ℕ → Resource → SignedLowOrderAdversary → Prop}
+    {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
+    (hw : ∀ A : SignedLowOrderAdversary, A.IsPPT → Within n r A) (hε : ε n r < 1) :
+    ¬ Game.SuccWithin (signedLowOrderGame (fun _ => PMF.pure 15)) Within ε :=
+  not_signedLowOrder_succWithin_const_15 hw hε
+
+example {Resource : Type*} {Within : ℕ → Resource → PietrzakFSAdversary → Prop}
+    {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
+    (hadmit : ∀ A : PietrzakFSAdversary,
+      A.IsOraclePPT → (∀ N, (A n N).IsQueryBounded 0) → Within n r A)
+    (hε : ε n r < (1 / 2 : ℝ≥0)) :
+    ¬ Game.SuccWithin (pietrzakFSGame (fun _ => PMF.pure 15) (fun _ => 2) (fun _ => 1))
+      Within ε :=
+  not_pietrzakFS_succWithin_const_15 (ComputableInPolyTime.const 2) (by decide) (by decide)
+    hadmit hε
 
 end CslibFrontierTests.Crypto.PietrzakVDFSecurity
