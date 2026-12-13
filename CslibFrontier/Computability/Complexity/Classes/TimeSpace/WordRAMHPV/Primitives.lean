@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.Nat.Log2
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -165,8 +166,7 @@ theorem length_encWriteInfo_le {w : ℕ} {wr : WriteInfo} (hw : wr.WordsLt w) :
     (encWriteInfo wr).length ≤ 8 * (w + 2) := by
   have h1 := length_encNat_le_of_lt_two_pow hw.1
   have h2 := length_encNat_le_of_lt_two_pow hw.2
-  simp only [encWriteInfo_apply, encWriteInfoFields, length_encProd, length_encBool]
-  omega
+  enc_len [encWriteInfo_apply, encWriteInfoFields]
 
 /-! ### Generic list dispatch within arbitrary budget -/
 
@@ -203,8 +203,7 @@ theorem stepQueryTM_eq_instr {B : Basis} {r : ℕ} (p : Program B r) (s : TMCPU)
   unfold stepQueryTM
   rfl
 
-/-- Relating `(l.map some).getD i none` to `l[i]?`. -/
-theorem getD_map_some_eq {α : Type*} (l : List α) (i : ℕ) :
+private lemma getD_map_some_eq {α : Type*} (l : List α) (i : ℕ) :
     (l.map some).getD i none = l[i]? := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_map]
   cases l[i]? <;> rfl
@@ -620,8 +619,7 @@ private lemma stepInstrTM_alu_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r :
     have hregs := encTMCPU_regs_length_le q.2.1
     have hs_len : (encTMCPU q.2.1).length ≤ (encIn q).length := by
       dsimp only [encIn]
-      simp only [length_encProd]
-      omega
+      enc_len
     dsimp only [S]
     nlinarith
   have hnone : ComputableInSpace (fun _ : TMCPU => (⟨false, true, 0, []⟩, WriteInfo.none))
@@ -832,9 +830,8 @@ private lemma codeLookupStep_iterate (hi V tau : ℕ) :
     intro code
     refine ⟨0, le_rfl, by simp [codeLookupDone], fun j hj => by omega, rfl, fun j hj => ?_⟩
     obtain rfl : j = 0 := Nat.eq_zero_of_le_zero hj
-    simp only [Function.iterate_zero, id_eq, encCodeLookupSt_apply, encCodeLookupStFields,
-      length_encProd, encSilentOption_none, List.length_nil]
-    omega
+    simp only [Function.iterate_zero, id_eq]
+    enc_len [encCodeLookupSt_apply, encCodeLookupStFields]
   | succ M ih =>
     intro code
     set st0 : CodeLookupSt := ⟨hi * V, V, tau, M + 1, code, none⟩
@@ -852,13 +849,11 @@ private lemma codeLookupStep_iterate (hi V tau : ℕ) :
       rcases eq_or_lt_of_le hj with rfl | hj0
       · have hmod :=
           length_encNat_mono (n := code) ((Nat.mod_le _ V).trans (Nat.mod_le code (hi * V)))
-        simp only [Function.iterate_one, hst1, encCodeLookupSt_apply, encCodeLookupStFields,
-          length_encProd, encSilentOption_some, List.length_cons]
-        omega
+        simp only [Function.iterate_one, hst1]
+        enc_len [encCodeLookupSt_apply, encCodeLookupStFields]
       · obtain rfl : j = 0 := by omega
-        simp only [Function.iterate_zero, id_eq, st0, encCodeLookupSt_apply, encCodeLookupStFields,
-          length_encProd, encSilentOption_none, List.length_nil]
-        omega
+        simp only [Function.iterate_zero, id_eq, st0]
+        enc_len [encCodeLookupSt_apply, encCodeLookupStFields]
     · have hst1 : codeLookupStep st0 = ⟨hi * V, V, tau, M, code / (hi * V), none⟩ := by
         simp [codeLookupStep, st0, hhit]
       obtain ⟨n, hnM, hdn, hlt, hres, hlen⟩ := ih (code / (hi * V))
@@ -870,9 +865,8 @@ private lemma codeLookupStep_iterate (hi V tau : ℕ) :
       · rw [Function.iterate_succ_apply, hst1]
         simp [codeLookup, hhit, hres]
       rcases j with _ | j
-      · simp only [Function.iterate_zero, id_eq, st0, encCodeLookupSt_apply, encCodeLookupStFields,
-          length_encProd, encSilentOption_none, List.length_nil]
-        omega
+      · simp only [Function.iterate_zero, id_eq, st0]
+        enc_len [encCodeLookupSt_apply, encCodeLookupStFields]
       · rw [Function.iterate_succ_apply, hst1]
         exact (hlen j (by omega)).trans (by omega)
 
@@ -883,8 +877,7 @@ private lemma codeLookup_space_le (q : (ℕ × ℕ) × (ℕ × ℕ × ℕ)) :
     (encIn q).length + (B + B) + B ≤ 64 * (encIn q).length + 256 := by
   have hmul := length_encNat_mul_le q.1.1 q.1.2
   dsimp only
-  simp only [length_encProd]
-  omega
+  enc_len
 
 /-- `codeLookup hi V M code tau` is computable in linear space. -/
 theorem codeLookup_inSpace :
@@ -975,12 +968,11 @@ private lemma codeStrictStep_iterate (hi V : ℕ) :
       rfl
     rcases eq_or_lt_of_le hj with rfl | hj0
     · simp only [Function.iterate_one, codeStrictStep, Bool.false_eq_true, ↓reduceIte,
-        Bool.not_true, encCodeStrictSt_apply, encCodeStrictStFields, length_encProd, length_encBool]
-      omega
+        Bool.not_true]
+      enc_len [encCodeStrictSt_apply, encCodeStrictStFields]
     · obtain rfl : j = 0 := by omega
-      simp only [Function.iterate_zero, id_eq, encCodeStrictSt_apply, encCodeStrictStFields,
-        length_encProd, length_encBool]
-      omega
+      simp only [Function.iterate_zero, id_eq]
+      enc_len [encCodeStrictSt_apply, encCodeStrictStFields]
   | succ M ih =>
     intro code lo
     set st0 : CodeStrictSt := ⟨hi, hi * V, V, M + 1, code, lo, true, false⟩
@@ -1000,9 +992,8 @@ private lemma codeStrictStep_iterate (hi V : ℕ) :
       · rw [Function.iterate_succ_apply, hst1, hok]
         simp [codeStrictInc, k, hcond.1, hcond.2]
       · rcases j with _ | j
-        · simp only [Function.iterate_zero, id_eq, st0, encCodeStrictSt_apply,
-            encCodeStrictStFields, length_encProd, length_encBool]
-          omega
+        · simp only [Function.iterate_zero, id_eq, st0]
+          enc_len [encCodeStrictSt_apply, encCodeStrictStFields]
         · rw [Function.iterate_succ_apply, hst1]
           exact (hlen j (by omega)).trans (by omega)
     · have hst1 : codeStrictStep st0 = { st0 with ok := false, done := true } := by
@@ -1013,13 +1004,11 @@ private lemma codeStrictStep_iterate (hi V : ℕ) :
         obtain rfl : j = 0 := by omega
         rfl
       rcases eq_or_lt_of_le hj with rfl | hj0
-      · simp only [Function.iterate_one, hst1, st0, encCodeStrictSt_apply, encCodeStrictStFields,
-          length_encProd, length_encBool]
-        omega
+      · simp only [Function.iterate_one, hst1, st0]
+        enc_len [encCodeStrictSt_apply, encCodeStrictStFields]
       · obtain rfl : j = 0 := by omega
-        simp only [Function.iterate_zero, id_eq, st0, encCodeStrictSt_apply, encCodeStrictStFields,
-          length_encProd, length_encBool]
-        omega
+        simp only [Function.iterate_zero, id_eq, st0]
+        enc_len [encCodeStrictSt_apply, encCodeStrictStFields]
 
 private lemma codeStrictInc_space_le (q : (ℕ × ℕ) × (ℕ × ℕ × ℕ)) :
     let encIn := encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat))
@@ -1029,8 +1018,7 @@ private lemma codeStrictInc_space_le (q : (ℕ × ℕ) × (ℕ × ℕ × ℕ)) :
     (encIn q).length + (B + B) + B ≤ 128 * (encIn q).length + 600 := by
   have hmul := length_encNat_mul_le q.1.1 q.1.2
   dsimp only
-  simp only [length_encProd]
-  omega
+  enc_len
 
 /-- `codeStrictInc hi V M code lo` is computable in linear space. -/
 theorem codeStrictInc_inSpace :

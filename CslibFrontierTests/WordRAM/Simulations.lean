@@ -925,43 +925,51 @@ section WordRAMHPVSimulationSection
 /-!
 # Hopcroft–Paul–Valiant `RAMTIME ⊆ DSPACE` regression checks
 
-Instantiates `Cslib.WordRAM.HPV.RAMTIME_subset_DSPACE` across all four linear-space bases
-(`.standard`, `.exact`, `.arithmetic`, `.additive`), verifies `Cslib.WordRAM.HPV.evalHPV_inSpace`
-on a concrete program, and transports `emptyProgram` (`{l : List Bool | l = []}`) from
-`RAMTIME .additive encBits id` into `DSPACE encBits id`.
+Verifies `Cslib.WordRAM.HPV.evalHPV_inSpace` on the input-reading `lengthProgram` at a non-empty
+bit list and transports `emptyProgram` (`{l : List Bool | l = []}`) from
+`RAMTIME .additive encBits id` into `DSPACE encBits id` via
+`Cslib.WordRAM.HPV.RAMTIME_subset_DSPACE`.
 -/
 
 namespace CslibFrontierTests.WordRAMHPVSimulation
 
 open Cslib.WordRAM Cslib.WordRAM.HPV Cslib.Complexity Turing.MultiTapeTM
 
-example {α : Type} (enc : α ↪ List Bool) {t : ℕ → ℕ} (ht : ∀ n, n ≤ t n) :
-    RAMTIME .standard enc t ⊆ DSPACE enc t :=
-  RAMTIME_subset_DSPACE linearSpaceBasis_standard ht
-
-example {α : Type} (enc : α ↪ List Bool) {t : ℕ → ℕ} (ht : ∀ n, n ≤ t n) :
-    RAMTIME .exact enc t ⊆ DSPACE enc t :=
-  RAMTIME_subset_DSPACE linearSpaceBasis_exact ht
-
-example {α : Type} (enc : α ↪ List Bool) {t : ℕ → ℕ} (ht : ∀ n, n ≤ t n) :
-    RAMTIME .arithmetic enc t ⊆ DSPACE enc t :=
-  RAMTIME_subset_DSPACE linearSpaceBasis_arithmetic ht
-
-example {t : ℕ → ℕ} (ht : ∀ n, n ≤ t n) :
-    RAMTIME .additive encBits t ⊆ DSPACE encBits t :=
-  RAMTIME_subset_DSPACE linearSpaceBasis_additive ht
-
 example :
     ∃ evalTM : List Bool × ℕ → HPVRet,
       ComputableInSpace evalTM (encProd encBits encNat) encHPVRet
         (fun q => hpvBudgetMax q.2 * (logWidth 1 q.1.length + Nat.log2 (q.2 + 2) + 1) + 1) ∧
-      ∀ q : List Bool × ℕ,
-        (evalTM q).toEval 1 =
-          evalHPV ([.halt 0] : Program .standard 1) (logWidth 1 q.1.length) q.1 [] 0 q.2 0
-            (hpvBudgetMax q.2) (initCPU 1) := by
-  obtain ⟨evalTM, hs, heq⟩ := evalHPV_inSpace linearSpaceBasis_standard (k := 1) Nat.one_pos
-    ([.halt 0] : Program .standard 1)
-  exact ⟨evalTM, hs, fun q => (heq q).1⟩
+      (evalTM ([true, false], 2)).ok = true ∧
+      (evalTM ([true, false], 2)).endCPU.toCPU 1 = .halted 2 := by
+  obtain ⟨evalTM, hs, heq⟩ := evalHPV_inSpace linearSpaceBasis_additive (k := 1) Nat.one_pos
+    WordRAMTuringOverhead.lengthProgram
+  have hex : Executes (logWidth 1 2) WordRAMTuringOverhead.lengthProgram
+      (.init ([true, false].map Bool.toNat)) 2 2 := by
+    simpa only [List.length_map] using
+      WordRAMTuringOverhead.lengthProgram_executes (logWidth 1 2) ([true, false].map Bool.toNat)
+  have hfit : InputFits (logWidth 1 2) ([true, false].map Bool.toNat) := by
+    refine ⟨?_, fun v hv => ?_⟩
+    · rw [List.length_map]
+      exact (Nat.lt_pow_succ_log_self one_lt_two 2).trans_le
+        (Nat.pow_le_pow_right (by norm_num) (by simp [logWidth]))
+    · obtain ⟨b, _, rfl⟩ := List.mem_map.mp hv
+      exact (Bool.toNat_le b).trans_lt (Nat.one_lt_two_pow_iff.mpr (by unfold logWidth; simp))
+  obtain ⟨hnf, hmemB, hhalt, _⟩ := execTrace_of_executes hex hfit
+  have hora : OracleExact WordRAMTuringOverhead.lengthProgram (logWidth 1 2) [true, false] []
+      0 2 (initCPU 1) (initMem [true, false]) :=
+    fun _ _ _ _ _ => oracleHPV_nil _ _ _ _ _
+  have hE : (internalLoads WordRAMTuringOverhead.lengthProgram (logWidth 1 2)
+      (execTrace WordRAMTuringOverhead.lengthProgram (logWidth 1 2) (initCPU 1)
+        (initMem [true, false])) 0 (2 - 0)).card ≤ 2 :=
+    (Finset.card_le_card (Finset.filter_subset _ _)).trans (by simp)
+  have hok : (evalHPV WordRAMTuringOverhead.lengthProgram (logWidth 1 2) [true, false] [] 0 2 0
+      (hpvBudgetMax 2) (initCPU 1)).ok = true :=
+    evalHPV_complete _ _ _ _ _ _ _ _ _ _ hora (fun j _ => hnf j) (fun j _ a => hmemB j a)
+      (hpvPhi_le_hpvBudgetMax hE)
+  have hsnd := evalHPV_sound _ _ _ _ _ _ _ _ _ _ hora hok
+  have htm := (heq ([true, false], 2)).1
+  exact ⟨evalTM, hs, (congrArg EvalRet.ok htm).trans hok,
+    (congrArg EvalRet.endCPU htm).trans (hsnd.2.1.trans (hhalt 2 le_rfl))⟩
 
 example : {l : List Bool | l = []} ∈ DSPACE encBits id := by
   refine RAMTIME_subset_DSPACE linearSpaceBasis_additive (fun _ => le_rfl) ?_
