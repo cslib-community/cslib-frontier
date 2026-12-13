@@ -30,6 +30,9 @@ incident fields and `evalEntry` evaluates the result.
 
 ## Main results
 
+`sliceFields_apply` computes the offset of a bit in a variable-width slice.
+`sliceAtWidth_apply` preserves this offset when the total width is given separately.
+
 `localEntry_packSequence` recovers the original per-copy indices. Conversely,
 `validPacked_of_localEntries` recovers the common sequence from all six checks.
 `headers_agree_iff` expresses the connectivity argument. `SelectorField.equivBits`
