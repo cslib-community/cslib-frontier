@@ -293,12 +293,6 @@ theorem le_one_of_mem_modulus {m z : ℕ} (hz : z ∈ modulus m) : z ≤ 1 := by
   obtain ⟨i, -, rfl⟩ := hz
   split_ifs <;> omega
 
-/-- The encoded network is at most the encoded input long. -/
-theorem length_encExplicitNetwork_le (P : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ) :
-    (ExplicitTensorNetwork.encExplicitNetwork G.2).length ≤
-      (ExplicitTensorNetwork.encBinaryInput ⟨P, G.1, G.2⟩).length :=
-  ExplicitTensorNetwork.encBinaryInput_network_length_le ⟨P, G.1, G.2⟩
-
 /-- The vertices of an explicit network, encoded, are at most the encoded network long. -/
 theorem length_vertices_le (G : ExplicitTensorNetwork ℕ) :
     G.vertices.length ≤ (ExplicitTensorNetwork.encExplicitNetwork G).length ∧
@@ -333,7 +327,7 @@ theorem fastSizes : FastSizes := by
   set m := G.2.numEdges with hm
   set n := (ExplicitTensorNetwork.encBinaryInput ⟨P, G.1, G.2⟩).length with hn
   have hmn : m < n := numEdges_lt_length_encInput P G
-  have hnet := length_encExplicitNetwork_le P G
+  have hnet := ExplicitTensorNetwork.encBinaryInput_network_length_le ⟨P, G.1, G.2⟩
   obtain ⟨hV, hdesc⟩ := length_vertices_le G.2
   have hp₀ : x₀.prec ≤ n := (min_le_left _ _).trans hnet
   have hrows : (encNat x₀.rows).length ≤ n :=

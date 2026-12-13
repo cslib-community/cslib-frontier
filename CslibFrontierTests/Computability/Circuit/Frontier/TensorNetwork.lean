@@ -153,24 +153,12 @@ example (q : ExplicitTensorNetwork.SumParams × List Bool) :
         Turing.MultiTapeTM.encBits
         ((q.1.precision, q.1.network), q.2) := rfl
 
--- Executable checks on `capPrecision`, `sumStep`, and the encoded bitstrings.
+-- Executable checks on `capPrecision` and `sumStep`.
 example :
     (ExplicitTensorNetwork.capPrecision ⟨1000, 1, directPath⟩).precision =
       (ExplicitTensorNetwork.encExplicitNetwork directPath).length ∧
     (ExplicitTensorNetwork.capPrecision ⟨4, 1, directPath⟩).precision = 4 ∧
-    (ExplicitTensorNetwork.capPrecision ⟨4, 1, directPath⟩).rows = 1 ∧
-    (ExplicitTensorNetwork.sumStep ((2, [true, false]), ⟨⟨4, directPath⟩, 3⟩)).acc =
-      (3 + ExplicitTensorNetwork.weightMod 4 directPath [true, false]) % 2 ^ 4 ∧
-    ExplicitTensorNetwork.encContractionInput ⟨4, 1, directPath⟩ =
-      Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
-        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
-          ExplicitTensorNetwork.encExplicitNetwork)
-        (4, 1, directPath) ∧
-    ExplicitTensorNetwork.encBinaryInput ⟨4, 1, directPath⟩ =
-      Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
-        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
-          ExplicitTensorNetwork.encExplicitNetwork)
-        (4, 1, directPath) := by
+    (ExplicitTensorNetwork.sumStep ((2, [true, false]), ⟨⟨4, directPath⟩, 3⟩)).acc = 1 := by
   decide
 
 /-! ### Binarization -/

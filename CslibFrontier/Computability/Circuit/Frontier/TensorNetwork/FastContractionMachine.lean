@@ -326,15 +326,13 @@ theorem rootNet_polyTime :
 
 /-- **The root call is polynomial-time**, from a capped input. -/
 theorem root_polyTime : ComputableInPolyTime root ExplicitTensorNetwork.encContractionInput
-    (encCall (encList encNat)) :=
-  encCall_mk_polyTime (encList encNat)
-    (encParams_mk_polyTime ExplicitTensorNetwork.numEdges_polyTime (.const 0)
-      (ComputableInPolyTime.unary_add' ExplicitTensorNetwork.numEdges_polyTime (.const 1))
-      (ExplicitTensorNetwork.encContractionInput_precision_polyTime .id')
-      (modulus_polyTime.comp ExplicitTensorNetwork.numEdges_polyTime)
-      (ExplicitTensorNetwork.encContractionInput_rows_polyTime .id'))
-    ((rootNet_polyTime (encList encNat)).comp
-      (ExplicitTensorNetwork.encContractionInput_network_polyTime .id'))
+    (encCall (encList encNat)) := by
+  open ExplicitTensorNetwork in
+  have _ := numEdges_polyTime
+  have _ := modulus_polyTime
+  have _ := rootNet_polyTime (encList encNat)
+  unfold root
+  fun_prop
 
 /-- **The clock is polynomial-time**, from a capped input. -/
 theorem fuel_polyTime : ComputableInPolyTime fuel ExplicitTensorNetwork.encContractionInput
@@ -408,19 +406,15 @@ theorem decode_polyTime :
     ComputableInPolyTime (fun q : ExplicitTensorNetwork.ContractionInput × (ℕ × List ℕ) =>
       q.2.2.getD 0 0 % 2 ^ (ExplicitTensorNetwork.capPrecision q.1).precision)
       (encProd ExplicitTensorNetwork.encBinaryInput encValue) encNat := by
-  have hcap := ExplicitTensorNetwork.capPrecision_polyTime.comp
-    (ComputableInPolyTime.fst ExplicitTensorNetwork.encBinaryInput encValue)
-  exact ComputableInPolyTime.binary_mod_two_pow
-    (ComputableInPolyTime.listGetDWithInput (by fun_prop) (ComputableInPolyTime.const 0) 0)
-    (ExplicitTensorNetwork.encContractionInput_precision_polyTime hcap)
+  open ExplicitTensorNetwork in
+  have _ := capPrecision_polyTime
+  fun_prop
 
 /-- Whether a value is tagged `0`. -/
 theorem tag_polyTime :
     ComputableInPolyTime (fun q : ExplicitTensorNetwork.ContractionInput × (ℕ × List ℕ) =>
-      decide (q.2.1 = 0)) (encProd ExplicitTensorNetwork.encBinaryInput encValue) encBool :=
-  ComputableInPolyTime.decide_eq' ((ComputableInPolyTime.fst encUnary (encList encNat)).comp
-    (ComputableInPolyTime.snd ExplicitTensorNetwork.encBinaryInput encValue))
-    (ComputableInPolyTime.const 0)
+      decide (q.2.1 = 0)) (encProd ExplicitTensorNetwork.encBinaryInput encValue) encBool := by
+  fun_prop
 
 /-- **The fast machine**: cap the precision and run the recursion; on a value tagged `0`, read
 off its constant coordinate, and otherwise sum directly. It computes `fastValue`. -/

@@ -73,12 +73,14 @@ private theorem absorb_le {n c₁ c₂ e₁ e₂ K x : ℕ} (hc : c₁ + c₂ �
 `(P, (r, G))` without changing encoded words or resource bounds. -/
 private noncomputable def directContractionOnPair :
     NativeCertificate
-      (fun p : ℕ × (ℕ × ExplicitTensorNetwork ℕ) => p.2.2.contraction % 2 ^ p.1)
-      (encProd encNat encExplicitRowNetwork) encNat where
-  time p := directContractionBinaryCertificate.time ⟨p.1, p.2.1, p.2.2⟩
-  space p := directContractionBinaryCertificate.space ⟨p.1, p.2.1, p.2.2⟩
-  computes := directContractionBinaryCertificate.computes.of_encIn_eq
-    (fun p : ℕ × (ℕ × ExplicitTensorNetwork ℕ) => ⟨p.1, p.2.1, p.2.2⟩) fun _ => rfl
+      (fun p : ℕ × (ℕ × ExplicitTensorNetwork ℕ) => let (P, _, G) := p; G.contraction % 2 ^ P)
+      (encProd encNat encExplicitRowNetwork) encNat :=
+  let toIn (p : ℕ × (ℕ × ExplicitTensorNetwork ℕ)) : ContractionInput :=
+    let (P, r, G) := p
+    ⟨P, r, G⟩
+  { time := directContractionBinaryCertificate.time ∘ toIn
+    space := directContractionBinaryCertificate.space ∘ toIn
+    computes := directContractionBinaryCertificate.computes.of_encIn_eq toIn fun _ => rfl }
 
 private theorem ofGuarded_bound
     {Adm : ℕ → ℕ → ℕ × ExplicitTensorNetwork ℕ → Prop}
