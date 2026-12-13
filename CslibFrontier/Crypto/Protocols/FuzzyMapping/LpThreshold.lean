@@ -14,11 +14,13 @@ public import Mathlib.Data.ZMod.Basic
 
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UpdateSimp
+import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Integer `L_p` Hyperball Metric and Additive-Share Threshold `FuzzyMapping`
@@ -32,13 +34,14 @@ instantiation of `Cslib.Crypto.Protocols.FuzzyPSI.FuzzyMapping` motivated by van
    balls to `StructureAwarePSI.ballL1` (`p = 1`) and `StructureAwarePSI.ballLinf` (`1 ≤ p`), proves
    Minkowski's triangle inequality (`distLp_minkowski`), and proves pairwise ball disjointness under
    strict `2 * δ`-separation (`disjoint_ballLp_of_separated`).
-2. **Additive-share threshold `FuzzyMapping` over `ZMod M` (`vbp24LpFuzzyMapping`)**: secret-shares
-   coordinatewise `p`-th power distances `coordShare` modulo `M`, proving exact additive
-   reconstruction (`senderDistShare_sub_receiverMaskSum`), exact thresholding under the
-   no-wraparound guard `d * maxDiff ^ p < M` (`distLpPowMod_val_eq_distLpPow`,
-   `senderDistShare_threshold_iff`), single-query share uniformity (`coordShare_uniform`,
-   `senderDistShare_uniform`), sharpness of the no-wraparound guard
-   (`lp_wraparound_false_match`), and `vbp24LpFuzzyMapping_consistent` /
+2. **Clear-mask-sum additive-share threshold `FuzzyMapping` over `ZMod M` (`vbp24LpFuzzyMapping`)**:
+   an original non-receiver-private statistical instantiation (motivated by [vanBaarsenPu2024], not
+   its receiver-private OT/VOLE protocol) that secret-shares coordinatewise `p`-th power distances
+   `coordShare` modulo `M`, proving exact additive reconstruction
+   (`senderDistShare_sub_receiverMaskSum`), exact thresholding under the no-wraparound guard
+   `d * maxDiff ^ p < M` (`distLpPowMod_val_eq_distLpPow`, `senderDistShare_threshold_iff`),
+   single-query share uniformity (`coordShare_uniform`, `senderDistShare_uniform`), sharpness of
+   the no-wraparound guard (`lp_wraparound_false_match`), and `vbp24LpFuzzyMapping_consistent` /
    `vbp24LpFuzzyMapping_outOfBallUniform` on bounded boxes `Fin d → Fin B`.
 
 ## Scope and assumption boundary
@@ -47,11 +50,15 @@ instantiation of `Cslib.Crypto.Protocols.FuzzyPSI.FuzzyMapping` motivated by van
   `Fin d → Fin B` over `ZMod M` and requires `d * (B - 1) ^ p < M` (plus `1 ≤ p` for consistency
   on `IsSeparatedBox` centers); `lp_wraparound_false_match` proves false matches occur whenever
   `δ ^ p < d * maxDiff ^ p = M`.
-* **Statistical properties:** Single-query share uniformity (`coordShare_uniform`,
-  `senderDistShare_uniform`), `IsConsistent 0`, and `IsOutOfBallUniform 0` (`vbp24LpFuzzyMapping`)
-  are proved unconditionally in the information-theoretic `PMF` model. Full receiver privacy of the
-  compressed OT-extended `msg1` construction in [vanBaarsenPu2024] relies on OT/VOLE assumptions
-  outside this unconditional `FuzzyMapping` module.
+* **Non-receiver-private clear-mask-sum statistical model (#14000):** `vbp24LpFuzzyMapping` is an
+  original clear-mask-sum statistical instantiation (not the receiver-private OT/VOLE protocol of
+  [vanBaarsenPu2024]): `fmGen` sends both the full coordinate-share table and `receiverMaskSum s`
+  in the clear inside `msg1` (and `fmEval` draws an exponential full-domain table
+  `outKey : (Fin d → Fin B) → Y`), so under `1 ≤ p` and `d * (B - 1) ^ p < M` the receiver set `R`
+  is uniquely recoverable from `msg1` (`ε_hide = 1`, zero receiver privacy). Single-query share
+  uniformity (`coordShare_uniform`, `senderDistShare_uniform`), `IsConsistent 0`, and
+  `IsOutOfBallUniform 0` hold unconditionally in the `PMF` model; replacing this clear-mask-sum
+  model with a receiver-private OT/VOLE-compressed instantiation remains tracked under `#14000`.
 * **Bibliographic note:** Metadata for [vanBaarsenPu2024] comes from Springer LNCS 14655 / IACR
   ePrint 2024/330; the full proceedings PDF was not directly inspected, so internal PDF theorem
   numbering is omitted.
@@ -70,6 +77,8 @@ instantiation of `Cslib.Crypto.Protocols.FuzzyPSI.FuzzyMapping` motivated by van
   `Cslib.Crypto.Protocols.FuzzyPSI.boxBall`,
   `Cslib.Crypto.Protocols.FuzzyPSI.IsSeparatedBox`,
   `Cslib.Crypto.Protocols.FuzzyPSI.Vbp24Msg1`,
+  `Cslib.Crypto.Protocols.FuzzyPSI.Vbp24Key`,
+  `Cslib.Crypto.Protocols.FuzzyPSI.vbp24Eval`,
   `Cslib.Crypto.Protocols.FuzzyPSI.vbp24LpFuzzyMapping`: bounded-box `L_p` threshold
   `FuzzyMapping` construction.
 
@@ -125,7 +134,7 @@ section LpMetric
 theorem distLpPow_comm {d : ℕ} (p : ℕ) (x y : Fin d → ℤ) :
     distLpPow p x y = distLpPow p y x :=
   Finset.sum_congr rfl fun i _ ↦ by
-    rw [show x i - y i = -(y i - x i) by ring, Int.natAbs_neg]
+    rw [← Int.natAbs_neg, neg_sub]
 
 /-- Zero self-distance for `1 ≤ p`. -/
 theorem distLpPow_self {d p : ℕ} (hp : 1 ≤ p) (x : Fin d → ℤ) : distLpPow p x x = 0 := by
@@ -182,7 +191,7 @@ theorem distLp_minkowski {d p : ℕ} (hp : 1 ≤ p) (x y z : Fin d → ℤ) :
     refine Finset.sum_le_sum fun i _ ↦
       Real.rpow_le_rpow (Nat.cast_nonneg _) ?_ (by positivity)
     have htri : (x i - z i).natAbs ≤ (x i - y i).natAbs + (y i - z i).natAbs := by
-      rw [show x i - z i = (x i - y i) + (y i - z i) by ring]
+      rw [← sub_add_sub_cancel (x i) (y i) (z i)]
       exact Int.natAbs_add_le _ _
     exact_mod_cast htri
   have hmink := Real.Lp_add_le_of_nonneg (Finset.univ : Finset (Fin d)) hpR
@@ -210,7 +219,9 @@ theorem disjoint_ballLp_of_separated {d n p δ : ℕ} (hp : 1 ≤ p) (X : Fin n 
           Real.rpow_le_rpow (Nat.cast_nonneg _) h1 (by positivity)
       _ = (δ : ℝ) := by
           rw [← Real.rpow_mul (Nat.cast_nonneg _), mul_one_div_cancel hp_pos.ne', Real.rpow_one]
-  have h1 := hbound (X i) x (by rw [distLpPow_comm]; exact hxi)
+  have h1 := hbound (X i) x (by
+    rw [distLpPow_comm]
+    exact hxi)
   have h2 := hbound x (X j) hxj
   have htri : (distLpPow p (X i) (X j) : ℝ) ^ (1 / (p : ℝ)) ≤ ((2 * δ : ℕ) : ℝ) := by
     have hm := distLp_minkowski hp (X i) x (X j)
@@ -236,17 +247,17 @@ section AdditiveShareLp
   ∑ i : Fin d, (((x i - y i).natAbs ^ p : ℕ) : ZMod M)
 
 /-- Coordinatewise additive secret share of `|x_i - R_{j,i}| ^ p` over `ZMod M`. -/
-@[expose] def coordShare {d nR : ℕ} (M p : ℕ) (R : Fin nR → Fin d → ℤ)
+def coordShare {d nR : ℕ} (M p : ℕ) (R : Fin nR → Fin d → ℤ)
     (s : Fin nR → Fin d → ZMod M) (j : Fin nR) (i : Fin d) (x : Fin d → ℤ) : ZMod M :=
   (((x i - R j i).natAbs ^ p : ℕ) : ZMod M) + s j i
 
 /-- Receiver's aggregated additive mask `∑ i, s j i` in `ZMod M` for center `j`. -/
-@[expose] def receiverMaskSum {d nR M : ℕ} (s : Fin nR → Fin d → ZMod M) (j : Fin nR) :
+def receiverMaskSum {d nR M : ℕ} (s : Fin nR → Fin d → ZMod M) (j : Fin nR) :
     ZMod M :=
   ∑ i, s j i
 
 /-- Sender's aggregated distance share `∑ i, coordShare M p R s j i x` in `ZMod M`. -/
-@[expose] def senderDistShare {d nR : ℕ} (M p : ℕ) (R : Fin nR → Fin d → ℤ)
+def senderDistShare {d nR : ℕ} (M p : ℕ) (R : Fin nR → Fin d → ℤ)
     (s : Fin nR → Fin d → ZMod M) (j : Fin nR) (x : Fin d → ℤ) : ZMod M :=
   ∑ i : Fin d, coordShare M p R s j i x
 
@@ -285,45 +296,6 @@ theorem coordShare_uniform {d nR M : ℕ} [NeZero M] (p : ℕ)
   Cslib.Probability.PMF.uniformOfFintype_map_equiv
     (Equiv.addLeft fun j i ↦ (((x i - R j i).natAbs ^ p : ℕ) : ZMod M))
 
-private theorem sum_subtype_ne_eq_erase {d M : ℕ} (i0 : Fin d) (f : Fin d → ZMod M) :
-    ∑ k : {k : Fin d // k ≠ i0}, f k.val = ∑ k ∈ Finset.univ.erase i0, f k :=
-  Finset.sum_bij (fun k _ ↦ k.val)
-    (fun k _ ↦ Finset.mem_erase.mpr ⟨k.property, Finset.mem_univ _⟩)
-    (fun _ _ _ _ h ↦ Subtype.ext h)
-    (fun k hk ↦ ⟨⟨k, (Finset.mem_erase.mp hk).1⟩, Finset.mem_univ _, rfl⟩) (fun _ _ ↦ rfl)
-
-private def sumSplitEquiv {d nR M : ℕ} (hd : 1 ≤ d) :
-    (Fin nR → Fin d → ZMod M) ≃
-      (Fin nR → ZMod M) × (Fin nR → {i : Fin d // i ≠ ⟨0, hd⟩} → ZMod M) :=
-  let i0 : Fin d := ⟨0, hd⟩
-  { toFun := fun c ↦ (fun j ↦ ∑ i : Fin d, c j i, fun j i ↦ c j i.val)
-    invFun := fun p j i ↦
-      if h : i = i0 then p.1 j - ∑ k : {k : Fin d // k ≠ i0}, p.2 j k else p.2 j ⟨i, h⟩
-    left_inv := fun c ↦ by
-      funext j i
-      by_cases h : i = i0
-      · subst h
-        simp only [↓reduceDIte, sum_subtype_ne_eq_erase i0 (c j)]
-        exact (eq_sub_of_add_eq
-          (Finset.add_sum_erase Finset.univ (c j) (Finset.mem_univ i0))).symm
-      · simp [h]
-    right_inv := fun ⟨a, b⟩ ↦ by
-      refine Prod.ext (funext fun j ↦ ?_) (funext fun j ↦ funext fun k ↦ by
-        have hk : k.val ≠ i0 := k.property
-        simp [hk])
-      let g : Fin d → ZMod M := fun i ↦
-        if h : i = i0 then a j - ∑ k : {k : Fin d // k ≠ i0}, b j k else b j ⟨i, h⟩
-      change ∑ i : Fin d, g i = a j
-      rw [← Finset.add_sum_erase Finset.univ g (Finset.mem_univ i0),
-        ← sum_subtype_ne_eq_erase i0 g]
-      have hsub : ∑ k : {k : Fin d // k ≠ i0}, g k.val =
-          ∑ k : {k : Fin d // k ≠ i0}, b j k :=
-        Finset.sum_congr rfl fun k _ ↦ by
-          have hk : k.val ≠ i0 := k.property
-          simp [g, hk]
-      rw [hsub]
-      simp [g] }
-
 /-- Exact single-query uniformity of aggregated sender distance shares (for `1 ≤ d`). -/
 theorem senderDistShare_uniform {d nR M : ℕ} [NeZero M] (hd : 1 ≤ d) (p : ℕ)
     (R : Fin nR → Fin d → ℤ) (x : Fin d → ℤ) :
@@ -332,11 +304,13 @@ theorem senderDistShare_uniform {d nR M : ℕ} [NeZero M] (hd : 1 ≤ d) (p : �
       uniformOfFintype (Fin nR → ZMod M) := by
   rw [show (fun s : Fin nR → Fin d → ZMod M ↦ fun j ↦ senderDistShare M p R s j x) =
       (fun c j ↦ ∑ i : Fin d, c j i) ∘ (fun s j i ↦ coordShare M p R s j i x) from rfl,
-    ← PMF.map_comp, coordShare_uniform,
-    show (fun c : Fin nR → Fin d → ZMod M ↦ fun j ↦ ∑ i : Fin d, c j i) =
-      Prod.fst ∘ sumSplitEquiv (nR := nR) (M := M) hd from rfl,
-    ← PMF.map_comp, Cslib.Probability.PMF.uniformOfFintype_map_equiv]
-  exact Cslib.Probability.PMF.uniformOfFintype_prod_map_fst
+    ← PMF.map_comp, coordShare_uniform]
+  let f : (Fin nR → Fin d → ZMod M) →+ (Fin nR → ZMod M) :=
+    { toFun := fun c j ↦ ∑ i : Fin d, c j i
+      map_zero' := funext fun _ ↦ by simp
+      map_add' := fun _ _ ↦ funext fun _ ↦ Finset.sum_add_distrib }
+  exact Cslib.Probability.PMF.uniformOfFintype_map_addHom f fun y ↦
+    ⟨fun j ↦ Pi.single ⟨0, hd⟩ (y j), funext fun j ↦ by simp [f]⟩
 
 /-- Sharpness counterexample for the no-wraparound guard `d * maxDiff ^ p < M`:
 whenever `δ ^ p < d * maxDiff ^ p` and `M = d * maxDiff ^ p`, there exist `x, y : Fin d → ℤ`
@@ -357,7 +331,8 @@ theorem lp_wraparound_false_match {d p maxDiff δ : ℕ} (h : δ ^ p < d * maxDi
       simp only [distLpPowMod, sub_zero, Int.natAbs_natCast, Finset.sum_const,
         Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_mul], ZMod.natCast_self]
   refine ⟨fun _ ↦ (maxDiff : ℤ), fun _ ↦ 0, fun _ ↦ by simp, ?_, by simp [hmod], fun s ↦ by
-    rw [senderDistShare_sub_receiverMaskSum, hmod]; simp⟩
+    rw [senderDistShare_sub_receiverMaskSum, hmod]
+    simp⟩
   intro hmem
   have hle : d * maxDiff ^ p ≤ δ ^ p := by simpa [ballLp, distLpPow] using hmem
   omega
@@ -382,33 +357,64 @@ theorem toIntVec_coord_diff_le {d B : ℕ} (x y : Fin d → Fin B) (i : Fin d) :
 @[expose] def IsSeparatedBox {d B nR : ℕ} (p δ : ℕ) (R : Fin nR → Fin d → Fin B) : Prop :=
   IsSeparatedLp p δ (toIntVec ∘ R)
 
-/-- First-message type of `vbp24LpFuzzyMapping`: additive-share tables and per-center mask sums.
--/
-abbrev Vbp24Msg1 (nR d B M : ℕ) : Type :=
-  (Fin nR → Fin d → Fin B → ZMod M) × (Fin nR → ZMod M)
+/-- First message of `vbp24LpFuzzyMapping`: coordinatewise additive-share tables and per-center
+mask sums sent in the clear. -/
+@[ext] structure Vbp24Msg1 (nR d B M : ℕ) where
+  /-- Coordinatewise additive-share table over `Fin B`. -/
+  shares : Fin nR → Fin d → Fin B → ZMod M
+  /-- Per-center aggregated receiver mask sum `receiverMaskSum s`. -/
+  maskSum : Fin nR → ZMod M
+
+instance instFintypeVbp24Msg1 {nR d B M : ℕ} [NeZero M] : Fintype (Vbp24Msg1 nR d B M) :=
+  Fintype.ofEquiv ((Fin nR → Fin d → Fin B → ZMod M) × (Fin nR → ZMod M))
+    { toFun := fun (shares, maskSum) ↦ ⟨shares, maskSum⟩
+      invFun := fun m ↦ (m.shares, m.maskSum)
+      left_inv := fun _ ↦ rfl
+      right_inv := fun _ ↦ rfl }
+
+/-- Sender evaluation key of `vbp24LpFuzzyMapping`: first message, per-center tags, and
+full-domain fallback output table. -/
+@[ext] structure Vbp24Key (nR d B M : ℕ) (Y : Type*) where
+  /-- Received first message containing share tables and mask sums. -/
+  msg1 : Vbp24Msg1 nR d B M
+  /-- Per-center matching tags returned inside each center's ball. -/
+  tag : Fin nR → Y
+  /-- Independent uniform fallback outputs for out-of-ball queries. -/
+  outKey : (Fin d → Fin B) → Y
+
+instance instFintypeVbp24Key {nR d B M : ℕ} {Y : Type*} [Fintype Y] [NeZero M] :
+    Fintype (Vbp24Key nR d B M Y) :=
+  Fintype.ofEquiv (Vbp24Msg1 nR d B M × (Fin nR → Y) × ((Fin d → Fin B) → Y))
+    { toFun := fun (msg1, tag, outKey) ↦ ⟨msg1, tag, outKey⟩
+      invFun := fun k ↦ (k.msg1, k.tag, k.outKey)
+      left_inv := fun _ ↦ rfl
+      right_inv := fun _ ↦ rfl }
 
 /-- Threshold evaluator for `vbp24LpFuzzyMapping`: returns `tag j` for the first matching
 center `j` (if any) and `outKey x` otherwise. -/
-@[expose] def vbp24Eval {nR d B M δ : ℕ} {Y : Type}
+def vbp24Eval {nR d B M δ : ℕ} {Y : Type*}
     (m1 : Vbp24Msg1 nR d B M) (tag : Fin nR → Y) (outKey : (Fin d → Fin B) → Y)
     (p : ℕ) (x : Fin d → Fin B) : Y :=
-  let pred : Fin nR → Prop := fun j ↦ ((∑ i : Fin d, m1.1 j i (x i)) - m1.2 j).val ≤ δ ^ p
+  let pred : Fin nR → Prop := fun j ↦ ((∑ i : Fin d, m1.shares j i (x i)) - m1.maskSum j).val ≤
+    δ ^ p
   if h : ∃ j : Fin nR, pred j then tag (Fin.find pred h) else outKey x
 
-/-- Concrete general-`L_p` additive-share threshold `FuzzyMapping` instantiation
-([vanBaarsenPu2024]) over `ZMod M` with threshold check `≤ δ ^ p`. -/
-@[expose] def vbp24LpFuzzyMapping (nR d B M p δ : ℕ) (Y : Type)
+/-- Original non-receiver-private clear-mask-sum statistical `FuzzyMapping` instantiation over
+`ZMod M` with threshold check `≤ δ ^ p`, motivated by [vanBaarsenPu2024] (not its receiver-private
+OT/VOLE protocol; tracked under `#14000`). Because `fmGen` places both the full coordinate-share
+table and `receiverMaskSum s` in `msg1` (and `fmEval` draws an exponential `outKey` table), `R` is
+uniquely recoverable from `msg1` under `1 ≤ p` and `d * (B - 1) ^ p < M` (`ε_hide = 1`). -/
+def vbp24LpFuzzyMapping (nR d B M p δ : ℕ) (Y : Type*)
     [Fintype Y] [Nonempty Y] [NeZero M] :
     FuzzyMapping nR (Fin d → Fin B) Y (Vbp24Msg1 nR d B M) (Fin nR → Y)
-      (Fin nR → Fin d → ZMod M)
-      (Vbp24Msg1 nR d B M × (Fin nR → Y) × ((Fin d → Fin B) → Y)) where
+      (Fin nR → Fin d → ZMod M) (Vbp24Key nR d B M Y) where
   fmGen R :=
     (uniformOfFintype (Fin nR → Fin d → ZMod M)).map fun s ↦
-      (s, (fun j i t ↦ (((t : ℤ) - (R j i : ℤ)).natAbs ^ p : ℕ) + s j i, receiverMaskSum s))
+      (s, ⟨fun j i t ↦ (((t : ℤ) - (R j i : ℤ)).natAbs ^ p : ℕ) + s j i, receiverMaskSum s⟩)
   fmEval m1 :=
     (uniformOfFintype ((Fin nR → Y) × ((Fin d → Fin B) → Y))).map fun (tag, outKey) ↦
-      ((m1, tag, outKey), tag)
-  fmSenderMap := fun (m1, tag, outKey) x ↦ vbp24Eval (δ := δ) m1 tag outKey p x
+      (⟨m1, tag, outKey⟩, tag)
+  fmSenderMap k x := vbp24Eval (δ := δ) k.msg1 k.tag k.outKey p x
   fmReceiverDerive _ m2 j := m2 j
 
 private theorem vbp24_threshold_check_iff {nR d B M p δ : ℕ}
@@ -421,7 +427,7 @@ private theorem vbp24_threshold_check_iff {nR d B M p δ : ℕ}
 
 /-- Exact consistency (`ε_corr = 0`) of `vbp24LpFuzzyMapping` for `(2 * δ)`-separated centers
 under the no-wraparound guard `d * (B - 1) ^ p < M`. -/
-theorem vbp24LpFuzzyMapping_consistent {nR d B M p δ : ℕ} {Y : Type}
+theorem vbp24LpFuzzyMapping_consistent {nR d B M p δ : ℕ} {Y : Type*}
     [Fintype Y] [Nonempty Y] [NeZero M] (hp : 1 ≤ p) (hM : d * (B - 1) ^ p < M) :
     (vbp24LpFuzzyMapping nR d B M p δ Y).IsConsistent
       (boxBall p δ) (IsSeparatedBox p δ) 0 := by
@@ -443,12 +449,13 @@ theorem vbp24LpFuzzyMapping_consistent {nR d B M p δ : ℕ} {Y : Type}
     · exact absurd ⟨j, (vbp24_threshold_check_iff hM R _ j x).mpr hx⟩ h
   simp [hzero]
 
-/-- Exact multi-query out-of-ball uniformity (`ε_out = 0`) of `vbp24LpFuzzyMapping` under the
+/-- Exact multi-query out-of-ball uniformity (`ε_out = 0`) of `vbp24LpFuzzyMapping` for any
+validity predicate `ValidR` (including arbitrary unseparated or overlapping sets) under the
 no-wraparound guard `d * (B - 1) ^ p < M`. -/
-theorem vbp24LpFuzzyMapping_outOfBallUniform {nR d B M p δ : ℕ} {Y : Type}
-    [Fintype Y] [Nonempty Y] [NeZero M] (hM : d * (B - 1) ^ p < M) :
-    (vbp24LpFuzzyMapping nR d B M p δ Y).IsOutOfBallUniform
-      (boxBall p δ) (IsSeparatedBox p δ) 0 := by
+theorem vbp24LpFuzzyMapping_outOfBallUniform {nR d B M p δ : ℕ} {Y : Type*}
+    [Fintype Y] [Nonempty Y] [NeZero M] {ValidR : (Fin nR → Fin d → Fin B) → Prop}
+    (hM : d * (B - 1) ^ p < M) :
+    (vbp24LpFuzzyMapping nR d B M p δ Y).IsOutOfBallUniform (boxBall p δ) ValidR 0 := by
   intro R _ x hx q qs hqs
   have heq : (vbp24LpFuzzyMapping nR d B M p δ Y).outOfBallReal R qs x =
       (vbp24LpFuzzyMapping nR d B M p δ Y).outOfBallIdeal R qs := by
@@ -456,7 +463,7 @@ theorem vbp24LpFuzzyMapping_outOfBallUniform {nR d B M p δ : ℕ} {Y : Type}
       vbp24LpFuzzyMapping, pmf_norm]
     refine congrArg (uniformOfFintype (Fin nR → Fin d → ZMod M)).bind (funext fun s ↦ ?_)
     let m1 : Vbp24Msg1 nR d B M :=
-      (fun j i t ↦ (((t : ℤ) - (R j i : ℤ)).natAbs ^ p : ℕ) + s j i, receiverMaskSum s)
+      ⟨fun j i t ↦ (((t : ℤ) - (R j i : ℤ)).natAbs ^ p : ℕ) + s j i, receiverMaskSum s⟩
     rw [← Cslib.Probability.PMF.uniformOfFintype_prod]
     simp_rw [pmf_norm]
     refine congrArg (uniformOfFintype (Fin nR → Y)).bind (funext fun tag ↦ ?_)
@@ -471,7 +478,8 @@ theorem vbp24LpFuzzyMapping_outOfBallUniform {nR d B M p δ : ℕ} {Y : Type}
           split_ifs
           · rfl
           · update_simp [hqs i]
-        · have hnot : ¬ ∃ j : Fin nR, ((∑ i : Fin d, m1.1 j i (x i)) - m1.2 j).val ≤ δ ^ p := by
+        · have hnot : ¬ ∃ j : Fin nR,
+              ((∑ i : Fin d, m1.shares j i (x i)) - m1.maskSum j).val ≤ δ ^ p := by
             rintro ⟨j, hj⟩
             exact hx j ((vbp24_threshold_check_iff hM R s j x).mp hj)
           simp only [vbp24Eval, hnot, ↓reduceDIte]
@@ -488,6 +496,79 @@ theorem vbp24LpFuzzyMapping_outOfBallUniform {nR d B M p δ : ℕ} {Y : Type}
     simp_rw [hres, ← PMF.bind_pure_comp, Function.comp_def]
     dsimp only [m1]
   rw [heq, dist_self]
+
+/-! ### Concrete non-vacuity and wraparound witnesses -/
+
+/-- Concrete `p = 2, d = 2, δ = 2, B = 6, M = 101, Y = ZMod 17` non-vacuity witness for the
+clear-mask-sum `vbp24LpFuzzyMapping` instantiation (correctness, sender privacy, unseparated
+out-of-ball uniformity, and `M = 72` wraparound sharpness; receiver privacy is not claimed for
+this clear-mask-sum model). -/
+private example :
+    let R : Fin 2 → Fin 2 → Fin 6 := ![ ![(0 : Fin 6), 0], ![(5 : Fin 6), 0] ]
+    let S : Fin 2 → Fin 2 → Fin 6 := ![ ![(1 : Fin 6), 1], ![(2 : Fin 6), 2] ]
+    let fm := vbp24LpFuzzyMapping 2 2 6 101 2 2 (ZMod 17)
+    let inter := fuzzyInter (boxBall 2 2) R S
+    let matchIdx : Fin 2 → Fin 2 := fun _ ↦ 0
+    Pairwise (fun i j ↦ Disjoint (ballLp 2 2 (toIntVec (R i))) (ballLp 2 2 (toIntVec (R j)))) ∧
+    distLpPow 2 (toIntVec (S 0)) (toIntVec (R 0)) = 2 ∧
+    distLpPow 2 (toIntVec (S 1)) (toIntVec (R 0)) = 8 ∧
+    distLpPow 2 (toIntVec (S 1)) (toIntVec (R 1)) = 13 ∧
+    inter = {0} ∧
+    ((psiOutputDist fm R S).toOuterMeasure {out | out ≠ inter}).toReal ≤ (4 : ℝ) / 17 ∧
+    dist (psiRealReceiverJoint fm R S) (psiIdealReceiverJoint fm R inter matchIdx) ≤
+      (4 : ℝ) / 17 ∧
+    ((4 : ℝ) / 17 < 1) ∧
+    fm.IsOutOfBallUniform (boxBall 2 2) (fun _ ↦ True) 0 ∧
+    (∃ x y : Fin 2 → ℤ, (∀ i : Fin 2, (x i - y i).natAbs ≤ 6) ∧
+      x ∉ ballLp 2 2 y ∧ (distLpPowMod 72 2 x y).val ≤ 2 ^ 2) := by
+  intro R S fm inter matchIdx
+  have hM : 2 * (6 - 1) ^ 2 < 101 := by norm_num
+  have hcorr := vbp24LpFuzzyMapping_consistent (nR := 2) (δ := 2) (Y := ZMod 17) (by omega) hM
+  have hout := vbp24LpFuzzyMapping_outOfBallUniform (nR := 2) (δ := 2) (Y := ZMod 17)
+    (ValidR := IsSeparatedBox 2 2) hM
+  have houtAny := vbp24LpFuzzyMapping_outOfBallUniform (nR := 2) (δ := 2) (Y := ZMod 17)
+    (ValidR := fun _ ↦ True) hM
+  have hsep : IsSeparatedBox 2 2 R := by
+    intro i j hij
+    fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | decide
+  have hinter : inter = {0} := by
+    ext i
+    fin_cases i <;>
+      simp only [inter, fuzzyInter, Finset.mem_filter, Finset.mem_univ, true_and,
+        Finset.mem_singleton]
+    · exact ⟨fun _ ↦ rfl, fun _ ↦ ⟨0, show distLpPow 2 _ _ ≤ 4 by decide⟩⟩
+    · refine ⟨?_, fun h ↦ absurd h (by decide)⟩
+      rintro ⟨j, hj⟩
+      fin_cases j
+      · exact absurd hj (show ¬ distLpPow 2 _ _ ≤ 4 by decide)
+      · exact absurd hj (show ¬ distLpPow 2 _ _ ≤ 4 by decide)
+  have hpsi_corr :
+      ((psiOutputDist fm R S).toOuterMeasure {out | out ≠ inter}).toReal ≤ (4 : ℝ) / 17 := by
+    refine (fuzzyPSI_of_fuzzyMapping_correct fm (boxBall 2 2) (IsSeparatedBox 2 2)
+      (le_refl 0) (le_refl 0) hcorr hout hsep S).trans_eq ?_
+    rw [ZMod.card]
+    norm_num
+  have hS_inj : Function.Injective S := by decide
+  have hmatch : ∀ i, i ∈ inter → S i ∈ boxBall 2 2 (R (matchIdx i)) := by
+    intro i hi
+    rw [hinter, Finset.mem_singleton] at hi
+    subst hi
+    exact show distLpPow 2 (toIntVec (S 0)) (toIntVec (R 0)) ≤ 2 ^ 2 by decide
+  have hpsi_sim :
+      dist (psiRealReceiverJoint fm R S) (psiIdealReceiverJoint fm R inter matchIdx) ≤
+        (4 : ℝ) / 17 := by
+    refine (fuzzyPSI_of_fuzzyMapping_sender_private_of_matchIdx fm (boxBall 2 2)
+      (IsSeparatedBox 2 2) (le_refl 0) (le_refl 0) hcorr hout hsep hS_inj matchIdx hmatch).trans_eq
+      ?_
+    rw [ZMod.card]
+    norm_num
+  have hwrap : ∃ x y : Fin 2 → ℤ, (∀ i : Fin 2, (x i - y i).natAbs ≤ 6) ∧
+      x ∉ ballLp 2 2 y ∧ (distLpPowMod 72 2 x y).val ≤ 2 ^ 2 := by
+    rcases lp_wraparound_false_match (d := 2) (p := 2) (maxDiff := 6) (δ := 2) (by norm_num) with
+      ⟨x, y, hb, hnot, hmod, _⟩
+    exact ⟨x, y, hb, hnot, hmod⟩
+  exact ⟨disjoint_ballLp_of_separated (by omega : 1 ≤ 2) (fun j ↦ toIntVec (R j)) hsep,
+    by decide, by decide, by decide, hinter, hpsi_corr, hpsi_sim, by norm_num, houtAny, hwrap⟩
 
 end AdditiveShareLp
 
