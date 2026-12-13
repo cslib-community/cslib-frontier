@@ -1659,7 +1659,7 @@ private theorem max_normalizedHaltingTime_le {α β : Type} {encIn : α ↪ List
   rw [ContinuousTimeSystem.normalizedHaltingTime, htau, div_one, one_mul]
   have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
   have hlog_le : Real.log (m : ℝ) ≤ Real.log (((encIn a).length : ℝ) + 2) :=
-    Real.log_le_log hm_pos (by cast_linarith [hlen])
+    Real.log_le_log hm_pos (by exact_mod_cast Nat.le_trans hlen (Nat.le_add_right _ 2))
   have hmul : Real.log (4 * (m : ℝ)) = Real.log 4 + Real.log (m : ℝ) :=
     Real.log_mul (by norm_num) hm_pos.ne'
   linarith
