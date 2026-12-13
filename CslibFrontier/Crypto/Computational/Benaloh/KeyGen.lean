@@ -21,7 +21,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Computability.Probabilistic.RejectionSampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.RealizePPT
@@ -746,30 +745,21 @@ theorem closeTo_keyGen_publicKeyLaw (gen : ℕ → ProbComp PrimeResiduosityDesc
 private theorem decryptNat_eq_decryptRaw (d : PrimeResiduosityDesc) (y c : (ZMod d.modulus)ˣ) :
     decryptNat d.modulus d.r d.decExp y.val.val c.val.val =
       decryptRaw y d.r d.decExp c := by
-  have : Fact (1 < d.modulus) := ⟨d.one_lt_modulus⟩
+  have hne : d.modulus ≠ 0 := d.modulus_pos.ne'
+  have hlt (a e : ℕ) : powMod d.modulus a e < d.modulus := by
+    rw [powMod_of_ne_zero hne]
+    exact Nat.mod_lt _ d.modulus_pos
   have hpred :
       (fun m : Fin d.r =>
         decide (powMod d.modulus (powMod d.modulus y.val.val d.decExp) m.val =
           powMod d.modulus c.val.val d.decExp)) =
       (fun m : Fin d.r => decide ((y ^ d.decExp) ^ m.val = c ^ d.decExp)) := by
     funext m
-    simp only [powMod_of_ne_zero d.modulus_pos.ne', decide_eq_decide]
-    have hpow_z (u : (ZMod d.modulus)ˣ) (k : ℕ) :
-        ((u.val.val ^ k % d.modulus : ℕ) : ZMod d.modulus) = (u ^ k : (ZMod d.modulus)ˣ).val := by
-      rw [ZMod.natCast_mod, Nat.cast_pow, ZMod.natCast_zmod_val, Units.val_pow_eq_pow_val]
-    have hlhs : (y.val.val ^ d.decExp % d.modulus) ^ m.val % d.modulus =
-        ((y ^ d.decExp) ^ m.val : (ZMod d.modulus)ˣ).val.val := by
-      have hz : (((y.val.val ^ d.decExp % d.modulus) ^ m.val % d.modulus : ℕ) : ZMod d.modulus) =
-          ((y ^ d.decExp) ^ m.val : (ZMod d.modulus)ˣ).val := by
-        rw [ZMod.natCast_mod, Nat.cast_pow, hpow_z y d.decExp]
-        exact (Units.val_pow_eq_pow_val (y ^ d.decExp) m.val).symm
-      have hv := congrArg ZMod.val hz
-      simpa only [ZMod.val_natCast, Nat.mod_mod] using hv
-    have hrhs : c.val.val ^ d.decExp % d.modulus = (c ^ d.decExp : (ZMod d.modulus)ˣ).val.val := by
-      have hv := congrArg ZMod.val (hpow_z c d.decExp)
-      simpa only [ZMod.val_natCast, Nat.mod_mod] using hv
-    rw [hlhs, hrhs, Units.ext_iff]
-    exact ⟨fun h => ZMod.val_injective d.modulus h, fun h => congrArg ZMod.val h⟩
+    rw [decide_eq_decide, Units.ext_iff,
+      ← ZMod.val_natCast_of_lt (hlt (powMod d.modulus y.val.val d.decExp) m.val),
+      ← ZMod.val_natCast_of_lt (hlt c.val.val d.decExp)]
+    simp only [(ZMod.val_injective d.modulus).eq_iff, natCast_powMod hne,
+      ZMod.natCast_zmod_val, Units.val_pow_eq_pow_val]
   simp only [decryptNat, decryptRaw, hpred]
 
 /-- Deterministic decryption correctness whenever `y` passes `isNonRthResidue` and `m < d.r`. -/
@@ -797,11 +787,10 @@ theorem decrypt_encryptMsg_of_isNonRthResidue (d : PrimeResiduosityDesc) {y : �
     have hz : ((Benaloh.encrypt yu d.r m uu).val : ZMod d.modulus) =
         ((powMod d.modulus y m *
           powMod d.modulus (unitOrOne d.modulus u) d.r % d.modulus : ℕ) : ZMod d.modulus) := by
-      rw [Benaloh.encrypt, Units.val_mul, Units.val_pow_eq_pow_val, Units.val_pow_eq_pow_val,
-        ← ZMod.natCast_zmod_val yu.val, hyu_val, ZMod.coe_unitOfCoprime]
-      simp only [powMod_of_ne_zero d.modulus_pos.ne', ZMod.natCast_mod, Nat.cast_mul, Nat.cast_pow]
-    have hv := congrArg ZMod.val hz
-    simpa only [ZMod.val_natCast, Nat.mod_mod] using hv
+      simp only [Benaloh.encrypt, Units.val_mul, Units.val_pow_eq_pow_val, ZMod.natCast_mod,
+        Nat.cast_mul, natCast_powMod d.modulus_pos.ne', ← hyu_val, ZMod.natCast_zmod_val,
+        uu, ZMod.coe_unitOfCoprime]
+    simpa only [ZMod.val_natCast, Nat.mod_mod] using congrArg ZMod.val hz
   rw [← hc_val, ← hyu_val, decryptNat_eq_decryptRaw d yu c]
   exact params.decrypt_encrypt hm uu
 
@@ -843,48 +832,6 @@ private theorem toOuterMeasure_bad_keyGen_le (gen : ℕ → ProbComp PrimeResidu
     _ = ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
       rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
-private theorem closeTo_roundTrip_keyGen
-    (encProg : ℕ → List Bool → ℕ → ProbComp (List Bool))
-    (decFn : List Bool → List Bool → Option ℕ)
-    (gen : ℕ → ProbComp PrimeResiduosityDesc) (n m : ℕ)
-    (hcorrect : ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ y : ℕ,
-      isNonRthResidue d.modulus d.decExp y = true →
-      ∀ {ct : List Bool},
-      ct ∈ (ProbComp.eval (encProg n (publicKey d.modulus d.r y) m)).support →
-      decFn (secretKey d.modulus d.r d.decExp y) ct = some m) :
-    CloseTo
-      (ProbComp.eval (do
-        let keys ← keyGen gen n
-        let ct ← encProg n keys.1 m
-        return decFn keys.2 ct))
-      (PMF.pure (some m)) ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
-  let bad : Set (List Bool × List Bool) :=
-    {keys | ¬ ∃ d ∈ (ProbComp.eval (gen n)).support, ∃ y : ℕ,
-      isNonRthResidue d.modulus d.decExp y = true ∧
-      keys = (publicKey d.modulus d.r y, secretKey d.modulus d.r d.decExp y)}
-  rw [ProbComp.eval_bind, closeTo_pure_iff]
-  refine (Cslib.Probability.PMF.toOuterMeasure_bind_le_add
-    (ProbComp.eval (keyGen gen n))
-    (fun keys => ProbComp.eval (do let ct ← encProg n keys.1 m; return decFn keys.2 ct))
-    bad {some m}ᶜ 0 ?_).trans ?_
-  · rintro keys _ hnotbad
-    simp only [bad, Set.mem_ofPred_eq, not_not] at hnotbad
-    obtain ⟨d, hd, y, hy, hkeq⟩ := hnotbad
-    obtain ⟨hpk, hsk⟩ := Prod.ext_iff.mp hkeq
-    rw [nonpos_iff_eq_zero, PMF.toOuterMeasure_apply, tsum_eq_zero_iff]
-    intro out
-    by_cases hout : out ∈ ({some m}ᶜ : Set (Option ℕ))
-    · rw [Set.indicator_of_mem hout, PMF.apply_eq_zero_iff]
-      intro hmem
-      rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
-      obtain ⟨ct, hct, hout_eq⟩ := hmem
-      rw [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hout_eq
-      rw [hpk] at hct
-      exact hout (by rw [hout_eq, hsk, hcorrect d hd y hy hct]; rfl)
-    · exact Set.indicator_of_notMem hout _
-  · rw [add_zero]
-    exact toOuterMeasure_bad_keyGen_le gen n
-
 /-- Statistical round-trip decryption correctness under `keyGen gen`. -/
 theorem closeTo_decrypt_encryptMsg_keyGen (gen : ℕ → ProbComp PrimeResiduosityDesc) (n m : ℕ)
     (hm : ∀ d ∈ (ProbComp.eval (gen n)).support, m < d.r) :
@@ -893,24 +840,41 @@ theorem closeTo_decrypt_encryptMsg_keyGen (gen : ℕ → ProbComp PrimeResiduosi
         let keys ← keyGen gen n
         let ct ← encryptMsg n keys.1 m
         return decrypt keys.2 ct))
-      (PMF.pure (some m)) ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) :=
-  closeTo_roundTrip_keyGen encryptMsg decrypt gen n m
-    fun d hd _ hy _ hct => decrypt_encryptMsg_of_isNonRthResidue d hy (hm d hd) hct
+      (PMF.pure (some m)) ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
+  let bad : Set (List Bool × List Bool) :=
+    {keys | ¬ ∃ d ∈ (ProbComp.eval (gen n)).support, ∃ y : ℕ,
+      isNonRthResidue d.modulus d.decExp y = true ∧
+      keys = (publicKey d.modulus d.r y, secretKey d.modulus d.r d.decExp y)}
+  rw [ProbComp.eval_bind, closeTo_pure_iff]
+  refine (Cslib.Probability.PMF.toOuterMeasure_bind_le_add
+    (ProbComp.eval (keyGen gen n))
+    (fun keys => ProbComp.eval (do let ct ← encryptMsg n keys.1 m; return decrypt keys.2 ct))
+    bad {some m}ᶜ 0 ?_).trans ?_
+  · rintro keys _ hnotbad
+    simp only [bad, Set.mem_ofPred_eq, not_not] at hnotbad
+    obtain ⟨d, hd, y, hy, rfl⟩ := hnotbad
+    rw [nonpos_iff_eq_zero, PMF.toOuterMeasure_apply, tsum_eq_zero_iff]
+    intro out
+    by_cases hout : out ∈ ({some m}ᶜ : Set (Option ℕ))
+    · rw [Set.indicator_of_mem hout, PMF.apply_eq_zero_iff]
+      intro hmem
+      supp_cases hmem with ⟨ct, hct, rfl⟩
+      exact hout (decrypt_encryptMsg_of_isNonRthResidue d hy (hm d hd) hct)
+    · exact Set.indicator_of_notMem hout _
+  · rw [add_zero]
+    exact toOuterMeasure_bad_keyGen_le gen n
 
 private theorem decryptNat_eq_decryptRaw_of_cast (d : PrimeResiduosityDesc) {y : ℕ}
     {yu : (ZMod d.modulus)ˣ} (hyu : yu.val.val = y) {c : ℕ} {cu : (ZMod d.modulus)ˣ}
     (hcu : (c : ZMod d.modulus) = cu.val) :
     decryptNat d.modulus d.r d.decExp y c = decryptRaw yu d.r d.decExp cu := by
+  have hne : d.modulus ≠ 0 := d.modulus_pos.ne'
   have hpow : powMod d.modulus c d.decExp = powMod d.modulus cu.val.val d.decExp := by
-    simp only [powMod_of_ne_zero d.modulus_pos.ne']
-    have hz : ((c ^ d.decExp : ℕ) : ZMod d.modulus) =
-        ((cu.val.val ^ d.decExp : ℕ) : ZMod d.modulus) := by
-      push_cast
-      rw [hcu, ZMod.natCast_zmod_val]
-    have hval := congrArg ZMod.val hz
-    simpa only [ZMod.val_natCast] using hval
-  simp only [decryptNat, hpow]
-  rw [← hyu]
+    have hz : ((powMod d.modulus c d.decExp : ℕ) : ZMod d.modulus) =
+        ((powMod d.modulus cu.val.val d.decExp : ℕ) : ZMod d.modulus) := by
+      rw [natCast_powMod hne, natCast_powMod hne, hcu, ZMod.natCast_zmod_val]
+    simpa only [powMod_of_ne_zero hne, ZMod.val_natCast, Nat.mod_mod] using congrArg ZMod.val hz
+  simp only [decryptNat, hpow, ← hyu]
   exact decryptNat_eq_decryptRaw d yu cu
 
 /-- Additive homomorphism modulo `d.r` for `mulCiphertexts`: multiplying any two ciphertexts
@@ -936,9 +900,9 @@ theorem decrypt_mulCiphertexts (d : PrimeResiduosityDesc) {y : ℕ}
     simp only [decryptNat, Option.map_eq_some_iff] at hdec
     obtain ⟨mf, hfind, _⟩ := hdec
     have heq := List.find?_some hfind
-    simp only [decide_eq_true_eq, powMod_of_ne_zero d.modulus_pos.ne'] at heq
+    simp only [decide_eq_true_eq] at heq
     have hz := congrArg (Nat.cast : ℕ → ZMod d.modulus) heq
-    simp only [ZMod.natCast_mod, Nat.cast_pow, ← hyu_val, ZMod.natCast_zmod_val,
+    simp only [natCast_powMod d.modulus_pos.ne', ← hyu_val, ZMod.natCast_zmod_val,
       ← Units.val_pow_eq_pow_val] at hz
     have hu : IsUnit ((ofBits ct : ZMod d.modulus) ^ d.decExp) := hz ▸ Units.isUnit _
     exact (ZMod.isUnit_iff_coprime _ _).mp ((isUnit_pow_iff d.decExp_pos.ne').mp hu)

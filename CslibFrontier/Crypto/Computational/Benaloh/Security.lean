@@ -557,18 +557,15 @@ private lemma idealRthEncrypt_eq_unitOrOne (d : PrimeResiduosityDesc) {y : (ZMod
     idealRthEncrypt d = (PMF.uniformOfFintype (ZMod d.modulus)ˣ).map
         fun u : (ZMod d.modulus)ˣ => encNat (powMod d.modulus y.val.val m *
           powMod d.modulus (unitOrOne d.modulus u.val.val) d.r % d.modulus) := by
-  have : Fact (1 < d.modulus) := ⟨d.one_lt_modulus⟩
   rw [← idealRthEncrypt_eq_shifted d hy m]
   congr 1; funext u
   rw [unitOrOne_val_coe_unit u]
   have hz : ((y ^ m * u ^ d.r : (ZMod d.modulus)ˣ).val : ZMod d.modulus) =
       ((powMod d.modulus y.val.val m * powMod d.modulus u.val.val d.r %
         d.modulus : ℕ) : ZMod d.modulus) := by
-    rw [Units.val_mul, Units.val_pow_eq_pow_val, Units.val_pow_eq_pow_val,
-      powMod_of_ne_zero d.modulus_pos.ne', powMod_of_ne_zero d.modulus_pos.ne']
-    simp only [ZMod.natCast_mod, Nat.cast_mul, Nat.cast_pow, ZMod.natCast_zmod_val]
-  have hv := congrArg ZMod.val hz
-  simpa only [ZMod.val_natCast, Nat.mod_mod] using congrArg encNat hv
+    simp only [Units.val_mul, Units.val_pow_eq_pow_val, ZMod.natCast_mod, Nat.cast_mul,
+      natCast_powMod d.modulus_pos.ne', ZMod.natCast_zmod_val]
+  simpa only [ZMod.val_natCast, Nat.mod_mod] using congrArg encNat (congrArg ZMod.val hz)
 
 private noncomputable def idealRthPublicKeyGame
     (setup : ℕ → PMF PrimeResiduosityDesc) (adversary : AdversaryOf ℕ) (n : ℕ) : Game :=
