@@ -7,13 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.CompositionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW
 public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
-import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Concrete UC Security, Modular Composition, and Separation Bounds for `fAuthGMW`-Hybrid GMW
@@ -21,7 +20,8 @@ import CslibFrontier.Probability.PMF.Bool
 This module equips `CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW`
 (`#1212`) with concrete `Game.IndistinguishableWithin` security bounds, modular inner and outer
 single- and dynamic multi-session UC composition transfers, call-budgeted honest-execution
-completeness, and sharp concrete separations (`#11047`).
+completeness, and sharp concrete separations (`#11047`). These concrete bounds and separations
+are original library infrastructure (no cited theorem endpoint).
 
 ## Model and scope
 
@@ -46,19 +46,19 @@ completeness, and sharp concrete separations (`#11047`).
   dynamic multi-session `composeDyn` preserve `0` distinguishing error unconditionally or under
   explicit router/adversary call budgets.
 * **Sharp boundaries (`= 1` separations):**
-  1. `gmwAbortEnv` (`3` calls, `0` private samples) triggers an honest-party abort that any
+  1. `gmwAbortEnv` (`2` calls, `0` private samples) triggers an honest-party abort that any
      `0`-external-query simulator misses (`advantage = 1`), refuting zero-overhead realization
      (`not_realizesWithin_maliciousGMWAuth_overhead_zero`).
   2. `maliciousGMWAuthHonestEnv` has explicit concrete query budget
      `n + (gmwWireSpec n wIn wOut C).length + (gmwPartyOpenWires n wIn wOut C target).length + 1`
-     (`maliciousGMWAuthHonestEnv_withinCalls`) and separates `maliciousGMWAuthProtocol` with
+     (`maliciousGMWAuthHonestEnv_isQueryBounded`) and separates `maliciousGMWAuthProtocol` with
      advantage `1` against every unbounded simulator whenever a candidate `fsfe g` disagrees with
      `MPC.circuitFunctionality n wIn wOut C` on `(x, target)`
      (`not_realizes_maliciousGMWAuth_wrongSFE`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.gmwAbortEnv`: explicit `3`-call abort-probing UC environment.
+* `Cslib.Crypto.Protocols.UC.gmwAbortEnv`: explicit `2`-call abort-probing UC environment.
 
 ## Main results
 
@@ -80,13 +80,12 @@ completeness, and sharp concrete separations (`#11047`).
   `Cslib.Crypto.Protocols.UC.eval_exec_gmwAbortEnv_ideal_zero`,
   `Cslib.Crypto.Protocols.UC.advantage_gmwAbortEnv_zeroCall_eq_one`,
   `Cslib.Crypto.Protocols.UC.not_indistinguishableWithin_maliciousGMWAuth_zeroCall`,
-  `Cslib.Crypto.Protocols.UC.not_realizesWithin_maliciousGMWAuth_overhead_zero`: `3`-call abort
+  `Cslib.Crypto.Protocols.UC.not_realizesWithin_maliciousGMWAuth_overhead_zero`: `2`-call abort
   separation and zero-simulator-overhead impossibility.
-* `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHonestEnv_withinCalls`,
-  `Cslib.Crypto.Protocols.UC.advantage_maliciousGMWAuth_wrongSFE_eq_one`,
+* `Cslib.Crypto.Protocols.UC.advantage_maliciousGMWAuth_wrongSFE_eq_one`,
   `Cslib.Crypto.Protocols.UC.not_indistinguishableWithin_maliciousGMWAuth_wrongSFE`,
-  `Cslib.Crypto.Protocols.UC.not_realizes_maliciousGMWAuth_wrongSFE`: concrete honest-run call
-  budget and `= 1` wrong-circuit separation against all unbounded simulators.
+  `Cslib.Crypto.Protocols.UC.not_realizes_maliciousGMWAuth_wrongSFE`: `= 1` wrong-circuit
+  separation against all unbounded simulators.
 
 ## References
 
@@ -320,155 +319,127 @@ theorem maliciousGMWAuth_composeDyn_indistinguishableWithin (n wIn wOut : ℕ)
       (isQueryBounded_absorbDynHybrid_concrete test.corrupted (hρ κ test.corrupted) hZ)
   exact compSim_indistinguishableWithin_of_dummy hDummy A hA
 
-/-! ### `3`-call abort separation and zero-overhead impossibility -/
+/-! ### `2`-call abort separation and zero-overhead impossibility -/
 
-/-- Explicit `3`-call UC environment probing adversarial abort on honest party `i`:
-party `i` submits `x`, the backdoor invokes `AuthGMWBackQ.abort`, and party `i` polls for
-`some .aborted`. -/
-@[expose] def gmwAbortEnv (n wIn wOut : ℕ) (i : Fin n) (x : BitString wIn) :
+/-- Explicit `2`-call UC environment probing adversarial abort on honest party `i`: the backdoor
+invokes `AuthGMWBackQ.abort` and party `i` polls for `some .aborted`. -/
+@[expose] def gmwAbortEnv (n wIn wOut : ℕ) (i : Fin n) :
     Environment n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
       (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut) := fun _ _ => do
-  let _ ← queryParty i (.input x)
   let _ ← queryAdv (Sum.inr (Sum.inr (Sum.inr AuthGMWBackQ.abort)))
   let out ← queryParty i .query
   return decide (out = some .aborted)
 
-/-- `gmwAbortEnv` satisfies `ucWithinCalls κ q` whenever `3 ≤ q`. -/
+/-- `gmwAbortEnv` satisfies `ucWithinCalls κ q` whenever `2 ≤ q`. -/
 theorem gmwAbortEnv_withinCalls {n wIn wOut : ℕ} (Cset : Finset (Fin n)) (i : Fin n)
-    (x : BitString wIn) (aux : List Bool) {κ q : ℕ} (hq : 3 ≤ q) :
-    ucWithinCalls κ q ⟨Cset, gmwAbortEnv n wIn wOut i x, aux⟩ := by
+    (aux : List Bool) {κ q : ℕ} (hq : 2 ≤ q) :
+    ucWithinCalls κ q ⟨Cset, gmwAbortEnv n wIn wOut i, aux⟩ := by
   dsimp only [ucWithinCalls, gmwAbortEnv, queryParty, queryAdv]
   refine (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
-    OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
     OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ =>
     OracleComp.IsCostBounded.pure _ 0).mono ?_
   omega
 
-/-- Against `maliciousGMWAuthProtocol` and `dummyAdversary`, `gmwAbortEnv n wIn wOut i x` succeeds
+/-- Against `maliciousGMWAuthProtocol` and `dummyAdversary`, `gmwAbortEnv n wIn wOut i` succeeds
 with probability `1` for every static coalition `Cset` avoiding `i`. -/
 theorem eval_exec_gmwAbortEnv_real {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) {Cset : Finset (Fin n)} {i : Fin n}
-    (hi : i ∉ Cset) (x : BitString wIn) (κ : ℕ) (z : List Bool) :
+    (hi : i ∉ Cset) (κ : ℕ) (z : List Bool) :
     (exec (maliciousGMWAuthProtocol n wIn wOut C) (dummyAdversary n _ _) Cset
-      (gmwAbortEnv n wIn wOut i x) κ z).eval = PMF.pure true := by
-  rw [exec_maliciousGMWAuth_eq C Cset (gmwAbortEnv n wIn wOut i x) κ z]
+      (gmwAbortEnv n wIn wOut i) κ z).eval = PMF.pure true := by
+  rw [exec_maliciousGMWAuth_eq C Cset (gmwAbortEnv n wIn wOut i) κ z]
   dsimp only [exec, Machine.run, Machine.link, gmwAbortEnv, queryParty, queryAdv]
-  let s1 : SFEState n (BitString wIn) :=
-    { inputs := Function.update (fun _ => none) i (some x) }
+  let s0 : SFEState n (BitString wIn) := {}
   have hne : Cset ≠ Finset.univ := fun h => hi (h ▸ Finset.mem_univ i)
-  have h1 : ((gmwIdealMachine n wIn wOut C κ Cset).handle (.inl (i, .input x))).run ({}, {}) =
-      pure (none, ({}, s1)) :=
-    gmwIdealMachine_handle_inl_notMem C κ Cset hi (.input x) {} {}
-  have h2 : ((gmwIdealMachine n wIn wOut C κ Cset).handle
-      (.inr (.inr (.inr (.inr .abort))))).run ({}, s1) =
+  have h1 : ((gmwIdealMachine n wIn wOut C κ Cset).handle
+      (.inr (.inr (.inr (.inr .abort))))).run ({}, s0) =
       pure (.inr (.inr (.inr .ack)),
         (BoundedAuthState.ofAuthState (gmwCapVal n wIn wOut C)
-          { gmwSimSyncHonest C Cset s1.status.submitted
+          { gmwSimSyncHonest C Cset s0.status.submitted
               ({} : BoundedAuthState n (gmwCapVal n wIn wOut C)).toAuthState with
             aborted := true },
-         { s1 with aborted := true })) := by
+         { s0 with aborted := true })) := by
     erw [gmwIdealMachine_handle_inr]
     dsimp only [maliciousGMWAuthSim, StateT.run, liftNet, queryNet]
     rw [ite_eq_right hne]
-    uc_norm [runFrom_gmwPollSFEStatus C κ Cset s1, corruptRouter_fsfe_handle_inr_run]
-  have h3 : ∀ b, ((gmwIdealMachine n wIn wOut C κ Cset).handle (.inl (i, .query))).run
-      (b, { s1 with aborted := true }) =
-      pure (some .aborted, (b, { s1 with aborted := true })) := fun b =>
-    gmwIdealMachine_handle_inl_notMem C κ Cset hi .query b { s1 with aborted := true }
-  uc_norm [gmwIdealMachine_init C κ Cset, h1]
-  erw [h2]
+    uc_norm [runFrom_gmwPollSFEStatus C κ Cset s0, corruptRouter_fsfe_handle_inr_run]
+  have h2 : ∀ b, ((gmwIdealMachine n wIn wOut C κ Cset).handle (.inl (i, .query))).run
+      (b, { s0 with aborted := true }) =
+      pure (some .aborted, (b, { s0 with aborted := true })) := fun b =>
+    gmwIdealMachine_handle_inl_notMem C κ Cset hi .query b { s0 with aborted := true }
+  uc_norm [gmwIdealMachine_init C κ Cset]
+  erw [h1]
   uc_norm
-  erw [h3]
+  erw [h2]
   uc_norm
   simp
 
 /-- Against `fsfe f`, any simulator `S` whose activations at `(κ, Cset)` make `0` external
-network queries (even with arbitrary private coins) fails `gmwAbortEnv n wIn wOut i x` with
+network queries (even with arbitrary private coins) fails `gmwAbortEnv n wIn wOut i` with
 probability `1` (`eval = PMF.pure false`) whenever `i ∉ Cset`. -/
 theorem eval_exec_gmwAbortEnv_ideal_zero {n wIn wOut : ℕ}
     (f : (Fin n → BitString wIn) → (Fin n → BitString wOut))
     (S : ExecAdversary n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
       (SFEBackdoor n) (SFEBackdoorReply n) (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut))
-    {Cset : Finset (Fin n)} {i : Fin n} (hi : i ∉ Cset) (x : BitString wIn)
+    {Cset : Finset (Fin n)} {i : Fin n} (hi : i ∉ Cset)
     {κ : ℕ} (h0 : ∀ q sS, ProbOracleComp.IsQueryBounded (((S κ Cset).handle q).run sS) 0)
     (z : List Bool) :
-    (exec (fsfe f).toProtocol S Cset (gmwAbortEnv n wIn wOut i x) κ z).eval = PMF.pure false := by
-  have hsup : ∀ b ∈ (exec (fsfe f).toProtocol S Cset
-      (gmwAbortEnv n wIn wOut i x) κ z).eval.support, b = false := by
-    intro b hb
-    dsimp only [exec] at hb
-    rw [Machine.eval_run_eq_bind_closeEval, PMF.mem_support_bind_iff] at hb
-    obtain ⟨⟨sA₀, sP₀⟩, hinit, hrun⟩ := hb
-    have hsP0 := (mem_support_execMachine_init hinit).2
-    simp only [IdealFunctionality.toProtocol, fsfe, ProbComp.eval_pure] at hsP0
-    erw [PMF.mem_support_pure_iff] at hsP0
-    subst hsP0
-    rw [PMF.mem_support_map_iff] at hrun
-    obtain ⟨⟨b', st'⟩, hclose, rfl⟩ := hrun
-    dsimp only [Machine.link, gmwAbortEnv, queryParty, queryAdv] at hclose
-    erw [Machine.runFrom_bind, Machine.runFrom_query,
-      execMachine_handle_inl_of_notMem _ _ _ _ hi] at hclose
-    let sP₁ : (corruptRouter Cset ((fsfe f).toProtocol κ Cset)).State :=
-      { inputs := Function.update (fun _ => none) i (some x) }
-    have hp₁ : SFEState.input f i (.input x) ({} : SFEState n (BitString wIn)) =
-        (none, ({ inputs := Function.update (fun _ => none) i (some x) } :
-          SFEState n (BitString wIn))) := by simp [SFEState.input]
-    have hstep₁ : (((fsfe f).toProtocol κ Cset).handle (.inl (i, .input x))).run {} =
-        pure (none, sP₁) := congrArg pure hp₁
-    uc_norm [hstep₁] at hclose
-    rw [PMF.mem_support_bind_iff] at hclose
-    obtain ⟨⟨_, ⟨sA₁, sP₁'⟩⟩, hstep₂, hstep₃⟩ := hclose
-    erw [execMachine_handle_inr, Machine.closeEval_map, PMF.mem_support_map_iff] at hstep₂
-    obtain ⟨⟨⟨_, sA₁'⟩, sP₁''⟩, hlift, heq₂⟩ := hstep₂
-    cases heq₂
-    have hLift0 : ProbOracleComp.IsQueryBounded (liftNet (n := n) (In := SFEInput (BitString wIn))
-        (Out := SFEOutput (BitString wOut))
-        (((S κ Cset).handle (.inr (.inr (.inr AuthGMWBackQ.abort)))).run sA₀)) 0 :=
-      (h0 (.inr (.inr (.inr AuthGMWBackQ.abort))) sA₀).interpret
-        (by rintro (_ | _) <;> exact OracleComp.IsCostBounded.query _)
-    erw [Machine.closeEval_runFrom] at hlift
-    dsimp only at hlift
-    erw [ProbOracleComp.runWith_of_isQueryBounded_zero _
-        (fun q st => (Machine.closeEval (((corruptRouter Cset
-          ((fsfe f).toProtocol κ Cset)).handle q).run st)).map fun p => (p.1, st))
-        hLift0, ProbOracleComp.runWith_eq_run_interpret] at hlift
-    have hsP_eq : sP₁' = sP₁ := hLift0.run_interpret_invariant _ (fun _ st => st = sP₁)
-      (fun _ _ h => h) (fun _ _ _ hst _ _ hr => by
-        rw [PMF.mem_support_map_iff] at hr
-        rcases hr with ⟨_, _, heq⟩
-        exact (Prod.mk.inj heq).2.symm.trans hst) rfl _ _ hlift
-    subst hsP_eq
-    erw [execMachine_handle_inl_of_notMem _ _ _ _ hi] at hstep₃
-    have hstep_q : (((fsfe f).toProtocol κ Cset).handle (.inl (i, .query))).run sP₁ =
-        pure (none, sP₁) :=
-      congrArg (fun r => pure (r, sP₁)) (by simp [SFEState.partyOutput] :
-        SFEState.partyOutput f { inputs := Function.update (fun _ => none) i (some x) } i = none)
-    uc_norm [hstep_q] at hstep₃
-    erw [PMF.mem_support_pure_iff] at hstep₃
-    simpa using (Prod.mk.inj hstep₃).1
-  refine Cslib.Probability.PMF.ext_bool ?_
-  rw [PMF.pure_apply, ite_eq_right (by decide)]
-  by_contra hnz
-  exact absurd (hsup true (by rwa [PMF.mem_support_iff])) (by decide)
+    (exec (fsfe f).toProtocol S Cset (gmwAbortEnv n wIn wOut i) κ z).eval = PMF.pure false := by
+  dsimp only [exec]
+  rw [Machine.eval_run_eq_bind_closeEval]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨sA₀, sP₀⟩ hinit => ?_
+  have hsP0 := (mem_support_execMachine_init hinit).2
+  simp only [IdealFunctionality.toProtocol, fsfe, ProbComp.eval_pure] at hsP0
+  erw [PMF.mem_support_pure_iff] at hsP0
+  subst hsP0
+  refine Probability.PMF.map_eq_pure_iff.mpr fun ⟨b', st'⟩ hclose => ?_
+  dsimp only [Machine.link, gmwAbortEnv, queryParty, queryAdv] at hclose
+  erw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hclose
+  obtain ⟨⟨_, ⟨sA₁, sP₁⟩⟩, hstep₁, hstep₂⟩ := hclose
+  erw [Machine.runFrom_query, execMachine_handle_inr, Machine.closeEval_map,
+    PMF.mem_support_map_iff] at hstep₁
+  obtain ⟨⟨⟨_, sA₁'⟩, sP₁''⟩, hlift, heq₁⟩ := hstep₁
+  cases heq₁
+  have hLift0 : ProbOracleComp.IsQueryBounded (liftNet (n := n) (In := SFEInput (BitString wIn))
+      (Out := SFEOutput (BitString wOut))
+      (((S κ Cset).handle (.inr (.inr (.inr AuthGMWBackQ.abort)))).run sA₀)) 0 :=
+    (h0 (.inr (.inr (.inr AuthGMWBackQ.abort))) sA₀).interpret
+      (by rintro (_ | _) <;> exact OracleComp.IsCostBounded.query _)
+  have hsP_eq : ({} : SFEState n (BitString wIn)) = sP₁ :=
+    Machine.mem_support_closeEval_runFrom_invariant
+      (corruptRouter Cset ((fsfe f).toProtocol κ Cset))
+      (fun _ => False) Eq (fun _ => rfl) (fun h1 h2 => h1.trans h2) _
+      (hLift0.of_le (by rintro (_ | _) <;> simp)) {} hlift fun _ _ {_} h _ => h.elim
+  subst hsP_eq
+  erw [Machine.runFrom_bind, Machine.runFrom_query,
+    execMachine_handle_inl_of_notMem _ _ _ _ hi] at hstep₂
+  have hstep_q : (((fsfe f).toProtocol κ Cset).handle (.inl (i, .query))).run {} =
+      pure (none, {}) :=
+    congrArg (fun r => pure (r, ({} : SFEState n (BitString wIn))))
+      (by simp [SFEState.partyOutput] :
+        SFEState.partyOutput f ({} : SFEState n (BitString wIn)) i = none)
+  uc_norm [hstep_q] at hstep₂
+  erw [PMF.mem_support_pure_iff] at hstep₂
+  simpa using (Prod.mk.inj hstep₂).1
 
-/-- Exact `= 1` distinguishing advantage of `gmwAbortEnv n wIn wOut i x` between
+/-- Exact `= 1` distinguishing advantage of `gmwAbortEnv n wIn wOut i` between
 `maliciousGMWAuthProtocol` (against `dummyAdversary`) and `fsfe` (against any `0`-external-query
 simulator `S`), whenever `i ∉ Cset`. -/
 theorem advantage_gmwAbortEnv_zeroCall_eq_one {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     (S : ExecAdversary n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
       (SFEBackdoor n) (SFEBackdoorReply n) (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut))
-    {Cset : Finset (Fin n)} {i : Fin n} (hi : i ∉ Cset) (x : BitString wIn)
+    {Cset : Finset (Fin n)} {i : Fin n} (hi : i ∉ Cset)
     {κ : ℕ} (h0 : ∀ q sS, ProbOracleComp.IsQueryBounded (((S κ Cset).handle q).run sS) 0)
     (z : List Bool) :
     UC.advantage (maliciousGMWAuthProtocol n wIn wOut C)
       (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol
-      (dummyAdversary n _ _) S Cset (gmwAbortEnv n wIn wOut i x) κ z = 1 := by
-  rw [UC.advantage, eval_exec_gmwAbortEnv_real C hi x κ z,
-    eval_exec_gmwAbortEnv_ideal_zero _ S hi x h0 z]
+      (dummyAdversary n _ _) S Cset (gmwAbortEnv n wIn wOut i) κ z = 1 := by
+  rw [UC.advantage, eval_exec_gmwAbortEnv_real C hi κ z,
+    eval_exec_gmwAbortEnv_ideal_zero _ S hi h0 z]
   simp [Game.advantage_pure_false, Game.succProbability]
 
-/-- Over any `{Resource : Type*}` and `Within` admitting `⟨Cset, gmwAbortEnv n wIn wOut i x, aux⟩`
+/-- Over any `{Resource : Type*}` and `Within` admitting `⟨Cset, gmwAbortEnv n wIn wOut i, aux⟩`
 with `i ∉ Cset` and concrete bound `ε κ r < 1`, no `0`-external-query simulator `S` achieves
 `Game.IndistinguishableWithin`. -/
 theorem not_indistinguishableWithin_maliciousGMWAuth_zeroCall {n wIn wOut : ℕ}
@@ -480,66 +451,51 @@ theorem not_indistinguishableWithin_maliciousGMWAuth_zeroCall {n wIn wOut : ℕ}
       UCTest n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
         (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut) → Prop}
     {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource} {Cset : Finset (Fin n)} {i : Fin n}
-    (hi : i ∉ Cset) (x : BitString wIn) (aux : List Bool)
-    (hw : Within κ r ⟨Cset, gmwAbortEnv n wIn wOut i x, aux⟩)
+    (hi : i ∉ Cset) (aux : List Bool)
+    (hw : Within κ r ⟨Cset, gmwAbortEnv n wIn wOut i, aux⟩)
     (h0 : ∀ q sS, ProbOracleComp.IsQueryBounded (((S κ Cset).handle q).run sS) 0)
     (hε : ε κ r < 1) :
     ¬ Game.IndistinguishableWithin
       (ucDummyGame (maliciousGMWAuthProtocol n wIn wOut C))
       (ucGame (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol S)
       Within ε := by
-  refine Game.IndistinguishableWithin.not_of_lt κ r ⟨Cset, gmwAbortEnv n wIn wOut i x, aux⟩ hw ?_
+  refine Game.IndistinguishableWithin.not_of_lt κ r ⟨Cset, gmwAbortEnv n wIn wOut i, aux⟩ hw ?_
   dsimp only [ucDummyGame, ucGame]
   change ε κ r < UC.advantage (maliciousGMWAuthProtocol n wIn wOut C)
     (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol
-    (dummyAdversary n _ _) S Cset (gmwAbortEnv n wIn wOut i x) κ aux
-  rwa [advantage_gmwAbortEnv_zeroCall_eq_one C S hi x h0 aux]
+    (dummyAdversary n _ _) S Cset (gmwAbortEnv n wIn wOut i) κ aux
+  rwa [advantage_gmwAbortEnv_zeroCall_eq_one C S hi h0 aux]
 
-/-- Zero simulator call overhead (or any simulator budget polynomial vanishing at `κ + 1`) is
-impossible for realizing `fsfe` via `maliciousGMWAuthProtocol` whenever `0 < n` and
-`ε 1 (Polynomial.C 3) κ < 1` at that `κ`. -/
+/-- Zero simulator call overhead (`0`) is impossible for realizing `fsfe` via
+`maliciousGMWAuthProtocol` whenever `0 < n` and `ε 1 (Polynomial.C 2) κ < 1` at some `κ`. -/
 theorem not_realizesWithin_maliciousGMWAuth_overhead_zero {n wIn wOut : ℕ} (hn : 0 < n)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
-    {g : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (hε : ∃ κ, g.eval (κ + 1) = 0 ∧ ε 1 (Polynomial.C 3) κ < 1) :
+    {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
+    (hε : ∃ κ, ε 1 (Polynomial.C 2) κ < 1) :
     ¬ RealizesWithin (maliciousGMWAuthProtocol n wIn wOut C)
-      (fsfe (MPC.circuitFunctionality n wIn wOut C)) g ε := by
+      (fsfe (MPC.circuitFunctionality n wIn wOut C)) 0 ε := by
   intro hReal
   obtain ⟨S, pS, hS, hpS, hadv⟩ :=
     hReal _ _ (dummyAdversary n (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut)) 1
       (dummyAdversary_polyBounded n _ _)
-  obtain ⟨κ, hg0, hlt⟩ := hε
+  obtain ⟨κ, hlt⟩ := hε
   have hp0 : pS.eval κ = 0 := by
     have hle := hpS κ
-    simpa [Polynomial.eval_one, hg0] using hle
+    simpa using hle
   have h0 : ∀ q sS, ProbOracleComp.IsQueryBounded (((S κ ∅).handle q).run sS) 0 := by
     intro q sS
     have hb := (hS κ ∅).2 q sS
     rw [hp0] at hb
     exact hb.of_le fun x => by cases x <;> simp
-  have hbd := hadv ∅ (gmwAbortEnv n wIn wOut ⟨0, hn⟩ (fun _ => false)) (Polynomial.C 3)
+  have hbd := hadv ∅ (gmwAbortEnv n wIn wOut ⟨0, hn⟩) (Polynomial.C 2)
     (fun κ' z' => by
       simpa only [ucWithinCalls, Polynomial.eval_C] using
-        gmwAbortEnv_withinCalls (wIn := wIn) (wOut := wOut) ∅ ⟨0, hn⟩ (fun _ => false) z'
-          (by decide : 3 ≤ 3))
+        gmwAbortEnv_withinCalls (wIn := wIn) (wOut := wOut) ∅ ⟨0, hn⟩ z' (by decide : 2 ≤ 2))
     κ []
-  rw [advantage_gmwAbortEnv_zeroCall_eq_one C S (Finset.notMem_empty ⟨0, hn⟩)
-    (fun _ => false) h0 []] at hbd
+  rw [advantage_gmwAbortEnv_zeroCall_eq_one C S (Finset.notMem_empty ⟨0, hn⟩) h0 []] at hbd
   exact not_le_of_gt hlt hbd
 
-/-! ### Concrete honest-run budget and wrong-circuit separation (`= 1`) -/
-
-/-- Under `ucWithinCalls`, `maliciousGMWAuthHonestEnv n wIn wOut C x target` satisfies
-`ucWithinCalls κ q` for every
-`q ≥ n + (gmwWireSpec n wIn wOut C).length + (gmwPartyOpenWires n wIn wOut C target).length + 1`.
--/
-theorem maliciousGMWAuthHonestEnv_withinCalls {n wIn wOut : ℕ}
-    (C : Circuit Boolean.signature (n * wIn) (n * wOut))
-    (x : Fin n → BitString wIn) (target : Fin n) (aux : List Bool) {κ q : ℕ}
-    (hq : n + (gmwWireSpec n wIn wOut C).length +
-      (gmwPartyOpenWires n wIn wOut C target).length + 1 ≤ q) :
-    ucWithinCalls κ q ⟨∅, maliciousGMWAuthHonestEnv n wIn wOut C x target, aux⟩ :=
-  (maliciousGMWAuthHonestEnv_isQueryBounded n wIn wOut C x target κ aux).mono hq
+/-! ### Wrong-circuit separation (`= 1`) -/
 
 /-- **Wrong-circuit separation (`= 1` advantage against any unbounded simulator):** whenever a
 candidate SFE functionality `fsfe g` disagrees with `MPC.circuitFunctionality n wIn wOut C` at some
@@ -601,14 +557,13 @@ theorem not_realizes_maliciousGMWAuth_wrongSFE {n wIn wOut : ℕ}
   obtain ⟨S, pS, _, hadv⟩ := hReal
   obtain ⟨ν, hν, hbound⟩ := hadv (Polynomial.C (n + (gmwWireSpec n wIn wOut C).length +
     (gmwPartyOpenWires n wIn wOut C target).length + 1))
-  have hnot : ¬ Negligible (fun _ => (1 : ℝ≥0)) := fun h => by
-    obtain ⟨m, hm⟩ := (negligible_iff _).mp h 0 1 one_pos
-    simpa using hm m le_rfl
-  refine hnot (negligible_of_eventually_le hν (Filter.Eventually.of_forall fun κ => ?_))
+  refine Cslib.Crypto.not_negligible_const one_ne_zero
+    (negligible_of_eventually_le hν (Filter.Eventually.of_forall fun κ => ?_))
   have h1 := hbound ∅ (maliciousGMWAuthHonestEnv n wIn wOut C x target)
     (fun κ' z' => by
       simpa only [ucWithinCalls, Polynomial.eval_C] using
-        maliciousGMWAuthHonestEnv_withinCalls C x target z' (le_refl _)) κ []
+        (maliciousGMWAuthHonestEnv_isQueryBounded n wIn wOut C x target κ' z').mono (le_refl _))
+    κ []
   rwa [advantage_maliciousGMWAuth_wrongSFE_eq_one C g S x target hne κ []] at h1
 
 end Cslib.Crypto.Protocols.UC

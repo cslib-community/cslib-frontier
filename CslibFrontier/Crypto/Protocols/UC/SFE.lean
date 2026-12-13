@@ -105,8 +105,10 @@ guarantee.
 * `Cslib.Crypto.Protocols.UC.fsfe_isBounded`, `Cslib.Crypto.Protocols.UC.fsfe_polyBounded`,
   `Cslib.Crypto.Protocols.UC.fsfe_multiSession_polyBounded`: zero-call budget bounds for `fsfe` and
   its multi-session extension `(fsfe f).multiSession SSID`.
-* `Cslib.Crypto.Protocols.UC.SFEState.monotone_of_mem_support_runFrom`: write-once input lock and
-  delivery/abort monotonicity across arbitrary multi-step interactions.
+* `Cslib.Crypto.Protocols.UC.SFEState.monotone_of_mem_support_runFrom`,
+  `Cslib.Crypto.Protocols.UC.SFEState.monotone_of_mem_support_execMachine`: write-once input lock
+  and delivery/abort monotonicity across arbitrary multi-step `corruptRouter` and `execMachine`
+  interactions.
 * `Cslib.Crypto.Protocols.UC.eval_exec_honestSFEEnv`,
   `Cslib.Crypto.Protocols.UC.eval_exec_abortSFEEnv`: honest evaluation agreement (`f x i`) and
   abort behavior.
@@ -377,6 +379,23 @@ theorem SFEState.monotone_of_mem_support_runFrom {n : ℕ} {In Out α : Type}
   corruptRouter_invariant_of_mem_support_runFrom C ((fsfe f).toProtocol κ C)
     SFEState.Monotone SFEState.Monotone.refl (fun hab hbc => hab.trans hbc)
     (fsfe_single_step_monotone f κ C) prog s hx
+
+/-- **Write-once input lock and delivery/abort monotonicity for `execMachine`:** across any
+program run against `execMachine (fsfe f).toProtocol S κ C`, every reachable final functionality
+state satisfies `SFEState.Monotone` relative to `st₀.2`. -/
+theorem SFEState.monotone_of_mem_support_execMachine {n : ℕ} {In Out AdvQ AdvR α : Type}
+    (f : (Fin n → In) → (Fin n → Out))
+    (S : ExecAdversary n (SFEInput In) (SFEOutput Out) (SFEBackdoor n) (SFEBackdoorReply n)
+      AdvQ AdvR)
+    (κ : ℕ) (C : Finset (Fin n)) (prog : ProbOracleComp (execSpec n (SFEInput In) (SFEOutput Out)
+      AdvQ AdvR) α)
+    (st₀ : (execMachine (fsfe f).toProtocol S κ C).State) {x : α × _}
+    (hx : x ∈ (Machine.closeEval
+      ((execMachine (fsfe f).toProtocol S κ C).runFrom prog st₀)).support) :
+    SFEState.Monotone st₀.2 x.2.2 :=
+  execMachine_invariant_of_mem_support_runFrom (fsfe f).toProtocol S κ C
+    SFEState.Monotone SFEState.Monotone.refl (fun hab hbc => hab.trans hbc)
+    (fsfe_single_step_monotone f κ C) prog st₀ hx
 
 /-! ### Honest evaluation agreement and abort correctness -/
 
