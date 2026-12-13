@@ -22,7 +22,7 @@ an abstract `DimCalculus`. Constructing the calculus from suppliers remains open
 
 Inserting events `H_1, …, H_N` (subspace
 expressions in `X`) one at a time into thresholds `D_1 ⊇ ⋯ ⊇ D_m` (with `D_0 = X`) updates
-`D_j ↦ D_j + (H ∩ D_{j-1})` (`Cslib.SubspaceExpr.insertStep`, Equation (9.6)). For a polynomial
+`D_j ↦ D_j + (H ∩ D_{j-1})` (`Cslib.SubspaceExpr.insertStep`, Equation (9.5)). For a polynomial
 curve `v(t) = ∑_h t^h c_h` in `K^m` with retained coefficients `e_j = c_{h_j}`, each earlier
 coefficient lying in the span of the earlier retained ones, there exist distinct parameters
 `t_i` outside any prescribed finite set for which the images of the events along the curve have
@@ -62,7 +62,7 @@ variable {K : Type*} {J : Type*} [Field K] {m : ℕ}
 @[expose] def prevThr (L : Fin m → PPExpr K J Unit) (j : Fin m) : PPExpr K J Unit :=
   if h : (j : ℕ) = 0 then PPExpr.top else L ⟨j - 1, by omega⟩
 
-/-- **One insertion** [OpenAI2026HamiltonianPermanent, Equation (9.6)]:
+/-- **One insertion** [OpenAI2026HamiltonianPermanent, Equation (9.5)]:
 `D_j ↦ D_j + (H ∩ D_{j-1})`. -/
 @[expose] def insertStep (L : Fin m → PPExpr K J Unit) (H : PPExpr K J Unit) :
     Fin m → PPExpr K J Unit :=
@@ -143,28 +143,33 @@ variable (c : ℕ → Fin m → K) (d : ℕ)
 /-- The polynomial curve `v(t) = ∑_{h ≤ d} t^h c_h`. -/
 @[expose] def vPoly (t : K) : Fin m → K := ∑ h ∈ range (d + 1), t ^ h • c h
 
-/-- The tail `w_s(t) = ∑_k t^k c_{s + k}`, so that `t^s w_s(t) = v(t) - ∑_{h < s} t^h c_h`. -/
-private def wPoly (s : ℕ) (t : K) : Fin m → K := ∑ k ∈ range (d + 1), t ^ k • c (s + k)
+/-- The coefficient of a shifted polynomial tail vanishes beyond the degree cutoff. -/
+private def tailCoeff (s k : ℕ) : Fin m → K := if s + k ≤ d then c (s + k) else 0
+
+/-- The tail starting at coefficient `s`, with powers shifted down by `s`. -/
+private def wPoly (s : ℕ) (t : K) : Fin m → K :=
+  ∑ k ∈ range (d + 1), t ^ k • tailCoeff c d s k
 
 variable {c d}
 
-private theorem vPoly_eq (hc : ∀ h, d < h → c h = 0) {s : ℕ} (hs : s ≤ d) (t : K) :
+private theorem vPoly_eq {s : ℕ} (hs : s ≤ d) (t : K) :
     vPoly c d t = ∑ h ∈ range s, t ^ h • c h + t ^ s • wPoly c d s t := by
-  obtain ⟨u, hu⟩ : ∃ u, d + 1 = s + u := ⟨d + 1 - s, by omega⟩
-  rw [vPoly, hu, sum_range_add, wPoly, smul_sum]
+  rw [vPoly, show d + 1 = s + (d + 1 - s) by omega, sum_range_add, wPoly, smul_sum]
   congr 1
-  obtain ⟨u', hu'⟩ : ∃ u', d + 1 = u + u' := ⟨d + 1 - u, by omega⟩
-  rw [hu', sum_range_add, sum_eq_zero (s := range u') (fun k _ => by
-    rw [hc _ (by omega), smul_zero, smul_zero]), add_zero]
-  exact sum_congr rfl fun k _ => by rw [smul_smul, pow_add]
+  rw [← sum_subset (range_mono (Nat.sub_le (d + 1) s)) (fun k _ hk => by
+    rw [mem_range] at hk
+    simp [tailCoeff, show ¬ s + k ≤ d by omega])]
+  refine sum_congr rfl fun k hk => ?_
+  rw [mem_range] at hk
+  rw [tailCoeff, ite_eq_left (by omega), smul_smul, pow_add]
 
 private theorem vPoly_zero : vPoly c d (0 : K) = c 0 := by
   rw [vPoly, sum_eq_single 0 (fun h _ hh => by rw [zero_pow hh, zero_smul]) (by simp)]
   simp
 
-private theorem wPoly_zero (s : ℕ) : wPoly c d s (0 : K) = c s := by
+private theorem wPoly_zero {s : ℕ} (hs : s ≤ d) : wPoly c d s (0 : K) = c s := by
   rw [wPoly, sum_eq_single 0 (fun h _ hh => by rw [zero_pow hh, zero_smul]) (by simp)]
-  simp
+  simp [tailCoeff, hs]
 
 /-! ### One insertion -/
 
@@ -184,24 +189,25 @@ private def stepCol (t : K) : Unit ⊕ (Fin m ⊕ Fin m) → Fin m → K :=
 private def stepCoef (k : ℕ) : Matrix (Fin m) (Fin m ⊕ (Unit ⊕ (Fin m ⊕ Fin m))) K :=
   Matrix.fromCols (if k = 0 then 1 else 0) fun r κ =>
     Sum.elim (fun _ => c k) (Sum.elim (fun j => if k = 0 then c (hidx j) else 0)
-      fun j => c (hidx j + k)) κ r
+      fun j => tailCoeff c d (hidx j) k) κ r
 
 variable {c d hidx}
 
 private theorem stepCoef_inl (k : ℕ) (r r' : Fin m) :
-    stepCoef c hidx k r (Sum.inl r') = if k = 0 then (if r = r' then 1 else 0) else 0 := by
+    stepCoef c d hidx k r (Sum.inl r') = if k = 0 then (if r = r' then 1 else 0) else 0 := by
   by_cases hk : k = 0 <;> simp [stepCoef, Matrix.fromCols, Matrix.one_apply, hk]
 
 private theorem stepCoef_inr (k : ℕ) (r : Fin m) (κ : Unit ⊕ (Fin m ⊕ Fin m)) :
-    stepCoef c hidx k r (Sum.inr κ) = Sum.elim (fun _ => c k r)
-      (Sum.elim (fun j => if k = 0 then c (hidx j) r else 0) fun j => c (hidx j + k) r) κ := by
+    stepCoef c d hidx k r (Sum.inr κ) = Sum.elim (fun _ => c k r)
+      (Sum.elim (fun j => if k = 0 then c (hidx j) r else 0)
+        fun j => tailCoeff c d (hidx j) k r) κ := by
   rcases κ with u | j | j
   · simp [stepCoef, Matrix.fromCols]
   · by_cases hk : k = 0 <;> simp [stepCoef, Matrix.fromCols, hk]
   · simp [stepCoef, Matrix.fromCols]
 
 private theorem evalPoly_stepCoef (t : K) :
-    DimCalculus.evalPoly (stepCoef c hidx) d t = PPExpr.rowMat (stepCol c d hidx t) := by
+    DimCalculus.evalPoly (stepCoef c d hidx) d t = PPExpr.rowMat (stepCol c d hidx t) := by
   ext r κ
   simp only [DimCalculus.evalPoly, Matrix.sum_apply, Matrix.smul_apply, smul_eq_mul]
   rcases κ with r' | κ
@@ -216,7 +222,7 @@ private theorem evalPoly_stepCoef (t : K) :
       simp [stepCol]
     · simp [stepCol, wPoly, Finset.sum_apply]
 
-private theorem stepCoef_zero : stepCoef c hidx 0 = PPExpr.rowMat (stepCol c d hidx (0 : K)) := by
+private theorem stepCoef_zero : stepCoef c d hidx 0 = PPExpr.rowMat (stepCol c d hidx (0 : K)) := by
   rw [← evalPoly_stepCoef, DimCalculus.evalPoly,
     sum_eq_single 0 (fun k _ hk => by rw [zero_pow hk, zero_smul]) (by simp)]
   simp
@@ -228,7 +234,8 @@ private theorem memOne_iff (T : PPExpr K J Unit) (S : J → Submodule K M) (y : 
   rw [PPExpr.MemOne]
 
 /-- **At `t = 0` the extra inputs supply the updated thresholds.** -/
-private theorem le_stepCol_zero (U : PPExpr K J (Fin m)) (L : Fin m → PPExpr K J Unit)
+private theorem le_stepCol_zero (hle : ∀ j, hidx j ≤ d)
+    (U : PPExpr K J (Fin m)) (L : Fin m → PPExpr K J Unit)
     (Hl : PPExpr K J Unit) :
     (PPExpr.addImg U (insertStep L Hl) fun j => c (hidx j)).Le
       (PPExpr.addImg U (stepFam L Hl) (stepCol c d hidx 0)) := by
@@ -251,8 +258,9 @@ private theorem le_stepCol_zero (U : PPExpr K J (Fin m)) (L : Fin m → PPExpr K
       exact hb j
   · funext r
     have hy'' : ∀ j, y j = a j () + b j () := fun j => (congrFun (hab j) ()).symm
+    have hw (j) := wPoly_zero (c := c) (hle j)
     simp only [Pi.add_apply, Finset.sum_apply, Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr,
-      stepCol, vPoly_zero, wPoly_zero, smul_zero, Fintype.sum_unique, zero_add, hy'', smul_add,
+      stepCol, vPoly_zero, hw, smul_zero, Fintype.sum_unique, zero_add, hy'', smul_add,
       sum_add_distrib]
 
 /-- The retained coefficients: every coefficient before the `j`-th retained one is a combination of
@@ -275,8 +283,7 @@ private theorem smul_sum_aux {ι κ : Type} [Fintype ι] [Fintype κ] {R : Type*
 
 /-- **Away from zero the extra inputs are redundant**: for `t ≠ 0`, the last insertion with its
 extra inputs lies in `(U + v(t) H) + ∑_j e_j D_j` for the old thresholds. -/
-private theorem stepCol_le (hc : ∀ h, d < h → c h = 0) (hle : ∀ j, hidx j ≤ d) (hret :
-    Retained c hidx)
+private theorem stepCol_le (hle : ∀ j, hidx j ≤ d) (hret : Retained c hidx)
     (U : PPExpr K J (Fin m)) {L : Fin m → PPExpr K J Unit} (hL : Nested L) (Hl : PPExpr K J Unit)
     {t : K} (ht : t ≠ 0) :
     (PPExpr.addImg U (stepFam L Hl) (stepCol c d hidx t)).Le
@@ -299,7 +306,7 @@ private theorem stepCol_le (hc : ∀ h, d < h → c h = 0) (hle : ∀ j, hidx j 
   set sc : Fin m → K := fun j => (t ^ hidx j)⁻¹
   have hw : ∀ j r, wPoly c d (hidx j) t r =
       sc j * (vPoly c d t r - ∑ i, β j i * c (hidx i) r) := fun j r => by
-    have h := congrFun (vPoly_eq hc (hle j) t) r
+    have h := congrFun (vPoly_eq (c := c) (hle j) t) r
     rw [hβ j] at h
     simp only [Pi.add_apply, Finset.sum_apply, Pi.smul_apply, smul_eq_mul] at h
     have htj : t ^ hidx j ≠ 0 := pow_ne_zero _ ht
@@ -313,40 +320,33 @@ private theorem stepCol_le (hc : ∀ h, d < h → c h = 0) (hle : ∀ j, hidx j 
   set x0 := x (Sum.inl ())
   set l : Fin m → N := fun j => x (Sum.inr (Sum.inl j))
   set y : Fin m → N := fun j => x (Sum.inr (Sum.inr j))
-  have hyH : ∀ j, (fun _ : Unit => y j) ∈ Hl.eval S := fun j => by
-    have := hx (Sum.inr (Sum.inr j))
-    rw [stepFam, PPExpr.MemOne, Sum.elim_inr, Sum.elim_inr, PPExpr.eval_inf] at this
-    exact this.1
-  have hyP : ∀ j, (fun _ : Unit => y j) ∈ (prevThr L j).eval S := fun j => by
-    have := hx (Sum.inr (Sum.inr j))
-    rw [stepFam, PPExpr.MemOne, Sum.elim_inr, Sum.elim_inr, PPExpr.eval_inf] at this
-    exact this.2
+  have hy (j) : (fun _ : Unit => y j) ∈ Hl.eval S ⊓ (prevThr L j).eval S := by
+    simpa only [stepFam, PPExpr.MemOne, Sum.elim_inr, PPExpr.eval_inf] using
+      hx (Sum.inr (Sum.inr j))
+  have hsum (a : Fin m → K) : (fun _ : Unit => ∑ j, a j • y j) =
+      ∑ j, a j • fun _ : Unit => y j := by
+    funext u
+    simp [Finset.sum_apply]
   refine ⟨u + fun r => vPoly c d t r • (x0 + ∑ j, sc j • y j), ?_,
     fun i => l i - ∑ j, (sc j * β j i) • y j, fun i => ?_, ?_⟩
   · rw [PPExpr.mem_eval_addImg]
     refine ⟨u, hu, fun _ => x0 + ∑ j, sc j • y j, fun _ => ?_, ?_⟩
     · rw [PPExpr.MemOne]
-      have : (fun _ : Unit => x0 + ∑ j, sc j • y j) =
-          (fun _ : Unit => x0) + ∑ j, sc j • fun _ : Unit => y j := by
-        funext u
-        simp [Finset.sum_apply]
-      rw [this]
-      exact add_mem (hx (Sum.inl ())) (sum_mem fun j _ => Submodule.smul_mem _ _ (hyH j))
+      change (fun _ => x0) + (fun _ => ∑ j, sc j • y j) ∈ Hl.eval S
+      rw [hsum]
+      exact add_mem (hx (Sum.inl ())) (sum_mem fun j _ => Submodule.smul_mem _ _ (hy j).1)
     · funext r
       simp
   · rw [PPExpr.MemOne]
-    have : (fun _ : Unit => l i - ∑ j, (sc j * β j i) • y j) =
-        (fun _ : Unit => l i) - ∑ j, (sc j * β j i) • fun _ : Unit => y j := by
-      funext u
-      simp [Finset.sum_apply]
-    rw [this]
+    change (fun _ => l i) - (fun _ => ∑ j, (sc j * β j i) • y j) ∈ (L i).eval S
+    rw [hsum fun j => sc j * β j i]
     refine sub_mem (hx (Sum.inr (Sum.inl i))) (sum_mem fun j _ => ?_)
     by_cases hji : j ≤ i
     · rw [hβ0 j i hji, mul_zero, zero_smul]
       exact zero_mem _
     · push Not at hji
       have hj0 : (j : ℕ) ≠ 0 := by omega
-      have hmem := hyP j
+      have hmem := (hy j).2
       rw [prevThr_succ L j hj0] at hmem
       refine Submodule.smul_mem _ _ (hL.le ?_ N S hmem)
       rw [Fin.le_iff_val_le_val]
@@ -400,10 +400,15 @@ private theorem thresholds_zero_le (U : PPExpr K J (Fin m)) (H : Fin 0 → PPExp
   funext r
   simp [hy0]
 
-/-! ### Lemma 9.4 -/
+/-! ### Polynomial-curve insertion -/
 
-private theorem insertion_of_truncated [Infinite K] (D : DimCalculus K J) (hc : ∀ h, d < h →
-    c h = 0)
+/-- The polynomial-curve step toward [OpenAI2026HamiltonianPermanent, Lemma 9.4] under
+#8623 assumes an abstract dimension calculus. For a polynomial
+curve `v(t) = ∑_{h ≤ d} t^h c_h` with retained coefficients `e_j = c_{h_j}`, finitely many tests
+`(U_i, H_i)`, `ε > 0` and a finite set `A`, some pairwise distinct parameters outside `A` satisfy
+`dim_*(U_i + ∑_k v(t_k) H_{i,k}) ≥ dim_*(U_i + ∑_j e_j D_{i,j}) - ε` for every test, where `D_i`
+are the thresholds of inserting `H_{i,1}, …, H_{i,N}` in order. -/
+theorem DimCalculus.insertion [Infinite K] (D : DimCalculus K J)
     (hle : ∀ j, hidx j ≤ d) (hret : Retained c hidx) {ι : Type*} [Finite ι] :
     ∀ (N : ℕ) (U : ι → PPExpr K J (Fin m)) (H : ι → Fin N → PPExpr K J Unit) (ε : ℝ), 0 < ε →
       ∀ A : Finset K, ∃ t : Fin N → K, Function.Injective t ∧ (∀ k, t k ∉ A) ∧ ∀ i,
@@ -423,16 +428,15 @@ private theorem insertion_of_truncated [Infinite K] (D : DimCalculus K J) (hc : 
     set L : ι → Fin m → PPExpr K J Unit := fun i => thresholds (Fin.init (H i))
     set Hl : ι → PPExpr K J Unit := fun i => H i (Fin.last N)
     set B := fun i => PPExpr.base (U i) (stepFam (L i) (Hl i))
-    have hbad : ∀ i, {a : K | D.dim ((B i).image (DimCalculus.evalPoly (stepCoef c hidx) d a)) <
-        D.dim ((B i).image (stepCoef c hidx 0)) - ε / 2}.Finite := fun i =>
-      D.finite_bad (stepCoef c hidx) d (B i) (by linarith)
-    have hfin : ({0} ∪ (A : Set K) ∪ ⋃ i, {a : K | D.dim ((B i).image
-        (DimCalculus.evalPoly (stepCoef c hidx) d a)) <
-          D.dim ((B i).image (stepCoef c hidx 0)) - ε / 2}).Finite :=
-      ((Set.finite_singleton 0).union A.finite_toSet).union (Set.finite_iUnion hbad)
+    let bad (i : ι) := {a : K | D.dim ((B i).image (DimCalculus.evalPoly (stepCoef c d hidx) d a)) <
+      D.dim ((B i).image (stepCoef c d hidx 0)) - ε / 2}
+    have hbad (i : ι) : (bad i).Finite :=
+      D.finite_bad (stepCoef c d hidx) d (B i) (by linarith)
+    have hfin := ((Set.finite_singleton (0 : K)).union A.finite_toSet).union
+      (Set.finite_iUnion hbad)
     obtain ⟨tN, htN⟩ := hfin.infinite_compl.nonempty
     simp only [Set.mem_compl_iff, Set.mem_union, Set.mem_singleton_iff, Finset.mem_coe,
-      Set.mem_iUnion, Set.mem_ofPred_eq, not_or, not_exists, not_lt] at htN
+      Set.mem_iUnion, bad, Set.mem_ofPred_eq, not_or, not_exists, not_lt] at htN
     obtain ⟨⟨htN0, htNA⟩, htNgood⟩ := htN
     obtain ⟨t', ht'inj, ht'A, ht'dim⟩ := ih
       (fun i => PPExpr.addImg (U i) (fun _ : Unit => Hl i) fun _ => vPoly c d tN)
@@ -446,13 +450,13 @@ private theorem insertion_of_truncated [Infinite K] (D : DimCalculus K J) (hc : 
         exact htNA
       · rw [Fin.snoc_castSucc]
         exact fun h => ht'A k (Finset.mem_insert_of_mem h)
-    · have h1 := D.dim_mono (le_stepCol_zero (c := c) (d := d) (hidx := hidx) (U i) (L i) (Hl i))
-      have h1' : D.dim ((B i).image (stepCoef c hidx 0)) =
+    · have h1 := D.dim_mono (le_stepCol_zero (c := c) hle (U i) (L i) (Hl i))
+      have h1' : D.dim ((B i).image (stepCoef c d hidx 0)) =
           D.dim (PPExpr.addImg (U i) (stepFam (L i) (Hl i)) (stepCol c d hidx 0)) := by
         rw [stepCoef_zero]
       have h2 := htNgood i
       rw [evalPoly_stepCoef] at h2
-      have h3 := D.dim_mono (stepCol_le hc hle hret (U i) (nested_thresholds (Fin.init (H i)))
+      have h3 := D.dim_mono (stepCol_le hle hret (U i) (nested_thresholds (Fin.init (H i)))
         (Hl i) htN0)
       have h4 := ht'dim i
       have h5 := D.dim_mono (regroup_le (c := c) (d := d) (U i) (H i) t' tN)
@@ -460,33 +464,5 @@ private theorem insertion_of_truncated [Infinite K] (D : DimCalculus K J) (hc : 
       have : D.dim (PPExpr.addImg (U i) (stepFam (L i) (Hl i)) (stepCol c d hidx tN)) =
           D.dim ((B i).image (PPExpr.rowMat (stepCol c d hidx tN))) := rfl
       linarith
-
-/-- The polynomial-curve step toward [OpenAI2026HamiltonianPermanent, Lemma 9.4] under
-#8623 assumes an abstract dimension calculus. For a polynomial
-curve `v(t) = ∑_{h ≤ d} t^h c_h` with retained coefficients `e_j = c_{h_j}`, finitely many tests
-`(U_i, H_i)`, `ε > 0` and a finite set `A`, some pairwise distinct parameters outside `A` satisfy
-`dim_*(U_i + ∑_k v(t_k) H_{i,k}) ≥ dim_*(U_i + ∑_j e_j D_{i,j}) - ε` for every test, where `D_i`
-are the thresholds of inserting `H_{i,1}, …, H_{i,N}` in order. -/
-theorem DimCalculus.insertion [Infinite K] (D : DimCalculus K J)
-    (hle : ∀ j, hidx j ≤ d) (hret : Retained c hidx) {ι : Type*} [Finite ι] :
-    ∀ (N : ℕ) (U : ι → PPExpr K J (Fin m)) (H : ι → Fin N → PPExpr K J Unit) (ε : ℝ), 0 < ε →
-      ∀ A : Finset K, ∃ t : Fin N → K, Function.Injective t ∧ (∀ k, t k ∉ A) ∧ ∀ i,
-        D.dim (PPExpr.addImg (U i) (thresholds (H i)) fun j => c (hidx j)) - ε ≤
-          D.dim (PPExpr.addImg (U i) (H i) fun k => vPoly c d (t k)) := by
-  let c' := fun h => if h ≤ d then c h else 0
-  have hc (h : ℕ) (hh : d < h) : c' h = 0 := ite_eq_right (not_le.mpr hh)
-  have he (j : Fin m) : c' (hidx j) = c (hidx j) := ite_eq_left (hle j)
-  have hr : Retained c' hidx := by
-    intro j h hj
-    obtain ⟨α, hα, hsum⟩ := hret j h hj
-    refine ⟨α, hα, ?_⟩
-    simp only [he]
-    exact (ite_eq_left (hj.le.trans (hle j))).trans hsum
-  have hv : vPoly c' d = vPoly c d := by
-    funext t
-    apply sum_congr rfl
-    intro h hh
-    simp [c', Nat.le_of_lt_succ (mem_range.mp hh)]
-  simpa only [he, hv] using insertion_of_truncated (ι := ι) D hc hle hr
 
 end Cslib.SubspaceExpr
