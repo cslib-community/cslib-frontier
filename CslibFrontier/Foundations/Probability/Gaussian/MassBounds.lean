@@ -67,7 +67,7 @@ theorem gaussianMass_zero_div_le (s : ℝ) (hs : 0 < s) (t : ℝ) (hst : s ≤ t
   have hm : gaussianMass D (1 / t) 0 ≤ gaussianMass D (1 / s) 0 :=
     gaussianMass_le_of_le D (one_div_pos.mpr ht) (one_div_le_one_div_of_le hs hst) 0
   apply (div_le_iff₀ (gaussianMass_pos L s hs 0)).mpr
-  rw [gaussianMass_zero_poisson L s hs, gaussianMass_zero_poisson L t ht]
+  rw [gaussianMass_zero_poisson_eq L s hs, gaussianMass_zero_poisson_eq L t ht]
   change t ^ finrank ℝ E / covolume L * gaussianMass D (1 / t) 0 ≤
     (t / s) ^ finrank ℝ E * (s ^ finrank ℝ E / covolume L * gaussianMass D (1 / s) 0)
   calc

@@ -424,7 +424,7 @@ theorem discreteGaussian_mem_properSubspace_le
         exact show T.symm _ ∈ L from (T.symm_apply_eq.mpr h.symm).symm ▸ v.val.property⟩ : L'))
       (fun _ _ h => Subtype.ext (Subtype.ext (congrArg (fun x : L' => (x : E)) h)))
       (fun u : L' => ENNReal.ofReal (gaussianWeight r ((u : E) - 0)))
-  · rw [gaussianMass_zero_poisson L' r hr, hcov, gaussianMass_zero_poisson L r hr]
+  · rw [gaussianMass_zero_poisson_eq L' r hr, hcov, gaussianMass_zero_poisson_eq L r hr]
     have hscale : r ^ finrank ℝ E / (r / η * covolume L) * (1 + ε) =
         (1 + ε) * η / r * (r ^ finrank ℝ E / covolume L) := by
       field_simp [(covolume_pos L volume).ne']
