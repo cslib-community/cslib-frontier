@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierSector
 import Mathlib.LinearAlgebra.ExteriorPower.WedgePairing
-import Mathlib.LinearAlgebra.Multilinear.Basis
 
 /-!
 # Nonzero exterior sectors for spanning suppliers
