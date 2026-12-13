@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.Conditioning
 public import Cslib.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Map
 
 /-!
@@ -24,8 +25,6 @@ the filtered laws to an absolute difference of the original kernel masses.
 ## Main results
 
 * `Cslib.Probability.PMF.mul_filter_bind_pair_apply_toReal`: the restricted joint mass identity.
-* `Cslib.Probability.PMF.mul_kernelEventProbability_eq`: the filtered first-coordinate mass
-  records the kernel's event probability.
 * `Cslib.Probability.PMF.weighted_abs_kernelEventProbability_sub_le`: bound a slice's event
   probability deviation by the filtered first-coordinate marginal distance.
 * `Cslib.Probability.PMF.restrictedKernelL1_le`: recover the absolute difference on the
@@ -62,30 +61,39 @@ theorem mul_filter_bind_pair_apply_toReal (μ : PMF U) (K : U → PMF R) (E : Se
   · have hmem : (q, r) ∉ Prod.snd ⁻¹' E := hr
     simp only [hmem, hr, ite_false, mul_zero]
 
-/-- The filtered first-coordinate mass records the kernel's event probability. -/
-theorem mul_kernelEventProbability_eq [Finite R] (μ : PMF U) (K : U → PMF R) (E : Set R)
+private theorem mul_kernelEventProbability_eq (μ : PMF U) (K : U → PMF R) (E : Set R)
     (J : PMF (U × R))
     (hJ : J = μ.bind fun q => (K q).map (q, ·))
     (hE : ∃ z ∈ Prod.snd ⁻¹' E, z ∈ J.support) (a : U) :
     let p := (J.toOuterMeasure (Prod.snd ⁻¹' E)).toReal
     let Q := J.filter (Prod.snd ⁻¹' E) hE
     (μ a).toReal * ((K a).toOuterMeasure E).toReal = p * ((Q.map Prod.fst) a).toReal := by
-  classical
   subst J
-  let := Fintype.ofFinite R
   intro p Q
-  rw [toOuterMeasure_apply_toReal, map_fst_apply, tsum_fintype,
-    ENNReal.toReal_sum (fun r _ => PMF.apply_ne_top Q (a, r)), mul_sum, mul_sum]
-  apply sum_congr rfl
-  intro r _
-  rw [mul_filter_bind_pair_apply_toReal μ K E hE a r]
-  split <;> simp
+  have henn : (Q.map Prod.fst) a *
+      (μ.bind fun q => (K q).map (q, ·)).toOuterMeasure (Prod.snd ⁻¹' E) =
+      μ a * (K a).toOuterMeasure E := by
+    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
+      toOuterMeasure_filter_mul_eq_inter, PMF.toOuterMeasure_bind_apply, tsum_eq_single a]
+    · rw [PMF.toOuterMeasure_map_apply]
+      congr 2
+      ext r
+      simp
+    · intro q hq
+      have hempty : (fun r => (q, r)) ⁻¹' (Prod.snd ⁻¹' E ∩ Prod.fst ⁻¹' {a}) = ∅ := by
+        ext r
+        simp [hq]
+      rw [PMF.toOuterMeasure_map_apply, hempty]
+      simp
+  have hreal := congrArg ENNReal.toReal henn.symm
+  rw [ENNReal.toReal_mul, ENNReal.toReal_mul, mul_comm ((Q.map Prod.fst) a).toReal] at hreal
+  exact hreal
 
 variable [Fintype U]
 
 /-- The deviation of a slice's event probability costs at most the distance of the filtered
 first-coordinate marginal from its prior, with the appropriate prior and event weights. -/
-theorem weighted_abs_kernelEventProbability_sub_le [Finite R] (μ : PMF U) (K : U → PMF R)
+theorem weighted_abs_kernelEventProbability_sub_le (μ : PMF U) (K : U → PMF R)
     (E : Set R) (J : PMF (U × R))
     (hJ : J = μ.bind fun q => (K q).map (q, ·))
     (hE : ∃ z ∈ Prod.snd ⁻¹' E, z ∈ J.support) (a : U) :
