@@ -8,10 +8,9 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Protocols.McEliece
-public import CslibFrontier.Crypto.Protocols.McEliece.FiniteOW
-public import CslibFrontier.Crypto.Protocols.McEliece.WordEquivalence
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Crypto.Protocols.McEliece.WordEquivalence
 
 /-!
 # McEliece and Niederreiter Algebraic Core and OW-CPA Security Tests
@@ -261,11 +260,13 @@ private def hamming7SynTable : List (List Bool × List Bool) :=
     ([false, false, true],  [false, false, false, false, false, false, true]) ]
 
 private theorem hamming7SynTable_spec (s : Fin 3 → ZMod 2) :
-    (hamming7SynTable.lookup (vecToBits s)).map (vecFromBits 7) = hamming7SynDecode s := by
+    (hamming7SynTable.lookup (Cslib.BitString.zmodToBits s)).map
+      (Cslib.BitString.bitsToZMod 7) = hamming7SynDecode s := by
   decide +revert
 
 private theorem hamming7SynTable_len (s : Fin 3 → ZMod 2) :
-    ∃ ebits, hamming7SynTable.lookup (vecToBits s) = some ebits ∧ ebits.length = 7 := by
+    ∃ ebits, hamming7SynTable.lookup (Cslib.BitString.zmodToBits s) = some ebits ∧
+      ebits.length = 7 := by
   fin_cases s <;> decide
 
 private def hamming7SynDecodeWord (_ : ℕ) (sbits : List Bool) : Option (List Bool) :=
@@ -306,18 +307,20 @@ private theorem hamming7DecodeWord_poly :
   exact ComputableInPolyTime.optionMapWithInput hsyn hmap
 
 private theorem hamming7DecodeWord_spec (y : Fin 7 → ZMod 2) :
-    (hamming7DecodeWord 0 (vecToBits y)).map (vecFromBits 4) = hamming7Decode y := by
+    (hamming7DecodeWord 0 (Cslib.BitString.zmodToBits y)).map (Cslib.BitString.bitsToZMod 4) =
+      hamming7Decode y := by
   dsimp only [hamming7DecodeWord, hamming7Decode]
-  have hs : wordHash 3 (matToBits H7) (vecToBits y) = vecToBits (Cslib.Code.syndrome H7 y) := by
-    rw [← vecToBits_vecFromBits (n := 3) (length_wordHash 3 _ _),
-      wordHash_eq (length_vecToBits y), vecFromBits_vecToBits, matFromBits_matToBits,
-      vecFromBits_vecToBits, Cslib.Code.syndrome_eq]
+  have hs : wordHash 3 (matToBits H7) (Cslib.BitString.zmodToBits y) =
+      Cslib.BitString.zmodToBits (Cslib.Code.syndrome H7 y) := by
+    rw [← Cslib.BitString.zmodToBits_bitsToZMod (k := 3) (length_wordHash 3 _ _),
+      wordHash_eq (Cslib.BitString.length_zmodToBits y), Cslib.BitString.bitsToZMod_zmodToBits,
+      matFromBits_matToBits, Cslib.BitString.bitsToZMod_zmodToBits, Cslib.Code.syndrome_eq]
   obtain ⟨ebits, hfind, he_len⟩ := hamming7SynTable_len (Cslib.Code.syndrome H7 y)
   have htab := hamming7SynTable_spec (Cslib.Code.syndrome H7 y)
   rw [hfind, Option.map_some] at htab
   rw [hs, hfind]
   simp only [Option.map_some]
-  have hy_len : (vecXorBits (vecToBits y) ebits).length = 7 := by
+  have hy_len : (vecXorBits (Cslib.BitString.zmodToBits y) ebits).length = 7 := by
     simp [length_vecXorBits, he_len]
   have hR7 : ∀ v : Fin 7 → ZMod 2, Matrix.vecMul v R7 = fun i : Fin 4 => v (i.castAdd 3) := by
     intro v; ext i; fin_cases i <;> simp [Matrix.vecMul, R7, dotProduct, Fin.sum_univ_succ]
@@ -325,9 +328,9 @@ private theorem hamming7DecodeWord_spec (y : Fin 7 → ZMod 2) :
     ext i
     have h : ∀ x y : ZMod 2, x + y = x - y := by decide
     exact h (a i) (b i)
-  rw [vecMatBits_eq hy_len, vecFromBits_vecToBits, matFromBits_matToBits,
-    vecFromBits_vecXorBits (length_vecToBits y) he_len, vecFromBits_vecToBits,
-    hsub, hR7, ← htab, Option.map_some]
+  rw [vecMatBits_eq hy_len, Cslib.BitString.bitsToZMod_zmodToBits, matFromBits_matToBits,
+    bitsToZMod_vecXorBits (Cslib.BitString.length_zmodToBits y) he_len,
+    Cslib.BitString.bitsToZMod_zmodToBits, hsub, hR7, ← htab, Option.map_some]
 
 /-- Constant-dimension `[7, 4, 3]` Hamming `WordCodeParams` instantiation. -/
 private def hamming7WordParams : WordCodeParams where

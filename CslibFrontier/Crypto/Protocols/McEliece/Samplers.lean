@@ -14,14 +14,14 @@ public import CslibFrontier.Crypto.Protocols.McEliece.GF2LinAlg
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Adaptive
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Retry
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.NonsingularMatrix
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Strict-PPT Samplers for `GL_k(𝔽₂)`, `Sₙ`, and Weight-`t` Error Words
@@ -70,23 +70,10 @@ section GLBits
 
 private theorem isFullRankBits_square_iff_isUnit_det (k : ℕ) (Mbits : List Bool) :
     isFullRankBits k k Mbits = true ↔ IsUnit (matFromBits k k Mbits).det := by
-  rw [isFullRankBits_eq_true_iff]
-  set A := matFromBits k k Mbits
-  constructor
-  · intro hrank
-    have hfin := A.mulVecLin.finrank_range_add_finrank_ker
-    rw [Matrix.finrank_range_mulVecLin, hrank, Module.finrank_fintype_fun_eq_card,
-      Fintype.card_fin] at hfin
-    have hker : LinearMap.ker A.mulVecLin = ⊥ :=
-      Submodule.finrank_eq_zero.mp (by omega)
-    have hinj : Function.Injective A.mulVec := LinearMap.ker_eq_bot.mp hker
-    exact (Matrix.isUnit_iff_isUnit_det A).mp
-      ((Matrix.mulVec_injective_iff_isUnit (A := A)).mp hinj)
-  · intro hunit
-    have hsurj : Function.Surjective A.mulVecLin :=
-      Matrix.mulVec_surjective_iff_isUnit.mpr ((Matrix.isUnit_iff_isUnit_det A).mpr hunit)
-    rw [← Matrix.finrank_range_mulVecLin, LinearMap.range_eq_top.mpr hsurj,
-      finrank_top, Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
+  have hcard : (matFromBits k k Mbits).rank = k ↔ (matFromBits k k Mbits).mulVec.Surjective := by
+    simpa using (Matrix.mulVec_surjective_iff_rank_eq_card (M := matFromBits k k Mbits)).symm
+  rw [isFullRankBits_eq_true_iff, hcard, Matrix.mulVec_surjective_iff_isUnit,
+    Matrix.isUnit_iff_isUnit_det]
 
 private def equivBitMatrix (k : ℕ) :
     Cslib.BitString (k * k) ≃ Matrix (Fin k) (Fin k) (ZMod 2) where
@@ -163,9 +150,8 @@ theorem mem_support_sampleGLBits {k fuel : ℕ} {Mbits : List Bool}
   | some b =>
     simp only [Option.elim_some, id_eq]
     have hatt := mem_support_eval_retrySome ho
-    simp only [sampleGLOpt, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hatt
-    obtain ⟨bits, hsupp, hite⟩ := hatt
+    dsimp only [sampleGLOpt] at hatt
+    supp_cases hatt with ⟨bits, hsupp, hite⟩
     split_ifs at hite with hfull
     · cases hite
       rw [Cslib.BitString.eval_sampleList] at hsupp
@@ -302,32 +288,21 @@ theorem isPPTOn_sampleGLBits {α : Type} {input : α ↪ List Bool} {k fuel : α
     (hk : ComputableInPolyTime k input encUnary)
     (hfuel : ComputableInPolyTime fuel input encUnary) :
     IsPPTOn input encBits (fun a => sampleGLBits (k a) (fuel a)) := by
-  have hlen : ComputableInPolyTime (fun a => k a * k a) input encUnary :=
-    ComputableInPolyTime.unary_mul' hk hk
-  have hsamp : IsPPTOn input encBits (fun a => Cslib.BitString.sampleList (k a * k a)) :=
-    isPPTOn_sampleList.preprocess hlen
   have hatt : IsPPTOn input (encProd encUnary encBits) (fun a => sampleGLAttempt (k a)) := by
-    refine (hsamp.map_with (f := fun a Mbits => (k a, Mbits)) ?_).congr fun a => by
-      simp [sampleGLAttempt, bind_pure_comp]
-    exact (hk.comp (ComputableInPolyTime.fst input encBits)).prod
-      (ComputableInPolyTime.snd input encBits)
+    unfold sampleGLAttempt
+    realize_ppt
   have hgood : ComputableInPolyTime (fun p : ℕ × List Bool => isFullRankBits p.1 p.1 p.2)
       (encProd encUnary encBits) encBool := by fun_prop
   have hraw : IsPPTOn input (encSilentOption (encProd encUnary encBits))
       (fun a => sampleGLRaw (k a) (fuel a)) :=
     hatt.retry hgood hfuel
-  have hfb : ComputableInPolyTime (fun a => (k a, permMatBits (k a) (List.range (k a))))
-      input (encProd encUnary encBits) :=
-    hk.prod (computableInPolyTime_permMatBits hk (ComputableInPolyTime.range.comp hk))
   let dec : α → Option (ℕ × List Bool) → List Bool := fun a o =>
     (o.getD (k a, permMatBits (k a) (List.range (k a)))).2
   have hget : ComputableInPolyTime
       (fun pair : α × Option (ℕ × List Bool) => dec pair.1 pair.2)
       (encProd input (encSilentOption (encProd encUnary encBits))) encBits := by
-    have hopt := ComputableInPolyTime.optionGetDWithInput
-      (ComputableInPolyTime.snd input (encSilentOption (encProd encUnary encBits)))
-      (hfb.comp (ComputableInPolyTime.fst input (encSilentOption (encProd encUnary encBits))))
-    exact (ComputableInPolyTime.snd encUnary encBits).comp hopt
+    dsimp only [dec]
+    realize_ppt
   refine (hraw.map_with (f := dec) hget).congr fun a => ?_
   simp only [sampleGLBits, dec]
   congr 2; funext o; cases o <;> rfl
@@ -342,14 +317,12 @@ section PermBits
 `permOfEquiv`, falling back to `1` if `l` is not a valid `permOfEquiv` image. -/
 noncomputable def permFromList (n : ℕ) (l : List ℕ) : Equiv.Perm (Fin n) :=
   letI := Classical.propDecidable
-  if h : ∃ π : Equiv.Perm (Fin n), permOfEquiv π = l then h.choose else 1
+  Function.extend (permOfEquiv (n := n)) id (fun _ => 1) l
 
 @[simp] theorem permFromList_permOfEquiv {n : ℕ} (π : Equiv.Perm (Fin n)) :
     permFromList n (permOfEquiv π) = π := by
   classical
-  have h : ∃ σ : Equiv.Perm (Fin n), permOfEquiv σ = permOfEquiv π := ⟨π, rfl⟩
-  simp only [permFromList, h, ↓reduceDIte]
-  exact permOfEquiv_injective n h.choose_spec
+  exact (permOfEquiv_injective n).extend_apply id (fun _ => 1) π
 
 private noncomputable def fyLoopStep (n : ℕ) (st : ℕ × List ℕ) : ProbComp (ℕ × List ℕ) :=
   if st.1 < n then fyBatch n st.1 st.2 else pure st
@@ -535,21 +508,11 @@ theorem closeTo_samplePermList_uniform (n fuel : ℕ) :
 private theorem isPPTOn_fyLoopStep :
     IsPPTOn (encProd encUnary (encProd encUnary encPermList)) (encProd encUnary encPermList)
       (fun q : ℕ × (ℕ × List ℕ) => fyLoopStep q.1 q.2) := by
-  have hcond : ComputableInPolyTime (fun q : ℕ × (ℕ × List ℕ) => decide (q.2.1 < q.1))
-      (encProd encUnary (encProd encUnary encPermList)) encBool := by
-    have hn : ComputableInPolyTime (fun q : ℕ × (ℕ × List ℕ) => q.1)
-        (encProd encUnary (encProd encUnary encPermList)) encUnary :=
-      ComputableInPolyTime.fst encUnary (encProd encUnary encPermList)
-    have hi : ComputableInPolyTime (fun q : ℕ × (ℕ × List ℕ) => q.2.1)
-        (encProd encUnary (encProd encUnary encPermList)) encUnary :=
-      (ComputableInPolyTime.fst encUnary encPermList).comp
-        (ComputableInPolyTime.snd encUnary (encProd encUnary encPermList))
-    exact ComputableInPolyTime.unary_lt' hi hn
-  have hid : IsPPTOn (encProd encUnary (encProd encUnary encPermList))
-      (encProd encUnary encPermList) (fun q => pure q.2) :=
-    (ComputableInPolyTime.snd encUnary (encProd encUnary encPermList)).isPPTOn
-  exact (IsPPTOn.cond hcond isPPTOn_fyBatch hid).congr fun q => by
-    unfold fyLoopStep; simp
+  have hbatch : IsPPTOn (encProd encUnary (encProd encUnary encPermList))
+      (encProd encUnary encPermList) (fun q : ℕ × (ℕ × List ℕ) => fyBatch q.1 q.2.1 q.2.2) :=
+    isPPTOn_fyBatch
+  unfold fyLoopStep
+  realize_ppt
 
 /-- **Strict-PPT certificate for `samplePermList`:** for polynomial-time unary `(n, fuel)`,
 `samplePermList (n a) (fuel a)` is uniformly `IsPPTOn`. -/
@@ -563,14 +526,16 @@ theorem isPPTOn_samplePermList {α : Type} {input : α ↪ List Bool} {n fuel : 
     have hmem : n a ∈ (ProbComp.eval (pure (n a))).support := by simp
     simpa [encUnary_apply] using hc a (n a) hmem
   have hinit : ComputableInPolyTime (fun a => (0, List.range (n a))) input
-      (encProd encUnary encPermList) :=
-    (ComputableInPolyTime.const 0).prod (ComputableInPolyTime.range.comp hn)
+      (encProd encUnary encPermList) := by
+    realize_ppt
+  have harg : ComputableInPolyTime (fun pair : α × (ℕ × List ℕ) => (n pair.1, pair.2))
+      (encProd input (encProd encUnary encPermList))
+      (encProd encUnary (encProd encUnary encPermList)) := by
+    realize_ppt
   have hstep : IsPPTOn (encProd input (encProd encUnary encPermList))
       (encProd encUnary encPermList)
       (fun pair : α × (ℕ × List ℕ) => fyLoopStep (n pair.1) pair.2) :=
-    isPPTOn_fyLoopStep.preprocess
-      ((hn.comp (ComputableInPolyTime.fst input (encProd encUnary encPermList))).prod
-        (ComputableInPolyTime.snd input (encProd encUnary encPermList)))
+    isPPTOn_fyLoopStep.preprocess harg
   let inv : α → ℕ → ℕ × List ℕ → Prop := fun a _ st =>
     ∃ i ≤ n a, ∃ π : Equiv.Perm (Fin (n a)), st = (i, permOfEquiv π)
   let bound : α → ℕ := fun a =>
@@ -597,8 +562,7 @@ theorem isPPTOn_samplePermList {α : Type} {input : α ↪ List Bool} {n fuel : 
             ((permOfEquiv π).map fun _ => 2 * n a + 1).sum := by
           refine List.sum_le_sum fun x hx => ?_
           rcases List.mem_ofFn.mp hx with ⟨u, rfl⟩
-          simp only [encUnary_apply, List.length_replicate]
-          omega
+          enc_len
         refine hsum.trans_eq ?_
         simp
       have hprod : (encProd encUnary encPermList (i, permOfEquiv π)).length =
@@ -635,9 +599,9 @@ private theorem hammingNorm_vecOfSupport {n : ℕ} (S : Finset (Fin n)) :
   simp
 
 private theorem vecOfSupport_supportOfList (n : ℕ) (w : List Bool) :
-    vecOfSupport n (Cslib.BitString.supportOfList n w) = vecFromBits n w := by
+    vecOfSupport n (Cslib.BitString.supportOfList n w) = Cslib.BitString.bitsToZMod n w := by
   ext i
-  simp only [vecOfSupport, Cslib.BitString.mem_supportOfList, vecFromBits]
+  simp only [vecOfSupport, Cslib.BitString.mem_supportOfList, Cslib.BitString.bitsToZMod]
   cases w.getD i.val false <;>
     simp [Cslib.BitString.bitEquiv_symm_false, Cslib.BitString.bitEquiv_symm_true]
 
@@ -645,7 +609,7 @@ private theorem vecOfSupport_supportOfList (n : ℕ) (w : List Bool) :
 `t`, and decodes to a vector of Hamming weight `t`. -/
 theorem mem_support_sampleSubsetProgram_bits {n t width : ℕ} (ht : t ≤ n) {w : List Bool}
     (hw : w ∈ (ProbComp.eval (sampleSubsetProgram n t width)).support) :
-    w.length = n ∧ w.count true = t ∧ hammingNorm (vecFromBits n w) = t := by
+    w.length = n ∧ w.count true = t ∧ hammingNorm (Cslib.BitString.bitsToZMod n w) = t := by
   obtain ⟨hlen, hcnt⟩ := mem_support_sampleSubsetProgram ht hw
   refine ⟨hlen, hcnt, ?_⟩
   rw [← vecOfSupport_supportOfList, hammingNorm_vecOfSupport,
@@ -667,7 +631,7 @@ theorem hammingNorm_eq_of_mem_uniformWeightVecPMF {n t : ℕ} (ht : t ≤ n) {e 
 `sampleSubsetProgram n t width` is within `ENNReal.ofReal ((n.choose t : ℝ) / 2 ^ width)` of
 `uniformWeightVecPMF n t ht`. -/
 theorem closeTo_sampleSubsetProgram_uniform {n t width : ℕ} (ht : t ≤ n) :
-    CloseTo ((ProbComp.eval (sampleSubsetProgram n t width)).map (vecFromBits n))
+    CloseTo ((ProbComp.eval (sampleSubsetProgram n t width)).map (Cslib.BitString.bitsToZMod n))
       (uniformWeightVecPMF n t ht)
       (ENNReal.ofReal ((n.choose t : ℝ) / (2 : ℝ) ^ width)) := by
   have hdist := closeTo_of_dist_le_ofReal (dist_eval_sampleSubsetProgram_le (width := width) ht)

@@ -58,8 +58,8 @@ private theorem vecMul_injective_of_rank_eq {k n : ℕ} {B : Matrix (Fin k) (Fin
     (hrank : B.rank = k) :
     Function.Injective (fun m : Fin k → ZMod 2 => Matrix.vecMul m B) := by
   have hcard : Fintype.card (Fin k) =
-      Module.finrank (ZMod 2) (Submodule.span (ZMod 2) (Set.range fun i => B i)) := by
-    rw [Fintype.card_fin, ← matrix_rank_eq_finrank_span_rows, hrank]
+      Module.finrank (ZMod 2) (Submodule.span (ZMod 2) (Set.range fun i => B i)) :=
+    (Fintype.card_fin k).trans (hrank.symm.trans (Matrix.finrank_span_range_row B).symm)
   have hli : LinearIndependent (ZMod 2) (fun i : Fin k => B i) :=
     linearIndependent_iff_card_eq_finrank_span.mpr hcard
   rw [Fintype.linearIndependent_iff] at hli
@@ -205,7 +205,7 @@ theorem FiniteCode.rankG {k r n : ℕ} (code : FiniteCode k r n) : code.G.rank =
       rw [Matrix.zero_vecMul, Matrix.vecMul_eq_sum]
       exact hc
     exact fun i => congrFun (hinj hv) i
-  rw [matrix_rank_eq_finrank_span_rows, finrank_span_eq_card hli, Fintype.card_fin]
+  rw [hli.rank_matrix, Fintype.card_fin]
 
 private theorem rank_mul_gl_perm {d n : ℕ} (A : Matrix (Fin d) (Fin n) (ZMod 2))
     (hrank : A.rank = d) (U : GL (Fin d) (ZMod 2)) (P : Equiv.Perm (Fin n)) :
@@ -296,8 +296,10 @@ theorem canonicalGen_preimage_shift {k r n : ℕ} (code : FiniteCode k r n)
           mcEliecePubKey (S' * Q).val code.G P) ∧
       (∀ (S' : GL (Fin k) (ZMod 2)) (u : Fin k → ZMod 2),
         mcElieceEncrypt (mcEliecePubKey (S' * Q).val code.G P) u
-          (vecFromBits n (preimageBits r n (matToBits (niederreiterPubKey M.val code.H P))
-            (vecToBits (Cslib.Code.syndrome (niederreiterPubKey M.val code.H P) e)))) =
+          (Cslib.BitString.bitsToZMod n
+            (preimageBits r n (matToBits (niederreiterPubKey M.val code.H P))
+              (Cslib.BitString.zmodToBits
+                (Cslib.Code.syndrome (niederreiterPubKey M.val code.H P) e)))) =
           mcElieceEncrypt (mcEliecePubKey (S' * Q).val code.G P)
             (u + Matrix.vecMul m₀ (S' * Q).val⁻¹) e) := by
   set H' := niederreiterPubKey M.val code.H P
@@ -307,13 +309,13 @@ theorem canonicalGen_preimage_shift {k r n : ℕ} (code : FiniteCode k r n)
     simpa [H'] using mcEliecePubKey_mul_niederreiterPubKey_transpose
       (1 : Matrix (Fin k) (Fin k) (ZMod 2)) M.val code.G code.H P code.orth
   obtain ⟨Q, hQ⟩ := canonicalGen_eq_gl_mul_maskedGen code H' P hrankH horthP
-  set c₀ := vecFromBits n (preimageBits r n (matToBits H')
-    (vecToBits (Cslib.Code.syndrome H' e)))
+  set c₀ := Cslib.BitString.bitsToZMod n (preimageBits r n (matToBits H')
+    (Cslib.BitString.zmodToBits (Cslib.Code.syndrome H' e)))
   have hc₀_syn : Matrix.mulVec H' c₀ = Cslib.Code.syndrome H' e := by
     have hpre := preimageBits_spec (r := r) (c := n) (Mbits := matToBits H')
-      (sbits := vecToBits (Cslib.Code.syndrome H' e))
+      (sbits := Cslib.BitString.zmodToBits (Cslib.Code.syndrome H' e))
       (by simpa [matFromBits_matToBits] using hrankH)
-    simpa [c₀, matFromBits_matToBits, vecFromBits_vecToBits] using hpre
+    simpa [c₀, matFromBits_matToBits, Cslib.BitString.bitsToZMod_zmodToBits] using hpre
   have hdiff : Matrix.mulVec H' (e - c₀) = 0 := by
     rw [Matrix.mulVec_sub, hc₀_syn, Cslib.Code.syndrome_eq, sub_self]
   obtain ⟨m₀, hm₀⟩ := exists_vecMul_eq_of_mem_parityCheckCode horthP

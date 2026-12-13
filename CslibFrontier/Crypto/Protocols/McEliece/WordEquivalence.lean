@@ -13,9 +13,11 @@ public import CslibFrontier.Crypto.Computational.Encryption.OneWay
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-level McEliece and Niederreiter OW-CPA equivalence
@@ -134,9 +136,11 @@ structure WordCodeParams where
   genMatWord_eq : ∀ κ, genMatWord κ = matToBits (code κ).G
   parityMatWord_eq : ∀ κ, parityMatWord κ = matToBits (code κ).H
   decodeWord_eq : ∀ (κ : ℕ) (y : Fin (blockLen κ) → ZMod 2),
-    (decodeWord κ (vecToBits y)).map (vecFromBits (dim κ)) = (code κ).decode y
+    (decodeWord κ (Cslib.BitString.zmodToBits y)).map (Cslib.BitString.bitsToZMod (dim κ)) =
+      (code κ).decode y
   synDecodeWord_eq : ∀ (κ : ℕ) (s : Fin (codim κ) → ZMod 2),
-    (synDecodeWord κ (vecToBits s)).map (vecFromBits (blockLen κ)) = (code κ).synDecode s
+    (synDecodeWord κ (Cslib.BitString.zmodToBits s)).map
+        (Cslib.BitString.bitsToZMod (blockLen κ)) = (code κ).synDecode s
 
 /-- Derived polynomial-time computability of `params.codim = params.blockLen - params.dim`. -/
 theorem WordCodeParams.codim_poly (params : WordCodeParams) :
@@ -213,42 +217,28 @@ end Params
 
 section Helpers
 
-private theorem vecFromBits_wordHash {r c : ℕ} {Mbits vbits : List Bool}
+private theorem bitsToZMod_wordHash {r c : ℕ} {Mbits vbits : List Bool}
     (hv : vbits.length = c) :
-    vecFromBits r (wordHash r Mbits vbits) =
-      Matrix.mulVec (matFromBits r c Mbits) (vecFromBits c vbits) := by
-  rw [wordHash_eq hv, vecFromBits_vecToBits]
+    Cslib.BitString.bitsToZMod r (wordHash r Mbits vbits) =
+      Matrix.mulVec (matFromBits r c Mbits) (Cslib.BitString.bitsToZMod c vbits) := by
+  rw [wordHash_eq hv, Cslib.BitString.bitsToZMod_zmodToBits]
 
-private theorem vecFromBits_vecMatBits {r c : ℕ} {Gbits mbits : List Bool}
+private theorem bitsToZMod_vecMatBits {r c : ℕ} {Gbits mbits : List Bool}
     (hm : mbits.length = r) :
-    vecFromBits c (vecMatBits r c Gbits mbits) =
-      Matrix.vecMul (vecFromBits r mbits) (matFromBits r c Gbits) := by
-  rw [vecMatBits_eq hm, vecFromBits_vecToBits]
+    Cslib.BitString.bitsToZMod c (vecMatBits r c Gbits mbits) =
+      Matrix.vecMul (Cslib.BitString.bitsToZMod r mbits) (matFromBits r c Gbits) := by
+  rw [vecMatBits_eq hm, Cslib.BitString.bitsToZMod_zmodToBits]
 
-private theorem vecFromBits_listRow_zero (m : ℕ) (w : List Bool) :
-    vecFromBits m (listRow m 0 w) = vecFromBits m w := by
-  ext i
-  dsimp only [vecFromBits]
-  rw [getD_listRow (width := m) (row := 0) (word := w) i.isLt, zero_mul, zero_add]
-
-private theorem vecFromBits_injective {n : ℕ} {u v : List Bool}
+private theorem bitsToZMod_injective {n : ℕ} {u v : List Bool}
     (hu : u.length = n) (hv : v.length = n)
-    (h : vecFromBits n u = vecFromBits n v) : u = v := by
-  rw [← vecToBits_vecFromBits hu, ← vecToBits_vecFromBits hv, h]
+    (h : Cslib.BitString.bitsToZMod n u = Cslib.BitString.bitsToZMod n v) : u = v := by
+  rw [← Cslib.BitString.zmodToBits_bitsToZMod hu, ← Cslib.BitString.zmodToBits_bitsToZMod hv, h]
 
-private theorem vecToBits_injective {n : ℕ} : Function.Injective (@vecToBits n) := by
+private theorem zmodToBits_injective {n : ℕ} :
+    Function.Injective (@Cslib.BitString.zmodToBits n) := by
   intro u v huv
-  have h := congrArg (vecFromBits n) huv
-  simpa only [vecFromBits_vecToBits] using h
-
-private theorem vecToBits_zero (k : ℕ) :
-    vecToBits (0 : Fin k → ZMod 2) = List.replicate k false := by
-  apply List.ext_getElem (by simp)
-  intro i hi _
-  simp only [vecToBits, List.length_ofFn] at hi
-  simp only [vecToBits, Pi.zero_apply]
-  rw [List.getElem_ofFn, List.getElem_replicate]
-  rfl
+  have h := congrArg (Cslib.BitString.bitsToZMod n) huv
+  simpa only [Cslib.BitString.bitsToZMod_zmodToBits] using h
 
 private theorem zmod2_add_eq_sub {n : ℕ} (x y : Fin n → ZMod 2) : x + y = x - y := by
   ext i
@@ -313,14 +303,15 @@ private theorem sliceBits_append {m p : ℕ} {a b : List Bool} (ha : a.length = 
     rw [List.getElem?_append_right (by omega), ha, Nat.add_sub_cancel_left,
       List.getElem?_eq_getElem hi2, Option.getD_some]
 
-private theorem vecFromBits_wordHash_perm {n : ℕ} {c : List Bool} (hc : c.length = n)
+private theorem bitsToZMod_wordHash_perm {n : ℕ} {c : List Bool} (hc : c.length = n)
     (P : Equiv.Perm (Fin n)) :
-    vecFromBits n (wordHash n (permMatBits n (permOfEquiv P)) c) = vecFromBits n c ∘ P := by
-  rw [vecFromBits_wordHash hc, matFromBits_permMatBits, Matrix.permMatrix_mulVec]
+    Cslib.BitString.bitsToZMod n (wordHash n (permMatBits n (permOfEquiv P)) c) =
+      Cslib.BitString.bitsToZMod n c ∘ P := by
+  rw [bitsToZMod_wordHash hc, matFromBits_permMatBits, Matrix.permMatrix_mulVec]
 
-private theorem eval_sampleList_eq_uniform_vecToBits (k : ℕ) :
+private theorem eval_sampleList_eq_uniform_zmodToBits (k : ℕ) :
     ProbComp.eval (Cslib.BitString.sampleList k) =
-      (PMF.uniformOfFintype (Fin k → ZMod 2)).map vecToBits := by
+      (PMF.uniformOfFintype (Fin k → ZMod 2)).map Cslib.BitString.zmodToBits := by
   rw [Cslib.BitString.eval_sampleList, Cslib.BitString.uniformList]
   let e : (Fin k → ZMod 2) ≃ Cslib.BitString k := Equiv.piCongrRight fun _ => bitEquiv
   have hunif : PMF.uniformOfFintype (Cslib.BitString k) =
@@ -337,8 +328,8 @@ private theorem eval_sampleList_eq_uniform_vecToBits (k : ℕ) :
 
 private theorem eval_sampleList_bind {α : Type*} (k : ℕ) (f : List Bool → PMF α) :
     (ProbComp.eval (Cslib.BitString.sampleList k)).bind f =
-      (PMF.uniformOfFintype (Fin k → ZMod 2)).bind (fun x => f (vecToBits x)) := by
-  rw [eval_sampleList_eq_uniform_vecToBits, PMF.bind_map]
+      (PMF.uniformOfFintype (Fin k → ZMod 2)).bind (fun x => f (Cslib.BitString.zmodToBits x)) := by
+  rw [eval_sampleList_eq_uniform_zmodToBits, PMF.bind_map]
   rfl
 
 private theorem computableInPolyTime_bitsSlice {α : Type} {input : α ↪ List Bool}
@@ -348,11 +339,7 @@ private theorem computableInPolyTime_bitsSlice {α : Type} {input : α ↪ List 
     (hw : ComputableInPolyTime w input encBits) :
     ComputableInPolyTime
       (fun a => (List.range (len a)).map fun i => (w a).getD (off a + i) false) input encBits := by
-  refine ComputableInPolyTime.mapToBitsWithInput (ComputableInPolyTime.range.comp hlen) ?_
-  have hw' := hw.comp (ComputableInPolyTime.fst input encUnary)
-  have hidx : ComputableInPolyTime (fun p : α × ℕ => off p.1 + p.2)
-      (encProd input encUnary) encUnary := by fun_prop
-  exact ComputableInPolyTime.bitsGetDWithInput hw' hidx false
+  realize_ppt
 
 private theorem uniformOfFintype_vec_zero {k : ℕ} :
     (PMF.uniformOfFintype (Fin k → ZMod 2)).toOuterMeasure {0} = (2⁻¹ : ℝ≥0∞) ^ k := by
@@ -460,9 +447,7 @@ private theorem mem_support_wordKeyGen {d n : ℕ} (κ : ℕ)
     ∃ (A : GL (Fin d) (ZMod 2)) (P : Equiv.Perm (Fin n)),
       keys.1 = matToBits (A.val * mat * P.permMatrix (ZMod 2)) ∧
       keys.2 = rightInverseBits d d (matToBits A.val) ++ permMatBits n (permOfEquiv P) := by
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkey
-  rcases hkey with ⟨Sbits, hS, Plist, hP, hkey⟩
+  supp_cases hkey with ⟨Sbits, hS, Plist, hP, hkey⟩
   rcases mem_support_sampleGLBits hS with ⟨hSlen, _, hunit⟩
   rcases mem_support_samplePermList hP with ⟨P, rfl⟩
   have hS_unit : IsUnit (matFromBits d d Sbits) := (Matrix.isUnit_iff_isUnit_det _).mpr hunit
@@ -504,22 +489,21 @@ theorem mcElieceWordPKE_correct (params : WordCodeParams) (κ : ℕ)
     (hc : c ∈ (ProbComp.eval ((mcElieceWordPKE params κ).encrypt keys.1 m)).support) :
     (mcElieceWordPKE params κ).decrypt keys.2 c = some m := by
   rcases mem_support_mcElieceWordKeyGen hkey with ⟨S, P, hpk, hsk⟩
-  simp only [mcElieceWordPKE, mcElieceWordEncrypt, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hc
-  rcases hc with ⟨ebits, he, rfl⟩
+  dsimp only [mcElieceWordPKE, mcElieceWordEncrypt] at hc
+  supp_cases hc with ⟨ebits, he, rfl⟩
   obtain ⟨hen, _, hew⟩ := mem_support_sampleSubsetProgram_bits (params.weight_le_blockLen κ) he
-  let mv := vecFromBits (params.dim κ) m
-  let ev := vecFromBits (params.blockLen κ) ebits
+  let mv := Cslib.BitString.bitsToZMod (params.dim κ) m
+  let ev := Cslib.BitString.bitsToZMod (params.blockLen κ) ebits
   have hSdet : IsUnit S.val.det := (Matrix.isUnit_iff_isUnit_det S.val).mp S.isUnit
   have hc_len :
       (vecXorBits (vecMatBits (params.dim κ) (params.blockLen κ) keys.1 m) ebits).length =
         params.blockLen κ := by
     simp [length_vecXorBits, length_vecMatBits, hen]
-  have hc_vec : vecFromBits (params.blockLen κ)
+  have hc_vec : Cslib.BitString.bitsToZMod (params.blockLen κ)
       (vecXorBits (vecMatBits (params.dim κ) (params.blockLen κ) keys.1 m) ebits) =
       mcElieceEncrypt (mcEliecePubKey S.val (params.code κ).G P) mv ev := by
-    rw [hpk, vecFromBits_vecXorBits (length_vecMatBits _ _ _ m) hen,
-      vecFromBits_vecMatBits hm, matFromBits_matToBits, mcElieceEncrypt]
+    rw [hpk, bitsToZMod_vecXorBits (length_vecMatBits _ _ _ m) hen,
+      bitsToZMod_vecMatBits hm, matFromBits_matToBits, mcElieceEncrypt]
   have hSinv : matFromBits (params.dim κ) (params.dim κ)
       (listRow (params.dim κ * params.dim κ) 0 keys.2) = S.val⁻¹ := by
     rw [hsk, listRow_zero_append (length_rightInverseBits _ _ (matToBits S.val))]
@@ -530,11 +514,11 @@ theorem mcElieceWordPKE_correct (params : WordCodeParams) (κ : ℕ)
       permMatBits (params.blockLen κ) (permOfEquiv P) := by
     rw [hsk]
     exact sliceBits_append (length_rightInverseBits _ _ _) (length_permMatBits _ _)
-  have hc_perm : vecFromBits (params.blockLen κ) (wordHash (params.blockLen κ)
+  have hc_perm : Cslib.BitString.bitsToZMod (params.blockLen κ) (wordHash (params.blockLen κ)
       (permMatBits (params.blockLen κ) (permOfEquiv P))
       (vecXorBits (vecMatBits (params.dim κ) (params.blockLen κ) keys.1 m) ebits)) =
       Matrix.vecMul (Matrix.vecMul mv S.val) (params.code κ).G + (ev ∘ P) := by
-    rw [vecFromBits_wordHash_perm hc_len P, hc_vec]
+    rw [bitsToZMod_wordHash_perm hc_len P, hc_vec]
     ext i
     simp [mcElieceEncrypt, mcEliecePubKey, ← Matrix.vecMul_vecMul, Matrix.vecMul_permMatrix]
   have hwt : hammingNorm (ev ∘ P) ≤ (params.code κ).t := by
@@ -542,14 +526,16 @@ theorem mcElieceWordPKE_correct (params : WordCodeParams) (κ : ℕ)
   have hdec_map : (params.decodeWord κ (wordHash (params.blockLen κ)
       (permMatBits (params.blockLen κ) (permOfEquiv P))
       (vecXorBits (vecMatBits (params.dim κ) (params.blockLen κ) keys.1 m) ebits))).map
-      (vecFromBits (params.dim κ)) = some (Matrix.vecMul mv S.val) := by
-    rw [← vecToBits_vecFromBits (length_wordHash _ _ _), hc_perm, params.decodeWord_eq κ]
+      (Cslib.BitString.bitsToZMod (params.dim κ)) = some (Matrix.vecMul mv S.val) := by
+    rw [← Cslib.BitString.zmodToBits_bitsToZMod (k := params.blockLen κ) (length_wordHash _ _ _),
+      hc_perm, params.decodeWord_eq κ]
     exact (params.code κ).hdec (Matrix.vecMul mv S.val) (ev ∘ P) hwt
   rcases Option.map_eq_some_iff.mp hdec_map with ⟨u, hu, hu_vec⟩
   simp only [mcElieceWordPKE, mcElieceWordDecrypt, hPmat, hu, Option.map_some]
   congr 1
-  apply vecFromBits_injective (n := params.dim κ) (length_vecMatBits _ _ _ _) hm
-  rw [vecFromBits_vecMatBits (length_listRow (params.dim κ) 0 u), hSinv, vecFromBits_listRow_zero,
+  apply bitsToZMod_injective (n := params.dim κ) (length_vecMatBits _ _ _ _) hm
+  rw [bitsToZMod_vecMatBits (length_listRow (params.dim κ) 0 u), hSinv,
+    ← Cslib.BitString.zmodToBits_bitsToZMod_eq_listRow, Cslib.BitString.bitsToZMod_zmodToBits,
     hu_vec, Matrix.vecMul_vecMul, Matrix.mul_nonsing_inv S.val hSdet, Matrix.vecMul_one]
 
 /-- Word-level Niederreiter decryption correctness for every supported keypair and weight-`≤ t`
@@ -558,11 +544,12 @@ theorem niederreiterWordPKE_correct (params : WordCodeParams) (κ : ℕ)
     {keys : List Bool × List Bool}
     (hkey : keys ∈ (ProbComp.eval (niederreiterWordPKE params κ).keyGen).support)
     {ebits : List Bool} (helen : ebits.length = params.blockLen κ)
-    (hewt : hammingNorm (vecFromBits (params.blockLen κ) ebits) ≤ (params.code κ).t) :
+    (hewt : hammingNorm (Cslib.BitString.bitsToZMod (params.blockLen κ) ebits) ≤
+      (params.code κ).t) :
     (niederreiterWordPKE params κ).decrypt keys.2
         (wordHash (params.codim κ) keys.1 ebits) = some ebits := by
   rcases mem_support_niederreiterWordKeyGen hkey with ⟨M, P, hpk, hsk⟩
-  let ev := vecFromBits (params.blockLen κ) ebits
+  let ev := Cslib.BitString.bitsToZMod (params.blockLen κ) ebits
   have hMdet : IsUnit M.val.det := (Matrix.isUnit_iff_isUnit_det M.val).mp M.isUnit
   have hMinv : matFromBits (params.codim κ) (params.codim κ)
       (listRow (params.codim κ * params.codim κ) 0 keys.2) = M.val⁻¹ := by
@@ -575,12 +562,12 @@ theorem niederreiterWordPKE_correct (params : WordCodeParams) (κ : ℕ)
       permMatBits (params.blockLen κ) (permOfEquiv P) := by
     rw [hsk]
     exact sliceBits_append (length_rightInverseBits _ _ _) (length_permMatBits _ _)
-  have hsyn_eq : vecFromBits (params.codim κ) (wordHash (params.codim κ)
+  have hsyn_eq : Cslib.BitString.bitsToZMod (params.codim κ) (wordHash (params.codim κ)
       (listRow (params.codim κ * params.codim κ) 0 keys.2)
       (wordHash (params.codim κ) keys.1 ebits)) =
       Cslib.Code.syndrome (params.code κ).H (ev ∘ P) := by
-    rw [vecFromBits_wordHash (length_wordHash _ _ _), hMinv, hpk,
-      vecFromBits_wordHash helen, matFromBits_matToBits, niederreiterPubKey,
+    rw [bitsToZMod_wordHash (length_wordHash _ _ _), hMinv, hpk,
+      bitsToZMod_wordHash helen, matFromBits_matToBits, niederreiterPubKey,
       Matrix.mulVec_mulVec, Matrix.mul_assoc M.val _ _, ← Matrix.mul_assoc M.val⁻¹ M.val _,
       Matrix.nonsing_inv_mul _ hMdet, Matrix.one_mul, ← Matrix.mulVec_mulVec,
       Matrix.permMatrix_mulVec, ← Cslib.Code.syndrome_eq]
@@ -589,15 +576,17 @@ theorem niederreiterWordPKE_correct (params : WordCodeParams) (κ : ℕ)
   have hdec : (params.synDecodeWord κ (wordHash (params.codim κ)
       (listRow (params.codim κ * params.codim κ) 0 keys.2)
       (wordHash (params.codim κ) keys.1 ebits))).map
-      (vecFromBits (params.blockLen κ)) = some (ev ∘ P) := by
-    rw [← vecToBits_vecFromBits (length_wordHash _ _ _), hsyn_eq, params.synDecodeWord_eq κ]
+      (Cslib.BitString.bitsToZMod (params.blockLen κ)) = some (ev ∘ P) := by
+    rw [← Cslib.BitString.zmodToBits_bitsToZMod (k := params.codim κ) (length_wordHash _ _ _),
+      hsyn_eq, params.synDecodeWord_eq κ]
     exact (params.code κ).hsyn (ev ∘ P) hwt
   rcases Option.map_eq_some_iff.mp hdec with ⟨u, hu, hu_vec⟩
   simp only [niederreiterWordPKE, niederreiterWordDecrypt, hu, Option.map_some, hPmat]
   congr 1
-  apply vecFromBits_injective (n := params.blockLen κ) (length_vecMatBits _ _ _ _) helen
-  rw [vecFromBits_vecMatBits (length_listRow (params.blockLen κ) 0 u), matFromBits_permMatBits,
-    vecFromBits_listRow_zero, hu_vec, Matrix.vecMul_permMatrix]
+  apply bitsToZMod_injective (n := params.blockLen κ) (length_vecMatBits _ _ _ _) helen
+  rw [bitsToZMod_vecMatBits (length_listRow (params.blockLen κ) 0 u), matFromBits_permMatBits,
+    ← Cslib.BitString.zmodToBits_bitsToZMod_eq_listRow, Cslib.BitString.bitsToZMod_zmodToBits,
+    hu_vec, Matrix.vecMul_permMatrix]
   ext i; simp [ev]
 
 /-! #### Strict-PPT and polytime certificates for word schemes -/
@@ -652,22 +641,7 @@ private theorem computableInPolyTime_wordPostDecrypt {inRows outDim : ℕ → �
         (dec p.1 (wordHash (inRows p.1) (inMat p) p.2.2)).map fun u =>
           vecMatBits (outDim p.1) (outDim p.1) (postMat p) (listRow (outDim p.1) 0 u))
       (encKeyedInput encBits) (encSilentOption encBits) := by
-  have hhash := computableInPolyTime_wordHash
-    (hin.comp (ComputableInPolyTime.fst encUnary (encProd encBits encBits))) hinMat
-    ((ComputableInPolyTime.snd encBits encBits).comp
-      (ComputableInPolyTime.snd encUnary (encProd encBits encBits)))
-  have hdec' := hdec.comp
-    ((ComputableInPolyTime.fst encUnary (encProd encBits encBits)).prod hhash)
-  refine ComputableInPolyTime.optionMapWithInput hdec' ?_
-  have hout' : ComputableInPolyTime
-      (fun p : (ℕ × List Bool × List Bool) × List Bool => outDim p.1.1)
-      (encProd (encKeyedInput encBits) encBits) encUnary :=
-    (hout.comp (ComputableInPolyTime.fst encUnary (encProd encBits encBits))).comp
-      (ComputableInPolyTime.fst (encKeyedInput encBits) encBits)
-  have hpost' := hpost.comp (ComputableInPolyTime.fst (encKeyedInput encBits) encBits)
-  have hu := ComputableInPolyTime.bitsRowWithInput hout'
-    (ComputableInPolyTime.const 0) (ComputableInPolyTime.snd (encKeyedInput encBits) encBits)
-  exact computableInPolyTime_vecMatBits hout' hout' hpost' hu
+  realize_ppt
 
 @[fun_prop]
 theorem computableInPolyTime_mcElieceWordDecrypt (params : WordCodeParams) :
@@ -784,7 +758,7 @@ theorem isPPTOn_mcElieceToNiederreiterWord (params : WordCodeParams)
     IsPPTOn (encKeyedInput encBits) encBits
       (fun ⟨κ, pk, ct⟩ => mcElieceToNiederreiterWord params A_N κ pk ct) := by
   unfold mcElieceToNiederreiterWord
-  ppt
+  realize_ppt
 
 /-- Certified word-level Niederreiter-to-McEliece OW-CPA reduction (returns an out-of-length
 rejection word `List.replicate (n + 1) false` on wrong-length adversary output). -/
@@ -823,25 +797,23 @@ theorem isPPTOn_niederreiterToMcElieceWord (params : WordCodeParams)
       (preimageBits (params.codim q.1.1.1) (params.blockLen q.1.1.1) q.1.1.2.1 q.1.1.2.2)
   have hS : IsPPTOn (encKeyedInput encBits) encBits
       (fun x : ℕ × List Bool × List Bool => sampleGLBits (params.dim x.1) (4 * x.1)) := by
-    fun_prop
+    realize_ppt
   have hu : IsPPTOn enc1 encBits
       (fun p : (ℕ × List Bool × List Bool) × List Bool =>
         Cslib.BitString.sampleList (params.dim p.1.1)) := by
-    fun_prop
+    realize_ppt
   have hG'' : ComputableInPolyTime G'' enc1 encBits := by
     dsimp only [G'']
-    fun_prop
+    realize_ppt
   have hy : ComputableInPolyTime y enc2 encBits := by
     dsimp only [y]
-    have hG''2 : ComputableInPolyTime (fun q => G'' q.1) enc2 encBits :=
-      hG''.comp (ComputableInPolyTime.fst enc1 encBits)
-    fun_prop
+    realize_ppt
   have hcall : IsPPTOn enc2 encBits (fun q => A_M q.1.1.1 (G'' q.1) (y q)) := by
-    have hκ : ComputableInPolyTime
-        (fun q : ((ℕ × List Bool × List Bool) × List Bool) × List Bool => q.1.1.1)
-        enc2 encUnary := by
-      fun_prop
-    exact hA.preprocess (hκ.prod ((hG''.comp (ComputableInPolyTime.fst enc1 encBits)).prod hy))
+    have harg : ComputableInPolyTime
+        (fun q : ((ℕ × List Bool × List Bool) × List Bool) × List Bool =>
+          (q.1.1.1, G'' q.1, y q)) enc2 (encKeyedInput encBits) := by
+      realize_ppt
+    exact hA.preprocess harg
   let ret : (((ℕ × List Bool × List Bool) × List Bool) × List Bool) → List Bool → List Bool :=
     fun q m'bits =>
       if m'bits.length == params.dim q.1.1.1 then
@@ -849,13 +821,8 @@ theorem isPPTOn_niederreiterToMcElieceWord (params : WordCodeParams)
           (vecMatBits (params.dim q.1.1.1) (params.blockLen q.1.1.1) (G'' q.1) m'bits)
       else List.replicate (params.blockLen q.1.1.1 + 1) false
   have hret : ComputableInPolyTime (fun r => ret r.1 r.2) (encProd enc2 encBits) encBits := by
-    have hG''3 : ComputableInPolyTime (fun r => G'' r.1.1) (encProd enc2 encBits) encBits :=
-      hG''.comp
-        ((ComputableInPolyTime.fst enc1 encBits).comp (ComputableInPolyTime.fst enc2 encBits))
-    have hy3 : ComputableInPolyTime (fun r => y r.1) (encProd enc2 encBits) encBits :=
-      hy.comp (ComputableInPolyTime.fst enc2 encBits)
     dsimp only [ret]
-    fun_prop
+    realize_ppt
   have hpost : IsPPTOn enc2 encBits
       (fun q => (A_M q.1.1.1 (G'' q.1) (y q)).bind fun m'bits => pure (ret q m'bits)) :=
     hcall.bind_with (second := fun q m'bits => pure (ret q m'bits)) hret.isPPTOn
@@ -875,9 +842,10 @@ private noncomputable def idealMcElieceWordOWPMF (params : WordCodeParams) (κ :
         (uniformWeightVecPMF (params.blockLen κ) (params.weight κ)
             (params.weight_le_blockLen κ)).bind fun e =>
           let pk := matToBits (mcEliecePubKey S.val (params.code κ).G P)
-          let c := vecToBits (mcElieceEncrypt (mcEliecePubKey S.val (params.code κ).G P) m e)
+          let c := Cslib.BitString.zmodToBits
+            (mcElieceEncrypt (mcEliecePubKey S.val (params.code κ).G P) m e)
           (ProbComp.eval (A κ pk c)).bind fun m' =>
-            PMF.pure (decide (m' = vecToBits m))
+            PMF.pure (decide (m' = Cslib.BitString.zmodToBits m))
 
 private noncomputable def idealNiederreiterWordOWPMF (params : WordCodeParams) (κ : ℕ)
     (A : ℕ → List Bool → List Bool → ProbComp (List Bool)) : PMF Bool :=
@@ -886,9 +854,10 @@ private noncomputable def idealNiederreiterWordOWPMF (params : WordCodeParams) (
       (uniformWeightVecPMF (params.blockLen κ) (params.weight κ)
           (params.weight_le_blockLen κ)).bind fun e =>
         let pk := matToBits (niederreiterPubKey M.val (params.code κ).H P)
-        let s := vecToBits (Cslib.Code.syndrome (niederreiterPubKey M.val (params.code κ).H P) e)
+        let s := Cslib.BitString.zmodToBits
+          (Cslib.Code.syndrome (niederreiterPubKey M.val (params.code κ).H P) e)
         (ProbComp.eval (A κ pk s)).bind fun e' =>
-          PMF.pure (decide (e' = vecToBits e))
+          PMF.pure (decide (e' = Cslib.BitString.zmodToBits e))
 
 private theorem map_map_eq_self_of_support {α β : Type*} (p : PMF α) (f : α → β) (g : β → α)
     (h : ∀ x ∈ p.support, g (f x) = x) :
@@ -929,11 +898,12 @@ private theorem closeTo_samplePermList_inv_two_pow (n κ : ℕ) :
 
 private theorem closeTo_sampleSubsetProgram_inv_two_pow {n t : ℕ} (ht : t ≤ n) (κ : ℕ) :
     CloseTo (ProbComp.eval (sampleSubsetProgram n t (n + κ)))
-      ((uniformWeightVecPMF n t ht).map vecToBits) ((2⁻¹ : ℝ≥0∞) ^ κ) := by
-  have hmap := (closeTo_sampleSubsetProgram_uniform (width := n + κ) ht).map vecToBits
+      ((uniformWeightVecPMF n t ht).map Cslib.BitString.zmodToBits) ((2⁻¹ : ℝ≥0∞) ^ κ) := by
+  have hmap := (closeTo_sampleSubsetProgram_uniform (width := n + κ) ht).map
+    Cslib.BitString.zmodToBits
   have hcomp := map_map_eq_self_of_support (ProbComp.eval (sampleSubsetProgram n t (n + κ)))
-    (vecFromBits n) vecToBits fun x hx =>
-      vecToBits_vecFromBits (mem_support_sampleSubsetProgram_bits ht hx).1
+    (Cslib.BitString.bitsToZMod n) Cslib.BitString.zmodToBits fun x hx =>
+      Cslib.BitString.zmodToBits_bitsToZMod (mem_support_sampleSubsetProgram_bits ht hx).1
   rw [hcomp] at hmap
   refine hmap.mono ((ENNReal.ofReal_le_ofReal (choose_div_two_pow_add_le n t κ)).trans_eq ?_)
   rw [ENNReal.ofReal_pow (by positivity), ENNReal.ofReal_inv_of_pos (by norm_num),
@@ -952,16 +922,17 @@ private theorem mcElieceWord_pk_eq (params : WordCodeParams) (κ : ℕ)
 private theorem mcElieceWord_c_eq (params : WordCodeParams) (κ : ℕ)
     (pk : Matrix (Fin (params.dim κ)) (Fin (params.blockLen κ)) (ZMod 2))
     (m : Fin (params.dim κ) → ZMod 2) (e : Fin (params.blockLen κ) → ZMod 2) :
-    vecXorBits (vecMatBits (params.dim κ) (params.blockLen κ) (matToBits pk) (vecToBits m))
-      (vecToBits e) = vecToBits (mcElieceEncrypt pk m e) := by
+    vecXorBits (vecMatBits (params.dim κ) (params.blockLen κ) (matToBits pk)
+        (Cslib.BitString.zmodToBits m))
+      (Cslib.BitString.zmodToBits e) = Cslib.BitString.zmodToBits (mcElieceEncrypt pk m e) := by
   have hc_len : (vecXorBits
-      (vecMatBits (params.dim κ) (params.blockLen κ) (matToBits pk) (vecToBits m))
-      (vecToBits e)).length = params.blockLen κ := by
-    simp only [length_vecXorBits, length_vecMatBits, length_vecToBits, min_self]
-  rw [← vecToBits_vecFromBits hc_len,
-    vecFromBits_vecXorBits (length_vecMatBits _ _ _ _) (length_vecToBits e),
-    vecFromBits_vecMatBits (length_vecToBits m), matFromBits_matToBits, vecFromBits_vecToBits,
-    vecFromBits_vecToBits, mcElieceEncrypt]
+      (vecMatBits (params.dim κ) (params.blockLen κ) (matToBits pk) (Cslib.BitString.zmodToBits m))
+      (Cslib.BitString.zmodToBits e)).length = params.blockLen κ := by
+    simp only [length_vecXorBits, length_vecMatBits, Cslib.BitString.length_zmodToBits, min_self]
+  rw [← Cslib.BitString.zmodToBits_bitsToZMod hc_len,
+    bitsToZMod_vecXorBits (length_vecMatBits _ _ _ _) (Cslib.BitString.length_zmodToBits e),
+    bitsToZMod_vecMatBits (Cslib.BitString.length_zmodToBits m), matFromBits_matToBits,
+    Cslib.BitString.bitsToZMod_zmodToBits, Cslib.BitString.bitsToZMod_zmodToBits, mcElieceEncrypt]
 
 private theorem closeTo_mcElieceWordOW_ideal (params : WordCodeParams) (κ : ℕ)
     (A : ℕ → List Bool → List Bool → ProbComp (List Bool)) :
@@ -977,24 +948,24 @@ private theorem closeTo_mcElieceWordOW_ideal (params : WordCodeParams) (κ : ℕ
             (ProbComp.eval (sampleSubsetProgram n t (n + κ))).bind fun ebits =>
               let pk := Cslib.Matrix.mulBinary k k n 1 Sbits
                 (Cslib.Matrix.mulBinary k n n 1 (params.genMatWord κ) (permMatBits n Plist))
-              let c := vecXorBits (vecMatBits k n pk (vecToBits m)) ebits
+              let c := vecXorBits (vecMatBits k n pk (Cslib.BitString.zmodToBits m)) ebits
               (ProbComp.eval (A κ pk c)).bind fun m' =>
-                PMF.pure (decide (m' = vecToBits m)) := by
+                PMF.pure (decide (m' = Cslib.BitString.zmodToBits m)) := by
     simp only [mcElieceWordOWExperiment, PKE.owExperiment, mcElieceWordPKE,
-      mcElieceWordKeyGen, mcElieceWordEncrypt, ProbComp.eval_bind, ProbComp.eval_pure,
-      eval_sampleList_eq_uniform_vecToBits, PMF.bind_bind, PMF.pure_bind, PMF.bind_map]
+      mcElieceWordKeyGen, mcElieceWordEncrypt, eval_sampleList_eq_uniform_zmodToBits, pmf_norm]
     rfl
   have hideal : idealMcElieceWordOWPMF params κ A =
       ((PMF.uniformOfFintype (GL (Fin k) (ZMod 2))).map fun S => matToBits S.val).bind fun Sbits =>
         ((PMF.uniformOfFintype (Equiv.Perm (Fin n))).map permOfEquiv).bind fun Plist =>
           (PMF.uniformOfFintype (Fin k → ZMod 2)).bind fun m =>
-            ((uniformWeightVecPMF n t (params.weight_le_blockLen κ)).map vecToBits).bind
+            ((uniformWeightVecPMF n t (params.weight_le_blockLen κ)).map
+                Cslib.BitString.zmodToBits).bind
               fun ebits =>
                 let pk := Cslib.Matrix.mulBinary k k n 1 Sbits
                   (Cslib.Matrix.mulBinary k n n 1 (params.genMatWord κ) (permMatBits n Plist))
-                let c := vecXorBits (vecMatBits k n pk (vecToBits m)) ebits
+                let c := vecXorBits (vecMatBits k n pk (Cslib.BitString.zmodToBits m)) ebits
                 (ProbComp.eval (A κ pk c)).bind fun m' =>
-                  PMF.pure (decide (m' = vecToBits m)) := by
+                  PMF.pure (decide (m' = Cslib.BitString.zmodToBits m)) := by
     simp only [idealMcElieceWordOWPMF, PMF.bind_map]
     refine congrArg _ (funext fun S => ?_)
     refine congrArg _ (funext fun P => ?_)
@@ -1034,7 +1005,8 @@ private theorem closeTo_niederreiterWordOW_ideal (params : WordCodeParams) (κ :
   have hideal : idealNiederreiterWordOWPMF params κ A =
       ((PMF.uniformOfFintype (GL (Fin r) (ZMod 2))).map fun M => matToBits M.val).bind fun Mbits =>
         ((PMF.uniformOfFintype (Equiv.Perm (Fin n))).map permOfEquiv).bind fun Plist =>
-          ((uniformWeightVecPMF n t (params.weight_le_blockLen κ)).map vecToBits).bind fun ebits =>
+          ((uniformWeightVecPMF n t (params.weight_le_blockLen κ)).map
+              Cslib.BitString.zmodToBits).bind fun ebits =>
             let pk := Cslib.Matrix.mulBinary r r n 1 Mbits
               (Cslib.Matrix.mulBinary r n n 1 (params.parityMatWord κ) (permMatBits n Plist))
             let s := wordHash r pk ebits
@@ -1051,11 +1023,12 @@ private theorem closeTo_niederreiterWordOW_ideal (params : WordCodeParams) (κ :
       simp only [matFromBits_mulBinary, matFromBits_matToBits, niederreiterPubKey,
         Matrix.mul_assoc]
     have hs_eq : wordHash r (matToBits (niederreiterPubKey M.val (params.code κ).H P))
-        (vecToBits e) =
-        vecToBits (Cslib.Code.syndrome (niederreiterPubKey M.val (params.code κ).H P) e) := by
-      rw [← vecToBits_vecFromBits (n := r) (length_wordHash r _ _),
-        vecFromBits_wordHash (length_vecToBits e), matFromBits_matToBits, vecFromBits_vecToBits,
-        Cslib.Code.syndrome_eq]
+        (Cslib.BitString.zmodToBits e) =
+        Cslib.BitString.zmodToBits
+          (Cslib.Code.syndrome (niederreiterPubKey M.val (params.code κ).H P) e) := by
+      rw [← Cslib.BitString.zmodToBits_bitsToZMod (k := r) (length_wordHash r _ _),
+        bitsToZMod_wordHash (Cslib.BitString.length_zmodToBits e), matFromBits_matToBits,
+        Cslib.BitString.bitsToZMod_zmodToBits, Cslib.Code.syndrome_eq]
     rw [hpk_eq, hs_eq]
   rw [hstep1, hideal]
   refine (CloseTo.bind (closeTo_sampleGLBits_inv_two_pow r κ) fun _ _ =>
@@ -1128,8 +1101,8 @@ private noncomputable def idealMcElieceToNiederreiterMid (params : WordCodeParam
           ((PMF.uniformOfFintype (GL (Fin r) (ZMod 2))).map fun M => matToBits M.val).bind
             fun M'bits =>
               let G'bits := matToBits (mcEliecePubKey S.val (params.code κ).G P)
-              let ybits := vecToBits (mcElieceEncrypt (mcEliecePubKey S.val (params.code κ).G P)
-                m e)
+              let ybits := Cslib.BitString.zmodToBits
+                (mcElieceEncrypt (mcEliecePubKey S.val (params.code κ).G P) m e)
               let H₀bits := dualMatrixBits k n G'bits
               let H''bits := Cslib.Matrix.mulBinary r (n - k) n 1 M'bits H₀bits
               let sbits := wordHash r H''bits ybits
@@ -1139,7 +1112,7 @@ private noncomputable def idealMcElieceToNiederreiterMid (params : WordCodeParam
                 (PMF.pure (if e'bits.length == n then
                   (if s'bits == sbits then vecMatBits n k R₀bits (vecXorBits ybits e'bits)
                    else List.replicate (k + 1) false) else List.replicate (k + 1) false)).bind
-                  fun m' => PMF.pure (decide (m' = vecToBits m))
+                  fun m' => PMF.pure (decide (m' = Cslib.BitString.zmodToBits m))
 
 private theorem ideal_mcElieceToNiederreiterWord_inner_ge (params : WordCodeParams) (κ : ℕ)
     (A_N : ℕ → List Bool → List Bool → ProbComp (List Bool))
@@ -1147,11 +1120,13 @@ private theorem ideal_mcElieceToNiederreiterWord_inner_ge (params : WordCodePara
     (m : Fin (params.dim κ) → ZMod 2) (e : Fin (params.blockLen κ) → ZMod 2) :
     let k := params.dim κ; let r := params.codim κ; let n := params.blockLen κ
     let G'bits := matToBits (mcEliecePubKey S.val (params.code κ).G P)
-    let ybits := vecToBits (mcElieceEncrypt (mcEliecePubKey S.val (params.code κ).G P) m e)
+    let ybits := Cslib.BitString.zmodToBits
+      (mcElieceEncrypt (mcEliecePubKey S.val (params.code κ).G P) m e)
     ∑' M'' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M'' *
       (ProbComp.eval (A_N κ (matToBits (niederreiterPubKey M''.val (params.code κ).H P))
-        (vecToBits (Cslib.Code.syndrome (niederreiterPubKey M''.val (params.code κ).H P)
-          e)))).toOuterMeasure {vecToBits e} ≤
+        (Cslib.BitString.zmodToBits
+          (Cslib.Code.syndrome (niederreiterPubKey M''.val (params.code κ).H P)
+            e)))).toOuterMeasure {Cslib.BitString.zmodToBits e} ≤
       ∑' M' : GL (Fin r) (ZMod 2), (PMF.uniformOfFintype (GL (Fin r) (ZMod 2))) M' *
         (let H''bits := Cslib.Matrix.mulBinary r (n - k) n 1 (matToBits M'.val)
           (dualMatrixBits k n G'bits)
@@ -1162,7 +1137,8 @@ private theorem ideal_mcElieceToNiederreiterWord_inner_ge (params : WordCodePara
            (PMF.pure (if e'bits.length == n then
              (if s'bits == sbits then vecMatBits n k R₀bits (vecXorBits ybits e'bits)
               else List.replicate (k + 1) false) else List.replicate (k + 1) false)).bind
-             fun m' => PMF.pure (decide (m' = vecToBits m))).toOuterMeasure {true} := by
+             fun m' => PMF.pure (decide (m' = Cslib.BitString.zmodToBits m))).toOuterMeasure
+             {true} := by
   classical
   intro k r n G'bits ybits
   set G' := mcEliecePubKey S.val (params.code κ).G P
@@ -1191,30 +1167,30 @@ private theorem ideal_mcElieceToNiederreiterWord_inner_ge (params : WordCodePara
   have hGH : G' * H''.transpose = 0 := by
     simpa [G', H''] using mcEliecePubKey_mul_niederreiterPubKey_transpose S.val (M' * Q).val
       (params.code κ).G (params.code κ).H P (params.code κ).orth
-  have hs_bits : wordHash r (matToBits H'') ybits = vecToBits (Cslib.Code.syndrome H'' e) := by
-    rw [← vecToBits_vecFromBits (n := r) (length_wordHash r _ _),
-      vecFromBits_wordHash (length_vecToBits _), matFromBits_matToBits, vecFromBits_vecToBits,
-      ← Cslib.Code.syndrome_eq, syndrome_mcElieceEncrypt hGH m e]
-  have hse_bits : wordHash r (matToBits H'') (vecToBits e) =
-      vecToBits (Cslib.Code.syndrome H'' e) := by
-    rw [← vecToBits_vecFromBits (n := r) (length_wordHash r _ _),
-      vecFromBits_wordHash (length_vecToBits e), matFromBits_matToBits, vecFromBits_vecToBits,
-      Cslib.Code.syndrome_eq]
-  have hrec : vecMatBits n k (rightInverseBits k n G'bits) (vecXorBits ybits (vecToBits e)) =
-      vecToBits m := by
-    have hxlen : (vecXorBits ybits (vecToBits e)).length = n := by
+  have hs_bits : wordHash r (matToBits H'') ybits = zmodToBits (Cslib.Code.syndrome H'' e) := by
+    rw [← zmodToBits_bitsToZMod (k := r) (length_wordHash r _ _),
+      bitsToZMod_wordHash (length_zmodToBits _), matFromBits_matToBits,
+      bitsToZMod_zmodToBits, ← Cslib.Code.syndrome_eq, syndrome_mcElieceEncrypt hGH m e]
+  have hse_bits : wordHash r (matToBits H'') (zmodToBits e) =
+      zmodToBits (Cslib.Code.syndrome H'' e) := by
+    rw [← zmodToBits_bitsToZMod (k := r) (length_wordHash r _ _),
+      bitsToZMod_wordHash (length_zmodToBits e), matFromBits_matToBits,
+      bitsToZMod_zmodToBits, Cslib.Code.syndrome_eq]
+  have hrec : vecMatBits n k (rightInverseBits k n G'bits)
+      (vecXorBits ybits (zmodToBits e)) = zmodToBits m := by
+    have hxlen : (vecXorBits ybits (zmodToBits e)).length = n := by
       dsimp only [ybits, n]
       simp [length_vecXorBits]
-    rw [← vecToBits_vecFromBits (n := k) (length_vecMatBits n k _ _), vecFromBits_vecMatBits hxlen,
-      vecFromBits_vecXorBits (length_vecToBits _) (length_vecToBits e), vecFromBits_vecToBits,
-      vecFromBits_vecToBits, zmod2_add_eq_sub, mcElieceEncrypt, add_sub_cancel_right,
-      Matrix.vecMul_vecMul, hR, Matrix.vecMul_one]
+    rw [← zmodToBits_bitsToZMod (k := k) (length_vecMatBits n k _ _), bitsToZMod_vecMatBits hxlen,
+      bitsToZMod_vecXorBits (length_zmodToBits _) (length_zmodToBits e),
+      bitsToZMod_zmodToBits, bitsToZMod_zmodToBits, zmod2_add_eq_sub, mcElieceEncrypt,
+      add_sub_cancel_right, Matrix.vecMul_vecMul, hR, Matrix.vecMul_one]
   change (ProbComp.eval (A_N κ (matToBits H'')
-      (vecToBits (Cslib.Code.syndrome H'' e)))).toOuterMeasure {vecToBits e} ≤ _
+      (zmodToBits (Cslib.Code.syndrome H'' e)))).toOuterMeasure {zmodToBits e} ≤ _
   rw [hH_bits]
   dsimp only
   rw [hs_bits, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_apply_singleton]
-  refine le_trans ?_ (le_tsum (f := _) (vecToBits e))
+  refine le_trans ?_ (le_tsum (f := _) (zmodToBits e))
   simp [n, hse_bits, hrec]
 
 /-- **Concrete Reduction Direction 1 (`Word Niederreiter ≤ Word McEliece`):** for every word
@@ -1241,16 +1217,16 @@ theorem owAdvantage_niederreiter_le_mcElieceWord (params : WordCodeParams) (κ :
           ∑' P : Equiv.Perm (Fin (params.blockLen κ)), (PMF.uniformOfFintype _) P *
             ∑' e, (uniformWeightVecPMF _ _ (params.weight_le_blockLen κ)) e *
               ProbComp.eval (A_N κ (matToBits (niederreiterPubKey M.val (params.code κ).H P))
-                (vecToBits (Cslib.Code.syndrome
-                  (niederreiterPubKey M.val (params.code κ).H P) e))) (vecToBits e)) =
+                (zmodToBits (Cslib.Code.syndrome
+                  (niederreiterPubKey M.val (params.code κ).H P) e))) (zmodToBits e)) =
         ∑' S : GL (Fin (params.dim κ)) (ZMod 2), (PMF.uniformOfFintype _) S *
           ∑' P : Equiv.Perm (Fin (params.blockLen κ)), (PMF.uniformOfFintype _) P *
             ∑' m : Fin (params.dim κ) → ZMod 2, (PMF.uniformOfFintype _) m *
               ∑' e, (uniformWeightVecPMF _ _ (params.weight_le_blockLen κ)) e *
                 ∑' M : GL (Fin (params.codim κ)) (ZMod 2), (PMF.uniformOfFintype _) M *
                   ProbComp.eval (A_N κ (matToBits (niederreiterPubKey M.val (params.code κ).H P))
-                    (vecToBits (Cslib.Code.syndrome
-                      (niederreiterPubKey M.val (params.code κ).H P) e))) (vecToBits e) := by
+                    (zmodToBits (Cslib.Code.syndrome
+                      (niederreiterPubKey M.val (params.code κ).H P) e))) (zmodToBits e) := by
       symm
       simp only [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
       exact tsum_comm_niederreiter _ _ _ _
@@ -1279,17 +1255,17 @@ private noncomputable def idealNiederreiterToMcElieceMid (params : WordCodeParam
           fun S'bits =>
             (PMF.uniformOfFintype (Fin k → ZMod 2)).bind fun u =>
               let H'bits := matToBits (niederreiterPubKey M.val (params.code κ).H P)
-              let sbits := vecToBits (Cslib.Code.syndrome
+              let sbits := Cslib.BitString.zmodToBits (Cslib.Code.syndrome
                 (niederreiterPubKey M.val (params.code κ).H P) e)
               let G₀bits := dualMatrixBits r n H'bits
               let G''bits := Cslib.Matrix.mulBinary k (n - r) n 1 S'bits G₀bits
               let c₀bits := preimageBits r n H'bits sbits
-              let ybits := vecXorBits (vecMatBits k n G''bits (vecToBits u)) c₀bits
+              let ybits := vecXorBits (vecMatBits k n G''bits (Cslib.BitString.zmodToBits u)) c₀bits
               (ProbComp.eval (A_M κ G''bits ybits)).bind fun m'bits =>
                 (PMF.pure (if m'bits.length == k then
                   vecXorBits ybits (vecMatBits k n G''bits m'bits)
                   else List.replicate (n + 1) false)).bind fun e' =>
-                  PMF.pure (decide (e' = vecToBits e))
+                  PMF.pure (decide (e' = Cslib.BitString.zmodToBits e))
 
 private theorem ideal_niederreiterToMcElieceWord_inner_ge (params : WordCodeParams) (κ : ℕ)
     (A_M : ℕ → List Bool → List Bool → ProbComp (List Bool))
@@ -1297,23 +1273,24 @@ private theorem ideal_niederreiterToMcElieceWord_inner_ge (params : WordCodePara
     (e : Fin (params.blockLen κ) → ZMod 2) :
     let k := params.dim κ; let r := params.codim κ; let n := params.blockLen κ
     let H'bits := matToBits (niederreiterPubKey M.val (params.code κ).H P)
-    let sbits := vecToBits (Cslib.Code.syndrome (niederreiterPubKey M.val (params.code κ).H P) e)
+    let sbits := Cslib.BitString.zmodToBits
+      (Cslib.Code.syndrome (niederreiterPubKey M.val (params.code κ).H P) e)
     ∑' S'' : GL (Fin k) (ZMod 2), (PMF.uniformOfFintype (GL (Fin k) (ZMod 2))) S'' *
       ∑' u' : Fin k → ZMod 2, (PMF.uniformOfFintype (Fin k → ZMod 2)) u' *
         (ProbComp.eval (A_M κ (matToBits (mcEliecePubKey S''.val (params.code κ).G P))
-          (vecToBits (mcElieceEncrypt (mcEliecePubKey S''.val (params.code κ).G P) u'
-            e)))).toOuterMeasure {vecToBits u'} ≤
+          (Cslib.BitString.zmodToBits (mcElieceEncrypt (mcEliecePubKey S''.val (params.code κ).G P)
+            u' e)))).toOuterMeasure {Cslib.BitString.zmodToBits u'} ≤
       ∑' S' : GL (Fin k) (ZMod 2), (PMF.uniformOfFintype (GL (Fin k) (ZMod 2))) S' *
         ∑' u : Fin k → ZMod 2, (PMF.uniformOfFintype (Fin k → ZMod 2)) u *
           (let G''bits := Cslib.Matrix.mulBinary k (n - r) n 1 (matToBits S'.val)
             (dualMatrixBits r n H'bits)
            let c₀bits := preimageBits r n H'bits sbits
-           let ybits := vecXorBits (vecMatBits k n G''bits (vecToBits u)) c₀bits
+           let ybits := vecXorBits (vecMatBits k n G''bits (Cslib.BitString.zmodToBits u)) c₀bits
            (ProbComp.eval (A_M κ G''bits ybits)).bind fun m'bits =>
              (PMF.pure (if m'bits.length == k then
                vecXorBits ybits (vecMatBits k n G''bits m'bits)
                else List.replicate (n + 1) false)).bind fun e' =>
-               PMF.pure (decide (e' = vecToBits e))).toOuterMeasure {true} := by
+               PMF.pure (decide (e' = Cslib.BitString.zmodToBits e))).toOuterMeasure {true} := by
   classical
   intro k r n H'bits sbits
   have hdim_nr : n - r = k := by have := (params.code κ).dim_add; omega
@@ -1329,32 +1306,36 @@ private theorem ideal_niederreiterToMcElieceWord_inner_ge (params : WordCodePara
     rw [← matToBits_matFromBits (length_mulBinary_one ..), mulBinary_reindex_eq hdim_nr,
       matFromBits_matToBits, hG S']
   have hc0_len : (preimageBits r n H'bits sbits).length = n := length_preimageBits_eq r n _ _
-  have hy_len : (vecXorBits (vecMatBits k n (matToBits G'') (vecToBits u))
+  have hy_len : (vecXorBits (vecMatBits k n (matToBits G'') (Cslib.BitString.zmodToBits u))
       (preimageBits r n H'bits sbits)).length = n := by
     dsimp only [n] at hc0_len ⊢; simp [length_vecXorBits, hc0_len]
-  have hy_bits : vecXorBits (vecMatBits k n (matToBits G'') (vecToBits u))
-      (preimageBits r n H'bits sbits) = vecToBits (mcElieceEncrypt G'' u' e) := by
-    rw [← vecToBits_vecFromBits hy_len,
-      vecFromBits_vecXorBits (length_vecMatBits k n _ _) hc0_len,
-      vecFromBits_vecMatBits (length_vecToBits u), matFromBits_matToBits, vecFromBits_vecToBits,
-      ← he S' u]
+  have hy_bits : vecXorBits (vecMatBits k n (matToBits G'') (Cslib.BitString.zmodToBits u))
+      (preimageBits r n H'bits sbits) =
+      Cslib.BitString.zmodToBits (mcElieceEncrypt G'' u' e) := by
+    rw [← Cslib.BitString.zmodToBits_bitsToZMod hy_len,
+      bitsToZMod_vecXorBits (length_vecMatBits k n _ _) hc0_len,
+      bitsToZMod_vecMatBits (Cslib.BitString.length_zmodToBits u), matFromBits_matToBits,
+      Cslib.BitString.bitsToZMod_zmodToBits, ← he S' u]
     rfl
-  have hrec : vecXorBits (vecToBits (mcElieceEncrypt G'' u' e))
-      (vecMatBits k n (matToBits G'') (vecToBits u')) = vecToBits e := by
-    have hlen : (vecXorBits (vecToBits (mcElieceEncrypt G'' u' e))
-        (vecMatBits k n (matToBits G'') (vecToBits u'))).length = n := by
+  have hrec : vecXorBits (Cslib.BitString.zmodToBits (mcElieceEncrypt G'' u' e))
+      (vecMatBits k n (matToBits G'') (Cslib.BitString.zmodToBits u')) =
+      Cslib.BitString.zmodToBits e := by
+    have hlen : (vecXorBits (Cslib.BitString.zmodToBits (mcElieceEncrypt G'' u' e))
+        (vecMatBits k n (matToBits G'') (Cslib.BitString.zmodToBits u'))).length = n := by
       dsimp only [n]
       simp [length_vecXorBits]
-    rw [← vecToBits_vecFromBits hlen,
-      vecFromBits_vecXorBits (length_vecToBits _) (length_vecMatBits k n _ _),
-      vecFromBits_vecToBits, vecFromBits_vecMatBits (length_vecToBits u'), matFromBits_matToBits,
-      vecFromBits_vecToBits, zmod2_add_eq_sub, mcElieceEncrypt, add_sub_cancel_left]
+    rw [← Cslib.BitString.zmodToBits_bitsToZMod hlen,
+      bitsToZMod_vecXorBits (Cslib.BitString.length_zmodToBits _) (length_vecMatBits k n _ _),
+      Cslib.BitString.bitsToZMod_zmodToBits,
+      bitsToZMod_vecMatBits (Cslib.BitString.length_zmodToBits u'), matFromBits_matToBits,
+      Cslib.BitString.bitsToZMod_zmodToBits, zmod2_add_eq_sub, mcElieceEncrypt, add_sub_cancel_left]
   change (ProbComp.eval (A_M κ (matToBits G'')
-      (vecToBits (mcElieceEncrypt G'' u' e)))).toOuterMeasure {vecToBits u'} ≤ _
+      (Cslib.BitString.zmodToBits (mcElieceEncrypt G'' u' e)))).toOuterMeasure
+        {Cslib.BitString.zmodToBits u'} ≤ _
   rw [hG_bits]
   dsimp only
   rw [hy_bits, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_apply_singleton]
-  refine le_trans ?_ (le_tsum (f := _) (vecToBits u'))
+  refine le_trans ?_ (le_tsum (f := _) (Cslib.BitString.zmodToBits u'))
   simp [k, hrec]
 
 /-- **Concrete Reduction Direction 2 (`Word McEliece ≤ Word Niederreiter`):** for every word
@@ -1383,16 +1364,18 @@ theorem owAdvantage_mcEliece_le_niederreiterWord (params : WordCodeParams) (κ :
             ∑' m : Fin (params.dim κ) → ZMod 2, (PMF.uniformOfFintype _) m *
               ∑' e, (uniformWeightVecPMF _ _ (params.weight_le_blockLen κ)) e *
                 ProbComp.eval (A_M κ (matToBits (mcEliecePubKey S.val (params.code κ).G P))
-                  (vecToBits (mcElieceEncrypt (mcEliecePubKey S.val (params.code κ).G P) m
-                    e))) (vecToBits m)) =
+                  (Cslib.BitString.zmodToBits
+                    (mcElieceEncrypt (mcEliecePubKey S.val (params.code κ).G P) m e)))
+                    (Cslib.BitString.zmodToBits m)) =
         ∑' M : GL (Fin (params.codim κ)) (ZMod 2), (PMF.uniformOfFintype _) M *
           ∑' P : Equiv.Perm (Fin (params.blockLen κ)), (PMF.uniformOfFintype _) P *
             ∑' e, (uniformWeightVecPMF _ _ (params.weight_le_blockLen κ)) e *
               ∑' S : GL (Fin (params.dim κ)) (ZMod 2), (PMF.uniformOfFintype _) S *
                 ∑' m : Fin (params.dim κ) → ZMod 2, (PMF.uniformOfFintype _) m *
                   ProbComp.eval (A_M κ (matToBits (mcEliecePubKey S.val (params.code κ).G P))
-                    (vecToBits (mcElieceEncrypt (mcEliecePubKey S.val (params.code κ).G P) m
-                      e))) (vecToBits m) := by
+                    (Cslib.BitString.zmodToBits
+                      (mcElieceEncrypt (mcEliecePubKey S.val (params.code κ).G P) m e)))
+                      (Cslib.BitString.zmodToBits m) := by
       symm
       rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
       exact tsum_comm_mcEliece _ _ _ _ _
@@ -1425,11 +1408,16 @@ theorem negligible_inv_two_pow_dim_of_wordMcElieceOWCPA (params : WordCodeParams
     refine le_of_eq ?_
     rw [mcElieceWordOWAdvantage, PKE.owAdvantage, Experiment.succProbability, Game.succProbability,
       ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ← PMF.toOuterMeasure_apply_singleton]
+    have hzero : List.replicate (params.dim κ) false =
+        Cslib.BitString.zmodToBits (0 : Fin (params.dim κ) → ZMod 2) := by
+      rw [← Cslib.BitString.bitsToZMod_replicate_false,
+        Cslib.BitString.zmodToBits_bitsToZMod (List.length_replicate ..)]
     simp only [PKE.owExperiment, mcElieceWordPKE, A₀, ProbComp.eval_bind, ProbComp.eval_pure,
-      eval_sampleList_bind, PMF.pure_bind, PMF.toOuterMeasure_bind_apply, ← vecToBits_zero,
-      vecToBits_injective.eq_iff]
+      eval_sampleList_bind, PMF.pure_bind, PMF.toOuterMeasure_bind_apply, hzero,
+      zmodToBits_injective.eq_iff]
     have hinner (a : List Bool × List Bool) (m : Fin (params.dim κ) → ZMod 2) :
-        (∑' c : List Bool, (ProbComp.eval (mcElieceWordEncrypt params κ a.1 (vecToBits m))) c *
+        (∑' c : List Bool,
+          (ProbComp.eval (mcElieceWordEncrypt params κ a.1 (Cslib.BitString.zmodToBits m))) c *
           (PMF.pure (decide ((0 : Fin (params.dim κ) → ZMod 2) = m))).toOuterMeasure {true}) =
           (PMF.pure (decide ((0 : Fin (params.dim κ) → ZMod 2) = m))).toOuterMeasure {true} := by
       rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
@@ -1448,10 +1436,7 @@ theorem wordNiederreiterOWCPA_of_wordMcElieceOWCPA (params : WordCodeParams)
   intro A_N hA_N
   have hred := hM (mcElieceToNiederreiterWord params A_N)
     (isPPTOn_mcElieceToNiederreiterWord params hA_N)
-  have h7 : Negligible (fun κ => (7 : ℝ≥0) * (2⁻¹ : ℝ≥0) ^ κ) := by
-    simpa only [one_div, inv_pow] using negligible_inv_two_pow.const_mul 7
-  exact negligible_of_le (hred.add h7)
-    (fun κ => owAdvantage_niederreiter_le_mcElieceWord params κ A_N)
+  negligible using (fun κ => owAdvantage_niederreiter_le_mcElieceWord params κ A_N)
 
 /-- **Asymptotic Direction 2 (`Word Niederreiter OW-CPA → Word McEliece OW-CPA`):** holds
 unconditionally for every `WordCodeParams`. -/
@@ -1460,10 +1445,7 @@ theorem wordMcElieceOWCPA_of_wordNiederreiterOWCPA (params : WordCodeParams)
   intro A_M hA_M
   have hred := hN (niederreiterToMcElieceWord params A_M)
     (isPPTOn_niederreiterToMcElieceWord params hA_M)
-  have h7 : Negligible (fun κ => (7 : ℝ≥0) * (2⁻¹ : ℝ≥0) ^ κ) := by
-    simpa only [one_div, inv_pow] using negligible_inv_two_pow.const_mul 7
-  exact negligible_of_le (hred.add h7)
-    (fun κ => owAdvantage_mcEliece_le_niederreiterWord params κ A_M)
+  negligible using (fun κ => owAdvantage_mcEliece_le_niederreiterWord params κ A_M)
 
 /-- **Headline Equivalence:** word-level McEliece OW-CPA security holds if and only if
 word-level Niederreiter OW-CPA security holds for every `WordCodeParams`. -/

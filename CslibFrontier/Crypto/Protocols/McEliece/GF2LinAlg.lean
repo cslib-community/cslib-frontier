@@ -9,14 +9,14 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.LinearHash
 public import CslibFrontier.Computability.Probabilistic.Sampling.FisherYates
-public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+public import CslibFrontier.Foundations.Data.BitString.List.ZModTwo
 public import CslibFrontier.Foundations.Data.Matrix.Binary
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Matrix.Permutation
 public import Mathlib.LinearAlgebra.Matrix.Rank
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ZModLinAlg
 import CslibFrontier.Foundations.Data.Code.ParityCheck
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-Time Word-Level Linear Algebra over `𝔽₂`
@@ -36,9 +36,9 @@ vectors `[col_j(A) | e_j]`, this module computes in polynomial time:
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.McEliece.matFromBits`, `Cslib.Crypto.Protocols.McEliece.matToBits`,
-  `Cslib.Crypto.Protocols.McEliece.vecFromBits`, `Cslib.Crypto.Protocols.McEliece.vecToBits`:
-  conversions between row-major `List Bool` words and matrices/vectors over `ZMod 2`.
+* `Cslib.Crypto.Protocols.McEliece.matFromBits`, `Cslib.Crypto.Protocols.McEliece.matToBits`:
+  conversions between row-major `List Bool` words and matrices over `ZMod 2` (paired with
+  `Cslib.BitString.bitsToZMod` / `Cslib.BitString.zmodToBits` for vectors).
 * `Cslib.Crypto.Protocols.McEliece.vecXorBits`,
   `Cslib.Crypto.Protocols.McEliece.vecMatBits`,
   `Cslib.Crypto.Protocols.McEliece.permMatBits`: polynomial-time word-level vector, matrix, and
@@ -53,8 +53,7 @@ vectors `[col_j(A) | e_j]`, this module computes in polynomial time:
 * `Cslib.Crypto.Protocols.McEliece.wordHash_eq`,
   `Cslib.Crypto.Protocols.McEliece.vecMatBits_eq`,
   `Cslib.Crypto.Protocols.McEliece.matFromBits_permMatBits`: exact algebraic bridges to `Matrix`.
-* `Cslib.Crypto.Protocols.McEliece.matrix_rank_eq_finrank_span_rows`,
-  `Cslib.Crypto.Protocols.McEliece.isFullRankBits_eq_true_iff`,
+* `Cslib.Crypto.Protocols.McEliece.isFullRankBits_eq_true_iff`,
   `Cslib.Crypto.Protocols.McEliece.dualMatrixBits_spec`,
   `Cslib.Crypto.Protocols.McEliece.preimageBits_spec`,
   `Cslib.Crypto.Protocols.McEliece.rightInverseBits_spec`: exact correctness specifications.
@@ -81,21 +80,9 @@ open _root_.Matrix BitString Turing.MultiTapeTM Cslib.Complexity.ZModLinAlg
 @[expose] def matToBits {r c : ℕ} (A : Matrix (Fin r) (Fin c) (ZMod 2)) : List Bool :=
   Cslib.Matrix.toBinary (rows := r) (cols := c) (w := 1) A
 
-/-- Read a bit list into a vector in `Fin n → ZMod 2`, padding missing bits with `0`. -/
-@[expose] def vecFromBits (n : ℕ) (w : List Bool) : Fin n → ZMod 2 :=
-  fun i => bitEquiv.symm (w.getD i.val false)
-
-/-- Encode a vector in `Fin n → ZMod 2` into a bit list of length `n`. -/
-@[expose] def vecToBits {n : ℕ} (v : Fin n → ZMod 2) : List Bool :=
-  List.ofFn fun i => bitEquiv (v i)
-
 @[simp] theorem length_matToBits {r c : ℕ} (A : Matrix (Fin r) (Fin c) (ZMod 2)) :
     (matToBits A).length = r * c := by
   simp [matToBits]
-
-@[simp] theorem length_vecToBits {n : ℕ} (v : Fin n → ZMod 2) :
-    (vecToBits v).length = n := by
-  simp [vecToBits]
 
 private theorem matFromBits_apply (r c : ℕ) (w : List Bool) (i : Fin r) (j : Fin c) :
     matFromBits r c w i j = bitEquiv.symm (w.getD (i.val * c + j.val) false) := by
@@ -122,36 +109,22 @@ theorem matToBits_matFromBits {r c : ℕ} {w : List Bool} (hw : w.length = r * c
   simpa only [matFromBits, matToBits] using
     Cslib.Matrix.toBinary_ofBinary (rows := r) (cols := c) (w := 1) (by simpa using hw)
 
-@[simp] theorem vecFromBits_vecToBits {n : ℕ} (v : Fin n → ZMod 2) :
-    vecFromBits n (vecToBits v) = v := by
-  ext i
-  simp [vecFromBits, vecToBits]
-
-theorem vecToBits_vecFromBits {n : ℕ} {w : List Bool} (hw : w.length = n) :
-    vecToBits (vecFromBits n w) = w := by
-  subst n
-  apply List.ext_getElem (by simp)
-  intro i hi _
-  simp only [vecToBits, vecFromBits, List.length_ofFn] at hi ⊢
-  rw [List.getElem_ofFn, List.getD, List.getElem?_eq_getElem hi, Option.getD_some,
-    bitEquiv.apply_symm_apply]
-
 /-! ### Word-level XOR, matrix-vector, matrix-matrix, and permutation operations -/
 
 /-- Pointwise XOR of two bit lists (stopping at the shorter length). -/
-@[expose] def vecXorBits (u v : List Bool) : List Bool :=
+def vecXorBits (u v : List Bool) : List Bool :=
   u.zipWith Bool.xor v
 
 @[simp] theorem length_vecXorBits (u v : List Bool) :
     (vecXorBits u v).length = min u.length v.length := by
   simp [vecXorBits]
 
-theorem vecFromBits_vecXorBits {n : ℕ} {u v : List Bool} (hu : u.length = n) (hv : v.length = n) :
-    vecFromBits n (vecXorBits u v) = vecFromBits n u + vecFromBits n v := by
+theorem bitsToZMod_vecXorBits {n : ℕ} {u v : List Bool} (hu : u.length = n) (hv : v.length = n) :
+    bitsToZMod n (vecXorBits u v) = bitsToZMod n u + bitsToZMod n v := by
   ext i
   have hiu : i.val < u.length := hu ▸ i.isLt
   have hiv : i.val < v.length := hv ▸ i.isLt
-  simp only [vecXorBits, vecFromBits, Pi.add_apply, List.getD]
+  simp only [vecXorBits, bitsToZMod, Pi.add_apply, List.getD]
   rw [List.getElem?_eq_getElem (by simpa [List.length_zipWith] using Nat.lt_min.mpr ⟨hiu, hiv⟩),
     List.getElem_zipWith, List.getElem?_eq_getElem hiu, List.getElem?_eq_getElem hiv]
   simp only [Option.getD_some]
@@ -159,21 +132,21 @@ theorem vecFromBits_vecXorBits {n : ℕ} {u v : List Bool} (hu : u.length = n) (
 
 theorem wordHash_eq {r c : ℕ} {Mbits vbits : List Bool} (hv : vbits.length = c) :
     Cslib.BitString.LinearHash.wordHash r Mbits vbits =
-      vecToBits (Matrix.mulVec (matFromBits r c Mbits) (vecFromBits c vbits)) := by
+      zmodToBits (Matrix.mulVec (matFromBits r c Mbits) (bitsToZMod c vbits)) := by
   unfold Cslib.BitString.LinearHash.wordHash listRows
   apply List.ext_getElem (by simp)
   intro i hi _
   simp only [List.length_map, List.length_range] at hi
   rw [List.getElem_map, List.getElem_map, List.getElem_range]
-  simp only [vecToBits, List.getElem_ofFn, Matrix.mulVec, dotProduct]
+  simp only [zmodToBits, List.getElem_ofFn, Matrix.mulVec, dotProduct]
   have hrow : listRow c i Mbits =
       List.ofFn fun j : Fin c => bitEquiv (matFromBits r c Mbits ⟨i, hi⟩ j) := by
     refine List.ext_getElem (by simp) fun j hj _ => ?_
     rw [List.getElem_ofFn, matFromBits_apply, bitEquiv.apply_symm_apply,
       ← getD_listRow (by simpa using hj), List.getD, List.getElem?_eq_getElem hj, Option.getD_some]
-  have hv_eq : vbits = List.ofFn fun j : Fin c => bitEquiv (vecFromBits c vbits j) := by
+  have hv_eq : vbits = List.ofFn fun j : Fin c => bitEquiv (bitsToZMod c vbits j) := by
     refine List.ext_getElem (by simpa using hv) fun j hj _ => ?_
-    rw [List.getElem_ofFn, vecFromBits, bitEquiv.apply_symm_apply, List.getD,
+    rw [List.getElem_ofFn, bitsToZMod, bitEquiv.apply_symm_apply, List.getD,
       List.getElem?_eq_getElem hj, Option.getD_some]
   rw [hv, hrow]
   conv_lhs => rw [hv_eq]
@@ -218,12 +191,12 @@ def vecMatBits (r c : ℕ) (Gbits mbits : List Bool) : List Bool :=
 
 theorem vecMatBits_eq {r c : ℕ} {Gbits mbits : List Bool} (hm : mbits.length = r) :
     vecMatBits r c Gbits mbits =
-      vecToBits (Matrix.vecMul (vecFromBits r mbits) (matFromBits r c Gbits)) := by
+      zmodToBits (Matrix.vecMul (bitsToZMod r mbits) (matFromBits r c Gbits)) := by
   rw [vecMatBits, wordHash_eq (c := r) hm, matFromBits_transposeBits, Matrix.mulVec_transpose]
 
 /-- Row-major bit matrix of a permutation list `perm` (where `perm[i] = π(i)`), matching
 `Matrix.permMatrix`. -/
-@[expose] def permMatBits (n : ℕ) (perm : List ℕ) : List Bool :=
+def permMatBits (n : ℕ) (perm : List ℕ) : List Bool :=
   (List.range n).flatMap fun i => (List.range n).map fun j => decide (perm.getD i 0 == j)
 
 @[simp] theorem length_permMatBits (n : ℕ) (perm : List ℕ) :
@@ -275,9 +248,9 @@ private def zmodVecToBits (v : List ℕ) : List Bool :=
   simp [zmodVecToBits]
 
 private theorem toZModVec_bitsToZModVec (n : ℕ) (v : List Bool) :
-    toZModVec 2 n (bitsToZModVec v) = vecFromBits n v := by
+    toZModVec 2 n (bitsToZModVec v) = bitsToZMod n v := by
   ext i
-  simp only [toZModVec_apply, vecFromBits, bitsToZModVec]
+  simp only [toZModVec_apply, bitsToZMod, bitsToZModVec]
   by_cases hi : i.val < v.length
   · rw [List.getD, List.getD, List.getElem?_eq_getElem (by simpa using hi),
       List.getElem?_eq_getElem hi, Option.getD_some, Option.getD_some, List.getElem_map]
@@ -287,10 +260,10 @@ private theorem toZModVec_bitsToZModVec (n : ℕ) (v : List Bool) :
       List.getElem?_eq_none hle, Option.getD_none, Option.getD_none, bitEquiv_symm_false,
       Nat.cast_zero]
 
-private theorem vecFromBits_zmodVecToBits (n : ℕ) (v : List ℕ) :
-    vecFromBits n (zmodVecToBits v) = toZModVec 2 n v := by
+private theorem bitsToZMod_zmodVecToBits (n : ℕ) (v : List ℕ) :
+    bitsToZMod n (zmodVecToBits v) = toZModVec 2 n v := by
   ext i
-  simp only [vecFromBits, toZModVec_apply, zmodVecToBits]
+  simp only [bitsToZMod, toZModVec_apply, zmodVecToBits]
   by_cases hi : i.val < v.length
   · rw [List.getD, List.getD, List.getElem?_eq_getElem (by simpa using hi),
       List.getElem?_eq_getElem hi, Option.getD_some, Option.getD_some, List.getElem_map, natToBool]
@@ -409,18 +382,6 @@ private theorem finrank_spanOfBasis {p N : ℕ} (hp : p.Prime) {B : PivotBasis}
       exact ⟨⟨i, hi⟩, rfl⟩
   rw [← hsp, finrank_span_eq_card hli, Fintype.card_fin]
 
-/-- The rank of a matrix over `ZMod 2` equals the dimension of its row space. -/
-theorem matrix_rank_eq_finrank_span_rows {r c : ℕ} (M : Matrix (Fin r) (Fin c) (ZMod 2)) :
-    M.rank = Module.finrank (ZMod 2) (Submodule.span (ZMod 2) (Set.range (fun i => M i))) := by
-  have heq : LinearMap.range M.transpose.mulVecLin =
-      Submodule.span (ZMod 2) (Set.range (fun i => M i)) := by
-    ext w
-    rw [LinearMap.mem_range, Submodule.mem_span_range_iff_exists_fun]
-    simp_rw [Matrix.mulVecLin_apply, ← Matrix.vecMul_transpose, Matrix.transpose_transpose,
-      Matrix.vecMul_eq_sum]
-  rw [← Matrix.rank_transpose, ← Matrix.finrank_range_mulVecLin]
-  exact congrArg (fun S : Submodule (ZMod 2) (Fin c → ZMod 2) => Module.finrank (ZMod 2) S) heq
-
 theorem isFullRankBits_eq_true_iff (r c : ℕ) (Mbits : List Bool) :
     isFullRankBits r c Mbits = true ↔ (matFromBits r c Mbits).rank = r := by
   have hp : Nat.Prime 2 := Nat.prime_two
@@ -441,13 +402,16 @@ theorem isFullRankBits_eq_true_iff (r c : ℕ) (Mbits : List Bool) :
     · rintro ⟨v, ⟨i, hi, rfl⟩, rfl⟩
       refine ⟨⟨i, hi⟩, ?_⟩
       ext j
-      rw [toZModVec_bitsToZModVec, vecFromBits, matFromBits_apply, getD_listRow j.isLt]
+      rw [toZModVec_bitsToZModVec, bitsToZMod, matFromBits_apply, getD_listRow j.isLt]
     · rintro ⟨i, rfl⟩
       refine ⟨bitsToZModVec (listRow c i.val Mbits), ⟨i.val, i.isLt, rfl⟩, ?_⟩
       ext j
-      rw [toZModVec_bitsToZModVec, vecFromBits, matFromBits_apply, getD_listRow j.isLt]
-  rw [isFullRankBits, decide_eq_true_eq, ← finrank_spanOfBasis hp hB, hspan,
-    ← matrix_rank_eq_finrank_span_rows]
+      rw [toZModVec_bitsToZModVec, bitsToZMod, matFromBits_apply, getD_listRow j.isLt]
+  have hfin : Module.finrank (ZMod 2)
+      (Submodule.span (ZMod 2) (Set.range (matFromBits r c Mbits))) =
+      (matFromBits r c Mbits).rank :=
+    Matrix.finrank_span_range_row (matFromBits r c Mbits)
+  rw [isFullRankBits, decide_eq_true_eq, ← finrank_spanOfBasis hp hB, hspan, hfin]
 
 private theorem matColsAugRows_mem_len {r c : ℕ} {Mbits : List Bool} :
     ∀ v ∈ matColsAugRows r c Mbits, v.length = r + c := by
@@ -531,10 +495,10 @@ private theorem length_colAugBasis (r c : ℕ) (Mbits : List Bool) :
     Module.finrank_fintype_fun_eq_card, Fintype.card_fin]
 
 private theorem drop_toZModVec_eq {r c : ℕ} {v : List ℕ} :
-    vecFromBits c (zmodVecToBits (v.drop r)) =
+    bitsToZMod c (zmodVecToBits (v.drop r)) =
       fun j => toZModVec 2 (r + c) v (Fin.natAdd r j) := by
   ext j
-  rw [vecFromBits_zmodVecToBits]
+  rw [bitsToZMod_zmodVecToBits]
   simp [toZModVec_apply, List.getD, List.getElem?_drop]
 
 private theorem firstNonzero_zero_lt {v : List ℕ} {piv i : ℕ}
@@ -660,7 +624,7 @@ private theorem split_colAug_basis_counts {r c : ℕ} {Mbits : List Bool}
 private theorem dualMatrixBits_row {r c : ℕ} {Mbits : List Bool}
     (hrank : (matFromBits r c Mbits).rank = r) (i : Fin (c - r)) :
     (fun j => matFromBits (c - r) c (dualMatrixBits r c Mbits) i j) =
-      vecFromBits c (zmodVecToBits
+      bitsToZMod c (zmodVecToBits
         (List.drop r (((colAugBasis r c Mbits).filter (fun pr => decide (r ≤ pr.index)))[i.val]'(
           Nat.lt_of_lt_of_eq i.isLt (split_colAug_basis_counts hrank).2.symm)).row)) := by
   have hB := isPivotBasis_colAugBasis r c Mbits
@@ -675,7 +639,7 @@ private theorem dualMatrixBits_row {r c : ℕ} {Mbits : List Bool}
     simpa [dualMatrixBits] using listRow_flatMap_append
       (fun pr : PivotRow => zmodVecToBits (pr.row.drop r)) Bk hrow_len [] i.val hi_lt
   ext j
-  rw [matFromBits_apply, vecFromBits, ← getD_listRow j.isLt, hrow_l]
+  rw [matFromBits_apply, bitsToZMod, ← getD_listRow j.isLt, hrow_l]
 
 private theorem dualMatrixBits_ker {r c : ℕ} {Mbits : List Bool}
     (hrank : (matFromBits r c Mbits).rank = r) (i : Fin (c - r)) :
@@ -709,7 +673,7 @@ theorem dualMatrixBits_spec {r c : ℕ} {Mbits : List Bool}
   have hBk_piv : IsPivotBasis 2 (r + c) Bk := isPivotBasis_filter hB _
   set D := matFromBits (c - r) c (dualMatrixBits r c Mbits)
   have hrowD : ∀ i : Fin (c - r), D i =
-      vecFromBits c (zmodVecToBits
+      bitsToZMod c (zmodVecToBits
         (List.drop r (Bk[i.val]'(Nat.lt_of_lt_of_eq i.isLt hcounts.symm)).row)) :=
     fun i => dualMatrixBits_row hrank i
   refine ⟨?_, ?_⟩
@@ -745,7 +709,7 @@ theorem dualMatrixBits_spec {r c : ℕ} {Mbits : List Bool}
         rw [← Equiv.sum_comp (Fin.castOrderIso hcounts).toEquiv.symm]
         exact (Finset.sum_congr rfl fun i _ => rfl).trans haug_sum)
       exact fun i => hfin (Fin.cast hcounts.symm i)
-    rw [matrix_rank_eq_finrank_span_rows, finrank_span_eq_card hli, Fintype.card_fin]
+    exact (LinearIndependent.rank_matrix (M := D) hli).trans (Fintype.card_fin _)
 
 theorem length_preimageBits_eq (r c : ℕ) (Mbits sbits : List Bool) :
     (preimageBits r c Mbits sbits).length = c := by
@@ -778,19 +742,19 @@ private theorem preimageBits_pivot_bij {r c : ℕ} {Mbits : List Bool}
 
 private theorem preimageBits_target_prefix {r c : ℕ} (sbits : List Bool) (i : Fin r) :
     toZModVec 2 (r + c) (bitsToZModVec (listRow r 0 sbits) ++ List.replicate c 0)
-      (Fin.castAdd c i) = vecFromBits r sbits i := by
+      (Fin.castAdd c i) = bitsToZMod r sbits i := by
   rw [toZModVec_apply, Fin.val_castAdd, List.getD,
     List.getElem?_append_left (by simp [i.isLt]),
     List.getElem?_eq_getElem (by simp [i.isLt]), Option.getD_some]
   unfold bitsToZModVec
-  rw [List.getElem_map, getElem_listRow (word := sbits) i.isLt, vecFromBits]
+  rw [List.getElem_map, getElem_listRow (word := sbits) i.isLt, bitsToZMod]
   simp only [Nat.zero_mul, Nat.zero_add]
   cases sbits.getD i.val false <;> simp [Bool.toNat, bitEquiv_symm_false, bitEquiv_symm_true]
 
 theorem preimageBits_spec {r c : ℕ} {Mbits sbits : List Bool}
     (hrank : (matFromBits r c Mbits).rank = r) :
-    Matrix.mulVec (matFromBits r c Mbits) (vecFromBits c (preimageBits r c Mbits sbits)) =
-      vecFromBits r sbits := by
+    Matrix.mulVec (matFromBits r c Mbits) (bitsToZMod c (preimageBits r c Mbits sbits)) =
+      bitsToZMod r sbits := by
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have hB := isPivotBasis_colAugBasis r c Mbits
   set Bp := (colAugBasis r c Mbits).filter (fun pr => decide (pr.index < r))
@@ -813,7 +777,7 @@ theorem preimageBits_spec {r c : ℕ} {Mbits sbits : List Bool}
       Bp[j.val] (List.getElem_mem j.isLt)
     have hidx : Bp[j.val].index = i.val := congrArg Fin.val hj
     rw [toZModVec_apply, Fin.val_castAdd, ← hidx, hz, Nat.cast_zero]
-  have hu_eq : u = vecFromBits c (preimageBits r c Mbits sbits) := by
+  have hu_eq : u = bitsToZMod c (preimageBits r c Mbits sbits) := by
     ext j
     have hj := congrFun hu (Fin.natAdd r j)
     have hpref_len : (bitsToZModVec (listRow r 0 sbits)).length = r := by simp
@@ -823,7 +787,7 @@ theorem preimageBits_spec {r c : ℕ} {Mbits sbits : List Bool}
         List.getElem?_eq_getElem (by simp [j.isLt]), Option.getD_some,
         List.getElem_replicate, Nat.cast_zero]
     have hrhs : toZModVec 2 (r + c) res (Fin.natAdd r j) =
-        vecFromBits c (preimageBits r c Mbits sbits) j := by
+        bitsToZMod c (preimageBits r c Mbits sbits) j := by
       rw [preimageBits, drop_toZModVec_eq]
     change (augMap (matFromBits r c Mbits) u) (Fin.natAdd r j) =
       toZModVec 2 (r + c) res (Fin.natAdd r j) -
@@ -861,19 +825,19 @@ theorem rightInverseBits_spec {r c : ℕ} {Mbits : List Bool}
   have hj_col : ∀ l : Fin c,
       (matFromBits r c
         ((List.range r).flatMap fun l => preimageBits r c Mbits (unitBitWord r l))).transpose l j =
-      vecFromBits c (preimageBits r c Mbits (unitBitWord r j.val)) l := fun l => by
-    simp only [Matrix.transpose_apply, matFromBits_apply, vecFromBits, ← getD_listRow l.isLt, hrow]
+      bitsToZMod c (preimageBits r c Mbits (unitBitWord r j.val)) l := fun l => by
+    simp only [Matrix.transpose_apply, matFromBits_apply, bitsToZMod, ← getD_listRow l.isLt, hrow]
   rw [Matrix.mul_apply]
   have hmul : (∑ l : Fin c, matFromBits r c Mbits i l *
       (matFromBits r c ((List.range r).flatMap fun l =>
         preimageBits r c Mbits (unitBitWord r l))).transpose l j) =
       Matrix.mulVec (matFromBits r c Mbits)
-        (vecFromBits c (preimageBits r c Mbits (unitBitWord r j.val))) i := by
+        (bitsToZMod c (preimageBits r c Mbits (unitBitWord r j.val))) i := by
     simp only [Matrix.mulVec, dotProduct]
     refine Finset.sum_congr rfl fun l _ => ?_
     rw [hj_col l]
   rw [hmul, preimageBits_spec hrank, Matrix.one_apply]
-  rw [vecFromBits, unitBitWord, List.getD,
+  rw [bitsToZMod, unitBitWord, List.getD,
     List.getElem?_eq_getElem (by simp [i.isLt]), Option.getD_some,
     List.getElem_map, List.getElem_range]
   by_cases hij : i = j
@@ -895,22 +859,14 @@ theorem computableInPolyTime_vecXorBits {u v : α → List Bool}
   (bitsZipWith Bool.xor).comp (hu.prod hv)
 
 /-- Transposing a matrix word is polynomial time. -/
+@[fun_prop]
 private theorem computableInPolyTime_transposeBits {r c : α → ℕ} {Mbits : α → List Bool}
     (hr : ComputableInPolyTime r input encUnary)
     (hc : ComputableInPolyTime c input encUnary)
     (hM : ComputableInPolyTime Mbits input encBits) :
     ComputableInPolyTime (fun a => transposeBits (r a) (c a) (Mbits a)) input encBits := by
   unfold transposeBits
-  refine flatMapToBitsWithInput (range.comp hc) ?_
-  have hr' := hr.comp (fst input encUnary)
-  refine mapToBitsWithInput (range.comp hr') ?_
-  have hc'' := hc.comp (fst (encProd input encUnary) encUnary).fst'
-  have hM'' := hM.comp (fst (encProd input encUnary) encUnary).fst'
-  have hi := snd (encProd input encUnary) encUnary
-  have hj := (fst (encProd input encUnary) encUnary).snd'
-  have hidx : ComputableInPolyTime (fun q : (α × ℕ) × ℕ => q.snd * c q.fst.fst + q.fst.snd)
-      (encProd (encProd input encUnary) encUnary) encUnary := by fun_prop
-  exact bitsGetDWithInput hM'' hidx false
+  realize_ppt
 
 /-- Row-vector matrix product `m ᵥ* G` on words is polynomial time. -/
 @[fun_prop]
@@ -930,35 +886,34 @@ theorem computableInPolyTime_permMatBits {n : α → ℕ} {perm : α → List �
     (hp : ComputableInPolyTime perm input (encList encUnary)) :
     ComputableInPolyTime (fun a => permMatBits (n a) (perm a)) input encBits := by
   unfold permMatBits
-  refine flatMapToBitsWithInput (range.comp hn) ?_
-  have hn' := hn.comp (fst input encUnary)
-  refine mapToBitsWithInput (range.comp hn') ?_
-  have hperm'' := hp.comp (fst (encProd input encUnary) encUnary).fst'
-  have hi'' := (fst (encProd input encUnary) encUnary).snd'
-  have hj'' := snd (encProd input encUnary) encUnary
-  have hget := listGetDWithInput hperm'' hi'' 0
-  exact hget.decide_eq' hj''
+  realize_ppt
 
+@[fun_prop]
 private theorem computableInPolyTime_boolToNat :
     ComputableInPolyTime Bool.toNat encBool encNat :=
   of_finite Bool.toNat
 
+@[fun_prop]
 private theorem computableInPolyTime_natToBool :
     ComputableInPolyTime natToBool encNat encBool := by
   unfold natToBool
   exact (binary_mod' id' (const 2)).decide_eq' (const 1)
 
+@[fun_prop]
 private theorem computableInPolyTime_bitsToZModVec {v : α → List Bool}
     (hv : ComputableInPolyTime v input encBits) :
     ComputableInPolyTime (fun a => bitsToZModVec (v a)) input encZModVec := by
   unfold bitsToZModVec
-  exact (map computableInPolyTime_boolToNat).comp (bitsToList.comp hv)
+  realize_ppt
 
+@[fun_prop]
 private theorem computableInPolyTime_zmodVecToBits {v : α → List ℕ}
     (hv : ComputableInPolyTime v input encZModVec) :
-    ComputableInPolyTime (fun a => zmodVecToBits (v a)) input encBits :=
-  listToBits.comp ((map computableInPolyTime_natToBool).comp hv)
+    ComputableInPolyTime (fun a => zmodVecToBits (v a)) input encBits := by
+  unfold zmodVecToBits
+  realize_ppt
 
+@[fun_prop]
 private theorem computableInPolyTime_matRowsZMod {r c : α → ℕ} {Mbits : α → List Bool}
     (hr : ComputableInPolyTime r input encUnary)
     (hc : ComputableInPolyTime c input encUnary)
@@ -966,9 +921,7 @@ private theorem computableInPolyTime_matRowsZMod {r c : α → ℕ} {Mbits : α 
     ComputableInPolyTime (fun a => matRowsZMod (r a) (c a) (Mbits a))
       input (encList encZModVec) := by
   unfold matRowsZMod
-  refine mapWithInput (range.comp hr) ?_
-  exact computableInPolyTime_bitsToZModVec
-    (bitsRowWithInput (hc.comp (fst input encUnary)) (snd _ _) (hM.comp (fst input encUnary)))
+  realize_ppt
 
 @[fun_prop]
 theorem computableInPolyTime_isFullRankBits {r c : α → ℕ} {Mbits : α → List Bool}
@@ -977,41 +930,16 @@ theorem computableInPolyTime_isFullRankBits {r c : α → ℕ} {Mbits : α → L
     (hM : ComputableInPolyTime Mbits input encBits) :
     ComputableInPolyTime (fun a => isFullRankBits (r a) (c a) (Mbits a)) input encBool := by
   unfold isFullRankBits
-  have hvec := computableInPolyTime_vecListInsert.comp
-    (((const 2).prod (const [])).prod (computableInPolyTime_matRowsZMod hr hc hM))
-  exact ((length encPivotRow).comp hvec).decide_eq' hr
+  realize_ppt
 
+@[fun_prop]
 private theorem computableInPolyTime_colAugBasis {r c : α → ℕ} {Mbits : α → List Bool}
     (hr : ComputableInPolyTime r input encUnary)
     (hc : ComputableInPolyTime c input encUnary)
     (hM : ComputableInPolyTime Mbits input encBits) :
     ComputableInPolyTime (fun a => colAugBasis (r a) (c a) (Mbits a)) input encPivotBasis := by
-  have hrows : ComputableInPolyTime (fun a => matColsAugRows (r a) (c a) (Mbits a))
-      input (encList encZModVec) := by
-    unfold matColsAugRows
-    refine mapWithInput (range.comp hc) ?_
-    have hr' := hr.comp (fst input encUnary)
-    have hc' := hc.comp (fst input encUnary)
-    have hM' := hM.comp (fst input encUnary)
-    have hj' := snd input encUnary
-    have hcol : ComputableInPolyTime (fun p : α × ℕ => (List.range (r p.fst)).map
-        fun i => Bool.toNat ((Mbits p.fst).getD (i * c p.fst + p.snd) false))
-        (encProd input encUnary) encZModVec := by
-      refine mapWithInput (range.comp hr') ?_
-      have hc'' := hc'.comp (fst (encProd input encUnary) encUnary)
-      have hM'' := hM'.comp (fst (encProd input encUnary) encUnary)
-      have hi := snd (encProd input encUnary) encUnary
-      have hj'' := hj'.comp (fst (encProd input encUnary) encUnary)
-      have hidx : ComputableInPolyTime (fun q : (α × ℕ) × ℕ => q.snd * c q.fst.fst + q.fst.snd)
-          (encProd (encProd input encUnary) encUnary) encUnary := by fun_prop
-      exact computableInPolyTime_boolToNat.comp (bitsGetDWithInput hM'' hidx false)
-    have hunit : ComputableInPolyTime (fun p : α × ℕ => (List.range (c p.fst)).map
-        fun l => if l == p.snd then 1 else 0) (encProd input encUnary) encZModVec := by
-      refine mapWithInput (range.comp hc') ?_
-      exact ite' ((snd _ _).decide_eq' (hj'.comp (fst _ _))) (const 1) (const 0)
-    exact (listAppend encNat).comp (hcol.prod hunit)
-  unfold colAugBasis
-  exact computableInPolyTime_vecListInsert.comp (((const 2).prod (const [])).prod hrows)
+  unfold colAugBasis matColsAugRows
+  realize_ppt
 
 @[fun_prop]
 theorem computableInPolyTime_dualMatrixBits {r c : α → ℕ} {Mbits : α → List Bool}
@@ -1020,20 +948,7 @@ theorem computableInPolyTime_dualMatrixBits {r c : α → ℕ} {Mbits : α → L
     (hM : ComputableInPolyTime Mbits input encBits) :
     ComputableInPolyTime (fun a => dualMatrixBits (r a) (c a) (Mbits a)) input encBits := by
   unfold dualMatrixBits
-  have hB := computableInPolyTime_colAugBasis hr hc hM
-  have hfilt : ComputableInPolyTime
-      (fun a => (colAugBasis (r a) (c a) (Mbits a)).filter fun pr => decide (r a ≤ pr.index))
-      input encPivotBasis := by
-    refine filterWithInput hB ?_
-    have hr' := hr.comp (fst input encPivotRow)
-    have hidx : ComputableInPolyTime (fun p : α × PivotRow => p.snd.index)
-        (encProd input encPivotRow) encUnary := by fun_prop
-    exact unary_le' hr' hidx
-  refine flatMapToBitsWithInput hfilt ?_
-  have hr' := hr.comp (fst input encPivotRow)
-  have hrow : ComputableInPolyTime (fun p : α × PivotRow => p.snd.row)
-      (encProd input encPivotRow) encZModVec := by fun_prop
-  exact computableInPolyTime_zmodVecToBits (listDropWithInput hrow hr')
+  realize_ppt
 
 @[fun_prop]
 theorem computableInPolyTime_preimageBits {r c : α → ℕ} {Mbits sbits : α → List Bool}
@@ -1043,25 +958,7 @@ theorem computableInPolyTime_preimageBits {r c : α → ℕ} {Mbits sbits : α �
     (hs : ComputableInPolyTime sbits input encBits) :
     ComputableInPolyTime (fun a => preimageBits (r a) (c a) (Mbits a) (sbits a)) input encBits := by
   unfold preimageBits
-  dsimp only
-  have hB := computableInPolyTime_colAugBasis hr hc hM
-  have hpivB : ComputableInPolyTime
-      (fun a => (colAugBasis (r a) (c a) (Mbits a)).filter fun pr => decide (pr.index < r a))
-      input encPivotBasis := by
-    refine filterWithInput hB ?_
-    have hr' := hr.comp (fst input encPivotRow)
-    have hidx : ComputableInPolyTime (fun p : α × PivotRow => p.snd.index)
-        (encProd input encPivotRow) encUnary := by fun_prop
-    exact unary_lt' hidx hr'
-  have htarget : ComputableInPolyTime
-      (fun a => bitsToZModVec (listRow (r a) 0 (sbits a)) ++ List.replicate (c a) 0)
-      input encZModVec := by
-    have hpref := computableInPolyTime_bitsToZModVec (bitsRowWithInput hr (const 0) hs)
-    have hsuf : ComputableInPolyTime (fun a => List.replicate (c a) 0) input encZModVec :=
-      replicate hc (const (encOut := encNat) 0)
-    exact (listAppend encNat).comp (hpref.prod hsuf)
-  have hred := computableInPolyTime_reduceVec.comp (((const 2).prod hpivB).prod htarget)
-  exact computableInPolyTime_zmodVecToBits (listDropWithInput hred hr)
+  realize_ppt
 
 @[fun_prop]
 theorem computableInPolyTime_rightInverseBits {r c : α → ℕ} {Mbits : α → List Bool}
@@ -1069,18 +966,7 @@ theorem computableInPolyTime_rightInverseBits {r c : α → ℕ} {Mbits : α →
     (hc : ComputableInPolyTime c input encUnary)
     (hM : ComputableInPolyTime Mbits input encBits) :
     ComputableInPolyTime (fun a => rightInverseBits (r a) (c a) (Mbits a)) input encBits := by
-  unfold rightInverseBits
-  refine computableInPolyTime_transposeBits hr hc ?_
-  refine flatMapToBitsWithInput (range.comp hr) ?_
-  have hr' := hr.comp (fst input encUnary)
-  have hc' := hc.comp (fst input encUnary)
-  have hM' := hM.comp (fst input encUnary)
-  have hunit : ComputableInPolyTime (fun p : α × ℕ => unitBitWord (r p.fst) p.snd)
-      (encProd input encUnary) encBits := by
-    unfold unitBitWord
-    refine mapToBitsWithInput (range.comp hr') ?_
-    exact (snd (encProd input encUnary) encUnary).decide_eq'
-      ((fst (encProd input encUnary) encUnary).snd')
-  exact computableInPolyTime_preimageBits hr' hc' hM' hunit
+  unfold rightInverseBits unitBitWord
+  realize_ppt
 
 end Cslib.Crypto.Protocols.McEliece
