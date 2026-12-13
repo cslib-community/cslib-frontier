@@ -1293,15 +1293,19 @@ theorem succProbability_eufCmaGame_blsBase_collapsed_eq_one
 `H (d n) m₀ = H (d n) m₁`: queries `m₀` once, truncates to `bound n` bits, and outputs
 `([pk], [m₁], sig)`. -/
 @[expose] def naiveBLSCollapsedHashForger (bound : ℕ → ℕ) (m₀ m₁ : List Bool) : ASIGForger :=
-  fun x => do
-    let sig ← List.take (bound x.1.1) <$> ProbOracleComp.query ((), m₀)
-    return ([x.2], [m₁], sig)
+  fun x =>
+    let (pair, pk) := x
+    let (n, _) := pair
+    do
+      let sig ← List.take (bound n) <$> ProbOracleComp.query ((), m₀)
+      return ([pk], [m₁], sig)
 
 /-- `naiveBLSCollapsedHashForger` issues at most `1` signing query (`WithinASIGQueries n 1`). -/
 theorem withinASIGQueries_naiveBLSCollapsedHashForger
     (bound : ℕ → ℕ) (m₀ m₁ : List Bool) (n : ℕ) :
     WithinASIGQueries n 1 (naiveBLSCollapsedHashForger bound m₀ m₁) := fun _ _ => by
   unfold naiveBLSCollapsedHashForger
+  dsimp only
   rw [bind_map_left]
   exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
