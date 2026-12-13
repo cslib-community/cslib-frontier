@@ -64,9 +64,15 @@ All results are original library infrastructure; no cited theorem is formalized 
 
 ## Main results
 
+* `Cslib.Circuits.Arithmetic.minorIndex_finProdFinEquiv`: coordinate action of `minorIndex`.
+* `Cslib.Circuits.Arithmetic.size_laplaceBaseCircuit`: the base check adds four gates to `C`.
 * `Cslib.Circuits.Arithmetic.polynomial_laplaceStepCircuit`: the polynomial of the step check.
 * `Cslib.Circuits.Arithmetic.polynomial_laplaceStepCircuit_eq_zero_iff`: after a correct `C`, the
   step check vanishes exactly when `C'` computes the next permanent.
+* `Cslib.Circuits.Arithmetic.laplaceCheck_zero`, `Cslib.Circuits.Arithmetic.laplaceCheck_succ`:
+  defining equations for the chain checks at `0` and `k.succ`.
+* `Cslib.Circuits.Arithmetic.forall_polynomial_laplaceCheck_eq_zero_iff`: all checks of a chain
+  over any commutative ring vanish if and only if the chain computes the permanents.
 * `Cslib.Circuits.Arithmetic.forall_laplaceCheck_mem_IntPIT_iff`: the checks of an integer chain
   all lie in `IntPIT` if and only if the chain computes the permanents.
 * `Cslib.Circuits.Arithmetic.computableInPolyTime_laplaceStepCode`: the step check code is
@@ -114,6 +120,12 @@ theorem rename_minorIndex_permanent (k : ℕ) (j : Fin (k + 1)) :
     rename (minorIndex k j) (genericMatrix R k).permanent =
       ((genericMatrix R (k + 1)).submatrix Fin.succ j.succAbove).permanent := by
   rw [← map_rename_minorIndex_genericMatrix, AlgHom.map_permanent]
+
+/-- `minorIndex k j` maps `(a, b)` of the generic `k × k` matrix to `(a.succ, j.succAbove b)` of
+the generic `(k + 1) × (k + 1)` matrix. -/
+theorem minorIndex_finProdFinEquiv (k : ℕ) (j : Fin (k + 1)) (a b : Fin k) :
+    minorIndex k j (finProdFinEquiv (a, b)) = finProdFinEquiv (a.succ, j.succAbove b) := by
+  simp [minorIndex]
 
 end Minor
 
@@ -176,6 +188,12 @@ theorem polynomial_laplaceBaseCircuit (C : Circuit (arithSignature R) n 1) :
     (laplaceBaseCircuit C).polynomial 0 = C.polynomial 0 - 1 := by
   rw [laplaceBaseCircuit, polynomial_subCircuit]
   simp [Circuit.polynomial]
+
+/-- The base check has the gates of `C` and four additional gates. -/
+theorem size_laplaceBaseCircuit (C : Circuit (arithSignature R) n 1) :
+    (laplaceBaseCircuit C).size = C.size + 4 := by
+  rw [laplaceBaseCircuit, size_subCircuit]
+  simp
 
 /-- Summand `j` of the Laplace expansion along row `0`: the entry `(0, j)` of the generic
 `(k + 1) × (k + 1)` matrix times the circuit `C` run on the minor deleting row `0` and
@@ -250,6 +268,18 @@ def laplaceCheck {m : ℕ} (C : (k : Fin (m + 1)) → Circuit (arithSignature R)
     (k : Fin (m + 1)) → Circuit (arithSignature R) (k * k) 1
   | ⟨0, h⟩ => laplaceBaseCircuit (C ⟨0, h⟩)
   | ⟨k + 1, h⟩ => laplaceStepCircuit k (C ⟨k, by omega⟩) (C ⟨k + 1, h⟩)
+
+/-- Index `0` of `laplaceCheck C` is the base check of `C 0`. -/
+@[simp] theorem laplaceCheck_zero {m : ℕ}
+    (C : (k : Fin (m + 1)) → Circuit (arithSignature R) (k * k) 1) :
+    laplaceCheck C 0 = laplaceBaseCircuit (C 0) := by
+  rfl
+
+/-- Index `k.succ` of `laplaceCheck C` is the step check from `C k.castSucc` to `C k.succ`. -/
+@[simp] theorem laplaceCheck_succ {m : ℕ}
+    (C : (k : Fin (m + 1)) → Circuit (arithSignature R) (k * k) 1) (k : Fin m) :
+    laplaceCheck C k.succ = laplaceStepCircuit k (C k.castSucc) (C k.succ) := by
+  rfl
 
 /-- **Laplace check of a permanent chain.** Every check circuit of the chain `C 0, …, C m`
 computes the zero polynomial if and only if every `C k` computes the permanent of the generic
