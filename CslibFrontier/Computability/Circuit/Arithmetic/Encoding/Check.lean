@@ -17,7 +17,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 The shared gate checker applies to the existing arithmetic signature and operator encoding, for
 every carrier and every encoding of its constants: the arity of an operation is read off its tag,
 so constants of unbounded length (such as binary integers or rationals) are admitted. The input
-count and entire gate list are runtime data. Output-wire checks remain separate.
+count and entire gate list are runtime data, and full-code validation checks the output wires
+alongside the gates.
 
 ## Main results
 

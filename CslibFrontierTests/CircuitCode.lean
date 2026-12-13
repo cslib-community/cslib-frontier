@@ -308,10 +308,20 @@ example :
         ([(.const (-3), [0]), (.mul, [0, 1])], [2])).isSome = false :=
   ⟨by decide, by decide, by decide, by decide⟩
 
--- The strict decoder recovers every encoded raw code, valid as a circuit or not.
-example (code : List (ArithOp ℤ × List ℕ) × List ℕ) :
-    partialDecoderIntCode.decode (encIntArithCode code) = some code :=
-  partialDecoderIntCode.decode_enc code
+-- The strict decoder recovers a concrete encoded raw code and rejects the empty malformed word.
+example :
+    let sampleCode : List (ArithOp ℤ × List ℕ) × List ℕ :=
+      ([(.const (-3), []), (.mul, [0, 1])], [2])
+    partialDecoderIntCode.decode (encIntArithCode sampleCode) = some sampleCode ∧
+      partialDecoderIntCode.decode [] = none := by
+  intro sampleCode
+  refine ⟨partialDecoderIntCode.decode_enc sampleCode, ?_⟩
+  rw [PartialDecoder.decode_eq_none_iff]
+  rintro ⟨c, hc⟩
+  have hlen := congrArg List.length hc
+  rw [encIntArithCode, Circuit.encCode, length_encProd] at hlen
+  simp only [List.length_nil] at hlen
+  omega
 
 /-- The circuit `x₀ + x₀ * (-1)` on one input: three gates computing the zero polynomial. -/
 private def cancel : Circuit (arithSignature ℤ) 1 1 :=
