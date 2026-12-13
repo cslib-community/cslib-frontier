@@ -265,11 +265,7 @@ private theorem ft_fbCompactSwapBlk {w nSide slack curBlk sPure : ℕ} {L : Bloc
       split_ifs <;> omega
     rw [hlanes _ hb _ hln]
     split_ifs <;> exact hblk₁ _ (by first | exact hsb | exact hb) _ hln
-  · obtain ⟨hu₁, hp₁⟩ := hpg₁ hnz
-    obtain ⟨hu₄, hp₄⟩ := L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz
-    exact ⟨hu₄.trans hu₁, fun idx hi =>
-      (hp₄ idx (congrArg (fun u => u.st.virtLen L.io.partner.side) hu₁.symm ▸ hi)).trans
-        (hp₁ idx hi)⟩
+  · exact L.io.partner_trans (hpg₁ hnz) (L.io.partner_congr_of_outside hwIo hio₁ hioEq hnz)
 
 private def fbCompactPureStepProg : (BlockPoolSysLayout × ℕ) × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | ((L, bFull), (curBlk, sPure)) => do
@@ -476,12 +472,7 @@ private theorem compactInv_step_pure {w slack P sPure : ℕ} {L : BlockPoolSysLa
         obtain ⟨hd, hm⟩ := swapRangeIdx_div_mod (b₁ := sPure) (b₂ := P) hK (p := p)
         rw [harr₂ p hp, hi.slot_eq _ (swapRangeIdx_lt (by stride_omega) (by stride_omega) hp),
           hd, hm, Equiv.trans_apply]
-      partner_eq := fun hnz =>
-        let ⟨hu₁, hp₁⟩ := hi.partner_eq hnz
-        let ⟨hu₂, hp₂⟩ := hpg₂ hnz
-        ⟨hu₂.trans hu₁, fun idx hi =>
-          (hp₂ idx ((congrArg (fun u => u.st.virtLen L.io.partner.side) hu₁).symm ▸ hi)).trans
-            (hp₁ idx hi)⟩ }
+      partner_eq := fun hnz => L.io.partner_trans (hi.partner_eq hnz) (hpg₂ hnz) }
 
 private theorem fbCompactPure_loop_step {w slack k sPure : ℕ} {L : BlockPoolSysLayout}
     {bp : BlockPoolState} {s₀ t : Memory.State} {π : Equiv.Perm ℕ}
