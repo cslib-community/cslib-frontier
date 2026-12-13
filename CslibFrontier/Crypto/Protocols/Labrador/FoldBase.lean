@@ -44,6 +44,10 @@ upper-tail JL pass probability) over any `spec : SplittingRingSpec`, following
   upper-tail bound `1 - (mJl / 2) * β² / bpSq` directly from `modular_jl_upper_tail_markov`.
 * **Ceiling square root:** for `r ≥ 1`, `Nat.sqrt (r - 1) + 1` equals `⌈√r⌉` (and equals `1` at
   `r = 0`), matching the repository convention in `BabyStepGiantStep` and `JoinSizeLowerBound`.
+* **Full-matrix garbage packing:** `packGH` stores `(g, h)` as full `r × r` matrices
+  (`r * r + r * r` elements, without symmetrizing `h` via `/ 2` or restricting `a`/`a'` to
+  symmetric matrices) rather than the upper-triangular `r(r + 1) / 2` packing of
+  [BeullensSeiler2023].
 
 ## Main definitions
 
@@ -58,13 +62,10 @@ upper-tail JL pass probability) over any `spec : SplittingRingSpec`, following
   Relation over `spec.Ring`.
 * `Cslib.Crypto.Protocols.Labrador.LabradorFoldParams`, `LabradorFoldCRS`, `FoldedOpening`,
   `decompRingVec`, `recompRingVec`, `decompZ`, `recompZInt`, `jlProject`, `jlRowPhi`, `PsiRow`,
-  `PsiChal`, `OmegaChal`, `honestOpening`, `jlCheckOk`, `psiCheckOk`, `FoldedOpening.AlgValid`,
-  `FoldedOpening.NormValid`.
+  `PsiChal`, `OmegaChal`, `honestOpening`, `jlCheckOk`, `psiCheckOk`, `FoldedOpening.AlgValid`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Labrador.multiLimb_polyVec_ell2Sq_le`,
-  `Cslib.Crypto.Protocols.Labrador.foldedOpening_z_ell2Sq_le`: multi-limb `ℓ₂` composition bound.
 * `Cslib.Crypto.Protocols.Labrador.constCoeff_jlRowPhi_eq`: constant-term JL inner-product
   identity via `Cslib.Crypto.RLWE.coeffs_zero_galoisAutomorph_conj_mul`.
 * `Cslib.Crypto.Protocols.Labrador.evalConstraint_psiAgg`, `evalConstraint_omegaAgg`: linearity of
@@ -193,35 +194,6 @@ theorem ringMulVec_ell2Sq_le {n : ℕ} (c : Fin 64 → ℤ) (v : Fin n × Fin 64
   simp only [polyVecEll2Sq, ringMulVec, Fintype.sum_prod_type]
   rw [Finset.mul_sum]
   exact Finset.sum_le_sum fun col _ => Cslib.sum_sq_negacyclicMul_le c (fun k => v (col, k))
-
-/-- Multi-limb integer squared `ℓ₂` composition bound: if `‖z^{(ℓ)}‖₂² ≤ B_ℓ²` for every limb `ℓ`,
-then `‖∑ ℓ, b^ℓ • z^{(ℓ)}‖₂² ≤ (∑ ℓ, b^ℓ * B_ℓ)²`. -/
-theorem multiLimb_polyVec_ell2Sq_le {n : ℕ} (b d : ℕ)
-    (zLimb : Fin d → Fin n × Fin 64 → ℤ) (B : Fin d → ℕ)
-    (hz : ∀ ℓ, polyVecEll2Sq (zLimb ℓ) ≤ (B ℓ : ℤ) ^ 2) :
-    polyVecEll2Sq (fun p => ∑ ℓ : Fin d, (b : ℤ) ^ ℓ.val * zLimb ℓ p) ≤
-      ((∑ ℓ : Fin d, b ^ ℓ.val * B ℓ : ℕ) : ℤ) ^ 2 := by
-  let u (ℓ : Fin d) : EuclideanSpace ℝ (Fin n × Fin 64) :=
-    WithLp.toLp 2 fun p => (zLimb ℓ p : ℝ)
-  have hu (ℓ : Fin d) : ‖u ℓ‖ ≤ (B ℓ : ℝ) := by
-    rw [← sq_le_sq₀ (norm_nonneg _) (Nat.cast_nonneg _), EuclideanSpace.norm_sq_eq]
-    simp only [u, Real.norm_eq_abs, sq_abs]
-    have hℓ : ((polyVecEll2Sq (zLimb ℓ) : ℤ) : ℝ) ≤ ((B ℓ : ℤ) ^ 2 : ℤ) := by
-      exact_mod_cast hz ℓ
-    simpa only [polyVecEll2Sq, Int.cast_sum, Int.cast_pow, Int.cast_natCast] using hℓ
-  have htri : ‖∑ ℓ : Fin d, (b : ℝ) ^ ℓ.val • u ℓ‖ ≤ ∑ ℓ : Fin d, (b : ℝ) ^ ℓ.val * (B ℓ : ℝ) :=
-    (norm_sum_le _ _).trans (Finset.sum_le_sum fun ℓ _ => by
-      rw [norm_smul, Real.norm_of_nonneg (by positivity)]
-      exact mul_le_mul_of_nonneg_left (hu ℓ) (by positivity))
-  have hsq := pow_le_pow_left₀ (norm_nonneg _) htri 2
-  rw [EuclideanSpace.norm_sq_eq] at hsq
-  simp only [WithLp.ofLp_sum, WithLp.ofLp_smul, Finset.sum_apply, Pi.smul_apply, smul_eq_mul,
-    u, Real.norm_eq_abs, sq_abs] at hsq
-  have hR : ((polyVecEll2Sq (fun p => ∑ ℓ : Fin d, (b : ℤ) ^ ℓ.val * zLimb ℓ p) : ℤ) : ℝ) ≤
-      (((∑ ℓ : Fin d, b ^ ℓ.val * B ℓ : ℕ) : ℤ) ^ 2 : ℤ) := by
-    simpa only [polyVecEll2Sq, Int.cast_sum, Int.cast_pow, Int.cast_mul, Int.cast_natCast,
-      Nat.cast_sum, Nat.cast_mul, Nat.cast_pow] using hsq
-  exact_mod_cast hR
 
 /-- Canonical index bijection `Fin r × (Fin n × Fin 64) ≃ Fin (r * (n * 64))`. -/
 @[expose] def witIndexEquiv (r n : ℕ) : Fin r × (Fin n × Fin 64) ≃ Fin (r * (n * 64)) :=
@@ -500,7 +472,7 @@ private theorem two_le_of_one_lt_pow {b d Q : ℕ} (hQ1 : 1 < Q) (hQ : Q ≤ b ^
 /-- Parameters for one LaBRADOR `r → 1` folding reduction over `spec`. Note that `2 ≤ b₁`,
 `1 ≤ d₁`, `2 ≤ b₂`, and `1 ≤ d₂` follow automatically from `hQ₁`, `hQ₂`, and
 `spec.one_lt_modulus`. -/
-structure LabradorFoldParams (spec : SplittingRingSpec) (r n L K : ℕ) where
+structure LabradorFoldParams (spec : SplittingRingSpec) (r : ℕ) where
   /-- Inner Ajtai commitment rank `κ`. -/
   κ : ℕ
   /-- First outer commitment rank `κ₁` (for `decomp_{b₁}(t)`). -/
@@ -523,14 +495,8 @@ structure LabradorFoldParams (spec : SplittingRingSpec) (r n L K : ℕ) where
   mJl : ℕ
   /-- Number of independent `ψ` random linear combination repetitions. -/
   ℓψ : ℕ
-  /-- Squared integer JL projection norm threshold `B_p²`. -/
-  bpSq : ℕ
   /-- Honest input witness `ℓ₂` bound. -/
   βHon : ℕ
-  /-- Extracted (JL-slack) witness `ℓ₂` bound (used by downstream soundness modules). -/
-  βExt : ℕ
-  /-- Positive witness vector length. -/
-  hn : 1 ≤ n
   /-- `b₁^{d₁}` covers `spec.modulus`. -/
   hQ₁ : spec.modulus ≤ b₁ ^ d₁
   /-- Digits in `[0, b₁ - 1]` are centered modulo `spec.modulus`. -/
@@ -543,16 +509,12 @@ structure LabradorFoldParams (spec : SplittingRingSpec) (r n L K : ℕ) where
   hbz : 1 ≤ bz
   /-- Positive limb count `dz ≥ 1`. -/
   hdz : 1 ≤ dz
-  /-- At least one `ψ`-aggregation repetition (`ℓψ ≥ 1`). -/
-  hℓψ : 1 ≤ ℓψ
-  /-- Positive JL squared threshold (for Markov completeness). -/
-  hbp : 0 < bpSq
   /-- Honest folded `z` limbs are centered modulo `spec.modulus`. -/
   hcz : 2 * intDecompLimbBound bz dz (59 * (Nat.sqrt (r - 1) + 1) * βHon) ≤ spec.modulus
 
 /-- Two-tier Ajtai commitment matrices `(A, B, C)` for one LaBRADOR folding level. -/
-structure LabradorFoldCRS (spec : SplittingRingSpec) {r n L K : ℕ}
-    (fp : LabradorFoldParams spec r n L K) where
+structure LabradorFoldCRS (spec : SplittingRingSpec) {r : ℕ} (n : ℕ)
+    (fp : LabradorFoldParams spec r) where
   /-- Inner commitment matrix `A ∈ R_Q^{κ × n}`. -/
   matA : Matrix (Fin fp.κ) (Fin n) spec.Ring
   /-- Outer commitment matrix `B` for decomposed `t`. -/
@@ -561,8 +523,8 @@ structure LabradorFoldCRS (spec : SplittingRingSpec) {r n L K : ℕ}
   matC : Matrix (Fin fp.κ₂) (Fin ((r * r + r * r) * fp.d₂)) spec.Ring
 
 /-- Decomposed folded opening `(zLimbs, tLimbs, ghLimbs)` produced by one folding round. -/
-structure FoldedOpening {spec : SplittingRingSpec} {r n L K : ℕ}
-    (fp : LabradorFoldParams spec r n L K) where
+structure FoldedOpening {spec : SplittingRingSpec} {r : ℕ} (n : ℕ)
+    (fp : LabradorFoldParams spec r) where
   /-- Base-`bz` limbs of the folded vector `z = ∑ ℓ, bz^ℓ z^{(ℓ)}`. -/
   zLimbs : Fin fp.dz → Fin n × Fin 64 → ℤ
   /-- Base-`b₁` limbs of the inner commitments `t`. -/
@@ -721,20 +683,20 @@ theorem evalConstraint_omegaAgg {spec : SplittingRingSpec} {r n L K mJl ℓψ : 
   ring
 
 /-- Honest inner commitments `t_i = A *ᵥ s_i`. -/
-@[expose] def honestT {spec : SplittingRingSpec} {r n L K : ℕ}
-    {fp : LabradorFoldParams spec r n L K} (crs : LabradorFoldCRS spec fp)
+@[expose] def honestT {spec : SplittingRingSpec} {r n : ℕ}
+    {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
     (wit : PrincipalRelationWit r n) : Fin r → Fin fp.κ → spec.Ring :=
   fun i => crs.matA *ᵥ wit.toRing spec i
 
 /-- Honest base-`b₁` decomposition of `t`. -/
-@[expose] def honestTLimbs {spec : SplittingRingSpec} {r n L K : ℕ}
-    {fp : LabradorFoldParams spec r n L K} (crs : LabradorFoldCRS spec fp)
+@[expose] def honestTLimbs {spec : SplittingRingSpec} {r n : ℕ}
+    {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
     (wit : PrincipalRelationWit r n) : Fin (r * fp.κ * fp.d₁) × Fin 64 → ℤ :=
   decompRingVec spec fp.b₁ fp.d₁ (packT (honestT crs wit))
 
 /-- Honest first outer commitment `u₁ = B *ᵥ decomp_{b₁}(t)`. -/
-@[expose] def honestU1 {spec : SplittingRingSpec} {r n L K : ℕ}
-    {fp : LabradorFoldParams spec r n L K} (crs : LabradorFoldCRS spec fp)
+@[expose] def honestU1 {spec : SplittingRingSpec} {r n : ℕ}
+    {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
     (wit : PrincipalRelationWit r n) : Fin fp.κ₁ → spec.Ring :=
   crs.matB *ᵥ liftIntVec spec (honestTLimbs crs wit)
 
@@ -756,14 +718,14 @@ theorem evalConstraint_omegaAgg {spec : SplittingRingSpec} {r n L K mJl ℓψ : 
   fun i j => φAgg i ⬝ᵥ wit.toRing spec j
 
 /-- Honest base-`b₂` decomposition of `(g, h)`. -/
-@[expose] def honestGHLimbs {spec : SplittingRingSpec} {r n L K : ℕ}
-    (fp : LabradorFoldParams spec r n L K) (φAgg : Fin r → Fin n → spec.Ring)
+@[expose] def honestGHLimbs {spec : SplittingRingSpec} {r n : ℕ}
+    (fp : LabradorFoldParams spec r) (φAgg : Fin r → Fin n → spec.Ring)
     (wit : PrincipalRelationWit r n) : Fin ((r * r + r * r) * fp.d₂) × Fin 64 → ℤ :=
   decompRingVec spec fp.b₂ fp.d₂ (packGH (honestG spec wit) (honestH φAgg wit))
 
 /-- Honest second outer commitment `u₂ = C *ᵥ decomp_{b₂}(g, h)`. -/
-@[expose] def honestU2 {spec : SplittingRingSpec} {r n L K : ℕ}
-    {fp : LabradorFoldParams spec r n L K} (crs : LabradorFoldCRS spec fp)
+@[expose] def honestU2 {spec : SplittingRingSpec} {r n : ℕ}
+    {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
     (φAgg : Fin r → Fin n → spec.Ring) (wit : PrincipalRelationWit r n) :
     Fin fp.κ₂ → spec.Ring :=
   crs.matC *ᵥ liftIntVec spec (honestGHLimbs fp φAgg wit)
@@ -774,10 +736,10 @@ theorem evalConstraint_omegaAgg {spec : SplittingRingSpec} {r n L K mJl ℓψ : 
   ∑ i : Fin r, ringMulVec (c i).val (sInt i)
 
 /-- Honest decomposed folded opening `(decompZ z, decomp t, decomp (g, h))`. -/
-@[expose] def honestOpening {spec : SplittingRingSpec} {r n L K : ℕ}
-    {fp : LabradorFoldParams spec r n L K} (crs : LabradorFoldCRS spec fp)
+@[expose] def honestOpening {spec : SplittingRingSpec} {r n : ℕ}
+    {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
     (φAgg : Fin r → Fin n → spec.Ring) (wit : PrincipalRelationWit r n)
-    (c : Fin r → LabChallenge) : FoldedOpening fp where
+    (c : Fin r → LabChallenge) : FoldedOpening n fp where
   zLimbs := decompZ fp.bz fp.dz (honestZInt c wit.sInt)
   tLimbs := honestTLimbs crs wit
   ghLimbs := honestGHLimbs fp φAgg wit
@@ -793,11 +755,11 @@ theorem evalConstraint_omegaAgg {spec : SplittingRingSpec} {r n L K mJl ℓψ : 
   ∀ t : Fin ℓψ, (bpp t).coeffs 0 = psiAggTarget stmt p (ψ t)
 
 /-- The 7 algebraic ring-level verification equations of a 1-round LaBRADOR folded opening. -/
-@[expose] def FoldedOpening.AlgValid {spec : SplittingRingSpec} {r n L K : ℕ}
-    {fp : LabradorFoldParams spec r n L K} (crs : LabradorFoldCRS spec fp)
+@[expose] def FoldedOpening.AlgValid {spec : SplittingRingSpec} {r n : ℕ}
+    {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
     (u₁ : Fin fp.κ₁ → spec.Ring) (u₂ : Fin fp.κ₂ → spec.Ring)
     (α : Fin r → Fin r → spec.Ring) (φAgg : Fin r → Fin n → spec.Ring) (bAgg : spec.Ring)
-    (c : Fin r → LabChallenge) (op : FoldedOpening fp) : Prop :=
+    (c : Fin r → LabChallenge) (op : FoldedOpening n fp) : Prop :=
   let z := liftIntVec spec (recompZInt fp.bz op.zLimbs)
   let t := tOfLimbs spec fp.b₁ fp.d₁ op.tLimbs
   let g := gOfLimbs spec fp.b₂ fp.d₂ op.ghLimbs
@@ -810,22 +772,6 @@ theorem evalConstraint_omegaAgg {spec : SplittingRingSpec} {r n L K mJl ℓψ : 
   (∑ i : Fin r, (c i).toRing spec • φAgg i) ⬝ᵥ z =
     ∑ i : Fin r, ∑ j : Fin r, (c i).toRing spec * (c j).toRing spec * h i j ∧
   z ⬝ᵥ z = ∑ i : Fin r, ∑ j : Fin r, (c i).toRing spec * (c j).toRing spec * g i j
-
-/-- Separate per-limb `ℓ₂` norm bounds on `zLimbs`, plus `ℓ₂` bounds on `tLimbs` and `ghLimbs`. -/
-@[expose] def FoldedOpening.NormValid {spec : SplittingRingSpec} {r n L K : ℕ}
-    {fp : LabradorFoldParams spec r n L K} (bZ : Fin fp.dz → ℕ) (bT bGH : ℕ)
-    (op : FoldedOpening fp) : Prop :=
-  (∀ ℓ : Fin fp.dz, polyVecEll2Sq (op.zLimbs ℓ) ≤ (bZ ℓ : ℤ) ^ 2) ∧
-  polyVecEll2Sq op.tLimbs ≤ (bT : ℤ) ^ 2 ∧
-  polyVecEll2Sq op.ghLimbs ≤ (bGH : ℤ) ^ 2
-
-/-- Composed `ℓ₂` bound on `z = ∑ ℓ, bz^ℓ z^{(ℓ)}` from separate per-limb bounds. -/
-theorem foldedOpening_z_ell2Sq_le {spec : SplittingRingSpec} {r n L K : ℕ}
-    {fp : LabradorFoldParams spec r n L K} {bZ : Fin fp.dz → ℕ} {bT bGH : ℕ}
-    {op : FoldedOpening fp} (hn : op.NormValid bZ bT bGH) :
-    polyVecEll2Sq (recompZInt fp.bz op.zLimbs) ≤
-      ((∑ ℓ : Fin fp.dz, fp.bz ^ ℓ.val * bZ ℓ : ℕ) : ℤ) ^ 2 :=
-  multiLimb_polyVec_ell2Sq_le fp.bz fp.dz op.zLimbs bZ hn.1
 
 /-! ### 5. 1-Round Completeness (Algebraic, Norm, and JL Markov Upper Tail) -/
 
@@ -853,7 +799,7 @@ theorem honest_psiCheckOk {spec : SplittingRingSpec} {r n L K mJl ℓψ : ℕ}
 /-- One-round algebraic completeness: for every valid witness and every challenge tuple
 `(Ω, ψ, ω, c)`, `honestOpening` satisfies all 7 algebraic folding checks. -/
 theorem honest_opening_algValid {spec : SplittingRingSpec} {r n L K : ℕ}
-    {fp : LabradorFoldParams spec r n L K} (crs : LabradorFoldCRS spec fp)
+    {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
     {stmt : PrincipalRelationStmt spec r n L K} {wit : PrincipalRelationWit r n}
     (hrel : principalRelation spec stmt wit)
     (Ω : JLSeed fp.mJl (r * (n * 64))) (ψ : PsiChal spec fp.ℓψ K fp.mJl)
@@ -923,20 +869,20 @@ theorem honest_zInt_bounds {r n β : ℕ} (c : Fin r → LabChallenge)
 
 /-- Explicit honest per-limb `ℓ_∞` bound for `zLimbs` (using `Nat.sqrt (r - 1) + 1 = ⌈√r⌉` for
 `r ≥ 1`). -/
-@[expose] def LabradorFoldParams.zLimbInfBound {spec : SplittingRingSpec} {r n L K : ℕ}
-    (fp : LabradorFoldParams spec r n L K) : ℕ :=
+@[expose] def LabradorFoldParams.zLimbInfBound {spec : SplittingRingSpec} {r : ℕ}
+    (fp : LabradorFoldParams spec r) : ℕ :=
   intDecompLimbBound fp.bz fp.dz (59 * (Nat.sqrt (r - 1) + 1) * fp.βHon)
 
 /-- Explicit honest total squared-`ℓ₂` bound for `(zLimbs, tLimbs, ghLimbs)`. -/
-@[expose] def LabradorFoldParams.honestNextEll2Sq {spec : SplittingRingSpec} {r n L K : ℕ}
-    (fp : LabradorFoldParams spec r n L K) : ℕ :=
+@[expose] def LabradorFoldParams.honestNextEll2Sq {spec : SplittingRingSpec} {r : ℕ}
+    (fp : LabradorFoldParams spec r) (n : ℕ) : ℕ :=
   fp.dz * (n * 64 * fp.zLimbInfBound ^ 2) +
   r * fp.κ * fp.d₁ * 64 * (fp.b₁ - 1) ^ 2 +
   (r * r + r * r) * fp.d₂ * 64 * (fp.b₂ - 1) ^ 2
 
 /-- Honest `zLimbs`, `tLimbs`, `ghLimbs` satisfy explicit `ℓ₂²` bounds and are centered mod `Q`. -/
-theorem honest_opening_norm_and_center {spec : SplittingRingSpec} {r n L K : ℕ}
-    {fp : LabradorFoldParams spec r n L K} (crs : LabradorFoldCRS spec fp)
+theorem honest_opening_norm_and_center {spec : SplittingRingSpec} {r n : ℕ}
+    {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
     (φAgg : Fin r → Fin n → spec.Ring) {wit : PrincipalRelationWit r n}
     (hβ : wit.totalEll2Sq ≤ (fp.βHon : ℤ) ^ 2) (c : Fin r → LabChallenge) :
     let op := honestOpening crs φAgg wit c
@@ -962,15 +908,15 @@ theorem honest_opening_norm_and_center {spec : SplittingRingSpec} {r n L K : ℕ
     fun p => (mul_le_mul_of_nonneg_left
       (decompRingVec_abs_le spec hb₂ _ p) (by norm_num)).trans (by exact_mod_cast fp.hc₂)⟩
 
-/-- Total squared `ℓ₂` norm of the honest folded opening is at most `fp.honestNextEll2Sq`. -/
-theorem honest_opening_total_ell2Sq_le {spec : SplittingRingSpec} {r n L K : ℕ}
-    {fp : LabradorFoldParams spec r n L K} (crs : LabradorFoldCRS spec fp)
+/-- Total squared `ℓ₂` norm of the honest folded opening is at most `fp.honestNextEll2Sq n`. -/
+theorem honest_opening_total_ell2Sq_le {spec : SplittingRingSpec} {r n : ℕ}
+    {fp : LabradorFoldParams spec r} (crs : LabradorFoldCRS spec n fp)
     (φAgg : Fin r → Fin n → spec.Ring) {wit : PrincipalRelationWit r n}
     (hβ : wit.totalEll2Sq ≤ (fp.βHon : ℤ) ^ 2) (c : Fin r → LabChallenge) :
     let op := honestOpening crs φAgg wit c
     (∑ ℓ : Fin fp.dz, polyVecEll2Sq (op.zLimbs ℓ)) +
         polyVecEll2Sq op.tLimbs + polyVecEll2Sq op.ghLimbs ≤
-      (fp.honestNextEll2Sq : ℤ) := by
+      (fp.honestNextEll2Sq n : ℤ) := by
   obtain ⟨hZ, hT, hGH, _, _, _⟩ := honest_opening_norm_and_center crs φAgg hβ c
   have hsumZ : (∑ ℓ : Fin fp.dz, polyVecEll2Sq ((honestOpening crs φAgg wit c).zLimbs ℓ)) ≤
       ((fp.dz * (n * 64 * fp.zLimbInfBound ^ 2) : ℕ) : ℤ) := by
@@ -1049,17 +995,17 @@ theorem honest_jlCheckOk_prob_ge (spec : SplittingRingSpec) {r n mJl bpSq β : �
 private example (Ω : JLSeed 2 (1 * (1 * 64))) (ψ : PsiChal lab62SplittingSpec 1 1 2)
     (ω : OmegaChal 1 1) (c : Fin 1 → LabChallenge) :
     let spec := lab62SplittingSpec
-    let fp : LabradorFoldParams spec 1 1 1 1 :=
+    let fp : LabradorFoldParams spec 1 :=
       { κ := 1, κ₁ := 1, κ₂ := 1, b₁ := 2 ^ 16, d₁ := 4, b₂ := 2 ^ 16, d₂ := 4
-        bz := 16, dz := 2, mJl := 2, ℓψ := 1, bpSq := 4, βHon := 1, βExt := 2
-        hn := le_rfl
+        bz := 16, dz := 2, mJl := 2, ℓψ := 1, βHon := 1
         hQ₁ := by rw [lab62SplittingSpec_modulus]; decide
         hc₁ := by rw [lab62SplittingSpec_modulus]; decide
         hQ₂ := by rw [lab62SplittingSpec_modulus]; decide
         hc₂ := by rw [lab62SplittingSpec_modulus]; decide
-        hbz := by decide, hdz := by decide, hℓψ := le_rfl, hbp := by decide
+        hbz := by decide, hdz := by decide
         hcz := by rw [lab62SplittingSpec_modulus]; decide }
-    let crs : LabradorFoldCRS spec fp := { matA := 1, matB := fun _ _ => 1, matC := fun _ _ => 1 }
+    let crs : LabradorFoldCRS spec 1 fp :=
+      { matA := 1, matB := fun _ _ => 1, matC := fun _ _ => 1 }
     let wit : PrincipalRelationWit 1 1 :=
       { sInt := fun _ p => if p.2 = 0 then 1 else 0 }
     let stmt : PrincipalRelationStmt spec 1 1 1 1 :=
@@ -1071,7 +1017,7 @@ private example (Ω : JLSeed 2 (1 * (1 * 64))) (ψ : PsiChal lab62SplittingSpec 
     op.AlgValid crs (honestU1 crs wit) (honestU2 crs φAgg wit)
       (omegaAggA stmt ψ ω) φAgg (omegaAggB stmt (honestBpp stmt wit Ω ψ) ω) c ∧
     (∑ ℓ, polyVecEll2Sq (op.zLimbs ℓ)) + polyVecEll2Sq op.tLimbs + polyVecEll2Sq op.ghLimbs ≤
-      (fp.honestNextEll2Sq : ℤ) ∧
+      (fp.honestNextEll2Sq 1 : ℤ) ∧
     (3 / 4 : ℝ) ≤
       ((Cslib.Probability.PMF.uniformOfFintype (JLSeed 2 (1 * (1 * 64)))).toOuterMeasure
         {Ω' | jlCheckOk spec 4 (jlProject spec Ω' wit.sInt)}).toReal := by
