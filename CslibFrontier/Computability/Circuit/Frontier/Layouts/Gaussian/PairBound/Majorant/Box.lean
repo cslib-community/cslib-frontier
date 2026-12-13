@@ -479,7 +479,6 @@ private theorem clamp_tau_comb {u : Fin 4 → E} {b1 : Cert.BoxI}
     {sig sr pB gramC uqLo : Int}
     (hadm : IsAdmissiblePair u) (hm1 : MemBox u b1)
     (hsig : sig = 1 ∨ sig = -1) (hsr : sr = Cert.calcSchurRhsHi b1 sig) (hok : 0 ≤ sr)
-    (hD_pos : 0 < pairD u)
     (habs : -(sig : ℝ) * pairK01 u ≤ (pairK00 u + pairK11 u) / 2)
     (hpB : (sig : ℝ) * (pairO1 u * pairO2 u * pairRb u / pairD u) ≤ valI pB)
     (hgramc_eq : valI gramC = 1 / 2 - valI uqLo)
@@ -488,7 +487,6 @@ private theorem clamp_tau_comb {u : Fin 4 → E} {b1 : Cert.BoxI}
     -(sig : ℝ) * pairTau u ≤
       valI (Cert.cdiv (35 * (Cert.cdiv (3 * b1.r1) 7 - Cert.c2I + sr)) 86) +
       valI (Cert.cdiv (35 * (gramC + pB)) 43) := by
-  have _ := hD_pos
   have hgram_id : (pairK00 u + pairK11 u) / 2 =
       1 / 2 - (pairSab u + pairScd u) / 4 -
         (pairO1 u ^ 2 * pairVx u / pairD u + pairO2 u ^ 2 * pairVy u / pairD u) / 2 := by
@@ -587,7 +585,7 @@ private theorem clampStep34_sound {b1 : Cert.BoxI} {cs2 : Cert.ClampS2} {cs3 : C
       split_ifs with hp
       · rw [ible_iff] at hp
         rw [valI_max, valI_sub, valI_neg_int]
-        have h := clamp_tau_comb hadm hm1 (Or.inl rfl) hsrP hp hD_pos (pB := prod.hi)
+        have h := clamp_tau_comb hadm hm1 (Or.inl rfl) hsrP hp (pB := prod.hi)
           (by cast_linarith only [(abs_le.mp hK01_abs).1])
           (by cast_linarith only [hprod_m.le_hi]) hgramc_eq huq_m.lo_le
         exact max_le ht0c_ok (by cast_linarith only [h])
@@ -601,7 +599,7 @@ private theorem clampStep34_sound {b1 : Cert.BoxI} {cs2 : Cert.ClampS2} {cs3 : C
       split_ifs with hm
       · rw [ible_iff] at hm
         rw [valI_min, valI_add]
-        have h := clamp_tau_comb hadm hm1 (Or.inr rfl) hsrM hm hD_pos (pB := -prod.lo)
+        have h := clamp_tau_comb hadm hm1 (Or.inr rfl) hsrM hm (pB := -prod.lo)
           (by cast_linarith only [(abs_le.mp hK01_abs).2])
           (by
             rw [valI_neg_int]
@@ -647,7 +645,7 @@ theorem clampBox_sound {b0 b : Cert.BoxI} (hcl : Cert.clampBox b0 = some b)
 omit [BorelSpace E] in
 theorem chkSchur_sound {b : Cert.BoxI} {sigPos : Bool}
     (hok : Cert.chkSchur b sigPos = true) : BoxValid (E := E) b := by
-  intro u hadm ho1 ho12 hm
+  intro u hadm _ _ hm
   exfalso
   unfold Cert.chkSchur at hok
   simp only [bindIval_eq, Bool.and_eq_true, iblt_iff] at hok
