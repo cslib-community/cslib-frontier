@@ -884,7 +884,7 @@ private theorem exists_polySpace_expPad (d : ℕ) :
     (f := fun x : List Bool => delimit x ++ List.replicate (2 ^ (x.length ^ d)) true)
     (by space [M, padQueryMachine]) (by space [M, padQueryMachine])
     (by space [M, padQueryMachine]) (by space [M, padQueryMachine])
-    (by space [M, padQueryMachine]) T hhalt hpre (fun x => padQueryMachine_output d x (hpre x))
+    (by space [M, padQueryMachine]) T hhalt (fun x => padQueryMachine_output d x (hpre x))
     (fun x => x.length ^ d + Nat.log2 x.length + 1) (fun x => by simp only [encBits_apply]; omega)
     hsize
 
@@ -991,12 +991,6 @@ private def prefixWireBit (rLen n i : ℕ) (b : Bool) : ℕ :=
 
 private theorem prefixWireBit_eq_prefixWire (r : List Bool) (n i : ℕ) :
     prefixWireBit r.length n i (r.getD i false) = prefixWire r n i := rfl
-
-private theorem depth_prefixCircuit_le {n : ℕ} (r : List Bool)
-    (c : Circuit signature (r.length + n) 1) :
-    (prefixCircuit r c).depth ≤ c.depth + 1 :=
-  (Circuit.depth_comp_le c (substituteCircuit (prefixInputs r n))).trans
-    (Nat.add_le_add_left (depth_substituteCircuit_le _) _)
 
 /-- Raw payload `(numInputs, prefixBits, gates)` of a gate-rewriting query-machine input. -/
 private structure RewriteRaw where
@@ -1585,7 +1579,7 @@ private theorem computableInLogSpace_rewriteGatesBody :
     (by space [rewriteQueryMachine]) (by space [rewriteQueryMachine])
     (by space [rewriteQueryMachine])
     time (fun p => Nat.log2 (encRewriteInput p).length + 1) rewriteStart_inSpace
-    (fun p => (hfinal p).1) hpre
+    (fun p => (hfinal p).1)
     (fun p => by
       obtain ⟨-, ⟨_, _, _, hst, -⟩, hem, -⟩ := hspec p
       rw [QueryMachine.outputFrom, QueryMachine.output_eq_of_not_halted _ _ (hpre p)]

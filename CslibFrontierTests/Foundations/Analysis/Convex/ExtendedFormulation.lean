@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Correlation
 import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Cut
 import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.StableSet
 import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.TSP
+import CslibFrontier.Foundations.Combinatorics.Convexity.OrderedFieldTverbergAndZonotopeEhrhart
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -672,5 +673,33 @@ example :
       ceil_three_div_two_pow_le_extensionComplexity_corrPolytope
         (K := ℚ) (α := Fin (Nat.sqrt (276 / 69)))
   exact h1.trans (extensionComplexity_corrPolytope_le_tspHardGraph_face (K := ℚ) 276 (by decide))
+
+/- Cross-module kernel reduction via the default-exposed `public` instances
+`instDecidableInZonotope` and `instDecidableInZonotopeRelInt`, together with the `t = 0` boundary of
+`InZonotopeRelInt`. -/
+example :
+    Cslib.Combinatorics.OrderedFieldConvexity.InZonotope
+      (![ ![1, 0], ![0, 1] ] : Fin 2 → Fin 2 → ℤ) 1 ![1, 0] := by
+  decide +kernel
+
+example :
+    Cslib.Combinatorics.OrderedFieldConvexity.InZonotopeRelInt
+      (![ ![1, 0], ![0, 1] ] : Fin 2 → Fin 2 → ℤ) 2 ![1, 1] := by
+  decide +kernel
+
+example :
+    ¬ Cslib.Combinatorics.OrderedFieldConvexity.InZonotopeRelInt
+      (![ ![0] ] : Fin 1 → Fin 1 → ℤ) 0 ![0] := by
+  decide +kernel
+
+example :
+    (Cslib.Combinatorics.OrderedFieldConvexity.zonotopeLatticePts
+      (![ ![1, 0], ![0, 1] ] : Fin 2 → Fin 2 → ℤ) 1).card = 4 := by
+  decide +kernel
+
+example :
+    (Cslib.Combinatorics.OrderedFieldConvexity.zonotopeRelIntLatticePts
+      (![ ![1, 0], ![0, 1] ] : Fin 2 → Fin 2 → ℤ) 2).card = 1 := by
+  decide +kernel
 
 end Cslib.Foundations.Analysis.Convex.ExtensionComplexityLowerBoundsTests

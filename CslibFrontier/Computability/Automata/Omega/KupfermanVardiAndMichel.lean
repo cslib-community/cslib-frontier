@@ -17,6 +17,7 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.GroupTheory.Perm.Basic
+import CslibFrontier.Computability.Automata.NA.Map
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Fintype.BigOperators
@@ -100,32 +101,45 @@ open Cslib.Automata.Omega
   start := {s | A.IsAcceptEven s.1 ∧ (∀ q ∈ A.start, (s.1 q).isSome) ∧ ∀ q, s.2 q = false}
   accept := {s | ∀ q, s.2 q = false}
 
+instance instDecidableIsAcceptEven {Q α : Type*} [Fintype Q] (A : NA.Buchi Q α)
+    [DecidablePred (· ∈ A.accept)] (g : LevelRanking Q) : Decidable (A.IsAcceptEven g) :=
+  inferInstanceAs (Decidable
+    (∀ q, q ∈ A.accept → ∀ r : Fin (2 * Fintype.card Q + 1), g q = some r → Even r.val))
+
+instance instDecidableCoversRank {Q α : Type*} [Fintype Q] (A : NA.Buchi Q α)
+    [∀ q a q', Decidable (A.Tr q a q')] (a : α) (g g' : LevelRanking Q) :
+    Decidable (A.CoversRank a g g') :=
+  inferInstanceAs (Decidable (∀ (q q' : Q) (r : Fin (2 * Fintype.card Q + 1)),
+    g q = some r → A.Tr q a q' → ∃ r' : Fin (2 * Fintype.card Q + 1), g' q' = some r' ∧ r' ≤ r))
+
+instance instDecidableNextOblig {Q α : Type*} [Fintype Q] (A : NA.Buchi Q α)
+    [∀ q a q', Decidable (A.Tr q a q')] (a : α) (g' : LevelRanking Q) (o o' : Q → Bool) :
+    Decidable (A.NextOblig a g' o o') :=
+  inferInstanceAs (Decidable
+    (((∀ q, o q = false) ∧ ∀ q', (o' q' = true ↔ ∃ r', g' q' = some r' ∧ Even r'.val)) ∨
+    ((∃ q, o q = true) ∧ ∀ q', (o' q' = true ↔
+      (∃ q, o q = true ∧ A.Tr q a q') ∧ ∃ r', g' q' = some r' ∧ Even r'.val))))
+
+instance instDecidableMemStartKvComplement {Q α : Type*} [Fintype Q] (A : NA.Buchi Q α)
+    [DecidablePred (· ∈ A.start)] [DecidablePred (· ∈ A.accept)] :
+    DecidablePred (· ∈ A.kvComplement.start) := fun s =>
+  decidable_of_iff
+    (A.IsAcceptEven s.1 ∧ (∀ q, q ∈ A.start → (s.1 q).isSome) ∧ ∀ q, s.2 q = false)
+    (by simp only [kvComplement, Set.mem_ofPred_eq])
+
+instance instDecidableMemAcceptKvComplement {Q α : Type*} [Fintype Q] (A : NA.Buchi Q α) :
+    DecidablePred (· ∈ A.kvComplement.accept) := fun s =>
+  decidable_of_iff (∀ q, s.2 q = false) (by simp only [kvComplement, Set.mem_ofPred_eq])
+
+instance instDecidableTrKvComplement {Q α : Type*} [Fintype Q] (A : NA.Buchi Q α)
+    [DecidablePred (· ∈ A.accept)] [∀ q a q', Decidable (A.Tr q a q')]
+    (s : KVState Q) (a : α) (s' : KVState Q) : Decidable (A.kvComplement.Tr s a s') :=
+  inferInstanceAs (Decidable
+    (A.IsAcceptEven s'.1 ∧ A.CoversRank a s.1 s'.1 ∧ A.NextOblig a s'.1 s.2 s'.2))
+
 end Cslib.Automata.NA.Buchi
 
 namespace Cslib.Automata.Omega
-
-private theorem nat_antitone_eventually_const {f : ℕ → ℕ} (hf : ∀ k, f (k + 1) ≤ f k) :
-    ∃ k₀ : ℕ, ∀ k ≥ k₀, f k = f k₀ := by
-  classical
-  have hle : ∀ a b, a ≤ b → f b ≤ f a := by
-    intro a b hab
-    induction b with
-    | zero =>
-      have : a = 0 := by omega
-      subst this
-      exact le_rfl
-    | succ b ih =>
-      by_cases h : a ≤ b
-      · exact le_trans (hf b) (ih h)
-      · have : a = b + 1 := by omega
-        subst this
-        exact le_rfl
-  have hex : ∃ m : ℕ, ∃ k : ℕ, f k = m := ⟨f 0, 0, rfl⟩
-  obtain ⟨k₀, hk₀⟩ := Nat.find_spec hex
-  refine ⟨k₀, fun k hk => le_antisymm (hle k₀ k hk) ?_⟩
-  by_contra hlt
-  have hlt' : f k < Nat.find hex := hk₀ ▸ not_le.mp hlt
-  exact Nat.find_min hex hlt' ⟨k, rfl⟩
 
 private def kvReach {Q α : Type*} (A : NA.Buchi Q α) (w : ωSequence α) : ℕ → Set Q
   | 0 => A.start
@@ -549,50 +563,6 @@ private theorem kvLayer_top_empty {Q α : Type*} [Fintype Q]
   refine ⟨N, fun d hd q' hpath => ?_⟩
   exact hzero (k + d) (by omega) q' (pathIn_mem_right hpath)
 
-private theorem exists_inf_path_in_pred_closed {Q α : Type*} [Finite Q]
-    (A : NA.Buchi Q α) (w : ωSequence α) (P : ℕ → Set Q)
-    (hne : ∀ k, (P k).Nonempty)
-    (hpred : ∀ k q', q' ∈ P (k + 1) → ∃ q ∈ P k, A.Tr q (w k) q') :
-    ∃ ρ : ℕ → Q, (∀ k, ρ k ∈ P k) ∧ ∀ k, A.Tr (ρ k) (w k) (ρ (k + 1)) := by
-  classical
-  have hback : ∀ d k q', q' ∈ P (k + d) → ∃ q ∈ P k, PathIn A w P q k q' d := by
-    intro d
-    induction d with
-    | zero =>
-      intro k q' hq'
-      exact ⟨q', hq', ⟨hq', rfl⟩⟩
-    | succ d ih =>
-      intro k q' hq'
-      have hq'1 : q' ∈ P (k + d + 1) := by simpa only [Nat.add_assoc] using hq'
-      obtain ⟨q₁, hq₁P, hstep⟩ := hpred (k + d) q' hq'1
-      obtain ⟨q₀, hq₀P, hpath⟩ := ih k q₁ hq₁P
-      exact ⟨q₀, hq₀P, pathIn_trans hpath ⟨hq₁P, q', hstep, ⟨hq'1, rfl⟩⟩⟩
-  have hex_live0 : ∃ q₀ ∈ P 0, ¬ Endangered A w P q₀ 0 := by
-    have hseq : ∀ d : ℕ, ∃ q₀ ∈ P 0, ∃ q' : Q, PathIn A w P q₀ 0 q' d := by
-      intro d
-      obtain ⟨q', hq'⟩ := hne d
-      obtain ⟨q₀, hq₀, hpath⟩ := hback d 0 q' (by simpa only [Nat.zero_add] using hq')
-      exact ⟨q₀, hq₀, q', hpath⟩
-    choose seq hseqP hseqPath using hseq
-    obtain ⟨q₀, _, hq₀inf⟩ :=
-      (ωSequence.frequently_in_finite_type (s := Set.univ) (xs := ⟨seq⟩)).mp
-        (Frequently.of_forall fun _ => Set.mem_univ _)
-    simp only [ωSequence.get_fun, frequently_atTop] at hq₀inf
-    obtain ⟨d₀, _, hd₀⟩ := hq₀inf 0
-    refine ⟨q₀, hd₀ ▸ hseqP d₀, fun ⟨B, hB⟩ => ?_⟩
-    obtain ⟨d, hdB, hd⟩ := hq₀inf B
-    obtain ⟨q', hpath⟩ := hseqPath d
-    exact hB d hdB q' (hd ▸ hpath)
-  obtain ⟨q₀, hq₀P, hq₀live⟩ := hex_live0
-  let stepLive : ∀ k, {q // q ∈ P k ∧ ¬ Endangered A w P q k} →
-      {q // q ∈ P (k + 1) ∧ ¬ Endangered A w P q (k + 1)} := fun k s =>
-    let h := exists_nonEndangered_step A w P s.property.2
-    ⟨Classical.choose h, (Classical.choose_spec h).2⟩
-  let seq : ∀ k, {q // q ∈ P k ∧ ¬ Endangered A w P q k} :=
-    Nat.rec ⟨q₀, hq₀P, hq₀live⟩ stepLive
-  refine ⟨fun k => (seq k).val, fun k => (seq k).property.1, fun k => ?_⟩
-  exact (Classical.choose_spec (exists_nonEndangered_step A w P (seq k).property.2)).1
-
 end Cslib.Automata.Omega
 
 namespace Cslib.Automata.NA.Buchi
@@ -621,13 +591,14 @@ over any alphabet `α` (including empty `Q` and empty or infinite `α`). -/
     have hanti : ∀ k, (ρ (k + 1)).val ≤ (ρ k).val := fun k => by
       obtain ⟨ρ', hρ', hle⟩ := (hstep k).2.1 (r k) (r (k + 1)) (ρ k) (hρ k) (hrstep k)
       exact Option.some.inj ((hρ (k + 1)).symm.trans hρ') ▸ hle
-    obtain ⟨k₀, hk₀⟩ := nat_antitone_eventually_const (f := fun k => (ρ k).val) hanti
+    obtain ⟨k₀, hk₀⟩ := WellFoundedLT.antitone_chain_condition
+      (antitone_nat_of_succ_le (f := fun k => (ρ k).val) hanti)
     obtain ⟨k₁, hk₁, hacc₁⟩ := frequently_atTop.mp hrinf k₀
     have heven_k₁ : Even (ρ k₁).val :=
       (match k₁ with | 0 => h0.1 | k + 1 => (hstep k).1 : A.IsAcceptEven (g k₁))
         (r k₁) hacc₁ (ρ k₁) (hρ k₁)
     have heven_ge : ∀ k ≥ k₀, Even (ρ k).val := fun k hk =>
-      (hk₀ k hk).symm ▸ (hk₀ k₁ hk₁) ▸ heven_k₁
+      (hk₀ k hk) ▸ (hk₀ k₁ hk₁).symm ▸ heven_k₁
     obtain ⟨t₁, ht₁, ht₁_empty⟩ := hinf k₀
     obtain ⟨t₂, ht₂, ht₂_empty⟩ := hinf (t₁ + 1)
     have hoblig : ∀ d : ℕ, o (t₁ + 1 + d) (r (t₁ + 1 + d)) = true := by
@@ -722,7 +693,8 @@ over any alphabet `α` (including empty `Q` and empty or infinite `α`). -/
         · obtain ⟨q, hq⟩ := hPne d
           exact (Bool.false_ne_true ((hall q).symm.trans hq)).elim
         · exact ((hiff q').mp hq'1).1
-      obtain ⟨ρ, hρP, hρstep⟩ := exists_inf_path_in_pred_closed A (w.drop N) P hPne hPpred
+      obtain ⟨ρ, hρP, hρstep⟩ :=
+        A.toLTS.exists_omegaExecution_in_pred_closed (w.drop N) P hPne hPpred
       have hρrank : ∀ d, ∃ r : Fin (2 * Fintype.card Q + 1),
           g (N + 1 + d) (ρ (d + 1)) = some r ∧ Even r.val := fun d => by
         have hq' : o (N + d + 1) (ρ (d + 1)) = true := by
@@ -741,14 +713,15 @@ over any alphabet `α` (including empty `Q` and empty or infinite `α`). -/
         have hr'eq : g (N + 1 + (d + 1)) (ρ (d + 2)) = some r' := by
           simpa only [Nat.add_assoc] using hr'
         exact Option.some.inj ((hrSeq (d + 1)).symm.trans hr'eq) ▸ hle
-      obtain ⟨d₀, hd₀⟩ := nat_antitone_eventually_const (f := fun d => (rSeq d).val) hrAnti
+      obtain ⟨d₀, hd₀⟩ := WellFoundedLT.antitone_chain_condition
+        (antitone_nat_of_succ_le (f := fun d => (rSeq d).val) hrAnti)
       let m := (rSeq d₀).val
       obtain ⟨_, hmem0, hnot0⟩ := hg_some (N + 1 + d₀) (ρ (d₀ + 1)) (rSeq d₀) (hrSeq d₀)
       simp only [kvLayer, hrEven d₀, ↓reduceIte, Set.mem_ofPred_eq, not_and, not_not] at hnot0
       obtain ⟨B, hB⟩ := hnot0 hmem0
       have hmem_at : ∀ t, ρ (d₀ + 1 + t) ∈ kvLayer A w m (N + 1 + d₀ + t) := fun t => by
         have h := (hg_some _ _ _ (hrSeq (d₀ + t))).2.1
-        rw [hd₀ (d₀ + t) (by omega)] at h
+        rw [← hd₀ (d₀ + t) (by omega)] at h
         simpa only [Nat.add_assoc, Nat.add_comm 1 t] using h
       have hpath_all : ∀ len : ℕ,
           PathIn A w (kvLayer A w m) (ρ (d₀ + 1)) (N + 1 + d₀) (ρ (d₀ + 1 + len)) len := by
@@ -1342,37 +1315,13 @@ theorem exists_fin_nba_complement_ge_pred_factorial {m : ℕ} (hm : 1 ≤ m) :
         dsimp only
         omega
   }
-  let A : NA.Buchi (Fin m) (Fin m) := {
-    Tr := fun q a q' => (michelNBA n).Tr (e.symm q) (e.symm a) (e.symm q')
-    start := Set.univ
-    accept := {q | e.symm q ∈ (michelNBA n).accept}
-  }
+  let A : NA.Buchi (Fin m) (Fin m) := ((michelNBA n).reindex e).preimage e.symm
   refine ⟨A, fun Q _ B hB => ?_⟩
-  let B' : NA.Buchi Q (Option (Fin n)) := {
-    Tr := fun q a q' => B.Tr q (e a) q'
-    start := B.start
-    accept := B.accept
-  }
-  have hB'_eq : language B' = (language (michelNBA n))ᶜ := by
-    apply ωLanguage.mem_ext
-    intro w
-    have hA_iff : w.map e ∈ language A ↔ w ∈ language (michelNBA n) := by
-      constructor
-      · rintro ⟨r, ⟨_, hstep⟩, hinf⟩
-        refine ⟨r.map e.symm, ⟨trivial, fun k => ?_⟩, hinf⟩
-        have hs := hstep k
-        simp only [A, ωSequence.get_map, Equiv.symm_apply_apply] at hs
-        exact hs
-      · rintro ⟨r, ⟨_, hstep⟩, hinf⟩
-        refine ⟨r.map e, ⟨trivial, fun k => ?_⟩, hinf.mono fun k hacc => ?_⟩
-        · simp only [A, ωSequence.get_map, Equiv.symm_apply_apply]
-          exact hstep k
-        · simp only [A, Set.mem_ofPred_eq, ωSequence.get_map, Equiv.symm_apply_apply]
-          exact hacc
-    have hB_iff : w ∈ language B' ↔ w.map e ∈ language B :=
-      ⟨fun ⟨r, ⟨h0, hs⟩, hi⟩ => ⟨r, ⟨h0, hs⟩, hi⟩, fun ⟨r, ⟨h0, hs⟩, hi⟩ => ⟨r, ⟨h0, hs⟩, hi⟩⟩
-    rw [hB_iff, hB, ωLanguage.mem_compl, ωLanguage.mem_compl, hA_iff]
-  exact michel_complement_card_ge_factorial n B' hB'_eq
+  have hB'_eq : language (B.preimage e) = (language (michelNBA n))ᶜ := by
+    rw [NA.Buchi.preimage_language_eq, hB, NA.Buchi.preimage_language_eq,
+      NA.Buchi.reindex_language_eq, ωLanguage.preimage_compl, ← ωLanguage.preimage_comp,
+      Equiv.symm_comp_self, ωLanguage.preimage_id]
+  exact michel_complement_card_ge_factorial n (B.preimage e) hB'_eq
 
 /-- Tight `2^{Θ(n log n)}` Büchi complementation state-complexity pincer combining
 Kupferman–Vardi and Michel. -/

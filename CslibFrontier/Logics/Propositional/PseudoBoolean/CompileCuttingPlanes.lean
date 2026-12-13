@@ -195,7 +195,7 @@ theorem Dominates.represents_div {c : PBConstr} {I : Ineq ℕ} (hc : c.Dominates
     have h1 : (d : ℤ) ≤ k * ceilDiv d k := by exact_mod_cast le_mul_ceilDiv d hk
     have h2 : (k : ℤ) * ceilDiv d k < d + k := by exact_mod_cast VeriPB.mul_ceilDiv_lt d hk
     have h3 : (negSum ts : ℤ) = k * negSum u := by exact_mod_cast hns
-    refine Ineq.div_eq_of hk hcoeff ?_ ?_
+    refine Ineq.div_eq_of hcoeff ?_ ?_
     · simp only [toIneq_eq]
       rw [h3]
       simp only [mul_sub]

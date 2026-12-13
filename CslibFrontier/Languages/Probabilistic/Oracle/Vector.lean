@@ -27,6 +27,7 @@ Execution (`ProbOracleComp.run`), simulation (`ProbOracleComp.simulate`), syntac
 ## Main results
 
 * `Cslib.OracleComp.evalPure_pi`: deterministic evaluation reads each tuple coordinate.
+* `Cslib.OracleComp.pi_pure`: `OracleComp.pi` of pure coordinate programs is `pure`.
 * `Cslib.OracleComp.isCostBounded_pi_sum`, `Cslib.OracleComp.isCostBounded_pi`: heterogeneous
   and uniform cost budgets add along `OracleComp.pi`.
 * `Cslib.ProbOracleComp.run_pi`, `Cslib.ProbOracleComp.run_pi_query`: running `OracleComp.pi`
@@ -58,6 +59,16 @@ theorem evalPure_pi {ι : Type*} {spec : OracleSpec ι} {m : ℕ} {β : Fin m �
   | succ m ih =>
     simp only [pi_succ, evalPure_bind, evalPure_map, ih]
     exact Fin.cons_self_tail (fun i => evalPure h (programs i))
+
+/-- `OracleComp.pi` of pure coordinate programs is `pure`. -/
+theorem pi_pure {m : ℕ} {ι : Type*} {spec : OracleSpec ι} {α : Fin m → Type*}
+    (a : (i : Fin m) → α i) :
+    OracleComp.pi (spec := spec) (fun i => pure (a i)) = pure a := by
+  induction m with
+  | zero => exact congrArg pure (funext fun i => i.elim0)
+  | succ m ih =>
+    rw [OracleComp.pi_succ, pure_bind, ih (fun i => a i.succ), map_pure]
+    exact congrArg pure (Fin.cons_self_tail a)
 
 /-- Heterogeneous budgets add along `OracleComp.pi`: if coordinate program `i` costs at most
 `c i`, the tuple costs at most `∑ i, c i`. -/
