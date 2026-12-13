@@ -22,41 +22,48 @@ import Mathlib.Tactic.Ring
 /-!
 # Simulating statistical query learners under random classification noise
 
+This module provides unregistered finite-sample semantic simulation steps after [Kearns1998]
+advancing `#2910` (matching the unregistered sibling
+`CslibFrontier.MachineLearning.StatisticalQuery.Simulation`), without claiming registered cited
+theorem or lemma endpoints from [Kearns1998].
+
 In the random classification noise model [AngluinLaird1988], each labelled example `(x, c x)` from
 `D` has its label flipped independently with probability `η` (`noisyLabelled`). Any
-`[-1, 1]`-valued statistical query `φ` can be estimated via the debiased estimator
-`rcnEstimator η φ x y = ((1 - η) * φ x y - η * φ x (!y)) / (1 - 2 * η)`, the linear-channel form
-of [Kearns1998, Lemma 2]: it is unbiased for `η ∈ [0, 1] \ {1 / 2}`
-(`expect_noisyLabelled_rcnEstimator`), bounded by `1 / (1 - 2 * η)` for `0 ≤ η < 1 / 2`
-(`abs_rcnEstimator_le`), and has misspecified-rate bias at most `2 * |η' - η| / (1 - 2 * η')` for
-`η' < 1 / 2` (`abs_expect_noisyLabelled_rcnEstimator_sub_le`).
+`[-1, 1]`-valued statistical query `φ` can be estimated via the linear-channel debiased estimator
+`rcnEstimator η φ x y = ((1 - η) * φ x y - η * φ x (!y)) / (1 - 2 * η)` (after [Kearns1998]): it
+is unbiased for `η ∈ [0, 1] \ {1 / 2}` (`expect_noisyLabelled_rcnEstimator`), bounded by
+`1 / (1 - 2 * η)` for `0 ≤ η < 1 / 2` (`abs_rcnEstimator_le`), and has misspecified-rate bias at
+most `2 * |η' - η| / (1 - 2 * η')` for `η' < 1 / 2`
+(`abs_expect_noisyLabelled_rcnEstimator_sub_le`).
 
 For known `η ∈ [0, 1] \ {1 / 2}`, answering each of at most `q` queries from a fresh block of
 `m > 0` noisy examples (`simulateNoisy`) succeeds with clean disagreement at most `ε` except with
 probability at most `2 * q * exp (-m * (1 - 2 * η)² * τ² / 2)`
 (`Learns.toOuterMeasure_lt_disagreement_simulateNoisy_le`).
 
-For unknown `η ≤ η_b < 1 / 2` [Kearns1998, Theorem 3], `simulateUnknownNoise` runs `simulateNoisy`
-across a uniform midpoint grid of `K` candidate rates in `[0, η_b]` (`noiseRateGrid`) on shared
-training blocks of size `m > 0` and selects the candidate minimizing empirical miscount on an
-independent noisy validation sample of size `m_test`. By `noisyDisagreement_eq`, if `A` learns `C`
-with tolerance `τ` and error `ε / 2` and `2 * η_b ≤ K * (1 - 2 * η_b) * τ`, the output has clean
-disagreement above `ε` with probability at most
+For unknown `η ≤ η_b < 1 / 2` (following the grid-search and validation scheme of [Kearns1998]),
+`simulateUnknownNoise` runs `simulateNoisy` across a uniform midpoint grid of `K` candidate rates
+in `[0, η_b]` (`noiseRateGrid`) on shared training blocks of size `m > 0` and selects the candidate
+minimizing empirical miscount on an independent noisy validation sample of size `m_test`. By
+`noisyDisagreement_eq`, if `A` learns `C` with tolerance `τ` and error `ε / 2` and
+`2 * η_b ≤ K * (1 - 2 * η_b) * τ`, the output has clean disagreement above `ε` with probability at
+most
 `2 * q * exp (-m * (1 - 2 * η_b)² * τ² / 8) + 2 * K * exp (-m_test * (1 - 2 * η_b)² * ε² / 8)`
 (`Learns.toOuterMeasure_lt_disagreement_simulateUnknownNoise_le`).
 
-### Scope relative to [Kearns1998, Lemma 2, Theorem 3]
+### Scope and model boundaries
 
-* Queries are `[-1, 1]`-valued `Query X` (containing Kearns's `{0, 1}` predicates), and simulation
-  uses fresh blocks per query [Reyzin2020, Section 2.1] as in
-  `CslibFrontier.MachineLearning.StatisticalQuery.Simulation` rather than Kearns's single-sample
-  union bound.
+* Queries are `[-1, 1]`-valued `Query X` (containing `{0, 1}` predicates), and simulation uses
+  fresh blocks per query [Reyzin2020, Section 2.1] as in
+  `CslibFrontier.MachineLearning.StatisticalQuery.Simulation` rather than a single-sample union
+  bound.
 * Learners are deterministic query-bounded semantic `OracleComp` programs with no running-time
   bound (`selectMinMiscount` is noncomputable via `Function.argminOn`).
 * Learning is formalized over a fixed finite distribution `D : PMF X` (`[Fintype X]`) rather than
   distribution-free PAC learning.
 * The theorems give finite-sample exponential failure-probability bounds in `(m, m_test, K)` rather
-  than an asymptotic polynomial sample-complexity or running-time theorem.
+  than asymptotic polynomial sample-complexity or running-time theorems, and are left unregistered
+  alongside `CslibFrontier.MachineLearning.StatisticalQuery.Simulation`.
 
 ## Main definitions
 
@@ -153,10 +160,10 @@ theorem noisyDisagreement_eq [Fintype X] (D : PMF X) (c h : X → Bool) {η : �
   refine sum_congr rfl fun x _ => congrArg ((D x).toReal * ·) ?_
   cases h x <;> cases c x <;> simp <;> ring
 
-/-! ### Debiased estimator (Kearns 1998, Lemma 2) -/
+/-! ### Debiased estimator -/
 
-/-- Kearns's debiased estimator for a statistical query `φ` under random classification noise of
-rate `η` [Kearns1998, Lemma 2], stated for `[-1, 1]`-valued queries. -/
+/-- Debiased linear-channel estimator (after [Kearns1998]) for a `[-1, 1]`-valued statistical query
+`φ` under random classification noise of rate `η`. -/
 @[expose] noncomputable def rcnEstimator (η : ℝ) (φ : Query X) (x : X) (y : Bool) : ℝ :=
   ((1 - η) * φ x y - η * φ x (!y)) / (1 - 2 * η)
 
@@ -178,7 +185,7 @@ private theorem expect_noisyLabelled_rcnEstimator_sub [Fintype X] (D : PMF X) (c
   simp only [rcnEstimator, Bool.not_not, ← mul_sub, hpt]
   ring
 
-/-- **Unbiasedness of `rcnEstimator`** [Kearns1998, Lemma 2]: under random classification noise of
+/-- **Unbiasedness of `rcnEstimator`** (after [Kearns1998]): under random classification noise of
 rate `η ∈ [0, 1] \ {1 / 2}`, the debiased estimator has expectation `expect D c φ`. -/
 theorem expect_noisyLabelled_rcnEstimator [Fintype X] (D : PMF X) (c : X → Bool) (φ : Query X)
     {η : ℝ} (hη0 : 0 ≤ η) (hη1 : η ≤ 1) (hη : η ≠ 1 / 2) :
@@ -231,7 +238,7 @@ private theorem abs_expect_noisyLabelled_rcnEstimator_sub_le_abs [Fintype X] (D 
       _ = 2 := by rw [← sum_mul, PMF.sum_toReal, one_mul]
   exact (mul_le_mul_of_nonneg_left hsum (by positivity)).trans_eq (by ring)
 
-/-- **Misspecified noise-rate bias** [Kearns1998, Lemma 2]: evaluating `rcnEstimator η'`
+/-- **Misspecified noise-rate bias** (after [Kearns1998]): evaluating `rcnEstimator η'`
 (`η' < 1 / 2`) under true noise rate `η ∈ [0, 1]` introduces bias at most
 `2 * |η' - η| / (1 - 2 * η')`. -/
 theorem abs_expect_noisyLabelled_rcnEstimator_sub_le [Fintype X] (D : PMF X) (c : X → Bool)
@@ -390,11 +397,12 @@ private theorem toOuterMeasure_lt_disagreement_simulateNoisy_of_bias_le [Fintype
         toOuterMeasure_empirical_rcn_notMem_le D c m hm ψ hη0 hη1 hγ
   simpa only [simulateNoisy, Set.mem_ofPred_eq, not_le] using hsim
 
-/-- **Simulating statistical queries under known random classification noise** [Kearns1998,
-Lemma 2] [AngluinLaird1988]: if `A` learns `C` under `D` from at most `q` queries of tolerance
-`τ ≥ 0` with error `ε`, running `simulateNoisy η` (`η ∈ [0, 1] \ {1 / 2}`) on `q` independent
-blocks of `m > 0` examples from `noisyLabelled D c η` gives clean disagreement above `ε` with
-probability at most `2 * q * exp (-m * (1 - 2 * η)² * τ² / 2)`. -/
+/-- **Simulating statistical queries under known random classification noise** (unregistered
+finite-sample semantic simulation step after [Kearns1998] and [AngluinLaird1988]): if `A` learns
+`C` under `D` from at most `q` queries of tolerance `τ ≥ 0` with error `ε`, running
+`simulateNoisy η` (`η ∈ [0, 1] \ {1 / 2}`) on `q` independent blocks of `m > 0` examples from
+`noisyLabelled D c η` gives clean disagreement above `ε` with probability at most
+`2 * q * exp (-m * (1 - 2 * η)² * τ² / 2)`. -/
 theorem Learns.toOuterMeasure_lt_disagreement_simulateNoisy_le [Fintype X] {A : Algorithm X}
     {D : PMF X} {C : ConceptClass X Bool} {τ ε : ℝ} (hA : Learns A D C τ ε) {q : ℕ}
     (hq : OracleComp.IsQueryBounded A q) (hτ : 0 ≤ τ) {c : X → Bool} (hc : c ∈ C)
@@ -405,7 +413,7 @@ theorem Learns.toOuterMeasure_lt_disagreement_simulateNoisy_le [Fintype X] {A : 
   toOuterMeasure_lt_disagreement_simulateNoisy_of_bias_le hA hq hc hη0 hη1 hη0 hη1 hη hτ
     (by simp) m hm
 
-/-! ### Unknown-noise-rate simulation (Kearns 1998, Theorem 3) -/
+/-! ### Unknown-noise-rate simulation -/
 
 /-- The `j`-th midpoint `((j : ℝ) + 1 / 2) * η_b / K` of the uniform grid on `[0, η_b]`. -/
 @[expose] noncomputable def noiseRateGrid (η_b : ℝ) (K : ℕ) (j : Fin K) : ℝ :=
@@ -538,9 +546,9 @@ theorem toOuterMeasure_lt_disagreement_selectMinMiscount_le [Fintype X] (D : PMF
         rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
 
 /-- Run the statistical query learner `A` under an unknown classification noise rate bounded by
-`η_b`: evaluate `simulateNoisy` on `train` across all `K` candidate noise rates of
-`noiseRateGrid η_b K` and return the candidate minimizing empirical miscount on `test`
-[Kearns1998, Theorem 3]. -/
+`η_b` (grid-search and validation scheme after [Kearns1998]): evaluate `simulateNoisy` on `train`
+across all `K` candidate noise rates of `noiseRateGrid η_b K` and return the candidate minimizing
+empirical miscount on `test`. -/
 @[expose] noncomputable def simulateUnknownNoise {m m_test : ℕ} (η_b : ℝ) {K : ℕ} (hK : 0 < K)
     (q : ℕ) (train : Fin q → Fin m → X × Bool) (test : Fin m_test → X × Bool)
     (A : Algorithm X) : X → Bool :=
@@ -558,13 +566,13 @@ private theorem ennreal_exp_half_le_eighth {m : ℕ} {a b r : ℝ} (ha : 0 ≤ a
   have hcoef : 0 ≤ (m : ℝ) * r ^ 2 := by positivity
   nlinarith
 
-/-- **Simulating statistical queries under unknown random classification noise**
-[Kearns1998, Theorem 3] [AngluinLaird1988]: if `A` learns `C` under `D` from at most `q` queries
-of tolerance `τ` with error `ε / 2`, then for any noise-rate upper bound `η_b < 1 / 2` and grid
-size `K > 0` satisfying `2 * η_b ≤ K * (1 - 2 * η_b) * τ`, running `simulateUnknownNoise` on `q`
-training blocks of size `m > 0` and an independent validation sample of size `m_test` drawn from
-`noisyLabelled D c η` succeeds with clean disagreement at most `ε` for every `η ∈ [0, η_b]`, except
-with probability at most
+/-- **Simulating statistical queries under unknown random classification noise** (unregistered
+finite-sample semantic simulation step after [Kearns1998] and [AngluinLaird1988]): if `A` learns
+`C` under `D` from at most `q` queries of tolerance `τ` with error `ε / 2`, then for any noise-rate
+upper bound `η_b < 1 / 2` and grid size `K > 0` satisfying `2 * η_b ≤ K * (1 - 2 * η_b) * τ`,
+running `simulateUnknownNoise` on `q` training blocks of size `m > 0` and an independent validation
+sample of size `m_test` drawn from `noisyLabelled D c η` succeeds with clean disagreement at most
+`ε` for every `η ∈ [0, η_b]`, except with probability at most
 `2 * q * exp (-m * (1 - 2 * η_b)² * τ² / 8) + 2 * K * exp (-m_test * (1 - 2 * η_b)² * ε² / 8)`. -/
 theorem Learns.toOuterMeasure_lt_disagreement_simulateUnknownNoise_le [Fintype X] {A : Algorithm X}
     {D : PMF X} {C : ConceptClass X Bool} {τ ε : ℝ} (hA : Learns A D C τ (ε / 2)) {q : ℕ}
