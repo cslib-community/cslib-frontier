@@ -1532,6 +1532,16 @@ example (C : Finset (Fin 1)) :
       (Machine.isReplyBounded_gDummyAdversary 1 _ coinSetupInterface)
       (auxXorCoinEnv_isPPT _) C
 
+example :
+    (GlobalPort.bindEnv (B := netSpec Unit Bool) _root_.id
+      (auxXorCoinEnv (AdvQ := Unit) (AdvR := Unit))).IsPPT
+      coinPartyPort unitPort coinSetupInterface :=
+  GlobalPort.isPPT_bindEnv
+    ⟨_root_.id, fun _ r => r, _root_.id, fun _ w => w, fun _ w => w,
+      fun _ => rfl, fun _ => rfl, fun _ _ => rfl, by realize_ppt, by realize_ppt⟩
+    rfl (fun _ _ => HEq.rfl) (by realize_ppt) (fun _ _ _ => List.length_take_le _ _)
+    (auxXorCoinEnv_isPPT unitPort)
+
 end StrictPPTGlobalSetup
 
 end CslibFrontierTests.Crypto.UCGlobalSetup
