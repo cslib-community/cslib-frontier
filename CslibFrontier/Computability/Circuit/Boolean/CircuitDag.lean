@@ -76,29 +76,32 @@ instance : DagCodeFamily (List (List (Op × List ℕ) × List ℕ)) := ⟨fun l 
 /-- The wire of a substitution output on `n` inputs: an input keeps its number, and the constants
 `false` and `true` are the two gates `n` and `n + 1` in this raw convention. Agreement with
 `substituteCircuit` requires a separate proof. -/
-def dagSubstWire (n : ℕ) (x : ℕ ⊕ Bool) : ℕ :=
+@[expose] def dagSubstWire (n : ℕ) (x : ℕ ⊕ Bool) : ℕ :=
   x.elim id fun b => n + if b then 1 else 0
 
 /-- Raw propagation gates after `processed` records, without a typed circuit comparison. -/
-def dagPropagateGates (count : ℕ) : ℕ → List (Op × List ℕ)
+@[expose] def dagPropagateGates (count : ℕ) : ℕ → List (Op × List ℕ)
   | 0 => [(.const false, [])]
   | j + 1 => dagPropagateGates count j ++
       [(.and, [count + j, 2 * count + 2 * j]), (.or, [j, 2 * count + 2 * j + 1])]
 
 /-- Raw propagation code. Agreement with `propagateCircuit` is a separate question. -/
-def dagPropagateCode (count : ℕ) : List (Op × List ℕ) × List ℕ :=
+@[expose] def dagPropagateCode (count : ℕ) : List (Op × List ℕ) × List ℕ :=
   (dagPropagateGates count count, (List.range count).map fun j => 2 * count + 2 * (j + 1))
 
+/-- Processing each record adds two gates after the initial constant. -/
 @[simp] theorem length_dagPropagateGates (count processed : ℕ) :
     (dagPropagateGates count processed).length = 1 + 2 * processed := by
   induction processed with
   | zero => rfl
   | succ j ih => simp [dagPropagateGates, ih]; omega
 
+/-- The full propagation code has two gates per record and one constant. -/
 @[simp] theorem length_dagPropagateCode (count : ℕ) :
     (dagPropagateCode count).1.length = 1 + 2 * count :=
   length_dagPropagateGates count count
 
+/-- The propagation code has one output per record. -/
 @[simp] theorem length_dagPropagateCode_outputs (count : ℕ) :
     (dagPropagateCode count).2.length = count := by
   simp [dagPropagateCode]
