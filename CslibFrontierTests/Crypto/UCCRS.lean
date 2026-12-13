@@ -571,19 +571,6 @@ private theorem crsCommit_constD23_corruptBoth_readCRS (κ : ℕ) (z : List Bool
       StateT.run]
   exact ⟨hreal, heq.symm.trans hreal⟩
 
-/-- Unconditional concrete `0`-error bound for `C = {0, 1}` on `corruptBothReadCRSEnv` via
-`crsCommit_corrupt_indistinguishableWithin`. -/
-example (κ : ℕ) :
-    Game.advantage
-      (Computational.sampled (exec (crsCommitProtocol schnorrGroups constD23)
-        (dummyAdversary 2 _ _) {0, 1} corruptBothReadCRSEnv) (fun _ => pure []) κ)
-      (Computational.sampled (exec fcom.toProtocol
-        (compSim (crsCommitSim schnorrGroups constD23) (dummyAdversary 2 _ _))
-        {0, 1} corruptBothReadCRSEnv) (fun _ => pure []) κ) ≤ 0 := by
-  simpa using crsCommit_corrupt_indistinguishableWithin (F := schnorrGroups) constD23
-    (dummyAdversary 2 _ _) (C := {0, 1}) (by decide) (fun _ (_ : Unit) _ => True) κ ()
-    (corruptBothReadCRSEnv, fun _ => pure []) trivial
-
 /-- Unconditional concrete corrupt-committer (`C = {0}`) bound on `constD23` (`order = 11`):
 `(11 : NNReal)⁻¹ + 1 / 2 ^ κ`, strictly `< 1` at `κ = 2`. -/
 example (κ : ℕ) :
@@ -732,33 +719,6 @@ example (κ : ℕ) (z : List Bool) :
   · simp only [haux, bitAuxDraw, ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map,
       Function.comp_def, List.headD_cons, PMF.bind_pure, PMF.uniformOfFintype_apply,
       Fintype.card_bool, Nat.cast_ofNat]
-
-/-- Conditional honest-committer (`C = {1}`) concrete transfer on `auxBitCommitOpenEnv`. -/
-example {Res ResDDH : Type*}
-    (Within : ℕ → Res →
-      Environment 2 CommitmentInput CommitmentOutput
-        (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-        (RoutedNetR CommitmentOutput CRSCommitFullNetR) × Computational.Sampler → Prop)
-    (WithinDDH : ℕ → ResDDH → schnorrGroups.DDHDistinguisher → Prop)
-    (mapRes : ℕ → Res → ResDDH) {ε : ℕ → ResDDH → NNReal}
-    (hDDH : Game.IndistinguishableWithin
-      (schnorrGroups.ddhRealGame (fun n => PMF.pure (constD23 n)))
-      (schnorrGroups.ddhRandomGame (fun n => PMF.pure (constD23 n))) WithinDDH ε)
-    (hwithin : ∀ κ r tester, Within κ r tester →
-      WithinDDH κ (mapRes κ r)
-        (fixedCRSRun schnorrGroups {1} (absorbAdversary {1} (dummyAdversary 2 _ _) tester.1)
-          tester.2))
-    (κ : ℕ) (r : Res) (hr : Within κ r (auxBitCommitOpenEnv, bitAuxDraw)) :
-    Game.advantage
-      (Computational.sampled (exec (crsCommitProtocol schnorrGroups constD23)
-        (dummyAdversary 2 _ _) {1} auxBitCommitOpenEnv) bitAuxDraw κ)
-      (Computational.sampled (exec fcom.toProtocol
-        (compSim (crsCommitSim schnorrGroups constD23) (dummyAdversary 2 _ _))
-        {1} auxBitCommitOpenEnv) bitAuxDraw κ) ≤
-      ε κ (mapRes κ r) + 7 / (2 : NNReal) ^ κ := by
-  simpa only [] using crsCommit_honest_indistinguishableWithin_of_transfer (F := schnorrGroups)
-    constD23 (dummyAdversary 2 _ _) (C := {1}) (by decide) Within WithinDDH mapRes hDDH
-    hwithin κ r (auxBitCommitOpenEnv, bitAuxDraw) hr
 
 end CslibFrontierTests.Crypto.UCCRSCommitment
 

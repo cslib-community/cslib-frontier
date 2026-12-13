@@ -137,8 +137,7 @@ theorem crsCommit_honest_indistinguishableWithin_of_transfer {F : PrimeOrderGrou
   intro κ r tester hw
   dsimp only
   rw [crsCommit_advantage_eq_dummy d A C tester.1 tester.2 κ]
-  have hle := advantage_crsCommit_dummy_le F d C (absorbAdversary C A tester.1) tester.2 κ
-  simp only [h0, ↓reduceIte] at hle
-  exact hle.trans (add_le_add (hDDH κ (mapRes κ r) _ (hwithin κ r tester hw)) le_rfl)
+  exact (advantage_crsCommit_honestCommitter_le F d h0 (absorbAdversary C A tester.1) tester.2
+    κ).trans (add_le_add (hDDH κ (mapRes κ r) _ (hwithin κ r tester hw)) le_rfl)
 
 end Cslib.Crypto.Protocols.UC

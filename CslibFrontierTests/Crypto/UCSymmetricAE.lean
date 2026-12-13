@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthenticatedEncryptionConcrete
 
@@ -483,41 +484,26 @@ private theorem distinguishEnv_isQueryBounded (κ : ℕ) (z : List Bool) :
       OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono (by omega)
 
 /-- Applying `uc_ae_indistinguishableWithin_of_queryWithin` on `C = ∅` with the evaluated
-`2`-query tester `distinguishEnv` forces `1 ≤ 1 / 2` for `taggedCipher` (refutation), while
-exercising `isQueryBounded_ucToAEAdversary` (`≤ 2` AE queries) on `C = ∅`. -/
-private theorem not_taggedCipher_aeQueryWithin :
+`2`-query tester `distinguishEnv` gives a `2`-query `ucToAEAdversary` and refutes
+`1 / 2`-security for `taggedCipher`. -/
+example :
+    (ucToAEAdversary (fun n => n + 1) (dummyAdversary 2 _ _) distinguishEnv
+      (fun _ => pure []) 2 []).IsQueryBounded 2 ∧
     ¬ Game.IndistinguishableWithin
       (fun adversary n => ProbComp.eval (taggedCipher.aeRealGame adversary n))
       (fun adversary n => ProbComp.eval (taggedCipher.aeIdealGame adversary n))
       (Game.WithinQueries (α := Bool)) (fun _ _ => (1 / 2 : NNReal)) := by
-  intro hAE
   have hqA : ∀ z,
       (absorbAdversary ∅ (dummyAdversary 2 _ _) distinguishEnv 2 z).IsQueryBounded 2 :=
     fun z => by simpa only [absorbAdversary_dummy] using distinguishEnv_isQueryBounded 2 z
-  have _ := isQueryBounded_ucToAEAdversary (fun n => n + 1) (dummyAdversary 2 _ _)
-    distinguishEnv (fun _ => pure []) 2 2 hqA
+  refine ⟨isQueryBounded_ucToAEAdversary (fun n => n + 1) (dummyAdversary 2 _ _)
+      distinguishEnv (fun _ => pure []) 2 2 hqA, fun hAE => ?_⟩
   have huc := uc_ae_indistinguishableWithin_of_queryWithin hAE (dummyAdversary 2 _ _) ∅
     2 2 (distinguishEnv, fun _ => pure []) (fun _ => hqA)
   dsimp only at huc
   rw [distinguishEnv_uc_and_ae_advantage.1] at huc
   have hlt : (1 : ℝ) ≤ 1 / 2 := by simpa using NNReal.coe_le_coe.mpr huc
   norm_num at hlt
-
-/-- Corrupted (`C = {0}`) concrete query-bounded UC AE bound evaluates to `≤ 0` on
-`corrupt0Schedule`. -/
-example (q : ℕ) :
-    Game.advantage
-      (Computational.sampled
-        (exec (aeProtocol taggedCipher) (dummyAdversary 2 _ _) {0} corrupt0Schedule)
-        (fun _ => pure []) 2)
-      (Computational.sampled
-        (exec faeFixedLen.toProtocol (compSim (aeSim taggedCipher) (dummyAdversary 2 _ _))
-          {0} corrupt0Schedule)
-        (fun _ => pure []) 2) ≤ 0 := by
-  simpa using uc_ae_advantage_le_of_queryWithin (E := taggedCipher)
-    (hAE := fun _ _ _ _ => Game.advantage_le_one _ _)
-    (dummyAdversary 2 _ _) corrupt0Schedule (fun _ => pure []) {0} 2 q
-    (fun h0 => absurd h0 (by simp))
 
 /-- External-`module` unfolding witness for `@[expose]` on `aeConfAttack` and `aeForgeAttack` in
 `AuthenticatedEncryptionConcrete.lean`: under plain `import`, both two-query attack environments

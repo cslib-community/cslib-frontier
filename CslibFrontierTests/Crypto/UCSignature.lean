@@ -398,7 +398,7 @@ example (κ : ℕ) (z : List Bool) :
     eval_exec_fsig_sigForgerEnv forceAcceptSim freshForger κ z]
   simp [Game.advantage, Game.succProbability]
 
-/-- Exact `1:1` query preservation for `ucForger` on a `1`-query environment and unconditional
+/-- `1:1` query upper bound for `ucForger` on a `1`-query environment and unconditional
 `0`-error concrete UC signature bound when signer `0 ∈ C`. -/
 example (κ : ℕ) (pk : List Bool) :
     let Z1 : Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
