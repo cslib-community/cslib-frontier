@@ -46,8 +46,7 @@ non-halting tail loss) are verified in the `UCTypedPushSimulation` test suite.
 * `Cslib.Crypto.Protocols.UC.TypedPush.typedPush_burstSim_indistinguishableWithin`,
   `typedPush_burstSim_one_indistinguishableWithin`: concrete `k * n` step-budget scaling under
   `BurstSim S₁ S₂ k` with explicit timeout tail loss, and exact `k = 1` equivalence.
-* `Cslib.Crypto.Protocols.UC.TypedPush.ucTypedPushGame_eq_ucGame_of_withinCalls`,
-  `ucTypedPushGame_indistinguishableWithin_ucGame`,
+* `Cslib.Crypto.Protocols.UC.TypedPush.ucTypedPushGame_indistinguishableWithin_ucGame`,
   `ucTypedPushGame_indistinguishableWithin`,
   `ucTypedPushGame_compSim_indistinguishableWithin`: concrete pull-to-push step transfers lifting
   `ucGame` and `compSim` realizations over
@@ -55,7 +54,7 @@ non-halting tail loss) are verified in the `UCTypedPushSimulation` test suite.
 
 ## Interface lemmas
 
-`eval_typedPushGame_true`, `eval_typedPushTimeoutGame_true`.
+`eval_typedPushGame_true`, `eval_typedPushTimeoutGame_true`, `ucTypedPushGame_eq_ucGame`.
 
 ## References
 
@@ -89,7 +88,8 @@ variable {Node : Type} [DecidableEq Node] [FinEnum Node]
 
 /-- Acceptance probability of `typedPushGame S aux fuel` equals `(run S aux fuel).eval (some true)`.
 -/
-theorem eval_typedPushGame_true (S : TypedSystem envSig nodeSig) (aux : List Bool) (fuel : ℕ) :
+@[simp] theorem eval_typedPushGame_true (S : TypedSystem envSig nodeSig) (aux : List Bool)
+    (fuel : ℕ) :
     typedPushGame S aux fuel true = (run S aux fuel).eval (some true) := by
   rw [typedPushGame, eval_exec, PMF.map_apply, tsum_eq_single (some true)]
   · simp
@@ -99,7 +99,7 @@ theorem eval_typedPushGame_true (S : TypedSystem envSig nodeSig) (aux : List Boo
     | some b => cases b <;> simp_all
 
 /-- Timeout probability of `typedPushTimeoutGame S aux fuel` equals `(run S aux fuel).eval none`. -/
-theorem eval_typedPushTimeoutGame_true (S : TypedSystem envSig nodeSig)
+@[simp] theorem eval_typedPushTimeoutGame_true (S : TypedSystem envSig nodeSig)
     (aux : List Bool) (fuel : ℕ) :
     typedPushTimeoutGame S aux fuel true = (run S aux fuel).eval none := by
   rw [typedPushTimeoutGame, ProbComp.eval_map, PMF.map_apply, tsum_eq_single none]
@@ -169,17 +169,17 @@ variable {Node₁ Node₂ : Type} [DecidableEq Node₁] [FinEnum Node₁]
 by `tail n r` across any `{Resource : Type*}` and `Within`. -/
 theorem typedPush_burstSim_indistinguishableWithin {Resource : Type*} {k : ℕ}
     {S₁ : TypedSystem eSig₁ nSig₁} {S₂ : TypedSystem eSig₂ nSig₂}
+    {Within : ℕ → Resource → List Bool → Prop} {tail : ℕ → Resource → ℝ≥0}
     (bs : BurstSim S₁ S₂ k)
-    (hInit : ∀ aux, ∃ μ₀ : PMF (SystemState S₁ × SystemState S₂),
+    (hInit : ∀ n r aux, Within n r aux → ∃ μ₀ : PMF (SystemState S₁ × SystemState S₂),
       (∀ st ∈ μ₀.support, bs.Rel (SchedulerState.initial aux, st.1)
         (SchedulerState.initial aux, st.2)) ∧
       μ₀.map Prod.fst = (initSystem S₁).eval ∧ μ₀.map Prod.snd = (initSystem S₂).eval)
-    {Within : ℕ → Resource → List Bool → Prop} {tail : ℕ → Resource → ℝ≥0}
     (hTail : Game.SuccWithin (typedPushTimeoutGame S₁) Within tail) :
     Game.IndistinguishableWithin (typedPushGame S₁)
       (fun aux n => typedPushGame S₂ aux (k * n)) Within tail := by
   intro n r aux hw
-  have hburst := eval_run_burst_le bs aux (hInit aux)
+  have hburst := eval_run_burst_le bs aux (hInit n r aux hw)
   refine advantage_le_of_timeout_bound ?_ ?_ (hTail n r aux hw)
   · rw [eval_typedPushGame_true, eval_typedPushGame_true, Nat.mul_comm k n]
     exact (hburst.1 n true).trans le_self_add
@@ -194,16 +194,16 @@ theorem typedPush_burstSim_indistinguishableWithin {Resource : Type*} {k : ℕ}
 equal step budgets for arbitrary `{Resource : Type*}` and `Within`. -/
 theorem typedPush_burstSim_one_indistinguishableWithin {Resource : Type*}
     {S₁ : TypedSystem eSig₁ nSig₁} {S₂ : TypedSystem eSig₂ nSig₂}
+    {Within : ℕ → Resource → List Bool → Prop}
     (bs : BurstSim S₁ S₂ 1)
-    (hInit : ∀ aux, ∃ μ₀ : PMF (SystemState S₁ × SystemState S₂),
+    (hInit : ∀ n r aux, Within n r aux → ∃ μ₀ : PMF (SystemState S₁ × SystemState S₂),
       (∀ st ∈ μ₀.support, bs.Rel (SchedulerState.initial aux, st.1)
         (SchedulerState.initial aux, st.2)) ∧
-      μ₀.map Prod.fst = (initSystem S₁).eval ∧ μ₀.map Prod.snd = (initSystem S₂).eval)
-    (Within : ℕ → Resource → List Bool → Prop) :
+      μ₀.map Prod.fst = (initSystem S₁).eval ∧ μ₀.map Prod.snd = (initSystem S₂).eval) :
     Game.IndistinguishableWithin (typedPushGame S₁) (typedPushGame S₂)
       Within (fun _ _ => 0) := by
-  intro n _ aux _
-  simp only [typedPushGame, eval_exec, eval_run_burst_eq_of_one bs aux n (hInit aux),
+  intro n r aux hw
+  simp only [typedPushGame, eval_exec, eval_run_burst_eq_of_one bs aux n (hInit n r aux hw),
     Game.advantage_self, le_rfl]
 
 end BurstSimulationConcrete
@@ -219,42 +219,41 @@ section PullToPushConcrete
     (test : UCTest m In Out AdvQ AdvR) (κ : ℕ) : Game :=
   typedPushGame (ucTypedPushSystem π A test.corrupted test.env κ) test.aux (fuel κ test.aux)
 
-/-- Pointwise pull-to-push game equality under `ucWithinCalls` and sufficient scheduler fuel
-`ucPullBridgeFuel qZ tA ≤ fuel κ test.aux`. -/
-theorem ucTypedPushGame_eq_ucGame_of_withinCalls {m : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+/-- Pointwise pull-to-push game equality under external query bounds `bZ`, `tA` and sufficient
+scheduler fuel `ucPullBridgeFuel bZ tA ≤ fuel κ test.aux`. -/
+theorem ucTypedPushGame_eq_ucGame {m : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (π : UC.Protocol m In Out NetQ NetR)
     (A : UC.ExecAdversary m In Out NetQ NetR AdvQ AdvR)
-    (fuel : ℕ → List Bool → ℕ) {κ qZ tA : ℕ}
+    (fuel : ℕ → List Bool → ℕ) {κ bZ tA : ℕ}
     {test : UCTest m In Out AdvQ AdvR}
-    (hZ : ucWithinCalls κ qZ test)
+    (hZ : ProbOracleComp.IsQueryBounded (test.env κ test.aux) bZ)
     (hA : ∀ q s, ProbOracleComp.IsQueryBounded (((A κ test.corrupted).handle q).run s) tA)
-    (hfuel : ucPullBridgeFuel qZ tA ≤ fuel κ test.aux) :
+    (hfuel : ucPullBridgeFuel bZ tA ≤ fuel κ test.aux) :
     ucTypedPushGame π A fuel test κ = ucGame π A test κ :=
-  eval_exec_ucTypedPushSystem π A test.corrupted test.env κ test.aux
-    (hZ.of_le fun q => by cases q <;> simp) hA hfuel
+  eval_exec_ucTypedPushSystem π A test.corrupted test.env κ test.aux hZ hA hfuel
 
 /-- Zero-error `Game.IndistinguishableWithin` equivalence between `ucTypedPushGame` and `ucGame`
-over any `{Resource : Type*}` and `Within` satisfying `ucWithinCalls` and sufficient fuel. -/
+over any `{Resource : Type*}` and `Within` whenever every admissible test admits external query
+bounds `bZ`, `tA` meeting `ucPullBridgeFuel bZ tA ≤ fuel κ test.aux`. -/
 theorem ucTypedPushGame_indistinguishableWithin_ucGame {m : ℕ}
     {In Out NetQ NetR AdvQ AdvR : Type} {Resource : Type*}
     (π : UC.Protocol m In Out NetQ NetR)
     (A : UC.ExecAdversary m In Out NetQ NetR AdvQ AdvR)
     (fuel : ℕ → List Bool → ℕ)
     {Within : ℕ → Resource → UCTest m In Out AdvQ AdvR → Prop}
-    {bZ : ℕ → List Bool → ℕ} {tA : ℕ → ℕ}
-    (hZ : ∀ κ r test, Within κ r test → ucWithinCalls κ (bZ κ test.aux) test)
-    (hA : ∀ κ C q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) (tA κ))
-    (hfuel : ∀ κ r test, Within κ r test →
-      ucPullBridgeFuel (bZ κ test.aux) (tA κ) ≤ fuel κ test.aux) :
+    (hsuff : ∀ κ r test, Within κ r test →
+      ∃ bZ tA, ProbOracleComp.IsQueryBounded (test.env κ test.aux) bZ ∧
+        (∀ q s, ProbOracleComp.IsQueryBounded (((A κ test.corrupted).handle q).run s) tA) ∧
+        ucPullBridgeFuel bZ tA ≤ fuel κ test.aux) :
     Game.IndistinguishableWithin (ucTypedPushGame π A fuel) (ucGame π A)
       Within (fun _ _ => 0) := by
   intro κ r test hw
-  rw [ucTypedPushGame_eq_ucGame_of_withinCalls π A fuel
-    (hZ κ r test hw) (hA κ test.corrupted) (hfuel κ r test hw)]
-  simp only [Game.advantage_self, le_rfl]
+  obtain ⟨bZ, tA, hZ, hA, hfuel⟩ := hsuff κ r test hw
+  rw [ucTypedPushGame_eq_ucGame π A fuel hZ hA hfuel, Game.advantage_self]
 
 /-- Transfer any concrete `ucGame` security theorem over arbitrary `{Resource : Type*}` and
-`Within` into `ucTypedPushGame` once `fuel₁` and `fuel₂` meet the pull-to-push step thresholds. -/
+`Within` into `ucTypedPushGame` whenever every admissible test meets the pull-to-push external
+query and step-budget thresholds for `(A, fuel₁)` and `(S, fuel₂)`. -/
 theorem ucTypedPushGame_indistinguishableWithin {m : ℕ}
     {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ AdvQ AdvR : Type} {Resource : Type*}
     {π : UC.Protocol m In Out NetQ₁ NetR₁} {φ : UC.Protocol m In Out NetQ₂ NetR₂}
@@ -262,22 +261,24 @@ theorem ucTypedPushGame_indistinguishableWithin {m : ℕ}
     {S : UC.ExecAdversary m In Out NetQ₂ NetR₂ AdvQ AdvR}
     {Within : ℕ → Resource → UCTest m In Out AdvQ AdvR → Prop} {ε : ℕ → Resource → ℝ≥0}
     (hEm : Game.IndistinguishableWithin (ucGame π A) (ucGame φ S) Within ε)
-    {fuel₁ fuel₂ : ℕ → List Bool → ℕ} {bZ : ℕ → List Bool → ℕ} {tA tS : ℕ → ℕ}
-    (hZ : ∀ κ r test, Within κ r test → ucWithinCalls κ (bZ κ test.aux) test)
-    (hA : ∀ κ C q s, ProbOracleComp.IsQueryBounded (((A κ C).handle q).run s) (tA κ))
-    (hS : ∀ κ C q s, ProbOracleComp.IsQueryBounded (((S κ C).handle q).run s) (tS κ))
-    (hfuel₁ : ∀ κ r test, Within κ r test →
-      ucPullBridgeFuel (bZ κ test.aux) (tA κ) ≤ fuel₁ κ test.aux)
-    (hfuel₂ : ∀ κ r test, Within κ r test →
-      ucPullBridgeFuel (bZ κ test.aux) (tS κ) ≤ fuel₂ κ test.aux) :
+    {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
+    (hsuff₁ : ∀ κ r test, Within κ r test →
+      ∃ bZ tA, ProbOracleComp.IsQueryBounded (test.env κ test.aux) bZ ∧
+        (∀ q s, ProbOracleComp.IsQueryBounded (((A κ test.corrupted).handle q).run s) tA) ∧
+        ucPullBridgeFuel bZ tA ≤ fuel₁ κ test.aux)
+    (hsuff₂ : ∀ κ r test, Within κ r test →
+      ∃ bZ tS, ProbOracleComp.IsQueryBounded (test.env κ test.aux) bZ ∧
+        (∀ q s, ProbOracleComp.IsQueryBounded (((S κ test.corrupted).handle q).run s) tS) ∧
+        ucPullBridgeFuel bZ tS ≤ fuel₂ κ test.aux) :
     Game.IndistinguishableWithin (ucTypedPushGame π A fuel₁) (ucTypedPushGame φ S fuel₂)
       Within ε := by
-  have h1 := ucTypedPushGame_indistinguishableWithin_ucGame π A fuel₁ hZ hA hfuel₁
-  have h2 := (ucTypedPushGame_indistinguishableWithin_ucGame φ S fuel₂ hZ hS hfuel₂).symm
+  have h1 := ucTypedPushGame_indistinguishableWithin_ucGame π A fuel₁ hsuff₁
+  have h2 := (ucTypedPushGame_indistinguishableWithin_ucGame φ S fuel₂ hsuff₂).symm
   simpa only [zero_add, add_zero] using (h1.trans hEm).trans h2
 
 /-- Concrete black-box dummy-to-general pull-to-push compiler lifting `compSim S_D A` into
-`ucTypedPushGame` over arbitrary `{Resource : Type*}` and `Within`. -/
+`ucTypedPushGame` over arbitrary `{Resource : Type*}` and `Within`, preserving `r : Resource`
+dependence in `bZ κ r` and the absorbed concrete error bound. -/
 theorem ucTypedPushGame_compSim_indistinguishableWithin {m : ℕ}
     {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ AdvQ AdvR : Type} {Resource : Type*}
     {π : UC.Protocol m In Out NetQ₁ NetR₁} {φ : UC.Protocol m In Out NetQ₂ NetR₂}
@@ -289,23 +290,27 @@ theorem ucTypedPushGame_compSim_indistinguishableWithin {m : ℕ}
     (A : UC.ExecAdversary m In Out NetQ₁ NetR₁ AdvQ AdvR)
     (hA : ∀ κ C, (A κ C).IsBounded (qA κ))
     {Within : ℕ → Resource → UCTest m In Out AdvQ AdvR → Prop}
-    {bZ : ℕ → ℕ} {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
-    (hZ : ∀ κ r test, Within κ r test → ucWithinCalls κ (bZ κ) test)
+    {bZ : ℕ → Resource → ℕ} {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
+    (hZ : ∀ κ r test, Within κ r test → ucWithinCalls κ (bZ κ r) test)
     (hfuel₁ : ∀ κ r test, Within κ r test →
-      ucPullBridgeFuel (bZ κ) (qA κ) ≤ fuel₁ κ test.aux)
+      ucPullBridgeFuel (bZ κ r) (qA κ) ≤ fuel₁ κ test.aux)
     (hfuel₂ : ∀ κ r test, Within κ r test →
-      ucPullBridgeFuel (bZ κ) (ucCompSimBound (qD κ) (qA κ)) ≤ fuel₂ κ test.aux) :
+      ucPullBridgeFuel (bZ κ r) (ucCompSimBound (qD κ) (qA κ)) ≤ fuel₂ κ test.aux) :
     (∀ κ C, ((UC.compSim S_D A) κ C).IsBounded (ucCompSimBound (qD κ) (qA κ))) ∧
       Game.IndistinguishableWithin (ucTypedPushGame π A fuel₁)
         (ucTypedPushGame φ (UC.compSim S_D A) fuel₂)
-        Within (fun κ _ => ε κ (ucAbsorbBound (bZ κ) (qA κ))) := by
+        Within (fun κ r => ε κ (ucAbsorbBound (bZ κ r) (qA κ))) := by
   have hcomp := compSim_indistinguishableWithin hSD hReal A hA
-  refine ⟨hcomp.1, ucTypedPushGame_indistinguishableWithin
-    (hcomp.2.of_within (fun κ _ => bZ κ) hZ) (bZ := fun κ _ => bZ κ) hZ ?_ ?_ hfuel₁ hfuel₂⟩
-  · intro κ C q s
-    exact ((hA κ C).2 q s).of_le fun q' => by cases q' <;> simp
-  · intro κ C q s
-    exact ((hcomp.1 κ C).2 q s).of_le fun q' => by cases q' <;> simp
+  refine ⟨hcomp.1, ucTypedPushGame_indistinguishableWithin (hcomp.2.of_within bZ hZ) ?_ ?_⟩
+  · intro κ r test hw
+    exact ⟨bZ κ r, qA κ, (hZ κ r test hw).of_le fun q => by cases q <;> simp,
+      fun q s => ((hA κ test.corrupted).2 q s).of_le fun q' => by cases q' <;> simp,
+      hfuel₁ κ r test hw⟩
+  · intro κ r test hw
+    exact ⟨bZ κ r, ucCompSimBound (qD κ) (qA κ),
+      (hZ κ r test hw).of_le fun q => by cases q <;> simp,
+      fun q s => ((hcomp.1 κ test.corrupted).2 q s).of_le fun q' => by cases q' <;> simp,
+      hfuel₂ κ r test hw⟩
 
 end PullToPushConcrete
 

@@ -566,8 +566,8 @@ example :
     · rw [PMF.pure_map, relayInitState₂_pure]
     · rw [PMF.pure_map]
       exact (eval_initSystem_of_pure bufferedRelaySwapped ⟨(), fun _ => ()⟩ rfl fun _ => rfl).symm
-  have hb1 := typedPush_burstSim_one_indistinguishableWithin relaySwapBurstOne hinit1
-    (fun n (_ : Unit) _ => n = 4)
+  have hb1 := typedPush_burstSim_one_indistinguishableWithin
+    (Within := fun n (_ : Unit) _ => n = 4) relaySwapBurstOne fun _ _ aux _ => hinit1 aux
   have hbuf : typedPushGame bufferedRelaySys [] 4 true = 1 := by
     rw [eval_typedPushGame_true, bufferedRelay_run4]
     simp
@@ -608,7 +608,7 @@ example {k s : ℕ} (hk : 3 ≤ k) (hs : s < k) :
     · rw [PMF.pure_map]
       exact (eval_initSystem_of_pure (burstSlowSystem k) ⟨(), fun _ => 0⟩ rfl fun _ => rfl).symm
   have hpos := typedPush_burstSim_indistinguishableWithin (burstFastSlowSim hk)
-    hInit (Within := fun n (_ : Unit) _ => 1 ≤ n) (tail := fun _ _ => 0)
+    (fun _ _ aux _ => hInit aux) (Within := fun n (_ : Unit) _ => 1 ≤ n) (tail := fun _ _ => 0)
     fun n _ aux hn => burstFast_halts_within_one n hn aux
   have hnot : ¬ Game.IndistinguishableWithin (typedPushGame burstFastSystem)
       (fun aux n => typedPushGame (burstSlowSystem k) aux (s * n))
@@ -694,14 +694,8 @@ private theorem eval_run_tailSharp_three (m d : ℕ) (aux : List Bool) :
 private theorem unifFin_lt_prob (m d : ℕ) (hm : m ≤ d + 1) :
     ((ProbComp.unifFin d).eval.bind fun r => PMF.pure (decide (r.val < m))) true =
       (((m : ℝ≥0) / (d + 1 : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-  classical
   have hcard : (Finset.univ.filter fun r : Fin (d + 1) => r.val < m).card = m := by
-    have heq : (Finset.univ.filter fun r : Fin (d + 1) => r.val < m) =
-        Finset.image (Fin.castLE hm) Finset.univ := by
-      ext r
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
-      exact ⟨fun hr => ⟨⟨r.val, hr⟩, Fin.ext rfl⟩, fun ⟨a, ha⟩ => ha ▸ a.isLt⟩
-    rw [heq, Finset.card_image_of_injective _ (Fin.castLE_injective hm), Finset.card_fin]
+    rw [Fin.card_filter_val_lt, min_eq_right hm]
   rw [ProbComp.eval_unifFin, PMF.bind_apply, tsum_fintype]
   simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, PMF.pure_apply,
     eq_comm (a := true), decide_eq_true_eq, mul_ite, mul_one, mul_zero, ← Finset.sum_filter,
@@ -785,7 +779,7 @@ example :
   refine ⟨by norm_num,
     typedPush_fuel_indistinguishableWithin (tailSharpSystem 1 1) (fun _ => 3)
       (fun n _ _ hn => by omega) hTail,
-    typedPush_burstSim_indistinguishableWithin selfSim hInit hTail, ?_, ?_⟩
+    typedPush_burstSim_indistinguishableWithin selfSim (fun _ _ aux _ => hInit aux) hTail, ?_, ?_⟩
   · refine Game.IndistinguishableWithin.not_of_lt 1 () ([] : List Bool) rfl ?_
     rw [Nat.mul_one, (tailSharp_timeout_and_adv 1 1 (by omega) []).2.2]
     norm_num
@@ -822,10 +816,31 @@ private def echoProbeEnv : UC.Environment 1 Bool Bool Bool Bool := fun _ _ => do
   let o ← queryParty 0 true
   return o == some true
 
-private theorem echoProbe_withinCalls (κ : ℕ) : ucWithinCalls κ 1 ⟨∅, echoProbeEnv, []⟩ :=
-  (OracleComp.IsCostBounded.query (spec := probOracleSpec (execSpec 1 Bool Bool Bool Bool))
-    (cost := fun _ => 1) (Sum.inr (Sum.inl (0, true)))).bind fun o =>
-    OracleComp.IsCostBounded.pure (o == some true) 0
+private theorem echoProbe_extBounded (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (echoProbeEnv κ z) 1 :=
+  ((OracleComp.IsCostBounded.query (cost := fun q => Sum.elim (fun _ => 0) (fun _ => 1) q)
+    (spec := probOracleSpec (execSpec 1 Bool Bool Bool Bool))
+    (Sum.inr (Sum.inl (0, true)))).bind fun o =>
+      OracleComp.IsCostBounded.pure (o == some true) 0).mono (by simp)
+
+private def coinQueryEnv : UC.Environment 1 Bool Bool Bool Bool := fun _ _ => do
+  let _ ← ProbOracleComp.sample (ProbComp.unifFin 1)
+  let o ← queryParty 0 true
+  return o == some true
+
+private theorem coinQueryEnv_extBounded (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded (coinQueryEnv κ z) 1 := by
+  have h1 := ProbOracleComp.IsQueryBounded.sample
+    (spec := execSpec 1 Bool Bool Bool Bool) (ProbComp.unifFin 1)
+  refine (h1.bind fun _ => ?_).mono (Nat.zero_add 1).le
+  exact echoProbe_extBounded κ z
+
+private theorem coinQueryEnv_not_withinCalls_one (κ : ℕ) :
+    ¬ ucWithinCalls κ 1 ⟨∅, coinQueryEnv, []⟩ := by
+  intro h
+  have h1 := (OracleComp.IsCostBounded.liftBind_iff.mp h).2 ⟨0, by omega⟩
+  have h2 := (OracleComp.IsCostBounded.liftBind_iff.mp h1).1
+  omega
 
 private theorem eval_exec_probe {P : UC.Protocol 1 Bool Bool Bool Bool} {κ : ℕ}
     {sP : (P κ ∅).State} {out : Bool}
@@ -856,9 +871,11 @@ private theorem eval_exec_probe {P : UC.Protocol 1 Bool Bool Bool Bool} {κ : �
   rw [Machine.eval_run_eq_bind_closeEval, hMinit, PMF.pure_bind, hrun, Machine.closeEval_pure,
     PMF.pure_map]
 
-private theorem echo_altEcho_dummy_indist :
+private theorem echo_altEcho_dummy_indist {Resource : Type*}
+    (Within : ℕ → Resource →
+      UCTest 1 Bool Bool (UC.RoutedNetQ 1 Bool Bool) (UC.RoutedNetR Bool Bool) → Prop) :
     Game.IndistinguishableWithin (ucDummyGame echoProto)
-      (ucGame altEchoProto (UC.dummyAdversary 1 _ _)) ucWithinCalls (fun _ _ => 0) := by
+      (ucGame altEchoProto (UC.dummyAdversary 1 _ _)) Within (fun _ _ => 0) := by
   intro κ _ test _
   let P₁ := corruptRouter test.corrupted (echoProto κ test.corrupted)
   let P₂ := corruptRouter test.corrupted (altEchoProto κ test.corrupted)
@@ -917,58 +934,69 @@ example :
     Game.IndistinguishableWithin
       (ucTypedPushGame echoProto pingAdv (fun _ _ => 25))
       (ucTypedPushGame altEchoProto (UC.compSim (UC.dummyAdversary 1 _ _) pingAdv) (fun _ _ => 25))
-      (fun κ (_ : Unit) test => ucWithinCalls κ 3 test) (fun _ _ => 0) ∧
-    ucTypedPushGame echoProto pingAdv (fun _ _ => 25) ⟨∅, echoProbeEnv, []⟩ 0 = PMF.pure true ∧
+      (fun κ (qZ : ℕ) test => qZ ≤ 3 ∧ ucWithinCalls κ qZ test)
+      (fun _ qZ => (ucAbsorbBound qZ 1 : ℝ≥0) / 100) ∧
+    Game.IndistinguishableWithin
+      (ucTypedPushGame echoProto pingAdv (fun _ _ => 5))
+      (ucTypedPushGame altEchoProto (UC.compSim (UC.dummyAdversary 1 _ _) pingAdv) (fun _ _ => 9))
+      (fun κ (qZ : ℕ) test =>
+        test.corrupted = ∅ ∧ qZ ≤ 1 ∧ ProbOracleComp.IsQueryBounded (test.env κ test.aux) qZ)
+      (fun _ _ => 0) ∧
+    ¬ ucWithinCalls 0 1 ⟨∅, coinQueryEnv, []⟩ ∧
     Game.advantage
-      (ucTypedPushGame echoProto pingAdv (fun _ _ => 25) ⟨∅, echoProbeEnv, []⟩ 0)
-      (ucGame echoProto pingAdv ⟨∅, echoProbeEnv, []⟩ 0) = 0 ∧
+      (ucTypedPushGame echoProto pingAdv (fun _ _ => 5) ⟨∅, coinQueryEnv, []⟩ 0)
+      (ucGame echoProto pingAdv ⟨∅, coinQueryEnv, []⟩ 0) = 0 ∧
+    ucTypedPushGame echoProto pingAdv (fun _ _ => 5) ⟨∅, echoProbeEnv, []⟩ 0 = PMF.pure true ∧
     Game.advantage
       (ucTypedPushGame (constProto true) pingAdv (fun _ _ => 5) ⟨∅, echoProbeEnv, []⟩ 0)
       (ucTypedPushGame (constProto false) pingAdv (fun _ _ => 5) ⟨∅, echoProbeEnv, []⟩ 0) = 1 := by
   have hcomp := ucTypedPushGame_compSim_indistinguishableWithin
-    (fun _ _ => Machine.isBounded_id _) echo_altEcho_dummy_indist pingAdv pingAdv_isBounded
-    (Within := fun κ (_ : Unit) test => ucWithinCalls κ 3 test)
-    (bZ := fun _ => 3) (fuel₁ := fun _ _ => 25) (fuel₂ := fun _ _ => 25) (fun _ _ _ h => h)
-    (fun _ _ _ _ => by simp [ucPullBridgeFuel])
-    (fun _ _ _ _ => by simp [ucCompSimBound, ucPullBridgeFuel])
-  have hdirect : Game.IndistinguishableWithin
-      (ucTypedPushGame echoProto pingAdv (fun _ _ => 25))
-      (ucTypedPushGame altEchoProto (UC.compSim (UC.dummyAdversary 1 _ _) pingAdv) (fun _ _ => 25))
-      (fun κ (_ : Unit) test => ucWithinCalls κ 3 test) (fun _ _ => 0) :=
-    ucTypedPushGame_indistinguishableWithin
-      ((compSim_indistinguishableWithin_of_dummy echo_altEcho_dummy_indist pingAdv
-        pingAdv_isBounded).of_within (fun _ _ => 3) fun _ _ _ h => h)
-      (bZ := fun _ _ => 3) (fun _ _ _ h => h)
-      (fun κ C q s => ((pingAdv_isBounded κ C).2 q s).of_le fun q' => by cases q' <;> simp)
-      (fun κ C q s => ((hcomp.1 κ C).2 q s).of_le fun q' => by cases q' <;> simp)
-      (fun _ _ _ _ => by simp [ucPullBridgeFuel])
-      (fun _ _ _ _ => by simp [ucCompSimBound, ucPullBridgeFuel])
-  have hbridge := ucTypedPushGame_indistinguishableWithin_ucGame echoProto pingAdv (fun _ _ => 25)
-    (Within := fun κ (_ : Unit) test => ucWithinCalls κ 3 test)
-    (bZ := fun _ _ => 3) (tA := fun _ => 1) (fun _ _ _ h => h)
-    (fun κ C q s => ((pingAdv_isBounded κ C).2 q s).of_le fun q' => by cases q' <;> simp)
-    (fun _ _ _ _ => by simp [ucPullBridgeFuel])
-  have heq : ucTypedPushGame echoProto pingAdv (fun _ _ => 25) ⟨∅, echoProbeEnv, []⟩ 0 =
+    (fun _ _ => Machine.isBounded_id _)
+    ((echo_altEcho_dummy_indist ucWithinCalls).mono
+      (ε₂ := fun _ (qZ : ℕ) => (qZ : ℝ≥0) / 100) fun _ _ => zero_le)
+    pingAdv pingAdv_isBounded
+    (Within := fun κ (qZ : ℕ) test => qZ ≤ 3 ∧ ucWithinCalls κ qZ test)
+    (bZ := fun _ qZ => qZ) (fuel₁ := fun _ _ => 25) (fuel₂ := fun _ _ => 25)
+    (fun _ _ _ h => h.2)
+    (fun _ _ _ ⟨hq, _⟩ => by simp [ucPullBridgeFuel]; omega)
+    (fun _ _ _ ⟨hq, _⟩ => by simp [ucCompSimBound, ucPullBridgeFuel]; omega)
+  have hAext : ∀ κ C q s,
+      ProbOracleComp.IsQueryBounded (((pingAdv κ C).handle q).run s) 1 := fun κ C q s =>
+    ((pingAdv_isBounded κ C).2 q s).of_le fun q' => by cases q' <;> simp
+  have hSext : ∀ κ C q s,
+      ProbOracleComp.IsQueryBounded
+        ((((UC.compSim (UC.dummyAdversary 1 _ _) pingAdv) κ C).handle q).run s) 3 :=
+    fun κ C q s => ((hcomp.1 κ C).2 q s).of_le fun q' => by cases q' <;> simp
+  let WithinExt : ℕ → ℕ → UCTest 1 Bool Bool Bool Bool → Prop := fun κ qZ test =>
+    test.corrupted = ∅ ∧ qZ ≤ 1 ∧ ProbOracleComp.IsQueryBounded (test.env κ test.aux) qZ
+  have hdirect := ucTypedPushGame_indistinguishableWithin
+    (compSim_indistinguishableWithin_of_transfer (WithinOut := WithinExt)
+      (WithinSub := fun _ (_ : Unit) _ => True) (mapRes := fun _ _ => ()) pingAdv
+      (fun _ _ _ _ => trivial) (echo_altEcho_dummy_indist _))
+    (fuel₁ := fun _ _ => 5) (fuel₂ := fun _ _ => 9)
+    (fun κ qZ test ⟨_, hq, hZ⟩ =>
+      ⟨qZ, 1, hZ, hAext κ test.corrupted, by simp [ucPullBridgeFuel]; omega⟩)
+    (fun κ qZ test ⟨_, hq, hZ⟩ =>
+      ⟨qZ, 3, hZ, hSext κ test.corrupted, by simp [ucPullBridgeFuel]; omega⟩)
+  have hbridge := ucTypedPushGame_indistinguishableWithin_ucGame echoProto pingAdv (fun _ _ => 5)
+    (Within := WithinExt) fun κ qZ test ⟨_, hq, hZ⟩ =>
+      ⟨qZ, 1, hZ, hAext κ test.corrupted, by simp [ucPullBridgeFuel]; omega⟩
+  have heq : ucTypedPushGame echoProto pingAdv (fun _ _ => 5) ⟨∅, echoProbeEnv, []⟩ 0 =
       ucGame echoProto pingAdv ⟨∅, echoProbeEnv, []⟩ 0 :=
-    ucTypedPushGame_eq_ucGame_of_withinCalls echoProto pingAdv (fun _ _ => 25)
-      (echoProbe_withinCalls 0)
-      (fun q s => ((pingAdv_isBounded 0 ∅).2 q s).of_le fun q' => by cases q' <;> simp)
-      (by simp [ucPullBridgeFuel])
+    ucTypedPushGame_eq_ucGame echoProto pingAdv (fun _ _ => 5)
+      (echoProbe_extBounded 0 []) (hAext 0 ∅) (by simp [ucPullBridgeFuel])
   have ht : ucTypedPushGame (constProto true) pingAdv (fun _ _ => 5) ⟨∅, echoProbeEnv, []⟩ 0 =
       ucGame (constProto true) pingAdv ⟨∅, echoProbeEnv, []⟩ 0 :=
-    ucTypedPushGame_eq_ucGame_of_withinCalls (constProto true) pingAdv (fun _ _ => 5)
-      (echoProbe_withinCalls 0)
-      (fun q s => ((pingAdv_isBounded 0 ∅).2 q s).of_le fun q' => by cases q' <;> simp)
-      (by simp [ucPullBridgeFuel])
+    ucTypedPushGame_eq_ucGame (constProto true) pingAdv (fun _ _ => 5)
+      (echoProbe_extBounded 0 []) (hAext 0 ∅) (by simp [ucPullBridgeFuel])
   have hf : ucTypedPushGame (constProto false) pingAdv (fun _ _ => 5) ⟨∅, echoProbeEnv, []⟩ 0 =
       ucGame (constProto false) pingAdv ⟨∅, echoProbeEnv, []⟩ 0 :=
-    ucTypedPushGame_eq_ucGame_of_withinCalls (constProto false) pingAdv (fun _ _ => 5)
-      (echoProbe_withinCalls 0)
-      (fun q s => ((pingAdv_isBounded 0 ∅).2 q s).of_le fun q' => by cases q' <;> simp)
-      (by simp [ucPullBridgeFuel])
-  refine ⟨hcomp.1, hdirect, heq.trans (eval_exec_probe (P := echoProto) rfl rfl),
-    nonpos_iff_eq_zero.mp (hbridge 0 () ⟨∅, echoProbeEnv, []⟩
-      ((echoProbe_withinCalls 0).mono (by omega))), ?_⟩
+    ucTypedPushGame_eq_ucGame (constProto false) pingAdv (fun _ _ => 5)
+      (echoProbe_extBounded 0 []) (hAext 0 ∅) (by simp [ucPullBridgeFuel])
+  refine ⟨hcomp.1, hcomp.2, hdirect, coinQueryEnv_not_withinCalls_one 0,
+    nonpos_iff_eq_zero.mp (hbridge 0 1 ⟨∅, coinQueryEnv, []⟩
+      ⟨rfl, le_rfl, coinQueryEnv_extBounded 0 []⟩),
+    heq.trans (eval_exec_probe (P := echoProto) rfl rfl), ?_⟩
   rw [ht, hf, ucGame, ucGame, eval_exec_probe (P := constProto true) rfl rfl,
     eval_exec_probe (P := constProto false) rfl rfl]
   simp [Game.advantage_pure_false, Game.succProbability]
