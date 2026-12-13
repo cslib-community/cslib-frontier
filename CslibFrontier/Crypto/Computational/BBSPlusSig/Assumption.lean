@@ -9,25 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.BBSPlusSig.Word
 public import CslibFrontier.Crypto.Game
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # `(q + 1)`-SDH Assumption and Modular Polynomial Helpers for BBS+
@@ -84,14 +68,14 @@ abbrev QSDHAdversary (P : PairingGroupFamily) :=
 `(eWord, aWord)`: `eWord` canonically encodes `e* ∈ ZMod q` with `x + e* ≠ 0` and `aWord`
 canonically encodes `A* ∈ G₀` satisfying `(x + e*) • A* = g₀`. -/
 @[expose] noncomputable def qsdhWin (P : PairingGroupFamily) (d : P.G₀.Desc)
-    (x : ZMod (P.G₀.order d)) (out : List Bool × List Bool) : Bool := by
-  classical
-  exact match scalarModDecoder (P.G₀.order d) out.1 with
-    | none => false
-    | some eStar =>
-      decide (x + eStar ≠ 0 ∧
-        ∃ aStar : P.G₀.Carrier d,
-          out.2 = P.G₀.encode d aStar ∧ (x + eStar) • aStar = P.G₀.generator d)
+    (x : ZMod (P.G₀.order d)) (out : List Bool × List Bool) : Bool :=
+  open Classical in
+  match scalarModDecoder (P.G₀.order d) out.1 with
+  | none => false
+  | some eStar =>
+    decide (x + eStar ≠ 0 ∧
+      ∃ aStar : P.G₀.Carrier d,
+        out.2 = P.G₀.encode d aStar ∧ (x + eStar) • aStar = P.G₀.generator d)
 
 /-- Fixed-group `(q + 1)`-SDH experiment for power bound `qBound`. -/
 @[expose] noncomputable def qsdhExperiment (P : PairingGroupFamily) (d : P.G₀.Desc)
@@ -233,11 +217,10 @@ theorem modPos_lt {q : ℕ} (hq : 0 < q) (a : ℕ) : modPos q a < q := by
   rw [modPos_eq hq]
   exact Nat.mod_lt _ hq
 
-theorem computableInPolyTime_modPos {α : Type} {enc : α ↪ List Bool} {q a : α → ℕ}
+@[fun_prop] theorem computableInPolyTime_modPos {α : Type} {enc : α ↪ List Bool} {q a : α → ℕ}
     (hq : ComputableInPolyTime q enc encNat) (ha : ComputableInPolyTime a enc encNat) :
-    ComputableInPolyTime (fun x => modPos (q x) (a x)) enc encNat :=
-  ((hq.beq (ComputableInPolyTime.const 0)).ite (ComputableInPolyTime.const 0)
-    (ComputableInPolyTime.binary_mod' ha hq)).of_enc_eq fun _ => rfl
+    ComputableInPolyTime (fun x => modPos (q x) (a x)) enc encNat := by
+  realize_ppt [modPos]
 
 /-- Single fold step multiplying a little-endian polynomial by `(a * X + b)` modulo `q`. -/
 @[expose] def polyMulLinearStep (q a b : ℕ) (st : List ℕ × ℕ) (c : ℕ) : List ℕ × ℕ :=
@@ -498,23 +481,7 @@ private theorem computableInPolyTime_polyMulLinearStep :
       (encProd (encProd (encProd encNat (encProd encNat encNat))
         (encProd encNatList encNat)) encNat)
       (encProd encNatList encNat) := by
-  have h1 := ComputableInPolyTime.fst (encProd (encProd encNat (encProd encNat encNat))
-    (encProd encNatList encNat)) encNat
-  have hpar := (ComputableInPolyTime.fst _ (encProd encNatList encNat)).comp h1
-  have hst := (ComputableInPolyTime.snd _ (encProd encNatList encNat)).comp h1
-  have hq := (ComputableInPolyTime.fst encNat (encProd encNat encNat)).comp hpar
-  have hab := (ComputableInPolyTime.snd encNat (encProd encNat encNat)).comp hpar
-  have ha := (ComputableInPolyTime.fst encNat encNat).comp hab
-  have hb := (ComputableInPolyTime.snd encNat encNat).comp hab
-  have hacc := (ComputableInPolyTime.fst encNatList encNat).comp hst
-  have hprev := (ComputableInPolyTime.snd encNatList encNat).comp hst
-  have hc := ComputableInPolyTime.snd (encProd (encProd encNat (encProd encNat encNat))
-    (encProd encNatList encNat)) encNat
-  have hterm := computableInPolyTime_modPos hq
-    (ComputableInPolyTime.binary_add'
-      (ComputableInPolyTime.binary_mul' hb hc)
-      (ComputableInPolyTime.binary_mul' ha hprev))
-  exact ((ComputableInPolyTime.cons encNat).comp (hterm.prod hacc)).prod hc
+  realize_ppt [polyMulLinearStep]
 
 private theorem polyBounded_of_poly {α : Type} (enc : α ↪ List Bool) (P : ℕ → ℕ)
     (hP : PolynomiallyBounded P) :
@@ -550,9 +517,10 @@ private theorem computableInPolyTime_polyMulLinearFold {α : Type} {enc : α ↪
   have hB : PolyBounded (fun x => (enc x).length) (fun x => P (enc x).length) :=
     polyBounded_of_poly enc P (by dsimp [P]; fun_prop)
   refine ComputableInPolyTime.foldlWith (encA := encNat) (encB := encProd encNatList encNat)
-    (encL := encNatList) (step := fun p st c => polyMulLinearStep p.1 p.2.1 p.2.2 st c)
-    (hq.prod (ha.prod hb)) hcs
-    ((ComputableInPolyTime.const ([] : List ℕ)).prod (ComputableInPolyTime.const 0))
+    (encL := encNatList) (encP := encProd encNat (encProd encNat encNat))
+    (par := fun x => (q x, a x, b x)) (init := fun _ => ([], 0))
+    (step := fun p st c => polyMulLinearStep p.1 p.2.1 p.2.2 st c)
+    (by realize_ppt) hcs (by realize_ppt)
     computableInPolyTime_polyMulLinearStep hB fun x i hi => ?_
   have hst := polyMulLinearStep_entries_le (q x) (a x) (b x)
     ((cs x).take i) [] 0 (fun _ h => absurd h (by simp))
@@ -581,22 +549,17 @@ private theorem computableInPolyTime_polyMulLinearFold {α : Type} {enc : α ↪
   dsimp only [P]
   omega
 
-theorem computableInPolyTime_polyMulLinearMod {α : Type} {enc : α ↪ List Bool}
+@[fun_prop] theorem computableInPolyTime_polyMulLinearMod {α : Type} {enc : α ↪ List Bool}
     {q a b : α → ℕ} {cs : α → List ℕ}
     (hq : ComputableInPolyTime q enc encNat)
     (ha : ComputableInPolyTime a enc encNat)
     (hb : ComputableInPolyTime b enc encNat)
     (hcs : ComputableInPolyTime cs enc encNatList) :
     ComputableInPolyTime (fun x => polyMulLinearMod (q x) (a x) (b x) (cs x)) enc encNatList := by
-  have hfold := computableInPolyTime_polyMulLinearFold hq ha hb hcs
-  have hlast := computableInPolyTime_modPos hq
-    (ComputableInPolyTime.binary_mul' ha ((ComputableInPolyTime.snd encNatList encNat).comp hfold))
-  have hrev := (ComputableInPolyTime.listReverse encNat).comp
-    ((ComputableInPolyTime.cons encNat).comp
-      (hlast.prod ((ComputableInPolyTime.fst encNatList encNat).comp hfold)))
-  exact hrev.of_enc_eq fun _ => rfl
+  have _ := computableInPolyTime_polyMulLinearFold hq ha hb hcs
+  realize_ppt [polyMulLinearMod]
 
-theorem computableInPolyTime_polyProdRootsMod {α : Type} {enc : α ↪ List Bool}
+@[fun_prop] theorem computableInPolyTime_polyProdRootsMod {α : Type} {enc : α ↪ List Bool}
     {q : α → ℕ} {roots : α → List ℕ}
     (hq : ComputableInPolyTime q enc encNat)
     (hroots : ComputableInPolyTime roots enc encNatList) :
@@ -606,21 +569,9 @@ theorem computableInPolyTime_polyProdRootsMod {α : Type} {enc : α ↪ List Boo
   let P : ℕ → ℕ := fun m => (cR * (m + 1) ^ dR + 1) * (2 * (cQ * (m + 1) ^ dQ) + 1)
   have hB : PolyBounded (fun x => (enc x).length) (fun x => P (enc x).length) :=
     polyBounded_of_poly enc P (by dsimp [P]; fun_prop)
-  have hstep : ComputableInPolyTime
-      (fun p : (ℕ × List ℕ) × ℕ => polyMulLinearMod p.1.1 1 p.2 p.1.2)
-      (encProd (encProd encNat encNatList) encNat) encNatList :=
-    computableInPolyTime_polyMulLinearMod
-      ((ComputableInPolyTime.fst encNat encNatList).comp (ComputableInPolyTime.fst _ encNat))
-      (ComputableInPolyTime.const 1)
-      (ComputableInPolyTime.snd (encProd encNat encNatList) encNat)
-      ((ComputableInPolyTime.snd encNat encNatList).comp (ComputableInPolyTime.fst _ encNat))
-  have hinit : ComputableInPolyTime (fun x => [modPos (q x) 1]) enc encNatList :=
-    (ComputableInPolyTime.cons encNat).comp
-      ((computableInPolyTime_modPos hq (ComputableInPolyTime.const 1)).prod
-        (ComputableInPolyTime.const ([] : List ℕ)))
   refine ComputableInPolyTime.foldlWith (encA := encNat) (encB := encNatList)
     (encL := encNatList) (step := fun q acc r => polyMulLinearMod q 1 r acc)
-    hq hroots hinit hstep hB fun x i _ => ?_
+    hq hroots (by realize_ppt) (by realize_ppt) hB fun x i _ => ?_
   have hst := polyProdRootsMod_step_len_le (q x) ((roots x).take i) [modPos (q x) 1]
     (fun v hv => by rcases List.mem_singleton.mp hv with rfl; exact modPos_le (q x) 1)
   have hl1 : ((roots x).take i).length ≤ (encNatList (roots x)).length :=
@@ -639,22 +590,9 @@ private theorem computableInPolyTime_polyDivLinearStep :
         polyDivLinearStep p.1.1.1 p.1.1.2 p.1.2 p.2)
       (encProd (encProd (encProd encNat encNat) (encProd encNatList encNat)) encNat)
       (encProd encNatList encNat) := by
-  have h1 := ComputableInPolyTime.fst (encProd (encProd encNat encNat) (encProd encNatList encNat))
-    encNat
-  have hpar := (ComputableInPolyTime.fst _ (encProd encNatList encNat)).comp h1
-  have hst := (ComputableInPolyTime.snd _ (encProd encNatList encNat)).comp h1
-  have hq := (ComputableInPolyTime.fst encNat encNat).comp hpar
-  have he := (ComputableInPolyTime.snd encNat encNat).comp hpar
-  have hacc := (ComputableInPolyTime.fst encNatList encNat).comp hst
-  have hrem := (ComputableInPolyTime.snd encNatList encNat).comp hst
-  have hc := ComputableInPolyTime.snd (encProd (encProd encNat encNat) (encProd encNatList encNat))
-    encNat
-  have hsub := ComputableInPolyTime.binary_sub' hq (computableInPolyTime_modPos hq he)
-  have hrem' := computableInPolyTime_modPos hq
-    (ComputableInPolyTime.binary_add' hc (ComputableInPolyTime.binary_mul' hsub hrem))
-  exact ((ComputableInPolyTime.cons encNat).comp (hrem.prod hacc)).prod hrem'
+  realize_ppt [polyDivLinearStep]
 
-theorem computableInPolyTime_polyDivLinearMod {α : Type} {enc : α ↪ List Bool}
+@[fun_prop] theorem computableInPolyTime_polyDivLinearMod {α : Type} {enc : α ↪ List Bool}
     {q e : α → ℕ} {cs : α → List ℕ}
     (hq : ComputableInPolyTime q enc encNat)
     (he : ComputableInPolyTime e enc encNat)
@@ -668,11 +606,11 @@ theorem computableInPolyTime_polyDivLinearMod {α : Type} {enc : α ↪ List Boo
     2 * (cQ * (m + 1) ^ dQ) + 1
   have hB : PolyBounded (fun x => (enc x).length) (fun x => P (enc x).length) :=
     polyBounded_of_poly enc P (by dsimp [P]; fun_prop)
-  have hrev := (ComputableInPolyTime.listReverse encNat).comp hcs
   refine ComputableInPolyTime.foldlWith (encA := encNat) (encB := encProd encNatList encNat)
-    (encL := encNatList) (step := fun p st c => polyDivLinearStep p.1 p.2 st c)
-    (hq.prod he) hrev
-    ((ComputableInPolyTime.const ([] : List ℕ)).prod (ComputableInPolyTime.const 0))
+    (encL := encNatList) (encP := encProd encNat encNat)
+    (par := fun x => (q x, e x)) (list := fun x => (cs x).reverse) (init := fun _ => ([], 0))
+    (step := fun p st c => polyDivLinearStep p.1 p.2 st c)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)
     computableInPolyTime_polyDivLinearStep hB fun x i _ => ?_
   have hst := polyDivLinearStep_length_and_le (q x) (e x)
     ((cs x).reverse.take i) [] 0 (Nat.zero_le _) (fun _ h => absurd h (by simp))
@@ -704,26 +642,7 @@ private theorem computableInPolyTime_evalPolyG₀Step (P : DecodablePairingGroup
         evalPolyG₀Step P p.1.1 p.1.2 p.2)
       (encProd (encProd P.G₀.encDesc (encProd encBits (encList encBits))) encNat)
       (encProd encBits (encList encBits)) := by
-  have h1 := ComputableInPolyTime.fst (encProd P.G₀.encDesc (encProd encBits (encList encBits)))
-    encNat
-  have hd := (ComputableInPolyTime.fst P.G₀.encDesc (encProd encBits (encList encBits))).comp h1
-  have hst := (ComputableInPolyTime.snd P.G₀.encDesc (encProd encBits (encList encBits))).comp h1
-  have hacc := (ComputableInPolyTime.fst encBits (encList encBits)).comp hst
-  have hps := (ComputableInPolyTime.snd encBits (encList encBits)).comp hst
-  have hc := ComputableInPolyTime.snd (encProd P.G₀.encDesc (encProd encBits (encList encBits)))
-    encNat
-  have hpw := ComputableInPolyTime.listHeadDWithInput hps
-    (ComputableInPolyTime.const ([] : List Bool))
-  have hzero := P.G₀.computableInPolyTime_encode_zero hd
-  have hsmul := (P.G₀.computableInPolyTime_smul.comp (hd.prod (hc.prod hpw))).of_enc_eq
-    fun _ => rfl
-  have hterm := ((P.computableInPolyTime_isElem₀_app hd hpw).ite hsmul hzero).of_enc_eq
-    fun _ => rfl
-  have hadd := (P.G₀.computableInPolyTime_add.comp (hd.prod (hacc.prod hterm))).of_enc_eq
-    fun _ => rfl
-  have hnext := ((P.computableInPolyTime_isElem₀_app hd hacc).ite hadd hzero).of_enc_eq
-    fun _ => rfl
-  exact hnext.prod ((ComputableInPolyTime.listTail encBits).comp hps)
+  realize_ppt [evalPolyG₀Step]
 
 private theorem evalPolyG₀Step_state_inv (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) :
     ∀ (cs : List ℕ) (acc : List Bool) (ps : List (List Bool)),
@@ -759,7 +678,7 @@ theorem evalPolyG₀_exists_encode (P : DecodablePairingGroupFamily) (d : P.G₀
     ∃ u : P.G₀.Carrier d, evalPolyG₀ P d coeffs powers = P.G₀.encode d u :=
   (evalPolyG₀Step_state_inv P d coeffs (P.G₀.encode d 0) powers ⟨0, rfl⟩).1
 
-theorem computableInPolyTime_evalPolyG₀ (P : DecodablePairingGroupFamily) {α : Type}
+@[fun_prop] theorem computableInPolyTime_evalPolyG₀ (P : DecodablePairingGroupFamily) {α : Type}
     {enc : α ↪ List Bool} {d : α → P.G₀.Desc} {coeffs : α → List ℕ}
     {powers : α → List (List Bool)}
     (hd : ComputableInPolyTime d enc P.G₀.encDesc)
@@ -773,29 +692,29 @@ theorem computableInPolyTime_evalPolyG₀ (P : DecodablePairingGroupFamily) {α 
     2 * (c₀ * ((cD * (m + 1) ^ dD) + 1) ^ d₀) + 1 + 2 * (cP * (m + 1) ^ dP) + 1
   have hB : PolyBounded (fun x => (enc x).length) (fun x => P0 (enc x).length) :=
     polyBounded_of_poly enc P0 (by dsimp [P0]; fun_prop)
-  have hinit : ComputableInPolyTime (fun x => (P.G₀.encode (d x) 0, powers x)) enc
-      (encProd encBits (encList encBits)) :=
-    (P.G₀.computableInPolyTime_encode_zero hd).prod hpowers
-  have hfold := ComputableInPolyTime.foldlWith (encA := encNat)
-    (encB := encProd encBits (encList encBits)) (encL := encNatList) hd hcoeffs hinit
-    (computableInPolyTime_evalPolyG₀Step P) hB fun x i _ => by
-      have hinv := evalPolyG₀Step_state_inv P (d x) ((coeffs x).take i)
-        (P.G₀.encode (d x) 0) (powers x) ⟨0, rfl⟩
-      obtain ⟨u, hu⟩ := hinv.1
-      have hlen1 : ((coeffs x).take i |>.foldl (evalPolyG₀Step P (d x))
-          (P.G₀.encode (d x) 0, powers x)).1.length ≤
-          c₀ * ((cD * ((enc x).length + 1) ^ dD) + 1) ^ d₀ := by
-        rw [hu]
-        exact (hbound₀ (d x) u).trans
-          (Nat.mul_le_mul_left c₀ (Nat.pow_le_pow_left (Nat.add_le_add_right (hD x) 1) d₀))
-      have hlen2 : (encList encBits ((coeffs x).take i |>.foldl (evalPolyG₀Step P (d x))
-          (P.G₀.encode (d x) 0, powers x)).2).length ≤ cP * ((enc x).length + 1) ^ dP := by
-        rw [hinv.2]
-        exact (SizedListEncoding.length_drop_le (encA := encBits)
-          (encL := encList encBits) (powers x) _).trans (hP x)
-      rw [length_encProd]
-      dsimp [P0]
-      omega
-  exact (ComputableInPolyTime.fst encBits (encList encBits)).comp hfold
+  have hfold : ComputableInPolyTime
+      (fun x => (coeffs x).foldl (evalPolyG₀Step P (d x)) (P.G₀.encode (d x) 0, powers x))
+      enc (encProd encBits (encList encBits)) :=
+    ComputableInPolyTime.foldlWith (encA := encNat)
+      (encB := encProd encBits (encList encBits)) (encL := encNatList) hd hcoeffs (by realize_ppt)
+      (computableInPolyTime_evalPolyG₀Step P) hB fun x i _ => by
+        have hinv := evalPolyG₀Step_state_inv P (d x) ((coeffs x).take i)
+          (P.G₀.encode (d x) 0) (powers x) ⟨0, rfl⟩
+        obtain ⟨u, hu⟩ := hinv.1
+        have hlen1 : ((coeffs x).take i |>.foldl (evalPolyG₀Step P (d x))
+            (P.G₀.encode (d x) 0, powers x)).1.length ≤
+            c₀ * ((cD * ((enc x).length + 1) ^ dD) + 1) ^ d₀ := by
+          rw [hu]
+          exact (hbound₀ (d x) u).trans
+            (Nat.mul_le_mul_left c₀ (Nat.pow_le_pow_left (Nat.add_le_add_right (hD x) 1) d₀))
+        have hlen2 : (encList encBits ((coeffs x).take i |>.foldl (evalPolyG₀Step P (d x))
+            (P.G₀.encode (d x) 0, powers x)).2).length ≤ cP * ((enc x).length + 1) ^ dP := by
+          rw [hinv.2]
+          exact (SizedListEncoding.length_drop_le (encA := encBits)
+            (encL := encList encBits) (powers x) _).trans (hP x)
+        rw [length_encProd]
+        dsimp [P0]
+        omega
+  realize_ppt [evalPolyG₀]
 
 end Cslib.Crypto.BBSPlusSig

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.BBSPlusSig.Word
 public import CslibFrontier.Crypto.Computational.BBSPlusSig.Assumption
 public import CslibFrontier.Crypto.Computational.BBSPlusSig.Security
-import CslibFrontier.Tactic.PPT
 
 /-!
 # BBS+ word signatures and EUF-CMA security: checked instances
