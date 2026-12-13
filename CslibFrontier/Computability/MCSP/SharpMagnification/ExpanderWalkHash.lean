@@ -430,15 +430,12 @@ private theorem sharp_alpha_ell_bounds {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
     let L := Nat.log 2 n
     let LL := Nat.log 2 L
     let α := (L / (8 * LL) + 3 - 1) / 2
-    1 ≤ α ∧ α ≤ L ∧ ℓ ≤ (L / 2) * α := by
+    α ≤ L ∧ ℓ ≤ (L / 2) * α := by
   intro L LL α
   obtain ⟨hL, hLL, _, _, _⟩ := log_params_le hn
   change 128 ≤ L at hL; change 7 ≤ LL at hLL; change ℓ ≤ L ^ 2 / (64 * LL) at hℓ_ub
   set q := L / (8 * LL)
   have hα_def : α = (q + 2) / 2 := rfl
-  have hα_pos : 1 ≤ α := by
-    rw [hα_def, Nat.le_div_iff_mul_le (by decide)]
-    exact Nat.le_add_left 2 q
   have hα_le_L : α ≤ L := by
     have hq : q ≤ L := Nat.div_le_self L (8 * LL)
     rw [hα_def]; omega
@@ -458,7 +455,7 @@ private theorem sharp_alpha_ell_bounds {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
     have hLhalf2 : (L - 1) * L ≤ 2 * (L / 2) * (16 * LL * α) := Nat.mul_le_mul hLhalf hα_div
     have h32 : ℓ * (32 * LL) ≤ (L / 2) * α * (32 * LL) := by linarith [hhalf, hdiv2, hLhalf2]
     exact Nat.le_of_mul_le_mul_right h32 (by omega)
-  exact ⟨hα_pos, hα_le_L, hℓ_exp⟩
+  exact ⟨hα_le_L, hℓ_exp⟩
 
 /-- A dyadic majorant for the reciprocal of the exponential error scale. -/
 theorem real_exp_div_le_two_pow (ℓ : ℕ) : Real.exp ((ℓ : ℝ) / 20480) ≤ (2 : ℝ) ^ ℓ := by
@@ -478,9 +475,13 @@ theorem real_exp_div_le_two_pow (ℓ : ℕ) : Real.exp ((ℓ : ℝ) / 20480) ≤
 
 /-- The inverse binomial term for a detector with at least half the edges available. -/
 theorem detector_error_le {n ℓ α u : ℕ} (hn : 2 ^ 128 ≤ n)
-    (hα_pos : 1 ≤ α) (hα_le_L : α ≤ Nat.log 2 n)
+    (hα_le_L : α ≤ Nat.log 2 n)
     (hℓ_exp : ℓ ≤ Nat.log 2 n / 2 * α) (hu : n ≤ 2 * u) :
     1 / (((u + α).choose α : ℕ) : ℝ) ≤ Real.exp (-(ℓ : ℝ) / 20480) := by
+  by_cases hα : α = 0
+  · subst α
+    simp only [mul_zero, Nat.le_zero] at hℓ_exp
+    simp [hℓ_exp]
   let L := Nat.log 2 n
   obtain ⟨hL, hLL, hlin, h2L, hLlt⟩ := log_params_le hn
   change 128 ≤ L at hL
@@ -512,9 +513,9 @@ private theorem sharp_error_term1_le {n ℓ : ℕ} (hn : 2 ^ 128 ≤ n)
       Real.exp (-(ℓ : ℝ) / 20480) := by
   intro L LL g r
   let α := (g - 1) / 2
-  obtain ⟨hpos, hle, hexp⟩ := sharp_alpha_ell_bounds hn hℓ_ub
+  obtain ⟨hle, hexp⟩ := sharp_alpha_ell_bounds hn hℓ_ub
   have hrn : r ≤ n / 2 := sharp_r_le_half hn hℓ_ub
-  exact detector_error_le hn hpos hle hexp (by omega)
+  exact detector_error_le hn hle hexp (by omega)
 
 /-- Exponential decay of the expander walk collision bound. -/
 theorem expanderWalk_error_le (ℓ : ℕ) :

@@ -7,10 +7,10 @@ Authors: Uladzislau Artsemyeu
 module
 -- upstream: candidate
 
+public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.Fintype.CardEmbedding
 import CslibFrontier.Languages.Probabilistic.RandomPermutation.ExtPermsCard
 import CslibFrontier.Tactic.ENNRealToReal
-public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
 
 /-!

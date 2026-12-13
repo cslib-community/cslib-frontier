@@ -23,7 +23,8 @@ import Mathlib.Tactic.Positivity
 /-!
 # Tuple distance for iterated polynomial Feistel permutations
 
-Apply the three-round PRP bound with independent polynomial round functions. The
+The iterated permutation is defined over any ring. Over a finite field,
+apply the three-round PRP bound with independent polynomial round functions. The
 distinguisher queries a prescribed tuple and tests the event attaining statistical
 distance. Uniform embeddings are stationary under every permutation, so the common
 kernel bound amplifies the estimate under independent composition.
@@ -60,25 +61,27 @@ private theorem eval_tupleDistinguisher {D : Type} {k : ℕ} (x : Fin k ↪ D)
     PMF.pure_bind, OracleComp.interpret_pure]
   rfl
 
-/-- **3-round Luby–Rackoff with `r`-wise independent polynomial round functions (`ZMod p`):**
+/-- **3-round Luby–Rackoff with `r`-wise independent polynomial round functions (`F`):**
 every adaptive `Q`-query PRP adversary (`3 * Q ≤ r`) has distinguishing advantage at most
-`2 * Q.choose 2 / p + Q.choose 2 / p ^ 2`. -/
-theorem feistel3_polyHash_prpAdvantage_le (p r : ℕ) [Fact p.Prime]
-    {A : PRF.Adversary (ZMod p × ZMod p) (ZMod p × ZMod p)} {Q : ℕ}
+`2 * Q.choose 2 / |F| + Q.choose 2 / |F| ^ 2`. -/
+theorem feistel3_polyHash_prpAdvantage_le {F : Type} [Field F] [Fintype F] [DecidableEq F]
+    (r : ℕ)
+    {A : PRF.Adversary (F × F) (F × F)} {Q : ℕ}
     (hQ : A.IsQueryBounded Q) (h3Q : 3 * Q ≤ r) :
     (PRP.advantage
-        (LubyRackoff.feistel3Cipher (polynomialHash : (Fin r → ZMod p) → ZMod p → ZMod p)) A : ℝ) ≤
-      2 * (Q.choose 2 : ℝ) * (p : ℝ)⁻¹ + (Q.choose 2 : ℝ) * ((p : ℝ)⁻¹) ^ 2 := by
+        (LubyRackoff.feistel3Cipher (polynomialHash : (Fin r → F) → F → F)) A : ℝ) ≤
+      2 * (Q.choose 2 : ℝ) * (Fintype.card F : ℝ)⁻¹ +
+        (Q.choose 2 : ℝ) * ((Fintype.card F : ℝ)⁻¹) ^ 2 := by
   have hprp := LubyRackoff.prpAdvantage_feistel3Cipher_le
-    (polynomialHash : (Fin r → ZMod p) → ZMod p → ZMod p) hQ
-  have hzero : ∀ j : ℕ, (PRF.advantage (polynomialHash : (Fin r → ZMod p) → ZMod p → ZMod p)
+    (polynomialHash : (Fin r → F) → F → F) hQ
+  have hzero : ∀ j : ℕ, (PRF.advantage (polynomialHash : (Fin r → F) → F → F)
       (LubyRackoff.feistel3Reduction _ j A) : ℝ) = 0 := fun j => by
     have hb := LubyRackoff.isQueryBounded_feistel3Reduction
-      (polynomialHash : (Fin r → ZMod p) → ZMod p → ZMod p) j hQ
+      (polynomialHash : (Fin r → F) → F → F) j hQ
     simpa using congrArg NNReal.toReal
       (PRF.prfAdvantage_eq_zero_of_isKWiseIndependentHash
         (isKWiseIndependentHash_polynomialHash r) hb h3Q)
-  simp only [hzero, Finset.sum_const_zero, zero_add, ZMod.card] at hprp
+  simp only [hzero, Finset.sum_const_zero, zero_add] at hprp
   exact hprp
 
 open Classical in
@@ -149,37 +152,39 @@ private theorem tuple_dist_le_prpAdvantage {Key D : Type} [Fintype Key] [Nonempt
   exact hsub_le
 
 open Classical in
-/-- **Single 3-round Feistel `k`-tuple distance bound:** over `ZMod p × ZMod p`, mapping a
+/-- **Single 3-round Feistel `k`-tuple distance bound:** over `F × F`, mapping a
 `k`-tuple of distinct inputs (`3 * k ≤ r`) through 3-round Feistel with degree-`< r` polynomial
 round functions yields a distribution within statistical distance
-`2 * k.choose 2 / p + k.choose 2 / p ^ 2` of a uniform `k`-tuple of distinct elements. -/
-theorem feistel3_polyHash_tuple_dist_le (p r k : ℕ) [Fact p.Prime] (h3k : 3 * k ≤ r)
-    (x : Fin k ↪ ZMod p × ZMod p) :
-    let _ : Nonempty (Fin k ↪ ZMod p × ZMod p) := ⟨x⟩
-    let F := (polynomialHash : (Fin r → ZMod p) → ZMod p → ZMod p)
-    dist ((PMF.uniformOfFintype (Fin 3 → Fin r → ZMod p)).map fun keys =>
-        x.trans (LubyRackoff.feistel3Cipher F keys).toEmbedding)
-      (PMF.uniformOfFintype (Fin k ↪ ZMod p × ZMod p)) ≤
-      2 * (k.choose 2 : ℝ) / p + (k.choose 2 : ℝ) / p ^ 2 := by
-  intro _ F
-  let cipher := LubyRackoff.feistel3Cipher F
-  let μ := (PMF.uniformOfFintype (Fin 3 → Fin r → ZMod p)).map fun keys =>
+`2 * k.choose 2 / |F| + k.choose 2 / |F| ^ 2` of a uniform `k`-tuple of distinct elements. -/
+theorem feistel3_polyHash_tuple_dist_le {F : Type} [Field F] [Fintype F]
+    (r k : ℕ) (h3k : 3 * k ≤ r)
+    (x : Fin k ↪ F × F) :
+    let _ : Nonempty (Fin k ↪ F × F) := ⟨x⟩
+    let round := (polynomialHash : (Fin r → F) → F → F)
+    dist ((PMF.uniformOfFintype (Fin 3 → Fin r → F)).map fun keys =>
+        x.trans (LubyRackoff.feistel3Cipher round keys).toEmbedding)
+      (PMF.uniformOfFintype (Fin k ↪ F × F)) ≤
+      2 * (k.choose 2 : ℝ) / Fintype.card F +
+        (k.choose 2 : ℝ) / Fintype.card F ^ 2 := by
+  intro _ round
+  let cipher := LubyRackoff.feistel3Cipher round
+  let μ := (PMF.uniformOfFintype (Fin 3 → Fin r → F)).map fun keys =>
     x.trans (cipher keys).toEmbedding
-  let q := PMF.uniformOfFintype (Fin k ↪ ZMod p × ZMod p)
-  let S : Finset (Fin k → ZMod p × ZMod p) :=
+  let q := PMF.uniformOfFintype (Fin k ↪ F × F)
+  let S : Finset (Fin k → F × F) :=
     (Finset.univ.filter fun y => (q y).toReal < (μ y).toReal).image fun y : Fin k ↪ _ => ⇑y
   have hdist := tuple_dist_le_prpAdvantage cipher x
-  have hadv := feistel3_polyHash_prpAdvantage_le p r (isQueryBounded_tupleDistinguisher x S) h3k
+  have hadv := feistel3_polyHash_prpAdvantage_le r (isQueryBounded_tupleDistinguisher x S) h3k
   simpa only [div_eq_mul_inv, inv_pow] using hdist.trans hadv
 
-/-- Composing `t` independent 3-round Feistel networks over `ZMod p × ZMod p`, each driven by
-`3` degree-`< r` polynomials over `ZMod p`. -/
-def feistel3IterPerm (p r : ℕ) [Fact p.Prime] :
-    (t : ℕ) → (Fin t → Fin 3 → Fin r → ZMod p) → Equiv.Perm (ZMod p × ZMod p)
+/-- Composing `t` independent 3-round Feistel networks over `R × R`, each driven by
+`3` degree-`< r` polynomials over `R`. -/
+def feistel3IterPerm {R : Type} [Ring R] (r : ℕ) :
+    (t : ℕ) → (Fin t → Fin 3 → Fin r → R) → Equiv.Perm (R × R)
   | 0, _ => 1
   | t + 1, ks =>
-    LubyRackoff.feistel3Cipher (polynomialHash : (Fin r → ZMod p) → ZMod p → ZMod p) (ks 0) *
-      feistel3IterPerm p r t (Fin.tail ks)
+    LubyRackoff.feistel3Cipher (polynomialHash : (Fin r → R) → R → R) (ks 0) *
+      feistel3IterPerm r t (Fin.tail ks)
 
 private theorem dist_bind_stationary_le_two_mul {Ω : Type*} [Fintype Ω] (μ q : PMF Ω)
     (K : Ω → PMF Ω) (hq : q.bind K = q) {δ : ℝ} (hK : ∀ y : Ω, dist (K y) q ≤ δ) :
@@ -219,16 +224,17 @@ private theorem uniformOfFintype_embedding_bind_permMap {D ι : Type} [Fintype D
   simp_rw [key, PMF.bind_const]
 
 open Classical in
-private theorem feistel3IterPerm_map_succ {p r t k : ℕ} [Fact p.Prime]
-    (x : Fin k ↪ ZMod p × ZMod p) :
-    (PMF.uniformOfFintype (Fin (t + 1) → Fin 3 → Fin r → ZMod p)).map
-        (fun ks => x.trans (feistel3IterPerm p r (t + 1) ks).toEmbedding) =
-      ((PMF.uniformOfFintype (Fin t → Fin 3 → Fin r → ZMod p)).map
-        (fun ks => x.trans (feistel3IterPerm p r t ks).toEmbedding)).bind
-          (fun y => (PMF.uniformOfFintype (Fin 3 → Fin r → ZMod p)).map
+private theorem feistel3IterPerm_map_succ {R : Type} [Ring R] [Fintype R]
+    {r t k : ℕ}
+    (x : Fin k ↪ R × R) :
+    (PMF.uniformOfFintype (Fin (t + 1) → Fin 3 → Fin r → R)).map
+        (fun ks => x.trans (feistel3IterPerm r (t + 1) ks).toEmbedding) =
+      ((PMF.uniformOfFintype (Fin t → Fin 3 → Fin r → R)).map
+        (fun ks => x.trans (feistel3IterPerm r t ks).toEmbedding)).bind
+          (fun y => (PMF.uniformOfFintype (Fin 3 → Fin r → R)).map
             fun k0 => y.trans (LubyRackoff.feistel3Cipher
-              (polynomialHash : (Fin r → ZMod p) → ZMod p → ZMod p) k0).toEmbedding) := by
-  let K3 := Fin 3 → Fin r → ZMod p
+              (polynomialHash : (Fin r → R) → R → R) k0).toEmbedding) := by
+  let K3 := Fin 3 → Fin r → R
   let e := (Equiv.prodComm (Fin t → K3) K3).trans (Fin.consEquiv (fun _ => K3))
   rw [PMF.bind_map]
   simp only [Function.comp_def]
@@ -238,47 +244,49 @@ private theorem feistel3IterPerm_map_succ {p r t k : ℕ} [Fact p.Prime]
 open Classical in
 /-- **Iterated Luby–Rackoff `k`-tuple distance bound:** composing `t ≥ 1` independent 3-round
 Feistel permutations (`3 * k ≤ r`) reduces the statistical distance of any `k`-tuple from uniform
-to `(1 / 2) * (2 * δ) ^ t`, where `δ = 2 * k.choose 2 / p + k.choose 2 / p ^ 2`. -/
-theorem feistel3IterPerm_tuple_dist_le (p r t k : ℕ) [Fact p.Prime] (ht : 1 ≤ t) (h3k : 3 * k ≤ r)
-    (x : Fin k ↪ ZMod p × ZMod p) :
-    let _ : Nonempty (Fin k ↪ ZMod p × ZMod p) := ⟨x⟩
-    let δ : ℝ := 2 * (k.choose 2 : ℝ) / p + (k.choose 2 : ℝ) / p ^ 2
-    dist ((PMF.uniformOfFintype (Fin t → Fin 3 → Fin r → ZMod p)).map fun ks =>
-        x.trans (feistel3IterPerm p r t ks).toEmbedding)
-      (PMF.uniformOfFintype (Fin k ↪ ZMod p × ZMod p)) ≤
+to `(1 / 2) * (2 * δ) ^ t`, where `δ = 2 * k.choose 2 / |F| + k.choose 2 / |F| ^ 2`. -/
+theorem feistel3IterPerm_tuple_dist_le {F : Type} [Field F] [Fintype F]
+    (r t k : ℕ) (ht : 1 ≤ t) (h3k : 3 * k ≤ r)
+    (x : Fin k ↪ F × F) :
+    let _ : Nonempty (Fin k ↪ F × F) := ⟨x⟩
+    let δ : ℝ := 2 * (k.choose 2 : ℝ) / Fintype.card F +
+        (k.choose 2 : ℝ) / Fintype.card F ^ 2
+    dist ((PMF.uniformOfFintype (Fin t → Fin 3 → Fin r → F)).map fun ks =>
+        x.trans (feistel3IterPerm r t ks).toEmbedding)
+      (PMF.uniformOfFintype (Fin k ↪ F × F)) ≤
       (1 / 2 : ℝ) * (2 * δ) ^ t := by
-  let _ : Nonempty (Fin k ↪ ZMod p × ZMod p) := ⟨x⟩
+  let _ : Nonempty (Fin k ↪ F × F) := ⟨x⟩
   intro _ δ
   induction t with
   | zero => omega
   | succ t ih =>
     by_cases ht0 : t = 0
     · subst ht0
-      let e1 : (Fin 3 → Fin r → ZMod p) ≃ (Fin 1 → Fin 3 → Fin r → ZMod p) :=
-        (Equiv.funUnique (Fin 1) (Fin 3 → Fin r → ZMod p)).symm
-      have he : (PMF.uniformOfFintype (Fin 1 → Fin 3 → Fin r → ZMod p)).map
-          (fun ks => x.trans (feistel3IterPerm p r 1 ks).toEmbedding) =
-          (PMF.uniformOfFintype (Fin 3 → Fin r → ZMod p)).map (fun ks =>
+      let e1 : (Fin 3 → Fin r → F) ≃ (Fin 1 → Fin 3 → Fin r → F) :=
+        (Equiv.funUnique (Fin 1) (Fin 3 → Fin r → F)).symm
+      have he : (PMF.uniformOfFintype (Fin 1 → Fin 3 → Fin r → F)).map
+          (fun ks => x.trans (feistel3IterPerm r 1 ks).toEmbedding) =
+          (PMF.uniformOfFintype (Fin 3 → Fin r → F)).map (fun ks =>
             x.trans (LubyRackoff.feistel3Cipher
-              (polynomialHash : (Fin r → ZMod p) → ZMod p → ZMod p) ks).toEmbedding) := by
+              (polynomialHash : (Fin r → F) → F → F) ks).toEmbedding) := by
         relabel_uniform ← e1
       rw [he]
-      exact (feistel3_polyHash_tuple_dist_le p r k h3k x).trans_eq (by ring)
+      exact (feistel3_polyHash_tuple_dist_le r k h3k x).trans_eq (by ring)
     · have ih_t := ih (Nat.one_le_iff_ne_zero.mpr ht0)
       rw [feistel3IterPerm_map_succ x]
-      let K : (Fin k ↪ ZMod p × ZMod p) → PMF (Fin k ↪ ZMod p × ZMod p) := fun y =>
-        (PMF.uniformOfFintype (Fin 3 → Fin r → ZMod p)).map fun k0 =>
+      let K : (Fin k ↪ F × F) → PMF (Fin k ↪ F × F) := fun y =>
+        (PMF.uniformOfFintype (Fin 3 → Fin r → F)).map fun k0 =>
           y.trans (LubyRackoff.feistel3Cipher
-            (polynomialHash : (Fin r → ZMod p) → ZMod p → ZMod p) k0).toEmbedding
+            (polynomialHash : (Fin r → F) → F → F) k0).toEmbedding
       have hstep := dist_bind_stationary_le_two_mul
-        ((PMF.uniformOfFintype (Fin t → Fin 3 → Fin r → ZMod p)).map fun ks =>
-          x.trans (feistel3IterPerm p r t ks).toEmbedding)
-        (PMF.uniformOfFintype (Fin k ↪ ZMod p × ZMod p)) K
+        ((PMF.uniformOfFintype (Fin t → Fin 3 → Fin r → F)).map fun ks =>
+          x.trans (feistel3IterPerm r t ks).toEmbedding)
+        (PMF.uniformOfFintype (Fin k ↪ F × F)) K
         (uniformOfFintype_embedding_bind_permMap _ _ x)
-        (fun y => feistel3_polyHash_tuple_dist_le p r k h3k y)
+        (fun y => feistel3_polyHash_tuple_dist_le r k h3k y)
       calc
-        dist _ (PMF.uniformOfFintype (Fin k ↪ ZMod p × ZMod p))
-          ≤ 2 * dist _ (PMF.uniformOfFintype (Fin k ↪ ZMod p × ZMod p)) * δ := hstep
+        dist _ (PMF.uniformOfFintype (Fin k ↪ F × F))
+          ≤ 2 * dist _ (PMF.uniformOfFintype (Fin k ↪ F × F)) * δ := hstep
         _ ≤ 2 * ((1 / 2 : ℝ) * (2 * δ) ^ t) * δ := by
             refine mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left ih_t (by norm_num))
               (by positivity)

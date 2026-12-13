@@ -138,7 +138,7 @@ private theorem polylogModerate_coll_iff {n m b m_ind p rPoly t q : ℕ} [Fact p
     (hdet : ∀ ks, (detCircuit ks).Computes fullInterpretation
       (fun x v => parityOn (detRows ks v) x))
     (hrows : ∀ ks v i, i ∈ detRows ks v ↔
-      v ∈ edgeMap (e.symm (feistel3IterPerm p rPoly t ks (e (Fin.castLE hnp2 i)))))
+      v ∈ edgeMap (e.symm (feistel3IterPerm rPoly t ks (e (Fin.castLE hnp2 i)))))
     (x y : BitString n) (ks : Fin t → Fin 3 → Fin rPoly → ZMod p)
     (key : Fin (2 * m_ind) → ZMod q) :
     let S_x : Finset (Fin (p ^ 2)) :=
@@ -148,39 +148,14 @@ private theorem polylogModerate_coll_iff {n m b m_ind p rPoly t q : ℕ} [Fact p
         (b2CircuitAppendCoords (detCircuit ks) (kwiseSampleCoord (b := b) hn key)).eval
           fullInterpretation y ↔
       IsEulerianEdgeSet edgeMap
-          (S_x.image fun j => e.symm (feistel3IterPerm p rPoly t ks (e j))) ∧
+          (S_x.image fun j => e.symm (feistel3IterPerm rPoly t ks (e j))) ∧
         ∀ j : Fin b, (x + y) (kwiseSampleCoord hn key j) = false := by
   intro S_x
-  rw [eval_b2CircuitAppendCoords, eval_b2CircuitAppendCoords, hdet ks x, hdet ks y,
-    append_parity_coord_eq_iff]
-  rw [isEulerianEdgeSet_iff]
-  refine and_congr (forall_congr' fun v => ?_) Iff.rfl
-  let π := fun j : Fin (p ^ 2) => e.symm (feistel3IterPerm p rPoly t ks (e j))
-  have hπinj : Function.Injective fun i : Fin n => π (Fin.castLE hnp2 i) := by
-    intro a b h
-    have h1 : e.symm (feistel3IterPerm p rPoly t ks (e (Fin.castLE hnp2 a))) =
-        e.symm (feistel3IterPerm p rPoly t ks (e (Fin.castLE hnp2 b))) := h
-    exact Fin.castLE_injective hnp2
-      (e.injective ((feistel3IterPerm p rPoly t ks).injective (e.symm.injective h1)))
-  have himg : (S_x.image π).filter (fun ed => v ∈ edgeMap ed) =
-      (detRows ks v |>.filter fun i => (x + y) i = true).image
-        fun i => π (Fin.castLE hnp2 i) := by
-    ext ed
-    simp only [mem_filter, mem_image, S_x, mem_map, mem_univ, true_and]
-    constructor
-    · rintro ⟨⟨j, ⟨i, hi, rfl⟩, rfl⟩, hv⟩
-      exact ⟨i, ⟨(hrows ks v i).mpr hv, hi⟩, rfl⟩
-    · rintro ⟨i, ⟨hi_det, hi_z⟩, rfl⟩
-      exact ⟨⟨_, ⟨i, hi_z, rfl⟩, rfl⟩, (hrows ks v i).mp hi_det⟩
-  have hbij : ((S_x.image π).filter fun ed => v ∈ edgeMap ed).card =
-      #{i ∈ detRows ks v | (x + y) i = true} := by
-    rw [himg, Finset.card_image_of_injective _ hπinj]
-  have hpar_iff : parityOn (detRows ks v) (x + y) = false ↔
-      Even #{i ∈ detRows ks v | (x + y) i = true} := by
-    simp only [parityOn, decide_eq_false_iff_not, Nat.even_iff]
-    have hlt := Nat.mod_lt #{i ∈ detRows ks v | (x + y) i = true} (by decide : 0 < 2)
-    constructor <;> intro <;> omega
-  rw [hpar_iff, ← hbij]
+  let π := feistel3IterPerm rPoly t ks
+  have hinj : Function.Injective (fun i : Fin n => e.symm (π (e (Fin.castLE hnp2 i)))) :=
+    e.symm.injective.comp (π.injective.comp (e.injective.comp (Fin.castLE_injective hnp2)))
+  rw [incidence_coll_iff edgeMap hinj (hdet ks) (hrows ks)]
+  simp only [S_x, Finset.map_eq_image, Finset.image_image, Fin.coe_castLEEmb, Function.comp_def, π]
 
 open Classical in
 private theorem polylogModerate_coll_div_le {n m b g r t m_ind p q : ℕ}
@@ -195,7 +170,7 @@ private theorem polylogModerate_coll_div_le {n m b g r t m_ind p q : ℕ}
     (hdet : ∀ ks, (detCircuit ks).Computes fullInterpretation
       (fun x v => parityOn (detRows ks v) x))
     (hrows : ∀ ks v i, i ∈ detRows ks v ↔
-      v ∈ edgeMap (e.symm (feistel3IterPerm p (3 * r) t ks (e (Fin.castLE hnp2 i)))))
+      v ∈ edgeMap (e.symm (feistel3IterPerm (3 * r) t ks (e (Fin.castLE hnp2 i)))))
     {x y : BitString n} (hxy : x ≠ y) :
     ((Finset.univ.filter fun s :
           (Fin t → Fin 3 → Fin (3 * r) → ZMod p) × (Fin (2 * m_ind) → ZMod q) =>
@@ -222,7 +197,7 @@ private theorem polylogModerate_coll_div_le {n m b g r t m_ind p q : ℕ}
   change (collSet.card : ℝ) / _ ≤ _
   by_cases hkr : S_x.card ≤ r
   · let D_set := Finset.univ.filter fun ks : Kseed =>
-      IsEulerianEdgeSet edgeMap (S_x.image fun j => e.symm (feistel3IterPerm p (3 * r) t ks (e j)))
+      IsEulerianEdgeSet edgeMap (S_x.image fun j => e.symm (feistel3IterPerm (3 * r) t ks (e j)))
     have hcard_le : collSet.card ≤ D_set.card * Fintype.card Qseed := by
       have hsub : collSet ⊆ D_set ×ˢ (Finset.univ : Finset Qseed) := fun s hs =>
         mem_product.mpr ⟨mem_filter.mpr ⟨mem_univ _,
@@ -268,7 +243,7 @@ private theorem exists_polylogModerateHashB2 {n m b d g r t m_ind p q : ℕ}
     Fintype.equivOfCardEq (by simp [Fintype.card_fin, Fintype.card_prod, ZMod.card, sq])
   obtain ⟨edgeMap, detRows, detCircuit, hinj, hmem, hrows, hdet⟩ :=
     exists_incidence_detCircuit hn hcard (fun ks i =>
-      e.symm (feistel3IterPerm p (3 * r) t ks (e (Fin.castLE hnp2 i))))
+      e.symm (feistel3IterPerm (3 * r) t ks (e (Fin.castLE hnp2 i))))
   let Seed := (Fin t → Fin 3 → Fin (3 * r) → ZMod p) × (Fin (2 * m_ind) → ZMod q)
   refine ⟨{
     seed := Seed
@@ -342,11 +317,10 @@ private theorem polylog_term1_le {n p : ℕ} (hn : 2 ^ 128 ≤ n) (hnp2 : n ≤ 
     rw [show 32 * LL = 16 * LL * 2 by ring, ← Nat.div_div_eq_div_mul L (16 * LL) 2]
     generalize L / (16 * LL) = t
     omega
-  have hpos : 1 ≤ α := hα.symm ▸ Nat.succ_pos _
   have hle : α ≤ L := by
     rw [hα]
     exact Nat.div_lt_self (by omega) (by omega)
-  refine detector_error_le hn hpos hle ?_ ?_
+  refine detector_error_le hn hle ?_ ?_
   · have hleft : L ≤ 3 * (L / 2) := by omega
     have hright : L ≤ 32 * LL * α := by
       rw [hα, Nat.mul_succ, Nat.mul_comm (32 * LL) (L / _)]

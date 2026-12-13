@@ -15,7 +15,6 @@ public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import CslibFrontier.Computability.Complexity.Classes.Padding
 import CslibFrontier.Computability.MCSP.SharpMagnification.PolylogSharpHash
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # Conditional complexity consequences of sharp hashes
@@ -36,37 +35,6 @@ namespace Cslib.MCSP.SharpMagnification
 open Cslib.Circuits Cslib.MCSP.Restrictions Cslib.BitString Turing.MultiTapeTM
 open scoped NNReal
 
-private def delimitInfixWiring (u w : List Bool) (ℓ : ℕ)
-    (j : Fin (2 * (u.length + ℓ) + 1 + w.length)) : Fin ℓ ⊕ Bool :=
-  if h₁ : (j : ℕ) < 2 * (u.length + ℓ) then
-    if (j : ℕ) % 2 = 0 then .inr true
-    else if h₂ : (j : ℕ) / 2 < u.length then .inr u[(j : ℕ) / 2]
-    else .inl ⟨(j : ℕ) / 2 - u.length, by omega⟩
-  else if h₃ : (j : ℕ) = 2 * (u.length + ℓ) then .inr false
-  else .inr w[(j : ℕ) - (2 * (u.length + ℓ) + 1)]
-
-private theorem ofFn_substitute_delimitInfixWiring (u w : List Bool) (ℓ : ℕ) (y : BitString ℓ) :
-    List.ofFn (Boolean.substitute (delimitInfixWiring u w ℓ) y) =
-      Cslib.Encoding.delimit (u ++ List.ofFn y) ++ w := by
-  refine List.ext_getElem (by simp [length_delimit]) fun j h₁ h₂ => ?_
-  simp only [List.length_ofFn] at h₁
-  rw [List.getElem_ofFn]
-  by_cases hj : j < 2 * (u.length + ℓ) + 1
-  · rw [List.getElem_append_left (by enc_len [List.length_ofFn]),
-      getElem_delimit (u ++ List.ofFn y) j (by enc_len [List.length_ofFn])]
-    simp only [List.length_append, List.length_ofFn, Boolean.substitute, delimitInfixWiring]
-    by_cases h₁ : j < 2 * (u.length + ℓ)
-    · simp only [h₁, dite_true]
-      split_ifs with hmod hdiv
-      · simp
-      · simp [List.getElem_append_left hdiv]
-      · simp [List.getElem_append_right (Nat.not_lt.mp hdiv)]
-    · obtain rfl : j = 2 * (u.length + ℓ) := by omega
-      simp
-  · rw [List.getElem_append_right (by enc_len [List.length_ofFn])]
-    simp [Boolean.substitute, delimitInfixWiring, show ¬j < 2 * (u.length + ℓ) by omega,
-      show j ≠ 2 * (u.length + ℓ) by omega, length_delimit]
-
 /-- Hardwiring a framed prefix `u` and suffix `w` around `ℓ` input bits (`delimit (u ++ y) ++ w`)
 adds at most two De Morgan gates compared to the slice at length
 `2 * (u.length + ℓ) + 1 + w.length`. -/
@@ -76,10 +44,17 @@ private theorem complexity_slice_hardwire_delimit_le (L : Language Bool) (u w : 
     complexity Boolean.interpretation (single g) ≤
       complexity Boolean.interpretation (single (L.slice (2 * (u.length + ℓ) + 1 + w.length))) +
         2 := by
+  let frame := Boolean.frameWiring (u.length + ℓ) w.length
+  let fixSuffix := Boolean.appendInputs (n := u.length + ℓ) w.get
+  let fixPrefix := Boolean.prependInputs (n := ℓ) u.get
+  let wire := fun j => (frame j).elim (fun i => (fixSuffix i).elim fixPrefix Sum.inr) Sum.inr
   have heq : g = fun y => L.slice (2 * (u.length + ℓ) + 1 + w.length)
-      (Boolean.substitute (delimitInfixWiring u w ℓ) y) := by
+      (Boolean.substitute wire y) := by
     funext y
-    rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, ofFn_substitute_delimitInfixWiring, hg]
+    rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, hg]
+    simp only [wire, frame, fixPrefix, fixSuffix, Boolean.substitute_bind,
+      Boolean.substitute_prependInputs, Boolean.substitute_appendInputs,
+      Boolean.ofFn_substitute_frameWiring, List.ofFn_fin_append, List.ofFn_get]
   rw [heq]
   exact Boolean.complexity_substitute_le _ _
 
@@ -124,15 +99,6 @@ theorem not_NEXP_subset_PPoly_of_uniformSharpHash_hard :
       exact agrees v y
   rw [hp] at hUpper
   exact hgt.not_ge (hUpper.trans (Nat.add_le_add_right (hSize (p + ℓ)) 2))
-
-include hB hpad hle hard in
-/-- A step after CLY22 (not that theorem). The same verifier and hardness hypotheses
-separate P from NEXP. Their realization remains open (#14011). -/
-theorem P_ne_NEXP_of_uniformSharpHash_hard :
-    Complexity.P encBits ≠ Complexity.NEXP encBits := by
-  intro hEq
-  exact not_NEXP_subset_PPoly_of_uniformSharpHash_hard hB hpad hle hard
-    (hEq ▸ Boolean.P_subset_PPolyOn)
 
 end ExponentialPadding
 

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.MCSP.SharpMagnification.HighGirthDetector
 public import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff.Polynomial
 import CslibFrontier.Languages.Probabilistic.RandomPermutation.UniformEmbedding
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Tactic.Linarith
@@ -57,7 +56,7 @@ private theorem tuple_event_prob {D ι : Type} [Fintype ι] [Nonempty ι]
 open Classical in
 /-- **Iterated Luby–Rackoff Eulerian miss bound:** for a high-girth 1-detector on `Fin (p ^ 2)`
 and any nonempty difference set `S_x` of size at most `r_bound` (`3 * r_bound ≤ rPoly`, `t ≥ 1`),
-the probability that `feistel3IterPerm p rPoly t ks` maps `S_x` to an Eulerian edge subset is at
+the probability that `feistel3IterPerm rPoly t ks` maps `S_x` to an Eulerian edge subset is at
 most `1 / (p ^ 2 - r_bound + α).choose α + (1 / 2) * (2 * δ) ^ t`. -/
 theorem feistel3IterPerm_eulerian_prob_le {p m g r_bound rPoly t : ℕ} [Fact p.Prime]
     (e : Fin (p ^ 2) ≃ ZMod p × ZMod p) {G : SimpleGraph (Fin m)} (hcyc : (g : ℕ∞) ≤ G.egirth)
@@ -66,7 +65,7 @@ theorem feistel3IterPerm_eulerian_prob_le {p m g r_bound rPoly t : ℕ} [Fact p.
     (hSx_ne : S_x.Nonempty) (ht : 1 ≤ t) (hkr : S_x.card ≤ r_bound) (h3r : 3 * r_bound ≤ rPoly) :
     ((Finset.univ.filter fun ks : Fin t → Fin 3 → Fin rPoly → ZMod p =>
         IsEulerianEdgeSet edgeMap
-          (S_x.image fun i => e.symm (feistel3IterPerm p rPoly t ks (e i)))).card : ℝ) /
+          (S_x.image fun i => e.symm (feistel3IterPerm rPoly t ks (e i)))).card : ℝ) /
         (Fintype.card (Fin t → Fin 3 → Fin rPoly → ZMod p) : ℝ) ≤
       1 / (((p ^ 2 - r_bound + (g - 1) / 2).choose ((g - 1) / 2) : ℕ) : ℝ) +
         (1 / 2 : ℝ) * (2 * (2 * (r_bound.choose 2 : ℝ) / p +
@@ -77,32 +76,31 @@ theorem feistel3IterPerm_eulerian_prob_le {p m g r_bound rPoly t : ℕ} [Fact p.
     IsEulerianEdgeSet edgeMap (Finset.univ.image fun i : Fin k => e.symm (y i))}
   let _ : Nonempty (Fin k ↪ ZMod p × ZMod p) := ⟨x⟩
   let μ := (PMF.uniformOfFintype (Fin t → Fin 3 → Fin rPoly → ZMod p)).map fun ks =>
-    x.trans (feistel3IterPerm p rPoly t ks).toEmbedding
+    x.trans (feistel3IterPerm rPoly t ks).toEmbedding
   let q := PMF.uniformOfFintype (Fin k ↪ ZMod p × ZMod p)
   have hq : (q.toOuterMeasure E).toReal ≤
       1 / (((p ^ 2 - r_bound + (g - 1) / 2).choose ((g - 1) / 2) : ℕ) : ℝ) := by
-    by_cases hg : 3 ≤ g
-    · have hmap : (PMF.uniformOfFintype (Equiv.Perm (ZMod p × ZMod p))).map
-          (fun π => x.trans π.toEmbedding) = q := by
-        convert uniformPerm_map_embedding_eq_uniform x using 1
-        congr 3 <;> exact Subsingleton.elim _ _
-      rw [← hmap]
-      refine (tuple_event_prob e S_x (IsEulerianEdgeSet edgeMap) id).trans_le ?_
-      refine le_trans (le_of_eq ?_) (perm_eulerian_prob_le hcyc hinj hmem hg hSx_ne hkr)
-      congr 2
-      · exact congrArg Nat.cast (card_equiv (Equiv.permCongr e.symm) fun π => by
-          simp only [mem_filter, mem_univ, true_and, id_eq]
-          rfl)
-      · simp [Fintype.card_perm, sq]
-    · rw [show (g - 1) / 2 = 0 by omega, Nat.choose_zero_right, Nat.cast_one, div_one]
-      exact Probability.PMF.toOuterMeasure_toReal_le_one _ _
+    have hmap : (PMF.uniformOfFintype (Equiv.Perm (ZMod p × ZMod p))).map
+        (fun π => x.trans π.toEmbedding) = q := by
+      convert uniformPerm_map_embedding_eq_uniform x using 1
+      congr 3 <;> exact Subsingleton.elim _ _
+    rw [← hmap]
+    refine (tuple_event_prob e S_x (IsEulerianEdgeSet edgeMap) id).trans_le ?_
+    refine le_trans (le_of_eq ?_) (perm_eulerian_prob_le hcyc hinj hmem hSx_ne hkr)
+    congr 2
+    · exact congrArg Nat.cast (card_equiv (Equiv.permCongr e.symm) fun π => by
+        simp only [mem_filter, mem_univ, true_and, id_eq]
+        rfl)
+    · simp [Fintype.card_perm, sq]
   have hevent := le_of_abs_le (Probability.PMF.abs_toOuterMeasure_toReal_sub_le_dist μ q E)
   refine (tuple_event_prob e S_x (IsEulerianEdgeSet edgeMap)
-    (feistel3IterPerm p rPoly t)).symm.trans_le ?_
+    (feistel3IterPerm rPoly t)).symm.trans_le ?_
   refine (show (μ.toOuterMeasure E).toReal ≤ (q.toOuterMeasure E).toReal + dist μ q by
     linarith).trans (add_le_add hq ?_)
-  refine (feistel3IterPerm_tuple_dist_le p rPoly t k ht
-    ((Nat.mul_le_mul_left 3 hkr).trans h3r) x).trans ?_
+  have hd := feistel3IterPerm_tuple_dist_le rPoly t k ht
+    ((Nat.mul_le_mul_left 3 hkr).trans h3r) x
+  simp only [ZMod.card] at hd
+  refine hd.trans ?_
   have hch : (k.choose 2 : ℝ) ≤ (r_bound.choose 2 : ℝ) := by
     exact_mod_cast Nat.choose_le_choose 2 hkr
   gcongr
