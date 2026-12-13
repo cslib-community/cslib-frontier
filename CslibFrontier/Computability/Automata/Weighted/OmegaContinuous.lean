@@ -415,10 +415,10 @@ private theorem boolSemiring_ωScottContinuous_mul (a : BoolSemiring) :
 
 noncomputable instance : OmegaContinuousSemiring BoolSemiring where
   zero_le _ := bot_le
-  add_ωScottContinuous := boolSemiring_add_ωScottContinuous
-  ωScottContinuous_add := boolSemiring_ωScottContinuous_add
-  mul_ωScottContinuous := boolSemiring_mul_ωScottContinuous
-  ωScottContinuous_mul := boolSemiring_ωScottContinuous_mul
+  add_ωScottContinuous := by exact boolSemiring_add_ωScottContinuous
+  ωScottContinuous_add := by exact boolSemiring_ωScottContinuous_add
+  mul_ωScottContinuous := by exact boolSemiring_mul_ωScottContinuous
+  ωScottContinuous_mul := by exact boolSemiring_ωScottContinuous_mul
 
 theorem scalarStar_enat_one : scalarStar (1 : ℕ∞) = ⊤ := by
   refine top_le_iff.mp (ENat.iSup_natCast ▸ iSup_le fun n => ?_)
