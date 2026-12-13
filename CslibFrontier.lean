@@ -13117,6 +13117,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.AlmostSynchronous
 public import CslibFrontier.Crypto.Protocols.Labrador.RingParams
 public import CslibFrontier.Computability.Kolmogorov.CanonicalMatcher
 public import CslibFrontier.Foundations.GroupTheory.Calibration.Basic
+public import CslibFrontier.Computability.Automata.Cellular
 public import CslibFrontier.Algorithms.Lean.LexBFS.Chordal
 public import CslibFrontier.Crypto.Protocols.CatalanoFioreVC.RSA
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.NodeStep
