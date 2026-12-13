@@ -47,7 +47,8 @@ This is a step toward the wiring in [BenSassonSudan2008], §5.2 (#8457).
 * `Cslib.PCP.exists_wrappedDeBruijnRoute_perm`: one static switch setting routes every word by a
   permutation in `(k + 1) ^ 2` steps, and the routes are injective at every step.
 * `Cslib.PCP.wrappedDeBruijnRoute_tableSwitch`: the setting read from descending gate tables
-  follows their composite, with a final rotation for any extra steps.
+  follows their composite with the elapsed rotation and is injective in the starting word
+  at each fixed step.
 * `Cslib.PCP.exists_color_wrappedDeBruijnRoute_perm`: one switch setting and one wire, fixed by
   the permutation, carry every source coloring when `(k + 1) ^ 2 ≤ m`.
 * `Cslib.PCP.exists_wrappedDeBruijnRoute_gatePorts`: route a matching of ports between the
@@ -417,9 +418,11 @@ def wrappedDeBruijnTableSwitch (index : (Fin (k + 1) → ZMod 2) ≃ Fin (2 ^ (k
     (rows : List (List ℕ)) (ℓ₀ : Fin (m + 1)) : WrappedDeBruijnVertex k m → ZMod 2 :=
   stageSwitch (tableControl index rows) ℓ₀
 
-/-- One table per descending target gives disjoint routes through every prefix.
-At the endpoint the table composite is rotated by the number of physical steps,
-including any steps after the tables are exhausted. -/
+/-- One table per descending target gives an injective map from starting words to
+vertices at each fixed step. For `t ≤ m` the layer also determines the step, so routes
+from distinct starts are vertex-disjoint. At `t = m + 1` an endpoint can meet another
+route's starting vertex. The endpoint word is the table composite rotated by the
+number of physical steps, including steps after the tables are exhausted. -/
 theorem wrappedDeBruijnRoute_tableSwitch
     (index : (Fin (k + 1) → ZMod 2) ≃ Fin (2 ^ (k + 1))) (rows : List (List ℕ))
     (π : Equiv.Perm (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (t : ℕ)

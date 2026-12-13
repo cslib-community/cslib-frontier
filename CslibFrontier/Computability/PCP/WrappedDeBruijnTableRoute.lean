@@ -21,8 +21,10 @@ the word, which determines the endpoint adjustment needed for a longer clock.
 
 ## Main results
 
-* `Cslib.PCP.wrappedDeBruijnRoute_permutationTableSwitch`: all starting words
-  follow disjoint routes, ending at the specified permutation followed by rotation.
+* `Cslib.PCP.wrappedDeBruijnRoute_permutationTableSwitch`: distinct starting words
+  reach distinct vertices at each fixed step. The endpoint word is the specified
+  permutation followed by rotation. Over a full clock cycle an endpoint can meet
+  another route's starting vertex.
 -/
 
 public section
@@ -39,8 +41,8 @@ def wrappedDeBruijnPermutationTableSwitch {k m : ℕ} (perm : List ℕ) (ℓ₀ 
   wrappedDeBruijnTableSwitch (routingIndex (k + 1)) (bitGateDownTables (k + 1) perm) ℓ₀
 
 /-- A complete word permutation table routes every word from the chosen layer.
-The endpoint includes the rotation by the elapsed number of steps, and the
-routes are injective at every intermediate step. -/
+The endpoint includes the rotation by the elapsed number of steps. At each fixed
+step through the endpoint the reached vertex is injective in the starting word. -/
 theorem wrappedDeBruijnRoute_permutationTableSwitch {k m : ℕ} (perm : List ℕ)
     (π : Equiv.Perm (Fin (k + 1) → ZMod 2)) (ℓ₀ : Fin (m + 1)) (t : ℕ)
     (hmin : (k + 1) ^ 2 ≤ t) (hmax : t ≤ m + 1) (hlen : perm.length = 2 ^ (k + 1))
