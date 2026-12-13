@@ -280,6 +280,7 @@ public import CslibFrontier.Computability.WangTile.TilesPlaneOfEveryTileOccurs
 public import CslibFrontier.Crypto.Protocols.PolynomialIOP.Subgroup
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Euler
 public import CslibFrontier.Algorithms.Lean.Simplex.IntegerTableau
+public import CslibFrontier.Computability.Communication.SignRankIntersection.SphericalMeasure.GaussianPolar
 public import CslibFrontier.Foundations.Combinatorics.ColumnSort
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Injective
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Products
@@ -11753,6 +11754,7 @@ public import CslibFrontier.Computability.BranchingProgram.WidthBP
 public import CslibFrontier.Crypto.Computational.NaorYungUOWHF
 public import CslibFrontier.Computability.Circuit.Boolean.ProductPhaseBilinear.PolygonConvexity
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Sparse
+public import CslibFrontier.Computability.Communication.SignRankIntersection.SphericalMeasure.Disintegration
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.Reflection
 public import CslibFrontier.Computability.Complexity.Classes.CeqP.Collapse
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Radix
