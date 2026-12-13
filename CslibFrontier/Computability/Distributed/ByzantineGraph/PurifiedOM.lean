@@ -384,5 +384,4 @@ theorem solvesByzantineAgreement_purifiedOM {P : Type*} [Fintype P] [DecidableEq
     · rw [Finset.card_univ]
       omega
 
-
 end Cslib.Distributed.ByzantineGraph

@@ -283,7 +283,7 @@ theorem adaptiveRun_eq_run {P : Type*} [Fintype P] (t : ℕ)
 @[expose] def AllDecided {P : Type*} (st : P → ProcState) : Prop :=
   ∃ b : Bool, ∀ p : P, (st p).decided = some b
 
-/-! ### Lucky coin, unanimous progress, lock-in, and deterministic safety -/
+/-! ### Lucky coin, unanimous progress, and lock-in -/
 
 /-- **Lucky-coin alignment:** for any state `st` and schedule `sched` (even without quorum size
 bounds), there exists a bit `b : Bool` such that if every process's coin in this phase equals `b`,
@@ -351,6 +351,5 @@ theorem phaseStep_lock_in {P : Type*} [Fintype P] {t : ℕ} {sched : PhaseSchedu
     finset_card [proposalCount, hv.card_q2 q]
   rw [Finset.mem_inter, Finset.mem_filter] at hj
   exact stage2Update_est_of_unique huniq ⟨j, hj.2, hj.1.2⟩
-
 
 end Cslib.Distributed.BenOr
