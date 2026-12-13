@@ -7,10 +7,14 @@ Authors: Uladzislau Artsemyeu
 module
 -- upstream: candidate
 
-public import Cslib.Computability.Circuit.Counting
-public import CslibFrontier.Probability.SmallBias.SyndromeDiscrepancy
+public import Cslib.Computability.Circuit.Basic
+public import CslibFrontier.Foundations.Data.Code.RegularSyndrome
+public import Mathlib.Algebra.BigOperators.Expect
+public import Mathlib.Data.Nat.Log
+public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Computability.Circuit.FullCounting
 import CslibFrontier.Foundations.Data.Finset.Density
+import CslibFrontier.Probability.SmallBias.SyndromeDiscrepancy
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
