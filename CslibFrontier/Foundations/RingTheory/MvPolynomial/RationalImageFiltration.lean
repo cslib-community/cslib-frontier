@@ -7,7 +7,11 @@ Authors: Vincent Liew
 module
 -- upstream: candidate (Mathlib)
 
-public import CslibFrontier.Foundations.Data.MvPolynomial.TotalDegreeDimension
+public import CslibFrontier.Init
+public import Mathlib.LinearAlgebra.Dimension.Finrank
+public import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
+public import Mathlib.RingTheory.MvPolynomial.Basic
+import CslibFrontier.Foundations.Data.MvPolynomial.TotalDegreeDimension
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.RingTheory.MvPolynomial.Homogeneous
@@ -31,7 +35,7 @@ namespace MvPolynomial
 
 open Module Finset
 
-variable {k K σ I : Type*} [Field k] [Field K] [Algebra k K]
+variable {k K σ I : Type*} [CommSemiring k] [CommSemiring K] [Algebra k K]
 
 /-- Clearing a common denominator to a uniform order preserves the linear growth of
 the numerator degree under rational substitution. -/
@@ -71,7 +75,8 @@ private theorem exists_cleared_substitution (φ : MvPolynomial σ k →ₐ[k] K)
 
 /-- The degree-N coordinate filtration of a rational image in h parameters has
 dimension at most the number of monomials of degree at most dN in h variables. -/
-theorem finrank_rational_image_le_choose [Finite σ] (φ : MvPolynomial σ k →ₐ[k] K)
+theorem finrank_rational_image_le_choose [StrongRankCondition k] [IsLeftCancelMulZero K]
+    [Finite σ] (φ : MvPolynomial σ k →ₐ[k] K)
     (Y : I → MvPolynomial σ k) (δ : MvPolynomial σ k) (x : I → K)
     (hx : ∀ i, φ (Y i) = φ δ * x i) (hne : φ δ ≠ 0) {d : ℕ}
     (hδ : δ.totalDegree ≤ d) (hY : ∀ i, (Y i).totalDegree ≤ d) (N : ℕ) :
