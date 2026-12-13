@@ -42,10 +42,11 @@ confinement outside the table footprint `[base, base + tabW)`.
 ## Implementation notes
 
 Section 2 and the setup/parameter wrappers (`wrapSubroutine`, `wrapSubroutineFullWord`,
-`wrap_initParams_props`, `wrap_fw_initParams_props`, `exists_mixed_lower_ctx`,
-`exists_fw_lower_ctx`, `mixed_wrap_initPrefix`, `fw_initPrefix_core`, `mixed_setup_ok`,
-`fw_setup_ok`, `sub_span_exec_wrap`, `sub_span_exec_fw`, and auxiliary register lemmas) are exposed
-as shared plumbing for `ObliviousFixed`.
+`aux_mem_footprint_sub`, `rand_setup_time_le`, `wrap_initParams_props`,
+`wrap_fw_initParams_props`, `exists_mixed_lower_ctx`, `exists_fw_lower_ctx`,
+`mixed_wrap_initPrefix`, `fw_initPrefix_core`, `mixed_setup_ok`, `fw_setup_ok`,
+`sub_span_exec_wrap`, `sub_span_exec_fw`, and auxiliary register lemmas) are exposed as shared
+plumbing for `ObliviousFixed` (21 promoted declarations).
 -/
 
 public section
@@ -337,7 +338,9 @@ theorem sub_incCur_eval {r_ds qTab mScr w : ℕ}
   subst hinc hcur hone
   simp only [Op.eval_bin, BinOp.eval.eq_def, h1, Data.put_of_fits hfit]
 
-private theorem aux_mem_footprint_sub {base tabW C_space space' : ℕ}
+/-- Inclusion of the client memory footprint `[base + tabW, base + tabW + C_space)` inside
+`[base, base + space')`. -/
+theorem aux_mem_footprint_sub {base tabW C_space space' : ℕ}
     (hle : tabW + C_space ≤ space') :
     (Block.mk (base + tabW) C_space).footprint ⊆ (Block.mk base space').footprint := by
   intro a ha
@@ -1274,11 +1277,11 @@ theorem fw_setup_ok {F : MixedOpFamily} {qTab nScr K₀ w₀ : ℕ}
   have hfit_sp := fit_table_space L.B hfit
   exact ⟨hw0', hw0, hprog, hcap_all, hfit_sp, L.B.bank_ok base w 0 w (by fits) hcap_all⟩
 
-private theorem rand_setup_time_le {a b c d K : ℕ} {s : ℝ≥0∞} (h : a ≤ b + c + d) :
+/-- Combine `ENNReal` setup-time bounds from an integer component inequality. -/
+theorem rand_setup_time_le {a b c d K : ℕ} {s : ℝ≥0∞} (h : a ≤ b + c + d) :
     (a : ℝ≥0∞) + (K : ℝ≥0∞) * s ≤ (K : ℝ≥0∞) * s + b + c + d := by
-  have hr : (a : ℝ≥0∞) ≤ ((b + c + d : ℕ) : ℝ≥0∞) := by exact_mod_cast h
   rw [add_comm (a : ℝ≥0∞) _]
-  simpa only [add_assoc, Nat.cast_add] using add_le_add le_rfl hr
+  simpa only [add_assoc, Nat.cast_add] using add_le_add_right (Nat.cast_le (α := ℝ≥0∞).mpr h) _
 
 /-- Disjointness from `frontierReg` and injectivity preservation for `wrapSubroutine`. -/
 theorem wrap_initParams_props {F : MixedOpFamily} {r_ds k_init qTab nScr mScr : ℕ}

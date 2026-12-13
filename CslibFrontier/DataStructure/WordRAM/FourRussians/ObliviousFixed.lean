@@ -181,9 +181,7 @@ private theorem fixed_step_lower {F : MixedOpFamily} {qTab nScr K₀ aMax w₀ r
       embSeqFixed, comap_embedData] using hq0)
     exact ⟨subAuxRegs_bounded hok hflc hflf hfsp hqbd,
       by simpa only [embStepFixed, embedData, Function.comp_def, Fin.append_left] using hqdec,
-      fun a ha => hqmod a fun hfa => ha (by
-        simp only [Block.mem_footprint, Block.Owns] at hfa ⊢
-        omega)⟩
+      fun a ha => hqmod a fun hfa => ha (aux_mem_footprint_sub hle hfa)⟩
   · supp_cases ht' with ⟨t, ht, q, hq0, rfl⟩
     obtain ⟨_, _, _, _, hqall⟩ := hstep t ht
     obtain ⟨_, _, hqmod⟩ := hqall q hq0
@@ -372,11 +370,6 @@ private def oblFixedImpl {F : MixedOpFamily} {qTab nScr K₀ aMax w₀ r_ds k_in
     steps_exec := fun _ _ hval hinv => oblFixedImpl_steps_exec L mScr hmS P P' hin_eq hc_eq C
       haw hok hflf hfit_sp' (Nat.add_le_add_left (le_max_left _ _) _) hsteps_av hval hinv }
 
-private theorem setup_time_le {a b c d K : ℕ} {s : ℝ≥0∞} (h : a ≤ b + c + d) :
-    (a : ℝ≥0∞) + (K : ℝ≥0∞) * s ≤ (K : ℝ≥0∞) * s + b + c + d := by
-  rw [add_comm (a : ℝ≥0∞) _]
-  simpa only [add_assoc, Nat.cast_add] using add_le_add_right (Nat.cast_le (α := ℝ≥0∞).mpr h) _
-
 private theorem fixed_obl_setup {F : MixedOpFamily} {qTab nScr K₀ aMax w₀ r_ds k_init : ℕ}
     (L : MixedSubLower F qTab nScr K₀ aMax w₀) (mScr : ℕ) (hmS : nScr ≤ mScr)
     {P : Cslib.WordRAM.SubroutineCode (F.toBasis .standard none none) r_ds k_init}
@@ -428,9 +421,8 @@ private theorem fixed_obl_setup {F : MixedOpFamily} {qTab nScr K₀ aMax w₀ r_
   · rcases (PMF.mem_support_map_iff _ _ _).mp ht' with ⟨t, ht, rfl⟩
     obtain ⟨htb, _, htm⟩ := hp_ds t ht
     refine ⟨subAuxRegs_bounded hok hflc hflf hfit_sp htb, subFrontier_embedRegs aux t.data,
-      fun a ha => (htm a fun hf => ha (by
-        simp only [Block.mem_footprint, Block.Owns] at hf ⊢
-        omega)).trans (hmod₄ a ha)⟩
+      fun a ha => (htm a fun hf => ha (aux_mem_footprint_sub
+        (hsp ▸ Nat.add_le_add_left (le_max_left _ _) _) hf)).trans (hmod₄ a ha)⟩
 
 /-- Eliminate `MixedOpFamily` operations from a fixed-capacity
 `Randomized.ObliviousSequenceImpl` whose `allocSpan` uses only standard ops, whose `initParams`
@@ -493,7 +485,7 @@ theorem elimMixed_obliviousSequence (F : MixedOpFamily) {r_ds k_init : ℕ}
       omega,
     by
       dsimp only [C', oblFixedImpl]
-      exact setup_time_le (by omega),
+      exact rand_setup_time_le (by omega),
     rfl, fun _ => rfl, rfl, rfl⟩
 
 /-- Space-efficient `L = Lf` (`Lc = 0`) fixed-capacity specialization: when `L ≤ logWidth Cw M`,
@@ -609,7 +601,7 @@ theorem elimFriendly_fullWord_obliviousSequence (F : MixedOpFamily)
     by
       dsimp only [C', oblFixedImpl]
       rw [← add_assoc, ← Nat.cast_add]
-      exact setup_time_le (by omega),
+      exact rand_setup_time_le (by omega),
     rfl, fun _ => rfl, rfl, rfl⟩
 
 section NonVacuity
