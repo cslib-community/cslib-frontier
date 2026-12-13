@@ -52,6 +52,9 @@ subsequent `RootPool` layers.
 
 * `RootPoolRep.congr`, `poolSlotOf_spec`: bitstream-slice congruence and slot-resolution injectivity
   for `RootPoolRep`.
+* `rootPool_coord_fit`, `dirRootTailPosIdx_inj`, `rootPool_dirFields_lt_pow`, `rootPool_two_lt_pow`,
+  `dir_slabCnt_lt_rtOff`, `dir_slabCnt_lt_poolDirFields`: word-encoding, tail-directory injectivity,
+  and directory-field bounds for `RootPoolEnv` / `RootPoolEnvValid`.
 * `readDirField_framedTriple`, `realizes_readDirFieldGen`, `writeDirField_framedTriple`,
   `realizes_writeDirFieldGen`, `readPoolSlot_framedTriple`, `realizes_readPoolSlotGen`,
   `writePoolSlot_framedTriple`, `realizes_writePoolSlotGen`: `Memory.FramedTriple` and
@@ -232,6 +235,70 @@ structure RootPoolEnvValid (w totalBits V : ℕ) (e : RootPoolEnv) : Prop where
   hval_tot : e.valPoolBitOff + poolValBits e ≤ totalBits
   /-- All bit offsets inside `totalBits` fit in `w`-bit registers. -/
   htotal_pow : totalBits ≤ 2 ^ w
+
+/-- Total directory fields fit strictly in a machine word (`poolDirFields e < 2 ^ w`). -/
+theorem rootPool_dirFields_lt_pow {w totalBits V : ℕ} {e : RootPoolEnv}
+    (hv : RootPoolEnvValid w totalBits V e) : poolDirFields e < 2 ^ w := by
+  have hdf : poolDirFields e ≤ poolDirBits e := Nat.le_mul_of_pos_right _ hv.hptr_pos
+  have := hv.hdir_val
+  have := hv.hval_pos
+  have := hv.htotal_pow
+  omega
+
+/-- Extracting coordinate `k : Fin 10` from a word-encoded `(e, rest)` pair yields a word
+fitting in `w` bits. -/
+theorem rootPool_coord_fit {w : ℕ} {β : Type} [WordEncoding β] {e : RootPoolEnv}
+    {rest : β} (hwords : ∀ i, Fits w (WordEncoding.encode (e, rest) i)) (k : Fin 10) :
+    encRootPoolEnv e k < 2 ^ w := by
+  have hk := hwords (Fin.castAdd (WordEncoding.width β) k)
+  change Fits w (appendWords encRootPoolEnv (WordEncoding.encode (α := β)) (e, rest)
+    (Fin.castAdd (WordEncoding.width β) k)) at hk
+  rw [appendWords_castAdd] at hk
+  exact hk
+
+/-- Extracting coordinate `k : Fin 10` from a left-nested word-encoded `((e, r1), r2)` pair
+yields a word fitting in `w` bits. -/
+theorem rootPool_coord_fit_left {w : ℕ} {β γ : Type} [WordEncoding β] [WordEncoding γ]
+    {e : RootPoolEnv} {r1 : β} {r2 : γ}
+    (hwords : ∀ i, Fits w (WordEncoding.encode ((e, r1), r2) i)) (k : Fin 10) :
+    encRootPoolEnv e k < 2 ^ w := by
+  have hk := hwords (Fin.castAdd (WordEncoding.width γ) (Fin.castAdd (WordEncoding.width β) k))
+  change Fits w (appendWords (WordEncoding.encode (α := RootPoolEnv × β))
+    (WordEncoding.encode (α := γ)) ((e, r1), r2) _) at hk
+  rw [appendWords_castAdd] at hk
+  change Fits w (appendWords encRootPoolEnv (WordEncoding.encode (α := β)) (e, r1) _) at hk
+  rwa [appendWords_castAdd] at hk
+
+/-- Injectivity of `dirRootTailPosIdx e u ord` in `(u, ord)` when `ord < 2 * e.slabSize`. -/
+theorem dirRootTailPosIdx_inj {e : RootPoolEnv} {u₁ o₁ u₂ o₂ : ℕ}
+    (ho₁ : o₁ < 2 * e.slabSize) (ho₂ : o₂ < 2 * e.slabSize)
+    (heq : dirRootTailPosIdx e u₁ o₁ = dirRootTailPosIdx e u₂ o₂) : u₁ = u₂ ∧ o₁ = o₂ := by
+  dsimp only [dirRootTailPosIdx] at heq
+  rcases Nat.lt_trichotomy u₁ u₂ with _ | rfl | _ <;> stride_omega
+
+/-- Every valid `RootPoolEnv` has `poolDirFields e ≥ 8` (`2 + 2 * 1 + 2 * 2`), so `2 < 2 ^ w`. -/
+theorem rootPool_two_lt_pow {w totalBits V : ℕ} {e : RootPoolEnv}
+    (hv : RootPoolEnvValid w totalBits V e) : 2 < 2 ^ w := by
+  have hpow := rootPool_dirFields_lt_pow hv
+  dsimp only [poolDirFields, dirTailOwnerOrdOff, dirTailOwnerRootOff, dirRootTailPosOff,
+    dirSlabOwnerOrdOff, dirSlabOwnerRootOff, dirRootSlabOff, tailDirCap] at hpow
+  omega
+
+/-- For `u < e.numRoots`, `dirSlabCntIdx u` is distinct from `dirTUsedIdx` and lies below
+`dirRootTailPosOff e`. -/
+theorem dir_slabCnt_lt_rtOff {e : RootPoolEnv} {u : ℕ} (hu : u < e.numRoots) :
+    dirSlabCntIdx u ≠ dirTUsedIdx ∧ dirSlabCntIdx u < dirRootTailPosOff e := by
+  dsimp only [dirSlabCntIdx, dirSlabCntOff, dirTUsedIdx, dirRootTailPosOff, dirSlabOwnerOrdOff,
+    dirSlabOwnerRootOff, dirRootSlabOff]
+  omega
+
+/-- For `u < e.numRoots`, `dirSlabCntIdx u < poolDirFields e`. -/
+theorem dir_slabCnt_lt_poolDirFields {e : RootPoolEnv} {u : ℕ} (hu : u < e.numRoots) :
+    dirSlabCntIdx u < poolDirFields e :=
+  (dir_slabCnt_lt_rtOff hu).2.trans (by
+    dsimp only [poolDirFields, dirTailOwnerOrdOff, dirTailOwnerRootOff, dirRootTailPosOff,
+      tailDirCap]
+    omega)
 
 private structure DirBounds (w totalBits : ℕ) (e : RootPoolEnv) (idx : ℕ) : Prop where
   fields_le : poolDirFields e ≤ poolDirBits e
@@ -561,6 +628,12 @@ theorem clientResult_readDirFieldGenProg (e : RootPoolEnv) (idx : ℕ) (s : Memo
   dsimp only [readDirFieldGenProg, readDirField]
   rw [pure_bind, clientResult_readBitsAtGenProg]
 
+/-- `readDirFieldGenProg` has constant memory charge `2`. -/
+@[simp] theorem memoryCost_readDirFieldGenProg (e : RootPoolEnv) (idx : ℕ) (s : Memory.State) :
+    memoryCost (readDirFieldGenProg (e, idx)) s = 2 := by
+  dsimp only [readDirFieldGenProg]
+  rw [pure_bind, memoryCost_readBitsAtGenProg]
+
 /-- Parameter-free `Memory.Prog` writing `val < 2 ^ ptrBits` to directory field `idx`. -/
 def writeDirFieldGenProg : RootPoolEnv × (ℕ × ℕ) → Memory.Prog Unit
   | (e, (idx, val)) => do
@@ -654,6 +727,13 @@ theorem realizes_writeDirFieldGen :
     | exact hb.bit_fit
     | exact ⟨totalBits, hv.hw, rootPool_w_pos hv, hv.hptr_w, hb.bit_lt, hfr⟩
 
+/-- `writeDirFieldGenProg` has constant memory charge `4`. -/
+@[simp] theorem memoryCost_writeDirFieldGenProg (e : RootPoolEnv) (idx val : ℕ)
+    (s : Memory.State) :
+    memoryCost (writeDirFieldGenProg (e, (idx, val))) s = 4 := by
+  dsimp only [writeDirFieldGenProg]
+  rw [pure_bind, memoryCost_writeBitsAtGenProg]
+
 /-- Parameter-free `Memory.Prog` reading physical value slot `p` (`valBits` bits). -/
 def readPoolSlotGenProg : RootPoolEnv × ℕ → Memory.Prog ℕ
   | (e, p) => do
@@ -692,6 +772,12 @@ theorem realizes_readPoolSlotGen :
     first
     | exact hb.bit_fit
     | exact ⟨totalBits, hv.hw, rootPool_w_pos hv, hv.hval_w, hb.bit_lt, hfr⟩
+
+/-- `readPoolSlotGenProg` has constant memory charge `2`. -/
+@[simp] theorem memoryCost_readPoolSlotGenProg (e : RootPoolEnv) (p : ℕ) (s : Memory.State) :
+    memoryCost (readPoolSlotGenProg (e, p)) s = 2 := by
+  dsimp only [readPoolSlotGenProg]
+  rw [pure_bind, memoryCost_readBitsAtGenProg]
 
 /-- Parameter-free `Memory.Prog` writing `val < V` into physical value slot `p`. -/
 def writePoolSlotGenProg : RootPoolEnv × (ℕ × ℕ) → Memory.Prog Unit
@@ -758,6 +844,12 @@ theorem realizes_writePoolSlotGen :
     first
     | exact hb.bit_fit
     | exact ⟨totalBits, hv.hw, rootPool_w_pos hv, hv.hval_w, hb.bit_lt, hfr⟩
+
+/-- `writePoolSlotGenProg` has constant memory charge `4`. -/
+@[simp] theorem memoryCost_writePoolSlotGenProg (e : RootPoolEnv) (p val : ℕ) (s : Memory.State) :
+    memoryCost (writePoolSlotGenProg (e, (p, val))) s = 4 := by
+  dsimp only [writePoolSlotGenProg]
+  rw [pure_bind, memoryCost_writeBitsAtGenProg]
 
 /-! ## Section 3: `poolSlotOf` and `O(1)` Point Operations -/
 
@@ -990,15 +1082,6 @@ private theorem poolLocateSlot_framedTriple {w totalBits V : ℕ} {e : RootPoolE
     rw [hmax]
     exact congrArg (fun k => e.poolCap - 1 - readDirField e s.mem k) (by omega)
 
-private theorem rootPool_encode_coord_fit {w : ℕ} {e : RootPoolEnv} {u₁ idx : ℕ}
-    (hwords : ∀ i, Fits w (WordEncoding.encode (e, (u₁, idx)) i)) (k : Fin 10) :
-    encRootPoolEnv e k < 2 ^ w := by
-  have hk := hwords (Fin.castAdd (WordEncoding.width (ℕ × ℕ)) k)
-  change Fits w (appendWords encRootPoolEnv (WordEncoding.encode (α := ℕ × ℕ)) (e, (u₁, idx))
-    (Fin.castAdd (WordEncoding.width (ℕ × ℕ)) k)) at hk
-  rw [appendWords_castAdd] at hk
-  exact hk
-
 private theorem poolLocate_aux_bounds {e : RootPoolEnv} (hu_pos : 0 < e.numRoots)
     (hK : 1 ≤ e.slabSize) :
     e.tableCap1 / e.slabSize + 1 < poolDirFields e ∧
@@ -1039,11 +1122,11 @@ private theorem realizes_poolLocateSlotGen :
     obtain ⟨hmrs_lt, hmps_lt, hoffTail_lt, htw_lt⟩ :=
       poolLocate_aux_bounds (Nat.lt_of_le_of_lt (Nat.zero_le u₁) hu) hv.hslab
     have htc_w : e.tableCap1 < 2 ^ w := by
-      have h := rootPool_encode_coord_fit hwords 5
+      have h := rootPool_coord_fit hwords 5
       rw [encRootPoolEnv_coord_5] at h
       exact h
     have hpc_w : e.poolCap < 2 ^ w := by
-      have h := rootPool_encode_coord_fit hwords 6
+      have h := rootPool_coord_fit hwords 6
       rw [encRootPoolEnv_coord_6] at h
       exact h
     rcases hbd with ⟨hcnt_idx, hslab_idx, hslab_slot, htail_idx, htail_slot⟩

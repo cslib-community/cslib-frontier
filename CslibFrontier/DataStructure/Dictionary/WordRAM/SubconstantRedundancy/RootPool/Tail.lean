@@ -39,8 +39,9 @@ to subsequent `RootPool` layers.
 
 ## Main results
 
-* `PoolRawTailRep.tUsed_lt`, `PoolRawTailRep.congr`, `RootPoolRep.toPoolRawTailRep`: derived
-  tail-capacity slack, tail-region congruence, and `RootPoolRep` projection.
+* `PoolRawTailRep.tUsed_lt`, `PoolRawTailRep.congr`, `PoolRawTailRep.relabel`,
+  `RootPoolRep.toPoolRawTailRep`: derived tail-capacity slack, tail-region congruence/relabeling,
+  and `RootPoolRep` projection.
 * `poolRawTailInsert_framedTriple`, `realizes_poolRawTailInsertGen`: `Memory.FramedTriple` and
   `Realizes .exact` certificates for `poolRawTailInsertGenProg`.
 * `poolRawTailRemove_framedTriple`, `realizes_poolRawTailRemoveGen`: `Memory.FramedTriple` and
@@ -144,20 +145,6 @@ private theorem rootPool_tailDirIdx_lt {e : RootPoolEnv} {u₁ ord t : ℕ}
         dirSlabOwnerRootOff, dirRootSlabOff, tailDirCap, poolDirFields] at *
       omega
 
-private theorem dirRootTailPosIdx_inj {e : RootPoolEnv} {u₁ o₁ u₂ o₂ : ℕ}
-    (ho₁ : o₁ < 2 * e.slabSize) (ho₂ : o₂ < 2 * e.slabSize)
-    (heq : dirRootTailPosIdx e u₁ o₁ = dirRootTailPosIdx e u₂ o₂) : u₁ = u₂ ∧ o₁ = o₂ := by
-  dsimp only [dirRootTailPosIdx] at heq
-  rcases Nat.lt_trichotomy u₁ u₂ with _ | rfl | _ <;> stride_omega
-
-private theorem rootPool_dirFields_lt_pow {w totalBits V : ℕ} {e : RootPoolEnv}
-    (hv : RootPoolEnvValid w totalBits V e) : poolDirFields e < 2 ^ w := by
-  have hdf : poolDirFields e ≤ poolDirBits e := Nat.le_mul_of_pos_right _ hv.hptr_pos
-  have := hv.hdir_val
-  have := hv.hval_pos
-  have := hv.htotal_pow
-  omega
-
 private structure TailEntryPtrLt (e : RootPoolEnv) (u ord t : ℕ) : Prop where
   u_lt : u < 2 ^ e.ptrBits
   ord_lt : ord < 2 ^ e.ptrBits
@@ -211,19 +198,6 @@ private theorem rootPool_tail_geom_lt {w totalBits V : ℕ} {e : RootPoolEnv}
   exact ⟨h1.trans hpow, h2.trans hpow, h3.trans hpow, h4.trans hpow, h5.trans hpow,
     h6.trans hpow, h7.trans hpow⟩
 
-private theorem rootPool_coord_fit {w : ℕ} {β : Type} [WordEncoding β] {e : RootPoolEnv}
-    {rest : β} (hwords : ∀ i, Fits w (WordEncoding.encode (e, rest) i)) (k : Fin 10) :
-    encRootPoolEnv e k < 2 ^ w := by
-  have hk := hwords (Fin.castAdd (WordEncoding.width β) k)
-  change Fits w (appendWords encRootPoolEnv (WordEncoding.encode (α := β)) (e, rest)
-    (Fin.castAdd (WordEncoding.width β) k)) at hk
-  rw [appendWords_castAdd] at hk
-  exact hk
-
-private theorem frontier_le_clientState_of {α : Type} {s : Memory.State} {p : Memory.Prog α}
-    {n : ℕ} (h : n ≤ s.frontier) : n ≤ ((Memory.spec 0).clientState s p).frontier :=
-  h.trans (frontier_le_clientState s p)
-
 private theorem clientState_readPoolSlotGenProg (e : RootPoolEnv) (p : ℕ) (s : Memory.State)
     {w totalBits V : ℕ} (hv : RootPoolEnvValid w totalBits V e)
     (hfr : e.streamBase + packedWords totalBits 1 w ≤ s.frontier) (hp : p < e.poolCap) :
@@ -264,6 +238,23 @@ theorem PoolRawTailRep.congr {V : ℕ} {e : RootPoolEnv} {lowBound : ℕ}
       rootPool_tailDirIdx_lt hu hord (ht.trans (Nat.lt_of_succ_lt hraw.tUsed_lt))
     rw [hdir _ (by omega) htr, hdir _ (by omega) hto, hdir _ hle_rt hrt]
     exact ⟨hao, htp⟩
+
+/-- Transfer `PoolRawTailRep` across a weaker lower bound `lowBound' ≤ lowBound` and equivalent
+`active'` / `tVals'` predicates. -/
+theorem PoolRawTailRep.relabel {V : ℕ} {e : RootPoolEnv} {lowBound lowBound' : ℕ}
+    {active active' : ℕ → ℕ → Prop} {tVals tVals' : ℕ → ℕ → ℕ} {mem : ℕ → ℕ}
+    (hraw : PoolRawTailRep V e lowBound active tVals mem) (hlow : lowBound' ≤ lowBound)
+    (hact : ∀ u o, active u o ↔ active' u o)
+    (hval : ∀ u o, active' u o → tVals u o = tVals' u o) :
+    PoolRawTailRep V e lowBound' active' tVals' mem := by
+  refine ⟨Nat.le_trans (Nat.add_le_add_right hlow _) hraw.low_le, fun u o hao => ?_,
+    fun u o hao => ?_, fun t ht => ?_⟩
+  · obtain ⟨hu, ho, hv⟩ := hraw.active_bounds u o ((hact u o).mpr hao)
+    exact ⟨hu, ho, hval u o hao ▸ hv⟩
+  · obtain ⟨ht_lt, htor, htoo, hpv⟩ := hraw.tail_fwd u o ((hact u o).mpr hao)
+    exact ⟨ht_lt, htor, htoo, hpv.trans (hval u o hao)⟩
+  · obtain ⟨hao, htp⟩ := hraw.tail_bwd t ht
+    exact ⟨(hact _ _).mp hao, htp⟩
 
 private theorem framed_readDir {w totalBits V cost : ℕ} {e : RootPoolEnv} {idx : ℕ}
     {s : Memory.State} {α : Type} {k : ℕ → Memory.Prog α} {Q : α → Memory.State → Prop}
@@ -694,7 +685,7 @@ theorem realizes_poolRawTailInsertGen :
     | exact ⟨totalBits, V, hv, hfr, htu_f⟩
     | exact ⟨totalBits, V, hv, hfr, by omega, hval⟩
     | (refine ⟨totalBits, V, hv, ?_, ?_, ?_⟩
-       · repeat (first | exact hfr | apply frontier_le_clientState_of)
+       · repeat (first | exact hfr | refine le_trans ?_ (frontier_le_clientState _ _))
        · first | exact hrt_f | exact htor_f | exact htoo_f | exact htu_f
        · first | exact hptr.t_lt | exact hptr.u_lt | exact hptr.ord_lt | exact hptr1.t_lt)
     | omega
@@ -863,7 +854,7 @@ private theorem realizes_rawTailSwapTopGen :
     | exact ⟨totalBits, V, hv, hfr, htoo_f⟩
     | exact ⟨totalBits, V, hv, hfr, by omega⟩
     | (refine ⟨totalBits, V, hv, ?_, ?_, ?_⟩
-       · repeat (first | exact hfr | apply frontier_le_clientState_of)
+       · repeat (first | exact hfr | refine le_trans ?_ (frontier_le_clientState _ _))
        · first | exact hrt_f | exact hr_tor | exact hr_too | exact htu_f
        · first | exact hptr.t_lt | exact hptr.u_lt | exact hptr.ord_lt | exact hptr_top.t_lt)
     | omega

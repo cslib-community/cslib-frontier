@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpSwarBTree
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.Positivity
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Subtree Correctness and Node-Splitting Lemmas for the SWAR B+-Tree
@@ -193,6 +193,21 @@ private theorem descendToLeaf_reaches_leaf {isRoot : Bool}
           (fun v hv_in => Function.update_of_ne
             (disjoint_iff_ne.mp (hdisj i r hi) v hv_in _ hmem_c) nd' nodes)
           fun q' hq1 hq2 => hmap_other q' (hother i (Fin.val_ne_of_ne hi) q' hq1 hq2)⟩
+
+/-- `descendToLeaf` reaches a valid leaf covering `q` inside `T`'s upper key bound `hi`. -/
+theorem descendToLeaf_leaf {isRoot : Bool}
+    {fpBits W_val tMin alloc lo hi q fuel : ℕ}
+    {nodes : ℕ → BTreeNode} {mapFn : ℕ → Option ℕ} {T : BTreeTree}
+    (ht2 : 2 ≤ tMin) (hcap : 2 * tMin < 2 ^ (fpBits + 2))
+    (hv : ValidSubtree isRoot fpBits W_val tMin alloc nodes lo hi mapFn T)
+    (hhi : hi < 2 ^ fpBits) (hqlo : lo ≤ q) (hqhi : q ≤ hi) (hfuel : T.height ≤ fuel) :
+    ∃ cnt loL hiL,
+      hiL ≤ hi ∧
+      ValidSubtree false fpBits W_val tMin alloc nodes loL hiL mapFn
+        (.leaf (descendToLeaf fpBits W_val tMin nodes fuel T.rootIdx q) cnt) := by
+  obtain ⟨cnt, loL, hiL, _, _, _, _, hhiL, hv_leaf, _⟩ :=
+    descendToLeaf_reaches_leaf ht2 hcap hv hhi hqlo hqhi hfuel
+  exact ⟨cnt, loL, hiL, hhiL, hv_leaf⟩
 
 /-- Rank of a covered key `q` in a valid leaf: `swarRank` returns the partition point `r` of the
 sorted keys, and either lane `r` holds `q` with `mapFn q` its value lane, or no lane holds `q` and
@@ -617,8 +632,8 @@ theorem splitRootIfFull_spec {fpBits W_val tMin : ℕ} {sl : BTreeSlice}
       have hval0 : laneGet W_val (sl.alloc + (sl.alloc + 1) <<< W_val) 0 = sl.alloc := by
         simp [laneGet_eq_div_mod, Nat.shiftLeft_eq, Nat.mod_eq_of_lt hl]
       have hval1 : laneGet W_val (sl.alloc + (sl.alloc + 1) <<< W_val) 1 = sl.alloc + 1 := by
-        simp [laneGet_eq_div_mod, Nat.shiftLeft_eq, Nat.add_mul_div_right, Nat.div_eq_of_lt hl,
-          Nat.mod_eq_of_lt halloc_val]
+        simp [laneGet_eq_div_mod, Nat.shiftLeft_eq, Nat.add_mul_div_right _ _ (Nat.two_pow_pos _),
+          Nat.div_eq_of_lt hl, Nat.mod_eq_of_lt halloc_val]
       have hvals_lt : sl.alloc + (sl.alloc + 1) <<< W_val < 2 ^ ((1 + 1) * W_val) := by
         have := (Nat.succ_mul (sl.alloc + 1) (2 ^ W_val)).symm.trans_le
           (Nat.mul_le_mul_right _ halloc_val)

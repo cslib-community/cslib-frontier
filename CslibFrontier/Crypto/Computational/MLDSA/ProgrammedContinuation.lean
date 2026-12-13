@@ -314,11 +314,11 @@ private theorem simLoop_gap (C : QuantumSigningForger) (s : Level) (H : Xofs)
       let right (_ : SigningMask s) r st := C.simLoop s H A pk req (k r) D st log
       apply (device_meanGap_le μ G K cmd left right d log
         (Q := 4 * √δ) (B := qH * (4 * √δ) + n * δ + 2 * δ)
-        (fun y r => C.simLoop_readout s H A pk req req_read (k r) (W y) log) ?_ ?_).trans_eq
+        (fun y => C.simLoop_readout s H A pk req req_read (k []) (W y) log) ?_ ?_).trans_eq
       · rw [Nat.cast_add]
         ring
       · intro M
-        exact mean_query_gap_of_root μ G K d M ENNReal.toReal_nonneg
+        exact mean_query_gap_of_root μ G K d M
           (H.sq_sqrt_readout_after_maskCommitment_le s A m D rep C.addressBits C.responseBytes
             C.workQubits d M true)
       · intro r st
