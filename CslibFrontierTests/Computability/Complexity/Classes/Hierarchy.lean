@@ -201,7 +201,7 @@ end CslibFrontierTests.QuantitativeReduction
 
 namespace CslibFrontierTests.ContinuousTimeMax
 
-open Cslib.Complexity Cslib.Complexity.ContinuousTime
+open Cslib.Complexity Cslib.Complexity.ContinuousTime Turing.MultiTapeTM
 
 private def sampleMax : MaxInstance where
   entries := [100, 300, 200]
@@ -220,8 +220,8 @@ private def sampleBoundedMax : BoundedMaxInstance 5 where
 
 example : maxIndexFun sampleMax = 1 := rfl
 example : boundedMaxIndexFun 5 sampleBoundedMax = 1 := rfl
-example : rescaledMaxParams sampleMax 0 = 2 := rfl
-example : rescaledMaxParams sampleMax 1 = 3 := rfl
+example : rescaledMaxParams sampleMax ⟨0, by decide⟩ = 2 := rfl
+example : rescaledMaxParams sampleMax ⟨1, by decide⟩ = 3 := rfl
 example : sampleMax ∉ maxZeroLang := by simp [maxZeroLang, sampleMax]
 example : maxRefInstance ∉ maxZeroLang := by simp [maxZeroLang, maxRefInstance]
 
@@ -253,7 +253,8 @@ example : BitComputableIn nc1Discipline.fieldClass encUnary encFieldSpec
     (fun m => ⟨max m 1, max m 1, maxVectorField (max m 1)⟩) :=
   maxField_uniform
 
-example : BitComputableIn nc1Discipline.paramClass encBits encNat (fun bs => bs.findIdx id) :=
+example : BitComputableIn nc1Discipline.paramClass encBits encNat
+    (fun bs : List Bool => bs.findIdx id) :=
   maxDecode_uniform
 
 end CslibFrontierTests.ContinuousTimeMax
