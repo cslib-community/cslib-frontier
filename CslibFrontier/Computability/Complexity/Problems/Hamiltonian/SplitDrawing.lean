@@ -9,12 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing
-public import CslibFrontier.Computability.Complexity.Problems.Graph.Ports
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
 import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
+import CslibFrontier.Computability.Complexity.Problems.Graph.Ports
 import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.UnitRefinement
 import CslibFrontier.Foundations.Geometry.Orthogonal.Neighborhood
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
+import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Nodup
 
@@ -881,12 +882,27 @@ At each vertex put both gadget connectors on that unique incidence, using the tw
 steps nearest the vertex in the dilated drawing. -/
 theorem IsPlanarOrthogonalDrawing.exists_split {G : Graph} {d : OrthogonalDrawing}
     (hd : G.IsPlanarOrthogonalDrawing d) {w h : ℕ} (hf : drawingFits d w h)
-    (hside : ∀ v ∈ G.vertices, ∃ b, ∃! e : Fin G.edges.length, G.edgeEndpoint e.val b = v) :
+    (hside : ∀ v ∈ G.vertices,
+      G.edges.countP (fun e => e.1 == v) = 1 ∨ G.edges.countP (fun e => e.2 == v) = 1) :
     ∃ D, G.split.IsPlanarOrthogonalDrawing D ∧ drawingFits D (5 * w) (5 * h) := by
+  have loneSide (v : Declared G) :
+      ∃ b, ∃! e : Fin G.edges.length, G.edgeEndpoint e.val b = v.val := by
+    have choose (b : Bool)
+        (hc : G.edges.countP (fun e => (if b then e.2 else e.1) == v.val) = 1) :
+        ∃! e : Fin G.edges.length, G.edgeEndpoint e.val b = v.val := by
+      obtain ⟨e, he, hunique⟩ := List.existsUnique_fin_of_countP_eq_one hc
+      have read (i : Fin G.edges.length) :
+          ((if b then G.edges[i.val].2 else G.edges[i.val].1) == v.val) = true ↔
+            G.edgeEndpoint i.val b = v.val := by
+        simp [edgeEndpoint]
+      exact ⟨e, (read e).1 he, fun i hi => hunique i ((read i).2 hi)⟩
+    rcases hside v.val v.property with h | h
+    · exact ⟨false, choose false h⟩
+    · exact ⟨true, choose true h⟩
   let f : SplitFrame G :=
     ⟨d.unitRefinement 5, hd.unitRefinement (by decide), fun e _ hp =>
       hd.unitRefinement_unit (by decide : 5 ≠ 0) e.isLt hp,
-      fun e => hd.unitRefinement_length 5 e.isLt, fun v => hside v.val v.property⟩
+      fun e => hd.unitRefinement_length 5 e.isLt, loneSide⟩
   exact ⟨splitDrawing f, splitDrawing_planar f, splitDrawing_fits f
     (hd.unitRefinement_fits (by decide : 5 ≠ 0) hf)⟩
 
@@ -933,8 +949,6 @@ private example :
   apply hG.exists_split hfit
   intro v hv
   simp only [G, List.mem_cons, List.not_mem_nil, or_false] at hv
-  rcases hv with rfl | rfl
-  · exact ⟨false, 0, rfl, fun i _ => Fin.eq_zero i⟩
-  · exact ⟨true, 0, rfl, fun i _ => Fin.eq_zero i⟩
+  rcases hv with rfl | rfl <;> decide +kernel
 
 end Cslib.Complexity.Graph
