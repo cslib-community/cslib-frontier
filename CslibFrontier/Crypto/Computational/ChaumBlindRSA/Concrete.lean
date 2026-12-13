@@ -365,12 +365,10 @@ private theorem sampleUnitResidue_apply_one (desc : RSADesc) :
     simp [hne1.symm]
   · simp
 
-private theorem verify_eq_true_iff_powMod (desc : RSADesc) {y sig : ℕ}
-    (hy : y ∈ (sampleUnitResidue desc).support) :
+private theorem verify_eq_true_iff_powMod (desc : RSADesc) (y sig : ℕ) :
     verify desc.publicKey y sig = true ↔
       sig < desc.modulus ∧ Nat.Coprime sig desc.modulus ∧
         powMod desc.modulus sig desc.e = y := by
-  have hyLt := (mem_support_sampleUnitResidue hy).1
   simp [verify]
 
 private theorem omufVerifyClaims_cons_nil_apply_true_le (desc : RSADesc) (c : Claim)
@@ -387,7 +385,7 @@ private theorem omufVerifyClaims_cons_nil_apply_true_le (desc : RSADesc) (c : Cl
     · refine mul_le_mul_of_nonneg_left ?_ zero_le
       by_cases hv : verify desc.publicKey y c.signature = true
       · have hpow : y = powMod desc.modulus c.signature desc.e :=
-          ((verify_eq_true_iff_powMod desc hy).mp hv).2.2.symm
+          ((verify_eq_true_iff_powMod desc y c.signature).mp hv).2.2.symm
         simp only [hpow, ↓reduceIte]
         exact PMF.coe_le_one _ _
       · simp only [PMF.monad_pure_eq_pure, PMF.pure_bind, PMF.monad_bind_eq_bind,
@@ -533,10 +531,9 @@ theorem isOraclePPT_trivialZeroQueryOMUF : IsOraclePPT (encList encClaim) trivia
     ComputableInPolyTime.const ([⟨[], 1⟩] : List Claim)
   exact hconst.isOraclePPTOn
 
-private theorem verify_one_eq_true_iff (desc : RSADesc) {y : ℕ}
-    (hy : y ∈ (sampleUnitResidue desc).support) :
+private theorem verify_one_eq_true_iff (desc : RSADesc) {y : ℕ} :
     verify desc.publicKey y 1 = true ↔ y = 1 := by
-  rw [verify_eq_true_iff_powMod desc hy]
+  rw [verify_eq_true_iff_powMod desc y 1]
   have hpow : powMod desc.modulus 1 desc.e = 1 := by
     rw [powMod_of_ne_zero desc.modulus_pos.ne', one_pow, Nat.mod_eq_of_lt desc.modulus_gt_one]
   exact ⟨fun ⟨_, _, h⟩ => hpow ▸ h.symm,
@@ -553,19 +550,13 @@ private theorem omufExperiment_trivialZeroQueryOMUF (desc : RSADesc) (n : ℕ) :
   · rw [PMF.bind_apply]
     simp only [PMF.pure_map, PMF.pure_apply, Bool.and_true, mul_ite, mul_one, mul_zero]
     rw [tsum_eq_single (1 : ℕ)]
-    · have h1 : verify desc.publicKey 1 1 = true := by
-        refine decide_eq_true ⟨desc.modulus_gt_one, Nat.coprime_one_left _, ?_⟩
-        rw [RSADesc.publicKey, powMod_of_ne_zero desc.modulus_pos.ne', one_pow,
-          Nat.mod_eq_of_lt desc.modulus_gt_one]
+    · have h1 : verify desc.publicKey 1 1 = true := (verify_one_eq_true_iff desc).mpr rfl
       simp [h1, sampleUnitResidue_apply_one desc]
     · intro y hy
-      by_cases hsup : y ∈ (sampleUnitResidue desc).support
-      · have hne : verify desc.publicKey y 1 = false := by
-          rw [Bool.eq_false_iff, ne_eq, verify_one_eq_true_iff desc hsup]
-          exact hy
-        simp [hne]
-      · have hz : sampleUnitResidue desc y = 0 := (PMF.apply_eq_zero_iff _ _).mpr hsup
-        simp [hz]
+      have hne : verify desc.publicKey y 1 = false := by
+        rw [Bool.eq_false_iff, ne_eq, verify_one_eq_true_iff desc]
+        exact hy
+      simp [hne]
   · exact absurd (by decide) hcond
 
 /-- **Exact `φ(N)⁻¹` sharpness witness**: `trivialZeroQueryOMUF` achieves exact success
