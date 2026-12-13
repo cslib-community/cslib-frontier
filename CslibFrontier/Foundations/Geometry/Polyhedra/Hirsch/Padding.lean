@@ -16,8 +16,6 @@ import CslibFrontier.Tactic.LinarithCast
 Constructs explicit regular rational H-polytopes of prescribed low dimension and facet count, used
 to adjust the dimension and facet count of a seed polytope via products:
 
-* `Cslib.Polyhedra.InequalitySystem.isClosed_body`: the body of any finite-dimensional linear
-  inequality system is closed.
 * `Cslib.Polyhedra.Hirsch.polygon`: for every `sides ≥ 3`, a regular rational `2`-polytope with
   `sides` facets (tangent lines to a parabola capped from above).
 * `Cslib.Polyhedra.Hirsch.simplex`: for every `size ≥ 1`, a regular rational `size`-polytope with
@@ -25,7 +23,6 @@ to adjust the dimension and facet count of a seed polytope via products:
 
 ## Main results
 
-* `Cslib.Polyhedra.InequalitySystem.isClosed_body`: closedness of the body of an inequality system.
 * `Cslib.Polyhedra.Hirsch.polygon`: regular rational `2`-polytopes with any `sides ≥ 3` facets.
 * `Cslib.Polyhedra.Hirsch.simplex`: regular rational `size`-polytopes with `size + 1` facets.
 
@@ -33,7 +30,7 @@ to adjust the dimension and facet count of a seed polytope via products:
 
 Ported from `OAI.Geometry.Hirsch.Padding` of [OpenAI2026Hirsch] (source revision `3344da5`).
 Internal `Polygon.*` and `Simplex.*` construction details are kept `private`, exposing only
-`InequalitySystem.isClosed_body`, `polygon`, and `simplex`.
+`polygon` and `simplex`.
 
 ## References
 
@@ -46,17 +43,7 @@ noncomputable section
 
 open Set Module
 
-namespace Cslib.Polyhedra
-
-/-- The body of a linear inequality system on a finite-dimensional real normed space is closed. -/
-theorem InequalitySystem.isClosed_body {Space : Type*} {Row : Type*} [NormedAddCommGroup Space]
-    [NormedSpace ℝ Space] [FiniteDimensional ℝ Space] (sys : InequalitySystem Space Row) :
-    IsClosed sys.body := by
-  simp only [InequalitySystem.body, ofPred_forall]
-  exact isClosed_iInter fun row =>
-    isClosed_le continuous_const (sys.normal row).continuous_of_finiteDimensional
-
-namespace Hirsch
+namespace Cslib.Polyhedra.Hirsch
 
 private def polygonSlope {count : ℕ} (idx : Fin count) : ℝ := 2 * idx.val - 1
 
@@ -311,6 +298,4 @@ theorem simplex (size : ℕ) (hs : 0 < size) :
     change (simplexSystem size).used.ncard = _
     simp [simplexSystem_used hs]
 
-end Hirsch
-
-end Cslib.Polyhedra
+end Cslib.Polyhedra.Hirsch

@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch
+import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Padding
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Product
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
 # From finite-scale capped seeds to Theorem 1.1 (`MainTheorem`)
@@ -30,8 +30,8 @@ Defines the finite-scale intermediate target `Cslib.Polyhedra.Hirsch.CapLemma` (
 
 ## Main results
 
-* `Cslib.Polyhedra.Hirsch.eventually_power`, `Cslib.Polyhedra.Hirsch.eventually_dominate`,
-  `Cslib.Polyhedra.Hirsch.eventually_scale`: elementary eventual power and scale-selection lemmas.
+* `Cslib.Polyhedra.Hirsch.eventually_scale`: trapping powers of `base ≥ 2` between `n ^ lo` and
+  `n ^ hi` whenever `lo < hi` and `0 < hi`.
 * `Cslib.Polyhedra.Hirsch.main_of_cap`: `CapLemma` implies `MainTheorem`
   ([OpenAI2026Hirsch, Theorem 1.1]).
 
@@ -83,29 +83,28 @@ theorem eventually_power {exp : ℝ} (hp : 0 < exp) (bound : ℝ) :
     ∀ᶠ n : ℕ in atTop, bound ≤ (n : ℝ) ^ exp :=
   ((tendsto_rpow_atTop hp).comp tendsto_natCast_atTop_atTop).eventually (eventually_ge_atTop bound)
 
-/-- For `lo < hi`, `(n : ℝ) ^ hi` eventually exceeds `factor * (n : ℝ) ^ lo`. -/
-theorem eventually_dominate {lo hi : ℝ} (hh : lo < hi) (factor : ℝ) :
-    ∀ᶠ n : ℕ in atTop, factor * (n : ℝ) ^ lo ≤ (n : ℝ) ^ hi := by
-  filter_upwards [eventually_power (sub_pos.mpr hh) factor, eventually_gt_atTop 0] with n hn hp
-  calc
-    _ ≤ (n : ℝ) ^ (hi - lo) * (n : ℝ) ^ lo := by gcongr
-    _ = _ := by rw [← Real.rpow_add (by positivity), sub_add_cancel]
-
-/-- For `base ≥ 2`, `threshold`, and `0 < lo < hi`, every large enough `n` admits a power
-`base ^ height` (`height ≥ threshold`) trapped between `n ^ lo` and `n ^ hi`. -/
+/-- For `base ≥ 2`, `threshold`, and `lo < hi` with `0 < hi`, every large enough `n` admits a
+power `base ^ height` (`height ≥ threshold`) trapped between `n ^ lo` and `n ^ hi`. -/
 theorem eventually_scale {base : ℕ} (hb : 2 ≤ base) (threshold : ℕ)
-    {lo hi : ℝ} (hl : 0 < lo) (hh : lo < hi) :
+    {lo hi : ℝ} (hhi : 0 < hi) (hh : lo < hi) :
     ∀ᶠ n : ℕ in atTop, ∃ height ≥ threshold,
       (n : ℝ) ^ lo ≤ (base ^ height : ℕ) ∧ (base ^ height : ℕ) ≤ (n : ℝ) ^ hi := by
   have hb' : 1 < (base : ℝ) := by exact_mod_cast hb
-  filter_upwards [eventually_power hl ((base : ℝ) ^ threshold),
-    eventually_dominate hh base] with n hn hd
-  obtain ⟨height, hle, hlt⟩ := exists_nat_pow_near ((one_le_pow₀ hb'.le).trans hn) hb'
-  refine ⟨height + 1, ?_, by simpa using hlt.le, ?_⟩
-  · by_contra! he
-    exact (hn.trans_lt hlt).not_ge (pow_le_pow_right₀ hb'.le he.le)
-  · rw [Nat.cast_pow, pow_succ']
-    exact (mul_le_mul_of_nonneg_left hle (by positivity)).trans hd
+  by_cases hl : 0 < lo
+  · filter_upwards [eventually_power hl ((base : ℝ) ^ threshold),
+      eventually_mul_rpow_le_rpow hh base] with n hn hd
+    obtain ⟨height, hle, hlt⟩ := exists_nat_pow_near ((one_le_pow₀ hb'.le).trans hn) hb'
+    refine ⟨height + 1, ?_, by simpa using hlt.le, ?_⟩
+    · by_contra! he
+      exact (hn.trans_lt hlt).not_ge (pow_le_pow_right₀ hb'.le he.le)
+    · rw [Nat.cast_pow, pow_succ']
+      exact (mul_le_mul_of_nonneg_left hle (by positivity)).trans hd
+  · filter_upwards [eventually_ge_atTop 1,
+      eventually_power hhi ((base : ℝ) ^ threshold)] with n hn hup
+    refine ⟨threshold, le_rfl, ?_, by simpa using hup⟩
+    have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
+    exact (Real.rpow_le_one_of_one_le_of_nonpos hn1 (not_lt.mp hl)).trans
+      (by simpa using one_le_pow₀ (n := threshold) hb'.le)
 
 private def accuracy (stage : ℕ) : ℝ := 1 / (stage + 2 : ℝ)
 
@@ -149,9 +148,9 @@ private theorem stage_of_cap (cap : CapLemma) (moves : ℕ → ℕ) (hm : ∀ n,
   obtain ⟨base, hbase, gamma, hg, hseed⟩ :=
     cap (2 * stage + 2) (by omega) (accuracy stage / 8) (by linarith) (by linarith)
   obtain ⟨threshold, hseed⟩ := eventually_atTop.mp hseed
-  filter_upwards [eventually_ge_atTop 6, eventually_scale hbase threshold hl hh,
-    sub _ (mul_pos hl hg), eventually_dominate hb 2,
-    eventually_dominate (show accuracy stage / 8 < accuracy stage by linarith) 3,
+  filter_upwards [eventually_ge_atTop 6, eventually_scale hbase threshold (hl.trans hh) hh,
+    sub _ (mul_pos hl hg), eventually_mul_rpow_le_rpow hb 2,
+    eventually_mul_rpow_le_rpow (show accuracy stage / 8 < accuracy stage by linarith) 3,
     eventually_power (half_pos he) 9] with n hn ⟨height, hheight, lower, upper⟩
       hmove hbudget hdim hgap
   let scale := base ^ height
@@ -172,7 +171,7 @@ private theorem stage_of_cap (cap : CapLemma) (moves : ℕ → ℕ) (hm : ∀ n,
     poly.product_isRegular pad reg hreg, ?_, ?_, fun first last hsep => ?_⟩
   · rw [poly.product_facetCount pad reg hreg, hpf]
     omega
-  · rw [poly.product_dimension pad reg hreg, hpd, Nat.cast_add, Nat.cast_ofNat]
+  · rw [poly.product_dimension pad, hpd, Nat.cast_add, Nat.cast_ofNat]
     have hsn : (scale : ℝ) ≤ n := upper.trans (by
       simpa using Real.rpow_le_rpow_of_exponent_le hn'
         (show 1 - accuracy stage / 4 ≤ 1 by linarith))
