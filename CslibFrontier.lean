@@ -10877,6 +10877,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata
 public import CslibFrontier.Logics.Paraconsistent.TruthValue
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Typing
 public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.GLBruhatBNPair
+public import CslibFrontier.Crypto.Computational.Lattice.ShortDualToSIS
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GroupCirculant.Eigenvalues
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting
