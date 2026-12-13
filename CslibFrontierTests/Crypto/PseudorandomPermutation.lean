@@ -539,22 +539,22 @@ example (A : PRF.Adversary Unit Unit) (B : PRP.StrongAdversary Unit) :
 
 -- A request of the wrong length is answered `[]` without a typed query.
 example (oracle : (q : PermQuery (BitString 2)) → PMF (BitString 2)) :
-    (strongBitStringCodec 2).wordOracle oracle (true, [true]) = pure [] :=
-  strongBitStringCodec_wordOracle_of_length_ne oracle true (by decide)
+    (strongBitStringCodec 2).functionOracle oracle (true, [true]) = pure [] :=
+  strongBitStringCodec_functionOracle_of_length_ne oracle true (by decide)
 
 -- A request of the block length asks the typed query on the same channel.
 example (oracle : (q : PermQuery (BitString 2)) → PMF (BitString 2)) :
-    (strongBitStringCodec 2).wordOracle oracle (true, [true, false]) =
+    (strongBitStringCodec 2).functionOracle oracle (true, [true, false]) =
       (List.ofFn : BitString 2 → List Bool) <$>
         oracle (.inverse (BitString.ofList 2 [true, false])) :=
-  strongBitStringCodec_wordOracle_of_length oracle true rfl
+  strongBitStringCodec_functionOracle_of_length oracle true rfl
 
 -- On channel `false` it asks the forward query.
 example (oracle : (q : PermQuery (BitString 2)) → PMF (BitString 2)) :
-    (strongBitStringCodec 2).wordOracle oracle (false, [true, false]) =
+    (strongBitStringCodec 2).functionOracle oracle (false, [true, false]) =
       (List.ofFn : BitString 2 → List Bool) <$>
         oracle (.forward (BitString.ofList 2 [true, false])) :=
-  strongBitStringCodec_wordOracle_of_length oracle false rfl
+  strongBitStringCodec_functionOracle_of_length oracle false rfl
 
 end Switching
 

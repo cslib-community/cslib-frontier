@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.RootError
 import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.Saturation
-import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.ClippedError
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.BoundedCap
 import CslibFrontier.Foundations.Data.Finset.KthLargest
 import Mathlib.Algebra.Order.Group.MinMax

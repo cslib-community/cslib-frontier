@@ -165,7 +165,7 @@ private def repeatNoncePair (n : ℕ) (diffSecond : Bool) : List Bool :=
     (List.replicate n false, if diffSecond then List.replicate n true else List.replicate n false)
 
 private def repeatNonceLoop (n : ℕ) (c0 : List Bool) (m : ℕ) (hit : Bool) :
-    WordOracleComp Bool Bool :=
+    FunctionOracleComp Bool Bool :=
   OracleComp.iterate m
     (fun acc => do
       let c ← List.take (2 * n) <$> ProbOracleComp.query (false, repeatNoncePair n true)

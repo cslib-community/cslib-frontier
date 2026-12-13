@@ -35,6 +35,7 @@ public section
 namespace Cslib.Complexity.Graph.PolygonalDrawing
 
 open Cslib.Polygonal
+open Cslib.ForMathlib.SimpleGraph (IsVertexConnected)
 
 /-- A regular drawing of one augmented side, with its rotation and its dart map into the source. -/
 structure SeparatorSideDrawing {G : Graph} (D : PolygonalDrawing G) (marked : ℕ → Prop)
@@ -297,7 +298,7 @@ theorem HasRegularContacts.exists_smaller_separatorComponent {G : Graph} {D : Po
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices)
     (hopposite : ∀ w, Function.Injective fun d : {d : Dart G // d.vertex = w} =>
       d.val.reverse.vertex)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u v : ℕ} (hu : u ∈ G.vertices) (hv : v ∈ G.vertices) (huv : u ≠ v)
     (C E : (G.toSimpleGraph.induce {w | w ≠ u ∧ w ≠ v}).ConnectedComponent)
     (hCE : C ≠ E) (hE : ∃ x ∈ E.supp, x.val ∈ G.vertices) :
@@ -338,7 +339,7 @@ private theorem HasRegularContacts.exists_separatorComponent_payload {G : Graph}
     (hD : D.HasRegularContacts) (hsimple : ∀ e, (D.route e).IsSimple) (hR : D.Realizes r)
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (heven : D.EvenCrossings marked)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
     (C : (G.toSimpleGraph.induce {w | w ≠ u ∧ w ≠ v.val}).ConnectedComponent)
     {a b : Dart G} (ha : a.vertex = u) (hb : b.vertex = v.val)
@@ -598,7 +599,7 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_separatingPair {G : Grap
     (hopposite : ∀ w, Function.Injective fun d : {d : Dart G // d.vertex = w} =>
       d.val.reverse.vertex)
     {marked : ℕ → Prop} (heven : D.EvenCrossings marked)
-    (hconn : G.induced.IsVertexConnected 2)
+    (hconn : IsVertexConnected G.induced 2)
     {u : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
     (C E : (G.toSimpleGraph.induce {w | w ≠ u ∧ w ≠ v.val}).ConnectedComponent)
     (hCE : C ≠ E) (hC : ∃ x ∈ C.supp, x.val ∈ G.vertices)

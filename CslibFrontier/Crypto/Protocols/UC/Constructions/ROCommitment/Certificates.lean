@@ -86,9 +86,9 @@ private abbrev idealIf := WordInterface.net fcomIdealNetPort
 private abbrev IdProg := ProbOracleComp (netSpec ComIdealNetQ ComIdealNetR)
 
 private abbrev OPPT {α β : Type} (ea : α ↪ List Bool) (eb : β ↪ List Bool)
-    (f : α → WordOracleComp Unit β) := IsOraclePPTOn ea eb f
+    (f : α → FunctionOracleComp Unit β) := IsOraclePPTOn ea eb f
 
-private abbrev low {α : Type} (b : ℕ) (p : IdProg α) : WordOracleComp Unit α :=
+private abbrev low {α : Type} (b : ℕ) (p : IdProg α) : FunctionOracleComp Unit α :=
   ProbOracleComp.lowerWith idealIf b p
 
 private abbrev rlen (r : ROCommitRoutedR) := (roCommitRealNetPort.reply r).length
@@ -281,7 +281,7 @@ attribute [local fun_prop] encCtx_param_polyTime encCtx_state_polyTime encCtx_mk
 private abbrev encOut := encProd roCommitRealNetPort.reply encS
 
 private abbrev hStep (sb ob : ℕ → ℕ) (C : Finset (Fin 2)) (x : SimCtx) (q : ROCommitRoutedQ) :
-    WordOracleComp Unit (ROCommitRoutedR × ROCommitSimState) :=
+    FunctionOracleComp Unit (ROCommitRoutedR × ROCommitSimState) :=
   low x.param.replyBound (((roCommitSim sb ob x.param.secParam C).handle q).run x.state)
 
 private theorem oppt_simReadCommit {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient sb ob)

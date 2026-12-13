@@ -1825,7 +1825,8 @@ private theorem expectedWelfare_ge_quad {N T k : ℕ} (hN2 : 2 ≤ N) (hk1 : 1 �
           rw [div_le_one hN1_pos]
           exact_mod_cast (show N - k ≤ N - 1 by omega)
       _ = (k : ℝ) / (N : ℝ) := mul_one _
-  · rw [← successProb_cutoffRule_succ k N, successProb_cutoffRule (by omega : 2 ≤ k + 1)]
+  · rw [← successProb_cutoffRule_succ k N,
+      successProb_cutoffRule (by omega : 2 ≤ k + 1) (by omega : k + 1 ≤ N)]
     push_cast
     rw [add_sub_cancel_right, mul_div_mul_comm]
     refine mul_le_mul_of_nonneg_left ?_ (by positivity)

@@ -95,8 +95,8 @@ theorem providerPort_eq_portMap {k q : ℕ} (σ : ℕ) (i : Fin q) (h : Fin k) (
 /-- All provider ports can be computed natively; their fixed family size depends only on the
 simulated machine's number of work tapes. -/
 theorem providerMap_inSpace (k : ℕ) :
-    ComputableInSpace (providerMap k) encState QueryReplay.Providers.encPortMap
-      (fun a => (encState a).length) :=
+    ComputableInSpace (providerMap k) (encProd encNat encNat) QueryReplay.Providers.encPortMap
+      (fun a => (encProd encNat encNat a).length) :=
   pi_linear fun h => pi_linear fun _ => by
     have := providerPort_inSpace k (h + 1)
     space [providerMap]

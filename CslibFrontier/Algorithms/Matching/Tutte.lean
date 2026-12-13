@@ -193,7 +193,8 @@ theorem det_tutteMatrix_ne_zero_iff [Nontrivial R] :
 /-- The determinant of the Tutte matrix has total degree at most `|V|`. -/
 theorem totalDegree_det_tutteMatrix_le :
     (tutteMatrix (R := R) G).det.totalDegree ≤ Fintype.card V := by
-  simpa using totalDegree_det_le _ 1 (totalDegree_tutteMatrix_le (R := R) G)
+  simpa using Cslib.ForMathlib.MvPolynomial.totalDegree_det_le _ 1
+    (totalDegree_tutteMatrix_le (R := R) G)
 
 /-- **The randomized perfect-matching test**: for a simple graph with a perfect matching, over an
 integral domain, the Tutte matrix at values drawn independently and uniformly from a nonempty
@@ -213,7 +214,8 @@ theorem exists_det_tutteEval_ne_zero [IsDomain R] {M : G.Subgraph} (hM : M.IsPer
     {S : Finset R} (hS : Fintype.card V < #S) :
     ∃ r : Sym2 V → R, (∀ e, r e ∈ S) ∧ (tutteEval G r).det ≠ 0 := by
   simp_rw [det_tutteEval]
-  exact exists_eval_ne_zero_of_totalDegree_lt_card (det_tutteMatrix_ne_zero G hM)
+  exact Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card
+    (det_tutteMatrix_ne_zero G hM)
     ((totalDegree_det_tutteMatrix_le G).trans_lt hS)
 
 end Cslib.Algorithms.Matching

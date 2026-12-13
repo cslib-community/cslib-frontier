@@ -10,13 +10,11 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.IndexedEdges
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction.Robust
 import CslibFrontier.Algorithms.WordRAM.CountingSort
+import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.DedupTheory
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.RecordOps
-import CslibFrontier.Foundations.Data.List.Subperm
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
-import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Edge deduplication on WordRAM
@@ -49,347 +47,12 @@ open Cslib.Algorithms.WordRAM
   (CountingSortArgs countingSortArgsWords countingSortPure countingSortPure_perm
     countingSortPure_stable countingSortProg countingSortProg_spec realizes_countingSortProg)
 
-/-! ## Single-edge copy helper -/
-
-/-- Arguments for copying one stride-4 `IndexedEdge` record from `srcBase + 4 * srcIdx` to
-`dstBase + 4 * dstIdx`. -/
-private structure CopyIndexedEdgeArgs where
-  /-- Base address of the source `IndexedEdge` array. -/
-  srcBase : ℕ
-  /-- Base address of the destination `IndexedEdge` array. -/
-  dstBase : ℕ
-  /-- Source edge ordinal inside `srcBase`. -/
-  srcIdx : ℕ
-  /-- Destination edge ordinal inside `dstBase`. -/
-  dstIdx : ℕ
-
-/-- Four-word encoding of `CopyIndexedEdgeArgs` as `(srcBase, dstBase, srcIdx, dstIdx)`. -/
-private word_enc_structure encCopyIndexedEdgeArgs : CopyIndexedEdgeArgs where
-  srcBase : wordWords,
-  dstBase : wordWords,
-  srcIdx : wordWords,
-  dstIdx : wordWords
-
-/-- Word encoding instance for `CopyIndexedEdgeArgs`. -/
-private instance : WordEncoding CopyIndexedEdgeArgs := ⟨4, encCopyIndexedEdgeArgs⟩
-
-/-- Copy one stride-4 `IndexedEdge` from `a.srcBase + 4 * a.srcIdx` to
-`a.dstBase + 4 * a.dstIdx` via `Memory.copy`. -/
-private def copyIndexedEdge (a : CopyIndexedEdgeArgs) : Memory.Prog Unit :=
-  Memory.copy (a.srcBase + 4 * a.srcIdx) (a.dstBase + 4 * a.dstIdx) 4
-
-/-- Uniform `Realizes .exact` certificate for `copyIndexedEdge` with `work = 0`. -/
-private theorem realizes_copyIndexedEdge : Realizes .exact copyIndexedEdge
-    encCopyIndexedEdgeArgs WordEncoding.encode
-    (fun w a s => Fits w 16 ∧ a.srcBase + 4 * a.srcIdx + 4 ≤ s.frontier ∧
-      a.dstBase + 4 * a.dstIdx + 4 ≤ s.frontier)
-    (fun _ _ => 0) := by
-  unfold copyIndexedEdge
-  realize [realizes_copy]
-  all_goals
-    rcases h with ⟨h16, hsrc, hdst⟩
-    first | exact hsrc | exact hdst | fits
-
-/-- Framed specification of `copyIndexedEdge`: copies one stride-4 edge from
-`srcBase + 4 * srcIdx` to `dstBase + 4 * dstIdx` in at most `8` memory operations,
-modifying only `[dstBase + 4 * dstIdx, dstBase + 4 * dstIdx + 4)`. -/
-private theorem copyIndexedEdge_spec {w srcBase dstBase srcIdx dstIdx : ℕ} {s : Memory.State}
-    (hwf : Memory.WellFormed w s)
-    (hsrc : srcBase + 4 * srcIdx + 4 ≤ s.frontier)
-    (hdst : dstBase + 4 * dstIdx + 4 ≤ s.frontier)
-    (hdisj : srcBase + 4 * srcIdx + 4 ≤ dstBase + 4 * dstIdx ∨
-      dstBase + 4 * dstIdx + 4 ≤ srcBase + 4 * srcIdx) :
-    Memory.FramedTriple w s (copyIndexedEdge ⟨srcBase, dstBase, srcIdx, dstIdx⟩) 8
-      (Set.Ico (dstBase + 4 * dstIdx) (dstBase + 4 * dstIdx + 4)) fun _ s' =>
-        s'.frontier = s.frontier ∧
-        Memory.WellFormed w s' ∧
-        ∀ q < 4, s'.mem (dstBase + 4 * dstIdx + q) = s.mem (srcBase + 4 * srcIdx + q) := by
-  have hcopy := (Memory.FramedTriple.copy hdisj hsrc hdst (fun _ _ => hwf.mem_fits _)
-    (Q := fun _ t => t.frontier = s.frontier ∧
-      ∀ q < 4, t.mem (dstBase + 4 * dstIdx + q) = s.mem (srcBase + 4 * srcIdx + q))
-    ⟨rfl, fun q hq => ArrayCopy.copyPrefix_read hq⟩).wellFormed hwf
-  exact hcopy.mono (by decide) fun _ _ ⟨⟨hfr, hmem⟩, hwf'⟩ => ⟨hfr, hwf', hmem⟩
-
 private theorem holdsRecords_zero_mem {base : ℕ} {rows : List (Fin 3 → ℕ)} {mem : ℕ → ℕ}
     (hrows : HoldsRecords 3 base rows mem) (hk : 0 < rows.length) :
     mem base = rows[0] 0 ∧ mem (base + 1) = rows[0] 1 ∧ mem (base + 2) = rows[0] 2 :=
   ⟨by simpa using hrows 0 hk ⟨0, by decide⟩,
    by simpa using hrows 0 hk ⟨1, by decide⟩,
    by simpa using hrows 0 hk ⟨2, by decide⟩⟩
-
-/-! ## Pure canonical-pair order and `dedupSimpleEdges` correspondence -/
-
-private def edgePairNat {n : ℕ} (e : IndexedEdge n) : ℕ × ℕ :=
-  if e.u.val < e.v.val then (e.u.val, e.v.val) else (e.v.val, e.u.val)
-
-private def weightedPairNat {n : ℕ} (e : WeightedEdge n ℕ) : ℕ × ℕ :=
-  if e.u.val < e.v.val then (e.u.val, e.v.val) else (e.v.val, e.u.val)
-
-private theorem sym2_eq_iff_edgePairNat_eq {n : ℕ} {e₁ e₂ : IndexedEdge n} :
-    s(e₁.u, e₁.v) = s(e₂.u, e₂.v) ↔ edgePairNat e₁ = edgePairNat e₂ := by
-  simp only [Sym2.eq_iff, Prod.ext_iff, Fin.ext_iff, edgePairNat]
-  constructor <;> [rintro (⟨h1, h2⟩ | ⟨h1, h2⟩); intro h] <;> split_ifs at * <;> omega
-
-private def pairOrderLT (p₁ p₂ : ℕ × ℕ) : Prop :=
-  p₁.2 < p₂.2 ∨ (p₁.2 = p₂.2 ∧ p₁.1 < p₂.1)
-
-private theorem pairOrderLT_irrefl (p : ℕ × ℕ) : ¬pairOrderLT p p := by
-  dsimp only [pairOrderLT]; omega
-
-private theorem pairOrderLT_trans {a b c : ℕ × ℕ}
-    (hab : pairOrderLT a b) (hbc : pairOrderLT b c) : pairOrderLT a c := by
-  dsimp only [pairOrderLT] at hab hbc ⊢; omega
-
-private theorem pairOrderLT_asymm {a b : ℕ × ℕ} (hab : pairOrderLT a b) (hba : pairOrderLT b a) :
-    False := pairOrderLT_irrefl a (pairOrderLT_trans hab hba)
-
-private def pairIdxLT (r₁ r₂ : Fin 3 → ℕ) : Prop :=
-  pairOrderLT (r₁ 0, r₁ 1) (r₂ 0, r₂ 1) ∨ ((r₁ 0, r₁ 1) = (r₂ 0, r₂ 1) ∧ r₁ 2 < r₂ 2)
-
-private def edgeRow {n : ℕ} (e : IndexedEdge n) (i : ℕ) : Fin 3 → ℕ :=
-  ![(edgePairNat e).1, (edgePairNat e).2, i]
-
-private def prepRows {n : ℕ} (es : List (IndexedEdge n)) (k : ℕ) : List (Fin 3 → ℕ) :=
-  ((List.finRange es.length).take k).filterMap fun i =>
-    if es[i.val].u = es[i.val].v then none else some (edgeRow es[i.val] i.val)
-
-private theorem prepRows_succ {n : ℕ} (es : List (IndexedEdge n)) {k : ℕ} (hk : k < es.length) :
-    prepRows es (k + 1) = prepRows es k ++
-      (if es[k].u = es[k].v then [] else [edgeRow es[k] k]) := by
-  dsimp only [prepRows]
-  have htake : (List.finRange es.length).take (k + 1) =
-      (List.finRange es.length).take k ++ [⟨k, hk⟩] := by
-    rw [List.take_add_one, List.getElem?_eq_getElem (by simp [hk]), Option.toList_some]; simp
-  rw [htake, List.filterMap_append, List.filterMap_cons, List.filterMap_nil]
-  split_ifs <;> simp
-
-private theorem prepRows_length_le {n : ℕ} (es : List (IndexedEdge n)) (k : ℕ) :
-    (prepRows es k).length ≤ k := by
-  have h1 : (prepRows es k).length ≤ ((List.finRange es.length).take k).length :=
-    List.length_filterMap_le _ _
-  simp only [List.length_take, List.length_finRange] at h1; omega
-
-private theorem prepRows_pairwise_idx {n : ℕ} (es : List (IndexedEdge n)) :
-    (prepRows es es.length).Pairwise (fun r₁ r₂ => r₁ 2 < r₂ 2) := by
-  dsimp only [prepRows]; rw [List.take_of_length_le (by simp)]
-  refine (show (List.finRange es.length).Pairwise (fun a b : Fin es.length => a.val < b.val) from
-    List.pairwise_iff_getElem.mpr fun _ _ _ _ h => by simpa using h).filterMap _
-      fun _ _ hij r₁ hr₁ r₂ hr₂ => ?_
-  split_ifs at hr₁ hr₂; cases hr₁; cases hr₂; exact hij
-
-private theorem prepRows_mem {n : ℕ} {es : List (IndexedEdge n)} {r : Fin 3 → ℕ}
-    (hr : r ∈ prepRows es es.length) :
-    ∃ hlt : r 2 < es.length, es[r 2].u ≠ es[r 2].v ∧
-      edgePairNat es[r 2] = (r 0, r 1) ∧ r 0 < r 1 ∧ r 0 < n ∧ r 1 < n := by
-  dsimp only [prepRows] at hr
-  rw [List.take_of_length_le (by simp), List.mem_filterMap] at hr
-  obtain ⟨i, _, hfi⟩ := hr; split_ifs at hfi with heq; cases hfi
-  have hu := es[i.val].u.isLt; have hv := es[i.val].v.isLt
-  have hne : es[i.val].u.val ≠ es[i.val].v.val := fun h => heq (Fin.ext h)
-  refine ⟨i.isLt, heq, rfl, ?_⟩
-  change (edgePairNat es[i.val]).1 < (edgePairNat es[i.val]).2 ∧
-    (edgePairNat es[i.val]).1 < n ∧ (edgePairNat es[i.val]).2 < n
-  dsimp only [edgePairNat]; split_ifs <;> omega
-
-private theorem mem_prepRows_of_ne {n : ℕ} {es : List (IndexedEdge n)}
-    (i : Fin es.length) (hne : es[i.val].u ≠ es[i.val].v) :
-    edgeRow es[i.val] i.val ∈ prepRows es es.length := by
-  dsimp only [prepRows]; rw [List.take_of_length_le (by simp), List.mem_filterMap]
-  exact ⟨i, List.mem_finRange i, by simp [hne]⟩
-
-private def IsPairMin {n : ℕ} (es : List (IndexedEdge n)) (p : ℕ × ℕ) (q : Fin es.length) : Prop :=
-  es[q.val].u ≠ es[q.val].v ∧ edgePairNat es[q.val] = p ∧
-  ∀ i : Fin es.length, es[i.val].u ≠ es[i.val].v → edgePairNat es[i.val] = p →
-    es[q.val].weight < es[i.val].weight ∨ (es[q.val].weight = es[i.val].weight ∧ q.val ≤ i.val)
-
-private theorem isPairMin_unique {n : ℕ} {es : List (IndexedEdge n)} {p : ℕ × ℕ}
-    {q₁ q₂ : Fin es.length} (h₁ : IsPairMin es p q₁) (h₂ : IsPairMin es p q₂) : q₁ = q₂ := by
-  rcases h₁.2.2 q₂ h₂.1 h₂.2.1 with hlt | ⟨_, hle₁⟩ <;>
-    rcases h₂.2.2 q₁ h₁.1 h₁.2.1 with hgt | ⟨_, hle₂⟩ <;> omega
-
-private def minFoldPair {n : ℕ} (p : Fin n × Fin n) (es : List (WeightedEdge n ℕ)) :
-    Option (WeightedEdge n ℕ) :=
-  es.foldr (fun e tail =>
-    if (if e.u.val < e.v.val then (e.u, e.v) else (e.v, e.u)) = p then
-      match tail with
-      | none => some e
-      | some best => some (if e.weight ≤ best.weight then e else best)
-    else tail) none
-
-private theorem weighted_match_iff {n : ℕ} {p : Fin n × Fin n} (hp : p.1.val < p.2.val)
-    (e : IndexedEdge n) :
-    ((if e.toWeighted.u.val < e.toWeighted.v.val then (e.toWeighted.u, e.toWeighted.v)
-      else (e.toWeighted.v, e.toWeighted.u)) = p) ↔
-      (e.u ≠ e.v ∧ edgePairNat e = (p.1.val, p.2.val)) := by
-  dsimp only [edgePairNat, IndexedEdge.toWeighted]
-  by_cases hlt : e.u.val < e.v.val <;>
-  · simp only [hlt, ↓reduceIte, Prod.ext_iff, Fin.ext_iff, ne_eq]
-    exact ⟨fun ⟨h1, h2⟩ => ⟨by omega, h1, h2⟩, fun ⟨_, h1, h2⟩ => ⟨h1, h2⟩⟩
-
-private theorem isPairMin_cons_zero {n : ℕ} {e : IndexedEdge n} {rest : List (IndexedEdge n)}
-    {p : ℕ × ℕ} (he : e.u ≠ e.v ∧ edgePairNat e = p)
-    (hle : ∀ j' : Fin rest.length, rest[j'.val].u ≠ rest[j'.val].v →
-      edgePairNat rest[j'.val] = p → e.weight ≤ rest[j'.val].weight) :
-    IsPairMin (e :: rest) p ⟨0, Nat.succ_pos _⟩ := by
-  refine ⟨he.1, he.2, fun j hj1 hj2 => ?_⟩
-  cases j using Fin.cases with
-  | zero => exact .inr ⟨rfl, le_rfl⟩
-  | succ j' =>
-    rcases Nat.lt_or_eq_of_le (hle j' hj1 hj2) with hlt | heqw
-    · exact .inl hlt
-    · exact .inr ⟨heqw, Nat.zero_le _⟩
-
-private theorem isPairMin_cons_succ {n : ℕ} {e : IndexedEdge n} {rest : List (IndexedEdge n)}
-    {p : ℕ × ℕ} {q' : Fin rest.length} (hq' : IsPairMin rest p q')
-    (hhead : ¬(e.u ≠ e.v ∧ edgePairNat e = p) ∨ rest[q'.val].weight < e.weight) :
-    IsPairMin (e :: rest) p q'.succ := by
-  refine ⟨hq'.1, hq'.2.1, fun j hj1 hj2 => ?_⟩
-  cases j using Fin.cases with
-  | zero =>
-    rcases hhead with hne | hlt
-    · exact absurd ⟨hj1, hj2⟩ hne
-    · exact .inl hlt
-  | succ j' =>
-    rcases hq'.2.2 j' hj1 hj2 with hlt | ⟨heqw, hle⟩
-    · exact .inl hlt
-    · exact .inr ⟨heqw, Nat.succ_le_succ hle⟩
-
-private theorem minFoldPair_eq_none_iff {n : ℕ} {p : Fin n × Fin n} (hp : p.1.val < p.2.val) :
-    ∀ es : List (IndexedEdge n),
-      minFoldPair p (es.map IndexedEdge.toWeighted) = none ↔
-        ∀ i : Fin es.length, ¬(es[i.val].u ≠ es[i.val].v ∧
-          edgePairNat es[i.val] = (p.1.val, p.2.val))
-  | [] => by simp [minFoldPair]
-  | e :: rest => by
-    have hrest := minFoldPair_eq_none_iff hp rest
-    dsimp only [minFoldPair] at hrest ⊢; rw [List.map_cons, List.foldr_cons]
-    by_cases he : e.u ≠ e.v ∧ edgePairNat e = (p.1.val, p.2.val)
-    · simp only [(weighted_match_iff hp e).mpr he, ↓reduceIte]
-      cases htail : minFoldPair p (rest.map IndexedEdge.toWeighted) <;>
-        simp only [minFoldPair] at htail <;> rw [htail] <;>
-        exact ⟨fun h => (by cases h), fun hall => absurd he (hall ⟨0, Nat.succ_pos _⟩)⟩
-    · have he' : ¬((if e.toWeighted.u.val < e.toWeighted.v.val then
-          (e.toWeighted.u, e.toWeighted.v) else (e.toWeighted.v, e.toWeighted.u)) = p) :=
-        fun h' => he ((weighted_match_iff hp e).mp h')
-      simp only [he', ↓reduceIte, hrest]
-      exact ⟨fun hall i => Fin.cases he (fun j => hall j) i, fun hall j => hall j.succ⟩
-
-private theorem minFoldPair_eq_some_iff {n : ℕ} {p : Fin n × Fin n} (hp : p.1.val < p.2.val) :
-    ∀ (es : List (IndexedEdge n)) (ew : WeightedEdge n ℕ),
-      minFoldPair p (es.map IndexedEdge.toWeighted) = some ew ↔
-        ∃ q : Fin es.length, IsPairMin es (p.1.val, p.2.val) q ∧ ew = es[q.val].toWeighted
-  | [], ew => by simp [minFoldPair]
-  | e :: rest, ew => by
-    have hrest := minFoldPair_eq_some_iff hp rest
-    have hnone_iff := minFoldPair_eq_none_iff hp rest
-    dsimp only [minFoldPair] at hrest hnone_iff ⊢; rw [List.map_cons, List.foldr_cons]
-    by_cases he : e.u ≠ e.v ∧ edgePairNat e = (p.1.val, p.2.val)
-    · simp only [(weighted_match_iff hp e).mpr he, ↓reduceIte]
-      cases htail : minFoldPair p (rest.map IndexedEdge.toWeighted) with
-      | none =>
-        have hnone := hnone_iff.mp (by simpa [minFoldPair] using htail)
-        dsimp only [minFoldPair] at htail; rw [htail]
-        have hmin0 := isPairMin_cons_zero he fun j' hj1 hj2 => absurd ⟨hj1, hj2⟩ (hnone j')
-        exact ⟨fun h => (by cases h; exact ⟨⟨0, Nat.succ_pos _⟩, hmin0, rfl⟩),
-          fun ⟨q, hq, hew⟩ => by rw [hew, isPairMin_unique hq hmin0]; rfl⟩
-      | some best =>
-        obtain ⟨q', hq', rfl⟩ := (hrest best).mp (by simpa [minFoldPair] using htail)
-        dsimp only [minFoldPair] at htail; rw [htail]
-        by_cases hw : e.weight ≤ rest[q'.val].weight
-        · have hmin := isPairMin_cons_zero he fun j' hj1 hj2 => by
-            rcases hq'.2.2 j' hj1 hj2 with h | h <;> omega
-          simp only [show e.toWeighted.weight ≤ rest[q'.val].toWeighted.weight from hw, ↓reduceIte]
-          exact ⟨fun h => (by cases h; exact ⟨⟨0, Nat.succ_pos _⟩, hmin, rfl⟩),
-            fun ⟨q, hq, hew⟩ => by rw [hew, isPairMin_unique hq hmin]; rfl⟩
-        · have hmin := isPairMin_cons_succ hq' (.inr (Nat.lt_of_not_le hw))
-          simp only [show ¬ e.toWeighted.weight ≤ rest[q'.val].toWeighted.weight from hw,
-            ↓reduceIte]
-          exact ⟨fun h => (by cases h; exact ⟨q'.succ, hmin, rfl⟩),
-            fun ⟨q, hq, hew⟩ => by rw [hew, isPairMin_unique hq hmin]; rfl⟩
-    · have he' : ¬((if e.toWeighted.u.val < e.toWeighted.v.val then
-          (e.toWeighted.u, e.toWeighted.v) else (e.toWeighted.v, e.toWeighted.u)) = p) :=
-        fun h' => he ((weighted_match_iff hp e).mp h')
-      simp only [he', ↓reduceIte, hrest]
-      refine ⟨fun ⟨q', hq', h⟩ => ⟨q'.succ, isPairMin_cons_succ hq' (.inl he), h⟩,
-        fun ⟨q, hq, h⟩ => ?_⟩
-      cases q using Fin.cases with
-      | zero => exact absurd ⟨hq.1, hq.2.1⟩ he
-      | succ q' =>
-        refine ⟨q', ⟨hq.1, hq.2.1, fun j' hj1 hj2 => ?_⟩, h⟩
-        rcases hq.2.2 j'.succ (by simpa using hj1) (by simpa using hj2) with hlt | ⟨hweq, hle⟩ <;>
-          [exact .inl hlt; exact .inr ⟨hweq, Nat.le_of_succ_le_succ hle⟩]
-
-private theorem allPairs_pairwise_pairOrderLT (n : ℕ) :
-    (allPairs n).Pairwise (fun p₁ p₂ =>
-      p₁.1.val < p₁.2.val ∧ p₂.1.val < p₂.2.val ∧
-        pairOrderLT (p₁.1.val, p₁.2.val) (p₂.1.val, p₂.2.val)) := by
-  rw [allPairs, List.pairwise_flatMap]
-  refine ⟨fun b _ => ?_, ?_⟩
-  · rw [List.pairwise_map]
-    exact (List.pairwise_iff_getElem.mpr fun i j hi hj hij => by simpa using hij).imp
-      fun {a₁ a₂} ha => ⟨a₁.isLt, a₂.isLt, .inr ⟨rfl, ha⟩⟩
-  · refine (show (List.finRange n).Pairwise (fun b₁ b₂ : Fin n => b₁.val < b₂.val) from
-      List.pairwise_iff_getElem.mpr fun _ _ _ _ hij => by simpa using hij).imp
-        fun {b₁ b₂} hb_lt p₁ hp₁ p₂ hp₂ => ?_
-    rw [List.mem_map] at hp₁ hp₂
-    obtain ⟨a₁, _, rfl⟩ := hp₁; obtain ⟨a₂, _, rfl⟩ := hp₂
-    exact ⟨a₁.isLt, a₂.isLt, .inl hb_lt⟩
-
-private theorem eq_dedupSimpleEdges_of_pairMin {n : ℕ} {es : List (IndexedEdge n)}
-    {idList : List (Fin es.length)}
-    (hpw : idList.Pairwise fun q₁ q₂ =>
-      pairOrderLT (edgePairNat es[q₁.val]) (edgePairNat es[q₂.val]))
-    (hmin : ∀ q ∈ idList, IsPairMin es (edgePairNat es[q.val]) q)
-    (hcov : ∀ i : Fin es.length, es[i.val].u ≠ es[i.val].v →
-      ∃ q ∈ idList, edgePairNat es[q.val] = edgePairNat es[i.val]) :
-    idList.map (fun q => es[q.val].toWeighted) =
-      dedupSimpleEdges (es.map IndexedEdge.toWeighted) := by
-  let L₁ := idList.map fun q => es[q.val].toWeighted
-  let L₂ := dedupSimpleEdges (es.map IndexedEdge.toWeighted)
-  have hL2_eq : L₂ = (allPairs n).filterMap fun p =>
-      minFoldPair p (es.map IndexedEdge.toWeighted) := rfl
-  let wLT : WeightedEdge n ℕ → WeightedEdge n ℕ → Prop :=
-    fun ew₁ ew₂ => pairOrderLT (weightedPairNat ew₁) (weightedPairNat ew₂)
-  have hpw₁ : L₁.Pairwise wLT := by rw [List.pairwise_map]; exact hpw.imp fun h => h
-  have hpw₂ : L₂.Pairwise wLT := by
-    rw [hL2_eq]
-    refine (allPairs_pairwise_pairOrderLT n).filterMap _
-      fun p₁ p₂ ⟨hp₁, hp₂, hlt⟩ ew₁ hew₁ ew₂ hew₂ => ?_
-    obtain ⟨q₁, hq₁, rfl⟩ := (minFoldPair_eq_some_iff hp₁ es ew₁).mp hew₁
-    obtain ⟨q₂, hq₂, rfl⟩ := (minFoldPair_eq_some_iff hp₂ es ew₂).mp hew₂
-    change pairOrderLT (edgePairNat es[q₁.val]) (edgePairNat es[q₂.val])
-    rw [hq₁.2.1, hq₂.2.1]; exact hlt
-  have hnd₁ : L₁.Nodup :=
-    (hpw₁.imp fun {x y} h (he : x = y) => pairOrderLT_irrefl _ (by rwa [he] at h)).nodup
-  have hnd₂ : L₂.Nodup :=
-    (hpw₂.imp fun {x y} h (he : x = y) => pairOrderLT_irrefl _ (by rwa [he] at h)).nodup
-  have hmem : ∀ ew, ew ∈ L₁ ↔ ew ∈ L₂ := fun ew => ⟨fun h => by
-      rw [List.mem_map] at h; obtain ⟨q, hq, rfl⟩ := h; have hmin_q := hmin q hq
-      let a : Fin n := ⟨(edgePairNat es[q.val]).1, by
-        dsimp only [edgePairNat]; split_ifs <;> exact Fin.isLt _⟩
-      let b : Fin n := ⟨(edgePairNat es[q.val]).2, by
-        dsimp only [edgePairNat]; split_ifs <;> exact Fin.isLt _⟩
-      have hab : a.val < b.val := by
-        have hne : es[q.val].u.val ≠ es[q.val].v.val := fun h' => hmin_q.1 (Fin.ext h')
-        dsimp only [a, b, edgePairNat]; split_ifs <;> omega
-      rw [hL2_eq, List.mem_filterMap]
-      exact ⟨(a, b), mem_allPairs_iff.mpr hab,
-        (minFoldPair_eq_some_iff hab es _).mpr ⟨q, hmin_q, rfl⟩⟩,
-    fun h => by
-      rw [hL2_eq, List.mem_filterMap] at h; obtain ⟨p, hp_all, hp_some⟩ := h
-      obtain ⟨q, hq_min, rfl⟩ := (minFoldPair_eq_some_iff (allPairs_lt hp_all) es ew).mp hp_some
-      obtain ⟨q', hq', heq⟩ := hcov q hq_min.1
-      have hq'_min := hmin q' hq'; rw [heq, hq_min.2.1] at hq'_min
-      rw [isPairMin_unique hq_min hq'_min]; exact List.mem_map.mpr ⟨q', hq', rfl⟩⟩
-  exact ((List.perm_ext_iff_of_nodup hnd₁ hnd₂).mpr hmem).eq_of_pairwise
-    (fun _ _ _ _ h₁ h₂ => absurd h₁ (fun h => pairOrderLT_asymm h h₂)) hpw₁ hpw₂
-
-private theorem dedupSimpleEdges_nil_of_prepRows_empty {n : ℕ} {es : List (IndexedEdge n)}
-    (hempty : (prepRows es es.length).length = 0) :
-    ([] : List (IndexedEdge n)).map IndexedEdge.toWeighted =
-      dedupSimpleEdges (es.map IndexedEdge.toWeighted) :=
-  eq_dedupSimpleEdges_of_pairMin List.Pairwise.nil (fun _ h => by cases h) fun i hi => by
-    have := List.length_pos_of_mem (mem_prepRows_of_ne i hi); omega
 
 /-! ## Pass 1: Edge normalization and self-loop filtering (`dedupPrepStep`) -/
 
@@ -710,84 +373,14 @@ private theorem copy_append_pref_framed {w n edgeBase outBase rowsLen : ℕ}
       ((ht'copy 0 (by decide)).trans hbu) ((ht'copy 1 (by decide)).trans hbv)
       ((ht'copy 2 (by decide)).trans hbw) ((ht'copy 3 (by decide)).trans hbid)⟩
 
-private abbrev rowPair (r : Fin 3 → ℕ) : ℕ × ℕ := (r 0, r 1)
-
-private theorem pairIdxLT_pair_lt_of_step {rows : List (Fin 3 → ℕ)} {r : ℕ}
-    (hsorted : rows.Pairwise pairIdxLT) (hr1 : r + 1 < rows.length)
-    (hne : rowPair (rows[r + 1]'hr1) ≠ rowPair (rows[r]'(Nat.lt_of_succ_lt hr1))) :
-    pairOrderLT (rowPair (rows[r]'(Nat.lt_of_succ_lt hr1))) (rowPair (rows[r + 1]'hr1)) ∧
-    ∀ j, r < j → (hjl : j < rows.length) →
-      pairOrderLT (rowPair (rows[r]'(Nat.lt_of_succ_lt hr1))) (rowPair (rows[j]'hjl)) := by
-  have hr_lt := Nat.lt_of_succ_lt hr1
-  have hlex : pairOrderLT (rowPair (rows[r]'hr_lt)) (rowPair (rows[r + 1]'hr1)) := by
-    rcases List.pairwise_iff_getElem.mp hsorted r (r + 1) hr_lt hr1 (Nat.lt_succ_self r) with
-      hlt | ⟨heq, _⟩ <;> [exact hlt; exact absurd heq.symm hne]
-  refine ⟨hlex, fun j hj hjl => ?_⟩
-  by_cases hj1 : j = r + 1
-  · subst hj1; exact hlex
-  · rcases List.pairwise_iff_getElem.mp hsorted (r + 1) j hr1 hjl (by omega) with hlt1 | ⟨heq1, _⟩
-    · exact pairOrderLT_trans hlex hlt1
-    · dsimp only [rowPair]; rw [← heq1]; exact hlex
-
-private theorem idList_step_aux {n : ℕ} {es : List (IndexedEdge n)}
-    {idPref : List (Fin es.length)} {bestIdx : Fin es.length} {p : ℕ × ℕ}
-    (hpw : idPref.Pairwise fun q₁ q₂ => pairOrderLT (edgePairNat es[q₁.val])
-      (edgePairNat es[q₂.val]))
-    (hall : ∀ q ∈ idPref, pairOrderLT (edgePairNat es[q.val]) p)
-    (hpref_min : ∀ q ∈ idPref, IsPairMin es (edgePairNat es[q.val]) q)
-    (hbi_cp : edgePairNat es[bestIdx.val] = p)
-    (hbi_min : IsPairMin es (edgePairNat es[bestIdx.val]) bestIdx) :
-    (idPref ++ [bestIdx]).Pairwise (fun q₁ q₂ =>
-      pairOrderLT (edgePairNat es[q₁.val]) (edgePairNat es[q₂.val])) ∧
-    (∀ q ∈ idPref ++ [bestIdx], IsPairMin es (edgePairNat es[q.val]) q) := by
-  refine ⟨List.pairwise_append.mpr ⟨hpw, List.pairwise_singleton _ _, fun q hq _ hb => ?_⟩,
-    fun q hq => ?_⟩
-  · simp only [List.mem_singleton] at hb; subst hb; rw [hbi_cp]; exact hall q hq
-  · rw [List.mem_append, List.mem_singleton] at hq
-    rcases hq with hq_old | rfl <;> [exact hpref_min q hq_old; exact hbi_min]
-
-private theorem isPairMin_of_prefix {n r : ℕ} {es : List (IndexedEdge n)} {rows : List (Fin 3 → ℕ)}
-    (hr_lt : r < rows.length) (hperm : rows.Perm (prepRows es es.length)) (bestIdx : Fin es.length)
-    (hbest_ne : es[bestIdx.val].u ≠ es[bestIdx.val].v)
-    (hbest_pair : edgePairNat es[bestIdx.val] = rowPair (rows[r]'hr_lt))
-    (hprefix_min : ∀ idx (hidx : idx ≤ r) (q : Fin es.length),
-      (rows[idx]'(Nat.lt_of_le_of_lt hidx hr_lt)) 2 = q.val →
-      rowPair (rows[idx]'(Nat.lt_of_le_of_lt hidx hr_lt)) = rowPair (rows[r]'hr_lt) →
-        es[bestIdx.val].weight < es[q.val].weight ∨
-        (es[bestIdx.val].weight = es[q.val].weight ∧ bestIdx.val ≤ q.val))
-    (hlast : ∀ j (_hj : r < j) (hjl : j < rows.length),
-      rowPair (rows[j]'hjl) ≠ rowPair (rows[r]'hr_lt)) :
-    IsPairMin es (edgePairNat es[bestIdx.val]) bestIdx := by
-  refine ⟨hbest_ne, rfl, fun i hi_ne hi_cp => ?_⟩
-  have hmem_row : edgeRow es[i.val] i.val ∈ rows := hperm.symm.subset (mem_prepRows_of_ne i hi_ne)
-  rw [List.mem_iff_getElem] at hmem_row; obtain ⟨idx, hidx_lt, hidx_eq⟩ := hmem_row
-  have hpair_idx : rowPair (rows[idx]'hidx_lt) = rowPair (rows[r]'hr_lt) := by
-    rw [← hbest_pair, ← hi_cp, hidx_eq]; rfl
-  have hidx_le : idx ≤ r := by
-    by_contra hgt; exact hlast idx (Nat.lt_of_not_le hgt) hidx_lt hpair_idx
-  exact hprefix_min idx hidx_le i (by rw [hidx_eq]; rfl) hpair_idx
-
 private def dedupScanInv {n : ℕ} (outBase : ℕ) (es : List (IndexedEdge n))
     (rows : List (Fin 3 → ℕ)) (r : ℕ) (hr : r < rows.length)
     (st : DedupScanState) (mem : ℕ → ℕ) : Prop :=
   ∃ (idPref : List (Fin es.length)) (bestIdx : Fin es.length) (bestPos : ℕ),
-    ∃ hbp : bestPos ≤ r, (rows[bestPos]'(Nat.lt_of_le_of_lt hbp hr)) 2 = bestIdx.val ∧
-      st = ⟨r + 1, (rows[r]'hr) 0, (rows[r]'hr) 1, bestIdx.val,
-        es[bestIdx.val].weight, idPref.length⟩ ∧
-      idPref.length ≤ r ∧ edgePairNat es[bestIdx.val] = rowPair (rows[r]'hr) ∧
-      HoldsIndexedEdges outBase (idPref.map fun q => es[q.val]) mem ∧
-      idPref.Pairwise (fun q₁ q₂ => pairOrderLT (edgePairNat es[q₁.val])
-        (edgePairNat es[q₂.val])) ∧
-      (∀ q ∈ idPref, pairOrderLT (edgePairNat es[q.val]) (rowPair (rows[r]'hr))) ∧
-      (∀ q ∈ idPref, IsPairMin es (edgePairNat es[q.val]) q) ∧
-      (∀ idx (hidx : idx ≤ r) (q : Fin es.length),
-        (rows[idx]'(Nat.lt_of_le_of_lt hidx hr)) 2 = q.val →
-        rowPair (rows[idx]'(Nat.lt_of_le_of_lt hidx hr)) = rowPair (rows[r]'hr) →
-          es[bestIdx.val].weight < es[q.val].weight ∨
-          (es[bestIdx.val].weight = es[q.val].weight ∧ bestIdx.val ≤ q.val)) ∧
-      (∀ idx (hidx : idx ≤ r),
-        rowPair (rows[idx]'(Nat.lt_of_le_of_lt hidx hr)) ≠ rowPair (rows[r]'hr) →
-          ∃ q ∈ idPref, edgePairNat es[q.val] = rowPair (rows[idx]'(Nat.lt_of_le_of_lt hidx hr)))
+    st = ⟨r + 1, (rows[r]'hr) 0, (rows[r]'hr) 1, bestIdx.val,
+      es[bestIdx.val].weight, idPref.length⟩ ∧
+    HoldsIndexedEdges outBase (idPref.map fun q => es[q.val]) mem ∧
+    DedupScanPrefix es rows r hr idPref bestIdx bestPos
 
 private theorem dedupScanStep_framed {w n edgeBase sortedBase outBase s0Front r : ℕ}
     {es : List (IndexedEdge n)} {rows : List (Fin 3 → ℕ)} {st : DedupScanState}
@@ -813,14 +406,12 @@ private theorem dedupScanStep_framed {w n edgeBase sortedBase outBase s0Front r 
         dedupScanInv outBase es rows (r + 1) hr1_lt st' t'.mem := by
   have hr_lt : r < rows.length := Nat.lt_of_succ_lt hr1_lt
   let S := Set.Ico outBase (outBase + 4 * rows.length)
-  obtain ⟨idPref, bestIdx, bestPos, hbp_le, hbp_idx, hst_eq, hlen_le, hbi_cp, hpref_mem, hpw_lt,
-    hall_lt, hpref_min, hcur_min, hprev_cov⟩ := hinv
+  obtain ⟨idPref, bestIdx, bestPos, hst_eq, hpref_mem, hpre⟩ := hinv
   subst hst_eq
-  have hbp_lt : bestPos < rows.length := Nat.lt_of_le_of_lt hbp_le hr_lt
-  let bestRow := rows[bestPos]'hbp_lt
-  have hbp_corr := hcorr bestRow (List.getElem_mem hbp_lt)
-  have hbp_ne : es[bestIdx.val].u ≠ es[bestIdx.val].v := by
-    have h := hbp_corr.2.1; simpa only [bestRow, hbp_idx] using h
+  have hbp_lt : bestPos < rows.length := Nat.lt_of_le_of_lt hpre.bp_le hr_lt
+  have hbp_corr := hcorr (rows[bestPos]'hbp_lt) (List.getElem_mem hbp_lt)
+  have hbp_pair_row : rowPair (rows[bestPos]'hbp_lt) = edgePairNat es[bestIdx.val] := by
+    simpa only [hpre.bp_idx] using hbp_corr.2.2.1.symm
   let nextRow := rows[r + 1]'hr1_lt
   obtain ⟨hx_lt, _, hx_cp, _⟩ := hcorr nextRow (List.getElem_mem hr1_lt)
   let nextIdx : Fin es.length := ⟨nextRow 2, hx_lt⟩
@@ -829,72 +420,38 @@ private theorem dedupScanStep_framed {w n edgeBase sortedBase outBase s0Front r 
   have hi := hrows_t (r + 1) hr1_lt 2
   simp only [Fin.val_zero, Fin.val_one, Fin.val_two, Nat.add_zero] at ha hb hi
   obtain ⟨_, _, hw_next, _⟩ := hin_t nextIdx.val hx_lt
+  have hlen_le := hpre.len_le
   dsimp only [dedupScanStepSafe, dedupScanStep]
   refine ⟨⟨h16, by fits, by fits, by rw [htfr]; omega,
     by have := bestIdx.isLt; rw [htfr]; omega, by rw [htfr]; omega,
     by rw [htfr, hi]; have : (rows[r + 1]'hr1_lt) 2 < es.length := hx_lt; omega⟩, ?_⟩
-  refine Memory.FramedTriple.read_bind (by rw [htfr]; omega) ?_; rw [ha]
-  refine Memory.FramedTriple.read_bind (by rw [htfr]; omega) ?_; rw [hb]
-  refine Memory.FramedTriple.read_bind (by rw [htfr]; omega) ?_; rw [hi]
+  refine Memory.FramedTriple.read_bind (by rw [htfr]; omega) ?_
+  rw [ha]
+  refine Memory.FramedTriple.read_bind (by rw [htfr]; omega) ?_
+  rw [hb]
+  refine Memory.FramedTriple.read_bind (by rw [htfr]; omega) ?_
+  rw [hi]
   refine Memory.FramedTriple.read_bind
     (by rw [htfr]; have : (rows[r + 1]'hr1_lt) 2 < es.length := hx_lt; omega) ?_
   rw [show (rows[r + 1]'hr1_lt) 2 = nextIdx.val from rfl, hw_next]
   by_cases heq_pair : rowPair nextRow = rowPair (rows[r]'hr_lt)
   · have hnr0 : (rows[r + 1]'hr1_lt) 0 = (rows[r]'hr_lt) 0 := congrArg Prod.fst heq_pair
     have hnr1 : (rows[r + 1]'hr1_lt) 1 = (rows[r]'hr_lt) 1 := congrArg Prod.snd heq_pair
-    simp only [hnr0, hnr1, ↓reduceIte]
-    have hidx_lt : bestIdx.val < nextIdx.val := by
-      have hbp_pair : rowPair bestRow = rowPair nextRow := by
-        have h1 : rowPair bestRow = edgePairNat es[bestIdx.val] := by
-          have h := hbp_corr.2.2.1.symm; simpa only [bestRow, hbp_idx] using h
-        exact h1.trans (hbi_cp.trans heq_pair.symm)
-      rcases List.pairwise_iff_getElem.mp hsorted bestPos (r + 1) hbp_lt hr1_lt
-          (Nat.lt_succ_of_le hbp_le) with hlt | ⟨_, h2lt⟩
-      · dsimp only [rowPair, bestRow, nextRow] at hbp_pair
-        exact absurd (hbp_pair ▸ hlt) (pairOrderLT_irrefl _)
-      · simpa only [bestRow, hbp_idx] using h2lt
-    have hsame_inv : ∀ (newBest : Fin es.length) (newPos : ℕ) (hle : newPos ≤ r + 1),
-        (rows[newPos]'(Nat.lt_of_le_of_lt hle hr1_lt)) 2 = newBest.val →
-        edgePairNat es[newBest.val] = rowPair (rows[r]'hr_lt) →
-        (∀ idx (hidx : idx ≤ r) (q : Fin es.length),
-          (rows[idx]'(Nat.lt_of_le_of_lt hidx hr_lt)) 2 = q.val →
-          rowPair (rows[idx]'(Nat.lt_of_le_of_lt hidx hr_lt)) = rowPair (rows[r]'hr_lt) →
-          es[newBest.val].weight < es[q.val].weight ∨
-            (es[newBest.val].weight = es[q.val].weight ∧ newBest.val ≤ q.val)) →
-        (es[newBest.val].weight < es[nextIdx.val].weight ∨
-          (es[newBest.val].weight = es[nextIdx.val].weight ∧ newBest.val ≤ nextIdx.val)) →
-        Memory.FramedTriple w t (pure ⟨r + 2, (rows[r]'hr_lt) 0, (rows[r]'hr_lt) 1,
-          newBest.val, es[newBest.val].weight, idPref.length⟩) 8 S fun st' t' =>
-            Memory.WellFormed w t' ∧ t'.frontier = s0Front ∧
-            dedupScanInv outBase es rows (r + 1) hr1_lt st' t'.mem := fun
-        newBest newPos hle hnp hcp hpref_c hlast_c =>
-      (Memory.FramedTriple.pure (S := S)
-        ⟨hwt, htfr, idPref, newBest, newPos, hle, hnp, by rw [hnr0, hnr1], by omega,
-          hcp.trans heq_pair.symm, hpref_mem, hpw_lt, fun q hq => heq_pair ▸ hall_lt q hq,
-          hpref_min, fun idx hidx q hq_val hpid => by
-            by_cases hqr : idx ≤ r
-            · exact hpref_c idx hqr q hq_val (hpid.trans heq_pair)
-            · obtain rfl : idx = r + 1 := by omega
-              obtain rfl : nextIdx = q := Fin.ext hq_val; exact hlast_c,
-          fun idx hidx hpne =>
-            hprev_cov idx (Nat.lt_succ_iff.mp
-              (Nat.lt_of_le_of_ne hidx fun h => hpne (by subst h; rfl)))
-              fun h => hpne (h.trans heq_pair.symm)⟩).mono (Nat.zero_le 8) fun _ _ h => h
+    have hnext_pre :=
+      hpre.step_samePair hsorted hbp_pair_row (nextIdx := nextIdx) rfl hx_cp heq_pair
+    simp only [hnr0, hnr1, ↓reduceIte] at hnext_pre ⊢
     by_cases hw_lt : es[nextIdx.val].weight < es[bestIdx.val].weight
-    · simp only [hw_lt, ↓reduceIte]
-      exact hsame_inv nextIdx (r + 1) le_rfl rfl (hx_cp.trans heq_pair) (fun idx hqr q hqv hpid =>
-        by rcases hcur_min idx hqr q hqv hpid with hlt | ⟨heq, _⟩ <;>
-          [exact .inl (Nat.lt_trans hw_lt hlt); exact .inl (heq ▸ hw_lt)]) (.inr ⟨rfl, le_rfl⟩)
-    · simp only [hw_lt, ↓reduceIte]
-      exact hsame_inv bestIdx bestPos (Nat.le_succ_of_le hbp_le) hbp_idx hbi_cp hcur_min (by
-        rcases Nat.eq_or_lt_of_le (Nat.le_of_not_lt hw_lt) with heqw | hltw <;>
-          [exact .inr ⟨heqw, Nat.le_of_lt hidx_lt⟩; exact .inl hltw])
-  · obtain ⟨hlex, hlt_after⟩ := pairIdxLT_pair_lt_of_step hsorted hr1_lt heq_pair
-    have hbi_min := isPairMin_of_prefix hr_lt hperm bestIdx hbp_ne hbi_cp hcur_min
-      fun j hj hjl heqj => pairOrderLT_irrefl _ (heqj ▸ hlt_after j hj hjl)
-    have hcp_copy := copy_append_pref_framed (bestIdx := bestIdx) hwt hpref_mem hin_t hed_lt
+    · simp only [hw_lt, not_true_eq_false, ↓reduceIte] at hnext_pre ⊢
+      exact (Memory.FramedTriple.pure (S := S)
+        ⟨hwt, htfr, idPref, nextIdx, r + 1, by rw [hnr0, hnr1], hpref_mem, hnext_pre⟩).mono
+        (Nat.zero_le 8) fun _ _ h => h
+    · simp only [hw_lt, not_false_eq_true, ↓reduceIte] at hnext_pre ⊢
+      exact (Memory.FramedTriple.pure (S := S)
+        ⟨hwt, htfr, idPref, bestIdx, bestPos, by rw [hnr0, hnr1], hpref_mem, hnext_pre⟩).mono
+        (Nat.zero_le 8) fun _ _ h => h
+  · have hcp_copy := copy_append_pref_framed (bestIdx := bestIdx) hwt hpref_mem hin_t hed_lt
       (by rw [htfr]; omega) (Nat.lt_of_le_of_lt hlen_le hr_lt)
-    obtain ⟨hpw_new, hmin_new⟩ := idList_step_aux hpw_lt hall_lt hpref_min hbi_cp hbi_min
+    have hnext_pre := hpre.step_newPair hperm hsorted (nextIdx := nextIdx) rfl heq_pair
     have hbranch : Memory.FramedTriple w t (do
           copyIndexedEdge ⟨edgeBase, outBase, bestIdx.val, idPref.length⟩
           pure ⟨r + 2, nextRow 0, nextRow 1, nextIdx.val, es[nextIdx.val].weight,
@@ -903,37 +460,15 @@ private theorem dedupScanStep_framed {w n edgeBase sortedBase outBase s0Front r 
           dedupScanInv outBase es rows (r + 1) hr1_lt st' t'.mem := by
       obtain ⟨_, t', -, -, hcp_eq, -, ht'fr, ht'wf, ht'pref⟩ := hcp_copy.exists_eq
       framed_triple
-      refine ⟨ht'wf, ht'fr.trans htfr, idPref ++ [bestIdx],
-        nextIdx, r + 1, le_rfl, rfl, by simp only [List.length_append, List.length_singleton]; rfl,
-        by simp; omega, hx_cp, ht'pref,
-        hpw_new, fun q hq => ?_, hmin_new, fun idx hidx q hq_val hpid => ?_,
-        fun idx hidx hpne => ?_⟩
-      · rw [List.mem_append, List.mem_singleton] at hq
-        rcases hq with hq_old | rfl <;>
-          [exact pairOrderLT_trans (hall_lt q hq_old) hlex; exact hbi_cp ▸ hlex]
-      · by_cases hqr : idx ≤ r
-        · exfalso
-          by_cases hidx_eq : idx = r
-          · subst hidx_eq; exact heq_pair hpid.symm
-          · dsimp only [rowPair] at hpid heq_pair hlex
-            rcases List.pairwise_iff_getElem.mp hsorted idx r
-                (Nat.lt_of_le_of_lt hqr hr_lt) hr_lt (by omega) with hlt_ir | ⟨heq_ir, _⟩ <;>
-              [exact pairOrderLT_asymm (hpid ▸ hlt_ir) hlex; exact heq_pair (heq_ir ▸ hpid).symm]
-        · obtain rfl : idx = r + 1 := by omega
-          obtain rfl : nextIdx = q := Fin.ext hq_val; exact .inr ⟨rfl, le_rfl⟩
-      · by_cases hqr : idx ≤ r
-        · by_cases hid_r : rowPair (rows[idx]'(Nat.lt_of_le_of_lt hqr hr_lt)) =
-              rowPair (rows[r]'hr_lt)
-          · exact ⟨bestIdx, List.mem_append_right _ (List.mem_singleton_self _),
-              hbi_cp.trans hid_r.symm⟩
-          · obtain ⟨q, hq, hqeq⟩ := hprev_cov idx hqr hid_r
-            exact ⟨q, List.mem_append_left _ hq, hqeq⟩
-        · obtain rfl : idx = r + 1 := (by omega); exact absurd rfl hpne
+      exact ⟨ht'wf, ht'fr.trans htfr, idPref ++ [bestIdx], nextIdx, r + 1,
+        by simp only [List.length_append, List.length_singleton]; rfl, ht'pref, hnext_pre⟩
     by_cases h1 : (rows[r + 1]'hr1_lt) 0 = (rows[r]'hr_lt) 0
     · by_cases h2 : (rows[r + 1]'hr1_lt) 1 = (rows[r]'hr_lt) 1
       · exact absurd (Prod.ext h1 h2) heq_pair
-      · rw [ite_eq_left h1, ite_eq_right h2]; exact hbranch
-    · rw [ite_eq_right h1]; exact hbranch
+      · rw [ite_eq_left h1, ite_eq_right h2]
+        exact hbranch
+    · rw [ite_eq_right h1]
+      exact hbranch
 
 private theorem dedupScan_framed {w n edgeBase sortedBase outBase : ℕ} {es : List (IndexedEdge n)}
     {rows : List (Fin 3 → ℕ)} {s₀ : Memory.State}
@@ -969,7 +504,8 @@ private theorem dedupScan_framed {w n edgeBase sortedBase outBase : ℕ} {es : L
           rowPair (rows[rows.length - 1]'(Nat.sub_lt hk_pos Nat.one_pos)) ∧
         ∀ i : Fin es.length, es[i.val].u ≠ es[i.val].v →
           ∃ q ∈ idPref ++ [bestIdx], edgePairNat es[q.val] = edgePairNat es[i.val] := by
-  let k := rows.length; let S := Set.Ico outBase (outBase + 4 * k)
+  let k := rows.length
+  let S := Set.Ico outBase (outBase + 4 * k)
   let h0 := (hcorr rows[0] (List.getElem_mem hk_pos)).1
   let st₀ : DedupScanState := ⟨1, rows[0] 0, rows[0] 1, rows[0] 2, es[rows[0] 2].weight, 0⟩
   let inv (r : ℕ) (st : DedupScanState) (t : Memory.State) : Prop :=
@@ -990,67 +526,17 @@ private theorem dedupScan_framed {w n edgeBase sortedBase outBase : ℕ} {es : L
       hrows_t.congr (fun x _ hx => hnot hm x (by omega) (by simp only [S, Set.mem_Ico]; omega)),
       hinv'⟩⟩
   have hinv0 : inv 0 st₀ s₀ :=
-    ⟨hk_pos, rfl, hwf₀, hin, hrows, [], ⟨rows[0] 2, h0⟩, 0, le_rfl, rfl, rfl, Nat.zero_le 0,
-      (hcorr rows[0] (List.getElem_mem hk_pos)).2.2.1, fun _ h => by simp at h,
-      List.Pairwise.nil, fun _ h => by simp at h, fun _ h => by simp at h,
-      (fun idx _ q hq_val _ => by
-        obtain rfl : idx = 0 := by omega
-        obtain rfl : (⟨rows[0] 2, h0⟩ : Fin _) = q := Fin.ext hq_val; exact .inr ⟨rfl, le_rfl⟩),
-      fun idx _ hpne => by obtain rfl : idx = 0 := (by omega); exact absurd rfl hpne⟩
+    ⟨hk_pos, rfl, hwf₀, hin, hrows, [], ⟨rows[0] 2, h0⟩, 0, rfl,
+      fun _ h => by simp at h,
+      DedupScanPrefix.init hk_pos h0 (hcorr rows[0] (List.getElem_mem hk_pos)).2.2.1⟩
   refine Memory.FramedTriple.iterate inv hinv0 hstep fun st' s' hinv_end _ => ?_
-  obtain ⟨_, htfr_end, hwf_end, hin_end, _, idPref, bestIdx, bestPos, hbp_end, hbp_idx_end,
-    hst_end, hlen_end, hbi_cp, hpref_mem, hpw_lt, hall_lt, hpref_min, hcur_min, hprev_cov⟩ :=
+  obtain ⟨_, htfr_end, hwf_end, hin_end, _, idPref, bestIdx, bestPos, hst_end, hpref_mem, hpre⟩ :=
     hinv_end
-  have hk1_lt : k - 1 < k := Nat.sub_lt hk_pos Nat.one_pos
-  have hbp_lt : bestPos < k := Nat.lt_of_le_of_lt hbp_end hk1_lt
-  have hbp_ne : es[bestIdx.val].u ≠ es[bestIdx.val].v := by
-    have h := (hcorr (rows[bestPos]'hbp_lt) (List.getElem_mem hbp_lt)).2.1
-    simpa only [hbp_idx_end] using h
-  have hbi_min := isPairMin_of_prefix hk1_lt hperm bestIdx hbp_ne hbi_cp hcur_min
-    fun j hj _ => absurd hj (by omega)
-  refine ⟨htfr_end, hwf_end, hin_end, idPref, bestIdx,
+  obtain ⟨hbi_min, hcov⟩ := hpre.finish hk_pos hperm
+  exact ⟨htfr_end, hwf_end, hin_end, idPref, bestIdx,
     by simpa [k, Nat.sub_add_cancel hk_pos] using hst_end,
-    by simpa [k] using hlen_end, hpref_mem, hpw_lt, hall_lt, hpref_min, hbi_min, hbi_cp, ?_⟩
-  intro i hi_ne
-  have hmem_row : edgeRow es[i.val] i.val ∈ rows := hperm.symm.subset (mem_prepRows_of_ne i hi_ne)
-  rw [List.mem_iff_getElem] at hmem_row; obtain ⟨idx, hidx_lt, hidx_eq⟩ := hmem_row
-  have hpair_eq : rowPair rows[idx] = edgePairNat es[i.val] := by rw [hidx_eq]; rfl
-  rw [← hpair_eq]
-  by_cases hid_last : rowPair rows[idx] = rowPair rows[k - 1]
-  · exact ⟨bestIdx, List.mem_append_right _ (List.mem_singleton_self _), hbi_cp.trans hid_last.symm⟩
-  · obtain ⟨q, hq, hqeq⟩ := hprev_cov idx (Nat.le_pred_of_lt hidx_lt) hid_last
-    exact ⟨q, List.mem_append_left _ hq, hqeq⟩
-
-private theorem dedup_out_spec_of_scan {n : ℕ} {es : List (IndexedEdge n)}
-    {idPref : List (Fin es.length)} {bestIdx : Fin es.length} {p : ℕ × ℕ}
-    (hpw_lt : idPref.Pairwise fun q₁ q₂ => pairOrderLT (edgePairNat es[q₁.val])
-      (edgePairNat es[q₂.val]))
-    (hall_lt : ∀ q ∈ idPref, pairOrderLT (edgePairNat es[q.val]) p)
-    (hpref_min : ∀ q ∈ idPref, IsPairMin es (edgePairNat es[q.val]) q)
-    (hbi_min : IsPairMin es (edgePairNat es[bestIdx.val]) bestIdx)
-    (hbi_cp : edgePairNat es[bestIdx.val] = p)
-    (hcov : ∀ i : Fin es.length, es[i.val].u ≠ es[i.val].v →
-      ∃ q ∈ idPref ++ [bestIdx], edgePairNat es[q.val] = edgePairNat es[i.val]) :
-    let esOut := (idPref ++ [bestIdx]).map fun q => es[q.val]
-    esOut.Subperm es ∧
-    esOut.map IndexedEdge.toWeighted = dedupSimpleEdges (es.map IndexedEdge.toWeighted) ∧
-    ∀ e ∈ es, e.u ≠ e.v →
-      ∃ e' ∈ esOut, s(e'.u, e'.v) = s(e.u, e.v) ∧ e'.weight ≤ e.weight := by
-  obtain ⟨hpw_full, hmin_full⟩ := idList_step_aux hpw_lt hall_lt hpref_min hbi_cp hbi_min
-  have hnd : (idPref ++ [bestIdx]).Nodup :=
-    (hpw_full.imp fun {q₁ q₂} h (heq : q₁ = q₂) => pairOrderLT_irrefl _ (heq ▸ h)).nodup
-  have hsub_es : ((idPref ++ [bestIdx]).map fun q => es[q.val]).Subperm es := by
-    have hm := List.subperm_map (fun q : Fin es.length => es[q])
-      (List.subperm_of_subset hnd fun q _ => List.mem_finRange q)
-    simpa [List.map_getElem_finRange] using hm
-  refine ⟨hsub_es, by simpa only [List.map_map, Function.comp_def] using
-    eq_dedupSimpleEdges_of_pairMin hpw_full hmin_full hcov, fun e he hne => ?_⟩
-  rw [List.mem_iff_getElem] at he; obtain ⟨i, hi, rfl⟩ := he
-  obtain ⟨q, hq, hqeq⟩ := hcov ⟨i, hi⟩ hne
-  refine ⟨es[q.val], List.mem_map.mpr ⟨q, hq, rfl⟩, sym2_eq_iff_edgePairNat_eq.mpr hqeq, ?_⟩
-  rcases (hmin_full q hq).2.2 ⟨i, hi⟩ hne hqeq.symm with hlt | ⟨heqw, _⟩
-  · exact Nat.le_of_lt hlt
-  · exact Nat.le_of_eq heqw
+    by simpa [k] using hpre.len_le, hpref_mem, hpre.pref_pairwise, hpre.pref_lt,
+    hpre.pref_min, hbi_min, hpre.best_pair, hcov⟩
 
 private abbrev dedupSortedOutPost (w n maxLen outBase : ℕ) (es : List (IndexedEdge n))
     (out : GraphSlice) (s' : Memory.State) : Prop :=

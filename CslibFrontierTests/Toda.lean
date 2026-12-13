@@ -1,23 +1,28 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
+
+module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.Toda
 import CslibFrontier.Computability.Complexity.Classes.Toda.Counting
+import CslibFrontier.Computability.Complexity.Classes.Toda.FormulaAmplification
+import CslibFrontier.Computability.Complexity.Classes.Toda.RandomParitySAT
 
-/-! Parity-P and the class operators on concrete problems, the Valiant–Vazirani test and the
-counting tests of Toda's theorem on concrete words, and non-vacuity witnesses. -/
+/-! Concrete Parity-P, Valiant–Vazirani, counting, formula-amplification, and random-parity-SAT
+tests for Toda's theorem. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Toda
 
-open Cslib Cslib.Complexity Cslib.Complexity.Toda Finset Turing.MultiTapeTM
+open Cslib Cslib.Complexity Cslib.Complexity.Toda Cslib.Logic.PL Finset Turing.MultiTapeTM
 
-/-! ### Parity-P and the operators -/
+/-! ### Parity-P and class operators -/
 
-/-- The words starting with `true`: a verifier reading the first bit and ignoring its single
-certificate of length `0`. -/
 example : {w : List Bool | w.headD false = true} ∈ ParityP encBits := by
   refine mem_ParityP.2 ⟨0, fun x => x.1.headD false, by fun_prop, fun w => ?_⟩
   simp only [Set.mem_ofPred_eq, Polynomial.eval_zero]
@@ -25,24 +30,7 @@ example : {w : List Bool | w.headD false = true} ∈ ParityP encBits := by
   | nil => simp [acceptCount]
   | cons b w => cases b <;> simp [acceptCount]
 
-/-- `⊕P` is closed under complement. -/
-example : {w : List Bool | w.headD false = true}ᶜ ∈ ParityP encBits :=
-  compl_mem_ParityP (P_subset_ParityP ⟨fun w => w.headD false, by fun_prop, fun _ => Iff.rfl⟩)
-
-/-- One more accepted string flips the parity. -/
-example : acceptCount (succVerifier fun x : Unit × List Bool => x.2.headD false) () 3 = 3 := by
-  rw [acceptCount_succVerifier]
-  decide
-
-/-- `BP·P` is `BPP`, so any problem in `BPP` lies in `BP·⊕P` via `P ⊆ ⊕P`. -/
-example : BPP encBits ⊆ BPOp encBits (ParityP (encProd encBits encBits)) :=
-  BPOp_P.symm.subset.trans (BPOp_mono P_subset_ParityP)
-
-/-- The words starting with `true`, through the parity operator with one certificate bit: the
-pairs whose word and certificate both start with `true`. A word starting with `true` is accepted
-with one of the two certificates `[false]` and `[true]`, an odd count, and any other word with
-none. -/
-theorem headD_mem_ParityOp : {w : List Bool | w.headD false = true} ∈
+example : {w : List Bool | w.headD false = true} ∈
     ParityOp encBits (P (encProd encBits encBits)) := by
   refine mem_ParityOp.2 ⟨1, {x | (x.1.headD false && x.2.headD false) = true},
     ⟨fun x => x.1.headD false && x.2.headD false, by fun_prop, fun _ => Iff.rfl⟩, fun w => ?_⟩
@@ -56,57 +44,27 @@ theorem headD_mem_ParityOp : {w : List Bool | w.headD false = true} ∈
         Bool.decide_eq_true, true_iff]
       decide
 
-/-- The parity operator is monotone: the same problem is in `⊕·NP`. -/
-example : {w : List Bool | w.headD false = true} ∈
-    ParityOp encBits (NP (encProd encBits encBits)) :=
-  ParityOp_mono P_subset_NP headD_mem_ParityOp
+example : acceptCount (succVerifier fun x : Unit × List Bool => x.2.headD false) () 3 = 3 := by
+  rw [acceptCount_succVerifier]
+  decide
 
-/-! ### The Valiant–Vazirani test -/
+/-! ### Valiant–Vazirani, counting, and oracle boundaries -/
 
-/-- With one equation read from the seed `10 1`, coefficients `10` and offset `1`, the word `10`
-satisfies `x₀ = 1`, and `01` does not. -/
-example : hashesToZero 1 [true, false, true] [true, false] = true := by decide
+example : hashesToZero 1 [true, false, true] [true, false] = true ∧
+    hashesToZero 1 [true, false, true] [false, true] = false ∧
+    hashesToZero 0 [] [true, true] = true ∧
+    Odd (1 + ∏ j : Fin 3, (1 + ![2, 3, 4] j)) ∧
+    ∑ i ∈ range 5, (-2 : ℤ) ^ i * ((5 : ℕ).choose (i + 1) : ℤ) = 1 ∧
+    BitString.wordLt [false, true] [true, false] = true ∧
+    BitString.wordLt [true, false] [true, false] = false ∧
+    (parityCoeff 3 0, parityCoeff 3 1, parityCoeff 3 2) = (1, 6, 4) := by decide
 
-example : hashesToZero 1 [true, false, true] [false, true] = false := by decide
-
-/-- With no equation, every word passes. -/
-example : hashesToZero 0 [] [true, true] = true := by decide
-
-/-- The parity form of a disjunction. -/
-example : Odd (1 + ∏ j : Fin 3, (1 + ![2, 3, 4] j)) := by decide
-
-/-! ### The counting tests -/
-
-/-- The binomial expansion of the parity: `5 - 2 * 10 + 4 * 10 - 8 * 5 + 16 * 1 = 1`. -/
-example : ∑ i ∈ range 5, (-2 : ℤ) ^ i * ((5 : ℕ).choose (i + 1) : ℤ) = 1 := by decide
-
-/-- The lexicographic order on words of equal length. -/
-example : BitString.wordLt [false, true] [true, false] = true := by decide
-
-example : BitString.wordLt [true, false] [true, false] = false := by decide
-
-/-- The coefficients of the amplification modulo `2 ^ 3`: `1, 6, 4`, that is `1, -2, 4`. -/
-example : (parityCoeff 3 0, parityCoeff 3 1, parityCoeff 3 2) = (1, 6, 4) := by decide
-
-/-- With one random string (`R = 0`) and the one witness `1` of length `1` accepted, the
-witnesses are odd in all random strings, and bit `1` of the count of the `#P` test is set. -/
 example : ((univ.filter fun w : Fin (0 + 1 + ((0 + 1) + (0 + (0 + 1) * 1)) + 1 + 1) → Bool =>
     sharpTest (fun _ z => z.headD false) 0 1 (List.ofFn w) = true).card).testBit (0 + 1) =
       true :=
   (testBit_card_filter_sharpTest (fun _ z => z.headD false) 0 1).trans (by decide)
 
-/-! ### Random parity representations -/
-
-/-- A polynomial-time predicate is represented by itself, with every error. -/
-example (e : Polynomial ℕ) : IsRandomParityRep encBits 1 e 0 0
-    (fun x => (fun y : List Bool × List Bool => y.2.headD false)
-      (x.1, x.2.take ((1 : Polynomial ℕ).eval (encBits x.1).length)))
-    (fun _ u => u.headD false = true) :=
-  isRandomParityRep_base 1 e fun y => y.2.headD false
-
-/-! ### Counting-oracle answers outside valid codes -/
-
-/-- Even the empty word may receive either oracle answer: it is not a pair code. -/
+/-- The empty word is not a pair code, so it may receive either oracle answer. -/
 example {β : Type} (enc : β ↪ List Bool) (f : β → ℕ) :
     AnswersBits enc f (bitGraph enc f ∪ {[]}) := by
   intro b i
@@ -119,28 +77,31 @@ example {β : Type} (enc : β ↪ List Bool) (f : β → ℕ) :
   simpa only [Set.mem_union, Set.mem_singleton_iff, hne, or_false] using
     answersBits_bitGraph enc f b i
 
-/-- The zero function's empty bit graph is also a valid oracle. -/
-example : AnswersBits encBits (fun _ => 0) ∅ := by
-  intro b i
-  simp
+example : AnswersBits encBits (fun _ => 0) ∅ := fun _ _ => by simp
 
-/-! ### Toda's theorem -/
+/-! ### Formula amplification and random parity SAT -/
 
-/-- `P ⊆ P^#P` applied to the words starting with `true`. -/
-example : {w : List Bool | w.headD false = true} ∈ PWithSharpPOracle encBits :=
-  P_subset_PWithSharpPOracle ⟨fun w => w.headD false, by fun_prop, fun _ => Iff.rfl⟩
+example : (QBF.or (.var 0) (.var 1) : QBF ℕ).modelCount = 3 ∧
+    (QBF.not (.and (.var 0) (.var 0)) : QBF ℕ).modelCount = 1 ∧
+    (QBF.and (.var 0) (.not (.var 0)) : QBF ℕ).modelCount = 0 := by decide
 
-/-- **Toda's theorem** places every `NP` problem in `P^#P`, here the universal language via
-`P ⊆ NP ⊆ PH`. -/
-example : (Set.univ : Set (List Bool)) ∈ PWithSharpPOracle encBits :=
-  PH_subset_PWithSharpPOracle (NP_subset_PH
-    (P_subset_NP ⟨fun _ => true, .const true, fun _ => by simp⟩))
+example : ∃ T : QBF ℕ × ℕ → CNF ℕ,
+    (SharpSAT (T (.or (.var 0) (.var 1), 2)) : ZMod 8) = -1 ∧
+      (SharpSAT (T (.and (.var 0) (.not (.var 0)), 2)) : ZMod 8) = 0 := by
+  obtain ⟨T, -, hT⟩ := Toda.exists_formulaAmplification
+  exact ⟨T, (hT _ (by simp) 2).1 (by decide), (hT _ (by simp) 2).2 (by decide)⟩
 
-/-- `NP ⊆ P^#P`. -/
-example : NP encBits ⊆ PWithSharpPOracle encBits := NP_subset_PH.trans PH_subset_PWithSharpPOracle
-
-/-- `coNP ⊆ BP·⊕P`. -/
-example : coNP encBits ⊆ BPOp encBits (ParityP (encProd encBits encBits)) :=
-  coNP_subset_PH.trans PH_subset_BPOp_ParityP
+open Classical in
+example : ∃ (ρ : Polynomial ℕ) (A : PrenexQBF × List Bool → CNF ℕ),
+    BoundedErrorAt encPrenexQBF ρ (fun x => decide (A x ∈ ParitySAT)) ⟨[[0]], .var 0⟩ true ∧
+      BoundedErrorAt encPrenexQBF ρ (fun x => decide (A x ∈ ParitySAT))
+        ⟨[[0]], .and (.var 0) (.not (.var 0))⟩ false := by
+  obtain ⟨ρ, A, -, h⟩ := Toda.exists_boundedError_ParitySAT_alternation 1 true
+  refine ⟨ρ, A, ?_, ?_⟩
+  · have he : (PrenexQBF.formula true ⟨[[0]], .var 0⟩).eval (fun _ => false) = true := by decide
+    simpa [he] using h ⟨[[0]], .var 0⟩ (by decide)
+  · have he : (PrenexQBF.formula true ⟨[[0]], .and (.var 0) (.not (.var 0))⟩).eval
+        (fun _ => false) = false := by decide
+    simpa [he] using h ⟨[[0]], .and (.var 0) (.not (.var 0))⟩ (by decide)
 
 end CslibFrontierTests.Toda

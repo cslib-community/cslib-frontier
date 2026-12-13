@@ -13,11 +13,12 @@ import CslibFrontier.Computability.Distributed.Paxos.Liveness.StepFacts
 /-!
 # Internal ballot-ceiling and monotonicity invariants for sole-leader liveness
 
-Internal execution invariants used by `SoleLeader`; never re-exported through `Liveness`.
+Internal execution invariants used by `SoleLeader` and `SoleLeaderWitness`; never re-exported
+through `Liveness`.
 
 ## Main results
 
-* `Cslib.Distributed.Paxos.ballot_msg_persist`, `Cslib.Distributed.Paxos.ballot_ceiling_inv`,
+* `Cslib.Distributed.Paxos.msg_persist_of_no_drop`, `Cslib.Distributed.Paxos.ballot_ceiling_inv`,
   `Cslib.Distributed.Paxos.sole_leader_round_inv`, `Cslib.Distributed.Paxos.promised_mono`,
   `Cslib.Distributed.Paxos.learner_received_mono`: sole-leader execution invariants.
 -/
@@ -34,22 +35,19 @@ variable {Proposer Acceptor Learner V : Type*}
   [LinearOrder Proposer] [DecidableEq Acceptor] [DecidableEq Learner] [DecidableEq V]
   (qs : QuorumSystem Acceptor)
 
-/-- Any packet carrying ballot `b` persists as long as no packet of ballot `b` is dropped. -/
-lemma ballot_msg_persist {b : Ballot Proposer}
+/-- Any packet `m` persists from step `n` to any later step `j ≥ n` as long as `m` is not dropped
+along the execution. -/
+lemma msg_persist_of_no_drop
     {ss : ωSequence (SynodState Proposer Acceptor Learner V)}
     {xs : ωSequence (SynodAction Proposer Acceptor Learner V)}
     (hexec : (synodLts qs).OmegaExecution ss xs)
-    (hnodrop : ∀ n m, xs n = .drop m → m.ballot ≠ b)
-    {n j : ℕ} (hnj : n ≤ j) {m : Msg Proposer Acceptor V}
-    (hm : m ∈ (ss n).msgs) (hbal : m.ballot = b) :
+    {m : Msg Proposer Acceptor V}
+    (hnodrop : ∀ k, xs k ≠ .drop m)
+    {n j : ℕ} (hnj : n ≤ j) (hm : m ∈ (ss n).msgs) :
     m ∈ (ss j).msgs := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hnj
-  induction d with
-  | zero => simpa only [Nat.add_zero] using hm
-  | succ d ih =>
-    rw [← Nat.add_assoc, (hexec (n + d)).2]
-    exact mem_msgs_synodStep_of_mem (ih (Nat.le_add_right n d))
-      (fun hact => hnodrop (n + d) m hact hbal)
+  refine Nat.le_induction hm (fun k _ ih => ?_) j hnj
+  rw [(hexec k).2]
+  exact mem_msgs_synodStep_of_mem ih (hnodrop k)
 
 /-- If all ballots initially and subsequently prepared are `≤ b`, then all in-flight and promised
 ballots remain `≤ b`. -/
@@ -102,24 +100,22 @@ lemma sole_leader_round_inv {p : Proposer} {r : ℕ}
     have hle := (Ballot.le_iff _ _).mp (hno_higher n p r' hact)
     dsimp only at hle
     rcases hle with hlt | ⟨heq, _⟩ <;> omega
-  have hround_all (k : ℕ) : ((ss (1 + k)).proposers p).round = some r := by
-    induction k with
-    | zero =>
-      rw [(hexec 0).2, hprep₀]
-      simp [synodStep, synodStepCore]
-    | succ k ih =>
-      rw [← Nat.add_assoc, (hexec (1 + k)).2]
-      rcases proposers_synodStep_cases qs (ss (1 + k)) (xs (1 + k)) p with heq |
-          ⟨r', hact, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, heq, _⟩ |
-          ⟨_, _, _, _, _, _, _, _, _, heq⟩ | ⟨_, heq⟩
-      · rwa [heq]
-      · exact (hnot_prep (1 + k) ih r' hact).elim
-      · rwa [heq]
-      · rwa [heq]
-      · rwa [heq]
+  have hround_one : ((ss 1).proposers p).round = some r := by
+    rw [(hexec 0).2, hprep₀]
+    simp [synodStep, synodStepCore, ProposerState.prepareStep]
   intro n hn
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hn
-  exact ⟨hround_all k, hnot_prep (1 + k) (hround_all k)⟩
+  have hround : ((ss n).proposers p).round = some r := by
+    refine Nat.le_induction hround_one (fun k _ ih => ?_) n hn
+    rw [(hexec k).2]
+    rcases proposers_synodStep_cases qs (ss k) (xs k) p with heq |
+        ⟨r', hact, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, heq, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, heq⟩ | ⟨_, heq⟩
+    · rwa [heq]
+    · exact (hnot_prep k ih r' hact).elim
+    · rwa [heq]
+    · rwa [heq]
+    · rwa [heq]
+  exact ⟨hround, hnot_prep n hround⟩
 
 /-- Proposer `p`'s promised quorum set is monotone from step `1` onward while its round stays
 `r`. -/
@@ -131,21 +127,18 @@ lemma promised_mono {p : Proposer} {r : ℕ}
     (hno_higher : ∀ j q r', xs j = .prepare q r' → ⟨r', q⟩ ≤ (⟨r, p⟩ : Ballot Proposer))
     {n₁ n₂ : ℕ} (h₁ : 1 ≤ n₁) (hle : n₁ ≤ n₂) :
     ((ss n₁).proposers p).promised ⊆ ((ss n₂).proposers p).promised := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hle
-  induction d with
-  | zero => exact Finset.Subset.rfl
-  | succ d ih =>
-    have hsub := ih (Nat.le_add_right n₁ d)
-    rw [← Nat.add_assoc, (hexec (n₁ + d)).2]
-    rcases proposers_synodStep_cases qs (ss (n₁ + d)) (xs (n₁ + d)) p with heq |
-        ⟨r', hact, _⟩ | ⟨a, _, _, _, _, _, _, _, _, _, heq, _⟩ |
-        ⟨a, _, _, _, _, _, _, _, _, heq⟩ | ⟨_, heq⟩
-    · rwa [heq]
-    · exact absurd hact
-        ((sole_leader_round_inv qs hexec hprep₀ hno_higher (n₁ + d) (by omega)).2 r')
-    · rw [heq]; exact hsub.trans (Finset.subset_insert a _)
-    · rw [heq]; exact hsub.trans (Finset.subset_insert a _)
-    · rwa [heq]
+  refine Nat.le_induction Finset.Subset.rfl (fun k hk ih => ?_) n₂ hle
+  rw [(hexec k).2]
+  rcases proposers_synodStep_cases qs (ss k) (xs k) p with heq |
+      ⟨r', hact, _⟩ | ⟨a, _, _, _, _, _, _, _, _, _, heq, _⟩ |
+      ⟨a, _, _, _, _, _, _, _, _, heq⟩ | ⟨_, heq⟩
+  · rwa [heq]
+  · exact absurd hact ((sole_leader_round_inv qs hexec hprep₀ hno_higher k (h₁.trans hk)).2 r')
+  · rw [heq]
+    exact ih.trans (Finset.subset_insert a _)
+  · rw [heq]
+    exact ih.trans (Finset.subset_insert a _)
+  · rwa [heq]
 
 /-- Learner `l`'s received Phase 2b vote set grows monotonically along any execution. -/
 lemma learner_received_mono {l : Learner}
@@ -154,18 +147,13 @@ lemma learner_received_mono {l : Learner}
     (hexec : (synodLts qs).OmegaExecution ss xs)
     {n₁ n₂ : ℕ} (hle : n₁ ≤ n₂) :
     ((ss n₁).learners l).received ⊆ ((ss n₂).learners l).received := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hle
-  induction d with
-  | zero => exact Finset.Subset.rfl
-  | succ d ih =>
-    have hsub := ih (Nat.le_add_right n₁ d)
-    rw [← Nat.add_assoc, (hexec (n₁ + d)).2]
-    rcases learners_synodStep_cases qs (ss (n₁ + d)) (xs (n₁ + d)) l with heq |
-        ⟨_, _, _, _, heq⟩ | ⟨_, heq⟩
-    · rwa [heq]
-    · rw [heq]; exact hsub.trans (Finset.subset_insert _ _)
-    · rwa [heq]
-
+  refine Nat.le_induction Finset.Subset.rfl (fun k _ ih => ?_) n₂ hle
+  rw [(hexec k).2]
+  rcases learners_synodStep_cases qs (ss k) (xs k) l with heq | ⟨_, _, _, _, heq⟩ | ⟨_, heq⟩
+  · rwa [heq]
+  · rw [heq]
+    exact ih.trans (Finset.subset_insert _ _)
+  · rwa [heq]
 
 end SoleLeader
 

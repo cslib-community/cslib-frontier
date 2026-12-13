@@ -23,6 +23,7 @@ digits recover `x` modulo `B ^ k`, and the base-`2` digits are the bits of `Nat.
 * `Cslib.Radix.sum_digit_mul_pow`: `∑ i < k, B ^ i * digit B x i = x % B ^ k`.
 * `Cslib.Radix.toNat_testBit_eq_digit`: bit `j` of `x` is its base-`2` digit `j`.
 * `Nat.sum_two_pow_mul_testBit`: summing the binary place values recovers a bounded natural.
+* `Nat.testBit_eq_decide_le`: bit `w` of a natural below `2 ^ (w + 1)` decides `2 ^ w ≤ n`.
 -/
 
 public section
@@ -51,5 +52,17 @@ theorem _root_.Nat.sum_two_pow_mul_testBit {n w : ℕ} (hn : n < 2 ^ w) :
   rw [Fin.sum_univ_eq_sum_range (fun i => 2 ^ i * (n.testBit i).toNat)]
   simp only [toNat_testBit_eq_digit]
   rw [sum_digit_mul_pow, Nat.mod_eq_of_lt hn]
+
+/-- Bit `w` of a number below `2 ^ (w + 1)` is set exactly when the number is at least
+`2 ^ w`. -/
+theorem _root_.Nat.testBit_eq_decide_le {w n : ℕ} (hn : n < 2 ^ (w + 1)) :
+    n.testBit w = decide (2 ^ w ≤ n) := by
+  have hpow : 0 < 2 ^ w := Nat.two_pow_pos w
+  have hlt : n / 2 ^ w < 2 :=
+    (Nat.div_lt_iff_lt_mul hpow).mpr (by rwa [pow_succ, mul_comm] at hn)
+  have hle : 1 ≤ n / 2 ^ w ↔ 2 ^ w ≤ n := by
+    simpa using Nat.le_div_iff_mul_le hpow (x := 1) (y := n)
+  rw [Nat.testBit_eq_decide_div_mod_eq, decide_eq_decide, ← hle, Nat.mod_eq_of_lt hlt]
+  exact ⟨fun h => by omega, fun h => by omega⟩
 
 end Cslib.Radix

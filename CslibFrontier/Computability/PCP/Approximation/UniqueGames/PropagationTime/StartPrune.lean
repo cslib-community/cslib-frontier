@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
+import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation.Scan
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -165,10 +166,8 @@ theorem pruneCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin
   wram_exec * [pruneCode, edgeVisLoad, extendPrep]
   case pos.pos =>
     rename_i hvs
-    obtain ⟨f, hgs⟩ := Option.ne_none_iff_exists'.mp fun hn => by
-      simp [hS.vis_none _ hs_lt hn] at hvs
-    obtain ⟨h, hgd⟩ := Option.ne_none_iff_exists'.mp fun hn => by
-      simp [hS.vis_none _ hd_lt hn] at hc
+    obtain ⟨f, hgs⟩ := hS.get_some_of_vis_ne_zero hs_lt (by omega)
+    obtain ⟨h, hgd⟩ := hS.get_some_of_vis_ne_zero hd_lt (by omega)
     have htab_s := (hS.vis_some _ hs_lt f hgs).2
     have htab_d := (hS.vis_some _ hd_lt h hgd).2
     -- Each surviving guess `a` stays a candidate exactly when the edge maps `f a` to `h a`.
@@ -198,12 +197,11 @@ theorem pruneCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin
     have hpr : prune S e =
         { S with cand := fun a => S.cand a && decide (e.constraint (f a) = h a) } := by
       simp only [prune, hgs, hgd]
-    refine ⟨by omega, hpr ▸ ⟨hS.toTableStateAt.frame (by wram_simp [hC]) rfl (candBase g)
-        (by wram_omega) fun a _ => ?_, hpr ▸ (potential_prune S e).le.trans hS.pot_le,
-      fun a ha => by wram_simp; exact hcand a ha, by wram_simp [hS.stack_len], hS.stack_lt,
-      hS.stack_mem.frame fun a _ _ => ?_, by wram_simp [hS.comp_len], hS.comp_le, hS.comp_lt,
-      hS.comp_mem.frame fun a _ _ => ?_⟩, fun a _ => hfr a (by wram_omega)⟩ <;>
-      wram_simp <;> exact hfr a (by wram_omega)
+    refine ⟨by omega, hpr ▸ hS.with_cand (by wram_simp [hC])
+        (fun a ha => by wram_simp; exact hcand a ha)
+        (by wram_simp [hS.stack_len]) (by wram_simp [hS.comp_len])
+        (fun a ha => by wram_simp; exact hfr a ha),
+      fun a _ => hfr a (by wram_omega)⟩
   all_goals
     have hpr : prune S e = S := by
       rcases hgs : S.get e.src with _ | f <;> rcases hgd : S.get e.dst with _ | h <;>

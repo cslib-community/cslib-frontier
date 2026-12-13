@@ -7,10 +7,12 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.NoiseDecay
+public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Preloss
+public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowRecipe
 public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.RowFourthMoment
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
+import CslibFrontier.Foundations.Data.Finset.KthLargest.Moment
 
 /-!
 # Fourth-moment row bounds and zero extension
@@ -26,14 +28,12 @@ namespace Cslib.RowCompression
 open Finset Cslib Cslib.Probability Matrix
 open scoped BigOperators
 
-open Classical in
 /-- Clipping is retained on the deterministic mean; no absolute mean-error budget is inferred. -/
 lemma min_triangle (w a d : ℝ) : min 1 |w - d| ≤ min 1 |a - d| + |w - a| := by
   rcases le_total 1 |a - d| with h | h
   · exact (min_le_left _ _).trans (by rw [min_eq_left h]; linarith [abs_nonneg (w - a)])
   · exact (min_le_right _ _).trans (by rw [min_eq_right h]; linarith [abs_sub_le w a d])
 
-open Classical in
 /-- Relative first-coordinate mean discrepancy and absolute second-coordinate discrepancy
 use independent conditioning masks. Noise remains uncentered in the common environment. -/
 lemma clipped_two_mean_split (w : Fin 2 → ℝ) (a b d v : ℝ) (hd : 0 ≤ d) :
@@ -48,7 +48,6 @@ lemma clipped_two_mean_split (w : Fin 2 → ℝ) (a b d v : ℝ) (hd : 0 ≤ d) 
     (by linarith [div_nonneg (abs_nonneg (w 0 - a)) hp.le,
       le_min zero_le_one (div_nonneg (abs_nonneg (a - d)) hp.le)])
 
-open Classical in
 /-- A conditional walk is actually zero off its own endpoint mask. -/
 lemma conditionalWalk_zero_off {Ω V E : Type*} [Fintype Ω] [Fintype E]
     (X Y : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)]
@@ -57,7 +56,6 @@ lemma conditionalWalk_zero_off {Ω V E : Type*} [Fintype Ω] [Fintype E]
     (hy : ¬Y σ y) : conditionalWalk X Y graph times F σ x y = 0 := by
   simp only [conditionalWalk, mem_filter, mem_univ, hy, and_false, ↓reduceDIte]
 
-open Classical in
 /-- Actual secondChannel zero extension, independent of its normalizer or source slice. -/
 lemma secondChannel_zero_off {Γ Ζ V : Type*} [Fintype Γ] [Fintype Ζ]
     (X : Γ → V → Prop) (Y : Ζ → V → Prop)
@@ -66,7 +64,6 @@ lemma secondChannel_zero_off {Γ Ζ V : Type*} [Fintype Γ] [Fintype Ζ]
     (hy : ¬Y σ.2 y) : CorrectionRowRecipe.secondChannel X Y ζ prep σ x y = 0 := by
   simp only [CorrectionRowRecipe.secondChannel, hy, ↓reduceIte]
 
-open Classical in
 /-- Telescoping schedule with a genuinely zero initial second coordinate. This is an identity
 for the raw prefix, before any clipping or compression. -/
 lemma uncompressed_second_telescope {ι : Type*}
@@ -80,7 +77,6 @@ lemma uncompressed_second_telescope {ι : Type*}
     rw [uncompressedRow_succ, ih]
     simp only [Fin.isValue, one_ne_zero, ↓reduceIte, Nat.succ_ne_zero, add_sub_cancel]
 
-open Classical in
 /-- Zero-extension survives compression: defaults affect only coordinate zero. -/
 lemma iterate_second_zero_off {ι : Type*} (S : Finset ι) (n K : ℕ → ℕ) (ρ : ℕ → ℝ)
     (Δ : ℕ → ι → Fin 2 → ℝ) (raw : ι → Fin 2 → ℝ) (y : ι)
@@ -97,10 +93,9 @@ lemma iterate_second_zero_off {ι : Type*} (S : Finset ι) (n K : ℕ → ℕ) (
       ↓reduceIte, min_self, max_self, Set.mem_Icc] at hh
     exact le_antisymm hh.2 hh.1
 
-open Classical in
 /-- Four scope-correct maxima bound the actual full-rank clipped error. The second
 coordinate vanishes off usage; no independence is imposed on the maximizing endpoint. -/
-lemma full_rank_four_max {ι : Type*} (Ya Yt : Finset ι) (e b₀ b₁ z₀ z₁ : ι → ℝ)
+lemma full_rank_four_max {ι : Type*} [DecidableEq ι] (Ya Yt : Finset ι) (e b₀ b₁ z₀ z₁ : ι → ℝ)
     (h : ∀ y ∈ Ya, e y ≤
       |b₀ y| + (if y ∈ Yt then |b₁ y| else 0) + |z₀ y| + (if y ∈ Yt then |z₁ y| else 0)) :
     kthLargest 1 Ya e ≤ kthLargest 1 Ya (fun y => |b₀ y|) +
@@ -115,92 +110,59 @@ lemma full_rank_four_max {ι : Type*} (Ya Yt : Finset ι) (e b₀ b₁ z₀ z₁
   linarith [h y hy, abs_le_kthLargest_one Ya b₀ y hy, abs_le_kthLargest_one Ya z₀ y hy,
     hite b₁, hite z₁]
 
-open Classical in
-/-- Two-array Minkowski, without independence. -/
-lemma vertex_add_budget {Ω V : Type*} [Fintype Ω] [Fintype V]
-    (X : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] {N u a b : ℝ}
-    (hNu : 0 ≤ N * u) (ha : 0 ≤ a) (hb : 0 ≤ b) (f g : Ω → V → ℝ)
-    (hf : vertexNormPow 4 N u X f ≤ a ^ 4) (hg : vertexNormPow 4 N u X g ≤ b ^ 4) :
-    vertexNormPow 4 N u X (fun σ x => f σ x + g σ x) ≤ (a + b) ^ 4 := by
-  simpa only [Fin.sum_univ_two, Fin.isValue, ↓reduceIte, one_ne_zero, one_mul] using
-    vertexNormPow_sum_le_pow_sum (X := X) (by norm_num : 4 ≠ 0) hNu (univ : Finset (Fin 2))
-      (fun i => if i = 0 then f else g) (fun _ => 1) (fun i => if i = 0 then a else b)
-      (fun _ _ => zero_le_one) (fun i _ => by fin_cases i <;> simp [ha, hb])
-      (fun i _ => by
-        fin_cases i
-        · simpa using hf
-        · simpa using hg)
-
-open Classical in
 /-- Monotonicity for nonnegative actual row envelopes in the same source environment. -/
-lemma vertex_mono_nonneg {Ω V : Type*} [Fintype Ω] [Fintype V]
+lemma vertex_mono_nonneg {Ω V : Type*} [Fintype Ω] [Fintype V] {p : ℕ}
     (X : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] {N u : ℝ} (hNu : 0 ≤ N * u)
     (f g : Ω → V → ℝ) (hf : ∀ σ x, 0 ≤ f σ x) (hfg : ∀ σ x, f σ x ≤ g σ x) :
-    vertexNormPow 4 N u X f ≤ vertexNormPow 4 N u X g := by
+    vertexNormPow p N u X f ≤ vertexNormPow p N u X g := by
   refine mul_le_mul_of_nonneg_left (expect_le_expect fun σ _ => sum_le_sum fun x _ => ?_)
     (inv_nonneg.mpr hNu)
   rw [abs_of_nonneg (hf σ x), abs_of_nonneg ((hf σ x).trans (hfg σ x))]
-  exact pow_le_pow_left₀ (hf σ x) (hfg σ x) 4
-open Classical in
-lemma row_as_vertex {Ω V : Type*} [Fintype Ω] [Fintype V]
-    (X Y : Ω → V → Prop) (N u : ℝ) (f : Ω → V → V → ℝ) :
-    rowNormPow 4 N u X Y f = vertexNormPow 4 N u
-      (fun σ (z : V × V) => X σ z.1 ∧ Y σ z.2) (fun σ z => f σ z.1 z.2) := by
-  simp only [rowNormPow, vertexNormPow, sum_filter, Fintype.sum_prod_type]
-  congr 2 with σ : 1
-  exact sum_congr rfl fun x _ => by by_cases hx : X σ x <;> simp [hx]
+  exact pow_le_pow_left₀ (hf σ x) (hfg σ x) p
 
-open Classical in
-lemma row_add_budget {Ω V : Type*} [Fintype Ω] [Fintype V]
-    (X Y : Ω → V → Prop) {N u a b : ℝ} (hNu : 0 ≤ N * u) (ha : 0 ≤ a) (hb : 0 ≤ b)
+lemma row_add_budget {Ω V : Type*} [Fintype Ω] [Fintype V] {p : ℕ}
+    (X Y : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)]
+    {N u a b : ℝ} (hNu : 0 ≤ N * u) (ha : 0 ≤ a) (hb : 0 ≤ b)
     (f g : Ω → V → V → ℝ)
-    (hf : rowNormPow 4 N u X Y f ≤ a ^ 4) (hg : rowNormPow 4 N u X Y g ≤ b ^ 4) :
-    rowNormPow 4 N u X Y (fun σ x y => f σ x y + g σ x y) ≤ (a + b) ^ 4 := by
-  rw [row_as_vertex] at hf hg ⊢
-  exact vertex_add_budget _ hNu ha hb _ _ hf hg
+    (hf : rowNormPow p N u X Y f ≤ a ^ p) (hg : rowNormPow p N u X Y g ≤ b ^ p) :
+    rowNormPow p N u X Y (fun σ x y => f σ x y + g σ x y) ≤ (a + b) ^ p := by
+  rcases eq_or_ne p 0 with rfl | hp
+  · simpa [rowNormPow] using hf
+  · rw [rowNormPow_eq_vertexNormPow] at hf hg ⊢
+    exact vertexNormPow_add_le_pow_add hp hNu _ _ ha hb hf hg
 
-open Classical in
 lemma row_mono_abs {Ω V : Type*} [Fintype Ω] [Fintype V]
-    (X Y : Ω → V → Prop) {N u : ℝ} (hNu : 0 ≤ N * u)
-    (f g : Ω → V → V → ℝ) (h : ∀ σ x y, X σ x → Y σ y → |f σ x y| ≤ |g σ x y|) :
-    rowNormPow 4 N u X Y f ≤ rowNormPow 4 N u X Y g :=
+    (X Y : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)]
+    {N u : ℝ} (hNu : 0 ≤ N * u)
+    (f g : Ω → V → V → ℝ) (h : ∀ σ x y, X σ x → Y σ y → |f σ x y| ≤ |g σ x y|) (p : ℕ := 4) :
+    rowNormPow p N u X Y f ≤ rowNormPow p N u X Y g :=
   mul_le_mul_of_nonneg_left (expect_le_expect fun σ _ => sum_le_sum fun x hx =>
     sum_le_sum fun y hy =>
-      pow_le_pow_left₀ (abs_nonneg _) (h σ x y (mem_filter.mp hx).2 (mem_filter.mp hy).2) 4)
+      pow_le_pow_left₀ (abs_nonneg _) (h σ x y (mem_filter.mp hx).2 (mem_filter.mp hy).2) p)
     (inv_nonneg.mpr hNu)
 
-open Classical in
 lemma row_const_mul {Ω V : Type*} [Fintype Ω] [Fintype V]
-    (X Y : Ω → V → Prop) (N u w : ℝ) (f : Ω → V → V → ℝ) :
-    rowNormPow 4 N u X Y (fun σ x y => w * f σ x y) = |w| ^ 4 * rowNormPow 4 N u X Y f := by
+    (X Y : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)]
+    (N u w : ℝ) (f : Ω → V → V → ℝ) (p : ℕ := 4) :
+    rowNormPow p N u X Y (fun σ x y => w * f σ x y) = |w| ^ p * rowNormPow p N u X Y f := by
   simp only [rowNormPow, abs_mul, mul_pow, ←mul_sum, ←mul_expect]
   ring
 
-open Classical in
-lemma vertex_row_max {Ω V : Type*} [Fintype Ω] [Fintype V]
-    (X Y : Ω → V → Prop) {N u : ℝ} (hNu : 0 ≤ N * u) (f : Ω → V → V → ℝ) :
-    vertexNormPow 4 N u X (fun σ x => kthLargest 1 {y | Y σ y} (fun y => |f σ x y|)) ≤
-      rowNormPow 4 N u X Y f := by
-  refine mul_le_mul_of_nonneg_left (expect_le_expect fun σ _ => sum_le_sum fun x _ => ?_)
+lemma vertex_row_max {Ω V : Type*} [Fintype Ω] [Fintype V] {p : ℕ} [NeZero p]
+    (X Y : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)]
+    {N u : ℝ} (hNu : 0 ≤ N * u) (f : Ω → V → V → ℝ) :
+    vertexNormPow p N u X (fun σ x => kthLargest 1 {y | Y σ y} (fun y => |f σ x y|)) ≤
+      rowNormPow p N u X Y f :=
+  mul_le_mul_of_nonneg_left (expect_le_expect fun σ _ => sum_le_sum fun x _ =>
+    abs_kthLargest_pow_le_sum ({y | Y σ y} : Finset V) (f σ x) (NeZero.ne p))
     (inv_nonneg.mpr hNu)
-  dsimp only
-  have hmem : kthLargest 1 {y | Y σ y} (fun y => |f σ x y|) ∈
-      insert 0 ((({y | Y σ y} : Finset V).filter fun y =>
-        1 ≤ #{w ∈ ({y | Y σ y} : Finset V) | |f σ x y| ≤ |f σ x w|}).image fun y => |f σ x y|) :=
-    max'_mem _ _
-  rcases mem_insert.mp hmem with hz | hmem
-  · rw [hz, abs_zero, zero_pow (by decide : 4 ≠ 0)]; positivity
-  · obtain ⟨y, hy, heq⟩ := mem_image.mp hmem
-    rw [← heq, abs_abs]
-    exact single_le_sum (f := fun y => |f σ x y| ^ 4) (fun _ _ => by positivity)
-      (mem_filter.mp hy).1
 
-open Classical in
-lemma row_mask_subset {Ω V : Type*} [Fintype Ω] [Fintype V]
-    (X Ya Yt : Ω → V → Prop) (hsub : ∀ σ y, Yt σ y → Ya σ y)
+lemma row_mask_subset {Ω V : Type*} [Fintype Ω] [Fintype V] {p : ℕ} [NeZero p]
+    (X Ya Yt : Ω → V → Prop) [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Ya σ y)]
+    [∀ σ y, Decidable (Yt σ y)] (hsub : ∀ σ y, Yt σ y → Ya σ y)
     (N u : ℝ) (f : Ω → V → V → ℝ) :
-    rowNormPow 4 N u X Ya (fun σ x y => if Yt σ y then f σ x y else 0) =
-      rowNormPow 4 N u X Yt f := by
+    rowNormPow p N u X Ya (fun σ x y => if Yt σ y then f σ x y else 0) =
+      rowNormPow p N u X Yt f := by
   unfold rowNormPow
   congr 2 with σ : 1
   refine sum_congr rfl fun x _ => ?_
@@ -208,6 +170,6 @@ lemma row_mask_subset {Ω V : Type*} [Fintype Ω] [Fintype V]
   exact sum_congr rfl fun y _ => by
     by_cases ht : Yt σ y
     · simp only [ht, hsub σ y ht, ↓reduceIte]
-    · simp only [ht, ↓reduceIte, abs_zero, zero_pow (by decide : 4 ≠ 0), ite_self]
+    · simp only [ht, ↓reduceIte, abs_zero, zero_pow (NeZero.ne p), ite_self]
 
 end Cslib.RowCompression
