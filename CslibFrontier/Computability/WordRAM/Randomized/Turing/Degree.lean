@@ -16,10 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Linear
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IterateWhile
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
 
 /-!
 # Step degree certificates and clocked fair-coin realization of `runRandSim`
@@ -42,7 +39,7 @@ public section
 
 namespace Cslib.WordRAM
 
-open Turing.MultiTapeTM Turing.MultiTapePTM Cslib.GenericRAM Cslib.Probability
+open Turing.MultiTapeTM Cslib.GenericRAM Cslib.Probability
 
 /-! ## Named-field degree certificates for `FiniteState`, `FiniteRandCfg`, and `LoopState` -/
 
@@ -483,38 +480,6 @@ private theorem nextLoopWord_degree {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (h
   exact (ComputableInDegree.ite_le hc0 (ComputableInDegree.const []) hword
     (by omega) (by omega)).of_enc_eq fun q => by simp [nextLoopWord]
 
-private theorem runRandSim_computesTidily {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (heD : e ≤ D)
-    (p : Program B r) (hdet : ComputableInDegree
-      (fun q : ℕ × FiniteState B.genericModel r => detStepFinite q.1 p q.2)
-      (encProd encUnary (FiniteState.encoding B.encoding)) (FiniteRandCfg.encoding B r) D e) :
-    ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : Turing.MultiTapePTM k Bool State Empty)
-      (C : ℕ), ∀ (w prec T E : ℕ) (cfg₀ : FiniteRandCfg B r),
-        cfg₀.BoundedIn w (labelBound p.toGeneric) E →
-        tm.ComputesTidily (loopStateEnc B r ⟨T, w, prec, cfg₀⟩)
-          (C * (T + 1) * (loopBound r (labelBound p.toGeneric) w prec E T + w + prec + 1) ^ D)
-          (ProbOracleComp.sample ((fun cfg => loopStateEnc B r ⟨0, w, prec, cfg⟩) <$>
-            runRandSim w prec p T cfg₀)) := by
-  obtain ⟨cF, kF, SF, _, tmF, hF⟩ :=
-    (ComputableInDegree.of_delimit (f := delimit) (encIn := encBits) (encMid := encBits)
-      fun _ => rfl).exists_tidyLinear
-  obtain ⟨tLen, sLen, ⟨cLen, hcLen⟩, ⟨csLen, hcsLen⟩, kLen, SLen, _, tmLen, htmLen⟩ :=
-    (loopStepBitLen_degree (B := B) (r := r) p).exists_tidyMachine
-  obtain ⟨tNext, sNext, ⟨cNext, hcNext⟩, ⟨csNext, hcsNext⟩, kNext, SNext, _, tmNext, htmNext⟩ :=
-    (nextLoopWord_degree hD he heD p hdet).exists_tidyMachine
-  let stepM := (ofDeterministic tmNext).tidyComp
-    (appendPTM (ofDeterministic tmF) (tidySampleList.tidyComp (ofDeterministic tmLen) true)) true
-  refine ⟨_, _, inferInstance, stepM.iterateWhile true,
-    (cF + 5 * (cLen + csLen) + 21 + (cNext + csNext) * 2 ^ D + 17) + 40,
-    fun w prec T E cfg₀ hcfg₀ => ?_⟩
-  exact runRandSim_iterate_aux hD p (fun x => (hF x).mono le_rfl le_rfl)
-    (fun s => (htmLen s).mono
-      ((hcLen s).trans (Nat.mul_le_mul_right _ (Nat.le_add_right _ _)))
-      ((hcsLen s).trans (Nat.mul_le_mul_right _ (Nat.le_add_left _ _))))
-    (fun q => (htmNext q).mono
-      ((hcNext q).trans (Nat.mul_le_mul_right _ (Nat.le_add_right _ _)))
-      ((hcsNext q).trans (Nat.mul_le_mul_right _ (Nat.le_add_left _ _))))
-    hcfg₀
-
 /-- Uniformly clocked `T`-step fair-coin `ComputesInTimeOn` realization of `runRandSim` on
 bounded `LoopState` values. -/
 theorem runRandSim_computesInTimeOn {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (heD : e ≤ D)
@@ -530,14 +495,9 @@ theorem runRandSim_computesInTimeOn {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) (h
         (loopBound r (labelBound p.toGeneric) s.val.width s.val.prec
           s.val.cfg.entryCount s.val.remaining + s.val.width + s.val.prec + 1) ^ D)
       (fun s => (fun cfg => ⟨0, s.val.width, s.val.prec, cfg⟩) <$>
-        runRandSim s.val.width s.val.prec p s.val.remaining s.val.cfg) := by
-  obtain ⟨k, State, _, tm, C, htm⟩ := runRandSim_computesTidily hD he heD p hdet
-  refine ⟨C, k, State, inferInstance, tm, fun ⟨⟨T, w, prec, cfg₀⟩, hcfg₀⟩ => ?_⟩
-  have htidy := htm w prec T cfg₀.entryCount cfg₀ hcfg₀
-  dsimp only [Function.Embedding.trans_apply, Function.Embedding.coe_subtype]
-  refine ⟨?_, htidy.closed_halted⟩
-  rw [← ProbComp.eval_map, Functor.map_map]
-  exact htidy.eval_runClosed_sample.symm
+        runRandSim s.val.width s.val.prec p s.val.remaining s.val.cfg) :=
+  runRandSim_loop_computesInTimeOn hD p (loopStepBitLen_degree p)
+    (nextLoopWord_degree hD he heD p hdet)
 
 end LoopStep
 

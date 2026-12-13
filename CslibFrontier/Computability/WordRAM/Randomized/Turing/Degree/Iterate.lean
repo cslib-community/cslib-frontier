@@ -8,17 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing.Degree.FiniteCfg
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IterateWhile
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
+public import CslibFrontier.Computability.Probabilistic.Time
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IterateWhile
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Tidy `iterateWhile` loop realization of `runRandSim`
+# Clocked `iterateWhile` loop realization of `runRandSim`
 
-Builds the clocked `MultiTapePTM.iterateWhile` loop that realizes `runRandSim` from three tidy
-deterministic submachines (a delimiter, a bit-length calculator, and a one-step loop-word
-transition) composed with the hoisted `Turing.MultiTapePTM.tidySampleList` kernel.
+Builds the clocked `MultiTapePTM.iterateWhile` loop that realizes `runRandSim` from plain
+`ComputableInDegree` certificates for the step bit-length and one-step loop-word transition,
+normalizing them privately via `Combinators.TidyNormalForm` and composing with
+`Turing.MultiTapePTM.tidySampleList`.
 
 ## Main definitions
 
@@ -27,8 +29,9 @@ transition) composed with the hoisted `Turing.MultiTapePTM.tidySampleList` kerne
 
 ## Main results
 
-* `Cslib.WordRAM.runRandSim_iterate_aux`: `ComputesTidily` specification of the iterated
-  probabilistic step machine on bounded `LoopState` inputs.
+* `Cslib.WordRAM.runRandSim_loop_computesInTimeOn`: uniformly clocked fair-coin
+  `ComputesInTimeOn` realization of `runRandSim` from step bit-length and one-step transition
+  degree certificates.
 -/
 
 public section
@@ -326,9 +329,7 @@ private theorem loopInvariant_step {w prec T E n : ℕ} (p : Program B r) (hn : 
     have hlen := congrArg List.length hbeq
     enc_len [loopStateEnc_apply, loopStateEncFields] at hlen
 
-/-- `ComputesTidily` specification of the `iterateWhile` loop implementing `runRandSim` from
-supplied tidy deterministic submachines. -/
-theorem runRandSim_iterate_aux {kF kLen kNext : ℕ} {SF SLen SNext : Type}
+private theorem runRandSim_iterate_aux {kF kLen kNext : ℕ} {SF SLen SNext : Type}
     {tmF : Turing.MultiTapeTM kF Bool SF} {tmLen : Turing.MultiTapeTM kLen Bool SLen}
     {tmNext : Turing.MultiTapeTM kNext Bool SNext} {cF cL cN D : ℕ} (hD : 3 ≤ D) (p : Program B r)
     (hF : ∀ x : List Bool, tmF.ComputesTidilyInTimeAndSpace x (delimit x)
@@ -399,5 +400,53 @@ theorem runRandSim_iterate_aux {kF kLen kNext : ℕ} {SF SLen SNext : Type}
     _ = ((cF + 5 * cL + 21 + cN * 2 ^ D + 17) + 40) * (T + 1) * X ^ D := by
       dsimp only [tRound]
       ring
+
+/-- Uniformly clocked `T`-step fair-coin `ComputesInTimeOn` realization of `runRandSim` on
+bounded `LoopState` values from step bit-length and one-step transition degree certificates. -/
+theorem runRandSim_loop_computesInTimeOn {D e : ℕ} (hD : 3 ≤ D) (p : Program B r)
+    (hLen : ComputableInDegree
+      (fun s : LoopState B r =>
+        if decide (s.remaining = 0) then 0 else stepBitLen s.width s.prec p s.cfg)
+      (loopStateEnc B r) encUnary 2 1)
+    (hNext : ComputableInDegree (fun q : LoopState B r × List Bool => nextLoopWord p q)
+      (encProd (loopStateEnc B r) encBits) encBits D e) :
+    ∃ C : ℕ, ComputesInTimeOn
+      ((Function.Embedding.subtype fun s : LoopState B r =>
+          s.cfg.BoundedIn s.width (labelBound p.toGeneric) s.cfg.entryCount).trans
+        (loopStateEnc B r))
+      (loopStateEnc B r)
+      (fun s => C * (s.val.remaining + 1) *
+        (loopBound r (labelBound p.toGeneric) s.val.width s.val.prec
+          s.val.cfg.entryCount s.val.remaining + s.val.width + s.val.prec + 1) ^ D)
+      (fun s => (fun cfg => ⟨0, s.val.width, s.val.prec, cfg⟩) <$>
+        runRandSim s.val.width s.val.prec p s.val.remaining s.val.cfg) := by
+  have mkTidy : ∀ {α β : Type} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool} {f : α → β}
+      {d e : ℕ}, ComputableInDegree f encIn encMid d e →
+      ∃ c : ℕ, ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : Turing.MultiTapeTM k Bool State),
+        ∀ a, tm.ComputesTidilyInTimeAndSpace (encIn a) (encMid (f a))
+          (c * ((encIn a).length + 1) ^ d) (c * ((encIn a).length + 1) ^ d) := by
+    intro α β encIn encMid f d e ⟨⟨t, s, ⟨ct, ht⟩, ⟨cs, hs⟩, hcomp⟩, _⟩
+    obtain ⟨c, k, State, hfin, tm, htm⟩ := hcomp.exists_computableTidilyInTimeAndSpace
+    refine ⟨2 * ct + 3 * cs + c + c * (cs + 1), k, State, hfin, tm, fun a => ?_⟩
+    have hN : 1 ≤ ((encIn a).length + 1) ^ d := Nat.one_le_pow d _ (Nat.succ_pos _)
+    have hta := ht a
+    have hsa := hs a
+    exact (htm a).mono (by nlinarith) (by nlinarith)
+  obtain ⟨cF, kF, SF, _, tmF, hF⟩ := mkTidy
+    (ComputableInDegree.of_delimit (f := delimit) (encIn := encBits) (encMid := encBits)
+      fun _ => rfl)
+  obtain ⟨cLen, kLen, SLen, _, tmLen, htmLen⟩ := mkTidy hLen
+  obtain ⟨cNext, kNext, SNext, _, tmNext, htmNext⟩ := mkTidy hNext
+  let stepM := (ofDeterministic tmNext).tidyComp
+    (appendPTM (ofDeterministic tmF) (tidySampleList.tidyComp (ofDeterministic tmLen) true)) true
+  refine ⟨(cF + 5 * cLen + 21 + cNext * 2 ^ D + 17) + 40,
+    _, _, inferInstance, stepM.iterateWhile true, fun ⟨⟨T, w, prec, cfg₀⟩, hcfg₀⟩ => ?_⟩
+  have htidy := runRandSim_iterate_aux (prec := prec) (T := T) hD p
+    (fun x => by simpa only [encBits_apply, pow_one] using hF x)
+    htmLen (fun q => by simpa only [encBits_apply] using htmNext q) hcfg₀
+  dsimp only [Function.Embedding.trans_apply, Function.Embedding.coe_subtype]
+  refine ⟨?_, htidy.closed_halted⟩
+  rw [← ProbComp.eval_map, Functor.map_map]
+  exact htidy.eval_runClosed_sample.symm
 
 end Cslib.WordRAM

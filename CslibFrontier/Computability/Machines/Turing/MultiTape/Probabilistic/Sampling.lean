@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.RunsWords
 public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # A uniform word sampler
@@ -25,15 +23,11 @@ distributions, not equality of programs with different numbers of coin queries.
 ## Main definitions
 
 * `Turing.MultiTapePTM.uniformListMachine`: the finite uniform scanner.
-* `Turing.MultiTapePTM.tidySampleList`: tidy uniform sampler obtained by rewinding the input head
-  after `uniformListMachine`.
 
 ## Main results
 
 * `Turing.MultiTapePTM.eval_uniformListMachine`: uniform output at the linear clock.
 * `Turing.MultiTapePTM.uniformListMachine_halted`: every run has halted at that clock.
-* `Turing.MultiTapePTM.tidySampleList_computesTidily`: tidy `ComputesTidily` specification of
-  `tidySampleList` in `2 * x.length + 3` steps.
 
 ## References
 
@@ -147,83 +141,5 @@ theorem uniformListMachine_halted (input : List Bool) :
   rw [eval_runClosedConfig_uniformListMachine] at hfinal
   obtain ⟨output, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal
   rfl
-
-/-- Tidy uniform bit-string sampler: emit one fair bit per input symbol, then rewind the input
-head back to the left boundary. -/
-noncomputable def tidySampleList :
-    MultiTapePTM 0 Bool (Unit ⊕ MultiTapeTM.RewindState) Empty :=
-  uniformListMachine.seq (ofDeterministic (MultiTapeTM.rewindInput Bool))
-
-private theorem tidySampleList_seq_halting (x out₀ : List Bool) :
-    ∀ r ∈ (ProbComp.eval (uniformListMachine.runClosedConfigFrom (x.length + 1)
-      (UniformListMachine.config x (some ()) 0 out₀ (Nat.zero_le _)))).support,
-      r.tapes.state = none := by
-  intro r hr
-  supp_cases hr [UniformListMachine.eval_run_config x x.length 0 out₀ (Nat.zero_add _)]
-  rfl
-
-private theorem tidySampleList_rew_halting (x out₀ : List Bool) :
-    ∀ r ∈ (ProbComp.eval (uniformListMachine.runClosedConfigFrom (x.length + 1)
-      (UniformListMachine.config x (some ()) 0 out₀ (Nat.zero_le _)))).support,
-      ∀ final ∈ (ProbComp.eval ((ofDeterministic (MultiTapeTM.rewindInput Bool)).runClosedConfigFrom
-        (x.length + 2)
-        (Sequential.start (ofDeterministic (MultiTapeTM.rewindInput Bool)) r))).support,
-        final.tapes.state = none := by
-  intro r hr final hfinal
-  supp_cases hr [UniformListMachine.eval_run_config x x.length 0 out₀ (Nat.zero_add _)] with
-    ⟨tail, _, rfl⟩
-  supp_cases hfinal [eval_runClosedConfigFrom_ofDeterministic]
-  have hrew := MultiTapeTM.runFrom_rewindInput (input := x) ⟨x.length + 1, by omega⟩
-    Fin.elim0 Fin.elim0 (out₀ ++ tail)
-  simpa only [Sequential.start, UniformListMachine.config,
-    Turing.Cfg.withState, ofDeterministic, Nat.add_sub_cancel] using
-    congrArg Turing.Cfg.state hrew
-
-private theorem eval_tidySampleList_runClosedConfigFrom (x out₀ : List Bool) :
-    ProbComp.eval (tidySampleList.runClosedConfigFrom ((x.length + 1) + (x.length + 2))
-      (Sequential.left (ofDeterministic (MultiTapeTM.rewindInput Bool))
-        (UniformListMachine.config x (some ()) 0 out₀ (Nat.zero_le _)))) =
-      (BitString.uniformList x.length).map (fun tail =>
-        { tapes := Turing.wordsCfg x (none : Option (Unit ⊕ MultiTapeTM.RewindState))
-            (fun _ => []) (out₀ ++ tail) }) := by
-  have hseq := eval_runClosedConfigFrom_seq uniformListMachine
-    (ofDeterministic (MultiTapeTM.rewindInput Bool))
-    (UniformListMachine.config x (some ()) 0 out₀ (Nat.zero_le _))
-    (x.length + 1) (x.length + 2)
-    (tidySampleList_seq_halting x out₀) (tidySampleList_rew_halting x out₀)
-  simp only [tidySampleList, hseq,
-    UniformListMachine.eval_run_config x x.length 0 out₀ (Nat.zero_add _),
-    Bind.bind, PMF.bind_map]
-  congr 1 with tail : 1
-  dsimp only [Function.comp_apply]
-  rw [eval_runClosedConfigFrom_ofDeterministic]
-  simp only [PMF.map, PMF.pure_bind]
-  have hrew := MultiTapeTM.runFrom_rewindInput (input := x) ⟨x.length + 1, by omega⟩
-    Fin.elim0 Fin.elim0 (out₀ ++ tail)
-  simp only [Sequential.start, UniformListMachine.config, Turing.Cfg.withState,
-    ofDeterministic, Turing.wordsCfg, Nat.add_sub_cancel] at hrew ⊢
-  rw [hrew]
-  refine congrArg PMF.pure (Config.ext ?_ (funext fun op => op.elim))
-  exact Turing.Cfg.ext rfl rfl (Subsingleton.elim _ _) (Subsingleton.elim _ _) rfl
-
-/-- `tidySampleList` tidily samples a uniform bit string of length `x.length` in `2 * x.length + 3`
-steps, leaving the input head rewound and work tapes blank. -/
-theorem tidySampleList_computesTidily (x : List Bool) :
-    tidySampleList.ComputesTidily x (2 * x.length + 3)
-      (ProbOracleComp.sample (BitString.sampleList x.length)) := by
-  intro out₀ OracleState oracle s cfg htapes _
-  rw [runOracleConfigFrom_empty, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_sample]
-  have hcfg : cfg = Sequential.left (ofDeterministic (MultiTapeTM.rewindInput Bool))
-      (UniformListMachine.config x (some ()) 0 out₀ (Nat.zero_le _)) := by
-    refine Config.ext (htapes.trans ?_) (funext fun op => op.elim)
-    simp only [Turing.wordsCfg, Sequential.left, UniformListMachine.config]
-    congr 1 <;> funext i <;> exact Fin.elim0 i
-  rw [show 2 * x.length + 3 = (x.length + 1) + (x.length + 2) by omega, hcfg,
-    eval_tidySampleList_runClosedConfigFrom]
-  refine ⟨?_, fun final hfinal => ?_⟩
-  · simp only [PMF.map_comp, Function.comp_def, BitString.eval_sampleList, id_eq]
-  · supp_cases hfinal with ⟨tail, _, rfl⟩
-    intro op
-    exact op.elim
 
 end Turing.MultiTapePTM

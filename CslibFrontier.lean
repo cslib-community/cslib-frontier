@@ -5253,7 +5253,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Algorithms.Lean.KMP.Automaton
 public import CslibFrontier.Computability.WordRAM.Resizable.RegisterReduce
 public import CslibFrontier.Probability.OptimalStopping.Basic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.NormalForm
 public import CslibFrontier.Computability.PCP.BinaryAlphabetConstraint
 public import CslibFrontier.Computability.Circuit.Boolean.Karatsuba
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
