@@ -346,12 +346,11 @@ theorem IsFrustrationFree.conjugate {H : CheckHamiltonian n m} (hFF : H.IsFrustr
       rw [Matrix.mul_assoc, Matrix.mul_assoc, hU2, Matrix.mul_one]
     rw [unitaryEquiv_apply, Matrix.mulVec_mulVec, hmul, ← Matrix.mulVec_mulVec, hψ_eig j]
 
-/-- A frustration-free check Hamiltonian admits a zero-energy density matrix. -/
-theorem IsFrustrationFree.exists_zero_energy_densityMatrix {H : CheckHamiltonian n m}
-    (hFF : H.IsFrustrationFree) :
-    ∃ ρ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ, IsDensityMatrix ρ ∧ H.energy ρ = 0 := by
-  rcases hFF with ⟨ψ, hψ_norm, hψ_eig⟩
-  refine ⟨pureState ψ, isDensityMatrix_pureState hψ_norm, ?_⟩
+/-- A pure state `ψ` fixed by every check `H.checks j *ᵥ ψ.ofLp = ψ.ofLp` has zero expectation
+energy `H.energy (pureState ψ) = 0`. -/
+theorem energy_pureState_eq_zero {H : CheckHamiltonian n m} {ψ : Qubits n}
+    (hψ_eig : ∀ j : Fin m, H.checks j *ᵥ ψ.ofLp = ψ.ofLp) :
+    H.energy (pureState ψ) = 0 := by
   rw [H.energy_eq_avg_checkDefect]
   have hzero (j : Fin m) : checkDefect (H.checks j) (pureState ψ) = 0 := by
     have hmul : H.checks j * pureState ψ = pureState ψ := by
@@ -364,6 +363,13 @@ theorem IsFrustrationFree.exists_zero_energy_densityMatrix {H : CheckHamiltonian
     rw [checkDefect, Matrix.smul_mul, Matrix.sub_mul, Matrix.one_mul, hmul, sub_self, smul_zero,
       Matrix.trace_zero, Complex.zero_re]
   simp only [hzero, Finset.sum_const_zero, zero_div]
+
+/-- A frustration-free check Hamiltonian admits a zero-energy density matrix. -/
+theorem IsFrustrationFree.exists_zero_energy_densityMatrix {H : CheckHamiltonian n m}
+    (hFF : H.IsFrustrationFree) :
+    ∃ ρ : Matrix (Fin n → Bool) (Fin n → Bool) ℂ, IsDensityMatrix ρ ∧ H.energy ρ = 0 := by
+  rcases hFF with ⟨ψ, hψ_norm, hψ_eig⟩
+  exact ⟨pureState ψ, isDensityMatrix_pureState hψ_norm, H.energy_pureState_eq_zero hψ_eig⟩
 
 end CheckHamiltonian
 

@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Foundations.Quantum.HadamardTransform
 import CslibFrontier.Foundations.Quantum.StabilizerNullity
+import CslibFrontier.Foundations.Quantum.SymplecticCliffordConsumers
 import Mathlib.Tactic.NoncommRing
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -280,5 +281,89 @@ example :
       (fun _ => rfl) (norm_ket _),
     adaptive_tGate_energy_lb H (Function.Embedding.refl _) P₁ P₂ hcomm (fun _ => rfl)
       (.halt : AdaptiveCliffordT (3 + 0) 0)⟩
+
+private theorem non_css_31_clifford_encoder_witness :
+    let g₀ : PauliVec 3 := (![1, 1, 0], ![0, 1, 1])
+    let g₁ : PauliVec 3 := (![0, 1, 1], ![1, 1, 0])
+    let C : StabilizerCode 3 :=
+      { stab := Submodule.span (ZMod 2) {g₀, g₁}
+        isotropic := fun p hp q hq => by
+          rw [Submodule.mem_span_pair] at hp hq
+          rcases hp with ⟨a₀, a₁, rfl⟩
+          rcases hq with ⟨b₀, b₁, rfl⟩
+          have h01 : pauliSymp g₀ g₁ = 0 := by decide
+          rw [pauliSymp_add_left, pauliSymp_add_right, pauliSymp_add_right,
+            pauliSymp_smul_left, pauliSymp_smul_right, pauliSymp_smul_left, pauliSymp_smul_right,
+            pauliSymp_smul_left, pauliSymp_smul_right, pauliSymp_smul_left, pauliSymp_smul_right,
+            pauliSymp_self, pauliSymp_self, h01, pauliSymp_comm g₁ g₀, h01]
+          ring }
+    C.logicalDim = 1 ∧
+      ∃ E : StabilizerCodeCliffordEncoder C, IsCliffordUnitary E.unitary ∧
+        IsCliffordUnitary E.encodeUnitary ∧
+        (∀ i, E.logicalX i ∈ C.centralizer ∧ E.logicalZ i ∈ C.centralizer ∧
+          E.logicalX i ∉ C.stab) := by
+  intro g₀ g₁ C
+  have hli : LinearIndependent (ZMod 2) ![g₀, g₁] :=
+    Fintype.linearIndependent_iff.mpr fun c hc => by
+      rw [Fin.sum_univ_two] at hc
+      have hc0 : c 0 = 0 := by
+        have h := congrArg (fun p => pauliSymp p (0, ![1, 0, 0])) hc
+        rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left, pauliSymp_zero_left] at h
+        have h0 : pauliSymp g₀ (0, ![1, 0, 0]) = 1 := by decide
+        have h1 : pauliSymp g₁ (0, ![1, 0, 0]) = 0 := by decide
+        rw [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_zero, h0, h1, mul_one,
+          mul_zero, add_zero] at h
+        exact h
+      have hc1 : c 1 = 0 := by
+        have h := congrArg (fun p => pauliSymp p (0, ![0, 0, 1])) hc
+        rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left, pauliSymp_zero_left] at h
+        have h0 : pauliSymp g₀ (0, ![0, 0, 1]) = 0 := by decide
+        have h1 : pauliSymp g₁ (0, ![0, 0, 1]) = 1 := by decide
+        rw [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_zero, h0, h1, mul_zero,
+          mul_one, zero_add] at h
+        exact h
+      intro i
+      refine Fin.cases hc0 (fun j => ?_) i
+      rw [Subsingleton.elim j 0]
+      exact hc1
+  have hrange : Set.range ![g₀, g₁] = {g₀, g₁} := by
+    ext p
+    simp only [Set.mem_range, Fin.exists_fin_two, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Set.mem_insert_iff, Set.mem_singleton_iff]
+    exact or_congr eq_comm eq_comm
+  have hdim_stab : Module.finrank (ZMod 2) C.stab = 2 := by
+    change Module.finrank (ZMod 2) (Submodule.span (ZMod 2) {g₀, g₁}) = 2
+    rw [← hrange, finrank_span_eq_card hli, Fintype.card_fin]
+  have hk : C.logicalDim = 1 := by
+    change 3 - Module.finrank (ZMod 2) C.stab = 1
+    rw [hdim_stab]
+  obtain ⟨E⟩ := exists_stabilizerCode_cliffordEncoder C
+  refine ⟨hk, E, E.isClifford, E.encodeUnitary_isClifford, fun i =>
+    ⟨E.logicalX_mem_centralizer i, E.logicalZ_mem_centralizer i, fun hmem => by
+      have hz : pauliSymp (E.logicalX i) (E.logicalZ i) = 0 := by
+        rw [pauliSymp_comm]
+        exact (E.logicalZ_mem_centralizer i) _ hmem
+      rw [E.logical_symp i] at hz
+      exact one_ne_zero hz⟩⟩
+
+private theorem symplectic_consumers_zero_qubit_witness :
+    (∃ C : AdaptiveCliffordT (0 + 0) 0,
+      (magicLocalHamiltonian 0).energy (C.outputSystemState 0 0) = 0) ∧
+    Nonempty (StabilizerCodeCliffordEncoder
+      ({ stab := ⊥,
+         isotropic := fun _ hp _ _ => by
+           rw [Submodule.mem_bot] at hp
+           rw [hp, pauliSymp_zero_left] } : StabilizerCode 0)) ∧
+    (∀ L₁ L₂ : UnitStabilizerLabel 0,
+      ∃ U : unitaryGroup (Fin 0 → Bool) ℂ, IsCliffordUnitary U ∧
+        U.val * stabilizerProjector L₁ * U.valᴴ = stabilizerProjector L₂) ∧
+    (splitAppendEquiv (le_refl 0) (Fin.elim0, Fin.elim0) = Fin.elim0) := by
+  refine ⟨(checkHamiltonian_hyperbolic_tGate_optimal (magicLocalHamiltonian 0)
+      (magicLocalHamiltonian_commuting 0) (fun i => Fin.elim0 i) (fun i => Fin.elim0 i)
+      (fun i => Fin.elim0 i) (fun i => Fin.elim0 i)).1,
+    exists_stabilizerCode_cliffordEncoder _, fun L₁ L₂ => ?_,
+    funext fun q => Fin.elim0 q⟩
+  obtain ⟨U, hU, _, hconj⟩ := clifford_transitive_stabilizerVec L₁ L₂
+  exact ⟨U, hU, hconj⟩
 
 end CslibFrontierTests.Foundations.Quantum.StabilizerNullity
