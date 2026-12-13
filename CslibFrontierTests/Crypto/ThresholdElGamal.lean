@@ -807,7 +807,7 @@ example :
     norm_num
   · obtain ⟨B, hB, _, hnot⟩ :=
       not_rsaUnitControlWithin_of_totient_le (fun _ => PMF.pure compDesc253)
-        (ε := fun _ _ => (221 : ℝ≥0)⁻¹) 0 220 (by decide) fun d hd => by
+        (ε := fun _ _ => (221 : ℝ≥0)⁻¹) 0 220 fun d hd => by
           simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
           subst hd
           decide

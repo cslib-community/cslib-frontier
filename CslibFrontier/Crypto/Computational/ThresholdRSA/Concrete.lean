@@ -102,8 +102,8 @@ open scoped ENNReal NNReal
 
 /-- An `RSAInverter` runs within the finite-control profile `B` (`B.tapes`, `B.states`,
 `B.profile`) on `encRSAInput ⟨n, pk, y⟩`. -/
-abbrev WithinRSAUnitControl (_n : ℕ) (B : ControlProfile) (inverter : RSAInverter) : Prop :=
-  WithinControlProfile encRSAInput encNat _n B fun x =>
+abbrev WithinRSAUnitControl (n : ℕ) (B : ControlProfile) (inverter : RSAInverter) : Prop :=
+  WithinControlProfile encRSAInput encNat n B fun x =>
     Fin.val <$> inverter x.secParam x.publicKey x.challenge
 
 /-- Recover uniform strict-PPT `RSAUnitOneWay` from finite-control `WithinRSAUnitControl` bounds
@@ -186,10 +186,10 @@ theorem succProbability_rsaUnitInversionGame_trivialOne_ge (gen : RSAGen) (n M :
     ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hle desc hdesc))
 
 /-- **Concrete `WithinRSAUnitControl` refutation:** whenever every supported key in
-`(gen n).support` has totient at most `M > 0`, `rsaUnitTrivialOneInverter` refutes any
+`(gen n).support` has totient at most `M`, `rsaUnitTrivialOneInverter` refutes any
 `Game.SuccWithin` bound strictly below `(M : ℝ≥0)⁻¹` at `n`. -/
 theorem not_rsaUnitControlWithin_of_totient_le (gen : RSAGen)
-    {ε : ℕ → ControlProfile → ℝ≥0} (n M : ℕ) (_hM : 0 < M)
+    {ε : ℕ → ControlProfile → ℝ≥0} (n M : ℕ)
     (hle : ∀ desc ∈ (gen n).support, desc.totient ≤ M) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
       (∀ m, WithinRSAUnitControl m B rsaUnitTrivialOneInverter) ∧
@@ -274,17 +274,18 @@ theorem exists_withinThreshRSAControl_of_isPPT (parties threshold : ℕ)
 /-- **Concrete `(q, t, ε)` EUF-CMA transfer** for `staticUnverifiedThreshRSAEufCmaGame` from
 a finite-control `Game.SuccWithin` bound on `rsaUnitInversionGame` (`WithinRSAUnitControl`). -/
 theorem staticUnverifiedThreshRSA_succWithin_of_rsaControl (gen : RSAGen)
-    (parties threshold keyBound : ℕ) {εRSA : ℕ → ControlProfile → ℝ≥0}
+    (parties threshold : ℕ) (keyBound : ℕ → ℕ) {εRSA : ℕ → ControlProfile → ℝ≥0}
     (hRSA : Game.SuccWithin (rsaUnitInversionGame gen) WithinRSAUnitControl εRSA)
     (hw : ∀ n, ∀ desc ∈ (gen n).support,
       ∃ w : SafePrimeRSAWitness parties threshold desc, 2 ^ n ≤ w.p' ∧ 2 ^ n ≤ w.q')
-    (hkey : ∀ n, ∀ desc ∈ (gen n).support, (encRSAPublicKey desc.publicKey).length ≤ keyBound) :
+    (hkey : ∀ n, ∀ desc ∈ (gen n).support, (encRSAPublicKey desc.publicKey).length ≤ keyBound n) :
     Game.SuccWithin (staticUnverifiedThreshRSAEufCmaGame gen parties threshold)
       (WithinThreshRSAControl parties threshold)
-      fun n r => threshConcreteError parties threshold keyBound r.qC r.qD n (εRSA n r.inv) := by
+      fun n r =>
+        threshConcreteError parties threshold (keyBound n) r.qC r.qD n (εRSA n r.inv) := by
   intro n r A hA
   have hred := succProbability_staticUnverifiedThreshRSAEufCmaGame_le gen parties threshold
-    r.qC r.qD A n keyBound (hw n) (hkey n) hA.1
+    r.qC r.qD A n (keyBound n) (hw n) (hkey n) hA.1
   have hinv := hRSA n r.inv (staticUnverifiedThreshRSAToUnitRSA parties threshold r.qC r.qD A) hA.2
   refine hred.trans ?_
   exact add_le_add (mul_le_mul_of_nonneg_left hinv zero_le) le_rfl
