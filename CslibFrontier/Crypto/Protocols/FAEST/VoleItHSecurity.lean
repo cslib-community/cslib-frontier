@@ -22,20 +22,24 @@ import Mathlib.Tactic.NormNum
 
 Formalizes the 5-move (2-round, depth-0) ideal-commitment VOLE-in-the-Head `PublicCoinIOP`
 and its deterministic-extraction round-by-round (RBR) and classical-ROM BCS knowledge soundness
-bounds (advancing #4987). A single parameterized construction `voleItH5MoveIOPWith` takes a
+bounds (advancing #4987). A single parameterized construction `voleItHIdeal5MoveIOPWith` takes a
 partial final-challenge decoder `decode : C → Option F`, unifying:
 
-* `voleItH5MoveIOP`: baseline 5-move IOP over an injective challenge embedding `ι : C ↪ F`
+* `voleItHIdeal5MoveIOP`: baseline 5-move IOP over an injective challenge embedding `ι : C ↪ F`
   (`decode c = some (ι c)`), with round-1 QuickSilver escape `d_zk / |C|`.
-* `voleItH5MoveGrindingIOP`: FAEST-style 5-move IOP over raw `λ`-bit challenges checking
+* `voleItHIdeal5MoveGrindingIOP`: FAEST-style 5-move IOP over raw `λ`-bit challenges checking
   `grindingAccepted pChal` before decoding the `λ - w_grind` non-grinding bits via
   `grindingAcceptedEquiv`, with round-1 QuickSilver escape `d_zk / 2 ^ λ`.
 
 Inline private examples at the end of the file check (1) strict non-vacuity `0 < LHS ≤ RHS < 1`
-of `voleItH5Move_rom_knowledgeSoundness_bound` over `Cslib.BinaryField 4` (`|F| = 16`, `σ = 16`,
-2-query guessing prover on `X_0 = 0` with `w = 1`), and (2) tightness of the `ε_vh` branch of
-`voleItH5MoveIOP_rbr_escape_le` at `τ = 2` with inconsistent `uTrees` and a valid witness `w = 0`
-(`LHS = 1 / 2 = ε_vh > 1 / 16 = |F|⁻¹`).
+of `voleItHIdeal5Move_rom_knowledgeSoundness_bound` over `Cslib.BinaryField 4` (`|F| = 16`,
+`σ = 16`, 2-query guessing prover on `X_0 = 0` with `w = 1`), (2) tightness of the `ε_vh` branch
+of `voleItHIdeal5MoveIOP_rbr_escape_le` at `τ = 2` with inconsistent `uTrees` and a valid witness
+`w = 0` (`LHS = 1 / 2 = ε_vh > 1 / 16 = |F|⁻¹`), and (3) the `w_grind > 0` grinding branch
+(`λ = 6`, `w_grind = 2`, `nonGrindingBits = 4` over `Cslib.BinaryField 4`), verifying rejection on
+`fun _ => true`, completeness on an accepted challenge, strict `0 < LHS ≤ RHS < 1` for round-1
+`voleItHIdeal5MoveGrindingIOP_rbr_escape_le`, and `LHS ≤ RHS < 1` for
+`voleItHIdeal5MoveGrinding_rom_knowledgeSoundness_bound`.
 
 ## Scope
 
@@ -46,18 +50,18 @@ of `voleItH5Move_rom_knowledgeSoundness_bound` over `Cslib.BinaryField 4` (`|F| 
   #4987).
 * **Consistency vs. witness-only bounds:** `voleItHDoomedWith` and `voleItHGoodStepWith` enforce
   *both* `uTrees` consistency (`∀ i j, com.uTrees i = com.uTrees j`) and `voleItHRel x com.w` on
-  doomed accepting transcripts (`voleItH5MoveIOPWith_extract_consistent_of_doomed`), so
-  `voleItH5MoveIOPWith_rbr_escape_le` and `voleItH5MoveGrinding_faest_rbr_escape_le` genuinely
-  require `IsUniversalHash` for `H_vh` and yield `max (max ε_vh |F|⁻¹) ε_qs`. Because
+  doomed accepting transcripts (`voleItHIdeal5MoveIOPWith_extract_consistent_of_doomed`), so
+  `voleItHIdeal5MoveIOPWith_rbr_escape_le` and `voleItHIdeal5MoveGrinding_faest_rbr_escape_le`
+  genuinely require `IsUniversalHash` for `H_vh` and yield `max (max ε_vh |F|⁻¹) ε_qs`. Because
   `voleItHRel` itself restricts only `com.w`, the classical-ROM BCS bounds
-  `voleItH5Move_rom_knowledgeSoundness_bound` and
-  `voleItH5MoveGrinding_rom_knowledgeSoundness_bound` drop the `IsUniversalHash` hypothesis and
+  `voleItHIdeal5Move_rom_knowledgeSoundness_bound` and
+  `voleItHIdeal5MoveGrinding_rom_knowledgeSoundness_bound` drop the `IsUniversalHash` hypothesis and
   achieve the sharper `max |F|⁻¹ ε_qs`.
 * **Knowledge-soundness predicate:** RBR extraction uses
   `IOPDeterministicRoundByRoundKnowledgeSoundness`, a strictly stronger deterministic-extraction
   special case than general probabilistic or state-restoration knowledge soundness (open in #6042
   and #5293).
-* **Grinding:** `voleItH5MoveGrindingIOP` models single-shot verifier rejection of raw `λ`-bit
+* **Grinding:** `voleItHIdeal5MoveGrindingIOP` models single-shot verifier rejection of raw `λ`-bit
   challenges failing `grindingAccepted`, not Fiat–Shamir grinding amplification (tracked in #4987).
 * **Batching schedule:** Move 2 samples `(vhKey, χ)` jointly with a full-randomness vector
   `χ : Fin t → F`; compact-seed `ZKHash` batching and separate-round `chall1`/`chall2` scheduling
@@ -73,24 +77,24 @@ of `voleItH5Move_rom_knowledgeSoundness_bound` over `Cslib.BinaryField 4` (`|F| 
 
 * `Cslib.Crypto.FAEST.VoleItHStmt`, `voleItHRel`, `VoleItHCommit`, `VoleItHReply`, `VoleItHSym`,
   `VoleItHChal`, `voleItHChalEquiv`, `voleItHBatchPoly`.
-* `Cslib.Crypto.FAEST.voleItH5MoveIOPWith`, `voleItH5MoveIOP`, `grindingDecode`,
-  `voleItH5MoveGrindingIOP`, `voleItHIopExtract`.
+* `Cslib.Crypto.FAEST.voleItHIdeal5MoveIOPWith`, `voleItHIdeal5MoveIOP`, `grindingDecode`,
+  `voleItHIdeal5MoveGrindingIOP`, `voleItHIopExtract`.
 * `Cslib.Crypto.FAEST.voleItHDoomedWith`, `voleItHGoodStepWith`, `voleItHDoomed`,
   `voleItHGoodStep`, `voleItHGrindingDoomed`, `voleItHGrindingGoodStep`.
 
 ## Main results
 
 * `Cslib.Crypto.FAEST.natDegree_voleItHBatchPoly_le`, `coeff_voleItHBatchPoly`.
-* `Cslib.Crypto.FAEST.voleItH5MoveIOPWith_complete`, `voleItH5MoveIOP_complete`,
-  `voleItH5MoveGrindingIOP_complete`.
-* `Cslib.Crypto.FAEST.voleItH5MoveIOPWith_extract_consistent_of_doomed`,
-  `voleItH5MoveIOPWith_rbr_knowledgeSoundness`, `voleItH5MoveIOP_rbr_knowledgeSoundness`,
-  `voleItH5MoveGrindingIOP_rbr_knowledgeSoundness`.
-* `Cslib.Crypto.FAEST.voleItH5MoveIOPWith_rbr_escape_le`, `voleItH5MoveIOP_rbr_escape_le`,
-  `voleItH5MoveGrindingIOP_rbr_escape_le`, `voleItH5MoveGrinding_faest_rbr_escape_le`.
-* `Cslib.Crypto.FAEST.voleItH5MoveWith_rom_knowledgeSoundness_bound`,
-  `voleItH5Move_rom_knowledgeSoundness_bound`,
-  `voleItH5MoveGrinding_rom_knowledgeSoundness_bound`.
+* `Cslib.Crypto.FAEST.voleItHIdeal5MoveIOPWith_complete`, `voleItHIdeal5MoveIOP_complete`,
+  `voleItHIdeal5MoveGrindingIOP_complete`.
+* `Cslib.Crypto.FAEST.voleItHIdeal5MoveIOPWith_extract_consistent_of_doomed`,
+  `voleItHIdeal5MoveIOPWith_rbr_knowledgeSoundness`, `voleItHIdeal5MoveIOP_rbr_knowledgeSoundness`,
+  `voleItHIdeal5MoveGrindingIOP_rbr_knowledgeSoundness`.
+* `Cslib.Crypto.FAEST.voleItHIdeal5MoveIOPWith_rbr_escape_le`, `voleItHIdeal5MoveIOP_rbr_escape_le`,
+  `voleItHIdeal5MoveGrindingIOP_rbr_escape_le`, `voleItHIdeal5MoveGrinding_faest_rbr_escape_le`.
+* `Cslib.Crypto.FAEST.voleItHIdeal5MoveWith_rom_knowledgeSoundness_bound`,
+  `voleItHIdeal5Move_rom_knowledgeSoundness_bound`,
+  `voleItHIdeal5MoveGrinding_rom_knowledgeSoundness_bound`.
 
 ## References
 
@@ -212,8 +216,9 @@ theorem coeff_voleItHBatchPoly {n t d_zk : ℕ} (x : VoleItHStmt F n t d_zk)
 `(w, v, uTrees)`, Move 2 samples `(vhKey, χ)`, Move 3 sends `(uTilde, qsReply)`, Move 4 samples
 `cDelta : C`, and Move 5 checks `H_vh` consistency across all `τ` trees and—when
 `decode cDelta = some pt`—the batched QuickSilver identity at `pt` (rejecting on `none`). -/
-@[expose] noncomputable def voleItH5MoveIOPWith [DecidableEq F] {X Y K_vh C : Type} [DecidableEq Y]
-    {n t τ d_zk : ℕ} (H_vh : K_vh → X → Y) (decode : C → Option F) (v0 : Fin n → F) (u0 : X) :
+@[expose] noncomputable def voleItHIdeal5MoveIOPWith [DecidableEq F] {X Y K_vh C : Type}
+    [DecidableEq Y] {n t τ d_zk : ℕ} (H_vh : K_vh → X → Y) (decode : C → Option F)
+    (v0 : Fin n → F) (u0 : X) :
     PublicCoinIOP 2 0 (VoleItHStmt F n t d_zk) (Fin n → F)
       (VoleItHSym F X Y n τ d_zk) (VoleItHChal F K_vh t C) where
   proveRound j x w pref _ :=
@@ -242,18 +247,18 @@ theorem coeff_voleItHBatchPoly {n t d_zk : ℕ} (x : VoleItHStmt F n t d_zk)
   | Sum.inl com => com.w
   | Sum.inr _ => 0
 
-/-- Completeness of `voleItH5MoveIOPWith` whenever `decode` accepts `(chals 1).delta`. -/
-theorem voleItH5MoveIOPWith_complete [DecidableEq F] {X Y K_vh C : Type} [DecidableEq Y]
+/-- Completeness of `voleItHIdeal5MoveIOPWith` whenever `decode` accepts `(chals 1).delta`. -/
+theorem voleItHIdeal5MoveIOPWith_complete [DecidableEq F] {X Y K_vh C : Type} [DecidableEq Y]
     {n t τ d_zk : ℕ} (H_vh : K_vh → X → Y) (decode : C → Option F) (v0 : Fin n → F) (u0 : X)
     {x : VoleItHStmt F n t d_zk} {w : Fin n → F} (hw : voleItHRel x w)
     (chals : Fin 2 → VoleItHChal F K_vh t C)
     (hdec : ∃ pt, decode (chals 1).delta = some pt) :
-    iopVerify (voleItH5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
+    iopVerify (voleItHIdeal5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
       x chals (iopProverOracles
-        (voleItH5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
+        (voleItHIdeal5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
         x w chals) = true := by
   obtain ⟨pt, hpt⟩ := hdec
-  simp only [iopVerify, iopAnswers, voleItH5MoveIOPWith, iopProverOracles, List.map_cons,
+  simp only [iopVerify, iopAnswers, voleItHIdeal5MoveIOPWith, iopProverOracles, List.map_cons,
     List.map_nil, prefixChallenges, Fin.val_zero, Fin.val_one, ↓reduceDIte, Nat.one_ne_zero,
     Bool.and_eq_true, decide_eq_true_eq, hpt]
   refine ⟨fun _ => rfl, ?_⟩
@@ -307,20 +312,71 @@ private def voleItHGoodStepAux {X Y K_vh C : Type} {n t τ d_zk : ℕ} (checkTre
   | [(π₀, c₀)] => voleItHStep1Aux checkTrees H_vh decode x π₀ π c₀ c
   | _ :: _ :: _ => True
 
-/-- Round-by-round doomed-prefix predicate for `voleItH5MoveIOPWith`, tracking both `uTrees`
+/-- Round-by-round doomed-prefix predicate for `voleItHIdeal5MoveIOPWith`, tracking both `uTrees`
 consistency (via `H_vh`) and QuickSilver witness validity. -/
-def voleItHDoomedWith {X Y K_vh C : Type} {n t τ d_zk : ℕ}
+@[expose] def voleItHDoomedWith {X Y K_vh C : Type} {n t τ d_zk : ℕ}
     (H_vh : K_vh → X → Y) (decode : C → Option F) (x : VoleItHStmt F n t d_zk)
     (pref : List (OracleTable 0 (VoleItHSym F X Y n τ d_zk) × VoleItHChal F K_vh t C)) : Prop :=
-  voleItHDoomedAux true H_vh decode x pref
+  match pref with
+  | [] => True
+  | [(π₀, c₀)] =>
+    match π₀ 0 with
+    | Sum.inr _ => True
+    | Sum.inl com =>
+      (∃ i j : Fin τ, H_vh c₀.vhKey (com.uTrees i) ≠ H_vh c₀.vhKey (com.uTrees j)) ∨
+      ((∀ i j : Fin τ, com.uTrees i = com.uTrees j) ∧
+        (voleItHRel x com.w ∨
+          ∑ i : Fin t, c₀.chi i * MvPolynomial.eval com.w (x.constraints i) ≠ 0))
+  | (π₀, c₀) :: (π₁, c₁) :: _ =>
+    match π₀ 0, π₁ 0 with
+    | Sum.inl com, Sum.inr rep =>
+      (∃ i : Fin τ, H_vh c₀.vhKey (com.uTrees i) ≠ rep.uTilde) ∨
+      ((∀ i j : Fin τ, com.uTrees i = com.uTrees j) ∧
+        (voleItHRel x com.w ∨
+          ¬ ∃ pt, decode c₁.delta = some pt ∧
+            (voleItHBatchPoly x c₀.chi com.w com.v).eval pt =
+              qsPolySum d_zk rep.qsReply pt))
+    | _, _ => True
 
-/-- Round-by-round non-escaping step predicate for `voleItH5MoveIOPWith`, tracking both `uTrees`
-consistency (via `H_vh`) and QuickSilver witness validity. -/
-def voleItHGoodStepWith {X Y K_vh C : Type} {n t τ d_zk : ℕ}
+/-- Round-by-round non-escaping step predicate for `voleItHIdeal5MoveIOPWith`, tracking both
+`uTrees` consistency (via `H_vh`) and QuickSilver witness validity. -/
+@[expose] def voleItHGoodStepWith {X Y K_vh C : Type} {n t τ d_zk : ℕ}
     (H_vh : K_vh → X → Y) (decode : C → Option F) (x : VoleItHStmt F n t d_zk)
     (pref : List (OracleTable 0 (VoleItHSym F X Y n τ d_zk) × VoleItHChal F K_vh t C))
     (π : OracleTable 0 (VoleItHSym F X Y n τ d_zk)) (c : VoleItHChal F K_vh t C) : Prop :=
-  voleItHGoodStepAux true H_vh decode x pref π c
+  match pref with
+  | [] => voleItHDoomedWith H_vh decode x [(π, c)]
+  | [(π₀, c₀)] => voleItHDoomedWith H_vh decode x [(π₀, c₀), (π, c)]
+  | _ :: _ :: _ => True
+
+private theorem voleItHDoomedWith_eq_aux {X Y K_vh C : Type} {n t τ d_zk : ℕ}
+    (H_vh : K_vh → X → Y) (decode : C → Option F) :
+    voleItHDoomedWith (F := F) (n := n) (t := t) (τ := τ) (d_zk := d_zk) H_vh decode =
+      voleItHDoomedAux true H_vh decode := by
+  funext x pref
+  match pref with
+  | [] => rfl
+  | [(π₀, c₀)] =>
+    cases h0 : π₀ 0 <;> simp [voleItHDoomedWith, voleItHDoomedAux, voleItHStep0Aux, h0]
+  | (π₀, c₀) :: (π₁, c₁) :: _ =>
+    cases h0 : π₀ 0 <;> cases h1 : π₁ 0 <;>
+      simp [voleItHDoomedWith, voleItHDoomedAux, voleItHStep1Aux, h0, h1]
+
+private theorem voleItHGoodStepWith_eq_aux {X Y K_vh C : Type} {n t τ d_zk : ℕ}
+    (H_vh : K_vh → X → Y) (decode : C → Option F) :
+    voleItHGoodStepWith (F := F) (n := n) (t := t) (τ := τ) (d_zk := d_zk) H_vh decode =
+      voleItHGoodStepAux true H_vh decode := by
+  funext x pref π c
+  match pref with
+  | [] =>
+    change voleItHDoomedWith H_vh decode x [(π, c)] = _
+    rw [voleItHDoomedWith_eq_aux]
+    rfl
+  | [(π₀, c₀)] =>
+    change voleItHDoomedWith H_vh decode x [(π₀, c₀), (π, c)] = _
+    rw [voleItHDoomedWith_eq_aux]
+    rfl
+  | _ :: _ :: _ => rfl
 
 /-- The empty transcript prefix satisfies `voleItHDoomedWith`. -/
 @[simp] theorem voleItHDoomedWith_nil {X Y K_vh C : Type} {n t τ d_zk : ℕ}
@@ -348,7 +404,7 @@ private theorem extract_of_doomed_aux [DecidableEq F] {X Y K_vh C : Type} [Decid
     (chals : Fin 2 → VoleItHChal F K_vh t C)
     (hdom : voleItHDoomedAux checkTrees H_vh decode x
       (List.ofFn fun j : Fin 2 => (oracles j, chals j)))
-    (hacc : iopVerify (voleItH5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
+    (hacc : iopVerify (voleItHIdeal5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
       x chals oracles = true) :
     ∃ com, oracles 0 0 = Sum.inl com ∧
       (checkTrees = true → ∀ i j : Fin τ, com.uTrees i = com.uTrees j) ∧
@@ -358,7 +414,7 @@ private theorem extract_of_doomed_aux [DecidableEq F] {X Y K_vh C : Type} [Decid
     simp only [List.ofFn_succ, List.ofFn_zero]; rfl
   rw [hofFn] at hdom
   dsimp only [voleItHDoomedAux, voleItHStep1Aux] at hdom
-  simp only [iopVerify, iopAnswers, voleItH5MoveIOPWith, List.map_cons, List.map_nil] at hacc
+  simp only [iopVerify, iopAnswers, voleItHIdeal5MoveIOPWith, List.map_cons, List.map_nil] at hacc
   cases h0 : oracles 0 0 with
   | inr _ => simp only [h0, Bool.false_eq_true] at hacc
   | inl com =>
@@ -380,7 +436,7 @@ private theorem rbr_ks_aux [DecidableEq F] {X Y K_vh C : Type} [DecidableEq Y]
     {n t τ d_zk : ℕ} (checkTrees : Bool) (H_vh : K_vh → X → Y) (decode : C → Option F)
     (v0 : Fin n → F) (u0 : X) :
     IOPDeterministicRoundByRoundKnowledgeSoundness
-      (voleItH5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
+      (voleItHIdeal5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
       voleItHRel voleItHIopExtract
       (voleItHDoomedAux checkTrees H_vh decode) (voleItHGoodStepAux checkTrees H_vh decode) where
   init_doomed _ := trivial
@@ -394,67 +450,70 @@ private theorem rbr_ks_aux [DecidableEq F] {X Y K_vh C : Type} [DecidableEq Y]
       extract_of_doomed_aux checkTrees H_vh decode v0 u0 x oracles chals hdom hacc
     simpa only [voleItHIopExtract, h0] using hrel
 
-/-- On any `voleItHDoomedWith` complete transcript accepted by `voleItH5MoveIOPWith`, the round-0
-commitment simultaneously has pairwise-equal `uTrees` and satisfies `voleItHRel`. -/
-theorem voleItH5MoveIOPWith_extract_consistent_of_doomed [DecidableEq F]
+/-- On any `voleItHDoomedWith` complete transcript accepted by `voleItHIdeal5MoveIOPWith`, the
+round-0 commitment simultaneously has pairwise-equal `uTrees` and satisfies `voleItHRel`. -/
+theorem voleItHIdeal5MoveIOPWith_extract_consistent_of_doomed [DecidableEq F]
     {X Y K_vh C : Type} [DecidableEq Y] {n t τ d_zk : ℕ}
     (H_vh : K_vh → X → Y) (decode : C → Option F) (v0 : Fin n → F) (u0 : X)
     (x : VoleItHStmt F n t d_zk)
     (oracles : Fin 2 → OracleTable 0 (VoleItHSym F X Y n τ d_zk))
     (chals : Fin 2 → VoleItHChal F K_vh t C)
     (hdom : voleItHDoomedWith H_vh decode x (List.ofFn fun j : Fin 2 => (oracles j, chals j)))
-    (hacc : iopVerify (voleItH5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
+    (hacc : iopVerify (voleItHIdeal5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
       x chals oracles = true) :
     ∃ com, oracles 0 0 = Sum.inl com ∧
       (∀ i j : Fin τ, com.uTrees i = com.uTrees j) ∧ voleItHRel x com.w := by
+  rw [voleItHDoomedWith_eq_aux] at hdom
   obtain ⟨com, h0, hcons, hrel⟩ :=
     extract_of_doomed_aux true H_vh decode v0 u0 x oracles chals hdom hacc
   exact ⟨com, h0, hcons rfl, hrel⟩
 
-/-- Deterministic-extraction RBR knowledge soundness for `voleItH5MoveIOPWith`. -/
-theorem voleItH5MoveIOPWith_rbr_knowledgeSoundness [DecidableEq F]
+/-- Deterministic-extraction RBR knowledge soundness for `voleItHIdeal5MoveIOPWith`. -/
+theorem voleItHIdeal5MoveIOPWith_rbr_knowledgeSoundness [DecidableEq F]
     {X Y K_vh C : Type} [DecidableEq Y] {n t τ d_zk : ℕ}
     (H_vh : K_vh → X → Y) (decode : C → Option F) (v0 : Fin n → F) (u0 : X) :
     IOPDeterministicRoundByRoundKnowledgeSoundness
-      (voleItH5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
+      (voleItHIdeal5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
       voleItHRel voleItHIopExtract (voleItHDoomedWith H_vh decode)
-        (voleItHGoodStepWith H_vh decode) :=
-  rbr_ks_aux true H_vh decode v0 u0
+        (voleItHGoodStepWith H_vh decode) := by
+  rw [voleItHDoomedWith_eq_aux, voleItHGoodStepWith_eq_aux]
+  exact rbr_ks_aux true H_vh decode v0 u0
 
 /-- Baseline 5-move ideal-commitment VOLEitH `PublicCoinIOP 2 0` over an embedding `ι : C ↪ F`. -/
-@[expose] noncomputable def voleItH5MoveIOP [DecidableEq F] {X Y K_vh C : Type} [DecidableEq Y]
+@[expose] noncomputable def voleItHIdeal5MoveIOP [DecidableEq F] {X Y K_vh C : Type} [DecidableEq Y]
     {n t τ d_zk : ℕ} (H_vh : K_vh → X → Y) (ι : C ↪ F) (v0 : Fin n → F) (u0 : X) :
     PublicCoinIOP 2 0 (VoleItHStmt F n t d_zk) (Fin n → F)
       (VoleItHSym F X Y n τ d_zk) (VoleItHChal F K_vh t C) :=
-  voleItH5MoveIOPWith H_vh (fun c => some (ι c)) v0 u0
+  voleItHIdeal5MoveIOPWith H_vh (fun c => some (ι c)) v0 u0
 
-/-- RBR doomed-prefix predicate for `voleItH5MoveIOP`. -/
+/-- RBR doomed-prefix predicate for `voleItHIdeal5MoveIOP`. -/
 @[expose] def voleItHDoomed {X Y K_vh C : Type} {n t τ d_zk : ℕ}
     (H_vh : K_vh → X → Y) (ι : C ↪ F) (x : VoleItHStmt F n t d_zk)
     (pref : List (OracleTable 0 (VoleItHSym F X Y n τ d_zk) × VoleItHChal F K_vh t C)) : Prop :=
   voleItHDoomedWith H_vh (fun c => some (ι c)) x pref
 
-/-- RBR non-escaping step predicate for `voleItH5MoveIOP`. -/
+/-- RBR non-escaping step predicate for `voleItHIdeal5MoveIOP`. -/
 @[expose] def voleItHGoodStep {X Y K_vh C : Type} {n t τ d_zk : ℕ}
     (H_vh : K_vh → X → Y) (ι : C ↪ F) (x : VoleItHStmt F n t d_zk)
     (pref : List (OracleTable 0 (VoleItHSym F X Y n τ d_zk) × VoleItHChal F K_vh t C))
     (π : OracleTable 0 (VoleItHSym F X Y n τ d_zk)) (c : VoleItHChal F K_vh t C) : Prop :=
   voleItHGoodStepWith H_vh (fun c => some (ι c)) x pref π c
 
-/-- Perfect completeness of `voleItH5MoveIOP`. -/
-theorem voleItH5MoveIOP_complete [DecidableEq F] {X Y K_vh C : Type} [DecidableEq Y]
+/-- Perfect completeness of `voleItHIdeal5MoveIOP`. -/
+theorem voleItHIdeal5MoveIOP_complete [DecidableEq F] {X Y K_vh C : Type} [DecidableEq Y]
     {n t τ d_zk : ℕ} (H_vh : K_vh → X → Y) (ι : C ↪ F) (v0 : Fin n → F) (u0 : X) :
-    IOPCompleteness (voleItH5MoveIOP (t := t) (τ := τ) (d_zk := d_zk) H_vh ι v0 u0)
+    IOPCompleteness (voleItHIdeal5MoveIOP (t := t) (τ := τ) (d_zk := d_zk) H_vh ι v0 u0)
       voleItHRel :=
-  fun _ _ hw chals => voleItH5MoveIOPWith_complete H_vh _ v0 u0 hw chals ⟨_, rfl⟩
+  fun _ _ hw chals => voleItHIdeal5MoveIOPWith_complete H_vh _ v0 u0 hw chals ⟨_, rfl⟩
 
-/-- Deterministic-extraction RBR knowledge soundness for `voleItH5MoveIOP`. -/
-theorem voleItH5MoveIOP_rbr_knowledgeSoundness [DecidableEq F] {X Y K_vh C : Type} [DecidableEq Y]
-    {n t τ d_zk : ℕ} (H_vh : K_vh → X → Y) (ι : C ↪ F) (v0 : Fin n → F) (u0 : X) :
+/-- Deterministic-extraction RBR knowledge soundness for `voleItHIdeal5MoveIOP`. -/
+theorem voleItHIdeal5MoveIOP_rbr_knowledgeSoundness [DecidableEq F] {X Y K_vh C : Type}
+    [DecidableEq Y] {n t τ d_zk : ℕ} (H_vh : K_vh → X → Y) (ι : C ↪ F)
+    (v0 : Fin n → F) (u0 : X) :
     IOPDeterministicRoundByRoundKnowledgeSoundness
-      (voleItH5MoveIOP (t := t) (τ := τ) (d_zk := d_zk) H_vh ι v0 u0)
+      (voleItHIdeal5MoveIOP (t := t) (τ := τ) (d_zk := d_zk) H_vh ι v0 u0)
       voleItHRel voleItHIopExtract (voleItHDoomed H_vh ι) (voleItHGoodStep H_vh ι) :=
-  voleItH5MoveIOPWith_rbr_knowledgeSoundness H_vh _ v0 u0
+  voleItHIdeal5MoveIOPWith_rbr_knowledgeSoundness H_vh _ v0 u0
 
 /-- Partial challenge decoder checking `grindingAccepted pChal` and embedding the `λ - w_grind`
 non-grinding bits into `F` via `ι`. -/
@@ -466,15 +525,15 @@ non-grinding bits into `F` via `ι`. -/
 
 /-- 5-move ideal-commitment VOLEitH `PublicCoinIOP 2 0` with `w_grind`-bit FAEST grinding:
 samples a raw `λ`-bit final challenge and rejects unless `grindingAccepted pChal` holds. -/
-@[expose] noncomputable def voleItH5MoveGrindingIOP [DecidableEq F] {X Y K_vh : Type}
+@[expose] noncomputable def voleItHIdeal5MoveGrindingIOP [DecidableEq F] {X Y K_vh : Type}
     [DecidableEq Y] {n t τ d_zk : ℕ} (pChal : ChallengeParams)
     (H_vh : K_vh → X → Y) (ι : BitString pChal.nonGrindingBits ↪ F)
     (v0 : Fin n → F) (u0 : X) :
     PublicCoinIOP 2 0 (VoleItHStmt F n t d_zk) (Fin n → F)
       (VoleItHSym F X Y n τ d_zk) (VoleItHChal F K_vh t (BitString pChal.securityBits)) :=
-  voleItH5MoveIOPWith H_vh (grindingDecode pChal ι) v0 u0
+  voleItHIdeal5MoveIOPWith H_vh (grindingDecode pChal ι) v0 u0
 
-/-- RBR doomed-prefix predicate for `voleItH5MoveGrindingIOP`. -/
+/-- RBR doomed-prefix predicate for `voleItHIdeal5MoveGrindingIOP`. -/
 @[expose] def voleItHGrindingDoomed {X Y K_vh : Type} {n t τ d_zk : ℕ} (pChal : ChallengeParams)
     (H_vh : K_vh → X → Y) (ι : BitString pChal.nonGrindingBits ↪ F)
     (x : VoleItHStmt F n t d_zk)
@@ -482,7 +541,7 @@ samples a raw `λ`-bit final challenge and rejects unless `grindingAccepted pCha
       VoleItHChal F K_vh t (BitString pChal.securityBits))) : Prop :=
   voleItHDoomedWith H_vh (grindingDecode pChal ι) x pref
 
-/-- RBR non-escaping step predicate for `voleItH5MoveGrindingIOP`. -/
+/-- RBR non-escaping step predicate for `voleItHIdeal5MoveGrindingIOP`. -/
 @[expose] def voleItHGrindingGoodStep {X Y K_vh : Type} {n t τ d_zk : ℕ}
     (pChal : ChallengeParams) (H_vh : K_vh → X → Y)
     (ι : BitString pChal.nonGrindingBits ↪ F) (x : VoleItHStmt F n t d_zk)
@@ -492,30 +551,30 @@ samples a raw `λ`-bit final challenge and rejects unless `grindingAccepted pCha
     (c : VoleItHChal F K_vh t (BitString pChal.securityBits)) : Prop :=
   voleItHGoodStepWith H_vh (grindingDecode pChal ι) x pref π c
 
-/-- Completeness of `voleItH5MoveGrindingIOP` conditioned on `grindingAccepted` holding on
+/-- Completeness of `voleItHIdeal5MoveGrindingIOP` conditioned on `grindingAccepted` holding on
 `(chals 1).delta`. -/
-theorem voleItH5MoveGrindingIOP_complete [DecidableEq F] {X Y K_vh : Type} [DecidableEq Y]
+theorem voleItHIdeal5MoveGrindingIOP_complete [DecidableEq F] {X Y K_vh : Type} [DecidableEq Y]
     {n t τ d_zk : ℕ} (pChal : ChallengeParams) (H_vh : K_vh → X → Y)
     (ι : BitString pChal.nonGrindingBits ↪ F) (v0 : Fin n → F) (u0 : X)
     {x : VoleItHStmt F n t d_zk} {w : Fin n → F} (hw : voleItHRel x w)
     (chals : Fin 2 → VoleItHChal F K_vh t (BitString pChal.securityBits))
     (hgrind : grindingAccepted pChal (chals 1).delta = true) :
-    iopVerify (voleItH5MoveGrindingIOP (t := t) (τ := τ) (d_zk := d_zk) pChal H_vh ι v0 u0)
+    iopVerify (voleItHIdeal5MoveGrindingIOP (t := t) (τ := τ) (d_zk := d_zk) pChal H_vh ι v0 u0)
       x chals (iopProverOracles
-        (voleItH5MoveGrindingIOP (t := t) (τ := τ) (d_zk := d_zk) pChal H_vh ι v0 u0)
+        (voleItHIdeal5MoveGrindingIOP (t := t) (τ := τ) (d_zk := d_zk) pChal H_vh ι v0 u0)
         x w chals) = true :=
-  voleItH5MoveIOPWith_complete H_vh _ v0 u0 hw chals
+  voleItHIdeal5MoveIOPWith_complete H_vh _ v0 u0 hw chals
     ⟨_, by rw [grindingDecode, dite_eq_left hgrind]⟩
 
-/-- Deterministic-extraction RBR knowledge soundness for `voleItH5MoveGrindingIOP`. -/
-theorem voleItH5MoveGrindingIOP_rbr_knowledgeSoundness [DecidableEq F] {X Y K_vh : Type}
+/-- Deterministic-extraction RBR knowledge soundness for `voleItHIdeal5MoveGrindingIOP`. -/
+theorem voleItHIdeal5MoveGrindingIOP_rbr_knowledgeSoundness [DecidableEq F] {X Y K_vh : Type}
     [DecidableEq Y] {n t τ d_zk : ℕ} (pChal : ChallengeParams) (H_vh : K_vh → X → Y)
     (ι : BitString pChal.nonGrindingBits ↪ F) (v0 : Fin n → F) (u0 : X) :
     IOPDeterministicRoundByRoundKnowledgeSoundness
-      (voleItH5MoveGrindingIOP (t := t) (τ := τ) (d_zk := d_zk) pChal H_vh ι v0 u0)
+      (voleItHIdeal5MoveGrindingIOP (t := t) (τ := τ) (d_zk := d_zk) pChal H_vh ι v0 u0)
       voleItHRel voleItHIopExtract
       (voleItHGrindingDoomed pChal H_vh ι) (voleItHGrindingGoodStep pChal H_vh ι) :=
-  voleItH5MoveIOPWith_rbr_knowledgeSoundness H_vh _ v0 u0
+  voleItHIdeal5MoveIOPWith_rbr_knowledgeSoundness H_vh _ v0 u0
 
 end Algebra
 
@@ -639,9 +698,9 @@ private theorem step1_escape_aux_le
         exact hqs (natDegree_voleItHBatchPoly_le x _ _ _)
           (by rwa [coeff_voleItHBatchPoly]) rep.qsReply
 
-/-- Per-round RBR escape bound for `voleItH5MoveIOPWith` (tracking both `uTrees` consistency and
-`voleItHRel`): `max (max ε_vh |F|⁻¹) ε_qs`. -/
-theorem voleItH5MoveIOPWith_rbr_escape_le
+/-- Per-round RBR escape bound for `voleItHIdeal5MoveIOPWith` (tracking both `uTrees` consistency
+and `voleItHRel`): `max (max ε_vh |F|⁻¹) ε_qs`. -/
+theorem voleItHIdeal5MoveIOPWith_rbr_escape_le
     {X Y K_vh C : Type} [Fintype K_vh] [Nonempty K_vh] [Fintype C] [Nonempty C]
     {n t τ d_zk : ℕ} {H_vh : K_vh → X → Y} {ε_vh ε_qs : ℝ≥0∞}
     (hU : IsUniversalHash (PMF.uniformOfFintype K_vh) H_vh ε_vh)
@@ -656,11 +715,13 @@ theorem voleItH5MoveIOPWith_rbr_escape_le
     (PMF.uniformOfFintype (VoleItHChal F K_vh t C)).toOuterMeasure
         {c | ¬ voleItHGoodStepWith H_vh decode x pref π c} ≤
       max (max ε_vh (Fintype.card F : ℝ≥0∞)⁻¹) ε_qs := by
+  rw [voleItHDoomedWith_eq_aux] at hdom
+  rw [voleItHGoodStepWith_eq_aux]
   match pref with
   | [] => exact (step0_escape_true_le hU x π).trans (le_max_left _ _)
   | [(π₀, c₀)] =>
     exact (step1_escape_aux_le true H_vh decode hqs x π₀ π c₀ hdom).trans (le_max_right _ _)
-  | _ :: _ :: _ => simp [voleItHGoodStepWith, voleItHGoodStepAux]
+  | _ :: _ :: _ => simp [voleItHGoodStepAux]
 
 omit [Fintype F] in
 private theorem qs_bound_of_embedding {C : Type} [Fintype C] [Nonempty C] {d_zk : ℕ} (ι : C ↪ F)
@@ -683,9 +744,9 @@ private theorem qs_bound_of_grinding (pChal : ChallengeParams) {d_zk : ℕ}
   simp only [Set.mem_ofPred_eq, grindingDecode]
   by_cases h : grindingAccepted pChal cd = true <;> simp [h]
 
-/-- Per-round RBR escape bound for `voleItH5MoveIOP` (tracking both `uTrees` consistency and
+/-- Per-round RBR escape bound for `voleItHIdeal5MoveIOP` (tracking both `uTrees` consistency and
 `voleItHRel`): `max (max ε_vh |F|⁻¹) (d_zk / |C|)`. -/
-theorem voleItH5MoveIOP_rbr_escape_le
+theorem voleItHIdeal5MoveIOP_rbr_escape_le
     {X Y K_vh C : Type} [Fintype K_vh] [Nonempty K_vh] [Fintype C] [Nonempty C]
     {n t τ d_zk : ℕ} {H_vh : K_vh → X → Y} {ε_vh : ℝ≥0∞}
     (hU : IsUniversalHash (PMF.uniformOfFintype K_vh) H_vh ε_vh)
@@ -695,11 +756,11 @@ theorem voleItH5MoveIOP_rbr_escape_le
     (PMF.uniformOfFintype (VoleItHChal F K_vh t C)).toOuterMeasure
         {c | ¬ voleItHGoodStep H_vh ι x pref π c} ≤
       max (max ε_vh (Fintype.card F : ℝ≥0∞)⁻¹) ((d_zk : ℝ≥0∞) / (Fintype.card C : ℝ≥0∞)) :=
-  voleItH5MoveIOPWith_rbr_escape_le hU _ (qs_bound_of_embedding ι) x pref π hdom
+  voleItHIdeal5MoveIOPWith_rbr_escape_le hU _ (qs_bound_of_embedding ι) x pref π hdom
 
-/-- Per-round RBR escape bound for `voleItH5MoveGrindingIOP` (tracking both `uTrees` consistency
-and `voleItHRel`): `max (max ε_vh |F|⁻¹) (d_zk / 2 ^ λ)`. -/
-theorem voleItH5MoveGrindingIOP_rbr_escape_le
+/-- Per-round RBR escape bound for `voleItHIdeal5MoveGrindingIOP` (tracking both `uTrees`
+consistency and `voleItHRel`): `max (max ε_vh |F|⁻¹) (d_zk / 2 ^ λ)`. -/
+theorem voleItHIdeal5MoveGrindingIOP_rbr_escape_le
     {X Y K_vh : Type} [Fintype K_vh] [Nonempty K_vh]
     {n t τ d_zk : ℕ} (pChal : ChallengeParams) {H_vh : K_vh → X → Y} {ε_vh : ℝ≥0∞}
     (hU : IsUniversalHash (PMF.uniformOfFintype K_vh) H_vh ε_vh)
@@ -712,14 +773,15 @@ theorem voleItH5MoveGrindingIOP_rbr_escape_le
         {c | ¬ voleItHGrindingGoodStep pChal H_vh ι x pref π c} ≤
       max (max ε_vh (Fintype.card F : ℝ≥0∞)⁻¹)
         ((d_zk : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ pChal.securityBits)) :=
-  voleItH5MoveIOPWith_rbr_escape_le hU _ (qs_bound_of_grinding pChal ι) x pref π hdom
+  voleItHIdeal5MoveIOPWith_rbr_escape_le hU _ (qs_bound_of_grinding pChal ι) x pref π hdom
 
-/-- FAEST 5-move grinding RBR escape bound (tracking both `uTrees` consistency and
-`voleItHRel`): instantiates `voleItH5MoveGrindingIOP_rbr_escape_le` with the block-scaled
-universality bound `voleHash_isUniversalHash_scaled` under `pHash.Valid` (for the sharper
+/-- Ideal-commitment 5-move grinding RBR escape bound (an intermediate step toward #4987, not full
+BAVC-backed FAEST; tracks both `uTrees` consistency and `voleItHRel`): instantiates
+`voleItHIdeal5MoveGrindingIOP_rbr_escape_le` with the block-scaled universality bound
+`voleHash_isUniversalHash_scaled` under `pHash.Valid` (for the sharper
 `2 ^ (-(λ + B)) + 2 ^ (-(λ + 51))` bound, pass `voleHash_isUniversalHash_spec` directly to
-`voleItH5MoveGrindingIOP_rbr_escape_le`). -/
-theorem voleItH5MoveGrinding_faest_rbr_escape_le
+`voleItHIdeal5MoveGrindingIOP_rbr_escape_le`). -/
+theorem voleItHIdeal5MoveGrinding_faest_rbr_escape_le
     {F₁ F₂ G_B : Type} [Field F₁] [Field F₂] [AddCommGroup G_B]
     [Fintype F₁] [Fintype F₂] [Fintype G_B]
     (pChal : ChallengeParams) {pHash : VoleHashParams} (hpHash : pHash.Valid)
@@ -742,16 +804,18 @@ theorem voleItH5MoveGrinding_faest_rbr_escape_le
       max (max ((ceilDiv pHash.lHat pHash.lambdaBits : ℝ≥0∞) *
           ((2 : ℝ≥0∞) ^ (pHash.lambdaBits + pHash.tailBitsB))⁻¹) (Fintype.card F : ℝ≥0∞)⁻¹)
         ((d_zk : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ pChal.securityBits)) :=
-  voleItH5MoveGrindingIOP_rbr_escape_le pChal
+  voleItHIdeal5MoveGrindingIOP_rbr_escape_le pChal
     (voleHash_isUniversalHash_scaled hpHash hcardB enc₁ enc₂ emb hemb trunc hsurj)
     ι x pref π hdom
 
-/-- Parameterized 5-move ideal-commitment VOLEitH classical-ROM BCS knowledge-soundness bound for
-`voleItHRel`. Because `voleItHRel` restricts only `com.w` and the ideal-commitment model does not
-couple `com.uTrees` to `(com.w, com.v)`, no `IsUniversalHash` assumption on `H_vh` is needed here
-(see `voleItH5MoveIOPWith_rbr_escape_le` and `voleItH5MoveIOPWith_extract_consistent_of_doomed` for
-the `uTrees`-consistent RBR bound). -/
-theorem voleItH5MoveWith_rom_knowledgeSoundness_bound [DecidableEq F]
+/-- Ideal-commitment-model step (not full BAVC-backed VOLEitH or FAEST; #4987): parameterized
+5-move classical-ROM BCS knowledge-soundness bound for `voleItHRel`, with verifier Merkle-query
+cost `q_V = 2` discharged from the depth-0 opening-path bound `hPath`. Because `voleItHRel`
+restricts only `com.w` and the ideal-commitment model does not couple `com.uTrees` to
+`(com.w, com.v)`, no `IsUniversalHash` assumption on `H_vh` is needed here (see
+`voleItHIdeal5MoveIOPWith_rbr_escape_le` and `voleItHIdeal5MoveIOPWith_extract_consistent_of_doomed`
+for the `uTrees`-consistent RBR bound). -/
+theorem voleItHIdeal5MoveWith_rom_knowledgeSoundness_bound [DecidableEq F]
     {X Y K_vh C : Type} [DecidableEq Y] [DecidableEq K_vh] [DecidableEq C]
     [Fintype K_vh] [Nonempty K_vh] [Fintype C] [Nonempty C]
     {n t τ d_zk : ℕ}
@@ -764,19 +828,17 @@ theorem voleItH5MoveWith_rom_knowledgeSoundness_bound [DecidableEq F]
     (defaultSym : VoleItHSym F X Y n τ d_zk) (σ : ℕ)
     {P : Cslib.OracleComp (BCSROMSpec (VoleItHStmt F n t d_zk) (VoleItHChal F K_vh t C))
       (VoleItHStmt F n t d_zk × BCSProof 2 (VoleItHSym F X Y n τ d_zk))}
-    {t_MT t_FS q_V : ℕ} (hMT : Cslib.OracleComp.IsCostBounded bcsMTCost P t_MT)
+    {t_MT t_FS : ℕ} (hMT : Cslib.OracleComp.IsCostBounded bcsMTCost P t_MT)
     (hFS : Cslib.OracleComp.IsCostBounded bcsFSCost P t_FS)
-    (hV : ∀ x prf, (x, prf) ∈ P.support → Cslib.OracleComp.IsCostBounded bcsMTCost
-      (bcsVerifyROM (voleItH5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
-        encSym x prf) q_V) :
+    (hPath : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ 0) :
     let ε_rbr : ℝ≥0∞ := max (Fintype.card F : ℝ≥0∞)⁻¹ ε_qs
     bcsKnowledgeSoundnessGame
-        (voleItH5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
+        (voleItHIdeal5MoveIOPWith (t := t) (τ := τ) (d_zk := d_zk) H_vh decode v0 u0)
         voleItHRel voleItHIopExtract encSym decSym defaultSym P σ true ≤
       ((t_FS + 2 : ℕ) : ℝ≥0∞) * (ε_rbr + ((t_FS + 2 : ℕ) : ℝ≥0∞) *
           ((1 : ℝ≥0∞) / Fintype.card (VoleItHChal F K_vh t C))) +
-        ((t_MT + q_V : ℕ) : ℝ≥0∞) *
-          (((3 * (t_MT + q_V) + 2 * (t_FS + 2) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) :=
+        ((t_MT + 2 : ℕ) : ℝ≥0∞) *
+          (((3 * (t_MT + 2) + 2 * (t_FS + 2) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) :=
   bcsROMKnowledgeSoundness_bound_of_prover_verifier
     (rbr_ks_aux false H_vh decode v0 u0)
     (fun x pref π hdom => by
@@ -785,11 +847,15 @@ theorem voleItH5MoveWith_rom_knowledgeSoundness_bound [DecidableEq F]
       | [(π₀, c₀)] =>
         exact (step1_escape_aux_le false H_vh decode hqs x π₀ π c₀ hdom).trans (le_max_right _ _)
       | _ :: _ :: _ => simp [voleItHGoodStepAux])
-    hdec defaultSym σ hMT hFS hV
+    hdec defaultSym σ hMT hFS fun x prf hmem =>
+      isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le _ encSym x prf
+        (q_iop := 2) (L_path := 0) (fun _ => le_rfl) (hPath x prf hmem)
 
-/-- 5-move ideal-commitment VOLEitH classical-ROM BCS knowledge-soundness bound for
-`voleItH5MoveIOP` (`ε_rbr = max |F|⁻¹ (d_zk / |C|)`). -/
-theorem voleItH5Move_rom_knowledgeSoundness_bound [DecidableEq F]
+/-- Ideal-commitment-model step (not full BAVC-backed VOLEitH or FAEST; #4987): 5-move
+classical-ROM BCS knowledge-soundness bound for `voleItHIdeal5MoveIOP`
+(`ε_rbr = max |F|⁻¹ (d_zk / |C|)`, verifier Merkle-query cost `q_V = 2` discharged from
+`hPath`). -/
+theorem voleItHIdeal5Move_rom_knowledgeSoundness_bound [DecidableEq F]
     {X Y K_vh C : Type} [DecidableEq Y] [DecidableEq K_vh] [DecidableEq C]
     [Fintype K_vh] [Nonempty K_vh] [Fintype C] [Nonempty C]
     {n t τ d_zk : ℕ}
@@ -799,25 +865,25 @@ theorem voleItH5Move_rom_knowledgeSoundness_bound [DecidableEq F]
     (defaultSym : VoleItHSym F X Y n τ d_zk) (σ : ℕ)
     {P : Cslib.OracleComp (BCSROMSpec (VoleItHStmt F n t d_zk) (VoleItHChal F K_vh t C))
       (VoleItHStmt F n t d_zk × BCSProof 2 (VoleItHSym F X Y n τ d_zk))}
-    {t_MT t_FS q_V : ℕ} (hMT : Cslib.OracleComp.IsCostBounded bcsMTCost P t_MT)
+    {t_MT t_FS : ℕ} (hMT : Cslib.OracleComp.IsCostBounded bcsMTCost P t_MT)
     (hFS : Cslib.OracleComp.IsCostBounded bcsFSCost P t_FS)
-    (hV : ∀ x prf, (x, prf) ∈ P.support → Cslib.OracleComp.IsCostBounded bcsMTCost
-      (bcsVerifyROM (voleItH5MoveIOP (t := t) (τ := τ) (d_zk := d_zk) H_vh ι v0 u0)
-        encSym x prf) q_V) :
+    (hPath : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ 0) :
     let ε_rbr : ℝ≥0∞ := max (Fintype.card F : ℝ≥0∞)⁻¹ ((d_zk : ℝ≥0∞) / (Fintype.card C : ℝ≥0∞))
     bcsKnowledgeSoundnessGame
-        (voleItH5MoveIOP (t := t) (τ := τ) (d_zk := d_zk) H_vh ι v0 u0)
+        (voleItHIdeal5MoveIOP (t := t) (τ := τ) (d_zk := d_zk) H_vh ι v0 u0)
         voleItHRel voleItHIopExtract encSym decSym defaultSym P σ true ≤
       ((t_FS + 2 : ℕ) : ℝ≥0∞) * (ε_rbr + ((t_FS + 2 : ℕ) : ℝ≥0∞) *
           ((1 : ℝ≥0∞) / Fintype.card (VoleItHChal F K_vh t C))) +
-        ((t_MT + q_V : ℕ) : ℝ≥0∞) *
-          (((3 * (t_MT + q_V) + 2 * (t_FS + 2) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) :=
-  voleItH5MoveWith_rom_knowledgeSoundness_bound H_vh _ (qs_bound_of_embedding ι) v0 u0
-    hdec defaultSym σ hMT hFS hV
+        ((t_MT + 2 : ℕ) : ℝ≥0∞) *
+          (((3 * (t_MT + 2) + 2 * (t_FS + 2) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) :=
+  voleItHIdeal5MoveWith_rom_knowledgeSoundness_bound H_vh _ (qs_bound_of_embedding ι) v0 u0
+    hdec defaultSym σ hMT hFS hPath
 
-/-- Grinding-aware 5-move ideal-commitment VOLEitH classical-ROM BCS knowledge-soundness bound for
-`voleItH5MoveGrindingIOP` (`ε_rbr = max |F|⁻¹ (d_zk / 2 ^ λ)`). -/
-theorem voleItH5MoveGrinding_rom_knowledgeSoundness_bound [DecidableEq F]
+/-- Ideal-commitment-model step (not full BAVC-backed VOLEitH or FAEST; #4987): grinding-aware
+5-move classical-ROM BCS knowledge-soundness bound for `voleItHIdeal5MoveGrindingIOP`
+(`ε_rbr = max |F|⁻¹ (d_zk / 2 ^ λ)`, verifier Merkle-query cost `q_V = 2` discharged from
+`hPath`). -/
+theorem voleItHIdeal5MoveGrinding_rom_knowledgeSoundness_bound [DecidableEq F]
     {X Y K_vh : Type} [DecidableEq Y] [DecidableEq K_vh] [Fintype K_vh] [Nonempty K_vh]
     {n t τ d_zk : ℕ} (pChal : ChallengeParams)
     (H_vh : K_vh → X → Y) (ι : BitString pChal.nonGrindingBits ↪ F)
@@ -827,22 +893,20 @@ theorem voleItH5MoveGrinding_rom_knowledgeSoundness_bound [DecidableEq F]
     {P : Cslib.OracleComp
       (BCSROMSpec (VoleItHStmt F n t d_zk) (VoleItHChal F K_vh t (BitString pChal.securityBits)))
       (VoleItHStmt F n t d_zk × BCSProof 2 (VoleItHSym F X Y n τ d_zk))}
-    {t_MT t_FS q_V : ℕ} (hMT : Cslib.OracleComp.IsCostBounded bcsMTCost P t_MT)
+    {t_MT t_FS : ℕ} (hMT : Cslib.OracleComp.IsCostBounded bcsMTCost P t_MT)
     (hFS : Cslib.OracleComp.IsCostBounded bcsFSCost P t_FS)
-    (hV : ∀ x prf, (x, prf) ∈ P.support → Cslib.OracleComp.IsCostBounded bcsMTCost
-      (bcsVerifyROM (voleItH5MoveGrindingIOP (t := t) (τ := τ) (d_zk := d_zk) pChal H_vh ι v0 u0)
-        encSym x prf) q_V) :
+    (hPath : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ 0) :
     let ε_rbr : ℝ≥0∞ :=
       max (Fintype.card F : ℝ≥0∞)⁻¹ ((d_zk : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ pChal.securityBits))
     bcsKnowledgeSoundnessGame
-        (voleItH5MoveGrindingIOP (t := t) (τ := τ) (d_zk := d_zk) pChal H_vh ι v0 u0)
+        (voleItHIdeal5MoveGrindingIOP (t := t) (τ := τ) (d_zk := d_zk) pChal H_vh ι v0 u0)
         voleItHRel voleItHIopExtract encSym decSym defaultSym P σ true ≤
       ((t_FS + 2 : ℕ) : ℝ≥0∞) * (ε_rbr + ((t_FS + 2 : ℕ) : ℝ≥0∞) *
           ((1 : ℝ≥0∞) / Fintype.card (VoleItHChal F K_vh t (BitString pChal.securityBits)))) +
-        ((t_MT + q_V : ℕ) : ℝ≥0∞) *
-          (((3 * (t_MT + q_V) + 2 * (t_FS + 2) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) :=
-  voleItH5MoveWith_rom_knowledgeSoundness_bound H_vh _ (qs_bound_of_grinding pChal ι) v0 u0
-    hdec defaultSym σ hMT hFS hV
+        ((t_MT + 2 : ℕ) : ℝ≥0∞) *
+          (((3 * (t_MT + 2) + 2 * (t_FS + 2) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) :=
+  voleItHIdeal5MoveWith_rom_knowledgeSoundness_bound H_vh _ (qs_bound_of_grinding pChal ι) v0 u0
+    hdec defaultSym σ hMT hFS hPath
 
 end Soundness
 
@@ -899,7 +963,7 @@ private noncomputable def bf4FakePrf : BCSProof 2 (VoleItHSym BF4 Unit Unit 1 1 
 private noncomputable def bf4IOP :
     PublicCoinIOP 2 0 (VoleItHStmt BF4 1 1 1) (Fin 1 → BF4)
       (VoleItHSym BF4 Unit Unit 1 1 1) (VoleItHChal BF4 Unit 1 BF4) :=
-  voleItH5MoveIOP (F := BF4) (t := 1) (τ := 1) (d_zk := 1)
+  voleItHIdeal5MoveIOP (F := BF4) (t := 1) (τ := 1) (d_zk := 1)
     (fun _ _ => ()) (Function.Embedding.refl BF4) 0 ()
 
 private theorem bf4Enc_ne : bf4Enc1 ≠ bf4Enc0 := by
@@ -998,15 +1062,15 @@ private theorem bf4FakeVerify_mem_support :
   have hlk1 : bf4Tr2.lookup bf4Enc1 = some bf4R1 := by simp [bf4Tr2]
   have hdec_ok : bf4IOP.decide bf4Stmt ![c0, c0]
       [Sum.inl bf4FakeCom, Sum.inr bf4FakeRep] = true := by
-    simp [bf4IOP, voleItH5MoveIOP, voleItH5MoveIOPWith, c0,
+    simp [bf4IOP, voleItHIdeal5MoveIOP, voleItHIdeal5MoveIOPWith, c0,
       qsPolySum, bf4FakeRep, voleItHBatchPoly]
   have hop_mem : (true, bf4Tr2) ∈
       ((OracleComp.interpret (Cslib.memoize (fun _ => BitString.uniformList 16))
         (bcsVerifyOpeningsProg bf4IOP bf4EncSym bf4Stmt bf4FakePrf ![c0, c0])).run
         bf4Tr2).support := by
-    simp only [bcsVerifyOpeningsProg, bf4IOP, voleItH5MoveIOP, voleItH5MoveIOPWith, bf4FakePrf,
-      List.zip_cons_cons, List.zip_nil_left, List.mapM_cons, List.mapM_nil, interp_norm, pmf_norm,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    simp only [bcsVerifyOpeningsProg, bf4IOP, voleItHIdeal5MoveIOP, voleItHIdeal5MoveIOPWith,
+      bf4FakePrf, List.zip_cons_cons, List.zip_nil_left, List.mapM_cons, List.mapM_nil, interp_norm,
+      pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
     refine ⟨(true, bf4Tr2), merkleVerifyProg_zero_mem_support bf4Enc0 bf4R0 hlk0,
       (true, bf4Tr2), merkleVerifyProg_zero_mem_support bf4Enc1 bf4R1 hlk1, ?_⟩
     simp only [List.length_cons, List.length_nil, List.all_cons, List.all_nil, List.map_cons,
@@ -1018,8 +1082,8 @@ private theorem bf4FakeVerify_mem_support :
   rw [RandomOracle.run_interpret_memoizeSum_liftLeft, PMF.mem_support_map_iff]
   exact ⟨(true, bf4Tr2), hop_mem, rfl⟩
 
--- Strict non-vacuity (`0 < LHS ≤ RHS < 1`) for `voleItH5Move_rom_knowledgeSoundness_bound` over
--- `BinaryField 4` (`|F| = 16`, `σ = 16`, `t_MT = 2`, `t_FS = 0`, `q_V = 2`).
+-- Strict non-vacuity (`0 < LHS ≤ RHS < 1`) for `voleItHIdeal5Move_rom_knowledgeSoundness_bound`
+-- over `BinaryField 4` (`|F| = 16`, `σ = 16`, `t_MT = 2`, `t_FS = 0`, discharged `q_V = 2`).
 private example :
     let ε_rbr : ℝ≥0∞ :=
       max (Fintype.card BF4 : ℝ≥0∞)⁻¹ ((1 : ℝ≥0∞) / (Fintype.card BF4 : ℝ≥0∞))
@@ -1037,19 +1101,17 @@ private example :
     (OracleComp.IsCostBounded.query (cost := bcsFSCost) _).bind fun _ =>
       (OracleComp.IsCostBounded.query (cost := bcsFSCost) _).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0
-  have hV : ∀ x prf, (x, prf) ∈ bf4FakeProver.support →
-      OracleComp.IsCostBounded bcsMTCost (bcsVerifyROM bf4IOP bf4EncSym x prf) 2 := by
-    intro x prf hmem
+  have hPath : ∀ x prf, (x, prf) ∈ bf4FakeProver.support →
+      ∀ op ∈ prf.openings, op.path.length ≤ 0 := by
+    intro x prf hmem op hop
     simp only [bf4FakeProver, OracleComp.mem_supportWith_bind_iff, OracleComp.supportWith_pure,
       Set.mem_singleton_iff] at hmem
-    rcases hmem with ⟨r0, _, r1, _, hp⟩
-    rw [(Prod.mk.inj hp).2]
-    have hcb := isCostBounded_bcsMTCost_bcsVerifyROM bf4IOP bf4EncSym x
-      { roots := ![r0, r1], openings := [⟨Sum.inl bf4FakeCom, []⟩, ⟨Sum.inr bf4FakeRep, []⟩] }
-    dsimp only [bcsOpeningsMerkleQueries] at hcb
-    exact hcb
-  have hle := voleItH5Move_rom_knowledgeSoundness_bound (F := BF4) (fun _ _ => ())
-    (Function.Embedding.refl BF4) 0 () bf4DecSym_leftInv (Sum.inl bf4FakeCom) 16 hMT hFS hV
+    rcases hmem with ⟨_, _, _, _, hp⟩
+    rw [(Prod.mk.inj hp).2] at hop
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hop
+    rcases hop with rfl | rfl <;> exact le_rfl
+  have hle := voleItHIdeal5Move_rom_knowledgeSoundness_bound (F := BF4) (fun _ _ => ())
+    (Function.Embedding.refl BF4) 0 () bf4DecSym_leftInv (Sum.inl bf4FakeCom) 16 hMT hFS hPath
   simp only [Nat.cast_one] at hle
   refine ⟨?_, hle, ?_⟩
   · have hfind : findQueryInTrace bf4Tr2 bf4R0 = some bf4Enc0 := by
@@ -1082,9 +1144,9 @@ private example :
       ENNReal.coe_ofNat, ENNReal.coe_one, ENNReal.coe_pow] using
       ENNReal.coe_lt_coe.mpr hnn
 
--- Tightness of the `ε_vh` branch of `voleItH5MoveIOP_rbr_escape_le`: at `τ = 2` with valid witness
--- `w = 0` and inconsistent `uTrees = ![false, true]`, `H_vh k x = k && x` gives `LHS = 1 / 2 =
--- ε_vh > 1 / 16 = |BF4|⁻¹`, confirming `IsUniversalHash` is genuinely used.
+-- Tightness of the `ε_vh` branch of `voleItHIdeal5MoveIOP_rbr_escape_le`: at `τ = 2` with valid
+-- witness `w = 0` and inconsistent `uTrees = ![false, true]`, `H_vh k x = k && x` gives
+-- `LHS = 1 / 2 = ε_vh > 1 / 16 = |BF4|⁻¹`, confirming `IsUniversalHash` is genuinely used.
 private example :
     let H : Bool → Bool → Bool := fun k x => k && x
     let π : OracleTable 0 (VoleItHSym BF4 Bool Bool 1 2 1) :=
@@ -1108,23 +1170,114 @@ private example :
       · exact (hne rfl).elim
     exact (hs ▸ hfalse_prob).le
   refine ⟨?_, by
-    simpa only [Nat.cast_one] using voleItH5MoveIOP_rbr_escape_le (F := BF4) hU
+    simpa only [Nat.cast_one] using voleItHIdeal5MoveIOP_rbr_escape_le (F := BF4) hU
       (Function.Embedding.refl BF4) bf4Stmt [] π (voleItHDoomedWith_nil _ _ _)⟩
   have hset : {c : VoleItHChal BF4 Bool 1 BF4 |
         ¬ voleItHGoodStep H (Function.Embedding.refl BF4) bf4Stmt [] π c} =
       {c | c.vhKey = false} := by
     ext ⟨k, χ, cd⟩
     cases k
-    · simp [voleItHGoodStep, voleItHGoodStepWith, voleItHGoodStepAux, voleItHStep0Aux,
-        π, H]
-    · simp only [Set.mem_ofPred_eq, voleItHGoodStep, voleItHGoodStepWith, voleItHGoodStepAux,
-        voleItHStep0Aux, π, H, Bool.true_and, Bool.true_eq_false,
-        iff_false, not_not]
+    · simp [voleItHGoodStep, voleItHGoodStepWith, voleItHDoomedWith, π, H]
+    · simp only [Set.mem_ofPred_eq, voleItHGoodStep, voleItHGoodStepWith, voleItHDoomedWith,
+        π, H, Bool.true_and, Bool.true_eq_false, iff_false, not_not]
       exact Or.inl ⟨0, 1, by decide⟩
   dsimp only [lhs]
   rw [hset]
   exact (PMF.toOuterMeasure_uniformOfFintype_fst
     (voleItHChalEquiv BF4 Bool 1 BF4) (fun k => k = false)).trans hfalse_prob
+
+-- Non-vacuity witness for the `w_grind > 0` grinding branch (`λ = 6`, `w_grind = 2`,
+-- `nonGrindingBits = 4` over `BinaryField 4`): checks rejection of an un-grinded challenge,
+-- completeness on an accepted challenge, strict `0 < LHS ≤ RHS < 1` for round-1
+-- `voleItHIdeal5MoveGrindingIOP_rbr_escape_le`, and `LHS ≤ RHS < 1` for
+-- `voleItHIdeal5MoveGrinding_rom_knowledgeSoundness_bound`.
+private example :
+    let pChal : ChallengeParams := ⟨6, 1, 2, by decide, by decide, by decide⟩
+    let ι : BitString pChal.nonGrindingBits ↪ BF4 := bf4Bits.symm.toEquiv.toEmbedding
+    let H : Unit → Unit → Unit := fun _ _ => ()
+    let π₀ : OracleTable 0 (VoleItHSym BF4 Unit Unit 1 1 1) := fun _ => Sum.inl bf4FakeCom
+    let π₁ : OracleTable 0 (VoleItHSym BF4 Unit Unit 1 1 1) := fun _ => Sum.inr bf4FakeRep
+    let c₀ : VoleItHChal BF4 Unit 1 (BitString pChal.securityBits) := ⟨(), fun _ => 1, 0⟩
+    let c₁ : VoleItHChal BF4 Unit 1 (BitString pChal.securityBits) := ⟨(), 0, 0⟩
+    let lhs := (PMF.uniformOfFintype
+        (VoleItHChal BF4 Unit 1 (BitString pChal.securityBits))).toOuterMeasure
+      {c | ¬ voleItHGrindingGoodStep pChal H ι bf4Stmt [(π₀, c₀)] π₁ c}
+    let rhs : ℝ≥0∞ := max (max 0 (Fintype.card BF4 : ℝ≥0∞)⁻¹)
+      ((1 : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ pChal.securityBits))
+    let iop := voleItHIdeal5MoveGrindingIOP (F := BF4) (t := 1) (τ := 1) (d_zk := 1) pChal H ι 0 ()
+    let P : OracleComp (BCSROMSpec (VoleItHStmt BF4 1 1 1)
+        (VoleItHChal BF4 Unit 1 (BitString pChal.securityBits)))
+        (VoleItHStmt BF4 1 1 1 × BCSProof 2 (VoleItHSym BF4 Unit Unit 1 1 1)) :=
+      pure (bf4Stmt, bf4FakePrf)
+    let ε_rom : ℝ≥0∞ := max (Fintype.card BF4 : ℝ≥0∞)⁻¹
+      ((1 : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ pChal.securityBits))
+    let rhs_rom : ℝ≥0∞ := ((0 + 2 : ℕ) : ℝ≥0∞) * (ε_rom + ((0 + 2 : ℕ) : ℝ≥0∞) *
+        ((1 : ℝ≥0∞) / Fintype.card (VoleItHChal BF4 Unit 1 (BitString pChal.securityBits)))) +
+      ((0 + 2 : ℕ) : ℝ≥0∞) * (((3 * (0 + 2) + 2 * (0 + 2) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ 16))
+    0 < pChal.grindingBits ∧
+      grindingDecode pChal ι (fun _ => true) = none ∧
+      iopVerify iop bf4Stmt ![c₀, c₁] (iopProverOracles iop bf4Stmt 0 ![c₀, c₁]) = true ∧
+      0 < lhs ∧ lhs ≤ rhs ∧ rhs < 1 ∧
+      bcsKnowledgeSoundnessGame iop voleItHRel voleItHIopExtract bf4EncSym bf4DecSym
+        (Sum.inl bf4FakeCom) P 16 true ≤ rhs_rom ∧ rhs_rom < 1 := by
+  intro pChal ι H π₀ π₁ c₀ c₁ lhs rhs iop P ε_rom rhs_rom
+  have hacc0 : grindingAccepted pChal 0 = true := by decide
+  have hdec0 : grindingDecode pChal ι 0 = some 0 := by
+    rw [grindingDecode, dite_eq_left hacc0]
+    exact congrArg some (show bf4Bits.symm 0 = 0 from map_zero _)
+  have hU : IsUniversalHash (PMF.uniformOfFintype Unit) H 0 := fun x y hne =>
+    (hne (Subsingleton.elim x y)).elim
+  have hdom : voleItHGrindingDoomed pChal H ι bf4Stmt [(π₀, c₀)] := by
+    simp only [voleItHGrindingDoomed, voleItHDoomedWith, π₀, c₀, bf4Stmt, bf4FakeCom,
+      Fin.sum_univ_one, one_mul, MvPolynomial.eval_X]
+    exact Or.inr ⟨fun _ _ => trivial, Or.inr one_ne_zero⟩
+  have hc1_esc : ¬ voleItHGrindingGoodStep pChal H ι bf4Stmt [(π₀, c₀)] π₁ c₁ := by
+    simp only [voleItHGrindingGoodStep, voleItHGoodStepWith, voleItHDoomedWith, π₀, π₁, H,
+      ne_eq, not_true_eq_false, exists_const, false_or, implies_true, true_and, not_or, not_not]
+    refine ⟨fun h => one_ne_zero (α := BF4) (by simpa [bf4Stmt, bf4FakeCom] using h 0),
+      0, hdec0, ?_⟩
+    simp [voleItHBatchPoly, c₀, bf4Stmt, bf4FakeCom, bf4FakeRep, qsPolySum,
+      eval_qsHomogPoly, qsHomogVerifierValue, MvPolynomial.support_X]
+  have hlhs_pos : 0 < lhs := by
+    refine lt_of_lt_of_le ?_ (MeasureTheory.measure_mono (Set.singleton_subset_iff.mpr hc1_esc))
+    rw [PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply]
+    exact ENNReal.inv_pos.mpr (ENNReal.natCast_ne_top _)
+  have hε_eq : ε_rom = (16 : ℝ≥0∞)⁻¹ := by
+    dsimp only [ε_rom, pChal]
+    rw [bf4_card, Nat.cast_ofNat, one_div, max_eq_left]
+    exact ENNReal.inv_le_inv.mpr (by norm_num)
+  have hPath : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ 0 := by
+    intro _ _ hmem op hop
+    simp only [P, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hmem
+    rw [(Prod.mk.inj hmem).2] at hop
+    simp only [bf4FakePrf, List.mem_cons, List.not_mem_nil, or_false] at hop
+    rcases hop with rfl | rfl <;> exact le_rfl
+  refine ⟨by decide, by rw [grindingDecode, dite_eq_right (by decide)],
+    voleItHIdeal5MoveGrindingIOP_complete pChal H ι 0 ()
+      (fun _ => by simp [bf4Stmt]) ![c₀, c₁] hacc0,
+    hlhs_pos, by
+      simpa only [Nat.cast_one] using
+        voleItHIdeal5MoveGrindingIOP_rbr_escape_le (F := BF4) pChal hU ι bf4Stmt [(π₀, c₀)] π₁ hdom,
+    by
+      dsimp only [rhs]; rw [max_eq_right zero_le]
+      exact show ε_rom < 1 by rw [hε_eq]; exact ENNReal.inv_lt_one.mpr (by norm_num),
+    by
+      simpa only [Nat.cast_one] using
+        voleItHIdeal5MoveGrinding_rom_knowledgeSoundness_bound (F := BF4) pChal H ι 0 ()
+          bf4DecSym_leftInv (Sum.inl bf4FakeCom) 16
+          (OracleComp.IsCostBounded.pure _ 0) (OracleComp.IsCostBounded.pure _ 0) hPath, ?_⟩
+  have hchal : Fintype.card (VoleItHChal BF4 Unit 1 (BitString pChal.securityBits)) = 1024 := by
+    rw [Fintype.card_congr (voleItHChalEquiv BF4 Unit 1 (BitString pChal.securityBits))]
+    simp [bf4_card, pChal, BitString]
+  have hnn : (2 : NNReal) * (16⁻¹ + 2 * 1024⁻¹) + 2 * (10 * (2 ^ 16)⁻¹) < 1 := by norm_num
+  dsimp only [rhs_rom]
+  rw [hε_eq, hchal]
+  simp only [Nat.zero_add, Nat.reduceAdd, Nat.reduceMul, Nat.cast_ofNat, one_div]
+  simpa only [ENNReal.coe_add, ENNReal.coe_mul,
+    ENNReal.coe_inv (by norm_num : (16 : NNReal) ≠ 0),
+    ENNReal.coe_inv (by norm_num : (1024 : NNReal) ≠ 0),
+    ENNReal.coe_inv (by norm_num : (2 : NNReal) ^ 16 ≠ 0),
+    ENNReal.coe_ofNat, ENNReal.coe_one, ENNReal.coe_pow] using ENNReal.coe_lt_coe.mpr hnn
 
 end NonVacuity
 
