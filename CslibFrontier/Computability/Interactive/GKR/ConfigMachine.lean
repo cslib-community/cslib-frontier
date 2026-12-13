@@ -99,6 +99,27 @@ first. -/
 private def rightCode (m : ℕ) (c : Fin n → ℕ) (p : Fin n) : ℕ :=
   ∑ j ∈ Finset.range m, c (p + 1 + (j : Fin n)) * 3 ^ j
 
+/-- Reflecting the circular indexing negates `leftCode` into `rightCode`. -/
+private theorem rightCode_eq_leftCode_neg (m : ℕ) (c : Fin n → ℕ) (p : Fin n) :
+    rightCode m c p = leftCode m (fun x => c (-x)) (-p) :=
+  Finset.sum_congr rfl fun j _ => by ring_nf
+
+/-- Reflecting the circular indexing negates `rightCode` into `leftCode`. -/
+private theorem leftCode_eq_rightCode_neg (m : ℕ) (c : Fin n → ℕ) (p : Fin n) :
+    leftCode m c p = rightCode m (fun x => c (-x)) (-p) := by
+  rw [rightCode_eq_leftCode_neg]
+  simp
+
+omit [NeZero n] in
+private theorem update_neg (c : Fin n → ℕ) (p : Fin n) (h : ℕ) :
+    (fun x => Function.update c p h (-x)) = Function.update (fun x => c (-x)) (-p) h := by
+  funext x
+  by_cases hx : x = -p
+  · subst hx
+    simp [Function.update]
+  · have hx' : -x ≠ p := fun h' => hx (by rw [← h', neg_neg])
+    simp [Function.update, hx, hx']
+
 private theorem natCast_ne_zero_of_lt {x : ℕ} (h0 : 0 < x) (hx : x < n) : (x : Fin n) ≠ 0 := by
   rw [Ne, Fin.natCast_eq_zero]
   exact fun hdvd => absurd (Nat.le_of_dvd h0 hdvd) (not_le.mpr hx)
@@ -111,11 +132,8 @@ private theorem sub_one_sub_natCast_ne {j : ℕ} (hj : j + 1 < n) (p : Fin n) :
   linear_combination -h
 
 private theorem add_one_add_natCast_ne {j : ℕ} (hj : j + 1 < n) (p : Fin n) :
-    p + 1 + (j : Fin n) ≠ p := by
-  intro h
-  refine natCast_ne_zero_of_lt (Nat.succ_pos j) hj ?_
-  push_cast
-  linear_combination h
+    p + 1 + (j : Fin n) ≠ p :=
+  fun h => sub_one_sub_natCast_ne hj (-p) (by linear_combination -h)
 
 /-- The code below splits off its nearest cell. -/
 private theorem leftCode_succ (m : ℕ) (c : Fin n → ℕ) (p : Fin n) :
@@ -130,12 +148,8 @@ private theorem leftCode_succ (m : ℕ) (c : Fin n → ℕ) (p : Fin n) :
 /-- The code above splits off its nearest cell. -/
 private theorem rightCode_succ (m : ℕ) (c : Fin n → ℕ) (p : Fin n) :
     rightCode (m + 1) c p = c (p + 1) + 3 * rightCode m c (p + 1) := by
-  rw [rightCode, Finset.sum_range_succ', rightCode, Finset.mul_sum, add_comm]
-  congr 1
-  · simp
-  · refine Finset.sum_congr rfl fun j _ => ?_
-    rw [show p + 1 + ((j + 1 : ℕ) : Fin n) = p + 1 + 1 + (j : Fin n) by push_cast; ring, pow_succ]
-    ring
+  rw [rightCode_eq_leftCode_neg, leftCode_succ, show (-p - 1 : Fin n) = -(p + 1) by ring,
+    ← rightCode_eq_leftCode_neg, neg_neg]
 
 /-- The code below does not see a cell it does not reach. -/
 private theorem leftCode_update_of_ne {m : ℕ} {c : Fin n → ℕ} {p q : Fin n} (h : ℕ)
@@ -147,9 +161,9 @@ private theorem leftCode_update_of_ne {m : ℕ} {c : Fin n → ℕ} {p q : Fin n
 /-- The code above does not see a cell it does not reach. -/
 private theorem rightCode_update_of_ne {m : ℕ} {c : Fin n → ℕ} {p q : Fin n} (h : ℕ)
     (hne : ∀ j < m, p + 1 + (j : Fin n) ≠ q) :
-    rightCode m (Function.update c q h) p = rightCode m c p :=
-  Finset.sum_congr rfl fun j hj => by
-    rw [Function.update_of_ne (hne j (Finset.mem_range.mp hj))]
+    rightCode m (Function.update c q h) p = rightCode m c p := by
+  rw [rightCode_eq_leftCode_neg, update_neg, rightCode_eq_leftCode_neg]
+  exact leftCode_update_of_ne h fun j hj h' => hne j hj (by linear_combination -h')
 
 /-- A code below `3 ^ m` has a blank cell at distance `m + 1`. -/
 private theorem leftCode_top_eq_zero {m : ℕ} {c : Fin n → ℕ} {p : Fin n}
@@ -165,58 +179,13 @@ private theorem leftCode_top_eq_zero {m : ℕ} {c : Fin n → ℕ} {p : Fin n}
 private theorem rightCode_top_eq_zero {m : ℕ} {c : Fin n → ℕ} {p : Fin n}
     (h : rightCode (m + 1) c p < 3 ^ m) :
     c (p + 1 + (m : Fin n)) = 0 ∧ rightCode (m + 1) c p = rightCode m c p := by
-  rw [rightCode, Finset.sum_range_succ] at h ⊢
-  have hz : c (p + 1 + (m : Fin n)) = 0 := by
-    by_contra hne
-    have := Nat.le_mul_of_pos_left (3 ^ m) (Nat.pos_of_ne_zero hne)
-    omega
-  exact ⟨hz, by rw [hz, zero_mul, add_zero, rightCode]⟩
+  rw [rightCode_eq_leftCode_neg] at h ⊢
+  simpa [show -(-p - 1 - (m : Fin n)) = p + 1 + (m : Fin n) by ring,
+    ← rightCode_eq_leftCode_neg] using leftCode_top_eq_zero h
 
-/-- **Moving the pointer up** in a window whose `l + 1` cells below and `r` cells above the
-pointer are all its other cells: when the farthest cell below is blank, the cell above becomes the
-head, the written cell is pushed onto the code below, and the code above loses its nearest
-cell. -/
-private theorem window_moveUp {l r : ℕ} (hn : l + 1 + r + 1 = n) {c : Fin n → ℕ}
-    (hd : ∀ x, c x < 3) (p : Fin n) (h : ℕ) (hl : leftCode (l + 1) c p < 3 ^ l) :
-    Function.update c p h (p + 1) = rightCode r c p % 3 ∧
-      leftCode (l + 1) (Function.update c p h) (p + 1) = h + 3 * leftCode (l + 1) c p ∧
-      rightCode r (Function.update c p h) (p + 1) = rightCode r c p / 3 := by
-  obtain ⟨hz, hl'⟩ := leftCode_top_eq_zero hl
-  have hzr : p + 1 + (r : Fin n) = p - 1 - (l : Fin n) := by
-    have h0 : ((l + 1 + r + 1 : ℕ) : Fin n) = 0 := by rw [hn, Fin.natCast_self]
-    push_cast at h0
-    linear_combination h0
-  have hne1 : p + 1 ≠ p := by simpa using add_one_add_natCast_ne (j := 0) (by omega) p
-  refine ⟨?_, ?_, ?_⟩
-  · rw [Function.update_of_ne hne1]
-    cases r with
-    | zero =>
-      have h1 : p + 1 = p - 1 - (l : Fin n) := by simpa using hzr
-      have : c (p + 1) = 0 := by rw [h1, hz]
-      simp [rightCode, this]
-    | succ r =>
-      have := hd (p + 1)
-      rw [rightCode_succ]
-      omega
-  · rw [leftCode_succ, add_sub_cancel_right, Function.update_self,
-      leftCode_update_of_ne h fun j hj => sub_one_sub_natCast_ne (by omega) p, hl']
-  · cases r with
-    | zero => simp [rightCode]
-    | succ r =>
-      have hd1 := hd (p + 1)
-      have htop : Function.update c p h (p + 1 + 1 + (r : Fin n)) = 0 := by
-        rw [Function.update_of_ne, show p + 1 + 1 + (r : Fin n) = p + 1 + ((r + 1 : ℕ) : Fin n) by
-          push_cast; ring, hzr, hz]
-        rw [show p + 1 + 1 + (r : Fin n) = p + 1 + ((r + 1 : ℕ) : Fin n) by push_cast; ring]
-        exact add_one_add_natCast_ne (by omega) p
-      rw [rightCode_succ r c p, rightCode, Finset.sum_range_succ, htop, zero_mul, add_zero,
-        ← rightCode, rightCode_update_of_ne h fun j hj => by
-          rw [show p + 1 + 1 + (j : Fin n) = p + 1 + ((j + 1 : ℕ) : Fin n) by push_cast; ring]
-          exact add_one_add_natCast_ne (by omega) p]
-      omega
-
-/-- **Moving the pointer down**, the mirror image of `window_moveUp`: the farthest cell above
-must be blank. -/
+/-- **Moving the pointer down** in a window whose `l + 1` cells below and `r + 1` cells above the
+pointer are all its other cells: when the farthest cell above is blank, the cell below becomes the
+head, the written cell is pushed onto the code above, and the code below loses its nearest cell. -/
 private theorem window_moveDown {l r : ℕ} (hn : l + 1 + (r + 1) + 1 = n) {c : Fin n → ℕ}
     (hd : ∀ x, c x < 3) (p : Fin n) (h : ℕ) (hr : rightCode (r + 1) c p < 3 ^ r) :
     Function.update c p h (p - 1) = leftCode (l + 1) c p % 3 ∧
@@ -243,6 +212,20 @@ private theorem window_moveDown {l r : ℕ} (hn : l + 1 + (r + 1) + 1 = n) {c : 
     omega
   · rw [rightCode_succ, sub_add_cancel, Function.update_self,
       rightCode_update_of_ne h fun j hj => add_one_add_natCast_ne (by omega) p, hr']
+
+/-- **Moving the pointer up**, the mirror image of `window_moveDown`: the farthest cell below must
+be blank. -/
+private theorem window_moveUp {l r : ℕ} (hn : l + 1 + (r + 1) + 1 = n) {c : Fin n → ℕ}
+    (hd : ∀ x, c x < 3) (p : Fin n) (h : ℕ) (hl : leftCode (l + 1) c p < 3 ^ l) :
+    Function.update c p h (p + 1) = rightCode (r + 1) c p % 3 ∧
+      leftCode (l + 1) (Function.update c p h) (p + 1) = h + 3 * leftCode (l + 1) c p ∧
+      rightCode (r + 1) (Function.update c p h) (p + 1) = rightCode (r + 1) c p / 3 := by
+  have ⟨h₁, h₂, h₃⟩ := window_moveDown (l := r) (r := l) (by omega) (fun x => hd (-x)) (-p) h
+    ((leftCode_eq_rightCode_neg (l + 1) c p).symm ▸ hl)
+  have hp1 : -p - 1 = -(p + 1) := by ring
+  rw [hp1, ← update_neg] at h₁ h₂ h₃
+  simp only [← leftCode_eq_rightCode_neg, ← rightCode_eq_leftCode_neg, neg_neg] at h₁ h₂ h₃
+  exact ⟨h₁, h₃, h₂⟩
 
 /-- **Keeping the pointer**: only the head changes. -/
 private theorem window_stay {l r : ℕ} (hn : l + r + 1 = n) (c : Fin n → ℕ) (p : Fin n) (h : ℕ) :
@@ -387,10 +370,12 @@ private theorem tapeStep_window {l r : ℕ} (hwin : l + 1 + (r + 1) + 1 = 2 ^ b)
       p hv
     simp only [ptrMove, add_zero, tapeStep, h₁, h₂, h₃, ← hhv]
   | pos =>
-    obtain ⟨h₁, h₂, h₃⟩ := window_moveUp (l := l) (r := r + 1) hwin hd p hv hl
+    obtain ⟨h₁, h₂, h₃⟩ := window_moveUp (l := l) (r := r) hwin hd p hv hl
     simp only [ptrMove, tapeStep, h₁, h₂, h₃, ← hhv]
 
-private theorem outputStep_lt {o : ℕ} (ho : o < 3) (e : Option Bool) : outputStep o e < 3 := by
+/-- Output-tag updates preserve any strict upper bound `B ≥ 3`. -/
+theorem outputStep_lt {B o : ℕ} (hB : 3 ≤ B) (ho : o < B) (e : Option Bool) :
+    outputStep o e < B := by
   rcases e with _ | e
   · exact ho
   · simp only [outputStep]
@@ -428,12 +413,10 @@ private theorem Rep.step {l r : ℕ} (hwin : l + 1 + (r + 1) + 1 = 2 ^ b)
   · simp only [nextRegisters, Fin.val_natCast]
     exact (Nat.mod_eq_of_lt ((stateCode_lt _).trans_le hq)).symm
   · simp only [nextRegisters, Fin.val_natCast, ← hF.output]
-    exact (Nat.mod_eq_of_lt (by have := outputStep_lt hout a.output; omega)).symm
+    exact (Nat.mod_eq_of_lt (by have := outputStep_lt le_rfl hout a.output; omega)).symm
   · simp only [nextRegisters, Fin.val_natCast, ← hF.inputPos]
     exact (Nat.mod_eq_of_lt (by have := inputMove_le hpos a.inputTape; omega)).symm
-  · simp only [nextRegisters, hreg t, (htape t).2, Fields.heads]
-  · simp only [nextRegisters, hreg t, (htape t).2, Fields.heads]
-  · simp only [nextRegisters, hreg t, (htape t).2, Fields.heads]
+  all_goals simp only [nextRegisters, hreg t, (htape t).2, Fields.heads]
 
 variable (tm) in
 /-- The start configuration: the machine runs in its initial state with the input head on the

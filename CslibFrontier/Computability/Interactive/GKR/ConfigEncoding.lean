@@ -72,32 +72,34 @@ inductive Slot
 def slotCount : ℕ :=
   2 + bq + 2 + bin + b + k * b + k * 2 ^ b * 2
 
+/-- Decompose `Slot k b bq bin` as an iterated sum-and-product of `Fin` index types. -/
+def slotSumEquiv : Slot k b bq bin ≃
+    ((((((Fin 2 ⊕ Fin bq) ⊕ Fin 2) ⊕ Fin bin) ⊕ Fin b) ⊕ (Fin k × Fin b)) ⊕
+      ((Fin k × Fin (2 ^ b)) × Fin 2)) where
+  toFun
+    | .mode e => .inl (.inl (.inl (.inl (.inl (.inl e)))))
+    | .state e => .inl (.inl (.inl (.inl (.inl (.inr e)))))
+    | .out e => .inl (.inl (.inl (.inl (.inr e))))
+    | .pos e => .inl (.inl (.inl (.inr e)))
+    | .cnt e => .inl (.inl (.inr e))
+    | .ptr t e => .inl (.inr (t, e))
+    | .cell t c e => .inr ((t, c), e)
+  invFun
+    | .inl (.inl (.inl (.inl (.inl (.inl e))))) => .mode e
+    | .inl (.inl (.inl (.inl (.inl (.inr e))))) => .state e
+    | .inl (.inl (.inl (.inl (.inr e)))) => .out e
+    | .inl (.inl (.inl (.inr e))) => .pos e
+    | .inl (.inl (.inr e)) => .cnt e
+    | .inl (.inr (t, e)) => .ptr t e
+    | .inr ((t, c), e) => .cell t c e
+  left_inv s := by cases s <;> rfl
+  right_inv s := by
+    rcases s with (((((e | e) | e) | e) | e) | ⟨t, e⟩) | ⟨⟨t, c⟩, e⟩ <;> rfl
+
 /-- The linear bit-offset numbering of `Slot k b bq bin`: mode, state, output, input position,
 counter, head pointers, and window cells, in that order. -/
 def slotEquiv : Slot k b bq bin ≃ Fin (slotCount k b bq bin) :=
-  let toSum : Slot k b bq bin ≃
-      ((((((Fin 2 ⊕ Fin bq) ⊕ Fin 2) ⊕ Fin bin) ⊕ Fin b) ⊕ (Fin k × Fin b)) ⊕
-        ((Fin k × Fin (2 ^ b)) × Fin 2)) :=
-    { toFun
-        | .mode e => .inl (.inl (.inl (.inl (.inl (.inl e)))))
-        | .state e => .inl (.inl (.inl (.inl (.inl (.inr e)))))
-        | .out e => .inl (.inl (.inl (.inl (.inr e))))
-        | .pos e => .inl (.inl (.inl (.inr e)))
-        | .cnt e => .inl (.inl (.inr e))
-        | .ptr t e => .inl (.inr (t, e))
-        | .cell t c e => .inr ((t, c), e)
-      invFun
-        | .inl (.inl (.inl (.inl (.inl (.inl e))))) => .mode e
-        | .inl (.inl (.inl (.inl (.inl (.inr e))))) => .state e
-        | .inl (.inl (.inl (.inl (.inr e)))) => .out e
-        | .inl (.inl (.inl (.inr e))) => .pos e
-        | .inl (.inl (.inr e)) => .cnt e
-        | .inl (.inr (t, e)) => .ptr t e
-        | .inr ((t, c), e) => .cell t c e
-      left_inv s := by cases s <;> rfl
-      right_inv s := by
-        rcases s with (((((e | e) | e) | e) | e) | ⟨t, e⟩) | ⟨⟨t, c⟩, e⟩ <;> rfl }
-  toSum.trans <|
+  (slotSumEquiv k b bq bin).trans <|
     ((((((finSumFinEquiv.sumCongr (.refl _)).trans finSumFinEquiv).sumCongr (.refl _)).trans
       finSumFinEquiv).sumCongr (.refl _)).trans finSumFinEquiv).sumCongr
         finProdFinEquiv |>.trans finSumFinEquiv |>.sumCongr
@@ -106,6 +108,20 @@ def slotEquiv : Slot k b bq bin ≃ Fin (slotCount k b bq bin) :=
 /-- The number of bit positions of a configuration is `slotCount k b bq bin`. -/
 theorem card_slot : Fintype.card (Slot k b bq bin) = slotCount k b bq bin := by
   simpa using Fintype.card_congr (slotEquiv k b bq bin)
+
+/-- Factor a product over `Slot k b bq bin` by bit-field kind. -/
+theorem prod_slot {k b bq bin : ℕ} {M : Type*} [CommMonoid M] (g : Slot k b bq bin → M) :
+    (∏ j : Slot k b bq bin, g j) =
+      (∏ e : Fin 2, g (.mode e)) *
+      (∏ e : Fin bq, g (.state e)) *
+      (∏ e : Fin 2, g (.out e)) *
+      (∏ e : Fin bin, g (.pos e)) *
+      (∏ e : Fin b, g (.cnt e)) *
+      (∏ t : Fin k, ∏ e : Fin b, g (.ptr t e)) *
+      (∏ t : Fin k, ∏ c : Fin (2 ^ b), ∏ e : Fin 2, g (.cell t c e)) := by
+  rw [← (slotSumEquiv k b bq bin).symm.prod_comp]
+  simp only [Fintype.prod_sum_type, Fintype.prod_prod_type]
+  rfl
 
 @[simp]
 theorem slotEquiv_mode_val (e : Fin 2) :

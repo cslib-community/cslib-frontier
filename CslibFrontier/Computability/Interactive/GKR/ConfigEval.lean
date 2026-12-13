@@ -201,42 +201,6 @@ def viewFactorMod {k : ℕ} (b bq bin W q : ℕ) (u v : List ℕ)
     tapeCellsFactorMod q W (cellBase + t.val * W * 2) (ptrs t) (hs t) (hs' t) u v).prod % q
   ((((((fMode * fState % q) * fOut % q) * fPos % q) * fCnt % q) * fPtr % q) * fCell) % q
 
-private theorem prod_slot {k b bq bin : ℕ} {M : Type*} [CommMonoid M]
-    (g : Slot k b bq bin → M) :
-    (∏ j : Slot k b bq bin, g j) =
-      (∏ e : Fin 2, g (.mode e)) *
-      (∏ e : Fin bq, g (.state e)) *
-      (∏ e : Fin 2, g (.out e)) *
-      (∏ e : Fin bin, g (.pos e)) *
-      (∏ e : Fin b, g (.cnt e)) *
-      (∏ t : Fin k, ∏ e : Fin b, g (.ptr t e)) *
-      (∏ t : Fin k, ∏ c : Fin (2 ^ b), ∏ e : Fin 2, g (.cell t c e)) := by
-  let e : Slot k b bq bin ≃
-      ((((((Fin 2 ⊕ Fin bq) ⊕ Fin 2) ⊕ Fin bin) ⊕ Fin b) ⊕ (Fin k × Fin b)) ⊕
-        ((Fin k × Fin (2 ^ b)) × Fin 2)) :=
-    { toFun
-        | .mode e => .inl (.inl (.inl (.inl (.inl (.inl e)))))
-        | .state e => .inl (.inl (.inl (.inl (.inl (.inr e)))))
-        | .out e => .inl (.inl (.inl (.inl (.inr e))))
-        | .pos e => .inl (.inl (.inl (.inr e)))
-        | .cnt e => .inl (.inl (.inr e))
-        | .ptr t e => .inl (.inr (t, e))
-        | .cell t c e => .inr ((t, c), e)
-      invFun
-        | .inl (.inl (.inl (.inl (.inl (.inl e))))) => .mode e
-        | .inl (.inl (.inl (.inl (.inl (.inr e))))) => .state e
-        | .inl (.inl (.inl (.inl (.inr e)))) => .out e
-        | .inl (.inl (.inl (.inr e))) => .pos e
-        | .inl (.inl (.inr e)) => .cnt e
-        | .inl (.inr (t, e)) => .ptr t e
-        | .inr ((t, c), e) => .cell t c e
-      left_inv s := by cases s <;> rfl
-      right_inv s := by
-        rcases s with (((((i | i) | i) | i) | i) | ⟨t, i⟩) | ⟨⟨t, c⟩, i⟩ <;> rfl }
-  rw [← e.symm.prod_comp]
-  simp only [Fintype.prod_sum_type, Fintype.prod_prod_type]
-  rfl
-
 /-- `viewFactorMod` agrees in `ZMod q` with `∏ j : Slot, (rule f).factor L u v j` at the
 list-decoded coordinates `vecOfList q (slotCount k b bq bin) u` and `v`. -/
 theorem natCast_viewFactorMod {k b bq bin q : ℕ} [NeZero q]
@@ -257,16 +221,9 @@ theorem natCast_viewFactorMod {k b bq bin q : ℕ} [NeZero q]
     natCast_tapeCellsFactorMod]
   refine congrArg₂ (· * ·) (congrArg₂ (· * ·) (congrArg₂ (· * ·) (congrArg₂ (· * ·)
     (congrArg₂ (· * ·) (congrArg₂ (· * ·) ?_ ?_) ?_) ?_) ?_) ?_) ?_
-  · refine Finset.prod_congr rfl fun e _ => ?_
-    simp [LocalRule.factor, rule, IsLocal, encode, ofView, vecOfList]
-  · refine Finset.prod_congr rfl fun e _ => ?_
-    simp [LocalRule.factor, rule, IsLocal, encode, ofView, vecOfList]
-  · refine Finset.prod_congr rfl fun e _ => ?_
-    simp [LocalRule.factor, rule, IsLocal, encode, ofView, vecOfList]
-  · refine Finset.prod_congr rfl fun e _ => ?_
-    simp [LocalRule.factor, rule, IsLocal, encode, ofView, vecOfList]
-  · refine Finset.prod_congr rfl fun e _ => ?_
-    simp [LocalRule.factor, rule, IsLocal, encode, ofView, vecOfList]
+  iterate 5
+    exact Finset.prod_congr rfl fun e _ => by
+      simp [LocalRule.factor, rule, IsLocal, encode, ofView, vecOfList]
   · refine Finset.prod_congr rfl fun t _ => Finset.prod_congr rfl fun e _ => ?_
     simp [LocalRule.factor, rule, IsLocal, encode, ofView, vecOfList, add_assoc]
   · refine Finset.prod_congr rfl fun t _ => Finset.prod_congr rfl fun c _ =>
@@ -306,20 +263,31 @@ private def ptrMoveNat (W p : ℕ) : SignType → ℕ
   | .zero => p
   | .pos => (p + 1) % W
 
+private theorem finNatCast_val {n m : ℕ} [NeZero m] (h : n < m) : ((n : Fin m) : ℕ) = n := by
+  rw [Fin.val_natCast]
+  exact Nat.mod_eq_of_lt h
+
+private theorem finOne_val {m : ℕ} [NeZero m] (h : 1 < m) : (1 : Fin m).val = 1 := by
+  rw [Fin.val_one']
+  exact Nat.mod_eq_of_lt h
+
+private theorem ptrAt_eq {k W : ℕ} (ptrCode : Fin (W ^ k)) :
+    ptrAt W ptrCode.val = fun t => (finFunctionFinEquiv.symm ptrCode t).val :=
+  funext fun t => (finFunctionFinEquiv_symm_apply_val ptrCode t).symm
+
+private theorem two_le_windowBits (S : ℕ) : 2 ≤ 2 ^ windowBits S := by
+  have := le_two_pow_windowBits S
+  omega
+
 private theorem ptrMoveNat_eq {b : ℕ} (hb : 2 ≤ 2 ^ b) (p : Fin (2 ^ b)) (d : SignType) :
     ptrMoveNat (2 ^ b) p.val d = (p + ptrMove d : Fin (2 ^ b)).val := by
-  have h1 : (1 : Fin (2 ^ b)).val = 1 := by
-    rw [Fin.val_one']
-    exact Nat.mod_eq_of_lt (by omega)
+  have h1 : (1 : Fin (2 ^ b)).val = 1 := finOne_val (by omega)
   cases d with
   | zero => simp [ptrMoveNat, ptrMove]
   | pos => simp [ptrMoveNat, ptrMove, Fin.val_add]
   | neg =>
-    have h10 : (1 : Fin (2 ^ b)) ≠ 0 := by
-      intro h
-      have hv := congrArg Fin.val h
-      rw [h1, Fin.val_zero] at hv
-      omega
+    have h10 : (1 : Fin (2 ^ b)) ≠ 0 := fun h => by
+      have := congrArg Fin.val h; rw [h1, Fin.val_zero] at this; omega
     have hneg : (-1 : Fin (2 ^ b)).val = 2 ^ b - 1 := by
       simp only [Fin.val_neg, h10, ↓reduceIte, h1]
     simp [ptrMoveNat, ptrMove, Fin.val_add, hneg]
@@ -340,16 +308,16 @@ private noncomputable def fixedViewTermMod {k : ℕ} {State : Type} [Fintype Sta
     (fv : FixedView k State) (pos cnt ptrCode : ℕ) : ℕ :=
   let ptrs := ptrAt (k := k) W ptrCode
   let hs := fun t => (fv.heads t).val
+  let self := viewFactorMod b bq bin W q.modulus q.u q.v
+    fv.mode.val fv.state.val fv.out.val pos cnt ptrs hs
+    fv.mode.val fv.state.val fv.out.val pos cnt ptrs hs
   if fv.mode.val = 0 then
     if fv.state.val = stateCode (none : Option State) then
       if fv.out.val = 1 then
         viewFactorMod b bq bin W q.modulus q.u q.v
           fv.mode.val fv.state.val fv.out.val pos cnt ptrs hs
           1 fv.state.val fv.out.val pos cnt ptrs hs
-      else
-        viewFactorMod b bq bin W q.modulus q.u q.v
-          fv.mode.val fv.state.val fv.out.val pos cnt ptrs hs
-          fv.mode.val fv.state.val fv.out.val pos cnt ptrs hs
+      else self
     else if hq : ∃ qs : State × (Fin k → Option Bool),
         stateCode (some qs.1) = fv.state.val ∧ ∀ t, symbolCode (qs.2 t) = (fv.heads t).val then
       if pos = 0 ∨ q.input.length < pos then
@@ -358,10 +326,7 @@ private noncomputable def fixedViewTermMod {k : ℕ} {State : Type} [Fintype Sta
         evalActionMod q b bq bin W fv pos cnt ptrCode (tm.tr hq.choose.1 (some true) hq.choose.2)
       else
         evalActionMod q b bq bin W fv pos cnt ptrCode (tm.tr hq.choose.1 (some false) hq.choose.2)
-    else
-      viewFactorMod b bq bin W q.modulus q.u q.v
-        fv.mode.val fv.state.val fv.out.val pos cnt ptrs hs
-        fv.mode.val fv.state.val fv.out.val pos cnt ptrs hs
+    else self
   else if fv.mode.val = 1 then
     if cnt + 1 = W then
       viewFactorMod b bq bin W q.modulus q.u q.v
@@ -371,10 +336,7 @@ private noncomputable def fixedViewTermMod {k : ℕ} {State : Type} [Fintype Sta
       viewFactorMod b bq bin W q.modulus q.u q.v
         fv.mode.val fv.state.val fv.out.val pos cnt ptrs hs
         fv.mode.val fv.state.val fv.out.val pos (cnt + 1) (fun t => (ptrs t + 1) % W) (fun _ => 0)
-  else
-    viewFactorMod b bq bin W q.modulus q.u q.v
-      fv.mode.val fv.state.val fv.out.val pos cnt ptrs hs
-      fv.mode.val fv.state.val fv.out.val pos cnt ptrs hs
+  else self
 
 private noncomputable def fixedViewSumMod {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) (q : ConfigMLEQuery) (b bq bin W P : ℕ)
@@ -429,17 +391,11 @@ private theorem inputAt_eq_branch (w : List Bool) (pos : ℕ) :
         List.getD_eq_getElem _ _ hpos]
       cases w[pos - 1] <;> rfl
 
-private theorem outputStep_lt_four {o : ℕ} (ho : o < 4) (e : Option Bool) : outputStep o e < 4 := by
-  rcases e with _ | b
-  · exact ho
-  · simp only [outputStep]
-    split_ifs <;> omega
-
 private theorem inputMove_lt_two_pow {n p bin : ℕ} (hp : p < 2 ^ bin) (hin : n + 2 ≤ 2 ^ bin)
     (d : SignType) : inputMove n p d < 2 ^ bin := by
   cases d <;> simp only [inputMove] <;> omega
 
-private theorem natCast_evalActionMod {k : ℕ} {State : Type} [Fintype State]
+private theorem evalActionMod_eq {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) (q : ConfigMLEQuery)
     (fv : FixedView k State) (hm0 : fv.mode.val = 0)
     (pos : Fin (2 ^ inputPosBits q.input.length))
@@ -460,39 +416,21 @@ private theorem natCast_evalActionMod {k : ℕ} {State : Type} [Fintype State]
         L'.1.mode.val L'.1.state.val L'.1.out.val L'.1.pos.val L'.1.cnt.val
         (fun t => (L'.1.ptr t).val) (fun t => (L'.2 t).val) := by
   intro ptr c L'
-  have hb2 : 2 ≤ 2 ^ windowBits q.space := by
-    have := le_two_pow_windowBits q.space
-    omega
-  have hptr : ptrAt (2 ^ windowBits q.space) ptrCode.val = fun t => (ptr t).val := by
-    funext t
-    exact (finFunctionFinEquiv_symm_apply_val ptrCode t).symm
-  dsimp only [evalActionMod, L', runStep, c]
+  have hb2 := two_le_windowBits q.space
+  dsimp only [evalActionMod, L', runStep, c, ptr]
   set ha := tm.tr st (inputAt q.input pos.val) s
-  have hst : ((stateCode ha.state : ℕ) : Fin (2 ^ stateBits State)).val = stateCode ha.state := by
-    rw [Fin.val_natCast]
-    exact Nat.mod_eq_of_lt ((stateCode_lt _).trans_le (card_le_two_pow_stateBits State))
-  have hout : ((outputStep fv.out.val ha.output : ℕ) : Fin (2 ^ 2)).val =
-      outputStep fv.out.val ha.output := by
-    rw [Fin.val_natCast]
-    exact Nat.mod_eq_of_lt (outputStep_lt_four fv.out.isLt _)
-  have hpos :
-      ((inputMove q.input.length pos.val ha.inputTape : ℕ) :
-        Fin (2 ^ inputPosBits q.input.length)).val =
-      inputMove q.input.length pos.val ha.inputTape := by
-    rw [Fin.val_natCast]
-    exact Nat.mod_eq_of_lt (inputMove_lt_two_pow pos.isLt (le_two_pow_inputPosBits _) _)
+  have hst := finNatCast_val ((stateCode_lt ha.state).trans_le (card_le_two_pow_stateBits State))
+  have hout := finNatCast_val (outputStep_lt (by decide) fv.out.isLt ha.output)
+  have hpos := finNatCast_val
+    (inputMove_lt_two_pow pos.isLt (le_two_pow_inputPosBits _) ha.inputTape)
   have hwr (t : Fin k) :
       ((((ha.workTapes t).1.elim (fv.heads t).val symbolCode : ℕ) : Fin (2 ^ 2))).val =
         (ha.workTapes t).1.elim (fv.heads t).val symbolCode := by
-    rw [Fin.val_natCast]
-    refine Nat.mod_eq_of_lt ?_
+    refine finNatCast_val ?_
     rcases (ha.workTapes t).1 with _ | sym
     · exact (fv.heads t).isLt
     · exact (symbolCode_lt sym).trans (by decide)
-  have hmv (t : Fin k) : ptrMoveNat (2 ^ windowBits q.space) (ptr t).val (ha.workTapes t).2 =
-      (ptr t + ptrMove (ha.workTapes t).2).val :=
-    ptrMoveNat_eq hb2 (ptr t) (ha.workTapes t).2
-  simp only [hm0, hptr, hst, hout, hpos, hwr, hmv]
+  simp only [hm0, ptrAt_eq, hst, hout, hpos, hwr, ptrMoveNat_eq hb2]
 
 private theorem fixedViewTermMod_eq_viewFactorMod {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) (q : ConfigMLEQuery)
@@ -512,16 +450,8 @@ private theorem fixedViewTermMod_eq_viewFactorMod {k : ℕ} {State : Type} [Fint
         L'.1.mode.val L'.1.state.val L'.1.out.val L'.1.pos.val L'.1.cnt.val
         (fun t => (L'.1.ptr t).val) (fun t => (L'.2 t).val) := by
   intro L L'
-  have hb2 : 2 ≤ 2 ^ windowBits q.space := by
-    have := le_two_pow_windowBits q.space
-    omega
-  have hptr : ptrAt (2 ^ windowBits q.space) ptrCode.val =
-      fun t => (finFunctionFinEquiv.symm ptrCode t).val := by
-    funext t
-    exact (finFunctionFinEquiv_symm_apply_val ptrCode t).symm
-  have h1 : (1 : Fin (2 ^ windowBits q.space)).val = 1 := by
-    rw [Fin.val_one']
-    exact Nat.mod_eq_of_lt (by omega)
+  have hb2 := two_le_windowBits q.space
+  have h1 : (1 : Fin (2 ^ windowBits q.space)).val = 1 := finOne_val (by omega)
   have hm1_val : ((1 : Fin (2 ^ 2)) : ℕ) = 1 := rfl
   have hm2_val : ((2 : Fin (2 ^ 2)) : ℕ) = 2 := rfl
   unfold fixedViewTermMod
@@ -529,32 +459,28 @@ private theorem fixedViewTermMod_eq_viewFactorMod {k : ℕ} {State : Type} [Fint
   by_cases hm0 : fv.mode.val = 0
   · simp only [hm0, ↓reduceIte]
     by_cases hst : fv.state.val = stateCode (none : Option State)
-    · simp only [hst, ↓reduceIte]
-      by_cases ho1 : fv.out.val = 1
-      · simp only [ho1, ↓reduceIte, hptr, hm1_val, hst]
-      · simp only [ho1, ↓reduceIte, hptr, hm0, hst]
+    · by_cases ho1 : fv.out.val = 1 <;>
+        simp only [hst, ho1, ↓reduceIte, ptrAt_eq, hm1_val, hm0]
     · by_cases hvalid : ∃ qs : State × (Fin k → Option Bool),
           stateCode (some qs.1) = fv.state.val ∧ ∀ t, symbolCode (qs.2 t) = (fv.heads t).val
       · simp only [hst, ↓reduceIte, hvalid, ↓reduceDIte]
-        have hstep := natCast_evalActionMod tm q fv hm0 pos cnt ptrCode
-          hvalid.choose.1 hvalid.choose.2
+        have hstep := evalActionMod_eq tm q fv hm0 pos cnt ptrCode hvalid.choose.1 hvalid.choose.2
         rw [inputAt_eq_branch q.input pos.val] at hstep
         simp only [hm0] at hstep
         split_ifs at hstep ⊢ <;> exact hstep
-      · simp only [hst, ↓reduceIte, hvalid, ↓reduceDIte, hptr, hm0]
+      · simp only [hst, ↓reduceIte, hvalid, ↓reduceDIte, ptrAt_eq, hm0]
   · by_cases hm1 : fv.mode.val = 1
     · simp only [hm1, one_ne_zero, ↓reduceIte]
       by_cases hlast : cnt.val + 1 = 2 ^ windowBits q.space
-      · simp only [hlast, ↓reduceIte, hptr, acceptCtrl, hm2_val, Fin.val_zero]
+      · simp only [hlast, ↓reduceIte, ptrAt_eq, acceptCtrl, hm2_val, Fin.val_zero]
       · have hcnt : (cnt + 1).val = cnt.val + 1 := by
-          rw [Fin.val_add, h1]
-          exact Nat.mod_eq_of_lt (by omega)
+          rw [Fin.val_add, h1]; exact Nat.mod_eq_of_lt (by omega)
         have hptr1 (t : Fin k) :
             ((finFunctionFinEquiv.symm ptrCode t + 1 : Fin (2 ^ windowBits q.space))).val =
             ((finFunctionFinEquiv.symm ptrCode t).val + 1) % 2 ^ windowBits q.space := by
           rw [Fin.val_add, h1]
-        simp only [hlast, ↓reduceIte, hptr, hcnt, hptr1, Fin.val_zero, hm1]
-    · simp only [hm0, hm1, ↓reduceIte, hptr]
+        simp only [hlast, ↓reduceIte, ptrAt_eq, hcnt, hptr1, Fin.val_zero, hm1]
+    · simp only [hm0, hm1, ↓reduceIte, ptrAt_eq]
 
 /-- **Algebraic correctness over `ZMod q`**: for every nonzero modulus, `evalConfigMLEMod tm q`
 reduces in `ZMod q.modulus` to the multilinear extension of `MatrixPower.table` of the bit-local
@@ -604,14 +530,6 @@ theorem natCast_evalConfigMLEMod {k : ℕ} {State : Type} [Fintype State]
 section PolyTime
 
 open ComputableInPolyTime
-
-private theorem unary_pow_const {α : Type} {enc : α ↪ List Bool} (n : ℕ) {f : α → ℕ}
-    (hf : ComputableInPolyTime f enc encUnary) :
-    ComputableInPolyTime (fun x => (f x) ^ n) enc encUnary := by
-  induction n with
-  | zero => simpa using (const (encIn := enc) (encOut := encUnary) 1)
-  | succ n ih =>
-    simpa only [pow_succ] using unary_mul' ih hf
 
 /-- Modular bit-equality factor evaluation is polynomial-time. -/
 @[fun_prop]
@@ -714,7 +632,7 @@ private theorem computableInPolyTime_ptrAt {α : Type} {enc : α ↪ List Bool} 
     {W ptrCode : α → ℕ} (hW : ComputableInPolyTime W enc encUnary)
     (hptr : ComputableInPolyTime ptrCode enc encUnary) (t : Fin k) :
     ComputableInPolyTime (fun x => ptrAt (k := k) (W x) (ptrCode x) t) enc encUnary := by
-  have _ := unary_pow_const t.val hW
+  have _ := (unary_pow t.val).comp hW
   realize_ppt [ptrAt]
 
 private theorem computableInPolyTime_ptrMoveNat {α : Type} {enc : α ↪ List Bool}
@@ -827,7 +745,7 @@ private theorem computableInPolyTime_fixedViewSumMod {k : ℕ} {State : Type} [F
   have _ : ∀ {β : Type} {enc : β ↪ List Bool} {q : β → ConfigMLEQuery},
       ComputableInPolyTime q enc encConfigMLEQuery →
       ComputableInPolyTime (fun x => (W (q x)) ^ k) enc encUnary := fun hq =>
-    unary_pow_const k (hW.comp hq)
+    (unary_pow k).comp (hW.comp hq)
   realize_ppt [fixedViewSumMod]
 
 /-- **Native polynomial-time evaluation certificate**: for every fixed deterministic multi-tape
