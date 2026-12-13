@@ -16,7 +16,7 @@ public import Mathlib.Logic.Equiv.Fin.Rotate
 
 Each position has two outgoing arcs and two incoming arcs. Each arc carries one vector
 of reserved slot bits, independently of the number of slots. The cursor-zero positions
-evaluate their bucket factors; the other positions check local relay equalities.
+evaluate their bucket factors. The other positions check local relay equalities.
 
 ## References
 
@@ -38,10 +38,8 @@ abbrev Arc (h : ℕ) := Position h × Bool
 variable {h : ℕ} {S R : Type*}
 local notation "Lane" => Fin (2 ^ h)
 
-/-- Cursor immediately before this position on its cyclic butterfly. -/
-@[expose] def prevCursor (k : Fin h) : Fin h := (finRotate h).symm k
-
-private theorem val_prev {k : Fin h} (hk : k.val ≠ 0) : (prevCursor k).val = k.val - 1 := by
+private theorem val_prev {k : Fin h} (hk : k.val ≠ 0) :
+    ((finRotate h).symm k).val = k.val - 1 := by
   have := k.neZero
   exact coe_finRotate_symm_of_ne_zero (fun e => hk (congrArg Fin.val e))
 
@@ -65,10 +63,10 @@ private theorem across_mask (m : Lane) (k : Fin h) (x : Lane) :
 
 /-- The incoming arc on the named port at this cursor and lane. -/
 @[expose] def incoming (v : Position h) (side : Bool) : Arc h :=
-  ((prevCursor v.1, across (prevCursor v.1) v.2 side), side)
+  (((finRotate h).symm v.1, across ((finRotate h).symm v.1) v.2 side), side)
 
 private theorem target_incoming (v : Position h) (side : Bool) : target (incoming v side) = v := by
-  simp only [incoming, target, prevCursor, Equiv.apply_symm_apply, across_twice]
+  simp only [incoming, target, Equiv.apply_symm_apply, across_twice]
 
 /-- Select the occupied side of each vector slot at the named cursor. -/
 @[expose] def selected (mask : S → Lane) (k : Fin h) (port : Bool → S → Bool) : S → Bool :=
@@ -79,14 +77,15 @@ private theorem target_incoming (v : Position h) (side : Bool) : target (incomin
     (out inc : Bool → S → Bool) : Prop :=
   (∀ s side, side ≠ (mask s).val.testBit v.1.val → out side s = false) ∧
     if v.1.val = 0 then ∀ s, occupied v.2 s = false → selected mask v.1 out s = false
-    else selected mask v.1 out = selected mask (prevCursor v.1) inc
+    else selected mask v.1 out = selected mask ((finRotate h).symm v.1) inc
 
 open scoped Classical in
 private noncomputable def entry [Zero R] [One R] (mask : S → Lane)
     (occupied : Lane → S → Bool) (factor : Lane → (S → Bool) → (S → Bool) → R)
     (v : Position h) (out inc : Bool → S → Bool) : R :=
   if checks mask occupied v out inc then
-    if v.1.val = 0 then factor v.2 (selected mask v.1 out) (selected mask (prevCursor v.1) inc)
+    if v.1.val = 0 then
+      factor v.2 (selected mask v.1 out) (selected mask ((finRotate h).symm v.1) inc)
     else 1
   else 0
 
@@ -103,6 +102,16 @@ noncomputable def network [Zero R] [One R] (mask : S → Lane) (occupied : Lane 
     have hi : (fun b => x (incoming v b)) = fun b => y (incoming v b) :=
       funext fun b => hl (incoming v b) (Or.inr (target_incoming v b))
     rw [ho, hi]
+
+/-- A physical arc starts at the position stored with its port. -/
+theorem network_src [Zero R] [One R] (mask : S → Lane) (occupied : Lane → S → Bool)
+    (factor : Lane → (S → Bool) → (S → Bool) → R) :
+    (network mask occupied factor).src = Prod.fst := by simp only [network]
+
+/-- A physical arc ends at the next cursor on its stay or flip lane. -/
+theorem network_tgt [Zero R] [One R] (mask : S → Lane) (occupied : Lane → S → Bool)
+    (factor : Lane → (S → Bool) → (S → Bool) → R) :
+    (network mask occupied factor).tgt = target := by simp only [network]
 
 open scoped Classical in
 /-- Away from cursor zero the tensor entry is the indicator of the two-port routing checks. -/
@@ -123,7 +132,7 @@ theorem tensor_of_bucket [Zero R] [One R] (mask : S → Lane) (occupied : Lane �
     (network mask occupied factor).tensor v bits =
       if checks mask occupied v (fun b => bits (v, b)) (fun b => bits (incoming v b)) then
         factor v.2 (selected mask v.1 (fun b => bits (v, b)))
-          (selected mask (prevCursor v.1) (fun b => bits (incoming v b)))
+          (selected mask ((finRotate h).symm v.1) (fun b => bits (incoming v b)))
       else 0 := by
   simp only [network, entry, ite_eq_left hv]
 
@@ -136,7 +145,9 @@ theorem card_ports [Zero R] [One R] (mask : S → Lane) (occupied : Lane → S �
   let out : {e : Arc h // e.1 = v} ≃ Bool := {
     toFun := fun e => e.val.2
     invFun := fun b => ⟨(v, b), rfl⟩
-    left_inv := by rintro ⟨⟨x, b⟩, rfl⟩; rfl
+    left_inv := by
+      rintro ⟨⟨x, b⟩, rfl⟩
+      rfl
     right_inv := fun _ => rfl }
   let inc : {e : Arc h // target e = v} ≃ Bool := {
     toFun := fun e => e.val.2
@@ -145,7 +156,7 @@ theorem card_ports [Zero R] [One R] (mask : S → Lane) (occupied : Lane → S �
       rintro ⟨⟨⟨k, l⟩, b⟩, hv⟩
       apply Subtype.ext
       subst v
-      simp only [target, incoming, prevCursor, Equiv.symm_apply_apply, across_twice]
+      simp only [target, incoming, Equiv.symm_apply_apply, across_twice]
     right_inv := fun _ => rfl }
   exact ⟨(Nat.card_congr out).trans (by simp), (Nat.card_congr inc).trans (by simp)⟩
 
@@ -163,7 +174,10 @@ private theorem checks_iff (hh : 0 < h) (mask : S → Lane) (occupied : Lane →
     · intro k j hj lane s
       let dst := nextLane (mask s) k lane
       have hz : j.val ≠ 0 := by omega
-      have hp : prevCursor j = k := Fin.ext (by rw [val_prev hz]; omega)
+      have hp : (finRotate h).symm j = k := by
+        apply Fin.ext
+        rw [val_prev hz]
+        omega
       have he := (ite_eq_right hz ▸ (ok (j, dst)).2)
       have hs := congrFun he s
       simpa [selected, unpack, incoming, hp, across_mask, dst, nextLane_twice] using hs
@@ -179,8 +193,11 @@ private theorem checks_iff (hh : 0 < h) (mask : S → Lane) (occupied : Lane →
       rw [hv]
       exact ok.vacant v.2 s hs
     · rw [ite_eq_right hz]
-      let k := prevCursor v.1
-      have ht : v.1.val = k.val + 1 := by dsimp [k]; rw [val_prev hz]; omega
+      let k := (finRotate h).symm v.1
+      have ht : v.1.val = k.val + 1 := by
+        dsimp [k]
+        rw [val_prev hz]
+        omega
       funext s
       have he := ok.relay k v.1 ht (nextLane (mask s) k v.2) s
       simpa [incoming, selected, across_mask, nextLane_twice, k, unpack] using he
@@ -211,7 +228,7 @@ private theorem product_valid [CommSemiring R] (hh : 0 < h) (mask : S → Lane)
     funext s
     change x (incoming (zero, l) _) s = _
     let last : Fin h := ⟨h - 1, by omega⟩
-    have hv : prevCursor zero = last := by
+    have hv : (finRotate h).symm zero = last := by
       apply (finRotate h).symm_apply_eq.mpr
       cases h with
       | zero => omega
@@ -231,7 +248,7 @@ private theorem product_valid [CommSemiring R] (hh : 0 < h) (mask : S → Lane)
 /-- The contraction of the closed four-incidence tensor network, summing over all arc
 labels, is the original sum of products on bucket bits. Invalid or unoccupied relay
 choices are handled entirely by the local tensor entries. -/
-theorem contraction_network [CommSemiring R] [Fintype S] [DecidableEq S] (hh : 0 < h)
+theorem contraction_network [CommSemiring R] [Fintype (S → Bool)] (hh : 0 < h)
     (mask : S → Lane) (occupied : Lane → S → Bool) [Fintype (BucketBits occupied)]
     (factor : Lane → (S → Bool) → (S → Bool) → R) :
     (network mask occupied factor).contraction =
