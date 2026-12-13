@@ -810,6 +810,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTr
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.ThreeProbe
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen.Asymptotic
 public import CslibFrontier.Algorithms.WordRAM.CSR
+public import CslibFrontier.Computability.WordRAM.DescriptionAppend
 public import CslibFrontier.Computability.Distributed.AtomicCommit.TwoPhaseCommit
 public import CslibFrontier.DataStructure.Rope.Join
 public import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Composition
