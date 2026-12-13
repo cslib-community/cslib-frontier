@@ -140,27 +140,24 @@ section ConcreteKzgTests
 open Cslib.Crypto.BonehBoyenSig Cslib.Crypto.Protocols
 open NNReal
 
+private theorem kzgVerifySingle_srs11 (y π : ZMod 11)
+    (hdec : (3 - y) = π * (7 - 4)) :
+    kzgVerifySingle srs11 3 4 y π = true := by
+  rw [kzgVerifySingle_eq_true_iff]
+  simp only [srs11, KZGSRS.setup, testPairing, PairingGroupFamily.ofSmulGenerator,
+    bilinearOfSmulGenerator_apply, PrimeFieldGroups.primeFields, PrimeOrderGroupFamily.self,
+    smul_eq_mul, mul_one]
+  exact hdec
+
 /-- Concrete single-point KZG equivocation on `testPairing` (`d11`, `τ = 7`, `comm = 3`,
 `point = 4`, `(5, 3)` vs `(8, 2)`). -/
 private theorem kzg_testPairing_singleSrs_equivocation_d11 :
-    let b : KzgBindOutput testPairing d11 := ⟨3, 4, 5, 3, 8, 2⟩
+    let b : testPairing.EvalEquivocation d11 := ⟨3, 4, 5, 3, 8, 2⟩
     isEvalEquivocation testPairing d11 3 7 b = true := by
   intro b
-  have hv1 : kzgVerifySingle srs11 3 4 5 3 = true := by
-    rw [kzgVerifySingle_eq_true_iff]
-    simp only [srs11, KZGSRS.setup, testPairing, PairingGroupFamily.ofSmulGenerator,
-      bilinearOfSmulGenerator_apply, PrimeFieldGroups.primeFields, PrimeOrderGroupFamily.self,
-      smul_eq_mul, mul_one]
-    decide
-  have hv2 : kzgVerifySingle srs11 3 4 8 2 = true := by
-    rw [kzgVerifySingle_eq_true_iff]
-    simp only [srs11, KZGSRS.setup, testPairing, PairingGroupFamily.ofSmulGenerator,
-      bilinearOfSmulGenerator_apply, PrimeFieldGroups.primeFields, PrimeOrderGroupFamily.self,
-      smul_eq_mul, mul_one]
-    decide
   have hne : (5 : ZMod (testPairing.G₀.order d11)) ≠ 8 := by decide
   simp only [isEvalEquivocation, b, Bool.and_eq_true, decide_eq_true_eq]
-  exact ⟨⟨hne, hv1⟩, hv2⟩
+  exact ⟨⟨hne, kzgVerifySingle_srs11 5 3 (by decide)⟩, kzgVerifySingle_srs11 8 2 (by decide)⟩
 
 /-- Non-trivial input-reading KZG binding adversary on `testPairing` that reads the first encoded
 power `inp.powers.getD 0 []` from `QSDHInput` and targets `τ = 0`. -/
@@ -170,9 +167,10 @@ private def kzgSrsReaderAttacker : KzgBindAdversary testPairing :=
 private theorem computableInPolyTime_kzgSrsReaderAttacker :
     ComputableInPolyTime
       (fun x : ℕ × QSDHInput testPairing =>
-        toKzgBindWord x.2.desc ⟨0, 1, 0, 0, 1,
+        PairingGroupFamily.EvalEquivocation.encode x.2.desc ⟨0, 1, 0, 0, 1,
           (ofBits (x.2.powers.getD 0 []) : ZMod x.2.desc.val)⟩)
-      (encProd encUnary (encQSDHInput testPairing)) encKzgBindWord := by
+      (encProd encUnary (encQSDHInput testPairing))
+      PairingGroupFamily.encEvalEquivocationWord := by
   have hd : ComputableInPolyTime (fun x : ℕ × QSDHInput testPairing => x.2.desc)
       (encProd encUnary (encQSDHInput testPairing)) testPairing.G₀.encDesc := by fun_prop
   have hpow : ComputableInPolyTime (fun x : ℕ × QSDHInput testPairing => x.2.powers)
@@ -211,9 +209,10 @@ private theorem computableInPolyTime_kzgSrsReaderAttacker :
     refine h1.of_enc_eq fun x => ?_
     have : Fact (1 < testPairing.G₀.order x.2.desc) := ⟨(testPairing.G₀.prime_order _).one_lt⟩
     exact congrArg encNat (ZMod.val_one (testPairing.G₀.order x.2.desc))
-  refine (encKzgBindWord_mk_polyTime h0 h1val hz h0 h1val hg0).of_enc_eq fun x => ?_
+  refine (PairingGroupFamily.encEvalEquivocationWord_mk_polyTime h0 h1val hz h0 h1val hg0).of_enc_eq
+    fun x => ?_
   have : NeZero (testPairing.G₀.order x.2.desc) := ⟨(testPairing.G₀.prime_order _).ne_zero⟩
-  simp only [toKzgBindWord, ZMod.val_zero]
+  simp only [PairingGroupFamily.EvalEquivocation.encode, ZMod.val_zero]
 
 /-- `kzgSrsReaderAttacker` is strict PPT, reads `inp.powers.getD 0 []`, and breaks both
 `kzgEvalBindingGame` and the reduced `BonehBoyenSig.qsdhGame` on `testPairing` at `d11` with

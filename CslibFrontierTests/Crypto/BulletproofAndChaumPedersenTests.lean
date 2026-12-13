@@ -18,7 +18,6 @@ import CslibFrontier.Crypto.Protocols.BulletproofIPA.Concrete
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.NumberTheory.Bertrand
-import Cslib.Probability.PMF -- shake: keep
 import Mathlib.Tactic.Module
 import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.Ring
@@ -712,28 +711,20 @@ private theorem not_hasIpaWitness_stdIpaGens (F : Type) [Field F] (m : ℕ) :
     simpa [ipaCommit, stdIpaGens, Prod.snd_sum] using hp
   exact one_ne_zero (hz.symm.trans hdot)
 
-/-- Concrete `4`-round information-theoretic IPA soundness in `stdIpaGens F (2 ^ 4)`, paired with
-zero `DLRelation` probability on `ipaDLRelationGame`. -/
+/-- Concrete `4`-round information-theoretic IPA soundness in `stdIpaGens F (2 ^ 4)`. -/
 private theorem ipa_stdBasis_concrete (F : ℕ → Type) [∀ n, Field (F n)] [∀ n, Fintype (F n)]
     [∀ n, DecidableEq (F n)]
     (prover : IpaProver F (fun n => (Fin (2 ^ 4) → F n) × (Fin (2 ^ 4) → F n) × F n)
       (fun _ => 4))
-    (adv : IpaDLAdversary F (fun _ => 4)) (n : ℕ) :
+    (n : ℕ) :
     Game.succProbability (ipaNoWitnessSoundnessGame F
       (fun n => (Fin (2 ^ 4) → F n) × (Fin (2 ^ 4) → F n) × F n)
       (fun _ => 4) (fun n => stdIpaGens (F n) (2 ^ 4)) prover n) ≤
-      (24 : ℝ≥0) / ((Fintype.card (F n) - 1 : ℕ) : ℝ≥0) ∧
-    Game.succProbability (ipaDLRelationGame F
-      (fun n => (Fin (2 ^ 4) → F n) × (Fin (2 ^ 4) → F n) × F n)
-      (fun _ => 4) (fun n => stdIpaGens (F n) (2 ^ 4)) adv n) = 0 := by
-  refine ⟨?_, ?_⟩
-  · simpa using succProbability_ipaNoWitnessSoundnessGame_le_of_noRelation F
-      (fun n => (Fin (2 ^ 4) → F n) × (Fin (2 ^ 4) → F n) × F n)
-      (fun _ => 4) (fun n => stdIpaGens (F n) (2 ^ 4))
-      (fun n => isEmpty_dlRelation_stdIpaGens (F n) (2 ^ 4)) prover n
-  · rw [ipaDLRelationGame_eq_pure_false_of_isEmpty _ _ _ _ _
-      (isEmpty_dlRelation_stdIpaGens (F n) (2 ^ 4)), Game.succProbability]
-    simp
+      (24 : ℝ≥0) / ((Fintype.card (F n) - 1 : ℕ) : ℝ≥0) := by
+  simpa using succProbability_ipaNoWitnessSoundnessGame_le_of_noRelation F
+    (fun n => (Fin (2 ^ 4) → F n) × (Fin (2 ^ 4) → F n) × F n)
+    (fun _ => 4) (fun n => stdIpaGens (F n) (2 ^ 4))
+    prover n (isEmpty_dlRelation_stdIpaGens (F n) (2 ^ 4))
 
 /-- Asymptotic IPA soundness in `4`-round relation-free growing fields (`hGrow`). -/
 private theorem ipa_asymptotic_recovery (F G : ℕ → Type) [∀ n, Field (F n)] [∀ n, Fintype (F n)]
@@ -834,65 +825,6 @@ private theorem ipa_primeOrder_zmod11_one_round_accept_and_extract :
     have hnum : ((1 : ℝ) - 3 / 5) / (1 - 3 / 5) = 1 := by norm_num
     linarith
   exact ⟨hacc, hsum', hexact'⟩
-
-/-- Cheating constant-leaf IPA prover on prime-order `ZMod 11` (`gens.g = ![0, 0], gens.u = 1`):
-`ipaExtractStep` MUST extract a `DLRelation` (never a `.witness`) on `x = ![1, 2, 3, 4]`. -/
-private theorem ipa_primeOrder_zmod11_extracts_dlRelation :
-    let gens : IPAGens (ZMod 11) (ZMod 11) (2 ^ 1) := ⟨![0, 0], ![0, 0], 1⟩
-    let u1 : (ZMod 11)ˣ := 1
-    let u2 : (ZMod 11)ˣ := ⟨2, 6, by decide, by decide⟩
-    let u3 : (ZMod 11)ˣ := ⟨3, 4, by decide, by decide⟩
-    let u4 : (ZMod 11)ˣ := ⟨4, 3, by decide, by decide⟩
-    let x : Fin 4 → (ZMod 11)ˣ := ![u1, u2, u3, u4]
-    let w' : Fin 4 → IPAWitness (ZMod 11) (2 ^ 0) := fun _ => ⟨![1], ![0]⟩
-    ∃ rel : DLRelation gens,
-      ipaExtractStep (k := 0) gens (0 : ZMod 11) ⟨0, 0⟩ x
-          (fun i j => by revert i j; decide) w' (fun j => by
-            have h00 : ∀ k : Fin 2, (![0, 0] : Fin 2 → ZMod 11) k = 0 := fun k => by
-              fin_cases k <;> rfl
-            have hdot : dotProduct (![1] : Fin (2 ^ 0) → ZMod 11) ![0] = 0 := by decide
-            simp only [gens, w', ipaCommit, ipaFoldGenerators, ipaFoldTarget, hdot, leftHalf,
-              rightHalf, h00, smul_eq_mul, mul_zero, zero_mul, add_zero, Finset.sum_const_zero]) =
-        .relation rel := by
-  intro gens u1 u2 u3 u4 x w'
-  have hx : Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2) := fun i j => by
-    revert i j; decide
-  have h00 : ∀ k : Fin 2, (![0, 0] : Fin 2 → ZMod 11) k = 0 := fun k => by fin_cases k <;> rfl
-  have hdot : dotProduct (![1] : Fin (2 ^ 0) → ZMod 11) ![0] = 0 := by decide
-  have hw : ∀ j : Fin 4, ipaCommit (ipaFoldGenerators gens (x j)) (w' j) =
-      ipaFoldTarget (0 : ZMod 11) ⟨0, 0⟩ (x j) := fun j => by
-    simp only [gens, w', ipaCommit, ipaFoldGenerators, ipaFoldTarget, hdot, leftHalf,
-      rightHalf, h00, smul_eq_mul, mul_zero, zero_mul, add_zero, Finset.sum_const_zero]
-  cases hres : ipaExtractStep (k := 0) gens (0 : ZMod 11) ⟨0, 0⟩ x hx w' hw with
-  | relation rel => exact ⟨rel, rfl⟩
-  | witness w _ =>
-    exfalso
-    have hfold := foldWitness_of_ipaExtractStep_eq_witness hres
-    set c0 : ZMod 11 := w.a (leftIdx (0 : Fin 1))
-    set c1 : ZMod 11 := w.a (rightIdx (0 : Fin 1))
-    have ha : ∀ j : Fin 4, ((x j).val) * c0 + ((x j).val)⁻¹ * c1 = 1 := by
-      intro j
-      have hj := congrArg (fun u : IPAWitness (ZMod 11) 1 => u.a 0) (hfold j)
-      dsimp only [w', ipaFoldWitness, leftHalf, rightHalf, Matrix.cons_val_zero] at hj
-      simpa only [Units.val_inv_eq_inv_val] using hj.symm
-    have e0 := ha 0
-    have e1 := ha 1
-    have e2 := ha 2
-    simp only [x, u1, u2, u3, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
-      Units.val_one] at e0 e1 e2
-    have hinv2 : (2 : ZMod 11)⁻¹ = 6 := inv_eq_of_mul_eq_one_right (by decide)
-    have hinv3 : (3 : ZMod 11)⁻¹ = 4 := inv_eq_of_mul_eq_one_right (by decide)
-    have h0 : c0 + c1 = 1 := by simpa using e0
-    have h1 : (2 : ZMod 11) * c0 + (6 : ZMod 11) * c1 = 1 := by simpa [hinv2] using e1
-    have h2 : (3 : ZMod 11) * c0 + (4 : ZMod 11) * c1 = 1 := by simpa [hinv3] using e2
-    have hc1 : (4 : ZMod 11) * c0 = 5 := by
-      calc (4 : ZMod 11) * c0 = 6 * (c0 + c1) - (2 * c0 + 6 * c1) := by ring
-        _ = 5 := by rw [h0, h1]; decide
-    have hc2 : c0 = 3 := by
-      calc c0 = 4 * (c0 + c1) - (3 * c0 + 4 * c1) := by ring
-        _ = 3 := by rw [h0, h2]; decide
-    rw [hc2] at hc1
-    exact (by decide : (4 : ZMod 11) * 3 ≠ 5) hc1
 
 end CslibFrontierTests.Crypto.BulletproofIPAConcrete
 

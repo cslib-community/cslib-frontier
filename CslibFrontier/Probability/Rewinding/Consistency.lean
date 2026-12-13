@@ -209,7 +209,7 @@ theorem le_add_mul_sqrt_disagreement {ε : ℝ}
   have hsqrt := hsum (f := fun s => √(d s)) (fun s => Real.sqrt_nonneg _)
     fun s => Real.sqrt_le_one.mpr (hd s).2
   have hjensen : ∑' s, (first s).toReal * √(d s) ≤ √(∑' s, (first s).toReal * d s) :=
-    Probability.PMF.tsum_mul_sqrt_le_sqrt_tsum_of_le_one first
+    Probability.PMF.tsum_mul_sqrt_le_sqrt_tsum first 1
       (fun s => (hd s).1) fun s => (hd s).2
   rw [toReal_acceptance, toReal_disagreement]
   calc ∑' s, (first s).toReal * p s

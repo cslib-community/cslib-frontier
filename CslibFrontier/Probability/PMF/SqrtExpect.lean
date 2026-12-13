@@ -23,8 +23,6 @@ scores under a `PMF`, factored out of `CslibFrontier.Probability.PMF.Expect` to 
 
 * `Cslib.Probability.PMF.tsum_mul_sqrt_le_sqrt_tsum`: `E[√f] ≤ √E[f]` for a nonnegative score
   bounded by `B`.
-* `Cslib.Probability.PMF.tsum_mul_sqrt_le_sqrt_tsum_of_le_one`: specialization to `[0, 1]`-valued
-  scores.
 -/
 
 public section
@@ -50,11 +48,5 @@ theorem tsum_mul_sqrt_le_sqrt_tsum {α : Type*} (μ : PMF α) {f : α → ℝ} (
     exact (mul_le_mul_iff_of_pos_left (inv_pos.mpr (Real.sqrt_pos.mpr hpos))).mp hle
   · have hzero : ∀ a, f a = 0 := fun a => le_antisymm ((hB a).trans (not_lt.mp hpos)) (h0 a)
     simp [hzero]
-
-/-- Jensen's inequality `E[√f] ≤ √E[f]` for a `[0, 1]`-valued score. -/
-theorem tsum_mul_sqrt_le_sqrt_tsum_of_le_one {α : Type*} (μ : PMF α) {f : α → ℝ}
-    (h0 : ∀ a, 0 ≤ f a) (h1 : ∀ a, f a ≤ 1) :
-    (∑' a, (μ a).toReal * Real.sqrt (f a)) ≤ Real.sqrt (∑' a, (μ a).toReal * f a) :=
-  tsum_mul_sqrt_le_sqrt_tsum μ 1 h0 h1
 
 end Cslib.Probability.PMF

@@ -160,20 +160,10 @@ private theorem vdf_multiplicative_zmod11_concrete
   refine ⟨?_, ?_⟩
   · simpa using succProbability_vdfSoundnessGame_le_of_noSmallOrder
       (fun _ => Multiplicative (ZMod 11)) (fun _ => 2) (fun _ => 11)
-      (fun _ => noSmallOrder_multiplicative_zmod 11) prover n
+      prover n (noSmallOrder_multiplicative_zmod 11)
   · rw [vdfLowOrderGame_eq_pure_false_of_noSmallOrder (fun _ => Multiplicative (ZMod 11))
       (fun _ => 11) adv (noSmallOrder_multiplicative_zmod 11), Game.succProbability]
     simp
-
-/-- Zero-round fork extractor check in `(ZMod 7)ˣ`: `k = 0` emits `(inst.x, 0)`, so
-`vdfLowOrderGame` succeeds with probability `0`. -/
-private theorem vdf_zero_rounds_zmod7 (prover : VdfProver (fun _ => (ZMod 7)ˣ) (fun _ => 0))
-    (n : ℕ) :
-    Game.succProbability (vdfLowOrderGame (fun _ => (ZMod 7)ˣ) (fun _ => 2)
-      (vdfForkExtractor (M := fun _ => 2) prover) n) = 0 := by
-  rw [vdfLowOrderGame_vdfForkExtractor_zero_rounds (fun _ => (ZMod 7)ˣ) (fun _ => 0)
-    (fun _ => 2) prover rfl, Game.succProbability]
-  simp
 
 /-- Genuine order-`2` non-vacuity refutations in `(ZMod 7)ˣ` for exponentially growing even
 challenge space `M n = 2 ^ (n + 1)`: `-1` has exact order `2`, giving probability `≥ 1 / 2` for
@@ -186,8 +176,8 @@ private theorem vdf_orderTwo_zmod7_nonVacuity (n : ℕ) :
           (vdfSoundnessGame (fun _ => (ZMod 7)ˣ) (fun _ => 1) (fun m => 2 ^ (m + 1)))
           (fun _ _ => PMF.pure false) (fun _ => True)) := by
   have hEven : ∀ m, Even (2 ^ (m + 1)) := fun m => ⟨2 ^ m, by rw [pow_succ, mul_two]⟩
-  exact ⟨succProbability_vdfOrderTwoProver_ge (fun _ => (ZMod 7)ˣ) (fun m => 2 ^ (m + 1)) hEven
-      (fun _ => -1) (fun _ => by decide) (fun _ => by decide) n,
+  exact ⟨succProbability_vdfOrderTwoProver_ge (fun _ => (ZMod 7)ˣ) (fun m => 2 ^ (m + 1))
+      (fun _ => -1) n (hEven n) (by decide) (by decide),
     not_vdfProtocol_indistinguishable_orderTwo (fun _ => (ZMod 7)ˣ) (fun m => 2 ^ (m + 1)) hEven
       (fun _ => -1) (fun _ => by decide) (fun _ => by decide)⟩
 

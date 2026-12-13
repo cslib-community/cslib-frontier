@@ -17,21 +17,20 @@ import CslibFrontier.Probability.PMF.ToReal
 /-!
 # Concrete Security and AFK22 Tree Extraction for Bulletproofs IPA
 
-This module lifts the algebraic 4-special-soundness extractor (`IPATree.extract`) and discrete-log
-relation calculus (`DLRelation.ofFold`) of `CslibFrontier.Crypto.Protocols.BulletproofIPA` into:
+This module lifts the algebraic 4-special-soundness extractor (`IPATree.extract`) of
+`CslibFrontier.Crypto.Protocols.BulletproofIPA` into:
 
-1. **Relation-freeness under folding (`noDLRelation_fold`):** propagates
-   `IsEmpty (DLRelation gens)` across folding challenges via `DLRelation.ofFold`.
-2. **AFK22 without-replacement tree extraction (`ipaProtocol`, `ipaExtractFromSeven`,
+1. **AFK22 without-replacement tree extraction (`ipaProtocol`, `ipaExtractFromSeven`,
    `ipa_relaxedSpecialSound`, `ipaTreeExtract`, `ipaTreeExtract_sound`,
    `ipaTreeExtract_prob_ge_sum`, `ipaTreeExtract_prob_ge_exact`,
    `ipaTreeExtract_truncated_half_loss`):** instantiates
    `CslibFrontier.Crypto.Protocols.TreeSpecialSound` with `7` distinct challenges per round
    (yielding `4` challenges with pairwise-distinct squares via `card_units_ge_seven_distinct_sq`),
-   obtaining constructive relaxed special soundness and the linear AFK22 extraction lower bound
+   obtaining noncomputable relaxed special soundness and the linear AFK22 extraction lower bound
    `acceptProb - 6 * k / (|F| - 1) ≤ Pr[extracted]` (and exact multiplicative / Markov-truncated
-   bounds under `8 ≤ |F|`) for arbitrary round counts `k` including `k = O(log n)`.
-3. **Interactive IPA provers & relation-free soundness (`IpaProver`, `ipaAcceptGame`,
+   bounds under `8 ≤ |F|`) for arbitrary round counts `k` including `k = O(log n)` (word-level
+   strict-PPT and `DiscreteLog` reduction integration is tracked in `#12979`).
+2. **Interactive IPA provers & relation-free soundness (`IpaProver`,
    `ipaNoWitnessSoundnessGame`, `ipaProverToInteractive`, `acceptProb_ipaProverToInteractive`,
    `succProbability_ipaNoWitnessSoundnessGame_le_of_noRelation`,
    `ipaInteractive_indistinguishable_of_noRelation`):** links `IpaProver` to
@@ -48,15 +47,13 @@ relation calculus (`DLRelation.ofFold`) of `CslibFrontier.Crypto.Protocols.Bulle
   `ipaProtocol`, `ipaExtractFromSeven`, `ipaTreeExtract`: `TreeSpecialSound` protocol and
   without-replacement AFK22 witness-or-relation extractor for `k`-round Bulletproofs IPA.
 * `Cslib.Crypto.Protocols.BulletproofIPA.IpaProver`, `HasIpaWitness`, `runIpaRounds`,
-  `ipaAcceptGame`, `ipaNoWitnessSoundnessGame`, `IpaDLAdversary`, `ipaDLRelationGame`,
-  `ipaProverToInteractive`: adaptive `k`-round interactive IPA prover and games.
+  `ipaNoWitnessSoundnessGame`, `ipaProverToInteractive`: adaptive `k`-round interactive IPA prover
+  and witnessless soundness game.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.BulletproofIPA.noDLRelation_fold`: relation-freeness is preserved under
-  generator folding.
-* `Cslib.Crypto.Protocols.BulletproofIPA.ipa_relaxedSpecialSound`: constructive `7`-tree relaxed
-  special soundness for `k`-round Bulletproofs IPA.
+* `Cslib.Crypto.Protocols.BulletproofIPA.ipa_relaxedSpecialSound`: `7`-tree relaxed special
+  soundness for `k`-round Bulletproofs IPA.
 * `Cslib.Crypto.Protocols.BulletproofIPA.ipaTreeExtract_sound`,
   `ipaTreeExtract_prob_ge_sum`, `ipaTreeExtract_prob_ge_exact`,
   `ipaTreeExtract_truncated_half_loss`: soundness, unconditional linear AFK22 bound, exact
@@ -75,13 +72,7 @@ namespace Cslib.Crypto.Protocols.BulletproofIPA
 open Cslib.Crypto Cslib.Crypto.Protocols.TreeSpecialSound Cslib.Probability Cslib.Probability.PMF
 open scoped NNReal ENNReal
 
-section RelationLifting
-
-/-- Relation-freeness is preserved under generator folding (`DLRelation.ofFold`). -/
-theorem noDLRelation_fold {F G : Type*} [Field F] [AddCommGroup G] [Module F G] {k : ℕ}
-    (gens : IPAGens F G (2 ^ (k + 1))) (x : Fˣ) (hNo : IsEmpty (DLRelation gens)) :
-    IsEmpty (DLRelation (ipaFoldGenerators gens x)) :=
-  ⟨fun rel => hNo.false rel.ofFold⟩
+section ChallengeUnits
 
 private theorem card_subset_sq_eq_le {F : Type} [Field F] [DecidableEq F] (Sfin : Finset Fˣ)
     (u₀ : Fˣ) :
@@ -142,12 +133,12 @@ private theorem card_units_ge_seven_distinct_sq {F : Type} [Field F]
       | exact hx10.symm | exact hx20.symm | exact hx21.symm
       | exact hx30.symm | exact hx31.symm | exact hx32.symm
 
-end RelationLifting
+end ChallengeUnits
 
 section TreeSpecialSoundExtraction
 
 /-- Predicate asserting that `d` is a nontrivial discrete-log relation for `gens`. -/
-@[expose] def IsNontrivialDLRelation {F G : Type*} [Field F] [AddCommGroup G] [Module F G]
+@[expose] def IsNontrivialDLRelation {F G : Type*} [CommSemiring F] [AddCommGroup G] [Module F G]
     {m : ℕ} (gens : IPAGens F G m) (d : IPABasisDecomp F m) : Prop :=
   ((∃ i, d.a i ≠ 0) ∨ (∃ i, d.b i ≠ 0) ∨ d.z ≠ 0) ∧ ipaBasisCommit gens d = 0
 
@@ -217,8 +208,9 @@ private theorem ipaTreeOfSeven_accepts {F G : Type} [Field F] [Fintype F] [Decid
     exact ipaTreeOfSeven_accepts m _ _ _ hchild
 
 open Classical in
-/-- Constructive extractor mapping a `7`-branching `k`-round IPA `TranscriptTree` to either an
-`IPAWitness` or a nontrivial `IPABasisDecomp` relation via `IPATree.extract`. -/
+/-- Noncomputable extractor mapping a `7`-branching `k`-round IPA `TranscriptTree` to either an
+`IPAWitness` or a nontrivial `IPABasisDecomp` relation via `IPATree.extract` (`Classical.choose`
+witness selection; word-level strict-PPT certification is tracked in `#12979`). -/
 noncomputable def ipaExtractFromSeven (F G : Type) [Field F] [Fintype F] [DecidableEq F]
     [AddCommGroup G] [Module F G] (k : ℕ) (inst : IPAGens F G (2 ^ k) × G)
     (t : TranscriptTree (F × F) (ipaRounds F G k) (List.replicate k 7)) :
@@ -231,7 +223,8 @@ noncomputable def ipaExtractFromSeven (F G : Type) [Field F] [Fintype F] [Decida
   else
     .inl ⟨0, 0⟩
 
-/-- `k`-round Bulletproofs IPA satisfies constructive `7`-tree relaxed special soundness. -/
+/-- `k`-round Bulletproofs IPA satisfies `7`-tree relaxed special soundness (via
+`ipaExtractFromSeven`). -/
 theorem ipa_relaxedSpecialSound (F G : Type) [Field F] [Fintype F] [DecidableEq F]
     [AddCommGroup G] [Module F G] (k : ℕ) :
     RelaxedSpecialSound (fun inst w => ipaCommit inst.1 w = inst.2)
@@ -256,8 +249,7 @@ theorem ipa_relaxedSpecialSound (F G : Type) [Field F] [Fintype F] [DecidableEq 
   treeExtractWith (ipaProtocol F G k) (by simp [ipaProtocol, ipaRounds])
     (ipaExtractFromSeven F G k) inst P
 
-/-- Additive AFK22 knowledge error for `k`-round `7`-branching IPA equals `6 * k / (|F| - 1)`. -/
-theorem ipaKnowledgeErrorSum_eq (F G : Type) [Field F] [Fintype F] [DecidableEq F] (k : ℕ) :
+private theorem ipaKnowledgeErrorSum_eq (F G : Type) [Field F] [Fintype F] [DecidableEq F] (k : ℕ) :
     knowledgeErrorSum (ipaRounds F G k) (List.replicate k 7) =
       (6 * k : ℝ) / ((Fintype.card F - 1 : ℕ) : ℝ) := by
   induction k with
@@ -417,16 +409,6 @@ theorem acceptProb_ipaProverToInteractive {F G S : Type} [Field F] [Fintype F] [
       (ipaFoldGenerators gens x) (ipaFoldTarget P p.1 x)
 
 open Classical in
-/-- Acceptance probability game for an interactive `k n`-round IPA prover against `gens n`. -/
-@[expose] noncomputable def ipaAcceptGame (F G : ℕ → Type) [∀ n, Field (F n)]
-    [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)] [∀ n, AddCommGroup (G n)]
-    [∀ n, Module (F n) (G n)]
-    (k : ℕ → ℕ) (gens : ∀ n, IPAGens (F n) (G n) (2 ^ k n)) (prover : IpaProver F G k)
-    (n : ℕ) : Game := do
-  let ⟨s, P⟩ ← prover.init n
-  runIpaRounds (prover.roundStep n) (prover.final n) (k n) s (gens n) P
-
-open Classical in
 /-- Interactive `k n`-round IPA witnessless-soundness game for non-surjective, relation-free
 generator families (`IsEmpty (DLRelation (gens n))`): prover wins iff it opens a commitment `P`
 with no valid IPA witness (`¬ HasIpaWitness (gens n) P`). In prime-order cryptographic groups
@@ -441,98 +423,16 @@ unsatisfiable; use `ipaTreeExtract` there instead. -/
   let ok ← runIpaRounds (prover.roundStep n) (prover.final n) (k n) s (gens n) P
   return ok && decide (¬ HasIpaWitness (gens n) P)
 
-/-- Discrete-log relation search adversary against `gens n`. -/
-abbrev IpaDLAdversary (F : ℕ → Type) (k : ℕ → ℕ) : Type :=
-  (n : ℕ) → PMF (IPABasisDecomp (F n) (2 ^ k n))
-
-open Classical in
-/-- Checks whether `d` is a nontrivial discrete-log relation for `gens n`. -/
-@[expose] noncomputable def ipaDLRelationGame (F G : ℕ → Type) [∀ n, Field (F n)]
-    [∀ n, AddCommGroup (G n)] [∀ n, Module (F n) (G n)]
-    (k : ℕ → ℕ) (gens : ∀ n, IPAGens (F n) (G n) (2 ^ k n))
-    (adversary : IpaDLAdversary F k) (n : ℕ) : Game := do
-  let d ← adversary n
-  return decide (IsNontrivialDLRelation (gens n) d)
-
-open Classical in
-private theorem noRelation_at_most_six_witnesses {F G : Type} [Field F] [Fintype F]
-    [DecidableEq F] [AddCommGroup G] [Module F G] {m : ℕ} (gens : IPAGens F G (2 ^ (m + 1)))
-    (hNo : IsEmpty (DLRelation gens)) (P : G) (hNoW : ¬ HasIpaWitness gens P)
-    (round : IPARound G) :
-    (Finset.univ.filter fun x : Fˣ =>
-      HasIpaWitness (ipaFoldGenerators gens x) (ipaFoldTarget P round x)).card ≤ 6 := by
-  by_contra hlt
-  have hge : 7 ≤ (Finset.univ.filter fun x : Fˣ =>
-      HasIpaWitness (ipaFoldGenerators gens x) (ipaFoldTarget P round x)).card := by omega
-  obtain ⟨x, hxMem, hxPair⟩ := card_units_ge_seven_distinct_sq _ hge
-  have hw : ∀ j : Fin 4, ∃ w : IPAWitness F (2 ^ m),
-      ipaCommit (ipaFoldGenerators gens (x j)) w = ipaFoldTarget P round (x j) :=
-    fun j => (Finset.mem_filter.mp (hxMem j)).2
-  cases hres : ipaExtractStep gens P round x hxPair (fun j => (hw j).choose)
-      (fun j => (hw j).choose_spec) with
-  | witness w hP => exact hNoW ⟨w, hP⟩
-  | relation rel => exact hNo.false rel
-
-open Classical in
-private theorem runIpaRounds_succProbability_le_noRelation {F G S : Type} [Field F] [Fintype F]
-    [DecidableEq F] [AddCommGroup G] [Module F G]
-    (roundStep : ℕ → S → PMF (IPARound G × (Fˣ → S))) (final : S → PMF (F × F)) :
-    ∀ (rem : ℕ) (s : S) (gens : IPAGens F G (2 ^ rem)) (P : G),
-      IsEmpty (DLRelation gens) → ¬ HasIpaWitness gens P →
-      (runIpaRounds roundStep final rem s gens P true).toReal ≤
-        (6 * rem : ℝ) / ((Fintype.card F - 1 : ℕ) : ℝ)
-  | 0, s, gens, P, _, hNoW => by
-    have hzero : runIpaRounds roundStep final 0 s gens P true = 0 := by
-      simp only [runIpaRounds, monad_bind_eq_bind, monad_pure_eq_pure, PMF.bind_apply,
-        PMF.pure_apply, tsum_eq_zero_iff]
-      intro ⟨a, b⟩
-      split_ifs with h
-      · exact absurd (true_eq_decide_iff.mp h) fun h' => hNoW ⟨_, h'⟩
-      · exact mul_zero _
-    simp [hzero]
-  | m + 1, s, gens, P, hNo, hNoW => by
-    have hqr : (0 : ℝ) < (Fintype.card Fˣ : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
-    have hcard_eq : Fintype.card Fˣ = Fintype.card F - 1 := Fintype.card_units F
-    simp only [runIpaRounds, monad_bind_eq_bind]
-    rw [bind_apply_toReal_tsum]
-    refine tsum_toReal_mul_le_of_support (roundStep (m + 1) s)
-      (summable_toReal_mul_of_abs_le _ _ (C := 1) fun _ _ =>
-        (abs_of_nonneg ENNReal.toReal_nonneg).trans_le (toReal_apply_le_one _ _)) fun p _ => ?_
-    rw [toReal_uniformOfFintype_bind_apply, Fintype.expect_eq_sum_div_card, ← hcard_eq]
-    let Sfin := Finset.univ.filter fun x : Fˣ =>
-      HasIpaWitness (ipaFoldGenerators gens x) (ipaFoldTarget P p.1 x)
-    have hcard : (Sfin.card : ℝ) ≤ 6 :=
-      Nat.cast_le.mpr (noRelation_at_most_six_witnesses gens hNo P hNoW p.1)
-    have hsum : ∑ x : Fˣ, (runIpaRounds roundStep final m (p.2 x) (ipaFoldGenerators gens x)
-        (ipaFoldTarget P p.1 x) true).toReal ≤
-        6 + (Fintype.card Fˣ : ℝ) * ((6 * m : ℝ) / (Fintype.card Fˣ : ℝ)) := by
-      have h1 : ∑ x : Fˣ, (runIpaRounds roundStep final m (p.2 x) (ipaFoldGenerators gens x)
-          (ipaFoldTarget P p.1 x) true).toReal ≤
-          ∑ x : Fˣ, ((if x ∈ Sfin then (1 : ℝ) else 0) + (6 * m : ℝ) / (Fintype.card Fˣ : ℝ)) :=
-        Finset.sum_le_sum fun x _ => by
-          by_cases hx : x ∈ Sfin
-          · simp only [hx, ↓reduceIte]
-            exact (toReal_apply_le_one _ _).trans (le_add_of_nonneg_right (by positivity))
-          · simp only [hx, ↓reduceIte, zero_add, hcard_eq]
-            exact runIpaRounds_succProbability_le_noRelation roundStep final m (p.2 x)
-              (ipaFoldGenerators gens x) (ipaFoldTarget P p.1 x) (noDLRelation_fold gens x hNo)
-              (by simpa [Sfin] using hx)
-      rw [Finset.sum_add_distrib, Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter,
-        Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at h1
-      linarith
-    exact (div_le_div_of_nonneg_right hsum hqr.le).trans_eq
-      (by field_simp [hqr.ne']; push_cast; ring)
-
 open Classical in
 /-- **Information-theoretic soundness in relation-free modules:** whenever `gens n` admits no
 nontrivial discrete-log relation (`IsEmpty (DLRelation (gens n))`, possible when module dimension
-exceeds the generator count; never in prime-order groups with `≥ 2` generators), every adaptive
+is at least the generator count; never in prime-order groups with `≥ 2` generators), every adaptive
 `k n`-round prover wins `ipaNoWitnessSoundnessGame` with probability at most
 `6 * k n / (Fintype.card (F n) - 1)`. -/
 theorem succProbability_ipaNoWitnessSoundnessGame_le_of_noRelation (F G : ℕ → Type)
     [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)] [∀ n, AddCommGroup (G n)]
     [∀ n, Module (F n) (G n)] (k : ℕ → ℕ) (gens : ∀ n, IPAGens (F n) (G n) (2 ^ k n))
-    (hNo : ∀ n, IsEmpty (DLRelation (gens n))) (prover : IpaProver F G k) (n : ℕ) :
+    (prover : IpaProver F G k) (n : ℕ) (hNo : IsEmpty (DLRelation (gens n))) :
     Game.succProbability (ipaNoWitnessSoundnessGame F G k gens prover n) ≤
       ((6 * k n : ℕ) : ℝ≥0) / ((Fintype.card (F n) - 1 : ℕ) : ℝ≥0) := by
   refine NNReal.coe_le_coe.mp ?_
@@ -550,23 +450,33 @@ theorem succProbability_ipaNoWitnessSoundnessGame_le_of_noRelation (F G : ℕ �
   · simp only [hH, not_false_eq_true, decide_true, Bool.and_true, PMF.pure_apply_self,
       PMF.pure_apply_of_ne false true (by decide), ENNReal.toReal_one, ENNReal.toReal_zero,
       mul_one, mul_zero, add_zero]
-    simpa [Nat.cast_mul, Nat.cast_ofNat] using
-      runIpaRounds_succProbability_le_noRelation (prover.roundStep n) (prover.final n)
-        (k n) x.1 (gens n) x.2 (hNo n) hH
-
-open Classical in
-/-- In any relation-free module (`IsEmpty (DLRelation (gens n))`), `ipaDLRelationGame` always
-returns `false`. -/
-theorem ipaDLRelationGame_eq_pure_false_of_isEmpty (F G : ℕ → Type) [∀ n, Field (F n)]
-    [∀ n, AddCommGroup (G n)] [∀ n, Module (F n) (G n)] (k : ℕ → ℕ)
-    (gens : ∀ n, IPAGens (F n) (G n) (2 ^ k n)) (adv : IpaDLAdversary F k) {n : ℕ}
-    (hNo : IsEmpty (DLRelation (gens n))) :
-    ipaDLRelationGame F G k gens adv n = PMF.pure false := by
-  have hfalse : ∀ d : IPABasisDecomp (F n) (2 ^ k n), ¬ IsNontrivialDLRelation (gens n) d :=
-    fun d ⟨hn, hz⟩ => hNo.false ⟨d, hn, hz⟩
-  simp only [ipaDLRelationGame, monad_bind_eq_bind, monad_pure_eq_pure]
-  conv_lhs => arg 2; ext d; rw [decide_eq_false (hfalse d)]
-  exact PMF.bind_const _ _
+    let P_int := ipaProverToInteractive (prover.roundStep n) (prover.final n) (k n) x.1
+    have hacc := acceptProb_ipaProverToInteractive (prover.roundStep n) (prover.final n)
+      (k n) x.1 (gens n) x.2
+    have hge := ipaTreeExtract_prob_ge_sum (F n) (G n) (k n) (gens n, x.2) P_int
+    have hzero : ((ipaTreeExtract (F n) (G n) (k n) (gens n, x.2) P_int).map
+        (fun r => r.1.isSome) true).toReal = 0 := by
+      have hmap : (ipaTreeExtract (F n) (G n) (k n) (gens n, x.2) P_int).map
+          (fun r => r.1.isSome) true = 0 := by
+        rw [PMF.map_apply, tsum_eq_zero_iff]
+        rintro ⟨ot, cost⟩
+        cases ot with
+        | none => simp
+        | some res =>
+          by_cases hsup : (some res, cost) ∈
+              (ipaTreeExtract (F n) (G n) (k n) (gens n, x.2) P_int).support
+          · exfalso
+            have hsnd := ipaTreeExtract_sound (F n) (G n) (k n) (gens n, x.2) P_int hsup
+            cases res with
+            | inl w => exact hH ⟨w, hsnd⟩
+            | inr d => exact hNo.false ⟨d, hsnd.1, hsnd.2⟩
+          · rw [PMF.mem_support_iff, not_not] at hsup
+            simp [hsup]
+      simp [hmap]
+    have hle : (runIpaRounds (prover.roundStep n) (prover.final n) (k n) x.1 (gens n) x.2
+        true).toReal ≤ (6 * (k n : ℝ)) / ((Fintype.card (F n) - 1 : ℕ) : ℝ) := by
+      linarith
+    simpa [Nat.cast_mul, Nat.cast_ofNat] using hle
 
 /-- **Information-theoretic asymptotic soundness in relation-free modules:** whenever `gens n`
 admits no nontrivial discrete-log relation (`dim_F G ≥ 2 * 2 ^ k n + 1`; false in prime-order
@@ -584,7 +494,7 @@ theorem ipaInteractive_indistinguishable_of_noRelation (F G : ℕ → Type) [∀
   intro prover _
   exact negligible_of_le hNegl fun n => by
     simpa only [Game.advantage_pure_false] using
-      succProbability_ipaNoWitnessSoundnessGame_le_of_noRelation F G k gens hNo prover n
+      succProbability_ipaNoWitnessSoundnessGame_le_of_noRelation F G k gens prover n (hNo n)
 
 end InteractiveSoundness
 
