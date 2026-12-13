@@ -65,10 +65,10 @@ reply-length caps `limit : ℕ → ℕ`, fixed `n`-party static corruption, pull
   `Cslib.ProbOracleComp.closeTo_runWith_lowerWith_of_inv`,
   `Cslib.ProbOracleComp.closeTo_runWith_lowerWith`: unconditional truncated semantics and
   `Q * δ` all-events `CloseTo` reply-truncation tail bounds.
-* `Cslib.Crypto.Protocols.UC.wordInterfaceLoweredGame_encodeOracle_indistinguishableWithin_of_fit`,
-  `Cslib.Crypto.Protocols.UC.wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_fit`,
-  `Cslib.Crypto.Protocols.UC.wordInterfaceLoweredGame_encodeOracle_indistinguishableWithin_of_tail`,
-  `Cslib.Crypto.Protocols.UC.wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_tail`:
+* `Crypto.Protocols.UC.wordInterfaceLoweredGame_encodeOracle_indistinguishableWithin_of_fit`,
+  `Crypto.Protocols.UC.wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_fit`,
+  `Crypto.Protocols.UC.wordInterfaceLoweredGame_encodeOracle_indistinguishableWithin_of_tail`,
+  `Crypto.Protocols.UC.wordInterfaceLoweredGame_functionOracle_indistinguishableWithin_of_tail`:
   `0`-error exact and `q * δ` tail-bounded `Game.IndistinguishableWithin` transfers.
 * `Cslib.Crypto.Protocols.UC.wordProgramGame_encodeOracle_eq_functionOracle`,
   `Cslib.Crypto.Protocols.UC.wordProgramGame_encodeOracle_to_functionOracle`,
