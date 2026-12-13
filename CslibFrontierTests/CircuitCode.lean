@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.Check
 import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
+import CslibFrontier.Computability.Circuit.Arithmetic.PIT.CoRP
 import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.Certificate
 import CslibFrontier.Computability.Circuit.Boolean.Tseitin
@@ -23,7 +24,8 @@ Concrete codes, decoding boundaries, evaluation, certificates, CircuitValue, Cir
 generic binary-arity code checking, prefix-hardwiring, and Tseitin CNF satisfiability, plus the
 restricted-axiom guard for `Circuit.ofCode_code`, and integer arithmetic circuit codes: checking
 and decoding with constants of unbounded length, `IntPIT` membership, evaluation modulo a runtime
-modulus, and a family without circuits of polynomial bit size.
+modulus, a family without circuits of polynomial bit size, the `2 ^ size` formal degree bound,
+and `PIT` / `IntPIT` membership in `coRP` and `BPP`.
 -/
 
 namespace Cslib.Complexity.Tests.CircuitCode
@@ -348,5 +350,52 @@ example : ¬ (⟨fun n => 2 ^ n, fun _ => 0⟩ : PolynomialFamily ℤ).HasPolyBi
   fun h => by
     obtain ⟨n, hn⟩ := h.polynomiallyBounded_vars.eventually_lt_two_pow.exists
     exact lt_irrefl _ hn
+
+/-! ### Formal degree bound and PIT in `coRP` / `BPP` -/
+
+-- The `2 ^ size` formal total-degree bound is sharp: `3` squaring gates reach degree `8 = 2 ^ 3`.
+example : ∃ c : Circuit (arithSignature ℚ) 1 1,
+    c.size = 3 ∧ (c.polynomial 0).totalDegree = 2 ^ c.size := by
+  obtain ⟨c, hc, hs⟩ := exists_circuit_pow_two_pow (K := ℚ) 3
+  have hdeg : (c.polynomial 0).totalDegree = 8 := by
+    rw [hc]
+    simp [powTwoPowFamily, MvPolynomial.totalDegree_X_pow]
+  have hle := c.totalDegree_polynomial_le_two_pow 0
+  have hsize : c.size = 3 := by
+    have : 8 ≤ 2 ^ c.size := hdeg ▸ hle
+    have : 3 ≤ c.size := by
+      by_contra hlt
+      have : c.size ≤ 2 := by omega
+      have : 2 ^ c.size ≤ 4 := (Nat.pow_le_pow_right (by omega) this).trans (by norm_num)
+      omega
+    omega
+  exact ⟨c, hsize, by rw [hdeg, hsize]; norm_num⟩
+
+-- Both rational `PIT` and integer `IntPIT` lie in `coRP` and `BPP`, with concrete yes/no instances
+-- (including a rational cancellation circuit with non-unit denominators).
+example :
+    PIT ∈ Complexity.coRP (encRatArithCircuit 1) ∧
+      PIT ∈ Complexity.BPP (encRatArithCircuit 1) ∧
+      IntPIT ∈ Complexity.coRP (encIntArithCircuit 1) ∧
+      IntPIT ∈ Complexity.BPP (encIntArithCircuit 1) :=
+  ⟨PIT_mem_coRP, PIT_mem_BPP, IntPIT_mem_coRP, IntPIT_mem_BPP⟩
+
+example :
+    let c : Circuit (arithSignature ℚ) 1 1 :=
+      (Circuit.oneGate (σ := arithSignature ℚ) .add ![0, 1]).comp
+        (Circuit.pi ![
+          (Circuit.oneGate (σ := arithSignature ℚ) .mul ![0, 1]).comp
+            (Circuit.pi ![Circuit.wiring _ fun _ => 0,
+              Circuit.oneGate (.const (1 / 3 : ℚ)) Fin.elim0]),
+          (Circuit.oneGate (σ := arithSignature ℚ) .mul ![0, 1]).comp
+            (Circuit.pi ![Circuit.wiring _ fun _ => 0,
+              Circuit.oneGate (.const (-1 / 3 : ℚ)) Fin.elim0])])
+    (⟨1, c⟩ : Σ n, Circuit (arithSignature ℚ) n 1) ∈ PIT ∧
+      (⟨1, Circuit.wiring _ id⟩ : Σ n, Circuit (arithSignature ℚ) n 1) ∉ PIT := by
+  intro c
+  refine ⟨(mem_PIT_iff_forall_eval_zero c).mpr fun x => ?_, fun h =>
+    one_ne_zero ((mem_PIT_iff_forall_eval_zero _).mp h fun _ => 1)⟩
+  simp [c, arithInterpretation, arithInterpretationWith]
+  ring
 
 end CslibFrontierTests.IntArithCircuitCode
