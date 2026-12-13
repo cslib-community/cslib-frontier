@@ -7,8 +7,13 @@ Authors: Karn Seth, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.DistributedConcrete
+import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
+import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Tactic.ENNRealToNNReal
+import Mathlib.Tactic.NormNum
 
 /-!
 # UC distributed protocol and machine closeness tests
@@ -1269,3 +1274,888 @@ example (mem : PartyMemory) (κ : ℕ) (z : List Bool) :
       ((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)) hlt⟩
 
 end CslibFrontierTests.Crypto.UCDistributedConcreteBounds
+
+/-!
+## Concrete UC machine-linking query-budget algebra and sharpness tests
+
+Consolidated tests exercising `CslibFrontier.Crypto.Protocols.UC.LinkingConcrete` through
+ordinary `import` (`0` new non-private test exports, `0` `import all`), covering:
+
+1. Tight `max t 1` lifting, `liftLeft_id` / `liftLeft_comp` / `link_liftRight_liftRightProgram`,
+   `link_comp_assoc` / `run_comp_assoc` / `run_id_comp`, `IsExtQueryBounded`, and `LinkMapsWithin`.
+2. State-map transport (`eval_run_map_state`, `comp_right_eval_run_map_state`) and `0`-query
+   private-coin invariance (`eval_run_eq_of_isQueryBounded_zero`).
+3. Concrete `< 1` closeness-through-linking (`3 / 8 < 1` at `qZ = 2`) and `machineWinGame`
+   transfers.
+4. Sharpness separation 1 (`qM = 3`, `qZ = 2`, `qM * qZ = 6`): exact `0` advantage below `6`
+   queries (`k = 5`) vs exact `advantage = 1` at `(qM = 3, qZ = 2)` refuting `1 / 2`.
+5. Sharpness separation 2 (`1`-query state isolation vs `2`-query stateful leakage): exact `0`
+   advantage at `1` query vs exact `advantage = 1` at `2` queries refuting `1 / 2`.
+-/
+
+section
+
+namespace CslibFrontierTests.Crypto.ConcreteUcLinking
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
+open scoped ENNReal NNReal
+
+private abbrev BitSpec : Unit → Type := fun _ => Bool
+
+private noncomputable abbrev eps16 : ℝ≥0 := (16 : ℝ≥0)⁻¹
+
+private def constFalseMachine (ι : Type) : Machine OracleSpec.empty (fun _ : ι => Bool) where
+  State := Unit
+  init := pure ()
+  handle _ := fun s => pure (false, s)
+
+private def repeatQuery : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool
+  | 0 => pure false
+  | k + 1 => do
+    let b ← ProbOracleComp.query ()
+    let rest ← repeatQuery k
+    pure (b || rest)
+
+private def repeatMachine (qM : ℕ) :
+    Machine (fun _ : Unit => Bool) (fun _ : Unit => Bool) where
+  State := Unit
+  init := pure ()
+  handle _ := StateT.lift (repeatQuery qM)
+
+private def repeatCaller (qZ : ℕ) : ℕ → ProbOracleComp (fun _ : Unit => Bool) Bool :=
+  fun _ => repeatQuery qZ
+
+private def thresholdMachine (N : ℕ) : Machine OracleSpec.empty (fun _ : Unit => Bool) where
+  State := ℕ
+  init := pure 0
+  handle _ := fun s => pure (decide (N ≤ s + 1), s + 1)
+
+private theorem repeatQuery_isQueryBounded (k : ℕ) :
+    OracleComp.IsQueryBounded (repeatQuery k) k := by
+  induction k with
+  | zero => exact OracleComp.IsCostBounded.pure false 0
+  | succ k ih =>
+    have h : OracleComp.IsQueryBounded (repeatQuery (k + 1)) (1 + (k + 0)) :=
+      (OracleComp.IsCostBounded.query (cost := fun _ => 1)
+        (spec := probOracleSpec (fun _ : Unit => Bool)) (Sum.inr ())).bind fun b =>
+          ih.bind fun rest => OracleComp.IsCostBounded.pure (b || rest) 0
+    simpa [Nat.add_comm] using h
+
+private theorem repeatMachine_isBounded (qM : ℕ) : (repeatMachine qM).IsBounded qM := by
+  refine ⟨OracleComp.IsCostBounded.pure () qM, fun _ s => ?_⟩
+  change OracleComp.IsQueryBounded ((StateT.lift (repeatQuery qM)).run s) qM
+  rw [StateT.run_lift, bind_pure_comp]
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (repeatQuery_isQueryBounded qM)
+
+private theorem repeatMachine_isExtQueryBounded (qM : ℕ) :
+    (repeatMachine qM).IsExtQueryBounded qM :=
+  (repeatMachine_isBounded qM).isExtQueryBounded
+
+private theorem repeatCaller_withinCalls (qZ κ : ℕ) : machineWithinCalls κ qZ (repeatCaller qZ) :=
+  repeatQuery_isQueryBounded qZ
+
+private theorem repeatCaller_withinQueries (qZ κ : ℕ) :
+    machineWithinQueries κ qZ (repeatCaller qZ) :=
+  machineWithinCalls_imp_queries (repeatCaller_withinCalls qZ κ)
+
+private theorem fst_map_runFrom_thresholdMachine_eq_constFalse {α : Type} (N : ℕ)
+    {prog : ProbOracleComp (fun _ : Unit => Bool) α} {k : ℕ}
+    (hk : ProbOracleComp.IsQueryBounded prog k) (s : ℕ) (hs : s + k < N) :
+    Prod.fst <$> (thresholdMachine N).runFrom prog s =
+      Prod.fst <$> (constFalseMachine Unit).runFrom prog () := by
+  induction hk generalizing s with
+  | pure a n =>
+    uc_norm
+  | liftBind q cont n _ ih =>
+    rcases q with m | ⟨⟩
+    · simp only [Sum.elim_inl, Nat.add_zero] at hs
+      uc_norm
+      refine (congrArg (· >>= _) (Machine.runFrom_query_inl (thresholdMachine N) m s)).trans ?_
+      refine Eq.trans ?_
+        (congrArg (· >>= _) (Machine.runFrom_query_inl (constFalseMachine Unit) m ())).symm
+      rw [bind_map_left, bind_map_left]
+      exact bind_congr fun a => ih a s hs
+    · simp only [Sum.elim_inr] at hs
+      have hfalse : decide (N ≤ s + 1) = false := decide_eq_false (by omega)
+      have hthr : ((thresholdMachine N).handle ()).run (s : (thresholdMachine N).State) =
+          pure (false, s + 1) := by
+        change pure (decide (N ≤ s + 1), s + 1) = pure (false, s + 1)
+        rw [hfalse]
+      refine (congrArg (Prod.fst <$> ·)
+        (Machine.runFrom_query_bind_of_pure (thresholdMachine N) hthr cont)).trans ?_
+      refine Eq.trans ?_
+        (congrArg (Prod.fst <$> ·)
+          (Machine.runFrom_query_bind_of_pure (constFalseMachine Unit) rfl cont)).symm
+      exact ih false (s + 1) (by omega)
+
+private theorem run_thresholdMachine_eq_constFalse {α : Type} {N k : ℕ} (hkN : k < N)
+    {prog : ProbOracleComp (fun _ : Unit => Bool) α}
+    (hk : ProbOracleComp.IsQueryBounded prog k) :
+    (thresholdMachine N).run prog = (constFalseMachine Unit).run prog := by
+  simp only [Machine.run, Machine.link, thresholdMachine, constFalseMachine,
+    ProbOracleComp.sample_pure, pure_bind]
+  exact congrArg Machine.closeProgram
+    (fst_map_runFrom_thresholdMachine_eq_constFalse N hk 0 (by omega))
+
+private theorem indistinguishableWithin_constFalse_threshold (N : ℕ) :
+    Game.IndistinguishableWithin
+      (machineLinkGame (fun _ => constFalseMachine Unit))
+      (machineLinkGame (fun _ => thresholdMachine N))
+      (fun κ (k : Fin N) D => machineWithinQueries κ k.val D) (fun _ _ => 0) := by
+  intro κ k D hD
+  have hrun := run_thresholdMachine_eq_constFalse k.isLt hD
+  simp only [machineLinkGame, hrun, Game.advantage_self, le_refl]
+
+private theorem runFrom_constFalse_repeatQuery (k : ℕ) :
+    (constFalseMachine Unit).runFrom (repeatQuery k) () = pure (false, ()) := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    simp only [repeatQuery]
+    refine (Machine.runFrom_query_bind_of_pure (constFalseMachine Unit) rfl _).trans ?_
+    rw [Machine.runFrom_bind]
+    refine (congrArg (· >>= _) ih).trans ?_
+    uc_norm
+
+private theorem or_decide_threshold (N s a b : ℕ) :
+    (decide (0 < a ∧ N ≤ s + a) || decide (0 < b ∧ N ≤ s + a + b)) =
+      decide (0 < a + b ∧ N ≤ s + (a + b)) := by
+  rw [Bool.eq_iff_iff]
+  simp only [Bool.or_eq_true, decide_eq_true_eq]
+  omega
+
+private theorem runFrom_thresholdMachine_repeatQuery (N k s : ℕ) :
+    (thresholdMachine N).runFrom (repeatQuery k) s =
+      pure (decide (0 < k ∧ N ≤ s + k), s + k) := by
+  induction k generalizing s with
+  | zero =>
+    simp only [repeatQuery, lt_self_iff_false, false_and, decide_false, Nat.add_zero]
+    rfl
+  | succ k ih =>
+    simp only [repeatQuery]
+    refine (Machine.runFrom_query_bind_of_pure (thresholdMachine N) rfl _).trans ?_
+    rw [Machine.runFrom_bind]
+    refine (congrArg (· >>= _) (ih (s + 1))).trans ?_
+    uc_norm
+    have hbool := or_decide_threshold N s 1 k
+    simp only [Nat.zero_lt_one, true_and] at hbool
+    change pure (decide (N ≤ s + 1) || decide (0 < k ∧ N ≤ s + 1 + k), s + 1 + k) = _
+    rw [hbool, show s + 1 + k = s + (1 + k) by omega, show 1 + k = k + 1 by omega]
+
+private theorem runFrom_comp_repeatMachine_constFalse (qM qZ : ℕ) :
+    ((repeatMachine qM).comp (constFalseMachine Unit)).runFrom (repeatQuery qZ) ((), ()) =
+      pure (false, ((), ())) := by
+  induction qZ with
+  | zero => rfl
+  | succ qZ ih =>
+    simp only [repeatQuery]
+    have hstep : (((repeatMachine qM).comp (constFalseMachine Unit)).handle ()).run
+        (((), ()) : ((repeatMachine qM).comp (constFalseMachine Unit)).State) =
+        pure (false, ((), ())) := by
+      change Equiv.prodAssoc _ _ _ <$>
+        (constFalseMachine Unit).runFrom ((StateT.lift (repeatQuery qM)).run ()) () = _
+      rw [StateT.run_lift, bind_pure_comp]
+      uc_norm [runFrom_constFalse_repeatQuery]
+    refine (Machine.runFrom_query_bind_of_pure
+        ((repeatMachine qM).comp (constFalseMachine Unit)) hstep _).trans ?_
+    rw [Machine.runFrom_bind]
+    refine (congrArg (· >>= _) ih).trans ?_
+    uc_norm
+
+private theorem runFrom_comp_repeatMachine_thresholdMachine (N qM qZ s : ℕ) :
+    ((repeatMachine qM).comp (thresholdMachine N)).runFrom (repeatQuery qZ) ((), s) =
+      pure (decide (0 < qM * qZ ∧ N ≤ s + qM * qZ), ((), s + qM * qZ)) := by
+  induction qZ generalizing s with
+  | zero =>
+    simp only [repeatQuery, Nat.mul_zero, lt_self_iff_false, false_and, decide_false, Nat.add_zero]
+    rfl
+  | succ qZ ih =>
+    simp only [repeatQuery]
+    have hstep : (((repeatMachine qM).comp (thresholdMachine N)).handle ()).run
+        (((), s) : ((repeatMachine qM).comp (thresholdMachine N)).State) =
+        pure (decide (0 < qM ∧ N ≤ s + qM), ((), s + qM)) := by
+      change Equiv.prodAssoc _ _ _ <$>
+        (thresholdMachine N).runFrom ((StateT.lift (repeatQuery qM)).run ()) s = _
+      rw [StateT.run_lift, bind_pure_comp]
+      uc_norm [runFrom_thresholdMachine_repeatQuery]
+    refine (Machine.runFrom_query_bind_of_pure
+        ((repeatMachine qM).comp (thresholdMachine N)) hstep _).trans ?_
+    rw [Machine.runFrom_bind]
+    refine (congrArg (· >>= _) (ih (s + qM))).trans ?_
+    uc_norm
+    have hadd : qM + qM * qZ = qM * (qZ + 1) := by
+      rw [Nat.mul_succ, Nat.add_comm]
+    change pure (decide (0 < qM ∧ N ≤ s + qM) || decide (0 < qM * qZ ∧ N ≤ s + qM + qM * qZ),
+      ((), s + qM + qM * qZ)) = _
+    rw [or_decide_threshold N s qM (qM * qZ), hadd, Nat.add_assoc, hadd]
+
+private theorem advantage_repeat_constFalse_threshold {qM qZ : ℕ} (hqM : 0 < qM) (hqZ : 0 < qZ)
+    (κ : ℕ) :
+    Game.advantage
+      (machineLinkGame (fun _ => (repeatMachine qM).comp (constFalseMachine Unit))
+        (repeatCaller qZ) κ)
+      (machineLinkGame (fun _ => (repeatMachine qM).comp (thresholdMachine (qM * qZ)))
+        (repeatCaller qZ) κ) = 1 := by
+  have hzero : machineLinkGame (fun _ => (repeatMachine qM).comp (constFalseMachine Unit))
+      (repeatCaller qZ) κ = PMF.pure false := by
+    rw [machineLinkGame, Machine.eval_run_of_init_pure _ _ (s₀ := ((), ())) rfl, repeatCaller]
+    refine (congrArg (fun p => PMF.map Prod.fst (Machine.closeEval p))
+      (runFrom_comp_repeatMachine_constFalse qM qZ)).trans ?_
+    uc_norm
+  have hthr : machineLinkGame (fun _ => (repeatMachine qM).comp (thresholdMachine (qM * qZ)))
+      (repeatCaller qZ) κ = PMF.pure true := by
+    have hpos : 0 < qM * qZ := Nat.mul_pos hqM hqZ
+    rw [machineLinkGame, Machine.eval_run_of_init_pure _ _ (s₀ := ((), (0 : ℕ))) rfl, repeatCaller]
+    refine (congrArg (fun p => PMF.map Prod.fst (Machine.closeEval p))
+      (runFrom_comp_repeatMachine_thresholdMachine (qM * qZ) qM qZ 0)).trans ?_
+    simp only [hpos, Nat.zero_add, le_refl, and_self, decide_true]
+    uc_norm
+  rw [hzero, hthr]
+  exact Game.advantage_pure_of_ne (by decide)
+
+private def statefulLatchMachine : Machine OracleSpec.empty (fun _ : Bool => Bool) where
+  State := Bool
+  init := pure false
+  handle b := fun s => pure (s, s || b)
+
+private def statefulLatchFrom (s₀ : Bool) : Machine OracleSpec.empty (fun _ : Bool => Bool) where
+  State := Bool
+  init := pure s₀
+  handle b := fun s => pure (s, s || b)
+
+private def twoQueryLatchCaller : ℕ → ProbOracleComp (fun _ : Bool => Bool) Bool :=
+  fun _ => do
+    let _ ← ProbOracleComp.query true
+    ProbOracleComp.query false
+
+private theorem twoQueryLatchCaller_withinCalls (κ : ℕ) :
+    machineWithinCalls κ 2 twoQueryLatchCaller := by
+  have h : OracleComp.IsQueryBounded (twoQueryLatchCaller κ) (1 + 1) :=
+    (OracleComp.IsCostBounded.query (cost := fun _ => 1)
+      (spec := probOracleSpec (fun _ : Bool => Bool)) (Sum.inr true)).bind fun _ =>
+      OracleComp.IsCostBounded.query (cost := fun _ => 1)
+        (spec := probOracleSpec (fun _ : Bool => Bool)) (Sum.inr false)
+  exact h
+
+private theorem twoQueryLatchCaller_withinQueries (κ : ℕ) :
+    machineWithinQueries κ 2 twoQueryLatchCaller :=
+  machineWithinCalls_imp_queries (twoQueryLatchCaller_withinCalls κ)
+
+private theorem eval_run_statefulLatch_eq_constFalse_aux {α : Type}
+    {prog : ProbOracleComp (fun _ : Bool => Bool) α} {k : ℕ}
+    (hk : ProbOracleComp.IsQueryBounded prog k) (hk1 : k ≤ 1) :
+    (statefulLatchMachine.run prog).eval = ((constFalseMachine Bool).run prog).eval := by
+  induction hk with
+  | pure a n =>
+    simp only [Machine.run, Machine.link, statefulLatchMachine, constFalseMachine]
+    uc_norm
+  | liftBind q cont n hcont ih =>
+    rcases q with m | b
+    · simp only [Sum.elim_inl, Nat.add_zero] at hk1
+      rw [Machine.eval_run_of_init_pure _ _ (s₀ := false) rfl,
+        Machine.eval_run_of_init_pure _ _ (s₀ := ()) rfl]
+      change PMF.map Prod.fst (Machine.closeEval (statefulLatchMachine.runFrom
+          (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont) false)) =
+        PMF.map Prod.fst (Machine.closeEval ((constFalseMachine Bool).runFrom
+          (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont) ()))
+      uc_norm
+      refine congrArg (ProbComp.unifFin m).eval.bind (funext fun a => ?_)
+      have hsub := ih a hk1
+      rwa [Machine.eval_run_of_init_pure _ _ (s₀ := false) rfl,
+        Machine.eval_run_of_init_pure _ _ (s₀ := ()) rfl] at hsub
+    · simp only [Sum.elim_inr] at hk1
+      have hn0 : n = 0 := by omega
+      subst hn0
+      rw [Machine.eval_run_of_init_pure _ _ (s₀ := false) rfl,
+        Machine.eval_run_of_init_pure _ _ (s₀ := ()) rfl]
+      change PMF.map Prod.fst (Machine.closeEval
+          (statefulLatchMachine.runFrom (ProbOracleComp.query b >>= cont) false)) =
+        PMF.map Prod.fst (Machine.closeEval
+          ((constFalseMachine Bool).runFrom (ProbOracleComp.query b >>= cont) ()))
+      uc_norm [statefulLatchMachine, constFalseMachine, StateT.run]
+      have heq := Machine.eval_run_eq_of_isQueryBounded_zero (statefulLatchFrom b)
+        (constFalseMachine Bool) (hcont false)
+      rw [Machine.eval_run_of_init_pure _ _ (s₀ := b) rfl,
+        Machine.eval_run_of_init_pure _ _ (s₀ := ()) rfl] at heq
+      exact heq
+
+private theorem eval_run_statefulLatch_eq_constFalse_of_one {α : Type}
+    {prog : ProbOracleComp (fun _ : Bool => Bool) α}
+    (h1 : ProbOracleComp.IsQueryBounded prog 1) :
+    (statefulLatchMachine.run prog).eval = ((constFalseMachine Bool).run prog).eval :=
+  eval_run_statefulLatch_eq_constFalse_aux h1 le_rfl
+
+private theorem indistinguishableWithin_constFalse_statefulLatch :
+    Game.IndistinguishableWithin
+      (machineLinkGame (fun _ => constFalseMachine Bool))
+      (machineLinkGame (fun _ => statefulLatchMachine))
+      (fun κ (k : Fin 2) D => machineWithinQueries κ k.val D) (fun _ _ => 0) := by
+  intro κ k D hD
+  have h1 : ProbOracleComp.IsQueryBounded (D κ) 1 := hD.mono (Nat.le_of_lt_succ k.isLt)
+  have hev := eval_run_statefulLatch_eq_constFalse_of_one h1
+  simp only [machineLinkGame, hev, Game.advantage_self, le_refl]
+
+private theorem advantage_twoQuery_constFalse_statefulLatch (κ : ℕ) :
+    Game.advantage
+      (machineLinkGame (fun _ => constFalseMachine Bool) twoQueryLatchCaller κ)
+      (machineLinkGame (fun _ => statefulLatchMachine) twoQueryLatchCaller κ) = 1 := by
+  have hstateless : machineLinkGame (fun _ => constFalseMachine Bool) twoQueryLatchCaller κ =
+      PMF.pure false := by
+    rw [machineLinkGame, Machine.eval_run_of_init_pure _ _ (s₀ := ()) rfl, twoQueryLatchCaller]
+    refine (congrArg (fun p => PMF.map Prod.fst (Machine.closeEval p))
+      (Machine.runFrom_query_bind_of_pure (constFalseMachine Bool) rfl _)).trans ?_
+    have h2 : (constFalseMachine Bool).runFrom (ProbOracleComp.query false) () =
+        pure (false, ()) :=
+      Machine.runFrom_query (constFalseMachine Bool) false ()
+    refine (congrArg (fun p => PMF.map Prod.fst (Machine.closeEval p)) h2).trans ?_
+    uc_norm
+  have hstateful : machineLinkGame (fun _ => statefulLatchMachine) twoQueryLatchCaller κ =
+      PMF.pure true := by
+    rw [machineLinkGame, Machine.eval_run_of_init_pure _ _ (s₀ := false) rfl, twoQueryLatchCaller]
+    refine (congrArg (fun p => PMF.map Prod.fst (Machine.closeEval p))
+      (Machine.runFrom_query_bind_of_pure statefulLatchMachine rfl _)).trans ?_
+    have h2 : statefulLatchMachine.runFrom (ProbOracleComp.query false) true =
+        pure (true, true) :=
+      Machine.runFrom_query statefulLatchMachine false true
+    refine (congrArg (fun p => PMF.map Prod.fst (Machine.closeEval p)) h2).trans ?_
+    uc_norm
+  rw [hstateless, hstateful]
+  exact Game.advantage_pure_of_ne (by decide)
+
+/-! ### 1. Tight `max t 1` lifting, associativity, and multiplicative `qM * qZ` budgets -/
+
+example :
+    ((Machine.liftLeft BitSpec (repeatMachine 3)).IsBounded 3) ∧
+    ((Machine.liftRight BitSpec (repeatMachine 3)).IsBounded 3) ∧
+    ((Machine.liftLeft BitSpec (repeatMachine 0)).IsExtQueryBounded 1) ∧
+    ((Machine.liftRight BitSpec (repeatMachine 0)).IsExtQueryBounded 1) ∧
+    (Machine.id BitSpec).IsExtQueryBounded 1 ∧
+    (Machine.id BitSpec).IsExtQueryBounded 2 ∧
+    (((repeatMachine 3).comp (repeatMachine 2)).IsExtQueryBounded 6) ∧
+    ProbOracleComp.IsQueryBounded
+      ((Machine.liftLeft BitSpec (repeatMachine 3)).link
+        (Machine.liftLeftProgram BitSpec (repeatQuery 2))) 6 ∧
+    OracleComp.IsQueryBounded
+      ((Machine.liftRight BitSpec (repeatMachine 3)).link
+        (Machine.liftRightProgram BitSpec (repeatQuery 2))) (3 + 2 * (3 + 1)) ∧
+    (Machine.liftLeft BitSpec (Machine.id BitSpec) = Machine.id (BitSpec ⊕ₒ BitSpec)) ∧
+    (Machine.liftLeft BitSpec ((repeatMachine 2).comp (repeatMachine 3)) =
+      (Machine.liftLeft BitSpec (repeatMachine 2)).comp
+        (Machine.liftLeft BitSpec (repeatMachine 3))) ∧
+    ((((repeatMachine 2).comp (repeatMachine 3)).comp (constFalseMachine Unit)).run
+        (repeatQuery 2) =
+      ((repeatMachine 2).comp ((repeatMachine 3).comp (constFalseMachine Unit))).run
+        (repeatQuery 2)) ∧
+    (((Machine.id BitSpec).comp (constFalseMachine Unit)).run (repeatQuery 2) =
+      (constFalseMachine Unit).run (repeatQuery 2)) ∧
+    Machine.LinkMapsWithin (α := Bool) (fun _ => Machine.id BitSpec)
+      machineWithinQueries machineWithinQueries (fun _ qZ => qZ) ∧
+    Machine.LinkMapsWithin (α := Bool) (fun _ => (repeatMachine 2).comp (repeatMachine 3))
+      machineWithinQueries machineWithinQueries (fun _ qZ => 3 * (2 * qZ)) ∧
+    Machine.LinkMapsWithin (α := Bool) (fun _ => repeatMachine 3)
+      machineWithinCalls machineWithinCalls (fun _ qZ => 3 + qZ * (3 + 1)) := by
+  have hq2 : ProbOracleComp.IsQueryBounded (repeatQuery 2) 2 := repeatCaller_withinQueries 2 0
+  have hqA := Machine.LinkMapsWithin.queries (α := Bool) (A := fun _ => repeatMachine 2)
+    (fun _ => repeatMachine_isExtQueryBounded 2)
+  have hqB := Machine.LinkMapsWithin.queries (α := Bool) (A := fun _ => repeatMachine 3)
+    (fun _ => repeatMachine_isExtQueryBounded 3)
+  refine ⟨?_, ?_, ?_, ?_, Machine.isExtQueryBounded_id BitSpec,
+    (Machine.isExtQueryBounded_id BitSpec).mono (by decide),
+    (repeatMachine_isExtQueryBounded 3).comp (repeatMachine_isExtQueryBounded 2), ?_, ?_,
+    Machine.liftLeft_id BitSpec, Machine.liftLeft_comp BitSpec _ _,
+    Machine.run_comp_assoc _ _ _ _, Machine.run_id_comp _ _,
+    Machine.LinkMapsWithin.id machineWithinQueries, hqA.comp hqB,
+    Machine.LinkMapsWithin.calls (fun _ => repeatMachine_isBounded 3)⟩
+  · simpa using Machine.isBounded_liftLeft BitSpec (repeatMachine_isBounded 3)
+  · simpa using Machine.isBounded_liftRight_max BitSpec (repeatMachine_isBounded 3)
+  · simpa using Machine.isExtQueryBounded_liftLeft BitSpec (repeatMachine_isExtQueryBounded 0)
+  · simpa using Machine.isExtQueryBounded_liftRight BitSpec (repeatMachine_isExtQueryBounded 0)
+  · rw [Machine.link_liftLeft_liftLeftProgram]
+    exact Machine.isExtQueryBounded_liftLeftProgram BitSpec
+      (Machine.isExtQueryBounded_link (repeatMachine_isExtQueryBounded 3) hq2)
+  · rw [Machine.link_liftRight_liftRightProgram]
+    exact Machine.isQueryBounded_liftRightProgram BitSpec
+      (Machine.isQueryBounded_link (repeatMachine_isBounded 3) (repeatCaller_withinCalls 2 0))
+
+/-! ### 2. State-map transport and `0`-query private-coin invariance -/
+
+private def shiftedThresholdMachine (N : ℕ) : Machine OracleSpec.empty BitSpec where
+  State := ℕ
+  init := pure 1
+  handle _ := fun s => pure (decide (N ≤ s), s + 1)
+
+private def taggedRepeatMachine (qM : ℕ) : Machine BitSpec BitSpec where
+  State := Bool
+  init := pure false
+  handle _ := StateT.lift (repeatQuery qM)
+
+example :
+    let coinProg : ProbOracleComp BitSpec Bool :=
+      ProbOracleComp.sample ((fun x : Fin 2 => decide (x.val = 0)) <$> ProbComp.unifFin 1)
+    (((shiftedThresholdMachine 6).run (repeatQuery 6)).eval =
+      ((thresholdMachine 6).run (repeatQuery 6)).eval) ∧
+    ((((repeatMachine 2).comp (thresholdMachine 6)).run (repeatQuery 3)).eval =
+      (((taggedRepeatMachine 2).comp (thresholdMachine 6)).run (repeatQuery 3)).eval) ∧
+    (taggedRepeatMachine 2).IsExtQueryBounded 2 ∧
+    (((constFalseMachine Unit).run coinProg).eval = ((thresholdMachine 1).run coinProg).eval) := by
+  have hshiftInit : (shiftedThresholdMachine 6).init.eval =
+      (thresholdMachine 6).init.eval.map (fun s : ℕ => s + 1) := by
+    change PMF.pure 1 = PMF.map (fun s : ℕ => s + 1) (PMF.pure 0)
+    rw [PMF.pure_map]
+  have htagInit : (repeatMachine 2).init.eval =
+      (taggedRepeatMachine 2).init.eval.map (fun _ : Bool => ()) := by
+    change PMF.pure () = PMF.map (fun _ : Bool => ()) (PMF.pure false)
+    rw [PMF.pure_map]
+  have htagStep : ∀ q (s : Bool), ((repeatMachine 2).handle q).run () =
+      Prod.map _root_.id (fun _ : Bool => ()) <$> ((taggedRepeatMachine 2).handle q).run s := by
+    intro q s
+    change (StateT.lift (repeatQuery 2)).run () =
+      Prod.map _root_.id (fun _ : Bool => ()) <$> (StateT.lift (repeatQuery 2)).run s
+    simp only [StateT.run_lift, bind_pure_comp, Functor.map_map]
+    rfl
+  have htagB : (taggedRepeatMachine 2).IsBounded 2 := by
+    refine ⟨(OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 2), fun _ (s : Bool) => ?_⟩
+    have hrun : ((taggedRepeatMachine 2).handle ()).run s =
+        (fun a => (a, s)) <$> repeatQuery 2 :=
+      (StateT.run_lift (repeatQuery 2) s).trans (bind_pure_comp _ _)
+    exact (congrArg (fun x => OracleComp.IsQueryBounded x 2) hrun).mpr
+      ((OracleComp.isCostBounded_map_iff (fun a => (a, s)) (repeatQuery 2) 2).mpr
+        (repeatQuery_isQueryBounded 2))
+  exact ⟨Machine.eval_run_map_state (shiftedThresholdMachine 6) (thresholdMachine 6)
+      (fun s : ℕ => s + 1) hshiftInit (fun _ _ => rfl) (repeatQuery 6),
+    Machine.comp_right_eval_run_map_state (repeatMachine 2) (taggedRepeatMachine 2)
+      (thresholdMachine 6) (fun _ : Bool => ()) htagInit htagStep (repeatQuery 3),
+    htagB.isExtQueryBounded,
+    Machine.eval_run_eq_of_isQueryBounded_zero (constFalseMachine Unit) (thresholdMachine 1)
+      (ProbOracleComp.IsQueryBounded.sample _)⟩
+
+/-! ### 3. Concrete closeness-through-linking transfers in a `< 1` error regime -/
+
+private def sampleHit16 : ProbComp Bool :=
+  (fun x : Fin 16 => decide (x.val = 0)) <$> ProbComp.unifFin 15
+
+private theorem closeTo_sampleHit16_false :
+    CloseTo sampleHit16.eval (PMF.pure false) (eps16 : ℝ≥0∞) := by
+  rw [Game.closeTo_iff_advantage_le]
+  have hval : sampleHit16.eval true = (16 : ℝ≥0∞)⁻¹ := by
+    simp only [sampleHit16, ProbComp.eval_map, ProbComp.eval_unifFin, PMF.map_apply,
+      PMF.uniformOfFintype_apply, Fintype.card_fin, Nat.cast_ofNat]
+    have htsum : ∑' a : Fin 16, (if true = decide (a.val = 0) then (16 : ℝ≥0∞)⁻¹ else 0) =
+        ∑' a : Fin 16, (if a = 0 then (16 : ℝ≥0∞)⁻¹ else 0) := by
+      refine tsum_congr fun a => ?_
+      by_cases ha : a = 0
+      · subst ha
+        simp
+      · have hne : a.val ≠ 0 := fun hv => ha (Fin.ext hv)
+        simp [ha, hne]
+    rw [htsum, tsum_ite_eq]
+  rw [Game.advantage_pure_false]
+  change (sampleHit16.eval true).toNNReal ≤ eps16
+  rw [hval]
+  ennreal_to_nnreal
+  rfl
+
+private def flagHit16Machine : Machine OracleSpec.empty BitSpec where
+  State := Bool
+  init := pure false
+  handle _ := fun s => do
+    let b ← ProbOracleComp.sample sampleHit16
+    pure (b, s || b)
+
+private def constFlagMachine {ι : Type} {spec : ι → Type} (ans : (q : ι) → spec q) :
+    Machine OracleSpec.empty spec where
+  State := Bool
+  init := pure false
+  handle q := fun s => pure (ans q, s)
+
+private def unitFalseAns : (q : Unit) → BitSpec q
+  | () => false
+
+private abbrev flagNeverMachine : Machine OracleSpec.empty BitSpec :=
+  constFlagMachine unitFalseAns
+
+private theorem closeTo_flagHit16_handle (q : Unit) (s : Bool) :
+    CloseTo
+      ((Machine.closeEval ((flagHit16Machine.handle q).run s)).map (Prod.map _root_.id _root_.id))
+      (Machine.closeEval ((flagNeverMachine.handle q).run s)) (eps16 : ℝ≥0∞) := by
+  have h1 : (Machine.closeEval ((flagHit16Machine.handle q).run s)).map
+      (Prod.map _root_.id _root_.id) = sampleHit16.eval.map fun b => (b, s || b) := by
+    change (Machine.closeEval (ProbOracleComp.sample sampleHit16 >>= fun b =>
+      pure (b, s || b))).map (Prod.map _root_.id _root_.id) = _
+    uc_norm
+  have h2 : Machine.closeEval ((flagNeverMachine.handle q).run s) =
+      (PMF.pure false).map fun b => (b, s || b) := by
+    change Machine.closeEval (pure (false, s)) = _
+    rw [Machine.closeEval_pure, PMF.pure_map]
+    simp
+  exact (congrArg₂ (fun μ ν => CloseTo μ ν (eps16 : ℝ≥0∞)) h1 h2).mpr
+    (closeTo_sampleHit16_false.map fun b => (b, s || b))
+
+private theorem indistinguishableWithin_flagHit16 :
+    Game.IndistinguishableWithin
+      (machineLinkGame (fun _ => flagHit16Machine))
+      (machineLinkGame (fun _ => flagNeverMachine))
+      machineWithinQueries (fun _ qZ => (qZ : ℝ≥0) * eps16) := by
+  have h := Machine.indistinguishableWithin_run
+    (fun _ => flagHit16Machine) (fun _ => flagNeverMachine) (fun _ => _root_.id)
+    (δ := fun _ => 0) (ε := fun _ => eps16)
+    (fun _ => by
+      change CloseTo (PMF.map _root_.id (PMF.pure false)) (PMF.pure false) 0
+      rw [PMF.map_id]
+      exact CloseTo.refl _)
+    (fun _ q s => closeTo_flagHit16_handle q s)
+  exact fun κ qZ D hD => by simpa only [machineLinkGame, zero_add] using h κ qZ D hD
+
+private theorem closeEval_runFrom_constFlag_snd {ι : Type} {spec : ι → Type}
+    (ans : (q : ι) → spec q) (prog : ProbOracleComp spec Unit) :
+    (Machine.closeEval ((constFlagMachine ans).runFrom prog false)).map Prod.snd =
+      PMF.pure false := by
+  induction prog using OracleComp.induction with
+  | pure a =>
+    uc_norm
+  | query_bind q cont ih =>
+    simp only [PFunctor.FreeM.bind_eq_bind]
+    rcases q with m | e
+    · uc_norm
+      refine (congrArg (fun p => (Machine.closeEval p).bind fun a =>
+          PMF.map Prod.snd (Machine.closeEval ((constFlagMachine ans).runFrom (cont a.1) a.2)))
+        (Machine.runFrom_query_inl (constFlagMachine ans) m false)).trans ?_
+      rw [Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map]
+      exact (congrArg (ProbComp.unifFin m).eval.bind (funext ih)).trans (PMF.bind_const _ _)
+    · refine (congrArg (fun p => (Machine.closeEval p).map Prod.snd)
+        (Machine.runFrom_query_bind_of_pure (constFlagMachine ans) rfl cont)).trans ?_
+      exact ih (ans e)
+
+private theorem succWithin_of_closeTo_constFlag {ι : Type} {spec : ι → Type}
+    (ans : (q : ι) → spec q) (M : Machine OracleSpec.empty spec)
+    (rep : M.State → Bool) (s₀ : M.State) (hinit : M.init.eval = PMF.pure s₀)
+    (hrep : rep s₀ = false)
+    (hstep : ∀ q s, CloseTo
+      ((Machine.closeEval ((M.handle q).run s)).map (Prod.map _root_.id rep))
+      (Machine.closeEval (((constFlagMachine ans).handle q).run (rep s))) (eps16 : ℝ≥0∞)) :
+    Game.SuccWithin
+      (machineWinGame (fun _ => M) (fun _ (_ : Unit) s => rep s))
+      machineWithinQueries (fun _ qZ => (qZ : ℝ≥0) * eps16) := by
+  intro κ qZ D hD
+  have hclose := Machine.closeTo_closeEval_runFrom_of_isQueryBounded
+    M (constFlagMachine ans) rep (ε := (eps16 : ℝ≥0∞)) hstep hD s₀
+  have hmap := hclose.map Prod.snd
+  rw [PMF.map_comp] at hmap
+  have hrhs : (Machine.closeEval ((constFlagMachine ans).runFrom (D κ) (rep s₀))).map Prod.snd =
+      PMF.pure false := by
+    rw [hrep]
+    exact closeEval_runFrom_constFlag_snd ans (D κ)
+  rw [hrhs] at hmap
+  have hwin : CloseTo
+      (machineWinGame (fun _ => M) (fun _ (_ : Unit) s => rep s) D κ)
+      (PMF.pure false) ((qZ : ℝ≥0∞) * (eps16 : ℝ≥0∞)) := by
+    simp only [machineWinGame, hinit, PMF.pure_bind]
+    exact hmap
+  have hwin' : CloseTo
+      (machineWinGame (fun _ => M) (fun _ (_ : Unit) s => rep s) D κ)
+      (PMF.pure false) ((((qZ : ℝ≥0) * eps16) : ℝ≥0) : ℝ≥0∞) := by
+    rw [ENNReal.coe_mul, ENNReal.coe_natCast]
+    exact hwin
+  have hadv := Game.closeTo_iff_advantage_le.mp hwin'
+  simpa only [Game.advantage_pure_false] using hadv
+
+private theorem succWithin_flagHit16 :
+    Game.SuccWithin
+      (machineWinGame (fun _ => flagHit16Machine) (fun _ (_ : Unit) s => s))
+      machineWithinQueries (fun _ qZ => (qZ : ℝ≥0) * eps16) :=
+  succWithin_of_closeTo_constFlag unitFalseAns flagHit16Machine (fun s => s) false
+    (ProbComp.eval_pure false) rfl closeTo_flagHit16_handle
+
+private def twoQueryUnitCaller : ℕ → ProbOracleComp BitSpec Unit :=
+  fun _ => (fun _ => ()) <$> repeatQuery 2
+
+private theorem twoQueryUnitCaller_withinQueries (κ : ℕ) :
+    machineWithinQueries κ 2 twoQueryUnitCaller :=
+  (OracleComp.isCostBounded_map_iff _ _ _).mpr (repeatCaller_withinQueries 2 κ)
+
+private def invFlagHit16Machine : Machine OracleSpec.empty BitSpec where
+  State := Bool
+  init := pure true
+  handle _ := fun s => do
+    let b ← ProbOracleComp.sample sampleHit16
+    pure (b, !((!s) || b))
+
+private def leftFlagMachine : Machine OracleSpec.empty (BitSpec ⊕ₒ BitSpec) where
+  State := Bool
+  init := pure false
+  handle
+    | .inl () => fun s => do
+      let b ← ProbOracleComp.sample sampleHit16
+      pure (b, s || b)
+    | .inr () => fun s => pure (false, s)
+
+private def pairFalseAns : (q : Unit ⊕ Unit) → (BitSpec ⊕ₒ BitSpec) q
+  | .inl () => false
+  | .inr () => false
+
+private abbrev leftNeverMachine : Machine OracleSpec.empty (BitSpec ⊕ₒ BitSpec) :=
+  constFlagMachine pairFalseAns
+
+private theorem closeTo_leftFlag_handle (q : Unit ⊕ Unit) (s : Bool) :
+    CloseTo
+      ((Machine.closeEval ((leftFlagMachine.handle q).run s)).map (Prod.map _root_.id _root_.id))
+      (Machine.closeEval ((leftNeverMachine.handle q).run s)) (eps16 : ℝ≥0∞) := by
+  cases q with
+  | inl u =>
+    exact closeTo_flagHit16_handle u s
+  | inr u =>
+    change CloseTo ((Machine.closeEval (pure (false, s))).map (Prod.map _root_.id _root_.id))
+      (Machine.closeEval (pure (false, s))) (eps16 : ℝ≥0∞)
+    rw [Machine.closeEval_pure, PMF.pure_map]
+    exact (CloseTo.refl _).mono zero_le
+
+example (κ : ℕ) :
+    Game.IndistinguishableWithin
+      (machineLinkGame (fun _ => (repeatMachine 3).comp flagHit16Machine))
+      (machineLinkGame (fun _ => (repeatMachine 3).comp flagNeverMachine))
+      machineWithinQueries (fun _ qZ => ((3 * qZ : ℕ) : ℝ≥0) * eps16) ∧
+    Game.advantage
+      (machineLinkGame (fun _ => (repeatMachine 3).comp flagHit16Machine) (repeatCaller 2) κ)
+      (machineLinkGame (fun _ => (repeatMachine 3).comp flagNeverMachine) (repeatCaller 2) κ) ≤
+      3 / 8 ∧
+    Game.IndistinguishableWithin
+      (machineLinkGame (fun _ => (repeatMachine 3).comp flagHit16Machine))
+      (machineLinkGame (fun _ => (repeatMachine 3).comp flagNeverMachine))
+      machineWithinCalls (fun _ qZ => ((3 + qZ * 4 : ℕ) : ℝ≥0) * eps16) := by
+  have hcomp : Game.IndistinguishableWithin
+      (machineLinkGame (fun _ => (repeatMachine 3).comp flagHit16Machine))
+      (machineLinkGame (fun _ => (repeatMachine 3).comp flagNeverMachine))
+      machineWithinQueries (fun _ qZ => ((3 * qZ : ℕ) : ℝ≥0) * eps16) := by
+    have h := indistinguishableWithin_comp_of_closeTo_handle
+      (fun _ => repeatMachine 3) (fun _ => flagHit16Machine) (fun _ => flagNeverMachine)
+      (fun _ => _root_.id) (qM := fun _ => 3) (δ := fun _ => 0) (ε := fun _ => eps16)
+      (fun _ => repeatMachine_isExtQueryBounded 3)
+      (fun _ => by
+        change CloseTo (PMF.map _root_.id (PMF.pure false)) (PMF.pure false) 0
+        rw [PMF.map_id]
+        exact CloseTo.refl _)
+      (fun _ q s => closeTo_flagHit16_handle q s)
+    simpa only [zero_add] using h
+  have hcaller : Game.advantage
+      (machineLinkGame (fun _ => (repeatMachine 3).comp flagHit16Machine) (repeatCaller 2) κ)
+      (machineLinkGame (fun _ => (repeatMachine 3).comp flagNeverMachine) (repeatCaller 2) κ) ≤
+      3 / 8 := by
+    have h := hcomp κ 2 (repeatCaller 2) (repeatCaller_withinQueries 2 κ)
+    dsimp only at h
+    have hval : ((3 * 2 : ℕ) : ℝ≥0) * eps16 = 3 / 8 := by norm_num [eps16]
+    rwa [hval] at h
+  have hflagC : Game.IndistinguishableWithin
+      (machineLinkGame (fun _ => flagHit16Machine)) (machineLinkGame (fun _ => flagNeverMachine))
+      machineWithinCalls (fun _ qZ => (qZ : ℝ≥0) * eps16) :=
+    indistinguishableWithin_flagHit16.of_within (fun _ qZ => qZ)
+      fun _ _ _ h => machineWithinCalls_imp_queries h
+  exact ⟨indistinguishableWithin_comp (P₁ := fun _ => flagHit16Machine)
+      (P₂ := fun _ => flagNeverMachine) (fun _ => repeatMachine 3)
+      indistinguishableWithin_flagHit16 (fun _ qZ => 3 * qZ)
+      (Machine.LinkMapsWithin.queries (fun _ => repeatMachine_isExtQueryBounded 3)),
+    hcaller, indistinguishableWithin_comp_calls (fun _ => repeatMachine 3)
+      (fun _ => repeatMachine_isBounded 3) hflagC⟩
+
+example :
+    Game.IndistinguishableWithin
+      (machineLinkGame (fun _ => (Machine.liftLeft BitSpec (repeatMachine 3)).comp
+        leftFlagMachine))
+      (machineLinkGame (fun _ => (Machine.liftLeft BitSpec (repeatMachine 3)).comp
+        leftNeverMachine))
+      machineWithinQueries (fun _ qZ => ((3 * qZ : ℕ) : ℝ≥0) * eps16) ∧
+    Game.IndistinguishableWithin
+      (machineLinkGame (fun _ => (Machine.liftRight BitSpec (repeatMachine 3)).comp
+        leftFlagMachine))
+      (machineLinkGame (fun _ => (Machine.liftRight BitSpec (repeatMachine 3)).comp
+        leftNeverMachine))
+      machineWithinQueries (fun _ qZ => ((3 * qZ : ℕ) : ℝ≥0) * eps16) ∧
+    Game.IndistinguishableWithin
+      (machineLinkGame (fun _ => (Machine.liftLeft BitSpec (repeatMachine 3)).comp
+        leftFlagMachine))
+      (machineLinkGame (fun _ => (Machine.liftLeft BitSpec (repeatMachine 3)).comp
+        leftNeverMachine))
+      machineWithinCalls (fun _ qZ => ((3 + qZ * 4 : ℕ) : ℝ≥0) * eps16) ∧
+    Game.IndistinguishableWithin
+      (machineLinkGame (fun _ => (Machine.liftRight BitSpec (repeatMachine 3)).comp
+        leftFlagMachine))
+      (machineLinkGame (fun _ => (Machine.liftRight BitSpec (repeatMachine 3)).comp
+        leftNeverMachine))
+      machineWithinCalls (fun _ qZ => ((3 + qZ * 4 : ℕ) : ℝ≥0) * eps16) := by
+  have hbaseQ : Game.IndistinguishableWithin
+      (machineLinkGame (fun _ => leftFlagMachine)) (machineLinkGame (fun _ => leftNeverMachine))
+      machineWithinQueries (fun _ qZ => (qZ : ℝ≥0) * eps16) := by
+    have h := Machine.indistinguishableWithin_run
+      (fun _ => leftFlagMachine) (fun _ => leftNeverMachine) (fun _ => _root_.id)
+      (δ := fun _ => 0) (ε := fun _ => eps16)
+      (fun _ => by
+        change CloseTo (PMF.map _root_.id (PMF.pure false)) (PMF.pure false) 0
+        rw [PMF.map_id]
+        exact CloseTo.refl _)
+      (fun _ q s => closeTo_leftFlag_handle q s)
+    exact fun κ' qZ D hD => by simpa only [machineLinkGame, zero_add] using h κ' qZ D hD
+  have hbaseC : Game.IndistinguishableWithin
+      (machineLinkGame (fun _ => leftFlagMachine)) (machineLinkGame (fun _ => leftNeverMachine))
+      machineWithinCalls (fun _ qZ => (qZ : ℝ≥0) * eps16) :=
+    hbaseQ.of_within (fun _ qZ => qZ) fun _ _ _ h => machineWithinCalls_imp_queries h
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simpa using indistinguishableWithin_comp_queries
+      (fun _ => Machine.liftLeft BitSpec (repeatMachine 3))
+      (fun _ => Machine.isExtQueryBounded_liftLeft BitSpec (repeatMachine_isExtQueryBounded 3))
+      hbaseQ
+  · simpa using indistinguishableWithin_comp_queries
+      (fun _ => Machine.liftRight BitSpec (repeatMachine 3))
+      (fun _ => Machine.isExtQueryBounded_liftRight BitSpec (repeatMachine_isExtQueryBounded 3))
+      hbaseQ
+  · simpa using indistinguishableWithin_comp_calls
+      (fun _ => Machine.liftLeft BitSpec (repeatMachine 3))
+      (fun _ => Machine.isBounded_liftLeft BitSpec (repeatMachine_isBounded 3)) hbaseC
+  · simpa using indistinguishableWithin_comp_calls
+      (fun _ => Machine.liftRight BitSpec (repeatMachine 3))
+      (fun _ => Machine.isBounded_liftRight_max BitSpec (repeatMachine_isBounded 3)) hbaseC
+
+example (κ : ℕ) :
+    Game.succProbability
+      (machineWinGame (fun _ => (repeatMachine 3).comp flagHit16Machine)
+        (fun _ (_ : Unit) s => s.2) twoQueryUnitCaller κ) ≤ 3 / 8 ∧
+    Game.SuccWithin
+      (machineWinGame (fun _ => (repeatMachine 3).comp flagHit16Machine)
+        (fun _ (_ : Unit) s => s.2))
+      machineWithinCalls (fun _ qZ => ((3 + qZ * (3 + 1) : ℕ) : ℝ≥0) * eps16) ∧
+    Game.SuccWithin
+      (machineWinGame (fun _ => (Machine.liftLeft BitSpec (repeatMachine 3)).comp leftFlagMachine)
+        (fun _ (_ : Unit) s => s.2))
+      machineWithinQueries (fun _ qZ => ((3 * qZ : ℕ) : ℝ≥0) * eps16) ∧
+    Game.SuccWithin
+      (machineWinGame (fun _ => (Machine.liftRight BitSpec (repeatMachine 3)).comp leftFlagMachine)
+        (fun _ (_ : Unit) s => s.2))
+      machineWithinQueries (fun _ qZ => ((3 * qZ : ℕ) : ℝ≥0) * eps16) ∧
+    (machineWinGame (fun _ => ((repeatMachine 2).comp (repeatMachine 3)).comp flagHit16Machine)
+        (fun _ (_ : Unit) s => s.2) twoQueryUnitCaller 0 =
+      machineWinGame (fun _ => (repeatMachine 2).comp ((repeatMachine 3).comp flagHit16Machine))
+        (fun _ (_ : Unit) ⟨_, _, sP⟩ => sP) twoQueryUnitCaller 0) ∧
+    (machineWinGame (fun _ => invFlagHit16Machine) (fun _ (_ : Unit) s => !s)
+        twoQueryUnitCaller 0 =
+      machineWinGame (fun _ => flagHit16Machine) (fun _ (_ : Unit) s => !(Bool.not s))
+        twoQueryUnitCaller 0) := by
+  have hcalls :=
+    succWithin_flagHit16.of_within (TargetWithin := machineWithinCalls) (fun _ qZ => qZ)
+      fun _ _ _ h => machineWithinCalls_imp_queries h
+  have hq :=
+    succWithin_comp (P := fun _ => flagHit16Machine) (fun _ => repeatMachine 3)
+      (fun _ (_ : Unit) s => s) succWithin_flagHit16 (fun _ qZ => 3 * qZ)
+      (Machine.LinkMapsWithin.queries (fun _ => (repeatMachine_isBounded 3).isExtQueryBounded))
+  have hsucc : Game.succProbability
+      (machineWinGame (fun _ => (repeatMachine 3).comp flagHit16Machine)
+        (fun _ (_ : Unit) s => s.2) twoQueryUnitCaller κ) ≤ 3 / 8 := by
+    have h := hq κ 2 twoQueryUnitCaller (twoQueryUnitCaller_withinQueries κ)
+    dsimp only at h
+    have hval : ((3 * 2 : ℕ) : ℝ≥0) * eps16 = 3 / 8 := by norm_num [eps16]
+    rwa [hval] at h
+  have hleftBase : Game.SuccWithin
+      (machineWinGame (fun _ => leftFlagMachine) (fun _ (_ : Unit) s => s))
+      machineWithinQueries (fun _ qZ => (qZ : ℝ≥0) * eps16) :=
+    succWithin_of_closeTo_constFlag pairFalseAns leftFlagMachine (fun s => s) false
+      (ProbComp.eval_pure false) rfl closeTo_leftFlag_handle
+  have hinvInit : invFlagHit16Machine.init.eval = flagHit16Machine.init.eval.map Bool.not := by
+    change PMF.pure true = PMF.map Bool.not (PMF.pure false)
+    rw [PMF.pure_map]
+    rfl
+  have hinvStep : ∀ q (s : Bool),
+      (invFlagHit16Machine.handle q).run (Bool.not s) =
+        Prod.map _root_.id Bool.not <$> (flagHit16Machine.handle q).run s := by
+    intro q s
+    change ProbOracleComp.sample sampleHit16 >>= (fun b => pure (b, !((!(!s)) || b))) =
+      Prod.map _root_.id Bool.not <$>
+        (ProbOracleComp.sample sampleHit16 >>= fun b => pure (b, s || b))
+    rw [map_bind]
+    refine bind_congr fun b => ?_
+    simp only [map_pure, Prod.map_apply, id_eq]
+    cases s <;> rfl
+  refine ⟨hsucc,
+    succWithin_comp_calls (P := fun _ => flagHit16Machine) (fun _ => repeatMachine 3)
+      (fun _ (_ : Unit) s => s) (fun _ => repeatMachine_isBounded 3) hcalls,
+    ?_, ?_,
+    machineWinGame_comp_assoc (fun _ => repeatMachine 2) (fun _ => repeatMachine 3)
+      (fun _ => flagHit16Machine) (fun _ (_ : Unit) s => s) twoQueryUnitCaller 0,
+    machineWinGame_map_state (fun _ => invFlagHit16Machine) (fun _ => flagHit16Machine)
+      (fun _ => Bool.not) (fun _ => hinvInit) (fun _ q s => hinvStep q s)
+      (fun _ (_ : Unit) s => !s) twoQueryUnitCaller 0⟩
+  · simpa using succWithin_comp_queries (fun _ => Machine.liftLeft BitSpec (repeatMachine 3)) _
+      (fun _ => Machine.isExtQueryBounded_liftLeft BitSpec (repeatMachine_isExtQueryBounded 3))
+      hleftBase
+  · simpa using succWithin_comp_queries (fun _ => Machine.liftRight BitSpec (repeatMachine 3)) _
+      (fun _ => Machine.isExtQueryBounded_liftRight BitSpec (repeatMachine_isExtQueryBounded 3))
+      hleftBase
+
+/-! ### 4. Sharpness separation 1: multiplicative `qM * qZ` tightness (`3 * 2 = 6`) -/
+
+example (κ : ℕ) :
+    (∀ D : ℕ → ProbOracleComp BitSpec Bool, machineWithinQueries κ 5 D →
+      Game.advantage (machineLinkGame (fun _ => constFalseMachine Unit) D κ)
+        (machineLinkGame (fun _ => thresholdMachine 6) D κ) = 0) ∧
+    ((thresholdMachine 6).run (repeatQuery 5) = (constFalseMachine Unit).run (repeatQuery 5)) ∧
+    ¬ Game.IndistinguishableWithin
+        (machineLinkGame (fun _ => (repeatMachine 3).comp (constFalseMachine Unit)))
+        (machineLinkGame (fun _ => (repeatMachine 3).comp (thresholdMachine 6)))
+        machineWithinQueries (fun _ _ => 1 / 2) ∧
+    ¬ Game.IndistinguishableWithin
+        (machineLinkGame (fun _ => (repeatMachine 3).comp (constFalseMachine Unit)))
+        (machineLinkGame (fun _ => (repeatMachine 3).comp (thresholdMachine 6)))
+        machineWithinCalls (fun _ _ => 1 / 2) := by
+  have hadv : Game.advantage
+      (machineLinkGame (fun _ => (repeatMachine 3).comp (constFalseMachine Unit))
+        (repeatCaller 2) κ)
+      (machineLinkGame (fun _ => (repeatMachine 3).comp (thresholdMachine 6))
+        (repeatCaller 2) κ) =
+      1 := advantage_repeat_constFalse_threshold (by decide : 0 < 3) (by decide : 0 < 2) κ
+  have hlt : (1 / 2 : ℝ≥0) <
+      Game.advantage
+        (machineLinkGame (fun _ => (repeatMachine 3).comp (constFalseMachine Unit))
+          (repeatCaller 2) κ)
+        (machineLinkGame (fun _ => (repeatMachine 3).comp (thresholdMachine 6))
+          (repeatCaller 2) κ) := by
+    rw [hadv]
+    norm_num
+  have hq5 : ProbOracleComp.IsQueryBounded (repeatQuery 5) 5 :=
+    repeatCaller_withinQueries 5 0
+  refine ⟨fun D hD => le_antisymm
+      (indistinguishableWithin_constFalse_threshold 6 κ ⟨5, by decide⟩ D hD) zero_le,
+    run_thresholdMachine_eq_constFalse (by decide : 5 < 6) hq5,
+    Game.IndistinguishableWithin.not_of_lt κ 2 (repeatCaller 2)
+      (repeatCaller_withinQueries 2 κ) hlt,
+    Game.IndistinguishableWithin.not_of_lt κ 2 (repeatCaller 2)
+      (repeatCaller_withinCalls 2 κ) hlt⟩
+
+/-! ### 5. Sharpness separation 2: `1`-query state isolation vs `2`-query stateful leakage -/
+
+example (κ : ℕ) :
+    (∀ D : ℕ → ProbOracleComp (fun _ : Bool => Bool) Bool, machineWithinQueries κ 1 D →
+      Game.advantage (machineLinkGame (fun _ => constFalseMachine Bool) D κ)
+        (machineLinkGame (fun _ => statefulLatchMachine) D κ) = 0) ∧
+    ((statefulLatchMachine.run (ProbOracleComp.query true)).eval =
+      ((constFalseMachine Bool).run (ProbOracleComp.query true)).eval) ∧
+    ¬ Game.IndistinguishableWithin
+        (machineLinkGame (fun _ => constFalseMachine Bool))
+        (machineLinkGame (fun _ => statefulLatchMachine))
+        machineWithinQueries (fun _ _ => 1 / 2) ∧
+    ¬ Game.IndistinguishableWithin
+        (machineLinkGame (fun _ => constFalseMachine Bool))
+        (machineLinkGame (fun _ => statefulLatchMachine))
+        machineWithinCalls (fun _ _ => 1 / 2) := by
+  have hlt : (1 / 2 : ℝ≥0) <
+      Game.advantage
+        (machineLinkGame (fun _ => constFalseMachine Bool) twoQueryLatchCaller κ)
+        (machineLinkGame (fun _ => statefulLatchMachine) twoQueryLatchCaller κ) := by
+    rw [advantage_twoQuery_constFalse_statefulLatch κ]
+    norm_num
+  refine ⟨fun D hD => le_antisymm
+      (indistinguishableWithin_constFalse_statefulLatch κ ⟨1, by decide⟩ D hD) zero_le,
+    eval_run_statefulLatch_eq_constFalse_of_one (ProbOracleComp.IsQueryBounded.query true),
+    Game.IndistinguishableWithin.not_of_lt κ 2 twoQueryLatchCaller
+      (twoQueryLatchCaller_withinQueries κ) hlt,
+    Game.IndistinguishableWithin.not_of_lt κ 2 twoQueryLatchCaller
+      (twoQueryLatchCaller_withinCalls κ) hlt⟩
+
+end CslibFrontierTests.Crypto.ConcreteUcLinking
+
+end

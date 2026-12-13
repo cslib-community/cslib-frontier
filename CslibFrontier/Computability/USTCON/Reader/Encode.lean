@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.USTCON.Reader.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
@@ -33,26 +32,14 @@ position of the input head.
 * `Cslib.USTCON.Reader.length_encState_le`: the length of an encoded state.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.USTCON.Reader
 
 open Turing MultiTapeTM Cslib.RotationMap Cslib.Reachability.Reingold
 
-instance : Fintype Ctl where
-  elems := {.hdrN, .hdrS, .hdrT, .size, .start, .fill, .next, .eval, .check, .done}
-  complete x := by cases x <;> simp
-
-instance : FinEnum Ctl :=
-  FinEnum.ofList [.hdrN, .hdrS, .hdrT, .size, .start, .fill, .next, .eval, .check, .done]
-    fun x => by cases x <;> decide
-
-instance : FinEnum ReingoldPc :=
-  FinEnum.ofList [.zig₀, .call₀, .zag₀, .zig₁, .call₁, .zag₁, .finish]
-    fun x => by cases x <;> decide
-
 /-- Concrete enumeration of a positive modular ring. -/
-instance instFinEnumZMod (n : ℕ) [NeZero n] : FinEnum (ZMod n) :=
+scoped instance instFinEnumZMod (n : ℕ) [NeZero n] : FinEnum (ZMod n) :=
   FinEnum.ofEquiv (Fin n) (ZMod.finEquiv n).toEquiv.symm
 
 /-- The states as tuples: the control and the header counter, the parameters of the instance and of
@@ -62,12 +49,12 @@ abbrev Tuple : Type :=
     ((ℕ × ℕ × ℕ) × ((ℕ × ℕ) × List Label × List (ReingoldPc × Label)))
 
 /-- A state as a tuple. -/
-def State.toTuple (q : State) : Tuple :=
+@[expose] def State.toTuple (q : State) : Tuple :=
   ((q.ctl, q.cnt), ((q.n, q.s, q.t), (q.depth, q.len)),
     ((q.c, q.w, q.j), (q.ev.vertex, q.ev.lower, q.ev.frames)))
 
 /-- The state of a tuple. -/
-def State.ofTuple (x : Tuple) : State :=
+@[expose] def State.ofTuple (x : Tuple) : State :=
   let ⟨⟨ctl, cnt⟩, ⟨⟨n, s, t⟩, ⟨depth, len⟩⟩, ⟨⟨c, w, j⟩, ⟨vertex, lower, frames⟩⟩⟩ := x
   ⟨ctl, cnt, n, s, t, depth, len, c, w, j, ⟨vertex, lower, frames⟩⟩
 
@@ -80,11 +67,11 @@ theorem State.toTuple_ofTuple (x : Tuple) : (State.ofTuple x).toTuple = x :=
   rfl
 
 /-- Labels, by their ranks. -/
-def encLab : Label ↪ List Bool :=
+@[expose] def encLab : Label ↪ List Bool :=
   encFinEnum Label
 
 /-- Frames, by their ranks. -/
-def encFrame : ReingoldPc × Label ↪ List Bool :=
+@[expose] def encFrame : ReingoldPc × Label ↪ List Bool :=
   encFinEnum (ReingoldPc × Label)
 
 /-- The state of the evaluation: the slot, the labels and the frames. -/
@@ -92,7 +79,7 @@ abbrev encEval : (ℕ × ℕ) × List Label × List (ReingoldPc × Label) ↪ Li
   encProd (encProd encNat encNat) (encProd (encList encLab) (encList encFrame))
 
 /-- The control, by its rank. -/
-def encCtl : Ctl ↪ List Bool :=
+@[expose] def encCtl : Ctl ↪ List Bool :=
   encFinEnum Ctl
 
 /-- The encoding of tuples. -/
@@ -101,7 +88,7 @@ abbrev encTuple : Tuple ↪ List Bool :=
     (encProd (encProd encNat3 (encProd encNat encNat)) (encProd encNat3 encEval))
 
 /-- The encoding of the states, through their tuples. -/
-def encState : State ↪ List Bool :=
+@[expose] def encState : State ↪ List Bool :=
   ⟨fun q ↦ encTuple q.toTuple, fun q q' h ↦ by
     rw [← State.ofTuple_toTuple q, ← State.ofTuple_toTuple q', encTuple.injective h]⟩
 

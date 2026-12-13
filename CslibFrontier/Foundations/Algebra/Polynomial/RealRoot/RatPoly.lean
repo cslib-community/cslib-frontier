@@ -170,7 +170,7 @@ theorem sturmVariationsList_eq_sturmVariations (cs : List ℚ) (x : ℚ) :
     sturmVariationsList (sturmSeqList cs) x =
       Polynomial.sturmVariations ((ofCoeffList cs).map (algebraMap ℚ ℝ)) (x : ℝ) := by
   rw [sturmVariationsList, Polynomial.sturmVariations, Polynomial.derivative_map,
-    Polynomial.sturmSeq_map (algebraMap ℚ ℝ), ← sturmSeqList_map_ofCoeffList cs,
+    Cslib.ForMathlib.Polynomial.sturmSeq_map (algebraMap ℚ ℝ), ← sturmSeqList_map_ofCoeffList cs,
     ← List.signVariations_map (f := algebraMap ℚ ℝ) fun q => by
       rcases lt_trichotomy q 0 with h | rfl | h <;> simp [eq_ratCast, sign_neg, sign_pos, *]]
   simp only [List.map_map]

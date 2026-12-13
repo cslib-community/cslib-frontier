@@ -179,13 +179,13 @@ theorem IsFar.two_mul_lt_sum_monochromatic {ε : ℝ} (h : IsFar G (fun H => H.I
     cases f v <;> cases f w <;> simp
   have hsymm : symmDiff G (G \ monoGraph G f) = monoGraph G f := by
     ext v w
-    simp only [symmDiff_adj, sdiff_adj, monoGraph]
+    simp only [Cslib.ForMathlib.SimpleGraph.symmDiff_adj, sdiff_adj, monoGraph]
     tauto
   have he :
       symmDiff G.edgeFinset (G \ monoGraph G f).edgeFinset = (monoGraph G f).edgeFinset := by
     apply Finset.coe_injective
-    rw [Finset.coe_symmDiff, coe_edgeFinset, coe_edgeFinset, coe_edgeFinset, ← edgeSet_symmDiff,
-      hsymm]
+    rw [Finset.coe_symmDiff, coe_edgeFinset, coe_edgeFinset, coe_edgeFinset,
+      ← Cslib.ForMathlib.SimpleGraph.edgeSet_symmDiff, hsymm]
   have hd : ε * (Fintype.card V ^ 2 : ℕ) < #(monoGraph G f).edgeFinset := by
     convert isFar_iff.mp h _ hcol using 2
     rw [editDist_eq_card]

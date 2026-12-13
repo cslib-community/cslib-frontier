@@ -104,6 +104,39 @@ example : ¬ IndistinguishableWithAdvice (fun _ => []) (fun n => PMF.pure (List.
   not_computationallyIndistinguishable_pure_uniformList _ (Filter.eventually_ge_atTop 1)
     (computationallyIndistinguishable_iff_indistinguishableWithAdvice_nil.mpr h)
 
+open Turing.MultiTapeTM in
+/-- `gameIndistinguishable_isPPT_iff_nilAdvice` transfers a non-Boolean (`List Bool`-output,
+`encBits`) uniform distinguishing attack to empty-advice `IsPPTOn encAdvisedInput encBits`. -/
+example :
+    ¬ Game.Indistinguishable
+        (fun (a : (ℕ × List Bool) × List Bool → ProbComp (List Bool)) n =>
+          ProbComp.eval do
+            let bit ← ProbComp.uniform Bool
+            let guess ← a ((n, []), [bit])
+            return decide (guess = [true]))
+        (fun _ _ => PMF.pure false)
+        (IsPPTOn encAdvisedInput encBits) := by
+  intro h
+  have hUnif : Game.Indistinguishable
+      (fun (u : ℕ → List Bool → ProbComp (List Bool)) n =>
+        ProbComp.eval do
+          let bit ← ProbComp.uniform Bool
+          let guess ← u n [bit]
+          return decide (guess = [true]))
+      (fun _ _ => PMF.pure false)
+      (IsPPT encBits) :=
+    (gameIndistinguishable_isPPT_iff_nilAdvice
+      (fun (u : ℕ → List Bool → ProbComp (List Bool)) n =>
+        ProbComp.eval do
+          let bit ← ProbComp.uniform Bool
+          let guess ← u n [bit]
+          return decide (guess = [true]))
+      (fun _ _ => PMF.pure false)).mpr h
+  have hneg := hUnif (fun _ word => pure word) (by realize_ppt)
+  refine not_negligible_const (c := 1 / 2) (by norm_num) (hneg.congr fun _ => ?_)
+  norm_num [Game.advantage_pure_false, Game.succProbability, PMF.uniformOfFintype_apply,
+    ENNReal.toNNReal_ofNat]
+
 /-- A nonuniform one-bit PRG feeds the auxiliary-input GMW theorem directly; the theorem stretches
 it to the GMW length `3 * n + 1` itself. -/
 example {generator : List Bool → List Bool} (h : NonuniformPRG generator (fun n => n + 1))
@@ -267,13 +300,15 @@ example :
       (saved.sampleSlack (fun _ => 0) n)]
   exact hind advisedWordDistinguisher (by unfold advisedWordDistinguisher; fun_prop)
 
+open scoped Pseudoentropy in
 /-- Concrete exercised client of `HasGapWithAdvice.extract_indexed_word_labels` on `fairPair` with
 nonempty advice `nonemptyAdvice` and an advice-dependent indexed test. -/
 example (choose : ℕ → ℕ) (hchoose : ∀ n, choose n < n + 1) :
     let count := saved.sampleCount (fun _ => 0)
     let bits := saved.sampleSlack (fun _ => 0)
-    let test : ℕ × List Bool → ℕ → List (List Bool) × List Bool × List Bool → ProbComp Bool :=
-      fun a i result => pure (a.2.headD false && (result.2.2.headD false ^^ decide (i < a.1)))
+    let test : ℕ × List Bool → ℕ →
+        Pseudoentropy.ExtractionOutput (List (List Bool)) (List Bool) (List Bool) → ProbComp Bool :=
+      fun a i result => pure (a.2.headD false && (result.digest.headD false ^^ decide (i < a.1)))
     Negligible (fun n => Game.advantage
       (ProbComp.eval do
         let values ← OracleComp.replicate (count n) (fairPair.sample n)
@@ -294,7 +329,7 @@ example (choose : ℕ → ℕ) (hchoose : ∀ n, choose n < n + 1) :
     (Filter.Eventually.of_forall hchoose)
     (Filter.Eventually.of_forall (by intro n; rw [fairPair_entropy]; norm_num [dyadicSize]))
     ?_
-    (fun a i result => pure (a.2.headD false && (result.2.2.headD false ^^ decide (i < a.1))))
+    (fun a i result => pure (a.2.headD false && (result.digest.headD false ^^ decide (i < a.1))))
     (by fun_prop)
   apply Filter.Eventually.of_forall
   intro n

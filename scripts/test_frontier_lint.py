@@ -163,8 +163,16 @@ class WrapperUnitTests(unittest.TestCase):
         pure = set(re.findall(r'"([A-Za-z0-9_.]+)"', list_part))
         pure.update(re.findall(r"`CslibFrontier\.Tactic\.([A-Za-z0-9_.]+)", block))
         non_pure = {
-            "BindChain", "CertificatePreparation", "FailureNote",
-            "KernelExplain", "PositivityLemma", "WramOmega.Prove",
+            "BindChain", "CertificatePreparation", "CheckNatIntervals", "FailureNote",
+            "Fits.Core", "Fits.Dominance", "Fits.Nonlinear",
+            "KernelExplain",
+            "PolyTime.CertificateRules", "PolyTime.ControlFlow", "PolyTime.PlainBoundary",
+            "PolyTime.Simp", "PositivityLemma",
+            "Realize.Call", "Realize.Core", "Realize.Engine", "Realize.Glue", "Realize.Normalize",
+            "StrideOmega.Atoms", "StrideOmega.Facts",
+            "UpdateSimp.Peel", "UpdateSimp.Safety",
+            "ValidProg.Core", "ValidProg.Walk",
+            "WramOmega.Arith", "WramOmega.Prove",
         }
         self.assertEqual(pure & non_pure, set())
         for tac in pure | non_pure:

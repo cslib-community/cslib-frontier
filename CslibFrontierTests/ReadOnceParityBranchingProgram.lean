@@ -96,29 +96,33 @@ namespace ReadOnceMCSP
 open Cslib Cslib.Complexity Cslib.BranchingPrograms.NBP
 
 -- Partial-input acceptance/rejection witness on a 2-variable read-once program.
-example : ∃ (k : ℕ) (P : NBP (Fin 2) Bool k), P.size = 2 ∧
+example : ∃ (k : ℕ) (P : NBP (Fin 2) Bool k), P.IsReadOnce ∧ P.size = 2 ∧
+    (∀ x, P.Accepts x ↔ x = ![true, false]) ∧
     P.toPartial.Accepts ![some true, none] ∧ ¬P.toPartial.Accepts ![some false, none] := by
   obtain ⟨k, P, hP, hs, -, h⟩ :=
     exists_isReadOnce_accepts_iff_mem ({![true, false]} : Finset (Fin 2 → Bool))
-  refine ⟨k, P, hs, (accepts_toPartial_iff hP _).2
+  refine ⟨k, P, hP, hs, fun x => (h x).trans Finset.mem_singleton, (accepts_toPartial_iff hP _).2
     ⟨![true, false], by decide, (h _).2 (Finset.mem_singleton_self _)⟩, fun hacc => ?_⟩
   obtain ⟨x, hx, ha⟩ := (accepts_toPartial_iff hP _).1 hacc
   rw [h, Finset.mem_singleton] at ha
   subst ha
   exact absurd (hx 0 false rfl) (by decide)
 
--- Non-vacuous quantitative lower bound at `n = 5` (`5! = 120 ≤ 2 * size`).
-example : ∃ (k : ℕ) (P : NBP (Fin (2 ^ (6 * 5))) Bool k), P.IsReadOnce ∧
+-- Non-vacuous quantitative lower bound for read-once MCSP at `n = 5` (`5! = 120 ≤ 2 * size`).
+example : ∃ (k : ℕ) (P : NBP (Fin (2 ^ (6 * 5))) Bool k), P.IsReadOnce ∧ P.IsQuerying ∧
+    (∀ T, P.Accepts T ↔ (⟨6 * 5, T, 6 * 5 - 1⟩ : MCSP.Instance) ∈ MCSP) ∧
+    (∀ y, P.toPartial.Accepts y ↔ (⟨6 * 5, y, 6 * 5 - 1⟩ : PartialMCSP.Instance) ∈ PartialMCSP) ∧
     30 ≤ P.size ∧ P.size ≤ 2 ^ (6 * 5 * (2 * Nat.clog 2 (12 * 5) + 4)) ∧
       Nat.factorial 5 ≤ 2 * P.toPartial.size ∧ 15 ≤ P.contactNodes := by
   obtain ⟨k, P, hP, hs, hq, h⟩ := exists_isReadOnce_accepts_iff_mcsp_linear (n := 5) (by decide)
+  have hp := accepts_toPartial_iff_mem_partialMCSP hP h
   have h₈ := factorial_le_eight_mul_contactNodes_of_forall_accepts_iff_mcsp (n := 5) (by decide)
     hP hq h
   have h₄ := factorial_le_four_mul_size_of_forall_accepts_iff_mcsp (n := 5) (by decide) hP h
   have h₂ := factorial_le_two_mul_size_of_forall_accepts_iff_partialMCSP (n := 5) (by decide)
-    hP.toPartial (accepts_toPartial_iff_mem_partialMCSP hP h)
+    hP.toPartial hp
   have e : Nat.factorial 5 = 120 := rfl
-  exact ⟨k, P, hP, by omega, hs, h₂, by omega⟩
+  exact ⟨k, P, hP, hq, h, hp, by omega, hs, h₂, by omega⟩
 
 -- Concrete querying node: `contacts`, `contactNodes = 1`, `IsQuerying`, `size ≤ 2 * contactNodes`.
 example :
