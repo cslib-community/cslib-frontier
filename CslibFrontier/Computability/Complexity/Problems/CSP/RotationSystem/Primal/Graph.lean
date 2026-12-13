@@ -61,8 +61,8 @@ Invalid records return the supplied variable's dense name; actual occurrences ne
 
 /-- Dense occurring variables and one listed cyclic-scope edge per occurrence. -/
 @[expose] def polygonGraph (F : CSP Rel V) : Graph :=
-  ⟨List.range F.numVars, F.occurrences.map fun (i, j, v) =>
-    (F.distinctVars.idxOf v, polygonNext F i j v)⟩
+  ⟨List.range F.numVars, F.occurrences.map fun r =>
+    (F.distinctVars.idxOf r.var, polygonNext F r.constraint r.pos r.var)⟩
 
 /-- The polygon construction keeps exactly the incidence edge positions. -/
 @[simp] theorem length_edges_polygonGraph (F : CSP Rel V) :

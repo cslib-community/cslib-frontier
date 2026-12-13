@@ -301,7 +301,7 @@ private theorem isOraclePPT_collidingDraftAdversary :
 -- Concrete two-channel (`Operation := Bool`, `External := Bool`) exercise of the shared
 -- channel-parameterized handlers and `isOraclePPT_runDraftBridgeHandler`.
 private noncomputable def twoChannelDraftHandler (n : ℕ) (keys : List Bool) (req : Bool × List Bool)
-    (st : BridgeState ℕ) : WordOracleComp Bool (List Bool × BridgeState ℕ) :=
+    (st : BridgeState ℕ) : FunctionOracleComp Bool (List Bool × BridgeState ℕ) :=
   let ck := (wordPairDecoder.decode keys).2
   if req.1 then
     (fun raw => (raw, st)) <$> List.take 16 <$>
@@ -368,7 +368,7 @@ private theorem isOraclePPTOn_twoChannelDraftHandler :
       realize_ppt
   exact IsOraclePPTOn.cond hcond hTrue hFalse
 
-example (A : ℕ → List Bool → WordOracleComp Bool (List Bool)) (hA : IsOraclePPT encBits A) :
+example (A : ℕ → List Bool → FunctionOracleComp Bool (List Bool)) (hA : IsOraclePPT encBits A) :
     IsOraclePPTOn (encProd encParamInput encUnary) (encProd encBits (encIssuerState encUnary))
       fun ⟨⟨n, keys⟩, pst₀⟩ => (OracleComp.interpret
         (OracleComp.sumHandler

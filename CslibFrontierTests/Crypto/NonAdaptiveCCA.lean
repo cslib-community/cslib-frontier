@@ -39,7 +39,7 @@ example (c : List Bool) (g : ℕ → List Bool → List Bool → ProbComp Bool) 
 example (ct : List Bool) :
     ¬ ((do
       let reply ← ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), ct)
-      return reply.isEmpty) : WordOracleComp Unit Bool).IsQueryBounded 0 := by
+      return reply.isEmpty) : FunctionOracleComp Unit Bool).IsQueryBounded 0 := by
   intro h
   have := (OracleComp.IsCostBounded.liftBind_iff.mp h).1
   simp at this

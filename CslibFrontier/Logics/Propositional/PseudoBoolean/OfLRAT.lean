@@ -11,8 +11,7 @@ public import CslibFrontier.Logics.Propositional.CNF.LRAT
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
 import CslibFrontier.Algorithms.Lean.DPLL
-import CslibFrontier.Logics.Propositional.CNF.Tautology
-import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+import CslibFrontier.Logics.Propositional.PseudoBoolean.NormalForm
 
 /-! # LRUP (RUP-only LRAT) certificates are VeriPB proofs
 
@@ -114,7 +113,7 @@ by step (`Cslib.Logic.PL.CNF.checkLRUP_iff_check_toVeriPB`). The back-translatio
   Combinatorial Optimisation*][BogaertsGochtMcCreeshNordstrom2023]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL
 
@@ -134,6 +133,12 @@ def Clause.unitStep (c : Clause ℕ) (ρ : List (Literal ℕ)) : Option (List (L
   | .unit l => some (if ρ.contains l then ρ else l :: ρ)
   | .other => some ρ
 
+theorem Clause.unitStep_def (c : Clause ℕ) (ρ : List (Literal ℕ)) :
+    c.unitStep ρ = match c.residual ρ with
+      | .empty => none
+      | .unit l => some (if ρ.contains l then ρ else l :: ρ)
+      | .other => some ρ := by rfl
+
 /-- The residual of a clause reads the clause only through membership. -/
 theorem Clause.residual_congr_left {c c' : Clause ℕ} (h : ∀ l, l ∈ c ↔ l ∈ c')
     (t : List (Literal ℕ)) : c.residual t = c'.residual t := by
@@ -150,13 +155,13 @@ mutual
 
 /-- The number of hints of a step: those of a `rup` step, and those of the steps of a `pbc`
 subproof. -/
-def Step.hintCount : Step → ℕ
+@[expose] def Step.hintCount : Step → ℕ
   | .rup _ hs => hs.length
   | .pbc _ sub _ => VeriPB.hintCount sub
   | _ => 0
 
 /-- The number of hints of a list of steps (`Cslib.Logic.PL.VeriPB.Step.hintCount`). -/
-def hintCount : List Step → ℕ
+@[expose] def hintCount : List Step → ℕ
   | [] => 0
   | s :: ss => s.hintCount + VeriPB.hintCount ss
 
@@ -176,8 +181,12 @@ theorem propagate_of_degree_eq_zero {c : PBConstr} (h : c.degree = 0) (ρ : List
   have hnil : (c.terms.filter fun t => !falsified ρ t && !ρ.contains t.2 &&
       decide (slack ρ c < t.1)) = [] := by
     refine List.filter_eq_nil_iff.2 fun t ht hp => ?_
-    have hf : (!falsified ρ t) = true := by revert hp; cases falsified ρ t <;> simp
-    have hlt : slack ρ c < t.1 := by revert hp; simp
+    have hf : (!falsified ρ t) = true := by
+      revert hp
+      cases falsified ρ t <;> simp
+    have hlt : slack ρ c < t.1 := by
+      revert hp
+      simp
     exact not_slack_lt_of_degree_eq_zero h ht hf hlt
   have hs : ¬ slack ρ c < 0 := by simp [slack, h]
   unfold propagate
@@ -220,7 +229,10 @@ theorem propagate_eq_unitStep {c : PBConstr} (hv : (c.terms.map termVar).Nodup)
   | t₁ :: t₂ :: ts =>
     have h1 := hFpos t₁ (by simp [hFm])
     have h2 := hFpos t₂ (by simp [hFm])
-    have hs : ¬ slack ρ c < 0 := by rw [hslack, hFm]; simp; omega
+    have hs : ¬ slack ρ c < 0 := by
+      rw [hslack, hFm]
+      simp
+      omega
     have hnil : ((t₁ :: t₂ :: ts).filter fun t => !ρ.contains t.2 &&
         decide (slack ρ c < t.1)) = [] := by
       refine List.filter_eq_nil_iff.2 fun t ht hp => ?_
@@ -324,15 +336,18 @@ theorem propagate_toPB (d : Clause ℕ) {ρ : List (Literal ℕ)} (hρ : TrailCo
     unfold Clause.unitStep
     rcases h : d.residual ρ with _ | l | _
     · have hall := Clause.residual_eq_empty_iff.1 h
-      exact absurd (by simpa using hall _ hnx) (hρ _ (hall x hx))
+      exact absurd (by simpa using hall _ hnx) (trailConsistent_iff.1 hρ _ (hall x hx))
     · obtain ⟨-, -, hall⟩ := Clause.residual_eq_unit_iff.1 h
       have hl : l ∈ ρ := by
         by_cases hxl : x = l
         · subst hxl
-          simpa using hall _ hnx (by cases x; simp [Std.Sat.Literal.negate])
+          simpa using hall _ hnx (by
+            cases x
+            simp [Std.Sat.Literal.negate])
         · by_cases hnl : Std.Sat.Literal.negate x = l
           · exact hnl ▸ hall x hx hxl
-          · exact absurd (by simpa using hall _ hnx hnl) (hρ _ (hall x hx hxl))
+          · exact absurd (by simpa using hall _ hnx hnl)
+              (trailConsistent_iff.1 hρ _ (hall x hx hxl))
       simp [hl]
     · rfl
   · have hN := Clause.normalize_toPB_of_not_isTautology hd
@@ -345,7 +360,7 @@ theorem propagate_toPB (d : Clause ℕ) {ρ : List (Literal ℕ)} (hρ : TrailCo
 
 /-- A constraint is **asserting** on the trail `ρ` when a term the trail does not falsify has a
 coefficient above the slack: propagation forces its literal, or finds it already on the trail. -/
-def asserting (ρ : List (Literal ℕ)) (c : PBConstr) : Bool :=
+@[expose] def asserting (ρ : List (Literal ℕ)) (c : PBConstr) : Bool :=
   c.terms.any fun t => !falsified ρ t && decide (slack ρ c < t.1)
 
 /-- **The run of `Cslib.Logic.PL.VeriPB.rupHints` along `hs` from `ρ` skips no hint**: every
@@ -354,7 +369,7 @@ hinted database constraint it propagates without a conflict is asserting
 The run *skips* a hint when it propagates a constraint that neither conflicts nor asserts, which
 LRAT forbids. The predicate says nothing once the run stops, at a conflict, at the end of the hints
 or at a hint that names no constraint; in particular it does not ask the run to succeed. -/
-def hintsTight (db : List (ℕ × PBConstr)) (neg : PBConstr) :
+@[expose] def hintsTight (db : List (ℕ × PBConstr)) (neg : PBConstr) :
     List Hint → List (Literal ℕ) → Bool
   | [], _ => true
   | h :: hs, ρ =>
@@ -371,7 +386,7 @@ mutual
 the hints of a `rup` step skip none (`Cslib.Logic.PL.VeriPB.hintsTight`), and the run of the
 steps of a `pbc` subproof skips none, from the database extended by the negated constraint, as
 `Cslib.Logic.PL.VeriPB.subproofRefutes` runs it. -/
-def Step.hintTight : List (ℕ × PBConstr) → ℕ → Step → Bool
+@[expose] def Step.hintTight : List (ℕ × PBConstr) → ℕ → Step → Bool
   | db, _, .rup c hs => hintsTight db c.negate hs []
   | db, n, .pbc c sub _ => VeriPB.stepsTight ((n, c.negate) :: db) (n + 1) sub
   | _, _, _ => true
@@ -381,7 +396,7 @@ the next number `n` skips none (`Cslib.Logic.PL.VeriPB.Step.hintTight`), so ever
 runs, also inside a `pbc` subproof, has hints that skip none. The steps are run as
 `Cslib.Logic.PL.VeriPB.runSteps` runs them, and the predicate says nothing after a step that
 fails. -/
-def stepsTight : List (ℕ × PBConstr) → ℕ → List Step → Bool
+@[expose] def stepsTight : List (ℕ × PBConstr) → ℕ → List Step → Bool
   | _, _, [] => true
   | db, n, s :: ss =>
     s.hintTight db n &&
@@ -392,7 +407,7 @@ def stepsTight : List (ℕ × PBConstr) → ℕ → List Step → Bool
 end
 
 /-- **The kernel run of a proof for `F` skips no hint** (`Cslib.Logic.PL.VeriPB.stepsTight`). -/
-def hintTight (F : List PBConstr) (P : Proof) : Bool :=
+@[expose] def hintTight (F : List PBConstr) (P : Proof) : Bool :=
   stepsTight (initDb F) (F.length + 1) P.steps
 
 /-- A constraint of degree `0` is never asserting: the slack is the sum of the coefficients of
@@ -400,8 +415,12 @@ the terms not falsified. -/
 theorem asserting_of_degree_eq_zero {c : PBConstr} (h : c.degree = 0) (ρ : List (Literal ℕ)) :
     asserting ρ c = false := by
   refine List.any_eq_false.2 fun t ht hp => ?_
-  have hf : (!falsified ρ t) = true := by revert hp; cases falsified ρ t <;> simp
-  have hlt : slack ρ c < t.1 := by revert hp; simp
+  have hf : (!falsified ρ t) = true := by
+    revert hp
+    cases falsified ρ t <;> simp
+  have hlt : slack ρ c < t.1 := by
+    revert hp
+    simp
   exact not_slack_lt_of_degree_eq_zero h ht hf hlt
 
 /-- **An asserting constraint of degree `1` leaves exactly one literal not false**: the asserting
@@ -414,8 +433,12 @@ private theorem exists_residual_eq_unit_of_asserting {c : PBConstr}
   have hFpos : ∀ t ∈ F, 0 < t.1 := fun t ht => hpos t (List.mem_of_mem_filter ht)
   have hslack : slack ρ c = (coeffSum F : ℤ) - 1 := by simp [slack, hd, hF]
   obtain ⟨t, ht, hp⟩ := List.any_eq_true.1 ha
-  have htF : t ∈ F := List.mem_filter.2 ⟨ht, by revert hp; cases falsified ρ t <;> simp⟩
-  have hlt : slack ρ c < t.1 := by revert hp; simp
+  have htF : t ∈ F := List.mem_filter.2 ⟨ht, by
+    revert hp
+    cases falsified ρ t <;> simp⟩
+  have hlt : slack ρ c < t.1 := by
+    revert hp
+    simp
   unfold Clause.residual
   rw [filter_map_snd, ← hF]
   match hFm : F with
@@ -454,7 +477,7 @@ namespace CNF
 /-- The hints of an LRAT step as kernel hints, renumbered along `ren`, which maps certificate
 numbers to kernel numbers, the first match counting. A hint without a number becomes the hint `0`,
 a number the kernel never gives a constraint, so the kernel rejects it as the LRAT checker does. -/
-def renameHints (ren : List (ℕ × ℕ)) (hs : List ℕ) : List VeriPB.Hint :=
+@[expose] def renameHints (ren : List (ℕ × ℕ)) (hs : List ℕ) : List VeriPB.Hint :=
   hs.map fun h => .id ((ren.lookup h).getD 0)
 
 /-- **The translation of the steps of an LRUP (RUP-only LRAT) certificate**, from the renaming
@@ -466,7 +489,7 @@ def renameHints (ren : List (ℕ × ℕ)) (hs : List ℕ) : List VeriPB.Hint :=
 * a deletion becomes `del` of the kernel numbers of the clauses it deletes, which are all present;
 * a RAT step, which `CNF.checkLRUP` rejects, ends the translation (full LRAT with RAT steps
   requires `VeriPB.checkRed`, tracked in #8981). -/
-def toVeriPBAux : List (ℕ × ℕ) → ℕ → List LRAT.IntAction → VeriPB.Proof
+@[expose] def toVeriPBAux : List (ℕ × ℕ) → ℕ → List LRAT.IntAction → VeriPB.Proof
   | _, _, [] => ⟨[], 0⟩
   | ren, n, .addEmpty _ hints :: _ =>
     ⟨[.rup (Clause.toPB []) (renameHints ren hints.toList)], n⟩
@@ -482,7 +505,7 @@ def toVeriPBAux : List (ℕ × ℕ) → ℕ → List LRAT.IntAction → VeriPB.P
 /-- **An LRUP (RUP-only LRAT) certificate as a VeriPB kernel proof** for the formula
 `φ.map Clause.toPB`. The clauses of `φ` keep their numbers `1, 2, …`, and the RUP/deletion/empty
 steps translate one by one (`Cslib.Logic.PL.CNF.toVeriPBAux`); RAT steps abort the translation. -/
-def toVeriPB (φ : CNF ℕ) (cert : Array LRAT.IntAction) : VeriPB.Proof :=
+@[expose] def toVeriPB (φ : CNF ℕ) (cert : Array LRAT.IntAction) : VeriPB.Proof :=
   toVeriPBAux (φ.lratDB.map fun e => (e.1, e.1)) (φ.length + 1) cert.toList
 
 end CNF
@@ -555,7 +578,8 @@ private theorem rupHints_renameHints {J : List Entry} (hJ : (J.map Entry.num).No
     have hcons : CNF.renameHints (renPart J) (x :: hs) =
         .id p :: CNF.renameHints (renPart J) hs := by
       simp [CNF.renameHints, hp]
-    have hρc : TrailConsistent ρ := fun l hl hn => ht l ((hρ l).1 hl) ((hρ _).1 hn)
+    have hρc : TrailConsistent ρ :=
+      trailConsistent_iff.2 fun l hl hn => trailConsistent_iff.1 ht l ((hρ l).1 hl) ((hρ _).1 hn)
     rw [hcons]
     simp only [rupHints, resolve, hq, propagate_toPB d hρc]
     simp only [hl] at h
@@ -577,7 +601,7 @@ private theorem rupHints_renameHints {J : List Entry} (hJ : (J.map Entry.num).No
 private theorem consistent_map_negate {d : Clause ℕ}
     (hd : ¬ ∃ l ∈ d, Std.Sat.Literal.negate l ∈ d) :
     TrailConsistent (d.map Std.Sat.Literal.negate) := by
-  intro x hx hnx
+  refine trailConsistent_iff.2 fun x hx hnx => ?_
   obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hx
   obtain ⟨m, hm, hml⟩ := List.mem_map.1 hnx
   simp only [negate_negate] at hml
@@ -659,7 +683,7 @@ private theorem check_aux : ∀ (cert : List LRAT.IntAction) (J : List Entry) (n
     have hJ : (J.map Entry.num).Nodup := pbPart_map_fst J ▸ hid.nodup
     simp only [CNF.checkLRUPAux] at h
     have hr := rupHints_renameHints hJ (Clause.toPB []).negate hints.toList [] []
-      (by simp [TrailConsistent]) (by simp) h
+      (by simp [trailConsistent_iff]) (by simp) h
     refine ⟨(n, (Clause.toPB []).normalize) :: pbPart J, n + 1, ?_, ?_⟩
     · simp [CNF.toVeriPBAux, runSteps, runStep, rup, hr]
     · change namesContra ((n, (Clause.toPB []).normalize) :: pbPart J) n = true
@@ -725,7 +749,8 @@ private theorem propagateHints_of_rupHints {J : List Entry} (hJ : (J.map Entry.n
     have hcons : CNF.renameHints (renPart J) (x :: hs) =
         .id p :: CNF.renameHints (renPart J) hs := by
       simp [CNF.renameHints, hp]
-    have hρc : TrailConsistent ρ := fun l hl hn => ht l ((hρ l).1 hl) ((hρ _).1 hn)
+    have hρc : TrailConsistent ρ :=
+      trailConsistent_iff.2 fun l hl hn => trailConsistent_iff.1 ht l ((hρ l).1 hl) ((hρ _).1 hn)
     rw [hcons] at hT h
     simp only [rupHints, resolve, hq, propagate_toPB d hρc] at h
     simp only [hintsTight, resolve, hq, propagate_toPB d hρc, reduceCtorEq, decide_false,
@@ -788,7 +813,7 @@ private theorem checkLRUPAux_of_check : ∀ (cert : List LRAT.IntAction) (J : Li
       simp [hne] at hrun
     simp only [CNF.toVeriPBAux, stepsTight, Step.hintTight, Bool.and_eq_true] at hT
     unfold rup at hr
-    exact propagateHints_of_rupHints hJ h0 _ _ [] [] (by simp [TrailConsistent]) (by simp)
+    exact propagateHints_of_rupHints hJ h0 _ _ [] [] (by simp [trailConsistent_iff]) (by simp)
       hT.1 hr
   | .addRup i c hints :: rest, J, n, hid, hn, h0, hT, D, m, hrun, hc => by
     have hJ : (J.map Entry.num).Nodup := pbPart_map_fst J ▸ hid.nodup

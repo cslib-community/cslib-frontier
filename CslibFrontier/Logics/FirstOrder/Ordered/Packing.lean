@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
+import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
 import CslibFrontier.Tactic.FirstOrder
 
 /-!
@@ -33,7 +34,7 @@ zeros above its width and zeros at unused addresses.
 * [N. Immerman, *Descriptive Complexity*][Immerman1999], Theorem 1.17(1)
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.FO.Ordered
 
@@ -75,7 +76,9 @@ theorem realize_packedBit {B : ℕ} (h : (language L).Term α)
   · rintro ⟨r, u, h0, h1, h2, h3⟩
     exact ⟨r, u 1, by omega, h2, h3⟩
   · rintro ⟨r, b, ha, hb, hw⟩
-    have ho : r.val * (h.realize v).val < n := by have := (a.realize v).isLt; omega
+    have ho : r.val * (h.realize v).val < n := by
+      have := (a.realize v).isLt
+      omega
     exact ⟨r, ![⟨_, ho⟩, b], rfl, ha, hb, hw⟩
 
 private theorem mul_add_lt_of_mul_lt {B h n : ℕ} {r : Fin B} {t : Fin h}

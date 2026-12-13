@@ -198,7 +198,7 @@ abbrev encDraftQuery :
 
 /-- A word-level extracted draft-style VOLE-ACT adversary querying encoded `DraftQuery` words
 and returning a target context bit string. -/
-abbrev WordDraftAdversary := ℕ → List Bool → WordOracleComp Unit (List Bool)
+abbrev WordDraftAdversary := ℕ → List Bool → FunctionOracleComp Unit (List Bool)
 
 /-- Interpret `A : WordDraftAdversary` as a typed `DraftAdversary` at `(n, ck)` using the total
 decoder `draftQueryDecoder`. -/
@@ -270,14 +270,14 @@ abbrev BridgeState (PolicyState : Type) :=
 abbrev WordReq :=
   Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
 
-/-- Query the external `Conservation` word oracle on channel `op` for `creq` with
+/-- Query the external `Conservation` function oracle on channel `op` for `creq` with
 `1 + sigBound n tgt.length` reply-prefix truncation, returning `(noneReply, rejSt)` on `none` and
 `commit sig` on `some sig`. -/
 @[expose] def certifyWordQuery {Operation PolicyState : Type} (op : Operation)
     (sigBound : ℕ → ℕ → ℕ) (n : ℕ) (tgt : List Bool) (creq : WordReq)
     (noneReply : List Bool) (rejSt : BridgeState PolicyState)
     (commit : List Bool → List Bool × BridgeState PolicyState) :
-    WordOracleComp Operation (List Bool × BridgeState PolicyState) :=
+    FunctionOracleComp Operation (List Bool × BridgeState PolicyState) :=
   (fun raw =>
     match (Decoder.option Decoder.bits).decode raw with
     | none => (noneReply, rejSt)
@@ -291,7 +291,7 @@ abbrev WordReq :=
     {encP : PolicyState ↪ List Bool}
     (policy : WordIssuerPolicy PolicyState encP) (n : ℕ) (ck ctx hint : List Bool)
     (st : BridgeState PolicyState) :
-    WordOracleComp Operation (List Bool × BridgeState PolicyState) :=
+    FunctionOracleComp Operation (List Bool × BridgeState PolicyState) :=
   (fun res =>
     match res.1 with
     | none => (encSilentOption encIssueAgreement none, { st with policyState := res.2 })
@@ -309,7 +309,7 @@ validates `ireq` against `st.pending` and forwards accepted requests via `certif
     (bound : ℕ → ℕ) (n : ℕ) (ck : List Bool)
     (ireq : DraftIssueRequest (List Bool) (List Bool) (List Bool))
     (st : BridgeState PolicyState) :
-    WordOracleComp Operation (List Bool × BridgeState PolicyState) :=
+    FunctionOracleComp Operation (List Bool × BridgeState PolicyState) :=
   match acceptDraftIssue (com n ck) (bound n) ireq st with
   | none => pure (encSilentOption encBits none, st)
   | some creq =>
@@ -329,7 +329,7 @@ channel `op`: samples `policy.chooseRefund`, checks `< bound n`, and forwards ac
     (n : ℕ) (ck : List Bool)
     (sreq : DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (st : BridgeState PolicyState) :
-    WordOracleComp Operation (List Bool × BridgeState PolicyState) := do
+    FunctionOracleComp Operation (List Bool × BridgeState PolicyState) := do
   let res ← ProbOracleComp.sample
     (((policy.policy n ck).chooseRefund sreq.ctx sreq.nullifier sreq.debit
       sreq.changeCommitment).run st.policyState)
@@ -354,14 +354,14 @@ private def spendBranchHandler {PolicyState : Type} {encP : PolicyState ↪ List
     (n : ℕ) (spk ck : List Bool)
     (sreq : DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (st : BridgeState PolicyState) :
-    WordOracleComp Unit (List Bool × BridgeState PolicyState) :=
+    FunctionOracleComp Unit (List Bool × BridgeState PolicyState) :=
   if acceptDraftSpendPre (com n ck) Prod.mk (Conservation.pairScheme S tag n) (bound n) spk st sreq
   then spendRefundTailHandler () sigBound tag policy bound n ck sreq st
   else pure (encSilentOption encSpendReply none, st)
 
 /-- Stateful handler for `bridgeAdversaryWord`: executes policy state, ticket checks, `(V4)`
 `< bound n` checks, and forwards accepted `.issue` / `.spend` requests to the external
-`Conservation` word oracle with `1 + sigBound n tgt.length` prefix truncation. -/
+`Conservation` function oracle with `1 + sigBound n tgt.length` prefix truncation. -/
 def bridgeHandlerWord {PolicyState : Type} {encP : PolicyState ↪ List Bool}
     (sigBound : ℕ → ℕ → ℕ)
     (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
@@ -369,7 +369,7 @@ def bridgeHandlerWord {PolicyState : Type} {encP : PolicyState ↪ List Bool}
     (policy : WordIssuerPolicy PolicyState encP) (bound : ℕ → ℕ)
     (n : ℕ) (keys : List Bool) (req : Unit × List Bool)
     (st : BridgeState PolicyState) :
-    WordOracleComp Unit (List Bool × BridgeState PolicyState) :=
+    FunctionOracleComp Unit (List Bool × BridgeState PolicyState) :=
   let (spk, ck) := wordPairDecoder.decode keys
   match draftQueryDecoder.decode req.2 with
   | .agreeIssue ctx hint => agreeIssueBranchHandler policy n ck ctx hint st
@@ -425,12 +425,12 @@ theorem isOraclePPTOn_draftQueryCases {Operation Caller β : Type} [DecidableEq 
     {q : Caller →
       DraftQuery (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     (hq : ComputableInPolyTime q encIn encDraftQuery)
-    {onAgree : Caller → List Bool → List Bool → WordOracleComp Operation β}
+    {onAgree : Caller → List Bool → List Bool → FunctionOracleComp Operation β}
     {onIssue : Caller → DraftIssueRequest (List Bool) (List Bool) (List Bool) →
-      WordOracleComp Operation β}
+      FunctionOracleComp Operation β}
     {onSpend : Caller →
       DraftSpendRequest (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) →
-      WordOracleComp Operation β}
+      FunctionOracleComp Operation β}
     (hAgree : IsOraclePPTOn (encProd encIn (encProd encBits encBits)) encOut
       (fun p => onAgree p.1 p.2.1 p.2.2))
     (hIssue : IsOraclePPTOn (encProd encIn encDraftIssueRequest) encOut (fun p => onIssue p.1 p.2))
@@ -810,9 +810,9 @@ theorem isOraclePPT_runDraftBridgeHandler {Operation External PolicyState : Type
     {encP : PolicyState ↪ List Bool}
     {policy : WordIssuerPolicy PolicyState encP} {policyGrowth : ℕ → List Bool → ℕ}
     (hpolicy : policy.IsPPT policyGrowth)
-    {A : ℕ → List Bool → WordOracleComp Operation (List Bool)} (hA : IsOraclePPT encBits A)
+    {A : ℕ → List Bool → FunctionOracleComp Operation (List Bool)} (hA : IsOraclePPT encBits A)
     (handler : ℕ → List Bool → Operation × List Bool → BridgeState PolicyState →
-      WordOracleComp External (List Bool × BridgeState PolicyState))
+      FunctionOracleComp External (List Bool × BridgeState PolicyState))
     (hhandler : IsOraclePPTOn
       (encHandlerCall encParamInput (encFinEnum Operation) (encIssuerState encP))
       (encProd encBits (encIssuerState encP))
@@ -958,6 +958,73 @@ theorem isOraclePPT_bridgeAdversaryWord {PolicyState : Type}
 
 /-! ### Exact PMF law equalities and asymptotic word-level conservation theorem -/
 
+private noncomputable def wordExtLogOracle
+    (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
+    (tag : List Bool → ℕ → List Bool) (S : WordSignatureScheme)
+    (n : ℕ) (ck pk sk : List Bool) :
+    Unit × List Bool → StateT (List (WordReq × Option (List Bool))) PMF (List Bool) :=
+  fun req log =>
+    (ProbComp.eval (ProbOracleComp.logOracle
+      (Conservation.extractedIssuerOracle (com n ck) Prod.mk (Conservation.pairScheme S tag n)
+        (pk, sk)) (Conservation.wordRequestDecoder.decode req.2) log)).map
+      (Prod.map (encSilentOption encBits) id)
+
+private noncomputable def bridgeJointOracle {PolicyState : Type} {encP : PolicyState ↪ List Bool}
+    (sigBound : ℕ → ℕ → ℕ)
+    (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
+    (tag : List Bool → ℕ → List Bool) (S : WordSignatureScheme)
+    (policy : WordIssuerPolicy PolicyState encP) (bound : ℕ → ℕ)
+    (n : ℕ) (ck pk sk : List Bool) :
+    Unit × List Bool →
+      StateT (BridgeState PolicyState × List (WordReq × Option (List Bool))) PMF (List Bool) :=
+  fun q state =>
+    (ProbOracleComp.runWith (wordExtLogOracle com tag S n ck pk sk)
+      (bridgeHandlerWord sigBound com tag S policy bound n (encWordPair (pk, ck)) q state.1)
+      state.2).map fun ((a, b), c) => (a, b, c)
+
+private noncomputable def bridgeDraftOracle {PolicyState : Type} {encP : PolicyState ↪ List Bool}
+    (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
+    (tag : List Bool → ℕ → List Bool) (S : WordSignatureScheme)
+    (policy : WordIssuerPolicy PolicyState encP) (bound : ℕ → ℕ)
+    (n : ℕ) (ck pk sk : List Bool) :
+    Unit × List Bool → StateT (BridgeState PolicyState) PMF (List Bool) :=
+  fun req st =>
+    let q := draftQueryDecoder.decode req.2
+    (ProbComp.eval ((draftIssuerOracle (com n ck) Prod.mk (Conservation.pairScheme S tag n)
+      (policy.policy n ck) (bound n) (pk, sk) q).run st)).map (Prod.map (encDraftReplyFor q) id)
+
+private theorem runWith_wordExtLogOracle_certifyWordQuery {PolicyState : Type}
+    {sigBound : ℕ → ℕ → ℕ}
+    {com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool}
+    {tag : List Bool → ℕ → List Bool} {S : WordSignatureScheme}
+    {n : ℕ} {ck pk sk : List Bool}
+    (hsigBound : ∀ msg sig, sig ∈ (ProbComp.eval (S.sign sk msg)).support →
+      sig.length ≤ sigBound n msg.length)
+    {noneReply : List Bool} (creq : WordReq) (rejSt : BridgeState PolicyState)
+    (commit : List Bool → List Bool × BridgeState PolicyState)
+    (log : List (WordReq × Option (List Bool)))
+    (hreq : Conservation.acceptRequest (com n ck) Prod.mk (Conservation.pairScheme S tag n) pk
+      (log.map Prod.fst) creq = true)
+    (hrej : log.map Prod.fst = rejSt.accepted)
+    (hacc : ∀ σ, (commit σ).2.accepted = rejSt.accepted ++ [creq]) :
+    (ProbOracleComp.runWith (wordExtLogOracle com tag S n ck pk sk)
+      (certifyWordQuery () sigBound n (tag (creq.signedMessage Prod.mk).1
+        (creq.signedMessage Prod.mk).2) creq noneReply rejSt commit) log).map
+        (fun ((a, st'), log') => (a, st', log'.map Prod.fst)) =
+    (ProbComp.eval (S.sign sk (tag (creq.signedMessage Prod.mk).1
+        (creq.signedMessage Prod.mk).2))).map fun sig =>
+      ((commit sig).1, (commit sig).2, (commit sig).2.accepted) := by
+  simp only [certifyWordQuery, wordExtLogOracle, ProbOracleComp.logOracle,
+    Conservation.extractedIssuerOracle, runWith_norm, pmf_norm]
+  rw [Conservation.wordRequestDecoder.decode_enc, hreq]
+  simp only [↓reduceIte, Conservation.pairScheme, pmf_norm, PMF.map]
+  refine PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
+  rw [Nat.add_comm 1, list_take_succ_encSilentOption (fun x h => by
+    obtain rfl := Option.some.inj h
+    simpa [encBits_apply] using hsigBound _ sig hsig),
+    (Decoder.option Decoder.bits).decode_enc]
+  simp only [hacc, hrej, List.map_append, List.map_cons, List.map_nil]
+
 /-- Exact simulation equality at bit-string word instances: running `Conservation`'s extracted
 conservation experiment on `(bridgeAdversaryWord ... A).toTyped n ck` produces the exact same
 Boolean law as running it on `IssuerBridge.bridgeAdversary ... (A.toTyped n ck)`, covering the
@@ -989,53 +1056,18 @@ theorem eval_bridgeAdversaryWord_eq
     runWith_norm, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys =>
     PMF.bind_congr_on_support _ _ _ fun pst₀ _ => ?_
-  let St := BridgeState PolicyState
-  let Log := List (WordReq × Option (List Bool))
-  let wordExtLogOracle (req : Unit × List Bool) (log : Log) : PMF (List Bool × Log) :=
-    (ProbComp.eval (ProbOracleComp.logOracle
-      (Conservation.extractedIssuerOracle (com n ck) Prod.mk (Conservation.pairScheme S tag n)
-        (pk, sk)) (Conservation.wordRequestDecoder.decode req.2) log)).map
-      (Prod.map (encSilentOption encBits) id)
-  let joint : Unit × List Bool → StateT (St × Log) PMF (List Bool) := fun q state =>
-    (ProbOracleComp.runWith wordExtLogOracle
-      (bridgeHandlerWord sigBound com tag S policy bound n (encWordPair (pk, ck)) q state.1)
-      state.2).map fun ((a, b), c) => (a, b, c)
-  let draftOracle : Unit × List Bool → StateT St PMF (List Bool) := fun req st =>
-    let q := draftQueryDecoder.decode req.2
-    (ProbComp.eval ((draftIssuerOracle (com n ck) Prod.mk (Conservation.pairScheme S tag n)
-      (policy.policy n ck) (bound n) (pk, sk) q).run st)).map (Prod.map (encDraftReplyFor q) id)
-  have hcertify {noneReply : List Bool} (creq : WordReq) (rejSt : St)
-      (commit : List Bool → List Bool × St) (log : Log)
-      (hreq : Conservation.acceptRequest (com n ck) Prod.mk (Conservation.pairScheme S tag n) pk
-        (log.map Prod.fst) creq = true)
-      (hrej : log.map Prod.fst = rejSt.accepted)
-      (hacc : ∀ σ, (commit σ).2.accepted = rejSt.accepted ++ [creq]) :
-      (ProbOracleComp.runWith wordExtLogOracle
-        (certifyWordQuery () sigBound n (tag (creq.signedMessage Prod.mk).1
-          (creq.signedMessage Prod.mk).2) creq noneReply rejSt commit) log).map
-          (fun ((a, st'), log') => (a, st', log'.map Prod.fst)) =
-      (ProbComp.eval (S.sign sk (tag (creq.signedMessage Prod.mk).1
-          (creq.signedMessage Prod.mk).2))).map fun sig =>
-        ((commit sig).1, (commit sig).2, (commit sig).2.accepted) := by
-    simp only [certifyWordQuery, wordExtLogOracle, ProbOracleComp.logOracle,
-      Conservation.extractedIssuerOracle, runWith_norm, pmf_norm]
-    rw [Conservation.wordRequestDecoder.decode_enc, hreq]
-    simp only [↓reduceIte, Conservation.pairScheme, pmf_norm, PMF.map]
-    refine PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
-    rw [Nat.add_comm 1, list_take_succ_encSilentOption (fun x h => by
-      obtain rfl := Option.some.inj h
-      simpa [encBits_apply] using hsigBound n (pk, sk) hkeys _ sig hsig),
-      (Decoder.option Decoder.bits).decode_enc]
-    simp only [hacc, hrej, List.map_append, List.map_cons, List.map_nil]
-  have hsim := ProbOracleComp.runWith_map_state_extra_of_redundant joint draftOracle Prod.fst
+  have hsim := ProbOracleComp.runWith_map_state_extra_of_redundant
+    (bridgeJointOracle sigBound com tag S policy bound n ck pk sk)
+    (bridgeDraftOracle com tag S policy bound n ck pk sk) Prod.fst
     (fun p => p.2.map Prod.fst) IssuerState.accepted (fun q ⟨st, log⟩ hstate => ?_)
     (A n (encWordPair (pk, ck))) (⟨pst₀, [], [], []⟩, []) rfl
-  · simpa only [joint, draftOracle, wordExtLogOracle, StateT.run,
-      Conservation.extractedConservationAccept, extractedDraftConservationAccept, PMF.map,
-      PMF.bind_bind, PMF.pure_bind, List.map_map, Function.comp_def] using
-      congrArg (PMF.map fun p =>
-        Conservation.extractedConservationAccept ⟨pk, p.1, p.2.2.map (·, none)⟩) hsim
-  · dsimp only [joint, draftOracle] at hstate ⊢
+  · have hsim' := congrArg (PMF.map fun p =>
+      Conservation.extractedConservationAccept ⟨pk, p.1, p.2.2.map (·, none)⟩) hsim
+    unfold bridgeJointOracle bridgeDraftOracle wordExtLogOracle at hsim'
+    simpa only [StateT.run, Conservation.extractedConservationAccept,
+      extractedDraftConservationAccept, PMF.map, PMF.bind_bind, PMF.pure_bind,
+      List.map_map, Function.comp_def] using hsim'
+  · dsimp only [bridgeJointOracle, bridgeDraftOracle] at hstate ⊢
     simp only [PMF.map_comp, Function.comp_def, Prod.map, id_eq, bridgeHandlerWord,
       wordPairDecoder.decode_enc]
     cases draftQueryDecoder.decode q.2 with
@@ -1052,7 +1084,8 @@ theorem eval_bridgeAdversaryWord_eq
       | some creq =>
         obtain ⟨agreed, -, -, -, -, -, rfl⟩ := exists_of_acceptDraftIssue_eq_some hacc
         simpa only [encDraftReplyFor, Conservation.pairScheme, Conservation.Request.signedMessage,
-          runWith_norm, pmf_norm, PMF.map] using hcertify _ st _ log
+          runWith_norm, pmf_norm, PMF.map] using
+          runWith_wordExtLogOracle_certifyWordQuery (hsigBound n (pk, sk) hkeys) _ st _ log
             (hstate.symm ▸ acceptRequest_of_acceptDraftIssue hacc) hstate fun _ => rfl
     | spend sreq =>
       dsimp only [spendBranchHandler, spendRefundTailHandler]
@@ -1067,7 +1100,8 @@ theorem eval_bridgeAdversaryWord_eq
           · simpa only [encDraftReplyFor, Conservation.pairScheme,
               Conservation.Request.signedMessage, DraftSpendRequest.toSpendRequest,
               runWith_norm, pmf_norm, PMF.map] using
-              hcertify (.spend (sreq.toSpendRequest refund)) { st with policyState := pst' } _ log
+              runWith_wordExtLogOracle_certifyWordQuery (hsigBound n (pk, sk) hkeys)
+                (.spend (sreq.toSpendRequest refund)) { st with policyState := pst' } _ log
                 (hstate.symm ▸ acceptRequest_of_acceptDraftSpendPre hpre refund) hstate fun _ => rfl
           · simp only [encDraftReplyFor, runWith_norm, pmf_norm, hstate]
       · simp only [encDraftReplyFor, runWith_norm, pmf_norm, hstate]

@@ -223,19 +223,19 @@ theorem deviceHandler_reply_length (H : (Fin a → Bool) → Fin b → Bool)
     obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hresult
     simp
 
-/-- The word interface uses `OracleCodec.wordOracle`; noncanonical words return `[]` without
+/-- The word interface uses `OracleCodec.functionOracle`; noncanonical words return `[]` without
 an operation or state change. -/
 noncomputable def deviceWordHandler (H : (Fin a → Bool) → Fin b → Bool)
     (service : Operation × List Bool → StateT State PMF (Fin r → Bool)) :
     (DeviceOperation ⊕ Operation) × List Bool →
       StateT (DeviceState m κ State) PMF (List Bool) :=
-  (DeviceRequest.codec m Operation).wordOracle (deviceHandler H service)
+  (DeviceRequest.codec m Operation).functionOracle (deviceHandler H service)
 
 /-- The word handler is the existing codec adaptation of the typed handler. -/
 theorem deviceWordHandler_eq (H : (Fin a → Bool) → Fin b → Bool)
     (service : Operation × List Bool → StateT State PMF (Fin r → Bool)) :
     deviceWordHandler (m := m) (κ := κ) H service =
-      (DeviceRequest.codec m Operation).wordOracle (deviceHandler H service) := by rfl
+      (DeviceRequest.codec m Operation).functionOracle (deviceHandler H service) := by rfl
 
 /-- A canonically encoded request executes its typed operation, with the same complete state. -/
 theorem deviceWordHandler_encode (H : (Fin a → Bool) → Fin b → Bool)
@@ -243,7 +243,7 @@ theorem deviceWordHandler_encode (H : (Fin a → Bool) → Fin b → Bool)
     (q : DeviceRequest m Operation) :
     deviceWordHandler (κ := κ) H service q.encode = deviceHandler H service q := by
   unfold deviceWordHandler
-  rw [DeviceRequest.codec_wordOracle_encode, id_map]
+  rw [DeviceRequest.codec_functionOracle_encode, id_map]
 
 /-- Rejected word requests have the explicit answer `[]` and preserve the full device state. -/
 theorem deviceWordHandler_of_invalid (H : (Fin a → Bool) → Fin b → Bool)
@@ -252,7 +252,7 @@ theorem deviceWordHandler_of_invalid (H : (Fin a → Bool) → Fin b → Bool)
     (h : (DeviceRequest.codec m Operation).decodeQuery request = none)
     (s : DeviceState m κ State) : deviceWordHandler H service request s = PMF.pure ([], s) := by
   unfold deviceWordHandler
-  rw [OracleCodec.wordOracle_of_decodeQuery_eq_none _ _ h]
+  rw [OracleCodec.functionOracle_of_decodeQuery_eq_none _ _ h]
   rfl
 
 end Cslib.Quantum

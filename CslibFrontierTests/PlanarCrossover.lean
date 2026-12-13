@@ -150,20 +150,20 @@ example : gridWidth [[(2 ^ 100, true)]] = 4080 := by decide +kernel
 example : gridHeight [[(2 ^ 100, true)]] = 4560 := by decide +kernel
 
 -- A concrete nonempty compiled incidence drawing inhabits the bounded-output predicate.
-example : Graph.drawingFits (positions [[(7, true)]], routes [[(7, true)]]) 4080 4560 :=
+example : Graph.drawingFits ⟨positions [[(7, true)]], routes [[(7, true)]]⟩ 4080 4560 :=
   drawing_fits [[(7, true)]]
 
 -- An isolated empty clause still has its actual declared clause vertex in the rectangle.
 example : positions [[]] = [(1080, 1080)] := by decide +kernel
-example : Graph.drawingFits (positions [[]], routes [[]]) 2160 2160 := drawing_fits [[]]
+example : Graph.drawingFits ⟨positions [[]], routes [[]]⟩ 2160 2160 := drawing_fits [[]]
 
 -- Exact costs for the actual nonempty unit-clause output, including its final three-segment route.
 example : (routes [[(7, true)]]).length = 637 := by decide +kernel
-example : Graph.drawingSegmentCount (positions [[(7, true)]], routes [[(7, true)]]) = 639 :=
+example : Graph.drawingSegmentCount ⟨positions [[(7, true)]], routes [[(7, true)]]⟩ = 639 :=
   by decide +kernel
-example : Graph.drawingWireLength (positions [[(7, true)]], routes [[(7, true)]]) = 28230 :=
+example : Graph.drawingWireLength ⟨positions [[(7, true)]], routes [[(7, true)]]⟩ = 28230 :=
   by decide +kernel
-example : Graph.drawingWireLength (positions [[(7, false)]], routes [[(7, false)]]) = 28230 :=
+example : Graph.drawingWireLength ⟨positions [[(7, false)]], routes [[(7, false)]]⟩ = 28230 :=
   by decide +kernel
 
 end CslibFrontierTests.PlanarBounds
@@ -201,7 +201,7 @@ example :
 
 -- A nonempty instance of the actual continuous drawing predicate.
 example : Graph.IsPlanarOrthogonalDrawing ⟨[0, 1], [(0, 1)]⟩
-    ([(0, 0), (1, 0)], [[(0, 0), (1, 0)]]) := by
+    ⟨[(0, 0), (1, 0)], [[(0, 0), (1, 0)]]⟩ := by
   refine ⟨rfl, rfl, by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro e he
     obtain rfl := List.mem_singleton.mp he
@@ -326,16 +326,16 @@ example :
     (routes [[(7, true), (7, false), (7, true)]]).Nodup ∧
     (positions [[], []]).Nodup ∧
     Graph.IsPlanarOrthogonalDrawing (SAT.incidenceGraph (formula []))
-      (positions [], routes []) ∧
+      ⟨positions [], routes []⟩ ∧
     Graph.IsPlanarOrthogonalDrawing (SAT.incidenceGraph (formula [[], []]))
-      (positions [[], []], routes [[], []]) ∧
+      ⟨positions [[], []], routes [[], []]⟩ ∧
     Graph.IsPlanarOrthogonalDrawing
       (SAT.incidenceGraph (formula [[(7, true), (7, false), (7, true)]]))
-      (positions [[(7, true), (7, false), (7, true)]],
-        routes [[(7, true), (7, false), (7, true)]]) ∧
+      ⟨positions [[(7, true), (7, false), (7, true)]],
+        routes [[(7, true), (7, false), (7, true)]]⟩ ∧
     (10, 42) ∈ crossingSites crossed ∧
     Graph.IsPlanarOrthogonalDrawing (SAT.incidenceGraph (formula crossed))
-      (positions crossed, routes crossed) ∧
+      ⟨positions crossed, routes crossed⟩ ∧
     ((paths [[(7, true), (7, false), (7, true)]]).flatMap fun r =>
       r.consecutivePairs.map fun e => cellPort 120 e.1 (side e.1 e.2)).Nodup := by
   have hc3 : ∀ c ∈ ([[(7, true), (7, false), (7, true)]] : CNF ℕ), c.length ≤ 3 := by

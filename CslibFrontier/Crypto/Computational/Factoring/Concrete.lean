@@ -325,42 +325,41 @@ section PollardRhoAttacks
 modulo-`p` collision at `i < j ≤ B`, and no step `1 ≤ t ≤ j` collapses modulo `N` when
 `F^[t] x₀ ≡ F^[2 * t] x₀ [MOD p]`. -/
 @[expose] def HasFloydCycleWitness
-    (step : ∀ N : ℕ, (ZMod N)ˣ → (ZMod N)ˣ) (start : ∀ N : ℕ, (ZMod N)ˣ)
+    (step : ∀ N : ℕ, ZMod N → ZMod N) (start : ∀ N : ℕ, ZMod N)
     (B N : ℕ) : Prop :=
   N ≠ 0 ∧ ∃ p i j : ℕ, p ∣ N ∧ 1 < p ∧ i < j ∧ j ≤ B ∧
-    (∀ u v : (ZMod N)ˣ,
-      (u : ZMod N).val ≡ (v : ZMod N).val [MOD p] →
-        (step N u : ZMod N).val ≡ (step N v : ZMod N).val [MOD p]) ∧
-    ((step N)^[i] (start N) : ZMod N).val ≡ ((step N)^[j] (start N) : ZMod N).val [MOD p] ∧
+    (∀ u v : ZMod N,
+      u.val ≡ v.val [MOD p] → (step N u).val ≡ (step N v).val [MOD p]) ∧
+    ((step N)^[i] (start N)).val ≡ ((step N)^[j] (start N)).val [MOD p] ∧
     (∀ t, 1 ≤ t → t ≤ j →
-      ((step N)^[t] (start N) : ZMod N).val ≡ ((step N)^[2 * t] (start N) : ZMod N).val [MOD p] →
+      ((step N)^[t] (start N)).val ≡ ((step N)^[2 * t] (start N)).val [MOD p] →
         (step N)^[t] (start N) ≠ (step N)^[2 * t] (start N))
 
 /-- Pure `B n`-step Pollard's rho helper on `ZMod N`: returns `(d, N / d)` when
 `rhoFactorLoop N (step N) (B n) (start N) (start N)` yields `some d`, and `(1, N)` otherwise.
 Evaluates computable `rhoFactorLoop` as a `ProbComp` adversary with no Turing-machine runtime
 certificate (`#5285`). -/
-@[expose] def rhoFactorPure (step : ∀ N : ℕ, (ZMod N)ˣ → (ZMod N)ˣ)
-    (start : ∀ N : ℕ, (ZMod N)ˣ) (B : ℕ → ℕ) (n N : ℕ) : ℕ × ℕ :=
+@[expose] def rhoFactorPure (step : ∀ N : ℕ, ZMod N → ZMod N)
+    (start : ∀ N : ℕ, ZMod N) (B : ℕ → ℕ) (n N : ℕ) : ℕ × ℕ :=
   match rhoFactorLoop N (step N) (B n) (start N) (start N) with
   | some d => (d, N / d)
   | none => (1, N)
 
 /-- `rhoFactorLoop`-based factoring adversary for `modulusFactoringGame` (pure `ProbComp` wrapper;
 carries no Turing-machine runtime certificate per `#5285`). -/
-@[expose] def rhoFactorAdversary (step : ∀ N : ℕ, (ZMod N)ˣ → (ZMod N)ˣ)
-    (start : ∀ N : ℕ, (ZMod N)ˣ) (B : ℕ → ℕ) : ℕ → ℕ → ProbComp (ℕ × ℕ) :=
+@[expose] def rhoFactorAdversary (step : ∀ N : ℕ, ZMod N → ZMod N)
+    (start : ∀ N : ℕ, ZMod N) (B : ℕ → ℕ) : ℕ → ℕ → ProbComp (ℕ × ℕ) :=
   fun n N => pure (rhoFactorPure step start B n N)
 
-private theorem rhoFactorPure_ok {step : ∀ N : ℕ, (ZMod N)ˣ → (ZMod N)ˣ}
-    {start : ∀ N : ℕ, (ZMod N)ˣ} {B : ℕ → ℕ} {n N d : ℕ}
+private theorem rhoFactorPure_ok {step : ∀ N : ℕ, ZMod N → ZMod N}
+    {start : ∀ N : ℕ, ZMod N} {B : ℕ → ℕ} {n N d : ℕ}
     (h : rhoFactorLoop N (step N) (B n) (start N) (start N) = some d) :
     1 < (rhoFactorPure step start B n N).1 ∧ 1 < (rhoFactorPure step start B n N).2 ∧
       (rhoFactorPure step start B n N).1 * (rhoFactorPure step start B n N).2 = N := by
   simpa [rhoFactorPure, h] using (isNontrivialFactor_of_rhoFactorLoop_eq_some h).factorization
 
 private theorem floydWitness_rhoFactorPure_ok
-    {step : ∀ N : ℕ, (ZMod N)ˣ → (ZMod N)ˣ} {start : ∀ N : ℕ, (ZMod N)ˣ}
+    {step : ∀ N : ℕ, ZMod N → ZMod N} {start : ∀ N : ℕ, ZMod N}
     {B : ℕ → ℕ} {n N : ℕ} (h : HasFloydCycleWitness step start (B n) N) :
     1 < (rhoFactorPure step start B n N).1 ∧ 1 < (rhoFactorPure step start B n N).2 ∧
       (rhoFactorPure step start B n N).1 * (rhoFactorPure step start B n N).2 = N := by
@@ -373,13 +372,17 @@ private theorem floydWitness_rhoFactorPure_ok
 /-- When moduli in `S` satisfy `HasFloydCycleWitness step start (B n)`, `rhoFactorAdversary` wins
 `modulusFactoringGame modGen` with probability at least `(modGen n).toOuterMeasure S`. -/
 theorem succProbability_modulusFactoringGame_rho_ge_toOuterMeasure
-    (modGen : ℕ → PMF ℕ) (step : ∀ N : ℕ, (ZMod N)ˣ → (ZMod N)ˣ)
-    (start : ∀ N : ℕ, (ZMod N)ˣ) (B : ℕ → ℕ) (n : ℕ) (S : Set ℕ)
+    (modGen : ℕ → PMF ℕ) (step : ∀ N : ℕ, ZMod N → ZMod N)
+    (start : ∀ N : ℕ, ZMod N) (B : ℕ → ℕ) (n : ℕ) (S : Set ℕ)
     (hS : ∀ N ∈ S, HasFloydCycleWitness step start (B n) N) :
     ((modGen n).toOuterMeasure S).toNNReal ≤
       Game.succProbability (modulusFactoringGame modGen (rhoFactorAdversary step start B) n) :=
   succProbability_modulusFactoringGame_pure_ge_toOuterMeasure modGen
     (rhoFactorPure step start B) n S fun N hN => floydWitness_rhoFactorPure_ok (hS N hN)
+
+/-- Textbook polynomial walk `x ↦ x ^ 2 + 1` works directly in `rhoFactorPure` on `N = 15`. -/
+private example :
+    rhoFactorPure (fun _ x => x ^ 2 + 1) (fun _ => 2) (fun _ => 1) 0 15 = (3, 5) := rfl
 
 end PollardRhoAttacks
 
