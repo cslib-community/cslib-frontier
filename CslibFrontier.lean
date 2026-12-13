@@ -6265,6 +6265,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Counter
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BatsonSpielmanSrivastava
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.CoinTape
+public import CslibFrontier.Computability.WordRAM.FourRussians.Lowering.FriendlyCompat
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Sketch
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.SourceBounds
 public import CslibFrontier.Crypto.Computational.TreeSignature.Reduction
@@ -9808,6 +9809,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQPolyTime
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.NonExplicitPRG
 public import CslibFrontier.GameTheory.Mechanism.DigitalGoods.LowerBounds
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.BaseCaseBSearch
+public import CslibFrontier.Computability.WordRAM.FourRussians.Lowering.Shared
 public import CslibFrontier.Foundations.Analysis.Calculus.FDeriv.Partial
 public import CslibFrontier.Computability.Complexity.Classes.DP
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct
