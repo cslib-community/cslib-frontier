@@ -239,8 +239,7 @@ theorem execRCodeDist_to_codeExecDist {w L_peak : ℕ} {c : Resizable.RCode B r}
   | mono_peak hL _ ih => exact ⟨(ih hx).1.mono_peak fun () => hL, (ih hx).2⟩
   | seq _ _ ih₁ ih₂ =>
     have h₁ := ih₁ hx
-    exact bind_map_step (ofRData w) toRData (fun _ _ => rfl) h₁.2
-      (fun u hu hb => ih₂ u hu hb)
+    exact bind_map_step (ofRData w) toRData (fun _ _ => rfl) h₁.2 ih₂
       CodeExecDist.congr_dist h₁.1.seq
   | branch_pos hc _ ih =>
     have h' := ih hx
@@ -250,18 +249,15 @@ theorem execRCodeDist_to_codeExecDist {w L_peak : ℕ} {c : Resizable.RCode B r}
     exact ⟨.branch_neg (mt (cond_holds_ofRData ..).mp hc) h'.1, h'.2⟩
   | loop_iter hc _ _ ihb ihl =>
     have hb := ihb hx
-    exact bind_map_step (ofRData w) toRData (fun _ _ => rfl) hb.2
-      (fun u hu hbu => ihl u hu hbu)
+    exact bind_map_step (ofRData w) toRData (fun _ _ => rfl) hb.2 ihl
       CodeExecDist.congr_dist (CodeExecDist.loop_iter ((cond_holds_ofRData ..).mpr hc) hb.1)
   | loopUntil_iter hc _ _ ihb ihl =>
     have hb := ihb hx
-    exact bind_map_step (ofRData w) toRData (fun _ _ => rfl) hb.2
-      (fun u hu hbu => ihl u hu hbu)
+    exact bind_map_step (ofRData w) toRData (fun _ _ => rfl) hb.2 ihl
       CodeExecDist.congr_dist
       (CodeExecDist.loopUntil_iter (mt (cond_holds_ofRData ..).mp hc) hb.1)
   | loop_geometric _ _ hp_pos _ _ hB hinv hp_exit hfr hx_inv ih_body =>
-    exact loop_geometric_ofRData hp_pos (fun z hI hc hbz => ih_body z hI hc hbz)
-      hB hinv hp_exit hfr hx_inv hx
+    exact loop_geometric_ofRData hp_pos ih_body hB hinv hp_exit hfr hx_inv hx
 
 /-- Sequence a lifted randomized resizable step whose intermediate distribution projects onto `μ_θ`
 via `ext` with a deterministic continuation indexed solely by the extracted key `ext y`. -/

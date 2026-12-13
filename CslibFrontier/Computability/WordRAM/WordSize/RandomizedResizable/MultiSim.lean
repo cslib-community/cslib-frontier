@@ -562,7 +562,8 @@ private theorem rMulti_of_demonic {isExact : Bool} {C a r base S_out w₁ w₂ m
     v.Bounded w₂ ∧ RMultiRel r D base w₁ w₂ z (v.comap f) ∧ ∀ j < base, v.mem j = mem₀ j
   have hKF : multiStepFactor cap (rMaxConstBits c) ≤ F :=
     (show multiStepFactor cap (rMaxConstBits c) ≤ multiStepFactor cap maxBits by
-      dsimp [multiStepFactor]; nlinarith).trans (le_max_left _ _)
+      dsimp [multiStepFactor]
+      nlinarith).trans (le_max_left _ _)
   refine ⟨fun x hxb hr => fun {p pc} hp => by
       simpa only [Nat.cast_mul] using rSim_of_demonic (Rel := Rel x.mem) (y := y)
         (((compileRCodeMultiWithRand_exec (rMultiRand C a) hw₂ (cap_mul_le hC) hfitO hr hd).rename

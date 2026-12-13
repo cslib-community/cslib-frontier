@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Realization.Program
-public import CslibFrontier.Computability.WordRAM.Realization.Witness
 import CslibFrontier.Tactic.FinIndex
 
 /-!
