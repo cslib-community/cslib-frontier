@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.Probability.Gaussian.QuadrantDeriv
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.SecondMoment
 import CslibFrontier.Foundations.Probability.UnionBound
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.Deriv.Shift
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
@@ -591,10 +592,8 @@ private theorem card_edges_eq_of_cubic {V E : Type*} [Fintype V] [Fintype E]
     (Fintype.card E : ℝ) = 3 / 2 * Fintype.card V := by
   have hsum := Q.sum_ncard_incidenceSet hloop
   simp only [h3, Finset.sum_const, Finset.card_univ, smul_eq_mul] at hsum
-  have : ((Fintype.card V * 3 : ℕ) : ℝ) = ((2 * Nat.card E : ℕ) : ℝ) := by exact_mod_cast hsum
   rw [← Nat.card_eq_fintype_card (α := E)]
-  push_cast at this
-  linarith
+  cast_linarith [hsum]
 
 /-- On a finite loopless cubic multigraph, take `q, d ≥ 0` and `ρ ∈ [0, 1]` with
 `ρ ≤ 2q / (1 + q²) - 3 (2q²)^R`, the lower bound on adjacent kernel correlations at radius `R`.
@@ -701,10 +700,8 @@ theorem sum_measureReal_inCut_vertexScore_le {V E : Type*} [Fintype V] [Fintype 
   have hcross_le : e_pm + e_mp ≤ 3 / 2 * h := by
     have hleR : ((Q.edgeCut Vpos).ncard : ℝ) ≤ (Fintype.card E : ℝ) :=
       mod_cast (ncard_le_card _).trans_eq Nat.card_eq_fintype_card
-    have haddR : ((Q.edgeCut Vpos).ncard : ℝ) = e_mp + e_pm := by
-      dsimp only [e_mp, e_pm]
-      exact_mod_cast Q.ncard_edgeCut_eq_add Vpos
-    linarith [hE_card]
+    dsimp only [e_mp, e_pm]
+    cast_linarith [Q.ncard_edgeCut_eq_add Vpos, hE_card]
   -- Nonnegativity of `p_mp - p_pm = Φ d - Φ (-d)` and `p_pm + p_mp - 2 * p_dd`:
   have hdiff_nonneg : 0 ≤ p_mp - p_pm := by
     dsimp only [p_mp, p_pm]
@@ -1150,9 +1147,8 @@ theorem eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular {ε : 
   intro F _ σ I M c hM hfan hc hcap
   -- If `5 * N < c.innerSize`, we win immediately since `4.217 - ε < 5`:
   rcases lt_or_ge (5 * N) c.innerSize with hs_big | hs_le
-  · have : ((5 * N : ℕ) : ℝ) < c.innerSize := by exact_mod_cast hs_big
-    push_cast at this
-    linarith [mul_nonneg hε.le (Nat.cast_nonneg (α := ℝ) N), Nat.cast_nonneg (α := ℝ) N]
+  · cast_linarith [hs_big, mul_nonneg hε.le (Nat.cast_nonneg (α := ℝ) N),
+      Nat.cast_nonneg (α := ℝ) N]
   -- Otherwise `c.innerSize ≤ 5 * N` and `28 ≤ N`: take a saturated budget-3 compression!
   classical
   have hNpos : 0 < N := by omega
@@ -1317,8 +1313,7 @@ theorem eventually_4217_div_1000_sub_mul_lt_innerSize_of_isTotallyRegular {ε : 
   have hh_bound : h ≤ 2 * ((c.innerSize : ℝ) - N + 1) := by
     have : Fintype.card cmp.blocks + 2 * N ≤ 2 * c.innerSize + 2 := by
       rw [← Nat.card_eq_fintype_card]; omega
-    have hR : (Fintype.card cmp.blocks : ℝ) + 2 * N ≤ 2 * c.innerSize + 2 := by exact_mod_cast this
-    linarith
+    cast_linarith
   have hs_lower : (q₀ - 2 * δ) / (2 * DirectedShift.shiftedSupply ρ d₀) * N <
       c.innerSize - N + 1 := by
     rw [div_mul_eq_mul_div, div_lt_iff₀ (mul_pos two_pos hfρ_pos)]

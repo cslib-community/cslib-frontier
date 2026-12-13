@@ -5,6 +5,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -14,13 +16,37 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
 
+// fileStamp captures the full identity and metadata of a verified regular file.
+// Any inode replacement, content write, truncation, permission, ownership, or
+// timestamp change invalidates a cached digest.
+type fileStamp struct {
+	dev  uint64
+	ino  uint64
+	size int64
+	mtim syscall.Timespec
+	ctim syscall.Timespec
+	mode uint32
+	uid  uint32
+	gid  uint32
+}
+
+type cachedDigest struct {
+	stamp  fileStamp
+	digest [sha256.Size]byte
+}
+
 type store struct {
 	root *os.Root
 	now  func() time.Time
+
+	digestMu sync.Mutex
+	digests  map[string]cachedDigest
+	onHash   func(name string)
 }
 
 func openStore(dir string) (*store, error) {
@@ -32,7 +58,11 @@ func openStore(dir string) (*store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &store{r, time.Now}
+	s := &store{
+		root:    r,
+		now:     time.Now,
+		digests: map[string]cachedDigest{},
+	}
 	if err := s.safeDirectory(".", false); err != nil {
 		r.Close()
 		return nil, err
@@ -171,15 +201,115 @@ func (s *store) lock() (func(), error) {
 	return func() { f.Close() }, nil
 }
 
-func (s *store) regular(name string) (*os.File, error) {
+func stampFromInfo(info fs.FileInfo) (fileStamp, bool) {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return fileStamp{}, false
+	}
+	return fileStamp{
+		dev:  uint64(stat.Dev),
+		ino:  uint64(stat.Ino),
+		size: int64(stat.Size),
+		mtim: stat.Mtim,
+		ctim: stat.Ctim,
+		mode: uint32(stat.Mode),
+		uid:  uint32(stat.Uid),
+		gid:  uint32(stat.Gid),
+	}, true
+}
+
+func (a fileStamp) sameStagedContent(b fileStamp) bool {
+	return a.dev == b.dev &&
+		a.ino == b.ino &&
+		a.size == b.size &&
+		a.mtim == b.mtim &&
+		a.uid == b.uid &&
+		a.gid == b.gid
+}
+
+func parseDigest(hexDigest string) ([sha256.Size]byte, bool) {
+	var d [sha256.Size]byte
+	if len(hexDigest) != 2*sha256.Size {
+		return d, false
+	}
+	n, err := hex.Decode(d[:], []byte(hexDigest))
+	return d, err == nil && n == sha256.Size
+}
+
+func (s *store) cachedPublicDigest(key string, stamp fileStamp) (string, bool) {
+	s.digestMu.Lock()
+	entry, ok := s.digests[key]
+	s.digestMu.Unlock()
+	if !ok || entry.stamp != stamp {
+		return "", false
+	}
+	return hex.EncodeToString(entry.digest[:]), true
+}
+
+func (s *store) storePublicDigest(key string, stamp fileStamp, hexDigest string) {
+	digest, ok := parseDigest(hexDigest)
+	if !ok {
+		return
+	}
+	s.digestMu.Lock()
+	if s.digests == nil {
+		s.digests = map[string]cachedDigest{}
+	}
+	s.digests[key] = cachedDigest{stamp: stamp, digest: digest}
+	s.digestMu.Unlock()
+}
+
+func (s *store) evictPublicDigest(key string) {
+	s.digestMu.Lock()
+	delete(s.digests, key)
+	s.digestMu.Unlock()
+}
+
+func (s *store) pruneDigestCache(objects map[string]time.Time) {
+	s.digestMu.Lock()
+	for key := range s.digests {
+		if _, ok := objects[key]; !ok {
+			delete(s.digests, key)
+		}
+	}
+	s.digestMu.Unlock()
+}
+
+func (s *store) hashFile(name string, r io.Reader) (string, error) {
+	if s.onHash != nil {
+		s.onHash(name)
+	}
+	return hashStream(r)
+}
+
+func (s *store) regularWithInfo(name string) (*os.File, fs.FileInfo, error) {
+	private := strings.HasPrefix(name, "state/")
 	info, err := s.root.Lstat(name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if err := safeFile(info, strings.HasPrefix(name, "state/")); err != nil {
-		return nil, fmt.Errorf("unsafe file %s: %w", name, err)
+	if err := safeFile(info, private); err != nil {
+		return nil, nil, fmt.Errorf("unsafe file %s: %w", name, err)
 	}
-	return s.root.Open(name)
+	f, err := s.root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	finfo, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, nil, err
+	}
+	if err := safeFile(finfo, private); err != nil {
+		f.Close()
+		return nil, nil, fmt.Errorf("unsafe file %s: %w", name, err)
+	}
+	return f, finfo, nil
+}
+
+func (s *store) regular(name string) (*os.File, error) {
+	f, _, err := s.regularWithInfo(name)
+	return f, err
 }
 
 func (s *store) read(name string, limit int64) ([]byte, error) {
@@ -195,13 +325,63 @@ func (s *store) read(name string, limit int64) ([]byte, error) {
 	return b, err
 }
 
-func (s *store) digest(name string) (string, error) {
-	f, err := s.regular(name)
+func (s *store) digestWithStamp(name string) (string, fileStamp, bool, error) {
+	private := strings.HasPrefix(name, "state/")
+	f, before, err := s.regularWithInfo(name)
 	if err != nil {
-		return "", err
+		return "", fileStamp{}, false, err
 	}
 	defer f.Close()
-	return hashStream(f)
+	stamp, ok := stampFromInfo(before)
+	digest, err := s.hashFile(name, f)
+	if err != nil {
+		return "", fileStamp{}, false, err
+	}
+	if ok {
+		// Re-stat the open fd after reading so a digest is never cached for an
+		// inode whose metadata changed while it was being hashed.
+		after, err := f.Stat()
+		if err != nil || safeFile(after, private) != nil {
+			ok = false
+		} else if afterStamp, aok := stampFromInfo(after); !aok || afterStamp != stamp {
+			ok = false
+		}
+	}
+	return digest, stamp, ok, nil
+}
+
+// publicDigest verifies public/<key> is a safe regular file and returns its
+// SHA-256 hex digest, reusing a cached digest only when the full fileStamp
+// from Lstat matches.
+func (s *store) publicDigest(key string) (string, error) {
+	name := "public/" + key
+	info, err := s.root.Lstat(name)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			s.evictPublicDigest(key)
+		}
+		return "", err
+	}
+	if err := safeFile(info, false); err != nil {
+		s.evictPublicDigest(key)
+		return "", fmt.Errorf("unsafe file %s: %w", name, err)
+	}
+	if stamp, ok := stampFromInfo(info); ok {
+		if digest, hit := s.cachedPublicDigest(key, stamp); hit {
+			return digest, nil
+		}
+	}
+	digest, fstamp, fok, err := s.digestWithStamp(name)
+	if err != nil {
+		s.evictPublicDigest(key)
+		return "", err
+	}
+	if fok {
+		s.storePublicDigest(key, fstamp, digest)
+	} else {
+		s.evictPublicDigest(key)
+	}
+	return digest, nil
 }
 
 func (s *store) syncDir(name string) error {
@@ -227,7 +407,9 @@ func (s *store) write(name string, data []byte) error {
 
 // Link is atomic create-if-absent. The completed, fsynced inode never becomes
 // visible under its public key until this step; nothing writes it afterwards.
-func (s *store) install(source, key string) error {
+// Unlinking source after syncing dest finalizes dest's link count and ctime so
+// the verified digest can be cached under its final fileStamp.
+func (s *store) install(source, key, digest string, stagedStamp fileStamp, stagedOK bool) error {
 	dest := "public/" + key
 	if err := s.root.MkdirAll(path.Dir(dest), 0755); err != nil {
 		return err
@@ -247,6 +429,16 @@ func (s *store) install(source, key string) error {
 	for dir := path.Dir(dest); dir != "."; dir = path.Dir(dir) {
 		if err := s.syncDir(dir); err != nil {
 			return err
+		}
+	}
+	if err := s.root.Remove(source); err != nil {
+		return err
+	}
+	if stagedOK {
+		if info, err := s.root.Lstat(dest); err == nil && safeFile(info, false) == nil {
+			if destStamp, ok := stampFromInfo(info); ok && destStamp.sameStagedContent(stagedStamp) {
+				s.storePublicDigest(key, destStamp, digest)
+			}
 		}
 	}
 	return nil

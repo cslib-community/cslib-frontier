@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204
--- Reads private `Trace`, `parse`, `signedTail`, and `inBall_signedTail`, plus `sampleInBallBytes`.
-import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.Fintype.Sort
 
@@ -39,19 +37,33 @@ private def Trace.raw {i n : ℕ} : Trace i n → List Byte
 
 private theorem Trace.parse_raw {i n : ℕ} (t : Trace i n) : parse i n t.raw = some t := by
   induction t with
-  | done => rw [Trace.raw, parse]
-  | reject b h t ih => simp [Trace.raw, parse, h, ih]
-  | accept b h t ih => simp [Trace.raw, parse, Nat.not_lt_of_ge h, ih]
+  | done => rw [Trace.raw, parse_zero]
+  | reject b h t ih => simp [Trace.raw, parse_cons, h, ih]
+  | accept b h t ih => simp [Trace.raw, parse_cons, Nat.not_lt_of_ge h, ih]
 
 private theorem raw_of_parse {i n : ℕ} {xs : List Byte} {t : Trace i n}
     (h : parse i n xs = some t) : t.raw = xs := by
-  fun_induction parse i n xs with
-  | case1 => cases Option.some.inj h; rfl -- 0, tail: done
-  | case2 => cases h -- k + 1, []: out of bytes
-  -- k + 1, b :: rest: reject (`i < b`) or accept (`b ≤ i`)
-  | case3 _ _ b _ _ ih | case4 _ _ b _ _ ih =>
-    obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp h
-    exact congrArg (b :: ·) (ih hu)
+  induction xs generalizing i n t with
+  | nil =>
+    cases n with
+    | zero =>
+      rw [parse_zero] at h
+      cases Option.some.inj h
+      rfl
+    | succ k =>
+      rw [parse_nil] at h
+      cases h
+  | cons b rest ih =>
+    cases n with
+    | zero =>
+      rw [parse_zero] at h
+      cases Option.some.inj h
+      rfl
+    | succ k =>
+      rw [parse_cons] at h
+      split_ifs at h with hb <;>
+        (obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp h
+         exact congrArg (b :: ·) (ih hu))
 
 @[ext] private structure FixedAbove (i : ℕ) where
   e : Equiv.Perm Byte
@@ -128,7 +140,9 @@ private theorem Trace.move_symm {i n : ℕ} (t : Trace i n) (h : i + n ≤ 256)
       (FixedAbove.ext <| Equiv.ext fun j => ?_)
     simp [rebuild, Trace.move, FixedAbove.step, FixedAbove.symm, out, q]
 
-private def Trace.pattern {i n : ℕ} : Trace i n → List (Option Byte)
+/-- Candidate-byte retention pattern of a challenge trace: accepted positions become holes (`none`),
+while rejected bytes and the unconsumed suffix retain their exact byte values (`some b`). -/
+@[expose] def Trace.pattern {i n : ℕ} : Trace i n → List (Option Byte)
   | .done tail => tail.map some
   | .reject b _ t => some b :: t.pattern
   | .accept _ _ t => none :: t.pattern
@@ -197,7 +211,8 @@ private theorem label_coeff {s : Level} (signs : Fin 64 → Bool) {j : ℕ} (hj 
   simp only [signedTail, label, Nat.not_lt_of_ge (Nat.le_add_right ..), ↓reduceIte,
     Nat.add_sub_cancel_left, get]
 
-private theorem Target.coeff_of_ne {s : Level} (c : Target s) (j : Byte) (h : c.val j ≠ 0) :
+/-- Every nonzero coefficient of a sparse challenge polynomial is either `-1` or `1`. -/
+theorem Target.coeff_of_ne {s : Level} (c : Target s) (j : Byte) (h : c.val j ≠ 0) :
     (if c.val j = -1 then -1 else 1) = c.val j := by
   have b := abs_le.mp (c.property.1 j)
   have hz : (c.val j).valMinAbs ≠ 0 :=
@@ -369,11 +384,25 @@ theorem exchangeSampleInBall_involutive (s : Level) :
     Function.Involutive (exchangeSampleInBall s) :=
   exchange_involutive s
 
+/-- The inverse of `exchangeSampleInBall s` is `exchangeSampleInBall s` itself. -/
+@[simp]
+theorem exchangeSampleInBall_symm (s : Level) :
+    (exchangeSampleInBall s).symm = exchangeSampleInBall s := by
+  rfl
+
 /-- Exactly the candidate bytes untouched by Algorithm 29 programming. On a successful row,
-accepted positions are holes, while rejected positions and the unused suffix retain their bytes
-at their original offsets. An exhausted row has no successful pattern. -/
-def retainedCandidates (s : Level) (row : FixedBytes 221) : Option (List (Option Byte)) :=
-  (decode s row.toList).map fun x => x.trace.pattern
+accepted positions are holes (`none`), while rejected positions and the unused suffix retain their
+bytes (`some b`) at their original offsets. An exhausted row has no successful pattern (`none`). -/
+@[expose] def retainedCandidates (s : Level) (row : FixedBytes 221) :
+    Option (List (Option Byte)) :=
+  (parse (256 - s.params.τ) s.params.τ (row.toList.drop 8)).map Trace.pattern
+
+/-- `retainedCandidates s row` is `none` if and only if `sampleInBallBytes s row.toList` is
+`none`. -/
+theorem retainedCandidates_eq_none_iff (s : Level) (row : FixedBytes 221) :
+    retainedCandidates s row = none ↔ sampleInBallBytes s row.toList = none := by
+  simp only [retainedCandidates, sampleInBallBytes]
+  cases parse (256 - s.params.τ) s.params.τ (row.toList.drop 8) <;> simp
 
 /-- On an exhausted row, programming changes no bytes and returns the still unused challenge. -/
 theorem exchangeSampleInBall_of_none {s : Level} {row : FixedBytes 221}
@@ -400,7 +429,7 @@ theorem exchangeSampleInBall_of_some {s : Level} {row : FixedBytes 221} {c : Pol
 /-- The permutation restricted to successful rows gives an explicit bijection from the
 preimages of any signed challenge to the preimages of any other. The inverse programs the
 original challenge back into the row. -/
-def fiberEquiv {s : Level} (c d : Target s) :
+@[expose] def fiberEquiv {s : Level} (c d : Target s) :
     {r : FixedBytes 221 // sampleInBallBytes s r.toList = some c.val} ≃
     {r : FixedBytes 221 // sampleInBallBytes s r.toList = some d.val} :=
   let fiber (a : Target s) := {r : FixedBytes 221 // sampleInBallBytes s r.toList = some a.val}
@@ -429,8 +458,13 @@ theorem exchangeSampleInBall_retains (s : Level) (row : FixedBytes 221) (d : Tar
   | some x =>
     have hr := x.raw_of_decode (by simp) hx
     have len : (x.program d).raw.length = 221 := by rw [x.length_program, hr]; simp
+    have hparse_row : parse (256 - s.params.τ) s.params.τ (row.toList.drop 8) = some x.trace := by
+      rw [← hr, Success.raw, List.drop_left' (length_signBytes _), Trace.parse_raw]
+    have hparse_new : parse (256 - s.params.τ) s.params.τ ((x.program d).raw.drop 8) =
+        some (x.program d).trace := by
+      rw [Success.raw, List.drop_left' (length_signBytes _), Trace.parse_raw]
     simp only [exchangeSampleInBall, Function.Involutive.toPerm, Equiv.coe_fn_mk, exchange, hx,
-      toList_bytesOfList len, retainedCandidates, Success.decode_raw, Option.map_some,
+      toList_bytesOfList len, retainedCandidates, hparse_row, hparse_new, Option.map_some,
       Option.some.injEq]
     refine ⟨?_, x.trace.pattern_move ..⟩
     rw [← hr]

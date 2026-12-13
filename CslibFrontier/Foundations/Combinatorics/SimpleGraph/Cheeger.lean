@@ -12,9 +12,9 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Combinatorics.SimpleGraph.Density
 public import Mathlib.Combinatorics.SimpleGraph.LapMatrix
 import CslibFrontier.Probability.MarkovChain.Conductance
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -391,11 +391,8 @@ theorem two_div_totalVol_le_conductance [Nontrivial V] (hconn : G.Connected) :
   obtain ⟨d, -, hdS, hdS'⟩ := p.exists_boundary_dart (S : Set V) huS (mem_compl.1 hwS)
   have hmem : (d.fst, d.snd) ∈ G.interedges S Sᶜ :=
     G.mk_mem_interedges_iff.2 ⟨hdS, mem_compl.2 hdS', d.adj⟩
-  have hcard1 : (1 : ℝ) ≤ #(G.interedges S Sᶜ) :=
-    Nat.one_le_cast.2 (Finset.card_pos.2 ⟨_, hmem⟩)
-  have h2' : 2 * (G.vol S : ℝ) ≤ G.totalVol := by exact_mod_cast h2
   rw [div_mul_eq_mul_div, div_le_iff₀ htot_pos]
-  nlinarith
+  cast_nlinarith [Finset.card_pos.2 ⟨_, hmem⟩]
 
 /-- On at least two vertices with no isolated vertices, `G` is connected iff `0 < h_G`
 ([Chung1997], §2.2, p. 24). -/
@@ -522,6 +519,16 @@ theorem normLapMatrix_mulVec_sqrt_degree :
     simp only [(G.degree_pos_of_adj hadj).ne', (G.degree_pos_of_adj hadj.symm).ne', ↓reduceIte]
   rw [normLapMatrix, Matrix.mul_assoc, ← mulVec_mulVec, ← mulVec_mulVec, hproj, hlap, mulVec_zero]
 
+end NormalizedLaplacian
+
+end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
+
+variable {V : Type*} [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] [DecidableEq V]
+
 /-- Combinatorial Dirichlet identity:
 `f ⬝ᵥ (L *ᵥ f) = (1 / 2) ∑_{e ∈ interedges univ univ} (f e.1 - f e.2)²`. -/
 theorem dotProduct_mulVec_lapMatrix (f : V → ℝ) :
@@ -529,6 +536,18 @@ theorem dotProduct_mulVec_lapMatrix (f : V → ℝ) :
       (∑ e ∈ G.interedges univ univ, (f e.1 - f e.2) ^ 2) / 2 := by
   rw [← toLinearMap₂'_apply', G.lapMatrix_toLinearMap₂' ℝ f,
     ← sum_interedges_univ_eq G (fun u v => (f u - f v) ^ 2)]
+
+end Cslib.ForMathlib.SimpleGraph
+
+namespace SimpleGraph
+
+open Cslib.ForMathlib.SimpleGraph
+
+variable {V : Type*} [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+
+section NormalizedLaplacian
+
+variable [DecidableEq V]
 
 /-- Change-of-variables identity ([Chung1997], Eq. (1.1), p. 3): when `g v = √(d_v) * f v`,
 `g ⬝ᵥ (𝓛_G *ᵥ g) = f ⬝ᵥ (L *ᵥ f)`. -/
@@ -549,7 +568,7 @@ theorem dotProduct_mulVec_normLapMatrix_mul_sqrt (f : V → ℝ) :
     simp only [f₀, degInvSqrtMatrix, vecMul_diagonal, mulVec_diagonal, mul_comm]
   have hlhs : g ⬝ᵥ (G.normLapMatrix *ᵥ g) = f₀ ⬝ᵥ (G.lapMatrix ℝ *ᵥ f₀) := by
     rw [normLapMatrix, Matrix.mul_assoc, ← mulVec_mulVec, dotProduct_mulVec, hvec, ← mulVec_mulVec]
-  rw [hlhs, G.dotProduct_mulVec_lapMatrix, G.dotProduct_mulVec_lapMatrix]
+  rw [hlhs, dotProduct_mulVec_lapMatrix G, dotProduct_mulVec_lapMatrix G]
   congr 1
   refine sum_congr rfl fun e he => ?_
   have hadj := (G.mem_interedges_iff.1 he).2.2
@@ -566,12 +585,12 @@ theorem normRayleigh_def (f : V → ℝ) :
   rfl
 
 theorem normRayleigh_nonneg (f : V → ℝ) : 0 ≤ G.normRayleigh f := by
-  rw [normRayleigh, G.dotProduct_mulVec_lapMatrix]
+  rw [normRayleigh, dotProduct_mulVec_lapMatrix G]
   exact div_nonneg (div_nonneg (sum_nonneg fun _ _ => sq_nonneg _) zero_le_two)
     (sum_nonneg fun _ _ => mul_nonneg (sq_nonneg _) (Nat.cast_nonneg _))
 
 theorem normRayleigh_le_two (f : V → ℝ) : G.normRayleigh f ≤ 2 := by
-  rw [normRayleigh, G.dotProduct_mulVec_lapMatrix]
+  rw [normRayleigh, dotProduct_mulVec_lapMatrix G]
   set N : ℝ := ∑ v, f v ^ 2 * G.degree v
   have hN_nn : 0 ≤ N := sum_nonneg fun _ _ => mul_nonneg (sq_nonneg _) (Nat.cast_nonneg _)
   rcases hN_nn.eq_or_lt with hN | hN
@@ -682,9 +701,7 @@ theorem normSpectralGap_top (hn : 2 ≤ Fintype.card V) :
     (⊤ : SimpleGraph V).normSpectralGap = (Fintype.card V : ℝ) / (Fintype.card V - 1) := by
   have : Nontrivial V := Fintype.one_lt_card_iff_nontrivial.1 (by omega)
   have htop_ne : (⊤ : SimpleGraph V) ≠ ⊥ := top_ne_bot
-  have hd_pos : (0 : ℝ) < (Fintype.card V : ℝ) - 1 := by
-    have : (2 : ℝ) ≤ Fintype.card V := by exact_mod_cast hn
-    linarith
+  have hd_pos : (0 : ℝ) < (Fintype.card V : ℝ) - 1 := by cast_linarith
   have hd_nat : ∀ v : V, ((⊤ : SimpleGraph V).degree v : ℝ) = (Fintype.card V : ℝ) - 1 :=
     fun v => by simp [Nat.cast_sub (show 1 ≤ Fintype.card V by omega)]
   have hray : ∀ f : V → ℝ,
@@ -701,7 +718,7 @@ theorem normSpectralGap_top (hn : 2 ≤ Fintype.card V) :
           (if (⊤ : SimpleGraph V).Adj u v then (f u - f v) ^ 2 else 0) = (f u - f v) ^ 2 := by
         intro u v
         rcases eq_or_ne u v with rfl | huv <;> simp [*]
-      rw [(⊤ : SimpleGraph V).dotProduct_mulVec_lapMatrix,
+      rw [dotProduct_mulVec_lapMatrix (⊤ : SimpleGraph V),
         sum_interedges_univ_eq (⊤ : SimpleGraph V) (fun u v => (f u - f v) ^ 2)]
       simp only [hall]
       simp only [sub_sq, sum_add_distrib, sum_sub_distrib, ← mul_sum, hsum_f, mul_zero,
@@ -729,7 +746,7 @@ theorem normSpectralGap_le_one_of_ne_top {a b : V} (hab : a ≠ b) (hnadj : ¬ G
   have hdb' : (0 : ℝ) < G.degree b := Nat.cast_pos.2 hdb
   have hpos : 0 < ∑ v, f v ^ 2 * G.degree v := by rw [hdenom]; positivity
   refine (G.normSpectralGap_le_normRayleigh horth hpos).trans ?_
-  rw [normRayleigh, div_le_one hpos, G.dotProduct_mulVec_lapMatrix]
+  rw [normRayleigh, div_le_one hpos, dotProduct_mulVec_lapMatrix G]
   have hcross : ∀ e ∈ G.interedges univ univ, f e.1 * f e.2 = 0 := by
     intro ⟨x, y⟩ he
     have hadj : G.Adj x y := (G.mem_interedges_iff.1 he).2.2
@@ -775,7 +792,7 @@ private theorem sum_adjWeight_le {w : V → ℝ} (hw : ∀ u, (G.degree u : ℝ)
 private theorem half_sum_adjWeight_sub_sq (f : V → ℝ) :
     (1 / 2) * ∑ u, ∑ v, (if G.Adj u v then (1 : ℝ) else 0) * (f u - f v) ^ 2 =
       f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f) := by
-  rw [G.dotProduct_mulVec_lapMatrix, sum_interedges_univ_eq G (fun u v => (f u - f v) ^ 2),
+  rw [dotProduct_mulVec_lapMatrix G, sum_interedges_univ_eq G (fun u v => (f u - f v) ^ 2),
     one_div, inv_mul_eq_div]
   congr 1
   exact sum_congr rfl fun u _ => sum_congr rfl fun v _ => by split_ifs <;> ring
@@ -842,8 +859,7 @@ private theorem degWalk_eq_conductance_and_spectralGap (hG : G ≠ ⊥) :
     · refine (G.le_conductance_iff hG).2 fun S hpos h2 => ?_
       have hhalf : (∑ v ∈ S, (π v).toReal) ≤ 1 / 2 := by
         rw [hmass, hvol_eq, htot_eq, div_le_div_iff₀ hW_pos zero_lt_two]
-        have : (2 * G.vol S : ℝ) ≤ G.totalVol := by exact_mod_cast h2
-        linarith
+        cast_linarith
       have hle := P.conductance_mul_le π hhalf
       rw [MarkovChain.edgeFlow_ofSymmetricWeights_of_disjoint _ _ _ _ _ disjoint_compl_right,
         G.sum_adjWeight_interedges, hmass, hvol_eq, htot_eq, mul_div_assoc',
@@ -1023,7 +1039,7 @@ theorem isoperimetricNum_nonneg : 0 ≤ G.isoperimetricNum := by
 
 private theorem lapRayleigh_nonneg (f : V → ℝ) :
     0 ≤ (f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f)) / (f ⬝ᵥ f) := by
-  rw [G.dotProduct_mulVec_lapMatrix]
+  rw [dotProduct_mulVec_lapMatrix G]
   exact div_nonneg (div_nonneg (sum_nonneg fun _ _ => sq_nonneg _) zero_le_two)
     (sum_nonneg fun v _ => mul_self_nonneg (f v))
 
@@ -1152,7 +1168,7 @@ theorem algConnectivity_le_two_mul_isoperimetricNum :
       have halg0 : G.algConnectivity ≤ 0 := by
         obtain ⟨⟨f, horth, hne⟩⟩ := nonempty_zeroSum_of_nontrivial (V := V)
         refine (G.algConnectivity_le_rayleigh horth hne).trans_eq ?_
-        rw [G.dotProduct_mulVec_lapMatrix, sum_interedges_univ_eq G (fun u v => (f u - f v) ^ 2)]
+        rw [dotProduct_mulVec_lapMatrix G, sum_interedges_univ_eq G (fun u v => (f u - f v) ^ 2)]
         simp [hbot]
       linarith [G.isoperimetricNum_nonneg]
     · have hΔ_pos : (0 : ℝ) < G.maxDegree := Nat.cast_pos.2 hΔ
@@ -1178,8 +1194,7 @@ theorem algConnectivity_le_two_mul_isoperimetricNum :
         have hA_pos : (0 : ℝ) < #A := Nat.cast_pos.2 hA_ne.card_pos
         have hhalf : ∑ v ∈ A, (π v).toReal ≤ 1 / 2 := by
           rw [hmass, div_le_div_iff₀ hcard_pos zero_lt_two]
-          have : (2 * #A : ℝ) ≤ Fintype.card V := by exact_mod_cast hA_2
-          linarith
+          cast_linarith
         have hA_mass_pos : 0 < ∑ v ∈ A, (π v).toReal := by rw [hmass]; positivity
         have hrat := (le_div_iff₀ hA_mass_pos).2 (P.conductance_mul_le π hhalf)
         rw [hcut, le_div_iff₀ (mul_pos hA_pos hΔ_pos)] at hrat
@@ -1253,7 +1268,7 @@ theorem exists_card_sweep_cut_le {f : V → ℝ} (horth : ∑ v, f v = 0) (hne :
     have hsq_le := pow_le_pow_left₀ (by positivity) h2 2
     rw [Real.sq_sqrt (by
       have hlap_nn : 0 ≤ f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f) := by
-        rw [G.dotProduct_mulVec_lapMatrix]; positivity
+        rw [dotProduct_mulVec_lapMatrix G]; positivity
       positivity), div_pow, div_le_iff₀ (sq_pos_of_pos hΔ_pos)] at hsq_le
     have hc_bound : ((#(G.interedges S Sᶜ) : ℝ) / #S) ^ 2 ≤
         2 * G.maxDegree * ((f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f)) / (f ⬝ᵥ f)) := by

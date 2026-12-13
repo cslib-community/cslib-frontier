@@ -53,6 +53,8 @@ at length `|y|` (`Cslib.HardnessEncoding.encodedProgram_eq`).
 
 ## Main results
 
+* `Cslib.HardnessEncoding.fieldOfBits_fieldInv`: coordinate inversion computes `x⁻¹` in
+  `Cslib.BinaryField w` for `2 ≤ w`.
 * `Cslib.HardnessEncoding.fieldOfBits_ldeVal`: the program computes the low-degree extension.
 * `Cslib.HardnessEncoding.fieldOfBits_interpolateVal` identifies the coordinate sum with
   Lagrange interpolation.
@@ -146,7 +148,7 @@ private theorem fieldOfBits_listXor_pair (hw : w ≠ 0) (a b : List Bool) :
   simp
 
 /-- In a field of `2 ^ w` elements, `w ≥ 2`, the inverse is the power `2 ^ w - 2`. -/
-private theorem fieldOfBits_fieldInv (hw : 2 ≤ w) {tab : List (List (List Bool))}
+theorem fieldOfBits_fieldInv (hw : 2 ≤ w) {tab : List (List (List Bool))}
     (htab : IsMulTable (𝔅 (by omega : w ≠ 0)) tab) (a : List Bool) :
     fieldOfBits (𝔅 (by omega : w ≠ 0)) (fieldInv tab w a) =
       (fieldOfBits (𝔅 (by omega : w ≠ 0)) a)⁻¹ := by
@@ -302,7 +304,7 @@ theorem fieldOfBits_ldeVal (hw : 2 ≤ w) {M b : ℕ} (hbw : b ≤ w) {L : Langu
 
 /-- The coordinates of block `i` of the input are its bits: the program reads the point of the
 encoding. -/
-private theorem fieldOfBits_drop_take (hw : w ≠ 0) {M : ℕ} {y : List Bool}
+theorem fieldOfBits_drop_take (hw : w ≠ 0) {M : ℕ} {y : List Bool}
     {Y : BitString (M * w + w)}
     (hY : ∀ k, Y k = y.getD k false) (i : Fin M) :
     fieldOfBits (𝔅 hw) ((y.drop (i * w)).take w) =
@@ -317,7 +319,7 @@ private theorem fieldOfBits_drop_take (hw : w ≠ 0) {M : ℕ} {y : List Bool}
   ring
 
 /-- The last `w` bits of the input, as a list. -/
-private theorem drop_take_eq_ofFn {M : ℕ} {y : List Bool} {Y : BitString (M * w + w)}
+theorem drop_take_eq_ofFn {M : ℕ} {y : List Bool} {Y : BitString (M * w + w)}
     (hY : ∀ k, Y k = y.getD k false) (hle : M * w + w ≤ y.length) :
     (y.drop (M * w)).take w = List.ofFn fun j => Y (Fin.natAdd (M * w) j) := by
   refine List.ext_getElem (by
@@ -328,7 +330,7 @@ private theorem drop_take_eq_ofFn {M : ℕ} {y : List Bool} {Y : BitString (M * 
 
 /-- The parity selected by the last `w` bits is the dot product of the bits of the field element
 with them. -/
-private theorem listDot_fieldOfBits (hw : w ≠ 0) {a : List Bool} (r : BitString w) :
+theorem listDot_fieldOfBits (hw : w ≠ 0) {a : List Bool} (r : BitString w) :
     listDot (List.ofFn r) a = BinaryField.equivBits hw (fieldOfBits (𝔅 hw) a) ⬝ᵥ r := by
   rw [BitString.listDot_eq_sum_getD, List.length_ofFn, dotProduct]
   refine Finset.sum_congr rfl fun j _ => ?_

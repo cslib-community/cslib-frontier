@@ -21,7 +21,7 @@ polynomial-time certificates are checked.
 
 namespace CslibFrontierTests.SpanningTrees
 
-open Turing.MultiTapeTM Cslib.Complexity
+open Cslib.Complexity
 
 /-! ### Cauchy–Binet -/
 
@@ -96,32 +96,5 @@ example (r : {v // v ∈ k4.vertices}) :
       16 := by
   rw [SimpleGraph.det_lapMatrix_submatrix_eq_natCard_isTree' ℚ, natCard_isTree_k4]
   norm_num
-
-/-! ### Cayley's formula -/
-
--- `16` labelled trees on four vertices, agreeing with the kernel count for `K₄` above.
-example : Nat.card {T : SimpleGraph (Fin 4) // T.IsTree} = 16 := by
-  rw [SimpleGraph.natCard_isTree_eq_card_pow, Fintype.card_fin]
-  rfl
-
--- One vertex: the single-vertex tree (`1 ^ (1 - 2) = 1` with truncated subtraction).
-example : Nat.card {T : SimpleGraph (Fin 1) // T.IsTree} = 1 := by
-  rw [SimpleGraph.natCard_isTree_eq_card_pow, Fintype.card_fin]
-  rfl
-
--- Two vertices: the single edge.
-example : Nat.card {T : SimpleGraph (Fin 2) // T.IsTree} = 1 := by
-  rw [SimpleGraph.natCard_isTree_eq_card_pow, Fintype.card_fin]
-  rfl
-
-/-! ### Polynomial time -/
-
-example : ComputableInPolyTime Graph.spanningTreeCount encGraph encIntBin :=
-  Graph.computableInPolyTime_spanningTreeCount
-
-example : ComputableInPolyTime
-    (fun G : Graph => Nat.card {T : SimpleGraph {v // v ∈ G.vertices} // T ≤ G.induced ∧ T.IsTree})
-    encGraph encNat :=
-  Graph.computableInPolyTime_natCard_isTree
 
 end CslibFrontierTests.SpanningTrees

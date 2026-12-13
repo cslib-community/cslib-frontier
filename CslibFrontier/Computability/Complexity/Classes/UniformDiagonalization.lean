@@ -14,13 +14,10 @@ public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.CourseOfValues
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -258,20 +255,15 @@ theorem D_ne (hS : Spec dA dF A F) (hinf : ∀ b i, (A b ∆ F b i).Infinite) (b
   obtain ⟨k, hside, hhalf⟩ : ∃ k, side k = b ∧ k / 2 = i :=
     ⟨2 * i + cond b 0 1, by cases b <;> simp [side], by cases b <;> simp; omega⟩
   obtain ⟨n, hn⟩ := exists_stage_eq hS hinf (k + 1)
-  have hex : ∃ m, k + 1 ≤ stage dA dF m := ⟨n, hn.ge⟩
   -- the first stage beyond `k` is reached from stage `k` through a witness
-  obtain ⟨m, hm, hmin⟩ : ∃ m, k + 1 ≤ stage dA dF m ∧ ∀ m' < m, stage dA dF m' < k + 1 :=
-    ⟨Nat.find hex, Nat.find_spec hex, fun m' hm' => not_le.mp (Nat.find_min hex hm')⟩
-  cases m with
-  | zero => rw [stage_zero] at hm; omega
-  | succ m =>
-    have hkm : stage dA dF m = k := Nat.le_antisymm
-      (Nat.lt_succ_iff.mp (hmin m (Nat.lt_succ_self m))) (by linarith [stage_succ_le dA dF m])
-    rw [stage_succ, hkm] at hm
-    split_ifs at hm with hw
-    · obtain ⟨w, hsep⟩ := witness_sound hS hw
-      exact hsep (by rw [hside, hhalf, ← heq])
-    · omega
+  obtain ⟨m, -, -, hm0, hm⟩ := Nat.exists_not_and_succ (P := fun m => k + 1 ≤ stage dA dF m)
+    (Nat.zero_le n) (by simp [stage_zero]) hn.ge
+  have hkm : stage dA dF m = k := Nat.le_antisymm (by omega) (by linarith [stage_succ_le dA dF m])
+  rw [stage_succ, hkm] at hm
+  split_ifs at hm with hw
+  · obtain ⟨w, hsep⟩ := witness_sound hS hw
+    exact hsep (by rw [hside, hhalf, ← heq])
+  · omega
 
 end Spec
 

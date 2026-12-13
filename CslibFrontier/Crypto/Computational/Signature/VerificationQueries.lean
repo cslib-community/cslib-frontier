@@ -16,34 +16,35 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level signature security with verification queries (`SUFCMA`, `SUFCMAVq`)
 
 This module formalizes strong unforgeability without verification queries
-(`WordSignatureScheme.SUFCMA`) and with verification queries (`WordSignatureScheme.SUFCMAVq`,
-[BonehShoup2023], Section 6.2, Attack Game 6.2 and Theorem 6.1, pp. 220–223) on
-unrestricted-message `WordSignatureScheme`s against uniform strict `IsOraclePPT` adversaries.
+(`WordSignatureScheme.SUFCMA`, [BonehShoup2023], Attack Game 13.2 and Definition 13.3, p. 530) and
+an unrestricted-message signature analogue with verification queries
+(`WordSignatureScheme.SUFCMAVq`) against uniform strict `IsOraclePPT` adversaries.
 
-Unlike fixed-message-length MACs (`MACScheme`), an unrestricted-message `WordSignatureScheme`
-signs every `List Bool` message without an admission restriction and passes its public verification
-key `pk` to the adversary. Consequently:
+In [BonehShoup2023] Version 0.6, Section 6.2 (Attack Game 6.2 and Theorem 6.1, pp. 220–223) is
+stated for secret-key MACs (registered for `MACScheme` in `MAC.VerificationQueries`). For
+public-key signatures, verification `S.verify pk` is already public and polynomial-time, so a
+local-verification reduction is tight (`1×` loss, no `Q_v` factor or dyadic bias). Here
+`WordSignatureScheme.SUFCMAVq` instead exercises the shared secret-key planted-query reduction
+`wordVqToForger` (bridged to `Cslib.Crypto.vqToForger`) to obtain a `Q_v`-factor bound and
+asymptotic equivalence `S.SUFCMAVq ↔ S.SUFCMA`:
 * `SUFCMAVq.sufCma` embeds a `Forger` into `VqForger` via `sufToVqForgerOn sigBound`, where
   `sigBound n L` is a polynomial-time signature-length bound from
   `SignatureScheme.exists_sign_length_bound`;
-* `SUFCMA.sufCmaVq` instantiates the shared Theorem 6.1 reduction
-  `wordVqToForger (fun _ _ => true) sigBound width Qv true adversary` (passing `pk` as auxiliary
-  input) and certifies the unrestricted finite reduction `Cslib.Crypto.vqToForger`.
+* `SUFCMA.sufCmaVq` instantiates `wordVqToForger (fun _ _ => true) sigBound width Qv true adversary`
+  (passing `pk` as auxiliary input), bridged to `Cslib.Crypto.vqToForger`.
 
 ## Main definitions
 
@@ -65,8 +66,8 @@ key `pk` to the adversary. Consequently:
   `Cslib.Crypto.WordSignatureScheme.succProbability_sufCmaVqGame_le_mul_add`,
   `Cslib.Crypto.WordSignatureScheme.succProbability_sufCmaVqGame_le_mul`,
   `Cslib.Crypto.WordSignatureScheme.SUFCMA.sufCmaVq`,
-  `Cslib.Crypto.WordSignatureScheme.sufCmaVq_iff_sufCma`: Theorem 6.1 bridging `wordVqToForger` to
-  `vqToForger` and establishing `S.SUFCMAVq ↔ S.SUFCMA`.
+  `Cslib.Crypto.WordSignatureScheme.sufCmaVq_iff_sufCma`: signature analogue of [BonehShoup2023]
+  Theorem 6.1 bridging `wordVqToForger` to `vqToForger` and establishing `S.SUFCMAVq ↔ S.SUFCMA`.
 
 ## References
 
@@ -388,14 +389,13 @@ theorem sufCmaVqGame_eq_vqForgeExperiment (S : WordSignatureScheme)
         (vqForgeExperiment (S.keyGen n) (Signer.ofSign S.sign)
           (fun pk _ msg sig => S.verify pk msg sig)
           (fun pk => adversary.toTyped n pk)) := by
-  simp only [sufCmaVqGame, vqForgeExperiment, pmf_norm]
+  simp only [sufCmaVqGame, vqForgeExperimentWithFreshness, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ _ => ?_
   rw [ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.eval_runState]
   dsimp only [VqForger.toTyped]
   rw [ProbOracleComp.runWith_interpret_sumHandler]
   let represent : VqOracleState (List Bool) (List Bool) → VqOracleState (List Bool) (List Bool) :=
     fun st => ⟨st.log.reverse, st.won⟩
-  have hdef : (default : List Bool) = [] := rfl
   have hsim := ProbOracleComp.runWith_map_state
     (oracle := fun req state =>
       ProbOracleComp.runWith
@@ -412,9 +412,11 @@ theorem sufCmaVqGame_eq_vqForgeExperiment (S : WordSignatureScheme)
     (represent := represent)
     (step := fun ⟨b, raw⟩ st => by
       cases b <;>
-        simp [represent, vqOracle, Signer.ofSign, sufCmaVqOracle, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_query, ProbComp.eval_pure, PMF.map_comp, PMF.pure_map, Prod.map,
-          Function.comp_def, freshPair, List.contains_eq_mem, List.mem_reverse, decide_not])
+        simp [represent, vqOracle, vqOracleWithFreshness, Signer.ofSign,
+          sufCmaVqOracle, ProbOracleComp.runWith_map,
+          ProbOracleComp.runWith_query, ProbComp.eval_pure, ProbComp.eval_map, PMF.map_comp,
+          Prod.map, Function.comp_def, freshPair, List.contains_eq_mem, List.mem_reverse,
+          decide_not])
     (adversary n pk) ⟨[], false⟩
   rw [show (⟨[], false⟩ : VqOracleState (List Bool) (List Bool)) = represent ⟨[], false⟩ from rfl,
     ← hsim, PMF.bind_map]
@@ -448,7 +450,7 @@ private theorem eval_sufCmaVqGame_eq_restrict (S : WordSignatureScheme)
         (fun pk _ msg sig => S.verify pk msg sig) (restrictVqToKeySupport S n adversary)) := by
   classical
   rw [S.sufCmaVqGame_eq_vqForgeExperiment]
-  simp only [vqForgeExperiment, ProbComp.eval_bind]
+  simp only [vqForgeExperimentWithFreshness, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
   have hpk : ∃ sk', (pk, sk') ∈ (ProbComp.eval (S.keyGen n)).support := ⟨sk, hkeys⟩
   simp only [restrictVqToKeySupport, hpk, ↓reduceIte]
@@ -505,7 +507,7 @@ theorem SUFCMAVq.sufCma {S : WordSignatureScheme} (h : S.SUFCMAVq) : S.SUFCMA :=
             (fun pk sk hkeys msg sig hsig => hsigValid n (pk, sk) hkeys msg sig hsig)
             adversary)
 
-/-! ### Direction 2: Theorem 6.1 (`SUFCMA` implies `SUFCMAVq`, certifying `vqToForger`) -/
+/-! ### Direction 2: Signature analogue of Theorem 6.1 (`SUFCMA` implies `SUFCMAVq`) -/
 
 /-- Equality witness linking the uniform strict oracle-PPT reduction
 `wordVqToForger (fun _ _ => true) sigBound width Qv true adversary` in `S.sufCmaGame` directly to
@@ -563,12 +565,15 @@ private theorem eval_sufCmaGame_wordVqToForger_eq_restrict (S : WordSignatureSch
     · rfl
     · exact absurd ⟨sk, hkeys⟩ h]
 
-/-- **Theorem 6.1, quantitative fair-coin loss bound** ([BonehShoup2023], Section 6.2, Theorem 6.1,
-pp. 221–223): when `sigBound n L` bounds honest signature lengths and `adversary n pk` makes at
-most `Qv n` verification queries on every supported key pair `(pk, sk) ∈ (S.keyGen n).support`,
+/-- Quantitative fair-coin loss bound for the unrestricted-message `WordSignatureScheme` analogue
+of [BonehShoup2023] Section 6.2, Theorem 6.1 (stated there for MACs, pp. 221–223): when
+`sigBound n L` bounds honest signature lengths and `adversary n pk` makes at most `Qv n`
+verification queries on every supported key pair `(pk, sk) ∈ (S.keyGen n).support`,
 `S.sufCmaVqGame adversary n` succeeds with probability at most `Qv n` times the `sufCmaGame`
 success probability of `wordVqToForger (fun _ _ => true) sigBound width Qv true adversary`, plus the
-fair-coin residue bias `Qv n / 2 ^ width n`. -/
+fair-coin residue bias `Qv n / 2 ^ width n`. (For public-key signatures, `S.verify pk` is public,
+so simulating verification locally avoids the `Q_v` factor; this bound exercises the generic
+planted-query reduction `vqToForger`.) -/
 theorem succProbability_sufCmaVqGame_le_mul_add (S : WordSignatureScheme)
     {sigBound : ℕ → ℕ → ℕ} (width Qv : ℕ → ℕ) {adversary : VqForger} {n : ℕ}
     (hsigBound : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (S.keyGen n)).support →
@@ -595,9 +600,10 @@ theorem succProbability_sufCmaVqGame_le_mul_add (S : WordSignatureScheme)
     (width n) (Qv n)
     (isVerificationQueryBounded_restrictVqToKeySupport S n (Qv n) adversary hQv)
 
-/-- **Theorem 6.1, exact dyadic loss bound** ([BonehShoup2023], Section 6.2, Theorem 6.1,
-pp. 221–223): proves `≤ Qv n * succProbability (S.sufCmaGame ...)` with no additive error term when
-`Qv n = 0` or `Qv n ∣ 2 ^ width n`. -/
+/-- Exact dyadic loss bound for the unrestricted-message `WordSignatureScheme` analogue of
+[BonehShoup2023] Section 6.2, Theorem 6.1 (stated there for MACs, pp. 221–223): proves
+`≤ Qv n * succProbability (S.sufCmaGame ...)` with no additive error term when `Qv n = 0` or
+`Qv n ∣ 2 ^ width n`, exercising the generic planted-query reduction `vqToForger`. -/
 theorem succProbability_sufCmaVqGame_le_mul (S : WordSignatureScheme)
     {sigBound : ℕ → ℕ → ℕ} (width Qv : ℕ → ℕ) {adversary : VqForger} {n : ℕ}
     (hsigBound : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (S.keyGen n)).support →
@@ -624,9 +630,10 @@ theorem succProbability_sufCmaVqGame_le_mul (S : WordSignatureScheme)
     (width n) (Qv n) hdvd
     (isVerificationQueryBounded_restrictVqToKeySupport S n (Qv n) adversary hQv)
 
-/-- **Verification queries do not weaken a strong signature scheme** ([BonehShoup2023], Section
-6.2, Theorem 6.1, pp. 221–223): every `SUFCMA`-secure `WordSignatureScheme` is
-`SUFCMAVq`-secure. -/
+/-- Every `SUFCMA`-secure `WordSignatureScheme` is `SUFCMAVq`-secure: the unrestricted-message
+signature analogue of [BonehShoup2023] Section 6.2, Theorem 6.1 (stated there for MACs,
+pp. 221–223), proved here via the generic planted-query reduction `wordVqToForger` / `vqToForger`
+(public-key signatures also admit a tight `1×` local-verification reduction). -/
 theorem SUFCMA.sufCmaVq {S : WordSignatureScheme} (h : S.SUFCMA) : S.SUFCMAVq := by
   obtain ⟨sigBound, hsigPoly, hsigValid⟩ := S.toSignatureScheme.exists_sign_length_bound
   obtain ⟨ck, dk, hkeyLen⟩ := S.keyGen_ppt.length_le
@@ -648,10 +655,10 @@ theorem SUFCMA.sufCmaVq {S : WordSignatureScheme} (h : S.SUFCMA) : S.SUFCMAVq :=
   dsimp only [Qv] at hforger hbound
   negligible using hbound
 
-/-- **Equivalence of signature security with and without verification queries** ([BonehShoup2023],
-Section 6.2, Theorem 6.1, pp. 221–223): for every `WordSignatureScheme`, strong unforgeability with
-verification queries (`SUFCMAVq`, Attack Game 6.2) is equivalent to strong unforgeability without
-verification queries (`SUFCMA`, Attack Game 13.2). -/
+/-- For every `WordSignatureScheme`, strong unforgeability with verification queries (`SUFCMAVq`)
+is equivalent to strong unforgeability without verification queries (`SUFCMA`, [BonehShoup2023],
+Attack Game 13.2 / Definition 13.3, p. 530); signature analogue of the MAC equivalence in
+Section 6.2, Theorem 6.1 (pp. 221–223), proved here via `wordVqToForger` / `vqToForger`. -/
 theorem sufCmaVq_iff_sufCma (S : WordSignatureScheme) : S.SUFCMAVq ↔ S.SUFCMA :=
   ⟨SUFCMAVq.sufCma, SUFCMA.sufCmaVq⟩
 

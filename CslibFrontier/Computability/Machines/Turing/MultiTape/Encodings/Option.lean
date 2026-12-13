@@ -8,6 +8,7 @@ module
 -- upstream: vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted)
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearCodecPrimitives
 meta import Lean.Elab.Command
 
 /-!

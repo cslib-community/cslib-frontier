@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Geometry.CAT0.Exchange
 public import Mathlib.Algebra.BigOperators.Field
 public import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
+import CslibFrontier.Tactic.SumRing
 
 /-!
 # Comparing a demand refresh of lamps with physical moves
@@ -151,9 +152,7 @@ private theorem reservoir_le (π : V → ℝ) (hπ0 : ∀ a, 0 ≤ π a) (P D : 
       ∑ v, P (u i) v * dist (f u) (f (Function.update u i v)) ^ 2 =
       ∑ u : ι → V, w u * χ u P (u i) := by
     refine sum_congr rfl fun u _ => ?_
-    simp only [hχdef, Function.update_eq_self, hwdef]
-    rw [← mul_prod_erase univ _ (mem_univ i), mul_sum, mul_sum]
-    exact sum_congr rfl fun v _ => by ring
+    sum_ring [hχdef, Function.update_eq_self, hwdef, ← mul_prod_erase univ _ (mem_univ i)]
   rw [hD, hP, sum_mul_apply_eq i w (fun u => χ u D) hw (fun u a a' => hχ D u a a'),
     sum_mul_apply_eq i w (fun u => χ u P) hw (fun u a a' => hχ P u a a')]
   rw [mul_left_comm]
@@ -349,16 +348,7 @@ private theorem demandEnergy_le_legs (π : V → ℝ) (hπ0 : ∀ a, 0 ≤ π a)
     have heq : πr π u * ∑ j : Fin m, 𝔼 s : Fin m → A,
         12 * ∑ u', (∏ i, D (u i) (u' i)) * legs hash F j u u' s =
         12 * ∑ j : Fin m, ∑ u', pairW π D u u' * 𝔼 s, legs hash F j u u' s := by
-      rw [mul_sum, mul_sum]
-      refine sum_congr rfl fun j _ => ?_
-      rw [mul_expect]
-      have hpt : ∀ s : Fin m → A, πr π u * (12 * ∑ u', (∏ i, D (u i) (u' i)) *
-          legs hash F j u u' s) = ∑ u', 12 * (pairW π D u u' * legs hash F j u u' s) :=
-        fun s => by
-          rw [mul_sum, mul_sum]
-          exact sum_congr rfl fun u' _ => by rw [← hsplit]; ring
-      rw [expect_congr rfl fun s _ => hpt s, expect_sum_comm, mul_sum]
-      exact sum_congr rfl fun u' _ => by rw [← mul_expect, ← mul_expect]
+      sum_ring [Fintype.expect_eq_sum_div_card, ← hsplit]
     calc πr π u * 𝔼 s, 𝔼 s', dist (F (u, s)) (F (u, s')) ^ 2
         ≤ πr π u * ∑ j : Fin m, 𝔼 s : Fin m → A,
           12 * ∑ u', (∏ i, D (u i) (u' i)) * legs hash F j u u' s :=

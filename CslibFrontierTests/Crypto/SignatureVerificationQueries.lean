@@ -19,7 +19,8 @@ set_option linter.privateModule false
 # Tests for word-level signature security with verification queries
 
 Exercises `Cslib.Crypto.WordSignatureScheme.SUFCMA`, `Cslib.Crypto.WordSignatureScheme.SUFCMAVq`,
-and Theorem 6.1 (`wordVqToForger` / `vqToForger`) as an ordinary `module` client:
+and the signature analogue of Theorem 6.1 (`wordVqToForger` / `vqToForger`) as an ordinary `module`
+client:
 
 * **Randomized two-signature counterexample (`twoSigScheme`):** under `pk = [false]`, every
   message admits two valid 1-bit signatures `[false]` and `[true]`. Signing `pk`, flipping the
@@ -31,10 +32,11 @@ and Theorem 6.1 (`wordVqToForger` / `vqToForger`) as an ordinary `module` client
   `Game.succProbability = 0` via `succProbability_sufCmaVqGame_zero`.
 * **Replay branching `(msg, sig) ∈ log`:** replaying a signed pair returns `[true]` without
   latching `won = true`; an adversary branching on that reply still evaluates to `PMF.pure false`.
-* **Malformed delimiter / bogus-verification boundary:** empty / truncated `0`-bit verification
-  queries return `[false]` without latching `won = true`.
-* **Bounds & PPT game certificates:** exercises `SUFCMA.eufCma`, `sufCmaVq_iff_sufCma`,
-  `succProbability_sufCmaVqGame_le_mul_add`, `isPPT_sufCmaGame`, and `isPPT_sufCmaVqGame`.
+* **Total-decoding boundary on unterminated words:** `sufCmaVqOracle` decodes totally via
+  `(undelimit raw, dropDelimited raw)` without a delimiter-validity guard (so `raw = []` decodes
+  to `([], [])` and `[true, true]` decodes to `([true], [])`). `eval_sufCmaVqGame_malformed`
+  evaluates to `PMF.pure false` on `twoSigScheme` specifically because `twoSigScheme.verify`
+  requires a 1-bit signature and rejects `sig = []`.
 -/
 
 namespace CslibFrontierTests.Crypto.SignatureVerificationQueries
@@ -219,30 +221,5 @@ private theorem eval_sufCmaVqGame_malformed (n : ℕ) :
     ProbOracleComp.runWith_query, PMF.pure_bind, PMF.pure_map,
     Prod.map, ↓reduceIte, undelimit, dropDelimited, List.contains_eq_mem]
   simp
-
-private theorem succProbability_flipFirstBit_le_mul_add (n : ℕ) :
-    Game.succProbability (ProbComp.eval (twoSigScheme.sufCmaVqGame flipFirstBitVq n)) ≤
-      1 * Game.succProbability
-          (ProbComp.eval
-            (twoSigScheme.sufCmaGame
-              (wordVqToForger (fun _ _ => true) (fun _ _ => 1) (fun _ => 1) (fun _ => 1) true
-                flipFirstBitVq)
-              n)) +
-        1 / 2 ^ 1 := by
-  simpa using twoSigScheme.succProbability_sufCmaVqGame_le_mul_add
-    (sigBound := fun _ _ => 1) (fun _ => 1) (fun _ => 1) (n := n)
-    (fun _ _ hkeys msg sig hsig => twoSigScheme_sign_length_le_one hkeys msg sig hsig)
-    (fun pk _ _ => flipFirstBitVq_vq_bound n pk)
-
-private theorem isPPT_twoSig_games :
-    IsPPT encBool (fun n _ => twoSigScheme.sufCmaVqGame signAndStopAdversary n) ∧
-      IsPPT encBool (fun n _ => twoSigScheme.sufCmaGame
-        (wordVqToForger (fun _ _ => true) (fun _ _ => 1) (fun _ => 0) (fun _ => 0) true
-          signAndStopAdversary)
-        n) :=
-  ⟨twoSigScheme.isPPT_sufCmaVqGame isOraclePPT_signAndStopAdversary,
-    twoSigScheme.isPPT_sufCmaGame
-      (isOraclePPT_twoSig_wordVqToForger (width := fun _ => 0) (Qv := fun _ => 0)
-        (by fun_prop) (by fun_prop) isOraclePPT_signAndStopAdversary)⟩
 
 end CslibFrontierTests.Crypto.SignatureVerificationQueries

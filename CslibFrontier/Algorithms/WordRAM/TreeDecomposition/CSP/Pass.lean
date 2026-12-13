@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Model
 public import CslibFrontier.Computability.WordRAM.Realization.Absorb
-public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.NodeStep
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Ring
@@ -46,66 +46,80 @@ open Cslib.DataStructure
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 
-/-- One round of `iterate` runs its body once. -/
-private theorem iterate_one {δ σ : Type} {w : ℕ} (body : δ × σ → Memory.Prog σ) (d : δ) (a : σ)
-    (s : Memory.State) :
-    (Memory.spec 0).clientState s (iterate body d 1 a) =
-      (Memory.spec 0).clientState s (body (d, a)) ∧
-    (Memory.spec 0).clientResult s (iterate body d 1 a) =
-      (Memory.spec 0).clientResult s (body (d, a)) ∧
-    ((Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (body (d, a))) →
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (iterate body d 1 a))) ∧
-    memoryCost (iterate body d 1 a) s = memoryCost (body (d, a)) s := by
-  change (Memory.spec 0).clientState s (body (d, a) >>= iterate body d 0) = _ ∧
-    (Memory.spec 0).clientResult s (body (d, a) >>= iterate body d 0) = _ ∧
-    (_ → (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (body (d, a) >>= iterate body d 0))) ∧
-    memoryCost (body (d, a) >>= iterate body d 0) s = _
-  refine ⟨StateTransitionSpec.clientState_bind .., StateTransitionSpec.clientResult_bind ..,
-    fun hv => validHistory_bind_step hv (validHistory_pure w _ _), ?_⟩
-  rw [memoryCost_bind']
-  rfl
+private abbrev cspFLo (inst : TreeCSPInstance) : ℕ :=
+  (subtreeEnv inst).descBase + 4 * inst.tree.size
 
-/-- `nodeStep` reads the root's four tree words and runs the branch `k` they select. When that
-branch is a node program `P` followed by returning the next index, the step ends in the state of
-`P`, its history is valid when that of `P` is, and it costs four reads more than `P`. Callers pass
-`rfl` for `hstep`, which determines `k`. -/
-private theorem nodeStep_branch {w : ℕ} {α : Type} (env : NodeEnv) (cur : ℕ) (s : Memory.State)
-    (htree_lt : env.treePtr + 4 * cur + 3 < s.frontier) {k : ℕ → ℕ → ℕ → ℕ → Memory.Prog ℕ}
-    (hstep : nodeStep (env, cur) = do
-      let tag ← Memory.read (env.treePtr + 4 * cur)
-      let arg ← Memory.read (env.treePtr + 4 * cur + 1)
-      let ch1 ← Memory.read (env.treePtr + 4 * cur + 2)
-      let ch2 ← Memory.read (env.treePtr + 4 * cur + 3)
-      k tag arg ch1 ch2)
-    (P : Memory.Prog α)
-    (hk : k (s.mem (env.treePtr + 4 * cur)) (s.mem (env.treePtr + 4 * cur + 1))
-      (s.mem (env.treePtr + 4 * cur + 2)) (s.mem (env.treePtr + 4 * cur + 3)) =
-        P >>= fun _ => pure (cur + 1))
-    (hv : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s P)) :
-    (Memory.spec 0).clientState s (nodeStep (env, cur)) = (Memory.spec 0).clientState s P ∧
-    (Memory.spec 0).clientResult s (nodeStep (env, cur)) = cur + 1 ∧
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (nodeStep (env, cur))) ∧
-    memoryCost (nodeStep (env, cur)) s = 4 + memoryCost P s := by
-  have hr_s (x : ℕ) : (Memory.spec 0).clientState s (Memory.read x) = s := rfl
-  have hr_r (x : ℕ) : (Memory.spec 0).clientResult s (Memory.read x) = s.mem x := rfl
-  rw [hstep]
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · iterate 4 rw [StateTransitionSpec.clientState_bind, hr_s, hr_r]
-    rw [hk, StateTransitionSpec.clientState_bind]
-    rfl
-  · iterate 4 rw [StateTransitionSpec.clientResult_bind, hr_s, hr_r]
-    rw [hk, StateTransitionSpec.clientResult_bind]
-    rfl
-  · refine validHistory_read_bind (by omega) ?_
-    refine validHistory_read_bind (by omega) ?_
-    refine validHistory_read_bind (by omega) ?_
-    refine validHistory_read_bind htree_lt ?_
-    rw [hk]
-    exact validHistory_bind_step hv (validHistory_pure w _ _)
-  · iterate 4 rw [memoryCost_bind', memoryCost_read, hr_s, hr_r]
-    rw [hk, memoryCost_bind', memoryCost_pure]
-    omega
+private abbrev cspPerSpace (inst : TreeCSPInstance) : ℕ :=
+  maxTableExp inst.tree + 2 + inst.domainSize ^ maxTableExp inst.tree
+
+private abbrev cspPerCost (inst : TreeCSPInstance) : ℕ :=
+  16 + 4 * maxTableExp inst.tree + inst.vars.length +
+    inst.domainSize ^ maxTableExp inst.tree *
+      (maxTableExp inst.tree ^ 2 + maxTableExp inst.tree + 4 +
+        3 * inst.constraints.length + inst.totalArity * (2 * maxTableExp inst.tree + 3))
+
+/-- Unpack a 4-word serialized tree record and its upper frontier bound. -/
+private theorem holdsIn_treeWord {addr t0 t1 t2 t3 : ℕ} {s : Memory.State}
+    (h : HoldsIn addr [t0, t1, t2, t3] s) :
+    s.mem addr = t0 ∧ s.mem (addr + 1) = t1 ∧ s.mem (addr + 2) = t2 ∧
+    s.mem (addr + 3) = t3 ∧ addr + 3 < s.frontier := by
+  have hlen := h.1
+  simp only [List.length_cons, List.length_nil] at hlen
+  rw [HoldsIn.cons_iff, HoldsIn.cons_iff, HoldsIn.cons_iff, HoldsIn.cons_iff] at h
+  obtain ⟨_, h0, _, h1, _, h2, _, h3, _⟩ := h
+  exact ⟨h0, h1, h2, h3, by omega⟩
+
+/-- The DP entry bound for any subtree `T` fits in `w` bits. -/
+private theorem fits_entryCap {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound)
+    {T : NiceTree ℕ}
+    (hafc : activeForgetCount inst.vars T ≤ activeForgetCount inst.vars inst.tree) :
+    Fits w (if inst.counting then inst.domainSize ^ activeForgetCount inst.vars T else 1) :=
+  hw.of_le (by
+    have hpow := Nat.pow_le_pow_right inst.domainSize_pos hafc
+    unfold TreeCSPInstance.wordBound TreeCSPInstance.maxEntryBound
+    dsimp only
+    cases inst.counting <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega)
+
+/-- A subtree's DP table size `q ^ |bagList S|` fits in `w` bits. -/
+private theorem fits_bagPow {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound)
+    {S : NiceTree ℕ} (hexp : maxTableExp S ≤ maxTableExp inst.tree) :
+    Fits w (inst.domainSize ^ (bagList S).length) := by
+  obtain ⟨_, _, _, _, hfit_total, _, _, _, _, hperSpace_le_total, _, _⟩ := subtree_setup inst hw
+  have hpow := Nat.pow_le_pow_right inst.domainSize_pos
+    ((bagList_length_le_maxTableExp S).trans hexp)
+  exact hfit_total.of_le (le_trans (by omega)
+    (le_trans hperSpace_le_total (Nat.le_add_left _ _)))
+
+/-- Common word-fit and descriptor-range bounds shared by every `nodeStepSafe` branch. -/
+private theorem nodeStepSafe_prefix {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound)
+    {cur : ℕ} (hcur : cur + 1 ≤ inst.tree.size) :
+    let env := subtreeEnv inst
+    Fits w 4 ∧ Fits w (cur + 1) ∧ Fits w (env.treePtr + 4 * cur + 3) ∧
+    Fits w (env.descBase + 4 * cur + 3) ∧ env.descBase + 4 * cur + 4 ≤ cspFLo inst := by
+  obtain ⟨_, hfit_4, _, hfit_tree, hfit_total, _, _, hcons_lt_desc, _, _, _, _⟩ :=
+    subtree_setup inst hw
+  refine ⟨hfit_4, hfit_tree.of_le hcur,
+    hfit_total.of_le (by dsimp only [subtreeEnv] at hcons_lt_desc ⊢; omega),
+    hfit_total.of_le (by dsimp only [subtreeEnv]; omega),
+    by dsimp only [cspFLo, subtreeEnv]; omega⟩
+
+/-- Any descriptor slot `idx < inst.tree.size` fits its last address word in `w` bits. -/
+private theorem fits_descSlot {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound)
+    {idx : ℕ} (hidx : idx < inst.tree.size) :
+    Fits w ((subtreeEnv inst).descBase + 4 * idx + 3) := by
+  obtain ⟨_, _, _, _, hfit_total, _, _, _, _, _, _, _⟩ := subtree_setup inst hw
+  exact hfit_total.of_le (by dsimp only [subtreeEnv]; omega)
+
+/-- Any slice of the serialized tree array survives writes confined to descriptor slots. -/
+private theorem frame_treeSlice (inst : TreeCSPInstance)
+    {lo hi pos : ℕ} {xs : List ℕ} {s t : Memory.State}
+    (h : HoldsIn ((subtreeEnv inst).treePtr + 4 * pos) xs s)
+    (hlen : 4 * pos + xs.length ≤ 4 * inst.tree.size)
+    (hframe : FrameOutsideRange ((subtreeEnv inst).descBase + 4 * lo)
+      ((subtreeEnv inst).descBase + 4 * hi) s t) :
+    HoldsIn ((subtreeEnv inst).treePtr + 4 * pos) xs t := by
+  have hlen_enc := (holdsIn_encode_decode inst).2.1
+  exact h.frame_outsideRange (.inl (by dsimp only [subtreeEnv]; omega)) hframe
 
 /-- A postorder scan advances one descriptor per node. Its allocation and cost budgets add
 over adjacent ranges, and earlier memory outside their descriptor slots is preserved. -/
@@ -137,13 +151,121 @@ private theorem NodeScan.append {w space cost start m n : ℕ} {env : NodeEnv}
   · rw [memoryCost_iterate_add, h.next, h.state_eq, Nat.add_mul]
     exact Nat.add_le_add h.cost_le h'.cost_le
 
+private theorem NodeScan.to_subtree {w : ℕ} {inst : TreeCSPInstance} {S : NiceTree ℕ}
+    {offset count : ℕ} {s : Memory.State} (hcount : S.size = count)
+    (hscan : NodeScan w (subtreeEnv inst) (cspPerSpace inst) (cspPerCost inst) offset count s
+      ((Memory.spec 0).clientState s (iterate nodeStep (subtreeEnv inst) count offset)))
+    (hdesc : NodeDescAt (cspFLo inst) inst.counting inst.domainSize inst.constraints inst.vars S
+      ((subtreeEnv inst).descBase + 4 * (offset + count - 1))
+      ((Memory.spec 0).clientState s (iterate nodeStep (subtreeEnv inst) count offset))) :
+    let env := subtreeEnv inst
+    let prog := iterate nodeStep env S.size offset
+    let sEnd := (Memory.spec 0).clientState s prog
+    iterationSafe nodeStep nodeStepSafe w env S.size offset s ∧
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
+    (Memory.spec 0).clientResult s prog = offset + S.size ∧
+    sEnd.frontier ≤ s.frontier + S.size * cspPerSpace inst ∧
+    FrameOutsideRange (env.descBase + 4 * offset) (env.descBase + 4 * (offset + S.size)) s sEnd ∧
+    NodeDescAt (cspFLo inst) inst.counting inst.domainSize inst.constraints inst.vars S
+      (env.descBase + 4 * (offset + S.size - 1)) sEnd ∧
+    memoryCost prog s ≤ S.size * cspPerCost inst := by
+  subst hcount
+  exact ⟨hscan.safe, hscan.valid, hscan.next, hscan.frontier, hscan.frame, hdesc, hscan.cost_le⟩
+
+/-- Dispatch one post-order `iterate nodeStep env 1 cur` step through a selected node handler `P`,
+packaging validity, next index, frontier/range framing, `NodeDescAt`, and `cspPerCost` into a
+1-step `NodeScan`. Callers pass `rfl` for `hstep`, which determines `k`. -/
+private theorem nodeStep_dispatch {w : ℕ} (inst : TreeCSPInstance) (T : NiceTree ℕ) (cur : ℕ)
+    (s : Memory.State)
+    (htree_lt : (subtreeEnv inst).treePtr + 4 * cur + 3 < s.frontier)
+    {k : ℕ → ℕ → ℕ → ℕ → Memory.Prog ℕ}
+    (hstep : nodeStep (subtreeEnv inst, cur) = do
+      let tag ← Memory.read ((subtreeEnv inst).treePtr + 4 * cur)
+      let arg ← Memory.read ((subtreeEnv inst).treePtr + 4 * cur + 1)
+      let ch1 ← Memory.read ((subtreeEnv inst).treePtr + 4 * cur + 2)
+      let ch2 ← Memory.read ((subtreeEnv inst).treePtr + 4 * cur + 3)
+      k tag arg ch1 ch2)
+    (P : Memory.Prog Unit)
+    (hk : k (s.mem ((subtreeEnv inst).treePtr + 4 * cur))
+        (s.mem ((subtreeEnv inst).treePtr + 4 * cur + 1))
+        (s.mem ((subtreeEnv inst).treePtr + 4 * cur + 2))
+        (s.mem ((subtreeEnv inst).treePtr + 4 * cur + 3)) =
+      P >>= fun _ => pure (cur + 1))
+    (hsafe : nodeStepSafe w (subtreeEnv inst, cur) s)
+    (hv : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s P))
+    (hfr : ((Memory.spec 0).clientState s P).frontier ≤ s.frontier + cspPerSpace inst)
+    (hframe : FrameOutsideRange ((subtreeEnv inst).descBase + 4 * cur)
+      ((subtreeEnv inst).descBase + 4 * cur + 4) s ((Memory.spec 0).clientState s P))
+    (hdesc : NodeDescAt (cspFLo inst) inst.counting inst.domainSize inst.constraints inst.vars T
+      ((subtreeEnv inst).descBase + 4 * cur) ((Memory.spec 0).clientState s P))
+    (hc : 4 + memoryCost P s ≤ cspPerCost inst) :
+    let env := subtreeEnv inst
+    let sEnd := (Memory.spec 0).clientState s (iterate nodeStep env 1 cur)
+    NodeScan w env (cspPerSpace inst) (cspPerCost inst) cur 1 s sEnd ∧
+    NodeDescAt (cspFLo inst) inst.counting inst.domainSize inst.constraints inst.vars T
+      (env.descBase + 4 * cur) sEnd := by
+  let env := subtreeEnv inst
+  have hft : Memory.FramedTriple w s (iterate nodeStep env 1 cur) (4 + memoryCost P s) Set.univ
+      fun r t => r = cur + 1 ∧ t = (Memory.spec 0).clientState s P := by
+    change Memory.FramedTriple w s (nodeStep (env, cur) >>= fun r => pure r) _ _ _
+    rw [bind_pure, hstep]
+    refine Memory.FramedTriple.mono (c := memoryCost P s + 1 + 1 + 1 + 1)
+      ?_ (by omega) fun _ _ => id
+    iterate 4 refine Memory.FramedTriple.read_bind (by omega) ?_
+    rw [hk]
+    exact Memory.FramedTriple.call_eq (c₂ := 0)
+      (Memory.FramedTriple.univ_of_realization hv le_rfl rfl rfl) subset_rfl
+      (Memory.FramedTriple.pure ⟨rfl, rfl⟩)
+  obtain ⟨hv_it, hc_it, -, hres_it, hst_it⟩ := framedTriple_iff_realization.mp hft
+  refine ⟨⟨⟨hsafe, trivial⟩, hv_it, hres_it, rfl,
+    by rw [hst_it, Nat.one_mul]; exact hfr,
+    by rw [hst_it]; simpa only [Nat.mul_add, Nat.mul_one, Nat.add_assoc] using hframe,
+    by rw [Nat.one_mul]; exact hc_it.trans hc⟩,
+    by rw [hst_it]; exact hdesc⟩
+
+/-- Runs a child subtree induction hypothesis, advancing frontier, well-formedness, budget,
+and framed `vars`/`constraints` slices in one step. Shared by `subtree_unary` and
+`subtree_join`. -/
+private theorem runSubtree {w : ℕ} (inst : TreeCSPInstance)
+    (sub : NiceTree ℕ) (offset : ℕ) (s : Memory.State) (rem : ℕ)
+    (ih : ∀ offset s, SubtreeFullSpec w inst sub offset s)
+    (hsz : offset + sub.size ≤ inst.tree.size)
+    (hexp : maxTableExp sub ≤ maxTableExp inst.tree)
+    (hmv : maxTreeVert sub ≤ maxTreeVert inst.tree)
+    (hafc : activeForgetCount inst.vars sub ≤ activeForgetCount inst.vars inst.tree)
+    (hwf : Memory.WellFormed w s)
+    (hFlo : cspFLo inst ≤ s.frontier)
+    (hbud : s.frontier + (sub.size + rem) * cspPerSpace inst ≤
+      cspFLo inst + inst.tree.size * cspPerSpace inst)
+    (hvars : HoldsIn (subtreeEnv inst).varsPtr inst.vars s)
+    (htree : HoldsIn ((subtreeEnv inst).treePtr + 4 * offset) (encodeNiceTreeAux offset sub) s)
+    (hcons : HoldsIn (subtreeEnv inst).consRawPtr
+      (inst.constraints.flatMap ConstraintTable.encode) s) :
+    let env := subtreeEnv inst
+    ∃ s' : Memory.State,
+      NodeScan w env (cspPerSpace inst) (cspPerCost inst) offset sub.size s s' ∧
+      Memory.WellFormed w s' ∧
+      cspFLo inst ≤ s'.frontier ∧
+      s'.frontier + rem * cspPerSpace inst ≤ cspFLo inst + inst.tree.size * cspPerSpace inst ∧
+      HoldsIn env.varsPtr inst.vars s' ∧
+      HoldsIn env.consRawPtr (inst.constraints.flatMap ConstraintTable.encode) s' ∧
+      NodeDescAt (cspFLo inst) inst.counting inst.domainSize inst.constraints inst.vars sub
+        (env.descBase + 4 * (offset + sub.size - 1)) s' := by
+  have hlen_enc := (holdsIn_encode_decode inst).2.1
+  rw [Nat.add_mul] at hbud
+  obtain ⟨hsafe, hv, hres, hfr, hframe, hdesc, hc⟩ :=
+    ih offset s hsz hexp hmv hafc hwf hFlo
+      (by dsimp only [cspPerSpace, cspFLo] at hbud ⊢; omega) hvars htree hcons
+  refine ⟨_, ⟨hsafe, hv, hres, rfl, hfr, hframe, hc⟩, wellFormed_clientState hwf hv,
+    hFlo.trans hframe.1, by dsimp only [cspPerSpace, cspFLo] at hbud hfr ⊢; omega,
+    hvars.frame_outsideRange (.inl (by dsimp only [subtreeEnv]; omega)) hframe,
+    hcons.frame_outsideRange (.inl (by dsimp only [subtreeEnv]; omega)) hframe, hdesc⟩
+
 /-- The induction step for a node `T` with one child, serialized as
 `encodeNiceTreeAux offset child ++ [tag, v, offset + child.size - 1, 0]`. Given
-`SubtreeFullSpec` for `child`, it suffices that the root's `nodeStep` (`hroot`) is safe and valid,
-returns the next index, writes only the root's descriptor slot, and builds the descriptor of `T`
-within one node's space and cost budget, from any state holding the static inputs, the root's
-tree words and the child's descriptor. `subtree_introduce` and `subtree_forget` supply `hroot`. -/
-private theorem subtree_unary {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound)
+`SubtreeFullSpec` for `child` and a 1-step `NodeScan` + `NodeDescAt` for the root (`hroot`),
+produces `SubtreeFullSpec` for `T`. `subtree_introduce` and `subtree_forget` supply `hroot`. -/
+private theorem subtree_unary {w : ℕ} (inst : TreeCSPInstance)
     (T child : NiceTree ℕ) (tag v : ℕ) (hsize : T.size = child.size + 1)
     (hexpT : maxTableExp child ≤ maxTableExp T) (hmvT : maxTreeVert child ≤ maxTreeVert T)
     (hafcT : activeForgetCount inst.vars child ≤ activeForgetCount inst.vars T)
@@ -152,353 +274,125 @@ private theorem subtree_unary {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w in
     (ih : ∀ offset s, SubtreeFullSpec w inst child offset s)
     (hroot :
       let env := subtreeEnv inst
-      let F_lo := env.descBase + 4 * inst.tree.size
-      let E := maxTableExp inst.tree
-      let perSpace := E + 2 + inst.domainSize ^ E
-      let perCost := 16 + 4 * E + inst.vars.length + inst.domainSize ^ E *
-        (E ^ 2 + E + 4 + 3 * inst.constraints.length + inst.totalArity * (2 * E + 3))
       ∀ (offset : ℕ) (s₁ : Memory.State),
         let cur := offset + child.size
         offset + T.size ≤ inst.tree.size →
-        maxTableExp T ≤ E →
+        maxTableExp T ≤ maxTableExp inst.tree →
         maxTreeVert T ≤ maxTreeVert inst.tree →
         activeForgetCount inst.vars T ≤ activeForgetCount inst.vars inst.tree →
         Memory.WellFormed w s₁ →
-        F_lo ≤ s₁.frontier →
-        s₁.frontier + perSpace ≤ F_lo + inst.tree.size * perSpace →
+        cspFLo inst ≤ s₁.frontier →
+        s₁.frontier + cspPerSpace inst ≤ cspFLo inst + inst.tree.size * cspPerSpace inst →
         HoldsIn env.varsPtr inst.vars s₁ →
         HoldsIn env.consRawPtr (inst.constraints.flatMap ConstraintTable.encode) s₁ →
         HoldsIn (env.treePtr + 4 * cur) [tag, v, cur - 1, 0] s₁ →
-        NodeDescAt F_lo inst.counting inst.domainSize inst.constraints inst.vars child
+        NodeDescAt (cspFLo inst) inst.counting inst.domainSize inst.constraints inst.vars child
           (env.descBase + 4 * (cur - 1)) s₁ →
-        let sEnd := (Memory.spec 0).clientState s₁ (nodeStep (env, cur))
-        nodeStepSafe w (env, cur) s₁ ∧
-        (Memory.spec w).ValidHistory s₁
-          ((Memory.spec w).clientHistory s₁ (nodeStep (env, cur))) ∧
-        (Memory.spec 0).clientResult s₁ (nodeStep (env, cur)) = cur + 1 ∧
-        sEnd.frontier ≤ s₁.frontier + perSpace ∧
-        FrameOutsideRange (env.descBase + 4 * cur) (env.descBase + 4 * (cur + 1)) s₁ sEnd ∧
-        NodeDescAt F_lo inst.counting inst.domainSize inst.constraints inst.vars T
-          (env.descBase + 4 * cur) sEnd ∧
-        memoryCost (nodeStep (env, cur)) s₁ ≤ perCost) :
+        let sEnd := (Memory.spec 0).clientState s₁ (iterate nodeStep env 1 cur)
+        NodeScan w env (cspPerSpace inst) (cspPerCost inst) cur 1 s₁ sEnd ∧
+        NodeDescAt (cspFLo inst) inst.counting inst.domainSize inst.constraints inst.vars T
+          (env.descBase + 4 * cur) sEnd) :
     ∀ offset s, SubtreeFullSpec w inst T offset s := by
-  let env := subtreeEnv inst
-  let F_lo := env.descBase + 4 * inst.tree.size
-  let E := maxTableExp inst.tree
-  let perSpace := E + 2 + inst.domainSize ^ E
-  let perCost := 16 + 4 * E + inst.vars.length + inst.domainSize ^ E *
-    (E ^ 2 + E + 4 + 3 * inst.constraints.length + inst.totalArity * (2 * E + 3))
-  obtain ⟨_, _, _, _, _, _, hvars_lt_desc, hcons_lt_desc, _, _, _, _⟩ := subtree_setup inst hw
   intro offset s hsz hexp hmv hafc hwf hs_fr hfit_bud hvars htree hcons
-  have hsz_ch_pos := NiceTree.size_pos child
-  have hsz_ch : offset + child.size ≤ inst.tree.size := by rw [hsize] at hsz; omega
-  have hexp_ch : maxTableExp child ≤ E := hexpT.trans hexp
-  have hmv_ch : maxTreeVert child ≤ maxTreeVert inst.tree := hmvT.trans hmv
-  have hafc_ch : activeForgetCount inst.vars child ≤ activeForgetCount inst.vars inst.tree :=
-    hafcT.trans hafc
-  change s.frontier + T.size * perSpace ≤ F_lo + inst.tree.size * perSpace at hfit_bud
-  simp only [hsize, Nat.add_mul, Nat.one_mul] at hfit_bud
-  have hfit_bud_ch : s.frontier + child.size * perSpace ≤ F_lo + inst.tree.size * perSpace := by
-    omega
   rw [henc, HoldsIn.append_iff, length_encodeNiceTreeAux] at htree
   obtain ⟨htree_ch, hroot_hold⟩ := htree
-  obtain ⟨hsafe_ch, hv_ch, hres_ch, hfr_ch, hframe_ch, hdesc_ch, hc_ch⟩ :=
-    ih offset s hsz_ch hexp_ch hmv_ch hafc_ch hwf hs_fr hfit_bud_ch hvars htree_ch hcons
+  obtain ⟨s₁, childScan, hwf₁, hFlo₁, hbud₁, hvars₁, hcons₁, hdesc_ch⟩ :=
+    runSubtree inst child offset s 1 ih (by rw [hsize] at hsz; omega)
+      (hexpT.trans hexp) (hmvT.trans hmv) (hafcT.trans hafc)
+      hwf hs_fr (hsize ▸ hfit_bud) hvars htree_ch hcons
   let cur := offset + child.size
-  generalize hs₁_def : (Memory.spec 0).clientState s (iterate nodeStep env child.size offset) = s₁
-    at hfr_ch hframe_ch hdesc_ch
-  change s₁.frontier ≤ s.frontier + child.size * perSpace at hfr_ch
-  have hwf₁ : Memory.WellFormed w s₁ := hs₁_def ▸ wellFormed_clientState hwf hv_ch
-  have hbefore : env.descBase ≤ env.descBase + 4 * offset := Nat.le_add_right _ _
-  have htreeEnd : env.treePtr + 4 * inst.tree.size ≤ env.descBase :=
-    (Nat.le_add_right _ _).trans hcons_lt_desc
-  have hout_root : env.treePtr + 4 * cur + [tag, v, cur - 1, 0].length ≤
-      env.descBase + 4 * offset := by
-    simp only [List.length_cons, List.length_nil]
-    change env.treePtr + 4 * (offset + child.size) + 4 ≤ env.descBase + 4 * offset
-    rw [hsize] at hsz
-    omega
-  have hroot₁ : HoldsIn (env.treePtr + 4 * cur) [tag, v, cur - 1, 0] s₁ := by
-    rw [show env.treePtr + 4 * offset + 4 * child.size = env.treePtr + 4 * cur from by
-      dsimp only [cur]; omega] at hroot_hold
-    exact hroot_hold.frame_outsideRange (.inl hout_root) hframe_ch
-  obtain ⟨hsafe_root, hv_root, hres_root, hfr_root, hframe_root, hdesc_root, hc_root⟩ :=
-    hroot offset s₁ hsz hexp hmv hafc hwf₁ (hs_fr.trans hframe_ch.1)
-      (show s₁.frontier + perSpace ≤ F_lo + inst.tree.size * perSpace by omega)
-      (hvars.frame_outsideRange (.inl (hvars_lt_desc.trans hbefore)) hframe_ch)
-      (hcons.frame_outsideRange (.inl (hcons_lt_desc.trans hbefore)) hframe_ch) hroot₁ hdesc_ch
-  change ((Memory.spec 0).clientState s₁ (nodeStep (env, cur))).frontier ≤
-    s₁.frontier + perSpace at hfr_root
-  change memoryCost (nodeStep (env, cur)) s₁ ≤ perCost at hc_root
-  obtain ⟨hit_st, hit_res, hit_v, hit_c⟩ := iterate_one (w := w) nodeStep env cur s₁
-  have childScan : NodeScan w env perSpace perCost offset child.size s s₁ :=
-    ⟨hsafe_ch, hv_ch, hres_ch, hs₁_def, hfr_ch, hframe_ch, hc_ch⟩
-  have rootScan : NodeScan w env perSpace perCost cur 1 s₁
-      ((Memory.spec 0).clientState s₁ (nodeStep (env, cur))) :=
-    ⟨⟨hsafe_root, trivial⟩, hit_v hv_root, hit_res.trans hres_root, hit_st,
-      by simpa only [Nat.one_mul] using hfr_root, hframe_root,
-      by simpa only [hit_c, Nat.one_mul] using hc_root⟩
-  obtain ⟨hsafe, hv, hres, hst, hfr, hframe, hc⟩ := childScan.append rootScan
-  simp only [hsize]
-  rw [hst]
-  rw [show offset + (child.size + 1) - 1 = cur by dsimp only [cur]; omega]
-  exact ⟨hsafe, hv, hres, hfr, hframe, hdesc_root, hc⟩
+  have hcur : cur = offset + child.size := rfl
+  have hroot₁ : HoldsIn ((subtreeEnv inst).treePtr + 4 * cur) [tag, v, cur - 1, 0] s₁ := by
+    rw [show (subtreeEnv inst).treePtr + 4 * offset + 4 * child.size =
+        (subtreeEnv inst).treePtr + 4 * cur by omega] at hroot_hold
+    exact frame_treeSlice inst hroot_hold
+      (by simp only [List.length_cons, List.length_nil]; rw [hsize] at hsz; omega) childScan.frame
+  obtain ⟨rootScan, hdesc_root⟩ :=
+    hroot offset s₁ hsz hexp hmv hafc hwf₁ hFlo₁ (by rwa [Nat.one_mul] at hbud₁)
+      hvars₁ hcons₁ hroot₁ hdesc_ch
+  have hscan := childScan.append rootScan
+  have hst_eq := hscan.state_eq
+  exact (hst_eq ▸ hscan).to_subtree hsize
+    (by rw [show offset + (child.size + 1) - 1 = cur by omega, hst_eq]
+        exact hdesc_root)
 
 private theorem subtree_forget {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound)
     (v : ℕ) (child : NiceTree ℕ) (ih : ∀ offset s, SubtreeFullSpec w inst child offset s) :
     ∀ offset s, SubtreeFullSpec w inst (.forget v child) offset s := by
-  refine subtree_unary inst hw _ child 2 v (NiceTree.size_forget v child)
+  refine subtree_unary inst _ child 2 v (NiceTree.size_forget v child)
     (maxTableExp_le_forget v child) (maxTreeVert_le_forget v child)
-    (activeForgetCount_le_forget inst.vars v child) (fun _ => rfl) ih ?_
-  intro env F_lo E perSpace perCost offset s₁ cur hsz hexp hmv hafc _ hFlo₁ hbud₁ hvars₁ _ hroot₁
-    hdesc_ch
+    (activeForgetCount_le_forget inst.vars v child) (fun _ => rfl) ih fun
+      offset s₁ hsz hexp hmv hafc _ hFlo₁ hbud₁ hvars₁ _ hroot₁ hdesc_ch => ?_
+  let env := subtreeEnv inst
+  let cur := offset + child.size
+  let E := maxTableExp inst.tree
   have hq : 0 < inst.domainSize := inst.domainSize_pos
-  obtain ⟨hpow_ge1, hfit_4, hfit_q, hfit_tree, hfit_total, _, _, _,
-    _, hperSpace_le_total, hc_ge, hfit_tree_vert⟩ := subtree_setup inst hw
-  have hfit_total' : Fits w (F_lo + inst.tree.size * perSpace) := hfit_total
+  obtain ⟨hpow_ge1, _, hfit_q, _, hfit_total, _, hvars_lt_desc, _, _, _, hc_ge, hfit_tree_vert⟩ :=
+    subtree_setup inst hw
+  have hfit_total' : Fits w (cspFLo inst + inst.tree.size * cspPerSpace inst) := hfit_total
+  obtain ⟨htag2, harg_v, hch1_eq, -, htree_lt⟩ := holdsIn_treeWord hroot₁
+  obtain ⟨hfit_4, hfit_cur1, hfit_tr3, hfit_d3, hdCur_hi⟩ :=
+    nodeStepSafe_prefix inst hw (by simp only [NiceTree.size_forget] at hsz; exact hsz)
   have hexp_ch : maxTableExp child ≤ E := (maxTableExp_le_forget v child).trans hexp
-  have hmv_ch : maxTreeVert child ≤ maxTreeVert inst.tree :=
-    (maxTreeVert_le_forget v child).trans hmv
-  have hr_root := hroot₁
-  rw [HoldsIn.cons_iff, HoldsIn.cons_iff, HoldsIn.cons_iff, HoldsIn.cons_iff] at hr_root
-  obtain ⟨_, htag2, _, harg_v, _, hch1_eq, _, _, _⟩ := hr_root
-  have hdCur_hi : env.descBase + 4 * cur + 4 ≤ F_lo := by
-    simp only [NiceTree.size_forget] at hsz; dsimp only [cur, F_lo, env, subtreeEnv] at *; omega
   let LB := (bagList child).erase v
-  have hLB_succ_le : LB.length + 1 ≤ E := by
-    have h1 : LB.length + 1 ≤ maxTableExp (.forget v child) := le_max_left _ _
-    exact h1.trans hexp
+  have hLB_succ_le : LB.length + 1 ≤ E := le_trans (le_max_left _ _) hexp
   have hcbag_len_le : (bagList child).length ≤ E :=
     (bagList_length_le_maxTableExp child).trans hexp_ch
-  have hpow_ch_le : inst.domainSize ^ (bagList child).length ≤ inst.domainSize ^ E :=
-    Nat.pow_le_pow_right hq hcbag_len_le
   have hpow_LB1_le : inst.domainSize ^ (LB.length + 1) ≤ inst.domainSize ^ E :=
     Nat.pow_le_pow_right hq hLB_succ_le
   have hpow_LB_le : inst.domainSize ^ LB.length ≤ inst.domainSize ^ E :=
     Nat.pow_le_pow_right hq (by omega)
-  have hfit_cPow : Fits w (inst.domainSize ^ (bagList child).length) := by
-    have hc_le_sp : inst.domainSize ^ (bagList child).length ≤ perSpace := by
-      dsimp only [perSpace]; omega
-    exact hfit_total.of_le (le_trans hc_le_sp (le_trans hperSpace_le_total (Nat.le_add_left _ _)))
-  have hfr_le : LB.length + inst.domainSize ^ LB.length ≤ perSpace := by
-    dsimp only [perSpace]; omega
+  have hfr_le : LB.length + inst.domainSize ^ LB.length ≤ cspPerSpace inst := by
+    dsimp only [cspPerSpace, E] at hLB_succ_le hpow_LB_le ⊢; omega
   have hs₁_peak : Fits w (s₁.frontier +
       max (bagList child).length (LB.length + inst.domainSize ^ LB.length)) :=
     hfit_total'.of_le (by
       have hmx : max (bagList child).length (LB.length + inst.domainSize ^ LB.length) ≤
-          perSpace :=
-        max_le (by dsimp only [perSpace]; omega) hfr_le
+          cspPerSpace inst :=
+        max_le (by dsimp only [cspPerSpace, E] at hcbag_len_le ⊢; omega) hfr_le
       omega)
-  have hfit_cap : Fits w
-      (if inst.counting then
-        inst.domainSize ^ activeForgetCount inst.vars (.forget v child)
-      else 1) :=
-    hw.of_le (by
-      have hpow_s := Nat.pow_le_pow_right hq hafc
-      unfold TreeCSPInstance.wordBound TreeCSPInstance.maxEntryBound
-      dsimp only
-      by_cases hcnt : inst.counting = true
-      · rw [ite_eq_left hcnt, ite_eq_left hcnt]; omega
-      · rw [ite_eq_right hcnt, ite_eq_right hcnt]; omega)
-  have hfit_bag_el := hfit_tree_vert child hmv_ch
+  have hfit_cap := fits_entryCap inst hw hafc
+  have hfit_bag_el := hfit_tree_vert child ((maxTreeVert_le_forget v child).trans hmv)
   let fgArgs : ForgetNodeArgs :=
     ⟨env.mode, env.q, v, env.varsPtr, env.varsLen, env.descBase + 4 * (cur - 1),
       env.descBase + 4 * cur⟩
   obtain ⟨hv_fg, hfr_fg, hframe_fg, hdesc_fg, hc_fg⟩ :=
     forgetNodeProg_spec (w := w) inst.counting fgArgs hq rfl hvars₁ rfl
       hfit_bag_el hdesc_ch hdCur_hi hFlo₁ hs₁_peak hfit_cap
-  have htree_lt : env.treePtr + 4 * cur + 3 < s₁.frontier := by
-    have := hroot₁.1; simp only [List.length_cons, List.length_nil] at this; omega
-  have hfit_vars : Fits w (env.varsPtr + env.varsLen) :=
-    hfit_total.of_le (by dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; omega)
-  have ht2_ne0 : s₁.mem (env.treePtr + 4 * cur) ≠ 0 := by omega
-  have ht2_ne1 : s₁.mem (env.treePtr + 4 * cur) ≠ 1 := by omega
   have hsafe_root : nodeStepSafe w (env, cur) s₁ :=
-    ⟨hfit_4, hfit_tree.of_le (by simp only [NiceTree.size_forget] at hsz; omega),
-      hfit_total.of_le (by dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; omega),
-      hfit_total.of_le (by dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; omega),
-      Or.inr (Or.inr (Or.inl ⟨htag2, hq, hfit_q, hfit_vars,
-        hfit_total.of_le (by
-          rw [hch1_eq]; dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; omega),
-        F_lo, inst.counting, child, inst.constraints, inst.vars,
-        rfl, hvars₁, rfl, hfit_bag_el, by rw [hch1_eq]; exact hdesc_ch, hFlo₁,
-        hfit_cPow, by rw [harg_v]; exact hs₁_peak, by rw [harg_v]; exact hfit_cap⟩))⟩
-  obtain ⟨hst_root, hres_root, hv_root, hc_root⟩ :=
-    nodeStep_branch env cur s₁ htree_lt rfl (forgetNodeProg fgArgs)
-      (by dsimp only [fgArgs]; rw [ite_eq_right ht2_ne0, ite_eq_right ht2_ne1, ite_eq_left htag2,
-        harg_v, hch1_eq]) hv_fg
-  have hcost_root : memoryCost (nodeStep (env, cur)) s₁ ≤ perCost := by
-    rw [hc_root]
-    have hfg_mul :
-        inst.domainSize ^ LB.length *
-            (inst.domainSize * ((bagList child).length * (LB.length + 1) + 1) + 1) ≤
-          inst.domainSize ^ E * (E ^ 2 + 2) := by
-      calc inst.domainSize ^ LB.length *
-            (inst.domainSize * ((bagList child).length * (LB.length + 1) + 1) + 1)
-          = inst.domainSize ^ (LB.length + 1) *
-              ((bagList child).length * (LB.length + 1) + 1) +
-              inst.domainSize ^ LB.length := by
-            rw [Nat.pow_succ]; ring
-        _ ≤ inst.domainSize ^ E * (E * E + 1) + inst.domainSize ^ E := by
-            refine Nat.add_le_add (Nat.mul_le_mul hpow_LB1_le ?_) hpow_LB_le
-            exact Nat.add_le_add_right (Nat.mul_le_mul hcbag_len_le hLB_succ_le) 1
-        _ = inst.domainSize ^ E * (E ^ 2 + 2) := by ring
-    have h2_pow : 2 ≤ 2 * inst.domainSize ^ E := by
-      dsimp only [E] at hpow_ge1 ⊢; omega
-    have hfg_sum :
-        18 + 3 * (bagList child).length + LB.length +
-            inst.domainSize ^ LB.length *
-              (inst.domainSize * ((bagList child).length * (LB.length + 1) + 1) + 1) ≤
-          16 + 4 * E + inst.domainSize ^ E * (E ^ 2 + E + 4) := by
-      have hqE_mul : inst.domainSize ^ E * (E ^ 2 + 2) + 2 * inst.domainSize ^ E ≤
-          inst.domainSize ^ E * (E ^ 2 + E + 4) := by
-        have : inst.domainSize ^ E * (E ^ 2 + 2) + 2 * inst.domainSize ^ E =
-            inst.domainSize ^ E * (E ^ 2 + 4) := by ring
-        rw [this]
-        exact Nat.mul_le_mul_left _ (by omega)
-      omega
-    have hmul_c := hc_ge (E ^ 2 + E + 4) (by dsimp only [E]; omega)
-    dsimp only [fgArgs, env, subtreeEnv, LB, perCost, E] at hc_fg hfg_sum hmul_c ⊢
-    omega
-  refine ⟨hsafe_root, hv_root, hres_root, ?_, ?_, ?_, hcost_root⟩
-  · rw [hst_root]
-    dsimp only [fgArgs, env, subtreeEnv, LB] at hfr_fg hfr_le ⊢
-    omega
-  · rw [hst_root]
-    dsimp only [fgArgs] at hframe_fg
-    simpa only [Nat.mul_add, Nat.mul_one, Nat.add_assoc] using hframe_fg
-  · rw [hst_root]
-    exact hdesc_fg
-
-private theorem subtree_join_step {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound)
-    (left right : NiceTree ℕ) (offset mid cur : ℕ) (s₂ : Memory.State)
-    (hsz : offset + (NiceTree.join left right).size ≤ inst.tree.size)
-    (hexp_l : maxTableExp left ≤ maxTableExp inst.tree)
-    (hexp_r : maxTableExp right ≤ maxTableExp inst.tree)
-    (hafc : activeForgetCount inst.vars (.join left right) ≤ activeForgetCount inst.vars inst.tree)
-    (hmid : mid = offset + left.size)
-    (hcur : cur = mid + right.size)
-    (hFlo₂ : (subtreeEnv inst).descBase + 4 * inst.tree.size ≤ s₂.frontier)
-    (hfr_bound : s₂.frontier + inst.domainSize ^ (bagList left).length ≤
-      (subtreeEnv inst).descBase + 4 * inst.tree.size +
-        inst.tree.size * (maxTableExp inst.tree + 2 + inst.domainSize ^ maxTableExp inst.tree))
-    (hroot₂ : HoldsIn ((subtreeEnv inst).treePtr + 4 * cur) [3, 0, mid - 1, cur - 1] s₂)
-    (hdesc_l₂ : NodeDescAt ((subtreeEnv inst).descBase + 4 * inst.tree.size)
-      inst.counting inst.domainSize inst.constraints inst.vars left
-      ((subtreeEnv inst).descBase + 4 * (mid - 1)) s₂)
-    (hdesc_r : NodeDescAt ((subtreeEnv inst).descBase + 4 * inst.tree.size)
-      inst.counting inst.domainSize inst.constraints inst.vars right
-      ((subtreeEnv inst).descBase + 4 * (cur - 1)) s₂) :
-    nodeStepSafe w (subtreeEnv inst, cur) s₂ ∧
-    (Memory.spec w).ValidHistory s₂
-      ((Memory.spec w).clientHistory s₂ (iterate nodeStep (subtreeEnv inst) 1 cur)) ∧
-    (Memory.spec 0).clientResult s₂ (iterate nodeStep (subtreeEnv inst) 1 cur) = cur + 1 ∧
-    ((Memory.spec 0).clientState s₂ (iterate nodeStep (subtreeEnv inst) 1 cur)).frontier ≤
-      s₂.frontier + inst.domainSize ^ (bagList left).length ∧
-    FrameOutsideRange ((subtreeEnv inst).descBase + 4 * cur)
-      ((subtreeEnv inst).descBase + 4 * (cur + 1)) s₂
-      ((Memory.spec 0).clientState s₂ (iterate nodeStep (subtreeEnv inst) 1 cur)) ∧
-    NodeDescAt ((subtreeEnv inst).descBase + 4 * inst.tree.size)
-      inst.counting inst.domainSize inst.constraints inst.vars (.join left right)
-      ((subtreeEnv inst).descBase + 4 * cur)
-      ((Memory.spec 0).clientState s₂ (iterate nodeStep (subtreeEnv inst) 1 cur)) ∧
-    memoryCost (iterate nodeStep (subtreeEnv inst) 1 cur) s₂ ≤
-      16 + 4 * maxTableExp inst.tree + inst.vars.length +
-        inst.domainSize ^ maxTableExp inst.tree *
-          (maxTableExp inst.tree ^ 2 + maxTableExp inst.tree + 4 +
-            3 * inst.constraints.length + inst.totalArity * (2 * maxTableExp inst.tree + 3)) := by
-  let env := subtreeEnv inst
-  let F_lo := env.descBase + 4 * inst.tree.size
-  have hq : 0 < inst.domainSize := inst.domainSize_pos
-  let E := maxTableExp inst.tree
-  let perSpace := E + 2 + inst.domainSize ^ E
-  let perCost := 16 + 4 * E + inst.vars.length + inst.domainSize ^ E *
-    (E ^ 2 + E + 4 + 3 * inst.constraints.length + inst.totalArity * (2 * E + 3))
-  obtain ⟨_, hfit_4, hfit_q, hfit_tree, hfit_total, _, _, _,
-    _, hperSpace_le_total, hc_ge, _⟩ := subtree_setup inst hw
-  have hsz_l_pos := NiceTree.size_pos left
-  have hsz_r_pos := NiceTree.size_pos right
-  have hr_root := hroot₂
-  change HoldsIn (env.treePtr + 4 * cur) [3, 0, mid - 1, cur - 1] s₂ at hr_root
-  rw [HoldsIn.cons_iff, HoldsIn.cons_iff, HoldsIn.cons_iff, HoldsIn.cons_iff] at hr_root
-  obtain ⟨_, htag3, _, _, _, hch1_eq, _, hch2_eq, _⟩ := hr_root
-  have hdCur_hi : env.descBase + 4 * cur + 4 ≤ F_lo := by
-    simp only [NiceTree.size_join] at hsz; dsimp only [F_lo, env, subtreeEnv] at *; omega
-  have hllen_le : (bagList left).length ≤ E :=
-    (bagList_length_le_maxTableExp left).trans hexp_l
-  have hrlen_le : (bagList right).length ≤ E :=
-    (bagList_length_le_maxTableExp right).trans hexp_r
-  have hpow_l_le : inst.domainSize ^ (bagList left).length ≤ inst.domainSize ^ E :=
-    Nat.pow_le_pow_right hq hllen_le
-  have hfit_rPow : Fits w (inst.domainSize ^ (bagList right).length) := by
-    have hpow_r_le : inst.domainSize ^ (bagList right).length ≤ inst.domainSize ^ E :=
-      Nat.pow_le_pow_right hq hrlen_le
-    have hr_le_sp : inst.domainSize ^ (bagList right).length ≤ perSpace := by
-      dsimp only [perSpace]; omega
-    exact hfit_total.of_le (le_trans hr_le_sp (le_trans hperSpace_le_total (Nat.le_add_left _ _)))
-  have hs₂_peak : Fits w (s₂.frontier + inst.domainSize ^ (bagList left).length) :=
-    hfit_total.of_le hfr_bound
-  have hfit_cap : Fits w
-      (if inst.counting then
-        inst.domainSize ^ activeForgetCount inst.vars (.join left right)
-      else 1) :=
-    hw.of_le (by
-      have hpow_s := Nat.pow_le_pow_right hq hafc
-      unfold TreeCSPInstance.wordBound TreeCSPInstance.maxEntryBound
-      dsimp only
-      by_cases hcnt : inst.counting = true
-      · rw [ite_eq_left hcnt, ite_eq_left hcnt]; omega
-      · rw [ite_eq_right hcnt, ite_eq_right hcnt]; omega)
-  let jnArgs : JoinNodeArgs :=
-    ⟨env.q, env.descBase + 4 * (mid - 1), env.descBase + 4 * (cur - 1), env.descBase + 4 * cur⟩
-  obtain ⟨hv_jn, hfr_jn, hframe_jn, hdesc_jn, hc_jn⟩ :=
-    joinNodeProg_spec (w := w) inst.counting jnArgs hq hdesc_l₂ hdesc_r hdCur_hi hFlo₂
-      hs₂_peak hfit_cap
-  have htree_lt : env.treePtr + 4 * cur + 3 < s₂.frontier := by
-    have := hroot₂.1; simp only [List.length_cons, List.length_nil] at this; omega
-  have hne0 : s₂.mem (env.treePtr + 4 * cur) ≠ 0 := by omega
-  have hne1 : s₂.mem (env.treePtr + 4 * cur) ≠ 1 := by omega
-  have hne2 : s₂.mem (env.treePtr + 4 * cur) ≠ 2 := by omega
-  have hsafe_root : nodeStepSafe w (env, cur) s₂ :=
-    ⟨hfit_4, hfit_tree.of_le (by simp only [NiceTree.size_join] at hsz; omega),
-      hfit_total.of_le (by dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; omega),
-      hfit_total.of_le (by dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; omega),
-      Or.inr (Or.inr (Or.inr ⟨hne0, hne1, hne2, hq, hfit_q,
-        hfit_total.of_le (by
-          rw [hch1_eq]; dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; omega),
-        hfit_total.of_le (by
-          rw [hch2_eq]; dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; omega),
-        F_lo, inst.counting, left, right, inst.constraints, inst.vars,
-        by rw [hch1_eq]; exact hdesc_l₂, by rw [hch2_eq]; exact hdesc_r,
-        hfit_rPow, hs₂_peak, hfit_cap⟩))⟩
-  obtain ⟨hst_root, hres_root, hv_root, hc_root⟩ :=
-    nodeStep_branch env cur s₂ htree_lt rfl (joinNodeProg jnArgs)
-      (by dsimp only [jnArgs]; rw [ite_eq_right hne0, ite_eq_right hne1, ite_eq_right hne2,
-        hch1_eq, hch2_eq]) hv_jn
-  obtain ⟨hit_st, hit_res, hit_v, hit_c⟩ := iterate_one (w := w) nodeStep env cur s₂
-  have hit_root_st := hit_st.trans hst_root
-  have hc_it_root : memoryCost (iterate nodeStep env 1 cur) s₂ ≤ perCost := by
-    rw [hit_c, hc_root]
-    have hjn_mul :
-        inst.domainSize ^ (bagList left).length *
-            ((bagList right).length * ((bagList left).length + 1) + 3) ≤
-          inst.domainSize ^ E * (E ^ 2 + E + 4) := by
-      refine Nat.mul_le_mul hpow_l_le ?_
-      have hmul_lr : (bagList right).length * ((bagList left).length + 1) ≤ E * (E + 1) :=
-        Nat.mul_le_mul hrlen_le (Nat.add_le_add_right hllen_le 1)
-      have hsq : E * (E + 1) = E ^ 2 + E := by ring
-      omega
-    have hmul_c := hc_ge (E ^ 2 + E + 4) (by dsimp only [E]; omega)
-    dsimp only [jnArgs, env, subtreeEnv, perCost, E] at hc_jn hjn_mul hmul_c ⊢
-    omega
-  have hfr_jn' : FrameOutsideRange (env.descBase + 4 * cur) (env.descBase + 4 * (cur + 1)) s₂
-      ((Memory.spec 0).clientState s₂ (joinNodeProg jnArgs)) := by
-    dsimp only [jnArgs] at hframe_jn
-    simpa only [Nat.mul_add, Nat.mul_one, Nat.add_assoc] using hframe_jn
-  refine ⟨hsafe_root, hit_v hv_root, hit_res.trans hres_root, ?_, ?_, ?_, hc_it_root⟩
-  · rw [hit_root_st]; exact hfr_jn
-  · rw [hit_root_st]; exact hfr_jn'
-  · rw [hit_root_st]; exact hdesc_jn
+    ⟨hfit_4, hfit_cur1, hfit_tr3, hfit_d3,
+      Or.inr (Or.inr (Or.inl ⟨htag2, hq, hfit_q,
+        hfit_total.of_le (by dsimp only [env, subtreeEnv] at hvars_lt_desc ⊢; omega),
+        hch1_eq.symm ▸ fits_descSlot inst hw (by
+          simp only [NiceTree.size_forget] at hsz; dsimp only [cur] at *; omega),
+        cspFLo inst, inst.counting, child, inst.constraints, inst.vars,
+        rfl, hvars₁, rfl, hfit_bag_el, hch1_eq.symm ▸ hdesc_ch, hFlo₁,
+        fits_bagPow inst hw hexp_ch, harg_v.symm ▸ hs₁_peak, harg_v.symm ▸ hfit_cap⟩))⟩
+  have htag2' : s₁.mem ((subtreeEnv inst).treePtr + 4 * cur) = 2 := htag2
+  refine nodeStep_dispatch inst (.forget v child) cur s₁ htree_lt rfl (forgetNodeProg fgArgs)
+    (by rw [htag2', harg_v, hch1_eq]; rfl)
+    hsafe_root hv_fg (hfr_fg.trans (Nat.add_le_add_left hfr_le _)) hframe_fg hdesc_fg ?_
+  have hfg_mul :
+      inst.domainSize ^ LB.length *
+          (inst.domainSize * ((bagList child).length * (LB.length + 1) + 1) + 1) ≤
+        inst.domainSize ^ E * (E ^ 2 + 2) := by
+    calc inst.domainSize ^ LB.length *
+          (inst.domainSize * ((bagList child).length * (LB.length + 1) + 1) + 1)
+        = inst.domainSize ^ (LB.length + 1) * ((bagList child).length * (LB.length + 1) + 1) +
+            inst.domainSize ^ LB.length := by rw [Nat.pow_succ]; ring
+      _ ≤ inst.domainSize ^ E * (E * E + 1) + inst.domainSize ^ E :=
+          Nat.add_le_add (Nat.mul_le_mul hpow_LB1_le
+            (Nat.add_le_add_right (Nat.mul_le_mul hcbag_len_le hLB_succ_le) 1)) hpow_LB_le
+      _ = inst.domainSize ^ E * (E ^ 2 + 2) := by ring
+  have hqE_mul : inst.domainSize ^ E * (E ^ 2 + 2) + 2 * inst.domainSize ^ E ≤
+      inst.domainSize ^ E * (E ^ 2 + E + 4) := by
+    rw [show inst.domainSize ^ E * (E ^ 2 + 2) + 2 * inst.domainSize ^ E =
+      inst.domainSize ^ E * (E ^ 2 + 4) by ring]
+    exact Nat.mul_le_mul_left _ (by omega)
+  have hmul_c := hc_ge (E ^ 2 + E + 4) (by dsimp only [E]; omega)
+  dsimp only [fgArgs, env, subtreeEnv, LB, cspPerCost, E]
+    at hc_fg hfg_mul hqE_mul hmul_c hpow_ge1 hcbag_len_le hLB_succ_le ⊢
+  omega
 
 private theorem subtree_join {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound)
     (left right : NiceTree ℕ)
@@ -506,252 +400,205 @@ private theorem subtree_join {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w ins
     (ihr : ∀ offset s, SubtreeFullSpec w inst right offset s) :
     ∀ offset s, SubtreeFullSpec w inst (.join left right) offset s := by
   let env := subtreeEnv inst
-  let F_lo := env.descBase + 4 * inst.tree.size
   let E := maxTableExp inst.tree
-  let perSpace := E + 2 + inst.domainSize ^ E
-  let perCost := 16 + 4 * E + inst.vars.length + inst.domainSize ^ E *
-    (E ^ 2 + E + 4 + 3 * inst.constraints.length + inst.totalArity * (2 * E + 3))
-  obtain ⟨_, _, _, _, _, _, hvars_lt_desc, hcons_lt_desc, _, _, _, _⟩ := subtree_setup inst hw
+  obtain ⟨_, _, hfit_q, _, hfit_total, _, _, _, _, _, hc_ge, _⟩ := subtree_setup inst hw
   intro offset s hsz hexp hmv hafc hwf hs_fr hfit_bud hvars htree hcons
   have hsz_l_pos := NiceTree.size_pos left
-  have hsz_join := hsz
-  simp only [NiceTree.size_join] at hsz_join
+  have hsz_r_pos := NiceTree.size_pos right
+  have hsz_join : offset + (left.size + right.size + 1) ≤ inst.tree.size :=
+    NiceTree.size_join left right ▸ hsz
   have hexp_l : maxTableExp left ≤ E := (maxTableExp_le_join_left left right).trans hexp
   have hexp_r : maxTableExp right ≤ E := (maxTableExp_le_join_right left right).trans hexp
-  change s.frontier + (NiceTree.join left right).size * perSpace ≤
-    F_lo + inst.tree.size * perSpace at hfit_bud
-  simp only [NiceTree.size_join, Nat.add_mul, Nat.one_mul] at hfit_bud
-  have hfit_bud_l : s.frontier + left.size * perSpace ≤ F_lo + inst.tree.size * perSpace := by omega
   rw [encodeNiceTreeAux, List.append_assoc, HoldsIn.append_iff, length_encodeNiceTreeAux,
     HoldsIn.append_iff, length_encodeNiceTreeAux] at htree
   obtain ⟨htree_l, htree_r0, hroot_hold⟩ := htree
-  obtain ⟨hsafe_l, hv_l, hres_l, hfr_l, hframe_l, hdesc_l, hc_l⟩ :=
-    ihl offset s (by omega) hexp_l ((maxTreeVert_le_join_left left right).trans hmv)
-      ((activeForgetCount_le_join_left inst.vars left right).trans hafc)
-      hwf hs_fr hfit_bud_l hvars htree_l hcons
   let mid := offset + left.size
-  generalize hs₁_def : (Memory.spec 0).clientState s (iterate nodeStep env left.size offset) = s₁
-    at hfr_l hframe_l hdesc_l
-  change s₁.frontier ≤ s.frontier + left.size * perSpace at hfr_l
-  have hwf₁ : Memory.WellFormed w s₁ := hs₁_def ▸ wellFormed_clientState hwf hv_l
-  have hFlo₁ : F_lo ≤ s₁.frontier := hs_fr.trans hframe_l.1
-  have hbefore : env.descBase ≤ env.descBase + 4 * offset := Nat.le_add_right _ _
-  have htreeEnd : env.treePtr + 4 * inst.tree.size ≤ env.descBase :=
-    (Nat.le_add_right _ _).trans hcons_lt_desc
-  have hout_tr₁ : env.treePtr + 4 * mid + (encodeNiceTreeAux mid right).length ≤
-      env.descBase + 4 * offset := by
-    simp only [length_encodeNiceTreeAux, mid]
-    omega
-  have hout_root₁ : env.treePtr + 4 * (mid + right.size) +
-      [3, 0, mid - 1, mid + right.size - 1].length ≤ env.descBase + 4 * offset := by
-    simp only [List.length_cons, List.length_nil, mid]
-    omega
-  have hvars₁ := hvars.frame_outsideRange (.inl (hvars_lt_desc.trans hbefore)) hframe_l
-  have hcons₁ := hcons.frame_outsideRange (.inl (hcons_lt_desc.trans hbefore)) hframe_l
+  let cur := mid + right.size
+  have hmid : mid = offset + left.size := rfl
+  have hcur : cur = mid + right.size := rfl
+  have hbud_l : s.frontier + (left.size + (right.size + 1)) * cspPerSpace inst ≤
+      cspFLo inst + inst.tree.size * cspPerSpace inst := by
+    rw [← Nat.add_assoc, ← NiceTree.size_join]
+    exact hfit_bud
+  obtain ⟨s₁, leftScan, hwf₁, hFlo₁, hbud₁, hvars₁, hcons₁, hdesc_l⟩ :=
+    runSubtree inst left offset s (right.size + 1) ihl (by omega) hexp_l
+      ((maxTreeVert_le_join_left left right).trans hmv)
+      ((activeForgetCount_le_join_left inst.vars left right).trans hafc)
+      hwf hs_fr hbud_l hvars htree_l hcons
   have htree_r₁ : HoldsIn (env.treePtr + 4 * mid) (encodeNiceTreeAux mid right) s₁ := by
-    rw [show env.treePtr + 4 * offset + 4 * left.size = env.treePtr + 4 * mid from by
-      dsimp only [mid]; omega] at htree_r0
-    exact htree_r0.frame_outsideRange (.inl hout_tr₁) hframe_l
-  have hfit_bud_r : s₁.frontier + right.size * perSpace ≤ F_lo + inst.tree.size * perSpace := by
-    omega
-  obtain ⟨hsafe_r, hv_r, hres_r, hfr_r, hframe_r, hdesc_r, hc_r⟩ :=
-    ihr mid s₁ (by dsimp only [mid]; omega) hexp_r
+    rw [show env.treePtr + 4 * offset + 4 * left.size = env.treePtr + 4 * mid by omega] at htree_r0
+    exact frame_treeSlice inst htree_r0
+      ((length_encodeNiceTreeAux mid right).symm ▸ by omega) leftScan.frame
+  obtain ⟨s₂, rightScan, -, hFlo₂, hbud₂, -, -, hdesc_r⟩ :=
+    runSubtree inst right mid s₁ 1 ihr (by omega) hexp_r
       ((maxTreeVert_le_join_right left right).trans hmv)
       ((activeForgetCount_le_join_right inst.vars left right).trans hafc)
-      hwf₁ hFlo₁ hfit_bud_r hvars₁ htree_r₁ hcons₁
-  let cur := mid + right.size
-  generalize hs₂_def : (Memory.spec 0).clientState s₁ (iterate nodeStep env right.size mid) = s₂
-    at hfr_r hframe_r hdesc_r
-  have hFlo₂ : F_lo ≤ s₂.frontier := hFlo₁.trans hframe_r.1
-  have leftScan : NodeScan w env perSpace perCost offset left.size s s₁ :=
-    ⟨hsafe_l, hv_l, hres_l, hs₁_def, hfr_l, hframe_l, hc_l⟩
-  have rightScan : NodeScan w env perSpace perCost mid right.size s₁ s₂ :=
-    ⟨hsafe_r, hv_r, hres_r, hs₂_def, hfr_r, hframe_r, hc_r⟩
+      hwf₁ hFlo₁ hbud₁ hvars₁ htree_r₁ hcons₁
   have children := leftScan.append rightScan
-  have hroot₂ : HoldsIn (env.treePtr + 4 * cur) [3, 0, mid - 1, cur - 1] s₂ := by
-    rw [show env.treePtr + 4 * offset + 4 * left.size + 4 * right.size = env.treePtr + 4 * cur
-      by dsimp only [cur, mid]; omega] at hroot_hold
-    exact hroot_hold.frame_outsideRange (.inl hout_root₁) children.frame
-  have hdesc_l₂ : NodeDescAt F_lo inst.counting inst.domainSize inst.constraints inst.vars left
-      (env.descBase + 4 * (mid - 1)) s₂ :=
-    hdesc_l.frame (.inl (by dsimp only [mid]; omega))
-      (by dsimp only [F_lo, mid, env, subtreeEnv]; omega) hframe_r
-  have hrootSpace : inst.domainSize ^ (bagList left).length ≤ perSpace :=
-    (Nat.pow_le_pow_right inst.domainSize_pos
-      ((bagList_length_le_maxTableExp left).trans hexp_l)).trans (Nat.le_add_left _ _)
-  have hfr_bound : s₂.frontier + inst.domainSize ^ (bagList left).length ≤
-      F_lo + inst.tree.size * perSpace := by
-    have hchildren := children.frontier
-    rw [Nat.add_mul] at hchildren
+  have hroot₂ : HoldsIn ((subtreeEnv inst).treePtr + 4 * cur) [3, 0, mid - 1, cur - 1] s₂ := by
+    rw [show (subtreeEnv inst).treePtr + 4 * offset + 4 * left.size + 4 * right.size =
+      (subtreeEnv inst).treePtr + 4 * cur by omega] at hroot_hold
+    exact frame_treeSlice inst hroot_hold
+      (show 4 * cur + 4 ≤ 4 * inst.tree.size by omega) children.frame
+  have hdesc_l₂ : NodeDescAt (cspFLo inst) inst.counting inst.domainSize inst.constraints inst.vars
+      left (env.descBase + 4 * (mid - 1)) s₂ :=
+    hdesc_l.frame (.inl (by omega))
+      (Nat.add_le_add_left (Nat.mul_le_mul_left 4 (by omega)) _) rightScan.frame
+  obtain ⟨htag3, -, hch1_eq, hch2_eq, htree_lt⟩ := holdsIn_treeWord hroot₂
+  obtain ⟨hfit_4, hfit_cur1, hfit_tr3, hfit_d3, hdCur_hi⟩ :=
+    nodeStepSafe_prefix inst hw (cur := cur) (by omega)
+  have hllen_le : (bagList left).length ≤ E := (bagList_length_le_maxTableExp left).trans hexp_l
+  have hrlen_le : (bagList right).length ≤ E := (bagList_length_le_maxTableExp right).trans hexp_r
+  have hpow_l_le : inst.domainSize ^ (bagList left).length ≤ inst.domainSize ^ E :=
+    Nat.pow_le_pow_right inst.domainSize_pos hllen_le
+  have hfit_total' : Fits w (cspFLo inst + inst.tree.size * cspPerSpace inst) := hfit_total
+  have hrootSpace : inst.domainSize ^ (bagList left).length ≤ cspPerSpace inst :=
+    hpow_l_le.trans (Nat.le_add_left _ _)
+  have hs₂_peak : Fits w (s₂.frontier + inst.domainSize ^ (bagList left).length) :=
+    hfit_total'.of_le (by omega)
+  have hfit_cap := fits_entryCap inst hw hafc
+  let jnArgs : JoinNodeArgs :=
+    ⟨env.q, env.descBase + 4 * (mid - 1), env.descBase + 4 * (cur - 1), env.descBase + 4 * cur⟩
+  obtain ⟨hv_jn, hfr_jn, hframe_jn, hdesc_jn, hc_jn⟩ :=
+    joinNodeProg_spec (w := w) inst.counting jnArgs inst.domainSize_pos hdesc_l₂ hdesc_r hdCur_hi
+      hFlo₂ hs₂_peak hfit_cap
+  have htag_ne (n : ℕ) (hn : n < 3) : s₂.mem (env.treePtr + 4 * cur) ≠ n := by
+    rw [show s₂.mem (env.treePtr + 4 * cur) = 3 from htag3]
     omega
-  obtain ⟨hsafe_root, hv_it_root, hit_root_res, hfr_root, hframe_root, hdesc_root, hc_it_root⟩ :=
-    subtree_join_step inst hw left right offset mid cur s₂ hsz hexp_l hexp_r hafc rfl rfl
-      hFlo₂ hfr_bound hroot₂ hdesc_l₂ hdesc_r
-  have rootScan : NodeScan w env perSpace perCost cur 1 s₂
-      ((Memory.spec 0).clientState s₂ (iterate nodeStep env 1 cur)) :=
-    ⟨⟨hsafe_root, trivial⟩, hv_it_root, hit_root_res, rfl,
-      by simpa only [Nat.one_mul] using hfr_root.trans (Nat.add_le_add_left hrootSpace _),
-      hframe_root, by simpa only [Nat.one_mul] using hc_it_root⟩
-  have hcur : offset + (left.size + right.size) = cur := (Nat.add_assoc ..).symm
-  obtain ⟨hsafe, hv, hres, hst, hfr, hframe, hc⟩ := children.append (hcur.symm ▸ rootScan)
-  simp only [NiceTree.size_join]
-  rw [hst]
-  refine ⟨hsafe, hv, hres, hfr, hframe, ?_, hc⟩
-  rw [hcur, show offset + (left.size + right.size + 1) - 1 = cur by omega]
-  exact hdesc_root
+  have hsafe_root : nodeStepSafe w (env, cur) s₂ :=
+    ⟨hfit_4, hfit_cur1, hfit_tr3, hfit_d3,
+      Or.inr (Or.inr (Or.inr ⟨htag_ne 0 (by decide), htag_ne 1 (by decide), htag_ne 2 (by decide),
+        inst.domainSize_pos, hfit_q,
+        hch1_eq.symm ▸ fits_descSlot inst hw (by omega),
+        hch2_eq.symm ▸ (fits_descSlot inst hw (idx := cur - 1) (by omega)).of_le (Nat.le_succ _),
+        cspFLo inst, inst.counting, left, right, inst.constraints, inst.vars,
+        hch1_eq.symm ▸ hdesc_l₂, hch2_eq.symm ▸ hdesc_r,
+        fits_bagPow inst hw hexp_r, hs₂_peak, hfit_cap⟩))⟩
+  obtain ⟨rootScan, hdesc_root⟩ :=
+    nodeStep_dispatch inst (.join left right) cur s₂ htree_lt rfl (joinNodeProg jnArgs)
+      (by
+        rw [htag3, hch1_eq, hch2_eq]
+        rfl)
+      hsafe_root hv_jn (hfr_jn.trans (Nat.add_le_add_left hrootSpace _)) hframe_jn hdesc_jn (by
+        have hjn_mul :
+            inst.domainSize ^ (bagList left).length *
+                ((bagList right).length * ((bagList left).length + 1) + 3) ≤
+              inst.domainSize ^ E * (E ^ 2 + E + 4) := by
+          refine Nat.mul_le_mul hpow_l_le ?_
+          have hmul_lr := Nat.mul_le_mul hrlen_le (Nat.add_le_add_right hllen_le 1)
+          have hsq : E * (E + 1) = E ^ 2 + E := by ring
+          omega
+        have hmul_c := hc_ge (E ^ 2 + E + 4) ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+        dsimp only [jnArgs, env, subtreeEnv, cspPerCost, E] at hc_jn hjn_mul hmul_c ⊢
+        omega)
+  have hcur_assoc : offset + (left.size + right.size) = cur := (Nat.add_assoc ..).symm
+  have hscan := children.append (hcur_assoc.symm ▸ rootScan)
+  have hst_eq := hscan.state_eq
+  exact (hst_eq ▸ hscan).to_subtree (NiceTree.size_join left right)
+    (by
+      rw [show offset + (left.size + right.size + 1) - 1 = cur by omega, hst_eq, hcur_assoc]
+      exact hdesc_root)
 
 private theorem subtree_leaf {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound) :
     ∀ offset s, SubtreeFullSpec w inst .leaf offset s := by
   let env := subtreeEnv inst
-  let F_lo := env.descBase + 4 * inst.tree.size
-  have hq : 0 < inst.domainSize := inst.domainSize_pos
-  let E := maxTableExp inst.tree
-  let perSpace := E + 2 + inst.domainSize ^ E
-  let perCost := 16 + 4 * E + inst.vars.length + inst.domainSize ^ E *
-    (E ^ 2 + E + 4 + 3 * inst.constraints.length + inst.totalArity * (2 * E + 3))
-  obtain ⟨hpow_ge1, hfit_4, hfit_q, hfit_tree, hfit_total, hcons_len_bound, _, _,
-    _, _, hc_ge, _⟩ := subtree_setup inst hw
-  have hfit_total' : Fits w (F_lo + inst.tree.size * perSpace) := hfit_total
+  obtain ⟨hpow_ge1, _, _, _, hfit_total, hcons_len_bound, _, _, _, _, hc_ge, _⟩ :=
+    subtree_setup inst hw
   intro offset s hsz _ _ _ _ hs_fr hfit_bud _ htree hcons
-  have ht_eq := htree
-  rw [encodeNiceTreeAux, HoldsIn.cons_iff, HoldsIn.cons_iff, HoldsIn.cons_iff,
-    HoldsIn.cons_iff] at ht_eq
-  obtain ⟨_, htag0, _, _, _, _, _, _, _⟩ := ht_eq
-  have hdCur_hi : env.descBase + 4 * offset + 4 ≤ F_lo := by
-    simp only [NiceTree.size_leaf] at hsz; dsimp only [F_lo, env, subtreeEnv] at *; omega
-  have hs_fr1 : Fits w (s.frontier + 1) := hfit_total'.of_le (by
-    have : 1 ≤ perSpace := by dsimp only [perSpace]; omega
-    change s.frontier + NiceTree.size .leaf * perSpace ≤
-      F_lo + inst.tree.size * perSpace at hfit_bud
-    simp only [NiceTree.size_leaf, Nat.one_mul] at hfit_bud
-    omega)
-  have htree_lt : env.treePtr + 4 * offset + 3 < s.frontier := by
-    have := htree.1; simp only [length_encodeNiceTreeAux, NiceTree.size_leaf] at this
-    dsimp only [env, subtreeEnv] at this ⊢; omega
+  obtain ⟨htag0, -, -, -, htree_lt⟩ := holdsIn_treeWord htree
+  obtain ⟨hfit_4, hfit_cur1, hfit_tr3, hfit_d3, hdCur_hi⟩ :=
+    nodeStepSafe_prefix inst hw (by simp only [NiceTree.size_leaf] at hsz; exact hsz)
+  have hfit_total' : Fits w (cspFLo inst + inst.tree.size * cspPerSpace inst) := hfit_total
+  have hs_fr1 : Fits w (s.frontier + 1) :=
+    hfit_total'.of_le (by
+      change s.frontier + NiceTree.size .leaf * cspPerSpace inst ≤
+        cspFLo inst + inst.tree.size * cspPerSpace inst at hfit_bud
+      simp only [NiceTree.size_leaf, Nat.one_mul] at hfit_bud
+      have : 1 ≤ cspPerSpace inst := by dsimp only [cspPerSpace]; omega
+      omega)
   let leafArgs : LeafNodeArgs := ⟨env.consRawPtr, env.numCons, env.descBase + 4 * offset⟩
   obtain ⟨hv_lf, hfr_lf, hframe_lf, hdesc_lf, hc_lf⟩ :=
-    leafNodeProg_spec (w := w) inst.counting hq leafArgs (vars := inst.vars) hcons rfl hdCur_hi
-      hs_fr hs_fr1
+    leafNodeProg_spec (w := w) inst.counting inst.domainSize_pos leafArgs (vars := inst.vars)
+      hcons rfl hdCur_hi hs_fr hs_fr1
   have hcons_fit : Fits w (env.consRawPtr +
       (inst.constraints.flatMap ConstraintTable.encode).length) :=
-    hw.of_le (by
-      rw [hcons_len_bound]; dsimp only [env, subtreeEnv]
-      unfold TreeCSPInstance.wordBound; dsimp only; omega)
-  have hsafe0 : nodeStepSafe w (env, offset) s := by
-    refine ⟨hfit_4, hfit_tree.of_le (by simp only [NiceTree.size_leaf] at hsz; exact hsz),
-      hfit_total.of_le (by dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; omega),
-      hfit_total.of_le (by dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; omega),
-      Or.inl ⟨htag0, inst.domainSize, inst.constraints, hq, rfl, hcons, hcons_fit⟩⟩
-  obtain ⟨hst1, hres1, hv1, hc1⟩ :=
-    nodeStep_branch env offset s htree_lt rfl (leafNodeProg leafArgs)
-      (by dsimp only [leafArgs]; rw [ite_eq_left htag0]) hv_lf
-  have hcost1 : memoryCost (nodeStep (env, offset)) s ≤ 1 * perCost := by
-    rw [hc1]
-    have hmul_nc : 3 * inst.constraints.length ≤
-        inst.domainSize ^ E *
-          (E ^ 2 + E + 4 + 3 * inst.constraints.length + inst.totalArity * (2 * E + 3)) :=
-      (Nat.le_mul_of_pos_left _ hpow_ge1).trans
-        (hc_ge (3 * inst.constraints.length) (by omega))
-    dsimp only [leafArgs, env, subtreeEnv, perCost] at hc_lf ⊢
-    omega
-  have hfr1' : ((Memory.spec 0).clientState s (nodeStep (env, offset))).frontier ≤
-      s.frontier + 1 * perSpace := by
-    rw [hst1]
-    exact hfr_lf.trans (by dsimp only [perSpace]; omega)
-  obtain ⟨hit1, hres_it1, hv_it1, hc_it1⟩ := iterate_one (w := w) nodeStep env offset s
-  simp only [NiceTree.size_leaf]
-  refine ⟨⟨hsafe0, trivial⟩, hv_it1 hv1, hres_it1.trans hres1, by rw [hit1]; exact hfr1', ?_, ?_,
-    hc_it1.trans_le hcost1⟩
-  · rw [hit1, hst1]
-    dsimp only [leafArgs, env, subtreeEnv] at hframe_lf ⊢
-    simpa only [Nat.mul_add, Nat.mul_one, Nat.add_assoc] using hframe_lf
-  · rw [hit1, hst1, Nat.add_sub_cancel]
-    exact hdesc_lf
+    hw.of_le (by rw [hcons_len_bound]; dsimp only [env, subtreeEnv]
+                 unfold TreeCSPInstance.wordBound; dsimp only; omega)
+  have hsafe0 : nodeStepSafe w (env, offset) s :=
+    ⟨hfit_4, hfit_cur1, hfit_tr3, hfit_d3,
+      Or.inl ⟨htag0, inst.domainSize, inst.constraints, inst.domainSize_pos, rfl, hcons, hcons_fit⟩⟩
+  obtain ⟨rootScan, hdesc_root⟩ :=
+    nodeStep_dispatch inst .leaf offset s htree_lt rfl (leafNodeProg leafArgs)
+      (by dsimp only [leafArgs]; rw [ite_eq_left htag0])
+      hsafe0 hv_lf (hfr_lf.trans (by dsimp only [cspPerSpace]; omega)) hframe_lf hdesc_lf (by
+        have hmul_nc := (Nat.le_mul_of_pos_left (3 * inst.constraints.length) hpow_ge1).trans
+          (hc_ge (3 * inst.constraints.length) (by omega))
+        dsimp only [leafArgs, env, subtreeEnv, cspPerCost] at hc_lf hmul_nc ⊢
+        omega)
+  exact rootScan.to_subtree NiceTree.size_leaf (by rwa [Nat.add_sub_cancel])
 
 private theorem subtree_introduce {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound)
     (v : ℕ) (child : NiceTree ℕ) (ih : ∀ offset s, SubtreeFullSpec w inst child offset s) :
     ∀ offset s, SubtreeFullSpec w inst (.introduce v child) offset s := by
-  refine subtree_unary inst hw _ child 1 v (NiceTree.size_introduce v child)
+  refine subtree_unary inst _ child 1 v (NiceTree.size_introduce v child)
     (maxTableExp_le_introduce v child) (maxTreeVert_le_introduce v child)
     (activeForgetCount_le_introduce inst.vars v child) (fun _ => rfl) ih ?_
-  intro env F_lo E perSpace perCost offset s₁ cur hsz hexp _ _ hwf₁ hFlo₁ hbud₁ _ hcons₁ hroot₁
-    hdesc_ch
+  intro env offset s₁ cur hsz hexp hmv _ hwf₁ hFlo₁ hbud₁ _ hcons₁ hroot₁ hdesc_ch
   have hq : 0 < inst.domainSize := inst.domainSize_pos
-  obtain ⟨_, hfit_4, hfit_q, hfit_tree, hfit_total, _, _, hcons_lt_desc, _, _, _, _⟩ :=
-    subtree_setup inst hw
-  have hfit_total' : Fits w (F_lo + inst.tree.size * perSpace) := hfit_total
-  have hexp_ch : maxTableExp child ≤ E := (maxTableExp_le_introduce v child).trans hexp
-  have hr_root := hroot₁
-  rw [HoldsIn.cons_iff, HoldsIn.cons_iff, HoldsIn.cons_iff, HoldsIn.cons_iff] at hr_root
-  obtain ⟨_, htag1, _, harg_v, _, hch1_eq, _, _, _⟩ := hr_root
-  have hdCur_hi : env.descBase + 4 * cur + 4 ≤ F_lo := by
-    simp only [NiceTree.size_introduce] at hsz; dsimp only [cur, F_lo, env, subtreeEnv] at *; omega
-  have hbag_len_le : (v :: bagList child).length ≤ E := by
-    have h1 : (v :: bagList child).length ≤ maxTableExp (.introduce v child) := le_max_left _ _
-    exact h1.trans hexp
-  have hcbag_len_le : (bagList child).length ≤ E :=
-    (bagList_length_le_maxTableExp child).trans hexp_ch
+  let E := maxTableExp inst.tree
+  obtain ⟨_, _, hfit_q, _, hfit_total, _, _, hcons_lt_desc, _, _, _, _⟩ := subtree_setup inst hw
+  obtain ⟨htag1, harg_v, hch1_eq, -, htree_lt⟩ := holdsIn_treeWord hroot₁
+  obtain ⟨hfit_4, hfit_cur1, hfit_tr3, hfit_d3, hdCur_hi⟩ :=
+    nodeStepSafe_prefix inst hw (by simp only [NiceTree.size_introduce] at hsz; exact hsz)
+  have hbag_len_le : (v :: bagList child).length ≤ E := le_trans (le_max_left _ _) hexp
   have hpow_le : inst.domainSize ^ (v :: bagList child).length ≤ inst.domainSize ^ E :=
     Nat.pow_le_pow_right hq hbag_len_le
   have hfr_le : (v :: bagList child).length +
-      inst.domainSize ^ (v :: bagList child).length ≤ perSpace := by
-    dsimp only [perSpace]; omega
+      inst.domainSize ^ (v :: bagList child).length ≤ cspPerSpace inst := by
+    dsimp only [cspPerSpace, E] at hbag_len_le hpow_le ⊢; omega
+  have hfit_total' : Fits w (cspFLo inst + inst.tree.size * cspPerSpace inst) := hfit_total
   have hs₁_peak : Fits w (s₁.frontier +
       ((v :: bagList child).length + inst.domainSize ^ (v :: bagList child).length)) :=
     hfit_total'.of_le (by omega)
   have hfit_v : Fits w v := hw.of_le (by
     have hv_m : v ≤ maxTreeVert (.introduce v child) := le_max_left _ _
     have hmvt : maxTreeVert inst.tree ≤ inst.maxVarLabel :=
-      le_trans (le_max_left _ _) (le_max_right _ _)
+      (le_max_left _ _).trans (le_max_right _ _)
     unfold TreeCSPInstance.wordBound; dsimp only; omega)
+  have hcons_le : env.consRawPtr +
+      (inst.constraints.flatMap ConstraintTable.encode).length ≤ cspFLo inst := by
+    dsimp only [cspFLo, env, subtreeEnv] at *; omega
   let introArgs : IntroNodeArgs :=
     ⟨env.q, v, env.consRawPtr, env.numCons, env.descBase + 4 * (cur - 1), env.descBase + 4 * cur⟩
-  have hcons_le : env.consRawPtr +
-      (inst.constraints.flatMap ConstraintTable.encode).length ≤ F_lo := by
-    dsimp only [F_lo, env, subtreeEnv] at *; omega
   obtain ⟨hv_in, hfr_in, hframe_in, hdesc_in, hc_in⟩ :=
     introNodeProg_spec (w := w) inst.counting introArgs hq hwf₁ hfit_v
       hcons₁ rfl hcons_le hdesc_ch hdCur_hi hFlo₁ hs₁_peak
-  have htree_lt : env.treePtr + 4 * cur + 3 < s₁.frontier := by
-    have := hroot₁.1; simp only [List.length_cons, List.length_nil] at this; omega
-  have hne0 : s₁.mem (env.treePtr + 4 * cur) ≠ 0 := by omega
   have hsafe_root : nodeStepSafe w (env, cur) s₁ :=
-    ⟨hfit_4, hfit_tree.of_le (by simp only [NiceTree.size_introduce] at hsz; omega),
-      hfit_total.of_le (by dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; omega),
-      hfit_total.of_le (by dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; omega),
-      Or.inr (Or.inl ⟨htag1, hq, hfit_q,
-        by rw [harg_v]; exact hfit_v,
-        hfit_total.of_le (by
-          rw [hch1_eq]; dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; omega),
-        F_lo, inst.counting, child, inst.constraints, inst.vars,
+    ⟨hfit_4, hfit_cur1, hfit_tr3, hfit_d3,
+      Or.inr (Or.inl ⟨htag1, hq, hfit_q, by rw [harg_v]; exact hfit_v,
+        by rw [hch1_eq]; exact fits_descSlot inst hw (by
+          simp only [NiceTree.size_introduce] at hsz; dsimp only [cur] at *; omega),
+        cspFLo inst, inst.counting, child, inst.constraints, inst.vars,
         hwf₁, rfl, hcons₁, hcons_le, by rw [hch1_eq]; exact hdesc_ch, hFlo₁,
         by rw [harg_v]; exact hs₁_peak⟩)⟩
-  obtain ⟨hst_root, hres_root, hv_root, hc_root⟩ :=
-    nodeStep_branch env cur s₁ htree_lt rfl (introNodeProg introArgs)
-      (by dsimp only [introArgs]; rw [ite_eq_right hne0, ite_eq_left htag1, harg_v, hch1_eq]) hv_in
-  have hcost_root : memoryCost (nodeStep (env, cur)) s₁ ≤ perCost := by
-    rw [hc_root]
-    have hmul_c :
-        inst.domainSize ^ (v :: bagList child).length *
-          (2 + 3 * inst.constraints.length +
-            inst.totalArity * (2 * (v :: bagList child).length + 3)) ≤
-          inst.domainSize ^ E *
-            (E ^ 2 + E + 4 + 3 * inst.constraints.length + inst.totalArity * (2 * E + 3)) := by
-      refine Nat.mul_le_mul hpow_le ?_
-      have har : inst.totalArity * (2 * (v :: bagList child).length + 3) ≤
-          inst.totalArity * (2 * E + 3) := Nat.mul_le_mul_left _ (by omega)
-      omega
-    dsimp only [introArgs, TreeCSPInstance.totalArity, env, subtreeEnv, perCost] at hc_in hmul_c ⊢
+  have htag1' : s₁.mem ((subtreeEnv inst).treePtr + 4 * cur) = 1 := htag1
+  refine nodeStep_dispatch inst (.introduce v child) cur s₁ htree_lt rfl (introNodeProg introArgs)
+    (by rw [htag1', harg_v, hch1_eq]; rfl)
+    hsafe_root hv_in (hfr_in.trans (Nat.add_le_add_left hfr_le _)) hframe_in hdesc_in ?_
+  have hmul_c :
+      inst.domainSize ^ (v :: bagList child).length *
+        (2 + 3 * inst.constraints.length +
+          inst.totalArity * (2 * (v :: bagList child).length + 3)) ≤
+        inst.domainSize ^ E *
+          (E ^ 2 + E + 4 + 3 * inst.constraints.length + inst.totalArity * (2 * E + 3)) := by
+    refine Nat.mul_le_mul hpow_le ?_
+    have har := Nat.mul_le_mul_left inst.totalArity (show 2 * (v :: bagList child).length + 3 ≤
+      2 * E + 3 by omega)
     omega
-  refine ⟨hsafe_root, hv_root, hres_root, ?_, ?_, ?_, hcost_root⟩
-  · rw [hst_root]
-    dsimp only [introArgs, env, subtreeEnv] at hfr_in hfr_le ⊢
-    omega
-  · rw [hst_root]
-    dsimp only [introArgs] at hframe_in
-    simpa only [Nat.mul_add, Nat.mul_one, Nat.add_assoc] using hframe_in
-  · rw [hst_root]
-    exact hdesc_in
+  dsimp only [introArgs, TreeCSPInstance.totalArity, env, subtreeEnv, cspPerCost, E]
+    at hc_in hmul_c hbag_len_le ⊢
+  simp only [List.length_cons] at hbag_len_le
+  omega
 
 private theorem subtree_full {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound) :
     ∀ (S : NiceTree ℕ) (offset : ℕ) (s : Memory.State),
@@ -785,69 +632,83 @@ def runTreeCSPProg (_ : Unit) : Memory.Prog ℕ := do
 theorem inputFits_encode {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound) :
     InputFits w inst.encode := by
   have hlen_enc := (holdsIn_encode_decode inst).2.1
-  refine ⟨hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega), fun x hx => ?_⟩
+  refine ⟨hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega),
+    fun x hx => hw.of_le ?_⟩
   unfold TreeCSPInstance.encode at hx
-  simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
-    List.mem_flatMap] at hx
+  simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_flatMap] at hx
+  unfold TreeCSPInstance.wordBound
+  dsimp only
   rcases hx with ((((rfl | rfl | rfl | rfl | rfl) | hx_v) | hx_t) | ⟨ct, hct, hx_c⟩)
-  · exact hw.of_le (by split_ifs <;> (unfold TreeCSPInstance.wordBound; dsimp only; omega))
-  · have hpow1 : 1 ≤ inst.domainSize ^ maxTableExp inst.tree :=
-      Nat.one_le_pow _ _ inst.domainSize_pos
-    have h1q : inst.domainSize ≤ inst.domainSize * inst.domainSize ^ maxTableExp inst.tree :=
-      Nat.le_mul_of_pos_right _ hpow1
-    exact hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega)
-  · exact hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega)
+  · split_ifs <;> omega
+  · have := Nat.le_mul_of_pos_right inst.domainSize
+      (Nat.one_le_pow (maxTableExp inst.tree) inst.domainSize inst.domainSize_pos)
+    omega
+  · omega
   · have hcl : inst.constraints.length ≤
         (inst.constraints.flatMap ConstraintTable.encode).length := by
-      have hlen : ∀ cs : List (ConstraintTable inst.domainSize),
-          cs.length ≤ (cs.flatMap ConstraintTable.encode).length := by
-        intro cs
-        induction cs with
-        | nil => exact le_rfl
-        | cons c cs ih =>
-          simp only [List.length_cons, List.flatMap_cons, List.length_append]
-          have hce : 1 ≤ (ConstraintTable.encode c).length := by
-            simp [ConstraintTable.encode]
-          omega
-      exact hlen inst.constraints
-    exact hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega)
-  · exact hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega)
-  · have hv_m : x ≤ inst.vars.foldl max 0 := List.mem_le_foldl_max hx_v
-    have hmvl : inst.vars.foldl max 0 ≤ inst.maxVarLabel := le_max_left _ _
-    exact hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega)
-  · have ht_m := encodeNiceTreeAux_max_le 0 inst.tree x hx_t
-    have hmvt : maxTreeVert inst.tree ≤ inst.maxVarLabel :=
-      le_trans (le_max_left _ _) (le_max_right _ _)
-    exact hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega)
+      rw [List.length_flatMap]
+      calc inst.constraints.length
+          = (inst.constraints.map fun _ => 1).sum := by simp
+        _ ≤ (inst.constraints.map fun ct => (ConstraintTable.encode ct).length).sum :=
+            List.sum_le_sum fun ct _ => by simp [ConstraintTable.encode]
+    omega
+  · omega
+  · have : x ≤ inst.maxVarLabel := (List.mem_le_foldl_max hx_v).trans (le_max_left _ _)
+    omega
+  · have := encodeNiceTreeAux_max_le 0 inst.tree x hx_t
+    have : maxTreeVert inst.tree ≤ inst.maxVarLabel :=
+      (le_max_left _ _).trans (le_max_right _ _)
+    omega
   · have hct_len : (ConstraintTable.encode ct).length ≤
-        (inst.constraints.flatMap ConstraintTable.encode).length := by
-      have hsub : ∀ cs : List (ConstraintTable inst.domainSize), ct ∈ cs →
-          (ConstraintTable.encode ct).length ≤ (cs.flatMap ConstraintTable.encode).length := by
-        intro cs hmem
-        induction cs with
-        | nil => simp at hmem
-        | cons c cs ih =>
-          simp only [List.mem_cons] at hmem
-          simp only [List.flatMap_cons, List.length_append]
-          rcases hmem with rfl | hmem
-          · exact Nat.le_add_right _ _
-          · exact (ih hmem).trans (Nat.le_add_left _ _)
-      exact hsub inst.constraints hct
-    have hce_len : (ConstraintTable.encode ct).length =
-        2 + ct.scope.length + ct.table.length := by
+        (inst.constraints.flatMap ConstraintTable.encode).length :=
+      List.length_flatMap ▸ List.le_sum_of_mem (List.mem_map_of_mem hct)
+    have hce_len : (ConstraintTable.encode ct).length = 2 + ct.scope.length + ct.table.length := by
       simp [ConstraintTable.encode]; omega
     unfold ConstraintTable.encode at hx_c
     simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hx_c
     rcases hx_c with ((rfl | rfl) | hx_s) | hx_t
-    · exact hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega)
-    · exact hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega)
-    · have hsm : x ≤ (inst.constraints.flatMap fun c => c.scope).foldl max 0 :=
-        List.mem_le_foldl_max (List.mem_flatMap.2 ⟨ct, hct, hx_s⟩)
-      have hmvs : (inst.constraints.flatMap fun c => c.scope).foldl max 0 ≤ inst.maxVarLabel :=
-        le_trans (le_max_right _ _) (le_max_right _ _)
-      exact hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega)
-    · have htb := ct.table_bool x hx_t
-      exact hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega)
+    · omega
+    · omega
+    · have : x ≤ inst.maxVarLabel :=
+        (List.mem_le_foldl_max (List.mem_flatMap.2 ⟨ct, hct, hx_s⟩)).trans
+          ((le_max_right _ _).trans (le_max_right _ _))
+      omega
+    · have := ct.table_bool x hx_t
+      omega
+
+/-- Shared post-allocation pass setup used by both `runTreeCSPProg_spec` and
+`runTreeCSPProg_realizes`. -/
+private theorem runTreeCSP_pass {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordBound) :
+    let env := subtreeEnv inst
+    let s₀ := Memory.State.init inst.encode
+    let s₁ : Memory.State := ⟨s₀.mem, s₀.frontier + 4 * inst.tree.size⟩
+    let prog := iterate nodeStep env inst.tree.size 0
+    let s₂ := (Memory.spec 0).clientState s₁ prog
+    iterationSafe nodeStep nodeStepSafe w env inst.tree.size 0 s₁ ∧
+    (Memory.spec w).ValidHistory s₁ ((Memory.spec w).clientHistory s₁ prog) ∧
+    NodeDescAt (cspFLo inst) inst.counting inst.domainSize inst.constraints inst.vars inst.tree
+      (env.descBase + 4 * (inst.tree.size - 1)) s₂ ∧
+    memoryCost prog s₁ ≤ inst.tree.size * cspPerCost inst := by
+  obtain ⟨hfr₀, hlen_enc, _, _, _, _, _, hvars₀, htree₀, hcons₀⟩ := holdsIn_encode_decode inst
+  let s₀ := Memory.State.init inst.encode
+  let s₁ : Memory.State := ⟨s₀.mem, s₀.frontier + 4 * inst.tree.size⟩
+  have hfit_a1 : Fits w (s₀.frontier + 4 * inst.tree.size) :=
+    hw.of_le (by rw [hfr₀]; unfold TreeCSPInstance.wordBound; dsimp only; omega)
+  have hwf₀ : Memory.WellFormed w s₀ :=
+    Memory.wellFormed_init (inputFits_encode inst hw) (hfit_a1.of_le (Nat.le_add_right _ _))
+  have hwf₁ : Memory.WellFormed w s₁ :=
+    wellFormed_clientState hwf₀ (validHistory_allocDirty hfit_a1)
+  have hp₁ : PreservesBelow (inst.encode.length + 1) s₀ s₁ :=
+    hfr₀ ▸ preservesBelow_allocDirty s₀ (4 * inst.tree.size)
+  have hfull := subtree_full inst hw inst.tree 0 s₁ (Nat.zero_add _).le le_rfl le_rfl le_rfl
+    hwf₁ (by dsimp only [s₁, cspFLo, subtreeEnv]; rw [hfr₀])
+    (by dsimp only [s₁, cspFLo, subtreeEnv]; rw [hfr₀])
+    (hvars₀.mono (by omega) hp₁)
+    (by rw [Nat.mul_zero, Nat.add_zero]
+        exact htree₀.mono (by rw [length_encodeNiceTree]; omega) hp₁)
+    (hcons₀.mono (by omega) hp₁)
+  obtain ⟨hsafe, hv, _, _, _, hdesc, hc⟩ := hfull
+  exact ⟨hsafe, hv, by simpa only [Nat.zero_add] using hdesc, hc⟩
 
 /-- Full correctness, history validity, and step-cost bound for `runTreeCSPProg`. -/
 theorem runTreeCSPProg_spec {w : ℕ} (inst : TreeCSPInstance)
@@ -856,132 +717,50 @@ theorem runTreeCSPProg_spec {w : ℕ} (inst : TreeCSPInstance)
     (Memory.spec w).ValidHistory s₀ ((Memory.spec w).clientHistory s₀ (runTreeCSPProg ())) ∧
     (Memory.spec 0).clientResult s₀ (runTreeCSPProg ()) = inst.result ∧
     memoryCost (runTreeCSPProg ()) s₀ ≤ inst.stepBound := by
+  dsimp only
   let s₀ := Memory.State.init inst.encode
-  obtain ⟨hfr₀, hlen_enc, hm1, hm2, hm3, hm4, hm5, hvars₀, htree₀, hcons₀⟩ :=
-    holdsIn_encode_decode inst
-  have hts_pos : 0 < inst.tree.size := NiceTree.size_pos inst.tree
-  have hf_len : Fits w (inst.encode.length + 1) :=
-    hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega)
-  have hwf₀ : Memory.WellFormed w s₀ :=
-    Memory.wellFormed_init (inputFits_encode inst hw) hf_len
-  let treePtr := 6 + inst.vars.length
-  let consRawPtr := treePtr + 4 * inst.tree.size
-  let descBase := inst.encode.length + 1
-  let F_lo := descBase + 4 * inst.tree.size
-  let s₁ := (Memory.spec 0).clientState s₀ (Memory.allocDirty (4 * inst.tree.size))
-  have hs₁_fr : s₁.frontier = F_lo := by
-    change s₀.frontier + 4 * inst.tree.size = F_lo; rw [hfr₀]
-  have hp₁ : PreservesBelow descBase s₀ s₁ := by
-    dsimp only [descBase]; rw [← hfr₀]; exact preservesBelow_allocDirty s₀ (4 * inst.tree.size)
-  have hfit_a1 : Fits w (s₀.frontier + 4 * inst.tree.size) := hw.of_le (by
-    rw [hfr₀]; unfold TreeCSPInstance.wordBound; dsimp only; omega)
-  have hv₁ : (Memory.spec w).ValidHistory s₀
-      ((Memory.spec w).clientHistory s₀ (Memory.allocDirty (4 * inst.tree.size))) :=
-    validHistory_allocDirty hfit_a1
-  have hwf₁ : Memory.WellFormed w s₁ := wellFormed_clientState hwf₀ hv₁
-  have hvars₁ : HoldsIn 6 inst.vars s₁ :=
-    hvars₀.mono (by dsimp only [descBase]; omega) hp₁
-  have htree₁ : HoldsIn (treePtr + 4 * 0) (encodeNiceTreeAux 0 inst.tree) s₁ := by
-    rw [Nat.mul_zero, Nat.add_zero]
-    exact htree₀.mono (by rw [length_encodeNiceTree]; dsimp only [treePtr, descBase]; omega) hp₁
-  have hcons₁ : HoldsIn consRawPtr (inst.constraints.flatMap ConstraintTable.encode) s₁ :=
-    hcons₀.mono (by dsimp only [consRawPtr, treePtr, descBase]; omega) hp₁
-  let env : NodeEnv :=
-    ⟨if inst.counting then 1 else 0, inst.domainSize, 6, inst.vars.length,
-      treePtr, consRawPtr, inst.constraints.length, descBase⟩
-  have hfull := subtree_full inst hw inst.tree 0 s₁ (by omega) le_rfl le_rfl le_rfl hwf₁
-    (le_of_eq hs₁_fr.symm) (by rw [hs₁_fr]) hvars₁ htree₁ hcons₁
-  obtain ⟨hsafe_tr, hv_tr, _, hfr_tr, _, hdesc_tr, hc_tr⟩ := hfull
+  obtain ⟨hfr₀, hlen_enc, hm1, hm2, hm3, hm4, hm5, -, -, -⟩ := holdsIn_encode_decode inst
+  have hfit_a1 : Fits w (s₀.frontier + 4 * inst.tree.size) :=
+    hw.of_le (by rw [hfr₀]; unfold TreeCSPInstance.wordBound; dsimp only; omega)
+  obtain ⟨-, hv_tr, hdesc_tr, hc_tr⟩ := runTreeCSP_pass inst hw
+  let env := subtreeEnv inst
+  let s₁ : Memory.State := ⟨s₀.mem, s₀.frontier + 4 * inst.tree.size⟩
   let s₂ := (Memory.spec 0).clientState s₁ (iterNodesProg ((env, 0), inst.tree.size))
-  have hroot_tbl := hdesc_tr.tbl_holds
-  have hroot_len : (dpInstTree inst.counting inst.domainSize inst.constraints inst.vars
-      inst.tree).length = inst.domainSize ^ (bagList inst.tree).length :=
-    length_dpInstTree _ _ _ _ _
-  have h0_lt : 0 < inst.domainSize ^ (bagList inst.tree).length :=
-    Nat.one_le_pow _ _ inst.domainSize_pos
-  have hroot_get : s₂.mem (s₂.mem (descBase + 4 * (inst.tree.size - 1) + 2)) = inst.result := by
-    have hg := hroot_tbl.get 0 (by rw [hroot_len]; exact h0_lt)
-    dsimp only [s₂, iterNodesProg, env, subtreeEnv, descBase, treePtr, consRawPtr] at hg ⊢
-    simp only [Nat.add_zero, Nat.zero_add] at hg
-    rw [hg]
-    unfold TreeCSPInstance.result
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [hroot_len]; exact h0_lt)]
+  have h0_lt : 0 < (dpInstTree inst.counting inst.domainSize inst.constraints inst.vars
+      inst.tree).length := by
+    rw [length_dpInstTree]; exact Nat.one_le_pow _ _ inst.domainSize_pos
+  have hroot_get : s₂.mem (s₂.mem (env.descBase + 4 * (inst.tree.size - 1) + 2)) = inst.result := by
+    have hg := hdesc_tr.tbl_holds.get 0 h0_lt
+    dsimp only [s₂, s₁, s₀, env, iterNodesProg] at hg ⊢
+    rw [Nat.add_zero] at hg
+    rw [hg, TreeCSPInstance.result, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h0_lt]
     rfl
-  have hroot_desc_lt : descBase + 4 * (inst.tree.size - 1) + 2 < s₂.frontier := by
-    have := hdesc_tr.desc_hi
+  have hroot_desc_lt : env.descBase + 4 * (inst.tree.size - 1) + 2 < s₂.frontier := by
+    have := hdesc_tr.desc_hi; have := hdesc_tr.tbl_lo; have := hdesc_tr.tbl_holds.1
+    dsimp only [s₂, s₁, s₀, env, iterNodesProg] at *; omega
+  have hroot_tbl_lt : s₂.mem (env.descBase + 4 * (inst.tree.size - 1) + 2) < s₂.frontier := by
     have := hdesc_tr.tbl_holds.1
-    have : s₁.frontier ≤ s₂.frontier := by
-      have htl := hdesc_tr.tbl_lo
-      have htbl1 := hdesc_tr.tbl_holds.1
-      rw [Nat.zero_add] at htl htbl1
-      dsimp only [F_lo, s₂, iterNodesProg, env, subtreeEnv, descBase, treePtr, consRawPtr]
-        at htl htbl1 ⊢
-      omega
-    rw [Nat.zero_add] at *
-    dsimp only [F_lo, s₂, iterNodesProg, env, subtreeEnv, descBase, treePtr, consRawPtr] at *; omega
-  have hroot_tbl_lt : s₂.mem (descBase + 4 * (inst.tree.size - 1) + 2) < s₂.frontier := by
-    have htbl1 := hroot_tbl.1
-    rw [hroot_len] at htbl1
-    dsimp only [s₂, iterNodesProg, env, subtreeEnv, descBase, treePtr, consRawPtr] at htbl1 ⊢
-    rw [Nat.zero_add] at htbl1
-    omega
-  have h1_lt : 1 < s₀.frontier := by rw [hfr₀]; omega
-  have h2_lt : 2 < s₀.frontier := by rw [hfr₀]; omega
-  have h3_lt : 3 < s₀.frontier := by rw [hfr₀]; omega
-  have h4_lt : 4 < s₀.frontier := by rw [hfr₀]; omega
-  have h5_lt : 5 < s₀.frontier := by rw [hfr₀]; omega
-  have hr₀_s (a : ℕ) : (Memory.spec 0).clientState s₀ (Memory.read a) = s₀ := rfl
-  have hr₀_r (a : ℕ) : (Memory.spec 0).clientResult s₀ (Memory.read a) = s₀.mem a := rfl
-  have ha1_s : (Memory.spec 0).clientState s₀ (Memory.allocDirty (4 * inst.tree.size)) = s₁ := rfl
-  have ha1_r : (Memory.spec 0).clientResult s₀ (Memory.allocDirty (4 * inst.tree.size)) =
-      descBase := by
-    change s₀.frontier = descBase; exact hfr₀
-  have hr₂_s (a : ℕ) : (Memory.spec 0).clientState s₂ (Memory.read a) = s₂ := rfl
-  have hr₂_r (a : ℕ) : (Memory.spec 0).clientResult s₂ (Memory.read a) = s₂.mem a := rfl
-  refine ⟨?_, ?_, ?_⟩
-  · unfold runTreeCSPProg
-    dsimp only
-    refine validHistory_read_bind h1_lt ?_; rw [hm1]
-    refine validHistory_read_bind h2_lt ?_; rw [hm2]
-    refine validHistory_read_bind h3_lt ?_; rw [hm3]
-    refine validHistory_read_bind h4_lt ?_; rw [hm4]
-    refine validHistory_read_bind h5_lt ?_; rw [hm5]
-    refine validHistory_bind_step hv₁ ?_
-    rw [ha1_s, ha1_r]
-    change (Memory.spec w).ValidHistory s₁
-      ((Memory.spec w).clientHistory s₁ (iterNodesProg ((env, 0), inst.tree.size) >>= _))
-    refine validHistory_bind_step hv_tr ?_
-    change (Memory.spec w).ValidHistory s₂
-      ((Memory.spec w).clientHistory s₂
-        (Memory.read (descBase + 4 * (inst.tree.size - 1) + 2) >>= fun tp => Memory.read tp))
-    exact validHistory_read_bind hroot_desc_lt (validHistory_read hroot_tbl_lt)
-  · unfold runTreeCSPProg
-    dsimp only
-    iterate 5 rw [StateTransitionSpec.clientResult_bind, hr₀_s, hr₀_r]
-    rw [hm1, hm2, hm3, hm4, hm5, StateTransitionSpec.clientResult_bind, ha1_s, ha1_r]
-    change (Memory.spec 0).clientResult s₁ (iterNodesProg ((env, 0), inst.tree.size) >>= _) =
-      inst.result
-    rw [StateTransitionSpec.clientResult_bind]
-    change (Memory.spec 0).clientResult s₂
-      (Memory.read (descBase + 4 * (inst.tree.size - 1) + 2) >>= fun tp => Memory.read tp) =
-      inst.result
-    rw [StateTransitionSpec.clientResult_bind, hr₂_s, hr₂_r, hr₂_r]
-    exact hroot_get
-  · unfold runTreeCSPProg
-    dsimp only
-    iterate 5 rw [memoryCost_bind', memoryCost_read, hr₀_s, hr₀_r]
-    rw [hm1, hm2, hm3, hm4, hm5, memoryCost_bind', memoryCost_allocDirty, ha1_s, ha1_r,
-      memoryCost_bind']
-    change 1 + (1 + (1 + (1 + (1 + (1 + (memoryCost (iterNodesProg ((env, 0), inst.tree.size)) s₁ +
-      memoryCost (Memory.read (descBase + 4 * (inst.tree.size - 1) + 2) >>= fun tp =>
-        Memory.read tp) s₂)))))) ≤ inst.stepBound
-    rw [memoryCost_bind', memoryCost_read, memoryCost_read]
-    unfold TreeCSPInstance.stepBound
-    dsimp only [env, subtreeEnv, treePtr, consRawPtr, descBase] at hc_tr ⊢
-    change 1 + (1 + (1 + (1 + (1 + (1 + (memoryCost (iterate nodeStep env inst.tree.size 0) s₁ +
-      (1 + 1))))))) ≤ _
-    dsimp only [env, subtreeEnv, treePtr, consRawPtr, descBase]
-    omega
+    dsimp only [s₂, s₁, s₀, env, iterNodesProg] at *; omega
+  have hft : Memory.FramedTriple w (Memory.State.init inst.encode) (runTreeCSPProg ())
+      inst.stepBound Set.univ fun r _ => r = inst.result := by
+    unfold runTreeCSPProg
+    refine Memory.FramedTriple.mono
+      (c := (inst.tree.size * cspPerCost inst + (1 + 1)) + 1 + 1 + 1 + 1 + 1 + 1)
+      ?_ (by unfold TreeCSPInstance.stepBound cspPerCost; dsimp only; omega) fun _ _ => id
+    refine Memory.FramedTriple.read_bind (by omega) ?_; rw [hm1]
+    refine Memory.FramedTriple.read_bind (by omega) ?_; rw [hm2]
+    refine Memory.FramedTriple.read_bind (by omega) ?_; rw [hm3]
+    refine Memory.FramedTriple.read_bind (by omega) ?_; rw [hm4]
+    refine Memory.FramedTriple.read_bind (by omega) ?_; rw [hm5]
+    refine Memory.FramedTriple.allocDirty_bind hfit_a1 ?_
+    have hfr_eq : (Memory.State.init inst.encode).frontier = env.descBase := hfr₀
+    refine Memory.FramedTriple.call_eq
+      (hfr_eq ▸ Memory.FramedTriple.univ_of_realization hv_tr hc_tr rfl rfl) subset_rfl ?_
+    rw [hfr_eq]
+    exact Memory.FramedTriple.read_bind hroot_desc_lt
+      (Memory.FramedTriple.read hroot_tbl_lt hroot_get)
+  obtain ⟨hv, hc, -, hres⟩ := framedTriple_iff_realization.mp hft
+  exact ⟨hv, hres, hc⟩
 
 /-- Exact-basis Word-RAM realization certificate for `runTreeCSPProg`. -/
 theorem runTreeCSPProg_realizes :
@@ -995,43 +774,11 @@ theorem runTreeCSPProg_realizes :
   realize [iterNodesProg_realizes]
   all_goals
     obtain ⟨inst, rfl, hw⟩ := h
-    obtain ⟨hfr₀, hlen_enc, hm1, hm2, hm3, hm4, hm5, hvars₀, htree₀, hcons₀⟩ :=
-      holdsIn_encode_decode inst
-    have hts_pos : 0 < inst.tree.size := NiceTree.size_pos inst.tree
-    have hf_len : Fits w (inst.encode.length + 1) :=
-      hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega)
-    first
-    | exact hts_pos
-    | exact hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega)
-    | (rw [hm1, hm2, hm3, hm4, hm5]
-       have hwf₀ : Memory.WellFormed w (Memory.State.init inst.encode) :=
-         Memory.wellFormed_init (inputFits_encode inst hw) hf_len
-       let treePtr := 6 + inst.vars.length
-       let consRawPtr := treePtr + 4 * inst.tree.size
-       let descBase := inst.encode.length + 1
-       let F_lo := descBase + 4 * inst.tree.size
-       let s₀ := Memory.State.init inst.encode
-       let s₁ := (Memory.spec 0).clientState s₀ (Memory.allocDirty (4 * inst.tree.size))
-       have hs₁_fr : s₁.frontier = F_lo := by
-         change s₀.frontier + 4 * inst.tree.size = F_lo; rw [hfr₀]
-       have hp₁ : PreservesBelow descBase s₀ s₁ := by
-         dsimp only [descBase]; rw [← hfr₀]; exact preservesBelow_allocDirty s₀ (4 * inst.tree.size)
-       have hfit_a1 : Fits w (s₀.frontier + 4 * inst.tree.size) := hw.of_le (by
-         rw [hfr₀]; unfold TreeCSPInstance.wordBound; dsimp only; omega)
-       have hv₁ : (Memory.spec w).ValidHistory s₀
-           ((Memory.spec w).clientHistory s₀ (Memory.allocDirty (4 * inst.tree.size))) :=
-         validHistory_allocDirty hfit_a1
-       have hwf₁ : Memory.WellFormed w s₁ := wellFormed_clientState hwf₀ hv₁
-       have hvars₁ : HoldsIn 6 inst.vars s₁ :=
-         hvars₀.mono (by dsimp only [descBase]; omega) hp₁
-       have htree₁ : HoldsIn (treePtr + 4 * 0) (encodeNiceTreeAux 0 inst.tree) s₁ := by
-         rw [Nat.mul_zero, Nat.add_zero]
-         exact htree₀.mono
-           (by rw [length_encodeNiceTree]; dsimp only [treePtr, descBase]; omega) hp₁
-       have hcons₁ : HoldsIn consRawPtr (inst.constraints.flatMap ConstraintTable.encode) s₁ :=
-         hcons₀.mono (by dsimp only [consRawPtr, treePtr, descBase]; omega) hp₁
-       have hfull := subtree_full inst hw inst.tree 0 s₁ (by omega) le_rfl le_rfl le_rfl hwf₁
-         (le_of_eq hs₁_fr.symm) (by rw [hs₁_fr]) hvars₁ htree₁ hcons₁
-       exact hfull.1)
+  all_goals try exact NiceTree.size_pos inst.tree
+  all_goals
+    obtain ⟨hfr₀, hlen_enc, hm1, hm2, hm3, hm4, hm5, -, -, -⟩ := holdsIn_encode_decode inst
+  all_goals try exact hw.of_le (by unfold TreeCSPInstance.wordBound; dsimp only; omega)
+  rw [hm1, hm2, hm3, hm4, hm5]
+  exact (runTreeCSP_pass inst hw).1
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

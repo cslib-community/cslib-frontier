@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Privacy.DifferentialPrivacy.Basic
 public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Analysis.SpecificLimits.Basic
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.RealLog
 
 /-!
 # The geometric mechanism and the discrete Laplace distribution
@@ -120,10 +122,8 @@ theorem twoSidedGeometric_apply (h0 : 0 ≤ α) (h1 : α < 1) (z : ℤ) :
 theorem twoSidedGeometric_map_neg (h0 : 0 ≤ α) (h1 : α < 1) :
     (twoSidedGeometric α h0 h1).map Neg.neg = twoSidedGeometric α h0 h1 := by
   ext z
-  rw [PMF.map_apply, tsum_eq_single (-z)]
-  · simp [twoSidedGeometric_apply]
-  · intro w hw
-    exact ite_eq_right (by omega)
+  rw [Probability.PMF.map_apply_eq_of_unique _ (a₀ := -z) (neg_neg z) fun _ _ h => by omega]
+  simp [twoSidedGeometric_apply]
 
 private theorem hasSum_ite_le_mul_pow (h0 : 0 ≤ α) (h1 : α < 1) (C : ℝ) (m : ℕ) :
     HasSum (fun n : ℕ => if m ≤ n then C * α ^ n else 0) (C * α ^ m * (1 - α)⁻¹) := by
@@ -173,24 +173,18 @@ theorem twoSidedGeometric_toOuterMeasure_le_natAbs (h0 : 0 ≤ α) (h1 : α < 1)
     (hm : m ≠ 0) :
     (twoSidedGeometric α h0 h1).toOuterMeasure {z | m ≤ z.natAbs} =
       ENNReal.ofReal (2 * α ^ m / (1 + α)) := by
-  have : 0 ≤ 1 - α := by linarith
-  set C := (1 - α) / (1 + α) with hC
-  rw [toOuterMeasure_eq_ofReal_tsum (f := fun z : ℤ => C * α ^ z.natAbs) (fun z => by positivity)
-    (hasSum_mul_pow_natAbs h0 h1).summable _ (twoSidedGeometric_apply h0 h1)]
+  have hset : {z : ℤ | m ≤ z.natAbs} = Set.Ici (m : ℤ) ∪ Set.Iic (-(m : ℤ)) :=
+    Set.ext fun z => by
+      simp only [Set.mem_ofPred_eq, Set.mem_union, Set.mem_Ici, Set.mem_Iic]
+      omega
+  have hdisj : Disjoint (Set.Ici (m : ℤ)) (Set.Iic (-(m : ℤ))) :=
+    Set.disjoint_left.2 fun z h1 h2 => by
+      simp only [Set.mem_Ici, Set.mem_Iic] at h1 h2
+      omega
+  rw [hset, Probability.PMF.toOuterMeasure_union_of_disjoint _ hdisj,
+    twoSidedGeometric_toOuterMeasure_Ici h0 h1 m, twoSidedGeometric_toOuterMeasure_Iic h0 h1 m,
+    ← ENNReal.ofReal_add (by positivity) (by positivity)]
   congr 1
-  set F : ℕ → ℝ := fun n => if m ≤ n then C * α ^ n else 0
-  have hA : HasSum F (C * α ^ m * (1 - α)⁻¹) := hasSum_ite_le_mul_pow h0 h1 C m
-  have hB : HasSum (fun n => F (n + 1)) (C * α ^ m * (1 - α)⁻¹) := by
-    simpa [F, Nat.pos_of_ne_zero hm, Nat.not_succ_le_zero, hm] using (hasSum_nat_add_iff' 1).mpr hA
-  have h := HasSum.of_nat_of_neg_add_one
-    (f := {z : ℤ | m ≤ z.natAbs}.indicator (fun z => C * α ^ z.natAbs))
-    (by simpa [Set.indicator_apply, F] using hA)
-    (by simpa only [Set.indicator_apply, Set.mem_ofPred_eq,
-      show ∀ n : ℕ, (-((n : ℤ) + 1)).natAbs = n + 1 by omega, F] using hB)
-  rw [h.tsum_eq, hC]
-  have : (1 - α) ≠ 0 := by linarith
-  have : (1 + α) ≠ 0 := by linarith
-  field_simp
   ring
 
 end Geometric
@@ -206,11 +200,8 @@ noncomputable def addNoise (q : D → ℤ) (noise : PMF ℤ) (x : D) : PMF ℤ :
 
 /-- The noisy answer is `r` exactly when the noise is `r - q x`. -/
 theorem addNoise_apply (q : D → ℤ) (noise : PMF ℤ) (x : D) (r : ℤ) :
-    addNoise q noise x r = noise (r - q x) := by
-  rw [addNoise, PMF.map_apply, tsum_eq_single (r - q x)]
-  · simp
-  · intro w hw
-    exact ite_eq_right (by omega)
+    addNoise q noise x r = noise (r - q x) :=
+  Probability.PMF.map_apply_eq_of_unique noise (by omega) fun _ _ h => by omega
 
 /-- The error of the noisy answer has the law of the noise. -/
 theorem addNoise_toOuterMeasure_le_natAbs_sub (q : D → ℤ) (noise : PMF ℤ) (x : D) (m : ℕ) :
@@ -240,16 +231,11 @@ theorem twoSidedGeometric_apply_le (h0 : 0 < α) (h1 : α < 1) {Δ : ℝ} (z d :
       ENNReal.ofReal (Real.exp (Δ * Real.log α⁻¹)) * twoSidedGeometric α h0.le h1 (z + d) := by
   rw [twoSidedGeometric_apply, twoSidedGeometric_apply, ← ENNReal.ofReal_mul (Real.exp_pos _).le]
   refine ENNReal.ofReal_le_ofReal ?_
-  have hC : 0 ≤ (1 - α) / (1 + α) := div_nonneg (by linarith) (by linarith)
-  have hpow (n : ℕ) : α ^ n = Real.exp (n * Real.log α) := by
-    rw [Real.exp_natCast_mul, Real.exp_log h0]
-  rw [hpow, hpow, mul_left_comm, ← Real.exp_add]
-  refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) hC
-  rw [Real.log_inv]
-  have hlog : Real.log α < 0 := Real.log_neg h0 h1
+  have h1a : 0 < 1 - α := by linarith
   have hdR : (d.natAbs : ℝ) ≤ Δ := by rwa [Nat.cast_natAbs, Int.cast_abs]
-  have htri : ((z + d).natAbs : ℝ) ≤ z.natAbs + d.natAbs := by exact_mod_cast Int.natAbs_add_le z d
-  nlinarith
+  have htri : ((z + d).natAbs : ℝ) ≤ (z.natAbs : ℝ) + d.natAbs := by
+    exact_mod_cast Int.natAbs_add_le z d
+  real_log [h1]
 
 /-- The `α`-geometric mechanism [GhoshRoughgardenSundararajan2012, Example 2.1]: adding
 two-sided geometric noise with ratio `α ∈ (0, 1)` to an integer-valued query of sensitivity `Δ`
@@ -338,12 +324,9 @@ theorem discreteLaplace_toOuterMeasure_lt_abs_le (t : ℝ) (ht : 0 < t) {a : ℝ
       Nat.lt_iff_add_one_le]
   rw [hset, discreteLaplace_toOuterMeasure_le_natAbs t ht (Nat.succ_ne_zero _)]
   refine ENNReal.ofReal_le_ofReal ?_
-  have hm : a ≤ ((⌊a⌋₊ + 1 : ℕ) : ℝ) := by exact_mod_cast (Nat.lt_floor_add_one a).le
-  calc 2 * Real.exp (-((⌊a⌋₊ + 1 : ℕ) : ℝ) / t) / (1 + Real.exp (-1 / t))
-      ≤ 2 * Real.exp (-((⌊a⌋₊ + 1 : ℕ) : ℝ) / t) :=
-        div_le_self (by positivity) (by linarith [Real.exp_pos (-1 / t)])
-    _ ≤ 2 * Real.exp (-a / t) := by
-        gcongr
+  have hm : a ≤ (⌊a⌋₊ : ℝ) + 1 := (Nat.lt_floor_add_one a).le
+  push_cast
+  real_log [show (1 : ℝ) ≤ 1 + Real.exp (-1 / t) by linarith [Real.exp_pos (-1 / t)]]
 
 /-- Shifting the discrete Laplace distribution with scale `t` by at most `Δ` changes each mass by
 a factor of at most `exp (Δ / t)`. -/

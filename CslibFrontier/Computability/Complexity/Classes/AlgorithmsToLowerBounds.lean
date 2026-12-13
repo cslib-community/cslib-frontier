@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Nondeterm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # From SAT algorithms to lower bounds for witness circuits
@@ -198,13 +199,11 @@ theorem smallWitnessLanguage_mem_NTIME_of_polyTime
     simpa only [encUnary_apply, List.length_replicate] using hlen x
   have hpair : (encProd enc encBits (x, w)).length + 1 ≤
       2 * (enc x).length + cℓ * ((enc x).length + 1) ^ eℓ + 2 := by
-    simp only [length_encProd, encBits_apply, hw]
-    omega
+    enc_len [hw]
   have hbuildTime := Nat.pow_le_pow_left hpair dB
   have hsatTime := ht x (certificateQuery D s (x, w)) rfl
     (size_certificateQuery_le D s (x, w))
-  simp only [p, encProd_apply, encBits_apply] at hbuildTime ⊢
-  omega
+  enc_len [p, encProd_apply] at hbuildTime ⊢
 
 /-- **Algorithms-to-witness-circuit-lower-bounds transfer.** If the succinct satisfiability
 language cannot be decided in the time of the preceding simulation, a satisfiable formula in

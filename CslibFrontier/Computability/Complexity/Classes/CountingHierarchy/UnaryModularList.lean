@@ -12,11 +12,11 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.A
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.List.Basic
 
@@ -66,16 +66,9 @@ theorem unaryModularList_polyTime {α : Type} {enc : α ↪ List Bool}
     (hf : ComputableInPolyTime f (encProd enc encNat) encNat) :
     ComputableInPolyTime
       (fun w => unaryModularList (count w) (modulus w) (fun i => f (w, i)))
-      enc (encList encNat) := by
-  have harg : ComputableInPolyTime (fun q : α × ℕ => (q.1, q.2))
-      (encProd enc encUnary) (encProd enc encNat) :=
-    (ComputableInPolyTime.fst _ _).prod
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _))
-  have hvalue := hf.comp harg
-  have hm := hmod.comp (ComputableInPolyTime.fst enc encUnary)
-  simpa only [unaryModularList, Function.comp_def] using
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hcount)
-      (ComputableInPolyTime.binary_mod.comp (hvalue.prod hm))
+      enc (encList encNat) :=
+  ComputableInPolyTime.mapWithInput (by polytime)
+    (ComputableInPolyTime.binary_mod' (hf.comp (by polytime)) (by polytime))
 
 /-- All stateful handlers obey the storage bound, because each returned
 oracle value is reduced before it is appended to the output list. -/
@@ -93,20 +86,15 @@ theorem unaryModularList_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
   obtain ⟨A, hA, program, hprogram, heq⟩ := hf'
   let body (w : α) (s : ℕ × List ℕ) : WordQueryComp Unit (ℕ × List ℕ) :=
     (fun v => (s.1 + 1, s.2 ++ [v % modulus w])) <$> program (w, s)
-  have hv : ComputableInPolyTime
-      (fun q : (α × (ℕ × List ℕ)) × ℕ => q.2 % modulus q.1.1)
-      (encProd callEncoding encNat) encNat :=
-    ComputableInPolyTime.binary_mod.comp ((ComputableInPolyTime.snd _ _).prod
-      (hmod.comp (by fun_prop)))
   have hpost : ComputableInPolyTime
       (fun q : (α × (ℕ × List ℕ)) × ℕ => (q.1.2.1 + 1, q.1.2.2 ++ [q.2 % modulus q.1.1]))
-      (encProd callEncoding encNat) stateEncoding := by fun_prop
+      (encProd callEncoding encNat) stateEncoding := by polytime
   have hstep : IsOraclePPTOn callEncoding stateEncoding (fun q : α × (ℕ × List ℕ) =>
       OracleComp.interpret ProbOracleComp.query (body q.1 q.2)) := by
     simp only [body, OracleComp.interpret_map]
     exact hprogram.map_with hpost
-  have hcanonical := (ComputableInPolyTime.unary_to_binary.comp hcount).prod
-    (ComputableInPolyTime.replicate hcount hmod)
+  have hcanonical : ComputableInPolyTime
+      (fun w => (count w, List.replicate (count w) (modulus w))) enc stateEncoding := by polytime
   have hpreserve (w : α) (i : ℕ) (s : ℕ × List ℕ) (_hi : i < count w)
       (hinv : s.1 = i ∧ s.2.length = i ∧ ∀ v ∈ s.2, v < modulus w)
       (next : ℕ × List ℕ)
@@ -181,8 +169,8 @@ theorem unaryModularSum_polyTime {α : Type} {enc : α ↪ List Bool}
     (hv : ComputableInPolyTime v (encProd enc encNat) encNat) :
     ComputableInPolyTime (fun w => unaryModularSum (n w) (p w) (fun i => v (w, i)))
       enc encNat := by
-  simpa only [unaryModularSum, Function.comp_def] using ComputableInPolyTime.binary_mod.comp
-    ((ComputableInPolyTime.binary_sum.comp (unaryModularList_polyTime hn hp hv)).prod hp)
+  have _ := unaryModularList_polyTime hn hp hv
+  polytime [unaryModularSum]
 
 /-- Polynomially many modular summands use one fixed oracle at the original function level.
 The unary count bounds the collected list; no exponential index enumeration is used. -/

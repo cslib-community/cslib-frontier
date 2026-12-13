@@ -16,7 +16,8 @@ public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF.Event
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -114,12 +115,9 @@ noncomputable def bsc (p : I) (x : ι → Bool) : PMF (ι → Bool) :=
 theorem bsc_eq_map (p : I) (x : ι → Bool) : bsc p x = (bscNoise p).map (x + ·) := by
   rw [bsc]
 
-theorem bsc_apply (p : I) (x y : ι → Bool) : bsc p x y = bscNoise p (x + y) := by
-  rw [bsc, PMF.map_apply, tsum_eq_single (x + y)]
-  · rw [BitString.add_cancel_left, ite_eq_left rfl]
-  · intro e he
-    refine ite_eq_right fun hy => he ?_
-    rw [hy, BitString.add_cancel_left]
+theorem bsc_apply (p : I) (x y : ι → Bool) : bsc p x y = bscNoise p (x + y) :=
+  Probability.PMF.map_apply_eq_of_unique (bscNoise p) (BitString.add_cancel_left x y)
+    fun _ _ hy => by rw [← hy, BitString.add_cancel_left]
 
 /-- The channel delivers `y` on input `x` with probability `p ^ d (1 - p) ^ (n - d)`, where `d` is
 the Hamming distance of `x` and `y`. -/
@@ -156,9 +154,10 @@ theorem bscNoise_toOuterMeasure_lt_weight_toReal (p : I) (r : ℕ) :
   refine sum_congr rfl fun e _ => ?_
   simp only [Set.mem_ofPred_eq, bscNoise_apply_toReal, mul_ite, mul_one, mul_zero]
 
-/-- **Hoeffding's bound on the number of flipped bits**: if `n p ≤ r + 1`, more than `r` of the
-`n` bits flip with probability at most `exp (-2 (r + 1 - n p) ^ 2 / n)`. -/
-theorem bscNoise_toOuterMeasure_lt_weight_toReal_le (p : I) {r : ℕ}
+/-- **Hoeffding's bound on the number of flipped bits**: on a nonempty finite index type `ι`
+(`n = Fintype.card ι > 0`), if `n p ≤ r + 1`, more than `r` of the `n` bits flip with probability
+at most `exp (-2 (r + 1 - n p) ^ 2 / n)`. -/
+theorem bscNoise_toOuterMeasure_lt_weight_toReal_le [Nonempty ι] (p : I) {r : ℕ}
     (hr : Fintype.card ι * (p : ℝ) ≤ r + 1) :
     ((bscNoise p).toOuterMeasure {e : ι → Bool | r < weight e}).toReal ≤
       Real.exp (-2 * (r + 1 - Fintype.card ι * (p : ℝ)) ^ 2 / Fintype.card ι) := by
@@ -166,12 +165,11 @@ theorem bscNoise_toOuterMeasure_lt_weight_toReal_le (p : I) {r : ℕ}
   have hp1 : (0 : ℝ) ≤ 1 - p := sub_nonneg.mpr p.property.2
   have hp0 : (0 : ℝ) ≤ p := p.property.1
   refine (sum_le_sum_of_subset_of_nonneg (fun k hk => ?_) fun k _ _ => by positivity).trans
-    (sum_filter_le_sub_choose_mul_pow_le (Fintype.card ι) p.property.1 p.property.2
-      (sub_nonneg.mpr hr))
+    (sum_filter_le_sub_choose_mul_pow_le (Fintype.card ι) Fintype.card_pos p.property.1
+      p.property.2 (sub_nonneg.mpr hr))
   obtain ⟨hk, hrk⟩ := mem_filter.mp hk
   refine mem_filter.mpr ⟨hk, ?_⟩
-  have : (r + 1 : ℝ) ≤ k := by exact_mod_cast hrk
-  linarith
+  cast_linarith only [hrk, hr]
 
 /-! ### Codes, decoders and their errors -/
 

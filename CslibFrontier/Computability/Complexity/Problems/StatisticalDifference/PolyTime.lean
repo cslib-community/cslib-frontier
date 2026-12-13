@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Polarization.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -115,20 +113,13 @@ theorem computableInPolyTime_polarize_comp {α : Type} {enc : α ↪ List Bool} 
   have hraw := computableInPolyTime_parts hx
   have hn : ComputableInPolyTime (fun a => (x a).inputs) enc encUnary := hraw.fst'.fst'
   have hm : ComputableInPolyTime (fun a => (x a).outputs) enc encUnary := hraw.fst'.snd'
-  have hc₀ := hraw.snd'.fst'
-  have hc₁ := hraw.snd'.snd'
-  have hN : ComputableInPolyTime
-      (fun a => k a + (k a + 1) * (ell a * (lam a + (lam a + 1) * (x a).inputs)))
-      enc encUnary := by
-    fun_prop
-  have hM : ComputableInPolyTime
-      (fun a => (k a + 1) * (ell a * ((lam a + 1) * (x a).outputs)))
-      enc encUnary := by
-    fun_prop
-  have h := (hN.prod hM).prod
-    ((computableInPolyTime_polarizeCode false hn hm hlam hell hk hc₀ hc₁).prod
-      (computableInPolyTime_polarizeCode true hn hm hlam hell hk hc₀ hc₁))
-  refine h.of_enc_eq fun a => ?_
+  have hp (c : Bool) := computableInPolyTime_polarizeCode c
+    hn hm hlam hell hk hraw.snd'.fst' hraw.snd'.snd'
+  have hdims : ComputableInPolyTime
+      (fun a => (((x a).polarize (lam a) (ell a) (k a)).inputs,
+        ((x a).polarize (lam a) (ell a) (k a)).outputs)) enc (encProd encUnary encUnary) := by
+    polytime [SDInstance.polarize]
+  refine (hdims.prod ((hp false).prod (hp true))).of_enc_eq fun a => ?_
   rw [encSDInstance_apply, polarizeCode_code, polarizeCode_code]
   rfl
 

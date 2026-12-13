@@ -41,6 +41,10 @@ by a formula.
 * `Cslib.Circuits.Boolean.OracleFormula`: formulas with oracle gates.
 * `Cslib.Circuits.Boolean.OracleFormula.queryCount`, `OracleFormula.maxQueryArity`,
   `OracleFormula.adaptivity`: the quantity, locality and adaptivity of the oracle gates.
+* `Cslib.Circuits.Boolean.OracleFormula.varSupport`, `OracleFormula.maxQuerySupport`,
+  `OracleFormula.nonOracleLeafCount`: distinct input coordinates read by an oracle formula, the
+  maximum deduplicated variable support across oracle gates, and the count of input leaves outside
+  all oracle gates.
 * `Cslib.Circuits.Boolean.OracleFormula.query`, `OracleFormula.and`, `OracleFormula.all`: an
   oracle gate on De Morgan formulas, and conjunctions.
 * `Cslib.Circuits.Boolean.formulaModel`: oracle formulas as an `OracleModel`.
@@ -87,6 +91,25 @@ def maxQueryArity : OracleFormula n → ℕ
   | .input _ => 0
   | .gate op args => max op.queryArity (Finset.univ.sup fun j => maxQueryArity (args j))
 
+/-- Distinct input coordinates occurring at leaves of an oracle formula. -/
+def varSupport : OracleFormula n → Finset (Fin n)
+  | .input i => {i}
+  | .gate _ args => Finset.univ.biUnion fun j => varSupport (args j)
+
+/-- Maximum deduplicated variable support size across all oracle gates in an oracle formula. -/
+def maxQuerySupport : OracleFormula n → ℕ
+  | .input _ => 0
+  | .gate (.base _) args => Finset.univ.sup fun j => maxQuerySupport (args j)
+  | .gate (.query _) args =>
+    max (Finset.univ.biUnion fun j => varSupport (args j)).card
+      (Finset.univ.sup fun j => maxQuerySupport (args j))
+
+/-- Number of input leaves of an oracle formula that do not lie below any oracle gate. -/
+def nonOracleLeafCount : OracleFormula n → ℕ
+  | .input _ => 1
+  | .gate (.base _) args => ∑ j, nonOracleLeafCount (args j)
+  | .gate (.query _) _ => 0
+
 @[simp] theorem queryCount_input (i : Fin n) : queryCount (.input i : OracleFormula n) = 0 := by
   simp only [queryCount, Formula.cost]
 
@@ -114,6 +137,79 @@ def maxQueryArity : OracleFormula n → ℕ
       max op.queryArity (Finset.univ.sup fun j => maxQueryArity (args j)) := by
   simp only [maxQueryArity]
 
+@[simp] theorem varSupport_input (i : Fin n) :
+    varSupport (.input i : OracleFormula n) = {i} := by
+  simp only [varSupport]
+
+@[simp] theorem varSupport_gate (op : OracleOp) (args : Fin (oracleSignature.Arity op) →
+    OracleFormula n) :
+    varSupport (.gate op args : OracleFormula n) =
+      Finset.univ.biUnion fun j => varSupport (args j) := by
+  simp only [varSupport]
+
+/-- The number of distinct input variables of an oracle formula is at most its leaf size. -/
+theorem card_varSupport_le_leafSize :
+    ∀ (E : OracleFormula n), E.varSupport.card ≤ E.leafSize
+  | .input _ => by simp [varSupport]
+  | .gate _ args => by
+    simp only [varSupport_gate, Formula.leafSize_gate]
+    exact Finset.card_biUnion_le.trans
+      (Finset.sum_le_sum fun j _ => card_varSupport_le_leafSize (args j))
+
+@[simp] theorem maxQuerySupport_input (i : Fin n) :
+    maxQuerySupport (.input i : OracleFormula n) = 0 := by
+  simp only [maxQuerySupport]
+
+@[simp] theorem maxQuerySupport_gate_base (op : signature.Op)
+    (args : Fin (signature.Arity op) → OracleFormula n) :
+    maxQuerySupport (.gate (.base op) args : OracleFormula n) =
+      Finset.univ.sup fun j => maxQuerySupport (args j) := by
+  simp only [maxQuerySupport]
+
+@[simp] theorem maxQuerySupport_gate_query {q : ℕ} (args : Fin q → OracleFormula n) :
+    maxQuerySupport (.gate (.query q) args : OracleFormula n) =
+      max (Finset.univ.biUnion fun j => varSupport (args j)).card
+        (Finset.univ.sup fun j => maxQuerySupport (args j)) := by
+  simp only [maxQuerySupport]
+
+/-- For an oracle gate whose children contain no nested oracle gates, `maxQuerySupport` is at most
+the sum of its children's leaf sizes. -/
+theorem maxQuerySupport_gate_query_le {q : ℕ} (args : Fin q → OracleFormula n)
+    (hsub : ∀ j, (args j).maxQuerySupport = 0) :
+    maxQuerySupport (.gate (.query q) args : OracleFormula n) ≤
+      ∑ j : Fin q, (args j).leafSize := by
+  have hsup : (Finset.univ.sup fun j : Fin q => (args j).maxQuerySupport) = 0 :=
+    Nat.eq_zero_of_le_zero (Finset.sup_le fun j _ => (hsub j).le)
+  have hcard : (Finset.univ.biUnion fun j : Fin q => (args j).varSupport).card ≤
+      ∑ j : Fin q, (args j).leafSize :=
+    Finset.card_biUnion_le.trans
+      (Finset.sum_le_sum fun j _ => card_varSupport_le_leafSize (args j))
+  simp only [maxQuerySupport_gate_query, hsup, Nat.max_zero]
+  exact hcard
+
+@[simp] theorem nonOracleLeafCount_input (i : Fin n) :
+    nonOracleLeafCount (.input i : OracleFormula n) = 1 := by
+  simp only [nonOracleLeafCount]
+
+@[simp] theorem nonOracleLeafCount_gate_base (op : signature.Op)
+    (args : Fin (signature.Arity op) → OracleFormula n) :
+    nonOracleLeafCount (.gate (.base op) args : OracleFormula n) =
+      ∑ j, nonOracleLeafCount (args j) := by
+  simp only [nonOracleLeafCount]
+
+@[simp] theorem nonOracleLeafCount_gate_query {q : ℕ} (args : Fin q → OracleFormula n) :
+    nonOracleLeafCount (.gate (.query q) args : OracleFormula n) = 0 := by
+  simp only [nonOracleLeafCount]
+
+/-- The number of non-oracle input leaves is at most the total leaf size. -/
+theorem nonOracleLeafCount_le_leafSize :
+    ∀ (E : OracleFormula n), E.nonOracleLeafCount ≤ E.leafSize
+  | .input _ => le_rfl
+  | .gate (.base _) args => by
+    simp only [nonOracleLeafCount_gate_base, Formula.leafSize_gate]
+    exact Finset.sum_le_sum fun j _ => nonOracleLeafCount_le_leafSize (args j)
+  | .gate (.query _) _ => Nat.zero_le _
+
 /-! ### De Morgan formulas have no oracle gates -/
 
 @[simp] theorem queryCount_mapOp_toOracle (F : Formula signature n) :
@@ -133,6 +229,14 @@ def maxQueryArity : OracleFormula n → ℕ
   induction F with
   | input => simp
   | gate op _ ih => exact show _ = (toOracle op).queryArity by simp [ih]
+
+@[simp] theorem maxQuerySupport_mapOp_toOracle (F : Formula signature n) :
+    maxQuerySupport (F.mapOp toOracle) = 0 := by
+  induction F with
+  | input _ => simp
+  | gate op _ ih =>
+    simp only [Formula.mapOp]
+    exact Nat.eq_zero_of_le_zero (Finset.sup_le fun j _ => (ih j).le)
 
 /-! ### Oracle gates on De Morgan formulas -/
 
@@ -160,6 +264,18 @@ def query (fs : List (Formula signature n)) : OracleFormula n :=
 @[simp] theorem maxQueryArity_query (fs : List (Formula signature n)) :
     maxQueryArity (query fs) = fs.length := by
   simp [query]
+
+@[simp] theorem nonOracleLeafCount_query (fs : List (Formula signature n)) :
+    nonOracleLeafCount (query fs) = 0 := by
+  simp [query]
+
+/-- The deduplicated variable support of an oracle gate on De Morgan formulas is at most its leaf
+size. -/
+theorem maxQuerySupport_query_le_leafSize (fs : List (Formula signature n)) :
+    maxQuerySupport (query fs) ≤ (query fs).leafSize := by
+  simpa only [query, Formula.leafSize_gate] using
+    maxQuerySupport_gate_query_le (fun i : Fin fs.length => fs[i].mapOp toOracle) fun _ =>
+      maxQuerySupport_mapOp_toOracle _
 
 /-- The leaves of an oracle gate are those of its arguments. -/
 @[simp] theorem leafSize_query (fs : List (Formula signature n)) :
@@ -213,6 +329,12 @@ def all : List (OracleFormula n) → OracleFormula n
 @[simp] theorem maxQueryArity_tt : maxQueryArity (tt : OracleFormula n) = 0 := by
   simp [tt]
 
+@[simp] theorem maxQuerySupport_tt : maxQuerySupport (tt : OracleFormula n) = 0 := by
+  simp [tt]
+
+@[simp] theorem nonOracleLeafCount_tt : nonOracleLeafCount (tt : OracleFormula n) = 0 := by
+  simp [tt]
+
 @[simp] theorem leafSize_tt : (tt : OracleFormula n).leafSize = 0 := by
   simp [tt]
 
@@ -227,6 +349,14 @@ def all : List (OracleFormula n) → OracleFormula n
 @[simp] theorem maxQueryArity_and (F G : OracleFormula n) :
     maxQueryArity (and F G) = max (maxQueryArity F) (maxQueryArity G) := by
   simp [and, Formula.gate₂, Fin.univ_succ]
+
+@[simp] theorem maxQuerySupport_and (F G : OracleFormula n) :
+    maxQuerySupport (and F G) = max (maxQuerySupport F) (maxQuerySupport G) := by
+  simp [and, Formula.gate₂, Fin.univ_succ]
+
+@[simp] theorem nonOracleLeafCount_and (F G : OracleFormula n) :
+    nonOracleLeafCount (and F G) = nonOracleLeafCount F + nonOracleLeafCount G := by
+  simp [and, Formula.gate₂, Fin.sum_univ_two]
 
 @[simp] theorem leafSize_and (F G : OracleFormula n) :
     (and F G).leafSize = F.leafSize + G.leafSize :=
@@ -248,6 +378,12 @@ def all : List (OracleFormula n) → OracleFormula n
 
 @[simp] theorem leafSize_all (Fs : List (OracleFormula n)) :
     (all Fs).leafSize = (Fs.map Formula.leafSize).sum := by
+  induction Fs with
+  | nil => simp [all]
+  | cons F Fs ih => simp [all, ih]
+
+@[simp] theorem nonOracleLeafCount_all (Fs : List (OracleFormula n)) :
+    nonOracleLeafCount (all Fs) = (Fs.map nonOracleLeafCount).sum := by
   induction Fs with
   | nil => simp [all]
   | cons F Fs ih => simp [all, ih]
@@ -280,6 +416,15 @@ theorem maxQueryArity_all_le {ℓ : ℕ} {Fs : List (OracleFormula n)}
   | nil => simp [all]
   | cons F Fs ih =>
     simp only [all, maxQueryArity_and, List.mem_cons, forall_eq_or_imp] at h ⊢
+    exact max_le h.1 (ih h.2)
+
+/-- A conjunction does not increase the maximum deduplicated query support. -/
+theorem maxQuerySupport_all_le {ℓ : ℕ} {Fs : List (OracleFormula n)}
+    (h : ∀ F ∈ Fs, maxQuerySupport F ≤ ℓ) : maxQuerySupport (all Fs) ≤ ℓ := by
+  induction Fs with
+  | nil => simp [all]
+  | cons F Fs ih =>
+    simp only [all, maxQuerySupport_and, List.mem_cons, forall_eq_or_imp] at h ⊢
     exact max_le h.1 (ih h.2)
 
 end OracleFormula

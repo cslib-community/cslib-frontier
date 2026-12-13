@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.Ellipsoid.Basic
 public import CslibFrontier.GameTheory.Market.Tatonnement
 public import Mathlib.Analysis.Calculus.Deriv.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
@@ -118,6 +118,11 @@ equilibrium `pHat` and speed weights `α`. -/
 noncomputable def tatonnementLyapunov [Fintype G] (α pHat p : G → ℝ) : ℝ :=
   (1 / 2 : ℝ) * ∑ g : G, (p g - pHat g) ^ 2 / α g
 
+theorem tatonnementLyapunov_eq [Fintype G] (α pHat p : G → ℝ) :
+    tatonnementLyapunov α pHat p = (1 / 2 : ℝ) * ∑ g : G, (p g - pHat g) ^ 2 / α g := by
+  unfold tatonnementLyapunov
+  rfl
+
 /-- **Exact Lyapunov time-derivative along continuous linear tâtonnement**
 ([CodenottiVaradarajan2007], Section 6.1.2, Eq. `(6.1)`, p. 137; Section 6.3.1, p. 143):
 for positive speeds `α g > 0` and Walras's law `hW`,
@@ -144,11 +149,8 @@ theorem hasDerivAt_tatonnementLyapunov [Fintype G] {Z : (G → ℝ) → G → �
   have hhalf := hsum.const_mul (1 / 2 : ℝ)
   have hval : (1 / 2 : ℝ) * ∑ g : G, 2 * ((p t g - pHat g) * Z (p t) g) =
       -expenditure pHat (Z (p t)) := by
-    have hsum2 : ∑ g : G, 2 * ((p t g - pHat g) * Z (p t) g) =
-        2 * (expenditure (p t) (Z (p t)) - expenditure pHat (Z (p t))) := by
-      rw [← mul_sum]; congr 1
-      simp only [sub_mul, sum_sub_distrib, expenditure_eq_sum]
-    rw [hsum2, hW hp, zero_sub]; ring
+    rw [← zero_sub (expenditure pHat _), ← hW hp]
+    sum_ring [expenditure_eq_sum]
   simpa only [tatonnementLyapunov, hval] using hhalf
 
 /-- **Lyapunov monotonicity under WGS continuous tâtonnement** ([CodenottiVaradarajan2007],
@@ -431,16 +433,10 @@ theorem exists_ellipsoid_isWeakApproxEquilibrium_phantom [Nonempty G]
         have h2 : δ / (2 * L) * L = δ / 2 := by field_simp [hL_pos.ne']
         linarith
       have hxz : (-Z z) ⬝ᵥ z = 0 := by
-        have hwal : expenditure z (Z z) = 0 := hWZ hz_pos
-        rw [expenditure_eq_sum] at hwal
-        simp only [dotProduct, Pi.neg_apply, neg_mul, sum_neg_distrib]
-        have hcomm : ∑ g : G, Z z g * z g = ∑ g : G, z g * Z z g :=
-          sum_congr rfl fun g _ => mul_comm _ _
-        linarith
+        rw [← neg_zero, ← hWZ hz_pos]
+        sum_ring [dotProduct, expenditure_eq_sum, Pi.neg_apply]
       have hxx : (-Z z) ⬝ᵥ x = -expenditure pStar (Z z) - (x - pStar) ⬝ᵥ Z z := by
-        simp only [dotProduct, expenditure_eq_sum, Pi.neg_apply, Pi.sub_apply, ← sum_sub_distrib,
-          ← sum_neg_distrib]
-        exact sum_congr rfl fun g _ => by ring
+        sum_ring [dotProduct, expenditure_eq_sum, Pi.neg_apply, Pi.sub_apply]
       have hdiff_ge : -(r * L) ≤ (x - pStar) ⬝ᵥ Z z := (abs_le.1 habs_le).1
       rw [hxx, hxz]
       linarith

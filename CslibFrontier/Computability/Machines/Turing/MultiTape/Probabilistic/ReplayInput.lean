@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareReplay
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputFromTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
@@ -82,8 +83,7 @@ private theorem runFrom_initial (machine : MultiTapePTM k Bool State) (coins inp
       embed (tapes k r)
         (stopped (machine.runClosedConfigFromCoins coins (machine.initialConfig input))
           (tapeOfList coins) coins.length) (fun _ _ => none) (fun _ => 0) := by
-  rw [← embed_initial machine coins input, ← embedHom_apply machine.replay, runFrom_map,
-    runFrom_replay, embedHom_apply]
+  rw [← embed_initial machine coins input, runFrom_embed, runFrom_replay]
 
 private noncomputable def compile (machine : MultiTapePTM k Bool State)
     (prepare : MultiTapeTM (r + 2) Bool PrepareState) :

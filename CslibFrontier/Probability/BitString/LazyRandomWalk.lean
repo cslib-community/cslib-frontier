@@ -10,12 +10,13 @@ module
 public import CslibFrontier.Probability.MarkovChain.Coupling
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Fintype.Pi
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # The lazy random walk on the hypercube
@@ -154,10 +155,9 @@ theorem lazyRandomWalkCoupling_pow_toOuterMeasure_ne_le (i : ι) (t : ℕ)
     (((lazyRandomWalkCoupling ι ^ t) z).toOuterMeasure {w | w.1 i ≠ w.2 i}).toReal ≤
       (1 - (Fintype.card ι : ℝ)⁻¹) ^ t := by
   have hn : (1 : ℝ) ≤ Fintype.card ι := by exact_mod_cast Fintype.card_pos
-  have hstep : (((Fintype.card ι - 1 : ℕ) : ℝ≥0∞) / Fintype.card ι).toReal =
+  have hstep : ((Fintype.card ι - 1 : ℕ) : ℝ) / Fintype.card ι =
       1 - (Fintype.card ι : ℝ)⁻¹ := by
-    rw [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
-      Nat.cast_sub Fintype.card_pos, Nat.cast_one]
+    rw [Nat.cast_sub Fintype.card_pos, Nat.cast_one]
     field_simp
   induction t generalizing z with
   | zero => simpa only [pow_zero] using toOuterMeasure_toReal_le_one _ _
@@ -170,10 +170,10 @@ theorem lazyRandomWalkCoupling_pow_toOuterMeasure_ne_le (i : ι) (t : ℕ)
         rw [lazyRandomWalkCoupling_toOuterMeasure_ne, ite_eq_left (show a.1 i ≠ a.2 i from ha)])
       (fun a _ ha => by
         rw [lazyRandomWalkCoupling_toOuterMeasure_ne, ite_eq_right (show ¬a.1 i ≠ a.2 i from ha)])
-    refine (ENNReal.toReal_mono (ENNReal.mul_ne_top (toOuterMeasure_ne_top _ _)
-      (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by simp))) hle).trans ?_
-    rw [ENNReal.toReal_mul, hstep, pow_succ]
-    exact mul_le_mul_of_nonneg_right (ih z) (by linarith [inv_le_one_of_one_le₀ hn])
+    ennreal_to_real at hle
+    rw [hstep] at hle
+    rw [pow_succ]
+    exact hle.trans (mul_le_mul_of_nonneg_right (ih z) (by linarith [inv_le_one_of_one_le₀ hn]))
 
 /-- After `t` steps of the coordinate-refresh coupling, the copies differ with probability at most
 `n (1 - 1/n)^t` (union bound over coordinates, [LevinPeres2017], Proposition 2.4). -/
@@ -215,13 +215,9 @@ theorem mixingTime_lazyRandomWalk_le {ε : ℝ} (hε : 0 < ε) :
   have hn : 0 < n := Nat.cast_pos.mpr (Fintype.card_pos (α := ι))
   set t := ⌈n * Real.log n + n * Real.log ε⁻¹⌉₊
   refine mixingTime_le_of_distToStationary_le ((distToStationary_lazyRandomWalk_le_exp t).trans ?_)
-  have hdiv : Real.log n + Real.log ε⁻¹ ≤ t / n := by
-    rw [le_div_iff₀ hn]
-    linarith [Nat.le_ceil (n * Real.log n + n * Real.log ε⁻¹)]
-  calc n * Real.exp (-(t / n)) ≤ n * Real.exp (-(Real.log n + Real.log ε⁻¹)) := by
-        gcongr
-    _ = ε := by
-        rw [Real.exp_neg, Real.exp_add, Real.exp_log hn, Real.exp_log (inv_pos.mpr hε)]
-        field_simp
+  rw [show (t : ℝ) / n = n⁻¹ * t by ring]
+  exact Real.mul_exp_neg_le_of_log le_rfl hn (inv_pos.mpr hn) hε <| by
+    rw [div_inv_eq_mul, Real.log_div hn.ne' hε.ne', mul_comm, mul_sub]
+    linarith [Nat.le_ceil (n * Real.log n + n * Real.log ε⁻¹), congrArg (n * ·) (Real.log_inv ε)]
 
 end Cslib.BitString

@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # UC Public-Key Encryption: Core State-Growth Bounds and Semantic Agreement
@@ -94,7 +95,7 @@ private theorem length_encCore_growth {s s' : CorePKEState} {inCap outCap encCap
     · obtain ⟨hpk, hm⟩ := hs'.p1_len pk' m h
       have : (encSilentOption (encProd encBits encBits) (some (pk', m))).length =
           (encProd encBits encBits (pk', m)).length + 1 := rfl
-      rw [this, length_encProd]; simp only [encBits_apply]; omega
+      enc_len [this]
   have hr0 := hs'.r0_len; have hr1 := hs'.r1_len; omega
 
 private theorem length_encOption_ready0_pk (w : List Bool) :
@@ -120,9 +121,7 @@ private theorem length_encPKETable_insert (tbl : List (List Bool × List Bool))
       (encPKETable tbl).length + (4 * c.length + 2 * m.length + 5) := by
   unfold insertTableIfAbsent; split_ifs
   · omega
-  · simp only [encPKETable, encList_cons, List.length_append, length_delimit, length_encProd,
-      encBits_apply]
-    omega
+  · enc_len [encPKETable]
 
 private theorem coreBound_setReady0 {inC outC : ℕ} {s : CorePKEState} (hs : CoreBound inC outC s)
     (r0' : PKEReady0) (ki' : Bool)
@@ -194,7 +193,7 @@ private theorem corePartyStep_bound {inC outC : ℕ} {s : CorePKEState} (hs : Co
       have hpm : pk'.length ≤ inC ∧ m.length ≤ inC := by
         have h1 : (pkeInputPort.query (.encrypt pk' m)).length =
             (encProd encBits encBits (pk', m)).length + 2 := rfl
-        rw [length_encProd] at h1; simp only [encBits_apply] at h1; omega
+        enc_len at h1
       simp only [corePartyStep, one_ne_zero, ↓reduceIte]; split_ifs
       · exact ⟨{ hs with p1_len := fun _ _ h => (by cases h; exact hpm) },
           by rw [hNoneLen]; omega, rfl, rfl⟩
@@ -220,21 +219,20 @@ private theorem coreDeliver0_bound {decBound : ℕ → List Bool → ℕ} {κ in
   have hAckLen : pkeAckWord.length = 1 := rfl
   unfold coreDeliver0 at hres
   rcases hp : s.pending0 with _ | (_ | c)
-  · rw [hp] at hres; obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+  · supp_cases hres [hp]
     exact ⟨hs, by dsimp only; omega, by dsimp only; omega⟩
-  · rw [hp] at hres; obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+  · supp_cases hres [hp]
     exact coreBound_setReady0 hs (.publicKey pk) true
       (by rw [length_encOption_ready0_pk]; exact hpk)
   · rw [hp] at hres; dsimp only at hres; have hc : c.length ≤ inC := hs.p0_dec c hp
     split_ifs at hres with hhit hki
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+    · supp_cases hres
       exact coreBound_setReady0 hs (.decryptTable c) s.keyInstalled
         (by rw [length_encOption_ready0_tab]; omega)
-    · rw [OracleComp.mem_supportWith_map_iff] at hres; rcases hres with ⟨u, hu, rfl⟩
-      rw [OracleComp.mem_supportWith_map_iff] at hu; rcases hu with ⟨w, _, rfl⟩
+    · supp_cases hres with ⟨_, ⟨w, -, rfl⟩, rfl⟩
       exact coreBound_setReady0 hs (.plaintext _) s.keyInstalled
         (by rw [length_encOption_ready0_pl]; exact hdec c hc w)
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+    · supp_cases hres
       exact coreBound_setReady0 hs (.plaintext none) s.keyInstalled
         (by rw [length_encOption_ready0_pl]; change ([] : List Bool).length + 3 ≤ _; simp; omega)
 
@@ -273,18 +271,16 @@ private theorem coreDeliver1_bound {E : WordPKEScheme} {κ inC outC : ℕ} {pk :
   have hAckLen : pkeAckWord.length = 1 := rfl
   unfold coreDeliver1 at hres
   rcases hp : s.pending1 with _ | ⟨pk', m⟩
-  · rw [hp] at hres; obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+  · supp_cases hres [hp]
     exact ⟨hs, by dsimp only; omega, by dsimp only; omega⟩
   · rw [hp] at hres; dsimp only at hres; obtain ⟨hpk', hm⟩ := hs.p1_len pk' m hp
     by_cases hhon : (s.keyInstalled && (pk == pk')) = true
-    · simp only [hhon, ↓reduceIte] at hres
-      rw [OracleComp.mem_supportWith_map_iff] at hres; rcases hres with ⟨c, hc, rfl⟩
+    · supp_cases hres [hhon, ↓reduceIte] with ⟨c, hc, rfl⟩
       rw [← OracleComp.support, ProbOracleComp.support_sample] at hc
       have hcl := henc pk' m _ c hpk' hm (by cases useDummy <;> simp) hc
       obtain ⟨hs', hcg⟩ := coreBound_coreInject hs hm hcl (.inl (), [])
       exact ⟨hs', by dsimp only; omega, hcg⟩
-    · simp only [hhon, Bool.false_eq_true, ↓reduceIte] at hres
-      rw [OracleComp.mem_supportWith_map_iff] at hres; rcases hres with ⟨c, hc, rfl⟩
+    · supp_cases hres [hhon, Bool.false_eq_true, ↓reduceIte] with ⟨c, hc, rfl⟩
       rw [← OracleComp.support, ProbOracleComp.support_sample] at hc
       have hcl := henc pk' m m c hpk' hm (Or.inl rfl) hc
       let s' : CorePKEState := { s with pending1 := none, ready1 := some (.ciphertext c) }
@@ -393,7 +389,7 @@ theorem coreExecStep_bound_and_growth {E : WordPKEScheme} (hPPT : E.IsPPT)
     have hcl : c.length ≤ encCap κ inC :=
       hpow (by simpa [length_encProd] using hce (κ, pk', msg) c hc) (by omega)
     omega
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+  · supp_cases hres
     have hpLen : (pkePartyPort.query (pkePartyPort.queryDecoder.decode req.2)).length ≤ inC :=
       (hpow (by simpa using hcp req.2) (by omega)).trans (le_trans (Nat.le_add_right _ _) hin)
     have hnLen : (pkeRealNetPort.query (pkeRealNetPort.queryDecoder.decode req.2)).length ≤ inC :=

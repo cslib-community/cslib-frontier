@@ -11,9 +11,9 @@ public import CslibFrontier.Crypto.Computational.LWE.Module
 public import CslibFrontier.Crypto.Computational.MLDSA.Basic
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 
@@ -285,15 +285,14 @@ theorem succProbability_koaGame_le_selfTargetGame (hP : P.Valid) (keys : PMF (Pu
     (koaGame P keys H adv).succProbability ≤
       (selfTargetGame P keys (selfTargetHash P H) (max P.γ₁ P.γ₂)
         (selfTargetReduction P adv)).succProbability := by
-  refine Game.succProbability_mono
-    (Probability.PMF.bind_apply_mono_on_support _ _ fun pk _ => ?_)
+  refine Game.succProbability_bind_mono_on_support _ fun pk _ => ?_
   simp only [koaExperiment, selfTargetExperiment, selfTargetReduction, bind_assoc, pure_bind,
     ProbComp.eval_bind, ProbComp.eval_pure]
-  refine Probability.PMF.bind_apply_mono_on_support _ _ fun ⟨msg, σ⟩ _ => ?_
+  refine Game.succProbability_bind_mono_on_support _ fun ⟨msg, σ⟩ _ => ?_
   by_cases hv : verify P H pk msg σ = true
   · rw [hv, decide_eq_true (isSelfTargetSolution_of_verify hP hv)]
   · rw [Bool.not_eq_true] at hv
-    simp [hv]
+    simp [Game.succProbability, hv]
 
 /-- **Finite key-only bound in the uncompressed, fixed-hash model.** Against its honest keys, the
 success probability of a key-only forger is at most the Module-LWE advantage of

@@ -40,8 +40,6 @@ theorems without `isElem`, `hisElem`, or `hmem` parameters.
   `isElem` premises.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2On_cramerShoup`: native
   `Encryption.INDCCA2On` security without external `isElem` premises.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2MultiOn_cramerShoup`: batch-challenge
-  multi-challenge `Encryption.INDCCA2MultiOn` security without external `isElem` premises.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup`: interleaved
   multi-challenge `Encryption.INDCCA2InterleavedOn` security without external `isElem` premises.
 
@@ -158,32 +156,6 @@ theorem DDH.indcca2On_cramerShoup
       (F.cramerShoupDecryptOpt H d) :=
   hDDH.indcca2On_cramerShoup hH F.computableInPolyTime_isElem hd hkeyLen F.isElem_eq_true_iff hCR
     hm0 hm hinv
-
-/-- **Multiplicative Cramer–Shoup is CCA secure in the batch-challenge game** ([BonehShoup2023],
-Exercise 12.27, printed pp. 521–522, proved by the method of Theorem 12.9, printed pp. 489–493,
-and the batch-challenge specialization of Theorem 12.1, printed p. 468) under DDH and collision
-resistance of $H'$ on its well-formed inputs $\mathbb{G}^3 \times \mathcal{D}$, here with
-$\mathcal{D} = \{[]\}$: `PrimeOrderGroupFamily.DDH.indcca2MultiOn_cramerShoup` over a
-`DecodablePrimeOrderGroupFamily`. -/
-theorem DDH.indcca2MultiOn_cramerShoup
-    {F : DecodablePrimeOrderGroupFamily}
-    {H : F.withKey.Desc × List Bool → List Bool}
-    {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
-    (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
-    (hDDH : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
-    (hCR : CollisionResistantForOn F.withKey.encDesc
-      (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) (F.withKey.cramerShoupHashMod H)
-      (fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey F.isElem)))
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
-    (hm : ∀ n, m n ≤ F.order (d n))
-    (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
-    INDCCA2MultiOn (F.cramerShoupValid d) encBits encBits
-      (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
-      (F.cramerShoupDecryptOpt H d) :=
-  hDDH.indcca2MultiOn_cramerShoup hH F.computableInPolyTime_isElem hd hkeyLen F.isElem_eq_true_iff
-    hCR hm0 hm hinv
 
 /-- **Multiplicative Cramer–Shoup is CCA secure** ([BonehShoup2023], Exercise 12.27, printed
 pp. 521–522, in the fully adaptive multi-challenge Attack Game 12.1, printed p. 467, proved by the

@@ -8,9 +8,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Derivative
-import Mathlib.Algebra.Polynomial.Div
-import Mathlib.Algebra.Polynomial.BigOperators
 public import Mathlib.Data.Nat.Factorial.Basic
+import CslibFrontier.Tactic.NatDegree
+import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Tactic.Ring
 
 /-!
@@ -40,11 +40,8 @@ variable {K : Type*} [Field K]
 /-- Truncating the exponential at power `D` multiplies the degree bound by `D`. -/
 theorem natDegree_finiteExponential_le (D : ℕ) (G : K[X]) :
     (finiteExponential D G).natDegree ≤ D * G.natDegree := by
-  apply natDegree_sum_le_of_forall_le
-  intro j hj
-  exact (natDegree_C_mul_le _ _).trans
-    (natDegree_pow_le.trans
-      (Nat.mul_le_mul_right G.natDegree (Nat.le_of_lt_succ (Finset.mem_range.mp hj))))
+  nat_degree [finiteExponential]
+  exact Nat.mul_le_mul_right _ (Nat.le_of_lt_succ (Finset.mem_range.mp ‹_›))
 
 private theorem inverse_factorial_succ (j : ℕ) (hj : (j + 1 : ℕ) ≠ (0 : K)) :
     (((j + 1).factorial : K)⁻¹) * (j + 1 : ℕ) = ((j.factorial : K)⁻¹) := by

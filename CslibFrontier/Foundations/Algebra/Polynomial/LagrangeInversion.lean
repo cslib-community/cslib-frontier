@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Derivative
 public import Mathlib.Algebra.Polynomial.Div
 public import Mathlib.RingTheory.Ideal.Operations
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -133,9 +134,7 @@ theorem sum_coeff_X_sub_mul (G K : R[X]) (N : ℕ) :
       ∑ n ∈ range N, (K * G ^ (n + 1)).coeff n := by
     rw [sum_range_succ', coeff_X_mul_zero, add_zero]
     exact sum_congr rfl fun n _ => coeff_X_mul _ _
-  simp only [hterm, sum_sub_distrib]
-  rw [h1, sum_range_succ (fun n => (K * G ^ (n + 1)).coeff n)]
-  ring
+  sum_ring [hterm, sum_sub_distrib, h1, sum_range_succ (fun n => (K * G ^ (n + 1)).coeff n)]
 
 /-! ### The constant -/
 

@@ -20,15 +20,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Shared word-level Attack Game 6.2 adapters and Theorem 6.1 reduction
@@ -79,17 +78,18 @@ open Probability Turing.MultiTapeTM
 /-- Word-level adversary for Attack Game 6.2: given unary security parameter `n` and auxiliary
 input, interacts with a `Bool`-tagged word channel (`false` for signing, `true` for verification)
 and returns `Unit`. -/
-abbrev VqForger : Type := ℕ → List Bool → WordOracleComp Bool Unit
+abbrev VqForger : Type := ℕ → List Bool → FunctionOracleComp Bool Unit
 
 /-- Pathwise budget of at most `Q_s` signing queries (`(false, msg)`) on a `Bool`-tagged word
 channel. -/
-abbrev IsWordSigningQueryBounded {α : Type} (program : WordOracleComp Bool α) (Q_s : ℕ) : Prop :=
+abbrev IsWordSigningQueryBounded {α : Type} (program : FunctionOracleComp Bool α)
+    (Q_s : ℕ) : Prop :=
   OracleComp.IsCostBounded
     (Sum.elim (fun _ => 0) (fun req => if req.1 then 0 else 1)) program Q_s
 
 /-- Pathwise budget of at most `Q_v` verification queries (`(true, raw)`) on a `Bool`-tagged word
 channel. -/
-abbrev IsWordVerificationQueryBounded {α : Type} (program : WordOracleComp Bool α)
+abbrev IsWordVerificationQueryBounded {α : Type} (program : FunctionOracleComp Bool α)
     (Q_v : ℕ) : Prop :=
   OracleComp.IsCostBounded
     (Sum.elim (fun _ => 0) (fun req => if req.1 then 1 else 0)) program Q_v
@@ -119,20 +119,20 @@ theorem IsWordVerificationQueryBounded.query_verify (raw : List Bool) :
   ProbOracleComp.isCostBounded_query _ (true, raw)
 
 /-- A total external query budget bounds the number of signing queries. -/
-theorem IsWordSigningQueryBounded.of_isQueryBounded {α : Type} {program : WordOracleComp Bool α}
+theorem IsWordSigningQueryBounded.of_isQueryBounded {α : Type} {program : FunctionOracleComp Bool α}
     {Q : ℕ} (h : program.IsQueryBounded Q) : IsWordSigningQueryBounded program Q :=
   h.of_le fun q => by rcases q with k | ⟨⟨⟩, raw⟩ <;> simp
 
 /-- A total external query budget bounds the number of verification queries. -/
 theorem IsWordVerificationQueryBounded.of_isQueryBounded {α : Type}
-    {program : WordOracleComp Bool α} {Q : ℕ} (h : program.IsQueryBounded Q) :
+    {program : FunctionOracleComp Bool α} {Q : ℕ} (h : program.IsQueryBounded Q) :
     IsWordVerificationQueryBounded program Q :=
   h.of_le fun q => by rcases q with k | ⟨⟨⟩, raw⟩ <;> simp
 
 /-- Separate word signing and verification query budgets yield a total external query budget of
 `Q_s + Q_v`. -/
 theorem IsQueryBounded.of_word_signing_and_verification {α : Type}
-    {program : WordOracleComp Bool α} {Q_s Q_v : ℕ}
+    {program : FunctionOracleComp Bool α} {Q_s Q_v : ℕ}
     (hs : IsWordSigningQueryBounded program Q_s)
     (hv : IsWordVerificationQueryBounded program Q_v) :
     program.IsQueryBounded (Q_s + Q_v) :=
@@ -268,7 +268,7 @@ private enc_structure encVqPlantedState :
 /-! ### Attack Game 6.2 to Attack Game 6.1 embedding (`sufToVqForgerOn`, `sufToVqForger`) -/
 
 private def sufToVqStep (tagCap : ℕ → ℕ) (request : Unit × List Bool) :
-    StateT Unit (WordOracleComp Bool) (List Bool) :=
+    StateT Unit (FunctionOracleComp Bool) (List Bool) :=
   fun u =>
     (·, u) <$> (List.take (tagCap request.2.length) <$> ProbOracleComp.query (false, request.2))
 
@@ -312,7 +312,7 @@ theorem isOraclePPT_sufToVqForgerOn {tagBound : ℕ → ℕ → ℕ}
       (initial := fun _ => ())
       (resources := fun caller req => tagBound caller.1 req.length)
       (by fun_prop)
-      (by ppt [sufToVqStep])
+      (by realize_ppt [sufToVqStep])
       (ComputableInPolyTime.const ())
       (fun _ _ => True) (fun _ => trivial) (by fun_prop)
     intro caller request _ _ result hresult
@@ -320,8 +320,7 @@ theorem isOraclePPT_sufToVqForgerOn {tagBound : ℕ → ℕ → ℕ}
     obtain ⟨tag, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
     obtain ⟨rawTag, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
     exact ⟨trivial, List.length_take_le _ _, by simp⟩
-  unfold sufToVqForgerOn
-  exact (hrun.bind (by ppt)).isOraclePPT
+  realize_ppt [sufToVqForgerOn]
 
 /-- `sufToVqForger tagBound adversary` is uniformly strict oracle-PPT whenever `tagBound` is
 polynomial-time computable in unary and `adversary` is oracle-PPT. -/
@@ -387,7 +386,7 @@ private def wordVqToForgerHandler (admit : ℕ → List Bool → Bool) (n : ℕ)
     (replyBound : ℕ → ℕ) (request : Bool × List Bool) :
     StateT
       (ProbOracleComp.PlantedOracleState (List Bool × List Bool) (List (List Bool × List Bool)))
-      (WordOracleComp Unit) (List Bool) :=
+      (FunctionOracleComp Unit) (List Bool) :=
   fun st =>
     if st.planted.hasCaptured then
       if request.1 then pure ([false], st) else pure ([], st)
@@ -465,7 +464,7 @@ private theorem isOraclePPTOn_wordVqToForgerHandler
   have hadm := hadmit.comp' (hpair.fst'.fst'.prod hreq.fst'.snd')
   have hbnd := hbound.comp'
     (hpair.fst'.fst'.prod (ComputableInPolyTime.length_bits.comp' hreq.fst'.snd'))
-  ppt [wordVqToForgerHandler]
+  realize_ppt [wordVqToForgerHandler]
 
 private theorem isOraclePPTOn_run_wordVqToForger
     {admit : ℕ → List Bool → Bool}
