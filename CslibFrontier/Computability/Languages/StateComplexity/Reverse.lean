@@ -665,8 +665,8 @@ namespace NFA
 
 variable {α : Type u} {σ : Type v}
 
-/-- **Subset construction bound** [Yu1997, §5.1.2, p. 102]: the language of an NFA with `n`
-states has state complexity at most `2^n`. -/
+/-- **Subset construction bound** [Yu1997, §2.2, Lemma 2.2; §5.1.2, p. 102]: the language of an
+NFA with `n` states has state complexity at most `2^n`. -/
 theorem stateComplexity_accepts_le [Fintype σ] (N : NFA α σ) :
     N.accepts.stateComplexity ≤ 2 ^ Fintype.card σ := by
   classical
@@ -679,17 +679,38 @@ namespace Language
 
 open DFA.RevWitness in
 /-- **Tightness of the subset construction** [Yu1997, §5.1.2, p. 102]: over an alphabet with
-three distinct letters, for every `n ≥ 2` some NFA with `n` states accepts a language of state
-complexity `2^n`. As Yu remarks, it is the reversal of the reversal witness. -/
+three distinct letters, for every `n ≥ 1` some NFA with `n` states and a single start state, as in
+the chapter's definition, accepts a language of state complexity `2^n`. For `n ≥ 2` it is, as Yu
+remarks, the reversal of the reversal witness; for `n = 1` it accepts only the empty word. -/
 theorem exists_nfa_stateComplexity_eq {α : Type u} {a b c : α} (hab : a ≠ b) (hca : c ≠ a)
-    (hcb : c ≠ b) {n : ℕ} (hn : 2 ≤ n) :
-    ∃ N : NFA α (Fin n), N.accepts.stateComplexity = 2 ^ n := by
+    (hcb : c ≠ b) {n : ℕ} (hn : 1 ≤ n) :
+    ∃ N : NFA α (Fin n), (∃ q₀, N.start = {q₀}) ∧ N.accepts.stateComplexity = 2 ^ n := by
   classical
-  refine ⟨(dfa a b hn).toNFA.reverse, ?_⟩
-  have : (dfa a b hn).toNFA.reverse.accepts = (dfa a b hn).accepts.reverse := by
-    ext x
-    rw [NFA.mem_accepts_reverse, DFA.toNFA_correct]
-    exact Iff.rfl
-  rw [this, stateComplexity_reverse_dfa hab hca hcb]
+  obtain rfl | h2 := eq_or_lt_of_le hn
+  · let N : NFA α (Fin 1) := { step := fun _ _ => ∅, start := {0}, accept := {0} }
+    have hmem : ∀ x, x ∈ N.accepts ↔ x = [] := by
+      have hempty : ∀ x, N.evalFrom ∅ x = ∅ := fun x => by
+        induction x with
+        | nil => rfl
+        | cons c x ih => rw [NFA.evalFrom_cons, NFA.stepSet_empty, ih]
+      rintro (_ | ⟨c, x⟩)
+      · simp [N, NFA.mem_accepts]
+      · rw [NFA.mem_accepts, NFA.evalFrom_cons,
+          show N.stepSet N.start c = ∅ by simp [N, NFA.stepSet], hempty]
+        simp
+    refine ⟨N, ⟨0, rfl⟩, le_antisymm (by simpa using N.stateComplexity_accepts_le) ?_⟩
+    have := le_stateComplexity_of_injective (L := N.accepts)
+      (fun t : Bool => if t then [] else [a]) fun t t' h => by
+        have key : ∀ t : Bool, [] ∈ N.accepts.leftQuotient (if t then [] else [a]) ↔ t = true := by
+          intro t
+          cases t <;> simp [mem_leftQuotient, hmem]
+        have ht := key t
+        rw [Function.comp_apply, Function.comp_apply] at h
+        rw [h] at ht
+        exact Bool.eq_iff_iff.mpr (ht.symm.trans (key t'))
+    simpa using this
+  · refine ⟨(dfa a b h2).toNFA.reverse, ⟨last h2, rfl⟩, ?_⟩
+    rw [← NFA.toDFA_correct, DFA.toNFA_reverse_toDFA_accepts,
+      stateComplexity_reverse_dfa hab hca hcb]
 
 end Language
