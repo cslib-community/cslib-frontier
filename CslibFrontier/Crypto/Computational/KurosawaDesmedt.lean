@@ -415,9 +415,7 @@ variable {d}
   let t := tagNat (d, u₁, u₂)
   F.add (d, F.smul (d, sk.x₁ + t * sk.y₁, u₁), F.smul (d, sk.x₂ + t * sk.y₂, u₂))
 
-/-- `encodePublicKey` agrees with `encPublicKeyWords ∘ PublicKey.toWords` on encoded
-group elements. -/
-theorem encodePublicKey_eq_encode (d : F.Desc) (u : F.Carrier d) (sk : SecretKeyNat) :
+private theorem encodePublicKey_eq_encode (d : F.Desc) (u : F.Carrier d) (sk : SecretKeyNat) :
     encodePublicKey F d (F.encode d u) sk =
       encPublicKeyWords (publicKey (sk.toSecretKey d) u).toWords := by
   simp only [encodePublicKey, publicKey, PublicKey.toWords, SecretKeyNat.toSecretKey,

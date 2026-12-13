@@ -193,8 +193,6 @@ theorem exists_withinControlProfile_kdCPAToDDH
         WithinChallengeControl F n B A →
         WithinDDHControl F n (samplePrepareControlProfile kGlue sGlue c d B)
           (kdCPAToDDH F (tagOfNat F tagNat) A) := by
-  let samp : F.DDHInput → ProbComp SecretKeyNat :=
-    fun x => sampleSecretKeyNatProb F x.secParam x.groupParameters
   let prep : F.DDHInput × SecretKeyNat → ChallengeInput F := fun p =>
     { secParam := p.1.secParam, groupParameters := p.1.groupParameters,
       pk := publicKey (p.2.toSecretKey p.1.groupParameters) p.1.leftPublic,
@@ -581,7 +579,7 @@ private theorem eval_uniform_decide_eq_zero (F : PrimeOrderGroupFamily) (d : F.D
   by_cases ha : a = 0 <;> simp [ha]
 
 /-- **Concrete finite-order sharpness lower bound** for `kdKEM.cpaExperiment`: testing
-`u₁ = 0 ∧ key = 0` via `kdZeroCiphertextAdv F` achieves exact advantage
+`u₁ = 0 ∧ key = 0` via `kdZeroCiphertextAdv F` achieves advantage at least
 `(F.order d)⁻¹ - (F.order d)⁻¹ * (F.order d)⁻¹ > 0` for every prime-order group `d` (witnessing
 why the `(F.order d)⁻¹` loss in `advantage_kdKEM_cpaExperiment_le` is unavoidable). -/
 theorem advantage_kdKEM_zeroCiphertext_ge (F : PrimeOrderGroupFamily) (d : F.Desc)
