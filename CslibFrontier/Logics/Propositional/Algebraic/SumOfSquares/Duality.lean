@@ -619,35 +619,6 @@ private theorem eqSpan_mem_cone (I : Set (MvPolynomial σ ℝ)) {E : Set (MvPoly
     · exact ⟨by rw [show a • x = (-a) • (-x) by simp]; exact smul_mem_cone (by linarith) ih.2,
         by rw [show -(a • x) = (-a) • x by simp]; exact smul_mem_cone (by linarith) ih.1⟩
 
-private theorem orderUnit_of_monomial_two_sided {I E : Set (MvPolynomial σ ℝ)} {d d₀ : ℕ}
-    (hmon : ∀ m : σ →₀ ℕ, m.degree ≤ d₀ →
-      ∃ M : ℝ, C M + monomial m 1 ∈ cone I E d ∧ C M - monomial m 1 ∈ cone I E d)
-    {p : MvPolynomial σ ℝ} (hp : p.totalDegree ≤ d₀) :
-    ∃ M : ℝ, C M - p ∈ cone I E d := by
-  classical
-  have hterm (m : σ →₀ ℕ) (hm : m ∈ p.support) :
-      ∃ M : ℝ, C M - p.coeff m • monomial m 1 ∈ cone I E d := by
-    obtain ⟨M₀, hpos, hneg⟩ := hmon m ((le_totalDegree hm).trans hp)
-    refine ⟨|p.coeff m| * M₀, ?_⟩
-    rcases le_total 0 (p.coeff m) with hc | hc
-    · rw [abs_of_nonneg hc, show C (p.coeff m * M₀) - p.coeff m • monomial m 1 =
-          p.coeff m • (C M₀ - monomial m 1) by simp only [smul_sub, smul_eq_C_mul, map_mul]]
-      exact smul_mem_cone hc hneg
-    · rw [abs_of_nonpos hc, show C (-p.coeff m * M₀) - p.coeff m • monomial m 1 =
-          (-p.coeff m) • (C M₀ + monomial m 1) by
-        simp only [smul_add, smul_eq_C_mul, map_mul, map_neg]; ring]
-      exact smul_mem_cone (by linarith) hpos
-  choose Mf hMf_cone using fun m : p.support => hterm m.val m.property
-  refine ⟨∑ m ∈ p.support.attach, Mf m, ?_⟩
-  have hdiff : C (∑ m ∈ p.support.attach, Mf m) - p =
-      ∑ m ∈ p.support.attach, (C (Mf m) - p.coeff m.val • monomial m.val 1) := by
-    rw [Finset.sum_sub_distrib, map_sum]
-    congr 1
-    conv_lhs => rw [p.as_sum, ← Finset.sum_attach p.support fun m => monomial m (p.coeff m)]
-    exact Finset.sum_congr rfl fun m _ => by rw [smul_monomial, smul_eq_mul, mul_one]
-  rw [hdiff]
-  exact sum_mem_cone _ fun m _ => hMf_cone m
-
 private theorem mem_cone_sup_of_even_factors {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
     (hdeg : Even d ∨ ∀ f ∈ I, Even f.totalDegree) {p : MvPolynomial σ ℝ}
     (hp : p ∈ cone I E d) : p ∈ eqSpan E d ⊔ restrictTotalDegree σ ℝ (2 * (d / 2)) := by
@@ -681,43 +652,19 @@ private theorem exists_peel_of_degree_eq_succ {m : σ →₀ ℕ} {n : ℕ}
   obtain ⟨m', rfl⟩ := le_iff_exists_add.1 hgm
   exact ⟨v, m', rfl, by rw [map_add, Finsupp.degree_single] at hm; omega⟩
 
-private theorem box_monomial_mem_cone {I E : Set (MvPolynomial σ ℝ)}
-    (hbox : ∀ v : σ, X v ∈ I ∧ 1 - X v ∈ I) :
-    ∀ n : ℕ, ∀ m : σ →₀ ℕ, m.degree = n →
-      monomial m 1 ∈ cone I E n ∧ 1 - monomial m 1 ∈ cone I E n
-  | 0, m, hm => by
-    obtain rfl := (Finsupp.degree_eq_zero_iff m).1 hm
-    exact ⟨by simpa using one_mem_cone, by simpa using zero_mem_cone⟩
-  | n + 1, m, hm => by
-    obtain ⟨v, m', hm_split, hm'_sum⟩ := exists_peel_of_degree_eq_succ hm
-    obtain ⟨hpos, hneg⟩ := box_monomial_mem_cone hbox n m' hm'_sum
-    have hmon : monomial m (1 : ℝ) = X v * monomial m' 1 := by
-      rw [hm_split, X, monomial_mul_monomial, one_mul]
-    have hXdeg : (X v : MvPolynomial σ ℝ).totalDegree + n ≤ n + 1 := by
-      have := totalDegree_X (R := ℝ) v; omega
-    have h1Xdeg : (1 - X v : MvPolynomial σ ℝ).totalDegree ≤ n + 1 := by total_degree
-    rw [hmon]
-    refine ⟨cone_mono le_rfl le_rfl hXdeg (mul_mem_cone_of_mem_I (hbox v).1 hpos), ?_⟩
-    rw [show (1 : MvPolynomial σ ℝ) - X v * monomial m' 1 =
-        (1 - X v) + X v * (1 - monomial m' 1) by ring]
-    exact add_mem_cone (mem_cone_of_mem_I (hbox v).2 h1Xdeg)
-      (cone_mono le_rfl le_rfl hXdeg (mul_mem_cone_of_mem_I (hbox v).1 hneg))
-
 /-- **Box-constraint exact Positivstellensatz refutation duality:** over an arbitrary variable type
 `σ`, if `X v ∈ I` and `1 - X v ∈ I` for every `v : σ`, then in every degree `d : ℕ`, a degree-`d`
 Positivstellensatz pseudo-expectation exists iff `(I, E)` has no degree-`d` refutation. -/
 theorem exists_pseudoExpectation_iff_of_box
     {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
     (hbox : ∀ v : σ, X v ∈ I ∧ 1 - X v ∈ I) :
-    Nonempty (PseudoExpectation I E d) ↔ ¬ RefutableInDegree I E d := by
-  refine exists_pseudoExpectation_iff_of_orderUnit (restrictTotalDegree σ ℝ d)
+    Nonempty (PseudoExpectation I E d) ↔ ¬ RefutableInDegree I E d :=
+  exists_pseudoExpectation_iff_of_orderUnit (restrictTotalDegree σ ℝ d)
     (fun _ hp => (mem_restrictTotalDegree σ d _).2 (totalDegree_le_of_mem_cone hp))
-    fun w hw => orderUnit_of_monomial_two_sided (fun m hm => ?_)
-      ((mem_restrictTotalDegree σ d w).1 hw)
-  obtain ⟨hpos, hneg⟩ := box_monomial_mem_cone (E := E) hbox m.degree m rfl
-  exact ⟨1, by
-    simpa only [map_one] using add_mem_cone one_mem_cone (cone_mono le_rfl le_rfl hm hpos),
-    by simpa only [map_one] using cone_mono le_rfl le_rfl hm hneg⟩
+    fun w hw =>
+      let ⟨M, _, hM⟩ := exists_nonneg_const_sub_mem_cone_of_box (E := E) (p := w)
+        fun _ _ v _ => hbox v
+      ⟨M, cone_mono le_rfl le_rfl ((mem_restrictTotalDegree σ d w).1 hw) hM⟩
 
 /-- **CNF Positivstellensatz refutation duality:** over an arbitrary variable type `σ`, for every
 CNF `φ`, arbitrary equations `E` (such as `booleanAxioms σ ℝ`), and every degree `d : ℕ`, a
@@ -798,10 +745,9 @@ private theorem sq_bounded_orderUnit {I E : Set (MvPolynomial σ ℝ)} {d : ℕ}
     ∀ w ∈ eqSpan E d ⊔ restrictTotalDegree σ ℝ (2 * (d / 2)),
       ∃ M : ℝ, C M - w ∈ cone I E d := fun w hw => by
   rcases Submodule.mem_sup.1 hw with ⟨e, he, p, hp, rfl⟩
-  obtain ⟨M, hMp⟩ : ∃ M : ℝ, C M - p ∈ cone I E d :=
-    orderUnit_of_monomial_two_sided
-      (fun _ hm => sq_bounded_monomial_two_sided (Nat.mul_div_le d 2) hsq hm)
-      ((mem_restrictTotalDegree σ (2 * (d / 2)) p).1 hp)
+  obtain ⟨M, _, hMp⟩ := exists_nonneg_const_sub_mem_cone_of_monomial_two_sided (I := I) (E := E)
+    (d := d) (p := p) fun m hm => sq_bounded_monomial_two_sided (Nat.mul_div_le d 2) hsq
+      ((le_totalDegree hm).trans ((mem_restrictTotalDegree σ (2 * (d / 2)) p).1 hp))
   exact ⟨M, by
     rw [show C M - (e + p) = -e + (C M - p) by ring]
     exact add_mem_cone (eqSpan_mem_cone I he).2 hMp⟩

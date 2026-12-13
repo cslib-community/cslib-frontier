@@ -70,7 +70,7 @@ omit [DecidableEq V] in
 /-- Halving `0 ≥ 1` plus twice `I` gives `0 ≥ 1` plus `I`. -/
 theorem div_two_contra_add_two_nsmul (I : Ineq V) :
     (contra + 2 • I).div 2 = contra + I := by
-  refine div_eq_of Nat.two_pos ?_ ?_ ?_
+  refine div_eq_of ?_ ?_ ?_
   · ext v
     simp [coeff_nsmul]
   all_goals

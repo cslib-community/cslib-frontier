@@ -92,12 +92,12 @@ theorem threeVertexAdj_reach :
         (2 ^ Nat.clog 2 3)) 0 2 ≠ 0 ∧
       (reflAdjMat (R := ZMod (2 ^ reachBitWidth 3)) threeVertexAdj ^
         (2 ^ Nat.clog 2 3)) 2 0 = 0 := by
-  refine ⟨(reflAdjMat_zmod_pow_ne_zero_iff (by decide) threeVertexAdj 0 2).mpr ?_, ?_⟩
+  refine ⟨(reflAdjMat_zmod_pow_ne_zero_iff threeVertexAdj 0 2).mpr ?_, ?_⟩
   · exact Relation.ReflTransGen.trans
       (.single (by decide : threeVertexAdj 0 1 = true))
       (.single (by decide : threeVertexAdj 1 2 = true))
   · by_contra h
-    have hr := (reflAdjMat_zmod_pow_ne_zero_iff (by decide) threeVertexAdj 2 0).mp h
+    have hr := (reflAdjMat_zmod_pow_ne_zero_iff threeVertexAdj 2 0).mp h
     have hcases : ∀ x : Fin 3,
         Relation.ReflTransGen (fun a b => threeVertexAdj a b = true) 2 x → x = 2 := by
       intro x hx
@@ -105,5 +105,13 @@ theorem threeVertexAdj_reach :
       | refl => rfl
       | @tail b c _ hbc ih => subst ih; simp [threeVertexAdj] at hbc
     exact absurd (hcases 0 hr) (by decide)
+
+example :
+    decide (({ whichTarget := false, sign := false, phase := 0 } : MatPowFrame) =
+      ⟨false, false, 0⟩) = true := rfl
+
+example :
+    decide (({ whichTarget := false, sign := false, phase := 0 } : MatPowFrame) =
+      ⟨true, false, 0⟩) = false := rfl
 
 end CslibFrontierTests.Computability.Catalytic.TransparentProgram

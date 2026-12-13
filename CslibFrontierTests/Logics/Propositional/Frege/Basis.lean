@@ -329,8 +329,7 @@ example :
     simpa only [show c7.resolvent c3 (.inr 0) = [] by decide] using hr
   have her : ER.RefutableInSize φ 9 :=
     ⟨[d], [] :: [c7, c6, c5, c4, c3, c2, c1], hvalid, hp8, List.mem_cons_self, by decide⟩
-  have hunsat : ¬ φ.Satisfiable :=
-    (ER.refutableInSize_sound_and_complete (φ := φ)).1 9 her
+  have hunsat : ¬ φ.Satisfiable := her.not_satisfiable
   exact ⟨hvalid, hres, hp8, List.mem_cons_self, rfl, her, hunsat⟩
 
 /-- Concrete `CF` refutation witness and `Frege → CF` inclusion on
@@ -340,23 +339,18 @@ example :
     CF.RefutableInSize (φ.map Clause.toFormula) 9 ∧
     ¬ ∃ σ : Unit → Bool, ∀ γ ∈ φ.map Clause.toFormula, γ.eval σ = true := by
   intro φ
-  have hfrege : ∃ L : List (Frege.Formula Unit),
-      Frege.IsProof (φ.map Clause.toFormula) L ∧ (⊥ : Frege.Formula Unit) ∈ L ∧
-      Frege.proofSize L ≤ 9 := by
-    have hp1 : Frege.IsProof (φ.map Clause.toFormula) [.imp (.atom ()) ⊥] :=
-      Frege.IsProof.nil.hyp (List.mem_cons_of_mem _ List.mem_cons_self)
-    have hp2 : Frege.IsProof (φ.map Clause.toFormula)
-        [.imp (.imp (.atom ()) ⊥) ⊥, .imp (.atom ()) ⊥] :=
-      hp1.hyp List.mem_cons_self
-    have hp3 : Frege.IsProof (φ.map Clause.toFormula)
-        [⊥, .imp (.imp (.atom ()) ⊥) ⊥, .imp (.atom ()) ⊥] :=
-      hp2.mp (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
-    refine ⟨_, hp3, List.mem_cons_self, ?_⟩
-    decide
+  have hp1 : Frege.IsProof (φ.map Clause.toFormula) [.imp (.atom ()) ⊥] :=
+    Frege.IsProof.nil.hyp (List.mem_cons_of_mem _ List.mem_cons_self)
+  have hp2 : Frege.IsProof (φ.map Clause.toFormula)
+      [.imp (.imp (.atom ()) ⊥) ⊥, .imp (.atom ()) ⊥] :=
+    hp1.hyp List.mem_cons_self
+  have hp3 : Frege.IsProof (φ.map Clause.toFormula)
+      [⊥, .imp (.imp (.atom ()) ⊥) ⊥, .imp (.atom ()) ⊥] :=
+    hp2.mp (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
   have hcf : CF.RefutableInSize (φ.map Clause.toFormula) 9 :=
-    (CF.refutableInSize_sound_and_of_frege (Γ := φ.map Clause.toFormula) (s := 9)).2 hfrege
+    CF.RefutableInSize.of_frege hp3 List.mem_cons_self (by decide)
   have hsound : ¬ ∃ σ : Unit → Bool, ∀ γ ∈ φ.map Clause.toFormula, γ.eval σ = true :=
-    (CF.refutableInSize_sound_and_of_frege (Γ := φ.map Clause.toFormula) (s := 9)).1 hcf
+    hcf.not_exists_eval
   exact ⟨hcf, hsound⟩
 
 /-- Full three-way simulation cycle `ER → EF → CF → ER` instantiated on a concrete unsatisfiable
@@ -378,8 +372,7 @@ example :
       h1.mem (List.mem_cons_of_mem _ List.mem_cons_self)
     exact h2.resolvent () (List.mem_cons_of_mem _ List.mem_cons_self)
       List.mem_cons_self List.mem_cons_self List.mem_cons_self
-  have her0 : ER.RefutableInSize φ 3 :=
-    (ER.refutableInSize_sound_and_complete (φ := φ)).2.1 3 hres
+  have her0 : ER.RefutableInSize φ 3 := ER.RefutableInSize.of_resolution hres
   have hef : EF.RefutableInSize
       ((φ.relabel (Sum.inl : Unit → Unit ⊕ ℕ)).map Clause.toFormula)
       (10 ^ 7 * (3 + 1) ^ 4) := her0.toEF
@@ -612,6 +605,20 @@ example :
     simp only [Γ, List.mem_cons, List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl <;> decide
   exact ⟨h5.toDMFrege hdep, h5.toDMFrege_of_cnf List.mem_cons_self hdep hw⟩
+
+/-- Boundary checks for uncollapsed syntactic gate depth (`DMFormula.depth`),
+`listDepth_cons`/`listDepth_nil`, and flattened `Formula.altDepth` under ordinary `import`. -/
+example :
+    let f : PHP.DMFormula (Fin 2) := .or [.lit 0 true, .and [.lit 1 false, .lit 0 false]]
+    let nested : PHP.DMFormula (Fin 2) := .or [.or [.lit 0 true]]
+    let g : Frege.Formula (Fin 2) := .or (.or (.atom 0) (.atom 1)) (.atom 0)
+    PHP.DMFormula.listDepth ([] : List (PHP.DMFormula (Fin 2))) = 0 ∧
+    PHP.DMFormula.listDepth [.lit (0 : Fin 2) true, f] = 2 ∧
+    nested.depth = 2 ∧
+    Frege.Formula.altDepth g = 1 := by
+  simp [Frege.Formula.altDepth, Frege.Formula.toDM, PHP.DMFormula.mkOr,
+    PHP.DMFormula.flattenOr, PHP.DMFormula.disjuncts,
+    PHP.DMFormula.depth_or_cons, PHP.DMFormula.depth_and_cons]
 
 end CslibFrontierTests.Logics.Propositional.Frege.TreeKEval
 end

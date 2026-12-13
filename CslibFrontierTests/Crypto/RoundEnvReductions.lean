@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridProg
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.DDHProb
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.KDF
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Mixture
+import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainChallenge
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Games
 
 /-!

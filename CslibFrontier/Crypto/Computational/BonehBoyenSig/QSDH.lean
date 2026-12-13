@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -22,8 +23,10 @@ import CslibFrontier.Tactic.RealizePPT
 Word-level modulo-`q` monic linear products (`polyProd`, built from
 `PrimeOrderGroupFamily.polyMulLinear`), synthetic division by `X + m` (`polyDivLinear`, evaluated
 via `Polynomial.evalCoeffList`), and the degree-bounded `q`-Strong Diffie–Hellman (`q`-SDH) game
-and assumption `QSDHHard`. Clamped power-table evaluation `PrimeOrderGroupFamily.evalPowers` lives
-in `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`.
+and assumption `QSDHHard`. Encoded generator power tables `PrimeOrderGroupFamily.powerTable` live
+in `CslibFrontier.Crypto.Computational.DiffieHellman.PowerTable`, and clamped power-table
+evaluation `PrimeOrderGroupFamily.evalPowers` lives in
+`CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`.
 
 ## Main definitions
 
@@ -31,8 +34,8 @@ in `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`.
   products and synthetic division by `X + m`.
 * `Cslib.Crypto.BonehBoyenSig.QSDHInput`, `encQSDHInput`, `QSDHAdversary`: word-level `q`-SDH
   instance bundle and strict-PPT adversary interface.
-* `Cslib.Crypto.BonehBoyenSig.qsdhGame`, `QSDHHard`: the `q`-SDH experiment and asymptotic
-  hardness predicate.
+* `Cslib.Crypto.BonehBoyenSig.qsdhGame`, `QSDHHard`, `qsdhGuessGen`: the `q`-SDH experiment,
+  asymptotic hardness predicate, and trivial `0`-SDH generator-guessing adversary.
 
 ## Main results
 
@@ -42,6 +45,9 @@ in `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`.
 * `Cslib.Crypto.BonehBoyenSig.computableInPolyTime_polyProd`,
   `Cslib.Crypto.BonehBoyenSig.computableInPolyTime_polyDivLinear`: uniform plain polynomial-time
   certificates.
+* `Cslib.Crypto.BonehBoyenSig.isPPT_qsdhGuessGen`,
+  `Cslib.Crypto.BonehBoyenSig.qsdhGame_qsdhGuessGen_apply_true`: uniform strict-PPT certificate
+  and exact `E_{d ← setup n}[1 / order d]` winning probability of `qsdhGuessGen`.
 -/
 
 public section
@@ -49,7 +55,7 @@ public section
 namespace Cslib.Crypto.BonehBoyenSig
 
 open Probability Turing.MultiTapeTM
-open scoped NNReal
+open scoped ENNReal NNReal
 
 /-! ### Polynomial products and synthetic division modulo `q` -/
 
@@ -132,50 +138,66 @@ private theorem polyDivLinear_foldl_inv {q m : ℕ} (hq : 0 < q) (pre : List ℕ
     refine ⟨hstep.1, hstep.2.1, ?_⟩
     simpa [List.length_cons, Nat.add_assoc, Nat.add_left_comm, Nat.add_comm] using hstep.2.2
 
-private def hornerZMod (q : ℕ) (x : ZMod q) (rs : List ℕ) (init : ZMod q) : ZMod q :=
-  List.foldl (fun (acc : ZMod q) (c : ℕ) => x * acc + (c : ZMod q)) init rs
+private noncomputable def hornerPoly (q : ℕ) (rs : List ℕ) (init : Polynomial (ZMod q)) :
+    Polynomial (ZMod q) :=
+  List.foldl (fun acc (c : ℕ) => Polynomial.X * acc + Polynomial.C (c : ZMod q)) init rs
 
-private theorem hornerZMod_reverse (q : ℕ) (x : ZMod q) (cs : List ℕ) :
-    hornerZMod q x cs.reverse 0 = Polynomial.evalCoeffList x (cs.map Nat.cast) := by
+private theorem hornerPoly_reverse (q : ℕ) (cs : List ℕ) :
+    hornerPoly q cs.reverse 0 = Polynomial.ofCoeffList (cs.map (Nat.cast : ℕ → ZMod q)) := by
   induction cs with
-  | nil => rfl
+  | nil => simp [hornerPoly]
   | cons c cs ih =>
     rw [List.reverse_cons]
-    unfold hornerZMod
+    unfold hornerPoly
     rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
-    change x * hornerZMod q x cs.reverse 0 + (c : ZMod q) =
-      (c : ZMod q) + x * Polynomial.evalCoeffList x (cs.map Nat.cast)
-    rw [ih, add_comm]
+    change Polynomial.X * hornerPoly q cs.reverse 0 + Polynomial.C (c : ZMod q) =
+      Polynomial.ofCoeffList ((c :: cs).map (Nat.cast : ℕ → ZMod q))
+    rw [ih, List.map_cons, Polynomial.ofCoeffList_cons, add_comm]
 
-private theorem polyDivLinear_step_eval {q m : ℕ} (hq : 0 < q) (x : ZMod q)
+private theorem polyDivLinear_step_ofCoeffList {q m : ℕ} (hq : 0 < q)
     (quot : List ℕ) (r c : ℕ) :
     let st := polyDivLinearStep (q, m) (quot, r) c
-    (x + (m : ZMod q)) * Polynomial.evalCoeffList x (st.1.map Nat.cast) + (st.2 : ZMod q) =
-      x * ((x + (m : ZMod q)) * Polynomial.evalCoeffList x (quot.map Nat.cast) + (r : ZMod q)) +
-        (c : ZMod q) := by
+    (Polynomial.X + Polynomial.C (m : ZMod q)) *
+        Polynomial.ofCoeffList (st.1.map (Nat.cast : ℕ → ZMod q)) +
+        Polynomial.C (st.2 : ZMod q) =
+      Polynomial.X * ((Polynomial.X + Polynomial.C (m : ZMod q)) *
+          Polynomial.ofCoeffList (quot.map (Nat.cast : ℕ → ZMod q)) +
+          Polynomial.C (r : ZMod q)) +
+        Polynomial.C (c : ZMod q) := by
   have : NeZero q := ⟨hq.ne'⟩
   simp only [polyDivLinearStep, hq.ne', ↓reduceIte, List.map_cons,
-    Polynomial.evalCoeffList_cons, ZMod.natCast_mod, Nat.cast_add,
-    ZMod.natCast_sub_mod_eq_neg, Nat.cast_mul]
+    Polynomial.ofCoeffList_cons, ZMod.natCast_mod, Nat.cast_add,
+    ZMod.natCast_sub_mod_eq_neg, Nat.cast_mul, map_add, map_neg, map_mul]
   ring
 
-private theorem polyDivLinear_foldl_eval {q m : ℕ} (hq : 0 < q) (x : ZMod q) (rs : List ℕ) :
+private theorem polyDivLinear_foldl_ofCoeffList {q m : ℕ} (hq : 0 < q) (rs : List ℕ) :
     ∀ quot r,
       let st := rs.foldl (polyDivLinearStep (q, m)) (quot, r)
-      (x + (m : ZMod q)) * Polynomial.evalCoeffList x (st.1.map Nat.cast) + (st.2 : ZMod q) =
-        hornerZMod q x rs
-          ((x + (m : ZMod q)) * Polynomial.evalCoeffList x (quot.map Nat.cast) +
-            (r : ZMod q)) := by
+      (Polynomial.X + Polynomial.C (m : ZMod q)) *
+          Polynomial.ofCoeffList (st.1.map (Nat.cast : ℕ → ZMod q)) +
+          Polynomial.C (st.2 : ZMod q) =
+        hornerPoly q rs
+          ((Polynomial.X + Polynomial.C (m : ZMod q)) *
+            Polynomial.ofCoeffList (quot.map (Nat.cast : ℕ → ZMod q)) +
+            Polynomial.C (r : ZMod q)) := by
   induction rs with
-  | nil =>
-    intro quot r
-    rfl
+  | nil => intro _ _; rfl
   | cons c rs ih =>
     intro quot r
-    simp only [List.foldl_cons, hornerZMod]
+    simp only [List.foldl_cons, hornerPoly]
     rw [ih]
-    simpa [hornerZMod] using
-      congrArg (hornerZMod q x rs) (polyDivLinear_step_eval hq x quot r c)
+    simpa [hornerPoly] using congrArg (hornerPoly q rs) (polyDivLinear_step_ofCoeffList hq quot r c)
+
+/-- Polynomial-level synthetic division identity modulo `q`:
+`ofCoeffList cs = (X + C m) * ofCoeffList (polyDivLinear q m cs).1 + C (polyDivLinear q m cs).2`. -/
+theorem ofCoeffList_polyDivLinear {q m : ℕ} (hq : 0 < q) (cs : List ℕ) :
+    Polynomial.ofCoeffList (cs.map (Nat.cast : ℕ → ZMod q)) =
+      (Polynomial.X + Polynomial.C (m : ZMod q)) *
+        Polynomial.ofCoeffList ((polyDivLinear q m cs).1.map (Nat.cast : ℕ → ZMod q)) +
+        Polynomial.C ((polyDivLinear q m cs).2 : ZMod q) := by
+  unfold polyDivLinear
+  rw [polyDivLinear_foldl_ofCoeffList hq cs.reverse [] 0]
+  simp [hornerPoly_reverse]
 
 /-- Synthetic division identity modulo `q`: `evalCoeffList x cs` equals
 `(x + m) * evalCoeffList x (polyDivLinear q m cs).1 + (polyDivLinear q m cs).2`. -/
@@ -183,9 +205,8 @@ theorem evalCoeffList_polyDivLinear {q m : ℕ} (hq : 0 < q) (cs : List ℕ) (x 
     Polynomial.evalCoeffList x (cs.map Nat.cast) =
       (x + (m : ZMod q)) * Polynomial.evalCoeffList x ((polyDivLinear q m cs).1.map Nat.cast) +
         ((polyDivLinear q m cs).2 : ZMod q) := by
-  unfold polyDivLinear
-  rw [polyDivLinear_foldl_eval hq x cs.reverse [] 0]
-  simp [hornerZMod_reverse]
+  simpa [Polynomial.eval_ofCoeffList] using
+    congrArg (Polynomial.eval x) (ofCoeffList_polyDivLinear (m := m) hq cs)
 
 /-- At modulus `q = 0`, `polyDivLinear` returns `([], 0)`. -/
 @[simp] theorem polyDivLinear_zero (m : ℕ) (cs : List ℕ) :
@@ -350,30 +371,6 @@ abbrev QSDHAdversary (P : PairingGroupFamily) := ℕ → QSDHInput P → ProbCom
   IsPPTOn (encProd encUnary (encQSDHInput P)) (encProd encNat encBits)
     (fun input => A input.1 input.2)
 
-/-- The `deg`-power table `[g₀, x•g₀, …, x^deg•g₀]` encoded as `G₀` bit strings. -/
-@[expose] noncomputable def qsdhPowers (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
-    (x : ZMod (P.G₀.order d)) : List (List Bool) :=
-  (List.range (deg + 1)).map fun i => P.G₀.encode d (x ^ i • P.G₀.generator d)
-
-/-- `qsdhPowers` produces `deg + 1` encoded group elements. -/
-@[simp] theorem length_qsdhPowers (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
-    (x : ZMod (P.G₀.order d)) : (qsdhPowers P d deg x).length = deg + 1 := by
-  simp [qsdhPowers]
-
-/-- Indexing into `qsdhPowers` at `i ≤ deg` yields `P.G₀.encode d (x ^ i • P.G₀.generator d)`. -/
-theorem getElem_qsdhPowers (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
-    (x : ZMod (P.G₀.order d)) {i : ℕ} (hi : i < (qsdhPowers P d deg x).length) :
-    (qsdhPowers P d deg x)[i] = P.G₀.encode d (x ^ i • P.G₀.generator d) := by
-  simp [qsdhPowers]
-
-/-- `getD` into `qsdhPowers` at `i ≤ deg` yields `P.G₀.encode d (x ^ i • P.G₀.generator d)`. -/
-theorem getD_qsdhPowers (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
-    (x : ZMod (P.G₀.order d)) {i : ℕ} (hi : i ≤ deg) :
-    (qsdhPowers P d deg x).getD i [] = P.G₀.encode d (x ^ i • P.G₀.generator d) := by
-  have hlt : i < (qsdhPowers P d deg x).length := by simp [qsdhPowers]; omega
-  rw [List.getD_eq_getElem?_getD]
-  simp [qsdhPowers, Nat.lt_succ_of_le hi]
-
 /-- The `q`-SDH game at degree bound `deg n`: draw `d ← setup n` and uniform `x : ZMod q`
 (including `x = 0`), hand the adversary `(d, [g₀, …, x^(deg n)•g₀], x•g₁)`, and accept `(c, σWord)`
 when `x + c ≠ 0` and `σWord = encode d ((x + c)⁻¹ • g₀)`. -/
@@ -382,7 +379,7 @@ when `x + c ≠ 0` and `σWord = encode d ((x + c)⁻¹ • g₀)`. -/
   let d ← setup n
   let x ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
   let inp : QSDHInput P :=
-    ⟨d, qsdhPowers P d (deg n) x, P.G₁.encode d (x • P.G₁.generator d)⟩
+    ⟨d, P.G₀.powerTable d (deg n) x, P.G₁.encode d (x • P.G₁.generator d)⟩
   let (c, σWord) ← ProbComp.eval (adversary n inp)
   return decide (x + (c : ZMod (P.G₀.order d)) ≠ 0 ∧
     σWord = P.G₀.encode d ((x + (c : ZMod (P.G₀.order d)))⁻¹ • P.G₀.generator d))
@@ -409,5 +406,47 @@ in tests). -/
     ∀ adversary : QSDHAdversary P,
       adversary.IsPPT →
       Negligible fun n => Game.succProbability (qsdhGame P deg setup adversary n)
+
+/-- Trivial uniform strict-PPT `q`-SDH adversary guessing `(0, g₀)`, which wins `qsdhGame` iff
+the secret exponent satisfies `x = 1`, i.e., with probability `E_{d ← setup n}[1 / order d]`. -/
+@[expose] def qsdhGuessGen (P : PairingGroupFamily) : QSDHAdversary P :=
+  fun _ inp => pure (0, P.G₀.encode inp.desc (P.G₀.generator inp.desc))
+
+/-- `qsdhGuessGen` is uniformly strict PPT. -/
+theorem isPPT_qsdhGuessGen (P : PairingGroupFamily) : (qsdhGuessGen P).IsPPT := by
+  rw [QSDHAdversary.IsPPT]
+  realize_ppt [qsdhGuessGen]
+
+/-- Exact winning probability mass of `qsdhGuessGen` in `qsdhGame`: for every degree schedule
+`deg`, setup law `setup`, and security parameter `n`, `qsdhGuessGen` wins with probability
+`∑' d, setup n d * (P.G₀.order d)⁻¹`. -/
+theorem qsdhGame_qsdhGuessGen_apply_true (P : PairingGroupFamily) (deg : ℕ → ℕ)
+    (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) :
+    qsdhGame P deg setup (qsdhGuessGen P) n true =
+      ∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹) := by
+  simp only [qsdhGame, qsdhGuessGen, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    ProbComp.eval_pure, PMF.pure_bind]
+  rw [PMF.bind_apply]
+  refine tsum_congr fun d => congrArg (setup n d * ·) ?_
+  have heq : ∀ x : ZMod (P.G₀.order d),
+      (x + ((0 : ℕ) : ZMod (P.G₀.order d)) ≠ 0 ∧
+        P.G₀.encode d (P.G₀.generator d) =
+          P.G₀.encode d ((x + ((0 : ℕ) : ZMod (P.G₀.order d)))⁻¹ • P.G₀.generator d)) ↔
+      x = 1 := by
+    intro x
+    have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+    constructor
+    · rintro ⟨hx0, henc⟩
+      have h1 : (1 : ZMod (P.G₀.order d)) • P.G₀.generator d =
+          (x + 0)⁻¹ • P.G₀.generator d := by
+        simpa only [one_smul, Nat.cast_zero] using P.G₀.encode_injective d henc
+      have hsc := P.G₀.smul_generator_injective d h1
+      have hx0' : x ≠ 0 := by simpa only [Nat.cast_zero, add_zero] using hx0
+      simpa only [one_mul, add_zero, inv_mul_cancel₀ hx0'] using congrArg (· * x) hsc
+    · rintro rfl
+      rw [Nat.cast_zero, add_zero, inv_one, one_smul]
+      exact ⟨one_ne_zero, rfl⟩
+  simp only [heq]
+  rw [Cslib.Probability.PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply, ZMod.card]
 
 end Cslib.Crypto.BonehBoyenSig

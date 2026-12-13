@@ -35,9 +35,14 @@ the growth of the normalization leaves very few small values to examine.
 
 * `models` is the set of words avoiding all forbidden cells.
 * `normalizedCount` is the model density multiplied by two per cell.
+* `slice`, `sliceWidth`, `ratio`, and `NoSplit` localize the model count to a subcube
+  restriction and record when no free coordinate allows a splitting branch.
 
 ## Main results
 
+* `NoSplit.filter_le`, `ratio_insert_lower`, `NoSplit.lower`, `model_induction`, and
+  `signedWeight_slice_union_le` expose the slice-level induction and inclusion-exclusion
+  machinery.
 * `signedWeight_le_normalizedCount_sq` and `binaryRuns_le_normalizedCount_sq`
   bound signed weight and the number of runs in the binary model count.
 * `one_le_normalizedCount` bounds positive normalized counts from below.
@@ -193,19 +198,27 @@ private theorem IsCell.fraction {s : Finset (ι → Bool)} (h : IsCell s) (d : P
   push_cast
   field_simp
 
-private def slice (d : PartialAssignment ι) (P : Finset (PartialAssignment ι)) :
+/-- The number of free coordinates of the slice fixed by a clause. -/
+@[expose] def sliceWidth (d c : PartialAssignment ι) : ℕ :=
+  (d.free \ c.free).card
+
+/-- Models in the subcube specified by `d`. -/
+@[expose] def slice (d : PartialAssignment ι) (P : Finset (PartialAssignment ι)) :
     Finset (ι → Bool) := (models P).filter d.Agrees
 
-private theorem mem_slice {x : ι → Bool} {d : PartialAssignment ι}
+/-- A word in a slice avoids the forbidden cells and agrees with the restriction. -/
+theorem mem_slice {x : ι → Bool} {d : PartialAssignment ι}
     {P : Finset (PartialAssignment ι)} : x ∈ slice d P ↔ x ∈ models P ∧ d.Agrees x :=
   mem_filter
 
-private theorem slice_insert (d c : PartialAssignment ι) (P : Finset (PartialAssignment ι)) :
+/-- Adding a forbidden cell filters out the words in that cell. -/
+theorem slice_insert (d c : PartialAssignment ι) (P : Finset (PartialAssignment ι)) :
     slice d (insert c P) = (slice d P).filter fun x => ¬c.Agrees x := by
   ext
   simp [mem_slice, and_comm, and_left_comm]
 
-private def ratio (d : PartialAssignment ι) (P : Finset (PartialAssignment ι)) : ℚ :=
+/-- Normalize the fraction of surviving words relative to the free coordinates. -/
+@[expose] def ratio (d : PartialAssignment ι) (P : Finset (PartialAssignment ι)) : ℚ :=
   (slice d P).card * (2 : ℚ) ^ P.card / 2 ^ d.free.card
 
 private theorem slice_empty (d : PartialAssignment ι) :
@@ -216,18 +229,21 @@ private theorem slice_empty (d : PartialAssignment ι) :
 private theorem ratio_empty (d : PartialAssignment ι) : ratio d ∅ = 1 := by
   simp [ratio, slice_empty, cell, card_filter_agrees]
 
-private def NoSplit (d : PartialAssignment ι) (P : Finset (PartialAssignment ι)) : Prop :=
+/-- For every free coordinate there is a model realizing all forbidden bits on it. -/
+@[expose] def NoSplit (d : PartialAssignment ι) (P : Finset (PartialAssignment ι)) : Prop :=
   ∀ i ∈ d.free, ∃ x ∈ slice d P, ∀ c ∈ P, ∀ b, c i = some b → x i = b
 
 variable {P Q : Finset (PartialAssignment ι)} {d c : PartialAssignment ι}
 
-private theorem NoSplit.mono (h : NoSplit d P) (hQ : Q ⊆ P) : NoSplit d Q := by
+/-- The no-split condition persists on deleting clauses. -/
+theorem NoSplit.mono (h : NoSplit d P) (hQ : Q ⊆ P) : NoSplit d Q := by
   intro i hi
   obtain ⟨x, hx, hc⟩ := h i hi
   obtain ⟨hP, hd⟩ := mem_slice.mp hx
   exact ⟨x, mem_slice.mpr ⟨mem_models.mpr fun c hc => mem_models.mp hP c (hQ hc), hd⟩,
     fun c hc' => hc c (hQ hc')⟩
 
+/-- Flipping a bit away from the forbidden value preserves the other constraints. -/
 private theorem NoSplit.update_mem (h : NoSplit d (insert c P)) {i : ι} {b : Bool}
     (hi : i ∈ d.free) (hb : c i = some b) {x : ι → Bool} (hx : x ∈ slice d P) (he : x i = b) :
     update x i (!b) ∈ slice d P := by
@@ -266,6 +282,36 @@ private theorem double_card_filter_le (s : Finset (ι → Bool)) (i : ι) (b : B
   rw [two_mul, ← card_filter_add_card_filter_not (s := s) (fun x => x i = b)]
   exact Nat.add_le_add le_rfl hle
 
+/-- Each bit fixed by the new clause on a free coordinate of the slice
+halves the upper bound on the number of models that it removes. -/
+theorem NoSplit.filter_le (h : NoSplit d (insert c P)) :
+    2 ^ sliceWidth d c * ((slice d P).filter c.Agrees).card ≤ (slice d P).card := by
+  let part (s : Finset ι) := (slice d P).filter fun x => ∀ i ∈ s, ∀ b, c i = some b → x i = b
+  suffices hpart : ∀ s ⊆ d.free \ c.free, 2 ^ s.card * (part s).card ≤ (slice d P).card by
+    refine le_trans (Nat.mul_le_mul_left _ (card_le_card ?_)) (hpart _ (Subset.refl _))
+    intro x hx
+    obtain ⟨hx, hc⟩ := mem_filter.mp hx
+    exact mem_filter.mpr ⟨hx, fun i _ => hc i⟩
+  intro s
+  induction s using Finset.induction_on with
+  | empty => simp [part]
+  | @insert i s hi ih =>
+    intro hs
+    obtain ⟨hd, hn⟩ := mem_sdiff.mp (hs (mem_insert_self ..))
+    obtain ⟨b, hb⟩ := Option.ne_none_iff_exists'.mp (mt mem_free.mpr hn)
+    have half : 2 * ((part s).filter fun x => x i = b).card ≤ (part s).card := by
+      apply double_card_filter_le
+      intro x hx he
+      obtain ⟨hx, ha⟩ := mem_filter.mp hx
+      refine mem_filter.mpr ⟨h.update_mem hd hb hx he, fun j hj => ?_⟩
+      rw [update_of_ne (show j ≠ i from fun e => hi (e ▸ hj))]
+      exact ha j hj
+    have he : part (insert i s) = (part s).filter fun x => x i = b := by
+      ext x
+      simp [part, hb, and_comm, and_left_comm, -Bool.forall_bool]
+    rw [he, card_insert_of_notMem hi, pow_succ, mul_assoc]
+    exact (Nat.mul_le_mul_left _ half).trans (ih (Subset.trans (subset_insert ..) hs))
+
 -- If no coordinate allows branching, each nonempty forbidden cell has at least
 -- two fixed free coordinates. Flipping either away from its pattern preserves
 -- avoidance of the other cells, costing at most a quarter of the current models.
@@ -294,22 +340,32 @@ private theorem NoSplit.quarter (h : NoSplit d (insert c P))
   have hij : i ≠ j := by
     rintro rfl
     exact hja (hz' c (mem_insert_self ..) a ha)
-  let s := (slice d P).filter fun x => x i = b
-  have h₁ : 2 * s.card ≤ (slice d P).card :=
-    double_card_filter_le _ i b fun _ => h.update_mem hi hb
-  have h₂ : 2 * (s.filter fun x => x j = a).card ≤ s.card := by
-    apply double_card_filter_le
-    intro w hw hwj
-    obtain ⟨hw, hwi⟩ := mem_filter.mp hw
-    exact mem_filter.mpr ⟨h.update_mem hj ha hw hwj, by simp [hij, hwi]⟩
-  have h₃ : ((slice d P).filter c.Agrees).card ≤ (s.filter fun x => x j = a).card := by
-    apply card_le_card
-    intro w hw
-    obtain ⟨hw, hwc⟩ := mem_filter.mp hw
-    exact mem_filter.mpr ⟨mem_filter.mpr ⟨hw, hwc i b hb⟩, hwc j a ha⟩
-  omega
+  have hw : 2 ≤ sliceWidth d c := by
+    refine one_lt_card.mpr ⟨i, mem_sdiff.mpr ⟨hi, ?_⟩, j, mem_sdiff.mpr ⟨hj, ?_⟩, hij⟩
+    · simp [mem_free, hb]
+    · simp [mem_free, ha]
+  exact (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide : 0 < 2) hw)).trans h.filter_le
 
-private theorem NoSplit.lower (h : NoSplit d P) (hne : (slice d P).Nonempty) :
+/-- A bound on the number of models removed gives a multiplicative lower
+bound on the change in the normalized count. -/
+theorem ratio_insert_lower (hc : c ∉ P) {w : ℕ}
+    (hw : 2 ^ (w + 1) * ((slice d P).filter c.Agrees).card ≤ (slice d P).card) :
+    (2 * (2 : ℚ) ^ w - 1) * ratio d P ≤ 2 ^ w * ratio d (insert c P) := by
+  have hbad : 2 * (2 : ℚ) ^ w * ((slice d P).filter c.Agrees).card ≤ (slice d P).card := by
+    rw [mul_comm 2, ← pow_succ]
+    exact_mod_cast hw
+  have ht : (((slice d P).filter c.Agrees).card : ℚ) + (slice d (insert c P)).card =
+      (slice d P).card := by
+    rw [slice_insert]
+    exact_mod_cast card_filter_add_card_filter_not (s := slice d P) c.Agrees
+  unfold ratio
+  rw [card_insert_of_notMem hc, pow_succ]
+  field_simp
+  rw [← ht] at hbad ⊢
+  linarith only [hbad]
+
+/-- Each remaining clause contributes a factor of at least `3/2` to the ratio. -/
+theorem NoSplit.lower (h : NoSplit d P) (hne : (slice d P).Nonempty) :
     (3 / 2 : ℚ) ^ P.card ≤ ratio d P := by
   induction P using Finset.induction_on with
   | empty => simp [ratio_empty]
@@ -317,18 +373,8 @@ private theorem NoSplit.lower (h : NoSplit d P) (hne : (slice d P).Nonempty) :
     have h₁ := h.quarter hne
     rw [slice_insert] at hne
     have hm := ih (h.mono (subset_insert ..)) (hne.mono (filter_subset ..))
-    have hg : 3 * (slice d P).card ≤ 4 * (slice d (insert c P)).card := by
-      rw [slice_insert]
-      have he := card_filter_add_card_filter_not (s := slice d P) c.Agrees
-      omega
     rw [card_insert_of_notMem hc, pow_succ]
-    refine (mul_le_mul_of_nonneg_right hm (by norm_num : (0 : ℚ) ≤ 3 / 2)).trans ?_
-    unfold ratio
-    rw [card_insert_of_notMem hc, pow_succ]
-    have hg' : (3 : ℚ) * (slice d P).card ≤ 4 * (slice d (insert c P)).card := by
-      exact_mod_cast hg
-    field_simp
-    linarith
+    linarith only [hm, ratio_insert_lower hc (w := 1) h₁]
 
 private theorem cell_frac (d c : PartialAssignment ι) :
     CubeFraction ((cell d |>.filter c.Agrees).card / (2 : ℚ) ^ d.free.card) :=
@@ -409,7 +455,8 @@ private theorem slice_erase {i : ι} {a b : Bool} (hi : i ∈ d.free) (hc : c �
   · rintro ⟨⟨hx, hd⟩, he⟩
     exact ⟨mem_models.mpr fun r hr => mem_models.mp hx r (mem_of_mem_erase hr), hd, he⟩
 
-private theorem model_induction {M : ℕ → ℚ → Prop} (zero : M 0 0)
+/-- Prove a property of counts and ratios by addition and the cases with no splitting bit. -/
+theorem model_induction {M : ℕ → ℚ → Prop} (zero : M 0 0)
     (add : ∀ {m n : ℕ} {r s : ℚ}, 0 ≤ r → 0 ≤ s → M m r → M n s → M (m + n) (r + s))
     (leaf : ∀ {d P}, NoSplit (ι := ι) d P → (slice d P).Nonempty →
       M (slice d P).card (ratio d P))
@@ -486,32 +533,49 @@ theorem normalizedCount_ne_51_div_16 (P : Finset (PartialAssignment ι)) :
   · rcases h.bounds with h | h | ⟨-, h⟩ <;> linarith
   · exact h
 
--- Inclusion-exclusion by peeling off one cell. Within that cell we have the same
--- problem with one fewer forbidden pattern and a smaller ambient cube.
-private theorem signedWeight_slice_le (d : PartialAssignment ι) (P : Finset (PartialAssignment ι)) :
-    Nat.signedWeight (slice d P).card ≤ 2 ^ P.card := by
+/-- When a bound on the signed weight holds on every further restriction, each
+additional clause can at most double it by inclusion-exclusion. -/
+theorem signedWeight_slice_union_le (d : PartialAssignment ι) (P A : Finset (PartialAssignment ι))
+    {K : ℕ} (hA : ∀ e : PartialAssignment ι, e.free ⊆ d.free →
+      Nat.signedWeight (slice e A).card ≤ K) :
+    Nat.signedWeight (slice d (P ∪ A)).card ≤ 2 ^ P.card * K := by
   induction P using Finset.induction_on generalizing d with
-  | empty =>
-    rw [slice_empty, cell, card_filter_agrees, card_empty, pow_zero]
-    exact Nat.signedWeight_pow_le _
+  | empty => simpa using hA d Subset.rfl
   | @insert c P hc ih =>
-    have hinner : Nat.signedWeight ((slice d P).filter c.Agrees).card ≤ 2 ^ P.card := by
-      have he : (slice d P).filter c.Agrees =
-          ((cell d).filter c.Agrees) ∩ models P := by
+    have hinner : Nat.signedWeight ((slice d (P ∪ A)).filter c.Agrees).card ≤ 2 ^ P.card * K := by
+      have he : (slice d (P ∪ A)).filter c.Agrees =
+          ((cell d).filter c.Agrees) ∩ models (P ∪ A) := by
         ext
         simp [cell, mem_slice, and_assoc, and_comm]
       rw [he]
       rcases IsCell.filter (.inr ⟨d, rfl⟩) c with h | ⟨e, h⟩
       · simp [h]
-      rw [h, show cell e ∩ models P = slice e P by ext; simp [cell, mem_slice, and_comm]]
-      exact ih _
-    have hsub : (slice d (insert c P)).card =
-        (slice d P).card - ((slice d P).filter c.Agrees).card := by
+      have hfree : e.free ⊆ d.free := by
+        intro i hi
+        by_contra hdi
+        obtain ⟨b, hb⟩ := Option.ne_none_iff_exists'.mp (mt mem_free.mpr hdi)
+        have hy : e.fill (fun _ => !b) ∈ cell e := mem_filter.mpr ⟨mem_univ _, e.agrees_fill _⟩
+        rw [← h] at hy
+        have heq := (mem_filter.mp (mem_filter.mp hy).1).2 i b hb
+        simp [fill, mem_free.mp hi] at heq
+      rw [h, show cell e ∩ models (P ∪ A) = slice e (P ∪ A) by
+        ext
+        simp [cell, mem_slice, and_comm]]
+      exact ih e fun f hf => hA f (hf.trans hfree)
+    have hsub : (slice d (insert c (P ∪ A))).card =
+        (slice d (P ∪ A)).card - ((slice d (P ∪ A)).filter c.Agrees).card := by
       rw [slice_insert]
-      have he := card_filter_add_card_filter_not (s := slice d P) c.Agrees
+      have := card_filter_add_card_filter_not (s := slice d (P ∪ A)) c.Agrees
       omega
-    rw [hsub, card_insert_of_notMem hc, pow_succ, mul_two]
-    exact (Nat.signedWeight_sub_le ..).trans (Nat.add_le_add (ih d) hinner)
+    rw [insert_union, hsub, card_insert_of_notMem hc, pow_succ, mul_two, add_mul]
+    exact (Nat.signedWeight_sub_le ..).trans (Nat.add_le_add (ih d hA) hinner)
+
+private theorem signedWeight_slice_le (d : PartialAssignment ι) (P : Finset (PartialAssignment ι)) :
+    Nat.signedWeight (slice d P).card ≤ 2 ^ P.card := by
+  simpa using signedWeight_slice_union_le d P ∅ (K := 1)
+    (fun e _ => by
+      rw [slice_empty, cell, card_filter_agrees]
+      exact Nat.signedWeight_pow_le _)
 
 /-- The minimum number of signed powers of two needed to represent the model
 count is at most the square of its normalized count. -/

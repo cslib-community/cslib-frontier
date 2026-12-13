@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Straddle
-public import CslibFrontier.Foundations.Probability.Gaussian.OffMedian
-import CslibFrontier.Foundations.MeasureTheory.Constructions.BorelSpace.Order
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
+import CslibFrontier.Foundations.Probability.Gaussian.OffMedian
 
 /-!
 # Off-median straddling probabilities on subcubic and cubic multigraphs
@@ -47,7 +46,7 @@ theorem measureReal_mem_uIoc_le_exp_mul {y y' : EuclideanSpace ℝ V} (hy : ‖y
     (Measure.pi fun _ : V => gaussianReal 0 1).real
         {ω | t ∈ Ι ⟪y, WithLp.toLp 2 ω⟫ ⟪y', WithLp.toLp 2 ω⟫} ≤
       exp (-t ^ 2 / 2) * (arccos ⟪y, y'⟫ / π) := by
-  rw [← InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hy hy']
+  rw [← Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hy hy']
   exact (measureReal_pi_gaussianReal_eq (s := {x | t ∈ Ι ⟪y, x⟫ ⟪y', x⟫})
     (measurableSet_setOf_mem_uIoc (by fun_prop) (by fun_prop) t)).trans_le
     (measureReal_stdGaussian_mem_uIoc_le_exp_mul_angle hy hy' t)
