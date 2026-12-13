@@ -24,7 +24,8 @@ relation: distinct `i` and `j` are adjacent when bit `i` of `j` is set or bit `j
 It has the **extension property**: for disjoint finite sets `A` and `B` of vertices there is a
 vertex outside `A ∪ B` adjacent to every vertex of `A` and to no vertex of `B`. A witness is
 `2 ^ M + ∑ a ∈ A, 2 ^ a` for `M` larger than every element of `A ∪ B`; its set bits are read off
-with `Nat.testBit_sum_two_pow`. The model-theoretic consequences (uniqueness, universality, and
+with `Cslib.ForMathlib.Nat.testBit_sum_two_pow`. The model-theoretic consequences (uniqueness,
+universality, and
 the identification of the almost-sure theory of `G(n, 1/2)` with the theory of the Rado graph)
 are in `CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Rado`.
 
@@ -82,7 +83,7 @@ theorem radoGraph_exists_adj {A B : Finset ℕ} (hAB : Disjoint A B) :
     intro a ha
     have haz : a < z := (hM a ha).trans hMz
     rw [radoGraph_adj, Nat.testBit_eq_false_of_lt (haz.trans z.lt_two_pow_self),
-      Bool.false_eq_true, false_or, Nat.testBit_sum_two_pow, Finset.mem_insert,
+      Bool.false_eq_true, false_or, Cslib.ForMathlib.Nat.testBit_sum_two_pow, Finset.mem_insert,
       or_iff_right (hM a ha).ne]
   refine ⟨z, fun h => ?_, fun h => ?_, fun a ha => (hz a (Finset.mem_union_left _ ha)).2 ha,
     fun b hb h => Finset.disjoint_left.1 hAB ((hz b (Finset.mem_union_right _ hb)).1 h) hb⟩

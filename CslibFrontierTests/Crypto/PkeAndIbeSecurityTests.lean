@@ -14,7 +14,7 @@ import CslibFrontier.Crypto.Computational.Encryption.IdentityBased.Concrete
 import CslibFrontier.Crypto.Computational.GoldwasserMicali
 import CslibFrontier.Crypto.Computational.GoldwasserMicali.Malleability
 import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen.Concrete
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Encoding
+import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Basic
 import CslibFrontier.Crypto.Computational.Paillier
 import CslibFrontier.Crypto.Computational.Paillier.Concrete
 import CslibFrontier.Crypto.Computational.Paillier.Malleability
@@ -215,6 +215,41 @@ example : ∀ b : Bool,
     decrypt (encProd encNat encNat (3, 7))
       (flipCiphertext (encProd encNat encNat (21, 20)) (encNat (ciphertext 21 20 b 2))) = !b := by
   decide
+
+-- External `module` callers can unfold the four concrete textbook key-gen games by `rfl`.
+example (p n : ℕ) :
+    qnrSampleFailGame p n =
+      (ProbComp.eval (sampleNonresidueModPrime n p)).map fun a => !isNonresidueModPrime p a :=
+  rfl
+
+example (gen : ℕ → ProbComp ModulusDesc) (chooseMsg : ℕ → List Bool → ProbComp Bool) (n : ℕ) :
+    textbookDecryptErrorGame gen chooseMsg n =
+      ProbComp.eval do
+        let keys ← textbookKeyGen gen n
+        let m ← chooseMsg n keys.1
+        let ct ← encrypt n keys.1 m
+        return decrypt keys.2 ct != m :=
+  rfl
+
+example (gen : ℕ → ProbComp ModulusDesc) (chooseWord : ℕ → List Bool → ProbComp (List Bool))
+    (n : ℕ) :
+    textbookWordDecryptErrorGame gen chooseWord n =
+      ProbComp.eval do
+        let keys ← textbookKeyGen gen n
+        let bits ← chooseWord n keys.1
+        let ct ← encryptWord n keys.1 bits
+        return decide (decryptWord keys.2 ct ≠ bits) :=
+  rfl
+
+example (d : ModulusDesc) (z : ℕ) (chooseMsg : ℕ → List Bool → ProbComp Bool) (n : ℕ) :
+    fixedKeyDecryptErrorGame d z chooseMsg n =
+      ProbComp.eval do
+        let pk := encProd encNat encNat (d.p * d.q, z)
+        let sk := encProd encNat encNat (d.p, d.q)
+        let m ← chooseMsg n pk
+        let ct ← encrypt n pk m
+        return decrypt sk ct != m :=
+  rfl
 
 end GoldwasserMicali
 

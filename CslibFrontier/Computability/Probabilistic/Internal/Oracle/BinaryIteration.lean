@@ -165,7 +165,7 @@ private theorem exists_envelope_closed {α : Type} {kFull : ℕ} {FullControl : 
   · rw [fullM.eval_runClosed_eq_of_halted _ hfull_le_T hhalt_raw, heval_raw]
 
 private theorem iterate_countdown {σ β : Type} (encode : ℕ → σ → β)
-    (step : σ → WordOracleComp Empty σ) (wordStep : β → WordOracleComp Empty β)
+    (step : σ → FunctionOracleComp Empty σ) (wordStep : β → FunctionOracleComp Empty β)
     (hstep : ∀ c state, wordStep (encode (c + 1) state) =
       encode c <$> step state) (c count : ℕ) (state : σ) :
     OracleComp.iterate count wordStep (encode (c + count) state) =
@@ -220,12 +220,12 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
       (fun i hi state hs => hpreserve a i state hi hs)
   refine ⟨?_, hinv_final⟩
   let packedEnc : α × σ ↪ List Bool := encProd input stateEncoding
-  let ostep : α × σ → WordOracleComp Empty σ :=
+  let ostep : α × σ → FunctionOracleComp Empty σ :=
     fun pair => ProbOracleComp.sample (step pair.1 pair.2)
   have hostep : IsTidyOraclePPTOn packedEnc stateEncoding ostep :=
     (hstep.isOraclePPTOn (Operation := Empty)).oraclePhase
   let encode : ℕ × (α × σ) ↪ List Bool := encProd encNat packedEnc
-  let body (pair : ℕ × (α × σ)) : WordOracleComp Empty (List Bool) :=
+  let body (pair : ℕ × (α × σ)) : FunctionOracleComp Empty (List Bool) :=
     if pair.1 = 0 then pure []
     else (fun next => encode (pair.1 - 1, (pair.2.1, next))) <$> ostep pair.2
   have hbody : IsTidyOraclePPTOn encode encBits body := by
@@ -234,7 +234,7 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
     · exact (hostep.preprocess (prepare := Prod.snd) (by polytime)).map_with
         (ComputableInPolyTime.encoding_comp (output := encode) (by polytime))
   obtain ⟨_, kB, Body, hfiniteB, bodyM, cB, dB, hbodyM⟩ := hbody
-  let wordStep : List Bool → WordOracleComp Empty (List Bool) :=
+  let wordStep : List Bool → FunctionOracleComp Empty (List Bool) :=
     Function.extend encode body (fun _ => pure [])
   have hwordStep (pair : ℕ × (α × σ)) : wordStep (encode pair) = body pair :=
     encode.injective.extend_apply _ _ pair

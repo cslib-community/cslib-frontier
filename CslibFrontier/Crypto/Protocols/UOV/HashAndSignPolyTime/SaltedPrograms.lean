@@ -55,7 +55,7 @@ abbrev SaltedPSReplayOut.signed (r : SaltedPSReplayOut) : List (List Bool) := r.
 @[expose] noncomputable def wordSaltedPSHandler (targetLen saltLen psBound : ℕ → ℕ)
     (caller : ℕ × List Bool) (req : Bool × List Bool)
     (st : List (List Bool × List Bool) × List (List Bool)) :
-    WordOracleComp Unit (List Bool × (List (List Bool × List Bool) × List (List Bool))) :=
+    FunctionOracleComp Unit (List Bool × (List (List Bool × List Bool) × List (List Bool))) :=
   if req.1 then
     let yOpt := st.1.lookup req.2
     if yOpt.isSome then return (yOpt.getD [], st)

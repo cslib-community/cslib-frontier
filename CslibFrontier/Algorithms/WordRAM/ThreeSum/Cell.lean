@@ -401,9 +401,6 @@ private theorem step_preserves : ∀ i : Fin 28,
     i.val = 10 ∨ i.val = 11 ∨ (14 ≤ i.val ∧ i.val ≤ 21) ∨ 26 ≤ i.val →
       step.Preserves i := by decide +kernel
 
-private theorem encode_nat (k : ℕ) : encode (k : ℤ) = k + k := by
-  simp [encode, two_mul]
-
 private theorem picked_index {N a b : ℕ} {μ : ℕ → ℤ} {F : ℤ} :
     pick N μ F (if a < b then -1 else (a - b : ℕ)) =
       pick N μ F ((a : ℤ) - b) := by
@@ -434,10 +431,10 @@ private theorem exec_AB {w N b d q : ℕ} {μ : ℕ → ℤ} {F : ℤ} (x : Data
     ∃ y, ExecWithin (w + 2) putAB x y 30 ∧
       y.mem = Function.update x.mem (d + q) (encode (pick N μ F q)) := by
   have hqfit : Fits (w + 2) (q + q) := by
-    simpa only [encode_nat] using (encode_fits hq).mono (by omega : w + 1 ≤ w + 2)
+    simpa only [encode_natCast_eq_add_self] using (encode_fits hq).mono (by omega : w + 1 ≤ w + 2)
   wram_exec [putAB, setupAB, hcell, hmat]
   wram_call (exec_weight (d := d + q) false _
-    (by wram_simp [encode_nat]) (by wram_simp [hlen]) (by wram_simp [hbase])
+    (by wram_simp [encode_natCast_eq_add_self]) (by wram_simp [hlen]) (by wram_simp [hbase])
     (by wram_simp [hfiller]) (by wram_simp) (by wram_simp; exact hmem)
     hq hF hμ haddr) with y ⟨hym, _⟩
   wram_simp at hym
@@ -456,7 +453,7 @@ private theorem exec_BC {w N b d q r c t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (
       y.mem = Function.update x.mem (d + q) (encode (pick N μ F ((c * t + s : ℕ) - (r : ℤ)))) := by
   let a := c * t + s
   have hfit : Fits (w + 2) (a + a) := by
-    simpa only [encode_nat] using (encode_fits hidx).mono (by omega : w + 1 ≤ w + 2)
+    simpa only [encode_natCast_eq_add_self] using (encode_fits hidx).mono (by omega : w + 1 ≤ w + 2)
   have h3 : Fits (w + 2) 3 := (show Fits 2 3 from by decide).mono (by omega)
   wram_exec [putBC, setupBC, hcell, hmat, hrow, hcol, ht, hs]
   · have hix : GenericRAM.Signed.Fits w (-1 : ℤ) :=
@@ -470,7 +467,7 @@ private theorem exec_BC {w N b d q r c t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (
   · have hix : GenericRAM.Signed.Fits w ((a - r : ℕ) : ℤ) :=
       hidx.of_natAbs_le (by rw [Int.natAbs_natCast]; dsimp [a]; omega)
     wram_call (exec_weight (d := d + q) (z := (a - r : ℕ)) false _
-      (by wram_simp [encode_nat, a]) (by wram_simp [hlen]) (by wram_simp [hbase])
+      (by wram_simp [encode_natCast_eq_add_self, a]) (by wram_simp [hlen]) (by wram_simp [hbase])
       (by wram_simp [hfiller]) (by wram_simp) (by wram_simp; exact hmem)
       hix hF hμ haddr) with y ⟨hym, _⟩
     wram_simp at hym
@@ -493,11 +490,11 @@ private theorem exec_AC {w N b d q r c t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (
       y.regs filler = encode F := by
   let a := (r + c) * t + s
   have hfit : Fits (w + 2) (a + a) := by
-    simpa only [encode_nat] using (encode_fits hidx).mono (by omega : w + 1 ≤ w + 2)
+    simpa only [encode_natCast_eq_add_self] using (encode_fits hidx).mono (by omega : w + 1 ≤ w + 2)
   have hrc_le : r + c ≤ a := by dsimp [a]; nlinarith
   wram_exec [putAC, setupAC, hcell, hmat, hrow, hcol, ht, hs, hneg]
   wram_call (exec_weight (d := d + q) (z := (a : ℤ)) true _
-    (by wram_simp [encode_nat, a]) (by wram_simp [hlen]) (by wram_simp [hbase])
+    (by wram_simp [encode_natCast_eq_add_self, a]) (by wram_simp [hlen]) (by wram_simp [hbase])
     (by wram_simp) (by wram_simp) (by wram_simp; exact hmem)
     hidx hF hμ haddr) framed with v m ⟨hum, _⟩
   wram_exec [hsaved]
@@ -531,7 +528,7 @@ theorem exec_step {w N b ab bc ac q t s : ℕ} {μ : ℕ → ℤ} {F : ℤ} (x :
   have hnat (k : ℕ) (hk : k ≤ 2 * (t * t) + s + 1) : GenericRAM.Signed.Fits w (k : ℤ) :=
     hidx.of_natAbs_le (by rwa [Int.natAbs_natCast])
   have hfits (k : ℕ) (hk : k ≤ 2 * (t * t) + s + 1) : Fits (w + 2) k :=
-    ((encode_fits (hnat k hk)).mono (by omega)).of_le (by rw [encode_nat]; omega)
+    ((encode_fits (hnat k hk)).mono (by omega)).of_le (by rw [encode_natCast_eq_add_self]; omega)
   obtain ⟨y, he, hym, hyf⟩ : ∃ y, ExecWithin (w + 2) step x y 128 ∧
       y.mem = Function.update (Function.update (Function.update x.mem
         (ab + q) (encode (pick N μ F q)))

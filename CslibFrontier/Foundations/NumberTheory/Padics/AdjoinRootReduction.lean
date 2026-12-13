@@ -75,7 +75,7 @@ noncomputable def integerMap :
 
 theorem integerMap_mk (P : (Rat.padicValuation p).integer[X]) :
     integerMap p f (mk _ P) = mk _ (P.map (Rat.padicValuation p).integer.subtype) :=
-  map_mk _ _ _ P
+  Cslib.ForMathlib.AdjoinRoot.map_mk _ _ _ P
 
 variable (hf : f.Monic) (hirr : Irreducible (f.map (Int.castRingHom (ZMod p))))
 
@@ -185,9 +185,10 @@ theorem reduction_toRat (o : AdjoinRoot f) :
         (Valuation.mem_integer_iff _ _).mpr (padicValuation_map_le_one hf hirr _)⟩ := by
     apply Subtype.ext
     dsimp only
-    rw [coe_integerEquiv, integerMap_mk, map_mk, Polynomial.map_map]
+    rw [coe_integerEquiv, integerMap_mk, Cslib.ForMathlib.AdjoinRoot.map_mk, Polynomial.map_map]
     congr 2
-  rw [← hy, reduction_integerEquiv, integerReduction, map_mk, map_mk, Polynomial.map_map]
+  rw [← hy, reduction_integerEquiv, integerReduction, Cslib.ForMathlib.AdjoinRoot.map_mk,
+    Cslib.ForMathlib.AdjoinRoot.map_mk, Polynomial.map_map]
   congr 2
   exact RingHom.ext_int _ _
 

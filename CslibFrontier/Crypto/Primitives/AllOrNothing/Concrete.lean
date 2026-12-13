@@ -47,8 +47,8 @@ from `CslibFrontier/Crypto/Primitives/AllOrNothing.lean`, expressed directly in 
   `indistinguishableWithin_oneAontCoordGame_of_isLinearOneAONT`,
   `indistinguishableWithin_oneAontCoordGame_offDiagOnes`:
   concrete `0`-error `Game.IndistinguishableWithin` coordinate secrecy whenever `IsUnit (M n).det`
-  and `(M n)⁻¹ (i n) (j₀ n) ≠ 0`, covering `IsLinearOneAONT` and `offDiagOnes` (the latter
-  needing only `(s n : F n) - 2 ≠ 0`).
+  and `(M n)⁻¹ (i n) (j₀ n) ≠ 0`, covering `IsLinearOneAONT` and `offDiagOnes` over any
+  `CommRing` (the latter needing `IsUnit ((s n : F n) - 2)` only when `i n = j₀ n`).
 * `not_indistinguishableWithin_oneAontCoordGame_of_inv_zero`,
   `not_indistinguishableWithin_oneAontCoordGame_offDiagOnes_of_eq_two`:
   deterministic `recoverCoord` converse attack achieving advantage `1 - |F n|⁻¹` whenever
@@ -349,14 +349,16 @@ private theorem card_ne_sub_one {F : Type*} [Ring F] {s : ℕ} (j₀ : Fin s) :
   rw [Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_unique, Nat.cast_sub j₀.pos,
     Nat.cast_one]
 
-private noncomputable abbrev offDiagOnesPunctureCoordInv {F : Type*} [Field F] {s : ℕ}
-    (i j₀ : Fin s) : ({j : Fin s // j ≠ j₀} → F) × F → (Fin s → F) := fun (v, a) =>
-  let S : F := if hi : i = j₀ then ((s : F) - 2)⁻¹ * ((∑ j, v j) - a) else v ⟨i, hi⟩ + a
+private noncomputable abbrev offDiagOnesPunctureCoordInv {F : Type*} [CommRing F] {s : ℕ}
+    {i j₀ : Fin s} (hs2 : i = j₀ → IsUnit ((s : F) - 2)) :
+    ({j : Fin s // j ≠ j₀} → F) × F → (Fin s → F) := fun (v, a) =>
+  let S : F :=
+    if hi : i = j₀ then (↑(hs2 hi).unit⁻¹ : F) * ((∑ j, v j) - a) else v ⟨i, hi⟩ + a
   fun k => if hk : k = j₀ then S - ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) else S - v ⟨k, hk⟩
 
-private theorem offDiagOnesPunctureCoordEquiv_left_inv {F : Type*} [Field F] {s : ℕ}
-    (hs2 : (s : F) - 2 ≠ 0) (i j₀ : Fin s) (x : Fin s → F) :
-    offDiagOnesPunctureCoordInv i j₀ (puncture j₀ (offDiagOnes F s *ᵥ x), x i) = x := by
+private theorem offDiagOnesPunctureCoordEquiv_left_inv {F : Type*} [CommRing F] {s : ℕ}
+    {i j₀ : Fin s} (hs2 : i = j₀ → IsUnit ((s : F) - 2)) (x : Fin s → F) :
+    offDiagOnesPunctureCoordInv hs2 (puncture j₀ (offDiagOnes F s *ᵥ x), x i) = x := by
   classical
   have hsum_v : ∑ j : {j : Fin s // j ≠ j₀}, puncture j₀ (offDiagOnes F s *ᵥ x) j =
       ((s : F) - 2) * (∑ m, x m) + x j₀ := by
@@ -373,10 +375,11 @@ private theorem offDiagOnesPunctureCoordEquiv_left_inv {F : Type*} [Field F] {s 
     rw [hsub_x]
     ring
   have hS : (if hi : i = j₀ then
-      ((s : F) - 2)⁻¹ * ((∑ j, puncture j₀ (offDiagOnes F s *ᵥ x) j) - x i) else
+      (↑(hs2 hi).unit⁻¹ : F) * ((∑ j, puncture j₀ (offDiagOnes F s *ᵥ x) j) - x i) else
       puncture j₀ (offDiagOnes F s *ᵥ x) ⟨i, hi⟩ + x i) = ∑ m, x m := by
     split_ifs with hi
-    · rw [hi, hsum_v, add_sub_cancel_right, inv_mul_cancel_left₀ hs2]
+    · rw [hi, hsum_v, add_sub_cancel_right]
+      simpa only [(hs2 hi).unit_spec] using Units.inv_mul_cancel_left (hs2 hi).unit (∑ m, x m)
     · simp [puncture, offDiagOnes_mulVec_apply x i]
   funext k
   dsimp only [offDiagOnesPunctureCoordInv]
@@ -394,14 +397,16 @@ private theorem offDiagOnesPunctureCoordEquiv_left_inv {F : Type*} [Field F] {s 
     exact (eq_sub_of_add_eq hsplit).symm
   · simp [puncture, offDiagOnes_mulVec_apply x k]
 
-private theorem offDiagOnesPunctureCoordEquiv_right_inv {F : Type*} [Field F] {s : ℕ}
-    (hs2 : (s : F) - 2 ≠ 0) (i j₀ : Fin s) (va : ({j : Fin s // j ≠ j₀} → F) × F) :
-    (puncture j₀ (offDiagOnes F s *ᵥ offDiagOnesPunctureCoordInv i j₀ va),
-      offDiagOnesPunctureCoordInv i j₀ va i) = va := by
+private theorem offDiagOnesPunctureCoordEquiv_right_inv {F : Type*} [CommRing F] {s : ℕ}
+    {i j₀ : Fin s} (hs2 : i = j₀ → IsUnit ((s : F) - 2))
+    (va : ({j : Fin s // j ≠ j₀} → F) × F) :
+    (puncture j₀ (offDiagOnes F s *ᵥ offDiagOnesPunctureCoordInv hs2 va),
+      offDiagOnesPunctureCoordInv hs2 va i) = va := by
   classical
   obtain ⟨v, a⟩ := va
   dsimp only [offDiagOnesPunctureCoordInv]
-  set S : F := if hi : i = j₀ then ((s : F) - 2)⁻¹ * ((∑ j, v j) - a) else v ⟨i, hi⟩ + a
+  set S : F :=
+    if hi : i = j₀ then (↑(hs2 hi).unit⁻¹ : F) * ((∑ j, v j) - a) else v ⟨i, hi⟩ + a
   let y : Fin s → F := fun k =>
     if hk : k = j₀ then S - ∑ j : {j : Fin s // j ≠ j₀}, (S - v j) else S - v ⟨k, hk⟩
   have hsum_y : ∑ k, y k = S := by
@@ -423,24 +428,27 @@ private theorem offDiagOnesPunctureCoordEquiv_right_inv {F : Type*} [Field F] {s
     · simp only [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
         card_ne_sub_one j₀]
       have hmul_S : ((s : F) - 2) * S = (∑ j, v j) - a := by
-        simp only [S, hi, ↓reduceDIte, mul_inv_cancel_left₀ hs2]
+        simp only [S, hi, ↓reduceDIte]
+        simpa only [(hs2 hi).unit_spec] using
+          Units.mul_inv_cancel_left (hs2 hi).unit ((∑ j, v j) - a)
       linear_combination -hmul_S
     · simp only [S, hi, ↓reduceDIte, add_sub_cancel_left]
 
-private noncomputable def offDiagOnesPunctureCoordEquiv {F : Type*} [Field F] {s : ℕ}
-    (hs2 : (s : F) - 2 ≠ 0) (i j₀ : Fin s) :
+private noncomputable def offDiagOnesPunctureCoordEquiv {F : Type*} [CommRing F] {s : ℕ}
+    {i j₀ : Fin s} (hs2 : i = j₀ → IsUnit ((s : F) - 2)) :
     (Fin s → F) ≃ ({j : Fin s // j ≠ j₀} → F) × F where
   toFun x := (puncture j₀ (offDiagOnes F s *ᵥ x), x i)
-  invFun := offDiagOnesPunctureCoordInv i j₀
-  left_inv := offDiagOnesPunctureCoordEquiv_left_inv hs2 i j₀
-  right_inv := offDiagOnesPunctureCoordEquiv_right_inv hs2 i j₀
+  invFun := offDiagOnesPunctureCoordInv hs2
+  left_inv := offDiagOnesPunctureCoordEquiv_left_inv hs2
+  right_inv := offDiagOnesPunctureCoordEquiv_right_inv hs2
 
-/-- Concrete `0`-error `Game.IndistinguishableWithin` coordinate secrecy for `offDiagOnes` whenever
-`(s n : F n) - 2 ≠ 0` (`0 < s n` comes from `i : ∀ n, Fin (s n)`). -/
+/-- Concrete `0`-error `Game.IndistinguishableWithin` coordinate secrecy for `offDiagOnes` over
+any finite `CommRing`, requiring `IsUnit ((s n : F n) - 2)` only when `i n = j₀ n`
+(`0 < s n` comes from `i : ∀ n, Fin (s n)`). -/
 theorem indistinguishableWithin_oneAontCoordGame_offDiagOnes {Resource : Type*}
-    (F : ℕ → Type*) [∀ n, Field (F n)] [∀ n, Fintype (F n)] (s : ℕ → ℕ)
-    (hs2 : ∀ n, (s n : F n) - 2 ≠ 0)
+    (F : ℕ → Type*) [∀ n, CommRing (F n)] [∀ n, Fintype (F n)] (s : ℕ → ℕ)
     (i j₀ : ∀ n, Fin (s n))
+    (hs2 : ∀ n, i n = j₀ n → IsUnit ((s n : F n) - 2))
     (Within : ℕ → Resource →
       (∀ n, ({j : Fin (s n) // j ≠ j₀ n} → F n) × F n → PMF Bool) → Prop) :
     Game.IndistinguishableWithin
@@ -450,7 +458,7 @@ theorem indistinguishableWithin_oneAontCoordGame_offDiagOnes {Resource : Type*}
   have heq : oneAontRealGame (fun n => offDiagOnes (F n) (s n)) i j₀ dist n =
       oneAontIdealGame F s j₀ dist n := by
     simp only [oneAontRealGame, oneAontIdealGame]
-    relabel_uniform (offDiagOnesPunctureCoordEquiv (hs2 n) (i n) (j₀ n))
+    relabel_uniform (offDiagOnesPunctureCoordEquiv (hs2 n))
   rw [heq, Game.advantage_self]
 
 /-- Deterministic `recoverCoord`-based distinguisher comparing `recoverCoord M⁻¹ i j₀ v` against

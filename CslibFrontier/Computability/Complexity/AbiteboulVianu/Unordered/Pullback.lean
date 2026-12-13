@@ -13,7 +13,7 @@ public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Operator.Tuple
 public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
-import CslibFrontier.Logics.FirstOrder.Operator.Relabel
+public import CslibFrontier.Logics.FirstOrder.Operator.Relabel
 
 /-!
 # Quotient-tuple pullback of ordered `FO(LFP)` and `FO(PFP)` formulas
@@ -40,7 +40,7 @@ This module provides the quotient-pullback step toward the unordered Abiteboul�
 
 * `Cslib.Logic.FO.Unordered.Pullback.RankSpec`: surjection compatibility for a strict weak order.
 * `Cslib.Logic.FO.Unordered.Pullback.eqvF`, `bitF`: checked `FO(LFP)` equality and `BIT` predicates
-  defined from `ltF` (via private `≤`, `0`, `1`, `max`, successor, and doubling helpers).
+  defined from `ltF` (via exposed `≤`, `0`, `1`, `max`, successor, doubling, and halving formulas).
 * `Cslib.Logic.FO.Unordered.Pullback.onFormula`, `onLFPSentence`, `onPFPSentence`: quotient-tuple
   pullback of ordered `FO(LFP)` and `FO(PFP)` formulas and sentences.
 
@@ -95,13 +95,10 @@ theorem realize_pairTuple {L : Language.{0, 0}} {α M : Type} [L.Structure M] {k
   · simp only [pairTuple, Fin.addCases_left]
   · simp only [pairTuple, Fin.addCases_right]
 
-private def emptyRelVar {Γ : List ℕ} {m : ℕ} (r : Operator.RelVar [] m) : Operator.RelVar Γ m :=
-  nomatch r
-
 /-- Lift a closed-relation formula (context `[]`) into an arbitrary relation context `Γ`. -/
-private def liftNil {L : Language.{0, 0}} (Γ : List ℕ) {α : Type}
+@[expose] def liftNil {L : Language.{0, 0}} (Γ : List ℕ) {α : Type}
     (φ : LFP.RawFormula L [] α) : LFP.RawFormula L Γ α :=
-  φ.relabelRel emptyRelVar
+  φ.relabelRel fun {_} (r : Operator.RelVar [] _) => nomatch r
 
 private theorem wellFormed_liftNil {L : Language.{0, 0}} (Γ : List ℕ) {α : Type}
     (φ : LFP.RawFormula L [] α) :
@@ -112,23 +109,18 @@ private theorem checkPolarity_liftNil {L : Language.{0, 0}} (Γ : List ℕ) {α 
     (φ : LFP.RawFormula L [] α) (s : Bool) (mark : Operator.Marking Γ) :
     (liftNil Γ φ).checkPolarity LFP.policy.variance s mark = true := by
   rw [liftNil, Operator.Formula.checkPolarity_relabelRel]
-  have hm : (fun {j} (r : Operator.RelVar [] j) => mark (emptyRelVar r)) =
-      (fun {_} _ => false) := by
-    funext _ r; exact nomatch r
-  rw [hm]
-  exact Operator.Formula.checkPolarity_false LFP.policy.variance φ s
+  convert Operator.Formula.checkPolarity_false LFP.policy.variance φ s using 2
+  funext _ r; exact nomatch r
 
 private theorem realize_liftNil {L : Language.{0, 0}} {Γ : List ℕ} {α M : Type} [L.Structure M]
     (I : Operator.Interpretation LFP.shape M) (φ : LFP.RawFormula L [] α)
     (ρ : Operator.RelEnv Γ M) (v : α → M) :
     (liftNil Γ φ).Realize I ρ v ↔ φ.Realize I ScopedEnv.empty v := by
   rw [liftNil, Operator.Formula.realize_relabelRel]
-  have hρ : (⟨fun r => ρ (emptyRelVar r)⟩ : Operator.RelEnv [] M) = ScopedEnv.empty := by
-    ext _ r; exact nomatch r
-  exact iff_of_eq (congrArg (fun e => φ.Realize I e v) hρ)
+  exact iff_of_eq (congrArg (fun e => φ.Realize I e v) (by ext _ r; exact nomatch r))
 
 /-- Apply a binary `k`-tuple formula in `[]` to two variable mappings. -/
-private def app2 {L : Language.{0, 0}} {k : ℕ} {α : Type}
+@[expose] def app2 {L : Language.{0, 0}} {k : ℕ} {α : Type}
     (φ : LFP.RawFormula L [] (Fin k ⊕ Fin k)) (f g : Fin k → α) : LFP.RawFormula L [] α :=
   φ.relabel (Sum.elim f g)
 
@@ -140,7 +132,7 @@ private def app2 {L : Language.{0, 0}} {k : ℕ} {α : Type}
   exact iff_of_eq (congrArg (φ.Realize I ρ) (funext fun | .inl _ => rfl | .inr _ => rfl))
 
 /-- Universal quantifier over a `k`-tuple (derived from `Operator.Formula.exs`). -/
-private def alls {L : Language.{0, 0}} {Γ : List ℕ} {α : Type} (k : ℕ)
+@[expose] def alls {L : Language.{0, 0}} {Γ : List ℕ} {α : Type} (k : ℕ)
     (φ : LFP.RawFormula L Γ (α ⊕ Fin k)) : LFP.RawFormula L Γ α :=
   Operator.Formula.neg ((Operator.Formula.neg φ).exs k)
 
@@ -172,29 +164,29 @@ section Numeric
 variable {L : Language.{0, 0}} {k : ℕ} (ltF : LFP.Formula L [] (Fin k ⊕ Fin k))
 
 /-- Incomparability (`rank u = rank w`). -/
-def eqvF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
+@[expose] def eqvF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
   ⟨.conj (.neg ltF.val) (.neg (app2 ltF.val Sum.inr Sum.inl)), by
     simp only [app2, Operator.Formula.wellFormed, Operator.Formula.wellFormed_relabel,
       ltF.property, Bool.and_self]⟩
 
 /-- Weak order (`rank u ≤ rank w`). -/
-private def leF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
+@[expose] def leF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
   ⟨.neg (app2 ltF.val Sum.inr Sum.inl), by
     simp only [app2, Operator.Formula.wellFormed, Operator.Formula.wellFormed_relabel,
       ltF.property]⟩
 
 /-- Minimum element predicate (`rank u = 0`). -/
-private def isZeroF : LFP.Formula L [] (Fin k) :=
+@[expose] def isZeroF : LFP.Formula L [] (Fin k) :=
   ⟨alls k (leF ltF).val, by
     rw [wellFormed_alls]; exact (leF ltF).property⟩
 
 /-- Maximum element predicate (`(rank u).val = q - 1`). -/
-private def isMaxF : LFP.Formula L [] (Fin k) :=
+@[expose] def isMaxF : LFP.Formula L [] (Fin k) :=
   ⟨alls k (app2 (leF ltF).val Sum.inr Sum.inl), by
     rw [wellFormed_alls, app2, Operator.Formula.wellFormed_relabel]; exact (leF ltF).property⟩
 
 /-- Immediate successor predicate (`(rank u).val + 1 = (rank w).val`). -/
-private def isSuccF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
+@[expose] def isSuccF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
   ⟨.conj ltF.val (alls k
     ((app2 ltF.val (Sum.inl ∘ Sum.inl) Sum.inr).neg.disj
       (app2 (leF ltF).val (Sum.inl ∘ Sum.inr) Sum.inr))), by
@@ -202,7 +194,7 @@ private def isSuccF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
       Operator.Formula.wellFormed_relabel, ltF.property, (leF ltF).property, Bool.and_self]⟩
 
 /-- Element with rank `1` (`(rank u).val = 1`). -/
-private def isOneF : LFP.Formula L [] (Fin k) :=
+@[expose] def isOneF : LFP.Formula L [] (Fin k) :=
   ⟨(Operator.Formula.conj ((isZeroF ltF).val.relabel Sum.inr)
     (app2 (isSuccF ltF).val Sum.inr Sum.inl)).exs k, by
     simp only [app2, Operator.Formula.wellFormed_exs, Operator.Formula.wellFormed,
@@ -210,7 +202,7 @@ private def isOneF : LFP.Formula L [] (Fin k) :=
       Bool.and_self]⟩
 
 /-- Raw body for `double(u, w)` (`2 * (rank u).val = (rank w).val`). -/
-private def doubleBody : LFP.RawFormula L [k + k] (Empty ⊕ Fin (k + k)) :=
+@[expose] def doubleBody : LFP.RawFormula L [k + k] (Empty ⊕ Fin (k + k)) :=
   let u : Fin k → Empty ⊕ Fin (k + k) := fun i => .inr (Fin.castAdd k i)
   let w : Fin k → Empty ⊕ Fin (k + k) := fun i => .inr (Fin.natAdd k i)
   let base : LFP.RawFormula L [k + k] (Empty ⊕ Fin (k + k)) :=
@@ -242,7 +234,7 @@ private theorem wellFormed_doubleBody : (doubleBody ltF).wellFormed LFP.policy =
     (isZeroF ltF).property, (isSuccF ltF).property, Bool.and_self]
 
 /-- Package a closed positive `(k + k)`-ary LFP body into a binary `k`-tuple `LFP.Formula`. -/
-private def binaryLFP (body : LFP.RawFormula L [k + k] (Empty ⊕ Fin (k + k)))
+@[expose] def binaryLFP (body : LFP.RawFormula L [k + k] (Empty ⊕ Fin (k + k)))
     (hwf : body.wellFormed LFP.policy = true) (hpos : LFP.Positive body) :
     LFP.Formula L [] (Fin k ⊕ Fin k) :=
   ⟨LFP.lfp (body.relabel (Sum.map Empty.elim id))
@@ -251,11 +243,11 @@ private def binaryLFP (body : LFP.RawFormula L [k + k] (Empty ⊕ Fin (k + k)))
     exact ⟨hwf, by unfold LFP.Positive; rwa [Operator.Formula.checkPolarity_relabel]⟩⟩
 
 /-- Checked `FO(LFP)` formula expressing `2 * (rank u).val = (rank w).val`. -/
-private def doubleF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
-  binaryLFP (doubleBody ltF) (wellFormed_doubleBody ltF) (positive_doubleBody ltF)
+@[expose] def doubleF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
+  binaryLFP (doubleBody ltF) (by exact wellFormed_doubleBody ltF) (by exact positive_doubleBody ltF)
 
 /-- Checked `FO(LFP)` formula expressing `2 * (rank h).val + 1 = (rank u).val`. -/
-private def oddHalfF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
+@[expose] def oddHalfF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
   ⟨(Operator.Formula.conj
     (app2 (doubleF ltF).val (Sum.inl ∘ Sum.inr) Sum.inr)
     (app2 (isSuccF ltF).val Sum.inr (Sum.inl ∘ Sum.inl))).exs k, by
@@ -264,19 +256,19 @@ private def oddHalfF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
       Bool.and_self]⟩
 
 /-- Checked `FO(LFP)` formula expressing `(rank u).val % 2 = 1`. -/
-private def isOddF : LFP.Formula L [] (Fin k) :=
+@[expose] def isOddF : LFP.Formula L [] (Fin k) :=
   ⟨(oddHalfF ltF).val.exs k, by
     rw [Operator.Formula.wellFormed_exs]; exact (oddHalfF ltF).property⟩
 
 /-- Checked `FO(LFP)` formula expressing `(rank u).val / 2 = (rank h).val`. -/
-private def isHalfF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
+@[expose] def isHalfF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
   ⟨(app2 (doubleF ltF).val Sum.inr Sum.inl).disj (oddHalfF ltF).val, by
     simp only [app2, Operator.Formula.disj, Operator.Formula.wellFormed,
       Operator.Formula.wellFormed_relabel, (doubleF ltF).property, (oddHalfF ltF).property,
       Bool.and_self]⟩
 
 /-- Raw body for `bit(u, idx)` (`(rank u).val.testBit (rank idx).val = true`). -/
-private def bitBody : LFP.RawFormula L [k + k] (Empty ⊕ Fin (k + k)) :=
+@[expose] def bitBody : LFP.RawFormula L [k + k] (Empty ⊕ Fin (k + k)) :=
   let u : Fin k → Empty ⊕ Fin (k + k) := fun i => .inr (Fin.castAdd k i)
   let idx : Fin k → Empty ⊕ Fin (k + k) := fun i => .inr (Fin.natAdd k i)
   let base : LFP.RawFormula L [k + k] (Empty ⊕ Fin (k + k)) :=
@@ -307,8 +299,8 @@ private theorem wellFormed_bitBody : (bitBody ltF).wellFormed LFP.policy = true 
     (isHalfF ltF).property, Bool.and_self]
 
 /-- Checked `FO(LFP)` formula expressing `(rank u).val.testBit (rank i).val = true`. -/
-def bitF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
-  binaryLFP (bitBody ltF) (wellFormed_bitBody ltF) (positive_bitBody ltF)
+@[expose] def bitF : LFP.Formula L [] (Fin k ⊕ Fin k) :=
+  binaryLFP (bitBody ltF) (by exact wellFormed_bitBody ltF) (by exact positive_bitBody ltF)
 
 /-! #### Exact semantics of numeric formulas under a `RankSpec` -/
 
@@ -600,7 +592,7 @@ variable {L L' : Language.{0, 0}} [L'.IsRelational] {k : ℕ}
   (relF : ∀ {r : ℕ}, L'.Relations r → LFP.Formula L [] (Fin r × Fin k))
 
 /-- Formula asserting that the fresh right `k`-tuple encodes the value of an ordered term `t`. -/
-private def termEq {β : Type} :
+@[expose] def termEq {β : Type} :
     (Ordered.language L').Term β → LFP.RawFormula L [] ((β × Fin k) ⊕ Fin k)
   | .var x => app2 (eqvF ltF).val (fun j => .inl (x, j)) Sum.inr
   | .func (.inl f) _ => isEmptyElim f
@@ -622,7 +614,7 @@ private theorem wellFormed_termEq {β : Type} (t : (Ordered.language L').Term β
 
 /-- Conjunction over `i : Fin r` asserting
 `rank (Cslib.BitString.block xs i) = (ts i).realize vt`. -/
-private def termsEq {β : Type} :
+@[expose] def termsEq {β : Type} :
     {r : ℕ} → (Fin r → (Ordered.language L').Term β) →
       LFP.RawFormula L [] ((β × Fin k) ⊕ Fin (r * k))
   | 0, _ => .ofFO ⊤
@@ -644,7 +636,7 @@ private theorem wellFormed_termsEq {β : Type} :
       wellFormed_termEq, wellFormed_termsEq, Bool.and_self]
 
 /-- Existentially name the `r` coordinate blocks encoding `ts` before evaluating `body`. -/
-private def withTerms {Γ : List ℕ} {β : Type} {r : ℕ}
+@[expose] def withTerms {Γ : List ℕ} {β : Type} {r : ℕ}
     (ts : Fin r → (Ordered.language L').Term β)
     (body : LFP.RawFormula L Γ ((β × Fin k) ⊕ Fin (r * k))) :
     LFP.RawFormula L Γ (β × Fin k) :=
@@ -666,13 +658,14 @@ private theorem checkPolarity_withTerms {Γ : List ℕ} {β : Type} {r : ℕ}
   simp only [withTerms, Operator.Formula.checkPolarity_exs, Operator.Formula.checkPolarity,
     checkPolarity_liftNil, Bool.true_and]
 
-private def withTerms₂ {β : Type} (ts : Fin 2 → (Ordered.language L').Term β)
+/-- Existentially name two ordered terms and apply a binary `k`-tuple formula `ψ`. -/
+@[expose] def withTerms₂ {β : Type} (ts : Fin 2 → (Ordered.language L').Term β)
     (ψ : LFP.Formula L [] (Fin k ⊕ Fin k)) : LFP.RawFormula L [] (β × Fin k) :=
   withTerms ltF ts (app2 ψ.val (fun j => .inr (finProdFinEquiv (0, j)))
     (fun j => .inr (finProdFinEquiv (1, j))))
 
 /-- Pull back a `BoundedFormula` over `Ordered.language L'` into a closed raw `FO(LFP)` formula. -/
-private def onBoundedFormula {α : Type} :
+@[expose] def onBoundedFormula {α : Type} :
     {n : ℕ} → (Ordered.language L').BoundedFormula α n →
       LFP.RawFormula L [] ((α ⊕ Fin n) × Fin k)
   | _, .falsum => .ofFO ⊥
@@ -712,7 +705,7 @@ private theorem wellFormed_onBoundedFormula {α : Type} :
 
 /-- Pull back a scoped `FO(LFP)`/`FO(PFP)` formula over `Ordered.language L'` to `k`-tuples over
 `L`, multiplying every relation arity by `k`. -/
-def onFormula :
+@[expose] def onFormula :
     {Γ : List ℕ} → {α : Type} → LFP.RawFormula (Ordered.language L') Γ α →
       LFP.RawFormula L (Γ.map (· * k)) (α × Fin k)
   | Γ, _, .ofFO φ =>
@@ -1153,7 +1146,7 @@ theorem realize_onFormula_pfp {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M
         exact Set.ext_iff.mp heq xs
 
 /-- Checked `FO(LFP)` sentence pullback along a quotient-tuple interpretation. -/
-def onLFPSentence (φ : LFP.Formula (Ordered.language L') [] Empty) :
+@[expose] def onLFPSentence (φ : LFP.Formula (Ordered.language L') [] Empty) :
     LFP.Formula L [] Empty :=
   ⟨(onFormula ltF relF φ.val).relabel Prod.fst, by
     rw [Operator.Formula.wellFormed_relabel, wellFormed_onFormula]; exact φ.property⟩
@@ -1177,9 +1170,14 @@ theorem realize_onLFPSentence {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M
     (Subsingleton.elim _ _))
 
 /-- `FO(PFP)` sentence pullback along a quotient-tuple interpretation. -/
-def onPFPSentence (φ : PFP.Formula (Ordered.language L') [] Empty) :
+@[expose] def onPFPSentence (φ : PFP.Formula (Ordered.language L') [] Empty) :
     PFP.Formula L [] Empty :=
   (onFormula ltF relF φ).relabel Prod.fst
+
+/-- The underlying raw formula of `onLFPSentence` coincides with `onPFPSentence`. -/
+@[simp] theorem onLFPSentence_val (φ : LFP.Formula (Ordered.language L') [] Empty) :
+    (onLFPSentence ltF relF φ).val = onPFPSentence ltF relF φ.val :=
+  rfl
 
 /-- Exact truth preservation for `onPFPSentence` on finite structures. -/
 theorem realize_onPFPSentence {q : ℕ} (hq : 2 ≤ q) {M : Type} [L.Structure M] [Finite M]

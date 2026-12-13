@@ -4,39 +4,52 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Foundations.Combinatorics.WeightedCut.Contraction
 import CslibFrontier.Foundations.Combinatorics.WeightedCut.Multigraph
+import Mathlib.Data.Fin.VecNotation
 
-/-!
-# Weighted cut tests
+/-! Concrete multigraph weight-matrix, minimum-cut, and supervertex-contraction tests. -/
 
-Exercise `Cslib.Multigraph.weightMatrix` and the cut API of `Cslib.WeightedCut` on a multigraph
-on `Bool` with two parallel edges and a self-loop: the loop is dropped, the parallel edges count
-twice, and the global minimum cut weight is `2`.
--/
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.WeightedCut
 
 open Cslib Cslib.WeightedCut Cslib.Multigraph
 
-/-- Two parallel edges joining `false` and `true`, and a self-loop at `false`. -/
 private def ends : Fin 3 → Sym2 Bool
   | 0 => s(false, true)
   | 1 => s(true, false)
   | 2 => s(false, false)
 
-example : weightMatrix ends false true = 2 := by decide
+private def sym {n : ℕ} (f : Fin n → Fin n → ℕ) : Fin n → Fin n → ℕ :=
+  fun i j => if i < j then f i j else if j < i then f j i else 0
 
-example : weightMatrix ends false false = 0 := by decide
+private def G4 : Fin 4 → Fin 4 → ℕ := sym fun i j =>
+  match i.val, j.val with
+  | 0, 1 => 3 | 1, 2 => 1 | 2, 3 => 4 | 0, 3 => 2 | _, _ => 0
 
-example : IsMultigraph (weightMatrix ends) := isMultigraph_weightMatrix ends
+example : weightMatrix ends false true = 2 ∧ weightMatrix ends false false = 0 ∧
+    (∀ i j : Fin 3, contractMatrix G4 0 3 i j =
+      sym (fun i j => match i.val, j.val with
+        | 0, 1 => 3 | 1, 2 => 1 | 0, 2 => 4 | _, _ => 0) i j) ∧
+    (∀ x : Fin 4, contractPart id (0 : Fin 4) 3 (by decide) x = ![0, 1, 2, 0] x) ∧
+    (∀ i j : Fin 3, contractMatrix G4 0 1 i j =
+      sym (fun i j => match i.val, j.val with
+        | 0, 1 => 2 | 1, 2 => 4 | 0, 2 => 1 | _, _ => 0) i j) ∧
+    embedCompact (1 : Fin 4) 1 = 3 ∧ compactIdx (1 : Fin 4) 3 (by decide) = 1 ∧
+    (∀ x : Fin 4, contractPart id (0 : Fin 4) 1 (by decide) x = ![0, 0, 2, 1] x) ∧
+    totalDoubledWeight G4 = 20 ∧ totalDoubledWeight (contractMatrix G4 0 1) = 14 ∧
+    contractCut (1 : Fin 4) {0, 1} = {0} ∧ cutWeight G4 {0, 1} = 3 ∧
+    cutWeight (contractMatrix G4 0 1) {0} = 3 ∧
+    cutWeight G4 {0} = 5 ∧ cutWeight (contractMatrix G4 0 1) (contractCut 1 {0}) = 3 := by decide
 
-example : cutWeight (weightMatrix ends) {false} = 2 := by
-  rw [cutWeight_weightMatrix]
-  decide
-
-example : minCut (weightMatrix ends) = 2 := by
+example : cutWeight (weightMatrix ends) {false} = 2 ∧ minCut (weightMatrix ends) = 2 := by
   have hV : 2 ≤ Fintype.card Bool := by simp
-  refine le_antisymm ?_ ((le_minCut_iff _ 2).2 fun C hC => ?_)
+  refine ⟨by rw [cutWeight_weightMatrix]; decide,
+    le_antisymm ?_ ((le_minCut_iff _ 2).2 fun C _ => ?_)⟩
   · exact (minCut_weightMatrix_le_card_edgeCut ends (isNonTrivialCut_singleton hV false)).trans
       (ENat.natCast_le_natCast.mpr (by decide : (edgeCut ends {false}).card ≤ 2))
   · rw [cutWeight_weightMatrix]

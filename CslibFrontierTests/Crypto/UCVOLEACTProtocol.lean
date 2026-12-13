@@ -8,11 +8,10 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Completeness
-import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Invariant
-import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Protocol
-import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Relation
+import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Concrete
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # UC VOLE-ACT protocol and relation tests
@@ -839,6 +838,122 @@ private theorem voleACT_reject_promotion_and_spent_pending_resolution :
   have hsp := voleACTOnInput_spendRefund_resolves_spent toyCfg sAlready 0
     ⟨0, toyCtx, toyNf0, 3, raceCom1⟩ none rfl (record := raceRecord) rfl
   simpa only [hrepA, Option.map_some, sAlready, List.set_cons_zero] using hsp
+
+section
+
+open scoped NNReal
+
+/-! ### 6. Concrete `(V4)` soundness non-vacuity, spend-order anonymity, and UC separations -/
+
+example :
+    let s : VOLEACTState 2 :=
+      { secParam := 0, corrupt := ∅, ck := [], issuerPK := some toyPK, issuerSK := some [false],
+        anon := { secParam := 0 },
+        issuerSpends :=
+          [.pending { hAnon := 0, ctx := toyCtx, nf := [], debit := 2, changeCom := [] }] }
+    s.nextPendingSpend = some (.pendingSpend 0 toyCtx 2) ∧
+      ¬ VOLEACTSpendAuthorized toyCfg 0 s s.nextPendingSpend := by
+  intro s
+  have h : s.nextPendingSpend = some (.pendingSpend 0 toyCtx 2) := rfl
+  refine ⟨h, ?_⟩
+  rw [h]
+  rintro ⟨pk, d, hpk, hget, hctx, hdeb, _, _, w, _, hrel⟩
+  simp only [s, Option.some.injEq, List.getElem?_cons_zero] at hpk hget
+  subst hpk
+  rcases IssuerSpendPhase.pending.inj hget with rfl
+  dsimp only [s] at hrel
+  obtain ⟨ck', stmt, wit, hstmt, -, hval⟩ := (actNIZKRel_eq_true_iff _ _ _ _).mp hrel
+  have hdec := congrArg actNIZKStmtDecoder.decode hstmt
+  simp only [actNIZKStmtDecoder.decode_enc, Prod.mk.injEq] at hdec
+  rcases hdec with ⟨rfl, rfl⟩
+  cases wit with
+  | issue _ => cases hval
+  | spend w' =>
+    have hcom := ((actNIZKRel_spend_iff _ _ _ _ _ _ _ _ _).mp
+      ((actNIZKRel_eq_true_iff _ _ _ _).mpr ⟨[], _, .spend w', rfl, rfl, hval⟩)).2.1
+    have henc : commitMsgDecoder.decode (actCom toyCfg.toVOLEACTRelConfig 0 []
+        w'.nfPrime toyCtx w'.tPrime w'.rPrime) =
+        commitMsgDecoder.decode ([] : List Bool) := by rw [hcom]
+    simp only [actCom, echoCom, toyCfg, commitMsgDecoder.decode_enc] at henc
+    have hne : toyCtx = (commitMsgDecoder.decode []).ctx := congrArg CommitMsg.ctx henc
+    exact absurd (hne.trans (by decide : (commitMsgDecoder.decode []).ctx = [])) (by decide)
+
+example (z : List Bool) :
+    let twoClientState : ACTState 2 :=
+      { secParam := 0, corrupt := ∅, totalGranted := 10, totalSpent := 0,
+        notes :=
+          [{ id := 0, owner := some 1, credit := 5, refund := 0, ctx := toyCtx },
+           { id := 1, owner := some 2, credit := 5, refund := 0, ctx := toyCtx }] }
+    let twoClientPollProg : ℕ → List Bool → ProbOracleComp (execSpec 3 ACTInput (ACTOutput 2)
+        (RoutedNetQ 3 ACTInput ACTBackQ) (RoutedNetR (ACTOutput 2) (ACTBackR 2))) Bool :=
+      fun _ _ => do
+        let out ← queryParty (0 : Fin 3) .pollPendingSpend
+        match out with
+        | some (.pendingSpend sid ctx debit) => return decide (sid = 0 ∧ ctx = toyCtx ∧ debit = 2)
+        | _ => return false
+    factSpendOrderGame (fun _ => 16) (fun _ => 8) ∅ twoClientState 1 2 0 1 toyCtx 2 false z
+        twoClientPollProg 0 = PMF.pure true ∧
+      Game.advantage
+        (factSpendOrderGame (fun _ => 16) (fun _ => 8) ∅ twoClientState 1 2 0 1 toyCtx 2 false z
+          twoClientPollProg 0)
+        (factSpendOrderGame (fun _ => 16) (fun _ => 8) ∅ twoClientState 1 2 0 1 toyCtx 2 true z
+          twoClientPollProg 0) = 0 := by
+  intro twoClientState twoClientPollProg
+  refine ⟨?_, ?_⟩
+  · dsimp only [factSpendOrderGame, twoClientPollProg]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    erw [runFrom_fact_queryParty_bind _ _ _ (Finset.notMem_empty 1)]
+    erw [runFrom_fact_queryParty_bind _ _ _ (Finset.notMem_empty 2)]
+    erw [runFrom_fact_queryParty_bind _ _ _ (Finset.notMem_empty 0)]
+    rfl
+  · let Within : ℕ → Unit → (ℕ → List Bool → ProbOracleComp (execSpec 3 ACTInput (ACTOutput 2)
+        (RoutedNetQ 3 ACTInput ACTBackQ) (RoutedNetR (ACTOutput 2) (ACTBackR 2))) Bool) → Prop :=
+      fun κ' _ P =>
+        OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) FactPollSpendOnly) (P κ' z)
+    have hind := fact_spendOrderSwap_indistinguishableWithin (fun _ => 16) (fun _ => 8)
+      ∅ twoClientState 1 2 0 1 toyCtx 2 z Within (fun _ _ _ hw => hw)
+    have hwithin : Within 0 () twoClientPollProg := by
+      refine OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query (by trivial))
+        fun out => ?_
+      cases out with
+      | none => exact OracleComp.QueriesSatisfy.pure _
+      | some o => cases o <;> exact OracleComp.QueriesSatisfy.pure _
+    exact le_antisymm (hind 0 () twoClientPollProg hwithin) bot_le
+
+example
+    (S : Adversary 3
+      (RoutedNetQ 3 ACTInput (ACTFullNetQ 2)) (RoutedNetR (ACTOutput 2) (ACTFullNetR 2))
+      (RoutedNetQ 3 ACTInput ACTBackQ) (RoutedNetR (ACTOutput 2) (ACTBackR 2))) :
+    ¬ Game.IndistinguishableWithin
+      (ucDummyGame (voleACTProtocol toyCfg 2))
+      (ucGame (fact 2 toyCfg.maxCredit toyCfg.ctxBound).toProtocol S)
+      ucWithinCalls (fun _ _ => (2⁻¹ : ℝ≥0)) :=
+  not_voleACT_fact_immediateIssue_indistinguishableWithin_lt toyCfg (n := 2) (κ := 0)
+    ucWithinCalls 2 S ∅ (Finset.notMem_empty 0) (client := 1) (by decide)
+    (Finset.notMem_empty 1) (ctx := toyCtx) (amt := 3) (by decide) (by decide) (by decide) []
+    (actImmediateIssueEnv_withinCalls 2 1 toyCtx 3 ∅ [] 0) (inv_lt_one_of_one_lt₀ one_lt_two)
+
+example
+    (S : Adversary 3
+      (RoutedNetQ 3 ACTInput (ACTFullNetQ 2)) (RoutedNetR (ACTOutput 2) (ACTFullNetR 2))
+      (RoutedNetQ 3 ACTInput ACTBackQ) (RoutedNetR (ACTOutput 2) (ACTBackR 2))) :
+    let smallStmtCfg : VOLEACTConfig := { toyCfg with stmtBound := fun _ => 0 }
+    ¬ Game.IndistinguishableWithin
+      (ucDummyGame (voleACTProtocol smallStmtCfg 2))
+      (ucGame (fact 2 smallStmtCfg.maxCredit smallStmtCfg.ctxBound).toProtocol S)
+      ucWithinCalls (fun _ _ => (2⁻¹ : ℝ≥0)) :=
+  not_voleACT_fact_stmtBound_indistinguishableWithin_lt { toyCfg with stmtBound := fun _ => 0 }
+    (n := 2) (κ := 0) ucWithinCalls 1 S ∅ (client := 1) (by decide) (Finset.notMem_empty 1)
+    (ctx := toyCtx) (amt := 1) (by decide) (by decide) (by decide)
+    (fun ck hck nf hnf r hr => by
+      dsimp only [toyCfg, echoCom] at hck hnf hr
+      supp_cases hck
+      supp_cases hnf
+      supp_cases hr
+      decide)
+    [] (actIssueAckEnv_withinCalls 2 1 toyCtx 1 ∅ [] 0) (inv_lt_one_of_one_lt₀ one_lt_two)
+
+end
 
 end CslibFrontierTests.Crypto.UCVOLEACTProtocol
 
