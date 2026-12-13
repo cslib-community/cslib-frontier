@@ -227,7 +227,7 @@ private theorem segment_congr {x y : SortState M} {xs : List ℕ} {endPtr : Poin
 
 private theorem segment_heap {x y : SortState M} {xs : List ℕ} {endPtr : Pointer}
     (h : Segment x xs endPtr) (hheap : x.heap = y.heap) : Segment y xs endPtr :=
-  segment_congr h (congrArg List.length hheap) (fun _ _ => by unfold next; rw [hheap])
+  segment_congr h (congrArg List.length hheap) fun _ _ => by simp only [next, hheap]
 
 @[local pm_simps] private theorem key_setPtr (x : SortState M) (r : Fin 12) (p : Pointer) :
     key (x.setPtr r p) = key x := rfl
@@ -265,14 +265,14 @@ private theorem HeapFrame.mono {x y : SortState M} {a b : List ℕ} (h : HeapFra
 
 private theorem HeapFrame.of_heap {x y : SortState M} {written : List ℕ}
     (h : y.heap = x.heap) : HeapFrame x y written :=
-  ⟨congrArg List.length h, fun _ => by unfold key; rw [h], fun _ _ => by unfold next; rw [h]⟩
+  ⟨congrArg List.length h, fun _ => by simp only [key, h], fun _ _ => by simp only [next, h]⟩
 
 private theorem HeapFrame.heap_congr {x y x' y' : SortState M} {written : List ℕ}
     (h : HeapFrame x y written) (hx : x.heap = x'.heap) (hy : y.heap = y'.heap) :
     HeapFrame x' y' written :=
-  ⟨by rw [← hx, ← hy]; exact h.length_eq,
-    fun a => by unfold key; rw [← hx, ← hy]; exact h.key_eq a,
-    fun a ha => by unfold next; rw [← hx, ← hy]; exact h.next_eq a ha⟩
+  ⟨by simpa only [hx, hy] using h.length_eq,
+    fun a => by simpa only [key, hx, hy] using h.key_eq a,
+    fun a ha => by simpa only [next, hx, hy] using h.next_eq a ha⟩
 
 private theorem heapFrame_of_modify {x y : SortState M} {a : ℕ} {p : Pointer}
     (h : y.heap = x.heap.modify a fun n => { n with ptr := Function.update n.ptr 0 p }) :
@@ -468,8 +468,9 @@ private theorem wp_mergeRuns_step {lt : M.Test} {x : SortState M} {Q : SortState
   obtain ⟨z, m, hm, y, n, hn, hq⟩ := h
   match hn with
   | .seq hLoop hEnd =>
-    exact ⟨y, _, .seq (.loopUntil_iter hLeft (.branch_neg hRight hm) hLoop) hEnd,
-      by convert hq using 1; omega⟩
+    refine ⟨y, _, .seq (.loopUntil_iter hLeft (.branch_neg hRight hm) hLoop) hEnd, ?_⟩
+    convert hq using 1
+    omega
 
 private theorem exec_mergeRuns [LinearOrder M.Value] (lt : M.Test)
     (hcmp : ∀ a b, M.evalTest lt a b = decide (a < b))
@@ -484,6 +485,19 @@ private theorem exec_mergeRuns [LinearOrder M.Value] (lt : M.Test)
     obtain ⟨t, hlast⟩ := getLast_some s.nonempty
     have htail := s.outputTail.trans hlast
     have htmem := last_mem hlast
+    have base {y : SortState M} {zs : List ℕ} {k : ℕ}
+        (hk : k ≤ 12 * (n - 1) + 8) (hz : zs ≠ []) (hchain : Segment x zs none)
+        (hmerge : mergedList x xs ys = zs) (hnd' : (pre ++ zs).Nodup)
+        (hheap : y.heap = x.heap.modify t fun n =>
+          { n with ptr := Function.update n.ptr 0 (front zs none) })
+        (htail' : y.ptr tail = zs.getLast?) :
+        k ≤ 12 * (n - 1) + 8 ∧ MergeResult x y pre xs ys :=
+      ⟨hk, hmerge ▸ segment_append_of_modify hpre hchain hnd' hlast hheap,
+        by
+          rw [hmerge, List.getLast?_append_of_ne_nil pre hz]
+          exact htail',
+        (heapFrame_of_modify hheap).mono fun i hi => by
+          simp [List.mem_singleton.mp hi, htmem]⟩
     cases xs with
     | nil =>
       cases ys with
@@ -492,17 +506,9 @@ private theorem exec_mergeRuns [LinearOrder M.Value] (lt : M.Test)
         refine Program.WP.seq
           (Program.WP.loopUntil_exit (by simp [pm_simps, s.leftHead, s.nil_eq]) ?_)
         pm_exec [appendRun, writeNext, move, s.rightHead, s.nil_eq, htail]
-        refine ⟨by omega, ?_, ?_, ?_⟩
-        · simpa only [mergedList, List.nil_merge] using
-            segment_append_of_modify hpre s.chainRight
-              (by simpa only [List.append_nil] using s.nodup) hlast
-              (by simp [pm_simps, State.modify, htail, front])
-        · rw [mergedList, List.nil_merge, List.getLast?_append_of_ne_nil pre (by simp)]
-          exact s.rightTail (by simp)
-        · exact (heapFrame_of_modify (a := t) (p := some b)
-            (by simp [pm_simps, State.modify, htail, List.head?_cons])).mono fun i hi => by
-              rw [List.mem_singleton.mp hi]
-              exact List.mem_append_left (b :: bs) (List.mem_append_left [] htmem)
+        exact base (by omega) (by simp) s.chainRight (List.nil_merge _)
+          (by simpa only [List.append_nil] using s.nodup)
+          (by simp [pm_simps, State.modify, htail, front]) (s.rightTail (by simp))
     | cons a as =>
       cases ys with
       | nil =>
@@ -511,45 +517,49 @@ private theorem exec_mergeRuns [LinearOrder M.Value] (lt : M.Test)
         pm_exec [appendRun, writeNext, move, clear, s.rightHead, s.nil_eq, htail]
         refine Program.WP.loopUntil_exit (by simp [pm_simps, s.nil_eq]) ?_
         pm_exec [s.rightHead, s.nil_eq]
-        refine ⟨by omega, ?_, ?_, ?_⟩
-        · simpa only [mergedList, List.merge_right] using
-            segment_append_of_modify hpre s.chainLeft
-              (by simpa only [List.append_nil] using s.nodup) hlast
-              (by simp [pm_simps, State.modify, htail, s.leftHead, front])
-        · rw [mergedList, List.merge_right, List.getLast?_append_of_ne_nil pre (by simp)]
-          simpa [pm_simps] using s.leftTail (by simp)
-        · exact (heapFrame_of_modify (a := t) (p := some a)
-            (by simp [pm_simps, State.modify, htail, s.leftHead, List.head?_cons])).mono
-            fun i hi => by
-              rw [List.mem_singleton.mp hi]
-              exact List.mem_append_left [] (List.mem_append_left (a :: as) htmem)
+        exact base (by omega) (by simp) s.chainLeft (List.merge_right _)
+          (by simpa only [List.append_nil] using s.nodup)
+          (by simp [pm_simps, State.modify, htail, s.leftHead, front])
+          (by simpa [pm_simps] using s.leftTail (by simp))
       | cons b bs =>
         have finish {z : SortState M} {c : ℕ} {xs' ys' : List ℕ} {f : ℕ → ℕ}
-            (hbound : ∀ k ≤ 12 * (xs'.length + ys'.length - 1) + 8, f k ≤ 12 * (n - 1) + 8)
+            (hbound : ∀ k, f k ≤ k + 12)
             (hheap : z.heap = x.heap.modify t fun n =>
               { n with ptr := Function.update n.ptr 0 (some c) })
-            (hst : HeapFrame x z [t] → MergeState z (pre ++ [c]) xs' ys')
+            (hc : c < x.heap.length) (hxs' : Segment x xs' none) (hys' : Segment x ys' none)
             (hperm : (pre ++ (a :: as) ++ b :: bs).Perm (pre ++ [c] ++ xs' ++ ys'))
+            (hptrs : z.ptr tail = (pre ++ [c]).getLast? ∧ z.ptr left = xs'.head? ∧
+              z.ptr right = ys'.head? ∧ (xs' ≠ [] → z.ptr leftLast = xs'.getLast?) ∧
+              (ys' ≠ [] → z.ptr rightLast = ys'.getLast?) ∧ z.ptr nil = none)
             (hlist : pre ++ mergedList x (a :: as) (b :: bs) =
               (pre ++ [c]) ++ mergedList x xs' ys')
-            (hlen : xs'.length + ys'.length + 1 = n) (hpos' : 0 < xs'.length + ys'.length) :
+            (hlen : xs'.length + ys'.length + 1 = n) :
             WP (mergeRuns lt) z fun y k =>
-              f k ≤ 12 * (n - 1) + 8 ∧ MergeResult x y pre (a :: as) (b :: bs) :=
+              f k ≤ 12 * (n - 1) + 8 ∧ MergeResult x y pre (a :: as) (b :: bs) := by
           let hf := heapFrame_of_modify hheap
-          let hlist' :=
+          have hnd' : (pre ++ [c] ++ xs' ++ ys').Nodup := hperm.nodup_iff.mp s.nodup
+          have ht_ne : ∀ i ∈ xs' ++ ys', i ≠ t := fun i hi hit =>
+            (List.nodup_append.mp (by simpa only [List.append_assoc] using hnd')).2.2
+              t (List.mem_append_left [c] htmem) i hi hit.symm
+          have hst : MergeState z (pre ++ [c]) xs' ys' :=
+            ⟨hnd', by simp,
+              ⟨next x c, segment_append_of_modify hpre ⟨hc, rfl, trivial⟩
+                (List.nodup_append.mp (List.nodup_append.mp hnd').1).1 hlast hheap⟩,
+              hf.segment hxs' fun i hi hit =>
+                ht_ne i (List.mem_append_left _ hi) (List.mem_singleton.mp hit),
+              hf.segment hys' fun i hi hit =>
+                ht_ne i (List.mem_append_right _ hi) (List.mem_singleton.mp hit),
+              hptrs.1, hptrs.2.1, hptrs.2.2.1, hptrs.2.2.2.1, hptrs.2.2.2.2.1, hptrs.2.2.2.2.2⟩
+          have hlist' :=
             hlist.trans (congrArg ((pre ++ [c]) ++ ·) (mergedList_congr hf.key_eq _ _).symm)
-          (ih (xs'.length + ys'.length) (by omega) z (pre ++ [c]) xs' ys' (hst hf) hpos' rfl).mono
-            fun y k ⟨hk, hout⟩ => ⟨hbound k hk,
+          have hpos' : 0 < xs'.length + ys'.length := by
+            simp only [List.length_cons] at hn
+            omega
+          exact (ih (xs'.length + ys'.length) (by omega) z (pre ++ [c]) xs' ys' hst hpos'
+            rfl).mono fun y k ⟨hk, hout⟩ => ⟨Nat.le_trans (hbound k) (by omega),
               hlist'.symm ▸ hout.output, hlist'.symm ▸ hout.tail_eq,
-              hf.trans hout.frame
-                (fun i hi => (List.mem_singleton.mp hi) ▸ List.mem_append_left (b :: bs)
-                  (List.mem_append_left (a :: as) htmem))
+              hf.trans hout.frame (fun i hi => by simp [List.mem_singleton.mp hi, htmem])
                 (fun i hi => hperm.mem_iff.mpr (by simpa only [List.append_assoc] using hi))⟩
-        have hsubLeft : (pre ++ a :: as).Nodup := (List.nodup_append.mp s.nodup).1
-        have hsubRight : (pre ++ b :: bs).Nodup := by
-          have huniq := s.nodup
-          rw [List.append_assoc] at huniq
-          exact huniq.sublist ((List.sublist_append_right (a :: as) _).append_left pre)
         refine wp_mergeRuns_step (by simp [s.leftHead, s.nil_eq])
           (by simp [s.rightHead, s.nil_eq]) ?_
         pm_exec [emitLeast, compareHeads, emit, takeHead, appendRun, writeNext, move, readNext,
@@ -557,57 +567,36 @@ private theorem exec_mergeRuns [LinearOrder M.Value] (lt : M.Test)
           htail, getElem?_of_lt s.chainLeft.1, getElem?_of_lt s.chainRight.1,
           hcmp, decide_eq_true_eq, List.head?_cons, Fin.isValue, Fin.reduceEq]
         · rename_i ht
-          have hperm : (pre ++ (a :: as) ++ b :: bs).Perm (pre ++ [b] ++ (a :: as) ++ bs) := by
-            simpa only [List.append_assoc, List.singleton_append, List.cons_append, List.nil_append]
-              using (List.perm_middle (a := b) (l₁ := a :: as) (l₂ := bs)).append_left pre
-          refine finish ?_ ?_ (fun hf => ?_) hperm ?_ (by simp at hn ⊢; omega) (by simp)
-          · intro k hk; simp only [List.length_cons] at hn hk; omega
-          · simp [pm_simps, State.modify, htail]
-          · exact ⟨by simpa only [List.append_assoc] using hperm.nodup_iff.mp s.nodup,
-              by simp, ⟨front bs none, segment_append_of_modify hpre
-                ⟨s.chainRight.1, s.chainRight.2.1, trivial⟩
-                (hsubRight.sublist
-                  ((List.singleton_sublist.mpr List.mem_cons_self).append_left pre))
-                hlast (by simp [pm_simps, State.modify, htail, front])⟩,
-              hf.segment s.chainLeft fun i hi hit =>
-                (List.nodup_append.mp hsubLeft).2.2 t htmem i hi (List.mem_singleton.mp hit).symm,
-              hf.segment s.chainRight.2.2 fun i hi hit =>
-                (List.nodup_append.mp hsubRight).2.2 t htmem i (List.mem_cons_of_mem b hi)
-                  (List.mem_singleton.mp hit).symm,
-              by simp [pm_simps], by simpa [pm_simps] using s.leftHead,
+          refine finish (fun _ => by omega) (by simp [pm_simps, State.modify, htail])
+            s.chainRight.1 s.chainLeft s.chainRight.2.2
+            (by simpa only [List.append_assoc, List.singleton_append, List.cons_append,
+              List.nil_append] using
+              (List.perm_middle (a := b) (l₁ := a :: as) (l₂ := bs)).append_left pre)
+            ⟨by simp [pm_simps], by simpa [pm_simps] using s.leftHead,
               by simpa [pm_simps] using s.chainRight.2.1.trans (front_null bs),
               fun h => by simpa [pm_simps] using s.leftTail h,
               fun h => by
                 simpa [pm_simps] using (s.rightTail (by simp)).trans
                   (List.getLast?_cons_of_ne_nil h),
               by simpa [pm_simps] using s.nil_eq⟩
-          · rw [mergedList_cons_cons, ite_eq_left ht]
-            simp
+            (by simp only [mergedList_cons_cons, ite_eq_left ht, List.append_assoc,
+              List.singleton_append])
+            (by simpa [Nat.add_assoc] using hn)
         · rename_i ht
-          have hperm : (pre ++ (a :: as) ++ b :: bs).Perm (pre ++ [a] ++ as ++ b :: bs) := by
-            simpa only [List.append_assoc, List.singleton_append] using List.Perm.refl _
-          refine finish ?_ ?_ (fun hf => ?_) hperm ?_ (by simp at hn ⊢; omega) (by simp)
-          · intro k hk; simp only [List.length_cons] at hn hk; omega
-          · simp [pm_simps, State.modify, htail]
-          · exact ⟨by simpa only [List.append_assoc, List.singleton_append] using s.nodup,
-              by simp, ⟨front as none, segment_append_of_modify hpre
-                ⟨s.chainLeft.1, s.chainLeft.2.1, trivial⟩
-                (hsubLeft.sublist ((List.singleton_sublist.mpr List.mem_cons_self).append_left pre))
-                hlast (by simp [pm_simps, State.modify, htail, front])⟩,
-              hf.segment s.chainLeft.2.2 fun i hi hit =>
-                (List.nodup_append.mp hsubLeft).2.2 t htmem i (List.mem_cons_of_mem a hi)
-                  (List.mem_singleton.mp hit).symm,
-              hf.segment s.chainRight fun i hi hit =>
-                (List.nodup_append.mp hsubRight).2.2 t htmem i hi (List.mem_singleton.mp hit).symm,
-              by simp [pm_simps], by simpa [pm_simps] using s.chainLeft.2.1.trans (front_null as),
+          refine finish (fun _ => by omega) (by simp [pm_simps, State.modify, htail])
+            s.chainLeft.1 s.chainLeft.2.2 s.chainRight
+            (by simpa only [List.append_assoc, List.singleton_append] using List.Perm.refl _)
+            ⟨by simp [pm_simps],
+              by simpa [pm_simps] using s.chainLeft.2.1.trans (front_null as),
               by simpa [pm_simps] using s.rightHead,
               fun h => by
                 simpa [pm_simps] using (s.leftTail (by simp)).trans
                   (List.getLast?_cons_of_ne_nil h),
               fun h => by simpa [pm_simps] using s.rightTail h,
               by simpa [pm_simps] using s.nil_eq⟩
-          · rw [mergedList_cons_cons, ite_eq_right ht]
-            simp
+            (by simp only [mergedList_cons_cons, ite_eq_right ht, List.append_assoc,
+              List.singleton_append])
+            (by simpa [Nat.add_right_comm, Nat.add_assoc] using hn)
 
 private structure PairMergeResult [LinearOrder M.Value]
     (x y : SortState M) (pre xs ys : List ℕ) : Prop where
@@ -618,17 +607,18 @@ private structure PairMergeResult [LinearOrder M.Value]
 
 private theorem exec_finishPair [LinearOrder M.Value] (lt : M.Test)
     (hcmp : ∀ a b, M.evalTest lt a b = decide (a < b)) (first : Bool)
-    (x : SortState M) (pre : List ℕ) (a b : ℕ) (as bs : List ℕ)
-    (hfirst : first = true ↔ pre = []) (hnd : (pre ++ (a :: as) ++ b :: bs).Nodup)
+    (x : SortState M) (pre xs ys : List ℕ) (hxs : xs ≠ []) (hys : ys ≠ [])
+    (hfirst : first = true ↔ pre = []) (hnd : (pre ++ xs ++ ys).Nodup)
     (hpre : Segment x pre none) (hhead : pre ≠ [] → x.ptr result = pre.head?)
     (htail : pre ≠ [] → x.ptr tail = pre.getLast?)
-    (hleft : Segment x (a :: as) none) (hright : Segment x (b :: bs) none)
-    (ha : x.ptr left = some a) (hb : x.ptr right = some b)
-    (hta : x.ptr leftLast = (a :: as).getLast?) (htb : x.ptr rightLast = (b :: bs).getLast?)
+    (hleft : Segment x xs none) (hright : Segment x ys none)
+    (ha : x.ptr left = xs.head?) (hb : x.ptr right = ys.head?)
+    (hta : x.ptr leftLast = xs.getLast?) (htb : x.ptr rightLast = ys.getLast?)
     (hnil : x.ptr nil = none) :
-    ∃ y, ExecWithin (finishPair lt first) x y
-          (12 * ((a :: as).length + (b :: bs).length - 1) + 8) ∧
-      PairMergeResult x y pre (a :: as) (b :: bs) := by
+    ∃ y, ExecWithin (finishPair lt first) x y (12 * (xs.length + ys.length - 1) + 8) ∧
+      PairMergeResult x y pre xs ys := by
+  obtain ⟨a, as, rfl⟩ := List.exists_cons_of_ne_nil hxs
+  obtain ⟨b, bs, rfl⟩ := List.exists_cons_of_ne_nil hys
   apply WP.exists_execWithin
   cases first with
   | true =>
@@ -638,24 +628,27 @@ private theorem exec_finishPair [LinearOrder M.Value] (lt : M.Test)
         (hm : m ≤ 8) (hz : z.heap = x.heap) (hres : z.ptr result = some c)
         (hs : MergeState z [c] xs' ys')
         (hperm : ((a :: as) ++ b :: bs).Perm (c :: xs' ++ ys'))
-        (hlist : mergedList x (a :: as) (b :: bs) = c :: mergedList z xs' ys')
+        (hlist : mergedList x (a :: as) (b :: bs) = c :: mergedList x xs' ys')
         (hlen : xs'.length + ys'.length + 1 = (a :: as).length + (b :: bs).length)
         (hpos : 0 < xs'.length + ys'.length) :
         WP (mergeRuns lt) z fun y k =>
           k + m ≤ 12 * ((a :: as).length + (b :: bs).length - 1) + 8 ∧
             PairMergeResult x y [] (a :: as) (b :: bs) := by
+      have hlist' : mergedList x (a :: as) (b :: bs) = c :: mergedList z xs' ys' :=
+        hlist.trans (congrArg (c :: ·)
+          (mergedList_congr (fun _ => by simp only [key, hz]) _ _).symm)
       obtain ⟨y, he, hout⟩ := exec_mergeRuns lt hcmp z [c] xs' ys' hs hpos
       refine WP.of_execWithin he fun _ _ => ⟨by omega,
-        by simpa only [List.nil_append, List.singleton_append, hlist] using hout.output,
-        by simp only [List.nil_append, hlist, List.head?_cons]
+        by simpa only [List.nil_append, List.singleton_append, hlist'] using hout.output,
+        by simp only [List.nil_append, hlist', List.head?_cons]
            exact (he.ptr_keep [tail, left, right, last] (by pm_frame) (by decide)).trans hres,
-        by simpa only [List.nil_append, List.singleton_append, hlist] using hout.tail_eq,
+        by simpa only [List.nil_append, List.singleton_append, hlist'] using hout.tail_eq,
         (HeapFrame.of_heap (written := []) hz).trans hout.frame (by simp) fun i hi => by
           simpa only [List.nil_append] using hperm.mem_iff.mpr (by simpa using hi)⟩
     pm_exec [finishPair, ↓reduceIte, emitLeast, compareHeads, emit, takeHead, startOutput, move,
       readNext, ha, hb, State.deref_of_ptr ha, State.deref_of_ptr hb,
       getElem?_of_lt hleft.1, getElem?_of_lt hright.1,
-      hcmp, decide_eq_true_eq, Fin.isValue, Fin.reduceEq]
+      hcmp, decide_eq_true_eq, List.head?_cons, Fin.isValue, Fin.reduceEq]
     · rename_i ht
       refine finish (by omega) rfl (by simp [pm_simps])
         ⟨List.perm_middle.nodup_iff.mp hnd, by simp, ⟨front bs none, hright.1, hright.2.1, trivial⟩,
@@ -664,9 +657,8 @@ private theorem exec_finishPair [LinearOrder M.Value] (lt : M.Test)
           fun _ => by simpa [pm_simps] using hta,
           fun hbs => by simpa [pm_simps] using htb.trans (List.getLast?_cons_of_ne_nil hbs),
           by simpa [pm_simps] using hnil⟩
-        List.perm_middle ?_ (by simp; omega) (by simp)
-      rw [mergedList_cons_cons, ite_eq_left ht]
-      rfl
+        List.perm_middle (by simp only [mergedList_cons_cons, ite_eq_left ht])
+        (by simp [Nat.add_assoc]) (by simp)
     · rename_i ht
       refine finish (by omega) rfl (by simp [pm_simps])
         ⟨hnd, by simp, ⟨front as none, hleft.1, hleft.2.1, trivial⟩,
@@ -674,9 +666,8 @@ private theorem exec_finishPair [LinearOrder M.Value] (lt : M.Test)
           by simpa [pm_simps] using hleft.2.1.trans (front_null as), by simpa [pm_simps] using hb,
           fun has => by simpa [pm_simps] using hta.trans (List.getLast?_cons_of_ne_nil has),
           fun _ => by simpa [pm_simps] using htb, by simpa [pm_simps] using hnil⟩
-        (List.Perm.refl _) ?_ (by simp; omega) (by simp)
-      rw [mergedList_cons_cons, ite_eq_right ht]
-      rfl
+        (List.Perm.refl _) (by simp only [mergedList_cons_cons, ite_eq_right ht])
+        (by simp [Nat.add_right_comm, Nat.add_assoc]) (by simp)
   | false =>
     pm_exec [finishPair, ↓reduceIte, Bool.false_eq_true]
     have hne : pre ≠ [] := fun h => by simp [h] at hfirst
@@ -765,7 +756,9 @@ private theorem runCount_append_le {α : Type*} [LinearOrder α] (key : ℕ → 
     | nil =>
       cases ys with
       | nil => simp [runCount]
-      | cons b ys => simp only [List.cons_append, List.nil_append, runCount]; split <;> omega
+      | cons b ys =>
+        simp only [List.cons_append, List.nil_append, runCount]
+        split <;> omega
     | cons b xs =>
       simp only [List.cons_append] at ih
       simp only [List.cons_append, runCount]
@@ -935,10 +928,6 @@ private theorem exec_mergePair [LinearOrder M.Value] (lt : M.Test)
   have hlCount : runCount (key x) (a :: as) = 1 + runCount (key x) lcut.suffix :=
     (congrArg (runCount (key x)) lcut.split).trans
       (runCount_append_of_descends (key x) lcut.nonempty lcut.ordered lcut.descends)
-  have nilFrame {y : SortState M} {n : ℕ} (run : ExecWithin (mergePair lt first) x y n) :
-      y.ptr nil = none :=
-    (run.ptr_keep [left, leftLast, right, rightLast, pending, probe, merged, result, tail, last]
-      (by cases first <;> pm_frame) (by decide)).trans s.nil_eq
   pm_exec [move, lcut.pending_eq, hnil, Fin.isValue, Fin.reduceEq]
   · rename_i ht
     have hs : lcut.suffix = [] := List.head?_eq_none_iff.mp ht
@@ -953,19 +942,19 @@ private theorem exec_mergePair [LinearOrder M.Value] (lt : M.Test)
     have keepS {r : Fin layout.ptrRegs} (hr : r ∉ [result, tail]) :
         y.ptr r = (u.setPtr right none).ptr r :=
       he.ptr_keep [result, tail] (by cases first <;> pm_frame) hr
-    have hy : HeapFrame x y (pre ++ lcut.run) :=
-      (lcut.frame.heap_congr (x' := x) (y' := u.setPtr right none) rfl rfl).trans out.frame
-        (fun i hi => List.mem_append_right pre hi)
-        (by simp only [List.append_nil]; exact fun _ h => h)
     refine ⟨⟨lcut.run, [], false, lcut.nonempty, List.Perm.of_eq (hs ▸ lcut.split.symm),
       fun k => congrArg (List.filter fun i => decide (key x i = k)) (hs ▸ lcut.split.symm),
       lcut.ordered, by simpa only [mergedList, List.merge_right] using out.output, trivial,
       by simpa only [mergedList, List.merge_right] using out.head_eq,
       by simpa only [mergedList, List.merge_right] using out.tail_eq,
       (keepS (by decide)).trans (by simp [pm_simps, lcut.pending_eq, hs]),
-      nilFrame run, hy, hs ▸ hlCount, fun _ => rfl,
+      (keepS (by decide)).trans (by simp [pm_simps, hnil]),
+      (lcut.frame.heap_congr (x' := x) (y' := u.setPtr right none) rfl rfl).trans out.frame
+        (fun i hi => List.mem_append_right pre hi)
+        (fun i hi => by simpa only [List.append_nil] using hi),
+      hs ▸ hlCount, fun _ => rfl,
       (keepS (by decide)).trans (by simp [pm_simps, huMerged])⟩, run.mono ?_⟩
-    have hlen := List.length_pos_iff.mpr lcut.nonempty
+    have := List.length_pos_iff.mpr lcut.nonempty
     simp only [hs, ↓reduceIte, Bool.false_eq_true] at *
     omega
   · rename_i ht
@@ -984,32 +973,24 @@ private theorem exec_mergePair [LinearOrder M.Value] (lt : M.Test)
       rw [List.append_assoc (pre ++ lcut.run), ← hsplit]
       exact hnd
     have hframeR : HeapFrame u w rcut.run := rcut.frame.heap_congr rfl rfl
-    have hpreSeg : Segment w pre none :=
-      hframeR.segment hpre fun i hi hj =>
-        (List.nodup_append.mp (List.nodup_append.mp hnd').1).2.2
-          i (List.mem_append_left _ hi) i hj rfl
-    have hleftSeg : Segment w lcut.run none :=
-      hframeR.segment lcut.chain fun i hi hj =>
-        (List.nodup_append.mp (List.nodup_append.mp hnd').1).2.2
-          i (List.mem_append_right _ hi) i hj rfl
-    obtain ⟨d, ds, hLeftRun⟩ := List.exists_cons_of_ne_nil lcut.nonempty
-    obtain ⟨e, es, hRightRun⟩ := List.exists_cons_of_ne_nil rcut.nonempty
-    obtain ⟨y, he, out⟩ := exec_finishPair lt hcmp first w pre d e ds es s.first_eq
-      (hLeftRun ▸ hRightRun ▸ (List.nodup_append.mp hnd').1) hpreSeg
+    have hndDisj := (List.nodup_append.mp (List.nodup_append.mp hnd').1).2.2
+    obtain ⟨y, he, out⟩ := exec_finishPair lt hcmp first w pre lcut.run rcut.run
+      lcut.nonempty rcut.nonempty s.first_eq (List.nodup_append.mp hnd').1
+      (hframeR.segment hpre fun i hi hj => hndDisj i (List.mem_append_left _ hi) i hj rfl)
       (fun hn => (keepR (by decide)).trans (by simpa [pm_simps] using hhead hn))
       (fun hn => (keepR (by decide)).trans (by simpa [pm_simps] using htail hn))
-      (hLeftRun ▸ hleftSeg) (hRightRun ▸ rcut.chain)
-      ((keepR (by decide)).trans (by simp [pm_simps, hleft, hLeftRun]))
-      ((keepR (by decide)).trans (by simp [pm_simps, ← cut_head rcut, hRightRun]))
-      ((keepR (by decide)).trans (by simp [pm_simps, lcut.tail_eq, hLeftRun]))
-      (hRightRun ▸ rcut.tail_eq) ((keepR (by decide)).trans (by simp [pm_simps, hnil]))
+      (hframeR.segment lcut.chain fun i hi hj => hndDisj i (List.mem_append_right _ hi) i hj rfl)
+      rcut.chain
+      ((keepR (by decide)).trans (by simp [pm_simps, hleft]))
+      ((keepR (by decide)).trans (by simp [pm_simps, cut_head rcut]))
+      ((keepR (by decide)).trans (by simp [pm_simps, lcut.tail_eq]))
+      rcut.tail_eq ((keepR (by decide)).trans (by simp [pm_simps, hnil]))
     refine WP.of_execWithin he fun _ _ run => ?_
     have keepF {r : Fin layout.ptrRegs} (hr : r ∉ [result, tail, left, right, last]) :
         y.ptr r = w.ptr r :=
       he.ptr_keep [result, tail, left, right, last] (by cases first <;> pm_frame) hr
-    let chunk := mergedList w (d :: ds) (e :: es)
-    have hperm : chunk.Perm (lcut.run ++ rcut.run) :=
-      hLeftRun.symm ▸ hRightRun.symm ▸ mergedList_perm w (d :: ds) (e :: es)
+    let chunk := mergedList w lcut.run rcut.run
+    have hperm : chunk.Perm (lcut.run ++ rcut.run) := mergedList_perm w lcut.run rcut.run
     have hlen : chunk.length = lcut.run.length + rcut.run.length := by
       simpa only [List.length_append] using hperm.length_eq
     have hleftFrame : HeapFrame x w (pre ++ lcut.run ++ rcut.run) :=
@@ -1022,40 +1003,31 @@ private theorem exec_mergePair [LinearOrder M.Value] (lt : M.Test)
     have hwhole : a :: as = (lcut.run ++ rcut.run) ++ rcut.suffix :=
       (lcut.split.trans (congrArg (lcut.run ++ ·) hsplit)).trans (List.append_assoc _ _ _).symm
     have hkeyW : key w = key x := funext hleftFrame.key_eq
-    have hleftOrdered : (d :: ds).Pairwise (fun i j => key w i ≤ key w j) := by
-      rw [hkeyW, ← hLeftRun]
-      exact lcut.ordered
+    have hkeyR : key w = key ((u.setPtr right (some b)).setPtr merged (some b)) :=
+      funext rcut.frame.key_eq
     have hrCount : runCount (key x) lcut.suffix = 1 + runCount (key x) rcut.suffix := by
-      rw [show key x = key ((u.setPtr right (some b)).setPtr merged (some b)) from
-          (funext (lcut.frame.heap_congr rfl rfl).key_eq).symm, hsplit]
+      rw [← hkeyW, hkeyR, hsplit]
       exact runCount_append_of_descends _ rcut.nonempty rcut.ordered rcut.descends
     refine ⟨⟨chunk, rcut.suffix, true,
-      fun hh => by
-        have := List.length_pos_iff.mpr lcut.nonempty
-        rw [hh] at hlen; simp at hlen; omega,
+      fun h => List.append_ne_nil_of_left_ne_nil lcut.nonempty _ (h ▸ hperm.symm).eq_nil,
       (hperm.append_right _).trans (List.Perm.of_eq hwhole.symm),
       fun k => by
-        have hm := mergedList_stable w k (d :: ds) (e :: es) hleftOrdered
+        have hm := mergedList_stable w k lcut.run rcut.run (hkeyW.symm ▸ lcut.ordered)
         rw [hkeyW] at hm
-        rw [hwhole, List.filter_append, List.filter_append]
-        exact congrArg (· ++ rcut.suffix.filter fun i => decide (key x i = k))
-          (by simpa only [hLeftRun, hRightRun] using hm),
-      by rw [← hkeyW]
-         exact mergedList_ordered w hleftOrdered
-           (by rw [show key w = key ((u.setPtr right (some b)).setPtr merged (some b)) from
-                 funext rcut.frame.key_eq, ← hRightRun]; exact rcut.ordered),
+        rw [hwhole, List.filter_append, List.filter_append, hm],
+      hkeyW ▸ mergedList_ordered w (hkeyW.symm ▸ lcut.ordered) (hkeyR.symm ▸ rcut.ordered),
       out.output,
-      out.frame.segment rcut.rest fun i hi hj => (List.nodup_append.mp hnd').2.2
-        i (hLeftRun.symm ▸ hRightRun.symm ▸ hj) i hi rfl,
-      out.head_eq, out.tail_eq, (keepF (by decide)).trans rcut.pending_eq, nilFrame run,
+      out.frame.segment rcut.rest fun i hi hj => (List.nodup_append.mp hnd').2.2 i hj i hi rfl,
+      out.head_eq, out.tail_eq, (keepF (by decide)).trans rcut.pending_eq,
+      (keepF (by decide)).trans ((keepR (by decide)).trans (by simp [pm_simps, hnil])),
       hleftFrame.trans out.frame (fun i hi => hprePerm.mem_iff.mpr hi)
-        (fun i hi => hprePerm.mem_iff.mpr (hLeftRun.symm ▸ hRightRun.symm ▸ hi)),
-      by simp only [hlCount, hrCount, ite_true]; omega, by simp,
-      by rw [keepF (by decide), keepR (by decide)]; simp [pm_simps]⟩, run.mono ?_⟩
-    have hl := List.length_pos_iff.mpr lcut.nonempty
-    have hr := List.length_pos_iff.mpr rcut.nonempty
-    have hlEq := congrArg List.length hLeftRun
-    have hrEq := congrArg List.length hRightRun
+        (fun i hi => hprePerm.mem_iff.mpr hi),
+      by simp only [hlCount, hrCount, ↓reduceIte, ← Nat.add_assoc],
+      by simp,
+      by simp [keepF (r := merged) (by decide), keepR (r := merged) (by decide), pm_simps]⟩,
+      run.mono ?_⟩
+    have := List.length_pos_iff.mpr lcut.nonempty
+    have := List.length_pos_iff.mpr rcut.nonempty
     simp only [hs, reduceCtorEq, ↓reduceIte, Nat.sub_zero] at *
     split at * <;> omega
 
@@ -1093,15 +1065,15 @@ private theorem exec_mergeTail [LinearOrder M.Value] (lt : M.Test)
       refine Program.WP.loopUntil_iter (by simp [pm_simps, s.pending_eq, s.nil_eq]) ?_
       obtain ⟨z, pair, hz⟩ := exec_mergePair lt hcmp false x pre a as s
       refine WP.of_execWithin hz fun _ hzm => ?_
-      have hperm : (pre ++ pair.chunk ++ pair.rest).Perm (pre ++ a :: as) := by
-        rw [List.append_assoc]
-        exact pair.permutation.append_left pre
-      have hpreNe : pre ++ pair.chunk ≠ [] := by simp [pair.nonempty]
+      have hperm : (pre ++ pair.chunk ++ pair.rest).Perm (pre ++ a :: as) :=
+        List.append_assoc pre pair.chunk pair.rest ▸ pair.permutation.append_left pre
       have hkey : key z = key x := funext pair.frame.key_eq
       have hstep : runCount (key z) pair.rest < n := by
-        rw [hkey, ← hn]; have he := pair.runCount_eq; split at he <;> omega
+        have he := pair.runCount_eq
+        rw [hkey, ← hn]
+        split at he <;> omega
       obtain ⟨y, out, hy⟩ := ih (runCount (key z) pair.rest) hstep z (pre ++ pair.chunk) pair.rest
-        ⟨hperm.nodup_iff.mpr s.nodup, pair.output, pair.remaining, by simp [hpreNe],
+        ⟨hperm.nodup_iff.mpr s.nodup, pair.output, pair.remaining, by simp [pair.nonempty],
           fun _ => pair.head_eq, fun _ => pair.tail_eq, pair.pending_eq, pair.nil_eq⟩ rfl
       refine WP.of_execWithin hy fun _ hle run => ?_
       have hpieces : runCount (key x) (pre ++ pair.chunk) ≤ runCount (key x) pre + 1 :=
@@ -1110,31 +1082,33 @@ private theorem exec_mergeTail [LinearOrder M.Value] (lt : M.Test)
             (runCount_of_sorted (key x) pair.nonempty pair.ordered))
       have hpairs : (runCount (key x) pair.rest + 1) / 2 + 1 ≤
           (runCount (key x) (a :: as) + 1) / 2 := by
-        cases hc : pair.mergedTwo with
-        | true => have he := pair.runCount_eq; simp only [hc, ite_true] at he; omega
-        | false =>
-          have hnil := pair.exhausted hc
-          have he := pair.runCount_eq; simp [hc, hnil, runCount] at he ⊢; omega
+        have he := pair.runCount_eq
+        cases hc : pair.mergedTwo
+        · simp [hc, pair.exhausted hc, runCount] at he ⊢
+          omega
+        · simp only [hc, ite_true] at he
+          omega
       have hkeeps : x.ptr merged ≠ none → z.ptr merged ≠ none := by
-        cases hc : pair.mergedTwo <;> intro h
-        · have he := pair.merged_eq
-          simp only [hc, Bool.false_eq_true, ite_false] at he
-          exact he ▸ h
-        · have he := pair.merged_eq; simpa only [hc, ite_true] using he
+        have he := pair.merged_eq
+        cases hc : pair.mergedTwo <;> simp only [hc, Bool.false_eq_true, ite_false, ite_true] at he
+        · exact fun h => he ▸ h
+        · exact fun _ => he
       have hsize := pair.permutation.length_eq
       simp only [List.length_append, List.length_cons] at hsize
-      refine ⟨⟨out.output, out.permutation.trans hperm, fun k => ?_, out.chain,
-        out.result_eq, out.nil_eq, out.merged_nonempty ∘ hkeeps, by simp,
+      refine ⟨⟨out.output, out.permutation.trans hperm, fun k => by
+          have ho := hkey ▸ out.stable k
+          rw [List.append_assoc, List.filter_append, pair.stable k, ← List.filter_append] at ho
+          exact ho,
+        out.chain, out.result_eq, out.nil_eq, out.merged_nonempty ∘ hkeeps, by simp,
         pair.frame.trans out.frame
           (fun i hi => hperm.mem_iff.mp (List.mem_append_left pair.rest hi))
           (fun i hi => hperm.mem_iff.mp hi),
-        by have ho := out.runs_le; rw [hkey] at ho; omega⟩, run.mono ?_⟩
-      · have ho := out.stable k
-        rw [hkey, List.append_assoc] at ho
-        rw [ho, List.filter_append, pair.stable k, ← List.filter_append]
-      · rw [hkey] at hle
-        simp only [List.length_cons]
-        split at hzm <;> omega
+        by
+          have ho := hkey ▸ out.runs_le
+          omega⟩, run.mono ?_⟩
+      rw [hkey] at hle
+      simp only [List.length_cons]
+      split at hzm <;> omega
 
 private structure PassResult [LinearOrder M.Value] (x y : SortState M) (input : List ℕ) where
   output : List ℕ
@@ -1181,14 +1155,16 @@ private theorem exec_mergePass [LinearOrder M.Value] (lt : M.Test)
       (if p.mergedTwo then 2 else 1) + runCount (key x) p.rest := by
     simpa [pm_simps] using p.runCount_eq
   have hstop : v.ptr merged = none ↔ p.mergedTwo = false := by
-    cases ht : p.mergedTwo with
-    | false =>
-      have hrest := p.exhausted ht
-      have hu : u.ptr merged = none := by simpa [ht, pm_simps] using p.merged_eq
-      simp [(tailRes.eq_of_nil hrest).2, hu]
-    | true =>
-      have hu : u.ptr merged ≠ none := by simpa only [ht, ite_true] using p.merged_eq
-      simp [tailRes.merged_nonempty hu]
+    cases ht : p.mergedTwo
+    · simp [(tailRes.eq_of_nil (p.exhausted ht)).2,
+        show u.ptr merged = none by simpa [ht, pm_simps] using p.merged_eq]
+    · exact iff_of_false
+        (tailRes.merged_nonempty (by simpa only [ht, ite_true] using p.merged_eq)) Bool.noConfusion
+  have hcases :
+      (p.mergedTwo = false → p.rest = [] ∧ runCount (key x) (a :: as) = 1) ∧
+      (p.mergedTwo = true → runCount (key x) (a :: as) = 2 + runCount (key x) p.rest) :=
+    ⟨fun ht => ⟨p.exhausted ht, by simpa [ht, p.exhausted ht, runCount] using hcount⟩,
+      fun ht => by simpa [ht] using hcount⟩
   refine ⟨⟨tailRes.output, tailRes.permutation.trans p.permutation,
     fun k => (hkeysU ▸ tailRes.stable k).trans (p.stable k),
     by simpa [pm_simps] using tailRes.chain,
@@ -1198,33 +1174,30 @@ private theorem exec_mergePass [LinearOrder M.Value] (lt : M.Test)
       (by simpa only [List.nil_append] using
         fun i hi => p.permutation.mem_iff.mp (List.mem_append_left p.rest hi))
       (fun i hi => p.permutation.mem_iff.mp hi),
-    ?_, ?_, ?_⟩, run.mono ?_⟩
+    ?_, ?_, fun h => by
+      rw [(tailRes.eq_of_nil (p.exhausted (hstop.mp (by simpa [pm_simps] using h)))).1]
+      exact p.ordered⟩, run.mono ?_⟩
   · have ht' := tailRes.runs_le
     rw [hkeysU, runCount_of_sorted (key x) p.nonempty p.ordered] at ht'
-    cases ht : p.mergedTwo with
-    | false => simp [ht, p.exhausted ht, runCount] at hcount ht' ⊢; omega
-    | true => simp [ht] at hcount; omega
-  · simp only [pm_simps, Fin.isValue, Fin.reduceEq]
-    rw [hstop]
-    cases ht : p.mergedTwo with
-    | false => simpa [ht, p.exhausted ht, runCount] using hcount
-    | true => simp [ht] at hcount ⊢; omega
-  · intro h
-    have hf : p.mergedTwo = false := hstop.mp (by simpa [pm_simps] using h)
-    rw [(tailRes.eq_of_nil (p.exhausted hf)).1]
-    exact p.ordered
-  · cases ht : p.mergedTwo with
-    | false =>
-      have hrest := p.exhausted ht
-      simp only [passBudget, hkeysU, ht, hrest, runCount, List.length_nil, List.length_cons,
-        Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at hcount hpLen hpm hvm ⊢
-      rw [hcount]
-      simp only [↓reduceIte]
+    cases ht : p.mergedTwo
+    · simp only [(hcases.1 ht).1, (hcases.1 ht).2, runCount] at ht' ⊢
       omega
-    | true =>
-      have hmore : runCount (key x) (a :: as) ≠ 1 := by simp [ht] at hcount; omega
-      simp only [passBudget, ite_eq_right hmore, hkeysU, ht, ↓reduceIte, List.length_cons]
-        at hcount hpm hvm ⊢
+    · rw [hcases.2 ht]
+      omega
+  · simp only [pm_simps, Fin.isValue, Fin.reduceEq, hstop]
+    cases ht : p.mergedTwo
+    · simp [(hcases.1 ht).2]
+    · have := hcases.2 ht
+      simp only [Bool.true_eq_false, false_iff]
+      omega
+  · cases ht : p.mergedTwo
+    · obtain ⟨hrest, h1⟩ := hcases.1 ht
+      simp only [passBudget, hkeysU, ht, hrest, h1, runCount, List.length_nil, List.length_cons,
+        Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at hpLen hpm hvm ⊢
+      omega
+    · have h2 := hcases.2 ht
+      simp only [passBudget, ite_eq_right (show runCount (key x) (a :: as) ≠ 1 by omega),
+        hkeysU, ht, ↓reduceIte, List.length_cons] at hpm hvm ⊢
       omega
 
 /-- The empty segment requires no records. -/

@@ -85,7 +85,7 @@ theorem step_toMemoryComputer_iff (s s' : State) :
     Option.map_map]
   rcases h : p[pc]? with _ | instr
   · simp only [Option.map_none, reduceCtorEq, false_iff]
-    rintro (⟨h'⟩ | ⟨h'⟩ | ⟨h'⟩ | ⟨h', -⟩ | ⟨h', -⟩) <;> simp_all
+    exact Step.no_step_of_halted (List.getElem?_eq_none_iff.mp h)
   · simp only [Option.map_some, Function.comp_apply, Option.some.injEq, Prod.mk.injEq]
     constructor
     · rcases instr with n | n | ⟨m, n⟩ | ⟨m, n, q⟩ <;>
@@ -106,22 +106,18 @@ theorem step_toMemoryComputer_iff (s s' : State) :
 /-- The memory computer of `p` computes what `p` computes. -/
 theorem eval_toMemoryComputer (inputs : List ℕ) :
     (toMemoryComputer p).eval inputs = eval p inputs := by
+  have hstep s s' := (step_toMemoryComputer_iff p s s').symm
+  have hhalt (s : State) :
+      s.isHalted p ↔ (toMemoryComputer p).step (stateEquiv s) = none := by
+    rw [isHalted_iff_normal, Relation.Normal, Relation.Reducible, not_exists,
+      Option.eq_none_iff_forall_not_mem, ← stateEquiv.forall_congr_right]
+    exact forall_congr' fun s' => not_congr (hstep s s')
   ext result
-  rw [Part.eq_some_iff.symm.trans (haltsWithResult_iff_eval (p := p)).symm, MemoryComputer.eval,
-    Part.mem_map_iff]
-  have hreach := fun a b =>
-    reflTransGen_equiv_iff stateEquiv (fun s s' => (step_toMemoryComputer_iff p s s').symm) a b
-  constructor
-  · rintro ⟨c, hc, rfl⟩
-    obtain ⟨hrun, hhalt⟩ := StateTransition.mem_eval.1 hc
-    refine ⟨stateEquiv.symm c, (hreach _ _).2 (by rw [Equiv.apply_symm_apply]; exact hrun), ?_, rfl⟩
-    simp only [State.isHalted, ← List.getElem?_eq_none_iff]
-    simpa [MemoryMachine.step, toMemoryComputer, MemoryModule.prod, MemoryModule.register,
-      stateEquiv] using hhalt
-  · rintro ⟨s, hrun, hhalt, rfl⟩
-    refine ⟨stateEquiv s, StateTransition.mem_eval.2 ⟨(hreach _ _).1 hrun, ?_⟩, rfl⟩
-    simp only [State.isHalted, ← List.getElem?_eq_none_iff] at hhalt
-    simp [MemoryMachine.step, toMemoryComputer, MemoryModule.prod, MemoryModule.register,
-      stateEquiv, hhalt]
+  rw [Part.eq_some_iff.symm.trans (haltsWithResult_iff_eval (p := p)).symm]
+  simp only [MemoryComputer.eval, Part.mem_map_iff, StateTransition.mem_eval, HaltsWithResult,
+    and_assoc]
+  refine (stateEquiv.exists_congr fun s => ?_).symm
+  exact and_congr (reflTransGen_equiv_iff stateEquiv hstep (State.init inputs) s)
+    (and_congr (hhalt s) Iff.rfl)
 
 end Cslib.URM

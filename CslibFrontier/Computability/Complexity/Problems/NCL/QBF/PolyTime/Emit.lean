@@ -63,15 +63,6 @@ theorem computableInPolyTime_collect {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime (fun x => collect (k x) (seen x) (bit x)) input encProgram := by
   polytime [collect, encProgram]
 
-private abbrev encScan :=
-  encProd encUnary (encProd encUnary (encProd (encList encBool) encBool))
-
-private theorem computableInPolyTime_scanData :
-    ComputableInPolyTime (fun p : ℕ × ℕ × List Bool × Bool => scan p.1 p.2.1 p.2.2.1 p.2.2.2)
-      encScan encProgram := by
-  unfold scan encScan encProgram
-  fun_prop
-
 /-- The indexed sweep is polynomial-time in the bundle width, offset and literal mask. -/
 @[fun_prop]
 theorem computableInPolyTime_scan {α : Type} {input : α ↪ List Bool}
@@ -80,16 +71,8 @@ theorem computableInPolyTime_scan {α : Type} {input : α ↪ List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hm : ComputableInPolyTime m input (encList encBool))
     (hs : ComputableInPolyTime seen input encBool) :
-    ComputableInPolyTime (fun x => scan (k x) (n x) (m x) (seen x)) input encProgram :=
-  computableInPolyTime_scanData.comp (hk.prod (hn.prod (hm.prod hs)))
-
-private abbrev encNetwork : (ℕ × ℕ × List (List Bool)) ↪ List Bool :=
-  encProd encUnary (encProd encUnary encMasks)
-
-private theorem computableInPolyTime_conjoinData :
-    ComputableInPolyTime (fun p : ℕ × ℕ × List (List Bool) => conjoin p.1 p.2.1 p.2.2)
-      encNetwork encProgram := by
-  polytime [conjoin, encNetwork, encProgram]
+    ComputableInPolyTime (fun x => scan (k x) (n x) (m x) (seen x)) input encProgram := by
+  polytime [scan, encProgram]
 
 /-- Assemble clause rows from polynomial-time offsets, widths and mask matrices. -/
 @[fun_prop]
@@ -99,21 +82,7 @@ theorem computableInPolyTime_conjoin {α : Type} {input : α ↪ List Bool}
     (hn : ComputableInPolyTime n input encUnary)
     (hm : ComputableInPolyTime ms input encMasks) :
     ComputableInPolyTime (fun x => conjoin (k x) (n x) (ms x)) input encProgram := by
-  change ComputableInPolyTime
-    ((fun p : ℕ × ℕ × List (List Bool) => conjoin p.1 p.2.1 p.2.2) ∘
-      (fun x => (k x, n x, ms x))) input encProgram
-  exact computableInPolyTime_conjoinData.comp (hk.prod (hn.prod hm))
-
-private theorem computableInPolyTime_networkData :
-    ComputableInPolyTime (fun p : ℕ × ℕ × List (List Bool) => network p.1 p.2.1 p.2.2)
-      encNetwork encProgram := by
-  have heq (k n : ℕ) (ms : List (List Bool)) : network k n ms =
-      if ms.isEmpty then [(k + n, Opcode.start)] else
-        scan k n (ms.headD []) false ++ conjoin k n ms.tail := by
-    cases ms <;> rfl
-  simp only [heq]
-  unfold encNetwork encProgram
-  fun_prop
+  polytime [conjoin, encProgram]
 
 /-- Emit a network from polynomial-time offsets, widths and mask matrices. -/
 @[fun_prop]
@@ -122,8 +91,13 @@ theorem computableInPolyTime_network {α : Type} {input : α ↪ List Bool}
     (hk : ComputableInPolyTime k input encUnary)
     (hn : ComputableInPolyTime n input encUnary)
     (hm : ComputableInPolyTime ms input encMasks) :
-    ComputableInPolyTime (fun x => network (k x) (n x) (ms x)) input encProgram :=
-  computableInPolyTime_networkData.comp (hk.prod (hn.prod hm))
+    ComputableInPolyTime (fun x => network (k x) (n x) (ms x)) input encProgram := by
+  have heq (k n : ℕ) (ms : List (List Bool)) : network k n ms =
+      if ms.isEmpty then [(k + n, Opcode.start)] else
+        scan k n (ms.headD []) false ++ conjoin k n ms.tail := by
+    cases ms <;> rfl
+  simp only [heq]
+  polytime [encProgram]
 
 /-- Quantifier tags and offsets are emitted in polynomial time. -/
 @[fun_prop]
@@ -141,11 +115,6 @@ theorem computableInPolyTime_chain :
   apply ComputableInPolyTime.mapWithInput (by polytime)
   exact ComputableInPolyTime.prod (by polytime) (htag.comp (by polytime))
 
-private theorem computableInPolyTime_terminalData :
-    ComputableInPolyTime (fun p : ℕ × ℕ × List (List Bool) => terminal p.1 p.2.1 p.2.2)
-      encNetwork encProgram := by
-  polytime [terminal, encNetwork, encProgram]
-
 /-- Emit a terminal from polynomial-time offsets, widths and mask matrices. -/
 @[fun_prop]
 theorem computableInPolyTime_terminal {α : Type} {input : α ↪ List Bool}
@@ -153,8 +122,8 @@ theorem computableInPolyTime_terminal {α : Type} {input : α ↪ List Bool}
     (hk : ComputableInPolyTime k input encUnary)
     (hp : ComputableInPolyTime p input encUnary)
     (hm : ComputableInPolyTime ms input encMasks) :
-    ComputableInPolyTime (fun x => terminal (k x) (p x) (ms x)) input encProgram :=
-  computableInPolyTime_terminalData.comp (hk.prod (hp.prod hm))
+    ComputableInPolyTime (fun x => terminal (k x) (p x) (ms x)) input encProgram := by
+  polytime [terminal, encProgram]
 
 /-- Emit all instructions of a prepared circuit in polynomial time. -/
 @[fun_prop]

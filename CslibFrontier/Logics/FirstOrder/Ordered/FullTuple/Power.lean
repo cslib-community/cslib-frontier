@@ -48,7 +48,7 @@ variable {L : Language} [L.IsRelational] (v : Vocabulary L) (k : ℕ)
 tuple ranks. All target numeric predicates are supplied by the full-tuple interpretation. -/
 noncomputable def orderedPowerInterpretation : FullTupleInterpretation L v.powerLanguage k where
   rel R := ((strictOrderInterpretation L).onFormula ((v.powerInterpretation k har).rel R)).relabel
-    fun p => (p.1.1, p.1.2.rev)
+    fun ((a, j), _) => (a, j.rev)
 
 /-- The original power predicates evaluated on lexicographically ranked tuples. -/
 theorem realize_orderedPower_rel (hk : 1 ≤ k) (M : FO.Ordered.Structure L)

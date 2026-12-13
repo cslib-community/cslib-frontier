@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedChoose
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.Evaluator
+import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterAffineRep
 import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.ListParity

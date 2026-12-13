@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.Probability.Moments.SubGaussian
+public import Mathlib.Probability.Moments.Variance
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 import Mathlib.Probability.Distributions.Gaussian.Real
 
@@ -34,6 +35,8 @@ of an empirical mean; this is the exponential-moment step of McAllester's PAC-Ba
 ## Main results
 
 * `ProbabilityTheory.HasSubgaussianMGF.lintegral_exp_mul_sq_le`: the exponential moment of `s X²`.
+* `ProbabilityTheory.HasSubgaussianMGF.variance_le`: variance of a `c`-sub-Gaussian variable is at
+  most `c`.
 * `Cslib.Probability.hasSubgaussianMGF_integral_sub_sum_div`: the empirical mean of bounded
   i.i.d. samples is sub-Gaussian about its expectation.
 
@@ -115,6 +118,94 @@ theorem HasSubgaussianMGF.lintegral_exp_mul_sq_le {Ω : Type*} {mΩ : Measurable
         linear_combination ((c : ℝ) * x ^ 2 / 2) * ht
     _ = ENNReal.ofReal (Real.sqrt (1 - 2 * s * c))⁻¹ := by
         rw [lintegral_exp_mul_sq_gaussianReal (by linarith), mul_assoc]
+
+private theorem two_add_sq_le_exp_add_exp_neg (u : ℝ) :
+    2 + u ^ 2 ≤ Real.exp u + Real.exp (-u) := by
+  suffices hpos : ∀ r : ℝ, 0 ≤ r → 2 + r ^ 2 ≤ Real.exp r + Real.exp (-r) by
+    have hc := hpos |u| (abs_nonneg u)
+    rw [sq_abs] at hc
+    rcases le_total 0 u with h0 | h0
+    · simpa only [abs_of_nonneg h0] using hc
+    · simpa only [abs_of_nonpos h0, neg_neg, add_comm (Real.exp (-u))] using hc
+  intro r hr
+  let g : ℝ → ℝ := fun s => Real.exp s + Real.exp (-s) - 2 - s ^ 2
+  let g' : ℝ → ℝ := fun s => Real.exp s - Real.exp (-s) - 2 * s
+  have hdg' (s : ℝ) : HasDerivAt g' (Real.exp s + Real.exp (-s) - 2) s := by
+    have h1 := ((Real.hasDerivAt_exp s).sub (((hasDerivAt_id s).neg).exp)).sub
+      ((hasDerivAt_id s).const_mul 2)
+    have heq : Real.exp s - Real.exp (-s) * -1 - 2 * 1 = Real.exp s + Real.exp (-s) - 2 := by ring
+    exact heq ▸ h1
+  have hdg'0 (s : ℝ) : 0 ≤ Real.exp s + Real.exp (-s) - 2 := by
+    have h1 : Real.exp (s / 2) * Real.exp (-(s / 2)) = 1 := by rw [← Real.exp_add]; simp
+    have h2 : Real.exp s = Real.exp (s / 2) ^ 2 := by rw [sq, ← Real.exp_add]; ring_nf
+    have h3 : Real.exp (-s) = Real.exp (-(s / 2)) ^ 2 := by rw [sq, ← Real.exp_add]; ring_nf
+    nlinarith [sq_nonneg (Real.exp (s / 2) - Real.exp (-(s / 2)))]
+  have hg'_mono : Monotone g' := monotone_of_deriv_nonneg (fun s => (hdg' s).differentiableAt)
+    fun s => (hdg' s).deriv.symm ▸ hdg'0 s
+  have hdg (s : ℝ) : HasDerivAt g (g' s) s := by
+    have h1 := (((Real.hasDerivAt_exp s).add (((hasDerivAt_id s).neg).exp)).sub_const 2).sub
+      (hasDerivAt_pow 2 s)
+    have heq : Real.exp s + Real.exp (-s) * -1 - (2 : ℕ) * s ^ (2 - 1) = g' s := by
+      dsimp [g']; ring
+    exact heq ▸ h1
+  have hg_mono : MonotoneOn g (Set.Ici 0) :=
+    monotoneOn_of_deriv_nonneg (convex_Ici 0)
+      (fun s _ => (hdg s).continuousAt.continuousWithinAt)
+      (fun s _ => (hdg s).differentiableAt.differentiableWithinAt)
+      fun s hs => by
+        rw [(hdg s).deriv]
+        rw [interior_Ici] at hs
+        simpa [g'] using hg'_mono hs.le
+  have h0 := hg_mono (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr hr) hr
+  dsimp only [g] at h0; norm_num at h0; linarith
+
+/-- A `c`-sub-Gaussian random variable on a probability space has variance at most `c`. -/
+theorem HasSubgaussianMGF.variance_le {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
+    [IsProbabilityMeasure P] {X : Ω → ℝ} {c : ℝ≥0} (h : HasSubgaussianMGF X c P) :
+    variance X P ≤ (c : ℝ) := by
+  have hmem : MemLp X 2 P := by simpa using h.memLp (2 : ℝ≥0)
+  have hbound (t : ℝ) (ht : 0 < t) :
+      ∫ ω, X ω ^ 2 ∂P ≤ 2 * (Real.exp ((c : ℝ) * t ^ 2 / 2) - 1) / t ^ 2 := by
+    have hint1 : Integrable (fun ω => 1 + t ^ 2 * X ω ^ 2 / 2) P :=
+      (integrable_const 1).add ((hmem.integrable_sq.const_mul (t ^ 2)).div_const 2)
+    have hneg_int : Integrable (fun ω => Real.exp (-t * X ω)) P := h.integrable_exp_mul (-t)
+    have hint2 : Integrable (fun ω => (Real.exp (t * X ω) + Real.exp (-t * X ω)) / 2) P :=
+      ((h.integrable_exp_mul t).add hneg_int).div_const 2
+    have hle := integral_mono hint1 hint2 fun ω => by
+      have hc := two_add_sq_le_exp_add_exp_neg (t * X ω)
+      rw [mul_pow, ← neg_mul] at hc; linarith
+    rw [integral_add (integrable_const 1) ((hmem.integrable_sq.const_mul _).div_const 2),
+      integral_const, integral_div, integral_const_mul, integral_div,
+      integral_add (h.integrable_exp_mul t) hneg_int] at hle
+    have hm1 : ∫ ω, Real.exp (t * X ω) ∂P ≤ Real.exp ((c : ℝ) * t ^ 2 / 2) := h.mgf_le t
+    have hm2 : ∫ ω, Real.exp (-t * X ω) ∂P ≤ Real.exp ((c : ℝ) * t ^ 2 / 2) := by
+      have h2 := h.mgf_le (-t)
+      rw [mgf, neg_sq] at h2; exact h2
+    simp only [probReal_univ, smul_eq_mul, mul_one] at hle
+    rw [le_div_iff₀ (sq_pos_of_pos ht)]; linarith
+  have hd : HasDerivAt (fun s : ℝ => Real.exp ((c : ℝ) * s / 2)) ((c : ℝ) / 2) 0 := by
+    have h0 := (((hasDerivAt_id (0 : ℝ)).const_mul (c : ℝ)).div_const 2).exp
+    have heq : Real.exp ((c : ℝ) * 0 / 2) * ((c : ℝ) * 1 / 2) = (c : ℝ) / 2 := by simp
+    exact heq ▸ h0
+  have htend : Filter.Tendsto (fun s : ℝ => 2 * (Real.exp ((c : ℝ) * s / 2) - 1) / s)
+      (nhdsWithin 0 (Set.Ioi 0)) (nhds (c : ℝ)) := by
+    have h2 := hd.tendsto_slope_zero_right.const_mul 2
+    have hfn :
+        (fun x : ℝ => 2 * (x⁻¹ • (Real.exp ((c : ℝ) * (0 + x) / 2) -
+          Real.exp ((c : ℝ) * 0 / 2)))) =
+        fun s : ℝ => 2 * (Real.exp ((c : ℝ) * s / 2) - 1) / s := by
+      ext s; simp only [zero_add, mul_zero, zero_div, Real.exp_zero, smul_eq_mul]; ring
+    rw [hfn, show 2 * ((c : ℝ) / 2) = (c : ℝ) by ring] at h2
+    exact h2
+  have hsq_tend : Filter.Tendsto (fun n : ℕ => ((n : ℝ) + 1)⁻¹ ^ 2) Filter.atTop
+      (nhdsWithin 0 (Set.Ioi 0)) := by
+    refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ?_
+      (Filter.Eventually.of_forall fun _ => Set.mem_Ioi.mpr (by positivity))
+    simpa using (tendsto_inv_atTop_zero.comp (Filter.tendsto_atTop_add_const_right Filter.atTop
+      (1 : ℝ) tendsto_natCast_atTop_atTop)).pow 2
+  exact (variance_le_expectation_sq h.aestronglyMeasurable).trans
+    (ge_of_tendsto (htend.comp hsq_tend)
+      (Filter.Eventually.of_forall fun n => hbound (((n : ℝ) + 1)⁻¹) (by positivity)))
 
 end ProbabilityTheory
 

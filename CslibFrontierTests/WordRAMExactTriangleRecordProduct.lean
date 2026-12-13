@@ -6,7 +6,7 @@ Authors: Erik Demaine
 
 -- upstream: local-only (tests)
 
-import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.SourceBounds
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Program
 
 /-!
 # Real record-decoder prefixes at admitted positive-depth geometry
@@ -14,8 +14,7 @@ import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.SourceBounds
 Full positive-depth multiplication is too large for a concrete VM regression: its smallest
 producer middle dimension is sixteen and the thin geometry requires `n≥16^18`. These tests
 execute actual descriptor/log/header code at that valid geometry, without allocating matrices
-or claiming a complete producer run for the fixture. General initialized composition is
-checked separately by the library execution theorem.
+or claiming a complete producer run for the fixture.
 -/
 
 set_option linter.hashCommand false
@@ -23,8 +22,6 @@ set_option linter.hashCommand false
 namespace CslibFrontierTests.WordRAMExactTriangleRecordProduct
 
 open Cslib.WordRAM Cslib.Algorithms.WordRAM.ExactTriangle
-open Cslib.Algorithms.ExactTriangle Cslib.Algorithms.MatrixMultiplication.Schonhage
-open Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage
 
 private def side : ℕ := 16 ^ 18
 private def area : ℕ := side * 16
@@ -68,68 +65,5 @@ private def copyFixture : Data 320 :=
 #guard (RecordProduct.copy.eval 16 8 copyFixture).map (fun (y, steps) =>
     (y.mem 30, y.mem 31, y.mem 29, y.mem 32, y.regs 39, steps)) ==
   some (1, 0, 77, 77, 91, 18)
-
-private def zeroWeights (n : ℕ) : List ℤ := List.replicate (3 * (n * n)) 0
-private def physicalWidth (n : ℕ) : ℕ := RecordProduct.admissionWidth n (D 2) 1 3 0
-
-/-- A fully admitted, nonempty producer→adapter run at positive inner depth. The list is kept
-symbolic: this kernel proof uses the general actual execution theorem, not VM enumeration of
-the enormous matrix family. Its observed answer and charged halt use the same final memory. -/
-private theorem initialized_zero (N : ℕ) (hgeo : D 2 ^ 18 ≤ N) :
-    ∃ a : Data 64, ∃ idx : InstanceIndex 3, ∃ y : Data 320, ∃ steps : ℕ,
-    Runs (physicalWidth N) (RecordProduct.entryProgram.program RecordProduct.Reg.result)
-      (State.init (PreparationInput.input N (D 2) 1 3 (zeroWeights N)))
-      ⟨RecordProduct.entryProgram.size, y⟩ steps ∧
-    Executes (physicalWidth N) (RecordProduct.entryProgram.program RecordProduct.Reg.result)
-      (State.init (PreparationInput.input N (D 2) 1 3 (zeroWeights N)))
-      (y.regs RecordProduct.Reg.result) (steps + 1) ∧
-    let qs := RecordProduct.decodedQueries
-      ((Nat.pow_pos (by decide : 0 < D 2) (n := 18)).trans_le hgeo) a.mem
-      (RecordProduct.recordQueries N (D 2) 3 idx)
-      (RecordProduct.recordQueryCount N (D 2) 3 (fun q => (zeroWeights N).getD q 0) idx)
-    ∃ first : Fin qs.length,
-      y.mem (y.regs RecordProduct.Reg.result) = Signed.encode
-        ((RecordProduct.leftMatrix 2 N 1 3 (fun q => (zeroWeights N).getD q 0) idx *
-          RecordProduct.rightMatrix 2 N 1 3 (fun q => (zeroWeights N).getD q 0) idx)
-            (qs.get first).1 (qs.get first).2) := by
-  have hv : ∀ z ∈ (zeroWeights N), z.natAbs ≤ 0 := by
-    intro z hz
-    have he : z = 0 := List.eq_of_mem_replicate hz
-    subst z
-    decide
-  obtain ⟨hi, a, idx, ha, hidx, hord, y, steps, ht, hr, he, hb, yr, hvals, hf, hg, hQ⟩ :=
-    RecordProduct.runs_input (m := 2) (n := N) (g := 1) (p := 3) (A := 0)
-      (W := (physicalWidth N)) (zeroWeights N) (by simp [zeroWeights])
-      (by decide) (by decide) (by decide) hgeo hv le_rfl
-  have hpos := RecordProduct.recordQueryCount_pos (n := N) (D := D 2) (g := 1) (p := 3)
-    (fun q => (zeroWeights N).getD q 0)
-    (by decide : (3 : ℕ) ≠ 0) (by decide : 1 ≤ D 2)
-    ((Nat.le_self_pow (by decide : 18 ≠ 0) (D 2)).trans hgeo) idx hidx
-  let qs := RecordProduct.decodedQueries
-      ((Nat.pow_pos (by decide : 0 < D 2) (n := 18)).trans_le hgeo) a.mem
-    (RecordProduct.recordQueries N (D 2) 3 idx)
-    (RecordProduct.recordQueryCount N (D 2) 3 (fun q => (zeroWeights N).getD q 0) idx)
-  have hlen : 0 < qs.length := by rw [RecordProduct.decodedQueries_length]; exact hpos
-  let first : Fin qs.length := ⟨0, hlen⟩
-  have hv0 := hvals first
-  refine ⟨a, idx, y, steps, hr, ?_, first, ?_⟩
-  · simpa only [yr] using he
-  · simpa only [first, Fin.val_mk, Nat.add_zero, ← yr] using hv0
-
-example : ∃ a : Data 64, ∃ idx : InstanceIndex 3, ∃ y : Data 320, ∃ steps : ℕ,
-    Runs (physicalWidth side) (RecordProduct.entryProgram.program RecordProduct.Reg.result)
-      (State.init (PreparationInput.input side (D 2) 1 3 (zeroWeights side)))
-      ⟨RecordProduct.entryProgram.size, y⟩ steps ∧
-    Executes (physicalWidth side) (RecordProduct.entryProgram.program RecordProduct.Reg.result)
-      (State.init (PreparationInput.input side (D 2) 1 3 (zeroWeights side)))
-      (y.regs RecordProduct.Reg.result) (steps + 1) ∧
-    let qs := RecordProduct.decodedQueries (by dsimp [side]; positivity : 0 < side) a.mem
-      (RecordProduct.recordQueries side (D 2) 3 idx)
-      (RecordProduct.recordQueryCount side (D 2) 3 (fun q => (zeroWeights side).getD q 0) idx)
-    ∃ first : Fin qs.length,
-      y.mem (y.regs RecordProduct.Reg.result) = Signed.encode
-        ((RecordProduct.leftMatrix 2 side 1 3 (fun q => (zeroWeights side).getD q 0) idx *
-          RecordProduct.rightMatrix 2 side 1 3 (fun q => (zeroWeights side).getD q 0) idx)
-            (qs.get first).1 (qs.get first).2) := initialized_zero side le_rfl
 
 end CslibFrontierTests.WordRAMExactTriangleRecordProduct

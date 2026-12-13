@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.IID
 public import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
+import CslibFrontier.Probability.PMF.EventCalculus
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -246,10 +247,9 @@ assumes `k ≥ 2`; that is not needed, since the bound is `0` for `k ≤ 1`. -/
 theorem one_sub_exp_neg_le_iid_not_injective [Fintype α] (μ : PMF α) (k : ℕ) :
     1 - Real.exp (-(k * (k - 1) / (2 * Fintype.card α))) ≤
       ((iid μ k).toOuterMeasure {x | ¬ Function.Injective x}).toReal := by
-  have hc := toOuterMeasure_toReal_add_compl (iid μ k) {x | Function.Injective x}
-  simp only [Set.compl_ofPred] at hc
-  linarith [(iid_injective_le_descFactorial_div_pow μ k).trans
-    (Nat.descFactorial_div_pow_le_exp _ k)]
+  rw [← Set.compl_ofPred, toOuterMeasure_toReal_compl]
+  exact sub_le_sub_left ((iid_injective_le_descFactorial_div_pow μ k).trans
+    (Nat.descFactorial_div_pow_le_exp _ k)) 1
 
 /-- [BonehShoup2023], Theorem B.1(i) and Corollary B.2, second inequality: `k` independent samples
 of any law on a finite type with `n` elements contain two equal samples with probability at least
@@ -274,9 +274,8 @@ theorem iid_uniformOfFintype_not_injective_le_one_sub_exp_neg [Fintype α] [None
     (hk : 2 * k ≤ Fintype.card α + 2) :
     ((iid (PMF.uniformOfFintype α) k).toOuterMeasure {x | ¬ Function.Injective x}).toReal ≤
       1 - Real.exp (-(k * (k - 1) / Fintype.card α)) := by
-  have hc := toOuterMeasure_toReal_add_compl (iid (PMF.uniformOfFintype α) k)
-    {x | Function.Injective x}
-  simp only [Set.compl_ofPred, iid_uniformOfFintype_injective] at hc
-  linarith [Nat.exp_le_descFactorial_div_pow (n := Fintype.card α) Fintype.card_pos hk]
+  rw [← Set.compl_ofPred, toOuterMeasure_toReal_compl, iid_uniformOfFintype_injective]
+  exact sub_le_sub_left
+    (Nat.exp_le_descFactorial_div_pow (n := Fintype.card α) Fintype.card_pos hk) 1
 
 end Cslib.Probability.PMF

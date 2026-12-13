@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Scalar
-public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Dictionary
+public import CslibFrontier.DataStructure.AVLTree.PointerMachine.DictionaryRepresentation
 
 /-! # Word-RAM states represented by pointer-machine dictionaries
 

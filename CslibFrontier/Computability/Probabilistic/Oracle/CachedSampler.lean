@@ -9,25 +9,28 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Computability.Probabilistic.Oracle
-public import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Guarded association-list sampler caches for word-oracle simulations
+# Guarded association-list sampler caches for function-oracle simulations
 
-Runs a single-channel `WordOracleComp` against an association-list cache (`memoize`) that draws
+Runs a single-channel `FunctionOracleComp` against an association-list cache (`memoize`) that draws
 independent replies from a word sampler on valid queries (`valid query = true`) and answers invalid
 queries with `[]` without modifying the cache.
 
 ## Main definitions
 
-* `Cslib.Probability.cachedSamplerOracle`: closed stateful word-oracle handler memoizing a
+* `Cslib.Probability.cachedSamplerOracle`: closed stateful function-oracle handler memoizing a
   `ProbComp (List Bool)` sampler on valid queries and returning `[]` on invalid queries.
 * `Cslib.Probability.cachedDistOracle`: distribution-level (`PMF`) counterpart of
   `cachedSamplerOracle`.
@@ -64,6 +67,22 @@ with `[]` without modifying the cache. -/
     StateT (List (List Bool × List Bool)) ProbComp (List Bool) := fun cache =>
   if valid query then memoize (fun _ => sampleReply) query cache
   else pure ([], cache)
+
+/-- Guards that agree on every reachable request give the same run with the shared sampler. -/
+theorem runState_cachedSamplerOracle_congr {α : Type} {A : FunctionOracleComp Unit α}
+    {valid valid' : List Bool → Bool} (sampleReply : ProbComp (List Bool))
+    (h : A.QueriesSatisfy (fun q => valid q.2 = valid' q.2)) :
+    A.runState (fun q => cachedSamplerOracle valid sampleReply q.2) =
+      A.runState (fun q => cachedSamplerOracle valid' sampleReply q.2) := by
+  simp only [ProbOracleComp.runState]
+  refine OracleComp.QueriesSatisfy.interpret_congr h fun q hq => ?_
+  cases q with
+  | inl _ => rfl
+  | inr request =>
+    change valid request.2 = valid' request.2 at hq
+    simp only [OracleComp.sumHandler]
+    funext cache
+    simp [cachedSamplerOracle, hq]
 
 /-- Distribution-level (`PMF`) counterpart of `cachedSamplerOracle`. -/
 @[expose] noncomputable def cachedDistOracle (valid : List Bool → Bool) (dist : PMF (List Bool))
@@ -111,7 +130,7 @@ theorem cachedSamplerOracle_support {valid : List Bool → Bool}
 as many entries as the program's query budget. -/
 theorem length_le_of_mem_runState_cachedSamplerOracle {α : Type}
     {valid : List Bool → Bool} {sampleReply : ProbComp (List Bool)}
-    {program : WordOracleComp Unit α} {Q : ℕ} (hQ : program.IsQueryBounded Q)
+    {program : FunctionOracleComp Unit α} {Q : ℕ} (hQ : program.IsQueryBounded Q)
     {result : α × List (List Bool × List Bool)}
     (hresult : result ∈ (ProbComp.eval ((program.runState fun req =>
       cachedSamplerOracle valid sampleReply req.2).run [])).support) :
@@ -125,7 +144,7 @@ theorem length_le_of_mem_runState_cachedSamplerOracle {α : Type}
 from `[]` satisfies `valid`. -/
 theorem valid_of_mem_runState_cachedSamplerOracle {α : Type}
     (valid : List Bool → Bool) (sampleReply : ProbComp (List Bool))
-    (P : WordOracleComp Unit α) {res : α × List (List Bool × List Bool)}
+    (P : FunctionOracleComp Unit α) {res : α × List (List Bool × List Bool)}
     (hres : res ∈ (ProbComp.eval
       ((P.runState fun req => cachedSamplerOracle valid sampleReply req.2).run [])).support) :
     ∀ entry ∈ res.2, valid entry.1 = true := by
@@ -160,7 +179,7 @@ strict PPT when `prepare` and `valid` are computable in polynomial time and `sam
 uniform strict PPT. -/
 theorem isPPTOn_runState_cachedSamplerOracle {Caller α β : Type}
     {input : Caller ↪ List Bool} {source : α ↪ List Bool} {output : β ↪ List Bool}
-    {program : α → WordOracleComp Unit β} {prepare : Caller → α}
+    {program : α → FunctionOracleComp Unit β} {prepare : Caller → α}
     {valid : Caller → List Bool → Bool} {sampleReply : Caller → ProbComp (List Bool)}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
@@ -171,36 +190,28 @@ theorem isPPTOn_runState_cachedSamplerOracle {Caller α β : Type}
       ((program (prepare a)).runState fun req =>
         cachedSamplerOracle (valid a) (sampleReply a) req.2).run []) := by
   obtain ⟨cS, dS, hlenS⟩ := hsample.length_le
-  let maxVal (a : Caller) : ℕ := cS * ((input a).length + 1) ^ dS
-  have hraw : ComputableInPolyTime (fun a : Caller => input a) input encBits :=
-    ComputableInPolyTime.of_enc_eq (ComputableInPolyTime.id' (encIn := input)) fun _ => rfl
-  have hmaxVal : ComputableInPolyTime maxVal input encUnary := by
-    dsimp only [maxVal]
-    fun_prop
-  refine hprogram.isPPTOn_runState (operationEncoding := encFinEnum Unit)
-    (resources := fun a query => 4 * query.length + 2 * maxVal a + 3)
-    hprepare ?_ (.const [])
-    (fun a cache => ∀ entry ∈ cache, entry.2.length ≤ maxVal a) (by simp) (by fun_prop) ?_
-  · let encRC := encProd (encProd (encFinEnum Unit) encBits) (encMemoCache encBits encBits)
-    let hcaller := ComputableInPolyTime.fst input encRC
-    let hrest := ComputableInPolyTime.snd input encRC
-    exact isPPTOn_cachedSamplerOracle
+  refine hprogram.run_interpret_preprocess_of_cons_le (operationEncoding := encFinEnum Unit)
+    (entryEncoding := encProd encBits encBits)
+    (entryBound := fun a query => 2 * query.length + cS * ((input a).length + 1) ^ dS + 1)
+    hprepare ?_ (.const []) (by growth_poly) ?_
+  · exact isPPTOn_cachedSamplerOracle
       (valid := fun p : Caller × (Unit × List Bool) × List (List Bool × List Bool) => valid p.1)
       (sampleReply := fun p => sampleReply p.1)
-      (hvalid.comp (hcaller.prod hrest.fst'.snd'))
-      (hsample.preprocess hcaller) hrest.fst'.snd' hrest.snd'
-  · intro a request cache hcache result hresult
+      (hvalid.comp (by polytime : ComputableInPolyTime
+        (fun p : Caller × (Unit × List Bool) × List (List Bool × List Bool) => (p.1, p.2.1.2))
+        _ _))
+      (hsample.preprocess (prepare := Prod.fst) (by polytime)) (by polytime) (by polytime)
+  · intro a request cache result hresult
     by_cases hquery : valid a request.2 = true
     · simp only [cachedSamplerOracle, ite_eq_left hquery, ProbComp.eval_memoize] at hresult
-      obtain ⟨hreply, hcache', hgrowth⟩ := memoize_call_size_le encBits encBits
-        (fun _ => ProbComp.eval (sampleReply a)) request.2 cache (maxVal a) hcache
-        (fun value hvalue => by simpa only [encBits_apply] using hlenS a value hvalue)
-        result hresult
-      exact ⟨hcache', by simpa only [encBits_apply] using hreply.trans (by omega),
-        by simpa only [encBits_apply, Nat.add_assoc] using hgrowth⟩
+      rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hresult with
+        ⟨_, heq⟩ | ⟨_, hval, heq⟩
+      · exact Or.inl heq
+      · have hlen := hlenS a result.1 hval
+        exact Or.inr ⟨(request.2, result.1), heq, by enc_len at hlen ⊢⟩
     · simp only [cachedSamplerOracle, ite_eq_right hquery, ProbComp.eval_pure,
         PMF.mem_support_pure_iff] at hresult
-      exact hresult ▸ ⟨hcache, Nat.zero_le _, Nat.le_add_right _ _⟩
+      exact Or.inl (congrArg Prod.snd hresult)
 
 /-- If `CloseTo μ ν ε`, one call to `cachedDistOracle` preserves `CloseTo` with error `ε`. -/
 theorem closeTo_cachedDistOracle (valid : List Bool → Bool) {μ ν : PMF (List Bool)}

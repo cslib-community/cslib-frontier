@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalLayout
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Endpoint
+public import CslibFrontier.Foundations.Geometry.Orthogonal.Neighborhood
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import Mathlib.Data.List.GetD
 

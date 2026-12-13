@@ -27,6 +27,11 @@ This module proves finite-subset uniformity and density-bound lemmas for `PMF.un
   has uniform probability mass at most `1 / 2`, then `|Θ| ≤ 2 * |E|` and `E` is nonempty.
 * `Cslib.Probability.PMF.pmf_eq_uniformOfFinset_of_ite_const`: any `PMF Θ` taking a constant value
   on a nonempty finset `E` and `0` outside `E` equals `PMF.uniformOfFinset E`.
+* `Cslib.Probability.PMF.uniformOfFinset_bind_le_uniformOfFintype`: binding a `[0, 1]` Boolean
+  experiment over a nonempty subset `s` has `true`-mass at most over the full space when every
+  element outside `s` succeeds with probability `1`.
+* `Cslib.Probability.PMF.uniformOfFintype_units_bind_le_uniformOfFintype`: finite-field
+  specialization comparing uniform draws over `Fˣ` and `F` when `f 0 true = 1`.
 -/
 
 public section
@@ -134,5 +139,66 @@ theorem expect_finset_le_expect_add_compl {α : Type*} [Fintype α] [Nonempty α
       ring
     _ ≤ _ := add_le_add (div_le_div_of_nonneg_right hsum hα0.le)
       (mul_le_of_le_one_left hdiff hle)
+
+/-- **Subset-vs-ambient average bound when the complement succeeds with probability `1`**: for any
+nonempty finset `s : Finset α` and Boolean experiment `f : α → PMF Bool` satisfying
+`∀ a ∉ s, f a true = 1`, drawing from `PMF.uniformOfFinset s hs` succeeds with probability at most
+drawing from `PMF.uniformOfFintype α`. -/
+theorem uniformOfFinset_bind_le_uniformOfFintype {α : Type*} [Fintype α] [Nonempty α]
+    {s : Finset α} (hs : s.Nonempty) (f : α → PMF Bool)
+    (hcompl : ∀ a, a ∉ s → f a true = 1) :
+    ((PMF.uniformOfFinset s hs).bind f) true ≤ ((PMF.uniformOfFintype α).bind f) true := by
+  classical
+  simp only [PMF.bind_apply, tsum_fintype, PMF.uniformOfFinset_apply, PMF.uniformOfFintype_apply,
+    ite_mul, zero_mul, Finset.sum_ite_mem, Finset.univ_inter, ← Finset.mul_sum]
+  set S : ℝ≥0∞ := ∑ a ∈ s, f a true
+  set c : ℕ := (Finset.univ \ s).card
+  have hcard : s.card + c = Fintype.card α := by
+    dsimp only [c]
+    rw [Finset.card_sdiff_of_subset (Finset.subset_univ s), Finset.card_univ]
+    exact Nat.add_sub_of_le (Finset.card_le_univ s)
+  have hsum : ∑ a : α, f a true = S + (c : ℝ≥0∞) := by
+    rw [← Finset.sum_add_sum_compl s (fun a => f a true)]
+    congr 1
+    calc ∑ a ∈ sᶜ, f a true
+        = ∑ a ∈ Finset.univ \ s, (1 : ℝ≥0∞) := by
+            refine Finset.sum_congr (by ext a; simp) fun a ha => ?_
+            exact hcompl a (Finset.mem_sdiff.mp ha).2
+      _ = (c : ℝ≥0∞) := by simp [c]
+  have hSle : S ≤ (s.card : ℝ≥0∞) :=
+    (Finset.sum_le_sum fun a _ => PMF.coe_le_one (f a) true).trans_eq (by simp)
+  rw [hsum, ← ENNReal.div_eq_inv_mul, ← ENNReal.div_eq_inv_mul,
+    ENNReal.div_le_iff_le_mul (Or.inl (Nat.cast_ne_zero.mpr hs.card_ne_zero))
+      (Or.inl (ENNReal.natCast_ne_top _)),
+    ← ENNReal.mul_div_right_comm,
+    ENNReal.le_div_iff_mul_le (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
+      (Or.inl (ENNReal.natCast_ne_top _)),
+    ← hcard, Nat.cast_add, mul_add, add_mul, mul_comm (c : ℝ≥0∞)]
+  gcongr
+
+/-- **Finite-field units-vs-ambient average bound**: for any finite field `F` and Boolean
+experiment `f : F → PMF Bool` satisfying `f 0 true = 1`, drawing uniformly from `Fˣ` succeeds with
+probability at most drawing uniformly from `F`. -/
+theorem uniformOfFintype_units_bind_le_uniformOfFintype {F : Type*} [Field F] [Fintype F]
+    [Fintype Fˣ] (f : F → PMF Bool) (h0 : f 0 true = 1) :
+    ((PMF.uniformOfFintype Fˣ).bind fun u => f (u : F)) true ≤
+      ((PMF.uniformOfFintype F).bind f) true := by
+  classical
+  let s : Finset F := Finset.univ.erase 0
+  have hs : s.Nonempty := ⟨1, Finset.mem_erase.mpr ⟨one_ne_zero, Finset.mem_univ _⟩⟩
+  let e : Fˣ ≃ s :=
+    { toFun := fun u => ⟨u.val, Finset.mem_erase.mpr ⟨u.ne_zero, Finset.mem_univ _⟩⟩
+      invFun := fun x => Units.mk0 x.val (Finset.mem_erase.mp x.property).1
+      left_inv := fun _ => Units.ext rfl
+      right_inv := fun _ => Subtype.ext rfl }
+  have hlaw : (PMF.uniformOfFintype Fˣ).bind (fun u => f (u : F)) =
+      (PMF.uniformOfFinset s hs).bind f := by
+    change (PMF.uniformOfFintype Fˣ).bind (f ∘ Units.val) = _
+    rw [← PMF.bind_map, show (Units.val : Fˣ → F) = Subtype.val ∘ e from rfl,
+      ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e, PMF.uniformOfFintype_finset_map_val]
+  rw [hlaw]
+  exact uniformOfFinset_bind_le_uniformOfFintype hs f fun a ha => by
+    obtain rfl : a = 0 := by simpa [s] using ha
+    exact h0
 
 end Cslib.Probability.PMF

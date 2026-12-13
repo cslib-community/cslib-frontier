@@ -15,7 +15,9 @@ The check counts tidy statements per module and compares the counts with
 Every count must equal its baseline entry (a module without an entry, such as a new one, has
 none). A count above its entry is a new tidy statement. A count below it fails too, until the
 baseline is lowered in the same change: otherwise the unused allowance would let a removed
-statement come back later. `--update` rewrites the baseline with the current counts; it refuses
+statement come back later. Allowlisted modules in `scripts/tidy_allowlist.txt` that no longer
+have any public tidy statements also fail in check mode until removed from the allowlist.
+`--update` rewrites the baseline with the current counts; it refuses
 to raise an entry unless `--allow-increase` is given, for instance when a module that has tidy
 statements is moved.
 
@@ -53,12 +55,30 @@ def load_allowlist(path: Path) -> set[str]:
     return {line.split("#", 1)[0].strip() for line in path.read_text().splitlines()} - {""}
 
 
+def _module_path(module: str) -> str:
+    return "CslibFrontier/" + module.removeprefix("CslibFrontier.").replace(".", "/") + ".lean"
+
+
+def _range_contains(outer: list[int], inner: list[int]) -> bool:
+    """Whether declaration range `outer` encloses `inner` (1-based line/column spans)."""
+    return ((outer[0], outer[1]) <= (inner[0], inner[1])
+            and (inner[2], inner[3]) <= (outer[2], outer[3]))
+
+
 def tidy_statements(lib: lo.Library, allowlist: set[str]) -> dict[str, list[Statement]]:
-    """The tidy statements of each module outside the allowlist, by source path. Declarations
-    written in source count, structure fields included; constants generated from them (`simps`
-    lemmas, equation lemmas, recursors) do not."""
+    """The tidy statements of each module outside the allowlist, by source path.
+
+    Declarations written in source count, structure fields included. Generated public declarations
+    (`@[simps]`, `@[simps!]`, `@[to_additive]`, etc.) are not double-counted when their owning
+    declaration is already counted, but a generated public constant that introduces a tidy
+    statement on its own (for example `@[simps]` / `@[simps!]` unfolding an allowlisted alias from
+    a non-tidy definition) is reported."""
     decls, _ = lo.collect_declarations(lib)
     found: dict[str, list[Statement]] = defaultdict(list)
+    counted_owners: set[str] = set()
+    counted_ranges: dict[str, list[list[int]]] = defaultdict(list)
+
+    # 1. Source declarations and structure/inductive members.
     for name, decl in decls.items():
         if decl["role"] == "generated":
             continue
@@ -67,6 +87,48 @@ def tidy_statements(lib: lo.Library, allowlist: set[str]) -> dict[str, list[Stat
         path = "CslibFrontier/" + decl["path"]
         if mentions and path not in allowlist:
             found[path].append((name, decl["range"][0] if decl["range"] else 0, mentions))
+            counted_owners.add(name)
+            if decl["range"]:
+                counted_ranges[path].append(decl["range"])
+            parent = decl.get("parent")
+            if parent:
+                counted_owners.add(parent)
+                parent_const = lib.constants.get(parent)
+                if parent_const and parent_const.get("r"):
+                    counted_ranges[path].append(parent_const["r"])
+
+    # 2. Generated declarations recorded in `.ilean` (e.g. `@[simps]`, `@[to_additive]`) whose
+    #    parent was not already counted as a tidy statement.
+    for name, decl in decls.items():
+        if decl["role"] != "generated":
+            continue
+        if decl.get("parent") in counted_owners:
+            continue
+        const = lib.constants[name]
+        mentions = sorted(set(const["tidy"]) | set(const.get("tb", ())))
+        path = "CslibFrontier/" + decl["path"]
+        if mentions and path not in allowlist:
+            found[path].append((name, decl["range"][0] if decl["range"] else 0, mentions))
+
+    # 3. Exported non-internal `.olean` constants omitted from `.ilean` binders (e.g. `@[simps!]`
+    #    lemmas) that carry a source range outside every already-counted declaration's span.
+    for name, const in lib.constants.items():
+        if name in decls or not const.get("e") or name.startswith("_private."):
+            continue
+        if const.get("k") in ("ctor", "rec", "quot") or not const.get("r"):
+            continue
+        if any(lo.is_internal(part) for part in name.split(".")):
+            continue
+        mentions = sorted(set(const["tidy"]) | set(const.get("tb", ())))
+        if not mentions:
+            continue
+        path = _module_path(const["m"])
+        if path in allowlist:
+            continue
+        if any(_range_contains(outer, const["r"]) for outer in counted_ranges.get(path, ())):
+            continue
+        found[path].append((name, const["r"][0], mentions))
+
     return {path: sorted(rows, key=lambda row: (row[1], row[0])) for path, rows in found.items()}
 
 
@@ -123,7 +185,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--allow-increase needs --update")
     lo.check_outputs(lo.DEFAULT_BUILD_DIR, args.no_build_check, roots=LIBRARY_ROOTS)
     lib = lo.Library(lo.DEFAULT_BUILD_DIR, roots=LIBRARY_ROOTS, exported_only=True)
-    found = tidy_statements(lib, load_allowlist(args.allowlist))
+    allowlist = load_allowlist(args.allowlist)
+    all_found = tidy_statements(lib, set())
+    found = {path: rows for path, rows in all_found.items() if path not in allowlist}
+    stale_allowlist = sorted(path for path in allowlist if path not in all_found)
     counts = {path: len(rows) for path, rows in found.items()}
     baseline = load_baseline(args.baseline) if args.baseline.exists() else {}
     over, under = compare(counts, baseline)
@@ -145,7 +210,13 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         print("\n".join(f"  {path}: {count} (baseline {entry})"
                         for path, (count, entry) in under.items()), file=sys.stderr)
-    if over or under:
+    if stale_allowlist:
+        print(("\n" if over or under else "")
+              + "Allowlisted module(s) have no public tidy statements; remove them from "
+              f"`{args.allowlist.name}` so tidy statements cannot come back:",
+              file=sys.stderr)
+        print("\n".join(f"  {path}" for path in stale_allowlist), file=sys.stderr)
+    if over or under or stale_allowlist:
         return 1
     print(f"{summary}, matching the baseline.")
     return 0

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.IID
 import Batteries.Data.Fin.Lemmas
+import CslibFrontier.Probability.PMF.Pointwise
 
 /-!
 # The first successful IID trial
@@ -41,13 +42,10 @@ variable {α : Type*}
 /-- The first-success map over `K` IID `Option`-valued trials fails with mass `μ none ^ K`. -/
 theorem map_findSome_iid_apply_none (μ : PMF (Option α)) (K : ℕ) :
     (iid μ K).map Fin.findSome? none = (μ none) ^ K := by
-  rw [PMF.map_apply, tsum_eq_single (fun _ : Fin K => (none : Option α))]
-  · rw [ite_eq_left (Fin.findSome?_eq_none_iff.mpr (fun _ => rfl)).symm, iid_apply]
-    simp
-  · intro attempts hne
-    split_ifs with h
-    · exact (hne (funext (Fin.findSome?_eq_none_iff.mp h.symm))).elim
-    · rfl
+  rw [map_apply_eq_of_unique _ (a₀ := fun _ : Fin K => none)
+      (Fin.findSome?_eq_none_iff.mpr fun _ => rfl)
+      fun _ _ h => funext (Fin.findSome?_eq_none_iff.mp h), iid_apply]
+  simp
 
 /-- Searching an IID tape gives the same first terminal answer as drawing on demand and stopping. -/
 theorem iid_map_findSome {α β ι : Type} (p : PMF α) (finish : α → Option β) (xs : List ι) :

@@ -7,9 +7,11 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.PCP.TwoProverGame.AlmostSynchronous
 import CslibFrontier.Computability.PCP.TwoProverGame.AnticommutationTest
 import CslibFrontier.Computability.PCP.TwoProverGame.Tsirelson
 import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
+import CslibFrontier.Foundations.Quantum.Pauli
 
 /-! # The anticommutation test
 
@@ -97,5 +99,41 @@ example : TwoProverGame.chshEPR.toCommuting.state.norm
     rw [TwoProverGame.commutingWinProb_toCommuting, TwoProverGame.quantumWinProb_chsh_chshEPR,
       sub_zero])
   simpa using h
+
+section AlmostSynchronous
+
+private def pureSpectrum (i : Bool) : ℝ := if i then 0 else 1
+
+private theorem pureSpectrum_nonneg (i : Bool) : 0 ≤ pureSpectrum i := by
+  cases i <;> norm_num [pureSpectrum]
+
+private theorem sum_pureSpectrum : ∑ i, pureSpectrum i = 1 := by
+  norm_num [Fintype.sum_bool, pureSpectrum]
+
+private noncomputable def pauliPOVM (_ : Unit) : POVM Bool Bool :=
+  POVM.ofObservable pauliX pauliX_isHermitian pauliX_mul_self
+
+/-- A symmetric Pauli X strategy has agreement `1 / 2` (nonzero synchrony defect). -/
+example :
+    ∑ a, (QuantumStrategy.ofSchmidt pureSpectrum pureSpectrum_nonneg sum_pureSpectrum
+      pauliPOVM).prob () () a a = 1 / 2 := by
+  simp_rw [QuantumStrategy.prob_ofSchmidt_same]
+  rw [Fintype.sum_bool]
+  norm_num [Fintype.sum_bool, pureSpectrum, pauliPOVM, Matrix.smul_apply, Matrix.one_apply,
+    Matrix.add_apply, Matrix.sub_apply, Complex.norm_mul]
+
+/-- The projective spectral mixture recovers the reduced state of this strategy exactly. -/
+example :
+    partialTraceRight (pureState
+      (QuantumStrategy.ofSchmidt pureSpectrum pureSpectrum_nonneg sum_pureSpectrum pauliPOVM).state)
+      = ∑ s : {s : Finset Bool // s.Nonempty},
+        QuantumStrategy.spectralCutWeight pureSpectrum s •
+          QuantumStrategy.spectralCutDensity s := by
+  obtain ⟨_, _, _, _, _, _, _, _, h, _⟩ :=
+    QuantumStrategy.exists_projective_spectral_mixture pureSpectrum pureSpectrum_nonneg
+      sum_pureSpectrum pauliPOVM (PMF.pure ())
+  exact h
+
+end AlmostSynchronous
 
 end CslibFrontierTests.AnticommutationTest

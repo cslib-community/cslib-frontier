@@ -11,8 +11,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Encoding
 public import CslibFrontier.Crypto.Computational.Homomorphic.Efficiency
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The fixed-key security reduction
@@ -79,36 +78,13 @@ include hencrypt hadversary
 theorem isPPTOn_publicKeyGame (bit : Bool) :
     IsPPTOn (encProd encUnary encPublicKey) encBool
       (fun p => publicKeyGame E adversary bit p.1 p.2) := by
-  have hchoose := hadversary.choose
-  have hguess := hadversary.guess
-  have hpublic : ComputableInPolyTime
-      (fun p : ℕ × (List Bool × List (List Bool)) => encPublicKey p.2)
-      (encProd encUnary encPublicKey) encBits :=
-    (ComputableInPolyTime.snd encUnary encPublicKey).of_enc_eq fun _ => rfl
-  unfold publicKeyGame
-  dsimp only [encPublicKey, Encryption.encCircularPublicKey] at hpublic ⊢
-  ppt
+  realize_ppt [publicKeyGame, encPublicKey, Encryption.encCircularPublicKey]
 
 /-- The reduction is uniform strict PPT without any width-computability premise. -/
 theorem isPPT_zeroAdversary
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen) :
-    (zeroAdversary E adversary).IsPPT := by
-  refine ⟨?_, hadversary.guess⟩
-  change IsPPTOn (encProd encUnary encBits) (encProd (encProd encBool encBool) encBits)
-    (fun p => (zeroAdversary E adversary).choose p.1 p.2)
-  dsimp only [zeroAdversary]
-  apply (hkeyGen.preprocess (ComputableInPolyTime.fst encUnary encBits)).bind_with
-  apply (Scheme.isPPTOn_encryptBits hencrypt (by fun_prop) (by fun_prop)
-    (by fun_prop)).bind_with
-  have hpublic : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × (List Bool × List Bool)) × List (List Bool) =>
-        (p.1.1.2, p.2))
-      (encProd (encProd (encProd encUnary encBits) (encProd encBits encBits))
-        (encList encBits)) encPublicKey := by
-    dsimp only [encPublicKey, Encryption.encCircularPublicKey]
-    fun_prop
-  exact hadversary.choose.on.preprocess
-    (((ComputableInPolyTime.fst _ _).fst'.fst').prod (hpublic.of_enc_eq fun _ => rfl))
+    (zeroAdversary E adversary).IsPPT :=
+  ⟨by realize_ppt [zeroAdversary, encPublicKey, Encryption.encCircularPublicKey], hadversary.guess⟩
 
 omit hencrypt hadversary in
 /-- A supported auxiliary key supplies exactly the challenge secret's length. Removing that
