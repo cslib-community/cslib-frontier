@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Algebra.Field.Defs
-import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
@@ -123,3 +122,4 @@ theorem card_add_two_le_of_squarefree_moments [DecidableEq K]
   omega
 
 end Cslib
+

@@ -13,8 +13,6 @@ public import Mathlib.Algebra.Order.Field.Basic
 import CslibFrontier.Foundations.LinearAlgebra.SquarefreeMoments
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.Ring
 
 /-!
@@ -30,6 +28,7 @@ by a number independent of both `u` and the hidden state.
 * `controlledMixture` sums over a finite hidden alphabet. It allows arbitrary
   interactions among hidden bits and arbitrary factors independent of the second
   control and the hidden state. With m hidden bits the alphabet is `Fin m → Bool`.
+* `andPenalty` is a nonnegative quadratic whose zero set is the graph of AND.
 
 ## Main results
 
@@ -69,6 +68,34 @@ finite mixtures on the lower-bound side.
 public section
 
 namespace Cslib.BitString
+
+variable {K H J : Type*} [CommSemiring K] [Fintype H]
+
+/-- Unnormalized visible mass after summing over `H`. For data assignment `S`, the factor
+`base u S` is common to every state and both values of `v`. The direct effects `b` of
+`v` on the data are shared across both values of `u`. The state effects `z` may depend
+on `u`, and the weights `w` may depend on both controls. -/
+@[expose] def controlledMixture (base : Bool → Finset J → K) (w : Bool → Bool → H → K)
+    (b : J → K) (z : Bool → H → J → K) (u v : Bool) (S : Finset J) : K :=
+  base u S * ∑ i, w u v i * ∏ j ∈ S, ((if v then b j else 1) * z u i j)
+
+/-- A quadratic penalty for using state `h` in place of `u && v`. -/
+@[expose] def andPenalty (u v h : Bool) : ℤ :=
+  (u.toNat : ℤ) * v.toNat + 3 * h.toNat - 2 * (u.toNat + (v.toNat : ℤ)) * h.toNat
+
+/-- The zero set of this nonnegative quadratic is precisely the graph of AND. -/
+theorem andPenalty_spec (u v h : Bool) :
+    0 ≤ andPenalty u v h ∧ (andPenalty u v h = 0 ↔ h = (u && v)) := by
+  cases u <;> cases v <;> cases h <;> decide
+
+/-- Restricting to the zero set of a quadratic penalty realizes a product switched by
+two controls with a single hidden bit. -/
+theorem controlledMixture_andPenalty (t : J → K) (u v : Bool) (S : Finset J) :
+    controlledMixture (fun _ _ => 1)
+      (fun a b h => if andPenalty a b h = 0 then 1 else 0) (fun _ => 1)
+      (fun _ h j => if h then t j else 1) u v S =
+    if u && v then ∏ j ∈ S, t j else 1 := by
+  cases u <;> cases v <;> simp [controlledMixture, (andPenalty_spec _ _ _).2]
 
 variable {K H J : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
   [Fintype H] [Nonempty H]
@@ -114,14 +141,6 @@ private theorem shift_bound (p q : H → K) (x : H → J → K) (a b : J → K) 
     · exact (hp k).le
     · exact le_rfl
 
-/-- Unnormalized visible mass after summing over `H`. For data assignment `S`, the factor
-`base u S` is common to every state and both values of `v`. The direct effects `b` of
-`v` on the data are shared across both values of `u`. The state effects `z` may depend
-on `u`, and the weights `w` may depend on both controls. -/
-@[expose] def controlledMixture (base : Bool → Finset J → K) (w : Bool → Bool → H → K)
-    (b : J → K) (z : Bool → H → J → K) (u v : Bool) (S : Finset J) : K :=
-  base u S * ∑ i, w u v i * ∏ j ∈ S, ((if v then b j else 1) * z u i j)
-
 /-- An original hidden-state bound for exact multiplicative odds. If the ratio of the two
 visible masses at fixed `u` is a product over selected data bits (up to a row constant),
 each bit whose multiplier changes between the two rows costs one of `4 * card H - 4`
@@ -159,25 +178,7 @@ theorem card_add_four_le_of_product_odds (base : Bool → Finset J → K)
   have h₁ := bound true
   omega
 
-/-- A quadratic penalty for using state `h` in place of `u && v`. -/
-@[expose] def andPenalty (u v h : Bool) : ℤ :=
-  (u.toNat : ℤ) * v.toNat + 3 * h.toNat - 2 * (u.toNat + (v.toNat : ℤ)) * h.toNat
-
-/-- The zero set of this nonnegative quadratic is precisely the graph of AND. -/
-theorem andPenalty_spec (u v h : Bool) :
-    0 ≤ andPenalty u v h ∧ (andPenalty u v h = 0 ↔ h = (u && v)) := by
-  cases u <;> cases v <;> cases h <;> decide
-
-omit [LinearOrder K] [IsStrictOrderedRing K] in
-/-- Restricting to the zero set of a quadratic penalty realizes a product switched by
-two controls with a single hidden bit. -/
-theorem controlledMixture_andPenalty (t : J → K) (u v : Bool) (S : Finset J) :
-    controlledMixture (fun _ _ => 1)
-      (fun a b h => if andPenalty a b h = 0 then 1 else 0) (fun _ => 1)
-      (fun _ h j => if h then t j else 1) u v S =
-    if u && v then ∏ j ∈ S, t j else 1 := by
-  cases u <;> cases v <;> simp [controlledMixture, (andPenalty_spec _ _ _).2]
-
+omit [Nonempty H] in
 /-- An exact representation of the switched product with `N` nonidentity multipliers
 and positive reference weights needs at least `1 + ⌈N / 4⌉` hidden states. In particular,
 `m` hidden bits give `N + 4 ≤ 4 * 2 ^ m` by `Fintype.card_fun`. -/
@@ -188,6 +189,11 @@ theorem card_add_four_le_of_and_product [Fintype J] (t : J → K)
     (h : ∀ u v S, controlledMixture base w b z u v S =
       if u && v then ∏ j ∈ S, t j else 1) :
     Fintype.card J + 4 ≤ 4 * Fintype.card H := by
+  let _ : Nonempty H := by
+    by_contra hn
+    let _ : IsEmpty H := not_nonempty_iff.mp hn
+    have hh := h false false ∅
+    simp [controlledMixture] at hh
   have hb (u : Bool) (S : Finset J) : base u S ≠ 0 := by
     intro e
     simpa [controlledMixture, e] using h u false S
@@ -347,3 +353,4 @@ theorem exists_positive_controlledMixture_iff [Fintype J] (r : ℕ) (c : K)
     A, Finset.mul_sum, mul_assoc, mul_left_comm, mul_comm] using hh
 
 end Cslib.BitString
+
