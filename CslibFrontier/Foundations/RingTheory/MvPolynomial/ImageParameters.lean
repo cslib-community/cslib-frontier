@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Degrees
-public import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
+public import Mathlib.RingTheory.Algebraic.Defs
+public import Mathlib.RingTheory.AlgebraicIndependent.Defs
+import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 
 /-!
@@ -72,14 +74,15 @@ theorem exists_independent_image_parameters [IsDomain K] (Y : ι → MvPolynomia
 
 /-- A relation involving auxiliary parameters independent over the output algebra
 stays a relation under any substitution for them. -/
-private theorem aeval_left_of_independent_parameters (Y : ι → MvPolynomial σ K)
-    (Z : τ → MvPolynomial σ K) (hZ : AlgebraicIndependent (adjoin K (range Y)) Z)
+private theorem aeval_left_of_independent_parameters {A : Type*} [CommRing A]
+    [Algebra K A] (Y : ι → A)
+    (Z : τ → A) (hZ : AlgebraicIndependent (adjoin K (range Y)) Z)
     (P : MvPolynomial (τ ⊕ ι) K) (hp : aeval (Sum.elim Z Y) P = 0)
-    (z : τ → MvPolynomial σ K) : aeval (Sum.elim z Y) P = 0 := by
+    (z : τ → A) : aeval (Sum.elim z Y) P = 0 := by
   let S := adjoin K (range Y)
   let y (i : ι) : S := ⟨Y i, subset_adjoin ⟨i, rfl⟩⟩
   let U : τ ⊕ ι → MvPolynomial τ S := Sum.elim X (fun i => C (y i))
-  have he (z : τ → MvPolynomial σ K) :
+  have he (z : τ → A) :
       aeval (R := S) z (aeval U P) = aeval (Sum.elim z Y) P := by
     change ((aeval (R := S) z).restrictScalars K) (aeval U P) = _
     rw [comp_aeval_apply]
@@ -100,8 +103,9 @@ private theorem aeval_specialize_left {A : Type*} [CommSemiring A] [Algebra K A]
 
 /-- A degree-bounded equation separating an augmented image at `(z, c)` descends
 to an equation of no greater degree separating the original image at `c`. -/
-theorem exists_separator_of_independent_parameters (Y : ι → MvPolynomial σ K)
-    (Z : τ → MvPolynomial σ K) (hZ : AlgebraicIndependent (adjoin K (range Y)) Z)
+theorem exists_separator_of_independent_parameters {A : Type*} [CommRing A]
+    [Algebra K A] (Y : ι → A)
+    (Z : τ → A) (hZ : AlgebraicIndependent (adjoin K (range Y)) Z)
     (z : τ → K) (c : ι → K) (P : MvPolynomial (τ ⊕ ι) K) (hp : aeval (Sum.elim Z Y) P = 0)
     (hc : eval (Sum.elim z c) P ≠ 0) :
     ∃ Q : MvPolynomial ι K, Q.totalDegree ≤ P.totalDegree ∧ aeval Y Q = 0 ∧ eval c Q ≠ 0 := by
