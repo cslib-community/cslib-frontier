@@ -135,7 +135,7 @@ def dhFlushSlots (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2)) (d : 
 reply. -/
 def optQueryBackdoor (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (limit : ℕ) (ob : Option KeBackdoor) :
-    WordOracleComp Unit Unit :=
+    FunctionOracleComp Unit Unit :=
   match ob with
   | none => pure ()
   | some b =>

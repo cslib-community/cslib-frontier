@@ -10,8 +10,10 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
 import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
+import CslibFrontier.Crypto.Protocols.UC.Functionality.ChannelConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchange
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.PolyTime
 
 set_option linter.privateModule false
@@ -307,3 +309,117 @@ example :
   fauth_isPPT (ComputableInPolyTime.unary_le' (by polytime) (by polytime))
 
 end CslibFrontierTests.Crypto.UCChannelPPT
+
+/-!
+## Concrete channel security separations and `mapSmtEnv` non-triviality (`ChannelConcrete`)
+-/
+
+namespace CslibFrontierTests.Crypto.UCChannelConcrete
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
+open scoped NNReal
+
+private def exactLenDom : ℕ → List Bool → Bool := fun κ w => w.length == κ
+
+private def flipBits : List Bool → List Bool := List.map Bool.not
+
+private def smtHonestDeliverEnv :
+    Environment 2 SmtInput (List Bool)
+      (RoutedNetQ 2 SmtInput SmtBackdoor) (RoutedNetR (List Bool) SmtStatus) :=
+  fun _ _ => do
+    let _ ← queryParty 0 (.send [true, false])
+    let _ ← queryAdv (.inr SmtBackdoor.arm)
+    let _ ← queryParty 0 .recv
+    let _ ← queryAdv (.inr SmtBackdoor.deliver)
+    let got ← queryParty 1 .recv
+    return got == some [true, false]
+
+/-- Under ordinary `import` (unfolding `@[expose] def mapSmtEnv`), transforming sender inputs via
+`flipBits` with non-inverse decoding `_root_.id` shifts an honest `fsmt` run from `PMF.pure true`
+to `PMF.pure false` (`≠`), whereas pairing `flipBits` with its left-inverse restores
+`PMF.pure true`. -/
+private theorem test_fsmt_mapSmtEnv_nontrivial_and_invariant :
+    (exec (fsmt exactLenDom).toProtocol (dummyAdversary 2 _ _) ∅
+        (mapSmtEnv flipBits _root_.id smtHonestDeliverEnv) 2 []).eval = PMF.pure false ∧
+      (exec (fsmt exactLenDom).toProtocol (dummyAdversary 2 _ _) ∅
+        smtHonestDeliverEnv 2 []).eval = PMF.pure true ∧
+      (exec (fsmt exactLenDom).toProtocol (dummyAdversary 2 _ _) ∅
+        (mapSmtEnv flipBits flipBits smtHonestDeliverEnv) 2 []).eval = PMF.pure true ∧
+      (exec (fsmt exactLenDom).toProtocol (dummyAdversary 2 _ _) ∅
+        (mapSmtEnv flipBits _root_.id smtHonestDeliverEnv) 2 []).eval ≠
+      (exec (fsmt exactLenDom).toProtocol (dummyAdversary 2 _ _) ∅
+        smtHonestDeliverEnv 2 []).eval := by
+  have horig :
+      (exec (fsmt exactLenDom).toProtocol (dummyAdversary 2 _ _) ∅
+        smtHonestDeliverEnv 2 []).eval = PMF.pure true := by
+    rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl]
+    uc_norm [smtHonestDeliverEnv, queryParty, queryAdv, corruptRouter, routeNet,
+      IdealFunctionality.toProtocol, fsmt, SmtState.input, SmtState.backdoor, exactLenDom,
+      Finset.notMem_empty, ↓reduceIte, StateT.run]
+  have hflip :
+      (exec (fsmt exactLenDom).toProtocol (dummyAdversary 2 _ _) ∅
+        (mapSmtEnv flipBits _root_.id smtHonestDeliverEnv) 2 []).eval = PMF.pure false := by
+    have hinter :
+        mapSmtEnv flipBits _root_.id smtHonestDeliverEnv 2 [] =
+          (do
+            let _ ← queryParty 0 (.send (flipBits [true, false]))
+            let _ ← queryAdv (.inr SmtBackdoor.arm)
+            let _ ← queryParty 0 .recv
+            let _ ← queryAdv (.inr SmtBackdoor.deliver)
+            let got ← queryParty 1 .recv
+            return got == some [true, false]) := by
+      simp [mapSmtEnv, smtHonestDeliverEnv, queryParty, queryAdv, mapChannelQuery]
+    rw [exec_dummyAdversary, Machine.eval_run_of_init_pure _ _ rfl, hinter]
+    uc_norm [queryParty, queryAdv, corruptRouter, routeNet, IdealFunctionality.toProtocol, fsmt,
+      SmtState.input, SmtState.backdoor, exactLenDom, flipBits, Finset.notMem_empty, ↓reduceIte,
+      StateT.run]
+  have hinv :
+      (exec (fsmt exactLenDom).toProtocol (dummyAdversary 2 _ _) ∅
+        (mapSmtEnv flipBits flipBits smtHonestDeliverEnv) 2 []).eval = PMF.pure true := by
+    rw [exec_fsmt_mapSmtEnv_eq exactLenDom flipBits flipBits _ ∅ (Finset.notMem_empty 0)
+      (Finset.notMem_empty 1) smtHonestDeliverEnv 2 []
+      (fun w => by simp [exactLenDom, flipBits])
+      (fun w _ => by simp [flipBits, Function.comp_def]), horig]
+  refine ⟨hflip, horig, hinv, ?_⟩
+  rw [hflip, horig]
+  intro h
+  have hfalse := congrArg (fun p : PMF Bool => p false) h
+  simp at hfalse
+
+private theorem test_fauth_confidentiality_not_within_two :
+    ¬ Game.IndistinguishableWithin
+      (fun Z κ => (exec (fauth exactLenDom).toProtocol (dummyAdversary 2 _ _) ∅
+        (mapAuthEnv flipBits flipBits Z) κ []).eval)
+      (fun Z κ => (exec (fauth exactLenDom).toProtocol (dummyAdversary 2 _ _) ∅ Z κ []).eval)
+      (fun κ q Z => Game.WithinQueries κ q Z) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine Game.IndistinguishableWithin.not_of_lt 2 2 (authLeakAttack [true, false])
+    (authLeakAttack_isQueryBounded [true, false] 2 []) ?_
+  rw [advantage_authLeakAttack_eq_one exactLenDom flipBits flipBits [true, false] 2 []
+    (by simp [exactLenDom]) (by decide)]
+  norm_num
+
+private theorem test_spoofableAuth_not_within_two :
+    ¬ Game.SuccWithin
+      (fun Z κ => channelForgeGame spoofableAuth (fun | .send w => some w | .recv => none)
+        (dummyAdversary 2 _ _) ∅ Z κ [])
+      (fun κ q Z => Game.WithinQueries κ q Z) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine Game.SuccWithin.not_of_lt 2 2 authSpoofAttack (authSpoofAttack_isQueryBounded 2 []) ?_
+  refine lt_of_lt_of_eq (by norm_num) (succProbability_authSpoofAttack_eq_one 2 []).symm
+
+/-- External `module` unfolding of both `authLeakAttack` and `authSpoofAttack`. -/
+example (w₀ : List Bool) (κ : ℕ) (z : List Bool) :
+    authLeakAttack w₀ κ z = (do
+      let _ ← queryParty 0 (.send w₀)
+      let leaked ← queryAdv (.inr AuthBackdoor.leak)
+      return match leaked with
+        | .inr (some w) => decide (w = w₀)
+        | _ => false) ∧
+    authSpoofAttack κ z = (do
+      let _ ← queryAdv (.inr (SpoofBackdoor.inject [true]))
+      let _ ← queryParty 1 .recv
+      return true) := by
+  refine ⟨?_, rfl⟩
+  unfold authLeakAttack
+  congr 1
+
+end CslibFrontierTests.Crypto.UCChannelConcrete

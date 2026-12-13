@@ -137,11 +137,11 @@ theorem bad_reply_le [DecidableEq H] (first : PMF S)
 /-! ### Splitting the answers at an index -/
 
 /-- Answers from `b` before `j`, the answer `t` at `j`, and answers from `r` after `j`. -/
-private def glue (j : Fin q) (b : Fin q → H) (t : H) (r : Fin q → H) : Fin q → H :=
+def glue (j : Fin q) (b : Fin q → H) (t : H) (r : Fin q → H) : Fin q → H :=
   fun i => if i < j then b i else if i = j then t else r i
 
 /-- Gluing independent uniform parts gives uniform answers. -/
-private theorem bind_glue {γ : Type} (j : Fin q) (k : (Fin q → H) → PMF γ) :
+theorem bind_glue {γ : Type} (j : Fin q) (k : (Fin q → H) → PMF γ) :
     ((PMF.uniformOfFintype (Fin q → H)).bind fun b => (PMF.uniformOfFintype H).bind fun t =>
       (PMF.uniformOfFintype (Fin q → H)).bind fun r => k (glue j b t r)) =
       (PMF.uniformOfFintype (Fin q → H)).bind k := by
@@ -163,9 +163,26 @@ private theorem bind_glue {γ : Type} (j : Fin q) (k : (Fin q → H) → PMF γ)
     · simpa [glue, hi.not_gt, hi.ne'] using congrFun hg i
 
 omit [Fintype H] [Nonempty H] in
-private theorem glue_self (j : Fin q) (b : Fin q → H) (t : H) (r : Fin q → H) :
+/-- Evaluating `glue j b t r` at the glued index `j` returns `t`. -/
+theorem glue_self (j : Fin q) (b : Fin q → H) (t : H) (r : Fin q → H) :
     glue j b t r j = t := by
   simp [glue]
+
+omit [Fintype H] [Nonempty H] in
+/-- Gluing again at `j` preserves `b` before `j` and overwrites from `j` on. -/
+theorem glue_glue (j : Fin q) (b : Fin q → H) (t : H) (r : Fin q → H) (c : H) (r' : Fin q → H) :
+    glue j (glue j b t r) c r' = glue j b c r' := by
+  funext i
+  by_cases hi : i < j <;> simp [glue, hi]
+
+omit [Fintype H] [Nonempty H] in
+/-- The first `j` entries of `List.ofFn (glue j b t r)` agree with those of `List.ofFn b`. -/
+theorem take_ofFn_glue (j : Fin q) (b : Fin q → H) (t : H) (r : Fin q → H) :
+    (List.ofFn (glue j b t r)).take j = (List.ofFn b).take j := by
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  simp only [List.length_take, List.length_ofFn] at hi
+  have hlt : (⟨i, by omega⟩ : Fin q) < j := Fin.lt_def.mpr (Nat.lt_min.mp hi).1
+  simp [glue, hlt]
 
 omit [Fintype H] [Nonempty H] in
 private theorem splice_glue (j : Fin q) (b b' : Fin q → H) (t t' : H) (r r' : Fin q → H) :

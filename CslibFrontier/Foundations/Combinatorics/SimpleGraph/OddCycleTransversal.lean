@@ -87,6 +87,8 @@ public section
 
 namespace SimpleGraph
 
+open Cslib.ForMathlib.SimpleGraph (IsSeparator)
+
 variable {V : Type*} (G : SimpleGraph V)
 
 /-- `S` is an *odd cycle transversal* of `G`: the subgraph induced on the complement of `S` is
@@ -183,7 +185,7 @@ theorem isSeparator_of_proper {W : Set V} {c₀ c σ : V → Bool}
     (hc₀ : ∀ ⦃u v⦄, G.Adj u v → u ∉ W → v ∉ W → c₀ u ≠ c₀ v)
     (hc : ∀ ⦃u v⦄, G.Adj u v → u ∉ S → v ∉ S → c u ≠ c v)
     (hσ : ∀ w ∈ W, w ∉ S → σ w = c w) :
-    G.IsSeparator (keepTerminals G W (S ∩ W) σ c₀) (flipTerminals G W (S ∩ W) σ c₀) (W ∪ S) := by
+    IsSeparator G (keepTerminals G W (S ∩ W) σ c₀) (flipTerminals G W (S ∩ W) σ c₀) (W ∪ S) := by
   refine isSeparator_of_forall_adj (fun v => c v == c₀ v) (fun u v huv hu hv => ?_) ?_ ?_
   · simp only [Set.mem_union, not_or] at hu hv
     rw [Bool.eq_not_iff.mpr (hc huv hu.2 hv.2), Bool.eq_not_iff.mpr (hc₀ huv hu.1 hv.1)]
@@ -240,7 +242,7 @@ theorem proper_of_side {W D X : Set V} {c₀ σ side c : V → Bool}
 /-- The canonical side labelling of a separator: reachability from the keep terminals in
 `G - (W ∪ X)`. -/
 private theorem exists_side_of_isSeparator {W D X : Set V} {σ c₀ : V → Bool}
-    (hX : G.IsSeparator (keepTerminals G W D σ c₀) (flipTerminals G W D σ c₀) (W ∪ X)) :
+    (hX : IsSeparator G (keepTerminals G W D σ c₀) (flipTerminals G W D σ c₀) (W ∪ X)) :
     ∃ side : V → Bool,
       (∀ ⦃u v⦄, G.Adj u v → u ∉ W → v ∉ W → u ∉ X → v ∉ X → side u = side v) ∧
       (∀ v ∈ keepTerminals G W D σ c₀, v ∉ X → side v = true) ∧
@@ -267,7 +269,7 @@ theorem _root_.SimpleGraph.exists_isOddCycleTransversal_card_le_iff {W : Finset 
     (∃ S : Finset V, G.IsOddCycleTransversal S ∧ S.card ≤ k) ↔
       ∃ (D X : Finset V) (σ : V → Bool), D ⊆ W ∧ Disjoint X W ∧
         (∀ ⦃u v⦄, G.Adj u v → u ∈ W → v ∈ W → u ∉ D → v ∉ D → σ u ≠ σ v) ∧
-        G.IsSeparator (keepTerminals G W D σ c₀) (flipTerminals G W D σ c₀) (↑W ∪ ↑X) ∧
+        IsSeparator G (keepTerminals G W D σ c₀) (flipTerminals G W D σ c₀) (↑W ∪ ↑X) ∧
         D.card + X.card ≤ k := by
   classical
   constructor

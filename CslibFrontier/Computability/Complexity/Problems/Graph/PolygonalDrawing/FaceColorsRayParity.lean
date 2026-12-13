@@ -39,10 +39,10 @@ including when different listed bends have coincident coordinates. No endpoint-d
 simplicity, connectedness, degree or coordinate assumption is needed for this identity. -/
 theorem segment_endpoints_even (x : Fin G.edges.length → Bool) (hx : G.VertexEven x)
     (u p : ℂ) :
-    (∑ s : D.SegmentIndex, ((if u * D.segmentStart s = p then x s.1 else 0) +
-      (if u * D.segmentFinish s = p then x s.1 else 0))) = false := by
+    (∑ s : D.SegmentIndex, ((if u * D.segmentStart s = p then x s.edge else 0) +
+      (if u * D.segmentFinish s = p then x s.edge else 0))) = false := by
   classical
-  rw [Fintype.sum_sigma]
+  rw [D.sum_segmentIndex]
   change (∑ e, ∑ i : Fin (D.route e).segments,
     ((if u * (D.route e).point i.castSucc = p then x e else 0) +
       (if u * (D.route e).point i.succ = p then x e else 0))) = false
@@ -85,20 +85,20 @@ This is a local geometric theorem, not yet transport along the right side of a f
 theorem IsEmbedding.exists_rayParity_locally_constant {D : PolygonalDrawing G}
     (hD : D.IsEmbedding) :
     ∃ u : ℂ, u ≠ 0 ∧ ∀ x : Fin G.edges.length → Bool, G.VertexEven x →
-      ∀ z : ℂ, (∀ s : D.SegmentIndex, x s.1 = true →
+      ∀ z : ℂ, (∀ s : D.SegmentIndex, x s.edge = true →
         z ∉ segment ℝ (u * D.segmentStart s) (u * D.segmentFinish s)) →
       ∀ᶠ w in nhds z,
         Polygonal.rayParity (fun s => u * D.segmentStart s)
-          (fun s => u * D.segmentFinish s) (fun s => x s.1) w =
+          (fun s => u * D.segmentFinish s) (fun s => x s.edge) w =
         Polygonal.rayParity (fun s => u * D.segmentStart s)
-          (fun s => u * D.segmentFinish s) (fun s => x s.1) z := by
+          (fun s => u * D.segmentFinish s) (fun s => x s.edge) z := by
   classical
   let s := Finset.univ.image D.segmentStart ∪ Finset.univ.image D.segmentFinish
   obtain ⟨u, hu, hinj⟩ := Polygonal.exists_mul_im_injOn s
   refine ⟨u, hu, fun x hx z hz => ?_⟩
   apply Polygonal.eventually_rayParity_eq_of_even
   · intro i heq
-    exact (hD.simple i.1).segment_ne i.2 (hinj
+    exact (hD.simple i.edge).segment_ne i.segment (hinj
       (Finset.mem_union_left _ (Finset.mem_image_of_mem _ (Finset.mem_univ i)))
       (Finset.mem_union_right _ (Finset.mem_image_of_mem _ (Finset.mem_univ i))) heq)
   · exact D.segment_endpoints_even x hx u

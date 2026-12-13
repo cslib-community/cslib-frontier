@@ -263,7 +263,7 @@ theorem rank_relMatrix_add_le [Finite σ] (f g : MvPolynomial σ K) :
       (relMatrix blk A B f).rank + (relMatrix blk A B g).rank := by
   have := Fintype.ofFinite σ
   rw [relMatrix_add]
-  exact Matrix.rank_add_le _ _
+  exact Cslib.ForMathlib.Matrix.rank_add_le _ _
 
 /-- **Subadditivity** ([LimayeSrinivasanTavenas2021, Claim 7(2), p. 7]). -/
 theorem relRank_add_le (f g : MvPolynomial σ K) :

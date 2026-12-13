@@ -60,8 +60,7 @@ theorem Typing.unique (hP : P.Functional) (hA : Typing P Γ t A) (hB : Typing P 
       | app hf _ hc =>
           cases hB.generation with
           | app hf' _ hc' =>
-              have hcodomain := (conv_pi_iff.mp (ihf hf hf')).2
-              have hresult := hcodomain.subst (fun | 0 => a | n + 1 => .bvar n)
+              have hresult := (conv_pi_iff.mp (ihf hf hf')).2.instantiate (.refl a)
               exact .trans _ _ _ hc (.trans _ _ _ hresult (.symm _ _ hc'))
   | lam D t _ iht =>
       cases hA.generation with

@@ -64,7 +64,7 @@ theorem IsTidyOraclePPTOn.finiteStep [Fintype Operation] [Finite Control]
           (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
           (fun op word => List.take pair.1 <$> ProbOracleComp.query (op, word)) pair.2) := by
   let branch (control : Option Control) (pair : ℕ × FiniteConfig k Bool Control Operation) :
-      WordOracleComp Operation (FiniteConfig k Bool Control Operation) :=
+      FunctionOracleComp Operation (FiniteConfig k Bool Control Operation) :=
     match control with
     | none => pure pair.2
     | some control => do
@@ -142,7 +142,7 @@ theorem IsTidyOraclePPTOn.runOracle_of_clock [Finite Operation] [Finite Control]
       (fun word => FiniteConfig.init (k := k) (Oracle := Operation) machine.initial word)
       encBits encFiniteConfig := by fun_prop
   let step (word : List Bool) (cfg : FiniteConfig k Bool Control Operation) :
-      WordOracleComp Operation (FiniteConfig k Bool Control Operation) :=
+      FunctionOracleComp Operation (FiniteConfig k Bool Control Operation) :=
     machine.finiteStep (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
       (fun op query => List.take (clock word) <$> ProbOracleComp.query (op, query)) cfg
   have hstep : IsTidyOraclePPTOn (encProd encBits encFiniteConfig) encFiniteConfig
@@ -190,7 +190,7 @@ variable {Operation : Type} [DecidableEq Operation]
 adaptive external calls with the same requests in the same order, and has the same joint law of
 output and external oracle state, for every stateful handler and arbitrarily long replies. -/
 theorem IsOraclePPTOn.oraclePhase {α β : Type} {input : α ↪ List Bool}
-    {output : β ↪ List Bool} {program : α → WordOracleComp Operation β}
+    {output : β ↪ List Bool} {program : α → FunctionOracleComp Operation β}
     (h : IsOraclePPTOn input output program) : IsTidyOraclePPTOn input output program := by
   obtain ⟨_, k, Control, _, machine, c, d, h⟩ := h
   exact IsTidyOraclePPTOn.iff_encoded.mpr
@@ -202,7 +202,7 @@ theorem IsOraclePPTOn.oraclePhase {α β : Type} {input : α ↪ List Bool}
 
 /-- Strict oracle PPT certificates are exactly the clean polynomial-time realizations. -/
 theorem isOraclePPTOn_iff_oraclePhase {α β : Type} {input : α ↪ List Bool}
-    {output : β ↪ List Bool} {program : α → WordOracleComp Operation β} :
+    {output : β ↪ List Bool} {program : α → FunctionOracleComp Operation β} :
     IsOraclePPTOn input output program ↔ IsTidyOraclePPTOn input output program :=
   ⟨IsOraclePPTOn.oraclePhase, IsTidyOraclePPTOn.isOraclePPTOn⟩
 
