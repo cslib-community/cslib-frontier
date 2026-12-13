@@ -468,13 +468,20 @@ theorem interpTailPolynomial_eval (params : Params F Party) (I : Finset Party)
     _root_.Lagrange.eval_interpolate_at_node _ (points_injOn_attach params I)
       (Finset.mem_attach I i)
 
-theorem interpTailPolynomial_degree_lt (params : Params F Party) (I : Finset Party)
-    (hI : I.card ≤ params.threshold) (y : F) (σ : I → F) :
-    (interpTailPolynomial params I y σ).degree < params.threshold := by
+/-- The interpolating tail polynomial `interpTailPolynomial params I y σ` has degree strictly less
+than `I.card`. -/
+theorem interpTailPolynomial_degree_lt_card (params : Params F Party) (I : Finset Party)
+    (y : F) (σ : I → F) :
+    (interpTailPolynomial params I y σ).degree < I.card := by
   classical
   rw [interpTailPolynomial]
-  exact (_root_.Lagrange.degree_interpolate_lt _ (points_injOn_attach params I)).trans_le
-    (by simp [hI])
+  exact (_root_.Lagrange.degree_interpolate_lt _ (points_injOn_attach params I)).trans_eq
+    (by simp)
+
+theorem interpTailPolynomial_degree_lt (params : Params F Party) (I : Finset Party)
+    (hI : I.card ≤ params.threshold) (y : F) (σ : I → F) :
+    (interpTailPolynomial params I y σ).degree < params.threshold :=
+  (interpTailPolynomial_degree_lt_card params I y σ).trans_le (by simp [hI])
 
 /-- Coefficient vector in `Randomness params` interpolating target shares `σ : I → F` on an
 unauthorized coalition `I` (`I.card ≤ params.threshold`) for secret `y : F`. -/

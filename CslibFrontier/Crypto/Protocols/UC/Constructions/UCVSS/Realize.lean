@@ -20,7 +20,7 @@ This module constructs the constant `2`-call dummy-adversary simulator `vssSim` 
 Feldman VSS protocol `vssProtocol`
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/UCVSS/Protocol.lean`) with `dummyAdversary` and
 the committed-secret ideal VSS functionality `fvssCommitted`
-(`CslibFrontier/Crypto/Protocols/UC/Functionality/VSS.lean`) with `vssSim` in `cslib-frontier`'s
+(`CslibFrontier/Crypto/Protocols/UC/Functionality/VSS.lean`) with `vssSim` in this library's
 statistical, call-bounded, static-corruption, pull-only UC port model (`#6043`, `#11047`).
 
 ## Model and scope
@@ -41,8 +41,10 @@ statistical, call-bounded, static-corruption, pull-only UC port model (`#6043`, 
   `CslibFrontier/Crypto/Protocols/UC/Functionality/VSS.lean`, `fvssCommitted` unlocks
   `openedSecret` on the **first single honest `.openReq`** after `.deliverDeal` without tracking a
   threshold `t` in the functionality itself; thus `simOpenCont` gives full `(n, t)`-threshold
-  privacy during dealing and at maximal corruption `C.card = params.threshold`, and strictly weaker
-  partial-open privacy when `C.card < params.threshold`.
+  privacy (no leakage beyond `s • g`, which uniquely determines `s` when `g ≠ 0` in the
+  unbounded-computation statistical model) during dealing and at maximal corruption
+  `C.card = params.threshold`, and strictly weaker partial-open privacy when
+  `C.card < params.threshold`.
 
 ## Main definitions
 
@@ -2215,9 +2217,9 @@ private theorem sendSharesNet_overrideSharesNet {n : ℕ} (dealer : Fin n) {F G 
     ∀ j, ((sendSharesNet dealer codec m₂ (List.finRange n) net).shareChan j).msg =
       some (codec.enc (m₂ j)) := by
   obtain ⟨h1cb, h1c, h1r, h1o, h1s⟩ := sendSharesNet_fields dealer codec (Shamir.share params r s)
-    (List.finRange n) (List.nodup_finRange n) net
+    (List.finRange n) net
   obtain ⟨h2cb, h2c, h2r, h2o, h2s⟩ :=
-    sendSharesNet_fields dealer codec m₂ (List.finRange n) (List.nodup_finRange n) net
+    sendSharesNet_fields dealer codec m₂ (List.finRange n) net
   refine ⟨?_, fun j => ?_⟩
   · dsimp only [overrideSharesNet]; rw [VSSNetState.mk.injEq]
     refine ⟨h1cb.trans h2cb.symm, ?_, h1c.trans h2c.symm, h1r.trans h2r.symm, h1o.trans h2o.symm⟩
@@ -2249,7 +2251,7 @@ private theorem sendDummy_facts {n : ℕ} (dealer : Fin n) {F G : Type} [Field F
   have hr : Shamir.interpCoeffs params (vssSimT params C) hT.le s (fun j => σT j) =
       rSimOf params C hT s σDummy := by
     dsimp only [rSimOf]; congr 1; funext ⟨j, hj⟩; simp [σDummy, hj]
-  exact ⟨hr, (Shamir.Feldman.interpCoeffCommitOfShares_interpCoeffs params g hT s σT).trans
+  exact ⟨hr, (Shamir.Feldman.interpCoeffCommitOfShares_interpCoeffs params g hT.le s σT).trans
       (by rw [hr]),
     sendSharesNet_overrideSharesNet dealer params codec C _ s σDummy
       (fun j hj => (share_rSimOf params C hT s σDummy (vssSimT_subset hC hj)).symm) net₁
@@ -2274,8 +2276,7 @@ private theorem invHonest_of_dealerSent {n : ℕ} {dealer : Fin n} {F G : Type} 
   obtain ⟨-, -, -, hpar, hcb0, hres0, hch⟩ := inv.notSent hns
   obtain ⟨-, hcb_eq, -, hmsg⟩ :=
     sendDummy_facts dealer params g codec hC hT s σT st.net fun j => (hch j).1
-  have hfields := sendSharesNet_fields dealer codec σDummy (List.finRange n)
-    (List.nodup_finRange n) net₁
+  have hfields := sendSharesNet_fields dealer codec σDummy (List.finRange n) net₁
   have hcb' : net₂.commitBcast =
       (BroadcastState.onInput dealer dealer (.broadcast C_vec) st.net.commitBcast).2 :=
     hfields.1
@@ -2514,7 +2515,9 @@ private theorem invHonest_step_partyCheck_noop {n : ℕ} (dealer : Fin n) {F G :
       (σ := fun j => if j ∈ vssSimT params C then σT j else 0) hi st.net (hmsg i)
     have hnetR : overrideSharesNet params codec C (rSimOf params C hT s σT) s r2 =
         honestNetOf params codec C hT { hybrid := st.hybrid, net := r2, simTShares := some σT }
-          stF := by simp [honestNetOf, hds, hsub]; rfl
+          stF :=
+      (overrideSharesNet_eq_honestNetOf params codec C hT
+        (st := { hybrid := st.hybrid, net := r2, simTShares := some σT }) hds hsub rfl).symm
     dsimp only [honestProj, stepPartyCheckPure]
     rw [overrideSharesNet_eq_honestNetOf params codec C hT hds hsub hsim]
     simp only [hi, ↓reduceIte, honestHybridOf, hds, hchk, Bool.false_eq_true, hsub, hsim,
@@ -2574,8 +2577,9 @@ private theorem invHonest_step_partyCheck_complain {n : ℕ} (dealer : Fin n) {F
         let ⟨s', σ', hs', hsim', compl, hck, hhas, hrm⟩ := hInv2.resolveSubmitted rm hr
         ⟨s', σ', hs', hsim', compl, fun k => (by
           rcases eq_or_ne k i with rfl | hki
-          · simp only [r3, VSSNetState.onInput, Function.update_self, BroadcastState.onInput]
-            split_ifs <;> rfl
+          · dsimp only [r3, VSSNetState.onInput]
+            rw [Function.update_self]
+            exact BroadcastState.onInput_outcome_eq k k (.broadcast false) (r2.complainBcast k)
           · simp only [r3, VSSNetState.onInput, Function.update_of_ne hki] :
             (r3.complainBcast k).outcome = (r2.complainBcast k).outcome) ▸ hck k, hhas, hrm⟩
       complainHonest := fun j hj => by
@@ -2710,8 +2714,9 @@ private theorem invHonest_step_dealerResolve_active {n : ℕ} (dealer : Fin n) {
       st'])) hInv'
   have hnet0 := overrideSharesNet_eq_honestNetOf params codec C hT hds hsub hsim
   have hnetR : overrideSharesNet params codec C r s r' = honestNetOf params codec C hT
-      { hybrid := st'.hybrid, net := r', simTShares := some σT } stF := by
-    simp [st', honestNetOf, hds, hsub, r]; rfl
+      { hybrid := st'.hybrid, net := r', simTShares := some σT } stF :=
+    (overrideSharesNet_eq_honestNetOf params codec C hT
+      (st := { hybrid := st'.hybrid, net := r', simTShares := some σT }) hds hsub rfl).symm
   dsimp only [honestProj, stepDealerResolvePure]; rw [hnet0]
   dsimp only [r, resMap, r', st'] at hres_eq hp hnetR
   simp only [hd, ↓reduceIte, honestHybridOf, hds, hdr0, Bool.false_eq_true, hsub, hsim,
@@ -2752,7 +2757,7 @@ private theorem invHonest_step_dealerResolve {n : ℕ} (dealer : Fin n) {F G : T
             (rSimOf params C hT s σT) s st.net) = pollComplainMap dealer st.net from rfl]
           cases hpc : pollComplainMap dealer st.net with
           | none => simp
-          | some compl => simp [hpc] at hnoop ⊢; simp [hnoop])
+          | some compl => simp only [hpc] at hnoop ⊢; simp [hnoop])
         (closeEval_exec_ideal_pure (by
           cases hpc : pollComplainMap dealer st.net with
           | none => simp [vssSim, simStepDealerResolve, hd, hdr0, hds, hsim, hpc, StateT.run]
@@ -3013,8 +3018,9 @@ private theorem invHonest_step_open {n : ℕ} (dealer : Fin n) {F G : Type} [Fie
             simp [k, simOpenCont, VSSState.status, inv.openReqHonest ⟨i, hi, hmem⟩, hdoF, hmem,
               hd, hsim, hT, r, rSimOf, r', st'])) hInv'
       have hnetR : overrideSharesNet params codec C r s r' = honestNetOf params codec C hT
-          { hybrid := st'.hybrid, net := r', simTShares := some σT } stF := by
-        simp [st', honestNetOf, hds, hsub, r]; rfl
+          { hybrid := st'.hybrid, net := r', simTShares := some σT } stF :=
+        (overrideSharesNet_eq_honestNetOf params codec C hT
+          (st := { hybrid := st'.hybrid, net := r', simTShares := some σT }) hds hsub rfl).symm
       dsimp only [honestProj, stepOpenPure]
       rw [overrideSharesNet_eq_honestNetOf params codec C hT hds hsub hsim]
       dsimp only [r, r', st'] at hp hnetR

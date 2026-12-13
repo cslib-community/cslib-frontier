@@ -286,7 +286,9 @@ private theorem broadcastStepRel_runFrom {n : ℕ} {M α : Type} (sender : Fin n
   · exact broadcastStepRel_onInput sender i x' s'
   · exact broadcastStepRel_onBackdoor bq s'
 
-private theorem outcome_of_poll_eq_some {n : ℕ} {M : Type} {sender i : Fin n}
+/-- A `poll` call that returns `some out` guarantees `s.outcome = some v` with
+`out = .delivered v`. -/
+theorem outcome_of_poll_eq_some {n : ℕ} {M : Type} {sender i : Fin n}
     {s : BroadcastState n M} {out : BroadcastOutput M}
     (h : (s.onInput sender i .poll).1 = some out) :
     ∃ v, s.outcome = some v ∧ out = .delivered v := by

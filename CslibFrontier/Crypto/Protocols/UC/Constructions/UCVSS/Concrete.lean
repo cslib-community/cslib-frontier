@@ -45,8 +45,10 @@ call-bounded, static-corruption, pull-only UC execution model (`ConcreteCalls.le
   `UC.EmulatesDummyWithin`, `UC.RealizesWithin`, and `UC.Realizes` of `fvssHiding`.
 * **Exact `0`-error realization of `fvssCommitted` and early-open limitation (`#11047`):** positive
   UC emulation of `vssProtocol` targets `fvssCommitted` using the `2`-call dummy simulator `vssSim`
-  (`compSim (vssSim ...) A` uses `3 * qA + 2` calls and `compSim (hybridSim (vssSim ...)) A` uses
-  `4 * qA + 3` calls per outer query for any `qA`-bounded adversary `A`). Because `fvssCommitted`
+  (`compSim (vssSim ...) A` uses at most `3 * qA + 2` calls and
+  `compSim (hybridSim (vssSim ...)) A` uses at most `4 * qA + 3` calls per outer query for any
+  `qA`-bounded adversary `A`, following from `vssSim_isBounded` via `Machine.IsBounded.comp` and
+  `hybridSim_isBounded_at`). Because `fvssCommitted`
   leaks `s • g` and over a field with `g ≠ 0` scalar multiplication `s ↦ s • g` is injective, the
   leakage `s • g` determines `s` in this unbounded-computation statistical model, so these
   theorems establish UC agreement, binding, and correct reconstruction rather than statistical
@@ -54,8 +56,9 @@ call-bounded, static-corruption, pull-only UC execution model (`ConcreteCalls.le
   `CslibFrontier/Crypto/Protocols/UC/Functionality/VSS.lean` flips `honestOpen := true`
   (unlocking `openedSecret` and `.deliverOpen`) on the **first single honest `.openReq`** after
   `.deliverDeal` without tracking a threshold `t` in the functionality itself, giving full
-  `(n, t)`-threshold privacy during dealing and at maximal corruption `C.card = t`, and strictly
-  weaker partial-reconstruction privacy when `C.card < t`.
+  `(n, t)`-threshold privacy (no leakage beyond `s • g`, which uniquely determines `s` when
+  `g ≠ 0` in this unbounded-computation statistical model) during dealing and at maximal
+  corruption `C.card = t`, and strictly weaker partial-reconstruction privacy when `C.card < t`.
 
 ## Main definitions
 
@@ -430,8 +433,9 @@ call-bounded, static-corruption, pull-only UC model, `vssProtocol` is identicall
 `dealer ∉ test.corrupted → test.corrupted.card ≤ params.threshold` and
 `dealer ∈ test.corrupted → params.threshold + test.corrupted.card < n`. Note that `fvssCommitted`
 unlocks `openedSecret` on the first single honest `.openReq` after `.deliverDeal`, giving full
-threshold privacy during dealing and at `test.corrupted.card = params.threshold` while being
-weaker on partial openings when `test.corrupted.card < params.threshold`. -/
+threshold privacy (no leakage beyond `s • g`, which uniquely determines `s` when `g ≠ 0`) during
+dealing and at `test.corrupted.card = params.threshold` while being weaker on partial openings
+when `test.corrupted.card < params.threshold`. -/
 theorem vssProtocol_dummy_indistinguishableWithin (n : ℕ) (dealer : Fin n) (F G : Type)
     [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
     (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)

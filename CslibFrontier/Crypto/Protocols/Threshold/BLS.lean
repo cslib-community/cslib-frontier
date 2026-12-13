@@ -459,11 +459,8 @@ theorem run_threshToSingleBLSForger_eq [Fintype (P.G₀.Carrier d)]
   let r := Shamir.interpCoeffs params J hJ.le α σ_J
   have hσ : (fun l : J => Shamir.share params r α l.val) = σ_J :=
     funext fun l => Shamir.share_interpCoeffs params J hJ.le α σ_J l
-  have hC : Shamir.Feldman.interpCoeffCommitOfShares params (P.G₁.generator d) J
-        (α • P.G₁.generator d) σ_J =
-      Shamir.Feldman.commit params (P.G₁.generator d) r α := by
-    rw [← hσ]
-    exact Shamir.Feldman.interpCoeffCommitOfShares_eq_commit params (P.G₁.generator d) hJ.ge α r
+  have hC := Shamir.Feldman.interpCoeffCommitOfShares_interpCoeffs params (P.G₁.generator d)
+    hJ.le α σ_J
   rw [hC]
   simpa only [hσ] using run_interpret_simOracleMorphism P d params I J hIJ hJ.ge α r
     (A.forge (Shamir.Feldman.commit params (P.G₁.generator d) r α)

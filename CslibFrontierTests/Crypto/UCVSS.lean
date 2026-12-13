@@ -782,13 +782,13 @@ private theorem closeEval_runFrom_step (κ : ℕ) (C : Finset (Fin 3)) {i : Fin 
   refine Machine.closeEval_runFrom_query_pure (vssP κ C) _ st _ _ _ ?_
   cases step
   · exact (closeEval_real_stepPartyCheck 0 params23 g23 codec23 κ C i st.1 st.2).trans
-      (by simp [E2EHonestStep.toPure, hi]; rfl)
+      (by simp only [E2EHonestStep.toPure, hi, onHybP]; rfl)
   · exact (closeEval_real_stepFinishDeal 0 params23 g23 codec23 κ C i st.1 st.2).trans
-      (by simp [E2EHonestStep.toPure, hi]; rfl)
+      (by simp only [E2EHonestStep.toPure, hi, onHybP]; rfl)
   · exact (closeEval_real_stepOpen 0 params23 g23 codec23 κ C i st.1 st.2).trans
-      (by simp [E2EHonestStep.toPure, hi]; rfl)
+      (by simp only [E2EHonestStep.toPure, hi, onHybP]; rfl)
   · exact (closeEval_real_stepFinishOpen 0 params23 g23 codec23 κ C i st.1 st.2).trans
-      (by simp [E2EHonestStep.toPure, hi]; rfl)
+      (by simp only [E2EHonestStep.toPure, hi, onHybP]; rfl)
 
 private theorem closeEval_runFrom_openReq (κ : ℕ) (C : Finset (Fin 3)) {i : Fin 3} (hi : i ∉ C)
     (st : (vssP κ C).State) {α : Type} (k : Option (VSSOutput Q23) → E2EProg α) :
@@ -804,9 +804,9 @@ private theorem closeEval_runFrom_openReq (κ : ℕ) (C : Finset (Fin 3)) {i : F
         dsimp [onHybP]
         simp only [hi, ↓reduceIte]
         split_ifs with h
-        · simp [h]
+        · simp only [h]
           rfl
-        · simp [h]
+        · simp only [h]
           rfl))
 
 private theorem closeEval_runFrom_poll (κ : ℕ) (C : Finset (Fin 3)) {i : Fin 3} (hi : i ∉ C)
@@ -816,7 +816,7 @@ private theorem closeEval_runFrom_poll (κ : ℕ) (C : Finset (Fin 3)) {i : Fin 
       Machine.closeEval ((vssP κ C).runFrom (k (st.1.partyView i)) st) :=
   Machine.closeEval_runFrom_query_pure (vssP κ C) _ st _ _ _
     ((closeEval_real_party 0 params23 g23 codec23 κ C i .poll st.1 st.2).trans
-      (by simp [hi]; rfl))
+      (by simp only [hi]; rfl))
 
 private theorem reconstructFromOpens_pair23 (r : Shamir.Randomness params23) (s : Q23)
     {i j : Fin 3} (hij : i ≠ j) :
@@ -929,7 +929,7 @@ example (κ : ℕ) :
         [.inr (.shareB 0 .arm), .inr (.shareB 1 .arm)])) st₁
     have hdeal : Machine.closeEval ((P.handle (.inl (0, .deal 5))).run s₀) = PMF.pure (none, st₁) :=
       (closeEval_real_party 0 params23 g23 codec23 κ {2} 0 (.deal 5) s₀.1 s₀.2).trans <| by
-        simp [st₁, s₀]
+        simp only [st₁, s₀, onHybP]
         rfl
     rw [Machine.closeEval_runFrom_query_pure P _ s₀ _ _ _ hdeal, closeEval_runFrom_runSub,
       Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
@@ -937,7 +937,7 @@ example (κ : ℕ) :
         (ProbComp.uniform (Shamir.Randomness params23)).eval.map fun r =>
           (.inr (.inl .ack), onHybP (stepDealerWithRand 0 params23 g23 codec23 r 5) st₂) :=
       (closeEval_real_stepDealer 0 params23 g23 codec23 κ {2} st₂.1 st₂.2).trans <| by
-        simp [st₂, st₁, onHybP]
+        simp only [st₂, st₁, onHybP]
         rfl
     rw [hstep, PMF.bind_map, ProbComp.eval_uniform, PMF.map_bind]
     simp only [Function.comp_def]

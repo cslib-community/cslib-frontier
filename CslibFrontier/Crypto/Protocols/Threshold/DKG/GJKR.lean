@@ -74,7 +74,7 @@ field `F` and `F`-module `G` (written additively):
   `phase2Commit`, `KeepsHonest`, `jointSecretDist`, `publicKeyDist`: abstracted rushing Phase-1
   model reusing `Threshold.DKG.DealerCoins` and `Shamir.Pedersen.Dealing`.
 * `AdvView`, `realViewKeyDist`, `simPhase2Commit`, `simViewDist`: real `(view, pk)` law and the
-  exact simulator reusing `Threshold.DKG.interpCoeffCommit`.
+  exact simulator reusing `Shamir.Feldman.interpCoeffCommit`.
 
 ## Main results
 
@@ -700,7 +700,7 @@ from `y - ∑_{k ∈ QUAL \ {i₀}} A_{k,0}` and `i₀`'s Phase-1 shares on `J �
     (out : Phase1Outcome F Party params.threshold) (y : G) :
     (Finset.univ \ I : Finset Party) → Fin (params.threshold + 1) → G :=
   fun i => if i.val = i₀ then
-      interpCoeffCommit params J
+      Shamir.Feldman.interpCoeffCommit params J
         (y - ∑ k ∈ out.qual.erase i₀, phase2Commit params g I ω out k 0)
         (fun j => if _ : j ∈ J then
           Shamir.share params (ω i₀).secretTail (ω i₀).secret j • g else 0)

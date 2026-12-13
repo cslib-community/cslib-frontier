@@ -1405,29 +1405,29 @@ theorem reconstructFromOpens_smul_eq {n : ℕ} {F G : Type} [Field F] [AddCommGr
     · simp [hok]
     · exfalso; simp [hok] at hj
 
+private theorem broadcast_delivered_of_map {n : ℕ} {M Out : Type} {dealer i : Fin n}
+    {b : BroadcastState n M} {f : BroadcastOutput M → Out} (hf : Function.Injective f)
+    {v : Option M} (h : Option.map f (b.onInput dealer i .poll).1 = some (f (.delivered v))) :
+    b.outcome = some v := by
+  obtain ⟨out, hpoll, hout⟩ := Option.map_eq_some_iff.mp h
+  cases hf hout
+  obtain ⟨v', hv', h'⟩ := outcome_of_poll_eq_some hpoll
+  cases h'
+  exact hv'
+
 /-- A delivered commitment reply from `pollCommit` reflects `commitBcast.outcome`. -/
 theorem commitOut_delivered_outcome {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
     (codec : ShareCodec F) (i : Fin n) (s : VSSNetState n F G t) {Cv : Option (Fin (t + 1) → G)}
     (h : (s.onInput dealer codec i .pollCommit).1 = some (.commitOut (.delivered Cv))) :
-    s.commitBcast.outcome = some Cv := by
-  dsimp [VSSNetState.onInput, BroadcastState.onInput] at h
-  split_ifs at h
-  · cases hbo : s.commitBcast.outcome with
-    | none => rw [hbo] at h; cases h
-    | some o => rw [hbo] at h; cases h; rfl
-  · cases h
+    s.commitBcast.outcome = some Cv :=
+  broadcast_delivered_of_map (fun _ _ => VSSSubOut.commitOut.inj) h
 
 /-- A delivered resolution reply from `pollResolve` reflects `resolveBcast.outcome`. -/
 theorem resolveOut_delivered_outcome {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
     (codec : ShareCodec F) (i : Fin n) (s : VSSNetState n F G t) {rm? : Option (Fin n → Option F)}
     (h : (s.onInput dealer codec i .pollResolve).1 = some (.resolveOut (.delivered rm?))) :
-    s.resolveBcast.outcome = some rm? := by
-  dsimp [VSSNetState.onInput, BroadcastState.onInput] at h
-  split_ifs at h
-  · cases hbo : s.resolveBcast.outcome with
-    | none => rw [hbo] at h; cases h
-    | some o => rw [hbo] at h; cases h; rfl
-  · cases h
+    s.resolveBcast.outcome = some rm? :=
+  broadcast_delivered_of_map (fun _ _ => VSSSubOut.resolveOut.inj) h
 
 /-- `pollComplainMap i stN = some compl` guarantees every complaint outcome is latched and
 equals `compl`. -/
@@ -1440,10 +1440,17 @@ theorem pollComplainMap_props {n : ℕ} {F G : Type} {t : ℕ} (i : Fin n)
   split_ifs at h with ha
   exact ⟨fun k => (ha k).2, (Option.some.inj h).symm⟩
 
+private theorem smtState_input_send_idem (dom : ℕ → List Bool → Bool) (m : List Bool)
+    (s : SmtState) :
+    (SmtState.input dom 0 (.send m) (SmtState.input dom 0 (.send m) s).2).2 =
+      (SmtState.input dom 0 (.send m) s).2 := by
+  simp only [SmtState.input, ↓reduceIte]
+  split_ifs <;> simp_all
+
 /-- `sendSharesNet` preserves `commitBcast`, `complainBcast`, `resolveBcast`, `openBcast`, and
-updates only `shareChan j` for `j ∈ ps` when `ps.Nodup`. -/
+updates only `shareChan j` for `j ∈ ps`. -/
 theorem sendSharesNet_fields {n : ℕ} (dealer : Fin n) {F G : Type} {t : ℕ}
-    (codec : ShareCodec F) (σ : Fin n → F) (ps : List (Fin n)) (hnd : ps.Nodup)
+    (codec : ShareCodec F) (σ : Fin n → F) (ps : List (Fin n))
     (net : VSSNetState n F G t) :
     let s' := sendSharesNet dealer codec σ ps net
     s'.commitBcast = net.commitBcast ∧
@@ -1456,20 +1463,21 @@ theorem sendSharesNet_fields {n : ℕ} (dealer : Fin n) {F G : Type} {t : ℕ}
   induction ps generalizing net with
   | nil => simp [sendSharesNet]
   | cons a rest ih =>
-    obtain ⟨ha, hnd'⟩ := List.nodup_cons.mp hnd
     let net₁ := (net.onInput dealer codec dealer (.sendShare a (codec.enc (σ a)))).2
     have h1 : net₁ = { net with
         shareChan := Function.update net.shareChan a
           (SmtState.input (shareDom codec) 0 (.send (codec.enc (σ a))) (net.shareChan a)).2 } := by
       simp [net₁, VSSNetState.onInput]
-    obtain ⟨hcb, hc, hr, ho, hs⟩ := ih hnd' net₁
+    obtain ⟨hcb, hc, hr, ho, hs⟩ := ih net₁
     refine ⟨hcb.trans (by simp [h1]), hc.trans (by simp [h1]), hr.trans (by simp [h1]),
       ho.trans (by simp [h1]), fun j => ?_⟩
     rw [sendSharesNet, List.foldl_cons]
     change (sendSharesNet dealer codec σ rest net₁).shareChan j = _
     rw [hs j, h1]
     rcases eq_or_ne j a with rfl | hja
-    · simp [ha]
+    · by_cases har : j ∈ rest
+      · simp [har, smtState_input_send_idem]
+      · simp [har]
     · simp only [List.mem_cons, hja, false_or, Function.update_of_ne hja]
 
 /-- `flushSharesNet` preserves all four broadcast channels and every `shareChan` message. -/
@@ -1559,7 +1567,7 @@ theorem vssNet_onInput_ne_submitted {n : ℕ} {F G : Type} {t : ℕ} (dealer : F
     dsimp [VSSNetState.onInput]
     split_ifs <;> exact ⟨fun _ _ => rfl, fun _ => ⟨rfl, rfl⟩⟩
 
-/-- `stepPartyCheckPure` preserves `openReq`. -/
+/-- `stepPartyCheckPure` commutes with replacing `openReq`. -/
 theorem stepPartyCheckPure_openReq {n : ℕ} (dealer : Fin n) {F G : Type} [Field F]
     [AddCommGroup G] [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n)) (g : G)
     (codec : ShareCodec F) (i : Fin n) (stH : VSSHybridState n F G params)
@@ -1594,7 +1602,7 @@ theorem stepFinishDealPure_snd {n : ℕ} (dealer : Fin n) {F G : Type} [Field F]
     | none => rfl
     | some _ => dsimp only; split_ifs <;> rfl
 
-/-- `stepFinishDealPure` preserves `openReq`. -/
+/-- `stepFinishDealPure` commutes with replacing `openReq`. -/
 theorem stepFinishDealPure_openReq {n : ℕ} (dealer : Fin n) {F G : Type} [Field F]
     [AddCommGroup G] [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n)) (g : G)
     (codec : ShareCodec F) (i : Fin n) (stH : VSSHybridState n F G params)
