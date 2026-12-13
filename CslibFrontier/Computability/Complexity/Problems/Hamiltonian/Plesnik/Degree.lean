@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Graph
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
+import CslibFrontier.Foundations.Data.List.Perm
 
 /-!
 # Occurrence degrees in Plesník's directed construction
@@ -63,17 +65,9 @@ private theorem tags_mem (g : SlotGraph V) (vs : List V) (t : Tag V) :
   cases s <;> simp [tags, slots]
 
 private theorem tags_nodup (g : SlotGraph V) (vs : List V) (nd : vs.Nodup) : (tags g vs).Nodup := by
-  apply List.pairwise_flatMap.mpr
-  refine ⟨?_, ?_⟩
-  · intro u hu
-    apply List.pairwise_map.mpr
-    have clean : (slots g u).Nodup := (by decide : [false, true].Nodup).filter _
-    exact clean.imp (fun ne eq => ne (Prod.mk.inj eq).2)
-  · apply nd.imp
-    intro a b ne s hs t ht eq
-    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hs
-    obtain ⟨_, _, rfl⟩ := List.mem_map.mp ht
-    exact ne (Prod.mk.inj eq).1
+  exact List.nodup_flatMap_map nd
+    (fun u => (by decide : [false, true].Nodup).filter (g.enabled u))
+    (fun _ _ _ _ eq => Prod.mk.inj eq)
 
 private theorem count_one [DecidableEq V] (a v : V) (xs : List V) :
     List.count v (a :: xs) = List.count v xs + unitCount a v := by simp [List.count_cons, unitCount]
@@ -127,15 +121,6 @@ private theorem count_other_right [DecidableEq V] [DecidableEq W] (xs : List W) 
 
 private def joinList (xs : List V) (ys : List W) : List (Sum V W) :=
   xs.map Sum.inl ++ ys.map Sum.inr
-
-private theorem join_clean (xs : List V) (ys : List W) (x : xs.Nodup) (y : ys.Nodup) :
-    (joinList xs ys).Nodup := by
-  unfold joinList List.Nodup
-  rw [List.pairwise_append, List.pairwise_map, List.pairwise_map]
-  simp only [List.Nodup, ne_eq, Sum.inl.injEq, Sum.inr.injEq, List.mem_map, forall_exists_index,
-    and_imp, forall_apply_eq_imp_iff₂, reduceCtorEq, not_false_eq_true, implies_true, and_true]
-    at x y ⊢
-  exact ⟨x, y⟩
 
 private theorem join_all (xs : List V) (ys : List W) (x : ∀ v, v ∈ xs) (y : ∀ w, w ∈ ys) :
     ∀ z, z ∈ joinList xs ys := by rintro (v|w) <;> simp [joinList, x, y]
@@ -208,7 +193,8 @@ private theorem xor_cubic [DecidableEq V] (g : SlotGraph V) (vs : List V) (old :
     rw [ids] at replace
     rw [joinList, append_targets, List.count_append, external, xor_internal]
     omega
-  refine ⟨join_clean _ _ old.unique (by decide), join_all _ _ old.cover (by decide), ?_, ?_⟩
+  refine ⟨(List.nodup_map_inl_append_map_inr _ _).mpr ⟨old.unique, by decide⟩,
+    join_all _ _ old.cover (by decide), ?_, ?_⟩
   · rintro (u|i)
     · exact old.basic u
     · rfl
@@ -222,6 +208,10 @@ private theorem xor_cubic [DecidableEq V] (g : SlotGraph V) (vs : List V) (old :
       exact (by decide : ∀ j : Fin 8, 0 + unitCount 0 j + unitCount 7 j + List.count j insideEnds =
         (if (!true || (j == 1 || j == 3 || j == 4 || j == 6)) then 1 else 2)) i
 
+private theorem targets_flatMap (g : SlotGraph V) (xs : List T) (f : T → List V) :
+    targets g (xs.flatMap f) = xs.flatMap (fun x => targets g (f x)) := by
+  simp [targets, tags, List.flatMap_assoc, List.map_flatMap]
+
 /-! ### Replacing slots by relay chains -/
 
 private def bundle (s : RelaySites V I) (u : V) : List (RelayVertex V I) :=
@@ -233,90 +223,70 @@ private theorem relay_cubic [DecidableEq V] [DecidableEq I] (g : SlotGraph V) (v
   let out := addRelays g s
   let owner := fun x : RelayVertex V I => x.elim id (fun i => s.home i.1)
   have own (u) (v) (mem : v ∈ bundle s u) : owner v = u := by
-    cases h : s.site u with
-    | none =>
-      have eq : v = .inl u := by simpa [bundle, h] using mem
-      exact eq ▸ rfl
-    | some i =>
-      have eq := (s.identifies u i).mp h
-      simp only [bundle, h, List.mem_cons, List.not_mem_nil, or_false] at mem
-      rcases mem with rfl|rfl|rfl <;> first | rfl | exact eq
+    rcases v with v | ⟨i, b⟩
+    · cases h : s.site u <;> simpa [bundle, h, owner] using mem
+    · apply (s.identifies u i).mp
+      cases h : s.site u with
+      | none => simp [bundle, h] at mem
+      | some _ => cases b <;> simpa [bundle, h, eq_comm] using mem
   have bundlesND : (vs.flatMap (bundle s)).Nodup := by
-    apply List.pairwise_flatMap.mpr
-    refine ⟨?_, old.unique.imp ?_⟩
+    refine List.nodup_flatMap.mpr ⟨?_, old.unique.imp ?_⟩
     · intro u _
-      unfold bundle
-      split <;> simp
-    · intro u v ne a ha b hb eq
-      exact ne ((own u a ha).symm.trans ((congrArg owner eq).trans (own v b hb)))
+      cases h : s.site u <;> simp [bundle, h]
+    · intro u v ne
+      exact List.disjoint_left.mpr fun z hu hv => ne ((own u z hu).symm.trans (own v z hv))
   have bundlesAll (z : RelayVertex V I) : z ∈ vs.flatMap (bundle s) := by
     apply List.mem_flatMap.mpr
     rcases z with v|⟨i, b⟩
-    · refine ⟨v, old.cover _, ?_⟩
-      unfold bundle
-      split <;> simp
+    · exact ⟨v, old.cover _, by cases h : s.site v <;> simp [bundle, h]⟩
     · exact ⟨s.home i, old.cover _, by cases b <;> simp [bundle, (s.identifies _ _).mpr rfl]⟩
   have chunk (u : V) : targets out (bundle s u) =
-      match s.site u with
-      | none => (targets g [u]).map Sum.inl
-      | some i => [.inr (i, false), .inr (i, true), .inr (i, true), .inl (g.dest u false)] := by
+      (match s.site u with
+        | none => []
+        | some i => [.inr (i, false), .inr (i, true), .inr (i, true)]) ++
+      (targets g [u]).map Sum.inl := by
     cases h : s.site u with
-    | none =>
-      cases en : g.enabled u true <;>
-        simp [out, targets, head, tags, slots, bundle, h, addRelays, old.basic, en]
+    | none => simp [out, targets, head, tags, slots, bundle, h, addRelays, List.map_map]
     | some i =>
       have home := (s.identifies u i).mp h
       have off := home ▸ straight i
       simp [out, targets, head, tags, slots, bundle, h, addRelays, old.basic, off, home]
-  have first (v : V) (xs : List V) :
-      List.count (.inl v) (targets out (xs.flatMap (bundle s))) = List.count v (targets g xs) := by
-    induction xs with
-    | nil => simp [targets, tags]
-    | cons u xs ih =>
-      have cut : u :: xs = [u] ++ xs := rfl
-      rw [cut, List.flatMap_append, append_targets, append_targets, List.count_append,
-        List.count_append, ih]
-      simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
-      apply congrArg (· + List.count v (targets g xs))
-      rw [chunk]
-      cases site : s.site u with
-      | none => exact count_inl _ _
-      | some i =>
-        have off := (s.identifies u i).mp site ▸ straight i
-        simp [targets, tags, slots, head, old.basic, off, List.count_cons]
-  have second (i : I) (b : Bool) (xs : List V) :
-      List.count (.inr (i, b)) (targets out (xs.flatMap (bundle s))) =
-        List.count (s.home i) xs * (if b then 2 else 1) := by
-    induction xs with
-    | nil => simp [targets, tags]
-    | cons u xs ih =>
-      simp only [List.flatMap_cons, append_targets, List.count_append, ih, count_one, Nat.add_mul]
-      have chunkCount : List.count (.inr (i, b)) (targets out (bundle s u)) =
-          unitCount u (s.home i) * (if b then 2 else 1) := by
-        rw [chunk]
-        cases site : s.site u with
-        | none =>
-          have ne : u ≠ s.home i := by
-            intro e
-            have someSite := (s.identifies u i).mpr e.symm
-            rw [site] at someSite
-            contradiction
-          simp [count_other_left, unitCount, ne]
+  have first (v : V) :
+      List.count (.inl v) (targets out (vs.flatMap (bundle s))) = List.count v (targets g vs) := by
+    have original : targets g vs = vs.flatMap (fun u => targets g [u]) := by
+      simp [targets, tags, List.map_flatMap]
+    rw [original, targets_flatMap, List.count_flatMap, List.count_flatMap]
+    refine congrArg List.sum (List.map_congr_left ?_)
+    intro u _
+    simp only [Function.comp_apply, chunk, List.count_append, count_inl]
+    cases s.site u <;> simp
+  have second (i : I) (b : Bool) :
+      List.count (.inr (i, b)) (targets out (vs.flatMap (bundle s))) =
+        List.count (s.home i) vs * (if b then 2 else 1) := by
+    have chunkCount (u) : List.count (.inr (i, b)) (targets out (bundle s u)) =
+        unitCount u (s.home i) * (if b then 2 else 1) := by
+      rw [chunk, List.count_append, count_other_left, Nat.add_zero]
+      by_cases eq : u = s.home i
+      · rw [(s.identifies u i).mpr eq.symm]
+        cases b <;> simp [unitCount, eq]
+      · cases site : s.site u with
+        | none => simp [unitCount, eq]
         | some j =>
-          have home := (s.identifies u j).mp site
-          by_cases eq : j = i
-          · subst j
-            cases b <;> simp [unitCount, home]
-          · have ne : u ≠ s.home i := fun e =>
-              eq (Option.some.inj (site.symm.trans ((s.identifies u i).mpr e.symm)))
-            cases b <;> simp [unitCount, eq, ne]
-      rw [chunkCount, Nat.add_comm]
+          have ne : j ≠ i := fun e => eq ((s.identifies u i).mp (e ▸ site)).symm
+          cases b <;> simp [unitCount, ne, eq]
+    rw [targets_flatMap, List.count_flatMap]
+    simp only [Function.comp_def, chunkCount, List.sum_map_mul_right]
+    congr 1
+    have singletons : vs.flatMap (fun u => [u]) = vs :=
+      (List.flatMap_pure_eq_map id vs).trans (List.map_id vs)
+    simpa only [singletons, Function.comp_def, count_one, List.count_nil, Nat.zero_add] using
+      (List.count_flatMap (l := vs) (f := fun u => [u]) (x := s.home i)).symm
   refine ⟨_, bundlesND, bundlesAll, ?_, ?_⟩
   · rintro (u|⟨i, b⟩)
     · exact old.basic _
     · cases b <;> rfl
   · rintro (u|⟨i, b⟩)
-    · exact (first u vs).trans (old.balance u)
+    · exact (first u).trans (old.balance u)
     · rw [second, List.count_eq_one_of_mem old.unique (old.cover _)]
       cases b <;> rfl
 
@@ -347,11 +317,8 @@ private theorem wire_proper {V : Type} [DecidableEq V] (g : SlotGraph V) (h : Pr
     have cons := xor_cubic g vs old _ _ (diff 0) (live 0).1 (live 0).2
     let g' := g.xor (c 0).1 (c 0).2
     let rest := fun i : Fin k => liftPair (c i.succ)
-    have di (i : Fin k) : (rest i).1 ≠ (rest i).2 := by
-      intro e
-      have tail := congrArg (Prod.snd : Tag (Sum V (Fin 8)) → Bool) e
-      exact diff i.succ (Prod.ext (Sum.inl.inj (congrArg Prod.fst e)) tail)
-    exact wire_proper g' ⟨_, cons⟩ k rest di (fun i => live i.succ)
+    exact wire_proper g' ⟨_, cons⟩ k rest (fun i => liftPair_ne (diff i.succ))
+      (fun i => live i.succ)
 
 private theorem cross_proper [DecidableEq V] (g : SlotGraph V) (h : Proper g) (c d : Coupling V)
     (diff : c.1 ≠ c.2) (live : LivePair g c) (across : LivePair g d) : Proper (crossed g c d) := by
@@ -361,21 +328,15 @@ private theorem cross_proper [DecidableEq V] (g : SlotGraph V) (h : Proper g) (c
   have line (i) : single.enabled ((rungSites V).home i) true = false := by
     rcases (by decide : ∀ i : Fin 4, i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) i with rfl|rfl|rfl|rfl <;> rfl
   have core := relay_cubic single _ old (rungSites V) line
-  apply wire_proper (crossCore g c) core 5 (mini d)
-  · intro i
-    rcases (by decide : ∀ i : Fin 5, i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4) i with
-      rfl|rfl|rfl|rfl|rfl
-    all_goals
-      intro e
-      cases e
-  · intro i
-    rcases (by decide : ∀ i : Fin 5, i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4) i with
-      rfl|rfl|rfl|rfl|rfl
-    · exact ⟨across.1, rfl⟩
-    · exact ⟨rfl, rfl⟩
-    · exact ⟨rfl, rfl⟩
-    · exact ⟨rfl, rfl⟩
-    · exact ⟨rfl, across.2⟩
+  apply wire_proper (crossCore g c) core 5 (mini d) (mini_diff d)
+  intro i
+  rcases (by decide : ∀ i : Fin 5, i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4) i with
+    rfl|rfl|rfl|rfl|rfl
+  · exact ⟨across.1, rfl⟩
+  · exact ⟨rfl, rfl⟩
+  · exact ⟨rfl, rfl⟩
+  · exact ⟨rfl, rfl⟩
+  · exact ⟨rfl, across.2⟩
 
 private theorem install_enabled [DecidableEq V] (g : SlotGraph V) (op : Patch V)
     (v : V) (b : Bool) :
@@ -405,12 +366,8 @@ private theorem program_proper {W : Type} [DecidableEq W] (g : SlotGraph W) (loc
     have full := install_proper g (op.map loc) cubic (ok _ (by simp)) (live _ (by simp))
     apply program_proper a.graph (a.original ∘ loc) ops full
     · intro t ht
-      have outside := ok t (List.mem_cons_of_mem _ ht)
-      cases t <;> intro e <;> apply outside
-      all_goals
-        have left := a.injective (congrArg Prod.fst e)
-        have right := congrArg (Prod.snd : Tag a.Vertex → Bool) e
-        exact Prod.ext left right
+      have ht' := ok t (List.mem_cons_of_mem _ ht)
+      cases t <;> exact map_valid a.original a.injective _ ht'
     · intro t ht
       have outside := live t (List.mem_cons_of_mem _ ht)
       cases t <;> simpa [a, LivePatch, LivePair, Live, Patch.map, install_enabled] using outside
@@ -461,7 +418,8 @@ private theorem append_ok [DecidableEq V] [DecidableEq W] (g : Station V) (h : S
     rw [joinList, append_targets, List.count_append, srcA, srcB]
     simp only [targets, List.map_map, Function.comp_def, oldA, oldB] at hi lo ⊢
     omega
-  refine ⟨⟨_, join_clean _ _ a.unique b.unique, join_all _ _ a.cover b.cover, ?_, ?_⟩, eb⟩
+  refine ⟨⟨joinList xs ys, (List.nodup_map_inl_append_map_inr _ _).mpr ⟨a.unique, b.unique⟩,
+    join_all _ _ a.cover b.cover, ?_, ?_⟩, eb⟩
   · rintro (u|v)
     · exact a.basic u
     · exact b.basic v
@@ -523,11 +481,7 @@ private theorem mixed_proper (ops : List (Patch (Base.Branch m r n))) (valid : �
     @Proper _ output.decEq output.graph := by
   apply program_proper _ _ _ (base_proper _ _ _)
   · intro o mem
-    have good := valid _ mem
-    cases o <;> intro e <;> apply good
-    all_goals
-      exact Prod.ext (Base.vertex_inj (congrArg Prod.fst e))
-        (congrArg (Prod.snd : Tag (Base.Vertex m r n) → Bool) e)
+    exact map_valid Base.vertex Base.vertex_inj o (valid o mem)
   · intro o _
     cases o with
     | single a => exact ⟨branch_enabled _ _, branch_enabled _ _⟩
@@ -636,5 +590,10 @@ theorem directedGraph_degree_pair (F : Formula n) (v : ℕ)
   dsimp only
   rw [hs, ht]
   exact (degree_pair F w).elim (fun h => Or.inr ⟨h.2, h.1⟩) (fun h => Or.inl ⟨h.2, h.1⟩)
+
+-- The two enabled entry slots of a relay print as two occurrences of the same arc.
+private example :
+    ((Layout.listed doubleStation.close).edges.filter (· == (0, 1))).length = 2 := by
+  decide
 
 end Cslib.Complexity.Plesnik.Degree
