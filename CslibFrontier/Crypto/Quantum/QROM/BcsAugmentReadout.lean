@@ -51,7 +51,7 @@ section MerkleStep
 
 /-- Sequential Merkle hash input at level `n` (`0 ≤ n ≤ path.length`) for `(leaf, idx, path)`
 under deterministic hash function `hTree`. -/
-private def merkleInputAt (hTree : List Bool → List Bool) (leaf : List Bool) (idx : ℕ)
+@[expose] def merkleInputAt (hTree : List Bool → List Bool) (leaf : List Bool) (idx : ℕ)
     (path : List (List Bool)) : ℕ → List Bool
   | 0 => leaf
   | n + 1 =>
@@ -64,7 +64,7 @@ private def merkleInputAt (hTree : List Bool → List Bool) (leaf : List Bool) (
 
 /-- Head of `merkleInputs` on `path.take t` equals `merkleInputAt ... t`, and every element of
 `merkleInputs` on `path.take t` equals `merkleInputAt ... l` for some `l ≤ t`. -/
-private theorem merkleInputs_take_eq_merkleInputAt (hTree : List Bool → List Bool)
+theorem merkleInputs_take_eq_merkleInputAt (hTree : List Bool → List Bool)
     (leaf : List Bool) (idx : ℕ) (path : List (List Bool)) :
     ∀ t ≤ path.length,
       (merkleInputs (fun _ => hTree) [] leaf idx (path.take t)).headD [] =
@@ -99,7 +99,7 @@ private theorem merkleInputs_take_eq_merkleInputAt (hTree : List Bool → List B
       exact ⟨l, Nat.le_succ_of_le hl, rfl⟩
 
 /-- `merkleRootOfPath` equals `hTree (merkleInputAt ... d)` when `path.length = d`. -/
-private theorem merkleRootOfPath_eq_merkleInputAt (hTree : List Bool → List Bool) (leaf : List Bool)
+theorem merkleRootOfPath_eq_merkleInputAt (hTree : List Bool → List Bool) (leaf : List Bool)
     (idx : ℕ) {path : List (List Bool)} {d : ℕ} (hlen : path.length = d) :
     merkleRootOfPath (fun _ => hTree) [] leaf idx path =
       hTree (merkleInputAt hTree leaf idx path d) := by
@@ -114,13 +114,15 @@ section BcsAugReadout
 variable {r d σ K : ℕ} {Stmt Wit Sym Chal : Type}
 variable {ι_MT ι_FS W : Type*}
 
-private theorem bcsMtIdx_lt {i K lvl d : ℕ} (hiK : i < K) (hlvl : lvl < d + 1) :
+/-- Accumulator slot-index bound `i * (d + 1) + lvl < K * (d + 1)`. -/
+theorem bcsMtIdx_lt {i K lvl d : ℕ} (hiK : i < K) (hlvl : lvl < d + 1) :
     i * (d + 1) + lvl < K * (d + 1) :=
   calc i * (d + 1) + lvl < i * (d + 1) + (d + 1) := Nat.add_lt_add_left hlvl _
     _ = (i + 1) * (d + 1) := (Nat.succ_mul i (d + 1)).symm
     _ ≤ K * (d + 1) := Nat.mul_le_mul_right (d + 1) hiK
 
-private theorem bcsMtIdx_div (i : ℕ) {lvl d : ℕ} (hlvl : lvl < d + 1) :
+/-- Query-index quotient `(i * (d + 1) + lvl) / (d + 1) = i` for `lvl < d + 1`. -/
+theorem bcsMtIdx_div (i : ℕ) {lvl d : ℕ} (hlvl : lvl < d + 1) :
     (i * (d + 1) + lvl) / (d + 1) = i := by
   rw [Nat.mul_comm, Nat.mul_add_div (Nat.succ_pos d), Nat.div_eq_of_lt hlvl, add_zero]
 
@@ -130,7 +132,7 @@ private theorem bcsMtIdx_mod (i : ℕ) {lvl d : ℕ} (hlvl : lvl < d + 1) :
 
 /-- Shared level-by-level correspondence between `bcsMtStepInput` / `mt_acc` and `merkleInputAt`
 under any deterministic hash function `hTree` matching each active step output. -/
-private theorem bcsMtStepInput_eq_merkleInputAt
+theorem bcsMtStepInput_eq_merkleInputAt
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
     (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
     (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)

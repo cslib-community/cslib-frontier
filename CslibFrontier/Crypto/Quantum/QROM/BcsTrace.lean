@@ -75,7 +75,8 @@ private theorem listToBitString_ofFn {σ : ℕ} (y : BitString σ) :
   (univ : Finset ι_MT).toList.filterMap fun q =>
     (D_MT q).map fun y => (toBits q, List.ofFn y)
 
-private noncomputable def dbToFsTrace {ι_FS : Type*} {Stmt Chal : Type} [Fintype ι_FS]
+/-- Canonical association-list Fiat–Shamir trace of `D_FS : OracleDB ι_FS Chal`. -/
+@[expose] noncomputable def dbToFsTrace {ι_FS : Type*} {Stmt Chal : Type} [Fintype ι_FS]
     (fsDecode : ι_FS → BCSFSQuery Stmt Chal) (D_FS : OracleDB ι_FS Chal) :
     List (BCSFSQuery Stmt Chal × Chal) :=
   (univ : Finset ι_FS).toList.filterMap fun z =>
@@ -90,7 +91,8 @@ theorem mem_dbToTrace_iff {ι_MT : Type*} [Fintype ι_MT] {σ : ℕ}
   simp only [dbToTrace, List.mem_filterMap, Finset.mem_toList, mem_univ, true_and,
     Option.map_eq_some_iff]
 
-private theorem mem_dbToFsTrace_iff {ι_FS : Type*} {Stmt Chal : Type} [Fintype ι_FS]
+/-- Membership characterization for `dbToFsTrace`. -/
+theorem mem_dbToFsTrace_iff {ι_FS : Type*} {Stmt Chal : Type} [Fintype ι_FS]
     (fsDecode : ι_FS → BCSFSQuery Stmt Chal) (D_FS : OracleDB ι_FS Chal)
     (p : BCSFSQuery Stmt Chal × Chal) :
     p ∈ dbToFsTrace fsDecode D_FS ↔
@@ -131,7 +133,8 @@ theorem length_dbToTrace {ι_MT : Type*} [Fintype ι_MT] {σ : ℕ}
     (dbToTrace toBits D_MT).length = (dbSupport D_MT).card :=
   length_filterMap_db_eq_card_support D_MT fun q y => (toBits q, List.ofFn y)
 
-private theorem length_dbToFsTrace {ι_FS : Type*} {Stmt Chal : Type} [Fintype ι_FS]
+/-- Length of `dbToFsTrace` equals `(dbSupport D_FS).card`. -/
+theorem length_dbToFsTrace {ι_FS : Type*} {Stmt Chal : Type} [Fintype ι_FS]
     (fsDecode : ι_FS → BCSFSQuery Stmt Chal) (D_FS : OracleDB ι_FS Chal) :
     (dbToFsTrace fsDecode D_FS).length = (dbSupport D_FS).card :=
   length_filterMap_db_eq_card_support D_FS fun z c => (fsDecode z, c)
@@ -348,7 +351,9 @@ theorem not_bcsBadDB_empty (decSym : List Bool → Sym) (defaultSym : Sym)
         (fun _ => none, fun _ => none) := by
   rintro (⟨q₁, _, _, hD, _, _⟩ | ⟨z, _, hD, _⟩) <;> cases hD
 
-private theorem bcsBadColl_update_iff_of_avoid (toBits : ι_MT → List Bool)
+/-- Single-slot update invariance of `bcsBadColl` when `y₀` avoids every existing digest in the
+cleared database. -/
+theorem bcsBadColl_update_iff_of_avoid (toBits : ι_MT → List Bool)
     (D_MT : OracleDB ι_MT (BitString σ)) (q₀ : ι_MT) (y₀ : BitString σ)
     (havoid : ∀ p ∈ dbToTrace toBits (Function.update D_MT q₀ none), p.2 ≠ List.ofFn y₀) :
     bcsBadColl toBits (Function.update D_MT q₀ (some y₀)) ↔
