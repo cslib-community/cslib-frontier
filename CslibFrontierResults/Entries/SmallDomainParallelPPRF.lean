@@ -39,7 +39,9 @@ register_result "small-domain-parallel-pprf" where
     function gives, through the library's construction, a pseudorandom generator stretching s-bit \
     seeds to 3s + 1 bits, from which GGM is built; one generator serves every choice of \
     parameters. Parameters: binBits, ballBits and outLen are computable in unary polynomial time, \
-    m is polynomially bounded, and max(ℓout², 1)·n·λ ≤ m for all large λ, in place of the paper's \
+    m is bounded by a polynomial in λ (Theorem 5.1 and Corollary 5.2 bound it by a polynomial in \
+    the domain size n, which implies this when n is polynomially bounded in λ, but not \
+    conversely), and max(ℓout², 1)·n·λ ≤ m for all large λ, in place of the paper's \
     m = n/δ² (Section 5.1) with δ = δ̃/ℓout, that is m = ℓout²·n/δ̃² for the paper's error δ̃ = \
     ℓout·√(n/m); this implies the m = ω(n log λ) of Theorem 5.1 (proved) and bounds the error \
     ℓout·√(n/m)/2, half the paper's, by 1/(2√λ), which the theorem states, so the error tends to \
@@ -66,12 +68,12 @@ register_result "small-domain-parallel-pprf" where
     false); programming outputs ⊥ when the programming of some copy does. The registered claims \
     are the corollary's PRF and privacy claims. Of its performance bounds, the one on normal keys \
     holds: a master key has at most ℓout·(16λ + 4 log n + 11) + 1 encoded bits, the paper's \
-    O(ℓout·λ). The other two are not proved and stay open in #12289: a programmed key has at most \
-    ℓout·((16λ + 24)·max(λ, log m) + 8λ + 4 log n + 19) + 1 encoded bits, which is O(ℓout·λ²) \
-    instead of the paper's O(λ·ℓout·log n), and strict PPT is proved in place of the running time \
-    O(n·log n·ℓout³/δ̃²)·T_PRG(λ). The corollaries are the same statement for every secure \
-    length-doubling generator, and privacy in the library's GeneralFunctionalProgPrivate \
-    (Definition 4.2 over the length-preserving families that are random-to-random in the \
-    chosen-member sense, which by the bridge include those of Definition 4.1, with a simulator \
-    that may depend on the family) under Theorem 5.1's hypotheses on m (polynomially bounded and \
-    ω(n log λ)), where the error need not be below one."
+    O(ℓout·λ) when ℓout ≥ 1. The other two are not proved and stay open in #12289: a programmed \
+    key has at most ℓout·((16λ + 24)·max(λ, log m) + 8λ + 4 log n + 19) + 1 encoded bits, which \
+    is O(ℓout·λ²) instead of the paper's O(λ·ℓout·log n), and strict PPT is proved in place of \
+    the running time O(n·log n·ℓout³/δ̃²)·T_PRG(λ). The corollaries are the same statement for \
+    every secure length-doubling generator, and privacy in the library's \
+    GeneralFunctionalProgPrivate (Definition 4.2 over the length-preserving families that are \
+    random-to-random in the chosen-member sense, which by the bridge include those of Definition \
+    4.1, with a simulator that may depend on the family) under Theorem 5.1's m = ω(n log λ), with \
+    m bounded by a polynomial in λ as above, where the error need not be below one."

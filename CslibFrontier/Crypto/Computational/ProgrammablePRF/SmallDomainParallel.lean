@@ -69,10 +69,11 @@ which is not formalized.
 * `Cslib.Crypto.PseudorandomGenerator.smallDomainParallel_secure`: the same for every secure
   length-doubling generator.
 * `Cslib.Crypto.PseudorandomGenerator.smallDomainParallel_generalFunctionalProgPrivate`: privacy in
-  the library's `GeneralFunctionalProgPrivate`, under Theorem 5.1's hypotheses on `m` (polynomially
-  bounded and `ω(n log λ)`), where the error need not be below one. That predicate quantifies over
-  the length-preserving families that are random-to-random in the chosen-member sense, which include
-  those of Definition 4.1 by the bridge below, and lets the simulator depend on the family.
+  the library's `GeneralFunctionalProgPrivate`, under Theorem 5.1's `m = ω(n log λ)` with `m`
+  bounded by a polynomial in `λ` (see Parameters below), where the error need not be below one.
+  That predicate quantifies over the length-preserving families that are random-to-random in the
+  chosen-member sense, which include those of Definition 4.1 by the bridge below, and lets the
+  simulator depend on the family.
 
 The paper's proof (Appendix B.2) says that, given the proof of Theorem 5.3 and the simulator
 construction, the corollary "is straightforward due to Theorem 5.2". The proofs here compose
@@ -93,7 +94,10 @@ correctness, strict PPT, key-size transfer and pseudorandomness.
   `2 s ≤ length s`), from which GGM is built.
 * **Parameters.** In the first two results the number of balls satisfies
   `max (ℓout², 1) · n · λ ≤ m` for all large `λ` (above), in place of the paper's
-  `m = ℓout² · n / δ̃²`; the third assumes Theorem 5.1's `m = ω(n log λ)`.
+  `m = ℓout² · n / δ̃²`; the third assumes Theorem 5.1's `m = ω(n log λ)`. All three bound `m` by a
+  polynomial in `λ`, where Theorem 5.1 and Corollary 5.2 bound it by a polynomial in the domain
+  size `n`. When `n` is polynomially bounded in `λ`, the paper's bound implies this one, but not
+  conversely: `n = 4` and `m = 2 ^ (⌊log₂ λ⌋ + 1)` satisfy the third result's hypotheses on `m`.
 * **Error.** The error is `ℓout · √(n/m)/2`, half the paper's `δ̃ = ℓout · √(n/m)`, as in
   Theorem 5.1 here (`Cslib.Crypto.GGM.binBallError`).
 * **Figure 2 as formalized.** The deviations of `Cslib.Crypto.GGM.smallDomainPRF` (results entry
@@ -132,7 +136,8 @@ correctness, strict PPT, key-size transfer and pseudorandomness.
   as it hands over every simulated key.
 * **Key sizes.** The paper's bullets are "a normal key has size `O(ℓout · λ)`" and "a programmed key
   has size `O(λ · ℓout · log n)`". Here a master key has at most `ℓout · (16 λ + 4 log n + 11) + 1`
-  encoded bits, which is `O(ℓout · λ)` as in the paper since `n` is polynomially bounded, and a
+  encoded bits, which is `O(ℓout · λ)` as in the paper when `ℓout ≥ 1`, since `n` is polynomially
+  bounded (with `ℓout = 0` it is the one bit of framing), and a
   programmed key at most `ℓout · ((16 λ + 24) · max λ (log m) + 8 λ + 4 log n + 19) + 1`, which is
   `ℓout · (16 λ² + 32 λ + 4 log n + 19) + 1` once `m ≤ 2 ^ λ` (for all large `λ`, as `m` is
   polynomially bounded): `O(ℓout · λ²)` because of the padded tree, instead of the paper's
@@ -199,7 +204,7 @@ bounded and `max (ℓout², 1) · n · λ ≤ m` for all large `λ`. Then
    `encParallelKey encSmallDomainKey` and programmed keys by
    `encParallelProgKey encSmallDomainProgKey`;
 2. master keys of at most `ℓout · (16 λ + 4 log n + 11) + 1` encoded bits, the paper's
-   `O(ℓout · λ)`, and programmed keys of at most
+   `O(ℓout · λ)` when `ℓout ≥ 1`, and programmed keys of at most
    `ℓout · ((16 λ + 24) · max λ (log m) + 8 λ + 4 log n + 19) + 1`
    (`ProgrammablePRF.KeySizeBounded`), which is `O(ℓout · λ²)`;
 3. pseudorandomness (`ProgrammablePRF.Pseudorandom`: the paper's "a PRF");
@@ -272,8 +277,9 @@ theorem PseudorandomGenerator.smallDomainParallel_secure
 /-- **General functional programming privacy of Figure 7 on Figure 2, in the chosen-member form**:
 a chosen-member form of the privacy claim of Corollary 5.4 ([GhoshalZhouShiPeng2025], Section 5.2),
 stated with the library's `GeneralFunctionalProgPrivate`. With a secure length-doubling generator,
-`n = 2 ^ binBits` bins and `m = 2 ^ ballBits` balls under Theorem 5.1's hypotheses (`m` polynomially
-bounded and `m = ω(n log λ)`, logarithms computable in polynomial time) and `ℓout = outLen` output
+`n = 2 ^ binBits` bins and `m = 2 ^ ballBits` balls with Theorem 5.1's `m = ω(n log λ)`, `m` bounded
+by a polynomial in `λ` (where Theorem 5.1 bounds it by a polynomial in `n`) and logarithms
+computable in polynomial time, and `ℓout = outLen` output
 bits computable in polynomial time from unary,
 `parallel (smallDomainPRF generator binBits ballBits) outLen` has `(ℓout · √(n/m)/2)`-general
 functional programming privacy in the library's sense (`GeneralFunctionalProgPrivate`).
@@ -319,7 +325,7 @@ bits, which makes programmed keys `O(ℓout · λ²)` bits instead of the paper'
 1. strict PPT, with master keys encoded by `encParallelKey encSmallDomainKey` and programmed keys by
    `encParallelProgKey encSmallDomainProgKey`;
 2. with master keys of at most `ℓout · (16 λ + 4 log n + 11) + 1` encoded bits, the paper's
-   `O(ℓout · λ)`, and programmed keys of at most
+   `O(ℓout · λ)` when `ℓout ≥ 1`, and programmed keys of at most
    `ℓout · ((16 λ + 24) · max λ (log m) + 8 λ + 4 log n + 19) + 1`, which is `O(ℓout · λ²)`;
 3. pseudorandom (the paper's "a PRF");
 4. programming correct;
