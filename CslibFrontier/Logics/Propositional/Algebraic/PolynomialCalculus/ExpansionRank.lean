@@ -139,7 +139,7 @@ theorem support_eq_empty_iff {s : ℝ} {A : Finset R} :
   refine ⟨fun h J hJ hs hA => hJ.ne_empty (subset_empty.1 (h J hs hA)), fun h J hs hA => ?_⟩
   rw [subset_empty]
   by_contra hne
-  exact h J (nonempty_iff_ne_empty.2 hne) hs hA
+  exact h J (ne_empty_iff_nonempty.1 hne) hs hA
 
 omit [Fintype L] [DecidableEq L] [Fintype R] in
 open Classical in
@@ -223,9 +223,8 @@ theorem card_mul_pow_le_finrank {s : ℝ} {K k D : ℕ} (hkK : k ≤ K) (hD : �
     rw [card_eq_sum_card_fiberwise (f := fun S => S.image C.cluster) (s := 𝒮) (t := 𝒜)
       fun S hS => (mem_filter.1 (mem_coe.1 hS)).2.1, ← smul_eq_mul, ← sum_const]
     exact sum_le_sum hfib
-  have hinj : Function.Injective (monomial 𝕜 : Finset V → (V → Bool) → 𝕜) := by
-    rw [← coe_monomialBasis]
-    exact (monomialBasis 𝕜 V).injective
+  have hinj : Function.Injective (monomial 𝕜 : Finset V → (V → Bool) → 𝕜) := fun S T h =>
+    (monomialBasis 𝕜 V).injective (by rwa [monomialBasis_apply, monomialBasis_apply])
   let M : Finset ((V → Bool) → 𝕜) := 𝒮.image (monomial 𝕜)
   have hli : LinearIndepOn 𝕜 id (M : Set ((V → Bool) → 𝕜)) := by
     refine (monomialBasis 𝕜 V).linearIndependent.linearIndepOn_id.mono fun g hg => ?_
@@ -296,8 +295,8 @@ theorem exists_connected_of_not_isBoundaryAvoiding [Finite L] {s : ℝ} {A : Fin
   by_contra! hno
   have hsub : C.boundary P ⊆ C.boundary J := by
     intro v hv
-    obtain ⟨w, hwP, hwv, huniq⟩ := mem_boundary.1 hv
-    refine mem_boundary.2 ⟨w, hPJ hwP, hwv, fun w' hw' hw'v => ?_⟩
+    obtain ⟨w, hwP, hwv, huniq⟩ := Bipartite.mem_uniqueNeighbors_iff.1 hv
+    refine Bipartite.mem_uniqueNeighbors_iff.2 ⟨w, hPJ hwP, hwv, fun w' hw' hw'v => ?_⟩
     by_cases hw'P : w' ∈ P
     · exact huniq w' hw'P hw'v
     · exact absurd ((C.leftGraph_adj).2 ⟨fun h : w = w' => hw'P (h ▸ hwP), v, adj_iff.1 hwv,

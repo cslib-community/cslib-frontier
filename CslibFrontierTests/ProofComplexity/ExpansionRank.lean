@@ -50,8 +50,8 @@ private def clause : ClusteredAxioms ℚ (Fin 2) (Fin 1) (Fin 2) where
 
 private theorem boundary_zero : clause.boundary {0} = univ := by
   ext v
-  simp only [ClusteredAxioms.mem_boundary, ClusteredAxioms.adj_iff, mem_singleton, mem_univ,
-    iff_true]
+  simp only [ClusteredAxioms.boundary, Cslib.Bipartite.mem_uniqueNeighbors_iff,
+    ClusteredAxioms.adj_iff, mem_singleton, mem_univ, iff_true]
   exact ⟨0, rfl, mem_univ v, fun w' hw' _ => hw'⟩
 
 private theorem subsets_fin_one (J : Finset (Fin 1)) : J = ∅ ∨ J = {0} := by
