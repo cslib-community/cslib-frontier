@@ -28,6 +28,8 @@ register_result "state-complexity-catenation" where
   ]
   corollaries := [
     DFA.leftQuotient_mul_eq,
+    DFA.mem_catStates,
+    DFA.mem_catStates_nil,
     DFA.mem_catStates_append_singleton,
     DFA.mem_mul_iff_catStates
   ]

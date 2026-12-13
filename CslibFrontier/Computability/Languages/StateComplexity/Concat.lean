@@ -28,7 +28,8 @@ the start state of `B` whenever `A.eval x` is accepting. Counting such pairs giv
 
 ## Main definitions
 
-* `DFA.catStates`: the states of the second automaton in Yu's catenation automaton.
+* `DFA.catStates`: the states of the second automaton in Yu's catenation automaton, specified by
+  `DFA.mem_catStates` and `DFA.mem_catStates_nil`.
 
 ## Main results
 
@@ -65,6 +66,19 @@ def catStates (x : List α) : Set τ :=
   {p | ∃ u v, u ++ v = x ∧ u ∈ A.accepts ∧ B.eval v = p}
 
 variable {A B}
+
+theorem mem_catStates {x : List α} {p : τ} :
+    p ∈ A.catStates B x ↔ ∃ u v, u ++ v = x ∧ u ∈ A.accepts ∧ B.eval v = p :=
+  Iff.rfl
+
+theorem mem_catStates_nil {p : τ} :
+    p ∈ A.catStates B [] ↔ A.start ∈ A.accept ∧ p = B.start := by
+  simp only [mem_catStates, List.append_eq_nil_iff, DFA.mem_accepts, DFA.eval]
+  constructor
+  · rintro ⟨u, v, ⟨rfl, rfl⟩, hu, rfl⟩
+    exact ⟨hu, rfl⟩
+  · rintro ⟨h, rfl⟩
+    exact ⟨[], [], ⟨rfl, rfl⟩, h, rfl⟩
 
 private theorem mem_sup_iff {L M : Language α} {x : List α} : x ∈ L ⊔ M ↔ x ∈ L ∨ x ∈ M :=
   Iff.rfl
