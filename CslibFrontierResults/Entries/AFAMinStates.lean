@@ -22,7 +22,11 @@ register_result "safa-min-states" where
   theorems := [
     Language.exists_isSAFA_clog_of_stateComplexity_reverse_le
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by rev-cold-16615-14cdd1 at commit \
+    0eaf0b2307 against Yu1997 §4.3, p. 95 (Theorem 4.10); \
+    https://github.com/cslib-community/cslib-frontier/pull/16615#issuecomment-7674447469; agent \
+    review is not human review."
   scope := "Yu's Theorem 4.10 says the minimum number of states of an s-AFA accepting L is \
     ⌈log₂ k⌉ + 1, where k > 1 is the minimum number of states of a DFA for the reversal of L. \
     The upper bound holds: if L.reverse.stateComplexity ≤ k then L is accepted by an s-AFA on \
