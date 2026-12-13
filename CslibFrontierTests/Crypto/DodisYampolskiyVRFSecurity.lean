@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStageSecurity
+import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Concrete
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
@@ -978,6 +978,89 @@ example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     Filter.Eventually.of_forall fun _ => le_rfl
   exact QDBDHI.dyWordAdaptiveSecure P hB hdeg hQDBDHI
     (twoStageQueryVrfAdversary P) (twoStageQueryVrfAdversary_isPPT P)
+
+/- ### Concrete finite-control, `< 1` regime, and `0`-query refutation tests (`#4088`) -/
+
+private theorem dyVrf_concrete_lt_one_regime :
+    let B : ℕ → ℕ := fun _ => 4
+    let εQ : ℝ≥0 := 1 / 100
+    let εId : ℝ≥0 := 1 / 1000
+    dyVrfConcreteError B 8 εQ εId < 1 ∧
+      dyWordSelectiveConcreteError B 8 εQ εId < 1 ∧
+      dyWordAdaptiveConcreteError B 8 εQ εId < 1 := by
+  have hds : dyadicSize (4 - 1) = 4 := by decide
+  refine ⟨?_, ?_, ?_⟩
+  · refine dyVrfConcreteError_lt_one (fun _ => 4) 8 (1 / 100) (1 / 1000)
+      (by rw [hds]; norm_num) ?_ ?_ <;> (rw [hds]; norm_num)
+  · exact dyWordSelectiveConcreteError_lt_one (fun _ => 4) 8 (1 / 100) (1 / 1000)
+      (by norm_num) (by norm_num) (by norm_num)
+  · refine dyWordAdaptiveConcreteError_lt_one (fun _ => 4) 8 (1 / 100) (1 / 1000)
+      (by norm_num) (by norm_num) ?_
+    rw [hds]
+    norm_num
+
+private theorem dyQdbdhiIdentityTest_d5 :
+    ∃ b₀ : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b₀.profile ∧
+      (∀ n, primePairing.WithinQDBDHIControl n b₀ (dyQdbdhiIdentityTest primePairing)) ∧
+      Game.advantage
+        (primePairing.qDbdhiRealGame (fun _ => 1) (fun _ => PMF.pure d5)
+          (dyQdbdhiIdentityTest primePairing) 0)
+        (primePairing.qDbdhiRandomGame (fun _ => 1) (fun _ => PMF.pure d5)
+          (dyQdbdhiIdentityTest primePairing) 0) = 4 / 25 ∧
+      ¬ Game.IndistinguishableWithin
+        (primePairing.qDbdhiRealGame (fun _ => 1) fun _ => PMF.pure d5)
+        (primePairing.qDbdhiRandomGame (fun _ => 1) fun _ => PMF.pure d5)
+        primePairing.WithinQDBDHIControl (fun _ _ => 1 / 10) := by
+  obtain ⟨b₀, hb₀Poly, hb₀⟩ :=
+    PairingGroupFamily.exists_withinQDBDHIControl_dyQdbdhiIdentityTest primePairing
+  have hord : primePairing.G₀.order d5 = 5 := rfl
+  have hadv : Game.advantage
+      (primePairing.qDbdhiRealGame (fun _ => 1) (fun _ => PMF.pure d5)
+        (dyQdbdhiIdentityTest primePairing) 0)
+      (primePairing.qDbdhiRandomGame (fun _ => 1) (fun _ => PMF.pure d5)
+        (dyQdbdhiIdentityTest primePairing) 0) = 4 / 25 := by
+    rw [PairingGroupFamily.advantage_qDbdhi_dyQdbdhiIdentityTest_pure, hord]
+    norm_num
+  refine ⟨b₀, hb₀Poly, hb₀, hadv,
+    PairingGroupFamily.not_qdbdhi_indistinguishableWithin_of_identityTest
+      primePairing (fun _ => 1) d5 (hb₀ 0) (by rw [hord]; norm_num)⟩
+
+private theorem dyVrfZeroOutputDistinguisher_d5 :
+    ∃ r₀ : VRFControlBudget, r₀.queries = 0 ∧
+      PolynomiallyBounded r₀.guess.profile ∧
+      PolynomiallyBounded r₀.reduction.profile ∧
+      (∀ n, WithinVRFControl primePairing (fun _ => 4) n r₀
+        (dyVrfZeroOutputDistinguisher primePairing)) ∧
+      ¬ Game.IndistinguishableWithin
+        (dyVrfRealGame primePairing (fun _ => 4) fun _ => PMF.pure d5)
+        (dyVrfIdealGame primePairing (fun _ => 4) fun _ => PMF.pure d5)
+        (WithinVRFControl primePairing (fun _ => 4)) (fun _ _ => 1 / 10) := by
+  obtain ⟨r₀, hq, hg, hr, hw⟩ := exists_withinVRFControl_dyVrfZeroOutputDistinguisher
+    primePairing (B := fun _ => 4) (ComputableInPolyTime.const 4)
+  have hord : primePairing.G₀.order d5 = 5 := rfl
+  refine ⟨r₀, hq, hg, hr, hw,
+    not_dyVrf_indistinguishableWithin_of_zeroOutput primePairing (fun _ => 4) d5
+      (n := 8) (by omega) (hw 8)
+      (lt_tsub_iff_right.mpr (by rw [hord]; norm_num))⟩
+
+private theorem dyVrf_controlWithin_concrete_and_asymptotic
+    (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    {εQ : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hQ : Game.IndistinguishableWithin (P.qDbdhiRealGame (fun _ => 4) setup)
+      (P.qDbdhiRandomGame (fun _ => 4) setup) P.WithinQDBDHIControl εQ)
+    (hneg : ∀ b : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b.profile → Negligible fun n => εQ n b) :
+    (∃ b₀ : Probability.ControlTime.ControlProfile,
+      Game.IndistinguishableWithin (dyVrfRealGame P (fun _ => 4) setup)
+        (dyVrfIdealGame P (fun _ => 4) setup) (WithinVRFControl P fun _ => 4)
+        (fun n r => dyVrfConcreteError (fun _ => 4) n (εQ n r.reduction) (εQ n b₀))) ∧
+    Game.Indistinguishable (dyVrfRealGame P (fun _ => 4) setup)
+      (dyVrfIdealGame P (fun _ => 4) setup) VRFAdversary.IsPPT := by
+  obtain ⟨b₀, -, hb₀⟩ := PairingGroupFamily.exists_withinQDBDHIControl_dyQdbdhiIdentityTest P
+  refine ⟨⟨b₀, dyVrf_indistinguishableWithin_of_controlWithin (fun _ => le_rfl) hQ hb₀⟩,
+    PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure_of_controlWithin P
+      (ComputableInPolyTime.const 4) (Filter.Eventually.of_forall fun _ => le_rfl) hQ hneg⟩
 
 end CslibFrontierTests.Crypto.DodisYampolskiyVRFSecurity
 
