@@ -169,7 +169,7 @@ private example : weakCmaConcreteSlack 2 < 1 :=
   weakCmaConcreteSlack_lt_one le_rfl
 
 private example : fullCmaConcreteSlack 1 ((10 : ℝ≥0)⁻¹) 5 < 1 :=
-  fullCmaConcreteSlack_lt_one (by decide) le_rfl (by decide) (by decide)
+  fullCmaConcreteSlack_lt_one le_rfl (by decide) (by decide)
 
 private example (P : PairingGroupFamily) (deg : ℕ → ℕ) (d : P.G₀.Desc) :
     ¬ Game.SuccWithin (qsdhGame P deg (fun _ => PMF.pure d)) (fun _ (_ : Unit) _ => True)

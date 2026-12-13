@@ -288,10 +288,11 @@ security parameter `n`: `(4 * qₛ) * invOrderExp + (3 * qₛ + 7) / 2 ^ n`. -/
 `8 * qₛ < invDenom` and `2 * (3 * qₛ + 7) < 2 ^ n`, then
 `fullCmaConcreteSlack qₛ invOrderExp n < 1`. -/
 theorem fullCmaConcreteSlack_lt_one {qₛ invDenom n : ℕ} {invOrderExp : ℝ≥0}
-    (hinvPos : 0 < invDenom) (hinv : invOrderExp ≤ (invDenom : ℝ≥0)⁻¹)
+    (hinv : invOrderExp ≤ (invDenom : ℝ≥0)⁻¹)
     (hq : 8 * qₛ < invDenom) (hn : 2 * (3 * qₛ + 7) < 2 ^ n) :
     fullCmaConcreteSlack qₛ invOrderExp n < 1 := by
   unfold fullCmaConcreteSlack
+  have hinvPos : 0 < invDenom := by omega
   have h1 : ((4 * qₛ : ℕ) : ℝ≥0) * invOrderExp < (1 / 2 : ℝ≥0) := by
     refine (mul_le_mul_of_nonneg_left hinv zero_le).trans_lt ?_
     rw [← div_eq_mul_inv, div_lt_iff₀ (by positivity : (0 : ℝ≥0) < invDenom)]
