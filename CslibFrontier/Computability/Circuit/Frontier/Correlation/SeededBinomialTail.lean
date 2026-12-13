@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialTail
+public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Rectangle
+public import CslibFrontier.Computability.Circuit.Frontier.Nondeterministic
+import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialTail
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.BoundedWitnesses
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.SeededCut
 
