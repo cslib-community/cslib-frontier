@@ -448,9 +448,7 @@ private theorem posSemidef_of_neg_inner_lt {N : Type*} [Fintype N] {H : Matrix N
   have hq_neg : ∑ i : N, ∑ j : N, H i j * Mz i j < 0 := hval ▸ hneg
   let r : ℝ := s / (-(∑ i : N, ∑ j : N, H i j * Mz i j))
   have hlt := hbound (r • Mz) (hMz_psd.smul (div_pos hs (by linarith)).le)
-  have hsm : ∑ i : N, ∑ j : N, H i j * (r • Mz) i j = r * ∑ i : N, ∑ j : N, H i j * Mz i j := by
-    sum_ring [Matrix.smul_apply]
-  rw [hsm] at hlt
+  rw [sum_mul_smul] at hlt
   have hcalc : -(r * ∑ i : N, ∑ j : N, H i j * Mz i j) = s := by
     dsimp only [r]
     rw [div_neg, neg_mul, neg_neg, div_mul_cancel₀ _ hq_neg.ne]
@@ -602,7 +600,7 @@ theorem exists_posSemidef_of_gamma2Dual_le {X Y : Type*} [Fintype X] [Fintype Y]
     have hH_diag (i : N) : 2 * t * H i i < s := by
       let d : N → ℝ := fun j => if j = i then 2 * t else 0
       have hdD : fromMat (Matrix.diagonal d) ∈ DSimp :=
-        ⟨d, fun j => by dsimp only [d]; split_ifs <;> linarith, by simp [d], rfl⟩
+        ⟨d, fun j => by by_cases h : j = i <;> simp [d, h, ht_pos.le], by simp [d], rfl⟩
       have hlt := hLC (fromMat (Matrix.diagonal d))
         ⟨fromMat (Matrix.diagonal d), hdD, 0, by simpa using h0P, add_zero _⟩
       rw [symmetrize_dual_apply L (Matrix.diagonal d) (Matrix.isSymm_diagonal d)] at hlt

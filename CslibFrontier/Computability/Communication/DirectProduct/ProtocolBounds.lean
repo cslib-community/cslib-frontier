@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Communication.DirectProduct.TensorSubm
 public import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
