@@ -89,6 +89,7 @@ paper PDFs were not locally inspected for internal theorem or section locators.
   `Cslib.Crypto.RLWE.CoeffExpansion.withUniformKeyLaw`,
   `Cslib.Crypto.RLWE.CoeffExpansion.uniformLaw`: real, decoupled-key hybrid, and uniform joint laws
   for `(ct_s, ksks)`.
+* `Cslib.Crypto.RLWE.CoeffExpansion.sampleUniformLaw`: `ProbComp` sampler realizing `uniformLaw`.
 * `Cslib.Crypto.RLWE.CoeffExpansion.encodeExpandKey`,
   `Cslib.Crypto.RLWE.CoeffExpansion.encodeExpandAndSample`,
   `Cslib.Crypto.RLWE.CoeffExpansion.encodeExpandPair`: canonical word encodings.
@@ -800,6 +801,18 @@ with the `m` Galois expansion keys under the same secret `z`. -/
   let ct ← uniformCiphertext (2 ^ m') Q
   let ksks ← uniformExpandKey m m' Q ℓ
   return (ct, ksks)
+
+/-- `ProbComp` sampler for `uniformLaw`: a uniform polynomial pair and a uniform raw key. -/
+@[expose] noncomputable def sampleUniformLaw (m m' Q ℓ : ℕ) [NeZero Q] :
+    ProbComp (Ciphertext (2 ^ m') Q × ExpandKey m m' Q ℓ) := do
+  let ct ← ProbComp.uniform (Negacyclic (ZMod Q) (2 ^ m') × Negacyclic (ZMod Q) (2 ^ m'))
+  let raw ← ProbComp.uniform (RawExpandKey m m' Q ℓ)
+  return (⟨ct.1, ct.2⟩, ExpandKey.ofRaw raw)
+
+theorem eval_sampleUniformLaw (m m' Q ℓ : ℕ) [NeZero Q] :
+    ProbComp.eval (sampleUniformLaw m m' Q ℓ) = uniformLaw m m' Q ℓ := by
+  simp only [sampleUniformLaw, uniformLaw, uniformExpandKey, uniformCiphertext, pmf_norm,
+    ProbComp.eval_uniform]
 
 private theorem withUniformKeyLaw_eq_moduleLWE_bind {m m' Q ℓ : ℕ} [NeZero Q]
     (secretLaw errorLaw : PMF (Fin 1 → Fin (2 ^ m') → ZMod Q))

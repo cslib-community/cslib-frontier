@@ -24,12 +24,12 @@ Root module re-exporting the EpochPIR development over `Negacyclic`:
   rounding (`roundHint`, `roundAns`, `hintRounding_error_le`), column selector `Col` (`colSelect`,
   `colSelect_phase_and_noise_le`), pluggable `RowSelector`, and concrete `cmuxRowSelector`
   (`cmuxRowSelector_correct`).
-* `CslibFrontier.Crypto.Protocols.PIR.Computational.EpochPIR.Security`: adaptive rotated-secret
-  privacy with zero `d`-factor loss (`epochPIR_rotatedSecrets_adaptive_privacy_le`,
-  `epochPIR_rotatedSecrets_adaptive_privacy_le_of_signInvariant`), modular composition correctness
-  (`epochPIR_compose_correct`), 3-hybrid adaptive composition privacy
-  (`epochPIR_compose_adaptive_privacy_le`), and end-to-end `cmuxRowSelector` instantiation
-  (`epochPIR_cmux_instantiation_correct_and_private`).
+* `CslibFrontier.Crypto.Protocols.PIR.Computational.EpochPIR.Security`: concrete adaptive
+  rotated-secret advantage bound with no `d`-factor loss
+  (`epochPIR_rotatedSecrets_adaptive_advantage_le`), modular composition correctness
+  (`epochPIR_colSelect_phase_and_noise_le`, `epochPIR_compose_correct`), the `cmuxRowSelector`
+  instantiation (`epochPIR_cmux_correct`), and the concrete hybrid advantage bound for the
+  composed protocol (`epochPIR_compose_adaptive_advantage_le`).
 
 ## References
 
