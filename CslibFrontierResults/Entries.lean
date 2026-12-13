@@ -12124,26 +12124,31 @@ register_result "anchored-good-local-alignment-coordinates" where
     https://github.com/cslib-community/cslib-frontier/pull/6685#pullrequestreview-6002973255."
 
 register_result "anchored-unnormalized-winning-kernel-comparison" where
-  title := "Absolute difference of unnormalized winning transcript kernels"
-  topic := "parallel repetition"
+  title := "Summed unnormalized winning-kernel step toward Claim 5.18"
+  topic := "nonlocal games"
   sources := [
-    { paper := BavarianVidickYuen2022, theorem := "Claim 5.18",
+    { paper := BavarianVidickYuen2022,
+      theorem := "Coordinate-summed winning-kernel step for Claim 5.18",
       locator := "arXiv:1509.07466v2, §5.3, printed pp. 29–30" }
   ]
   theorems := [
     Cslib.PCP.AnchoredDependency.sum_restKernelWinL1_le
   ]
-  scope := "Sum over unchecked coordinates and average the selected prior question pair. \
-    Compare its original remaining-transcript kernel against the two-anchor kernel on the \
-    winning event, before dividing by either conditional win probability. The scaled bound \
-    includes zero anchor rate and zero winning mass in an individual question slice."
+  scope := "Proof step leading toward the high-probability per-coordinate bounds in (57)–(59): \
+    sum over unchecked coordinates and average the selected prior question pair, comparing its \
+    original remaining-transcript kernel against the two-anchor kernel on the winning event \
+    before dividing by either conditional win probability. The scaled bound includes zero anchor \
+    rate and zero winning mass in an individual question slice. Source check by \
+    reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6689#pullrequestreview-6318264675."
 
 register_result "anchored-checked-branch-normalization-weights" where
-  title := "Two-anchor comparisons for ordinary and noisy checked-branch norms"
-  topic := "parallel repetition"
+  title := "Summed normalization-ratio steps toward Lemma 5.17 and Claim 5.18"
+  topic := "nonlocal games"
   sources := [
-    { paper := BavarianVidickYuen2022, theorem := "Lemma 5.17 and Claim 5.18",
-      locator := "arXiv:1509.07466v2, §5.3, printed pp. 28–30" }
+    { paper := BavarianVidickYuen2022,
+      theorem := "Coordinate-summed normalization-ratio steps for Lemma 5.17 and Claim 5.18",
+      locator := "arXiv:1509.07466v2, §5.3, printed pp. 28–31, equations (57)–(59) and (66)–(67)" }
   ]
   theorems := [
     Cslib.PCP.AnchoredDependency.sum_restNormalizationRatioLoss_le,
@@ -12151,12 +12156,15 @@ register_result "anchored-checked-branch-normalization-weights" where
     Cslib.PCP.AnchoredDependency.weightedAnchorRestScore_eq_winMass_mul,
     Cslib.PCP.AnchoredDependency.anchorBranchNorm_pos_of_mem_support
   ]
-  scope := "Summed bounds for the actual repeated tensor-strategy transcript. Average the \
-    ordinary and noisy squared norm-ratio losses over prior questions, with the unnormalized \
-    two-anchor winning mass on the retained transcript. At positive two-anchor win mass this \
-    is that mass times the conditional expectation, and every sampled denominator is positive. \
-    Selecting common coordinates with conditional ratio bounds and constructing the strategy \
-    remain separate steps."
+  scope := "Summed, win-mass-weighted proof steps for the actual repeated tensor-strategy \
+    transcript leading toward the high-probability per-coordinate bounds in (57)–(59). Average \
+    the ordinary and noisy squared norm-ratio losses over prior questions with the unnormalized \
+    two-anchor winning mass on the retained transcript (covering the noisy-mixture argument in \
+    (66)–(67)); at positive two-anchor win mass this equals that mass times the conditional \
+    expectation, and every sampled denominator is positive. Selecting common coordinates with \
+    conditional ratio bounds and constructing the strategy remain separate steps. Source check \
+    by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6689#pullrequestreview-6318264675."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
