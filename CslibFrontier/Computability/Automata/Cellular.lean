@@ -20,6 +20,11 @@ We specialize [GrandjeanPoupet2015, §2, Definitions 1–3] to the integer line 
 `n - 1`. The other cells start in a quiescent state. All cells update simultaneously, and only
 the state of cell `0` at the prescribed round determines acceptance.
 
+Binary words ending in `true` illustrate why real time is `n - 1`. This language belongs
+to `realTime Bool ∩ linearTime Bool`, but `n - 2` rounds do not suffice. After one round
+the origin cannot distinguish `000` from `001`: the last bit is two cells away. A
+radius-two rule could already read it.
+
 ## Main definitions
 
 * `Cslib.CA.Recognizer`, with initial configuration `initial`, global update `step` and
@@ -116,9 +121,9 @@ theorem lightCone {x y : ℤ → A.State} {t : ℕ} {i : ℤ}
     rw [Function.iterate_succ_apply', Function.iterate_succ_apply', step, step]
     congr 1 <;> apply ih <;> exact agree.mono (Set.Icc_subset_Icc (by omega) (by omega))
 
-/-- If changing only the last letter changes acceptance, its position must be in the
-origin's light cone. -/
-theorem length_le_time_of_distinguishes_last {time : ℕ → ℕ} {w : List α} {a b : α}
+-- The two initial configurations agree everywhere except possibly at cell `w.length`.
+-- Until that cell enters the origin's light cone, the answers must agree.
+private theorem length_le_time_of_distinguishes_last {time : ℕ → ℕ} {w : List α} {a b : α}
     (ha : w ++ [a] ∈ A.accepts time) (hb : w ++ [b] ∉ A.accepts time) :
     w.length ≤ time (w.length + 1) := by
   by_contra! early
@@ -241,7 +246,12 @@ theorem isRegular_subset_realTime (α : Type u) [Finite α] :
   obtain ⟨σ, _, M, rfl⟩ := Language.isRegular_iff.{u, u}.mp h
   exact ⟨scan M, scan_accepts M _ fun _ => le_rfl⟩
 
-/-- Testing whether a word ends in `a` is possible exactly from round `n - 1` onwards.
+/-! ## Sharpness of the real-time bound -/
+
+/-- Testing whether a word ends in `a` is possible iff `time n ≥ n - 1` at every length `n`.
+By `Recognizer.lightCone`, reading too early at even one length hides the final letter.
+Conversely, the DFA scan retains the last letter for any later observation.
+
 Two distinct letters are necessary for the lower bound: on a singleton alphabet this
 test only distinguishes empty from nonempty inputs. -/
 theorem endsWith_mem_languagesAt_iff [Nontrivial α] (a : α) (time : ℕ → ℕ) :
@@ -272,15 +282,17 @@ theorem endsWith_mem_languagesAt_iff [Nontrivial α] (a : α) (time : ℕ → �
       change some b = some a ↔ (u ++ [b]).getLast? = some a
       simp
 
+-- Check the binary example from the introduction at both standard clocks.
 private example : ({w | w.getLast? = some true} : Language Bool) ∈
     realTime Bool ∩ linearTime Bool := by
   constructor
   · exact (endsWith_mem_languagesAt_iff true (fun n => n - 1)).mpr fun _ => le_rfl
   · exact (endsWith_mem_languagesAt_iff true (fun n => 2 * n)).mpr fun _ => by omega
 
+-- At length three, this clock allows only one round to distinguish `000` from `001`.
 private example : ({w | w.getLast? = some true} : Language Bool) ∉
     languagesAt Bool (fun n => n - 2) := by
   intro early
-  exact Nat.not_succ_le_zero 0 ((endsWith_mem_languagesAt_iff true _).mp early 2)
+  exact Nat.not_succ_le_self 1 ((endsWith_mem_languagesAt_iff true _).mp early 3)
 
 end Cslib.CA
