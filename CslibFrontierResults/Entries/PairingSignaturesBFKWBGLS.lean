@@ -17,8 +17,8 @@ register_result "bfkw-ncs1-linear-homomorphic-sig-security" where
   topic := "cryptography"
   sources := [
     { paper := BonehFreemanKatzWaters2009,
-      theorem := "Definition 2, Lemma 3, Definition 4, and Theorem 6 (NCS_1)",
-      locator := "Authors' full version netcode.pdf (Oct. 21, 2008), §3.1 pp. 7–8 and §4 pp. 9–13" }
+      theorem := "Theorem 6 (NCS_1 adaptive ROM unforgeability from co-CDH)",
+      locator := "Authors' full version netcode.pdf (Oct. 21, 2008), §4, p. 11" }
   ]
   theorems := [
     Cslib.Crypto.LinearHomomorphicSig.isPPT_lhsToCoCDHAdversary,
@@ -26,13 +26,12 @@ register_result "bfkw-ncs1-linear-homomorphic-sig-security" where
     Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.lhsSecure,
     Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.lhsSecure_of_description
   ]
-  review := .recorded
-  reviewNote := "Checked against BonehFreemanKatzWaters2009 authors' full version netcode.pdf \
-    (SHA-256 49074d99, Oct. 21, 2008: Definition 2 and Lemma 3 p. 7, Definition 4 p. 8, \
-    Definition 5 pp. 8–9, §4 NCS_1 pp. 9–11, Theorem 6 p. 11, Lemma 7 p. 13; note netcode.pdf \
-    numbers the security theorem consecutively as Theorem 6 in §4, while the paywalled PKC 2009 \
-    LNCS 5443 proceedings PDF was not inspected on disk). Awaits independent PR review; not \
-    human review."
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
+    not human review) against BonehFreemanKatzWaters2009 authors' full version netcode.pdf \
+    (SHA-256 49074d99, Oct. 21, 2008: §3.1 Def. 2 & Lemma 3 p. 7, Def. 4 p. 8, §3.2 Def. 5 \
+    pp. 8–9, §4 NCS_1 pp. 9–11, Theorem 6 p. 11, Lemma 7 p. 13; paywalled PKC 2009 LNCS 5443 \
+    PDF not inspected) and Lean declarations lhsSecure / isPPT_lhsToCoCDHAdversary."
   scope := "Adaptive ROM unforgeability (LHSSecure, covering Type 1 forgeries on unsigned \
     identifiers and Type 2 forgeries on signed identifiers with w ≠ ∑ j, α j • basis j, \
     including mismatched-tag forgeries) for the word-level BFKW09 NCS_1 scheme over an \
@@ -56,19 +55,20 @@ register_result "bgls-verifiably-encrypted-sig-unforgeability" where
   topic := "cryptography"
   sources := [
     { paper := BonehGentryLynnShacham2003,
-      theorem := "Definition 4.1 and Theorem 4.4",
-      locator := "Authors' full version aggreg.pdf, §4.1 p. 11 and §4.2–4.3 pp. 13–14" }
+      theorem := "Theorem 4.4 (bilinear VES unforgeability from co-GDH signatures)",
+      locator := "Authors' full version aggreg.pdf, §4.4, pp. 13–14" }
   ]
   theorems := [
     Cslib.Crypto.VerifiablyEncryptedSig.isOraclePPT_vesToBlsForger,
     Cslib.Crypto.VerifiablyEncryptedSig.succProbability_vesUnforgeGame_le_bls,
     Cslib.Crypto.VerifiablyEncryptedSig.CoCDH.vesUnforgeable
   ]
-  review := .recorded
-  reviewNote := "Checked against BonehGentryLynnShacham2003 authors' full version aggreg.pdf \
-    (SHA-256 64fec888, 22 pp.: Definition 4.1 p. 11, VES scheme pp. 12–13, Theorem 4.4 \
-    pp. 13–14; paywalled EUROCRYPT 2003 LNCS 2656 pp. 416–432 PDF was not inspected on disk). \
-    Awaits independent PR review; not human review."
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
+    not human review) against BonehGentryLynnShacham2003 authors' full version aggreg.pdf \
+    (SHA-256 64fec888, 22 pp.: §4.1 Def. 4.1 p. 11, §4.4 bilinear VES scheme & Theorem 4.4 \
+    pp. 13–14; paywalled EUROCRYPT 2003 LNCS 2656 PDF not inspected) and Lean declarations \
+    isOraclePPT_vesToBlsForger, succProbability_vesUnforgeGame_le_bls, CoCDH.vesUnforgeable."
   scope := "Adaptive ROM EUF-CMA unforgeability (VESUnforgeable, CoCDH.vesUnforgeable) for \
     word-level BGLS verifiably encrypted signatures against uniform strict oracle-PPT forgers \
     with hash, createVES, and adjudicate oracles, proved via a direct zero-loss uniform \

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.FeistelQuotient
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SlotIoProg
 public import CslibFrontier.DataStructure.Memory.TripleFrame
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -51,8 +50,8 @@ modules under `#3167` and `#5356` consume `PoolItemsRefines` and `SmallEpochLayo
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PoolItemsRefines.empty`,
-  `congr`, `apply_swap`, `slot_key_val`, `slot_val_lt`, `lookup_eq_some`, `lookup_eq_none`,
-  `update_at`, `append_new`, `pop_last`, `card_eq`.
+  `congr`, `comp_involution`, `apply_swap`, `slot_key_val`, `slot_val_lt`, `lookup_eq_some`,
+  `lookup_eq_none`, `update_at`, `append_new`, `pop_last`, `card_eq`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SmallEpochLayout.congr_of_outside`,
   `SmallEpochLayout.inFrontier.mem_owned_lt`, `SmallEpochLayout.StateInv.nSide_le_nCap`,
   `SmallEpochLayout.StateInv.mono_slack`, `SmallEpochLayout.StateInv.nSide_eq_card`.
@@ -134,53 +133,43 @@ theorem congr {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
       fun ⟨p, hp, h1, h2, h3⟩ =>
         ⟨p, hp, (how p hp).symm.trans h1, (hpr p hp) ▸ h2, (hpr p hp) ▸ h3⟩⟩
 
+/-- Reindexing `ownerFn` and `pairFn` by an involution `σ` on `[0, nSide)` preserves
+`PoolItemsRefines`. -/
+theorem comp_involution {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
+    {ow ow' : ℕ → ℕ} {pr pr' : ℕ → ℕ × ℕ} {s_abs : Fin U → Option (Fin V)}
+    (h : PoolItemsRefines U V bBits hBkt nSide ow pr s_abs)
+    (σ : ℕ → ℕ) (hinv : ∀ p < nSide, σ (σ p) = p) (hlt : ∀ p < nSide, σ p < nSide)
+    (how : ∀ p < nSide, ow' p = ow (σ p))
+    (hpr : ∀ p < nSide, pr' p = pr (σ p)) :
+    PoolItemsRefines U V bBits hBkt nSide ow' pr' s_abs where
+  slot_valid p hp := how p hp ▸ hpr p hp ▸ h.slot_valid (σ p) (hlt p hp)
+  slot_inj p₁ hp₁ p₂ hp₂ he1 he2 := by
+    have hin := h.slot_inj (σ p₁) (hlt p₁ hp₁) (σ p₂) (hlt p₂ hp₂)
+      ((how p₁ hp₁).symm.trans (he1.trans (how p₂ hp₂)))
+      (congrArg Prod.fst (hpr p₁ hp₁) ▸ congrArg Prod.fst (hpr p₂ hp₂) ▸ he2)
+    calc p₁ = σ (σ p₁) := (hinv p₁ hp₁).symm
+      _ = σ (σ p₂) := congrArg σ hin
+      _ = p₂ := hinv p₂ hp₂
+  models u v := (h.models u v).trans
+    ⟨fun ⟨p, hp, h1, h2, h3⟩ =>
+      ⟨σ p, hlt p hp, by rwa [how _ (hlt p hp), hinv p hp],
+        by rwa [hpr _ (hlt p hp), hinv p hp], by rwa [hpr _ (hlt p hp), hinv p hp]⟩,
+    fun ⟨p, hp, h1, h2, h3⟩ =>
+      ⟨σ p, hlt p hp, (how p hp) ▸ h1, (hpr p hp) ▸ h2, (hpr p hp) ▸ h3⟩⟩
+
 /-- Simultaneous `PhysSwap` on `ownerFn` and `pairFn` at `p₁, p₂ < nSide` preserves
 `PoolItemsRefines`. -/
 theorem apply_swap {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
     {ow : ℕ → ℕ} {pr : ℕ → ℕ × ℕ} {s_abs : Fin U → Option (Fin V)}
     (h : PoolItemsRefines U V bBits hBkt nSide ow pr s_abs)
     {sw : PhysSwap} (hp₁ : sw.p₁ < nSide) (hp₂ : sw.p₂ < nSide) :
-    PoolItemsRefines U V bBits hBkt nSide (sw.apply ow) (sw.apply pr) s_abs := by
-  let idxMap : ℕ → ℕ := fun p =>
-    if p = sw.p₁ then sw.p₂ else if p = sw.p₂ then sw.p₁ else p
-  have hinv : ∀ p, idxMap (idxMap p) = p := fun p => by
-    dsimp only [idxMap]
-    split_ifs <;> simp_all
-  have hlt : ∀ p < nSide, idxMap p < nSide := fun p hp => by
-    dsimp only [idxMap]
-    split_ifs <;> assumption
-  have how_eq : ∀ p, sw.apply ow p = ow (idxMap p) := fun p => by
-    dsimp only [idxMap]
-    split_ifs with h1 h2
-    · exact h1 ▸ sw.apply_p₁ ow
-    · exact h2 ▸ sw.apply_p₂ ow
-    · exact sw.apply_of_ne ow h1 h2
-  have hpr_eq : ∀ p, sw.apply pr p = pr (idxMap p) := fun p => by
-    dsimp only [idxMap]
-    split_ifs with h1 h2
-    · exact h1 ▸ sw.apply_p₁ pr
-    · exact h2 ▸ sw.apply_p₂ pr
-    · exact sw.apply_of_ne pr h1 h2
-  refine
-    { slot_valid := fun p hp => by
-        rw [how_eq p, hpr_eq p]
-        exact h.slot_valid _ (hlt p hp)
-      slot_inj := fun q₁ hq₁ q₂ hq₂ he1 he2 => by
-        rw [how_eq q₁, how_eq q₂] at he1
-        rw [hpr_eq q₁, hpr_eq q₂] at he2
-        have hin := h.slot_inj _ (hlt q₁ hq₁) _ (hlt q₂ hq₂) he1 he2
-        simpa [hinv] using congrArg idxMap hin
-      models := fun u v => by
-        rw [h.models u v]
-        constructor
-        · rintro ⟨p, hp, h1, h2, h3⟩
-          exact ⟨idxMap p, hlt p hp, (how_eq (idxMap p)).symm ▸ (hinv p).symm ▸ h1,
-            (hpr_eq (idxMap p)).symm ▸ (hinv p).symm ▸ h2,
-            (hpr_eq (idxMap p)).symm ▸ (hinv p).symm ▸ h3⟩
-        · rintro ⟨p, hp, h1, h2, h3⟩
-          rw [how_eq] at h1
-          rw [hpr_eq] at h2 h3
-          exact ⟨idxMap p, hlt p hp, h1, h2, h3⟩ }
+    PoolItemsRefines U V bBits hBkt nSide (sw.apply ow) (sw.apply pr) s_abs :=
+  h.comp_involution (Equiv.swap sw.p₁ sw.p₂)
+    (fun p _ => Equiv.swap_apply_self ..)
+    (fun p hp => by
+      dsimp only [Equiv.swap_apply_def]
+      split_ifs <;> assumption)
+    (fun p _ => sw.apply_eq_swap ow p) (fun p _ => sw.apply_eq_swap pr p)
 
 /-- Reconstruct the unique live key-value pair `(u, v)` at `p < nSide`. -/
 theorem slot_key_val {U V bBits : ℕ} {hBkt : ℕ → ℕ} {nSide : ℕ}
@@ -509,14 +498,8 @@ reusing `PoolItemsRefines` at `bBits = 0` and `L.io.StateInvWithSlack`. -/
 /-- Physical slot count `mem (L.metaBase + 1)` never exceeds `L.io.pgL.nCap`. -/
 theorem StateInv.nSide_le_nCap {L : SmallEpochLayout} {U V slack : ℕ} {mem : ℕ → ℕ}
     {s_abs : Fin U → Option (Fin V)} (h : L.StateInv U V slack mem s_abs) :
-    mem (L.metaBase + 1) ≤ L.io.pgL.nCap := by
-  have hio := h.2.1
-  unfold SlotIoLayout.StateInvWithSlack at hio
-  split_ifs at hio
-  · exact hio
-  · refine le_trans ?_ hio.2.2.1
-    rw [← hio.2.2.2.1]
-    cases L.io.side <;> simp only [PagePairState.totalItems] <;> omega
+    mem (L.metaBase + 1) ≤ L.io.pgL.nCap :=
+  h.2.1.len_le_nCap
 
 /-- Enlarging the `PageUnpermState` drift slack preserves `StateInv`. -/
 theorem StateInv.mono_slack {L : SmallEpochLayout} {U V s₁ s₂ : ℕ} {mem : ℕ → ℕ}
@@ -551,30 +534,6 @@ end SmallEpochLayout
 
 /-! ## Section 3: Shared Paged-Partner & Header-Write Frame Helpers -/
 
-/-- When `usePaged ≠ 0`, preserving `L.io.ownedSet` leaves `extractPageUnperm L.io.pgL` and
-`L.io.partner` pairs unchanged. -/
-private theorem congr_io_preserves_partner {L : SmallEpochLayout} {len slack : ℕ}
-    {mem tmem : ℕ → ℕ} (hw : 0 < L.io.pgL.w) (hio : L.io.StateInvWithSlack mem len slack)
-    (hio_eq : ∀ a ∈ L.io.ownedSet, tmem a = mem a) (hnz : L.io.usePaged ≠ 0) :
-    extractPageUnperm L.io.pgL tmem = extractPageUnperm L.io.pgL mem ∧
-    ∀ idx < (extractPagePair L.io.pgL mem).virtLen L.io.partner.side,
-      slotIoPairAt L.io.partner tmem idx = slotIoPairAt L.io.partner mem idx := by
-  have hown_pg : ∀ a ∈ L.io.pgL.ownedSet, tmem a = mem a := fun a ha => by
-    apply hio_eq
-    unfold SlotIoLayout.ownedSet
-    rw [ite_eq_right hnz]
-    exact ha
-  have hu_eq : extractPageUnperm L.io.pgL tmem = extractPageUnperm L.io.pgL mem :=
-    extractPageUnperm_congr hw fun a ha => hown_pg a (Or.inl ha)
-  refine ⟨hu_eq, fun idx hidx => ?_⟩
-  simp only [SlotIoLayout.StateInvWithSlack, hnz, ↓reduceIte] at hio
-  have hp_lt : (extractPageUnperm L.io.pgL mem).toPhys L.io.partner.side idx < L.io.pgL.nCap :=
-    (hio.1.toPhys_lt hidx).trans_le hio.2.2.1
-  unfold slotIoPairAt
-  have hp_nz : L.io.partner.usePaged ≠ 0 := hnz
-  rw [ite_eq_right hp_nz, ite_eq_right hp_nz, SlotIoLayout.partner_pgL, hu_eq]
-  exact arenaPairAt_congr hw (fun a ha => hown_pg a (Or.inr ha)) hp_lt
-
 /-- Updating `mem (L.metaBase + 1) := len'` after `L.io` preserves `Memory.WellFormed`, establishes
 `L.StateInv`, and preserves exact `extractPageUnperm` and paged partner state. -/
 private theorem write_nSide_stateInv {L : SmallEpochLayout} {U V len' slack : ℕ}
@@ -602,7 +561,7 @@ private theorem write_nSide_stateInv {L : SmallEpochLayout} {U V len' slack : �
   have hm1' : Function.update t.mem (L.metaBase + 1) len' (L.metaBase + 1) = len' :=
     Function.update_self ..
   refine ⟨hwf.step (o := .write (L.metaBase + 1) len') ⟨by omega, hfit⟩, ⟨hm0', ?_, ?_⟩,
-    congr_io_preserves_partner hw hio hout⟩
+    L.io.partner_congr_of_outside hw hio hout⟩
   · rw [hm1']
     exact hio'
   · rw [hm1']
@@ -685,7 +644,7 @@ theorem smallEpochInitProg_framedTriple {L : SmallEpochLayout} {U V slack : ℕ}
   dsimp only
   refine ⟨rfl, (hwf.step (o := .write L.metaBase 0) ⟨by omega, h0⟩).step
     (o := .write (L.metaBase + 1) 0) ⟨by simp only [Memory.step]; omega, h0⟩, rfl, ⟨hm0, ?_, ?_⟩,
-    congr_io_preserves_partner hw hio0 hio_eq⟩
+    L.io.partner_congr_of_outside hw hio0 hio_eq⟩
   · rw [hm1, hmem_t]
     exact hio'
   · rw [hm1, hmem_t]

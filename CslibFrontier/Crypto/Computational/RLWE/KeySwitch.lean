@@ -153,6 +153,12 @@ instance {d q : ℕ} : Sub (Ciphertext d q) :=
   ⟨fun c₁ c₂ => ⟨c₁.mask - c₂.mask, c₁.body - c₂.body⟩⟩
 instance {d q : ℕ} : SMul (ZMod q) (Ciphertext d q) :=
   ⟨fun r c => ⟨r • c.mask, r • c.body⟩⟩
+instance {d q : ℕ} [NeZero q] : Fintype (Ciphertext d q) :=
+  Fintype.ofEquiv (Negacyclic (ZMod q) d × Negacyclic (ZMod q) d)
+    { toFun := fun p => ⟨p.1, p.2⟩
+      invFun := fun ct => (ct.mask, ct.body)
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
 
 @[simp] theorem mask_zero {d q : ℕ} : (0 : Ciphertext d q).mask = 0 := rfl
 @[simp] theorem body_zero {d q : ℕ} : (0 : Ciphertext d q).body = 0 := rfl

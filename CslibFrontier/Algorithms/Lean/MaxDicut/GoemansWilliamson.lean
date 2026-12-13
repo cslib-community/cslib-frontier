@@ -91,9 +91,9 @@ omit [Fintype ι] in
 `(arccos ⟪u, w⟫, arccos ⟪u, z⟫, arccos ⟪w, z⟫)` in `Real.DicutAngleSet`. -/
 theorem dicutAngleSet_mem_of_unit {u w z : F} (hu : ‖u‖ = 1) (hw : ‖w‖ = 1) (hz : ‖z‖ = 1) :
     (arccos ⟪u, w⟫, arccos ⟪u, z⟫, arccos ⟪w, z⟫) ∈ Real.DicutAngleSet := by
-  rw [← angle_eq_arccos_inner_of_norm_eq_one hu hw,
-    ← angle_eq_arccos_inner_of_norm_eq_one hu hz,
-    ← angle_eq_arccos_inner_of_norm_eq_one hw hz]
+  rw [← Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hu hw,
+    ← Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hu hz,
+    ← Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hw hz]
   have h4 := angle_le_angle_add_angle u (-z) w
   rw [angle_neg_right, angle_neg_left, angle_comm z w] at h4
   refine Real.mem_dicutAngleSet_iff.2 ⟨angle_nonneg _ _, angle_le_pi _ _,
