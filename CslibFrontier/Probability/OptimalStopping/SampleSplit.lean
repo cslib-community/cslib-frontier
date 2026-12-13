@@ -37,9 +37,12 @@ the first `s` arrivals defines the sample set `sampleSet σ s` and the remaining
 * `Cslib.Probability.OptimalStopping.MatroidSecretary.card_filter_mem_sample_not_mem_sample`:
   exact count `s * (n - s) * (n - 2)!` of arrival orders splitting any two distinct elements across
   the sample boundary.
-* `Cslib.Probability.OptimalStopping.MatroidSecretary.one_fourth_le_prob_split`,
-  `.card_div_four_le_sum_sample`: for `n ≥ 2` and `s = (n + 1) / 2`, any chosen element `a` lands
-  in the sample while a distinct `b` lands after it with probability at least `1 / 4`.
+* `Cslib.Probability.OptimalStopping.MatroidSecretary.one_fourth_le_prob_split`: for `n ≥ 2` and
+  `s = (n + 1) / 2`, any chosen element `a` lands in the sample while a distinct `b` lands after
+  it with probability at least `1 / 4`.
+* `Cslib.Probability.OptimalStopping.MatroidSecretary.card_div_four_le_sum_sample`: for `a ∉ B`
+  and `s = (n + 1) / 2`, the expected count of `B` after the sample while `a` is sampled is
+  at least `|B| / 4`.
 * `Cslib.Probability.OptimalStopping.MatroidSecretary.sampleMax_eq_of_mem_of_le`: uniqueness
   characterization of `sampleMax w S` when an element of `S` achieves the maximum weight.
 
@@ -199,11 +202,10 @@ theorem one_fourth_le_prob_split {a b : α} (hab : a ≠ b) (hn : 2 ≤ Fintype.
   rw [le_div_iff₀ hden]
   cast_linarith only [hle_nat]
 
-/-- Under a uniformly random arrival order of `n ≥ 2` elements with `s = (n + 1) / 2`, the expected
+/-- Under a uniformly random arrival order with sample size `s = (|α| + 1) / 2`, the expected
 number of elements of `B` arriving after the sample, counted only when `a ∉ B` is sampled, is at
 least `|B| / 4`. -/
-theorem card_div_four_le_sum_sample {a : α} {B : Finset α} (ha : a ∉ B)
-    (hn : 2 ≤ Fintype.card α) :
+theorem card_div_four_le_sum_sample {a : α} {B : Finset α} (ha : a ∉ B) :
     (B.card : ℝ) / 4 ≤ ∑ σ : Fin (Fintype.card α) ≃ α,
       (uniformOfFintype (Fin (Fintype.card α) ≃ α) σ).toReal *
         if a ∈ sampleSet σ ((Fintype.card α + 1) / 2) then
@@ -222,7 +224,9 @@ theorem card_div_four_le_sum_sample {a : α} {B : Finset α} (ha : a ∉ B)
         rw [Finset.sum_const, nsmul_eq_mul]
         ring
     _ ≤ _ := Finset.sum_le_sum fun b hb =>
-      (one_fourth_le_prob_split (fun h => ha (by rwa [h])) hn).trans_eq
+      let hab : a ≠ b := fun h => ha (h ▸ hb)
+      (one_fourth_le_prob_split hab
+        ((Finset.card_pair hab).symm.trans_le (Finset.card_le_univ _))).trans_eq
         (toOuterMeasure_toReal_eq_sum_ite _ _)
 
 end Sampling

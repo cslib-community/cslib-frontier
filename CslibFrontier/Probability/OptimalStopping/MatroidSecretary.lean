@@ -718,7 +718,7 @@ theorem sum_le_mul_expectedThresholdPrice (M : Matroid α)
           ((thresholdPriceRun M w σ j₀).filter (t ≤ w ·)).card) :
       (B.card : ℝ) ≤ 4 * ((d + 1 : ℕ) : ℝ) * tpExp M (cntAt t) := by
     have htp : ((d + 1 : ℕ) : ℝ)⁻¹ * ((B.card : ℝ) / 4) ≤ tpExp M (cntAt t) :=
-      (mul_le_mul_of_nonneg_left ((card_div_four_le_sum_sample haB hn).trans
+      (mul_le_mul_of_nonneg_left ((card_div_four_le_sum_sample haB).trans
         (Finset.sum_le_sum fun σ _ => by
           gcongr
           split_ifs with haS
