@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Quantum.QROM.BcsAugment
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
