@@ -7,13 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridProg
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.ViewEncoding
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Tactic.GameHop
@@ -65,9 +65,8 @@ print copy here), not the full theorem (#6045):
 * `Cslib.Crypto.Protocols.MPC.ScheduleFamily`: fixed round skeleton with `(n, d)`-dependent message,
   query, and answer types.
 * `Cslib.Crypto.Protocols.MPC.SubViewWords`, `Cslib.Crypto.Protocols.MPC.encSubViewWords`,
-  `Cslib.Crypto.Protocols.MPC.decSubViewWords`, `Cslib.Crypto.Protocols.MPC.SubProtocolEncoding`:
-  decomposed word-level subprotocol view encodings supporting arbitrary (possibly oracle-hybrid)
-  subprotocols.
+  `Cslib.Crypto.Protocols.MPC.SubProtocolEncoding`: decomposed word-level subprotocol view
+  encodings supporting arbitrary (possibly oracle-hybrid) subprotocols.
 * `Cslib.Crypto.Protocols.MPC.OuterStepsPPT`, `Cslib.Crypto.Protocols.MPC.CompositionSystem`,
   `Cslib.Crypto.Protocols.MPC.CompositionSystem.composedFamily`,
   `Cslib.Crypto.Protocols.MPC.CompositionSystem.Encoding.composedEncoding`: composed protocol
@@ -143,8 +142,8 @@ private noncomputable def decodePiBits (Index : Type) [Fintype Index] (w : List 
 private theorem decodePiBits_encPi (Index : Type) [Fintype Index] (f : Index → List Bool) :
     decodePiBits Index (encPi encBits f) = f := by
   funext i
-  simp only [decodePiBits, encPi_apply, frames_encList, encBits, Function.Embedding.coe_refl,
-    List.map_id, List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.isLt, ↓reduceDIte,
+  simp only [decodePiBits, encPi_apply, frames_encList, List.map_ofFn, Function.comp_def,
+    encBits_apply, List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.isLt, ↓reduceDIte,
     Option.getD_some, Fin.eta, Equiv.symm_apply_apply]
 
 /-- `decodePiBits` is computable in polynomial time. -/
@@ -282,20 +281,6 @@ private theorem detWordExt_param_apply {Desc : Type} {encDesc : Desc ↪ List Bo
     detWordExt hf (encProd encUnary (encProd encDesc encBits) (n, d, encVal n d v)) =
       f ⟨n, d, v⟩ :=
   detWordExt_apply hf ⟨n, d, v⟩
-
-/-- Independent sampling of a `Fin m`-indexed family of PPT word programs under `encPi encBits`. -/
-private theorem isPPTOn_pi_bits {α : Type} {enc : α ↪ List Bool} {m : ℕ}
-    {f : Fin m → α → ProbComp (List Bool)} (hf : ∀ i, IsPPTOn enc encBits (f i)) :
-    IsPPTOn enc (encPi encBits) (fun a => OracleComp.pi fun i => f i a) := by
-  have hconv : ComputableInPolyTime (id : (Fin m → List Bool) → Fin m → List Bool)
-      (encFinFn m encBits) (encPi encBits) := by
-    refine ComputableInPolyTime.pi fun i => ?_
-    have hlist : ComputableInPolyTime (fun v : Fin m → List Bool => List.ofFn v)
-        (encFinFn m encBits) (encList encBits) := ComputableInPolyTime.of_eq fun _ => rfl
-    have hget : ComputableInPolyTime (fun v : Fin m → List Bool => (List.ofFn v).getD i.val [])
-        (encFinFn m encBits) encBits := by polytime
-    exact hget.of_enc_eq fun v => by simp
-  simpa only [id_map] using (IsPPTOn.pi hf).map hconv
 
 /-! ### Part 2: `ScheduleFamily`, slot encodings, and `SubProtocolEncoding` -/
 
@@ -461,10 +446,16 @@ structure SubViewWords where
   /-- The party's encoded received-transcript word. -/
   received : List Bool
 
-/-- Framing encoding and total decoder for `SubViewWords`: `input` and `coins` framed, then
-`received`. -/
-dec_structure encSubViewWords decSubViewWords : SubViewWords where
-  input : Decoder.bits, coins : Decoder.bits, received : Decoder.bits
+/-- Framing encoding for `SubViewWords`: `input` and `coins` framed, then `received`. -/
+enc_structure encSubViewWords : SubViewWords where
+  input : encBits, coins : encBits, received : encBits
+
+/-- Total decoder for `encSubViewWords`. -/
+private def decSubViewWords : Decoder encSubViewWords :=
+  (Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)).map
+    (fun (i, c, r) => ⟨i, c, r⟩)
+    (fun s => (s.input, (s.coins, s.received)))
+    (fun _ => rfl) fun _ => rfl
 
 /-- Decomposed encoding of a subprotocol family `Sub`: encodes public parameters, inputs, outputs,
 coins, and received transcripts separately so composed protocols can embed arbitrary (possibly
@@ -2377,7 +2368,7 @@ private theorem isPPT_composeRoundEnvToSubEnv_choose (E : S.Encoding)
         ((fun s => (E.query (S.sc₁.nthOp j hj)).rep n d s (c.inputs s)), c.state)) <$>
         (S.composeRoundEnvToSubEnv E W₂ f₂ S₂ I hS₂ hComp Z hZ j hj).choose n d) := by
   have _ := hZ.choose
-  have _ := isPPTOn_pi_bits hComp.outerCoins
+  have _ := isPPTOn_of_enc_eq (IsPPTOn.dpi hComp.outerCoins) (encDPi_const_eq_encPi encBits)
   have _ := isPPTOn_choosePrefixWord I (S.subRealWord E W₂ f₂ hComp)
     (S.isPPTOn_subRealWord E W₂ f₂ hComp) E.stepsPPT j hj
   let pairSt (p : ((i : Fin m) → E.input.Rep i) × (Fin m → List Bool)) (i : Fin m) :=
