@@ -55,8 +55,7 @@ model (not Definition 6 of [Canetti2020]).
 * `Cslib.Crypto.Protocols.UC.WordInterface.PortMap.inr`, `.inl`, `.sumLeft`,
   `Cslib.Crypto.Protocols.UC.subNetPortMap`: right-, left-, left-summand-lifting, and
   subroutine-network `PortMap`s.
-* `Cslib.Crypto.Protocols.UC.HandlerCall`, `Cslib.Crypto.Protocols.UC.CertifiedStep`:
-  uncurried handler-activation arguments and the joint strict-oracle-PPT plus additive state-growth
+* `Cslib.Crypto.Protocols.UC.CertifiedStep`: the joint strict-oracle-PPT plus additive state-growth
   predicate for word-level handler branches.
 * `Cslib.Crypto.Protocols.UC.HybridProtocol.IsPPT`: strict-PPT predicate for hybrid protocols in
   this word model.
@@ -182,21 +181,6 @@ private theorem simulate_id_map_query {ιJ ιK α : Type} {K : ιK → Type} (f 
   wordMap_poly := by realize_ppt
   replyMap_poly := by realize_ppt
 
-private theorem computable_sumLeft_map {C₁ C₂ : Type} [Finite C₁] [Finite C₂]
-    (f : C₁ → List Bool → List Bool)
-    (hf : ComputableInPolyTime (fun x : C₁ × List Bool => f x.1 x.2)
-      (encProd (encFinite C₁) encBits) encBits) :
-    ComputableInPolyTime
-      (fun x : (C₁ ⊕ C₂) × List Bool => Sum.elim f (fun _ w => w) x.1 x.2)
-      (encProd (encFinite (C₁ ⊕ C₂)) encBits) encBits := by
-  refine (ComputableInPolyTime.fst (encFinite (C₁ ⊕ C₂)) encBits).finite_cases
-    (branch := fun c (x : (C₁ ⊕ C₂) × List Bool) => Sum.elim f (fun _ w => w) c x.2) fun c => ?_
-  rcases c with c₁ | _
-  · dsimp only [Sum.elim]
-    realize_ppt
-  · dsimp only [Sum.elim]
-    realize_ppt
-
 /-- Library construction (no cited definition): lift a `WordInterface.PortMap` across the left
 summand of a sum interface `iJ.sum iG → iK.sum iG`, leaving the right summand unchanged. -/
 @[expose] def WordInterface.PortMap.sumLeft {ιJ ιK ιG : Type}
@@ -226,10 +210,12 @@ summand of a sum interface `iJ.sum iG → iK.sum iG`, leaving the right summand 
     | .inr _, _ => rfl
   wordMap_poly := by
     simpa only [WordInterface.sum] using
-      computable_sumLeft_map (C₂ := iG.Channel) m.wordMap m.wordMap_poly
+      WordInterface.computable_sum_channel_word m.wordMap_poly
+        (ComputableInPolyTime.snd (encFinite iG.Channel) encBits)
   replyMap_poly := by
     simpa only [WordInterface.sum] using
-      computable_sumLeft_map (C₂ := iG.Channel) m.replyMap m.replyMap_poly
+      WordInterface.computable_sum_channel_word m.replyMap_poly
+        (ComputableInPolyTime.snd (encFinite iG.Channel) encBits)
 
 private theorem adapt_portMap_inr {ιL ιR α : Type} {L : ιL → Type} {R : ιR → Type}
     (iL : WordInterface L) (iR : WordInterface R) (program : ProbOracleComp R α) :
@@ -403,9 +389,7 @@ theorem support_lowerWith_liftSubNet {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ
 
 /-! ### Certified word-level handler steps -/
 
-/-- Library construction (no cited definition): uncurried activation arguments
-`(param, (channel, requestWord), stateWord)` for a word-level machine handler. -/
-abbrev HandlerCall (n : ℕ) (chOut : Type) : Type :=
+private abbrev HandlerCall (n : ℕ) (chOut : Type) : Type :=
   PPTParam n × (chOut × List Bool) × List Bool
 
 private theorem polyBounded_add_tail {n : ℕ} {g : PPTParam n → List Bool → ℕ}
@@ -432,7 +416,7 @@ structure CertifiedStep (cert : PPTCertificate M iJ iE) (iK : WordInterface K)
   /-- Strict oracle-PPT certificate for the uncurried handler branch. -/
   ppt : IsOraclePPTOn (Operation := iK.Channel)
     (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encProd encBits encBits)
-    (fun x : HandlerCall n chOut => step x.1 x.2.1.1 x.2.1.2 x.2.2)
+    (fun x => step x.1 x.2.1.1 x.2.1.2 x.2.2)
   /-- Additive encoded-state length preservation on every supported output. -/
   preserve : ∀ (p : PPTParam n) (ch : chOut) (w : List Bool)
     (s : (M p.secParam p.corrupted).State),
