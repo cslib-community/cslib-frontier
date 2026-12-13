@@ -29,6 +29,8 @@ Mathlib's `FirstOrder.Language.Term` for term rewriting and unification [Jantzen
 * `Cslib.TermRewriting.Context`: single-hole first-order term contexts, instantiating
   `Cslib.HasContext (L.Term α)`.
 * `Cslib.TermRewriting.substComp`: composition of first-order term substitutions.
+* `Cslib.TermRewriting.root`, `Cslib.TermRewriting.children`: the symbol at a term's root and
+  its ordered list of immediate arguments.
 * `Cslib.TermRewriting.termSize`, `Cslib.TermRewriting.termVars`: term node count and variable set.
 
 ## Main results
@@ -107,6 +109,16 @@ theorem prefix_or_prefix_or_disjointPos (p q : Position) :
 @[simp] theorem isVar_func {n : ℕ} (f : L.Functions n) (ts : Fin n → L.Term α) :
     isVar (.func f ts) = false := rfl
 
+/-- The root symbol, distinguishing a variable from a nullary function. -/
+@[expose] def root : L.Term α → α ⊕ (Σ n, L.Functions n)
+  | .var x => .inl x
+  | .func f _ => .inr ⟨_, f⟩
+
+/-- The arguments of an application in order. Variables have no arguments. -/
+@[expose] def children : L.Term α → List (L.Term α)
+  | .var _ => []
+  | .func _ ts => (List.finRange _).map ts
+
 /-- Total number of nodes (variables and function symbols) in a term. -/
 @[expose] def termSize : L.Term α → ℕ
   | .var _ => 1
@@ -116,6 +128,13 @@ theorem prefix_or_prefix_or_disjointPos (p q : Position) :
 
 @[simp] theorem termSize_func {n : ℕ} (f : L.Functions n) (ts : Fin n → L.Term α) :
     termSize (.func f ts) = 1 + ∑ i, termSize (ts i) := rfl
+
+/-- Each argument is strictly smaller than its enclosing application. -/
+theorem termSize_lt_termSize_func {n : ℕ} (f : L.Functions n) (ts : Fin n → L.Term α)
+    (i : Fin n) : termSize (ts i) < termSize (.func f ts) := by
+  rw [termSize_func, Nat.add_comm]
+  exact Nat.lt_succ_of_le (Finset.single_le_sum (f := fun j => termSize (ts j))
+    (fun _ _ => Nat.zero_le _) (Finset.mem_univ i))
 
 /-- Every term has positive size. -/
 theorem termSize_pos (t : L.Term α) : 1 ≤ termSize t := by
@@ -239,14 +258,9 @@ theorem termSize_le_termSize_subst_of_mem_termVars {t : L.Term α} {σ : α → 
   | var y =>
     cases hx
     exact le_rfl
-  | func _ ts ih =>
+  | func f ts ih =>
     obtain ⟨i, hi⟩ := Set.mem_iUnion.mp hx
-    have hle : termSize (σ x) ≤ termSize ((ts i).subst σ) := ih i hi
-    have hsum : termSize ((ts i).subst σ) ≤ ∑ j, termSize ((ts j).subst σ) :=
-      Finset.single_le_sum (f := fun j => termSize ((ts j).subst σ))
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
-    simp only [Term.subst, termSize_func]
-    omega
+    exact (ih i hi).trans (termSize_lt_termSize_func f (fun j => (ts j).subst σ) i).le
 
 /-- Substituting into a non-variable term containing `x` strictly increases the size of `σ x`. -/
 theorem termSize_lt_termSize_subst_of_mem_termVars_of_not_isVar {t : L.Term α} {σ : α → L.Term β}
@@ -254,14 +268,10 @@ theorem termSize_lt_termSize_subst_of_mem_termVars_of_not_isVar {t : L.Term α} 
     termSize (σ x) < termSize (t.subst σ) := by
   cases t with
   | var _ => simp at hnv
-  | func _ ts =>
+  | func f ts =>
     obtain ⟨i, hi⟩ := Set.mem_iUnion.mp hx
-    have hle := termSize_le_termSize_subst_of_mem_termVars (σ := σ) hi
-    have hsum : termSize ((ts i).subst σ) ≤ ∑ j, termSize ((ts j).subst σ) :=
-      Finset.single_le_sum (f := fun j => termSize ((ts j).subst σ))
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
-    simp only [Term.subst, termSize_func]
-    omega
+    exact lt_of_le_of_lt (termSize_le_termSize_subst_of_mem_termVars hi)
+      (termSize_lt_termSize_func f (fun j => (ts j).subst σ) i)
 
 /-! ### Subterm Extraction and Replacement -/
 

@@ -1,0 +1,44 @@
+/-
+Copyright (c) 2026 Win Wang. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Win Wang
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Complexity.Problems.Unification.Completeness
+import CslibFrontier.Computability.Complexity.Problems.Unification.ValidEquivalence
+
+/-!
+# Collected results: logspace P-completeness of explicit finite unifiability
+-/
+
+register_result "explicit-finite-unification-logspace-p-complete" where
+  title := "Explicit finite first-order unifiability is P-complete under logspace reductions"
+  topic := "structural complexity"
+  sources := [
+    { paper := DworkKanellakisMitchell1984,
+      theorem := "Proposition 1 on subterms and Theorem 2 adapted to explicit finite decision",
+      locator := "Sections 2.2 and 4, printed pp. 39 and 45 (PDF pp. 5 and 11)" }
+  ]
+  theorems := [Cslib.Complexity.Unification.logSpaceComplete]
+  corollaries := [
+    Cslib.Complexity.Unification.mem_unifiable_iff_validEquivalence,
+    Cslib.Complexity.Unification.solve_eq_true_iff,
+    Cslib.Complexity.Unification.computableInPolyTime_solve,
+    Cslib.Complexity.Unification.mem_P,
+    Cslib.Complexity.Unification.logSpaceHard,
+    Cslib.Complexity.Unification.mcvToUnification_mem_unifiable_iff,
+    Cslib.Complexity.Unification.computableInLogSpace_mcvToUnification,
+    Cslib.Complexity.Unification.logSpaceReducible_compl_monotoneCircuitValue
+  ]
+  scope := "Logspace many-one P-completeness of deciding unifiability for two explicit \
+    finite terms over one binary constructor and two constants. Each prefix symbol is a \
+    framed binary number. The multitape upper bound uses Horn forward chaining and extends \
+    to any signature with polynomial-time access to the variable tag and function arity."
+  review := .recorded
+  reviewNote := "DKM use RAM conventions and ask for a most general unifier graph on success \
+    (p. 40). This entry concerns the decision question on explicit terms (p. 38). DKM cite \
+    earlier work for membership in P. The Horn proof is specific to this formalization. \
+    The simple DAG and unrestricted cases remain tracked in #16337."
