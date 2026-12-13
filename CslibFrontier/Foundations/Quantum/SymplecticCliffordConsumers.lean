@@ -148,8 +148,8 @@ register (`K ≤ n`). -/
       (hermPauliOp (Pi.single ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ 1, 0) +
        hermPauliOp (Pi.single ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ 1,
          Pi.single ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩ 1))
-  isHermitian i := scaled_sum_single_XY_isHermitian _
-  sq_eq_one i := scaled_sum_single_XY_sq_eq_one _
+  isHermitian _ := scaled_sum_single_XY_isHermitian _
+  sq_eq_one _ := scaled_sum_single_XY_sq_eq_one _
 
 /-- When `n = K`, `magicLocalHamiltonianOn K K le_rfl` is literally `magicLocalHamiltonian K`. -/
 theorem magicLocalHamiltonianOn_self (K : ℕ) :
@@ -468,7 +468,7 @@ theorem checkHamiltonian_hyperbolic_tGate_upper_bound {n K : ℕ} (H : CheckHami
   have hψ_norm : ‖ψ‖ = 1 := (stabilizerNullity_adaptive_le C (1, ψ)
     (by rw [hbranches]; exact List.mem_singleton_self _)).2.1
   have hnorm_m : ‖magicEmbedState n K hKn‖ = 1 :=
-    ((unitaryEquiv (star U)).norm_map _).trans hψ_norm
+    ((unitaryEquiv (star U)).norm_map (magicEmbedState n K hKn)).symm.trans hψ_norm
   have hUψ : pureState (magicEmbedState n K hKn) = U.val * pureState ψ * U.valᴴ := by
     have hU1 : U.val * U.valᴴ = 1 := by
       simpa only [Matrix.star_eq_conjTranspose] using Matrix.mem_unitaryGroup_iff.mp U.property
@@ -479,11 +479,14 @@ theorem checkHamiltonian_hyperbolic_tGate_upper_bound {n K : ℕ} (H : CheckHami
       Matrix.one_mulVec]
   have hfix (i : Fin K) :
       (magicLocalHamiltonianOn n K hKn).checks i *ᵥ (magicEmbedState n K hKn).ofLp =
-        (magicEmbedState n K hKn).ofLp :=
-    scaled_sum_single_XY_mulVec_eq_self _ _ (magicEmbedState_update_ratio hKn i)
+        (magicEmbedState n K hKn).ofLp := by
+    dsimp only [magicLocalHamiltonianOn]
+    exact scaled_sum_single_XY_mulVec_eq_self ⟨i.val, Nat.lt_of_lt_of_le i.isLt hKn⟩
+      (magicEmbedState n K hKn).ofLp (magicEmbedState_update_ratio hKn i)
   have hE : H.energy (C.outputSystemState n 0) = 0 := by
-    rw [hsys, ← H.energy_conj_unitary U (pureState ψ), ← hUψ, hconj,
-      CheckHamiltonian.energy_pureState_eq_zero hfix]
+    rw [hsys, ← H.energy_conj_unitary U (pureState ψ), ← hUψ, hconj]
+    exact @CheckHamiltonian.energy_pureState_eq_zero n K
+      (magicLocalHamiltonianOn n K hKn) (magicEmbedState n K hKn) hfix
   have hFF : H.IsFrustrationFree := by
     have hFF_m : (magicLocalHamiltonianOn n K hKn).IsFrustrationFree :=
       ⟨magicEmbedState n K hKn, hnorm_m, hfix⟩
@@ -751,9 +754,11 @@ private lemma exists_logical_decomp_of_extension {n : ℕ} (C : StabilizerCode n
     C.stab ⊔ Submodule.span (ZMod 2) (Set.range lX ∪ Set.range lZ) = C.centralizer := by
   intro lX lZ
   have horth_gen (p : PauliVec n) (hp : ∀ j, pauliSymp p (stabGen j) = 0) : p ∈ C.centralizer :=
-    fun q hq => Submodule.span_induction (fun _ ⟨j, hj⟩ => hj ▸ hp j) (pauliSymp_zero_right p)
-      (fun _ _ _ _ h1 h2 => by rw [pauliSymp_add_right, h1, h2, add_zero])
-      (fun _ _ _ h1 => by rw [pauliSymp_smul_right, h1, mul_zero]) (hspan.symm ▸ hq)
+    fun q hq => by
+      rw [← hspan] at hq
+      exact Submodule.span_induction (fun _ ⟨j, hj⟩ => hj ▸ hp j) (pauliSymp_zero_right p)
+        (fun _ _ _ _ h1 h2 => by rw [pauliSymp_add_right, h1, h2, add_zero])
+        (fun _ _ _ h1 => by rw [pauliSymp_smul_right, h1, mul_zero]) hq
   have hmemC (i : Fin C.logicalDim) : lX i ∈ C.centralizer ∧ lZ i ∈ C.centralizer :=
     have hne (j : Fin (Module.finrank (ZMod 2) C.stab)) :
         (⟨Module.finrank (ZMod 2) C.stab + i.val, C.add_lt_of_lt_logicalDim i⟩ : Fin n) ≠
@@ -787,7 +792,7 @@ private lemma exists_logical_decomp_of_extension {n : ℕ} (C : StabilizerCode n
     (Submodule.span_le.mpr (Set.union_subset (Set.range_subset_iff.mpr fun i => (hmemC i).1)
       (Set.range_subset_iff.mpr fun i => (hmemC i).2)))
   have hsup := Submodule.finrank_sup_add_finrank_inf_eq C.stab L
-  rw [hinf, finrank_bot, add_zero, hLdim, C.finrank_centralizer_eq] at hsup
+  rw [hinf, finrank_bot, add_zero, hLdim, ← C.finrank_centralizer_eq] at hsup
   exact ⟨hmemC, hinf, Submodule.eq_of_le_of_finrank_eq hle hsup⟩
 
 /-- **Explicit Clifford Encoder for Any `StabilizerCode`:**
