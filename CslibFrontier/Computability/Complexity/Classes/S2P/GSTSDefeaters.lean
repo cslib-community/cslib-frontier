@@ -16,20 +16,11 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Order.Filter.AtTopBot.Defs
 
-import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.CookLevin.Levin
 import CslibFrontier.Computability.Complexity.Problems.SAT.Paddable
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Complexity.Problems.SAT.Relation
 import CslibFrontier.Computability.Complexity.Problems.SAT.Units
-import CslibFrontier.Computability.Complexity.Reduction.Levin
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
-import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Foundations.Data.BitString.Block
-import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.UniformBridge
 import CslibFrontier.Tactic.EncLen
@@ -2088,7 +2079,11 @@ private theorem card_bad_R2_le (V : CNF ℕ × List Bool → Bool) (p : Polynomi
       have hp := polynomial_eval_mono p
         (length_stage2Query_le V p b L k₂ p₂ hφ (e.symm (fun _ => false, rest)) t)
       have h := card_bad_goodEst_le V p _ k₂ p₂ hp
-      rwa [show -(k₂ : ℝ) / 128 = -((L + 6 : ℕ) : ℝ) by simp only [k₂]; push_cast; ring] at h
+      have hk₂_cast : -(k₂ : ℝ) / 128 = -((L + 6 : ℕ) : ℝ) := by
+        simp only [k₂]
+        push_cast
+        ring
+      rwa [hk₂_cast] at h
     have hcard_rest : (Fintype.card ({s : Fin numPools // s ≠ t} → BitString poolBits) : ℝ) =
         (2 : ℝ) ^ (2 * L * poolBits) := by
       have hsub_card : Fintype.card {s : Fin numPools // s ≠ t} = 2 * L := by
@@ -2106,9 +2101,13 @@ private theorem card_bad_R2_le (V : CNF ℕ × List Bool → Bool) (p : Polynomi
             (2 * (2 : ℝ) ^ poolBits * Real.exp (-((L + 6 : ℕ) : ℝ))) := by
           simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
       _ = 2 * (2 : ℝ) ^ (numPools * poolBits) * Real.exp (-((L + 6 : ℕ) : ℝ)) := by
-          rw [hcard_rest, show (2 : ℝ) ^ (numPools * poolBits) =
-              (2 : ℝ) ^ (2 * L * poolBits) * (2 : ℝ) ^ poolBits by
-            rw [← pow_add]; congr 1; simp only [numPools]; ring]
+          have hexp : (2 : ℝ) ^ (numPools * poolBits) =
+              (2 : ℝ) ^ (2 * L * poolBits) * (2 : ℝ) ^ poolBits := by
+            rw [← pow_add]
+            congr 1
+            simp only [numPools]
+            ring
+          rw [hcard_rest, hexp]
           ring
   have htotal : (bad.card : ℝ) ≤
       ((2 * L + 1 : ℕ) : ℝ) * (2 * Real.exp (-((L + 6 : ℕ) : ℝ))) *
@@ -2534,22 +2533,22 @@ private theorem randTripleOf_good (V : CNF ℕ × List Bool → Bool) (p : Polyn
       have hg_cur : GoodEst V p k₂ p₂ (List.ofFn (P tcur)) (pinCNF φ (β.take i)) := by
         have h := hR₂ tcur
         rwa [hqcur] at h
-      have hgood_ch : ∀ (bit : Bool) (hidx : cond bit (2 * i + 1) (2 * i + 2) < numPools),
+      have hgood_ch (bit : Bool) :
           GoodEst V p k₂ p₂
             (Cslib.BitString.listBlock poolBits (List.ofFn R₂)
               (cond bit (2 * i + 1) (2 * i + 2)))
-            (pinCNF φ (β.take i ++ [bit])) := fun bit hidx => by
+            (pinCNF φ (β.take i ++ [bit])) := by
+        have hidx : cond bit (2 * i + 1) (2 * i + 2) < numPools := by
+          cases bit <;> simp only [Bool.cond_false, Bool.cond_true] <;> omega
         have h := hR₂ ⟨cond bit (2 * i + 1) (2 * i + 2), hidx⟩
         rw [stage2Query_child V p bstar L k₂ p₂ φ P i bit hidx, hR₂_eq, ← htake_eq] at h
         rwa [hslice_eq ⟨cond bit (2 * i + 1) (2 * i + 2), hidx⟩]
       have hg_t : GoodEst V p k₂ p₂
           (Cslib.BitString.listBlock poolBits (List.ofFn R₂) (2 * i + 1))
-          (pinCNF φ (β.take i ++ [true])) := by
-        simpa only [Bool.cond_true] using hgood_ch true (by simp only [Bool.cond_true]; omega)
+          (pinCNF φ (β.take i ++ [true])) := hgood_ch true
       have hg_f : GoodEst V p k₂ p₂
           (Cslib.BitString.listBlock poolBits (List.ofFn R₂) (2 * i + 2))
-          (pinCNF φ (β.take i ++ [false])) := by
-        simpa only [Bool.cond_false] using hgood_ch false (by simp only [Bool.cond_false]; omega)
+          (pinCNF φ (β.take i ++ [false])) := hgood_ch false
       by_cases hsat : pinCNF φ (β.take i) ∈ SAT
       · rcases (pinCNF_mem_SAT_iff_or φ (β.take i)).1 hsat with hsf | hst
         · exact Or.inr (Or.inl (err_gt_sixth_of_goodEst_ne V p hk₂_pos hg_f
