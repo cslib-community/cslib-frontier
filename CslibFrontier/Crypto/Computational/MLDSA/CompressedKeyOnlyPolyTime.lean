@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Crypto.Computational.LWE.Module.Native
 public import CslibFrontier.Crypto.Computational.MLDSA.CompressedKeyOnly
+public import CslibFrontier.Crypto.Computational.SIS.Native
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Computational.LWE.Module.Native
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 
@@ -156,8 +156,8 @@ theorem encodeIntVec_injective {k n : ℕ} : Function.Injective (encodeIntVec (k
   List.ofFn fun i => List.ofFn fun j => h i j
 
 /-- Convert a module matrix `Fin k → Fin ℓ → Fin n → ZMod q` to row-major residue lists. -/
-private def compressedMatrixResidues {k ℓ n q : ℕ} (A : Matrix (Fin k) (Fin ℓ) (Fin n → ZMod q)) :
-    List (List (List ℕ)) :=
+private abbrev compressedMatrixResidues {k ℓ n q : ℕ}
+    (A : Matrix (Fin k) (Fin ℓ) (Fin n → ZMod q)) : List (List (List ℕ)) :=
   List.ofFn fun i => polyVecResidues (A i)
 
 /-- Residue-list image of a typed compressed forgery `(msg, σ)`. -/
@@ -675,73 +675,6 @@ private theorem computable_ofCompressedForgeryResidues {P : α → Params} {d : 
       input encSelfTargetCandidateResidues := by
   polytime [ofCompressedForgeryResidues, compressedForgeryLowPartResidues]
 
-@[local fun_prop]
-private theorem computable_input_secParam {P : ℕ → Params} [∀ κ, NeZero (P κ).q] :
-    ComputableInPolyTime
-      (fun x : ModuleLWE.Input (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
-          (fun κ => (P κ).q) => x.secParam)
-      (ModuleLWE.encInput (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
-        (fun κ => (P κ).q)) encUnary :=
-  (ComputableInPolyTime.fst encUnary encBits).comp
-    (ComputableInPolyTime.of_eq (f := ModuleLWE.Input.words) fun _ => rfl)
-
-private theorem computable_input_sampleDecoded {P : ℕ → Params} [∀ κ, NeZero (P κ).q] :
-    ComputableInPolyTime
-      (fun x : ModuleLWE.Input (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
-          (fun κ => (P κ).q) =>
-        ModuleLWE.sampleDecoder.decode (ModuleLWE.encodeSample (x.matrix, x.target)))
-      (ModuleLWE.encInput (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
-        (fun κ => (P κ).q)) (encProd encBits (encList encNat)) := by
-  have hwords : ComputableInPolyTime
-      (fun x : ModuleLWE.Input (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
-          (fun κ => (P κ).q) => (x.secParam, ModuleLWE.encodeSample (x.matrix, x.target)))
-      (ModuleLWE.encInput (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
-        (fun κ => (P κ).q)) (encProd encUnary encBits) :=
-    ComputableInPolyTime.of_eq (f := ModuleLWE.Input.words) fun _ => rfl
-  have _ := hwords.snd'
-  polytime
-
-@[local fun_prop]
-private theorem computable_input_matrixResidues {P : ℕ → Params} [∀ κ, NeZero (P κ).q]
-    (hP : ComputableInPolyTime P encUnary encCompressedParams) :
-    ComputableInPolyTime
-      (fun x : ModuleLWE.Input (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
-          (fun κ => (P κ).q) => compressedMatrixResidues x.matrix)
-      (ModuleLWE.encInput (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
-        (fun κ => (P κ).q)) encCompressedMatrixResidues := by
-  have hdec := computable_input_sampleDecoded (P := P)
-  refine (by polytime : ComputableInPolyTime
-      (fun x : ModuleLWE.Input (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
-          (fun κ => (P κ).q) =>
-        ModuleLWE.entryResidues (P x.secParam).k (P x.secParam).ℓ (P x.secParam).n
-          ((Decoder.list (Decoder.list Decoder.nat)).decode
-            (ModuleLWE.sampleDecoder.decode (ModuleLWE.encodeSample (x.matrix, x.target))).1))
-      (ModuleLWE.encInput (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
-        (fun κ => (P κ).q)) encCompressedMatrixResidues).of_enc_eq
-    fun x => congrArg encCompressedMatrixResidues ?_
-  simpa only [ModuleLWE.encodeSample, ModuleLWE.sampleDecoder.decode_enc,
-    compressedMatrixResidues] using (ModuleLWE.entryResidues_encodeMatrix x.matrix).symm
-
-@[local fun_prop]
-private theorem computable_input_targetResidues {P : ℕ → Params} [∀ κ, NeZero (P κ).q]
-    (hP : ComputableInPolyTime P encUnary encCompressedParams) :
-    ComputableInPolyTime
-      (fun x : ModuleLWE.Input (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
-          (fun κ => (P κ).q) => polyVecResidues x.target)
-      (ModuleLWE.encInput (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
-        (fun κ => (P κ).q)) encPolyVecResidues := by
-  have hdec := computable_input_sampleDecoded (P := P)
-  refine (by polytime : ComputableInPolyTime
-      (fun x : ModuleLWE.Input (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
-          (fun κ => (P κ).q) =>
-        ModuleLWE.chunkResidues (P x.secParam).k (P x.secParam).n
-          (ModuleLWE.sampleDecoder.decode (ModuleLWE.encodeSample (x.matrix, x.target))).2)
-      (ModuleLWE.encInput (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
-        (fun κ => (P κ).q)) encPolyVecResidues).of_enc_eq
-    fun x => congrArg encPolyVecResidues ?_
-  simpa only [ModuleLWE.encodeSample, ModuleLWE.sampleDecoder.decode_enc] using
-    (ModuleLWE.chunkResidues_flattenPolyVec x.target).symm
-
 end PolyTimeHelpers
 
 /-! ### Direct strict-PPT certificates for both reductions -/
@@ -755,9 +688,6 @@ attribute [local fun_prop]
   computable_inBallResidues
   computable_useHintVecResidues
   computable_ofCompressedForgeryResidues
-  computable_input_secParam
-  computable_input_matrixResidues
-  computable_input_targetResidues
 
 private def compressedVerifyPost (d : ℕ → ℕ) (H : CompressedHashFamily P)
     (x : ModuleLWE.Input (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
@@ -780,15 +710,16 @@ private theorem computable_compressedVerifyPost {d : ℕ → ℕ} {H : Compresse
     (fun κ => (P κ).q)
   let encIn := ModuleLWE.encInput (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
     (fun κ => (P κ).q)
-  have _ := computable_input_matrixResidues hP
-  have _ := computable_input_targetResidues hP
   have hw₁List : ComputableInPolyTime
       (fun p : In × CompressedForgeryResidues =>
         useHintVecResidues (P p.1.secParam) (d p.1.secParam)
           (compressedMatrixResidues p.1.matrix) (polyVecResidues p.1.target) p.2)
       (encProd encIn encCompressedForgeryResidues) encCompressedIntVec :=
-    computable_useHintVecResidues (by polytime) (by polytime) (by polytime) (by polytime)
-      (by polytime)
+    computable_useHintVecResidues (by polytime) (by polytime)
+      (ModuleLWE.Input.computableInPolyTime_matrixResidues
+        (ComputableInPolyTime.fst encIn encCompressedForgeryResidues)
+        (by polytime) (by polytime) (by polytime))
+      (by polytime) (by polytime)
   have hw₁Word : ComputableInPolyTime
       (fun p : In × CompressedForgeryResidues =>
         encodeIntVec (ofIntVecList (P p.1.secParam).k (P p.1.secParam).n
@@ -844,13 +775,15 @@ theorem isPPT_compressedSelfTargetReduction {d : ℕ → ℕ} {adv : CompressedF
       (fun κ => (P κ).q)) (f : CompressedForgeryResidues) : SelfTargetCandidateResidues :=
     ofCompressedForgeryResidues (P x.secParam) (d x.secParam)
       (compressedMatrixResidues x.matrix) (polyVecResidues x.target) f
-  have _ := computable_input_matrixResidues hP
-  have _ := computable_input_targetResidues hP
   have hpost : ComputableInPolyTime (fun p => post p.1 p.2)
       (encProd (ModuleLWE.encInput (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
         (fun κ => (P κ).q)) encCompressedForgeryResidues) encSelfTargetCandidateResidues :=
-    computable_ofCompressedForgeryResidues (by polytime) (by polytime) (by polytime) (by polytime)
-      (by polytime)
+    computable_ofCompressedForgeryResidues (by polytime) (by polytime)
+      (ModuleLWE.Input.computableInPolyTime_matrixResidues
+        (ComputableInPolyTime.fst (ModuleLWE.encInput (fun κ => (P κ).k) (fun κ => (P κ).ℓ)
+          (fun κ => (P κ).n) (fun κ => (P κ).q)) encCompressedForgeryResidues)
+        (by polytime) (by polytime) (by polytime))
+      (by polytime) (by polytime)
   refine (hadv.map_with hpost).congr fun x => ?_
   simp only [compressedSelfTargetReduction, post, Functor.map_map, ProbComp.eval_map,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind]

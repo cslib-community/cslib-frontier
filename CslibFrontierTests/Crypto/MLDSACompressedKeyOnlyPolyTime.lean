@@ -7,18 +7,18 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Crypto.Computational.LWE.Module.Native
 import CslibFrontier.Crypto.Computational.MLDSA.CompressedKeyOnlyPolyTime
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tests for strict-PPT compressed ML-DSA key-only reductions
 
-Direct strict-PPT instantiations on both a constant toy family and a growing exponential-modulus
-parameter family with input-reading hash and forger witnesses, satisfiability of the asymptotic
-theorems, and nonvacuity (`not_fixedHashSelfTargetMSIS_constZero`) for
+Direct strict-PPT instantiations on a growing exponential-modulus parameter family with
+input-reading hash and forger witnesses, satisfiability of the asymptotic theorems on a constant
+toy family, and nonvacuity (`not_fixedHashSelfTargetMSIS_constZero`) for
 `CslibFrontier.Crypto.Computational.MLDSA.CompressedKeyOnlyPolyTime`.
 -/
 
@@ -29,7 +29,7 @@ namespace CslibFrontierTests.Crypto.MLDSACompressedKeyOnlyPolyTime
 open Cslib Cslib.Crypto Cslib.Crypto.MLDSA Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### 1. Constant toy PPT certificates and satisfiability -/
+/-! ### 1. Constant toy setup for asymptotic satisfiability -/
 
 private abbrev toyParams : Params where
   n := 2
@@ -66,22 +66,6 @@ private def toyForger : CompressedForger constToyParams := fun _ _ => pure ([], 
 private theorem toyForger_isPPT : toyForger.IsPPT :=
   (ComputableInPolyTime.const (CompressedForgeryResidues.ofTyped ([], toySig))).isPPTOn.congr
     fun _ => rfl
-
-/-- Direct uniform strict-PPT instantiation of `compressedForgeryDistinguisher` on toy
-parameters. -/
-theorem toy_distinguisher_isPPT :
-    ModuleLWE.Distinguisher.IsPPT fun κ =>
-      compressedForgeryDistinguisher (constToyParams κ) 2 (constZeroHash κ) (toyForger κ) :=
-  isPPT_compressedForgeryDistinguisher (ComputableInPolyTime.const toyParams)
-    (ComputableInPolyTime.const 2) constZeroHash_isPolyTime toyForger_isPPT
-
-/-- Direct uniform strict-PPT instantiation of `compressedSelfTargetReduction` on toy
-parameters. -/
-theorem toy_selfTargetReduction_isPPT :
-    CompressedSelfTargetSolver.IsPPT fun κ =>
-      compressedSelfTargetReduction (constToyParams κ) 2 (toyForger κ) :=
-  isPPT_compressedSelfTargetReduction (ComputableInPolyTime.const toyParams)
-    (ComputableInPolyTime.const 2) toyForger_isPPT
 
 /-! ### 2. Input-reading witnesses across a growing exponential-modulus parameter family -/
 
@@ -217,50 +201,14 @@ theorem growingForger_isPPT : growingForger.IsPPT := by
   let encIn := ModuleLWE.encInput
     (fun κ => (growingParams κ).k) (fun κ => (growingParams κ).ℓ)
     (fun κ => (growingParams κ).n) (fun κ => (growingParams κ).q)
-  have hwords : ComputableInPolyTime
-      (fun x : ModuleLWE.Input
-          (fun κ => (growingParams κ).k) (fun κ => (growingParams κ).ℓ)
-          (fun κ => (growingParams κ).n) (fun κ => (growingParams κ).q) =>
-        (x.secParam, ModuleLWE.encodeSample (x.matrix, x.target)))
-      encIn (encProd encUnary encBits) :=
-    ComputableInPolyTime.of_eq (f := ModuleLWE.Input.words) fun _ => rfl
-  have _ := hwords.fst'
-  have _ := hwords.snd'
-  have hsample : ComputableInPolyTime
-      (fun x : ModuleLWE.Input
-          (fun κ => (growingParams κ).k) (fun κ => (growingParams κ).ℓ)
-          (fun κ => (growingParams κ).n) (fun κ => (growingParams κ).q) =>
-        ModuleLWE.sampleDecoder.decode (ModuleLWE.encodeSample (x.matrix, x.target)))
-      encIn (encProd encBits (encList encNat)) := by
-    polytime
-  have hA : ComputableInPolyTime
-      (fun x : ModuleLWE.Input
-          (fun κ => (growingParams κ).k) (fun κ => (growingParams κ).ℓ)
-          (fun κ => (growingParams κ).n) (fun κ => (growingParams κ).q) =>
-        ModuleLWE.entryResidues (growingParams x.secParam).k (growingParams x.secParam).ℓ
-          (growingParams x.secParam).n
-          ((Decoder.list (Decoder.list Decoder.nat)).decode
-            (ModuleLWE.sampleDecoder.decode (ModuleLWE.encodeSample (x.matrix, x.target))).1))
-      encIn (encList encPolyVecResidues) := by
-    polytime
-  have ht : ComputableInPolyTime
-      (fun x : ModuleLWE.Input
-          (fun κ => (growingParams κ).k) (fun κ => (growingParams κ).ℓ)
-          (fun κ => (growingParams κ).n) (fun κ => (growingParams κ).q) =>
-        ModuleLWE.chunkResidues (growingParams x.secParam).k (growingParams x.secParam).n
-          (ModuleLWE.sampleDecoder.decode (ModuleLWE.encodeSample (x.matrix, x.target))).2)
-      encIn encPolyVecResidues := by
-    polytime
+  have _ := ModuleLWE.Input.computableInPolyTime_matrixResidues
+    (ComputableInPolyTime.id' (encIn := encIn)) (by polytime) (by polytime) (by polytime)
   have hdet : ComputableInPolyTime
       (fun x : ModuleLWE.Input
           (fun κ => (growingParams κ).k) (fun κ => (growingParams κ).ℓ)
           (fun κ => (growingParams κ).n) (fun κ => (growingParams κ).q) =>
-        let A := ModuleLWE.entryResidues (growingParams x.secParam).k (growingParams x.secParam).ℓ
-          (growingParams x.secParam).n
-          ((Decoder.list (Decoder.list Decoder.nat)).decode
-            (ModuleLWE.sampleDecoder.decode (ModuleLWE.encodeSample (x.matrix, x.target))).1)
-        let t := ModuleLWE.chunkResidues (growingParams x.secParam).k (growingParams x.secParam).n
-          (ModuleLWE.sampleDecoder.decode (ModuleLWE.encodeSample (x.matrix, x.target))).2
+        let A := List.ofFn fun i => polyVecResidues (x.matrix i)
+        let t := polyVecResidues x.target
         CompressedForgeryResidues.mk
           (t.map fun poly => decide (poly.getD 0 0 = 0))
           ((List.range (growingParams x.secParam).k).map fun i => (A.getD i []).getD i [])
@@ -271,9 +219,7 @@ theorem growingForger_isPPT : growingForger.IsPPT := by
   refine hdet.isPPTOn.congr fun x => ?_
   simp only [growingForger, Functor.map, ProbComp.eval_pure]
   congr 1
-  apply CompressedForgeryResidues.ext <;> simp only [CompressedForgeryResidues.ofTyped,
-    ModuleLWE.encodeSample, ModuleLWE.sampleDecoder.decode_enc,
-    ModuleLWE.entryResidues_encodeMatrix, ModuleLWE.chunkResidues_flattenPolyVec]
+  apply CompressedForgeryResidues.ext <;> simp only [CompressedForgeryResidues.ofTyped]
   · simp [polyVecResidues, polyResidues, List.map_ofFn, Function.comp_def,
       List.getD_eq_getElem?_getD, growingParams]
   · refine List.ext_getElem (by simp [polyVecResidues, growingParams]) fun i hi _ => ?_
