@@ -17,6 +17,7 @@ public import CslibFrontier.Foundations.Algebra.Negacyclic.Monomial
 public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Data.ZMod.Basic
 
+import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -133,8 +134,9 @@ independent of the epoch-rotation degree `d`. It is the server answer `D *ᵥ c_
 theorem dotProduct_query_eq_epochAnswer {B d' m_col d : ℕ} (q p : ℕ)
     (s_int : Negacyclic ℤ d) (D : Fin B → Fin d' → Fin m_col → ZMod p)
     (A : Matrix (Fin m_col) (Fin d) (ZMod q)) (H : Fin B → Fin d' → Fin d → ZMod q)
-    (hH : ∀ b i t, H b i t = ∑ c : Fin m_col, ((D b i c).val : ZMod q) * A c t)
-    (e_k : Fin m_col → ℤ) (j : Fin m_col) (k : Fin d) (b : Fin B) (i : Fin d') :
+    (b : Fin B) (i : Fin d')
+    (hH : ∀ t : Fin d, H b i t = ∑ c : Fin m_col, ((D b i c).val : ZMod q) * A c t)
+    (e_k : Fin m_col → ℤ) (j : Fin m_col) (k : Fin d) :
     let c_k : Fin m_col → ZMod q := fun c =>
       (A *ᵥ epochSecret (castPoly (q := q) s_int) k) c + (e_k c : ZMod q) +
         ((q / p : ℕ) : ZMod q) * (Pi.single (M := fun _ => ZMod q) j (1 : ZMod q) c)
@@ -473,43 +475,42 @@ theorem cmuxRowSelector_deterministic_correct {d' Q p v bDec ℓ qA qB B_rgsw B_
       (negacyclicMonomial (2 * d' - lStar.val)) C_mono e0_m e1_m)
     (he0_m : ∀ j i, |(e0_m j).coeffs i| ≤ B_rgsw)
     (he1_m : ∀ j i, |(e1_m j).coeffs i| ≤ B_rgsw)
-    (cols : Fin (2 ^ v) → Negacyclic (ZMod p) d') (C : Fin (2 ^ v) → Ciphertext d' Q)
-    (e_in : Fin (2 ^ v) → Negacyclic ℤ d')
-    (hC : ∀ b : Fin (2 ^ v),
-      (C b).phase (castPoly (q := Q) z_int) =
-        (BFV.delta Q p : ZMod Q) • castPoly (q := Q) (BFV.plainLift (cols b)) + castPoly (e_in b))
-    (hein : ∀ (b : Fin (2 ^ v)) (l : Fin d'), |(e_in b).coeffs l| ≤ B_in)
+    (C : Fin (2 ^ v) → Ciphertext d' Q) (colStar : Negacyclic (ZMod p) d')
+    (e_in : Negacyclic ℤ d')
+    (hC : (C bStar).phase (castPoly (q := Q) z_int) =
+      (BFV.delta Q p : ZMod Q) • castPoly (q := Q) (BFV.plainLift colStar) + castPoly e_in)
+    (hein : ∀ l : Fin d', |e_in.coeffs l| ≤ B_in)
     (hnoise : 2 * p * (B_in + cmuxRowNoiseBound d' v bDec ℓ B_rgsw Q qA qB B_z) +
       2 * (p - 1) * (Q % p) < Q) :
     cmuxRowDecode lStar.pos.ne' (castPoly (q := Q) z_int)
         (cmuxRowSelect v bDec ℓ qA qB sel C_mono C) =
-      (cols bStar).coeffs lStar := by
+      colStar.coeffs lStar := by
   have hQ_pos : 0 < Q := by omega
   let : NeZero Q := ⟨hQ_pos.ne'⟩
   let z := castPoly (q := Q) z_int
   let μ : Negacyclic (ZMod Q) d' :=
-    (BFV.delta Q p : ZMod Q) • castPoly (q := Q) (BFV.plainLift (cols bStar))
+    (BFV.delta Q p : ZMod Q) • castPoly (q := Q) (BFV.plainLift colStar)
   obtain ⟨e_cmux, hcmux_ph, hcmux_bd⟩ := cmuxTree_correct_and_noise_le bDec ℓ B_rgsw v hQ_dec z
     bStar sel e0_sel e1_sel hsel he0_sel he1_sel C
   have h1 : d' / d' = 1 := Nat.div_self lStar.pos
   have hcmux_slot : (cmuxTree bDec ℓ v sel C).phase z =
       (∑ r : Fin d', ∑ w : Fin (d' / d'),
         μ.coeffs ⟨r.val * (d' / d') + w.val, RLWE.strided_lt r w⟩ •
-          negacyclicMonomial (r.val * (d' / d') + w.val)) + castPoly (e_in bStar + e_cmux) := by
-    rw [hcmux_ph, hC bStar, map_add, ← add_assoc,
+          negacyclicMonomial (r.val * (d' / d') + w.val)) + castPoly (e_in + e_cmux) := by
+    rw [hcmux_ph, hC, map_add, ← add_assoc,
       ← RLWE.ofCoeffs_eq_sum_strided (t := d') μ.coeffs fun i hi => by
         rw [h1, mul_one] at hi
         exact absurd hi (not_le_of_gt i.isLt)]
-  have hcmux_bd' : ∀ l : Fin d', |(e_in bStar + e_cmux).coeffs l| ≤
+  have hcmux_bd' : ∀ l : Fin d', |(e_in + e_cmux).coeffs l| ≤
       B_in + v * (2 * ℓ * d' * (2 ^ bDec - 1 : ℕ) * B_rgsw) := fun l => by
     rw [Negacyclic.coeffs_add, Pi.add_apply]
-    exact (abs_add_le _ _).trans (add_le_add (hein bStar l) (hcmux_bd l))
+    exact (abs_add_le _ _).trans (add_le_add (hein l) (hcmux_bd l))
   let zero1 : Fin (d' / d') := ⟨0, h1 ▸ Nat.zero_lt_one⟩
   obtain ⟨hfold_ph, hfold_bd⟩ := rgswExternalProduct_monomialFold_correct bDec ℓ B_rgsw
     (B_in + v * (2 * ℓ * d' * (2 ^ bDec - 1 : ℕ) * B_rgsw)) hQ_dec z lStar C_mono e0_m e1_m
     (by simpa [h1] using hmono) he0_m he1_m (cmuxTree bDec ℓ v sel C)
     (fun r w => μ.coeffs ⟨r.val * (d' / d') + w.val, RLWE.strided_lt r w⟩)
-    (e_in bStar + e_cmux) hcmux_slot hcmux_bd'
+    (e_in + e_cmux) hcmux_slot hcmux_bd'
   let ct_fold := rgswExternalProduct bDec ℓ C_mono (cmuxTree bDec ℓ v sel C)
   obtain ⟨hms_ph, hms_bd⟩ := asymModSwitch_phase_error_le (qA := qA) (qB := qB)
     hQ_pos hqA hqB z_int hz ct_fold
@@ -519,13 +520,13 @@ theorem cmuxRowSelector_deterministic_correct {d' Q p v bDec ℓ qA qB B_rgsw B_
   have hidx_eq : (⟨lStar.val * (d' / d') + zero1.val, RLWE.strided_lt lStar zero1⟩ : Fin d') =
       lStar := Fin.ext (by simp [zero1, h1])
   have hmu_lstar : μ.coeffs lStar =
-      ((((Q / p : ℕ) : ℤ) * (((cols bStar).coeffs lStar).val : ℤ) : ℤ) : ZMod Q) := by
+      ((((Q / p : ℕ) : ℤ) * ((colStar.coeffs lStar).val : ℤ) : ℤ) : ZMod Q) := by
     simp only [μ, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, coeffs_mapPoly,
       Int.coe_castRingHom, BFV.coeffs_plainLift, BFV.delta, Int.cast_mul, Int.cast_natCast]
-  have hM : |(((cols bStar).coeffs lStar).val : ℤ)| ≤ (p - 1 : ℕ) := by
+  have hM : |((colStar.coeffs lStar).val : ℤ)| ≤ (p - 1 : ℕ) := by
     rw [abs_of_nonneg (Int.natCast_nonneg _)]
     exact_mod_cast Nat.le_sub_one_of_lt (ZMod.val_lt _)
-  have he : |(negacyclicMonomial (2 * d' - lStar.val * (d' / d')) * (e_in bStar + e_cmux) +
+  have he : |(negacyclicMonomial (2 * d' - lStar.val * (d' / d')) * (e_in + e_cmux) +
         rgswExtNoise bDec ℓ (cmuxTree bDec ℓ v sel C) e0_m e1_m).coeffs zeroD +
       (asymModSwitchPhaseError qA qB z_int ct_fold).coeffs zeroD| ≤
       (B_in + cmuxRowNoiseBound d' v bDec ℓ B_rgsw Q qA qB B_z : ℕ) := by
@@ -534,7 +535,7 @@ theorem cmuxRowSelector_deterministic_correct {d' Q p v bDec ℓ qA qB B_rgsw B_
     dsimp only [cmuxRowNoiseBound]
     push_cast at hf hm ⊢
     linarith [abs_add_le
-      ((negacyclicMonomial (2 * d' - lStar.val * (d' / d')) * (e_in bStar + e_cmux) +
+      ((negacyclicMonomial (2 * d' - lStar.val * (d' / d')) * (e_in + e_cmux) +
         rgswExtNoise bDec ℓ (cmuxTree bDec ℓ v sel C) e0_m e1_m).coeffs zeroD)
       ((asymModSwitchPhaseError qA qB z_int ct_fold).coeffs zeroD)]
   rw [cmuxRowDecode, cmuxRowSelect]
@@ -632,7 +633,7 @@ theorem cmuxRowSelector_correct (m' v Q p bDec ℓ qA qB B_rgsw B_z B_in : ℕ)
     cmuxRowSelector_query_support_valid zSamp eSamp he z_int bStar lStar q_row hq
   exact cmuxRowSelector_deterministic_correct hQ_dec hqA hqB z_int
     (hz z_int hz0) bStar lStar q_row.1 e0_s e1_s hvalid_s he0_s he1_s q_row.2 e0_m e1_m hvalid_m
-    he0_m he1_m cols C e_in hC hein hnoise
+    he0_m he1_m C (cols bStar) (e_in bStar) (hC bStar) (hein bStar) hnoise
 
 /-- Concrete non-vacuity witness (`d = 2, m_col = 3, d' = 2, r = 1, q = 32, p = 2, Q = 65537`)
 with signed secret `s_int = 1 - X` and `m_col ≠ d`, exercising
@@ -660,7 +661,7 @@ private example :
       (pure (Negacyclic.ofCoeffs ![1, -1]))).CorrectWithNoiseBound 0 := by
   intro s_int D A H e_k
   refine ⟨fun b i =>
-      dotProduct_query_eq_epochAnswer 32 2 s_int D A H (fun _ _ _ => rfl) e_k 2 1 b i,
+      dotProduct_query_eq_epochAnswer 32 2 s_int D A H b i (fun _ => rfl) e_k 2 1,
     ?_, ?_⟩
   · obtain ⟨η, hmod, _, hbd⟩ := hintRounding_error_le (B := 2) (d' := 2) (m_col := 3) (d := 2)
       (r := 1) (q := 32) (p := 2) (B_De := 1) (by decide) (by decide) s_int D H e_k
