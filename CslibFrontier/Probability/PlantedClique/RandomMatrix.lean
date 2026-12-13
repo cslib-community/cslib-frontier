@@ -12,9 +12,10 @@ public import CslibFrontier.Probability.PlantedClique.Model
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 import CslibFrontier.Probability.BitString.Rademacher.Tail
 import CslibFrontier.Foundations.Analysis.Normed.FiniteNet
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.Hermitian
 import Mathlib.Data.NNRat.BigOperators
-import Mathlib.Tactic.Linarith
 
 /-!
 # The spectral norm of planted-clique noise
@@ -67,8 +68,7 @@ private theorem sum_quadraticCoeff_sq_le {n : ℕ} (S : Finset (Fin n))
     ∑ p, quadraticCoeff S x p ^ 2 ≤ 2 := by
   have hswap : (∑ p : Fin n × Fin n, quadraticCoeff S x p.swap ^ 2) =
       ∑ p, quadraticCoeff S x p ^ 2 := by
-    rw [Fintype.sum_prod_type, Fintype.sum_prod_type, sum_comm]
-    rfl
+    sum_ring [Fintype.sum_prod_type, Prod.swap_prod_mk]
   have hpair (p : Fin n × Fin n) :
       quadraticCoeff S x p ^ 2 + quadraticCoeff S x p.swap ^ 2 ≤
         4 * ((x p.1) ^ 2 * (x p.2) ^ 2) := by
@@ -86,14 +86,11 @@ private theorem sum_quadraticCoeff_sq_le {n : ℕ} (S : Finset (Fin n))
     calc
       2 * (∑ p, quadraticCoeff S x p ^ 2) =
           ∑ p, (quadraticCoeff S x p ^ 2 + quadraticCoeff S x p.swap ^ 2) := by
-        rw [sum_add_distrib, hswap]
-        ring
+        sum_ring [hswap]
       _ ≤ ∑ p : Fin n × Fin n, 4 * ((x p.1) ^ 2 * (x p.2) ^ 2) :=
         sum_le_sum fun p _ => hpair p
       _ = 4 * (‖x‖ ^ 2 * ‖x‖ ^ 2) := by
-        rw [← mul_sum, Fintype.sum_prod_type]
-        simp_rw [← mul_sum]
-        rw [← sum_mul, ← EuclideanSpace.real_norm_sq_eq]
+        sum_ring [Fintype.sum_prod_type, EuclideanSpace.real_norm_sq_eq]
   have hx2 : ‖x‖ ^ 2 ≤ 1 := by nlinarith [norm_nonneg x]
   have hx4 : ‖x‖ ^ 2 * ‖x‖ ^ 2 ≤ 1 := by
     simpa only [one_mul] using mul_le_mul hx2 hx2 (sq_nonneg ‖x‖) zero_le_one
@@ -119,9 +116,8 @@ private theorem dens_noise_opNorm_gt_le_of_net {n : ℕ} (S : Finset (Fin n))
     NormedSpace.exists_natInverseNet (EuclideanSpace ℝ (Fin n)) q (by omega)
   have hcard' : s.card ≤ (2 * q + 1) ^ n := by
     simpa only [finrank_euclideanSpace_fin] using hcard
-  have hq' : (2 : ℝ) < q := by exact_mod_cast hq
-  have hqpos : (0 : ℝ) < q := by linarith
-  have hε : (1 : ℝ) / q < 1 / 2 := (div_lt_iff₀ hqpos).2 (by linarith)
+  have hqpos : (0 : ℝ) < q := by cast_linarith only [hq]
+  have hε : (1 : ℝ) / q < 1 / 2 := (div_lt_iff₀ hqpos).2 (by cast_linarith only [hq])
   let D : EuclideanSpace ℝ (Fin n) → Finset (Coins n) :=
     fun x => {ω | t ≤ |inner ℝ (Matrix.toEuclideanCLM (𝕜 := ℝ) (noise S ω) x) x|}
   let B : Finset (Coins n) := s.biUnion D

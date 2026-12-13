@@ -18,6 +18,7 @@ import CslibFrontier.Computability.PolyTime.CSP.OccurrenceInitialization
 import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognition.Recovery
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.CrossoverOriginal
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Ordered polygonal CSP hardness and classification
@@ -165,11 +166,8 @@ private theorem eraseRepeatedRows_polyTime (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (eraseRepeatedRows (Rel := Rel)) (encCSP encRel encNat)
       (encCSP encRel encNat) := by
   classical
-  exact ComputableInPolyTime.eraseDupsByWithInput
-    (encA := encConstraint encRel encNat)
-    (ComputableInPolyTime.id' (encIn := encCSP encRel encNat))
-    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.fst _ _).snd'
-      (ComputableInPolyTime.snd _ _))
+  exact ComputableInPolyTime.eraseDupsByWithInput (encA := encConstraint encRel encNat)
+    .id' (by polytime)
 
 private theorem eraseRepeatedRows_mem_cspsat (arity : Rel → ℕ) (sem : Rel → List Bool → Bool)
     (F : CSP Rel ℕ) : eraseRepeatedRows F ∈ CSPSAT arity sem ↔ F ∈ CSPSAT arity sem := by
@@ -194,7 +192,7 @@ private theorem reduces_distinctRows (encRel : Rel ↪ List Bool) (arity : Rel �
       (CSP.admitsScopeFaceDrawing_iff_ordered_incidence F).mpr
       ((recoverCSP_exists_iff F).mp (Option.isSome_iff_exists.mp h))
     have hretained : CSP.AdmitsScopeFaceDrawing (eraseRepeatedRows F) :=
-      hplan.of_sublist (List.eraseDupsBy_sublist F)
+      hplan.of_sublist (List.eraseDupsBy_sublist (l := F))
     have hnodup : (eraseRepeatedRows F).Nodup := List.nodup_eraseDupsBy_eq F
     rw [ite_eq_left h, Set.mem_inter_iff, mem_iff_scopeFaceDrawing arity sem F,
       mem_iff_scopeFaceDrawing arity sem (eraseRepeatedRows F), eraseRepeatedRows_mem_cspsat]

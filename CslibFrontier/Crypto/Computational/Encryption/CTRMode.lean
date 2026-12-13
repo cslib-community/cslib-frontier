@@ -13,14 +13,10 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
-import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Counter (CTR) mode with a random IV: typed random-function and keyed bounds
@@ -412,47 +408,6 @@ private theorem toOuterMeasure_bad_freshQuery_le
     _ = ((blockModeBlocks ℓ q * s.1.length : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹ := by
         simp
 
-private theorem toOuterMeasure_bad_fresh_le
-    (counter : BitString n → ℕ → BitString n) (ℓ : ℕ) (b : Bool)
-    {adversary : BlockModeAdversary n} {K : ℕ}
-    (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K)
-    (hintra : ∀ iv i j, i < ℓ → j < ℓ → i ≠ j → counter iv i ≠ counter iv j)
-    (hiv : ∀ i < ℓ, Function.Injective (fun iv => counter iv i)) :
-    PMF.toOuterMeasure
-        (ProbOracleComp.runWith freshStep (ctrReduction counter ℓ b adversary) ([], false))
-        {x | x.2.2 = true} ≤
-      ((K * K : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-  rw [ctrReduction, blockModeReduction, ProbOracleComp.runWith_simulate,
-    ProbOracleComp.runWith_eq_run_interpret]
-  refine (OracleComp.toOuterMeasure_bad_le_two_budgets
-    (handler := sumHandler (fun i => StateT.lift (ProbComp.unifOracle i))
-      fun q => ProbOracleComp.runWith freshStep (ctrQueryProgram counter ℓ b q))
-    (bad := fun s : FlagState n => s.2 = true) (blockModeCost ℓ) (fun _ => 0)
-    (fun s => (s.1.length : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹) (fun _ => 0)
-    ((2 : ℝ≥0∞) ^ n)⁻¹ 0 0 0 ?_ ?_ ?_ h
-    (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) adversary)
-    (s := ([], false)) (by simp)).trans (le_of_eq ?_)
-  · intro q s hs
-    cases q with
-    | inl i =>
-      exact (PMF.toOuterMeasure_lift_eq_zero (bad := fun s : FlagState n => s.2 = true)
-        (ProbComp.unifOracle i) s hs).trans_le zero_le
-    | inr q =>
-      refine (toOuterMeasure_bad_freshQuery_le counter ℓ b q s hs hintra hiv).trans_eq ?_
-      simp only [blockModeCost, Sum.elim_inr, Nat.cast_zero, zero_mul, add_zero, Nat.cast_mul,
-        mul_assoc]
-  · intro q s _ x hx _
-    cases q with
-    | inl i =>
-      rw [PMF.snd_eq_of_mem_support_lift hx]
-      exact le_add_right (le_add_right le_rfl)
-    | inr q =>
-      simp only [length_of_mem_support_freshQuery counter ℓ b q s hintra hx, blockModeCost,
-        Sum.elim_inr, Nat.cast_add]
-      exact le_of_eq (by ring)
-  · exact fun _ _ _ _ _ _ => zero_le
-  · simp only [List.length_nil, Nat.cast_mul, Nat.cast_zero, zero_mul, zero_add, add_zero]; ring
-
 /-! ### Section 4: Concrete CTR Mode Bounds and Modular Counter Instantiation -/
 
 /-- **The CTR reduction against a uniform random function.** If the queries of `adversary` ask at
@@ -468,15 +423,20 @@ theorem advantage_idealExperiment_ctrReduction_le
     (Game.advantage (ProbComp.eval (PRF.idealExperiment (ctrReduction counter ℓ b adversary)))
         (ProbComp.eval (blockModeIdealExperiment ℓ adversary)) : ℝ) ≤
       (K : ℝ) ^ 2 / 2 ^ n := by
-  have hfresh := freshGame_eq_blockModeIdealExperiment
-    (fun iv k => ctrMaskQueriesFrom counter iv 0 k) ℓ b adversary fun q iv s => by
+  have hle := advantage_idealExperiment_blockModeReduction_le
+    (fun iv k => ctrMaskQueriesFrom counter iv 0 k) ℓ b
+    (fun q iv s => by
       rw [runWith_freshStep_ctrMaskQueriesFrom_blocks counter ℓ q iv s hintra, PMF.map_comp]
-      exact PMF.map_id _
-  rw [ctrReduction, ← hfresh]
-  refine (advantage_idealExperiment_freshStep_le _).trans ?_
-  have hbad := toOuterMeasure_bad_fresh_le counter ℓ b h hintra hiv
-  ennreal_to_real at hbad
-  exact hbad.trans_eq (by push_cast; ring)
+      exact PMF.map_id _)
+    (fun q s hs => (toOuterMeasure_bad_freshQuery_le counter ℓ b q s hs hintra hiv).trans <|
+      mul_le_mul_of_nonneg_right (Nat.cast_le.2 (Nat.le_add_right _ _)) zero_le)
+    (fun q s a t f hx =>
+      (length_of_mem_support_freshQuery counter ℓ b q s hintra (x := (a, t, f)) hx).le) h
+  refine hle.trans (div_le_div_of_nonneg_right ?_ (by positivity))
+  have hch : K.choose 2 ≤ K * K := by
+    rw [Nat.choose_two_right]
+    exact (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left K (Nat.sub_le K 1))
+  exact_mod_cast hch.trans_eq (sq K).symm
 
 /-- **CTR mode with a uniform random function** ([KatzLindell2020], Section 3.6.3): when
 `adversary` asks at most `K` blocks in total and at most `ℓ` blocks per query, its left-or-right

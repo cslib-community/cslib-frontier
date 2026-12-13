@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.BoundedRealCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.PositiveReal
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Matrix.Integer
 
 /-!
@@ -227,24 +229,18 @@ theorem re_star_dotProduct_transferFunction_mulVec_lt_zero (h : w.checkPassivity
   set χ := aeval (((w.ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs)
   have hz : star (w.vec m) ⬝ᵥ (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) *ᵥ w.vec m) =
       toComplex (w.portValue G) / χ := by
-    simp only [dotProduct, transferFunction_mulVec_apply h.1, Pi.star_apply, portValue_eq,
-      map_sum, map_mul, Finset.sum_div]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [vec_eq, toComplex_star]
-    ring
+    sum_ring [dotProduct, transferFunction_mulVec_apply h.1, Pi.star_apply, portValue_eq,
+      map_sum, map_mul, div_eq_mul_inv, vec_eq, toComplex_star]
   have hχe : χ = toComplex (evalImag G.charCoeffs w.ω) := aeval_evalImag _ _
   have hQ : (0 : ℝ) < normSq χ := normSq_pos.2 hχ
-  have hlt : (((w.portValue G * star (evalImag G.charCoeffs w.ω)).re : ℚ) : ℝ) < 0 := by
-    exact_mod_cast h.2
+  have hlt := h.2
   rw [hz, div_re, ← add_div]
   refine div_neg_of_neg_of_pos ?_ hQ
   rw [hχe, toComplex_apply, toComplex_apply]
-  simp only [QuadraticAlgebra.re_mul, QuadraticAlgebra.re_star, QuadraticAlgebra.im_star]
-    at hlt
+  simp only [QuadraticAlgebra.re_mul, QuadraticAlgebra.re_star, QuadraticAlgebra.im_star] at hlt
   simp only [add_re, add_im, ofReal_re, ofReal_im, mul_re, mul_im, I_re, I_im, mul_zero,
     mul_one, sub_zero, zero_add, add_zero]
-  push_cast at hlt
-  linarith
+  cast_linarith only [hlt]
 
 /-- **An accepted passivity witness refutes positive realness**: at the witness frequency, where
 `i ω I - A` is invertible, the Hermitian part `H(i ω) + H(i ω)ᴴ` is not positive semidefinite. -/

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Defs
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # The simulation relation of the joint-state signature construction
@@ -367,8 +368,7 @@ private theorem SideRel.update {C : Finset (Fin 2)} {i : Fin 2} {V : JucSide m} 
     by_cases hj : j' = j
     · rw [hj, Function.update_self, Function.update_self]
       exact hs
-    · rw [Function.update_of_ne hj, Function.update_of_ne hj]
-      exact h.slots j'
+    · update_simp using h.slots j'
   · have hb := h.busy a hC ha
     have hu' : (Function.update V.slots j v a).unanswered i = (V.slots a).unanswered i := by
       by_cases hj : a = j
@@ -422,14 +422,12 @@ theorem JucRel.party {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
     by_cases hj : j' = j
     · rw [hj, Function.update_self]
       exact (h.copy j).onInput i x
-    · rw [Function.update_of_ne hj]
-      exact h.copy j'
+    · update_simp using h.copy j'
   · rw [hcopy]
     by_cases hj : j' = j
     · rw [hj, Function.update_self]
       exact hk
-    · rw [Function.update_of_ne hj]
-      exact h.keys j'
+    · update_simp using h.keys j'
   · rw [hcopy]
     by_cases hi : i' = i
     · rw [hi, hview]
@@ -578,8 +576,7 @@ private theorem JucRel.registerKey {C : Finset (Fin 2)} {s : JucState m} {e : Si
       exact ⟨hc' ▸ (h.copy j).inv.onBackdoor (.deliverKeyGen pk), (h.copy j).corrupt,
         fun pk' hk' => (Option.some.inj hk') ▸ hvk, (h.copy j).signed, (h.copy j).tagged,
         (h.copy j).settled⟩
-    · rw [Function.update_of_ne hj]
-      exact h.copy j'
+    · update_simp using h.copy j'
   · rw [hcopy]
     by_cases hj : j' = j
     · rw [hj, Function.update_self]
@@ -587,8 +584,7 @@ private theorem JucRel.registerKey {C : Finset (Fin 2)} {s : JucState m} {e : Si
       rw [Function.update_self]
     · rw [Function.update_of_ne hj]
       change _ = Function.update s.keys j (some pk) j'
-      rw [Function.update_of_ne hj]
-      exact h.keys j'
+      update_simp using h.keys j'
   · rw [hcopy]
     by_cases hi : i' = 0
     · rw [hi, hview]
@@ -847,8 +843,7 @@ theorem JucRel.onDirect {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
     JucRel C s (sigRoutedNet C (.inl (i, x)) e).2 t := by
   by_cases hi : i ∈ C
   · have h1 : (sigRoutedNet C (.inl (i, x)) e).2 = (fsigOnInput i x e).2 := by
-      simp only [sigRoutedNet, routeNet_inl, hi, ↓reduceIte]
-      rfl
+      simp only [sigRoutedNet_inl, hi, ↓reduceIte]
     rw [h1]
     have hres : ∀ i', i' ∉ C →
         (fsigOnInput i x e).2.toSigSlots.restrict i' = e.toSigSlots.restrict i' :=
@@ -858,8 +853,7 @@ theorem JucRel.onDirect {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
       SigSlots.restrict_congr_fun (g := fun p : SigSlots => p.unanswered i')
         (fun p => SigSlots.unanswered_restrict p i') (hres i' hi')
   · have h1 : (sigRoutedNet C (.inl (i, x)) e).2 = e := by
-      simp only [sigRoutedNet, routeNet_inl, hi, ↓reduceIte]
-      rfl
+      simp only [sigRoutedNet_inl, hi, ↓reduceIte]
     rw [h1]
     exact h
 

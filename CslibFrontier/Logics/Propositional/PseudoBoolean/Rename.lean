@@ -49,7 +49,7 @@ instance `Cslib.Logic.PL.VeriPB.Instance.rename π I` has the values of `I` read
   injective renaming.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Logic.PL.VeriPB
 
@@ -63,18 +63,32 @@ namespace Instance
 def renameTerm (π : ℕ → ℕ) : ℕ × Literal ℕ → ℕ × Literal ℕ
   | (a, v, b) => (a, π v, b)
 
+theorem renameTerm_mk (π : ℕ → ℕ) (a v : ℕ) (b : Bool) :
+    renameTerm π (a, (v, b)) = (a, (π v, b)) := by rfl
+
 /-- A constraint with each variable `v` renamed `π v`. -/
 def renameConstr (π : ℕ → ℕ) (c : PBConstr) : PBConstr :=
   ⟨c.terms.map (renameTerm π), c.degree⟩
+
+theorem renameConstr_def (π : ℕ → ℕ) (c : PBConstr) :
+    renameConstr π c = ⟨c.terms.map (renameTerm π), c.degree⟩ := by rfl
 
 /-- An objective with each variable `v` renamed `π v`. -/
 def renameObj (π : ℕ → ℕ) (f : Objective) : Objective :=
   ⟨f.lin.map fun e => (π e.1, e.2), f.const⟩
 
+theorem renameObj_def (π : ℕ → ℕ) (f : Objective) :
+    renameObj π f = ⟨f.lin.map fun e => (π e.1, e.2), f.const⟩ := by rfl
+
 /-- **An instance with each variable `v` renamed `π v`**, in its constraints, its objective and
 its preserved set. -/
 def rename (π : ℕ → ℕ) (I : Instance) : Instance :=
   ⟨I.constraints.map (renameConstr π), I.objective.map (renameObj π), I.preserved.map (·.map π)⟩
+
+theorem rename_def (π : ℕ → ℕ) (I : Instance) :
+    rename π I =
+      ⟨I.constraints.map (renameConstr π), I.objective.map (renameObj π),
+        I.preserved.map (·.map π)⟩ := by rfl
 
 @[simp] theorem rename_id (I : Instance) : I.rename id = I := by
   obtain ⟨cs, obj, pres⟩ := I
@@ -91,25 +105,35 @@ def vars (I : Instance) : Set ℕ :=
   {v | (∃ c ∈ I.constraints, ∃ t ∈ c.terms, termVar t = v) ∨
     ∃ f ∈ I.objective, ∃ e ∈ f.lin, e.1 = v}
 
+theorem vars_def (I : Instance) :
+    I.vars = {v | (∃ c ∈ I.constraints, ∃ t ∈ c.terms, termVar t = v) ∨
+      ∃ f ∈ I.objective, ∃ e ∈ f.lin, e.1 = v} := by rfl
+
 /-- The variables of the constraints, of the objective and of the preserved set, in this order,
 with repetitions. -/
-def varList (I : Instance) : List ℕ :=
+@[expose] def varList (I : Instance) : List ℕ :=
   (I.constraints.flatMap fun c => c.terms.map termVar) ++
     (I.objective.map fun f => f.lin.map Prod.fst).getD [] ++ I.preserved.getD []
 
 /-- The variables of the constraints, of the objective and of the preserved set. -/
 def allVars (I : Instance) : Set ℕ := {v | v ∈ I.varList}
 
+theorem allVars_def (I : Instance) : I.allVars = {v | v ∈ I.varList} := by rfl
+
 theorem vars_subset_allVars (I : Instance) : I.vars ⊆ I.allVars := by
   rintro v (⟨c, hc, t, ht, rfl⟩ | ⟨f, hf, e, he, rfl⟩)
   · exact List.mem_append_left _ (List.mem_append_left _
       (List.mem_flatMap.2 ⟨c, hc, List.mem_map_of_mem ht⟩))
   · exact List.mem_append_left _ (List.mem_append_right _
-      (by rw [Option.mem_def.1 hf]; exact List.mem_map_of_mem he))
+      (by
+        rw [Option.mem_def.1 hf]
+        exact List.mem_map_of_mem he))
 
 theorem mem_allVars_of_preserved {I : Instance} {P : List ℕ} (hP : I.preserved = some P)
     {v : ℕ} (hv : v ∈ P) : v ∈ I.allVars :=
-  List.mem_append_right _ (by rw [hP]; exact hv)
+  List.mem_append_right _ (by
+    rw [hP]
+    exact hv)
 
 theorem holds_renameConstr (π : ℕ → ℕ) (c : PBConstr) (σ : ℕ → Bool) :
     (renameConstr π c).Holds σ ↔ c.Holds (σ ∘ π) := by
@@ -123,7 +147,9 @@ theorem eval_renameObj (π : ℕ → ℕ) (f : Objective) (σ : ℕ → Bool) :
 
 theorem objValue_rename (π : ℕ → ℕ) (I : Instance) (σ : ℕ → Bool) :
     objValue (I.rename π).objective σ = objValue I.objective (σ ∘ π) := by
-  cases h : I.objective <;> simp [rename, h, objValue, eval_renameObj]
+  cases h : I.objective with
+  | none => simp [rename, h, objValue]
+  | some f => simp [rename, h, objValue, eval_renameObj]
 
 theorem proj_map (π : ℕ → ℕ) (P : List ℕ) (σ : ℕ → Bool) :
     proj (P.map π) σ = proj P (σ ∘ π) := by
@@ -134,7 +160,8 @@ theorem proj_map (π : ℕ → ℕ) (P : List ℕ) (σ : ℕ → Bool) :
 /-- **The values of the solutions read through `e`**: for each assignment `τ` of the names `α`
 under which the constraints hold, the variable `v` read as `τ (e v)`, the objective value and the
 projection to `P`. -/
-def valuesVia {α : Type*} (e : ℕ → α) (I : Instance) (P : List ℕ) : Set (ℤ × List Bool) :=
+@[expose] def valuesVia {α : Type*} (e : ℕ → α) (I : Instance) (P : List ℕ) :
+    Set (ℤ × List Bool) :=
   {x | ∃ τ : α → Bool, (∀ c ∈ I.constraints, c.Holds (τ ∘ e)) ∧
     x = (objValue I.objective (τ ∘ e), proj P (τ ∘ e))}
 
@@ -161,9 +188,11 @@ private theorem values_congr {I : Instance} {P : List ℕ} {σ σ' : ℕ → Boo
     ((∀ c ∈ I.constraints, c.Holds σ) ↔ ∀ c ∈ I.constraints, c.Holds σ') ∧
       objValue I.objective σ = objValue I.objective σ' ∧ proj P σ = proj P σ' := by
   refine ⟨forall₂_congr fun c hc => holds_congr fun t ht => h _ (.inl (.inl ⟨c, hc, t, ht, rfl⟩)),
-    ?_, List.map_congr_left fun v hv => h v (.inr hv)⟩
+    ?_, by
+      rw [proj, proj]
+      exact List.map_congr_left fun v hv => h v (.inr hv)⟩
   cases hf : I.objective with
-  | none => rfl
+  | none => simp [objValue]
   | some f =>
     simp only [objValue, Objective.eval]
     rw [linVal_congr fun e he => h _ (.inl (.inr ⟨f, hf, e, he, rfl⟩))]
@@ -190,8 +219,9 @@ theorem values_rename_eq {π : ℕ → ℕ} {I : Instance} {P : List ℕ}
 
 /-! ### The conclusions in terms of the values -/
 
-theorem satisfiable_iff (I : Instance) : I.Satisfiable ↔ (I.values []).Nonempty :=
-  ⟨fun ⟨σ, h⟩ => ⟨_, σ, h, rfl⟩, fun ⟨_, σ, h, _⟩ => ⟨σ, h⟩⟩
+theorem satisfiable_iff (I : Instance) : I.Satisfiable ↔ (I.values []).Nonempty := by
+  rw [Satisfiable]
+  exact ⟨fun ⟨σ, h⟩ => ⟨_, σ, h, rfl⟩, fun ⟨_, σ, h, _⟩ => ⟨σ, h⟩⟩
 
 /-- A property of the value and projection of some solution. -/
 theorem exists_iff (I : Instance) (P : List ℕ) (p : ℤ → List Bool → Prop) :
@@ -201,14 +231,16 @@ theorem exists_iff (I : Instance) (P : List ℕ) (p : ℤ → List Bool → Prop
 
 /-- The projections of the solutions. -/
 theorem projections_eq (I : Instance) (P : List ℕ) :
-    projections I.constraints P = Prod.snd '' I.values P :=
-  Set.ext fun _ => ⟨fun ⟨σ, hσ, hl⟩ => ⟨_, ⟨σ, hσ, rfl⟩, hl⟩,
+    projections I.constraints P = Prod.snd '' I.values P := by
+  rw [projections_def]
+  exact Set.ext fun _ => ⟨fun ⟨σ, hσ, hl⟩ => ⟨_, ⟨σ, hσ, rfl⟩, hl⟩,
     fun ⟨_, ⟨σ, hσ, rfl⟩, hl⟩ => ⟨σ, hσ, hl⟩⟩
 
 /-- The projections of the solutions of value at most `v`. -/
 theorem image_solsLE (I : Instance) (P : List ℕ) (v : ℤ) :
-    proj P '' I.solsLE v = Prod.snd '' {x ∈ I.values P | x.1 ≤ v} :=
-  Set.ext fun _ =>
+    proj P '' I.solsLE v = Prod.snd '' {x ∈ I.values P | x.1 ≤ v} := by
+  rw [solsLE_def]
+  exact Set.ext fun _ =>
     ⟨fun ⟨σ, ⟨hσ, hv⟩, hl⟩ => ⟨_, ⟨⟨σ, hσ, rfl⟩, hv⟩, hl⟩,
       fun ⟨_, ⟨⟨σ, hσ, rfl⟩, hv⟩, hl⟩ => ⟨σ, ⟨hσ, hv⟩, hl⟩⟩
 
@@ -221,8 +253,9 @@ private theorem injOn_vars {π : ℕ → ℕ} {I : Instance} {P : List ℕ} {S :
 
 private theorem nonempty_solsLE_rename {π : ℕ → ℕ} {I : Instance} (hπ : Set.InjOn π I.vars)
     (v : ℤ) : ((I.rename π).solsLE v).Nonempty ↔ (I.solsLE v).Nonempty := by
-  have key (J : Instance) : (J.solsLE v).Nonempty ↔ ∃ x ∈ J.values [], x.1 ≤ v :=
-    exists_iff J [] fun o _ => o ≤ v
+  have key (J : Instance) : (J.solsLE v).Nonempty ↔ ∃ x ∈ J.values [], x.1 ≤ v := by
+    rw [solsLE_def]
+    exact exists_iff J [] fun o _ => o ≤ v
   simpa only [key, List.map_nil] using
     (congrArg (∃ x ∈ ·, x.1 ≤ v) (values_rename_eq (P := []) (I := I) (hπ.mono (by simp)))).to_iff
 
@@ -244,10 +277,13 @@ theorem semOutput_rename_iff {π : ℕ → ℕ} {I O : Instance} {b : Option ℤ
       (congrArg Set.Nonempty (values_rename_eq (P := []) (I := J) (hJ.mono (by simp)))).to_iff
   cases g with
   | derivable =>
+    rw [semOutput, semOutput]
     exact imp_congr (hsat I (hπ.mono hI)) (hsat O (hπ.mono hO))
   | equisatisfiable =>
+    rw [semOutput, semOutput]
     exact iff_congr (hsat I (hπ.mono hI)) (hsat O (hπ.mono hO))
   | equioptimal =>
+    rw [semOutput, semOutput]
     exact forall_congr' fun v => imp_congr_right fun _ =>
       iff_congr (nonempty_solsLE_rename (hπ.mono hI) v) (nonempty_solsLE_rename (hπ.mono hO) v)
   | equienumerable =>

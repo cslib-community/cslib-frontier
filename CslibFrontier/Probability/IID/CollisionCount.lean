@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Probability.IID.Occurrence
 public import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.Nat.Choose.Cast
 
 /-!
@@ -103,11 +104,6 @@ private theorem sum_mul_ite (b : α) (g : α → ℝ) :
   simp only [mul_ite, mul_zero, sum_ite_eq', mem_univ, ite_true]
 
 omit [DecidableEq α] in
-private theorem sum_mul_mul_left (c : ℝ) (g : α → ℝ) :
-    ∑ a, (μ a).toReal * (c * g a) = c * ∑ a, (μ a).toReal * g a := by
-  simp only [mul_left_comm _ c, ← mul_sum]
-
-omit [DecidableEq α] in
 private theorem sum_mul_quadratic (A B C : ℝ) :
     ∑ c, (μ c).toReal * (A + B * (μ c).toReal + C * (μ c).toReal ^ 2) =
       A + B * ∑ a, (μ a).toReal ^ 2 + C * ∑ a, (μ a).toReal ^ 3 := by
@@ -180,11 +176,10 @@ private theorem ex_collisionCount_mul_occ (b : α) (k : ℕ) :
       funext fun x => by rw [collisionCount_cons, occurrenceCount_cons]; ring
     have hsq : ∑ a, (μ a).toReal * (k * (k - 1) * (μ a).toReal * (μ b).toReal) =
         k * (k - 1) * (∑ a, (μ a).toReal ^ 2) * (μ b).toReal := by
-      rw [mul_sum, sum_mul]
-      exact sum_congr rfl fun a _ => by ring
+      sum_ring
     have hite : ∑ a, (μ a).toReal * (k * if a = b then (μ a).toReal else 0) =
         k * (μ b).toReal ^ 2 := by
-      rw [sum_mul_mul_left, sum_mul_ite, sq]
+      simp only [mul_ite, mul_zero, sum_ite_eq', mem_univ, ite_true, sq, mul_left_comm]
     simp only [hfun, ex_add, ex_const_mul, ex_occ, ex_collisionCount, ih, ex_occ_mul_occ, mul_add,
       sum_add_distrib, sum_mul_ite_mul, hsq, hite, ← sum_mul, sum_toReal]
     push_cast

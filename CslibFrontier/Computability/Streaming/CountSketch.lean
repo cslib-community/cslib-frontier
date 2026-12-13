@@ -102,7 +102,7 @@ noncomputable def countSketch (h : ι → α → Fin w) (g : κ → α → Y) (s
   output := fun (ω', C) a => median fun i => ((C i (h (ω' i).1 a) * sgn (g (ω' i).2 a) : ℤ) : ℝ)
 
 /-- The randomized **Count-Sketch**: the sketch with independent uniform seeds for its rows. -/
-noncomputable def countSketchRandom [Fintype ι] [Nonempty ι] [Fintype κ] [Nonempty κ]
+@[expose] noncomputable def countSketchRandom [Fintype ι] [Nonempty ι] [Fintype κ] [Nonempty κ]
     (h : ι → α → Fin w) (g : κ → α → Y) (sgn : Y → ℤ) (r : ℕ) :
     Randomized (CountSketchState ι κ r w) α (α → ℝ) :=
   (PMF.uniformOfFintype (Fin (2 * r) → ι × κ)).map (countSketch h g sgn r)
@@ -283,11 +283,9 @@ theorem spaceLE_countSketchRandom [Fintype ι] [Nonempty ι] [Fintype κ] [Nonem
     (hsgn : ∀ y, |sgn y| ≤ 1) {m b : ℕ} (hb : (2 * m + 1) ^ (2 * r * w) ≤ 2 ^ b) :
     (countSketchRandom h g sgn r).SpaceLE m b := by
   classical
-  intro A hA
-  rw [countSketchRandom, PMF.support_map] at hA
-  obtain ⟨ω, -, rfl⟩ := hA
-  refine Algorithm.spaceLE_of_subset_finset (T := {ω} ×ˢ
-    Fintype.piFinset fun _ => Fintype.piFinset fun _ => Icc (-(m : ℤ)) m) ?_ ?_
+  refine Randomized.spaceLE_map fun ω _ =>
+    Algorithm.spaceLE_of_subset_finset (T := {ω} ×ˢ
+      Fintype.piFinset fun _ => Fintype.piFinset fun _ => Icc (-(m : ℤ)) m) ?_ ?_
   · rintro _ ⟨s, hs, rfl⟩
     rw [mem_coe, mem_product, Fintype.mem_piFinset]
     refine ⟨?_, fun i => Fintype.mem_piFinset.2 fun j =>

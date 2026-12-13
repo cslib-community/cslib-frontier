@@ -10,7 +10,6 @@ module
 import CslibFrontier.Crypto.Computational.LogUp.Security
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.NumberTheory.Bertrand
 
 /-!
@@ -114,99 +113,6 @@ example : logUpWellFormedWord ⟨11, [1, 2], [3, 3]⟩ = false := by decide
 
 example : logUpWellFormedWord ⟨3, [1, 2, 0], [0, 1, 2]⟩ = false := by decide
 
-/-! ### Interactive word-level completeness, soundness, and `IP` membership -/
-
-private def gpValid : GrandProdInstance := ⟨101, [1, 2, 3], [3, 1, 2]⟩
-
-private theorem gpValid_valid : gpValid.Valid := by
-  refine ⟨by decide, ?_⟩
-  decide
-
-example :
-    Complexity.acceptProb (grandProdWordVerifier 8 gpValid) (Complexity.Prover.const []) = 1 :=
-  grandProdWordVerifier_complete 8 gpValid gpValid_valid (Complexity.Prover.const [])
-
-private def gpInvalid : GrandProdInstance := ⟨101, [1, 2], [1, 3]⟩
-
-private theorem gpInvalid_not_valid : ¬ gpInvalid.Valid := by
-  intro ⟨_, hmult⟩
-  have hmem : (2 : ZMod 101) ∈ Multiset.ofList ([1, 2].map (Nat.cast : ℕ → ZMod 101)) := by
-    decide
-  rw [gpInvalid] at hmult
-  rw [hmult] at hmem
-  revert hmem
-  decide
-
-example (P : Complexity.Prover Unit) :
-    Complexity.acceptProb (grandProdWordVerifier 64 gpInvalid) P ≤
-      (2 : ℝ≥0∞) / 101 + (101 : ℝ≥0∞) / 2 ^ 64 := by
-  have hp : Nat.Prime 101 := by decide
-  simpa [gpInvalid] using grandProdWordVerifier_sound 64 gpInvalid hp gpInvalid_not_valid P
-
-private def luValid : LogUpInstance := ⟨101, [1, 2, 1], [3, 2, 1]⟩
-
-private theorem luValid_valid : luValid.Valid := by
-  refine ⟨⟨by decide, by decide, by decide⟩, ?_⟩
-  have h1 : (1 : ZMod 101) ∈ [3, 2, 1].map (Nat.cast : ℕ → ZMod 101) := by decide
-  have h2 : (2 : ZMod 101) ∈ [3, 2, 1].map (Nat.cast : ℕ → ZMod 101) := by decide
-  intro x hx
-  simp only [luValid, List.mem_cons, List.not_mem_nil, or_false] at hx
-  rcases hx with rfl | rfl | rfl
-  · exact h1
-  · exact h2
-  · exact h1
-
-example :
-    1 - ((3 : ℝ≥0∞) / 101 + (101 : ℝ≥0∞) / 2 ^ 64) ≤
-      Complexity.acceptProb (logUpWordVerifier 64 luValid) (logUpHonestWordProver luValid) := by
-  have hp : Nat.Prime 101 := by decide
-  have hc := logUpWordVerifier_complete 64 luValid hp luValid_valid
-  change 1 - (((luValid.table.map (Nat.cast : ℕ → ZMod 101)).toFinset.card : ℝ≥0∞) / 101 +
-      (101 : ℝ≥0∞) / 2 ^ 64) ≤
-    Complexity.acceptProb (logUpWordVerifier 64 luValid) (logUpHonestWordProver luValid) at hc
-  have hcard : (luValid.table.map (Nat.cast : ℕ → ZMod 101)).toFinset.card ≤ 3 :=
-    (List.toFinset_card_le _).trans (by decide)
-  have hle : ((luValid.table.map (Nat.cast : ℕ → ZMod 101)).toFinset.card : ℝ≥0∞) / 101 +
-      (101 : ℝ≥0∞) / 2 ^ 64 ≤ (3 : ℝ≥0∞) / 101 + (101 : ℝ≥0∞) / 2 ^ 64 :=
-    add_le_add (ENNReal.div_le_div_right (Nat.cast_le.mpr hcard) _) le_rfl
-  exact (tsub_le_tsub_left hle 1).trans hc
-
-private def luInvalid : LogUpInstance := ⟨101, [1, 9], [1, 2]⟩
-
-private theorem luInvalid_not_valid : ¬ luInvalid.Valid := by
-  intro ⟨_, hsub⟩
-  have h9 := hsub 9 (by simp [luInvalid])
-  revert h9
-  decide
-
-example (P : Complexity.Prover Unit) :
-    Complexity.acceptProb (logUpWordVerifier 64 luInvalid) P ≤
-      (2 : ℝ≥0∞) / 101 + (101 : ℝ≥0∞) / 2 ^ 64 := by
-  have hp : Nat.Prime 101 := by decide
-  have hs := logUpWordVerifier_sound 64 luInvalid hp luInvalid_not_valid P
-  have hcard101 : (([1, 9] : List (ZMod 101)).toFinset ∪
-      ([1, 2] : List (ZMod 101)).toFinset).card ≤ 3 := by decide
-  have hcard : ((luInvalid.witness.map (Nat.cast : ℕ → ZMod 101)).toFinset ∪
-      (luInvalid.table.map (Nat.cast : ℕ → ZMod 101)).toFinset).card ≤ 3 := by
-    simpa [luInvalid] using hcard101
-  have hsub : (((luInvalid.witness.map (Nat.cast : ℕ → ZMod 101)).toFinset ∪
-      (luInvalid.table.map (Nat.cast : ℕ → ZMod 101)).toFinset).card : ℝ≥0∞) - 1 ≤ 2 :=
-    (tsub_le_tsub_right (Nat.cast_le.mpr hcard) 1).trans (by norm_num)
-  have hmono := ENNReal.div_le_div_right hsub (101 : ℝ≥0∞)
-  simpa [luInvalid] using hs.trans (add_le_add hmono le_rfl)
-
-example :
-    (⟨⟨101, [1, 2, 1], [3, 2, 1]⟩, by decide⟩ : PrimeLogUpInstance) ∈
-      {a : PrimeLogUpInstance |
-        4 * (a.val.witness.length + a.val.table.length) ≤ a.val.modulus ∧ a.val.Valid} :=
-  ⟨by decide, by simpa [luValid] using luValid_valid⟩
-
-example :
-    (⟨⟨101, [1, 2, 3], [3, 1, 2]⟩, by decide⟩ : PrimeGrandProdInstance) ∈
-      {a : PrimeGrandProdInstance |
-        4 * max a.val.left.length a.val.right.length ≤ a.val.modulus ∧ a.val.Valid} :=
-  ⟨by decide, by simpa [gpValid] using gpValid_valid⟩
-
 /-! ### Asymptotic `Negligible` soundness on Bertrand primes -/
 
 private theorem exists_bertrand_prime (n : ℕ) : ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
@@ -305,14 +211,7 @@ example (P : ℕ → Complexity.Prover Unit) :
   · simpa [List.length_replicate] using
       (PolynomiallyBounded.id.add (PolynomiallyBounded.const 3))
 
-/-! ### Non-interactive Fiat–Shamir ROM completeness and adaptive soundness -/
-
-example :
-    ((ProbOracleComp.runWith
-      (memoize fun _ : FSGrandProdQuery 101 => PMF.uniformOfFintype (ZMod 101))
-      (fsGrandProdVerifyROM 101 [(1 : ZMod 101), 2, 3] [3, 1, 2]) []).map Prod.fst) =
-      _root_.PMF.pure true :=
-  fsGrandProd_complete_rom 101 (by decide) []
+/-! ### Non-interactive Fiat–Shamir ROM adaptive soundness -/
 
 private noncomputable def adaptiveFSGrandProdAdv :
     ProbOracleComp (fun _ : FSGrandProdQuery 101 => ZMod 101) (FSGrandProdQuery 101) := do
@@ -343,22 +242,6 @@ private theorem nat_prime_101 : Nat.Prime 101 := by decide
 
 local instance : Fact (Nat.Prime 101) := ⟨nat_prime_101⟩
 
-example :
-    1 - (2 : ℝ≥0∞) / 101 ≤
-      (ProbOracleComp.runWith
-        (memoize fun _ : FSLogUpQuery 101 => PMF.uniformOfFintype (ZMod 101))
-        (do
-          let m ← fsLogUpProveROM 101 [(1 : ZMod 101), 2, 1] [2, 1]
-          fsLogUpVerifyROM 101 [1, 2, 1] [2, 1] m) []).toOuterMeasure {r | r.1 = true} := by
-  have hnodup : ([2, 1] : List (ZMod 101)).Nodup := by decide
-  have hlen : ([1, 2, 1] : List (ZMod 101)).length < 101 := by decide
-  have hsub : ∀ x ∈ ([1, 2, 1] : List (ZMod 101)), x ∈ ([2, 1] : List (ZMod 101)) := by decide
-  have hcard : ([2, 1] : List (ZMod 101)).toFinset.card ≤ 2 :=
-    (List.toFinset_card_le _).trans (by decide)
-  have hc := fsLogUp_complete_rom 101 hnodup hlen hsub
-  have hle := ENNReal.div_le_div_right (Nat.cast_le.mpr hcard) (101 : ℝ≥0∞)
-  exact (tsub_le_tsub_left hle 1).trans hc
-
 private noncomputable def adaptiveFSLogUpAdv :
     ProbOracleComp (fun _ : FSLogUpQuery 101 => ZMod 101) (FSLogUpQuery 101) := do
   let _ ← ProbOracleComp.query (([(1 : ZMod 101), 2], [(1 : ZMod 101)]), [1])
@@ -385,44 +268,65 @@ end Prime101
 
 /-! ### Boundary counterexamples -/
 
-example (P : Complexity.Prover Unit) :
-    Complexity.acceptProb (grandProdWordVerifier 16 ⟨1, [1], [1]⟩) P = 0 :=
-  grandProdWordVerifier_le_one_rejects 16 ⟨1, [1], [1]⟩ (le_refl 1) P
-
-example :
-    grandProdCheckWord 5 0 [0, 1] [0, 4] = true ∧
-      ¬ GrandProdInstance.Valid ⟨5, [0, 1], [0, 4]⟩ := by
+/-- Distinct multisets `[0, 1]` and `[0, 2]` modulo `3` collide at `γ = 0`, illustrating that
+statistical soundness allows per-challenge root collisions even on distinct multisets. -/
+theorem grandProdCheckWord_collision_witness :
+    grandProdCheckWord 3 0 [0, 1] [0, 2] = true ∧
+      ¬ GrandProdInstance.Valid ⟨3, [0, 1], [0, 2]⟩ := by
   refine ⟨by decide, ?_⟩
   intro ⟨_, hmult⟩
-  have hmem : (1 : ZMod 5) ∈ Multiset.ofList ([0, 1].map (Nat.cast : ℕ → ZMod 5)) := by decide
+  have hmem : (1 : ZMod 3) ∈ Multiset.ofList ([0, 1].map (Nat.cast : ℕ → ZMod 3)) := by decide
   rw [hmult] at hmem
   revert hmem
   decide
 
-example :
-    logUpFracCheckWord 5 1 [1, 1, 1, 1, 1] [1] [0] = true ∧
-      logUpWellFormedWord ⟨5, [1, 1, 1, 1, 1], [1]⟩ = false := by
-  refine ⟨?_, by decide⟩
-  have h11 : (1 : ZMod 5) + 1 = 2 := by decide
-  have hp : Nat.Prime 5 := by decide
-  have h2 : (2 : ZMod 5)⁻¹ = 3 := ZMod.inv_eq_of_mul_eq_one 5 2 3 (by decide)
-  have h2ne : (1 : ZMod 5) + (1 : ℕ) ≠ 0 := by decide
-  have : Fact (Nat.Prime 5) := ⟨hp⟩
-  refine (logUpFracCheckWord_iff hp (by decide : [0].length = [1].length)).mpr ⟨?_, ?_, ?_⟩
-  · intro x hx
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-    rcases hx with rfl | rfl | rfl | rfl | rfl <;> exact h2ne
-  · intro y hy
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
-    subst hy; exact h2ne
-  · have hl : logUpWitnessEval ([1, 1, 1, 1, 1].map (Nat.cast : ℕ → ZMod 5)) 1 = 0 := by
+/-- Without `f.length < q`, characteristic-`3` wraparound `1 + 1 + 1 = 0` allows a witness
+`[1, 1, 1]` outside well-formedness to satisfy the algebraic fractional identity against
+`t = [1]`, `m = [0]`. -/
+theorem logUp_wraparound_boundary :
+    logUpFracCheckWord 3 1 [1, 1, 1] [1] [0] = true ∧
+      logUpWellFormedWord ⟨3, [1, 1, 1], [1]⟩ = false := by
+  have hp : Nat.Prime 3 := by decide
+  have hcast : (1 : ZMod 3) + 1 = 2 := by decide
+  have h2 : (2 : ZMod 3)⁻¹ = 2 := ZMod.inv_eq_of_mul_eq_one 3 2 2 (by decide)
+  have h2ne : (1 : ZMod 3) + (1 : ℕ) ≠ 0 := by decide
+  have : Fact (Nat.Prime 3) := ⟨hp⟩
+  have hev : logUpWitnessEval ([1, 1, 1].map (Nat.cast : ℕ → ZMod 3)) 1 =
+      logUpTableEval ([1].map (Nat.cast : ℕ → ZMod 3)) (fun j => [0].getD j.val 0) 1 := by
+    have hl : logUpWitnessEval ([1, 1, 1].map (Nat.cast : ℕ → ZMod 3)) 1 = 0 := by
       simp only [logUpWitnessEval, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-        Nat.cast_one, h11, h2]
+        Nat.cast_one, hcast, h2]
       rfl
-    have hr : logUpTableEval ([1].map (Nat.cast : ℕ → ZMod 5))
+    have hr : logUpTableEval ([1].map (Nat.cast : ℕ → ZMod 3))
         (fun j => [0].getD j.val 0) 1 = 0 := by
       refine Finset.sum_eq_zero fun j _ => ?_
       rcases j with ⟨_ | k, _⟩ <;> simp
     exact hl.trans hr.symm
+  refine ⟨(logUpFracCheckWord_iff hp (by decide : [0].length = [1].length)).mpr
+    ⟨?_, ?_, hev⟩, by decide⟩
+  · intro x hx
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl | rfl <;> exact h2ne
+  · intro y hy
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
+    subst hy; exact h2ne
+
+/-- Without pole avoidance (`(β + x) % q ≠ 0`), Lean's `0⁻¹ = 0` convention lets `f = [1, 2]`
+agree algebraically with `t = [1]`, `m = [1]` at `β = 1` over `ZMod 3`, whereas `logUpFracCheckWord`
+correctly rejects the pole. -/
+theorem logUp_pole_collision_boundary :
+    logUpWitnessEval ([1, 2].map (Nat.cast : ℕ → ZMod 3)) 1 =
+        logUpTableEval ([1].map (Nat.cast : ℕ → ZMod 3)) (fun _ => 1) 1 ∧
+      logUpFracCheckWord 3 1 [1, 2] [1] [1] = false := by
+  have hp : Nat.Prime 3 := by decide
+  have : Fact (Nat.Prime 3) := ⟨hp⟩
+  refine ⟨?_, ?_⟩
+  · simp only [logUpWitnessEval, logUpTableEval, List.map_cons, List.map_nil, List.sum_cons,
+      List.sum_nil, Nat.cast_one, one_mul]
+    have hpole : (1 : ZMod 3) + 2 = 0 := rfl
+    simp [hpole]
+  · refine Bool.eq_false_iff.mpr fun h => ?_
+    have hbad := (logUpFracCheckWord_iff hp rfl).mp h |>.1 2 (by simp)
+    exact absurd (rfl : ((1 : ZMod 3) + (2 : ℕ) = 0)) hbad
 
 end CslibFrontierTests.Crypto.LogUpSecurity

@@ -11,11 +11,8 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Containments
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DirectContraction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExplicitBlockNetwork.TablePolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The block-counting network families
@@ -121,26 +118,23 @@ theorem computableInPolyTime_blockNetworkOf [Finite State] :
     ComputableInPolyTime (blockNetworkOf machine e) (encProd encBits (encProd encUnary encNat))
       (encProd encNat encExplicitNetwork) := by
   classical
-  have ht : ComputableInPolyTime (fun p : List Bool × ℕ × ℕ => p.2.1)
-      (encProd encBits (encProd encUnary encNat)) encUnary := (snd _ _).fst'
   have hb : ComputableInPolyTime (fun p : List Bool × ℕ × ℕ => blockLength p.2.1)
       (encProd encBits (encProd encUnary encNat)) encUnary :=
-    (unary_clog_const 2).comp (unary_add' ht (const 2))
+    (unary_clog_const 2).comp (by polytime)
   have hq : ComputableInPolyTime (fun p : List Bool × ℕ × ℕ => numBlocks p.2.1)
       (encProd encBits (encProd encUnary encNat)) encUnary := by
-    simpa only [numBlocks, Nat.ceilDiv_eq_add_pred_div, Function.comp_def] using
-      unary_div.comp ((unary_sub' (unary_add' ht hb) (const 1)).prod hb)
+    simp only [numBlocks, Nat.ceilDiv_eq_add_pred_div]
+    polytime
   have heq : blockNetworkOf machine e = fun p =>
       (numBlocks p.2.1 * (3 * k + 2), MultiTapePTM.explicitNetworkNum e (blockLength p.2.1)
         machine p.1 (numBlocks p.2.1) p.2.2) := by
     funext p
     rw [blockNetworkOf, MultiTapePTM.explicitBlockNetwork_eq_explicitNetworkNum]
   rw [heq]
-  exact (unary_to_binary.comp (unary_mul' hq (const _))).prod <|
-    (MultiTapePTM.computableInPolyTime_explicitNetworkNum e machine (fst _ _) hb
-      (fun p => Nat.pos_of_neZero (blockLength p.2.1)) hq (snd _ _).snd'
-      (unary_mul' (const 2) (unary_add' ht (const 2)))
-      fun p => two_pow_blockLength_le p.2.1).of_enc_eq fun _ => rfl
+  exact (unary_to_binary.comp (by polytime)).prod <|
+    (MultiTapePTM.computableInPolyTime_explicitNetworkNum e machine (by polytime) hb
+      (fun p => Nat.pos_of_neZero (blockLength p.2.1)) hq (by polytime)
+      (by polytime) fun p => two_pow_blockLength_le p.2.1).of_enc_eq fun _ => rfl
 
 theorem numBlocks_pos {t : ℕ} (ht : 2 ≤ t) : 0 < numBlocks t := by
   have := le_paddedTime t
@@ -149,7 +143,7 @@ theorem numBlocks_pos {t : ℕ} (ht : 2 ≤ t) : 0 < numBlocks t := by
 
 /-- **The counting identity**: summed over the schedule numbers, the contractions of the networks
 are the accept count at the padded time. -/
-theorem sum_contraction_blockNetworkOf [Finite State] (x : List Bool) {t : ℕ} (ht : 2 ≤ t) :
+theorem sum_contraction_blockNetworkOf (x : List Bool) {t : ℕ} (ht : 2 ≤ t) :
     ∑ σ ∈ Finset.range (scheduleCount (k + 1) t),
         (blockNetworkOf machine e (x, t, σ)).2.contraction =
       machine.acceptCount x (paddedTime t) := by
@@ -168,7 +162,7 @@ theorem explicitAdmissible_blockNetworkOf (x : List Bool) {t : ℕ} (σ : ℕ) (
     unfold paddedTime at this
     omega
   obtain ⟨h1, h2, h3⟩ := machine.admissible_explicitBlockNetwork x (blockLength t)
-    (MultiTapePTM.scheduleOfNat k (numBlocks t) σ) e hb hqb
+    (MultiTapePTM.scheduleOfNat k (numBlocks t) σ) e hb (hqb.trans (by omega))
   have htq := le_paddedTime t
   unfold paddedTime at htq
   refine ⟨h1, h2, h3, ?_, fun v hv => machine.length_table_explicitBlockNetwork x _ _ e hv, ?_⟩
@@ -204,7 +198,7 @@ theorem explicitAdmissible_blockNetworkOf (x : List Bool) {t : ℕ} (σ : ℕ) (
 /-- **The block-counting network family** of a finite-state fair-coin machine, for its accept
 count: `k + 1` blocked heads, admissibility constant `6 (3 k + 1) (s + k + 4)`, and the networks
 `blockNetworkOf`. -/
-noncomputable def blockNetworkFamily [Finite State] :
+@[expose] noncomputable def blockNetworkFamily [Finite State] :
     NetworkFamily (encProd encNat encExplicitNetwork) (fun G => G.2.contraction)
       ExplicitAdmissible (fun x τ => machine.acceptCount x τ) where
   heads := k + 1

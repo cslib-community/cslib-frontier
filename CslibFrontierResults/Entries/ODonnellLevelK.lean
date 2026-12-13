@@ -33,8 +33,8 @@ register_result "odonnell-level-k-inequalities" where
   ]
   theorems := [Cslib.BitString.sum_filter_card_le_fourierCoeff_indicator_sq_le_log_pow]
   scope := "Uniform cube on any finite coordinate type; the source's f : {−1, 1}ⁿ → {0, 1} is \
-    the indicator A.indicator 1 of an arbitrary set A, with α = 𝔼 1_A. For every natural k with \
-    1 ≤ k ≤ 2 ln(1/α), which forces 0 < α < 1, the Fourier weight Σ_{|S| ≤ k} 1̂_A(S)², the \
+    the indicator A.indicator 1 of a nonempty set A, with α = 𝔼 1_A > 0. For every natural k with \
+    1 ≤ k ≤ 2 ln(1/α) (which forces α < 1), the Fourier weight Σ_{|S| ≤ k} 1̂_A(S)², the \
     empty set included, is at most (2e/k · ln(1/α))^k α², with the natural logarithm."
 
 register_result "odonnell-degree-one-weight-noise-stability" where
@@ -61,5 +61,6 @@ register_result "odonnell-sharp-level-one-inequality" where
   scope := "Uniform cube on any finite coordinate type; the source's f : {−1, 1}ⁿ → {0, 1} is \
     the indicator A.indicator 1 of an arbitrary set A, with α = 𝔼 1_A, and every α in [0, 1] \
     is allowed: W¹[1_A] ≤ 2α² ln(1/α), with the natural logarithm (both sides are 0 at α = 0). \
-    This is the {0, 1}-valued case of Remark 5.28; the remark's further claim for \
-    f : {−1, 1}ⁿ → [−1, 1] with α = 𝔼|f| is not covered."
+    This is the {0, 1}-valued case of Remark 5.28; LowDegreeTailAndLevelOne extends 2α² ln(1/α) \
+    to [0, 1]-valued functions, refutes the literal 2α² ln(1/α) claim on [−1, 1], and proves the \
+    sharp 2α² ln(2/α) bound on [−1, 1]."

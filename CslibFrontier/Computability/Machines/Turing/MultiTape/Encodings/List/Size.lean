@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
+import Mathlib.Data.List.Flatten
 import Mathlib.Tactic.Linarith
 
 /-! # Size bounds for readable list encodings

@@ -7,7 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
+public import CslibFrontier.Init
+public import Cslib.Computability.Machines.Turing.MultiTape.Deterministic
+public import Mathlib.Order.Filter.AtTopBot.Defs
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 
 /-!

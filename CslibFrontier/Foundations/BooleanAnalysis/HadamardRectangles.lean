@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
+import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -127,21 +128,13 @@ indexed by `ι`, the transform `y ↦ ∑ₓ a(x) (-1)^{x ⬝ᵥ y}` has squared
 `a`: the sign matrix `(-1)^{x ⬝ᵥ y}` has orthogonal rows of squared length `2 ^ |ι|`. -/
 theorem sum_sq_sum_mul_signVal_dotProduct (a : (ι → Bool) → ℝ) :
     ∑ y : ι → Bool, (∑ x, a x * signVal (x ⬝ᵥ y)) ^ 2 = 2 ^ Fintype.card ι * ∑ x, a x ^ 2 := by
-  calc
-    ∑ y : ι → Bool, (∑ x, a x * signVal (x ⬝ᵥ y)) ^ 2 =
-        ∑ y : ι → Bool, ∑ x, ∑ x', a x * a x' * (signVal (x ⬝ᵥ y) * signVal (x' ⬝ᵥ y)) := by
-      refine sum_congr rfl fun y _ => ?_
-      rw [sq, sum_mul_sum]
-      exact sum_congr rfl fun x _ => sum_congr rfl fun x' _ => by ring
-    _ = ∑ x, ∑ x', ∑ y : ι → Bool, a x * a x' * (signVal (x ⬝ᵥ y) * signVal (x' ⬝ᵥ y)) := by
-      rw [sum_comm]
-      exact sum_congr rfl fun x _ => sum_comm
-    _ = ∑ x, ∑ x', a x * a x' * ∑ y : ι → Bool, signVal (x ⬝ᵥ y) * signVal (x' ⬝ᵥ y) := by
-      simp only [mul_sum]
-    _ = 2 ^ Fintype.card ι * ∑ x, a x ^ 2 := by
-      simp only [sum_signVal_dotProduct_mul_signVal_dotProduct, mul_ite, mul_zero, sum_ite_eq,
-        mem_univ, ite_true, mul_sum]
-      exact sum_congr rfl fun x _ => by ring
+  have h1 : ∑ y : ι → Bool, (∑ x, a x * signVal (x ⬝ᵥ y)) ^ 2 =
+      ∑ x, ∑ x', a x * a x' * ∑ y : ι → Bool, signVal (x ⬝ᵥ y) * signVal (x' ⬝ᵥ y) := by
+    sum_ring
+  rw [h1]
+  simp only [sum_signVal_dotProduct_mul_signVal_dotProduct, mul_ite, mul_zero, sum_ite_eq,
+    mem_univ, ite_true]
+  sum_ring
 
 /-- **Lindsey's lemma with weights.** For real weights `a` and `b` on the bit strings indexed by
 `ι`, `(∑ₓ ∑ᵧ a(x) b(y) (-1)^{x ⬝ᵥ y})² ≤ 2 ^ |ι| ‖a‖² ‖b‖²`. Indicators of `A` and `B` recover
@@ -151,8 +144,7 @@ theorem sq_sum_mul_signVal_dotProduct_le (a b : (ι → Bool) → ℝ) :
       2 ^ Fintype.card ι * (∑ x, a x ^ 2) * ∑ y, b y ^ 2 := by
   have hswap : ∑ x, ∑ y, a x * b y * signVal (x ⬝ᵥ y) =
       ∑ y, b y * ∑ x, a x * signVal (x ⬝ᵥ y) := by
-    rw [sum_comm]
-    exact sum_congr rfl fun y _ => by rw [mul_sum]; exact sum_congr rfl fun x _ => by ring
+    sum_ring
   rw [hswap]
   calc
     (∑ y, b y * ∑ x, a x * signVal (x ⬝ᵥ y)) ^ 2 ≤

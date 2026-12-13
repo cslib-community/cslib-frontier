@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceStar
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SplitOrder
-import CslibFrontier.Foundations.Geometry.Polygonal.AnnularSpokes
+import CslibFrontier.Foundations.Geometry.Polygonal.AnnularPaths
 import Mathlib.Data.List.Nodup
 
 /-!

@@ -13,8 +13,9 @@ public import CslibFrontier.Computability.Circuit.Quantum.Reversible.Sampling.Re
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Resolve
 public import CslibFrontier.Crypto.Primitives.HQC.SupportProbability
-public import CslibFrontier.Foundations.Data.BitString.Support.Weight
+public import CslibFrontier.Foundations.Data.BitString.Support
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Native circuit sampler for HQC supports
@@ -191,11 +192,9 @@ theorem samplerDist_supportSamplerCircuit {width bits n count : ℕ} (hcount : c
     (hn : n < 2 ^ bits) :
     samplerDist (supportSamplerCircuit width bits n count) =
       (ProbComp.eval (sampleSupport2 width n count)).map (indicatorVector n) := by
-  rw [samplerDist_eq_outputDist, Circuit.outputDist, eval_sampleSupport2, PMF.map_comp,
-    ← Probability.PMF.uniformOfFintype_map_equiv (supportSeedEquiv width count), PMF.map_comp]
-  congr 1 with x : 1
-  simpa only [Function.comp_apply, supportSeedEquiv_apply] using
-    eval_supportSamplerCircuit hcount hn x
+  rw [samplerDist_eq_outputDist, Circuit.outputDist, eval_sampleSupport2]
+  relabel_uniform (supportSeedEquiv width count) with x
+  simpa only [supportSeedEquiv_apply] using eval_supportSamplerCircuit hcount hn x
 
 /-- Every Boolean and measured basis output has the requested weight; finite-width bias changes
 probabilities, not the support cardinality. -/
@@ -243,7 +242,7 @@ coherent oracle queries, and the full encoded description of the measured circui
 theorem within_supportSamplerCodes (width bits n count : ℕ) :
     OracleCircuit.Within
       ((samplerCodes (count * width) (supportSamplerCircuit width bits n count).code).map
-        fun g => OracleGateCode.gate (false, g))
+        fun g => OracleGateCode.gate ⟨false, g⟩)
       (count * width + (supportSamplerCircuit width bits n count).size + 1 + n)
       (encOracleCircuitDescription
         (samplerDescription (count * width)

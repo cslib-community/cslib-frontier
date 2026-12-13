@@ -11,15 +11,13 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.Advice
 public import CslibFrontier.Computability.Complexity.Classes.PH.Yap
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Combinatorics.TupleCover
 import CslibFrontier.Foundations.Data.BitString.ShortWords
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.PolyTime
 import Cslib.Foundations.Data.Polynomial.Monotone
-import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.Finset.Preimage
 import Mathlib.Data.List.OfFn
 
@@ -165,7 +163,7 @@ theorem IsPolyEquivalence.comap {encC : β ↪ List Bool} {r : β × β → Bool
   obtain ⟨q, hq⟩ := hg.polyBounded_length.exists_polynomial
   refine ⟨⟨fun a => hr.equivalence.refl _, fun h => hr.equivalence.symm h,
     fun h h' => hr.equivalence.trans h h'⟩,
-    hr.polyTime.comp ((hg.comp (fst enc enc)).prod (hg.comp (snd enc enc))),
+    by polytime,
     fun n => c (q.eval n), by fun_prop, fun n => ?_⟩
   obtain ⟨T, hTc, hTr⟩ := hT (q.eval n)
   -- the classes met by images of instances up to length `n`, each with a chosen preimage
@@ -272,12 +270,9 @@ private theorem exists_orCompression_advice {r : α × α → Bool}
     · obtain ⟨j, rfl⟩ := List.mem_ofFn.1 hb
       exact hr.trans (hr.symm hz) ((hR z _).1 (hg j)).2.2
     · rw [length_encList]
-      have := List.sum_le_length_nsmul ((List.ofFn g).map fun b => 2 * (enc b).length + 1)
-        (2 * n + 1) (by
-          simp only [List.mem_map, List.mem_ofFn]
-          rintro _ ⟨b, ⟨j, rfl⟩, rfl⟩
-          rw [((hR z _).1 (hg j)).1])
-      simpa using this
+      refine (List.sum_map_le_length_mul (c := 2 * n + 1) fun b hb => ?_).trans_eq (by simp)
+      obtain ⟨j, rfl⟩ := List.mem_ofFn.1 hb
+      rw [((hR z _).1 (hg j)).1]
   · obtain ⟨z, -, hwz⟩ := mem_biUnion.1 hw
     obtain ⟨g, hg, rfl⟩ := mem_image.1 (hS'Y z hwz)
     have hg' := Fintype.mem_piFinset.1 hg
@@ -323,18 +318,7 @@ theorem compl_mem_NPPoly_of_orCompression (D : Decoder enc) {r : α × α → Bo
       decide ((encList enc p.2).length ≤ Q.eval (enc p.1.2).length)
   have hcheck : ComputableInPolyTime check (encProd (encProd encBits enc) (encList enc))
       encBool := by
-    have hx : ComputableInPolyTime (fun p : (List Bool × α) × List α => p.1.2)
-        (encProd (encProd encBits enc) (encList enc)) enc := (fst _ _).snd'
-    have hl : ComputableInPolyTime (fun p : (List Bool × α) × List α => p.2)
-        (encProd (encProd encBits enc) (encList enc)) (encList enc) := snd _ _
-    have hw : ComputableInPolyTime (fun p : (List Bool × α) × List α => p.1.1)
-        (encProd (encProd encBits enc) (encList enc)) encBits := (fst _ _).fst'
-    refine bool_and' (bool_and' (bool_and' (decide_mem hl hx) ?_) ?_) ?_
-    · exact allWithInput hl (hr.polyTime.comp ((hx.comp (fst _ enc)).prod (snd _ enc)))
-    · exact decide_mem (D'.computableInPolyTime.comp hw)
-        (of_enc_eq (hf.comp hl) fun _ => rfl)
-    · exact unary_le' ((encoding_length (encList enc)).comp hl)
-        ((unary_eval Q).comp ((encoding_length enc).comp hx))
+    polytime [check]
   have hNP : {x : List Bool × α | ∃ l, check (x, l) = true} ∈ NP (encProd encBits enc) := by
     refine mem_NP_of_witness (p := Q) (R := fun x l => check (x, l) = true) (Decoder.list D) hcheck
       (fun _ _ => Iff.rfl) fun x l hl => ⟨l, hl, ?_⟩
@@ -344,13 +328,11 @@ theorem compl_mem_NPPoly_of_orCompression (D : Decoder enc) {r : α × α → Bo
   · refine PolynomiallyBounded.mono_of_le (g := fun n => c n * (n + 1) * (2 * t n + 1))
       (by fun_prop) fun n => ?_
     simp only [adv, length_encList, encBits_apply]
-    have hsum := List.sum_le_length_nsmul ((S n).toList.map fun w => 2 * w.length + 1)
-      (2 * t n + 1) (by
-        simp only [List.mem_map, Finset.mem_toList]
-        rintro _ ⟨w, hw, rfl⟩
-        have := hSshort n w hw
-        omega)
-    rw [List.length_map, Finset.length_toList, smul_eq_mul] at hsum
+    have hsum : ((S n).toList.map fun w => 2 * w.length + 1).sum ≤ #(S n) * (2 * t n + 1) := by
+      simpa only [Finset.length_toList, Nat.cast_id] using
+        List.sum_map_le_length_mul (l := (S n).toList) (c := 2 * t n + 1) fun w hw => by
+          have := hSshort n w (Finset.mem_toList.1 hw)
+          omega
     exact hsum.trans (Nat.mul_le_mul_right _ ((hScard n).trans (Nat.mul_le_mul_right _ (hTc n))))
   · have hdec : D'.decode (adv (enc a).length) = (S (enc a).length).toList := D'.decode_enc _
     simp only [Set.mem_compl_iff, Set.mem_ofPred_eq, check, hdec, Bool.and_eq_true,

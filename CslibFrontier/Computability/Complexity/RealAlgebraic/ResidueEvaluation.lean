@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.PowerProductCoefficients
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Residue
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
 
 /-!
@@ -71,28 +72,25 @@ theorem residueValue_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (fun w => residueValue (p w) (n w) (ell w) (B w)
       (fun z => v (w, z)) (fun i z => r (w, i, z))) ∈
         CountingFunction (a + 5) enc encNat := by
-  have fst := ComputableInPolyTime.fst enc encNat
-  have hj := gridPoint_polyTime (.binary_add' (hB.comp fst) (.const 1)) (hn.comp fst)
-    (.snd enc encNat)
+  have hj : ComputableInPolyTime (fun q : α × ℕ => gridPoint (B q.1 + 1) (n q.1) q.2)
+      (encProd enc encNat) (encList encNat) :=
+    gridPoint_polyTime (by polytime) (by polytime) (by polytime)
   have hv' : (fun q : (α × ℕ) × List ℕ => v (q.1.1, q.2)) ∈
       CountingFunction a (encProd (encProd enc encNat) (encList encNat)) encNat :=
-    CountingFunction.preprocess hv (by fun_prop)
+    CountingFunction.preprocess hv (by polytime)
   have hr' : (fun q : (α × ℕ) × (ℕ × List ℕ) => r (q.1.1, q.2)) ∈
       CountingFunction a (encProd (encProd enc encNat) (encProd encNat (encList encNat))) encNat :=
-    CountingFunction.preprocess hr (by fun_prop)
-  have hc := powerProductCoefficient_mem (Decoder.pair E Decoder.nat) (hp.comp fst) (hn.comp fst)
-    (residueAddress_polyTime (hell.comp fst) hj) hj hv' hr'
-  have hguard : ComputableInPolyTime
-      (fun q : α × ℕ => decide ((gridPoint (B q.1 + 1) (n q.1) q.2).sum ≤ B q.1))
-      (encProd enc encNat) encBool := by
-    have hsum := ComputableInPolyTime.binary_sum.comp hj
-    fun_prop
+    CountingFunction.preprocess hr (by polytime)
+  have hc := powerProductCoefficient_mem (Decoder.pair E Decoder.nat)
+    (p := fun q : α × ℕ => p q.1) (n := fun q : α × ℕ => n q.1) (by polytime) (by polytime)
+    (residueAddress_polyTime (ell := fun q : α × ℕ => ell q.1) (by polytime) hj) hj hv' hr'
   simpa only [residueValue, decide_eq_true_eq, Function.comp_apply] using
     CountingFunction.nat_mod
       (CountingFunction.sum_range E
-        (CountingFunction.ite (CountingFunction.of_polyTime hguard) hc
+        (CountingFunction.ite (CountingFunction.of_polyTime (f := fun q : α × ℕ =>
+          decide ((gridPoint (B q.1 + 1) (n q.1) q.2).sum ≤ B q.1)) (by polytime)) hc
           (CountingFunction.of_polyTime (.const 0)))
-        (.binary_pow' (.binary_add' hB (.const 1)) hn))
+        (by polytime))
       (CountingFunction.of_polyTime hp)
 
 private theorem sum_residue_grid {M : Type*} [AddCommMonoid M] (B n : ℕ)

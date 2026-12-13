@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.Subtract
 public import CslibFrontier.Computability.Circuit.Boolean.CarryLookahead.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native modular subtraction generation
@@ -42,35 +40,21 @@ open Turing.MultiTapeTM ComputableInPolyTime
 width. -/
 theorem computableInPolyTime_subtractInputs :
     ComputableInPolyTime (fun w => (subtractInputs w).code) encUnary encCode := by
-  unfold subtractInputs
-  have hwb : ComputableInPolyTime (fun w : ℕ => w) encUnary encNat := unary_to_binary
-  have hn : ComputableInPolyTime (fun w : ℕ => w + w) encUnary encNat := by fun_prop
-  have hwiring : Circuit.ComputableCircuitCode
-      (fun w => Circuit.wiring signature (Fin.castAdd w : Fin w → Fin (w + w)))
-      encUnary encOp := by
-    apply Circuit.computableCircuitCode_wiring
-    · exact id'
-    · simp only [Fin.val_castAdd]
-      fun_prop
   have hnot : Circuit.ComputableCircuitCode
       (fun w => Circuit.pi fun i : Fin w => (Formula.input (Fin.natAdd w i)).not.toCircuit)
       encUnary encOp := by
-    apply Circuit.computableCircuitCode_pi hn id'
-    apply Circuit.computableCircuitCode_of_computableInPolyTime
-    let encQ := Circuit.encWithFinUnary encUnary id
-    have hq : ComputableInPolyTime (fun q : Σ w : ℕ, Fin w => q.1) encQ encNat :=
-      unary_to_binary.comp (Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := encQ)))
-    apply computableInPolyTime_code_not_toCircuit (by fun_prop)
+    refine Circuit.computableCircuitCode_pi (by polytime) id'
+      (Circuit.computableCircuitCode_of_computableInPolyTime ?_)
+    apply computableInPolyTime_code_not_toCircuit (by polytime)
     apply computableInPolyTime_code_input_toCircuit
-    simp only [Fin.val_natAdd]
-    fun_prop
+    polytime
   have htrue : Circuit.ComputableCircuitCode
       (fun w => Circuit.oneGate (σ := signature) (n := w + w) (.const true) Fin.elim0)
       encUnary encOp :=
     Circuit.computableCircuitCode_of_computableInPolyTime
       (Circuit.computableInPolyTime_code_oneGate (σ := signature) (encOp := encOp)
-        (.const true) hn fun j => Fin.elim0 j)
-  fun_prop
+        (.const true) (by polytime) fun j => Fin.elim0 j)
+  polytime [subtractInputs]
 
 /-- `@[fun_prop]` rule for `subtractInputs` in typed circuit compositions. -/
 @[fun_prop] theorem computableCircuitCode_subtractInputs {α : Type} {enc : α ↪ List Bool}
@@ -82,15 +66,7 @@ theorem computableInPolyTime_subtractInputs :
 /-- Full generation is polynomial-time in unary width, including binary gate and output indices. -/
 theorem computableInPolyTime_subtract :
     ComputableInPolyTime (fun w => (subtract w).code) encUnary encCode := by
-  unfold subtract
-  have hwb : ComputableInPolyTime (fun w : ℕ => w) encUnary encNat := unary_to_binary
-  have hout : Circuit.ComputableCircuitCode
-      (fun w => Circuit.wiring signature (fun i : Fin w => i.castSucc)) encUnary encOp := by
-    apply Circuit.computableCircuitCode_wiring
-    · exact id'
-    · simp only [Fin.val_castSucc]
-      fun_prop
-  fun_prop
+  polytime [subtract]
 
 /-- `@[fun_prop]` rule for `subtract` in typed circuit compositions. -/
 @[fun_prop] theorem computableCircuitCode_subtract {α : Type} {enc : α ↪ List Bool}

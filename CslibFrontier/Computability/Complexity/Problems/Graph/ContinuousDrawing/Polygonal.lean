@@ -12,10 +12,11 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ComplementTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
-import CslibFrontier.Foundations.Geometry.Polygonal.AttachmentParameters
+import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
-import CslibFrontier.Foundations.Topology.PathHomotopy
-import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
+import CslibFrontier.Foundations.Topology.Path
+import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Polygonal realization of a continuous drawing
@@ -186,9 +187,7 @@ private theorem attach_simple {D : ContinuousDrawing G} (cuts : D.DiskCuts)
     rw [Route.AtEnd, hp]
     change (p e).position j s = ((p e).segments : ℝ) at hEnd
     change 1 + (p e).position j s = (((p e).prepend a).segments : ℝ)
-    have hcast : (((p e).prepend a).segments : ℝ) = ((p e).segments : ℝ) + 1 := by
-      exact_mod_cast Route.segments_prepend a (p e)
-    linarith
+    cast_linarith [Route.segments_prepend a (p e)]
   · have heq := hj.symm.trans he
     obtain ⟨hab, hz⟩ := cuts.eq_vertex_of_mem_radialSegments h hG
       (show ((e, false) : G.Dart) ≠ (e, true) by simp)

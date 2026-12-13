@@ -12,10 +12,11 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepCount
 public import Mathlib.Algebra.BigOperators.Finprod
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Logic.Relation
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -113,13 +114,8 @@ private theorem log_thirteen_div_eight_le : Real.log (13 / 8) ≤ 48567 / 100000
 private theorem logb_two_le_of_log_le {x B U : ℝ} (hB : 0 ≤ B)
     (hlog : Real.log x ≤ U) (hrat : U ≤ (69313 / 100000 : ℝ) * B) :
     Real.logb 2 x ≤ B := by
-  have hln2_pos : 0 < Real.log 2 := Real.log_pos (by norm_num)
   have hln2_ge : (69313 / 100000 : ℝ) ≤ Real.log 2 := by linarith [Real.log_two_gt_d9]
-  rw [Real.logb, div_le_iff₀ hln2_pos]
-  calc Real.log x ≤ U := hlog
-    _ ≤ (69313 / 100000 : ℝ) * B := hrat
-    _ ≤ Real.log 2 * B := mul_le_mul_of_nonneg_right hln2_ge hB
-    _ = B * Real.log 2 := mul_comm _ _
+  real_log [Real.logb]
 
 /-- Barycentric coordinates on `[1 / 2, 4 / 5]`: `q = 1 / 2 + (3 / 10) * u` with `u, v ≥ 0`
 and `v = 1 - u`. -/
@@ -304,12 +300,7 @@ private theorem root_three_children {p₁ p₂ p₃ : ℝ} (h1lo : 1 / 2 ≤ p�
       1 - 3 * (53 / 200) - 33 / 1000 := by
   let cbrt : ℝ → ℝ := fun p => Real.exp (Real.log p / 3)
   have hcbrt_pos : ∀ p : ℝ, 0 < cbrt p := fun p => Real.exp_pos _
-  have hcbrt_pow : ∀ {p : ℝ}, 0 < p → cbrt p ^ 3 = p := by
-    intro p hp
-    dsimp only [cbrt]
-    rw [← Real.exp_natCast_mul]
-    have h3 : (3 : ℕ) * (Real.log p / 3) = Real.log p := by push_cast; ring
-    rw [h3, Real.exp_log hp]
+  have hcbrt_pow : ∀ {p : ℝ}, 0 < p → cbrt p ^ 3 = p := fun {_} _ => by real_log [cbrt]
   set x₁ := cbrt p₁
   set x₂ := cbrt p₂
   set x₃ := cbrt p₃
@@ -884,8 +875,7 @@ private theorem step_finset_le_two {s : Finset V} {p : V → ℝ}
     obtain ⟨hp2_lo, hp2_hi⟩ := hp v₂ (Finset.mem_insert_of_mem (Finset.mem_singleton_self v₂))
     have hstep := step_two_children hp1_lo hp1_hi hp2_lo hp2_hi
     rw [Finset.prod_pair hne, Finset.sum_pair hne, Finset.card_pair hne]
-    push_cast
-    linarith
+    cast_linarith
 
 /-- `Finset`-indexed root potential step for `s.card ≤ 3`. -/
 private theorem root_finset_le_three {s : Finset V} {p : V → ℝ}
@@ -912,8 +902,7 @@ private theorem root_finset_le_three {s : Finset V} {p : V → ℝ}
     have hstep := root_two_children hp1_lo hp1_hi hp2_lo hp2_hi
     simp only [Finset.prod_pair hne, Finset.sum_pair hne, Finset.card_pair hne,
       Finset.insert_nonempty, ↓reduceIte]
-    push_cast
-    linarith
+    cast_linarith
   · obtain ⟨v₁, v₂, v₃, hne12, hne13, hne23, rfl⟩ := Finset.card_eq_three.mp h3
     obtain ⟨hp1_lo, hp1_hi⟩ := hp v₁ (Finset.mem_insert_self v₁ _)
     obtain ⟨hp2_lo, hp2_hi⟩ := hp v₂ (Finset.mem_insert_of_mem (Finset.mem_insert_self v₂ _))
@@ -926,9 +915,8 @@ private theorem root_finset_le_three {s : Finset V} {p : V → ℝ}
       Finset.sum_insert hnot1, Finset.sum_pair hne23,
       Finset.card_insert_of_notMem hnot1, Finset.card_pair hne23,
       Finset.insert_nonempty, ↓reduceIte]
-    push_cast
     rw [← mul_assoc]
-    linarith
+    cast_linarith
 
 /-- Propagates the subtree entropy bound from children `arcKids arc u` to `u` given a local
 potential step `hstep`. Shared between internal vertices and roots. -/
@@ -954,14 +942,8 @@ private theorem logb_subIndepCount_le_of_step [Fintype V] {arc : V → V → Pro
               treePot (subRootRatio arc v)) := Finset.sum_le_sum hchild
       _ = _ := by
         rw [Finset.sum_sub_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum]
-  have hcard_r : ((arcSubtree arc u).card : ℝ) =
-      1 + ∑ v ∈ arcKids arc u, ((arcSubtree arc v).card : ℝ) := by
-    exact_mod_cast card_arcSubtree_eq hrank hin u
-  have hedges_r : (subEdges arc u : ℝ) =
-      ((arcKids arc u).card : ℝ) + ∑ v ∈ arcKids arc u, (subEdges arc v : ℝ) := by
-    exact_mod_cast subEdges_eq hrank hin u
-  rw [logb_subIndepCount_eq hrank hin u, hcard_r, hedges_r]
-  linarith
+  rw [logb_subIndepCount_eq hrank hin u]
+  cast_linarith [card_arcSubtree_eq hrank hin u, subEdges_eq hrank hin u]
 
 /-- Bottom-up Tree-DP invariant: every internal vertex `u` satisfies `p(T_u) ∈ [1 / 2, 4 / 5]`
 and the quadratic-potential entropy bound. -/
@@ -1217,13 +1199,13 @@ theorem logb_indepSetCount_fromRel_le_capped [Finite V] {B : Digraph V} (hB : B.
     dsimp only [cap]
     rw [arborescenceCappedEdges, finsum_eq_sum_of_fintype, Nat.cast_sum]
     exact Finset.sum_congr rfl fun _ _ => by split_ifs <;> rfl
-  have hR : ((arborescenceActiveRoots B).ncard : ℝ) ≤
-      ((Finset.univ.filter fun r => (¬∃ u, arc' u r) ∧ ∃ v, arc' r v).card : ℝ) := by
+  have hR : (arborescenceActiveRoots B).ncard ≤
+      (Finset.univ.filter fun r => (¬∃ u, arc' u r) ∧ ∃ v, arc' r v).card := by
     rw [← ncard_coe_finset]
-    exact_mod_cast ncard_le_ncard hroots_sub (toFinite _)
+    exact ncard_le_ncard hroots_sub (toFinite _)
   rw [Nat.card_eq_fintype_card]
   rw [hE] at hcore
-  linarith
+  cast_linarith
 
 /-- **Bounded-out-degree out-forest independent-set bound.** When internal vertices have out-degree
 at most `2` and roots have out-degree at most `3`,
@@ -1247,8 +1229,6 @@ theorem indepSetCount_fromRel_le_rpow [Finite V] {B : Digraph V} (hB : B.IsBranc
         (33 / 1000 : ℝ) * ((arborescenceActiveRoots B).ncard : ℝ)) := by
   have hpos : (0 : ℝ) < ((SimpleGraph.fromRel B.Adj).indepSetCount : ℝ) :=
     Nat.cast_pos.mpr (SimpleGraph.fromRel B.Adj).indepSetCount_pos
-  rw [← Real.rpow_logb (by norm_num : (0 : ℝ) < 2) (by norm_num : (2 : ℝ) ≠ 1) hpos]
-  exact Real.rpow_le_rpow_of_exponent_le (by norm_num)
-    (logb_indepSetCount_fromRel_le hB hout_int hout_root)
+  real_log [Real.logb, logb_indepSetCount_fromRel_le hB hout_int hout_root]
 
 end SimpleGraph

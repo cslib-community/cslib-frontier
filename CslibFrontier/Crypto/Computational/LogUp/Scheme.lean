@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Interactive.Basic
 public import CslibFrontier.Computability.Interactive.Plain
-public import CslibFrontier.Computability.Interactive.ToIP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
@@ -20,20 +19,15 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Protocols.LogUp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Word-level algorithms and interactive reductions for Bayer–Groth grand products and LogUp
 
 This module defines binary-encoded word instances, deterministic polynomial-time field arithmetic
 (`ComputableInPolyTime`), public-coin interactive reductions (`Cslib.Interactive.Reduction`),
-and compiled word-oracle verifiers (`Cslib.Complexity.WordOracleComp`) building directly on
+and compiled word-oracle verifiers (`Cslib.Probability.FunctionOracleComp`) building directly on
 `Cslib.Crypto.Protocols.LogUp`:
 
 1. **Bayer–Groth grand-product multiset check (`GrandProdInstance`, `grandProdEvalWord`,
@@ -74,8 +68,8 @@ structure GrandProdInstance where
   right : List ℕ
   deriving DecidableEq, Repr
 
-/-- Framing binary residue lists for `enc_structure`. -/
-@[expose] def encNatList : List ℕ ↪ List Bool :=
+/-- Framed binary encoding of a list of binary natural numbers (`encList encNat`). -/
+abbrev encNatList : List ℕ ↪ List Bool :=
   encList encNat
 
 /-- Binary tuple encoding for `GrandProdInstance`. -/
@@ -146,12 +140,12 @@ approximation error at most `1 / (q * 2 ^ 64)` whenever `0 < q`. -/
   2 * q.size + 64
 
 /-- Fold step for modular grand-product evaluation, keeping accumulator bounded by `p.1`. -/
-@[expose] def grandProdStep (p : ℕ × ℕ) (acc x : ℕ) : ℕ :=
+private def grandProdStep (p : ℕ × ℕ) (acc x : ℕ) : ℕ :=
   if p.1 = 0 then 0 else (acc * (p.2 + x)) % p.1
 
 /-- Modular grand-product evaluator `∏_{x ∈ xs} (γ + x) mod q` (`0` when `q = 0`). -/
 @[expose] def grandProdEvalWord (q γ : ℕ) (xs : List ℕ) : ℕ :=
-  xs.foldl (grandProdStep (q, γ)) (if q = 0 then 0 else 1 % q)
+  xs.foldl (fun acc x => if q = 0 then 0 else (acc * (γ + x)) % q) (if q = 0 then 0 else 1 % q)
 
 /-- Verifier equality test for two modular grand products with `1 < q`. -/
 @[expose] def grandProdCheckWord (q γ : ℕ) (left right : List ℕ) : Bool :=
@@ -196,22 +190,23 @@ in `f.map (· % q)`. -/
   if q = 0 then false else xs.all fun x => decide ((β + x) % q ≠ 0)
 
 /-- Fold step for `logUpWitnessEvalWord`. -/
-@[expose] def logUpWitnessStep (p : ℕ × ℕ) (acc x : ℕ) : ℕ :=
+private def logUpWitnessStep (p : ℕ × ℕ) (acc x : ℕ) : ℕ :=
   if p.1 = 0 then 0 else (acc + BinaryGcd.modInv ((p.2 + x) % p.1) p.1) % p.1
 
 /-- Word-level LogUp witness rational sum `∑_{x ∈ f} ((β + x) % q)⁻¹ mod q` computed using
 extended-Euclidean modular inversion `BinaryGcd.modInv`. -/
 @[expose] def logUpWitnessEvalWord (q β : ℕ) (f : List ℕ) : ℕ :=
-  f.foldl (logUpWitnessStep (q, β)) 0
+  f.foldl (fun acc x => if q = 0 then 0 else (acc + BinaryGcd.modInv ((β + x) % q) q) % q) 0
 
 /-- Fold step for `logUpTableEvalWord`. -/
-@[expose] def logUpTableStep (p : ℕ × ℕ) (acc : ℕ) (ym : ℕ × ℕ) : ℕ :=
+private def logUpTableStep (p : ℕ × ℕ) (acc : ℕ) (ym : ℕ × ℕ) : ℕ :=
   if p.1 = 0 then 0 else (acc + ym.2 * BinaryGcd.modInv ((p.2 + ym.1) % p.1) p.1) % p.1
 
 /-- Word-level LogUp table rational sum `∑_j m_j * ((β + t_j) % q)⁻¹ mod q` computed using
 extended-Euclidean modular inversion `BinaryGcd.modInv`. -/
 @[expose] def logUpTableEvalWord (q β : ℕ) (t m : List ℕ) : ℕ :=
-  (t.zip m).foldl (logUpTableStep (q, β)) 0
+  (t.zip m).foldl
+    (fun acc ym => if q = 0 then 0 else (acc + ym.2 * BinaryGcd.modInv ((β + ym.1) % q) q) % q) 0
 
 /-- Full pole-free fractional-equality check on decoded multiplicities `m`. -/
 @[expose] def logUpFracCheckWord (q β : ℕ) (f t m : List ℕ) : Bool :=
@@ -249,7 +244,8 @@ private theorem grandProdEvalWord_lt {q γ : ℕ} (hq : 0 < q) (xs : List ℕ) :
 
 private theorem natCast_grandProdEvalWord {q γ : ℕ} (hq : 0 < q) (xs : List ℕ) :
     (grandProdEvalWord q γ xs : ZMod q) = (xs.map fun x : ℕ => (γ : ZMod q) + x).prod := by
-  rw [grandProdEvalWord, grandProdEvalWord_foldl_eq hq]
+  change ((xs.foldl (grandProdStep (q, γ)) (if q = 0 then 0 else 1 % q) : ℕ) : ZMod q) = _
+  rw [grandProdEvalWord_foldl_eq hq]
   simp [hq.ne', ZMod.natCast_mod]
 
 theorem grandProdCheckWord_iff {q γ : ℕ} (hq : 1 < q) (left right : List ℕ) :
@@ -268,16 +264,6 @@ theorem grandProdCheckWord_iff {q γ : ℕ} (hq : 1 < q) (left right : List ℕ)
   · intro h
     rw [← hl, ← hr, natCast_grandProdEvalWord hpos, natCast_grandProdEvalWord hpos, h]
 
-private theorem mod_eq_mod_iff_zmod {q a b : ℕ} (hq : 0 < q) :
-    a % q = b % q ↔ (a : ZMod q) = (b : ZMod q) := by
-  have ha := ZMod.val_natCast_of_lt (Nat.mod_lt a hq)
-  have hb := ZMod.val_natCast_of_lt (Nat.mod_lt b hq)
-  constructor
-  · intro h
-    rw [← ZMod.natCast_mod a q, ← ZMod.natCast_mod b q, h]
-  · intro h
-    rw [← ha, ← hb, ZMod.natCast_mod, ZMod.natCast_mod, h]
-
 theorem logUpNodupCheckWord_iff {q : ℕ} (hq : 0 < q) (t : List ℕ) :
     logUpNodupCheckWord q t = true ↔ (t.map (Nat.cast : ℕ → ZMod q)).Nodup := by
   simp only [logUpNodupCheckWord, hq.ne', ↓reduceIte, List.all_eq_true, decide_eq_true_eq,
@@ -286,7 +272,8 @@ theorem logUpNodupCheckWord_iff {q : ℕ} (hq : 0 < q) (t : List ℕ) :
       (t.map (Nat.cast : ℕ → ZMod q)).count (y : ZMod q) := by
     simp only [List.count_eq_countP, List.countP_map]
     refine congrArg (List.countP · t) (funext fun x => ?_)
-    exact Bool.eq_iff_iff.mpr (by simpa [beq_iff_eq] using mod_eq_mod_iff_zmod hq)
+    exact Bool.eq_iff_iff.mpr (by
+      simpa [beq_iff_eq] using (ZMod.natCast_eq_natCast_iff' x y q).symm)
   constructor
   · intro h
     rw [List.nodup_iff_count_le_one]
@@ -407,7 +394,8 @@ private theorem natCast_logUpWitnessEvalWord {q β : ℕ} (hp : Nat.Prime q) {f 
     letI : Fact q.Prime := ⟨hp⟩
     (logUpWitnessEvalWord q β f : ZMod q) = logUpWitnessEval (f.map Nat.cast) (β : ZMod q) := by
   have : Fact q.Prime := ⟨hp⟩
-  rw [logUpWitnessEvalWord, logUpWitnessEvalWord_foldl_eq hp f hpole 0]
+  change ((f.foldl (logUpWitnessStep (q, β)) 0 : ℕ) : ZMod q) = _
+  rw [logUpWitnessEvalWord_foldl_eq hp f hpole 0]
   simp
 
 private lemma logUpTableEval_cons {F : Type*} [Field F] (a : F) (ts : List F)
@@ -481,7 +469,8 @@ private theorem natCast_logUpTableEvalWord {q β : ℕ} (hp : Nat.Prime q) {t m 
         (fun j : Fin (t.map (Nat.cast : ℕ → ZMod q)).length => m.getD j.val 0)
         (β : ZMod q) := by
   have : Fact q.Prime := ⟨hp⟩
-  rw [logUpTableEvalWord, logUpTableEvalWord_foldl_eq hp t m hlen hpole 0]
+  change (((t.zip m).foldl (logUpTableStep (q, β)) 0 : ℕ) : ZMod q) = _
+  rw [logUpTableEvalWord_foldl_eq hp t m hlen hpole 0]
   simp
 
 theorem logUpFracCheckWord_iff {q β : ℕ} (hp : Nat.Prime q) {f t m : List ℕ}
@@ -516,45 +505,31 @@ private theorem computableInPolyTime_grandProdStep :
     ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × ℕ => grandProdStep u.1.1 u.1.2 u.2)
       (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat := by
   unfold grandProdStep
-  let encU := encProd (encProd (encProd encNat encNat) encNat) encNat
-  have hq : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × ℕ => u.1.1.1) encU encNat :=
-    (ComputableInPolyTime.fst _ encNat).fst'.fst'
-  have hγ : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × ℕ => u.1.1.2) encU encNat :=
-    (ComputableInPolyTime.fst _ encNat).fst'.snd'
-  have hacc : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × ℕ => u.1.2) encU encNat :=
-    (ComputableInPolyTime.fst _ encNat).snd'
-  have hx : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × ℕ => u.2) encU encNat :=
-    ComputableInPolyTime.snd _ encNat
-  have htest := ComputableInPolyTime.decide_eq' hq (ComputableInPolyTime.const 0)
-  have hval := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_mul' hacc (ComputableInPolyTime.binary_add' hγ hx)) hq
-  simpa only [apply_ite] using htest.ite_decide (ComputableInPolyTime.const 0) hval
+  polytime
 
-/-- Binary encoding for `(modulus, challenge, scalars) : (ℕ × ℕ) × List ℕ`. -/
-abbrev encScalarListInput : ((ℕ × ℕ) × List ℕ) ↪ List Bool :=
+/-- Binary encoding of `(modulus, challenge, scalars)` as `((encNat, encNat), encList encNat)`;
+the modulus and the pair `(modulus, challenge)` are framed. -/
+private abbrev encScalarListInput : ((ℕ × ℕ) × List ℕ) ↪ List Bool :=
   encProd (encProd encNat encNat) encNatList
 
 /-- The modular grand-product fold is computable in binary polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_grandProdEvalWord :
+@[fun_prop] private theorem computableInPolyTime_grandProdEvalWord :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List ℕ => grandProdEvalWord p.1.1 p.1.2 p.2)
       encScalarListInput encNat := by
-  unfold grandProdEvalWord
-  let encP := encProd (encProd encNat encNat) encNatList
-  have hq : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.1.1) encP encNat :=
-    (ComputableInPolyTime.fst (encProd encNat encNat) encNatList).fst'
+  change ComputableInPolyTime
+    (fun p : (ℕ × ℕ) × List ℕ => p.2.foldl (grandProdStep p.1) (if p.1.1 = 0 then 0 else 1 % p.1.1))
+    encScalarListInput encNat
   have hpar : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.1)
-      encP (encProd encNat encNat) :=
-    ComputableInPolyTime.fst (encProd encNat encNat) encNatList
+      encScalarListInput (encProd encNat encNat) := by polytime
   have hlist : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.2)
-      encP (encList encNat) :=
-    ComputableInPolyTime.snd (encProd encNat encNat) encNatList
+      encScalarListInput (encList encNat) := by polytime
   have hinit : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List ℕ => if p.1.1 = 0 then 0 else 1 % p.1.1) encP encNat := by
-    have htest := ComputableInPolyTime.decide_eq' hq (ComputableInPolyTime.const 0)
-    simpa only [apply_ite] using htest.ite_decide (ComputableInPolyTime.const 0)
-      (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.const 1) hq)
-  refine ComputableInPolyTime.foldlWith_nat_le hpar hlist hinit hq
+      (fun p : (ℕ × ℕ) × List ℕ => if p.1.1 = 0 then 0 else 1 % p.1.1)
+      encScalarListInput encNat := by polytime
+  have hbound : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.1.1)
+      encScalarListInput encNat := by polytime
+  refine ComputableInPolyTime.foldlWith_nat_le hpar hlist hinit hbound
     computableInPolyTime_grandProdStep
     (fun p => by
       split_ifs with h
@@ -572,38 +547,24 @@ abbrev encScalarListInput : ((ℕ × ℕ) × List ℕ) ↪ List Bool :=
       (fun p : (ℕ × ℕ) × (List ℕ × List ℕ) => grandProdCheckWord p.1.1 p.1.2 p.2.1 p.2.2)
       (encProd (encProd encNat encNat) (encProd encNatList encNatList)) encBool := by
   unfold grandProdCheckWord
-  let encP := encProd (encProd encNat encNat) (encProd encNatList encNatList)
-  have hqγ : ComputableInPolyTime (fun p : (ℕ × ℕ) × (List ℕ × List ℕ) => p.1)
-      encP (encProd encNat encNat) :=
-    ComputableInPolyTime.fst (encProd encNat encNat) (encProd encNatList encNatList)
-  have hq : ComputableInPolyTime (fun p : (ℕ × ℕ) × (List ℕ × List ℕ) => p.1.1) encP encNat :=
-    hqγ.fst'
-  have hl : ComputableInPolyTime (fun p : (ℕ × ℕ) × (List ℕ × List ℕ) => p.2.1)
-      encP encNatList :=
-    (ComputableInPolyTime.snd (encProd encNat encNat) (encProd encNatList encNatList)).fst'
-  have hr : ComputableInPolyTime (fun p : (ℕ × ℕ) × (List ℕ × List ℕ) => p.2.2)
-      encP encNatList :=
-    (ComputableInPolyTime.snd (encProd encNat encNat) (encProd encNatList encNatList)).snd'
-  have hgt := ComputableInPolyTime.binary_lt' (ComputableInPolyTime.const 1) hq
-  have hevl := computableInPolyTime_grandProdEvalWord.comp (hqγ.prod hl)
-  have hevr := computableInPolyTime_grandProdEvalWord.comp (hqγ.prod hr)
-  exact ComputableInPolyTime.bool_and.comp (hgt.prod (ComputableInPolyTime.decide_eq' hevl hevr))
+  have hgt : ComputableInPolyTime (fun p : (ℕ × ℕ) × (List ℕ × List ℕ) => decide (1 < p.1.1))
+      (encProd (encProd encNat encNat) (encProd encNatList encNatList)) encBool := by polytime
+  have hevl := computableInPolyTime_grandProdEvalWord.comp
+    (by polytime : ComputableInPolyTime (fun p : (ℕ × ℕ) × (List ℕ × List ℕ) => (p.1, p.2.1))
+      (encProd (encProd encNat encNat) (encProd encNatList encNatList)) encScalarListInput)
+  have hevr := computableInPolyTime_grandProdEvalWord.comp
+    (by polytime : ComputableInPolyTime (fun p : (ℕ × ℕ) × (List ℕ × List ℕ) => (p.1, p.2.2))
+      (encProd (encProd encNat encNat) (encProd encNatList encNatList)) encScalarListInput)
+  polytime
 
 /-- Checking pairwise distinctness modulo `q` (`logUpNodupCheckWord`) is polynomial-time. -/
-@[fun_prop] theorem computableInPolyTime_logUpNodupCheckWord :
+@[fun_prop] private theorem computableInPolyTime_logUpNodupCheckWord :
     ComputableInPolyTime (fun p : ℕ × List ℕ => logUpNodupCheckWord p.1 p.2)
       (encProd encNat encNatList) encBool := by
   unfold logUpNodupCheckWord
-  have htest : ComputableInPolyTime (fun p : ℕ × List ℕ => decide (p.1 = 0))
-      (encProd encNat encNatList) encBool :=
-    ComputableInPolyTime.decide_eq' (ComputableInPolyTime.fst encNat encNatList)
-      (ComputableInPolyTime.const 0)
   have hmods : ComputableInPolyTime (fun p : ℕ × List ℕ => p.2.map (· % p.1))
-      (encProd encNat encNatList) (encList encNat) := by
-    refine ComputableInPolyTime.mapWithInput (ComputableInPolyTime.snd encNat encNatList) ?_
-    have hp := (ComputableInPolyTime.fst (encProd encNat encNatList) encNat).fst'
-    have hx := ComputableInPolyTime.snd (encProd encNat encNatList) encNat
-    exact ComputableInPolyTime.binary_mod' hx hp
+      (encProd encNat encNatList) (encList encNat) :=
+    ComputableInPolyTime.mapWithInput (by polytime) (by polytime)
   have hall : ComputableInPolyTime
       (fun p : ℕ × List ℕ =>
         (p.2.map (· % p.1)).all fun x => decide ((p.2.map (· % p.1)).count x = 1))
@@ -611,27 +572,17 @@ abbrev encScalarListInput : ((ℕ × ℕ) × List ℕ) ↪ List Bool :=
     refine ComputableInPolyTime.allWith
       (test := fun p : List ℕ × ℕ => decide (p.1.count p.2 = 1)) ?_ hmods hmods
     exact ComputableInPolyTime.decide_eq'
-      (ComputableInPolyTime.countWithInput (ComputableInPolyTime.fst (encList encNat) encNat)
-        (ComputableInPolyTime.snd (encList encNat) encNat))
+      (ComputableInPolyTime.countWithInput (by polytime) (by polytime))
       (ComputableInPolyTime.const 1)
+  have htest : ComputableInPolyTime (fun p : ℕ × List ℕ => decide (p.1 = 0))
+      (encProd encNat encNatList) encBool := by polytime
   simpa only [apply_ite] using htest.ite_decide (ComputableInPolyTime.const false) hall
 
 /-- `logUpWellFormedWord` is computable in polynomial time on `LogUpInstance`. -/
 @[fun_prop] theorem computableInPolyTime_logUpWellFormedWord :
     ComputableInPolyTime logUpWellFormedWord encLogUpInstance encBool := by
   unfold logUpWellFormedWord
-  have hq : ComputableInPolyTime LogUpInstance.modulus encLogUpInstance encNat :=
-    encLogUpInstance_modulus_polyTime ComputableInPolyTime.id'
-  have hf : ComputableInPolyTime LogUpInstance.witness encLogUpInstance encNatList :=
-    encLogUpInstance_witness_polyTime ComputableInPolyTime.id'
-  have ht : ComputableInPolyTime LogUpInstance.table encLogUpInstance encNatList :=
-    encLogUpInstance_table_polyTime ComputableInPolyTime.id'
-  have h1 := ComputableInPolyTime.binary_lt' (ComputableInPolyTime.const 1) hq
-  have h2 := computableInPolyTime_logUpNodupCheckWord.comp (hq.prod ht)
-  have h3 := ComputableInPolyTime.binary_lt'
-    (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.length_list' hf)) hq
-  exact ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.bool_and.comp (h1.prod h2)).prod h3)
+  polytime
 
 /-- Computing honest multiplicities `logUpMultsWord` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_logUpMultsWord :
@@ -639,132 +590,74 @@ abbrev encScalarListInput : ((ℕ × ℕ) × List ℕ) ↪ List Bool :=
       (fun inst : LogUpInstance => logUpMultsWord inst.modulus inst.witness inst.table)
       encLogUpInstance encNatList := by
   unfold logUpMultsWord
-  have hq : ComputableInPolyTime LogUpInstance.modulus encLogUpInstance encNat :=
-    encLogUpInstance_modulus_polyTime ComputableInPolyTime.id'
-  have hf : ComputableInPolyTime LogUpInstance.witness encLogUpInstance (encList encNat) :=
-    encLogUpInstance_witness_polyTime ComputableInPolyTime.id'
-  have ht : ComputableInPolyTime LogUpInstance.table encLogUpInstance (encList encNat) :=
-    encLogUpInstance_table_polyTime ComputableInPolyTime.id'
-  have htest := ComputableInPolyTime.decide_eq' hq (ComputableInPolyTime.const 0)
   have hfm : ComputableInPolyTime (fun inst : LogUpInstance => inst.witness.map (· % inst.modulus))
-      encLogUpInstance (encList encNat) := by
-    refine ComputableInPolyTime.mapWithInput hf ?_
-    exact ComputableInPolyTime.binary_mod' (ComputableInPolyTime.snd encLogUpInstance encNat)
-      (hq.comp (ComputableInPolyTime.fst encLogUpInstance encNat))
+      encLogUpInstance (encList encNat) :=
+    ComputableInPolyTime.mapWithInput (by polytime) (by polytime)
   have hmap : ComputableInPolyTime
       (fun inst : LogUpInstance =>
         inst.table.map fun y => (inst.witness.map (· % inst.modulus)).count (y % inst.modulus))
       encLogUpInstance (encList encNat) := by
+    have hq : ComputableInPolyTime LogUpInstance.modulus encLogUpInstance encNat := by polytime
+    have ht : ComputableInPolyTime LogUpInstance.table encLogUpInstance (encList encNat) := by
+      polytime
     refine ComputableInPolyTime.mapWith
       (f := fun p : (ℕ × List ℕ) × ℕ => p.1.2.count (p.2 % p.1.1))
       ?_ (hq.prod hfm) ht
-    refine ComputableInPolyTime.unary_to_binary.comp ?_
-    refine ComputableInPolyTime.countWithInput
-      (ComputableInPolyTime.fst (encProd encNat (encList encNat)) encNat).snd' ?_
-    exact ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.snd (encProd encNat (encList encNat)) encNat)
-      (ComputableInPolyTime.fst (encProd encNat (encList encNat)) encNat).fst'
-  simpa only [encNatList, apply_ite] using htest.ite_decide (ComputableInPolyTime.const []) hmap
+    exact ComputableInPolyTime.unary_to_binary.comp
+      (ComputableInPolyTime.countWithInput (by polytime) (by polytime))
+  have htest : ComputableInPolyTime (fun inst : LogUpInstance => decide (inst.modulus = 0))
+      encLogUpInstance encBool := by polytime
+  simpa only [apply_ite] using htest.ite_decide (ComputableInPolyTime.const []) hmap
 
 /-- `multListLimit` in unary is polynomial-time computable. -/
-@[fun_prop] theorem computableInPolyTime_multListLimit :
+@[fun_prop] private theorem computableInPolyTime_multListLimit :
     ComputableInPolyTime (fun p : ℕ × List ℕ => multListLimit p.1 p.2)
       (encProd encNat encNatList) encUnary := by
   unfold multListLimit
-  have hl : ComputableInPolyTime (fun p : ℕ × List ℕ => p.2.length)
-      (encProd encNat encNatList) encUnary :=
-    ComputableInPolyTime.length_list' (ComputableInPolyTime.snd encNat encNatList)
-  have hs : ComputableInPolyTime (fun p : ℕ × List ℕ => p.1.size)
-      (encProd encNat encNatList) encUnary :=
-    ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.fst encNat encNatList)
-  have h2s := ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 2).prod hs)
-  have hr := ComputableInPolyTime.unary_add.comp (h2s.prod (ComputableInPolyTime.const 1))
-  exact ComputableInPolyTime.unary_mul.comp (hl.prod hr)
+  polytime
 
 /-- Total multiplicity decoder `decodeMultsWord` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_decodeMultsWord :
+@[fun_prop] private theorem computableInPolyTime_decodeMultsWord :
     ComputableInPolyTime decodeMultsWord encBits encNatList := by
   obtain ⟨_, _, h⟩ := (Decoder.list Decoder.nat).computable
   exact h.computableInPolyTime
 
 /-- Admissibility check `logUpMultsAdmissibleWord` is polynomial-time computable. -/
-@[fun_prop] theorem computableInPolyTime_logUpMultsAdmissibleWord :
+@[fun_prop] private theorem computableInPolyTime_logUpMultsAdmissibleWord :
     ComputableInPolyTime (fun p : ℕ × (List ℕ × List ℕ) => logUpMultsAdmissibleWord p.1 p.2.1 p.2.2)
       (encProd encNat (encProd encNatList encNatList)) encBool := by
   unfold logUpMultsAdmissibleWord
-  let encP := encProd encNat (encProd encNatList encNatList)
-  have hm : ComputableInPolyTime (fun p : ℕ × (List ℕ × List ℕ) => p.2.2) encP encNatList :=
-    (ComputableInPolyTime.snd encNat (encProd encNatList encNatList)).snd'
-  have ht : ComputableInPolyTime (fun p : ℕ × (List ℕ × List ℕ) => p.2.1) encP encNatList :=
-    (ComputableInPolyTime.snd encNat (encProd encNatList encNatList)).fst'
-  have hlen := ComputableInPolyTime.decide_eq' (ComputableInPolyTime.length_list' hm)
-    (ComputableInPolyTime.length_list' ht)
-  have hall : ComputableInPolyTime
-      (fun p : ℕ × (List ℕ × List ℕ) => p.2.2.all fun c => decide (c < p.1)) encP encBool := by
-    refine ComputableInPolyTime.allWithInput hm ?_
-    exact ComputableInPolyTime.binary_lt' (ComputableInPolyTime.snd encP encNat)
-      (ComputableInPolyTime.fst encP encNat).fst'
-  exact ComputableInPolyTime.bool_and.comp (hlen.prod hall)
+  polytime
 
 /-- Pole-avoidance check `logUpPoleFreeWord` is polynomial-time computable. -/
-@[fun_prop] theorem computableInPolyTime_logUpPoleFreeWord :
+@[fun_prop] private theorem computableInPolyTime_logUpPoleFreeWord :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => logUpPoleFreeWord p.1.1 p.1.2 p.2)
       encScalarListInput encBool := by
   unfold logUpPoleFreeWord
-  let encP := encProd (encProd encNat encNat) encNatList
-  have hq : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.1.1) encP encNat :=
-    (ComputableInPolyTime.fst (encProd encNat encNat) encNatList).fst'
-  have hl : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.2) encP (encList encNat) :=
-    ComputableInPolyTime.snd (encProd encNat encNat) encNatList
-  have htest := ComputableInPolyTime.decide_eq' hq (ComputableInPolyTime.const 0)
-  have hall : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List ℕ => p.2.all fun x => decide ((p.1.2 + x) % p.1.1 ≠ 0))
-      encP encBool := by
-    refine ComputableInPolyTime.allWithInput hl ?_
-    let encQ := encProd encP encNat
-    have hq' := hq.comp (ComputableInPolyTime.fst encP encNat)
-    have hβ := (ComputableInPolyTime.fst (encProd encNat encNat) encNatList).snd'.comp
-      (ComputableInPolyTime.fst encP encNat)
-    have hx := ComputableInPolyTime.snd encP encNat
-    have hmod := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hβ hx) hq'
-    exact ComputableInPolyTime.decide_not
-      (ComputableInPolyTime.decide_eq' hmod (ComputableInPolyTime.const 0))
-  simpa only [apply_ite] using htest.ite_decide (ComputableInPolyTime.const false) hall
+  polytime
 
 private theorem computableInPolyTime_logUpWitnessStep :
     ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × ℕ => logUpWitnessStep u.1.1 u.1.2 u.2)
       (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat := by
   unfold logUpWitnessStep
-  let encU := encProd (encProd (encProd encNat encNat) encNat) encNat
-  have hq : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × ℕ => u.1.1.1) encU encNat :=
-    (ComputableInPolyTime.fst _ encNat).fst'.fst'
-  have hβ : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × ℕ => u.1.1.2) encU encNat :=
-    (ComputableInPolyTime.fst _ encNat).fst'.snd'
-  have hacc : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × ℕ => u.1.2) encU encNat :=
-    (ComputableInPolyTime.fst _ encNat).snd'
-  have hx : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × ℕ => u.2) encU encNat :=
-    ComputableInPolyTime.snd _ encNat
-  have htest := ComputableInPolyTime.decide_eq' hq (ComputableInPolyTime.const 0)
-  have harg := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hβ hx) hq
-  have hinv := ComputableInPolyTime.binary_modInv' harg hq
-  have hval := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hacc hinv) hq
-  simpa only [apply_ite] using htest.ite_decide (ComputableInPolyTime.const 0) hval
+  polytime
 
 /-- Word-level LogUp witness rational sum `logUpWitnessEvalWord` is polynomial-time computable. -/
-@[fun_prop] theorem computableInPolyTime_logUpWitnessEvalWord :
+@[fun_prop] private theorem computableInPolyTime_logUpWitnessEvalWord :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => logUpWitnessEvalWord p.1.1 p.1.2 p.2)
       encScalarListInput encNat := by
-  unfold logUpWitnessEvalWord
-  let encP := encProd (encProd encNat encNat) encNatList
-  have hq : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.1.1) encP encNat :=
-    (ComputableInPolyTime.fst (encProd encNat encNat) encNatList).fst'
+  change ComputableInPolyTime
+    (fun p : (ℕ × ℕ) × List ℕ => p.2.foldl (logUpWitnessStep p.1) 0)
+    encScalarListInput encNat
   have hpar : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.1)
-      encP (encProd encNat encNat) :=
-    ComputableInPolyTime.fst (encProd encNat encNat) encNatList
-  have hl : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.2) encP (encList encNat) :=
-    ComputableInPolyTime.snd (encProd encNat encNat) encNatList
-  exact ComputableInPolyTime.foldlWith_nat_le hpar hl (ComputableInPolyTime.const 0) hq
-    computableInPolyTime_logUpWitnessStep (fun _ => Nat.zero_le _) fun p _ _ _ _ => by
+      encScalarListInput (encProd encNat encNat) := by polytime
+  have hl : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.2)
+      encScalarListInput (encList encNat) := by polytime
+  have hbound : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.1.1)
+      encScalarListInput encNat := by polytime
+  refine ComputableInPolyTime.foldlWith_nat_le hpar hl
+    (ComputableInPolyTime.const 0) hbound computableInPolyTime_logUpWitnessStep
+    (fun _ => Nat.zero_le _) fun p _ _ _ _ => by
       simp only [logUpWitnessStep]
       split_ifs with h
       · simp
@@ -774,42 +667,28 @@ private theorem computableInPolyTime_logUpTableStep :
     ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × (ℕ × ℕ) => logUpTableStep u.1.1 u.1.2 u.2)
       (encProd (encProd (encProd encNat encNat) encNat) (encProd encNat encNat)) encNat := by
   unfold logUpTableStep
-  let encU := encProd (encProd (encProd encNat encNat) encNat) (encProd encNat encNat)
-  have hq : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × (ℕ × ℕ) => u.1.1.1) encU encNat :=
-    (ComputableInPolyTime.fst _ (encProd encNat encNat)).fst'.fst'
-  have hβ : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × (ℕ × ℕ) => u.1.1.2) encU encNat :=
-    (ComputableInPolyTime.fst _ (encProd encNat encNat)).fst'.snd'
-  have hacc : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × (ℕ × ℕ) => u.1.2) encU encNat :=
-    (ComputableInPolyTime.fst _ (encProd encNat encNat)).snd'
-  have hy : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × (ℕ × ℕ) => u.2.1) encU encNat :=
-    (ComputableInPolyTime.snd _ (encProd encNat encNat)).fst'
-  have hc : ComputableInPolyTime (fun u : ((ℕ × ℕ) × ℕ) × (ℕ × ℕ) => u.2.2) encU encNat :=
-    (ComputableInPolyTime.snd _ (encProd encNat encNat)).snd'
-  have htest := ComputableInPolyTime.decide_eq' hq (ComputableInPolyTime.const 0)
-  have harg := ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' hβ hy) hq
-  have hinv := ComputableInPolyTime.binary_modInv' harg hq
-  have hval := ComputableInPolyTime.binary_mod'
-    (ComputableInPolyTime.binary_add' hacc (ComputableInPolyTime.binary_mul' hc hinv)) hq
-  simpa only [apply_ite] using htest.ite_decide (ComputableInPolyTime.const 0) hval
+  polytime
 
 /-- Word-level LogUp table rational sum `logUpTableEvalWord` is polynomial-time computable. -/
-@[fun_prop] theorem computableInPolyTime_logUpTableEvalWord :
+@[fun_prop] private theorem computableInPolyTime_logUpTableEvalWord :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × (List ℕ × List ℕ) => logUpTableEvalWord p.1.1 p.1.2 p.2.1 p.2.2)
       (encProd (encProd encNat encNat) (encProd encNatList encNatList)) encNat := by
-  unfold logUpTableEvalWord
-  let encP := encProd (encProd encNat encNat) (encProd encNatList encNatList)
-  have hq : ComputableInPolyTime (fun p : (ℕ × ℕ) × (List ℕ × List ℕ) => p.1.1) encP encNat :=
-    (ComputableInPolyTime.fst (encProd encNat encNat) (encProd encNatList encNatList)).fst'
-  have hpar : ComputableInPolyTime (fun p : (ℕ × ℕ) × (List ℕ × List ℕ) => p.1)
-      encP (encProd encNat encNat) :=
-    ComputableInPolyTime.fst (encProd encNat encNat) (encProd encNatList encNatList)
+  change ComputableInPolyTime
+    (fun p : (ℕ × ℕ) × (List ℕ × List ℕ) => (p.2.1.zip p.2.2).foldl (logUpTableStep p.1) 0)
+    (encProd (encProd encNat encNat) (encProd encNatList encNatList)) encNat
   have hzip : ComputableInPolyTime (fun p : (ℕ × ℕ) × (List ℕ × List ℕ) => p.2.1.zip p.2.2)
-      encP (encList (encProd encNat encNat)) :=
-    (ComputableInPolyTime.zip encNat encNat).comp
-      (ComputableInPolyTime.snd (encProd encNat encNat) (encProd encNatList encNatList))
-  exact ComputableInPolyTime.foldlWith_nat_le hpar hzip (ComputableInPolyTime.const 0) hq
-    computableInPolyTime_logUpTableStep (fun _ => Nat.zero_le _) fun p _ _ _ _ => by
+      (encProd (encProd encNat encNat) (encProd encNatList encNatList))
+      (encList (encProd encNat encNat)) :=
+    (ComputableInPolyTime.zip encNat encNat).comp (by polytime)
+  have hpar : ComputableInPolyTime (fun p : (ℕ × ℕ) × (List ℕ × List ℕ) => p.1)
+      (encProd (encProd encNat encNat) (encProd encNatList encNatList))
+      (encProd encNat encNat) := by polytime
+  have hbound : ComputableInPolyTime (fun p : (ℕ × ℕ) × (List ℕ × List ℕ) => p.1.1)
+      (encProd (encProd encNat encNat) (encProd encNatList encNatList)) encNat := by polytime
+  refine ComputableInPolyTime.foldlWith_nat_le hpar hzip
+    (ComputableInPolyTime.const 0) hbound computableInPolyTime_logUpTableStep
+    (fun _ => Nat.zero_le _) fun p _ _ _ _ => by
       simp only [logUpTableStep]
       split_ifs with h
       · simp
@@ -822,30 +701,28 @@ private theorem computableInPolyTime_logUpTableStep :
         logUpFracCheckWord p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2)
       (encProd (encProd encNat encNat) (encProd encNatList (encProd encNatList encNatList)))
       encBool := by
-  unfold logUpFracCheckWord
   let encP := encProd (encProd encNat encNat) (encProd encNatList (encProd encNatList encNatList))
-  have hqβ := ComputableInPolyTime.fst (encProd encNat encNat)
-    (encProd encNatList (encProd encNatList encNatList))
-  have hrest := ComputableInPolyTime.snd (encProd encNat encNat)
-    (encProd encNatList (encProd encNatList encNatList))
-  have hf := hrest.fst'
-  have htm := hrest.snd'
-  have ht := htm.fst'
-  have hpf := computableInPolyTime_logUpPoleFreeWord.comp (hqβ.prod hf)
-  have hpt := computableInPolyTime_logUpPoleFreeWord.comp (hqβ.prod ht)
-  have hwe := computableInPolyTime_logUpWitnessEvalWord.comp (hqβ.prod hf)
-  have hte := computableInPolyTime_logUpTableEvalWord.comp (hqβ.prod htm)
-  exact ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.bool_and.comp (hpf.prod hpt)).prod
-      (ComputableInPolyTime.decide_eq' hwe hte))
+  unfold logUpFracCheckWord
+  have hpf := computableInPolyTime_logUpPoleFreeWord.comp
+    (by polytime : ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × (List ℕ × (List ℕ × List ℕ)) => (p.1, p.2.1)) encP encScalarListInput)
+  have hpt := computableInPolyTime_logUpPoleFreeWord.comp
+    (by polytime : ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × (List ℕ × (List ℕ × List ℕ)) => (p.1, p.2.2.1)) encP encScalarListInput)
+  have hwe := computableInPolyTime_logUpWitnessEvalWord.comp
+    (by polytime : ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × (List ℕ × (List ℕ × List ℕ)) => (p.1, p.2.1)) encP encScalarListInput)
+  have hte := computableInPolyTime_logUpTableEvalWord.comp
+    (by polytime : ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × (List ℕ × (List ℕ × List ℕ)) => (p.1, p.2.2))
+      encP (encProd (encProd encNat encNat) (encProd encNatList encNatList)))
+  polytime
 
 /-- `defaultCoinWidth` in unary is polynomial-time computable from binary `q`. -/
-@[fun_prop] theorem computableInPolyTime_defaultCoinWidth :
+@[fun_prop] private theorem computableInPolyTime_defaultCoinWidth :
     ComputableInPolyTime defaultCoinWidth encNat encUnary := by
   unfold defaultCoinWidth
-  have hs := ComputableInPolyTime.binary_size
-  have h2s := ComputableInPolyTime.unary_mul.comp ((ComputableInPolyTime.const 2).prod hs)
-  exact ComputableInPolyTime.unary_add.comp (h2s.prod (ComputableInPolyTime.const 64))
+  polytime
 
 /-! ### Abstract interactive reductions and compiled word-level verifiers -/
 
@@ -901,7 +778,7 @@ checks equality of the logarithmic-derivative sums. -/
 /-- Word-level Bayer–Groth grand-product verifier sampling `γ ← sampleModNat coinWidth q` and
 forwarding `encNat γ` to the untyped prover oracle. -/
 @[expose] noncomputable def grandProdWordVerifier (coinWidth : ℕ) (inst : GrandProdInstance) :
-    WordOracleComp Unit Bool := do
+    FunctionOracleComp Unit Bool := do
   if decide (1 < inst.modulus) then
     let γ ← ProbOracleComp.sample (sampleModNat coinWidth inst.modulus)
     let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat γ)
@@ -913,7 +790,7 @@ forwarding `encNat γ` to the untyped prover oracle. -/
 `β ← sampleModNat coinWidth q` if admissible, and checking the logarithmic-derivative sums via
 `BinaryGcd.modInv`. -/
 @[expose] noncomputable def logUpWordVerifier (coinWidth : ℕ) (inst : LogUpInstance) :
-    WordOracleComp Unit Bool :=
+    FunctionOracleComp Unit Bool :=
   if logUpWellFormedWord inst then do
     let rawM ← List.take (multListLimit inst.modulus inst.table) <$> ProbOracleComp.query ((), [])
     let m := decodeMultsWord rawM
@@ -942,52 +819,40 @@ theorem isOraclePPTOn_grandProdWordVerifier :
     IsOraclePPTOn (encProd encUnary encGrandProdInstance) encBool
       (fun p => grandProdWordVerifier p.1 p.2) := by
   let encIn := encProd encUnary encGrandProdInstance
-  have hcw : ComputableInPolyTime (fun p : ℕ × GrandProdInstance => p.1) encIn encUnary :=
-    ComputableInPolyTime.fst encUnary encGrandProdInstance
-  have hq : ComputableInPolyTime (fun p : ℕ × GrandProdInstance => p.2.modulus) encIn encNat :=
-    encGrandProdInstance_modulus_polyTime (ComputableInPolyTime.snd encUnary encGrandProdInstance)
-  have htest : ComputableInPolyTime (fun p : ℕ × GrandProdInstance => decide (1 < p.2.modulus))
-      encIn encBool :=
-    ComputableInPolyTime.binary_lt' (ComputableInPolyTime.const 1) hq
   have hSample : IsOraclePPTOn encIn encNat
       (fun p => ProbOracleComp.sample (sampleModNat p.1 p.2.modulus)) :=
-    (isPPTOn_sampleModNat hcw hq).isOraclePPTOn (Operation := Unit)
+    (isPPTOn_sampleModNat (by polytime) (by polytime)).isOraclePPTOn (Operation := Unit)
   have hSend : IsOraclePPTOn (encProd encIn encNat) encBits
       (fun u => List.take 0 <$> ProbOracleComp.query ((), encNat u.2)) :=
     IsOraclePPTOn.query_take ()
       ((ComputableInPolyTime.of_eq (f := encNat) (encIn := encNat) (encOut := encBits)
-        fun _ => rfl).comp (ComputableInPolyTime.snd encIn encNat))
+        fun _ => rfl).comp (by polytime))
       (ComputableInPolyTime.const 0)
   have hPost : ComputableInPolyTime
       (fun u : ((ℕ × GrandProdInstance) × ℕ) × List Bool =>
         grandProdCheckWord u.1.1.2.modulus u.1.2 u.1.1.2.left u.1.1.2.right)
-      (encProd (encProd encIn encNat) encBits) encBool := by
-    let encAll := encProd (encProd encIn encNat) encBits
-    have hinst := (ComputableInPolyTime.fst encIn encNat).comp
-      (ComputableInPolyTime.fst (encProd encIn encNat) encBits) |>.snd'
-    have hγ := (ComputableInPolyTime.snd encIn encNat).comp
-      (ComputableInPolyTime.fst (encProd encIn encNat) encBits)
-    have hq' := encGrandProdInstance_modulus_polyTime hinst
-    have hl' := encGrandProdInstance_left_polyTime hinst
-    have hr' := encGrandProdInstance_right_polyTime hinst
-    exact computableInPolyTime_grandProdCheckWord.comp ((hq'.prod hγ).prod (hl'.prod hr'))
+      (encProd (encProd encIn encNat) encBits) encBool :=
+    computableInPolyTime_grandProdCheckWord.comp
+      (by polytime : ComputableInPolyTime
+        (fun u : ((ℕ × GrandProdInstance) × ℕ) × List Bool =>
+          ((u.1.1.2.modulus, u.1.2), (u.1.1.2.left, u.1.1.2.right)))
+        (encProd (encProd encIn encNat) encBits)
+        (encProd (encProd encNat encNat) (encProd encNatList encNatList)))
   have hBody : IsOraclePPTOn encIn encBool (fun p => do
       let γ ← ProbOracleComp.sample (sampleModNat p.1 p.2.modulus)
       let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat γ)
       return grandProdCheckWord p.2.modulus γ p.2.left p.2.right) :=
     hSample.bind_with (hSend.bind_with (hPost.isOraclePPTOn (Operation := Unit)))
   simpa only [grandProdWordVerifier] using
-    IsOraclePPTOn.cond htest hBody ((ComputableInPolyTime.const false).isOraclePPTOn)
+    IsOraclePPTOn.cond (by polytime) hBody ((ComputableInPolyTime.const false).isOraclePPTOn)
 
 /-- Fixed-margin `grandProdWordVerifier (defaultCoinWidth inst.modulus) inst` is strict oracle
 polynomial time in `encGrandProdInstance` alone. -/
 theorem isOraclePPTOn_grandProdWordVerifier_default :
     IsOraclePPTOn encGrandProdInstance encBool
-      (fun inst => grandProdWordVerifier (defaultCoinWidth inst.modulus) inst) := by
-  refine isOraclePPTOn_grandProdWordVerifier.preprocess
-    (prepare := fun inst : GrandProdInstance => (defaultCoinWidth inst.modulus, inst)) ?_
-  have hq := encGrandProdInstance_modulus_polyTime ComputableInPolyTime.id'
-  exact (computableInPolyTime_defaultCoinWidth.comp hq).prod ComputableInPolyTime.id'
+      (fun inst => grandProdWordVerifier (defaultCoinWidth inst.modulus) inst) :=
+  isOraclePPTOn_grandProdWordVerifier.preprocess
+    (prepare := fun inst : GrandProdInstance => (defaultCoinWidth inst.modulus, inst)) (by polytime)
 
 private theorem isOraclePPTOn_logUpWordStep :
     IsOraclePPTOn (encProd (encProd encUnary encLogUpInstance) encBits) encBool
@@ -1000,51 +865,34 @@ private theorem isOraclePPTOn_logUpWordStep :
         else
           return false) := by
   let encIn := encProd encUnary encLogUpInstance
-  have hinst : ComputableInPolyTime (fun p : ℕ × LogUpInstance => p.2) encIn encLogUpInstance :=
-    ComputableInPolyTime.snd encUnary encLogUpInstance
-  have hAdm : ComputableInPolyTime
-      (fun u : (ℕ × LogUpInstance) × List Bool =>
-        logUpMultsAdmissibleWord u.1.2.modulus u.1.2.table (decodeMultsWord u.2))
-      (encProd encIn encBits) encBool := by
-    have hu := hinst.comp (ComputableInPolyTime.fst encIn encBits)
-    have hm := computableInPolyTime_decodeMultsWord.comp (ComputableInPolyTime.snd encIn encBits)
-    exact computableInPolyTime_logUpMultsAdmissibleWord.comp
-      ((encLogUpInstance_modulus_polyTime hu).prod ((encLogUpInstance_table_polyTime hu).prod hm))
   have hSample : IsOraclePPTOn (encProd encIn encBits) encNat
       (fun u => ProbOracleComp.sample (sampleModNat u.1.1 u.1.2.modulus)) :=
-    (isPPTOn_sampleModNat
-      ((ComputableInPolyTime.fst encUnary encLogUpInstance).comp
-        (ComputableInPolyTime.fst encIn encBits))
-      (encLogUpInstance_modulus_polyTime
-        (hinst.comp (ComputableInPolyTime.fst encIn encBits)))).isOraclePPTOn (Operation := Unit)
+    (isPPTOn_sampleModNat (by polytime) (by polytime)).isOraclePPTOn (Operation := Unit)
   have hSend : IsOraclePPTOn (encProd (encProd encIn encBits) encNat) encBits
       (fun u => List.take 0 <$> ProbOracleComp.query ((), encNat u.2)) :=
     IsOraclePPTOn.query_take ()
       ((ComputableInPolyTime.of_eq (f := encNat) (encIn := encNat) (encOut := encBits)
-        fun _ => rfl).comp (ComputableInPolyTime.snd (encProd encIn encBits) encNat))
+        fun _ => rfl).comp (by polytime))
       (ComputableInPolyTime.const 0)
   have hPost : ComputableInPolyTime
       (fun u : (((ℕ × LogUpInstance) × List Bool) × ℕ) × List Bool =>
         logUpFracCheckWord u.1.1.1.2.modulus u.1.2 u.1.1.1.2.witness u.1.1.1.2.table
           (decodeMultsWord u.1.1.2))
-      (encProd (encProd (encProd encIn encBits) encNat) encBits) encBool := by
-    have hub := ComputableInPolyTime.fst (encProd encIn encBits) encNat |>.comp
-      (ComputableInPolyTime.fst (encProd (encProd encIn encBits) encNat) encBits)
-    have hinst' := hinst.comp (hub.fst')
-    have hβ := (ComputableInPolyTime.snd (encProd encIn encBits) encNat).comp
-      (ComputableInPolyTime.fst (encProd (encProd encIn encBits) encNat) encBits)
-    have hm := computableInPolyTime_decodeMultsWord.comp hub.snd'
-    exact computableInPolyTime_logUpFracCheckWord.comp
-      (((encLogUpInstance_modulus_polyTime hinst').prod hβ).prod
-        ((encLogUpInstance_witness_polyTime hinst').prod
-          ((encLogUpInstance_table_polyTime hinst').prod hm)))
+      (encProd (encProd (encProd encIn encBits) encNat) encBits) encBool :=
+    computableInPolyTime_logUpFracCheckWord.comp
+      (by polytime : ComputableInPolyTime
+        (fun u : (((ℕ × LogUpInstance) × List Bool) × ℕ) × List Bool =>
+          ((u.1.1.1.2.modulus, u.1.2),
+            (u.1.1.1.2.witness, (u.1.1.1.2.table, decodeMultsWord u.1.1.2))))
+        (encProd (encProd (encProd encIn encBits) encNat) encBits)
+        (encProd (encProd encNat encNat) (encProd encNatList (encProd encNatList encNatList))))
   have hThen : IsOraclePPTOn (encProd encIn encBits) encBool (fun u => do
       let β ← ProbOracleComp.sample (sampleModNat u.1.1 u.1.2.modulus)
       let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat β)
       return logUpFracCheckWord u.1.2.modulus β u.1.2.witness u.1.2.table
         (decodeMultsWord u.2)) :=
     hSample.bind_with (hSend.bind_with (hPost.isOraclePPTOn (Operation := Unit)))
-  exact IsOraclePPTOn.cond hAdm hThen ((ComputableInPolyTime.const false).isOraclePPTOn)
+  exact IsOraclePPTOn.cond (by polytime) hThen ((ComputableInPolyTime.const false).isOraclePPTOn)
 
 /-- `logUpWordVerifier` runs in strict oracle polynomial time in `(coinWidth, inst)` with
 `coinWidth` encoded in unary and `inst` in binary (`encLogUpInstance`). -/
@@ -1052,30 +900,20 @@ theorem isOraclePPTOn_logUpWordVerifier :
     IsOraclePPTOn (encProd encUnary encLogUpInstance) encBool
       (fun p => logUpWordVerifier p.1 p.2) := by
   let encIn := encProd encUnary encLogUpInstance
-  have hinst : ComputableInPolyTime (fun p : ℕ × LogUpInstance => p.2) encIn encLogUpInstance :=
-    ComputableInPolyTime.snd encUnary encLogUpInstance
-  have hwf : ComputableInPolyTime (fun p : ℕ × LogUpInstance => logUpWellFormedWord p.2)
-      encIn encBool :=
-    computableInPolyTime_logUpWellFormedWord.comp hinst
   have hAsk : IsOraclePPTOn encIn encBits
       (fun p => List.take (multListLimit p.2.modulus p.2.table) <$>
         ProbOracleComp.query ((), [])) :=
-    IsOraclePPTOn.query_take () (ComputableInPolyTime.const [])
-      (computableInPolyTime_multListLimit.comp
-        ((encLogUpInstance_modulus_polyTime hinst).prod
-          (encLogUpInstance_table_polyTime hinst)))
+    IsOraclePPTOn.query_take () (ComputableInPolyTime.const []) (by polytime)
   simpa only [logUpWordVerifier] using
-    IsOraclePPTOn.cond hwf (hAsk.bind_with isOraclePPTOn_logUpWordStep)
+    IsOraclePPTOn.cond (by polytime) (hAsk.bind_with isOraclePPTOn_logUpWordStep)
       ((ComputableInPolyTime.const false).isOraclePPTOn)
 
 /-- Fixed-margin `logUpWordVerifier (defaultCoinWidth inst.modulus) inst` is strict oracle
 polynomial time in `encLogUpInstance` alone. -/
 theorem isOraclePPTOn_logUpWordVerifier_default :
     IsOraclePPTOn encLogUpInstance encBool
-      (fun inst => logUpWordVerifier (defaultCoinWidth inst.modulus) inst) := by
-  refine isOraclePPTOn_logUpWordVerifier.preprocess
-    (prepare := fun inst : LogUpInstance => (defaultCoinWidth inst.modulus, inst)) ?_
-  have hq := encLogUpInstance_modulus_polyTime ComputableInPolyTime.id'
-  exact (computableInPolyTime_defaultCoinWidth.comp hq).prod ComputableInPolyTime.id'
+      (fun inst => logUpWordVerifier (defaultCoinWidth inst.modulus) inst) :=
+  isOraclePPTOn_logUpWordVerifier.preprocess
+    (prepare := fun inst : LogUpInstance => (defaultCoinWidth inst.modulus, inst)) (by polytime)
 
 end Cslib.Crypto.LogUp

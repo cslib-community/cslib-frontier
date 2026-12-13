@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Basic.ENNReal.Real
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -124,12 +125,9 @@ private theorem ecriticalVal_eq_ofReal {served : Q → ℝ → Prop} {q : Q}
     obtain ⟨z, ⟨hz0, hzw⟩, hzlt⟩ := exists_lt_of_csInf_lt
       (⟨v₀, hv₀⟩ : {z : ℝ | 0 ≤ z ∧ served q z}.Nonempty)
       (lt_add_of_pos_right (criticalVal served q) (NNReal.coe_pos.mpr hε))
-    calc ecriticalVal served q
-        ≤ ENNReal.ofReal z := ecriticalVal_le hz0 hzw
-      _ ≤ ENNReal.ofReal (criticalVal served q + (ε : ℝ)) := ENNReal.ofReal_le_ofReal hzlt.le
-      _ = ENNReal.ofReal (criticalVal served q) + ε := by
-          rw [ENNReal.ofReal_add (criticalVal_nonneg served q) ε.coe_nonneg,
-            ENNReal.ofReal_coe_nnreal]
+    have := criticalVal_nonneg served q
+    refine (ecriticalVal_le hz0 hzw).trans ?_
+    ennreal_to_real using hzlt.le
   · exact le_sInf fun _ ⟨z, hz, heq, hwin⟩ =>
       heq ▸ ENNReal.ofReal_le_ofReal (criticalVal_le hz hwin)
 

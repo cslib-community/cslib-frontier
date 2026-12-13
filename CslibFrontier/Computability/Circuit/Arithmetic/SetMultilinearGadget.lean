@@ -126,6 +126,18 @@ theorem productDepth_prodOn_le {p : ℕ} (h : ∀ i ∈ s, (G i).productDepth �
   rw [prodOn, productDepth_mul]
   exact Nat.add_le_add_right (Finset.sup_le fun j _ => h _ (s.equivFin.symm j).property) 1
 
+/-- A sum gate adds one to the formula depth. -/
+theorem depth_sumOn_le {D : ℕ} (h : ∀ i ∈ s, (G i).depth ≤ D) :
+    (sumOn s c G).depth ≤ D + 1 := by
+  rw [sumOn, Formula.depth_gate]
+  exact Nat.add_le_add_right (Finset.sup_le fun j _ => h _ (s.equivFin.symm j).property) 1
+
+/-- A product gate adds one to the formula depth. -/
+theorem depth_prodOn_le {D : ℕ} (h : ∀ i ∈ s, (G i).depth ≤ D) :
+    (prodOn s G).depth ≤ D + 1 := by
+  rw [prodOn, Formula.depth_gate]
+  exact Nat.add_le_add_right (Finset.sup_le fun j _ => h _ (s.equivFin.symm j).property) 1
+
 /-- A sum gate over children set-multilinear on `S` is set-multilinear on `S`. -/
 theorem isSetMultilinear_sumOn {blk : Fin n → Fin d} {S : Finset (Fin d)}
     (h : ∀ i ∈ s, (G i).IsSetMultilinear blk S) : (sumOn s c G).IsSetMultilinear blk S :=
