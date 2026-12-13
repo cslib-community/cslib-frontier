@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Computational.PointchevalSandersSig
-import CslibFrontier.Crypto.Computational.PointchevalSandersSig.Word
 import CslibFrontier.Crypto.Computational.PointchevalSandersSig.Security
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.UniformPoint

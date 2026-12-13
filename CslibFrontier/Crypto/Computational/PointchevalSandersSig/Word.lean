@@ -12,18 +12,13 @@ public import CslibFrontier.Crypto.Computational.PointchevalSandersSig
 public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Vector
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-Level Pointcheval–Sanders Signatures and Strict PPT Certificates
@@ -837,9 +832,7 @@ theorem psVectorVerify_sign (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G
     (hsig : sigWord ∈ (ProbComp.eval (psVectorSign P n d r skWord (encodeMsgVector m))).support) :
     psVectorVerify P d r pkWord (encodeMsgVector m) sigWord = true := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  simp only [psVectorKeyGen, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hkeys
-  obtain ⟨x, _, ys, _, rfl, rfl⟩ := hkeys
+  supp_cases hkeys [psVectorKeyGen] with ⟨x, _, ys, _, rfl, rfl⟩
   let sk : SecretKey (P.G₀.order d) r := ⟨x, fun i => ys i⟩
   let pk := (toPSParams P.toPairingGroupFamily d).publicKey sk
   have hskDec : skPayloadDecoder.decode (encProd encNat (encList encNat)
@@ -930,9 +923,7 @@ theorem psVectorVerify_rerand (P : DecodablePairingGroupFamily) (n : ℕ) (d : P
       dsimp only at hiff
       rw [← hiff, ← hsigEq]
       exact hver_orig
-    simp only [psVectorRerand, hsig, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hrerand
-    obtain ⟨t, _, rfl⟩ := hrerand
+    supp_cases hrerand [psVectorRerand, hsig] with ⟨t, _, rfl⟩
     let tnz : ZMod (P.G₀.order d) := unitOrOne (P.G₀.order d) t
     have htnz : tnz ≠ 0 := by
       have : Nontrivial (ZMod (P.G₀.order d)) := ZMod.nontrivial_iff.mpr hprime.elim.ne_one

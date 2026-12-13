@@ -8,42 +8,23 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PointchevalSandersSig.Word
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Computational.UnitSampling
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Game.Order -- shake: keep
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
-import CslibFrontier.Languages.Probabilistic.Vector
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.Uniform.Translate
-import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # EUF-CMA Security of Word-Level Pointcheval–Sanders Signatures
@@ -1290,8 +1271,8 @@ private theorem psVectorEufCmaFixed_closeTo_idealVec (P : DecodablePairingGroupF
   have h1 : CloseTo (psIdealVecGameFixed P d r adversary n) (psKeyGenEufFixed P d r adversary n)
       ε := by
     rw [psIdealVecGameFixed_eq_word]
-    refine (CloseTo.bind_right (ε := ε) _ fun x _ =>
-      CloseTo.bind_right (ε := ε) _ fun y _ => ?_)
+    unfold psKeyGenEufFixed
+    peel_binds x y
     exact ((ProbOracleComp.closeTo_runWith_of_isQueryBounded
         (closeTo_signingOracle_psIdealWordOracle P n d r x y) (hQ x y) []).map _).mono
       (le_of_eq (by simp only [ε, ENNReal.coe_mul, ENNReal.coe_natCast]))
@@ -2020,7 +2001,7 @@ private theorem psAssumptionGameFixed_closeTo_ideal (P : DecodablePairingGroupFa
       ((((2 * r : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   rw [psAssumptionFixed_eq_sample]
   unfold psAssumptionIdealFixed
-  refine CloseTo.bind_right _ fun x _ => CloseTo.bind_right _ fun y _ => ?_
+  peel_binds x y
   refine ((eval_replicateFin_sampleExp_closeTo P n d r).bind fun α _ =>
     (eval_replicateFin_sampleExp_closeTo P n d r).bind fun β _ => CloseTo.refl _).mono
     (le_of_eq ?_)
