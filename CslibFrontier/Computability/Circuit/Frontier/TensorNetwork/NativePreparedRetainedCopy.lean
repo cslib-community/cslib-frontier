@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.CopyExact
+public import CslibFrontier.Computability.WordRAM.Structured
+import CslibFrontier.Computability.WordRAM.CopyExact
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
@@ -147,75 +148,33 @@ private def Fixed (T : Arrays) (n : ℕ) (x : Data 19) : Prop :=
   x.regs child = T.child ∧ x.regs supply = T.supply ∧ x.regs one = 1 ∧ x.regs two = 2 ∧
   x.regs six = 6 ∧ x.regs eight = 8
 
-private theorem Before.slot_lt {T : Arrays} {n arcs motifs lo i c : ℕ}
-    (h : Before T n arcs motifs lo) (hi : i < n) (hc : c < 6) :
-    T.slots + i * 6 + c < lo := by
-  rw [Nat.add_assoc, Nat.mul_comm i]
-  exact (Nat.add_lt_add_left (Nat.mul_add_lt_mul_of_lt_of_lt hi hc) _).trans_le
-    (by simpa only [Nat.mul_comm 6] using h.slots)
-
-private theorem Range.supply_lt {T : Arrays} {n arcs motifs lo hi : ℕ} {row : Row}
-    {mem : ℕ → ℕ} (h : Range T mem arcs motifs lo hi row) (before : Before T n arcs motifs lo) :
-    T.supply + (row.motif * 8 + row.column) < lo := by
-  rw [Nat.mul_comm row.motif]
-  exact (Nat.add_lt_add_left (Nat.mul_add_lt_mul_of_lt_of_lt h.motif h.column) _).trans_le
-    before.supply
-
 private theorem visit_exec {w n arcs motifs lo hi : ℕ} (T : Arrays) (x : Data 19) (row : Row)
+    {mem : ℕ → ℕ} (loFrame : ∀ a < lo, x.mem a = mem a)
     (hiRow : x.regs cursor < n) (fixed : Fixed T n x)
-    (stored : Stored T x.mem (x.regs cursor) row)
-    (space : Range T x.mem arcs motifs lo hi row) (before : Before T n arcs motifs lo)
+    (stored : Stored T mem (x.regs cursor) row)
+    (space : Range T mem arcs motifs lo hi row) (before : Before T n arcs motifs lo)
     (room : Fits w hi) :
     ∃ y, ExecWithin w visit x y (7 * row.len + 24) ∧ Fixed T n y ∧
       y.regs cursor = x.regs cursor + 1 ∧
-      y.mem = ArrayCopy.copyPrefix x.mem (source T x.mem row)
-        (destination T x.mem row) row.len := by
-  have loHi := space.destinationStart.trans
-    ((Nat.le_add_right _ _).trans space.destinationEnd)
-  have nFit : Fits w n := room.of_le (by have := before.slots; omega)
-  have oneFit : Fits w 1 := nFit.of_le (Nat.zero_lt_of_lt hiRow)
-  let i := x.regs cursor
-  let a := T.slots + i * 6
-  let key := row.motif * 8 + row.column
-  let d := T.supply + key
-  let s := T.child + row.arc
-  let u := source T x.mem row
-  let v := destination T x.mem row
-  have slot (c : ℕ) (hc : c < 6) : a + c < lo := before.slot_lt hiRow hc
-  have hd : d < lo := space.supply_lt before
-  have hs : s ≤ lo := (Nat.add_le_add_left space.arc.le _).trans before.child
-  have hkey := (Nat.add_le_add_left hiRow.le _).trans before.departures
-  have loFit := room.of_le loHi
-  have aFit : Fits w a := loFit.of_le (slot 0 (by decide)).le
-  have hPlacement := aFit.of_le (Nat.le_add_left (i * 6) T.slots)
-  have a1Fit := loFit.of_le (slot 1 (by decide)).le
-  have a2Fit := loFit.of_le (slot 2 (by decide)).le
-  have a4Fit := loFit.of_le (slot 4 (by decide)).le
-  have a5Fit := loFit.of_le (slot 5 (by decide)).le
-  have dFit := loFit.of_le hd.le
-  have keyFit := dFit.of_le (Nat.le_add_left key T.supply)
-  have mFit := keyFit.of_le (Nat.le_add_right (row.motif * 8) row.column)
-  have sFit := loFit.of_le hs
-  have kFit := loFit.of_le hkey
-  have dstFit : Fits w (v + row.len) := room.of_le space.destinationEnd
-  have destFit := dstFit.of_le (Nat.le_add_right v row.len)
-  have srcFit : Fits w (u + row.len) := loFit.of_le space.sourceEnd
-  have srcEnd : u + row.len ≤ v := space.sourceEnd.trans space.destinationStart
+      y.mem = ArrayCopy.copyPrefix x.mem (source T mem row) (destination T mem row) row.len := by
+  obtain ⟨hslots, hdep, hchild, hsupply⟩ := before
+  obtain ⟨hm, hc, ha, hsrc, hstart, hend⟩ := space
+  unfold source at hsrc
+  unfold destination at hstart hend
   obtain ⟨rLimit, rSlots, rDep, rChild, rSupply, rOne, rTwo, rSix, rEight⟩ := fixed
   obtain ⟨mAt, cAt, oAt, widthAt, arcAt⟩ := stored
+  -- These are the only reads of the unchanged table prefix.
+  rw [← loFrame _ (by omega)] at mAt cAt oAt widthAt arcAt
+  have ptr := loFrame (T.child + row.arc) (by omega)
+  have dstPtr := loFrame (T.supply + (row.motif * 8 + row.column)) (by omega)
   simp only [Nat.add_assoc] at mAt cAt oAt widthAt
-  have nextFit : Fits w (i + 1) := nFit.of_le hiRow
   wram_exec [visit, query, rSlots, rDep, rChild, rSupply, rOne, rTwo, rSix, rEight,
-    hPlacement, aFit, a1Fit, a2Fit, a4Fit, a5Fit, mAt, cAt, oAt, widthAt, arcAt,
-    mFit, keyFit, dFit, sFit, kFit, destFit, a, d, s, key, u, v, source, destination,
-    Nat.add_assoc]
-  case hfit => exact destFit
+    mAt, cAt, oAt, widthAt, arcAt, ptr, dstPtr, Nat.add_assoc]
   wram_call (ArrayCopy.exec_exact_with_registers (w := w)) renamed (Fin.castAdd_injective 7 12)
-    [mAt, cAt, oAt, widthAt, arcAt, rSlots, rDep, rSupply, rChild, rOne, rTwo, rSix, rEight,
-      Nat.add_assoc, srcFit, dstFit] with y ⟨⟨image, -, -, -⟩, frame⟩
-  case hdisj => exact Or.inl srcEnd
+    [mAt, cAt, oAt, widthAt, arcAt, ptr, dstPtr, rSlots, rDep, rSupply, rChild, rOne, rTwo,
+      rSix, rEight, Nat.add_assoc] with y ⟨⟨image, -, -, -⟩, frame⟩
   wram_simp at image ⊢
-  wram_exec [advance, frame, nextFit, rOne]
+  wram_exec [advance, frame, rOne]
   refine ⟨?_, rfl, image⟩
   wram_simp [Fixed, frame, rLimit, rSlots, rDep, rChild, rSupply, rOne, rTwo, rSix, rEight]
 
@@ -254,45 +213,25 @@ theorem exec {w n arcs motifs lo hi U : ℕ} (T : Arrays) (mem : ℕ → ℕ)
     let row := rows i
     have loFrame (a : ℕ) (lt : a < lo) : z.mem a = mem a :=
       frame a fun k _ h => (Nat.not_le_of_lt lt) ((space k).destinationStart.trans h.1)
-    have atKey : T.departures + i.val < lo :=
-      (Nat.add_lt_add_left i.isLt _).trans_le before.departures
-    have reads : Stored T z.mem (z.regs cursor) row := by
-      obtain ⟨m, c, offset, len, arc⟩ := stored i
-      have slot (c) (hc : c < 6) := loFrame _ (before.slot_lt i.isLt hc)
-      exact ⟨(slot 1 (by decide)).trans m, (slot 2 (by decide)).trans c,
-        (slot 4 (by decide)).trans offset, (slot 5 (by decide)).trans len,
-        (loFrame _ atKey).trans arc⟩
-    have order : Range T mem arcs motifs lo hi row := space i
-    have srcEq : source T z.mem row = src i := by
-      exact loFrame _ ((Nat.add_lt_add_left order.arc _).trans_le before.child)
-    have dstEq : destination T z.mem row = dst i := by
-      exact congrArg (· + row.off) (loFrame _ (order.supply_lt before))
-    have range : Range T z.mem arcs motifs lo hi row :=
-      ⟨order.motif, order.column, order.arc, srcEq.symm ▸ order.sourceEnd,
-        dstEq.symm ▸ order.destinationStart, dstEq.symm ▸ order.destinationEnd⟩
     obtain ⟨y, run, stable, next, copied⟩ :=
-      visit_exec T z row go fixed reads range before room
-    rw [srcEq, dstEq] at copied
+      visit_exec T z row loFrame go fixed (stored i) (space i) before room
     refine ⟨y, run.mono (by have := widthBound i; change row.len ≤ U at this; omega),
       ⟨stable, ?_, ?_⟩, next⟩
     · intro k hk b
       by_cases hit : k = i
       · subst k
         rw [copied, ArrayCopy.copyPrefix_read b.isLt]
-        have bound := order.sourceEnd
-        change src i + row.len ≤ lo at bound
-        exact loFrame _ (by have := b.isLt; change b.val < row.len at this; omega)
+        exact loFrame _ ((Nat.add_lt_add_left b.isLt _).trans_le (space i).sourceEnd)
       · have past : k.val < z.regs cursor := by
           have neq : k.val ≠ z.regs cursor := fun h => hit (Fin.ext h)
           omega
         rw [copied, ArrayCopy.copyPrefix_outside]
         · exact earlier k past b
         · intro h
-          let a := dst k + b.val - dst i
-          have ab : a < row.len := by dsimp [a]; omega
-          let c : Fin row.len := ⟨a, ab⟩
-          have addr : dst k + b.val = dst i + c.val := by dsimp [c, a]; omega
-          exact hit (congrArg Sigma.fst (disjoint (a₁ := ⟨k, b⟩) (a₂ := ⟨i, c⟩) addr))
+          change dst i ≤ dst k + b.val ∧ dst k + b.val < dst i + row.len at h
+          let c : Fin row.len := ⟨dst k + b.val - dst i, by omega⟩
+          exact hit (congrArg Sigma.fst (disjoint (a₁ := ⟨k, b⟩) (a₂ := ⟨i, c⟩)
+            (Nat.add_sub_of_le h.1).symm))
     · intro a untouched
       rw [copied, ArrayCopy.copyPrefix_outside (untouched i (Nat.lt_succ_self _))]
       exact frame a fun k hk => untouched k (hk.trans (Nat.lt_succ_self _))
